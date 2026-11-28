@@ -8,6 +8,9 @@ import { ReviewForm } from "../_components/review-controls";
 import { daysUntil, formatDateTime, formatDday, formatNumber, formatWon } from "../_lib/format";
 import { getNoticeTonPrice } from "../_lib/price";
 import { getNotice, getResultForNotice, listNoticeVersions, toPriceInput } from "../_lib/queries";
+import { CONDITION_LABELS, defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
+import { ConfirmTonsForm, SummarizeForm } from "../_components/summary-panel";
+import { getSummary, pdfFilesOf } from "../_lib/summary";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -37,9 +40,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const notice = await getNotice(id);
   if (!notice) notFound();
 
-  const [versions, result] = await Promise.all([listNoticeVersions(notice), getResultForNotice(notice)]);
+  const [versions, result, summary] = await Promise.all([listNoticeVersions(notice), getResultForNotice(notice), getSummary(notice.id)]);
   const now = new Date();
-  const price = getNoticeTonPrice(toPriceInput(notice));
+  const confirmedTons = summary?.tons_confirmed_at ? summary.tons : null;
+  const price = getNoticeTonPrice({ ...toPriceInput(notice), confirmedTons });
+  const sampleSummary = getSummarizer().mode === "sample";
+  const canSummarize = sampleSummary || pdfFilesOf(notice).length > 0;
   const vatPercent = Math.round((price.vatRatio - 1) * 1000) / 10;
 
   return (
@@ -135,7 +141,59 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 )}
               </Row>
             </dl>
-            <p className="mt-2 text-[12.5px] text-faint">참가자격의 세부 조건은 첨부된 공고서에서 확인하세요.</p>
+          </Panel>
+
+          <Panel>
+            <h2 className="mb-2 text-[15px] font-extrabold text-ink">참가자격 요약</h2>
+            {sampleSummary && <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">AI 키(ANTHROPIC_API_KEY)가 없어 <b>샘플 요약</b>이 나옵니다. 내용은 지어낸 것입니다.</p>}
+            {summary ? (
+              <>
+                <dl>
+                  {summary.conditions.map((condition) => (
+                    <Row key={condition.key} label={CONDITION_LABELS[condition.key] ?? condition.key}>
+                      {condition.summary ? (
+                        <>
+                          {condition.summary}
+                          {condition.quote && <div className="mt-1 border-l-2 border-line pl-2 text-[12.5px] text-muted">{condition.quote}</div>}
+                        </>
+                      ) : (
+                        <span className="text-faint">공고서에 없음</span>
+                      )}
+                    </Row>
+                  ))}
+                  <Row label="읽은 톤수">
+                    {summary.tons ? (
+                      <>
+                        <b>{formatNumber(summary.tons, 3)}톤</b>{" "}
+                        {summary.tons_confirmed_at ? (
+                          <span className="text-[12.5px] font-semibold text-emerald-800">확인됨 · {summary.tons_confirmed_by} · {formatDateTime(summary.tons_confirmed_at)}</span>
+                        ) : (
+                          <span className="text-[12.5px] font-semibold text-amber-800">확인 전이라 단가 계산에 쓰지 않습니다</span>
+                        )}
+                        {summary.tons_quote && <div className="mt-1 border-l-2 border-line pl-2 text-[12.5px] text-muted">{summary.tons_quote}</div>}
+                      </>
+                    ) : (
+                      <span className="text-faint">공고서에서 톤수를 찾지 못했습니다. 아는 값이 있으면 직접 넣어 확인하세요.</span>
+                    )}
+                    <div className="mt-2">
+                      <ConfirmTonsForm key={`${summary.created_at}-${summary.tons_confirmed_at}`} noticeId={notice.id} tons={summary.tons} confirmed={!!summary.tons_confirmed_at} />
+                    </div>
+                  </Row>
+                </dl>
+                <p className="mt-3 text-[12.5px] text-faint">
+                  AI가 {summary.source_file ?? "공고서"}에서 뽑은 내용입니다({summary.model}, {formatDateTime(summary.created_at)}). 참가 가능 여부는 판정하지 않습니다. 회색 줄은 공고서 원문이니 대조해 확인하세요.
+                </p>
+              </>
+            ) : (
+              <p className="mb-3 text-[13.5px] text-muted">
+                {canSummarize ? "공고서(PDF)를 AI가 읽어 지역 제한, 업종·면허, 확인서, 납품, 수량, 낙찰 방식, 공동수급을 항목별로 뽑습니다. 버튼을 누를 때만 만듭니다." : "이 공고에는 PDF 공고서가 없어 요약할 수 없습니다. 첨부파일을 직접 확인해 주세요."}
+              </p>
+            )}
+            {canSummarize && (
+              <div className="mt-3">
+                <SummarizeForm noticeId={notice.id} models={[...SUMMARY_MODELS]} defaultModel={defaultSummaryModel()} exists={!!summary} sample={sampleSummary} />
+              </div>
+            )}
           </Panel>
         </div>
 
