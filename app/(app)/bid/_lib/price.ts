@@ -14,6 +14,8 @@ export type PriceInput = {
   unit: string | null;
   unitPrice: number | null;
   itemCount: number;
+  /** 담당자가 확인한 톤수(공고서에서 읽은 값). 있으면 수량 칸보다 먼저 쓴다. */
+  confirmedTons?: number | null;
 };
 
 export type TonPrice = {
@@ -67,10 +69,20 @@ export function getVatRatio(input: Pick<PriceInput, "budgetAmount" | "estimatedP
 /** 공고의 톤당 추정단가 */
 export function getNoticeTonPrice(input: PriceInput): TonPrice {
   const { ratio, assumed } = getVatRatio(input);
-  const lump = isLumpSum(input);
-  const tons = lump ? null : toTons(input.quantity, input.unit);
+  const confirmed = input.confirmedTons && input.confirmedTons > 0 ? input.confirmedTons : null;
+  const lump = !confirmed && isLumpSum(input);
+  const tons = confirmed ?? (lump ? null : toTons(input.quantity, input.unit));
   const base = { tons, vatRatio: ratio, vatAssumed: assumed };
 
+  if (confirmed) {
+    // 수량 칸 대신 확인한 톤수로 나눈다. 총액은 배정예산(없으면 수량 × 단가)이다.
+    const total = input.budgetAmount ?? (input.unitPrice && input.quantity ? input.unitPrice * input.quantity : null);
+    if (!total || input.itemCount > 1) {
+      return { ...base, withVat: null, withoutVat: null, note: "확인한 톤수는 있지만 품목이 여러 개이거나 금액이 없어 계산하지 못했습니다." };
+    }
+    const withVat = total / confirmed;
+    return { ...base, withVat, withoutVat: withVat / ratio, note: "공고서에서 읽어 담당자가 확인한 톤수로 계산했습니다." };
+  }
   if (lump) {
     return { ...base, withVat: null, withoutVat: null, note: "수량이 1로만 적혀 있어 실제 톤수를 알 수 없습니다. 공고서에서 확인하세요." };
   }
@@ -105,10 +117,13 @@ export function getNoticeTonPrice(input: PriceInput): TonPrice {
  */
 export function getBidTonPrice(amount: number | null, input: PriceInput): { withVat: number | null; withoutVat: number | null; isUnitBid: boolean } {
   const { ratio } = getVatRatio(input);
-  const tons = isLumpSum(input) ? null : toTons(input.quantity, input.unit);
-  if (amount === null || amount <= 0 || tons === null || !input.quantity || input.itemCount > 1) {
-    return { withVat: null, withoutVat: null, isUnitBid: false };
+  if (amount === null || amount <= 0 || input.itemCount > 1) return { withVat: null, withoutVat: null, isUnitBid: false };
+  if (input.confirmedTons && input.confirmedTons > 0) {
+    const withVat = amount / input.confirmedTons;
+    return { withVat, withoutVat: withVat / ratio, isUnitBid: false };
   }
+  const tons = isLumpSum(input) ? null : toTons(input.quantity, input.unit);
+  if (tons === null || !input.quantity) return { withVat: null, withoutVat: null, isUnitBid: false };
   const isUnitBid = !!input.unitPrice && amount <= input.unitPrice * 1.5;
   const withVat = isUnitBid ? (amount * input.quantity) / tons : amount / tons;
   return { withVat, withoutVat: withVat / ratio, isUnitBid };

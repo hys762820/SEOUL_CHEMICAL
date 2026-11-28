@@ -29,6 +29,8 @@ export type G2bNotice = {
   itemName: string | null;
   /** 구매 대상 품목 수 */
   itemCount: number;
+  /** 구매 대상 품목 전체 */
+  items: Array<{ no: string; name: string }>;
   quantity: number | null;
   unit: string | null;
   /** 첫 품목의 추정단가(부가세 포함) */
@@ -65,6 +67,40 @@ export type G2bOpening = {
   ranks: G2bRank[];
 };
 
+/** 낙찰 1건(목록에서 받는 것). 전체 순위는 없다. */
+export type G2bAward = {
+  noticeNo: string;
+  noticeOrd: string;
+  bidClassNo: string;
+  rebidNo: string;
+  /** 최종 낙찰자 */
+  winnerName: string | null;
+  winnerAmount: number | null;
+  winnerRate: number | null;
+  bidderCount: number | null;
+  openedAt: string | null;
+  /** YYYY-MM-DD */
+  finalAwardDate: string | null;
+};
+
+/** 계약 1건. 변경 계약은 contractNo 가 다르고 untyContractNo 가 같다. */
+export type G2bContract = {
+  contractNo: string;
+  untyContractNo: string | null;
+  /** 연결된 입찰 공고번호. 수의계약은 없다. */
+  noticeNo: string | null;
+  name: string;
+  /** YYYY-MM-DD */
+  contractDate: string | null;
+  /** 계약금액(부가세 포함) */
+  amount: number | null;
+  method: string | null;
+  instName: string | null;
+  /** 계약 업체. share 는 지분율(%) */
+  suppliers: Array<{ name: string; share: number | null }>;
+  detailUrl: string | null;
+};
+
 export type NoticeQuery = {
   /** 공고 일시 범위. 나라장터 API는 한 번에 7일까지만 받는다. */
   from: Date;
@@ -82,4 +118,8 @@ export interface G2bClient {
   listNotices(query: NoticeQuery): Promise<G2bNotice[]>;
   /** 공고 1건의 개찰 결과. 아직 개찰 전이면 빈 배열. */
   getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]>;
+  /** 낙찰 목록(최종 낙찰자). 기간은 7일까지. */
+  listAwards(query: NoticeQuery): Promise<G2bAward[]>;
+  /** 계약 목록. 세부품명번호로는 걸러지지 않아 계약명(keyword)으로만 찾는다. 기간은 7일까지. */
+  listContracts(query: { from: Date; to: Date; keyword: string }): Promise<G2bContract[]>;
 }

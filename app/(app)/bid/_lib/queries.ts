@@ -60,6 +60,20 @@ export type ResultRow = {
   bidder_count: number | null;
   opened_at: string | null;
   final_award_date: string | null;
+  /** 전체 순위를 받은 시각. 과거 자료로 들어온 낙찰은 null 이다. */
+  ranks_collected_at: string | null;
+};
+
+export type ContractRow = {
+  contract_no: string;
+  unty_contract_no: string | null;
+  notice_no: string | null;
+  contract_name: string;
+  contract_date: string | null;
+  amount: number | null;
+  contract_method: string | null;
+  suppliers: Array<{ name: string; share: number | null }>;
+  detail_url: string | null;
 };
 
 export type RankRow = {
@@ -196,6 +210,19 @@ export async function getResult(id: number): Promise<(ResultWithNotice & { ranks
     .limit(1000);
   if (ranksError) throw new Error(`개찰 순위 조회 실패: ${ranksError.message}`);
   return { ...withNotice, ranks: (ranks ?? []) as RankRow[] };
+}
+
+/** 공고번호에 연결된 계약(변경 계약 포함) */
+export async function listContractsForNotice(source: string, noticeNo: string): Promise<ContractRow[]> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("bid_contracts")
+    .select("contract_no, unty_contract_no, notice_no, contract_name, contract_date, amount, contract_method, suppliers, detail_url")
+    .eq("source", source)
+    .eq("notice_no", noticeNo)
+    .order("contract_no");
+  if (error) throw new Error(`계약 조회 실패: ${error.message}`);
+  return (data ?? []) as ContractRow[];
 }
 
 export type LastRun = { started_at: string; success: boolean; error: string | null; note: string | null };

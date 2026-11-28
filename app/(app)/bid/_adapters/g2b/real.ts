@@ -1,4 +1,4 @@
-import type { G2bClient, G2bNotice, G2bOpening, G2bRank, NoticeQuery } from "./types";
+import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bOpening, G2bRank, NoticeQuery } from "./types";
 
 /**
  * 조달청 공공데이터 API(공공데이터포털)로 나라장터 자료를 받아 온다.
@@ -9,6 +9,7 @@ import type { G2bClient, G2bNotice, G2bOpening, G2bRank, NoticeQuery } from "./t
 const BASE = "https://apis.data.go.kr/1230000";
 const NOTICE = "ad/BidPublicInfoService02";
 const AWARD = "as/ScsbidInfoService";
+const CONTRACT = "ao/CntrctInfoService";
 const PAGE_SIZE = 999;
 const MAX_PAGES = 10;
 const TIMEOUT_MS = 20_000;
@@ -59,7 +60,12 @@ function toNotice(row: Row): G2bNotice | null {
 
   // "[1^1235239101^염화칼슘],[1^1110159801^비식용소금]" 처럼 온다.
   const itemList = text(row.purchsObjPrdctList);
-  const itemCount = itemList ? Math.max(1, itemList.split("],[").length) : 1;
+  const items = (itemList ?? "")
+    .split("],[")
+    .map((part) => part.replace(/^\[|\]$/g, "").split("^"))
+    .filter((cols) => cols.length >= 3 && cols[1] && cols[2])
+    .map((cols) => ({ no: cols[1].trim(), name: cols[2].trim() }));
+  const itemCount = Math.max(1, items.length);
 
   return {
     noticeNo,
@@ -82,6 +88,7 @@ function toNotice(row: Row): G2bNotice | null {
     itemNo: text(row.dtilPrdctClsfcNo),
     itemName: text(row.dtilPrdctClsfcNoNm),
     itemCount,
+    items,
     quantity: num(row.prdctQty),
     unit: text(row.prdctUnit),
     unitPrice: num(row.prdctUprc),
@@ -146,6 +153,72 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
 
       const rows = await callAll(`${NOTICE}/getBidPblancListInfoThngPPSSrch02`, params);
       return rows.map(toNotice).filter((n): n is G2bNotice => n !== null);
+    },
+
+    async listAwards(query: NoticeQuery): Promise<G2bAward[]> {
+      const params: Record<string, string> = {
+        inqryDiv: "1", // 1: 등록 일시 기준
+        inqryBgnDt: toKstStamp(query.from),
+        inqryEndDt: toKstStamp(query.to),
+      };
+      if (query.itemNo) params.dtilPrdctClsfcNo = query.itemNo;
+      else if (query.keyword) params.bidNtceNm = query.keyword;
+
+      const rows = await callAll(`${AWARD}/getScsbidListSttusThngPPSSrch`, params);
+      const awards: G2bAward[] = [];
+      for (const row of rows) {
+        const noticeNo = text(row.bidNtceNo);
+        if (!noticeNo) continue;
+        awards.push({
+          noticeNo,
+          noticeOrd: text(row.bidNtceOrd) ?? "000",
+          bidClassNo: text(row.bidClsfcNo) ?? "1",
+          rebidNo: text(row.rbidNo) ?? "000",
+          winnerName: text(row.bidwinnrNm),
+          winnerAmount: num(row.sucsfbidAmt),
+          winnerRate: num(row.sucsfbidRate),
+          bidderCount: num(row.prtcptCnum),
+          openedAt: kstToIso(row.rlOpengDt),
+          finalAwardDate: text(row.fnlSucsfDate),
+        });
+      }
+      return awards;
+    },
+
+    async listContracts(query: { from: Date; to: Date; keyword: string }): Promise<G2bContract[]> {
+      const rows = await callAll(`${CONTRACT}/getCntrctInfoListThngPPSSrch`, {
+        inqryDiv: "1", // 1: 계약 체결 일자 기준
+        inqryBgnDate: toKstStamp(query.from).slice(0, 8),
+        inqryEndDate: toKstStamp(query.to).slice(0, 8),
+        cntrctNm: query.keyword,
+      });
+      const contracts: G2bContract[] = [];
+      for (const row of rows) {
+        const contractNo = text(row.dcsnCntrctNo) ?? text(row.untyCntrctNo);
+        const name = text(row.cntrctNm);
+        if (!contractNo || !name) continue;
+        // "[1^주계약업체^단독^업체명^대표자^국가^지분율^...]" 처럼 온다. 업체명과 지분율만 쓴다.
+        const suppliers = (text(row.corpList) ?? "")
+          .split("],[")
+          .map((part) => part.replace(/^\[|\]$/g, "").split("^"))
+          .filter((cols) => cols.length >= 4 && cols[3])
+          .map((cols) => ({ name: cols[3].trim(), share: num(cols[6]) }));
+        // 이번 계약금액이 0이면 총 계약금액을 쓴다.
+        const amount = num(row.thtmCntrctAmt) || num(row.totCntrctAmt);
+        contracts.push({
+          contractNo,
+          untyContractNo: text(row.untyCntrctNo),
+          noticeNo: text(row.ntceNo)?.split("-")[0] ?? null,
+          name,
+          contractDate: text(row.cntrctCnclsDate) ?? text(row.cntrctDate),
+          amount: amount || null,
+          method: text(row.cntrctCnclsMthdNm),
+          instName: text(row.cntrctInsttNm),
+          suppliers,
+          detailUrl: text(row.cntrctDtlInfoUrl),
+        });
+      }
+      return contracts;
     },
 
     async getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]> {

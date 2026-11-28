@@ -3,10 +3,13 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { ActionButton } from "../../_components/action-button";
 import { SampleNotice } from "../../_components/badges";
+import { fetchRanksAction, findContractAction } from "../../_lib/actions";
 import { formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
 import { getBidTonPrice } from "../../_lib/price";
-import { getResult, toPriceInput } from "../../_lib/queries";
+import { getResult, listContractsForNotice, toPriceInput } from "../../_lib/queries";
+import { summarizeContracts } from "../../_lib/trend";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -42,6 +45,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const winnerTon = input ? getBidTonPrice(result.winner_amount, input) : null;
   const ranked = ranks.filter((rank) => rank.rank !== null).length;
   const firstRank = ranks.find((rank) => rank.rank === 1);
+  const contracts = await listContractsForNotice(result.source, result.notice_no);
+  const contract = summarizeContracts(contracts);
+  const contractTon = input && contract.amount ? getBidTonPrice(contract.amount, input) : null;
+  const ranksPending = result.ranks_collected_at === null && !!result.bidder_count;
   const winnerIsNotFirst = !!result.winner_name && !!firstRank?.bidder_name && firstRank.bidder_name !== result.winner_name;
 
   return (
@@ -85,8 +92,36 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       </Panel>
 
       <Panel>
+        <h2 className="mb-2 text-[15px] font-extrabold text-ink">실제 공급 업체</h2>
+        {contract.amount ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Stat label="계약 업체" value={contract.suppliers.join(", ") || "-"} sub={contracts.length > 1 ? `계약 ${contracts.length}건(변경 계약 포함)` : (contracts[0]?.contract_method ?? undefined)} />
+              <Stat label="계약금액(부가세 포함)" value={formatWon(contract.amount)} sub={contracts[0]?.contract_date ? `계약일 ${contracts[0].contract_date}` : undefined} />
+              <Stat label="톤당 계약 단가(부가세 제외)" value={contractTon?.withoutVat ? formatWon(contractTon.withoutVat) : "-"} sub="단가 추세의 기준 단가" />
+            </div>
+            {!!result.winner_name && contract.suppliers.length > 0 && !contract.suppliers.includes(result.winner_name) && (
+              <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">최종 낙찰자({result.winner_name})와 계약 업체가 다릅니다.</p>
+            )}
+          </>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3 text-[13.5px] text-muted">
+            <span>
+              계약 전이거나 계약정보를 아직 받지 않았습니다. 지금은 최종 낙찰자 <b className="text-ink">{result.winner_name ?? "미정"}</b>를 대신 보여 줍니다.
+            </span>
+            {result.source === "g2b" && !!result.winner_name && <ActionButton action={findContractAction} fields={{ id: result.id }} label="계약 찾기" pendingLabel="찾는 중…" />}
+          </div>
+        )}
+      </Panel>
+
+      <Panel>
         <h2 className="mb-2 text-[15px] font-extrabold text-ink">개찰 순위</h2>
-        {ranks.length === 0 ? (
+        {ranksPending ? (
+          <div className="flex flex-wrap items-center gap-3 py-4 text-[13.5px] text-muted">
+            <span>과거 자료로 받은 낙찰이라 전체 순위와 예정가격은 아직 받지 않았습니다.</span>
+            <ActionButton action={fetchRanksAction} fields={{ id: result.id }} label="전체 순위 받기" pendingLabel="받는 중…" primary />
+          </div>
+        ) : ranks.length === 0 ? (
           <p className="py-8 text-center text-muted">개찰 결과가 없습니다(유찰 등).</p>
         ) : (
           <div className="overflow-x-auto">

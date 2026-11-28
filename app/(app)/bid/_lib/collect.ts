@@ -72,6 +72,7 @@ function toNoticeRow(notice: G2bNotice, source: string, matchedItemId: number | 
     item_no: notice.itemNo,
     item_name: notice.itemName,
     item_count: notice.itemCount,
+    items: notice.items,
     quantity: notice.quantity,
     unit: notice.unit,
     unit_price: notice.unitPrice,
@@ -82,8 +83,54 @@ function toNoticeRow(notice: G2bNotice, source: string, matchedItemId: number | 
   };
 }
 
-/** 공고를 저장한다. 검토 상태는 건드리지 않는다. 처음 본 공고 수를 돌려준다. */
-async function saveNotices(db: Db, source: string, found: Array<{ notice: G2bNotice; itemId: number | null }>): Promise<number> {
+/**
+ * 새 공고 알림을 만든다.
+ * - 처음 보는 공고번호의 공고: 'new'
+ * - 이미 '투찰대기'로 둔 공고의 정정·취소: 'changed' / 'cancelled'
+ */
+async function createAlerts(
+  db: Db,
+  source: string,
+  fresh: Array<{ notice_no: string; notice_ord: string; notice_kind: string | null }>,
+  before: Array<{ notice_no: string; review_status: string }>,
+): Promise<void> {
+  const seenNos = new Set(before.map((row) => row.notice_no));
+  const waitingNos = new Set(before.filter((row) => row.review_status === "waiting").map((row) => row.notice_no));
+
+  const wanted = new Map<string, "new" | "changed" | "cancelled">();
+  for (const row of fresh) {
+    const key = `${row.notice_no}|${row.notice_ord}`;
+    if (!seenNos.has(row.notice_no)) {
+      if (row.notice_kind !== "취소공고") wanted.set(key, "new");
+    } else if (waitingNos.has(row.notice_no)) {
+      wanted.set(key, row.notice_kind === "취소공고" ? "cancelled" : "changed");
+    }
+  }
+  if (wanted.size === 0) return;
+
+  const { data, error } = await db
+    .from("bid_notices")
+    .select("id, notice_no, notice_ord, is_latest")
+    .eq("source", source)
+    .in("notice_no", [...new Set(fresh.map((row) => row.notice_no))]);
+  if (error) throw new Error(`알림 대상 조회 실패: ${error.message}`);
+
+  const alerts: Array<{ notice_id: number; kind: "new" | "changed" | "cancelled"; is_mock: boolean }> = [];
+  for (const row of data ?? []) {
+    const kind = wanted.get(`${row.notice_no}|${row.notice_ord}`);
+    // 한 번에 여러 차수가 들어오면 가장 높은 차수에만 알린다.
+    if (kind && row.is_latest) alerts.push({ notice_id: row.id as number, kind, is_mock: true });
+  }
+  if (alerts.length === 0) return;
+  const { error: insertError } = await db.from("bid_alerts").upsert(alerts, { onConflict: "notice_id,kind", ignoreDuplicates: true });
+  if (insertError) throw new Error(`알림 저장 실패: ${insertError.message}`);
+}
+
+/**
+ * 공고를 저장한다. 검토 상태는 건드리지 않는다. 처음 본 공고 수를 돌려준다.
+ * alerts 가 true 이면 새 공고 알림도 만든다(과거 자료를 받을 때는 만들지 않는다).
+ */
+export async function saveNotices(db: Db, source: string, found: Array<{ notice: G2bNotice; itemId: number | null }>, alerts = false): Promise<number> {
   if (found.length === 0) return 0;
   const noticeNos = [...new Set(found.map((f) => f.notice.noticeNo))];
 
@@ -130,10 +177,12 @@ async function saveNotices(db: Db, source: string, found: Array<{ notice: G2bNot
     }
   }
 
-  return rows.filter((row) => !known.has(`${row.notice_no}|${row.notice_ord}`)).length;
+  const fresh = rows.filter((row) => !known.has(`${row.notice_no}|${row.notice_ord}`));
+  if (alerts && fresh.length > 0) await createAlerts(db, source, fresh, before ?? []);
+  return fresh.length;
 }
 
-async function saveOpening(db: Db, source: string, opening: G2bOpening): Promise<void> {
+export async function saveOpening(db: Db, source: string, opening: G2bOpening): Promise<void> {
   const { data, error } = await db
     .from("bid_results")
     .upsert(
@@ -152,6 +201,7 @@ async function saveOpening(db: Db, source: string, opening: G2bOpening): Promise
         opened_at: opening.openedAt,
         final_award_date: opening.finalAwardDate,
         collected_at: new Date().toISOString(),
+        ranks_collected_at: new Date().toISOString(),
       },
       { onConflict: "source,notice_no,notice_ord,bid_class_no,rebid_no" },
     )
@@ -270,7 +320,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     }
 
     const list = [...found.values()];
-    const newNotices = await saveNotices(db, source, list);
+    const newNotices = await saveNotices(db, source, list, true);
     const openings = await collectOpenings(db, source, now, [...new Set(list.map((f) => f.notice.noticeNo))]);
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;

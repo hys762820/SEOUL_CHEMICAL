@@ -1,4 +1,4 @@
-import type { G2bClient, G2bNotice, G2bOpening, NoticeQuery } from "./types";
+import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bOpening, NoticeQuery } from "./types";
 
 /**
  * 인증키가 없을 때 쓰는 샘플 구현. 기관명, 업체명, 금액은 모두 지어낸 값이다.
@@ -62,6 +62,7 @@ function toNotice(seed: Seed, now: number): G2bNotice {
     itemNo: seed.itemNo,
     itemName: seed.itemName,
     itemCount: 1,
+    items: [{ no: seed.itemNo, name: seed.itemName }],
     quantity: seed.qty,
     unit: seed.unit,
     unitPrice: seed.unitPrice,
@@ -92,6 +93,43 @@ export function createSampleG2bClient(): G2bClient {
         if (query.keyword) return seed.name.includes(query.keyword);
         return true;
       }).map((seed) => toNotice(seed, now));
+    },
+
+    async listAwards(query: NoticeQuery): Promise<G2bAward[]> {
+      if (query.itemNo && query.itemNo !== "1235239101") return [];
+      const now = Date.now();
+      return [
+        {
+          noticeNo: "SAMPLE-0006",
+          noticeOrd: "000",
+          bidClassNo: "1",
+          rebidNo: "000",
+          winnerName: "B-1 상사",
+          winnerAmount: 149_400_000,
+          winnerRate: 80.539,
+          bidderCount: SAMPLE_RANKS.length,
+          openedAt: new Date(now - 7 * DAY + HOUR).toISOString(),
+          finalAwardDate: new Date(now - 3 * DAY).toISOString().slice(0, 10),
+        },
+      ];
+    },
+
+    async listContracts(query: { from: Date; to: Date; keyword: string }): Promise<G2bContract[]> {
+      if (!"[샘플] 설해 대비 염화칼슘 구입".includes(query.keyword)) return [];
+      return [
+        {
+          contractNo: "SAMPLE-C-000600",
+          untyContractNo: "SAMPLE-C-0006",
+          noticeNo: "SAMPLE-0006",
+          name: "[샘플] 설해 대비 염화칼슘 구입",
+          contractDate: new Date(Date.now() - 2 * DAY).toISOString().slice(0, 10),
+          amount: 149_400_000,
+          method: "제한경쟁",
+          instName: "A-6시",
+          suppliers: [{ name: "B-1 상사", share: 100 }],
+          detailUrl: null,
+        },
+      ];
     },
 
     async getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]> {
