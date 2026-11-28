@@ -1,0 +1,185 @@
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getBidTonPrice, type PriceInput } from "./price";
+import { currentSource } from "./queries";
+
+/**
+ * 단가 추세. 한 점은 공고 하나의 '기준 단가'다.
+ * - 기준 단가: 실제 공급 업체(계약 업체)의 톤당 단가(부가세 제외).
+ * - 계약정보가 아직 없으면 최종 낙찰자의 낙찰 단가를 쓰고 basis 를 'award' 로 적는다.
+ * - 톤수를 알 수 없는 공고(품목 여러 개, '1식', 수량 1)는 뺀다.
+ */
+
+type Db = ReturnType<typeof createSupabaseAdminClient>;
+
+export type TrendPoint = {
+  noticeId: number;
+  resultId: number;
+  noticeNo: string;
+  noticeName: string;
+  instName: string | null;
+  itemId: number | null;
+  /** 개찰 일시(ISO) */
+  openedAt: string;
+  /** 톤당 단가(부가세 제외) */
+  tonPrice: number;
+  tons: number | null;
+  /** contract: 계약 금액 기준, award: 계약 전이라 낙찰 금액 기준 */
+  basis: "contract" | "award";
+  /** 실제 공급 업체. 계약 전이면 최종 낙찰자 */
+  suppliers: string[];
+};
+
+export type TrendData = { points: TrendPoint[]; excluded: number; total: number };
+
+async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>, what: string): Promise<T[]> {
+  const all: T[] = [];
+  for (let from = 0; from < 50_000; from += 1000) {
+    const { data, error } = await build(from, from + 999);
+    if (error) throw new Error(`${what} 조회 실패: ${error.message}`);
+    all.push(...((data ?? []) as T[]));
+    if (!data || data.length < 1000) break;
+  }
+  return all;
+}
+
+type NoticeLite = {
+  id: number;
+  notice_no: string;
+  notice_ord: string;
+  is_latest: boolean;
+  notice_name: string;
+  demand_inst_name: string | null;
+  budget_amount: number | null;
+  estimated_price: number | null;
+  vat_amount: number | null;
+  item_count: number;
+  quantity: number | null;
+  unit: string | null;
+  unit_price: number | null;
+  matched_item_id: number | null;
+};
+type ResultLite = { id: number; notice_no: string; notice_ord: string; winner_name: string | null; winner_amount: number | null; opened_at: string | null };
+type ContractLite = { contract_no: string; unty_contract_no: string | null; notice_no: string | null; amount: number | null; suppliers: Array<{ name: string; share: number | null }> };
+
+/** 계약 한 공고의 금액 합계와 업체. 변경 계약은 같은 계약의 마지막 것만 센다. */
+export function summarizeContracts(contracts: ContractLite[]): { amount: number | null; suppliers: string[] } {
+  const latest = new Map<string, ContractLite>();
+  for (const contract of contracts) {
+    const key = contract.unty_contract_no ?? contract.contract_no;
+    const current = latest.get(key);
+    if (!current || contract.contract_no > current.contract_no) latest.set(key, contract);
+  }
+  let amount = 0;
+  const suppliers = new Set<string>();
+  for (const contract of latest.values()) {
+    amount += contract.amount ?? 0;
+    for (const supplier of contract.suppliers ?? []) if (supplier.name) suppliers.add(supplier.name);
+  }
+  return { amount: amount > 0 ? amount : null, suppliers: [...suppliers] };
+}
+
+export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<TrendData> {
+  const source = currentSource();
+  const [results, notices, contracts, summaries] = await Promise.all([
+    fetchAll<ResultLite>(
+      (from, to) => db.from("bid_results").select("id, notice_no, notice_ord, winner_name, winner_amount, opened_at").eq("source", source).not("winner_amount", "is", null).order("id").range(from, to),
+      "개찰 결과",
+    ),
+    fetchAll<NoticeLite>(
+      (from, to) =>
+        db
+          .from("bid_notices")
+          .select("id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id")
+          .eq("source", source)
+          .order("id")
+          .range(from, to),
+      "공고",
+    ),
+    fetchAll<ContractLite>(
+      (from, to) => db.from("bid_contracts").select("contract_no, unty_contract_no, notice_no, amount, suppliers").eq("source", source).not("notice_no", "is", null).order("id").range(from, to),
+      "계약",
+    ),
+    fetchAll<{ notice_id: number; tons: number | null }>(
+      (from, to) => db.from("bid_notice_summaries").select("notice_id, tons").not("tons_confirmed_at", "is", null).order("id").range(from, to),
+      "요약",
+    ),
+  ]);
+
+  const noticeByKey = new Map<string, NoticeLite>();
+  const latestByNo = new Map<string, NoticeLite>();
+  for (const notice of notices) {
+    noticeByKey.set(`${notice.notice_no}|${notice.notice_ord}`, notice);
+    if (notice.is_latest) latestByNo.set(notice.notice_no, notice);
+  }
+  const contractsByNo = new Map<string, ContractLite[]>();
+  for (const contract of contracts) {
+    if (!contract.notice_no) continue;
+    contractsByNo.set(contract.notice_no, [...(contractsByNo.get(contract.notice_no) ?? []), contract]);
+  }
+  const tonsByNotice = new Map(summaries.map((row) => [row.notice_id, row.tons]));
+
+  // 한 공고에 개찰 결과가 여러 줄(재입찰 등)이면 마지막 것만 쓴다.
+  const resultByNo = new Map<string, ResultLite>();
+  for (const result of results) {
+    const current = resultByNo.get(result.notice_no);
+    if (!current || (result.opened_at ?? "") >= (current.opened_at ?? "")) resultByNo.set(result.notice_no, result);
+  }
+
+  const points: TrendPoint[] = [];
+  let excluded = 0;
+  for (const result of resultByNo.values()) {
+    const notice = noticeByKey.get(`${result.notice_no}|${result.notice_ord}`) ?? latestByNo.get(result.notice_no);
+    if (!notice || !result.opened_at) continue; // 공고를 아직 받지 않은 낙찰은 세지 않는다.
+    const input: PriceInput = {
+      budgetAmount: notice.budget_amount,
+      estimatedPrice: notice.estimated_price,
+      vatAmount: notice.vat_amount,
+      quantity: notice.quantity,
+      unit: notice.unit,
+      unitPrice: notice.unit_price,
+      itemCount: notice.item_count,
+      confirmedTons: tonsByNotice.get(notice.id) ?? null,
+    };
+    const contract = summarizeContracts(contractsByNo.get(result.notice_no) ?? []);
+    const basis = contract.amount ? "contract" : "award";
+    const price = getBidTonPrice(contract.amount ?? result.winner_amount, input);
+    if (!price.withoutVat) {
+      excluded++;
+      continue;
+    }
+    points.push({
+      noticeId: notice.id,
+      resultId: result.id,
+      noticeNo: result.notice_no,
+      noticeName: notice.notice_name,
+      instName: notice.demand_inst_name,
+      itemId: notice.matched_item_id,
+      openedAt: result.opened_at,
+      tonPrice: Math.round(price.withoutVat),
+      tons: price.withVat ? Math.round(((contract.amount ?? result.winner_amount ?? 0) / price.withVat) * 1000) / 1000 : null,
+      basis,
+      suppliers: contract.suppliers.length ? contract.suppliers : result.winner_name ? [result.winner_name] : [],
+    });
+  }
+  points.sort((a, b) => (a.openedAt < b.openedAt ? -1 : 1));
+  return { points, excluded, total: points.length + excluded };
+}
+
+export function median(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+/** 서울 날짜 기준 월별 중앙값 */
+export function monthlyMedians(points: TrendPoint[]): Array<{ month: string; t: number; median: number; count: number }> {
+  const byMonth = new Map<string, number[]>();
+  for (const point of points) {
+    const month = new Date(new Date(point.openedAt).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7);
+    byMonth.set(month, [...(byMonth.get(month) ?? []), point.tonPrice]);
+  }
+  return [...byMonth.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([month, values]) => ({ month, t: new Date(`${month}-15T00:00:00+09:00`).getTime(), median: median(values) as number, count: values.length }));
+}
