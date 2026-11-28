@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { getG2bClient, type G2bAward, type G2bContract } from "../_adapters/g2b";
+import { G2B_DAILY_LIMIT, recordUsage, usedToday } from "./usage";
 import { saveNotices } from "./collect";
 
 /**
@@ -57,7 +58,7 @@ async function loadDone(db: Db): Promise<DoneRow[]> {
 }
 
 export type BackfillState = {
-  /** 오늘(서울 날짜) 과거 자료 수집에 쓴 호출 수 */
+  /** 오늘(서울 날짜) 조달청 API를 부른 횟수. 지금 수집, 전체 순위 받기, 계약 찾기도 합친다. */
   callsToday: number;
   /** 공고·낙찰: 받은 (품목×주) 수 / 전체 */
   mainDone: number;
@@ -76,8 +77,7 @@ async function plan(db: Db, now: Date): Promise<{ state: BackfillState; todo: Ta
 
   const done = await loadDone(db);
   const doneKeys = new Set(done.map((row) => `${row.kind}|${row.item_id}|${row.week_start}`));
-  const todayStart = seoulMidnight(new Date(now.getTime() + KST).toISOString().slice(0, 10)).getTime();
-  const callsToday = done.filter((row) => new Date(row.done_at).getTime() >= todayStart).reduce((sum, row) => sum + row.calls, 0);
+  const callsToday = await usedToday("g2b", now);
 
   const weeks = weekStarts(now);
   const todo: Task[] = [];
@@ -184,15 +184,17 @@ export async function runBackfillChunk(options: { dailyCap: number; withContract
       const onlyContractsLeft = todo.length === 0 && contractTodo.length > 0;
       return { ok: true, stop: true, message: onlyContractsLeft ? "공고와 낙찰은 모두 받았습니다. 계약은 아직 받지 않았습니다." : "받을 과거 자료가 없습니다.", state };
     }
-    const room = options.dailyCap - state.callsToday;
+    const cap = Math.min(options.dailyCap, G2B_DAILY_LIMIT);
+    const room = cap - state.callsToday;
     if (room <= 0) {
-      return { ok: true, stop: true, message: `오늘 상한 ${options.dailyCap}회에 닿았습니다(오늘 ${state.callsToday}회 사용).`, state };
+      return { ok: true, stop: true, message: `오늘 상한 ${cap}회에 닿았습니다(오늘 조달청 API ${state.callsToday}회 사용).`, state };
     }
 
     for (const task of queue.slice(0, Math.min(CALLS_PER_CHUNK, room))) {
       const from = seoulMidnight(task.weekStart);
       const to = new Date(from.getTime() + 7 * DAY - 60 * 1000);
       let rowCount = 0;
+      const before = client.callCount();
       if (task.kind === "notice") {
         const notices = await client.listNotices({ from, to, itemNo: task.item.detail_item_no ?? undefined });
         await saveNotices(db, "g2b", notices.map((notice) => ({ notice, itemId: task.item.id })));
@@ -206,7 +208,7 @@ export async function runBackfillChunk(options: { dailyCap: number; withContract
         await saveContracts(db, "g2b", contracts, task.item.id);
         rowCount = contracts.length;
       }
-      const taskCalls = Math.max(1, Math.ceil(rowCount / 999));
+      const taskCalls = client.callCount() - before;
       calls += taskCalls;
       saved += rowCount;
       const { error } = await db
@@ -215,13 +217,15 @@ export async function runBackfillChunk(options: { dailyCap: number; withContract
       if (error) throw new Error(`수집 진행 기록 저장 실패: ${error.message}`);
     }
 
+    await recordUsage("g2b", "과거 자료 받기", client.callCount());
     const after = (await plan(db, new Date())).state;
     await recordCollectionRun({ source: BACKFILL_SOURCE, startedAt, success: true, itemCount: saved, note: `호출 ${calls}회, ${saved}건. 오늘 ${after.callsToday}회` });
-    const stop = after.callsToday >= options.dailyCap;
-    return { ok: true, stop, message: `호출 ${calls}회로 ${saved}건을 받았습니다. 오늘 ${after.callsToday}/${options.dailyCap}회.`, state: after };
+    const stop = after.callsToday >= cap;
+    return { ok: true, stop, message: `호출 ${calls}회로 ${saved}건을 받았습니다. 오늘 ${after.callsToday}/${cap}회.`, state: after };
   } catch (error) {
     const message = error instanceof Error ? error.message : "알 수 없는 오류";
     await recordCollectionRun({ source: BACKFILL_SOURCE, startedAt, success: false, error: message, itemCount: saved, note: `호출 ${calls}회 뒤 중단` });
+    await recordUsage("g2b", "과거 자료 받기(실패)", client.callCount());
     return { ok: false, stop: true, message: `과거 자료 수집이 멈췄습니다: ${message}`, state: null };
   }
 }

@@ -85,6 +85,7 @@ const SAMPLE_RANKS: Array<[number | null, string, number, number, string]> = [
 export function createSampleG2bClient(): G2bClient {
   return {
     mode: "sample",
+    callCount: () => 0,
 
     async listNotices(query: NoticeQuery): Promise<G2bNotice[]> {
       const now = Date.now();

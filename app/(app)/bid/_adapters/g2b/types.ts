@@ -114,6 +114,8 @@ export type NoticeQuery = {
 export interface G2bClient {
   /** sample이면 지어낸 자료를 돌려준다. */
   readonly mode: "sample" | "real";
+  /** 이 연결로 지금까지 API를 부른 횟수. 하루 한도를 세는 데 쓴다. sample이면 0. */
+  callCount(): number;
   /** 물품 입찰 공고 목록 */
   listNotices(query: NoticeQuery): Promise<G2bNotice[]>;
   /** 공고 1건의 개찰 결과. 아직 개찰 전이면 빈 배열. */

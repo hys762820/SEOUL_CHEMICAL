@@ -98,9 +98,13 @@ function toNotice(row: Row): G2bNotice | null {
 }
 
 export function createRealG2bClient(serviceKey: string): G2bClient {
+  // 실패한 요청도 조달청 한도에 들어갈 수 있어 보내기 전에 센다.
+  let made = 0;
+
   async function call(path: string, params: Record<string, string>): Promise<{ rows: Row[]; total: number }> {
     const query = new URLSearchParams({ serviceKey, type: "json", ...params });
     let res: Response;
+    made += 1;
     try {
       res = await fetch(`${BASE}/${path}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
     } catch (error) {
@@ -141,6 +145,7 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
 
   return {
     mode: "real",
+    callCount: () => made,
 
     async listNotices(query: NoticeQuery): Promise<G2bNotice[]> {
       const params: Record<string, string> = {

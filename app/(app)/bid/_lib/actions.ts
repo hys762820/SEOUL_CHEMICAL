@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getG2bClient, getG2bMode } from "../_adapters/g2b";
+import { assertG2bRoom, recordUsage } from "./usage";
 import { runBackfillChunk, saveContracts, type BackfillResult } from "./backfill";
 import { collectBids, saveOpening } from "./collect";
 import { isReviewStatus } from "./format";
@@ -67,12 +68,16 @@ export async function fetchRanksAction(_previous: ActionState, formData: FormDat
   if (error || !result) return { ok: false, message: "개찰 결과를 찾을 수 없습니다." };
   if (result.source !== "g2b" || getG2bMode() !== "real") return { ok: false, message: "샘플 자료에서는 받을 수 없습니다." };
 
+  const client = getG2bClient();
   try {
-    const openings = await getG2bClient().getOpenings(result.notice_no, result.notice_ord);
+    await assertG2bRoom(3);
+    const openings = await client.getOpenings(result.notice_no, result.notice_ord);
     if (openings.length === 0) return { ok: false, message: "나라장터에 이 공고의 순위 자료가 없습니다." };
     for (const opening of openings) await saveOpening(db, "g2b", opening);
   } catch (caught) {
     return { ok: false, message: caught instanceof Error ? caught.message : "순위를 받지 못했습니다." };
+  } finally {
+    await recordUsage("g2b", "전체 순위 받기", client.callCount());
   }
   refresh();
   return { ok: true, message: "전체 순위를 받았습니다." };
@@ -100,8 +105,9 @@ export async function findContractAction(_previous: ActionState, formData: FormD
   const week = 7 * 24 * 60 * 60 * 1000;
   const now = Date.now();
   let found = 0;
+  const client = getG2bClient();
   try {
-    const client = getG2bClient();
+    await assertG2bRoom(5);
     for (let i = 0; i < 5 && found === 0; i++) {
       const from = new Date(new Date(`${startDay}T00:00:00+09:00`).getTime() + i * week);
       if (from.getTime() > now) break;
@@ -112,6 +118,8 @@ export async function findContractAction(_previous: ActionState, formData: FormD
     }
   } catch (caught) {
     return { ok: false, message: caught instanceof Error ? caught.message : "계약을 찾지 못했습니다." };
+  } finally {
+    await recordUsage("g2b", "계약 찾기", client.callCount());
   }
   refresh();
   return found > 0 ? { ok: true, message: `계약 ${found}건을 찾았습니다.` } : { ok: false, message: "낙찰일부터 5주 안에 이 공고의 계약이 없습니다. 아직 계약 전일 수 있습니다." };

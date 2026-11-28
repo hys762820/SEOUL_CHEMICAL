@@ -3,10 +3,11 @@
 import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { defaultSummaryModel, isSummaryModel } from "../_adapters/claude";
+import { defaultSummaryModel, getSummarizer, isSummaryModel } from "../_adapters/claude";
 import type { ActionState } from "./actions";
 import { getNotice } from "./queries";
 import { summarizeNotice } from "./summary";
+import { assertSummaryRoom, recordUsage } from "./usage";
 
 /** 공고서를 AI로 요약해 저장한다. 이미 있으면 새 것으로 바꾼다. */
 export async function summarizeAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
@@ -19,8 +20,11 @@ export async function summarizeAction(_previous: ActionState, formData: FormData
   const notice = await getNotice(id);
   if (!notice) return { ok: false, message: "공고를 찾을 수 없습니다." };
 
+  const real = getSummarizer().mode === "real";
   try {
+    if (real) await assertSummaryRoom();
     const summary = await summarizeNotice(notice, model, user.email);
+    if (real) await recordUsage("claude", `참가자격 요약(${summary.model})`, 1, user.email);
     refresh();
     const tokens = summary.input_tokens ? ` (입력 ${summary.input_tokens.toLocaleString()} · 출력 ${(summary.output_tokens ?? 0).toLocaleString()} 토큰)` : "";
     return { ok: true, message: `요약을 만들었습니다${tokens}.` };

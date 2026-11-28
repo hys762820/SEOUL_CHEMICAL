@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
-import { getG2bClient, type G2bNotice, type G2bOpening } from "../_adapters/g2b";
+import { getG2bClient, type G2bClient, type G2bNotice, type G2bOpening } from "../_adapters/g2b";
+import { assertG2bRoom, recordUsage } from "./usage";
 import { formatDate } from "./format";
 
 /** collection_runs 표에 남기는 출처 이름 */
@@ -229,8 +230,7 @@ export async function saveOpening(db: Db, source: string, opening: G2bOpening): 
 }
 
 /** 개찰 일시가 지났는데 결과가 아직 없는 공고의 개찰 결과를 받아 온다. */
-async function collectOpenings(db: Db, source: string, now: Date, preferNoticeNos: string[]): Promise<number> {
-  const client = getG2bClient();
+async function collectOpenings(client: G2bClient, db: Db, source: string, now: Date, preferNoticeNos: string[]): Promise<number> {
   const { data: opened, error } = await db
     .from("bid_notices")
     .select("notice_no, notice_ord, open_at")
@@ -308,6 +308,8 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     const { data: items, error: itemsError } = await db.from("bid_items").select("id, name, detail_item_no").eq("is_active", true).order("id");
     if (itemsError) throw new Error(`품목 조회 실패: ${itemsError.message}`);
     if (!items?.length) throw new Error("수집할 품목이 없습니다. bid_items 표에 품목을 넣어 주세요.");
+    // 공고 목록은 품목마다 1회 이상, 개찰 결과는 공고마다 3회를 부른다.
+    if (client.mode === "real") await assertG2bRoom(items.length + MAX_OPENINGS_PER_RUN * 3);
 
     // 한 공고가 여러 품목에 걸리면 먼저 걸린 품목으로 적는다.
     const found = new Map<string, { notice: G2bNotice; itemId: number | null }>();
@@ -321,11 +323,12 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
 
     const list = [...found.values()];
     const newNotices = await saveNotices(db, source, list, true);
-    const openings = await collectOpenings(db, source, now, [...new Set(list.map((f) => f.notice.noticeNo))]);
+    const openings = await collectOpenings(client, db, source, now, [...new Set(list.map((f) => f.notice.noticeNo))]);
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
     const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건`;
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
+    await recordUsage("g2b", "지금 수집", client.callCount());
 
     return {
       ok: true,
@@ -338,6 +341,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
   } catch (error) {
     const message = error instanceof Error ? error.message : "알 수 없는 오류";
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: false, error: message, note: client.mode === "sample" ? "샘플 구현으로 실행" : undefined });
+    await recordUsage("g2b", "지금 수집(실패)", client.callCount());
     return { ok: false, mode: client.mode, notices: 0, newNotices: 0, openings: 0, message: `수집에 실패했습니다: ${message}` };
   }
 }

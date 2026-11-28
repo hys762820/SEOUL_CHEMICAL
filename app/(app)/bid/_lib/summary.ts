@@ -12,6 +12,11 @@ import type { NoticeRow } from "./queries";
 /** 한 번에 읽는 PDF 수와 크기 */
 const MAX_FILES = 4;
 const MAX_BYTES = 15 * 1024 * 1024;
+/** 파일째로 보내는 PDF(스캔본)의 합계. Claude API가 한 번에 받는 크기와 쪽수 안쪽으로 둔다. */
+const MAX_SCANNED_BYTES = 20 * 1024 * 1024;
+const MAX_SCANNED_PAGES = 100;
+/** 첨부 주소가 다른 주소로 넘기는 것을 따라가는 횟수 */
+const MAX_REDIRECTS = 3;
 /** 이보다 긴 글은 보내지 않고 알린다(잘라서 보내면 조건이 빠질 수 있다). */
 const MAX_CHARS = 200_000;
 const MIN_HANGUL = 200;
@@ -57,8 +62,20 @@ function isG2bUrl(raw: string): boolean {
 }
 
 async function download(url: string): Promise<Uint8Array> {
-  if (!isG2bUrl(url)) throw new Error("첨부 주소가 나라장터 주소가 아닙니다.");
-  const res = await fetch(url, { signal: AbortSignal.timeout(30_000), cache: "no-store" });
+  // 다른 주소로 넘겨질 때마다 나라장터 주소인지 다시 확인한다.
+  let current = url;
+  let res: Response | null = null;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (!isG2bUrl(current)) throw new Error("첨부 주소가 나라장터 주소가 아닙니다.");
+    const next = await fetch(current, { signal: AbortSignal.timeout(30_000), cache: "no-store", redirect: "manual" });
+    const location = next.status >= 300 && next.status < 400 ? next.headers.get("location") : null;
+    if (!location) {
+      res = next;
+      break;
+    }
+    current = new URL(location, current).toString();
+  }
+  if (!res) throw new Error("첨부 주소가 여러 번 다른 주소로 넘어가 받지 않았습니다.");
   if (!res.ok) throw new Error(`첨부파일을 받지 못했습니다(HTTP ${res.status}).`);
   const buffer = new Uint8Array(await res.arrayBuffer());
   if (buffer.length > MAX_BYTES) throw new Error("첨부파일이 너무 큽니다(15MB 초과).");
@@ -82,7 +99,7 @@ export async function summarizeNotice(notice: NoticeRow, model: string, userEmai
 
     const parts: string[] = [];
     const used: string[] = [];
-    const scanned: Array<{ name: string; buffer: Uint8Array }> = [];
+    const scanned: Array<{ name: string; buffer: Uint8Array; pages: number }> = [];
     for (const file of files) {
       const buffer = await download(file.url);
       // unpdf 가 넘겨받은 버퍼를 비우는 경우가 있어 복사본을 준다.
@@ -92,13 +109,19 @@ export async function summarizeNotice(notice: NoticeRow, model: string, userEmai
         parts.push(`=== 파일: ${file.name} ===\n${extracted}`);
         used.push(file.name);
       } else {
-        scanned.push({ name: file.name, buffer });
+        scanned.push({ name: file.name, buffer, pages: pdf.numPages });
       }
     }
 
     if (parts.length === 0 && scanned.length === 0) throw new Error("PDF에서 읽을 내용을 찾지 못했습니다.");
     text = parts.join("\n\n");
     if (text.length > MAX_CHARS) throw new Error("공고서가 너무 길어 요약하지 못했습니다. 첨부파일을 직접 확인해 주세요.");
+    const scannedBytes = scanned.reduce((sum, file) => sum + file.buffer.length, 0);
+    const scannedPages = scanned.reduce((sum, file) => sum + file.pages, 0);
+    if (scannedBytes > MAX_SCANNED_BYTES || scannedPages > MAX_SCANNED_PAGES) {
+      // 일부만 보내면 조건이 빠진 요약이 나오므로 보내지 않고 알린다.
+      throw new Error(`스캔본 공고서가 너무 커서 요약하지 못했습니다(${scannedPages}쪽, ${Math.ceil(scannedBytes / 1024 / 1024)}MB). 첨부파일을 직접 확인해 주세요.`);
+    }
     // 글자가 안 뽑히는 PDF(스캔본)만 파일째로 보낸다. 공고서가 스캔본이고 시방서만 글자인 공고가 있어 둘을 함께 보낸다.
     pdfs = scanned.map((file) => ({ name: file.name, base64: Buffer.from(file.buffer).toString("base64") }));
     sourceFile = [...used, ...scanned.map((file) => file.name)].join(", ");
