@@ -4,7 +4,6 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { AlertPanel } from "./_components/alert-panel";
 import { KindBadge, SampleNotice, UrgentBadge } from "./_components/badges";
-import { BidNav } from "./_components/bid-nav";
 import { CollectPanel } from "./_components/collect-panel";
 import { ReviewSelect } from "./_components/review-controls";
 import { listUnreadAlerts } from "./_lib/alerts";
@@ -53,7 +52,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <BidNav current="/bid" />
       <PageHead title="입찰 공고" note={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"} />
       {currentSource() === "sample" && <SampleNotice />}
       <AlertPanel rows={alerts.rows} total={alerts.total} />
@@ -83,17 +81,22 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Link>
         </div>
 
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-[12.5px] font-semibold text-faint">품목</span>
+          <Link href={href({ item: undefined })} className={tab(!itemId)}>
+            전체
+          </Link>
+          {items.map((item) => (
+            <Link key={item.id} href={href({ item: String(item.id) })} className={tab(itemId === item.id)}>
+              {item.name}
+            </Link>
+          ))}
+        </div>
+
         <form action="/bid" className="mb-4 flex flex-wrap items-center gap-2">
           {filter.status && <input type="hidden" name="status" value={filter.status} />}
           {includeClosed && <input type="hidden" name="closed" value="1" />}
-          <select name="item" defaultValue={itemId ? String(itemId) : ""} aria-label="품목" className="h-8 rounded-md border border-line bg-white px-2 text-[13px] text-ink">
-            <option value="">품목 전체</option>
-            {items.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
+          {itemId && <input type="hidden" name="item" value={itemId} />}
           <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
           <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
             찾기

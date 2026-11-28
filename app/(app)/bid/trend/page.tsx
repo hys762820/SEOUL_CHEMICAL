@@ -4,7 +4,6 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { BackfillPanel } from "../_components/backfill-panel";
 import { SampleNotice } from "../_components/badges";
-import { BidNav } from "../_components/bid-nav";
 import { TrendChart } from "../_components/trend-chart";
 import { DEFAULT_DAILY_CAP, getBackfillState } from "../_lib/backfill";
 import { formatDate, formatNumber, formatWon } from "../_lib/format";
@@ -67,7 +66,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <BidNav current="/bid/trend" />
       <PageHead title="단가 추세" note="톤당 단가는 부가세를 뺀 값입니다" />
       {source === "sample" && <SampleNotice />}
 

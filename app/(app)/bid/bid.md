@@ -6,7 +6,7 @@
 
 | 주소 | 화면 | 파일 |
 | --- | --- | --- |
-| `/bid` | 입찰 공고 목록. 알림(모의 발송), 검토 상태 탭, 품목·공고명 찾기, '지금 수집' | `page.tsx` |
+| `/bid` | 입찰 공고 목록. 알림(모의 발송), 검토 상태 탭, 품목 탭, 공고명 찾기, '지금 수집' | `page.tsx` |
 | `/bid/detail?id=<번호>` | 공고 상세. 금액·수량·톤당 단가(부가세 제외), 첨부파일, 참가자격 요약, 검토 상태와 메모 | `detail/page.tsx` |
 | `/bid/result` | 개찰 결과 목록 | `result/page.tsx` |
 | `/bid/result/detail?id=<번호>` | 개찰 순위표, 실제 공급 업체(계약 업체) | `result/detail/page.tsx` |
@@ -14,13 +14,12 @@
 | `/bid/items` | 품목 관리. 세부품명번호로 추가, '사용 안 함' | `items/page.tsx` |
 
 - 상세 화면 주소는 `[id]` 폴더가 아니라 `?id=`를 쓴다. `[id]` 폴더로 만들면 공용 화면 틀의 `usePathname()` 때문에 개발 서버에 'Blocking Route' 오류가 뜬다.
-- 왼쪽 메뉴(공용)에는 입찰 공고와 개찰 결과만 있다. 단가 추세와 품목 관리는 화면 위쪽의 `bid-nav`로 간다.
 
 ## 폴더 안
 
 | 위치 | 내용 |
 | --- | --- |
-| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 딱지(`badges`), 화면 이동(`bid-nav`), 알림(`alert-panel`), 요약(`summary-panel`), 그래프(`trend-chart`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
+| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 딱지(`badges`), 알림(`alert-panel`), 요약(`summary-panel`), 그래프(`trend-chart`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
 | `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. `collection_runs`에 기록한다 |
 | `_lib/backfill.ts` | 과거 자료 받기. 주 단위로 최근부터 거꾸로 받고, 받은 주는 `bid_backfill_weeks`에 적어 이어서 받는다 |
 | `_lib/trend.ts` | 단가 추세 계산(공고별 톤당 단가, 월별 중앙값) |

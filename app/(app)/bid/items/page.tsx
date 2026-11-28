@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ActionButton } from "../_components/action-button";
-import { BidNav } from "../_components/bid-nav";
 import { ItemForm } from "../_components/item-form";
 import { formatDateTime } from "../_lib/format";
 import { addItemAction, toggleItemAction } from "../_lib/item-actions";
@@ -28,7 +27,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <BidNav current="/bid/items" />
       <PageHead title="품목 관리" note="여기 등록한 품목의 공고를 수집합니다" />
 
       <Panel>
