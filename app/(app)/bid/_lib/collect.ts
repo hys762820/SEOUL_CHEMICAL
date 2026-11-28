@@ -1,0 +1,293 @@
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordCollectionRun } from "@/lib/shared/collection-runs";
+import { getG2bClient, type G2bNotice, type G2bOpening } from "../_adapters/g2b";
+import { formatDate } from "./format";
+
+/** collection_runs 표에 남기는 출처 이름 */
+export const BID_SOURCE = "g2b-bids";
+
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+const KST_OFFSET = 9 * 60 * MINUTE;
+/** 나라장터 API가 한 번에 받는 날짜 수. 시간이 아니라 서울 날짜로 센다(시작일과 끝일 포함 7일). */
+const WINDOW_DAYS = 7;
+
+/** 그 시각이 속한 서울 날짜의 0시 */
+function startOfSeoulDay(date: Date): Date {
+  const shifted = date.getTime() + KST_OFFSET;
+  return new Date(shifted - (shifted % DAY) - KST_OFFSET);
+}
+
+/**
+ * 조회할 기간. 시작일을 주면 그날 0시부터 7일째 날 끝까지(지금을 넘지 않게),
+ * 주지 않으면 오늘을 포함해 최근 7일(서울 날짜)이다.
+ */
+export function getWindow(now: Date, fromOption?: Date): { from: Date; to: Date } {
+  if (fromOption) {
+    const from = startOfSeoulDay(fromOption);
+    const end = new Date(from.getTime() + WINDOW_DAYS * DAY - MINUTE);
+    return { from, to: end.getTime() < now.getTime() ? end : now };
+  }
+  return { from: new Date(startOfSeoulDay(now).getTime() - (WINDOW_DAYS - 1) * DAY), to: now };
+}
+/** 한 번 실행할 때 개찰 결과를 받아 올 공고 수. 공고 1건에 API를 3번 부른다. */
+const MAX_OPENINGS_PER_RUN = 10;
+/** 개찰 일시가 이만큼 지났는데도 결과가 없으면 '결과 없음'으로 적고 다시 묻지 않는다. */
+const GIVE_UP_AFTER_MS = 7 * DAY;
+
+export type CollectSummary = {
+  ok: boolean;
+  mode: "sample" | "real";
+  /** 받아 온 공고 수(차수별) */
+  notices: number;
+  /** 그중 처음 본 공고 수 */
+  newNotices: number;
+  /** 새로 저장한 개찰 결과 수 */
+  openings: number;
+  message: string;
+};
+
+type Db = ReturnType<typeof createSupabaseAdminClient>;
+
+function toNoticeRow(notice: G2bNotice, source: string, matchedItemId: number | null) {
+  return {
+    source,
+    notice_no: notice.noticeNo,
+    notice_ord: notice.noticeOrd,
+    notice_name: notice.name,
+    notice_kind: notice.kind,
+    change_reason: notice.changeReason,
+    notice_inst_name: notice.noticeInstName,
+    demand_inst_name: notice.demandInstName,
+    bid_method: notice.bidMethod,
+    contract_method: notice.contractMethod,
+    award_method: notice.awardMethod,
+    notice_at: notice.noticeAt,
+    bid_begin_at: notice.bidBeginAt,
+    bid_close_at: notice.bidCloseAt,
+    open_at: notice.openAt,
+    budget_amount: notice.budgetAmount,
+    estimated_price: notice.estimatedPrice,
+    vat_amount: notice.vatAmount,
+    item_no: notice.itemNo,
+    item_name: notice.itemName,
+    item_count: notice.itemCount,
+    quantity: notice.quantity,
+    unit: notice.unit,
+    unit_price: notice.unitPrice,
+    detail_url: notice.detailUrl,
+    files: notice.files,
+    matched_item_id: matchedItemId,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+/** 공고를 저장한다. 검토 상태는 건드리지 않는다. 처음 본 공고 수를 돌려준다. */
+async function saveNotices(db: Db, source: string, found: Array<{ notice: G2bNotice; itemId: number | null }>): Promise<number> {
+  if (found.length === 0) return 0;
+  const noticeNos = [...new Set(found.map((f) => f.notice.noticeNo))];
+
+  const { data: before, error: beforeError } = await db
+    .from("bid_notices")
+    .select("notice_no, notice_ord, review_status, review_memo, reviewed_at")
+    .eq("source", source)
+    .in("notice_no", noticeNos);
+  if (beforeError) throw new Error(`공고 조회 실패: ${beforeError.message}`);
+  const known = new Set((before ?? []).map((row) => `${row.notice_no}|${row.notice_ord}`));
+
+  const rows = found.map((f) => toNoticeRow(f.notice, source, f.itemId));
+  const { error: upsertError } = await db.from("bid_notices").upsert(rows, { onConflict: "source,notice_no,notice_ord" });
+  if (upsertError) throw new Error(`공고 저장 실패: ${upsertError.message}`);
+
+  // 같은 공고번호의 여러 차수 중 가장 높은 차수만 목록에 보이게 한다.
+  const { data: after, error: afterError } = await db
+    .from("bid_notices")
+    .select("id, notice_no, notice_ord")
+    .eq("source", source)
+    .in("notice_no", noticeNos);
+  if (afterError) throw new Error(`공고 차수 확인 실패: ${afterError.message}`);
+
+  const byNo = new Map<string, Array<{ id: number; notice_ord: string }>>();
+  for (const row of after ?? []) byNo.set(row.notice_no, [...(byNo.get(row.notice_no) ?? []), row]);
+
+  for (const [noticeNo, list] of byNo) {
+    if (list.length < 2) continue;
+    const latest = list.reduce((a, b) => (b.notice_ord > a.notice_ord ? b : a));
+    await db.from("bid_notices").update({ is_latest: false }).eq("source", source).eq("notice_no", noticeNo).neq("id", latest.id);
+    await db.from("bid_notices").update({ is_latest: true }).eq("id", latest.id);
+
+    // 정정 공고(새 차수)가 처음 들어왔으면 이전 차수의 검토 상태와 메모를 이어받는다.
+    if (!known.has(`${noticeNo}|${latest.notice_ord}`)) {
+      const previous = (before ?? [])
+        .filter((row) => row.notice_no === noticeNo && row.review_status !== "unreviewed")
+        .sort((a, b) => (a.notice_ord < b.notice_ord ? 1 : -1))[0];
+      if (previous) {
+        await db
+          .from("bid_notices")
+          .update({ review_status: previous.review_status, review_memo: previous.review_memo, reviewed_at: previous.reviewed_at })
+          .eq("id", latest.id);
+      }
+    }
+  }
+
+  return rows.filter((row) => !known.has(`${row.notice_no}|${row.notice_ord}`)).length;
+}
+
+async function saveOpening(db: Db, source: string, opening: G2bOpening): Promise<void> {
+  const { data, error } = await db
+    .from("bid_results")
+    .upsert(
+      {
+        source,
+        notice_no: opening.noticeNo,
+        notice_ord: opening.noticeOrd,
+        bid_class_no: opening.bidClassNo,
+        rebid_no: opening.rebidNo,
+        basis_amount: opening.basisAmount,
+        planned_price: opening.plannedPrice,
+        winner_name: opening.winnerName,
+        winner_amount: opening.winnerAmount,
+        winner_rate: opening.winnerRate,
+        bidder_count: opening.bidderCount,
+        opened_at: opening.openedAt,
+        final_award_date: opening.finalAwardDate,
+        collected_at: new Date().toISOString(),
+      },
+      { onConflict: "source,notice_no,notice_ord,bid_class_no,rebid_no" },
+    )
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(`개찰 결과 저장 실패: ${error?.message ?? "행 없음"}`);
+
+  // 순위는 지우고 다시 넣는다.
+  const { error: deleteError } = await db.from("bid_result_ranks").delete().eq("result_id", data.id);
+  if (deleteError) throw new Error(`개찰 순위 정리 실패: ${deleteError.message}`);
+
+  const ranks = opening.ranks.map((rank, index) => ({
+    result_id: data.id,
+    seq: index + 1,
+    rank: rank.rank,
+    bidder_name: rank.bidderName,
+    bid_amount: rank.bidAmount,
+    bid_rate: rank.bidRate,
+    remark: rank.remark,
+  }));
+  for (let i = 0; i < ranks.length; i += 500) {
+    const { error: insertError } = await db.from("bid_result_ranks").insert(ranks.slice(i, i + 500));
+    if (insertError) throw new Error(`개찰 순위 저장 실패: ${insertError.message}`);
+  }
+}
+
+/** 개찰 일시가 지났는데 결과가 아직 없는 공고의 개찰 결과를 받아 온다. */
+async function collectOpenings(db: Db, source: string, now: Date, preferNoticeNos: string[]): Promise<number> {
+  const client = getG2bClient();
+  const { data: opened, error } = await db
+    .from("bid_notices")
+    .select("notice_no, notice_ord, open_at")
+    .eq("source", source)
+    .eq("is_latest", true)
+    .neq("notice_kind", "취소공고")
+    .lt("open_at", now.toISOString())
+    .order("open_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(`개찰 대상 조회 실패: ${error.message}`);
+  if (!opened?.length) return 0;
+
+  const { data: done, error: doneError } = await db
+    .from("bid_results")
+    .select("notice_no, notice_ord")
+    .eq("source", source)
+    .in("notice_no", opened.map((row) => row.notice_no));
+  if (doneError) throw new Error(`개찰 결과 조회 실패: ${doneError.message}`);
+  const has = new Set((done ?? []).map((row) => `${row.notice_no}|${row.notice_ord}`));
+
+  // 이번에 수집한 공고를 먼저 처리한다.
+  const prefer = new Set(preferNoticeNos);
+  const todo = opened
+    .filter((row) => !has.has(`${row.notice_no}|${row.notice_ord}`))
+    .sort((a, b) => Number(prefer.has(b.notice_no)) - Number(prefer.has(a.notice_no)))
+    .slice(0, MAX_OPENINGS_PER_RUN);
+
+  let saved = 0;
+  for (const row of todo) {
+    const openings = await client.getOpenings(row.notice_no, row.notice_ord);
+    if (openings.length === 0) {
+      // 유찰 등으로 결과가 끝내 나오지 않는 공고는 빈 결과를 적어 두고 다시 묻지 않는다.
+      const openAt = row.open_at ? new Date(row.open_at).getTime() : now.getTime();
+      if (now.getTime() - openAt > GIVE_UP_AFTER_MS) {
+        await saveOpening(db, source, {
+          noticeNo: row.notice_no,
+          noticeOrd: row.notice_ord,
+          bidClassNo: "1",
+          rebidNo: "000",
+          basisAmount: null,
+          plannedPrice: null,
+          winnerName: null,
+          winnerAmount: null,
+          winnerRate: null,
+          bidderCount: 0,
+          openedAt: row.open_at,
+          finalAwardDate: null,
+          ranks: [],
+        });
+      }
+      continue;
+    }
+    for (const opening of openings) await saveOpening(db, source, opening);
+    saved += openings.length;
+  }
+  return saved;
+}
+
+/**
+ * 등록된 품목의 입찰 공고와 개찰 결과를 받아 DB에 저장하고, 실행 기록을 collection_runs 에 남긴다.
+ * from 을 주면 그날부터 7일 치를, 주지 않으면 지금까지 최근 7일 치를 받는다.
+ * 권한 확인은 부르는 쪽(서버 액션, 예약 실행 경로)에서 먼저 한다.
+ */
+export async function collectBids(options: { from?: Date } = {}): Promise<CollectSummary> {
+  const startedAt = new Date();
+  const client = getG2bClient();
+  const source = client.mode === "real" ? "g2b" : "sample";
+
+  try {
+    const db = createSupabaseAdminClient();
+    const now = new Date();
+    const { from, to } = getWindow(now, options.from);
+    if (from.getTime() >= to.getTime()) throw new Error("수집 시작일이 오늘보다 뒤입니다.");
+
+    const { data: items, error: itemsError } = await db.from("bid_items").select("id, name, detail_item_no").eq("is_active", true).order("id");
+    if (itemsError) throw new Error(`품목 조회 실패: ${itemsError.message}`);
+    if (!items?.length) throw new Error("수집할 품목이 없습니다. bid_items 표에 품목을 넣어 주세요.");
+
+    // 한 공고가 여러 품목에 걸리면 먼저 걸린 품목으로 적는다.
+    const found = new Map<string, { notice: G2bNotice; itemId: number | null }>();
+    for (const item of items) {
+      const notices = await client.listNotices({ from, to, itemNo: item.detail_item_no ?? undefined, keyword: item.detail_item_no ? undefined : item.name });
+      for (const notice of notices) {
+        const key = `${notice.noticeNo}|${notice.noticeOrd}`;
+        if (!found.has(key)) found.set(key, { notice, itemId: item.id });
+      }
+    }
+
+    const list = [...found.values()];
+    const newNotices = await saveNotices(db, source, list);
+    const openings = await collectOpenings(db, source, now, [...new Set(list.map((f) => f.notice.noticeNo))]);
+
+    const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
+    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건`;
+    await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
+
+    return {
+      ok: true,
+      mode: client.mode,
+      notices: list.length,
+      newNotices,
+      openings,
+      message: `공고 ${list.length}건을 받았습니다(새 공고 ${newNotices}건). 개찰 결과 ${openings}건을 저장했습니다.`,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "알 수 없는 오류";
+    await recordCollectionRun({ source: BID_SOURCE, startedAt, success: false, error: message, note: client.mode === "sample" ? "샘플 구현으로 실행" : undefined });
+    return { ok: false, mode: client.mode, notices: 0, newNotices: 0, openings: 0, message: `수집에 실패했습니다: ${message}` };
+  }
+}

@@ -1,0 +1,215 @@
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getG2bMode } from "../_adapters/g2b";
+import { BID_SOURCE } from "./collect";
+import type { ReviewStatus } from "./format";
+import type { PriceInput } from "./price";
+
+/** 화면에서 읽는 자료. 부르기 전에 requireAllowedUser() 로 권한을 확인한다. */
+
+export type BidItem = { id: number; name: string; detail_item_no: string | null };
+
+export type NoticeRow = {
+  id: number;
+  source: string;
+  notice_no: string;
+  notice_ord: string;
+  is_latest: boolean;
+  notice_name: string;
+  notice_kind: string | null;
+  change_reason: string | null;
+  notice_inst_name: string | null;
+  demand_inst_name: string | null;
+  bid_method: string | null;
+  contract_method: string | null;
+  award_method: string | null;
+  notice_at: string | null;
+  bid_begin_at: string | null;
+  bid_close_at: string | null;
+  open_at: string | null;
+  budget_amount: number | null;
+  estimated_price: number | null;
+  vat_amount: number | null;
+  item_no: string | null;
+  item_name: string | null;
+  item_count: number;
+  quantity: number | null;
+  unit: string | null;
+  unit_price: number | null;
+  detail_url: string | null;
+  files: Array<{ name: string; url: string | null }>;
+  matched_item_id: number | null;
+  review_status: ReviewStatus;
+  review_memo: string | null;
+  reviewed_at: string | null;
+  collected_at: string;
+  updated_at: string;
+};
+
+export type ResultRow = {
+  id: number;
+  source: string;
+  notice_no: string;
+  notice_ord: string;
+  bid_class_no: string;
+  rebid_no: string;
+  basis_amount: number | null;
+  planned_price: number | null;
+  winner_name: string | null;
+  winner_amount: number | null;
+  winner_rate: number | null;
+  bidder_count: number | null;
+  opened_at: string | null;
+  final_award_date: string | null;
+};
+
+export type RankRow = {
+  seq: number;
+  rank: number | null;
+  bidder_name: string | null;
+  bid_amount: number | null;
+  bid_rate: number | null;
+  remark: string | null;
+};
+
+/** 인증키가 있으면 실제 자료(g2b)만, 없으면 샘플 자료(sample)만 보여 준다. */
+export function currentSource(): "g2b" | "sample" {
+  return getG2bMode() === "real" ? "g2b" : "sample";
+}
+
+export function toPriceInput(notice: NoticeRow): PriceInput {
+  return {
+    budgetAmount: notice.budget_amount,
+    estimatedPrice: notice.estimated_price,
+    vatAmount: notice.vat_amount,
+    quantity: notice.quantity,
+    unit: notice.unit,
+    unitPrice: notice.unit_price,
+    itemCount: notice.item_count,
+  };
+}
+
+export async function listItems(): Promise<BidItem[]> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.from("bid_items").select("id, name, detail_item_no").eq("is_active", true).order("id");
+  if (error) throw new Error(`품목 조회 실패: ${error.message}`);
+  return data ?? [];
+}
+
+export type NoticeFilter = { status?: ReviewStatus; itemId?: number; keyword?: string; includeClosed?: boolean };
+
+export async function listNotices(filter: NoticeFilter, now: Date): Promise<NoticeRow[]> {
+  const db = createSupabaseAdminClient();
+  let query = db.from("bid_notices").select("*").eq("source", currentSource()).eq("is_latest", true);
+  if (filter.status) query = query.eq("review_status", filter.status);
+  if (filter.itemId) query = query.eq("matched_item_id", filter.itemId);
+  if (filter.keyword) query = query.ilike("notice_name", `%${filter.keyword.replace(/[%_,]/g, " ")}%`);
+  if (!filter.includeClosed) query = query.gte("bid_close_at", now.toISOString());
+  const { data, error } = await query.order("bid_close_at", { ascending: !filter.includeClosed }).limit(300);
+  if (error) throw new Error(`공고 조회 실패: ${error.message}`);
+  return (data ?? []) as NoticeRow[];
+}
+
+/** 검토 상태별 건수(마감 전 공고) */
+export async function countByStatus(now: Date): Promise<Record<string, number>> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("bid_notices")
+    .select("review_status")
+    .eq("source", currentSource())
+    .eq("is_latest", true)
+    .gte("bid_close_at", now.toISOString())
+    .limit(2000);
+  if (error) throw new Error(`공고 건수 조회 실패: ${error.message}`);
+  const counts: Record<string, number> = {};
+  for (const row of data ?? []) counts[row.review_status] = (counts[row.review_status] ?? 0) + 1;
+  return counts;
+}
+
+export async function getNotice(id: number): Promise<NoticeRow | null> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.from("bid_notices").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(`공고 조회 실패: ${error.message}`);
+  return (data as NoticeRow | null) ?? null;
+}
+
+/** 같은 공고번호의 다른 차수(정정 이력) */
+export async function listNoticeVersions(notice: NoticeRow): Promise<Array<Pick<NoticeRow, "id" | "notice_ord" | "notice_kind" | "notice_at" | "change_reason">>> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("bid_notices")
+    .select("id, notice_ord, notice_kind, notice_at, change_reason")
+    .eq("source", notice.source)
+    .eq("notice_no", notice.notice_no)
+    .order("notice_ord", { ascending: false });
+  if (error) throw new Error(`공고 차수 조회 실패: ${error.message}`);
+  return data ?? [];
+}
+
+export async function getResultForNotice(notice: NoticeRow): Promise<ResultRow | null> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("bid_results")
+    .select("*")
+    .eq("source", notice.source)
+    .eq("notice_no", notice.notice_no)
+    .order("notice_ord", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`개찰 결과 조회 실패: ${error.message}`);
+  return ((data ?? [])[0] as ResultRow | undefined) ?? null;
+}
+
+export type ResultWithNotice = { result: ResultRow; notice: NoticeRow | null };
+
+async function attachNotices(db: ReturnType<typeof createSupabaseAdminClient>, results: ResultRow[]): Promise<ResultWithNotice[]> {
+  if (results.length === 0) return [];
+  const { data, error } = await db
+    .from("bid_notices")
+    .select("*")
+    .eq("source", results[0].source)
+    .in("notice_no", [...new Set(results.map((r) => r.notice_no))]);
+  if (error) throw new Error(`공고 조회 실패: ${error.message}`);
+  const notices = (data ?? []) as NoticeRow[];
+  return results.map((result) => ({
+    result,
+    notice: notices.find((n) => n.notice_no === result.notice_no && n.notice_ord === result.notice_ord) ?? notices.find((n) => n.notice_no === result.notice_no) ?? null,
+  }));
+}
+
+export async function listResults(): Promise<ResultWithNotice[]> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.from("bid_results").select("*").eq("source", currentSource()).order("opened_at", { ascending: false }).limit(200);
+  if (error) throw new Error(`개찰 결과 조회 실패: ${error.message}`);
+  return attachNotices(db, (data ?? []) as ResultRow[]);
+}
+
+export async function getResult(id: number): Promise<(ResultWithNotice & { ranks: RankRow[] }) | null> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.from("bid_results").select("*").eq("id", id).maybeSingle();
+  if (error) throw new Error(`개찰 결과 조회 실패: ${error.message}`);
+  if (!data) return null;
+  const [withNotice] = await attachNotices(db, [data as ResultRow]);
+  const { data: ranks, error: ranksError } = await db
+    .from("bid_result_ranks")
+    .select("seq, rank, bidder_name, bid_amount, bid_rate, remark")
+    .eq("result_id", id)
+    .order("seq")
+    .limit(1000);
+  if (ranksError) throw new Error(`개찰 순위 조회 실패: ${ranksError.message}`);
+  return { ...withNotice, ranks: (ranks ?? []) as RankRow[] };
+}
+
+export type LastRun = { started_at: string; success: boolean; error: string | null; note: string | null };
+
+/** 마지막 수집 기록과 마지막으로 성공한 시각 */
+export async function getLastRuns(): Promise<{ last: LastRun | null; lastSuccessAt: string | null }> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("started_at, success, error, note")
+    .eq("source", BID_SOURCE)
+    .order("started_at", { ascending: false })
+    .limit(20);
+  if (error) throw new Error(`수집 기록 조회 실패: ${error.message}`);
+  const runs = (data ?? []) as LastRun[];
+  return { last: runs[0] ?? null, lastSuccessAt: runs.find((run) => run.success)?.started_at ?? null };
+}

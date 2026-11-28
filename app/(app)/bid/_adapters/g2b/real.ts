@@ -1,0 +1,208 @@
+import type { G2bClient, G2bNotice, G2bOpening, G2bRank, NoticeQuery } from "./types";
+
+/**
+ * 조달청 공공데이터 API(공공데이터포털)로 나라장터 자료를 받아 온다.
+ * - 한 번에 조회할 수 있는 기간은 7일, 한 쪽에 최대 999건이다.
+ * - 응답의 시각은 서울 시각이고 시간대 표시가 없다.
+ */
+
+const BASE = "https://apis.data.go.kr/1230000";
+const NOTICE = "ad/BidPublicInfoService02";
+const AWARD = "as/ScsbidInfoService";
+const PAGE_SIZE = 999;
+const MAX_PAGES = 10;
+const TIMEOUT_MS = 20_000;
+
+type Row = Record<string, unknown>;
+
+function text(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const s = String(value).trim();
+  return s === "" ? null : s;
+}
+
+function num(value: unknown): number | null {
+  const s = text(value);
+  if (s === null) return null;
+  const n = Number(s.replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** "2026-11-24 09:24:50"(서울 시각) -> ISO 문자열 */
+function kstToIso(value: unknown): string | null {
+  const s = text(value);
+  if (!s) return null;
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return null;
+  const [, y, mo, d, h = "00", mi = "00", sec = "00"] = m;
+  const date = new Date(`${y}-${mo}-${d}T${h}:${mi}:${sec}+09:00`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Date -> "YYYYMMDDHHMM"(서울 시각) */
+function toKstStamp(date: Date): string {
+  const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${kst.getUTCFullYear()}${p(kst.getUTCMonth() + 1)}${p(kst.getUTCDate())}${p(kst.getUTCHours())}${p(kst.getUTCMinutes())}`;
+}
+
+function toNotice(row: Row): G2bNotice | null {
+  const noticeNo = text(row.bidNtceNo);
+  const name = text(row.bidNtceNm);
+  if (!noticeNo || !name) return null;
+
+  const files: G2bNotice["files"] = [];
+  for (let i = 1; i <= 10; i++) {
+    const fileName = text(row[`ntceSpecFileNm${i}`]);
+    if (fileName) files.push({ name: fileName, url: text(row[`ntceSpecDocUrl${i}`]) });
+  }
+
+  // "[1^1235239101^염화칼슘],[1^1110159801^비식용소금]" 처럼 온다.
+  const itemList = text(row.purchsObjPrdctList);
+  const itemCount = itemList ? Math.max(1, itemList.split("],[").length) : 1;
+
+  return {
+    noticeNo,
+    noticeOrd: text(row.bidNtceOrd) ?? "000",
+    name,
+    kind: text(row.ntceKindNm),
+    changeReason: text(row.chgNtceRsn),
+    noticeInstName: text(row.ntceInsttNm),
+    demandInstName: text(row.dminsttNm),
+    bidMethod: text(row.bidMethdNm),
+    contractMethod: text(row.cntrctCnclsMthdNm),
+    awardMethod: text(row.sucsfbidMthdNm),
+    noticeAt: kstToIso(row.bidNtceDt),
+    bidBeginAt: kstToIso(row.bidBeginDt),
+    bidCloseAt: kstToIso(row.bidClseDt),
+    openAt: kstToIso(row.opengDt),
+    budgetAmount: num(row.asignBdgtAmt),
+    estimatedPrice: num(row.presmptPrce),
+    vatAmount: num(row.VAT),
+    itemNo: text(row.dtilPrdctClsfcNo),
+    itemName: text(row.dtilPrdctClsfcNoNm),
+    itemCount,
+    quantity: num(row.prdctQty),
+    unit: text(row.prdctUnit),
+    unitPrice: num(row.prdctUprc),
+    detailUrl: text(row.bidNtceDtlUrl) ?? text(row.bidNtceUrl),
+    files,
+  };
+}
+
+export function createRealG2bClient(serviceKey: string): G2bClient {
+  async function call(path: string, params: Record<string, string>): Promise<{ rows: Row[]; total: number }> {
+    const query = new URLSearchParams({ serviceKey, type: "json", ...params });
+    let res: Response;
+    try {
+      res = await fetch(`${BASE}/${path}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+    } catch (error) {
+      // 오류 문구에 주소(인증키 포함)가 섞이지 않게 한다.
+      const reason = error instanceof Error ? error.name : "알 수 없는 오류";
+      throw new Error(`나라장터 API 연결 실패(${path.split("/").pop()}): ${reason}`);
+    }
+    const body = await res.text();
+    let json: unknown;
+    try {
+      json = JSON.parse(body);
+    } catch {
+      throw new Error(`나라장터 API 응답을 읽을 수 없음(HTTP ${res.status}): ${body.slice(0, 120).replaceAll(serviceKey, "***")}`);
+    }
+
+    // 오류일 때는 { "nkoneps.com.response.ResponseError": { header } } 모양으로 온다.
+    const root = json as Record<string, { header?: Row; body?: Row }>;
+    const envelope = root.response ?? Object.values(root)[0];
+    const code = text(envelope?.header?.resultCode);
+    if (code !== "00") {
+      throw new Error(`나라장터 API 오류 ${code ?? "?"}: ${text(envelope?.header?.resultMsg) ?? "내용 없음"}`);
+    }
+    const items = envelope?.body?.items;
+    const rows = Array.isArray(items) ? (items as Row[]) : [];
+    return { rows, total: num(envelope?.body?.totalCount) ?? rows.length };
+  }
+
+  /** 여러 쪽에 걸친 목록을 모두 받는다. */
+  async function callAll(path: string, params: Record<string, string>): Promise<Row[]> {
+    const all: Row[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const { rows, total } = await call(path, { ...params, pageNo: String(page), numOfRows: String(PAGE_SIZE) });
+      all.push(...rows);
+      if (rows.length === 0 || all.length >= total) break;
+    }
+    return all;
+  }
+
+  return {
+    mode: "real",
+
+    async listNotices(query: NoticeQuery): Promise<G2bNotice[]> {
+      const params: Record<string, string> = {
+        inqryDiv: "1", // 1: 공고 일시 기준
+        inqryBgnDt: toKstStamp(query.from),
+        inqryEndDt: toKstStamp(query.to),
+      };
+      if (query.itemNo) params.dtilPrdctClsfcNo = query.itemNo;
+      else if (query.keyword) params.bidNtceNm = query.keyword;
+
+      const rows = await callAll(`${NOTICE}/getBidPblancListInfoThngPPSSrch02`, params);
+      return rows.map(toNotice).filter((n): n is G2bNotice => n !== null);
+    },
+
+    async getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]> {
+      const rankRows = (await callAll(`${AWARD}/getOpengResultListInfoOpengCompt`, { bidNtceNo: noticeNo })).filter(
+        (row) => (text(row.bidNtceOrd) ?? "000") === noticeOrd,
+      );
+      if (rankRows.length === 0) return [];
+
+      // 예정가격·기초금액(복수예비가격 목록의 모든 줄에 같은 값이 들어 있다)
+      const priceRows = await callAll(`${AWARD}/getOpengResultListInfoThngPreparPcDetail`, {
+        inqryDiv: "2", // 2: 공고번호 기준
+        bidNtceNo: noticeNo,
+      });
+      // 최종 낙찰자
+      const winnerRows = await callAll(`${AWARD}/getScsbidListSttusThng`, {
+        inqryDiv: "4", // 4: 공고번호 기준
+        bidNtceNo: noticeNo,
+      });
+
+      const keyOf = (row: Row) => `${text(row.bidClsfcNo) ?? "1"}|${text(row.rbidNo) ?? "000"}`;
+      const sameOrd = (row: Row) => (text(row.bidNtceOrd) ?? "000") === noticeOrd;
+
+      const groups = new Map<string, Row[]>();
+      for (const row of rankRows) {
+        const key = keyOf(row);
+        groups.set(key, [...(groups.get(key) ?? []), row]);
+      }
+
+      const openings: G2bOpening[] = [];
+      for (const [key, rows] of groups) {
+        const [bidClassNo, rebidNo] = key.split("|");
+        const price = priceRows.find((row) => sameOrd(row) && keyOf(row) === key);
+        const winner = winnerRows.find((row) => sameOrd(row) && keyOf(row) === key);
+        const ranks: G2bRank[] = rows.map((row) => ({
+          rank: num(row.opengRank),
+          bidderName: text(row.prcbdrNm),
+          bidAmount: num(row.bidprcAmt),
+          bidRate: num(row.bidprcrt),
+          remark: text(row.rmrk),
+        }));
+        openings.push({
+          noticeNo,
+          noticeOrd,
+          bidClassNo,
+          rebidNo,
+          basisAmount: num(price?.bssamt),
+          plannedPrice: num(price?.plnprc),
+          winnerName: text(winner?.bidwinnrNm),
+          winnerAmount: num(winner?.sucsfbidAmt),
+          winnerRate: num(winner?.sucsfbidRate),
+          bidderCount: num(winner?.prtcptCnum) ?? ranks.length,
+          openedAt: kstToIso(winner?.rlOpengDt) ?? kstToIso(price?.rlOpengDt),
+          finalAwardDate: text(winner?.fnlSucsfDate),
+          ranks,
+        });
+      }
+      return openings;
+    },
+  };
+}
