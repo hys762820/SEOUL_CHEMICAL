@@ -6,47 +6,64 @@
 
 | 주소 | 화면 | 파일 |
 | --- | --- | --- |
-| `/bid` | 입찰 공고 목록. 검토 상태 탭, 품목·공고명 찾기, '지금 수집' | `page.tsx` |
-| `/bid/detail?id=<번호>` | 공고 상세. 금액·수량·톤당 단가(부가세 제외), 첨부파일, 검토 상태와 메모 | `detail/page.tsx` |
+| `/bid` | 입찰 공고 목록. 알림(모의 발송), 검토 상태 탭, 품목·공고명 찾기, '지금 수집' | `page.tsx` |
+| `/bid/detail?id=<번호>` | 공고 상세. 금액·수량·톤당 단가(부가세 제외), 첨부파일, 참가자격 요약, 검토 상태와 메모 | `detail/page.tsx` |
 | `/bid/result` | 개찰 결과 목록 | `result/page.tsx` |
-| `/bid/result/detail?id=<번호>` | 개찰 순위표 | `result/detail/page.tsx` |
+| `/bid/result/detail?id=<번호>` | 개찰 순위표, 실제 공급 업체(계약 업체) | `result/detail/page.tsx` |
+| `/bid/trend` | 단가 추세. 품목·기간별 톤당 단가 그래프, 과거 자료 받기 | `trend/page.tsx` |
+| `/bid/items` | 품목 관리. 세부품명번호로 추가, '사용 안 함' | `items/page.tsx` |
 
-상세 화면 주소는 `[id]` 폴더가 아니라 `?id=`를 쓴다. `[id]` 폴더로 만들면 공용 화면 틀의 `usePathname()` 때문에 개발 서버에 'Blocking Route' 오류가 뜬다.
+- 상세 화면 주소는 `[id]` 폴더가 아니라 `?id=`를 쓴다. `[id]` 폴더로 만들면 공용 화면 틀의 `usePathname()` 때문에 개발 서버에 'Blocking Route' 오류가 뜬다.
+- 왼쪽 메뉴(공용)에는 입찰 공고와 개찰 결과만 있다. 단가 추세와 품목 관리는 화면 위쪽의 `bid-nav`로 간다.
 
 ## 폴더 안
 
 | 위치 | 내용 |
 | --- | --- |
-| `_components/` | 수집 버튼(`collect-panel`), 검토 상태 입력(`review-controls`), 표시 딱지(`badges`) |
-| `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 `collection_runs`에 기록한다 |
-| `_lib/queries.ts` | 화면에서 읽는 자료 |
-| `_lib/actions.ts` | Server Action: 지금 수집, 검토 상태 저장 |
+| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 딱지(`badges`), 화면 이동(`bid-nav`), 알림(`alert-panel`), 요약(`summary-panel`), 그래프(`trend-chart`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
+| `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. `collection_runs`에 기록한다 |
+| `_lib/backfill.ts` | 과거 자료 받기. 주 단위로 최근부터 거꾸로 받고, 받은 주는 `bid_backfill_weeks`에 적어 이어서 받는다 |
+| `_lib/trend.ts` | 단가 추세 계산(공고별 톤당 단가, 월별 중앙값) |
+| `_lib/summary.ts` | 참가자격 요약. PDF에서 글자를 뽑아 AI에 보내고 저장한다 |
+| `_lib/alerts.ts`, `_lib/items.ts`, `_lib/queries.ts` | 화면에서 읽는 자료 |
+| `_lib/actions.ts`, `_lib/*-actions.ts` | Server Action |
 | `_lib/price.ts` | 톤당 단가와 부가세 계산 |
 | `_lib/format.ts` | 금액·날짜 표시, 검토 상태 이름 |
 | `_adapters/g2b/` | 나라장터(공공데이터포털 조달청 API). `types.ts` 인터페이스, `sample.ts` 샘플 구현, `real.ts` 실제 구현 |
+| `_adapters/claude/` | 참가자격 요약에 쓰는 Claude API. 구성은 위와 같다 |
+| `GLOSSARY.md` | 용어집. git에 올라가지 않는다 |
 
 ## 외부 서비스
 
 | 서비스 | 환경 변수 | 없을 때 |
 | --- | --- | --- |
-| 공공데이터포털 조달청 API(입찰공고정보, 낙찰정보) | `DATA_GO_KR_SERVICE_KEY` | 샘플 구현이 동작하고 화면에 '샘플 자료'라고 표시한다 |
+| 공공데이터포털 조달청 API(입찰공고정보, 낙찰정보, 계약정보) | `DATA_GO_KR_SERVICE_KEY` | 샘플 구현이 동작하고 화면에 '샘플 자료'라고 표시한다 |
+| Claude API(참가자격 요약) | `ANTHROPIC_API_KEY`, `BID_SUMMARY_MODEL`(기본 모델, 없어도 됨) | 샘플 요약이 나오고 '샘플 요약'이라고 표시한다 |
 
-- 공고 조회는 한 번에 7일(서울 날짜 기준)까지만 된다.
+- 조달청 API는 한 번에 7일(서울 날짜 기준)까지만 조회되고, 하루 호출 한도가 있다. 과거 자료는 화면에서 하루 상한을 정해 나눠 받는다. 받는 동안 단가 추세 화면을 열어 두어야 한다.
+- 계약정보는 품목 번호로 찾을 수 없어 계약명으로 찾는다. 공고명과 계약명이 다르면 찾지 못한다.
 - 인증키가 있으면 실제 자료(`source = 'g2b'`)만, 없으면 샘플 자료(`source = 'sample'`)만 화면에 나온다.
+- 참가자격 요약은 '요약 만들기'를 누를 때만 AI를 부른다. PDF만 읽고 hwp·hwpx는 읽지 않는다. 글자가 안 뽑히는 PDF(스캔본)만 파일째로 보낸다. AI는 참가 가능 여부를 판정하지 않는다.
+- AI가 읽은 톤수는 담당자가 확인한 뒤에만 톤당 단가 계산에 쓴다.
+- 알림은 모의 발송이다. 밖으로 보내지 않고 화면에만 보여 준다.
 
 ## 표
 
 | 표 | 내용 |
 | --- | --- |
-| `bid_items` | 수집할 품목(이름, 세부품명번호) |
+| `bid_items` | 수집할 품목(이름, 세부품명번호, 사용 여부, 바꾼 사람과 시각) |
 | `bid_notices` | 공고. 차수마다 한 줄. 검토 상태와 메모도 여기에 있다 |
 | `bid_results` | 개찰 결과(기초금액, 예정가격, 낙찰자, 참여 업체 수) |
 | `bid_result_ranks` | 개찰 순위(업체, 투찰금액, 투찰률) |
+| `bid_contracts` | 계약(계약 업체, 계약금액, 연결된 공고 번호) |
+| `bid_backfill_weeks` | 과거 자료를 받은 주 |
+| `bid_notice_summaries` | 참가자격 요약, 읽은 톤수와 확인 기록 |
+| `bid_alerts` | 알림(새 공고, 투찰대기 공고의 정정·취소) |
 
 ## 폴더 밖
 
 - 표와 샘플 데이터는 `supabase/migrations/`, `supabase/seeds/bid.sql`에 추가한다. 표 이름은 `bid_`로 시작한다.
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
-- 아직 예약 실행이 없다. 수집은 화면의 '지금 수집'으로만 한다.
+- 아직 예약 실행이 없다. 수집은 화면의 '지금 수집'과 '과거 자료 받기'로만 한다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

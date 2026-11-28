@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { SampleNotice } from "../_components/badges";
+import { BidNav } from "../_components/bid-nav";
 import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../_lib/format";
 import { getBidTonPrice } from "../_lib/price";
 import { currentSource, getLastRuns, listResults, toPriceInput } from "../_lib/queries";
@@ -21,6 +22,7 @@ async function Screen() {
 
   return (
     <>
+      <BidNav current="/bid/result" />
       <PageHead title="개찰 결과" note={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"} />
       {currentSource() === "sample" && <SampleNotice />}
 

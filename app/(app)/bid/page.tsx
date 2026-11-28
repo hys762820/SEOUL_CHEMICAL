@@ -2,9 +2,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { AlertPanel } from "./_components/alert-panel";
 import { KindBadge, SampleNotice, UrgentBadge } from "./_components/badges";
+import { BidNav } from "./_components/bid-nav";
 import { CollectPanel } from "./_components/collect-panel";
 import { ReviewSelect } from "./_components/review-controls";
+import { listUnreadAlerts } from "./_lib/alerts";
 import { daysUntil, formatDate, formatDateTime, formatDday, formatNumber, formatWon, isReviewStatus, REVIEW_STATUSES } from "./_lib/format";
 import { getNoticeTonPrice } from "./_lib/price";
 import { countByStatus, currentSource, getLastRuns, listItems, listNotices, toPriceInput } from "./_lib/queries";
@@ -34,7 +37,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const includeClosed = one(params.closed) === "1";
   const filter = { status: isReviewStatus(status) ? status : undefined, itemId, keyword: keyword || undefined, includeClosed };
 
-  const [items, notices, counts, runs] = await Promise.all([listItems(), listNotices(filter, now), countByStatus(now), getLastRuns()]);
+  const [items, notices, counts, runs, alerts] = await Promise.all([listItems(), listNotices(filter, now), countByStatus(now), getLastRuns(), listUnreadAlerts()]);
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 
   // 지금 걸린 조건을 유지한 채 하나만 바꾼 주소
@@ -50,8 +53,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
+      <BidNav current="/bid" />
       <PageHead title="입찰 공고" note={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"} />
       {currentSource() === "sample" && <SampleNotice />}
+      <AlertPanel rows={alerts.rows} total={alerts.total} />
 
       <Panel>
         <div className="flex flex-wrap items-start justify-between gap-3">
