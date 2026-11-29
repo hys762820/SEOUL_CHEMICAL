@@ -2,7 +2,7 @@ import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bOpening, NoticeQue
 
 /**
  * 인증키가 없을 때 쓰는 샘플 구현. 기관명, 업체명, 금액은 모두 지어낸 값이다.
- * supabase/seeds/bid.sql 의 샘플 공고와 같은 번호를 쓴다.
+ * 샘플 공고는 여기에만 있다. '지금 수집'을 누르면 source = 'sample' 로 저장된다.
  */
 
 const HOUR = 60 * 60 * 1000;
