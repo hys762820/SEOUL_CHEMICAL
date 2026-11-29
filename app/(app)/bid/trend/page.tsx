@@ -8,7 +8,8 @@ import { TrendChart } from "../_components/trend-chart";
 import { DEFAULT_DAILY_CAP, getBackfillState } from "../_lib/backfill";
 import { formatDate, formatNumber, formatWon } from "../_lib/format";
 import { currentSource, listItems } from "../_lib/queries";
-import { loadTrend, median, monthlyMedians } from "../_lib/trend";
+import { PERIODS, periodSince, pickPoints, priceStats } from "../_lib/estimate";
+import { loadTrend, monthlyMedians } from "../_lib/trend";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -19,14 +20,6 @@ export default function BidTrendPage({ searchParams }: { searchParams: SearchPar
     </Suspense>
   );
 }
-
-const PERIODS = [
-  { value: "1", label: "1개월", months: 1 },
-  { value: "3", label: "3개월", months: 3 },
-  { value: "6", label: "6개월", months: 6 },
-  { value: "12", label: "1년", months: 12 },
-  { value: "all", label: "전체", months: null },
-] as const;
 
 function one(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
@@ -52,11 +45,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const itemId = Number(one(params.item)) || items[0]?.id;
   const period = PERIODS.find((p) => p.value === one(params.period)) ?? PERIODS[4];
-  const since = period.months ? new Date(now.getTime() - period.months * 30.4375 * 24 * 60 * 60 * 1000).toISOString() : "";
-
-  const ofItem = trend.points.filter((point) => point.itemId === itemId);
-  const points = ofItem.filter((point) => point.openedAt >= since);
-  const prices = points.map((point) => point.tonPrice);
+  // 공고 상세의 예상 낙찰 단가와 같은 함수로 계산한다.
+  const points = pickPoints(trend.points, { itemId, since: periodSince(period, now) });
+  const stats = priceStats(points);
   const medians = monthlyMedians(points);
   const toChart = (basis: "contract" | "award") =>
     points.filter((point) => point.basis === basis).map((point) => ({ t: new Date(point.openedAt).getTime(), price: point.tonPrice, label: point.noticeName }));
@@ -85,10 +76,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </div>
 
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="중앙값" value={prices.length ? formatWon(median(prices)) : "-"} sub={`공고 ${formatNumber(points.length)}건`} />
-          <Stat label="가장 낮은 단가" value={prices.length ? formatWon(Math.min(...prices)) : "-"} />
-          <Stat label="가장 높은 단가" value={prices.length ? formatWon(Math.max(...prices)) : "-"} />
-          <Stat label="실제 공급 업체 기준" value={`${formatNumber(points.filter((p) => p.basis === "contract").length)}건`} sub={`계약 전(최종 낙찰자 기준) ${formatNumber(points.filter((p) => p.basis === "award").length)}건`} />
+          <Stat label="중앙값" value={stats ? formatWon(stats.median) : "-"} sub={`공고 ${formatNumber(points.length)}건`} />
+          <Stat label="보통 범위(가운데 절반)" value={stats ? `${formatWon(stats.low)} ~ ${formatWon(stats.high)}` : "-"} />
+          <Stat label="최저 ~ 최고" value={stats ? `${formatWon(stats.min)} ~ ${formatWon(stats.max)}` : "-"} />
+          <Stat label="실제 공급 업체 기준" value={`${formatNumber(stats?.contractCount ?? 0)}건`} sub={`계약 전(최종 낙찰자 기준) ${formatNumber(stats?.awardCount ?? 0)}건`} />
         </div>
 
         {points.length === 0 ? (

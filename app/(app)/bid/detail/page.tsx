@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { KindBadge, SampleNotice, UrgentBadge } from "../_components/badges";
+import { EstimatePanel } from "../_components/estimate-panel";
 import { ReviewForm } from "../_components/review-controls";
 import { daysUntil, formatDateTime, formatDday, formatNumber, formatWon } from "../_lib/format";
 import { getNoticeTonPrice } from "../_lib/price";
@@ -33,7 +34,9 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
   await requireAllowedUser();
-  const raw = (await searchParams).id;
+  const params = await searchParams;
+  const raw = params.id;
+  const periodValue = String((Array.isArray(params.period) ? params.period[0] : params.period) ?? "");
   const id = Number(Array.isArray(raw) ? raw[0] : raw);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
@@ -96,6 +99,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </Row>
             </dl>
           </Panel>
+
+          <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} periodValue={periodValue} />
 
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">공고 정보</h2>

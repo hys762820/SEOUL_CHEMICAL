@@ -7,7 +7,7 @@
 | 주소 | 화면 | 파일 |
 | --- | --- | --- |
 | `/bid` | 입찰 공고 목록. 알림(모의 발송), 검토 상태 탭, 품목 탭, 공고명 찾기, '지금 수집' | `page.tsx` |
-| `/bid/detail?id=<번호>` | 공고 상세. 금액·수량·톤당 단가(부가세 제외), 첨부파일, 참가자격 요약, 검토 상태와 메모 | `detail/page.tsx` |
+| `/bid/detail?id=<번호>` | 공고 상세. 금액·수량·톤당 단가(부가세 제외), 첨부파일, 예상 낙찰 단가와 이익(원가 입력), 참가자격 요약, 검토 상태와 메모 | `detail/page.tsx` |
 | `/bid/result` | 개찰 결과 목록 | `result/page.tsx` |
 | `/bid/result/detail?id=<번호>` | 개찰 순위표, 실제 공급 업체(계약 업체) | `result/detail/page.tsx` |
 | `/bid/trend` | 단가 추세. 품목·기간별 톤당 단가 그래프, 과거 자료 받기 | `trend/page.tsx` |
@@ -19,13 +19,15 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 딱지(`badges`), 알림(`alert-panel`), 요약(`summary-panel`), 그래프(`trend-chart`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
+| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 딱지(`badges`), 알림(`alert-panel`), 요약(`summary-panel`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 그래프(`trend-chart`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
 | `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. `collection_runs`에 기록한다 |
 | `_lib/backfill.ts` | 과거 자료 받기. 주 단위로 최근부터 거꾸로 받고, 받은 주는 `bid_backfill_weeks`에 적어 이어서 받는다 |
 | `_lib/trend.ts` | 단가 추세 계산(공고별 톤당 단가, 월별 중앙값) |
 | `_lib/summary.ts` | 참가자격 요약. PDF에서 글자를 뽑아 AI에 보내고 저장한다 |
 | `_lib/alerts.ts`, `_lib/items.ts`, `_lib/queries.ts` | 화면에서 읽는 자료 |
 | `_lib/actions.ts`, `_lib/*-actions.ts` | Server Action |
+| `_lib/estimate.ts` | 예상 낙찰 단가(중앙값, 가운데 절반 범위)와 예상 이익 계산. DB를 부르지 않는 함수만 둔다. 공고 상세와 단가 추세가 함께 쓴다 |
+| `_lib/costs.ts`, `cost-actions.ts` | 원가와 검토 단가 조회·저장 |
 | `_lib/usage.ts` | 조달청 API 호출 수와 요약 횟수를 세고 하루 상한에서 멈춘다 |
 | `_lib/price.ts` | 톤당 단가와 부가세 계산 |
 | `_lib/format.ts` | 금액·날짜 표시, 검토 상태 이름 |
@@ -45,6 +47,8 @@
 - 인증키가 있으면 실제 자료(`source = 'g2b'`)만, 없으면 샘플 자료(`source = 'sample'`)만 화면에 나온다.
 - 참가자격 요약은 '요약 만들기'를 누를 때만 AI를 부른다. PDF만 읽고 hwp·hwpx는 읽지 않는다. 글자가 안 뽑히는 PDF(스캔본)만 파일째로 보낸다(합쳐서 20MB, 100쪽까지). 첨부는 나라장터 주소에서만 받는다. AI는 참가 가능 여부를 판정하지 않는다.
 - AI가 읽은 톤수는 담당자가 확인한 뒤에만 톤당 단가 계산에 쓴다.
+- 예상 낙찰 단가는 같은 품목의 최근 기준 단가를 통계로 요약한 참고값이다. AI를 쓰지 않고, 투찰 금액을 추천하지 않는다. 근거가 5건 미만이면 '자료 부족'으로 표시한다.
+- 원가와 검토 단가는 톤당, 부가세 제외 값이다. 공고 번호로 묶어 저장해 정정 공고에도 이어진다.
 - 알림은 모의 발송이다. 밖으로 보내지 않고 화면에만 보여 준다.
 
 ## 표
@@ -60,6 +64,7 @@
 | `bid_notice_summaries` | 참가자격 요약, 읽은 톤수와 확인 기록 |
 | `bid_alerts` | 알림(새 공고, 투찰대기 공고의 정정·취소) |
 | `bid_api_usage` | 조달청 API 호출 수, 요약 횟수 |
+| `bid_notice_costs` | 공고별 원가, 검토 단가, 메모. 회사 내부 자료라 샘플 파일을 두지 않는다 |
 
 ## 폴더 밖
 
