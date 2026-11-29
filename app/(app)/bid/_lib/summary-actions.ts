@@ -6,6 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { defaultSummaryModel, getSummarizer, isSummaryModel } from "../_adapters/claude";
 import type { ActionState } from "./actions";
 import { getNotice } from "./queries";
+import { assertSampleSummaryAllowed } from "./sample-guard";
 import { summarizeNotice } from "./summary";
 import { assertSummaryRoom, recordUsage } from "./usage";
 
@@ -23,6 +24,7 @@ export async function summarizeAction(_previous: ActionState, formData: FormData
   const real = getSummarizer().mode === "real";
   try {
     if (real) await assertSummaryRoom();
+    else assertSampleSummaryAllowed(notice.source);
     const summary = await summarizeNotice(notice, model, user.email);
     if (real) await recordUsage("claude", `참가자격 요약(${summary.model})`, 1, user.email);
     refresh();

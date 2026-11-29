@@ -48,7 +48,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const confirmedTons = summary?.tons_confirmed_at ? summary.tons : null;
   const price = getNoticeTonPrice({ ...toPriceInput(notice), confirmedTons });
   const sampleSummary = getSummarizer().mode === "sample";
-  const canSummarize = sampleSummary || pdfFilesOf(notice).length > 0;
+  // 샘플 요약은 샘플 공고에만 붙인다. 실제 공고는 AI 키가 있어야 요약한다.
+  const canSummarize = sampleSummary ? notice.source === "sample" : pdfFilesOf(notice).length > 0;
   const vatPercent = Math.round((price.vatRatio - 1) * 1000) / 10;
 
   return (
@@ -150,7 +151,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">참가자격 요약</h2>
-            {sampleSummary && <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">AI 키(ANTHROPIC_API_KEY)가 없어 <b>샘플 요약</b>이 나옵니다. 내용은 지어낸 것입니다.</p>}
+            {sampleSummary &&
+              (notice.source === "sample" ? (
+                <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+                  AI 키(ANTHROPIC_API_KEY)가 없어 <b>샘플 요약</b>이 나옵니다. 내용은 지어낸 것입니다.
+                </p>
+              ) : (
+                <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">AI 키(ANTHROPIC_API_KEY)가 없어 요약을 새로 만들 수 없습니다. 이미 만든 요약은 그대로 보입니다.</p>
+              ))}
             {summary ? (
               <>
                 <dl>

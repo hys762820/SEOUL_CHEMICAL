@@ -3,6 +3,7 @@ import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { getG2bClient, type G2bClient, type G2bNotice, type G2bOpening } from "../_adapters/g2b";
 import { assertG2bRoom, recordUsage } from "./usage";
 import { formatDate } from "./format";
+import { assertSampleCollectAllowed } from "./sample-guard";
 
 /** collection_runs 표에 남기는 출처 이름 */
 export const BID_SOURCE = "g2b-bids";
@@ -304,6 +305,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     const now = new Date();
     const { from, to } = getWindow(now, options.from);
     if (from.getTime() >= to.getTime()) throw new Error("수집 시작일이 오늘보다 뒤입니다.");
+    if (client.mode === "sample") await assertSampleCollectAllowed(db);
 
     const { data: items, error: itemsError } = await db.from("bid_items").select("id, name, detail_item_no").eq("is_active", true).order("id");
     if (itemsError) throw new Error(`품목 조회 실패: ${itemsError.message}`);
