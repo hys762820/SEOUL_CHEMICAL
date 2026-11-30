@@ -18,7 +18,7 @@ type Card = {
 export function SummaryCards({ summary, view }: { summary: Summary; view: ViewState }) {
   const cards: Card[] = [
     { filter: "regulation", title: "바뀐 규제", count: summary.changedRegulations, hot: "bg-brand-sky" },
-    { filter: "law", title: "바뀐 법령", count: null, hot: "bg-brand-sky", note: "법령 API 승인 후" },
+    { filter: "law", title: "바뀐 법령", count: summary.changedLaws, hot: "bg-brand-sky" },
     { filter: "check", title: "확인 필요", count: summary.needCheck, hot: "bg-brand-navy" },
     { filter: "failed", title: "조회 실패", count: summary.failedSources, hot: "bg-brand-navy" },
   ];

@@ -18,7 +18,7 @@ export function normalizeServiceKey(key: string): string {
 
 type CallOptions = {
   endpoint: string;
-  keyParam: "serviceKey" | "ServiceKey"; // API마다 이름이 다르다
+  keyParam: "serviceKey" | "ServiceKey" | "OC"; // API마다 이름이 다르다 (OC: 국가법령정보 OPEN API)
   key: string;
   params: Record<string, string>;
   label: string;

@@ -11,10 +11,12 @@
 한 화면 안에서 탭과 거르기를 주소 뒤 값으로 나눈다(하위 주소 없음).
 
 - 맨 위 안내 띠: HS 코드 확인 필요 N건(누르면 `?tab=items&hs=issues`), 새 HS부호 파일이 올라왔어요, 매년 1월 HS부호 개정 확인, 2028년 1월 HS 2028 개정
-- 요약 카드 4개(바뀐 규제, 바뀐 법령(준비 중), 확인 필요, 조회 실패). 누르면 `?filter=regulation|law|check|failed`. 알림 꺼진 품목은 숫자에서 뺀다
+- 요약 카드 4개(바뀐 규제, 바뀐 법령, 확인 필요, 조회 실패). 누르면 `?filter=regulation|law|check|failed`. 알림 꺼진 품목은 숫자에서 뺀다
 - `?tab=changes`(기본) 바뀐 내역: 확인 안 한 것 → 해당 여부 순(항상 → 확인 필요 → 용도에 따라 → 해당 없음) → 최신 순. [확인했음]으로 `reviewed = true`. `&reviewed=hide`면 확인한 줄 숨김. 알림 꺼진 품목은 "알림 꺼짐" 표시
 - `?tab=items` 품목별 현재 규제: 28종, 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색
+- `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 해당 여부, 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정"
 - `?tab=recipients` 알림 받는 사람: 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
+- 맨 아래(모든 탭): 출처(관세청, 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터)와 "참고용이며 법적 효력이 없습니다" 안내
 
 ## 폴더 안
 
@@ -39,6 +41,7 @@
 | `data-go-kr/` | 위 네 API가 같이 쓰는 도구 (키 가리기, 일시 오류 다시 시도) |
 | `email/` | 알림 메일. 지금은 모의 발송만 있다 (다른 분야도 쓰게 되면 병합 담당자와 정해 `lib/adapters/`로 옮긴다) |
 | `data-go-kr-catalog/` | 공공데이터포털 데이터셋 수정일 (키 없음). 관세청_HS부호(15049722)에 새 파일이 올라왔는지 본다 |
+| `law-go-kr/` | 법제처 국가법령정보 OPEN API (키 `REGULATION_LAW_OC`, 없으면 샘플). 현행법령·행정규칙 목록, 지난 판(연혁) |
 
 `_components/` (화면 조각)
 
@@ -50,6 +53,7 @@
 | `applies-badge.tsx`, `view.ts` | 해당 여부 표시, 주소(`?tab=`)·날짜 도구 |
 | `item-settings-panel.tsx` | 품목 조회 설정 (클라이언트): 알림 받기, HS 10자리 바꾸기(미리 보기 → 저장), 켜기/끄기, 원래대로, 바꾼 기록 |
 | `notice-banners.tsx`, `banner-rules.ts` | 맨 위 안내 띠와 띄우는 규칙 |
+| `laws-tab.tsx` | 관련 법령 탭 |
 
 색은 `globals.css`의 색 이름만 쓴다. 빨간색이 없어서 '확인 필요'·'조회 실패' 카드 띠는 가장 진한 `brand-navy`를 쓴다.
 코드 미리 보기의 "요건 없음" 노란 경고만 공용 `layout.tsx`의 "로그인 생략 중" 표시와 같은 노란색(`#e0a100`, `#fff7e0`, `#7a5200`)을 쓴다.
@@ -70,6 +74,8 @@
 | `item-settings.ts` | 품목 설정: 지금 조회할 코드, 알림 꺼진 품목, HS 코드 점검, 코드 바꿀 때 "기준 다시 저장" |
 | `item-actions.ts` | 품목 설정의 서버 동작 (알림 받기, 미리 보기, 코드 저장, 켜기/끄기, 원래대로). 모두 `requireAllowedUser()` 먼저 |
 | `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
+| `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 세관장확인물품 고시 1 = 33건, 해당 여부 |
+| `law-check.ts` | 법령 개정 확인: 현행 판 조회 → `regulation_law_versions`와 비교 → 바뀌면 `regulation_changes`(source = 'law') |
 | `*.mjs` | 터미널 실행 파일. `ts-hooks.mjs`는 실행 파일이 TS 파일을 읽게 하는 설정 |
 
 실행 명령어 (저장소 폴더에서, 결과 파일은 저장소 밖 `../regulation-output/`에 저장)
@@ -88,7 +94,10 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 - `check-items.mjs`: 품목 설정 검사
 - `run-customs-baseline.mjs`, `run-chem-baseline.mjs`: 기준표 파일 저장
 - `run-regulation-check.mjs`: DB와 비교. `--dry-run`은 DB에 쓰지 않음, `--simulate`는 바뀐 척 시험, `--notify`는 알림 메일(모의 발송). 옵션 없이 실행하면 DB에 저장한다.
-- `demo-changes.mjs`: 화면 확인용 시험 바뀐 내역. `--add`는 3줄 넣기, `--remove`는 `field = '시험용'`인 줄만 지우기
+- `demo-changes.mjs`: 화면 확인용 시험 바뀐 내역. `--add`는 3줄 넣기, `--add-law-history`는 실제 과거 개정(바로 전 판 → 지금 판) 3건을
+  국가법령정보에서 불러와 넣기, `--remove`는 `field = '시험용'`인 줄만 지우기
+- `run-regulation-check.mjs`는 법령 개정 확인도 함께 한다(collection_runs `regulation-law`). 법령 조회가 실패해도 세관장확인·A·B·C 비교는 계속한다.
+  `--simulate`는 메모리 안에서 화학물질관리법의 지난번 판을 바꿔 "■ 바뀐 법령"이 잡히는지도 본다.
 - `run-regulation-check.mjs`의 시험 옵션(`--dry-run`과 같이만): `--test-hs-missing=<10자리>`는 HS 목록에서 그 코드를 메모리 안에서만 뺀 것처럼,
   `--test-source-modified=YYYY-MM-DD`는 목록을 만든 파일의 수정일을 메모리 안에서만 바꿔 점검한다. 파일은 바꾸지 않는다.
 - `update-hs-list.mjs`: HS 10자리 목록(`_lib/hs-codes.json`) 갱신. 아래 "HS부호 목록 갱신 방법" 참고
@@ -130,12 +139,26 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 3. `node "app/(app)/regulation/_lib/check-items.mjs"`로 검사한다.
 4. 위 "HS부호 목록 갱신 방법" 3번을 다시 실행한다(새 6자리 아래 코드가 목록에 들어간다).
 
+## 법령 개정 확인 (국가법령정보)
+
+- 키: 환경 변수 `REGULATION_LAW_OC`(국가법령정보 OPEN API OC 값). 없으면 샘플로 돌고 법령 표에 쓰지 않는다. OC 값은 로그·오류·DB·화면에 나오지 않게 가린다.
+- 요청(open.law.go.kr OPEN API 활용가이드): `https://www.law.go.kr/DRF/lawSearch.do`
+  - 현행법령(공포일) 목록 `target=law`, 행정규칙 목록 `target=admrul` — `OC`, `type=JSON`, `query`, `display`(최대 100)
+  - 지난 판: 현행법령(시행일) 목록 `target=eflaw&nw=1,2,3`(연혁+시행예정+현행), 행정규칙 `nw=2`(연혁)
+- 감시 목록: `_lib/law-watch.ts`. 해당 여부는 applicability.ts 기준(항상 목록 법령 → 항상, 용도에 따라 법령 → 용도에 따라, 나머지 → 확인 필요). 시행령·시행규칙은 상위 법률과 같다.
+- 표: `regulation_law_versions`(감시 법령의 지금 판, 같은 줄 기준 `kind + law_key`).
+- 비교: 법령일련번호 또는 공포일자·공포번호가 바뀌면 `regulation_changes`에 source = 'law', 값 변경, item_no 없음, field '개정',
+  before/after "공포 YYYY-MM-DD 제N호 (일부개정) / 시행 YYYY-MM-DD"(행정규칙은 "발령"), 시행일이 오늘보다 뒤면 "(시행 예정)". 처음(표가 비어 있을 때)은 기준 저장만.
+  조회 실패·못 찾은 법령은 판단하지 않는다. 감시 목록에서 빠진 법령은 `is_active = false`만.
+- 알림 메일: "■ 바뀐 법령" 묶음. 알림 끈 품목 규칙과는 상관없다.
+
 ## 폴더 밖
 
 - 표와 샘플 데이터는 `supabase/migrations/`, `supabase/seeds/regulation.sql`에 추가한다. 표 이름은 `regulation_`로 시작한다.
   지금 표: `regulation_customs_requirements`, `regulation_chem_facts`, `regulation_changes` (`20261130031448_regulation_tables.sql`),
   `regulation_alert_recipients` (`20261130064515_regulation_alert_recipients.sql`),
-  `regulation_item_settings`, `regulation_item_setting_log` (`20261130084658_regulation_item_settings.sql`)
+  `regulation_item_settings`, `regulation_item_setting_log` (`20261130084658_regulation_item_settings.sql`),
+  `regulation_law_versions` (`20261130093306_regulation_law_versions.sql`)
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

@@ -1,0 +1,89 @@
+import { Panel } from "@/app/(app)/page-frame";
+import type { LawRowView } from "../_lib/screen-data";
+import { AppliesBadge } from "./applies-badge";
+import { seoulDateTime } from "./view";
+
+// 관련 법령 탭: 감시 법령 목록(이름, 종류, 최근 공포일·제개정구분, 시행일, 해당 여부, 원문 링크).
+// 시행일이 오늘부터 30일 안이면 "곧 시행", 오늘보다 뒤면 "시행 예정"으로 표시한다. 색은 globals.css 기존 색만.
+
+export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; lastCheckedAt: string | null; today: string }) {
+  const soonLimit = addDays(today, 30);
+  return (
+    <Panel>
+      <p className="mb-3 text-[12.5px] text-muted">
+        국가법령정보(법제처)에서 매일 현행 판을 확인합니다. 마지막 확인:{" "}
+        <b className="text-ink">{lastCheckedAt ? seoulDateTime(lastCheckedAt) : "기록 없음"}</b> · 감시 {rows.length}건
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-line text-left text-[12px] text-faint">
+              <th className="py-1.5 pr-3 font-semibold">법령</th>
+              <th className="py-1.5 pr-3 font-semibold">종류</th>
+              <th className="py-1.5 pr-3 font-semibold">최근 공포(발령)</th>
+              <th className="py-1.5 pr-3 font-semibold">시행일</th>
+              <th className="py-1.5 pr-3 font-semibold">해당 여부</th>
+              <th className="py-1.5 font-semibold">원문</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ watch, version, url }) => {
+              const eff = version?.effectiveOn ?? null;
+              const upcoming = eff != null && eff > today;
+              const soon = eff != null && eff >= today && eff <= soonLimit;
+              const child = watch.name.endsWith(" 시행령") || watch.name.endsWith(" 시행규칙");
+              return (
+                <tr key={`${watch.kind}|${watch.name}`} className="border-b border-line-soft align-top">
+                  <td className={`py-2 pr-3 ${child ? "pl-4 text-muted" : "font-semibold text-ink"}`}>
+                    {watch.name}
+                    <div className="text-[11.5px] font-normal text-faint">{watch.why}</div>
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap text-muted">
+                    {watch.kind === "law" ? "법령" : "행정규칙"}
+                    {version?.lawType ? ` · ${version.lawType}` : ""}
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap text-ink tabular-nums">
+                    {version ? (
+                      <>
+                        {version.promulgatedOn ?? "-"}
+                        {version.promulgationNo ? ` 제${version.promulgationNo}호` : ""}
+                        <div className="text-[11.5px] text-faint">{version.revisionType}</div>
+                      </>
+                    ) : (
+                      <span className="text-faint">아직 확인 전</span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
+                    <span className="text-ink">{eff ?? "-"}</span>
+                    {soon && (
+                      <span className="ml-1.5 rounded-full bg-brand-navy px-2 py-0.5 text-[11px] font-semibold text-white">곧 시행</span>
+                    )}
+                    {upcoming && !soon && (
+                      <span className="ml-1.5 rounded-full border border-brand-sky px-2 py-0.5 text-[11px] font-semibold text-brand-sky">
+                        시행 예정
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3">
+                    <AppliesBadge applies={watch.applies} />
+                  </td>
+                  <td className="py-2 whitespace-nowrap">
+                    <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand-sky hover:underline">
+                      국가법령정보센터 ↗
+                    </a>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function addDays(ymd: string, days: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

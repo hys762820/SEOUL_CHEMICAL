@@ -11,6 +11,9 @@ import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
 import type { ItemSetting, SettingLogRow } from "./item-settings";
 import { REGULATION_ITEMS } from "./items";
 import type { RegulationItem } from "./items";
+import { lawPageUrl } from "../_adapters/law-go-kr";
+import { LAW_WATCH } from "./law-watch";
+import type { LawWatch } from "./law-watch";
 import { listRecipients } from "./recipients";
 import type { Recipient } from "./recipients";
 
@@ -116,9 +119,9 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   const { data, error } = await db
     .from("collection_runs")
     .select("source, started_at, success, error, note")
-    .in("source", ["regulation-customs", "regulation-chem"])
+    .in("source", ["regulation-customs", "regulation-chem", "regulation-law"])
     .order("started_at", { ascending: false })
-    .limit(2);
+    .limit(3);
   if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
   if (!data || data.length === 0) return null;
 
@@ -130,6 +133,10 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
     if (r.success) continue;
     if (r.source === "regulation-customs") {
       failed.add("세관장확인");
+      continue;
+    }
+    if (r.source === "regulation-law") {
+      failed.add("법령(국가법령정보)");
       continue;
     }
     // A·B·C 실행의 오류 내용은 "A 7722-64-7: ..." 처럼 출처로 시작한다. 없으면(DB 오류 등) "A·B·C"로 본다.
@@ -264,6 +271,54 @@ async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
     if (!data || data.length < PAGE) break;
   }
   return out;
+}
+
+export type LawRowView = {
+  watch: LawWatch;
+  version: {
+    lawKey: string;
+    lawType: string;
+    promulgatedOn: string | null;
+    promulgationNo: string;
+    revisionType: string;
+    effectiveOn: string | null;
+    ministry: string;
+    lastSeenAt: string;
+  } | null; // 아직 기준 저장 전이면 null
+  url: string;
+};
+
+/** 관련 법령 탭: 감시 목록 순서대로 지금 판(regulation_law_versions)과 마지막 확인 시각. */
+export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowView[]; lastCheckedAt: string | null }> {
+  const [versions, runs] = await Promise.all([
+    db
+      .from("regulation_law_versions")
+      .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, ministry, last_seen_at")
+      .eq("is_active", true),
+    db.from("collection_runs").select("started_at").eq("source", "regulation-law").order("started_at", { ascending: false }).limit(1),
+  ]);
+  if (versions.error) throw new Error(`법령 판 읽기 실패: ${versions.error.message}`);
+  const byName = new Map((versions.data ?? []).map((r) => [`${r.kind}|${r.name}`, r]));
+  const rows = LAW_WATCH.map((w) => {
+    const r = byName.get(`${w.kind}|${w.name}`);
+    return {
+      watch: w,
+      version: r
+        ? {
+            lawKey: String(r.law_key),
+            lawType: String(r.law_type ?? ""),
+            promulgatedOn: r.promulgated_on == null ? null : String(r.promulgated_on).slice(0, 10),
+            promulgationNo: String(r.promulgation_no ?? ""),
+            revisionType: String(r.revision_type ?? ""),
+            effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
+            ministry: String(r.ministry ?? ""),
+            lastSeenAt: String(r.last_seen_at),
+          }
+        : null,
+      url: lawPageUrl(w.kind, w.name),
+    };
+  });
+  return { rows, lastCheckedAt: runs.data?.[0]?.started_at ? String(runs.data[0].started_at) : null };
 }
 
 export async function loadRecipients(db: SupabaseClient): Promise<Recipient[]> {

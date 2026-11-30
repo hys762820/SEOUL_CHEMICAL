@@ -2,10 +2,11 @@ import Link from "next/link";
 import { viewHref } from "./view";
 import type { Tab, ViewState } from "./view";
 
-// 탭 3개. 하위 주소 대신 ?tab=... 으로 나눈다.
+// 탭 4개. 하위 주소 대신 ?tab=... 으로 나눈다.
 const TABS: { tab: Tab; label: string }[] = [
   { tab: "changes", label: "바뀐 내역" },
   { tab: "items", label: "품목별 현재 규제" },
+  { tab: "laws", label: "관련 법령" },
   { tab: "recipients", label: "알림 받는 사람" },
 ];
 

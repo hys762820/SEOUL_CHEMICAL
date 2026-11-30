@@ -1,6 +1,6 @@
 // 화면 주소(?tab=...&filter=...)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
-export type Tab = "changes" | "items" | "recipients";
+export type Tab = "changes" | "items" | "laws" | "recipients";
 export type Filter = "regulation" | "law" | "check" | "failed";
 
 export type ViewState = {
@@ -11,7 +11,7 @@ export type ViewState = {
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
 };
 
-const TABS: Tab[] = ["changes", "items", "recipients"];
+const TABS: Tab[] = ["changes", "items", "laws", "recipients"];
 const FILTERS: Filter[] = ["regulation", "law", "check", "failed"];
 
 export function parseView(sp: Record<string, string | string[] | undefined>): ViewState {

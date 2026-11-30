@@ -13,8 +13,8 @@ import { NO_REQUIREMENT } from "./customs-baseline";
 import type { CustomsBaseline } from "./customs-baseline";
 import { REGULATION_ITEMS } from "./items";
 
-// regulation_changes.source 값. "law"(국가법령정보)는 표에서 허용만 해 두고 이 파일에서는 아직 쓰지 않는다.
-export type ChangeSource = "customs" | ChemSource;
+// regulation_changes.source 값. "law"(국가법령정보)는 law-check.ts가 쓴다.
+export type ChangeSource = "customs" | ChemSource | "law";
 export type ChangeType = "추가" | "삭제" | "값 변경";
 
 /** 비교 단위 한 줄. 세관장확인 한 줄 또는 A·B·C 한 줄. */

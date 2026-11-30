@@ -1,0 +1,26 @@
+// 국가법령정보 OPEN API(법제처) 어댑터의 인터페이스.
+
+export type LawKind = "law" | "admrul"; // 법령 / 행정규칙
+
+/** 법령·행정규칙의 한 판. */
+export type LawVersion = {
+  kind: LawKind;
+  lawKey: string; // 법령ID / 행정규칙ID
+  name: string; // 법령명한글 / 행정규칙명
+  lawType: string; // 법령구분명(법률, 대통령령 …) / 행정규칙종류(고시 …)
+  versionKey: string; // 법령일련번호 / 행정규칙일련번호
+  promulgatedOn: string | null; // 공포일자 / 발령일자 (YYYY-MM-DD)
+  promulgationNo: string; // 공포번호 / 발령번호
+  revisionType: string; // 제개정구분명
+  effectiveOn: string | null; // 시행일자 (YYYY-MM-DD)
+  ministry: string; // 소관부처명
+  status: string; // 현행연혁코드 / 현행연혁구분 (현행, 연혁, 시행예정)
+};
+
+export interface LawAdapter {
+  readonly source: "sample" | "real";
+  /** 현행 목록에서 query로 찾는다(법령은 현행법령(공포일) 목록, 행정규칙은 현행). 이름이 정확히 같은 것을 고르는 일은 부르는 쪽에서 한다. */
+  searchCurrent(kind: LawKind, query: string): Promise<LawVersion[]>;
+  /** 지난 판까지(법령: 현행법령(시행일) 목록 nw=1,2,3 / 행정규칙: 연혁 nw=2 + 현행). 공포일자 내림차순. */
+  searchHistory(kind: LawKind, query: string): Promise<LawVersion[]>;
+}

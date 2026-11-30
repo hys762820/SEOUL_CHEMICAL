@@ -65,7 +65,7 @@ export function ChangesTab({
       {rows.length === 0 ? (
         <p className="py-10 text-center text-muted">
           {view.filter === "law"
-            ? "법령 조회는 국가법령정보 API 승인 후 시작합니다."
+            ? "바뀐 법령이 없습니다. 매일 오전 7시 10분에 국가법령정보로 확인합니다."
             : "바뀐 내역이 없습니다. 매일 오전 7시 10분에 확인합니다."}
         </p>
       ) : (
@@ -85,8 +85,8 @@ function ChangeLine({ c, alertsOff }: { c: ChangeRow; alertsOff: boolean }) {
       <span className="w-[84px] shrink-0 text-[12.5px] text-faint tabular-nums" title={seoulDateTime(c.detectedAt)}>
         {seoulDay(c.detectedAt)}
       </span>
-      <span className="w-[120px] shrink-0 font-semibold text-ink">
-        {c.itemNo != null ? `${c.itemNo}. ${c.nameKo ?? ""}` : c.key}
+      <span className="w-[120px] shrink-0 font-semibold text-ink" title={c.source === "law" ? (c.nameKo ?? "") : undefined}>
+        {c.itemNo != null ? `${c.itemNo}. ${c.nameKo ?? ""}` : c.source === "law" ? (c.nameKo ?? c.key) : c.key}
       </span>
       <span className="w-[72px] shrink-0 text-muted">{SOURCE_LABEL[c.source] ?? c.source}</span>
       <span

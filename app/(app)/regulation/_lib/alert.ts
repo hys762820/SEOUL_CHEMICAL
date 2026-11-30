@@ -17,6 +17,7 @@ const SOURCE_LABEL: Record<ChangeSource, string> = {
   A: "A 화학물질정보",
   B: "B MSDS",
   C: "C 위험물",
+  law: "법령",
 };
 
 /** REGULATION_ALERT_TO(쉼표로 여러 명)를 받는 사람 목록으로. 없으면 빈 목록. */
@@ -56,7 +57,10 @@ export function buildRegulationAlert(opts: {
     (needCheck > 0 ? ` (확인 필요 ${needCheck})` : "") +
     (referenceOnly ? " (참고)" : "");
 
-  const groups = APPLIES_ORDER.map((a) => ({ applies: a, list: changes.filter((c) => c.applies === a) })).filter(
+  // 법령 개정은 품목이 아니라 따로 "■ 바뀐 법령" 묶음으로 보여 준다.
+  const lawChanges = changes.filter((c) => c.source === "law");
+  const itemChanges = changes.filter((c) => c.source !== "law");
+  const groups = APPLIES_ORDER.map((a) => ({ applies: a, list: itemChanges.filter((c) => c.applies === a) })).filter(
     (g) => g.list.length > 0,
   );
   const failureLines = failures.map((f) => `${SOURCE_LABEL[f.source]}: ${f.itemLabel}`);
@@ -64,12 +68,20 @@ export function buildRegulationAlert(opts: {
   // ---- 글자 본문 ----
   const text: string[] = [];
   text.push(`규제 변경 알림 (${date})`);
-  text.push(`변경 ${changes.length}건: ${APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / ")}`);
+  text.push(
+    `변경 ${changes.length}건: ${APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / ")}` +
+      (lawChanges.length ? ` (그중 법령 ${lawChanges.length}건)` : ""),
+  );
   if (referenceOnly) text.push("우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.");
   for (const g of groups) {
     text.push("");
     text.push(`■ ${g.applies} (${g.list.length}건)`);
     for (const c of g.list) text.push(`- ${lineText(c)}`);
+  }
+  if (lawChanges.length > 0) {
+    text.push("");
+    text.push(`■ 바뀐 법령 (${lawChanges.length}건)`);
+    for (const c of lawChanges) text.push(`- ${lawLineText(c)}`);
   }
   if (failureLines.length > 0) {
     text.push("");
@@ -87,12 +99,22 @@ export function buildRegulationAlert(opts: {
   // ---- HTML 본문 ----
   const html: string[] = [];
   html.push(`<h2>규제 변경 알림 (${esc(date)})</h2>`);
-  html.push(`<p>변경 ${changes.length}건: ${esc(APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / "))}</p>`);
+  html.push(
+    `<p>변경 ${changes.length}건: ${esc(APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / "))}` +
+      (lawChanges.length ? ` (그중 법령 ${lawChanges.length}건)` : "") +
+      "</p>",
+  );
   if (referenceOnly) html.push("<p>우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.</p>");
   for (const g of groups) {
     html.push(`<h3>${esc(g.applies)} (${g.list.length}건)</h3>`);
     html.push("<ul>");
     for (const c of g.list) html.push(`<li>${esc(lineText(c))}</li>`);
+    html.push("</ul>");
+  }
+  if (lawChanges.length > 0) {
+    html.push(`<h3>바뀐 법령 (${lawChanges.length}건)</h3>`);
+    html.push("<ul>");
+    for (const c of lawChanges) html.push(`<li>${esc(lawLineText(c))}</li>`);
     html.push("</ul>");
   }
   if (failureLines.length > 0) {
@@ -125,6 +147,12 @@ function lineText(c: Change): string {
     what = c.source === "customs" ? (value ?? "") : `${c.field}: ${value ?? ""}`;
   }
   return `${who} | ${SOURCE_LABEL[c.source]} | ${c.change_type} | ${what}`;
+}
+
+/** 법령 한 줄: 법령 이름 | 해당 여부 | 전 판 → 지금 판 (시행 예정이면 표시) */
+function lawLineText(c: Change): string {
+  const upcoming = (c.after_value ?? "").includes("(시행 예정)") ? " [시행 예정]" : "";
+  return `${c.name_ko ?? c.key}${upcoming} | 해당: ${c.applies} | ${c.before_value ?? ""} → ${c.after_value ?? ""}`;
 }
 
 function esc(s: string): string {
