@@ -1,0 +1,156 @@
+// 이 파일은 뉴스 수집 한 번 돌리기 역할을 한다. (매일 아침 예약 실행이 부른다)
+// 세 출처를 차례로 받아 news_articles 표에 저장하고, 결과를 collection_runs 표에 출처마다 한 줄씩 남긴다.
+//   - 네이버: 저장한 지 21일이 지난 기사를 먼저 지운다. (네이버 약관: 서버 보관 최대 21일)
+//   - API 키가 없어 샘플(가짜 기사)로 동작하는 출처는 저장하지 않는다. 가짜 기사가 DB에 섞이지 않게 하기 위해서다.
+//   - 해외(NewsData) 기사는 저장한 뒤 아직 번역이 없는 제목을 Claude API 로 한국어로 바꿔 저장한다.
+//     번역이 실패해도 기사 저장은 그대로 두고, 다음 실행 때 다시 번역한다.
+//   - 한 출처가 실패해도 나머지 출처는 계속 진행하고, 실패도 기록한다.
+// 네이버 기사는 번역·요약 등 AI 처리를 절대 하지 않는다. (번역은 source = 'newsdata' 기사만 읽어 온다)
+
+import { recordCollectionRun } from "@/lib/shared/collection-runs";
+import { getKotraNewsAdapter } from "../_adapters/kotra";
+import { getKotraMarketAdapter } from "../_adapters/kotra-market";
+import { getNaverNewsAdapter } from "../_adapters/naver-news";
+import { getNewsDataAdapter } from "../_adapters/newsdata";
+import { getTitleTranslator } from "../_adapters/translator";
+import { fetchDomestic, fetchKotra, fetchOverseas, type NewsArticle } from "./collect";
+import {
+  deleteOldNaverArticles,
+  listUntranslatedOverseas,
+  NAVER_RETENTION_DAYS,
+  saveArticles,
+  saveTranslations,
+} from "./store";
+
+/** 출처 하나의 수집 결과 */
+export type SourceRunResult = {
+  source: string; // collection_runs 의 source 값. 예: "news-naver"
+  mode: "sample" | "real";
+  fetched: number; // 받아서 거른 뒤 남은 기사 수
+  saved: number; // 새로 저장한 기사 수 (이미 있던 주소는 빠짐)
+  deleted?: number; // 지운 기사 수 (네이버만)
+  translated?: number; // 번역 제목을 채운 기사 수 (해외만)
+  translateError?: string; // 번역 실패 내용 (기사 저장 성공 여부와 따로 본다)
+  error?: string;
+};
+
+type Step = {
+  source: string;
+  mode: "sample" | "real";
+  /** 기사를 받아 온다. 일부만 실패하면 warn 으로 알리고 받은 만큼 돌려준다. */
+  fetch: (warn: (message: string) => void) => Promise<NewsArticle[]>;
+  /** 저장 전에 할 일. 네이버의 21일 지난 기사 지우기. 지운 건수를 돌려준다. */
+  before?: () => Promise<number>;
+  /** 저장 뒤에 할 일. 해외 기사 제목 번역. 번역한 건수를 돌려준다. */
+  after?: () => Promise<number>;
+};
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** 출처 하나를 받아 저장하고 collection_runs 에 기록한다. 예외를 밖으로 던지지 않는다. */
+async function runStep(step: Step, fetchedAt: string): Promise<SourceRunResult> {
+  const startedAt = new Date();
+  const result: SourceRunResult = { source: step.source, mode: step.mode, fetched: 0, saved: 0 };
+  const errors: string[] = [];
+
+  if (step.before) {
+    try {
+      result.deleted = await step.before();
+    } catch (e) {
+      errors.push(message(e));
+    }
+  }
+
+  // 키가 없어 샘플로 동작하면 받아 오지도, 저장하지도 않는다.
+  if (step.mode === "real") {
+    try {
+      const articles = await step.fetch((m) => errors.push(m));
+      result.fetched = articles.length;
+      result.saved = await saveArticles(articles, fetchedAt);
+    } catch (e) {
+      errors.push(message(e));
+    }
+  }
+  if (errors.length > 0) result.error = errors.join(" / ");
+
+  if (step.mode === "real" && step.after) {
+    try {
+      result.translated = await step.after();
+    } catch (e) {
+      result.translateError = message(e);
+    }
+  }
+
+  const notes = [
+    step.mode === "sample" ? "API 키 없음: 샘플 구현이라 저장하지 않음" : `가져온 ${result.fetched}건, 새로 저장 ${result.saved}건`,
+  ];
+  if (result.deleted !== undefined) notes.push(`${NAVER_RETENTION_DAYS}일 지난 네이버 기사 ${result.deleted}건 삭제`);
+  if (result.translated !== undefined) notes.push(`제목 번역 ${result.translated}건`);
+  if (result.translateError) notes.push(`번역 실패: ${result.translateError}`);
+
+  await recordCollectionRun({
+    source: step.source,
+    startedAt,
+    success: !result.error,
+    error: result.error,
+    itemCount: result.saved,
+    note: notes.join(", "),
+  });
+
+  return result;
+}
+
+/**
+ * 번역 제목이 없는 해외 기사 제목을 한국어로 바꿔 저장한다. 번역한 건수를 돌려준다.
+ * ANTHROPIC_API_KEY 가 없으면(샘플) 아무것도 하지 않는다.
+ */
+async function translateOverseasTitles(): Promise<number> {
+  const translator = getTitleTranslator();
+  if (translator.mode === "sample") return 0;
+
+  const rows = await listUntranslatedOverseas();
+  if (rows.length === 0) return 0;
+
+  const translations = await translator.translate(rows.map((r) => r.title));
+  const done = rows.flatMap((r, i) => (translations[i] ? [{ id: r.id, titleKo: translations[i] }] : []));
+  return saveTranslations(done);
+}
+
+/** 세 출처를 차례로 수집한다. 출처마다 결과를 돌려준다. */
+export async function runNewsCollection(): Promise<SourceRunResult[]> {
+  // 한 번의 실행에서 저장한 기사는 같은 저장 시각을 갖는다. 화면은 이 값으로 최근 묶음을 먼저 보여 준다.
+  const fetchedAt = new Date().toISOString();
+
+  const naver = getNaverNewsAdapter();
+  const newsdata = getNewsDataAdapter();
+  const kotra = getKotraNewsAdapter();
+  const kotraMarket = getKotraMarketAdapter();
+
+  const steps: Step[] = [
+    {
+      source: "news-naver",
+      mode: naver.mode,
+      // 무역 이슈 → 품목 순서로, 각 묶음 안에서는 네이버가 준 순서대로 이어 붙여 저장한다.
+      fetch: async () => {
+        const { issues, products } = await fetchDomestic(naver);
+        return [...issues, ...products].flatMap((g) => g.articles);
+      },
+      before: deleteOldNaverArticles,
+    },
+    {
+      source: "news-newsdata",
+      mode: newsdata.mode,
+      fetch: (warn) => fetchOverseas(newsdata, warn),
+      after: translateOverseasTitles,
+    },
+    { source: "news-kotra", mode: kotraMarket.mode, fetch: () => fetchKotra(kotraMarket, kotra) },
+  ];
+
+  const results: SourceRunResult[] = [];
+  for (const step of steps) {
+    results.push(await runStep(step, fetchedAt));
+  }
+  return results;
+}
