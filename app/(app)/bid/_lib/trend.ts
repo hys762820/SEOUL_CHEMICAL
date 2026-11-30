@@ -1,12 +1,13 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { bidPriceInput, NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
-import { getBidTonPrice, type PriceInput } from "./price";
+import { getBasisTonPrice, toTons, type PriceInput } from "./price";
 import { currentSource } from "./queries";
 
 /**
  * 단가 추세. 한 점은 공고 하나의 '기준 단가'다.
  * - 기준 단가: 실제 공급 업체(계약 업체)의 톤당 단가(부가세 제외).
  * - 계약정보가 아직 없으면 최종 낙찰자의 낙찰 단가를 쓰고 basis 를 'award' 로 적는다.
+ * - 단가계약은 계약이 있어도 낙찰 단가를 쓴다. 계약 금액이 공고 수량과 맞지 않기 때문이다(price.ts 의 getBasisTonPrice).
  * - 톤수를 알 수 없는 공고(묶음 입찰한 여러 품목, '1식', 수량 1)는 뺀다.
  * - 품목을 나눠 입찰한 공고는 입찰 분류마다 한 점으로 센다.
  */
@@ -157,8 +158,7 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
     const split = (classCount.get(result.notice_no) ?? 1) > 1;
     // 계약 금액은 공고 전체 것이라, 나눠 입찰한 공고에서는 분류별 낙찰 금액을 쓴다.
     const contract = split ? { amount: null, suppliers: [] as string[] } : summarizeContracts(contractsByNo.get(result.notice_no) ?? []);
-    const basis = contract.amount ? "contract" : "award";
-    const price = getBidTonPrice(contract.amount ?? result.winner_amount, input);
+    const price = getBasisTonPrice(result.winner_amount, contract.amount, input);
     if (!price.withoutVat) {
       excluded++;
       continue;
@@ -172,8 +172,8 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
       itemId: lot ? lot.matched_item_id : notice.matched_item_id,
       openedAt: result.opened_at,
       tonPrice: Math.round(price.withoutVat),
-      tons: price.withVat ? Math.round(((contract.amount ?? result.winner_amount ?? 0) / price.withVat) * 1000) / 1000 : null,
-      basis,
+      tons: input.confirmedTons ?? toTons(input.quantity, input.unit),
+      basis: price.basis,
       suppliers: contract.suppliers.length ? contract.suppliers : result.winner_name ? [result.winner_name] : [],
     });
   }

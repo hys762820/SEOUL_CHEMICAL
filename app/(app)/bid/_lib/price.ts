@@ -111,20 +111,78 @@ export function getNoticeTonPrice(input: PriceInput): TonPrice {
   return { ...base, withVat, withoutVat: withVat / ratio, note: notes.length ? notes.join(" ") : null };
 }
 
+/** 낙찰금액이 추정단가의 이 배수 이하이면 단위당 단가로 본다 */
+const UNIT_BID_MAX_RATIO = 1.5;
+/** 추정단가가 없는 공고: 낙찰금액이 배정예산의 이 비율에도 못 미치면 총액일 수 없으므로 단위당 단가로 본다 */
+const UNIT_BID_BUDGET_SHARE = 0.2;
+/** 단가로 본 금액이 예산에서 나온 단위당 금액의 이 범위를 벗어나면 믿지 않는다(여러 약품의 단가를 더한 공고 등) */
+const PLAUSIBLE_MIN = 0.3;
+const PLAUSIBLE_MAX = 1.5;
+/** 계약 금액으로 낸 단가가 낙찰 단가와 이 비율 넘게 다르면 계약 수량이 공고와 다른 것으로 본다 */
+const CONTRACT_TOLERANCE = 0.3;
+
+export type BidTonPrice = { withVat: number | null; withoutVat: number | null; isUnitBid: boolean };
+const NO_PRICE: BidTonPrice = { withVat: null, withoutVat: null, isUnitBid: false };
+
 /**
  * 투찰·낙찰 금액의 톤당 단가.
- * 단가계약 공고는 투찰금액이 총액이 아니라 단위당 단가로 들어온다. 금액이 추정단가의 1.5배 이하이면 단가로 본다.
+ * 단가계약 공고는 투찰금액이 총액이 아니라 단위당 단가로 들어온다.
+ * - 추정단가가 있으면: 금액이 추정단가의 1.5배 이하일 때 단가로 본다.
+ * - 추정단가가 없으면(2024년 이전 공고): 금액이 배정예산의 20%에도 못 미칠 때 단가로 본다.
+ *   이때 그 단가가 '예산 ÷ 수량'과 크게 다르면 계산하지 않는다.
+ * asTotal 을 주면 판별하지 않고 총액으로 계산한다(계약 금액).
  */
-export function getBidTonPrice(amount: number | null, input: PriceInput): { withVat: number | null; withoutVat: number | null; isUnitBid: boolean } {
+export function getBidTonPrice(amount: number | null, input: PriceInput, options: { asTotal?: boolean } = {}): BidTonPrice {
   const { ratio } = getVatRatio(input);
-  if (amount === null || amount <= 0 || input.itemCount > 1) return { withVat: null, withoutVat: null, isUnitBid: false };
+  if (amount === null || amount <= 0 || input.itemCount > 1) return NO_PRICE;
   if (input.confirmedTons && input.confirmedTons > 0) {
     const withVat = amount / input.confirmedTons;
     return { withVat, withoutVat: withVat / ratio, isUnitBid: false };
   }
   const tons = isLumpSum(input) ? null : toTons(input.quantity, input.unit);
-  if (tons === null || !input.quantity) return { withVat: null, withoutVat: null, isUnitBid: false };
-  const isUnitBid = !!input.unitPrice && amount <= input.unitPrice * 1.5;
+  if (tons === null || !input.quantity) return NO_PRICE;
+
+  let isUnitBid = false;
+  if (!options.asTotal) {
+    const budget = input.budgetAmount;
+    if (input.unitPrice && input.unitPrice > 0) {
+      isUnitBid = amount <= input.unitPrice * UNIT_BID_MAX_RATIO;
+    } else if (budget && budget > 0) {
+      // 예산이 수량보다 작으면(단위당 1원 미만) 예산 칸에 단가를 적은 공고다.
+      const budgetIsUnit = budget < input.quantity;
+      if (budgetIsUnit || amount < budget * UNIT_BID_BUDGET_SHARE) {
+        const expectedUnit = budgetIsUnit ? budget : budget / input.quantity;
+        if (amount < expectedUnit * PLAUSIBLE_MIN || amount > expectedUnit * PLAUSIBLE_MAX) return NO_PRICE;
+        isUnitBid = true;
+      }
+    }
+  }
   const withVat = isUnitBid ? (amount * input.quantity) / tons : amount / tons;
   return { withVat, withoutVat: withVat / ratio, isUnitBid };
+}
+
+export type BasisTonPrice = BidTonPrice & {
+  /** contract: 계약(실제 공급 업체) 기준, award: 최종 낙찰자 기준 */
+  basis: "contract" | "award";
+  /** 단가를 계약 금액으로 냈으면 contract, 낙찰 금액으로 냈으면 award */
+  priceFrom: "contract" | "award";
+};
+
+/**
+ * 단가 추세와 예상 낙찰 단가에 쓰는 '기준 단가'.
+ * - 계약이 없으면 낙찰 금액으로 낸다.
+ * - 단가계약은 계약이 있어도 낙찰 단가를 쓴다. 계약 금액은 여러 해 분이거나 일부 납품분이어서 공고 수량으로 나눌 수 없다.
+ * - 총액 계약은 계약 금액으로 낸다. 다만 낙찰 단가와 30% 넘게 다르면 계약 수량이 공고와 다른 것으로 보고 낙찰 금액을 쓴다.
+ */
+export function getBasisTonPrice(winnerAmount: number | null, contractAmount: number | null, input: PriceInput): BasisTonPrice {
+  const award = getBidTonPrice(winnerAmount, input);
+  if (!contractAmount) return { ...award, basis: "award", priceFrom: "award" };
+  if (award.isUnitBid) return { ...award, basis: "contract", priceFrom: "award" };
+
+  const contract = getBidTonPrice(contractAmount, input, { asTotal: true });
+  if (!contract.withoutVat) return { ...award, basis: "award", priceFrom: "award" };
+  if (!award.withoutVat) return { ...contract, basis: "contract", priceFrom: "contract" };
+  const gap = Math.abs(contract.withoutVat / award.withoutVat - 1);
+  if (gap > CONTRACT_TOLERANCE) return { ...award, basis: "award", priceFrom: "award" };
+  return { ...contract, basis: "contract", priceFrom: "contract" };
 }

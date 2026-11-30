@@ -8,7 +8,7 @@ import { SampleNotice } from "../../_components/badges";
 import { fetchRanksAction, findContractAction } from "../../_lib/actions";
 import { formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
 import { bidPriceInput } from "../../_lib/notice-items";
-import { getBidTonPrice } from "../../_lib/price";
+import { getBasisTonPrice, getBidTonPrice } from "../../_lib/price";
 import { getResult, listContractsForNotice, toPriceInput } from "../../_lib/queries";
 import { summarizeContracts } from "../../_lib/trend";
 
@@ -51,7 +51,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const firstRank = ranks.find((rank) => rank.rank === 1);
   const contracts = await listContractsForNotice(result.source, result.notice_no);
   const contract = summarizeContracts(contracts);
-  const contractTon = input && contract.amount ? getBidTonPrice(contract.amount, input) : null;
+  const basisTon = input && contract.amount ? getBasisTonPrice(result.winner_amount, contract.amount, input) : null;
   const ranksPending = result.ranks_collected_at === null && !!result.bidder_count;
   const winnerIsNotFirst = !!result.winner_name && !!firstRank?.bidder_name && firstRank.bidder_name !== result.winner_name;
 
@@ -108,7 +108,19 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             <div className="grid gap-3 sm:grid-cols-3">
               <Stat label="계약 업체" value={contract.suppliers.join(", ") || "-"} sub={contracts.length > 1 ? `계약 ${contracts.length}건(변경 계약 포함)` : (contracts[0]?.contract_method ?? undefined)} />
               <Stat label="계약금액(부가세 포함)" value={formatWon(contract.amount)} sub={contracts[0]?.contract_date ? `계약일 ${contracts[0].contract_date}` : undefined} />
-              <Stat label="톤당 계약 단가(부가세 제외)" value={contractTon?.withoutVat ? formatWon(contractTon.withoutVat) : "-"} sub="단가 추세의 기준 단가" />
+              <Stat
+                label="기준 단가(톤당, 부가세 제외)"
+                value={basisTon?.withoutVat ? formatWon(basisTon.withoutVat) : "-"}
+                sub={
+                  !basisTon?.withoutVat
+                    ? "계산하지 못함"
+                    : basisTon.priceFrom === "contract"
+                      ? "계약 금액 기준. 단가 추세에 쓰는 값"
+                      : basisTon.isUnitBid
+                        ? "단가계약이라 낙찰 단가 기준. 계약 금액은 공고 수량과 맞지 않음"
+                        : "계약 금액이 낙찰 금액과 크게 달라 낙찰 금액 기준"
+                }
+              />
             </div>
             {!!result.winner_name && contract.suppliers.length > 0 && !contract.suppliers.includes(result.winner_name) && (
               <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">최종 낙찰자({result.winner_name})와 계약 업체가 다릅니다.</p>
