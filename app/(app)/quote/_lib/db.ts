@@ -20,6 +20,12 @@ export type RecentReceipt = {
   id: number;
   quoteNo: string;
   receiptDate: string;
+  /** 그 접수에 쓴 팩스와 주소 */
+  fax: string;
+  sido: string;
+  sigungu: string;
+  district: string;
+  addressDetail: string;
   items: {
     productName: string;
     specKg: number | null;
@@ -117,7 +123,7 @@ export async function getCustomerDetail(customerId: number): Promise<CustomerDet
     supabase
       .from("quote_receipts")
       .select(
-        "id, quote_no, receipt_date, quote_receipt_items(line_no, product_name, spec_kg, spec_text, qty, unit_price, price_is_temp)",
+        "id, quote_no, receipt_date, fax, sido, sigungu, district, address_detail, quote_receipt_items(line_no, product_name, spec_kg, spec_text, qty, unit_price, price_is_temp)",
       )
       .eq("customer_id", customerId)
       .order("receipt_date", { ascending: false })
@@ -137,6 +143,11 @@ export async function getCustomerDetail(customerId: number): Promise<CustomerDet
     id: number;
     quote_no: string;
     receipt_date: string;
+    fax: string | null;
+    sido: string | null;
+    sigungu: string | null;
+    district: string | null;
+    address_detail: string | null;
     quote_receipt_items: {
       line_no: number;
       product_name: string;
@@ -148,6 +159,12 @@ export async function getCustomerDetail(customerId: number): Promise<CustomerDet
     }[];
   };
 
+  const history = receipts.data as unknown as ReceiptResult[];
+  // 팩스와 주소는 가장 최근 접수에 쓴 값을 먼저 쓰고, 없으면 거래처에 저장된 값을 쓴다.
+  const usedFax = history.find((r) => r.fax)?.fax ?? latest("fax")?.phone ?? "";
+  // 도·시·구와 상세주소는 서로 어긋나지 않게 같은 곳에서 가져온다.
+  const place = history.find((r) => r.address_detail) ?? c;
+
   return {
     customerId: c.id,
     fields: {
@@ -155,17 +172,22 @@ export async function getCustomerDetail(customerId: number): Promise<CustomerDet
       contactName: latest("mobile")?.contact_name ?? "",
       mobile: formatPhone(latest("mobile")?.phone ?? ""),
       officePhone: formatPhone(latest("office")?.phone ?? ""),
-      fax: formatPhone(latest("fax")?.phone ?? ""),
+      fax: formatPhone(usedFax),
       email: c.email ?? "",
-      sido: c.sido ?? "",
-      sigungu: c.sigungu ?? "",
-      district: c.district ?? "",
-      addressDetail: c.address_detail ?? "",
+      sido: place.sido ?? "",
+      sigungu: place.sigungu ?? "",
+      district: place.district ?? "",
+      addressDetail: place.address_detail ?? "",
     },
-    recent: (receipts.data as unknown as ReceiptResult[]).map((r) => ({
+    recent: history.map((r) => ({
       id: r.id,
       quoteNo: r.quote_no,
       receiptDate: r.receipt_date,
+      fax: formatPhone(r.fax ?? ""),
+      sido: r.sido ?? "",
+      sigungu: r.sigungu ?? "",
+      district: r.district ?? "",
+      addressDetail: r.address_detail ?? "",
       items: r.quote_receipt_items
         .sort((a, b) => a.line_no - b.line_no)
         .map((i) => ({

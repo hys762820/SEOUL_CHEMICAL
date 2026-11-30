@@ -58,6 +58,24 @@ function stepOfError(key: string): number {
   return 0;
 }
 
+/** 거래처를 골랐을 때 지난 거래에서 가져온 것과 없는 것을 알려 준다. */
+function LoadedNote({ fields }: { fields: CustomerFields }) {
+  const parts: [string, string][] = [
+    ["팩스 번호", fields.fax],
+    ["상세주소", fields.addressDetail],
+  ];
+  const loaded = parts.filter(([, value]) => value).map(([name]) => name);
+  const missing = parts.filter(([, value]) => !value).map(([name]) => name);
+
+  return (
+    <p className="mt-1 text-[12.5px] text-muted">
+      {loaded.length > 0 && `지난 거래에서 불러옴: ${loaded.join(", ")}`}
+      {loaded.length > 0 && missing.length > 0 && " · "}
+      {missing.length > 0 && <strong className="text-[#7a5200]">이력에 없음: {missing.join(", ")}</strong>}
+    </p>
+  );
+}
+
 export function ReceiptForm({ today }: { today: string }) {
   const [input, setInput] = useState<ReceiptInput>(() => emptyReceipt(today));
   const [phoneQuery, setPhoneQuery] = useState("");
@@ -294,8 +312,20 @@ export function ReceiptForm({ today }: { today: string }) {
     });
   }
 
-  /** 과거 접수의 품목·규격·수량·단가를 새 접수에 복사한다. 임의단가는 복사하지 않는다. */
+  /** 과거 접수의 팩스·주소와 품목·규격·수량·단가를 새 접수에 복사한다. 임의단가는 복사하지 않는다. */
   function copyReceipt(receipt: RecentReceipt) {
+    setInput((prev) => ({
+      ...prev,
+      ...(receipt.fax ? { fax: receipt.fax } : {}),
+      ...(receipt.addressDetail
+        ? {
+            sido: receipt.sido,
+            sigungu: receipt.sigungu,
+            district: receipt.district,
+            addressDetail: receipt.addressDetail,
+          }
+        : {}),
+    }));
     set(
       "items",
       receipt.items.map((item) => {
@@ -469,6 +499,7 @@ export function ReceiptForm({ today }: { today: string }) {
                   고른 AI 후보의 출처 확인하기
                 </a>
               )}
+              {selected && !loading && <LoadedNote fields={selected.fields} />}
               {loadMessage && (
                 <p role="alert" className="mt-1 text-[12px] text-red-700">
                   {loadMessage}
@@ -715,6 +746,10 @@ export function ReceiptForm({ today }: { today: string }) {
             <div key={receipt.id} className="border-t border-line-soft py-2.5">
               <p className="font-bold">
                 {receipt.receiptDate} <span className="font-normal text-faint">{receipt.quoteNo}</span>
+              </p>
+              <p className="text-[12.5px] break-words text-muted">팩스 {receipt.fax || "없음"}</p>
+              <p className="text-[12.5px] break-words text-muted">
+                주소 {[receipt.sido, receipt.sigungu, receipt.district, receipt.addressDetail].filter(Boolean).join(" ") || "없음"}
               </p>
               {receipt.items.map((line, i) => (
                 <p key={i} className="text-[12.5px] text-muted">

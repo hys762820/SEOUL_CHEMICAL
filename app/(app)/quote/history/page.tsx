@@ -33,6 +33,23 @@ export default function HistoryPage(props: { searchParams: Search }) {
 
 const won = (value: number | null) => (value === null ? "" : value.toLocaleString("ko-KR"));
 
+const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
+/** 이력 표의 열. 너비를 적지 않은 아파트명이 남는 자리를 쓴다. */
+const COLUMNS: { name: string; width: string; align: keyof typeof ALIGN }[] = [
+  { name: "접수일", width: "w-[96px]", align: "left" },
+  { name: "아파트명", width: "", align: "left" },
+  { name: "품목", width: "w-[150px]", align: "left" },
+  { name: "규격", width: "w-[60px]", align: "center" },
+  { name: "수량", width: "w-[64px]", align: "right" },
+  { name: "단가", width: "w-[76px]", align: "right" },
+  { name: "단가 구분", width: "w-[80px]", align: "center" },
+  { name: "금액", width: "w-[100px]", align: "right" },
+  { name: "견적", width: "w-[44px]", align: "center" },
+  { name: "발주", width: "w-[44px]", align: "center" },
+  { name: "결제일", width: "w-[112px]", align: "left" },
+  { name: "담당자", width: "w-[68px]", align: "center" },
+];
+
 async function Screen({ searchParams }: { searchParams: Search }) {
   await requireAllowedUser();
 
@@ -74,46 +91,52 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
       <Panel>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] border-collapse text-left text-[13px]">
+          <table className="w-full min-w-[1100px] table-fixed border-collapse text-[13px] tabular-nums">
+            <colgroup>
+              {COLUMNS.map((column) => (
+                <col key={column.name} className={column.width} />
+              ))}
+            </colgroup>
             <thead>
-              <tr className="border-b border-line text-muted">
-                {["접수일", "아파트명", "품목", "규격", "수량", "단가", "금액", "견적", "발주", "결제일", "담당자"].map((name) => (
-                  <th key={name} scope="col" className="px-2 py-2 font-semibold whitespace-nowrap">
-                    {name}
+              <tr className="border-y border-line bg-[#f6f8fb] text-muted">
+                {COLUMNS.map((column) => (
+                  <th key={column.name} scope="col" className={`px-2 py-2.5 font-semibold whitespace-nowrap ${ALIGN[column.align]}`}>
+                    {column.name}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {data.rows.map((r) => (
-                <tr key={r.id} className={`border-b border-line-soft align-top ${r.id === openId ? "bg-brand-sky-pale" : ""}`}>
-                  <td className="px-2 py-2 whitespace-nowrap">
-                    {r.receipt_date}
-                    <span className="block text-[11.5px] text-faint">{r.quote_no}</span>
+                <tr key={r.id} className={`h-[52px] border-b border-line-soft align-middle ${r.id === openId ? "bg-brand-sky-pale" : "hover:bg-[#f9fafc]"}`}>
+                  <td className="px-2 py-1.5">
+                    <span className="block">{r.receipt_date}</span>
+                    <span className="block truncate text-[11.5px] text-faint" title={r.quote_no}>
+                      {r.quote_no}
+                    </span>
                   </td>
-                  <td className="px-2 py-2">
-                    <Link href={href({ page: String(page), id: String(r.id) })} className="font-bold text-brand-navy underline-offset-2 hover:underline">
+                  <td className="px-2 py-1.5">
+                    <Link
+                      href={href({ page: String(page), id: String(r.id) })}
+                      title={r.apartment_name}
+                      className="block truncate font-bold text-brand-navy underline-offset-2 hover:underline"
+                    >
                       {r.apartment_name}
                     </Link>
-                    <span className="block text-[11.5px] text-faint">{[r.sido, r.sigungu].filter(Boolean).join(" ")}</span>
+                    <span className="block truncate text-[11.5px] text-faint">{[r.sido, r.sigungu].filter(Boolean).join(" ")}</span>
                   </td>
                   <Lines record={r} value={(i) => i.product_name} />
-                  <Lines record={r} value={specLabel} />
-                  <Lines record={r} value={(i) => won(i.qty)} right />
-                  <Lines
-                    record={r}
-                    value={(i) => (
-                      <>
-                        {i.price_is_temp && <TempBadge />} {won(i.unit_price)}
-                      </>
-                    )}
-                    right
-                  />
-                  <Lines record={r} value={(i) => won(amountOf(i))} right />
-                  <td className="px-2 py-2">{r.is_quoted ? "O" : ""}</td>
-                  <td className="px-2 py-2">{r.is_ordered ? "O" : ""}</td>
-                  <td className="px-2 py-2">{r.payment_terms}</td>
-                  <td className="px-2 py-2">{r.contact_name}</td>
+                  <Lines record={r} value={specLabel} align="center" />
+                  <Lines record={r} value={(i) => won(i.qty)} align="right" />
+                  <Lines record={r} value={(i) => won(i.unit_price)} align="right" />
+                  <Lines record={r} value={(i) => (i.price_is_temp ? <TempBadge /> : "")} align="center" />
+                  <Lines record={r} value={(i) => won(amountOf(i))} align="right" />
+                  <td className="px-2 py-1.5 text-center">{r.is_quoted ? "O" : "-"}</td>
+                  <td className="px-2 py-1.5 text-center">{r.is_ordered ? "O" : "-"}</td>
+                  <td className="truncate px-2 py-1.5" title={r.payment_terms ?? ""}>
+                    {r.payment_terms ?? "-"}
+                  </td>
+                  <td className="truncate px-2 py-1.5 text-center">{r.contact_name ?? "-"}</td>
                 </tr>
               ))}
             </tbody>
@@ -146,19 +169,20 @@ function TempBadge() {
   );
 }
 
+/** 품목이 여러 줄이면 열마다 같은 높이의 줄로 맞춘다. */
 function Lines({
   record,
   value,
-  right,
+  align = "left",
 }: {
   record: ReceiptRecord;
   value: (item: ReceiptRecord["items"][number]) => React.ReactNode;
-  right?: boolean;
+  align?: keyof typeof ALIGN;
 }) {
   return (
-    <td className={`px-2 py-2 ${right ? "text-right whitespace-nowrap" : ""}`}>
+    <td className={`px-2 py-1.5 ${ALIGN[align]}`}>
       {record.items.map((item) => (
-        <span key={item.line_no} className="block">
+        <span key={item.line_no} className="block h-[22px] truncate leading-[22px]">
           {value(item)}
         </span>
       ))}
