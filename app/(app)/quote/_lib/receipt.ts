@@ -3,7 +3,13 @@
 import { formatPhone, parseCount, parseDateInput, phoneDigits } from "./format";
 
 export const PRODUCTS = ["친환경제설제", "염화칼슘77 FLAKE", "저부식 노가노가", "염화칼슘74 FLAKE"];
-export const SPECS = ["20", "25"];
+export const SPECS = ["20", "25", "톤백"];
+export const UNLOAD_METHODS = { manual: "수작업", forklift: "지게차", direct: "직상", parcel: "택배" } as const;
+export type UnloadMethod = keyof typeof UNLOAD_METHODS;
+/** 지상/지하 선택 목록. 회사 접수내역에서 쓰는 값이다. */
+export const FLOOR_OPTIONS = ["지상", "지상 1곳", "지상 2곳", "지상 3곳", "지상 4곳", "지상 5곳 이상", "지하"];
+/** 결제일 칸에서 제안하는 값. 다른 말도 직접 적을 수 있다. */
+export const PAYMENT_SUGGESTIONS = ["말일", "10일", "25일", "10일, 25일", "10일, 말일", "선결제", "납품후 바로 입금"];
 /** 선택 목록에서 '직접입력'을 뜻하는 값 */
 export const CUSTOM = "__custom";
 
@@ -37,10 +43,11 @@ export type ReceiptInput = CustomerFields & {
   isQuoted: boolean;
   isOrdered: boolean;
   receiptDate: string;
-  unloadMethod: "" | "manual" | "forklift";
-  undergroundTruck: boolean;
+  unloadMethod: "" | UnloadMethod;
+  floorInfo: string;
+  undergroundTruckFee: string;
   deliveryFee: string;
-  paymentDate: string;
+  paymentTerms: string;
   specialNote: string;
   memo: string;
   items: ItemInput[];
@@ -71,9 +78,10 @@ export function emptyReceipt(today: string): ReceiptInput {
     district: "",
     addressDetail: "",
     unloadMethod: "",
-    undergroundTruck: false,
+    floorInfo: "",
+    undergroundTruckFee: "",
     deliveryFee: "",
-    paymentDate: "",
+    paymentTerms: "",
     specialNote: "",
     memo: "",
     items: [{ ...EMPTY_ITEM }],
@@ -84,15 +92,21 @@ export function itemProductName(item: ItemInput): string {
   return (item.product === CUSTOM ? item.customProduct : item.product).trim();
 }
 
+export function itemSpecText(item: ItemInput): string {
+  return (item.spec === CUSTOM ? item.customSpec : item.spec).trim();
+}
+
+/** 규격이 kg 숫자면 그 값, 톤백처럼 글자면 NaN */
 export function itemSpecKg(item: ItemInput): number {
-  const text = (item.spec === CUSTOM ? item.customSpec : item.spec).trim();
-  return /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : Number.NaN;
+  const text = itemSpecText(item);
+  const kg = /^\d+(\.\d{1,2})?$/.test(text) ? Number(text) : Number.NaN;
+  return kg > 0 && kg < 1_000_000 ? kg : Number.NaN;
 }
 
 /** DB 함수 quote_save_receipt 에 보내는 접수 내용. 빈 칸은 null. */
 export type ReceiptRow = {
   receipt: Record<string, string | number | boolean | null>;
-  items: { product_name: string; spec_kg: number; qty: number; unit_price: number | null }[];
+  items: { product_name: string; spec_kg: number | null; spec_text: string | null; qty: number; unit_price: number | null }[];
 };
 
 export type FieldErrors = Record<string, string>;
@@ -107,12 +121,6 @@ export function validateReceipt(
 
   const receiptDate = parseDateInput(input.receiptDate);
   if (!receiptDate) errors.receiptDate = "접수일을 확인하세요. 예: 2026-11-26";
-
-  let paymentDate: string | null = null;
-  if (input.paymentDate.trim()) {
-    paymentDate = parseDateInput(input.paymentDate);
-    if (!paymentDate) errors.paymentDate = "결제일을 확인하세요. 예: 2026-11-26";
-  }
 
   if (!input.apartmentName.trim()) errors.apartmentName = "아파트명을 입력하세요.";
 
@@ -132,21 +140,33 @@ export function validateReceipt(
 
   const deliveryFee = parseCount(input.deliveryFee);
   if (deliveryFee !== null && !(deliveryFee <= MAX_INTEGER)) errors.deliveryFee = "배송료는 숫자로 입력하세요.";
+  const truckFee = parseCount(input.undergroundTruckFee);
+  if (truckFee !== null && !(truckFee <= MAX_INTEGER)) errors.undergroundTruckFee = "지하독차 비용은 숫자로 입력하세요.";
 
   if (input.items.length === 0) errors.items = "품목을 하나 이상 입력하세요.";
 
   const items = input.items.map((item, index) => {
     const productName = itemProductName(item);
+    const spec = itemSpecText(item);
     const specKg = itemSpecKg(item);
     const qty = parseCount(item.qty);
     const unitPrice = parseCount(item.unitPrice);
 
     if (!productName) errors[`items.${index}.product`] = "품목을 선택하세요.";
-    if (!(specKg > 0 && specKg < 1_000_000)) errors[`items.${index}.spec`] = "규격(kg)을 숫자로 입력하세요.";
+    // 숫자로만 쓴 규격은 0 이 아닌 kg 값이어야 한다.
+    if (!spec || spec.length > 20 || (/^[\d.]+$/.test(spec) && Number.isNaN(specKg))) {
+      errors[`items.${index}.spec`] = "규격을 확인하세요. 예: 20, 톤백";
+    }
     if (!(qty !== null && qty > 0 && qty <= MAX_INTEGER)) errors[`items.${index}.qty`] = "수량은 1 이상이어야 합니다.";
     if (unitPrice !== null && !(unitPrice <= MAX_INTEGER)) errors[`items.${index}.unitPrice`] = "단가는 숫자로 입력하세요.";
 
-    return { product_name: productName, spec_kg: specKg, qty: qty ?? 0, unit_price: unitPrice };
+    return {
+      product_name: productName,
+      spec_kg: Number.isNaN(specKg) ? null : specKg,
+      spec_text: Number.isNaN(specKg) ? spec : null,
+      qty: qty ?? 0,
+      unit_price: unitPrice,
+    };
   });
 
   if (Object.keys(errors).length > 0 || !receiptDate) return { ok: false, errors };
@@ -169,9 +189,10 @@ export function validateReceipt(
         is_quoted: input.isQuoted === true,
         is_ordered: input.isOrdered === true,
         unload_method: input.unloadMethod || null,
-        underground_truck: input.undergroundTruck === true,
+        floor_info: text(input.floorInfo),
+        underground_truck_fee: truckFee,
         delivery_fee: deliveryFee,
-        payment_date: paymentDate,
+        payment_terms: text(input.paymentTerms),
         special_note: text(input.specialNote),
         memo: text(input.memo),
       },

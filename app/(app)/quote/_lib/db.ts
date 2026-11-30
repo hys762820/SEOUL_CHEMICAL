@@ -20,7 +20,14 @@ export type RecentReceipt = {
   id: number;
   quoteNo: string;
   receiptDate: string;
-  items: { productName: string; specKg: number | null; qty: number; unitPrice: number | null; priceIsTemp: boolean }[];
+  items: {
+    productName: string;
+    specKg: number | null;
+    specText: string | null;
+    qty: number | null;
+    unitPrice: number | null;
+    priceIsTemp: boolean;
+  }[];
 };
 
 export type CustomerDetail = {
@@ -110,7 +117,7 @@ export async function getCustomerDetail(customerId: number): Promise<CustomerDet
     supabase
       .from("quote_receipts")
       .select(
-        "id, quote_no, receipt_date, quote_receipt_items(line_no, product_name, spec_kg, qty, unit_price, price_is_temp)",
+        "id, quote_no, receipt_date, quote_receipt_items(line_no, product_name, spec_kg, spec_text, qty, unit_price, price_is_temp)",
       )
       .eq("customer_id", customerId)
       .order("receipt_date", { ascending: false })
@@ -134,7 +141,8 @@ export async function getCustomerDetail(customerId: number): Promise<CustomerDet
       line_no: number;
       product_name: string;
       spec_kg: number | null;
-      qty: number;
+      spec_text: string | null;
+      qty: number | null;
       unit_price: number | null;
       price_is_temp: boolean;
     }[];
@@ -163,6 +171,7 @@ export async function getCustomerDetail(customerId: number): Promise<CustomerDet
         .map((i) => ({
           productName: i.product_name,
           specKg: i.spec_kg,
+          specText: i.spec_text,
           qty: i.qty,
           unitPrice: i.unit_price,
           priceIsTemp: i.price_is_temp,

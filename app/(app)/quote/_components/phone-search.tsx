@@ -1,14 +1,18 @@
 "use client";
 
 // 전화번호를 입력하면 아래에 거래처 후보를 보여 주는 칸. 방향키와 Enter 로 고른다.
+// 저장된 거래처에 없는 번호를 끝까지 입력하면 외부 서비스에서 찾은 후보를 보여 준다.
 
 import { useRef, useState } from "react";
+import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { searchCustomersAction } from "../_lib/actions";
 import type { CustomerMatch, PhoneType } from "../_lib/db";
-import { phoneDigits } from "../_lib/format";
+import { isFullPhone, phoneDigits } from "../_lib/format";
 import { Field, formatPhoneInput, inputClass } from "./fields";
 
 export const PHONE_TYPE_LABEL: Record<PhoneType, string> = { office: "사무실", mobile: "핸드폰", fax: "팩스" };
+
+type Lookup = { candidates: PhoneCandidate[]; isSample: boolean };
 
 export function PhoneSearch({
   value,
@@ -19,26 +23,70 @@ export function PhoneSearch({
   value: string;
   onChange: (value: string) => void;
   onPick: (match: CustomerMatch) => void;
-  onNew: () => void;
+  /** 신규 거래처. 후보를 골랐으면 그 후보를 함께 넘긴다. */
+  onNew: (candidate?: PhoneCandidate) => void;
 }) {
   const [matches, setMatches] = useState<CustomerMatch[] | null>(null);
+  const [lookup, setLookup] = useState<Lookup | null>(null);
+  const [lookingUp, setLookingUp] = useState(false);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef(0);
+  const running = useRef<AbortController>(null);
 
-  // 마지막 줄은 언제나 '신규 거래처로 등록'이다.
-  const count = (matches?.length ?? 0) + 1;
+  const options = [
+    ...(matches ?? []).map((match) => ({
+      key: `customer-${match.customerId}`,
+      run: () => onPick(match),
+      content: (
+        <>
+          <span className="font-bold">{match.name}</span>
+          {match.region && <span className="text-muted"> · {match.region}</span>}
+          <span className="block text-[12px] text-faint">
+            {PHONE_TYPE_LABEL[match.phoneType]} {match.phone} · 최근 접수 {match.lastReceiptDate ?? "없음"}
+          </span>
+        </>
+      ),
+    })),
+    ...(lookup?.candidates ?? []).map((candidate, index) => ({
+      key: `candidate-${index}`,
+      run: () => onNew(candidate),
+      content: (
+        <>
+          <span className="mr-1.5 rounded border border-[#e0a100] bg-[#fff7e0] px-1.5 py-0.5 text-[11px] font-bold text-[#7a5200]">
+            {lookup?.isSample ? "샘플 후보 · AI 미연결" : "AI 후보 · 확인 필요"}
+          </span>
+          <span className="font-bold">{candidate.name}</span>
+          <span className="block text-[12px] text-faint">
+            {[candidate.sido, candidate.sigungu, candidate.addressDetail].filter(Boolean).join(" ")}
+            {candidate.sourceUrl && ` · 출처 ${candidate.sourceUrl.split("/")[2] ?? ""}`}
+          </span>
+        </>
+      ),
+    })),
+    {
+      key: "new",
+      run: () => onNew(),
+      content: <span className="font-semibold text-brand-navy">+ 신규 거래처로 등록</span>,
+    },
+  ];
   const showList = open && matches !== null;
+  // 후보 수가 바뀌어도 목록 밖을 가리키지 않게 한다.
+  const current = Math.min(active, options.length - 1);
 
   function change(next: string) {
     onChange(next);
     setMessage("");
     setMatches(null);
+    setLookup(null);
+    setLookingUp(false);
     clearTimeout(timer.current);
+    running.current?.abort();
     const request = ++latest.current;
-    if (phoneDigits(next).length < 4) return;
+    const digits = phoneDigits(next);
+    if (digits.length < 4) return;
 
     timer.current = setTimeout(async () => {
       try {
@@ -49,6 +97,30 @@ export function PhoneSearch({
         setMatches(result.matches);
         setActive(0);
         setOpen(true);
+        if (result.matches.length > 0 || !isFullPhone(digits)) return;
+
+        // 번호를 더 입력할 수 있으니 잠시 기다린 뒤 외부 서비스에 묻는다.
+        timer.current = setTimeout(async () => {
+          setLookingUp(true);
+          running.current = new AbortController();
+          try {
+            const response = await fetch("/quote/lookup", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ phone: digits }),
+              signal: running.current.signal,
+            });
+            if (!response.ok) throw new Error();
+            const found = (await response.json()) as Lookup;
+            if (request !== latest.current) return;
+            setLookup(found);
+            setActive(0);
+          } catch {
+            if (request === latest.current) setMessage("아파트명을 찾지 못했습니다. 직접 입력해 주세요.");
+          } finally {
+            if (request === latest.current) setLookingUp(false);
+          }
+        }, 600);
       } catch {
         if (request === latest.current) setMessage("검색 요청에 실패했습니다.");
       }
@@ -57,9 +129,7 @@ export function PhoneSearch({
 
   function choose(index: number) {
     setOpen(false);
-    const match = matches?.[index];
-    if (match) onPick(match);
-    else onNew();
+    options[index]?.run();
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -69,17 +139,14 @@ export function PhoneSearch({
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setActive((i) => (i + (e.key === "ArrowDown" ? 1 : count - 1)) % count);
+      setActive((current + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
     } else if (e.key === "Enter" && !e.ctrlKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      choose(active);
+      choose(current);
     } else if (e.key === "Escape") {
       setOpen(false);
     }
   }
-
-  const optionClass = (index: number) =>
-    `cursor-pointer px-3 py-2 ${index === active ? "bg-brand-sky-pale" : ""}`;
 
   return (
     <div className="relative">
@@ -93,7 +160,7 @@ export function PhoneSearch({
           role="combobox"
           aria-expanded={showList}
           aria-controls="quote-customer-options"
-          aria-activedescendant={showList ? `quote-customer-option-${active}` : undefined}
+          aria-activedescendant={showList ? `quote-customer-option-${current}` : undefined}
           onChange={(e) => change(formatPhoneInput(e.target))}
           onKeyDown={onKeyDown}
           onFocus={() => setOpen(true)}
@@ -106,46 +173,32 @@ export function PhoneSearch({
         </p>
       )}
       {showList && (
-        <ul
-          id="quote-customer-options"
-          role="listbox"
-          className="absolute z-20 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-line bg-white shadow-lg"
-        >
-          {matches.map((match, index) => (
-            <li
-              key={match.customerId}
-              id={`quote-customer-option-${index}`}
-              role="option"
-              aria-selected={index === active}
-              className={optionClass(index)}
-              // 입력 칸의 blur 보다 먼저 처리한다.
-              onMouseDown={(e) => {
-                e.preventDefault();
-                choose(index);
-              }}
-              onMouseEnter={() => setActive(index)}
-            >
-              <span className="font-bold">{match.name}</span>
-              {match.region && <span className="text-muted"> · {match.region}</span>}
-              <span className="block text-[12px] text-faint">
-                {PHONE_TYPE_LABEL[match.phoneType]} {match.phone} · 최근 접수 {match.lastReceiptDate ?? "없음"}
-              </span>
-            </li>
-          ))}
-          <li
-            id={`quote-customer-option-${count - 1}`}
-            role="option"
-            aria-selected={active === count - 1}
-            className={`${optionClass(count - 1)} border-t border-line font-semibold text-brand-navy`}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              choose(count - 1);
-            }}
-            onMouseEnter={() => setActive(count - 1)}
-          >
-            + 신규 거래처로 등록
-          </li>
-        </ul>
+        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-line bg-white shadow-lg">
+          {lookingUp && (
+            <p aria-live="polite" className="border-b border-line px-3 py-2 text-[12.5px] text-muted">
+              저장된 거래처에 없는 번호입니다. AI로 아파트명을 찾는 중 (최대 45초)
+            </p>
+          )}
+          <ul id="quote-customer-options" role="listbox" className="max-h-72 overflow-y-auto">
+            {options.map((option, index) => (
+              <li
+                key={option.key}
+                id={`quote-customer-option-${index}`}
+                role="option"
+                aria-selected={index === current}
+                className={`cursor-pointer border-t border-line-soft px-3 py-2 first:border-t-0 ${index === current ? "bg-brand-sky-pale" : ""}`}
+                // 입력 칸의 blur 보다 먼저 처리한다.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  choose(index);
+                }}
+                onMouseEnter={() => setActive(index)}
+              >
+                {option.content}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

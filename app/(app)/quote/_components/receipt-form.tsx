@@ -4,20 +4,25 @@
 
 import { useRef, useState, useTransition } from "react";
 import { Panel } from "@/app/(app)/page-frame";
+import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
 import { phoneDigits, withCommas } from "../_lib/format";
 import {
   CUSTOM,
   EMPTY_ITEM,
+  FLOOR_OPTIONS,
+  PAYMENT_SUGGESTIONS,
   PRODUCTS,
   SPECS,
+  UNLOAD_METHODS,
   emptyReceipt,
   itemSpecKg,
   type CustomerFields,
   type FieldErrors,
   type ItemInput,
   type ReceiptInput,
+  type UnloadMethod,
 } from "../_lib/receipt";
 import { DateField, Field, formatPhoneInput, inputClass } from "./fields";
 import { PhoneSearch } from "./phone-search";
@@ -38,17 +43,15 @@ const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
 const buttonClass =
   "cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
 
-type Selected = {
-  detail: CustomerDetail;
-  /** 자동으로 채운 값. 다른 거래처를 고르면 이 값만 지운다. */
-  filled: Partial<CustomerFields>;
-};
-
 export function ReceiptForm({ today }: { today: string }) {
   const [input, setInput] = useState<ReceiptInput>(() => emptyReceipt(today));
   const [phoneQuery, setPhoneQuery] = useState("");
-  const [selected, setSelected] = useState<Selected | null>(null);
+  const [selected, setSelected] = useState<CustomerDetail | null>(null);
+  /** 자동으로 채운 값. 다른 거래처나 후보를 고르면 이 값만 지운다. */
+  const [autoFilled, setAutoFilled] = useState<Partial<CustomerFields>>({});
   const [updateCustomer, setUpdateCustomer] = useState(false);
+  /** 고른 AI 후보의 출처. 직원이 맞는지 확인한다. */
+  const [sourceUrl, setSourceUrl] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [result, setResult] = useState<SaveResult | null>(null);
   const [loadMessage, setLoadMessage] = useState("");
@@ -70,7 +73,7 @@ export function ReceiptForm({ today }: { today: string }) {
   function withoutFilled(prev: ReceiptInput): ReceiptInput {
     const next = { ...prev };
     for (const key of CUSTOMER_KEYS) {
-      if (selected?.filled[key] && next[key] === selected.filled[key]) next[key] = "";
+      if (autoFilled[key] && next[key] === autoFilled[key]) next[key] = "";
     }
     return next;
   }
@@ -105,7 +108,9 @@ export function ReceiptForm({ today }: { today: string }) {
         }
         return next;
       });
-      setSelected({ detail: { ...loaded.customer, fields }, filled });
+      setSelected({ ...loaded.customer, fields });
+      setAutoFilled(filled);
+      setSourceUrl("");
       setUpdateCustomer(false);
       setErrors({});
     } catch {
@@ -115,18 +120,28 @@ export function ReceiptForm({ today }: { today: string }) {
     }
   }
 
-  function startNewCustomer() {
+  /** 신규 거래처로 입력한다. 찾은 후보를 골랐으면 이름과 빈 주소 칸을 채운다. */
+  function startNewCustomer(candidate?: PhoneCandidate) {
     latestPick.current += 1;
     setLoading(false);
     setLoadMessage("");
     setResult(null);
-    setInput((prev) => {
-      const next = withoutFilled(prev);
-      // 010 으로 시작하면 핸드폰, 아니면 사무실번호 칸에 넣는다.
-      const key = phoneDigits(phoneQuery).startsWith("010") ? "mobile" : "officePhone";
-      if (phoneQuery && !next[key]) next[key] = phoneQuery;
-      return next;
-    });
+
+    const next = withoutFilled(input);
+    // 010 으로 시작하면 핸드폰, 아니면 사무실번호 칸에 넣는다.
+    const phoneKey = phoneDigits(phoneQuery).startsWith("010") ? "mobile" : "officePhone";
+    if (phoneQuery && !next[phoneKey]) next[phoneKey] = phoneQuery;
+
+    const filled: Partial<CustomerFields> = {};
+    if (candidate) {
+      next.apartmentName = filled.apartmentName = candidate.name;
+      for (const key of ["sido", "sigungu", "addressDetail"] as const) {
+        if (!next[key].trim() && candidate[key]) next[key] = filled[key] = candidate[key];
+      }
+    }
+    setInput(next);
+    setAutoFilled(filled);
+    setSourceUrl(candidate?.sourceUrl ?? "");
     setSelected(null);
     setUpdateCustomer(false);
   }
@@ -136,6 +151,8 @@ export function ReceiptForm({ today }: { today: string }) {
     setInput(emptyReceipt(today));
     setPhoneQuery("");
     setSelected(null);
+    setAutoFilled({});
+    setSourceUrl("");
     setUpdateCustomer(false);
     setErrors({});
     setLoadMessage("");
@@ -150,7 +167,7 @@ export function ReceiptForm({ today }: { today: string }) {
       try {
         saved = await saveReceiptAction({
           input,
-          customerId: selected?.detail.customerId ?? null,
+          customerId: selected?.customerId ?? null,
           updateCustomer,
           allowDuplicate,
         });
@@ -168,7 +185,7 @@ export function ReceiptForm({ today }: { today: string }) {
     set(
       "items",
       receipt.items.map((item) => {
-        const spec = item.specKg === null ? "" : String(item.specKg);
+        const spec = item.specKg === null ? (item.specText ?? "") : String(item.specKg);
         const listedProduct = PRODUCTS.includes(item.productName);
         const listedSpec = SPECS.includes(spec);
         return {
@@ -176,7 +193,7 @@ export function ReceiptForm({ today }: { today: string }) {
           customProduct: listedProduct ? "" : item.productName,
           spec: !spec || listedSpec ? spec : CUSTOM,
           customSpec: listedSpec ? "" : spec,
-          qty: String(item.qty),
+          qty: item.qty === null ? "" : withCommas(String(item.qty)),
           unitPrice: item.unitPrice === null || item.priceIsTemp ? "" : withCommas(String(item.unitPrice)),
         };
       }),
@@ -184,9 +201,9 @@ export function ReceiptForm({ today }: { today: string }) {
   }
 
   const differs = selected
-    ? CUSTOMER_KEYS.filter((key) => input[key].trim() && input[key].trim() !== selected.detail.fields[key])
+    ? CUSTOMER_KEYS.filter((key) => input[key].trim() && input[key].trim() !== selected.fields[key])
     : [];
-  const conflicts = differs.filter((key) => selected?.detail.fields[key]);
+  const conflicts = differs.filter((key) => selected?.fields[key]);
 
   const numberOf = (text: string) => Number(text.replace(/,/g, "")) || 0;
   const totalAmount = input.items.reduce((sum, i) => sum + numberOf(i.qty) * numberOf(i.unitPrice), 0);
@@ -205,7 +222,7 @@ export function ReceiptForm({ today }: { today: string }) {
     </Field>
   );
 
-  const checkbox = (key: "isQuoted" | "isOrdered" | "undergroundTruck", label: string) => (
+  const checkbox = (key: "isQuoted" | "isOrdered", label: string) => (
     <label className="flex cursor-pointer items-center gap-1.5 font-semibold">
       <input type="checkbox" className="size-4 accent-brand-navy" checked={input[key]} onChange={(e) => set(key, e.target.checked)} />
       {label}
@@ -240,13 +257,18 @@ export function ReceiptForm({ today }: { today: string }) {
             onNew={startNewCustomer}
           />
           <p aria-live="polite" className="mt-2 text-[12.5px] font-semibold text-brand-navy">
-            {loading ? "거래처를 불러오는 중" : selected ? `기존 거래처: ${selected.detail.fields.apartmentName}` : "신규 거래처로 등록됩니다."}
+            {loading ? "거래처를 불러오는 중" : selected ? `기존 거래처: ${selected.fields.apartmentName}` : "신규 거래처로 등록됩니다."}
             {selected && (
-              <button type="button" className={`${buttonClass} ml-2`} onClick={startNewCustomer}>
+              <button type="button" className={`${buttonClass} ml-2`} onClick={() => startNewCustomer()}>
                 선택 해제
               </button>
             )}
           </p>
+          {sourceUrl && (
+            <a href={sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[12.5px] font-bold text-brand-sky underline">
+              고른 AI 후보의 출처 확인하기
+            </a>
+          )}
           {loadMessage && (
             <p role="alert" className="mt-1 text-[12px] text-red-700">
               {loadMessage}
@@ -275,7 +297,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 onClick={() =>
                   setInput((prev) => ({
                     ...prev,
-                    ...Object.fromEntries(conflicts.map((key) => [key, selected.detail.fields[key]])),
+                    ...Object.fromEntries(conflicts.map((key) => [key, selected.fields[key]])),
                   }))
                 }
               >
@@ -317,7 +339,7 @@ export function ReceiptForm({ today }: { today: string }) {
                     <option value={CUSTOM}>직접입력</option>
                   </select>
                   {item.spec === CUSTOM && (
-                    <input className={`${inputClass} mt-1`} aria-label="규격 직접입력" placeholder="kg" inputMode="decimal" value={item.customSpec} onChange={(e) => setItem(index, { customSpec: e.target.value.replace(/[^\d.]/g, "") })} />
+                    <input className={`${inputClass} mt-1`} aria-label="규격 직접입력" placeholder="예: 10, 17리터" value={item.customSpec} onChange={(e) => setItem(index, { customSpec: e.target.value })} />
                   )}
                 </Field>
                 <Field label="주문수량(포)" required error={error("qty")}>
@@ -349,8 +371,8 @@ export function ReceiptForm({ today }: { today: string }) {
           <div className="grid grid-cols-1 gap-3 min-[720px]:grid-cols-3">
             <fieldset>
               <legend className="mb-1 text-[12.5px] font-semibold text-muted">하차방식</legend>
-              <div className="flex gap-4 py-1.5">
-                {([["manual", "수작업"], ["forklift", "지게차"]] as const).map(([value, label]) => (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 py-1.5">
+                {(Object.entries(UNLOAD_METHODS) as [UnloadMethod, string][]).map(([value, label]) => (
                   <label key={value} className="flex cursor-pointer items-center gap-1.5 font-semibold">
                     <input type="radio" name="unloadMethod" className="size-4 accent-brand-navy" checked={input.unloadMethod === value} onChange={() => set("unloadMethod", value)} />
                     {label}
@@ -358,12 +380,29 @@ export function ReceiptForm({ today }: { today: string }) {
                 ))}
               </div>
             </fieldset>
-            <div className="flex items-end py-1.5">{checkbox("undergroundTruck", "지하독차 해당")}</div>
+            <Field label="지상/지하">
+              <select className={inputClass} value={input.floorInfo} onChange={(e) => set("floorInfo", e.target.value)}>
+                <option value="">선택</option>
+                {FLOOR_OPTIONS.map((option) => (
+                  <option key={option}>{option}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="지하독차 비용(원)" error={errors.undergroundTruckFee}>
+              <input className={inputClass} inputMode="numeric" aria-invalid={Boolean(errors.undergroundTruckFee)} value={input.undergroundTruckFee} onChange={(e) => set("undergroundTruckFee", withCommas(e.target.value))} />
+            </Field>
             <Field label="배송료(원)" error={errors.deliveryFee}>
               <input className={inputClass} inputMode="numeric" aria-invalid={Boolean(errors.deliveryFee)} value={input.deliveryFee} onChange={(e) => set("deliveryFee", withCommas(e.target.value))} />
             </Field>
             <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
-            <DateField label="결제일" error={errors.paymentDate} value={input.paymentDate} onChange={(v) => set("paymentDate", v)} />
+            <Field label="결제일">
+              <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
+              <datalist id="quote-payment-terms">
+                {PAYMENT_SUGGESTIONS.map((option) => (
+                  <option key={option} value={option} />
+                ))}
+              </datalist>
+            </Field>
             <div className="flex items-center gap-5">
               {checkbox("isQuoted", "견적")}
               {checkbox("isOrdered", "발주")}
@@ -417,16 +456,16 @@ export function ReceiptForm({ today }: { today: string }) {
         <Panel>
           <h2 className="mb-2 font-extrabold">이 거래처 최근 접수</h2>
           {!selected && <p className="text-[12.5px] text-faint">거래처를 선택하면 최근 접수 5건이 보입니다.</p>}
-          {selected && selected.detail.recent.length === 0 && <p className="text-[12.5px] text-faint">접수 이력이 없습니다.</p>}
-          {selected?.detail.recent.map((receipt) => (
+          {selected && selected.recent.length === 0 && <p className="text-[12.5px] text-faint">접수 이력이 없습니다.</p>}
+          {selected?.recent.map((receipt) => (
             <div key={receipt.id} className="border-t border-line-soft py-2.5">
               <p className="font-bold">
                 {receipt.receiptDate} <span className="font-normal text-faint">{receipt.quoteNo}</span>
               </p>
               {receipt.items.map((item, i) => (
                 <p key={i} className="text-[12.5px] text-muted">
-                  {item.productName} {item.specKg !== null && `${item.specKg}kg `}
-                  {item.qty.toLocaleString("ko-KR")}포
+                  {item.productName} {item.specKg !== null ? `${item.specKg}kg ` : item.specText && `${item.specText} `}
+                  {item.qty !== null && `${item.qty.toLocaleString("ko-KR")}포`}
                   {item.unitPrice !== null && ` · ${item.unitPrice.toLocaleString("ko-KR")}원${item.priceIsTemp ? " (임시 단가)" : ""}`}
                 </p>
               ))}

@@ -35,6 +35,14 @@ export function formatPhone(value: string): string {
   return `${area}-${rest.slice(0, middle)}-${rest.slice(middle)}`;
 }
 
+/** 끝까지 입력한 전화번호인지. 숫자만 받는다. */
+export function isFullPhone(digits: string): boolean {
+  if (/^1[568]\d{6}$/.test(digits)) return true;
+  if (/^02\d{7,8}$/.test(digits)) return true;
+  if (/^(010|050)/.test(digits)) return /^(010\d{8}|050\d{8,9})$/.test(digits);
+  return /^0[3-9]\d{8,9}$/.test(digits);
+}
+
 /**
  * 직접 입력한 날짜를 "YYYY-MM-DD"로 바꾼다. 날짜가 아니면 null.
  * 받는 형식: 2026-11-26, 2026.11.26, 2026/11/26, 20261126, 26-11-26, 26.11.26, 261126
