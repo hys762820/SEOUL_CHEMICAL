@@ -42,8 +42,10 @@ export function buildRegulationAlert(opts: {
   failures: AlertFailure[];
   date: string; // YYYY-MM-DD
   to: string[];
+  notices?: string[]; // 맨 아래에 붙일 안내 (HS 코드 확인 필요, 새 HS부호 파일 등)
 }): EmailMessage | null {
   const { changes, failures, date, to } = opts;
+  const notices = opts.notices ?? [];
   if (changes.length === 0) return null;
 
   const count = (a: Applies) => changes.filter((c) => c.applies === a).length;
@@ -74,6 +76,11 @@ export function buildRegulationAlert(opts: {
     text.push("■ 조회 실패 출처 (다시 시도 후에도 실패. 이 출처의 삭제 여부는 확인하지 못했습니다)");
     for (const f of failureLines) text.push(`- ${f}`);
   }
+  if (notices.length > 0) {
+    text.push("");
+    text.push("■ 확인할 것");
+    for (const n of notices) text.push(`- ${n}`);
+  }
   text.push("");
   text.push("확인한 내역은 regulation_changes 표의 reviewed를 true로 바꿔 주세요.");
 
@@ -93,6 +100,12 @@ export function buildRegulationAlert(opts: {
     html.push("<p>다시 시도 후에도 실패했습니다. 이 출처의 삭제 여부는 확인하지 못했습니다.</p>");
     html.push("<ul>");
     for (const f of failureLines) html.push(`<li>${esc(f)}</li>`);
+    html.push("</ul>");
+  }
+  if (notices.length > 0) {
+    html.push("<h3>확인할 것</h3>");
+    html.push("<ul>");
+    for (const n of notices) html.push(`<li>${esc(n)}</li>`);
     html.push("</ul>");
   }
   html.push("<p>확인한 내역은 regulation_changes 표의 reviewed를 true로 바꿔 주세요.</p>");

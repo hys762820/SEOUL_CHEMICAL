@@ -8,6 +8,7 @@ export type ViewState = {
   filter: Filter | null;
   hideReviewed: boolean; // "확인한 것도 보기"를 끈 상태
   q: string; // 품목 검색어
+  hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
 };
 
 const TABS: Tab[] = ["changes", "items", "recipients"];
@@ -20,7 +21,13 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
   };
   const tab = TABS.includes(one("tab") as Tab) ? (one("tab") as Tab) : "changes";
   const filter = FILTERS.includes(one("filter") as Filter) ? (one("filter") as Filter) : null;
-  return { tab, filter, hideReviewed: one("reviewed") === "hide", q: (one("q") ?? "").slice(0, 50) };
+  return {
+    tab,
+    filter,
+    hideReviewed: one("reviewed") === "hide",
+    q: (one("q") ?? "").slice(0, 50),
+    hsIssues: tab === "items" && one("hs") === "issues",
+  };
 }
 
 /** 지금 상태에서 일부만 바꾼 주소. */
@@ -31,6 +38,7 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab === "changes" && v.filter) p.set("filter", v.filter);
   if (v.tab === "changes" && v.hideReviewed) p.set("reviewed", "hide");
   if (v.tab === "items" && v.q) p.set("q", v.q);
+  if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
   const s = p.toString();
   return s ? `/regulation?${s}` : "/regulation";
 }

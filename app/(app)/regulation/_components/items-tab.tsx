@@ -3,11 +3,13 @@ import { Panel } from "@/app/(app)/page-frame";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import type { ItemDetail } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
+import { ItemSettingsPanel } from "./item-settings-panel";
 import { viewHref } from "./view";
 import type { ViewState } from "./view";
 
 // 품목별 현재 규제 탭. 28종을 번호 순으로, 누르면 펼친다(<details>).
-// 세관장확인(is_active) 법령·기관·서류와 해당 여부, A·B·C(is_active) 값을 보여 준다.
+// 펼치면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록),
+// 세관장확인(지금 조회할 코드, is_active) 법령·기관·서류와 해당 여부, A·B·C(is_active) 값을 보여 준다.
 
 const SOURCE_TITLE = {
   A: "A 한국환경공단 화학물질 정보",
@@ -36,13 +38,24 @@ export function ItemsTab({ details, view }: { details: ItemDetail[]; view: ViewS
         )}
       </form>
 
+      {view.hsIssues && (
+        <p className="mb-2 text-[12.5px] text-muted">
+          <b className="text-ink">HS 코드 확인 필요</b> 품목만 보는 중 ·{" "}
+          <Link href={viewHref(view, { hsIssues: false })} className="text-brand-sky hover:underline">
+            모두 보기
+          </Link>
+        </p>
+      )}
+
       {details.length === 0 ? (
-        <p className="py-10 text-center text-muted">&ldquo;{view.q}&rdquo;에 맞는 품목이 없습니다.</p>
+        <p className="py-10 text-center text-muted">
+          {view.hsIssues ? "HS 코드 확인이 필요한 품목이 없습니다." : <>&ldquo;{view.q}&rdquo;에 맞는 품목이 없습니다.</>}
+        </p>
       ) : (
         <ul className="divide-y divide-line-soft">
           {details.map((d) => (
             <li key={d.item.no}>
-              <ItemRow d={d} open={Boolean(view.q) && details.length === 1} />
+              <ItemRow d={d} open={view.hsIssues || (Boolean(view.q) && details.length === 1)} />
             </li>
           ))}
         </ul>
@@ -53,19 +66,37 @@ export function ItemsTab({ details, view }: { details: ItemDetail[]; view: ViewS
 
 function ItemRow({ d, open }: { d: ItemDetail; open: boolean }) {
   const { item } = d;
+  const active = d.slots.filter((s) => s.enabled);
+  const hsMissing = active.some((s) => !s.inHsList);
   return (
-    <details open={open} className="group py-2">
+    <details open={open} className="group py-2" id={`item-${item.no}`}>
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px]">
         <span className="w-4 text-faint transition-transform group-open:rotate-90">›</span>
         <span className="w-[150px] font-semibold text-ink">
           {item.no}. {item.nameKo}
         </span>
         <span className="text-[12.5px] text-muted tabular-nums">CAS {item.cas}</span>
-        <span className="text-[12.5px] text-muted tabular-nums">HS {item.hsk10.map((h) => h.code).join(", ")}</span>
+        <span className="text-[12.5px] text-muted tabular-nums">HS {active.map((s) => s.code).join(", ")}</span>
+        {d.codesChanged && <span className="text-[11.5px] text-brand-sky">코드 바꿈</span>}
+        {hsMissing && (
+          <span className="rounded-full border border-brand-navy px-2 py-0.5 text-[11px] font-semibold text-brand-navy">
+            HS 코드 확인 필요
+          </span>
+        )}
+        {!d.alertsEnabled && (
+          <span className="rounded-full bg-line-soft px-2 py-0.5 text-[11px] font-semibold text-faint">알림 꺼짐</span>
+        )}
         <span className="ml-auto text-[12px] text-faint">세관장확인 {d.customs.length}건</span>
       </summary>
 
       <div className="mt-2 ml-7 space-y-3 text-[13px]">
+        <ItemSettingsPanel
+          itemNo={item.no}
+          alertsEnabled={d.alertsEnabled}
+          codesChanged={d.codesChanged}
+          slots={d.slots}
+          log={d.log}
+        />
         <section>
           <h3 className="mb-1 text-[12.5px] font-bold text-brand-navy">세관장확인 (수입요건)</h3>
           {d.customs.length === 0 ? (

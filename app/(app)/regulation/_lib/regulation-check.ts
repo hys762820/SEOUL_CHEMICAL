@@ -78,16 +78,29 @@ for (const it of REGULATION_ITEMS) {
   if (!itemByCas.has(it.cas)) itemByCas.set(it.cas, { no: it.no, nameKo: it.nameKo });
 }
 
-export function customsFact(r: {
-  hs_code: string;
-  law_code: string;
-  law_name: string;
-  agency_code: string;
-  agency_name: string;
-  document_name: string;
-  start_date: string;
-}): Fact {
-  const item = itemByHs.get(r.hs_code);
+/** 코드 → 품목. 화면에서 바꾼 코드(품목 설정)까지 넣은 지도를 넘길 수 있다. 없으면 items.ts 후보만 본다. */
+export type ItemLookup = Map<string, { no: number; nameKo: string }>;
+
+/** 조회에 쓰는 품목 목록(hsk10이 지금 코드)으로 코드 → 품목 지도를 만든다. items.ts 후보도 함께 넣는다. */
+export function buildItemLookup(items: readonly { no: number; nameKo: string; hsk10: { code: string }[] }[]): ItemLookup {
+  const map: ItemLookup = new Map(itemByHs);
+  for (const it of items) for (const h of it.hsk10) if (!map.has(h.code)) map.set(h.code, { no: it.no, nameKo: it.nameKo });
+  return map;
+}
+
+export function customsFact(
+  r: {
+    hs_code: string;
+    law_code: string;
+    law_name: string;
+    agency_code: string;
+    agency_name: string;
+    document_name: string;
+    start_date: string;
+  },
+  lookup: ItemLookup = itemByHs,
+): Fact {
+  const item = lookup.get(r.hs_code);
   return {
     source: "customs",
     key: [r.hs_code, r.law_code, r.agency_code, r.document_name].join("|"),
@@ -123,20 +136,23 @@ export function chemFact(r: {
 }
 
 /** 4단계 결과를 Fact로. 요건이 없는 코드("없음" 줄)는 표에 넣지 않는다. 같은 줄은 하나만 남긴다. */
-export function factsFromCustoms(b: CustomsBaseline): Fact[] {
+export function factsFromCustoms(b: CustomsBaseline, lookup: ItemLookup = itemByHs): Fact[] {
   return dedupe(
     b.rows
       .filter((r) => r.lawName !== NO_REQUIREMENT)
       .map((r) =>
-        customsFact({
-          hs_code: r.hsCode,
-          law_code: r.lawCode,
-          law_name: r.lawName,
-          agency_code: r.agencyCode,
-          agency_name: r.agencyName,
-          document_name: r.documentName,
-          start_date: r.startDate,
-        }),
+        customsFact(
+          {
+            hs_code: r.hsCode,
+            law_code: r.lawCode,
+            law_name: r.lawName,
+            agency_code: r.agencyCode,
+            agency_name: r.agencyName,
+            document_name: r.documentName,
+            start_date: r.startDate,
+          },
+          lookup,
+        ),
       ),
   );
 }
@@ -248,7 +264,11 @@ function summary(f: Fact): string {
 const PAGE = 1000;
 
 /** 표의 모든 줄을 읽는다. 표가 아직 없으면 null. */
-export async function loadTable(db: SupabaseClient, table: TableName): Promise<DbFact[] | null> {
+export async function loadTable(
+  db: SupabaseClient,
+  table: TableName,
+  lookup: ItemLookup = itemByHs,
+): Promise<DbFact[] | null> {
   const all: Record<string, unknown>[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db.from(table).select("*").order("id").range(from, from + PAGE - 1);
@@ -263,15 +283,18 @@ export async function loadTable(db: SupabaseClient, table: TableName): Promise<D
     const s = (k: string) => (r[k] == null ? "" : String(r[k]));
     const fact =
       table === "regulation_customs_requirements"
-        ? customsFact({
-            hs_code: s("hs_code"),
-            law_code: s("law_code"),
-            law_name: s("law_name"),
-            agency_code: s("agency_code"),
-            agency_name: s("agency_name"),
-            document_name: s("document_name"),
-            start_date: s("start_date"),
-          })
+        ? customsFact(
+            {
+              hs_code: s("hs_code"),
+              law_code: s("law_code"),
+              law_name: s("law_name"),
+              agency_code: s("agency_code"),
+              agency_name: s("agency_name"),
+              document_name: s("document_name"),
+              start_date: s("start_date"),
+            },
+            lookup,
+          )
         : chemFact({
             cas: s("cas"),
             source: s("source") as ChemSource,

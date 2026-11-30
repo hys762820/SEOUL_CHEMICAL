@@ -10,9 +10,10 @@
 
 한 화면 안에서 탭과 거르기를 주소 뒤 값으로 나눈다(하위 주소 없음).
 
-- 위: 요약 카드 4개(바뀐 규제, 바뀐 법령(준비 중), 확인 필요, 조회 실패). 누르면 `?filter=regulation|law|check|failed`
-- `?tab=changes`(기본) 바뀐 내역: 확인 안 한 것 → 해당 여부 순(항상 → 확인 필요 → 용도에 따라 → 해당 없음) → 최신 순. [확인했음]으로 `reviewed = true`. `&reviewed=hide`면 확인한 줄 숨김
-- `?tab=items` 품목별 현재 규제: 28종, 누르면 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색
+- 맨 위 안내 띠: HS 코드 확인 필요 N건(누르면 `?tab=items&hs=issues`), 새 HS부호 파일이 올라왔어요, 매년 1월 HS부호 개정 확인, 2028년 1월 HS 2028 개정
+- 요약 카드 4개(바뀐 규제, 바뀐 법령(준비 중), 확인 필요, 조회 실패). 누르면 `?filter=regulation|law|check|failed`. 알림 꺼진 품목은 숫자에서 뺀다
+- `?tab=changes`(기본) 바뀐 내역: 확인 안 한 것 → 해당 여부 순(항상 → 확인 필요 → 용도에 따라 → 해당 없음) → 최신 순. [확인했음]으로 `reviewed = true`. `&reviewed=hide`면 확인한 줄 숨김. 알림 꺼진 품목은 "알림 꺼짐" 표시
+- `?tab=items` 품목별 현재 규제: 28종, 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색
 - `?tab=recipients` 알림 받는 사람: 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
 
 ## 폴더 안
@@ -37,6 +38,7 @@
 | `nfa-hazmat/` | C. 소방청 국가 위험물 정보 (CAS → 위험물 품명, UN 번호) |
 | `data-go-kr/` | 위 네 API가 같이 쓰는 도구 (키 가리기, 일시 오류 다시 시도) |
 | `email/` | 알림 메일. 지금은 모의 발송만 있다 (다른 분야도 쓰게 되면 병합 담당자와 정해 `lib/adapters/`로 옮긴다) |
+| `data-go-kr-catalog/` | 공공데이터포털 데이터셋 수정일 (키 없음). 관세청_HS부호(15049722)에 새 파일이 올라왔는지 본다 |
 
 `_components/` (화면 조각)
 
@@ -46,8 +48,11 @@
 | `changes-tab.tsx`, `items-tab.tsx`, `recipients-tab.tsx` | 탭 내용 |
 | `add-recipient-form.tsx` | 받는 사람 추가 칸 (클라이언트, `useActionState`) |
 | `applies-badge.tsx`, `view.ts` | 해당 여부 표시, 주소(`?tab=`)·날짜 도구 |
+| `item-settings-panel.tsx` | 품목 조회 설정 (클라이언트): 알림 받기, HS 10자리 바꾸기(미리 보기 → 저장), 켜기/끄기, 원래대로, 바꾼 기록 |
+| `notice-banners.tsx`, `banner-rules.ts` | 맨 위 안내 띠와 띄우는 규칙 |
 
 색은 `globals.css`의 색 이름만 쓴다. 빨간색이 없어서 '확인 필요'·'조회 실패' 카드 띠는 가장 진한 `brand-navy`를 쓴다.
+코드 미리 보기의 "요건 없음" 노란 경고만 공용 `layout.tsx`의 "로그인 생략 중" 표시와 같은 노란색(`#e0a100`, `#fff7e0`, `#7a5200`)을 쓴다.
 
 `_lib/`
 
@@ -62,6 +67,9 @@
 | `run-check.ts` | 조회 → 비교·저장 → 알림 → `collection_runs` 기록 (실행 파일과 예약 경로가 같이 쓴다) |
 | `screen-data.ts` | 화면 자료 읽기 (서버에서만) |
 | `actions.ts` | 화면의 서버 동작 (확인했음, 받는 사람 추가·켜기/끄기·삭제). 모두 `requireAllowedUser()` 먼저 |
+| `item-settings.ts` | 품목 설정: 지금 조회할 코드, 알림 꺼진 품목, HS 코드 점검, 코드 바꿀 때 "기준 다시 저장" |
+| `item-actions.ts` | 품목 설정의 서버 동작 (알림 받기, 미리 보기, 코드 저장, 켜기/끄기, 원래대로). 모두 `requireAllowedUser()` 먼저 |
+| `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
 | `*.mjs` | 터미널 실행 파일. `ts-hooks.mjs`는 실행 파일이 TS 파일을 읽게 하는 설정 |
 
 실행 명령어 (저장소 폴더에서, 결과 파일은 저장소 밖 `../regulation-output/`에 저장)
@@ -74,18 +82,60 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-regulation-check.mjs" --dry-run --simulate --notify
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/update-hs-list.mjs" "../regulation-output/hs/hs_2026.csv"
 ```
 
 - `check-items.mjs`: 품목 설정 검사
 - `run-customs-baseline.mjs`, `run-chem-baseline.mjs`: 기준표 파일 저장
 - `run-regulation-check.mjs`: DB와 비교. `--dry-run`은 DB에 쓰지 않음, `--simulate`는 바뀐 척 시험, `--notify`는 알림 메일(모의 발송). 옵션 없이 실행하면 DB에 저장한다.
 - `demo-changes.mjs`: 화면 확인용 시험 바뀐 내역. `--add`는 3줄 넣기, `--remove`는 `field = '시험용'`인 줄만 지우기
+- `run-regulation-check.mjs`의 시험 옵션(`--dry-run`과 같이만): `--test-hs-missing=<10자리>`는 HS 목록에서 그 코드를 메모리 안에서만 뺀 것처럼,
+  `--test-source-modified=YYYY-MM-DD`는 목록을 만든 파일의 수정일을 메모리 안에서만 바꿔 점검한다. 파일은 바꾸지 않는다.
+- `update-hs-list.mjs`: HS 10자리 목록(`_lib/hs-codes.json`) 갱신. 아래 "HS부호 목록 갱신 방법" 참고
+
+## 품목 설정 (HS 10자리, 알림 받기)
+
+품목 자체(번호, 품명, CAS, HS 6자리, 기본 후보 10자리)는 `_lib/items.ts`에 있다. 화면에서는 이미 있는 28종의 **10자리만** 바꾼다(앞 6자리 고정).
+
+| 표 | 뜻 |
+| --- | --- |
+| `regulation_item_settings` | 품목마다 한 줄. `alerts_enabled`(알림 받기), `code_slots`(items.ts 후보마다 `{default 원래 코드, code 지금 코드, enabled 켜짐}`), `updated_at`, `updated_by`. 줄이 없거나 `code_slots`가 null이면 items.ts 기본값이다. 기본값으로 돌아가면 줄을 지운다 |
+| `regulation_item_setting_log` | 바꾼 기록: 언제, 누가, 품목, `코드 변경`·`코드 켜기`·`코드 끄기`·`알림 끄기`·`알림 켜기`·`원래대로`, 전 → 후 |
+
+- **지금 조회할 코드** = 설정의 켜진 코드, 없으면 items.ts 후보 전부. 후보를 모두 끌 수는 없다(최소 1개).
+- **코드를 바꾸면(저장 순간)** 새 코드를 세관장확인 API로 바로 조회해 `regulation_customs_requirements`에 넣고, 빠진 코드의 줄은 `is_active = false`로 바꾼다("기준 다시 저장"). 조회가 실패하면 저장하지 않는다. 이것은 규제 변경이 아니라서 `regulation_changes`에는 넣지 않는다.
+- **알림 꺼진 품목**: 매일 조회·비교·`regulation_changes` 기록은 그대로 하고, 알림 메일과 위쪽 카드 숫자에서만 뺀다. 바뀐 내역 목록에는 "알림 꺼짐"으로 보인다.
+- **매일 점검**: 지금 조회할 코드가 `hs-codes.json`에 없으면 "HS 코드 확인 필요: 품목 번호·코드"를 collection_runs note와 알림 메일 맨 아래에 적는다(알림 꺼진 품목 포함). 공공데이터포털 메타데이터(`https://www.data.go.kr/catalog/15049722/fileData.json`, 키 없음)의 수정일이 목록을 만든 파일(`sourceModified`)보다 새로우면 "새 HS부호 파일이 올라왔어요"를 note·메일·화면 안내 띠에 적는다. 이 확인이 실패해도 비교는 계속하고 note에만 적는다.
+
+### HS부호 목록 갱신 방법 (1년에 한 번, 1월)
+
+1. 공공데이터포털에서 **관세청_HS부호**(https://www.data.go.kr/data/15049722/fileData.do) 파일을 받는다.
+2. 엑셀에서 열어 **다른 이름으로 저장 → CSV UTF-8(쉼표로 분리)** 로 저장한다. 저장소 밖 `../regulation-output/hs/`에 둔다(예: `hs_2027.csv`).
+   열 이름 `HS부호`, `한글품목명`, `적용시작일자`, `적용종료일자`를 찾아 쓴다.
+3. 저장소 폴더에서 실행한다.
+   ```
+   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/update-hs-list.mjs" "../regulation-output/hs/hs_2027.csv"
+   ```
+   items.ts 후보 코드 자신의 앞 6자리 아래 10자리만 뽑아 `_lib/hs-codes.json`에 저장하고, 이전 목록과 비교해
+   "없어진 코드, 새 코드, 지금 쓰는 코드 중 없어진 것"을 보여 준다. 원본 수정일은 포털 수정일로 적힌다(다르면 `--source-modified=YYYY-MM-DD`).
+4. "지금 쓰는 코드 중 없어진 것"이 있으면 화면 **품목별 현재 규제**에서 그 품목을 펼쳐 [바꾸기]로 새 코드를 고른다(미리 보기 → 이 코드로 저장).
+5. `hs-codes.json`을 커밋해 PR로 올린다.
+
+### 6자리가 바뀐 경우 (예: 2028년 국제 HS 개정)
+
+화면에서는 앞 6자리를 바꿀 수 없다.
+
+1. 그 품목에 화면에서 바꾼 코드가 있으면 items.ts를 고치기 **전에** [원래대로]를 누른다(설정은 items.ts의 원래 코드를 기준으로 저장되어 있다).
+2. `_lib/items.ts`의 그 품목 `hs6`와 `hsk10` 후보 코드를 직접 고친다.
+3. `node "app/(app)/regulation/_lib/check-items.mjs"`로 검사한다.
+4. 위 "HS부호 목록 갱신 방법" 3번을 다시 실행한다(새 6자리 아래 코드가 목록에 들어간다).
 
 ## 폴더 밖
 
 - 표와 샘플 데이터는 `supabase/migrations/`, `supabase/seeds/regulation.sql`에 추가한다. 표 이름은 `regulation_`로 시작한다.
   지금 표: `regulation_customs_requirements`, `regulation_chem_facts`, `regulation_changes` (`20261130031448_regulation_tables.sql`),
-  `regulation_alert_recipients` (`20261130064515_regulation_alert_recipients.sql`)
+  `regulation_alert_recipients` (`20261130064515_regulation_alert_recipients.sql`),
+  `regulation_item_settings`, `regulation_item_setting_log` (`20261130084658_regulation_item_settings.sql`)
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

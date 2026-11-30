@@ -10,7 +10,17 @@ import type { ViewState } from "./view";
 // 바뀐 내역 탭. 확인 안 한 것이 위, 그 안에서 해당 여부 순서(항상 → 확인 필요 → 용도에 따라 → 해당 없음), 같으면 최신 순.
 // 확인한 줄은 아래로 내려가고 흐리게 보인다. "확인한 것도 보기"를 끄면 숨긴다.
 
-export function ChangesTab({ changes, lastRun, view }: { changes: ChangeRow[]; lastRun: LastRun | null; view: ViewState }) {
+export function ChangesTab({
+  changes,
+  lastRun,
+  view,
+  alertsOff,
+}: {
+  changes: ChangeRow[];
+  lastRun: LastRun | null;
+  view: ViewState;
+  alertsOff: Set<number>; // 알림 꺼진 품목: 목록에는 보이고 "알림 꺼짐" 표시
+}) {
   if (view.filter === "failed") return <FailedSources lastRun={lastRun} view={view} />;
 
   const filtered = changes.filter((c) => {
@@ -61,7 +71,7 @@ export function ChangesTab({ changes, lastRun, view }: { changes: ChangeRow[]; l
       ) : (
         <ul className="divide-y divide-line-soft">
           {rows.map((c) => (
-            <ChangeLine key={c.id} c={c} />
+            <ChangeLine key={c.id} c={c} alertsOff={c.itemNo != null && alertsOff.has(c.itemNo)} />
           ))}
         </ul>
       )}
@@ -69,7 +79,7 @@ export function ChangesTab({ changes, lastRun, view }: { changes: ChangeRow[]; l
   );
 }
 
-function ChangeLine({ c }: { c: ChangeRow }) {
+function ChangeLine({ c, alertsOff }: { c: ChangeRow; alertsOff: boolean }) {
   return (
     <li className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 text-[13.5px] ${c.reviewed ? "opacity-45" : ""}`}>
       <span className="w-[84px] shrink-0 text-[12.5px] text-faint tabular-nums" title={seoulDateTime(c.detectedAt)}>
@@ -87,6 +97,14 @@ function ChangeLine({ c }: { c: ChangeRow }) {
         {c.changeType}
       </span>
       <span className="min-w-[220px] flex-1 break-words text-ink">{describe(c)}</span>
+      {alertsOff && (
+        <span
+          className="rounded-full bg-line-soft px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-faint"
+          title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
+        >
+          알림 꺼짐
+        </span>
+      )}
       <AppliesBadge applies={c.applies} />
       {c.reviewed ? (
         <span className="w-[76px] text-center text-[12px] text-faint">확인함</span>

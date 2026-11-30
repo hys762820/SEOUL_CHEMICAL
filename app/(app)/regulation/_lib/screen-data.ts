@@ -6,6 +6,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
 import { APPLIES_ORDER } from "./alert";
+import { codesUnder, hsIndex } from "./hs-codes";
+import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
+import type { ItemSetting, SettingLogRow } from "./item-settings";
 import { REGULATION_ITEMS } from "./items";
 import type { RegulationItem } from "./items";
 import { listRecipients } from "./recipients";
@@ -32,6 +35,7 @@ export type LastRun = {
   startedAt: string;
   success: boolean;
   failedSources: string[]; // 예: ["세관장확인", "C"]
+  newHsFileModified: string | null; // 매일 실행이 찾은 "새 HS부호 파일" 수정일 (세관장확인 note에서 읽음)
 };
 
 export type Summary = {
@@ -41,8 +45,22 @@ export type Summary = {
   failedSources: number; // 가장 최근 실행에서 실패한 출처 수
 };
 
+export type SlotView = {
+  default: string; // items.ts 원래 코드
+  defaultLabel: string; // items.ts 설명
+  code: string; // 지금 코드
+  codeName: string; // HS 목록의 한글 품목명 (없으면 빈 글자)
+  enabled: boolean;
+  inHsList: boolean; // 지금 코드가 HS 목록에 있는지
+  options: { code: string; nameKo: string }[]; // 같은 앞 6자리 아래 코드
+};
+
 export type ItemDetail = {
   item: RegulationItem;
+  alertsEnabled: boolean;
+  codesChanged: boolean; // items.ts 기본값과 다른지
+  slots: SlotView[];
+  log: SettingLogRow[];
   customs: { hsCode: string; lawName: string; agencyName: string; documentName: string; startDate: string; applies: Applies }[];
   chem: { source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string }[];
 };
@@ -97,7 +115,7 @@ export function isRegulationSource(s: ChangeSourceAll): boolean {
 export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   const { data, error } = await db
     .from("collection_runs")
-    .select("source, started_at, success, error")
+    .select("source, started_at, success, error, note")
     .in("source", ["regulation-customs", "regulation-chem"])
     .order("started_at", { ascending: false })
     .limit(2);
@@ -122,11 +140,15 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
     if (sources.length === 0) failed.add("A·B·C");
     for (const s of sources) failed.add(s);
   }
-  return { startedAt: latest, success: rows.every((r) => r.success), failedSources: [...failed] };
+  // run-check.ts가 세관장확인 note에 "새 HS부호 파일(수정일 YYYY-MM-DD)"을 남긴다.
+  const customsNote = String(rows.find((r) => r.source === "regulation-customs")?.note ?? "");
+  const newHsFileModified = customsNote.match(/새 HS부호 파일\(수정일 (\d{4}-\d{2}-\d{2})\)/)?.[1] ?? null;
+  return { startedAt: latest, success: rows.every((r) => r.success), failedSources: [...failed], newHsFileModified };
 }
 
-export function summarize(changes: ChangeRow[], lastRun: LastRun | null): Summary {
-  const open = changes.filter((c) => !c.reviewed);
+/** 요약 카드 숫자. 알림 꺼진 품목의 바뀐 내역은 빼고 센다(목록에는 보인다). */
+export function summarize(changes: ChangeRow[], lastRun: LastRun | null, alertsOff: Set<number> = new Set()): Summary {
+  const open = changes.filter((c) => !c.reviewed && !(c.itemNo != null && alertsOff.has(c.itemNo)));
   return {
     changedRegulations: open.filter((c) => isRegulationSource(c.source)).length,
     changedLaws: open.filter((c) => c.source === "law").length,
@@ -135,30 +157,43 @@ export function summarize(changes: ChangeRow[], lastRun: LastRun | null): Summar
   };
 }
 
-/** 품목별 현재 규제. q가 있으면 품명·CAS·HS 코드로 거른다. */
-export async function loadItemDetails(db: SupabaseClient, q: string): Promise<ItemDetail[]> {
+/**
+ * 품목별 현재 규제. q가 있으면 품명·CAS·HS 코드(기본 후보와 지금 코드)로 거른다.
+ * onlyItems가 있으면 그 품목만(예: HS 코드 확인 필요 품목).
+ * 세관장확인 요건은 "지금 조회할 코드"(품목 설정 반영) 기준이다.
+ */
+export async function loadItemDetails(
+  db: SupabaseClient,
+  q: string,
+  settings: Map<number, ItemSetting>,
+  onlyItems?: Set<number>,
+): Promise<ItemDetail[]> {
   const needle = q.trim().toLowerCase().replace(/\./g, "");
   const items = REGULATION_ITEMS.filter((it) => {
+    if (onlyItems && !onlyItems.has(it.no)) return false;
     if (!needle) return true;
+    const codes = [...it.hsk10.map((h) => h.code), ...activeCodes(it, settings.get(it.no))];
     return (
       it.nameKo.toLowerCase().includes(needle) ||
       it.cas.includes(needle) ||
       it.hs6.includes(needle) ||
-      it.hsk10.some((h) => h.code.includes(needle))
+      codes.some((c) => c.includes(needle))
     );
   });
   if (items.length === 0) return [];
 
-  const codes = [...new Set(items.flatMap((it) => it.hsk10.map((h) => h.code)))];
+  const codes = [...new Set(items.flatMap((it) => activeCodes(it, settings.get(it.no))))];
   const casList = [...new Set(items.map((it) => it.cas))];
+  const index = hsIndex();
 
-  const [customsRes, chemRows] = await Promise.all([
+  const [customsRes, chemRows, logs] = await Promise.all([
     db
       .from("regulation_customs_requirements")
       .select("hs_code, law_name, agency_name, document_name, start_date")
       .eq("is_active", true)
       .in("hs_code", codes),
     loadAllChemFacts(db, casList),
+    loadSettingLog(db, items.map((it) => it.no)),
   ]);
   if (customsRes.error) throw new Error(`세관장확인 현재 상태 읽기 실패: ${customsRes.error.message}`);
 
@@ -166,7 +201,18 @@ export async function loadItemDetails(db: SupabaseClient, q: string): Promise<It
     .slice()
     .sort((a, b) => a.no - b.no)
     .map((item) => {
-      const itemCodes = new Set(item.hsk10.map((h) => h.code));
+      const setting = settings.get(item.no);
+      const labels = new Map(item.hsk10.map((h) => [h.code, h.label]));
+      const slots: SlotView[] = slotsFor(item, setting).map((s) => ({
+        default: s.default,
+        defaultLabel: labels.get(s.default) ?? "",
+        code: s.code,
+        codeName: index.get(s.code)?.nameKo ?? "",
+        enabled: s.enabled,
+        inHsList: index.has(s.code),
+        options: codesUnder(s.default.slice(0, 6)).map((r) => ({ code: r.code, nameKo: r.nameKo })),
+      }));
+      const itemCodes = new Set(activeCodes(item, setting));
       const customs = (customsRes.data ?? [])
         .filter((r) => itemCodes.has(String(r.hs_code)))
         .map((r) => ({
@@ -181,7 +227,15 @@ export async function loadItemDetails(db: SupabaseClient, q: string): Promise<It
       const chem = chemRows
         .filter((r) => r.cas === item.cas)
         .map(({ source, category, value, noticeInfo }) => ({ source, category, value, noticeInfo }));
-      return { item, customs, chem };
+      return {
+        item,
+        alertsEnabled: setting?.alertsEnabled ?? true,
+        codesChanged: Boolean(setting?.codeSlots),
+        slots,
+        log: logs.get(item.no) ?? [],
+        customs,
+        chem,
+      };
     });
 }
 
