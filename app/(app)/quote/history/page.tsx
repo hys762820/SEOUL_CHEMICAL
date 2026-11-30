@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { ProgressPanel } from "../_components/progress-panel";
 import {
   PAGE_SIZE,
   SOURCE_LABEL,
@@ -49,7 +50,7 @@ const COLUMNS: { name: string; width: string; align: keyof typeof ALIGN }[] = [
   { name: "단가", width: "w-[76px]", align: "right" },
   { name: "단가 구분", width: "w-[80px]", align: "center" },
   { name: "금액", width: "w-[100px]", align: "right" },
-  { name: "견적", width: "w-[44px]", align: "center" },
+  { name: "발송", width: "w-[44px]", align: "center" },
   { name: "발주", width: "w-[44px]", align: "center" },
   { name: "결제일", width: "w-[112px]", align: "left" },
   { name: "담당자", width: "w-[68px]", align: "center" },
@@ -228,8 +229,8 @@ function FilterForm({ filters }: { filters: Filters }) {
         {input("phone", "전화번호", "tel")}
         {select("product", "품목", PRODUCTS.map((p) => [p, p]))}
         {input("region", "지역(도·시·구)")}
-        {select("quoted", "견적", [["yes", "보냄"], ["no", "안 보냄"]])}
-        {select("ordered", "발주", [["yes", "발주"], ["no", "미발주"]])}
+        {select("quoted", "견적 발송", [["yes", "발송 완료"], ["no", "발송 전"]])}
+        {select("ordered", "발주 확정", [["yes", "확정"], ["no", "미확정"]])}
         {select("source", "출처", Object.entries(SOURCE_LABEL))}
         <div className="flex items-end gap-3">
           <button type="submit" className={buttonClass}>
@@ -295,21 +296,20 @@ function Detail({ record: r, back, result, close }: { record: ReceiptRecord; bac
           ))}
       </dl>
 
-      <form key={`${r.id}-${r.edited_at}`} action={updateReceiptAction} className="mt-4 border-t border-line-soft pt-3">
+      <div className="mt-4">
+        <ProgressPanel key={r.id} receiptId={r.id} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+      </div>
+
+      {/* 진행 상태만 바꿨을 때는 적고 있던 칸이 지워지지 않게, 칸의 값으로 다시 그린다. */}
+      <form
+        key={JSON.stringify([r.id, r.payment_terms, r.special_note, r.memo])}
+        action={updateReceiptAction}
+        className="mt-4 border-t border-line-soft pt-3"
+      >
         <input type="hidden" name="id" value={r.id} />
         <input type="hidden" name="back" value={back} />
         <div className="grid grid-cols-1 gap-3 min-[720px]:grid-cols-3">
-          <div className="flex items-center gap-5 font-semibold">
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" name="is_quoted" defaultChecked={r.is_quoted} className="size-4 accent-brand-navy" />
-              견적
-            </label>
-            <label className="flex items-center gap-1.5">
-              <input type="checkbox" name="is_ordered" defaultChecked={r.is_ordered} className="size-4 accent-brand-navy" />
-              발주
-            </label>
-          </div>
-          <label className="block min-[720px]:col-span-2">
+          <label className="block min-[720px]:col-span-3">
             <span className="mb-1 block text-[12px] font-semibold text-muted">결제일</span>
             <input className={inputClass} name="payment_terms" defaultValue={r.payment_terms ?? ""} />
           </label>

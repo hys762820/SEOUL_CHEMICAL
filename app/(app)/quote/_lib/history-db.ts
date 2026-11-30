@@ -3,6 +3,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { ReceiptRecord } from "./history";
 import type { ImportRow } from "./import-file";
+import { PROGRESS_CHANGES, type ProgressChange } from "./progress";
 
 async function call<T>(name: string, payload: unknown): Promise<T> {
   const { data, error } = await createSupabaseAdminClient().rpc(name, { payload });
@@ -37,15 +38,39 @@ export async function loadReceipts(ids: number[]): Promise<ReceiptRecord[]> {
     .sort((a, b) => a.receipt_date.localeCompare(b.receipt_date) || a.id - b.id);
 }
 
-export function updateReceipt(changes: {
-  id: number;
-  is_quoted: boolean;
-  is_ordered: boolean;
-  payment_terms: string | null;
-  special_note: string | null;
-  memo: string | null;
-}): Promise<boolean> {
-  return call("quote_update_receipt", changes);
+/** 접수 한 건의 일부 칸만 고치고 고친 시각을 남긴다. 조건에 맞는 접수가 없으면 false */
+async function patchReceipt(
+  id: number,
+  values: Record<string, string | boolean | null>,
+  require?: { column: string; value: boolean },
+): Promise<boolean> {
+  const now = new Date().toISOString();
+  let query = createSupabaseAdminClient()
+    .from("quote_receipts")
+    .update({ ...values, edited_at: now, updated_at: now })
+    .eq("id", id);
+  if (require) query = query.eq(require.column, require.value);
+
+  const { data, error } = await query.select("id");
+  if (error) {
+    console.error("[quote] 접수 수정 실패:", error.message);
+    throw new Error("접수를 수정하지 못했습니다.");
+  }
+  return data.length > 0;
+}
+
+/** 진행 상태는 건드리지 않는다. */
+export function updateReceiptNotes(
+  id: number,
+  notes: { payment_terms: string | null; special_note: string | null; memo: string | null },
+): Promise<boolean> {
+  return patchReceipt(id, notes);
+}
+
+/** 순서에 맞지 않으면(예: 발송 전 발주 확정) 아무것도 바꾸지 않고 false */
+export function changeProgress(id: number, change: ProgressChange): Promise<boolean> {
+  const { column, value, require } = PROGRESS_CHANGES[change];
+  return patchReceipt(id, { [column]: value }, require);
 }
 
 export type ImportCounts = {

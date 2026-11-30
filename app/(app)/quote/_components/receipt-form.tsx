@@ -34,7 +34,7 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { Choices, DateField, Field, GrowingTextarea, Toggle, buttonClass, formatPhoneInput, inputClass, primaryButtonClass } from "./fields";
+import { Choices, DateField, Field, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass } from "./fields";
 import { LeaveDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
 
@@ -463,6 +463,9 @@ export function ReceiptForm({ today }: { today: string }) {
               <Link href={`/quote/estimate?ids=${result.receiptId}`} className="ml-3 text-brand-sky underline">
                 이 접수로 견적서 만들기 →
               </Link>
+              <Link href={`/quote/history?id=${result.receiptId}`} className="ml-3 text-brand-sky underline">
+                발송·발주 상태 확인 →
+              </Link>
             </p>
           )}
           {result?.status === "invalid" && Object.keys(errors).length > 0 && <p className="text-red-700">표시한 칸을 확인하세요.</p>}
@@ -769,7 +772,7 @@ export function ReceiptForm({ today }: { today: string }) {
 
             <div {...panelProps(3)}>
               <div className="grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
-                <Field label="결제일">
+                <Field label="결제일" className="min-[720px]:col-span-2">
                   <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
                   <datalist id="quote-payment-terms">
                     {PAYMENT_SUGGESTIONS.map((option) => (
@@ -777,23 +780,32 @@ export function ReceiptForm({ today }: { today: string }) {
                     ))}
                   </datalist>
                 </Field>
-                <fieldset>
-                  <legend className="mb-1 text-[12.5px] font-semibold text-muted">진행 상태</legend>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Toggle pressed={input.isQuoted} onClick={() => set("isQuoted", !input.isQuoted)}>
-                      견적 발송
-                    </Toggle>
-                    <Toggle pressed={input.isOrdered} onClick={() => set("isOrdered", !input.isOrdered)}>
-                      발주 확정
-                    </Toggle>
-                  </div>
-                </fieldset>
                 <Field label="특이사항" className="min-[720px]:col-span-2">
                   <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
                 </Field>
                 <Field label="비고" className="min-[720px]:col-span-2">
                   <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                 </Field>
+                <section aria-label="진행 상태 안내" className="rounded-xl border border-line-soft p-3 min-[720px]:col-span-2">
+                  <p className="mb-2 text-[12.5px] font-semibold text-muted">진행 상태</p>
+                  <ol className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
+                    <li aria-current="step" className="rounded-lg bg-brand-navy px-3 py-1.5 text-white">
+                      접수 작성 중
+                    </li>
+                    {["견적 발송", "발주 확정"].map((name) => (
+                      <li key={name} className="flex items-center gap-2 text-faint">
+                        <span aria-hidden>→</span>
+                        <span className="rounded-lg border border-dashed border-line px-3 py-1.5">{name}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="mt-2 text-[12.5px] text-faint">
+                    작성 완료 후 견적서를 거래처에 보낸 다음, 견적서 화면이나 접수 이력에서 표시합니다.
+                    <Link href="/quote/history?quoted=no" className="ml-2 font-bold text-brand-sky underline">
+                      발송 전 접수 보기 →
+                    </Link>
+                  </p>
+                </section>
               </div>
             </div>
 

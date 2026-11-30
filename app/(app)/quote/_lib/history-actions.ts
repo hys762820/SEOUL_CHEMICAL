@@ -2,10 +2,12 @@
 
 // 접수 이력 수정과 파일 이관의 서버 액션. 모두 로그인과 허용 목록을 먼저 확인한다.
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { importReceipts, updateReceipt, type ImportCounts } from "./history-db";
+import { changeProgress, importReceipts, updateReceiptNotes, type ImportCounts } from "./history-db";
 import { decodeCsv, parseReceiptCsv, type ParsedFile } from "./import-file";
+import { isProgressChange, type ProgressChange } from "./progress";
 
 export async function updateReceiptAction(formData: FormData) {
   await requireAllowedUser();
@@ -18,10 +20,7 @@ export async function updateReceiptAction(formData: FormData) {
   let result = "failed";
   if (Number.isSafeInteger(id) && id > 0) {
     try {
-      const updated = await updateReceipt({
-        id,
-        is_quoted: formData.get("is_quoted") === "on",
-        is_ordered: formData.get("is_ordered") === "on",
+      const updated = await updateReceiptNotes(id, {
         payment_terms: text("payment_terms"),
         special_note: text("special_note"),
         memo: text("memo"),
@@ -34,6 +33,26 @@ export async function updateReceiptAction(formData: FormData) {
   back.set("id", String(id));
   back.set("result", result);
   redirect(`/quote/history?${back}`);
+}
+
+/** 견적 발송·발주 확정 여부를 반영하고 화면을 새로 그린다. */
+export async function changeProgressAction(
+  id: number,
+  change: ProgressChange,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  await requireAllowedUser();
+
+  if (!Number.isSafeInteger(id) || id <= 0 || !isProgressChange(change)) {
+    return { ok: false, message: "바꿀 수 없는 요청입니다." };
+  }
+  let changed: boolean;
+  try {
+    changed = await changeProgress(id, change);
+  } catch {
+    return { ok: false, message: "진행 상태를 저장하지 못했습니다." };
+  }
+  refresh();
+  return changed ? { ok: true } : { ok: false, message: "그 사이에 상태가 바뀌었습니다. 지금 상태를 확인하세요." };
 }
 
 export type ImportState =
