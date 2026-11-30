@@ -151,6 +151,11 @@ export function createSampleG2bClient(): G2bClient {
       ];
     },
 
+    async listNoticeContracts(noticeNo: string): Promise<G2bContract[]> {
+      const contracts = await this.listContracts({ from: new Date(0), to: new Date(), keyword: "염화칼슘" });
+      return contracts.filter((contract) => contract.noticeNo === noticeNo).map((contract) => ({ ...contract, untyContractNo: null, suppliers: [] }));
+    },
+
     async getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]> {
       if (noticeNo !== "SAMPLE-0006" || noticeOrd !== "000") return [];
       const now = Date.now();

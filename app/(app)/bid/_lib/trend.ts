@@ -64,21 +64,28 @@ type NoticeLite = {
 type ResultLite = { id: number; notice_no: string; notice_ord: string; bid_class_no: string; winner_name: string | null; winner_amount: number | null; opened_at: string | null };
 type ContractLite = { contract_no: string; unty_contract_no: string | null; notice_no: string | null; amount: number | null; suppliers: Array<{ name: string; share: number | null }> };
 
-/** 계약 한 공고의 금액 합계와 업체. 변경 계약은 같은 계약의 마지막 것만 센다. */
-export function summarizeContracts(contracts: ContractLite[]): { amount: number | null; suppliers: string[] } {
-  const latest = new Map<string, ContractLite>();
-  for (const contract of contracts) {
-    const key = contract.unty_contract_no ?? contract.contract_no;
-    const current = latest.get(key);
-    if (!current || contract.contract_no > current.contract_no) latest.set(key, contract);
-  }
-  let amount = 0;
+/** 계약번호에서 변경 차수(끝 두 자리)를 뗀 번호. 같은 계약의 변경 계약끼리 같다. */
+export function contractBase(contractNo: string): string {
+  return /^.{6,}\d{2}$/.test(contractNo) ? contractNo.slice(0, -2) : contractNo;
+}
+
+/**
+ * 계약 한 공고의 금액 합계와 업체.
+ * 변경 계약은 같은 계약의 처음 것(차수가 가장 낮은 것)만 센다. 변경 계약은 물량을 늘리거나 줄인 것이라 공고 수량과 맞지 않는다.
+ * 업체 이름은 차수와 상관없이 모은다.
+ */
+export function summarizeContracts(contracts: ContractLite[]): { amount: number | null; suppliers: string[]; count: number } {
+  const first = new Map<string, ContractLite>();
   const suppliers = new Set<string>();
-  for (const contract of latest.values()) {
-    amount += contract.amount ?? 0;
+  for (const contract of contracts) {
+    const key = contractBase(contract.contract_no);
+    const current = first.get(key);
+    if (!current || contract.contract_no < current.contract_no) first.set(key, contract);
     for (const supplier of contract.suppliers ?? []) if (supplier.name) suppliers.add(supplier.name);
   }
-  return { amount: amount > 0 ? amount : null, suppliers: [...suppliers] };
+  let amount = 0;
+  for (const contract of first.values()) amount += contract.amount ?? 0;
+  return { amount: amount > 0 ? amount : null, suppliers: [...suppliers], count: first.size };
 }
 
 export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<TrendData> {

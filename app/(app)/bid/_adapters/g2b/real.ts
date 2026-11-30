@@ -10,6 +10,7 @@ const BASE = "https://apis.data.go.kr/1230000";
 const NOTICE = "ad/BidPublicInfoService02";
 const AWARD = "as/ScsbidInfoService";
 const CONTRACT = "ao/CntrctInfoService";
+const PROCESS = "ao/CntrctProcssIntgOpenService";
 const PAGE_SIZE = 999;
 const MAX_PAGES = 10;
 const TIMEOUT_MS = 20_000;
@@ -252,6 +253,37 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
         });
       }
       return contracts;
+    },
+
+    async listNoticeContracts(noticeNo: string): Promise<G2bContract[]> {
+      const rows = await callAll(`${PROCESS}/getCntrctProcssIntgOpenThng`, {
+        inqryDiv: "1", // 1: 입찰공고번호 기준
+        bidNtceNo: noticeNo,
+      });
+      const contracts = new Map<string, G2bContract>();
+      for (const row of rows) {
+        // "[1^계약번호^계약명^수요기관^계약기관^계약방법^계약금액^계약일]" 처럼 온다.
+        const list = (text(row.cntrctInfoList) ?? "").split("],[").map((part) => part.replace(/^\[|\]$/g, "").split("^"));
+        for (const cols of list) {
+          const contractNo = cols[1]?.trim();
+          const contractDate = cols[7]?.trim() ?? "";
+          // 계약일이 없는 줄은 아직 맺지 않은 계약이라 뺀다.
+          if (!contractNo || !/^\d{4}-\d{2}-\d{2}$/.test(contractDate)) continue;
+          contracts.set(contractNo, {
+            contractNo,
+            untyContractNo: null,
+            noticeNo,
+            name: cols[2]?.trim() || text(row.bidNtceNm) || noticeNo,
+            contractDate,
+            amount: num(cols[6]) || null,
+            method: text(cols[5]),
+            instName: text(cols[3]),
+            suppliers: [],
+            detailUrl: null,
+          });
+        }
+      }
+      return [...contracts.values()];
     },
 
     async getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]> {

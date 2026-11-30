@@ -5,7 +5,7 @@ import { G2B_DAILY_LIMIT, recordUsage, usedToday } from "./usage";
 import { saveNotices } from "./collect";
 
 /**
- * 과거 자료 수집. 주 단위로 공고 목록과 낙찰 목록(나중에 계약 목록)을 받는다.
+ * 과거 자료 수집. 주 단위로 공고 목록과 낙찰 목록을 받는다. 계약은 그 뒤에 낙찰 공고마다 공고번호로 찾는다.
  * - 조달청 API는 하루 호출 한도가 있어, 하루 상한을 정해 두고 조금씩 나눠 받는다.
  * - 최근 주부터 거꾸로 받는다. 받은 주는 bid_backfill_weeks 에 적어 두고 다음에 이어서 받는다.
  * - 전체 순위는 받지 않는다. 개찰 결과 화면에서 공고를 열 때 따로 받는다.
@@ -23,7 +23,10 @@ const DAY = 24 * 60 * 60 * 1000;
 const KST = 9 * 60 * 60 * 1000;
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
-type Kind = "notice" | "award" | "contract";
+type Kind = "notice" | "award";
+/** 계약이 없던 공고를 다시 찾아보는 기간과 간격. 낙찰 뒤 계약까지 몇 주 걸린다. */
+const CONTRACT_RECHECK_WINDOW_MS = 90 * DAY;
+const CONTRACT_RECHECK_GAP_MS = 7 * DAY;
 type Item = { id: number; name: string; detail_item_no: string | null };
 type Task = { kind: Kind; item: Item; weekStart: string };
 type DoneRow = { kind: Kind; item_id: number; week_start: string; calls: number; done_at: string };
@@ -63,14 +66,60 @@ export type BackfillState = {
   /** 공고·낙찰: 받은 (품목×주) 수 / 전체 */
   mainDone: number;
   mainTotal: number;
-  /** 계약: 받은 (품목×주) 수 / 전체 */
+  /** 계약: 계약을 찾아본 낙찰 공고 수 / 낙찰자가 있는 공고 수 */
   contractDone: number;
   contractTotal: number;
   /** 공고와 낙찰을 모두 받은 가장 오래된 주의 월요일 */
   reachedWeek: string | null;
 };
 
-async function plan(db: Db, now: Date): Promise<{ state: BackfillState; todo: Task[]; contractTodo: Task[] }> {
+/** 계약을 찾아볼 낙찰 공고. 최근 개찰부터. */
+async function planContracts(db: Db, now: Date): Promise<{ todo: string[]; total: number }> {
+  type Row = { notice_no: string; opened_at: string | null; contract_checked_at: string | null };
+  const rows: Row[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("bid_results")
+      .select("notice_no, opened_at, contract_checked_at")
+      .eq("source", "g2b")
+      .not("winner_amount", "is", null)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`낙찰 조회 실패: ${error.message}`);
+    rows.push(...((data ?? []) as Row[]));
+    if (!data || data.length < 1000) break;
+  }
+  const linked = new Set<string>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("bid_contracts").select("notice_no").eq("source", "g2b").not("notice_no", "is", null).order("id").range(from, from + 999);
+    if (error) throw new Error(`계약 조회 실패: ${error.message}`);
+    for (const row of data ?? []) linked.add(row.notice_no as string);
+    if (!data || data.length < 1000) break;
+  }
+
+  // 입찰 분류가 여럿인 공고는 줄이 여러 개다. 공고 하나로 모은다.
+  const byNotice = new Map<string, { openedAt: number; checkedAt: number | null }>();
+  for (const row of rows) {
+    const openedAt = row.opened_at ? new Date(row.opened_at).getTime() : 0;
+    const checkedAt = row.contract_checked_at ? new Date(row.contract_checked_at).getTime() : null;
+    const current = byNotice.get(row.notice_no);
+    byNotice.set(row.notice_no, {
+      openedAt: Math.max(openedAt, current?.openedAt ?? 0),
+      checkedAt: current && (current.checkedAt === null || checkedAt === null) ? null : checkedAt,
+    });
+  }
+  const todo = [...byNotice.entries()]
+    .filter(([noticeNo, row]) => {
+      if (row.checkedAt === null) return true;
+      const recent = now.getTime() - row.openedAt < CONTRACT_RECHECK_WINDOW_MS;
+      return recent && !linked.has(noticeNo) && now.getTime() - row.checkedAt > CONTRACT_RECHECK_GAP_MS;
+    })
+    .sort((a, b) => b[1].openedAt - a[1].openedAt)
+    .map(([noticeNo]) => noticeNo);
+  return { todo, total: byNotice.size };
+}
+
+async function plan(db: Db, now: Date): Promise<{ state: BackfillState; todo: Task[]; contractTodo: string[] }> {
   const { data: items, error } = await db.from("bid_items").select("id, name, detail_item_no").eq("is_active", true).order("id");
   if (error) throw new Error(`품목 조회 실패: ${error.message}`);
   const list = ((items ?? []) as Item[]).filter((item) => item.detail_item_no);
@@ -81,7 +130,6 @@ async function plan(db: Db, now: Date): Promise<{ state: BackfillState; todo: Ta
 
   const weeks = weekStarts(now);
   const todo: Task[] = [];
-  const contractTodo: Task[] = [];
   let reachedWeek: string | null = null;
   let unbroken = true;
   for (const weekStart of weeks) {
@@ -93,14 +141,15 @@ async function plan(db: Db, now: Date): Promise<{ state: BackfillState; todo: Ta
           weekComplete = false;
         }
       }
-      if (!doneKeys.has(`contract|${item.id}|${weekStart}`)) contractTodo.push({ kind: "contract", item, weekStart });
     }
     if (unbroken && weekComplete && list.length > 0) reachedWeek = weekStart;
     else unbroken = false;
   }
 
   const mainTotal = weeks.length * list.length * 2;
-  const contractTotal = weeks.length * list.length;
+  const contracts = await planContracts(db, now);
+  const contractTodo = contracts.todo;
+  const contractTotal = contracts.total;
   return {
     state: { callsToday, mainDone: mainTotal - todo.length, mainTotal, contractDone: contractTotal - contractTodo.length, contractTotal, reachedWeek },
     todo,
@@ -133,7 +182,8 @@ async function saveAwards(db: Db, source: string, awards: G2bAward[]): Promise<v
   if (error) throw new Error(`낙찰 저장 실패: ${error.message}`);
 }
 
-export async function saveContracts(db: Db, source: string, contracts: G2bContract[], itemId: number | null): Promise<void> {
+/** keepExisting 을 주면 이미 있는 계약 줄은 건드리지 않는다(업체 이름이 있는 줄을 빈 줄로 덮지 않게). */
+export async function saveContracts(db: Db, source: string, contracts: G2bContract[], itemId: number | null, options: { keepExisting?: boolean } = {}): Promise<void> {
   if (contracts.length === 0) return;
   const rows = contracts.map((contract) => ({
     source,
@@ -151,8 +201,18 @@ export async function saveContracts(db: Db, source: string, contracts: G2bContra
     collected_at: new Date().toISOString(),
   }));
   const unique = [...new Map(rows.map((row) => [row.contract_no, row])).values()];
-  const { error } = await db.from("bid_contracts").upsert(unique, { onConflict: "source,contract_no" });
+  const { error } = await db.from("bid_contracts").upsert(unique, { onConflict: "source,contract_no", ignoreDuplicates: options.keepExisting === true });
   if (error) throw new Error(`계약 저장 실패: ${error.message}`);
+}
+
+/** 낙찰 공고 1건의 계약을 공고번호로 찾아 저장한다(API 1회). 찾아본 시각을 적는다. 저장한 계약 수를 돌려준다. */
+export async function fetchNoticeContracts(client: ReturnType<typeof getG2bClient>, db: Db, source: string, noticeNo: string): Promise<G2bContract[]> {
+  const contracts = await client.listNoticeContracts(noticeNo);
+  const { data: notice } = await db.from("bid_notices").select("matched_item_id").eq("source", source).eq("notice_no", noticeNo).eq("is_latest", true).maybeSingle();
+  await saveContracts(db, source, contracts, (notice?.matched_item_id as number | null) ?? null, { keepExisting: true });
+  const { error } = await db.from("bid_results").update({ contract_checked_at: new Date().toISOString() }).eq("source", source).eq("notice_no", noticeNo);
+  if (error) throw new Error(`계약 확인 기록 저장 실패: ${error.message}`);
+  return contracts;
 }
 
 export type BackfillResult = {
@@ -165,7 +225,7 @@ export type BackfillResult = {
 
 /**
  * 과거 자료를 한 묶음(호출 약 10회) 받는다. 권한 확인은 부르는 쪽에서 먼저 한다.
- * withContracts 가 true 이면 공고·낙찰을 모두 받은 뒤 계약을 받는다.
+ * withContracts 가 true 이면 공고·낙찰을 모두 받은 뒤 낙찰 공고의 계약을 찾는다(공고당 1회).
  */
 export async function runBackfillChunk(options: { dailyCap: number; withContracts: boolean }): Promise<BackfillResult> {
   const startedAt = new Date();
@@ -179,10 +239,9 @@ export async function runBackfillChunk(options: { dailyCap: number; withContract
   let saved = 0;
   try {
     const { state, todo, contractTodo } = await plan(db, startedAt);
-    const queue = todo.length > 0 ? todo : options.withContracts ? contractTodo : [];
-    if (queue.length === 0) {
-      const onlyContractsLeft = todo.length === 0 && contractTodo.length > 0;
-      return { ok: true, stop: true, message: onlyContractsLeft ? "공고와 낙찰은 모두 받았습니다. 계약은 아직 받지 않았습니다." : "받을 과거 자료가 없습니다.", state };
+    const contractQueue = todo.length === 0 && options.withContracts ? contractTodo : [];
+    if (todo.length === 0 && contractQueue.length === 0) {
+      return { ok: true, stop: true, message: contractTodo.length > 0 ? "공고와 낙찰은 모두 받았습니다. 계약은 아직 받지 않았습니다." : "받을 과거 자료가 없습니다.", state };
     }
     const cap = Math.min(options.dailyCap, G2B_DAILY_LIMIT);
     const room = cap - state.callsToday;
@@ -190,7 +249,13 @@ export async function runBackfillChunk(options: { dailyCap: number; withContract
       return { ok: true, stop: true, message: `오늘 상한 ${cap}회에 닿았습니다(오늘 조달청 API ${state.callsToday}회 사용).`, state };
     }
 
-    for (const task of queue.slice(0, Math.min(CALLS_PER_CHUNK, room))) {
+    for (const noticeNo of contractQueue.slice(0, Math.min(CALLS_PER_CHUNK, room))) {
+      const before = client.callCount();
+      saved += (await fetchNoticeContracts(client, db, "g2b", noticeNo)).length;
+      calls += client.callCount() - before;
+    }
+
+    for (const task of todo.slice(0, Math.min(CALLS_PER_CHUNK, room))) {
       const from = seoulMidnight(task.weekStart);
       const to = new Date(from.getTime() + 7 * DAY - 60 * 1000);
       let rowCount = 0;
@@ -199,14 +264,10 @@ export async function runBackfillChunk(options: { dailyCap: number; withContract
         const notices = await client.listNotices({ from, to, itemNo: task.item.detail_item_no ?? undefined });
         await saveNotices(db, "g2b", notices.map((notice) => ({ notice, itemId: task.item.id })));
         rowCount = notices.length;
-      } else if (task.kind === "award") {
+      } else {
         const awards = await client.listAwards({ from, to, itemNo: task.item.detail_item_no ?? undefined });
         await saveAwards(db, "g2b", awards);
         rowCount = awards.length;
-      } else {
-        const contracts = await client.listContracts({ from, to, keyword: task.item.name });
-        await saveContracts(db, "g2b", contracts, task.item.id);
-        rowCount = contracts.length;
       }
       const taskCalls = client.callCount() - before;
       calls += taskCalls;

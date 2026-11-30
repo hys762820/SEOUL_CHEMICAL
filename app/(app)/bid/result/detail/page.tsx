@@ -106,8 +106,22 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         {contract.amount ? (
           <>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Stat label="계약 업체" value={contract.suppliers.join(", ") || "-"} sub={contracts.length > 1 ? `계약 ${contracts.length}건(변경 계약 포함)` : (contracts[0]?.contract_method ?? undefined)} />
-              <Stat label="계약금액(부가세 포함)" value={formatWon(contract.amount)} sub={contracts[0]?.contract_date ? `계약일 ${contracts[0].contract_date}` : undefined} />
+              <Stat
+                label="계약 업체"
+                value={contract.suppliers.join(", ") || result.winner_name || "-"}
+                sub={
+                  contract.suppliers.length === 0
+                    ? "계약 업체 이름을 아직 받지 않아 최종 낙찰자를 보여 줌"
+                    : contracts.length > 1
+                      ? `계약 ${contract.count}건, 변경 계약 ${contracts.length - contract.count}건`
+                      : (contracts[0]?.contract_method ?? undefined)
+                }
+              />
+              <Stat
+                label="계약금액(부가세 포함)"
+                value={formatWon(contract.amount)}
+                sub={[contracts[0]?.contract_date ? `계약일 ${contracts[0].contract_date}` : null, contracts.length > contract.count ? "처음 계약 기준" : null].filter(Boolean).join(" · ") || undefined}
+              />
               <Stat
                 label="기준 단가(톤당, 부가세 제외)"
                 value={basisTon?.withoutVat ? formatWon(basisTon.withoutVat) : "-"}
@@ -124,6 +138,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </div>
             {!!result.winner_name && contract.suppliers.length > 0 && !contract.suppliers.includes(result.winner_name) && (
               <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">최종 낙찰자({result.winner_name})와 계약 업체가 다릅니다.</p>
+            )}
+            {contract.suppliers.length === 0 && result.source === "g2b" && (
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-[13px] text-muted">
+                <span>계약 업체 이름은 따로 받아야 합니다.</span>
+                <ActionButton action={findContractAction} fields={{ id: result.id }} label="계약 업체 받기" pendingLabel="받는 중…" />
+              </div>
             )}
           </>
         ) : (

@@ -70,7 +70,7 @@ export function BackfillPanel({ initial, defaultCap }: { initial: BackfillState;
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={withContracts} disabled={running} onChange={(event) => setWithContracts(event.target.checked)} />
-          공고·낙찰이 끝나면 계약도 받기
+          공고·낙찰이 끝나면 계약도 받기(낙찰 공고당 1회)
         </label>
         {running ? (
           <button type="button" onClick={() => (stopRef.current = true)} className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">

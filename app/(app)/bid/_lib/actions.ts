@@ -5,7 +5,8 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getG2bClient, getG2bMode } from "../_adapters/g2b";
 import { assertG2bRoom, recordUsage } from "./usage";
-import { runBackfillChunk, saveContracts, type BackfillResult } from "./backfill";
+import { fetchNoticeContracts, runBackfillChunk, saveContracts, type BackfillResult } from "./backfill";
+import { contractBase } from "./trend";
 import { collectBids, saveOpening } from "./collect";
 import { isReviewStatus } from "./format";
 
@@ -83,9 +84,13 @@ export async function fetchRanksAction(_previous: ActionState, formData: FormDat
   return { ok: true, message: "전체 순위를 받았습니다." };
 }
 
+/** 업체 이름을 받으러 계약 목록을 부르는 횟수의 상한 */
+const MAX_SUPPLIER_LOOKUPS = 3;
+
 /**
  * 개찰 결과 1건의 계약(실제 공급 업체)을 찾는다.
- * 계약 목록은 공고번호로 찾을 수 없어, 낙찰일부터 5주를 계약명(공고명)으로 찾고 공고번호가 같은 것만 저장한다(API 최대 5회).
+ * 1. 공고번호로 계약을 찾는다(API 1회). 계약 금액과 계약일이 온다.
+ * 2. 계약 업체 이름은 거기에 없어, 찾은 계약의 계약일 하루를 계약명으로 다시 찾아 받는다(계약마다 1회, 최대 3회).
  */
 export async function findContractAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
   await requireAllowedUser();
@@ -93,28 +98,33 @@ export async function findContractAction(_previous: ActionState, formData: FormD
   if (!Number.isInteger(id) || id <= 0) return { ok: false, message: "개찰 결과를 찾을 수 없습니다." };
 
   const db = createSupabaseAdminClient();
-  const { data: result, error } = await db.from("bid_results").select("source, notice_no, opened_at, final_award_date").eq("id", id).maybeSingle();
+  const { data: result, error } = await db.from("bid_results").select("source, notice_no").eq("id", id).maybeSingle();
   if (error || !result) return { ok: false, message: "개찰 결과를 찾을 수 없습니다." };
   if (result.source !== "g2b" || getG2bMode() !== "real") return { ok: false, message: "샘플 자료에서는 찾을 수 없습니다." };
-  const { data: notice } = await db.from("bid_notices").select("notice_name, matched_item_id").eq("source", "g2b").eq("notice_no", result.notice_no).eq("is_latest", true).maybeSingle();
-  if (!notice) return { ok: false, message: "이 낙찰의 공고를 아직 받지 않았습니다." };
+  const { data: notice } = await db.from("bid_notices").select("matched_item_id").eq("source", "g2b").eq("notice_no", result.notice_no).eq("is_latest", true).maybeSingle();
 
-  const startDay = result.final_award_date ?? (result.opened_at ? new Date(new Date(result.opened_at).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10) : null);
-  if (!startDay) return { ok: false, message: "낙찰일을 알 수 없어 계약을 찾지 못했습니다." };
-
-  const week = 7 * 24 * 60 * 60 * 1000;
-  const now = Date.now();
   let found = 0;
+  let named = 0;
   const client = getG2bClient();
   try {
-    await assertG2bRoom(5);
-    for (let i = 0; i < 5 && found === 0; i++) {
-      const from = new Date(new Date(`${startDay}T00:00:00+09:00`).getTime() + i * week);
-      if (from.getTime() > now) break;
-      const to = new Date(Math.min(from.getTime() + week - 60 * 1000, now));
-      const contracts = (await client.listContracts({ from, to, keyword: notice.notice_name })).filter((contract) => contract.noticeNo === result.notice_no);
-      await saveContracts(db, "g2b", contracts, notice.matched_item_id);
-      found += contracts.length;
+    await assertG2bRoom(1 + MAX_SUPPLIER_LOOKUPS);
+    const contracts = await fetchNoticeContracts(client, db, "g2b", result.notice_no);
+    found = contracts.length;
+
+    // 같은 계약의 변경 계약은 업체가 같으므로 계약마다 처음 것 하나만 찾는다.
+    const firstOfEach = new Map<string, (typeof contracts)[number]>();
+    for (const contract of contracts) {
+      const key = contractBase(contract.contractNo);
+      const current = firstOfEach.get(key);
+      if (!current || contract.contractNo < current.contractNo) firstOfEach.set(key, contract);
+    }
+    for (const contract of [...firstOfEach.values()].slice(0, MAX_SUPPLIER_LOOKUPS)) {
+      if (!contract.contractDate) continue;
+      const from = new Date(`${contract.contractDate}T00:00:00+09:00`);
+      const to = new Date(from.getTime() + 24 * 60 * 60 * 1000 - 60 * 1000);
+      const detailed = (await client.listContracts({ from, to, keyword: contract.name })).filter((row) => row.noticeNo === result.notice_no);
+      await saveContracts(db, "g2b", detailed, (notice?.matched_item_id as number | null) ?? null);
+      named += detailed.filter((row) => row.suppliers.length > 0).length;
     }
   } catch (caught) {
     return { ok: false, message: caught instanceof Error ? caught.message : "계약을 찾지 못했습니다." };
@@ -122,5 +132,6 @@ export async function findContractAction(_previous: ActionState, formData: FormD
     await recordUsage("g2b", "계약 찾기", client.callCount());
   }
   refresh();
-  return found > 0 ? { ok: true, message: `계약 ${found}건을 찾았습니다.` } : { ok: false, message: "낙찰일부터 5주 안에 이 공고의 계약이 없습니다. 아직 계약 전일 수 있습니다." };
+  if (found === 0) return { ok: false, message: "나라장터에 이 공고의 계약이 아직 없습니다. 계약 전일 수 있습니다." };
+  return { ok: true, message: named > 0 ? `계약 ${found}건을 찾고 계약 업체 이름을 받았습니다.` : `계약 ${found}건을 찾았습니다. 계약 업체 이름은 받지 못했습니다.` };
 }

@@ -83,7 +83,7 @@ export type G2bAward = {
   finalAwardDate: string | null;
 };
 
-/** 계약 1건. 변경 계약은 contractNo 가 다르고 untyContractNo 가 같다. */
+/** 계약 1건. contractNo 의 끝 두 자리가 변경 차수다(00 이 처음 계약). 공고번호로 찾은 계약은 untyContractNo 와 업체가 비어 있다. */
 export type G2bContract = {
   contractNo: string;
   untyContractNo: string | null;
@@ -143,4 +143,6 @@ export interface G2bClient {
   listAwards(query: NoticeQuery): Promise<G2bAward[]>;
   /** 계약 목록. 세부품명번호로는 걸러지지 않아 계약명(keyword)으로만 찾는다. 기간은 7일까지. */
   listContracts(query: { from: Date; to: Date; keyword: string }): Promise<G2bContract[]>;
+  /** 공고 1건의 계약(API 1회). 변경 계약까지 모두 온다. 계약 업체 이름은 주지 않는다. 계약 전이면 빈 배열. */
+  listNoticeContracts(noticeNo: string): Promise<G2bContract[]>;
 }
