@@ -2,7 +2,17 @@
 
 import { formatPhone, parseCount, parseDateInput, phoneDigits } from "./format";
 
-export const PRODUCTS = ["친환경제설제", "염화칼슘77 FLAKE", "저부식 노가노가", "염화칼슘74 FLAKE"];
+/** 회사 접수내역에서 쓰는 품목. 목록에 없는 것은 '직접입력'으로 적는다. */
+export const PRODUCTS = [
+  "고체연료 젤타입 메탄올",
+  "염화칼슘74 FLAKE",
+  "염화칼슘74 비드",
+  "염화칼슘77 FLAKE",
+  "염화칼슘77 비드",
+  "저부식 노가노가",
+  "제설용소금",
+  "친환경제설제",
+];
 export const SPECS = ["20", "25", "톤백"];
 export const UNLOAD_METHODS = { manual: "수작업", forklift: "지게차", direct: "직상", parcel: "택배" } as const;
 export type UnloadMethod = keyof typeof UNLOAD_METHODS;

@@ -46,12 +46,12 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   try {
     data = await searchReceipts({ ...searchPayload(filters), limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
     if (openId > 0) open = (await searchReceipts({ id: openId })).rows[0];
-  } catch {
+  } catch (error) {
     return (
       <>
         <PageHead title="접수 이력" />
         <Panel>
-          <p className="py-10 text-center text-muted">이력을 불러오지 못했습니다. DB에 quote_ 표 파일이 반영됐는지 확인하세요.</p>
+          <p className="py-10 text-center text-muted">이력을 불러오지 못했습니다. {error instanceof Error ? error.message : ""}</p>
         </Panel>
       </>
     );

@@ -8,7 +8,11 @@ async function call<T>(name: string, payload: unknown): Promise<T> {
   const { data, error } = await createSupabaseAdminClient().rpc(name, { payload });
   if (error) {
     console.error(`[quote] ${name} 실패:`, error.message);
-    throw new Error(`${name} 실패`);
+    throw new Error(
+      /api key|jwt/i.test(error.message)
+        ? "DB 접속 키가 거절됐습니다. .env.local의 Supabase 키를 확인하세요."
+        : "DB에 quote_ 표 파일이 반영됐는지 확인하세요.",
+    );
   }
   return data as T;
 }
