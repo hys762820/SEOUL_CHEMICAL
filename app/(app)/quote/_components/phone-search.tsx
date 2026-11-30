@@ -56,7 +56,7 @@ export function PhoneSearch({
       content: (
         <>
           <span className="mr-1.5 rounded border border-[#e0a100] bg-[#fff7e0] px-1.5 py-0.5 text-[11px] font-bold text-[#7a5200]">
-            {lookup?.isSample ? "샘플 후보 · AI 미연결" : "AI 후보 · 확인 필요"}
+            AI 후보 · 확인 필요
           </span>
           <span className="font-bold">{candidate.name}</span>
           <span className="block text-[12px] text-faint">
@@ -177,6 +177,13 @@ export function PhoneSearch({
           {lookingUp && (
             <p aria-live="polite" className="border-b border-line px-3 py-2 text-[12.5px] text-muted">
               저장된 거래처에 없는 번호입니다. AI로 아파트명을 찾는 중 (최대 45초)
+            </p>
+          )}
+          {lookup && lookup.candidates.length === 0 && (
+            <p aria-live="polite" className={`border-b border-line px-3 py-2 text-[12.5px] ${lookup.isSample ? "bg-[#fff7e0] font-bold text-[#7a5200]" : "text-muted"}`}>
+              {lookup.isSample
+                ? "AI 미연결: 서버에 OPENAI_API_KEY가 없어 검색하지 못했습니다."
+                : "AI 웹 검색에서도 이 번호를 쓰는 곳을 찾지 못했습니다. 직접 입력해 주세요."}
             </p>
           )}
           <ul id="quote-customer-options" role="listbox" className="max-h-72 overflow-y-auto">

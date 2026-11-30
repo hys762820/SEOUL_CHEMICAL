@@ -771,8 +771,8 @@ export function ReceiptForm({ today }: { today: string }) {
             </div>
 
             <div {...panelProps(3)}>
-              <div className="grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
-                <Field label="결제일" className="min-[720px]:col-span-2">
+              <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
+                <Field label="결제일">
                   <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
                   <datalist id="quote-payment-terms">
                     {PAYMENT_SUGGESTIONS.map((option) => (
@@ -780,32 +780,31 @@ export function ReceiptForm({ today }: { today: string }) {
                     ))}
                   </datalist>
                 </Field>
-                <Field label="특이사항" className="min-[720px]:col-span-2">
-                  <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
-                </Field>
-                <Field label="비고" className="min-[720px]:col-span-2">
-                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
-                </Field>
-                <section aria-label="진행 상태 안내" className="rounded-xl border border-line-soft p-3 min-[720px]:col-span-2">
-                  <p className="mb-2 text-[12.5px] font-semibold text-muted">진행 상태</p>
-                  <ol className="flex flex-wrap items-center gap-2 text-[13px] font-bold">
-                    <li aria-current="step" className="rounded-lg bg-brand-navy px-3 py-1.5 text-white">
-                      접수 작성 중
-                    </li>
-                    {["견적 발송", "발주 확정"].map((name) => (
-                      <li key={name} className="flex items-center gap-2 text-faint">
-                        <span aria-hidden>→</span>
-                        <span className="rounded-lg border border-dashed border-line px-3 py-1.5">{name}</span>
+                <div className="min-w-0">
+                  <p className="mb-1 flex justify-between gap-2 text-[12.5px] font-semibold text-muted">
+                    진행 상태
+                    <Link href="/quote/history?quoted=no" title="견적 발송과 발주 확정은 작성 완료 후에 표시합니다." className="font-bold text-brand-sky">
+                      발송 전 접수 →
+                    </Link>
+                  </p>
+                  <ol aria-label="진행 단계" className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-[#f1f3f7] p-1 text-center text-[12.5px] font-bold whitespace-nowrap">
+                    {["작성 중", "견적 발송", "발주 확정"].map((name, index) => (
+                      <li
+                        key={name}
+                        aria-current={index === 0 ? "step" : undefined}
+                        className={`grid place-items-center rounded-md ${index === 0 ? "bg-brand-navy text-white" : "text-faint"}`}
+                      >
+                        {name}
                       </li>
                     ))}
                   </ol>
-                  <p className="mt-2 text-[12.5px] text-faint">
-                    작성 완료 후 견적서를 거래처에 보낸 다음, 견적서 화면이나 접수 이력에서 표시합니다.
-                    <Link href="/quote/history?quoted=no" className="ml-2 font-bold text-brand-sky underline">
-                      발송 전 접수 보기 →
-                    </Link>
-                  </p>
-                </section>
+                </div>
+                <Field label="특이사항">
+                  <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
+                </Field>
+                <Field label="비고">
+                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
+                </Field>
               </div>
             </div>
 
