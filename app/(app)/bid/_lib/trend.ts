@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { bidPriceInput, NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
 import { getBidTonPrice, type PriceInput } from "./price";
 import { currentSource } from "./queries";
 
@@ -6,7 +7,8 @@ import { currentSource } from "./queries";
  * 단가 추세. 한 점은 공고 하나의 '기준 단가'다.
  * - 기준 단가: 실제 공급 업체(계약 업체)의 톤당 단가(부가세 제외).
  * - 계약정보가 아직 없으면 최종 낙찰자의 낙찰 단가를 쓰고 basis 를 'award' 로 적는다.
- * - 톤수를 알 수 없는 공고(품목 여러 개, '1식', 수량 1)는 뺀다.
+ * - 톤수를 알 수 없는 공고(묶음 입찰한 여러 품목, '1식', 수량 1)는 뺀다.
+ * - 품목을 나눠 입찰한 공고는 입찰 분류마다 한 점으로 센다.
  */
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
@@ -58,7 +60,7 @@ type NoticeLite = {
   unit_price: number | null;
   matched_item_id: number | null;
 };
-type ResultLite = { id: number; notice_no: string; notice_ord: string; winner_name: string | null; winner_amount: number | null; opened_at: string | null };
+type ResultLite = { id: number; notice_no: string; notice_ord: string; bid_class_no: string; winner_name: string | null; winner_amount: number | null; opened_at: string | null };
 type ContractLite = { contract_no: string; unty_contract_no: string | null; notice_no: string | null; amount: number | null; suppliers: Array<{ name: string; share: number | null }> };
 
 /** 계약 한 공고의 금액 합계와 업체. 변경 계약은 같은 계약의 마지막 것만 센다. */
@@ -80,9 +82,9 @@ export function summarizeContracts(contracts: ContractLite[]): { amount: number 
 
 export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<TrendData> {
   const source = currentSource();
-  const [results, notices, contracts, summaries] = await Promise.all([
+  const [results, notices, contracts, summaries, noticeItems] = await Promise.all([
     fetchAll<ResultLite>(
-      (from, to) => db.from("bid_results").select("id, notice_no, notice_ord, winner_name, winner_amount, opened_at").eq("source", source).not("winner_amount", "is", null).order("id").range(from, to),
+      (from, to) => db.from("bid_results").select("id, notice_no, notice_ord, bid_class_no, winner_name, winner_amount, opened_at").eq("source", source).not("winner_amount", "is", null).order("id").range(from, to),
       "개찰 결과",
     ),
     fetchAll<NoticeLite>(
@@ -103,6 +105,7 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
       (from, to) => db.from("bid_notice_summaries").select("notice_id, tons").not("tons_confirmed_at", "is", null).order("id").range(from, to),
       "요약",
     ),
+    fetchAll<NoticeItemRow>((from, to) => db.from("bid_notice_items").select(NOTICE_ITEM_COLUMNS).eq("source", source).order("id").range(from, to), "품목별 수량"),
   ]);
 
   const noticeByKey = new Map<string, NoticeLite>();
@@ -117,20 +120,28 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
     contractsByNo.set(contract.notice_no, [...(contractsByNo.get(contract.notice_no) ?? []), contract]);
   }
   const tonsByNotice = new Map(summaries.map((row) => [row.notice_id, row.tons]));
+  const itemsByKey = new Map<string, NoticeItemRow[]>();
+  for (const item of noticeItems) {
+    const key = `${item.notice_no}|${item.notice_ord}`;
+    itemsByKey.set(key, [...(itemsByKey.get(key) ?? []), item]);
+  }
 
-  // 한 공고에 개찰 결과가 여러 줄(재입찰 등)이면 마지막 것만 쓴다.
+  // 한 입찰 분류에 개찰 결과가 여러 줄(재입찰 등)이면 마지막 것만 쓴다.
   const resultByNo = new Map<string, ResultLite>();
   for (const result of results) {
-    const current = resultByNo.get(result.notice_no);
-    if (!current || (result.opened_at ?? "") >= (current.opened_at ?? "")) resultByNo.set(result.notice_no, result);
+    const key = `${result.notice_no}|${result.bid_class_no}`;
+    const current = resultByNo.get(key);
+    if (!current || (result.opened_at ?? "") >= (current.opened_at ?? "")) resultByNo.set(key, result);
   }
+  const classCount = new Map<string, number>();
+  for (const result of resultByNo.values()) classCount.set(result.notice_no, (classCount.get(result.notice_no) ?? 0) + 1);
 
   const points: TrendPoint[] = [];
   let excluded = 0;
   for (const result of resultByNo.values()) {
     const notice = noticeByKey.get(`${result.notice_no}|${result.notice_ord}`) ?? latestByNo.get(result.notice_no);
     if (!notice || !result.opened_at) continue; // 공고를 아직 받지 않은 낙찰은 세지 않는다.
-    const input: PriceInput = {
+    const base: PriceInput = {
       budgetAmount: notice.budget_amount,
       estimatedPrice: notice.estimated_price,
       vatAmount: notice.vat_amount,
@@ -140,7 +151,12 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
       itemCount: notice.item_count,
       confirmedTons: tonsByNotice.get(notice.id) ?? null,
     };
-    const contract = summarizeContracts(contractsByNo.get(result.notice_no) ?? []);
+    // 나눠 입찰한 공고는 그 분류의 품목 하나로 계산한다. 등록된 품목이 아니면 세지 않는다.
+    const { input, lot } = bidPriceInput(base, itemsByKey.get(`${notice.notice_no}|${notice.notice_ord}`) ?? [], result.bid_class_no);
+    if (lot && !lot.matched_item_id) continue;
+    const split = (classCount.get(result.notice_no) ?? 1) > 1;
+    // 계약 금액은 공고 전체 것이라, 나눠 입찰한 공고에서는 분류별 낙찰 금액을 쓴다.
+    const contract = split ? { amount: null, suppliers: [] as string[] } : summarizeContracts(contractsByNo.get(result.notice_no) ?? []);
     const basis = contract.amount ? "contract" : "award";
     const price = getBidTonPrice(contract.amount ?? result.winner_amount, input);
     if (!price.withoutVat) {
@@ -153,7 +169,7 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
       noticeNo: result.notice_no,
       noticeName: notice.notice_name,
       instName: notice.demand_inst_name,
-      itemId: notice.matched_item_id,
+      itemId: lot ? lot.matched_item_id : notice.matched_item_id,
       openedAt: result.opened_at,
       tonPrice: Math.round(price.withoutVat),
       tons: price.withVat ? Math.round(((contract.amount ?? result.winner_amount ?? 0) / price.withVat) * 1000) / 1000 : null,

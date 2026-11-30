@@ -48,7 +48,8 @@ export async function EstimatePanel({ notice, tons, noticeTonPrice, periodValue 
   // 이 공고 자신의 낙찰은 근거에서 빼고 따로 보여 준다.
   const points = pickPoints(trend.points, { itemId: notice.matched_item_id, since: periodSince(period, new Date()), excludeNoticeNo: notice.notice_no });
   const stats = priceStats(points);
-  const own = trend.points.find((point) => point.noticeNo === notice.notice_no) ?? null;
+  // 나눠 입찰한 공고는 품목마다 점이 따로 있어, 같은 품목의 것만 고른다.
+  const own = trend.points.find((point) => point.noticeNo === notice.notice_no && point.itemId === notice.matched_item_id) ?? null;
   const totalTons = multiItem ? null : tons;
 
   const tab = (active: boolean) =>

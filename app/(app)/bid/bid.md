@@ -19,8 +19,9 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 딱지(`badges`), 알림(`alert-panel`), 요약(`summary-panel`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 그래프(`trend-chart`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
-| `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. `collection_runs`에 기록한다 |
+| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 딱지(`badges`), 알림(`alert-panel`), 요약(`summary-panel`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
+| `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. 낙찰자가 미정이던 결과를 다시 확인하고, 품목이 여러 개인 공고의 품목별 수량을 받는다. `collection_runs`에 기록한다 |
+| `_lib/notice-items.ts` | 품목이 여러 개인 공고의 품목별 계산. 나눠 입찰한 공고는 입찰 분류의 품목 하나로 톤당 단가를 낸다 |
 | `_lib/backfill.ts` | 과거 자료 받기. 주 단위로 최근부터 거꾸로 받고, 받은 주는 `bid_backfill_weeks`에 적어 이어서 받는다 |
 | `_lib/trend.ts` | 단가 추세 계산(공고별 톤당 단가, 월별 중앙값) |
 | `_lib/summary.ts` | 참가자격 요약. PDF에서 글자를 뽑아 AI에 보내고 저장한다 |
@@ -44,6 +45,9 @@
 | Claude API(참가자격 요약) | `ANTHROPIC_API_KEY`, `BID_SUMMARY_MODEL`(기본 모델, 없으면 Haiku), `BID_SUMMARY_DAILY_LIMIT`(하루 요약 횟수, 없으면 50) | 샘플 요약이 나오고 '샘플 요약'이라고 표시한다 |
 
 - 조달청 API는 한 번에 7일(서울 날짜 기준)까지만 조회되고, 하루 호출 한도가 있다. 지금 수집, 과거 자료 받기, 전체 순위 받기, 계약 찾기의 호출을 모두 합쳐 세고 하루 900회에서 멈춘다. 과거 자료는 화면에서 그보다 낮은 상한을 정해 나눠 받는다. 받는 동안 단가 추세 화면을 열어 두어야 한다.
+- 공고 목록은 첫 품목의 수량과 단가만 준다. 품목이 여러 개인 공고는 '지금 수집' 때 품목별 수량을 따로 받는다(한 번에 30건, 공고당 1회 호출).
+- 품목이 여러 개인 공고는 두 가지다. 품목마다 따로 입찰하는 공고(나눠 입찰)는 입찰 분류별로 낙찰 단가를 내고 단가 추세에도 넣는다. 한 번에 입찰하는 공고(묶음 입찰)는 낙찰 금액이 하나라 품목별 낙찰 단가를 내지 않는다.
+- 개찰 직후에는 낙찰자가 비어 있다. '지금 수집' 때 최근 180일의 미정 건을 다시 확인한다(한 번에 30건, 공고당 1회 호출).
 - 계약정보는 품목 번호로 찾을 수 없어 계약명으로 찾는다. 공고명과 계약명이 다르면 찾지 못한다.
 - 인증키가 있으면 실제 자료(`source = 'g2b'`)만, 없으면 샘플 자료(`source = 'sample'`)만 화면에 나온다.
 - 샘플 자료는 실제 자료와 섞지 않는다(`_lib/sample-guard.ts`). 실제 공고가 하나라도 있는 DB와 빌드해서 띄운 환경(배포 포함)에서는 인증키가 없어도 샘플 공고를 넣지 않고 안내만 한다. 샘플 요약은 샘플 공고에만 붙인다.
@@ -66,6 +70,7 @@
 | `bid_notice_summaries` | 참가자격 요약, 읽은 톤수와 확인 기록 |
 | `bid_alerts` | 알림(새 공고, 투찰대기 공고의 정정·취소) |
 | `bid_api_usage` | 조달청 API 호출 수, 요약 횟수 |
+| `bid_notice_items` | 공고의 구매 대상 품목(입찰 분류, 품목, 규격, 수량, 추정단가) |
 | `bid_notice_costs` | 공고별 원가, 검토 단가, 메모. 회사 내부 자료라 샘플 파일을 두지 않는다 |
 
 ## 폴더 밖

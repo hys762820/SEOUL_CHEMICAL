@@ -1,4 +1,4 @@
-import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bOpening, NoticeQuery } from "./types";
+import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bNoticeItem, G2bOpening, NoticeQuery } from "./types";
 
 /**
  * 인증키가 없을 때 쓰는 샘플 구현. 기관명, 업체명, 금액은 모두 지어낸 값이다.
@@ -113,6 +113,20 @@ export function createSampleG2bClient(): G2bClient {
           finalAwardDate: new Date(now - 3 * DAY).toISOString().slice(0, 10),
         },
       ];
+    },
+
+    async getNoticeItems(noticeNo: string, noticeOrd: string): Promise<G2bNoticeItem[]> {
+      return SEEDS.filter((seed) => seed.no === noticeNo && (seed.ord ?? "000") === noticeOrd).map((seed) => ({
+        bidClassNo: "1",
+        seq: 1,
+        itemNo: seed.itemNo,
+        itemName: seed.itemName,
+        spec: null,
+        quantity: seed.qty,
+        unit: seed.unit,
+        unitPrice: seed.unitPrice,
+        deliveryPlace: null,
+      }));
     },
 
     async getWinners(noticeNo: string): Promise<G2bAward[]> {

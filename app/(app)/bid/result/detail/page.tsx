@@ -7,6 +7,7 @@ import { ActionButton } from "../../_components/action-button";
 import { SampleNotice } from "../../_components/badges";
 import { fetchRanksAction, findContractAction } from "../../_lib/actions";
 import { formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { bidPriceInput } from "../../_lib/notice-items";
 import { getBidTonPrice } from "../../_lib/price";
 import { getResult, listContractsForNotice, toPriceInput } from "../../_lib/queries";
 import { summarizeContracts } from "../../_lib/trend";
@@ -39,9 +40,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const found = await getResult(id);
   if (!found) notFound();
-  const { result, notice, ranks } = found;
+  const { result, notice, ranks, items } = found;
 
-  const input = notice ? toPriceInput(notice) : null;
+  // 품목을 나눠 입찰한 공고면 이 입찰 분류의 품목 기준으로 톤당 단가를 낸다.
+  const priced = notice ? bidPriceInput(toPriceInput(notice), items, result.bid_class_no) : null;
+  const input = priced?.input ?? null;
+  const lot = priced?.lot ?? null;
   const winnerTon = input ? getBidTonPrice(result.winner_amount, input) : null;
   const ranked = ranks.filter((rank) => rank.rank !== null).length;
   const firstRank = ranks.find((rank) => rank.rank === 1);
@@ -69,7 +73,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <Stat
             label="톤당 낙찰 단가(부가세 제외)"
             value={winnerTon?.withoutVat ? formatWon(winnerTon.withoutVat) : "-"}
-            sub={notice?.quantity ? `수량 ${formatNumber(notice.quantity, 2)} ${notice.unit ?? ""}${winnerTon?.isUnitBid ? " · 단가 입찰" : ""}` : "수량 정보 없음"}
+            sub={
+              lot
+                ? `${lot.item_name ?? "품목"} ${formatNumber(lot.quantity, 2)} ${lot.unit ?? ""} · 나눠 입찰 ${result.bid_class_no}번${winnerTon?.isUnitBid ? " · 단가 입찰" : ""}`
+                : notice?.quantity
+                  ? `수량 ${formatNumber(notice.quantity, 2)} ${notice.unit ?? ""}${winnerTon?.isUnitBid ? " · 단가 입찰" : ""}`
+                  : "수량 정보 없음"
+            }
           />
         </div>
         <p className="mt-3 text-[12.5px] text-muted">

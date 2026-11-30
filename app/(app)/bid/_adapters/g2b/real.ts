@@ -1,4 +1,4 @@
-import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bOpening, G2bRank, NoticeQuery } from "./types";
+import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bNoticeItem, G2bOpening, G2bRank, NoticeQuery } from "./types";
 
 /**
  * 조달청 공공데이터 API(공공데이터포털)로 나라장터 자료를 받아 온다.
@@ -175,6 +175,26 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
 
       const rows = await callAll(`${NOTICE}/getBidPblancListInfoThngPPSSrch02`, params);
       return rows.map(toNotice).filter((n): n is G2bNotice => n !== null);
+    },
+
+    async getNoticeItems(noticeNo: string, noticeOrd: string): Promise<G2bNoticeItem[]> {
+      const rows = await callAll(`${NOTICE}/getBidPblancListInfoThngPurchsObjPrdct02`, {
+        inqryDiv: "2", // 2: 공고번호 기준
+        bidNtceNo: noticeNo,
+        bidNtceOrd: noticeOrd,
+      });
+      return rows.map((row, index) => ({
+        bidClassNo: text(row.bidClsfcNo) ?? "1",
+        seq: num(row.prdctSno) ?? index + 1,
+        itemNo: text(row.dtilPrdctClsfcNo),
+        itemName: text(row.dtilPrdctClsfcNoNm),
+        // 규격 칸에 줄바꿈이 잔뜩 들어간 공고가 있어 한 줄로 줄인다.
+        spec: text(row.prdctSpecNm)?.replace(/\s+/g, " ").trim() || null,
+        quantity: num(row.qty),
+        unit: text(row.unit),
+        unitPrice: num(row.uprc),
+        deliveryPlace: text(row.dlvrPlce),
+      }));
     },
 
     async listAwards(query: NoticeQuery): Promise<G2bAward[]> {

@@ -2,6 +2,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getG2bMode } from "../_adapters/g2b";
 import { BID_SOURCE } from "./collect";
 import type { ReviewStatus } from "./format";
+import { NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
 import type { PriceInput } from "./price";
 
 /** 화면에서 읽는 자료. 부르기 전에 requireAllowedUser() 로 권한을 확인한다. */
@@ -159,20 +160,29 @@ export async function listNoticeVersions(notice: NoticeRow): Promise<Array<Pick<
   return data ?? [];
 }
 
-export async function getResultForNotice(notice: NoticeRow): Promise<ResultRow | null> {
+/** 공고의 개찰 결과 전부. 품목을 나눠 입찰한 공고는 입찰 분류마다 한 줄이다. 가장 최근 차수의 것만 준다. */
+export async function listResultsForNotice(notice: NoticeRow): Promise<ResultRow[]> {
   const db = createSupabaseAdminClient();
-  const { data, error } = await db
-    .from("bid_results")
-    .select("*")
-    .eq("source", notice.source)
-    .eq("notice_no", notice.notice_no)
-    .order("notice_ord", { ascending: false })
-    .limit(1);
+  const { data, error } = await db.from("bid_results").select("*").eq("source", notice.source).eq("notice_no", notice.notice_no).order("notice_ord", { ascending: false }).order("bid_class_no").order("rebid_no", { ascending: false });
   if (error) throw new Error(`개찰 결과 조회 실패: ${error.message}`);
-  return ((data ?? [])[0] as ResultRow | undefined) ?? null;
+  const rows = (data ?? []) as ResultRow[];
+  const latestOrd = rows[0]?.notice_ord;
+  // 재입찰이 있으면 분류마다 마지막 것만 남긴다.
+  const byClass = new Map<string, ResultRow>();
+  for (const row of rows) if (row.notice_ord === latestOrd && !byClass.has(row.bid_class_no)) byClass.set(row.bid_class_no, row);
+  return [...byClass.values()];
 }
 
-export type ResultWithNotice = { result: ResultRow; notice: NoticeRow | null };
+/** items 는 그 공고(같은 차수)의 구매 대상 품목. 받지 않았으면 빈 배열 */
+export type ResultWithNotice = { result: ResultRow; notice: NoticeRow | null; items: NoticeItemRow[] };
+
+/** 공고 한 차수의 구매 대상 품목 */
+export async function listNoticeItems(notice: Pick<NoticeRow, "source" | "notice_no" | "notice_ord">): Promise<NoticeItemRow[]> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.from("bid_notice_items").select(NOTICE_ITEM_COLUMNS).eq("source", notice.source).eq("notice_no", notice.notice_no).eq("notice_ord", notice.notice_ord).order("seq");
+  if (error) throw new Error(`품목별 수량 조회 실패: ${error.message}`);
+  return (data ?? []) as NoticeItemRow[];
+}
 
 async function attachNotices(db: ReturnType<typeof createSupabaseAdminClient>, results: ResultRow[]): Promise<ResultWithNotice[]> {
   if (results.length === 0) return [];
@@ -183,10 +193,18 @@ async function attachNotices(db: ReturnType<typeof createSupabaseAdminClient>, r
     .in("notice_no", [...new Set(results.map((r) => r.notice_no))]);
   if (error) throw new Error(`공고 조회 실패: ${error.message}`);
   const notices = (data ?? []) as NoticeRow[];
-  return results.map((result) => ({
-    result,
-    notice: notices.find((n) => n.notice_no === result.notice_no && n.notice_ord === result.notice_ord) ?? notices.find((n) => n.notice_no === result.notice_no) ?? null,
-  }));
+  const multi = [...new Set(notices.filter((n) => n.item_count > 1).map((n) => n.notice_no))];
+  let allItems: NoticeItemRow[] = [];
+  if (multi.length > 0) {
+    const { data: itemRows, error: itemsError } = await db.from("bid_notice_items").select(NOTICE_ITEM_COLUMNS).eq("source", results[0].source).in("notice_no", multi).order("seq");
+    if (itemsError) throw new Error(`품목별 수량 조회 실패: ${itemsError.message}`);
+    allItems = (itemRows ?? []) as NoticeItemRow[];
+  }
+  return results.map((result) => {
+    const notice = notices.find((n) => n.notice_no === result.notice_no && n.notice_ord === result.notice_ord) ?? notices.find((n) => n.notice_no === result.notice_no) ?? null;
+    const items = notice ? allItems.filter((item) => item.notice_no === notice.notice_no && item.notice_ord === notice.notice_ord) : [];
+    return { result, notice, items };
+  });
 }
 
 export async function listResults(): Promise<ResultWithNotice[]> {

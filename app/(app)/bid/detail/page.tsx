@@ -5,10 +5,12 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { KindBadge, SampleNotice, UrgentBadge } from "../_components/badges";
 import { EstimatePanel } from "../_components/estimate-panel";
+import { NoticeItemsTable } from "../_components/notice-items-table";
 import { ReviewForm } from "../_components/review-controls";
 import { daysUntil, formatDateTime, formatDday, formatNumber, formatWon } from "../_lib/format";
 import { getNoticeTonPrice } from "../_lib/price";
-import { getNotice, getResultForNotice, listNoticeVersions, toPriceInput } from "../_lib/queries";
+import { lotItem } from "../_lib/notice-items";
+import { getNotice, listNoticeItems, listResultsForNotice, listNoticeVersions, toPriceInput } from "../_lib/queries";
 import { CONDITION_LABELS, defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
 import { ConfirmTonsForm, SummarizeForm } from "../_components/summary-panel";
 import { getSummary, pdfFilesOf } from "../_lib/summary";
@@ -43,7 +45,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const notice = await getNotice(id);
   if (!notice) notFound();
 
-  const [versions, result, summary] = await Promise.all([listNoticeVersions(notice), getResultForNotice(notice), getSummary(notice.id)]);
+  const [versions, results, summary, noticeItems] = await Promise.all([
+    listNoticeVersions(notice),
+    listResultsForNotice(notice),
+    getSummary(notice.id),
+    notice.item_count > 1 ? listNoticeItems(notice) : Promise.resolve([]),
+  ]);
   const now = new Date();
   const confirmedTons = summary?.tons_confirmed_at ? summary.tons : null;
   const price = getNoticeTonPrice({ ...toPriceInput(notice), confirmedTons });
@@ -99,6 +106,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 {price.note && <div className="mt-0.5 text-[12.5px] font-semibold text-amber-800">{price.note}</div>}
               </Row>
             </dl>
+            {noticeItems.length > 0 ? (
+              <NoticeItemsTable items={noticeItems} base={toPriceInput(notice)} />
+            ) : (
+              notice.item_count > 1 && <p className="mt-2 text-[12.5px] text-muted">품목별 수량을 아직 받지 않았습니다. 입찰 공고 화면에서 &lsquo;지금 수집&rsquo;을 누르면 받습니다.</p>
+            )}
           </Panel>
 
           <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} periodValue={periodValue} />
@@ -219,12 +231,27 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">개찰 결과</h2>
-            {result ? (
-              <Link href={`/bid/result/detail?id=${result.id}`} className="text-[13.5px] font-semibold text-brand-navy hover:underline">
-                {result.bidder_count ? `참여 ${formatNumber(result.bidder_count)}곳 · 낙찰 ${formatWon(result.winner_amount)}` : "개찰 결과 없음(유찰 등)"} →
-              </Link>
-            ) : (
+            {results.length === 0 ? (
               <p className="text-[13.5px] text-muted">아직 개찰 결과가 없습니다.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {results.map((result) => {
+                  // 품목을 나눠 입찰한 공고는 어느 품목의 결과인지 함께 적는다.
+                  const lot = lotItem(noticeItems, result.bid_class_no);
+                  return (
+                    <li key={result.id}>
+                      <Link href={`/bid/result/detail?id=${result.id}`} className="text-[13.5px] font-semibold text-brand-navy hover:underline">
+                        {lot && <span className="text-ink">{lot.item_name ?? `${result.bid_class_no}번`} · </span>}
+                        {!lot && results.length > 1 && <span className="text-ink">{result.bid_class_no}번 · </span>}
+                        {!result.bidder_count
+                          ? "개찰 결과 없음(유찰 등)"
+                          : `참여 ${formatNumber(result.bidder_count)}곳 · ${result.winner_amount ? `낙찰 ${formatWon(result.winner_amount)}` : "낙찰자 미정"}`}{" "}
+                        →
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </Panel>
 

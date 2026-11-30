@@ -101,6 +101,21 @@ export type G2bContract = {
   detailUrl: string | null;
 };
 
+/** 공고의 구매 대상 품목 한 줄 */
+export type G2bNoticeItem = {
+  /** 입찰 분류 번호. 품목을 나눠 입찰하는 공고는 품목마다 다르다. */
+  bidClassNo: string;
+  seq: number;
+  itemNo: string | null;
+  itemName: string | null;
+  spec: string | null;
+  quantity: number | null;
+  unit: string | null;
+  /** 추정단가(부가세 포함). 공고에 없으면 null */
+  unitPrice: number | null;
+  deliveryPlace: string | null;
+};
+
 export type NoticeQuery = {
   /** 공고 일시 범위. 나라장터 API는 한 번에 7일까지만 받는다. */
   from: Date;
@@ -118,6 +133,8 @@ export interface G2bClient {
   callCount(): number;
   /** 물품 입찰 공고 목록 */
   listNotices(query: NoticeQuery): Promise<G2bNotice[]>;
+  /** 공고 1건의 구매 대상 품목(API 1회). 품목이 여러 개인 공고의 품목별 수량과 단가를 읽는다. */
+  getNoticeItems(noticeNo: string, noticeOrd: string): Promise<G2bNoticeItem[]>;
   /** 공고 1건의 개찰 결과. 아직 개찰 전이면 빈 배열. */
   getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]>;
   /** 공고 1건의 최종 낙찰자(API 1회). 아직 확정 전이면 빈 배열. */

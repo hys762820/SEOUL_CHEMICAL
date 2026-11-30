@@ -4,6 +4,7 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { SampleNotice } from "../_components/badges";
 import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../_lib/format";
+import { bidPriceInput } from "../_lib/notice-items";
 import { getBidTonPrice } from "../_lib/price";
 import { currentSource, getLastRuns, listResults, toPriceInput } from "../_lib/queries";
 
@@ -46,8 +47,10 @@ async function Screen() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ result, notice }) => {
-                  const ton = notice ? getBidTonPrice(result.winner_amount, toPriceInput(notice)) : null;
+                {rows.map(({ result, notice, items }) => {
+                  const priced = notice ? bidPriceInput(toPriceInput(notice), items, result.bid_class_no) : null;
+                  const lot = priced?.lot ?? null;
+                  const ton = priced ? getBidTonPrice(result.winner_amount, priced.input) : null;
                   const empty = !result.bidder_count;
                   return (
                     <tr key={result.id} className="border-b border-line-soft align-top">
@@ -57,8 +60,10 @@ async function Screen() {
                           {notice?.notice_name ?? result.notice_no}
                         </Link>
                         <div className="mt-0.5 text-[12px] text-faint">
-                          {result.notice_no}-{result.notice_ord} · {notice?.item_name ?? "품목 없음"}
-                          {notice?.quantity ? ` · ${formatNumber(notice.quantity, 2)} ${notice.unit ?? ""}` : ""}
+                          {result.notice_no}-{result.notice_ord} · {lot ? (lot.item_name ?? "품목 없음") : (notice?.item_name ?? "품목 없음")}
+                          {lot
+                            ? `${lot.quantity ? ` · ${formatNumber(lot.quantity, 2)} ${lot.unit ?? ""}` : ""} · 나눠 입찰 ${result.bid_class_no}번`
+                            : `${notice?.quantity ? ` · ${formatNumber(notice.quantity, 2)} ${notice.unit ?? ""}` : ""}${notice && notice.item_count > 1 ? ` 외 ${notice.item_count - 1}개 품목` : ""}`}
                         </div>
                       </td>
                       <td className="px-2 py-2.5 text-muted">{notice?.demand_inst_name ?? "-"}</td>

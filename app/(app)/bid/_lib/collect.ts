@@ -36,6 +36,8 @@ export function getWindow(now: Date, fromOption?: Date): { from: Date; to: Date 
 const MAX_OPENINGS_PER_RUN = 10;
 /** 개찰 일시가 이만큼 지났는데도 결과가 없으면 '결과 없음'으로 적고 다시 묻지 않는다. */
 const GIVE_UP_AFTER_MS = 7 * DAY;
+/** 한 번 실행할 때 품목별 수량을 받는 공고 수(공고마다 API 1회) */
+const MAX_ITEM_FETCHES_PER_RUN = 30;
 /** 한 번 실행할 때 낙찰자를 다시 확인하는 공고 수(공고마다 API 1회) */
 const MAX_WINNER_CHECKS_PER_RUN = 30;
 /** 개찰 뒤 이 기간이 지나도 낙찰자가 없으면 더 묻지 않는다 */
@@ -295,6 +297,56 @@ async function collectOpenings(client: G2bClient, db: Db, source: string, now: D
 }
 
 /**
+ * 품목이 여러 개인 공고의 품목별 수량과 단가를 받는다. 공고 목록은 첫 품목 것만 주기 때문이다.
+ * 아직 받지 않은 공고를 최근 것부터 limit 건까지 받고, 받은 공고 수를 돌려준다.
+ */
+export async function collectNoticeItems(client: G2bClient, db: Db, source: string, limit: number): Promise<number> {
+  const { data: todo, error } = await db
+    .from("bid_notices")
+    .select("id, notice_no, notice_ord")
+    .eq("source", source)
+    .gt("item_count", 1)
+    .is("items_collected_at", null)
+    .order("notice_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(`품목별 수량 대상 조회 실패: ${error.message}`);
+  if (!todo?.length) return 0;
+
+  const { data: registered, error: itemsError } = await db.from("bid_items").select("id, detail_item_no");
+  if (itemsError) throw new Error(`품목 조회 실패: ${itemsError.message}`);
+  const itemIdByNo = new Map((registered ?? []).filter((item) => item.detail_item_no).map((item) => [item.detail_item_no as string, item.id as number]));
+
+  for (const notice of todo) {
+    const items = await client.getNoticeItems(notice.notice_no, notice.notice_ord);
+    const { error: deleteError } = await db.from("bid_notice_items").delete().eq("source", source).eq("notice_no", notice.notice_no).eq("notice_ord", notice.notice_ord);
+    if (deleteError) throw new Error(`품목별 수량 정리 실패: ${deleteError.message}`);
+    if (items.length > 0) {
+      const rows = items.map((item, index) => ({
+        source,
+        notice_no: notice.notice_no,
+        notice_ord: notice.notice_ord,
+        bid_class_no: item.bidClassNo,
+        // 순번이 겹치는 공고가 있어도 저장되게 받은 순서로 다시 매긴다.
+        seq: index + 1,
+        item_no: item.itemNo,
+        item_name: item.itemName,
+        spec: item.spec,
+        quantity: item.quantity,
+        unit: item.unit,
+        unit_price: item.unitPrice,
+        delivery_place: item.deliveryPlace,
+        matched_item_id: item.itemNo ? (itemIdByNo.get(item.itemNo) ?? null) : null,
+      }));
+      const { error: insertError } = await db.from("bid_notice_items").insert(rows);
+      if (insertError) throw new Error(`품목별 수량 저장 실패: ${insertError.message}`);
+    }
+    const { error: markError } = await db.from("bid_notices").update({ items_collected_at: new Date().toISOString() }).eq("id", notice.id);
+    if (markError) throw new Error(`품목별 수량 표시 실패: ${markError.message}`);
+  }
+  return todo.length;
+}
+
+/**
  * 개찰은 했지만 낙찰자가 아직 없던 결과를 다시 확인한다.
  * 적격심사는 개찰 뒤 며칠 걸리므로, 처음 받을 때 비어 있던 낙찰자를 여기서 채운다.
  * 오래 확인하지 않은 것부터 본다. 채운 건수를 돌려준다.
@@ -352,7 +404,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     if (itemsError) throw new Error(`품목 조회 실패: ${itemsError.message}`);
     if (!items?.length) throw new Error("수집할 품목이 없습니다. bid_items 표에 품목을 넣어 주세요.");
     // 공고 목록은 품목마다 1회 이상, 개찰 결과는 공고마다 3회를 부른다.
-    if (client.mode === "real") await assertG2bRoom(items.length + MAX_OPENINGS_PER_RUN * 3 + MAX_WINNER_CHECKS_PER_RUN);
+    if (client.mode === "real") await assertG2bRoom(items.length + MAX_OPENINGS_PER_RUN * 3 + MAX_WINNER_CHECKS_PER_RUN + MAX_ITEM_FETCHES_PER_RUN);
 
     // 한 공고가 여러 품목에 걸리면 먼저 걸린 품목으로 적는다.
     const found = new Map<string, { notice: G2bNotice; itemId: number | null }>();
@@ -368,9 +420,10 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     const newNotices = await saveNotices(db, source, list, true);
     const openings = await collectOpenings(client, db, source, now, [...new Set(list.map((f) => f.notice.noticeNo))]);
     const winners = await recheckWinners(client, db, source, now);
+    const itemized = await collectNoticeItems(client, db, source, MAX_ITEM_FETCHES_PER_RUN);
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
-    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건`;
+    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건`;
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
     await recordUsage("g2b", "지금 수집", client.callCount());
 
