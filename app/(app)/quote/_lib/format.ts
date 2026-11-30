@@ -1,0 +1,40 @@
+// 접수 입력에서 쓰는 값 변환. 화면과 서버가 함께 쓴다.
+
+/** 전화번호에서 숫자만 남긴다. "02-123-4567" → "021234567" */
+export function phoneDigits(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+/**
+ * 직접 입력한 날짜를 "YYYY-MM-DD"로 바꾼다. 날짜가 아니면 null.
+ * 받는 형식: 2026-11-26, 2026.11.26, 2026/11/26, 20261126, 26-11-26, 26.11.26, 261126
+ */
+export function parseDateInput(value: string): string | null {
+  const text = value.trim();
+  const match =
+    text.match(/^(\d{4}|\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?$/) ??
+    text.match(/^(\d{4}|\d{2})(\d{2})(\d{2})$/);
+  if (!match) return null;
+
+  const year = match[1].length === 2 ? 2000 + Number(match[1]) : Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  // 2월 30일처럼 없는 날짜는 다음 달로 넘어가므로 다시 비교한다.
+  if (year < 2000 || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+
+  return date.toISOString().slice(0, 10);
+}
+
+/** 천 단위 콤마를 붙인다. 숫자가 아닌 글자는 버린다. */
+export function withCommas(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return digits ? Number(digits).toLocaleString("ko-KR") : "";
+}
+
+/** "1,000" → 1000. 빈 값은 null, 0 이상의 정수가 아니면 NaN. */
+export function parseCount(value: string): number | null {
+  const text = value.replace(/,/g, "").trim();
+  if (!text) return null;
+  return /^\d+$/.test(text) ? Number(text) : Number.NaN;
+}
