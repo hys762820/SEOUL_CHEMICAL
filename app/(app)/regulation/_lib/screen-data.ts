@@ -1,0 +1,217 @@
+// /regulation 화면에 보여 줄 자료를 DB에서 읽는다. 서버에서만 쓴다(secret 키 클라이언트).
+// 서버 컴포넌트(page.tsx)와 서버 동작(actions.ts)만 이 파일을 부른다. 'use client' 파일에서 부르지 않는다.
+// regulation_customs_requirements, regulation_chem_facts는 읽기만 한다.
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { customsApplies } from "./applicability";
+import type { Applies } from "./applicability";
+import { APPLIES_ORDER } from "./alert";
+import { REGULATION_ITEMS } from "./items";
+import type { RegulationItem } from "./items";
+import { listRecipients } from "./recipients";
+import type { Recipient } from "./recipients";
+
+export type ChangeSourceAll = "customs" | "A" | "B" | "C" | "law";
+
+export type ChangeRow = {
+  id: number;
+  detectedAt: string;
+  source: ChangeSourceAll;
+  changeType: "추가" | "삭제" | "값 변경";
+  itemNo: number | null;
+  nameKo: string | null;
+  key: string;
+  field: string;
+  beforeValue: string | null;
+  afterValue: string | null;
+  applies: Applies;
+  reviewed: boolean;
+};
+
+export type LastRun = {
+  startedAt: string;
+  success: boolean;
+  failedSources: string[]; // 예: ["세관장확인", "C"]
+};
+
+export type Summary = {
+  changedRegulations: number; // 확인 안 한 customs/A/B/C
+  changedLaws: number; // 확인 안 한 law
+  needCheck: number; // 확인 안 한 '확인 필요'
+  failedSources: number; // 가장 최근 실행에서 실패한 출처 수
+};
+
+export type ItemDetail = {
+  item: RegulationItem;
+  customs: { hsCode: string; lawName: string; agencyName: string; documentName: string; startDate: string; applies: Applies }[];
+  chem: { source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string }[];
+};
+
+const CHANGES_LIMIT = 500;
+const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", "A", "B", "C"];
+
+/** 바뀐 내역 전부(최근 500줄). */
+export async function loadChanges(db: SupabaseClient): Promise<ChangeRow[]> {
+  const { data, error } = await db
+    .from("regulation_changes")
+    .select("id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed")
+    .order("detected_at", { ascending: false })
+    .limit(CHANGES_LIMIT);
+  if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+  return (data ?? []).map((r) => ({
+    id: Number(r.id),
+    detectedAt: String(r.detected_at),
+    source: r.source as ChangeSourceAll,
+    changeType: r.change_type as ChangeRow["changeType"],
+    itemNo: r.item_no == null ? null : Number(r.item_no),
+    nameKo: r.name_ko == null ? null : String(r.name_ko),
+    key: String(r.key),
+    field: String(r.field),
+    beforeValue: r.before_value == null ? null : String(r.before_value),
+    afterValue: r.after_value == null ? null : String(r.after_value),
+    applies: r.applies as Applies,
+    reviewed: r.reviewed === true,
+  }));
+}
+
+/** 정렬: 확인 안 한 것 먼저 → 해당 여부 순서 → 최신 순. */
+export function sortChanges(rows: ChangeRow[]): ChangeRow[] {
+  const rank = (a: Applies) => {
+    const i = APPLIES_ORDER.indexOf(a);
+    return i < 0 ? APPLIES_ORDER.length : i;
+  };
+  return [...rows].sort(
+    (a, b) =>
+      Number(a.reviewed) - Number(b.reviewed) ||
+      rank(a.applies) - rank(b.applies) ||
+      b.detectedAt.localeCompare(a.detectedAt) ||
+      b.id - a.id,
+  );
+}
+
+export function isRegulationSource(s: ChangeSourceAll): boolean {
+  return REGULATION_SOURCES.includes(s);
+}
+
+/** 가장 최근 실행(regulation-customs, regulation-chem 중 최신 시각)의 결과. 기록이 없으면 null. */
+export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("source, started_at, success, error")
+    .in("source", ["regulation-customs", "regulation-chem"])
+    .order("started_at", { ascending: false })
+    .limit(2);
+  if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
+  if (!data || data.length === 0) return null;
+
+  // 한 번 실행하면 같은 시작 시각으로 두 줄이 남는다. 가장 최근 시각의 줄만 본다.
+  const latest = String(data[0].started_at);
+  const rows = data.filter((r) => String(r.started_at) === latest);
+  const failed = new Set<string>();
+  for (const r of rows) {
+    if (r.success) continue;
+    if (r.source === "regulation-customs") {
+      failed.add("세관장확인");
+      continue;
+    }
+    // A·B·C 실행의 오류 내용은 "A 7722-64-7: ..." 처럼 출처로 시작한다. 없으면(DB 오류 등) "A·B·C"로 본다.
+    const sources = String(r.error ?? "")
+      .split("\n")
+      .map((line) => line.match(/^([ABC]) /)?.[1])
+      .filter((s): s is string => Boolean(s));
+    if (sources.length === 0) failed.add("A·B·C");
+    for (const s of sources) failed.add(s);
+  }
+  return { startedAt: latest, success: rows.every((r) => r.success), failedSources: [...failed] };
+}
+
+export function summarize(changes: ChangeRow[], lastRun: LastRun | null): Summary {
+  const open = changes.filter((c) => !c.reviewed);
+  return {
+    changedRegulations: open.filter((c) => isRegulationSource(c.source)).length,
+    changedLaws: open.filter((c) => c.source === "law").length,
+    needCheck: open.filter((c) => c.applies === "확인 필요").length,
+    failedSources: lastRun?.failedSources.length ?? 0,
+  };
+}
+
+/** 품목별 현재 규제. q가 있으면 품명·CAS·HS 코드로 거른다. */
+export async function loadItemDetails(db: SupabaseClient, q: string): Promise<ItemDetail[]> {
+  const needle = q.trim().toLowerCase().replace(/\./g, "");
+  const items = REGULATION_ITEMS.filter((it) => {
+    if (!needle) return true;
+    return (
+      it.nameKo.toLowerCase().includes(needle) ||
+      it.cas.includes(needle) ||
+      it.hs6.includes(needle) ||
+      it.hsk10.some((h) => h.code.includes(needle))
+    );
+  });
+  if (items.length === 0) return [];
+
+  const codes = [...new Set(items.flatMap((it) => it.hsk10.map((h) => h.code)))];
+  const casList = [...new Set(items.map((it) => it.cas))];
+
+  const [customsRes, chemRows] = await Promise.all([
+    db
+      .from("regulation_customs_requirements")
+      .select("hs_code, law_name, agency_name, document_name, start_date")
+      .eq("is_active", true)
+      .in("hs_code", codes),
+    loadAllChemFacts(db, casList),
+  ]);
+  if (customsRes.error) throw new Error(`세관장확인 현재 상태 읽기 실패: ${customsRes.error.message}`);
+
+  return items
+    .slice()
+    .sort((a, b) => a.no - b.no)
+    .map((item) => {
+      const itemCodes = new Set(item.hsk10.map((h) => h.code));
+      const customs = (customsRes.data ?? [])
+        .filter((r) => itemCodes.has(String(r.hs_code)))
+        .map((r) => ({
+          hsCode: String(r.hs_code),
+          lawName: String(r.law_name),
+          agencyName: String(r.agency_name),
+          documentName: String(r.document_name),
+          startDate: String(r.start_date ?? ""),
+          applies: customsApplies(String(r.hs_code), String(r.law_name)),
+        }))
+        .sort((a, b) => a.hsCode.localeCompare(b.hsCode) || a.lawName.localeCompare(b.lawName));
+      const chem = chemRows
+        .filter((r) => r.cas === item.cas)
+        .map(({ source, category, value, noticeInfo }) => ({ source, category, value, noticeInfo }));
+      return { item, customs, chem };
+    });
+}
+
+async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
+  const out: { cas: string; source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string }[] = [];
+  const PAGE = 1000;
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db
+      .from("regulation_chem_facts")
+      .select("cas, source, category, value, notice_info")
+      .eq("is_active", true)
+      .in("cas", casList)
+      .order("source")
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`A·B·C 현재 상태 읽기 실패: ${error.message}`);
+    for (const r of data ?? []) {
+      out.push({
+        cas: String(r.cas),
+        source: r.source as "A" | "B" | "C",
+        category: String(r.category),
+        value: String(r.value),
+        noticeInfo: String(r.notice_info ?? ""),
+      });
+    }
+    if (!data || data.length < PAGE) break;
+  }
+  return out;
+}
+
+export async function loadRecipients(db: SupabaseClient): Promise<Recipient[]> {
+  return listRecipients(db);
+}
