@@ -115,6 +115,10 @@ export function createSampleG2bClient(): G2bClient {
       ];
     },
 
+    async getWinners(noticeNo: string): Promise<G2bAward[]> {
+      return (await this.listAwards({ from: new Date(0), to: new Date() })).filter((award) => award.noticeNo === noticeNo);
+    },
+
     async listContracts(query: { from: Date; to: Date; keyword: string }): Promise<G2bContract[]> {
       if (!"[샘플] 설해 대비 염화칼슘 구입".includes(query.keyword)) return [];
       return [

@@ -36,6 +36,10 @@ export function getWindow(now: Date, fromOption?: Date): { from: Date; to: Date 
 const MAX_OPENINGS_PER_RUN = 10;
 /** 개찰 일시가 이만큼 지났는데도 결과가 없으면 '결과 없음'으로 적고 다시 묻지 않는다. */
 const GIVE_UP_AFTER_MS = 7 * DAY;
+/** 한 번 실행할 때 낙찰자를 다시 확인하는 공고 수(공고마다 API 1회) */
+const MAX_WINNER_CHECKS_PER_RUN = 30;
+/** 개찰 뒤 이 기간이 지나도 낙찰자가 없으면 더 묻지 않는다 */
+const WINNER_CHECK_WINDOW_MS = 180 * DAY;
 
 export type CollectSummary = {
   ok: boolean;
@@ -291,6 +295,43 @@ async function collectOpenings(client: G2bClient, db: Db, source: string, now: D
 }
 
 /**
+ * 개찰은 했지만 낙찰자가 아직 없던 결과를 다시 확인한다.
+ * 적격심사는 개찰 뒤 며칠 걸리므로, 처음 받을 때 비어 있던 낙찰자를 여기서 채운다.
+ * 오래 확인하지 않은 것부터 본다. 채운 건수를 돌려준다.
+ */
+async function recheckWinners(client: G2bClient, db: Db, source: string, now: Date): Promise<number> {
+  const { data: pending, error } = await db
+    .from("bid_results")
+    .select("id, notice_no, notice_ord, bid_class_no, rebid_no")
+    .eq("source", source)
+    .is("winner_amount", null)
+    .gt("bidder_count", 0)
+    .gt("opened_at", new Date(now.getTime() - WINNER_CHECK_WINDOW_MS).toISOString())
+    .order("collected_at", { ascending: true })
+    .limit(200);
+  if (error) throw new Error(`낙찰자 미정 조회 실패: ${error.message}`);
+  if (!pending?.length) return 0;
+
+  const noticeNos = [...new Set(pending.map((row) => row.notice_no))].slice(0, MAX_WINNER_CHECKS_PER_RUN);
+  let filled = 0;
+  for (const noticeNo of noticeNos) {
+    const winners = await client.getWinners(noticeNo);
+    for (const row of pending.filter((r) => r.notice_no === noticeNo)) {
+      const winner = winners.find((w) => w.noticeOrd === row.notice_ord && w.bidClassNo === row.bid_class_no && w.rebidNo === row.rebid_no);
+      const patch: Record<string, unknown> = { collected_at: now.toISOString() };
+      if (winner?.winnerAmount) {
+        Object.assign(patch, { winner_name: winner.winnerName, winner_amount: winner.winnerAmount, winner_rate: winner.winnerRate, final_award_date: winner.finalAwardDate });
+        if (winner.bidderCount) patch.bidder_count = winner.bidderCount;
+        filled++;
+      }
+      const { error: updateError } = await db.from("bid_results").update(patch).eq("id", row.id);
+      if (updateError) throw new Error(`낙찰자 저장 실패: ${updateError.message}`);
+    }
+  }
+  return filled;
+}
+
+/**
  * 등록된 품목의 입찰 공고와 개찰 결과를 받아 DB에 저장하고, 실행 기록을 collection_runs 에 남긴다.
  * from 을 주면 그날부터 7일 치를, 주지 않으면 지금까지 최근 7일 치를 받는다.
  * 권한 확인은 부르는 쪽(서버 액션, 예약 실행 경로)에서 먼저 한다.
@@ -311,7 +352,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     if (itemsError) throw new Error(`품목 조회 실패: ${itemsError.message}`);
     if (!items?.length) throw new Error("수집할 품목이 없습니다. bid_items 표에 품목을 넣어 주세요.");
     // 공고 목록은 품목마다 1회 이상, 개찰 결과는 공고마다 3회를 부른다.
-    if (client.mode === "real") await assertG2bRoom(items.length + MAX_OPENINGS_PER_RUN * 3);
+    if (client.mode === "real") await assertG2bRoom(items.length + MAX_OPENINGS_PER_RUN * 3 + MAX_WINNER_CHECKS_PER_RUN);
 
     // 한 공고가 여러 품목에 걸리면 먼저 걸린 품목으로 적는다.
     const found = new Map<string, { notice: G2bNotice; itemId: number | null }>();
@@ -326,9 +367,10 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     const list = [...found.values()];
     const newNotices = await saveNotices(db, source, list, true);
     const openings = await collectOpenings(client, db, source, now, [...new Set(list.map((f) => f.notice.noticeNo))]);
+    const winners = await recheckWinners(client, db, source, now);
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
-    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건`;
+    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건`;
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
     await recordUsage("g2b", "지금 수집", client.callCount());
 
@@ -338,7 +380,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
       notices: list.length,
       newNotices,
       openings,
-      message: `공고 ${list.length}건을 받았습니다(새 공고 ${newNotices}건). 개찰 결과 ${openings}건을 저장했습니다.`,
+      message: `공고 ${list.length}건을 받았습니다(새 공고 ${newNotices}건). 개찰 결과 ${openings}건을 저장했습니다.${winners > 0 ? ` 미정이던 낙찰자 ${winners}건을 채웠습니다.` : ""}`,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "알 수 없는 오류";

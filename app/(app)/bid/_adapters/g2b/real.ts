@@ -143,6 +143,23 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
     return all;
   }
 
+  function toAward(row: Row): G2bAward | null {
+    const noticeNo = text(row.bidNtceNo);
+    if (!noticeNo) return null;
+    return {
+      noticeNo,
+      noticeOrd: text(row.bidNtceOrd) ?? "000",
+      bidClassNo: text(row.bidClsfcNo) ?? "1",
+      rebidNo: text(row.rbidNo) ?? "000",
+      winnerName: text(row.bidwinnrNm),
+      winnerAmount: num(row.sucsfbidAmt),
+      winnerRate: num(row.sucsfbidRate),
+      bidderCount: num(row.prtcptCnum),
+      openedAt: kstToIso(row.rlOpengDt),
+      finalAwardDate: text(row.fnlSucsfDate),
+    };
+  }
+
   return {
     mode: "real",
     callCount: () => made,
@@ -170,24 +187,15 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
       else if (query.keyword) params.bidNtceNm = query.keyword;
 
       const rows = await callAll(`${AWARD}/getScsbidListSttusThngPPSSrch`, params);
-      const awards: G2bAward[] = [];
-      for (const row of rows) {
-        const noticeNo = text(row.bidNtceNo);
-        if (!noticeNo) continue;
-        awards.push({
-          noticeNo,
-          noticeOrd: text(row.bidNtceOrd) ?? "000",
-          bidClassNo: text(row.bidClsfcNo) ?? "1",
-          rebidNo: text(row.rbidNo) ?? "000",
-          winnerName: text(row.bidwinnrNm),
-          winnerAmount: num(row.sucsfbidAmt),
-          winnerRate: num(row.sucsfbidRate),
-          bidderCount: num(row.prtcptCnum),
-          openedAt: kstToIso(row.rlOpengDt),
-          finalAwardDate: text(row.fnlSucsfDate),
-        });
-      }
-      return awards;
+      return rows.map(toAward).filter((award): award is G2bAward => award !== null);
+    },
+
+    async getWinners(noticeNo: string): Promise<G2bAward[]> {
+      const rows = await callAll(`${AWARD}/getScsbidListSttusThng`, {
+        inqryDiv: "4", // 4: 공고번호 기준
+        bidNtceNo: noticeNo,
+      });
+      return rows.map(toAward).filter((award): award is G2bAward => award !== null);
     },
 
     async listContracts(query: { from: Date; to: Date; keyword: string }): Promise<G2bContract[]> {

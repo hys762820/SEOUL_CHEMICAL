@@ -120,6 +120,8 @@ export interface G2bClient {
   listNotices(query: NoticeQuery): Promise<G2bNotice[]>;
   /** 공고 1건의 개찰 결과. 아직 개찰 전이면 빈 배열. */
   getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]>;
+  /** 공고 1건의 최종 낙찰자(API 1회). 아직 확정 전이면 빈 배열. */
+  getWinners(noticeNo: string): Promise<G2bAward[]>;
   /** 낙찰 목록(최종 낙찰자). 기간은 7일까지. */
   listAwards(query: NoticeQuery): Promise<G2bAward[]>;
   /** 계약 목록. 세부품명번호로는 걸러지지 않아 계약명(keyword)으로만 찾는다. 기간은 7일까지. */
