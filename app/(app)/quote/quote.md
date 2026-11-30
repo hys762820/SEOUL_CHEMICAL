@@ -11,8 +11,9 @@
 | `/quote/history/export` | 검색 결과 CSV 내려받기 | `history/export/route.ts` |
 | `/quote/import` | 회사 접수내역 CSV 가져오기(이력 화면에서 이동) | `import/page.tsx` |
 | `/quote/lookup` | 처음 보는 번호의 아파트명 후보 조회 | `lookup/route.ts` |
+| `/quote/delivery` | 배차(준비 중 화면. 구현 계획 없음) | `delivery/page.tsx` |
 
-왼쪽 메뉴는 `접수·견적`, `접수 이력`이다.
+왼쪽 메뉴는 `견적`, `접수 이력`, `배차`이다.
 
 ## 폴더 안
 
@@ -49,7 +50,7 @@
 
 - 표와 샘플 데이터는 `supabase/migrations/`, `supabase/seeds/quote.sql`에 추가한다. 표 이름은 `quote_`로 시작한다.
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
-- 예외: `app/(app)/layout.tsx`의 접수및견적 메뉴 부분(이름, 배차 삭제, 접수 이력 추가)은 담당자 결정으로 직접 고쳤다. PR에 적는다.
+- 예외: `app/(app)/layout.tsx`의 접수및견적 메뉴 부분(접수 이력 추가)은 담당자 결정으로 직접 고쳤다. PR에 적는다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.
 
