@@ -24,7 +24,11 @@
 | 파일 | 하는 일 |
 | --- | --- |
 | `page.tsx` | 뉴스 화면. 로그인 확인 뒤 DB에 저장된 기사를 읽어 게시판에 넘긴다 |
-| `_components/news-board.tsx` | 게시판: 탭(품목 뉴스 / 국내 무역 이슈 / KOTRA 소식), 제목 검색, 품목·분류·나라 버튼, "지금 수집" 버튼 |
+| `_components/news-board.tsx` | 게시판: 탭(품목 뉴스 / 국내 무역 이슈 / 해외 무역 이슈 / KOTRA 소식 / 뉴스에게 묻기), 제목 검색, 품목·분류·나라 버튼, "지금 수집" 버튼 |
+| `_components/news-chat.tsx` | "뉴스에게 묻기" 탭의 대화창. 답 아래에 근거 기사·인터넷 출처 링크 |
+| `_lib/chat.ts` | 대화창 규칙: 답변 규칙, 인터넷 검색 허용 사이트 목록, 하루 질문 수(30), 기사 목록 만들기 |
+| `_lib/chat-actions.ts` | 대화창 서버 동작: 로그인 확인 → 하루 질문 수 확인 → 저장된 해외·KOTRA 기사로 Claude 에 묻기 → 기록 |
+| `_lib/chat-store.ts` | `news_chat_logs` 표 읽고 쓰기 (직원별 오늘 질문 수, 질문 기록) |
 | `_lib/actions.ts` | "지금 수집" 버튼의 서버 동작. 로그인 확인, 최근 10분 안에 수집했으면 막음 |
 | `_lib/keywords.ts` | 회사 품목 28종(사용 여부 enabled, 국내·해외 검색어), 제외어, 국내 무역 이슈 4분류, KOTRA 나라. 지금 꺼 둔 품목: 포도당, 고체연료 |
 | `_lib/importance.ts` | 긴급·주의·일반 판단. 긴급 = 회사 품목 + 긴급 단어, 주의 = 긴급 단어만 또는 품목 + 주의 단어 |
@@ -48,6 +52,7 @@
 | `_adapters/kotra-market/` | KOTRA 해외시장뉴스 (공공데이터포털 15034831). 나라·기간으로 검색 |
 | `_adapters/data-go-kr/fetch.ts` | 공공데이터포털 요청. 일시 오류면 최대 3번 다시 시도 |
 | `_adapters/translator/` | 해외 기사 제목 한국어 번역 (Claude API, `@anthropic-ai/sdk`) |
+| `_adapters/news-chat/` | 뉴스 대화창 (Claude API + 인터넷 검색). "중국 원문 뉴스 전용"을 고르거나 "중국 원문 뉴스 전용으로 다시 찾기"를 누르면 중국어 사이트(`CHAT_ZH_DOMAINS`)에서만 찾고 저장된 기사는 넣지 않는다. 중국어 원문 출처에 "중국어 원문" 표시와 한국어 제목을 붙인다. AI 가 출처 표시를 빠뜨리면 받아 본 검색 결과를 대신 보여 준다. 키가 없으면 모의 답변 |
 
 각 `_adapters/<서비스>/` 안: `types.ts`(인터페이스), `sample.ts`(가짜 기사 5건), `real.ts`(실제 요청), `index.ts`(키가 있으면 실제, 없으면 샘플).
 
@@ -59,6 +64,7 @@
 | NewsData.io | `NEWSDATA_API_KEY` | "Powered by NewsData.io API" (https://newsdata.io 링크) |
 | KOTRA 해외시장뉴스 · 단신속보뉴스 | `DATA_GO_KR_KEY` (두 서비스 모두 활용신청 필요) | "출처: KOTRA 해외시장뉴스 · KOTRA 단신속보뉴스" |
 | Claude API (제목 번역) | `ANTHROPIC_API_KEY` | 해외 기사만 번역. 네이버 기사는 절대 넣지 않음 |
+| Claude API (뉴스에게 묻기) | `ANTHROPIC_API_KEY` | 해외·KOTRA 기사만 넣음. 인터넷 검색은 `_lib/chat.ts` 의 허용 사이트에서만. 답에 "AI 답변이라 틀릴 수 있음" 안내와 출처 링크 표시. 직원 1명 하루 30번 (답을 받은 질문만 셈) |
 
 - 화면은 외부 API를 부르지 않고 DB(`news_articles`)에 저장된 기사만 읽는다. 실제 키로 수집한 적이 없는 출처는 샘플을 보여 주고 "샘플 데이터"를 표시한다.
 - 해외 기사는 수집 때 제목을 한국어로 번역해 `translated_title` 에 저장한다. 화면은 번역 제목을 크게, 영어 원문을 아래에 작게 보인다. 번역이 실패한 제목은 다음 수집 때 다시 번역한다.
@@ -92,6 +98,7 @@
 | --- | --- | --- |
 | `news_articles` | `supabase/migrations/20261130063543_news_tables.sql` | 수집한 기사 |
 | `news_product_overrides`, `news_exclude_words`, `news_hidden_articles` | `supabase/migrations/20261130084426_news_settings.sql` | 화면에서 바꾼 품목 설정, 공통 제외어, 숨긴 기사 |
+| `news_chat_logs` | `supabase/migrations/20261130111118_news_chat_logs.sql` | 대화창 질문 기록 (답변은 저장 안 함). 표가 없으면 질문 수 제한 없이 동작 |
 | (변경) | `supabase/migrations/20261130083617_news_articles_topic.sql` | `topic` 칸 추가. KOTRA 정보 분류 또는 해외 뉴스 주제 |
 | (변경) | `supabase/migrations/20261130070653_news_articles_link_category.sql` | 같은 기사 기준을 `link` → `link` + `category` 로 변경. 한 기사가 품목 뉴스와 무역 이슈에 함께 저장될 수 있다 |
 

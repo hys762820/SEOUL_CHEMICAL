@@ -14,6 +14,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, useTransition } from "react";
+import { NewsChat } from "./news-chat";
 import { collectNewsNow, type CollectNowResult } from "../_lib/actions";
 import { hideArticleAction } from "../_lib/settings-actions";
 import type { CollectionStatus } from "../_lib/screen-data";
@@ -36,7 +37,7 @@ type Props = {
   now: number; // 서버가 화면을 만든 시각. "NEW"(하루 안 기사) 판단에 쓴다 (서버·브라우저 화면이 같게)
 };
 
-type Tab = "products" | "issues" | "trade" | "kotra";
+type Tab = "products" | "issues" | "trade" | "kotra" | "chat";
 
 const ALL = "전체";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -147,7 +148,13 @@ export function NewsBoard({
           <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")}>
             KOTRA 소식 <span className="ml-1 opacity-70">{kotraCount}</span>
           </TabButton>
+          <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
+            뉴스에게 묻기 <span className="ml-1 rounded bg-brand-sky px-1 py-px text-[11px] text-white">AI</span>
+          </TabButton>
         </div>
+        {/* 검색칸·기간은 기사 목록 탭에서만 쓴다 */}
+        {tab !== "chat" && (
+          <>
         <label className="relative ml-auto w-full max-w-[340px] min-w-[200px] flex-1">
           <span className="sr-only">기사 검색</span>
           <SearchIcon />
@@ -177,7 +184,12 @@ export function NewsBoard({
             </button>
           ))}
         </div>
-        <CollectButton />
+          </>
+        )}
+        {/* 대화창 탭에서는 검색칸이 없으므로 "지금 수집"을 오른쪽 끝으로 */}
+        <div className={tab === "chat" ? "ml-auto" : "contents"}>
+          <CollectButton />
+        </div>
       </div>
 
       {tab === "products" && (
@@ -186,7 +198,11 @@ export function NewsBoard({
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
       {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} />}
       {tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} />}
-      {hiddenCount > 0 && (
+      {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
+      <div hidden={tab !== "chat"}>
+        <NewsChat />
+      </div>
+      {tab !== "chat" && hiddenCount > 0 && (
         <p className="mt-3 text-right text-[13px] text-faint">
           숨긴 기사 {hiddenCount}건은 보이지 않습니다 ·{" "}
           <a href="/news/settings#hidden" className="underline hover:text-brand-sky">
