@@ -19,6 +19,20 @@ export function searchReceipts(
   return call("quote_search_receipts", conditions);
 }
 
+/** 주소에 담긴 "3,5,8" 같은 접수 번호 목록. 최대 20건 */
+export function readIds(value: string): number[] {
+  const ids = value.split(",").map(Number).filter((id) => Number.isSafeInteger(id) && id > 0);
+  return [...new Set(ids)].slice(0, 20);
+}
+
+/** 접수일 순으로 정렬한 접수들. 없는 번호는 빠진다. */
+export async function loadReceipts(ids: number[]): Promise<ReceiptRecord[]> {
+  const found = await Promise.all(ids.map(async (id) => (await searchReceipts({ id })).rows[0]));
+  return found
+    .filter((record): record is ReceiptRecord => Boolean(record))
+    .sort((a, b) => a.receipt_date.localeCompare(b.receipt_date) || a.id - b.id);
+}
+
 export function updateReceipt(changes: {
   id: number;
   is_quoted: boolean;

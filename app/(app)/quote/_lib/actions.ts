@@ -46,7 +46,7 @@ export async function loadCustomerAction(
 }
 
 export type SaveResult =
-  | { status: "saved"; quoteNo: string }
+  | { status: "saved"; quoteNo: string; receiptId: number }
   | { status: "invalid"; errors: FieldErrors }
   | { status: "duplicate"; customers: { customerId: number; name: string; phone: string }[] }
   | { status: "error"; message: string };
@@ -73,7 +73,7 @@ export async function saveReceiptAction(request: {
     }
 
     const saved = await insertReceipt(checked.row, customerId, request.updateCustomer === true);
-    return { status: "saved", quoteNo: saved.quoteNo };
+    return { status: "saved", ...saved };
   } catch {
     return {
       status: "error",

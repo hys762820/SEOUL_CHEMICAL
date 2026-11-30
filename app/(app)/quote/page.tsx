@@ -18,7 +18,7 @@ async function Screen() {
 
   return (
     <>
-      <PageHead title="접수·견적" note="통화하면서 입력하는 화면" />
+      <PageHead title="접수·견적" note="통화하면서 입력하고, 다른 화면으로 갈 때는 임시저장할 수 있습니다" />
       <ReceiptForm today={today} />
     </>
   );

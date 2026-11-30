@@ -203,13 +203,13 @@ export async function insertReceipt(
   row: ReceiptRow,
   customerId: number | null,
   updateCustomer: boolean,
-): Promise<{ quoteNo: string; customerId: number }> {
+): Promise<{ quoteNo: string; receiptId: number }> {
   const supabase = createSupabaseAdminClient();
   const { data, error } = await supabase.rpc("quote_save_receipt", {
     payload: { ...row, customer_id: customerId, update_customer: updateCustomer },
   });
   if (error) fail("접수 저장", error.message);
 
-  const result = data as { quote_no: string; customer_id: number };
-  return { quoteNo: result.quote_no, customerId: result.customer_id };
+  const result = data as { quote_no: string; receipt_id: number };
+  return { quoteNo: result.quote_no, receiptId: result.receipt_id };
 }

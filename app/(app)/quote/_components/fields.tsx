@@ -5,8 +5,65 @@
 import { useRef } from "react";
 import { formatPhone, parseDateInput, phoneDigits } from "../_lib/format";
 
-export const inputClass =
-  "w-full rounded-md border border-line bg-white px-2.5 py-1.5 text-ink placeholder:text-faint focus-visible:outline-3 focus-visible:outline-offset-0 focus-visible:outline-brand-sky aria-invalid:border-red-500";
+/** 채워 넣는 블록 모양의 칸 */
+const blockClass =
+  "w-full rounded-lg border border-transparent bg-[#f1f3f7] px-3 text-ink placeholder:text-faint focus-visible:border-brand-sky focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-brand-sky aria-invalid:border-red-500 aria-invalid:bg-red-50";
+export const inputClass = `${blockClass} h-11`;
+export const textareaClass = `${blockClass} py-2.5`;
+
+export const buttonClass =
+  "cursor-pointer rounded-lg border border-line bg-white px-3 py-2 text-[12.5px] font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+export const primaryButtonClass =
+  "cursor-pointer rounded-lg bg-brand-navy px-4 py-2.5 font-bold text-white hover:bg-brand-navy-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+
+/** 눌러서 고르는 블록. 고른 것을 다시 누르면 해제된다. */
+export function Choices<T extends string>({
+  legend,
+  options,
+  value,
+  onChange,
+}: {
+  legend: string;
+  options: readonly (readonly [T, string])[];
+  value: string;
+  onChange: (value: T | "") => void;
+}) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1 text-[12.5px] font-semibold text-muted">{legend}</legend>
+      <div className="grid grid-cols-2 gap-2 min-[560px]:grid-cols-4">
+        {options.map(([option, label]) => (
+          <Toggle key={option} pressed={value === option} onClick={() => onChange(value === option ? "" : option)}>
+            {label}
+          </Toggle>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export function Toggle({
+  pressed,
+  onClick,
+  children,
+}: {
+  pressed: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={`h-11 min-w-0 cursor-pointer rounded-lg border px-2 font-bold focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
+        pressed ? "border-brand-navy bg-brand-navy text-white" : "border-transparent bg-[#f1f3f7] text-ink hover:bg-brand-sky-pale"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
 
 export function Field({
   label,

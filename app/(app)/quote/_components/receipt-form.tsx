@@ -1,13 +1,18 @@
 "use client";
 
-// 직원이 통화하면서 입력하는 접수 화면. 입력 순서: 전화번호 → 아파트 확인 → 품목·수량 → 배송 조건 → 메모
+// 직원이 통화하면서 입력하는 접수 화면.
+// 입력 순서: 01 거래처(전화번호 → 아파트 확인) → 02 품목·수량 → 03 배송 조건 → 04 결제·메모
 
-import { useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
 import { Panel } from "@/app/(app)/page-frame";
 import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
-import { phoneDigits, withCommas } from "../_lib/format";
+import { DRAFT_KEY, hasContent, parseDrafts, removeDraft, saveDraft, type Draft, type DraftData } from "../_lib/draft";
+import { parseDateInput, phoneDigits, withCommas } from "../_lib/format";
 import {
   CUSTOM,
   EMPTY_ITEM,
@@ -17,14 +22,18 @@ import {
   SPECS,
   UNLOAD_METHODS,
   emptyReceipt,
+  itemProductName,
   itemSpecKg,
+  itemSpecText,
   type CustomerFields,
   type FieldErrors,
   type ItemInput,
   type ReceiptInput,
   type UnloadMethod,
 } from "../_lib/receipt";
-import { DateField, Field, formatPhoneInput, inputClass } from "./fields";
+import { useStored } from "../_lib/use-stored";
+import { Choices, DateField, Field, Toggle, buttonClass, formatPhoneInput, inputClass, primaryButtonClass, textareaClass } from "./fields";
+import { LeaveDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
 
 const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
@@ -40,8 +49,14 @@ const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
   "addressDetail",
 ];
 
-const buttonClass =
-  "cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+const STEPS = ["거래처 정보", "주문 품목", "배송 조건", "결제·메모"];
+
+/** 오류가 난 칸이 몇 번째 단계에 있는지 */
+function stepOfError(key: string): number {
+  if (key.startsWith("items")) return 1;
+  if (["undergroundTruckFee", "deliveryFee"].includes(key)) return 2;
+  return 0;
+}
 
 export function ReceiptForm({ today }: { today: string }) {
   const [input, setInput] = useState<ReceiptInput>(() => emptyReceipt(today));
@@ -52,22 +67,77 @@ export function ReceiptForm({ today }: { today: string }) {
   const [updateCustomer, setUpdateCustomer] = useState(false);
   /** 고른 AI 후보의 출처. 직원이 맞는지 확인한다. */
   const [sourceUrl, setSourceUrl] = useState("");
+  const [step, setStep] = useState(0);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [result, setResult] = useState<SaveResult | null>(null);
   const [loadMessage, setLoadMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, startSaving] = useTransition();
   const [formKey, setFormKey] = useState(0);
+  /** 마지막으로 임시저장한 내용. 지금 내용과 같으면 나갈 때 묻지 않는다. */
+  const [savedSnapshot, setSavedSnapshot] = useState("");
+  const [draftMessage, setDraftMessage] = useState("");
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const latestPick = useRef(0);
+  const draftId = useRef<string | null>(null);
+  const router = useRouter();
+  const drafts = parseDrafts(useStored(DRAFT_KEY));
 
-  const set = <K extends keyof ReceiptInput>(key: K, value: ReceiptInput[K]) =>
+  const data: DraftData = { input, phoneQuery, selected, autoFilled, updateCustomer, sourceUrl, step };
+  const dirty = hasContent(input, phoneQuery, today);
+  const snapshot = JSON.stringify({ input, phoneQuery, customer: selected?.customerId ?? null });
+  const unsaved = dirty && snapshot !== savedSnapshot;
+
+  function storeDraft(content: DraftData): boolean {
+    draftId.current ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    return saveDraft({ ...content, id: draftId.current, savedAt: new Date().toISOString() });
+  }
+
+  function saveTemporarily(): boolean {
+    const ok = storeDraft(data);
+    if (ok) setSavedSnapshot(snapshot);
+    setDraftMessage(ok ? "임시저장했습니다." : "이 브라우저에는 임시저장할 수 없습니다.");
+    return ok;
+  }
+
+  // 뒤로 가기처럼 물어볼 수 없이 화면을 벗어나면 자동으로 임시저장한다.
+  const latest = useRef({ data, unsaved });
+  useEffect(() => {
+    latest.current = { data, unsaved };
+  });
+  useEffect(
+    () => () => {
+      const current = latest.current;
+      if (!current.unsaved) return;
+      draftId.current ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      saveDraft({ ...current.data, id: draftId.current, savedAt: new Date().toISOString() });
+    },
+    [],
+  );
+
+  useLeaveGuard(unsaved, setLeaveTo);
+
+  const set = <K extends keyof ReceiptInput>(key: K, value: ReceiptInput[K]) => {
+    setDraftMessage("");
     setInput((prev) => ({ ...prev, [key]: value }));
+  };
 
-  const setItem = (index: number, patch: Partial<ItemInput>) =>
+  const setItem = (index: number, patch: Partial<ItemInput>) => {
+    setDraftMessage("");
     setInput((prev) => ({
       ...prev,
       items: prev.items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
     }));
+  };
+
+  /** 단계를 바꾼다. focus 면 그 단계의 첫 칸으로 커서를 옮긴다. */
+  function goTo(next: number, focus = true) {
+    // 숨은 칸에는 커서를 둘 수 없으므로 화면을 먼저 바꾼다.
+    flushSync(() => setStep(next));
+    if (focus) {
+      document.getElementById(`quote-step-${next}`)?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    }
+  }
 
   /** 앞서 자동으로 채운 값을 지운 입력 상태 */
   function withoutFilled(prev: ReceiptInput): ReceiptInput {
@@ -146,18 +216,56 @@ export function ReceiptForm({ today }: { today: string }) {
     setUpdateCustomer(false);
   }
 
+  /** 빈 화면으로 되돌린다. 임시저장해 둔 것은 지우지 않는다. */
   function reset() {
     latestPick.current += 1;
+    draftId.current = null;
+    // 화면을 벗어날 때 지운 내용이 다시 임시저장되지 않게 한다.
+    latest.current = { ...latest.current, unsaved: false };
     setInput(emptyReceipt(today));
     setPhoneQuery("");
     setSelected(null);
     setAutoFilled({});
     setSourceUrl("");
     setUpdateCustomer(false);
+    setStep(0);
+    setSavedSnapshot("");
+    setDraftMessage("");
     setErrors({});
     setLoadMessage("");
     setLoading(false);
     setFormKey((k) => k + 1);
+  }
+
+  function resume(draft: Draft) {
+    latestPick.current += 1;
+    draftId.current = draft.id;
+    const restored = { ...emptyReceipt(today), ...draft.input };
+    setInput(restored);
+    setPhoneQuery(draft.phoneQuery ?? "");
+    setSelected(draft.selected ?? null);
+    setAutoFilled(draft.autoFilled ?? {});
+    setSourceUrl(draft.sourceUrl ?? "");
+    setUpdateCustomer(draft.updateCustomer === true);
+    setStep(Math.min(Math.max(draft.step ?? 0, 0), STEPS.length - 1));
+    setSavedSnapshot(
+      JSON.stringify({ input: restored, phoneQuery: draft.phoneQuery ?? "", customer: draft.selected?.customerId ?? null }),
+    );
+    setDraftMessage("임시저장한 접수를 불러왔습니다.");
+    setErrors({});
+    setResult(null);
+    setLoading(false);
+    setFormKey((k) => k + 1);
+  }
+
+  function leave(keep: boolean) {
+    const href = leaveTo;
+    setLeaveTo(null);
+    if (!href) return;
+    if (!keep) reset();
+    else if (!saveTemporarily()) return;
+    else latest.current = { ...latest.current, unsaved: false };
+    router.push(href);
   }
 
   function save(allowDuplicate = false) {
@@ -174,13 +282,19 @@ export function ReceiptForm({ today }: { today: string }) {
       } catch {
         saved = { status: "error", message: "저장 요청에 실패했습니다. 입력한 내용은 그대로 있습니다." };
       }
-      if (saved.status === "saved") reset();
-      setErrors(saved.status === "invalid" ? saved.errors : {});
+      if (saved.status === "saved") {
+        if (draftId.current) removeDraft(draftId.current);
+        reset();
+      }
+      const found = saved.status === "invalid" ? saved.errors : {};
+      setErrors(found);
+      const first = Object.keys(found).map(stepOfError).sort()[0];
+      if (first !== undefined) setStep(first);
       setResult(saved);
     });
   }
 
-  /** 과거 접수의 품목·규격·수량·단가를 새 접수에 복사한다. 임의 단가는 복사하지 않는다. */
+  /** 과거 접수의 품목·규격·수량·단가를 새 접수에 복사한다. 임의단가는 복사하지 않는다. */
   function copyReceipt(receipt: RecentReceipt) {
     set(
       "items",
@@ -198,6 +312,7 @@ export function ReceiptForm({ today }: { today: string }) {
         };
       }),
     );
+    goTo(1);
   }
 
   const differs = selected
@@ -209,12 +324,31 @@ export function ReceiptForm({ today }: { today: string }) {
   const totalAmount = input.items.reduce((sum, i) => sum + numberOf(i.qty) * numberOf(i.unitPrice), 0);
   const totalWeight = input.items.reduce((sum, i) => sum + numberOf(i.qty) * (itemSpecKg(i) || 0), 0);
 
+  // 작성 상태: 채운 칸 수와 빠진 필수 항목
+  const item = input.items[0] ?? EMPTY_ITEM;
+  const values = [
+    input.receiptDate, input.apartmentName, input.contactName, input.mobile, input.officePhone, input.fax, input.email,
+    input.sido + input.sigungu, input.addressDetail,
+    itemProductName(item), itemSpecText(item), item.qty, item.unitPrice,
+    input.unloadMethod, input.floorInfo, input.undergroundTruckFee, input.deliveryFee,
+    input.paymentTerms, input.specialNote, input.memo,
+  ];
+  const filledCount = values.filter((v) => v.trim()).length;
+  const missing: [string, number][] = [];
+  if (!parseDateInput(input.receiptDate)) missing.push(["접수일", 0]);
+  if (!input.apartmentName.trim()) missing.push(["아파트명", 0]);
+  if (!selected && ![input.mobile, input.officePhone, input.fax].some((v) => v.trim())) missing.push(["전화번호 1개", 0]);
+  if (input.items.some((i) => !itemProductName(i))) missing.push(["품목", 1]);
+  if (input.items.some((i) => !itemSpecText(i))) missing.push(["규격", 1]);
+  if (input.items.some((i) => !(numberOf(i.qty) > 0))) missing.push(["주문수량", 1]);
+
   const text = (key: keyof CustomerFields, label: string, options: { required?: boolean; type?: string; className?: string } = {}) => (
     <Field label={label} required={options.required} error={errors[key]} className={options.className}>
       <input
         className={inputClass}
         type={options.type ?? "text"}
         autoComplete="off"
+        placeholder={`${label} 입력`}
         aria-invalid={Boolean(errors[key])}
         value={input[key]}
         onChange={(e) => set(key, options.type === "tel" ? formatPhoneInput(e.target) : e.target.value)}
@@ -222,203 +356,315 @@ export function ReceiptForm({ today }: { today: string }) {
     </Field>
   );
 
-  const checkbox = (key: "isQuoted" | "isOrdered", label: string) => (
-    <label className="flex cursor-pointer items-center gap-1.5 font-semibold">
-      <input type="checkbox" className="size-4 accent-brand-navy" checked={input[key]} onChange={(e) => set(key, e.target.checked)} />
-      {label}
-    </label>
+  const money = (key: "deliveryFee" | "undergroundTruckFee", label: string) => (
+    <Field label={label} error={errors[key]}>
+      <input className={inputClass} inputMode="numeric" placeholder="원" aria-invalid={Boolean(errors[key])} value={input[key]} onChange={(e) => set(key, withCommas(e.target.value))} />
+    </Field>
   );
+
+  const panelProps = (index: number) => ({
+    id: `quote-step-${index}`,
+    role: "tabpanel",
+    "aria-labelledby": `quote-tab-${index}`,
+    hidden: step !== index,
+  });
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_320px]">
-      <form
-        key={formKey}
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          save();
-        }}
-        // 통화 중 Enter 로 저장되지 않게 한다. Ctrl+Enter 로 저장한다.
-        onKeyDown={(e) => {
-          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-          if (e.ctrlKey || e.metaKey) {
+      <div className="min-w-0">
+        {drafts.length > 0 && !dirty && (
+          <div className="mb-4 rounded-xl border border-[#e0a100] bg-[#fff7e0] px-4 py-3">
+            <p className="font-bold text-[#7a5200]">임시저장한 접수 {drafts.length}건</p>
+            <ul className="mt-1">
+              {drafts.map((draft) => (
+                <li key={draft.id} className="flex flex-wrap items-center gap-2 py-1">
+                  <span className="min-w-0 flex-1 text-[13px]">
+                    {draft.input.apartmentName || draft.phoneQuery || "아파트명 미입력"}
+                    <span className="text-faint">
+                      {" "}
+                      · {new Date(draft.savedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </span>
+                  <button type="button" className={buttonClass} onClick={() => resume(draft)}>
+                    이어서 작성
+                  </button>
+                  <button
+                    type="button"
+                    className={buttonClass}
+                    onClick={() => {
+                      if (window.confirm("이 임시저장을 삭제할까요?")) removeDraft(draft.id);
+                    }}
+                  >
+                    삭제
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <form
+          key={formKey}
+          noValidate
+          onSubmit={(e) => {
             e.preventDefault();
             save();
-          } else if (e.target instanceof HTMLInputElement) {
-            e.preventDefault();
-          }
-        }}
-      >
-        <Panel>
-          <PhoneSearch
-            value={phoneQuery}
-            onChange={setPhoneQuery}
-            onPick={(match) => pickCustomer(match.customerId, match)}
-            onNew={startNewCustomer}
-          />
-          <p aria-live="polite" className="mt-2 text-[12.5px] font-semibold text-brand-navy">
-            {loading ? "거래처를 불러오는 중" : selected ? `기존 거래처: ${selected.fields.apartmentName}` : "신규 거래처로 등록됩니다."}
-            {selected && (
-              <button type="button" className={`${buttonClass} ml-2`} onClick={() => startNewCustomer()}>
-                선택 해제
-              </button>
-            )}
-          </p>
-          {sourceUrl && (
-            <a href={sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[12.5px] font-bold text-brand-sky underline">
-              고른 AI 후보의 출처 확인하기
-            </a>
-          )}
-          {loadMessage && (
-            <p role="alert" className="mt-1 text-[12px] text-red-700">
-              {loadMessage}
-            </p>
-          )}
+          }}
+          // 통화 중 Enter 로 저장되지 않게 한다. Ctrl+Enter 로 저장한다.
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            if (e.ctrlKey || e.metaKey) {
+              e.preventDefault();
+              save();
+            } else if (e.target instanceof HTMLInputElement) {
+              e.preventDefault();
+            }
+          }}
+        >
+          <Panel>
+            <p className="mb-3 text-[12.5px] text-faint">* 표시한 항목은 필수 입력입니다.</p>
+            <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-2 gap-1 rounded-xl bg-[#f1f3f7] p-1 min-[720px]:grid-cols-4">
+              {STEPS.map((name, index) => {
+                const hasError = Object.keys(errors).some((key) => stepOfError(key) === index);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    role="tab"
+                    id={`quote-tab-${index}`}
+                    aria-selected={step === index}
+                    aria-controls={`quote-step-${index}`}
+                    onClick={() => goTo(index, false)}
+                    className={`cursor-pointer rounded-lg px-2 py-2 font-bold focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                      step === index ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"
+                    }`}
+                  >
+                    {String(index + 1).padStart(2, "0")} {name}
+                    {hasError && <span className="ml-1 text-red-600">●</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <h2 className="mt-5 mb-3 text-[17px] font-extrabold">
+              {String(step + 1).padStart(2, "0")} {STEPS[step]}
+            </h2>
 
-          <div className="mt-3 grid grid-cols-1 gap-3 min-[720px]:grid-cols-3">
-            {text("apartmentName", "아파트명", { required: true, className: "min-[720px]:col-span-2" })}
-            {text("contactName", "담당자")}
-            {text("mobile", "핸드폰", { type: "tel" })}
-            {text("officePhone", "사무실번호", { type: "tel" })}
-            {text("fax", "팩스", { type: "tel" })}
-            {text("sido", "도/광역시")}
-            {text("sigungu", "시/군/구")}
-            {text("district", "구 (시 아래)")}
-            {text("addressDetail", "상세주소", { className: "min-[720px]:col-span-2" })}
-            {text("email", "이메일", { type: "email" })}
-          </div>
-
-          {conflicts.length > 0 && selected && (
-            <p className="mt-3 text-[12.5px] text-muted">
-              저장된 거래처 정보와 다른 칸이 {conflicts.length}개 있습니다.
-              <button
-                type="button"
-                className={`${buttonClass} ml-2`}
-                onClick={() =>
-                  setInput((prev) => ({
-                    ...prev,
-                    ...Object.fromEntries(conflicts.map((key) => [key, selected.fields[key]])),
-                  }))
-                }
-              >
-                기존 정보로 바꾸기
-              </button>
-            </p>
-          )}
-          {differs.length > 0 && (
-            <label className="mt-2 flex cursor-pointer items-center gap-1.5 text-[12.5px] font-semibold">
-              <input type="checkbox" className="size-4 accent-brand-navy" checked={updateCustomer} onChange={(e) => setUpdateCustomer(e.target.checked)} />
-              바뀐 내용을 거래처 정보에도 저장
-            </label>
-          )}
-        </Panel>
-
-        <Panel>
-          {input.items.map((item, index) => {
-            const error = (key: string) => errors[`items.${index}.${key}`];
-            return (
-              <div key={index} className="mb-3 grid grid-cols-1 gap-3 border-b border-line-soft pb-3 min-[720px]:grid-cols-4">
-                <Field label="품목" required error={error("product")}>
-                  <select className={inputClass} aria-invalid={Boolean(error("product"))} value={item.product} onChange={(e) => setItem(index, { product: e.target.value })}>
-                    <option value="">선택</option>
-                    {PRODUCTS.map((name) => (
-                      <option key={name}>{name}</option>
-                    ))}
-                    <option value={CUSTOM}>직접입력</option>
-                  </select>
-                  {item.product === CUSTOM && (
-                    <input className={`${inputClass} mt-1`} aria-label="품목 직접입력" placeholder="품목 이름" value={item.customProduct} onChange={(e) => setItem(index, { customProduct: e.target.value })} />
-                  )}
-                </Field>
-                <Field label="규격(kg)" required error={error("spec")}>
-                  <select className={inputClass} aria-invalid={Boolean(error("spec"))} value={item.spec} onChange={(e) => setItem(index, { spec: e.target.value })}>
-                    <option value="">선택</option>
-                    {SPECS.map((spec) => (
-                      <option key={spec}>{spec}</option>
-                    ))}
-                    <option value={CUSTOM}>직접입력</option>
-                  </select>
-                  {item.spec === CUSTOM && (
-                    <input className={`${inputClass} mt-1`} aria-label="규격 직접입력" placeholder="예: 10, 17리터" value={item.customSpec} onChange={(e) => setItem(index, { customSpec: e.target.value })} />
-                  )}
-                </Field>
-                <Field label="주문수량(포)" required error={error("qty")}>
-                  <input className={inputClass} inputMode="numeric" aria-invalid={Boolean(error("qty"))} value={item.qty} onChange={(e) => setItem(index, { qty: withCommas(e.target.value) })} />
-                </Field>
-                <Field label="단가(포, 원)" error={error("unitPrice")}>
-                  <input className={inputClass} inputMode="numeric" aria-invalid={Boolean(error("unitPrice"))} value={item.unitPrice} onChange={(e) => setItem(index, { unitPrice: withCommas(e.target.value) })} />
-                </Field>
-                {input.items.length > 1 && (
-                  <button type="button" className={`${buttonClass} justify-self-start`} onClick={() => set("items", input.items.filter((_, i) => i !== index))}>
-                    이 품목 삭제
+            <div {...panelProps(0)}>
+              <PhoneSearch
+                value={phoneQuery}
+                onChange={setPhoneQuery}
+                onPick={(match) => pickCustomer(match.customerId, match)}
+                onNew={startNewCustomer}
+              />
+              <p aria-live="polite" className="mt-2 text-[12.5px] font-semibold text-brand-navy">
+                {loading ? "거래처를 불러오는 중" : selected ? `기존 거래처: ${selected.fields.apartmentName}` : "신규 거래처로 등록됩니다."}
+                {selected && (
+                  <button type="button" className={`${buttonClass} ml-2`} onClick={() => startNewCustomer()}>
+                    선택 해제
                   </button>
                 )}
-              </div>
-            );
-          })}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <button type="button" className={buttonClass} onClick={() => set("items", [...input.items, { ...EMPTY_ITEM }])}>
-              + 품목 추가
-            </button>
-            <p className="font-bold text-brand-navy">
-              금액 {totalAmount.toLocaleString("ko-KR")}원 · 중량 {totalWeight.toLocaleString("ko-KR")}kg
-            </p>
-          </div>
-          {errors.items && <p className="mt-1 text-[12px] text-red-700">{errors.items}</p>}
-        </Panel>
+              </p>
+              {sourceUrl && (
+                <a href={sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[12.5px] font-bold text-brand-sky underline">
+                  고른 AI 후보의 출처 확인하기
+                </a>
+              )}
+              {loadMessage && (
+                <p role="alert" className="mt-1 text-[12px] text-red-700">
+                  {loadMessage}
+                </p>
+              )}
 
-        <Panel>
-          <div className="grid grid-cols-1 gap-3 min-[720px]:grid-cols-3">
-            <fieldset>
-              <legend className="mb-1 text-[12.5px] font-semibold text-muted">하차방식</legend>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 py-1.5">
-                {(Object.entries(UNLOAD_METHODS) as [UnloadMethod, string][]).map(([value, label]) => (
-                  <label key={value} className="flex cursor-pointer items-center gap-1.5 font-semibold">
-                    <input type="radio" name="unloadMethod" className="size-4 accent-brand-navy" checked={input.unloadMethod === value} onChange={() => set("unloadMethod", value)} />
-                    {label}
-                  </label>
-                ))}
+              <div className="mt-4 grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
+                {text("apartmentName", "아파트명", { required: true, className: "min-[720px]:col-span-2" })}
+                <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
+                {text("contactName", "담당자")}
+                {text("mobile", "핸드폰", { type: "tel" })}
+                {text("officePhone", "사무실번호", { type: "tel" })}
+                {text("fax", "팩스", { type: "tel" })}
+                {text("email", "이메일", { type: "email" })}
+                <div className="grid grid-cols-1 gap-4 min-[560px]:grid-cols-3 min-[720px]:col-span-2">
+                  {text("sido", "도/광역시")}
+                  {text("sigungu", "시/군/구")}
+                  {text("district", "구 (시 아래)")}
+                </div>
+                {text("addressDetail", "상세주소", { className: "min-[720px]:col-span-2" })}
               </div>
-            </fieldset>
-            <Field label="지상/지하">
-              <select className={inputClass} value={input.floorInfo} onChange={(e) => set("floorInfo", e.target.value)}>
-                <option value="">선택</option>
-                {FLOOR_OPTIONS.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="지하독차 비용(원)" error={errors.undergroundTruckFee}>
-              <input className={inputClass} inputMode="numeric" aria-invalid={Boolean(errors.undergroundTruckFee)} value={input.undergroundTruckFee} onChange={(e) => set("undergroundTruckFee", withCommas(e.target.value))} />
-            </Field>
-            <Field label="배송료(원)" error={errors.deliveryFee}>
-              <input className={inputClass} inputMode="numeric" aria-invalid={Boolean(errors.deliveryFee)} value={input.deliveryFee} onChange={(e) => set("deliveryFee", withCommas(e.target.value))} />
-            </Field>
-            <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
-            <Field label="결제일">
-              <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
-              <datalist id="quote-payment-terms">
-                {PAYMENT_SUGGESTIONS.map((option) => (
-                  <option key={option} value={option} />
-                ))}
-              </datalist>
-            </Field>
-            <div className="flex items-center gap-5">
-              {checkbox("isQuoted", "견적")}
-              {checkbox("isOrdered", "발주")}
+
+              {conflicts.length > 0 && selected && (
+                <p className="mt-3 text-[12.5px] text-muted">
+                  저장된 거래처 정보와 다른 칸이 {conflicts.length}개 있습니다.
+                  <button
+                    type="button"
+                    className={`${buttonClass} ml-2`}
+                    onClick={() =>
+                      setInput((prev) => ({
+                        ...prev,
+                        ...Object.fromEntries(conflicts.map((key) => [key, selected.fields[key]])),
+                      }))
+                    }
+                  >
+                    기존 정보로 바꾸기
+                  </button>
+                </p>
+              )}
+              {differs.length > 0 && (
+                <label className="mt-2 flex cursor-pointer items-center gap-1.5 text-[12.5px] font-semibold">
+                  <input type="checkbox" className="size-4 accent-brand-navy" checked={updateCustomer} onChange={(e) => setUpdateCustomer(e.target.checked)} />
+                  바뀐 내용을 거래처 정보에도 저장
+                </label>
+              )}
             </div>
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-3 min-[720px]:grid-cols-2">
-            <Field label="특이사항">
-              <textarea className={inputClass} rows={2} value={input.specialNote} onChange={(e) => set("specialNote", e.target.value)} />
-            </Field>
-            <Field label="비고">
-              <textarea className={inputClass} rows={2} value={input.memo} onChange={(e) => set("memo", e.target.value)} />
-            </Field>
-          </div>
 
-          <div aria-live="polite" className="mt-3">
-            {result?.status === "saved" && <p className="font-bold text-brand-navy">저장했습니다. 견적번호 {result.quoteNo}</p>}
+            <div {...panelProps(1)}>
+              {input.items.map((line, index) => {
+                const error = (key: string) => errors[`items.${index}.${key}`];
+                return (
+                  <div key={index} className="mb-3 grid grid-cols-1 gap-4 rounded-xl border border-line-soft p-3 min-[720px]:grid-cols-2">
+                    <Field label="품목" required error={error("product")}>
+                      <select className={inputClass} aria-invalid={Boolean(error("product"))} value={line.product} onChange={(e) => setItem(index, { product: e.target.value })}>
+                        <option value="">선택하세요</option>
+                        {PRODUCTS.map((name) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                        <option value={CUSTOM}>직접입력</option>
+                      </select>
+                      {line.product === CUSTOM && (
+                        <input className={`${inputClass} mt-2`} aria-label="품목 직접입력" placeholder="품목 이름" value={line.customProduct} onChange={(e) => setItem(index, { customProduct: e.target.value })} />
+                      )}
+                    </Field>
+                    <Field label="규격(kg)" required error={error("spec")}>
+                      <select className={inputClass} aria-invalid={Boolean(error("spec"))} value={line.spec} onChange={(e) => setItem(index, { spec: e.target.value })}>
+                        <option value="">선택하세요</option>
+                        {SPECS.map((spec) => (
+                          <option key={spec}>{spec}</option>
+                        ))}
+                        <option value={CUSTOM}>직접입력</option>
+                      </select>
+                      {line.spec === CUSTOM && (
+                        <input className={`${inputClass} mt-2`} aria-label="규격 직접입력" placeholder="예: 10, 17리터" value={line.customSpec} onChange={(e) => setItem(index, { customSpec: e.target.value })} />
+                      )}
+                    </Field>
+                    <Field label="주문수량(포)" required error={error("qty")}>
+                      <input className={inputClass} inputMode="numeric" placeholder="수량" aria-invalid={Boolean(error("qty"))} value={line.qty} onChange={(e) => setItem(index, { qty: withCommas(e.target.value) })} />
+                    </Field>
+                    <Field label="단가(포, 원)" error={error("unitPrice")}>
+                      <input className={inputClass} inputMode="numeric" placeholder="원" aria-invalid={Boolean(error("unitPrice"))} value={line.unitPrice} onChange={(e) => setItem(index, { unitPrice: withCommas(e.target.value) })} />
+                    </Field>
+                    {input.items.length > 1 && (
+                      <button type="button" className={`${buttonClass} justify-self-start`} onClick={() => set("items", input.items.filter((_, i) => i !== index))}>
+                        이 품목 삭제
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <button type="button" className={buttonClass} onClick={() => set("items", [...input.items, { ...EMPTY_ITEM }])}>
+                + 품목 추가
+              </button>
+              {errors.items && <p className="mt-1 text-[12px] text-red-700">{errors.items}</p>}
+            </div>
+
+            <div {...panelProps(2)}>
+              <div className="grid grid-cols-1 gap-4">
+                <Choices
+                  legend="하차방식"
+                  options={Object.entries(UNLOAD_METHODS) as [UnloadMethod, string][]}
+                  value={input.unloadMethod}
+                  onChange={(v) => set("unloadMethod", v)}
+                />
+                <Choices
+                  legend="지상/지하"
+                  options={FLOOR_OPTIONS.map((o) => [o, o] as const)}
+                  value={input.floorInfo}
+                  onChange={(v) => set("floorInfo", v)}
+                />
+                <div className="grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
+                  {money("undergroundTruckFee", "지하독차 비용(원)")}
+                  {money("deliveryFee", "배송료(원)")}
+                </div>
+              </div>
+            </div>
+
+            <div {...panelProps(3)}>
+              <div className="grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
+                <Field label="결제일">
+                  <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
+                  <datalist id="quote-payment-terms">
+                    {PAYMENT_SUGGESTIONS.map((option) => (
+                      <option key={option} value={option} />
+                    ))}
+                  </datalist>
+                </Field>
+                <fieldset>
+                  <legend className="mb-1 text-[12.5px] font-semibold text-muted">진행 상태</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Toggle pressed={input.isQuoted} onClick={() => set("isQuoted", !input.isQuoted)}>
+                      견적 발송
+                    </Toggle>
+                    <Toggle pressed={input.isOrdered} onClick={() => set("isOrdered", !input.isOrdered)}>
+                      발주 확정
+                    </Toggle>
+                  </div>
+                </fieldset>
+                <Field label="특이사항" className="min-[720px]:col-span-2">
+                  <textarea className={textareaClass} rows={3} value={input.specialNote} onChange={(e) => set("specialNote", e.target.value)} />
+                </Field>
+                <Field label="비고" className="min-[720px]:col-span-2">
+                  <textarea className={textareaClass} rows={3} value={input.memo} onChange={(e) => set("memo", e.target.value)} />
+                </Field>
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-between gap-2 border-t border-line-soft pt-4">
+              <button type="button" className={buttonClass} disabled={step === 0} onClick={() => goTo(step - 1)}>
+                ← 이전
+              </button>
+              <button type="button" className={buttonClass} disabled={step === STEPS.length - 1} onClick={() => goTo(step + 1)}>
+                다음 →
+              </button>
+            </div>
+          </Panel>
+        </form>
+      </div>
+
+      <aside className="min-w-0">
+        <Panel>
+          <h2 className="font-extrabold">작성 상태</h2>
+          <dl className="mt-3 space-y-1.5 text-[13px]">
+            {[
+              ["채운 항목", `${filledCount} / ${values.length}`],
+              ["금액", `${totalAmount.toLocaleString("ko-KR")}원`],
+              ["중량", `${totalWeight.toLocaleString("ko-KR")}kg`],
+            ].map(([name, value]) => (
+              <div key={name} className="flex justify-between gap-3">
+                <dt className="text-muted">{name}</dt>
+                <dd className="font-bold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-3 text-[12.5px] font-bold">입력이 필요한 필수 항목</p>
+          {missing.length === 0 ? (
+            <p className="text-[12.5px] text-brand-sky">모두 입력했습니다.</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {missing.map(([name, at]) => (
+                <button key={name} type="button" className="cursor-pointer rounded-md bg-[#f1f3f7] px-2 py-1 text-[12px] font-semibold text-muted" onClick={() => goTo(at)}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div aria-live="polite" className="mt-3 text-[13px]">
+            {result?.status === "saved" && (
+              <p className="font-bold text-brand-navy">
+                저장했습니다. 견적번호 {result.quoteNo}
+                <Link href={`/quote/estimate?ids=${result.receiptId}`} className="mt-1 block text-brand-sky underline">
+                  이 접수로 견적서 만들기 →
+                </Link>
+              </p>
+            )}
             {result?.status === "invalid" && <p className="text-red-700">표시한 칸을 확인하세요.</p>}
             {result?.status === "error" && <p className="text-red-700">{result.message}</p>}
             {result?.status === "duplicate" && (
@@ -434,25 +680,33 @@ export function ReceiptForm({ today }: { today: string }) {
                 </button>
               </div>
             )}
+            {draftMessage && <p className="font-semibold text-brand-navy">{draftMessage}</p>}
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-            <small className="mr-auto text-[12px] text-faint">Ctrl+Enter 로 저장</small>
-            <button type="button" className={buttonClass} onClick={() => { reset(); setResult(null); }}>
-              새로 입력
+          <div className="mt-3 grid gap-2">
+            <button type="button" className={primaryButtonClass} disabled={saving || loading} onClick={() => save()}>
+              {saving ? "저장 중" : "작성 완료"}
+            </button>
+            <button type="button" className={buttonClass} disabled={!dirty || saving} onClick={saveTemporarily}>
+              임시저장
             </button>
             <button
-              type="submit"
-              disabled={saving || loading}
-              className="cursor-pointer rounded-md bg-brand-navy px-5 py-2 font-bold text-white hover:bg-brand-navy-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50"
+              type="button"
+              className={buttonClass}
+              disabled={!dirty || saving}
+              onClick={() => {
+                if (!unsaved || window.confirm("작성 중인 내용을 지울까요?")) {
+                  reset();
+                  setResult(null);
+                }
+              }}
             >
-              {saving ? "저장 중" : "저장"}
+              작성 취소
             </button>
+            <small className="text-center text-[12px] text-faint">Ctrl+Enter 로 작성 완료</small>
           </div>
         </Panel>
-      </form>
 
-      <aside>
         <Panel>
           <h2 className="mb-2 font-extrabold">이 거래처 최근 접수</h2>
           {!selected && <p className="text-[12.5px] text-faint">거래처를 선택하면 최근 접수 5건이 보입니다.</p>}
@@ -462,20 +716,27 @@ export function ReceiptForm({ today }: { today: string }) {
               <p className="font-bold">
                 {receipt.receiptDate} <span className="font-normal text-faint">{receipt.quoteNo}</span>
               </p>
-              {receipt.items.map((item, i) => (
+              {receipt.items.map((line, i) => (
                 <p key={i} className="text-[12.5px] text-muted">
-                  {item.productName} {item.specKg !== null ? `${item.specKg}kg ` : item.specText && `${item.specText} `}
-                  {item.qty !== null && `${item.qty.toLocaleString("ko-KR")}포`}
-                  {item.unitPrice !== null && ` · ${item.unitPrice.toLocaleString("ko-KR")}원${item.priceIsTemp ? " (임시 단가)" : ""}`}
+                  {line.productName} {line.specKg !== null ? `${line.specKg}kg ` : line.specText && `${line.specText} `}
+                  {line.qty !== null && `${line.qty.toLocaleString("ko-KR")}포`}
+                  {line.unitPrice !== null && ` · ${line.unitPrice.toLocaleString("ko-KR")}원${line.priceIsTemp ? " (임의단가)" : ""}`}
                 </p>
               ))}
-              <button type="button" className={`${buttonClass} mt-1`} onClick={() => copyReceipt(receipt)}>
-                이전 접수 불러오기
-              </button>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <button type="button" className={buttonClass} onClick={() => copyReceipt(receipt)}>
+                  이전 접수 불러오기
+                </button>
+                <Link href={`/quote/estimate?ids=${receipt.id}`} className={buttonClass}>
+                  견적서
+                </Link>
+              </div>
             </div>
           ))}
         </Panel>
       </aside>
+
+      <LeaveDialog open={leaveTo !== null} onSave={() => leave(true)} onDiscard={() => leave(false)} onStay={() => setLeaveTo(null)} />
     </div>
   );
 }

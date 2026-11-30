@@ -63,7 +63,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   return (
     <>
-      <PageHead title="접수 이력" note={`검색 결과 ${data.total.toLocaleString("ko-KR")}건`} />
+      <PageHead title="접수 이력" note={`검색 결과 ${data.total.toLocaleString("ko-KR")}건 · 아파트명을 누르면 상세와 견적서`} />
       <p className="mb-3 text-right">
         <Link href="/quote/import" className="text-[12.5px] font-bold text-brand-sky">
           회사 접수내역 파일 가져오기 →
@@ -100,7 +100,15 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                   <Lines record={r} value={(i) => i.product_name} />
                   <Lines record={r} value={specLabel} />
                   <Lines record={r} value={(i) => won(i.qty)} right />
-                  <Lines record={r} value={(i) => `${won(i.unit_price)}${i.price_is_temp ? " *" : ""}`} right />
+                  <Lines
+                    record={r}
+                    value={(i) => (
+                      <>
+                        {i.price_is_temp && <TempBadge />} {won(i.unit_price)}
+                      </>
+                    )}
+                    right
+                  />
                   <Lines record={r} value={(i) => won(amountOf(i))} right />
                   <td className="px-2 py-2">{r.is_quoted ? "O" : ""}</td>
                   <td className="px-2 py-2">{r.is_ordered ? "O" : ""}</td>
@@ -113,18 +121,28 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         </div>
         {data.rows.length === 0 && <p className="py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-muted">
-          <span>* 임시 단가</span>
+          <span>
+            <TempBadge /> 회사 요청으로 넣은 임의의 단가
+          </span>
           <span className="flex items-center gap-3 font-semibold">
             {page > 1 && <Link href={href({ page: String(page - 1) })}>← 이전</Link>}
             {page} / {pages}
             {page < pages && <Link href={href({ page: String(page + 1) })}>다음 →</Link>}
           </span>
-          <a href={`/quote/history/export?${query}`} className="font-bold text-brand-sky">
-            현재 검색 결과 CSV(엑셀) 내려받기
+          <a href={`/quote/history/export?${query}`} download className={buttonClass}>
+            검색 결과 엑셀(구글 스프레드시트) 내려받기
           </a>
         </div>
       </Panel>
     </>
+  );
+}
+
+function TempBadge() {
+  return (
+    <span className="rounded border border-[#e0a100] bg-[#fff7e0] px-1 py-0.5 text-[11px] font-bold whitespace-nowrap text-[#7a5200]">
+      임의단가
+    </span>
   );
 }
 
@@ -134,7 +152,7 @@ function Lines({
   right,
 }: {
   record: ReceiptRecord;
-  value: (item: ReceiptRecord["items"][number]) => string;
+  value: (item: ReceiptRecord["items"][number]) => React.ReactNode;
   right?: boolean;
 }) {
   return (
@@ -220,15 +238,20 @@ function Detail({ record: r, back, result, close }: { record: ReceiptRecord; bac
         <h2 className="text-[17px] font-extrabold">
           {r.apartment_name} <span className="text-[12.5px] font-normal text-faint">{r.quote_no} · 접수 {r.receipt_date}</span>
         </h2>
-        <Link href={close} className="text-[12.5px] font-semibold text-muted">
-          닫기
-        </Link>
+        <span className="flex items-center gap-4">
+          <Link href={`/quote/estimate?ids=${r.id}`} className={buttonClass}>
+            견적서 만들기
+          </Link>
+          <Link href={close} className="text-[12.5px] font-semibold text-muted">
+            닫기
+          </Link>
+        </span>
       </div>
       <ul className="mt-2">
         {r.items.map((item) => (
           <li key={item.line_no}>
             {item.product_name} {specLabel(item)} {item.qty !== null && `${won(item.qty)}포`}
-            {item.unit_price !== null && ` × ${won(item.unit_price)}원${item.price_is_temp ? " (임시 단가)" : ""}`}
+            {item.unit_price !== null && ` × ${won(item.unit_price)}원`} {item.price_is_temp && <TempBadge />}
           </li>
         ))}
       </ul>

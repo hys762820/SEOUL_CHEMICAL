@@ -48,7 +48,7 @@ export function ImportForm() {
         />
         <label className="mt-3 flex items-center gap-1.5 font-semibold">
           <input type="checkbox" className="size-4 accent-brand-navy" checked={priceIsTemp} onChange={(e) => { setPriceIsTemp(e.target.checked); setPreviewed(null); }} />
-          단가가 임의 값인 파일입니다 (임시 단가로 표시)
+          단가가 임의 값인 파일입니다 (임의단가로 표시)
         </label>
         <div className="mt-3 rounded-md border border-[#e0a100] bg-[#fff7e0] px-3 py-2 text-[#7a5200]">
           <p>실제 거래처 정보가 연결된 DB에 저장됩니다. 팀 공용 DB라면 병합 담당자에게 먼저 확인하세요.</p>
