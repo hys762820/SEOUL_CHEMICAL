@@ -31,12 +31,14 @@ import {
   type ReceiptInput,
   type UnloadMethod,
 } from "../_lib/receipt";
+import { PROGRESS_CHANGES, type ProgressChange } from "../_lib/progress";
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
 import { Choices, DateField, Field, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass } from "./fields";
 import { LeaveDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
+import { ProgressChecks } from "./progress-panel";
 
 const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
   "apartmentName",
@@ -159,6 +161,11 @@ export function ReceiptForm({ today }: { today: string }) {
       items: prev.items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
     }));
   };
+
+  function changeProgress(change: ProgressChange) {
+    const { column, value } = PROGRESS_CHANGES[change];
+    set(column === "is_quoted" ? "isQuoted" : "isOrdered", value);
+  }
 
   /** 단계를 바꾼다. focus 면 그 단계의 첫 칸으로 커서를 옮긴다. */
   function goTo(next: number, focus = true) {
@@ -430,6 +437,10 @@ export function ReceiptForm({ today }: { today: string }) {
               </>
             )}
           </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-1.5">
+            <span className="text-[12px] font-semibold text-muted">진행 상태</span>
+            <ProgressChecks isQuoted={input.isQuoted} isOrdered={input.isOrdered} disabled={saving} onChange={changeProgress} />
+          </div>
           <p className="text-[13px] text-muted">
             합계 <strong className="text-[17px] text-brand-navy tabular-nums">{totals.total.toLocaleString("ko-KR")}원</strong>
           </p>
@@ -464,7 +475,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 이 접수로 견적서 만들기 →
               </Link>
               <Link href={`/quote/history?id=${result.receiptId}`} className="ml-3 text-brand-sky underline">
-                발송·발주 상태 확인 →
+                저장한 접수 보기 →
               </Link>
             </p>
           )}
@@ -771,7 +782,7 @@ export function ReceiptForm({ today }: { today: string }) {
             </div>
 
             <div {...panelProps(3)}>
-              <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-3 min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,3fr)]">
                 <Field label="결제일">
                   <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
                   <datalist id="quote-payment-terms">
@@ -780,25 +791,6 @@ export function ReceiptForm({ today }: { today: string }) {
                     ))}
                   </datalist>
                 </Field>
-                <div className="min-w-0">
-                  <p className="mb-1 flex justify-between gap-2 text-[12.5px] font-semibold text-muted">
-                    진행 상태
-                    <Link href="/quote/history?quoted=no" title="견적 발송과 발주 확정은 작성 완료 후에 표시합니다." className="font-bold text-brand-sky">
-                      발송 전 접수 →
-                    </Link>
-                  </p>
-                  <ol aria-label="진행 단계" className="grid h-11 grid-cols-3 gap-1 rounded-lg bg-[#f1f3f7] p-1 text-center text-[12.5px] font-bold whitespace-nowrap">
-                    {["작성 중", "견적 발송", "발주 확정"].map((name, index) => (
-                      <li
-                        key={name}
-                        aria-current={index === 0 ? "step" : undefined}
-                        className={`grid place-items-center rounded-md ${index === 0 ? "bg-brand-navy text-white" : "text-faint"}`}
-                      >
-                        {name}
-                      </li>
-                    ))}
-                  </ol>
-                </div>
                 <Field label="특이사항">
                   <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
                 </Field>

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { EstimateEditor } from "../_components/estimate-editor";
-import { ProgressPanel } from "../_components/progress-panel";
+import { SavedProgress } from "../_components/progress-panel";
 import { buildEstimate } from "../_lib/estimate";
 import { specLabel, type ReceiptRecord } from "../_lib/history";
 import { loadReceipts, readIds, searchReceipts } from "../_lib/history-db";
@@ -93,13 +93,16 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <div className="mb-4">
         <Panel>
           <p className="mb-2 font-extrabold">
-            진행 상태 <span className="text-[12.5px] font-normal text-faint">견적서를 보낸 뒤 표시하세요. 이 화면에서 팩스·이메일은 보내지 않습니다.</span>
+            진행 상태 <span className="text-[12.5px] font-normal text-faint">견적서를 보낸 뒤 체크하세요. 이 화면에서 팩스·이메일은 보내지 않습니다.</span>
           </p>
-          <div className="space-y-2">
+          <ul className="space-y-1">
             {receipts.map((r) => (
-              <ProgressPanel key={r.id} receiptId={r.id} label={`견적번호 ${r.quote_no}`} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+              <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <strong className="w-28 text-[13px] text-brand-navy">{r.quote_no}</strong>
+                <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+              </li>
             ))}
-          </div>
+          </ul>
         </Panel>
       </div>
       {/* 고른 접수가 바뀌면 처음부터 다시 만든다. */}

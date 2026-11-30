@@ -24,6 +24,11 @@ export function searchReceipts(
   return call("quote_search_receipts", conditions);
 }
 
+/** 이력 전체(접수일 최신순). 검색 조건은 filterReceipts 로 거른다. 접수가 2만 건을 넘기면 DB에서 거르게 바꾼다. */
+export async function loadAllReceipts(): Promise<ReceiptRecord[]> {
+  return (await searchReceipts({ limit: 20000 })).rows;
+}
+
 /** 주소에 담긴 "3,5,8" 같은 접수 번호 목록. 최대 20건 */
 export function readIds(value: string): number[] {
   const ids = value.split(",").map(Number).filter((id) => Number.isSafeInteger(id) && id > 0);

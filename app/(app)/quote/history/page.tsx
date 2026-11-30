@@ -2,20 +2,21 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { ProgressPanel } from "../_components/progress-panel";
+import { HistoryFilters } from "../_components/history-filters";
+import { SavedProgress } from "../_components/progress-panel";
 import {
   PAGE_SIZE,
   SOURCE_LABEL,
   amountOf,
+  filterOptions,
+  filterReceipts,
   readFilters,
-  searchPayload,
   specLabel,
-  type Filters,
   type ReceiptRecord,
 } from "../_lib/history";
 import { updateReceiptAction } from "../_lib/history-actions";
-import { searchReceipts } from "../_lib/history-db";
-import { PRODUCTS, UNLOAD_METHODS } from "../_lib/receipt";
+import { loadAllReceipts } from "../_lib/history-db";
+import { UNLOAD_METHODS } from "../_lib/receipt";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -39,15 +40,17 @@ const won = (value: number | null) => (value === null ? "" : value.toLocaleStrin
 const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
 /** 넓을 때 쓰는 표의 열. 너비를 적지 않은 아파트명이 남는 자리를 쓴다. */
 const COLUMNS: { name: string; width: string; align: keyof typeof ALIGN }[] = [
-  { name: "접수일", width: "w-[92px]", align: "left" },
+  { name: "견적번호", width: "w-[86px]", align: "left" },
+  { name: "접수일", width: "w-[88px]", align: "left" },
   { name: "아파트명", width: "", align: "left" },
-  { name: "품목", width: "w-[148px]", align: "left" },
-  { name: "규격", width: "w-[54px]", align: "center" },
-  { name: "수량", width: "w-[56px]", align: "right" },
-  { name: "단가", width: "w-[136px]", align: "right" },
-  { name: "금액", width: "w-[94px]", align: "right" },
-  { name: "진행 상태", width: "w-[84px]", align: "center" },
-  { name: "결제일·담당자", width: "w-[104px]", align: "left" },
+  { name: "품목", width: "w-[132px]", align: "left" },
+  { name: "규격", width: "w-[46px]", align: "center" },
+  { name: "수량", width: "w-[44px]", align: "right" },
+  { name: "단가", width: "w-[120px]", align: "right" },
+  { name: "금액", width: "w-[82px]", align: "right" },
+  { name: "진행 상태", width: "w-[72px]", align: "center" },
+  { name: "결제일", width: "w-[88px]", align: "left" },
+  { name: "담당자", width: "w-[56px]", align: "center" },
 ];
 
 async function Screen({ searchParams }: { searchParams: Search }) {
@@ -55,14 +58,11 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   const params = await searchParams;
   const filters = readFilters(params);
-  const page = Math.max(1, Math.trunc(Number(params.page)) || 1);
   const openId = Math.trunc(Number(params.id)) || 0;
 
-  let data: { total: number; rows: ReceiptRecord[] };
-  let open: ReceiptRecord | undefined;
+  let all: ReceiptRecord[];
   try {
-    data = await searchReceipts({ ...searchPayload(filters), limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
-    if (openId > 0) open = (await searchReceipts({ id: openId })).rows[0];
+    all = await loadAllReceipts();
   } catch (error) {
     return (
       <>
@@ -74,16 +74,21 @@ async function Screen({ searchParams }: { searchParams: Search }) {
     );
   }
 
+  const found = filterReceipts(all, filters);
+  const pages = Math.max(1, Math.ceil(found.length / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.page)) || 1));
+  const rows = found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const open = all.find((r) => r.id === openId);
+
   const query = new URLSearchParams(filters as Record<string, string>);
   const href = (extra: Record<string, string>) => `/quote/history?${new URLSearchParams({ ...Object.fromEntries(query), ...extra })}`;
-  const pages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
   // 목록 아래쪽에서 눌러도 상세가 바로 보이게 상세 자리로 간다.
   const detailHref = (id: number) => `${href({ page: String(page), id: String(id) })}#receipt-detail`;
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
-        <PageHead title="접수 이력" note={`검색 결과 ${data.total.toLocaleString("ko-KR")}건 · 아파트명을 누르면 상세와 견적서`} />
+        <PageHead title="접수 이력" note={`검색 결과 ${found.length.toLocaleString("ko-KR")}건 · 아파트명을 누르면 상세와 견적서`} />
         <div className="ml-auto flex gap-2">
           <Link href="/quote/import" className={outlineButtonClass}>
             가져오기
@@ -94,7 +99,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
           </a>
         </div>
       </div>
-      <FilterForm filters={filters} />
+      <HistoryFilters filters={filters} options={filterOptions(all)} />
       {open && (
         <div id="receipt-detail" className="scroll-mt-20">
           <Detail record={open} back={`${query}${query.size ? "&" : ""}page=${page}`} result={String(params.result ?? "")} close={href({ page: String(page) })} />
@@ -104,7 +109,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <Panel>
         {/* 자리가 좁으면(분할 화면, 휴대폰) 표 대신 카드로 보여 준다. 가로로 밀지 않는다. */}
         <div className="@container">
-          <table className="hidden w-full table-fixed border-collapse text-[13px] tabular-nums @min-[900px]:table">
+          <table className="hidden w-full table-fixed border-collapse text-[12.5px] tabular-nums @min-[950px]:table">
             <colgroup>
               {COLUMNS.map((column) => (
                 <col key={column.name} className={column.width} />
@@ -113,53 +118,49 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             <thead>
               <tr className="border-y border-line bg-[#f6f8fb] text-muted">
                 {COLUMNS.map((column) => (
-                  <th key={column.name} scope="col" className={`px-2 py-2.5 font-semibold whitespace-nowrap ${ALIGN[column.align]}`}>
+                  <th key={column.name} scope="col" className={`px-1.5 py-2.5 font-semibold whitespace-nowrap ${ALIGN[column.align]}`}>
                     {column.name}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {data.rows.map((r) => (
+              {rows.map((r) => (
                 <tr key={r.id} className={`h-[52px] border-b border-line-soft align-middle ${r.id === openId ? "bg-brand-sky-pale" : "bg-white hover:bg-[#f9fafc]"}`}>
-                  <td className="px-2 py-1.5">
-                    <span className="block">{r.receipt_date}</span>
-                    <span className="block truncate text-[11.5px] text-faint" title={r.quote_no}>
-                      {r.quote_no}
-                    </span>
-                  </td>
-                  <td className="px-2 py-1.5">
+                  <td className="px-1.5 py-1.5 font-bold break-all text-brand-navy">{r.quote_no}</td>
+                  <td className="px-1.5 py-1.5">{r.receipt_date}</td>
+                  <td className="px-1.5 py-1.5">
                     <Link href={detailHref(r.id)} title={r.apartment_name} className="block truncate font-bold text-brand-navy underline-offset-2 hover:underline">
                       {r.apartment_name}
                     </Link>
                     <span className="block truncate text-[11.5px] text-faint">{[r.sido, r.sigungu].filter(Boolean).join(" ")}</span>
                   </td>
-                  <Lines record={r} value={(i) => i.product_name} />
+                  <Lines record={r} value={(i) => <span title={i.product_name}>{i.product_name}</span>} />
                   <Lines record={r} value={specLabel} align="center" />
                   <Lines record={r} value={(i) => won(i.qty)} align="right" />
                   <Lines record={r} value={(i) => <UnitPrice item={i} />} align="right" />
                   <Lines record={r} value={(i) => won(amountOf(i))} align="right" />
-                  <td className="px-1 py-1.5 text-center">
-                    <StatusChip record={r} />
+                  <td className="px-1.5 py-1.5 text-center">
+                    <SavedProgress compact receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
                   </td>
-                  <td className="px-2 py-1.5">
-                    <span className="block truncate" title={r.payment_terms ?? ""}>
-                      {r.payment_terms ?? "-"}
-                    </span>
-                    <span className="block truncate text-[11.5px] text-faint">{r.contact_name}</span>
+                  <td className="px-1.5 py-1.5" title={r.payment_terms ?? ""}>
+                    <span className="line-clamp-2 break-words break-keep">{r.payment_terms ?? "-"}</span>
+                  </td>
+                  <td className="truncate px-1.5 py-1.5 text-center" title={r.contact_name ?? ""}>
+                    {r.contact_name ?? "-"}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
 
-          <ul className="grid grid-cols-1 gap-2 @min-[600px]:grid-cols-2 @min-[900px]:hidden">
-            {data.rows.map((r) => (
+          <ul className="grid grid-cols-1 gap-2 @min-[600px]:grid-cols-2 @min-[950px]:hidden">
+            {rows.map((r) => (
               <Card key={r.id} record={r} href={detailHref(r.id)} selected={r.id === openId} />
             ))}
           </ul>
         </div>
-        {data.rows.length === 0 && <p className="py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
+        {rows.length === 0 && <p className="py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-muted">
           <span>
             <TempBadge /> 회사 요청으로 넣은 임의의 단가
@@ -185,27 +186,18 @@ function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
   );
 }
 
-function StatusChip({ record: r }: { record: ReceiptRecord }) {
-  const [label, color] = r.is_ordered
-    ? ["발주 확정", "bg-brand-navy text-white"]
-    : r.is_quoted
-      ? ["발송 완료", "bg-brand-sky-pale text-brand-navy"]
-      : ["발송 전", "bg-[#f1f3f7] text-faint"];
-  return <span className={`inline-block flex-none rounded-md px-1.5 py-0.5 text-[11.5px] font-bold whitespace-nowrap ${color}`}>{label}</span>;
-}
-
 /** 좁은 화면에서 접수 한 건 */
 function Card({ record: r, href, selected }: { record: ReceiptRecord; href: string; selected: boolean }) {
-  const extra = [r.payment_terms && `결제일 ${r.payment_terms}`, r.contact_name && `담당 ${r.contact_name}`].filter(Boolean);
   return (
-    <li className={`min-w-0 rounded-lg border p-3 text-[13px] tabular-nums ${selected ? "border-brand-sky bg-brand-sky-pale" : "border-line"}`}>
-      <div className="flex items-start justify-between gap-2">
-        <Link href={href} className="min-w-0 font-bold break-words text-brand-navy underline underline-offset-2">
-          {r.apartment_name}
-        </Link>
-        <StatusChip record={r} />
-      </div>
-      <p className="text-[11.5px] text-faint">{[r.receipt_date, r.quote_no, [r.sido, r.sigungu].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}</p>
+    <li className={`flex min-w-0 flex-col rounded-lg border p-3 text-[13px] tabular-nums ${selected ? "border-brand-sky bg-brand-sky-pale" : "border-line"}`}>
+      <p className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
+        <span className="text-[11.5px] text-faint">접수일 {r.receipt_date}</span>
+      </p>
+      <Link href={href} className="mt-1 font-bold break-words text-brand-navy underline underline-offset-2">
+        {r.apartment_name}
+      </Link>
+      <p className="text-[11.5px] text-faint">{[r.sido, r.sigungu].filter(Boolean).join(" ")}</p>
       {r.items.map((item) => (
         <div key={item.line_no} className="mt-2 border-t border-line-soft pt-2">
           <p className="break-words">
@@ -220,7 +212,20 @@ function Card({ record: r, href, selected }: { record: ReceiptRecord; href: stri
           </div>
         </div>
       ))}
-      {extra.length > 0 && <p className="mt-2 text-[11.5px] break-words text-faint">{extra.join(" · ")}</p>}
+      <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-line-soft pt-2 text-[12px]">
+        {[
+          ["결제일", r.payment_terms],
+          ["담당자", r.contact_name],
+        ].map(([name, value]) => (
+          <div key={name} className="min-w-0">
+            <dt className="text-faint">{name}</dt>
+            <dd className="break-words">{value ?? "-"}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-auto pt-2">
+        <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+      </div>
     </li>
   );
 }
@@ -255,55 +260,6 @@ function Lines({
   );
 }
 
-function FilterForm({ filters }: { filters: Filters }) {
-  const field = (name: keyof Filters, label: string, control: React.ReactNode) => (
-    <label key={name} className="block min-w-0">
-      <span className="mb-1 block text-[12px] font-semibold text-muted">{label}</span>
-      {control}
-    </label>
-  );
-  const input = (name: keyof Filters, label: string, type = "text") =>
-    field(name, label, <input className={inputClass} type={type} name={name} defaultValue={filters[name] ?? ""} />);
-  const select = (name: keyof Filters, label: string, options: [string, string][]) =>
-    field(
-      name,
-      label,
-      <select className={inputClass} name={name} defaultValue={filters[name] ?? ""}>
-        <option value="">전체</option>
-        {options.map(([value, text]) => (
-          <option key={value} value={value}>
-            {text}
-          </option>
-        ))}
-      </select>,
-    );
-
-  return (
-    <Panel>
-      {/* 조건이 바뀌면 칸의 기본값도 다시 그린다. */}
-      <form key={JSON.stringify(filters)} action="/quote/history" className="grid grid-cols-2 gap-3 min-[720px]:grid-cols-3 min-[1100px]:grid-cols-5">
-        {input("from", "접수일 시작", "date")}
-        {input("to", "접수일 끝", "date")}
-        {input("name", "아파트명")}
-        {input("phone", "전화번호", "tel")}
-        {select("product", "품목", PRODUCTS.map((p) => [p, p]))}
-        {input("region", "지역(도·시·구)")}
-        {select("quoted", "견적 발송", [["yes", "발송 완료"], ["no", "발송 전"]])}
-        {select("ordered", "발주 확정", [["yes", "확정"], ["no", "미확정"]])}
-        {select("source", "출처", Object.entries(SOURCE_LABEL))}
-        <div className="flex items-end gap-3">
-          <button type="submit" className={buttonClass}>
-            검색
-          </button>
-          <Link href="/quote/history" className="py-1.5 text-[12.5px] font-semibold text-muted">
-            조건 지우기
-          </Link>
-        </div>
-      </form>
-    </Panel>
-  );
-}
-
 function Detail({ record: r, back, result, close }: { record: ReceiptRecord; back: string; result: string; close: string }) {
   const facts: [string, string | null][] = [
     ["담당자", r.contact_name],
@@ -325,7 +281,8 @@ function Detail({ record: r, back, result, close }: { record: ReceiptRecord; bac
     <Panel>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[17px] font-extrabold">
-          {r.apartment_name} <span className="text-[12.5px] font-normal text-faint">{r.quote_no} · 접수 {r.receipt_date}</span>
+          <span className="mr-2 text-brand-navy">{r.quote_no}</span>
+          {r.apartment_name} <span className="text-[12.5px] font-normal text-faint">접수 {r.receipt_date}</span>
         </h2>
         <span className="flex items-center gap-4">
           <Link href={`/quote/estimate?ids=${r.id}`} className={buttonClass}>
@@ -355,8 +312,9 @@ function Detail({ record: r, back, result, close }: { record: ReceiptRecord; bac
           ))}
       </dl>
 
-      <div className="mt-4">
-        <ProgressPanel key={r.id} receiptId={r.id} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line-soft px-3 py-2.5">
+        <span className="text-[12.5px] font-semibold text-muted">진행 상태</span>
+        <SavedProgress key={r.id} receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
       </div>
 
       {/* 진행 상태만 바꿨을 때는 적고 있던 칸이 지워지지 않게, 칸의 값으로 다시 그린다. */}

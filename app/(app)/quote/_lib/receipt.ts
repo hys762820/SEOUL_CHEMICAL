@@ -47,6 +47,10 @@ export type CustomerFields = {
 };
 
 export type ReceiptInput = CustomerFields & {
+  /** 견적을 발송했는지 */
+  isQuoted: boolean;
+  /** 발송한 뒤 발주가 확정됐는지 */
+  isOrdered: boolean;
   receiptDate: string;
   unloadMethod: "" | UnloadMethod;
   floorInfo: string;
@@ -67,6 +71,8 @@ export const EMPTY_ITEM: ItemInput = {
 
 export function emptyReceipt(today: string): ReceiptInput {
   return {
+    isQuoted: false,
+    isOrdered: false,
     receiptDate: today,
     apartmentName: "",
     contactName: "",
@@ -188,9 +194,9 @@ export function validateReceipt(
         sigungu: text(input.sigungu),
         district: text(input.district),
         address_detail: text(input.addressDetail),
-        // 새 접수는 아직 견적을 보내기 전이다. 진행 상태는 저장한 뒤에 바꾼다.
-        is_quoted: false,
-        is_ordered: false,
+        is_quoted: input.isQuoted === true,
+        // 발송하지 않은 접수는 발주 확정으로 저장하지 않는다.
+        is_ordered: input.isQuoted === true && input.isOrdered === true,
         unload_method: input.unloadMethod || null,
         floor_info: text(input.floorInfo),
         underground_truck_fee: truckFee,

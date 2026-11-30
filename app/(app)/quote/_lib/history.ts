@@ -1,13 +1,13 @@
 // 접수 이력 화면과 내보내기가 함께 쓰는 검색 조건과 표시 값
 
-import { parseDateInput, phoneDigits } from "./format";
+import { parseDateInput, phoneDigits, withCommas } from "./format";
 import { UNLOAD_METHODS, type UnloadMethod } from "./receipt";
 import type { Cell, Sheet } from "./xlsx";
 
 export const PAGE_SIZE = 50;
 export const SOURCE_LABEL = { dashboard: "대시보드 입력", excel: "엑셀 이관", sample: "샘플" } as const;
 
-export const FILTER_KEYS = ["from", "to", "name", "phone", "product", "region", "quoted", "ordered", "source"] as const;
+export const FILTER_KEYS = ["q", "from", "to", "product", "spec", "quoted", "ordered", "payment", "contact", "region", "source"] as const;
 export type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 
 export type ReceiptRecord = {
@@ -57,28 +57,86 @@ export function readFilters(params: Record<string, string | string[] | undefined
   return filters;
 }
 
-/** DB 함수 quote_search_receipts 의 조건. 알 수 없는 값은 버린다. */
-export function searchPayload(filters: Filters): Record<string, string | boolean | null> {
-  const yesNo = (value?: string) => (value === "yes" ? true : value === "no" ? false : null);
-  return {
-    date_from: parseDateInput(filters.from ?? ""),
-    date_to: parseDateInput(filters.to ?? ""),
-    name: filters.name ?? null,
-    phone: phoneDigits(filters.phone ?? "") || null,
-    product: filters.product ?? null,
-    region: filters.region ?? null,
-    quoted: yesNo(filters.quoted),
-    ordered: yesNo(filters.ordered),
-    source: filters.source && filters.source in SOURCE_LABEL ? filters.source : null,
-  };
-}
-
 export function specLabel(item: ReceiptRecord["items"][number]): string {
   return item.spec_kg !== null ? `${item.spec_kg}kg` : (item.spec_text ?? "");
 }
 
 export function amountOf(item: ReceiptRecord["items"][number]): number | null {
   return item.qty !== null && item.unit_price !== null ? item.qty * item.unit_price : null;
+}
+
+const regionOf = (r: ReceiptRecord) => [r.sido, r.sigungu].filter(Boolean).join(" ");
+
+/** 통합 검색에서 찾는 말들. 띄어쓰기는 무시한다. */
+function searchText(r: ReceiptRecord): string {
+  const numbers = (value: number | null) => (value === null ? [] : [String(value), withCommas(String(value))]);
+  const phones = [r.mobile, r.office_phone, r.fax].flatMap((phone) => (phone ? [phone, phoneDigits(phone)] : []));
+  return [
+    r.quote_no,
+    r.receipt_date,
+    r.apartment_name,
+    regionOf(r),
+    r.district,
+    r.address_detail,
+    r.contact_name,
+    ...phones,
+    r.email,
+    r.payment_terms,
+    r.special_note,
+    r.memo,
+    r.floor_info,
+    r.unload_method && UNLOAD_METHODS[r.unload_method],
+    SOURCE_LABEL[r.source],
+    ...r.items.flatMap((item) => [item.product_name, specLabel(item), ...numbers(item.qty), ...numbers(item.unit_price), ...numbers(amountOf(item))]),
+  ]
+    .filter(Boolean)
+    .map((value) => String(value).toLowerCase().replace(/\s+/g, ""))
+    // 한 낱말이 두 칸에 걸쳐 맞지 않게 칸 사이를 띄운다.
+    .join("\n");
+}
+
+/** 조건을 모두 만족하는 접수. 검색어는 띄어 쓴 낱말이 모두 있어야 한다. 순서는 그대로 둔다. */
+export function filterReceipts(records: ReceiptRecord[], filters: Filters): ReceiptRecord[] {
+  const from = parseDateInput(filters.from ?? "");
+  const to = parseDateInput(filters.to ?? "");
+  const words = (filters.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const checked = (value: boolean, wanted?: string) => (wanted === "yes" ? value : wanted === "no" ? !value : true);
+
+  return records.filter((r) => {
+    if (from && r.receipt_date < from) return false;
+    if (to && r.receipt_date > to) return false;
+    if (!checked(r.is_quoted, filters.quoted) || !checked(r.is_ordered, filters.ordered)) return false;
+    if (filters.payment && r.payment_terms !== filters.payment) return false;
+    if (filters.contact && r.contact_name !== filters.contact) return false;
+    if (filters.region && regionOf(r) !== filters.region) return false;
+    if (filters.source && r.source !== filters.source) return false;
+    // 품목과 규격은 같은 품목 줄에서 함께 맞아야 한다.
+    if (
+      (filters.product || filters.spec) &&
+      !r.items.some((i) => (!filters.product || i.product_name === filters.product) && (!filters.spec || specLabel(i) === filters.spec))
+    ) {
+      return false;
+    }
+    if (words.length === 0) return true;
+    const text = searchText(r);
+    return words.every((word) => text.includes(word));
+  });
+}
+
+export type FilterOptions = Record<"products" | "specs" | "payments" | "contacts" | "regions", string[]>;
+
+/** 고르는 칸에 보여 줄 값. 이력에 실제로 있는 것만 담는다. */
+export function filterOptions(records: ReceiptRecord[]): FilterOptions {
+  const list = (values: (string | null)[]) =>
+    [...new Set(values.filter((value): value is string => Boolean(value)))].sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
+  const items = records.flatMap((r) => r.items);
+  return {
+    products: list(items.map((i) => i.product_name)),
+    specs: list(items.map(specLabel)),
+    payments: list(records.map((r) => r.payment_terms)),
+    contacts: list(records.map((r) => r.contact_name)),
+    regions: list(records.map(regionOf)),
+  };
 }
 
 /** 엑셀 내보내기. 품목 한 줄이 시트의 한 줄이다. */

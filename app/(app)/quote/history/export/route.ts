@@ -2,8 +2,8 @@
 
 import { NextResponse, type NextRequest } from "next/server";
 import { getAllowedUser } from "@/lib/auth/session";
-import { readFilters, receiptsSheet, searchPayload } from "../../_lib/history";
-import { searchReceipts } from "../../_lib/history-db";
+import { filterReceipts, readFilters, receiptsSheet } from "../../_lib/history";
+import { loadAllReceipts } from "../../_lib/history-db";
 import { XLSX_TYPE, buildXlsx } from "../../_lib/xlsx";
 
 export async function GET(request: NextRequest) {
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
 
   const filters = readFilters(Object.fromEntries(request.nextUrl.searchParams));
   try {
-    const { rows } = await searchReceipts({ ...searchPayload(filters), limit: 20000 });
+    const rows = filterReceipts(await loadAllReceipts(), filters);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
     return new NextResponse(buildXlsx(receiptsSheet(rows)), {
       headers: {
