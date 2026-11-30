@@ -9,6 +9,9 @@
 // 이 파일은 "받아 오기"만 한다. DB에 저장하는 일은 run-collection.ts,
 // 화면에 보여 줄 기사를 DB에서 읽는 일은 screen-data.ts 가 맡는다.
 // 네이버 기사는 번역·요약 등 AI 처리를 절대 하지 않는다. 이 파일도 하지 않는다.
+//
+// 품목·제외어는 rules(NewsRules)로 받는다. 기본 규칙(keywords.ts)에 직원이 "품목·키워드" 화면에서 바꾼 것이 더해진 것이다.
+// 넘기지 않으면 기본 규칙(DEFAULT_RULES)을 쓴다.
 
 import { KOTRA_PAGE_SIZE, type KotraNewsAdapter } from "../_adapters/kotra";
 import { KOTRA_MARKET_PAGE_SIZE, type KotraMarketAdapter } from "../_adapters/kotra-market";
@@ -17,7 +20,6 @@ import type { NewsDataAdapter } from "../_adapters/newsdata";
 import { judgeImportance, type Importance } from "./importance";
 import {
   DOMESTIC_CATEGORIES,
-  DOMESTIC_COMMON_EXCLUDE,
   DOMESTIC_DAYS,
   DOMESTIC_PRODUCT_COMMON_EXCLUDE,
   DOMESTIC_PRODUCT_CONTEXT_WORDS,
@@ -28,12 +30,13 @@ import {
   OVERSEAS_EXCLUDE_SOURCES,
   NON_NEWS_SOURCES,
   NON_NEWS_TITLE_PATTERNS,
-  OVERSEAS_EXCLUDE_WORDS,
   OVERSEAS_MAX_PAGES,
-  ACTIVE_PRODUCTS,
+  OVERSEAS_TRADE_TOPICS,
+  TRADE_CHEMICAL_WORDS,
   type DomesticCategory,
   type Product,
 } from "./keywords";
+import { DEFAULT_RULES, overseasQuery, type NewsRules } from "./rules";
 import { dedupeSimilar, seoulYmdDaysAgo } from "./text";
 
 /** 세 출처가 공통으로 쓰는 기사 모양 */
@@ -47,9 +50,11 @@ export type NewsArticle = {
   category?: string; // 국내: 무역 이슈 분류 이름(예: "공급 차질") 또는 품목 이름(예: "요소")
   product?: string; // 품목 한글 이름 (해외만. 예: "요소")
   industry?: string; // 산업 분류 (KOTRA 해외시장뉴스만. 예: "농림수산식품,화학")
+  topic?: string; // 무역 이슈 주제. KOTRA 정보 분류(예: "통상·규제") 또는 해외 뉴스 주제(예: "수출 통제")
   summary?: string; // 기사 요약. 비슷한 기사를 합칠 때만 쓰고, 저장하거나 화면에 보이지 않는다
   publishedAt: string; // ISO 문자열
   importance: Importance;
+  savedAt?: string; // DB 에 저장된 시각 (화면에서 "지난 방문 이후 새 기사"를 셀 때 쓴다)
 };
 
 /** 화면에 보이는 기사가 어디서 왔는지. sample: 가짜 기사, db: 예약 실행이 저장한 기사 */
@@ -77,10 +82,14 @@ function hasAny(text: string, words: string[]): boolean {
 }
 
 /** 국내 무역 이슈 분류의 제목 규칙에 맞는지 본다. */
-export function matchesDomesticCategory(title: string, cat: DomesticCategory): boolean {
+export function matchesDomesticCategory(
+  title: string,
+  cat: DomesticCategory,
+  commonExclude: string[] = DEFAULT_RULES.domesticExclude,
+): boolean {
   if (!hasAny(title, cat.mustInclude)) return false;
   if (cat.alsoInclude && !hasAny(title, cat.alsoInclude)) return false;
-  if (hasAny(title, cat.exclude) || hasAny(title, DOMESTIC_COMMON_EXCLUDE)) return false;
+  if (hasAny(title, cat.exclude) || hasAny(title, commonExclude)) return false;
   return true;
 }
 
@@ -92,19 +101,28 @@ export function matchesDomesticCategory(title: string, cat: DomesticCategory): b
  *   - 제외어가 제목에 있으면 뺀다
  * 요약은 고르는 데에만 쓰고 화면에는 보이지 않는다.
  */
-export function matchesDomesticProduct(title: string, description: string, product: Product): boolean {
-  const excludes = [...DOMESTIC_COMMON_EXCLUDE, ...DOMESTIC_PRODUCT_COMMON_EXCLUDE, ...(product.koExclude ?? [])];
+export function matchesDomesticProduct(
+  title: string,
+  description: string,
+  product: Product,
+  commonExclude: string[] = DEFAULT_RULES.domesticExclude,
+): boolean {
+  const excludes = [...commonExclude, ...DOMESTIC_PRODUCT_COMMON_EXCLUDE, ...(product.koExclude ?? [])];
   if (hasAny(title, excludes)) return false;
   if (hasAny(title, product.koTitleWords)) return true;
   return hasAny(description, product.koTitleWords) && !hasAny(description, excludes) && hasAny(title, DOMESTIC_PRODUCT_CONTEXT_WORDS);
 }
 
 /** 해외 기사의 제외 규칙(제목 제외어, 언론사 openPR)에 걸리는지 본다. */
-export function isExcludedOverseas(title: string, sourceName: string): boolean {
+export function isExcludedOverseas(
+  title: string,
+  sourceName: string,
+  excludeWords: string[] = DEFAULT_RULES.overseasExclude,
+): boolean {
   const t = title.toLowerCase();
   const s = sourceName.toLowerCase().replace(/\s+/g, "");
   return (
-    OVERSEAS_EXCLUDE_WORDS.some((w) => t.includes(w)) ||
+    excludeWords.some((w) => t.includes(w)) ||
     OVERSEAS_EXCLUDE_SOURCES.some((w) => s.includes(w)) ||
     isNotNews(title, sourceName)
   );
@@ -148,10 +166,7 @@ function hasWord(text: string, word: string, stem = false): boolean {
   return new RegExp(`(^|[^a-z])${escaped}${stem ? "" : "($|[^a-z])"}`).test(text);
 }
 
-/** NewsData 검색어: `"caustic soda" OR "sodium hydroxide"` 모양. (100자 제한) */
-export function overseasQuery(product: Product): string {
-  return product.enTerms.map((t) => (t.includes(" ") ? `"${t}"` : t)).join(" OR ");
-}
+export { overseasQuery };
 
 /** 네이버 검색어 여러 개를 차례로 불러, 규칙에 맞는 21일 안의 기사를 네이버가 준 순서대로 모은다. */
 async function searchNaverGroup(
@@ -159,6 +174,7 @@ async function searchNaverGroup(
   queries: string[],
   label: string,
   matches: (title: string, description: string) => boolean,
+  productWords: string[],
 ): Promise<NewsArticle[]> {
   const since = Date.now() - DOMESTIC_DAYS * DAY_MS;
   const found: NewsArticle[] = [];
@@ -176,7 +192,7 @@ async function searchNaverGroup(
         category: label,
         summary: it.description,
         publishedAt: it.publishedAt,
-        importance: judgeImportance(it.title),
+        importance: judgeImportance(it.title, productWords),
       });
     }
   }
@@ -187,16 +203,31 @@ async function searchNaverGroup(
  * 국내 뉴스 (네이버). 무역 이슈 4분류와 품목별 뉴스를 따로 모은다.
  * 네이버가 준 순서를 바꾸지 않고, 제목·언론사·날짜·링크만 남긴다. 번역·요약은 하지 않는다.
  */
-export async function fetchDomestic(naver: NaverNewsAdapter): Promise<{ issues: DomesticGroup[]; products: DomesticGroup[] }> {
+export async function fetchDomestic(
+  naver: NaverNewsAdapter,
+  rules: NewsRules = DEFAULT_RULES,
+): Promise<{ issues: DomesticGroup[]; products: DomesticGroup[] }> {
   const issues: DomesticGroup[] = [];
   for (const cat of DOMESTIC_CATEGORIES) {
-    const articles = await searchNaverGroup(naver, cat.queries, cat.label, (t) => matchesDomesticCategory(t, cat));
+    const articles = await searchNaverGroup(
+      naver,
+      cat.queries,
+      cat.label,
+      (t) => matchesDomesticCategory(t, cat, rules.domesticExclude),
+      rules.productWords,
+    );
     issues.push({ key: cat.key, label: cat.label, articles });
   }
 
   const products: DomesticGroup[] = [];
-  for (const p of ACTIVE_PRODUCTS) {
-    const articles = await searchNaverGroup(naver, p.koQueries, p.ko, (t, d) => matchesDomesticProduct(t, d, p));
+  for (const p of rules.activeProducts) {
+    const articles = await searchNaverGroup(
+      naver,
+      p.koQueries,
+      p.ko,
+      (t, d) => matchesDomesticProduct(t, d, p, rules.domesticExclude),
+      rules.productWords,
+    );
     products.push({ key: p.en, label: p.ko, articles });
   }
 
@@ -210,10 +241,11 @@ export async function fetchDomestic(naver: NaverNewsAdapter): Promise<{ issues: 
 export async function fetchOverseas(
   newsdata: NewsDataAdapter,
   warn: (message: string) => void = () => {},
+  rules: NewsRules = DEFAULT_RULES,
 ): Promise<NewsArticle[]> {
   const found: NewsArticle[] = [];
 
-  products: for (const product of ACTIVE_PRODUCTS) {
+  products: for (const product of rules.activeProducts) {
     const terms = product.enTerms.map((t) => t.toLowerCase());
     let page: string | undefined;
     for (let n = 0; n < OVERSEAS_MAX_PAGES; n++) {
@@ -226,7 +258,7 @@ export async function fetchOverseas(
         break products;
       }
       for (const it of result.items) {
-        if (!it.title || isExcludedOverseas(it.title, it.sourceName)) continue;
+        if (!it.title || isExcludedOverseas(it.title, it.sourceName, rules.overseasExclude)) continue;
         if (!isRelevantOverseas(it.title, it.description, terms)) continue;
         found.push({
           source: "newsdata",
@@ -236,7 +268,7 @@ export async function fetchOverseas(
           product: product.ko,
           summary: it.description,
           publishedAt: it.publishedAt,
-          importance: judgeImportance(it.title),
+          importance: judgeImportance(it.title, rules.productWords),
         });
       }
       page = result.nextPage;
@@ -248,11 +280,62 @@ export async function fetchOverseas(
 }
 
 /**
+ * 해외 무역 이슈 (NewsData.io). 주제마다 한 번씩 찾는다. (수출 통제, 반덤핑·관세, 해상 물류)
+ *   - 제목에 주제 말이 있어야 남긴다
+ *   - 수출 통제·반덤핑은 제목이나 요약에 화학·비료 관련 말이 있어야 남긴다
+ *   - 뉴스가 아닌 것(주식 자동 기사 등)과 생활 기사는 뺀다
+ * 하루 사용량이 끝나면 여기까지 받은 기사는 살리고 멈춘다.
+ */
+export async function fetchOverseasTrade(
+  newsdata: NewsDataAdapter,
+  warn: (message: string) => void = () => {},
+  rules: NewsRules = DEFAULT_RULES,
+): Promise<NewsArticle[]> {
+  const chemical = [...TRADE_CHEMICAL_WORDS, ...rules.activeProducts.flatMap((p) => p.enTerms)].map((w) => w.toLowerCase());
+  const found: NewsArticle[] = [];
+
+  for (const topic of OVERSEAS_TRADE_TOPICS) {
+    let result;
+    try {
+      result = await newsdata.search(topic.query);
+    } catch (e) {
+      warn(`무역 이슈 "${topic.label}"부터 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+      break;
+    }
+    for (const it of result.items) {
+      if (!it.title || isExcludedOverseas(it.title, it.sourceName, rules.overseasExclude)) continue;
+      const t = it.title.toLowerCase();
+      const all = `${t} ${it.description.toLowerCase()}`;
+      if (OVERSEAS_CONSUMER_WORDS.some((w) => hasWord(all, w))) continue;
+      if (!topic.titleWords.some((w) => hasWord(t, w, true))) continue;
+      if (topic.needChemical && !chemical.some((w) => hasWord(all, w, true))) continue;
+      found.push({
+        source: "newsdata",
+        title: it.title,
+        url: it.link,
+        press: it.sourceName,
+        category: topic.label,
+        topic: topic.label,
+        summary: it.description,
+        publishedAt: it.publishedAt,
+        importance: judgeImportance(it.title, rules.productWords),
+      });
+    }
+  }
+
+  return dedupeByTitle(found).sort(byNewest);
+}
+
+/**
  * KOTRA 소식. 두 가지를 합친다.
  *   1) 해외시장뉴스: 중국·인도·베트남·미국 각각 최근 30일 기사 (나라·기간으로 검색)
  *   2) 단신속보뉴스: 최신순으로 받아 최근 30일 안의 같은 나라 소식
  */
-export async function fetchKotra(market: KotraMarketAdapter, short: KotraNewsAdapter): Promise<NewsArticle[]> {
+export async function fetchKotra(
+  market: KotraMarketAdapter,
+  short: KotraNewsAdapter,
+  rules: NewsRules = DEFAULT_RULES,
+): Promise<NewsArticle[]> {
   const since = Date.now() - KOTRA_DAYS * DAY_MS;
   const fromYmd = seoulYmdDaysAgo(KOTRA_DAYS);
   const toYmd = seoulYmdDaysAgo(0);
@@ -270,8 +353,9 @@ export async function fetchKotra(market: KotraMarketAdapter, short: KotraNewsAda
           press: "KOTRA 해외시장뉴스",
           country: it.country || country,
           industry: it.industry,
+          topic: it.infoType,
           publishedAt: it.publishedAt,
-          importance: judgeImportance(it.title),
+          importance: judgeImportance(it.title, rules.productWords),
         });
       }
       if (page.items.length < KOTRA_MARKET_PAGE_SIZE || pageNo * KOTRA_MARKET_PAGE_SIZE >= page.totalCount) break;
@@ -295,7 +379,7 @@ export async function fetchKotra(market: KotraMarketAdapter, short: KotraNewsAda
         press: "KOTRA 단신속보",
         country: it.country,
         publishedAt: it.publishedAt,
-        importance: judgeImportance(it.title),
+        importance: judgeImportance(it.title, rules.productWords),
       });
     }
     // 30일보다 오래된 소식까지 왔거나 다 받았으면 다음 쪽은 부르지 않는다.

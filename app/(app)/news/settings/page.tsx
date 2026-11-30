@@ -1,73 +1,96 @@
 // 이 파일은 "품목·키워드" 화면(/news/settings) 역할을 한다.
-// 뉴스를 어떤 품목·검색어·제외어로 모으는지 한눈에 보여 준다. 지금은 보기 전용이다.
-// 바꾸려면 개발 담당자가 app/(app)/news/_lib/keywords.ts 를 고친다. (화면에서 고치는 기능은 다음 단계)
+// 뉴스를 어떤 품목·검색어·제외어로 모으는지 보여 주고, 직원이 코드를 고치지 않고 바꿀 수 있게 한다.
+//   - 품목: 켜고 끄기, 해외·국내 검색어와 국내 제외어 더하기
+//   - 공통 제외어: 국내 / 해외 모든 기사에 적용
+//   - 숨긴 기사: 뉴스 화면에서 숨긴 기사 되돌리기
+//   - 국내·해외 무역 이슈와 KOTRA 규칙은 보기 전용 (바꾸려면 개발 담당자가 keywords.ts 를 고친다)
+// 바꾼 내용은 DB 설정 표에 저장되고 다음 수집부터 적용된다.
 
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { ExcludeWordsEditor, HiddenArticlesList, ProductsEditor } from "../_components/settings-editor";
 import {
   DOMESTIC_CATEGORIES,
-  DOMESTIC_COMMON_EXCLUDE,
   DOMESTIC_DAYS,
   KOTRA_COUNTRIES,
   KOTRA_DAYS,
-  OVERSEAS_EXCLUDE_WORDS,
-  PRODUCTS,
+  KOTRA_TRADE_INFO_TYPES,
+  OVERSEAS_TRADE_TOPICS,
 } from "../_lib/keywords";
+import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
+import { listHiddenArticles, loadExtraExcludes, loadOverrides, loadRules, type HiddenArticle } from "../_lib/settings-store";
 
 export default function NewsSettingsPage() {
   return (
     <>
-      <PageHead title="품목·키워드" note="보기 전용 · 바꾸려면 개발 담당자에게 요청" />
-      <Suspense>
+      <PageHead title="품목·키워드" note="바꾼 내용은 다음 수집부터 적용됩니다" />
+      <Suspense
+        fallback={
+          <Panel>
+            <p className="py-10 text-center text-muted">설정을 불러오는 중입니다…</p>
+          </Panel>
+        }
+      >
         <Screen />
       </Suspense>
     </>
   );
 }
 
+/** 설정 표를 못 읽어도(아직 반영 전 등) 화면은 열리게 한다. */
+async function safe<T>(load: () => Promise<T>, fallback: T): Promise<{ value: T; failed: boolean }> {
+  try {
+    return { value: await load(), failed: false };
+  } catch (e) {
+    console.warn("[news] 설정 읽기 실패:", e instanceof Error ? e.message : e);
+    return { value: fallback, failed: true };
+  }
+}
+
 async function Screen() {
   await requireAllowedUser();
-  const active = PRODUCTS.filter((p) => p.enabled).length;
+  const [overrides, extras, hidden, rules] = await Promise.all([
+    safe<ProductOverride[]>(loadOverrides, []),
+    safe<ExtraExcludeWord[]>(loadExtraExcludes, []),
+    safe<HiddenArticle[]>(listHiddenArticles, []),
+    loadRules(),
+  ]);
+  const settingsBroken = overrides.failed || extras.failed || hidden.failed;
 
   return (
     <>
+      {settingsBroken && (
+        <p className="mb-4 rounded-md border border-[#f0b4b4] bg-[#fdeeee] px-3 py-2 text-[14px] text-[#8a1f1f]">
+          설정 표를 읽지 못했습니다. 기본 규칙으로 수집하고, 화면에서 바꾼 내용은 저장되지 않을 수 있습니다. 병합 담당자에게 DB 반영을 확인해 주세요.
+        </p>
+      )}
+
       <Panel>
-        <SectionTitle title="품목" note={`전체 ${PRODUCTS.length}종 · 사용 ${active}종 · 꺼 둔 품목은 수집하지 않음`} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-[13px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[12px] text-muted">
-                <th className="py-2 pr-3 font-semibold">품목</th>
-                <th className="py-2 pr-3 font-semibold">사용</th>
-                <th className="py-2 pr-3 font-semibold">해외 검색어 (영어)</th>
-                <th className="py-2 pr-3 font-semibold">국내 검색어 (네이버)</th>
-                <th className="py-2 font-semibold">국내 제외어</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PRODUCTS.map((p) => (
-                <tr key={p.ko} className={`border-b border-line-soft align-top ${p.enabled ? "" : "text-faint"}`}>
-                  <td className="py-2 pr-3 font-semibold whitespace-nowrap text-ink">{p.ko}</td>
-                  <td className="py-2 pr-3 whitespace-nowrap">
-                    {p.enabled ? (
-                      <span className="rounded bg-[#eaf5ee] px-1.5 py-px text-[11.5px] font-bold text-[#1f7a43]">사용</span>
-                    ) : (
-                      <span className="rounded bg-canvas px-1.5 py-px text-[11.5px] font-bold text-faint">꺼 둠</span>
-                    )}
-                  </td>
-                  <td className="py-2 pr-3">{p.enTerms.join(", ")}</td>
-                  <td className="py-2 pr-3">{p.koQueries.join(", ")}</td>
-                  <td className="py-2 text-muted">{p.koExclude?.join(", ") ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SectionTitle
+          title="품목"
+          note={`전체 ${rules.products.length}종 · 사용 ${rules.activeProducts.length}종 · 꺼 둔 품목은 수집하지 않고 뉴스 화면에도 보이지 않음`}
+        />
+        <p className="mb-3 text-[13.5px] text-muted">
+          회색 꼬리표는 기본값이라 지울 수 없고, 파란 꼬리표는 화면에서 더한 것이라 ×로 뺄 수 있습니다. ‘편집’을 눌러 검색어·제외어를 더하세요.
+        </p>
+        <ProductsEditor overrides={overrides.value} />
       </Panel>
 
       <Panel>
-        <SectionTitle title="국내 무역 이슈 (네이버)" note={`최근 ${DOMESTIC_DAYS}일`} />
+        <SectionTitle title="공통 제외어" note="모든 기사에 적용" />
+        <ExcludeWordsEditor extras={extras.value} />
+      </Panel>
+
+      <div id="hidden" className="scroll-mt-20">
+        <Panel>
+          <SectionTitle title="숨긴 기사" note={`${hidden.value.length}건 · 뉴스 화면에 보이지 않음`} />
+          <HiddenArticlesList hidden={hidden.value} />
+        </Panel>
+      </div>
+
+      <Panel>
+        <SectionTitle title="국내 무역 이슈 (네이버)" note={`최근 ${DOMESTIC_DAYS}일 · 보기 전용`} />
         <div className="grid gap-3 md:grid-cols-2">
           {DOMESTIC_CATEGORIES.map((c) => (
             <div key={c.key} className="rounded-lg border border-line-soft px-3 py-2.5">
@@ -79,14 +102,16 @@ async function Screen() {
             </div>
           ))}
         </div>
-        <p className="mt-3 text-[12.5px] text-muted">모든 국내 기사 공통 제외어: {DOMESTIC_COMMON_EXCLUDE.join(", ")}</p>
       </Panel>
 
       <Panel>
-        <SectionTitle title="해외 · KOTRA" />
-        <Row label="해외 제목 제외어" value={OVERSEAS_EXCLUDE_WORDS.join(", ")} />
-        <Row label="해외 뉴스가 아닌 것" value="학술지 논문, 주식 매매 자동 기사, 쇼핑 할인 글은 빼고 수집" />
+        <SectionTitle title="해외 무역 이슈 · KOTRA" note="보기 전용" />
         <Row label="KOTRA 나라" value={`${KOTRA_COUNTRIES.join(", ")} (최근 ${KOTRA_DAYS}일)`} />
+        <Row label="KOTRA 무역 이슈 정보 분류" value={KOTRA_TRADE_INFO_TYPES.join(", ")} />
+        {OVERSEAS_TRADE_TOPICS.map((t) => (
+          <Row key={t.label} label={`해외 뉴스 · ${t.label}`} value={`검색어 ${t.query}${t.needChemical ? " · 화학·비료 관련 기사만" : ""}`} />
+        ))}
+        <Row label="해외 뉴스가 아닌 것" value="학술지 논문, 주식 매매 자동 기사, 쇼핑 할인 글은 빼고 수집" />
       </Panel>
     </>
   );
@@ -95,15 +120,15 @@ async function Screen() {
 function SectionTitle({ title, note }: { title: string; note?: string }) {
   return (
     <div className="mb-3 flex flex-wrap items-baseline gap-2">
-      <h2 className="text-[16px] font-bold text-ink">{title}</h2>
-      {note && <span className="text-[12.5px] text-faint">{note}</span>}
+      <h2 className="text-[17px] font-bold text-ink">{title}</h2>
+      {note && <span className="text-[13.5px] text-faint">{note}</span>}
     </div>
   );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <p className="text-[12.5px] leading-[1.6]">
+    <p className="text-[13.5px] leading-[1.6]">
       <span className="font-semibold text-muted">{label}: </span>
       <span className="text-ink">{value}</span>
     </p>

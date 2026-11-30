@@ -6,6 +6,7 @@
 
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { friendlyError } from "./messages";
 import { runNewsCollection } from "./run-collection";
 
 const COOLDOWN_MINUTES = 10;
@@ -32,14 +33,6 @@ async function minutesUntilAllowed(): Promise<number> {
   if (error || !data?.length) return 0; // 기록을 못 읽었다고 수집을 막지는 않는다
   const allowedAt = new Date(data[0].started_at as string).getTime() + COOLDOWN_MINUTES * 60 * 1000;
   return Math.max(1, Math.ceil((allowedAt - Date.now()) / 60000));
-}
-
-/** 자주 나오는 오류를 알기 쉬운 말로 바꾼다. (자세한 원문은 collection_runs 표에 남아 있다) */
-function friendlyError(message: string): string {
-  if (/exceeded your assigned API credits|응답 429/.test(message)) {
-    return "오늘 NewsData 무료 사용량(하루 200회)을 다 써서, 남은 품목은 내일 다시 수집됩니다";
-  }
-  return message;
 }
 
 export async function collectNewsNow(): Promise<CollectNowResult> {

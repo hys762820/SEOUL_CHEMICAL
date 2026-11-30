@@ -36,6 +36,7 @@ type ArticleRow = {
   country: string | null;
   published_at: string | null;
   importance: Importance;
+  topic: string; // 무역 이슈 주제 ('' 이면 없음)
   translated_title: string | null;
   fetched_at: string;
 };
@@ -53,6 +54,7 @@ function toRow(a: NewsArticle, fetchedAt: string) {
     country: a.country ?? null,
     published_at: a.publishedAt || null,
     importance: a.importance,
+    topic: a.topic ?? "",
     translated_title: null,
     fetched_at: fetchedAt,
   };
@@ -67,12 +69,15 @@ function fromRow(r: ArticleRow): NewsArticle {
     press: r.publisher ?? "",
     country: r.country ?? undefined,
     category: r.source === "naver" ? r.category || undefined : undefined,
+    // 해외 기사는 품목 검색으로 찾은 것(category = 품목)과 무역 이슈 주제로 찾은 것(topic 이 있음)이 있다.
     // 예전에는 해외 품목을 영어 이름(urea)으로 저장했으므로 한글 이름으로 바꿔 보여 준다.
-    product: r.source === "newsdata" && r.category ? productKoName(r.category) : undefined,
+    product: r.source === "newsdata" && r.category && !r.topic ? productKoName(r.category) : undefined,
+    topic: r.topic || undefined,
     industry: r.source === "kotra" ? r.category || undefined : undefined,
     titleKo: r.source === "newsdata" ? (r.translated_title ?? undefined) : undefined,
     publishedAt: r.published_at ?? "",
     importance: r.importance,
+    savedAt: r.fetched_at,
   };
 }
 
@@ -103,6 +108,22 @@ ${r.category}`;
     .upsert(rows, { onConflict: "link,category", ignoreDuplicates: true })
     .select("id");
   if (error) throw new Error(`기사 저장 실패: ${error.message}`);
+  return data?.length ?? 0;
+}
+
+/** 해외·KOTRA 기사를 DB에 남겨 두는 일수. 이보다 오래 저장된 기사는 지운다. (Supabase 무료 용량을 지키기 위해) */
+export const OTHER_RETENTION_DAYS = 90;
+
+/** 저장한 지 90일이 지난 해외(NewsData)·KOTRA 기사를 지우고, 지운 건수를 돌려준다. */
+export async function deleteOldArticles(source: "newsdata" | "kotra"): Promise<number> {
+  const cutoff = new Date(Date.now() - OTHER_RETENTION_DAYS * DAY_MS).toISOString();
+  const { data, error } = await createSupabaseAdminClient()
+    .from(TABLE)
+    .delete()
+    .eq("source", source)
+    .lt("fetched_at", cutoff)
+    .select("id");
+  if (error) throw new Error(`${OTHER_RETENTION_DAYS}일 지난 기사 삭제 실패: ${error.message}`);
   return data?.length ?? 0;
 }
 

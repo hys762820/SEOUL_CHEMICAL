@@ -1,9 +1,13 @@
 // 이 파일은 기사 중요도 판단 역할을 한다.
-// 제목에 정해 둔 단어가 있는지만 보고 "긴급", "주의", "일반" 중 하나를 붙인다. AI는 쓰지 않는다.
+// 제목에 정해 둔 단어가 있는지와, 회사 품목이 나오는지를 함께 보고 "긴급", "주의", "일반" 중 하나를 붙인다. AI는 쓰지 않는다.
+//   - 긴급: 회사 품목 + 긴급 단어 (예: "중국, 요소 수출 통제", "India anti-dumping duty on caustic soda")
+//   - 주의: 긴급 단어만 있거나 (예: "중국산 PVC 반덤핑"), 회사 품목 + 주의 단어 (예: "염화칼슘 가격 상승")
+//   - 일반: 그 밖
+// 품목 목록을 넘기지 않으면(빈 목록) 예전처럼 단어만 본다: 긴급 단어 → 긴급, 주의 단어 → 주의.
 
 export type Importance = "긴급" | "주의" | "일반";
 
-/** 제목에 이 중 하나가 있으면 "긴급" */
+/** 제목에 이 중 하나가 있으면 "긴급" 후보 */
 export const URGENT_WORDS = [
   "금지",
   "통제",
@@ -21,7 +25,7 @@ export const URGENT_WORDS = [
   "export restriction",
 ];
 
-/** 제목에 이 중 하나가 있으면 "주의" (긴급 단어가 없을 때) */
+/** 제목에 이 중 하나가 있으면 "주의" 후보 */
 export const CAUTION_WORDS = [
   "급등",
   "폭등",
@@ -38,10 +42,35 @@ export const CAUTION_WORDS = [
   "price hike",
 ];
 
-/** 제목을 보고 중요도를 정한다. 영어는 대소문자를 가리지 않는다. 긴급 단어를 먼저 본다. */
-export function judgeImportance(title: string): Importance {
+/**
+ * 말이 제목에 있는지 본다. 영어는 낱말 단위로만 본다 ("ban" 이 "urban" 에 걸리지 않게, "curb" 는 curbs 도 됨).
+ * 한국어는 글자가 들어 있으면 된다.
+ */
+export function titleHas(titleLower: string, word: string): boolean {
+  const w = word.toLowerCase();
+  if (/^[a-z0-9][a-z0-9 \-]*$/.test(w)) {
+    const escaped = w.replace(/[-]/g, "\\-");
+    return new RegExp(`(^|[^a-z0-9])${escaped}`).test(titleLower);
+  }
+  return titleLower.includes(w);
+}
+
+/** 제목에서 중요도를 정한 말(긴급 단어 먼저, 없으면 주의 단어)을 찾는다. 화면에 "선정 이유"로 보여 준다. */
+export function importanceReason(title: string): string | undefined {
   const t = title.toLowerCase();
-  if (URGENT_WORDS.some((w) => t.includes(w.toLowerCase()))) return "긴급";
-  if (CAUTION_WORDS.some((w) => t.includes(w.toLowerCase()))) return "주의";
+  return URGENT_WORDS.find((w) => titleHas(t, w)) ?? CAUTION_WORDS.find((w) => titleHas(t, w));
+}
+
+/** 제목을 보고 중요도를 정한다. productWords 는 회사 품목 이름들(한국어·영어). */
+export function judgeImportance(title: string, productWords: string[] = []): Importance {
+  const t = title.toLowerCase();
+  const urgent = URGENT_WORDS.some((w) => titleHas(t, w));
+  const caution = CAUTION_WORDS.some((w) => titleHas(t, w));
+
+  if (productWords.length === 0) return urgent ? "긴급" : caution ? "주의" : "일반";
+
+  const aboutProduct = productWords.some((w) => titleHas(t, w));
+  if (urgent && aboutProduct) return "긴급";
+  if (urgent || (caution && aboutProduct)) return "주의";
   return "일반";
 }

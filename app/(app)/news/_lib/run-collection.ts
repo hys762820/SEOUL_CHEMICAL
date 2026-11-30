@@ -1,6 +1,6 @@
 // 이 파일은 뉴스 수집 한 번 돌리기 역할을 한다. (매일 아침 예약 실행이 부른다)
 // 세 출처를 차례로 받아 news_articles 표에 저장하고, 결과를 collection_runs 표에 출처마다 한 줄씩 남긴다.
-//   - 네이버: 저장한 지 21일이 지난 기사를 먼저 지운다. (네이버 약관: 서버 보관 최대 21일)
+//   - 오래된 기사를 먼저 지운다: 네이버는 저장 후 21일(네이버 약관: 서버 보관 최대 21일), 해외·KOTRA는 90일(무료 용량 지키기).
 //   - API 키가 없어 샘플(가짜 기사)로 동작하는 출처는 저장하지 않는다. 가짜 기사가 DB에 섞이지 않게 하기 위해서다.
 //   - 해외(NewsData) 기사는 저장한 뒤 아직 번역이 없는 제목을 Claude API 로 한국어로 바꿔 저장한다.
 //     번역이 실패해도 기사 저장은 그대로 두고, 다음 실행 때 다시 번역한다.
@@ -13,11 +13,14 @@ import { getKotraMarketAdapter } from "../_adapters/kotra-market";
 import { getNaverNewsAdapter } from "../_adapters/naver-news";
 import { getNewsDataAdapter } from "../_adapters/newsdata";
 import { getTitleTranslator } from "../_adapters/translator";
-import { fetchDomestic, fetchKotra, fetchOverseas, type NewsArticle } from "./collect";
+import { fetchDomestic, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
+import { loadRules } from "./settings-store";
 import {
   deleteOldNaverArticles,
   listUntranslatedOverseas,
   NAVER_RETENTION_DAYS,
+  OTHER_RETENTION_DAYS,
+  deleteOldArticles,
   saveArticles,
   saveTranslations,
 } from "./store";
@@ -28,7 +31,7 @@ export type SourceRunResult = {
   mode: "sample" | "real";
   fetched: number; // 받아서 거른 뒤 남은 기사 수
   saved: number; // 새로 저장한 기사 수 (이미 있던 주소는 빠짐)
-  deleted?: number; // 지운 기사 수 (네이버만)
+  deleted?: number; // 오래되어 지운 기사 수 (네이버 21일, 해외·KOTRA 90일)
   translated?: number; // 번역 제목을 채운 기사 수 (해외만)
   translateError?: string; // 번역 실패 내용 (기사 저장 성공 여부와 따로 본다)
   error?: string;
@@ -41,6 +44,8 @@ type Step = {
   fetch: (warn: (message: string) => void) => Promise<NewsArticle[]>;
   /** 저장 전에 할 일. 네이버의 21일 지난 기사 지우기. 지운 건수를 돌려준다. */
   before?: () => Promise<number>;
+  /** 지운 기사를 기록에 적을 때 쓰는 말. 예: "21일 지난 네이버 기사" */
+  deletedLabel?: string;
   /** 저장 뒤에 할 일. 해외 기사 제목 번역. 번역한 건수를 돌려준다. */
   after?: () => Promise<number>;
 };
@@ -86,7 +91,7 @@ async function runStep(step: Step, fetchedAt: string): Promise<SourceRunResult> 
   const notes = [
     step.mode === "sample" ? "API 키 없음: 샘플 구현이라 저장하지 않음" : `가져온 ${result.fetched}건, 새로 저장 ${result.saved}건`,
   ];
-  if (result.deleted !== undefined) notes.push(`${NAVER_RETENTION_DAYS}일 지난 네이버 기사 ${result.deleted}건 삭제`);
+  if (result.deleted !== undefined) notes.push(`${step.deletedLabel ?? "오래된 기사"} ${result.deleted}건 삭제`);
   if (result.translated !== undefined) notes.push(`제목 번역 ${result.translated}건`);
   if (result.translateError) notes.push(`번역 실패: ${result.translateError}`);
 
@@ -122,6 +127,8 @@ async function translateOverseasTitles(): Promise<number> {
 export async function runNewsCollection(): Promise<SourceRunResult[]> {
   // 한 번의 실행에서 저장한 기사는 같은 저장 시각을 갖는다. 화면은 이 값으로 최근 묶음을 먼저 보여 준다.
   const fetchedAt = new Date().toISOString();
+  // 기본 규칙에 직원이 "품목·키워드" 화면에서 바꾼 것(켜고 끈 품목, 더한 검색어·제외어)을 더한다.
+  const rules = await loadRules();
 
   const naver = getNaverNewsAdapter();
   const newsdata = getNewsDataAdapter();
@@ -134,18 +141,40 @@ export async function runNewsCollection(): Promise<SourceRunResult[]> {
       mode: naver.mode,
       // 무역 이슈 → 품목 순서로, 각 묶음 안에서는 네이버가 준 순서대로 이어 붙여 저장한다.
       fetch: async () => {
-        const { issues, products } = await fetchDomestic(naver);
+        const { issues, products } = await fetchDomestic(naver, rules);
         return [...issues, ...products].flatMap((g) => g.articles);
       },
       before: deleteOldNaverArticles,
+      deletedLabel: `${NAVER_RETENTION_DAYS}일 지난 네이버 기사`,
     },
     {
       source: "news-newsdata",
       mode: newsdata.mode,
-      fetch: (warn) => fetchOverseas(newsdata, warn),
+      // 품목 검색 다음에 무역 이슈 주제 검색. (하루 사용량이 끝나면 받은 만큼만 저장)
+      fetch: async (warn) => {
+        let stopped = false;
+        const products = await fetchOverseas(
+          newsdata,
+          (m) => {
+            stopped = true;
+            warn(m);
+          },
+          rules,
+        );
+        const trade = stopped ? [] : await fetchOverseasTrade(newsdata, warn, rules);
+        return [...products, ...trade];
+      },
       after: translateOverseasTitles,
+      before: () => deleteOldArticles("newsdata"),
+      deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 해외 기사`,
     },
-    { source: "news-kotra", mode: kotraMarket.mode, fetch: () => fetchKotra(kotraMarket, kotra) },
+    {
+      source: "news-kotra",
+      mode: kotraMarket.mode,
+      fetch: () => fetchKotra(kotraMarket, kotra, rules),
+      before: () => deleteOldArticles("kotra"),
+      deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 KOTRA 기사`,
+    },
   ];
 
   const results: SourceRunResult[] = [];

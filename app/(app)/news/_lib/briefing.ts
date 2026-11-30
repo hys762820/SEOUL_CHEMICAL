@@ -1,0 +1,41 @@
+// 이 파일은 오늘의 브리핑 "꼭 볼 기사" 고르기 역할을 한다.
+// 화면(news-overview.tsx)과 자동 테스트가 함께 쓴다. DB를 읽지 않는 순수한 계산만 있다.
+//   1) 긴급·주의 기사 중에서 (일반 기사는 넣지 않음)
+//   2) 제목에 회사 품목 이름이나 화학·원료·비료 같은 관련 말이 있는 것만 (회사 업무와 먼 기사 빼기)
+//   3) 기고·칼럼 같은 의견 글은 빼고
+//   4) 긴급 먼저, 같은 중요도는 최신순, 비슷한 기사는 하나만, 칸마다 4건까지
+
+import type { NewsArticle } from "./collect";
+import { titleHas } from "./importance";
+import { BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS } from "./keywords";
+import { dedupeSimilar } from "./text";
+
+/** 칸마다 보여 줄 꼭 볼 기사 수 */
+export const BRIEF_LIMIT = 4;
+
+/** 제목(해외는 번역 제목도)에 회사 품목이나 화학·원료 관련 말이 있는지 */
+export function isRelated(a: NewsArticle, productWords: string[]): boolean {
+  const titles = [a.title, a.titleKo ?? ""].map((t) => t.toLowerCase());
+  return [...productWords, ...BRIEFING_RELATED_WORDS].some((w) => titles.some((t) => titleHas(t, w)));
+}
+
+/** 기고·칼럼 같은 의견 글인지 */
+export function isOpinion(a: NewsArticle): boolean {
+  return BRIEFING_OPINION_WORDS.some((w) => a.title.includes(w));
+}
+
+/**
+ * 꼭 볼 기사: 긴급·주의 중 회사 품목·화학 관련이고 의견 글이 아닌 것.
+ * 긴급 먼저, 같은 중요도는 최신순. 비슷한 기사는 하나만. 칸마다 4건까지.
+ */
+export function pickImportant(articles: NewsArticle[], productWords: string[]): NewsArticle[] {
+  const rank = { 긴급: 0, 주의: 1, 일반: 2 } as const;
+  const seen = new Set<string>();
+  const unique = articles.filter((a) => (seen.has(a.url) ? false : (seen.add(a.url), true)));
+  return dedupeSimilar(
+    unique
+      .filter((a) => a.importance !== "일반" && isRelated(a, productWords) && !isOpinion(a))
+      .sort((a, b) => rank[a.importance] - rank[b.importance] || b.publishedAt.localeCompare(a.publishedAt)),
+  ).slice(0, BRIEF_LIMIT);
+}
+

@@ -1,0 +1,143 @@
+// 이 파일은 뉴스 설정 표 읽고 쓰기 역할을 한다. (서버 전용)
+//   - news_product_overrides: 품목 켜고 끄기, 품목별로 더한 검색어·제외어
+//   - news_exclude_words: 모든 기사에 공통으로 더한 제외어 (국내 / 해외)
+//   - news_hidden_articles: 직원이 숨긴 기사
+// 표를 못 읽으면(아직 반영 전 등) 기본 규칙으로 동작하고, 화면은 그대로 열린다.
+
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { buildRules, DEFAULT_RULES, type ExtraExcludeWord, type NewsRules, type ProductOverride } from "./rules";
+
+const OVERRIDES = "news_product_overrides";
+const EXCLUDES = "news_exclude_words";
+const HIDDEN = "news_hidden_articles";
+
+/** 품목 설정에서 더할 수 있는 말의 종류 */
+export type ProductTermKind = "extraEnTerms" | "extraKoQueries" | "extraKoExclude";
+
+type OverrideRow = {
+  product: string;
+  enabled: boolean | null;
+  extra_en_terms: string[] | null;
+  extra_ko_queries: string[] | null;
+  extra_ko_exclude: string[] | null;
+};
+
+function toOverride(r: OverrideRow): ProductOverride {
+  return {
+    product: r.product,
+    enabled: r.enabled,
+    extraEnTerms: r.extra_en_terms ?? [],
+    extraKoQueries: r.extra_ko_queries ?? [],
+    extraKoExclude: r.extra_ko_exclude ?? [],
+  };
+}
+
+export async function loadOverrides(): Promise<ProductOverride[]> {
+  const { data, error } = await createSupabaseAdminClient().from(OVERRIDES).select("*");
+  if (error) throw new Error(`품목 설정 읽기 실패: ${error.message}`);
+  return ((data ?? []) as OverrideRow[]).map(toOverride);
+}
+
+export async function loadExtraExcludes(): Promise<ExtraExcludeWord[]> {
+  const { data, error } = await createSupabaseAdminClient().from(EXCLUDES).select("id, scope, word").order("id");
+  if (error) throw new Error(`제외어 읽기 실패: ${error.message}`);
+  return (data ?? []) as ExtraExcludeWord[];
+}
+
+/** 실제로 쓸 규칙 (기본 + 화면 설정). 설정 표를 못 읽으면 기본 규칙. */
+export async function loadRules(): Promise<NewsRules> {
+  try {
+    const [overrides, extras] = await Promise.all([loadOverrides(), loadExtraExcludes()]);
+    return buildRules(overrides, extras);
+  } catch (e) {
+    console.warn("[news] 설정을 읽지 못해 기본 규칙을 씁니다:", e instanceof Error ? e.message : e);
+    return DEFAULT_RULES;
+  }
+}
+
+/** 품목 한 줄을 읽어 고친 뒤 저장한다. */
+async function updateOverride(product: string, by: string, change: (o: ProductOverride) => ProductOverride) {
+  const supabase = createSupabaseAdminClient();
+  const { data, error } = await supabase.from(OVERRIDES).select("*").eq("product", product).maybeSingle();
+  if (error) throw new Error(`품목 설정 읽기 실패: ${error.message}`);
+  const current: ProductOverride = data
+    ? toOverride(data as OverrideRow)
+    : { product, enabled: null, extraEnTerms: [], extraKoQueries: [], extraKoExclude: [] };
+  const next = change(current);
+  const { error: saveError } = await supabase.from(OVERRIDES).upsert({
+    product,
+    enabled: next.enabled,
+    extra_en_terms: next.extraEnTerms,
+    extra_ko_queries: next.extraKoQueries,
+    extra_ko_exclude: next.extraKoExclude,
+    updated_at: new Date().toISOString(),
+    updated_by: by,
+  });
+  if (saveError) throw new Error(`품목 설정 저장 실패: ${saveError.message}`);
+}
+
+export async function setProductEnabled(product: string, enabled: boolean, by: string) {
+  await updateOverride(product, by, (o) => ({ ...o, enabled }));
+}
+
+export async function addProductTerm(product: string, kind: ProductTermKind, value: string, by: string) {
+  await updateOverride(product, by, (o) => ({ ...o, [kind]: [...new Set([...o[kind], value])] }));
+}
+
+export async function removeProductTerm(product: string, kind: ProductTermKind, value: string, by: string) {
+  await updateOverride(product, by, (o) => ({ ...o, [kind]: o[kind].filter((v) => v !== value) }));
+}
+
+
+export async function addExcludeWord(scope: "domestic" | "overseas", word: string, by: string) {
+  const { error } = await createSupabaseAdminClient()
+    .from(EXCLUDES)
+    .upsert({ scope, word, created_by: by }, { onConflict: "scope,word", ignoreDuplicates: true });
+  if (error) throw new Error(`제외어 저장 실패: ${error.message}`);
+}
+
+export async function removeExcludeWord(id: number) {
+  const { error } = await createSupabaseAdminClient().from(EXCLUDES).delete().eq("id", id);
+  if (error) throw new Error(`제외어 삭제 실패: ${error.message}`);
+}
+
+// ───────── 숨긴 기사 ─────────
+
+export type HiddenArticle = { link: string; title: string; hiddenAt: string; hiddenBy: string | null };
+
+export async function listHiddenArticles(): Promise<HiddenArticle[]> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from(HIDDEN)
+    .select("link, title, hidden_at, hidden_by")
+    .order("hidden_at", { ascending: false })
+    .limit(500);
+  if (error) throw new Error(`숨긴 기사 읽기 실패: ${error.message}`);
+  return (data ?? []).map((r) => ({
+    link: r.link as string,
+    title: r.title as string,
+    hiddenAt: r.hidden_at as string,
+    hiddenBy: (r.hidden_by as string | null) ?? null,
+  }));
+}
+
+/** 숨긴 기사 주소 모음. 못 읽으면 빈 모음 (숨김 없이 보여 준다). */
+export async function hiddenLinks(): Promise<Set<string>> {
+  try {
+    return new Set((await listHiddenArticles()).map((h) => h.link));
+  } catch (e) {
+    console.warn("[news] 숨긴 기사를 읽지 못했습니다:", e instanceof Error ? e.message : e);
+    return new Set();
+  }
+}
+
+export async function hideArticle(link: string, title: string, by: string) {
+  const { error } = await createSupabaseAdminClient()
+    .from(HIDDEN)
+    .upsert({ link, title, hidden_by: by, hidden_at: new Date().toISOString() });
+  if (error) throw new Error(`기사 숨기기 실패: ${error.message}`);
+}
+
+export async function unhideArticle(link: string) {
+  const { error } = await createSupabaseAdminClient().from(HIDDEN).delete().eq("link", link);
+  if (error) throw new Error(`숨김 되돌리기 실패: ${error.message}`);
+}

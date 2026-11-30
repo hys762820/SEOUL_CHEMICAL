@@ -4,17 +4,23 @@
 // 위쪽 탭 세 개로 나눠 보여 준다.
 //   - 품목 뉴스: 품목 버튼으로 고른 품목의 국내(네이버)·해외(NewsData) 뉴스를 나란히
 //   - 국내 무역 이슈: 네이버 기사 4분류 (수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관)
+//   - 해외 무역 이슈: KOTRA 통상·규제·경제·무역 소식 | 해외 뉴스 주제(수출 통제·반덤핑·관세·해상 물류)를 나란히
 //   - KOTRA 소식: 중국·인도·베트남·미국 해외시장뉴스와 단신속보
 // 버튼과 검색칸은 DB나 외부 API를 다시 부르지 않고, 이미 받은 기사 안에서만 거른다.
 // 세 출처는 서로 다른 칸에 따로 보여 주고 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
+// 맨 위에는 수집 상태와 오늘의 브리핑(news-overview.tsx)을 보여 준다.
+// 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { collectNewsNow, type CollectNowResult } from "../_lib/actions";
+import { hideArticleAction } from "../_lib/settings-actions";
+import type { CollectionStatus } from "../_lib/screen-data";
+import { Briefing, CollectionStatusBar } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import type { Importance } from "../_lib/importance";
-import { ACTIVE_PRODUCTS, KOTRA_COUNTRIES } from "../_lib/keywords";
+import { KOTRA_COUNTRIES, KOTRA_TRADE_INFO_TYPES, OVERSEAS_TRADE_TOPICS } from "../_lib/keywords";
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime } from "../_lib/text";
 
 type Props = {
@@ -23,17 +29,43 @@ type Props = {
   kotra: Outcome<ArticleListResult>;
   domesticDays: number;
   kotraDays: number;
+  status: CollectionStatus[];
+  productNames: string[]; // 사용 중인 품목 이름 (품목·키워드 화면 설정이 반영된 것)
+  productWords: string[]; // 회사 품목 이름들 (한국어·영어). 브리핑에서 품목 관련 기사인지 볼 때 쓴다
+  hiddenCount: number; // 숨긴 기사 수
 };
 
-type Tab = "products" | "issues" | "kotra";
+type Tab = "products" | "issues" | "trade" | "kotra";
 
 const ALL = "전체";
-const PRODUCT_NAMES = ACTIVE_PRODUCTS.map((p) => p.ko);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** 검색어가 제목(번역 제목 포함)에 들어 있는지 (대소문자 무시) */
-function matchesSearch(a: NewsArticle, q: string): boolean {
-  return !q || a.title.toLowerCase().includes(q) || (a.titleKo?.toLowerCase().includes(q) ?? false);
+/** 화면 위쪽 검색칸과 기간 버튼으로 정한 거르기 조건 */
+type Filter = {
+  text: string; // 제목 검색어 (소문자)
+  since: number | null; // 이 시각 이후 기사만 (null 이면 전체 기간)
+};
+
+/** 기간 버튼: 전체 / 최근 3일 / 최근 7일 */
+const PERIODS = [
+  { key: "all", label: "전체 기간", days: null },
+  { key: "7", label: "최근 7일", days: 7 },
+  { key: "3", label: "최근 3일", days: 3 },
+] as const;
+type PeriodKey = (typeof PERIODS)[number]["key"];
+
+/** 기사가 검색어(번역 제목 포함, 대소문자 무시)와 기간 조건에 맞는지 */
+function matchesSearch(a: NewsArticle, f: Filter): boolean {
+  if (f.since !== null) {
+    const t = new Date(a.publishedAt).getTime();
+    if (Number.isFinite(t) && t < f.since) return false;
+  }
+  return !f.text || a.title.toLowerCase().includes(f.text) || (a.titleKo?.toLowerCase().includes(f.text) ?? false);
+}
+
+/** 검색어나 기간으로 거르고 있는지 (빈 목록 안내 문구를 고를 때 쓴다) */
+function isFiltering(f: Filter): boolean {
+  return !!f.text || f.since !== null;
 }
 
 /** 하루 안에 나온 기사인지 */
@@ -62,15 +94,35 @@ function uniqueByUrl(items: NewsArticle[]): NewsArticle[] {
   return dedupeSimilar(byUrl);
 }
 
-export function NewsBoard({ domestic, overseas, kotra, domesticDays, kotraDays }: Props) {
+export function NewsBoard({
+  domestic,
+  overseas,
+  kotra,
+  domesticDays,
+  kotraDays,
+  status,
+  productNames,
+  productWords,
+  hiddenCount,
+}: Props) {
   const [tab, setTab] = useState<Tab>("products");
   const [search, setSearch] = useState("");
-  const q = search.trim().toLowerCase();
+  const [period, setPeriod] = useState<PeriodKey>("all");
+  const days = PERIODS.find((p) => p.key === period)?.days ?? null;
+  // 기간 기준 시각은 버튼을 누를 때마다 다시 잡는다. (화면을 오래 열어 둬도 크게 어긋나지 않음)
+  const [periodStart, setPeriodStart] = useState<number | null>(null);
+  const q: Filter = { text: search.trim().toLowerCase(), since: days === null ? null : periodStart };
 
   const issueCount = domestic.ok ? uniqueByUrl(domestic.data.issues.flatMap((g) => g.articles)).length : 0;
   const kotraCount = kotra.ok ? kotra.data.articles.length : 0;
+  const tradeCount =
+    (kotra.ok ? uniqueByUrl(kotra.data.articles.filter(isKotraTrade)).length : 0) +
+    (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => a.topic)).length : 0);
 
   return (
+    <>
+    <CollectionStatusBar status={status} />
+    <Briefing domestic={domestic} overseas={overseas} kotra={kotra} productWords={productWords} />
     <section className="rounded-xl border border-line bg-white px-3 py-4 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -80,6 +132,9 @@ export function NewsBoard({ domestic, overseas, kotra, domesticDays, kotraDays }
           </TabButton>
           <TabButton active={tab === "issues"} onClick={() => setTab("issues")}>
             국내 무역 이슈 <span className="ml-1 opacity-70">{issueCount}</span>
+          </TabButton>
+          <TabButton active={tab === "trade"} onClick={() => setTab("trade")}>
+            해외 무역 이슈 <span className="ml-1 opacity-70">{tradeCount}</span>
           </TabButton>
           <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")}>
             KOTRA 소식 <span className="ml-1 opacity-70">{kotraCount}</span>
@@ -93,16 +148,46 @@ export function NewsBoard({ domestic, overseas, kotra, domesticDays, kotraDays }
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="제목 검색 (예: 요소, 관세, urea)"
-            className="w-full rounded-lg border border-line bg-canvas py-2 pr-3 pl-9 text-[13.5px] outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
+            className="w-full rounded-lg border border-line bg-canvas py-2 pr-3 pl-9 text-[14.5px] outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
           />
         </label>
+        <div role="group" aria-label="기간" className="flex gap-1">
+          {PERIODS.map((p) => (
+            <button
+              key={p.key}
+              type="button"
+              aria-pressed={period === p.key}
+              onClick={() => {
+                setPeriod(p.key);
+                setPeriodStart(p.days === null ? null : Date.now() - p.days * DAY_MS);
+              }}
+              className={`cursor-pointer rounded-lg border px-2.5 py-2 text-[13.5px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
+                period === p.key ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:text-brand-navy"
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
         <CollectButton />
       </div>
 
-      {tab === "products" && <ProductsView domestic={domestic} overseas={overseas} q={q} days={domesticDays} />}
+      {tab === "products" && (
+        <ProductsView domestic={domestic} overseas={overseas} q={q} days={domesticDays} productNames={productNames} />
+      )}
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
+      {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} />}
       {tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} />}
+      {hiddenCount > 0 && (
+        <p className="mt-3 text-right text-[13px] text-faint">
+          숨긴 기사 {hiddenCount}건은 보이지 않습니다 ·{" "}
+          <a href="/news/settings#hidden" className="underline hover:text-brand-sky">
+            숨긴 기사 보기
+          </a>
+        </p>
+      )}
     </section>
+    </>
   );
 }
 
@@ -133,7 +218,7 @@ function CollectButton() {
         type="button"
         onClick={onClick}
         disabled={pending}
-        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-navy bg-white px-3.5 py-2 text-[13px] font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white disabled:hover:text-brand-navy"
+        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-navy bg-white px-3.5 py-2 text-[14px] font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white disabled:hover:text-brand-navy"
       >
         <RefreshIcon spinning={pending} />
         {pending ? "수집 중… (1~2분)" : "지금 수집"}
@@ -141,7 +226,7 @@ function CollectButton() {
       {result && (
         <p
           role="status"
-          className={`w-full rounded-md px-3 py-2 text-[12.5px] ${
+          className={`w-full rounded-md px-3 py-2 text-[13.5px] ${
             result.ok ? "bg-[#eaf5ee] text-[#1f7a43]" : "bg-[#fff7e0] text-[#7a5200]"
           }`}
         >
@@ -163,27 +248,32 @@ function ProductsView({
   overseas,
   q,
   days,
+  productNames,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
-  q: string;
+  q: Filter;
   days: number;
+  productNames: string[];
 }) {
   const [product, setProduct] = useState(ALL);
 
   // 국내: 품목 순서대로, 각 품목 안에서는 네이버가 준 순서대로
   const domesticAll = useMemo(() => (domestic.ok ? domestic.data.products.flatMap((g) => g.articles) : []), [domestic]);
   const domesticSearched = domesticAll.filter((a) => matchesSearch(a, q));
-  const overseasSearched = overseas.ok ? overseas.data.articles.filter((a) => matchesSearch(a, q)) : [];
+  // 해외: 품목 검색으로 찾은 기사만. (무역 이슈 주제로 찾은 기사는 "해외 무역 이슈" 탭에 보인다)
+  const overseasSearched = overseas.ok
+    ? overseas.data.articles.filter((a) => a.product && matchesSearch(a, q))
+    : [];
 
   // 품목 버튼의 숫자 = 국내 + 해외 기사 수.
   // 기사가 0건인 품목은 버튼을 숨기고, 기사가 들어오면 다시 보인다. (지금 고른 품목은 0건이어도 남겨 둔다)
-  const chips: [string, number][] = PRODUCT_NAMES.map((name): [string, number] => [
+  const chips: [string, number][] = productNames.map((name): [string, number] => [
     name,
     uniqueByUrl(domesticSearched.filter((a) => a.category === name)).length +
       uniqueByUrl(overseasSearched.filter((a) => a.product === name)).length,
   ]).filter(([name, n]) => n > 0 || name === product);
-  const hiddenCount = PRODUCT_NAMES.length - chips.length;
+  const hiddenCount = productNames.length - chips.length;
   const total = uniqueByUrl(domesticSearched).length + uniqueByUrl(overseasSearched).length;
 
   const domesticShown =
@@ -195,7 +285,7 @@ function ProductsView({
   return (
     <>
       <div className="mb-3 rounded-lg border border-line-soft bg-canvas px-3 py-2.5">
-        <p className="mb-2 text-[12.5px] font-bold text-ink">
+        <p className="mb-2 text-[13.5px] font-bold text-ink">
           품목 <span className="font-normal text-faint">· 숫자는 국내 + 해외 기사 수{hiddenCount > 0 ? ` · 기사가 없는 품목 ${hiddenCount}개는 숨김` : ""}</span>
         </p>
         <ChipRow chips={chips} total={total} value={product} onChange={setProduct} />
@@ -240,6 +330,7 @@ function ProductsView({
             overseasShown.map((a) => (
               <ArticleItem
                 key={a.url}
+                source={a.source}
                 href={a.url}
                 title={a.titleKo ?? a.title}
                 original={a.titleKo ? a.title : undefined}
@@ -267,6 +358,7 @@ function ProductsView({
 function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
   return (
     <ArticleItem
+      source="naver"
       href={a.url}
       title={a.title}
       tags={showTag && a.category ? <Tag>{a.category}</Tag> : null}
@@ -277,7 +369,7 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
 
 // ───────── 국내 무역 이슈 (네이버) ─────────
 
-function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: string; days: number }) {
+function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: Filter; days: number }) {
   const [category, setCategory] = useState(ALL);
 
   const all = useMemo(() => (result.ok ? result.data.issues.flatMap((g) => g.articles) : []), [result]);
@@ -310,9 +402,128 @@ function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: s
   );
 }
 
+// ───────── 해외 무역 이슈 (KOTRA | 해외 뉴스) ─────────
+
+/** KOTRA 해외시장뉴스 중 무역 이슈(통상·규제, 경제·무역)인지 */
+function isKotraTrade(a: NewsArticle): boolean {
+  return !!a.topic && KOTRA_TRADE_INFO_TYPES.includes(a.topic);
+}
+
+/**
+ * 해외에서 먼저 생기는 무역 이슈를 모아 본다. 두 출처는 섞지 않고 칸을 나눈다.
+ *   - 왼쪽: KOTRA 해외시장뉴스 중 "통상·규제", "경제·무역" 기사 (한국어)
+ *   - 오른쪽: 해외 뉴스 주제 검색 (수출 통제, 반덤핑·관세, 해상 물류). 한국어 번역 제목
+ */
+function TradeView({
+  kotra,
+  overseas,
+  q,
+  days,
+}: {
+  kotra: Outcome<ArticleListResult>;
+  overseas: Outcome<ArticleListResult>;
+  q: Filter;
+  days: number;
+}) {
+  const [kotraType, setKotraType] = useState(ALL);
+  const [topic, setTopic] = useState(ALL);
+
+  const kotraSearched = kotra.ok ? kotra.data.articles.filter((a) => isKotraTrade(a) && matchesSearch(a, q)) : [];
+  const kotraChips: [string, number][] = KOTRA_TRADE_INFO_TYPES.map((t) => [
+    t,
+    uniqueByUrl(kotraSearched.filter((a) => a.topic === t)).length,
+  ]);
+  const kotraShown = uniqueByUrl(kotraType === ALL ? kotraSearched : kotraSearched.filter((a) => a.topic === kotraType));
+
+  const overseasSearched = overseas.ok ? overseas.data.articles.filter((a) => a.topic && matchesSearch(a, q)) : [];
+  const topicChips: [string, number][] = OVERSEAS_TRADE_TOPICS.map((t) => [
+    t.label,
+    uniqueByUrl(overseasSearched.filter((a) => a.topic === t.label)).length,
+  ]);
+  const overseasShown = uniqueByUrl(topic === ALL ? overseasSearched : overseasSearched.filter((a) => a.topic === topic));
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <NewsCard
+        tag="KOTRA"
+        tagClass="bg-[#eaf5ee] text-[#1f7a43]"
+        title="KOTRA 통상·경제 소식"
+        sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} · 해외시장뉴스${savedNote(kotra)}`}
+        mode={kotra.ok ? kotra.data.mode : undefined}
+        count={kotra.ok ? kotraShown.length : undefined}
+        chips={<ChipRow chips={kotraChips} total={uniqueByUrl(kotraSearched).length} value={kotraType} onChange={setKotraType} />}
+        footer="출처: KOTRA 해외시장뉴스"
+      >
+        {!kotra.ok ? (
+          <ErrorNote message={kotra.error} />
+        ) : kotraShown.length === 0 ? (
+          <EmptyNote />
+        ) : (
+          kotraShown.map((a) => (
+            <ArticleItem
+              key={a.url}
+              source={a.source}
+              href={a.url}
+              title={a.title}
+              tags={
+                <>
+                  <Tag>{a.country}</Tag>
+                  <ImportanceBadge value={a.importance} />
+                  {isNew(a) && <NewBadge />}
+                  {kotraType === ALL && a.topic && <Tag>{a.topic}</Tag>}
+                </>
+              }
+              meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
+            />
+          ))
+        )}
+      </NewsCard>
+
+      <NewsCard
+        tag="해외"
+        tagClass="bg-[#fff1e6] text-[#b4530f]"
+        title="해외 뉴스 · 무역 이슈"
+        sub={`수출 통제 · 반덤핑·관세 · 해상 물류 · 한국어 번역 제목${savedNote(overseas)}`}
+        mode={overseas.ok ? overseas.data.mode : undefined}
+        count={overseas.ok ? overseasShown.length : undefined}
+        chips={<ChipRow chips={topicChips} total={uniqueByUrl(overseasSearched).length} value={topic} onChange={setTopic} />}
+        footer={
+          <a href="https://newsdata.io" target="_blank" rel="noopener noreferrer" className="hover:text-brand-sky hover:underline">
+            Powered by NewsData.io API
+          </a>
+        }
+      >
+        {!overseas.ok ? (
+          <ErrorNote message={overseas.error} />
+        ) : overseasShown.length === 0 ? (
+          <EmptyNote message={isFiltering(q) ? undefined : "아직 모인 기사가 없습니다. 매일 수집할 때마다 쌓입니다."} />
+        ) : (
+          overseasShown.map((a) => (
+            <ArticleItem
+              key={a.url}
+              source={a.source}
+              href={a.url}
+              title={a.titleKo ?? a.title}
+              original={a.titleKo ? a.title : undefined}
+              tags={
+                <>
+                  <ImportanceBadge value={a.importance} />
+                  {isNew(a) && <NewBadge />}
+                  {topic === ALL && a.topic && <Tag>{a.topic}</Tag>}
+                </>
+              }
+              meta={`${a.press} · ${formatSeoulDateTime(a.publishedAt)}`}
+            />
+          ))
+        )}
+      </NewsCard>
+    </div>
+  );
+}
+
 // ───────── KOTRA 소식 ─────────
 
-function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q: string; days: number }) {
+function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q: Filter; days: number }) {
   const [country, setCountry] = useState(ALL);
   const [chemicalOnly, setChemicalOnly] = useState(false);
 
@@ -338,7 +549,7 @@ function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q:
             type="button"
             aria-pressed={chemicalOnly}
             onClick={() => setChemicalOnly((v) => !v)}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-[12.5px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
+            className={`cursor-pointer rounded-full border px-3 py-1 text-[13.5px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
               chemicalOnly ? "border-[#1f7a43] bg-[#1f7a43] text-white" : "border-dashed border-[#1f7a43] bg-white text-[#1f7a43]"
             }`}
           >
@@ -352,11 +563,12 @@ function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q:
       {!result.ok ? (
         <ErrorNote message={result.error} />
       ) : shown.length === 0 ? (
-        <EmptyNote message={q || chemicalOnly ? undefined : `최근 ${days}일 동안 수집된 ${KOTRA_COUNTRIES.join("·")} 소식이 없습니다.`} />
+        <EmptyNote message={isFiltering(q) || chemicalOnly ? undefined : `최근 ${days}일 동안 수집된 ${KOTRA_COUNTRIES.join("·")} 소식이 없습니다.`} />
       ) : (
         shown.map((a) => (
           <ArticleItem
             key={a.url}
+            source={a.source}
             href={a.url}
             title={a.title}
             tags={
@@ -393,15 +605,15 @@ function NewsCard(props: {
   return (
     <div className="flex min-w-0 flex-col rounded-xl border border-line">
       <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 pt-3.5 pb-3">
-        <span className={`rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${props.tagClass}`}>{props.tag}</span>
-        <h2 className="text-[16px] font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
+        <span className={`rounded-md px-1.5 py-0.5 text-[12.5px] font-bold ${props.tagClass}`}>{props.tag}</span>
+        <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
         {props.mode === "sample" && (
-          <span className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-1.5 py-0.5 text-[11px] font-semibold text-[#7a5200]">
+          <span className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-1.5 py-0.5 text-[12px] font-semibold text-[#7a5200]">
             샘플 데이터 (저장된 기사 없음)
           </span>
         )}
-        {props.count !== undefined && <span className="ml-auto text-[12.5px] font-semibold text-muted">{props.count}건</span>}
-        <p className="w-full text-[12px] text-faint">{props.sub}</p>
+        {props.count !== undefined && <span className="ml-auto text-[13.5px] font-semibold text-muted">{props.count}건</span>}
+        <p className="w-full text-[13px] text-faint">{props.sub}</p>
       </div>
       {props.chips && <div className="px-4 pt-3">{props.chips}</div>}
       <ul
@@ -409,7 +621,7 @@ function NewsCard(props: {
       >
         {props.children}
       </ul>
-      <p className="border-t border-line-soft px-4 py-2 text-right text-[12px] text-faint">{props.footer}</p>
+      <p className="border-t border-line-soft px-4 py-2 text-right text-[13px] text-faint">{props.footer}</p>
     </div>
   );
 }
@@ -421,30 +633,33 @@ function ArticleItem({
   original,
   tags,
   meta,
+  source,
 }: {
   href: string;
   title: string;
   original?: string;
   tags: React.ReactNode;
   meta: string;
+  source: NewsArticle["source"]; // 숨길 때 제외어를 국내/해외 어디에 더할지 정한다
 }) {
   return (
-    <li className="rounded-lg border border-line-soft bg-white px-3 py-2.5 hover:border-line hover:bg-canvas">
+    <li className="group relative rounded-lg border border-line-soft bg-white px-3 py-2.5 pr-14 hover:border-line hover:bg-canvas">
+      {href && <HideButton href={href} title={original ?? title} source={source} />}
       {tags && <div className="mb-1 flex flex-wrap items-center gap-1">{tags}</div>}
       {href ? (
         <a
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="block text-[14px] leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className="block text-[15.5px] leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
         >
           {title}
         </a>
       ) : (
-        <span className="block text-[14px] leading-[1.45] font-semibold text-ink">{title}</span>
+        <span className="block text-[15.5px] leading-[1.45] font-semibold text-ink">{title}</span>
       )}
-      {original && <p className="mt-0.5 text-[12.5px] leading-[1.4] text-muted">{original}</p>}
-      <div className="mt-1 text-[12px] text-faint">{meta}</div>
+      {original && <p className="mt-0.5 text-[13.5px] leading-[1.4] text-muted">{original}</p>}
+      <div className="mt-1 text-[13px] text-faint">{meta}</div>
     </li>
   );
 }
@@ -471,7 +686,7 @@ function ChipRow({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(label)}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-[12.5px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
+            className={`cursor-pointer rounded-full border px-3 py-1 text-[13.5px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
               active
                 ? "border-brand-navy bg-brand-navy text-white"
                 : n === 0
@@ -487,6 +702,118 @@ function ChipRow({
   );
 }
 
+/**
+ * 기사 숨기기. 마우스를 올리면 보인다(휴대폰에서는 늘 보인다).
+ * 누르면 작은 창이 열리고, 이 기사만 숨길지 / 제목의 어떤 말이 들어간 기사를 앞으로 함께 뺄지 고른다.
+ *   - 국내(네이버) 기사 → 국내 공통 제외어, 해외 기사 → 해외 공통 제외어에 더한다
+ *   - KOTRA 기사는 제외어 없이 이 기사만 숨긴다
+ * 숨긴 기사와 더한 제외어는 품목·키워드 화면에서 되돌릴 수 있다.
+ */
+function HideButton({ href, title, source }: { href: string; title: string; source: NewsArticle["source"] }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [word, setWord] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const scope = source === "naver" ? "domestic" : source === "newsdata" ? "overseas" : null;
+
+  function submit(withWord: boolean) {
+    setError(null);
+    const exclude = withWord ? word.trim() : "";
+    if (withWord && !exclude) return setError("뺄 말을 적어 주세요.");
+    if (exclude && !(source === "newsdata" ? title.toLowerCase().includes(exclude.toLowerCase()) : title.includes(exclude))) {
+      return setError("제목에 들어 있는 말만 적을 수 있습니다.");
+    }
+    startTransition(async () => {
+      const r = await hideArticleAction(href, title, exclude && scope ? { word: exclude, scope } : undefined);
+      if (!r.ok) return setError(r.message);
+      setOpen(false);
+      setWord("");
+      router.refresh();
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title="이 기사 숨기기"
+        className="absolute top-2 right-2 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-[12px] font-semibold text-muted opacity-100 hover:border-[#c62828] hover:text-[#c62828] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+      >
+        숨기기
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="기사 숨기기"
+          className="fixed inset-0 z-50 grid place-items-center bg-black/30 px-4"
+          onClick={(e) => e.target === e.currentTarget && !pending && setOpen(false)}
+          onKeyDown={(e) => e.key === "Escape" && !pending && setOpen(false)}
+        >
+          <div className="w-full max-w-[460px] rounded-xl bg-white px-5 py-4 shadow-xl">
+            <p className="text-[16px] font-bold text-ink">이 기사를 숨길까요?</p>
+            <p className="mt-1 mb-3 rounded bg-canvas px-2 py-1.5 text-[14px] text-ink">{title}</p>
+
+            {scope && (
+              <div className="mb-3">
+                <label className="text-[13.5px] font-semibold text-muted" htmlFor={`hide-word-${href}`}>
+                  앞으로 제목에 이 말이 들어간 {scope === "domestic" ? "국내" : "해외"} 기사도 빼기 (선택)
+                </label>
+                <input
+                  id={`hide-word-${href}`}
+                  autoFocus
+                  value={word}
+                  onChange={(e) => setWord(e.target.value)}
+                  placeholder={scope === "domestic" ? "예: 화장품" : "예: skincare"}
+                  maxLength={40}
+                  className="mt-1 w-full rounded border border-line px-2 py-1.5 text-[14px] outline-none focus:border-brand-sky"
+                />
+                <p className="mt-1 text-[12.5px] text-faint">
+                  제목에 있는 말 중 관계없는 기사에만 나오는 말을 적어 주세요. 너무 흔한 말을 적으면 필요한 기사도 빠집니다.
+                </p>
+              </div>
+            )}
+
+            {error && <p className="mb-2 text-[13.5px] text-[#a11d1d]">{error}</p>}
+
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => setOpen(false)}
+                className="cursor-pointer rounded border border-line px-3 py-1.5 text-[14px] font-semibold text-muted"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => submit(false)}
+                className="cursor-pointer rounded border border-brand-navy px-3 py-1.5 text-[14px] font-bold text-brand-navy disabled:cursor-wait"
+              >
+                이 기사만 숨기기
+              </button>
+              {scope && (
+                <button
+                  type="button"
+                  disabled={pending || !word.trim()}
+                  onClick={() => submit(true)}
+                  className="cursor-pointer rounded bg-[#c62828] px-3 py-1.5 text-[14px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  숨기고 이 말도 빼기
+                </button>
+              )}
+            </div>
+            <p className="mt-2 text-right text-[12.5px] text-faint">품목·키워드 화면에서 되돌릴 수 있습니다.</p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
@@ -494,7 +821,7 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-[13.5px] font-bold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
+      className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-[14.5px] font-bold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
         active ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:text-brand-navy"
       }`}
     >
@@ -504,27 +831,27 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
 }
 
 function Tag({ children }: { children: React.ReactNode }) {
-  return <span className="rounded bg-canvas px-1.5 py-px text-[11px] font-semibold text-muted">{children}</span>;
+  return <span className="rounded bg-canvas px-1.5 py-px text-[12px] font-semibold text-muted">{children}</span>;
 }
 
 function NewBadge() {
-  return <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[11px] font-bold text-[#c62828]">NEW</span>;
+  return <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">NEW</span>;
 }
 
 /** 긴급·주의만 표시한다. 일반은 표시하지 않아 눈에 덜 띄게 한다. */
 function ImportanceBadge({ value }: { value: Importance }) {
   if (value === "일반") return null;
   const style = value === "긴급" ? "bg-[#c62828] text-white" : "bg-[#fff1cc] text-[#7a5200]";
-  return <span className={`rounded px-1.5 py-px text-[11px] font-bold ${style}`}>{value}</span>;
+  return <span className={`rounded px-1.5 py-px text-[12px] font-bold ${style}`}>{value}</span>;
 }
 
 function EmptyNote({ message = "조건에 맞는 기사가 없습니다." }: { message?: string }) {
-  return <li className="py-10 text-center text-[13.5px] text-muted md:col-span-2">{message}</li>;
+  return <li className="py-10 text-center text-[14.5px] text-muted md:col-span-2">{message}</li>;
 }
 
 function ErrorNote({ message }: { message: string }) {
   return (
-    <li className="rounded-md border border-[#f0b4b4] bg-[#fdeeee] px-3 py-2 text-[13px] text-[#8a1f1f]">
+    <li className="rounded-md border border-[#f0b4b4] bg-[#fdeeee] px-3 py-2 text-[14px] text-[#8a1f1f]">
       불러오지 못했습니다: {message}
     </li>
   );

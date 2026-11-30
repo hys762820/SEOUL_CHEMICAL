@@ -1,0 +1,326 @@
+- generic [active] [ref=f26e1]:
+  - generic [ref=f26e2]:
+    - banner [ref=f26e3]:
+      - link "서울케미칼 홈" [ref=f26e4] [cursor=pointer]:
+        - /url: /
+        - img "서울케미칼" [ref=f26e5]
+      - navigation "상단 메뉴" [ref=f26e6]:
+        - link "기상알림" [ref=f26e7] [cursor=pointer]:
+          - /url: /weather
+        - link "수입 동향" [ref=f26e8] [cursor=pointer]:
+          - /url: /trends
+        - link "나라장터 입찰" [ref=f26e9] [cursor=pointer]:
+          - /url: /bid
+        - link "견적·배차" [ref=f26e10] [cursor=pointer]:
+          - /url: /quote
+        - link "규제" [ref=f26e11] [cursor=pointer]:
+          - /url: /regulation
+      - generic [ref=f26e12]: 로그인 생략 중
+    - generic [ref=f26e14]:
+      - complementary [ref=f26e15]:
+        - generic [ref=f26e16]:
+          - button "수입 동향 메뉴 접기" [expanded] [ref=f26e18] [cursor=pointer]
+          - navigation "수입 동향 메뉴" [ref=f26e21]:
+            - link "수입 동향" [ref=f26e22] [cursor=pointer]:
+              - /url: /trends
+            - link "뉴스" [ref=f26e26] [cursor=pointer]:
+              - /url: /news
+            - link "품목·키워드" [ref=f26e30] [cursor=pointer]:
+              - /url: /news/settings
+      - main [ref=f26e35]:
+        - generic [ref=f26e36]:
+          - generic [ref=f26e37]:
+            - heading "뉴스" [level=1] [ref=f26e38]
+            - generic [ref=f26e39]: 네이버 · NewsData.io · KOTRA · 매일 아침 자동 수집
+          - generic [ref=f26e40]:
+            - generic [ref=f26e41]:
+              - generic [ref=f26e42]: 수집 상태
+              - generic [ref=f26e43]:
+                - generic [ref=f26e45]: 국내 (네이버)
+                - generic [ref=f26e46]: 정상
+                - generic [ref=f26e47]: 2026-11-30 17:38
+              - generic [ref=f26e48]:
+                - generic [ref=f26e50]: 해외 (NewsData)
+                - generic [ref=f26e51]: 실패
+                - generic [ref=f26e52]: 2026-11-30 17:39
+              - generic [ref=f26e53]:
+                - generic [ref=f26e55]: KOTRA
+                - generic [ref=f26e56]: 정상
+                - generic [ref=f26e57]: 2026-11-30 17:39
+            - paragraph [ref=f26e58]: "해외 (NewsData): 오늘 NewsData 무료 사용량(하루 200회)을 다 써서, 남은 품목은 다음 날 다시 수집됩니다 (마지막 정상 수집 2026-11-30 16:48)"
+          - generic [ref=f26e59]:
+            - generic [ref=f26e60]:
+              - heading "오늘의 브리핑" [level=2] [ref=f26e61]
+              - generic [ref=f26e62]: 회사 품목·화학 관련 기사 중 긴급(품목 + 수출 통제·반덤핑·관세 등)과 주의(규제·가격 변동) · 의견 글 제외
+            - generic [ref=f26e63]:
+              - generic [ref=f26e64]:
+                - paragraph [ref=f26e65]:
+                  - generic [ref=f26e66]: 국내
+                  - text: 국내 뉴스 (네이버) · 꼭 볼 기사
+                - list [ref=f26e67]:
+                  - listitem [ref=f26e68]:
+                    - link "LG화학 中 톈진 PVC 설비 가동 중단…\"재가동 계획 없어\"" [ref=f26e69] [cursor=pointer]:
+                      - /url: https://www.mdtoday.co.kr/news/articleView.html?idxno=628426
+                    - generic [ref=f26e70]:
+                      - text: mdtoday.co.kr · 2026-11-30
+                      - generic [ref=f26e71]: "선정 이유: 중단"
+                  - listitem [ref=f26e72]:
+                    - link "무역위, 중국산 S-PVC에 반덤핑 예비판정...中 저가공세 제동 걸리나" [ref=f26e73] [cursor=pointer]:
+                      - /url: https://sateconomy.co.kr/news/view/1065573822259782
+                    - generic [ref=f26e74]:
+                      - text: sateconomy.co.kr · 2026-11-27
+                      - generic [ref=f26e75]: "선정 이유: 반덤핑"
+                  - listitem [ref=f26e76]:
+                    - link "무역위, 중국산 PVC 수지에 최대 26% 잠정 덤핑방지관세 건의" [ref=f26e77] [cursor=pointer]:
+                      - /url: https://www.mediapen.com/news/view/1140345
+                    - generic [ref=f26e78]:
+                      - text: mediapen.com · 2026-11-26
+                      - generic [ref=f26e79]: "선정 이유: 관세"
+                  - listitem [ref=f26e80]:
+                    - link "중국산 폴리염화비닐(PVC) 서스펜션 수지에 26% 반덤핑 관세 의결" [ref=f26e81] [cursor=pointer]:
+                      - /url: https://weeklytrade.co.kr/news/view.html?section=1&category=3&item=&no=102446
+                    - generic [ref=f26e82]:
+                      - text: weeklytrade.co.kr · 2026-11-26
+                      - generic [ref=f26e83]: "선정 이유: 반덤핑"
+              - generic [ref=f26e84]:
+                - paragraph [ref=f26e85]:
+                  - generic [ref=f26e86]: 해외
+                  - text: 해외 뉴스 · 꼭 볼 기사
+                - paragraph [ref=f26e87]: 오늘은 회사 품목 관련 긴급·주의 기사가 없습니다.
+              - generic [ref=f26e88]:
+                - paragraph [ref=f26e89]:
+                  - generic [ref=f26e90]: KOTRA
+                  - text: KOTRA 소식 · 꼭 볼 기사
+                - paragraph [ref=f26e91]: 오늘은 회사 품목 관련 긴급·주의 기사가 없습니다.
+          - generic [ref=f26e92]:
+            - generic [ref=f26e93]:
+              - tablist "뉴스 종류" [ref=f26e94]:
+                - tab "품목 뉴스" [selected] [ref=f26e95] [cursor=pointer]
+                - tab "국내 무역 이슈 33" [ref=f26e96] [cursor=pointer]
+                - tab "해외 무역 이슈 13" [ref=f26e97] [cursor=pointer]
+                - tab "KOTRA 소식 84" [ref=f26e98] [cursor=pointer]
+              - generic [ref=f26e99]:
+                - generic [ref=f26e100]: 기사 검색
+                - searchbox "기사 검색" [ref=f26e101]
+              - group "기간" [ref=f26e102]:
+                - button "전체 기간" [pressed] [ref=f26e103] [cursor=pointer]
+                - button "최근 7일" [ref=f26e104] [cursor=pointer]
+                - button "최근 3일" [ref=f26e105] [cursor=pointer]
+              - button "지금 수집" [ref=f26e106] [cursor=pointer]
+            - generic [ref=f26e110]:
+              - paragraph [ref=f26e111]:
+                - text: 품목
+                - generic [ref=f26e112]: · 숫자는 국내 + 해외 기사 수 · 기사가 없는 품목 19개는 숨김
+              - generic [ref=f26e113]:
+                - button "전체 30" [pressed] [ref=f26e114] [cursor=pointer]
+                - button "염화칼슘 2" [ref=f26e115] [cursor=pointer]
+                - button "제설용 소금 7" [ref=f26e116] [cursor=pointer]
+                - button "요소 15" [ref=f26e117] [cursor=pointer]
+                - button "인산 4" [ref=f26e118] [cursor=pointer]
+                - button "가성소다 2" [ref=f26e119] [cursor=pointer]
+                - button "DAP 1" [ref=f26e120] [cursor=pointer]
+                - button "황산암모늄 2" [ref=f26e121] [cursor=pointer]
+            - generic [ref=f26e122]:
+              - generic [ref=f26e123]:
+                - generic [ref=f26e124]:
+                  - generic [ref=f26e125]: 국내
+                  - heading "국내 뉴스 (네이버)" [level=2] [ref=f26e126]
+                  - generic [ref=f26e127]: 29건
+                  - paragraph [ref=f26e128]: 최근 21일 · 새 기사 저장 2026-11-30 16:59
+                - list [ref=f26e129]:
+                  - listitem [ref=f26e130]:
+                    - button "숨기기" [ref=f26e131] [cursor=pointer]
+                    - generic [ref=f26e132]: 염화칼슘
+                    - link "경기 광주시 탄벌동, 염화칼슘 2200개 제작…폭설 선제 대응" [ref=f26e134] [cursor=pointer]:
+                      - /url: https://www.cnbnews.com/news/articleView.html?idxno=1025572
+                    - generic [ref=f26e135]: cnbnews.com · 2026-11-26 23:42
+                  - listitem [ref=f26e136]:
+                    - button "숨기기" [ref=f26e137] [cursor=pointer]
+                    - generic [ref=f26e138]: 염화칼슘
+                    - link "의왕시, 마을버스 겨울철 안전관리 강화…제설용 염화칼슘 배부" [ref=f26e140] [cursor=pointer]:
+                      - /url: https://www.siminilbo.co.kr/news/newsview.php?ncode=1160273937581733
+                    - generic [ref=f26e141]: siminilbo.co.kr · 2026-11-26 16:20
+                  - listitem [ref=f26e142]:
+                    - button "숨기기" [ref=f26e143] [cursor=pointer]
+                    - generic [ref=f26e144]: 제설용 소금
+                    - link "[조홍균의 금융경제 읽기] 관세의 역설…미국은 표심이, 세계는 교역로..." [ref=f26e146] [cursor=pointer]:
+                      - /url: https://www.kpinews.kr/newsView/1065579467209709
+                    - generic [ref=f26e147]: kpinews.kr · 2026-11-23 11:28
+                  - listitem [ref=f26e148]:
+                    - button "숨기기" [ref=f26e149] [cursor=pointer]
+                    - generic [ref=f26e150]: 제설용 소금
+                    - link "대구시 수성구청, 겨울철 재난 대응체계 점검...제설제 필요량 100% 확보" [ref=f26e152] [cursor=pointer]:
+                      - /url: https://www.gukjenews.com/news/articleView.html?idxno=3767501
+                    - generic [ref=f26e153]: gukjenews.com · 2026-11-30 14:54
+                  - listitem [ref=f26e154]:
+                    - button "숨기기" [ref=f26e155] [cursor=pointer]
+                    - generic [ref=f26e156]: 제설용 소금
+                    - link "인천시, 강설예보 3시간 전부터 제설제 살포해 선제 대응" [ref=f26e158] [cursor=pointer]:
+                      - /url: https://view.asiae.co.kr/article/2026113014364072963
+                    - generic [ref=f26e159]: view.asiae.co.kr · 2026-11-30 14:37
+                  - listitem [ref=f26e160]:
+                    - button "숨기기" [ref=f26e161] [cursor=pointer]
+                    - generic [ref=f26e162]: 제설용 소금
+                    - link "인천시, 강설 3시간 전 제설제 살포…겨울철 안전대책 강화" [ref=f26e164] [cursor=pointer]:
+                      - /url: http://www.newstown.co.kr/news/articleView.html?idxno=723782
+                    - generic [ref=f26e165]: newstown.co.kr · 2026-11-30 00:36
+                  - listitem [ref=f26e166]:
+                    - button "숨기기" [ref=f26e167] [cursor=pointer]
+                    - generic [ref=f26e168]: 제설용 소금
+                    - link "인천시, 눈 오기 3시간 전 제설제 살포…대설 대응 강화" [ref=f26e170] [cursor=pointer]:
+                      - /url: https://www.livesnews.com/news/article.html?no=66485
+                    - generic [ref=f26e171]: livesnews.com · 2026-11-29 19:24
+                  - listitem [ref=f26e172]:
+                    - button "숨기기" [ref=f26e173] [cursor=pointer]
+                    - generic [ref=f26e174]: 제설용 소금
+                    - link "“볏짚 안쪽에 비닐?” 도로변 화단서 제설제 물 막는다" [ref=f26e176] [cursor=pointer]:
+                      - /url: https://www.vegannews.co.kr/news/article.html?no=413170
+                    - generic [ref=f26e177]: vegannews.co.kr · 2026-11-29 11:54
+                  - listitem [ref=f26e178]:
+                    - button "숨기기" [ref=f26e179] [cursor=pointer]
+                    - generic [ref=f26e180]: 제설용 소금
+                    - link "제설차 뒤 60m 간격, 눈보라·제설제에 시야 가릴 수 있어" [ref=f26e182] [cursor=pointer]:
+                      - /url: https://www.vegannews.co.kr/news/article.html?no=412894
+                    - generic [ref=f26e183]: vegannews.co.kr · 2026-11-29 00:52
+                  - listitem [ref=f26e184]:
+                    - button "숨기기" [ref=f26e185] [cursor=pointer]
+                    - generic [ref=f26e186]: 요소
+                    - link "공급망·통상·자원안보 중요성 커지자…산업부, 정책 조정체계 연구 착..." [ref=f26e188] [cursor=pointer]:
+                      - /url: https://www.ajunews.com/view/20261129152514831
+                    - generic [ref=f26e189]: ajunews.com · 2026-11-29 18:02
+                  - listitem [ref=f26e190]:
+                    - button "숨기기" [ref=f26e191] [cursor=pointer]
+                    - generic [ref=f26e192]: 요소
+                    - link "[투데이온] 삼성물산·PVCFC, 2년 만에 서울서 또 서명…요소·NPK 수출 협..." [ref=f26e194] [cursor=pointer]:
+                      - /url: https://www.the-today.com/news/articleView.html?idxno=94215
+                    - generic [ref=f26e195]: the-today.com · 2026-11-28 07:40
+                  - listitem [ref=f26e196]:
+                    - button "숨기기" [ref=f26e197] [cursor=pointer]
+                    - generic [ref=f26e198]: 요소
+                    - link "경기도의회 김성태 의원, 국산 조사료 공급망 확대 촉구… 이천시 생산..." [ref=f26e200] [cursor=pointer]:
+                      - /url: https://www.lawissue.co.kr/view.php?ud=202611161347371063d94aa4ada6_12
+                    - generic [ref=f26e201]: lawissue.co.kr · 2026-11-16 16:58
+                  - listitem [ref=f26e202]:
+                    - button "숨기기" [ref=f26e203] [cursor=pointer]
+                    - generic [ref=f26e204]: 요소
+                    - link "경유가 휘발유보다 겨우 14원 싸다? 가격 차이 사라진 이유" [ref=f26e206] [cursor=pointer]:
+                      - /url: https://thedrive.co.kr/news/newsview.php?ncode=1065589011448333
+                    - generic [ref=f26e207]: thedrive.co.kr · 2026-11-16 14:00
+                  - listitem [ref=f26e208]:
+                    - button "숨기기" [ref=f26e209] [cursor=pointer]
+                    - generic [ref=f26e210]: 요소
+                    - link "화물맨, 요소수 지원 등 회원 복지 확대… 운행비 부담 완화 나서" [ref=f26e212] [cursor=pointer]:
+                      - /url: https://www.fntoday.co.kr/news/articleView.html?idxno=398075
+                    - generic [ref=f26e213]: fntoday.co.kr · 2026-11-13 09:50
+                  - listitem [ref=f26e214]:
+                    - button "숨기기" [ref=f26e215] [cursor=pointer]
+                    - generic [ref=f26e216]: 요소
+                    - link "이의안 서울시의원, 열병합 발전소에도 쓰이는 요소수… 국산 고순도 우..." [ref=f26e218] [cursor=pointer]:
+                      - /url: https://www.seoul.co.kr/news/publicnews/local_govern/smc_movement/2026/11/11/20261111500412?wlog_tag3=naver
+                    - generic [ref=f26e219]: seoul.co.kr · 2026-11-11 19:14
+                  - listitem [ref=f26e220]:
+                    - button "숨기기" [ref=f26e221] [cursor=pointer]
+                    - generic [ref=f26e222]: 요소
+                    - link "\"저가 수입산 요소수 유입 차단\"…이의안 서울시의원, 서울에너지공사..." [ref=f26e224] [cursor=pointer]:
+                      - /url: https://www.onews.tv/news/articleView.html?idxno=291413
+                    - generic [ref=f26e225]: onews.tv · 2026-11-11 17:50
+                  - listitem [ref=f26e226]:
+                    - button "숨기기" [ref=f26e227] [cursor=pointer]
+                    - generic [ref=f26e228]: 요소
+                    - link "석유화학 감산 뒤 남는 것은 무엇인가[기자수첩]" [ref=f26e230] [cursor=pointer]:
+                      - /url: https://www.newsway.co.kr/news/view?ud=2026111115342985658
+                    - generic [ref=f26e231]: newsway.co.kr · 2026-11-11 16:34
+                  - listitem [ref=f26e232]:
+                    - button "숨기기" [ref=f26e233] [cursor=pointer]
+                    - generic [ref=f26e234]: 요소
+                    - link "화물맨, 요소수 최대 5통 무료 지원…화물차주 복지 강화" [ref=f26e236] [cursor=pointer]:
+                      - /url: https://www.klnews.co.kr/news/articleView.html?idxno=323446
+                    - generic [ref=f26e237]: klnews.co.kr · 2026-11-11 09:28
+                  - listitem [ref=f26e238]:
+                    - button "숨기기" [ref=f26e239] [cursor=pointer]
+                    - generic [ref=f26e240]: 요소
+                    - link "글로벌 공급망 관점에서 살펴본 알제리 요소비료 산업" [ref=f26e242] [cursor=pointer]:
+                      - /url: http://dream.kotra.or.kr/kotranews/cms/news/actionKotraBoardDetail.do?SITE_NO=3&MENU_ID=80&CONTENTS_NO=2&bbsGbn=242&bbsSn=242&pNttSn=245291
+                    - generic [ref=f26e243]: dream.kotra.or.kr · 2026-11-30 13:35
+                  - listitem [ref=f26e244]:
+                    - button "숨기기" [ref=f26e245] [cursor=pointer]
+                    - generic [ref=f26e246]: 요소
+                    - link "[클릭 e종목]\"누보, 코팅비료 증설·미국 말차 수출 '쌍끌이'…내년 영업..." [ref=f26e248] [cursor=pointer]:
+                      - /url: https://view.asiae.co.kr/article/2026113009121414067
+                    - generic [ref=f26e249]: view.asiae.co.kr · 2026-11-30 09:12
+                  - listitem [ref=f26e250]:
+                    - button "숨기기" [ref=f26e251] [cursor=pointer]
+                    - generic [ref=f26e252]: 요소
+                    - link "한국IR협의회 “누보, 코팅비료 캐파 2배 확대·말차 수출 성장…내년 ..." [ref=f26e254] [cursor=pointer]:
+                      - /url: https://www.etoday.co.kr/news/view/2654465
+                    - generic [ref=f26e255]: etoday.co.kr · 2026-11-30 09:04
+                  - listitem [ref=f26e256]:
+                    - button "숨기기" [ref=f26e257] [cursor=pointer]
+                    - generic [ref=f26e258]: 요소
+                    - link "누보, 3분기 만에 작년 실적 넘었다…코팅비료 증설로 내년 '퀀텀점프'..." [ref=f26e260] [cursor=pointer]:
+                      - /url: https://www.mt.co.kr/stock/2026/11/24/2026112408122432430
+                    - generic [ref=f26e261]: mt.co.kr · 2026-11-24 08:18
+                  - listitem [ref=f26e262]:
+                    - button "숨기기" [ref=f26e263] [cursor=pointer]
+                    - generic [ref=f26e264]: 요소
+                    - link "브라질 비료 수입이 막히면 우리 집 식탁에 생기는 일" [ref=f26e266] [cursor=pointer]:
+                      - /url: https://www.fortunekorea.co.kr/news/articleView.html?idxno=54770
+                    - generic [ref=f26e267]: fortunekorea.co.kr · 2026-11-16 07:30
+                  - listitem [ref=f26e268]:
+                    - button "숨기기" [ref=f26e269] [cursor=pointer]
+                    - generic [ref=f26e270]: 인산
+                    - link "요르단, 인산염 가공·물류 투자로 산업 고도화…신규 프로젝트 본궤도" [ref=f26e272] [cursor=pointer]:
+                      - /url: https://www.theguru.co.kr/news/article.html?no=109664
+                    - generic [ref=f26e273]: theguru.co.kr · 2026-11-15 00:02
+                  - listitem [ref=f26e274]:
+                    - button "숨기기" [ref=f26e275] [cursor=pointer]
+                    - generic [ref=f26e276]: 인산
+                    - link "중동發 비료값 충격…요소는 제자리, 인산비료는 29% 뛰었다" [ref=f26e278] [cursor=pointer]:
+                      - /url: https://biz.heraldcorp.com/article/10934487?ref=naver
+                    - generic [ref=f26e279]: biz.heraldcorp.com · 2026-11-14 07:00
+                  - listitem [ref=f26e280]:
+                    - button "숨기기" [ref=f26e281] [cursor=pointer]
+                    - generic [ref=f26e282]: 인산
+                    - link "하수슬러지 소각재에서 인산염 회수하는 공정" [ref=f26e284] [cursor=pointer]:
+                      - /url: https://www.vegannews.co.kr/news/article.html?no=403547
+                    - generic [ref=f26e285]: vegannews.co.kr · 2026-11-11 12:48
+                  - listitem [ref=f26e286]:
+                    - button "숨기기" [ref=f26e287] [cursor=pointer]
+                    - generic [ref=f26e288]: 가성소다
+                    - link "LG화학 中 톈진 PVC 설비 가동 중단…\"재가동 계획 없어\"" [ref=f26e290] [cursor=pointer]:
+                      - /url: https://www.mdtoday.co.kr/news/articleView.html?idxno=628426
+                    - generic [ref=f26e291]: mdtoday.co.kr · 2026-11-30 15:16
+                  - listitem [ref=f26e292]:
+                    - button "숨기기" [ref=f26e293] [cursor=pointer]
+                    - generic [ref=f26e294]: 가성소다
+                    - link "무역위, 중국산 PVC 수지에 최대 26% 잠정 덤핑방지관세 건의" [ref=f26e296] [cursor=pointer]:
+                      - /url: https://www.mediapen.com/news/view/1140345
+                    - generic [ref=f26e297]: mediapen.com · 2026-11-26 15:08
+                  - listitem [ref=f26e298]:
+                    - button "숨기기" [ref=f26e299] [cursor=pointer]
+                    - generic [ref=f26e300]: 황산암모늄
+                    - link "폐수 속 암모니아, 막으로 옮겨 황산암모늄 회수" [ref=f26e302] [cursor=pointer]:
+                      - /url: https://www.vegannews.co.kr/news/article.html?no=403498
+                    - generic [ref=f26e303]: vegannews.co.kr · 2026-11-11 10:40
+                - paragraph [ref=f26e304]: "출처: NAVER"
+              - generic [ref=f26e305]:
+                - generic [ref=f26e306]:
+                  - generic [ref=f26e307]: 해외
+                  - heading "해외 뉴스" [level=2] [ref=f26e308]
+                  - generic [ref=f26e309]: 1건
+                  - paragraph [ref=f26e310]: 한국어 번역 제목 · 아래 작은 글씨가 영어 원문 · 새 기사 저장 2026-11-30 16:35
+                - list [ref=f26e311]:
+                  - listitem [ref=f26e312]:
+                    - button "숨기기" [ref=f26e313] [cursor=pointer]
+                    - generic [ref=f26e314]:
+                      - generic [ref=f26e315]: NEW
+                      - generic [ref=f26e316]: 요소
+                    - link "신규 요소 공장 6곳·5,400억 루피 투자·자급 추진, 'FAI Seminar 2026' 핵심 의제로" [ref=f26e317] [cursor=pointer]:
+                      - /url: https://krishijagran.com/news/six-new-urea-plants-rs-54-000-crore-investment-and-a-drive-for-self-reliance-take-centre-stage-at-fai-seminar-2026/
+                    - paragraph [ref=f26e318]: Six New Urea Plants, Rs 54,000 Crore Investment and a Drive for Self-Reliance Take Centre Stage at FAI Seminar 2026
+                    - generic [ref=f26e319]: Agriculture News · 2026-11-30 00:08
+                - paragraph [ref=f26e320]:
+                  - link "Powered by NewsData.io API" [ref=f26e321] [cursor=pointer]:
+                    - /url: https://newsdata.io
+  - button "Open Next.js Dev Tools" [ref=f26e327] [cursor=pointer]
+  - alert [ref=f26e331]

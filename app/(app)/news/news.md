@@ -27,12 +27,20 @@
 | `_components/news-board.tsx` | 게시판: 탭(품목 뉴스 / 국내 무역 이슈 / KOTRA 소식), 제목 검색, 품목·분류·나라 버튼, "지금 수집" 버튼 |
 | `_lib/actions.ts` | "지금 수집" 버튼의 서버 동작. 로그인 확인, 최근 10분 안에 수집했으면 막음 |
 | `_lib/keywords.ts` | 회사 품목 28종(사용 여부 enabled, 국내·해외 검색어), 제외어, 국내 무역 이슈 4분류, KOTRA 나라. 지금 꺼 둔 품목: 포도당, 고체연료 |
-| `_lib/importance.ts` | 제목 단어로 긴급·주의·일반 판단 |
+| `_lib/importance.ts` | 긴급·주의·일반 판단. 긴급 = 회사 품목 + 긴급 단어, 주의 = 긴급 단어만 또는 품목 + 주의 단어 |
 | `_lib/collect.ts` | 세 출처에서 기사를 받아 모양을 맞추고 거르고 같은 제목을 합친다 (받아 오기만). 국내는 무역 이슈 + 품목별 |
 | `_lib/store.ts` | `news_articles` 표 읽기·쓰기, 21일 지난 네이버 기사 지우기 |
 | `_lib/run-collection.ts` | 수집 한 번: 받아 오기 → 저장 → 해외 제목 번역 → `collection_runs` 기록 (출처마다 한 줄) |
 | `_lib/cron.ts` | 예약 실행 요청 처리: `CRON_SECRET` 확인(틀리면 401) 뒤 수집 실행 |
-| `_lib/screen-data.ts` | 화면용 기사 준비: DB에 저장된 기사. 실제 키로 수집한 적이 없는 출처만 샘플 |
+| `_lib/screen-data.ts` | 화면용 기사 준비: DB에 저장된 기사, 숨긴 기사 빼기, 중요도 다시 매기기, 출처별 수집 상태. 실제 키로 수집한 적이 없는 출처만 샘플 |
+| `_lib/rules.ts` | 기본 규칙(keywords.ts) + 화면에서 바꾼 설정 = 실제로 쓰는 규칙 |
+| `_lib/settings-store.ts` | 설정 표 읽고 쓰기 (품목 설정, 공통 제외어, 숨긴 기사) |
+| `_lib/settings-actions.ts` | 품목·키워드 화면과 "숨기기" 버튼의 서버 동작 (로그인 확인) |
+| `_lib/messages.ts` | 오류를 알기 쉬운 말로 바꾸기 |
+| `_lib/briefing.ts` | 오늘의 브리핑 "꼭 볼 기사" 고르기 |
+| `_tests/` | 자동 테스트 (거르기 규칙, 중요도, 브리핑, 비슷한 기사 합치기, 설정 합치기, 해외 무역 이슈). `npm test` 로 실행 |
+| `_components/news-overview.tsx` | 뉴스 화면 맨 위: 수집 상태, 오늘의 브리핑 |
+| `_components/settings-editor.tsx` | 품목·키워드 화면의 편집 조각 (품목 켜고 끄기, 검색어·제외어, 숨긴 기사) |
 | `_lib/text.ts` | 태그·HTML 기호 지우기, 서울 시간 날짜 표시 |
 | `_adapters/naver-news/` | NAVER API HUB 뉴스 검색 |
 | `_adapters/newsdata/` | NewsData.io 최신 뉴스 (영어, 무료는 최근 48시간). 제목·본문 검색 뒤 관련 기사만 남김 |
@@ -65,13 +73,21 @@
 - 화학물질 규제 분류는 제목에 법·규제·개정·기준 같은 제도 말이 있어야 남긴다.
 - 뉴스가 아닌 것(학술지 논문 "Vol. 18, Pages …", 주식 매매 자동 기사 "(NYSE:…)"·"$OXY"·"Buys … Shares", 쇼핑 할인 글)은 수집하지 않고, 이미 저장된 것도 화면에 보이지 않는다. (`NON_NEWS_SOURCES`, `NON_NEWS_TITLE_PATTERNS`)
 - 품목 뉴스 탭의 품목 버튼은 기사가 있는 품목만 보인다. 기사가 들어오면 버튼이 생긴다.
+- 직원은 "품목·키워드" 화면에서 품목 켜고 끄기, 품목별 검색어·제외어, 공통 제외어를 바꿀 수 있다. 기본값은 keywords.ts 에 있고, 화면에서 바꾼 것만 DB 설정 표에 저장된다. 다음 수집부터 적용된다.
+- 기사마다 "숨기기" 버튼이 있다. 숨길 때 제목의 말을 적으면 공통 제외어(국내 기사는 국내, 해외 기사는 해외)에도 더해, 앞으로 그 말이 들어간 기사도 뺀다. 이미 저장된 기사도 화면에서 바로 빠진다. 숨긴 기사와 제외어는 품목·키워드 화면에서 되돌린다.
+- 뉴스 화면 위쪽 기간 버튼(전체 기간 / 최근 7일 / 최근 3일)으로 모든 탭의 기사를 기사 날짜 기준으로 거른다.
+- 오래된 기사 정리: 수집할 때마다 네이버는 저장 21일, 해외·KOTRA는 저장 90일이 지난 기사를 지운다.
+- 오늘의 브리핑 "꼭 볼 기사": 긴급·주의 기사 중 제목에 회사 품목이나 화학·원료·비료 관련 말(`BRIEFING_RELATED_WORDS`)이 있고, 기고·칼럼 같은 의견 글(`BRIEFING_OPINION_WORDS`)이 아닌 것. 긴급 먼저·최신순·칸마다 4건. 기사 옆에 선정 이유(걸린 단어)를 보여 준다.
 - KOTRA 나라는 `KOTRA_COUNTRIES` (지금: 중국·인도·베트남·미국).
+- 해외 무역 이슈 탭: 왼쪽은 KOTRA 해외시장뉴스 중 정보 분류가 "통상·규제", "경제·무역"인 기사(`KOTRA_TRADE_INFO_TYPES`). 오른쪽은 해외 뉴스 주제 검색 3개(`OVERSEAS_TRADE_TOPICS`: 수출 통제, 반덤핑·관세, 해상 물류). 수출 통제·반덤핑은 화학·비료 관련 말이 있어야 남긴다. 주제 검색은 수집 1번에 NewsData 3회를 더 쓴다.
 
 ## 표
 
 | 표 | 파일 | 내용 |
 | --- | --- | --- |
 | `news_articles` | `supabase/migrations/20261130063543_news_tables.sql` | 수집한 기사 |
+| `news_product_overrides`, `news_exclude_words`, `news_hidden_articles` | `supabase/migrations/20261130084426_news_settings.sql` | 화면에서 바꾼 품목 설정, 공통 제외어, 숨긴 기사 |
+| (변경) | `supabase/migrations/20261130083617_news_articles_topic.sql` | `topic` 칸 추가. KOTRA 정보 분류 또는 해외 뉴스 주제 |
 | (변경) | `supabase/migrations/20261130070653_news_articles_link_category.sql` | 같은 기사 기준을 `link` → `link` + `category` 로 변경. 한 기사가 품목 뉴스와 무역 이슈에 함께 저장될 수 있다 |
 
 수집 기록은 공용 표 `collection_runs` 에 `news-naver`, `news-newsdata`, `news-kotra` 로 남는다.
@@ -108,3 +124,9 @@ export function GET(request: Request) {
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.
+
+## 자동 테스트
+
+- `npm test` (VS Code 기본 터미널인 PowerShell 에서 실행)
+- 거르기 규칙을 고친 뒤에는 꼭 돌린다. 실제로 문제가 됐던 기사 제목(바디워시, 반도체 수출 통제, 철강 관세, 학술지 논문 등)이 테스트에 들어 있다.
+- Git Bash 에서 드라이브 글자가 소문자(`c:`)로 잡히면 Vitest 가 두 번 불려 "Cannot read properties of undefined (reading 'config')" 오류가 난다. PowerShell 에서 돌리면 된다.

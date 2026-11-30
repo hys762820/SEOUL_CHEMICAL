@@ -343,6 +343,62 @@ export const OVERSEAS_CONSUMER_WORDS = [
   "detergent", "food show", "snack", "candy", "corrosion", "rust",
 ];
 
+// ───────── 해외 무역 이슈 ─────────
+
+/**
+ * 해외 무역 이슈 주제 하나 (해외 뉴스 NewsData 에서 주제로 찾는다).
+ * - label: 화면에 보이는 이름이자 DB 에 저장하는 주제 이름
+ * - query: NewsData 검색어 (100자 이하)
+ * - titleWords: 제목에 이 중 하나가 있어야 남긴다 (영어 낱말 앞부분이 맞으면 됨)
+ * - needChemical: true 면 제목이나 요약에 화학·비료 관련 말(TRADE_CHEMICAL_WORDS 와 품목 영어 이름)이 있어야 남긴다
+ *                 (수출 통제·반덤핑 기사는 반도체·철강이 대부분이라 화학 쪽만 고르기 위해서)
+ */
+export type TradeTopic = { label: string; query: string; titleWords: string[]; needChemical: boolean };
+
+export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
+  {
+    label: "수출 통제",
+    query: '"export ban" OR "export restriction" OR "export curbs" OR "export controls"',
+    titleWords: ["export ban", "export restriction", "export curb", "export control", "export quota", "halts export", "suspends export", "bans export", "curbs export", "restricts export"],
+    needChemical: true,
+  },
+  {
+    label: "반덤핑·관세",
+    query: '"anti-dumping" OR countervailing OR "safeguard duty" OR "import duty"',
+    titleWords: ["anti-dumping", "antidumping", "countervailing", "safeguard", "import duty", "import duties", "tariff"],
+    needChemical: true,
+  },
+  {
+    label: "해상 물류",
+    query: '"freight rates" OR "container rates" OR "shipping rates" OR "Red Sea shipping"',
+    titleWords: ["freight", "container", "shipping", "red sea", "suez", "panama canal", "scfi", "drewry", "port strike"],
+    needChemical: false,
+  },
+];
+
+/** 수출 통제·반덤핑 기사에서 화학·비료 쪽 기사인지 가릴 때 쓰는 말 (품목 영어 이름도 함께 본다) */
+export const TRADE_CHEMICAL_WORDS = [
+  "fertilizer", "fertiliser", "urea", "phosphate", "phosphoric", "potash", "ammonia", "ammonium", "chemical",
+  "chemicals", "petrochemical", "caustic", "soda ash", "chloride", "sulfur", "sulphur", "nitrate", "salt", "glycerin",
+];
+
+/** KOTRA 해외시장뉴스 중 해외 무역 이슈로 모을 정보 분류 */
+export const KOTRA_TRADE_INFO_TYPES = ["통상·규제", "경제·무역"];
+
+// ───────── 오늘의 브리핑 ─────────
+
+/**
+ * 브리핑 "꼭 볼 기사"는 제목에 회사 품목 이름이나 이 말 중 하나가 있어야 한다.
+ * (드론 수출통제, 자동차부품 관세처럼 회사 업무와 먼 기사를 빼기 위해서)
+ */
+export const BRIEFING_RELATED_WORDS = [
+  "화학", "석유화학", "원료", "원자재", "소재", "비료", "PVC", "에틸렌", "나프타", "NCC", "염소", "암모니아",
+  "chemical", "chemicals", "petrochemical", "fertilizer", "fertiliser", "ammonia", "phosphate", "potash",
+];
+
+/** 제목에 이 말이 있으면 의견 글로 보고 브리핑에 넣지 않는다. (뉴스 목록에는 그대로 보인다) */
+export const BRIEFING_OPINION_WORDS = ["[기고]", "[칼럼]", "[사설]", "[오피니언]", "기자수첩", "[기자의 눈]", "[시론]", "읽기]"];
+
 // ───────── KOTRA 단신속보뉴스 ─────────
 
 /** 이 나라 소식만 남긴다. KOTRA 응답의 nat(나라) 칸과 비교한다. */
