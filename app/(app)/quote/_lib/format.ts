@@ -6,6 +6,36 @@ export function phoneDigits(value: string): string {
 }
 
 /**
+ * 전화번호에 하이픈을 넣는다. 입력하는 중인 번호도 받는다.
+ * 02-123-4567, 031-123-4567, 032-1234-5678, 010-1234-5678, 0504-1234-5678, 1588-1234
+ * 번호보다 긴 숫자는 잘라 내지 않고 숫자만 돌려준다.
+ */
+export function formatPhone(value: string): string {
+  const digits = phoneDigits(value);
+  // 대표번호(1588 등)
+  if (/^1[568]/.test(digits)) {
+    if (digits.length > 8) return digits;
+    return digits.length > 4 ? `${digits.slice(0, 4)}-${digits.slice(4)}` : digits;
+  }
+  // 지역번호 없이 적은 번호
+  if (digits && !digits.startsWith("0")) {
+    if (digits.length > 8) return digits;
+    const cut = digits.length === 8 ? 4 : 3;
+    return digits.length > cut ? `${digits.slice(0, cut)}-${digits.slice(cut)}` : digits;
+  }
+
+  const head = digits.startsWith("02") ? 2 : /^050/.test(digits) ? 4 : 3;
+  const area = digits.slice(0, head);
+  const rest = digits.slice(head);
+  if (rest.length > 8) return digits;
+  if (!rest) return area;
+  // 010 은 가운데가 항상 4자리다. 나머지는 8자리가 다 찼을 때만 4자리다.
+  const middle = area === "010" || rest.length === 8 ? 4 : 3;
+  if (rest.length <= middle) return `${area}-${rest}`;
+  return `${area}-${rest.slice(0, middle)}-${rest.slice(middle)}`;
+}
+
+/**
  * 직접 입력한 날짜를 "YYYY-MM-DD"로 바꾼다. 날짜가 아니면 null.
  * 받는 형식: 2026-11-26, 2026.11.26, 2026/11/26, 20261126, 26-11-26, 26.11.26, 261126
  */

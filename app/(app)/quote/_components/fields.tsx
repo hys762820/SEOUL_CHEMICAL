@@ -3,7 +3,7 @@
 // 접수 화면의 입력 칸 모양
 
 import { useRef } from "react";
-import { parseDateInput } from "../_lib/format";
+import { formatPhone, parseDateInput, phoneDigits } from "../_lib/format";
 
 export const inputClass =
   "w-full rounded-md border border-line bg-white px-2.5 py-1.5 text-ink placeholder:text-faint focus-visible:outline-3 focus-visible:outline-offset-0 focus-visible:outline-brand-sky aria-invalid:border-red-500";
@@ -31,6 +31,23 @@ export function Field({
       {error && <span className="mt-1 block text-[12px] text-red-700">{error}</span>}
     </label>
   );
+}
+
+/**
+ * 전화번호 칸의 onChange 에서 부른다. 하이픈을 넣은 값을 돌려주고,
+ * 번호 중간을 고칠 때 커서가 끝으로 가지 않게 원래 자리를 지킨다.
+ */
+export function formatPhoneInput(element: HTMLInputElement): string {
+  const before = phoneDigits(element.value.slice(0, element.selectionStart ?? element.value.length)).length;
+  const next = formatPhone(element.value);
+
+  let caret = 0;
+  for (let seen = 0; caret < next.length && seen < before; caret++) {
+    if (/\d/.test(next[caret])) seen++;
+  }
+  element.value = next;
+  element.setSelectionRange(caret, caret);
+  return next;
 }
 
 /** 직접 입력과 달력 선택을 함께 받는 날짜 칸 */

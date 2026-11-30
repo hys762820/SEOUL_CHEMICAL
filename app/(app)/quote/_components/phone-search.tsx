@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { searchCustomersAction } from "../_lib/actions";
 import type { CustomerMatch, PhoneType } from "../_lib/db";
 import { phoneDigits } from "../_lib/format";
-import { Field, inputClass } from "./fields";
+import { Field, formatPhoneInput, inputClass } from "./fields";
 
 export const PHONE_TYPE_LABEL: Record<PhoneType, string> = { office: "사무실", mobile: "핸드폰", fax: "팩스" };
 
@@ -94,7 +94,7 @@ export function PhoneSearch({
           aria-expanded={showList}
           aria-controls="quote-customer-options"
           aria-activedescendant={showList ? `quote-customer-option-${active}` : undefined}
-          onChange={(e) => change(e.target.value)}
+          onChange={(e) => change(formatPhoneInput(e.target))}
           onKeyDown={onKeyDown}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}

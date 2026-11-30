@@ -2,6 +2,7 @@
 // 호출하는 쪽에서 먼저 로그인과 허용 목록을 확인한다.
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { formatPhone } from "./format";
 import type { CustomerFields, ReceiptRow } from "./receipt";
 
 export type PhoneType = "office" | "mobile" | "fax";
@@ -84,7 +85,7 @@ export async function searchCustomersByPhone(digits: string): Promise<CustomerMa
         customerId: row.customer_id,
         name: c.name,
         region: [c.sido, c.sigungu, c.district].filter(Boolean).join(" "),
-        phone: row.phone,
+        phone: formatPhone(row.phone),
         phoneType: row.phone_type,
         lastReceiptDate: (last.data?.receipt_date as string | undefined) ?? null,
       };
@@ -144,9 +145,9 @@ export async function getCustomerDetail(customerId: number): Promise<CustomerDet
     fields: {
       apartmentName: c.name,
       contactName: latest("mobile")?.contact_name ?? "",
-      mobile: latest("mobile")?.phone ?? "",
-      officePhone: latest("office")?.phone ?? "",
-      fax: latest("fax")?.phone ?? "",
+      mobile: formatPhone(latest("mobile")?.phone ?? ""),
+      officePhone: formatPhone(latest("office")?.phone ?? ""),
+      fax: formatPhone(latest("fax")?.phone ?? ""),
       email: c.email ?? "",
       sido: c.sido ?? "",
       sigungu: c.sigungu ?? "",

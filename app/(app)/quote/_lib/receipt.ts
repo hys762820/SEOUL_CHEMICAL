@@ -1,6 +1,6 @@
 // 접수 입력값의 모양과 검사. 화면과 서버가 함께 쓴다.
 
-import { parseCount, parseDateInput, phoneDigits } from "./format";
+import { formatPhone, parseCount, parseDateInput, phoneDigits } from "./format";
 
 export const PRODUCTS = ["친환경제설제", "염화칼슘77 FLAKE", "저부식 노가노가", "염화칼슘74 FLAKE"];
 export const SPECS = ["20", "25"];
@@ -103,6 +103,7 @@ export function validateReceipt(
 ): { ok: true; row: ReceiptRow } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
   const text = (value: string) => value.trim() || null;
+  const phone = (value: string) => formatPhone(value) || null;
 
   const receiptDate = parseDateInput(input.receiptDate);
   if (!receiptDate) errors.receiptDate = "접수일을 확인하세요. 예: 2026-11-26";
@@ -157,9 +158,9 @@ export function validateReceipt(
         receipt_date: receiptDate,
         apartment_name: text(input.apartmentName),
         contact_name: text(input.contactName),
-        mobile: text(input.mobile),
-        office_phone: text(input.officePhone),
-        fax: text(input.fax),
+        mobile: phone(input.mobile),
+        office_phone: phone(input.officePhone),
+        fax: phone(input.fax),
         email: text(input.email),
         sido: text(input.sido),
         sigungu: text(input.sigungu),

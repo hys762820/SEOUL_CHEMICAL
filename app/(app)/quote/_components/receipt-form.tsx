@@ -19,7 +19,7 @@ import {
   type ItemInput,
   type ReceiptInput,
 } from "../_lib/receipt";
-import { DateField, Field, inputClass } from "./fields";
+import { DateField, Field, formatPhoneInput, inputClass } from "./fields";
 import { PhoneSearch } from "./phone-search";
 
 const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
@@ -200,7 +200,7 @@ export function ReceiptForm({ today }: { today: string }) {
         autoComplete="off"
         aria-invalid={Boolean(errors[key])}
         value={input[key]}
-        onChange={(e) => set(key, e.target.value)}
+        onChange={(e) => set(key, options.type === "tel" ? formatPhoneInput(e.target) : e.target.value)}
       />
     </Field>
   );
