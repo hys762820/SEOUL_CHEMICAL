@@ -77,3 +77,8 @@ export function overseasQuery(product: Product): string {
 
 /** NewsData 검색어 길이 제한 */
 export const OVERSEAS_QUERY_MAX = 100;
+
+/** 품목에 해외 검색어 하나를 더했을 때의 검색어 길이. 100자를 넘으면 더할 수 없다. */
+export function overseasQueryLengthWith(product: Product, newTerm: string): number {
+  return overseasQuery({ ...product, enTerms: [...product.enTerms, newTerm] }).length;
+}

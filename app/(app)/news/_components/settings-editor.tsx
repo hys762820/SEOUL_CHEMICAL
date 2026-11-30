@@ -69,11 +69,10 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
           <thead>
             <tr className="border-b border-line text-left text-[13px] text-muted">
               <th className="py-2 pr-3 font-semibold">품목</th>
-              <th className="py-2 pr-3 font-semibold">사용</th>
+              <th className="py-2 pr-3 font-semibold">사용 · 편집</th>
               <th className="py-2 pr-3 font-semibold">해외 검색어 (영어)</th>
               <th className="py-2 pr-3 font-semibold">국내 검색어 (네이버)</th>
               <th className="py-2 pr-3 font-semibold">국내 제외어</th>
-              <th className="py-2 font-semibold" />
             </tr>
           </thead>
           <tbody>
@@ -141,24 +140,23 @@ function ProductRow(props: {
           >
             <span className={`inline-block size-4 rounded-full bg-white shadow transition-transform ${enabled ? "translate-x-4.5" : "translate-x-0.5"}`} />
           </button>
-        </td>
-        <td className="py-2 pr-3">{summary("extraEnTerms")}</td>
-        <td className="py-2 pr-3">{summary("extraKoQueries")}</td>
-        <td className="py-2 pr-3 text-muted">{summary("extraKoExclude")}</td>
-        <td className="py-2 text-right whitespace-nowrap">
           <button
             type="button"
             onClick={props.onOpen}
             aria-expanded={isOpen}
-            className="cursor-pointer rounded border border-line px-2 py-0.5 text-[13px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy"
+            className="ml-2 cursor-pointer rounded border border-line px-2 py-0.5 text-[13px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy"
           >
             {isOpen ? "닫기" : "편집"}
           </button>
         </td>
+        <td className="py-2 pr-3">{summary("extraEnTerms")}</td>
+        <td className="py-2 pr-3">{summary("extraKoQueries")}</td>
+        <td className="py-2 pr-3 text-muted">{summary("extraKoExclude")}</td>
+
       </tr>
       {isOpen && (
         <tr className="border-b border-line-soft bg-canvas">
-          <td colSpan={6} className="px-3 py-3">
+          <td colSpan={5} className="px-3 py-3">
             <div className="grid gap-3 md:grid-cols-3">
               <TermEditor
                 label="해외 검색어 (영어)"

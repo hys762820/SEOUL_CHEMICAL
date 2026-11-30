@@ -26,12 +26,12 @@ import {
   type NewsArticle,
   type Outcome,
 } from "./collect";
-import { judgeImportance } from "./importance";
-import { DOMESTIC_CATEGORIES } from "./keywords";
+import { judgeImportance, titleHas } from "./importance";
+import { DOMESTIC_CATEGORIES, KOTRA_DAYS } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { hiddenLinks, loadRules } from "./settings-store";
-import { readArticles, type StoredArticles } from "./store";
+import { deleteOldNaverArticles, readArticles, type StoredArticles } from "./store";
 
 const RUN_SOURCE: Record<NewsArticle["source"], string> = {
   naver: "news-naver",
@@ -73,14 +73,21 @@ async function shouldShowStored(source: NewsArticle["source"], stored: StoredArt
   return stored.articles.length > 0 || (await hasRealCollection(source));
 }
 
-/** 저장된 기사를 읽는다. 표가 아직 없는 등 읽기에 실패하면 빈 목록으로 보고 샘플로 넘어간다. */
+/**
+ * 저장된 기사를 읽는다.
+ * 표가 아직 DB에 없으면(마이그레이션 반영 전) 빈 목록으로 보고 샘플로 넘어간다.
+ * 그 밖의 읽기 오류는 그대로 던져서, 화면 칸에 "불러오지 못했습니다"로 보이게 한다. ("기사 없음"으로 오해하지 않게)
+ */
 async function readOrEmpty(source: NewsArticle["source"]): Promise<StoredArticles> {
   try {
-    return await readArticles(source);
+    return await readArticles(source, source === "naver" ? undefined : KOTRA_DAYS);
   } catch (e) {
-    // 표가 아직 DB에 없을 때(마이그레이션 반영 전)도 여기로 온다. 화면은 샘플로 정상 동작하므로 경고로만 남긴다.
-    console.warn(`[news] 저장된 기사 읽기 실패 (${source}), 샘플을 보여 줍니다:`, e instanceof Error ? e.message : e);
-    return { articles: [] };
+    const message = e instanceof Error ? e.message : String(e);
+    if (/does not exist|Could not find the table|schema cache/i.test(message)) {
+      console.warn(`[news] 기사 표가 아직 없어 샘플을 보여 줍니다 (${source}):`, message);
+      return { articles: [] };
+    }
+    throw e;
   }
 }
 
@@ -99,7 +106,7 @@ function hasExcludedWord(a: NewsArticle, rules: NewsRules): boolean {
   if (a.source === "naver") return rules.domesticExclude.some((w) => a.title.includes(w));
   if (a.source === "newsdata") {
     const t = a.title.toLowerCase();
-    return rules.overseasExclude.some((w) => t.includes(w));
+    return rules.overseasExclude.some((w) => titleHas(t, w)); // 낱말 단위 ("ban" 이 "urban" 에 걸리지 않게)
   }
   return false;
 }
@@ -201,6 +208,10 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
 
 /** 세 출처의 화면용 기사와 수집 상태, 지금 쓰는 품목 이름을 준비한다. 하나가 실패해도 나머지는 그대로 돌려준다. */
 export async function loadNewsForScreen() {
+  // 네이버 약관(서버 보관 최대 21일): 예약 실행이 멈춰도 지켜지도록 화면을 열 때도 지난 기사를 지운다. (실패해도 화면은 연다)
+  await deleteOldNaverArticles().catch((e) =>
+    console.warn("[news] 21일 지난 네이버 기사 지우기 실패:", e instanceof Error ? e.message : e),
+  );
   const [rules, hidden] = await Promise.all([loadRules(), hiddenLinks()]);
   const domestic = await settle(() => loadDomestic(rules, hidden));
   const overseas = await settle(() => loadOverseas(rules, hidden));
@@ -218,5 +229,6 @@ export async function loadNewsForScreen() {
     productNames: rules.activeProducts.map((p) => p.ko),
     productWords: rules.productWords, // 브리핑에서 회사 품목 관련 기사인지 볼 때 쓴다
     hiddenCount: hidden.size,
+    now: Date.now(), // 화면을 만든 시각. "NEW"(하루 안 기사) 판단 기준 (서버·브라우저 화면이 같게)
   };
 }

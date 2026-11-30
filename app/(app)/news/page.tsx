@@ -34,7 +34,7 @@ export default function NewsPage() {
 
 async function Screen() {
   await requireAllowedUser();
-  const { domestic, overseas, kotra, status, productNames, productWords, hiddenCount } = await loadNewsForScreen();
+  const { domestic, overseas, kotra, status, productNames, productWords, hiddenCount, now } = await loadNewsForScreen();
 
   return (
     <NewsBoard
@@ -47,6 +47,7 @@ async function Screen() {
       productNames={productNames}
       productWords={productWords}
       hiddenCount={hiddenCount}
+      now={now}
     />
   );
 }

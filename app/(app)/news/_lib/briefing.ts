@@ -4,6 +4,7 @@
 //   2) 제목에 회사 품목 이름이나 화학·원료·비료 같은 관련 말이 있는 것만 (회사 업무와 먼 기사 빼기)
 //   3) 기고·칼럼 같은 의견 글은 빼고
 //   4) 긴급 먼저, 같은 중요도는 최신순, 비슷한 기사는 하나만, 칸마다 4건까지
+//   네이버 기사는 약관상 네이버가 준 순서를 바꾸지 않는다: 고르기만 하고 다시 줄 세우지 않는다(keepOrder).
 
 import type { NewsArticle } from "./collect";
 import { titleHas } from "./importance";
@@ -28,14 +29,19 @@ export function isOpinion(a: NewsArticle): boolean {
  * 꼭 볼 기사: 긴급·주의 중 회사 품목·화학 관련이고 의견 글이 아닌 것.
  * 긴급 먼저, 같은 중요도는 최신순. 비슷한 기사는 하나만. 칸마다 4건까지.
  */
-export function pickImportant(articles: NewsArticle[], productWords: string[]): NewsArticle[] {
+export function pickImportant(
+  articles: NewsArticle[],
+  productWords: string[],
+  options: { keepOrder?: boolean } = {},
+): NewsArticle[] {
   const rank = { 긴급: 0, 주의: 1, 일반: 2 } as const;
   const seen = new Set<string>();
   const unique = articles.filter((a) => (seen.has(a.url) ? false : (seen.add(a.url), true)));
-  return dedupeSimilar(
-    unique
-      .filter((a) => a.importance !== "일반" && isRelated(a, productWords) && !isOpinion(a))
-      .sort((a, b) => rank[a.importance] - rank[b.importance] || b.publishedAt.localeCompare(a.publishedAt)),
-  ).slice(0, BRIEF_LIMIT);
+  const picked = unique.filter((a) => a.importance !== "일반" && isRelated(a, productWords) && !isOpinion(a));
+  // keepOrder 이면 받은 순서 그대로 (네이버), 아니면 긴급 먼저·최신순
+  const ordered = options.keepOrder
+    ? picked
+    : picked.sort((a, b) => rank[a.importance] - rank[b.importance] || b.publishedAt.localeCompare(a.publishedAt));
+  return dedupeSimilar(ordered).slice(0, BRIEF_LIMIT);
 }
 

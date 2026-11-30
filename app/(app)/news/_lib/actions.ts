@@ -2,7 +2,9 @@
 
 // 이 파일은 뉴스 화면의 "지금 수집" 버튼이 부르는 서버 동작 역할을 한다.
 // 로그인과 허용 목록을 먼저 확인한 뒤, 매일 아침 예약 실행과 똑같은 수집을 한 번 돌린다.
-// 무료 사용량(특히 NewsData 하루 200회)을 지키려고, 최근 10분 안에 뉴스 수집이 있었으면 다시 돌리지 않는다.
+// 무료 사용량(특히 NewsData 하루 200회)을 지키려고, 최근 10분 안에 뉴스 수집이 시작됐으면 다시 돌리지 않는다.
+// 수집은 시작할 때 "news-start" 기록을 남기므로, 다른 직원이 누른 수집이나 아침 예약 실행이 도는 동안에도 막힌다.
+// 기록을 읽지 못하면 수집하지 않는다(두 번 돌아 사용량을 낭비하지 않게).
 
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -19,8 +21,11 @@ const LABEL: Record<string, string> = {
   "news-kotra": "KOTRA",
 };
 
-/** 최근 10분 안에 뉴스 수집 기록(collection_runs)이 있으면, 다시 누를 수 있을 때까지 남은 분을 돌려준다. 없으면 0. */
-async function minutesUntilAllowed(): Promise<number> {
+/**
+ * 최근 10분 안에 뉴스 수집 기록(collection_runs)이 있으면, 다시 누를 수 있을 때까지 남은 분을 돌려준다. 없으면 0.
+ * 기록을 읽지 못하면 null (수집하지 않는다).
+ */
+async function minutesUntilAllowed(): Promise<number | null> {
   const supabase = createSupabaseAdminClient();
   const since = new Date(Date.now() - COOLDOWN_MINUTES * 60 * 1000).toISOString();
   const { data, error } = await supabase
@@ -30,15 +35,19 @@ async function minutesUntilAllowed(): Promise<number> {
     .gte("started_at", since)
     .order("started_at", { ascending: false })
     .limit(1);
-  if (error || !data?.length) return 0; // 기록을 못 읽었다고 수집을 막지는 않는다
+  if (error) return null;
+  if (!data?.length) return 0;
   const allowedAt = new Date(data[0].started_at as string).getTime() + COOLDOWN_MINUTES * 60 * 1000;
   return Math.max(1, Math.ceil((allowedAt - Date.now()) / 60000));
 }
 
 export async function collectNewsNow(): Promise<CollectNowResult> {
-  await requireAllowedUser();
+  const user = await requireAllowedUser();
 
   const wait = await minutesUntilAllowed();
+  if (wait === null) {
+    return { ok: false, message: "수집 기록을 확인하지 못해 수집하지 않았습니다. 잠시 뒤 다시 눌러 주세요." };
+  }
   if (wait > 0) {
     return {
       ok: false,
@@ -46,7 +55,7 @@ export async function collectNewsNow(): Promise<CollectNowResult> {
     };
   }
 
-  const results = await runNewsCollection();
+  const results = await runNewsCollection(`지금 수집 버튼 · ${user.email}`);
   const parts = results.map((r) => {
     const name = LABEL[r.source] ?? r.source;
     if (r.error) return r.saved > 0 ? `${name} 일부만 수집(새 기사 ${r.saved}건)` : `${name} 실패`;

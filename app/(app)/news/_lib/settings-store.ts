@@ -56,24 +56,51 @@ export async function loadRules(): Promise<NewsRules> {
 }
 
 /** 품목 한 줄을 읽어 고친 뒤 저장한다. */
+/**
+ * 품목 한 줄을 읽어 고친 뒤 저장한다.
+ * 두 사람이 같은 품목을 동시에 고쳐도 한쪽 변경이 사라지지 않게, 읽은 뒤 바뀌었으면 다시 읽어서 최대 3번 시도한다.
+ * (읽을 때의 updated_at 이 그대로일 때만 저장한다)
+ */
 async function updateOverride(product: string, by: string, change: (o: ProductOverride) => ProductOverride) {
   const supabase = createSupabaseAdminClient();
-  const { data, error } = await supabase.from(OVERRIDES).select("*").eq("product", product).maybeSingle();
-  if (error) throw new Error(`품목 설정 읽기 실패: ${error.message}`);
-  const current: ProductOverride = data
-    ? toOverride(data as OverrideRow)
-    : { product, enabled: null, extraEnTerms: [], extraKoQueries: [], extraKoExclude: [] };
-  const next = change(current);
-  const { error: saveError } = await supabase.from(OVERRIDES).upsert({
-    product,
-    enabled: next.enabled,
-    extra_en_terms: next.extraEnTerms,
-    extra_ko_queries: next.extraKoQueries,
-    extra_ko_exclude: next.extraKoExclude,
-    updated_at: new Date().toISOString(),
-    updated_by: by,
-  });
-  if (saveError) throw new Error(`품목 설정 저장 실패: ${saveError.message}`);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, error } = await supabase.from(OVERRIDES).select("*").eq("product", product).maybeSingle();
+    if (error) throw new Error(`품목 설정 읽기 실패: ${error.message}`);
+    const current: ProductOverride = data
+      ? toOverride(data as OverrideRow)
+      : { product, enabled: null, extraEnTerms: [], extraKoQueries: [], extraKoExclude: [] };
+    const next = change(current);
+    const values = {
+      enabled: next.enabled,
+      extra_en_terms: next.extraEnTerms,
+      extra_ko_queries: next.extraKoQueries,
+      extra_ko_exclude: next.extraKoExclude,
+      updated_at: new Date().toISOString(),
+      updated_by: by,
+    };
+
+    if (!data) {
+      // 처음 고치는 품목: 그사이 다른 사람이 먼저 만들었으면 다시 읽어서 시도
+      const { data: inserted, error: insertError } = await supabase
+        .from(OVERRIDES)
+        .upsert({ product, ...values }, { onConflict: "product", ignoreDuplicates: true })
+        .select("product");
+      if (insertError) throw new Error(`품목 설정 저장 실패: ${insertError.message}`);
+      if ((inserted ?? []).length > 0) return;
+      continue;
+    }
+
+    const { data: updated, error: updateError } = await supabase
+      .from(OVERRIDES)
+      .update(values)
+      .eq("product", product)
+      .eq("updated_at", (data as { updated_at: string }).updated_at)
+      .select("product");
+    if (updateError) throw new Error(`품목 설정 저장 실패: ${updateError.message}`);
+    if ((updated ?? []).length > 0) return;
+    // 읽은 뒤 다른 사람이 고쳤다: 다시 읽어서 시도
+  }
+  throw new Error("다른 사람이 같은 품목을 동시에 고치고 있습니다. 잠시 뒤 다시 시도해 주세요.");
 }
 
 export async function setProductEnabled(product: string, enabled: boolean, by: string) {
@@ -120,10 +147,18 @@ export async function listHiddenArticles(): Promise<HiddenArticle[]> {
   }));
 }
 
-/** 숨긴 기사 주소 모음. 못 읽으면 빈 모음 (숨김 없이 보여 준다). */
+/** 숨긴 기사 주소 모음 (전부, 1000건씩 나눠 읽기). 못 읽으면 빈 모음 (숨김 없이 보여 준다). */
 export async function hiddenLinks(): Promise<Set<string>> {
   try {
-    return new Set((await listHiddenArticles()).map((h) => h.link));
+    const links = new Set<string>();
+    const supabase = createSupabaseAdminClient();
+    for (let from = 0; from < 20000; from += 1000) {
+      const { data, error } = await supabase.from(HIDDEN).select("link").order("link").range(from, from + 999);
+      if (error) throw new Error(`숨긴 기사 읽기 실패: ${error.message}`);
+      for (const r of data ?? []) links.add(r.link as string);
+      if ((data ?? []).length < 1000) break;
+    }
+    return links;
   } catch (e) {
     console.warn("[news] 숨긴 기사를 읽지 못했습니다:", e instanceof Error ? e.message : e);
     return new Set();

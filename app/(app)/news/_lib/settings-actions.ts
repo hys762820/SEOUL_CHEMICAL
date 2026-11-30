@@ -6,7 +6,7 @@
 
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PRODUCTS } from "./keywords";
-import { OVERSEAS_QUERY_MAX, overseasQuery } from "./rules";
+import { OVERSEAS_QUERY_MAX, overseasQueryLengthWith } from "./rules";
 import {
   addExcludeWord,
   addProductTerm,
@@ -22,6 +22,10 @@ import {
 export type ActionResult = { ok: boolean; message: string };
 
 const MAX_WORD = 40;
+/** 제외어 최소 글자 수. "의", "a" 처럼 짧은 말은 거의 모든 기사를 빼 버리므로 막는다. */
+const MIN_EXCLUDE = 2;
+/** 화면에서 더할 수 있는 품목 설정 칸 */
+const TERM_KINDS: ProductTermKind[] = ["extraEnTerms", "extraKoQueries", "extraKoExclude"];
 
 function fail(message: string): ActionResult {
   return { ok: false, message };
@@ -59,9 +63,11 @@ export async function toggleProductAction(product: string, enabled: boolean): Pr
 export async function addProductTermAction(product: string, kind: ProductTermKind, value: string): Promise<ActionResult> {
   const user = await requireAllowedUser();
   if (!knownProduct(product)) return fail("없는 품목입니다.");
+  if (!TERM_KINDS.includes(kind)) return fail("잘못된 요청입니다.");
   const cleaned = cleanWord(value);
   if (typeof cleaned !== "string") return cleaned;
   let word = cleaned;
+  if (word.length < MIN_EXCLUDE) return fail(`${MIN_EXCLUDE}글자 이상으로 넣어 주세요.`);
 
   if (kind === "extraEnTerms") {
     word = word.toLowerCase();
@@ -69,9 +75,9 @@ export async function addProductTermAction(product: string, kind: ProductTermKin
     // NewsData 검색어는 100자를 넘으면 안 된다.
     const rules = await loadRules();
     const current = rules.products.find((p) => p.ko === product)!;
-    const next = overseasQuery({ ...current, enTerms: [...current.enTerms, word] });
-    if (next.length > OVERSEAS_QUERY_MAX) {
-      return fail(`해외 검색어가 너무 길어집니다 (${next.length}자 / 최대 ${OVERSEAS_QUERY_MAX}자). 짧은 말로 넣어 주세요.`);
+    const length = overseasQueryLengthWith(current, word);
+    if (length > OVERSEAS_QUERY_MAX) {
+      return fail(`해외 검색어가 너무 길어집니다 (${length}자 / 최대 ${OVERSEAS_QUERY_MAX}자). 짧은 말로 넣어 주세요.`);
     }
   }
 
@@ -84,6 +90,7 @@ export async function addProductTermAction(product: string, kind: ProductTermKin
 export async function removeProductTermAction(product: string, kind: ProductTermKind, value: string): Promise<ActionResult> {
   const user = await requireAllowedUser();
   if (!knownProduct(product)) return fail("없는 품목입니다.");
+  if (!TERM_KINDS.includes(kind)) return fail("잘못된 요청입니다.");
   return run(async () => {
     await removeProductTerm(product, kind, value, user.email);
     return `${product}에서 "${value}"를 뺐습니다.`;
@@ -96,6 +103,7 @@ export async function addExcludeWordAction(scope: "domestic" | "overseas", value
   const cleaned = cleanWord(value);
   if (typeof cleaned !== "string") return cleaned;
   const word = scope === "overseas" ? cleaned.toLowerCase() : cleaned;
+  if (word.length < MIN_EXCLUDE) return fail(`제외어는 ${MIN_EXCLUDE}글자 이상으로 넣어 주세요. 너무 짧으면 필요한 기사도 빠집니다.`);
   return run(async () => {
     await addExcludeWord(scope, word, user.email);
     return `${scope === "domestic" ? "국내" : "해외"} 제외어 "${word}"를 더했습니다. 다음 수집부터 적용됩니다.`;
@@ -129,7 +137,7 @@ export async function hideArticleAction(
     const cleaned = cleanWord(exclude.word);
     if (typeof cleaned !== "string") return cleaned;
     word = exclude.scope === "overseas" ? cleaned.toLowerCase() : cleaned;
-    if (word.length < 2) return fail("제외어는 두 글자 이상으로 적어 주세요. 너무 짧으면 필요한 기사도 빠집니다.");
+    if (word.length < MIN_EXCLUDE) return fail(`제외어는 ${MIN_EXCLUDE}글자 이상으로 적어 주세요. 너무 짧으면 필요한 기사도 빠집니다.`);
   }
 
   return run(async () => {

@@ -5,6 +5,10 @@
 //   - 해외(NewsData) 기사는 저장한 뒤 아직 번역이 없는 제목을 Claude API 로 한국어로 바꿔 저장한다.
 //     번역이 실패해도 기사 저장은 그대로 두고, 다음 실행 때 다시 번역한다.
 //   - 한 출처가 실패해도 나머지 출처는 계속 진행하고, 실패도 기록한다.
+//   - 세 출처는 동시에 받는다. 한 출처가 4분 안에 끝나지 않으면 "시간 초과"로 기록하고 기다리지 않는다.
+//     (Vercel 은 5분이 지나면 실행을 끊으므로, 끊기기 전에 기록을 남기기 위해서다)
+//   - 시작할 때 collection_runs 에 "news-start" 한 줄을 남긴다. "지금 수집" 버튼은 이 기록을 보고
+//     수집이 돌고 있는 동안(그리고 10분 안에) 다시 수집하지 않는다.
 // 네이버 기사는 번역·요약 등 AI 처리를 절대 하지 않는다. (번역은 source = 'newsdata' 기사만 읽어 온다)
 
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
@@ -54,9 +58,17 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** 한 출처가 이 시간 안에 끝나지 않으면 "시간 초과"로 기록한다. (Vercel 최대 5분보다 짧게) */
+const STEP_DEADLINE_MS = 4 * 60 * 1000;
+
+/** 오류 문구가 너무 길어지지 않게 같은 것은 합치고 5개까지만 적는다. */
+function joinErrors(errors: string[]): string {
+  const unique = [...new Set(errors)];
+  return unique.length <= 5 ? unique.join(" / ") : `${unique.slice(0, 5).join(" / ")} 외 ${unique.length - 5}건`;
+}
+
 /** 출처 하나를 받아 저장하고 collection_runs 에 기록한다. 예외를 밖으로 던지지 않는다. */
-async function runStep(step: Step, fetchedAt: string): Promise<SourceRunResult> {
-  const startedAt = new Date();
+async function runStep(step: Step, fetchedAt: string, ctx: { timedOut: boolean }, startedAt: Date): Promise<SourceRunResult> {
   const result: SourceRunResult = { source: step.source, mode: step.mode, fetched: 0, saved: 0 };
   const errors: string[] = [];
 
@@ -78,7 +90,7 @@ async function runStep(step: Step, fetchedAt: string): Promise<SourceRunResult> 
       errors.push(message(e));
     }
   }
-  if (errors.length > 0) result.error = errors.join(" / ");
+  if (errors.length > 0) result.error = joinErrors(errors);
 
   if (step.mode === "real" && step.after) {
     try {
@@ -95,6 +107,8 @@ async function runStep(step: Step, fetchedAt: string): Promise<SourceRunResult> 
   if (result.translated !== undefined) notes.push(`제목 번역 ${result.translated}건`);
   if (result.translateError) notes.push(`번역 실패: ${result.translateError}`);
 
+  // 이미 "시간 초과"로 기록했으면 두 번 적지 않는다.
+  if (ctx.timedOut) return result;
   await recordCollectionRun({
     source: step.source,
     startedAt,
@@ -105,6 +119,26 @@ async function runStep(step: Step, fetchedAt: string): Promise<SourceRunResult> 
   });
 
   return result;
+}
+
+/** 출처 하나를 돌리되, 4분 안에 끝나지 않으면 "시간 초과"로 기록하고 먼저 돌아온다. */
+async function runStepWithDeadline(step: Step, fetchedAt: string): Promise<SourceRunResult> {
+  const startedAt = new Date();
+  const ctx = { timedOut: false };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<SourceRunResult>((resolve) => {
+    timer = setTimeout(async () => {
+      ctx.timedOut = true;
+      const error = `시간 초과: ${STEP_DEADLINE_MS / 60000}분 안에 끝나지 않아 멈췄습니다 (외부 서비스가 느림). 받은 기사가 있으면 일부만 저장됐을 수 있습니다`;
+      await recordCollectionRun({ source: step.source, startedAt, success: false, error, note: "시간 초과" });
+      resolve({ source: step.source, mode: step.mode, fetched: 0, saved: 0, error });
+    }, STEP_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([runStep(step, fetchedAt, ctx, startedAt), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -123,10 +157,18 @@ async function translateOverseasTitles(): Promise<number> {
   return saveTranslations(done);
 }
 
-/** 세 출처를 차례로 수집한다. 출처마다 결과를 돌려준다. */
-export async function runNewsCollection(): Promise<SourceRunResult[]> {
+/** 수집 시작 기록의 source 이름. "지금 수집" 버튼이 이 기록으로 수집 중인지 안다. */
+export const START_SOURCE = "news-start";
+
+/**
+ * 세 출처를 동시에 수집한다. 출처마다 결과를 돌려준다.
+ * trigger 는 기록에 남길 시작 이유 (예: "예약 실행", "지금 수집 버튼 · 직원 이메일")
+ */
+export async function runNewsCollection(trigger = "예약 실행"): Promise<SourceRunResult[]> {
   // 한 번의 실행에서 저장한 기사는 같은 저장 시각을 갖는다. 화면은 이 값으로 최근 묶음을 먼저 보여 준다.
   const fetchedAt = new Date().toISOString();
+  // 시작 기록: 수집이 도는 동안 "지금 수집"을 또 누르면 이 기록 때문에 막힌다.
+  await recordCollectionRun({ source: START_SOURCE, startedAt: new Date(fetchedAt), success: true, note: `수집 시작 (${trigger})` });
   // 기본 규칙에 직원이 "품목·키워드" 화면에서 바꾼 것(켜고 끈 품목, 더한 검색어·제외어)을 더한다.
   const rules = await loadRules();
 
@@ -140,8 +182,8 @@ export async function runNewsCollection(): Promise<SourceRunResult[]> {
       source: "news-naver",
       mode: naver.mode,
       // 무역 이슈 → 품목 순서로, 각 묶음 안에서는 네이버가 준 순서대로 이어 붙여 저장한다.
-      fetch: async () => {
-        const { issues, products } = await fetchDomestic(naver, rules);
+      fetch: async (warn) => {
+        const { issues, products } = await fetchDomestic(naver, rules, warn);
         return [...issues, ...products].flatMap((g) => g.articles);
       },
       before: deleteOldNaverArticles,
@@ -150,10 +192,11 @@ export async function runNewsCollection(): Promise<SourceRunResult[]> {
     {
       source: "news-newsdata",
       mode: newsdata.mode,
-      // 품목 검색 다음에 무역 이슈 주제 검색. (하루 사용량이 끝나면 받은 만큼만 저장)
+      // 무역 이슈 주제(3회)를 먼저 찾고 품목(26회)을 나중에 찾는다.
+      // 하루 사용량(200회)이 모자랄 때 더 중요한 무역 이슈부터 받기 위해서다. (사용량이 끝나면 받은 만큼만 저장)
       fetch: async (warn) => {
         let stopped = false;
-        const products = await fetchOverseas(
+        const trade = await fetchOverseasTrade(
           newsdata,
           (m) => {
             stopped = true;
@@ -161,8 +204,8 @@ export async function runNewsCollection(): Promise<SourceRunResult[]> {
           },
           rules,
         );
-        const trade = stopped ? [] : await fetchOverseasTrade(newsdata, warn, rules);
-        return [...products, ...trade];
+        const products = stopped ? [] : await fetchOverseas(newsdata, warn, rules);
+        return [...trade, ...products];
       },
       after: translateOverseasTitles,
       before: () => deleteOldArticles("newsdata"),
@@ -171,15 +214,12 @@ export async function runNewsCollection(): Promise<SourceRunResult[]> {
     {
       source: "news-kotra",
       mode: kotraMarket.mode,
-      fetch: () => fetchKotra(kotraMarket, kotra, rules),
+      fetch: (warn) => fetchKotra(kotraMarket, kotra, rules, warn),
       before: () => deleteOldArticles("kotra"),
       deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 KOTRA 기사`,
     },
   ];
 
-  const results: SourceRunResult[] = [];
-  for (const step of steps) {
-    results.push(await runStep(step, fetchedAt));
-  }
-  return results;
+  // 세 출처는 서로 상관없으므로 동시에 받는다. (차례로 받으면 5분을 넘길 수 있다)
+  return Promise.all(steps.map((step) => runStepWithDeadline(step, fetchedAt)));
 }

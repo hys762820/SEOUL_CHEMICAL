@@ -122,7 +122,8 @@ export function isExcludedOverseas(
   const t = title.toLowerCase();
   const s = sourceName.toLowerCase().replace(/\s+/g, "");
   return (
-    excludeWords.some((w) => t.includes(w)) ||
+    // 낱말 단위로 본다. ("ban" 이 "urban" 에 걸리지 않게. 앞부분이 맞으면 됨: forecast → forecasts)
+    excludeWords.some((w) => hasWord(t, w, true)) ||
     OVERSEAS_EXCLUDE_SOURCES.some((w) => s.includes(w)) ||
     isNotNews(title, sourceName)
   );
@@ -175,11 +176,19 @@ async function searchNaverGroup(
   label: string,
   matches: (title: string, description: string) => boolean,
   productWords: string[],
+  warn: (message: string) => void,
 ): Promise<NewsArticle[]> {
   const since = Date.now() - DOMESTIC_DAYS * DAY_MS;
   const found: NewsArticle[] = [];
   for (const query of queries) {
-    const items = await naver.search(query, { display: 100, sort: "date" });
+    let items;
+    try {
+      items = await naver.search(query, { display: 100, sort: "date" });
+    } catch (e) {
+      // 검색어 하나가 실패해도(시간 초과 등) 나머지 검색어는 계속 받는다.
+      warn(`네이버 "${query}" 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+      continue;
+    }
     for (const it of items) {
       const time = new Date(it.publishedAt).getTime();
       if (!(time >= since)) continue; // 21일보다 오래됐거나 날짜를 모르면 뺀다
@@ -206,6 +215,7 @@ async function searchNaverGroup(
 export async function fetchDomestic(
   naver: NaverNewsAdapter,
   rules: NewsRules = DEFAULT_RULES,
+  warn: (message: string) => void = () => {},
 ): Promise<{ issues: DomesticGroup[]; products: DomesticGroup[] }> {
   const issues: DomesticGroup[] = [];
   for (const cat of DOMESTIC_CATEGORIES) {
@@ -215,6 +225,7 @@ export async function fetchDomestic(
       cat.label,
       (t) => matchesDomesticCategory(t, cat, rules.domesticExclude),
       rules.productWords,
+      warn,
     );
     issues.push({ key: cat.key, label: cat.label, articles });
   }
@@ -227,6 +238,7 @@ export async function fetchDomestic(
       p.ko,
       (t, d) => matchesDomesticProduct(t, d, p, rules.domesticExclude),
       rules.productWords,
+      warn,
     );
     products.push({ key: p.en, label: p.ko, articles });
   }
@@ -335,6 +347,7 @@ export async function fetchKotra(
   market: KotraMarketAdapter,
   short: KotraNewsAdapter,
   rules: NewsRules = DEFAULT_RULES,
+  warn: (message: string) => void = () => {},
 ): Promise<NewsArticle[]> {
   const since = Date.now() - KOTRA_DAYS * DAY_MS;
   const fromYmd = seoulYmdDaysAgo(KOTRA_DAYS);
@@ -343,7 +356,14 @@ export async function fetchKotra(
 
   for (const country of KOTRA_COUNTRIES) {
     for (let pageNo = 1; pageNo <= KOTRA_MARKET_MAX_PAGES; pageNo++) {
-      const page = await market.listByCountry(country, fromYmd, toYmd, pageNo);
+      let page;
+      try {
+        page = await market.listByCountry(country, fromYmd, toYmd, pageNo);
+      } catch (e) {
+        // 나라 하나가 실패해도 다른 나라와 단신속보는 계속 받는다.
+        warn(`KOTRA 해외시장뉴스 ${country} 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+        break;
+      }
       for (const it of page.items) {
         if (!it.title) continue;
         found.push({
@@ -363,7 +383,14 @@ export async function fetchKotra(
   }
 
   for (let pageNo = 1; pageNo <= KOTRA_SHORT_MAX_PAGES; pageNo++) {
-    const page = await short.listLatest(pageNo);
+    let page;
+    try {
+      page = await short.listLatest(pageNo);
+    } catch (e) {
+      // 단신속보가 실패해도(활용신청 전 등) 해외시장뉴스는 그대로 저장한다.
+      warn(`KOTRA 단신속보 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+      break;
+    }
     let reachedOld = false;
     for (const it of page.items) {
       const time = new Date(it.publishedAt).getTime();

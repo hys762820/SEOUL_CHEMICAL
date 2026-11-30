@@ -12,6 +12,7 @@
 //     기사 옆에 어떤 말 때문에 골랐는지(예: 반덤핑) 작게 보여 준다.
 //     출처마다 칸을 나눠 네이버 기사를 다른 출처와 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 // "지난 방문" 시각은 이 브라우저에만 저장한다(localStorage). 다른 컴퓨터에서 열면 따로 센다.
+// 30분 안에 새로 고침하거나 다시 열면 같은 방문으로 보아, 새 기사 수가 0으로 돌아가지 않는다.
 
 import { useEffect, useRef, useState } from "react";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
@@ -20,7 +21,14 @@ import { importanceReason } from "../_lib/importance";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { formatSeoulDate, formatSeoulDateTime } from "../_lib/text";
 
-const LAST_VISIT_KEY = "news:lastVisit";
+// 방문 기록 (이 브라우저에만 저장)
+//   - CURRENT: 지금 방문이 시작된 뒤 마지막으로 화면을 연 시각
+//   - PREVIOUS: 그 전 방문의 마지막 시각. "새 기사"는 이 시각 이후에 저장된 기사를 센다
+// 30분 안에 다시 열면(새로 고침 포함) 같은 방문으로 보고 PREVIOUS 를 바꾸지 않는다.
+const CURRENT_VISIT_KEY = "news:currentVisit";
+const PREVIOUS_VISIT_KEY = "news:previousVisit";
+const OLD_VISIT_KEY = "news:lastVisit"; // 예전 버전이 쓰던 칸 (있으면 한 번 옮긴다)
+const SAME_VISIT_MS = 30 * 60 * 1000;
 
 // ───────── 수집 상태 ─────────
 
@@ -90,11 +98,30 @@ export function Briefing({
   useEffect(() => {
     if (done.current) return;
     done.current = true;
-    const saved = Number(window.localStorage.getItem(LAST_VISIT_KEY));
-    window.localStorage.setItem(LAST_VISIT_KEY, String(Date.now()));
+    let store: Storage;
+    try {
+      store = window.localStorage;
+      store.getItem(CURRENT_VISIT_KEY); // 저장소가 막힌 브라우저(일부 사생활 보호 모드)는 여기서 오류가 난다
+    } catch {
+      return; // 방문 기록 없이 브리핑만 보여 준다
+    }
+    const now = Date.now();
+    const current = Number(store.getItem(CURRENT_VISIT_KEY) ?? store.getItem(OLD_VISIT_KEY)) || 0;
+    let previous = Number(store.getItem(PREVIOUS_VISIT_KEY)) || 0;
+    // 30분 넘게 지나 다시 왔으면 새 방문: 지난 방문 시각을 한 칸 밀어 둔다.
+    if (current > 0 && now - current > SAME_VISIT_MS) {
+      previous = current;
+      store.setItem(PREVIOUS_VISIT_KEY, String(previous));
+    }
+    try {
+      store.setItem(CURRENT_VISIT_KEY, String(now));
+      store.removeItem(OLD_VISIT_KEY);
+    } catch {
+      // 저장 공간이 가득 찬 경우 등: 이번 방문 기록만 못 남긴다
+    }
     // 브라우저 저장값은 화면을 그린 뒤에만 읽을 수 있어 여기서 상태를 바꾼다.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (saved > 0) setLastVisit(saved);
+    if (previous > 0) setLastVisit(previous);
     else setFirstVisit(true);
   }, []);
 
@@ -130,16 +157,10 @@ export function Briefing({
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
           title="국내 뉴스 (네이버)"
-          items={pickImportant(domesticAll, productWords)}
+          items={pickImportant(domesticAll, productWords, { keepOrder: true })}
           render={(a) => (
-            // 네이버 기사는 제목·언론사·날짜·링크만 보인다. (선정 이유는 기사 내용이 아니라 우리 규칙이라 함께 보여 준다)
-            <BriefItem
-              key={a.url}
-              href={a.url}
-              title={a.title}
-              reason={importanceReason(a.title)}
-              meta={`${a.press || "언론사 정보 없음"} · ${formatSeoulDate(a.publishedAt)}`}
-            />
+            // 네이버 기사는 약관에 맞춰 네이버가 준 순서 그대로, 제목·언론사·날짜·링크만 보인다. (중요도·선정 이유 표시 없음)
+            <BriefItem key={a.url} href={a.url} title={a.title} meta={`${a.press || "언론사 정보 없음"} · ${formatSeoulDate(a.publishedAt)}`} />
           )}
         />
         <BriefColumn

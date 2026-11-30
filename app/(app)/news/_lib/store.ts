@@ -178,22 +178,44 @@ export type StoredArticles = { articles: NewsArticle[]; savedAt?: string };
  * 순서: 최근에 저장한 묶음이 먼저, 같은 묶음 안에서는 저장한 순서(id) 그대로.
  * 네이버 기사는 지우기 전이라도 저장한 지 21일이 지난 것은 읽지 않는다.
  */
-export async function readArticles(source: Source, limit = 1000): Promise<StoredArticles> {
-  const supabase = createSupabaseAdminClient();
-  let query = supabase
-    .from(TABLE)
-    .select("*")
-    .eq("source", source)
-    .order("fetched_at", { ascending: false })
-    .order("id", { ascending: true })
-    .limit(limit);
+/** 한 번에 읽는 줄 수 (Supabase 가 한 번에 돌려주는 최대치) */
+const PAGE_ROWS = 1000;
+/** 한 출처에서 최대 몇 줄까지 읽을지 (화면이 너무 무거워지지 않게) */
+const MAX_ROWS = 5000;
 
-  if (source === "naver") {
-    query = query.gte("fetched_at", new Date(Date.now() - NAVER_RETENTION_DAYS * DAY_MS).toISOString());
+/**
+ * 화면에 보여 줄 기사를 출처별로 읽는다.
+ *   - 네이버: 저장한 지 21일 안의 기사만 (지우기 전이라도 21일이 지난 것은 읽지 않는다)
+ *   - 해외·KOTRA: 기사 날짜가 최근 displayDays 일 안인 것만 (날짜를 모르는 기사는 포함). 화면 설명 "최근 30일"과 맞춘다
+ * 순서: 최근에 저장한 묶음이 먼저, 같은 묶음 안에서는 저장한 순서(id) 그대로.
+ * Supabase 는 한 번에 1000줄까지만 주므로 1000줄씩 나눠 읽는다. (최대 5000줄)
+ */
+export async function readArticles(source: Source, displayDays?: number): Promise<StoredArticles> {
+  const supabase = createSupabaseAdminClient();
+  const rows: ArticleRow[] = [];
+
+  for (let from = 0; from < MAX_ROWS; from += PAGE_ROWS) {
+    let query = supabase
+      .from(TABLE)
+      .select("*")
+      .eq("source", source)
+      .order("fetched_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_ROWS - 1);
+
+    if (source === "naver") {
+      query = query.gte("fetched_at", new Date(Date.now() - NAVER_RETENTION_DAYS * DAY_MS).toISOString());
+    } else if (displayDays) {
+      const since = new Date(Date.now() - displayDays * DAY_MS).toISOString();
+      query = query.or(`published_at.gte.${since},published_at.is.null`);
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(`기사 읽기 실패: ${error.message}`);
+    const page = (data ?? []) as ArticleRow[];
+    rows.push(...page);
+    if (page.length < PAGE_ROWS) break;
   }
 
-  const { data, error } = await query;
-  if (error) throw new Error(`기사 읽기 실패: ${error.message}`);
-  const rows = (data ?? []) as ArticleRow[];
   return { articles: rows.map(fromRow), savedAt: rows[0]?.fetched_at };
 }

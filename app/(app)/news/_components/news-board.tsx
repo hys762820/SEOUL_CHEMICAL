@@ -13,14 +13,14 @@
 // 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useMemo, useState, useTransition } from "react";
 import { collectNewsNow, type CollectNowResult } from "../_lib/actions";
 import { hideArticleAction } from "../_lib/settings-actions";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import type { Importance } from "../_lib/importance";
-import { KOTRA_COUNTRIES, KOTRA_TRADE_INFO_TYPES, OVERSEAS_TRADE_TOPICS } from "../_lib/keywords";
+import { KOTRA_COUNTRIES, KOTRA_DAYS as KOTRA_DAYS_LABEL, KOTRA_TRADE_INFO_TYPES, OVERSEAS_TRADE_TOPICS } from "../_lib/keywords";
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime } from "../_lib/text";
 
 type Props = {
@@ -33,6 +33,7 @@ type Props = {
   productNames: string[]; // 사용 중인 품목 이름 (품목·키워드 화면 설정이 반영된 것)
   productWords: string[]; // 회사 품목 이름들 (한국어·영어). 브리핑에서 품목 관련 기사인지 볼 때 쓴다
   hiddenCount: number; // 숨긴 기사 수
+  now: number; // 서버가 화면을 만든 시각. "NEW"(하루 안 기사) 판단에 쓴다 (서버·브라우저 화면이 같게)
 };
 
 type Tab = "products" | "issues" | "trade" | "kotra";
@@ -69,9 +70,13 @@ function isFiltering(f: Filter): boolean {
 }
 
 /** 하루 안에 나온 기사인지 */
-function isNew(a: NewsArticle): boolean {
+/** "NEW" 판단 기준 시각. NewsBoard 가 서버에서 받은 시각을 넣어 준다. */
+const NowContext = createContext(0);
+
+/** 하루 안에 나온 기사인지. now 는 서버가 화면을 만든 시각 (Date.now() 를 그때그때 쓰면 서버·브라우저 화면이 어긋날 수 있다) */
+function isNew(a: NewsArticle, now: number): boolean {
   const t = new Date(a.publishedAt).getTime();
-  return Number.isFinite(t) && Date.now() - t < DAY_MS;
+  return Number.isFinite(t) && now - t < DAY_MS;
 }
 
 /** 칸 설명 줄 뒤에 붙는 "새 기사 저장" 시각 (새 기사가 없던 수집은 시각이 바뀌지 않는다) */
@@ -104,6 +109,7 @@ export function NewsBoard({
   productNames,
   productWords,
   hiddenCount,
+  now,
 }: Props) {
   const [tab, setTab] = useState<Tab>("products");
   const [search, setSearch] = useState("");
@@ -113,14 +119,16 @@ export function NewsBoard({
   const [periodStart, setPeriodStart] = useState<number | null>(null);
   const q: Filter = { text: search.trim().toLowerCase(), since: days === null ? null : periodStart };
 
-  const issueCount = domestic.ok ? uniqueByUrl(domestic.data.issues.flatMap((g) => g.articles)).length : 0;
-  const kotraCount = kotra.ok ? kotra.data.articles.length : 0;
+  // 탭 옆 숫자는 지금 검색어·기간으로 거른 건수 (거르면 숫자도 함께 줄어든다)
+  const match = (a: NewsArticle) => matchesSearch(a, q);
+  const issueCount = domestic.ok ? uniqueByUrl(domestic.data.issues.flatMap((g) => g.articles).filter(match)).length : 0;
+  const kotraCount = kotra.ok ? uniqueByUrl(kotra.data.articles.filter(match)).length : 0;
   const tradeCount =
-    (kotra.ok ? uniqueByUrl(kotra.data.articles.filter(isKotraTrade)).length : 0) +
-    (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => a.topic)).length : 0);
+    (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && match(a))).length : 0) +
+    (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => a.topic && match(a))).length : 0);
 
   return (
-    <>
+    <NowContext value={now}>
     <CollectionStatusBar status={status} />
     <Briefing domestic={domestic} overseas={overseas} kotra={kotra} productWords={productWords} />
     <section className="rounded-xl border border-line bg-white px-3 py-4 sm:px-5">
@@ -187,7 +195,7 @@ export function NewsBoard({
         </p>
       )}
     </section>
-    </>
+    </NowContext>
   );
 }
 
@@ -256,6 +264,7 @@ function ProductsView({
   days: number;
   productNames: string[];
 }) {
+  const now = useContext(NowContext);
   const [product, setProduct] = useState(ALL);
 
   // 국내: 품목 순서대로, 각 품목 안에서는 네이버가 준 순서대로
@@ -286,9 +295,22 @@ function ProductsView({
     <>
       <div className="mb-3 rounded-lg border border-line-soft bg-canvas px-3 py-2.5">
         <p className="mb-2 text-[13.5px] font-bold text-ink">
-          품목 <span className="font-normal text-faint">· 숫자는 국내 + 해외 기사 수{hiddenCount > 0 ? ` · 기사가 없는 품목 ${hiddenCount}개는 숨김` : ""}</span>
+          품목 <span className="font-normal text-faint">· 숫자는 국내 + 해외 기사 수</span>
         </p>
         <ChipRow chips={chips} total={total} value={product} onChange={setProduct} />
+        {hiddenCount > 0 && (
+          <details className="mt-2 text-[13px] text-muted">
+            <summary className="cursor-pointer select-none hover:text-brand-navy">
+              기사가 없는 품목 {hiddenCount}개는 버튼을 숨겼습니다 (눌러서 보기)
+            </summary>
+            <p className="mt-1 leading-[1.6]">
+              {productNames.filter((name) => !chips.some(([c]) => c === name)).join(", ")}
+            </p>
+            <p className="mt-1 text-[12.5px] text-faint">
+              최근 국내 21일 · 해외 30일 동안 제목에 품목 이름이 나온 기사가 없는 품목입니다. 기사가 들어오면 버튼이 다시 생깁니다.
+            </p>
+          </details>
+        )}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <NewsCard
@@ -305,7 +327,7 @@ function ProductsView({
           ) : domesticShown.length === 0 ? (
             <EmptyNote />
           ) : (
-            domesticShown.map((a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />)
+            <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
           )}
         </NewsCard>
 
@@ -313,7 +335,7 @@ function ProductsView({
           tag="해외"
           tagClass="bg-[#fff1e6] text-[#b4530f]"
           title={`해외 뉴스${suffix}`}
-          sub={`한국어 번역 제목 · 아래 작은 글씨가 영어 원문${savedNote(overseas)}`}
+          sub={`최근 ${KOTRA_DAYS_LABEL}일 · 한국어 번역 제목 · 아래 작은 글씨가 영어 원문${savedNote(overseas)}`}
           mode={overseas.ok ? overseas.data.mode : undefined}
           count={overseas.ok ? overseasShown.length : undefined}
           footer={
@@ -327,7 +349,7 @@ function ProductsView({
           ) : overseasShown.length === 0 ? (
             <EmptyNote />
           ) : (
-            overseasShown.map((a) => (
+            <MoreList items={overseasShown} render={(a) => (
               <ArticleItem
                 key={a.url}
                 source={a.source}
@@ -337,13 +359,13 @@ function ProductsView({
                 tags={
                   <>
                     <ImportanceBadge value={a.importance} />
-                    {isNew(a) && <NewBadge />}
+                    {isNew(a, now) && <NewBadge />}
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
                 meta={`${a.press} · ${formatSeoulDateTime(a.publishedAt)}`}
               />
-            ))
+            )} />
           )}
         </NewsCard>
       </div>
@@ -396,7 +418,7 @@ function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: F
       ) : shown.length === 0 ? (
         <EmptyNote />
       ) : (
-        shown.map((a) => <NaverItem key={a.url} a={a} showTag={category === ALL} />)
+        <MoreList items={shown} render={(a) => <NaverItem key={a.url} a={a} showTag={category === ALL} />} />
       )}
     </NewsCard>
   );
@@ -425,6 +447,7 @@ function TradeView({
   q: Filter;
   days: number;
 }) {
+  const now = useContext(NowContext);
   const [kotraType, setKotraType] = useState(ALL);
   const [topic, setTopic] = useState(ALL);
 
@@ -459,7 +482,7 @@ function TradeView({
         ) : kotraShown.length === 0 ? (
           <EmptyNote />
         ) : (
-          kotraShown.map((a) => (
+          <MoreList items={kotraShown} render={(a) => (
             <ArticleItem
               key={a.url}
               source={a.source}
@@ -469,13 +492,13 @@ function TradeView({
                 <>
                   <Tag>{a.country}</Tag>
                   <ImportanceBadge value={a.importance} />
-                  {isNew(a) && <NewBadge />}
+                  {isNew(a, now) && <NewBadge />}
                   {kotraType === ALL && a.topic && <Tag>{a.topic}</Tag>}
                 </>
               }
               meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
             />
-          ))
+          )} />
         )}
       </NewsCard>
 
@@ -483,7 +506,7 @@ function TradeView({
         tag="해외"
         tagClass="bg-[#fff1e6] text-[#b4530f]"
         title="해외 뉴스 · 무역 이슈"
-        sub={`수출 통제 · 반덤핑·관세 · 해상 물류 · 한국어 번역 제목${savedNote(overseas)}`}
+        sub={`최근 ${KOTRA_DAYS_LABEL}일 · 수출 통제 · 반덤핑·관세 · 해상 물류 · 한국어 번역 제목${savedNote(overseas)}`}
         mode={overseas.ok ? overseas.data.mode : undefined}
         count={overseas.ok ? overseasShown.length : undefined}
         chips={<ChipRow chips={topicChips} total={uniqueByUrl(overseasSearched).length} value={topic} onChange={setTopic} />}
@@ -498,7 +521,7 @@ function TradeView({
         ) : overseasShown.length === 0 ? (
           <EmptyNote message={isFiltering(q) ? undefined : "아직 모인 기사가 없습니다. 매일 수집할 때마다 쌓입니다."} />
         ) : (
-          overseasShown.map((a) => (
+          <MoreList items={overseasShown} render={(a) => (
             <ArticleItem
               key={a.url}
               source={a.source}
@@ -508,13 +531,13 @@ function TradeView({
               tags={
                 <>
                   <ImportanceBadge value={a.importance} />
-                  {isNew(a) && <NewBadge />}
+                  {isNew(a, now) && <NewBadge />}
                   {topic === ALL && a.topic && <Tag>{a.topic}</Tag>}
                 </>
               }
               meta={`${a.press} · ${formatSeoulDateTime(a.publishedAt)}`}
             />
-          ))
+          )} />
         )}
       </NewsCard>
     </div>
@@ -524,6 +547,7 @@ function TradeView({
 // ───────── KOTRA 소식 ─────────
 
 function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q: Filter; days: number }) {
+  const now = useContext(NowContext);
   const [country, setCountry] = useState(ALL);
   const [chemicalOnly, setChemicalOnly] = useState(false);
 
@@ -565,7 +589,7 @@ function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q:
       ) : shown.length === 0 ? (
         <EmptyNote message={isFiltering(q) || chemicalOnly ? undefined : `최근 ${days}일 동안 수집된 ${KOTRA_COUNTRIES.join("·")} 소식이 없습니다.`} />
       ) : (
-        shown.map((a) => (
+        <MoreList items={shown} render={(a) => (
           <ArticleItem
             key={a.url}
             source={a.source}
@@ -575,19 +599,55 @@ function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q:
               <>
                 <Tag>{a.country}</Tag>
                 <ImportanceBadge value={a.importance} />
-                {isNew(a) && <NewBadge />}
+                {isNew(a, now) && <NewBadge />}
                 {a.industry && <Tag>{a.industry.replaceAll(",", " · ")}</Tag>}
               </>
             }
             meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
           />
-        ))
+        )} />
       )}
     </NewsCard>
   );
 }
 
 // ───────── 공통 조각 ─────────
+
+/** 처음에 보여 줄 기사 수. "더 보기"를 누를 때마다 이만큼 더 보인다. */
+const PAGE_SIZE = 15;
+
+/**
+ * 기사 목록을 처음 15건만 보여 주고 "더 보기" 버튼으로 늘린다.
+ * 휴대폰에서 긴 목록 때문에 아래 칸(해외 뉴스 등)까지 한참 내려가야 하는 것을 막는다.
+ * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 다시 15건부터 보여 준다.
+ */
+function MoreList({ items, render }: { items: NewsArticle[]; render: (a: NewsArticle) => React.ReactNode }) {
+  const listId = `${items.length}|${items[0]?.url ?? ""}|${items.at(-1)?.url ?? ""}`;
+  const [shownFor, setShownFor] = useState(listId);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  // 목록이 바뀌었으면 처음부터 (React 가 권하는 "그리는 중에 상태 맞추기" 방식)
+  if (shownFor !== listId) {
+    setShownFor(listId);
+    setLimit(PAGE_SIZE);
+  }
+  const rest = items.length - limit;
+  return (
+    <>
+      {items.slice(0, limit).map(render)}
+      {rest > 0 && (
+        <li className="col-span-full">
+          <button
+            type="button"
+            onClick={() => setLimit((n) => n + PAGE_SIZE)}
+            className="w-full cursor-pointer rounded-lg border border-dashed border-line py-2 text-[13.5px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+          >
+            더 보기 ({rest}건 더 있음)
+          </button>
+        </li>
+      )}
+    </>
+  );
+}
 
 /** 기사 칸 하나: 머리(출처 표시, 제목, 건수) · 버튼 줄 · 기사 목록(넓은 화면에서는 칸 안에서 스크롤) · 출처 문구 */
 function NewsCard(props: {
@@ -748,13 +808,13 @@ function HideButton({ href, title, source }: { href: string; title: string; sour
           role="dialog"
           aria-modal="true"
           aria-label="기사 숨기기"
-          className="fixed inset-0 z-50 grid place-items-center bg-black/30 px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4"
           onClick={(e) => e.target === e.currentTarget && !pending && setOpen(false)}
           onKeyDown={(e) => e.key === "Escape" && !pending && setOpen(false)}
         >
-          <div className="w-full max-w-[460px] rounded-xl bg-white px-5 py-4 shadow-xl">
+          <div className="w-full max-w-[460px] min-w-0 rounded-xl bg-white px-5 py-4 shadow-xl">
             <p className="text-[16px] font-bold text-ink">이 기사를 숨길까요?</p>
-            <p className="mt-1 mb-3 rounded bg-canvas px-2 py-1.5 text-[14px] text-ink">{title}</p>
+            <p className="mt-1 mb-3 rounded bg-canvas px-2 py-1.5 text-[14px] break-words text-ink">{title}</p>
 
             {scope && (
               <div className="mb-3">
@@ -789,6 +849,7 @@ function HideButton({ href, title, source }: { href: string; title: string; sour
               </button>
               <button
                 type="button"
+                autoFocus={!scope}
                 disabled={pending}
                 onClick={() => submit(false)}
                 className="cursor-pointer rounded border border-brand-navy px-3 py-1.5 text-[14px] font-bold text-brand-navy disabled:cursor-wait"
@@ -846,7 +907,7 @@ function ImportanceBadge({ value }: { value: Importance }) {
 }
 
 function EmptyNote({ message = "조건에 맞는 기사가 없습니다." }: { message?: string }) {
-  return <li className="py-10 text-center text-[14.5px] text-muted md:col-span-2">{message}</li>;
+  return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{message}</li>;
 }
 
 function ErrorNote({ message }: { message: string }) {
