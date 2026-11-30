@@ -20,17 +20,14 @@ export type UnloadMethod = keyof typeof UNLOAD_METHODS;
 export const FLOOR_OPTIONS = ["지상", "지상 1곳", "지상 2곳", "지상 3곳", "지상 4곳", "지상 5곳 이상", "지하"];
 /** 결제일 칸에서 제안하는 값. 다른 말도 직접 적을 수 있다. */
 export const PAYMENT_SUGGESTIONS = ["말일", "10일", "25일", "10일, 25일", "10일, 말일", "선결제", "납품후 바로 입금"];
-/** 선택 목록에서 '직접입력'을 뜻하는 값 */
-export const CUSTOM = "__custom";
-
 /** 정수 칸에 넣을 수 있는 가장 큰 값 */
 const MAX_INTEGER = 2_000_000_000;
 
 export type ItemInput = {
+  /** 목록에서 고르거나 직접 적은 품목 이름 */
   product: string;
-  customProduct: string;
+  /** 목록에서 고르거나 직접 적은 규격. 숫자면 kg */
   spec: string;
-  customSpec: string;
   qty: string;
   unitPrice: string;
 };
@@ -65,9 +62,7 @@ export type ReceiptInput = CustomerFields & {
 
 export const EMPTY_ITEM: ItemInput = {
   product: "",
-  customProduct: "",
   spec: "",
-  customSpec: "",
   qty: "",
   unitPrice: "",
 };
@@ -99,11 +94,11 @@ export function emptyReceipt(today: string): ReceiptInput {
 }
 
 export function itemProductName(item: ItemInput): string {
-  return (item.product === CUSTOM ? item.customProduct : item.product).trim();
+  return item.product.trim();
 }
 
 export function itemSpecText(item: ItemInput): string {
-  return (item.spec === CUSTOM ? item.customSpec : item.spec).trim();
+  return item.spec.trim();
 }
 
 /** 규격이 kg 숫자면 그 값, 톤백처럼 글자면 NaN */
@@ -133,6 +128,7 @@ export function validateReceipt(
   if (!receiptDate) errors.receiptDate = "접수일을 확인하세요. 예: 2026-11-26";
 
   if (!input.apartmentName.trim()) errors.apartmentName = "아파트명을 입력하세요.";
+  if (!input.addressDetail.trim()) errors.addressDetail = "상세주소를 입력하세요.";
 
   for (const key of ["mobile", "officePhone", "fax"] as const) {
     const value = input[key].trim();
@@ -162,7 +158,7 @@ export function validateReceipt(
     const qty = parseCount(item.qty);
     const unitPrice = parseCount(item.unitPrice);
 
-    if (!productName) errors[`items.${index}.product`] = "품목을 선택하세요.";
+    if (!productName) errors[`items.${index}.product`] = "품목을 입력하세요.";
     // 숫자로만 쓴 규격은 0 이 아닌 kg 값이어야 한다.
     if (!spec || spec.length > 20 || (/^[\d.]+$/.test(spec) && Number.isNaN(specKg))) {
       errors[`items.${index}.spec`] = "규격을 확인하세요. 예: 20, 톤백";

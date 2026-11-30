@@ -2,7 +2,8 @@
 
 import type { CustomerDetail } from "./db";
 import { readStored, writeStored } from "./use-stored";
-import { emptyReceipt, type CustomerFields, type ReceiptInput } from "./receipt";
+import type { VatMode } from "./estimate";
+import { emptyReceipt, type CustomerFields, type ItemInput, type ReceiptInput } from "./receipt";
 
 export const DRAFT_KEY = "seoul-chemical:quote-drafts";
 /** 오래된 것부터 지우고 이만큼만 남긴다. */
@@ -16,6 +17,7 @@ export type DraftData = {
   updateCustomer: boolean;
   sourceUrl: string;
   step: number;
+  vatMode?: VatMode;
 };
 
 export type Draft = DraftData & { id: string; savedAt: string };
@@ -37,6 +39,16 @@ export function saveDraft(draft: Draft): boolean {
 
 export function removeDraft(id: string): void {
   writeStored(DRAFT_KEY, JSON.stringify(parseDrafts(readStored(DRAFT_KEY)).filter((d) => d.id !== id)));
+}
+
+/** 예전에 '직접입력'으로 임시저장한 품목은 직접 적은 값을 품목·규격으로 옮긴다. */
+export function upgradeItem(item: ItemInput & { customProduct?: string; customSpec?: string }): ItemInput {
+  const { customProduct, customSpec, ...rest } = item;
+  return {
+    ...rest,
+    product: rest.product === "__custom" ? (customProduct ?? "") : rest.product,
+    spec: rest.spec === "__custom" ? (customSpec ?? "") : rest.spec,
+  };
 }
 
 /** 처음 화면에서 바뀐 것이 있는지 */

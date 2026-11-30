@@ -34,6 +34,11 @@ export default function HistoryPage(props: { searchParams: Search }) {
 const won = (value: number | null) => (value === null ? "" : value.toLocaleString("ko-KR"));
 
 const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
+/** 왼쪽에 고정하는 열(접수일, 아파트명). 아주 좁은 화면에서는 접수일만 고정한다. */
+const STICKY = [
+  "sticky left-0 z-[1] bg-inherit shadow-[inset_0_-1px_0_var(--color-line-soft)]",
+  "bg-inherit shadow-[inset_0_-1px_0_var(--color-line-soft)] min-[640px]:sticky min-[640px]:left-[96px] min-[640px]:z-[1]",
+];
 /** 이력 표의 열. 너비를 적지 않은 아파트명이 남는 자리를 쓴다. */
 const COLUMNS: { name: string; width: string; align: keyof typeof ALIGN }[] = [
   { name: "접수일", width: "w-[96px]", align: "left" },
@@ -99,8 +104,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             </colgroup>
             <thead>
               <tr className="border-y border-line bg-[#f6f8fb] text-muted">
-                {COLUMNS.map((column) => (
-                  <th key={column.name} scope="col" className={`px-2 py-2.5 font-semibold whitespace-nowrap ${ALIGN[column.align]}`}>
+                {COLUMNS.map((column, index) => (
+                  <th key={column.name} scope="col" className={`px-2 py-2.5 font-semibold whitespace-nowrap ${ALIGN[column.align]} ${STICKY[index] ?? ""}`}>
                     {column.name}
                   </th>
                 ))}
@@ -108,14 +113,14 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             </thead>
             <tbody>
               {data.rows.map((r) => (
-                <tr key={r.id} className={`h-[52px] border-b border-line-soft align-middle ${r.id === openId ? "bg-brand-sky-pale" : "hover:bg-[#f9fafc]"}`}>
-                  <td className="px-2 py-1.5">
+                <tr key={r.id} className={`h-[52px] border-b border-line-soft align-middle ${r.id === openId ? "bg-brand-sky-pale" : "bg-white hover:bg-[#f9fafc]"}`}>
+                  <td className={`px-2 py-1.5 ${STICKY[0]}`}>
                     <span className="block">{r.receipt_date}</span>
                     <span className="block truncate text-[11.5px] text-faint" title={r.quote_no}>
                       {r.quote_no}
                     </span>
                   </td>
-                  <td className="px-2 py-1.5">
+                  <td className={`px-2 py-1.5 ${STICKY[1]}`}>
                     <Link
                       href={href({ page: String(page), id: String(r.id) })}
                       title={r.apartment_name}

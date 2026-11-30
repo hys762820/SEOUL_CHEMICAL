@@ -1,6 +1,8 @@
 // 접수 내역으로 견적서를 만든다. 금액은 모두 여기서 계산하며 AI 가 만들지 않는다.
 
+import { parseCount, parseDateInput } from "./format";
 import { specLabel, type ReceiptRecord } from "./history";
+import { itemProductName, itemSpecKg, itemSpecText, type ItemInput, type ReceiptInput } from "./receipt";
 import type { Cell, CellStyle, Sheet } from "./xlsx";
 
 export type EstimateLine = {
@@ -74,6 +76,46 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
     truckFee: sum((r) => r.underground_truck_fee),
     vatMode: "excluded",
     paymentTerms: latest.payment_terms ?? "",
+    validity: "견적일로부터 30일",
+    intro: "",
+    remarks: "",
+  };
+}
+
+/** 입력 칸의 품목 한 줄을 견적 줄로 바꾼다. 읽지 못하는 숫자는 0 */
+export function lineFromInput(item: ItemInput): EstimateLine {
+  const amount = (text: string) => {
+    const value = parseCount(text);
+    return value !== null && value <= 2_000_000_000 ? value : 0;
+  };
+  const kg = itemSpecKg(item);
+  return {
+    product: itemProductName(item),
+    spec: Number.isNaN(kg) ? itemSpecText(item) : `${kg}kg`,
+    qty: amount(item.qty),
+    unitPrice: amount(item.unitPrice),
+    isTemp: false,
+  };
+}
+
+/** 저장하기 전의 접수로 만든 견적서. 견적번호는 저장할 때 부여되므로 비워 둔다. */
+export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estimate {
+  const amount = (text: string) => lineFromInput({ product: "", spec: "", qty: text, unitPrice: "" }).qty;
+  return {
+    number: "",
+    date: parseDateInput(input.receiptDate) ?? input.receiptDate,
+    recipient: {
+      name: input.apartmentName.trim(),
+      contact: input.contactName.trim(),
+      phone: input.officePhone.trim() || input.mobile.trim(),
+      fax: input.fax.trim(),
+      address: input.addressDetail.trim(),
+    },
+    lines: input.items.map(lineFromInput).filter((line) => line.product || line.qty > 0),
+    deliveryFee: amount(input.deliveryFee),
+    truckFee: amount(input.undergroundTruckFee),
+    vatMode,
+    paymentTerms: input.paymentTerms.trim(),
     validity: "견적일로부터 30일",
     intro: "",
     remarks: "",

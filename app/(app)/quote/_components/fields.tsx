@@ -65,28 +65,59 @@ export function Toggle({
   );
 }
 
+/** 필수 칸은 이름과 테두리 색을 다르게 한다. */
+const requiredInputs =
+  "[&_input]:border-[#8fcbe6] [&_input]:bg-[#eef8fd] [&_input[aria-invalid=true]]:border-red-500 [&_input[aria-invalid=true]]:bg-red-50";
+
 export function Field({
   label,
   required,
   error,
   className = "",
+  /** 안에 목록처럼 눌리는 것이 있으면 label 대신 div 를 쓴다. */
+  group,
   children,
 }: {
   label: string;
   required?: boolean;
   error?: string;
   className?: string;
+  group?: boolean;
   children: React.ReactNode;
 }) {
+  const Wrapper = group ? "div" : "label";
   return (
-    <label className={`block min-w-0 ${className}`}>
-      <span className="mb-1 block text-[12.5px] font-semibold text-muted">
+    <Wrapper className={`block min-w-0 ${required ? requiredInputs : ""} ${className}`}>
+      <span className={`mb-1 block text-[12.5px] ${required ? "font-extrabold text-[#0b6f9f]" : "font-semibold text-muted"}`}>
         {label}
-        {required && <span className="text-brand-sky"> *</span>}
+        {required && (
+          <span aria-hidden="true" className="ml-0.5 text-[14px] text-red-600">
+            *
+          </span>
+        )}
       </span>
       {children}
       {error && <span className="mt-1 block text-[12px] text-red-700">{error}</span>}
-    </label>
+    </Wrapper>
+  );
+}
+
+/** 비어 있으면 한 줄이고, 내용이 늘면 따라 커지는 글 칸 */
+export function GrowingTextarea({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const text = "col-start-1 row-start-1 min-w-0 text-[14px] leading-[1.55] break-words whitespace-pre-wrap";
+  return (
+    <div className="grid">
+      <textarea
+        className={`${textareaClass} ${text} resize-none overflow-hidden`}
+        rows={1}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {/* 같은 글을 보이지 않게 겹쳐 두어 높이를 맞춘다. */}
+      <div aria-hidden="true" className={`${text} invisible border border-transparent px-3 py-2.5`}>
+        {value + " "}
+      </div>
+    </div>
   );
 }
 

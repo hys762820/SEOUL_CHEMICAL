@@ -4,48 +4,16 @@
 
 import { useState } from "react";
 import { Panel } from "@/app/(app)/page-frame";
-import {
-  EMPTY_SUPPLIER,
-  SUPPLIER_LABEL,
-  TEMP_NOTICE,
-  VAT_LABEL,
-  estimateRows,
-  estimateSheet,
-  estimateTotals,
-  type Estimate,
-  type Supplier,
-  type VatMode,
-} from "../_lib/estimate";
+import { SUPPLIER_LABEL, VAT_LABEL, type Estimate, type Supplier, type VatMode } from "../_lib/estimate";
 import { parseCount, withCommas } from "../_lib/format";
-import { useStored, writeStored } from "../_lib/use-stored";
-import { XLSX_TYPE, buildXlsx } from "../_lib/xlsx";
+import { writeStored } from "../_lib/use-stored";
+import { EstimateDocument, SUPPLIER_KEY, downloadEstimate, usePrintEstimate, useSupplier, won } from "./estimate-output";
 import { Field, buttonClass, inputClass, primaryButtonClass, textareaClass } from "./fields";
-
-const SUPPLIER_KEY = "seoul-chemical:quote-supplier";
-const won = (value: number) => value.toLocaleString("ko-KR");
-
-function readSupplier(stored: string): Supplier {
-  try {
-    return { ...EMPTY_SUPPLIER, ...(JSON.parse(stored || "{}") as Partial<Supplier>) };
-  } catch {
-    return EMPTY_SUPPLIER;
-  }
-}
-
-/** 인쇄할 때 견적서만 남긴다. */
-const PRINT_CSS = `
-@media print {
-  @page { size: A4; margin: 12mm; }
-  body { background: #fff !important; }
-  header, aside, .quote-no-print { display: none !important; }
-  main { padding: 0 !important; }
-  div:has(#quote-estimate) { background: #fff !important; min-height: 0 !important; }
-  #quote-estimate { border: 0 !important; padding: 0 !important; margin: 0 !important; }
-}`;
 
 export function EstimateEditor({ initial, ids }: { initial: Estimate; ids: string }) {
   const [estimate, setEstimate] = useState(initial);
-  const supplier = readSupplier(useStored(SUPPLIER_KEY));
+  const supplier = useSupplier();
+  const { print, portal } = usePrintEstimate(estimate, supplier);
   const [writing, setWriting] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -54,10 +22,7 @@ export function EstimateEditor({ initial, ids }: { initial: Estimate; ids: strin
     const n = parseCount(value);
     return n !== null && n <= 2_000_000_000 ? n : 0;
   };
-  const rows = estimateRows(estimate);
-  const totals = estimateTotals(estimate);
   const hasTemp = estimate.lines.some((line) => line.isTemp);
-  const fileName = `견적서_${estimate.number}`.replace(/[\\/:*?"<>|]/g, "_");
 
   async function writeText() {
     setWriting(true);
@@ -81,119 +46,24 @@ export function EstimateEditor({ initial, ids }: { initial: Estimate; ids: strin
     }
   }
 
-  function printPdf() {
-    // PDF 로 저장할 때 파일 이름이 되도록 잠시 제목을 바꾼다.
-    const title = document.title;
-    document.title = fileName;
-    window.print();
-    document.title = title;
-  }
-
-  function downloadExcel() {
-    const url = URL.createObjectURL(new Blob([buildXlsx(estimateSheet(estimate, supplier))], { type: XLSX_TYPE }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${fileName}.xlsx`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  const info = (label: string, value: string) => (
-    <div key={label} className="flex gap-2 border-b border-line-soft py-1">
-      <dt className="w-20 flex-none font-semibold text-muted">{label}</dt>
-      <dd className="min-w-0 break-words">{value}</dd>
-    </div>
-  );
-
   return (
     <div className="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_340px]">
-      <style>{PRINT_CSS}</style>
+      <div className="min-w-0 rounded-xl border border-line bg-white p-6 max-[720px]:p-4">
+        <EstimateDocument estimate={estimate} supplier={supplier} />
+      </div>
+      {portal}
 
-      <article id="quote-estimate" className="rounded-xl border border-line bg-white p-6 text-[13px] max-[720px]:p-4">
-        <h2 className="text-center text-[26px] font-extrabold tracking-[0.4em]">견적서</h2>
-        <p className="mt-2 text-right text-muted">
-          견적번호 {estimate.number} · 견적일 {estimate.date}
-        </p>
-        <div className="mt-4 grid grid-cols-1 gap-6 min-[640px]:grid-cols-2 print:grid-cols-2">
-          <div>
-            <p className="mb-1 text-[16px] font-extrabold">{estimate.recipient.name} 귀하</p>
-            <dl>
-              {info("담당자", estimate.recipient.contact)}
-              {info("전화", estimate.recipient.phone)}
-              {info("팩스", estimate.recipient.fax)}
-              {info("주소", estimate.recipient.address)}
-            </dl>
-          </div>
-          <div>
-            <p className="mb-1 font-extrabold text-muted">공급자</p>
-            <dl>
-              {(Object.keys(SUPPLIER_LABEL) as (keyof Supplier)[]).map((key) => info(SUPPLIER_LABEL[key], supplier[key]))}
-            </dl>
-          </div>
-        </div>
-        {estimate.intro && <p className="mt-4 whitespace-pre-wrap">{estimate.intro}</p>}
-
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[480px] border-collapse print:min-w-0">
-            <thead>
-              <tr className="bg-brand-sky-pale">
-                {["No", "품목", "규격", "수량", "단가", "금액"].map((name) => (
-                  <th key={name} scope="col" className="border border-line px-2 py-1.5">
-                    {name}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((line, index) => (
-                <tr key={index}>
-                  <td className="border border-line px-2 py-1.5 text-center">{index + 1}</td>
-                  <td className="border border-line px-2 py-1.5">{line.product}</td>
-                  <td className="border border-line px-2 py-1.5 text-center">{line.spec}</td>
-                  <td className="border border-line px-2 py-1.5 text-right">{won(line.qty)}</td>
-                  <td className="border border-line px-2 py-1.5 text-right">
-                    {won(line.unitPrice)}
-                    {line.isTemp && <span className="block text-[11px] font-bold text-red-700">임의단가</span>}
-                  </td>
-                  <td className="border border-line px-2 py-1.5 text-right">{won(line.qty * line.unitPrice)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              {(estimate.vatMode === "none"
-                ? [["합계", totals.total] as const]
-                : ([["공급가액", totals.supply], ["부가세", totals.vat], ["합계", totals.total]] as const)
-              ).map(([label, value]) => (
-                <tr key={label} className="font-bold">
-                  <th scope="row" colSpan={5} className="border border-line bg-brand-sky-pale px-2 py-1.5 text-right">
-                    {label}
-                  </th>
-                  <td className="border border-line px-2 py-1.5 text-right">{won(value)}원</td>
-                </tr>
-              ))}
-            </tfoot>
-          </table>
-        </div>
-
-        {hasTemp && <p className="mt-3 font-bold text-red-700">{TEMP_NOTICE}</p>}
-        <div className="mt-3 space-y-0.5">
-          {estimate.paymentTerms && <p>결제 조건: {estimate.paymentTerms}</p>}
-          {estimate.validity && <p>유효 기간: {estimate.validity}</p>}
-          {estimate.remarks && <p className="whitespace-pre-wrap">{estimate.remarks}</p>}
-        </div>
-      </article>
-
-      <div className="quote-no-print">
+      <div className="min-w-0">
         <Panel>
           <div className="grid gap-2">
             <button type="button" className={primaryButtonClass} disabled={writing} onClick={writeText}>
               {writing ? "AI가 쓰는 중" : "AI로 견적 문구 작성"}
             </button>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={buttonClass} onClick={printPdf}>
+              <button type="button" className={buttonClass} onClick={print}>
                 PDF로 저장
               </button>
-              <button type="button" className={buttonClass} onClick={downloadExcel}>
+              <button type="button" className={buttonClass} onClick={() => downloadEstimate(estimate, supplier)}>
                 엑셀로 저장
               </button>
             </div>

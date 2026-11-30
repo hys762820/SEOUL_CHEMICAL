@@ -39,7 +39,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   }
 
   const back = (
-    <p className="quote-no-print mb-3">
+    <p className="mb-3">
       <Link href={ids.length ? `/quote/history?id=${ids[0]}` : "/quote/history"} className="text-[12.5px] font-bold text-brand-sky">
         ← 접수 이력으로
       </Link>
@@ -65,12 +65,10 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   return (
     <>
-      <div className="quote-no-print">
-        <PageHead title="견적서" note="접수 내역으로 작성" />
-      </div>
+      <PageHead title="견적서" note="접수 내역으로 작성" />
       {back}
       {others.length > 1 && (
-        <div className="quote-no-print">
+        <div>
           <Panel>
             <form key={key} action="/quote/estimate">
               <p className="mb-2 font-extrabold">같은 거래처의 접수를 한 견적서에 담기</p>
