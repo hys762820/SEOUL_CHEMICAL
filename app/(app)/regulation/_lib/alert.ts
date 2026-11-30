@@ -1,0 +1,124 @@
+// 규제 변경 알림 메일 만들기.
+// 이번 실행에서 새로 생긴 바뀐 내역(regulation_changes 줄)으로 메일 하나를 만든다. 바뀐 게 없으면 null.
+// 메일에는 바뀐 내역과 조회 실패 출처(출처·품목 이름)만 넣는다. 요청 주소, 키, DB 주소, 오류 원문은 넣지 않는다.
+
+import type { EmailMessage } from "../_adapters/email";
+import type { Applies } from "./applicability";
+import type { Change, ChangeSource } from "./regulation-check";
+
+/** 본문에서 묶는 순서 */
+export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "용도에 따라", "해당 없음(다른 물질)"];
+
+/** 다시 시도 후에도 남은 조회 실패 */
+export type AlertFailure = { source: ChangeSource; itemLabel: string };
+
+const SOURCE_LABEL: Record<ChangeSource, string> = {
+  customs: "세관장확인",
+  A: "A 화학물질정보",
+  B: "B MSDS",
+  C: "C 위험물",
+};
+
+/** REGULATION_ALERT_TO(쉼표로 여러 명)를 받는 사람 목록으로. 없으면 빈 목록. */
+export function getAlertRecipients(): string[] {
+  return (process.env.REGULATION_ALERT_TO ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** 서울 날짜 YYYY-MM-DD */
+export function seoulDate(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+export function buildRegulationAlert(opts: {
+  changes: Change[];
+  failures: AlertFailure[];
+  date: string; // YYYY-MM-DD
+  to: string[];
+}): EmailMessage | null {
+  const { changes, failures, date, to } = opts;
+  if (changes.length === 0) return null;
+
+  const count = (a: Applies) => changes.filter((c) => c.applies === a).length;
+  const needCheck = count("확인 필요");
+  const referenceOnly = changes.every((c) => c.applies === "해당 없음(다른 물질)");
+  const subject =
+    `[규제 알림] ${date} 변경 ${changes.length}건` +
+    (needCheck > 0 ? ` (확인 필요 ${needCheck})` : "") +
+    (referenceOnly ? " (참고)" : "");
+
+  const groups = APPLIES_ORDER.map((a) => ({ applies: a, list: changes.filter((c) => c.applies === a) })).filter(
+    (g) => g.list.length > 0,
+  );
+  const failureLines = failures.map((f) => `${SOURCE_LABEL[f.source]}: ${f.itemLabel}`);
+
+  // ---- 글자 본문 ----
+  const text: string[] = [];
+  text.push(`규제 변경 알림 (${date})`);
+  text.push(`변경 ${changes.length}건: ${APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / ")}`);
+  if (referenceOnly) text.push("우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.");
+  for (const g of groups) {
+    text.push("");
+    text.push(`■ ${g.applies} (${g.list.length}건)`);
+    for (const c of g.list) text.push(`- ${lineText(c)}`);
+  }
+  if (failureLines.length > 0) {
+    text.push("");
+    text.push("■ 조회 실패 출처 (다시 시도 후에도 실패. 이 출처의 삭제 여부는 확인하지 못했습니다)");
+    for (const f of failureLines) text.push(`- ${f}`);
+  }
+  text.push("");
+  text.push("확인한 내역은 regulation_changes 표의 reviewed를 true로 바꿔 주세요.");
+
+  // ---- HTML 본문 ----
+  const html: string[] = [];
+  html.push(`<h2>규제 변경 알림 (${esc(date)})</h2>`);
+  html.push(`<p>변경 ${changes.length}건: ${esc(APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / "))}</p>`);
+  if (referenceOnly) html.push("<p>우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.</p>");
+  for (const g of groups) {
+    html.push(`<h3>${esc(g.applies)} (${g.list.length}건)</h3>`);
+    html.push("<ul>");
+    for (const c of g.list) html.push(`<li>${esc(lineText(c))}</li>`);
+    html.push("</ul>");
+  }
+  if (failureLines.length > 0) {
+    html.push("<h3>조회 실패 출처</h3>");
+    html.push("<p>다시 시도 후에도 실패했습니다. 이 출처의 삭제 여부는 확인하지 못했습니다.</p>");
+    html.push("<ul>");
+    for (const f of failureLines) html.push(`<li>${esc(f)}</li>`);
+    html.push("</ul>");
+  }
+  html.push("<p>확인한 내역은 regulation_changes 표의 reviewed를 true로 바꿔 주세요.</p>");
+
+  return { to, subject, text: text.join("\n"), html: html.join("\n") };
+}
+
+/** 한 줄: 품목 번호·품명 | 출처 | 종류 | 무엇이 무엇으로 */
+function lineText(c: Change): string {
+  const who = c.item_no != null ? `${c.item_no}. ${c.name_ko ?? ""}` : c.key;
+  let what: string;
+  if (c.change_type === "값 변경") {
+    what = `${c.field}: ${c.before_value ?? ""} → ${c.after_value ?? ""}`;
+  } else {
+    const value = c.change_type === "추가" ? c.after_value : c.before_value;
+    // 세관장확인은 값 안에 줄 이름(법령/기관/서류)이 이미 들어 있다.
+    what = c.source === "customs" ? (value ?? "") : `${c.field}: ${value ?? ""}`;
+  }
+  return `${who} | ${SOURCE_LABEL[c.source]} | ${c.change_type} | ${what}`;
+}
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
