@@ -40,7 +40,7 @@ export function ImportForm() {
           type="file"
           accept=".csv,text/csv"
           aria-label="접수내역 CSV 파일"
-          className="mt-3 block w-full text-[13px]"
+          className="mt-3 block w-full text-[13px] text-muted file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-brand-navy file:bg-white file:px-4 file:py-2 file:font-bold file:text-brand-navy hover:file:bg-brand-sky-pale"
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null);
             setPreviewed(null);

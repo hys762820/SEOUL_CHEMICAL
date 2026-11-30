@@ -3,7 +3,7 @@
 // 브라우저와 서버 양쪽에서 쓴다.
 
 /** 칸 모양. 순서는 styles.xml 의 cellXfs 순서와 같다. */
-const STYLES = ["plain", "title", "bold", "header", "text", "number", "total", "notice"] as const;
+const STYLES = ["plain", "title", "bold", "header", "text", "number", "total", "notice", "tempPrice"] as const;
 export type CellStyle = (typeof STYLES)[number];
 export type Cell = string | number | null | undefined | { value: string | number | null; style: CellStyle };
 
@@ -66,6 +66,7 @@ function sheetXml({ rows, widths, merges }: Sheet): string {
 
 const STYLE_XML =
   `${XML}<styleSheet xmlns="${MAIN}">` +
+  '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0&quot; (임의단가)&quot;"/></numFmts>' +
   '<fonts count="4"><font><sz val="10"/><name val="맑은 고딕"/></font>' +
   '<font><b/><sz val="18"/><name val="맑은 고딕"/></font>' +
   '<font><b/><sz val="10"/><name val="맑은 고딕"/></font>' +
@@ -73,7 +74,7 @@ const STYLE_XML =
   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
   '<fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F8"/></patternFill></fill></fills>' +
   '<borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders>' +
-  '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8">' +
+  '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="9">' +
   '<xf fontId="0" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '<xf fontId="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
   '<xf fontId="2" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
@@ -82,6 +83,7 @@ const STYLE_XML =
   '<xf fontId="0" borderId="1" numFmtId="3" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '<xf fontId="2" fillId="2" borderId="1" numFmtId="3" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '<xf fontId="3" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
+  '<xf fontId="0" borderId="1" numFmtId="164" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {

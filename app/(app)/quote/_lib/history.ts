@@ -84,7 +84,7 @@ export function amountOf(item: ReceiptRecord["items"][number]): number | null {
 /** 엑셀 내보내기. 품목 한 줄이 시트의 한 줄이다. */
 export function receiptsSheet(records: ReceiptRecord[]): Sheet {
   const header = [
-    "견적", "발주", "견적번호", "접수일", "담당자", "품목", "규격(kg)", "주문수량(포)", "단가(포)", "단가 구분", "금액",
+    "견적", "발주", "견적번호", "접수일", "담당자", "품목", "규격(kg)", "주문수량(포)", "단가(포)", "금액",
     "아파트명", "핸드폰", "사무실번호", "팩스", "이메일", "주소(도-시-구)", "상세주소", "하차방식", "지상/지하",
     "지하독차", "배송료", "결제일", "특이사항", "비고", "출처",
   ];
@@ -100,8 +100,8 @@ export function receiptsSheet(records: ReceiptRecord[]): Sheet {
       text(item?.product_name),
       item && item.spec_kg !== null ? number(item.spec_kg) : text(item?.spec_text),
       number(item?.qty),
-      number(item?.unit_price),
-      text(item?.price_is_temp ? "임의단가" : ""),
+      // 임의단가는 같은 칸에 표시한다. 값은 숫자 그대로라 계산할 수 있다.
+      item?.price_is_temp ? { value: item.unit_price, style: "tempPrice" } : number(item?.unit_price),
       number(item ? amountOf(item) : null),
       text(r.apartment_name),
       text(r.mobile),
@@ -123,6 +123,6 @@ export function receiptsSheet(records: ReceiptRecord[]): Sheet {
   return {
     name: "접수 이력",
     rows: [header.map((value): Cell => ({ value, style: "header" })), ...lines],
-    widths: [6, 6, 14, 12, 10, 20, 9, 10, 10, 10, 12, 30, 15, 15, 15, 18, 20, 36, 9, 11, 10, 10, 16, 30, 30, 12],
+    widths: [6, 6, 14, 12, 10, 20, 9, 10, 18, 12, 30, 15, 15, 15, 18, 20, 36, 9, 11, 10, 10, 16, 30, 30, 12],
   };
 }
