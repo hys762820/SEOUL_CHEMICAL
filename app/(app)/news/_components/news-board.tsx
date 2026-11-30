@@ -312,7 +312,7 @@ function ProductsView({
           </details>
         )}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <NewsCard
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
@@ -466,7 +466,7 @@ function TradeView({
   const overseasShown = uniqueByUrl(topic === ALL ? overseasSearched : overseasSearched.filter((a) => a.topic === topic));
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       <NewsCard
         tag="KOTRA"
         tagClass="bg-[#eaf5ee] text-[#1f7a43]"
@@ -600,7 +600,7 @@ function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q:
                 <Tag>{a.country}</Tag>
                 <ImportanceBadge value={a.importance} />
                 {isNew(a, now) && <NewBadge />}
-                {a.industry && <Tag>{a.industry.replaceAll(",", " · ")}</Tag>}
+                {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
             meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
@@ -703,8 +703,7 @@ function ArticleItem({
   source: NewsArticle["source"]; // 숨길 때 제외어를 국내/해외 어디에 더할지 정한다
 }) {
   return (
-    <li className="group relative rounded-lg border border-line-soft bg-white px-3 py-2.5 pr-14 hover:border-line hover:bg-canvas">
-      {href && <HideButton href={href} title={original ?? title} source={source} />}
+    <li className="group rounded-lg border border-line-soft bg-white px-3 py-2.5 hover:border-line hover:bg-canvas">
       {tags && <div className="mb-1 flex flex-wrap items-center gap-1">{tags}</div>}
       {href ? (
         <a
@@ -719,9 +718,19 @@ function ArticleItem({
         <span className="block text-[15.5px] leading-[1.45] font-semibold text-ink">{title}</span>
       )}
       {original && <p className="mt-0.5 text-[13.5px] leading-[1.4] text-muted">{original}</p>}
-      <div className="mt-1 text-[13px] text-faint">{meta}</div>
+      {/* 언론사·날짜 줄 끝에 "숨기기" (제목 폭을 줄이지 않게 제목 옆이 아니라 아래 줄에 둔다) */}
+      <div className="mt-1 flex items-end gap-2 text-[13px] text-faint">
+        <span className="min-w-0 flex-1 break-words">{meta}</span>
+        {href && <HideButton href={href} title={original ?? title} source={source} />}
+      </div>
     </li>
   );
+}
+
+/** KOTRA 산업 분류를 짧게: "농림수산식품,생활소비재,기계류,기타" → "농림수산식품 · 생활소비재 외 2" */
+function shortIndustry(industry: string): string {
+  const parts = industry.split(",").map((p) => p.trim()).filter(Boolean);
+  return parts.length <= 2 ? parts.join(" · ") : `${parts.slice(0, 2).join(" · ")} 외 ${parts.length - 2}`;
 }
 
 /** "전체"와 항목별 건수 버튼 줄. 0건인 항목은 흐리게 보인다. */
@@ -799,7 +808,7 @@ function HideButton({ href, title, source }: { href: string; title: string; sour
         type="button"
         onClick={() => setOpen(true)}
         title="이 기사 숨기기"
-        className="absolute top-2 right-2 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-[12px] font-semibold text-muted opacity-100 hover:border-[#c62828] hover:text-[#c62828] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+        className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-[12px] font-semibold text-muted opacity-100 hover:border-[#c62828] hover:text-[#c62828] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
       >
         숨기기
       </button>

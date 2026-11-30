@@ -18,7 +18,7 @@ export const maxDuration = 300;
 export default function NewsPage() {
   return (
     <>
-      <PageHead title="뉴스" note="네이버 · NewsData.io · KOTRA · 매일 아침 자동 수집" />
+      <PageHead title="뉴스" note="출처: 네이버 · NewsData.io · KOTRA" />
       <Suspense
         fallback={
           <Panel>

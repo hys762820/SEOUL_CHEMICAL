@@ -148,7 +148,7 @@ export function Briefing({
               : ""}
         </span>
         <span className="ml-auto text-[12.5px] text-faint">
-          회사 품목·화학 관련 기사 중 긴급(품목 + 수출 통제·반덤핑·관세 등)과 주의(규제·가격 변동) · 의견 글 제외
+          회사 품목·화학 관련 긴급·주의 기사 (칼럼 제외)
         </span>
       </div>
 
