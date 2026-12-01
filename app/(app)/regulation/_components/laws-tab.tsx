@@ -1,10 +1,11 @@
 import { Panel } from "@/app/(app)/page-frame";
 import type { LawRowView } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
+import { AppliesInfo } from "./applies-info";
 import { seoulDateTime } from "./view";
 
 // 관련 법령 탭: 감시 법령 목록(이름, 종류, 최근 공포일·제개정구분, 시행일, 해당 여부, 원문 링크).
-// 법령 이름을 누르면 바뀐 내역의 "과거 이력" 줄(공포일·번호·제개정구분·시행일)을 최신 순으로 펼친다.
+// 법령 이름을 누르면 바뀐 내역의 그 법령 개정 이력(공포일·번호·제개정구분·시행일)을 최신 순으로 펼친다.
 // 시행일이 오늘부터 30일 안이면 "곧 시행", 오늘보다 뒤면 "시행 예정"으로 표시한다. 색은 globals.css 기존 색만.
 
 export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; lastCheckedAt: string | null; today: string }) {
@@ -23,7 +24,12 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
               <th className="py-1.5 pr-3 font-semibold">종류</th>
               <th className="py-1.5 pr-3 font-semibold">최근 공포(발령)</th>
               <th className="py-1.5 pr-3 font-semibold">시행일</th>
-              <th className="py-1.5 pr-3 font-semibold">해당 여부</th>
+              <th className="py-1.5 pr-3 font-semibold">
+                <span className="inline-flex items-center">
+                  해당 여부
+                  <AppliesInfo />
+                </span>
+              </th>
               <th className="py-1.5 font-semibold">원문</th>
             </tr>
           </thead>
@@ -36,19 +42,20 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
               return (
                 <tr key={`${watch.kind}|${watch.name}`} className="border-b border-line-soft align-top">
                   <td className={`py-2 pr-3 ${child ? "pl-4 text-muted" : "font-semibold text-ink"}`}>
-                    {/* 누르면 2025년 이후 과거 이력(최신 순)을 펼친다 */}
+                    {/* 누르면 개정 이력(최신 순)을 펼친다 */}
                     <details className="group" data-law={watch.name}>
                       <summary className="cursor-pointer list-none">
                         <span className="mr-1 inline-block text-faint transition-transform group-open:rotate-90">›</span>
                         {watch.name}
                         <span className="ml-1.5 text-[11px] font-normal text-faint">
-                          {pastHistory.length ? `과거 이력 ${pastHistory.length}` : ""}
+                          {pastHistory.length ? `개정 ${pastHistory.length}건(${firstYear(pastHistory)}년~)` : ""}
                         </span>
                         <div className="text-[11.5px] font-normal text-faint">{watch.why}</div>
                       </summary>
                       <div className="mt-1.5 ml-3 border-l-2 border-line pl-3 text-[12px] font-normal text-muted">
+                        <p className="mb-0.5 font-semibold text-muted">개정 이력</p>
                         {pastHistory.length === 0 ? (
-                          <p className="text-faint">불러온 과거 이력 없음 (시연용 이력은 demo-changes.mjs --add-law-past로 넣는다)</p>
+                          <p className="text-faint">불러온 개정 없음</p>
                         ) : (
                           <ul className="space-y-0.5">
                             {pastHistory.map((p, i) => (
@@ -104,6 +111,12 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
       </div>
     </Panel>
   );
+}
+
+/** 개정 이력 중 가장 이른 해(서울 날짜) */
+function firstYear(list: { detectedAt: string }[]): string {
+  const years = list.map((p) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date(p.detectedAt)));
+  return years.sort()[0];
 }
 
 function addDays(ymd: string, days: number): string {

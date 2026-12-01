@@ -52,7 +52,7 @@ export function ItemSettingsPanel({ itemNo, alertsEnabled, codesChanged, slots, 
           disabled={pending || !codesChanged}
           onClick={() => run(() => resetItemCodesAction(itemNo))}
           className="ml-auto rounded-md border border-line bg-white px-2 py-1 text-[12px] text-muted hover:border-brand-navy hover:text-brand-navy disabled:opacity-40"
-          title={codesChanged ? "HS 10자리를 items.ts 기본 후보로 되돌립니다" : "이미 기본값입니다"}
+          title={codesChanged ? "HS 10자리를 처음 정한 기본 후보로 되돌립니다" : "이미 기본값입니다"}
         >
           원래대로
         </button>

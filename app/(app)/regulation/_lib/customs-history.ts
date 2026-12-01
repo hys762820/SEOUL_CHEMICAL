@@ -1,5 +1,5 @@
 // 세관장확인 고시 별표(HSK 10자리별 수입요건 표)의 지난 판끼리 비교해, 우리 품목의 실제 과거 수입요건 변경을 만든다.
-// 터미널 실행 파일(demo-changes.mjs --list/--add/--remove-customs-past)에서만 쓴다(파일 읽기·쓰기 있음).
+// 터미널 실행 파일(load-history.mjs --list-customs/--add-customs/--remove-customs)에서만 쓴다(파일 읽기·쓰기 있음).
 //
 // 1) 판 목록: 행정규칙 목록(target=admrul, nw=1 현행 + nw=2 연혁)에서 고시 이름이 정확히 같은 판.
 //    from(2025-01-01) 이후 발령된 판과 그 바로 앞 판 하나.

@@ -6,15 +6,13 @@
 
 import { useState, useTransition } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
-import { SOURCE_INFO, lawWhatText, regulationWhatText } from "../_lib/change-words";
+import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
 import { loadChangeDetail } from "../_lib/detail-actions";
 import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
-import { seoulDateTime, seoulDay } from "./view";
-
-const PAST_PREFIX = "[과거 이력] "; // screen-data.ts PAST_HISTORY_PREFIX와 같다(그 파일은 서버 전용이라 여기서 import하지 않는다)
+import { LIST_COLS_MD, LIST_GAP, seoulDateTime } from "./view";
 
 export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: boolean; today: string }) {
   const [open, setOpen] = useState(false);
@@ -23,7 +21,9 @@ export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: b
   const [pending, startTransition] = useTransition();
 
   const isLaw = c.source === "law";
-  const past = c.field.startsWith(PAST_PREFIX);
+  const loaded = c.field.startsWith(HISTORY_PREFIX); // 불러온 개정 이력(화면에는 따로 표시하지 않음)
+  const version = parseLawVersionText(c.afterValue);
+  const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
   const upcoming = c.effectiveOn != null && c.effectiveOn > today;
   const name = isLaw ? (c.nameKo ?? c.key) : c.itemNo != null ? `${c.itemNo}. ${c.nameKo ?? ""}` : c.key;
   const what = isLaw ? lawWhatText(c.afterValue, c.effectiveOn, today) : regulationWhatText(c.field, c.changeType);
@@ -50,7 +50,7 @@ export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: b
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="grid w-full grid-cols-[52px_1fr_auto] items-start gap-x-3 gap-y-0.5 rounded-md px-1 py-1 text-left text-[13.5px] hover:bg-canvas md:grid-cols-[64px_minmax(140px,220px)_1fr_auto_168px] md:items-center"
+        className={`grid w-full grid-cols-[52px_1fr_auto] items-start gap-y-0.5 rounded-md py-1 text-left text-[13.5px] hover:bg-canvas md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
       >
         {/* 1) 구분 */}
         <span className="row-span-2 md:row-span-1">
@@ -62,14 +62,6 @@ export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: b
             {isLaw ? "법령" : "규제"}
           </span>
           {!isLaw && <span className="block text-[10.5px] leading-tight text-faint">{SOURCE_INFO[c.source].short}</span>}
-          {past && (
-            <span
-              className="block text-[10.5px] leading-tight text-faint"
-              title="매일 확인에서 찾은 것이 아니라 지난 판에서 가져온 과거 개정 이력입니다"
-            >
-              과거 이력
-            </span>
-          )}
         </span>
         {/* 2) 이름 */}
         <span className="line-clamp-1 font-bold text-ink md:line-clamp-2" title={name}>
@@ -87,7 +79,7 @@ export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: b
           )}
         </span>
         {/* 4) 해당 여부: 좁은 화면에서는 이름 줄 오른쪽 */}
-        <span className="justify-self-end md:order-4">
+        <span className="justify-self-end md:order-4 md:justify-self-start">
           <AppliesBadge applies={c.applies} />
         </span>
         {/* 3) 무엇이 바뀌었나 */}
@@ -95,23 +87,30 @@ export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: b
         {/* 5) 날짜: 좁은 화면에서는 이름 아래로 */}
         <span className="col-span-2 col-start-2 text-[11.5px] leading-snug text-faint tabular-nums md:order-5 md:col-span-1 md:col-start-auto md:text-right">
           {isLaw ? (
-            <span className="block whitespace-nowrap text-muted">
-              시행 {c.effectiveOn ?? "-"}
-              {upcoming && (
-                <span className="ml-1 rounded-full border border-brand-sky px-1 text-[10px] font-semibold text-brand-sky">시행 예정</span>
-              )}
-            </span>
+            <>
+              <span className="block whitespace-nowrap text-muted">
+                {version?.word ?? "공포"} {promulgatedOn ?? "-"}
+              </span>
+              <span className="block whitespace-nowrap text-muted">
+                시행 {c.effectiveOn ?? "-"}
+                {upcoming && (
+                  <span className="ml-1 rounded-full border border-brand-sky px-1 text-[10px] font-semibold text-brand-sky">시행 예정</span>
+                )}
+              </span>
+            </>
+          ) : c.revisedOn ? (
+            <span className="block whitespace-nowrap text-muted">적용 {c.revisedOn}</span>
           ) : (
-            c.revisedOn && <span className="block text-muted">적용 {c.revisedOn}</span>
+            <span className="block">-</span>
           )}
-          <span className="block" title={past ? "과거 이력은 감지일이 없습니다" : seoulDateTime(c.detectedAt)}>
-            감지 {past ? "-" : seoulDay(c.detectedAt)}
-          </span>
         </span>
       </button>
 
       {open && (
         <div className="mt-1 mb-2 ml-1 rounded-lg border border-line-soft bg-canvas px-3 py-2.5 text-[12.5px] text-ink md:ml-[76px]">
+          <p className="mb-1.5 text-[11.5px] text-faint tabular-nums">
+            {loaded ? "공식 개정 이력에서 불러온 줄" : `감지 ${seoulDateTime(c.detectedAt)}`}
+          </p>
           <BeforeAfter c={c} />
           <p className="mt-2">
             <span className="mr-1.5 font-semibold text-muted">해당 여부</span>

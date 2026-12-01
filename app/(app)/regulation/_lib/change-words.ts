@@ -24,6 +24,12 @@ export const SOURCE_INFO: Record<SourceKey, { short: string; name: string; url: 
   law: { short: "법령", name: "법제처 국가법령정보센터", url: null }, // 법령 주소는 판마다 만든다
 };
 
+/**
+ * 불러온 개정 이력 줄(load-history.mjs)의 field 앞글자. 안에서만 구분하고 화면에는 보이지 않는다.
+ * 이 줄은 매일 확인이 찾은 것이 아니라 공식 개정 이력에서 불러온 것이라, 자세히 보기에서 감지일 대신 그렇게 적는다(change-item.tsx).
+ */
+export const HISTORY_PREFIX = "[과거 이력] ";
+
 /** 법령 판 글자 "공포 2026-12-01 제36901호 (일부개정) / 시행 2026-12-31 (시행 예정)" 읽기(law-check.ts versionText 형식). */
 export type LawVersionParts = {
   word: "공포" | "발령";

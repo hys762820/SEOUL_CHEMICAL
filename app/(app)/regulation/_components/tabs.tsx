@@ -12,7 +12,7 @@ const TABS: { tab: Tab; label: string }[] = [
 
 export function Tabs({ view }: { view: ViewState }) {
   return (
-    <nav className="mb-4 flex gap-1 overflow-x-auto border-b border-line">
+    <nav className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {TABS.map((t) => {
         const active = view.tab === t.tab;
         return (

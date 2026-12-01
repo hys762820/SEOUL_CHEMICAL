@@ -45,8 +45,8 @@ export type LastRun = {
 };
 
 export type Summary = {
-  changedRegulations: number; // 최근 7일 감지된 customs/A/B/C (과거 이력·알림 꺼진 품목 뺌, reviewed 상관없음)
-  changedLaws: number; // 최근 7일 감지된 law (과거 이력 뺌)
+  changedRegulations: number; // detected_at 최근 7일인 customs/A/B/C (알림 꺼진 품목 뺌, reviewed·불러온 이력 상관없음)
+  changedLaws: number; // detected_at 최근 7일인 law (불러온 이력 포함)
   failedSources: number; // 가장 최근 실행에서 실패한 출처 수
 };
 
@@ -242,8 +242,9 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
 export const SUMMARY_DAYS = 7;
 
 /**
- * 요약 카드 숫자: 감지일이 최근 7일인 줄 수(DB에서 셈만). reviewed와 상관없이 센다.
- * 과거 이력 줄은 세지 않고, 알림 꺼진 품목은 바뀐 규제에서 뺀다(목록에는 보인다). 법령은 품목 알림 규칙과 상관없다.
+ * 요약 카드 숫자: detected_at이 최근 7일인 줄 수(DB에서 셈만). reviewed와 상관없이 센다.
+ * 불러온 개정 이력 줄도 똑같이 센다(그 줄의 detected_at은 공포·발령일이라 "그 기간에 바뀐 것"과 같은 뜻).
+ * 알림 꺼진 품목은 바뀐 규제에서 뺀다(목록에는 보인다). 법령은 품목 알림 규칙과 상관없다.
  */
 export async function loadSummary(
   db: SupabaseClient,
@@ -256,8 +257,7 @@ export async function loadSummary(
     db
       .from("regulation_changes")
       .select("id", { count: "exact", head: true })
-      .gte("detected_at", since)
-      .not("field", "like", `${PAST_HISTORY_PREFIX}%`);
+      .gte("detected_at", since);
   let reg = base().in("source", REGULATION_SOURCES);
   // item_no가 null인 줄은 not in에서 빠지므로 null도 함께 센다.
   if (alertsOff.size > 0) reg = reg.or(`item_no.is.null,item_no.not.in.(${[...alertsOff].join(",")})`);
@@ -432,7 +432,7 @@ export function appliesNoteText(note: AppliesNote | null, lists: Record<AppliesN
 export type LawRowView = {
   watch: LawWatch;
   appliesNote: string | null; // 해당 여부 설명 한 줄(공통 적용 법령)
-  pastHistory: { detectedAt: string; text: string }[]; // 과거 이력(최신 순). text = 그 판 "공포 … / 시행 …"
+  pastHistory: { detectedAt: string; text: string }[]; // 개정 이력(최신 순, 불러온 이력 + 매일 비교 줄). text = 그 판 "공포 … / 시행 …"
   version: {
     lawKey: string;
     lawType: string;
@@ -458,15 +458,14 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .from("regulation_changes")
       .select("name_ko, detected_at, after_value")
       .eq("source", "law")
-      .like("field", `${PAST_HISTORY_PREFIX}%`)
       .order("detected_at", { ascending: false })
       .limit(1000),
     loadCommonAppliesItems(db),
   ]);
   if (versions.error) throw new Error(`법령 판 읽기 실패: ${versions.error.message}`);
-  if (past.error) throw new Error(`과거 이력 읽기 실패: ${past.error.message}`);
+  if (past.error) throw new Error(`개정 이력 읽기 실패: ${past.error.message}`);
   const byName = new Map((versions.data ?? []).map((r) => [`${r.kind}|${r.name}`, r]));
-  // 과거 이력은 법령 이름으로 묶는다(법령ID는 법률·시행령마다 다르고, 이름이 감시 목록과 같다).
+  // 개정 이력은 법령 이름으로 묶는다(법령ID는 법률·시행령마다 다르고, 이름이 감시 목록과 같다).
   const pastByName = new Map<string, { detectedAt: string; text: string }[]>();
   for (const p of past.data ?? []) {
     const list = pastByName.get(String(p.name_ko)) ?? [];

@@ -60,6 +60,14 @@ export const FILTER_LABEL: Record<Filter, string> = {
 
 export const PERIOD_LABEL: Record<string, string> = { "7": "최근 7일", "30": "최근 30일", all: "전체" };
 
+/**
+ * 바뀐 내역 목록의 칸(구분 | 이름 | 무엇이 바뀌었나 | 해당 여부 | 날짜). 머리줄(changes-tab.tsx)과 줄(change-item.tsx)이 같은 값을 쓴다.
+ * 머리줄과 줄은 서로 다른 grid라서, 내용에 따라 너비가 바뀌는 칸(auto)을 쓰지 않고 1fr 하나와 고정 너비만 쓴다(칸 위치가 같게).
+ * 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다.
+ */
+export const LIST_COLS_MD = "md:grid-cols-[64px_200px_minmax(0,1fr)_136px_168px]";
+export const LIST_GAP = "gap-x-3 px-1";
+
 const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Seoul",
   year: "numeric",

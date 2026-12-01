@@ -1,16 +1,14 @@
 import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
-import { APPLIES_MEANING } from "../_lib/applicability";
-import type { Applies } from "../_lib/applicability";
-import { APPLIES_ORDER } from "../_lib/alert";
 import type { ChangesPage, LastRun } from "../_lib/screen-data";
-import { AppliesBadge } from "./applies-badge";
+import { AppliesInfo } from "./applies-info";
 import { ChangeItem } from "./change-item";
-import { FILTER_LABEL, PERIOD_LABEL, seoulDateTime, viewHref } from "./view";
+import { FILTER_LABEL, LIST_COLS_MD, LIST_GAP, PERIOD_LABEL, seoulDateTime, viewHref } from "./view";
 import type { Period, ViewState } from "./view";
 
-// 바뀐 내역 탭: 설명 한 줄 + 해당 여부 범례 → 기간 버튼(최근 7일 기본 / 30일 / 전체) → 목록(한 페이지 20줄) → 페이지 나누기.
-// 정렬: 감지일 최신 순 → 같은 날이면 해당 여부 순서. 줄을 누르면 자세히 보기(change-item.tsx).
+// 바뀐 내역 탭: 기간 버튼(최근 7일 기본 / 30일 / 전체) → 표 머리줄(구분 | 이름 | 무엇이 바뀌었나 | 해당 여부 (i) | 날짜)
+// → 목록(한 페이지 20줄) → 페이지 나누기. 머리줄과 줄은 같은 칸 정의(view.ts LIST_COLS_MD)를 쓴다.
+// 정렬: 날짜(detected_at) 최신 순 → 같은 날이면 해당 여부 순서. 줄을 누르면 자세히 보기(change-item.tsx).
 // [확인했음]·"확인한 것도 보기"는 화면에서 뺐다(DB reviewed 칸과 actions.ts의 markChangeReviewed는 그대로 둔다).
 
 const PERIODS: Period[] = [7, 30, "all"];
@@ -35,20 +33,8 @@ export function ChangesTab({
 
   return (
     <Panel>
-      {/* 설명 한 줄과 범례 */}
-      <p className="text-[12px] text-faint">
-        구분 · 이름 · 무엇이 바뀌었나 · 우리 해당 여부 · 날짜 순서로 보여줍니다. 줄을 누르면 자세한 내용과 원문 링크가 나옵니다.
-      </p>
-      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-faint">
-        {APPLIES_ORDER.map((a: Applies) => (
-          <li key={a} className="inline-flex items-center gap-1">
-            <AppliesBadge applies={a} /> = {APPLIES_MEANING[a]}
-          </li>
-        ))}
-      </ul>
-
       {/* 거르기 표시와 기간 버튼 */}
-      <div className="mt-3 mb-1 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3 text-[12.5px]">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
         <div className="text-muted">
           {view.filter ? (
             <>
@@ -79,6 +65,22 @@ export function ChangesTab({
           })}
         </div>
       </div>
+
+      {/* 표 머리줄: 아래 줄과 같은 칸. 좁은 화면에서는 줄이 세로로 쌓여 숨긴다 */}
+      {rows.length > 0 && (
+        <div
+          className={`hidden rounded-md border-b border-line bg-canvas py-1.5 text-[11.5px] font-bold text-muted md:grid md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
+        >
+          <span>구분</span>
+          <span>이름</span>
+          <span>무엇이 바뀌었나</span>
+          <span className="inline-flex items-center">
+            해당 여부
+            <AppliesInfo />
+          </span>
+          <span className="text-right">날짜</span>
+        </div>
+      )}
 
       {rows.length === 0 ? (
         <p className="py-10 text-center text-muted">{emptyText(view.period)}</p>
@@ -185,7 +187,7 @@ function FailedSources({ lastRun, view }: { lastRun: LastRun | null; view: ViewS
             ))}
           </ul>
           <p className="mt-3 text-[12.5px] text-muted">
-            실패한 출처는 삭제 여부를 판단하지 않고 다음 실행에서 다시 확인합니다. 자세한 오류는 collection_runs 표에 있습니다.
+            실패한 출처는 삭제 여부를 판단하지 않고 다음 실행에서 다시 확인합니다. 자세한 오류는 실행 기록에 남아 있습니다.
           </p>
         </div>
       )}

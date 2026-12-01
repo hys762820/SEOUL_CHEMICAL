@@ -27,7 +27,7 @@ export function buildBanners(opts: { hsIssueCount: number; newHsFileModified: st
   if (month === "01") {
     banners.push({
       key: "january",
-      text: "HS부호 개정 확인 시기예요. 새 HS부호 파일을 받아 목록을 갱신해 주세요. (방법: regulation.md)",
+      text: "HS부호 개정 확인 시기예요. 새 HS부호 파일을 받아 목록을 갱신해 주세요.",
     });
     if (year === "2028") {
       banners.push({
