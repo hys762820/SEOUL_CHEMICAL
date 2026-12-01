@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const { getUnipassHsAdapter } = await import("../_adapters/unipass-hs/index.ts");
 const { collectRetries } = await import("../_adapters/data-go-kr/common.ts");
-const { REGULATION_ITEMS } = await import("./items.ts");
+const { loadItemList } = await import("./item-list.ts");
 const { activeCodes, loadItemSettings } = await import("./item-settings.ts");
 const { HS_LIST, hsIndex } = await import("./hs-codes.ts");
 const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
@@ -25,8 +25,9 @@ console.log(adapter.source === "real" ? "[실제 API] UNI-PASS HS부호 조회(A
 
 // ---- 대상 코드: 품목마다 켜진 지금 코드(10단계 HS 코드 점검과 같은 목록), 겹치면 한 번 ----
 const settings = await loadItemSettings(createSupabaseAdminClient());
+const ITEMS = await loadItemList(createSupabaseAdminClient()); // 지금 품목 목록(기본 28종 + 추가 품목)
 const byCode = new Map(); // code → ["15. 과망간산칼륨", …]
-for (const item of REGULATION_ITEMS) {
+for (const item of ITEMS) {
   for (const code of activeCodes(item, settings.get(item.no))) {
     byCode.set(code, [...(byCode.get(code) ?? []), `${item.no}. ${item.nameKo}`]);
   }

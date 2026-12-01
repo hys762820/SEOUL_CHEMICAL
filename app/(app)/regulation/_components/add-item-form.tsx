@@ -1,0 +1,272 @@
+"use client";
+
+// [품목 추가]: 한글 품명, CAS, HS 10자리(1개 이상, 설명 선택), 용도, 메모 → [확인](미리보기, 저장 안 함) → [저장].
+// 미리보기·저장은 서버 동작(item-actions.ts)이 한다. 입력을 고치면 다시 [확인]해야 저장할 수 있다.
+
+import { useState, useTransition } from "react";
+import { previewNewItemAction, saveNewItemAction } from "../_lib/item-actions";
+import type { NewItemInput, NewItemPreview, SaveNewItemResult } from "../_lib/custom-items";
+import { AppliesBadge } from "./applies-badge";
+
+type Use = NewItemInput["use"];
+
+const box = "rounded-md border border-line bg-white px-2 py-1 text-[13px] text-ink";
+
+export function AddItemForm({ uses }: { uses: Use[] }) {
+  const [open, setOpen] = useState(false);
+  const [nameKo, setNameKo] = useState("");
+  const [cas, setCas] = useState("");
+  const [codes, setCodes] = useState<{ code: string; label: string }[]>([{ code: "", label: "" }]);
+  const [use, setUse] = useState<Use>(uses[0]);
+  const [note, setNote] = useState("");
+  const [preview, setPreview] = useState<NewItemPreview | null>(null);
+  const [saved, setSaved] = useState<SaveNewItemResult | null>(null);
+  const [failed, setFailed] = useState("");
+  const [pending, start] = useTransition();
+
+  const input: NewItemInput = { nameKo, cas, codes, use, note };
+  const changed = () => {
+    setPreview(null);
+    setSaved(null);
+    setFailed("");
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="rounded-md border border-brand-navy bg-white px-3 py-1 text-[12.5px] font-semibold text-brand-navy hover:bg-brand-sky-pale"
+      >
+        품목 추가
+      </button>
+    );
+  }
+
+  return (
+    <div className="mb-4 rounded-lg border border-line bg-canvas p-3 text-[12.5px]" role="region" aria-label="품목 추가">
+      <div className="mb-2 flex items-center justify-between">
+        <b className="text-[13.5px] text-ink">품목 추가</b>
+        <button type="button" onClick={() => setOpen(false)} className="text-muted hover:text-ink">
+          닫기
+        </button>
+      </div>
+      <div className="grid gap-2 md:grid-cols-[110px_1fr]">
+        <label className="pt-1 font-semibold text-muted" htmlFor="new-name">한글 품명</label>
+        <input id="new-name" className={box} value={nameKo} maxLength={100} onChange={(e) => (setNameKo(e.target.value), changed())} />
+        <label className="pt-1 font-semibold text-muted" htmlFor="new-cas">CAS 번호</label>
+        <input id="new-cas" className={`${box} w-[200px] tabular-nums`} value={cas} placeholder="예: 7664-93-9" onChange={(e) => (setCas(e.target.value), changed())} />
+        <span className="pt-1 font-semibold text-muted">HS 10자리</span>
+        <div className="space-y-1">
+          {codes.map((c, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-1.5">
+              <input
+                aria-label={`HS 10자리 ${i + 1}`}
+                className={`${box} w-[140px] tabular-nums`}
+                value={c.code}
+                placeholder="10자리 숫자"
+                onChange={(e) => (setCodes(codes.map((x, j) => (j === i ? { ...x, code: e.target.value } : x))), changed())}
+              />
+              <input
+                aria-label={`HS 10자리 ${i + 1} 설명`}
+                className={`${box} w-[220px]`}
+                value={c.label}
+                placeholder="설명(선택)"
+                onChange={(e) => (setCodes(codes.map((x, j) => (j === i ? { ...x, label: e.target.value } : x))), changed())}
+              />
+              {codes.length > 1 && (
+                <button type="button" className="text-muted hover:text-ink" onClick={() => (setCodes(codes.filter((_, j) => j !== i)), changed())}>
+                  빼기
+                </button>
+              )}
+            </div>
+          ))}
+          {codes.length < 10 && (
+            <button type="button" className="text-brand-sky hover:underline" onClick={() => (setCodes([...codes, { code: "", label: "" }]), changed())}>
+              + 코드 더하기
+            </button>
+          )}
+        </div>
+        <label className="pt-1 font-semibold text-muted" htmlFor="new-use">용도</label>
+        <select id="new-use" className={`${box} w-[140px]`} value={use} onChange={(e) => (setUse(e.target.value as Use), changed())}>
+          {uses.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </select>
+        <label className="pt-1 font-semibold text-muted" htmlFor="new-note">메모</label>
+        <input id="new-note" className={box} value={note} maxLength={300} onChange={(e) => (setNote(e.target.value), changed())} />
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              setSaved(null);
+              setFailed("");
+              try {
+                setPreview(await previewNewItemAction(input));
+              } catch {
+                setFailed("확인하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+              }
+            })
+          }
+          className="rounded-md border border-brand-navy bg-white px-3 py-1 font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:text-faint"
+        >
+          {pending && !preview ? "확인하는 중…" : "확인"}
+        </button>
+        <button
+          type="button"
+          disabled={pending || !preview?.canSave}
+          onClick={() =>
+            start(async () => {
+              try {
+                const r = await saveNewItemAction(input);
+                setSaved(r);
+                if (r.ok) setPreview(null);
+              } catch {
+                setFailed("저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+              }
+            })
+          }
+          className="rounded-md border border-brand-navy bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover disabled:border-line disabled:bg-line disabled:text-faint"
+        >
+          {pending && preview ? "저장하는 중…" : "저장"}
+        </button>
+        <span className="text-faint">[확인]으로 미리 본 뒤 저장할 수 있습니다. 저장하면 그 품목의 지금 기준을 바로 만듭니다.</span>
+      </div>
+
+      {failed && <p className="mt-2 font-semibold text-ink">{failed}</p>}
+      {saved && (
+        <div className="mt-2" role="status">
+          {saved.ok ? (
+            <>
+              <p className="font-semibold text-brand-navy">{saved.message}</p>
+              {saved.unwatchedLaws.length > 0 && <p className="mt-1 text-ink">감시 목록에 없는 법령: {saved.unwatchedLaws.join(", ")}</p>}
+            </>
+          ) : (
+            <>
+              <p className="font-semibold text-ink">{saved.error}</p>
+              {saved.failedSources?.length ? <p className="text-muted">실패한 출처: {saved.failedSources.join(", ")}</p> : null}
+            </>
+          )}
+        </div>
+      )}
+      {preview && <PreviewView p={preview} />}
+    </div>
+  );
+}
+
+function PreviewView({ p }: { p: NewItemPreview }) {
+  return (
+    <div className="mt-3 space-y-2 rounded-md border border-line-soft bg-white p-3" role="status" aria-label="미리보기">
+      {p.errors.length > 0 ? (
+        <div className="rounded-md border-2 border-brand-navy px-2.5 py-1.5">
+          <p className="font-bold text-brand-navy">저장할 수 없습니다</p>
+          <ul className="mt-0.5 list-disc pl-5 text-ink">
+            {p.errors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="font-semibold text-brand-navy">
+          확인했습니다. {p.revive ? `예전에 뺀 ${p.revive.itemNo}. ${p.revive.nameKo} 를 되살립니다(번호 그대로). ` : ""}아래 내용을 보고 [저장]을 눌러 주세요.
+        </p>
+      )}
+
+      {p.codes.length > 0 && (
+        <div>
+          <p className="font-semibold text-muted">HS 10자리</p>
+          <ul className="mt-0.5 space-y-0.5">
+            {p.codes.map((c) => (
+              <li key={c.code} className="tabular-nums">
+                <b>{c.code}</b> {c.label && <span className="text-muted">({c.label})</span>} —{" "}
+                {c.exists === true ? `있는 번호 · ${c.hsName}` : c.exists === false ? "없는 번호" : "확인하지 못함"}
+                <span className="ml-1 rounded-full bg-line-soft px-1.5 text-[11px] text-muted">
+                  {c.checkedBy === "UNI-PASS" ? "관세청 HS부호 조회" : c.checkedBy === "파일" ? "파일로 확인함" : "확인 못 함"}
+                </span>
+                {c.note && c.checkedBy !== "파일" && <span className="ml-1 text-faint">{c.note}</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-muted">
+            같은 6자리({p.hs6}) 안 다른 10자리(HS부호 파일):{" "}
+            {p.candidates.length ? p.candidates.map((c) => `${c.code} ${c.nameKo}`).join(" / ") : "파일에 이 6자리 아래 코드가 없습니다"}
+          </p>
+        </div>
+      )}
+
+      {p.codes.some((c) => c.exists) && (
+        <div>
+          <p className="font-semibold text-muted">세관장확인 수입요건</p>
+          {p.codes
+            .filter((c) => c.exists)
+            .map((c) => (
+              <div key={c.code} className="mt-1">
+                <p className="text-[12px] text-faint tabular-nums">{c.code}</p>
+                {c.requirementsError ? (
+                  <p className="text-ink">{c.requirementsError}</p>
+                ) : c.requirements.length === 0 ? (
+                  <p className="text-muted">요건 없음</p>
+                ) : (
+                  <table className="w-full border-collapse text-[12px]">
+                    <thead>
+                      <tr className="border-b border-line text-left text-faint">
+                        <th className="py-0.5 pr-2 font-semibold">법령</th>
+                        <th className="py-0.5 pr-2 font-semibold">기관</th>
+                        <th className="py-0.5 pr-2 font-semibold">서류</th>
+                        <th className="py-0.5 font-semibold">적용 여부</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {c.requirements.map((r, i) => (
+                        <tr key={i} className="border-b border-line-soft">
+                          <td className="py-0.5 pr-2">{r.lawName}</td>
+                          <td className="py-0.5 pr-2">{r.agencyName}</td>
+                          <td className="py-0.5 pr-2">{r.documentName}</td>
+                          <td className="py-0.5">
+                            <AppliesBadge applies={r.applies} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            ))}
+        </div>
+      )}
+
+      {(p.chem.A || p.chem.B || p.chem.C || p.chem.failures.length > 0) && (
+        <div>
+          <p className="font-semibold text-muted">화학물질정보 · MSDS · 위험물 (CAS {p.input.cas})</p>
+          <ul className="mt-0.5 space-y-0.5">
+            <li>
+              <b className="mr-1">화학물질정보</b>
+              {p.chem.A || "-"}
+            </li>
+            <li>
+              <b className="mr-1">MSDS</b>
+              {p.chem.B || "-"}
+            </li>
+            <li>
+              <b className="mr-1">위험물</b>
+              {p.chem.C || "-"}
+            </li>
+          </ul>
+          {p.chem.failures.length > 0 && <p className="text-ink">조회 실패: {p.chem.failures.join(", ")}</p>}
+        </div>
+      )}
+
+      {p.unwatchedLaws.length > 0 && (
+        <p className="rounded-md bg-brand-sky-pale px-2 py-1 text-brand-navy">
+          감시 목록에 없는 법령: {p.unwatchedLaws.join(", ")} — 이 법령은 개정을 매일 확인하지 않습니다.
+        </p>
+      )}
+    </div>
+  );
+}

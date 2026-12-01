@@ -26,7 +26,12 @@ registerHooks({
   },
 });
 
-const { REGULATION_ITEMS } = await import("./items.ts");
+const { loadItemList } = await import("./item-list.ts");
+const ITEMS = await loadItemList(
+  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SECRET_KEY
+    ? (await import("@/lib/supabase/admin")).createSupabaseAdminClient()
+    : null,
+); // 지금 품목 목록(기본 28종 + 추가 품목). DB 설정이 없으면 기본 28종
 const { getCustomsRequirementsAdapter } = await import("../_adapters/customs-requirements/index.ts");
 const { buildCustomsBaseline, toCsv } = await import("./customs-baseline.ts");
 
@@ -43,7 +48,7 @@ console.log(adapter.source === "real" ? "[실제 API]" : "[샘플] REGULATION_DA
 
 const baseline = await buildCustomsBaseline({
   adapter,
-  items: REGULATION_ITEMS,
+  items: ITEMS,
   delayMs: 300,
   onCode: (code, i, total) => process.stderr.write(`\r조회 중 ${i + 1}/${total} ${code}`),
 });

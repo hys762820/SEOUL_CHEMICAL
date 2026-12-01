@@ -55,7 +55,8 @@ if (listCustoms || addCustoms) {
   const path = await import("node:path");
   const { fileURLToPath } = await import("node:url");
   const { getLawAdapter } = await import("../_adapters/law-go-kr/index.ts");
-  const { REGULATION_ITEMS } = await import("./items.ts");
+  const { loadItemList } = await import("./item-list.ts");
+  const ITEMS = await loadItemList(db); // 지금 품목 목록(기본 28종 + 추가 품목)
   const { activeCodes, itemsForLookup, loadItemSettings } = await import("./item-settings.ts");
   const { buildItemLookup } = await import("./regulation-check.ts");
   const { compareTables, listNoticeVersions, loadTable, PAST_PREFIX } = await import("./customs-history.ts");
@@ -68,8 +69,8 @@ if (listCustoms || addCustoms) {
   const cacheDir = path.resolve(repoRoot, "..", "regulation-output", "raw", "admrul_history");
 
   const settings = await loadItemSettings(db);
-  const ourCodes = new Set(REGULATION_ITEMS.flatMap((it) => [...it.hsk10.map((h) => h.code), ...activeCodes(it, settings.get(it.no))]));
-  const lookup = buildItemLookup(itemsForLookup(settings));
+  const ourCodes = new Set(ITEMS.flatMap((it) => [...it.hsk10.map((h) => h.code), ...activeCodes(it, settings.get(it.no))]));
+  const lookup = buildItemLookup(itemsForLookup(settings, ITEMS), ITEMS);
 
   const versions = await listNoticeVersions(adapter, since);
   console.log(`== 세관장확인 고시 판 (${since} 이후 판 + 바로 앞 판, 우리 코드 ${ourCodes.size}개)`);

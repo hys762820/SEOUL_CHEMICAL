@@ -10,7 +10,7 @@
 
 한 화면 안에서 탭과 거르기를 주소 뒤 값으로 나눈다(하위 주소 없음).
 
-- 맨 위 안내 띠: HS 코드 확인 필요 N건(누르면 `?tab=items&hs=issues`), 새 HS부호 파일이 올라왔어요, 매년 1월 HS부호 개정 확인, 2028년 1월 HS 2028 개정
+- 맨 위 안내 띠: HS 코드 점검: 없는 번호(매일 HS 점검(UNI-PASS)), 감시 목록에 없는 법령, HS 코드 확인 필요 N건(누르면 `?tab=items&hs=issues`), 새 HS부호 파일이 올라왔어요, 매년 1월 HS부호 개정 확인, 2028년 1월 HS 2028 개정
 - 요약 카드 3개(바뀐 규제, 바뀐 법령, 조회 실패). 바뀐 규제·바뀐 법령을 누르면 구분 거르기 `?kind=regulation|law`가 걸리고(머리줄 구분 칸에 그 값이 보임),
   조회 실패는 `?filter=failed`. 기간은 유지, 다시 누르면 푼다. 예전 주소 `?filter=regulation|law`도 같은 구분 거르기로 읽는다.
   바뀐 규제·바뀐 법령 = 날짜(detected_at)가 오늘 포함 최근 7일(서울 날짜)인 줄 수. reviewed와 상관없이, 불러온 개정 이력 줄도 똑같이 센다
@@ -56,7 +56,7 @@
     - 세관장확인: 고시 이름·번호(`regulation_law_versions`의 지금 판)와 그 판 국가법령정보센터 주소.
     - A·B·C: B `https://msds.kosha.or.kr/MSDSInfo/kcic/msdssearchMsds.do`, C `https://hazmat.nfa.go.kr/`(2026-12-01 HTTP 200 확인).
       A(화학물질정보시스템 ncis.nier.go.kr)는 접속을 확인하지 못해 링크 없이 출처 이름만.
-- `?tab=items` 품목별 현재 규제: 28종, 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색.
+- `?tab=items` 품목별 현재 규제: 지금 품목 목록(기본 28종 + 추가 품목), 맨 위 [품목 추가], 추가 품목은 "추가 품목" 표시와 펼친 곳 [빼기]. 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색.
   품목 이름 옆 "바뀐 내역 보기" → 바뀐 내역 탭 `?item=번호&period=all`. 세관장확인 표의 칸 이름 "적용 여부"
 - `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 적용 여부와 공통 적용 법령의 설명 한 줄, 관련 품목(목록과 같은 표시 규칙), 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정". 이름 옆 "개정 N건(2026년~)", 법령 이름을 누르면 "개정 이력"(불러온 이력 + 매일 비교가 찾은 개정, 최신 순)을 펼친다. 없으면 "불러온 개정 없음"
 - `?tab=recipients` 알림 받는 사람: 맨 위 "메일 보내기는 준비 중입니다. 바뀐 내역은 화면에서 볼 수 있습니다.", 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
@@ -97,6 +97,7 @@
 | `change-item.tsx` | 바뀐 내역 한 줄과 자세히 보기 (클라이언트, 펼칠 때 `loadChangeDetail`) |
 | `applies-info.tsx` | "적용 여부" 칸 이름 옆 (i) 설명 상자 (클라이언트) |
 | `header-menu.tsx`, `item-select.tsx` | 바뀐 내역 머리줄 거르기·정렬 선택 상자, 품목 선택 상자 (클라이언트) |
+| `add-item-form.tsx`, `remove-item-button.tsx` | 품목 추가 칸(입력 → [확인] 미리보기 → [저장]), 추가 품목 [빼기](한 번 더 묻기) (클라이언트) |
 | `add-recipient-form.tsx` | 받는 사람 추가 칸 (클라이언트, `useActionState`) |
 | `applies-badge.tsx`, `view.ts` | 해당 여부 표시(색+모양), 주소(`?tab=`, `?filter=`, `?period=`, `?page=`)·날짜 도구 |
 | `item-settings-panel.tsx` | 품목 조회 설정 (클라이언트): 알림 받기, HS 10자리 바꾸기(미리 보기 → 저장), 켜기/끄기, 원래대로, 바꾼 기록 |
@@ -110,7 +111,10 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `items.ts` | 관리 품목 28종 설정 (품목은 이 파일만 읽는다) |
+| `items.ts` | 기본 관리 품목 28종 설정(고치지 않는다). 실행 코드는 이 파일을 직접 읽지 않고 `item-list.ts`를 쓴다(28종 자체 검사 `check-items.mjs`만 직접 읽음) |
+| `item-list.ts` | **지금 품목 목록** `loadItemList(db)` = 기본 28종 + 추가 품목(`regulation_custom_items`, 켜진 것). 표가 없으면 28종 |
+| `custom-items.ts` | 품목 추가 미리보기·저장, 빼기 (아래 "관리 품목 추가·빼기") |
+| `hs-check.ts` | 매일 HS 점검(UNI-PASS): 켜진 HS 10자리를 관세청 HS부호 조회로 확인 |
 | `applicability.ts` | 우리 물질 해당 여부 표 |
 | `customs-baseline.ts`, `chem-baseline.ts` | 세관장확인 / A·B·C 조회해 기준표 만들기 |
 | `regulation-check.ts` | DB 현재 상태와 비교, 바뀐 내역 만들기·저장 |
@@ -161,17 +165,53 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 
 ## 품목 설정 (HS 10자리, 알림 받기)
 
-품목 자체(번호, 품명, CAS, HS 6자리, 기본 후보 10자리)는 `_lib/items.ts`에 있다. 화면에서는 이미 있는 28종의 **10자리만** 바꾼다(앞 6자리 고정).
+기본 28종(번호, 품명, CAS, HS 6자리, 기본 후보 10자리)은 `_lib/items.ts`, 화면에서 더한 품목은 `regulation_custom_items`에 있고 `_lib/item-list.ts`가 합친다.
+화면에서는 품목의 **10자리만** 바꾼다(앞 6자리 고정). 기본 28종과 추가 품목 모두 같다.
 
 | 표 | 뜻 |
 | --- | --- |
 | `regulation_item_settings` | 품목마다 한 줄. `alerts_enabled`(알림 받기), `code_slots`(items.ts 후보마다 `{default 원래 코드, code 지금 코드, enabled 켜짐}`), `updated_at`, `updated_by`. 줄이 없거나 `code_slots`가 null이면 items.ts 기본값이다. 기본값으로 돌아가면 줄을 지운다 |
-| `regulation_item_setting_log` | 바꾼 기록: 언제, 누가, 품목, `코드 변경`·`코드 켜기`·`코드 끄기`·`알림 끄기`·`알림 켜기`·`원래대로`, 전 → 후 |
+| `regulation_item_setting_log` | 바꾼 기록: 언제, 누가, 품목, `코드 변경`·`코드 켜기`·`코드 끄기`·`알림 끄기`·`알림 켜기`·`원래대로`·`품목 추가`·`품목 빼기`, 전 → 후 |
+| `regulation_custom_items` | 추가 품목: `item_no`(29부터), `name_ko`, `cas`(unique), `hs6`, `hsk10`(items.ts의 HskCandidate 모양 jsonb), `use`, `note`, `is_active`(빼기 = false), `created_at`, `created_by`, `updated_at` |
 
 - **지금 조회할 코드** = 설정의 켜진 코드, 없으면 items.ts 후보 전부. 후보를 모두 끌 수는 없다(최소 1개).
 - **코드를 바꾸면(저장 순간)** 새 코드를 세관장확인 API로 바로 조회해 `regulation_customs_requirements`에 넣고, 빠진 코드의 줄은 `is_active = false`로 바꾼다("기준 다시 저장"). 조회가 실패하면 저장하지 않는다. 이것은 규제 변경이 아니라서 `regulation_changes`에는 넣지 않는다.
 - **알림 꺼진 품목**: 매일 조회·비교·`regulation_changes` 기록은 그대로 하고, 알림 메일과 위쪽 카드 숫자에서만 뺀다. 바뀐 내역 목록에는 "알림 꺼짐"으로 보인다.
-- **매일 점검**: 지금 조회할 코드가 `hs-codes.json`에 없으면 "HS 코드 확인 필요: 품목 번호·코드"를 collection_runs note와 알림 메일 맨 아래에 적는다(알림 꺼진 품목 포함). 공공데이터포털 메타데이터(`https://www.data.go.kr/catalog/15049722/fileData.json`, 키 없음)의 수정일이 목록을 만든 파일(`sourceModified`)보다 새로우면 "새 HS부호 파일이 올라왔어요"를 note·메일·화면 안내 띠에 적는다. 이 확인이 실패해도 비교는 계속하고 note에만 적는다.
+- **매일 점검**: 지금 조회할 코드가 `hs-codes.json`에 없으면(파일에 그 앞 6자리가 하나도 없으면 — 파일을 만든 뒤 더한 품목 — 파일로는 판단하지 않고 아래 UNI-PASS 점검에 맡긴다) "HS 코드 확인 필요: 품목 번호·코드"를 collection_runs note와 알림 메일 맨 아래에 적는다(알림 꺼진 품목 포함). 공공데이터포털 메타데이터(`https://www.data.go.kr/catalog/15049722/fileData.json`, 키 없음)의 수정일이 목록을 만든 파일(`sourceModified`)보다 새로우면 "새 HS부호 파일이 올라왔어요"를 note·메일·화면 안내 띠에 적는다. 이 확인이 실패해도 비교는 계속하고 note에만 적는다.
+
+- **매일 HS 점검(UNI-PASS, `_lib/hs-check.ts`)**: 매일 비교 실행 때 지금 품목 목록의 켜진 HS 10자리를 관세청 UNI-PASS HS부호 조회(API018, `koenTp=1`)로 확인한다.
+  `tCnt` 0이면 "HS 코드 점검: 없는 번호 품목·코드"를 note·알림 메일 맨 아래·화면 안내 띠에 적는다(위 HS 코드 확인 필요와 같은 곳).
+  조회 실패는 실행 기록 `regulation-hs`(collection_runs)에 실패로 남겨 "조회 실패" 카드에 "HS 점검(관세청 UNI-PASS)"로 센다. 호출 수·시간은 note에.
+  `--dry-run`에서도 조회하지만 DB에는 쓰지 않는다. 키(`REGULATION_UNIPASS_HS_KEY`)가 없으면 하지 않고 HS부호 파일 점검만 한다. 키는 어디에도 남기지 않는다.
+  2026-12-01: 35개 모두 있음, 호출 35번, 12.2초.
+
+## 관리 품목 추가·빼기
+
+화면 "품목별 현재 규제" 탭 맨 위 [품목 추가]. 기본 28종(`items.ts`)은 그대로 두고 추가 품목만 `regulation_custom_items`에 저장한다.
+품목이 필요한 실행 코드(매일 비교, 화면, 관련 품목, 품목 거르기, 알림, 품목 설정)는 모두 `item-list.ts` `loadItemList`를 쓴다.
+
+1. 입력: 한글 품명, CAS 번호, HS 10자리(1개 이상, 앞 6자리가 같아야 함, 설명 선택), 용도(미확인·공업·식품·의약·사료), 메모.
+2. [확인] = 미리보기(DB 쓰기 없음, `custom-items.ts` `previewNewItem`):
+   - CAS 형식·체크숫자. 지금 품목 목록(기본 + 추가)에 같은 CAS가 있으면 그 품목 이름을 보여 주고 막는다. 뺀 추가 품목과 같으면 "되살림".
+   - HS 10자리: UNI-PASS HS부호 조회(`koenTp=1`)로 있는 번호인지와 한글품명. 키가 없거나 조회 실패면 HS부호 파일로 확인("파일로 확인함").
+     없는 번호이거나 확인하지 못하면 막는다. 같은 6자리 안 다른 10자리 후보(파일 기준, 8개까지).
+   - 세관장확인: 코드 바꾸기 미리보기와 같은 방법(세관장확인 API 바로 조회)으로 법령·기관·서류·적용 여부(`applicability.ts` 규칙 그대로).
+   - A·B·C: CAS로 지금 기준 만들기와 같은 방법(`chem-baseline.ts`)으로 조회한 요약.
+   - 감시 목록에 없는 법령(아래).
+3. [저장]: 같은 확인을 다시 하고, 조회가 하나라도 실패하면 아무것도 저장하지 않는다(일부만 넣으면 다음 매일 확인에서 빠진 줄이 "신설"로 잡힘).
+   품목 저장(같은 CAS의 뺀 품목이면 번호 그대로 되살림) → 그 품목의 세관장확인(코드 바꾸기 "기준 다시 저장"과 같은 upsert)·A·B·C(매일 비교와 같은 줄 모양) 지금 기준을
+   바로 넣는다(`regulation_changes`에는 넣지 않음) → 기록 "품목 추가". 화면에 넣은 요건 줄 수와 감시 목록에 없는 법령을 보여 준다.
+4. [빼기](추가 품목만, 한 번 더 묻기): `is_active = false`, 그 품목의 지금 기준 줄도 `is_active = false`(다른 품목이 쓰는 HS 코드·CAS 줄은 그대로).
+   바뀐 내역은 지우지 않는다. 기록 "품목 빼기". 뺀 품목은 목록·거르기·매일 비교에서 빠진다. 기본 28종에는 [빼기]가 없다(알림 끄기는 있음).
+
+- 2026-12-01 시험: 29. 황산(CAS 7664-93-9, HS 2807001090·2807001010) 추가(세관장확인 2줄, A·B·C 26줄) → 빼기. 표에 `is_active = false` 줄로 남아 있어
+  같은 CAS로 다시 추가하면 29번으로 되살아난다.
+- **적용 여부**: 세관장확인 줄은 지금 규칙 그대로(항상·해당 없음 목록에 없으면 용도에 따라 또는 확인 필요), A·B·C는 항상.
+- **관련 품목**(`law-items.ts`): 세관장확인 지금 기준 + 지금 품목 목록에서 읽으므로 추가 품목도 저장하면 바로 들어간다.
+- **감시 목록에 없는 법령**: 세관장확인 지금 기준에 나오지만 법령 감시 목록(`law-watch.ts`)에 없는 법령을 품목 추가 미리보기·저장 결과와 화면 안내 띠에 보여 준다.
+  자동으로 감시 목록에 넣지는 않는다. 감시 목록은 설정 파일이고 법령마다 정식 이름(국가법령정보와 정확히 같은 이름), 시행령·시행규칙이 있는지, 적용 여부 분류를
+  사람이 확인해 적는 구조다. 세관장확인 API의 법령 이름이 정식 이름과 다를 수 있고, DB에서 읽게 하려면 감시 목록 표가 더 필요하다.
+  안내가 뜨면 개발자가 `law-watch.ts`의 `LAWS`(또는 `ADMIN_RULES`)에 그 법령을 더하고 `--dry-run`으로 찾아지는지 확인한다(처음 보는 법령은 기준 저장만 한다).
 
 ### HS부호 목록 갱신 방법 (1년에 한 번, 1월)
 
@@ -303,7 +343,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 
 ### UNI-PASS HS부호 조회(시험)
 
-지금 HS 코드 점검(`hs-codes.json`, 공공데이터포털 관세청_HS부호 15049722 파일)을 API로 바꿀 수 있는지 보려는 시험이다. 화면·DB·매일 비교에는 아직 쓰지 않는다.
+지금 HS 코드 점검(`hs-codes.json`, 공공데이터포털 관세청_HS부호 15049722 파일)을 API로 바꿀 수 있는지 보려는 시험이었다. 지금은 매일 HS 점검(위 "품목 설정")과 품목 추가 미리보기에서 쓴다.
 
 - API: 관세청 UNI-PASS OpenAPI **HS부호 조회(API018)** — MYC_OpenAPI 연계가이드 v4.2
 - 주소: `https://unipass.customs.go.kr:38010/ext/rest/hsSgnQry/searchHsSgn` (IP 말고 도메인, TLS 1.2 이상)
@@ -336,7 +376,8 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   `regulation_item_settings`, `regulation_item_setting_log` (`20261130084658_regulation_item_settings.sql`),
   `regulation_law_versions` (`20261130093306_regulation_law_versions.sql`),
   `regulation_changes`에 개정일·시행일 칸 `revised_on`, `effective_on` 추가 (`20261201010823_regulation_changes_dates.sql`),
-  `regulation_changes.applies` check 제약에 '공통 적용' 추가 (`20261201023506_regulation_applies_common.sql`)
+  `regulation_changes.applies` check 제약에 '공통 적용' 추가 (`20261201023506_regulation_applies_common.sql`),
+  `regulation_custom_items` 추가 품목 + 품목 설정·기록 표의 item_no 1~28 제한을 1 이상으로, 기록 action에 '품목 추가'·'품목 빼기' (`20261201083900_regulation_custom_items.sql`)
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

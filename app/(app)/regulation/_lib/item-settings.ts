@@ -7,9 +7,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CustomsRequirementsAdapter } from "../_adapters/customs-requirements";
-import { hsIndex } from "./hs-codes";
+import { HS_LIST, hsIndex } from "./hs-codes";
 import type { HsList } from "./hs-codes";
-import { REGULATION_ITEMS } from "./items";
 import type { HskCandidate, RegulationItem } from "./items";
 
 export const SETTINGS_TABLE = "regulation_item_settings";
@@ -25,7 +24,7 @@ export type ItemSetting = {
   updatedBy: string;
 };
 
-export type SettingAction = "코드 변경" | "코드 켜기" | "코드 끄기" | "알림 끄기" | "알림 켜기" | "원래대로";
+export type SettingAction = "코드 변경" | "코드 켜기" | "코드 끄기" | "알림 끄기" | "알림 켜기" | "원래대로" | "품목 추가" | "품목 빼기";
 
 export type SettingLogRow = {
   id: number;
@@ -108,8 +107,8 @@ export function activeCodes(item: RegulationItem, setting: ItemSetting | undefin
 }
 
 /** 조회에 넘길 품목 목록: hsk10을 "지금 조회할 코드"로 바꾼 것. 설정이 없으면 items.ts 그대로(같은 객체). */
-export function itemsForLookup(settings: Map<number, ItemSetting>): RegulationItem[] {
-  return REGULATION_ITEMS.map((item) => {
+export function itemsForLookup(settings: Map<number, ItemSetting>, items: readonly RegulationItem[]): RegulationItem[] {
+  return items.map((item) => {
     const setting = settings.get(item.no);
     if (!setting?.codeSlots) return item;
     const labels = new Map(item.hsk10.map((h) => [h.code, h.label]));
@@ -125,12 +124,22 @@ export function alertsOffItemNos(settings: Map<number, ItemSetting>): Set<number
   return new Set([...settings.values()].filter((s) => !s.alertsEnabled).map((s) => s.itemNo));
 }
 
-/** 지금 조회할 코드 중 HS 목록(hs-codes.json)에 없는 것. 알림 꺼진 품목도 포함한다. */
-export function hsCodeIssues(settings: Map<number, ItemSetting>, list?: HsList): { itemNo: number; nameKo: string; code: string }[] {
+/**
+ * 지금 조회할 코드 중 HS 목록(hs-codes.json)에 없는 것. 알림 꺼진 품목도 포함한다.
+ * 파일은 품목들의 앞 6자리 아래 코드만 담는다. 파일에 그 6자리가 하나도 없으면(파일을 만든 뒤 더한 품목) 파일로는 판단하지 않고
+ * 매일 HS 점검(UNI-PASS, hs-check.ts)에 맡긴다. 기본 28종은 모두 파일에 있어 결과가 같다.
+ */
+export function hsCodeIssues(
+  settings: Map<number, ItemSetting>,
+  items: readonly RegulationItem[],
+  list?: HsList,
+): { itemNo: number; nameKo: string; code: string }[] {
   const index = hsIndex(list);
+  const covered = new Set((list ?? HS_LIST).rows.map((r) => r.hs6));
   const out: { itemNo: number; nameKo: string; code: string }[] = [];
-  for (const item of REGULATION_ITEMS) {
+  for (const item of items) {
     for (const code of activeCodes(item, settings.get(item.no))) {
+      if (!covered.has(code.slice(0, 6))) continue;
       if (!index.has(code)) out.push({ itemNo: item.no, nameKo: item.nameKo, code });
     }
   }
@@ -141,11 +150,12 @@ export function hsCodeIssues(settings: Map<number, ItemSetting>, list?: HsList):
 
 export type SaveResult = { ok: true; message: string } | { ok: false; error: string };
 
-type SaveContext = {
+export type SaveContext = {
   db: SupabaseClient;
   customs: CustomsRequirementsAdapter;
   user: string; // 바꾼 사람 메일
   settings: Map<number, ItemSetting>; // 지금 설정 전체(다른 품목이 같은 코드를 쓰는지 볼 때 씀)
+  items: readonly RegulationItem[]; // 지금 품목 목록(item-list.ts loadItemList)
 };
 
 /**
@@ -162,7 +172,7 @@ export async function saveCodeSlots(
   beforeText: string,
   afterText: string,
 ): Promise<SaveResult> {
-  const item = REGULATION_ITEMS.find((it) => it.no === itemNo);
+  const item = ctx.items.find((it) => it.no === itemNo);
   if (!item) return { ok: false, error: "없는 품목입니다." };
   const current = ctx.settings.get(itemNo);
 
@@ -214,7 +224,7 @@ export async function saveCodeSlots(
   }
   // 다른 품목이 아직 쓰는 코드는 끄지 않는다.
   const otherActive = new Set(
-    REGULATION_ITEMS.filter((it) => it.no !== itemNo).flatMap((it) => activeCodes(it, ctx.settings.get(it.no))),
+    ctx.items.filter((it) => it.no !== itemNo).flatMap((it) => activeCodes(it, ctx.settings.get(it.no))),
   );
   const toDeactivate = removed.filter((c) => !otherActive.has(c));
   if (toDeactivate.length > 0) {
@@ -244,7 +254,7 @@ export async function saveCodeSlots(
 
 /** 알림 받기 켜기/끄기 */
 export async function saveAlertsEnabled(ctx: SaveContext, itemNo: number, enabled: boolean): Promise<SaveResult> {
-  if (!REGULATION_ITEMS.some((it) => it.no === itemNo)) return { ok: false, error: "없는 품목입니다." };
+  if (!ctx.items.some((it) => it.no === itemNo)) return { ok: false, error: "없는 품목입니다." };
   const current = ctx.settings.get(itemNo);
   if ((current?.alertsEnabled ?? true) === enabled) return { ok: true, message: "이미 그 상태입니다." };
   const saveError = await writeSetting(ctx, itemNo, { alertsEnabled: enabled, codeSlots: current?.codeSlots ?? null });
@@ -280,7 +290,7 @@ async function writeSetting(
   return error ? `품목 설정 저장 실패: ${error.message}` : null;
 }
 
-async function writeLog(ctx: SaveContext, itemNo: number, action: SettingAction, before: string, after: string) {
+export async function writeLog(ctx: Pick<SaveContext, "db" | "user">, itemNo: number, action: SettingAction, before: string, after: string) {
   const { error } = await ctx.db.from(SETTING_LOG_TABLE).insert({
     changed_by: ctx.user,
     item_no: itemNo,

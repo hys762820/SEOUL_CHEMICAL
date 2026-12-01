@@ -32,7 +32,12 @@ if (sourceModifiedArg && !/^\d{4}-\d{2}-\d{2}$/.test(sourceModifiedArg)) {
   process.exit(2);
 }
 
-const { REGULATION_ITEMS } = await import("./items.ts");
+const { loadItemList } = await import("./item-list.ts");
+const ITEMS = await loadItemList(
+  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SECRET_KEY
+    ? (await import("@/lib/supabase/admin")).createSupabaseAdminClient()
+    : null,
+); // 지금 품목 목록(기본 28종 + 추가 품목). DB 설정이 없으면 기본 28종
 
 // ---- 1. CSV 읽기 (따옴표 안 쉼표·줄바꿈, "" 이스케이프 처리) ----
 function parseCsv(text) {
@@ -84,7 +89,7 @@ const C_START = col("적용시작일자");
 const C_END = col("적용종료일자");
 
 // ---- 2. 우리 6자리 아래 10자리만 ----
-const prefixes = [...new Set(REGULATION_ITEMS.flatMap((it) => it.hsk10.map((h) => h.code.slice(0, 6))))].sort();
+const prefixes = [...new Set(ITEMS.flatMap((it) => it.hsk10.map((h) => h.code.slice(0, 6))))].sort();
 const prefixSet = new Set(prefixes);
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 
@@ -113,7 +118,7 @@ for (const p of prefixes) if (!rows.some((r) => r.hs6 === p)) console.log(`  주
 
 // ---- 3. items.ts 후보가 모두 있는지 ----
 const codeSet = new Set(rows.map((r) => r.code));
-const candidates = REGULATION_ITEMS.flatMap((it) => it.hsk10.map((h) => ({ no: it.no, nameKo: it.nameKo, code: h.code })));
+const candidates = ITEMS.flatMap((it) => it.hsk10.map((h) => ({ no: it.no, nameKo: it.nameKo, code: h.code })));
 const missingCandidates = candidates.filter((c) => !codeSet.has(c.code));
 console.log(
   `items.ts 후보 ${candidates.length}개 중 목록에 있는 것 ${candidates.length - missingCandidates.length}개` +

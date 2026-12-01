@@ -13,8 +13,9 @@ import { RecipientsTab } from "./_components/recipients-tab";
 import { SummaryCards } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
 import { APPLIES_CODES, parseView, seoulDateTime } from "./_components/view";
-import { REGULATION_ITEMS } from "./_lib/items";
-import { lawNamesForItem, loadLawItems } from "./_lib/law-items";
+import { loadItemList } from "./_lib/item-list";
+import { ITEM_USES } from "./_lib/custom-items";
+import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 
 // 규제 화면: 안내 띠 → 요약 카드 → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 알림 받는 사람) → 출처·안내 두 줄.
 // 하위 주소 대신 ?tab=, ?filter=, ?period=, ?page= 로 나눈다. DB는 서버에서만 secret 키로 읽는다.
@@ -46,9 +47,15 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const db = createSupabaseAdminClient();
 
   const today = seoulDate(new Date());
-  const [lastRun, settings] = await Promise.all([loadLastRun(db), loadItemSettings(db)]);
+  // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
+  const [lastRun, settings, items, unwatchedLaws] = await Promise.all([
+    loadLastRun(db),
+    loadItemSettings(db),
+    loadItemList(db),
+    loadUnwatchedLaws(db),
+  ]);
   const alertsOff = alertsOffItemNos(settings);
-  const hsIssues = hsCodeIssues(settings);
+  const hsIssues = hsCodeIssues(settings, items);
   const listView = view.tab === "changes" && view.filter !== "failed";
   const lawItems = listView ? await loadLawItems(db) : new Map();
   const [summary, changesPage] = await Promise.all([
@@ -73,6 +80,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     hsIssueCount: hsIssues.length,
     newHsFileModified: lastRun?.newHsFileModified ?? null,
     now: new Date(),
+    hsApiMissing: lastRun?.hsApiMissing ?? [],
+    unwatchedLaws,
   });
   const note = lastRun
     ? `마지막 확인: ${seoulDateTime(lastRun.startedAt)} (${lastRun.success ? "성공" : "실패"})`
@@ -91,7 +100,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           view={view}
           alertsOff={alertsOff}
           today={today}
-          items={REGULATION_ITEMS.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
           lawItems={lawItems}
         />
       )}
@@ -102,8 +111,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             view.q,
             settings,
             view.hsIssues ? new Set(hsIssues.map((i) => i.itemNo)) : undefined,
+            items,
           )}
           view={view}
+          uses={ITEM_USES}
         />
       )}
       {view.tab === "laws" && <LawsTab {...await loadLawView(db)} today={today} />}

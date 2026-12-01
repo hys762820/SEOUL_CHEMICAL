@@ -28,7 +28,9 @@ import { getCatalogAdapter, HS_CODE_DATASET_ID } from "../_adapters/data-go-kr-c
 import { HS_LIST, isNewer } from "./hs-codes";
 import { alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
 import type { ItemSetting } from "./item-settings";
-import { REGULATION_ITEMS } from "./items";
+import { baseItemList, loadItemList } from "./item-list";
+import type { ListItem } from "./item-list";
+import { checkHsCodesWithUnipass } from "./hs-check";
 import * as check from "./regulation-check";
 import type { Change, ChangeSource, CheckPlan, Fact, TableName } from "./regulation-check";
 import { getLawAdapter } from "../_adapters/law-go-kr";
@@ -84,7 +86,12 @@ export type RunResult = {
   };
 };
 
-const COLLECTION_SOURCE = { customs: "regulation-customs", chem: "regulation-chem", law: "regulation-law" } as const;
+const COLLECTION_SOURCE = {
+  customs: "regulation-customs",
+  chem: "regulation-chem",
+  law: "regulation-law",
+  hs: "regulation-hs", // 매일 HS 점검(UNI-PASS)
+} as const;
 const TABLE_LABEL: Record<TableName, string> = {
   regulation_customs_requirements: "세관장확인",
   regulation_chem_facts: "A·B·C",
@@ -109,12 +116,14 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   log(isReal ? "[실제 API]" : "[샘플] REGULATION_DATA_GO_KR_KEY 없음 — DB를 읽거나 쓰지 않습니다");
   if (dryRun) log(simulate ? "(시험: dry-run + simulate, DB에 쓰지 않음)" : "(dry-run, DB에 쓰지 않음)");
 
-  // ---- 0. 품목 설정(지금 조회할 코드, 알림 꺼진 품목). 비어 있으면 items.ts 그대로 ----
+  // ---- 0. 지금 품목 목록(기본 28종 + 추가 품목)과 품목 설정(지금 조회할 코드, 알림 꺼진 품목) ----
   const db = isReal ? createSupabaseAdminClient() : null;
   let settings = new Map<number, ItemSetting>();
+  let items: ListItem[] = baseItemList();
   if (db) {
     try {
       settings = await loadItemSettings(db);
+      items = await loadItemList(db);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       // 설정을 모르고 기본 코드로 비교하면 거짓 추가·삭제가 생기므로, 저장하는 실행은 멈춘다.
@@ -126,8 +135,11 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       log(`주의: ${msg}. dry-run이라 items.ts 기본값으로 비교합니다.`);
     }
   }
-  const lookupItems = itemsForLookup(settings);
-  const itemLookup = check.buildItemLookup(lookupItems);
+  const lookupItems = itemsForLookup(settings, items);
+  const itemLookup = check.buildItemLookup(lookupItems, items);
+  const casLookup = check.buildCasLookup(items);
+  const customCount = items.filter((it) => it.custom).length;
+  if (customCount > 0) log(`품목: 기본 ${items.length - customCount}종 + 추가 ${customCount}종`);
   const alertsOff = alertsOffItemNos(settings);
   const changedItems = [...settings.values()].filter((s) => s.codeSlots).map((s) => s.itemNo);
   if (settings.size > 0) {
@@ -147,7 +159,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     });
     const chem = await buildChemBaseline({
       adapters: chemAdapters,
-      items: REGULATION_ITEMS,
+      items,
       onLookup: (item, source, i, total) =>
         opts.progress?.(`A·B·C 조회 중 ${i + 1}/${total} ${item.no}. ${item.nameKo} ${source}`),
     });
@@ -156,7 +168,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const { customs, chem } = fetched;
 
   let customsFacts = check.factsFromCustoms(customs, itemLookup);
-  let chemFacts = check.factsFromChem(chem);
+  let chemFacts = check.factsFromChem(chem, casLookup);
   const failedSources = new Set<ChangeSource>([
     ...(customs.failures.length > 0 ? (["customs"] as const) : []),
     ...chem.failures.map((f) => f.source),
@@ -168,7 +180,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   for (const s of CHEM_SOURCES) {
     const n = chemFacts.filter((f) => f.source === s).length;
     const fail = chem.failures.filter((f) => f.source === s).length;
-    log(`${s}: 품목 ${REGULATION_ITEMS.length}개 조회, ${n}줄, 실패 ${fail}개`);
+    log(`${s}: 품목 ${items.length}개 조회, ${n}줄, 실패 ${fail}개`);
   }
   log(`다시 시도: ${retries.length}회`);
   for (const r of retries) log(`  다시 시도 ${r.attempt}번째: ${r.reason}`);
@@ -193,8 +205,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   if (db) {
     const missing: string[] = [];
     try {
-      const c = await check.loadTable(db, "regulation_customs_requirements", itemLookup);
-      const h = await check.loadTable(db, "regulation_chem_facts");
+      const c = await check.loadTable(db, "regulation_customs_requirements", itemLookup, casLookup);
+      const h = await check.loadTable(db, "regulation_chem_facts", itemLookup, casLookup);
       if (c === null) missing.push("regulation_customs_requirements");
       if (h === null) missing.push("regulation_chem_facts");
       existingCustoms = c ?? [];
@@ -229,15 +241,18 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
           }
         : f,
     );
-    const fake = check.customsFact({
-      hs_code: "2841610000",
-      law_code: "99",
-      law_name: "시험용 가짜 법령",
-      agency_code: "999",
-      agency_name: "시험 기관",
-      document_name: "시험 서류",
-      start_date: "20261130",
-    });
+    const fake = check.customsFact(
+      {
+        hs_code: "2841610000",
+        law_code: "99",
+        law_name: "시험용 가짜 법령",
+        agency_code: "999",
+        agency_name: "시험 기관",
+        document_name: "시험 서류",
+        start_date: "20261130",
+      },
+      itemLookup,
+    );
     customsFacts = [...customsFacts, fake];
     log("");
     log("== 시험용으로 바꾼 것 (메모리 안에서만)");
@@ -313,7 +328,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     ? { ...HS_LIST, rows: HS_LIST.rows.filter((r) => r.code !== opts.testHsMissing) }
     : HS_LIST;
   const sourceModified = opts.testSourceModified ?? HS_LIST.sourceModified;
-  const hsIssues = hsCodeIssues(settings, hsList);
+  const hsIssues = hsCodeIssues(settings, items, hsList);
   const notices: string[] = [];
   const noteParts: string[] = [];
   log("");
@@ -327,6 +342,24 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(text);
     notices.push(`${text} (HS 목록에 없는 코드입니다. 화면에서 새 코드를 골라 주세요)`);
     noteParts.push(text);
+  }
+  // 매일 HS 점검(UNI-PASS): 키가 있으면 켜진 코드를 조회한다(dry-run에서도 조회, DB는 안 씀).
+  const hsApi = await checkHsCodesWithUnipass(items, settings, opts.progress);
+  let hsApiNote = "";
+  if (hsApi.mode === "skipped") {
+    log("HS 점검(UNI-PASS): 키가 없어 하지 않았습니다(HS부호 파일 점검만).");
+  } else {
+    hsApiNote =
+      `HS 점검(UNI-PASS) ${hsApi.checked}개 / 없는 번호 ${hsApi.missing.length} / 실패 ${hsApi.failures.length} / 호출 ${hsApi.calls}번, ${(hsApi.ms / 1000).toFixed(1)}초`;
+    log(hsApiNote);
+    if (hsApi.missing.length > 0) {
+      const text = `HS 코드 점검: 없는 번호 ${hsApi.missing.map((m) => `${m.itemNo}번 ${m.code}`).join(", ")}`;
+      log(text);
+      notices.push(`${text} (관세청 UNI-PASS HS부호 조회에 없는 번호입니다. 화면에서 새 코드를 골라 주세요)`);
+      noteParts.push(text);
+      hsApiNote += ` / 없는 번호: ${hsApi.missing.map((m) => `${m.code}(${m.itemNo}. ${m.nameKo})`).join(", ")}`;
+    }
+    for (const f of hsApi.failures) log(`  HS 점검 실패 ${f.code}: ${f.error}`);
   }
   try {
     const info = await getCatalogAdapter(!isReal).getDataset(HS_CODE_DATASET_ID);
@@ -444,6 +477,22 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`collection_runs에 regulation-law 1줄 기록했습니다.`);
   } else if (db) {
     log(`  regulation-law: ${lawNote} (저장하지 않음)`);
+  }
+  // 매일 HS 점검(UNI-PASS): 조회한 실행만 기록한다. 실패가 있으면 조회 실패 출처로 센다(loadLastRun).
+  if (hsApi.mode === "real") {
+    if (db && !dryRun) {
+      await recordCollectionRun({
+        source: COLLECTION_SOURCE.hs,
+        startedAt,
+        success: hsApi.failures.length === 0,
+        error: hsApi.failures.length ? hsApi.failures.map((f) => `${f.code}: ${f.error}`).join("\n").slice(0, 4000) : undefined,
+        itemCount: hsApi.checked,
+        note: hsApiNote,
+      });
+      log(`collection_runs에 regulation-hs 1줄 기록했습니다.`);
+    } else if (db) {
+      log(`  regulation-hs: ${hsApiNote} (저장하지 않음)`);
+    }
   }
 
   const count = (type: string) => changes.filter((c) => c.change_type === type).length;

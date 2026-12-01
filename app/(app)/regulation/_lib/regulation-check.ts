@@ -11,7 +11,6 @@ import type { Applies } from "./applicability";
 import type { ChemBaseline, ChemSource } from "./chem-baseline";
 import { NO_REQUIREMENT } from "./customs-baseline";
 import type { CustomsBaseline } from "./customs-baseline";
-import { REGULATION_ITEMS } from "./items";
 
 // regulation_changes.source 값. "law"(국가법령정보)는 law-check.ts가 쓴다.
 export type ChangeSource = "customs" | ChemSource | "law";
@@ -82,20 +81,30 @@ const FIELD_LABEL: Record<string, string> = {
 
 // ---- 새로 조회한 결과 → Fact ----
 
-const itemByHs = new Map<string, { no: number; nameKo: string }>();
-const itemByCas = new Map<string, { no: number; nameKo: string }>();
-for (const it of REGULATION_ITEMS) {
-  for (const h of it.hsk10) if (!itemByHs.has(h.code)) itemByHs.set(h.code, { no: it.no, nameKo: it.nameKo });
-  if (!itemByCas.has(it.cas)) itemByCas.set(it.cas, { no: it.no, nameKo: it.nameKo });
+/** HS 10자리 → 품목. 지금 품목 목록(item-list.ts loadItemList)에서 만든다. */
+export type ItemLookup = Map<string, { no: number; nameKo: string }>;
+/** CAS → 품목. */
+export type CasLookup = Map<string, { no: number; nameKo: string }>;
+
+/**
+ * 코드 → 품목 지도. baseItems(지금 품목 목록의 원래 후보 코드)를 먼저 넣고, lookupItems(hsk10이 품목 설정의 지금 코드)를 더한다.
+ * (예전에는 items.ts 후보를 모듈에서 바로 넣었다. 같은 순서·규칙이라 28종 결과는 같다.)
+ */
+export function buildItemLookup(
+  lookupItems: readonly { no: number; nameKo: string; hsk10: { code: string }[] }[],
+  baseItems: readonly { no: number; nameKo: string; hsk10: { code: string }[] }[] = [],
+): ItemLookup {
+  const map: ItemLookup = new Map();
+  for (const it of [...baseItems, ...lookupItems]) {
+    for (const h of it.hsk10) if (!map.has(h.code)) map.set(h.code, { no: it.no, nameKo: it.nameKo });
+  }
+  return map;
 }
 
-/** 코드 → 품목. 화면에서 바꾼 코드(품목 설정)까지 넣은 지도를 넘길 수 있다. 없으면 items.ts 후보만 본다. */
-export type ItemLookup = Map<string, { no: number; nameKo: string }>;
-
-/** 조회에 쓰는 품목 목록(hsk10이 지금 코드)으로 코드 → 품목 지도를 만든다. items.ts 후보도 함께 넣는다. */
-export function buildItemLookup(items: readonly { no: number; nameKo: string; hsk10: { code: string }[] }[]): ItemLookup {
-  const map: ItemLookup = new Map(itemByHs);
-  for (const it of items) for (const h of it.hsk10) if (!map.has(h.code)) map.set(h.code, { no: it.no, nameKo: it.nameKo });
+/** CAS → 품목 지도(지금 품목 목록 순서대로, 같은 CAS는 처음 것). */
+export function buildCasLookup(items: readonly { no: number; nameKo: string; cas: string }[]): CasLookup {
+  const map: CasLookup = new Map();
+  for (const it of items) if (!map.has(it.cas)) map.set(it.cas, { no: it.no, nameKo: it.nameKo });
   return map;
 }
 
@@ -109,7 +118,7 @@ export function customsFact(
     document_name: string;
     start_date: string;
   },
-  lookup: ItemLookup = itemByHs,
+  lookup: ItemLookup,
 ): Fact {
   const item = lookup.get(r.hs_code);
   return {
@@ -125,14 +134,17 @@ export function customsFact(
   };
 }
 
-export function chemFact(r: {
-  cas: string;
-  source: ChemSource;
-  category: string;
-  value: string;
-  notice_info: string;
-}): Fact {
-  const item = itemByCas.get(r.cas);
+export function chemFact(
+  r: {
+    cas: string;
+    source: ChemSource;
+    category: string;
+    value: string;
+    notice_info: string;
+  },
+  casLookup: CasLookup,
+): Fact {
+  const item = casLookup.get(r.cas);
   return {
     source: r.source,
     key: [r.cas, r.source, r.category].join("|"),
@@ -147,7 +159,7 @@ export function chemFact(r: {
 }
 
 /** 4단계 결과를 Fact로. 요건이 없는 코드("없음" 줄)는 표에 넣지 않는다. 같은 줄은 하나만 남긴다. */
-export function factsFromCustoms(b: CustomsBaseline, lookup: ItemLookup = itemByHs): Fact[] {
+export function factsFromCustoms(b: CustomsBaseline, lookup: ItemLookup): Fact[] {
   return dedupe(
     b.rows
       .filter((r) => r.lawName !== NO_REQUIREMENT)
@@ -169,10 +181,10 @@ export function factsFromCustoms(b: CustomsBaseline, lookup: ItemLookup = itemBy
 }
 
 /** 5단계 결과를 Fact로. 같은 줄은 하나만 남긴다. */
-export function factsFromChem(b: ChemBaseline): Fact[] {
+export function factsFromChem(b: ChemBaseline, casLookup: CasLookup): Fact[] {
   return dedupe(
     b.rows.map((r) =>
-      chemFact({ cas: r.cas, source: r.source, category: r.category, value: r.value, notice_info: r.noticeInfo }),
+      chemFact({ cas: r.cas, source: r.source, category: r.category, value: r.value, notice_info: r.noticeInfo }, casLookup),
     ),
   );
 }
@@ -290,7 +302,8 @@ const PAGE = 1000;
 export async function loadTable(
   db: SupabaseClient,
   table: TableName,
-  lookup: ItemLookup = itemByHs,
+  lookup: ItemLookup,
+  casLookup: CasLookup,
 ): Promise<DbFact[] | null> {
   const all: Record<string, unknown>[] = [];
   for (let from = 0; ; from += PAGE) {
@@ -318,13 +331,16 @@ export async function loadTable(
             },
             lookup,
           )
-        : chemFact({
-            cas: s("cas"),
-            source: s("source") as ChemSource,
-            category: s("category"),
-            value: s("value"),
-            notice_info: s("notice_info"),
-          });
+        : chemFact(
+            {
+              cas: s("cas"),
+              source: s("source") as ChemSource,
+              category: s("category"),
+              value: s("value"),
+              notice_info: s("notice_info"),
+            },
+            casLookup,
+          );
     return { ...fact, dbId: Number(r.id), isActive: r.is_active === true };
   });
 }

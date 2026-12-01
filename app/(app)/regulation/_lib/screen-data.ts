@@ -6,11 +6,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
 import { APPLIES_ORDER } from "./alert";
-import { codesUnder, hsIndex } from "./hs-codes";
+import { HS_LIST, codesUnder, hsIndex } from "./hs-codes";
 import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
 import type { ItemSetting, SettingLogRow } from "./item-settings";
-import { REGULATION_ITEMS } from "./items";
-import type { RegulationItem } from "./items";
+import { loadItemList } from "./item-list";
+import type { ListItem } from "./item-list";
 import { lawPageUrl } from "../_adapters/law-go-kr";
 import { LAW_WATCH } from "./law-watch";
 import type { AppliesNote, AppliesNoteList, LawWatch } from "./law-watch";
@@ -44,6 +44,7 @@ export type LastRun = {
   success: boolean;
   failedSources: string[]; // 예: ["세관장확인", "C"]
   newHsFileModified: string | null; // 매일 실행이 찾은 "새 HS부호 파일" 수정일 (세관장확인 note에서 읽음)
+  hsApiMissing: string[]; // 매일 HS 점검(UNI-PASS)이 찾은 없는 번호 "코드(번호. 품명)" (regulation-hs note에서 읽음)
 };
 
 export type Summary = {
@@ -71,7 +72,7 @@ export type SlotView = {
 };
 
 export type ItemDetail = {
-  item: RegulationItem;
+  item: ListItem; // custom = 화면에서 더한 품목(빼기 가능)
   alertsEnabled: boolean;
   codesChanged: boolean; // items.ts 기본값과 다른지
   slots: SlotView[];
@@ -235,9 +236,9 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   const { data, error } = await db
     .from("collection_runs")
     .select("source, started_at, success, error, note")
-    .in("source", ["regulation-customs", "regulation-chem", "regulation-law"])
+    .in("source", ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs"])
     .order("started_at", { ascending: false })
-    .limit(3);
+    .limit(4);
   if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
   if (!data || data.length === 0) return null;
 
@@ -255,6 +256,10 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
       failed.add("법령(국가법령정보)");
       continue;
     }
+    if (r.source === "regulation-hs") {
+      failed.add("HS 점검(관세청 UNI-PASS)");
+      continue;
+    }
     // A·B·C 실행의 오류 내용은 "A 7722-64-7: ..." 처럼 출처로 시작한다. 없으면(DB 오류 등) "A·B·C"로 본다.
     const sources = String(r.error ?? "")
       .split("\n")
@@ -266,7 +271,9 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   // run-check.ts가 세관장확인 note에 "새 HS부호 파일(수정일 YYYY-MM-DD)"을 남긴다.
   const customsNote = String(rows.find((r) => r.source === "regulation-customs")?.note ?? "");
   const newHsFileModified = customsNote.match(/새 HS부호 파일\(수정일 (\d{4}-\d{2}-\d{2})\)/)?.[1] ?? null;
-  return { startedAt: latest, success: rows.every((r) => r.success), failedSources: [...failed], newHsFileModified };
+  const hsNote = String(rows.find((r) => r.source === "regulation-hs")?.note ?? "");
+  const hsApiMissing = (hsNote.match(/없는 번호: (.+)$/)?.[1] ?? "").split(", ").filter(Boolean);
+  return { startedAt: latest, success: rows.every((r) => r.success), failedSources: [...failed], newHsFileModified, hsApiMissing };
 }
 
 /** 요약 카드 기간: 최근 7일(오늘 포함, 서울 날짜). */
@@ -311,10 +318,11 @@ export async function loadItemDetails(
   db: SupabaseClient,
   q: string,
   settings: Map<number, ItemSetting>,
-  onlyItems?: Set<number>,
+  onlyItems: Set<number> | undefined,
+  list: readonly ListItem[], // 지금 품목 목록(item-list.ts)
 ): Promise<ItemDetail[]> {
   const needle = q.trim().toLowerCase().replace(/\./g, "");
-  const items = REGULATION_ITEMS.filter((it) => {
+  const items = list.filter((it) => {
     if (onlyItems && !onlyItems.has(it.no)) return false;
     if (!needle) return true;
     const codes = [...it.hsk10.map((h) => h.code), ...activeCodes(it, settings.get(it.no))];
@@ -330,6 +338,8 @@ export async function loadItemDetails(
   const codes = [...new Set(items.flatMap((it) => activeCodes(it, settings.get(it.no))))];
   const casList = [...new Set(items.map((it) => it.cas))];
   const index = hsIndex();
+  // HS부호 파일은 품목들의 앞 6자리 아래만 담는다. 그 6자리가 파일에 없으면(파일을 만든 뒤 더한 품목) 파일로는 판단하지 않는다(hsCodeIssues와 같은 규칙).
+  const covered = new Set(HS_LIST.rows.map((r) => r.hs6));
 
   const [customsRes, chemRows, logs] = await Promise.all([
     db
@@ -354,7 +364,7 @@ export async function loadItemDetails(
         code: s.code,
         codeName: index.get(s.code)?.nameKo ?? "",
         enabled: s.enabled,
-        inHsList: index.has(s.code),
+        inHsList: index.has(s.code) || !covered.has(s.code.slice(0, 6)),
         options: codesUnder(s.default.slice(0, 6)).map((r) => ({ code: r.code, nameKo: r.nameKo })),
       }));
       const itemCodes = new Set(activeCodes(item, setting));
@@ -435,7 +445,7 @@ export function displayField(field: string): string {
  */
 export async function loadCommonAppliesItems(db: SupabaseClient): Promise<Record<AppliesNoteList, string[]>> {
   // 고르는 규칙은 law-items.ts loadChemLists 하나(관련 품목과 같은 목록).
-  const lists = await loadChemLists(db);
+  const lists = await loadChemLists(db, await loadItemList(db));
   const names = (l: { no: number; nameKo: string }[]) => l.map((it) => `${it.no}. ${it.nameKo}`);
   return { hazmat: names(lists.hazmat), kreach: names(lists.kreach) };
 }

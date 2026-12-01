@@ -1,6 +1,6 @@
 "use server";
 
-// "품목별 현재 규제" 탭의 서버 동작: 알림 받기, HS 10자리 바꾸기(미리 보기·저장), 후보 켜기/끄기, 원래대로.
+// "품목별 현재 규제" 탭의 서버 동작: 알림 받기, HS 10자리 바꾸기(미리 보기·저장), 후보 켜기/끄기, 원래대로, 품목 추가(미리보기·저장)·빼기.
 // 모두 requireAllowedUser()로 로그인과 허용 목록을 먼저 확인한다. DB는 서버에서만 secret 키로 읽고 쓴다.
 // 앞 6자리는 바꿀 수 없고, 같은 6자리 아래 HS 목록(hs-codes.json)에 있는 코드만 고를 수 있다.
 
@@ -13,7 +13,10 @@ import type { Applies } from "./applicability";
 import { hsIndex } from "./hs-codes";
 import { loadItemSettings, saveAlertsEnabled, saveCodeSlots, slotsFor, slotsText } from "./item-settings";
 import type { CodeSlot, SaveResult } from "./item-settings";
-import { REGULATION_ITEMS } from "./items";
+import { loadItemList } from "./item-list";
+import { previewNewItem, removeItem, saveNewItem } from "./custom-items";
+import type { NewItemInput, NewItemPreview, SaveNewItemResult } from "./custom-items";
+import type { ListItem } from "./item-list";
 
 export type RequirementView = { lawName: string; agencyName: string; documentName: string; startDate: string; applies: Applies };
 
@@ -21,8 +24,8 @@ export type PreviewResult =
   | { ok: true; code: string; codeName: string; current: RequirementView[]; next: RequirementView[]; noRequirement: boolean }
   | { ok: false; error: string };
 
-function findItem(itemNo: number) {
-  const item = REGULATION_ITEMS.find((it) => it.no === Number(itemNo));
+function findItem(items: readonly ListItem[], itemNo: number) {
+  const item = items.find((it) => it.no === Number(itemNo));
   if (!item) throw new Error("없는 품목입니다.");
   return item;
 }
@@ -38,14 +41,14 @@ function checkCode(slotDefault: string, code: string): string | null {
 async function context() {
   const user = await requireAllowedUser();
   const db = createSupabaseAdminClient();
-  const settings = await loadItemSettings(db);
-  return { db, user: user.email, settings, customs: getCustomsRequirementsAdapter() };
+  const [settings, items] = await Promise.all([loadItemSettings(db), loadItemList(db)]);
+  return { db, user: user.email, settings, items, customs: getCustomsRequirementsAdapter() };
 }
 
 /** 알림 받기 켜기/끄기 */
 export async function setItemAlertsAction(itemNo: number, enabled: boolean): Promise<SaveResult> {
   const ctx = await context();
-  findItem(itemNo);
+  findItem(ctx.items, itemNo);
   const result = await saveAlertsEnabled(ctx, Number(itemNo), enabled === true);
   if (result.ok) refresh();
   return result;
@@ -54,7 +57,7 @@ export async function setItemAlertsAction(itemNo: number, enabled: boolean): Pro
 /** 미리 보기: 지금 코드의 요건(DB 현재 상태)과 고른 코드의 요건(세관장확인 API 바로 조회)을 나란히. */
 export async function previewCodeAction(itemNo: number, slotDefault: string, code: string): Promise<PreviewResult> {
   const ctx = await context();
-  const item = findItem(itemNo);
+  const item = findItem(ctx.items, itemNo);
   if (!item.hsk10.some((h) => h.code === slotDefault)) return { ok: false, error: "없는 후보입니다." };
   const bad = checkCode(slotDefault, code);
   if (bad) return { ok: false, error: bad };
@@ -99,7 +102,7 @@ export async function previewCodeAction(itemNo: number, slotDefault: string, cod
 /** 후보 하나를 다른 10자리로 바꿔 저장(기준 다시 저장). */
 export async function saveCodeAction(itemNo: number, slotDefault: string, code: string): Promise<SaveResult> {
   const ctx = await context();
-  const item = findItem(itemNo);
+  const item = findItem(ctx.items, itemNo);
   const bad = checkCode(slotDefault, code);
   if (bad) return { ok: false, error: bad };
   const before = slotsFor(item, ctx.settings.get(item.no));
@@ -115,7 +118,7 @@ export async function saveCodeAction(itemNo: number, slotDefault: string, code: 
 /** 후보 켜기/끄기 (최소 1개는 켜 둔다). */
 export async function toggleCodeAction(itemNo: number, slotDefault: string, enabled: boolean): Promise<SaveResult> {
   const ctx = await context();
-  const item = findItem(itemNo);
+  const item = findItem(ctx.items, itemNo);
   const before = slotsFor(item, ctx.settings.get(item.no));
   const target = before.find((s) => s.default === slotDefault);
   if (!target) return { ok: false, error: "없는 후보입니다." };
@@ -136,10 +139,47 @@ export async function toggleCodeAction(itemNo: number, slotDefault: string, enab
 /** 원래대로: 코드를 items.ts 기본 후보로 되돌린다(알림 받기 설정은 그대로). */
 export async function resetItemCodesAction(itemNo: number): Promise<SaveResult> {
   const ctx = await context();
-  const item = findItem(itemNo);
+  const item = findItem(ctx.items, itemNo);
   const before = slotsFor(item, ctx.settings.get(item.no));
   if (!ctx.settings.get(item.no)?.codeSlots) return { ok: true, message: "이미 기본값입니다." };
   const result = await saveCodeSlots(ctx, item.no, null, "원래대로", slotsText(before), item.hsk10.map((h) => h.code).join(", "));
+  if (result.ok) refresh();
+  return result;
+}
+
+// ---- 품목 추가·빼기 (custom-items.ts) ----
+
+/** 품목 추가 미리보기(DB 쓰기 없음). 안쪽 조회 원본은 브라우저로 보내지 않는다. */
+export async function previewNewItemAction(input: NewItemInput): Promise<NewItemPreview> {
+  await requireAllowedUser();
+  const p = await previewNewItem(createSupabaseAdminClient(), input);
+  return {
+    canSave: p.canSave,
+    errors: p.errors,
+    input: p.input,
+    hs6: p.hs6,
+    revive: p.revive,
+    codes: p.codes,
+    candidates: p.candidates,
+    chem: p.chem,
+    unwatchedLaws: p.unwatchedLaws,
+  };
+}
+
+/** 품목 추가 저장: 다시 확인하고 품목 + 세관장확인·A·B·C 지금 기준 + 기록. */
+export async function saveNewItemAction(input: NewItemInput): Promise<SaveNewItemResult> {
+  const user = await requireAllowedUser();
+  const result = await saveNewItem(createSupabaseAdminClient(), input, user.email);
+  if (result.ok) refresh();
+  return result;
+}
+
+/** 추가 품목 빼기. 기본 품목은 뺄 수 없다. */
+export async function removeItemAction(itemNo: number): Promise<SaveResult> {
+  const user = await requireAllowedUser();
+  const no = Number(itemNo);
+  if (!Number.isInteger(no) || no <= 0) return { ok: false, error: "잘못된 요청입니다." };
+  const result = await removeItem(createSupabaseAdminClient(), no, user.email);
   if (result.ok) refresh();
   return result;
 }

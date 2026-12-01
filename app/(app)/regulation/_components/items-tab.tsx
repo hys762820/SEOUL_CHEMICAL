@@ -2,12 +2,15 @@ import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import type { ItemDetail } from "../_lib/screen-data";
+import { AddItemForm } from "./add-item-form";
 import { AppliesBadge } from "./applies-badge";
+import { RemoveItemButton } from "./remove-item-button";
 import { ItemSettingsPanel } from "./item-settings-panel";
 import { viewHref } from "./view";
 import type { ViewState } from "./view";
 
-// 품목별 현재 규제 탭. 28종을 번호 순으로, 누르면 펼친다(<details>).
+// 품목별 현재 규제 탭. 지금 품목 목록(기본 28종 + 추가 품목)을 번호 순으로, 누르면 펼친다(<details>).
+// 맨 위 [품목 추가](add-item-form.tsx). 추가 품목은 "추가 품목" 표시와 펼친 곳에 [빼기](remove-item-button.tsx). 기본 28종은 뺄 수 없다.
 // 펼치면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록),
 // 세관장확인(지금 조회할 코드, is_active) 법령·기관·서류와 적용 여부, A·B·C(is_active) 값을 보여 준다.
 
@@ -17,9 +20,20 @@ const SOURCE_TITLE = {
   C: "C 소방청 위험물 정보",
 } as const;
 
-export function ItemsTab({ details, view }: { details: ItemDetail[]; view: ViewState }) {
+export function ItemsTab({
+  details,
+  view,
+  uses,
+}: {
+  details: ItemDetail[];
+  view: ViewState;
+  uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
+}) {
   return (
     <Panel>
+      <div className="mb-3">
+        <AddItemForm uses={uses} />
+      </div>
       <form method="get" action="/regulation" className="mb-3 flex flex-wrap gap-2">
         <input type="hidden" name="tab" value="items" />
         <input
@@ -79,6 +93,9 @@ function ItemRow({ d, open, changesHref }: { d: ItemDetail; open: boolean; chang
         <span className="w-[150px] font-semibold text-ink">
           {item.no}. {item.nameKo}
         </span>
+        {item.custom && (
+          <span className="rounded-full border border-brand-sky px-2 py-0.5 text-[11px] font-semibold text-brand-sky">추가 품목</span>
+        )}
         {/* 이 품목의 바뀐 내역(바뀐 내역 탭 ?item=번호, 기간 전체) */}
         <Link href={changesHref} className="text-[11.5px] text-brand-sky hover:underline">
           바뀐 내역 보기
@@ -98,6 +115,11 @@ function ItemRow({ d, open, changesHref }: { d: ItemDetail; open: boolean; chang
       </summary>
 
       <div className="mt-2 ml-7 space-y-3 text-[13px]">
+        {item.custom && (
+          <p className="text-[12.5px] text-muted">
+            화면에서 더한 품목입니다{item.note ? ` · 메모: ${item.note}` : ""}. <RemoveItemButton itemNo={item.no} nameKo={item.nameKo} />
+          </p>
+        )}
         <ItemSettingsPanel
           itemNo={item.no}
           alertsEnabled={d.alertsEnabled}

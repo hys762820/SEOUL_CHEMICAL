@@ -10,7 +10,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const { REGULATION_ITEMS } = await import("./items.ts");
+const { loadItemList } = await import("./item-list.ts");
+const ITEMS = await loadItemList(
+  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SECRET_KEY
+    ? (await import("@/lib/supabase/admin")).createSupabaseAdminClient()
+    : null,
+); // 지금 품목 목록(기본 28종 + 추가 품목). DB 설정이 없으면 기본 28종
 const { getKecoChemicalsAdapter } = await import("../_adapters/keco-chemicals/index.ts");
 const { getKoshaMsdsAdapter } = await import("../_adapters/kosha-msds/index.ts");
 const { getNfaHazmatAdapter } = await import("../_adapters/nfa-hazmat/index.ts");
@@ -29,7 +34,7 @@ console.log(adapters.A.source === "real" ? "[실제 API]" : "[샘플] REGULATION
 
 const baseline = await buildChemBaseline({
   adapters,
-  items: REGULATION_ITEMS,
+  items: ITEMS,
   delayMs: 300,
   onLookup: (item, source, i, total) =>
     process.stderr.write(`\r조회 중 ${i + 1}/${total} ${item.no}. ${item.nameKo} ${source}      `),
