@@ -31,6 +31,7 @@ export type TableVersion = {
   serialNo: string;
   promulgatedOn: string; // 발령일 YYYY-MM-DD
   promulgationNo: string;
+  effectiveOn: string | null; // 그 고시 판의 시행일
   location: string; // 표 자리: "별표 2의2" / "별표 2 나. (3)" …
   attachmentName: string;
   url: string; // OC 없는 공개 링크
@@ -57,6 +58,8 @@ export type PastChange = {
   applies: Applies;
   reviewed: false;
   detected_at: string; // 그 판 발령일 09:00 서울
+  revised_on: string; // 개정일 = 그 고시 판의 발령일
+  effective_on: string | null; // 시행일 = 그 고시 판의 시행일
 };
 
 /** 6-1 조사 규칙: 첨부파일 중 "개정전문" + "HSK 10단위로 연계되는 물품의 수입요건" + .xlsx */
@@ -96,6 +99,7 @@ export async function loadTable(
     serialNo: v.versionKey,
     promulgatedOn: v.promulgatedOn ?? "",
     promulgationNo: v.promulgationNo,
+    effectiveOn: v.effectiveOn,
     location: pick.location,
     attachmentName: pick.name,
     url: pick.url,
@@ -173,6 +177,8 @@ export function compareTables(prev: LoadedTable, next: LoadedTable, lookup: Item
       applies: customsApplies(r.hsCode, r.lawName),
       reviewed: false as const,
       detected_at: detectedAt,
+      revised_on: next.version.promulgatedOn,
+      effective_on: next.version.effectiveOn,
     };
   };
   for (const [k, r] of next.ours) {

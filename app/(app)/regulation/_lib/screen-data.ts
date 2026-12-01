@@ -32,6 +32,8 @@ export type ChangeRow = {
   afterValue: string | null;
   applies: Applies;
   reviewed: boolean;
+  revisedOn: string | null; // 개정일 YYYY-MM-DD (법령 공포·발령일, 세관장확인 적용 시작일)
+  effectiveOn: string | null; // 시행일 YYYY-MM-DD
 };
 
 export type LastRun = {
@@ -75,7 +77,9 @@ const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", "A", "B", "C"];
 export async function loadChanges(db: SupabaseClient): Promise<ChangeRow[]> {
   const { data, error } = await db
     .from("regulation_changes")
-    .select("id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed")
+    .select(
+      "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on",
+    )
     .order("detected_at", { ascending: false })
     .limit(CHANGES_LIMIT);
   if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
@@ -92,10 +96,17 @@ export async function loadChanges(db: SupabaseClient): Promise<ChangeRow[]> {
     afterValue: r.after_value == null ? null : String(r.after_value),
     applies: r.applies as Applies,
     reviewed: r.reviewed === true,
+    revisedOn: r.revised_on == null ? null : String(r.revised_on).slice(0, 10),
+    effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
   }));
 }
 
-/** 정렬: 확인 안 한 것 먼저 → 해당 여부 순서 → 최신 순. */
+/** 최신 순 기준 날짜: 개정일이 있으면 개정일, 없으면 감지일(YYYY-MM-DD로 맞춰 비교). */
+function recency(r: ChangeRow): string {
+  return r.revisedOn ?? r.detectedAt.slice(0, 10);
+}
+
+/** 정렬: 확인 안 한 것 먼저 → 해당 여부 순서 → 최신 순(개정일, 없으면 감지일). */
 export function sortChanges(rows: ChangeRow[]): ChangeRow[] {
   const rank = (a: Applies) => {
     const i = APPLIES_ORDER.indexOf(a);
@@ -105,6 +116,7 @@ export function sortChanges(rows: ChangeRow[]): ChangeRow[] {
     (a, b) =>
       Number(a.reviewed) - Number(b.reviewed) ||
       rank(a.applies) - rank(b.applies) ||
+      recency(b).localeCompare(recency(a)) ||
       b.detectedAt.localeCompare(a.detectedAt) ||
       b.id - a.id,
   );
@@ -273,14 +285,15 @@ async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
   return out;
 }
 
-/** demo-changes.mjs --add-law-past 가 넣는 "과거 이력" 줄의 field 값 */
-export const PAST_HISTORY_FIELD = "과거 이력";
-/** demo-changes.mjs --add-customs-past 가 field 앞에 붙이는 표시(customs-history.ts PAST_PREFIX와 같다) */
+/**
+ * 과거 이력 줄의 field 앞 표시(customs-history.ts PAST_PREFIX와 같다).
+ * 법령은 '[과거 이력] 개정', 세관장확인은 '[과거 이력] <법령> > 수입요건' 처럼 매일 비교의 칸 이름 앞에 붙는다.
+ */
 export const PAST_HISTORY_PREFIX = "[과거 이력] ";
 
-/** 과거 이력 줄인지(법령: field = '과거 이력', 세관장확인: field 가 '[과거 이력] '로 시작). */
+/** 과거 이력 줄인지: field 가 '[과거 이력] '로 시작하는 것 하나의 규칙. */
 export function isPastHistory(field: string): boolean {
-  return field === PAST_HISTORY_FIELD || field.startsWith(PAST_HISTORY_PREFIX);
+  return field.startsWith(PAST_HISTORY_PREFIX);
 }
 
 /** 화면에 보일 칸 이름: '[과거 이력] ' 표시는 떼고 보인다(회색 "과거 이력" 표시가 따로 붙는다). */
@@ -316,7 +329,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .from("regulation_changes")
       .select("name_ko, detected_at, after_value")
       .eq("source", "law")
-      .eq("field", PAST_HISTORY_FIELD)
+      .like("field", `${PAST_HISTORY_PREFIX}%`)
       .order("detected_at", { ascending: false })
       .limit(1000),
   ]);

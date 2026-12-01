@@ -243,6 +243,26 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       log(`값 바꾼 줄: ${f.source} ${f.keyValue} ${f.label}`);
     }
     log(`더한 줄: 세관장확인 ${fake.keyValue} ${fake.label}`);
+
+    // 긴 값(120자 넘음) 하나가 바뀐 경우: 값이 가장 긴 A·B·C 줄을 골라, 메모리 안에서만
+    // "지난번 값" = 원래 값 + 시험용 지난 줄, "새 값" = 원래 값 + 시험용 새 줄 두 개로 만든다(메일의 빠짐/추가 줄 확인용).
+    const longIdx = chemFacts.reduce(
+      (best, f, i) => (i !== changedIdx && f.compare.value.length > (chemFacts[best]?.compare.value.length ?? -1) ? i : best),
+      -1,
+    );
+    if (longIdx >= 0) {
+      const target = chemFacts[longIdx];
+      const pad = target.compare.value.length < 130 ? "\n● (시험용) 120자를 넘기려고 붙인 줄입니다. 저장된 값과는 상관없습니다." : "";
+      const oldValue = `${target.compare.value}${pad}\n● (시험용) 지난번에만 있던 줄`;
+      const newValue = `${target.compare.value}${pad}\n● (시험용) 이번에 새로 생긴 줄 1\n● (시험용) 이번에 새로 생긴 줄 2`;
+      existingChem = existingChem.map((f) =>
+        f.key === target.key ? { ...f, compare: { ...f.compare, value: oldValue }, row: { ...f.row, value: oldValue } } : f,
+      );
+      chemFacts = chemFacts.map((f, i) =>
+        i === longIdx ? { ...f, compare: { ...f.compare, value: newValue }, row: { ...f.row, value: newValue } } : f,
+      );
+      log(`긴 값 바꾼 줄: ${target.source} ${target.keyValue} ${target.label} (${oldValue.length}자 → ${newValue.length}자)`);
+    }
   }
 
   // ---- 4. 비교 ----

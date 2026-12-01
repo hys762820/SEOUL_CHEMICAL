@@ -12,7 +12,12 @@
 
 - 맨 위 안내 띠: HS 코드 확인 필요 N건(누르면 `?tab=items&hs=issues`), 새 HS부호 파일이 올라왔어요, 매년 1월 HS부호 개정 확인, 2028년 1월 HS 2028 개정
 - 요약 카드 4개(바뀐 규제, 바뀐 법령, 확인 필요, 조회 실패). 누르면 `?filter=regulation|law|check|failed`. 알림 꺼진 품목은 숫자에서 뺀다
-- `?tab=changes`(기본) 바뀐 내역: 확인 안 한 것 → 해당 여부 순(항상 → 확인 필요 → 용도에 따라 → 해당 없음) → 최신 순. [확인했음]으로 `reviewed = true`. `&reviewed=hide`면 확인한 줄 숨김. 알림 꺼진 품목은 "알림 꺼짐" 표시
+- `?tab=changes`(기본) 바뀐 내역: 확인 안 한 것 → 해당 여부 순(항상 → 확인 필요 → 용도에 따라 → 해당 없음) → 최신 순(개정일, 없으면 감지일). [확인했음]으로 `reviewed = true`. `&reviewed=hide`면 확인한 줄 숨김. 알림 꺼진 품목은 "알림 꺼짐" 표시
+  - 날짜 칸: 1줄 "개정 YYYY-MM-DD · 시행 YYYY-MM-DD", 2줄 "감지 YYYY-MM-DD"(과거 이력은 "-"). 비어 있으면 "-", 시행일이 오늘보다 뒤면 "시행 예정".
+    개정일(revised_on): 법령 공포(발령)일, 세관장확인 API 적용 시작일. 시행일(effective_on): 법령·행정규칙 시행일. A·B·C는 날짜 정보가 없어 비어 있다.
+  - 긴 값(120자 넘음): 값 변경은 줄 단위로 비교해 빠진 줄(흐리게+취소선, "빠짐")과 새로 생긴 줄(진하게, "추가")만, 추가·삭제는 앞 120자 + "…".
+    아래 [전체 보기]를 누르면 전·후 원문 전체가 펼쳐진다(기본 접힘). 공백·줄바꿈만 다른 줄은 바뀐 것으로 치지 않는다(보여주기에서만).
+    줄 비교는 `_lib/line-diff.ts` 하나로, 알림 메일 본문도 같은 함수를 쓴다. 저장된 값과 매일 비교 규칙은 그대로다.
 - `?tab=items` 품목별 현재 규제: 28종, 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색
 - `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 해당 여부, 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정". 법령 이름을 누르면 과거 이력을 펼친다
 - `?tab=recipients` 알림 받는 사람: 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
@@ -78,6 +83,7 @@
 | `law-check.ts` | 법령 개정 확인: 현행 판 조회 → `regulation_law_versions`와 비교 → 바뀌면 `regulation_changes`(source = 'law') |
 | `law-history.ts` | 감시 법령의 과거 개정 이력 만들기(`demo-changes.mjs --add-law-past`가 씀) |
 | `customs-history.ts`, `xlsx-lite.ts` | 세관장확인 고시 별표 지난 판 비교(`--add-customs-past`가 씀), 패키지 없는 xlsx 읽기 |
+| `line-diff.ts` | 긴 값 보여주기: 줄 단위 비교(빠짐/추가 줄), 120자 자르기. 화면과 알림 메일이 같이 쓴다 |
 | `*.mjs` | 터미널 실행 파일. `ts-hooks.mjs`는 실행 파일이 TS 파일을 읽게 하는 설정 |
 
 실행 명령어 (저장소 폴더에서, 결과 파일은 저장소 밖 `../regulation-output/`에 저장)
@@ -156,13 +162,15 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 
 ### 과거 이력 (화면 확인용)
 
-감시 법령 33건의 2025-01-01 이후 실제 개정을 바뀐 내역에 `field = '과거 이력'`으로 넣는다(2026-11-30 기준 135건).
+감시 법령 33건의 2025-01-01 이후 실제 개정을 바뀐 내역에 `field = '[과거 이력] 개정'`으로 넣는다(2026-11-30 기준 135건).
+세관장확인 과거 이력과 같은 방식으로, 매일 법령 비교의 칸 이름 "개정" 앞에 `[과거 이력] `을 붙인다.
 
 - 지난 판: 법령 `target=eflaw&nw=1,2,3&ancYd=20250101~오늘`, 행정규칙 `target=admrul&nw=1·2&prmlYd=…` (여러 페이지면 끝까지).
   공포(발령)일자 오름차순으로 놓고 "바로 앞 판 → 그 판"을 한 건으로 본다. 맨 앞 판의 바로 앞 판은 2024-12-31 이전 판 중 가장 늦은 것.
   같은 판(일련번호)이 시행일만 다르게 여러 줄이면 한 번만, 시행일은 오늘까지 시행된 날 중 가장 늦은 날(현행법령 목록과 같게).
 - 넣는 줄: source = 'law', 값 변경, item_no 없음, key = 법령ID, before/after는 "법령 개정 확인" 형식, applies는 law-watch.ts,
-  reviewed = false, detected_at = 그 판 공포(발령)일자 09:00(서울). 알림 메일은 보내지 않고 `regulation_law_versions`는 건드리지 않는다.
+  reviewed = false, 개정일·시행일(revised_on·effective_on) = 그 판의 공포(발령)일·시행일,
+  detected_at = 그 판 공포(발령)일자 09:00(서울, 화면의 감지일로는 보이지 않음). 알림 메일은 보내지 않고 `regulation_law_versions`는 건드리지 않는다.
 - 화면: 바뀐 내역의 출처 칸 아래 "과거 이력" 표시. [확인했음]과 "바뀐 법령" 카드 건수는 다른 줄과 같다.
   [관련 법령] 탭에서 법령 이름을 누르면 과거 이력(최신 순)을 펼친다. 없으면 "2025년 이후 개정 없음".
 
@@ -174,7 +182,18 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 
 - `--list-law-past`: 법령별 건수·전체·최근 5건만 보여 준다(DB에 쓰지 않음).
 - `--add-law-past`: 넣는다. 같은 줄(같은 key + 같은 after_value)이 있으면 넣지 않아서 두 번 돌려도 같다. 150건이 넘으면 넣지 않고 멈춘다.
-- `--remove-law-past`: `field = '과거 이력'`인 줄만 지운다.
+- `--remove-law-past`: source = 'law' 이고 field가 `[과거 이력] `로 시작하는 줄만 지운다.
+
+한 번짜리 정리 명령(2026-12-01에 실행함, 다시 돌려도 바꿀 줄이 없으면 0줄):
+
+```
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --migrate-law-past-field
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --backfill-past-dates
+```
+
+- `--migrate-law-past-field`: 예전 법령 과거 이력의 field `'과거 이력'` → `'[과거 이력] 개정'`. source = 'law' 이고 field = '과거 이력'인 줄만, field 칸만 바꾼다.
+- `--backfill-past-dates`: `[과거 이력] ` 줄의 개정일·시행일을 채운다. 법령은 after 판의 공포(발령)일·시행일(after_value 글자에서),
+  세관장확인은 그 고시 판(발령일 = detected_at 날짜)의 발령일·시행일(국가법령정보 행정규칙 목록에서). detected_at은 바꾸지 않는다.
 
 ### 세관장확인 과거 이력 (화면 확인용)
 
@@ -191,7 +210,8 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 - 넣는 줄: source = 'customs', item_no·name_ko는 items.ts, key = HS 10자리, reviewed = false, detected_at = 그 판 발령일 09:00(서울).
   field는 `[과거 이력] ` + 매일 비교 형식의 칸 이름(추가·삭제는 "<법령>", 값 변경은 "<법령> > 수입요건").
   before/after: 추가·삭제는 "<법령> / 수입요건: <원문>", 값 변경은 원문 그대로. 알림 메일은 만들지 않고 `regulation_customs_requirements`는 건드리지 않는다.
-- 화면: field가 `[과거 이력] `로 시작하면 회색 "과거 이력" 표시를 붙이고 칸 이름에서는 그 글자를 뗀다(법령의 `field = '과거 이력'`도 같은 표시).
+- 개정일·시행일(revised_on·effective_on) = 그 고시 판의 발령일·시행일.
+- 화면: field가 `[과거 이력] `로 시작하면 회색 "과거 이력" 표시를 붙이고 칸 이름에서는 그 글자를 뗀다(법령·세관장확인 같은 규칙 하나).
 
 ```
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --list-customs-past
@@ -216,7 +236,8 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   지금 표: `regulation_customs_requirements`, `regulation_chem_facts`, `regulation_changes` (`20261130031448_regulation_tables.sql`),
   `regulation_alert_recipients` (`20261130064515_regulation_alert_recipients.sql`),
   `regulation_item_settings`, `regulation_item_setting_log` (`20261130084658_regulation_item_settings.sql`),
-  `regulation_law_versions` (`20261130093306_regulation_law_versions.sql`)
+  `regulation_law_versions` (`20261130093306_regulation_law_versions.sql`),
+  `regulation_changes`에 개정일·시행일 칸 `revised_on`, `effective_on` 추가 (`20261201010823_regulation_changes_dates.sql`)
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

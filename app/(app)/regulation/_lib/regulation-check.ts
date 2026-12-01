@@ -41,7 +41,18 @@ export type Change = {
   before_value: string | null;
   after_value: string | null;
   applies: Applies;
+  /** 개정일 YYYY-MM-DD: 법령 공포(발령)일, 세관장확인 적용 시작일. 모르면 null(A·B·C는 늘 null). */
+  revised_on?: string | null;
+  /** 시행일 YYYY-MM-DD: 법령·행정규칙 시행일. 모르면 null. */
+  effective_on?: string | null;
 };
+
+/** 20200406 → 2020-04-06. 형식이 아니면 null. */
+export function ymdDash(v: string | null | undefined): string | null {
+  const t = (v ?? "").trim();
+  if (/^\d{8}$/.test(t)) return `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6)}`;
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null;
+}
 
 export type TableName = "regulation_customs_requirements" | "regulation_chem_facts";
 
@@ -201,12 +212,16 @@ export function planTable(
     skippedDeleteSources: [],
   };
   const changes: Change[] = [];
+  // 개정일: 세관장확인은 API의 적용 시작일(aplyStrtDt → start_date)이 있으면 그 날. A·B·C는 날짜 정보가 없어 비운다.
+  // 시행일은 세관장확인·A·B·C 모두 비운다.
   const base = (f: Fact) => ({
     source: f.source,
     item_no: f.itemNo,
     name_ko: f.nameKo,
     key: f.keyValue,
     applies: f.applies,
+    revised_on: f.source === "customs" ? ymdDash(f.compare.start_date) : null,
+    effective_on: null,
   });
 
   for (const f of fresh) {
@@ -245,7 +260,15 @@ export function planTable(
       continue;
     }
     plan.deactivate.push(old);
-    changes.push({ ...base(old), change_type: "삭제", field: old.label, before_value: summary(old), after_value: null });
+    // 삭제는 없어진 줄의 적용 시작일이 "바뀐 날"이 아니므로 개정일을 비운다.
+    changes.push({
+      ...base(old),
+      revised_on: null,
+      change_type: "삭제",
+      field: old.label,
+      before_value: summary(old),
+      after_value: null,
+    });
   }
   plan.skippedDeleteSources = [...skipped];
 

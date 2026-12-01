@@ -61,7 +61,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       <NoticeBanners banners={banners} />
       <SummaryCards summary={summary} view={view} />
       <Tabs view={view} />
-      {view.tab === "changes" && <ChangesTab changes={changes} lastRun={lastRun} view={view} alertsOff={alertsOff} />}
+      {view.tab === "changes" && (
+        <ChangesTab changes={changes} lastRun={lastRun} view={view} alertsOff={alertsOff} today={seoulDate(new Date())} />
+      )}
       {view.tab === "items" && (
         <ItemsTab
           details={await loadItemDetails(

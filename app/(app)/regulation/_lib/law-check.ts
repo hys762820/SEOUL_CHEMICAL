@@ -157,6 +157,8 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
         before_value: versionText(old, today),
         after_value: versionText(version, today),
         applies: watch.applies,
+        revised_on: version.promulgatedOn, // 새 판의 공포(발령)일
+        effective_on: version.effectiveOn, // 새 판의 시행일
       });
     }
   }

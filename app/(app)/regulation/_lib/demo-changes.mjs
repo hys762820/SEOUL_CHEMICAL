@@ -9,6 +9,8 @@
 //   --list-customs-past    세관장확인 고시 별표(HSK 10자리별 수입요건 표) 지난 판끼리 비교한 결과만 보여 준다(DB에 쓰지 않음).
 //   --add-customs-past     그 결과를 source='customs', field='[과거 이력] <매일 비교 칸 이름>' 으로 넣는다(같은 줄은 넣지 않음).
 //   --remove-customs-past  source='customs' 이고 field 가 '[과거 이력] ' 로 시작하는 줄만 지운다.
+//   --migrate-law-past-field  (한 번짜리) 예전 법령 과거 이력 field '과거 이력' → '[과거 이력] 개정'. source='law' 줄만.
+//   --backfill-past-dates     '[과거 이력] ' 줄의 개정일(revised_on)·시행일(effective_on) 채우기. detected_at 은 그대로.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다.
 //
 // 실행 (한 줄, 저장소 폴더에서):
@@ -70,11 +72,16 @@ const removeLawPast = args.has("--remove-law-past");
 const listCustomsPast = args.has("--list-customs-past");
 const addCustomsPast = args.has("--add-customs-past");
 const removeCustomsPast = args.has("--remove-customs-past");
-const modes = [add, addLawHistory, remove, listLawPast, addLawPast, removeLawPast, listCustomsPast, addCustomsPast, removeCustomsPast];
+const migrateLawPastField = args.has("--migrate-law-past-field");
+const backfillPastDates = args.has("--backfill-past-dates");
+const modes = [
+  add, addLawHistory, remove, listLawPast, addLawPast, removeLawPast,
+  listCustomsPast, addCustomsPast, removeCustomsPast, migrateLawPastField, backfillPastDates,
+];
 if (modes.filter(Boolean).length !== 1) {
   console.error(
     "--add, --add-law-history, --remove, --list-law-past, --add-law-past, --remove-law-past, " +
-      "--list-customs-past, --add-customs-past, --remove-customs-past 중 하나를 붙여 실행하세요.",
+      "--list-customs-past, --add-customs-past, --remove-customs-past, --migrate-law-past-field, --backfill-past-dates 중 하나를 붙여 실행하세요.",
   );
   process.exit(2);
 }
@@ -169,7 +176,11 @@ if (listCustomsPast || addCustomsPast) {
   }
   console.log(`넣었습니다: ${toInsert.length}줄`);
   const { count } = await db.from("regulation_changes").select("*", { count: "exact", head: true });
-  const { count: lawPast } = await db.from("regulation_changes").select("*", { count: "exact", head: true }).eq("field", "과거 이력");
+  const { count: lawPast } = await db
+    .from("regulation_changes")
+    .select("*", { count: "exact", head: true })
+    .eq("source", "law")
+    .like("field", `${PAST_PREFIX}%`);
   const { count: customsPast } = await db.from("regulation_changes").select("*", { count: "exact", head: true }).eq("source", "customs").like("field", `${PAST_PREFIX}%`);
   console.log(`regulation_changes 전체: ${count}줄 (법령 과거 이력 ${lawPast} + 세관장확인 과거 이력 ${customsPast} + 그 밖 ${count - lawPast - customsPast})`);
   process.exit(0);
@@ -204,11 +215,118 @@ if (removeCustomsPast) {
   process.exit(0);
 }
 
-// ---- 과거 이력 (field = '과거 이력') ----
+// ---- 법령 과거 이력 (field = '[과거 이력] 개정') ----
 // 감시 법령 33건의 실제 개정 이력(PAST_FROM 이후)을 regulation_changes에 넣는다/지운다/보여 준다.
-// detected_at은 그 판의 공포(발령)일자 09:00 서울 시간. 알림 메일은 보내지 않는다. regulation_law_versions는 건드리지 않는다.
-const PAST_FIELD = "과거 이력";
+// 세관장확인 과거 이력과 같은 방식: 매일 법령 비교의 칸 이름 "개정" 앞에 '[과거 이력] '을 붙인다.
+// revised_on·effective_on = 그 판의 공포(발령)일·시행일. detected_at은 그 판의 공포(발령)일자 09:00 서울 시간(감지일로는 보이지 않는다).
+// 알림 메일은 보내지 않는다. regulation_law_versions는 건드리지 않는다.
+const PAST_PREFIX_ALL = "[과거 이력] ";
+const PAST_FIELD = `${PAST_PREFIX_ALL}개정`;
+const OLD_PAST_FIELD = "과거 이력"; // 예전 법령 과거 이력 field (--migrate-law-past-field 로 바꾼다)
 const PAST_FROM = "2025-01-01";
+
+// --migrate-law-past-field: 예전 법령 과거 이력의 field '과거 이력' → '[과거 이력] 개정' (한 번짜리)
+if (migrateLawPastField) {
+  const { data: rows, error } = await db.from("regulation_changes").select("id").eq("source", "law").eq("field", OLD_PAST_FIELD);
+  if (error) {
+    console.error(`읽기 실패: ${error.message}`);
+    process.exit(1);
+  }
+  console.log(`== 바꿀 줄 ${rows.length}개 (source = 'law' 이고 field = '${OLD_PAST_FIELD}' 인 줄만, field 만 '${PAST_FIELD}' 로)`);
+  let changed = 0;
+  const ids = rows.map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error: upError } = await db
+      .from("regulation_changes")
+      .update({ field: PAST_FIELD })
+      .eq("source", "law")
+      .eq("field", OLD_PAST_FIELD)
+      .in("id", ids.slice(i, i + 200))
+      .select("id");
+    if (upError) {
+      console.error(`바꾸기 실패: ${upError.message}`);
+      process.exit(1);
+    }
+    changed += data.length;
+  }
+  console.log(`바꿨습니다: ${changed}줄`);
+  process.exit(0);
+}
+
+// --backfill-past-dates: '[과거 이력] ' 줄의 개정일·시행일 채우기 (detected_at 은 그대로)
+//   법령: after 판의 공포(발령)일·시행일 = after_value "공포|발령 YYYY-MM-DD … / 시행 YYYY-MM-DD" 에서 읽는다(그 판의 값 그대로).
+//   세관장확인: 그 고시 판(발령일 = detected_at 날짜)의 발령일·시행일 = 행정규칙 목록(국가법령정보)에서 찾는다.
+if (backfillPastDates) {
+  const { data: rows, error } = await db
+    .from("regulation_changes")
+    .select("id, source, key, after_value, detected_at, revised_on, effective_on")
+    .like("field", `${PAST_PREFIX_ALL}%`);
+  if (error) {
+    console.error(`읽기 실패: ${error.message}`);
+    process.exit(1);
+  }
+  const seoulDay = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
+  // 세관장확인: 고시 판 발령일 → 시행일
+  let noticeByDate = new Map();
+  if (rows.some((r) => r.source === "customs")) {
+    const { getLawAdapter } = await import("../_adapters/law-go-kr/index.ts");
+    const { listNoticeVersions } = await import("./customs-history.ts");
+    const adapter = getLawAdapter();
+    if (adapter.source !== "real") {
+      console.error("REGULATION_LAW_OC가 없어 고시 판의 시행일을 찾을 수 없습니다.");
+      process.exit(1);
+    }
+    const versions = await listNoticeVersions(adapter, "1900-01-01");
+    noticeByDate = new Map(versions.map((v) => [v.promulgatedOn, v]));
+  }
+  const plan = [];
+  const unknown = [];
+  for (const r of rows) {
+    let revised = null;
+    let effective = null;
+    if (r.source === "law") {
+      const t = r.after_value ?? "";
+      revised = t.match(/^(?:공포|발령) (\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+      effective = t.match(/\/ 시행 (\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+    } else if (r.source === "customs") {
+      const v = noticeByDate.get(seoulDay(r.detected_at));
+      revised = v?.promulgatedOn ?? null;
+      effective = v?.effectiveOn ?? null;
+    }
+    if (!revised && !effective) {
+      unknown.push(r);
+      continue;
+    }
+    const cur = [r.revised_on ? String(r.revised_on).slice(0, 10) : null, r.effective_on ? String(r.effective_on).slice(0, 10) : null];
+    if (cur[0] !== revised || cur[1] !== effective) plan.push({ id: r.id, source: r.source, key: r.key, revised, effective, cur });
+  }
+  const bySource = (s) => plan.filter((p) => p.source === s).length;
+  console.log(
+    `== '${PAST_PREFIX_ALL}' 줄 ${rows.length}개 중 바꿀 줄 ${plan.length}개 (법령 ${bySource("law")}, 세관장확인 ${bySource("customs")}), ` +
+      `이미 맞음 ${rows.length - plan.length - unknown.length}개, 날짜를 찾지 못함 ${unknown.length}개`,
+  );
+  for (const p of plan.slice(0, 5)) {
+    console.log(`  id ${p.id} ${p.source} ${p.key} | 개정 ${p.cur[0] ?? "-"} → ${p.revised ?? "-"} | 시행 ${p.cur[1] ?? "-"} → ${p.effective ?? "-"}`);
+  }
+  if (plan.length > 5) console.log(`  … 외 ${plan.length - 5}줄`);
+  for (const u of unknown) console.log(`  날짜 못 찾음: id ${u.id} ${u.source} ${u.key}`);
+  let changed = 0;
+  for (const p of plan) {
+    const { data, error: upError } = await db
+      .from("regulation_changes")
+      .update({ revised_on: p.revised, effective_on: p.effective })
+      .eq("id", p.id)
+      .like("field", `${PAST_PREFIX_ALL}%`)
+      .select("id");
+    if (upError) {
+      console.error(`바꾸기 실패(id ${p.id}): ${upError.message}`);
+      process.exit(1);
+    }
+    changed += data.length;
+  }
+  console.log(`바꿨습니다: ${changed}줄`);
+  process.exit(0);
+}
 const PAST_LIMIT = 150; // 이보다 많으면 넣지 않고 멈춘다(기간을 정해야 함)
 
 if (listLawPast || addLawPast) {
@@ -248,6 +366,8 @@ if (listLawPast || addLawPast) {
       applies: r.watch.applies,
       reviewed: false,
       detected_at: `${r.after.promulgatedOn}T09:00:00+09:00`,
+      revised_on: r.after.promulgatedOn,
+      effective_on: r.after.effectiveOn,
     }))
     .sort((a, b) => b.detected_at.localeCompare(a.detected_at));
   console.log("\n최근 5건:");
@@ -259,8 +379,12 @@ if (listLawPast || addLawPast) {
     process.exit(1);
   }
 
-  // 같은 줄(같은 key + 같은 after_value + field='과거 이력')은 다시 넣지 않는다.
-  const { data: had, error: hadError } = await db.from("regulation_changes").select("key, after_value").eq("field", PAST_FIELD);
+  // 같은 줄(같은 key + 같은 after_value, source='law' 이고 field='[과거 이력] 개정')은 다시 넣지 않는다.
+  const { data: had, error: hadError } = await db
+    .from("regulation_changes")
+    .select("key, after_value")
+    .eq("source", "law")
+    .eq("field", PAST_FIELD);
   if (hadError) {
     console.error(`읽기 실패: ${hadError.message}`);
     process.exit(1);
@@ -282,25 +406,34 @@ if (listLawPast || addLawPast) {
   }
   console.log(`넣었습니다: ${toInsert.length}줄`);
   const { count } = await db.from("regulation_changes").select("*", { count: "exact", head: true });
-  const { count: pastCount } = await db.from("regulation_changes").select("*", { count: "exact", head: true }).eq("field", PAST_FIELD);
-  console.log(`regulation_changes 전체: ${count}줄 (그중 과거 이력 ${pastCount}줄)`);
+  const { count: pastCount } = await db
+    .from("regulation_changes")
+    .select("*", { count: "exact", head: true })
+    .eq("source", "law")
+    .like("field", `${PAST_PREFIX_ALL}%`);
+  console.log(`regulation_changes 전체: ${count}줄 (그중 법령 과거 이력 ${pastCount}줄)`);
   process.exit(0);
 }
 
 if (removeLawPast) {
-  const { data: rows, error } = await db.from("regulation_changes").select("id").eq("field", PAST_FIELD);
+  const { data: rows, error } = await db
+    .from("regulation_changes")
+    .select("id")
+    .eq("source", "law")
+    .like("field", `${PAST_PREFIX_ALL}%`);
   if (error) {
     console.error(`읽기 실패: ${error.message}`);
     process.exit(1);
   }
-  console.log(`== 지울 줄 ${rows.length}개 (field = '${PAST_FIELD}' 인 줄만)`);
+  console.log(`== 지울 줄 ${rows.length}개 (source = 'law' 이고 field 가 '${PAST_PREFIX_ALL}' 로 시작하는 줄만)`);
   if (rows.length > 0) {
     const ids = rows.map((r) => r.id);
     for (let i = 0; i < ids.length; i += 200) {
       const { error: delError } = await db
         .from("regulation_changes")
         .delete()
-        .eq("field", PAST_FIELD)
+        .eq("source", "law")
+        .like("field", `${PAST_PREFIX_ALL}%`)
         .in("id", ids.slice(i, i + 200));
       if (delError) {
         console.error(`지우기 실패: ${delError.message}`);

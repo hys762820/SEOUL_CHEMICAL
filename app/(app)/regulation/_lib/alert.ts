@@ -4,7 +4,11 @@
 
 import type { EmailMessage } from "../_adapters/email";
 import type { Applies } from "./applicability";
+import { diffLines, isLong, shorten } from "./line-diff";
 import type { Change, ChangeSource } from "./regulation-check";
+
+/** 과거 이력 줄의 field 앞 표시(customs-history.ts·screen-data.ts 와 같다) */
+const PAST_PREFIX = "[과거 이력] ";
 
 /** 본문에서 묶는 순서 */
 export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "용도에 따라", "해당 없음(다른 물질)"];
@@ -108,7 +112,7 @@ export function buildRegulationAlert(opts: {
   for (const g of groups) {
     html.push(`<h3>${esc(g.applies)} (${g.list.length}건)</h3>`);
     html.push("<ul>");
-    for (const c of g.list) html.push(`<li>${esc(lineText(c))}</li>`);
+    for (const c of g.list) html.push(`<li>${esc(lineText(c)).replace(/\n/g, "<br>")}</li>`);
     html.push("</ul>");
   }
   if (lawChanges.length > 0) {
@@ -135,24 +139,39 @@ export function buildRegulationAlert(opts: {
   return { to, subject, text: text.join("\n"), html: html.join("\n") };
 }
 
-/** 한 줄: 품목 번호·품명 | 출처 | 종류 | 무엇이 무엇으로 */
-function lineText(c: Change): string {
-  const who = c.item_no != null ? `${c.item_no}. ${c.name_ko ?? ""}` : c.key;
-  let what: string;
-  if (c.change_type === "값 변경") {
-    what = `${c.field}: ${c.before_value ?? ""} → ${c.after_value ?? ""}`;
-  } else {
-    const value = c.change_type === "추가" ? c.after_value : c.before_value;
-    // 세관장확인은 값 안에 줄 이름(법령/기관/서류)이 이미 들어 있다.
-    what = c.source === "customs" ? (value ?? "") : `${c.field}: ${value ?? ""}`;
-  }
-  return `${who} | ${SOURCE_LABEL[c.source]} | ${c.change_type} | ${what}`;
+/** " | 개정 YYYY-MM-DD / 시행 YYYY-MM-DD" (있는 것만) */
+function datesText(c: Change): string {
+  const parts = [c.revised_on ? `개정 ${c.revised_on}` : "", c.effective_on ? `시행 ${c.effective_on}` : ""].filter(Boolean);
+  return parts.length ? ` | ${parts.join(" / ")}` : "";
 }
 
-/** 법령 한 줄: 법령 이름 | 해당 여부 | 전 판 → 지금 판 (시행 예정이면 표시) */
+/**
+ * 한 줄: 품목 번호·품명 | 출처 | 종류 | 무엇이 무엇으로 | 개정·시행
+ * 긴 값(120자 넘음): 값 변경은 줄 단위로 비교해 빠진 줄·추가된 줄만, 추가·삭제는 앞 120자 + "…" (line-diff.ts, 화면과 같은 함수)
+ */
+function lineText(c: Change): string {
+  const who = c.item_no != null ? `${c.item_no}. ${c.name_ko ?? ""}` : c.key;
+  const field = c.field.startsWith(PAST_PREFIX) ? c.field.slice(PAST_PREFIX.length) : c.field;
+  const head = `${who} | ${SOURCE_LABEL[c.source]} | ${c.change_type}`;
+  if (c.change_type === "값 변경") {
+    if (isLong(c.before_value, c.after_value)) {
+      const d = diffLines(c.before_value ?? "", c.after_value ?? "");
+      const body = [...d.removed.map((l) => `    (빠짐) ${l}`), ...d.added.map((l) => `    (추가) ${l}`)];
+      return [`${head} | ${field}: 빠짐 ${d.removed.length}줄 / 추가 ${d.added.length}줄${datesText(c)}`, ...body].join("\n");
+    }
+    return `${head} | ${field}: ${c.before_value ?? ""} → ${c.after_value ?? ""}${datesText(c)}`;
+  }
+  const raw = (c.change_type === "추가" ? c.after_value : c.before_value) ?? "";
+  const value = isLong(raw) ? shorten(raw) : raw;
+  // 세관장확인은 값 안에 줄 이름(법령/기관/서류)이 이미 들어 있다.
+  const what = c.source === "customs" ? value : `${field}: ${value}`;
+  return `${head} | ${what}${datesText(c)}`;
+}
+
+/** 법령 한 줄: 법령 이름 | 해당 여부 | 전 판 → 지금 판 | 개정·시행 (시행 예정이면 표시) */
 function lawLineText(c: Change): string {
   const upcoming = (c.after_value ?? "").includes("(시행 예정)") ? " [시행 예정]" : "";
-  return `${c.name_ko ?? c.key}${upcoming} | 해당: ${c.applies} | ${c.before_value ?? ""} → ${c.after_value ?? ""}`;
+  return `${c.name_ko ?? c.key}${upcoming} | 해당: ${c.applies} | ${c.before_value ?? ""} → ${c.after_value ?? ""}${datesText(c)}`;
 }
 
 function esc(s: string): string {
