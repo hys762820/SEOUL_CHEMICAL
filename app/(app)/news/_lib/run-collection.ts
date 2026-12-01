@@ -9,8 +9,10 @@
 //     (Vercel 은 5분이 지나면 실행을 끊으므로, 끊기기 전에 기록을 남기기 위해서다)
 //   - 시작할 때 collection_runs 에 "news-start" 한 줄을 남긴다. "지금 수집" 버튼은 이 기록을 보고
 //     수집이 돌고 있는 동안(그리고 10분 안에) 다시 수집하지 않는다.
+//   - "지금 수집" 버튼은 해외(NewsData)를 최근 6시간 안에 받았으면 건너뛴다(하루 무료 200회 아끼기). 아침 예약 실행은 언제나 다 받는다.
 // 네이버 기사는 번역·요약 등 AI 처리를 절대 하지 않는다. (번역은 source = 'newsdata' 기사만 읽어 온다)
 
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { getKotraNewsAdapter } from "../_adapters/kotra";
 import { getKotraMarketAdapter } from "../_adapters/kotra-market";
@@ -39,7 +41,28 @@ export type SourceRunResult = {
   translated?: number; // 번역 제목을 채운 기사 수 (해외만)
   translateError?: string; // 번역 실패 내용 (기사 저장 성공 여부와 따로 본다)
   error?: string;
+  skipped?: boolean; // 최근에 이미 받아서 이번에는 건너뜀 (해외 NewsData, "지금 수집" 버튼만)
 };
+
+/**
+ * "지금 수집" 버튼에서 해외(NewsData)를 건너뛰는 시간. 마지막으로 해외를 정상 수집한 지 이 시간이 안 지났으면 건너뛴다.
+ * NewsData 무료는 하루 200회이고 수집 1번에 약 30회를 쓰는데, 최근 48시간 기사만 주므로
+ * 몇 시간 만에 다시 받아도 새 기사가 거의 없다. 국내(네이버)·KOTRA 는 사용량이 넉넉해 매번 받는다.
+ */
+export const OVERSEAS_SKIP_HOURS = 6;
+
+/** 해외(NewsData)를 마지막으로 정상 수집한 지 OVERSEAS_SKIP_HOURS 시간이 안 지났는지. 기록을 못 읽으면 false (받는다). */
+async function overseasCollectedRecently(): Promise<boolean> {
+  const since = new Date(Date.now() - OVERSEAS_SKIP_HOURS * 60 * 60 * 1000).toISOString();
+  const { data, error } = await createSupabaseAdminClient()
+    .from("collection_runs")
+    .select("started_at")
+    .eq("source", "news-newsdata")
+    .eq("success", true)
+    .gte("started_at", since)
+    .limit(1);
+  return !error && (data?.length ?? 0) > 0;
+}
 
 type Step = {
   source: string;
@@ -164,7 +187,14 @@ export const START_SOURCE = "news-start";
  * 세 출처를 동시에 수집한다. 출처마다 결과를 돌려준다.
  * trigger 는 기록에 남길 시작 이유 (예: "예약 실행", "지금 수집 버튼 · 직원 이메일")
  */
-export async function runNewsCollection(trigger = "예약 실행"): Promise<SourceRunResult[]> {
+/**
+ * options.skipRecentOverseas: "지금 수집" 버튼일 때 true. 해외를 최근 6시간 안에 받았으면 해외는 건너뛴다(사용량 절약).
+ * 매일 아침 예약 실행은 언제나 세 출처를 모두 받는다.
+ */
+export async function runNewsCollection(
+  trigger = "예약 실행",
+  options: { skipRecentOverseas?: boolean } = {},
+): Promise<SourceRunResult[]> {
   // 한 번의 실행에서 저장한 기사는 같은 저장 시각을 갖는다. 화면은 이 값으로 최근 묶음을 먼저 보여 준다.
   const fetchedAt = new Date().toISOString();
   // 시작 기록: 수집이 도는 동안 "지금 수집"을 또 누르면 이 기록 때문에 막힌다.
@@ -226,5 +256,11 @@ export async function runNewsCollection(trigger = "예약 실행"): Promise<Sour
   ];
 
   // 세 출처는 서로 상관없으므로 동시에 받는다. (차례로 받으면 5분을 넘길 수 있다)
-  return Promise.all(steps.map((step) => runStepWithDeadline(step, fetchedAt)));
+  // "지금 수집" 버튼: 해외를 최근에 받았으면 건너뛴다 (기록도 남기지 않아 수집 상태는 마지막 정상 수집 그대로)
+  const skipOverseas = options.skipRecentOverseas && newsdata.mode === "real" && (await overseasCollectedRecently());
+  const run = skipOverseas ? steps.filter((s) => s.source !== "news-newsdata") : steps;
+  const results = await Promise.all(run.map((step) => runStepWithDeadline(step, fetchedAt)));
+  return skipOverseas
+    ? [...results, { source: "news-newsdata", mode: newsdata.mode, fetched: 0, saved: 0, skipped: true }]
+    : results;
 }

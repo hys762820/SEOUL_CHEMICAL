@@ -3,7 +3,7 @@
 // 이 파일은 뉴스 화면 맨 위의 "수집 상태"와 "주요 소식" 역할을 한다.
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
-//   - 주요 소식: 지난 방문 이후 새로 들어온 기사 수와, 출처별로 꼭 볼 기사(긴급·주의)를 몇 건씩 보여 준다.
+//   - 주요 소식: 출처별로 꼭 볼 기사(긴급·주의)를 몇 건씩 보여 준다. 지난 방문 뒤 새로 들어온 해외·KOTRA 기사에는 NEW 표시.
 //     제목 옆 빨간 표시는 긴급 기사 수다. 긴급 기사가 없으면 표시하지 않는다. "주의" 문구는 화면에 보이지 않는다 (고르는 기준에는 그대로 씀).
 //     긴급·주의 기사가 없는 칸은 비워 두지 않고 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다.
 //     꼭 볼 기사 고르는 법:
@@ -57,7 +57,11 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
       {status.map((s) => {
         const style = STATE_STYLE[s.state];
         return (
-          <span key={s.source} className="inline-flex items-center gap-1" title={`${s.label}: ${style.label}`}>
+          <span
+            key={s.source}
+            className="inline-flex items-center gap-1"
+            title={`${s.label}: ${style.label}${s.message ? ` — ${s.message}` : ""}${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${formatSeoulDateTime(s.lastSuccessAt)})` : ""}`}
+          >
             <span className={`inline-block size-1.5 rounded-full ${style.dot}`} aria-hidden="true" />
             {s.label.split(" ")[0]}
             <span className="sr-only">{style.label}</span>
@@ -73,54 +77,27 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
 const STALE_HOURS = 30;
 
 /**
- * 수집에 문제가 있을 때만 화면 위에 크게 알린다. 모두 정상이면 아무것도 그리지 않는다.
- *   - 실패하거나 일부만 받은 출처가 있을 때
- *   - 마지막 수집이 30시간 넘게 지났을 때 (자동 수집이 멈춰 옛 기사만 보이는데 모르고 쓰는 일을 막기 위해)
- * now 는 서버가 화면을 만든 시각이다.
+ * 마지막 수집이 30시간 넘게 지났을 때만 화면 위에 한 줄로 알린다 (자동 수집이 멈춰 옛 기사만 보이는데 모르고 쓰는 일을 막기 위해).
+ * 출처별 정상·실패는 위에 크게 띄우지 않고(2026-12-01 회사 의견), 품목 버튼 옆 작은 수집 상태 줄의 점 색과
+ * 마우스를 올리면 보이는 설명으로만 알린다. now 는 서버가 화면을 만든 시각이다.
  */
 export function CollectionStatusBar({ status, now }: { status: CollectionStatus[]; now: number }) {
-  const problems = status.filter((s) => s.state === "failed" || s.state === "partial");
   const times = status.map((s) => (s.at ? new Date(s.at).getTime() : NaN)).filter(Number.isFinite);
   const hoursSince = times.length > 0 ? (now - Math.max(...times)) / 3_600_000 : null;
-  const stale = hoursSince !== null && hoursSince > STALE_HOURS;
-  if (problems.length === 0 && !stale) return null;
+  if (hoursSince === null || hoursSince <= STALE_HOURS) return null;
   return (
-    <div className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-[13.5px]">
-      {stale && (
-        <p className="mb-1 font-bold text-[#7a5200]">
-          마지막 수집이 {hoursSince! >= 48 ? `${Math.floor(hoursSince! / 24)}일` : `${Math.floor(hoursSince!)}시간`} 전입니다. 자동 수집이
-          멈췄을 수 있어 최근 기사가 빠져 있을 수 있습니다. 기사 목록 위의 &quot;지금 수집&quot;을 눌러 주세요.
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className="font-bold text-ink">수집 상태</span>
-        {status.map((s) => {
-          const style = STATE_STYLE[s.state];
-          return (
-            <span key={s.source} className="inline-flex items-center gap-1.5">
-              <span className={`inline-block size-2 rounded-full ${style.dot}`} aria-hidden="true" />
-              <span className="text-muted">{s.label}</span>
-              <span className={`font-semibold ${style.text}`}>{style.label}</span>
-              {s.at && <span className="text-faint">{formatSeoulDateTime(s.at)}</span>}
-            </span>
-          );
-        })}
-      </div>
-      {problems.map((s) => (
-        <p key={s.source} className="mt-1 text-[#7a5200]">
-          {s.label}: {s.message || "원인을 알 수 없는 오류"}
-          {s.lastSuccessAt ? ` (마지막 정상 수집 ${formatSeoulDateTime(s.lastSuccessAt)})` : ""}
-        </p>
-      ))}
-    </div>
+    <p role="status" className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-[13.5px] font-bold text-[#7a5200]">
+      마지막 수집이 {hoursSince >= 48 ? `${Math.floor(hoursSince / 24)}일` : `${Math.floor(hoursSince)}시간`} 전입니다. 자동 수집이 멈췄을 수
+      있어 최근 기사가 빠져 있을 수 있습니다. 기사 목록 위의 &quot;지금 수집&quot;을 눌러 주세요.
+    </p>
   );
 }
 
 // ───────── 주요 소식 ─────────
 
-function countNew(articles: NewsArticle[], since: number | null): number {
-  if (since === null) return 0;
-  return new Set(articles.filter((a) => a.savedAt && new Date(a.savedAt).getTime() > since).map((a) => a.url)).size;
+/** 지난 방문 뒤에 새로 저장된 기사인지 (지난 방문을 모르면 false) */
+function isNewSince(a: NewsArticle, since: number | null): boolean {
+  return since !== null && !!a.savedAt && new Date(a.savedAt).getTime() > since;
 }
 
 export function Briefing({
@@ -172,13 +149,6 @@ export function Briefing({
   const overseasAll = overseas.ok ? overseas.data.articles : [];
   const kotraAll = kotra.ok ? kotra.data.articles : [];
 
-  const newCounts = {
-    domestic: countNew(domesticAll, lastVisit),
-    overseas: countNew(overseasAll, lastVisit),
-    kotra: countNew(kotraAll, lastVisit),
-  };
-  const newTotal = newCounts.domestic + newCounts.overseas + newCounts.kotra;
-
   const picks = {
     domestic: pickBrief(domesticAll, productWords, { keepOrder: true }),
     overseas: pickBrief(overseasAll, productWords),
@@ -201,16 +171,15 @@ export function Briefing({
           ) : null}
           주요 소식
         </h2>
-        <span className="text-[14px] font-semibold text-ink">
+        {/* 새 기사 "수"는 보이지 않는다: 아래 칸의 기사 수와 달라 헷갈려서(2026-12-01). 대신 새 기사에 NEW 표시 */}
+        <span className="text-[13.5px] text-muted">
           {lastVisit !== null
-            ? `지난 방문(${formatSeoulDateTime(new Date(lastVisit).toISOString())}) 이후 전체 탭에 새로 들어온 기사 ${newTotal}건 (국내 ${newCounts.domestic} · 해외 ${newCounts.overseas} · KOTRA ${newCounts.kotra})`
+            ? `지난 방문(${formatSeoulDateTime(new Date(lastVisit).toISOString())}) 뒤에 들어온 해외·KOTRA 기사에 NEW 표시`
             : firstVisit
-              ? "이 브라우저에서 처음 방문했습니다. 다음 방문부터 새 기사 수를 알려 드립니다."
+              ? "다음 방문부터 새로 들어온 해외·KOTRA 기사에 NEW를 표시합니다."
               : ""}
         </span>
-        <span className="ml-auto text-[13px] text-muted">
-          아래는 그중 회사 품목·화학 관련 중요 기사만, 칸마다 최대 {BRIEF_LIMIT}건 (칼럼 제외)
-        </span>
+        <span className="ml-auto text-[13px] text-muted">회사 품목·화학 관련 중요 기사, 칸마다 최대 {BRIEF_LIMIT}건 (칼럼 제외)</span>
       </div>
 
       <div className="grid gap-3 lg:grid-cols-3">
@@ -234,6 +203,7 @@ export function Briefing({
               key={a.url}
               href={a.url}
               title={a.titleKo ?? a.title}
+              isNew={isNewSince(a, lastVisit)}
               badge={a.importance}
               reason={importanceReason(a.titleKo ? `${a.title} ${a.titleKo}` : a.title)}
               meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
@@ -251,6 +221,7 @@ export function Briefing({
               href={a.url}
               title={a.title}
               breaking={isBreaking(a)}
+              isNew={isNewSince(a, lastVisit)}
               badge={a.importance}
               reason={importanceReason(a.title)}
               meta={`${a.country ?? ""} · ${formatSeoulDate(a.publishedAt)}`}
@@ -301,10 +272,12 @@ function BriefItem({
   badge,
   reason,
   breaking = false,
+  isNew = false,
 }: {
   href: string;
   title: string;
   meta: string;
+  isNew?: boolean; // 지난 방문 뒤에 새로 들어온 기사면 NEW 표시 (네이버 기사는 약관상 제목·언론사·날짜·링크만 보여 표시 안 함)
   badge?: string;
   reason?: string; // 어떤 말 때문에 골랐는지 (예: 반덤핑)
   breaking?: boolean; // KOTRA 단신속보면 빨간 "속보" 표시와 빨간 왼쪽 띠
@@ -318,6 +291,9 @@ function BriefItem({
         className="block text-[16.5px] leading-[1.45] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
+        {isNew && (
+          <span className="mr-1 rounded bg-[#fdeeee] px-1 py-px align-[1px] text-[11.5px] font-bold text-[#c62828]">NEW</span>
+        )}
         {/* "긴급"만 표시한다 ("주의" 문구는 보이지 않게) */}
         {badge === "긴급" && (
           <span className="mr-1 rounded bg-[#c62828] px-1 py-px align-[1px] text-[11.5px] font-bold text-white">긴급</span>
