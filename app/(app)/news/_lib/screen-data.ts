@@ -32,7 +32,7 @@ import { judgeImportance, titleHas } from "./importance";
 import { DOMESTIC_CATEGORIES, KOTRA_DAYS } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
-import { hiddenLinks, loadRules } from "./settings-store";
+import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
 import { deleteOldNaverArticles, readArticles, type StoredArticles } from "./store";
 
 const RUN_SOURCE: Record<NewsArticle["source"], string> = {
@@ -197,8 +197,8 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
     if (last.note?.startsWith("API 키 없음")) return { source, label, state: "sample", at: last.started_at };
     if (last.success) return { source, label, state: "ok", at: last.started_at };
     const lastSuccess = mine.find((r) => r.success);
-    // 실패했지만 새 기사를 일부라도 저장했으면 "일부 실패"
-    const savedSome = /새로 저장 [1-9]/.test(last.note ?? "");
+    // 실패했지만 기사를 일부라도 받았으면 "일부 실패" (이미 저장된 기사뿐이라 새로 저장이 0건이어도 받기는 된 것이다)
+    const savedSome = /(가져온|새로 저장) [1-9]/.test(last.note ?? "");
     return {
       source,
       label,
@@ -210,11 +210,25 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
   });
 }
 
+/**
+ * 뉴스에게 묻기에 넣을 해외·KOTRA 기사: 화면과 똑같이 거른 것 (숨긴 기사, 직원이 더한 제외어, 꺼 둔 품목,
+ * 뉴스가 아닌 것, 해상 물류 규칙). 화면에서 뺀 기사가 AI 답의 근거로 나오지 않게 한다. 네이버 기사는 넣지 않는다.
+ * 못 읽은 출처는 빈 목록으로 둔다.
+ */
+export async function loadArticlesForChat(): Promise<NewsArticle[]> {
+  const [rules, hidden] = await Promise.all([loadRules(), hiddenLinks()]);
+  const [overseas, kotra] = await Promise.all([settle(() => loadOverseas(rules, hidden)), settle(() => loadKotra(rules, hidden))]);
+  return [...(overseas.ok ? overseas.data.articles : []), ...(kotra.ok ? kotra.data.articles : [])];
+}
+
 /** 세 출처의 화면용 기사와 수집 상태, 지금 쓰는 품목 이름을 준비한다. 하나가 실패해도 나머지는 그대로 돌려준다. */
 export async function loadNewsForScreen() {
   // 네이버 약관(서버 보관 최대 21일): 예약 실행이 멈춰도 지켜지도록 화면을 열 때도 지난 기사를 지운다. (실패해도 화면은 연다)
   await deleteOldNaverArticles().catch((e) =>
     console.warn("[news] 21일 지난 네이버 기사 지우기 실패:", e instanceof Error ? e.message : e),
+  );
+  await deleteExpiredHiddenArticles().catch((e) =>
+    console.warn("[news] 오래된 숨김 기록 지우기 실패:", e instanceof Error ? e.message : e),
   );
   const [rules, hidden] = await Promise.all([loadRules(), hiddenLinks()]);
   const domestic = await settle(() => loadDomestic(rules, hidden));

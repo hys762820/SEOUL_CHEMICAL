@@ -109,6 +109,35 @@ const BOTH_SUMMARY = 0.45;
  *   - 요약(summary)이 있으면, 요약이 60% 이상 겹쳐도 같은 기사 (여러 언론사가 같은 보도자료를 제목만 바꿔 실은 경우)
  *   - 제목 40% 이상 + 요약 45% 이상 겹쳐도 같은 기사 (같은 보도자료를 언론사마다 조금씩 고쳐 쓴 경우)
  */
+/**
+ * dedupeSimilar 와 같은 기준으로, 기사마다 "같은 기사 묶음 번호"를 매긴다. 처음 나온 기사가 묶음의 대표다.
+ * 화면은 데이터가 바뀔 때 한 번만 이걸 계산해 두고, 목록을 거를 때는 묶음 번호만 비교한다.
+ * (목록마다 dedupeSimilar 를 다시 돌리면 기사 수의 제곱만큼 비교해 기사가 쌓일수록 화면이 느려진다)
+ */
+export function similarGroupIds<T extends { title: string; summary?: string }>(items: T[]): number[] {
+  const kept: { t: Set<string>; s?: Set<string>; id: number }[] = [];
+  const byKey = new Map<string, number>();
+  return items.map((it, index) => {
+    const key = titleKey(it.title);
+    if (!key) return index; // 제목이 비면 혼자 한 묶음
+    const sameKey = byKey.get(key);
+    if (sameKey !== undefined) return sameKey;
+    const t = bigrams(it.title);
+    const s = (it.summary ?? "").length >= SUMMARY_MIN_LENGTH ? bigrams(it.summary!) : undefined;
+    const match = kept.find((k) => {
+      const titleOverlap = overlap(t, k.t);
+      if (titleOverlap >= TITLE_SIMILAR) return true;
+      if (!s || !k.s) return false;
+      const summaryOverlap = overlap(s, k.s);
+      return summaryOverlap >= SUMMARY_SIMILAR || (titleOverlap >= BOTH_TITLE && summaryOverlap >= BOTH_SUMMARY);
+    });
+    const id = match ? match.id : index;
+    byKey.set(key, id);
+    if (!match) kept.push({ t, s, id });
+    return id;
+  });
+}
+
 export function dedupeSimilar<T extends { title: string; summary?: string }>(items: T[]): T[] {
   const kept: { t: Set<string>; s?: Set<string> }[] = [];
   const seen = new Set<string>();

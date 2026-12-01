@@ -74,6 +74,8 @@ export function NewsChat() {
         };
       }
       if (reply.remaining !== undefined) setRemaining(reply.remaining);
+      // 답을 못 받았으면 적어 둔 질문을 입력칸에 되돌려 다시 적지 않아도 되게 한다 (그 사이 새로 적은 글이 있으면 그대로 둔다)
+      if (!reply.ok) setInput((now) => (now.trim() ? now : question));
       setMessages((prev) => [
         ...prev,
         reply.ok

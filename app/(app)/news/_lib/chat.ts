@@ -236,3 +236,8 @@ export function chatFriendlyError(message: string): string {
   if (/529|overloaded|timeout|timed out|aborted|fetch failed|ECONN/i.test(message)) return "AI 가 제때 답하지 않았습니다. 잠시 뒤 다시 보내 주세요.";
   return "잠시 뒤 다시 보내 주세요.";
 }
+
+/** 이 질문을 하루 횟수에 세는지: 답을 받았거나, 답은 못 받았어도 인터넷 검색까지 해 비용이 든 질문 (chat-store 의 countTodayQuestions 와 같은 기준) */
+export function countsTowardLimit(ok: boolean, webSearches: number | undefined): boolean {
+  return ok || (webSearches ?? 0) > 0;
+}

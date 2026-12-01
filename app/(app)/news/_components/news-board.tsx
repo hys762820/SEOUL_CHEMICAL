@@ -9,7 +9,7 @@
 // 버튼과 검색칸은 DB나 외부 API를 다시 부르지 않고, 이미 받은 기사 안에서만 거른다.
 // 세 출처는 서로 다른 칸에 따로 보여 주고 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
-// 맨 위에는 수집 상태와 오늘의 브리핑(news-overview.tsx)을 보여 준다.
+// 맨 위에는 수집 상태와 꼭 볼 소식(news-overview.tsx)을 보여 준다.
 // 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
 
 import { useRouter } from "next/navigation";
@@ -24,7 +24,7 @@ import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-ov
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import type { Importance } from "../_lib/importance";
 import { KOTRA_COUNTRIES, KOTRA_DAYS as KOTRA_DAYS_LABEL, KOTRA_TRADE_INFO_TYPES, OVERSEAS_TRADE_TOPICS } from "../_lib/keywords";
-import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime } from "../_lib/text";
+import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, similarGroupIds } from "../_lib/text";
 
 type Props = {
   domestic: Outcome<DomesticResult>;
@@ -88,18 +88,39 @@ function savedNote(result: Outcome<{ savedAt?: string }>): string {
 }
 
 /**
+ * 기사마다 "거의 같은 기사 묶음" 번호. 데이터가 바뀔 때 NewsBoard 가 한 번만 계산해 넣는다 (registerSimilarGroups).
+ * 화면을 그릴 때마다 비슷한 제목을 서로 비교하지 않아도 되게 해서, 기사가 쌓여도 검색칸 입력이 느려지지 않게 한다.
+ */
+const similarGroup = new WeakMap<NewsArticle, number>();
+let similarGroupBase = 0;
+
+/** 출처 하나의 기사 전체에 묶음 번호를 매긴다 (출처끼리 번호가 겹치지 않게 시작 번호를 늘린다) */
+function registerSimilarGroups(items: NewsArticle[]) {
+  const ids = similarGroupIds(items);
+  items.forEach((a, i) => similarGroup.set(a, similarGroupBase + ids[i]));
+  similarGroupBase += items.length;
+}
+
+/**
  * 같은 주소의 기사는 처음 것만 남긴다. (한 기사가 여러 품목·분류에 걸렸거나, DB에 겹쳐 저장된 경우)
+ * 다른 날 수집된 거의 같은 제목의 기사도 처음 것 하나만 남긴다 (미리 매긴 묶음 번호로 비교).
  * 목록마다 꼭 거친다. 같은 기사가 두 번 들어가면 화면이 헷갈려, 버튼을 바꿔도 지난 기사가 남는 문제가 생긴다.
  */
 function uniqueByUrl(items: NewsArticle[]): NewsArticle[] {
-  const seen = new Set<string>();
-  const byUrl = items.filter((a) => {
-    if (seen.has(a.url)) return false;
-    seen.add(a.url);
+  // 묶음 번호가 없는 기사가 섞였으면(예외적인 경우) 예전처럼 제목을 직접 비교한다
+  if (items.some((a) => !similarGroup.has(a))) {
+    const seen = new Set<string>();
+    return dedupeSimilar(items.filter((a) => (seen.has(a.url) ? false : (seen.add(a.url), true))));
+  }
+  const seenUrl = new Set<string>();
+  const seenGroup = new Set<number>();
+  return items.filter((a) => {
+    const group = similarGroup.get(a)!;
+    if (seenUrl.has(a.url) || seenGroup.has(group)) return false;
+    seenUrl.add(a.url);
+    seenGroup.add(group);
     return true;
   });
-  // 다른 날 수집된 거의 같은 제목의 기사도 하나만 보인다.
-  return dedupeSimilar(byUrl);
 }
 
 export function NewsBoard({
@@ -114,6 +135,12 @@ export function NewsBoard({
   hiddenCount,
   now,
 }: Props) {
+  // 데이터가 바뀔 때만 "거의 같은 기사" 묶음을 한 번 계산한다 (아래 목록·숫자 계산이 모두 이것을 쓴다)
+  useMemo(() => {
+    if (domestic.ok) registerSimilarGroups([...domestic.data.issues, ...domestic.data.products].flatMap((g) => g.articles));
+    if (overseas.ok) registerSimilarGroups(overseas.data.articles);
+    if (kotra.ok) registerSimilarGroups(kotra.data.articles);
+  }, [domestic, overseas, kotra]);
   const [tab, setTab] = useState<Tab>("products");
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState<PeriodKey>("all");
@@ -132,7 +159,7 @@ export function NewsBoard({
 
   return (
     <NowContext value={now}>
-    <CollectionStatusBar status={status} />
+    <CollectionStatusBar status={status} now={now} />
     <Briefing domestic={domestic} overseas={overseas} kotra={kotra} productWords={productWords} />
     <section className="rounded-xl border border-line bg-white px-3 py-4 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
@@ -433,7 +460,7 @@ function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: F
   const all = useMemo(() => (result.ok ? result.data.issues.flatMap((g) => g.articles) : []), [result]);
   const searched = all.filter((a) => matchesSearch(a, q));
   const chips: [string, number][] = result.ok
-    ? result.data.issues.map((g) => [g.label, searched.filter((a) => a.category === g.label).length])
+    ? result.data.issues.map((g) => [g.label, uniqueByUrl(searched.filter((a) => a.category === g.label)).length])
     : [];
   const shown = uniqueByUrl(category === ALL ? searched : searched.filter((a) => a.category === category));
 
@@ -608,9 +635,10 @@ function KotraCard({
   // 품목 이름 검색으로 들어온 다른 나라 기사(예: 알제리 요소비료)는 "그 밖의 나라"로 묶는다.
   const isOther = (a: NewsArticle) => !KOTRA_COUNTRIES.includes(a.country ?? "");
   const inCountry = (a: NewsArticle) => (country === OTHER_COUNTRIES ? isOther(a) : a.country === country);
-  const otherCount = searched.filter(isOther).length;
+  // 버튼 숫자는 목록과 같게 같은 기사를 하나로 센다
+  const otherCount = uniqueByUrl(searched.filter(isOther)).length;
   const chips: [string, number][] = [
-    ...KOTRA_COUNTRIES.map((c): [string, number] => [c, searched.filter((a) => a.country === c).length]),
+    ...KOTRA_COUNTRIES.map((c): [string, number] => [c, uniqueByUrl(searched.filter((a) => a.country === c)).length]),
     ...(otherCount > 0 ? [[OTHER_COUNTRIES, otherCount] as [string, number]] : []),
   ];
   // 회사 품목·화학 관련 기사를 위로 올린다. 같은 무리 안에서는 원래 순서(최신순)를 지킨다.
@@ -637,7 +665,7 @@ function KotraCard({
       count={result.ok ? shown.length : undefined}
       chips={
         <div className="flex flex-wrap items-center gap-1.5">
-          <ChipRow chips={chips} total={searched.length} value={selected} onChange={setCountry} />
+          <ChipRow chips={chips} total={uniqueByUrl(searched).length} value={selected} onChange={setCountry} />
           <button
             type="button"
             aria-pressed={chemicalOnly}
@@ -712,7 +740,9 @@ const PAGE_SIZE = 15;
  * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 다시 15건부터 보여 준다.
  */
 function MoreList({ items, render }: { items: NewsArticle[]; render: (a: NewsArticle) => React.ReactNode }) {
-  const listId = `${items.length}|${items[0]?.url ?? ""}|${items.at(-1)?.url ?? ""}`;
+  // 목록이 "다른 목록"으로 바뀌었을 때만(품목·검색어·기간을 바꿔 맨 앞 기사가 달라짐) 15건부터 다시 보여 준다.
+  // 기사 하나를 숨기거나 새로 수집해 건수만 바뀐 경우에는 펼쳐 둔 만큼 그대로 둔다 (보던 자리를 잃지 않게).
+  const listId = items[0]?.url ?? "";
   const [shownFor, setShownFor] = useState(listId);
   const [limit, setLimit] = useState(PAGE_SIZE);
   // 목록이 바뀌었으면 처음부터 (React 가 권하는 "그리는 중에 상태 맞추기" 방식)
@@ -892,7 +922,13 @@ function HideButton({ href, title, source }: { href: string; title: string; sour
       return setError("제목에 들어 있는 말만 적을 수 있습니다.");
     }
     startTransition(async () => {
-      const r = await hideArticleAction(href, title, exclude && scope ? { word: exclude, scope } : undefined);
+      let r;
+      try {
+        r = await hideArticleAction(href, title, exclude && scope ? { word: exclude, scope } : undefined);
+      } catch {
+        // 인터넷이 끊기거나 서버가 응답하지 않으면 창 안에 알린다 (아무 반응 없이 멈춘 것처럼 보이지 않게)
+        return setError("인터넷 연결이 끊겼거나 서버에 닿지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+      }
       if (!r.ok) return setError(r.message);
       setOpen(false);
       setWord("");

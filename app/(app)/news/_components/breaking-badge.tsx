@@ -1,5 +1,5 @@
 // 이 파일은 KOTRA 단신속보 기사를 알아보고 빨간 "속보" 표시를 붙이는 역할을 한다.
-// 뉴스 목록(news-board)과 오늘의 브리핑(news-overview)이 함께 쓴다.
+// 뉴스 목록(news-board)과 꼭 볼 소식(news-overview)이 함께 쓴다.
 
 import type { NewsArticle } from "../_lib/collect";
 
@@ -16,7 +16,7 @@ export function BreakingBadge({ small = false }: { small?: boolean }) {
         small ? "mr-1 px-1.5 py-px align-[1px] text-[12px]" : "px-2 py-0.5 text-[13px]"
       }`}
     >
-      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" aria-hidden="true" />
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white motion-reduce:animate-none" aria-hidden="true" />
       속보
     </span>
   );

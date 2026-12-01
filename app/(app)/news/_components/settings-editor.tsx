@@ -33,7 +33,13 @@ function useAction() {
 
   function act(work: () => Promise<ActionResult>, after?: () => void) {
     startTransition(async () => {
-      const r = await work();
+      let r: ActionResult;
+      try {
+        r = await work();
+      } catch {
+        // 인터넷이 끊기거나 서버가 응답하지 않으면 아무 표시 없이 끝나지 않게 알린다
+        r = { ok: false, message: "인터넷 연결이 끊겼거나 서버에 닿지 못했습니다. 잠시 뒤 다시 눌러 주세요." };
+      }
       setResult(r);
       if (r.ok) after?.();
       router.refresh();
@@ -42,12 +48,18 @@ function useAction() {
   return { pending, result, act };
 }
 
-function ResultNote({ result }: { result: ActionResult | null }) {
+/**
+ * 결과 문구. sticky 면 표 아래에 두되 화면 아래쪽에 붙어 보이게 한다.
+ * (28줄짜리 품목 표 아래쪽을 고치다 오류가 나도, 위로 올라가지 않고 바로 보이게)
+ */
+function ResultNote({ result, sticky = false }: { result: ActionResult | null; sticky?: boolean }) {
   if (!result) return null;
   return (
     <p
       role="status"
-      className={`mb-3 rounded-md px-3 py-2 text-[13.5px] ${result.ok ? "bg-[#eaf5ee] text-[#1f7a43]" : "bg-[#fdeeee] text-[#a11d1d]"}`}
+      className={`rounded-md px-3 py-2 text-[13.5px] ${sticky ? "sticky bottom-3 z-10 mt-3 shadow-md" : "mb-3"} ${
+        result.ok ? "bg-[#eaf5ee] text-[#1f7a43]" : "border border-[#f0b4b4] bg-[#fdeeee] text-[#a11d1d]"
+      }`}
     >
       {result.message}
     </p>
@@ -63,7 +75,6 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
 
   return (
     <>
-      <ResultNote result={result} />
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] border-collapse text-[14px]">
           <thead>
@@ -103,6 +114,7 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
           </tbody>
         </table>
       </div>
+      <ResultNote result={result} sticky />
     </>
   );
 }

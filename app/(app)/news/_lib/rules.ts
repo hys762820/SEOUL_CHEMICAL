@@ -29,7 +29,7 @@ export type NewsRules = {
   activeProducts: Product[]; // 사용 중인 품목만
   domesticExclude: string[]; // 국내 기사 공통 제외어 (기본 + 화면에서 더한 것)
   overseasExclude: string[]; // 해외 기사 제목 제외어 (기본 + 화면에서 더한 것, 소문자)
-  productWords: string[]; // 제목에 회사 품목이 나오는지 볼 때 쓰는 말 (중요도 판단)
+  productWords: string[]; // 제목에 회사 품목이 나오는지 볼 때 쓰는 말 (중요도 판단, 브리핑, 회사 관련 표시)
 };
 
 function unique(words: string[]): string[] {
@@ -63,7 +63,9 @@ export function buildRules(overrides: ProductOverride[] = [], extraWords: ExtraE
       ...OVERSEAS_EXCLUDE_WORDS,
       ...extraWords.filter((w) => w.scope === "overseas").map((w) => w.word.toLowerCase()),
     ]),
-    productWords: unique(activeProducts.flatMap((p) => [p.ko, ...p.koTitleWords, ...p.enTerms])),
+    // 품목 이름 그대로(p.ko)가 아니라 제목 단어(koTitleWords)를 쓴다. "요소"처럼 다른 뜻이 있는 이름은
+    // 제목 단어를 "요소수·요소비료"로 좁혀 두었기 때문이다 ("리스크 요소"가 품목 기사로 잡히지 않게).
+    productWords: unique(activeProducts.flatMap((p) => [...p.koTitleWords, ...p.enTerms])),
   };
 }
 

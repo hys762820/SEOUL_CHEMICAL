@@ -18,7 +18,7 @@ import { getNaverNewsAdapter } from "../_adapters/naver-news";
 import { getNewsDataAdapter } from "../_adapters/newsdata";
 import { getTitleTranslator } from "../_adapters/translator";
 import { fetchDomestic, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
-import { loadRules } from "./settings-store";
+import { deleteExpiredHiddenArticles, loadRules } from "./settings-store";
 import {
   deleteOldNaverArticles,
   listUntranslatedOverseas,
@@ -186,7 +186,14 @@ export async function runNewsCollection(trigger = "예약 실행"): Promise<Sour
         const { issues, products } = await fetchDomestic(naver, rules, warn);
         return [...issues, ...products].flatMap((g) => g.articles);
       },
-      before: deleteOldNaverArticles,
+      // 21일 지난 네이버 기사를 지우고, 이미 지워진 기사의 오래된 숨김 기록(제목·주소)도 지운다 (네이버 약관)
+      before: async () => {
+        const deleted = await deleteOldNaverArticles();
+        await deleteExpiredHiddenArticles().catch((e) =>
+          console.warn("[news] 오래된 숨김 기록 지우기 실패:", e instanceof Error ? e.message : e),
+        );
+        return deleted;
+      },
       deletedLabel: `${NAVER_RETENTION_DAYS}일 지난 네이버 기사`,
     },
     {

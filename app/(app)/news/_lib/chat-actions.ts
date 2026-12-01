@@ -13,6 +13,7 @@ import {
   CHAT_DAILY_LIMIT,
   CHAT_QUESTION_MAX,
   CHAT_ZH_DOMAINS,
+  countsTowardLimit,
   chatFriendlyError,
   chatInstructions,
   citedArticles,
@@ -23,9 +24,7 @@ import {
   type ChatArticle,
 } from "./chat";
 import { countTodayQuestions, logQuestion } from "./chat-store";
-import { KOTRA_DAYS } from "./keywords";
-import { hiddenLinks } from "./settings-store";
-import { readArticles } from "./store";
+import { loadArticlesForChat } from "./screen-data";
 import { formatSeoulDate } from "./text";
 
 export type ChatReply =
@@ -41,14 +40,10 @@ export type ChatReply =
     }
   | { ok: false; message: string; remaining?: number | null };
 
-/** 저장된 해외·KOTRA 기사 (숨긴 기사 빼고). 못 읽으면 빈 목록으로 답한다. */
+/** 화면과 똑같이 거른 해외·KOTRA 기사 (숨긴 기사·제외어·꺼 둔 품목 빼고). 못 읽으면 빈 목록으로 답한다. */
 async function loadChatArticles(): Promise<ChatArticle[]> {
-  const [overseas, kotra, hidden] = await Promise.all([
-    readArticles("newsdata", KOTRA_DAYS).catch(() => ({ articles: [] })),
-    readArticles("kotra", KOTRA_DAYS).catch(() => ({ articles: [] })),
-    hiddenLinks().catch(() => new Set<string>()),
-  ]);
-  return numberArticles([...overseas.articles, ...kotra.articles].filter((a) => !hidden.has(a.url)));
+  const articles = await loadArticlesForChat().catch(() => []);
+  return numberArticles(articles);
 }
 
 /**
@@ -103,6 +98,8 @@ export async function askNewsAction(question: unknown, history: unknown, wantChi
     const raw = e instanceof Error ? e.message : String(e);
     usage ??= usageFromError(e);
     await logQuestion({ email: user.email, question: q, usedWeb: (usage?.webSearches ?? 0) > 0, ok: false, error: raw.slice(0, 500), usage });
-    return { ok: false, message: `답을 받지 못했습니다. ${chatFriendlyError(raw)}`, remaining };
+    // 비용이 거의 들지 않은 실패는 횟수에 세지 않으므로 남은 횟수를 하나 되돌려 보여 준다
+    const left = countsTowardLimit(false, usage?.webSearches) ? remaining : remaining + 1;
+    return { ok: false, message: `답을 받지 못했습니다. ${chatFriendlyError(raw)}`, remaining: left };
   }
 }

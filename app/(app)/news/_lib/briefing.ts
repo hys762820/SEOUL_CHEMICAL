@@ -1,4 +1,4 @@
-// 이 파일은 오늘의 브리핑 "꼭 볼 기사" 고르기 역할을 한다.
+// 이 파일은 꼭 볼 소식(뉴스 화면 맨 위)의 긴급·주의 기사 고르기 역할을 한다.
 // 화면(news-overview.tsx)과 자동 테스트가 함께 쓴다. DB를 읽지 않는 순수한 계산만 있다.
 //   1) 긴급·주의 기사 중에서 (일반 기사는 넣지 않음)
 //   2) 제목에 회사 품목 이름이나 화학·원료·비료 같은 관련 말이 있는 것만 (회사 업무와 먼 기사 빼기)
@@ -8,7 +8,7 @@
 //   네이버 기사는 약관상 네이버가 준 순서를 바꾸지 않는다: 고르기만 하고 다시 줄 세우지 않는다(keepOrder).
 
 import type { NewsArticle } from "./collect";
-import { titleHas } from "./importance";
+import { titleHas, withoutLookalikes } from "./importance";
 import { BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS } from "./keywords";
 import { dedupeSimilar } from "./text";
 
@@ -17,7 +17,7 @@ export const BRIEF_LIMIT = 4;
 
 /** 제목(해외는 번역 제목도)에 회사 품목이나 화학·원료 관련 말이 있는지 */
 export function isRelated(a: NewsArticle, productWords: string[]): boolean {
-  const titles = [a.title, a.titleKo ?? ""].map((t) => t.toLowerCase());
+  const titles = [a.title, a.titleKo ?? ""].map((t) => withoutLookalikes(t.toLowerCase()));
   return [...productWords, ...BRIEFING_RELATED_WORDS].some((w) => titles.some((t) => titleHas(t, w)));
 }
 

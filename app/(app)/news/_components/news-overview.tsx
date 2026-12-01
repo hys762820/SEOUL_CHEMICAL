@@ -1,9 +1,10 @@
 "use client";
 
-// 이 파일은 뉴스 화면 맨 위의 "수집 상태"와 "오늘의 브리핑" 역할을 한다.
+// 이 파일은 뉴스 화면 맨 위의 "수집 상태"와 "꼭 볼 소식" 역할을 한다.
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
-//   - 오늘의 브리핑: 지난 방문 이후 새로 들어온 기사 수와, 출처별로 꼭 볼 기사(긴급·주의)를 몇 건씩 보여 준다.
+//   - 꼭 볼 소식: 지난 방문 이후 새로 들어온 기사 수와, 출처별로 꼭 볼 기사(긴급·주의)를 몇 건씩 보여 준다.
+//     제목 옆 빨간 표시는 긴급·주의 기사 수다. 긴급·주의 기사가 없으면 표시하지 않는다 (없는 속보를 있는 것처럼 보이지 않게).
 //     긴급·주의 기사가 없는 칸은 비워 두지 않고 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다.
 //     꼭 볼 기사 고르는 법:
 //       1) 긴급·주의 기사 중에서 (일반 기사는 넣지 않음)
@@ -68,16 +69,29 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
   );
 }
 
-/** 수집에 실패한 출처가 있을 때만 화면 위에 크게 알린다. 모두 정상이면 아무것도 그리지 않는다. */
-export function CollectionStatusBar({ status }: { status: CollectionStatus[] }) {
+/** 마지막 수집에서 이만큼 지나면 "수집이 멈췄을 수 있다"고 알린다 (매일 아침 자동 수집 + 여유 6시간) */
+const STALE_HOURS = 30;
+
+/**
+ * 수집에 문제가 있을 때만 화면 위에 크게 알린다. 모두 정상이면 아무것도 그리지 않는다.
+ *   - 실패하거나 일부만 받은 출처가 있을 때
+ *   - 마지막 수집이 30시간 넘게 지났을 때 (자동 수집이 멈춰 옛 기사만 보이는데 모르고 쓰는 일을 막기 위해)
+ * now 는 서버가 화면을 만든 시각이다.
+ */
+export function CollectionStatusBar({ status, now }: { status: CollectionStatus[]; now: number }) {
   const problems = status.filter((s) => s.state === "failed" || s.state === "partial");
-  if (problems.length === 0) return null;
+  const times = status.map((s) => (s.at ? new Date(s.at).getTime() : NaN)).filter(Number.isFinite);
+  const hoursSince = times.length > 0 ? (now - Math.max(...times)) / 3_600_000 : null;
+  const stale = hoursSince !== null && hoursSince > STALE_HOURS;
+  if (problems.length === 0 && !stale) return null;
   return (
-    <div
-      className={`mb-3 rounded-lg border px-3 py-2 text-[13.5px] ${
-        problems.length > 0 ? "border-[#f2d28a] bg-[#fffbeb]" : "border-line-soft bg-white"
-      }`}
-    >
+    <div className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-[13.5px]">
+      {stale && (
+        <p className="mb-1 font-bold text-[#7a5200]">
+          마지막 수집이 {hoursSince! >= 48 ? `${Math.floor(hoursSince! / 24)}일` : `${Math.floor(hoursSince!)}시간`} 전입니다. 자동 수집이
+          멈췄을 수 있어 최근 기사가 빠져 있을 수 있습니다. 기사 목록 위의 &quot;지금 수집&quot;을 눌러 주세요.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="font-bold text-ink">수집 상태</span>
         {status.map((s) => {
@@ -102,7 +116,7 @@ export function CollectionStatusBar({ status }: { status: CollectionStatus[] }) 
   );
 }
 
-// ───────── 오늘의 브리핑 ─────────
+// ───────── 꼭 볼 소식 ─────────
 
 function countNew(articles: NewsArticle[], since: number | null): number {
   if (since === null) return 0;
@@ -165,16 +179,32 @@ export function Briefing({
   };
   const newTotal = newCounts.domestic + newCounts.overseas + newCounts.kotra;
 
+  const picks = {
+    domestic: pickBrief(domesticAll, productWords, { keepOrder: true }),
+    overseas: pickBrief(overseasAll, productWords),
+    kotra: pickBrief(kotraAll, productWords),
+  };
+  // 제목 옆 표시: 긴급·주의로 고른 기사 수 (최신 관련 기사로 채운 칸은 세지 않는다)
+  const flagged = Object.values(picks).flatMap((p) => (p.fallback ? [] : p.items));
+  const urgentCount = flagged.filter((a) => a.importance === "긴급").length;
+  const cautionCount = flagged.filter((a) => a.importance === "주의").length;
+
   return (
-    // 화면에서 가장 먼저 눈에 들어오도록: 굵은 빨간 윗줄, 옅은 빨간 바탕, 큰 제목과 깜빡이는 "속보" 표시
+    // 화면에서 가장 먼저 눈에 들어오도록: 굵은 빨간 윗줄, 옅은 빨간 바탕, 큰 제목과 긴급·주의 건수 표시
     <section className="mb-4 rounded-xl border-2 border-[#e9a8a8] border-t-[6px] border-t-[#c62828] bg-[#fff8f8] px-3 py-3.5 shadow-sm sm:px-5">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h2 className="flex items-center gap-2 text-[21px] font-extrabold text-[#b71c1c]">
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-[#c62828] px-2.5 py-1 text-[15px] font-extrabold tracking-wide text-white shadow">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-white" aria-hidden="true" />
-            속보
-          </span>
-          오늘의 브리핑
+          {urgentCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#c62828] px-2.5 py-1 text-[15px] font-extrabold tracking-wide text-white shadow">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" aria-hidden="true" />
+              긴급 {urgentCount}건
+            </span>
+          ) : cautionCount > 0 ? (
+            <span className="inline-flex items-center rounded-md bg-[#f5b400] px-2.5 py-1 text-[15px] font-extrabold text-[#3d2a00] shadow">
+              주의 {cautionCount}건
+            </span>
+          ) : null}
+          꼭 볼 소식
         </h2>
         <span className="text-[14px] font-semibold text-ink">
           {lastVisit !== null
@@ -193,7 +223,7 @@ export function Briefing({
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
           title="국내 뉴스 (네이버)"
-          pick={pickBrief(domesticAll, productWords, { keepOrder: true })}
+          pick={picks.domestic}
           render={(a) => (
             // 네이버 기사는 약관에 맞춰 네이버가 준 순서 그대로, 제목·언론사·날짜·링크만 보인다. (중요도·선정 이유 표시 없음)
             <BriefItem key={a.url} href={a.url} title={a.title} meta={`${a.press || "언론사 정보 없음"} · ${formatSeoulDate(a.publishedAt)}`} />
@@ -203,7 +233,7 @@ export function Briefing({
           tag="해외"
           tagClass="bg-[#fff1e6] text-[#b4530f]"
           title="해외 뉴스"
-          pick={pickBrief(overseasAll, productWords)}
+          pick={picks.overseas}
           render={(a) => (
             <BriefItem
               key={a.url}
@@ -219,7 +249,7 @@ export function Briefing({
           tag="KOTRA"
           tagClass="bg-[#eaf5ee] text-[#1f7a43]"
           title="KOTRA 소식"
-          pick={pickBrief(kotraAll, productWords)}
+          pick={picks.kotra}
           render={(a) => (
             <BriefItem
               key={a.url}
@@ -255,7 +285,7 @@ function BriefColumn({
     <div className="min-w-0 rounded-lg border border-[#f0d0d0] bg-white px-3 py-2.5 shadow-sm">
       <p className="mb-2 flex items-center gap-1.5 border-b border-line-soft pb-1.5 text-[15.5px] font-extrabold text-ink">
         <span className={`rounded px-1.5 py-px text-[12px] font-bold ${tagClass}`}>{tag}</span>
-        {title} · {fallback ? "최신 관련 기사" : "꼭 볼 기사"}
+        {title} · {fallback ? "최신 관련 기사" : "긴급·주의 기사"}
       </p>
       {fallback && items.length > 0 && (
         <p className="mb-1.5 text-[12.5px] text-muted">긴급·주의 기사는 없어 회사 품목·화학 관련 최신 기사를 보여 드립니다.</p>

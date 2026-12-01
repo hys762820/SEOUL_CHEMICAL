@@ -172,6 +172,35 @@ export async function hideArticle(link: string, title: string, by: string) {
   if (error) throw new Error(`기사 숨기기 실패: ${error.message}`);
 }
 
+/** 숨긴 기사 기록을 이만큼 지나면, 기사 자체가 지워진 경우 함께 지운다 (네이버 약관: 서버 보관 최대 21일) */
+const HIDDEN_KEEP_DAYS = 21;
+
+/**
+ * 오래된 숨김 기록 정리: 숨긴 지 21일이 지났고 그 기사가 이미 기사 표에서 지워졌으면 숨김 기록도 지운다.
+ * 숨김 기록에는 기사 제목·주소가 들어 있어, 네이버 기사(21일 뒤 지워짐)의 제목이 숨김 표에 계속 남지 않게 하기 위해서다.
+ * 해외·KOTRA 기사는 90일 동안 기사 표에 남으므로 그동안 숨김도 유지된다. 지운 건수를 돌려준다.
+ */
+export async function deleteExpiredHiddenArticles(): Promise<number> {
+  const supabase = createSupabaseAdminClient();
+  const cutoff = new Date(Date.now() - HIDDEN_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await supabase.from(HIDDEN).select("link").lt("hidden_at", cutoff).limit(1000);
+  if (error) throw new Error(`오래된 숨김 기록 읽기 실패: ${error.message}`);
+  const old = (data ?? []).map((r) => r.link as string);
+  let deleted = 0;
+  for (let i = 0; i < old.length; i += 100) {
+    const chunk = old.slice(i, i + 100);
+    const { data: alive, error: readError } = await supabase.from("news_articles").select("link").in("link", chunk);
+    if (readError) throw new Error(`기사 표 확인 실패: ${readError.message}`);
+    const aliveSet = new Set((alive ?? []).map((r) => r.link as string));
+    const gone = chunk.filter((l) => !aliveSet.has(l));
+    if (gone.length === 0) continue;
+    const { error: delError } = await supabase.from(HIDDEN).delete().in("link", gone).lt("hidden_at", cutoff);
+    if (delError) throw new Error(`오래된 숨김 기록 삭제 실패: ${delError.message}`);
+    deleted += gone.length;
+  }
+  return deleted;
+}
+
 export async function unhideArticle(link: string) {
   const { error } = await createSupabaseAdminClient().from(HIDDEN).delete().eq("link", link);
   if (error) throw new Error(`숨김 되돌리기 실패: ${error.message}`);

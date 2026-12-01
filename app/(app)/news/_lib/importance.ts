@@ -62,6 +62,17 @@ export function importanceReason(title: string): string | undefined {
 }
 
 /** 제목을 보고 중요도를 정한다. productWords 는 회사 품목 이름들(한국어·영어). */
+/**
+ * 회사 품목 이름과 글자가 겹치지만 다른 물질인 말. 품목이 나오는지 볼 때 제목에서 먼저 지운다.
+ * (예: "리튬인산철 배터리 반덤핑"이 "인산" 기사로 잡혀 긴급·회사 관련이 되지 않게)
+ */
+export const PRODUCT_LOOKALIKE_WORDS = ["인산철", "lfp"];
+
+/** 소문자 제목에서 품목과 헷갈리는 말을 지운다 */
+export function withoutLookalikes(titleLower: string): string {
+  return PRODUCT_LOOKALIKE_WORDS.reduce((t, w) => t.replaceAll(w, " "), titleLower);
+}
+
 export function judgeImportance(title: string, productWords: string[] = []): Importance {
   const t = title.toLowerCase();
   const urgent = URGENT_WORDS.some((w) => titleHas(t, w));
@@ -69,7 +80,8 @@ export function judgeImportance(title: string, productWords: string[] = []): Imp
 
   if (productWords.length === 0) return urgent ? "긴급" : caution ? "주의" : "일반";
 
-  const aboutProduct = productWords.some((w) => titleHas(t, w));
+  const forProduct = withoutLookalikes(t);
+  const aboutProduct = productWords.some((w) => titleHas(forProduct, w));
   if (urgent && aboutProduct) return "긴급";
   if (urgent || (caution && aboutProduct)) return "주의";
   return "일반";

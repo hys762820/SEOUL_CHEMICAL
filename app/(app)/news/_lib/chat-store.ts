@@ -20,20 +20,29 @@ function seoulTodayStart(now = new Date()): string {
   return new Date(start).toISOString();
 }
 
-/** 이 직원이 오늘 답을 받은 질문 수. AI 오류로 답을 못 받은 질문은 세지 않는다. 표가 없으면 0. 그 밖의 읽기 오류는 오류로 알린다. */
+/**
+ * 이 직원이 오늘 쓴 질문 수: 답을 받은 질문과, 답은 못 받았지만 인터넷 검색까지 해서 비용이 든 질문.
+ * (AI 가 바빠서 바로 실패한 질문처럼 비용이 거의 없는 실패는 세지 않는다.) 표가 없으면 0.
+ * 사용량 칸이 아직 없으면(마이그레이션 반영 전) 답을 받은 질문만 센다. 그 밖의 읽기 오류는 오류로 알린다.
+ */
 export async function countTodayQuestions(email: string): Promise<number> {
-  const { count, error } = await createSupabaseAdminClient()
-    .from(TABLE)
-    .select("id", { count: "exact", head: true })
-    .eq("user_email", email)
-    .eq("ok", true)
-    .gte("asked_at", seoulTodayStart());
+  const query = (withSearchFailures: boolean) => {
+    const q = createSupabaseAdminClient()
+      .from(TABLE)
+      .select("id", { count: "exact", head: true })
+      .eq("user_email", email)
+      .gte("asked_at", seoulTodayStart());
+    return withSearchFailures ? q.or("ok.eq.true,web_searches.gt.0") : q.eq("ok", true);
+  };
+  let { count, error } = await query(true);
+  if (error && isMissingColumn(error)) ({ count, error } = await query(false));
   if (error) {
     if (isMissingTable(error)) return 0;
     throw new Error(`질문 기록 읽기 실패: ${error.message}`);
   }
   return count ?? 0;
 }
+
 
 /** 사용량 칸이 아직 없다는 오류인지 (사용량 마이그레이션 반영 전) */
 function isMissingColumn(error: { code?: string; message?: string }): boolean {
