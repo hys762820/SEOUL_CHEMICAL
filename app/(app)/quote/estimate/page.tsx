@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { EstimateEditor } from "../_components/estimate-editor";
+import { buttonClass } from "../_components/fields";
 import { SavedProgress } from "../_components/progress-panel";
 import { buildEstimate } from "../_lib/estimate";
 import { specLabel, type ReceiptRecord } from "../_lib/history";
@@ -94,7 +95,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                   </label>
                 ))}
               </div>
-              <button type="submit" className="mt-2 cursor-pointer rounded-lg border border-line bg-white px-4 py-1.5 font-bold text-brand-navy">
+              <button type="submit" className={`${buttonClass} mt-2`}>
                 고른 접수로 다시 만들기
               </button>
             </form>

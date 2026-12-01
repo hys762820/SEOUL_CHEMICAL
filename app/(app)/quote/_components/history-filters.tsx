@@ -5,10 +5,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { buttonClass } from "./fields";
 import { LONG_WAIT_DAYS, SOURCE_LABEL, STAGES, filtersToQuery, type Filters, type StageCounts } from "../_lib/history";
 
 const controlClass =
-  "h-8 min-w-0 rounded-md border px-2 text-[12.5px] focus-visible:outline-3 focus-visible:outline-brand-sky";
+  "h-10 min-w-0 rounded-lg border px-2.5 text-[13px] focus-visible:outline-3 focus-visible:outline-brand-sky";
 /** 조건이 걸린 칸은 눈에 띄게 한다. */
 export const stateClass = (active: boolean) =>
   active ? "border-brand-navy bg-brand-sky-pale font-bold text-brand-navy" : "border-line bg-white text-ink";
@@ -157,7 +158,7 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
       </select>
       <button
         type="button"
-        className={`${controlClass} cursor-pointer border-line bg-white px-3 font-semibold text-muted disabled:cursor-default disabled:opacity-50`}
+        className={buttonClass}
         disabled={empty}
         title="검색어와 머리글 필터, 정렬을 모두 지웁니다"
         onClick={() => change({ columns: {} })}

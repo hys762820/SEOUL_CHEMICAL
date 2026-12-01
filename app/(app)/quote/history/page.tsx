@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ColumnFilterButton } from "../_components/column-filter";
+import { primaryButtonClass, secondaryButtonClass } from "../_components/fields";
 import { HistoryFilters } from "../_components/history-filters";
 import { SavedProgress } from "../_components/progress-panel";
 import { TempBadge } from "../_components/temp-badge";
@@ -26,10 +27,6 @@ import { loadAllReceipts } from "../_lib/history-db";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
-const buttonClass =
-  "cursor-pointer rounded-md bg-brand-navy px-4 py-1.5 font-bold text-white hover:bg-brand-navy-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
-const outlineButtonClass =
-  "cursor-pointer rounded-md border border-brand-navy bg-white px-4 py-1.5 font-bold text-brand-navy hover:bg-brand-sky-pale focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
 
 export default function HistoryPage(props: { searchParams: Search }) {
   return (
@@ -117,11 +114,11 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
         <PageHead title="이력관리" note={`검색 결과 ${found.length.toLocaleString("ko-KR")}건 · 줄을 누르면 접수 내역과 견적서`} />
         <div className="ml-auto flex gap-2">
-          <Link href="/quote/import" className={outlineButtonClass}>
+          <Link href="/quote/import" className={secondaryButtonClass}>
             가져오기
           </Link>
           {/* 지금 검색 조건의 결과 전체를 회사 접수내역 양식의 엑셀(.xlsx)로 받는다. */}
-          <a href={`/quote/history/export?${query}`} download className={buttonClass} title="검색 결과를 접수내역 양식의 엑셀 파일로 받기">
+          <a href={`/quote/history/export?${query}`} download className={primaryButtonClass} title="검색 결과를 접수내역 양식의 엑셀 파일로 받기">
             내보내기
           </a>
         </div>
@@ -212,7 +209,7 @@ function Pager({ page, pages, size, href }: { page: number; pages: number; size:
   const to = (n: number) => href({ page: n > 1 ? String(n) : "" });
   const start = Math.max(1, Math.min(page - 2, pages - 4));
   const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i);
-  const step = "inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 font-semibold";
+  const step = "inline-flex h-10 min-w-10 items-center justify-center rounded-lg border px-2 font-bold";
   const go = (n: number, label: string, name: string) =>
     n === page || n < 1 || n > pages ? (
       <span className={`${step} border-line-soft text-faint`} aria-hidden>

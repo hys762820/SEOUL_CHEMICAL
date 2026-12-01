@@ -11,10 +11,15 @@ const blockClass =
 export const inputClass = `${blockClass} h-11`;
 export const textareaClass = `${blockClass} py-2.5`;
 
-export const buttonClass =
-  "cursor-pointer rounded-lg border border-line bg-white px-3 py-2 text-[12.5px] font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
-export const primaryButtonClass =
-  "cursor-pointer rounded-lg bg-brand-navy px-4 py-2.5 font-bold text-white hover:bg-brand-navy-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+/**
+ * 접수및견적의 모든 버튼은 같은 규격(높이 40px, 글자 13.5px 굵게)을 쓴다. 색만 세 가지다.
+ * primary: 가장 중요한 동작(저장 등), secondary: 그다음 동작, plain: 나머지.
+ */
+const buttonBase =
+  "inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-4 text-[13.5px] font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+export const buttonClass = `${buttonBase} border-line bg-white text-ink hover:bg-brand-sky-pale hover:text-brand-navy`;
+export const secondaryButtonClass = `${buttonBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
+export const primaryButtonClass = `${buttonBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
 
 /** 눌러서 고르는 블록. 고른 것을 다시 누르면 해제된다. */
 export function Choices<T extends string>({

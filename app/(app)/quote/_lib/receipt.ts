@@ -16,8 +16,6 @@ export const PRODUCTS = [
 export const SPECS = ["20", "25", "톤백"];
 export const UNLOAD_METHODS = { manual: "수작업", forklift: "지게차", direct: "직상", parcel: "택배" } as const;
 export type UnloadMethod = keyof typeof UNLOAD_METHODS;
-/** 지상/지하 선택 목록. 회사 접수내역에서 쓰는 값이다. */
-export const FLOOR_OPTIONS = ["지상", "지상 1곳", "지상 2곳", "지상 3곳", "지상 4곳", "지상 5곳 이상", "지하"];
 /** 결제일 칸에서 제안하는 값. 다른 말도 직접 적을 수 있다. */
 export const PAYMENT_SUGGESTIONS = ["말일", "10일", "25일", "10일, 25일", "10일, 말일", "선결제", "납품후 바로 입금"];
 /** 정수 칸에 넣을 수 있는 가장 큰 값 */

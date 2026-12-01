@@ -4,9 +4,8 @@ import Link from "next/link";
 import { startTransition, useActionState, useState } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import { importAction, type ImportState } from "../_lib/history-actions";
+import { primaryButtonClass, secondaryButtonClass } from "./fields";
 
-const buttonClass =
-  "cursor-pointer rounded-md border border-brand-navy px-4 py-2 font-bold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
 
 export function ImportForm() {
   const [state, run, pending] = useActionState<ImportState, FormData>(importAction, { status: "idle" });
@@ -58,10 +57,10 @@ export function ImportForm() {
           </label>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" className={`${buttonClass} bg-white text-brand-navy`} disabled={!file || pending} onClick={() => submit("preview")}>
+          <button type="button" className={secondaryButtonClass} disabled={!file || pending} onClick={() => submit("preview")}>
             1. 미리보기
           </button>
-          <button type="button" className={`${buttonClass} bg-brand-navy text-white`} disabled={!file || pending || !confirmed || previewed !== file || state.status !== "preview"} onClick={() => submit("run")}>
+          <button type="button" className={primaryButtonClass} disabled={!file || pending || !confirmed || previewed !== file || state.status !== "preview"} onClick={() => submit("run")}>
             2. 가져오기
           </button>
           {pending && <span className="py-2 text-muted">처리 중</span>}

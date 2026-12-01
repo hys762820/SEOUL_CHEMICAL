@@ -5,6 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { BLANK, isColumnActive, type ColumnFilter, type ColumnKey, type Filters } from "../_lib/history";
+import { buttonClass, primaryButtonClass } from "./fields";
 import { historyHref } from "./history-filters";
 
 const squash = (value: string) => value.toLowerCase().replace(/\s+/g, "");
@@ -53,7 +54,7 @@ export function ColumnFilterButton({ column, label, options, filters, size, alig
   const look =
     variant === "header"
       ? `inline-flex max-w-full items-center gap-1 rounded px-1 py-0.5 font-semibold whitespace-nowrap hover:bg-white ${active || sorted ? "text-brand-navy" : "text-muted"}`
-      : `inline-flex h-8 items-center gap-1 rounded-md border px-2.5 text-[12.5px] font-semibold whitespace-nowrap ${active || sorted ? "border-brand-navy bg-brand-sky-pale text-brand-navy" : "border-line bg-white text-ink"}`;
+      : `${buttonClass} ${active || sorted ? "!border-brand-navy !bg-brand-sky-pale !text-brand-navy" : ""}`;
   const place = align === "right" ? "right-0" : align === "center" ? "left-1/2 -translate-x-1/2" : "left-0";
 
   return (
@@ -161,7 +162,7 @@ function Panel({
     <button
       type="button"
       aria-pressed={sorted === (desc ? "desc" : "asc")}
-      className={`flex-1 cursor-pointer rounded-md border px-2 py-1 font-semibold ${sorted === (desc ? "desc" : "asc") ? "border-brand-navy bg-brand-sky-pale text-brand-navy" : "border-line bg-white"}`}
+      className={`${buttonClass} flex-1 !px-2 ${sorted === (desc ? "desc" : "asc") ? "!border-brand-navy !bg-brand-sky-pale !text-brand-navy" : ""}`}
       onClick={() => onSort(desc)}
     >
       {name}
@@ -179,7 +180,7 @@ function Panel({
         autoFocus
         aria-label={`${label} 직접 입력`}
         placeholder="직접 입력 (들어간 글자로 찾기)"
-        className="h-8 w-full rounded-md border border-line px-2 focus-visible:outline-3 focus-visible:outline-brand-sky"
+        className="h-10 w-full rounded-lg border border-line px-2.5 focus-visible:outline-3 focus-visible:outline-brand-sky"
         value={text}
         onChange={(e) => {
           setText(e.target.value);
@@ -206,18 +207,13 @@ function Panel({
         {visible.length === 0 && <p className="px-2 py-3 text-center text-faint">맞는 값이 없습니다.</p>}
       </div>
       <div className="flex items-center gap-2">
-        <button type="button" className="cursor-pointer text-[12px] font-semibold text-muted underline-offset-2 hover:underline" onClick={() => onApply(undefined)}>
-          필터 지우기
+        <button type="button" className={`${buttonClass} !px-2.5`} onClick={() => onApply(undefined)}>
+          지우기
         </button>
-        <button type="button" className="ml-auto cursor-pointer rounded-md border border-line px-3 py-1 font-semibold" onClick={onClose}>
+        <button type="button" className={`${buttonClass} ml-auto !px-3`} onClick={onClose}>
           취소
         </button>
-        <button
-          type="button"
-          disabled={picked.length === 0}
-          className="cursor-pointer rounded-md bg-brand-navy px-3 py-1 font-bold text-white disabled:cursor-default disabled:opacity-50"
-          onClick={apply}
-        >
+        <button type="button" disabled={picked.length === 0} className={`${primaryButtonClass} !px-3`} onClick={apply}>
           확인
         </button>
       </div>

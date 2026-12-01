@@ -1,19 +1,21 @@
 "use client";
 
 // 견적서. 접수 내역으로 자동으로 채우고, 문서 안의 칸을 눌러 바로 고친다. 보이는 문서가 그대로 PDF(인쇄)와 엑셀이 된다.
+// 공급자·직인·계좌·고정 문구는 '견적서 기본값'에서 고친다(이 컴퓨터에 저장).
 
 import { useState, useTransition } from "react";
 import type { Estimate } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
-import { writeStored } from "../_lib/use-stored";
-import { AskSent, EstimateDocument, SUPPLIER_KEY, downloadEstimate, usePrintEstimate, useSupplier } from "./estimate-output";
-import { buttonClass, primaryButtonClass } from "./fields";
+import { AskSent, EstimateDocument, SaveMenu, downloadEstimate, usePrintEstimate } from "./estimate-output";
+import { TemplateDialog, useTemplate } from "./estimate-template";
+import { buttonClass, secondaryButtonClass } from "./fields";
 
 /** unsent: 이 견적서에 담긴 접수 중 아직 '견적서 발송'이 아닌 것 */
 export function EstimateEditor({ initial, ids, unsent }: { initial: Estimate; ids: string; unsent: { id: number; quoteNo: string }[] }) {
   const [estimate, setEstimate] = useState(initial);
-  const supplier = useSupplier();
-  const { print, portal } = usePrintEstimate(estimate, supplier);
+  const template = useTemplate();
+  const { print, portal } = usePrintEstimate(estimate, template);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [writing, setWriting] = useState(false);
   const [message, setMessage] = useState("");
   /** 내보낸 뒤 발송 기록을 물을지 */
@@ -53,7 +55,8 @@ export function EstimateEditor({ initial, ids, unsent }: { initial: Estimate; id
       });
       if (!response.ok) throw new Error();
       const text = (await response.json()) as { intro: string; remarks: string; isSample: boolean };
-      setEstimate((prev) => ({ ...prev, intro: text.intro, remarks: text.remarks }));
+      // AI 문구는 이 견적서의 비고에 넣는다.
+      setEstimate((prev) => ({ ...prev, remarks: [text.intro, text.remarks].map((t) => t.trim()).filter(Boolean).join("\n") }));
       setMessage(
         text.isSample ? "AI가 연결되지 않아 기본 문구를 넣었습니다. 확인하고 고쳐 쓰세요." : "AI가 문구를 썼습니다. 내용을 확인하세요.",
       );
@@ -68,16 +71,14 @@ export function EstimateEditor({ initial, ids, unsent }: { initial: Estimate; id
     <div className="rounded-xl border border-line bg-white">
       {/* 도구 줄. 문서 위에 붙어 있어 내리지 않고 저장할 수 있다. */}
       <div className="sticky top-16 z-[5] flex flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur">
-        <button type="button" className={primaryButtonClass} disabled={writing} onClick={writeText}>
+        <SaveMenu onPdf={() => exported(print)} onExcel={() => exported(() => void downloadEstimate(estimate, template))} />
+        <button type="button" className={secondaryButtonClass} disabled={writing} onClick={writeText}>
           {writing ? "AI가 쓰는 중" : "AI로 문구 작성"}
         </button>
-        <button type="button" className={buttonClass} onClick={() => exported(print)} title="인쇄 창에서 대상(프린터)을 'PDF로 저장'으로 고르세요">
-          PDF로 저장
+        <button type="button" className={buttonClass} onClick={() => setSettingsOpen(true)} title="공급자, 대표자 직인, 입금계좌, 늘 붙이는 문구">
+          견적서 기본값
         </button>
-        <button type="button" className={buttonClass} onClick={() => exported(() => downloadEstimate(estimate, supplier))}>
-          엑셀로 저장
-        </button>
-        <p className="ml-auto text-[12px] text-faint">회색 칸을 눌러 바로 고칠 수 있습니다.</p>
+        <p className="ml-auto text-[12px] text-faint">회색 칸을 눌러 바로 고칩니다.</p>
         {(message || sentMessage) && (
           <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">
             {message} {sentMessage}
@@ -95,13 +96,10 @@ export function EstimateEditor({ initial, ids, unsent }: { initial: Estimate; id
         )}
       </div>
       <div className="mx-auto max-w-[860px] p-6 max-[720px]:p-3">
-        <EstimateDocument
-          estimate={estimate}
-          supplier={supplier}
-          edit={{ set, setSupplier: (key, value) => writeStored(SUPPLIER_KEY, JSON.stringify({ ...supplier, [key]: value })) }}
-        />
+        <EstimateDocument estimate={estimate} template={template} edit={{ set }} />
       </div>
       {portal}
+      <TemplateDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }

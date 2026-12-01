@@ -1,9 +1,10 @@
 // 접수 내역으로 견적서를 만든다. 금액은 모두 여기서 계산하며 AI 가 만들지 않는다.
+// 양식은 회사 견적서의 필수 항목(로고, 공급자, 직인, 견적명, 합계금액, 공급가액·세액·합계, 발주 회신 안내, 견적조건, 비고)을 따른다.
 
 import { parseCount, parseDateInput } from "./format";
 import { specLabel, type ReceiptRecord } from "./history";
-import { itemProductName, itemSpecKg, itemSpecText, type ItemInput, type ReceiptInput } from "./receipt";
-import type { Cell, CellStyle, Sheet } from "./xlsx";
+import { UNLOAD_METHODS, itemProductName, itemSpecKg, itemSpecText, type ItemInput, type ReceiptInput, type UnloadMethod } from "./receipt";
+import type { Cell, CellStyle, Sheet, SheetImage } from "./xlsx";
 
 export type EstimateLine = {
   product: string;
@@ -21,63 +22,164 @@ export const VAT_LABEL: Record<VatMode, string> = {
   none: "부가세 표시 안 함",
 };
 
-export type Supplier = { name: string; regNo: string; owner: string; address: string; phone: string; fax: string };
-export const SUPPLIER_LABEL: Record<keyof Supplier, string> = {
-  name: "상호",
-  regNo: "사업자등록번호",
-  owner: "대표자",
-  address: "주소",
-  phone: "전화",
-  fax: "팩스",
-};
-/** 회사 정보는 저장소에 넣지 않는다. 직원이 화면에 적으면 그 브라우저에 남는다. */
-export const EMPTY_SUPPLIER: Supplier = { name: "서울케미칼", regNo: "", owner: "", address: "", phone: "", fax: "" };
-
+/** 견적서 한 장의 값. 견적서마다 다르며 화면에서 바로 고친다. */
 export type Estimate = {
   number: string;
   date: string;
-  recipient: { name: string; contact: string; phone: string; fax: string; address: string };
+  /** 견적명. 예: "염화칼슘77 FLAKE 견적의 건" */
+  title: string;
+  recipient: { name: string; contact: string; phone: string; fax: string };
   lines: EstimateLine[];
   deliveryFee: number;
   truckFee: number;
   vatMode: VatMode;
-  paymentTerms: string;
-  validity: string;
-  intro: string;
+  /** 견적조건. 접수 내역(지역, 하차지, 작업방법, 결제일)으로 채운다. 한 줄이 한 항목이다. */
+  conditions: string;
+  /** 이 견적서에만 적는 비고(AI 문구 포함) */
   remarks: string;
 };
+
+// ---------- 견적서 기본값(공급자, 직인, 계좌, 고정 문구) ----------
+
+export type Supplier = { regNo: string; name: string; owner: string; address: string; phone: string; fax: string };
+export const SUPPLIER_LABEL: Record<keyof Supplier, string> = {
+  regNo: "사업자번호",
+  name: "상호",
+  owner: "대표자",
+  address: "소재지",
+  phone: "대표전화",
+  fax: "팩스번호",
+};
+
+/**
+ * 견적서마다 같은 값. 이 컴퓨터의 브라우저에만 저장한다(직인 이미지가 저장소나 공용 DB에 올라가지 않게).
+ * 회사 정보는 저장소에 넣지 않으므로 기본값은 비어 있다.
+ */
+export type EstimateTemplate = {
+  supplier: Supplier;
+  /** 대표자 직인·날인 이미지(data URL). 없으면 빈 글 */
+  seal: string;
+  bank: { name: string; holder: string; account: string };
+  /** 견적 담당자 */
+  manager: string;
+  /** 견적 유효기간. 예: "견적일로부터 5일까지" */
+  validity: string;
+  /** 발주 회신 안내 */
+  orderNotice: string;
+  /** 견적조건 아래에 늘 붙이는 문구(한 줄에 하나) */
+  conditionNotes: string;
+  /** 비고 아래에 늘 붙이는 문구(한 줄에 하나) */
+  remarkNotes: string;
+};
+
+export const DEFAULT_TEMPLATE: EstimateTemplate = {
+  supplier: { regNo: "", name: "서울케미칼", owner: "", address: "", phone: "", fax: "" },
+  seal: "",
+  bank: { name: "", holder: "", account: "" },
+  manager: "",
+  validity: "견적일로부터 5일까지",
+  orderNotice: "발주 진행 시 아래에 서명 또는 직인 날인하시어 해당 견적서와 함께 사업자등록증을 1부 팩스 회신바랍니다.",
+  conditionNotes: "",
+  remarkNotes: "",
+};
+
+/** 저장된 글을 읽어 빈 칸은 기본값으로 채운다. 모양이 다르면 기본값 */
+export function readTemplate(text: string | null | undefined): EstimateTemplate {
+  try {
+    const saved = JSON.parse(text || "{}") as Partial<EstimateTemplate>;
+    const str = (value: unknown, fallback: string) => (typeof value === "string" ? value : fallback);
+    const supplier = { ...DEFAULT_TEMPLATE.supplier };
+    for (const key of Object.keys(supplier) as (keyof Supplier)[]) supplier[key] = str(saved.supplier?.[key], supplier[key]);
+    return {
+      supplier,
+      seal: str(saved.seal, "").startsWith("data:image/") ? str(saved.seal, "") : "",
+      bank: {
+        name: str(saved.bank?.name, ""),
+        holder: str(saved.bank?.holder, ""),
+        account: str(saved.bank?.account, ""),
+      },
+      manager: str(saved.manager, DEFAULT_TEMPLATE.manager),
+      validity: str(saved.validity, DEFAULT_TEMPLATE.validity),
+      orderNotice: str(saved.orderNotice, DEFAULT_TEMPLATE.orderNotice),
+      conditionNotes: str(saved.conditionNotes, DEFAULT_TEMPLATE.conditionNotes),
+      remarkNotes: str(saved.remarkNotes, DEFAULT_TEMPLATE.remarkNotes),
+    };
+  } catch {
+    return DEFAULT_TEMPLATE;
+  }
+}
+
+/** 비고 칸에 들어갈 줄: 입금계좌, 고정 문구, 이 견적서의 비고 */
+export function remarkLines(estimate: Estimate, template: EstimateTemplate): string[] {
+  const { bank } = template;
+  const lines = [
+    bank.name && `◈ 입금계좌 : ${bank.name}`,
+    bank.holder && `   예금주 : ${bank.holder}`,
+    bank.account && `   계좌번호 : ${bank.account}`,
+    ...template.remarkNotes.split("\n").map((line) => line.trim() && `◈ ${line.trim().replace(/^◈\s*/, "")}`),
+    ...estimate.remarks.split("\n").map((line) => line.trim()),
+  ];
+  return lines.filter((line): line is string => Boolean(line));
+}
+
+export function conditionLines(estimate: Estimate, template: EstimateTemplate): string[] {
+  return [...estimate.conditions.split("\n"), ...template.conditionNotes.split("\n")].map((line) => line.trim()).filter(Boolean);
+}
+
+// ---------- 접수에서 견적서 만들기 ----------
+
+/** 견적조건 기본 문구. 비어 있는 항목은 빼고 번호를 매긴다. */
+export function makeConditions(source: { region: string; floor: string; unload: string; payment: string }): string {
+  const items = [
+    source.region && `${source.region} 도착도가`,
+    source.floor && `하차지 : ${source.floor}`,
+    source.unload && `작업방법 : ${source.unload}`,
+    source.payment && `결제일 : ${source.payment}`,
+    "납품일은 협의 가능",
+  ].filter(Boolean);
+  return items.map((item, index) => `${index + 1}) ${item}`).join("\n");
+}
+
+function makeTitle(lines: EstimateLine[]): string {
+  const products = [...new Set(lines.map((line) => line.product).filter(Boolean))];
+  return products.length ? `${products.join(", ")} 견적의 건` : "견적의 건";
+}
 
 export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimate {
   // 받는 쪽 정보는 가장 최근 접수의 것을 쓴다.
   const sorted = [...receipts].sort((a, b) => a.receipt_date.localeCompare(b.receipt_date) || a.id - b.id);
   const latest = sorted[sorted.length - 1];
   const sum = (pick: (r: ReceiptRecord) => number | null) => sorted.reduce((total, r) => total + (pick(r) ?? 0), 0);
+  const lines = sorted.flatMap((r) =>
+    r.items.map((item) => ({
+      product: item.product_name,
+      spec: specLabel(item),
+      qty: item.qty ?? 0,
+      unitPrice: item.unit_price ?? 0,
+      isTemp: item.price_is_temp,
+    })),
+  );
 
   return {
     number: sorted[0].quote_no,
     date: today,
+    title: makeTitle(lines),
     recipient: {
       name: latest.apartment_name,
       contact: latest.contact_name ?? "",
       phone: latest.office_phone ?? latest.mobile ?? "",
       fax: latest.fax ?? "",
-      address: latest.address_detail ?? [latest.sido, latest.sigungu, latest.district].filter(Boolean).join(" "),
     },
-    lines: sorted.flatMap((r) =>
-      r.items.map((item) => ({
-        product: item.product_name,
-        spec: specLabel(item),
-        qty: item.qty ?? 0,
-        unitPrice: item.unit_price ?? 0,
-        isTemp: item.price_is_temp,
-      })),
-    ),
+    lines,
     deliveryFee: sum((r) => r.delivery_fee),
     truckFee: sum((r) => r.underground_truck_fee),
     vatMode: "excluded",
-    paymentTerms: latest.payment_terms ?? "",
-    validity: "견적일로부터 30일",
-    intro: "",
+    conditions: makeConditions({
+      region: [latest.sido, latest.sigungu].filter(Boolean).join(" "),
+      floor: latest.floor_info ?? "",
+      unload: latest.unload_method ? UNLOAD_METHODS[latest.unload_method] : "",
+      payment: latest.payment_terms ?? "",
+    }),
     remarks: "",
   };
 }
@@ -101,108 +203,186 @@ export function lineFromInput(item: ItemInput): EstimateLine {
 /** 저장하기 전의 접수로 만든 견적서. 견적번호는 저장할 때 부여되므로 비워 둔다. */
 export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estimate {
   const amount = (text: string) => lineFromInput({ product: "", spec: "", qty: text, unitPrice: "" }).qty;
+  const lines = input.items.map(lineFromInput).filter((line) => line.product || line.qty > 0);
   return {
     number: "",
     date: parseDateInput(input.receiptDate) ?? input.receiptDate,
+    title: makeTitle(lines),
     recipient: {
       name: input.apartmentName.trim(),
       contact: input.contactName.trim(),
       phone: input.officePhone.trim() || input.mobile.trim(),
       fax: input.fax.trim(),
-      address: input.addressDetail.trim(),
     },
-    lines: input.items.map(lineFromInput).filter((line) => line.product || line.qty > 0),
+    lines,
     deliveryFee: amount(input.deliveryFee),
     truckFee: amount(input.undergroundTruckFee),
     vatMode,
-    paymentTerms: input.paymentTerms.trim(),
-    validity: "견적일로부터 30일",
-    intro: "",
+    conditions: makeConditions({
+      region: [input.sido, input.sigungu].map((v) => v.trim()).filter(Boolean).join(" "),
+      floor: input.floorInfo.trim(),
+      unload: input.unloadMethod ? UNLOAD_METHODS[input.unloadMethod as UnloadMethod] : "",
+      payment: input.paymentTerms.trim(),
+    }),
     remarks: "",
   };
 }
 
+// ---------- 금액 ----------
+
+export type EstimateRow = EstimateLine & { supply: number; vat: number; total: number; fee?: "deliveryFee" | "truckFee" };
+
+/** 줄 하나의 공급가액·세액·합계. 원 단위 아래는 버린다. */
+function taxOf(amount: number, mode: VatMode) {
+  if (mode === "excluded") {
+    const vat = Math.floor(amount / 10);
+    return { supply: amount, vat, total: amount + vat };
+  }
+  if (mode === "included") {
+    const supply = Math.round(amount / 1.1);
+    return { supply, vat: amount - supply, total: amount };
+  }
+  return { supply: amount, vat: 0, total: amount };
+}
+
+/** 견적서 표의 줄: 품목, 배송료, 지하독차. 배송료·지하독차 줄은 금액이 없어도 양식처럼 늘 둔다. */
+export function estimateRows(estimate: Estimate): EstimateRow[] {
+  const row = (line: EstimateLine, fee?: EstimateRow["fee"]): EstimateRow => ({ ...line, fee, ...taxOf(line.qty * line.unitPrice, estimate.vatMode) });
+  const fee = (product: string, amount: number, key: "deliveryFee" | "truckFee") =>
+    row({ product, spec: "", qty: amount > 0 ? 1 : 0, unitPrice: amount, isTemp: false }, key);
+  return [
+    ...estimate.lines.map((line) => row(line)),
+    fee("배송료", estimate.deliveryFee, "deliveryFee"),
+    fee("지하독차", estimate.truckFee, "truckFee"),
+  ];
+}
+
 export function estimateTotals(estimate: Estimate): { supply: number; vat: number; total: number } {
-  const sum =
-    estimate.lines.reduce((total, line) => total + line.qty * line.unitPrice, 0) +
-    estimate.deliveryFee +
-    estimate.truckFee;
-  if (estimate.vatMode === "excluded") {
-    const vat = Math.floor(sum / 10);
-    return { supply: sum, vat, total: sum + vat };
-  }
-  if (estimate.vatMode === "included") {
-    const supply = Math.round(sum / 1.1);
-    return { supply, vat: sum - supply, total: sum };
-  }
-  return { supply: sum, vat: 0, total: sum };
+  return estimateRows(estimate).reduce(
+    (sum, row) => ({ supply: sum.supply + row.supply, vat: sum.vat + row.vat, total: sum.total + row.total }),
+    { supply: 0, vat: 0, total: 0 },
+  );
 }
 
 export const TEMP_NOTICE = "※ 임의단가가 포함된 견적서입니다. 실제 단가를 확인하기 전에는 보내지 마세요.";
 
-/** 견적서에 적는 줄: 품목과 배송 관련 비용 */
-export function estimateRows(estimate: Estimate) {
-  const fee = (product: string, amount: number) => ({ product, spec: "", qty: 1, unitPrice: amount, isTemp: false });
-  return [
-    ...estimate.lines,
-    ...(estimate.deliveryFee > 0 ? [fee("배송료", estimate.deliveryFee)] : []),
-    ...(estimate.truckFee > 0 ? [fee("지하독차 비용", estimate.truckFee)] : []),
-  ];
+/** "2026-12-01" → "2026. 12. 1" */
+export function koreanDate(value: string): string {
+  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return found ? `${found[1]}. ${Number(found[2])}. ${Number(found[3])}` : value;
 }
 
-export function estimateSheet(estimate: Estimate, supplier: Supplier): Sheet {
+// ---------- 엑셀 ----------
+
+export type EstimateImages = { logo?: SheetImage; seal?: SheetImage };
+
+/** 화면의 견적서와 같은 배치의 엑셀. 열은 품명, 규격, 수량, 단가, 공급가액, 세액, 합계, 비고 8개다. */
+export function estimateSheet(estimate: Estimate, template: EstimateTemplate, images: EstimateImages = {}): Sheet {
   const s = (value: string | number | null, style: CellStyle): Cell => ({ value, style });
   const rows: Cell[][] = [];
   const merges: string[] = [];
-  /** A 열부터 F 열까지 한 칸으로 */
-  const wide = (value: string, style: CellStyle) => {
-    rows.push([s(value, style), ...Array<Cell>(5).fill(s(null, style))]);
-    merges.push(`A${rows.length}:F${rows.length}`);
+  const heights: Record<number, number> = {};
+  const put = (row: number, col: number, cell: Cell) => {
+    while (rows.length <= row) rows.push([]);
+    rows[row][col] = cell;
   };
-  const pair = (left: [string, string], right: [string, string]) => {
-    rows.push([s(left[0], "header"), s(left[1], "text"), s(null, "text"), s(right[0], "header"), s(right[1], "text"), s(null, "text")]);
-    merges.push(`B${rows.length}:C${rows.length}`, `E${rows.length}:F${rows.length}`);
+  const merge = (row: number, from: number, to: number, cell: Cell, style: CellStyle = typeof cell === "object" && cell ? cell.style : "plain") => {
+    put(row, from, cell);
+    for (let c = from + 1; c <= to; c++) put(row, c, s(null, style));
+    if (to > from) merges.push(`${col(from)}${row + 1}:${col(to)}${row + 1}`);
   };
-
-  wide("견 적 서", "title");
-  rows.push([]);
-  pair(["견적번호", estimate.number], ["견적일", estimate.date]);
+  const col = (index: number) => String.fromCharCode(65 + index);
+  const money = (value: number) => (value ? value : null);
+  const t = template.supplier;
   const to = estimate.recipient;
-  pair(["받는 곳", to.name], ["상호", supplier.name]);
-  pair(["담당자", to.contact], ["등록번호", supplier.regNo]);
-  pair(["전화", to.phone], ["대표자", supplier.owner]);
-  pair(["팩스", to.fax], ["전화/팩스", [supplier.phone, supplier.fax].filter(Boolean).join(" / ")]);
-  pair(["주소", to.address], ["주소", supplier.address]);
-  rows.push([]);
-  if (estimate.intro) wide(estimate.intro, "plain");
 
-  const totals = estimateTotals(estimate);
-  rows.push(["No", "품목", "규격", "수량", "단가", "금액"].map((name) => s(name, "header")));
-  estimateRows(estimate).forEach((line, index) => {
-    rows.push([
-      s(index + 1, "text"),
-      s(line.isTemp ? `${line.product} (임의단가)` : line.product, "text"),
-      s(line.spec, "text"),
-      s(line.qty, "number"),
-      s(line.unitPrice, "number"),
-      s(line.qty * line.unitPrice, "number"),
-    ]);
+  // 위쪽 왼편: 견적번호, 제목(로고), 받는 곳, 날짜, 연락처
+  merge(0, 0, 1, s(`견적번호 : ${estimate.number || "-"}`, "boxCenter"), "boxCenter");
+  merge(1, 0, 3, s("견  적  서", "title"));
+  merge(2, 0, 3, s(null, "plain"));
+  merge(3, 0, 3, s(`${to.name} 귀하`, "underline"));
+  merge(4, 0, 3, s(`날      짜 : ${koreanDate(estimate.date)}`, "plain"));
+  merge(5, 0, 3, s(`연 락 처 : ${to.phone}${to.fax ? `      팩  스 : ${to.fax}` : ""}`, "plain"));
+  heights[1] = 30;
+  heights[2] = 22;
+
+  // 위쪽 오른편: 공급자 표
+  (Object.keys(SUPPLIER_LABEL) as (keyof Supplier)[]).forEach((key, index) => {
+    put(index, 4, s(index === 0 ? "공급자" : null, "label"));
+    put(index, 5, s(SUPPLIER_LABEL[key], "label"));
+    merge(index, 6, 7, s(t[key], "boxCenter"), "boxCenter");
   });
-  const total = (label: string, amount: number) => {
-    rows.push([s(label, "header"), s(null, "header"), s(null, "header"), s(null, "header"), s(null, "header"), s(amount, "total")]);
-    merges.push(`A${rows.length}:E${rows.length}`);
-  };
-  if (estimate.vatMode !== "none") {
-    total("공급가액", totals.supply);
-    total("부가세", totals.vat);
+  merges.push("E1:E6");
+  heights[2] = Math.max(heights[2], 30);
+
+  // 견적명, 합계금액
+  const totals = estimateTotals(estimate);
+  merge(7, 0, 1, s("견적명", "label"), "label");
+  merge(7, 2, 7, s(estimate.title, "boxCenter"), "boxCenter");
+  merge(8, 0, 1, s("합계금액", "label"), "label");
+  merge(8, 2, 7, s(`₩${totals.total.toLocaleString("ko-KR")}`, "boxBold"), "boxBold");
+
+  // 품목 표
+  let r = 9;
+  ["품명", "규격(kg)", "수량(포)", "단가", "공급가액", "세액", "합계", "비고"].forEach((name, c) => put(r, c, s(name, "label")));
+  for (const row of estimateRows(estimate)) {
+    r++;
+    const spec = row.spec.replace(/kg$/, "");
+    put(r, 0, s(row.product, "boxCenter"));
+    put(r, 1, Number.isFinite(Number(spec)) && spec ? s(Number(spec), "boxCenter") : s(spec, "boxCenter"));
+    put(r, 2, s(row.fee ? null : money(row.qty), "number"));
+    put(r, 3, row.isTemp ? s(row.unitPrice, "tempPrice") : s(money(row.unitPrice), "number"));
+    put(r, 4, s(money(row.supply), "number"));
+    put(r, 5, s(money(row.vat), "number"));
+    put(r, 6, s(money(row.total), "number"));
+    put(r, 7, s(row.isTemp ? "임의단가" : null, "boxCenter"));
   }
-  total("합계", totals.total);
+  r++;
+  merge(r, 0, 7, s("이하여백", "boxCenter"), "boxCenter");
+  // 양식처럼 빈 줄을 두어 표 높이를 맞춘다.
+  for (let blank = estimateRows(estimate).length; blank < 6; blank++) {
+    r++;
+    for (let c = 0; c < 8; c++) put(r, c, s(null, "boxCenter"));
+  }
 
-  rows.push([]);
-  if (estimate.lines.some((line) => line.isTemp)) wide(TEMP_NOTICE, "notice");
-  if (estimate.paymentTerms) wide(`결제 조건: ${estimate.paymentTerms}`, "plain");
-  if (estimate.validity) wide(`유효 기간: ${estimate.validity}`, "plain");
-  for (const line of estimate.remarks.split("\n").filter((l) => l.trim())) wide(line, "plain");
+  // 발주 회신 안내
+  r++;
+  merge(r, 0, 7, s(template.orderNotice, "noticeCenter"), "noticeCenter");
+  heights[r] = 32;
+  r++;
+  merge(r, 0, 5, s("\"위와 같이 발주함\"", "boldCenter"), "boldCenter");
+  merge(r, 6, 7, s("서명 또는 직인", "faintCenter"), "faintCenter");
+  heights[r] = 30;
 
-  return { name: "견적서", rows, merges, widths: [10, 30, 10, 10, 13, 16] };
+  // 합계
+  r++;
+  merge(r, 0, 3, s("합계", "label"), "label");
+  put(r, 4, s(totals.supply, "total"));
+  put(r, 5, s(totals.vat, "total"));
+  put(r, 6, s(totals.total, "total"));
+  put(r, 7, s(null, "total"));
+
+  // 견적조건과 비고
+  r += 2;
+  merge(r, 0, 3, s("◆ 견적조건", "bold"));
+  merge(r, 4, 7, s("◆ 비고", "bold"));
+  const left = conditionLines(estimate, template);
+  const right = remarkLines(estimate, template);
+  if (estimate.lines.some((line) => line.isTemp)) right.push(TEMP_NOTICE);
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    r++;
+    merge(r, 0, 3, s(left[i] ?? null, "plainWrap"));
+    merge(r, 4, 7, s(right[i] ?? null, "plainWrap"));
+  }
+  r += 2;
+  merge(r, 4, 7, s(`견적 담당자 : ${template.manager}`, "plain"));
+  r++;
+  merge(r, 4, 7, s(`견적유효기간 : ${template.validity}`, "plain"));
+
+  const placed: SheetImage[] = [];
+  // 로고는 '견 적 서' 오른쪽, 직인은 대표자 칸 오른쪽 끝에 얹는다.
+  if (images.logo) placed.push({ ...images.logo, col: 2, row: 1, offsetX: 30, offsetY: 4 });
+  if (images.seal) placed.push({ ...images.seal, col: 7, row: 2, offsetX: 50, offsetY: 0 });
+
+  return { name: "견적서", rows, merges, heights, images: placed, widths: [22, 10, 10, 11, 13, 12, 14, 14] };
 }

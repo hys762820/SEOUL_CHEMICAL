@@ -1,41 +1,63 @@
 "use client";
 
-// 견적서 문서와 내보내기. 입력 화면의 미리보기와 견적서 화면이 함께 쓴다.
+// 견적서 문서와 내보내기(PDF·엑셀). 입력 화면의 미리보기, 접수 상세, 견적서 화면이 함께 쓴다.
+// 양식은 회사 견적서의 필수 항목을 따른다: 로고, 견적번호, 받는 곳, 공급자(대표자 직인), 견적명, 합계금액,
+// 품목별 공급가액·세액·합계, 발주 회신 안내, 견적조건, 비고(입금계좌), 견적 담당자, 유효기간.
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
-  EMPTY_SUPPLIER,
   SUPPLIER_LABEL,
   TEMP_NOTICE,
   VAT_LABEL,
+  conditionLines,
+  estimateRows,
   estimateSheet,
   estimateTotals,
+  koreanDate,
+  remarkLines,
   type Estimate,
+  type EstimateTemplate,
   type Supplier,
   type VatMode,
 } from "../_lib/estimate";
-import { useStored } from "../_lib/use-stored";
-import { XLSX_TYPE, buildXlsx } from "../_lib/xlsx";
+import { XLSX_TYPE, buildXlsx, type SheetImage } from "../_lib/xlsx";
+import { buttonClass, primaryButtonClass } from "./fields";
 
-export const SUPPLIER_KEY = "seoul-chemical:quote-supplier";
 export const won = (value: number) => value.toLocaleString("ko-KR");
-
-/** 이 브라우저에 적어 둔 공급자 정보 */
-export function useSupplier(): Supplier {
-  const stored = useStored(SUPPLIER_KEY);
-  try {
-    return { ...EMPTY_SUPPLIER, ...(JSON.parse(stored || "{}") as Partial<Supplier>) };
-  } catch {
-    return EMPTY_SUPPLIER;
-  }
-}
+const LOGO_SRC = "/brand/seoul-chemical-color.svg";
 
 const fileNameOf = (estimate: Estimate) =>
   `견적서_${estimate.number || estimate.recipient.name || estimate.date}`.replace(/[\\/:*?"<>|]/g, "_");
 
-export function downloadEstimate(estimate: Estimate, supplier: Supplier) {
-  const url = URL.createObjectURL(new Blob([buildXlsx(estimateSheet(estimate, supplier))], { type: XLSX_TYPE }));
+/** 그림을 PNG 로 바꾼다. 엑셀에 넣을 때 쓴다(엑셀은 SVG 를 잘 못 읽는다). */
+async function pngOf(src: string, maxWidth: number, maxHeight: number): Promise<SheetImage | undefined> {
+  try {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    const naturalWidth = image.naturalWidth || 300;
+    const naturalHeight = image.naturalHeight || 114;
+    const scale = Math.min(maxWidth / naturalWidth, maxHeight / naturalHeight);
+    const width = Math.round(naturalWidth * scale);
+    const height = Math.round(naturalHeight * scale);
+    // 인쇄해도 흐리지 않게 3배로 그린다.
+    const canvas = document.createElement("canvas");
+    canvas.width = width * 3;
+    canvas.height = height * 3;
+    canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) return undefined;
+    return { png: new Uint8Array(await blob.arrayBuffer()), width, height };
+  } catch {
+    return undefined;
+  }
+}
+
+export async function downloadEstimate(estimate: Estimate, template: EstimateTemplate) {
+  const [logo, seal] = await Promise.all([pngOf(LOGO_SRC, 130, 50), template.seal ? pngOf(template.seal, 48, 48) : undefined]);
+  const sheet = estimateSheet(estimate, template, { logo, seal });
+  const url = URL.createObjectURL(new Blob([buildXlsx(sheet)], { type: XLSX_TYPE }));
   const link = document.createElement("a");
   link.href = url;
   link.download = `${fileNameOf(estimate)}.xlsx`;
@@ -47,16 +69,14 @@ export function downloadEstimate(estimate: Estimate, supplier: Supplier) {
 const PRINT_CSS = `
 .quote-print-root { display: none; }
 @media print {
-  @page { size: A4; margin: 12mm; }
+  @page { size: A4; margin: 10mm; }
   body { background: #fff !important; }
   body > *:not(.quote-print-root) { display: none !important; }
   .quote-print-root { display: block !important; }
 }`;
 
-/**
- * 견적서를 PDF 로 저장(인쇄)한다. 돌려받은 portal 을 화면 어딘가에 넣어 둔다.
- */
-export function usePrintEstimate(estimate: Estimate, supplier: Supplier) {
+/** 견적서를 PDF 로 저장(인쇄)한다. 돌려받은 portal 을 화면 어딘가에 넣어 둔다. */
+export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate) {
   const [printing, setPrinting] = useState(false);
 
   function print() {
@@ -80,12 +100,63 @@ export function usePrintEstimate(estimate: Estimate, supplier: Supplier) {
     createPortal(
       <div className="quote-print-root bg-white font-pretendard text-ink">
         <style>{PRINT_CSS}</style>
-        <EstimateDocument estimate={estimate} supplier={supplier} />
+        <EstimateDocument estimate={estimate} template={template} />
       </div>,
       document.body,
     );
 
   return { print, portal };
+}
+
+/** 저장 버튼 하나. 누르면 PDF 와 엑셀 중 하나를 고른다. */
+export function SaveMenu({ onPdf, onExcel, disabled = false }: { onPdf: () => void; onExcel: () => void; disabled?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const item = (label: string, note: string, run: () => void) => (
+    <button
+      type="button"
+      role="menuitem"
+      className="flex h-12 w-full cursor-pointer flex-col items-start justify-center rounded-md px-3 text-left hover:bg-brand-sky-pale focus-visible:outline-2 focus-visible:outline-brand-sky"
+      onClick={() => {
+        setOpen(false);
+        run();
+      }}
+    >
+      <span className="text-[13.5px] font-bold text-ink">{label}</span>
+      <span className="text-[11.5px] text-faint">{note}</span>
+    </button>
+  );
+
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled} className={primaryButtonClass} onClick={() => setOpen(!open)}>
+        저장 <span aria-hidden>▾</span>
+      </button>
+      {open && (
+        <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
+          {item("PDF 파일", "인쇄 창에서 'PDF로 저장'을 고르세요", onPdf)}
+          {item("엑셀 파일 (.xlsx)", "엑셀·구글 시트에서 열 수 있습니다", onExcel)}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -98,20 +169,10 @@ export function AskSent({ detail, busy = false, onYes, onNo }: { detail: string;
       <p className="font-bold text-brand-navy">이 견적서를 거래처에 보냈나요?</p>
       <p className="mt-0.5 break-words text-muted">{detail}</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          className="cursor-pointer rounded-md bg-brand-navy px-3 py-1 font-bold text-white hover:bg-brand-navy-hover disabled:cursor-default disabled:opacity-60 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
-          onClick={onYes}
-        >
+        <button type="button" disabled={busy} className={primaryButtonClass} onClick={onYes}>
           {busy ? "기록하는 중" : "보냈음, 견적서 발송 체크"}
         </button>
-        <button
-          type="button"
-          disabled={busy}
-          className="cursor-pointer rounded-md border border-line bg-white px-3 py-1 font-semibold text-muted disabled:cursor-default focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
-          onClick={onNo}
-        >
+        <button type="button" disabled={busy} className={buttonClass} onClick={onNo}>
           아직 안 보냄
         </button>
       </div>
@@ -119,10 +180,11 @@ export function AskSent({ detail, busy = false, onYes, onNo }: { detail: string;
   );
 }
 
-/** 견적서 안에서 바로 고칠 때 쓰는 함수들. 없으면 읽기 전용(인쇄용)이다. */
+// ---------- 문서 ----------
+
+/** 견적서 안에서 바로 고칠 때 쓰는 함수. 없으면 읽기 전용(인쇄용)이다. */
 export type EstimateEdit = {
   set: <K extends keyof Estimate>(key: K, value: Estimate[K]) => void;
-  setSupplier: (key: keyof Supplier, value: string) => void;
 };
 
 const amountOf = (text: string) => {
@@ -148,13 +210,13 @@ function Inline({
   multiline?: boolean;
   type?: string;
 }) {
-  const look = `w-full min-w-0 rounded-sm border border-dashed border-transparent bg-[#f7f9fc] px-1 py-0.5 text-inherit hover:border-line focus:border-brand-sky focus:bg-white focus:outline-none placeholder:text-faint ${className}`;
+  const look = `w-full min-w-0 rounded-sm border border-dashed border-transparent bg-[#f3f6fb] px-1 py-0.5 text-inherit hover:border-line focus:border-brand-sky focus:bg-white focus:outline-none placeholder:font-normal placeholder:text-faint ${className}`;
   return multiline ? (
     <textarea
       aria-label={label}
       placeholder={placeholder}
       rows={Math.max(2, value.split("\n").length)}
-      className={`${look} resize-none`}
+      className={`${look} resize-none leading-[1.6]`}
       value={value}
       onChange={(e) => onChange(e.target.value)}
     />
@@ -163,188 +225,260 @@ function Inline({
   );
 }
 
-export function EstimateDocument({ estimate, supplier, edit }: { estimate: Estimate; supplier: Supplier; edit?: EstimateEdit }) {
+const line = "border border-[#5b6475]";
+const label = `${line} bg-[#eef3fa] px-2 py-1.5 text-center font-bold`;
+const box = `${line} px-2 py-1.5`;
+
+export function EstimateDocument({ estimate, template, edit }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit }) {
+  const rows = estimateRows(estimate);
   const totals = estimateTotals(estimate);
   const to = estimate.recipient;
   const setTo = (key: keyof Estimate["recipient"], value: string) => edit?.set("recipient", { ...to, [key]: value });
-  const info = (label: string, value: string, onChange?: (value: string) => void) => (
-    <div key={label} className="flex items-center gap-2 border-b border-line-soft py-0.5">
-      <dt className="w-20 flex-none font-semibold text-muted">{label}</dt>
-      <dd className="min-w-0 flex-1 break-words">{edit && onChange ? <Inline label={label} value={value} onChange={onChange} /> : value}</dd>
-    </div>
-  );
-  const cell = "border border-line px-2 py-1";
-  const allFees = [
-    ["deliveryFee", "배송료"],
-    ["truckFee", "지하독차 비용"],
-  ] as const;
-  // 고칠 때는 배송료·지하독차 줄을 늘 보여 금액을 적을 수 있게 한다. 인쇄할 때는 금액이 있을 때만 나온다.
-  const fees = edit ? allFees : allFees.filter(([key]) => estimate[key] > 0);
+  const supplierKeys = Object.keys(SUPPLIER_LABEL) as (keyof Supplier)[];
+  const money = (value: number) => (value ? won(value) : "");
+  const conditions = conditionLines({ ...estimate, conditions: "" }, template);
+  const remarks = remarkLines({ ...estimate, remarks: "" }, template);
+  const blanks = Math.max(0, 6 - rows.length);
 
   return (
-    <article className="text-[13px]">
-      <h2 className="text-center text-[26px] font-extrabold tracking-[0.4em]">견적서</h2>
-      <div className="mt-2 flex flex-wrap items-center justify-end gap-x-2 text-muted">
-        <span>견적번호 {estimate.number || "저장 후 부여"} · 견적일</span>
-        {edit ? (
-          <span className="w-[140px]">
-            <Inline label="견적일" type="date" value={estimate.date} onChange={(v) => edit.set("date", v)} />
-          </span>
-        ) : (
-          <span>{estimate.date}</span>
-        )}
-      </div>
-      <div className="mt-3 grid grid-cols-1 gap-6 min-[640px]:grid-cols-2 print:grid-cols-2">
-        <div>
-          <div className="mb-1 flex items-center gap-1 text-[16px] font-extrabold">
-            {edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}
+    <article className="mx-auto max-w-[780px] text-[12.5px] leading-[1.5] text-ink tabular-nums">
+      {/* 머리: 왼쪽은 견적번호·제목·받는 곳, 오른쪽은 공급자 */}
+      <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] print:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="flex min-w-0 flex-col">
+          <p className={`${line} w-fit px-3 py-1 font-semibold`}>견적번호 : {estimate.number || "저장 후 부여"}</p>
+          <div className="mt-4 flex items-center gap-3">
+            <h2 className="text-[28px] font-extrabold tracking-[0.35em] whitespace-nowrap">견적서</h2>
+            {/* 회사 로고. 저장소의 브랜드 파일이다. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={LOGO_SRC} alt="서울케미칼" className="h-10 w-auto" />
+          </div>
+          <div className="mt-4 flex items-end gap-1 border-b-2 border-ink pb-1 text-[15px] font-bold">
+            <span className="min-w-0 flex-1">{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
             <span className="flex-none">귀하</span>
           </div>
-          <dl>
-            {info("담당자", to.contact, (v) => setTo("contact", v))}
-            {info("전화", to.phone, (v) => setTo("phone", v))}
-            {info("팩스", to.fax, (v) => setTo("fax", v))}
-            {info("주소", to.address, (v) => setTo("address", v))}
+          <dl className="mt-3 grid grid-cols-[52px_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
+            <dt className="font-semibold">날 짜 :</dt>
+            <dd>{edit ? <Inline label="견적일" type="date" value={estimate.date} onChange={(v) => edit.set("date", v)} className="w-[150px]" /> : koreanDate(estimate.date)}</dd>
+            <dt className="font-semibold">연락처 :</dt>
+            <dd>{edit ? <Inline label="연락처" value={to.phone} onChange={(v) => setTo("phone", v)} /> : to.phone}</dd>
+            <dt className="font-semibold">팩 스 :</dt>
+            <dd>{edit ? <Inline label="팩스" value={to.fax} onChange={(v) => setTo("fax", v)} /> : to.fax}</dd>
+            {(edit || to.contact) && (
+              <>
+                <dt className="font-semibold">담 당 :</dt>
+                <dd>{edit ? <Inline label="받는 쪽 담당자" value={to.contact} onChange={(v) => setTo("contact", v)} /> : to.contact}</dd>
+              </>
+            )}
           </dl>
         </div>
-        <div>
-          <p className="mb-1 font-extrabold text-muted">
-            공급자 {edit && <span className="text-[11.5px] font-normal text-faint">(이 컴퓨터에 저장해 다음에도 씁니다)</span>}
-          </p>
-          <dl>{(Object.keys(SUPPLIER_LABEL) as (keyof Supplier)[]).map((key) => info(SUPPLIER_LABEL[key], supplier[key], (v) => edit?.setSupplier(key, v)))}</dl>
-        </div>
-      </div>
-      {edit ? (
-        <div className="mt-3">
-          <Inline
-            label="인사말"
-            multiline
-            placeholder="인사말 (선택) · 위의 'AI로 문구 작성'을 누르거나 직접 적으세요"
-            value={estimate.intro}
-            onChange={(v) => edit.set("intro", v)}
-          />
-        </div>
-      ) : (
-        estimate.intro && <p className="mt-4 whitespace-pre-wrap">{estimate.intro}</p>
-      )}
 
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[480px] border-collapse tabular-nums print:min-w-0">
+        <table className="w-full table-fixed border-collapse self-start">
+          <colgroup>
+            <col className="w-8" />
+            <col className="w-[92px]" />
+            <col />
+          </colgroup>
+          <tbody>
+            {supplierKeys.map((key, index) => (
+              <tr key={key}>
+                {index === 0 && (
+                  <th scope="rowgroup" rowSpan={supplierKeys.length} className={`${label} px-1 [writing-mode:vertical-rl]`}>
+                    공 급 자
+                  </th>
+                )}
+                <th scope="row" className={label}>
+                  {SUPPLIER_LABEL[key]}
+                </th>
+                <td className={`${box} relative h-[34px] text-center break-words`}>
+                  {template.supplier[key]}
+                  {key === "owner" && template.seal && (
+                    // 직인은 대표자 이름 옆에 겹쳐 찍는다.
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={template.seal} alt="직인" className="absolute top-1/2 right-2 h-12 w-12 -translate-y-1/2 object-contain mix-blend-multiply" />
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* 견적명, 합계금액 */}
+      <table className="mt-4 w-full table-fixed border-collapse">
+        <colgroup>
+          <col className="w-[120px]" />
+          <col />
+        </colgroup>
+        <tbody>
+          <tr>
+            <th scope="row" className={label}>
+              견적명
+            </th>
+            <td className={`${box} text-center font-semibold`}>{edit ? <Inline label="견적명" className="text-center" value={estimate.title} onChange={(v) => edit.set("title", v)} /> : estimate.title}</td>
+          </tr>
+          <tr>
+            <th scope="row" className={label}>
+              합계금액
+            </th>
+            <td className={`${box} text-center text-[15px] font-extrabold`}>
+              ₩{won(totals.total)}
+              {edit && (
+                <select
+                  aria-label="부가세 방식"
+                  className="ml-3 rounded border border-line bg-white px-1.5 py-0.5 align-middle text-[12px] font-normal"
+                  value={estimate.vatMode}
+                  onChange={(e) => edit.set("vatMode", e.target.value as VatMode)}
+                >
+                  {Object.entries(VAT_LABEL).map(([mode, name]) => (
+                    <option key={mode} value={mode}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* 품목 */}
+      <div className="overflow-x-auto">
+        <table className="-mt-px w-full min-w-[620px] table-fixed border-collapse print:min-w-0">
+          <colgroup>
+            <col className="w-[22%]" />
+            <col className="w-[9%]" />
+            <col className="w-[9%]" />
+            <col className="w-[12%]" />
+            <col className="w-[13%]" />
+            <col className="w-[11%]" />
+            <col className="w-[13%]" />
+            <col />
+          </colgroup>
           <thead>
-            <tr className="bg-brand-sky-pale">
-              {["No", "품목", "규격", "수량", "단가", "금액"].map((name) => (
-                <th key={name} scope="col" className={cell}>
+            <tr>
+              {["품명", "규격(kg)", "수량(포)", "단가", "공급가액", "세액", "합계", "비고"].map((name) => (
+                <th key={name} scope="col" className={label}>
                   {name}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {estimate.lines.map((line, index) => (
+            {rows.map((row, index) => (
               <tr key={index}>
-                <td className={`${cell} text-center`}>{index + 1}</td>
-                <td className={cell}>{line.product}</td>
-                <td className={`${cell} text-center`}>{line.spec}</td>
-                <td className={`${cell} text-right`}>{won(line.qty)}</td>
-                <td className={`${cell} w-[120px] text-right`}>
+                <td className={`${box} text-center`}>{row.product}</td>
+                <td className={`${box} text-center`}>{row.spec.replace(/kg$/, "")}</td>
+                <td className={`${box} text-right`}>{row.fee ? "" : money(row.qty)}</td>
+                <td className={`${box} text-right`}>
                   {edit ? (
                     <Inline
-                      label={`${line.product} 단가`}
+                      label={`${row.product} 단가`}
                       className="text-right"
-                      value={line.unitPrice ? won(line.unitPrice) : ""}
+                      placeholder={row.fee ? "금액" : "0"}
+                      value={row.unitPrice ? won(row.unitPrice) : ""}
                       onChange={(v) =>
-                        edit.set(
-                          "lines",
-                          estimate.lines.map((l, i) => (i === index ? { ...l, unitPrice: amountOf(v), isTemp: false } : l)),
-                        )
+                        row.fee
+                          ? edit.set(row.fee, amountOf(v))
+                          : edit.set(
+                              "lines",
+                              estimate.lines.map((l, i) => (i === index ? { ...l, unitPrice: amountOf(v), isTemp: false } : l)),
+                            )
                       }
                     />
                   ) : (
-                    won(line.unitPrice)
-                  )}
-                  {line.isTemp && <span className="block text-[11px] font-bold text-red-700">임의단가</span>}
-                </td>
-                <td className={`${cell} text-right`}>{won(line.qty * line.unitPrice)}</td>
-              </tr>
-            ))}
-            {fees.map(([key, name], index) => (
-              <tr key={key} className={edit && !estimate[key] ? "text-faint" : ""}>
-                <td className={`${cell} text-center`}>{estimate.lines.length + index + 1}</td>
-                <td className={cell}>{name}</td>
-                <td className={cell} />
-                <td className={`${cell} text-right`}>1</td>
-                <td className={`${cell} text-right`}>
-                  {edit ? (
-                    <Inline
-                      label={`${name}(원)`}
-                      className="text-right"
-                      placeholder="0"
-                      value={estimate[key] ? won(estimate[key]) : ""}
-                      onChange={(v) => edit.set(key, amountOf(v))}
-                    />
-                  ) : (
-                    won(estimate[key])
+                    money(row.unitPrice)
                   )}
                 </td>
-                <td className={`${cell} text-right`}>{won(estimate[key])}</td>
+                <td className={`${box} text-right`}>{money(row.supply)}</td>
+                <td className={`${box} text-right`}>{money(row.vat)}</td>
+                <td className={`${box} text-right`}>{money(row.total)}</td>
+                <td className={`${box} text-center text-[11.5px]`}>{row.isTemp && <span className="font-bold text-red-700">임의단가</span>}</td>
               </tr>
             ))}
+            <tr>
+              <td colSpan={8} className={`${box} text-center text-muted`}>
+                이하여백
+              </td>
+            </tr>
+            {Array.from({ length: blanks }, (_, i) => (
+              <tr key={`blank-${i}`} className="h-[30px]">
+                {Array.from({ length: 8 }, (_, c) => (
+                  <td key={c} className={box} />
+                ))}
+              </tr>
+            ))}
+            <tr>
+              <td colSpan={8} className={`${box} py-3 text-center`}>
+                <p className="font-semibold">{template.orderNotice}</p>
+                <p className="mt-2 flex items-center justify-center gap-6">
+                  <strong className="text-[16px]">&quot;위와 같이 발주함&quot;</strong>
+                  <span className="text-faint">서명 또는 직인</span>
+                </p>
+              </td>
+            </tr>
           </tbody>
           <tfoot>
-            {(estimate.vatMode === "none"
-              ? [["합계", totals.total] as const]
-              : ([["공급가액", totals.supply], ["부가세", totals.vat], ["합계", totals.total]] as const)
-            ).map(([label, value], index) => (
-              <tr key={label} className="font-bold">
-                <th scope="row" colSpan={5} className={`${cell} bg-brand-sky-pale text-right`}>
-                  {edit && index === 0 ? (
-                    <span className="flex items-center justify-between gap-2">
-                      <select
-                        aria-label="부가세 방식"
-                        className="rounded border border-line bg-white px-1.5 py-0.5 text-[12.5px] font-normal"
-                        value={estimate.vatMode}
-                        onChange={(e) => edit.set("vatMode", e.target.value as VatMode)}
-                      >
-                        {Object.entries(VAT_LABEL).map(([mode, name]) => (
-                          <option key={mode} value={mode}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                      {label}
-                    </span>
-                  ) : (
-                    label
-                  )}
-                </th>
-                <td className={`${cell} text-right`}>{won(value)}원</td>
-              </tr>
-            ))}
+            <tr className="font-bold">
+              <th scope="row" colSpan={4} className={label}>
+                합계
+              </th>
+              <td className={`${box} text-right`}>{won(totals.supply)}</td>
+              <td className={`${box} text-right`}>{won(totals.vat)}</td>
+              <td className={`${box} text-right`}>{won(totals.total)}</td>
+              <td className={box} />
+            </tr>
           </tfoot>
         </table>
       </div>
 
-      {estimate.lines.some((line) => line.isTemp) && (
-        <p className="mt-3 font-bold text-red-700">
+      {estimate.lines.some((l) => l.isTemp) && (
+        <p className="mt-2 font-bold text-red-700">
           {TEMP_NOTICE}
           {edit && <span className="font-normal"> 단가 칸을 고치면 표시가 사라집니다.</span>}
         </p>
       )}
-      {edit ? (
-        <dl className="mt-3 grid gap-0.5">
-          {info("결제 조건", estimate.paymentTerms, (v) => edit.set("paymentTerms", v))}
-          {info("유효 기간", estimate.validity, (v) => edit.set("validity", v))}
-          <div className="pt-1">
-            <Inline label="안내 문구" multiline placeholder="안내 문구 (선택)" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
+
+      {/* 견적조건과 비고 */}
+      <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 min-[600px]:grid-cols-2 print:grid-cols-2">
+        <section className="min-w-0">
+          <h3 className="mb-1 font-extrabold">◆ 견적조건</h3>
+          {edit ? (
+            <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />
+          ) : (
+            estimate.conditions
+              .split("\n")
+              .filter((l) => l.trim())
+              .map((l, i) => <p key={i}>{l}</p>)
+          )}
+          {conditions.map((l, i) => (
+            <p key={`fixed-${i}`} className={edit ? "text-muted" : ""}>
+              {l}
+            </p>
+          ))}
+        </section>
+        <section className="min-w-0">
+          <h3 className="mb-1 font-extrabold">◆ 비고</h3>
+          {remarks.map((l, i) => (
+            <p key={i} className={`whitespace-pre-wrap ${edit ? "text-muted" : ""}`}>
+              {l}
+            </p>
+          ))}
+          {edit ? (
+            <div className="mt-1">
+              <Inline label="이 견적서의 비고" multiline placeholder="이 견적서에만 적을 비고 (선택) · 'AI로 문구 작성'으로 채울 수 있습니다" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
+            </div>
+          ) : (
+            estimate.remarks
+              .split("\n")
+              .filter((l) => l.trim())
+              .map((l, i) => <p key={`own-${i}`}>{l}</p>)
+          )}
+          <div className="mt-3 text-right text-[12px]">
+            <p>견적 담당자 : {template.manager}</p>
+            <p>견적유효기간 : {template.validity}</p>
           </div>
-        </dl>
-      ) : (
-        <div className="mt-3 space-y-0.5">
-          {estimate.paymentTerms && <p>결제 조건: {estimate.paymentTerms}</p>}
-          {estimate.validity && <p>유효 기간: {estimate.validity}</p>}
-          {estimate.remarks && <p className="whitespace-pre-wrap">{estimate.remarks}</p>}
-        </div>
-      )}
+        </section>
+      </div>
     </article>
   );
 }

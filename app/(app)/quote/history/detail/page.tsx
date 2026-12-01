@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { EstimateEditor } from "../../_components/estimate-editor";
+import { primaryButtonClass } from "../../_components/fields";
 import { SavedProgress } from "../../_components/progress-panel";
 import { buildEstimate } from "../../_lib/estimate";
 import { SOURCE_LABEL, stageOf, type ReceiptRecord } from "../../_lib/history";
@@ -13,8 +14,6 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 const inputClass =
   "w-full min-w-0 rounded-md border border-line bg-white px-2.5 py-1.5 text-ink focus-visible:outline-3 focus-visible:outline-brand-sky";
-const buttonClass =
-  "cursor-pointer rounded-md bg-brand-navy px-4 py-1.5 font-bold text-white hover:bg-brand-navy-hover focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
 
 // 주소는 /quote/history/detail?id=번호 다. [id] 같은 동적 주소는 공용 레이아웃(usePathname)과 맞지 않아 쓰지 않는다.
 export default function ReceiptDetailPage(props: { searchParams: Search }) {
@@ -88,14 +87,15 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
       {/* 견적서가 화면의 중심이다. 넓으면 오른쪽에 결제·메모, 좁으면 견적서 아래에 둔다. */}
       <div className="@container">
+        {/* 제목 줄은 두 칸 위에 걸쳐 두어 견적서와 결제·메모 상자의 윗선을 맞춘다. */}
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[17px] font-extrabold">견적서</h2>
+          <Link href={`/quote/estimate?ids=${r.id}`} className="text-[12.5px] font-bold text-brand-sky">
+            같은 거래처의 다른 접수와 묶어 만들기 →
+          </Link>
+        </div>
         <div className="grid grid-cols-1 items-start gap-4 @min-[1000px]:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="text-[17px] font-extrabold">견적서</h2>
-              <Link href={`/quote/estimate?ids=${r.id}`} className="text-[12.5px] font-bold text-brand-sky">
-                같은 거래처의 다른 접수와 묶어 만들기 →
-              </Link>
-            </div>
             <EstimateEditor
               key={r.id}
               initial={buildEstimate([r], today)}
@@ -104,7 +104,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             />
           </div>
 
-          <div className="min-w-0 @min-[1000px]:sticky @min-[1000px]:top-16">
+          <div className="min-w-0 @min-[1000px]:sticky @min-[1000px]:top-16 [&>section]:mb-0">
             <Section title="결제·메모" note="여기서 고쳐 저장합니다">
               {/* 진행 상태만 바꿨을 때는 적고 있던 칸이 지워지지 않게, 칸의 값으로 다시 그린다. */}
               <form key={JSON.stringify([r.payment_terms, r.special_note, r.memo])} action={updateReceiptAction} className="grid gap-3">
@@ -127,7 +127,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                     {result === "saved" && "수정했습니다."}
                     {result === "failed" && <span className="text-red-700">수정하지 못했습니다.</span>}
                   </p>
-                  <button type="submit" className={buttonClass}>
+                  <button type="submit" className={primaryButtonClass}>
                     수정 저장
                   </button>
                 </div>

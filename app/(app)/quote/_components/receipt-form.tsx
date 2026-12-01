@@ -28,14 +28,12 @@ import {
   type ReceiptInput,
   type UnloadMethod,
 } from "../_lib/receipt";
-import { PROGRESS_CHANGES, type ProgressChange } from "../_lib/progress";
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { Choices, DateField, Field, FloorField, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass } from "./fields";
+import { Choices, DateField, Field, FloorField, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass, secondaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
-import { ProgressChecks } from "./progress-panel";
 
 const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
   "apartmentName",
@@ -158,11 +156,6 @@ export function ReceiptForm({ today }: { today: string }) {
       items: prev.items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
     }));
   };
-
-  function changeProgress(change: ProgressChange) {
-    const { is_quoted, is_ordered } = PROGRESS_CHANGES[change].set;
-    setInput((prev) => ({ ...prev, isQuoted: is_quoted ?? prev.isQuoted, isOrdered: is_ordered ?? prev.isOrdered }));
-  }
 
   /** 단계를 바꾼다. focus 면 그 단계의 첫 칸으로 커서를 옮긴다. */
   function goTo(next: number, focus = true) {
@@ -420,10 +413,6 @@ export function ReceiptForm({ today }: { today: string }) {
     <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,1fr)_360px]">
       <div className="z-[9] mb-4 rounded-xl border border-line bg-white px-4 py-3 shadow-sm min-[721px]:sticky min-[721px]:top-16 @min-[900px]:col-span-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-1.5">
-            <span className="text-[12px] font-semibold text-muted">진행 상태</span>
-            <ProgressChecks isQuoted={input.isQuoted} isOrdered={input.isOrdered} disabled={saving} onChange={changeProgress} />
-          </div>
           {/* 자리가 좁아 견적서가 아래에 있을 때만 보인다. */}
           <button
             type="button"
@@ -465,7 +454,7 @@ export function ReceiptForm({ today }: { today: string }) {
               <Link href={`/quote/history/detail?id=${result.receiptId}`} className={primaryButtonClass}>
                 견적서 보기 →
               </Link>
-              <Link href={`/quote/history?t.no=${encodeURIComponent(result.quoteNo)}`} className={`${primaryButtonClass} !bg-white !text-brand-navy border-2 border-brand-navy hover:!bg-brand-sky-pale`}>
+              <Link href={`/quote/history?t.no=${encodeURIComponent(result.quoteNo)}`} className={secondaryButtonClass}>
                 이력관리에서 보기 →
               </Link>
             </div>
@@ -571,6 +560,9 @@ export function ReceiptForm({ today }: { today: string }) {
             </h2>
 
             <div {...panelProps(0)}>
+              {/* 전화번호 찾기와 아파트명은 넓으면 한 줄에 나란히 둔다. */}
+              <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
+              <div className="min-w-0">
               <PhoneSearch
                 value={phoneQuery}
                 onChange={setPhoneQuery}
@@ -596,9 +588,11 @@ export function ReceiptForm({ today }: { today: string }) {
                   {loadMessage}
                 </p>
               )}
+              </div>
+              {text("apartmentName", "아파트명", { required: true })}
+              </div>
 
               <div className="mt-4 grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
-                {text("apartmentName", "아파트명", { required: true, className: "min-[720px]:col-span-2" })}
                 <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
                 {text("contactName", "담당자")}
                 {text("mobile", "핸드폰", { type: "tel" })}
@@ -797,7 +791,7 @@ export function ReceiptForm({ today }: { today: string }) {
               ) : (
                 // 마지막 단계에서는 다음 대신 저장 버튼을 둔다.
                 <span className="flex flex-wrap justify-end gap-2">
-                  <button type="button" className={`${primaryButtonClass} !bg-white !text-brand-navy border-2 border-brand-navy hover:!bg-brand-sky-pale`} disabled={saving || loading} onClick={() => save(false, true)}>
+                  <button type="button" className={secondaryButtonClass} disabled={saving || loading} onClick={() => save(false, true)}>
                     저장하고 견적서 열기
                   </button>
                   <button type="button" className={primaryButtonClass} disabled={saving || loading} onClick={() => save()}>
@@ -812,7 +806,7 @@ export function ReceiptForm({ today }: { today: string }) {
 
       {/* 접수를 받는 동안 견적서를 옆에서 본다. 자리가 좁으면 입력 칸 아래에 온다. */}
       <aside id="quote-preview" className="min-w-0 scroll-mt-36 @min-[900px]:sticky @min-[900px]:top-[150px]">
-        <EstimatePreview estimate={estimate} onVatMode={setVatMode} sent={input.isQuoted} onSent={() => changeProgress("sent")} />
+        <EstimatePreview estimate={estimate} onVatMode={setVatMode} />
       </aside>
 
       <LeaveDialog open={leaveTo !== null} onSave={() => leave(true)} onDiscard={() => leave(false)} onStay={() => setLeaveTo(null)} />
