@@ -14,8 +14,8 @@ export async function updateReceiptAction(formData: FormData) {
 
   const id = Number(formData.get("id"));
   const text = (name: string) => String(formData.get(name) ?? "").trim().slice(0, 2000) || null;
-  // 돌아갈 주소의 검색 조건만 받는다.
-  const back = new URLSearchParams(String(formData.get("back") ?? ""));
+  // 상세에서 '목록으로' 돌아갈 검색 조건(주소의 ? 뒤)만 받는다.
+  const from = String(formData.get("from") ?? "").slice(0, 4000);
 
   let result = "failed";
   if (Number.isSafeInteger(id) && id > 0) {
@@ -30,9 +30,9 @@ export async function updateReceiptAction(formData: FormData) {
       // 아래에서 실패를 알린다.
     }
   }
-  back.set("id", String(id));
-  back.set("result", result);
-  redirect(`/quote/history?${back}`);
+  const next = new URLSearchParams({ id: String(Number.isSafeInteger(id) && id > 0 ? id : ""), result });
+  if (from) next.set("from", from);
+  redirect(`/quote/history/detail?${next}`);
 }
 
 /** 견적 발송·발주 확정 여부를 반영하고 화면을 새로 그린다. */

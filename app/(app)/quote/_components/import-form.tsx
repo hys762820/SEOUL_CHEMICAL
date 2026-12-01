@@ -98,7 +98,7 @@ export function ImportForm() {
             </ul>
             {state.status === "done" && (
               <Link href="/quote/history" className="mt-3 inline-block font-bold text-brand-sky">
-                접수 이력 보기 →
+                이력관리 보기 →
               </Link>
             )}
           </Panel>

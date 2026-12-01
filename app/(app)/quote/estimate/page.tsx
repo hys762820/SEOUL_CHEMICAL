@@ -41,8 +41,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   const back = (
     <p className="mb-3">
-      <Link href={ids.length ? `/quote/history?id=${ids[0]}` : "/quote/history"} className="text-[12.5px] font-bold text-brand-sky">
-        ← 접수 이력으로
+      <Link href={ids.length ? `/quote/history/detail?id=${ids[0]}` : "/quote/history"} className="text-[12.5px] font-bold text-brand-sky">
+        ← 접수 내역으로
       </Link>
     </p>
   );
@@ -54,7 +54,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         {back}
         <Panel>
           <p className="py-10 text-center text-muted">
-            {failed ? "접수를 불러오지 못했습니다." : "접수 이력에서 접수를 고른 뒤 '견적서 만들기'를 누르세요."}
+            {failed ? "접수를 불러오지 못했습니다." : "이력관리에서 접수를 고르면 견적서가 함께 보입니다."}
           </p>
         </Panel>
       </>

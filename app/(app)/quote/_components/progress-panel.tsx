@@ -12,7 +12,7 @@ type Progress = { isQuoted: boolean; isOrdered: boolean };
 type Look = {
   /** 여러 접수가 함께 보일 때 화면 낭독기에 알려 줄 접수 이름 */
   subject?: string;
-  /** 좁은 표 칸에서는 두 줄로 놓고 이름을 줄인다. */
+  /** 좁은 표 칸에서는 이름을 줄여 한 줄에 놓는다. */
   compact?: boolean;
 };
 
@@ -39,7 +39,7 @@ export function ProgressChecks({
   );
 
   return (
-    <span className={compact ? "inline-flex flex-col items-start text-[12px] leading-[20px]" : "inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]"}>
+    <span className={compact ? "inline-flex items-center gap-x-2 text-[12px] leading-[20px]" : "inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]"}>
       {box("견적 발송", "발송", isQuoted, isOrdered && isQuoted ? "발주 확정을 먼저 해제하세요." : "", "sent", "unsent")}
       {box("발주 확정", "발주", isOrdered, !isQuoted && !isOrdered ? "견적 발송을 먼저 체크하세요." : "", "ordered", "unordered")}
     </span>

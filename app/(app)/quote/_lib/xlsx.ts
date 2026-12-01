@@ -3,9 +3,16 @@
 // 브라우저와 서버 양쪽에서 쓴다.
 
 /** 칸 모양. 순서는 styles.xml 의 cellXfs 순서와 같다. */
-const STYLES = ["plain", "title", "bold", "header", "text", "number", "total", "notice", "tempPrice"] as const;
+const STYLES = ["plain", "title", "bold", "header", "text", "number", "total", "notice", "tempPrice", "date"] as const;
 export type CellStyle = (typeof STYLES)[number];
+/** style 이 "date" 인 칸은 "2026-09-01" 같은 글을 받아 엑셀 날짜로 넣는다. */
 export type Cell = string | number | null | undefined | { value: string | number | null; style: CellStyle };
+
+/** "2026-09-01" → 엑셀 날짜 번호(1899-12-30 부터 센 날수). 읽지 못하면 null */
+function excelDate(value: string): number | null {
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(time) ? time / 86_400_000 + 25_569 : null;
+}
 
 export type Sheet = {
   name: string;
@@ -40,7 +47,8 @@ export function columnName(index: number): string {
 function sheetXml({ rows, widths, merges }: Sheet): string {
   const cell = (value: Cell, column: number, row: number) => {
     const styled = typeof value === "object" && value !== null;
-    const content = styled ? value.value : value;
+    const raw = styled ? value.value : value;
+    const content = styled && value.style === "date" && typeof raw === "string" ? (excelDate(raw) ?? raw) : raw;
     const style = styled ? STYLES.indexOf(value.style) : 0;
     const open = `<c r="${columnName(column)}${row}" s="${style}"`;
     if (typeof content === "number" && Number.isFinite(content)) return `${open}><v>${content}</v></c>`;
@@ -66,7 +74,7 @@ function sheetXml({ rows, widths, merges }: Sheet): string {
 
 const STYLE_XML =
   `${XML}<styleSheet xmlns="${MAIN}">` +
-  '<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0&quot; (임의단가)&quot;"/></numFmts>' +
+  '<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0&quot; (임의단가)&quot;"/><numFmt numFmtId="165" formatCode="yyyy. m. d."/></numFmts>' +
   '<fonts count="4"><font><sz val="10"/><name val="맑은 고딕"/></font>' +
   '<font><b/><sz val="18"/><name val="맑은 고딕"/></font>' +
   '<font><b/><sz val="10"/><name val="맑은 고딕"/></font>' +
@@ -74,7 +82,7 @@ const STYLE_XML =
   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
   '<fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F8"/></patternFill></fill></fills>' +
   '<borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders>' +
-  '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="9">' +
+  '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="10">' +
   '<xf fontId="0" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '<xf fontId="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
   '<xf fontId="2" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
@@ -84,6 +92,7 @@ const STYLE_XML =
   '<xf fontId="2" fillId="2" borderId="1" numFmtId="3" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '<xf fontId="3" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
   '<xf fontId="0" borderId="1" numFmtId="164" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
+  '<xf fontId="0" borderId="1" numFmtId="165" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
   '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {

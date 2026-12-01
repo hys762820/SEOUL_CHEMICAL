@@ -72,7 +72,9 @@ export function EstimateEditor({ initial, ids, unsent }: { initial: Estimate; id
   }
 
   return (
-    <div className="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_340px]">
+    // 놓인 자리의 너비에 맞춰 문서와 설정 칸을 나란히, 또는 위아래로 놓는다. 이력 상세에서는 자리가 좁다.
+    <div className="@container">
+    <div className="grid grid-cols-1 items-start gap-4 @min-[1000px]:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0 rounded-xl border border-line bg-white p-6 max-[720px]:p-4">
         <EstimateDocument estimate={estimate} supplier={supplier} />
       </div>
@@ -184,6 +186,7 @@ export function EstimateEditor({ initial, ids, unsent }: { initial: Estimate; id
           </div>
         </Panel>
       </div>
+    </div>
     </div>
   );
 }

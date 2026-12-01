@@ -37,7 +37,7 @@ const MENU: MenuItem[] = [
     label: "견적·배차",
     sub: [
       { href: "/quote", label: "견적", icon: "doc" },
-      { href: "/quote/history", label: "접수 이력", icon: "clock" },
+      { href: "/quote/history", label: "이력관리", icon: "clock" },
       { href: "/quote/delivery", label: "배차", icon: "truck" },
     ],
   },
