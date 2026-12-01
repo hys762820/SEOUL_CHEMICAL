@@ -3,6 +3,8 @@
 //   현행법령(공포일) 목록  target=law     OC, type=JSON, query, display(최대 100), page, sort
 //   현행법령(시행일) 목록  target=eflaw   … nw (1 연혁, 2 시행예정, 3 현행, 여러 개는 쉼표)  ← 지난 판
 //   행정규칙 목록          target=admrul  … nw (1 현행, 2 연혁)
+//   날짜 범위: 법령 ancYd(공포일자 범위), 행정규칙 prmlYd(발령일자 기간검색), 형식 20250101~20261130
+//   응답의 totalCnt가 100을 넘으면 page를 늘려 끝까지 받는다.
 // 응답(JSON):
 //   법령    {"LawSearch": {"law": [ {법령ID, 법령명한글, 법령구분명, 법령일련번호, 공포일자, 공포번호, 제개정구분명, 시행일자, 소관부처명, 현행연혁코드, …} ]}}
 //   행정규칙 {"AdmRulSearch": {"resultCode":"00", "admrul": {…} 또는 [ … ]}}  ← 결과가 하나면 배열이 아니라 객체로 온다
@@ -12,7 +14,7 @@
 // 응답의 상세 링크(법령상세링크)에는 OC가 들어 있어서 쓰지 않는다.
 
 import { callDataGoKr } from "../data-go-kr/common";
-import type { LawAdapter, LawKind, LawVersion } from "./types";
+import type { HistoryRange, LawAdapter, LawKind, LawVersion } from "./types";
 
 const ENDPOINT = "https://www.law.go.kr/DRF/lawSearch.do";
 const API_NAME = "국가법령정보 API";
@@ -21,7 +23,23 @@ const PAGE_SIZE = "100";
 type Row = Record<string, unknown>;
 
 export function createRealLawAdapter(oc: string): LawAdapter {
+  /** 여러 페이지를 totalCnt만큼(최대 maxPages) 받는다. */
+  async function searchAll(params: Record<string, string>, label: string, maxPages: number): Promise<Row[]> {
+    const out: Row[] = [];
+    for (let page = 1; page <= maxPages; page++) {
+      if (page > 1) await new Promise((r) => setTimeout(r, 300));
+      const { rows, total } = await searchPage({ ...params, page: String(page) }, `${label} p${page}`);
+      out.push(...rows);
+      if (rows.length === 0 || out.length >= total) break;
+    }
+    return out;
+  }
+
   async function search(params: Record<string, string>, label: string): Promise<Row[]> {
+    return (await searchPage(params, label)).rows;
+  }
+
+  async function searchPage(params: Record<string, string>, label: string): Promise<{ rows: Row[]; total: number }> {
     const res = await callDataGoKr({
       endpoint: ENDPOINT,
       keyParam: "OC",
@@ -47,7 +65,8 @@ export function createRealLawAdapter(oc: string): LawAdapter {
       throw new Error(`${API_NAME} 오류 (${res.maskedUrl}): 결과 코드 ${code} ${String(box.resultMsg ?? "")}`);
     }
     const list = box.law ?? box.admrul;
-    return list == null ? [] : Array.isArray(list) ? (list as Row[]) : [list as Row];
+    const rows = list == null ? [] : Array.isArray(list) ? (list as Row[]) : [list as Row];
+    return { rows, total: Number(box.totalCnt ?? rows.length) || rows.length };
   }
 
   return {
@@ -56,13 +75,27 @@ export function createRealLawAdapter(oc: string): LawAdapter {
       const rows = await search({ target: kind, query }, `${kind} ${query}`);
       return rows.map((r) => toVersion(kind, r));
     },
-    async searchHistory(kind: LawKind, query: string): Promise<LawVersion[]> {
+    async searchHistory(kind: LawKind, query: string, range?: HistoryRange): Promise<LawVersion[]> {
+      // 날짜 범위: 법령 ancYd(공포일자 범위), 행정규칙 prmlYd(발령일자 기간) — 형식 20250101~20261130
+      const span =
+        range?.from || range?.to
+          ? `${(range.from ?? "1900-01-01").replaceAll("-", "")}~${(range.to ?? "2999-12-31").replaceAll("-", "")}`
+          : null;
+      const maxPages = range?.maxPages ?? 10;
       const rows =
         kind === "law"
-          ? await search({ target: "eflaw", query, nw: "1,2,3", sort: "ddes" }, `eflaw ${query}`)
+          ? await searchAll(
+              { target: "eflaw", query, nw: "1,2,3", sort: "ddes", ...(span ? { ancYd: span } : {}) },
+              `eflaw ${query}`,
+              maxPages,
+            )
           : [
-              ...(await search({ target: "admrul", query, nw: "1" }, `admrul 현행 ${query}`)),
-              ...(await search({ target: "admrul", query, nw: "2", sort: "ddes" }, `admrul 연혁 ${query}`)),
+              ...(await searchAll({ target: "admrul", query, nw: "1", ...(span ? { prmlYd: span } : {}) }, `admrul 현행 ${query}`, maxPages)),
+              ...(await searchAll(
+                { target: "admrul", query, nw: "2", sort: "ddes", ...(span ? { prmlYd: span } : {}) },
+                `admrul 연혁 ${query}`,
+                maxPages,
+              )),
             ];
       return rows
         .map((r) => toVersion(kind, r))

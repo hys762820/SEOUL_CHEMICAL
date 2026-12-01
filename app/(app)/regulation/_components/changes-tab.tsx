@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
 import { markChangeReviewed } from "../_lib/actions";
-import { isRegulationSource, sortChanges } from "../_lib/screen-data";
+import { isRegulationSource, PAST_HISTORY_FIELD, sortChanges } from "../_lib/screen-data";
 import type { ChangeRow, LastRun } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { FILTER_LABEL, SOURCE_LABEL, seoulDateTime, seoulDay, viewHref } from "./view";
@@ -88,7 +88,17 @@ function ChangeLine({ c, alertsOff }: { c: ChangeRow; alertsOff: boolean }) {
       <span className="w-[120px] shrink-0 font-semibold text-ink" title={c.source === "law" ? (c.nameKo ?? "") : undefined}>
         {c.itemNo != null ? `${c.itemNo}. ${c.nameKo ?? ""}` : c.source === "law" ? (c.nameKo ?? c.key) : c.key}
       </span>
-      <span className="w-[72px] shrink-0 text-muted">{SOURCE_LABEL[c.source] ?? c.source}</span>
+      <span className="w-[72px] shrink-0 text-muted">
+        {SOURCE_LABEL[c.source] ?? c.source}
+        {c.field === PAST_HISTORY_FIELD && (
+          <span
+            className="mt-0.5 block w-fit rounded-full bg-line-soft px-1.5 py-px text-[10.5px] font-semibold whitespace-nowrap text-faint"
+            title="매일 실행에서 찾은 것이 아니라 국가법령정보의 과거 개정 이력을 넣은 줄입니다"
+          >
+            과거 이력
+          </span>
+        )}
+      </span>
       <span
         className={`w-[56px] shrink-0 font-semibold ${
           c.changeType === "추가" ? "text-brand-sky" : c.changeType === "삭제" ? "text-brand-navy" : "text-ink"

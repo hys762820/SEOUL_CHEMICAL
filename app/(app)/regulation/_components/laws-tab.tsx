@@ -4,6 +4,7 @@ import { AppliesBadge } from "./applies-badge";
 import { seoulDateTime } from "./view";
 
 // 관련 법령 탭: 감시 법령 목록(이름, 종류, 최근 공포일·제개정구분, 시행일, 해당 여부, 원문 링크).
+// 법령 이름을 누르면 바뀐 내역의 "과거 이력" 줄(공포일·번호·제개정구분·시행일)을 최신 순으로 펼친다.
 // 시행일이 오늘부터 30일 안이면 "곧 시행", 오늘보다 뒤면 "시행 예정"으로 표시한다. 색은 globals.css 기존 색만.
 
 export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; lastCheckedAt: string | null; today: string }) {
@@ -27,7 +28,7 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ watch, version, url }) => {
+            {rows.map(({ watch, version, url, pastHistory }) => {
               const eff = version?.effectiveOn ?? null;
               const upcoming = eff != null && eff > today;
               const soon = eff != null && eff >= today && eff <= soonLimit;
@@ -35,8 +36,30 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
               return (
                 <tr key={`${watch.kind}|${watch.name}`} className="border-b border-line-soft align-top">
                   <td className={`py-2 pr-3 ${child ? "pl-4 text-muted" : "font-semibold text-ink"}`}>
-                    {watch.name}
-                    <div className="text-[11.5px] font-normal text-faint">{watch.why}</div>
+                    {/* 누르면 2025년 이후 과거 이력(최신 순)을 펼친다 */}
+                    <details className="group" data-law={watch.name}>
+                      <summary className="cursor-pointer list-none">
+                        <span className="mr-1 inline-block text-faint transition-transform group-open:rotate-90">›</span>
+                        {watch.name}
+                        <span className="ml-1.5 text-[11px] font-normal text-faint">
+                          {pastHistory.length ? `과거 이력 ${pastHistory.length}` : ""}
+                        </span>
+                        <div className="text-[11.5px] font-normal text-faint">{watch.why}</div>
+                      </summary>
+                      <div className="mt-1.5 ml-3 border-l-2 border-line pl-3 text-[12px] font-normal text-muted">
+                        {pastHistory.length === 0 ? (
+                          <p className="text-faint">2025년 이후 개정 없음</p>
+                        ) : (
+                          <ul className="space-y-0.5">
+                            {pastHistory.map((p, i) => (
+                              <li key={i} className="tabular-nums">
+                                {p.text}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </details>
                   </td>
                   <td className="py-2 pr-3 whitespace-nowrap text-muted">
                     {watch.kind === "law" ? "법령" : "행정규칙"}

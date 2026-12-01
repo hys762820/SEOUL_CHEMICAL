@@ -3,12 +3,17 @@
 //             이미 시험용 줄이 있으면 넣지 않는다.
 //   --add-law-history  국가법령정보에서 실제 과거 개정(바로 전 판 → 지금 판) 2~3건을 불러와 source='law' 로 넣는다.
 //   --remove  field = '시험용' 인 줄만 지운다. 다른 줄은 건드리지 않는다.
+//   --list-law-past    감시 법령 33건의 2025-01-01 이후 실제 개정 건수·최근 5건만 보여 준다(DB에 쓰지 않음).
+//   --add-law-past     그 개정들을 field = '과거 이력' 으로 넣는다(같은 줄이 있으면 넣지 않음, 150건 넘으면 멈춤).
+//   --remove-law-past  field = '과거 이력' 인 줄만 지운다.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다.
 //
 // 실행 (한 줄, 저장소 폴더에서):
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add-law-history
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove
+//   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add-law-past
+//   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove-law-past
 
 import "./ts-hooks.mjs";
 
@@ -53,13 +58,125 @@ const args = new Set(process.argv.slice(2));
 const add = args.has("--add");
 const addLawHistory = args.has("--add-law-history");
 const remove = args.has("--remove");
-if ([add, addLawHistory, remove].filter(Boolean).length !== 1) {
-  console.error("--add, --add-law-history, --remove 중 하나를 붙여 실행하세요.");
+const listLawPast = args.has("--list-law-past");
+const addLawPast = args.has("--add-law-past");
+const removeLawPast = args.has("--remove-law-past");
+if ([add, addLawHistory, remove, listLawPast, addLawPast, removeLawPast].filter(Boolean).length !== 1) {
+  console.error("--add, --add-law-history, --remove, --list-law-past, --add-law-past, --remove-law-past 중 하나를 붙여 실행하세요.");
   process.exit(2);
 }
 
 const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
 const db = createSupabaseAdminClient();
+
+// ---- 과거 이력 (field = '과거 이력') ----
+// 감시 법령 33건의 실제 개정 이력(PAST_FROM 이후)을 regulation_changes에 넣는다/지운다/보여 준다.
+// detected_at은 그 판의 공포(발령)일자 09:00 서울 시간. 알림 메일은 보내지 않는다. regulation_law_versions는 건드리지 않는다.
+const PAST_FIELD = "과거 이력";
+const PAST_FROM = "2025-01-01";
+const PAST_LIMIT = 150; // 이보다 많으면 넣지 않고 멈춘다(기간을 정해야 함)
+
+if (listLawPast || addLawPast) {
+  const { getLawAdapter } = await import("../_adapters/law-go-kr/index.ts");
+  const { versionText } = await import("./law-check.ts");
+  const { buildPastHistory } = await import("./law-history.ts");
+  const adapter = getLawAdapter();
+  if (adapter.source !== "real") {
+    console.error("REGULATION_LAW_OC가 없어 실제 개정 이력을 불러올 수 없습니다.");
+    process.exit(1);
+  }
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const { perWatch, failures } = await buildPastHistory(adapter, {
+    from: PAST_FROM,
+    to: today,
+    onProgress: (t) => process.stderr.write(`\r${t}`.padEnd(60)),
+  });
+  process.stderr.write("\r" + " ".repeat(60) + "\r");
+
+  const all = perWatch.flatMap((p) => p.revisions);
+  console.log(`== ${PAST_FROM} 이후 개정 (감시 ${perWatch.length + failures.length}건)`);
+  console.log("번호 | 법령 | 종류 | 개정 건수");
+  perWatch.forEach((p, i) => console.log(`${i + 1} | ${p.watch.name} | ${p.watch.kind === "law" ? "법령" : "행정규칙"} | ${p.revisions.length}`));
+  for (const f of failures) console.log(`실패 | ${f.name} | ${f.error}`);
+  console.log(`전체 ${all.length}건 (개정 있는 법령 ${perWatch.filter((p) => p.revisions.length).length}건, 없는 법령 ${perWatch.filter((p) => !p.revisions.length).length}건)`);
+
+  const rows = all
+    .map((r) => ({
+      source: "law",
+      change_type: "값 변경",
+      item_no: null,
+      name_ko: r.after.name,
+      key: r.after.lawKey,
+      field: PAST_FIELD,
+      before_value: r.before ? versionText(r.before, today) : "없음 (제정)",
+      after_value: versionText(r.after, today),
+      applies: r.watch.applies,
+      reviewed: false,
+      detected_at: `${r.after.promulgatedOn}T09:00:00+09:00`,
+    }))
+    .sort((a, b) => b.detected_at.localeCompare(a.detected_at));
+  console.log("\n최근 5건:");
+  for (const r of rows.slice(0, 5)) console.log(`  ${r.detected_at.slice(0, 10)} | ${r.name_ko} | ${r.before_value} → ${r.after_value} | 해당: ${r.applies}`);
+
+  if (listLawPast) process.exit(failures.length ? 1 : 0);
+  if (all.length > PAST_LIMIT) {
+    console.log(`\n전체 ${all.length}건이 ${PAST_LIMIT}건을 넘어서 넣지 않았습니다. 기간을 정해 주세요.`);
+    process.exit(1);
+  }
+
+  // 같은 줄(같은 key + 같은 after_value + field='과거 이력')은 다시 넣지 않는다.
+  const { data: had, error: hadError } = await db.from("regulation_changes").select("key, after_value").eq("field", PAST_FIELD);
+  if (hadError) {
+    console.error(`읽기 실패: ${hadError.message}`);
+    process.exit(1);
+  }
+  const seen = new Set((had ?? []).map((r) => `${r.key}|${r.after_value}`));
+  const toInsert = rows.filter((r) => !seen.has(`${r.key}|${r.after_value}`));
+  console.log(`\n== 넣을 줄 ${toInsert.length}개 (이미 있는 같은 줄 ${rows.length - toInsert.length}개는 뺌, field = '${PAST_FIELD}')`);
+  for (const r of toInsert.slice(0, 5)) {
+    console.log(`  ${r.detected_at} | ${r.name_ko} | key ${r.key} | ${r.before_value} → ${r.after_value} | 해당: ${r.applies}`);
+  }
+  if (toInsert.length > 0) {
+    for (let i = 0; i < toInsert.length; i += 200) {
+      const { error } = await db.from("regulation_changes").insert(toInsert.slice(i, i + 200));
+      if (error) {
+        console.error(`넣기 실패: ${error.message}`);
+        process.exit(1);
+      }
+    }
+  }
+  console.log(`넣었습니다: ${toInsert.length}줄`);
+  const { count } = await db.from("regulation_changes").select("*", { count: "exact", head: true });
+  const { count: pastCount } = await db.from("regulation_changes").select("*", { count: "exact", head: true }).eq("field", PAST_FIELD);
+  console.log(`regulation_changes 전체: ${count}줄 (그중 과거 이력 ${pastCount}줄)`);
+  process.exit(0);
+}
+
+if (removeLawPast) {
+  const { data: rows, error } = await db.from("regulation_changes").select("id").eq("field", PAST_FIELD);
+  if (error) {
+    console.error(`읽기 실패: ${error.message}`);
+    process.exit(1);
+  }
+  console.log(`== 지울 줄 ${rows.length}개 (field = '${PAST_FIELD}' 인 줄만)`);
+  if (rows.length > 0) {
+    const ids = rows.map((r) => r.id);
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error: delError } = await db
+        .from("regulation_changes")
+        .delete()
+        .eq("field", PAST_FIELD)
+        .in("id", ids.slice(i, i + 200));
+      if (delError) {
+        console.error(`지우기 실패: ${delError.message}`);
+        process.exit(1);
+      }
+    }
+  }
+  const { count } = await db.from("regulation_changes").select("*", { count: "exact", head: true });
+  console.log(`지웠습니다: ${rows.length}줄 / regulation_changes 전체: ${count}줄`);
+  process.exit(0);
+}
 
 // --add-law-history: 실제 과거 개정(바로 전 판 → 지금 판)을 국가법령정보에서 불러와 시험용 줄로 넣는다.
 // 바로 전 판: 법령은 현행법령(시행일) 목록 nw=1,2,3(연혁+예정+현행), 행정규칙은 연혁 nw=2 에서

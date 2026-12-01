@@ -21,6 +21,15 @@ export interface LawAdapter {
   readonly source: "sample" | "real";
   /** 현행 목록에서 query로 찾는다(법령은 현행법령(공포일) 목록, 행정규칙은 현행). 이름이 정확히 같은 것을 고르는 일은 부르는 쪽에서 한다. */
   searchCurrent(kind: LawKind, query: string): Promise<LawVersion[]>;
-  /** 지난 판까지(법령: 현행법령(시행일) 목록 nw=1,2,3 / 행정규칙: 연혁 nw=2 + 현행). 공포일자 내림차순. */
-  searchHistory(kind: LawKind, query: string): Promise<LawVersion[]>;
+  /**
+   * 지난 판까지(법령: 현행법령(시행일) 목록 nw=1,2,3 / 행정규칙: 연혁 nw=2 + 현행). 공포일자 내림차순.
+   * range를 주면 공포(발령)일자로 거른다(법령 ancYd, 행정규칙 prmlYd). 여러 페이지면 끝까지 받는다(최대 maxPages).
+   */
+  searchHistory(kind: LawKind, query: string, range?: HistoryRange): Promise<LawVersion[]>;
 }
+
+export type HistoryRange = {
+  from?: string; // YYYY-MM-DD
+  to?: string; // YYYY-MM-DD
+  maxPages?: number; // 기본 10 (페이지당 100줄)
+};

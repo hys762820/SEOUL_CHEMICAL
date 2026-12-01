@@ -273,8 +273,12 @@ async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
   return out;
 }
 
+/** demo-changes.mjs --add-law-past 가 넣는 "과거 이력" 줄의 field 값 */
+export const PAST_HISTORY_FIELD = "과거 이력";
+
 export type LawRowView = {
   watch: LawWatch;
+  pastHistory: { detectedAt: string; text: string }[]; // 과거 이력(최신 순). text = 그 판 "공포 … / 시행 …"
   version: {
     lawKey: string;
     lawType: string;
@@ -290,19 +294,35 @@ export type LawRowView = {
 
 /** 관련 법령 탭: 감시 목록 순서대로 지금 판(regulation_law_versions)과 마지막 확인 시각. */
 export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowView[]; lastCheckedAt: string | null }> {
-  const [versions, runs] = await Promise.all([
+  const [versions, runs, past] = await Promise.all([
     db
       .from("regulation_law_versions")
       .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, ministry, last_seen_at")
       .eq("is_active", true),
     db.from("collection_runs").select("started_at").eq("source", "regulation-law").order("started_at", { ascending: false }).limit(1),
+    db
+      .from("regulation_changes")
+      .select("name_ko, detected_at, after_value")
+      .eq("source", "law")
+      .eq("field", PAST_HISTORY_FIELD)
+      .order("detected_at", { ascending: false })
+      .limit(1000),
   ]);
   if (versions.error) throw new Error(`법령 판 읽기 실패: ${versions.error.message}`);
+  if (past.error) throw new Error(`과거 이력 읽기 실패: ${past.error.message}`);
   const byName = new Map((versions.data ?? []).map((r) => [`${r.kind}|${r.name}`, r]));
+  // 과거 이력은 법령 이름으로 묶는다(법령ID는 법률·시행령마다 다르고, 이름이 감시 목록과 같다).
+  const pastByName = new Map<string, { detectedAt: string; text: string }[]>();
+  for (const p of past.data ?? []) {
+    const list = pastByName.get(String(p.name_ko)) ?? [];
+    list.push({ detectedAt: String(p.detected_at), text: String(p.after_value ?? "") });
+    pastByName.set(String(p.name_ko), list);
+  }
   const rows = LAW_WATCH.map((w) => {
     const r = byName.get(`${w.kind}|${w.name}`);
     return {
       watch: w,
+      pastHistory: pastByName.get(w.name) ?? [],
       version: r
         ? {
             lawKey: String(r.law_key),

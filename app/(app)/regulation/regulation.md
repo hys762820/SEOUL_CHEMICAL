@@ -14,7 +14,7 @@
 - 요약 카드 4개(바뀐 규제, 바뀐 법령, 확인 필요, 조회 실패). 누르면 `?filter=regulation|law|check|failed`. 알림 꺼진 품목은 숫자에서 뺀다
 - `?tab=changes`(기본) 바뀐 내역: 확인 안 한 것 → 해당 여부 순(항상 → 확인 필요 → 용도에 따라 → 해당 없음) → 최신 순. [확인했음]으로 `reviewed = true`. `&reviewed=hide`면 확인한 줄 숨김. 알림 꺼진 품목은 "알림 꺼짐" 표시
 - `?tab=items` 품목별 현재 규제: 28종, 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색
-- `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 해당 여부, 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정"
+- `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 해당 여부, 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정". 법령 이름을 누르면 과거 이력을 펼친다
 - `?tab=recipients` 알림 받는 사람: 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
 - 맨 아래(모든 탭): 출처(관세청, 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터)와 "참고용이며 법적 효력이 없습니다" 안내
 
@@ -76,6 +76,7 @@
 | `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
 | `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 세관장확인물품 고시 1 = 33건, 해당 여부 |
 | `law-check.ts` | 법령 개정 확인: 현행 판 조회 → `regulation_law_versions`와 비교 → 바뀌면 `regulation_changes`(source = 'law') |
+| `law-history.ts` | 감시 법령의 과거 개정 이력 만들기(`demo-changes.mjs --add-law-past`가 씀) |
 | `*.mjs` | 터미널 실행 파일. `ts-hooks.mjs`는 실행 파일이 TS 파일을 읽게 하는 설정 |
 
 실행 명령어 (저장소 폴더에서, 결과 파일은 저장소 밖 `../regulation-output/`에 저장)
@@ -151,6 +152,35 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   before/after "공포 YYYY-MM-DD 제N호 (일부개정) / 시행 YYYY-MM-DD"(행정규칙은 "발령"), 시행일이 오늘보다 뒤면 "(시행 예정)". 처음(표가 비어 있을 때)은 기준 저장만.
   조회 실패·못 찾은 법령은 판단하지 않는다. 감시 목록에서 빠진 법령은 `is_active = false`만.
 - 알림 메일: "■ 바뀐 법령" 묶음. 알림 끈 품목 규칙과는 상관없다.
+
+### 과거 이력 (화면 확인용)
+
+감시 법령 33건의 2025-01-01 이후 실제 개정을 바뀐 내역에 `field = '과거 이력'`으로 넣는다(2026-11-30 기준 135건).
+
+- 지난 판: 법령 `target=eflaw&nw=1,2,3&ancYd=20250101~오늘`, 행정규칙 `target=admrul&nw=1·2&prmlYd=…` (여러 페이지면 끝까지).
+  공포(발령)일자 오름차순으로 놓고 "바로 앞 판 → 그 판"을 한 건으로 본다. 맨 앞 판의 바로 앞 판은 2024-12-31 이전 판 중 가장 늦은 것.
+  같은 판(일련번호)이 시행일만 다르게 여러 줄이면 한 번만, 시행일은 오늘까지 시행된 날 중 가장 늦은 날(현행법령 목록과 같게).
+- 넣는 줄: source = 'law', 값 변경, item_no 없음, key = 법령ID, before/after는 "법령 개정 확인" 형식, applies는 law-watch.ts,
+  reviewed = false, detected_at = 그 판 공포(발령)일자 09:00(서울). 알림 메일은 보내지 않고 `regulation_law_versions`는 건드리지 않는다.
+- 화면: 바뀐 내역의 출처 칸 아래 "과거 이력" 표시. [확인했음]과 "바뀐 법령" 카드 건수는 다른 줄과 같다.
+  [관련 법령] 탭에서 법령 이름을 누르면 과거 이력(최신 순)을 펼친다. 없으면 "2025년 이후 개정 없음".
+
+```
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --list-law-past
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add-law-past
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove-law-past
+```
+
+- `--list-law-past`: 법령별 건수·전체·최근 5건만 보여 준다(DB에 쓰지 않음).
+- `--add-law-past`: 넣는다. 같은 줄(같은 key + 같은 after_value)이 있으면 넣지 않아서 두 번 돌려도 같다. 150건이 넘으면 넣지 않고 멈춘다.
+- `--remove-law-past`: `field = '과거 이력'`인 줄만 지운다.
+
+### 조사 메모 (2026-11-30, 코드·DB 작업 없음)
+
+- 세관장확인 고시 별표: 행정규칙 본문 조회(`lawService.do?target=admrul&ID=<일련번호>&type=JSON`)의 `별표`·`첨부파일`에 판별 파일 링크가 온다(링크에 OC 없음).
+  "HSK 10단위로 연계되는 물품의 수입요건" 표는 판마다 **xlsx 첨부**(개정전문)가 있어 패키지 없이 읽을 수 있다(zip + node:zlib).
+  2026-07-16(제2026-46호)부터 별표 2의2로 나뉘었고, 그 전 판은 별표 2 나.(2)/(3) 안에 있다. 별표 파일 자체는 hwpx·pdf.
+- HS부호 CSV(hs_2026.csv): 지금 유효한 코드만 들어 있다(적용종료일자가 모두 2026-12-31). 과거 판으로 바뀐 코드를 찾을 수 없다.
 
 ## 폴더 밖
 
