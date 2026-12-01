@@ -44,16 +44,16 @@ const won = (value: number | null) => (value === null ? "" : value.toLocaleStrin
 const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
 /** 넓을 때 쓰는 표의 열. 너비를 적지 않은 아파트명이 남는 자리를 쓴다. */
 const LAYOUT: Record<ColumnKey, { width: string; align: keyof typeof ALIGN }> = {
-  no: { width: "w-[90px]", align: "left" },
-  date: { width: "w-[92px]", align: "left" },
+  no: { width: "w-[84px]", align: "left" },
+  date: { width: "w-[86px]", align: "left" },
   name: { width: "", align: "left" },
-  product: { width: "w-[124px]", align: "left" },
+  product: { width: "w-[116px]", align: "left" },
   spec: { width: "w-[62px]", align: "center" },
   qty: { width: "w-[60px]", align: "right" },
-  price: { width: "w-[108px]", align: "right" },
+  price: { width: "w-[110px]", align: "right" },
   amount: { width: "w-[80px]", align: "right" },
-  status: { width: "w-[100px]", align: "center" },
-  payment: { width: "w-[84px]", align: "left" },
+  status: { width: "w-[124px]", align: "center" },
+  payment: { width: "w-[74px]", align: "left" },
   contact: { width: "w-[70px]", align: "center" },
 };
 
@@ -114,7 +114,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
         <PageHead title="이력관리" note={`검색 결과 ${found.length.toLocaleString("ko-KR")}건 · 줄을 누르면 접수 내역과 견적서`} />
         <div className="ml-auto flex gap-2">
           <Link href="/quote/import" className={outlineButtonClass}>
@@ -155,7 +155,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             <tbody>
               {rows.map((r) => (
                 // 줄 어디를 눌러도 상세로 간다. 진행 상태 체크는 그 위에 따로 눌린다.
-                <tr key={r.id} className="relative h-[42px] border-b border-line-soft bg-white align-middle hover:bg-brand-sky-pale">
+                <tr key={r.id} className="relative h-[40px] border-b border-line-soft bg-white align-middle hover:bg-brand-sky-pale">
                   <td className="px-1.5 py-1 font-bold break-all text-brand-navy">{r.quote_no}</td>
                   <td className="px-1.5 py-1">
                     {r.receipt_date}
@@ -164,12 +164,11 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                   <td className="px-1.5 py-1">
                     <Link
                       href={detailHref(r.id)}
-                      title={r.apartment_name}
+                      title={[r.apartment_name, r.sido, r.sigungu].filter(Boolean).join(" · ")}
                       className="block truncate font-bold text-brand-navy after:absolute after:inset-0 after:content-[''] focus-visible:outline-3 focus-visible:outline-brand-sky"
                     >
                       {r.apartment_name}
                     </Link>
-                    <span className="block truncate text-[11.5px] text-faint">{[r.sido, r.sigungu].filter(Boolean).join(" ")}</span>
                   </td>
                   <Lines record={r} value={(i) => <span title={i.product_name}>{i.product_name}</span>} />
                   <Lines record={r} value={specLabel} align="center" />
@@ -180,7 +179,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                     <SavedProgress compact receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
                   </td>
                   <td className="px-1.5 py-1" title={r.payment_terms ?? ""}>
-                    <span className="line-clamp-2 break-words break-keep">{r.payment_terms ?? "-"}</span>
+                    <span className="block truncate">{r.payment_terms ?? "-"}</span>
                   </td>
                   <td className="truncate px-1.5 py-1 text-center" title={r.contact_name ?? ""}>
                     {r.contact_name ?? "-"}
@@ -324,7 +323,7 @@ function LongWait({ record, today, inline = false }: { record: ReceiptRecord; to
   if (days === null || days < LONG_WAIT_DAYS) return null;
   return (
     <span
-      title={`견적 발송 후 발주를 기다리는 접수입니다. 접수일부터 ${days}일 지났습니다.`}
+      title={`견적서 발송 후 발주를 기다리는 접수입니다. 접수일부터 ${days}일 지났습니다.`}
       className={`${inline ? "ml-1 inline-block" : "block w-fit"} rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-[11px] leading-[16px] font-bold whitespace-nowrap text-[#7a5200]`}
     >
       {days}일 지남

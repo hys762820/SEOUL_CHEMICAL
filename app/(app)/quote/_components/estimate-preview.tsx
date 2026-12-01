@@ -8,7 +8,7 @@ import { VAT_LABEL, estimateRows, estimateTotals, type Estimate, type VatMode } 
 import { AskSent, downloadEstimate, usePrintEstimate, useSupplier, won } from "./estimate-output";
 import { buttonClass, inputClass } from "./fields";
 
-/** sent: 위쪽 줄의 '견적 발송'이 체크돼 있는지. onSent: 그 칸을 체크한다(접수와 함께 저장). */
+/** sent: 위쪽 줄의 '견적서 발송'이 체크돼 있는지. onSent: 그 칸을 체크한다(접수와 함께 저장). */
 export function EstimatePreview({
   estimate,
   onVatMode,
@@ -53,7 +53,7 @@ export function EstimatePreview({
       {asking && !sent && (
         <div className="mt-3">
           <AskSent
-            detail="보냈다면 위쪽 진행 상태의 '견적 발송'에 체크합니다. 작성 완료를 누를 때 접수와 함께 저장됩니다."
+            detail="보냈다면 위쪽 진행 상태의 '견적서 발송'에 체크합니다. 작성 완료를 누를 때 접수와 함께 저장됩니다."
             onYes={() => {
               onSent();
               setAsking(false);
@@ -65,7 +65,7 @@ export function EstimatePreview({
       )}
       {checked && sent && (
         <p aria-live="polite" className="mt-2 text-[12.5px] font-semibold text-brand-navy">
-          &lsquo;견적 발송&rsquo;에 체크했습니다. 작성 완료를 눌러야 저장됩니다.
+          &lsquo;견적서 발송&rsquo;에 체크했습니다. 작성 완료를 눌러야 저장됩니다.
         </p>
       )}
 

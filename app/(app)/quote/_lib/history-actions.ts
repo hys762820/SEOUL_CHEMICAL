@@ -35,7 +35,7 @@ export async function updateReceiptAction(formData: FormData) {
   redirect(`/quote/history/detail?${next}`);
 }
 
-/** 견적 발송·발주 확정 여부를 반영하고 화면을 새로 그린다. */
+/** 견적서 발송·발주 확정 여부를 반영하고 화면을 새로 그린다. */
 export async function changeProgressAction(
   id: number,
   change: ProgressChange,
@@ -52,10 +52,10 @@ export async function changeProgressAction(
     return { ok: false, message: "진행 상태를 저장하지 못했습니다." };
   }
   refresh();
-  return changed ? { ok: true } : { ok: false, message: "그 사이에 상태가 바뀌었습니다. 지금 상태를 확인하세요." };
+  return changed ? { ok: true } : { ok: false, message: "접수를 찾지 못했습니다. 목록을 새로 고쳐 보세요." };
 }
 
-/** 견적서를 내보낸 뒤, 그 견적서에 담긴 접수를 한꺼번에 '견적 발송'으로 기록한다. 이미 발송한 접수는 그대로 둔다. */
+/** 견적서를 내보낸 뒤, 그 견적서에 담긴 접수를 한꺼번에 '견적서 발송'으로 기록한다. 이미 발송한 접수는 그대로 둔다. */
 export async function markQuotedAction(ids: number[]): Promise<{ ok: true } | { ok: false; message: string }> {
   await requireAllowedUser();
 

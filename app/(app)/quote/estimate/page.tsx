@@ -68,11 +68,22 @@ async function Screen({ searchParams }: { searchParams: Search }) {
     <>
       <PageHead title="견적서" note="접수 내역으로 작성" />
       {back}
-      {others.length > 1 && (
-        <div>
-          <Panel>
-            <form key={key} action="/quote/estimate">
-              <p className="mb-2 font-extrabold">같은 거래처의 접수를 한 견적서에 담기</p>
+      {/* 진행 상태와 함께 담을 접수는 한 상자에 작게 둔다. 견적서가 화면의 중심이다. */}
+      <div className="mb-3 rounded-xl border border-line bg-white px-4 py-3">
+        <ul className="space-y-1">
+          {receipts.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <strong className="w-28 text-[13px] text-brand-navy">{r.quote_no}</strong>
+              <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+            </li>
+          ))}
+        </ul>
+        {others.length > 1 && (
+          <details className="mt-2 border-t border-line-soft pt-2">
+            <summary className="cursor-pointer text-[12.5px] font-bold text-brand-sky">
+              같은 거래처의 접수 {others.length}건 중에서 함께 담을 접수 고르기
+            </summary>
+            <form key={key} action="/quote/estimate" className="mt-2">
               <div className="grid max-h-44 grid-cols-1 gap-1 overflow-y-auto min-[900px]:grid-cols-2">
                 {others.map((r) => (
                   <label key={r.id} className="flex min-w-0 items-center gap-2 text-[12.5px]">
@@ -87,23 +98,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                 고른 접수로 다시 만들기
               </button>
             </form>
-          </Panel>
-        </div>
-      )}
-      <div className="mb-4">
-        <Panel>
-          <p className="mb-2 font-extrabold">
-            진행 상태 <span className="text-[12.5px] font-normal text-faint">견적서를 PDF·엑셀로 저장하면 발송 기록을 묻습니다. 여기서 직접 체크해도 됩니다. 팩스·이메일은 보내지 않습니다.</span>
-          </p>
-          <ul className="space-y-1">
-            {receipts.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <strong className="w-28 text-[13px] text-brand-navy">{r.quote_no}</strong>
-                <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
-              </li>
-            ))}
-          </ul>
-        </Panel>
+          </details>
+        )}
       </div>
       {/* 고른 접수가 바뀌면 처음부터 다시 만든다. */}
       <EstimateEditor

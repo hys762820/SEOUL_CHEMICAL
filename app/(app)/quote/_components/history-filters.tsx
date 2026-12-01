@@ -20,6 +20,13 @@ export function historyHref(filters: Filters, size: number): string {
   return query.size ? `/quote/history?${query}` : "/quote/history";
 }
 
+/** 단계마다 다른 색. 흰 바탕에 위쪽 띠와 글자색으로만 구분한다. */
+const STAGE_TONE = {
+  toQuote: { border: "border-t-[#e0a100]", active: "border-[#e0a100] bg-[#fffaf0]", text: "text-[#8a5a00]", badge: "bg-[#c88a00]" },
+  toOrder: { border: "border-t-brand-sky", active: "border-brand-sky bg-brand-sky-pale", text: "text-[#0b6f9f]", badge: "bg-brand-sky" },
+  ordered: { border: "border-t-[#2e9d5b]", active: "border-[#2e9d5b] bg-[#f1fbf4]", text: "text-[#1f7a43]", badge: "bg-[#2e9d5b]" },
+} as const;
+
 export function HistoryFilters({ filters, counts, size }: { filters: Filters; counts: StageCounts; size: number }) {
   const router = useRouter();
   const [values, setValues] = useState(filters);
@@ -69,25 +76,21 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
   const empty = historyHref(values, size) === historyHref({ columns: {} }, size);
 
   return (
-    <form
-      role="search"
-      aria-busy={pending}
-      className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        search(values);
-      }}
-    >
-      <div role="group" aria-label="진행 단계" className="flex flex-wrap gap-2">
+    <>
+      {/* 진행 단계 카드. 이 화면에서 가장 먼저 보는 숫자라 크게 둔다. 누르면 그 단계만, 다시 누르면 전체를 본다. */}
+      <div role="group" aria-label="진행 단계" className="mb-3 grid grid-cols-1 gap-3 min-[560px]:grid-cols-3">
         {STAGES.map((stage) => {
           const active = !status?.text && status?.only?.length === 1 && status.only[0] === stage.label;
+          const tone = STAGE_TONE[stage.key];
           return (
             <button
               key={stage.key}
               type="button"
               aria-pressed={active}
-              title={active ? "다시 누르면 모든 단계를 봅니다" : stage.note}
-              className={`${controlClass} flex flex-[1_1_auto] cursor-pointer items-center justify-center gap-1.5 px-3 font-semibold whitespace-nowrap ${stateClass(active)}`}
+              title={active ? "다시 누르면 모든 단계를 봅니다" : `${stage.note}만 봅니다`}
+              className={`flex cursor-pointer flex-col items-start rounded-xl border-2 border-t-[6px] bg-white px-4 py-2.5 text-left transition-shadow hover:shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${tone.border} ${
+                active ? `${tone.active} shadow-md` : "border-x-line border-b-line"
+              }`}
               onClick={() => {
                 const columns = { ...values.columns };
                 if (active) delete columns.status;
@@ -95,17 +98,38 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
                 change({ ...values, columns });
               }}
             >
-              {stage.label}
-              <span className="tabular-nums">{counts[stage.key].toLocaleString("ko-KR")}</span>
+              <span className="flex w-full items-center justify-between gap-3">
+                <span className="min-w-0">
+                  <span className={`flex items-center gap-1.5 text-[16px] font-extrabold ${tone.text}`}>
+                    {stage.label}
+                    {active && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-white ${tone.badge}`}>보는 중</span>}
+                  </span>
+                  <span className="mt-0.5 block text-[12px] text-muted">{stage.note}</span>
+                </span>
+                <span className="flex-none text-[34px] leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+                  {counts[stage.key].toLocaleString("ko-KR")}
+                  <span className="ml-0.5 text-[14px] font-bold text-muted">건</span>
+                </span>
+              </span>
               {stage.key === "toOrder" && counts.longWait > 0 && (
-                <span className="rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-[11px] leading-[16px] font-bold text-[#7a5200]">
-                  {LONG_WAIT_DAYS}일+ {counts.longWait.toLocaleString("ko-KR")}
+                <span className="mt-1 rounded border border-[#e0a100] bg-[#fff7e0] px-1.5 text-[11.5px] leading-[18px] font-bold text-[#7a5200]">
+                  {LONG_WAIT_DAYS}일 넘게 기다리는 접수 {counts.longWait.toLocaleString("ko-KR")}건
                 </span>
               )}
             </button>
           );
         })}
       </div>
+
+    <form
+      role="search"
+      aria-busy={pending}
+      className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        search(values);
+      }}
+    >
       <input
         type="search"
         aria-label="통합 검색"
@@ -141,5 +165,6 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
         {pending ? "검색 중" : "초기화"}
       </button>
     </form>
+    </>
   );
 }

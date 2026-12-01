@@ -1,7 +1,8 @@
 "use client";
 
-// 작성하다가 다른 화면으로 가려 할 때 임시저장할지 묻는다.
+// 작성하다가 다른 화면으로 가려 할 때 임시저장할지 묻는다. 작성 완료 뒤 안내 창도 여기 둔다.
 
+import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { buttonClass, primaryButtonClass } from "./fields";
 
@@ -88,6 +89,49 @@ export function LeaveDialog({
         </button>
         <button type="button" className={buttonClass} onClick={onStay}>
           계속 작성
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
+/** 작성 완료 뒤에 뜨는 창. 다음에 할 일(견적서 보기)을 크게 보여 준다. */
+export function SavedDialog({ saved, onClose }: { saved: { quoteNo: string; receiptId: number } | null; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (saved && !element.open) element.showModal();
+    if (!saved && element.open) element.close();
+  }, [saved]);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="quote-saved-title"
+      className="m-auto w-[min(420px,calc(100vw-32px))] rounded-xl border border-line bg-white p-6 text-ink backdrop:bg-black/30"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <h2 id="quote-saved-title" className="text-[19px] font-extrabold">
+        접수를 저장했습니다
+      </h2>
+      {saved && (
+        <p className="mt-1 text-muted">
+          견적번호 <strong className="text-[16px] text-brand-navy">{saved.quoteNo}</strong>
+        </p>
+      )}
+      <div className="mt-5 grid gap-2">
+        {saved && (
+          <Link href={`/quote/history/detail?id=${saved.receiptId}`} className={`${primaryButtonClass} py-3 text-center text-[15px]`}>
+            견적서 보기 →
+          </Link>
+        )}
+        <button type="button" className={buttonClass} onClick={onClose}>
+          새 접수 받기
         </button>
       </div>
     </dialog>

@@ -190,3 +190,71 @@ export function DateField({
     </div>
   );
 }
+
+/** "지상 2곳", "지상 5곳 이상", "지하" 같은 글을 나눈다. 모르는 글이면 kind 가 비어 있다. */
+export function readFloor(value: string): { kind: "지상" | "지하" | ""; count: string; more: boolean } {
+  const found = /^\s*(지상|지하)\s*(\d+)?\s*곳?\s*(이상)?\s*$/.exec(value);
+  if (!found) return { kind: "", count: "", more: false };
+  return { kind: found[1] as "지상" | "지하", count: found[2] ?? "", more: Boolean(found[3]) };
+}
+
+function writeFloor(kind: string, count: string, more: boolean): string {
+  if (!kind) return "";
+  return count ? `${kind} ${count}곳${more ? " 이상" : ""}` : kind;
+}
+
+/** 지상/지하를 먼저 고르고, 몇 곳인지 고르거나 적는다. 저장 값은 원본 파일과 같은 "지상 2곳" 모양이다. */
+export function FloorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const floor = readFloor(value);
+  // 원본 파일에서 읽지 못한 글은 그대로 보여 주고, 새로 고르면 바뀐다.
+  const unknown = value.trim() !== "" && !floor.kind;
+  const quick = ["1", "2", "3", "4"];
+  const countButton = (count: string, more: boolean, label: string) => {
+    const pressed = floor.count === count && floor.more === more;
+    return (
+      <button
+        key={label}
+        type="button"
+        aria-pressed={pressed}
+        className={`h-9 min-w-11 cursor-pointer rounded-lg border px-2.5 text-[13px] font-bold focus-visible:outline-3 focus-visible:outline-brand-sky ${
+          pressed ? "border-brand-navy bg-brand-navy text-white" : "border-transparent bg-[#f1f3f7] text-ink hover:bg-brand-sky-pale"
+        }`}
+        onClick={() => onChange(writeFloor(floor.kind, pressed ? "" : count, pressed ? false : more))}
+      >
+        {label}
+      </button>
+    );
+  };
+
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1 text-[12.5px] font-semibold text-muted">지상/지하</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {(["지상", "지하"] as const).map((kind) => (
+          <Toggle key={kind} pressed={floor.kind === kind} onClick={() => onChange(floor.kind === kind ? "" : writeFloor(kind, floor.count, floor.more))}>
+            {kind}
+          </Toggle>
+        ))}
+      </div>
+      {unknown && <p className="mt-1 text-[12px] text-[#7a5200]">원본 값: {value}</p>}
+      {floor.kind && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-line-soft px-3 py-2">
+          <span className="text-[12.5px] font-semibold text-muted">{floor.kind} 몇 곳</span>
+          {quick.map((count) => countButton(count, false, `${count}곳`))}
+          {countButton("5", true, "5곳 이상")}
+          <label className="flex items-center gap-1 text-[12.5px] text-muted">
+            직접
+            <input
+              inputMode="numeric"
+              aria-label={`${floor.kind} 곳 수 직접 입력`}
+              className="h-9 w-16 rounded-lg border border-transparent bg-[#f1f3f7] px-2 text-right text-ink focus-visible:border-brand-sky focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-brand-sky"
+              value={floor.count}
+              onChange={(e) => onChange(writeFloor(floor.kind, e.target.value.replace(/\D/g, "").slice(0, 3), false))}
+            />
+            곳
+          </label>
+        </div>
+      )}
+    </fieldset>
+  );
+}

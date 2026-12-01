@@ -72,10 +72,9 @@ export function updateReceiptNotes(
   return patchReceipt(id, notes);
 }
 
-/** 순서에 맞지 않으면(예: 발송 전 발주 확정) 아무것도 바꾸지 않고 false */
+/** 진행 상태를 바꾼다. 없는 접수면 false */
 export function changeProgress(id: number, change: ProgressChange): Promise<boolean> {
-  const { column, value, require } = PROGRESS_CHANGES[change];
-  return patchReceipt(id, { [column]: value }, require);
+  return patchReceipt(id, PROGRESS_CHANGES[change].set);
 }
 
 export type ImportCounts = {

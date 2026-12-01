@@ -13,18 +13,15 @@ import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
 import { DRAFT_KEY, hasContent, parseDrafts, removeDraft, saveDraft, upgradeItem, type Draft, type DraftData } from "../_lib/draft";
 import { estimateFromInput, estimateTotals, lineFromInput, type VatMode } from "../_lib/estimate";
-import { parseDateInput, phoneDigits, withCommas } from "../_lib/format";
+import { phoneDigits, withCommas } from "../_lib/format";
 import {
   EMPTY_ITEM,
-  FLOOR_OPTIONS,
   PAYMENT_SUGGESTIONS,
   PRODUCTS,
   SPECS,
   UNLOAD_METHODS,
   emptyReceipt,
-  itemProductName,
   itemSpecKg,
-  itemSpecText,
   type CustomerFields,
   type FieldErrors,
   type ItemInput,
@@ -35,8 +32,8 @@ import { PROGRESS_CHANGES, type ProgressChange } from "../_lib/progress";
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { Choices, DateField, Field, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass } from "./fields";
-import { LeaveDialog, useLeaveGuard } from "./leave-guard";
+import { Choices, DateField, Field, FloorField, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass } from "./fields";
+import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
 import { ProgressChecks } from "./progress-panel";
 
@@ -163,8 +160,8 @@ export function ReceiptForm({ today }: { today: string }) {
   };
 
   function changeProgress(change: ProgressChange) {
-    const { column, value } = PROGRESS_CHANGES[change];
-    set(column === "is_quoted" ? "isQuoted" : "isOrdered", value);
+    const { is_quoted, is_ordered } = PROGRESS_CHANGES[change].set;
+    setInput((prev) => ({ ...prev, isQuoted: is_quoted ?? prev.isQuoted, isOrdered: is_ordered ?? prev.isOrdered }));
   }
 
   /** 단계를 바꾼다. focus 면 그 단계의 첫 칸으로 커서를 옮긴다. */
@@ -309,8 +306,14 @@ export function ReceiptForm({ today }: { today: string }) {
     router.push(href);
   }
 
-  function save(allowDuplicate = false) {
+  /** 저장한 접수를 알리는 팝업 */
+  const [savedOpen, setSavedOpen] = useState(false);
+  /** 저장한 뒤 곧바로 견적서를 열지 */
+  const openEstimate = useRef(false);
+
+  function save(allowDuplicate = false, thenEstimate = false) {
     if (saving || loading) return;
+    openEstimate.current = thenEstimate;
     startSaving(async () => {
       let saved: SaveResult;
       try {
@@ -326,6 +329,11 @@ export function ReceiptForm({ today }: { today: string }) {
       if (saved.status === "saved") {
         if (draftId.current) removeDraft(draftId.current);
         reset();
+        if (openEstimate.current) {
+          router.push(`/quote/history/detail?id=${saved.receiptId}`);
+          return;
+        }
+        setSavedOpen(true);
       }
       const found = saved.status === "invalid" ? saved.errors : {};
       setErrors(found);
@@ -380,16 +388,6 @@ export function ReceiptForm({ today }: { today: string }) {
     setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => !key.startsWith("items"))));
   }
 
-  // 빠진 필수 항목
-  const missing: [string, number][] = [];
-  if (!parseDateInput(input.receiptDate)) missing.push(["접수일", 0]);
-  if (!input.apartmentName.trim()) missing.push(["아파트명", 0]);
-  if (!input.addressDetail.trim()) missing.push(["상세주소", 0]);
-  if (!selected && ![input.mobile, input.officePhone, input.fax].some((v) => v.trim())) missing.push(["전화번호 1개", 0]);
-  if (input.items.some((i) => !itemProductName(i))) missing.push(["품목", 1]);
-  if (input.items.some((i) => !itemSpecText(i))) missing.push(["규격", 1]);
-  if (input.items.some((i) => !(numberOf(i.qty) > 0))) missing.push(["주문수량", 1]);
-
   const text = (key: keyof CustomerFields, label: string, options: { required?: boolean; type?: string; className?: string } = {}) => (
     <Field label={label} required={options.required} error={errors[key]} className={options.className}>
       <input
@@ -418,30 +416,23 @@ export function ReceiptForm({ today }: { today: string }) {
   });
 
   return (
-    <div className="grid grid-cols-1 items-start gap-x-4 min-[1200px]:grid-cols-[minmax(0,1fr)_420px]">
-      <div className="z-[9] mb-4 rounded-xl border border-line bg-white px-4 py-3 shadow-sm min-[721px]:sticky min-[721px]:top-16 min-[1200px]:col-span-2">
+    <div className="@container">
+    <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="z-[9] mb-4 rounded-xl border border-line bg-white px-4 py-3 shadow-sm min-[721px]:sticky min-[721px]:top-16 @min-[900px]:col-span-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[12.5px]">
-            {missing.length === 0 ? (
-              <strong className="text-brand-sky">필수 항목을 모두 입력했습니다.</strong>
-            ) : (
-              <>
-                <strong className="mr-1 text-[#0b6f9f]">
-                  남은 필수 항목<span className="text-red-600">*</span>
-                </strong>
-                {missing.map(([name, at]) => (
-                  <button key={name} type="button" className="cursor-pointer rounded-md bg-[#eef8fd] px-2 py-1 text-[12px] font-bold text-[#0b6f9f]" onClick={() => goTo(at)}>
-                    {name}
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line px-3 py-1.5">
             <span className="text-[12px] font-semibold text-muted">진행 상태</span>
             <ProgressChecks isQuoted={input.isQuoted} isOrdered={input.isOrdered} disabled={saving} onChange={changeProgress} />
           </div>
-          <p className="text-[13px] text-muted">
+          {/* 자리가 좁아 견적서가 아래에 있을 때만 보인다. */}
+          <button
+            type="button"
+            className={`${buttonClass} @min-[900px]:hidden`}
+            onClick={() => document.getElementById("quote-preview")?.scrollIntoView({ behavior: "smooth" })}
+          >
+            견적서 미리보기 ↓
+          </button>
+          <p className="ml-auto text-[13px] text-muted">
             합계 <strong className="text-[17px] text-brand-navy tabular-nums">{totals.total.toLocaleString("ko-KR")}원</strong>
           </p>
           <div className="flex flex-wrap gap-2">
@@ -469,15 +460,15 @@ export function ReceiptForm({ today }: { today: string }) {
 
         <div aria-live="polite" className="text-[13px] empty:hidden [&>*]:mt-2">
           {result?.status === "saved" && (
-            <p className="font-bold text-brand-navy">
-              저장했습니다. 견적번호 {result.quoteNo}
-              <Link href={`/quote/estimate?ids=${result.receiptId}`} className="ml-3 text-brand-sky underline">
-                이 접수로 견적서 만들기 →
+            <div className="flex flex-wrap items-center gap-2">
+              <strong className="mr-1 text-[14px] text-brand-navy">저장했습니다. 견적번호 {result.quoteNo}</strong>
+              <Link href={`/quote/history/detail?id=${result.receiptId}`} className={primaryButtonClass}>
+                견적서 보기 →
               </Link>
-              <Link href={`/quote/history?id=${result.receiptId}`} className="ml-3 text-brand-sky underline">
-                저장한 접수 보기 →
+              <Link href={`/quote/history?t.no=${encodeURIComponent(result.quoteNo)}`} className={`${primaryButtonClass} !bg-white !text-brand-navy border-2 border-brand-navy hover:!bg-brand-sky-pale`}>
+                이력관리에서 보기 →
               </Link>
-            </p>
+            </div>
           )}
           {result?.status === "invalid" && Object.keys(errors).length > 0 && <p className="text-red-700">표시한 칸을 확인하세요.</p>}
           {result?.status === "error" && <p className="text-red-700">{result.message}</p>}
@@ -768,12 +759,7 @@ export function ReceiptForm({ today }: { today: string }) {
                   value={input.unloadMethod}
                   onChange={(v) => set("unloadMethod", v)}
                 />
-                <Choices
-                  legend="지상/지하"
-                  options={FLOOR_OPTIONS.map((o) => [o, o] as const)}
-                  value={input.floorInfo}
-                  onChange={(v) => set("floorInfo", v)}
-                />
+                <FloorField value={input.floorInfo} onChange={(v) => set("floorInfo", v)} />
                 <div className="grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
@@ -804,19 +790,37 @@ export function ReceiptForm({ today }: { today: string }) {
               <button type="button" className={buttonClass} disabled={step === 0} onClick={() => goTo(step - 1)}>
                 ← 이전
               </button>
-              <button type="button" className={buttonClass} disabled={step === STEPS.length - 1} onClick={() => goTo(step + 1)}>
-                다음 →
-              </button>
+              {step < STEPS.length - 1 ? (
+                <button type="button" className={buttonClass} onClick={() => goTo(step + 1)}>
+                  다음 →
+                </button>
+              ) : (
+                // 마지막 단계에서는 다음 대신 저장 버튼을 둔다.
+                <span className="flex flex-wrap justify-end gap-2">
+                  <button type="button" className={`${primaryButtonClass} !bg-white !text-brand-navy border-2 border-brand-navy hover:!bg-brand-sky-pale`} disabled={saving || loading} onClick={() => save(false, true)}>
+                    저장하고 견적서 열기
+                  </button>
+                  <button type="button" className={primaryButtonClass} disabled={saving || loading} onClick={() => save()}>
+                    {saving ? "저장 중" : "작성 완료"}
+                  </button>
+                </span>
+              )}
             </div>
           </Panel>
         </form>
       </div>
 
-      <aside className="min-w-0">
+      {/* 접수를 받는 동안 견적서를 옆에서 본다. 자리가 좁으면 입력 칸 아래에 온다. */}
+      <aside id="quote-preview" className="min-w-0 scroll-mt-36 @min-[900px]:sticky @min-[900px]:top-[150px]">
         <EstimatePreview estimate={estimate} onVatMode={setVatMode} sent={input.isQuoted} onSent={() => changeProgress("sent")} />
       </aside>
 
       <LeaveDialog open={leaveTo !== null} onSave={() => leave(true)} onDiscard={() => leave(false)} onStay={() => setLeaveTo(null)} />
+      <SavedDialog
+        saved={savedOpen && result?.status === "saved" ? result : null}
+        onClose={() => setSavedOpen(false)}
+      />
+    </div>
     </div>
   );
 }

@@ -1,11 +1,11 @@
 "use client";
 
-// 견적을 발송했는지, 발송한 뒤 발주가 확정됐는지 체크하는 칸.
-// 입력 화면은 ProgressChecks, 저장한 접수(이력, 견적서)는 바로 저장하는 SavedProgress 를 쓴다.
+// 견적서를 거래처에 보냈는지(견적서 발송), 거래처가 발주했는지(발주 확정) 체크하는 칸.
+// 입력 화면은 ProgressChecks, 저장한 접수(이력, 상세, 견적서)는 바로 저장하는 SavedProgress 를 쓴다.
 
 import { useOptimistic, useTransition } from "react";
 import { changeProgressAction } from "../_lib/history-actions";
-import { PROGRESS_CHANGES, type ProgressChange } from "../_lib/progress";
+import { PROGRESS_CHANGES, PROGRESS_LABEL, type ProgressChange } from "../_lib/progress";
 
 type Progress = { isQuoted: boolean; isOrdered: boolean };
 
@@ -24,24 +24,24 @@ export function ProgressChecks({
   subject,
   compact = false,
 }: Progress & Look & { onChange: (change: ProgressChange) => void; disabled?: boolean }) {
-  const box = (name: string, short: string, checked: boolean, locked: string, on: ProgressChange, off: ProgressChange) => (
-    <label title={locked || name} className={`flex items-center gap-1.5 font-semibold whitespace-nowrap ${locked ? "text-faint" : "cursor-pointer text-ink"}`}>
+  const box = (label: (typeof PROGRESS_LABEL)[keyof typeof PROGRESS_LABEL], checked: boolean, on: ProgressChange, off: ProgressChange) => (
+    <label title={label.help} className="flex cursor-pointer items-center gap-1.5 font-semibold whitespace-nowrap text-ink">
       <input
         type="checkbox"
         className="size-4 flex-none cursor-pointer accent-brand-navy disabled:cursor-default"
         checked={checked}
-        disabled={disabled || locked !== ""}
-        aria-label={subject ? `${subject} ${name}` : name}
+        disabled={disabled}
+        aria-label={subject ? `${subject} ${label.name}` : label.name}
         onChange={(e) => onChange(e.target.checked ? on : off)}
       />
-      {compact ? short : name}
+      {compact ? label.short : label.name}
     </label>
   );
 
   return (
     <span className={compact ? "inline-flex items-center gap-x-2 text-[12px] leading-[20px]" : "inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]"}>
-      {box("견적 발송", "발송", isQuoted, isOrdered && isQuoted ? "발주 확정을 먼저 해제하세요." : "", "sent", "unsent")}
-      {box("발주 확정", "발주", isOrdered, !isQuoted && !isOrdered ? "견적 발송을 먼저 체크하세요." : "", "ordered", "unordered")}
+      {box(PROGRESS_LABEL.quoted, isQuoted, "sent", "unsent")}
+      {box(PROGRESS_LABEL.ordered, isOrdered, "ordered", "unordered")}
     </span>
   );
 }
@@ -53,10 +53,10 @@ export function SavedProgress({ receiptId, quoteNo, isQuoted, isOrdered, compact
   const [shown, setShown] = useOptimistic<Progress>({ isQuoted, isOrdered });
 
   function change(next: ProgressChange) {
-    const { column, value, confirm } = PROGRESS_CHANGES[next];
+    const { set, confirm } = PROGRESS_CHANGES[next];
     if (saving || !window.confirm(`견적번호 ${quoteNo}\n${confirm}`)) return;
     startSaving(async () => {
-      setShown({ isQuoted, isOrdered, [column === "is_quoted" ? "isQuoted" : "isOrdered"]: value });
+      setShown({ isQuoted: set.is_quoted ?? isQuoted, isOrdered: set.is_ordered ?? isOrdered });
       try {
         const result = await changeProgressAction(receiptId, next);
         if (!result.ok) window.alert(result.message);
