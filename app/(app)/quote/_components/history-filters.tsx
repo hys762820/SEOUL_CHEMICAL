@@ -131,14 +131,20 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
         search(values);
       }}
     >
-      <input
-        type="search"
-        aria-label="통합 검색"
-        className={`${controlClass} flex-[1_1_160px] ${stateClass(false)}`}
-        placeholder="견적번호, 아파트명, 전화번호, 주소, 품목, 담당자 등 아무 말이나 검색"
-        value={values.q ?? ""}
-        onChange={(e) => change({ ...values, q: e.target.value }, 300)}
-      />
+      {/* 맨 왼쪽의 돋보기로 검색창임을 바로 알 수 있게 한다. */}
+      <span className="relative flex min-w-0 flex-[1_1_200px]">
+        <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[15px]">
+          🔍
+        </span>
+        <input
+          type="search"
+          aria-label="통합 검색"
+          className={`${controlClass} w-full pl-9 ${stateClass(Boolean(values.q))}`}
+          placeholder="견적번호, 아파트명, 전화번호, 주소, 품목, 담당자 등 아무 말이나 검색"
+          value={values.q ?? ""}
+          onChange={(e) => change({ ...values, q: e.target.value }, 300)}
+        />
+      </span>
       <span className="flex items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap text-muted">
         접수일
         {date("from", "접수일 시작")}~{date("to", "접수일 끝")}

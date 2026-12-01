@@ -411,7 +411,8 @@ export function ReceiptForm({ today }: { today: string }) {
   return (
     <div className="@container">
     <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="z-[9] mb-4 rounded-xl border border-line bg-white px-4 py-3 shadow-sm min-[721px]:sticky min-[721px]:top-16 @min-[900px]:col-span-2">
+      {/* 상자 없이 버튼만 둔다. 작성 완료는 마지막 4단계 아래에 있다(Ctrl+Enter 로도 저장). */}
+      <div className="mb-3 @min-[900px]:col-span-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* 자리가 좁아 견적서가 아래에 있을 때만 보인다. */}
           <button
@@ -440,9 +441,6 @@ export function ReceiptForm({ today }: { today: string }) {
             </button>
             <button type="button" className={buttonClass} disabled={!dirty || saving} onClick={saveTemporarily}>
               임시저장
-            </button>
-            <button type="button" className={primaryButtonClass} title="Ctrl+Enter" disabled={saving || loading} onClick={() => save()}>
-              {saving ? "저장 중" : "작성 완료"}
             </button>
           </div>
         </div>
@@ -805,7 +803,7 @@ export function ReceiptForm({ today }: { today: string }) {
       </div>
 
       {/* 접수를 받는 동안 견적서를 옆에서 본다. 자리가 좁으면 입력 칸 아래에 온다. */}
-      <aside id="quote-preview" className="min-w-0 scroll-mt-36 @min-[900px]:sticky @min-[900px]:top-[150px]">
+      <aside id="quote-preview" className="min-w-0 scroll-mt-36 @min-[900px]:sticky @min-[900px]:top-20">
         <EstimatePreview estimate={estimate} onVatMode={setVatMode} />
       </aside>
 

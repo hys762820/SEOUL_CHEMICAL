@@ -88,3 +88,13 @@ export type ImportCounts = {
 export function importReceipts(rows: ImportRow[], dryRun: boolean): Promise<ImportCounts> {
   return call("quote_import_receipts", { rows, dry_run: dryRun });
 }
+
+/** 접수를 지운다. 품목은 표에서 함께 지워지고(on delete cascade), 거래처와 견적번호 순번은 그대로 둔다. 지운 건수를 돌려준다. */
+export async function deleteReceipts(ids: number[]): Promise<number> {
+  const { data, error } = await createSupabaseAdminClient().from("quote_receipts").delete().in("id", ids).select("id");
+  if (error) {
+    console.error("[quote] 접수 삭제 실패:", error.message);
+    throw new Error("접수를 지우지 못했습니다.");
+  }
+  return data.length;
+}

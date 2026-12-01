@@ -5,7 +5,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { changeProgress, importReceipts, updateReceiptNotes, type ImportCounts } from "./history-db";
+import { changeProgress, deleteReceipts, importReceipts, updateReceiptNotes, type ImportCounts } from "./history-db";
 import { decodeCsv, parseReceiptCsv, type ParsedFile } from "./import-file";
 import { isProgressChange, type ProgressChange } from "./progress";
 
@@ -70,6 +70,22 @@ export async function markQuotedAction(ids: number[]): Promise<{ ok: true } | { 
   }
   refresh();
   return { ok: true };
+}
+
+/** 이력관리에서 고른 접수를 지운다. 한 번에 100건까지. 되돌릴 수 없다. */
+export async function deleteReceiptsAction(ids: number[]): Promise<{ ok: true; count: number } | { ok: false; message: string }> {
+  await requireAllowedUser();
+
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100 || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
+    return { ok: false, message: "지울 접수를 다시 골라 주세요(한 번에 100건까지)." };
+  }
+  try {
+    const count = await deleteReceipts([...new Set(ids)]);
+    refresh();
+    return { ok: true, count };
+  } catch {
+    return { ok: false, message: "접수를 지우지 못했습니다. 잠시 뒤 다시 해 보세요." };
+  }
 }
 
 export type ImportState =

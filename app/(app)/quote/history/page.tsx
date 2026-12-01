@@ -5,6 +5,7 @@ import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ColumnFilterButton } from "../_components/column-filter";
 import { primaryButtonClass, secondaryButtonClass } from "../_components/fields";
 import { HistoryFilters } from "../_components/history-filters";
+import { DeleteSelected, SelectAll, SelectBox } from "../_components/receipt-select";
 import { SavedProgress } from "../_components/progress-panel";
 import { TempBadge } from "../_components/temp-badge";
 import {
@@ -41,17 +42,17 @@ const won = (value: number | null) => (value === null ? "" : value.toLocaleStrin
 const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
 /** 넓을 때 쓰는 표의 열. 너비를 적지 않은 아파트명이 남는 자리를 쓴다. */
 const LAYOUT: Record<ColumnKey, { width: string; align: keyof typeof ALIGN }> = {
-  no: { width: "w-[84px]", align: "left" },
+  no: { width: "w-[88px]", align: "left" },
   date: { width: "w-[86px]", align: "left" },
   name: { width: "", align: "left" },
-  product: { width: "w-[116px]", align: "left" },
-  spec: { width: "w-[62px]", align: "center" },
-  qty: { width: "w-[60px]", align: "right" },
-  price: { width: "w-[110px]", align: "right" },
-  amount: { width: "w-[80px]", align: "right" },
-  status: { width: "w-[124px]", align: "center" },
-  payment: { width: "w-[74px]", align: "left" },
-  contact: { width: "w-[70px]", align: "center" },
+  product: { width: "w-[94px]", align: "left" },
+  spec: { width: "w-[56px]", align: "center" },
+  qty: { width: "w-[56px]", align: "right" },
+  price: { width: "w-[106px]", align: "right" },
+  amount: { width: "w-[78px]", align: "right" },
+  status: { width: "w-[122px]", align: "left" },
+  payment: { width: "w-[66px]", align: "left" },
+  contact: { width: "w-[58px]", align: "center" },
 };
 
 async function Screen({ searchParams }: { searchParams: Search }) {
@@ -105,7 +106,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       filters={filters}
       size={size}
       variant={variant}
-      align={variant === "chip" ? "left" : ["payment", "contact", "status", "amount"].includes(key) ? "right" : "left"}
+      align={variant === "chip" ? "left" : ["payment", "contact", "amount"].includes(key) ? "right" : "left"}
     />
   );
 
@@ -113,7 +114,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
         <PageHead title="이력관리" note={`검색 결과 ${found.length.toLocaleString("ko-KR")}건 · 줄을 누르면 접수 내역과 견적서`} />
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
+          {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
+          <DeleteSelected key={`${query}&${page}`} />
           <Link href="/quote/import" className={secondaryButtonClass}>
             가져오기
           </Link>
@@ -136,12 +139,16 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
           <table className="hidden w-full table-fixed border-collapse text-[12.5px] tabular-nums @min-[950px]:table">
             <colgroup>
+              <col className="w-[34px]" />
               {COLUMNS.map((column) => (
                 <col key={column.key} className={LAYOUT[column.key].width} />
               ))}
             </colgroup>
             <thead>
               <tr className="border-y border-line bg-[#f6f8fb] text-muted">
+                <th scope="col" className="px-1.5 py-1 text-center">
+                  <SelectAll key={`${query}&${page}`} />
+                </th>
                 {COLUMNS.map((column) => (
                   <th key={column.key} scope="col" className={`px-1 py-1 ${ALIGN[LAYOUT[column.key].align]}`}>
                     {filterButton(column.key, column.label, "header")}
@@ -153,8 +160,14 @@ async function Screen({ searchParams }: { searchParams: Search }) {
               {rows.map((r) => (
                 // 줄 어디를 눌러도 상세로 간다. 진행 상태 체크는 그 위에 따로 눌린다.
                 <tr key={r.id} className="relative h-[40px] border-b border-line-soft bg-white align-middle hover:bg-brand-sky-pale">
-                  <td className="px-1.5 py-1 font-bold break-all text-brand-navy">{r.quote_no}</td>
-                  <td className="px-1.5 py-1">
+                  <td className="px-1.5 py-1 text-center">
+                    <SelectBox id={r.id} quoteNo={r.quote_no} />
+                  </td>
+                  <td className="relative z-10 px-1.5 py-1">
+                    <SavedProgress compact receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+                  </td>
+                  <td className="px-1.5 py-1 font-bold whitespace-nowrap text-brand-navy">{r.quote_no}</td>
+                  <td className="px-1.5 py-1 whitespace-nowrap">
                     {r.receipt_date}
                     <LongWait record={r} today={today} />
                   </td>
@@ -172,9 +185,6 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                   <Lines record={r} value={(i) => won(i.qty)} align="right" />
                   <Lines record={r} value={(i) => <UnitPrice item={i} />} align="right" />
                   <Lines record={r} value={(i) => won(amountOf(i))} align="right" />
-                  <td className="relative z-10 px-1.5 py-1 text-center">
-                    <SavedProgress compact receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
-                  </td>
                   <td className="px-1.5 py-1" title={r.payment_terms ?? ""}>
                     <span className="block truncate">{r.payment_terms ?? "-"}</span>
                   </td>
@@ -272,8 +282,15 @@ function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
 function Card({ record: r, href, today }: { record: ReceiptRecord; href: string; today: string }) {
   return (
     <li className="relative flex min-w-0 flex-col rounded-lg border border-line p-3 text-[13px] tabular-nums hover:border-brand-sky">
-      <p className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
+      {/* 진행 상태를 맨 위에 두어 바로 체크한다. */}
+      <div className="relative z-10 mb-2 border-b border-line-soft pb-2">
+        <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+      </div>
+      <p className="flex flex-wrap items-center justify-between gap-x-2">
+        <span className="flex items-center gap-2">
+          <SelectBox id={r.id} quoteNo={r.quote_no} />
+          <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
+        </span>
         <span className="text-[11.5px] text-faint">
           접수일 {r.receipt_date} <LongWait record={r} today={today} inline />
         </span>
@@ -307,9 +324,6 @@ function Card({ record: r, href, today }: { record: ReceiptRecord; href: string;
           </div>
         ))}
       </dl>
-      <div className="relative z-10 mt-auto pt-2">
-        <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
-      </div>
     </li>
   );
 }

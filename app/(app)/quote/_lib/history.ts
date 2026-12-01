@@ -86,6 +86,8 @@ export function waitingDays(r: ReceiptRecord, today: string): number | null {
 
 /** 표의 열. 머리글마다 엑셀처럼 정렬과 필터를 건다. */
 export const COLUMNS = [
+  // 진행 상태를 맨 앞에 두어 바로 체크할 수 있게 한다.
+  { key: "status", label: "진행 상태" },
   { key: "no", label: "견적번호" },
   { key: "date", label: "접수일" },
   { key: "name", label: "아파트명" },
@@ -94,7 +96,6 @@ export const COLUMNS = [
   { key: "qty", label: "수량" },
   { key: "price", label: "단가" },
   { key: "amount", label: "금액" },
-  { key: "status", label: "진행 상태" },
   { key: "payment", label: "결제일" },
   { key: "contact", label: "담당자" },
 ] as const;
