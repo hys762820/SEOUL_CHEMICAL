@@ -393,6 +393,15 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     needChemical: true,
   },
   {
+    // 수입 회사에 가장 급한 소식: 불가항력 선언, 공장 가동 중단, 화재·폭발. 화학·비료 쪽만 남긴다
+    label: "공급 차질",
+    query: '"force majeure" OR outage OR shutdown OR "plant fire" OR explosion OR "production halt"',
+    inTitle: true,
+    titleWords: ["force majeure", "outage", "shutdown", "shut down", "fire", "explosion", "halt", "curtail", "closure"],
+    titleExclude: ["government shutdown", "power outage", "internet", "cloud", "website", "app outage", "wildfire", "ceasefire"],
+    needChemical: true,
+  },
+  {
     label: "해상 물류",
     query: '"freight rates" OR "container rates" OR "shipping rates" OR Drewry OR SCFI OR "Suez Canal"',
     inTitle: true,
@@ -462,6 +471,29 @@ export const ZH_QUERIES = [
   // 품목 이름은 없어도 품목과 이어진 업계 소식 (예: 湖北宜化 磷石膏制硫酸 项目). ZH_INDUSTRY_TERMS 규칙으로 거른다
   "合成氨 OR 磷化工 OR 盐化工 OR 无机盐 OR 硫酸 OR 磷矿 OR 钾盐 OR 氯碱化工",
 ];
+
+/**
+ * 중국 원문 "본문 검색" 묶음: 제목엔 품목 이름이 없어도 본문에서 품목 시세를 다루는 시황 기사를 찾는다
+ * (예: "商品日报（11月30日）…" 본문에 纯碱·尿素 가격). 제목이 시황·화학 기사여야 하고(ZH_MARKET_TITLE_WORDS),
+ * 요약에 품목 중국어 이름이 있어야 남긴다. 주식 시세 기사는 뺀다(ZH_STOCK_WORDS).
+ */
+export const ZH_BODY_QUERY = "尿素 OR 烧碱 OR 液碱 OR 纯碱 OR 氯化钙 OR 化肥 OR 磷酸二铵 OR 硫酸铵";
+
+/** 본문 검색 기사의 제목에 있어야 하는 말: 시황·가격·화학 업계 기사 */
+export const ZH_MARKET_TITLE_WORDS = [
+  "价格", "报价", "行情", "市场", "期货", "商品", "日报", "周报", "化工", "化肥", "农资", "出口", "进口", "产能",
+  "产量", "装置", "开工", "检修", "停产", "供应", "需求", "库存", "上涨", "下跌", "涨价", "降价",
+];
+
+/** 본문 검색에서 빼는 주식 시세 기사 말 */
+export const ZH_STOCK_WORDS = ["股价", "涨停", "跌停", "主力资金", "龙虎榜", "个股", "概念股", "板块"];
+
+/**
+ * 중국 무역 키워드 묶음 (제목 검색): 수출 통제·법정검사·반덤핑·쿼터.
+ * 대부분 반도체·희토류 기사라, 제목에 품목 이름이나 화공·화학품·비료 말이 있는 것만 남긴다.
+ */
+export const ZH_TRADE_QUERY = "出口管制 OR 出口法检 OR 反倾销 OR 出口配额 OR 出口许可 OR 出口限制 OR 出口禁令";
+export const ZH_TRADE_CHEMICAL_WORDS = ["化工", "化学品", "化肥", "农资", "危化品"];
 
 /** 업계 소식 묶음: 제목에 이 말이 있고, ZH_INDUSTRY_CONTEXT 중 하나도 함께 있어야 남긴다 (품목 없이 "전체"에만 보임) */
 export const ZH_INDUSTRY_TERMS = ["合成氨", "磷化工", "盐化工", "无机盐", "硫酸", "磷矿", "钾盐", "磷石膏"];

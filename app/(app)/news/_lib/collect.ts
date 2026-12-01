@@ -31,8 +31,13 @@ import {
   SHIPPING_MARKET_WORDS,
   ZH_EXCLUDE_WORDS,
   ZH_GENERAL_TERMS,
+  ZH_BODY_QUERY,
   ZH_INDUSTRY_CONTEXT,
   ZH_INDUSTRY_TERMS,
+  ZH_MARKET_TITLE_WORDS,
+  ZH_STOCK_WORDS,
+  ZH_TRADE_CHEMICAL_WORDS,
+  ZH_TRADE_QUERY,
   ZH_LOOKALIKE_WORDS,
   ZH_PRODUCT_TERMS,
   ZH_QUERIES,
@@ -429,8 +434,31 @@ export function zhProductOf(title: string, activeProducts: string[]): string | n
 }
 
 /**
- * 중국 원문 뉴스 (NewsData 중국어 기사). 품목 중국어 이름으로 제목 검색을 하고(묶음마다 2쪽),
- * 제목에 품목 이름이 정확히 있는 기사만 남긴다. 한국어 제목은 저장한 뒤 해외 기사와 함께 번역한다.
+ * 본문 검색으로 받은 중국 기사가 어느 품목 기사인지: 제목이 시황·화학 기사이고(주식 시세 기사 제외),
+ * 제목이나 요약에 품목 중국어 이름이 있어야 한다. 아니면 null.
+ */
+export function zhBodyProductOf(title: string, description: string, activeProducts: string[]): string | null {
+  if (ZH_STOCK_WORDS.some((w) => title.includes(w))) return null;
+  if (!ZH_MARKET_TITLE_WORDS.some((w) => title.includes(w))) return null;
+  const fromTitle = zhProductOf(title, activeProducts);
+  if (fromTitle !== null) return fromTitle;
+  return zhProductOf(`${title} ${description}`, activeProducts);
+}
+
+/** 중국 무역 키워드(수출 통제 등) 기사가 회사와 관련 있는지: 품목 이름이나 화공·화학품·비료 말이 제목에 있어야 한다 */
+export function zhTradeProductOf(title: string, activeProducts: string[]): string | null {
+  const product = zhProductOf(title, activeProducts);
+  if (product !== null) return product;
+  if (ZH_EXCLUDE_WORDS.some((w) => title.includes(w))) return null;
+  return ZH_TRADE_CHEMICAL_WORDS.some((w) => title.includes(w)) ? "" : null;
+}
+
+/**
+ * 중국 원문 뉴스 (NewsData 중국어 기사). 세 가지로 찾는다.
+ *   1) 제목 검색: 품목 중국어 이름·업계 말 (ZH_QUERIES, 묶음마다 2쪽) — 제목에 품목 이름이 정확히 있는 기사
+ *   2) 본문 검색: 제목은 시황·화학 기사이고 본문에 품목 시세가 나오는 기사 (ZH_BODY_QUERY, 2쪽)
+ *   3) 무역 키워드 제목 검색: 수출 통제·법정검사·반덤핑 중 화학·비료 기사 (ZH_TRADE_QUERY, 1쪽)
+ * 한국어 제목은 저장한 뒤 해외 기사와 함께 번역한다.
  * 하루 사용량이 끝났거나 오류가 나면 여기까지 받은 기사는 살리고 멈춘다.
  */
 export async function fetchChineseNews(
@@ -440,19 +468,24 @@ export async function fetchChineseNews(
 ): Promise<NewsArticle[]> {
   const active = rules.activeProducts.map((p) => p.ko);
   const found: NewsArticle[] = [];
-  queries: for (const query of ZH_QUERIES) {
+  const searches: { query: string; inTitle: boolean; pages: number; productOf: (title: string, description: string) => string | null }[] = [
+    ...ZH_QUERIES.map((query) => ({ query, inTitle: true, pages: 2, productOf: (t: string) => zhProductOf(t, active) })),
+    { query: ZH_BODY_QUERY, inTitle: false, pages: 2, productOf: (t: string, d: string) => zhBodyProductOf(t, d, active) },
+    { query: ZH_TRADE_QUERY, inTitle: true, pages: 1, productOf: (t: string) => zhTradeProductOf(t, active) },
+  ];
+  queries: for (const { query, inTitle, pages, productOf } of searches) {
     let page: string | undefined;
-    for (let n = 0; n < 2; n++) {
+    for (let n = 0; n < pages; n++) {
       let result;
       try {
-        result = await newsdata.search(query, page, { inTitle: true, language: "zh" });
+        result = await newsdata.search(query, page, { inTitle, language: "zh" });
       } catch (e) {
         warn(`중국 원문 뉴스 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
         break queries;
       }
       for (const it of result.items) {
         if (!it.title || isNotNews(it.title, it.sourceName)) continue;
-        const product = zhProductOf(it.title, active);
+        const product = productOf(it.title, it.description);
         if (product === null) continue;
         found.push({
           source: "newsdata",

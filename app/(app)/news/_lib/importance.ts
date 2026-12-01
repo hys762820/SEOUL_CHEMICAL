@@ -56,12 +56,28 @@ export function titleHas(titleLower: string, word: string): boolean {
 }
 
 /** 제목에서 중요도를 정한 말(긴급 단어 먼저, 없으면 주의 단어)을 찾는다. 화면에 "선정 이유"로 보여 준다. */
+/** 선정 이유에 영어 단어가 걸렸을 때 화면에 보일 한국어 */
+const REASON_KO: Record<string, string> = {
+  ban: "금지",
+  "anti-dumping": "반덤핑",
+  tariff: "관세",
+  halt: "중단",
+  curb: "제한",
+  "export restriction": "수출 제한",
+  shortage: "부족",
+  surge: "급등",
+  spike: "급등",
+  soar: "급등",
+  "price hike": "가격 인상",
+};
+
+/** 선정 이유: 제목에서 걸린 긴급·주의 단어 (영어 단어는 한국어로 바꿔 보여 준다. 예: ban → 금지) */
 export function importanceReason(title: string): string | undefined {
   const t = title.toLowerCase();
-  return URGENT_WORDS.find((w) => titleHas(t, w)) ?? CAUTION_WORDS.find((w) => titleHas(t, w));
+  const word = URGENT_WORDS.find((w) => titleHas(t, w)) ?? CAUTION_WORDS.find((w) => titleHas(t, w));
+  return word ? (REASON_KO[word] ?? word) : undefined;
 }
 
-/** 제목을 보고 중요도를 정한다. productWords 는 회사 품목 이름들(한국어·영어). */
 /**
  * 회사 품목 이름과 글자가 겹치지만 다른 물질인 말. 품목이 나오는지 볼 때 제목에서 먼저 지운다.
  * (예: "리튬인산철 배터리 반덤핑"이 "인산" 기사로 잡혀 긴급·회사 관련이 되지 않게)
@@ -73,6 +89,7 @@ export function withoutLookalikes(titleLower: string): string {
   return PRODUCT_LOOKALIKE_WORDS.reduce((t, w) => t.replaceAll(w, " "), titleLower);
 }
 
+/** 제목을 보고 중요도를 정한다. productWords 는 회사 품목 이름들(한국어·영어). */
 export function judgeImportance(title: string, productWords: string[] = []): Importance {
   const t = title.toLowerCase();
   const urgent = URGENT_WORDS.some((w) => titleHas(t, w));

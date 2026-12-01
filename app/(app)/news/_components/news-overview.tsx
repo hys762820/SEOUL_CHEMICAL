@@ -18,7 +18,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
-import { pickBrief } from "../_lib/briefing";
+import { BRIEF_LIMIT, pickBrief } from "../_lib/briefing";
 import { importanceReason } from "../_lib/importance";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge, isBreaking } from "./breaking-badge";
@@ -203,13 +203,13 @@ export function Briefing({
         </h2>
         <span className="text-[14px] font-semibold text-ink">
           {lastVisit !== null
-            ? `지난 방문(${formatSeoulDateTime(new Date(lastVisit).toISOString())}) 이후 새 기사 ${newTotal}건 · 국내 ${newCounts.domestic} · 해외 ${newCounts.overseas} · KOTRA ${newCounts.kotra}`
+            ? `지난 방문(${formatSeoulDateTime(new Date(lastVisit).toISOString())}) 이후 전체 탭에 새로 들어온 기사 ${newTotal}건 (국내 ${newCounts.domestic} · 해외 ${newCounts.overseas} · KOTRA ${newCounts.kotra})`
             : firstVisit
               ? "이 브라우저에서 처음 방문했습니다. 다음 방문부터 새 기사 수를 알려 드립니다."
               : ""}
         </span>
         <span className="ml-auto text-[13px] text-muted">
-          회사 품목·화학 관련 중요 기사 (칼럼 제외)
+          아래는 그중 회사 품목·화학 관련 중요 기사만, 칸마다 최대 {BRIEF_LIMIT}건 (칼럼 제외)
         </span>
       </div>
 
@@ -235,7 +235,7 @@ export function Briefing({
               href={a.url}
               title={a.titleKo ?? a.title}
               badge={a.importance}
-              reason={importanceReason(a.title)}
+              reason={importanceReason(a.titleKo ? `${a.title} ${a.titleKo}` : a.title)}
               meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
             />
           )}

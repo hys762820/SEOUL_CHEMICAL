@@ -591,7 +591,7 @@ function TradeView({
         tag="해외"
         tagClass="bg-[#fff1e6] text-[#b4530f]"
         title="해외 뉴스 · 무역 이슈"
-        sub={`최근 ${KOTRA_DAYS_LABEL}일 · 수출 통제 · 반덤핑·관세 · 해상 물류 · 한국어 번역 제목${savedNote(overseas)}`}
+        sub={`최근 ${KOTRA_DAYS_LABEL}일 · ${OVERSEAS_TRADE_TOPICS.map((t) => t.label).join(" · ")} · 한국어 번역 제목${savedNote(overseas)}`}
         mode={overseas.ok ? overseas.data.mode : undefined}
         count={overseas.ok ? overseasShown.length : undefined}
         chips={<ChipRow chips={topicChips} total={uniqueByUrl(overseasSearched).length} value={topic} onChange={setTopic} />}

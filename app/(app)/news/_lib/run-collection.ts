@@ -199,7 +199,7 @@ export async function runNewsCollection(trigger = "예약 실행"): Promise<Sour
     {
       source: "news-newsdata",
       mode: newsdata.mode,
-      // 무역 이슈 주제(4개, 약 5회) → 중국 원문 뉴스(2묶음, 최대 4회) → 품목(26회) 순서로 찾는다.
+      // 무역 이슈 주제(7개, 최대 13회) → 중국 원문 뉴스(최대 9회) → 품목(9묶음, 9회) 순서로 찾는다.
       // 하루 사용량(200회)이 모자랄 때 더 중요한 것부터 받기 위해서다. (사용량이 끝나면 받은 만큼만 저장)
       fetch: async (warn) => {
         let stopped = false;

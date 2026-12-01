@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { NewsDataAdapter, NewsDataItem } from "../_adapters/newsdata";
-import { fetchChineseNews, fetchOverseas, fetchOverseasTrade, groupOverseasQueries, zhProductOf } from "../_lib/collect";
+import { fetchChineseNews, fetchOverseas, fetchOverseasTrade, groupOverseasQueries, zhBodyProductOf, zhProductOf, zhTradeProductOf } from "../_lib/collect";
 import { DEFAULT_RULES } from "../_lib/rules";
 
 function item(title: string, description = ""): NewsDataItem {
@@ -131,7 +131,8 @@ describe("중국 원문 뉴스", () => {
     // 쇼핑 사이트 글은 품목 이름이 있어도 뺀다
     const shop: NewsDataAdapter = { mode: "real", search: async () => ({ items: [{ ...item("冬天多久洗一次车？看路有没有撒融雪剂"), sourceName: "Smzdm" }] }) };
     expect(await fetchChineseNews(shop)).toEqual([]);
-    expect(asked.every((o) => o.language === "zh" && o.inTitle)).toBe(true);
+    expect(asked.every((o) => o.language === "zh")).toBe(true);
+    expect(asked.some((o) => o.inTitle === false)).toBe(true); // 본문 검색 묶음도 있다
     expect(found.map((a) => [a.title, a.topic, a.product])).toEqual([["华鲁恒升尿素报价月内小幅上行", "중국 원문", "요소"]]);
   });
 });
@@ -177,5 +178,51 @@ describe("넓은 주제: 알칼리·염소 시장, 제설제 시장", () => {
     expect(titles).toContain("Cities face road salt shortage as early snow hits Midwest");
     expect(titles).not.toContain("How to keep your pool chlorine balanced this winter");
     expect(titles).not.toContain("DIY rock salt lamp ideas for winter");
+  });
+});
+
+describe("중국 원문 뉴스: 본문 검색·무역 키워드", () => {
+  const active = DEFAULT_RULES.activeProducts.map((p) => p.ko);
+
+  it("제목이 시황 기사이고 요약에 품목이 나오면 남긴다", () => {
+    // 여러 품목이 나오면 품목 목록(ZH_PRODUCT_TERMS) 순서로 먼저 맞는 품목 하나로 본다
+    expect(zhBodyProductOf("商品日报（11月30日）：沪锡沪银双双涨超5%", "纯碱期货小幅下跌，尿素现货报价持稳", active)).toBe("요소");
+    expect(zhBodyProductOf("商品日报（11月30日）", "纯碱期货小幅下跌", active)).toBe("소다회");
+  });
+
+  it("제목이 시황 기사가 아니거나 주식 시세 기사면 뺀다", () => {
+    expect(zhBodyProductOf("油皮洗面奶怎么选", "含有尿素成分的护肤品", active)).toBeNull();
+    expect(zhBodyProductOf("化肥概念股涨停 板块走强", "尿素价格上涨", active)).toBeNull();
+  });
+
+  it("무역 키워드 기사는 화학·비료 관련만 남긴다", () => {
+    expect(zhTradeProductOf("商务部：对部分化肥实施出口法检", active)).toBe("");
+    expect(zhTradeProductOf("尿素出口配额正式下发", active)).toBe("요소");
+    expect(zhTradeProductOf("美国扩大芯片出口管制", active)).toBeNull();
+  });
+});
+
+describe("해외 무역 이슈: 공급 차질", () => {
+  it("화학·비료 공장 가동 중단·불가항력은 남기고, 정부 셧다운·정전은 뺀다", async () => {
+    const newsdata: NewsDataAdapter = {
+      mode: "real",
+      async search(q) {
+        return q.includes("force majeure")
+          ? {
+              items: [
+                item("Yara declares force majeure on ammonia supply after plant outage"),
+                item("Caustic soda plant shutdown tightens Asian supply"),
+                item("Government shutdown delays trade data", "Chemical import statistics postponed"),
+                item("Power outage hits city after storm", "Chlorine supply for water plant unaffected"),
+              ],
+            }
+          : { items: [] };
+      },
+    };
+    const titles = (await fetchOverseasTrade(newsdata)).map((a) => a.title);
+    expect(titles).toContain("Yara declares force majeure on ammonia supply after plant outage");
+    expect(titles).toContain("Caustic soda plant shutdown tightens Asian supply");
+    expect(titles).not.toContain("Government shutdown delays trade data");
+    expect(titles).not.toContain("Power outage hits city after storm");
   });
 });

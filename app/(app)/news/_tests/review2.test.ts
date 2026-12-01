@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { isRelated } from "../_lib/briefing";
 import { countsTowardLimit } from "../_lib/chat";
 import type { NewsArticle } from "../_lib/collect";
-import { judgeImportance } from "../_lib/importance";
+import { importanceReason, judgeImportance } from "../_lib/importance";
 import { DEFAULT_RULES } from "../_lib/rules";
 import { dedupeSimilar, similarGroupIds } from "../_lib/text";
 
@@ -78,5 +78,14 @@ describe("하루 질문 횟수", () => {
     expect(countsTowardLimit(false, 3)).toBe(true);
     expect(countsTowardLimit(false, 0)).toBe(false);
     expect(countsTowardLimit(false, undefined)).toBe(false);
+  });
+});
+
+describe("선정 이유", () => {
+  it("영어 단어는 한국어로 보여 준다", () => {
+    expect(importanceReason("Thailand Mining-Chemical Export Ban Due Monday")).toBe("금지");
+    expect(importanceReason("TFI Statement on Trump's Fertilizer Tariff Exemption")).toBe("관세");
+    expect(importanceReason("중국산 PVC 반덤핑 예비판정")).toBe("반덤핑");
+    expect(importanceReason("요소 공장 신설")).toBeUndefined();
   });
 });
