@@ -5,7 +5,7 @@ import { createRealLawAdapter } from "./real";
 import { createSampleLawAdapter } from "./sample";
 import type { LawAdapter } from "./types";
 
-export type { HistoryRange, LawAdapter, LawKind, LawVersion } from "./types";
+export type { AdmrulDetail, DownloadedFile, HistoryRange, LawAdapter, LawKind, LawVersion } from "./types";
 
 export function getLawAdapter(): LawAdapter {
   const oc = process.env.REGULATION_LAW_OC?.trim();

@@ -77,6 +77,7 @@
 | `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 세관장확인물품 고시 1 = 33건, 해당 여부 |
 | `law-check.ts` | 법령 개정 확인: 현행 판 조회 → `regulation_law_versions`와 비교 → 바뀌면 `regulation_changes`(source = 'law') |
 | `law-history.ts` | 감시 법령의 과거 개정 이력 만들기(`demo-changes.mjs --add-law-past`가 씀) |
+| `customs-history.ts`, `xlsx-lite.ts` | 세관장확인 고시 별표 지난 판 비교(`--add-customs-past`가 씀), 패키지 없는 xlsx 읽기 |
 | `*.mjs` | 터미널 실행 파일. `ts-hooks.mjs`는 실행 파일이 TS 파일을 읽게 하는 설정 |
 
 실행 명령어 (저장소 폴더에서, 결과 파일은 저장소 밖 `../regulation-output/`에 저장)
@@ -174,6 +175,33 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 - `--list-law-past`: 법령별 건수·전체·최근 5건만 보여 준다(DB에 쓰지 않음).
 - `--add-law-past`: 넣는다. 같은 줄(같은 key + 같은 after_value)이 있으면 넣지 않아서 두 번 돌려도 같다. 150건이 넘으면 넣지 않고 멈춘다.
 - `--remove-law-past`: `field = '과거 이력'`인 줄만 지운다.
+
+### 세관장확인 과거 이력 (화면 확인용)
+
+세관장확인 고시 별표(HSK 10자리별 수입요건 표)의 2025-01-01 이후 판과 그 바로 앞 판을 차례로 비교해,
+우리 코드(items.ts 후보 + 품목 설정의 지금 코드)의 실제 과거 수입요건 변경을 바뀐 내역에 넣는다(2026-12-01 기준 7건: 2025-11-24 → 2026-07-16).
+
+- 판 목록: 행정규칙 목록(`target=admrul`, nw=1 현행 + nw=2 연혁)에서 고시 이름이 정확히 같은 판.
+- 표 고르기: 행정규칙 본문 조회(`lawService.do?target=admrul&ID=<일련번호>&type=JSON`)의 첨부파일 중
+  이름에 "개정전문"과 "HSK 10단위로 연계되는 물품의 수입요건"이 있는 .xlsx. 표 자리는 이름에서 읽는다(2026-07 판 "별표 2의2", 그 전 "별표 2 나. (2)/(3)").
+  API가 준 링크만 받고(OC 없음), 받은 파일은 저장소 밖 `../regulation-output/raw/admrul_history/`에 둔다(있으면 다시 받지 않는다).
+- 읽기: `_lib/xlsx-lite.ts`(node 내장 zlib, 패키지 없음). 칸은 머리줄의 품목번호·품명·수입요건·관계법령.
+- 비교(`_lib/customs-history.ts`): 같은 줄 기준은 HS 10자리 + 관계법령(표에는 법령 코드·기관·서류가 없어서 매일 비교의 기준 중 표에 있는 것으로 맞춤).
+  비교 칸은 수입요건(셀 원문 전부)과 품명. 해당 여부는 applicability.ts.
+- 넣는 줄: source = 'customs', item_no·name_ko는 items.ts, key = HS 10자리, reviewed = false, detected_at = 그 판 발령일 09:00(서울).
+  field는 `[과거 이력] ` + 매일 비교 형식의 칸 이름(추가·삭제는 "<법령>", 값 변경은 "<법령> > 수입요건").
+  before/after: 추가·삭제는 "<법령> / 수입요건: <원문>", 값 변경은 원문 그대로. 알림 메일은 만들지 않고 `regulation_customs_requirements`는 건드리지 않는다.
+- 화면: field가 `[과거 이력] `로 시작하면 회색 "과거 이력" 표시를 붙이고 칸 이름에서는 그 글자를 뗀다(법령의 `field = '과거 이력'`도 같은 표시).
+
+```
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --list-customs-past
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add-customs-past
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove-customs-past
+```
+
+- `--list-customs-past`: 판 목록과 판 사이 비교 결과 전부(DB에 쓰지 않음).
+- `--add-customs-past`: 넣는다. 같은 줄(같은 key + field + 전·후 값)이 있으면 넣지 않아서 두 번 돌려도 같다.
+- `--remove-customs-past`: source = 'customs' 이고 field가 `[과거 이력] `로 시작하는 줄만 지운다.
 
 ### 조사 메모 (2026-11-30, 코드·DB 작업 없음)
 

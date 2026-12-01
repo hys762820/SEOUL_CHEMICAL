@@ -6,6 +6,9 @@
 //   --list-law-past    감시 법령 33건의 2025-01-01 이후 실제 개정 건수·최근 5건만 보여 준다(DB에 쓰지 않음).
 //   --add-law-past     그 개정들을 field = '과거 이력' 으로 넣는다(같은 줄이 있으면 넣지 않음, 150건 넘으면 멈춤).
 //   --remove-law-past  field = '과거 이력' 인 줄만 지운다.
+//   --list-customs-past    세관장확인 고시 별표(HSK 10자리별 수입요건 표) 지난 판끼리 비교한 결과만 보여 준다(DB에 쓰지 않음).
+//   --add-customs-past     그 결과를 source='customs', field='[과거 이력] <매일 비교 칸 이름>' 으로 넣는다(같은 줄은 넣지 않음).
+//   --remove-customs-past  source='customs' 이고 field 가 '[과거 이력] ' 로 시작하는 줄만 지운다.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다.
 //
 // 실행 (한 줄, 저장소 폴더에서):
@@ -14,6 +17,9 @@
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add-law-past
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove-law-past
+//   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --list-customs-past
+//   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add-customs-past
+//   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove-customs-past
 
 import "./ts-hooks.mjs";
 
@@ -61,13 +67,142 @@ const remove = args.has("--remove");
 const listLawPast = args.has("--list-law-past");
 const addLawPast = args.has("--add-law-past");
 const removeLawPast = args.has("--remove-law-past");
-if ([add, addLawHistory, remove, listLawPast, addLawPast, removeLawPast].filter(Boolean).length !== 1) {
-  console.error("--add, --add-law-history, --remove, --list-law-past, --add-law-past, --remove-law-past 중 하나를 붙여 실행하세요.");
+const listCustomsPast = args.has("--list-customs-past");
+const addCustomsPast = args.has("--add-customs-past");
+const removeCustomsPast = args.has("--remove-customs-past");
+const modes = [add, addLawHistory, remove, listLawPast, addLawPast, removeLawPast, listCustomsPast, addCustomsPast, removeCustomsPast];
+if (modes.filter(Boolean).length !== 1) {
+  console.error(
+    "--add, --add-law-history, --remove, --list-law-past, --add-law-past, --remove-law-past, " +
+      "--list-customs-past, --add-customs-past, --remove-customs-past 중 하나를 붙여 실행하세요.",
+  );
   process.exit(2);
 }
 
 const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
 const db = createSupabaseAdminClient();
+
+// ---- 세관장확인 과거 이력 (field = '[과거 이력] ' + 매일 비교 칸 이름) ----
+// 세관장확인 고시 별표(HSK 10자리별 수입요건 표)의 2025-01-01 이후 판과 그 바로 앞 판을 차례로 비교해
+// 우리 코드(items.ts 후보 + 품목 설정의 지금 코드)의 추가·삭제·값 변경을 regulation_changes 에 넣는다.
+// regulation_customs_requirements(지금 기준)는 건드리지 않고, 알림 메일도 만들지 않는다.
+const CUSTOMS_PAST_FROM = "2025-01-01";
+if (listCustomsPast || addCustomsPast) {
+  const path = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const { getLawAdapter } = await import("../_adapters/law-go-kr/index.ts");
+  const { REGULATION_ITEMS } = await import("./items.ts");
+  const { activeCodes, itemsForLookup, loadItemSettings } = await import("./item-settings.ts");
+  const { buildItemLookup } = await import("./regulation-check.ts");
+  const { compareTables, listNoticeVersions, loadTable, PAST_PREFIX } = await import("./customs-history.ts");
+  const adapter = getLawAdapter();
+  if (adapter.source !== "real") {
+    console.error("REGULATION_LAW_OC가 없어 고시 지난 판을 불러올 수 없습니다.");
+    process.exit(1);
+  }
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+  const cacheDir = path.resolve(repoRoot, "..", "regulation-output", "raw", "admrul_history");
+
+  const settings = await loadItemSettings(db);
+  const ourCodes = new Set(REGULATION_ITEMS.flatMap((it) => [...it.hsk10.map((h) => h.code), ...activeCodes(it, settings.get(it.no))]));
+  const lookup = buildItemLookup(itemsForLookup(settings));
+
+  const versions = await listNoticeVersions(adapter, CUSTOMS_PAST_FROM);
+  console.log(`== 세관장확인 고시 판 (${CUSTOMS_PAST_FROM} 이후 판 + 바로 앞 판, 우리 코드 ${ourCodes.size}개)`);
+  console.log("발령일 | 번호 | 일련번호 | 고른 표 위치 | 파일 형식 · 크기 | 받음/저장된 것 | 표 줄 수 | 우리 코드 줄 수 (코드 종류)");
+  const tables = [];
+  for (const v of versions) {
+    const t = await loadTable(adapter, v, cacheDir, ourCodes);
+    tables.push(t);
+    const codes = new Set([...t.ours.values()].map((r) => r.hsCode)).size;
+    console.log(
+      `${t.version.promulgatedOn} | 제${t.version.promulgationNo}호 | ${t.version.serialNo} | ${t.version.location} (첨부 "${t.version.attachmentName}") | ` +
+        `${t.file.format} ${(t.file.bytes / 1024).toFixed(0)}KB | ${t.file.cached ? "저장된 것" : "새로 받음"} | ${t.totalRows} | ${t.ours.size} (${codes}종)`,
+    );
+    await new Promise((r) => setTimeout(r, 300));
+  }
+
+  const changes = [];
+  for (let i = 1; i < tables.length; i++) {
+    const found = compareTables(tables[i - 1], tables[i], lookup);
+    console.log(`\n== ${tables[i - 1].version.promulgatedOn} → ${tables[i].version.promulgatedOn}: ${found.length}건`);
+    for (const c of found) {
+      const who = c.item_no != null ? `${c.item_no}. ${c.name_ko}` : "-";
+      console.log(`[${c.change_type}] ${c.key} | ${who} | ${c.field.slice(PAST_PREFIX.length)} | 해당: ${c.applies}`);
+      if (c.change_type === "값 변경") {
+        console.log(`  전: ${JSON.stringify(c.before_value)}`);
+        console.log(`  후: ${JSON.stringify(c.after_value)}`);
+      } else {
+        console.log(`  ${c.change_type === "추가" ? "후" : "전"}: ${JSON.stringify(c.after_value ?? c.before_value)}`);
+      }
+    }
+    changes.push(...found);
+  }
+  console.log(`\n전체 ${changes.length}건 (추가 ${changes.filter((c) => c.change_type === "추가").length}, 삭제 ${changes.filter((c) => c.change_type === "삭제").length}, 값 변경 ${changes.filter((c) => c.change_type === "값 변경").length})`);
+  if (listCustomsPast) process.exit(0);
+
+  // 같은 줄(같은 key + field + 전·후 값)이 이미 있으면 넣지 않는다.
+  const { data: had, error: hadError } = await db
+    .from("regulation_changes")
+    .select("key, field, before_value, after_value")
+    .eq("source", "customs")
+    .like("field", `${PAST_PREFIX}%`);
+  if (hadError) {
+    console.error(`읽기 실패: ${hadError.message}`);
+    process.exit(1);
+  }
+  const sig = (r) => JSON.stringify([r.key, r.field, r.before_value, r.after_value]);
+  const seen = new Set((had ?? []).map(sig));
+  const toInsert = changes.filter((c) => !seen.has(sig(c)));
+  console.log(`\n== 넣을 줄 ${toInsert.length}개 (이미 있는 같은 줄 ${changes.length - toInsert.length}개는 뺌)`);
+  for (const r of toInsert.slice(0, 10)) {
+    const shorten = (s) => (s == null ? "-" : s.length > 80 ? `${s.slice(0, 80).replace(/\n/g, " ")}…(${s.length}자)` : s.replace(/\n/g, " "));
+    console.log(`  ${r.detected_at} | ${r.key} ${r.item_no ?? "-"}. ${r.name_ko ?? ""} | [${r.change_type}] ${r.field} | ${shorten(r.before_value)} → ${shorten(r.after_value)} | 해당: ${r.applies}`);
+  }
+  if (toInsert.length > 10) console.log(`  … 외 ${toInsert.length - 10}줄`);
+  if (toInsert.length > 0) {
+    const { error } = await db.from("regulation_changes").insert(toInsert);
+    if (error) {
+      console.error(`넣기 실패: ${error.message}`);
+      process.exit(1);
+    }
+  }
+  console.log(`넣었습니다: ${toInsert.length}줄`);
+  const { count } = await db.from("regulation_changes").select("*", { count: "exact", head: true });
+  const { count: lawPast } = await db.from("regulation_changes").select("*", { count: "exact", head: true }).eq("field", "과거 이력");
+  const { count: customsPast } = await db.from("regulation_changes").select("*", { count: "exact", head: true }).eq("source", "customs").like("field", `${PAST_PREFIX}%`);
+  console.log(`regulation_changes 전체: ${count}줄 (법령 과거 이력 ${lawPast} + 세관장확인 과거 이력 ${customsPast} + 그 밖 ${count - lawPast - customsPast})`);
+  process.exit(0);
+}
+
+if (removeCustomsPast) {
+  const { PAST_PREFIX } = await import("./customs-history.ts");
+  const { data: rows, error } = await db
+    .from("regulation_changes")
+    .select("id")
+    .eq("source", "customs")
+    .like("field", `${PAST_PREFIX}%`);
+  if (error) {
+    console.error(`읽기 실패: ${error.message}`);
+    process.exit(1);
+  }
+  console.log(`== 지울 줄 ${rows.length}개 (source = 'customs' 이고 field 가 '${PAST_PREFIX}' 로 시작하는 줄만)`);
+  if (rows.length > 0) {
+    const { error: delError } = await db
+      .from("regulation_changes")
+      .delete()
+      .eq("source", "customs")
+      .like("field", `${PAST_PREFIX}%`)
+      .in("id", rows.map((r) => r.id));
+    if (delError) {
+      console.error(`지우기 실패: ${delError.message}`);
+      process.exit(1);
+    }
+  }
+  const { count } = await db.from("regulation_changes").select("*", { count: "exact", head: true });
+  console.log(`지웠습니다: ${rows.length}줄 / regulation_changes 전체: ${count}줄`);
+  process.exit(0);
+}
 
 // ---- 과거 이력 (field = '과거 이력') ----
 // 감시 법령 33건의 실제 개정 이력(PAST_FROM 이후)을 regulation_changes에 넣는다/지운다/보여 준다.

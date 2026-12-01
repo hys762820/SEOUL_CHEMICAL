@@ -12,11 +12,17 @@
 //   OC가 잘못되면 HTTP 200으로 {"result":"사용자 정보 검증에 실패하였습니다.","msg":"…"} 가 온다 → 그 문구로 오류를 낸다.
 // OC 값은 요청 주소에만 넣고, 로그·오류·저장에는 가린 주소만 쓴다(공통 도구 callDataGoKr). 일시 오류는 공통 도구가 다시 시도한다.
 // 응답의 상세 링크(법령상세링크)에는 OC가 들어 있어서 쓰지 않는다.
+//
+// 행정규칙 본문 조회(admrulInfoGuide): https://www.law.go.kr/DRF/lawService.do?target=admrul&ID=<행정규칙일련번호>&type=JSON
+//   응답 {"AdmRulService": {"행정규칙기본정보": {…}, "별표": {"별표단위": [ {별표번호, 별표가지번호, 별표구분, 별표제목,
+//   별표서식파일링크, 별표서식PDF파일링크, …} ]}, "첨부파일": {"첨부파일명": "a.xlsx,b.hwpx", "첨부파일링크": "http://law.go.kr/flDownload.do?flSeq=…,…"}}}
+//   파일 링크에는 OC가 없다(2026-11-30 확인). 그래도 링크에 OC가 붙어 오면 지우고 쓴다.
 
 import { callDataGoKr } from "../data-go-kr/common";
-import type { HistoryRange, LawAdapter, LawKind, LawVersion } from "./types";
+import type { AdmrulDetail, DownloadedFile, HistoryRange, LawAdapter, LawKind, LawVersion } from "./types";
 
 const ENDPOINT = "https://www.law.go.kr/DRF/lawSearch.do";
+const SERVICE_ENDPOINT = "https://www.law.go.kr/DRF/lawService.do";
 const API_NAME = "국가법령정보 API";
 const PAGE_SIZE = "100";
 
@@ -101,7 +107,92 @@ export function createRealLawAdapter(oc: string): LawAdapter {
         .map((r) => toVersion(kind, r))
         .sort((a, b) => (b.promulgatedOn ?? "").localeCompare(a.promulgatedOn ?? "") || b.versionKey.localeCompare(a.versionKey));
     },
+    async getAdmrulDetail(serialNo: string): Promise<AdmrulDetail> {
+      if (!/^\d+$/.test(serialNo)) throw new Error(`행정규칙 일련번호 형식이 아닙니다: ${serialNo}`);
+      const res = await callDataGoKr({
+        endpoint: SERVICE_ENDPOINT,
+        keyParam: "OC",
+        key: oc,
+        params: { target: "admrul", ID: serialNo, type: "JSON" },
+        label: `admrul 본문 ${serialNo}`,
+        apiName: API_NAME,
+      });
+      let json: Record<string, unknown>;
+      try {
+        json = JSON.parse(res.body);
+      } catch {
+        throw new Error(`${API_NAME} 본문 응답이 JSON이 아닙니다 (${res.maskedUrl}): ${res.body.slice(0, 200)}`);
+      }
+      if (typeof json.result === "string" && !json.AdmRulService) {
+        throw new Error(`${API_NAME} 오류 (${res.maskedUrl}): ${json.result} ${typeof json.msg === "string" ? json.msg : ""}`.trim());
+      }
+      const top = json.AdmRulService as Row | undefined;
+      if (!top) throw new Error(`${API_NAME} 본문 응답 형식을 알 수 없습니다 (${res.maskedUrl})`);
+      const info = (top["행정규칙기본정보"] ?? {}) as Row;
+      const bylBox = top["별표"] as Row | undefined;
+      const bylList = asList((bylBox?.["별표단위"] ?? bylBox) as unknown);
+      const attBox = asList(top["첨부파일"] as unknown);
+      const attachments: AdmrulDetail["attachments"] = [];
+      for (const a of attBox) {
+        // 첨부파일명·첨부파일링크는 쉼표로 이어져 온다(같은 순서).
+        const names = s(a["첨부파일명"]).split(",");
+        const links = s(a["첨부파일링크"]).split(",");
+        names.forEach((n, i) => {
+          if (n.trim() && links[i]) attachments.push({ name: n.trim(), url: publicUrl(links[i]) });
+        });
+      }
+      return {
+        serialNo,
+        name: s(info["행정규칙명"]),
+        promulgatedOn: ymd(info["발령일자"]),
+        promulgationNo: s(info["발령번호"]),
+        byl: bylList.map((b) => ({
+          no: s(b["별표번호"]),
+          branch: s(b["별표가지번호"]),
+          kind: s(b["별표구분"]),
+          title: s(b["별표제목"]),
+          fileUrl: b["별표서식파일링크"] ? publicUrl(s(b["별표서식파일링크"])) : "",
+          pdfUrl: b["별표서식PDF파일링크"] ? publicUrl(s(b["별표서식PDF파일링크"])) : "",
+        })),
+        attachments,
+      };
+    },
+    async downloadFile(url: string): Promise<DownloadedFile> {
+      const u = new URL(publicUrl(url));
+      if (u.hostname !== "www.law.go.kr" || !/\/flDownload\.do$/.test(u.pathname)) {
+        throw new Error(`국가법령정보 본문 조회가 준 파일 링크가 아닙니다: ${u.hostname}${u.pathname}`);
+      }
+      let res: Response;
+      try {
+        res = await fetch(u, { signal: AbortSignal.timeout(60_000) });
+      } catch (e) {
+        throw new Error(`파일 받기 실패 (${u.pathname}${u.search}): ${e instanceof Error ? e.message : e}`);
+      }
+      if (!res.ok) throw new Error(`파일 받기 실패 HTTP ${res.status} (${u.pathname}${u.search})`);
+      const cd = res.headers.get("content-disposition") ?? "";
+      const raw = cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i)?.[1] ?? "";
+      let fileName = raw;
+      try {
+        fileName = decodeURIComponent(raw.replace(/\+/g, " "));
+      } catch {
+        // 이름 풀기 실패: 그대로 쓴다
+      }
+      return { bytes: new Uint8Array(await res.arrayBuffer()), fileName, contentType: res.headers.get("content-type") ?? "" };
+    },
   };
+}
+
+function asList(x: unknown): Row[] {
+  return x == null ? [] : Array.isArray(x) ? (x as Row[]) : [x as Row];
+}
+
+/** 응답의 파일 링크를 https://www.law.go.kr 공개 주소로 맞추고, 혹시 붙은 OC는 지운다. */
+function publicUrl(link: string): string {
+  const u = new URL(link.trim(), "https://www.law.go.kr");
+  u.protocol = "https:";
+  if (u.hostname === "law.go.kr") u.hostname = "www.law.go.kr";
+  u.searchParams.delete("OC");
+  return u.toString();
 }
 
 function s(v: unknown): string {

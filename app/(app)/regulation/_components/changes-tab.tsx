@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
 import { markChangeReviewed } from "../_lib/actions";
-import { isRegulationSource, PAST_HISTORY_FIELD, sortChanges } from "../_lib/screen-data";
+import { displayField, isPastHistory, isRegulationSource, sortChanges } from "../_lib/screen-data";
 import type { ChangeRow, LastRun } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { FILTER_LABEL, SOURCE_LABEL, seoulDateTime, seoulDay, viewHref } from "./view";
@@ -90,7 +90,7 @@ function ChangeLine({ c, alertsOff }: { c: ChangeRow; alertsOff: boolean }) {
       </span>
       <span className="w-[72px] shrink-0 text-muted">
         {SOURCE_LABEL[c.source] ?? c.source}
-        {c.field === PAST_HISTORY_FIELD && (
+        {isPastHistory(c.field) && (
           <span
             className="mt-0.5 block w-fit rounded-full bg-line-soft px-1.5 py-px text-[10.5px] font-semibold whitespace-nowrap text-faint"
             title="매일 실행에서 찾은 것이 아니라 국가법령정보의 과거 개정 이력을 넣은 줄입니다"
@@ -134,10 +134,11 @@ function ChangeLine({ c, alertsOff }: { c: ChangeRow; alertsOff: boolean }) {
 
 /** 무엇이 무엇으로 */
 function describe(c: ChangeRow): string {
-  if (c.changeType === "값 변경") return `${c.field}: ${c.beforeValue ?? ""} → ${c.afterValue ?? ""}`;
+  const field = displayField(c.field);
+  if (c.changeType === "값 변경") return `${field}: ${c.beforeValue ?? ""} → ${c.afterValue ?? ""}`;
   const value = (c.changeType === "추가" ? c.afterValue : c.beforeValue) ?? "";
   // 세관장확인은 값 안에 줄 이름(법령/기관/서류)이 이미 들어 있다.
-  return c.source === "customs" ? value : `${c.field}: ${value}`;
+  return c.source === "customs" ? value : `${field}: ${value}`;
 }
 
 function FailedSources({ lastRun, view }: { lastRun: LastRun | null; view: ViewState }) {

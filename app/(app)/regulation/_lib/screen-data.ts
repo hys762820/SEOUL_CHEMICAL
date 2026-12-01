@@ -275,6 +275,18 @@ async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
 
 /** demo-changes.mjs --add-law-past 가 넣는 "과거 이력" 줄의 field 값 */
 export const PAST_HISTORY_FIELD = "과거 이력";
+/** demo-changes.mjs --add-customs-past 가 field 앞에 붙이는 표시(customs-history.ts PAST_PREFIX와 같다) */
+export const PAST_HISTORY_PREFIX = "[과거 이력] ";
+
+/** 과거 이력 줄인지(법령: field = '과거 이력', 세관장확인: field 가 '[과거 이력] '로 시작). */
+export function isPastHistory(field: string): boolean {
+  return field === PAST_HISTORY_FIELD || field.startsWith(PAST_HISTORY_PREFIX);
+}
+
+/** 화면에 보일 칸 이름: '[과거 이력] ' 표시는 떼고 보인다(회색 "과거 이력" 표시가 따로 붙는다). */
+export function displayField(field: string): string {
+  return field.startsWith(PAST_HISTORY_PREFIX) ? field.slice(PAST_HISTORY_PREFIX.length) : field;
+}
 
 export type LawRowView = {
   watch: LawWatch;

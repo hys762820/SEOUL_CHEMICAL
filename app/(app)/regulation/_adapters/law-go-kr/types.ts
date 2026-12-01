@@ -26,7 +26,23 @@ export interface LawAdapter {
    * range를 주면 공포(발령)일자로 거른다(법령 ancYd, 행정규칙 prmlYd). 여러 페이지면 끝까지 받는다(최대 maxPages).
    */
   searchHistory(kind: LawKind, query: string, range?: HistoryRange): Promise<LawVersion[]>;
+  /** 행정규칙 본문 조회: 그 판의 별표·첨부파일 링크. */
+  getAdmrulDetail(serialNo: string): Promise<AdmrulDetail>;
+  /** 본문 조회가 준 파일 링크만 받는다(www.law.go.kr 의 flDownload.do). */
+  downloadFile(url: string): Promise<DownloadedFile>;
 }
+
+/** 행정규칙 본문 조회(lawService.do?target=admrul&ID=일련번호)에서 쓰는 것만. 링크는 OC 없는 공개 주소. */
+export type AdmrulDetail = {
+  serialNo: string; // 행정규칙일련번호
+  name: string;
+  promulgatedOn: string | null; // 발령일자 YYYY-MM-DD
+  promulgationNo: string; // 발령번호
+  byl: { no: string; branch: string; kind: string; title: string; fileUrl: string; pdfUrl: string }[]; // 별표 (번호, 가지번호, 별표·별지)
+  attachments: { name: string; url: string }[]; // 첨부파일
+};
+
+export type DownloadedFile = { bytes: Uint8Array; fileName: string; contentType: string };
 
 export type HistoryRange = {
   from?: string; // YYYY-MM-DD
