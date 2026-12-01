@@ -123,7 +123,6 @@ function ItemRow({ d, open, changesHref }: { d: ItemDetail; open: boolean; chang
         <ItemSettingsPanel
           itemNo={item.no}
           alertsEnabled={d.alertsEnabled}
-          codesChanged={d.codesChanged}
           slots={d.slots}
           log={d.log}
         />

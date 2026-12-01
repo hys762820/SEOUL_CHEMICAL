@@ -2,13 +2,16 @@
 // 분류 이름 외의 칸은 "샘플"로 채운다.
 
 import { assertCas } from "../data-go-kr/common";
-import type { KecoChemicalsAdapter, KecoLookup } from "./types";
+import type { KecoChemicalsAdapter, KecoLookup, KecoNameHit } from "./types";
 
 const SAMPLE_CAS = "7722-64-7";
 
 export function createSampleAdapter(): KecoChemicalsAdapter {
   return {
     source: "sample",
+    async searchByEnglishName(): Promise<KecoNameHit[]> {
+      return []; // 샘플에는 이름 찾기 결과가 없다
+    },
     async lookupByCas(cas: string): Promise<KecoLookup> {
       assertCas(cas);
       if (cas !== SAMPLE_CAS) return { found: false, substances: [], raw: [] };

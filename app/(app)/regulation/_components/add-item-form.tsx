@@ -4,8 +4,8 @@
 // 미리보기·저장은 서버 동작(item-actions.ts)이 한다. 입력을 고치면 다시 [확인]해야 저장할 수 있다.
 
 import { useState, useTransition } from "react";
-import { previewNewItemAction, saveNewItemAction } from "../_lib/item-actions";
-import type { NewItemInput, NewItemPreview, SaveNewItemResult } from "../_lib/custom-items";
+import { previewNewItemAction, saveNewItemAction, searchHs6Action, searchItemCandidatesAction } from "../_lib/item-actions";
+import type { HsCandidates, ItemCandidates, NewItemInput, NewItemPreview, SaveNewItemResult } from "../_lib/custom-items";
 import { AppliesBadge } from "./applies-badge";
 
 type Use = NewItemInput["use"];
@@ -23,6 +23,12 @@ export function AddItemForm({ uses }: { uses: Use[] }) {
   const [saved, setSaved] = useState<SaveNewItemResult | null>(null);
   const [failed, setFailed] = useState("");
   const [pending, start] = useTransition();
+  // 이름으로 찾기(DB 쓰기 없음)
+  const [query, setQuery] = useState("");
+  const [found, setFound] = useState<ItemCandidates | null>(null);
+  const [hs6, setHs6] = useState("");
+  const [hs6Found, setHs6Found] = useState<HsCandidates | null>(null);
+  const [searching, startSearch] = useTransition();
 
   const input: NewItemInput = { nameKo, cas, codes, use, note };
   const changed = () => {
@@ -30,16 +36,26 @@ export function AddItemForm({ uses }: { uses: Use[] }) {
     setSaved(null);
     setFailed("");
   };
+  /** 고른 HS 번호를 비어 있는 칸에 넣는다(없으면 칸을 더한다). 이미 있으면 그대로. */
+  const pickHs = (code: string, label: string) => {
+    if (codes.some((c) => c.code === code)) return;
+    const empty = codes.findIndex((c) => !c.code.trim());
+    setCodes(empty >= 0 ? codes.map((c, i) => (i === empty ? { code, label } : c)) : [...codes, { code, label }].slice(0, 10));
+    changed();
+  };
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="rounded-md border border-brand-navy bg-white px-3 py-1 text-[12.5px] font-semibold text-brand-navy hover:bg-brand-sky-pale"
-      >
-        품목 추가
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-md border border-brand-navy bg-brand-navy px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-brand-navy-hover"
+        >
+          + 품목 추가
+        </button>
+        <span className="text-[12px] text-faint">관리 품목을 더할 수 있습니다. 더한 품목은 매일 확인에 함께 들어갑니다.</span>
+      </div>
     );
   }
 
@@ -51,6 +67,110 @@ export function AddItemForm({ uses }: { uses: Use[] }) {
           닫기
         </button>
       </div>
+      {/* 물질 이름으로 찾기 → 고르면 CAS·HS 칸에 채운다(고른 값도 [확인]에서 같은 검사를 거친다) */}
+      <form
+        className="mb-3 rounded-md border border-line-soft bg-white p-2.5"
+        role="search"
+        aria-label="물질 이름으로 찾기"
+        onSubmit={(e) => {
+          e.preventDefault();
+          startSearch(async () => {
+            try {
+              setFound(await searchItemCandidatesAction(query));
+            } catch {
+              setFound({ query, cas: { searched: false, source: "", note: "찾지 못했습니다. 잠시 뒤 다시 찾아 주세요.", items: [] }, hs: { searched: false, note: "", items: [] } });
+            }
+          });
+        }}
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label className="font-semibold text-muted" htmlFor="new-query">물질 이름으로 찾기</label>
+          <input id="new-query" className={`${box} w-[220px]`} value={query} maxLength={50} placeholder="예: 황산, Sulfuric acid" onChange={(e) => setQuery(e.target.value)} />
+          <button type="submit" disabled={searching} className="rounded-md border border-brand-navy bg-white px-2.5 py-1 font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:text-faint">
+            {searching && !hs6Found ? "찾는 중…" : "찾기"}
+          </button>
+        </div>
+        {found && (
+          <div className="mt-2 grid gap-3 md:grid-cols-2">
+            <CandidateList
+              title={`CAS 후보${found.cas.source ? ` (${found.cas.source})` : ""}`}
+              note={found.cas.note}
+              empty={found.cas.searched && found.cas.items.length === 0}
+              items={found.cas.items.map((c) => ({
+                key: c.cas,
+                text: `${[c.nameKo, c.nameEn].filter(Boolean).join(" · ")} | ${c.cas}`,
+                selected: cas === c.cas,
+                onPick: () => {
+                  setCas(c.cas);
+                  if (!nameKo.trim() && c.nameKo) setNameKo(c.nameKo.split(" / ")[0]);
+                  changed();
+                },
+              }))}
+            />
+            <CandidateList
+              title="HS 후보 (관세청 HS부호 물품명)"
+              note={found.hs.note}
+              empty={found.hs.searched && found.hs.items.length === 0}
+              items={found.hs.items.map((h) => ({
+                key: h.code,
+                text: `${h.code} | ${h.nameKo}`,
+                selected: codes.some((c) => c.code === h.code),
+                onPick: () => pickHs(h.code, h.nameKo),
+              }))}
+            />
+          </div>
+        )}
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line-soft pt-2">
+          <label className="text-muted" htmlFor="new-hs6">찾는 번호가 없으면 HS 6자리로 찾기</label>
+          <input
+            id="new-hs6"
+            className={`${box} w-[110px] tabular-nums`}
+            value={hs6}
+            maxLength={7}
+            placeholder="예: 280700"
+            onChange={(e) => setHs6(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                (e.currentTarget.nextElementSibling as HTMLButtonElement | null)?.click();
+              }
+            }}
+          />
+          <button
+            type="button"
+            disabled={searching}
+            onClick={() =>
+              startSearch(async () => {
+                setHs6Found(null);
+                try {
+                  setHs6Found(await searchHs6Action(hs6));
+                } catch {
+                  setHs6Found({ hs6, note: "찾지 못했습니다. 잠시 뒤 다시 찾아 주세요.", items: [] });
+                }
+              })
+            }
+            className="rounded-md border border-line bg-white px-2.5 py-1 font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:text-faint"
+          >
+            {searching && hs6Found === null && hs6 ? "확인하는 중…" : "6자리로 찾기"}
+          </button>
+        </div>
+        {hs6Found && (
+          <div className="mt-2">
+            <CandidateList
+              title={`HS ${hs6Found.hs6} 아래 10자리`}
+              note={hs6Found.note}
+              empty={hs6Found.items.length === 0 && !hs6Found.note}
+              items={hs6Found.items.map((h) => ({
+                key: h.code,
+                text: `${h.code} | ${h.parent ? `${h.parent} › ` : ""}${h.nameKo}${h.checkedBy === "파일" ? " (파일로 확인함)" : ""}`,
+                selected: codes.some((c) => c.code === h.code),
+                onPick: () => pickHs(h.code, h.parent ? `${h.parent} ${h.nameKo}` : h.nameKo),
+              }))}
+            />
+          </div>
+        )}
+      </form>
+
       <div className="grid gap-2 md:grid-cols-[110px_1fr]">
         <label className="pt-1 font-semibold text-muted" htmlFor="new-name">한글 품명</label>
         <input id="new-name" className={box} value={nameKo} maxLength={100} onChange={(e) => (setNameKo(e.target.value), changed())} />
@@ -266,6 +386,46 @@ function PreviewView({ p }: { p: NewItemPreview }) {
         <p className="rounded-md bg-brand-sky-pale px-2 py-1 text-brand-navy">
           감시 목록에 없는 법령: {p.unwatchedLaws.join(", ")} — 이 법령은 개정을 매일 확인하지 않습니다.
         </p>
+      )}
+    </div>
+  );
+}
+
+/** 찾은 후보 목록. 줄마다 단추라서 키보드(Tab·Enter·Space)로 고를 수 있다. 고른 줄은 굵게. */
+function CandidateList({
+  title,
+  note,
+  empty,
+  items,
+}: {
+  title: string;
+  note: string;
+  empty: boolean;
+  items: { key: string; text: string; selected: boolean; onPick: () => void }[];
+}) {
+  return (
+    <div>
+      <p className="mb-0.5 font-semibold text-muted">{title}</p>
+      {note && <p className="text-faint">{note}</p>}
+      {empty && <p className="text-ink">찾은 것이 없습니다. 직접 입력하세요.</p>}
+      {items.length > 0 && (
+        <ul className="max-h-[220px] space-y-0.5 overflow-y-auto pr-1" aria-label={title}>
+          {items.map((it) => (
+            <li key={it.key}>
+              <button
+                type="button"
+                onClick={it.onPick}
+                aria-pressed={it.selected}
+                className={`w-full rounded px-1.5 py-0.5 text-left tabular-nums hover:bg-brand-sky-pale focus-visible:outline-2 focus-visible:outline-brand-sky ${
+                  it.selected ? "font-bold text-brand-navy" : "text-ink"
+                }`}
+              >
+                {it.selected ? "✓ " : ""}
+                {it.text}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

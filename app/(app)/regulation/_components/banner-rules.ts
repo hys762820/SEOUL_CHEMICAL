@@ -5,20 +5,22 @@
 //  - 감시 목록에 없는 법령 (세관장확인 지금 기준에 나오지만 법령 감시 목록에 없는 법령. 품목을 더하면 생길 수 있다)
 //  - 매년 1월: HS부호 개정 확인 시기 / 2028년 1월: 국제 HS 2028 개정 안내 추가
 
+import { hsGoneAdvice } from "../_lib/hs-check";
+
 export type Banner = { key: string; text: string; href?: string; strong?: boolean };
 
 export function buildBanners(opts: {
   hsIssueCount: number;
   newHsFileModified: string | null;
   now: Date;
-  hsApiMissing?: string[]; // "코드(번호. 품명)"
+  hsApiMissing?: { text: string; custom: boolean }[]; // text = "코드(번호. 품명)", custom = 추가 품목
   unwatchedLaws?: string[]; // 법령 이름
 }): Banner[] {
   const banners: Banner[] = [];
   if (opts.hsApiMissing?.length) {
     banners.push({
       key: "hs-api-missing",
-      text: `HS 코드 점검: 없는 번호 ${opts.hsApiMissing.join(", ")} — 관세청 HS부호 조회에 없는 번호예요. 품목의 코드를 확인해 주세요.`,
+      text: `HS 코드 점검: 없는 번호 ${opts.hsApiMissing.map((m) => m.text).join(", ")} — ${hsGoneAdvice(opts.hsApiMissing)}`,
       href: "/regulation?tab=items",
       strong: true,
     });

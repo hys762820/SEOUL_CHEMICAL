@@ -15,7 +15,7 @@ import {
   xmlTag,
 } from "../data-go-kr/common";
 import type { RawResponse } from "../data-go-kr/common";
-import type { KoshaMsdsAdapter, MsdsChemical, MsdsItem, MsdsLookup } from "./types";
+import type { KoshaMsdsAdapter, MsdsChemical, MsdsItem, MsdsLookup, MsdsNameHit } from "./types";
 
 const BASE = "https://apis.data.go.kr/B552468/msdschem1";
 const API_NAME = "물질안전보건자료(안전보건공단) API";
@@ -48,6 +48,26 @@ export function createRealAdapter(serviceKey: string, delayMs = 300): KoshaMsdsA
 
   return {
     source: "real",
+    async searchByKoreanName(name: string): Promise<MsdsNameHit[]> {
+      const raw: RawResponse[] = [];
+      const out: MsdsNameHit[] = [];
+      for (let page = 1; page <= 3; page++) {
+        const xml = await call(
+          "getChemList001",
+          { searchWrd: name, searchCnd: "0", numOfRows: String(PAGE_SIZE), pageNo: String(page) },
+          `getChemList001 국문명 p${page}`,
+          raw,
+        );
+        const items = xmlItems(xml);
+        for (const it of items) {
+          const cas = xmlTag(it, "casNo");
+          if (cas) out.push({ nameKo: xmlTag(it, "chemNameKor"), cas });
+        }
+        const total = Number(xmlTag(xml, "totalCount") || 0);
+        if (items.length === 0 || page * Number(PAGE_SIZE) >= total) break;
+      }
+      return out;
+    },
     async lookupByCas(cas: string): Promise<MsdsLookup> {
       assertCas(cas);
       const raw: RawResponse[] = [];

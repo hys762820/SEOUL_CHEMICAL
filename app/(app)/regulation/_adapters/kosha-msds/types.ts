@@ -30,7 +30,15 @@ export type MsdsLookup = {
   raw: RawResponse[]; // 응답 원본 (샘플이면 빈 배열)
 };
 
+/** 국문명 찾기 결과 한 줄. */
+export type MsdsNameHit = { nameKo: string; cas: string };
+
 export interface KoshaMsdsAdapter {
   readonly source: "sample" | "real";
   lookupByCas(cas: string): Promise<MsdsLookup>;
+  /**
+   * 국문명으로 찾기(목록 getChemList001, searchCnd=0 국문명 — 공식 명세 "검색구분(국문명 : 0, CAS No :1, …)", 2026-12-01 실제 응답 확인).
+   * 이름이 들어간 것을 모두 준다(예: 황산 226건). 앞 300건(100건씩 3쪽)까지만 받는다. CAS가 없는 줄은 뺀다.
+   */
+  searchByKoreanName(name: string): Promise<MsdsNameHit[]>;
 }

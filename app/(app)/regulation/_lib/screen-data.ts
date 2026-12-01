@@ -6,7 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
 import { APPLIES_ORDER } from "./alert";
-import { HS_LIST, codesUnder, hsIndex } from "./hs-codes";
+import { HS_LIST, hsIndex } from "./hs-codes";
 import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
 import type { ItemSetting, SettingLogRow } from "./item-settings";
 import { loadItemList } from "./item-list";
@@ -68,7 +68,6 @@ export type SlotView = {
   codeName: string; // HS 목록의 한글 품목명 (없으면 빈 글자)
   enabled: boolean;
   inHsList: boolean; // 지금 코드가 HS 목록에 있는지
-  options: { code: string; nameKo: string }[]; // 같은 앞 6자리 아래 코드
 };
 
 export type ItemDetail = {
@@ -365,7 +364,6 @@ export async function loadItemDetails(
         codeName: index.get(s.code)?.nameKo ?? "",
         enabled: s.enabled,
         inHsList: index.has(s.code) || !covered.has(s.code.slice(0, 6)),
-        options: codesUnder(s.default.slice(0, 6)).map((r) => ({ code: r.code, nameKo: r.nameKo })),
       }));
       const itemCodes = new Set(activeCodes(item, setting));
       const customs = (customsRes.data ?? [])

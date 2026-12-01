@@ -2,13 +2,16 @@
 // 항목 이름 외의 칸은 "샘플"로 채운다.
 
 import { assertCas } from "../data-go-kr/common";
-import type { KoshaMsdsAdapter, MsdsLookup } from "./types";
+import type { KoshaMsdsAdapter, MsdsLookup, MsdsNameHit } from "./types";
 
 const SAMPLE_CAS = "7722-64-7";
 
 export function createSampleAdapter(): KoshaMsdsAdapter {
   return {
     source: "sample",
+    async searchByKoreanName(): Promise<MsdsNameHit[]> {
+      return []; // 샘플에는 이름 찾기 결과가 없다
+    },
     async lookupByCas(cas: string): Promise<MsdsLookup> {
       assertCas(cas);
       if (cas !== SAMPLE_CAS) return { found: false, chemicals: [], raw: [] };

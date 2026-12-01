@@ -6,7 +6,6 @@
 // 빠진 코드의 줄은 is_active=false로 바꾼다("기준 다시 저장"). 이것은 규제 변경이 아니라서 regulation_changes에는 넣지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { CustomsRequirementsAdapter } from "../_adapters/customs-requirements";
 import { HS_LIST, hsIndex } from "./hs-codes";
 import type { HsList } from "./hs-codes";
 import type { HskCandidate, RegulationItem } from "./items";
@@ -152,105 +151,10 @@ export type SaveResult = { ok: true; message: string } | { ok: false; error: str
 
 export type SaveContext = {
   db: SupabaseClient;
-  customs: CustomsRequirementsAdapter;
   user: string; // 바꾼 사람 메일
   settings: Map<number, ItemSetting>; // 지금 설정 전체(다른 품목이 같은 코드를 쓰는지 볼 때 씀)
   items: readonly RegulationItem[]; // 지금 품목 목록(item-list.ts loadItemList)
 };
-
-/**
- * 품목의 code_slots를 바꿔 저장한다(코드 변경·코드 켜기/끄기·원래대로).
- * 1) 새로 조회할 코드를 세관장확인 API로 먼저 조회한다. 하나라도 실패하면 아무것도 저장하지 않는다.
- * 2) 새 코드의 요건을 regulation_customs_requirements에 넣고(있으면 다시 살림), 빠진 코드의 줄은 is_active=false.
- * 3) 설정 표 저장, 기록 표에 한 줄. regulation_changes에는 넣지 않는다.
- */
-export async function saveCodeSlots(
-  ctx: SaveContext,
-  itemNo: number,
-  nextSlots: CodeSlot[] | null,
-  action: SettingAction,
-  beforeText: string,
-  afterText: string,
-): Promise<SaveResult> {
-  const item = ctx.items.find((it) => it.no === itemNo);
-  if (!item) return { ok: false, error: "없는 품목입니다." };
-  const current = ctx.settings.get(itemNo);
-
-  const next = nextSlots ? slotsFor(item, { ...(current ?? emptySetting(itemNo)), codeSlots: nextSlots }) : defaultSlots(item);
-  const nextActive = [...new Set(next.filter((s) => s.enabled).map((s) => s.code))];
-  if (nextActive.length === 0) return { ok: false, error: "후보 코드를 모두 끌 수는 없습니다. 최소 1개는 켜 두세요." };
-  if (new Set(next.map((s) => s.code)).size !== next.length) {
-    return { ok: false, error: "같은 품목 안에서 같은 코드를 두 번 쓸 수 없습니다." };
-  }
-  const index = hsIndex();
-  for (const s of next) {
-    if (s.code.slice(0, 6) !== s.default.slice(0, 6)) return { ok: false, error: `앞 6자리는 바꿀 수 없습니다: ${s.code}` };
-    if (s.code !== s.default && !index.has(s.code)) return { ok: false, error: `HS 목록에 없는 코드입니다: ${s.code}` };
-  }
-
-  const prevActive = activeCodes(item, current);
-  const added = nextActive.filter((c) => !prevActive.includes(c));
-  const removed = prevActive.filter((c) => !nextActive.includes(c));
-
-  // 1) 새 코드 조회 (실패하면 저장하지 않는다)
-  const fetched = new Map<string, Awaited<ReturnType<CustomsRequirementsAdapter["getRequirements"]>>>();
-  for (const code of added) {
-    try {
-      fetched.set(code, await ctx.customs.getRequirements(code));
-    } catch (e) {
-      return { ok: false, error: `세관장확인 조회에 실패해 저장하지 않았습니다 (${code}): ${e instanceof Error ? e.message : e}` };
-    }
-  }
-
-  // 2) 기준 다시 저장
-  const now = new Date().toISOString();
-  for (const [code, reqs] of fetched) {
-    if (reqs.length === 0) continue;
-    const rows = reqs.map((r) => ({
-      hs_code: code,
-      law_code: r.lawCode,
-      law_name: r.lawName,
-      agency_code: r.agencyCode,
-      agency_name: r.agencyName,
-      document_name: r.documentName,
-      start_date: r.startDate,
-      last_seen_at: now,
-      is_active: true,
-    }));
-    const { error } = await ctx.db
-      .from("regulation_customs_requirements")
-      .upsert(rows, { onConflict: "hs_code,law_code,agency_code,document_name" });
-    if (error) return { ok: false, error: `세관장확인 기준 저장 실패: ${error.message}` };
-  }
-  // 다른 품목이 아직 쓰는 코드는 끄지 않는다.
-  const otherActive = new Set(
-    ctx.items.filter((it) => it.no !== itemNo).flatMap((it) => activeCodes(it, ctx.settings.get(it.no))),
-  );
-  const toDeactivate = removed.filter((c) => !otherActive.has(c));
-  if (toDeactivate.length > 0) {
-    const { error } = await ctx.db
-      .from("regulation_customs_requirements")
-      .update({ is_active: false })
-      .in("hs_code", toDeactivate)
-      .eq("is_active", true);
-    if (error) return { ok: false, error: `빠진 코드 정리 실패: ${error.message}` };
-  }
-
-  // 3) 설정·기록
-  const isDefault = !nextSlots || next.every((s) => s.enabled && s.code === s.default);
-  const saveError = await writeSetting(ctx, itemNo, {
-    alertsEnabled: current?.alertsEnabled ?? true,
-    codeSlots: isDefault ? null : next,
-  });
-  if (saveError) return { ok: false, error: saveError };
-  await writeLog(ctx, itemNo, action, beforeText, afterText);
-
-  const parts = [
-    added.length ? `새로 조회한 코드 ${added.map((c) => `${c}(요건 ${fetched.get(c)?.length ?? 0}건)`).join(", ")}` : "",
-    toDeactivate.length ? `기준에서 뺀 코드 ${toDeactivate.join(", ")}` : "",
-  ].filter(Boolean);
-  return { ok: true, message: `저장했습니다.${parts.length ? ` ${parts.join(" / ")}` : ""}` };
-}
 
 /** 알림 받기 켜기/끄기 */
 export async function saveAlertsEnabled(ctx: SaveContext, itemNo: number, enabled: boolean): Promise<SaveResult> {
@@ -261,10 +165,6 @@ export async function saveAlertsEnabled(ctx: SaveContext, itemNo: number, enable
   if (saveError) return { ok: false, error: saveError };
   await writeLog(ctx, itemNo, enabled ? "알림 켜기" : "알림 끄기", enabled ? "꺼짐" : "켜짐", enabled ? "켜짐" : "꺼짐");
   return { ok: true, message: enabled ? "알림을 켰습니다." : "알림을 껐습니다." };
-}
-
-function emptySetting(itemNo: number): ItemSetting {
-  return { itemNo, alertsEnabled: true, codeSlots: null, updatedAt: "", updatedBy: "" };
 }
 
 /** 기본값(알림 켜짐 + 코드 기본)이면 줄을 지우고, 아니면 저장한다. */
@@ -300,11 +200,4 @@ export async function writeLog(ctx: Pick<SaveContext, "db" | "user">, itemNo: nu
   });
   // 기록 실패로 이미 저장한 설정을 되돌리지는 않는다. 서버 로그에만 남긴다.
   if (error) console.error(`[regulation] 품목 설정 기록 저장 실패: ${error.message}`);
-}
-
-/** 화면·기록에 쓰는 slot 글자. 예: "2501001010→2501001090, 2501009090(꺼짐)" */
-export function slotsText(slots: CodeSlot[]): string {
-  return slots
-    .map((s) => `${s.code !== s.default ? `${s.default}→${s.code}` : s.code}${s.enabled ? "" : "(꺼짐)"}`)
-    .join(", ");
 }

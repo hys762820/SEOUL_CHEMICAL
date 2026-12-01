@@ -80,7 +80,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     hsIssueCount: hsIssues.length,
     newHsFileModified: lastRun?.newHsFileModified ?? null,
     now: new Date(),
-    hsApiMissing: lastRun?.hsApiMissing ?? [],
+    // "코드(번호. 품명)"에서 번호를 읽어 추가 품목인지 본다(안내 문구가 다르다).
+    hsApiMissing: (lastRun?.hsApiMissing ?? []).map((text) => {
+      const no = Number(text.match(/\((\d+)\./)?.[1]);
+      return { text, custom: items.find((it) => it.no === no)?.custom === true };
+    }),
     unwatchedLaws,
   });
   const note = lastRun

@@ -5,7 +5,7 @@ import { createRealAdapter } from "./real";
 import { createSampleAdapter } from "./sample";
 import type { KoshaMsdsAdapter } from "./types";
 
-export type { KoshaMsdsAdapter, MsdsChemical, MsdsItem, MsdsLookup } from "./types";
+export type { KoshaMsdsAdapter, MsdsChemical, MsdsItem, MsdsLookup, MsdsNameHit } from "./types";
 
 export function getKoshaMsdsAdapter(): KoshaMsdsAdapter {
   const key = process.env.REGULATION_DATA_GO_KR_KEY?.trim();

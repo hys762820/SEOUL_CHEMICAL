@@ -8,10 +8,26 @@ import { activeCodes } from "./item-settings";
 import type { ItemSetting } from "./item-settings";
 import type { RegulationItem } from "./items";
 
+/**
+ * 번호가 없어졌을 때 할 일(HS 10자리 바꾸기는 없앴다).
+ * 추가 품목: 빼고 새 번호로 다시 추가 / 기본 28종: 관리자에게 알림.
+ */
+export const HS_GONE_CUSTOM =
+  "이 번호가 HS 목록에서 없어졌습니다. 관세사·회사 담당자와 새 번호를 확인한 뒤, 품목을 빼고 새 번호로 다시 추가하세요.";
+export const HS_GONE_BASE = "이 번호가 HS 목록에서 없어졌습니다. 관리자에게 알려 주세요.";
+
+/** 없어진 번호 목록 → 안내 문장(추가 품목·기본 품목이 섞이면 둘 다). */
+export function hsGoneAdvice(list: { custom: boolean }[]): string {
+  const custom = list.some((x) => x.custom);
+  const base = list.some((x) => !x.custom);
+  if (custom && base) return `추가 품목: ${HS_GONE_CUSTOM} 기본 품목: ${HS_GONE_BASE}`;
+  return custom ? HS_GONE_CUSTOM : HS_GONE_BASE;
+}
+
 export type HsApiCheck = {
   mode: "real" | "skipped"; // skipped: 키 없음(파일 점검만)
   checked: number; // 조회한 코드 수
-  missing: { itemNo: number; nameKo: string; code: string }[]; // tCnt 0 (없는 번호)
+  missing: { itemNo: number; nameKo: string; code: string; custom: boolean }[]; // tCnt 0 (없는 번호). custom = 추가 품목
   failures: { code: string; error: string }[]; // 조회 실패(다시 시도 후)
   calls: number; // 부른 횟수(다시 시도 포함)
   ms: number; // 걸린 시간
@@ -21,16 +37,16 @@ const PAUSE_MS = 300;
 
 /** 품목마다 켜진 지금 코드(겹치면 한 번)를 UNI-PASS로 조회한다. */
 export async function checkHsCodesWithUnipass(
-  items: readonly RegulationItem[],
+  items: readonly (RegulationItem & { custom?: boolean })[],
   settings: Map<number, ItemSetting>,
   progress?: (text: string) => void,
 ): Promise<HsApiCheck> {
   const adapter = getUnipassHsAdapter();
   const out: HsApiCheck = { mode: adapter.source === "real" ? "real" : "skipped", checked: 0, missing: [], failures: [], calls: 0, ms: 0 };
   if (adapter.source !== "real") return out;
-  const byCode = new Map<string, { itemNo: number; nameKo: string }[]>();
+  const byCode = new Map<string, { itemNo: number; nameKo: string; custom: boolean }[]>();
   for (const it of items) {
-    for (const code of activeCodes(it, settings.get(it.no))) byCode.set(code, [...(byCode.get(code) ?? []), { itemNo: it.no, nameKo: it.nameKo }]);
+    for (const code of activeCodes(it, settings.get(it.no))) byCode.set(code, [...(byCode.get(code) ?? []), { itemNo: it.no, nameKo: it.nameKo, custom: it.custom === true }]);
   }
   const started = Date.now();
   let i = 0;

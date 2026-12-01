@@ -30,7 +30,7 @@ import { alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from
 import type { ItemSetting } from "./item-settings";
 import { baseItemList, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
-import { checkHsCodesWithUnipass } from "./hs-check";
+import { checkHsCodesWithUnipass, hsGoneAdvice } from "./hs-check";
 import * as check from "./regulation-check";
 import type { Change, ChangeSource, CheckPlan, Fact, TableName } from "./regulation-check";
 import { getLawAdapter } from "../_adapters/law-go-kr";
@@ -340,7 +340,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   } else {
     const text = `HS 코드 확인 필요: ${hsIssues.map((i) => `${i.itemNo}번 ${i.code}`).join(", ")}`;
     log(text);
-    notices.push(`${text} (HS 목록에 없는 코드입니다. 화면에서 새 코드를 골라 주세요)`);
+    notices.push(`${text} (${hsGoneAdvice(hsIssues.map((i) => ({ custom: items.find((it) => it.no === i.itemNo)?.custom === true })))})`);
     noteParts.push(text);
   }
   // 매일 HS 점검(UNI-PASS): 키가 있으면 켜진 코드를 조회한다(dry-run에서도 조회, DB는 안 씀).
@@ -355,7 +355,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     if (hsApi.missing.length > 0) {
       const text = `HS 코드 점검: 없는 번호 ${hsApi.missing.map((m) => `${m.itemNo}번 ${m.code}`).join(", ")}`;
       log(text);
-      notices.push(`${text} (관세청 UNI-PASS HS부호 조회에 없는 번호입니다. 화면에서 새 코드를 골라 주세요)`);
+      notices.push(`${text} (관세청 HS부호 조회에 없는 번호입니다. ${hsGoneAdvice(hsApi.missing)})`);
       noteParts.push(text);
       hsApiNote += ` / 없는 번호: ${hsApi.missing.map((m) => `${m.code}(${m.itemNo}. ${m.nameKo})`).join(", ")}`;
     }

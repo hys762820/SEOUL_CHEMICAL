@@ -5,7 +5,7 @@ import { createRealAdapter } from "./real";
 import { createSampleAdapter } from "./sample";
 import type { KecoChemicalsAdapter } from "./types";
 
-export type { KecoChemicalsAdapter, KecoClassification, KecoLookup, KecoSubstance } from "./types";
+export type { KecoChemicalsAdapter, KecoClassification, KecoLookup, KecoNameHit, KecoSubstance } from "./types";
 
 export function getKecoChemicalsAdapter(): KecoChemicalsAdapter {
   const key = process.env.REGULATION_DATA_GO_KR_KEY?.trim();

@@ -28,7 +28,15 @@ export type KecoLookup = {
   raw: RawResponse[]; // 응답 원본 (샘플이면 빈 배열)
 };
 
+/** 이름 찾기 결과 한 줄. */
+export type KecoNameHit = { nameKo: string; nameKo2: string; nameEn: string; cas: string };
+
 export interface KecoChemicalsAdapter {
   readonly source: "sample" | "real";
   lookupByCas(cas: string): Promise<KecoLookup>;
+  /**
+   * 영문명으로 찾기(searchGubun=1). 공식 명세의 검색 구분은 1 영문명 / 2 CAS / 3 고유번호뿐이라 한글명으로는 찾을 수 없다(2026-12-01 실제 응답 0건).
+   * 대소문자에 따라 결과가 다르다("sulfuric acid" 39건, "Sulfuric acid" 96건). 앞 100건만 받는다.
+   */
+  searchByEnglishName(name: string): Promise<KecoNameHit[]>;
 }

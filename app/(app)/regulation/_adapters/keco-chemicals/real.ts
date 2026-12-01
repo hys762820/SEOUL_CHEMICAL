@@ -6,7 +6,7 @@
 
 import { assertCas, callDataGoKr, normalizeServiceKey, sleep } from "../data-go-kr/common";
 import type { RawResponse } from "../data-go-kr/common";
-import type { KecoChemicalsAdapter, KecoClassification, KecoLookup, KecoSubstance } from "./types";
+import type { KecoChemicalsAdapter, KecoClassification, KecoLookup, KecoNameHit, KecoSubstance } from "./types";
 
 const ENDPOINT = "https://apis.data.go.kr/B552584/kecoapi/ncissbstn/chemSbstnList";
 const API_NAME = "화학물질 정보(한국환경공단) API";
@@ -20,6 +20,7 @@ type ApiItem = {
   korexst?: string;
   sbstnNmKor?: string;
   sbstnNmEng?: string;
+  sbstnNm2Kor?: string; // 다른 한글 이름(예: 구연산)
   typeList?: {
     sbstnClsfTypeNm?: string;
     unqNo?: string;
@@ -85,6 +86,32 @@ export function createRealAdapter(serviceKey: string, delayMs = 300): KecoChemic
       // CAS가 정확히 같은 것만 남긴다.
       const substances = all.filter((it) => (it.casNo ?? "").trim() === cas).map(toSubstance);
       return { found: substances.length > 0, substances, raw };
+    },
+    async searchByEnglishName(name: string): Promise<KecoNameHit[]> {
+      const res = await callDataGoKr({
+        endpoint: ENDPOINT,
+        keyParam: "serviceKey",
+        key,
+        params: { pageNo: "1", numOfRows: String(PAGE_SIZE), searchGubun: "1", searchNm: name, returnType: "JSON" },
+        label: `chemSbstnList 영문명`,
+        apiName: API_NAME,
+      });
+      let json: ApiResponse;
+      try {
+        json = JSON.parse(res.body) as ApiResponse;
+      } catch {
+        throw new Error(`${API_NAME} 응답이 JSON이 아닙니다 (${res.maskedUrl})`);
+      }
+      const code = String(json.header?.resultCode ?? "");
+      if (!OK_CODES.has(code)) throw new Error(`${API_NAME} 오류 (${res.maskedUrl}): 결과 코드 ${code || "없음"}`);
+      return (json.body?.items ?? [])
+        .filter((it) => (it.casNo ?? "").trim())
+        .map((it) => ({
+          nameKo: (it.sbstnNmKor ?? "").trim(),
+          nameKo2: (it.sbstnNm2Kor ?? "").trim(),
+          nameEn: (it.sbstnNmEng ?? "").trim(),
+          cas: (it.casNo ?? "").trim(),
+        }));
     },
   };
 }

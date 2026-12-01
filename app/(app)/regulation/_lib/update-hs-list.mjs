@@ -4,6 +4,7 @@
 // 실행 (한 줄, 저장소 폴더에서):
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/update-hs-list.mjs" "../regulation-output/hs/hs_2026.csv"
 // 옵션:
+//   --all-only  전체 10자리 목록(hs-codes-all.json)만 만들고 hs-codes.json은 그대로 둔다.
 //   --source-modified=YYYY-MM-DD  원본 파일의 포털 수정일을 직접 적는다. 없으면 지금 포털 메타데이터의 수정일을 쓴다
 //                                (방금 받은 파일이라고 보고). 포털을 읽지 못하면 비워 둔다.
 //
@@ -87,6 +88,35 @@ const C_CODE = col("HS부호");
 const C_NAME = col("한글품목명");
 const C_START = col("적용시작일자");
 const C_END = col("적용종료일자");
+
+// ---- 1-1. 전체 10자리 목록(hs-codes-all.json): 품목 추가의 "HS 6자리로 찾기"가 쓴다(그 6자리 아래 번호를 꺼내 UNI-PASS로 확인) ----
+// [번호, 한글품목명, 8자리 상위 이름] 배열. 적용이 끝난 코드는 뺀다. 공개 자료라 저장소에 둔다.
+{
+  const todayAll = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const name8 = new Map();
+  const all = new Map();
+  for (const r of data) {
+    const code = (r[C_CODE] ?? "").trim();
+    const end = (r[C_END] ?? "").trim();
+    if (end && end < todayAll) continue;
+    if (/^\d{8}$/.test(code)) name8.set(code, (r[C_NAME] ?? "").trim());
+    if (!/^\d{10}$/.test(code)) continue;
+    const start = (r[C_START] ?? "").trim();
+    const prev = all.get(code);
+    if (!prev || start > prev.start) all.set(code, { name: (r[C_NAME] ?? "").trim(), start });
+  }
+  const rowsAll = [...all.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([code, v]) => [code, v.name, name8.get(code.slice(0, 8)) ?? ""]);
+  const OUT_ALL = path.join(here, "hs-codes-all.json");
+  writeFileSync(
+    OUT_ALL,
+    JSON.stringify({ source: path.basename(csvPath), savedAt: new Date().toISOString(), rows: rowsAll }) + "\n",
+    "utf8",
+  );
+  console.log(`전체 10자리 목록: ${rowsAll.length}개 → ${path.relative(process.cwd(), OUT_ALL)}`);
+  if (args.includes("--all-only")) process.exit(0);
+}
 
 // ---- 2. 우리 6자리 아래 10자리만 ----
 const prefixes = [...new Set(ITEMS.flatMap((it) => it.hsk10.map((h) => h.code.slice(0, 6))))].sort();

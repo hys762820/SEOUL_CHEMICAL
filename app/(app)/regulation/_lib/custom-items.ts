@@ -339,3 +339,145 @@ export async function removeItem(db: SupabaseClient, itemNo: number, user: strin
   await writeLog({ db, user }, itemNo, "품목 빼기", `${me.nameKo} (CAS ${me.cas})`, "뺌");
   return { ok: true, message: `뺐습니다: ${itemNo}. ${me.nameKo}. 바뀐 내역 기록은 그대로 남습니다.` };
 }
+
+// ---- 품목 추가: 이름으로 찾기 (DB 쓰기 없음) ----
+
+export type ItemCandidates = {
+  query: string;
+  cas: { searched: boolean; source: string; note: string; items: { nameKo: string; nameEn: string; cas: string }[] }; // 최대 20
+  hs: { searched: boolean; note: string; items: { code: string; nameKo: string }[] }; // HS 10자리별로 묶음, 최대 30
+};
+
+export type HsCandidates = {
+  hs6: string;
+  note: string;
+  items: { code: string; nameKo: string; parent: string; checkedBy: "UNI-PASS" | "파일" }[]; // 최대 30
+};
+
+const HAS_HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
+
+/**
+ * 물질 이름으로 CAS 후보와 HS 후보를 찾는다.
+ * - CAS: 이름에 한글이 있으면 안전보건공단 MSDS API 국문명 검색(searchCnd=0), 아니면 한국환경공단 화학물질 정보 API 영문명 검색
+ *   (공식 명세상 영문명·CAS·고유번호만, 대소문자에 따라 결과가 달라 입력 그대로와 첫 글자 대문자로 두 번 찾아 합친다).
+ *   둘 다 이름이 정확히 같은 것을 맨 위에, 그다음 이름이 그 말로 시작하는 것, 짧은 이름 순. 최대 20개.
+ * - HS: 관세청 UNI-PASS HS부호 물품명 검색(prnm, koenTp=1). 세종부호별로 여러 줄 오므로 HS 10자리별로 묶는다.
+ */
+export async function searchItemCandidates(raw: string): Promise<ItemCandidates> {
+  const name = raw.trim().slice(0, 50);
+  const out: ItemCandidates = {
+    query: name,
+    cas: { searched: false, source: "", note: "", items: [] },
+    hs: { searched: false, note: "", items: [] },
+  };
+  if (!name) {
+    out.cas.note = out.hs.note = "찾을 이름을 적어 주세요.";
+    return out;
+  }
+
+  // CAS 후보
+  const keco = getKecoChemicalsAdapter();
+  const msds = getKoshaMsdsAdapter();
+  if (HAS_HANGUL.test(name)) {
+    out.cas.source = "MSDS";
+    if (msds.source !== "real") {
+      out.cas.note = "MSDS 조회 설정이 없어 찾지 않았습니다.";
+    } else {
+      try {
+        const { result } = await collectRetries(() => msds.searchByKoreanName(name));
+        const byCas = new Map<string, { nameKo: string; nameEn: string; cas: string }>();
+        for (const h of result) if (!byCas.has(h.cas)) byCas.set(h.cas, { nameKo: h.nameKo, nameEn: "", cas: h.cas });
+        const q = name.replace(/\s+/g, "");
+        const key = (x: { nameKo: string }) => x.nameKo.replace(/\s+/g, "");
+        const rank = (x: { nameKo: string }) => (key(x) === q ? 0 : key(x).startsWith(q) ? 1 : 2);
+        out.cas.items = [...byCas.values()].sort((a, b) => rank(a) - rank(b) || a.nameKo.length - b.nameKo.length).slice(0, 20);
+        out.cas.searched = true;
+      } catch {
+        out.cas.note = "MSDS 조회에 실패했습니다. 잠시 뒤 다시 찾거나 CAS를 직접 입력하세요.";
+      }
+    }
+  } else if (keco.source !== "real") {
+    out.cas.source = "화학물질 정보";
+    out.cas.note = "화학물질 정보 조회 설정이 없어 찾지 않았습니다.";
+  } else {
+    out.cas.source = "화학물질 정보";
+    try {
+      const variants = [...new Set([name, name.charAt(0).toUpperCase() + name.slice(1)])];
+      const byCas = new Map<string, { nameKo: string; nameEn: string; cas: string }>();
+      for (const [i, v] of variants.entries()) {
+        if (i > 0) await new Promise((r) => setTimeout(r, 300));
+        const { result } = await collectRetries(() => keco.searchByEnglishName(v));
+        for (const h of result) {
+          if (!byCas.has(h.cas)) byCas.set(h.cas, { nameKo: [h.nameKo, h.nameKo2].filter(Boolean).join(" / "), nameEn: h.nameEn, cas: h.cas });
+        }
+      }
+      const q = name.toLowerCase();
+      const rank = (x: { nameEn: string }) => (x.nameEn.toLowerCase() === q ? 0 : x.nameEn.toLowerCase().startsWith(q) ? 1 : 2);
+      out.cas.items = [...byCas.values()].sort((a, b) => rank(a) - rank(b) || a.nameEn.length - b.nameEn.length).slice(0, 20);
+      out.cas.searched = true;
+    } catch {
+      out.cas.note = "화학물질 정보 조회에 실패했습니다. 잠시 뒤 다시 찾거나 CAS를 직접 입력하세요.";
+    }
+  }
+
+  // HS 후보
+  const unipass = getUnipassHsAdapter();
+  if (unipass.source !== "real") {
+    out.hs.note = "관세청 HS부호 조회 설정이 없어 찾지 않았습니다. HS 6자리로 찾거나 직접 입력하세요.";
+  } else {
+    try {
+      const { result } = await collectRetries(() => unipass.searchByName(name, "1"));
+      if (result.notice) out.hs.note = `관세청 조회 안내: ${result.notice}`;
+      const byCode = new Map<string, string>();
+      for (const r of result.rows) if (/^\d{10}$/.test(r.hsSgn) && !byCode.has(r.hsSgn)) byCode.set(r.hsSgn, r.korePrnm);
+      out.hs.items = [...byCode.entries()].slice(0, 30).map(([code, nameKo]) => ({ code, nameKo }));
+      out.hs.searched = !result.notice;
+    } catch {
+      out.hs.note = "관세청 HS부호 조회에 실패했습니다. 잠시 뒤 다시 찾거나 HS 6자리로 찾아 주세요.";
+    }
+  }
+  return out;
+}
+
+/**
+ * HS 6자리 아래 10자리: HS부호 전체 목록(hs-codes-all.json, update-hs-list.mjs가 공개 파일에서 만든 것)에서 꺼내
+ * 하나씩 UNI-PASS로 있는지 확인한다(없는 번호는 뺀다). UNI-PASS를 쓸 수 없으면 파일 목록을 "파일로 확인함"으로 보여 준다.
+ */
+export async function searchHs6Candidates(raw: string): Promise<HsCandidates> {
+  const hs6 = raw.replace(/[.\s-]/g, "").slice(0, 6);
+  const out: HsCandidates = { hs6, note: "", items: [] };
+  if (!/^\d{6}$/.test(hs6)) {
+    out.note = "HS 6자리 숫자를 적어 주세요.";
+    return out;
+  }
+  const { default: all } = await import("./hs-codes-all.json", { with: { type: "json" } });
+  const rows = (all.rows as string[][])
+    .filter((r) => (r[0] ?? "").startsWith(hs6))
+    .slice(0, 30)
+    .map((r) => [r[0] ?? "", r[1] ?? "", r[2] ?? ""] as const);
+  if (rows.length === 0) {
+    out.note = "HS부호 목록에 이 6자리 아래 번호가 없습니다.";
+    return out;
+  }
+  const unipass = getUnipassHsAdapter();
+  if (unipass.source !== "real") {
+    out.items = rows.map(([code, nameKo, parent]) => ({ code, nameKo, parent, checkedBy: "파일" as const }));
+    out.note = "관세청 HS부호 조회 설정이 없어 파일로 확인했습니다.";
+    return out;
+  }
+  let failed = 0;
+  for (const [i, [code, nameKo, parent]] of rows.entries()) {
+    if (i > 0) await new Promise((r) => setTimeout(r, 300));
+    try {
+      const { result } = await collectRetries(() => unipass.searchByCode(code, "1"));
+      const row = result.rows.find((x) => x.hsSgn === code);
+      if (row) out.items.push({ code, nameKo: row.korePrnm || nameKo, parent, checkedBy: "UNI-PASS" });
+    } catch {
+      failed++;
+      out.items.push({ code, nameKo, parent, checkedBy: "파일" });
+    }
+  }
+  if (failed) out.note = `관세청 조회에 실패한 ${failed}개는 파일로 확인했습니다.`;
+  if (out.items.length === 0) out.note = "이 6자리 아래에 지금 있는 번호가 없습니다.";
+  return out;
+}
