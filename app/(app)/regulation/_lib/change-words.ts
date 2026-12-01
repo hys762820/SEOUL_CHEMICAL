@@ -1,0 +1,63 @@
+// 바뀐 내역을 실무자가 읽는 쉬운 말로: 바뀐 종류 이름, 출처 이름·공개 조회 주소, 법령 판 글자 읽기.
+// 화면(서버·브라우저)과 알림 메일이 같이 쓴다. 다른 파일을 import 하지 않는다(브라우저에서도 쓰려고).
+
+export type ChangeKind = "추가" | "삭제" | "값 변경";
+export type SourceKey = "customs" | "A" | "B" | "C" | "law";
+
+/** 바뀐 종류(DB 값) → 쉬운 말. 법령은 "개정". */
+export const CHANGE_WORD: Record<ChangeKind, string> = {
+  추가: "새로 생김",
+  삭제: "없어짐",
+  "값 변경": "내용 바뀜",
+};
+export const LAW_CHANGE_WORD = "개정";
+
+/**
+ * 출처 이름과 공개 조회 주소(OC·키 없이 열리는 공식 주소만, 2026-12-01 HTTP 200 확인).
+ * A(화학물질정보시스템 ncis.nier.go.kr)는 접속을 확인하지 못해 주소 없이 이름만 둔다.
+ */
+export const SOURCE_INFO: Record<SourceKey, { short: string; name: string; url: string | null }> = {
+  customs: { short: "세관장확인", name: "관세청 세관장확인대상 물품(세관장확인 고시)", url: null }, // 고시 주소는 판마다 만든다
+  A: { short: "화학물질정보", name: "한국환경공단 화학물질 정보(화학물질정보시스템)", url: null },
+  B: { short: "MSDS", name: "한국산업안전보건공단 물질안전보건자료(MSDS)", url: "https://msds.kosha.or.kr/MSDSInfo/kcic/msdssearchMsds.do" },
+  C: { short: "위험물", name: "소방청 국가위험물통합정보시스템", url: "https://hazmat.nfa.go.kr/" },
+  law: { short: "법령", name: "법제처 국가법령정보센터", url: null }, // 법령 주소는 판마다 만든다
+};
+
+/** 법령 판 글자 "공포 2026-12-01 제36901호 (일부개정) / 시행 2026-12-31 (시행 예정)" 읽기(law-check.ts versionText 형식). */
+export type LawVersionParts = {
+  word: "공포" | "발령";
+  promulgatedOn: string | null;
+  no: string | null;
+  revisionType: string | null;
+  effectiveOn: string | null;
+};
+
+export function parseLawVersionText(text: string | null): LawVersionParts | null {
+  if (!text) return null;
+  const m = text.match(/^(공포|발령) (\d{4}-\d{2}-\d{2}|날짜 없음)(?: 제(\S+)호)?(?: \(([^)]+)\))?(?: \/ 시행 (\d{4}-\d{2}-\d{2}))?/);
+  if (!m) return null;
+  return {
+    word: m[1] as "공포" | "발령",
+    promulgatedOn: m[2] === "날짜 없음" ? null : m[2],
+    no: m[3] ?? null,
+    revisionType: m[4] ?? null,
+    effectiveOn: m[5] ?? null,
+  };
+}
+
+/** 법령 한 줄 쉬운 말: "일부개정 공포 (시행 2026-12-31 예정)" / "일부개정 공포 (시행 2026-04-02)". */
+export function lawWhatText(afterValue: string | null, effectiveOn: string | null, today: string): string {
+  const p = parseLawVersionText(afterValue);
+  const word = p?.word ?? "공포";
+  const type = p?.revisionType ?? LAW_CHANGE_WORD;
+  const eff = effectiveOn ?? p?.effectiveOn ?? null;
+  if (!eff) return `${type} ${word}`;
+  return `${type} ${word} (시행 ${eff}${eff > today ? " 예정" : ""})`;
+}
+
+/** 규제 한 줄 쉬운 말: 칸 이름 + 바뀐 종류. 예: "화학물질관리법 수입요건 내용 바뀜". */
+export function regulationWhatText(field: string, kind: ChangeKind): string {
+  const f = field.replace(/^\[과거 이력\] /, "").replace(/ > /g, " ");
+  return `${f} ${CHANGE_WORD[kind]}`;
+}

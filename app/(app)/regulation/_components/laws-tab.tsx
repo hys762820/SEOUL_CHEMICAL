@@ -28,7 +28,7 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ watch, version, url, pastHistory }) => {
+            {rows.map(({ watch, version, url, pastHistory, appliesNote }) => {
               const eff = version?.effectiveOn ?? null;
               const upcoming = eff != null && eff > today;
               const soon = eff != null && eff >= today && eff <= soonLimit;
@@ -48,7 +48,7 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
                       </summary>
                       <div className="mt-1.5 ml-3 border-l-2 border-line pl-3 text-[12px] font-normal text-muted">
                         {pastHistory.length === 0 ? (
-                          <p className="text-faint">2025년 이후 개정 없음</p>
+                          <p className="text-faint">불러온 과거 이력 없음 (시연용 이력은 demo-changes.mjs --add-law-past로 넣는다)</p>
                         ) : (
                           <ul className="space-y-0.5">
                             {pastHistory.map((p, i) => (
@@ -89,6 +89,7 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
                   </td>
                   <td className="py-2 pr-3">
                     <AppliesBadge applies={watch.applies} />
+                    {appliesNote && <div className="mt-0.5 max-w-[220px] text-[11.5px] text-muted">{appliesNote}</div>}
                   </td>
                   <td className="py-2 whitespace-nowrap">
                     <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand-sky hover:underline">

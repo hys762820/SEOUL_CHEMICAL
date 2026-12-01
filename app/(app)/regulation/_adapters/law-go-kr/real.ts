@@ -15,6 +15,9 @@
 // OC 값은 요청 주소에만 넣고, 로그·오류·저장에는 가린 주소만 쓴다(공통 도구 callDataGoKr). 일시 오류는 공통 도구가 다시 시도한다.
 // 응답의 상세 링크(법령상세링크)에는 OC가 들어 있어서 쓰지 않는다.
 //
+// 법령 본문 조회(lsNwInfoGuide, 2026-12-01 확인): https://www.law.go.kr/DRF/lawService.do?target=law&MST=<법령일련번호>&type=JSON
+//   응답 {"법령": {"기본정보", "조문", "부칙", "제개정이유": {"제개정이유내용": [[줄, 줄, …]]}, "개정문": {"개정문내용": [[…]]}, …}}
+//   시행 예정 판(일련번호)도 열린다. target=eflaw 본문은 이 OC로 "공동활용 미신청" 안내가 와서 쓰지 않는다.
 // 행정규칙 본문 조회(admrulInfoGuide): https://www.law.go.kr/DRF/lawService.do?target=admrul&ID=<행정규칙일련번호>&type=JSON
 //   응답 {"AdmRulService": {"행정규칙기본정보": {…}, "별표": {"별표단위": [ {별표번호, 별표가지번호, 별표구분, 별표제목,
 //   별표서식파일링크, 별표서식PDF파일링크, …} ]}, "첨부파일": {"첨부파일명": "a.xlsx,b.hwpx", "첨부파일링크": "http://law.go.kr/flDownload.do?flSeq=…,…"}}}
@@ -114,6 +117,31 @@ export function createRealLawAdapter(oc: string): LawAdapter {
       return rows
         .map((r) => toVersion(kind, r))
         .sort((a, b) => (b.promulgatedOn ?? "").localeCompare(a.promulgatedOn ?? "") || b.versionKey.localeCompare(a.versionKey));
+    },
+    async getRevisionReason(kind: LawKind, versionKey: string): Promise<string[]> {
+      if (!/^\d+$/.test(versionKey)) throw new Error(`일련번호 형식이 아닙니다: ${versionKey}`);
+      const res = await callDataGoKr({
+        endpoint: SERVICE_ENDPOINT,
+        keyParam: "OC",
+        key: oc,
+        params: kind === "law" ? { target: "law", MST: versionKey, type: "JSON" } : { target: "admrul", ID: versionKey, type: "JSON" },
+        label: `${kind} 제개정이유 ${versionKey}`,
+        apiName: API_NAME,
+      });
+      let json: Record<string, unknown>;
+      try {
+        json = JSON.parse(res.body);
+      } catch {
+        throw new Error(`${API_NAME} 본문 응답이 JSON이 아닙니다 (${res.maskedUrl})`);
+      }
+      const top = (kind === "law" ? json["법령"] : json.AdmRulService) as Row | undefined;
+      if (!top) throw new Error(`${API_NAME} 본문 응답 형식을 알 수 없습니다 (${res.maskedUrl})`);
+      const box = top["제개정이유"] as Row | undefined;
+      // 제개정이유내용은 [[줄, 줄, …]] (겹 배열) 또는 글자 하나로 온다.
+      const flat = (x: unknown): string[] => (Array.isArray(x) ? x.flatMap(flat) : x == null ? [] : String(x).split("\n"));
+      return flat(box?.["제개정이유내용"])
+        .map((l) => l.trimEnd())
+        .filter((l) => l.trim() !== "");
     },
     async getAdmrulDetail(serialNo: string): Promise<AdmrulDetail> {
       if (!/^\d+$/.test(serialNo)) throw new Error(`행정규칙 일련번호 형식이 아닙니다: ${serialNo}`);

@@ -4,7 +4,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { alertsOffItemNos, hsCodeIssues, loadItemSettings } from "./_lib/item-settings";
 import { seoulDate } from "./_lib/alert";
-import { loadChanges, loadItemDetails, loadLastRun, loadLawView, loadRecipients, summarize } from "./_lib/screen-data";
+import { PAGE_SIZE, loadChangesPage, loadItemDetails, loadLastRun, loadLawView, loadRecipients, loadSummary } from "./_lib/screen-data";
 import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
 import { LawsTab } from "./_components/laws-tab";
@@ -15,7 +15,7 @@ import { Tabs } from "./_components/tabs";
 import { parseView, seoulDateTime } from "./_components/view";
 
 // 규제 화면: 안내 띠 → 요약 카드 → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 알림 받는 사람) → 출처·안내 두 줄.
-// 하위 주소 대신 ?tab=, ?filter= 로 나눈다. DB는 서버에서만 secret 키로 읽는다.
+// 하위 주소 대신 ?tab=, ?filter=, ?period=, ?page= 로 나눈다. DB는 서버에서만 secret 키로 읽는다.
 // searchParams와 로그인 확인은 요청마다 달라지므로 Suspense 안에서 읽는다(Cache Components).
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -42,10 +42,17 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const view = parseView(await searchParams);
   const db = createSupabaseAdminClient();
 
-  const [changes, lastRun, settings] = await Promise.all([loadChanges(db), loadLastRun(db), loadItemSettings(db)]);
+  const today = seoulDate(new Date());
+  const [lastRun, settings] = await Promise.all([loadLastRun(db), loadItemSettings(db)]);
   const alertsOff = alertsOffItemNos(settings);
   const hsIssues = hsCodeIssues(settings);
-  const summary = summarize(changes, lastRun, alertsOff);
+  const listFilter = view.filter === "regulation" || view.filter === "law" ? view.filter : null;
+  const [summary, changesPage] = await Promise.all([
+    loadSummary(db, lastRun, alertsOff, today),
+    view.tab === "changes" && view.filter !== "failed"
+      ? loadChangesPage(db, { filter: listFilter, period: view.period, page: view.page, today })
+      : null,
+  ]);
   const banners = buildBanners({
     hsIssueCount: hsIssues.length,
     newHsFileModified: lastRun?.newHsFileModified ?? null,
@@ -62,7 +69,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       <SummaryCards summary={summary} view={view} />
       <Tabs view={view} />
       {view.tab === "changes" && (
-        <ChangesTab changes={changes} lastRun={lastRun} view={view} alertsOff={alertsOff} today={seoulDate(new Date())} />
+        <ChangesTab
+          data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: PAGE_SIZE }}
+          lastRun={lastRun}
+          view={view}
+          alertsOff={alertsOff}
+          today={today}
+        />
       )}
       {view.tab === "items" && (
         <ItemsTab
@@ -75,7 +88,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           view={view}
         />
       )}
-      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} today={seoulDate(new Date())} />}
+      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} today={today} />}
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
       <footer className="mt-6 space-y-0.5 text-[11.5px] text-faint">
         <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>

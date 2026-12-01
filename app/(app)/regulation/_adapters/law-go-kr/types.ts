@@ -29,6 +29,11 @@ export interface LawAdapter {
    * range를 주면 공포(발령)일자로 거른다(법령 ancYd, 행정규칙 prmlYd). 여러 페이지면 끝까지 받는다(최대 maxPages).
    */
   searchHistory(kind: LawKind, query: string, range?: HistoryRange): Promise<LawVersion[]>;
+  /**
+   * 그 판의 제개정 이유(원문 줄 그대로). 법령은 현행법령 본문 조회 lawService.do?target=law&MST=<법령일련번호>
+   * (시행 예정 판도 열림), 행정규칙은 lawService.do?target=admrul&ID=<행정규칙일련번호>의 "제개정이유내용". 없으면 빈 목록.
+   */
+  getRevisionReason(kind: LawKind, versionKey: string): Promise<string[]>;
   /** 행정규칙 본문 조회: 그 판의 별표·첨부파일 링크. */
   getAdmrulDetail(serialNo: string): Promise<AdmrulDetail>;
   /** 본문 조회가 준 파일 링크만 받는다(www.law.go.kr 의 flDownload.do). */

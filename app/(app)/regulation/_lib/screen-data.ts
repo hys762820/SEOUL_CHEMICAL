@@ -13,9 +13,10 @@ import { REGULATION_ITEMS } from "./items";
 import type { RegulationItem } from "./items";
 import { lawPageUrl } from "../_adapters/law-go-kr";
 import { LAW_WATCH } from "./law-watch";
-import type { LawWatch } from "./law-watch";
+import type { AppliesNote, AppliesNoteList, LawWatch } from "./law-watch";
 import { listRecipients } from "./recipients";
 import type { Recipient } from "./recipients";
+import type { Period } from "../_components/view";
 
 export type ChangeSourceAll = "customs" | "A" | "B" | "C" | "law";
 
@@ -44,10 +45,17 @@ export type LastRun = {
 };
 
 export type Summary = {
-  changedRegulations: number; // 확인 안 한 customs/A/B/C
-  changedLaws: number; // 확인 안 한 law
-  needCheck: number; // 확인 안 한 '확인 필요'
+  changedRegulations: number; // 최근 7일 감지된 customs/A/B/C (과거 이력·알림 꺼진 품목 뺌, reviewed 상관없음)
+  changedLaws: number; // 최근 7일 감지된 law (과거 이력 뺌)
   failedSources: number; // 가장 최근 실행에서 실패한 출처 수
+};
+
+export type ChangesPage = {
+  rows: ChangeRow[]; // 이 페이지 줄만
+  total: number; // 기간·거르기에 맞는 전체 줄 수
+  page: number; // 1부터
+  pageCount: number;
+  pageSize: number;
 };
 
 export type SlotView = {
@@ -70,20 +78,106 @@ export type ItemDetail = {
   chem: { source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string }[];
 };
 
-const CHANGES_LIMIT = 500;
 const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", "A", "B", "C"];
+const CHANGE_COLUMNS =
+  "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 
-/** 바뀐 내역 전부(최근 500줄). */
-export async function loadChanges(db: SupabaseClient): Promise<ChangeRow[]> {
-  const { data, error } = await db
-    .from("regulation_changes")
-    .select(
-      "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on",
+/** 바뀐 내역 한 페이지 줄 수. */
+export const PAGE_SIZE = 20;
+
+/** 기간의 시작 시각(서울 그날 00:00, ISO). 최근 n일 = 오늘 포함 n일. 전체면 null. */
+export function periodStart(period: Period, today: string): string | null {
+  if (period === "all") return null;
+  const d = new Date(`${today}T00:00:00+09:00`);
+  d.setUTCDate(d.getUTCDate() - (period - 1));
+  return d.toISOString();
+}
+
+type ListFilter = "regulation" | "law" | null;
+
+/** 바뀐 내역 거르기(출처·기간)를 질의에 붙인다. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- supabase 질의 빌더 타입이 길어 여기서만 any
+function applyListFilter<Q extends { in: any; eq: any; gte: any }>(q: Q, filter: ListFilter, since: string | null): Q {
+  let out = q;
+  if (filter === "regulation") out = out.in("source", REGULATION_SOURCES);
+  if (filter === "law") out = out.eq("source", "law");
+  if (since) out = out.gte("detected_at", since);
+  return out;
+}
+
+/**
+ * 정렬: 감지일(서울 날짜) 최신 순 → 같은 날이면 해당 여부 순서(항상 → 확인 필요 → 공통 적용 → 용도에 따라 → 해당 없음)
+ * → 감지 시각 최신 순 → id 큰 것.
+ */
+export function compareForList(
+  a: { id: number; detectedAt: string; applies: Applies },
+  b: { id: number; detectedAt: string; applies: Applies },
+): number {
+  const rank = (x: Applies) => {
+    const i = APPLIES_ORDER.indexOf(x);
+    return i < 0 ? APPLIES_ORDER.length : i;
+  };
+  return (
+    seoulDayOf(b.detectedAt).localeCompare(seoulDayOf(a.detectedAt)) ||
+    rank(a.applies) - rank(b.applies) ||
+    b.detectedAt.localeCompare(a.detectedAt) ||
+    b.id - a.id
+  );
+}
+
+function seoulDayOf(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
+}
+
+/**
+ * 바뀐 내역 한 페이지. 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 못 해서 두 번 읽는다:
+ *  1) 기간·거르기에 맞는 줄의 id·감지 시각·해당 여부만(긴 값 없음) 읽어 정렬하고 이 페이지 id를 고른다
+ *  2) 그 id의 줄만 전부 읽는다(전·후 값 같은 긴 칸은 이 페이지 줄만)
+ */
+export async function loadChangesPage(
+  db: SupabaseClient,
+  opts: { filter: ListFilter; period: Period; page: number; today: string; pageSize?: number },
+): Promise<ChangesPage> {
+  const size = opts.pageSize ?? PAGE_SIZE;
+  const since = periodStart(opts.period, opts.today);
+  const index: { id: number; detectedAt: string; applies: Applies }[] = [];
+  const BATCH = 1000;
+  for (let from = 0; ; from += BATCH) {
+    const { data, error } = await applyListFilter(
+      db.from("regulation_changes").select("id, detected_at, applies"),
+      opts.filter,
+      since,
     )
-    .order("detected_at", { ascending: false })
-    .limit(CHANGES_LIMIT);
+      .order("id")
+      .range(from, from + BATCH - 1);
+    if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+    for (const r of data ?? []) index.push({ id: Number(r.id), detectedAt: String(r.detected_at), applies: r.applies as Applies });
+    if (!data || data.length < BATCH) break;
+  }
+  index.sort(compareForList);
+  const total = index.length;
+  const pageCount = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(Math.max(1, opts.page), pageCount);
+  const ids = index.slice((page - 1) * size, page * size).map((r) => r.id);
+  if (ids.length === 0) return { rows: [], total, page, pageCount, pageSize: size };
+
+  const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).in("id", ids);
   if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
-  return (data ?? []).map((r) => ({
+  const order = new Map(ids.map((id, i) => [id, i]));
+  const rows = (data ?? []).map(toChangeRow).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  return { rows, total, page, pageCount, pageSize: size };
+}
+
+/** 한 줄 읽기(자세히 보기). 없으면 null. */
+export async function loadChangeById(db: SupabaseClient, id: number): Promise<ChangeRow | null> {
+  const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+  return data ? toChangeRow(data) : null;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- DB 줄
+function toChangeRow(r: any): ChangeRow {
+  return {
     id: Number(r.id),
     detectedAt: String(r.detected_at),
     source: r.source as ChangeSourceAll,
@@ -98,29 +192,7 @@ export async function loadChanges(db: SupabaseClient): Promise<ChangeRow[]> {
     reviewed: r.reviewed === true,
     revisedOn: r.revised_on == null ? null : String(r.revised_on).slice(0, 10),
     effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
-  }));
-}
-
-/** 최신 순 기준 날짜: 개정일이 있으면 개정일, 없으면 감지일(YYYY-MM-DD로 맞춰 비교). */
-function recency(r: ChangeRow): string {
-  return r.revisedOn ?? r.detectedAt.slice(0, 10);
-}
-
-/** 정렬: 확인 안 한 것 먼저 → 과거 이력이 아닌 줄 먼저 → 해당 여부 순서 → 최신 순(개정일, 없으면 감지일). */
-export function sortChanges(rows: ChangeRow[]): ChangeRow[] {
-  const rank = (a: Applies) => {
-    const i = APPLIES_ORDER.indexOf(a);
-    return i < 0 ? APPLIES_ORDER.length : i;
   };
-  return [...rows].sort(
-    (a, b) =>
-      Number(a.reviewed) - Number(b.reviewed) ||
-      Number(isPastHistory(a.field)) - Number(isPastHistory(b.field)) ||
-      rank(a.applies) - rank(b.applies) ||
-      recency(b).localeCompare(recency(a)) ||
-      b.detectedAt.localeCompare(a.detectedAt) ||
-      b.id - a.id,
-  );
 }
 
 export function isRegulationSource(s: ChangeSourceAll): boolean {
@@ -166,13 +238,35 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   return { startedAt: latest, success: rows.every((r) => r.success), failedSources: [...failed], newHsFileModified };
 }
 
-/** 요약 카드 숫자. 알림 꺼진 품목의 바뀐 내역은 빼고 센다(목록에는 보인다). */
-export function summarize(changes: ChangeRow[], lastRun: LastRun | null, alertsOff: Set<number> = new Set()): Summary {
-  const open = changes.filter((c) => !c.reviewed && !(c.itemNo != null && alertsOff.has(c.itemNo)));
+/** 요약 카드 기간: 최근 7일(오늘 포함, 서울 날짜). */
+export const SUMMARY_DAYS = 7;
+
+/**
+ * 요약 카드 숫자: 감지일이 최근 7일인 줄 수(DB에서 셈만). reviewed와 상관없이 센다.
+ * 과거 이력 줄은 세지 않고, 알림 꺼진 품목은 바뀐 규제에서 뺀다(목록에는 보인다). 법령은 품목 알림 규칙과 상관없다.
+ */
+export async function loadSummary(
+  db: SupabaseClient,
+  lastRun: LastRun | null,
+  alertsOff: Set<number>,
+  today: string,
+): Promise<Summary> {
+  const since = periodStart(SUMMARY_DAYS, today)!;
+  const base = () =>
+    db
+      .from("regulation_changes")
+      .select("id", { count: "exact", head: true })
+      .gte("detected_at", since)
+      .not("field", "like", `${PAST_HISTORY_PREFIX}%`);
+  let reg = base().in("source", REGULATION_SOURCES);
+  // item_no가 null인 줄은 not in에서 빠지므로 null도 함께 센다.
+  if (alertsOff.size > 0) reg = reg.or(`item_no.is.null,item_no.not.in.(${[...alertsOff].join(",")})`);
+  const [r, l] = await Promise.all([reg, base().eq("source", "law")]);
+  if (r.error) throw new Error(`요약 읽기 실패: ${r.error.message}`);
+  if (l.error) throw new Error(`요약 읽기 실패: ${l.error.message}`);
   return {
-    changedRegulations: open.filter((c) => isRegulationSource(c.source)).length,
-    changedLaws: open.filter((c) => c.source === "law").length,
-    needCheck: open.filter((c) => c.applies === "확인 필요").length,
+    changedRegulations: r.count ?? 0,
+    changedLaws: l.count ?? 0,
     failedSources: lastRun?.failedSources.length ?? 0,
   };
 }
@@ -302,8 +396,42 @@ export function displayField(field: string): string {
   return field.startsWith(PAST_HISTORY_PREFIX) ? field.slice(PAST_HISTORY_PREFIX.length) : field;
 }
 
+/**
+ * 공통 적용 설명에 붙일 품목 목록(화면을 그릴 때 DB에서 뽑는다. 품목 이름은 코드에 적지 않는다).
+ *   hazmat(위험물) = regulation_chem_facts(is_active) 중 source 'C', category '위험물안전관리법 품명', value가 '제N류'로 시작
+ *   kreach(화평법 등록 대상) = source 'A', category '등록대상기존화학물질', value가 '해당'으로 시작
+ * CAS → items.ts 품목("번호. 품명"), 번호 순.
+ */
+export async function loadCommonAppliesItems(db: SupabaseClient): Promise<Record<AppliesNoteList, string[]>> {
+  const pick = async (source: "A" | "C", category: string, ok: (v: string) => boolean) => {
+    const { data, error } = await db
+      .from("regulation_chem_facts")
+      .select("cas, value")
+      .eq("is_active", true)
+      .eq("source", source)
+      .eq("category", category);
+    if (error) throw new Error(`A·B·C 현재 상태 읽기 실패: ${error.message}`);
+    const cas = new Set((data ?? []).filter((r) => ok(String(r.value))).map((r) => String(r.cas)));
+    return REGULATION_ITEMS.filter((it) => cas.has(it.cas)).map((it) => `${it.no}. ${it.nameKo}`);
+  };
+  const [hazmat, kreach] = await Promise.all([
+    pick("C", "위험물안전관리법 품명", (v) => /^제\d+류/.test(v)),
+    pick("A", "등록대상기존화학물질", (v) => v.startsWith("해당")),
+  ]);
+  return { hazmat, kreach };
+}
+
+/** 해당 여부 설명 한 줄. list가 있으면 품목 목록을 붙인다. */
+export function appliesNoteText(note: AppliesNote | null, lists: Record<AppliesNoteList, string[]>): string | null {
+  if (!note) return null;
+  if (!note.list) return note.text;
+  const items = lists[note.list];
+  return `${note.text}: ${items.length ? items.join(", ") : "(지금 해당 품목 없음)"}`;
+}
+
 export type LawRowView = {
   watch: LawWatch;
+  appliesNote: string | null; // 해당 여부 설명 한 줄(공통 적용 법령)
   pastHistory: { detectedAt: string; text: string }[]; // 과거 이력(최신 순). text = 그 판 "공포 … / 시행 …"
   version: {
     lawKey: string;
@@ -320,7 +448,7 @@ export type LawRowView = {
 
 /** 관련 법령 탭: 감시 목록 순서대로 지금 판(regulation_law_versions)과 마지막 확인 시각. */
 export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowView[]; lastCheckedAt: string | null }> {
-  const [versions, runs, past] = await Promise.all([
+  const [versions, runs, past, lists] = await Promise.all([
     db
       .from("regulation_law_versions")
       .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, ministry, last_seen_at")
@@ -333,6 +461,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .like("field", `${PAST_HISTORY_PREFIX}%`)
       .order("detected_at", { ascending: false })
       .limit(1000),
+    loadCommonAppliesItems(db),
   ]);
   if (versions.error) throw new Error(`법령 판 읽기 실패: ${versions.error.message}`);
   if (past.error) throw new Error(`과거 이력 읽기 실패: ${past.error.message}`);
@@ -348,6 +477,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
     const r = byName.get(`${w.kind}|${w.name}`);
     return {
       watch: w,
+      appliesNote: appliesNoteText(w.appliesNote, lists),
       pastHistory: pastByName.get(w.name) ?? [],
       version: r
         ? {

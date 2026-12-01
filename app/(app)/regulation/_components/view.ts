@@ -1,18 +1,21 @@
-// 화면 주소(?tab=...&filter=...)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
+// 화면 주소(?tab=...&filter=...&period=...&page=...)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
 export type Tab = "changes" | "items" | "laws" | "recipients";
-export type Filter = "regulation" | "law" | "check" | "failed";
+export type Filter = "regulation" | "law" | "failed";
+/** 바뀐 내역 기간: 최근 7일(기본) / 30일 / 전체 */
+export type Period = 7 | 30 | "all";
 
 export type ViewState = {
   tab: Tab;
   filter: Filter | null;
-  hideReviewed: boolean; // "확인한 것도 보기"를 끈 상태
+  period: Period; // ?period=7|30|all (기본 7)
+  page: number; // ?page=2 (기본 1)
   q: string; // 품목 검색어
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
 };
 
 const TABS: Tab[] = ["changes", "items", "laws", "recipients"];
-const FILTERS: Filter[] = ["regulation", "law", "check", "failed"];
+const FILTERS: Filter[] = ["regulation", "law", "failed"];
 
 export function parseView(sp: Record<string, string | string[] | undefined>): ViewState {
   const one = (k: string) => {
@@ -21,22 +24,28 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
   };
   const tab = TABS.includes(one("tab") as Tab) ? (one("tab") as Tab) : "changes";
   const filter = FILTERS.includes(one("filter") as Filter) ? (one("filter") as Filter) : null;
+  const p = one("period");
+  const period: Period = p === "30" ? 30 : p === "all" ? "all" : 7;
+  const pageNo = Number(one("page"));
   return {
     tab,
     filter,
-    hideReviewed: one("reviewed") === "hide",
+    period,
+    page: Number.isInteger(pageNo) && pageNo > 1 ? Math.min(pageNo, 10_000) : 1,
     q: (one("q") ?? "").slice(0, 50),
     hsIssues: tab === "items" && one("hs") === "issues",
   };
 }
 
-/** 지금 상태에서 일부만 바꾼 주소. */
+/** 지금 상태에서 일부만 바꾼 주소. 거르기·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
-  const v = { ...base, ...change };
+  const resetPage = ("filter" in change || "period" in change || "tab" in change) && !("page" in change);
+  const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
   const p = new URLSearchParams();
   if (v.tab !== "changes") p.set("tab", v.tab);
   if (v.tab === "changes" && v.filter) p.set("filter", v.filter);
-  if (v.tab === "changes" && v.hideReviewed) p.set("reviewed", "hide");
+  if (v.tab === "changes" && v.period !== 7) p.set("period", String(v.period));
+  if (v.tab === "changes" && v.page > 1) p.set("page", String(v.page));
   if (v.tab === "items" && v.q) p.set("q", v.q);
   if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
   const s = p.toString();
@@ -46,17 +55,10 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
 export const FILTER_LABEL: Record<Filter, string> = {
   regulation: "바뀐 규제",
   law: "바뀐 법령",
-  check: "확인 필요",
   failed: "조회 실패",
 };
 
-export const SOURCE_LABEL: Record<string, string> = {
-  customs: "세관장확인",
-  A: "A",
-  B: "B",
-  C: "C",
-  law: "법령",
-};
+export const PERIOD_LABEL: Record<string, string> = { "7": "최근 7일", "30": "최근 30일", all: "전체" };
 
 const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Seoul",

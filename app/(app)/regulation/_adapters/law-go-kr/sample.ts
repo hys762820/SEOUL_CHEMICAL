@@ -33,6 +33,10 @@ export function createSampleLawAdapter(): LawAdapter {
     async searchHistory(kind: LawKind, query: string): Promise<LawVersion[]> {
       return this.searchCurrent(kind, query);
     },
+    async getRevisionReason(): Promise<string[]> {
+      // 샘플에는 제개정 이유가 없다(보여주지 않음).
+      return [];
+    },
     async getAdmrulDetail(serialNo: string): Promise<AdmrulDetail> {
       // 샘플에는 별표·첨부파일이 없다.
       return { serialNo, name: "샘플", promulgatedOn: null, promulgationNo: "샘플", byl: [], attachments: [] };

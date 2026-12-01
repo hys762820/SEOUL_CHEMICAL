@@ -11,15 +11,33 @@
 한 화면 안에서 탭과 거르기를 주소 뒤 값으로 나눈다(하위 주소 없음).
 
 - 맨 위 안내 띠: HS 코드 확인 필요 N건(누르면 `?tab=items&hs=issues`), 새 HS부호 파일이 올라왔어요, 매년 1월 HS부호 개정 확인, 2028년 1월 HS 2028 개정
-- 요약 카드 4개(바뀐 규제, 바뀐 법령, 확인 필요, 조회 실패). 누르면 `?filter=regulation|law|check|failed`. 알림 꺼진 품목은 숫자에서 뺀다
-- `?tab=changes`(기본) 바뀐 내역: 확인 안 한 것 → 과거 이력이 아닌 줄(매일 비교가 찾은 것, field가 `[과거 이력] `로 시작하지 않음) → 해당 여부 순(항상 → 확인 필요 → 용도에 따라 → 해당 없음) → 최신 순(개정일, 없으면 감지일). [확인했음]으로 `reviewed = true`. `&reviewed=hide`면 확인한 줄 숨김. 알림 꺼진 품목은 "알림 꺼짐" 표시
-  - 날짜 칸: 1줄 "개정 YYYY-MM-DD · 시행 YYYY-MM-DD", 2줄 "감지 YYYY-MM-DD"(과거 이력은 "-"). 비어 있으면 "-", 시행일이 오늘보다 뒤면 "시행 예정".
-    개정일(revised_on): 법령 공포(발령)일, 세관장확인 API 적용 시작일. 시행일(effective_on): 법령·행정규칙 시행일. A·B·C는 날짜 정보가 없어 비어 있다.
-  - 긴 값(120자 넘음): 값 변경은 줄 단위로 비교해 빠진 줄(흐리게+취소선, "빠짐")과 새로 생긴 줄(진하게, "추가")만, 추가·삭제는 앞 120자 + "…".
-    아래 [전체 보기]를 누르면 전·후 원문 전체가 펼쳐진다(기본 접힘). 공백·줄바꿈만 다른 줄은 바뀐 것으로 치지 않는다(보여주기에서만).
-    줄 비교는 `_lib/line-diff.ts` 하나로, 알림 메일 본문도 같은 함수를 쓴다. 저장된 값과 매일 비교 규칙은 그대로다.
+- 요약 카드 3개(바뀐 규제, 바뀐 법령, 조회 실패). 누르면 `?filter=regulation|law|failed`(기간은 유지, 다시 누르면 거르기 해제).
+  바뀐 규제·바뀐 법령 = 감지일(detected_at)이 오늘 포함 최근 7일(서울 날짜)인 줄 수. reviewed와 상관없이 세고, 과거 이력 줄은 세지 않는다.
+  알림 꺼진 품목은 바뀐 규제 숫자에서 뺀다. 제목 아래 작은 글씨 "최근 7일 동안 새로 찾은 것". DB에서 셈만 한다(`loadSummary`).
+- **[확인했음] 버튼과 "확인한 것도 보기"는 화면에서 뺐다.** DB의 `reviewed` 칸과 서버 동작 `markChangeReviewed`(`_lib/actions.ts`)는 지우지 않고 화면에서만 안 쓴다.
+- `?tab=changes`(기본) 바뀐 내역
+  - 맨 위 작은 회색 설명 한 줄 + 해당 여부 범례(항상 / 확인 필요 / 공통 적용 / 용도에 따라 / 해당 없음과 그 뜻, `applicability.ts` `APPLIES_MEANING`)
+  - 기간 버튼 [최근 7일](기본) [최근 30일] [전체] = `?period=7|30|all`(감지일 기준). 비어 있으면 "최근 7일 동안 바뀐 규제·법령이 없습니다. 매일 오전 7시 10분에 확인합니다."
+  - 페이지 나누기: 한 페이지 20줄(`screen-data.ts` `PAGE_SIZE`), 아래 [이전] 1 2 … [다음]과 "전체 N건 중 21~40". `?page=2`.
+    기간·거르기·탭을 바꾸면 1페이지로. DB 읽기: 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 안 돼서, 기간·거르기에 맞는 줄의
+    id·감지 시각·해당 여부만 읽어 정렬하고 그 페이지 id의 줄만 전부(전·후 값 포함) 읽는다(`loadChangesPage`).
+  - 정렬: 감지일(서울 날짜) 최신 순 → 같은 날이면 해당 여부 순서(항상 → 확인 필요 → 공통 적용 → 용도에 따라 → 해당 없음) → 감지 시각 → id.
+  - 한 줄(왼쪽부터, 두 줄 넘지 않게, 좁은 화면에서는 날짜가 이름 아래로): ① 구분 "규제"/"법령"(규제 밑에 출처 세관장확인/화학물질정보/MSDS/위험물, 과거 이력이면 "과거 이력")
+    ② 이름 굵게(법령 이름, 규제는 "품목번호. 품명", 알림 꺼진 품목은 "알림 꺼짐") ③ 무엇이 바뀌었나 쉬운 말
+    (법령 "일부개정 공포 (시행 2026-12-31 예정)", 규제 "<칸 이름> 새로 생김/없어짐/내용 바뀜", `_lib/change-words.ts`)
+    ④ 해당 여부(색과 모양: 항상 채운 남색 / 확인 필요 두꺼운 남색 테두리+굵은 글씨 / 공통 적용 회색 바탕+진한 글씨 / 용도에 따라 하늘색 테두리 / 해당 없음 회색 점선+흐린 글씨)
+    ⑤ 날짜(법령 "시행 YYYY-MM-DD"+"시행 예정", 규제는 개정일이 있으면 "적용 YYYY-MM-DD", 그 아래 "감지 YYYY-MM-DD", 과거 이력은 "감지 -")
+  - 줄을 누르면 아래로 자세히 보기(새 주소 없음, `_components/change-item.tsx`). 우리가 요약하지 않고 공식 자료의 글과 원문 링크만:
+    바뀌기 전 → 바뀐 뒤(긴 값은 빠짐/추가 줄 + [전체 보기], `line-diff.ts`), 해당 여부와 뜻 한 줄(공통 적용 법령은 appliesNote 한 줄), 출처 이름, 링크,
+    맨 아래 "참고용이며 법적 효력이 없습니다. 최종 확인은 원문과 담당 기관에서 하세요."
+    - 법령: 펼칠 때 서버 동작(`_lib/detail-actions.ts` `loadChangeDetail`, 로그인·허용 목록 먼저)이 그 판의 제개정 이유 원문 앞부분(최대 5줄)을 가져온다
+      (아래 "법령 개정 확인"의 본문 조회). 없으면 보여주지 않고, 실패하면 "원문을 불러오지 못했습니다" + 링크만. OC는 브라우저로 가지 않는다.
+      링크: 그 판 원문, 신구법 비교(법령만).
+    - 세관장확인: 고시 이름·번호(`regulation_law_versions`의 지금 판)와 그 판 국가법령정보센터 주소.
+    - A·B·C: B `https://msds.kosha.or.kr/MSDSInfo/kcic/msdssearchMsds.do`, C `https://hazmat.nfa.go.kr/`(2026-12-01 HTTP 200 확인).
+      A(화학물질정보시스템 ncis.nier.go.kr)는 접속을 확인하지 못해 링크 없이 출처 이름만.
 - `?tab=items` 품목별 현재 규제: 28종, 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색
-- `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 해당 여부, 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정". 법령 이름을 누르면 과거 이력을 펼친다
+- `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 해당 여부와 공통 적용 법령의 설명 한 줄, 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정". 법령 이름을 누르면 과거 이력을 펼친다
 - `?tab=recipients` 알림 받는 사람: 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
 - 맨 아래(모든 탭): 출처(관세청, 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터)와 "참고용이며 법적 효력이 없습니다" 안내
 
@@ -52,10 +70,11 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `summary-cards.tsx`, `tabs.tsx` | 요약 카드, 탭 |
-| `changes-tab.tsx`, `items-tab.tsx`, `recipients-tab.tsx` | 탭 내용 |
+| `summary-cards.tsx`, `tabs.tsx` | 요약 카드 3개, 탭 |
+| `changes-tab.tsx`, `items-tab.tsx`, `recipients-tab.tsx` | 탭 내용 (바뀐 내역: 설명·범례, 기간 버튼, 목록, 페이지 나누기) |
+| `change-item.tsx` | 바뀐 내역 한 줄과 자세히 보기 (클라이언트, 펼칠 때 `loadChangeDetail`) |
 | `add-recipient-form.tsx` | 받는 사람 추가 칸 (클라이언트, `useActionState`) |
-| `applies-badge.tsx`, `view.ts` | 해당 여부 표시, 주소(`?tab=`)·날짜 도구 |
+| `applies-badge.tsx`, `view.ts` | 해당 여부 표시(색+모양), 주소(`?tab=`, `?filter=`, `?period=`, `?page=`)·날짜 도구 |
 | `item-settings-panel.tsx` | 품목 조회 설정 (클라이언트): 알림 받기, HS 10자리 바꾸기(미리 보기 → 저장), 켜기/끄기, 원래대로, 바꾼 기록 |
 | `notice-banners.tsx`, `banner-rules.ts` | 맨 위 안내 띠와 띄우는 규칙 |
 | `laws-tab.tsx` | 관련 법령 탭 |
@@ -74,12 +93,14 @@
 | `alert.ts` | 알림 메일 내용 만들기 |
 | `recipients.ts` | 알림 받는 사람 읽기·추가·삭제, 보낼 주소 합치기(표 + `REGULATION_ALERT_TO`) |
 | `run-check.ts` | 조회 → 비교·저장 → 알림 → `collection_runs` 기록 (실행 파일과 예약 경로가 같이 쓴다) |
-| `screen-data.ts` | 화면 자료 읽기 (서버에서만) |
-| `actions.ts` | 화면의 서버 동작 (확인했음, 받는 사람 추가·켜기/끄기·삭제). 모두 `requireAllowedUser()` 먼저 |
+| `screen-data.ts` | 화면 자료 읽기 (서버에서만): 요약 숫자, 바뀐 내역 한 페이지, 공통 적용 품목 목록 |
+| `actions.ts` | 화면의 서버 동작 (받는 사람 추가·켜기/끄기·삭제, 확인했음은 화면에서 안 씀). 모두 `requireAllowedUser()` 먼저 |
+| `detail-actions.ts` | 바뀐 내역 자세히 보기의 서버 동작(읽기만): 제개정 이유 원문 앞부분, 공개 링크. `requireAllowedUser()` 먼저 |
+| `change-words.ts` | 쉬운 말(새로 생김/없어짐/내용 바뀜, 법령 "개정"), 출처 이름·공개 주소, 법령 판 글자 읽기. 화면·메일이 같이 씀 |
 | `item-settings.ts` | 품목 설정: 지금 조회할 코드, 알림 꺼진 품목, HS 코드 점검, 코드 바꿀 때 "기준 다시 저장" |
 | `item-actions.ts` | 품목 설정의 서버 동작 (알림 받기, 미리 보기, 코드 저장, 켜기/끄기, 원래대로). 모두 `requireAllowedUser()` 먼저 |
 | `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
-| `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 세관장확인물품 고시 1 = 33건, 해당 여부 |
+| `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 세관장확인물품 고시 1 = 33건, 해당 여부와 설명(appliesNote) |
 | `law-check.ts` | 법령 개정 확인: 지금 판(가장 최근 공포, 시행 예정 포함) 조회 → `regulation_law_versions`와 비교 → 바뀌면 `regulation_changes`(source = 'law') |
 | `law-history.ts` | 감시 법령의 과거 개정 이력 만들기(`demo-changes.mjs --add-law-past`가 씀) |
 | `customs-history.ts`, `xlsx-lite.ts` | 세관장확인 고시 별표 지난 판 비교(`--add-customs-past`가 씀), 패키지 없는 xlsx 읽기 |
@@ -157,7 +178,18 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   - `target=law`(현행법령 공포일 목록)는 쓰지 않는다: 현행 판만 와서 공포됐지만 아직 시행 전인 판이 빠진다(2026-12-01 확인:
     화장품법 시행령 제36901호(공포 2026-12-01, 시행 2026-12-31)가 `eflaw nw=2`에만 있음). 행정규칙은 시행예정 구분이 없고 시행 전인 판도 현행 목록에 온다(현행연혁구분은 "연혁")
   - 지난 판: 현행법령(시행일) 목록 `target=eflaw&nw=1,2,3`(연혁+시행예정+현행), 행정규칙 `nw=2`(연혁)
-- 감시 목록: `_lib/law-watch.ts`. 해당 여부는 applicability.ts 기준(항상 목록 법령 → 항상, 용도에 따라 법령 → 용도에 따라, 나머지 → 확인 필요). 시행령·시행규칙은 상위 법률과 같다.
+- 감시 목록: `_lib/law-watch.ts`. 해당 여부: 공통 적용 법령 → **공통 적용**, 그 밖에는 applicability.ts 기준(항상 목록 법령 → 항상, 용도에 따라 법령 → 용도에 따라, 나머지 → 확인 필요). 시행령·시행규칙은 상위 법률과 같다.
+- **공통 적용**(세관장확인 결과에 안 나오는, 품목과 상관없이 수입·화학물질 전반에 적용되는 법)과 설명 한 줄(appliesNote):
+  관세법·세관장확인 고시 "모든 수입에 적용", 위험물안전관리법 "위험물로 분류된 품목에 적용: <품목>", 산업안전보건법 "화학물질 취급 전반(MSDS 근거 법)에 적용",
+  화평법 "등록 대상 화학물질에 적용: <품목>". <품목>은 화면을 그릴 때 `regulation_chem_facts`(is_active)에서 뽑는다(코드에 품목 이름 없음, `screen-data.ts` `loadCommonAppliesItems`):
+  위험물 = source 'C', category '위험물안전관리법 품명', 값이 '제N류'로 시작 / 화평법 = source 'A', category '등록대상기존화학물질', 값이 '해당'으로 시작.
+  세관장확인·A·B·C의 '확인 필요' 규칙(applicability.ts)은 그대로다. 이미 있는 줄의 applies는 바꾸지 않았다.
+- 순서(화면 정렬·메일 묶음): 항상 → 확인 필요 → 공통 적용 → 용도에 따라 → 해당 없음 (`alert.ts` `APPLIES_ORDER`).
+- 본문 조회(자세히 보기의 제개정 이유): 법령 `lawService.do?target=law&MST=<법령일련번호>&type=JSON`의 `제개정이유.제개정이유내용`(시행 예정 판도 열림),
+  행정규칙 `lawService.do?target=admrul&ID=<일련번호>`의 같은 칸. `target=eflaw` 본문은 이 OC로 "공동활용 미신청" 안내가 와서 쓰지 않는다.
+  판 일련번호는 `regulation_law_versions`(지금 판)에서, 없으면 그 공포일의 지난 판 목록에서 찾는다.
+- 공개 주소(OC 없음, `_adapters/law-go-kr/index.ts` `lawVersionUrls`): 그 판 `https://www.law.go.kr/법령/<이름>/(<공포번호>,<YYYYMMDD>)`,
+  신구법 비교 `…/법령/신구법비교/<이름>/(…)`, 행정규칙 `…/행정규칙/<이름>/(<발령번호>,<YYYYMMDD>)`. 번호가 틀려도 HTTP 200("한글주소" 안내)이라 API·DB가 준 번호만 쓴다.
 - 표: `regulation_law_versions`(감시 법령의 지금 판, 같은 줄 기준 `kind + law_key`).
 - **지금 판** = 가장 최근에 공포(발령)된 판(시행 예정 포함). 이름이 같은 줄을 일련번호로 한 판씩 묶고(시행일만 다른 여러 줄이면
   오늘까지 시행된 날 중 가장 늦은 날, 모두 앞으로면 가장 이른 날 — 과거 이력과 같은 `law-history.ts` `uniqueVersions`),
@@ -170,11 +202,14 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   바뀐 내역·알림 없이 표의 기준만 고치고, 실행 출력과 collection_runs note에 "기준 보정 N건"으로 적는다.
   (2026-12-01 시행 예정 판까지 보게 바꿀 때 9~10월 공포 판 5건이 이렇게 처리됨. 모두 과거 이력에 이미 있음.)
 - 시험: `run-regulation-check.mjs --dry-run --test-today=YYYY-MM-DD`는 법령 비교의 오늘만 메모리 안에서 바꾼다(시행 예정 판이 시행된 뒤를 흉내).
-- 알림 메일: "■ 바뀐 법령" 묶음. 알림 끈 품목 규칙과는 상관없다.
+- 알림 메일: "■ 바뀐 법령" 묶음(안은 해당 여부 묶음 "■ 공통 적용" 등), 줄마다 "개정"과 원문 링크(그 판 공개 주소). 알림 끈 품목 규칙과는 상관없다.
+  규제 줄의 바뀐 종류도 쉬운 말(새로 생김/없어짐/내용 바뀜). 메일 맨 끝은 "자세한 내용은 규제 화면(/regulation)에서 볼 수 있습니다."
+  (예전의 reviewed를 true로 바꾸라는 안내는 뺐다). 그 밖의 메일 규칙은 그대로다.
 
 ### 과거 이력 (화면 확인용)
 
 감시 법령 33건의 2025-01-01 이후 실제 개정을 바뀐 내역에 `field = '[과거 이력] 개정'`으로 넣는다(2026-11-30 기준 135건).
+**2026-12-01에 시연용 과거 이력(법령 135줄, 세관장확인 7줄)을 `--remove-law-past`, `--remove-customs-past`로 지웠다.** 시연할 때 `--add-law-past`, `--add-customs-past`로 다시 넣는다.
 세관장확인 과거 이력과 같은 방식으로, 매일 법령 비교의 칸 이름 "개정" 앞에 `[과거 이력] `을 붙인다.
 
 - 지난 판: 법령 `target=eflaw&nw=1,2,3&ancYd=20250101~오늘`, 행정규칙 `target=admrul&nw=1·2&prmlYd=…` (여러 페이지면 끝까지).
@@ -184,7 +219,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   reviewed = false, 개정일·시행일(revised_on·effective_on) = 그 판의 공포(발령)일·시행일,
   detected_at = 그 판 공포(발령)일자 09:00(서울, 화면의 감지일로는 보이지 않음). 알림 메일은 보내지 않고 `regulation_law_versions`는 건드리지 않는다.
 - 화면: 바뀐 내역의 출처 칸 아래 "과거 이력" 표시. [확인했음]과 "바뀐 법령" 카드 건수는 다른 줄과 같다.
-  [관련 법령] 탭에서 법령 이름을 누르면 과거 이력(최신 순)을 펼친다. 없으면 "2025년 이후 개정 없음".
+  [관련 법령] 탭에서 법령 이름을 누르면 과거 이력(최신 순)을 펼친다. 없으면 "불러온 과거 이력 없음".
 
 ```
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --list-law-past
@@ -251,7 +286,8 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   `regulation_alert_recipients` (`20261130064515_regulation_alert_recipients.sql`),
   `regulation_item_settings`, `regulation_item_setting_log` (`20261130084658_regulation_item_settings.sql`),
   `regulation_law_versions` (`20261130093306_regulation_law_versions.sql`),
-  `regulation_changes`에 개정일·시행일 칸 `revised_on`, `effective_on` 추가 (`20261201010823_regulation_changes_dates.sql`)
+  `regulation_changes`에 개정일·시행일 칸 `revised_on`, `effective_on` 추가 (`20261201010823_regulation_changes_dates.sql`),
+  `regulation_changes.applies` check 제약에 '공통 적용' 추가 (`20261201023506_regulation_applies_common.sql`)
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.
