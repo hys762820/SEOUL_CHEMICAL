@@ -77,7 +77,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </Link>
           ))}
           <Link href={href({ closed: includeClosed ? undefined : "1" })} className={`ml-auto text-[13px] font-semibold ${includeClosed ? "text-brand-navy" : "text-muted hover:text-brand-navy"}`}>
-            {includeClosed ? "✓ 마감된 공고 포함" : "마감된 공고 포함"}
+            {includeClosed ? "✓ 마감·취소된 공고 포함" : "마감·취소된 공고 포함"}
           </Link>
         </div>
 

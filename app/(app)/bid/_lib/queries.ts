@@ -125,7 +125,10 @@ export async function listItems(): Promise<BidItem[]> {
   return data ?? [];
 }
 
-export type NoticeFilter = { status?: ReviewStatus; itemId?: number; keyword?: string; includeClosed?: boolean };
+/** 취소 공고가 아닌 것. 공고 종류가 비어 있는 공고도 남긴다. */
+const NOT_CANCELLED = "notice_kind.is.null,notice_kind.neq.취소공고";
+
+export type NoticeFilter ={ status?: ReviewStatus; itemId?: number; keyword?: string; includeClosed?: boolean };
 
 export async function listNotices(filter: NoticeFilter, now: Date): Promise<NoticeRow[]> {
   const db = createSupabaseAdminClient();
@@ -133,13 +136,13 @@ export async function listNotices(filter: NoticeFilter, now: Date): Promise<Noti
   if (filter.status) query = query.eq("review_status", filter.status);
   if (filter.itemId) query = query.eq("matched_item_id", filter.itemId);
   if (filter.keyword) query = query.ilike("notice_name", `%${filter.keyword.replace(/[%_,]/g, " ")}%`);
-  if (!filter.includeClosed) query = query.gte("bid_close_at", now.toISOString());
+  if (!filter.includeClosed) query = query.gte("bid_close_at", now.toISOString()).or(NOT_CANCELLED);
   const { data, error } = await query.order("bid_close_at", { ascending: !filter.includeClosed }).limit(300);
   if (error) throw new Error(`공고 조회 실패: ${error.message}`);
   return (data ?? []) as NoticeRow[];
 }
 
-/** 검토 상태별 건수(마감 전 공고) */
+/** 검토 상태별 건수(마감 전이고 취소되지 않은 공고) */
 export async function countByStatus(now: Date): Promise<Record<string, number>> {
   const db = createSupabaseAdminClient();
   const { data, error } = await db
@@ -148,6 +151,7 @@ export async function countByStatus(now: Date): Promise<Record<string, number>> 
     .eq("source", currentSource())
     .eq("is_latest", true)
     .gte("bid_close_at", now.toISOString())
+    .or(NOT_CANCELLED)
     .limit(2000);
   if (error) throw new Error(`공고 건수 조회 실패: ${error.message}`);
   const counts: Record<string, number> = {};
