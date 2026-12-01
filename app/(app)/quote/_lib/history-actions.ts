@@ -3,36 +3,36 @@
 // 접수 이력 수정과 파일 이관의 서버 액션. 모두 로그인과 허용 목록을 먼저 확인한다.
 
 import { refresh } from "next/cache";
-import { redirect } from "next/navigation";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { changeProgress, deleteReceipts, importReceipts, updateReceiptNotes, type ImportCounts } from "./history-db";
+import { changeProgress, deleteReceipts, importReceipts, updateReceipt, type ImportCounts } from "./history-db";
 import { decodeCsv, parseReceiptCsv, type ParsedFile } from "./import-file";
 import { isProgressChange, type ProgressChange } from "./progress";
+import { validateReceipt, type FieldErrors, type ReceiptInput } from "./receipt";
 
-export async function updateReceiptAction(formData: FormData) {
+export type ReceiptEditResult = { ok: true } | { ok: false; message: string; errors: FieldErrors };
+
+/** 접수 상세에서 고친 칸과 품목을 저장한다. 진행 상태는 따로 저장한다(changeProgressAction). */
+export async function saveReceiptEditsAction(id: number, input: ReceiptInput): Promise<ReceiptEditResult> {
   await requireAllowedUser();
 
-  const id = Number(formData.get("id"));
-  const text = (name: string) => String(formData.get(name) ?? "").trim().slice(0, 2000) || null;
-  // 상세에서 '목록으로' 돌아갈 검색 조건(주소의 ? 뒤)만 받는다.
-  const from = String(formData.get("from") ?? "").slice(0, 4000);
-
-  let result = "failed";
-  if (Number.isSafeInteger(id) && id > 0) {
-    try {
-      const updated = await updateReceiptNotes(id, {
-        payment_terms: text("payment_terms"),
-        special_note: text("special_note"),
-        memo: text("memo"),
-      });
-      if (updated) result = "saved";
-    } catch {
-      // 아래에서 실패를 알린다.
-    }
+  if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, message: "바꿀 수 없는 요청입니다.", errors: {} };
+  let checked: ReturnType<typeof validateReceipt>;
+  try {
+    // 이관한 접수는 상세주소가 비어 있을 수 있어, 고칠 때는 상세주소를 요구하지 않는다.
+    checked = validateReceipt({ ...input, addressDetail: input.addressDetail.trim() || "-" }, false);
+  } catch {
+    return { ok: false, message: "입력값을 읽지 못했습니다.", errors: {} };
   }
-  const next = new URLSearchParams({ id: String(Number.isSafeInteger(id) && id > 0 ? id : ""), result });
-  if (from) next.set("from", from);
-  redirect(`/quote/history/detail?${next}`);
+  if (!checked.ok) return { ok: false, message: "표시한 칸을 확인하세요.", errors: checked.errors };
+  checked.row.receipt.address_detail = input.addressDetail.trim() || null;
+
+  try {
+    if (!(await updateReceipt(id, checked.row))) return { ok: false, message: "접수를 찾지 못했습니다.", errors: {} };
+  } catch {
+    return { ok: false, message: "저장하지 못했습니다. 잠시 뒤 다시 해 보세요.", errors: {} };
+  }
+  refresh();
+  return { ok: true };
 }
 
 /** 견적서 발송·발주 확정 여부를 반영하고 화면을 새로 그린다. */

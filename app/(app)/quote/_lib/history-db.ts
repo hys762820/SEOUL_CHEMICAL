@@ -3,6 +3,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { ReceiptRecord } from "./history";
 import type { ImportRow } from "./import-file";
+import type { ReceiptRow } from "./receipt";
 import { PROGRESS_CHANGES, type ProgressChange } from "./progress";
 
 async function call<T>(name: string, payload: unknown): Promise<T> {
@@ -46,7 +47,7 @@ export async function loadReceipts(ids: number[]): Promise<ReceiptRecord[]> {
 /** 접수 한 건의 일부 칸만 고치고 고친 시각을 남긴다. 조건에 맞는 접수가 없으면 false */
 async function patchReceipt(
   id: number,
-  values: Record<string, string | boolean | null>,
+  values: Record<string, string | number | boolean | null>,
   require?: { column: string; value: boolean },
 ): Promise<boolean> {
   const now = new Date().toISOString();
@@ -64,12 +65,43 @@ async function patchReceipt(
   return data.length > 0;
 }
 
-/** 진행 상태는 건드리지 않는다. */
-export function updateReceiptNotes(
-  id: number,
-  notes: { payment_terms: string | null; special_note: string | null; memo: string | null },
-): Promise<boolean> {
-  return patchReceipt(id, notes);
+/**
+ * 접수 한 건의 칸과 품목을 고친다(접수 상세). 진행 상태와 거래처 마스터는 건드리지 않는다.
+ * 품목은 줄 번호로 덮어쓰고 남는 줄을 지운다. 임의단가 표시는 품목과 단가를 바꾸지 않은 줄에만 남긴다.
+ * 없는 접수면 false
+ */
+export async function updateReceipt(id: number, row: ReceiptRow): Promise<boolean> {
+  const db = createSupabaseAdminClient();
+  const { data: before, error: readError } = await db
+    .from("quote_receipt_items")
+    .select("line_no, product_name, unit_price, price_is_temp")
+    .eq("receipt_id", id);
+  if (readError) {
+    console.error("[quote] 품목 읽기 실패:", readError.message);
+    throw new Error("품목을 읽지 못했습니다.");
+  }
+
+  const { is_quoted: _quoted, is_ordered: _ordered, ...fields } = row.receipt;
+  void _quoted;
+  void _ordered;
+  if (!(await patchReceipt(id, fields))) return false;
+
+  const items = row.items.map((item, index) => {
+    const old = before.find((line) => line.line_no === index + 1);
+    const keepTemp = Boolean(old?.price_is_temp && old.unit_price === item.unit_price && old.product_name === item.product_name);
+    return { receipt_id: id, line_no: index + 1, ...item, price_is_temp: keepTemp };
+  });
+  const { error: itemError } = await db.from("quote_receipt_items").upsert(items, { onConflict: "receipt_id,line_no" });
+  if (itemError) {
+    console.error("[quote] 품목 저장 실패:", itemError.message);
+    throw new Error("품목을 저장하지 못했습니다.");
+  }
+  const { error: trimError } = await db.from("quote_receipt_items").delete().eq("receipt_id", id).gt("line_no", items.length);
+  if (trimError) {
+    console.error("[quote] 남는 품목 삭제 실패:", trimError.message);
+    throw new Error("지운 품목을 정리하지 못했습니다.");
+  }
+  return true;
 }
 
 /** 진행 상태를 바꾼다. 없는 접수면 false */

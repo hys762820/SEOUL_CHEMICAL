@@ -106,7 +106,6 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <EstimateEditor
         key={key}
         initial={buildEstimate(receipts, today)}
-        ids={key}
         unsent={receipts.filter((r) => !r.is_quoted).map((r) => ({ id: r.id, quoteNo: r.quote_no }))}
       />
     </>

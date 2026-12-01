@@ -1,7 +1,7 @@
 // 이력관리 화면과 내보내기가 함께 쓰는 검색 조건과 표시 값
 
 import { parseDateInput, phoneDigits, withCommas } from "./format";
-import { UNLOAD_METHODS, type UnloadMethod } from "./receipt";
+import { UNLOAD_METHODS, type ReceiptInput, type UnloadMethod } from "./receipt";
 import type { Cell, Sheet } from "./xlsx";
 
 /** 한 페이지에 보여 줄 접수 수. 화면을 내리지 않고 볼 수 있게 기본은 10건이다. */
@@ -367,5 +367,39 @@ export function receiptsSheet(records: ReceiptRecord[]): Sheet {
     name: "접수내역",
     rows: [[], note, SHEET_HEADER.map((value): Cell => ({ value, style: "header" })), ...lines],
     widths: SHEET_WIDTHS,
+  };
+}
+
+/** 저장된 접수를 입력 칸 모양(글자)으로 바꾼다. 접수 상세에서 고칠 때 쓴다. */
+export function inputFromRecord(r: ReceiptRecord): ReceiptInput {
+  const text = (value: string | null) => value ?? "";
+  const number = (value: number | null) => (value === null ? "" : withCommas(String(value)));
+  return {
+    isQuoted: r.is_quoted,
+    isOrdered: r.is_ordered,
+    receiptDate: r.receipt_date,
+    apartmentName: r.apartment_name,
+    contactName: text(r.contact_name),
+    mobile: text(r.mobile),
+    officePhone: text(r.office_phone),
+    fax: text(r.fax),
+    email: text(r.email),
+    sido: text(r.sido),
+    sigungu: text(r.sigungu),
+    district: text(r.district),
+    addressDetail: text(r.address_detail),
+    unloadMethod: r.unload_method ?? "",
+    floorInfo: text(r.floor_info),
+    undergroundTruckFee: number(r.underground_truck_fee),
+    deliveryFee: number(r.delivery_fee),
+    paymentTerms: text(r.payment_terms),
+    specialNote: text(r.special_note),
+    memo: text(r.memo),
+    items: r.items.map((item) => ({
+      product: item.product_name,
+      spec: item.spec_kg !== null ? String(item.spec_kg) : text(item.spec_text),
+      qty: number(item.qty),
+      unitPrice: number(item.unit_price),
+    })),
   };
 }

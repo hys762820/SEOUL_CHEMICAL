@@ -382,7 +382,11 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
   const placed: SheetImage[] = [];
   // 로고는 '견 적 서' 오른쪽, 직인은 대표자 칸 오른쪽 끝에 얹는다.
   if (images.logo) placed.push({ ...images.logo, col: 2, row: 1, offsetX: 30, offsetY: 4 });
-  if (images.seal) placed.push({ ...images.seal, col: 7, row: 2, offsetX: 50, offsetY: 0 });
+  // 직인은 대표자 이름 바로 오른쪽. 이름은 G:H 칸 가운데에 있으므로 그 끝에서 한 칸 띄운다.
+  if (images.seal) {
+    const nameEnd = 104 + Math.round((t.owner.length * 13) / 2);
+    placed.push({ ...images.seal, col: 6, row: 2, offsetX: t.owner ? nameEnd + 10 : 84, offsetY: 1 });
+  }
 
   return { name: "견적서", rows, merges, heights, images: placed, widths: [22, 10, 10, 11, 13, 12, 14, 14] };
 }

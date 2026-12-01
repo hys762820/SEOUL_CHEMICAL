@@ -21,8 +21,10 @@ import {
   type Supplier,
   type VatMode,
 } from "../_lib/estimate";
+import { jpegToPdf } from "../_lib/pdf";
 import { XLSX_TYPE, buildXlsx, type SheetImage } from "../_lib/xlsx";
 import { buttonClass, primaryButtonClass } from "./fields";
+import { snapshot } from "./snapshot";
 
 export const won = (value: number) => value.toLocaleString("ko-KR");
 const LOGO_SRC = "/brand/seoul-chemical-color.svg";
@@ -55,14 +57,58 @@ async function pngOf(src: string, maxWidth: number, maxHeight: number): Promise<
 }
 
 export async function downloadEstimate(estimate: Estimate, template: EstimateTemplate) {
-  const [logo, seal] = await Promise.all([pngOf(LOGO_SRC, 130, 50), template.seal ? pngOf(template.seal, 48, 48) : undefined]);
+  const [logo, seal] = await Promise.all([pngOf(LOGO_SRC, 130, 50), template.seal ? pngOf(template.seal, 38, 38) : undefined]);
   const sheet = estimateSheet(estimate, template, { logo, seal });
-  const url = URL.createObjectURL(new Blob([buildXlsx(sheet)], { type: XLSX_TYPE }));
+  saveFile(buildXlsx(sheet), `${fileNameOf(estimate)}.xlsx`, XLSX_TYPE);
+}
+
+function saveFile(bytes: Uint8Array<ArrayBuffer>, name: string, type: string) {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `${fileNameOf(estimate)}.xlsx`;
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * 견적서를 PDF 파일로 바로 내려받는다(인쇄 창 없이). 화면 밖에 견적서를 그려 그림으로 뜬 뒤 A4 한 쪽에 넣는다.
+ * 돌려받은 portal 을 화면 어딘가에 넣어 둔다.
+ */
+export function usePdfEstimate(estimate: Estimate, template: EstimateTemplate) {
+  const [rendering, setRendering] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  async function savePdf() {
+    if (rendering) return;
+    flushSync(() => setRendering(true));
+    try {
+      const node = box.current;
+      if (!node) throw new Error();
+      const canvas = await snapshot(node);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+      if (!blob) throw new Error();
+      saveFile(jpegToPdf(new Uint8Array(await blob.arrayBuffer()), canvas.width, canvas.height), `${fileNameOf(estimate)}.pdf`, "application/pdf");
+    } catch {
+      window.alert("PDF 파일을 만들지 못했습니다. 저장 메뉴의 '인쇄'에서 'PDF로 저장'을 골라 주세요.");
+    } finally {
+      setRendering(false);
+    }
+  }
+
+  const portal =
+    rendering &&
+    createPortal(
+      // 화면 밖에 실제 크기로 그린다.
+      <div aria-hidden className="pointer-events-none fixed top-0 left-[-10000px]">
+        <div ref={box} className="w-[820px] bg-white p-5 font-pretendard text-ink">
+          <EstimateDocument estimate={estimate} template={template} />
+        </div>
+      </div>,
+      document.body,
+    );
+
+  return { savePdf, busy: rendering, portal };
 }
 
 /** 인쇄할 때는 body 에 붙인 견적서만 남긴다. */
@@ -108,8 +154,20 @@ export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate)
   return { print, portal };
 }
 
-/** 저장 버튼 하나. 누르면 PDF 와 엑셀 중 하나를 고른다. */
-export function SaveMenu({ onPdf, onExcel, disabled = false }: { onPdf: () => void; onExcel: () => void; disabled?: boolean }) {
+/** 저장 버튼 하나. 누르면 PDF 파일, 엑셀 파일, 인쇄 중 하나를 고른다. */
+export function SaveMenu({
+  onPdf,
+  onExcel,
+  onPrint,
+  disabled = false,
+  busy = false,
+}: {
+  onPdf: () => void;
+  onExcel: () => void;
+  onPrint: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
@@ -146,13 +204,14 @@ export function SaveMenu({ onPdf, onExcel, disabled = false }: { onPdf: () => vo
 
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled} className={primaryButtonClass} onClick={() => setOpen(!open)}>
-        저장 <span aria-hidden>▾</span>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled || busy} className={primaryButtonClass} onClick={() => setOpen(!open)}>
+        {busy ? "만드는 중" : "저장"} <span aria-hidden>▾</span>
       </button>
       {open && (
         <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
-          {item("PDF 파일", "인쇄 창에서 'PDF로 저장'을 고르세요", onPdf)}
+          {item("PDF 파일 (.pdf)", "바로 내려받습니다", onPdf)}
           {item("엑셀 파일 (.xlsx)", "엑셀·구글 시트에서 열 수 있습니다", onExcel)}
+          {item("인쇄", "프린터로 보내거나 인쇄 창에서 PDF로 저장", onPrint)}
         </div>
       )}
     </div>
@@ -245,7 +304,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
       {/* 머리: 왼쪽은 견적번호·제목·받는 곳, 오른쪽은 공급자 */}
       <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] print:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="flex min-w-0 flex-col">
-          <p className={`${line} w-fit px-3 py-1 font-semibold`}>견적번호 : {estimate.number || "저장 후 부여"}</p>
+          <p className={`${line} w-fit px-3 py-1 font-semibold whitespace-nowrap`}>견적번호 : {estimate.number || "저장 후 부여"}</p>
           <div className="mt-4 flex items-center gap-3">
             <h2 className="text-[28px] font-extrabold tracking-[0.35em] whitespace-nowrap">견적서</h2>
             {/* 회사 로고. 저장소의 브랜드 파일이다. */}
@@ -254,7 +313,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
           </div>
           <div className="mt-4 flex items-end gap-1 border-b-2 border-ink pb-1 text-[15px] font-bold">
             <span className="min-w-0 flex-1">{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
-            <span className="flex-none">귀하</span>
+            <span className="flex-none whitespace-nowrap">귀하</span>
           </div>
           <dl className="mt-3 grid grid-cols-[52px_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
             <dt className="font-semibold">날 짜 :</dt>
@@ -289,12 +348,22 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
                 <th scope="row" className={label}>
                   {SUPPLIER_LABEL[key]}
                 </th>
-                <td className={`${box} relative h-[34px] text-center break-words`}>
-                  {template.supplier[key]}
-                  {key === "owner" && template.seal && (
-                    // 직인은 대표자 이름 옆에 겹쳐 찍는다.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={template.seal} alt="직인" className="absolute top-1/2 right-2 h-12 w-12 -translate-y-1/2 object-contain mix-blend-multiply" />
+                <td className={`${box} h-[34px] text-center break-words`}>
+                  {key === "owner" ? (
+                    // 직인은 대표자 이름 바로 오른쪽에 한 칸 띄워 찍는다. 줄 높이는 그대로 둔다.
+                    <span className="relative inline-block whitespace-nowrap">
+                      {template.supplier.owner}
+                      {template.seal && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={template.seal}
+                          alt="직인"
+                          className={`absolute top-1/2 h-12 w-12 max-w-none -translate-y-1/2 object-contain mix-blend-multiply ${template.supplier.owner ? "left-full ml-3" : "left-1/2 -translate-x-1/2"}`}
+                        />
+                      )}
+                    </span>
+                  ) : (
+                    template.supplier[key]
                   )}
                 </td>
               </tr>
@@ -411,8 +480,8 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
               <td colSpan={8} className={`${box} py-3 text-center`}>
                 <p className="font-semibold">{template.orderNotice}</p>
                 <p className="mt-2 flex items-center justify-center gap-6">
-                  <strong className="text-[16px]">&quot;위와 같이 발주함&quot;</strong>
-                  <span className="text-faint">서명 또는 직인</span>
+                  <strong className="text-[16px] whitespace-nowrap">&quot;위와 같이 발주함&quot;</strong>
+                  <span className="whitespace-nowrap text-faint">서명 또는 직인</span>
                 </p>
               </td>
             </tr>
@@ -465,7 +534,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
           ))}
           {edit ? (
             <div className="mt-1">
-              <Inline label="이 견적서의 비고" multiline placeholder="이 견적서에만 적을 비고 (선택) · 'AI로 문구 작성'으로 채울 수 있습니다" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
+              <Inline label="이 견적서의 비고" multiline placeholder="비고 (선택)" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
             </div>
           ) : (
             estimate.remarks

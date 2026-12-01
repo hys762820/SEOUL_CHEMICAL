@@ -5,19 +5,20 @@
 
 import { Panel } from "@/app/(app)/page-frame";
 import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
-import { EstimateDocument, SaveMenu, downloadEstimate, usePrintEstimate } from "./estimate-output";
+import { EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 
 export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; onVatMode: (mode: VatMode) => void }) {
   const template = useTemplate();
   const { print, portal } = usePrintEstimate(estimate, template);
+  const pdf = usePdfEstimate(estimate, template);
   const empty = estimate.lines.length === 0;
 
   return (
     <Panel>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-extrabold">견적서 미리보기</h2>
-        <SaveMenu disabled={empty} onPdf={print} onExcel={() => void downloadEstimate(estimate, template)} />
+        <SaveMenu disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onExcel={() => void downloadEstimate(estimate, template)} onPrint={print} />
       </div>
       <label className="mt-3 flex items-center gap-2 text-[12.5px] font-semibold text-muted">
         부가세
@@ -45,6 +46,7 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
       </div>
       <p className="mt-2 text-[12px] text-faint">견적번호는 작성 완료 때 붙습니다. 저장한 뒤 견적서 화면에서 단가와 문구를 고칠 수 있습니다.</p>
       {portal}
+      {pdf.portal}
     </Panel>
   );
 }
