@@ -1,8 +1,10 @@
 // 실제 구현: 국가법령정보 OPEN API (open.law.go.kr OPEN API 활용가이드 기준, 2026-11-30 확인)
 //   요청 주소: https://www.law.go.kr/DRF/lawSearch.do
 //   현행법령(공포일) 목록  target=law     OC, type=JSON, query, display(최대 100), page, sort
-//   현행법령(시행일) 목록  target=eflaw   … nw (1 연혁, 2 시행예정, 3 현행, 여러 개는 쉼표)  ← 지난 판
-//   행정규칙 목록          target=admrul  … nw (1 현행, 2 연혁)
+//                         ← 현행 판만 온다. 공포됐지만 시행 전인 판(시행예정)은 없다 → 매일 비교에는 쓰지 않는다
+//   현행법령(시행일) 목록  target=eflaw   … nw (1 연혁, 2 시행예정, 3 현행, 여러 개는 쉼표)
+//                         ← 매일 비교 nw=2,3(시행예정+현행), 지난 판 nw=1,2,3
+//   행정규칙 목록          target=admrul  … nw (1 현행, 2 연혁). 시행예정 구분은 없고, 시행 전인 판도 nw=1 목록에 온다
 //   날짜 범위: 법령 ancYd(공포일자 범위), 행정규칙 prmlYd(발령일자 기간검색), 형식 20250101~20261130
 //   응답의 totalCnt가 100을 넘으면 page를 늘려 끝까지 받는다.
 // 응답(JSON):
@@ -78,7 +80,13 @@ export function createRealLawAdapter(oc: string): LawAdapter {
   return {
     source: "real",
     async searchCurrent(kind: LawKind, query: string): Promise<LawVersion[]> {
-      const rows = await search({ target: kind, query }, `${kind} ${query}`);
+      // 법령: target=law(현행법령 공포일 목록)에는 공포됐지만 아직 시행 전인 판이 없다(2026-12-01 확인).
+      //       그래서 현행법령(시행일) 목록 nw=2,3(시행예정 + 현행)을 받는다. 100줄이 넘으면 다음 페이지까지(최대 5).
+      // 행정규칙: 현행(nw=1, 기본) 목록에 시행 예정 판도 함께 온다(현행연혁구분은 "연혁"으로 옴, 2026-12-01 확인).
+      const rows =
+        kind === "law"
+          ? await searchAll({ target: "eflaw", query, nw: "2,3", sort: "ddes" }, `eflaw 시행예정+현행 ${query}`, 5)
+          : await search({ target: "admrul", query }, `admrul ${query}`);
       return rows.map((r) => toVersion(kind, r));
     },
     async searchHistory(kind: LawKind, query: string, range?: HistoryRange): Promise<LawVersion[]> {

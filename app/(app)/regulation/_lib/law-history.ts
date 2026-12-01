@@ -21,8 +21,9 @@ export type PastHistoryResult = {
  * 같은 이름의 판을 일련번호로 하나씩, 공포일 오름차순.
  * 한 판이 조문별로 나눠 시행되면 시행일만 다른 줄이 여러 개 온다. 현행법령 목록(target=law)과 같게
  * "오늘까지 시행된 날 중 가장 늦은 날"을 쓰고, 모두 앞으로면 가장 이른 날을 쓴다.
+ * 매일 법령 비교(law-check.ts)도 같은 함수로 묶는다.
  */
-function uniqueVersions(rows: LawVersion[], name: string, today: string): LawVersion[] {
+export function uniqueVersions(rows: LawVersion[], name: string, today: string): LawVersion[] {
   const groups = new Map<string, LawVersion[]>();
   for (const v of rows) {
     if (v.name !== name) continue;

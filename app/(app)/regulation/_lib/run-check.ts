@@ -44,6 +44,8 @@ export type RunOptions = {
   testHsMissing?: string;
   /** 시험(dryRun만): 목록을 만든 파일의 수정일을 메모리 안에서만 이 날짜로 본다. */
   testSourceModified?: string;
+  /** 시험(dryRun만): 법령 비교의 "오늘"(YYYY-MM-DD)을 메모리 안에서만 이 날짜로 본다(시행 예정 판이 시행된 뒤를 흉내). */
+  testToday?: string;
   log?: (line: string) => void;
   progress?: (text: string) => void; // 조회 진행 표시 (선택)
 };
@@ -94,9 +96,10 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const notify = opts.notify ?? false;
   const log = opts.log ?? console.log;
   if (simulate && !dryRun) throw new Error("simulate는 dryRun과 같이만 쓸 수 있습니다.");
-  if ((opts.testHsMissing || opts.testSourceModified) && !dryRun) {
-    throw new Error("testHsMissing·testSourceModified는 dryRun과 같이만 쓸 수 있습니다.");
+  if ((opts.testHsMissing || opts.testSourceModified || opts.testToday) && !dryRun) {
+    throw new Error("testHsMissing·testSourceModified·testToday는 dryRun과 같이만 쓸 수 있습니다.");
   }
+  if (opts.testToday && !/^\d{4}-\d{2}-\d{2}$/.test(opts.testToday)) throw new Error("testToday 형식은 YYYY-MM-DD 입니다.");
 
   const startedAt = new Date();
   const customsAdapter = getCustomsRequirementsAdapter();
@@ -357,7 +360,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 
   // ---- 5-1. 법령 개정 확인 (국가법령정보). 실패해도 위 비교·저장과 알림은 계속한다 ----
-  const law = await runLawStep({ db, dryRun, simulate, startedAt, log, progress: opts.progress });
+  const law = await runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log, progress: opts.progress });
   const allChanges = [...changes, ...law.changes];
 
   // ---- 6. 알림 메일 ----
@@ -487,22 +490,24 @@ type LawStepResult = {
 };
 
 /**
- * 감시 법령의 현행 판을 조회해 regulation_law_versions와 비교한다.
+ * 감시 법령의 지금 판(가장 최근 공포된 판, 시행 예정 포함)을 조회해 regulation_law_versions와 비교한다.
  * - 법령 표에는 실제 API(REGULATION_LAW_OC 있음)이고 dry-run이 아니고 DB가 있을 때만 쓴다.
  * - simulate: 메모리 안에서 화학물질관리법의 "지난번 판" 공포일자·번호를 바꿔 개정이 잡히는지 본다.
+ * - testToday(dry-run만): 이 단계의 "오늘"을 메모리 안에서만 바꾼다.
  * - 이 단계의 오류는 밖으로 던지지 않는다(다른 비교는 계속).
  */
 async function runLawStep(ctx: {
   db: ReturnType<typeof createSupabaseAdminClient> | null;
   dryRun: boolean;
   simulate: boolean;
+  testToday?: string;
   startedAt: Date;
   log: (line: string) => void;
   progress?: (text: string) => void;
 }): Promise<LawStepResult> {
   const { db, dryRun, simulate, startedAt, log } = ctx;
   const adapter = getLawAdapter();
-  const today = seoulDate(startedAt);
+  const today = ctx.testToday ?? seoulDate(startedAt);
   const result: LawStepResult = {
     mode: adapter.source,
     changes: [],
@@ -517,10 +522,11 @@ async function runLawStep(ctx: {
   log("");
   log(`== 법령 (국가법령정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_LAW_OC 없음"})`);
   const canWrite = Boolean(db) && !dryRun && adapter.source === "real";
+  if (ctx.testToday) log(`(시험: 법령 비교의 오늘을 메모리 안에서만 ${ctx.testToday}로 봅니다)`);
 
   try {
     ctx.progress?.("법령 조회 중");
-    const { result: fetched, retries } = await collectRetries(() => fetchLawVersions(adapter));
+    const { result: fetched, retries } = await collectRetries(() => fetchLawVersions(adapter, today));
     result.found = fetched.found.length;
     result.failures = fetched.failures.map((f) => f.name);
     log(`감시 ${LAW_WATCH.length}건, 검색 ${fetched.queried}번, 찾음 ${fetched.found.length}건, 판단 못함 ${fetched.failures.length}건, 다시 시도 ${retries.length}회`);
@@ -556,7 +562,8 @@ async function runLawStep(ctx: {
       const target = existing.find((r) => r.name === "화학물질관리법") ?? existing[0];
       if (target) {
         existing = existing.map((r) =>
-          r === target ? { ...r, versionKey: `${r.versionKey}-시험`, promulgatedOn: "2025-01-01", promulgationNo: "시험" } : r,
+          // firstSeenOn: null → 시험 줄은 기준 보정으로 빠지지 않게 한다.
+          r === target ? { ...r, versionKey: `${r.versionKey}-시험`, promulgatedOn: "2025-01-01", promulgationNo: "시험", firstSeenOn: null } : r,
         );
         log(`(시험: 메모리 안에서 ${target.name}의 지난번 판을 "공포 2025-01-01 제시험호"로 바꿨습니다)`);
       }
@@ -570,8 +577,9 @@ async function runLawStep(ctx: {
       result.note = `기준 저장 ${plan.insert.length}건`;
     } else {
       const same = plan.touch.length + plan.update.filter((u) => !u.changed).length;
-      log(`개정 ${plan.changes.length}건 / 그대로 ${same}건 / 새로 감시 ${plan.insert.length}건 / 목록에서 빠짐 ${plan.deactivate.length}건`);
-      result.note = `개정 ${plan.changes.length}건 / 그대로 ${same}건`;
+      log(`개정 ${plan.changes.length}건 / 그대로 ${same}건 / 기준 보정 ${plan.corrected.length}건 / 새로 감시 ${plan.insert.length}건 / 목록에서 빠짐 ${plan.deactivate.length}건`);
+      for (const c of plan.corrected) log(`  기준 보정(감시 시작 전 공포, 바뀐 내역 없음) ${c.name} | ${c.before} → ${c.after}`);
+      result.note = `개정 ${plan.changes.length}건 / 그대로 ${same}건${plan.corrected.length ? ` / 기준 보정 ${plan.corrected.length}건` : ""}`;
     }
     for (const c of plan.changes) {
       log(`[값 변경] 법령 | ${c.name_ko} | ${c.key} | ${c.field} | ${c.before_value} → ${c.after_value} | 해당: ${c.applies}`);

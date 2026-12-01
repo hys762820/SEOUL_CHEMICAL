@@ -106,7 +106,7 @@ function recency(r: ChangeRow): string {
   return r.revisedOn ?? r.detectedAt.slice(0, 10);
 }
 
-/** 정렬: 확인 안 한 것 먼저 → 해당 여부 순서 → 최신 순(개정일, 없으면 감지일). */
+/** 정렬: 확인 안 한 것 먼저 → 과거 이력이 아닌 줄 먼저 → 해당 여부 순서 → 최신 순(개정일, 없으면 감지일). */
 export function sortChanges(rows: ChangeRow[]): ChangeRow[] {
   const rank = (a: Applies) => {
     const i = APPLIES_ORDER.indexOf(a);
@@ -115,6 +115,7 @@ export function sortChanges(rows: ChangeRow[]): ChangeRow[] {
   return [...rows].sort(
     (a, b) =>
       Number(a.reviewed) - Number(b.reviewed) ||
+      Number(isPastHistory(a.field)) - Number(isPastHistory(b.field)) ||
       rank(a.applies) - rank(b.applies) ||
       recency(b).localeCompare(recency(a)) ||
       b.detectedAt.localeCompare(a.detectedAt) ||

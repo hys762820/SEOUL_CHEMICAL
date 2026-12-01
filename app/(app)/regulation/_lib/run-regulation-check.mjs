@@ -13,6 +13,7 @@
 //               받는 사람은 알림 받는 사람 표 + REGULATION_ALERT_TO(쉼표로 여러 명).
 //   --test-hs-missing=<10자리>        (--dry-run과 같이) HS 목록에서 그 코드를 메모리 안에서만 뺀 것처럼 점검
 //   --test-source-modified=YYYY-MM-DD (--dry-run과 같이) 목록을 만든 파일의 수정일을 메모리 안에서만 바꿔 점검
+//   --test-today=YYYY-MM-DD           (--dry-run과 같이) 법령 비교의 오늘을 메모리 안에서만 바꿔 점검(시행 예정 판이 시행된 뒤)
 // 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않고 터미널에만 보여준다.
 
 // "@/lib/..."(공용 코드)와 확장자 없는 import는 ts-hooks.mjs가 찾아 준다.
@@ -27,8 +28,9 @@ const notify = args.has("--notify");
 // 시험용(--dry-run과 같이만): 파일을 바꾸지 않고 메모리 안에서만 점검 조건을 바꾼다.
 const testHsMissing = valueOf("--test-hs-missing"); // HS 목록에서 이 코드를 뺀 것처럼
 const testSourceModified = valueOf("--test-source-modified"); // 목록을 만든 파일의 수정일을 이 날짜로
-if ((simulate || testHsMissing || testSourceModified) && !dryRun) {
-  console.error("--simulate, --test-hs-missing, --test-source-modified 는 --dry-run과 같이 써야 합니다.");
+const testToday = valueOf("--test-today"); // 법령 비교의 오늘을 이 날짜로
+if ((simulate || testHsMissing || testSourceModified || testToday) && !dryRun) {
+  console.error("--simulate, --test-hs-missing, --test-source-modified, --test-today 는 --dry-run과 같이 써야 합니다.");
   process.exit(2);
 }
 
@@ -41,6 +43,7 @@ try {
     notify,
     testHsMissing,
     testSourceModified,
+    testToday,
     log: (line) => console.log(line),
     progress: (text) => process.stderr.write(`\r${text}`.padEnd(70)),
   });

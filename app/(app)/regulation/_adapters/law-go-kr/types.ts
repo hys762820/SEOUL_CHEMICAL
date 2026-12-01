@@ -19,7 +19,10 @@ export type LawVersion = {
 
 export interface LawAdapter {
   readonly source: "sample" | "real";
-  /** 현행 목록에서 query로 찾는다(법령은 현행법령(공포일) 목록, 행정규칙은 현행). 이름이 정확히 같은 것을 고르는 일은 부르는 쪽에서 한다. */
+  /**
+   * 지금 판 후보를 query로 찾는다: 법령은 현행법령(시행일) 목록 nw=2,3(시행예정 + 현행), 행정규칙은 현행 목록(시행 전인 판도 옴).
+   * 한 판이 시행일만 다른 여러 줄로 올 수 있다. 이름이 같은 것 고르기, 한 판으로 묶기, 가장 최근 공포 판 고르기는 부르는 쪽에서 한다.
+   */
   searchCurrent(kind: LawKind, query: string): Promise<LawVersion[]>;
   /**
    * 지난 판까지(법령: 현행법령(시행일) 목록 nw=1,2,3 / 행정규칙: 연혁 nw=2 + 현행). 공포일자 내림차순.

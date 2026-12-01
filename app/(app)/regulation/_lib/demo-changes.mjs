@@ -4,7 +4,8 @@
 //   --add-law-history  국가법령정보에서 실제 과거 개정(바로 전 판 → 지금 판) 2~3건을 불러와 source='law' 로 넣는다.
 //   --remove  field = '시험용' 인 줄만 지운다. 다른 줄은 건드리지 않는다.
 //   --list-law-past    감시 법령 33건의 2025-01-01 이후 실제 개정 건수·최근 5건만 보여 준다(DB에 쓰지 않음).
-//   --add-law-past     그 개정들을 field = '과거 이력' 으로 넣는다(같은 줄이 있으면 넣지 않음, 150건 넘으면 멈춤).
+//   --add-law-past     그 개정들을 field = '[과거 이력] 개정' 으로 넣는다(150건 넘으면 멈춤). 같은 key + 같은 after_value 줄이
+//                      regulation_changes 에 이미 있으면(과거 이력이든 매일 법령 비교 줄이든) 넣지 않는다.
 //   --remove-law-past  field = '과거 이력' 인 줄만 지운다.
 //   --list-customs-past    세관장확인 고시 별표(HSK 10자리별 수입요건 표) 지난 판끼리 비교한 결과만 보여 준다(DB에 쓰지 않음).
 //   --add-customs-past     그 결과를 source='customs', field='[과거 이력] <매일 비교 칸 이름>' 으로 넣는다(같은 줄은 넣지 않음).
@@ -379,18 +380,20 @@ if (listLawPast || addLawPast) {
     process.exit(1);
   }
 
-  // 같은 줄(같은 key + 같은 after_value, source='law' 이고 field='[과거 이력] 개정')은 다시 넣지 않는다.
+  // 같은 줄은 다시 넣지 않는다: source='law' 의 모든 줄(과거 이력 + 매일 법령 비교 "개정")에서 같은 key + 같은 after_value.
+  // after_value 는 판 부분("공포 YYYY-MM-DD 제N호 (구분)")만 비교한다. 뒤의 " / 시행 … (시행 예정)" 은 만든 날에 따라
+  // 달라지기 때문이다(시행 예정 판을 매일 비교가 먼저 넣은 뒤 시행일이 지나면 "(시행 예정)" 이 빠진다).
   const { data: had, error: hadError } = await db
     .from("regulation_changes")
     .select("key, after_value")
-    .eq("source", "law")
-    .eq("field", PAST_FIELD);
+    .eq("source", "law");
   if (hadError) {
     console.error(`읽기 실패: ${hadError.message}`);
     process.exit(1);
   }
-  const seen = new Set((had ?? []).map((r) => `${r.key}|${r.after_value}`));
-  const toInsert = rows.filter((r) => !seen.has(`${r.key}|${r.after_value}`));
+  const versionPart = (t) => String(t ?? "").split(" / 시행 ")[0].trim();
+  const seen = new Set((had ?? []).map((r) => `${r.key}|${versionPart(r.after_value)}`));
+  const toInsert = rows.filter((r) => !seen.has(`${r.key}|${versionPart(r.after_value)}`));
   console.log(`\n== 넣을 줄 ${toInsert.length}개 (이미 있는 같은 줄 ${rows.length - toInsert.length}개는 뺌, field = '${PAST_FIELD}')`);
   for (const r of toInsert.slice(0, 5)) {
     console.log(`  ${r.detected_at} | ${r.name_ko} | key ${r.key} | ${r.before_value} → ${r.after_value} | 해당: ${r.applies}`);
@@ -452,7 +455,7 @@ if (removeLawPast) {
 async function buildLawHistoryRows() {
   const { getLawAdapter } = await import("../_adapters/law-go-kr/index.ts");
   const { LAW_WATCH } = await import("./law-watch.ts");
-  const { versionText } = await import("./law-check.ts");
+  const { latestVersion, versionText } = await import("./law-check.ts");
   const adapter = getLawAdapter();
   if (adapter.source !== "real") {
     console.error("REGULATION_LAW_OC가 없어 실제 과거 개정을 불러올 수 없습니다.");
@@ -463,7 +466,7 @@ async function buildLawHistoryRows() {
   const rows = [];
   for (const name of names) {
     const watch = LAW_WATCH.find((w) => w.name === name);
-    const current = (await adapter.searchCurrent(watch.kind, watch.query)).find((v) => v.name === name);
+    const current = latestVersion(await adapter.searchCurrent(watch.kind, watch.query), name, today); // 매일 비교와 같은 "지금 판"
     const history = (await adapter.searchHistory(watch.kind, watch.query)).filter((v) => v.name === name);
     const prev = history
       .filter((v) => v.versionKey !== current.versionKey && (v.promulgatedOn ?? "") < (current.promulgatedOn ?? ""))

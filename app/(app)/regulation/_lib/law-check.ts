@@ -1,12 +1,19 @@
-// 법령 개정 확인: 감시 법령(law-watch.ts)의 현행 판을 국가법령정보 OPEN API로 조회해
+// 법령 개정 확인: 감시 법령(law-watch.ts)의 지금 판을 국가법령정보 OPEN API로 조회해
 // regulation_law_versions(지난번 판)와 비교하고, 판이 바뀌면 regulation_changes에 source = 'law'로 남긴다.
+// - 지금 판 = 가장 최근에 공포(발령)된 판. 아직 시행 전인 판(시행 예정)도 포함한다(공포되는 날 바로 알리려고).
+//   법령은 현행법령(시행일) 목록 nw=2,3(시행예정 + 현행), 행정규칙은 현행 목록(시행 전인 판도 옴)에서
+//   이름이 같은 줄을 일련번호로 한 판씩 묶고(law-history.ts uniqueVersions, 시행일 규칙 같음) 공포일·일련번호가 가장 늦은 것.
 // - 표가 비어 있으면(맨 처음) 기준 저장만, 바뀐 내역은 남기지 않는다.
 // - 판 비교: 법령일련번호(version_key) 또는 공포일자·공포번호가 다르면 "개정".
+//   시행 예정 판이 나중에 시행일이 되어 현행이 되어도 같은 판(같은 일련번호·공포일·번호)이라 다시 알리지 않는다(시행일만 고쳐 둔다).
+// - 기준 보정: 새 판의 공포(발령)일이 그 법령을 처음 본 날(first_seen_at, 서울 날짜)보다 앞이면 감시를 시작하기 전에 나온 판이다.
+//   바뀐 내역·알림 없이 표의 기준만 고친다(예: 2026-12-01 시행 예정 판까지 보게 바꿨을 때 9~10월 공포 판 5건. 과거 이력에 이미 있음).
 // - 조회에 실패했거나 못 찾은 법령은 그 법령만 판단하지 않는다(삭제로 보지 않는다).
 // - 감시 목록에서 빠진 법령은 is_active = false 만 하고 바뀐 내역은 남기지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LawAdapter, LawKind, LawVersion } from "../_adapters/law-go-kr";
+import { uniqueVersions } from "./law-history";
 import { LAW_WATCH } from "./law-watch";
 import type { LawWatch } from "./law-watch";
 import type { Change } from "./regulation-check";
@@ -30,21 +37,35 @@ export type DbLawRow = {
   revisionType: string;
   effectiveOn: string | null;
   isActive: boolean;
+  firstSeenOn?: string | null; // first_seen_at 의 서울 날짜(YYYY-MM-DD). 없으면 기준 보정을 하지 않는다
 };
 
 export type LawPlan = {
   firstRun: boolean;
   insert: LawVersion[];
   update: { id: number; version: LawVersion; changed: boolean }[]; // changed: 판이 바뀜(아니면 이름 등만)
+  corrected: { name: string; before: string; after: string }[]; // 기준 보정(감시 시작 전에 공포된 판, 바뀐 내역 없음)
   touch: number[];
   deactivate: number[];
   changes: Change[];
   skipped: string[]; // 조회 실패·못 찾아 판단하지 않은 법령 이름
 };
 
-/** 감시 법령을 조회한다. 같은 검색어는 한 번만 부르고(법률·시행령·시행규칙이 함께 온다), 이름이 정확히 같은 것을 고른다. */
+/**
+ * 이름이 정확히 같은 줄 중 "지금 판": 일련번호로 한 판씩 묶은 뒤(시행일 규칙은 uniqueVersions)
+ * 공포(발령)일자가 가장 늦은 판, 같으면 일련번호가 큰 판. 시행 예정 판도 포함한다.
+ */
+export function latestVersion(rows: LawVersion[], name: string, today: string): LawVersion | null {
+  return uniqueVersions(rows, name, today).at(-1) ?? null;
+}
+
+/**
+ * 감시 법령을 조회한다. 같은 검색어는 한 번만 부르고(법률·시행령·시행규칙이 함께 온다), 이름마다 latestVersion으로 고른다.
+ * today(YYYY-MM-DD, 서울)는 한 판이 시행일만 다른 여러 줄로 올 때 시행일을 고르는 데만 쓴다.
+ */
 export async function fetchLawVersions(
   adapter: LawAdapter,
+  today: string,
   watch: readonly LawWatch[] = LAW_WATCH,
   delayMs = 300,
 ): Promise<LawFetchResult> {
@@ -68,9 +89,7 @@ export async function fetchLawVersions(
       continue;
     }
     for (const w of list) {
-      const hits = rows.filter((r) => r.name === w.name);
-      // 같은 이름이 여럿이면(드묾) 공포일이 가장 늦은 판을 쓴다.
-      const hit = hits.sort((a, b) => (b.promulgatedOn ?? "").localeCompare(a.promulgatedOn ?? ""))[0];
+      const hit = latestVersion(rows, w.name, today);
       if (hit) found.push({ watch: w, version: hit });
       else failures.push({ name: w.name, error: `검색 결과에 "${w.name}" 이(가) 없습니다 (검색어 "${query}", ${rows.length}건)` });
     }
@@ -81,7 +100,7 @@ export async function fetchLawVersions(
 export async function loadLawRows(db: SupabaseClient): Promise<DbLawRow[] | null> {
   const { data, error } = await db
     .from(LAW_TABLE)
-    .select("id, kind, law_key, name, version_key, promulgated_on, promulgation_no, revision_type, effective_on, is_active")
+    .select("id, kind, law_key, name, version_key, promulgated_on, promulgation_no, revision_type, effective_on, is_active, first_seen_at")
     .order("id");
   if (error) {
     if (error.code === "42P01" || error.code === "PGRST205" || /does not exist|Could not find the table/i.test(error.message)) return null;
@@ -98,6 +117,10 @@ export async function loadLawRows(db: SupabaseClient): Promise<DbLawRow[] | null
     revisionType: String(r.revision_type ?? ""),
     effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
     isActive: r.is_active === true,
+    firstSeenOn:
+      r.first_seen_at == null
+        ? null
+        : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(String(r.first_seen_at))),
   }));
 }
 
@@ -126,6 +149,7 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
     firstRun,
     insert: [],
     update: [],
+    corrected: [],
     touch: [],
     deactivate: [],
     changes: [],
@@ -146,7 +170,11 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
     } else {
       plan.touch.push(old.id);
     }
-    if (changed && !firstRun) {
+    // 감시 시작 전에 공포된 판: 기준만 고친다(위 update에 이미 들어감).
+    const beforeWatch = Boolean(old.firstSeenOn && version.promulgatedOn && version.promulgatedOn < old.firstSeenOn);
+    if (changed && !firstRun && beforeWatch) {
+      plan.corrected.push({ name: version.name, before: versionText(old, today), after: versionText(version, today) });
+    } else if (changed && !firstRun) {
       plan.changes.push({
         source: "law",
         change_type: "값 변경",
