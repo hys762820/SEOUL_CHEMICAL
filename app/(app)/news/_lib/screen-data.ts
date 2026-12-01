@@ -17,6 +17,7 @@ import { sampleNewsData } from "../_adapters/newsdata/sample";
 import { sampleTranslator } from "../_adapters/translator/sample";
 import {
   isDomesticNotNews,
+  keepTradeArticle,
   isNotNews,
   fetchDomestic,
   fetchKotra,
@@ -151,6 +152,7 @@ async function loadOverseas(rules: NewsRules, hidden: Set<string>): Promise<Arti
     // 예전에 저장된 학술지·주식 자동 기사 같은 "뉴스가 아닌 것"과, 꺼 둔 품목의 기사는 보여 주지 않는다.
     const articles = prepare(stored.articles, rules, hidden)
       .filter((a) => !isNotNews(a.title, a.press))
+      .filter((a) => keepTradeArticle(a.topic, a.title, rules)) // 해상 물류 규칙이 생기기 전에 저장된 기사도 거른다
       .filter((a) => !a.product || active.has(a.product))
       .sort(byNewest);
     return { mode: "db", articles, savedAt: stored.savedAt };

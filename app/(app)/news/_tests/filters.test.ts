@@ -3,7 +3,7 @@
 // 실행: npm test
 
 import { describe, expect, it } from "vitest";
-import { isDomesticNotNews, isNotNews, isRelevantOverseas, matchesDomesticCategory, matchesDomesticProduct } from "../_lib/collect";
+import { isDomesticNotNews, isNotNews, keepTradeArticle, isRelevantOverseas, matchesDomesticCategory, matchesDomesticProduct } from "../_lib/collect";
 import { DOMESTIC_CATEGORIES, PRODUCTS } from "../_lib/keywords";
 
 const product = (ko: string) => PRODUCTS.find((p) => p.ko === ko)!;
@@ -124,5 +124,22 @@ describe("해외 보도자료 빼기", () => {
     expect(isNotNews("China Top 4 Leading Sodium Gluconate For Water Treatment Exporters", "Ein Presswire")).toBe(true);
     expect(isNotNews("Sodium Hydroxide Market: Industrial Demand, Emerging Applications", "Express-press-release")).toBe(true);
     expect(isNotNews("AMUFERT Signs $1.45 Billion Financing for Angola Fertilizer Plant", "Econotimes")).toBe(false);
+  });
+});
+
+describe("해외 무역 이슈: 해상 물류는 세계 운임·주요 항로나 화학 관련만", () => {
+  it.each([
+    ["한 지역 항만 소식", "Mombasa freight firms push for centralised port fees and faster clearance", false],
+    ["광고 글", "Sustainable Logistics Guide: How To Source From A Wholesale Modular Container House Supplier In China", false],
+    ["세계 운임", "Container rates climb for third week as Drewry index rises", true],
+    ["주요 항로", "Carriers return to Suez as Red Sea attacks ease", true],
+    ["화학 화물", "Urea shipments delayed as freight costs rise", true],
+  ])("%s", (_, title, keep) => {
+    expect(keepTradeArticle("해상 물류", title as string)).toBe(keep);
+  });
+
+  it("다른 주제는 이 규칙을 쓰지 않는다", () => {
+    expect(keepTradeArticle("반덤핑·관세", "India extends anti-dumping duty on steel")).toBe(true);
+    expect(keepTradeArticle(undefined, "AMUFERT Signs Financing")).toBe(true);
   });
 });

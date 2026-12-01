@@ -12,6 +12,7 @@ import type {
   NewsChatAdapter,
   WebSource,
 } from "./types";
+import { attachUsage, UsageMeter } from "./usage";
 
 const MODEL = "claude-opus-5-5";
 const MAX_SEARCHES = 5; // 질문 하나에 인터넷 검색 최대 횟수 (비용·시간 관리)
@@ -30,21 +31,26 @@ export function createRealNewsChat(apiKey: string): NewsChatAdapter {
   return {
     mode: "real",
     async ask(request) {
+      // 질문 하나 동안 쓴 양을 모두 더한다 (실패해도 그때까지 쓴 양을 오류에 붙여 기록에 남긴다)
+      const meter = new UsageMeter(MODEL);
       try {
-        return await askOnce(client, request);
+        try {
+          return await askOnce(client, request, meter);
+        } catch (e) {
+          // 허용 목록의 사이트가 나중에 AI 검색을 막으면 요청 전체가 거절된다. 그 사이트만 빼고 한 번 더 묻는다.
+          const blocked = blockedDomainsFrom(e);
+          if (blocked.length === 0) throw e;
+          console.warn(
+            `[news-chat] 검색할 수 없는 사이트를 빼고 다시 묻습니다: ${blocked.join(", ")} (chat.ts 목록에서 빼 주세요)`,
+          );
+          return await askOnce(
+            client,
+            { ...request, allowedDomains: request.allowedDomains.filter((d) => !blocked.includes(d)) },
+            meter,
+          );
+        }
       } catch (e) {
-        // 허용 목록의 사이트가 나중에 AI 검색을 막으면 요청 전체가 거절된다. 그 사이트만 빼고 한 번 더 묻는다.
-        const blocked = blockedDomainsFrom(e);
-        if (blocked.length === 0) throw e;
-        console.warn(
-          `[news-chat] 검색할 수 없는 사이트를 빼고 다시 묻습니다: ${blocked.join(", ")} (chat.ts 목록에서 빼 주세요)`,
-        );
-        return askOnce(client, {
-          ...request,
-          allowedDomains: request.allowedDomains.filter(
-            (d) => !blocked.includes(d),
-          ),
-        });
+        throw attachUsage(e, meter.result());
       }
     },
   };
@@ -53,6 +59,7 @@ export function createRealNewsChat(apiKey: string): NewsChatAdapter {
 async function askOnce(
   client: Anthropic,
   { instructions, context, history, question, allowedDomains }: ChatRequest,
+  meter: UsageMeter,
 ): Promise<ChatAnswer> {
   const messages: Anthropic.MessageParam[] = [
     ...history.map((t) => ({ role: t.role, content: t.text })),
@@ -81,6 +88,7 @@ async function askOnce(
       ],
       messages,
     });
+    meter.add(response.usage);
     content.push(...response.content);
     if (response.stop_reason === "pause_turn") {
       // 서버 쪽 검색이 길어져 잠깐 멈춘 것: 받은 답을 그대로 붙여 다시 보내면 이어서 한다.
@@ -93,7 +101,8 @@ async function askOnce(
   }
 
   const answer = toAnswer(content);
-  answer.webSources = await addKoreanTitles(client, answer.webSources);
+  answer.webSources = await addKoreanTitles(client, answer.webSources, meter);
+  answer.usage = meter.result();
   return answer;
 }
 
@@ -113,6 +122,7 @@ const TITLES_SCHEMA = {
 async function addKoreanTitles(
   client: Anthropic,
   sources: WebSource[],
+  meter: UsageMeter,
 ): Promise<WebSource[]> {
   const marked = sources.map((s) =>
     isChineseTitle(s.title) ? { ...s, chinese: true } : s,
@@ -133,6 +143,7 @@ async function addKoreanTitles(
         { role: "user", content: JSON.stringify(chinese.map((s) => s.title)) },
       ],
     });
+    meter.add(response.usage);
     const text = response.content.find((b) => b.type === "text");
     if (response.stop_reason !== "end_turn" || !text || text.type !== "text")
       return marked;

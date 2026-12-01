@@ -28,7 +28,7 @@
 | `_components/news-chat.tsx` | "뉴스에게 묻기" 탭의 대화창. 답 아래에 근거 기사·인터넷 출처 링크 |
 | `_lib/chat.ts` | 대화창 규칙: 답변 규칙, 인터넷 검색 허용 사이트 목록, 하루 질문 수(30), 기사 목록 만들기 |
 | `_lib/chat-actions.ts` | 대화창 서버 동작: 로그인 확인 → 하루 질문 수 확인 → 저장된 해외·KOTRA 기사로 Claude 에 묻기 → 기록 |
-| `_lib/chat-store.ts` | `news_chat_logs` 표 읽고 쓰기 (직원별 오늘 질문 수, 질문 기록) |
+| `_lib/chat-store.ts` | `news_chat_logs` 표 읽고 쓰기 (직원별 오늘 질문 수, 질문 기록과 AI 사용량·비용, 이번 달 비용 합계) |
 | `_lib/actions.ts` | "지금 수집" 버튼의 서버 동작. 로그인 확인, 최근 10분 안에 수집했으면 막음 |
 | `_lib/keywords.ts` | 회사 품목 28종(사용 여부 enabled, 국내·해외 검색어), 제외어, 국내 무역 이슈 4분류, KOTRA 나라. 지금 꺼 둔 품목: 포도당, 고체연료 |
 | `_lib/importance.ts` | 긴급·주의·일반 판단. 긴급 = 회사 품목 + 긴급 단어, 주의 = 긴급 단어만 또는 품목 + 주의 단어 |
@@ -53,7 +53,7 @@
 | `_adapters/kotra-market/` | KOTRA 해외시장뉴스 (공공데이터포털 15034831). 나라·기간으로 검색 |
 | `_adapters/data-go-kr/fetch.ts` | 공공데이터포털 요청. 일시 오류면 최대 3번 다시 시도 |
 | `_adapters/translator/` | 해외 기사 제목 한국어 번역 (Claude API, `@anthropic-ai/sdk`) |
-| `_adapters/news-chat/` | 뉴스 대화창 (Claude API + 인터넷 검색). "중국 원문 뉴스 전용"을 고르거나 "중국 원문 뉴스 전용으로 다시 찾기"를 누르면 중국어 사이트(`CHAT_ZH_DOMAINS`)에서만 찾고 저장된 기사는 넣지 않는다. 중국어 원문 출처에 "중국어 원문" 표시와 한국어 제목을 붙인다. AI 가 출처 표시를 빠뜨리면 받아 본 검색 결과를 대신 보여 준다. 키가 없으면 모의 답변 |
+| `_adapters/news-chat/` | 뉴스 대화창 (Claude API + 인터넷 검색). "중국 원문 뉴스 전용"을 고르거나 "중국 원문 뉴스 전용으로 다시 찾기"를 누르면 중국어 사이트(`CHAT_ZH_DOMAINS`)에서만 찾고 저장된 기사는 넣지 않는다. 중국어 원문 출처에 "중국어 원문" 표시와 한국어 제목을 붙인다. AI 가 출처 표시를 빠뜨리면 받아 본 검색 결과를 대신 보여 준다. 질문마다 쓴 양(토큰·검색 횟수)과 정가 비용을 `usage.ts` 에서 계산해 기록한다 (요금이 바뀌면 `usage.ts` 의 `PRICES` 만 고침). 키가 없으면 모의 답변 |
 
 각 `_adapters/<서비스>/` 안: `types.ts`(인터페이스), `sample.ts`(가짜 기사 5건), `real.ts`(실제 요청), `index.ts`(키가 있으면 실제, 없으면 샘플).
 
@@ -94,7 +94,9 @@
 - 해외 기사는 보도자료 사이트(EIN Presswire, press-release, PR Newswire 등, `NON_NEWS_SOURCES`)를 뺀다.
 - KOTRA 해외시장뉴스는 4개 나라 기사에 더해, 모든 나라에서 제목에 회사 품목 이름(국내 제목 단어)이나 비료·화학물질이 든 기사를 찾는다(`searchTitle`, 공공데이터포털 search2). 4개 나라 밖 기사는 KOTRA 소식 탭의 "그 밖의 나라"에 보인다.
 - 긴급·주의 기사가 없는 칸은 비우지 않고, 회사 품목·화학 관련 최신 기사(의견 글 제외)를 3건까지 "최신 관련 기사"로 대신 보여 준다 (`pickBrief`).
-- KOTRA 소식 탭은 회사 품목·화학 관련 기사(제목에 관련 말이 있거나 산업 분류에 "화학")를 위로 올리고 "회사 관련" 표시를 붙인다.
+- KOTRA 소식 탭은 회사 품목·화학 관련 기사(제목에 관련 말이 있거나 산업 분류에 "화학")를 위로 올리고 "회사 관련" 표시를 붙인다. 관련이 적은 기사는 "회사와 관련이 적은 기사 N건 더 보기"로 접어 둔다 (검색하거나 "화학 관련만"을 켜면 접지 않음).
+- 해외 무역 이슈의 해상 물류는 제목에 화학·비료 말이 있거나 세계 운임·주요 항로 소식(`SHIPPING_MARKET_WORDS`)만 남긴다 (`keepTradeArticle`, 수집할 때와 화면에 보일 때 모두).
+- `_tests/sample-mode.test.ts`: API 키를 모두 지운 채 각 출처의 샘플 수집이 되는지 확인한다.
 - 뉴스에게 묻기: 우리나라가 하는 조치(무역위원회 반덤핑 판정, 관세 등)는 한국어로 먼저 검색해 우리 정부·기관 자료(무역위원회 `ktc.go.kr` 등)를 먼저 근거로 쓴다.
 - KOTRA 나라는 `KOTRA_COUNTRIES` (지금: 중국·인도·베트남·미국).
 - 해외 무역 이슈 탭: 왼쪽은 KOTRA 해외시장뉴스 중 정보 분류가 "통상·규제", "경제·무역"인 기사(`KOTRA_TRADE_INFO_TYPES`). 오른쪽은 해외 뉴스 주제 검색 3개(`OVERSEAS_TRADE_TOPICS`: 수출 통제, 반덤핑·관세, 해상 물류). 수출 통제·반덤핑은 화학·비료 관련 말이 있어야 남긴다. 주제 검색은 수집 1번에 NewsData 3회를 더 쓴다.
@@ -105,7 +107,7 @@
 | --- | --- | --- |
 | `news_articles` | `supabase/migrations/20261130063543_news_tables.sql` | 수집한 기사 |
 | `news_product_overrides`, `news_exclude_words`, `news_hidden_articles` | `supabase/migrations/20261130084426_news_settings.sql` | 화면에서 바꾼 품목 설정, 공통 제외어, 숨긴 기사 |
-| `news_chat_logs` | `supabase/migrations/20261130111118_news_chat_logs.sql` | 대화창 질문 기록 (답변은 저장 안 함). 표가 없으면 질문 수 제한 없이 동작 |
+| `news_chat_logs` | `supabase/migrations/20261130111118_news_chat_logs.sql`, `20261201021328_news_chat_usage.sql` | 대화창 질문 기록 (답변은 저장 안 함). AI 사용량(토큰·검색 횟수)과 비용(`cost_usd`, 정가 기준 달러)도 남긴다. 이번 달 합계는 품목·키워드 화면 아래에 보인다. 표가 없으면 질문 수 제한 없이 동작, 사용량 칸이 없으면 사용량 없이 기록 |
 | (변경) | `supabase/migrations/20261130083617_news_articles_topic.sql` | `topic` 칸 추가. KOTRA 정보 분류 또는 해외 뉴스 주제 |
 | (변경) | `supabase/migrations/20261130070653_news_articles_link_category.sql` | 같은 기사 기준을 `link` → `link` + `category` 로 변경. 한 기사가 품목 뉴스와 무역 이슈에 함께 저장될 수 있다 |
 

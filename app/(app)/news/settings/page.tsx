@@ -4,6 +4,7 @@
 //   - 공통 제외어: 국내 / 해외 모든 기사에 적용
 //   - 숨긴 기사: 뉴스 화면에서 숨긴 기사 되돌리기
 //   - 국내·해외 무역 이슈와 KOTRA 규칙은 보기 전용 (바꾸려면 개발 담당자가 keywords.ts 를 고친다)
+//   - 뉴스에게 묻기 이번 달 비용 (질문 기록 표의 AI 사용량 합계)
 // 바꾼 내용은 DB 설정 표에 저장되고 다음 수집부터 적용된다.
 
 import { Suspense } from "react";
@@ -15,11 +16,17 @@ import {
   DOMESTIC_DAYS,
   KOTRA_COUNTRIES,
   KOTRA_DAYS,
+  KOTRA_EXTRA_TITLE_WORDS,
   KOTRA_TRADE_INFO_TYPES,
   OVERSEAS_TRADE_TOPICS,
 } from "../_lib/keywords";
 import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
+import { CHAT_DAILY_LIMIT } from "../_lib/chat";
+import { monthChatCost } from "../_lib/chat-store";
 import { listHiddenArticles, loadExtraExcludes, loadOverrides, loadRules, type HiddenArticle } from "../_lib/settings-store";
+
+/** 비용을 원으로 어림할 때 쓰는 환율 (어림값이라 대략만 맞으면 된다) */
+const KRW_PER_USD = 1400;
 
 export default function NewsSettingsPage() {
   return (
@@ -50,11 +57,12 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<{ value: T;
 
 async function Screen() {
   await requireAllowedUser();
-  const [overrides, extras, hidden, rules] = await Promise.all([
+  const [overrides, extras, hidden, rules, chatCost] = await Promise.all([
     safe<ProductOverride[]>(loadOverrides, []),
     safe<ExtraExcludeWord[]>(loadExtraExcludes, []),
     safe<HiddenArticle[]>(listHiddenArticles, []),
     loadRules(),
+    safe(() => monthChatCost(), null),
   ]);
   const settingsBroken = overrides.failed || extras.failed || hidden.failed;
 
@@ -107,11 +115,38 @@ async function Screen() {
       <Panel>
         <SectionTitle title="해외 무역 이슈 · KOTRA" note="보기 전용" />
         <Row label="KOTRA 나라" value={`${KOTRA_COUNTRIES.join(", ")} (최근 ${KOTRA_DAYS}일)`} />
+        <Row
+          label="KOTRA 그 밖의 나라"
+          value={`제목에 사용 중인 품목 이름이나 ${KOTRA_EXTRA_TITLE_WORDS.join("·")}이 든 기사만 (KOTRA 소식 탭의 "그 밖의 나라")`}
+        />
         <Row label="KOTRA 무역 이슈 정보 분류" value={KOTRA_TRADE_INFO_TYPES.join(", ")} />
         {OVERSEAS_TRADE_TOPICS.map((t) => (
-          <Row key={t.label} label={`해외 뉴스 · ${t.label}`} value={`검색어 ${t.query}${t.needChemical ? " · 화학·비료 관련 기사만" : ""}`} />
+          <Row
+            key={t.label}
+            label={`해외 뉴스 · ${t.label}`}
+            value={`검색어 ${t.query}${t.needChemical ? " · 화학·비료 관련 기사만" : " · 세계 운임·주요 항로 소식이나 화학·비료 화물 기사만"}`}
+          />
         ))}
-        <Row label="해외 뉴스가 아닌 것" value="학술지 논문, 주식 매매 자동 기사, 쇼핑 할인 글은 빼고 수집" />
+        <Row label="해외 뉴스가 아닌 것" value="학술지 논문, 주식 매매 자동 기사, 쇼핑 할인 글, 보도자료(광고) 사이트 글은 빼고 수집" />
+        <Row label="국내 뉴스가 아닌 것" value="칼럼·기자수첩·사설, 주식 기사(특징주·e종목 등)는 빼고 수집" />
+      </Panel>
+
+      <Panel>
+        <SectionTitle title="뉴스에게 묻기 비용" note={`이번 달 · 직원 1명당 하루 ${CHAT_DAILY_LIMIT}번까지`} />
+        {chatCost.failed || chatCost.value === null ? (
+          <p className="text-[13.5px] text-muted">비용 기록을 아직 읽을 수 없습니다. (질문 기록 표에 사용량 칸이 반영되기 전이면 이렇게 보입니다)</p>
+        ) : (
+          <>
+            <p className="text-[15px] text-ink">
+              질문 <b>{chatCost.value.questions}번</b> · 약 <b>{chatCost.value.costUsd.toFixed(2)}달러</b>{" "}
+              <span className="text-muted">(약 {Math.round(chatCost.value.costUsd * KRW_PER_USD).toLocaleString("ko-KR")}원)</span>
+            </p>
+            <p className="mt-1 text-[13px] text-faint">
+              Claude API 정가로 계산한 값입니다. 실제 청구액은 Anthropic 콘솔에서 확인하세요. 원화는 1달러 = {KRW_PER_USD.toLocaleString("ko-KR")}원으로 어림했습니다.
+              사용량을 기록하기 전에 한 질문은 0원으로 셉니다.
+            </p>
+          </>
+        )}
       </Panel>
     </>
   );

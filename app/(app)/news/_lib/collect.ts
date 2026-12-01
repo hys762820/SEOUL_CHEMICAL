@@ -28,6 +28,7 @@ import {
   KOTRA_COUNTRIES,
   KOTRA_DAYS,
   KOTRA_EXTRA_TITLE_WORDS,
+  SHIPPING_MARKET_WORDS,
   OVERSEAS_CONSUMER_WORDS,
   OVERSEAS_CONTEXT_WORDS,
   OVERSEAS_EXCLUDE_SOURCES,
@@ -83,12 +84,12 @@ function hasAny(text: string, words: string[]): boolean {
   return words.some((w) => text.includes(w));
 }
 
-/** 국내 무역 이슈 분류의 제목 규칙에 맞는지 본다. */
 /** 국내 기사 중 의견 글·주식 기사이거나, 빼기로 한 언론사의 글인지 (수집할 때와 화면에 보일 때 함께 쓴다) */
 export function isDomesticNotNews(title: string, press: string): boolean {
   return hasAny(title, DOMESTIC_NOT_NEWS_WORDS) || DOMESTIC_EXCLUDE_PRESS.some((p) => press.includes(p));
 }
 
+/** 국내 무역 이슈 분류의 제목 규칙에 맞는지 본다. */
 export function matchesDomesticCategory(
   title: string,
   cat: DomesticCategory,
@@ -301,6 +302,20 @@ export async function fetchOverseas(
   return dedupeByTitle(found).sort(byNewest);
 }
 
+/** 해외 무역 이슈 중 해상 물류 주제 이름 */
+const SHIPPING_TOPIC = "해상 물류";
+
+/**
+ * 해상 물류 기사를 남길지: 제목에 화학·비료 말(품목 영어 이름 포함)이 있거나, 세계 운임·주요 항로 소식이면 남긴다.
+ * 수집할 때와 화면에 보일 때(예전에 저장된 기사) 모두 쓴다. 다른 주제는 언제나 true.
+ */
+export function keepTradeArticle(topic: string | undefined, title: string, rules: NewsRules = DEFAULT_RULES): boolean {
+  if (topic !== SHIPPING_TOPIC) return true;
+  const t = title.toLowerCase();
+  const chemical = [...TRADE_CHEMICAL_WORDS, ...rules.activeProducts.flatMap((p) => p.enTerms)].map((w) => w.toLowerCase());
+  return SHIPPING_MARKET_WORDS.some((w) => hasWord(t, w, true)) || chemical.some((w) => hasWord(t, w, true));
+}
+
 /**
  * 해외 무역 이슈 (NewsData.io). 주제마다 한 번씩 찾는다. (수출 통제, 반덤핑·관세, 해상 물류)
  *   - 제목에 주제 말이 있어야 남긴다
@@ -331,6 +346,7 @@ export async function fetchOverseasTrade(
       if (OVERSEAS_CONSUMER_WORDS.some((w) => hasWord(all, w))) continue;
       if (!topic.titleWords.some((w) => hasWord(t, w, true))) continue;
       if (topic.needChemical && !chemical.some((w) => hasWord(all, w, true))) continue;
+      if (!keepTradeArticle(topic.label, it.title, rules)) continue; // 해상 물류: 한 지역 항만·광고 기사 빼기
       found.push({
         source: "newsdata",
         title: it.title,

@@ -5,7 +5,8 @@ import { createRealNewsChat } from "./real";
 import { sampleNewsChat } from "./sample";
 import type { NewsChatAdapter } from "./types";
 
-export type { ChatAnswer, ChatRequest, ChatTurn, NewsChatAdapter, WebSource } from "./types";
+export type { ChatAnswer, ChatRequest, ChatTurn, ChatUsage, NewsChatAdapter, WebSource } from "./types";
+export { usageFromError } from "./usage";
 
 export function getNewsChat(): NewsChatAdapter {
   const key = process.env.ANTHROPIC_API_KEY;

@@ -8,12 +8,14 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { TitleTranslator } from "./types";
 
+// 더 싼 Haiku 5.5 와 비교해 봤더니(2026-12-01, 제목 16개) 인도 단위(crore)를 1,000배·10배 틀리게 옮기는 일이 있어
+// Opus 5.5 를 그대로 쓴다. 제목 하나에 약 0.4센트(5원 안팎)라 비용 부담은 작다.
 const MODEL = "claude-opus-5-5";
 const CONCURRENCY = 8; // 동시에 보내는 요청 수
 
 export const SYSTEM_PROMPT = `너는 화학 원료 수입 회사 직원들이 읽을 해외 뉴스 제목 하나를 한국어로 옮긴다.
 - 한국 신문 제목처럼 짧고 자연스럽게 쓴다. 뜻을 더하거나 빼지 않는다.
-- 품목 이름은 업계에서 쓰는 한국어로 쓴다: urea 요소, caustic soda 가성소다, soda ash 소다회, calcium chloride 염화칼슘, magnesium chloride 염화마그네슘, phosphoric acid 인산, sodium bicarbonate 중탄산나트륨, glycerin 글리세린, ammonium chloride 염화암모늄, diammonium phosphate 인산이암모늄(DAP).
+- 품목 이름은 업계에서 쓰는 한국어로 쓴다: urea 요소, caustic soda·sodium hydroxide 가성소다, soda ash·sodium carbonate 소다회, calcium chloride 염화칼슘, magnesium chloride 염화마그네슘, phosphoric acid 인산, sodium bicarbonate 중탄산나트륨, glycerin 글리세린, ammonium chloride 염화암모늄, diammonium phosphate 인산이암모늄(DAP).
 - 숫자, 단위, 회사·기관 이름은 원문 그대로 살린다. 다만 인도식 단위는 우리 숫자로 바꾼다: crore 는 1천만(4 crore tonnes → 4천만 톤), lakh 는 10만, Rs 는 루피.
 - translation 에 한국어 제목 하나만 담는다.`;
 

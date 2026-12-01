@@ -378,6 +378,15 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
   },
 ];
 
+/**
+ * 해상 물류 기사 중 남길 것: 제목에 화학·비료 말이 있거나, 이 말처럼 세계 운임·주요 항로 전체 소식일 때만.
+ * (2026-12-01 "케냐 몸바사 항만 수수료", "중국 컨테이너 하우스 공급업체" 같은 한 지역·광고 기사가 섞여서)
+ */
+export const SHIPPING_MARKET_WORDS = [
+  "freight rate", "container rate", "shipping rate", "spot rate", "scfi", "drewry", "world container index",
+  "red sea", "suez", "panama canal", "port strike", "bulk shipping", "dry bulk", "tanker rate",
+];
+
 /** 수출 통제·반덤핑 기사에서 화학·비료 쪽 기사인지 가릴 때 쓰는 말 (품목 영어 이름도 함께 본다) */
 export const TRADE_CHEMICAL_WORDS = [
   "fertilizer", "fertiliser", "urea", "phosphate", "phosphoric", "potash", "ammonia", "ammonium", "chemical",

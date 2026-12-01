@@ -599,6 +599,7 @@ function KotraCard({
   const now = useContext(NowContext);
   const [country, setCountry] = useState(ALL);
   const [chemicalOnly, setChemicalOnly] = useState(false);
+  const [showUnrelated, setShowUnrelated] = useState(false);
 
   const searched = result.ok
     ? result.data.articles.filter((a) => matchesSearch(a, q) && (!chemicalOnly || (a.industry?.includes("화학") ?? false)))
@@ -614,21 +615,29 @@ function KotraCard({
   ];
   // 회사 품목·화학 관련 기사를 위로 올린다. 같은 무리 안에서는 원래 순서(최신순)를 지킨다.
   const related = (a: NewsArticle) => isRelated(a, productWords) || (a.industry?.includes("화학") ?? false);
-  const shown = uniqueByUrl(country === ALL ? searched : searched.filter(inCountry)).sort(
+  // "그 밖의 나라"를 고른 뒤 새 수집으로 그 기사가 없어지면 버튼이 사라지므로 전체로 돌린다
+  const selected = country === OTHER_COUNTRIES && otherCount === 0 ? ALL : country;
+  const shown = uniqueByUrl(selected === ALL ? searched : searched.filter(inCountry)).sort(
     (a, b) => Number(related(b)) - Number(related(a)),
   );
+  // 회사와 관련이 적은 기사(K-뷰티, 치약 표시 기준 등)는 접어 두고 버튼으로 펼친다.
+  // 관련 기사가 하나도 없거나, 검색·화학 관련만으로 이미 좁혔으면 접지 않는다.
+  const relatedCount = shown.filter(related).length;
+  const unrelatedCount = shown.length - relatedCount;
+  const canFold = relatedCount > 0 && unrelatedCount > 0 && !isFiltering(q) && !chemicalOnly;
+  const visible = canFold && !showUnrelated ? shown.filter(related) : shown;
 
   return (
     <NewsCard
       tag="KOTRA"
       tagClass="bg-[#eaf5ee] text-[#1f7a43]"
       title="KOTRA 소식"
-      sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 회사 품목·화학 관련 기사가 위에${savedNote(result)}`}
+      sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 회사 품목·화학 관련 기사를 먼저 보여 줌${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
       count={result.ok ? shown.length : undefined}
       chips={
         <div className="flex flex-wrap items-center gap-1.5">
-          <ChipRow chips={chips} total={searched.length} value={country} onChange={setCountry} />
+          <ChipRow chips={chips} total={searched.length} value={selected} onChange={setCountry} />
           <button
             type="button"
             aria-pressed={chemicalOnly}
@@ -649,7 +658,8 @@ function KotraCard({
       ) : shown.length === 0 ? (
         <EmptyNote message={isFiltering(q) || chemicalOnly ? undefined : `최근 ${days}일 동안 수집된 ${KOTRA_COUNTRIES.join("·")} 소식이 없습니다.`} />
       ) : (
-        <MoreList items={shown} render={(a) => (
+        <>
+        <MoreList items={visible} render={(a) => (
           <ArticleItem
             key={a.url}
             source={a.source}
@@ -671,6 +681,21 @@ function KotraCard({
             meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
           />
         )} />
+        {canFold && (
+          <li className="col-span-full">
+            <button
+              type="button"
+              aria-expanded={showUnrelated}
+              onClick={() => setShowUnrelated((v) => !v)}
+              className="w-full cursor-pointer rounded-lg border border-line bg-canvas py-2.5 text-[14px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+            >
+              {showUnrelated
+                ? `회사와 관련이 적은 기사 ${unrelatedCount}건 접기 ▲`
+                : `회사와 관련이 적은 기사 ${unrelatedCount}건 더 보기 ▼`}
+            </button>
+          </li>
+        )}
+        </>
       )}
     </NewsCard>
   );
