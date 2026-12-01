@@ -35,6 +35,7 @@ import { getLawAdapter } from "../_adapters/law-go-kr";
 import { applyLawPlan, fetchLawVersions, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
 import type { DbLawRow } from "./law-check";
 import { LAW_WATCH } from "./law-watch";
+import { loadLawItems } from "./law-items";
 
 export type RunOptions = {
   dryRun?: boolean;
@@ -383,12 +384,16 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     const to = recipients.emails;
     // 알림 꺼진 품목의 바뀐 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
     const alertChanges = allChanges.filter((c) => c.item_no == null || !alertsOff.has(c.item_no));
+    // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
+    const lawItems =
+      db && alertChanges.some((c) => c.source === "law") ? await loadLawItems(db).catch(() => undefined) : undefined;
     const message = buildRegulationAlert({
       changes: alertChanges,
       failures: alertFailures,
       date: seoulDate(startedAt),
       to,
       notices,
+      lawItems,
     });
     log("");
     log("== 알림 메일");

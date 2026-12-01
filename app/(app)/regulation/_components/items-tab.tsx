@@ -9,7 +9,7 @@ import type { ViewState } from "./view";
 
 // 품목별 현재 규제 탭. 28종을 번호 순으로, 누르면 펼친다(<details>).
 // 펼치면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록),
-// 세관장확인(지금 조회할 코드, is_active) 법령·기관·서류와 해당 여부, A·B·C(is_active) 값을 보여 준다.
+// 세관장확인(지금 조회할 코드, is_active) 법령·기관·서류와 적용 여부, A·B·C(is_active) 값을 보여 준다.
 
 const SOURCE_TITLE = {
   A: "A 한국환경공단 화학물질 정보",
@@ -55,7 +55,11 @@ export function ItemsTab({ details, view }: { details: ItemDetail[]; view: ViewS
         <ul className="divide-y divide-line-soft">
           {details.map((d) => (
             <li key={d.item.no}>
-              <ItemRow d={d} open={view.hsIssues || (Boolean(view.q) && details.length === 1)} />
+              <ItemRow
+                d={d}
+                open={view.hsIssues || (Boolean(view.q) && details.length === 1)}
+                changesHref={viewHref(view, { tab: "changes", item: d.item.no, period: "all" })}
+              />
             </li>
           ))}
         </ul>
@@ -64,7 +68,7 @@ export function ItemsTab({ details, view }: { details: ItemDetail[]; view: ViewS
   );
 }
 
-function ItemRow({ d, open }: { d: ItemDetail; open: boolean }) {
+function ItemRow({ d, open, changesHref }: { d: ItemDetail; open: boolean; changesHref: string }) {
   const { item } = d;
   const active = d.slots.filter((s) => s.enabled);
   const hsMissing = active.some((s) => !s.inHsList);
@@ -75,6 +79,10 @@ function ItemRow({ d, open }: { d: ItemDetail; open: boolean }) {
         <span className="w-[150px] font-semibold text-ink">
           {item.no}. {item.nameKo}
         </span>
+        {/* 이 품목의 바뀐 내역(바뀐 내역 탭 ?item=번호, 기간 전체) */}
+        <Link href={changesHref} className="text-[11.5px] text-brand-sky hover:underline">
+          바뀐 내역 보기
+        </Link>
         <span className="text-[12.5px] text-muted tabular-nums">CAS {item.cas}</span>
         <span className="text-[12.5px] text-muted tabular-nums">HS {active.map((s) => s.code).join(", ")}</span>
         {d.codesChanged && <span className="text-[11.5px] text-brand-sky">코드 바꿈</span>}
@@ -111,7 +119,7 @@ function ItemRow({ d, open }: { d: ItemDetail; open: boolean }) {
                     <th className="py-1 pr-3 font-semibold">기관</th>
                     <th className="py-1 pr-3 font-semibold">서류</th>
                     <th className="py-1 pr-3 font-semibold">적용 시작</th>
-                    <th className="py-1 font-semibold">해당 여부</th>
+                    <th className="py-1 font-semibold">적용 여부</th>
                   </tr>
                 </thead>
                 <tbody>

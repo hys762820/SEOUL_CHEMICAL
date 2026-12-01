@@ -2,9 +2,10 @@ import { Panel } from "@/app/(app)/page-frame";
 import type { LawRowView } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { AppliesInfo } from "./applies-info";
+import { relatedItemsText } from "../_lib/change-words";
 import { seoulDateTime } from "./view";
 
-// 관련 법령 탭: 감시 법령 목록(이름, 종류, 최근 공포일·제개정구분, 시행일, 해당 여부, 원문 링크).
+// 관련 법령 탭: 감시 법령 목록(이름, 종류, 최근 공포일·제개정구분, 시행일, 적용 여부, 관련 품목(law-items.ts), 원문 링크).
 // 법령 이름을 누르면 바뀐 내역의 그 법령 개정 이력(공포일·번호·제개정구분·시행일)을 최신 순으로 펼친다.
 // 시행일이 오늘부터 30일 안이면 "곧 시행", 오늘보다 뒤면 "시행 예정"으로 표시한다. 색은 globals.css 기존 색만.
 
@@ -17,7 +18,7 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
         <b className="text-ink">{lastCheckedAt ? seoulDateTime(lastCheckedAt) : "기록 없음"}</b> · 감시 {rows.length}건
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] border-collapse text-[13px]">
+        <table className="w-full min-w-[900px] border-collapse text-[13px]">
           <thead>
             <tr className="border-b border-line text-left text-[12px] text-faint">
               <th className="py-1.5 pr-3 font-semibold">법령</th>
@@ -26,15 +27,16 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
               <th className="py-1.5 pr-3 font-semibold">시행일</th>
               <th className="py-1.5 pr-3 font-semibold">
                 <span className="inline-flex items-center">
-                  해당 여부
+                  적용 여부
                   <AppliesInfo />
                 </span>
               </th>
+              <th className="py-1.5 pr-3 font-semibold">관련 품목</th>
               <th className="py-1.5 font-semibold">원문</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ watch, version, url, pastHistory, appliesNote }) => {
+            {rows.map(({ watch, version, url, pastHistory, appliesNote, related }) => {
               const eff = version?.effectiveOn ?? null;
               const upcoming = eff != null && eff > today;
               const soon = eff != null && eff >= today && eff <= soonLimit;
@@ -97,6 +99,12 @@ export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; la
                   <td className="py-2 pr-3">
                     <AppliesBadge applies={watch.applies} />
                     {appliesNote && <div className="mt-0.5 max-w-[220px] text-[11.5px] text-muted">{appliesNote}</div>}
+                  </td>
+                  <td className="max-w-[220px] py-2 pr-3 text-[12px] text-muted">
+                    {/* 목록과 같은 표시 규칙(3개까지 + 외 N개). 전부는 title에 */}
+                    <span title={related && !related.all ? related.items.map((i) => `${i.no}. ${i.nameKo}`).join(", ") : undefined}>
+                      {relatedItemsText(related).replace(/^관련 품목: /, "")}
+                    </span>
                   </td>
                   <td className="py-2 whitespace-nowrap">
                     <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand-sky hover:underline">

@@ -11,16 +11,28 @@
 한 화면 안에서 탭과 거르기를 주소 뒤 값으로 나눈다(하위 주소 없음).
 
 - 맨 위 안내 띠: HS 코드 확인 필요 N건(누르면 `?tab=items&hs=issues`), 새 HS부호 파일이 올라왔어요, 매년 1월 HS부호 개정 확인, 2028년 1월 HS 2028 개정
-- 요약 카드 3개(바뀐 규제, 바뀐 법령, 조회 실패). 누르면 `?filter=regulation|law|failed`(기간은 유지, 다시 누르면 거르기 해제).
+- 요약 카드 3개(바뀐 규제, 바뀐 법령, 조회 실패). 바뀐 규제·바뀐 법령을 누르면 구분 거르기 `?kind=regulation|law`가 걸리고(머리줄 구분 칸에 그 값이 보임),
+  조회 실패는 `?filter=failed`. 기간은 유지, 다시 누르면 푼다. 예전 주소 `?filter=regulation|law`도 같은 구분 거르기로 읽는다.
   바뀐 규제·바뀐 법령 = 날짜(detected_at)가 오늘 포함 최근 7일(서울 날짜)인 줄 수. reviewed와 상관없이, 불러온 개정 이력 줄도 똑같이 센다
   (그 줄의 detected_at은 공포·발령일 09:00이라 "그 기간에 바뀐 것"과 같은 뜻). 알림 꺼진 품목은 바뀐 규제 숫자에서 뺀다.
   제목 아래 작은 글씨 "최근 7일 동안 바뀐 것". DB에서 셈만 한다(`loadSummary`).
 - **[확인했음] 버튼과 "확인한 것도 보기"는 화면에서 뺐다.** DB의 `reviewed` 칸과 서버 동작 `markChangeReviewed`(`_lib/actions.ts`)는 지우지 않고 화면에서만 안 쓴다.
 - `?tab=changes`(기본) 바뀐 내역
-  - 표 머리줄: 구분 | 이름 | 무엇이 바뀌었나 | 해당 여부 (i) | 날짜. 머리줄과 줄이 같은 칸 정의(`_components/view.ts` `LIST_COLS_MD`, 고정 너비 + 1fr 하나)를 써서
+  - 표 머리줄: 구분 | 대상 법령·품목 | 변경 내용 | 적용 여부 (i) | 일자. 머리줄과 줄이 같은 칸 정의(`_components/view.ts` `LIST_COLS_MD`, 고정 너비 + 1fr 하나)를 써서
     칸 위치가 맞는다. 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다.
-  - (i)(`_components/applies-info.tsx`): 마우스를 올리거나 누르면(키보드 Enter·Space, `aria-label="해당 여부 설명"`) 해당 여부 5가지와 뜻
-    (`applicability.ts` `APPLIES_MEANING`, 화면에서 쓰던 문장 그대로)이 작은 상자로 뜬다. Esc 또는 바깥을 누르면 닫힌다. 관련 법령 탭 "해당 여부" 칸에도 같은 (i).
+  - (i)(`_components/applies-info.tsx`): 마우스를 올리거나 누르면(키보드 Enter·Space, `aria-label="적용 여부 설명"`) 제목 "적용 여부"와 5가지 뜻
+    (`applicability.ts` `APPLIES_MEANING`, 화면에서 쓰던 문장 그대로)이 작은 상자로 뜬다. Esc 또는 바깥을 누르면 닫힌다. 관련 법령 탭 "적용 여부" 칸에도 같은 (i).
+  - 머리줄 칸 이름을 누르면 거르기·정렬 선택 상자(`_components/header-menu.tsx`, 키보드로 열고 Esc·바깥 누르면 닫힘). 걸린 칸은 굵게 + 고른 값, 표 위에
+    "걸린 조건: … [모두 풀기]" 한 줄. 목록 위(기간 버튼 왼쪽)에 "품목" 선택 상자(`_components/item-select.tsx`, 지금 품목 목록으로 만든다).
+    주소 조건(`view.ts`, 바꾸면 1쪽으로, 기간·페이지와 함께 동작):
+    | 주소 | 칸 | 값 |
+    | --- | --- | --- |
+    | `kind` | 구분 | `law` 법령 / `regulation` 규제(세관장확인·A·B·C) |
+    | `type` | 변경 내용 | `added` 신설 / `removed` 삭제 / `modified` 변경(규제 값 변경) / `revised` 개정(법령) |
+    | `applies` | 적용 여부 | `always` 항상 / `check` 확인 필요 / `common` 공통 적용 / `use` 용도에 따라 / `none` 해당 없음 |
+    | `sort` | 일자 | 없음 최신 순 / `old` 오래된 순(같은 날 안의 적용 여부 순서는 그대로) |
+    | `item` | 품목 | 품목 번호. 그 품목의 규제 줄(item_no) + 그 품목이 관련 품목에 들어 있는 법령 줄(모든 품목 법령 포함) |
+    거르기는 서버에서 DB 질의로 한다(`screen-data.ts` `loadChangesPage`). "전체 N건 중"도 거른 결과 기준.
   - 기간 버튼 [최근 7일](기본) [최근 30일] [전체] = `?period=7|30|all`(모든 줄 detected_at 하나로). 비어 있으면 "최근 7일 동안 바뀐 규제·법령이 없습니다. 매일 오전 7시 10분에 확인합니다."
   - 페이지 나누기: 한 페이지 20줄(`screen-data.ts` `PAGE_SIZE`), 아래 [이전] 1 2 … [다음]과 "전체 N건 중 21~40". `?page=2`.
     기간·거르기·탭을 바꾸면 1페이지로. DB 읽기: 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 안 돼서, 기간·거르기에 맞는 줄의
@@ -29,7 +41,8 @@
     불러온 개정 이력 줄도 따로 두지 않고 같은 규칙으로 섞인다.
   - 한 줄(왼쪽부터, 두 줄 넘지 않게, 좁은 화면에서는 날짜가 이름 아래로): ① 구분 "규제"/"법령"(규제 밑에 출처 세관장확인/화학물질정보/MSDS/위험물)
     ② 이름 굵게(법령 이름, 규제는 "품목번호. 품명", 알림 꺼진 품목은 "알림 꺼짐") ③ 무엇이 바뀌었나 쉬운 말
-    (법령 "일부개정 공포 (시행 2026-12-31 예정)", 규제 "<칸 이름> 새로 생김/없어짐/내용 바뀜", `_lib/change-words.ts`)
+    (법령 "일부개정 공포 (시행 2026-12-31 예정)", 규제 "<칸 이름> 신설/삭제/변경", `_lib/change-words.ts` 한 곳. DB에 저장된 값은 그대로, 보여주는 말만)
+    법령 줄은 이름 아래 작은 글씨로 "관련 품목: 19. 글리세린"(3개까지, 넘으면 "외 N개", 모든 품목이면 "관련 품목: 모든 품목"). 자세히 보기에는 관련 품목 전부와 이유.
     ④ 해당 여부(색과 모양: 항상 채운 남색 / 확인 필요 두꺼운 남색 테두리+굵은 글씨 / 공통 적용 회색 바탕+진한 글씨 / 용도에 따라 하늘색 테두리 / 해당 없음 회색 점선+흐린 글씨)
     ⑤ 날짜(법령 "공포 YYYY-MM-DD"(행정규칙은 "발령")와 "시행 YYYY-MM-DD"+"시행 예정", 규제는 개정일이 있으면 "적용 YYYY-MM-DD", 없으면 "-")
   - 불러온 개정 이력 줄(field가 `[과거 이력] `로 시작)은 안에서만 구분하고 화면에는 따로 표시하지 않는다(칸 이름에서도 그 앞글자를 떼고 보여 준다).
@@ -43,9 +56,10 @@
     - 세관장확인: 고시 이름·번호(`regulation_law_versions`의 지금 판)와 그 판 국가법령정보센터 주소.
     - A·B·C: B `https://msds.kosha.or.kr/MSDSInfo/kcic/msdssearchMsds.do`, C `https://hazmat.nfa.go.kr/`(2026-12-01 HTTP 200 확인).
       A(화학물질정보시스템 ncis.nier.go.kr)는 접속을 확인하지 못해 링크 없이 출처 이름만.
-- `?tab=items` 품목별 현재 규제: 28종, 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색
-- `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 해당 여부와 공통 적용 법령의 설명 한 줄, 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정". 이름 옆 "개정 N건(2026년~)", 법령 이름을 누르면 "개정 이력"(불러온 이력 + 매일 비교가 찾은 개정, 최신 순)을 펼친다. 없으면 "불러온 개정 없음"
-- `?tab=recipients` 알림 받는 사람: 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
+- `?tab=items` 품목별 현재 규제: 28종, 누르면 조회 설정(알림 받기, HS 10자리 바꾸기·켜기/끄기, 원래대로, 바꾼 기록 5줄)과 세관장확인·A·B·C 현재 값. `&q=` 품명·CAS·HS 코드 검색.
+  품목 이름 옆 "바뀐 내역 보기" → 바뀐 내역 탭 `?item=번호&period=all`. 세관장확인 표의 칸 이름 "적용 여부"
+- `?tab=laws` 관련 법령: 감시 법령 33건(이름, 종류, 최근 공포·제개정구분, 시행일, 적용 여부와 공통 적용 법령의 설명 한 줄, 관련 품목(목록과 같은 표시 규칙), 국가법령정보센터 원문 링크). 시행일이 30일 안이면 "곧 시행", 그 뒤면 "시행 예정". 이름 옆 "개정 N건(2026년~)", 법령 이름을 누르면 "개정 이력"(불러온 이력 + 매일 비교가 찾은 개정, 최신 순)을 펼친다. 없으면 "불러온 개정 없음"
+- `?tab=recipients` 알림 받는 사람: 맨 위 "메일 보내기는 준비 중입니다. 바뀐 내역은 화면에서 볼 수 있습니다.", 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
 - 맨 아래(모든 탭): 출처(관세청, 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터)와 "참고용이며 법적 효력이 없습니다" 안내
 
 ## 폴더 안
@@ -69,9 +83,10 @@
 | `kosha-msds/` | B. 안전보건공단 MSDS (CAS → 법적 규제현황, 유해성 분류) |
 | `nfa-hazmat/` | C. 소방청 국가 위험물 정보 (CAS → 위험물 품명, UN 번호) |
 | `data-go-kr/` | 위 네 API가 같이 쓰는 도구 (키 가리기, 일시 오류 다시 시도) |
-| `email/` | 알림 메일. 지금은 모의 발송만 있다 (다른 분야도 쓰게 되면 병합 담당자와 정해 `lib/adapters/`로 옮긴다) |
+| `email/` | 메일 보내기: 팀에서 방식을 통일한 뒤 붙임. 지금은 모의 발송. 이전 Gmail 작업 보관본: 저장소 밖 `regulation-output/saved-mail-gmail/` |
 | `data-go-kr-catalog/` | 공공데이터포털 데이터셋 수정일 (키 없음). 관세청_HS부호(15049722)에 새 파일이 올라왔는지 본다 |
 | `law-go-kr/` | 법제처 국가법령정보 OPEN API (키 `REGULATION_LAW_OC`, 없으면 샘플). 시행예정+현행 법령·행정규칙 목록, 지난 판(연혁) |
+| `unipass-hs/` | 관세청 UNI-PASS HS부호 조회 API018 (키 `REGULATION_UNIPASS_HS_KEY`, 없으면 샘플). 시험 중이라 `try-unipass-hs.mjs`만 쓴다 |
 
 `_components/` (화면 조각)
 
@@ -80,7 +95,8 @@
 | `summary-cards.tsx`, `tabs.tsx` | 요약 카드 3개, 탭 |
 | `changes-tab.tsx`, `items-tab.tsx`, `recipients-tab.tsx` | 탭 내용 (바뀐 내역: 설명·범례, 기간 버튼, 목록, 페이지 나누기) |
 | `change-item.tsx` | 바뀐 내역 한 줄과 자세히 보기 (클라이언트, 펼칠 때 `loadChangeDetail`) |
-| `applies-info.tsx` | "해당 여부" 칸 이름 옆 (i) 설명 상자 (클라이언트) |
+| `applies-info.tsx` | "적용 여부" 칸 이름 옆 (i) 설명 상자 (클라이언트) |
+| `header-menu.tsx`, `item-select.tsx` | 바뀐 내역 머리줄 거르기·정렬 선택 상자, 품목 선택 상자 (클라이언트) |
 | `add-recipient-form.tsx` | 받는 사람 추가 칸 (클라이언트, `useActionState`) |
 | `applies-badge.tsx`, `view.ts` | 해당 여부 표시(색+모양), 주소(`?tab=`, `?filter=`, `?period=`, `?page=`)·날짜 도구 |
 | `item-settings-panel.tsx` | 품목 조회 설정 (클라이언트): 알림 받기, HS 10자리 바꾸기(미리 보기 → 저장), 켜기/끄기, 원래대로, 바꾼 기록 |
@@ -104,7 +120,8 @@
 | `screen-data.ts` | 화면 자료 읽기 (서버에서만): 요약 숫자, 바뀐 내역 한 페이지, 공통 적용 품목 목록 |
 | `actions.ts` | 화면의 서버 동작 (받는 사람 추가·켜기/끄기·삭제, 확인했음은 화면에서 안 씀). 모두 `requireAllowedUser()` 먼저 |
 | `detail-actions.ts` | 바뀐 내역 자세히 보기의 서버 동작(읽기만): 제개정 이유 원문 앞부분, 공개 링크. `requireAllowedUser()` 먼저 |
-| `change-words.ts` | 쉬운 말(새로 생김/없어짐/내용 바뀜, 법령 "개정"), 출처 이름·공개 주소, 법령 판 글자 읽기. 화면·메일이 같이 씀 |
+| `change-words.ts` | 바뀐 종류 말(신설/삭제/변경, 법령 "개정"), 관련 품목 표시 글자, 출처 이름·공개 주소, 법령 판 글자 읽기. 화면·메일이 같이 씀 |
+| `law-items.ts` | 법령 → 관련 품목(번호, 이름, 이유). 아래 "관련 품목" 참고 |
 | `item-settings.ts` | 품목 설정: 지금 조회할 코드, 알림 꺼진 품목, HS 코드 점검, 코드 바꿀 때 "기준 다시 저장" |
 | `item-actions.ts` | 품목 설정의 서버 동작 (알림 받기, 미리 보기, 코드 저장, 켜기/끄기, 원래대로). 모두 `requireAllowedUser()` 먼저 |
 | `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
@@ -213,8 +230,20 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   (2026-12-01 시행 예정 판까지 보게 바꿀 때 9~10월 공포 판 5건이 이렇게 처리됨. 모두 그때 불러온 개정 이력에 이미 있었음.)
 - 시험: `run-regulation-check.mjs --dry-run --test-today=YYYY-MM-DD`는 법령 비교의 오늘만 메모리 안에서 바꾼다(시행 예정 판이 시행된 뒤를 흉내).
 - 알림 메일: "■ 바뀐 법령" 묶음(안은 해당 여부 묶음 "■ 공통 적용" 등), 줄마다 "개정"과 원문 링크(그 판 공개 주소). 알림 끈 품목 규칙과는 상관없다.
-  규제 줄의 바뀐 종류도 쉬운 말(새로 생김/없어짐/내용 바뀜). 메일 맨 끝은 "자세한 내용은 규제 화면(/regulation)에서 볼 수 있습니다."
+  규제 줄의 바뀐 종류도 같은 말(신설/삭제/변경). 법령 줄 아래 "관련 품목: …" 한 줄(3개까지 + 외 N개). 메일 맨 끝은 "자세한 내용은 규제 화면(/regulation)에서 볼 수 있습니다."
   (예전의 reviewed를 true로 바꾸라는 안내는 뺐다). 그 밖의 메일 규칙은 그대로다.
+
+### 관련 품목 (`_lib/law-items.ts`)
+
+법령 줄마다 "어떤 품목 때문에 보여주는지". 품목 이름·번호·법령-품목 짝은 코드에 적지 않고 지금 품목 목록과 DB에서 읽어 만든다(품목 추가에 대비).
+
+- 시행령·시행규칙은 상위 법률 이름으로 본다(`law-watch.ts`: 법령의 query = 상위 법률 이름).
+- 세관장확인 지금 기준(`regulation_customs_requirements`, is_active)에서 그 법령(law_name)이 나오는 HS 10자리 → 그 코드를 지금 조회하는 품목(items.ts + 품목 설정).
+  그 줄의 적용 여부(`applicability.ts` `customsApplies`)가 "해당 없음(다른 물질)"이면 뺀다. 이유 예: "세관장확인 2905450000 · 용도에 따라".
+- 공통 적용 법령: `law-watch.ts`의 list가 hazmat/kreach면 `regulation_chem_facts`에서 뽑은 품목(`loadChemLists`, 공통 적용 설명과 같은 규칙),
+  list가 없으면(관세법·세관장확인 고시·산업안전보건법) "모든 품목".
+- 아무 품목도 없으면 "관련 품목 없음".
+- 쓰는 곳: 바뀐 내역 법령 줄·자세히 보기, 품목 거르기(`?item=`), 관련 법령 탭 "관련 품목" 칸, 알림 메일 법령 줄(`run-check.ts`가 읽어 `alert.ts`에 넘김).
 
 ### 처음 설치할 때 할 일
 
@@ -271,6 +300,26 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 - 넣는 줄: source = 'customs', item_no·name_ko는 items.ts, key = HS 10자리, reviewed = false, detected_at = 그 판 발령일 09:00(서울),
   field는 `[과거 이력] ` + 매일 비교 형식의 칸 이름(추가·삭제는 "<법령>", 값 변경은 "<법령> > 수입요건"),
   before/after: 추가·삭제는 "<법령> / 수입요건: <원문>", 값 변경은 원문 그대로. 개정일·시행일 = 그 고시 판의 발령일·시행일.
+
+### UNI-PASS HS부호 조회(시험)
+
+지금 HS 코드 점검(`hs-codes.json`, 공공데이터포털 관세청_HS부호 15049722 파일)을 API로 바꿀 수 있는지 보려는 시험이다. 화면·DB·매일 비교에는 아직 쓰지 않는다.
+
+- API: 관세청 UNI-PASS OpenAPI **HS부호 조회(API018)** — MYC_OpenAPI 연계가이드 v4.2
+- 주소: `https://unipass.customs.go.kr:38010/ext/rest/hsSgnQry/searchHsSgn` (IP 말고 도메인, TLS 1.2 이상)
+  요청 `crkyCn`(인증키), `hsSgn`(HS 10자리, 완전히 같아야 조회) 또는 `prnm`(물품명), `koenTp`(1 한글 / 2 영문).
+  **`koenTp`는 `hsSgn`으로 조회할 때도 필수다**(없으면 `ntceInfo` "한영구분(koenTp)은 필수입력입니다.", `tCnt` -1).
+  응답 XML: `ntceInfo`(안내, 비어 있으면 정상), `tCnt`(건수), `hsSgnSrchRsltVo`(hsSgn, korePrnm, englPrnm, txrt, txtpSgn, qtyUt, wghtUt). 같은 HS에 세종부호별로 여러 줄.
+  없는 코드는 HTTP 200, `tCnt` 0, `ntceInfo` 비어 있음, 결과 줄 없음.
+- 환경 변수: `REGULATION_UNIPASS_HS_KEY` (없으면 샘플). 출력·파일에는 `crkyCn=***`로 가린다(공통 도구 `callDataGoKr`).
+- 어댑터 `_adapters/unipass-hs/`, 시험 실행 `_lib/try-unipass-hs.mjs`(DB는 품목 설정 읽기만). 결과는 저장소 밖 `../regulation-output/unipass_hs_test_YYYYMMDD.csv`.
+- 상업 이용 조건: 확인 중.
+
+```
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/try-unipass-hs.mjs"
+```
+
+- 2026-12-01 결과: 우리 HS 10자리 35개 모두 API와 파일 양쪽에 있고 한글품명이 같음(35/35). 호출 37번, 13.0초, 실패 0.
 
 ### 조사 메모 (2026-11-30, 코드·DB 작업 없음)
 

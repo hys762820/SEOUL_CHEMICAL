@@ -1,21 +1,43 @@
-// 화면 주소(?tab=...&filter=...&period=...&page=...)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
+// 화면 주소(?tab=&filter=&period=&page=&kind=&type=&applies=&sort=&item=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
 export type Tab = "changes" | "items" | "laws" | "recipients";
-export type Filter = "regulation" | "law" | "failed";
+/** ?filter= 는 조회 실패 보기만 남았다(바뀐 규제·법령은 구분 거르기 ?kind= 로 합침). */
+export type Filter = "failed";
 /** 바뀐 내역 기간: 최근 7일(기본) / 30일 / 전체 */
 export type Period = 7 | 30 | "all";
+/** 구분: 법령 / 규제 */
+export type ListKind = "law" | "regulation";
+/** 변경 내용: 신설 / 삭제 / 변경(규제) / 개정(법령) */
+export type ListType = "added" | "removed" | "modified" | "revised";
+/** 일자: 최신 순(기본) / 오래된 순 */
+export type ListSort = "new" | "old";
+/** 적용 여부(주소 값 → 화면 말). 화면 말은 applicability.ts Applies와 같다. */
+export const APPLIES_CODES = {
+  always: "항상",
+  check: "확인 필요",
+  common: "공통 적용",
+  use: "용도에 따라",
+  none: "해당 없음(다른 물질)",
+} as const;
+export type AppliesCode = keyof typeof APPLIES_CODES;
 
 export type ViewState = {
   tab: Tab;
   filter: Filter | null;
   period: Period; // ?period=7|30|all (기본 7)
   page: number; // ?page=2 (기본 1)
+  kind: ListKind | null; // ?kind=law|regulation (예전 ?filter=law|regulation 도 같은 뜻으로 읽는다)
+  type: ListType | null; // ?type=added|removed|modified|revised
+  applies: AppliesCode | null; // ?applies=always|check|common|use|none
+  sort: ListSort; // ?sort=old (기본 new)
+  item: number | null; // ?item=품목 번호
   q: string; // 품목 검색어
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
 };
 
 const TABS: Tab[] = ["changes", "items", "laws", "recipients"];
-const FILTERS: Filter[] = ["regulation", "law", "failed"];
+const KINDS: ListKind[] = ["law", "regulation"];
+const TYPES: ListType[] = ["added", "removed", "modified", "revised"];
 
 export function parseView(sp: Record<string, string | string[] | undefined>): ViewState {
   const one = (k: string) => {
@@ -23,49 +45,65 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     return Array.isArray(v) ? v[0] : v;
   };
   const tab = TABS.includes(one("tab") as Tab) ? (one("tab") as Tab) : "changes";
-  const filter = FILTERS.includes(one("filter") as Filter) ? (one("filter") as Filter) : null;
+  const legacy = one("filter"); // 예전 카드 주소 ?filter=law|regulation
+  const kindRaw = one("kind") ?? legacy;
   const p = one("period");
   const period: Period = p === "30" ? 30 : p === "all" ? "all" : 7;
   const pageNo = Number(one("page"));
+  const itemNo = Number(one("item"));
+  const applies = one("applies");
   return {
     tab,
-    filter,
+    filter: legacy === "failed" ? "failed" : null,
     period,
     page: Number.isInteger(pageNo) && pageNo > 1 ? Math.min(pageNo, 10_000) : 1,
+    kind: KINDS.includes(kindRaw as ListKind) ? (kindRaw as ListKind) : null,
+    type: TYPES.includes(one("type") as ListType) ? (one("type") as ListType) : null,
+    applies: applies && applies in APPLIES_CODES ? (applies as AppliesCode) : null,
+    sort: one("sort") === "old" ? "old" : "new",
+    item: Number.isInteger(itemNo) && itemNo > 0 && itemNo < 100_000 ? itemNo : null,
     q: (one("q") ?? "").slice(0, 50),
     hsIssues: tab === "items" && one("hs") === "issues",
   };
 }
 
-/** 지금 상태에서 일부만 바꾼 주소. 거르기·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["filter", "period", "tab", "kind", "type", "applies", "sort", "item"];
+
+/** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
-  const resetPage = ("filter" in change || "period" in change || "tab" in change) && !("page" in change);
+  const resetPage = PAGE_RESET_KEYS.some((k) => k in change) && !("page" in change);
   const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
   const p = new URLSearchParams();
   if (v.tab !== "changes") p.set("tab", v.tab);
-  if (v.tab === "changes" && v.filter) p.set("filter", v.filter);
-  if (v.tab === "changes" && v.period !== 7) p.set("period", String(v.period));
-  if (v.tab === "changes" && v.page > 1) p.set("page", String(v.page));
+  if (v.tab === "changes") {
+    if (v.filter) p.set("filter", v.filter);
+    if (v.kind) p.set("kind", v.kind);
+    if (v.type) p.set("type", v.type);
+    if (v.applies) p.set("applies", v.applies);
+    if (v.sort !== "new") p.set("sort", v.sort);
+    if (v.item != null) p.set("item", String(v.item));
+    if (v.period !== 7) p.set("period", String(v.period));
+    if (v.page > 1) p.set("page", String(v.page));
+  }
   if (v.tab === "items" && v.q) p.set("q", v.q);
   if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
   const s = p.toString();
   return s ? `/regulation?${s}` : "/regulation";
 }
 
-export const FILTER_LABEL: Record<Filter, string> = {
-  regulation: "바뀐 규제",
-  law: "바뀐 법령",
-  failed: "조회 실패",
-};
+export const FILTER_LABEL: Record<Filter, string> = { failed: "조회 실패" };
+export const KIND_LABEL: Record<ListKind, string> = { law: "법령", regulation: "규제" };
+export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };
+export const SORT_LABEL: Record<ListSort, string> = { new: "최신 순", old: "오래된 순" };
 
 export const PERIOD_LABEL: Record<string, string> = { "7": "최근 7일", "30": "최근 30일", all: "전체" };
 
 /**
- * 바뀐 내역 목록의 칸(구분 | 이름 | 무엇이 바뀌었나 | 해당 여부 | 날짜). 머리줄(changes-tab.tsx)과 줄(change-item.tsx)이 같은 값을 쓴다.
+ * 바뀐 내역 목록의 칸(구분 | 대상 법령·품목 | 변경 내용 | 적용 여부 | 일자). 머리줄(changes-tab.tsx)과 줄(change-item.tsx)이 같은 값을 쓴다.
  * 머리줄과 줄은 서로 다른 grid라서, 내용에 따라 너비가 바뀌는 칸(auto)을 쓰지 않고 1fr 하나와 고정 너비만 쓴다(칸 위치가 같게).
  * 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다.
  */
-export const LIST_COLS_MD = "md:grid-cols-[64px_200px_minmax(0,1fr)_136px_168px]";
+export const LIST_COLS_MD = "md:grid-cols-[72px_210px_minmax(0,1fr)_160px_168px]";
 export const LIST_GAP = "gap-x-3 px-1";
 
 const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {

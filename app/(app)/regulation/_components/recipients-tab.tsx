@@ -10,7 +10,7 @@ export function RecipientsTab({ recipients }: { recipients: Recipient[] }) {
   return (
     <Panel>
       <p className="mb-3 rounded-md bg-brand-sky-pale px-3 py-2 text-[12.5px] text-brand-navy">
-        지금은 <b>모의 발송</b>입니다. 실제 메일 서비스가 정해지면 이 목록으로 보냅니다.
+        메일 보내기는 준비 중입니다. 바뀐 내역은 화면에서 볼 수 있습니다.
       </p>
 
       <AddRecipientForm />

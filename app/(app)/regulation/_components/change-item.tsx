@@ -6,7 +6,8 @@
 
 import { useState, useTransition } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
-import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
+import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText, relatedItemsText } from "../_lib/change-words";
+import type { LawItems } from "../_lib/change-words";
 import { loadChangeDetail } from "../_lib/detail-actions";
 import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
@@ -14,7 +15,17 @@ import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { LIST_COLS_MD, LIST_GAP, seoulDateTime } from "./view";
 
-export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: boolean; today: string }) {
+export function ChangeItem({
+  c,
+  alertsOff,
+  today,
+  related,
+}: {
+  c: ChangeRow;
+  alertsOff: boolean;
+  today: string;
+  related?: LawItems | null; // 법령 줄: 관련 품목(law-items.ts). 규제 줄은 undefined
+}) {
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<ChangeDetail | null>(null);
   const [failed, setFailed] = useState(false);
@@ -63,20 +74,23 @@ export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: b
           </span>
           {!isLaw && <span className="block text-[10.5px] leading-tight text-faint">{SOURCE_INFO[c.source].short}</span>}
         </span>
-        {/* 2) 이름 */}
-        <span className="line-clamp-1 font-bold text-ink md:line-clamp-2" title={name}>
-          <span className="mr-1 inline-block text-faint transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }}>
-            ›
-          </span>
-          {name}
-          {alertsOff && (
-            <span
-              className="ml-1.5 rounded-full bg-line-soft px-1.5 py-px text-[10.5px] font-semibold text-faint"
-              title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
-            >
-              알림 꺼짐
+        {/* 2) 대상 법령·품목 (법령 줄은 아래 작은 글씨로 관련 품목) */}
+        <span className="min-w-0">
+          <span className="line-clamp-1 font-bold text-ink md:line-clamp-2" title={name}>
+            <span className="mr-1 inline-block text-faint transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }}>
+              ›
             </span>
-          )}
+            {name}
+            {alertsOff && (
+              <span
+                className="ml-1.5 rounded-full bg-line-soft px-1.5 py-px text-[10.5px] font-semibold text-faint"
+                title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
+              >
+                알림 꺼짐
+              </span>
+            )}
+          </span>
+          {isLaw && <span className="line-clamp-2 block text-[11px] leading-snug font-normal text-muted">{relatedItemsText(related)}</span>}
         </span>
         {/* 4) 해당 여부: 좁은 화면에서는 이름 줄 오른쪽 */}
         <span className="justify-self-end md:order-4 md:justify-self-start">
@@ -107,16 +121,34 @@ export function ChangeItem({ c, alertsOff, today }: { c: ChangeRow; alertsOff: b
       </button>
 
       {open && (
-        <div className="mt-1 mb-2 ml-1 rounded-lg border border-line-soft bg-canvas px-3 py-2.5 text-[12.5px] text-ink md:ml-[76px]">
+        <div className="mt-1 mb-2 ml-1 rounded-lg border border-line-soft bg-canvas px-3 py-2.5 text-[12.5px] text-ink md:ml-[86px]">
           <p className="mb-1.5 text-[11.5px] text-faint tabular-nums">
             {loaded ? "공식 개정 이력에서 불러온 줄" : `감지 ${seoulDateTime(c.detectedAt)}`}
           </p>
           <BeforeAfter c={c} />
           <p className="mt-2">
-            <span className="mr-1.5 font-semibold text-muted">해당 여부</span>
+            <span className="mr-1.5 font-semibold text-muted">적용 여부</span>
             <AppliesBadge applies={c.applies} /> <span className="text-muted">{APPLIES_MEANING[c.applies]}</span>
           </p>
           {detail?.appliesNote && <p className="mt-0.5 pl-[62px] text-muted">{detail.appliesNote}</p>}
+          {isLaw && (
+            <div className="mt-2">
+              <p className="font-semibold text-muted">관련 품목</p>
+              {!related || (!related.all && related.items.length === 0) ? (
+                <p className="text-faint">관련 품목 없음</p>
+              ) : related.all ? (
+                <p>모든 품목 <span className="text-muted">· {related.reason}</span></p>
+              ) : (
+                <ul className="mt-0.5 space-y-0.5">
+                  {related.items.map((i) => (
+                    <li key={i.no}>
+                      {i.no}. {i.nameKo} <span className="text-muted">· {i.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           {pending && <p className="mt-2 text-faint">원문을 불러오는 중…</p>}
           {failed && <p className="mt-2 text-muted">원문을 불러오지 못했습니다.</p>}

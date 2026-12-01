@@ -6,11 +6,24 @@ export type SourceKey = "customs" | "A" | "B" | "C" | "law";
 
 /** 바뀐 종류(DB 값) → 쉬운 말. 법령은 "개정". */
 export const CHANGE_WORD: Record<ChangeKind, string> = {
-  추가: "새로 생김",
-  삭제: "없어짐",
-  "값 변경": "내용 바뀜",
+  추가: "신설",
+  삭제: "삭제",
+  "값 변경": "변경",
 };
 export const LAW_CHANGE_WORD = "개정";
+
+/** 법령 ↔ 관련 품목(law-items.ts가 만든다). all이면 모든 품목. */
+export type RelatedItem = { no: number; nameKo: string; reason: string };
+export type LawItems = { all: boolean; reason: string; items: RelatedItem[] }; // reason: all일 때 이유
+
+/** "관련 품목: 19. 글리세린, … 외 N개" / "관련 품목: 모든 품목" / "관련 품목 없음". 목록·관련 법령 탭·메일이 같이 쓴다. */
+export function relatedItemsText(li: LawItems | null | undefined, max = 3): string {
+  if (!li) return "관련 품목 없음";
+  if (li.all) return "관련 품목: 모든 품목";
+  if (li.items.length === 0) return "관련 품목 없음";
+  const shown = li.items.slice(0, max).map((i) => `${i.no}. ${i.nameKo}`).join(", ");
+  return `관련 품목: ${shown}${li.items.length > max ? ` 외 ${li.items.length - max}개` : ""}`;
+}
 
 /**
  * 출처 이름과 공개 조회 주소(OC·키 없이 열리는 공식 주소만, 2026-12-01 HTTP 200 확인).

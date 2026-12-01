@@ -5,7 +5,8 @@
 import type { EmailMessage } from "../_adapters/email";
 import { lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
 import type { Applies } from "./applicability";
-import { CHANGE_WORD, LAW_CHANGE_WORD, parseLawVersionText } from "./change-words";
+import { CHANGE_WORD, LAW_CHANGE_WORD, parseLawVersionText, relatedItemsText } from "./change-words";
+import type { LawItems } from "./change-words";
 import { LAW_WATCH } from "./law-watch";
 import { diffLines, isLong, shorten } from "./line-diff";
 import type { Change, ChangeSource } from "./regulation-check";
@@ -51,8 +52,10 @@ export function buildRegulationAlert(opts: {
   date: string; // YYYY-MM-DD
   to: string[];
   notices?: string[]; // 맨 아래에 붙일 안내 (HS 코드 확인 필요, 새 HS부호 파일 등)
+  lawItems?: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts). 있으면 법령 줄 아래 "관련 품목: …" 한 줄
 }): EmailMessage | null {
   const { changes, failures, date, to } = opts;
+  const related = (c: Change) => (opts.lawItems ? relatedItemsText(opts.lawItems.get(c.name_ko ?? "")) : null);
   const notices = opts.notices ?? [];
   if (changes.length === 0) return null;
 
@@ -93,7 +96,12 @@ export function buildRegulationAlert(opts: {
     text.push(`■ 바뀐 법령 (${lawChanges.length}건)`);
     for (const g of lawGroups) {
       text.push(`  ■ ${g.applies} (${g.list.length}건)`);
-      for (const c of g.list) text.push(`  - ${lawLineText(c)}`, `    원문: ${lawLink(c)}`);
+      for (const c of g.list) {
+        text.push(`  - ${lawLineText(c)}`);
+        const r = related(c);
+        if (r) text.push(`    ${r}`);
+        text.push(`    원문: ${lawLink(c)}`);
+      }
     }
   }
   if (failureLines.length > 0) {
@@ -131,7 +139,8 @@ export function buildRegulationAlert(opts: {
       html.push("<ul>");
       for (const c of g.list) {
         const url = lawLink(c);
-        html.push(`<li>${esc(lawLineText(c))} <a href="${esc(url)}">원문 보기</a></li>`);
+        const r = related(c);
+        html.push(`<li>${esc(lawLineText(c))}${r ? `<br>${esc(r)}` : ""} <a href="${esc(url)}">원문 보기</a></li>`);
       }
       html.push("</ul>");
     }

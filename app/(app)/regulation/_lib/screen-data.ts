@@ -16,7 +16,9 @@ import { LAW_WATCH } from "./law-watch";
 import type { AppliesNote, AppliesNoteList, LawWatch } from "./law-watch";
 import { listRecipients } from "./recipients";
 import type { Recipient } from "./recipients";
-import type { Period } from "../_components/view";
+import type { ListKind, ListSort, ListType, Period } from "../_components/view";
+import { loadChemLists, loadLawItems } from "./law-items";
+import type { LawItems } from "./law-items";
 
 export type ChangeSourceAll = "customs" | "A" | "B" | "C" | "law";
 
@@ -93,14 +95,40 @@ export function periodStart(period: Period, today: string): string | null {
   return d.toISOString();
 }
 
-type ListFilter = "regulation" | "law" | null;
+/**
+ * 바뀐 내역 목록 거르기(주소 ?kind=&type=&applies=&sort=&item=). 모두 DB 질의로 건다.
+ *   kind  구분: law(법령) / regulation(규제: 세관장확인·A·B·C)
+ *   type  변경 내용: added 신설 / removed 삭제 / modified 변경(규제 값 변경) / revised 개정(법령)
+ *   item  품목 번호: 그 품목의 규제 줄(item_no) + 그 품목이 관련 품목에 들어 있는 법령 줄(itemLawNames, law-items.ts. 모든 품목 법령 포함)
+ */
+export type ListQuery = {
+  kind: ListKind | null;
+  type: ListType | null;
+  applies: Applies | null;
+  sort: ListSort;
+  item: number | null;
+  itemLawNames: string[]; // item이 있을 때 그 품목 관련 법령 이름(감시 이름)
+};
 
-/** 바뀐 내역 거르기(출처·기간)를 질의에 붙인다. */
+/** PostgREST in(...) 안의 값: 큰따옴표로 감싼다(이름에 공백·괄호가 있어서). */
+function quoteIn(v: string): string {
+  return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- supabase 질의 빌더 타입이 길어 여기서만 any
-function applyListFilter<Q extends { in: any; eq: any; gte: any }>(q: Q, filter: ListFilter, since: string | null): Q {
+function applyListFilter<Q extends { in: any; eq: any; gte: any; or: any }>(q: Q, f: ListQuery, since: string | null): Q {
   let out = q;
-  if (filter === "regulation") out = out.in("source", REGULATION_SOURCES);
-  if (filter === "law") out = out.eq("source", "law");
+  if (f.kind === "regulation") out = out.in("source", REGULATION_SOURCES);
+  if (f.kind === "law") out = out.eq("source", "law");
+  if (f.type === "added") out = out.eq("change_type", "추가").in("source", REGULATION_SOURCES);
+  if (f.type === "removed") out = out.eq("change_type", "삭제").in("source", REGULATION_SOURCES);
+  if (f.type === "modified") out = out.eq("change_type", "값 변경").in("source", REGULATION_SOURCES);
+  if (f.type === "revised") out = out.eq("source", "law");
+  if (f.applies) out = out.eq("applies", f.applies);
+  if (f.item != null) {
+    const lawPart = f.itemLawNames.length ? `,and(source.eq.law,name_ko.in.(${f.itemLawNames.map(quoteIn).join(",")}))` : "";
+    out = out.or(`item_no.eq.${f.item}${lawPart}`);
+  }
   if (since) out = out.gte("detected_at", since);
   return out;
 }
@@ -112,16 +140,19 @@ function applyListFilter<Q extends { in: any; eq: any; gte: any }>(q: Q, filter:
 export function compareForList(
   a: { id: number; detectedAt: string; applies: Applies },
   b: { id: number; detectedAt: string; applies: Applies },
+  sort: ListSort = "new",
 ): number {
   const rank = (x: Applies) => {
     const i = APPLIES_ORDER.indexOf(x);
     return i < 0 ? APPLIES_ORDER.length : i;
   };
+  // 오래된 순이면 날짜·시각·id만 거꾸로. 같은 날 안의 해당 여부 순서는 그대로.
+  const dir = sort === "old" ? -1 : 1;
   return (
-    seoulDayOf(b.detectedAt).localeCompare(seoulDayOf(a.detectedAt)) ||
+    dir * seoulDayOf(b.detectedAt).localeCompare(seoulDayOf(a.detectedAt)) ||
     rank(a.applies) - rank(b.applies) ||
-    b.detectedAt.localeCompare(a.detectedAt) ||
-    b.id - a.id
+    dir * b.detectedAt.localeCompare(a.detectedAt) ||
+    dir * (b.id - a.id)
   );
 }
 
@@ -136,7 +167,7 @@ function seoulDayOf(iso: string): string {
  */
 export async function loadChangesPage(
   db: SupabaseClient,
-  opts: { filter: ListFilter; period: Period; page: number; today: string; pageSize?: number },
+  opts: { query: ListQuery; period: Period; page: number; today: string; pageSize?: number },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
   const since = periodStart(opts.period, opts.today);
@@ -145,7 +176,7 @@ export async function loadChangesPage(
   for (let from = 0; ; from += BATCH) {
     const { data, error } = await applyListFilter(
       db.from("regulation_changes").select("id, detected_at, applies"),
-      opts.filter,
+      opts.query,
       since,
     )
       .order("id")
@@ -154,7 +185,7 @@ export async function loadChangesPage(
     for (const r of data ?? []) index.push({ id: Number(r.id), detectedAt: String(r.detected_at), applies: r.applies as Applies });
     if (!data || data.length < BATCH) break;
   }
-  index.sort(compareForList);
+  index.sort((a, b) => compareForList(a, b, opts.query.sort));
   const total = index.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, opts.page), pageCount);
@@ -403,22 +434,10 @@ export function displayField(field: string): string {
  * CAS → items.ts 품목("번호. 품명"), 번호 순.
  */
 export async function loadCommonAppliesItems(db: SupabaseClient): Promise<Record<AppliesNoteList, string[]>> {
-  const pick = async (source: "A" | "C", category: string, ok: (v: string) => boolean) => {
-    const { data, error } = await db
-      .from("regulation_chem_facts")
-      .select("cas, value")
-      .eq("is_active", true)
-      .eq("source", source)
-      .eq("category", category);
-    if (error) throw new Error(`A·B·C 현재 상태 읽기 실패: ${error.message}`);
-    const cas = new Set((data ?? []).filter((r) => ok(String(r.value))).map((r) => String(r.cas)));
-    return REGULATION_ITEMS.filter((it) => cas.has(it.cas)).map((it) => `${it.no}. ${it.nameKo}`);
-  };
-  const [hazmat, kreach] = await Promise.all([
-    pick("C", "위험물안전관리법 품명", (v) => /^제\d+류/.test(v)),
-    pick("A", "등록대상기존화학물질", (v) => v.startsWith("해당")),
-  ]);
-  return { hazmat, kreach };
+  // 고르는 규칙은 law-items.ts loadChemLists 하나(관련 품목과 같은 목록).
+  const lists = await loadChemLists(db);
+  const names = (l: { no: number; nameKo: string }[]) => l.map((it) => `${it.no}. ${it.nameKo}`);
+  return { hazmat: names(lists.hazmat), kreach: names(lists.kreach) };
 }
 
 /** 해당 여부 설명 한 줄. list가 있으면 품목 목록을 붙인다. */
@@ -432,6 +451,7 @@ export function appliesNoteText(note: AppliesNote | null, lists: Record<AppliesN
 export type LawRowView = {
   watch: LawWatch;
   appliesNote: string | null; // 해당 여부 설명 한 줄(공통 적용 법령)
+  related: LawItems | null; // 관련 품목(law-items.ts)
   pastHistory: { detectedAt: string; text: string }[]; // 개정 이력(최신 순, 불러온 이력 + 매일 비교 줄). text = 그 판 "공포 … / 시행 …"
   version: {
     lawKey: string;
@@ -448,7 +468,7 @@ export type LawRowView = {
 
 /** 관련 법령 탭: 감시 목록 순서대로 지금 판(regulation_law_versions)과 마지막 확인 시각. */
 export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowView[]; lastCheckedAt: string | null }> {
-  const [versions, runs, past, lists] = await Promise.all([
+  const [versions, runs, past, lists, lawItems] = await Promise.all([
     db
       .from("regulation_law_versions")
       .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, ministry, last_seen_at")
@@ -461,6 +481,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .order("detected_at", { ascending: false })
       .limit(1000),
     loadCommonAppliesItems(db),
+    loadLawItems(db),
   ]);
   if (versions.error) throw new Error(`법령 판 읽기 실패: ${versions.error.message}`);
   if (past.error) throw new Error(`개정 이력 읽기 실패: ${past.error.message}`);
@@ -477,6 +498,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
     return {
       watch: w,
       appliesNote: appliesNoteText(w.appliesNote, lists),
+      related: lawItems.get(w.name) ?? null,
       pastHistory: pastByName.get(w.name) ?? [],
       version: r
         ? {

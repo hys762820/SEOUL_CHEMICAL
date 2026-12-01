@@ -1,6 +1,6 @@
 "use client";
 
-// "해당 여부" 칸 이름 옆 (i). 마우스를 올리거나 누르면(키보드 Enter·Space 포함) 작은 설명 상자가 뜬다.
+// "적용 여부" 칸 이름 옆 (i). 마우스를 올리거나 누르면(키보드 Enter·Space 포함) 작은 설명 상자가 뜬다.
 // Esc 또는 바깥을 누르면 닫힌다. 설명 문장은 applicability.ts APPLIES_MEANING(화면에서 쓰던 뜻) 그대로.
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -49,7 +49,7 @@ export function AppliesInfo() {
     >
       <button
         type="button"
-        aria-label="해당 여부 설명"
+        aria-label="적용 여부 설명"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => {
@@ -67,6 +67,7 @@ export function AppliesInfo() {
           role="tooltip"
           className="absolute top-5 right-0 z-20 block w-[330px] rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal text-ink shadow-md"
         >
+          <span className="mb-1 block font-bold text-ink">적용 여부</span>
           {ORDER.map((a) => (
             <span key={a} className="flex items-start gap-1.5 py-0.5">
               <span className="w-[118px] shrink-0">
