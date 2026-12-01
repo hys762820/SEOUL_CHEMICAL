@@ -10,8 +10,17 @@ export async function GET(request: NextRequest) {
   if (!(await getAllowedUser())) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
 
   const filters = readFilters(request.nextUrl.searchParams);
+  // ids 가 있으면 고른 접수만 내보낸다(검색 조건은 보지 않는다).
+  const ids = new Set(
+    (request.nextUrl.searchParams.get("ids") ?? "")
+      .split(",")
+      .map(Number)
+      .filter((id) => Number.isSafeInteger(id) && id > 0)
+      .slice(0, 1000),
+  );
   try {
-    const rows = filterReceipts(await loadAllReceipts(), filters);
+    const all = await loadAllReceipts();
+    const rows = ids.size ? all.filter((r) => ids.has(r.id)) : filterReceipts(all, filters);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
     return new NextResponse(buildXlsx(receiptsSheet(rows)), {
       headers: {

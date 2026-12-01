@@ -13,6 +13,12 @@ export type EstimateLine = {
   unitPrice: number;
   /** 임의단가. 직원이 단가를 고치면 false */
   isTemp: boolean;
+  /** 견적서 표의 비고 칸 */
+  note?: string;
+  /** 직접 적은 공급가액·세액·합계. 없으면(null) 단가와 수량으로 계산한다. 견적서에만 쓰고 접수에는 저장하지 않는다. */
+  supply?: number | null;
+  vat?: number | null;
+  total?: number | null;
 };
 
 export type VatMode = "excluded" | "included" | "none";
@@ -233,7 +239,7 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
 export type EstimateRow = EstimateLine & { supply: number; vat: number; total: number; fee?: "deliveryFee" | "truckFee" };
 
 /** 줄 하나의 공급가액·세액·합계. 원 단위 아래는 버린다. */
-function taxOf(amount: number, mode: VatMode) {
+export function taxOf(amount: number, mode: VatMode) {
   if (mode === "excluded") {
     const vat = Math.floor(amount / 10);
     return { supply: amount, vat, total: amount + vat };
@@ -247,7 +253,14 @@ function taxOf(amount: number, mode: VatMode) {
 
 /** 견적서 표의 줄: 품목, 배송료, 지하독차. 배송료·지하독차 줄은 금액이 없어도 양식처럼 늘 둔다. */
 export function estimateRows(estimate: Estimate): EstimateRow[] {
-  const row = (line: EstimateLine, fee?: EstimateRow["fee"]): EstimateRow => ({ ...line, fee, ...taxOf(line.qty * line.unitPrice, estimate.vatMode) });
+  const row = (line: EstimateLine, fee?: EstimateRow["fee"]): EstimateRow => {
+    const auto = taxOf(line.qty * line.unitPrice, estimate.vatMode);
+    const supply = line.supply ?? auto.supply;
+    // 공급가액만 고쳤으면 세액은 그 값의 10%로 다시 계산한다.
+    const vat = line.vat ?? (line.supply == null ? auto.vat : estimate.vatMode === "none" ? 0 : Math.floor(supply / 10));
+    const total = line.total ?? (line.supply == null && line.vat == null ? auto.total : supply + vat);
+    return { ...line, fee, supply, vat, total };
+  };
   const fee = (product: string, amount: number, key: "deliveryFee" | "truckFee") =>
     row({ product, spec: "", qty: amount > 0 ? 1 : 0, unitPrice: amount, isTemp: false }, key);
   return [
@@ -335,7 +348,7 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
     put(r, 4, s(money(row.supply), "number"));
     put(r, 5, s(money(row.vat), "number"));
     put(r, 6, s(money(row.total), "number"));
-    put(r, 7, s(row.isTemp ? "임의단가" : null, "boxCenter"));
+    put(r, 7, s(row.note || (row.isTemp ? "임의단가" : null), "boxCenter"));
   }
   r++;
   merge(r, 0, 7, s("이하여백", "boxCenter"), "boxCenter");

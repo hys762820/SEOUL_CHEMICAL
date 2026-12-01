@@ -17,6 +17,7 @@ import {
   koreanDate,
   remarkLines,
   type Estimate,
+  type EstimateLine,
   type EstimateTemplate,
   type Supplier,
   type VatMode,
@@ -433,37 +434,68 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => (
-              <tr key={index}>
-                <td className={`${box} text-center`}>{row.product}</td>
-                <td className={`${box} text-center`}>{row.spec.replace(/kg$/, "")}</td>
-                <td className={`${box} text-right`}>{row.fee ? "" : money(row.qty)}</td>
-                <td className={`${box} text-right`}>
-                  {edit ? (
-                    <Inline
-                      label={`${row.product} 단가`}
-                      className="text-right"
-                      placeholder={row.fee ? "금액" : "0"}
-                      value={row.unitPrice ? won(row.unitPrice) : ""}
-                      onChange={(v) =>
-                        row.fee
-                          ? edit.set(row.fee, amountOf(v))
-                          : edit.set(
-                              "lines",
-                              estimate.lines.map((l, i) => (i === index ? { ...l, unitPrice: amountOf(v), isTemp: false } : l)),
-                            )
-                      }
-                    />
-                  ) : (
-                    money(row.unitPrice)
-                  )}
-                </td>
-                <td className={`${box} text-right`}>{money(row.supply)}</td>
-                <td className={`${box} text-right`}>{money(row.vat)}</td>
-                <td className={`${box} text-right`}>{money(row.total)}</td>
-                <td className={`${box} text-center text-[11.5px]`}>{row.isTemp && <span className="font-bold text-red-700">임의단가</span>}</td>
-              </tr>
-            ))}
+            {rows.map((row, index) => {
+              const lineAt = estimate.lines[index];
+              // 수정 모드에서는 품목 줄의 모든 칸을 고친다. 공급가액·세액·합계는 비우면 자동 계산으로 돌아간다.
+              const setLine = (patch: Partial<EstimateLine>) =>
+                edit?.set(
+                  "lines",
+                  estimate.lines.map((l, i) => (i === index ? { ...l, ...patch } : l)),
+                );
+              const cellEdit = (label: string, value: string, onChange: (v: string) => void, align = "", placeholder = "") => (
+                <Inline label={`${row.product || `${index + 1}번`} ${label}`} className={align} placeholder={placeholder} value={value} onChange={onChange} />
+              );
+              const override = (key: "supply" | "vat" | "total", label: string) =>
+                edit && lineAt && !row.fee
+                  ? cellEdit(
+                      label,
+                      lineAt[key] != null ? won(lineAt[key]!) : "",
+                      (v) => setLine({ [key]: v.trim() ? amountOf(v) : null }),
+                      "text-right",
+                      won(row[key]),
+                    )
+                  : money(row[key]);
+              return (
+                <tr key={index}>
+                  <td className={`${box} text-center`}>
+                    {edit && lineAt && !row.fee ? cellEdit("품명", lineAt.product, (v) => setLine({ product: v }), "text-center") : row.product}
+                  </td>
+                  <td className={`${box} text-center`}>
+                    {edit && lineAt && !row.fee
+                      ? cellEdit("규격", lineAt.spec.replace(/kg$/, ""), (v) => setLine({ spec: /^\d+(\.\d+)?$/.test(v.trim()) ? `${v.trim()}kg` : v }), "text-center")
+                      : row.spec.replace(/kg$/, "")}
+                  </td>
+                  <td className={`${box} text-right`}>
+                    {edit && lineAt && !row.fee ? cellEdit("수량", lineAt.qty ? won(lineAt.qty) : "", (v) => setLine({ qty: amountOf(v) }), "text-right", "0") : row.fee ? "" : money(row.qty)}
+                  </td>
+                  <td className={`${box} text-right`}>
+                    {edit ? (
+                      <Inline
+                        label={`${row.product} 단가`}
+                        className="text-right"
+                        placeholder={row.fee ? "금액" : "0"}
+                        value={row.unitPrice ? won(row.unitPrice) : ""}
+                        onChange={(v) => (row.fee ? edit.set(row.fee, amountOf(v)) : setLine({ unitPrice: amountOf(v), isTemp: false }))}
+                      />
+                    ) : (
+                      money(row.unitPrice)
+                    )}
+                  </td>
+                  <td className={`${box} text-right`}>{override("supply", "공급가액")}</td>
+                  <td className={`${box} text-right`}>{override("vat", "세액")}</td>
+                  <td className={`${box} text-right`}>{override("total", "합계")}</td>
+                  <td className={`${box} text-center text-[11.5px]`}>
+                    {edit && lineAt && !row.fee ? (
+                      cellEdit("비고", lineAt.note ?? "", (v) => setLine({ note: v }), "text-center", row.isTemp ? "임의단가" : "")
+                    ) : row.note ? (
+                      row.note
+                    ) : (
+                      row.isTemp && <span className="font-bold text-red-700">임의단가</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
             <tr>
               <td colSpan={8} className={`${box} text-center text-muted`}>
                 이하여백

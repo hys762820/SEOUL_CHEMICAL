@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { SavedProgress } from "../../_components/progress-panel";
+import { secondaryButtonClass } from "../../_components/fields";
 import { ReceiptDetail } from "../../_components/receipt-detail";
-import { SOURCE_LABEL, stageOf, type ReceiptRecord } from "../../_lib/history";
+import type { ReceiptRecord } from "../../_lib/history";
 import { loadReceipts } from "../../_lib/history-db";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
@@ -39,8 +39,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   const back = (
     <p className="mb-3">
-      <Link href={listHref} className="text-[12.5px] font-bold text-brand-sky">
-        ← 이력관리 목록으로
+      <Link href={listHref} className={secondaryButtonClass}>
+        <span aria-hidden>←</span> 이력관리 목록
       </Link>
     </p>
   );
@@ -62,22 +62,6 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   return (
     <>
       {back}
-      <div className="mb-4 rounded-xl border border-line bg-white px-5 py-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
-            <p className="text-[12.5px] font-bold text-muted">
-              견적번호 <span className="text-[15px] text-brand-navy">{r.quote_no}</span> · 접수일 {r.receipt_date} · {SOURCE_LABEL[r.source]}
-            </p>
-            <h1 className="mt-1 text-[24px] leading-tight font-extrabold tracking-[-0.03em] break-words text-ink">{r.apartment_name}</h1>
-            <p className="text-[12.5px] text-faint">{[r.sido, r.sigungu, r.district].filter(Boolean).join(" ")}</p>
-          </div>
-          <div className="flex flex-col items-start gap-2">
-            <span className="rounded-full bg-brand-sky-pale px-2.5 py-0.5 text-[12px] font-bold text-brand-navy">{stageOf(r).label}</span>
-            <SavedProgress key={r.id} receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
-          </div>
-        </div>
-      </div>
-
       {/* 엑셀처럼 늘어놓은 접수 내역(모두 고칠 수 있음)과 그 값으로 만든 견적서 */}
       <ReceiptDetail record={r} today={today} />
     </>

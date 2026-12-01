@@ -3,9 +3,9 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ColumnFilterButton } from "../_components/column-filter";
-import { primaryButtonClass, secondaryButtonClass } from "../_components/fields";
+import { secondaryButtonClass } from "../_components/fields";
 import { HistoryFilters } from "../_components/history-filters";
-import { DeleteSelected, SelectAll, SelectBox } from "../_components/receipt-select";
+import { DeleteSelected, ExportMenu, SelectAll, SelectBox, SelectToggle } from "../_components/receipt-select";
 import { SavedProgress } from "../_components/progress-panel";
 import { TempBadge } from "../_components/temp-badge";
 import {
@@ -111,19 +111,19 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   );
 
   return (
-    <>
+    // '선택'을 누르면 이 상자에 data-selecting 이 붙어 체크 칸이 펼쳐진다.
+    <div id="receipt-list" className="group/list">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
         <PageHead title="이력관리" note={`검색 결과 ${found.length.toLocaleString("ko-KR")}건 · 줄을 누르면 접수 내역과 견적서`} />
         <div className="ml-auto flex flex-wrap gap-2">
+          <SelectToggle />
           {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
           <DeleteSelected key={`${query}&${page}`} />
           <Link href="/quote/import" className={secondaryButtonClass}>
             가져오기
           </Link>
-          {/* 지금 검색 조건의 결과 전체를 회사 접수내역 양식의 엑셀(.xlsx)로 받는다. */}
-          <a href={`/quote/history/export?${query}`} download className={primaryButtonClass} title="검색 결과를 접수내역 양식의 엑셀 파일로 받기">
-            내보내기
-          </a>
+          {/* 회사 접수내역 양식의 엑셀(.xlsx)로 받는다. 검색 결과 전체, 고른 이력, 기간 중에서 고른다. */}
+          <ExportMenu key={`export-${query}&${page}`} query={query.toString()} found={found.length} />
         </div>
       </div>
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} />
@@ -139,14 +139,15 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
           <table className="hidden w-full table-fixed border-collapse text-[12.5px] tabular-nums @min-[950px]:table">
             <colgroup>
-              <col className="w-[34px]" />
+              {/* 선택 칸은 평소에 너비 0으로 접혀 있다. 열이 밀리지 않게 칸은 남겨 둔다. */}
+              <col className="w-0 group-data-[selecting=true]/list:w-[34px]" />
               {COLUMNS.map((column) => (
                 <col key={column.key} className={LAYOUT[column.key].width} />
               ))}
             </colgroup>
             <thead>
               <tr className="border-y border-line bg-[#f6f8fb] text-muted">
-                <th scope="col" className="px-1.5 py-1 text-center">
+                <th scope="col" className="p-0 text-center group-data-[selecting=true]/list:px-1.5">
                   <SelectAll key={`${query}&${page}`} />
                 </th>
                 {COLUMNS.map((column) => (
@@ -160,7 +161,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
               {rows.map((r) => (
                 // 줄 어디를 눌러도 상세로 간다. 진행 상태 체크는 그 위에 따로 눌린다.
                 <tr key={r.id} className="relative h-[40px] border-b border-line-soft bg-white align-middle hover:bg-brand-sky-pale">
-                  <td className="px-1.5 py-1 text-center">
+                  <td className="p-0 text-center group-data-[selecting=true]/list:px-1.5">
                     <SelectBox id={r.id} quoteNo={r.quote_no} />
                   </td>
                   <td className="relative z-10 px-1.5 py-1">
@@ -210,7 +211,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
           <Pager page={page} pages={pages} size={size} href={listHref} />
         </div>
       </Panel>
-    </>
+    </div>
   );
 }
 

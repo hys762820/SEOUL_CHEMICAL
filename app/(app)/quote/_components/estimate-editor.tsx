@@ -1,6 +1,7 @@
 "use client";
 
-// 견적서. 접수 내역으로 자동으로 채우고, 문서 안의 칸을 눌러 바로 고친다. 보이는 문서가 그대로 PDF·엑셀·인쇄가 된다.
+// 견적서. 접수 내역으로 자동으로 채운다. 처음에는 원본만 보여 주고, ⚙ '견적서 수정'을 누르면 문서 안의 칸을 고친다.
+// 보이는 문서가 그대로 PDF·엑셀·인쇄가 된다.
 // 공급자·직인·계좌·고정 문구는 '견적서 기본값'에서 고친다(이 컴퓨터에 저장).
 
 import { useState, useTransition } from "react";
@@ -8,7 +9,7 @@ import type { Estimate } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
 import { AskSent, EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { TemplateDialog, useTemplate } from "./estimate-template";
-import { buttonClass } from "./fields";
+import { buttonClass, secondaryButtonClass } from "./fields";
 
 type Unsent = { id: number; quoteNo: string }[];
 
@@ -16,11 +17,24 @@ type Unsent = { id: number; quoteNo: string }[];
  * 값을 받아 그리는 견적서(도구 줄 + 문서). 고친 값은 edit 로 돌려준다.
  * unsent: 이 견적서에 담긴 접수 중 아직 '견적서 발송'이 아닌 것. 내보낸 뒤 발송 기록을 묻는다.
  */
-export function EstimateWorkspace({ estimate, edit, unsent }: { estimate: Estimate; edit: EstimateEdit; unsent: Unsent }) {
+export function EstimateWorkspace({
+  estimate,
+  edit,
+  unsent,
+  editNote = "고친 값은 이 견적서에만 쓰입니다.",
+}: {
+  estimate: Estimate;
+  edit: EstimateEdit;
+  unsent: Unsent;
+  /** 수정 모드에서 보여 줄 안내(고친 값이 어디에 남는지) */
+  editNote?: string;
+}) {
   const template = useTemplate();
   const printer = usePrintEstimate(estimate, template);
   const pdf = usePdfEstimate(estimate, template);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** 수정 모드. 기본은 원본 보기다. */
+  const [editing, setEditing] = useState(false);
   /** 내보낸 뒤 발송 기록을 물을지 */
   const [asking, setAsking] = useState(false);
   const [marking, startMarking] = useTransition();
@@ -55,10 +69,19 @@ export function EstimateWorkspace({ estimate, edit, unsent }: { estimate: Estima
           onExcel={() => exported(() => downloadEstimate(estimate, template))}
           onPrint={() => exported(printer.print)}
         />
+        <button
+          type="button"
+          aria-pressed={editing}
+          className={editing ? secondaryButtonClass : buttonClass}
+          title="견적서의 칸을 직접 고칩니다"
+          onClick={() => setEditing(!editing)}
+        >
+          <span aria-hidden>{editing ? "✓" : "⚙"}</span> {editing ? "수정 끝" : "견적서 수정"}
+        </button>
         <button type="button" className={buttonClass} onClick={() => setSettingsOpen(true)} title="공급자, 대표자 직인, 입금계좌, 늘 붙이는 문구">
           견적서 기본값
         </button>
-        <p className="ml-auto text-[12px] text-faint">회색 칸을 눌러 바로 고칩니다.</p>
+        {editing && <p className="ml-auto text-[12px] font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
         {sentMessage && (
           <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">
             {sentMessage}
@@ -76,7 +99,7 @@ export function EstimateWorkspace({ estimate, edit, unsent }: { estimate: Estima
         )}
       </div>
       <div className="mx-auto max-w-[860px] p-6 max-[720px]:p-3">
-        <EstimateDocument estimate={estimate} template={template} edit={edit} />
+        <EstimateDocument estimate={estimate} template={template} edit={editing ? edit : undefined} />
       </div>
       {printer.portal}
       {pdf.portal}

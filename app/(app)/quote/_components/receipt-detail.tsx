@@ -1,23 +1,25 @@
 "use client";
 
-// 접수 상세의 본문: 엑셀처럼 칸을 늘어놓은 접수 내역(모든 항목을 고칠 수 있음)과 그 아래의 견적서.
-// 둘은 같은 값을 쓴다. 표나 견적서 어디서 고쳐도 서로 바로 바뀌고, '수정 저장'을 눌러야 접수에 저장된다.
-// 견적명·견적일·부가세 방식·견적조건 글은 견적서에만 쓰는 값이라 저장하지 않는다.
+// 접수 상세의 본문: 위쪽 '접수 내역'(아파트명, 진행 상태, 모든 항목을 엑셀처럼 촘촘히 늘어놓고 고침)과 그 아래의 견적서.
+// 둘은 같은 값을 쓴다. 표나 견적서(⚙ 수정) 어디서 고쳐도 서로 바로 바뀌고, '수정 저장'을 눌러야 접수에 저장된다.
+// 견적명·견적일·부가세 방식·견적조건 글, 줄의 공급가액·세액·합계 덮어쓰기와 비고는 견적서에만 쓰는 값이라 저장하지 않는다.
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Panel } from "@/app/(app)/page-frame";
 import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, type VatMode } from "../_lib/estimate";
 import { withCommas } from "../_lib/format";
-import { inputFromRecord, type ReceiptRecord } from "../_lib/history";
+import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
 import { EMPTY_ITEM, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
 import type { EstimateEdit } from "./estimate-output";
 import { buttonClass, primaryButtonClass } from "./fields";
+import { SavedProgress } from "./progress-panel";
 import { TempBadge } from "./temp-badge";
 
 type DocOnly = { title: string | null; date: string; vatMode: VatMode; conditions: string | null };
+/** 견적서 줄에만 쓰는 값 */
+type LineExtra = Pick<EstimateLine, "note" | "supply" | "vat" | "total">;
 
 const money = (value: number) => (value ? withCommas(String(value)) : "");
 const numberOf = (text: string) => Number(text.replace(/,/g, "")) || 0;
@@ -34,6 +36,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
     setDraft(next);
   }
   const [doc, setDoc] = useState<DocOnly>({ title: null, date: today, vatMode: "excluded", conditions: null });
+  const [extras, setExtras] = useState<LineExtra[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState("");
   const [saving, startSaving] = useTransition();
@@ -49,7 +52,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
   const lines: EstimateLine[] = draft.items.map((item, index) => {
     const before = record.items[index];
     const same = original.items[index]?.unitPrice === item.unitPrice && original.items[index]?.product === item.product;
-    return { ...lineFromInput(item), isTemp: Boolean(before?.price_is_temp && same) };
+    return { ...lineFromInput(item), isTemp: Boolean(before?.price_is_temp && same), ...extras[index] };
   });
   const base = estimateFromInput(draft, doc.vatMode);
   const estimate: Estimate = {
@@ -77,7 +80,15 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
       update({ apartmentName: to.name, contactName: to.contact, fax: to.fax, [phoneKey]: to.phone });
     } else if (key === "lines") {
       const next = value as EstimateLine[];
-      update({ items: draft.items.map((item, index) => (next[index] ? { ...item, unitPrice: money(next[index].unitPrice) } : item)) });
+      // 품명·규격·수량·단가는 접수 품목에, 나머지는 견적서에만 남긴다.
+      update({
+        items: draft.items.map((item, index) => {
+          const line = next[index];
+          if (!line) return item;
+          return { product: line.product, spec: line.spec.replace(/kg$/, ""), qty: money(line.qty), unitPrice: money(line.unitPrice) };
+        }),
+      });
+      setExtras(next.map((line) => ({ note: line.note, supply: line.supply, vat: line.vat, total: line.total })));
     }
   };
 
@@ -100,19 +111,24 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
 
   return (
     <>
-      <Panel>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <h2 className="text-[17px] font-extrabold">접수 내역</h2>
-          <p aria-live="polite" className={`text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : "text-brand-navy"}`}>
-            {message || (dirty ? "고친 내용이 있습니다. '수정 저장'을 눌러야 접수에 저장됩니다." : "칸을 눌러 고치면 아래 견적서에 바로 반영됩니다.")}
-          </p>
-          <span className="ml-auto flex gap-2">
+      <section className="mb-4 rounded-xl border border-line bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="min-w-0 text-[20px] leading-tight font-extrabold tracking-[-0.03em] break-words">{draft.apartmentName || record.apartment_name}</h1>
+          <span className="flex items-center gap-3">
+            <span className="rounded-full bg-brand-sky-pale px-2.5 py-0.5 text-[12px] font-bold text-brand-navy">{stageOf(record).label}</span>
+            <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
+          </span>
+          <span className="ml-auto flex flex-wrap gap-2">
+            <button type="button" className={buttonClass} onClick={() => update({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
+              + 품목 추가
+            </button>
             <button
               type="button"
               className={buttonClass}
               disabled={!dirty || saving}
               onClick={() => {
                 setDraft(original);
+                setExtras([]);
                 setErrors({});
                 setMessage("");
               }}
@@ -124,8 +140,11 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
             </button>
           </span>
         </div>
-        <ReceiptSheet draft={draft} errors={errors} lines={lines} onChange={update} />
-      </Panel>
+        <p aria-live="polite" className={`mt-1 mb-2 text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
+          {message || (dirty ? "고친 내용이 있습니다. '수정 저장'을 눌러야 접수에 저장됩니다." : "칸을 눌러 고치면 아래 견적서에 바로 반영됩니다.")}
+        </p>
+        <ReceiptSheet quoteNo={record.quote_no} draft={draft} errors={errors} lines={lines} onChange={update} />
+      </section>
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[17px] font-extrabold">견적서</h2>
@@ -133,41 +152,53 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
           같은 거래처의 다른 접수와 묶어 만들기 →
         </Link>
       </div>
-      <EstimateWorkspace estimate={estimate} edit={{ set }} unsent={record.is_quoted ? [] : [{ id: record.id, quoteNo: record.quote_no }]} />
+      <EstimateWorkspace
+        estimate={estimate}
+        edit={{ set }}
+        unsent={record.is_quoted ? [] : [{ id: record.id, quoteNo: record.quote_no }]}
+        editNote="접수 항목은 위 '수정 저장'으로 저장됩니다."
+      />
     </>
   );
 }
 
-// ---------- 엑셀처럼 칸을 늘어놓은 접수 내역 ----------
+// ---------- 접수 내역: '이름 | 값'을 옆으로 붙여 촘촘히 늘어놓는다 ----------
 
-const grid = "grid grid-cols-2 border-t border-l border-[#c9d1de] min-[720px]:grid-cols-6";
+const line = "border-r border-b border-[#c9d1de]";
+const labelCell = `${line} flex items-center bg-[#eef3fa] px-2 text-[11.5px] font-bold whitespace-nowrap text-muted`;
 const input =
-  "h-9 w-full min-w-0 bg-transparent px-2 text-[13px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky";
+  "h-8 w-full min-w-0 bg-transparent px-2 text-[13px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky";
+/** 넓으면 한 줄에 '이름 | 값' 네 쌍, 좁으면 한 쌍 */
+const pairs = "grid grid-cols-[auto_minmax(0,1fr)] border-t border-l border-[#c9d1de] min-[900px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]";
 
-function Cell({ label, error, span = "", children }: { label: string; error?: string; span?: string; children: React.ReactNode }) {
+function Pair({ label, error, span = "", children }: { label: string; error?: string; span?: string; children: React.ReactNode }) {
   return (
-    <label className={`flex min-w-0 flex-col border-r border-b border-[#c9d1de] ${error ? "bg-red-50" : "bg-white"} ${span}`}>
-      <span className="bg-[#eef3fa] px-2 py-1 text-[11.5px] font-bold whitespace-nowrap text-muted">{label}</span>
-      {children}
-      {error && <span className="px-2 pb-1 text-[11px] text-red-700">{error}</span>}
-    </label>
+    <>
+      <span className={labelCell}>{label}</span>
+      <div className={`${line} min-w-0 ${error ? "bg-red-50" : "bg-white"} ${span}`} title={error}>
+        {children}
+      </div>
+    </>
   );
 }
 
 function ReceiptSheet({
+  quoteNo,
   draft,
   errors,
   lines,
   onChange,
 }: {
+  quoteNo: string;
   draft: ReceiptInput;
   errors: FieldErrors;
   lines: EstimateLine[];
   onChange: (patch: Partial<ReceiptInput>) => void;
 }) {
   const text = (key: keyof ReceiptInput, label: string, span = "", options: { list?: string; type?: string } = {}) => (
-    <Cell label={label} error={errors[key]} span={span}>
+    <Pair label={label} error={errors[key]} span={span}>
       <input
+        aria-label={label}
         className={input}
         type={options.type ?? "text"}
         list={options.list}
@@ -175,20 +206,20 @@ function ReceiptSheet({
         aria-invalid={Boolean(errors[key])}
         onChange={(e) => onChange({ [key]: e.target.value })}
       />
-    </Cell>
+    </Pair>
   );
   const amount = (key: "deliveryFee" | "undergroundTruckFee", label: string) => (
-    <Cell label={label} error={errors[key]}>
-      <input className={`${input} text-right`} inputMode="numeric" value={draft[key]} onChange={(e) => onChange({ [key]: withCommas(e.target.value) })} />
-    </Cell>
+    <Pair label={label} error={errors[key]}>
+      <input aria-label={label} className={`${input} text-right`} inputMode="numeric" value={draft[key]} onChange={(e) => onChange({ [key]: withCommas(e.target.value) })} />
+    </Pair>
   );
   const setItem = (index: number, patch: Partial<ReceiptInput["items"][number]>) =>
     onChange({ items: draft.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) });
-  const cell = "border-r border-b border-[#c9d1de]";
-  const head = `${cell} bg-[#eef3fa] px-2 py-1 text-[11.5px] font-bold whitespace-nowrap text-muted`;
+  const head = `${line} bg-[#eef3fa] px-2 py-1 text-[11.5px] font-bold whitespace-nowrap text-muted`;
+  const errorList = Object.values(errors);
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-2">
       <datalist id="sheet-products">
         {PRODUCTS.map((p) => (
           <option key={p} value={p} />
@@ -210,31 +241,48 @@ function ReceiptSheet({
         ))}
       </datalist>
 
-      <section aria-label="거래처">
-        <div className={grid}>
-          {text("apartmentName", "아파트명 *", "col-span-2")}
-          {text("contactName", "담당자")}
-          {text("mobile", "핸드폰", "", { type: "tel" })}
-          {text("officePhone", "사무실번호", "", { type: "tel" })}
-          {text("fax", "팩스", "", { type: "tel" })}
-          {text("email", "이메일", "col-span-2", { type: "email" })}
-          {text("sido", "도/광역시")}
-          {text("sigungu", "시/군/구")}
-          {text("district", "구")}
-          {text("receiptDate", "접수일 *", "", { type: "date" })}
-          {text("addressDetail", "상세주소", "col-span-2 min-[720px]:col-span-6")}
-        </div>
-      </section>
+      <div className={pairs}>
+        <Pair label="견적번호">
+          <span className="flex h-8 items-center px-2 text-[13px] font-bold text-brand-navy">{quoteNo}</span>
+        </Pair>
+        {text("receiptDate", "접수일 *", "", { type: "date" })}
+        {text("apartmentName", "아파트명 *")}
+        {text("contactName", "담당자")}
+        {text("mobile", "핸드폰", "", { type: "tel" })}
+        {text("officePhone", "사무실번호", "", { type: "tel" })}
+        {text("fax", "팩스", "", { type: "tel" })}
+        {text("email", "이메일", "", { type: "email" })}
+        {text("sido", "도/광역시")}
+        {text("sigungu", "시/군/구")}
+        {text("district", "구")}
+        {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
+        {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
+        <Pair label="하차방식">
+          <select aria-label="하차방식" className={input} value={draft.unloadMethod} onChange={(e) => onChange({ unloadMethod: e.target.value as ReceiptInput["unloadMethod"] })}>
+            <option value="">-</option>
+            {Object.entries(UNLOAD_METHODS).map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </Pair>
+        {text("floorInfo", "지상/지하", "", { list: "sheet-floors" })}
+        {amount("undergroundTruckFee", "지하독차(원)")}
+        {amount("deliveryFee", "배송료(원)")}
+        {text("specialNote", "특이사항")}
+        {text("memo", "비고", "min-[900px]:col-span-7")}
+      </div>
 
-      <section aria-label="주문 품목" className="overflow-x-auto">
+      <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] table-fixed border-collapse border-t border-l border-[#c9d1de] text-[13px] tabular-nums">
           <colgroup>
             <col />
+            <col className="w-[100px]" />
             <col className="w-[110px]" />
-            <col className="w-[110px]" />
-            <col className="w-[140px]" />
-            <col className="w-[130px]" />
-            <col className="w-[60px]" />
+            <col className="w-[150px]" />
+            <col className="w-[120px]" />
+            <col className="w-[40px]" />
           </colgroup>
           <thead>
             <tr>
@@ -247,20 +295,19 @@ function ReceiptSheet({
           </thead>
           <tbody>
             {draft.items.map((item, index) => {
-              const error = (field: string) => errors[`items.${index}.${field}`];
-              const box = (field: string) => `${cell} ${error(field) ? "bg-red-50" : ""}`;
+              const bad = (field: string) => (errors[`items.${index}.${field}`] ? "bg-red-50" : "");
               return (
                 <tr key={index}>
-                  <td className={box("product")}>
+                  <td className={`${line} ${bad("product")}`}>
                     <input aria-label={`${index + 1}번 품목`} className={input} list="sheet-products" value={item.product} onChange={(e) => setItem(index, { product: e.target.value })} />
                   </td>
-                  <td className={box("spec")}>
+                  <td className={`${line} ${bad("spec")}`}>
                     <input aria-label={`${index + 1}번 규격`} className={input} list="sheet-specs" value={item.spec} onChange={(e) => setItem(index, { spec: e.target.value })} />
                   </td>
-                  <td className={box("qty")}>
+                  <td className={`${line} ${bad("qty")}`}>
                     <input aria-label={`${index + 1}번 주문수량`} className={`${input} text-right`} inputMode="numeric" value={item.qty} onChange={(e) => setItem(index, { qty: withCommas(e.target.value) })} />
                   </td>
-                  <td className={box("unitPrice")}>
+                  <td className={`${line} ${bad("unitPrice")}`}>
                     <span className="flex items-center">
                       {lines[index]?.isTemp && (
                         <span className="pl-1.5">
@@ -270,8 +317,8 @@ function ReceiptSheet({
                       <input aria-label={`${index + 1}번 단가`} className={`${input} text-right`} inputMode="numeric" value={item.unitPrice} onChange={(e) => setItem(index, { unitPrice: withCommas(e.target.value) })} />
                     </span>
                   </td>
-                  <td className={`${cell} px-2 text-right`}>{money(numberOf(item.qty) * numberOf(item.unitPrice))}</td>
-                  <td className={`${cell} text-center`}>
+                  <td className={`${line} px-2 text-right`}>{money(numberOf(item.qty) * numberOf(item.unitPrice))}</td>
+                  <td className={`${line} text-center`}>
                     <button
                       type="button"
                       aria-label={`${index + 1}번 품목 지우기`}
@@ -288,45 +335,8 @@ function ReceiptSheet({
             })}
           </tbody>
         </table>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <button type="button" className={buttonClass} onClick={() => onChange({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
-            + 품목 추가
-          </button>
-          {Object.entries(errors)
-            .filter(([key]) => key.startsWith("items"))
-            .slice(0, 1)
-            .map(([key, value]) => (
-              <span key={key} className="text-[12px] text-red-700">
-                {value}
-              </span>
-            ))}
-        </div>
-      </section>
-
-      <section aria-label="배송·결제·메모">
-        <div className={grid}>
-          <Cell label="하차방식(수작업, 지게차)">
-            <select className={input} value={draft.unloadMethod} onChange={(e) => onChange({ unloadMethod: e.target.value as ReceiptInput["unloadMethod"] })}>
-              <option value="">-</option>
-              {Object.entries(UNLOAD_METHODS).map(([value, name]) => (
-                <option key={value} value={value}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Cell>
-          {text("floorInfo", "지상/지하", "", { list: "sheet-floors" })}
-          {amount("undergroundTruckFee", "지하독차(원)")}
-          {amount("deliveryFee", "배송료(원)")}
-          {text("paymentTerms", "결제일", "col-span-2", { list: "sheet-payments" })}
-          <Cell label="특이사항" span="col-span-2 min-[720px]:col-span-3">
-            <textarea className={`${input} h-16 resize-none py-1.5`} value={draft.specialNote} onChange={(e) => onChange({ specialNote: e.target.value })} />
-          </Cell>
-          <Cell label="비고 (견적서 비고에도 나옵니다)" span="col-span-2 min-[720px]:col-span-3">
-            <textarea className={`${input} h-16 resize-none py-1.5`} value={draft.memo} onChange={(e) => onChange({ memo: e.target.value })} />
-          </Cell>
-        </div>
-      </section>
+      </div>
+      {errorList.length > 0 && <p className="text-[12px] text-red-700">{[...new Set(errorList)].join(" · ")}</p>}
     </div>
   );
 }
