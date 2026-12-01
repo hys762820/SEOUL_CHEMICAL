@@ -1,4 +1,4 @@
-import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bNoticeItem, G2bOpening, NoticeQuery } from "./types";
+import type { G2bAward, G2bBasis, G2bClient, G2bContract, G2bLimits, G2bNotice, G2bNoticeItem, G2bOpening, NoticeQuery } from "./types";
 
 /**
  * 인증키가 없을 때 쓰는 샘플 구현. 기관명, 업체명, 금액은 모두 지어낸 값이다.
@@ -68,6 +68,11 @@ function toNotice(seed: Seed, now: number): G2bNotice {
     unitPrice: seed.unitPrice,
     detailUrl: null,
     files: seed.no === "SAMPLE-0001" ? [{ name: "샘플 공고서.pdf", url: null }] : [],
+    awardFloorRate: seed.award === "적격심사" ? 84.245 : 88,
+    qualifyDeadline: at(seed.closeDay - 1),
+    deliveryDays: 30,
+    deliveryCondition: "현장도착도",
+    jointMethod: "공동수급불허",
   };
 }
 
@@ -149,6 +154,20 @@ export function createSampleG2bClient(): G2bClient {
           detailUrl: null,
         },
       ];
+    },
+
+    async getNoticeLimits(noticeNo: string): Promise<G2bLimits> {
+      const seed = SEEDS.find((row) => row.no === noticeNo);
+      const hazardous = seed?.itemName === "가성소다";
+      return {
+        regions: seed ? [seed.inst.split(" ")[0]] : [],
+        licenses: hazardous ? [{ group: "1", name: "[샘플] 유해화학물질 판매업(허가)", alternatives: [] }] : [],
+      };
+    },
+
+    async getBasisAmounts(noticeNo: string): Promise<G2bBasis[]> {
+      const seed = SEEDS.find((row) => row.no === noticeNo);
+      return seed ? [{ bidClassNo: "1", amount: seed.budget, openedAt: null, rangeLow: -3, rangeHigh: 3 }] : [];
     },
 
     async listNoticeContracts(noticeNo: string): Promise<G2bContract[]> {

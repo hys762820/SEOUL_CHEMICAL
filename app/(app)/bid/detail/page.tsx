@@ -11,7 +11,9 @@ import { daysUntil, formatDateTime, formatDday, formatNumber, formatWon } from "
 import { getNoticeTonPrice } from "../_lib/price";
 import { lotItem } from "../_lib/notice-items";
 import { getNotice, listNoticeItems, listResultsForNotice, listNoticeVersions, toPriceInput } from "../_lib/queries";
-import { CONDITION_LABELS, defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
+import { defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
+import { ConditionsTable } from "../_components/conditions-table";
+import { buildConditions } from "../_lib/conditions";
 import { ConfirmTonsForm, SummarizeForm } from "../_components/summary-panel";
 import { getSummary, pdfFilesOf } from "../_lib/summary";
 
@@ -58,6 +60,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   // 샘플 요약은 샘플 공고에만 붙인다. 실제 공고는 AI 키가 있어야 요약한다.
   const canSummarize = sampleSummary ? notice.source === "sample" : pdfFilesOf(notice).length > 0;
   const vatPercent = Math.round((price.vatRatio - 1) * 1000) / 10;
+  // 예전 형식(문장)으로 만든 요약은 칸이 없다.
+  const hasFields = !!summary?.fields?.length;
+  const conditions = buildConditions(notice, summary?.fields ?? null);
 
   return (
     <>
@@ -125,10 +130,36 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 {formatDateTime(notice.bid_begin_at)} ~ {formatDateTime(notice.bid_close_at)} <b className="ml-1">{formatDday(daysUntil(notice.bid_close_at, now))}</b>
               </Row>
               <Row label="개찰 일시">{formatDateTime(notice.open_at)}</Row>
+              <Row label="참가자격 등록 마감">
+                {notice.qualify_deadline ? (
+                  <>
+                    {formatDateTime(notice.qualify_deadline)} <b className="ml-1">{formatDday(daysUntil(notice.qualify_deadline, now))}</b>
+                    <div className="mt-0.5 text-[12.5px] text-muted">이때까지 나라장터에 입찰참가자격이 등록돼 있어야 합니다.</div>
+                  </>
+                ) : (
+                  "-"
+                )}
+              </Row>
               <Row label="입찰·계약 방법">
                 {notice.bid_method ?? "-"} · {notice.contract_method ?? "-"}
               </Row>
               <Row label="낙찰 방법">{notice.award_method ?? "-"}</Row>
+              <Row label="기초금액">
+                {notice.basis?.length ? (
+                  notice.basis.map((row) => (
+                    <div key={row.bidClassNo}>
+                      {notice.basis!.length > 1 && <span className="text-muted">입찰 분류 {row.bidClassNo}: </span>}
+                      <b>{formatWon(row.amount)}</b>
+                      <span className="ml-1 text-[12.5px] text-muted">
+                        {row.rangeLow !== null && row.rangeHigh !== null ? `예비가격 범위 ${row.rangeLow}% ~ +${Math.abs(row.rangeHigh)}%` : ""}
+                        {row.openedAt ? ` · 공개 ${formatDateTime(row.openedAt)}` : ""}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <span className="text-faint">{notice.basis_checked_at ? "아직 공개 전" : "-"}</span>
+                )}
+              </Row>
               {notice.change_reason && <Row label="변경 사유">{notice.change_reason}</Row>}
               <Row label="첨부파일">
                 {notice.files.length === 0 ? (
@@ -162,7 +193,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Panel>
 
           <Panel>
-            <h2 className="mb-2 text-[15px] font-extrabold text-ink">참가자격 요약</h2>
+            <h2 className="mb-2 text-[15px] font-extrabold text-ink">조건 요약</h2>
             {sampleSummary &&
               (notice.source === "sample" ? (
                 <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
@@ -171,21 +202,23 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               ) : (
                 <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">AI 키(ANTHROPIC_API_KEY)가 없어 요약을 새로 만들 수 없습니다. 이미 만든 요약은 그대로 보입니다.</p>
               ))}
+            <ConditionsTable groups={conditions} hasSummary={hasFields} />
+            {hasFields && !!summary?.notes?.length && (
+              <div className="mt-3">
+                <h3 className="mb-1 text-[13.5px] font-extrabold text-ink">특이사항</h3>
+                <ul className="list-disc space-y-0.5 pl-5 text-[13.5px] text-ink">
+                  {summary.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {summary && !hasFields && (
+              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">이 공고의 요약은 예전 형식(문장)으로 만든 것이라 표에 나오지 않습니다. &lsquo;다시 만들기&rsquo;를 눌러 주세요.</p>
+            )}
             {summary ? (
               <>
-                <dl>
-                  {summary.conditions.map((condition) => (
-                    <Row key={condition.key} label={CONDITION_LABELS[condition.key] ?? condition.key}>
-                      {condition.summary ? (
-                        <>
-                          {condition.summary}
-                          {condition.quote && <div className="mt-1 border-l-2 border-line pl-2 text-[12.5px] text-muted">{condition.quote}</div>}
-                        </>
-                      ) : (
-                        <span className="text-faint">공고서에 없음</span>
-                      )}
-                    </Row>
-                  ))}
+                <dl className="mt-3">
                   <Row label="읽은 톤수">
                     {summary.tons ? (
                       <>
@@ -206,12 +239,15 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   </Row>
                 </dl>
                 <p className="mt-3 text-[12.5px] text-faint">
-                  AI가 {summary.source_file ?? "공고서"}에서 뽑은 내용입니다({summary.model}, {formatDateTime(summary.created_at)}). 참가 가능 여부는 판정하지 않습니다. 회색 줄은 공고서 원문이니 대조해 확인하세요.
+                  &lsquo;조달청&rsquo;은 조달청이 정해진 값으로 준 것이고, &lsquo;AI&rsquo;는 AI가 {summary.source_file ?? "공고서"}에서 읽은 것입니다({summary.model}, {formatDateTime(summary.created_at)}
+                  {summary.created_by ? `, ${summary.created_by}` : ""}). 참가 가능 여부는 판정하지 않습니다. 두 값이 다르면 공고서 원문을 확인하세요.
                 </p>
               </>
             ) : (
-              <p className="mb-3 text-[13.5px] text-muted">
-                {canSummarize ? "공고서(PDF)를 AI가 읽어 지역 제한, 업종·면허, 확인서, 납품, 수량, 낙찰 방식, 공동수급을 항목별로 뽑습니다. 버튼을 누를 때만 만듭니다." : "이 공고에는 PDF 공고서가 없어 요약할 수 없습니다. 첨부파일을 직접 확인해 주세요."}
+              <p className="mt-3 text-[13.5px] text-muted">
+                {canSummarize
+                  ? "아직 공고서를 읽지 않았습니다. AI가 공고서(PDF)를 읽어 빈 칸을 채웁니다. 마감 전 공고는 수집할 때 자동으로 요약합니다."
+                  : "이 공고에는 PDF 공고서가 없어 AI가 읽을 수 없습니다. 조달청이 준 값만 보입니다. 첨부파일을 직접 확인해 주세요."}
               </p>
             )}
             {canSummarize && (

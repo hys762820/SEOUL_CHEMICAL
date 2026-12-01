@@ -4,6 +4,7 @@ import { getG2bClient, type G2bClient, type G2bNotice, type G2bOpening } from ".
 import { assertG2bRoom, recordUsage } from "./usage";
 import { formatDate } from "./format";
 import { assertSampleCollectAllowed } from "./sample-guard";
+import { autoSummarize } from "./auto-summary";
 
 /** collection_runs 표에 남기는 출처 이름 */
 export const BID_SOURCE = "g2b-bids";
@@ -40,6 +41,12 @@ const GIVE_UP_AFTER_MS = 7 * DAY;
 const MAX_ITEM_FETCHES_PER_RUN = 30;
 /** 한 번 실행할 때 낙찰자를 다시 확인하는 공고 수(공고마다 API 1회) */
 const MAX_WINNER_CHECKS_PER_RUN = 30;
+/** 한 번 실행할 때 참가 제한(지역·면허)을 받는 공고 수(공고마다 API 2회) */
+const MAX_LIMIT_FETCHES_PER_RUN = 15;
+/** 한 번 실행할 때 기초금액을 확인하는 공고 수(공고마다 API 1회) */
+const MAX_BASIS_CHECKS_PER_RUN = 15;
+/** 한 번 실행할 때 자동으로 요약하는 공고 수 */
+const MAX_AUTO_SUMMARIES_PER_RUN = 10;
 /** 개찰 뒤 이 기간이 지나도 낙찰자가 없으면 더 묻지 않는다 */
 const WINNER_CHECK_WINDOW_MS = 180 * DAY;
 
@@ -87,6 +94,11 @@ function toNoticeRow(notice: G2bNotice, source: string, matchedItemId: number | 
     detail_url: notice.detailUrl,
     files: notice.files,
     matched_item_id: matchedItemId,
+    award_floor_rate: notice.awardFloorRate,
+    qualify_deadline: notice.qualifyDeadline,
+    delivery_days: notice.deliveryDays,
+    delivery_condition: notice.deliveryCondition,
+    joint_method: notice.jointMethod,
     updated_at: new Date().toISOString(),
   };
 }
@@ -384,6 +396,58 @@ async function recheckWinners(client: G2bClient, db: Db, source: string, now: Da
 }
 
 /**
+ * 마감 전인 공고의 참가 가능 지역과 면허 제한을 받는다(공고마다 API 2회). 받은 공고 수를 돌려준다.
+ * 지나간 공고는 받지 않는다. 요약 표는 마감 전 공고를 볼 때 쓴다.
+ */
+export async function collectLimits(client: G2bClient, db: Db, source: string, now: Date, limit: number): Promise<number> {
+  const { data, error } = await db
+    .from("bid_notices")
+    .select("id, notice_no, notice_ord")
+    .eq("source", source)
+    .eq("is_latest", true)
+    .is("limits_checked_at", null)
+    .gt("bid_close_at", now.toISOString())
+    .order("bid_close_at")
+    .limit(limit);
+  if (error) throw new Error(`참가 제한 대상 조회 실패: ${error.message}`);
+  let done = 0;
+  for (const row of data ?? []) {
+    const limits = await client.getNoticeLimits(row.notice_no, row.notice_ord);
+    const { error: updateError } = await db.from("bid_notices").update({ regions: limits.regions, licenses: limits.licenses, limits_checked_at: new Date().toISOString() }).eq("id", row.id);
+    if (updateError) throw new Error(`참가 제한 저장 실패: ${updateError.message}`);
+    done += 1;
+  }
+  return done;
+}
+
+/**
+ * 마감 전인 공고의 기초금액을 확인한다(공고마다 API 1회). 새로 채운 공고 수를 돌려준다.
+ * 기초금액은 입찰 시작 무렵에 공개되므로, 아직 없는 공고는 다음 실행 때 다시 묻는다(가장 오래전에 물어본 공고부터).
+ */
+export async function collectBasisAmounts(client: G2bClient, db: Db, source: string, now: Date, limit: number): Promise<number> {
+  const { data, error } = await db
+    .from("bid_notices")
+    .select("id, notice_no, notice_ord")
+    .eq("source", source)
+    .eq("is_latest", true)
+    .is("basis", null)
+    .gt("bid_close_at", now.toISOString())
+    .order("basis_checked_at", { ascending: true, nullsFirst: true })
+    .limit(limit);
+  if (error) throw new Error(`기초금액 대상 조회 실패: ${error.message}`);
+  let filled = 0;
+  for (const row of data ?? []) {
+    const basis = await client.getBasisAmounts(row.notice_no, row.notice_ord);
+    const patch: Record<string, unknown> = { basis_checked_at: new Date().toISOString() };
+    if (basis.length > 0) patch.basis = basis;
+    const { error: updateError } = await db.from("bid_notices").update(patch).eq("id", row.id);
+    if (updateError) throw new Error(`기초금액 저장 실패: ${updateError.message}`);
+    if (basis.length > 0) filled += 1;
+  }
+  return filled;
+}
+
+/**
  * 등록된 품목의 입찰 공고와 개찰 결과를 받아 DB에 저장하고, 실행 기록을 collection_runs 에 남긴다.
  * from 을 주면 그날부터 7일 치를, 주지 않으면 지금까지 최근 7일 치를 받는다.
  * 권한 확인은 부르는 쪽(서버 액션, 예약 실행 경로)에서 먼저 한다.
@@ -404,7 +468,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     if (itemsError) throw new Error(`품목 조회 실패: ${itemsError.message}`);
     if (!items?.length) throw new Error("수집할 품목이 없습니다. bid_items 표에 품목을 넣어 주세요.");
     // 공고 목록은 품목마다 1회 이상, 개찰 결과는 공고마다 3회를 부른다.
-    if (client.mode === "real") await assertG2bRoom(items.length + MAX_OPENINGS_PER_RUN * 3 + MAX_WINNER_CHECKS_PER_RUN + MAX_ITEM_FETCHES_PER_RUN);
+    if (client.mode === "real") await assertG2bRoom(items.length + MAX_OPENINGS_PER_RUN * 3 + MAX_WINNER_CHECKS_PER_RUN + MAX_ITEM_FETCHES_PER_RUN + MAX_LIMIT_FETCHES_PER_RUN * 2 + MAX_BASIS_CHECKS_PER_RUN);
 
     // 한 공고가 여러 품목에 걸리면 먼저 걸린 품목으로 적는다.
     const found = new Map<string, { notice: G2bNotice; itemId: number | null }>();
@@ -421,9 +485,13 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     const openings = await collectOpenings(client, db, source, now, [...new Set(list.map((f) => f.notice.noticeNo))]);
     const winners = await recheckWinners(client, db, source, now);
     const itemized = await collectNoticeItems(client, db, source, MAX_ITEM_FETCHES_PER_RUN);
+    const limited = await collectLimits(client, db, source, now, MAX_LIMIT_FETCHES_PER_RUN);
+    const based = await collectBasisAmounts(client, db, source, now, MAX_BASIS_CHECKS_PER_RUN);
+    // 요약은 조달청 수집이 끝난 뒤에 한다. 요약이 실패해도 수집은 성공으로 적는다.
+    const summarized = await autoSummarize(db, source, now, MAX_AUTO_SUMMARIES_PER_RUN);
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
-    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건`;
+    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}`;
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
     await recordUsage("g2b", "지금 수집", client.callCount());
 
@@ -433,7 +501,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
       notices: list.length,
       newNotices,
       openings,
-      message: `공고 ${list.length}건을 받았습니다(새 공고 ${newNotices}건). 개찰 결과 ${openings}건을 저장했습니다.${winners > 0 ? ` 미정이던 낙찰자 ${winners}건을 채웠습니다.` : ""}`,
+      message: `공고 ${list.length}건을 받았습니다(새 공고 ${newNotices}건). 개찰 결과 ${openings}건을 저장했습니다.${winners > 0 ? ` 미정이던 낙찰자 ${winners}건을 채웠습니다.` : ""}${summarized.made > 0 ? ` 공고서 ${summarized.made}건을 요약했습니다.` : ""}${summarized.note ? ` ${summarized.note}` : ""}`,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "알 수 없는 오류";

@@ -1,6 +1,6 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getSummarizer, type Condition } from "../_adapters/claude";
+import { getSummarizer, type SummaryField } from "../_adapters/claude";
 import type { NoticeRow } from "./queries";
 
 /**
@@ -26,7 +26,9 @@ export type SummaryRow = {
   model: string;
   source_file: string | null;
   input_kind: "text" | "pdf" | "sample";
-  conditions: Condition[];
+  /** 요약 표의 칸. 예전 형식(문장)으로 만든 요약은 null 이라 다시 만들어야 한다. */
+  fields: SummaryField[] | null;
+  notes: string[] | null;
   tons: number | null;
   tons_quote: string | null;
   tons_confirmed_at: string | null;
@@ -135,7 +137,8 @@ export async function summarizeNotice(notice: NoticeRow, model: string, userEmai
     model: output.model,
     source_file: sourceFile,
     input_kind: inputKind,
-    conditions: output.conditions,
+    fields: output.fields,
+    notes: output.notes,
     tons: output.tons,
     tons_quote: output.tonsQuote || null,
     // 다시 만들면 톤수 확인은 처음부터 다시 받는다.

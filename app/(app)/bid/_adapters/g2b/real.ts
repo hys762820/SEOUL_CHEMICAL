@@ -1,4 +1,4 @@
-import type { G2bAward, G2bClient, G2bContract, G2bNotice, G2bNoticeItem, G2bOpening, G2bRank, NoticeQuery } from "./types";
+import type { G2bAward, G2bBasis, G2bClient, G2bContract, G2bLimits, G2bNotice, G2bNoticeItem, G2bOpening, G2bRank, NoticeQuery } from "./types";
 
 /**
  * 조달청 공공데이터 API(공공데이터포털)로 나라장터 자료를 받아 온다.
@@ -95,6 +95,12 @@ function toNotice(row: Row): G2bNotice | null {
     unitPrice: num(row.prdctUprc),
     detailUrl: text(row.bidNtceDtlUrl) ?? text(row.bidNtceUrl),
     files,
+    awardFloorRate: num(row.sucsfbidLwltRate),
+    qualifyDeadline: kstToIso(row.bidQlfctRgstDt),
+    deliveryDays: num(row.dlvrDaynum),
+    deliveryCondition: text(row.dlvryCndtnNm),
+    // "(없음)공동수급불허" 처럼 온다. 앞의 괄호는 협정서 접수 방법이라 뗀다.
+    jointMethod: text(row.cmmnSpldmdMethdNm)?.replace(/^\([^)]*\)/, "").trim() || null,
   };
 }
 
@@ -196,6 +202,45 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
         unitPrice: num(row.uprc),
         deliveryPlace: text(row.dlvrPlce),
       }));
+    },
+
+    async getNoticeLimits(noticeNo: string, noticeOrd: string): Promise<G2bLimits> {
+      const params = { inqryDiv: "2", bidNtceNo: noticeNo, bidNtceOrd: noticeOrd }; // 2: 공고번호 기준
+      const regionRows = await callAll(`${NOTICE}/getBidPblancListInfoPrtcptPsblRgn02`, params);
+      const licenseRows = await callAll(`${NOTICE}/getBidPblancListInfoLicenseLimit02`, params);
+      // "유해화학물질 판매업(허가)/5530" 처럼 이름 뒤에 번호가 붙어 온다. 번호는 뗀다.
+      const licenseName = (value: string) => value.replace(/\/\d+$/, "").trim();
+      return {
+        regions: [...new Set(regionRows.map((row) => text(row.prtcptPsblRgnNm)).filter((name): name is string => !!name))],
+        licenses: licenseRows
+          .filter((row) => text(row.lcnsLmtNm))
+          .map((row) => ({
+            group: text(row.lmtGrpNo) ?? "1",
+            name: licenseName(text(row.lcnsLmtNm) ?? ""),
+            // "[유해화학물질 제조업(허가)/5529],[유해화학물질 영업허가 면제자/7477]" 처럼 온다.
+            alternatives: (text(row.permsnIndstrytyList) ?? "")
+              .split("],[")
+              .map((part) => licenseName(part.replace(/^\[|\]$/g, "")))
+              .filter(Boolean),
+          })),
+      };
+    },
+
+    async getBasisAmounts(noticeNo: string, noticeOrd: string): Promise<G2bBasis[]> {
+      const rows = await callAll(`${NOTICE}/getBidPblancListInfoThngBsisAmount02`, { inqryDiv: "2", bidNtceNo: noticeNo, bidNtceOrd: noticeOrd });
+      const basis: G2bBasis[] = [];
+      for (const row of rows) {
+        const amount = num(row.bssamt);
+        if (!amount || amount <= 0) continue;
+        basis.push({
+          bidClassNo: text(row.bidClsfcNo) ?? "1",
+          amount,
+          openedAt: kstToIso(row.bssamtOpenDt),
+          rangeLow: num(row.rsrvtnPrceRngBgnRate),
+          rangeHigh: num(row.rsrvtnPrceRngEndRate),
+        });
+      }
+      return basis;
     },
 
     async listAwards(query: NoticeQuery): Promise<G2bAward[]> {

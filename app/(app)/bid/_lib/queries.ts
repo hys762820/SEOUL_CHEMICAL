@@ -39,6 +39,21 @@ export type NoticeRow = {
   detail_url: string | null;
   files: Array<{ name: string; url: string | null }>;
   matched_item_id: number | null;
+  /** 낙찰하한율(%) */
+  award_floor_rate: number | null;
+  /** 입찰참가자격 등록 마감 일시 */
+  qualify_deadline: string | null;
+  delivery_days: number | null;
+  delivery_condition: string | null;
+  joint_method: string | null;
+  /** 참가 가능 지역. null 은 아직 받지 않음, 빈 배열은 제한 없음 */
+  regions: string[] | null;
+  licenses: Array<{ group: string; name: string; alternatives: string[] }> | null;
+  limits_checked_at: string | null;
+  /** 개찰 전에 공개된 기초금액. 입찰 분류마다 한 줄 */
+  basis: Array<{ bidClassNo: string; amount: number; openedAt: string | null; rangeLow: number | null; rangeHigh: number | null }> | null;
+  basis_checked_at: string | null;
+  summary_tried_at: string | null;
   review_status: ReviewStatus;
   review_memo: string | null;
   reviewed_at: string | null;

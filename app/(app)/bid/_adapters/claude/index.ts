@@ -2,8 +2,8 @@ import { createClaudeSummarizer } from "./real";
 import { createSampleSummarizer } from "./sample";
 import { SUMMARY_MODELS, type Summarizer } from "./types";
 
-export { CONDITION_KEYS, CONDITION_LABELS, SUMMARY_MODELS } from "./types";
-export type { Condition, ConditionKey, Summarizer, SummaryInput, SummaryOutput } from "./types";
+export { MAX_NOTES, SUMMARY_FIELDS, SUMMARY_GROUPS, SUMMARY_MODELS } from "./types";
+export type { Summarizer, SummaryField, SummaryFieldKey, SummaryGroupKey, SummaryInput, SummaryOutput } from "./types";
 
 /** ANTHROPIC_API_KEY 가 있으면 실제 구현, 없으면 샘플 구현을 쓴다. */
 export function getSummarizer(): Summarizer {

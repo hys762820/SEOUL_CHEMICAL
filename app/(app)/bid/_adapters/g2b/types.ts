@@ -37,6 +37,37 @@ export type G2bNotice = {
   unitPrice: number | null;
   detailUrl: string | null;
   files: G2bFile[];
+  /** 낙찰하한율(%). 공고에 없으면 null */
+  awardFloorRate: number | null;
+  /** 입찰참가자격 등록 마감 일시. 이때까지 등록돼 있어야 참가할 수 있다. */
+  qualifyDeadline: string | null;
+  /** 납품 일수 */
+  deliveryDays: number | null;
+  /** 인도 조건(현장도착도, 납품장소 하차도 등) */
+  deliveryCondition: string | null;
+  /** 공동수급 방식(공동수급불허, 공동이행 등) */
+  jointMethod: string | null;
+};
+
+/** 면허 제한 한 줄. 같은 group 의 면허는 모두 갖춰야 하고, group 이 다르면 그중 하나만 갖추면 된다. */
+export type G2bLicense = {
+  group: string;
+  name: string;
+  /** 이 면허 대신 인정되는 면허 */
+  alternatives: string[];
+};
+
+/** 공고의 참가 제한. 빈 배열은 제한이 없다는 뜻이다. */
+export type G2bLimits = { regions: string[]; licenses: G2bLicense[] };
+
+/** 개찰 전에 공개되는 기초금액. 입찰 분류마다 한 줄. */
+export type G2bBasis = {
+  bidClassNo: string;
+  amount: number;
+  openedAt: string | null;
+  /** 예비가격을 만드는 범위(%). 보통 -3, +3 */
+  rangeLow: number | null;
+  rangeHigh: number | null;
 };
 
 export type G2bRank = {
@@ -135,6 +166,10 @@ export interface G2bClient {
   listNotices(query: NoticeQuery): Promise<G2bNotice[]>;
   /** 공고 1건의 구매 대상 품목(API 1회). 품목이 여러 개인 공고의 품목별 수량과 단가를 읽는다. */
   getNoticeItems(noticeNo: string, noticeOrd: string): Promise<G2bNoticeItem[]>;
+  /** 공고 1건의 참가 가능 지역과 면허 제한(API 2회) */
+  getNoticeLimits(noticeNo: string, noticeOrd: string): Promise<G2bLimits>;
+  /** 공고 1건의 기초금액(API 1회). 아직 공개 전이면 빈 배열. */
+  getBasisAmounts(noticeNo: string, noticeOrd: string): Promise<G2bBasis[]>;
   /** 공고 1건의 개찰 결과. 아직 개찰 전이면 빈 배열. */
   getOpenings(noticeNo: string, noticeOrd: string): Promise<G2bOpening[]>;
   /** 공고 1건의 최종 낙찰자(API 1회). 아직 확정 전이면 빈 배열. */
