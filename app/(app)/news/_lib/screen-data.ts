@@ -16,6 +16,7 @@ import { sampleNaverNews } from "../_adapters/naver-news/sample";
 import { sampleNewsData } from "../_adapters/newsdata/sample";
 import { sampleTranslator } from "../_adapters/translator/sample";
 import {
+  isDomesticNotNews,
   isNotNews,
   fetchDomestic,
   fetchKotra,
@@ -103,7 +104,8 @@ const byNewest = (a: NewsArticle, b: NewsArticle) => b.publishedAt.localeCompare
 
 /** 공통 제외어가 제목에 들어 있는지. 국내는 그대로, 해외는 소문자로 비교한다. KOTRA 는 제외어가 없다. */
 function hasExcludedWord(a: NewsArticle, rules: NewsRules): boolean {
-  if (a.source === "naver") return rules.domesticExclude.some((w) => a.title.includes(w));
+  // 국내: 제외어, 그리고 칼럼·주식 기사·빼기로 한 언론사 (이 규칙이 생기기 전에 저장된 기사도 화면에서 뺀다)
+  if (a.source === "naver") return rules.domesticExclude.some((w) => a.title.includes(w)) || isDomesticNotNews(a.title, a.press);
   if (a.source === "newsdata") {
     const t = a.title.toLowerCase();
     return rules.overseasExclude.some((w) => titleHas(t, w)); // 낱말 단위 ("ban" 이 "urban" 에 걸리지 않게)

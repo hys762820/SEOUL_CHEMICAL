@@ -5,7 +5,7 @@
 //   - 품목 뉴스: 품목 버튼으로 고른 품목의 국내(네이버)·해외(NewsData) 뉴스를 나란히
 //   - 국내 무역 이슈: 네이버 기사 4분류 (수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관)
 //   - 해외 무역 이슈: KOTRA 통상·규제·경제·무역 소식 | 해외 뉴스 주제(수출 통제·반덤핑·관세·해상 물류)를 나란히
-//   - KOTRA 소식: 중국·인도·베트남·미국 해외시장뉴스와 단신속보
+//   - KOTRA 소식: 중국·인도·베트남·미국 해외시장뉴스와 단신속보 (회사 품목·화학 관련 기사를 위로)
 // 버튼과 검색칸은 DB나 외부 API를 다시 부르지 않고, 이미 받은 기사 안에서만 거른다.
 // 세 출처는 서로 다른 칸에 따로 보여 주고 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
@@ -14,11 +14,13 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, useTransition } from "react";
+import { isRelated } from "../_lib/briefing";
+import { BreakingBadge, isBreaking } from "./breaking-badge";
 import { NewsChat } from "./news-chat";
 import { collectNewsNow, type CollectNowResult } from "../_lib/actions";
 import { hideArticleAction } from "../_lib/settings-actions";
 import type { CollectionStatus } from "../_lib/screen-data";
-import { Briefing, CollectionStatusBar } from "./news-overview";
+import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import type { Importance } from "../_lib/importance";
 import { KOTRA_COUNTRIES, KOTRA_DAYS as KOTRA_DAYS_LABEL, KOTRA_TRADE_INFO_TYPES, OVERSEAS_TRADE_TOPICS } from "../_lib/keywords";
@@ -193,11 +195,24 @@ export function NewsBoard({
       </div>
 
       {tab === "products" && (
-        <ProductsView domestic={domestic} overseas={overseas} q={q} days={domesticDays} productNames={productNames} />
+        <ProductsView
+          domestic={domestic}
+          overseas={overseas}
+          q={q}
+          days={domesticDays}
+          productNames={productNames}
+          statusLine={<CollectionStatusInline status={status} />}
+        />
+      )}
+      {/* 품목 뉴스 탭은 품목 버튼 옆에, 다른 목록 탭은 목록 위 오른쪽에 수집 상태를 작게 보인다 */}
+      {tab !== "products" && tab !== "chat" && (
+        <div className="mb-2 flex justify-end">
+          <CollectionStatusInline status={status} />
+        </div>
       )}
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
       {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} />}
-      {tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} />}
+      {tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} productWords={productWords} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
       <div hidden={tab !== "chat"}>
         <NewsChat />
@@ -273,12 +288,14 @@ function ProductsView({
   q,
   days,
   productNames,
+  statusLine,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   q: Filter;
   days: number;
   productNames: string[];
+  statusLine: React.ReactNode; // 수집 상태 작은 한 줄 (품목 제목 줄 오른쪽)
 }) {
   const now = useContext(NowContext);
   const [product, setProduct] = useState(ALL);
@@ -310,9 +327,12 @@ function ProductsView({
   return (
     <>
       <div className="mb-3 rounded-lg border border-line-soft bg-canvas px-3 py-2.5">
-        <p className="mb-2 text-[13.5px] font-bold text-ink">
-          품목 <span className="font-normal text-faint">· 숫자는 국내 + 해외 기사 수</span>
-        </p>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="text-[13.5px] font-bold text-ink">
+            품목 <span className="font-normal text-faint">· 숫자는 국내 + 해외 기사 수</span>
+          </p>
+          {statusLine}
+        </div>
         <ChipRow chips={chips} total={total} value={product} onChange={setProduct} />
         {hiddenCount > 0 && (
           <details className="mt-2 text-[13px] text-muted">
@@ -486,8 +506,8 @@ function TradeView({
       <NewsCard
         tag="KOTRA"
         tagClass="bg-[#eaf5ee] text-[#1f7a43]"
-        title="KOTRA 통상·경제 소식"
-        sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} · 해외시장뉴스${savedNote(kotra)}`}
+        title="KOTRA 통상·규제 소식"
+        sub={`KOTRA 소식 중 "통상·규제", "경제·무역" 기사만 모았습니다 (전체는 KOTRA 소식 탭) · 최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")}${savedNote(kotra)}`}
         mode={kotra.ok ? kotra.data.mode : undefined}
         count={kotra.ok ? kotraShown.length : undefined}
         chips={<ChipRow chips={kotraChips} total={uniqueByUrl(kotraSearched).length} value={kotraType} onChange={setKotraType} />}
@@ -562,7 +582,20 @@ function TradeView({
 
 // ───────── KOTRA 소식 ─────────
 
-function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q: Filter; days: number }) {
+/** KOTRA 소식의 4개 나라 밖 기사 묶음 이름 */
+const OTHER_COUNTRIES = "그 밖의 나라";
+
+function KotraCard({
+  result,
+  q,
+  days,
+  productWords,
+}: {
+  result: Outcome<ArticleListResult>;
+  q: Filter;
+  days: number;
+  productWords: string[];
+}) {
   const now = useContext(NowContext);
   const [country, setCountry] = useState(ALL);
   const [chemicalOnly, setChemicalOnly] = useState(false);
@@ -570,16 +603,27 @@ function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q:
   const searched = result.ok
     ? result.data.articles.filter((a) => matchesSearch(a, q) && (!chemicalOnly || (a.industry?.includes("화학") ?? false)))
     : [];
-  // 나라 버튼은 늘 중국 → 인도 → 베트남 순서로 보인다.
-  const chips: [string, number][] = KOTRA_COUNTRIES.map((c) => [c, searched.filter((a) => a.country === c).length]);
-  const shown = uniqueByUrl(country === ALL ? searched : searched.filter((a) => a.country === country));
+  // 나라 버튼은 늘 중국 → 인도 → 베트남 → 미국 순서로 보인다.
+  // 품목 이름 검색으로 들어온 다른 나라 기사(예: 알제리 요소비료)는 "그 밖의 나라"로 묶는다.
+  const isOther = (a: NewsArticle) => !KOTRA_COUNTRIES.includes(a.country ?? "");
+  const inCountry = (a: NewsArticle) => (country === OTHER_COUNTRIES ? isOther(a) : a.country === country);
+  const otherCount = searched.filter(isOther).length;
+  const chips: [string, number][] = [
+    ...KOTRA_COUNTRIES.map((c): [string, number] => [c, searched.filter((a) => a.country === c).length]),
+    ...(otherCount > 0 ? [[OTHER_COUNTRIES, otherCount] as [string, number]] : []),
+  ];
+  // 회사 품목·화학 관련 기사를 위로 올린다. 같은 무리 안에서는 원래 순서(최신순)를 지킨다.
+  const related = (a: NewsArticle) => isRelated(a, productWords) || (a.industry?.includes("화학") ?? false);
+  const shown = uniqueByUrl(country === ALL ? searched : searched.filter(inCountry)).sort(
+    (a, b) => Number(related(b)) - Number(related(a)),
+  );
 
   return (
     <NewsCard
       tag="KOTRA"
       tagClass="bg-[#eaf5ee] text-[#1f7a43]"
       title="KOTRA 소식"
-      sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} · 해외시장뉴스와 단신속보${savedNote(result)}`}
+      sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 회사 품목·화학 관련 기사가 위에${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
       count={result.ok ? shown.length : undefined}
       chips={
@@ -611,8 +655,13 @@ function KotraCard({ result, q, days }: { result: Outcome<ArticleListResult>; q:
             source={a.source}
             href={a.url}
             title={a.title}
+            breaking={isBreaking(a)}
             tags={
               <>
+                {isBreaking(a) && <BreakingBadge />}
+                {related(a) && (
+                  <span className="rounded bg-[#1f7a43] px-1.5 py-px text-[12px] font-bold text-white">회사 관련</span>
+                )}
                 <Tag>{a.country}</Tag>
                 <ImportanceBadge value={a.importance} />
                 {isNew(a, now) && <NewBadge />}
@@ -710,6 +759,7 @@ function ArticleItem({
   tags,
   meta,
   source,
+  breaking = false,
 }: {
   href: string;
   title: string;
@@ -717,25 +767,32 @@ function ArticleItem({
   tags: React.ReactNode;
   meta: string;
   source: NewsArticle["source"]; // 숨길 때 제외어를 국내/해외 어디에 더할지 정한다
+  breaking?: boolean; // KOTRA 단신속보: 빨간 왼쪽 띠와 옅은 빨간 바탕으로 눈에 띄게
 }) {
   return (
-    <li className="group rounded-lg border border-line-soft bg-white px-3 py-2.5 hover:border-line hover:bg-canvas">
+    <li
+      className={`group rounded-lg border px-3 py-2.5 ${
+        breaking
+          ? "border-[#f3c4c4] border-l-4 border-l-[#c62828] bg-[#fff6f6] hover:bg-[#ffeeee]"
+          : "border-line-soft bg-white hover:border-line hover:bg-canvas"
+      }`}
+    >
       {tags && <div className="mb-1 flex flex-wrap items-center gap-1">{tags}</div>}
       {href ? (
         <a
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="block text-[15.5px] leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className="block text-[17px] leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
         >
           {title}
         </a>
       ) : (
-        <span className="block text-[15.5px] leading-[1.45] font-semibold text-ink">{title}</span>
+        <span className="block text-[17px] leading-[1.45] font-semibold text-ink">{title}</span>
       )}
-      {original && <p className="mt-0.5 text-[13.5px] leading-[1.4] text-muted">{original}</p>}
+      {original && <p className="mt-0.5 text-[14px] leading-[1.4] text-muted">{original}</p>}
       {/* 언론사·날짜 줄 끝에 "숨기기" (제목 폭을 줄이지 않게 제목 옆이 아니라 아래 줄에 둔다) */}
-      <div className="mt-1 flex items-end gap-2 text-[13px] text-faint">
+      <div className="mt-1 flex items-end gap-2 text-[13.5px] text-faint">
         <span className="min-w-0 flex-1 break-words">{meta}</span>
         {href && <HideButton href={href} title={original ?? title} source={source} />}
       </div>

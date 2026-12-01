@@ -4,6 +4,7 @@
 //   2) 제목에 회사 품목 이름이나 화학·원료·비료 같은 관련 말이 있는 것만 (회사 업무와 먼 기사 빼기)
 //   3) 기고·칼럼 같은 의견 글은 빼고
 //   4) 긴급 먼저, 같은 중요도는 최신순, 비슷한 기사는 하나만, 칸마다 4건까지
+//   5) 긴급·주의 기사가 하나도 없으면 칸이 비지 않게, 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다 (pickBrief)
 //   네이버 기사는 약관상 네이버가 준 순서를 바꾸지 않는다: 고르기만 하고 다시 줄 세우지 않는다(keepOrder).
 
 import type { NewsArticle } from "./collect";
@@ -45,3 +46,26 @@ export function pickImportant(
   return dedupeSimilar(ordered).slice(0, BRIEF_LIMIT);
 }
 
+
+/** 긴급·주의 기사가 없을 때 대신 보여 줄 최신 관련 기사 수 */
+export const BRIEF_FALLBACK_LIMIT = 3;
+
+/**
+ * 브리핑 한 칸에 보여 줄 기사.
+ * 꼭 볼 기사(긴급·주의)가 있으면 그것을, 없으면 회사 품목·화학 관련 최신 기사(의견 글 제외)를 3건까지 돌려준다.
+ * fallback 이 true 면 "대신 보여 주는 최신 기사"라는 뜻이다.
+ */
+export function pickBrief(
+  articles: NewsArticle[],
+  productWords: string[],
+  options: { keepOrder?: boolean } = {},
+): { items: NewsArticle[]; fallback: boolean } {
+  const important = pickImportant(articles, productWords, options);
+  if (important.length > 0) return { items: important, fallback: false };
+  const seen = new Set<string>();
+  const related = articles.filter(
+    (a) => (seen.has(a.url) ? false : (seen.add(a.url), true)) && isRelated(a, productWords) && !isOpinion(a),
+  );
+  const ordered = options.keepOrder ? related : related.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  return { items: dedupeSimilar(ordered).slice(0, BRIEF_FALLBACK_LIMIT), fallback: true };
+}

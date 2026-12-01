@@ -2,7 +2,7 @@
 // 실행: npm test
 
 import { describe, expect, it } from "vitest";
-import { pickImportant } from "../_lib/briefing";
+import { pickBrief, pickImportant } from "../_lib/briefing";
 import type { NewsArticle } from "../_lib/collect";
 import { judgeImportance } from "../_lib/importance";
 import { buildRules, DEFAULT_RULES, OVERSEAS_QUERY_MAX, overseasQuery } from "../_lib/rules";
@@ -61,6 +61,28 @@ describe("오늘의 브리핑 꼭 볼 기사", () => {
   it("칸마다 4건까지", () => {
     const many = Array.from({ length: 10 }, (_, i) => article(`요소 수출 통제 소식 ${"가나다라마바사아자차"[i]}${i}번째 다른 내용 ${i * 7}`, "긴급"));
     expect(pickImportant(many, words).length).toBeLessThanOrEqual(4);
+  });
+});
+
+describe("오늘의 브리핑 빈 칸 채우기", () => {
+  it("긴급·주의가 있으면 그것만 보여 준다", () => {
+    const r = pickBrief([article("중국, 요소 수출 통제 연장", "긴급"), article("요소 공장 6곳 신설", "일반")], words);
+    expect(r.fallback).toBe(false);
+    expect(r.items.map((a) => a.title)).toEqual(["중국, 요소 수출 통제 연장"]);
+  });
+
+  it("긴급·주의가 없으면 회사 관련 최신 기사를 3건까지, 관련 없는 기사와 칼럼은 빼고", () => {
+    const r = pickBrief(
+      [
+        article("뉴욕 홀리데이 마켓 개장", "일반", "2026-11-30T00:00:00Z"),
+        article("요소 공장 6곳 신설", "일반", "2026-11-28T00:00:00Z"),
+        article("[기고] 가성소다 시장 전망", "일반", "2026-11-29T00:00:00Z"),
+        article("인산 가격 소폭 상승", "일반", "2026-11-29T00:00:00Z"),
+      ],
+      words,
+    );
+    expect(r.fallback).toBe(true);
+    expect(r.items.map((a) => a.title)).toEqual(["인산 가격 소폭 상승", "요소 공장 6곳 신설"]);
   });
 });
 

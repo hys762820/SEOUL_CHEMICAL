@@ -76,6 +76,7 @@ describe("요청 하나가 실패해도 받은 기사는 살린다", () => {
   it("KOTRA 단신속보가 실패해도 해외시장뉴스는 남는다", async () => {
     const market: KotraMarketAdapter = {
       mode: "real",
+      searchTitle: async () => ({ items: [], totalCount: 0 }),
       async listByCountry(country) {
         if (country !== "중국") return { items: [], totalCount: 0 };
         return {
@@ -86,7 +87,7 @@ describe("요청 하나가 실패해도 받은 기사는 살린다", () => {
     };
     const short: KotraNewsAdapter = {
       mode: "real",
-      async listLatest() {
+      async listLatestByCountry() {
         throw new Error("인증키 오류 (활용신청 전)");
       },
     };
@@ -94,6 +95,55 @@ describe("요청 하나가 실패해도 받은 기사는 살린다", () => {
     const found = await fetchKotra(market, short, DEFAULT_RULES, (m) => warnings.push(m));
     expect(found.map((a) => a.title)).toEqual(["중국 가성소다 산업 동향"]);
     expect(warnings.some((w) => w.includes("단신속보"))).toBe(true);
+  });
+
+  it("KOTRA 단신속보는 나라마다 따로 받고, 30일 지난 것과 다른 나라 것은 뺀다", async () => {
+    const market: KotraMarketAdapter = {
+      mode: "real",
+      listByCountry: async () => ({ items: [], totalCount: 0 }),
+      searchTitle: async () => ({ items: [], totalCount: 0 }),
+    };
+    const asked: string[] = [];
+    const now = new Date().toISOString();
+    const short: KotraNewsAdapter = {
+      mode: "real",
+      async listLatestByCountry(country) {
+        asked.push(country);
+        if (country !== "중국") return { items: [], totalCount: 0 };
+        return {
+          items: [
+            { title: "[중국] 새 소식", country: "중국", publishedAt: now, link: "https://example.com/1" },
+            { title: "[중국] 오래된 소식", country: "중국", publishedAt: "2026-01-01T00:00:00Z", link: "https://example.com/2" },
+            { title: "[라오스] 라오스-[중국] 철도", country: "라오스", publishedAt: now, link: "https://example.com/3" },
+          ],
+          totalCount: 3,
+        };
+      },
+    };
+    const found = await fetchKotra(market, short, DEFAULT_RULES);
+    expect(asked).toEqual(["중국", "인도", "베트남", "미국"]);
+    expect(found.map((a) => [a.title, a.press])).toEqual([["[중국] 새 소식", "KOTRA 단신속보"]]);
+  });
+
+  it("KOTRA 해외시장뉴스는 품목 이름으로 모든 나라를 찾고, 제목에 품목 단어가 실제로 있는 기사만 남긴다", async () => {
+    const asked: string[] = [];
+    const now = new Date().toISOString();
+    const item = (title: string, country: string) => ({ title, country, publishedAt: now, link: `https://example.com/${encodeURIComponent(title)}`, industry: "화학", infoType: "경제·무역" });
+    const market: KotraMarketAdapter = {
+      mode: "real",
+      listByCountry: async () => ({ items: [], totalCount: 0 }),
+      async searchTitle(word) {
+        asked.push(word);
+        if (word !== "요소") return { items: [], totalCount: 0 };
+        // "요소"로 찾으면 "핵심 요소" 같은 다른 뜻 기사도 온다
+        return { items: [item("글로벌 공급망 관점에서 살펴본 알제리 요소비료 산업", "알제리"), item("수출 성공의 핵심 요소", "독일")], totalCount: 2 };
+      },
+    };
+    const short: KotraNewsAdapter = { mode: "real", listLatestByCountry: async () => ({ items: [], totalCount: 0 }) };
+    const found = await fetchKotra(market, short, DEFAULT_RULES);
+    expect(asked).toContain("요소");
+    expect(asked).toContain("비료");
+    expect(found.map((a) => [a.title, a.country])).toEqual([["글로벌 공급망 관점에서 살펴본 알제리 요소비료 산업", "알제리"]]);
   });
 });
 

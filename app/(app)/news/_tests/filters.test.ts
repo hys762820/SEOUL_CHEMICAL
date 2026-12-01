@@ -3,7 +3,7 @@
 // 실행: npm test
 
 import { describe, expect, it } from "vitest";
-import { isNotNews, isRelevantOverseas, matchesDomesticCategory, matchesDomesticProduct } from "../_lib/collect";
+import { isDomesticNotNews, isNotNews, isRelevantOverseas, matchesDomesticCategory, matchesDomesticProduct } from "../_lib/collect";
 import { DOMESTIC_CATEGORIES, PRODUCTS } from "../_lib/keywords";
 
 const product = (ko: string) => PRODUCTS.find((p) => p.ko === ko)!;
@@ -95,5 +95,34 @@ describe("국내 무역 이슈 분류", () => {
 
   it("공통 제외어(반도체)가 있으면 뺀다", () => {
     expect(matchesDomesticCategory("반도체 소재 수출 통제…원료 수급 비상", category("공급 차질"))).toBe(false);
+  });
+});
+
+describe("국내 기사 중 뉴스로 보기 어려운 것 빼기 (2026-12-01 화면 점검)", () => {
+  it.each([
+    ["칼럼", "[조홍균의 금융경제 읽기] 관세의 역설…미국은 표심이, 세계는 교역로...", "kpinews.kr"],
+    ["기자수첩", "석유화학 감산 뒤 남는 것은 무엇인가[기자수첩]", "newsway.co.kr"],
+    ["주식 기사", "[클릭 e종목]\"누보, 코팅비료 증설·미국 말차 수출 '쌍끌이'…내년 영업...", "view.asiae.co.kr"],
+    ["IR 보고서", "한국IR협의회 “누보, 코팅비료 캐파 2배 확대·말차 수출 성장…내년 ...", "etoday.co.kr"],
+    ["생활 상식 언론사", "스노글로브 속 반짝이 늦게 가라앉는 건 글리세린 때문", "vegannews.co.kr"],
+  ])("%s 는 뺀다", (_, title, press) => {
+    expect(isDomesticNotNews(title, press)).toBe(true);
+  });
+
+  it("일반 기사는 남긴다", () => {
+    expect(isDomesticNotNews("무역위, 중국산 PVC 수지에 최대 26% 잠정 덤핑방지관세 건의", "mediapen.com")).toBe(false);
+  });
+
+  it('요약에만 품목 이름이 있으면 "공급망"은 업계 말로 치지 않는다', () => {
+    expect(matchesDomesticProduct("경기도의회 김성태 의원, 국산 조사료 공급망 확대 촉구", "요소 비료 가격 부담", product("요소"))).toBe(false);
+    expect(matchesDomesticProduct("브라질 비료 수입이 막히면 우리 집 식탁에 생기는 일", "요소 비료 수입", product("요소"))).toBe(true);
+  });
+});
+
+describe("해외 보도자료 빼기", () => {
+  it("Ein Presswire 보도자료는 뉴스가 아니다", () => {
+    expect(isNotNews("China Top 4 Leading Sodium Gluconate For Water Treatment Exporters", "Ein Presswire")).toBe(true);
+    expect(isNotNews("Sodium Hydroxide Market: Industrial Demand, Emerging Applications", "Express-press-release")).toBe(true);
+    expect(isNotNews("AMUFERT Signs $1.45 Billion Financing for Angola Fertilizer Plant", "Econotimes")).toBe(false);
   });
 });

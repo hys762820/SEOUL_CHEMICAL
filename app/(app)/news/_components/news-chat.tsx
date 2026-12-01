@@ -348,23 +348,47 @@ function Answer({
                   .sort((x, y) => Number(!!y.chinese) - Number(!!x.chinese))
                   .map((s) => (
                     <li key={s.url} className="break-words">
-                      {s.chinese && (
-                        <span className="mr-1 rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">
-                          중국어 원문
-                        </span>
-                      )}
-                      <a
-                        href={safeHref(s.url)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        lang={s.chinese ? "zh-CN" : undefined}
-                        className="text-ink hover:text-brand-sky hover:underline"
-                      >
-                        {s.title}
-                      </a>
-                      <span className="ml-1 text-faint">{hostOf(s.url)}</span>
-                      {s.titleKo && (
-                        <span className="block text-[13px] text-muted">↳ {s.titleKo}</span>
+                      {s.titleKo ? (
+                        // 중국어 원문: 한국어 제목(가장 크고 굵게)을 위에, 중국어 원문 제목(굵게)을 아래에
+                        <a
+                          href={safeHref(s.url)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="group block rounded-md py-1 hover:bg-white"
+                        >
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">
+                              중국어 원문
+                            </span>
+                            <span className="text-[16.5px] leading-[1.4] font-extrabold text-ink group-hover:text-brand-sky group-hover:underline">
+                              {s.titleKo}
+                            </span>
+                          </span>
+                          <span lang="zh-CN" className="mt-0.5 block text-[15px] leading-[1.4] font-bold text-[#444]">
+                            {s.title}
+                            <span className="ml-1.5 text-[13px] font-normal text-faint">{hostOf(s.url)}</span>
+                          </span>
+                        </a>
+                      ) : (
+                        <>
+                          {s.chinese && (
+                            <span className="mr-1 rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">
+                              중국어 원문
+                            </span>
+                          )}
+                          <a
+                            href={safeHref(s.url)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            lang={s.chinese ? "zh-CN" : undefined}
+                            className={`hover:text-brand-sky hover:underline ${
+                              s.chinese ? "text-[15px] font-bold text-ink" : "text-ink"
+                            }`}
+                          >
+                            {s.title}
+                          </a>
+                          <span className="ml-1 text-faint">{hostOf(s.url)}</span>
+                        </>
                       )}
                     </li>
                   ))}

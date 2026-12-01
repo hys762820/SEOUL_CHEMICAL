@@ -82,7 +82,7 @@ export const PRODUCTS: Product[] = [
     ko: "소다회",
     en: "soda ash",
     enabled: true,
-    enTerms: ["soda ash"],
+    enTerms: ["soda ash", "sodium carbonate"],
     koQueries: ["소다회"],
     koTitleWords: ["소다회", "탄산나트륨"],
     // 탄산나트륨은 의약품 성분 기사에도 자주 나오므로 뺀다. "세탁소다" 같은 생활 기사도 뺀다.
@@ -92,7 +92,7 @@ export const PRODUCTS: Product[] = [
     ko: "가성소다",
     en: "caustic soda",
     enabled: true,
-    enTerms: ["caustic soda"],
+    enTerms: ["caustic soda", "sodium hydroxide"],
     koQueries: ["가성소다"],
     koTitleWords: ["가성소다", "수산화나트륨"],
   },
@@ -128,7 +128,7 @@ export const PRODUCTS: Product[] = [
     ko: "MAP",
     en: "monoammonium phosphate",
     enabled: true,
-    enTerms: ["monoammonium phosphate"],
+    enTerms: ["monoammonium phosphate", "MAP fertilizer"], // 해외 비료 기사는 MAP 라는 약자를 많이 쓴다 (fertilizer 를 붙여 다른 뜻과 구분)
     koQueries: ["인산일암모늄"],
     koTitleWords: ["인산일암모늄"],
   },
@@ -136,7 +136,7 @@ export const PRODUCTS: Product[] = [
     ko: "DAP",
     en: "diammonium phosphate",
     enabled: true,
-    enTerms: ["diammonium phosphate"],
+    enTerms: ["diammonium phosphate", "DAP fertilizer"], // 해외 비료 기사는 DAP 라는 약자를 많이 쓴다
     koQueries: ["인산이암모늄", "DAP 비료"],
     koTitleWords: ["인산이암모늄", "DAP"],
   },
@@ -309,6 +309,8 @@ export const NON_NEWS_SOURCES = [
   "multidisciplinary digital publishing institute", "mdpi", "marketbeat", "etf daily news", "american banking news",
   "defense world", "ticker report", "the lincolnian online", "modern readers", "the markets daily", "zolmax",
   "daily political", "wkrb13", "the cerbat gem", "transcript daily", "the enterprise leader", "stock observer",
+  // 기업이 돈을 내고 올리는 보도자료(광고성 글) 사이트
+  "ein presswire", "press-release", "press release", "prnewswire", "globenewswire", "businesswire",
 ];
 
 /** 제목이 이 모양이면 뉴스가 아니다. (정규식, 대소문자 무시) */
@@ -385,6 +387,12 @@ export const TRADE_CHEMICAL_WORDS = [
 /** KOTRA 해외시장뉴스 중 해외 무역 이슈로 모을 정보 분류 */
 export const KOTRA_TRADE_INFO_TYPES = ["통상·규제", "경제·무역"];
 
+/**
+ * KOTRA 해외시장뉴스를 품목 이름 말고도 제목으로 더 찾는 말. 나라를 가리지 않고 찾는다.
+ * (품목 이름 검색은 품목·키워드 화면에서 켠 품목의 국내 제목 단어로 한다)
+ */
+export const KOTRA_EXTRA_TITLE_WORDS = ["비료", "화학물질"];
+
 // ───────── 오늘의 브리핑 ─────────
 
 /**
@@ -439,6 +447,21 @@ export const DOMESTIC_PRODUCT_CONTEXT_WORDS = [
 
 /** 모든 분류에서 공통으로 빼는 단어 */
 export const DOMESTIC_COMMON_EXCLUDE = ["반도체", "자동차", "배터리", "엔비디아", "스마트폰", "게임"];
+
+/**
+ * 국내 기사 중 뉴스로 보기 어려운 것: 칼럼·기자수첩 같은 의견 글과 주식 기사.
+ * 품목 뉴스와 무역 이슈 모두에서 뺀다. (빼기만 하고 네이버가 준 순서는 바꾸지 않는다)
+ */
+export const DOMESTIC_NOT_NEWS_WORDS = [
+  "[기고]", "[칼럼]", "[사설]", "[오피니언]", "기자수첩", "[기자의 눈]", "[시론]", "읽기]",
+  "e종목]", "특징주", "IR협의회", "목표주가", "해운주", "[마감시황]", "[증시",
+];
+
+/**
+ * 국내 기사에서 빼는 언론사 (네이버가 준 주소의 도메인).
+ * vegannews.co.kr: 품목 이름이 나오지만 생활 상식·과학 설명 글이 대부분이다 (2026-12-01 확인).
+ */
+export const DOMESTIC_EXCLUDE_PRESS = ["vegannews.co.kr"];
 
 /** 국내 품목 뉴스에서만 공통으로 빼는 단어 (품목 이름이 의약품 성분으로 나오는 기사) */
 export const DOMESTIC_PRODUCT_COMMON_EXCLUDE = ["제약", "의약품", "제네릭", "CSO", "고혈압"];

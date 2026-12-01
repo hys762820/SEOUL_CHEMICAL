@@ -13,14 +13,13 @@ const SAMPLES = [
   { daysAgo: 4, nat: "인도", nttSj: "[샘플] 인도 비료 보조금 확대&middot;요소 수입 늘 듯" },
 ];
 
-/** 가짜 소식 5건을 최신순으로 돌려준다. 첫 쪽에만 있다. */
+/** 가짜 소식 5건 중 그 나라 것만 최신순으로 돌려준다. */
 export const sampleKotraNews: KotraNewsAdapter = {
   mode: "sample",
-  async listLatest(pageNo) {
-    const items =
-      pageNo !== 1
-        ? []
-        : SAMPLES.map((s, i) => ({ ...s, ymd: seoulYmdDaysAgo(s.daysAgo), i })).map((s) => ({
+  async listLatestByCountry(country) {
+    const items = SAMPLES.map((s, i) => ({ ...s, ymd: seoulYmdDaysAgo(s.daysAgo), i }))
+      .filter((s) => s.nat === country)
+      .map((s) => ({
               nttSj: s.nttSj,
               nat: s.nat,
               othbcDt: `${s.ymd.slice(0, 4)}-${s.ymd.slice(4, 6)}-${s.ymd.slice(6, 8)}`,

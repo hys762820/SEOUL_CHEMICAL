@@ -23,6 +23,11 @@ export interface KotraMarketAdapter {
   readonly mode: "sample" | "real";
   /** 한 나라의 기간(YYYYMMDD~YYYYMMDD) 안 기사를 한 쪽(최대 100건)씩 불러온다. */
   listByCountry(country: string, fromYmd: string, toYmd: string, pageNo: number): Promise<KotraMarketPage>;
+  /**
+   * 모든 나라에서 제목에 이 말(예: "요소")이 들어간 기간 안 기사를 최대 100건 불러온다.
+   * 공공데이터포털의 search2 가 제목 검색이다. (2026-12-01 실제 응답으로 확인. 품목명·HS코드 칸은 비어 있어 쓸 수 없음)
+   */
+  searchTitle(word: string, fromYmd: string, toYmd: string): Promise<KotraMarketPage>;
 }
 
 type RawItem = {

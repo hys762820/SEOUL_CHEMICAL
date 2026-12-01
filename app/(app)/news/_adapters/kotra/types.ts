@@ -21,8 +21,12 @@ export type KotraPage = {
 export interface KotraNewsAdapter {
   /** "sample"이면 가짜 기사, "real"이면 실제 공공데이터포털 */
   readonly mode: "sample" | "real";
-  /** 최신 소식부터 한 쪽(pageNo)씩 불러온다. 한 쪽은 최대 100건. 1쪽이 가장 최근 소식이다. */
-  listLatest(pageNo: number): Promise<KotraPage>;
+  /**
+   * 한 나라의 최신 소식 100건을 최신순으로 불러온다.
+   * 전체 목록은 나라별로 묶여 와서(라오스·태국이 먼저) 앞쪽만 읽으면 중국·인도 소식이 빠진다.
+   * 그래서 제목 앞의 "[중국]" 같은 나라 표시로 검색한다. (2026-12-01 실제 응답으로 확인)
+   */
+  listLatestByCountry(country: string): Promise<KotraPage>;
 }
 
 type RawItem = {

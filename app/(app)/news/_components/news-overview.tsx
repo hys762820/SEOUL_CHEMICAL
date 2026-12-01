@@ -4,6 +4,7 @@
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
 //   - 오늘의 브리핑: 지난 방문 이후 새로 들어온 기사 수와, 출처별로 꼭 볼 기사(긴급·주의)를 몇 건씩 보여 준다.
+//     긴급·주의 기사가 없는 칸은 비워 두지 않고 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다.
 //     꼭 볼 기사 고르는 법:
 //       1) 긴급·주의 기사 중에서 (일반 기사는 넣지 않음)
 //       2) 제목에 회사 품목 이름이나 화학·원료·비료 같은 관련 말이 있는 것만 (회사 업무와 먼 기사 빼기)
@@ -16,9 +17,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
-import { pickImportant } from "../_lib/briefing";
+import { pickBrief } from "../_lib/briefing";
 import { importanceReason } from "../_lib/importance";
 import type { CollectionStatus } from "../_lib/screen-data";
+import { BreakingBadge, isBreaking } from "./breaking-badge";
 import { formatSeoulDate, formatSeoulDateTime } from "../_lib/text";
 
 // 방문 기록 (이 브라우저에만 저장)
@@ -41,8 +43,35 @@ const STATE_STYLE: Record<CollectionStatus["state"], { dot: string; text: string
 };
 
 /** 출처별 마지막 수집 상태. 문제가 있으면 노란·빨간색으로 이유를 보여 준다. */
+/**
+ * 수집 상태 작은 한 줄: "수집 상태 ● 국내 ● 해외 ● KOTRA · 12-01 10:13"
+ * 품목 버튼 옆(다른 탭에서는 목록 위 오른쪽)에 작게 둔다. 점 색으로 정상(초록)·일부 실패(노랑)·실패(빨강)를 보인다.
+ */
+export function CollectionStatusInline({ status }: { status: CollectionStatus[] }) {
+  const times = status.map((s) => s.at).filter((t): t is string => !!t).sort();
+  const latest = times.at(-1);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-faint">
+      <span className="font-semibold text-muted">수집 상태</span>
+      {status.map((s) => {
+        const style = STATE_STYLE[s.state];
+        return (
+          <span key={s.source} className="inline-flex items-center gap-1" title={`${s.label}: ${style.label}`}>
+            <span className={`inline-block size-1.5 rounded-full ${style.dot}`} aria-hidden="true" />
+            {s.label.split(" ")[0]}
+            <span className="sr-only">{style.label}</span>
+          </span>
+        );
+      })}
+      {latest && <span>· {formatSeoulDateTime(latest)}</span>}
+    </span>
+  );
+}
+
+/** 수집에 실패한 출처가 있을 때만 화면 위에 크게 알린다. 모두 정상이면 아무것도 그리지 않는다. */
 export function CollectionStatusBar({ status }: { status: CollectionStatus[] }) {
   const problems = status.filter((s) => s.state === "failed" || s.state === "partial");
+  if (problems.length === 0) return null;
   return (
     <div
       className={`mb-3 rounded-lg border px-3 py-2 text-[13.5px] ${
@@ -137,17 +166,24 @@ export function Briefing({
   const newTotal = newCounts.domestic + newCounts.overseas + newCounts.kotra;
 
   return (
-    <section className="mb-3 rounded-xl border border-line bg-white px-3 py-3 sm:px-5">
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 className="text-[17px] font-bold text-ink">오늘의 브리핑</h2>
-        <span className="text-[13.5px] text-muted">
+    // 화면에서 가장 먼저 눈에 들어오도록: 굵은 빨간 윗줄, 옅은 빨간 바탕, 큰 제목과 깜빡이는 "속보" 표시
+    <section className="mb-4 rounded-xl border-2 border-[#e9a8a8] border-t-[6px] border-t-[#c62828] bg-[#fff8f8] px-3 py-3.5 shadow-sm sm:px-5">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h2 className="flex items-center gap-2 text-[21px] font-extrabold text-[#b71c1c]">
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-[#c62828] px-2.5 py-1 text-[15px] font-extrabold tracking-wide text-white shadow">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-white" aria-hidden="true" />
+            속보
+          </span>
+          오늘의 브리핑
+        </h2>
+        <span className="text-[14px] font-semibold text-ink">
           {lastVisit !== null
             ? `지난 방문(${formatSeoulDateTime(new Date(lastVisit).toISOString())}) 이후 새 기사 ${newTotal}건 · 국내 ${newCounts.domestic} · 해외 ${newCounts.overseas} · KOTRA ${newCounts.kotra}`
             : firstVisit
               ? "이 브라우저에서 처음 방문했습니다. 다음 방문부터 새 기사 수를 알려 드립니다."
               : ""}
         </span>
-        <span className="ml-auto text-[12.5px] text-faint">
+        <span className="ml-auto text-[13px] text-muted">
           회사 품목·화학 관련 긴급·주의 기사 (칼럼 제외)
         </span>
       </div>
@@ -157,7 +193,7 @@ export function Briefing({
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
           title="국내 뉴스 (네이버)"
-          items={pickImportant(domesticAll, productWords, { keepOrder: true })}
+          pick={pickBrief(domesticAll, productWords, { keepOrder: true })}
           render={(a) => (
             // 네이버 기사는 약관에 맞춰 네이버가 준 순서 그대로, 제목·언론사·날짜·링크만 보인다. (중요도·선정 이유 표시 없음)
             <BriefItem key={a.url} href={a.url} title={a.title} meta={`${a.press || "언론사 정보 없음"} · ${formatSeoulDate(a.publishedAt)}`} />
@@ -167,7 +203,7 @@ export function Briefing({
           tag="해외"
           tagClass="bg-[#fff1e6] text-[#b4530f]"
           title="해외 뉴스"
-          items={pickImportant(overseasAll, productWords)}
+          pick={pickBrief(overseasAll, productWords)}
           render={(a) => (
             <BriefItem
               key={a.url}
@@ -183,12 +219,13 @@ export function Briefing({
           tag="KOTRA"
           tagClass="bg-[#eaf5ee] text-[#1f7a43]"
           title="KOTRA 소식"
-          items={pickImportant(kotraAll, productWords)}
+          pick={pickBrief(kotraAll, productWords)}
           render={(a) => (
             <BriefItem
               key={a.url}
               href={a.url}
               title={a.title}
+              breaking={isBreaking(a)}
               badge={a.importance}
               reason={importanceReason(a.title)}
               meta={`${a.country ?? ""} · ${formatSeoulDate(a.publishedAt)}`}
@@ -204,25 +241,29 @@ function BriefColumn({
   tag,
   tagClass,
   title,
-  items,
+  pick,
   render,
 }: {
   tag: string;
   tagClass: string;
   title: string;
-  items: NewsArticle[];
+  pick: { items: NewsArticle[]; fallback: boolean }; // fallback: 긴급·주의가 없어 최신 관련 기사를 대신 보여 줌
   render: (a: NewsArticle) => React.ReactNode;
 }) {
+  const { items, fallback } = pick;
   return (
-    <div className="min-w-0 rounded-lg border border-line-soft px-3 py-2.5">
-      <p className="mb-1.5 flex items-center gap-1.5 text-[14px] font-bold text-ink">
+    <div className="min-w-0 rounded-lg border border-[#f0d0d0] bg-white px-3 py-2.5 shadow-sm">
+      <p className="mb-2 flex items-center gap-1.5 border-b border-line-soft pb-1.5 text-[15.5px] font-extrabold text-ink">
         <span className={`rounded px-1.5 py-px text-[12px] font-bold ${tagClass}`}>{tag}</span>
-        {title} · 꼭 볼 기사
+        {title} · {fallback ? "최신 관련 기사" : "꼭 볼 기사"}
       </p>
+      {fallback && items.length > 0 && (
+        <p className="mb-1.5 text-[12.5px] text-muted">긴급·주의 기사는 없어 회사 품목·화학 관련 최신 기사를 보여 드립니다.</p>
+      )}
       {items.length === 0 ? (
-        <p className="py-3 text-[13.5px] text-muted">오늘은 회사 품목 관련 긴급·주의 기사가 없습니다.</p>
+        <p className="py-3 text-[13.5px] text-muted">최근 회사 품목·화학 관련 기사가 없습니다.</p>
       ) : (
-        <ul className="grid gap-1.5">{items.map(render)}</ul>
+        <ul className="grid gap-2.5">{items.map(render)}</ul>
       )}
     </div>
   );
@@ -234,22 +275,25 @@ function BriefItem({
   meta,
   badge,
   reason,
+  breaking = false,
 }: {
   href: string;
   title: string;
   meta: string;
   badge?: string;
   reason?: string; // 어떤 말 때문에 골랐는지 (예: 반덤핑)
+  breaking?: boolean; // KOTRA 단신속보면 빨간 "속보" 표시와 빨간 왼쪽 띠
 }) {
   return (
-    <li className="min-w-0">
+    <li className={`min-w-0 ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] py-1 pl-2" : ""}`}>
       <a
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className="block text-[14px] leading-[1.4] font-semibold text-ink hover:text-brand-sky hover:underline"
+        className="block text-[16.5px] leading-[1.45] font-bold text-ink hover:text-brand-sky hover:underline"
       >
-        {badge && (
+        {breaking && <BreakingBadge small />}
+        {badge && badge !== "일반" && (
           <span
             className={`mr-1 rounded px-1 py-px align-[1px] text-[11.5px] font-bold ${
               badge === "긴급" ? "bg-[#c62828] text-white" : "bg-[#fff1cc] text-[#7a5200]"
@@ -260,7 +304,7 @@ function BriefItem({
         )}
         {title}
       </a>
-      <span className="text-[12.5px] text-faint">
+      <span className="text-[13.5px] text-faint">
         {meta}
         {reason && <span className="ml-1.5 rounded bg-canvas px-1 py-px text-muted">선정 이유: {reason}</span>}
       </span>
