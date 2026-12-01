@@ -93,7 +93,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <div className="mb-4">
         <Panel>
           <p className="mb-2 font-extrabold">
-            진행 상태 <span className="text-[12.5px] font-normal text-faint">견적서를 보낸 뒤 체크하세요. 이 화면에서 팩스·이메일은 보내지 않습니다.</span>
+            진행 상태 <span className="text-[12.5px] font-normal text-faint">견적서를 PDF·엑셀로 저장하면 발송 기록을 묻습니다. 여기서 직접 체크해도 됩니다. 팩스·이메일은 보내지 않습니다.</span>
           </p>
           <ul className="space-y-1">
             {receipts.map((r) => (
@@ -106,7 +106,12 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         </Panel>
       </div>
       {/* 고른 접수가 바뀌면 처음부터 다시 만든다. */}
-      <EstimateEditor key={key} initial={buildEstimate(receipts, today)} ids={key} />
+      <EstimateEditor
+        key={key}
+        initial={buildEstimate(receipts, today)}
+        ids={key}
+        unsent={receipts.filter((r) => !r.is_quoted).map((r) => ({ id: r.id, quoteNo: r.quote_no }))}
+      />
     </>
   );
 }

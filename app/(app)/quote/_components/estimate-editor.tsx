@@ -2,20 +2,45 @@
 
 // 견적서 미리보기와 수정. 왼쪽 문서가 그대로 PDF(인쇄)와 엑셀이 된다.
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import { SUPPLIER_LABEL, VAT_LABEL, type Estimate, type Supplier, type VatMode } from "../_lib/estimate";
 import { parseCount, withCommas } from "../_lib/format";
+import { markQuotedAction } from "../_lib/history-actions";
 import { writeStored } from "../_lib/use-stored";
-import { EstimateDocument, SUPPLIER_KEY, downloadEstimate, usePrintEstimate, useSupplier, won } from "./estimate-output";
+import { AskSent, EstimateDocument, SUPPLIER_KEY, downloadEstimate, usePrintEstimate, useSupplier, won } from "./estimate-output";
 import { Field, buttonClass, inputClass, primaryButtonClass, textareaClass } from "./fields";
 
-export function EstimateEditor({ initial, ids }: { initial: Estimate; ids: string }) {
+/** unsent: 이 견적서에 담긴 접수 중 아직 '견적 발송'이 아닌 것 */
+export function EstimateEditor({ initial, ids, unsent }: { initial: Estimate; ids: string; unsent: { id: number; quoteNo: string }[] }) {
   const [estimate, setEstimate] = useState(initial);
   const supplier = useSupplier();
   const { print, portal } = usePrintEstimate(estimate, supplier);
   const [writing, setWriting] = useState(false);
   const [message, setMessage] = useState("");
+  /** 내보낸 뒤 발송 기록을 물을지 */
+  const [asking, setAsking] = useState(false);
+  const [marking, startMarking] = useTransition();
+  const [sentMessage, setSentMessage] = useState("");
+
+  /** 내보내기 뒤에, 아직 발송으로 기록하지 않은 접수가 있으면 묻는다. */
+  function exported(run: () => void) {
+    run();
+    setSentMessage("");
+    setAsking(unsent.length > 0);
+  }
+
+  function markSent() {
+    startMarking(async () => {
+      try {
+        const result = await markQuotedAction(unsent.map((r) => r.id));
+        setSentMessage(result.ok ? "'견적 발송'으로 기록했습니다." : result.message);
+      } catch {
+        setSentMessage("저장 요청에 실패했습니다.");
+      }
+      setAsking(false);
+    });
+  }
 
   const set = <K extends keyof Estimate>(key: K, value: Estimate[K]) => setEstimate((prev) => ({ ...prev, [key]: value }));
   const amount = (value: string) => {
@@ -60,14 +85,27 @@ export function EstimateEditor({ initial, ids }: { initial: Estimate; ids: strin
               {writing ? "AI가 쓰는 중" : "AI로 견적 문구 작성"}
             </button>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" className={buttonClass} onClick={print}>
+              <button type="button" className={buttonClass} onClick={() => exported(print)}>
                 PDF로 저장
               </button>
-              <button type="button" className={buttonClass} onClick={() => downloadEstimate(estimate, supplier)}>
+              <button type="button" className={buttonClass} onClick={() => exported(() => downloadEstimate(estimate, supplier))}>
                 엑셀로 저장
               </button>
             </div>
             <p className="text-[12px] text-faint">PDF는 인쇄 창에서 대상(프린터)을 &lsquo;PDF로 저장&rsquo;으로 고르세요.</p>
+            {asking && unsent.length > 0 && (
+              <AskSent
+                detail={`보냈다면 견적번호 ${unsent.map((r) => r.quoteNo).join(", ")}의 진행 상태를 '견적 발송'으로 기록합니다. 팩스·이메일은 이 화면에서 보내지 않습니다.`}
+                busy={marking}
+                onYes={markSent}
+                onNo={() => setAsking(false)}
+              />
+            )}
+            {sentMessage && (
+              <p aria-live="polite" className="text-[12.5px] font-semibold text-brand-navy">
+                {sentMessage}
+              </p>
+            )}
             <p aria-live="polite" className="text-[12.5px] font-semibold text-brand-navy">
               {message}
             </p>

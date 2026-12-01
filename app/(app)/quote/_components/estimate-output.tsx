@@ -87,6 +87,37 @@ export function usePrintEstimate(estimate: Estimate, supplier: Supplier) {
   return { print, portal };
 }
 
+/**
+ * 견적서를 내보낸 뒤 '견적 발송'으로 기록할지 묻는 안내.
+ * 인쇄 창을 취소했는지, 파일만 받고 보내지 않았는지는 알 수 없으므로 자동으로 체크하지 않고 직원이 고르게 한다.
+ */
+export function AskSent({ detail, busy = false, onYes, onNo }: { detail: string; busy?: boolean; onYes: () => void; onNo: () => void }) {
+  return (
+    <div role="status" className="rounded-lg border border-brand-sky bg-brand-sky-pale px-3 py-2.5 text-[12.5px]">
+      <p className="font-bold text-brand-navy">이 견적서를 거래처에 보냈나요?</p>
+      <p className="mt-0.5 break-words text-muted">{detail}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          className="cursor-pointer rounded-md bg-brand-navy px-3 py-1 font-bold text-white hover:bg-brand-navy-hover disabled:cursor-default disabled:opacity-60 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+          onClick={onYes}
+        >
+          {busy ? "기록하는 중" : "보냈음, 견적 발송 체크"}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          className="cursor-pointer rounded-md border border-line bg-white px-3 py-1 font-semibold text-muted disabled:cursor-default focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+          onClick={onNo}
+        >
+          아직 안 보냄
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function EstimateDocument({ estimate, supplier }: { estimate: Estimate; supplier: Supplier }) {
   const rows = estimateRows(estimate);
   const totals = estimateTotals(estimate);

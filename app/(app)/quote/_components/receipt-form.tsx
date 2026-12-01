@@ -813,7 +813,7 @@ export function ReceiptForm({ today }: { today: string }) {
       </div>
 
       <aside className="min-w-0">
-        <EstimatePreview estimate={estimate} onVatMode={setVatMode} />
+        <EstimatePreview estimate={estimate} onVatMode={setVatMode} sent={input.isQuoted} onSent={() => changeProgress("sent")} />
       </aside>
 
       <LeaveDialog open={leaveTo !== null} onSave={() => leave(true)} onDiscard={() => leave(false)} onStay={() => setLeaveTo(null)} />

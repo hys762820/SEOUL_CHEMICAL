@@ -2,13 +2,34 @@
 
 // 입력 중인 접수로 만든 견적서 미리보기. 저장 전에도 PDF 와 엑셀로 내보낼 수 있다.
 
+import { useState } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import { VAT_LABEL, estimateRows, estimateTotals, type Estimate, type VatMode } from "../_lib/estimate";
-import { downloadEstimate, usePrintEstimate, useSupplier, won } from "./estimate-output";
+import { AskSent, downloadEstimate, usePrintEstimate, useSupplier, won } from "./estimate-output";
 import { buttonClass, inputClass } from "./fields";
 
-export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; onVatMode: (mode: VatMode) => void }) {
+/** sent: 위쪽 줄의 '견적 발송'이 체크돼 있는지. onSent: 그 칸을 체크한다(접수와 함께 저장). */
+export function EstimatePreview({
+  estimate,
+  onVatMode,
+  sent,
+  onSent,
+}: {
+  estimate: Estimate;
+  onVatMode: (mode: VatMode) => void;
+  sent: boolean;
+  onSent: () => void;
+}) {
   const supplier = useSupplier();
+  /** 내보낸 뒤 발송 체크를 물을지 */
+  const [asking, setAsking] = useState(false);
+  const [checked, setChecked] = useState(false);
+
+  function exported(run: () => void) {
+    run();
+    setChecked(false);
+    setAsking(!sent);
+  }
   const { print, portal } = usePrintEstimate(estimate, supplier);
   const rows = estimateRows(estimate);
   const totals = estimateTotals(estimate);
@@ -20,14 +41,33 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-extrabold">견적서 미리보기</h2>
         <div className="flex gap-2">
-          <button type="button" className={buttonClass} disabled={empty} onClick={print}>
+          <button type="button" className={buttonClass} disabled={empty} onClick={() => exported(print)}>
             PDF
           </button>
-          <button type="button" className={buttonClass} disabled={empty} onClick={() => downloadEstimate(estimate, supplier)}>
+          <button type="button" className={buttonClass} disabled={empty} onClick={() => exported(() => downloadEstimate(estimate, supplier))}>
             엑셀
           </button>
         </div>
       </div>
+
+      {asking && !sent && (
+        <div className="mt-3">
+          <AskSent
+            detail="보냈다면 위쪽 진행 상태의 '견적 발송'에 체크합니다. 작성 완료를 누를 때 접수와 함께 저장됩니다."
+            onYes={() => {
+              onSent();
+              setAsking(false);
+              setChecked(true);
+            }}
+            onNo={() => setAsking(false)}
+          />
+        </div>
+      )}
+      {checked && sent && (
+        <p aria-live="polite" className="mt-2 text-[12.5px] font-semibold text-brand-navy">
+          &lsquo;견적 발송&rsquo;에 체크했습니다. 작성 완료를 눌러야 저장됩니다.
+        </p>
+      )}
 
       <div className="mt-3 rounded-lg border border-line p-3 text-[12.5px]">
         <p className="text-center text-[17px] font-extrabold tracking-[0.3em]">견적서</p>

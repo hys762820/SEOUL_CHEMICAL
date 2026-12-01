@@ -5,6 +5,7 @@ import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { HistoryFilters } from "../_components/history-filters";
 import { SavedProgress } from "../_components/progress-panel";
 import {
+  LONG_WAIT_DAYS,
   PAGE_SIZE,
   SOURCE_LABEL,
   amountOf,
@@ -12,6 +13,8 @@ import {
   filterReceipts,
   readFilters,
   specLabel,
+  stageCounts,
+  waitingDays,
   type ReceiptRecord,
 } from "../_lib/history";
 import { updateReceiptAction } from "../_lib/history-actions";
@@ -58,6 +61,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   const params = await searchParams;
   const filters = readFilters(params);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const openId = Math.trunc(Number(params.id)) || 0;
 
   let all: ReceiptRecord[];
@@ -99,7 +103,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
           </a>
         </div>
       </div>
-      <HistoryFilters filters={filters} options={filterOptions(all)} />
+      <HistoryFilters filters={filters} options={filterOptions(all)} counts={stageCounts(all, filters, today)} />
       {open && (
         <div id="receipt-detail" className="scroll-mt-20">
           <Detail record={open} back={`${query}${query.size ? "&" : ""}page=${page}`} result={String(params.result ?? "")} close={href({ page: String(page) })} />
@@ -128,7 +132,10 @@ async function Screen({ searchParams }: { searchParams: Search }) {
               {rows.map((r) => (
                 <tr key={r.id} className={`h-[52px] border-b border-line-soft align-middle ${r.id === openId ? "bg-brand-sky-pale" : "bg-white hover:bg-[#f9fafc]"}`}>
                   <td className="px-1.5 py-1.5 font-bold break-all text-brand-navy">{r.quote_no}</td>
-                  <td className="px-1.5 py-1.5">{r.receipt_date}</td>
+                  <td className="px-1.5 py-1.5">
+                    {r.receipt_date}
+                    <LongWait record={r} today={today} />
+                  </td>
                   <td className="px-1.5 py-1.5">
                     <Link href={detailHref(r.id)} title={r.apartment_name} className="block truncate font-bold text-brand-navy underline-offset-2 hover:underline">
                       {r.apartment_name}
@@ -156,7 +163,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
           <ul className="grid grid-cols-1 gap-2 @min-[600px]:grid-cols-2 @min-[950px]:hidden">
             {rows.map((r) => (
-              <Card key={r.id} record={r} href={detailHref(r.id)} selected={r.id === openId} />
+              <Card key={r.id} record={r} href={detailHref(r.id)} selected={r.id === openId} today={today} />
             ))}
           </ul>
         </div>
@@ -187,12 +194,14 @@ function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
 }
 
 /** 좁은 화면에서 접수 한 건 */
-function Card({ record: r, href, selected }: { record: ReceiptRecord; href: string; selected: boolean }) {
+function Card({ record: r, href, selected, today }: { record: ReceiptRecord; href: string; selected: boolean; today: string }) {
   return (
     <li className={`flex min-w-0 flex-col rounded-lg border p-3 text-[13px] tabular-nums ${selected ? "border-brand-sky bg-brand-sky-pale" : "border-line"}`}>
       <p className="flex flex-wrap items-baseline justify-between gap-x-2">
         <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
-        <span className="text-[11.5px] text-faint">접수일 {r.receipt_date}</span>
+        <span className="text-[11.5px] text-faint">
+          접수일 {r.receipt_date} <LongWait record={r} today={today} inline />
+        </span>
       </p>
       <Link href={href} className="mt-1 font-bold break-words text-brand-navy underline underline-offset-2">
         {r.apartment_name}
@@ -227,6 +236,20 @@ function Card({ record: r, href, selected }: { record: ReceiptRecord; href: stri
         <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
       </div>
     </li>
+  );
+}
+
+/** 발주를 오래 기다리는 접수. 다시 연락할 곳을 찾기 쉽게 접수일 옆에 경과일을 표시한다. */
+function LongWait({ record, today, inline = false }: { record: ReceiptRecord; today: string; inline?: boolean }) {
+  const days = waitingDays(record, today);
+  if (days === null || days < LONG_WAIT_DAYS) return null;
+  return (
+    <span
+      title={`견적 발송 후 발주를 기다리는 접수입니다. 접수일부터 ${days}일 지났습니다.`}
+      className={`${inline ? "ml-1 inline-block" : "mt-0.5 block w-fit"} rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-[11px] leading-[16px] font-bold whitespace-nowrap text-[#7a5200]`}
+    >
+      {days}일 지남
+    </span>
   );
 }
 

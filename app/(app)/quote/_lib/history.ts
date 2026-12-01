@@ -123,7 +123,44 @@ export function filterReceipts(records: ReceiptRecord[], filters: Filters): Rece
   });
 }
 
-export type FilterOptions = Record<"products" | "specs" | "payments" | "contacts" | "regions", string[]>;
+/**
+ * 진행 단계 바로가기. 새 조건이 아니라 발송·발주 조건을 한 번에 맞추는 묶음이다.
+ * 발주 확정은 발송한 뒤에만 체크되므로 발송 조건을 따로 걸지 않는다.
+ */
+export const STAGES = [
+  { key: "toQuote", label: "견적 대기", note: "견적서를 아직 보내지 않은 접수", quoted: "no", ordered: "" },
+  { key: "toOrder", label: "발주 대기", note: "견적서를 보냈고 발주를 기다리는 접수", quoted: "yes", ordered: "no" },
+  { key: "ordered", label: "발주 확정", note: "발주가 확정된 접수", quoted: "", ordered: "yes" },
+] as const;
+export type StageKey = (typeof STAGES)[number]["key"];
+
+/** 발주 대기가 이 날수 이상이면 다시 연락할 접수로 강조한다. 발송일을 따로 저장하지 않아 접수일부터 센다. */
+export const LONG_WAIT_DAYS = 7;
+
+/** 발주 대기 중인 접수가 접수일부터 며칠 지났는지. 발주 대기가 아니면 null */
+export function waitingDays(r: ReceiptRecord, today: string): number | null {
+  if (!r.is_quoted || r.is_ordered) return null;
+  const days = Math.round((Date.parse(today) - Date.parse(r.receipt_date)) / 86_400_000);
+  return Number.isFinite(days) ? Math.max(0, days) : null;
+}
+
+export type StageCounts = Record<StageKey, number> & { longWait: number };
+
+/** 발송·발주를 뺀 나머지 조건으로 거른 뒤 단계마다 센다. 단계 버튼을 눌러도 다른 단계의 건수가 보인다. */
+export function stageCounts(records: ReceiptRecord[], filters: Filters, today: string): StageCounts {
+  const base = filterReceipts(records, { ...filters, quoted: undefined, ordered: undefined });
+  const counts: StageCounts = { toQuote: 0, toOrder: 0, ordered: 0, longWait: 0 };
+  for (const r of base) {
+    if (r.is_ordered) counts.ordered += 1;
+    else if (r.is_quoted) {
+      counts.toOrder += 1;
+      if ((waitingDays(r, today) ?? 0) >= LONG_WAIT_DAYS) counts.longWait += 1;
+    } else counts.toQuote += 1;
+  }
+  return counts;
+}
+
+export type FilterOptions =Record<"products" | "specs" | "payments" | "contacts" | "regions", string[]>;
 
 /** 고르는 칸에 보여 줄 값. 이력에 실제로 있는 것만 담는다. */
 export function filterOptions(records: ReceiptRecord[]): FilterOptions {

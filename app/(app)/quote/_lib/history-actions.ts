@@ -55,6 +55,23 @@ export async function changeProgressAction(
   return changed ? { ok: true } : { ok: false, message: "그 사이에 상태가 바뀌었습니다. 지금 상태를 확인하세요." };
 }
 
+/** 견적서를 내보낸 뒤, 그 견적서에 담긴 접수를 한꺼번에 '견적 발송'으로 기록한다. 이미 발송한 접수는 그대로 둔다. */
+export async function markQuotedAction(ids: number[]): Promise<{ ok: true } | { ok: false; message: string }> {
+  await requireAllowedUser();
+
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > 50 || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
+    return { ok: false, message: "바꿀 수 없는 요청입니다." };
+  }
+  try {
+    for (const id of new Set(ids)) await changeProgress(id, "sent");
+  } catch {
+    refresh();
+    return { ok: false, message: "일부 접수를 기록하지 못했습니다. 진행 상태를 확인하세요." };
+  }
+  refresh();
+  return { ok: true };
+}
+
 export type ImportState =
   | { status: "idle" }
   | { status: "error"; message: string }

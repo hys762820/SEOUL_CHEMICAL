@@ -4,7 +4,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { SOURCE_LABEL, readFilters, type FilterOptions, type Filters } from "../_lib/history";
+import { LONG_WAIT_DAYS, SOURCE_LABEL, STAGES, readFilters, type FilterOptions, type Filters, type StageCounts } from "../_lib/history";
 
 const controlClass =
   "h-8 min-w-0 rounded-md border px-2 text-[12.5px] focus-visible:outline-3 focus-visible:outline-brand-sky";
@@ -13,7 +13,7 @@ const stateClass = (active: boolean) => (active ? "border-brand-navy bg-brand-sk
 
 const queryOf = (values: Filters) => new URLSearchParams(readFilters(values) as Record<string, string>).toString();
 
-export function HistoryFilters({ filters, options }: { filters: Filters; options: FilterOptions }) {
+export function HistoryFilters({ filters, options, counts }: { filters: Filters; options: FilterOptions; counts: StageCounts }) {
   const router = useRouter();
   const [values, setValues] = useState(filters);
   /** 좁은 화면에서는 고르는 칸을 접어 둔다. */
@@ -80,6 +80,13 @@ export function HistoryFilters({ filters, options }: { filters: Filters; options
     />
   );
 
+  /** 단계 버튼은 발송·발주 칸을 함께 맞춘다. 이미 그 단계면 두 칸을 비운다. */
+  function pickStage(stage: (typeof STAGES)[number], active: boolean) {
+    const next = { ...values, quoted: active ? "" : stage.quoted, ordered: active ? "" : stage.ordered };
+    setValues(next);
+    search(next);
+  }
+
   const chosen = Object.keys(readFilters(values)).filter((key) => !["q", "from", "to"].includes(key)).length;
 
   return (
@@ -92,6 +99,29 @@ export function HistoryFilters({ filters, options }: { filters: Filters; options
         search(values);
       }}
     >
+      <div role="group" aria-label="진행 단계" className="mb-2 flex flex-wrap gap-2">
+        {STAGES.map((stage) => {
+          const active = (values.quoted ?? "") === stage.quoted && (values.ordered ?? "") === stage.ordered;
+          return (
+            <button
+              key={stage.key}
+              type="button"
+              aria-pressed={active}
+              title={active ? "다시 누르면 모든 단계를 봅니다" : stage.note}
+              className={`${controlClass} flex flex-[1_1_96px] cursor-pointer items-center justify-center gap-1.5 px-3 font-semibold whitespace-nowrap ${stateClass(active)}`}
+              onClick={() => pickStage(stage, active)}
+            >
+              {stage.label}
+              <span className="tabular-nums">{counts[stage.key].toLocaleString("ko-KR")}</span>
+              {stage.key === "toOrder" && counts.longWait > 0 && (
+                <span className="rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-[11px] leading-[16px] font-bold text-[#7a5200]">
+                  {LONG_WAIT_DAYS}일+ {counts.longWait.toLocaleString("ko-KR")}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="search"
