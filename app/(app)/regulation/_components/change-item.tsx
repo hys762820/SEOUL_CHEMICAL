@@ -1,30 +1,88 @@
 "use client";
 
-// 바뀐 내역 한 줄(왼쪽부터 구분 · 이름 · 무엇이 바뀌었나 · 해당 여부 · 날짜). 누르면 아래로 자세히 보기를 펼친다(새 주소 없음).
+// 바뀐 내역 한 줄(왼쪽부터 구분 · 이름(법령은 아래 관련 품목 태그) · 무엇이 바뀌었나 · 해당 여부 · 날짜). 누르면 아래로 자세히 보기를 펼친다(새 주소 없음).
 // 자세히 보기의 원문 글·링크는 처음 펼칠 때 서버 동작(loadChangeDetail)으로 받는다. 키는 브라우저로 오지 않는다.
 // 우리가 요약하지 않는다: 저장된 전·후 값과 공식 자료의 글을 짧게 보여주고 원문 링크를 준다.
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
-import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText, relatedItemsText } from "../_lib/change-words";
+import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
 import type { LawItems } from "../_lib/change-words";
 import { loadChangeDetail } from "../_lib/detail-actions";
 import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
-import { LIST_COLS_MD, LIST_GAP, seoulDateTime } from "./view";
+import { LIST_COLS_MD, LIST_GAP, seoulDateTime, viewHref } from "./view";
+import type { ViewState } from "./view";
+
+const RELATED_MAX = 3; // 관련 품목 태그는 3개까지, 넘으면 "+N"
+
+/**
+ * 법령 줄의 관련 품목 태그: 작은 글자 "관련 품목" + 품목마다 태그(옅은 하늘색 바탕 + 진한 남색 글씨, 덜 둥근 네모, ✕ 없음).
+ * 태그를 누르면 그 품목 거르기(?item=번호, 다른 조건 유지). "+N"을 누르면 자세히 보기를 펼친다(관련 품목 전부와 이유).
+ * "모든 품목"도 태그 하나(누를 품목이 없어 링크 아님). 한 줄에 들어가면 한 줄, 넘치면 줄바꿈.
+ */
+function RelatedTags({ related, view, onMore }: { related: LawItems | null | undefined; view: ViewState; onMore: () => void }) {
+  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12px] leading-snug font-semibold text-brand-navy";
+  const stop = (e: React.MouseEvent) => e.stopPropagation(); // 줄 펼치기와 따로
+  let body: React.ReactNode;
+  if (!related || (!related.all && related.items.length === 0)) body = <span className="text-[11.5px] text-faint">없음</span>;
+  else if (related.all) body = <span className={tag}>모든 품목</span>;
+  else {
+    const rest = related.items.length - RELATED_MAX;
+    body = (
+      <>
+        {related.items.slice(0, RELATED_MAX).map((i) => (
+          <Link
+            key={i.no}
+            href={viewHref(view, { item: i.no })}
+            onClick={stop}
+            title={`${i.no}. ${i.nameKo} 품목으로 거르기`}
+            className={`${tag} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky ${
+              view.item === i.no ? "ring-1 ring-brand-navy" : ""
+            }`}
+          >
+            {i.no}. {i.nameKo}
+          </Link>
+        ))}
+        {rest > 0 && (
+          <button
+            type="button"
+            onClick={(e) => {
+              stop(e);
+              onMore();
+            }}
+            aria-label={`관련 품목 ${rest}개 더 보기(자세히 보기 펼치기)`}
+            className={`${tag} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`}
+          >
+            +{rest}
+          </button>
+        )}
+      </>
+    );
+  }
+  return (
+    <span className="mt-0.5 flex flex-wrap items-center gap-1">
+      <span className="mr-0.5 text-[10.5px] text-faint">관련 품목</span>
+      {body}
+    </span>
+  );
+}
 
 export function ChangeItem({
   c,
   alertsOff,
   today,
   related,
+  view,
 }: {
   c: ChangeRow;
   alertsOff: boolean;
   today: string;
   related?: LawItems | null; // 법령 줄: 관련 품목(law-items.ts). 규제 줄은 undefined
+  view: ViewState; // 관련 품목 태그 주소(?item=번호, 다른 조건 유지)
 }) {
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<ChangeDetail | null>(null);
@@ -57,11 +115,10 @@ export function ChangeItem({
 
   return (
     <li className="py-1.5">
-      <button
-        type="button"
+      {/* 줄 어디를 눌러도 펼친다(마우스). 키보드는 이름 단추(aria-expanded)로. 관련 품목 태그는 링크라서 줄을 button으로 감싸지 않는다 */}
+      <div
         onClick={toggle}
-        aria-expanded={open}
-        className={`grid w-full grid-cols-[52px_1fr_auto] items-start gap-y-0.5 rounded-md py-1 text-left text-[13.5px] hover:bg-canvas md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
+        className={`grid w-full cursor-pointer grid-cols-[52px_1fr_auto] items-start gap-y-0.5 rounded-md py-1 text-left text-[13.5px] hover:bg-canvas md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
       >
         {/* 1) 구분 */}
         <span className="row-span-2 md:row-span-1">
@@ -74,9 +131,14 @@ export function ChangeItem({
           </span>
           {!isLaw && <span className="block text-[10.5px] leading-tight text-faint">{SOURCE_INFO[c.source].short}</span>}
         </span>
-        {/* 2) 대상 법령·품목 (법령 줄은 아래 작은 글씨로 관련 품목) */}
+        {/* 2) 대상 법령·품목 (법령 줄은 아래에 관련 품목 태그) */}
         <span className="min-w-0">
-          <span className="line-clamp-1 font-bold text-ink md:line-clamp-2" title={name}>
+          <button
+            type="button"
+            aria-expanded={open}
+            title={name}
+            className="line-clamp-1 text-left font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky md:line-clamp-2"
+          >
             <span className="mr-1 inline-block text-faint transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }}>
               ›
             </span>
@@ -89,8 +151,8 @@ export function ChangeItem({
                 알림 꺼짐
               </span>
             )}
-          </span>
-          {isLaw && <span className="line-clamp-2 block text-[11px] leading-snug font-normal text-muted">{relatedItemsText(related)}</span>}
+          </button>
+          {isLaw && <RelatedTags related={related} view={view} onMore={() => !open && toggle()} />}
         </span>
         {/* 4) 해당 여부: 좁은 화면에서는 이름 줄 오른쪽 */}
         <span className="justify-self-end md:order-4 md:justify-self-start">
@@ -118,10 +180,10 @@ export function ChangeItem({
             <span className="block">-</span>
           )}
         </span>
-      </button>
+      </div>
 
       {open && (
-        <div className="mt-1 mb-2 ml-1 rounded-lg border border-line-soft bg-canvas px-3 py-2.5 text-[12.5px] text-ink md:ml-[86px]">
+        <div className="mt-1 mb-2 ml-1 rounded-lg border border-line-soft bg-canvas px-3 py-2.5 text-[12.5px] text-ink md:ml-[78px]">
           <p className="mb-1.5 text-[11.5px] text-faint tabular-nums">
             {loaded ? "공식 개정 이력에서 불러온 줄" : `감지 ${seoulDateTime(c.detectedAt)}`}
           </p>

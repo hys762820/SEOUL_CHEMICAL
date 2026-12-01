@@ -1,7 +1,7 @@
 "use client";
 
 // 바뀐 내역 표 머리줄의 칸 이름 단추. 누르면(키보드 Enter·Space 포함) 작은 선택 상자가 열리고, 고르면 그 주소로 간다(Link).
-// Esc 또는 바깥을 누르면 닫힌다. 걸려 있으면 칸 이름을 굵게 + 고른 값을 함께 보인다. 새 패키지 없음.
+// Esc 또는 바깥을 누르면 닫힌다. 걸려 있으면 칸 이름을 굵게(고른 값은 표 위 조건 칩에 보인다). 새 패키지 없음.
 // 고를 값과 주소는 서버(changes-tab.tsx)가 만들어 넘긴다.
 
 import Link from "next/link";
@@ -54,12 +54,13 @@ export function HeaderMenu({
         aria-controls={id}
         aria-label={`${label} 거르기${current ? ` (지금: ${current})` : ""}`}
         onClick={() => setOpen((v) => !v)}
-        className={`inline-flex items-center gap-0.5 rounded px-0.5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
+        title={current ? `${label}: ${current}` : undefined}
+        className={`inline-flex items-center gap-0.5 rounded px-0.5 whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
           current ? "font-extrabold text-brand-navy" : ""
         }`}
       >
         {label}
-        {current && <span className="ml-0.5 font-bold">={current}</span>}
+        {/* 고른 값은 표 위 조건 칩에 보인다(좁은 칸에서 줄이 깨지지 않게 여기서는 굵게만) */}
         <span aria-hidden className="text-[10px]">
           ▾
         </span>

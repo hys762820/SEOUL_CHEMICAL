@@ -43,6 +43,8 @@ export type LastRun = {
   startedAt: string;
   success: boolean;
   failedSources: string[]; // 예: ["세관장확인", "C"]
+  /** 실패한 출처마다 오류 줄 앞에서 읽은 열쇠(세관장확인·HS 점검은 HS 10자리, A·B·C는 CAS). 화면 "확인 상태"에서 품목 이름으로 바꾼다. 오류 원문은 담지 않는다. */
+  failures: { source: string; keys: string[] }[];
   newHsFileModified: string | null; // 매일 실행이 찾은 "새 HS부호 파일" 수정일 (세관장확인 note에서 읽음)
   hsApiMissing: string[]; // 매일 HS 점검(UNI-PASS)이 찾은 없는 번호 "코드(번호. 품명)" (regulation-hs note에서 읽음)
 };
@@ -50,7 +52,6 @@ export type LastRun = {
 export type Summary = {
   changedRegulations: number; // detected_at 최근 7일인 customs/A/B/C (알림 꺼진 품목 뺌, reviewed·불러온 이력 상관없음)
   changedLaws: number; // detected_at 최근 7일인 law (불러온 이력 포함)
-  failedSources: number; // 가장 최근 실행에서 실패한 출처 수
 };
 
 export type ChangesPage = {
@@ -87,12 +88,25 @@ const CHANGE_COLUMNS =
 /** 바뀐 내역 한 페이지 줄 수. */
 export const PAGE_SIZE = 20;
 
-/** 기간의 시작 시각(서울 그날 00:00, ISO). 최근 n일 = 오늘 포함 n일. 전체면 null. */
-export function periodStart(period: Period, today: string): string | null {
-  if (period === "all") return null;
+/** 기간의 시작 시각(서울 그날 00:00, ISO). 최근 n일 = 오늘 포함 n일. */
+export function periodStart(days: number, today: string): string {
   const d = new Date(`${today}T00:00:00+09:00`);
-  d.setUTCDate(d.getUTCDate() - (period - 1));
+  d.setUTCDate(d.getUTCDate() - (days - 1));
   return d.toISOString();
+}
+
+/** 기간 → detected_at 범위(ISO). since 이상, until 미만. 없는 쪽은 null(전체 기간이면 둘 다 null). 날짜는 서울 날짜. */
+export type PeriodRange = { since: string | null; until: string | null };
+export function periodRange(p: { period: Period; from: string | null; to: string | null }, today: string): PeriodRange {
+  if (p.period === "all") return { since: null, until: null };
+  if (p.period !== "range") return { since: periodStart(p.period, today), until: null };
+  let until: string | null = null;
+  if (p.to) {
+    const d = new Date(`${p.to}T00:00:00+09:00`);
+    d.setUTCDate(d.getUTCDate() + 1); // 종료일 그날까지 포함
+    until = d.toISOString();
+  }
+  return { since: p.from ? new Date(`${p.from}T00:00:00+09:00`).toISOString() : null, until };
 }
 
 /**
@@ -116,7 +130,7 @@ function quoteIn(v: string): string {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- supabase 질의 빌더 타입이 길어 여기서만 any
-function applyListFilter<Q extends { in: any; eq: any; gte: any; or: any }>(q: Q, f: ListQuery, since: string | null): Q {
+function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: any }>(q: Q, f: ListQuery, range: PeriodRange): Q {
   let out = q;
   if (f.kind === "regulation") out = out.in("source", REGULATION_SOURCES);
   if (f.kind === "law") out = out.eq("source", "law");
@@ -129,7 +143,8 @@ function applyListFilter<Q extends { in: any; eq: any; gte: any; or: any }>(q: Q
     const lawPart = f.itemLawNames.length ? `,and(source.eq.law,name_ko.in.(${f.itemLawNames.map(quoteIn).join(",")}))` : "";
     out = out.or(`item_no.eq.${f.item}${lawPart}`);
   }
-  if (since) out = out.gte("detected_at", since);
+  if (range.since) out = out.gte("detected_at", range.since);
+  if (range.until) out = out.lt("detected_at", range.until);
   return out;
 }
 
@@ -167,17 +182,16 @@ function seoulDayOf(iso: string): string {
  */
 export async function loadChangesPage(
   db: SupabaseClient,
-  opts: { query: ListQuery; period: Period; page: number; today: string; pageSize?: number },
+  opts: { query: ListQuery; range: PeriodRange; page: number; pageSize?: number },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
-  const since = periodStart(opts.period, opts.today);
   const index: { id: number; detectedAt: string; applies: Applies }[] = [];
   const BATCH = 1000;
   for (let from = 0; ; from += BATCH) {
     const { data, error } = await applyListFilter(
       db.from("regulation_changes").select("id, detected_at, applies"),
       opts.query,
-      since,
+      opts.range,
     )
       .order("id")
       .range(from, from + BATCH - 1);
@@ -244,35 +258,44 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   // 한 번 실행하면 같은 시작 시각으로 두 줄이 남는다. 가장 최근 시각의 줄만 본다.
   const latest = String(data[0].started_at);
   const rows = data.filter((r) => String(r.started_at) === latest);
-  const failed = new Set<string>();
+  // 출처 → 열쇠(HS 10자리 또는 CAS). 오류 줄 앞부분만 읽는다(run-check.ts recordRuns: "HS10: 오류", "A CAS: 오류").
+  const failed = new Map<string, Set<string>>();
+  const add = (source: string, key?: string) => {
+    const keys = failed.get(source) ?? new Set<string>();
+    if (key) keys.add(key);
+    failed.set(source, keys);
+  };
   for (const r of rows) {
     if (r.success) continue;
-    if (r.source === "regulation-customs") {
-      failed.add("세관장확인");
+    const lines = String(r.error ?? "").split("\n");
+    if (r.source === "regulation-customs" || r.source === "regulation-hs") {
+      const label = r.source === "regulation-customs" ? "세관장확인" : "HS 점검(관세청 UNI-PASS)";
+      add(label);
+      for (const line of lines) add(label, line.match(/^(\d{10}):/)?.[1]);
       continue;
     }
     if (r.source === "regulation-law") {
-      failed.add("법령(국가법령정보)");
-      continue;
-    }
-    if (r.source === "regulation-hs") {
-      failed.add("HS 점검(관세청 UNI-PASS)");
+      add("법령(국가법령정보)");
       continue;
     }
     // A·B·C 실행의 오류 내용은 "A 7722-64-7: ..." 처럼 출처로 시작한다. 없으면(DB 오류 등) "A·B·C"로 본다.
-    const sources = String(r.error ?? "")
-      .split("\n")
-      .map((line) => line.match(/^([ABC]) /)?.[1])
-      .filter((s): s is string => Boolean(s));
-    if (sources.length === 0) failed.add("A·B·C");
-    for (const s of sources) failed.add(s);
+    const hits = lines.map((line) => line.match(/^([ABC]) (\d{2,7}-\d{2}-\d)?/)).filter((m): m is RegExpMatchArray => m != null);
+    if (hits.length === 0) add("A·B·C");
+    for (const m of hits) add(m[1], m[2]);
   }
   // run-check.ts가 세관장확인 note에 "새 HS부호 파일(수정일 YYYY-MM-DD)"을 남긴다.
   const customsNote = String(rows.find((r) => r.source === "regulation-customs")?.note ?? "");
   const newHsFileModified = customsNote.match(/새 HS부호 파일\(수정일 (\d{4}-\d{2}-\d{2})\)/)?.[1] ?? null;
   const hsNote = String(rows.find((r) => r.source === "regulation-hs")?.note ?? "");
   const hsApiMissing = (hsNote.match(/없는 번호: (.+)$/)?.[1] ?? "").split(", ").filter(Boolean);
-  return { startedAt: latest, success: rows.every((r) => r.success), failedSources: [...failed], newHsFileModified, hsApiMissing };
+  return {
+    startedAt: latest,
+    success: rows.every((r) => r.success),
+    failedSources: [...failed.keys()],
+    failures: [...failed].map(([source, keys]) => ({ source, keys: [...keys] })),
+    newHsFileModified,
+    hsApiMissing,
+  };
 }
 
 /** 요약 카드 기간: 최근 7일(오늘 포함, 서울 날짜). */
@@ -283,13 +306,8 @@ export const SUMMARY_DAYS = 7;
  * 불러온 개정 이력 줄도 똑같이 센다(그 줄의 detected_at은 공포·발령일이라 "그 기간에 바뀐 것"과 같은 뜻).
  * 알림 꺼진 품목은 바뀐 규제에서 뺀다(목록에는 보인다). 법령은 품목 알림 규칙과 상관없다.
  */
-export async function loadSummary(
-  db: SupabaseClient,
-  lastRun: LastRun | null,
-  alertsOff: Set<number>,
-  today: string,
-): Promise<Summary> {
-  const since = periodStart(SUMMARY_DAYS, today)!;
+export async function loadSummary(db: SupabaseClient, alertsOff: Set<number>, today: string): Promise<Summary> {
+  const since = periodStart(SUMMARY_DAYS, today);
   const base = () =>
     db
       .from("regulation_changes")
@@ -304,7 +322,6 @@ export async function loadSummary(
   return {
     changedRegulations: r.count ?? 0,
     changedLaws: l.count ?? 0,
-    failedSources: lastRun?.failedSources.length ?? 0,
   };
 }
 
