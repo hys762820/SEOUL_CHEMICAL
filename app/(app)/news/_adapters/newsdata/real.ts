@@ -1,5 +1,5 @@
 // 이 파일은 NewsData.io(해외 뉴스)의 "실제 구현" 역할을 한다.
-// NewsData.io 최신 뉴스 API에 영어 기사만, 제목·본문 검색(q)으로 요청을 보낸다.
+// NewsData.io 최신 뉴스 API에 영어 기사(중국 원문 뉴스는 중국어 기사)를, 제목·본문 검색(q) 또는 제목 검색(qInTitle)으로 요청한다.
 // 무료 요금제는 최근 48시간 기사만, 한 번에 10건까지 준다. 다음 쪽은 nextPage 로 받는다.
 // 키는 서버에서만 읽으며 화면(브라우저)으로 보내지 않는다.
 
@@ -10,8 +10,14 @@ const ENDPOINT = "https://newsdata.io/api/1/latest";
 export function createRealNewsData(apiKey: string): NewsDataAdapter {
   return {
     mode: "real",
-    async search(query, page) {
-      const params = new URLSearchParams({ apikey: apiKey, q: query, language: "en", removeduplicate: "1" });
+    async search(query, page, options) {
+      // 제목에서만 찾으면(qInTitle) 본문에 지나가듯 나온 기사(예: 반도체 수출 통제)가 덜 섞인다
+      const params = new URLSearchParams({
+        apikey: apiKey,
+        [options?.inTitle ? "qInTitle" : "q"]: query,
+        language: options?.language ?? "en",
+        removeduplicate: "1",
+      });
       if (page) params.set("page", page);
 
       const res = await fetch(`${ENDPOINT}?${params}`, {

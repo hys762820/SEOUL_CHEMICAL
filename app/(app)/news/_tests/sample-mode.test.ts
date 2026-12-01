@@ -10,7 +10,7 @@ import { getNaverNewsAdapter } from "../_adapters/naver-news";
 import { getNewsChat } from "../_adapters/news-chat";
 import { getNewsDataAdapter } from "../_adapters/newsdata";
 import { getTitleTranslator } from "../_adapters/translator";
-import { fetchDomestic, fetchKotra, fetchOverseas, fetchOverseasTrade } from "../_lib/collect";
+import { fetchChineseNews, fetchDomestic, fetchKotra, fetchOverseas, fetchOverseasTrade } from "../_lib/collect";
 import { DEFAULT_RULES } from "../_lib/rules";
 
 const KEYS = ["DATA_GO_KR_KEY", "NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET", "NEWSDATA_API_KEY", "ANTHROPIC_API_KEY"];
@@ -43,6 +43,8 @@ describe("API 키가 없을 때 (샘플 모드)", () => {
     const trade = await fetchOverseasTrade(getNewsDataAdapter(), (m) => warnings.push(m), DEFAULT_RULES);
     expect(products.length).toBeGreaterThan(0);
     expect(trade.length).toBeGreaterThan(0);
+    const chinese = await fetchChineseNews(getNewsDataAdapter(), (m) => warnings.push(m), DEFAULT_RULES);
+    expect(chinese.map((a) => a.product)).toContain("요소"); // 중국 원문 뉴스 샘플
     expect(warnings).toEqual([]);
     const ko = await getTitleTranslator().translate(products.map((a) => a.title));
     expect(ko.length).toBe(products.length);

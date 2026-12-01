@@ -49,7 +49,7 @@ export const PRODUCTS: Product[] = [
     // "요소"만 찾으면 "위험 요소" 같은 기사가 섞여 화학 원료로서의 요소만 고른다.
     koQueries: ["요소수", "요소 비료", "요소 수입"],
     // "요소"만으로는 "리스크 요소" 같은 다른 뜻이 섞이므로, 원료로서의 요소가 분명한 말만 쓴다.
-    // 중요도(긴급·주의)와 꼭 볼 소식, KOTRA 품목 검색도 이 말들로 본다.
+    // 중요도(긴급·주의)와 주요 소식, KOTRA 품목 검색도 이 말들로 본다.
     koTitleWords: [
       "요소수", "요소 비료", "요소비료", "요소 가격", "요소값", "요소 수입", "요소수입", "요소 수출", "요소수출",
       "요소 수급", "요소 공급", "요소 생산", "요소 공장", "요소 재고", "요소 비축", "요소 대란", "요소 시장",
@@ -284,11 +284,6 @@ export function productKoName(name: string): string {
   return PRODUCTS.find((p) => p.en === name || p.ko === name)?.ko ?? OLD_NAMES[name] ?? name;
 }
 
-/**
- * 해외 뉴스 한 품목에서 최대 몇 쪽(쪽당 10건)까지 받을지.
- * NewsData 무료는 하루 200회라, 품목 26종 × 1쪽 = 수집 한 번에 26회로 둔다.
- */
-export const OVERSEAS_MAX_PAGES = 1;
 
 // ───────── 해외 뉴스 (NewsData.io, 영어) ─────────
 
@@ -317,6 +312,8 @@ export const NON_NEWS_SOURCES = [
   "daily political", "wkrb13", "the cerbat gem", "transcript daily", "the enterprise leader", "stock observer",
   // 기업이 돈을 내고 올리는 보도자료(광고성 글) 사이트
   "ein presswire", "press-release", "press release", "prnewswire", "globenewswire", "businesswire",
+  // 쇼핑·생활 정보 사이트 (중국 원문 뉴스에 "세차는 얼마나 자주?" 같은 글이 섞여서)
+  "smzdm", "什么值得买",
 ];
 
 /** 제목이 이 모양이면 뉴스가 아니다. (정규식, 대소문자 무시) */
@@ -357,32 +354,151 @@ export const OVERSEAS_CONSUMER_WORDS = [
  * 해외 무역 이슈 주제 하나 (해외 뉴스 NewsData 에서 주제로 찾는다).
  * - label: 화면에 보이는 이름이자 DB 에 저장하는 주제 이름
  * - query: NewsData 검색어 (100자 이하)
+ * - inTitle: true 면 제목에서만 찾는다 (qInTitle). 본문에 지나가듯 나온 기사가 덜 섞인다
  * - titleWords: 제목에 이 중 하나가 있어야 남긴다 (영어 낱말 앞부분이 맞으면 됨)
+ * - titleAlso: (있으면) 제목에 이 중 하나도 함께 있어야 남긴다 (예: export + ban)
+ * - titleExclude: (있으면) 제목에 이 말이 있으면 뺀다 (사건·사고 기사 등)
  * - needChemical: true 면 제목이나 요약에 화학·비료 관련 말(TRADE_CHEMICAL_WORDS 와 품목 영어 이름)이 있어야 남긴다
- *                 (수출 통제·반덤핑 기사는 반도체·철강이 대부분이라 화학 쪽만 고르기 위해서)
+ * - pages: 한 번 수집할 때 받는 쪽 수 (한 쪽 10건, 쪽마다 NewsData 하루 사용량 1회)
+ *
+ * 2026-12-01 검색어를 화학·비료로 좁혔고, 품목 기사가 드문 가성소다·소다회·염화칼슘은 업계 말(클로르알칼리, 제설제)로 넓은 주제를 더했다.
+ * 예전처럼 넓게 찾으면("export controls" 등) 첫 10건이
+ * 반도체(엔비디아) 기사로 채워져 화학 기사가 하나도 남지 않았다.
  */
-export type TradeTopic = { label: string; query: string; titleWords: string[]; needChemical: boolean };
+export type TradeTopic = {
+  label: string;
+  query: string;
+  inTitle?: boolean;
+  titleWords: string[];
+  titleAlso?: string[];
+  titleExclude?: string[];
+  needChemical: boolean;
+  pages?: number;
+};
 
 export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
   {
     label: "수출 통제",
-    query: '"export ban" OR "export restriction" OR "export curbs" OR "export controls"',
-    titleWords: ["export ban", "export restriction", "export curb", "export control", "export quota", "halts export", "suspends export", "bans export", "curbs export", "restricts export"],
+    query: "(export OR exports) AND (fertilizer OR urea OR chemical OR chemicals OR phosphate)",
+    inTitle: true,
+    titleWords: ["export"],
+    titleAlso: ["ban", "curb", "restrict", "control", "quota", "halt", "suspend", "limit", "license", "inspection"],
     needChemical: true,
   },
   {
     label: "반덤핑·관세",
-    query: '"anti-dumping" OR countervailing OR "safeguard duty" OR "import duty"',
-    titleWords: ["anti-dumping", "antidumping", "countervailing", "safeguard", "import duty", "import duties", "tariff"],
+    query: "(anti-dumping OR antidumping OR duty OR duties OR tariff) AND (chemical OR PVC OR fertilizer)",
+    inTitle: true,
+    titleWords: ["anti-dumping", "antidumping", "countervailing", "safeguard", "duty", "duties", "tariff"],
     needChemical: true,
   },
   {
     label: "해상 물류",
-    query: '"freight rates" OR "container rates" OR "shipping rates" OR "Red Sea shipping"',
-    titleWords: ["freight", "container", "shipping", "red sea", "suez", "panama canal", "scfi", "drewry", "port strike"],
+    query: '"freight rates" OR "container rates" OR "shipping rates" OR Drewry OR SCFI OR "Suez Canal"',
+    inTitle: true,
+    titleWords: ["freight", "container", "shipping", "suez", "panama canal", "scfi", "drewry", "port strike"],
+    titleExclude: ["quiz", "which other", "trivia", "resort"], // 상식 퀴즈·관광 기사
     needChemical: false,
   },
+  {
+    label: "비료·원료 시장",
+    query: "fertilizer OR fertiliser OR urea OR potash OR ammonia",
+    inTitle: true,
+    titleWords: ["fertilizer", "fertiliser", "urea", "potash", "ammonia"],
+    // 비료·원료 소식만: 생산·가격·수출입·공장·투자 같은 업계 말이 함께 있어야 한다
+    titleAlso: [
+      "price", "market", "export", "import", "supply", "shortage", "demand", "production", "output", "producer",
+      "plant", "capacity", "tonne", "tons", "tender", "trade", "industry", "facility", "acquire", "invest", "financing",
+      "subsidy", "manufactur", "factory", "sales",
+    ],
+    titleExclude: ["arrest", "police", "drug", "stocks to", "stock to"],
+    needChemical: false,
+    // 48시간에 70건 넘게 나오는 주제라(2026-12-01 확인: 76건) 쪽을 늘려 놓치지 않게 한다
+    pages: 5,
+  },
+  {
+    // 가성소다·소다회는 영어 일반 뉴스에 품목 이름으로는 거의 안 나와서, 업계(클로르알칼리) 말로 넓혀 찾는다
+    label: "알칼리·염소 시장",
+    query: '"caustic soda" OR "soda ash" OR "chlor-alkali" OR chloralkali OR chlorine OR alkali',
+    inTitle: true,
+    titleWords: ["caustic soda", "soda ash", "chlor-alkali", "chloralkali", "chlorine", "alkali"],
+    titleAlso: [
+      "price", "market", "export", "import", "supply", "shortage", "demand", "production", "output", "producer",
+      "plant", "capacity", "tonne", "tons", "trade", "industry", "facility", "acquire", "invest", "expansion",
+      "manufactur", "factory", "sales", "tariff", "duty",
+    ],
+    titleExclude: ["pool", "stocks to", "stock to", "drinking water", "recipe"],
+    needChemical: false,
+    pages: 2,
+  },
+  {
+    // 염화칼슘·제설용 소금: 겨울철 제설제 수급·가격 소식
+    label: "제설제 시장",
+    query: '"road salt" OR "rock salt" OR deicing OR "de-icing" OR deicer OR "calcium chloride"',
+    inTitle: true,
+    titleWords: ["road salt", "rock salt", "deicing", "de-icing", "deicer", "calcium chloride", "salt"],
+    titleAlso: [
+      "shortage", "supply", "supplies", "price", "stock", "stockpile", "demand", "order", "contract", "tender",
+      "budget", "import", "export", "cost", "plant", "production", "market", "inventory", "runs out", "running low",
+    ],
+    titleExclude: ["recipe", "diy", "quiz", "lamp", "bath", "pool", "skin"],
+    needChemical: false,
+    pages: 2,
+  },
 ];
+
+// ───────── 중국 원문 뉴스 (NewsData 중국어 기사) ─────────
+
+/** 중국 원문 뉴스로 저장할 때 붙이는 주제 이름. 이 주제의 기사는 "중국 원문 뉴스" 탭에만 보인다. */
+export const ZH_TOPIC = "중국 원문";
+
+/**
+ * 중국 원문 뉴스 검색어 (NewsData 중국어 제목 검색, 100자 이하). 묶음마다 2쪽까지 받는다.
+ * 2026-12-01 시험: AI 검색은 1년 전 기사가 대부분이었고, 이 방법은 어제·오늘 기사가 나왔다.
+ */
+export const ZH_QUERIES = [
+  "尿素 OR 化肥 OR 钾肥 OR 磷肥 OR 复合肥 OR 磷酸二铵 OR 磷酸一铵 OR 硫酸铵 OR 氯化铵",
+  "烧碱 OR 液碱 OR 纯碱 OR 氯碱 OR 氯化钙 OR 磷酸 OR 氯化镁 OR 甘油 OR 融雪剂",
+  // 품목 이름은 없어도 품목과 이어진 업계 소식 (예: 湖北宜化 磷石膏制硫酸 项目). ZH_INDUSTRY_TERMS 규칙으로 거른다
+  "合成氨 OR 磷化工 OR 盐化工 OR 无机盐 OR 硫酸 OR 磷矿 OR 钾盐 OR 氯碱化工",
+];
+
+/** 업계 소식 묶음: 제목에 이 말이 있고, ZH_INDUSTRY_CONTEXT 중 하나도 함께 있어야 남긴다 (품목 없이 "전체"에만 보임) */
+export const ZH_INDUSTRY_TERMS = ["合成氨", "磷化工", "盐化工", "无机盐", "硫酸", "磷矿", "钾盐", "磷石膏"];
+
+/** 업계 소식에 함께 있어야 하는 말: 가격·수출입·생산·설비·투자 */
+export const ZH_INDUSTRY_CONTEXT = [
+  "价格", "报价", "涨", "跌", "出口", "进口", "产能", "产量", "装置", "停产", "检修", "投产", "项目", "投建",
+  "扩产", "供应", "需求", "市场", "库存", "关税", "反倾销", "配额",
+];
+
+/**
+ * 회사 품목의 중국어 이름 (제목에 이 말이 정확히 있어야 그 품목 기사로 본다).
+ * 위에서부터 먼저 맞는 품목으로 정한다 (예: "磷酸二铵"은 인산이 아니라 DAP).
+ */
+export const ZH_PRODUCT_TERMS: [string, string[]][] = [
+  ["DAP", ["磷酸二铵"]],
+  ["MAP", ["磷酸一铵"]],
+  ["요소", ["尿素"]],
+  ["가성소다", ["烧碱", "液碱", "片碱", "氢氧化钠", "氯碱"]],
+  ["소다회", ["纯碱"]],
+  ["염화칼슘", ["氯化钙"]],
+  ["염화마그네슘", ["氯化镁"]],
+  ["황산암모늄", ["硫酸铵"]],
+  ["염화암모늄", ["氯化铵"]],
+  ["글리세린", ["甘油"]],
+  ["제설용 소금", ["融雪剂"]],
+  ["인산", ["磷酸"]],
+];
+
+/** 품목은 아니지만 남기는 비료 일반 기사 (품목 없이 "전체"에만 보인다) */
+export const ZH_GENERAL_TERMS = ["化肥", "钾肥", "磷肥", "复合肥"];
+
+/** 품목 이름과 글자가 겹치지만 다른 것 (제목에서 먼저 지우고 본다). 예: 磷酸铁锂(리튬인산철) 배터리 */
+export const ZH_LOOKALIKE_WORDS = ["磷酸铁锂", "磷酸铁", "磷酸锰铁锂"];
+
+/** 제목에 있으면 빼는 말 (건강·생활 기사, 주식 시세 기사 등) */
+export const ZH_EXCLUDE_WORDS = ["减肥", "減肥", "肥胖", "护肤", "洗面奶", "早餐"];
 
 /**
  * 해상 물류 기사 중 남길 것: 제목에 화학·비료 말이 있거나, 이 말처럼 세계 운임·주요 항로 전체 소식일 때만.
@@ -390,7 +506,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
  */
 export const SHIPPING_MARKET_WORDS = [
   "freight rate", "container rate", "shipping rate", "spot rate", "scfi", "drewry", "world container index",
-  "red sea", "suez", "panama canal", "port strike", "bulk shipping", "dry bulk", "tanker rate",
+  // "red sea"만으로는 홍해 리조트 광고 같은 기사도 걸려서, 해운과 함께 쓰인 말만 본다
+  "red sea shipping", "red sea route", "suez", "panama canal", "port strike", "bulk shipping", "dry bulk", "tanker rate",
 ];
 
 /** 수출 통제·반덤핑 기사에서 화학·비료 쪽 기사인지 가릴 때 쓰는 말 (품목 영어 이름도 함께 본다) */
@@ -408,7 +525,7 @@ export const KOTRA_TRADE_INFO_TYPES = ["통상·규제", "경제·무역"];
  */
 export const KOTRA_EXTRA_TITLE_WORDS = ["비료", "화학물질"];
 
-// ───────── 꼭 볼 소식 (뉴스 화면 맨 위) ─────────
+// ───────── 주요 소식 (뉴스 화면 맨 위) ─────────
 
 /**
  * 브리핑 "꼭 볼 기사"는 제목에 회사 품목 이름이나 이 말 중 하나가 있어야 한다.

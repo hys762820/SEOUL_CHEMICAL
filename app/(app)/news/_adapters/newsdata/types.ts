@@ -27,7 +27,11 @@ export interface NewsDataAdapter {
    * 제목이나 본문에 검색어가 들어간 최근 48시간 영어 기사를 찾는다. (무료 요금제 기준)
    * query 예: `"caustic soda" OR "sodium hydroxide"` (100자 이하). page 는 앞 결과의 nextPage.
    */
-  search(query: string, page?: string): Promise<NewsDataPage>;
+  /**
+   * inTitle 이면 제목에서만 찾는다 (NewsData 의 qInTitle). 아니면 제목·본문에서 찾는다 (q).
+   * language 는 기사 언어 (기본 "en" 영어, 중국 원문은 "zh").
+   */
+  search(query: string, page?: string, options?: { inTitle?: boolean; language?: "en" | "zh" }): Promise<NewsDataPage>;
 }
 
 /** NewsData.io 가 실제로 보내 주는 응답의 모양 */

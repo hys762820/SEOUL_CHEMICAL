@@ -9,6 +9,13 @@ import { formatSeoulDate } from "./text";
 import type { NewsArticle } from "./collect";
 import type { ChatTurn } from "../_adapters/news-chat";
 
+/**
+ * "뉴스에게 묻기" 탭을 켤지. false 면 뉴스 화면에서 탭이 사라지고, 서버도 질문을 받지 않는다(AI 비용 0).
+ * 2026-12-01 회사 의견으로 꺼 둠: 뉴스를 보여 주는 화면이 아니고 ChatGPT 와 차이가 크지 않다는 이유.
+ * 코드는 남겨 두었다. 다시 쓰려면 true 로 바꾸면 된다 (질문 기록 표 news_chat_logs 는 DB 에 그대로 있음).
+ */
+export const NEWS_CHAT_ENABLED = false;
+
 /** 직원 한 명이 하루(서울 기준)에 물을 수 있는 횟수 */
 export const CHAT_DAILY_LIMIT = 30;
 /** 질문 글자 수 제한 */

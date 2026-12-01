@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 import type { NewsDataAdapter, NewsDataItem } from "../_adapters/newsdata";
-import { fetchOverseasTrade } from "../_lib/collect";
+import { fetchChineseNews, fetchOverseas, fetchOverseasTrade, groupOverseasQueries, zhProductOf } from "../_lib/collect";
+import { DEFAULT_RULES } from "../_lib/rules";
 
 function item(title: string, description = ""): NewsDataItem {
   return { title, description, link: `https://example.com/${encodeURIComponent(title)}`, sourceName: "Example News", publishedAt: "2026-11-30T00:00:00.000Z" };
@@ -18,16 +19,39 @@ function fakeNewsData(byQuery: (query: string) => NewsDataItem[]): NewsDataAdapt
 describe("해외 무역 이슈", () => {
   it("수출 통제는 화학·비료 기사만 남기고 반도체는 뺀다", async () => {
     const newsdata = fakeNewsData((q) =>
-      q.includes("export ban")
+      q.includes("export OR exports")
         ? [
             item("China extends urea export restrictions into 2027"),
             item("US tightens chip export controls on Chinese firms", "Semiconductor equipment makers react"),
+            // 2026-12-01 실제로 받은 기사: "ban ... exports" 처럼 낱말이 떨어져 있어도 남긴다
+            item("Ministry of Agriculture proposes six-month ban on mineral fertilizer exports outside EAEU"),
           ]
         : [],
     );
     const titles = (await fetchOverseasTrade(newsdata)).map((a) => a.title);
     expect(titles).toContain("China extends urea export restrictions into 2027");
     expect(titles).not.toContain("US tightens chip export controls on Chinese firms");
+    expect(titles).toContain("Ministry of Agriculture proposes six-month ban on mineral fertilizer exports outside EAEU");
+  });
+
+  it("비료·원료 시장은 업계 소식만 남기고 사건·주식 기사는 뺀다 (2026-12-01 실제 제목)", async () => {
+    const newsdata = fakeNewsData((q) =>
+      q.startsWith("fertilizer OR")
+        ? [
+            item("CF Industries to acquire Mosaic's Faustina ammonia facility in Louisiana for $600 million"),
+            item("Nutrien Targets 9% Boost in Potash Fertilizer Output by 2029"),
+            item("Major Indian fertilizer producer eyes higher imports from Russia"),
+            item("Two arrested in Waterville after troopers find drugs hidden in plant fertilizer, police say"),
+            item("Fertilizer Stocks To Research - November 30th"),
+          ]
+        : [],
+    );
+    const titles = (await fetchOverseasTrade(newsdata)).map((a) => a.title);
+    expect(titles).toContain("CF Industries to acquire Mosaic's Faustina ammonia facility in Louisiana for $600 million");
+    expect(titles).toContain("Nutrien Targets 9% Boost in Potash Fertilizer Output by 2029");
+    expect(titles).toContain("Major Indian fertilizer producer eyes higher imports from Russia");
+    expect(titles).not.toContain("Two arrested in Waterville after troopers find drugs hidden in plant fertilizer, police say");
+    expect(titles).not.toContain("Fertilizer Stocks To Research - November 30th");
   });
 
   it("반덤핑은 철강 기사를 빼고 화학 기사를 남긴다", async () => {
@@ -69,5 +93,89 @@ describe("해외 무역 이슈", () => {
     const found = await fetchOverseasTrade(newsdata, (m) => warnings.push(m));
     expect(found.map((a) => a.title)).toEqual(["China halts exports of phosphate fertilizers"]);
     expect(warnings).toHaveLength(1);
+  });
+});
+
+describe("중국 원문 뉴스", () => {
+  const active = DEFAULT_RULES.activeProducts.map((p) => p.ko);
+
+  it.each([
+    ["华鲁恒升尿素报价月内小幅上行", "요소"],
+    ["磷酸二铵出口窗口打开", "DAP"], // 磷酸(인산)보다 磷酸二铵(DAP)을 먼저 본다
+    ["烧碱期货年内跌超三成", "가성소다"],
+    ["史丹利谈复合肥行业市场需求", ""], // 비료 일반: 품목 없이 남김
+    ["14.45亿元大手笔！湖北宜化拟投建磷石膏制酸项目，投产后可年产80万吨硫酸", ""], // 업계 소식: 硫酸 + 项目
+  ])("%s → %s", (title, product) => {
+    expect(zhProductOf(title, active)).toBe(product);
+  });
+
+  it.each([
+    "不吃早餐傷膽囊易肥胖", // 肥胖(비만): 化肥로 찾아도 섞여 들어오는 기사
+    "磷酸铁锂正极排产连降", // 리튬인산철 배터리
+    "詐團標記為肥羊",
+    "硫酸的用途有哪些", // 업계 말만 있고 가격·생산·설비 말이 없으면 버림
+  ])("관련 없는 기사는 버린다: %s", (title) => {
+    expect(zhProductOf(title, active)).toBeNull();
+  });
+
+  it("중국어 제목 검색으로 받아 '중국 원문' 주제와 품목을 붙인다", async () => {
+    const asked: { language?: string; inTitle?: boolean }[] = [];
+    const newsdata: NewsDataAdapter = {
+      mode: "real",
+      async search(_q, _page, options) {
+        asked.push(options ?? {});
+        return { items: [item("华鲁恒升尿素报价月内小幅上行"), item("不吃早餐傷膽囊易肥胖")] };
+      },
+    };
+    const found = await fetchChineseNews(newsdata);
+    // 쇼핑 사이트 글은 품목 이름이 있어도 뺀다
+    const shop: NewsDataAdapter = { mode: "real", search: async () => ({ items: [{ ...item("冬天多久洗一次车？看路有没有撒融雪剂"), sourceName: "Smzdm" }] }) };
+    expect(await fetchChineseNews(shop)).toEqual([]);
+    expect(asked.every((o) => o.language === "zh" && o.inTitle)).toBe(true);
+    expect(found.map((a) => [a.title, a.topic, a.product])).toEqual([["华鲁恒升尿素报价月内小幅上行", "중국 원문", "요소"]]);
+  });
+});
+
+describe("해외 품목 검색 묶기 (하루 무료 사용량 아끼기)", () => {
+  it("품목 검색어를 100자 안에서 묶어 검색 횟수를 줄인다", () => {
+    const groups = groupOverseasQueries(DEFAULT_RULES.activeProducts);
+    expect(groups.every((g) => g.query.length <= 100)).toBe(true);
+    expect(groups.flatMap((g) => g.products).length).toBe(DEFAULT_RULES.activeProducts.length); // 빠진 품목 없음
+    expect(groups.length).toBeLessThan(DEFAULT_RULES.activeProducts.length / 2);
+  });
+
+  it("묶어서 찾아도 기사는 제목에 나온 품목으로 나뉜다", async () => {
+    const newsdata: NewsDataAdapter = {
+      mode: "real",
+      async search(q) {
+        return q.includes("caustic soda")
+          ? { items: [item("Caustic soda prices firm in Asia"), item("Soda ash glut weighs on exporters")] }
+          : { items: [] };
+      },
+    };
+    const found = await fetchOverseas(newsdata);
+    expect(found.map((a) => [a.title, a.product]).sort()).toEqual(
+      [["Caustic soda prices firm in Asia", "가성소다"], ["Soda ash glut weighs on exporters", "소다회"]].sort(),
+    );
+  });
+});
+
+describe("넓은 주제: 알칼리·염소 시장, 제설제 시장", () => {
+  it("업계 소식은 남기고 생활 기사는 뺀다", async () => {
+    const newsdata: NewsDataAdapter = {
+      mode: "real",
+      async search(q) {
+        if (q.includes("chlor-alkali"))
+          return { items: [item("Asia caustic soda prices firm on plant outages"), item("How to keep your pool chlorine balanced this winter")] };
+        if (q.includes("road salt"))
+          return { items: [item("Cities face road salt shortage as early snow hits Midwest"), item("DIY rock salt lamp ideas for winter")] };
+        return { items: [] };
+      },
+    };
+    const titles = (await fetchOverseasTrade(newsdata)).map((a) => a.title);
+    expect(titles).toContain("Asia caustic soda prices firm on plant outages");
+    expect(titles).toContain("Cities face road salt shortage as early snow hits Midwest");
+    expect(titles).not.toContain("How to keep your pool chlorine balanced this winter");
+    expect(titles).not.toContain("DIY rock salt lamp ideas for winter");
   });
 });

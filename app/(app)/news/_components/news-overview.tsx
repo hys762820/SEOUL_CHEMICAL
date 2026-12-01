@@ -1,10 +1,10 @@
 "use client";
 
-// 이 파일은 뉴스 화면 맨 위의 "수집 상태"와 "꼭 볼 소식" 역할을 한다.
+// 이 파일은 뉴스 화면 맨 위의 "수집 상태"와 "주요 소식" 역할을 한다.
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
-//   - 꼭 볼 소식: 지난 방문 이후 새로 들어온 기사 수와, 출처별로 꼭 볼 기사(긴급·주의)를 몇 건씩 보여 준다.
-//     제목 옆 빨간 표시는 긴급·주의 기사 수다. 긴급·주의 기사가 없으면 표시하지 않는다 (없는 속보를 있는 것처럼 보이지 않게).
+//   - 주요 소식: 지난 방문 이후 새로 들어온 기사 수와, 출처별로 꼭 볼 기사(긴급·주의)를 몇 건씩 보여 준다.
+//     제목 옆 빨간 표시는 긴급 기사 수다. 긴급 기사가 없으면 표시하지 않는다. "주의" 문구는 화면에 보이지 않는다 (고르는 기준에는 그대로 씀).
 //     긴급·주의 기사가 없는 칸은 비워 두지 않고 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다.
 //     꼭 볼 기사 고르는 법:
 //       1) 긴급·주의 기사 중에서 (일반 기사는 넣지 않음)
@@ -116,7 +116,7 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
   );
 }
 
-// ───────── 꼭 볼 소식 ─────────
+// ───────── 주요 소식 ─────────
 
 function countNew(articles: NewsArticle[], since: number | null): number {
   if (since === null) return 0;
@@ -187,7 +187,6 @@ export function Briefing({
   // 제목 옆 표시: 긴급·주의로 고른 기사 수 (최신 관련 기사로 채운 칸은 세지 않는다)
   const flagged = Object.values(picks).flatMap((p) => (p.fallback ? [] : p.items));
   const urgentCount = flagged.filter((a) => a.importance === "긴급").length;
-  const cautionCount = flagged.filter((a) => a.importance === "주의").length;
 
   return (
     // 화면에서 가장 먼저 눈에 들어오도록: 굵은 빨간 윗줄, 옅은 빨간 바탕, 큰 제목과 긴급·주의 건수 표시
@@ -199,12 +198,8 @@ export function Briefing({
               <span className="h-2 w-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" aria-hidden="true" />
               긴급 {urgentCount}건
             </span>
-          ) : cautionCount > 0 ? (
-            <span className="inline-flex items-center rounded-md bg-[#f5b400] px-2.5 py-1 text-[15px] font-extrabold text-[#3d2a00] shadow">
-              주의 {cautionCount}건
-            </span>
           ) : null}
-          꼭 볼 소식
+          주요 소식
         </h2>
         <span className="text-[14px] font-semibold text-ink">
           {lastVisit !== null
@@ -214,7 +209,7 @@ export function Briefing({
               : ""}
         </span>
         <span className="ml-auto text-[13px] text-muted">
-          회사 품목·화학 관련 긴급·주의 기사 (칼럼 제외)
+          회사 품목·화학 관련 중요 기사 (칼럼 제외)
         </span>
       </div>
 
@@ -285,10 +280,10 @@ function BriefColumn({
     <div className="min-w-0 rounded-lg border border-[#f0d0d0] bg-white px-3 py-2.5 shadow-sm">
       <p className="mb-2 flex items-center gap-1.5 border-b border-line-soft pb-1.5 text-[15.5px] font-extrabold text-ink">
         <span className={`rounded px-1.5 py-px text-[12px] font-bold ${tagClass}`}>{tag}</span>
-        {title} · {fallback ? "최신 관련 기사" : "긴급·주의 기사"}
+        {title} · {fallback ? "최신 관련 기사" : "중요 기사"}
       </p>
       {fallback && items.length > 0 && (
-        <p className="mb-1.5 text-[12.5px] text-muted">긴급·주의 기사는 없어 회사 품목·화학 관련 최신 기사를 보여 드립니다.</p>
+        <p className="mb-1.5 text-[12.5px] text-muted">중요 기사가 없어 회사 품목·화학 관련 최신 기사를 보여 드립니다.</p>
       )}
       {items.length === 0 ? (
         <p className="py-3 text-[13.5px] text-muted">최근 회사 품목·화학 관련 기사가 없습니다.</p>
@@ -323,14 +318,9 @@ function BriefItem({
         className="block text-[16.5px] leading-[1.45] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
-        {badge && badge !== "일반" && (
-          <span
-            className={`mr-1 rounded px-1 py-px align-[1px] text-[11.5px] font-bold ${
-              badge === "긴급" ? "bg-[#c62828] text-white" : "bg-[#fff1cc] text-[#7a5200]"
-            }`}
-          >
-            {badge}
-          </span>
+        {/* "긴급"만 표시한다 ("주의" 문구는 보이지 않게) */}
+        {badge === "긴급" && (
+          <span className="mr-1 rounded bg-[#c62828] px-1 py-px align-[1px] text-[11.5px] font-bold text-white">긴급</span>
         )}
         {title}
       </a>

@@ -17,7 +17,7 @@ import { getKotraMarketAdapter } from "../_adapters/kotra-market";
 import { getNaverNewsAdapter } from "../_adapters/naver-news";
 import { getNewsDataAdapter } from "../_adapters/newsdata";
 import { getTitleTranslator } from "../_adapters/translator";
-import { fetchDomestic, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
+import { fetchChineseNews, fetchDomestic, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
 import { deleteExpiredHiddenArticles, loadRules } from "./settings-store";
 import {
   deleteOldNaverArticles,
@@ -199,20 +199,18 @@ export async function runNewsCollection(trigger = "예약 실행"): Promise<Sour
     {
       source: "news-newsdata",
       mode: newsdata.mode,
-      // 무역 이슈 주제(3회)를 먼저 찾고 품목(26회)을 나중에 찾는다.
-      // 하루 사용량(200회)이 모자랄 때 더 중요한 무역 이슈부터 받기 위해서다. (사용량이 끝나면 받은 만큼만 저장)
+      // 무역 이슈 주제(4개, 약 5회) → 중국 원문 뉴스(2묶음, 최대 4회) → 품목(26회) 순서로 찾는다.
+      // 하루 사용량(200회)이 모자랄 때 더 중요한 것부터 받기 위해서다. (사용량이 끝나면 받은 만큼만 저장)
       fetch: async (warn) => {
         let stopped = false;
-        const trade = await fetchOverseasTrade(
-          newsdata,
-          (m) => {
-            stopped = true;
-            warn(m);
-          },
-          rules,
-        );
+        const stop = (m: string) => {
+          stopped = true;
+          warn(m);
+        };
+        const trade = await fetchOverseasTrade(newsdata, stop, rules);
+        const chinese = stopped ? [] : await fetchChineseNews(newsdata, stop, rules);
         const products = stopped ? [] : await fetchOverseas(newsdata, warn, rules);
-        return [...trade, ...products];
+        return [...trade, ...chinese, ...products];
       },
       after: translateOverseasTitles,
       before: () => deleteOldArticles("newsdata"),

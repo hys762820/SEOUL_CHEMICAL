@@ -29,18 +29,25 @@ import {
   KOTRA_DAYS,
   KOTRA_EXTRA_TITLE_WORDS,
   SHIPPING_MARKET_WORDS,
+  ZH_EXCLUDE_WORDS,
+  ZH_GENERAL_TERMS,
+  ZH_INDUSTRY_CONTEXT,
+  ZH_INDUSTRY_TERMS,
+  ZH_LOOKALIKE_WORDS,
+  ZH_PRODUCT_TERMS,
+  ZH_QUERIES,
+  ZH_TOPIC,
   OVERSEAS_CONSUMER_WORDS,
   OVERSEAS_CONTEXT_WORDS,
   OVERSEAS_EXCLUDE_SOURCES,
   NON_NEWS_SOURCES,
   NON_NEWS_TITLE_PATTERNS,
-  OVERSEAS_MAX_PAGES,
   OVERSEAS_TRADE_TOPICS,
   TRADE_CHEMICAL_WORDS,
   type DomesticCategory,
   type Product,
 } from "./keywords";
-import { DEFAULT_RULES, overseasQuery, type NewsRules } from "./rules";
+import { DEFAULT_RULES, OVERSEAS_QUERY_MAX, overseasQuery, type NewsRules } from "./rules";
 import { dedupeSimilar, seoulYmdDaysAgo } from "./text";
 
 /** 세 출처가 공통으로 쓰는 기사 모양 */
@@ -73,7 +80,13 @@ export type ArticleListResult = { mode: SourceMode; articles: NewsArticle[]; sav
 export type Outcome<T> = { ok: true; data: T } | { ok: false; error: string };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const KOTRA_MARKET_MAX_PAGES = 3; // 해외시장뉴스: 나라마다 100건 × 3쪽까지만 본다
+const KOTRA_MARKET_MAX_PAGES = 3;
+/**
+ * 해외 품목 검색 묶음마다 받는 쪽 수 (한 쪽 10건, 쪽마다 NewsData 사용량 1회).
+ * 영어 일반 뉴스에는 품목 기사가 드물어(2026-12-01 확인: 가성소다·염화칼슘·소다회·인산 48시간 제목 기사 0~1건)
+ * 1쪽만 보고, 아낀 사용량은 기사가 많은 "비료·원료 시장" 주제(5쪽)에 쓴다.
+ */
+const OVERSEAS_GROUP_PAGES = 1; // 해외시장뉴스: 나라마다 100건 × 3쪽까지만 본다
 
 /** 같은 기사·거의 같은 기사는 하나만 남긴다. (자세한 규칙은 text.ts 의 dedupeSimilar) */
 export const dedupeByTitle = dedupeSimilar;
@@ -258,8 +271,28 @@ export async function fetchDomestic(
 }
 
 /**
- * 해외 뉴스 (NewsData.io). 품목마다 제목·본문 검색을 하고(최대 2쪽),
- * 제목이나 요약에 품목 이름이 실제로 있는 기사만 남긴 뒤 최신순으로 놓는다.
+ * 품목 검색어를 100자(NewsData 검색어 한도) 안에서 여러 품목씩 묶는다.
+ * 예전에는 품목마다 1번씩(26번) 찾아 하루 무료 사용량(200회)을 금방 썼다. 묶으면 7~8번이면 된다.
+ */
+export function groupOverseasQueries(products: Product[]): { query: string; products: Product[] }[] {
+  const groups: { query: string; products: Product[] }[] = [];
+  for (const product of products) {
+    const part = overseasQuery(product);
+    const last = groups.at(-1);
+    if (last && `${last.query} OR ${part}`.length <= OVERSEAS_QUERY_MAX) {
+      last.query = `${last.query} OR ${part}`;
+      last.products.push(product);
+    } else {
+      groups.push({ query: part, products: [product] });
+    }
+  }
+  return groups;
+}
+
+/**
+ * 해외 뉴스 (NewsData.io). 품목 검색어를 몇 개씩 묶어 제목·본문 검색을 하고(묶음마다 2쪽),
+ * 제목이나 요약에 품목 이름이 실제로 있는 기사만 그 품목 기사로 남긴 뒤 최신순으로 놓는다.
+ * 한 기사에 여러 품목이 나오면 품목·키워드 화면 순서로 먼저 맞는 품목 하나로 본다.
  */
 export async function fetchOverseas(
   newsdata: NewsDataAdapter,
@@ -268,21 +301,24 @@ export async function fetchOverseas(
 ): Promise<NewsArticle[]> {
   const found: NewsArticle[] = [];
 
-  products: for (const product of rules.activeProducts) {
-    const terms = product.enTerms.map((t) => t.toLowerCase());
+  groups: for (const group of groupOverseasQueries(rules.activeProducts)) {
     let page: string | undefined;
-    for (let n = 0; n < OVERSEAS_MAX_PAGES; n++) {
+    for (let n = 0; n < OVERSEAS_GROUP_PAGES; n++) {
       let result;
       try {
-        result = await newsdata.search(overseasQuery(product), page);
+        result = await newsdata.search(group.query, page);
       } catch (e) {
         // 하루 사용량(무료 200회)이 끝났거나 오류가 나면, 여기까지 받은 기사는 살리고 멈춘다.
-        warn(`${product.ko}부터 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
-        break products;
+        warn(`${group.products[0].ko} 등부터 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+        break groups;
       }
       for (const it of result.items) {
         if (!it.title || isExcludedOverseas(it.title, it.sourceName, rules.overseasExclude)) continue;
-        if (!isRelevantOverseas(it.title, it.description, terms)) continue;
+        // 묶음 밖 품목이 나온 기사도 있으므로(예: 가성소다 기사에 소다회도 나옴) 켜 둔 품목 전체에서 찾는다
+        const product = rules.activeProducts.find((p) =>
+          isRelevantOverseas(it.title, it.description, p.enTerms.map((t) => t.toLowerCase())),
+        );
+        if (!product) continue;
         found.push({
           source: "newsdata",
           title: it.title,
@@ -306,18 +342,22 @@ export async function fetchOverseas(
 const SHIPPING_TOPIC = "해상 물류";
 
 /**
- * 해상 물류 기사를 남길지: 제목에 화학·비료 말(품목 영어 이름 포함)이 있거나, 세계 운임·주요 항로 소식이면 남긴다.
- * 수집할 때와 화면에 보일 때(예전에 저장된 기사) 모두 쓴다. 다른 주제는 언제나 true.
+ * 해외 무역 이슈 기사를 남길지 (수집할 때와 화면에 보일 때(예전에 저장된 기사) 모두 쓴다)
+ *   - 주제마다 정한 제외어(titleExclude)가 제목에 있으면 뺀다
+ *   - 해상 물류는 제목에 화학·비료 말(품목 영어 이름 포함)이 있거나, 세계 운임·주요 항로 소식이면 남긴다
  */
 export function keepTradeArticle(topic: string | undefined, title: string, rules: NewsRules = DEFAULT_RULES): boolean {
-  if (topic !== SHIPPING_TOPIC) return true;
   const t = title.toLowerCase();
+  // 주제마다 정한 제외어(퀴즈·사건 기사 등): 규칙이 생기기 전에 저장된 기사도 화면에서 뺀다
+  const exclude = OVERSEAS_TRADE_TOPICS.find((x) => x.label === topic)?.titleExclude ?? [];
+  if (exclude.some((w) => hasWord(t, w, true))) return false;
+  if (topic !== SHIPPING_TOPIC) return true;
   const chemical = [...TRADE_CHEMICAL_WORDS, ...rules.activeProducts.flatMap((p) => p.enTerms)].map((w) => w.toLowerCase());
   return SHIPPING_MARKET_WORDS.some((w) => hasWord(t, w, true)) || chemical.some((w) => hasWord(t, w, true));
 }
 
 /**
- * 해외 무역 이슈 (NewsData.io). 주제마다 한 번씩 찾는다. (수출 통제, 반덤핑·관세, 해상 물류)
+ * 해외 무역 이슈 (NewsData.io). 주제마다 제목 검색으로 찾는다. (수출 통제, 반덤핑·관세, 해상 물류, 비료·원료 시장)
  *   - 제목에 주제 말이 있어야 남긴다
  *   - 수출 통제·반덤핑은 제목이나 요약에 화학·비료 관련 말이 있어야 남긴다
  *   - 뉴스가 아닌 것(주식 자동 기사 등)과 생활 기사는 뺀다
@@ -331,36 +371,105 @@ export async function fetchOverseasTrade(
   const chemical = [...TRADE_CHEMICAL_WORDS, ...rules.activeProducts.flatMap((p) => p.enTerms)].map((w) => w.toLowerCase());
   const found: NewsArticle[] = [];
 
-  for (const topic of OVERSEAS_TRADE_TOPICS) {
-    let result;
-    try {
-      result = await newsdata.search(topic.query);
-    } catch (e) {
-      warn(`무역 이슈 "${topic.label}"부터 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
-      break;
-    }
-    for (const it of result.items) {
-      if (!it.title || isExcludedOverseas(it.title, it.sourceName, rules.overseasExclude)) continue;
-      const t = it.title.toLowerCase();
-      const all = `${t} ${it.description.toLowerCase()}`;
-      if (OVERSEAS_CONSUMER_WORDS.some((w) => hasWord(all, w))) continue;
-      if (!topic.titleWords.some((w) => hasWord(t, w, true))) continue;
-      if (topic.needChemical && !chemical.some((w) => hasWord(all, w, true))) continue;
-      if (!keepTradeArticle(topic.label, it.title, rules)) continue; // 해상 물류: 한 지역 항만·광고 기사 빼기
-      found.push({
-        source: "newsdata",
-        title: it.title,
-        url: it.link,
-        press: it.sourceName,
-        category: topic.label,
-        topic: topic.label,
-        summary: it.description,
-        publishedAt: it.publishedAt,
-        importance: judgeImportance(it.title, rules.productWords),
-      });
+  topics: for (const topic of OVERSEAS_TRADE_TOPICS) {
+    let page: string | undefined;
+    for (let n = 0; n < (topic.pages ?? 1); n++) {
+      let result;
+      try {
+        result = await newsdata.search(topic.query, page, { inTitle: topic.inTitle });
+      } catch (e) {
+        warn(`무역 이슈 "${topic.label}"부터 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+        break topics;
+      }
+      for (const it of result.items) {
+        if (!it.title || isExcludedOverseas(it.title, it.sourceName, rules.overseasExclude)) continue;
+        const t = it.title.toLowerCase();
+        const all = `${t} ${it.description.toLowerCase()}`;
+        if (OVERSEAS_CONSUMER_WORDS.some((w) => hasWord(all, w))) continue;
+        if (!topic.titleWords.some((w) => hasWord(t, w, true))) continue;
+        if (topic.titleAlso && !topic.titleAlso.some((w) => hasWord(t, w, true))) continue;
+          if (topic.needChemical && !chemical.some((w) => hasWord(all, w, true))) continue;
+        if (!keepTradeArticle(topic.label, it.title, rules)) continue; // 해상 물류: 한 지역 항만·광고 기사 빼기
+        found.push({
+          source: "newsdata",
+          title: it.title,
+          url: it.link,
+          press: it.sourceName,
+          category: topic.label,
+          topic: topic.label,
+          summary: it.description,
+          publishedAt: it.publishedAt,
+          importance: judgeImportance(it.title, rules.productWords),
+        });
+      }
+      page = result.nextPage;
+      if (!page) break;
     }
   }
 
+  return dedupeByTitle(found).sort(byNewest);
+}
+
+/**
+ * 중국 원문 기사 제목이 어느 품목 기사인지 정한다.
+ *   - 헷갈리는 말(磷酸铁锂 등)을 지운 제목에 품목의 중국어 이름이 정확히 있어야 그 품목 (켜 둔 품목만)
+ *   - 품목은 아니어도 비료 일반(化肥·钾肥 등)이거나, 업계 소식(合成氨·硫酸 등 + 가격·생산·설비 말)이면 "" (품목 없이 전체에만 보임)
+ *   - 둘 다 아니거나, 빼는 말(减肥·肥胖 등)이 있으면 null (버림)
+ * NewsData 중국어 제목 검색은 "化肥"로 찾아도 "肥胖" 같은 기사를 줄 때가 있어 여기서 다시 확인한다.
+ */
+export function zhProductOf(title: string, activeProducts: string[]): string | null {
+  if (ZH_EXCLUDE_WORDS.some((w) => title.includes(w))) return null;
+  const t = ZH_LOOKALIKE_WORDS.reduce((x, w) => x.replaceAll(w, " "), title);
+  for (const [product, terms] of ZH_PRODUCT_TERMS) {
+    if (terms.some((w) => t.includes(w))) return activeProducts.includes(product) ? product : null;
+  }
+  if (ZH_GENERAL_TERMS.some((w) => t.includes(w))) return "";
+  // 업계 소식: 품목과 이어진 업계 말 + 가격·생산·설비 같은 말이 함께 있어야 한다
+  return ZH_INDUSTRY_TERMS.some((w) => t.includes(w)) && ZH_INDUSTRY_CONTEXT.some((w) => t.includes(w)) ? "" : null;
+}
+
+/**
+ * 중국 원문 뉴스 (NewsData 중국어 기사). 품목 중국어 이름으로 제목 검색을 하고(묶음마다 2쪽),
+ * 제목에 품목 이름이 정확히 있는 기사만 남긴다. 한국어 제목은 저장한 뒤 해외 기사와 함께 번역한다.
+ * 하루 사용량이 끝났거나 오류가 나면 여기까지 받은 기사는 살리고 멈춘다.
+ */
+export async function fetchChineseNews(
+  newsdata: NewsDataAdapter,
+  warn: (message: string) => void = () => {},
+  rules: NewsRules = DEFAULT_RULES,
+): Promise<NewsArticle[]> {
+  const active = rules.activeProducts.map((p) => p.ko);
+  const found: NewsArticle[] = [];
+  queries: for (const query of ZH_QUERIES) {
+    let page: string | undefined;
+    for (let n = 0; n < 2; n++) {
+      let result;
+      try {
+        result = await newsdata.search(query, page, { inTitle: true, language: "zh" });
+      } catch (e) {
+        warn(`중국 원문 뉴스 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+        break queries;
+      }
+      for (const it of result.items) {
+        if (!it.title || isNotNews(it.title, it.sourceName)) continue;
+        const product = zhProductOf(it.title, active);
+        if (product === null) continue;
+        found.push({
+          source: "newsdata",
+          title: it.title,
+          url: it.link,
+          press: it.sourceName,
+          product: product || undefined,
+          topic: ZH_TOPIC,
+          summary: it.description,
+          publishedAt: it.publishedAt,
+          importance: judgeImportance(it.title, rules.productWords),
+        });
+      }
+      page = result.nextPage;
+      if (!page) break;
+    }
+  }
   return dedupeByTitle(found).sort(byNewest);
 }
 

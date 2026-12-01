@@ -13,6 +13,7 @@ import {
   CHAT_DAILY_LIMIT,
   CHAT_QUESTION_MAX,
   CHAT_ZH_DOMAINS,
+  NEWS_CHAT_ENABLED,
   countsTowardLimit,
   chatFriendlyError,
   chatInstructions,
@@ -52,6 +53,8 @@ async function loadChatArticles(): Promise<ChatArticle[]> {
  */
 export async function askNewsAction(question: unknown, history: unknown, wantChinese?: unknown): Promise<ChatReply> {
   const user = await requireAllowedUser();
+  // 탭을 꺼 두었으면 질문을 받지 않는다 (화면에 없는 기능을 직접 불러도 AI 비용이 생기지 않게)
+  if (!NEWS_CHAT_ENABLED) return { ok: false, message: "뉴스에게 묻기는 지금 사용하지 않습니다." };
 
   const q = typeof question === "string" ? question.trim() : "";
   if (q.length < 2) return { ok: false, message: "질문을 두 글자 이상 적어 주세요." };

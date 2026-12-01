@@ -21,7 +21,7 @@ import {
   OVERSEAS_TRADE_TOPICS,
 } from "../_lib/keywords";
 import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
-import { CHAT_DAILY_LIMIT } from "../_lib/chat";
+import { CHAT_DAILY_LIMIT, NEWS_CHAT_ENABLED } from "../_lib/chat";
 import { monthChatCost } from "../_lib/chat-store";
 import { listHiddenArticles, loadExtraExcludes, loadOverrides, loadRules, type HiddenArticle } from "../_lib/settings-store";
 
@@ -62,7 +62,7 @@ async function Screen() {
     safe<ExtraExcludeWord[]>(loadExtraExcludes, []),
     safe<HiddenArticle[]>(listHiddenArticles, []),
     loadRules(),
-    safe(() => monthChatCost(), null),
+    NEWS_CHAT_ENABLED ? safe(() => monthChatCost(), null) : { value: null, failed: false },
   ]);
   const settingsBroken = overrides.failed || extras.failed || hidden.failed;
 
@@ -124,13 +124,20 @@ async function Screen() {
           <Row
             key={t.label}
             label={`해외 뉴스 · ${t.label}`}
-            value={`검색어 ${t.query}${t.needChemical ? " · 화학·비료 관련 기사만" : " · 세계 운임·주요 항로 소식이나 화학·비료 화물 기사만"}`}
+            value={`검색어 ${t.query}${t.inTitle ? " (제목에서 찾음)" : ""} · ${
+              t.needChemical
+                ? "화학·비료 관련 기사만"
+                : t.label === "해상 물류"
+                  ? "세계 운임·주요 항로 소식이나 화학·비료 화물 기사만"
+                  : "제목에 생산·가격·수출입 같은 업계 말이 함께 있는 기사만"
+            }`}
           />
         ))}
         <Row label="해외 뉴스가 아닌 것" value="학술지 논문, 주식 매매 자동 기사, 쇼핑 할인 글, 보도자료(광고) 사이트 글은 빼고 수집" />
         <Row label="국내 뉴스가 아닌 것" value="칼럼·기자수첩·사설, 주식 기사(특징주·e종목 등)는 빼고 수집" />
       </Panel>
 
+      {NEWS_CHAT_ENABLED && (
       <Panel>
         <SectionTitle title="뉴스에게 묻기 비용" note={`이번 달 · 직원 1명당 하루 ${CHAT_DAILY_LIMIT}번까지`} />
         {chatCost.failed || chatCost.value === null ? (
@@ -148,6 +155,7 @@ async function Screen() {
           </>
         )}
       </Panel>
+      )}
     </>
   );
 }

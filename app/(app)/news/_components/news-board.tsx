@@ -6,10 +6,11 @@
 //   - 국내 무역 이슈: 네이버 기사 4분류 (수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관)
 //   - 해외 무역 이슈: KOTRA 통상·규제·경제·무역 소식 | 해외 뉴스 주제(수출 통제·반덤핑·관세·해상 물류)를 나란히
 //   - KOTRA 소식: 중국·인도·베트남·미국 해외시장뉴스와 단신속보 (회사 품목·화학 관련 기사를 위로)
+//   - 중국 원문 뉴스: 중국 언론의 중국어 원문 기사 (품목 중국어 이름이 제목에 있는 것), 한국어 번역 제목을 위에 크게
 // 버튼과 검색칸은 DB나 외부 API를 다시 부르지 않고, 이미 받은 기사 안에서만 거른다.
 // 세 출처는 서로 다른 칸에 따로 보여 주고 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
-// 맨 위에는 수집 상태와 꼭 볼 소식(news-overview.tsx)을 보여 준다.
+// 맨 위에는 수집 상태와 주요 소식(news-overview.tsx)을 보여 준다.
 // 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
 
 import { useRouter } from "next/navigation";
@@ -17,13 +18,14 @@ import { createContext, useContext, useMemo, useState, useTransition } from "rea
 import { isRelated } from "../_lib/briefing";
 import { BreakingBadge, isBreaking } from "./breaking-badge";
 import { NewsChat } from "./news-chat";
+import { NEWS_CHAT_ENABLED } from "../_lib/chat";
 import { collectNewsNow, type CollectNowResult } from "../_lib/actions";
 import { hideArticleAction } from "../_lib/settings-actions";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import type { Importance } from "../_lib/importance";
-import { KOTRA_COUNTRIES, KOTRA_DAYS as KOTRA_DAYS_LABEL, KOTRA_TRADE_INFO_TYPES, OVERSEAS_TRADE_TOPICS } from "../_lib/keywords";
+import { KOTRA_COUNTRIES, KOTRA_DAYS as KOTRA_DAYS_LABEL, KOTRA_TRADE_INFO_TYPES, OVERSEAS_TRADE_TOPICS, ZH_TOPIC } from "../_lib/keywords";
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, similarGroupIds } from "../_lib/text";
 
 type Props = {
@@ -39,7 +41,7 @@ type Props = {
   now: number; // 서버가 화면을 만든 시각. "NEW"(하루 안 기사) 판단에 쓴다 (서버·브라우저 화면이 같게)
 };
 
-type Tab = "products" | "issues" | "trade" | "kotra" | "chat";
+type Tab = "products" | "issues" | "trade" | "kotra" | "china" | "chat";
 
 const ALL = "전체";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -155,7 +157,8 @@ export function NewsBoard({
   const kotraCount = kotra.ok ? uniqueByUrl(kotra.data.articles.filter(match)).length : 0;
   const tradeCount =
     (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && match(a))).length : 0) +
-    (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => a.topic && match(a))).length : 0);
+    (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isTradeTopic(a) && match(a))).length : 0);
+  const chinaCount = overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isChinese(a) && match(a))).length : 0;
 
   return (
     <NowContext value={now}>
@@ -177,9 +180,15 @@ export function NewsBoard({
           <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")}>
             KOTRA 소식 <span className="ml-1 opacity-70">{kotraCount}</span>
           </TabButton>
-          <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
-            뉴스에게 묻기 <span className="ml-1 rounded bg-brand-sky px-1 py-px text-[11px] text-white">AI</span>
+          <TabButton active={tab === "china"} onClick={() => setTab("china")}>
+            중국 원문 뉴스 <span className="ml-1 opacity-70">{chinaCount}</span>
           </TabButton>
+          {/* 뉴스에게 묻기는 꺼 둘 수 있다 (_lib/chat.ts 의 NEWS_CHAT_ENABLED) */}
+          {NEWS_CHAT_ENABLED && (
+            <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
+              뉴스에게 묻기 <span className="ml-1 rounded bg-brand-sky px-1 py-px text-[11px] text-white">AI</span>
+            </TabButton>
+          )}
         </div>
         {/* 검색칸·기간은 기사 목록 탭에서만 쓴다 */}
         {tab !== "chat" && (
@@ -239,11 +248,14 @@ export function NewsBoard({
       )}
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
       {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} />}
+      {tab === "china" && <ChinaCard result={overseas} q={q} productNames={productNames} />}
       {tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} productWords={productWords} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
-      <div hidden={tab !== "chat"}>
-        <NewsChat />
-      </div>
+      {NEWS_CHAT_ENABLED && (
+        <div hidden={tab !== "chat"}>
+          <NewsChat />
+        </div>
+      )}
       {tab !== "chat" && hiddenCount > 0 && (
         <p className="mt-3 text-right text-[13px] text-faint">
           숨긴 기사 {hiddenCount}건은 보이지 않습니다 ·{" "}
@@ -332,7 +344,7 @@ function ProductsView({
   const domesticSearched = domesticAll.filter((a) => matchesSearch(a, q));
   // 해외: 품목 검색으로 찾은 기사만. (무역 이슈 주제로 찾은 기사는 "해외 무역 이슈" 탭에 보인다)
   const overseasSearched = overseas.ok
-    ? overseas.data.articles.filter((a) => a.product && matchesSearch(a, q))
+    ? overseas.data.articles.filter((a) => a.product && !isChinese(a) && matchesSearch(a, q))
     : [];
 
   // 품목 버튼의 숫자 = 국내 + 해외 기사 수.
@@ -490,6 +502,16 @@ function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: F
 // ───────── 해외 무역 이슈 (KOTRA | 해외 뉴스) ─────────
 
 /** KOTRA 해외시장뉴스 중 무역 이슈(통상·규제, 경제·무역)인지 */
+/** 중국 원문 뉴스(NewsData 중국어 기사)인지. "중국 원문 뉴스" 탭에만 보인다. */
+function isChinese(a: NewsArticle): boolean {
+  return a.source === "newsdata" && a.topic === ZH_TOPIC;
+}
+
+/** 해외 뉴스 중 무역 이슈 주제(수출 통제 등)로 찾은 기사인지 (중국 원문 뉴스는 빼고) */
+function isTradeTopic(a: NewsArticle): boolean {
+  return !!a.topic && a.topic !== ZH_TOPIC;
+}
+
 function isKotraTrade(a: NewsArticle): boolean {
   return !!a.topic && KOTRA_TRADE_INFO_TYPES.includes(a.topic);
 }
@@ -521,7 +543,7 @@ function TradeView({
   ]);
   const kotraShown = uniqueByUrl(kotraType === ALL ? kotraSearched : kotraSearched.filter((a) => a.topic === kotraType));
 
-  const overseasSearched = overseas.ok ? overseas.data.articles.filter((a) => a.topic && matchesSearch(a, q)) : [];
+  const overseasSearched = overseas.ok ? overseas.data.articles.filter((a) => isTradeTopic(a) && matchesSearch(a, q)) : [];
   const topicChips: [string, number][] = OVERSEAS_TRADE_TOPICS.map((t) => [
     t.label,
     uniqueByUrl(overseasSearched.filter((a) => a.topic === t.label)).length,
@@ -608,6 +630,66 @@ function TradeView({
 }
 
 // ───────── KOTRA 소식 ─────────
+
+// ───────── 중국 원문 뉴스 (NewsData 중국어 기사) ─────────
+
+/**
+ * 중국 언론의 중국어 원문 기사. 품목 중국어 이름(尿素·烧碱·纯碱 등)이 제목에 있는 기사만 모은다.
+ * 한국어 번역 제목을 크게 위에, 중국어 원문 제목을 아래에 보여 준다. 품목 버튼으로 거른다.
+ */
+function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListResult>; q: Filter; productNames: string[] }) {
+  const now = useContext(NowContext);
+  const [product, setProduct] = useState(ALL);
+  const searched = result.ok ? result.data.articles.filter((a) => isChinese(a) && matchesSearch(a, q)) : [];
+  // 품목 버튼: 기사가 있는 품목만 (품목·키워드 화면의 순서대로). 비료 일반 기사는 "전체"에만 보인다
+  const chips: [string, number][] = productNames
+    .map((name): [string, number] => [name, uniqueByUrl(searched.filter((a) => a.product === name)).length])
+    .filter(([name, n]) => n > 0 || name === product);
+  const shown = uniqueByUrl(product === ALL ? searched : searched.filter((a) => a.product === product));
+
+  return (
+    <NewsCard
+      tag="중국"
+      tagClass="bg-[#fdeeee] text-[#c62828]"
+      title="중국 원문 뉴스"
+      sub={`최근 ${KOTRA_DAYS_LABEL}일 · 중국 언론의 중국어 원문 기사 · 위 큰 글씨가 한국어 번역 제목, 아래가 중국어 원문${savedNote(result)}`}
+      mode={result.ok ? result.data.mode : undefined}
+      count={result.ok ? shown.length : undefined}
+      chips={<ChipRow chips={chips} total={uniqueByUrl(searched).length} value={product} onChange={setProduct} />}
+      footer={
+        <a href="https://newsdata.io" target="_blank" rel="noopener noreferrer" className="hover:text-brand-sky hover:underline">
+          Powered by NewsData.io API (중국어 기사)
+        </a>
+      }
+      wide
+    >
+      {!result.ok ? (
+        <ErrorNote message={result.error} />
+      ) : shown.length === 0 ? (
+        <EmptyNote message={isFiltering(q) ? undefined : "아직 모인 중국 원문 기사가 없습니다. 수집할 때마다 쌓입니다."} />
+      ) : (
+        <MoreList items={shown} render={(a) => (
+          <ArticleItem
+            key={a.url}
+            source={a.source}
+            href={a.url}
+            title={a.titleKo ?? a.title}
+            original={a.titleKo ? a.title : undefined}
+            tags={
+              <>
+                <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">중국어 원문</span>
+                <ImportanceBadge value={a.importance} />
+                {isNew(a, now) && <NewBadge />}
+                {product === ALL && a.product && <Tag>{a.product}</Tag>}
+              </>
+            }
+            meta={`${a.press} · ${formatSeoulDateTime(a.publishedAt)}`}
+          />
+        )} />
+      )}
+    </NewsCard>
+  );
+}
 
 /** KOTRA 소식의 4개 나라 밖 기사 묶음 이름 */
 const OTHER_COUNTRIES = "그 밖의 나라";
@@ -1042,11 +1124,10 @@ function NewBadge() {
   return <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">NEW</span>;
 }
 
-/** 긴급·주의만 표시한다. 일반은 표시하지 않아 눈에 덜 띄게 한다. */
+/** "긴급"만 빨간 표시로 보인다. "주의"·"일반"은 표시하지 않는다 (2026-12-01 회사 의견: "주의" 문구는 빼기). */
 function ImportanceBadge({ value }: { value: Importance }) {
-  if (value === "일반") return null;
-  const style = value === "긴급" ? "bg-[#c62828] text-white" : "bg-[#fff1cc] text-[#7a5200]";
-  return <span className={`rounded px-1.5 py-px text-[12px] font-bold ${style}`}>{value}</span>;
+  if (value !== "긴급") return null;
+  return <span className="rounded bg-[#c62828] px-1.5 py-px text-[12px] font-bold text-white">긴급</span>;
 }
 
 function EmptyNote({ message = "조건에 맞는 기사가 없습니다." }: { message?: string }) {

@@ -8,7 +8,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Importance } from "./importance";
 import type { NewsArticle } from "./collect";
-import { productKoName } from "./keywords";
+import { productKoName, ZH_TOPIC } from "./keywords";
 
 const TABLE = "news_articles";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -71,7 +71,8 @@ function fromRow(r: ArticleRow): NewsArticle {
     category: r.source === "naver" ? r.category || undefined : undefined,
     // 해외 기사는 품목 검색으로 찾은 것(category = 품목)과 무역 이슈 주제로 찾은 것(topic 이 있음)이 있다.
     // 예전에는 해외 품목을 영어 이름(urea)으로 저장했으므로 한글 이름으로 바꿔 보여 준다.
-    product: r.source === "newsdata" && r.category && !r.topic ? productKoName(r.category) : undefined,
+    // 중국 원문 뉴스(topic = "중국 원문")는 주제가 있어도 품목(category)을 함께 갖는다.
+    product: r.source === "newsdata" && r.category && (!r.topic || r.topic === ZH_TOPIC) ? productKoName(r.category) : undefined,
     topic: r.topic || undefined,
     industry: r.source === "kotra" ? r.category || undefined : undefined,
     titleKo: r.source === "newsdata" ? (r.translated_title ?? undefined) : undefined,

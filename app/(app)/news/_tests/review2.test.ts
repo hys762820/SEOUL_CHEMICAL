@@ -53,6 +53,25 @@ describe("비슷한 기사 묶음", () => {
   });
 });
 
+describe("영어 기사 합치기", () => {
+  it("서로 다른 영어 기사는 요약이 길어도 합치지 않는다 (예전에는 두 글자 조각이 겹쳐 9건이 사라짐)", () => {
+    const items = [
+      { title: "CF Industries to acquire ammonia facility in Louisiana", summary: "CF Industries Holdings, a global leader in ammonia and nitrogen fertilizer production, announced it will acquire the facility for its operations." },
+      { title: "Nutrien targets boost in potash fertilizer output by 2029", summary: "Fertilizer producer Nutrien is looking to increase sales volumes by two million metric tons by 2029, marking its strategy for the coming years." },
+      { title: "Zambia boosts local fertilizer production through Chinese investment", summary: "Global conflicts and trade disruptions have driven up fertilizer prices and delayed shipments, exposing Zambia to supply risks in the region." },
+    ];
+    expect(dedupeSimilar(items)).toHaveLength(3);
+  });
+
+  it("같은 영어 기사(제목이 거의 같음)는 하나로 합친다", () => {
+    const items = [
+      { title: "AMUFERT Signs $1.45 Billion Financing for Angola Fertilizer Plant" },
+      { title: "AMUFERT signs $1.45 billion financing for Angola fertilizer plant - Econotimes" },
+    ];
+    expect(dedupeSimilar(items)).toHaveLength(1);
+  });
+});
+
 describe("하루 질문 횟수", () => {
   it("답을 받았거나, 실패했어도 인터넷 검색까지 했으면 센다", () => {
     expect(countsTowardLimit(true, 0)).toBe(true);

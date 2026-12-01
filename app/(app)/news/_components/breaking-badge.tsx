@@ -1,5 +1,5 @@
 // 이 파일은 KOTRA 단신속보 기사를 알아보고 빨간 "속보" 표시를 붙이는 역할을 한다.
-// 뉴스 목록(news-board)과 꼭 볼 소식(news-overview)이 함께 쓴다.
+// 뉴스 목록(news-board)과 주요 소식(news-overview)이 함께 쓴다.
 
 import type { NewsArticle } from "../_lib/collect";
 

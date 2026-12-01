@@ -30,7 +30,7 @@ function article(title: string, importance: NewsArticle["importance"], published
   return { source: "kotra", title, url: url ?? `https://example.com/${encodeURIComponent(title)}`, press: "KOTRA", publishedAt, importance };
 }
 
-describe("꼭 볼 소식: 긴급·주의 기사", () => {
+describe("주요 소식: 긴급·주의 기사", () => {
   const items = [
     article("중국, 드론 수출통제 개편…완제품 통제 줄이고 핵심 부품은 신규 통제", "주의", "2026-11-13T00:00:00Z"),
     article("[기고] 美 자동차부품 수출을 위한 관세 리스크 점검", "주의", "2026-11-13T00:00:00Z"),
@@ -64,7 +64,7 @@ describe("꼭 볼 소식: 긴급·주의 기사", () => {
   });
 });
 
-describe("꼭 볼 소식: 빈 칸 채우기", () => {
+describe("주요 소식: 빈 칸 채우기", () => {
   it("긴급·주의가 있으면 그것만 보여 준다", () => {
     const r = pickBrief([article("중국, 요소 수출 통제 연장", "긴급"), article("요소 공장 6곳 신설", "일반")], words);
     expect(r.fallback).toBe(false);

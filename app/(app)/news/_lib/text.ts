@@ -76,8 +76,28 @@ export function seoulYmdDaysAgo(daysAgo: number, now: Date = new Date()): string
 
 // ───────── 비슷한 기사 합치기 ─────────
 
-/** 글을 두 글자씩 잘라 모은다. 비슷한 글인지 비교할 때 쓴다. */
+/** 영어 비교에서 빼는 흔한 낱말 (어느 기사에나 나와 비슷함을 부풀린다) */
+const ENGLISH_STOPWORDS = new Set([
+  "the", "and", "for", "with", "from", "that", "this", "are", "was", "were", "has", "have", "had", "its", "into",
+  "over", "after", "amid", "about", "will", "would", "can", "could", "said", "says", "new", "also", "than", "more",
+  "been", "their", "they", "which", "while", "but", "not", "all", "our", "you", "his", "her", "per", "out", "now",
+]);
+
+/**
+ * 비슷한 글인지 비교할 조각을 모은다.
+ *   - 한글이 있으면: 두 글자씩 자른 조각 (한국어는 띄어쓰기·조사가 달라도 잘 맞는다)
+ *   - 한글이 없으면(영어 등): 낱말 (3글자 이상, 흔한 낱말 제외)
+ * 영어를 두 글자씩 자르면 "th", "er", "in" 같은 조각이 어느 글에나 있어, 서로 다른 기사가
+ * 같은 기사로 합쳐져 사라지는 문제가 있었다 (2026-12-01 비료 기사 10건 중 9건이 사라짐).
+ */
 function bigrams(text: string): Set<string> {
+  if (!/[가-힣]/.test(text)) {
+    const words = text
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length >= 3 && !ENGLISH_STOPWORDS.has(w));
+    return new Set(words);
+  }
   const key = titleKey(text);
   const set = new Set<string>();
   for (let i = 0; i < key.length - 1; i++) set.add(key.slice(i, i + 2));

@@ -114,11 +114,12 @@ function hasExcludedWord(a: NewsArticle, rules: NewsRules): boolean {
   return false;
 }
 
-/** 지금 규칙으로 중요도를 다시 매기고, 숨긴 기사와 제외어가 들어간 기사를 뺀다. */
+/** 지금 규칙으로 중요도를 다시 매기고(해외는 번역 제목 포함), 숨긴 기사와 제외어가 들어간 기사를 뺀다. */
 function prepare(articles: NewsArticle[], rules: NewsRules, hidden: Set<string>): NewsArticle[] {
   return articles
     .filter((a) => !hidden.has(a.url) && !hasExcludedWord(a, rules))
-    .map((a) => ({ ...a, importance: judgeImportance(a.title, rules.productWords) }));
+    // 해외 기사는 한국어 번역 제목도 함께 본다 (중국 원문 기사는 한국어 제목이 있어야 "요소 수출 금지" 같은 말이 잡힌다)
+    .map((a) => ({ ...a, importance: judgeImportance(a.titleKo ? `${a.title} ${a.titleKo}` : a.title, rules.productWords) }));
 }
 
 /** 저장된 네이버 기사를 무역 이슈 분류별, 사용 중인 품목별로 나눈다. 저장된 순서를 바꾸지 않는다. */
