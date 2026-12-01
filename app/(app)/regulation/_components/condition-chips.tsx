@@ -1,8 +1,8 @@
 "use client";
 
-// 바뀐 내역의 걸린 조건 칩 줄. 조건마다 둥근 칩 "구분: 법령 ✕". ✕(button, aria-label "구분 조건 지우기")를 누르면 그 조건만 풀린 주소로 간다(1쪽).
-// 기간이 "전체 기간"(?period=all)이면 기간 칩 자리에 칩 대신 작은 글씨 "전체 기간"만 보인다.
-// 칩 줄은 조건(기간 포함)이 하나도 없으면 숨긴다(이때는 "전체 기간" 글씨만 남는다).
+// 바뀐 내역의 걸린 조건 칩 줄. 머리줄 메뉴로 거는 조건(구분·변경 내용·적용 여부·일자 정렬)만 칩이 된다: "구분: 법령 ✕".
+// ✕(button, aria-label "구분 조건 지우기")를 누르면 그 조건만 풀린 주소로 간다(1쪽). 기간은 기간 버튼, 품목은 품목 선택 상자에만 보인다.
+// 칩이 하나도 없으면 줄을 통째로 숨긴다(빈 줄 없음).
 // 주소는 서버(changes-tab.tsx)가 view.ts viewHref로 만들어 넘긴다. 색은 globals.css 색만(옅은 남색 바탕 + 남색 글씨), 빨간색 없음.
 // 관련 품목 태그(change-item.tsx)와 헷갈리지 않게 칩은 완전히 둥글고(알약) 테두리와 ✕가 있다. 태그는 덜 둥근 네모에 ✕ 없음.
 
@@ -10,12 +10,11 @@ import { useRouter } from "next/navigation";
 
 export type Chip = { label: string; value: string; clearHref: string };
 
-export function ConditionChips({ chips, allPeriod }: { chips: Chip[]; allPeriod: boolean }) {
+export function ConditionChips({ chips }: { chips: Chip[] }) {
   const router = useRouter();
-  if (chips.length === 0 && !allPeriod) return null;
+  if (chips.length === 0) return null;
   return (
     <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[12px]" aria-label="걸린 조건">
-      {allPeriod && <span className="px-1 text-faint">전체 기간</span>}
       {chips.map((c) => (
         <span
           key={c.label}

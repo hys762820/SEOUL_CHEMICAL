@@ -1,11 +1,7 @@
-// 화면 주소(?tab=&filter=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
+// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
 export type Tab = "changes" | "items" | "laws" | "recipients";
-/**
- * ?filter=failed 는 예전 "조회 실패" 카드 주소. 지금은 목록을 거르지 않고 확인 상태 상자를 펼친 채로 보여 준다
- * (바뀐 규제·법령은 구분 거르기 ?kind= 로 합침).
- */
-export type Filter = "failed";
+// 예전 주소 ?filter=failed 는 무시한다(조회 실패는 3일 연속일 때만 팝업). 예전 ?filter=law|regulation 은 구분 거르기 ?kind= 로 읽는다.
 /**
  * 바뀐 내역 기간: 최근 7일(기본, 주소에 기간 값이 없을 때) / 30일 / 전체(?period=all, 기간 없음) / 기간 설정(?from=&to=).
  * 기간 설정은 from·to 중 하나만 있어도 된다(to 없으면 오늘까지, from 없으면 처음부터).
@@ -29,7 +25,6 @@ export type AppliesCode = keyof typeof APPLIES_CODES;
 
 export type ViewState = {
   tab: Tab;
-  filter: Filter | null;
   period: Period; // ?period=7|30|all, ?from=&to= 이면 "range" (기본 7)
   from: string | null; // 기간 설정 시작일 YYYY-MM-DD (period가 "range"일 때만)
   to: string | null; // 기간 설정 종료일 YYYY-MM-DD (period가 "range"일 때만)
@@ -65,7 +60,6 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
   const applies = one("applies");
   return {
     tab,
-    filter: legacy === "failed" ? "failed" : null,
     period,
     from: period === "range" ? from : null,
     to: period === "range" ? to : null,
@@ -87,7 +81,7 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["filter", "period", "from", "to", "tab", "kind", "type", "applies", "sort", "item"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item"];
 
 /** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
@@ -96,7 +90,6 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   const p = new URLSearchParams();
   if (v.tab !== "changes") p.set("tab", v.tab);
   if (v.tab === "changes") {
-    // ?filter=failed 는 들어올 때만 읽는다(확인 상태 상자 펼치기). 화면 안 링크에는 다시 붙이지 않는다.
     if (v.kind) p.set("kind", v.kind);
     if (v.type) p.set("type", v.type);
     if (v.applies) p.set("applies", v.applies);
@@ -115,18 +108,17 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   return s ? `/regulation?${s}` : "/regulation";
 }
 
-export const FILTER_LABEL: Record<Filter, string> = { failed: "조회 실패" };
 export const KIND_LABEL: Record<ListKind, string> = { law: "법령", regulation: "규제" };
 export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };
 export const SORT_LABEL: Record<ListSort, string> = { new: "최신 순", old: "오래된 순" };
 
 export const PERIOD_LABEL: Record<string, string> = { "7": "최근 7일", "30": "최근 30일", all: "전체 기간" };
 
-/** 기간 칩 글자: "최근 7일", "2026-11-01 ~ 2026-11-30", "처음 ~ 2026-11-30", "2026-11-01 ~ 오늘". 전체 기간이면 null */
-export function periodChipText(v: Pick<ViewState, "period" | "from" | "to">): string | null {
-  if (v.period === "all") return null;
-  if (v.period === "range") return `${v.from ?? "처음"} ~ ${v.to ?? "오늘"}`;
-  return PERIOD_LABEL[String(v.period)];
+/** [기간 설정] 버튼 글자: 날짜를 정했으면 "11/01~11/30"(시작 없으면 "처음~11/30", 끝 없으면 "11/01~오늘"), 아니면 "기간 설정" */
+export function rangeButtonText(v: Pick<ViewState, "period" | "from" | "to">): string {
+  if (v.period !== "range") return "기간 설정";
+  const md = (d: string | null, none: string) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}` : none);
+  return `${md(v.from, "처음")}~${md(v.to, "오늘")}`;
 }
 
 /**

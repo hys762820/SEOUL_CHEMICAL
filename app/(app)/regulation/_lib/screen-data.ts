@@ -19,6 +19,7 @@ import type { Recipient } from "./recipients";
 import type { ListKind, ListSort, ListType, Period } from "../_components/view";
 import { loadChemLists, loadLawItems } from "./law-items";
 import type { LawItems } from "./law-items";
+import { failureKeys } from "./failure-streak";
 
 export type ChangeSourceAll = "customs" | "A" | "B" | "C" | "law";
 
@@ -42,16 +43,19 @@ export type ChangeRow = {
 export type LastRun = {
   startedAt: string;
   success: boolean;
-  failedSources: string[]; // 예: ["세관장확인", "C"]
-  /** 실패한 출처마다 오류 줄 앞에서 읽은 열쇠(세관장확인·HS 점검은 HS 10자리, A·B·C는 CAS). 화면 "확인 상태"에서 품목 이름으로 바꾼다. 오류 원문은 담지 않는다. */
-  failures: { source: string; keys: string[] }[];
+  failedSources: string[]; // 예: ["세관장확인(관세청)", "위험물(소방청)"]. 화면에는 보이지 않는다(연속 실패만 팝업, failure-streak.ts)
   newHsFileModified: string | null; // 매일 실행이 찾은 "새 HS부호 파일" 수정일 (세관장확인 note에서 읽음)
   hsApiMissing: string[]; // 매일 HS 점검(UNI-PASS)이 찾은 없는 번호 "코드(번호. 품명)" (regulation-hs note에서 읽음)
 };
 
+/** 요약 카드의 "해당 품목" 태그 하나. no가 null이면 "모든 품목"(누를 수 없음). */
+export type CardItemTag = { no: number | null; label: string; count: number };
+
 export type Summary = {
   changedRegulations: number; // detected_at 최근 7일인 customs/A/B/C (알림 꺼진 품목 뺌, reviewed·불러온 이력 상관없음)
   changedLaws: number; // detected_at 최근 7일인 law (불러온 이력 포함)
+  regulationItems: CardItemTag[]; // 그 7일 동안 바뀐 규제 줄의 품목과 줄 수(건수 많은 순 → 번호 순)
+  lawItems: CardItemTag[]; // 그 7일 동안 바뀐 법령 줄의 관련 품목(law-items.ts)과 줄 수. "모든 품목" 법령이 있으면 그 태그가 맨 앞
 };
 
 export type ChangesPage = {
@@ -258,30 +262,11 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   // 한 번 실행하면 같은 시작 시각으로 두 줄이 남는다. 가장 최근 시각의 줄만 본다.
   const latest = String(data[0].started_at);
   const rows = data.filter((r) => String(r.started_at) === latest);
-  // 출처 → 열쇠(HS 10자리 또는 CAS). 오류 줄 앞부분만 읽는다(run-check.ts recordRuns: "HS10: 오류", "A CAS: 오류").
-  const failed = new Map<string, Set<string>>();
-  const add = (source: string, key?: string) => {
-    const keys = failed.get(source) ?? new Set<string>();
-    if (key) keys.add(key);
-    failed.set(source, keys);
-  };
+  // 실패한 출처 이름(오류 줄 앞부분만 읽는다, failure-streak.ts failureKeys)
+  const failed = new Set<string>();
   for (const r of rows) {
-    if (r.success) continue;
-    const lines = String(r.error ?? "").split("\n");
-    if (r.source === "regulation-customs" || r.source === "regulation-hs") {
-      const label = r.source === "regulation-customs" ? "세관장확인" : "HS 점검(관세청 UNI-PASS)";
-      add(label);
-      for (const line of lines) add(label, line.match(/^(\d{10}):/)?.[1]);
-      continue;
-    }
-    if (r.source === "regulation-law") {
-      add("법령(국가법령정보)");
-      continue;
-    }
-    // A·B·C 실행의 오류 내용은 "A 7722-64-7: ..." 처럼 출처로 시작한다. 없으면(DB 오류 등) "A·B·C"로 본다.
-    const hits = lines.map((line) => line.match(/^([ABC]) (\d{2,7}-\d{2}-\d)?/)).filter((m): m is RegExpMatchArray => m != null);
-    if (hits.length === 0) add("A·B·C");
-    for (const m of hits) add(m[1], m[2]);
+    const rec = { source: String(r.source), startedAt: latest, success: Boolean(r.success), error: r.error == null ? null : String(r.error) };
+    for (const k of failureKeys(rec)) failed.add(k.label);
   }
   // run-check.ts가 세관장확인 note에 "새 HS부호 파일(수정일 YYYY-MM-DD)"을 남긴다.
   const customsNote = String(rows.find((r) => r.source === "regulation-customs")?.note ?? "");
@@ -291,11 +276,15 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   return {
     startedAt: latest,
     success: rows.every((r) => r.success),
-    failedSources: [...failed.keys()],
-    failures: [...failed].map(([source, keys]) => ({ source, keys: [...keys] })),
+    failedSources: [...failed],
     newHsFileModified,
     hsApiMissing,
   };
+}
+
+/** 건수 많은 순 → 번호 순. "모든 품목"(no null)은 맨 앞. */
+function sortTags(tags: CardItemTag[]): CardItemTag[] {
+  return tags.sort((a, b) => (a.no == null ? -1 : b.no == null ? 1 : b.count - a.count || a.no - b.no));
 }
 
 /** 요약 카드 기간: 최근 7일(오늘 포함, 서울 날짜). */
@@ -306,7 +295,12 @@ export const SUMMARY_DAYS = 7;
  * 불러온 개정 이력 줄도 똑같이 센다(그 줄의 detected_at은 공포·발령일이라 "그 기간에 바뀐 것"과 같은 뜻).
  * 알림 꺼진 품목은 바뀐 규제에서 뺀다(목록에는 보인다). 법령은 품목 알림 규칙과 상관없다.
  */
-export async function loadSummary(db: SupabaseClient, alertsOff: Set<number>, today: string): Promise<Summary> {
+export async function loadSummary(
+  db: SupabaseClient,
+  alertsOff: Set<number>,
+  today: string,
+  lawItems: Map<string, LawItems>, // 법령 이름 → 관련 품목(law-items.ts loadLawItems)
+): Promise<Summary> {
   const since = periodStart(SUMMARY_DAYS, today);
   const base = () =>
     db
@@ -319,9 +313,51 @@ export async function loadSummary(db: SupabaseClient, alertsOff: Set<number>, to
   const [r, l] = await Promise.all([reg, base().eq("source", "law")]);
   if (r.error) throw new Error(`요약 읽기 실패: ${r.error.message}`);
   if (l.error) throw new Error(`요약 읽기 실패: ${l.error.message}`);
+
+  // 해당 품목 태그: 같은 7일 줄의 품목 번호·법령 이름만 읽어 센다(카드 숫자와 같은 기준, 알림 꺼진 품목은 규제에서 뺀다).
+  const tagRows: { source: string; item_no: number | null; name_ko: string | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("regulation_changes")
+      .select("source, item_no, name_ko")
+      .gte("detected_at", since)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`요약 읽기 실패: ${error.message}`);
+    tagRows.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const regTags = new Map<number, CardItemTag>();
+  const lawTagMap = new Map<number, CardItemTag>();
+  let allItemsLaws = 0;
+  for (const row of tagRows) {
+    if (row.source === "law") {
+      const li = lawItems.get(row.name_ko ?? "");
+      if (!li) continue;
+      if (li.all) {
+        allItemsLaws += 1;
+        continue;
+      }
+      for (const it of li.items) {
+        const t = lawTagMap.get(it.no) ?? { no: it.no, label: `${it.no}. ${it.nameKo}`, count: 0 };
+        t.count += 1;
+        lawTagMap.set(it.no, t);
+      }
+    } else if (row.item_no != null && !alertsOff.has(row.item_no)) {
+      const no = Number(row.item_no);
+      const t = regTags.get(no) ?? { no, label: `${no}. ${row.name_ko ?? ""}`, count: 0 };
+      t.count += 1;
+      regTags.set(no, t);
+    }
+  }
+  const lawTags = [...lawTagMap.values()];
+  if (allItemsLaws > 0) lawTags.push({ no: null, label: "모든 품목", count: allItemsLaws });
+
   return {
     changedRegulations: r.count ?? 0,
     changedLaws: l.count ?? 0,
+    regulationItems: sortTags([...regTags.values()]),
+    lawItems: sortTags(lawTags),
   };
 }
 

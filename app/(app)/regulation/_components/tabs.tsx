@@ -18,7 +18,7 @@ export function Tabs({ view }: { view: ViewState }) {
         return (
           <Link
             key={t.tab}
-            href={viewHref(view, { tab: t.tab, filter: null, q: "" })}
+            href={viewHref(view, { tab: t.tab, q: "" })}
             className={`-mb-px border-b-2 px-3 py-2 text-[14px] whitespace-nowrap ${
               active ? "border-brand-navy font-bold text-brand-navy" : "border-transparent text-muted hover:text-ink"
             }`}

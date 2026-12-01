@@ -14,10 +14,11 @@ import {
   loadSummary,
   periodRange,
 } from "./_lib/screen-data";
-import type { LastRun } from "./_lib/screen-data";
 import type { ListItem } from "./_lib/item-list";
-import { CheckStatus } from "./_components/check-status";
-import type { StatusFailure } from "./_components/check-status";
+import { alertingStreaks, loadRecentRuns } from "./_lib/failure-streak";
+import type { FailureStreak, RunRecord } from "./_lib/failure-streak";
+import { FailurePopup } from "./_components/failure-popup";
+import type { PopupFailure } from "./_components/failure-popup";
 import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
 import { LawsTab } from "./_components/laws-tab";
@@ -25,14 +26,15 @@ import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
 import { SummaryCards } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
-import { APPLIES_CODES, parseView, seoulDateTime } from "./_components/view";
+import { APPLIES_CODES, parseView } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 
-// 규제 화면: 안내 띠 → 확인 상태 한 줄 → 요약 카드 2개 → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 알림 받는 사람) → 출처·안내 두 줄.
-// 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 확인 상태 상자를 펼친다). DB는 서버에서만 secret 키로 읽는다.
+// 규제 화면: 안내 띠 → 요약 카드 2개(해당 품목 태그) → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 알림 받는 사람) → 출처·안내 두 줄.
+// 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
 // 바뀐 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
+// 조회 실패는 평소에 보이지 않고, 3일 연속 실패만 오른쪽 아래 팝업(failure-popup.tsx, failure-streak.ts).
 // searchParams와 로그인 확인은 요청마다 달라지므로 Suspense 안에서 읽는다(Cache Components).
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -62,19 +64,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const today = seoulDate(new Date());
   // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
-  const [realLastRun, settings, items, unwatchedLaws] = await Promise.all([
+  const [lastRun, settings, items, unwatchedLaws, runs, lawItems] = await Promise.all([
     loadLastRun(db),
     loadItemSettings(db),
     loadItemList(db),
     loadUnwatchedLaws(db),
+    loadRecentRuns(db),
+    loadLawItems(db), // 목록의 관련 품목과 카드의 해당 품목 태그가 같이 쓴다
   ]);
-  const lastRun = withDemoFailures(realLastRun, sp.demo === "failures");
+  const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
   const alertsOff = alertsOffItemNos(settings);
   const hsIssues = hsCodeIssues(settings, items);
   const listView = view.tab === "changes";
-  const lawItems = listView ? await loadLawItems(db) : new Map();
   const [summary, changesPage] = await Promise.all([
-    loadSummary(db, alertsOff, today),
+    loadSummary(db, alertsOff, today, lawItems),
     listView
       ? loadChangesPage(db, {
           query: {
@@ -106,11 +109,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       <PageHead title="규제" />
       <NoticeBanners banners={banners} />
-      <CheckStatus
-        checkedAt={lastRun ? seoulDateTime(lastRun.startedAt) : null}
-        failures={statusFailures(lastRun, items)}
-        defaultOpen={view.filter === "failed"}
-      />
       <SummaryCards summary={summary} view={view} />
       <Tabs view={view} />
       {view.tab === "changes" && (
@@ -138,6 +136,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       )}
       {view.tab === "laws" && <LawsTab {...await loadLawView(db)} today={today} />}
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
+      <FailurePopup failures={popupFailures(streaks, items)} today={today} />
       <footer className="mt-6 space-y-0.5 text-[11.5px] text-faint">
         <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
         <p>이 화면의 정보는 참고용이며 법적 효력이 없습니다. 최종 확인은 관보와 담당 기관에서 하세요.</p>
@@ -147,31 +146,29 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 }
 
 /**
- * 확인 상태 [자세히]에 보일 실패 목록: 출처 이름과 품목(있으면). 실행 기록의 오류 줄 앞 열쇠(HS 10자리, CAS)를 지금 품목 목록에서 찾아
- * "번호. 품명"으로 바꾼다. 못 찾으면 품목 없이 출처 이름만. 오류 원문·주소·키는 넘기지 않는다.
+ * 팝업에 보일 연속 실패: 출처 이름, 품목(있으면), 연속 날 수, 처음 실패한 날. 품목 열쇠(HS 10자리, CAS)를 지금 품목 목록에서 찾아
+ * "번호. 품명"으로 바꾼다(법령은 법령 이름, 못 찾으면 열쇠 그대로). 오류 원문·주소·키는 넘기지 않는다.
  */
-function statusFailures(lastRun: LastRun | null, items: ListItem[]): StatusFailure[] {
-  if (!lastRun) return [];
-  const label: Record<string, string> = { A: "화학물질정보(한국환경공단)", B: "MSDS(안전보건공단)", C: "위험물(소방청)" };
-  return lastRun.failures.map((f) => {
-    const names = new Set<string>();
-    for (const key of f.keys) {
-      const hit = items.find((it) => it.cas === key || it.hsk10.some((h) => h.code === key));
-      if (hit) names.add(`${hit.no}. ${hit.nameKo}`);
-    }
-    return { source: label[f.source] ?? f.source, items: [...names] };
+function popupFailures(streaks: FailureStreak[], items: ListItem[]): PopupFailure[] {
+  return streaks.map((st) => {
+    const hit = st.key ? items.find((it) => it.cas === st.key || it.hsk10.some((h) => h.code === st.key)) : undefined;
+    return { label: st.label, item: hit ? `${hit.no}. ${hit.nameKo}` : st.key, days: st.days, firstDay: st.firstDay };
   });
 }
 
 /**
- * 화면 시험용: 개발 서버(next dev)에서 주소에 ?demo=failures 를 붙이면 가장 최근 실행에 실패 2곳(세관장확인 1번 품목, MSDS 3번 품목)을
- * 메모리 안에서만 더한다(DB 쓰기 없음). 운영(production)에서는 무시한다.
+ * 화면 시험용: 개발 서버(next dev)에서 주소에 ?demo=failures 를 붙이면 오늘까지 3일 동안 실패 2곳(세관장확인 1번 품목, MSDS 3번 품목)이
+ * 이어진 것처럼 실행 기록을 메모리 안에서만 더한다(DB 쓰기 없음). 운영(production)에서는 무시한다.
  */
-function withDemoFailures(lastRun: LastRun | null, on: boolean): LastRun | null {
-  if (process.env.NODE_ENV !== "development" || !on || !lastRun) return lastRun;
-  const demo = [
-    { source: "세관장확인", keys: ["2827200000"] },
-    { source: "B", keys: ["7647-14-5"] },
-  ];
-  return { ...lastRun, success: false, failedSources: demo.map((d) => d.source), failures: demo };
+function withDemoFailures(runs: RunRecord[], on: boolean, today: string): RunRecord[] {
+  if (process.env.NODE_ENV !== "development" || !on) return runs;
+  const demo: RunRecord[] = [];
+  for (let back = 0; back < 3; back++) {
+    const d = new Date(`${today}T23:59:00+09:00`);
+    d.setUTCDate(d.getUTCDate() - back);
+    const startedAt = d.toISOString(); // 그날 마지막 기록이 되게 23:59
+    demo.push({ source: "regulation-customs", startedAt, success: false, error: "2827200000: 시험" });
+    demo.push({ source: "regulation-chem", startedAt, success: false, error: "B 7647-14-5: 시험" });
+  }
+  return [...runs, ...demo];
 }

@@ -20,7 +20,6 @@ import {
   PERIOD_LABEL,
   SORT_LABEL,
   TYPE_LABEL,
-  periodChipText,
   viewHref,
 } from "./view";
 import type { AppliesCode, ListKind, ListSort, ListType, ViewState } from "./view";
@@ -28,9 +27,10 @@ import type { AppliesCode, ListKind, ListSort, ListType, ViewState } from "./vie
 // 바뀐 내역 탭: 제목 줄([품목 선택] [최근 7일] [최근 30일] [기간 설정]) → 걸린 조건 칩 줄 → 표 머리줄 → 목록(한 페이지 20줄) → 페이지 나누기.
 // 머리줄(구분 | 대상 법령·품목 | 변경 내용 | 적용 여부 (i) | 일자)의 칸 이름을 누르면 거르기·정렬 선택 상자(header-menu.tsx).
 // 상태는 주소(?kind=&type=&applies=&sort=&item=&period=&from=&to=)에 담고, 거르기는 서버에서 DB 조회로 한다(screen-data.ts loadChangesPage).
-// 걸린 조건은 칩(condition-chips.tsx)마다 ✕로 하나씩 푼다. 눌린 기간 버튼을 한 번 더 누르면 기간 없음(전체 기간, ?period=all).
+// 칩(condition-chips.tsx)은 머리줄 메뉴로 거는 조건(구분·변경 내용·적용 여부·일자 정렬)에만 있고 ✕로 하나씩 푼다. 없으면 칩 줄을 숨긴다.
+// 기간은 오른쪽 버튼에만 보인다: 눌린 [최근 7일]·[최근 30일]을 한 번 더 누르면 전체 기간(?period=all), [기간 설정]은 날짜를 정하면 "11/01~11/30"과 ✕.
+// 전체 기간이면 버튼 줄 앞에 작은 글씨 "전체 기간". 품목은 오른쪽 선택 상자에만 보인다(전체 품목을 고르면 풀림).
 // 머리줄과 줄은 같은 칸 정의(view.ts LIST_COLS_MD)를 쓴다. 표 전체 최대 너비는 LIST_MAX_W. 줄을 누르면 자세히 보기(change-item.tsx).
-// 예전 주소 ?filter=failed 는 목록을 거르지 않는다(page.tsx가 확인 상태 상자를 펼쳐 보여 준다).
 // [확인했음]·"확인한 것도 보기"는 화면에서 뺐다(DB reviewed 칸과 actions.ts의 markChangeReviewed는 그대로 둔다).
 
 const QUICK_PERIODS: (7 | 30)[] = [7, 30];
@@ -67,21 +67,14 @@ export function ChangesTab({
   // 적용 여부 순서는 화면 정렬·메일과 같다(alert.ts APPLIES_ORDER).
   const appliesKeys = [...APPLIES_KEYS].sort((a, b) => APPLIES_ORDER.indexOf(APPLIES_CODES[a]) - APPLIES_ORDER.indexOf(APPLIES_CODES[b]));
   const appliesShort = (c: AppliesCode) => (c === "none" ? "해당 없음" : APPLIES_CODES[c]);
-  const itemName = (no: number) => {
-    const it = items.find((x) => x.no === no);
-    return it ? `${it.no}. ${it.nameKo}` : `${no}번 품목`;
-  };
 
-  // 걸린 조건 칩: 기간 → 구분 → 변경 내용 → 품목 → 적용 여부 → 일자. ✕ 주소는 그 조건만 푼 것(1쪽으로).
+  // 걸린 조건 칩: 머리줄 메뉴 조건만(구분 → 변경 내용 → 적용 여부 → 일자). ✕ 주소는 그 조건만 푼 것(1쪽으로).
   const chips: Chip[] = [];
-  const periodText = periodChipText(view);
-  if (periodText) chips.push({ label: "기간", value: periodText, clearHref: viewHref(view, { period: "all", from: null, to: null }) });
   if (view.kind) chips.push({ label: "구분", value: KIND_LABEL[view.kind], clearHref: viewHref(view, { kind: null }) });
   if (view.type) chips.push({ label: "변경 내용", value: TYPE_LABEL[view.type], clearHref: viewHref(view, { type: null }) });
-  if (view.item != null) chips.push({ label: "품목", value: itemName(view.item), clearHref: viewHref(view, { item: null }) });
   if (view.applies) chips.push({ label: "적용 여부", value: appliesShort(view.applies), clearHref: viewHref(view, { applies: null }) });
   if (view.sort !== "new") chips.push({ label: "일자", value: SORT_LABEL[view.sort], clearHref: viewHref(view, { sort: "new" }) });
-  const filtered = chips.some((c) => c.label !== "기간"); // 기간 말고 걸린 조건이 있는지(빈 목록 안내 글)
+  const filtered = chips.length > 0 || view.item != null; // 기간 말고 걸린 조건이 있는지(빈 목록 안내 글)
 
   return (
     <Panel>
@@ -97,6 +90,7 @@ export function ChangesTab({
                 ...items.map((it) => ({ value: String(it.no), label: `${it.no}. ${it.nameKo}`, href: viewHref(view, { item: it.no }) })),
               ]}
             />
+            {view.period === "all" && <span className="text-[11.5px] text-faint">전체 기간</span>}
             {/* 눌린 버튼을 한 번 더 누르면 기간 없음(전체 기간). [기간 설정] 상자가 잘리지 않게 overflow-hidden을 쓰지 않는다 */}
             <div className="inline-flex rounded-md border border-line" role="group" aria-label="기간">
               {QUICK_PERIODS.map((p, i) => {
@@ -106,7 +100,7 @@ export function ChangesTab({
                     key={p}
                     href={viewHref(view, { period: active ? "all" : p, from: null, to: null })}
                     aria-current={active ? "true" : undefined}
-                    title={active ? "한 번 더 누르면 기간을 풉니다(전체 기간)" : undefined}
+                    title={active ? "한 번 더 누르면 전체 기간" : undefined}
                     className={`px-3 py-1 font-semibold ${i === 0 ? "rounded-l-md" : "border-l border-line"} ${
                       active ? "bg-brand-navy text-white" : "bg-white text-muted hover:text-ink"
                     }`}
@@ -120,7 +114,7 @@ export function ChangesTab({
           </div>
         </div>
 
-        <ConditionChips chips={chips} allPeriod={view.period === "all"} />
+        <ConditionChips chips={chips} />
 
         {/* 표 머리줄: 아래 줄과 같은 칸. 칸 이름을 누르면 거르기·정렬. 좁은 화면에서는 줄이 세로로 쌓여 숨긴다 */}
         <div

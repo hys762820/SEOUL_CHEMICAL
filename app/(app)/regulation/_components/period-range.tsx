@@ -3,10 +3,12 @@
 // 기간 버튼 줄의 [기간 설정]. 누르면 작은 상자: 시작일·종료일(input type=date) + [적용]. 새 패키지 없음.
 // 종료일을 비우면 오늘까지, 시작일을 비우면 처음부터(둘 다 비우면 전체 기간). 시작일이 종료일보다 늦으면 [적용]을 막고 한 줄 안내.
 // 적용하면 ?from=YYYY-MM-DD&to=YYYY-MM-DD 주소로 간다(다른 거르기·품목은 그대로, 1쪽으로). Esc 또는 바깥을 누르면 닫힌다.
+// 날짜가 걸리면 버튼이 눌린 상태가 되고 글자가 "11/01~11/30"으로 바뀐다. 버튼 옆 작은 ✕를 누르면 전체 기간(?period=all).
+// 기간 칩은 없다(기간은 이 버튼 줄에만 보인다).
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { viewHref } from "./view";
+import { rangeButtonText, viewHref } from "./view";
 import type { ViewState } from "./view";
 
 export function PeriodRange({ view }: { view: ViewState }) {
@@ -47,7 +49,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
   }
 
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative flex">
       <button
         ref={button}
         type="button"
@@ -55,6 +57,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
         aria-expanded={open}
         aria-controls={id}
         aria-pressed={active}
+        title={active ? `기간 ${view.from ?? "처음"} ~ ${view.to ?? "오늘"} (누르면 고치기)` : undefined}
         onClick={() => {
           if (!open) {
             setFrom(view.from ?? "");
@@ -62,10 +65,21 @@ export function PeriodRange({ view }: { view: ViewState }) {
           }
           setOpen((v) => !v);
         }}
-        className={`border-l border-line px-3 py-1 font-semibold ${active ? "bg-brand-navy text-white" : "bg-white text-muted hover:text-ink"}`}
+        className={`border-l border-line px-3 py-1 font-semibold tabular-nums ${active ? "bg-brand-navy text-white" : "rounded-r-md bg-white text-muted hover:text-ink"}`}
       >
-        기간 설정
+        {rangeButtonText(view)}
       </button>
+      {active && (
+        <button
+          type="button"
+          aria-label="기간 풀기(전체 기간)"
+          title="기간 풀기(전체 기간)"
+          onClick={() => router.push(viewHref(view, { period: "all", from: null, to: null }))}
+          className="rounded-r-md border-l border-white/30 bg-brand-navy px-1.5 py-1 text-[11px] text-white hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-sky"
+        >
+          ✕
+        </button>
+      )}
       {open && (
         <form
           id={id}

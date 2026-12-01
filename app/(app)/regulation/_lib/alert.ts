@@ -1,6 +1,7 @@
 // 규제 변경 알림 메일 만들기.
 // 이번 실행에서 새로 생긴 바뀐 내역(regulation_changes 줄)으로 메일 하나를 만든다. 바뀐 게 없으면 null.
-// 메일에는 바뀐 내역과 조회 실패 출처(출처·품목 이름)만 넣는다. 요청 주소, 키, DB 주소, 오류 원문은 넣지 않는다.
+// 메일에는 바뀐 내역과 오래 불러오지 못한 출처(출처·품목 이름·처음 실패한 날)만 넣는다. 요청 주소, 키, DB 주소, 오류 원문은 넣지 않는다.
+// 조회 실패는 매일 확인에서 FAILURE_STREAK_ALERT(3)번 이상 이어진 것만 넣는다(failure-streak.ts). 하루 이틀 실패는 넣지 않는다.
 
 import type { EmailMessage } from "../_adapters/email";
 import { lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
@@ -8,6 +9,7 @@ import type { Applies } from "./applicability";
 import { CHANGE_WORD, LAW_CHANGE_WORD, parseLawVersionText, relatedItemsText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { LAW_WATCH } from "./law-watch";
+import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { diffLines, isLong, shorten } from "./line-diff";
 import type { Change, ChangeSource } from "./regulation-check";
 
@@ -17,8 +19,8 @@ const PAST_PREFIX = "[과거 이력] ";
 /** 본문에서 묶는 순서(화면 정렬도 같다). 공통 적용은 확인 필요 다음. */
 export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "공통 적용", "용도에 따라", "해당 없음(다른 물질)"];
 
-/** 다시 시도 후에도 남은 조회 실패 */
-export type AlertFailure = { source: ChangeSource; itemLabel: string };
+/** 매일 확인에서 FAILURE_STREAK_ALERT번 이상 이어진 조회 실패(화면 팝업과 같은 것) */
+export type AlertFailure = { label: string; itemLabel: string; days: number; firstDay: string };
 
 const SOURCE_LABEL: Record<ChangeSource, string> = {
   customs: "세관장확인",
@@ -76,7 +78,7 @@ export function buildRegulationAlert(opts: {
   const groups = APPLIES_ORDER.map((a) => ({ applies: a, list: itemChanges.filter((c) => c.applies === a) })).filter(
     (g) => g.list.length > 0,
   );
-  const failureLines = failures.map((f) => `${SOURCE_LABEL[f.source]}: ${f.itemLabel}`);
+  const failureLines = failures.map((f) => `${streakSentence(f.label, f.itemLabel, f.days)} (처음 실패 ${f.firstDay})`);
 
   // ---- 글자 본문 ----
   const text: string[] = [];
@@ -106,8 +108,9 @@ export function buildRegulationAlert(opts: {
   }
   if (failureLines.length > 0) {
     text.push("");
-    text.push("■ 조회 실패 출처 (다시 시도 후에도 실패. 이 출처의 삭제 여부는 확인하지 못했습니다)");
+    text.push("■ 오래 불러오지 못한 출처");
     for (const f of failureLines) text.push(`- ${f}`);
+    text.push(`  ${STREAK_HINT} 불러오지 못한 동안 이 출처의 기준은 그대로 둡니다.`);
   }
   if (notices.length > 0) {
     text.push("");
@@ -146,11 +149,11 @@ export function buildRegulationAlert(opts: {
     }
   }
   if (failureLines.length > 0) {
-    html.push("<h3>조회 실패 출처</h3>");
-    html.push("<p>다시 시도 후에도 실패했습니다. 이 출처의 삭제 여부는 확인하지 못했습니다.</p>");
+    html.push("<h3>오래 불러오지 못한 출처</h3>");
     html.push("<ul>");
     for (const f of failureLines) html.push(`<li>${esc(f)}</li>`);
     html.push("</ul>");
+    html.push(`<p>${esc(STREAK_HINT)} 불러오지 못한 동안 이 출처의 기준은 그대로 둡니다.</p>`);
   }
   if (notices.length > 0) {
     html.push("<h3>확인할 것</h3>");

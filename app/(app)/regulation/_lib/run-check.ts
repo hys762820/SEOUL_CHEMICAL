@@ -38,6 +38,8 @@ import { applyLawPlan, fetchLawVersions, LAW_TABLE, loadLawRows, planLaws } from
 import type { DbLawRow } from "./law-check";
 import { LAW_WATCH } from "./law-watch";
 import { loadLawItems } from "./law-items";
+import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
+import type { RunRecord } from "./failure-streak";
 
 export type RunOptions = {
   dryRun?: boolean;
@@ -397,20 +399,48 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const law = await runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log, progress: opts.progress });
   const allChanges = [...changes, ...law.changes];
 
+  // ---- 5-2. 연속 실패 세기: 지난 실행 기록(읽기만) + 이번 실행(메모리 안, 기록과 같은 모양) ----
+  // 하루 이틀 실패는 메일에 넣지 않고, FAILURE_STREAK_ALERT번 이상 이어진 것만 넣는다(화면 팝업과 같다, failure-streak.ts).
+  // 다시 시도·실패 기록·"못 가져온 출처는 기준을 그대로 둔다" 규칙은 그대로다.
+  const runAt = startedAt.toISOString();
+  const thisRun: RunRecord[] = [
+    { source: COLLECTION_SOURCE.customs, startedAt: runAt, success: customs.failures.length === 0, error: customs.failures.map((f) => `${f.hsCode}: -`).join("\n") || null },
+    { source: COLLECTION_SOURCE.chem, startedAt: runAt, success: chem.failures.length === 0, error: chem.failures.map((f) => `${f.source} ${f.cas}: -`).join("\n") || null },
+    ...(law.mode === "real" ? [{ source: COLLECTION_SOURCE.law, startedAt: runAt, success: law.success, error: law.errorText ?? null }] : []),
+    ...(hsApi.mode === "real"
+      ? [{ source: COLLECTION_SOURCE.hs, startedAt: runAt, success: hsApi.failures.length === 0, error: hsApi.failures.map((f) => `${f.code}: -`).join("\n") || null }]
+      : []),
+  ];
+  let pastRuns: RunRecord[] = [];
+  if (db) {
+    try {
+      pastRuns = await loadRecentRuns(db);
+    } catch (e) {
+      log(`주의: 연속 실패를 세려고 실행 기록을 읽지 못했습니다(이번 실행만 셉니다): ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  const streaks = alertingStreaks([...pastRuns, ...thisRun]);
+  log("");
+  log("== 연속 실패");
+  log(`${FAILURE_STREAK_ALERT}일 이상 연속 실패: ${streaks.length}곳`);
+  for (const st of streaks) log(`  ${st.label}${st.key ? ` ${st.key}` : ""}: ${st.days}일째 (처음 ${st.firstDay})`);
+
   // ---- 6. 알림 메일 ----
   const notification: RunResult["notification"] = { sent: false, mode: null, recipients: 0 };
   let notifyNote = "알림 안 함";
   if (notify) {
-    const alertFailures: AlertFailure[] = [
-      ...customs.failures.map((f) => ({
-        source: "customs" as const,
-        itemLabel: `${f.hsCode} (${f.items.map((it) => `${it.no}. ${it.nameKo}`).join(", ")})`,
-      })),
-      ...chem.failures.map((f) => ({ source: f.source, itemLabel: `${f.no}. ${f.nameKo}` })),
-      ...(law.error
-        ? [{ source: "law" as const, itemLabel: "국가법령정보 조회 실패" }]
-        : law.failures.map((f) => ({ source: "law" as const, itemLabel: f }))),
-    ];
+    // 품목 열쇠(HS 10자리·CAS)를 "번호. 품명"으로. 못 찾으면 열쇠 그대로(법령은 법령 이름).
+    const itemLabel = (key: string) => {
+      if (!key) return "";
+      const hit = items.find((it) => it.cas === key || it.hsk10.some((h) => h.code === key));
+      return hit ? `${hit.no}. ${hit.nameKo}` : key;
+    };
+    const alertFailures: AlertFailure[] = streaks.map((st) => ({
+      label: st.label,
+      itemLabel: itemLabel(st.key),
+      days: st.days,
+      firstDay: st.firstDay,
+    }));
     // 받는 사람 = 표(regulation_alert_recipients)의 enabled 주소 + REGULATION_ALERT_TO. 겹치면 한 번.
     // dry-run이어도 표는 읽기만 한다. 샘플 실행(db 없음)은 환경 변수 주소만.
     const recipients = await getAlertRecipientEmails(db, getAlertRecipients());
