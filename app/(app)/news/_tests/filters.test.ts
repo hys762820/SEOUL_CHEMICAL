@@ -143,3 +143,13 @@ describe("해외 무역 이슈: 해상 물류는 세계 운임·주요 항로나
     expect(keepTradeArticle(undefined, "AMUFERT Signs Financing")).toBe(true);
   });
 });
+
+describe("해외 의견 글 빼기", () => {
+  it('"Opinion:" 같은 의견 글은 뉴스가 아닌 것으로 본다', async () => {
+    const { isNotNews } = await import("../_lib/collect");
+    expect(isNotNews("Opinion: Permitting reform can help fertilizer producers deliver for American farmers", "Agri Pulse")).toBe(true);
+    expect(isNotNews("Editorial — Fertilizer prices and farmers", "Some Paper")).toBe(true);
+    expect(isNotNews("Price Risk For Fertilizer Shifting To Farmers?", "No-till Farmer")).toBe(false);
+    expect(isNotNews("Nutrien plans fertilizer sales boost of 2 million metric tons", "Transport Topics")).toBe(false);
+  });
+});

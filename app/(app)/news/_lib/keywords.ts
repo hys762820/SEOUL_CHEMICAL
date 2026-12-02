@@ -396,6 +396,8 @@ export const NON_NEWS_TITLE_PATTERNS = [
   "\\b(black friday|cyber monday|cyber week|prime day)\\b",
   "\\bdeals?\\b.*\\b(shop|sale|off)\\b",
   "\\bgifts?\\b.*\\b(cheap|under \\$)",
+  // 의견 글 (국내의 칼럼·사설처럼 뺀다): "Opinion: ...", "Op-Ed: ...", "Editorial: ...", "Commentary | ..."
+  "^\\s*(opinion|op-ed|oped|editorial|commentary|column|letters?)\\s*[:|\\-–—]",
 ];
 
 /**
@@ -602,6 +604,9 @@ export const ZH_EXCLUDE_WORDS = [
   "减肥", "減肥", "肥胖", "护肤", "洗面奶", "早餐",
   // 펀드(ETF) 홍보 기사: "化工ETF…标的指数红盘向上" 같은 글 (2026-12-02 확인)
   "ETF", "基金",
+  // 상장 회사 공시성 기사: 회사 이름에 "化工"이 들어 있으면 화공 업계 기사로 걸릴 수 있다
+  // (예: "德美化工：公司不存在逾期担保", "德美化工：第八届董事会…决议公告"). "商务部公告" 같은 정부 공고는 남기려고 "公告" 하나로는 빼지 않는다.
+  "董事会", "监事会", "股东大会", "决议公告", "逾期担保", "立案调查", "回购", "减持", "增持", "问询函", "股价",
 ];
 
 /**
