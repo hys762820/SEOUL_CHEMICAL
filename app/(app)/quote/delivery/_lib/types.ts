@@ -1,0 +1,128 @@
+// 배차에서 쓰는 자료 모양.
+// 무게는 모두 kg, 시간은 분, 거리는 m 로 다룬다.
+
+import type { TimeWindow, WindowSource } from "./time-window";
+
+export type LatLng = { lat: number; lng: number };
+
+/** 접수내역 엑셀 한 줄에서 배차에 필요한 칸만 뽑은 것. 전화·팩스·이메일·단가는 읽지 않는다. */
+export type OrderRow = {
+  /** 엑셀 행 번호 (확인용) */
+  row: number;
+  quoteNo: string;
+  /** YYYY-MM-DD. 못 읽으면 빈 문자열 */
+  receivedAt: string;
+  /** 발주일 YYYY-MM-DD. 엑셀에 '발주일' 칸이 없으면 빈 문자열 (긴급 판단은 접수일로 대신) */
+  orderedAt: string;
+  /** 확정된 배송일 YYYY-MM-DD (엑셀 '납품요청일'·'배송일' 등 칸). 없으면 빈 문자열 */
+  deliveryDate: string;
+  /** 약속 시간 칸 원문 (엑셀 '배송시간'·'도착시간' 등). 없으면 빈 문자열 */
+  timeText: string;
+  item: string;
+  /** 규격 칸 원문 (예: 20, 25, 톤백, 17리터) */
+  unitRaw: string;
+  /** 규격이 숫자면 kg, 아니면 null */
+  unitKg: number | null;
+  bags: number | null;
+  apartment: string;
+  /** 주소(도-시-구) 칸 */
+  regionText: string;
+  /** 상세주소 칸 */
+  address: string;
+  /** 수작업 / 지게차 / 택배 */
+  unloadMethod: string;
+  /** 지상 1곳 / 지하 등 */
+  unloadPlace: string;
+  /** 특이사항 */
+  specialNote: string;
+  /** 비고 */
+  remark: string;
+  /** 발주 칸이 체크돼 있으면 true, 비어 있으면 false */
+  ordered: boolean;
+};
+
+export type IssueCode =
+  | "no-address" // 상세주소 없음
+  | "unknown-weight" // 규격이 kg 숫자가 아님 (톤백, 17리터 등) 또는 수량 없음
+  | "parcel" // 하차 방식이 택배
+  | "geocode-failed" // 주소로 좌표를 못 찾음
+  | "out-of-area"; // 배차 권역 밖 (제주, 경북 등)
+
+export const ISSUE_LABEL: Record<IssueCode, string> = {
+  "no-address": "주소 없음",
+  "unknown-weight": "무게 확인",
+  parcel: "택배",
+  "geocode-failed": "좌표 못 찾음",
+  "out-of-area": "권역 밖",
+};
+
+/** 배송지 하나. 같은 아파트의 여러 견적을 합친 것. */
+export type Stop = {
+  id: string;
+  apartment: string;
+  address: string;
+  regionText: string;
+  orders: OrderRow[];
+  weightKg: number;
+  unloadMethod: string;
+  unloadPlace: string;
+  /** 특이사항 + 비고 (중복 제거) */
+  notes: string[];
+  /** 하차 시간(분). 기본 30, 10분 단위 */
+  unloadMin: number;
+  /** 엑셀에 적힌 확정 배송일 (있으면 올릴 때 그 날짜 배차 목록에 바로 넣는다) */
+  sheetDate?: string;
+  /** 엑셀 시간 칸이나 메모에서 읽은 약속 시간대 */
+  sheetWindow: TimeWindow | null;
+  sheetWindowSource: "sheet" | "note" | null;
+  /** 실제로 쓰는 약속 시간대 (담당자가 직접 정했으면 그 값). null 이면 시간 무관 */
+  timeWindow: TimeWindow | null;
+  windowSource: WindowSource | null;
+  coord: LatLng | null;
+  regionId: string | null;
+  /** 사용자가 권역을 직접 고쳤으면 true (좌표로 다시 정하지 않음) */
+  regionFixed: boolean;
+  /** 사용자가 무게를 직접 고쳤으면 true */
+  weightFixed: boolean;
+  /** 좌표 변환이 끝났는지 */
+  geocoded: boolean;
+  issues: IssueCode[];
+};
+
+/** 차 톤수 표시 (예: "5톤", "4.7톤") */
+export type VehicleType = string;
+
+export type Leg = {
+  distanceM: number;
+  durationMin: number;
+};
+
+export type PlannedVehicle = {
+  id: string;
+  regionId: string;
+  /** 실은 양 기준 필요한 차 (4.5톤 넘게 실으면 5톤) */
+  type: VehicleType;
+  /** 배정된 기사 id */
+  truckId?: string;
+  /** 배정된 기사 이름 */
+  driverName?: string;
+  /** 배정된 차 톤수(kg) */
+  capacityKg?: number;
+  /** 그 차의 몇 번째 노선인지 (1노선, 2노선 …) */
+  tripNo?: number;
+  loadKg: number;
+  /** 방문 순서대로. 5톤을 넘는 아파트는 나뉜 조각(pieceKg)으로 들어온다. */
+  stops: { stopId: string; pieceKg: number }[];
+};
+
+export type RoutedVehicle = PlannedVehicle & {
+  /** 창고 → 1 → 2 … → 마지막 → 창고. 길이는 stops.length + 1 */
+  legs: Leg[];
+  /** 지도에 그릴 선 [lng, lat] */
+  path: [number, number][];
+  /** tmap: 화물차 경로(TMAP), kakao: 승용차 실제 도로·교통, estimate: 직선 거리로 추정 */
+  source: "tmap" | "kakao" | "estimate";
+  error?: string;
+  /** 화물차 경로가 승용차 기준 예상보다 이만큼(%) 더 걸림 (30% 넘을 때만) */
+  truckDetourPct?: number;
+};
