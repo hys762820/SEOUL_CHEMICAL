@@ -9,6 +9,7 @@
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { friendlyError } from "./messages";
+import { NAVER_ENABLED } from "./keywords";
 import { OVERSEAS_SKIP_HOURS, runNewsCollection } from "./run-collection";
 
 const COOLDOWN_MINUTES = 10;
@@ -17,8 +18,11 @@ export type CollectNowResult = { ok: boolean; message: string };
 
 const LABEL: Record<string, string> = {
   "news-naver": "국내",
-  "news-newsdata": "해외",
+  // 네이버를 끄면 NewsData 가 국내·해외·중국 기사를 모두 받는다
+  "news-newsdata": NAVER_ENABLED ? "해외" : "NewsData(국내·해외·중국)",
   "news-kotra": "KOTRA",
+  "news-gov": "정부 보도자료",
+  "news-finlight": "finlight(국내 경제지)",
 };
 
 /**
@@ -59,7 +63,7 @@ export async function collectNewsNow(): Promise<CollectNowResult> {
   const results = await runNewsCollection(`지금 수집 버튼 · ${user.email}`, { skipRecentOverseas: true });
   const parts = results.map((r) => {
     const name = LABEL[r.source] ?? r.source;
-    if (r.skipped) return `${name}는 ${OVERSEAS_SKIP_HOURS}시간 안에 받아 두어 건너뜀`;
+    if (r.skipped) return `${name}는 ${OVERSEAS_SKIP_HOURS}시간 안에 받아 두어 건너뜀 (무료 사용량 아끼기)`;
     if (r.error) return r.saved > 0 ? `${name} 일부만 수집(새 기사 ${r.saved}건)` : `${name} 실패`;
     if (r.mode === "sample") return `${name} 키 없음`;
     const translated = r.translated ? `·번역 ${r.translated}` : "";

@@ -65,10 +65,10 @@ describe("주요 소식: 긴급·주의 기사", () => {
 });
 
 describe("주요 소식: 빈 칸 채우기", () => {
-  it("긴급·주의가 있으면 그것만 보여 준다", () => {
-    const r = pickBrief([article("중국, 요소 수출 통제 연장", "긴급"), article("요소 공장 6곳 신설", "일반")], words);
+  it("긴급·주의 기사가 먼저, 4건이 안 되면 남은 자리를 관련 최신 기사로 채운다", () => {
+    const r = pickBrief([article("요소 공장 6곳 신설", "일반"), article("중국, 요소 수출 통제 연장", "긴급")], words);
     expect(r.fallback).toBe(false);
-    expect(r.items.map((a) => a.title)).toEqual(["중국, 요소 수출 통제 연장"]);
+    expect(r.items.map((a) => a.title)).toEqual(["중국, 요소 수출 통제 연장", "요소 공장 6곳 신설"]);
   });
 
   it("긴급·주의가 없으면 회사 관련 최신 기사를 3건까지, 관련 없는 기사와 칼럼은 빼고", () => {

@@ -10,6 +10,9 @@
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
+import { sampleFinlight } from "../_adapters/finlight/sample";
+import { sampleForeignGov } from "../_adapters/foreign-gov/sample";
+import { sampleGovPress } from "../_adapters/gov-press/sample";
 import { sampleKotraNews } from "../_adapters/kotra/sample";
 import { sampleKotraMarket } from "../_adapters/kotra-market/sample";
 import { sampleNaverNews } from "../_adapters/naver-news/sample";
@@ -20,6 +23,10 @@ import {
   keepTradeArticle,
   isNotNews,
   fetchDomestic,
+  fetchDomesticFromFinlight,
+  fetchDomesticFromNewsData,
+  fetchForeignGovPress,
+  fetchGovPress,
   fetchKotra,
   fetchOverseas,
   type ArticleListResult,
@@ -29,7 +36,7 @@ import {
   type Outcome,
 } from "./collect";
 import { judgeImportance, titleHas } from "./importance";
-import { DOMESTIC_CATEGORIES, KOTRA_DAYS, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
+import { DOMESTIC_CATEGORIES, DOMESTIC_DAYS, GOV_CATEGORY, KO_TOPIC, KOTRA_DAYS, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
@@ -39,12 +46,17 @@ const RUN_SOURCE: Record<NewsArticle["source"], string> = {
   naver: "news-naver",
   newsdata: "news-newsdata",
   kotra: "news-kotra",
+  gov: "news-gov",
+  finlight: "news-finlight",
 };
 
 const SOURCE_LABEL: Record<NewsArticle["source"], string> = {
   naver: "국내 (네이버)",
-  newsdata: "해외 (NewsData)",
+  // 네이버를 끄면 국내 뉴스도 NewsData 에서 받는다
+  newsdata: NAVER_ENABLED ? "해외 (NewsData)" : "NewsData (국내·해외·중국)",
   kotra: "KOTRA",
+  gov: "정부 보도자료",
+  finlight: "finlight",
 };
 
 /** 화면 위에 보여 줄 출처 하나의 수집 상태 */
@@ -106,8 +118,11 @@ const byNewest = (a: NewsArticle, b: NewsArticle) => b.publishedAt.localeCompare
 /** 공통 제외어가 제목에 들어 있는지. 국내는 그대로, 해외는 소문자로 비교한다. KOTRA 는 제외어가 없다. */
 function hasExcludedWord(a: NewsArticle, rules: NewsRules): boolean {
   // 국내: 제외어, 그리고 칼럼·주식 기사·빼기로 한 언론사 (이 규칙이 생기기 전에 저장된 기사도 화면에서 뺀다)
-  if (a.source === "naver") return rules.domesticExclude.some((w) => a.title.includes(w)) || isDomesticNotNews(a.title, a.press);
-  if (a.source === "newsdata") {
+  if (a.source === "naver" || (a.source === "gov" && !a.country) || a.source === "finlight" || a.topic === KO_TOPIC) {
+    return rules.domesticExclude.some((w) => a.title.includes(w)) || isDomesticNotNews(a.title, a.press);
+  }
+  if (a.source === "newsdata" || a.source === "gov") {
+    // 해외 기사·해외 정부 발표(영어)
     const t = a.title.toLowerCase();
     return rules.overseasExclude.some((w) => titleHas(t, w)); // 낱말 단위 ("ban" 이 "urban" 에 걸리지 않게)
   }
@@ -138,7 +153,59 @@ function groupDomestic(articles: NewsArticle[], rules: NewsRules): { issues: Dom
   };
 }
 
+/**
+ * 정부 보도자료(국내 무역 이슈의 "정부 발표")를 읽는다. 최근 DOMESTIC_DAYS 일, 최신순.
+ * 한 번도 수집하지 않았으면 샘플 보도자료를, 읽기에 실패하면(예: 마이그레이션 반영 전) 빈 목록을 준다.
+ * (정부 보도자료를 못 읽어도 나머지 국내 뉴스는 보이게 한다)
+ */
+async function loadGov(rules: NewsRules, hidden: Set<string>): Promise<{ mode: "sample" | "db"; articles: NewsArticle[] }> {
+  try {
+    const stored = await readArticles("gov", DOMESTIC_DAYS);
+    if (await shouldShowStored("gov", stored)) {
+      // 나라가 있는 것은 해외 정부 발표라 국내 칸에서 뺀다 (해외 무역 이슈에 보인다)
+      return { mode: "db", articles: prepare(stored.articles.filter((a) => !a.country), rules, hidden).sort(byNewest) };
+    }
+    return { mode: "sample", articles: await fetchGovPress(sampleGovPress, undefined, rules) };
+  } catch (e) {
+    console.warn("[news] 정부 보도자료 읽기 실패:", e instanceof Error ? e.message : e);
+    return { mode: "db", articles: [] };
+  }
+}
+
+/** 국내 무역 이슈 맨 앞에 "정부 발표" 분류를 붙인다. */
+function withGov(groups: { issues: DomesticGroup[]; products: DomesticGroup[] }, gov: NewsArticle[]) {
+  return { ...groups, issues: [{ key: "gov", label: GOV_CATEGORY, articles: gov }, ...groups.issues] };
+}
+
 async function loadDomestic(rules: NewsRules, hidden: Set<string>): Promise<DomesticResult> {
+  const gov = await loadGov(rules, hidden);
+  const result = await loadDomesticNews(rules, hidden);
+  // 국내 뉴스가 샘플일 때만 샘플 보도자료를 섞는다 (실제 기사 사이에 가짜 보도자료가 끼지 않게)
+  const govArticles = gov.mode === "sample" && result.mode !== "sample" ? [] : gov.articles;
+  return { ...result, ...withGov(result, govArticles) };
+}
+
+async function loadDomesticNews(rules: NewsRules, hidden: Set<string>): Promise<DomesticResult> {
+  if (!NAVER_ENABLED) {
+    // 국내 뉴스를 NewsData 한국어 기사(topic = "국내 기사")와 finlight 한국어 경제 뉴스로 보여 준다. 최근 30일, 최신순.
+    const stored = await readOrEmpty("newsdata");
+    const fin = await readArticles("finlight", DOMESTIC_DAYS).catch((e) => {
+      console.warn("[news] finlight 기사 읽기 실패:", e instanceof Error ? e.message : e);
+      return { articles: [] as NewsArticle[], savedAt: undefined };
+    });
+    if ((await shouldShowStored("newsdata", stored)) || (await shouldShowStored("finlight", fin))) {
+      const since = new Date(Date.now() - DOMESTIC_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      const ko = [...stored.articles.filter((a) => a.topic === KO_TOPIC), ...fin.articles]
+        .filter((a) => a.publishedAt >= since)
+        .sort(byNewest);
+      const savedAt = [stored.savedAt, fin.savedAt].filter(Boolean).sort().at(-1);
+      return { mode: "db", ...groupDomestic(prepare(ko, rules, hidden), rules), savedAt };
+    }
+    const nd = await fetchDomesticFromNewsData(sampleNewsData, undefined, rules);
+    const fl = await fetchDomesticFromFinlight(sampleFinlight, undefined, rules);
+    const merge = (a: DomesticGroup[], b: DomesticGroup[]) => a.map((g, i) => ({ ...g, articles: [...g.articles, ...(b[i]?.articles ?? [])].sort(byNewest) }));
+    return { mode: "sample", issues: merge(nd.issues, fl.issues), products: merge(nd.products, fl.products) };
+  }
   const stored = await readOrEmpty("naver");
   if (await shouldShowStored("naver", stored)) {
     return { mode: "db", ...groupDomestic(prepare(stored.articles, rules, hidden), rules), savedAt: stored.savedAt };
@@ -146,12 +213,35 @@ async function loadDomestic(rules: NewsRules, hidden: Set<string>): Promise<Dome
   return { mode: "sample", ...(await fetchDomestic(sampleNaverNews, rules)) };
 }
 
+/** 해외 정부 발표(미국 관보·USTR·EU). 수집 전이면 샘플, 읽기 실패면 빈 목록 (해외 뉴스는 그대로 보이게) */
+async function loadForeignGov(rules: NewsRules, hidden: Set<string>): Promise<{ mode: "sample" | "db"; articles: NewsArticle[] }> {
+  try {
+    const stored = await readArticles("gov", KOTRA_DAYS);
+    if (await shouldShowStored("gov", stored)) {
+      return { mode: "db", articles: prepare(stored.articles.filter((a) => a.country), rules, hidden) };
+    }
+    const articles = await fetchForeignGovPress(sampleForeignGov, undefined, rules);
+    return { mode: "sample", articles };
+  } catch (e) {
+    console.warn("[news] 해외 정부 발표 읽기 실패:", e instanceof Error ? e.message : e);
+    return { mode: "db", articles: [] };
+  }
+}
+
 async function loadOverseas(rules: NewsRules, hidden: Set<string>): Promise<ArticleListResult> {
+  const news = await loadOverseasNews(rules, hidden);
+  const gov = await loadForeignGov(rules, hidden);
+  // 해외 뉴스가 샘플일 때만 샘플 정부 발표를 섞는다 (실제 기사 사이에 가짜가 끼지 않게)
+  const govArticles = gov.mode === "sample" && news.mode !== "sample" ? [] : gov.articles;
+  return { ...news, articles: [...news.articles, ...govArticles].sort(byNewest) };
+}
+
+async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<ArticleListResult> {
   const stored = await readOrEmpty("newsdata");
   if (await shouldShowStored("newsdata", stored)) {
     const active = new Set(rules.activeProducts.map((p) => p.ko));
     // 예전에 저장된 학술지·주식 자동 기사 같은 "뉴스가 아닌 것"과, 꺼 둔 품목의 기사는 보여 주지 않는다.
-    const articles = prepare(stored.articles, rules, hidden)
+    const articles = prepare(stored.articles.filter((a) => a.topic !== KO_TOPIC), rules, hidden) // 국내(한국어) 기사는 국내 칸에
       .filter((a) => !isNotNews(a.title, a.press))
       .filter((a) => keepTradeArticle(a.topic, a.title, rules)) // 해상 물류 규칙이 생기기 전에 저장된 기사도 거른다
       // 중국 원문 뉴스의 빼는 말(건강·펀드 홍보 등): 규칙이 생기기 전에 저장된 기사도 거른다
@@ -167,6 +257,7 @@ async function loadOverseas(rules: NewsRules, hidden: Set<string>): Promise<Arti
 }
 
 async function loadKotra(rules: NewsRules, hidden: Set<string>): Promise<ArticleListResult> {
+  if (!KOTRA_ENABLED) return { mode: "db", articles: [] }; // KOTRA 를 꺼 두면 저장된 기사도 보여 주지 않는다
   const stored = await readOrEmpty("kotra");
   if (await shouldShowStored("kotra", stored)) {
     return { mode: "db", articles: prepare(stored.articles, rules, hidden).sort(byNewest), savedAt: stored.savedAt };
@@ -178,7 +269,10 @@ type RunRow = { source: string; started_at: string; success: boolean; note: stri
 
 /** 출처별 마지막 수집 상태를 collection_runs 에서 읽는다. */
 async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" | "db">>): Promise<CollectionStatus[]> {
-  const sources: NewsArticle["source"][] = ["naver", "newsdata", "kotra"];
+  // 켜 둔 출처만 보인다
+  const sources = (["naver", "newsdata", "finlight", "gov", "kotra"] as NewsArticle["source"][]).filter(
+    (s) => (s !== "naver" || NAVER_ENABLED) && (s !== "kotra" || KOTRA_ENABLED),
+  );
   let rows: RunRow[] = [];
   try {
     const { data } = await createSupabaseAdminClient()

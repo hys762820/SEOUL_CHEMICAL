@@ -5,6 +5,7 @@
 //   - 국내(네이버): 무역 이슈 4분류 + 품목별 뉴스
 //   - 해외(NewsData.io): 품목별 영어 기사 (제목·본문 검색 뒤 제목이나 요약에 품목 이름이 있는 것만)
 //   - KOTRA: 해외시장뉴스(나라·기간 검색) + 단신속보뉴스(나라 검색), 중국·인도·베트남·미국
+//   - 정부 보도자료: 산업통상부·재정경제부·관세청 RSS 중 무역 관련 제목 (국내 무역 이슈의 "정부 발표")
 //
 // 이 파일은 "받아 오기"만 한다. DB에 저장하는 일은 run-collection.ts,
 // 화면에 보여 줄 기사를 DB에서 읽는 일은 screen-data.ts 가 맡는다.
@@ -13,6 +14,9 @@
 // 품목·제외어는 rules(NewsRules)로 받는다. 기본 규칙(keywords.ts)에 직원이 "품목·키워드" 화면에서 바꾼 것이 더해진 것이다.
 // 넘기지 않으면 기본 규칙(DEFAULT_RULES)을 쓴다.
 
+import { finlightPressName, type FinlightAdapter } from "../_adapters/finlight";
+import type { ForeignGovAdapter } from "../_adapters/foreign-gov";
+import type { GovPressAdapter } from "../_adapters/gov-press";
 import type { KotraNewsAdapter } from "../_adapters/kotra";
 import { KOTRA_MARKET_PAGE_SIZE, type KotraMarketAdapter } from "../_adapters/kotra-market";
 import type { NaverNewsAdapter } from "../_adapters/naver-news";
@@ -25,12 +29,18 @@ import {
   DOMESTIC_NOT_NEWS_WORDS,
   DOMESTIC_PRODUCT_COMMON_EXCLUDE,
   DOMESTIC_PRODUCT_CONTEXT_WORDS,
+  FOREIGN_GOV_TOPIC,
+  GOV_CATEGORY,
+  GOV_EXCLUDE_WORDS,
+  GOV_IGNORE_WORDS,
+  GOV_TRADE_WORDS,
   KOTRA_COUNTRIES,
   KOTRA_DAYS,
   KOTRA_EXTRA_TITLE_WORDS,
   SHIPPING_MARKET_WORDS,
   ZH_EXCLUDE_WORDS,
   ZH_GENERAL_TERMS,
+  KO_TOPIC,
   ZH_BODY_QUERY,
   ZH_INDUSTRY_CONTEXT,
   ZH_INDUSTRY_TERMS,
@@ -57,7 +67,7 @@ import { dedupeSimilar, seoulYmdDaysAgo } from "./text";
 
 /** 세 출처가 공통으로 쓰는 기사 모양 */
 export type NewsArticle = {
-  source: "naver" | "newsdata" | "kotra";
+  source: "naver" | "newsdata" | "kotra" | "gov" | "finlight"; // gov: 정부 보도자료, finlight: 한국어 경제 뉴스(연합뉴스·경제지)
   title: string; // 원문 제목
   titleKo?: string; // 한국어 번역 제목 (해외 기사만. 네이버 기사는 절대 번역하지 않는다)
   url: string; // 원문 주소
@@ -413,6 +423,229 @@ export async function fetchOverseasTrade(
   }
 
   return dedupeByTitle(found).sort(byNewest);
+}
+
+/** 한국어 낱말들을 NewsData 검색어로 묶는다 (빈칸이 있는 말은 따옴표). 100자를 넘으면 나눈다. */
+function koQueries(words: string[]): string[] {
+  const out: string[] = [];
+  for (const w of [...new Set(words)]) {
+    const part = /\s/.test(w) ? `"${w}"` : w;
+    const last = out.at(-1);
+    if (last && `${last} OR ${part}`.length <= OVERSEAS_QUERY_MAX) out[out.length - 1] = `${last} OR ${part}`;
+    else out.push(part);
+  }
+  return out;
+}
+
+/**
+ * 국내 뉴스 (NewsData 한국어 기사, 네이버 대신). 네이버와 같은 두 묶음을 만든다.
+ *   - 무역 이슈 4분류: 분류마다 "제목에 있어야 할 말"로 제목 검색(2쪽) 뒤 네이버 때와 같은 분류 규칙으로 거른다
+ *   - 품목 뉴스: 품목 제목 단어(요소수·염화칼슘 등)를 묶어 제목 검색(1쪽)과 본문 검색(2쪽) 뒤 국내 품목 규칙(matchesDomesticProduct)으로 거른다
+ * 칼럼·주식 기사와 빼기로 한 언론사는 뺀다. 기사에는 topic = "국내 기사", category = 분류 또는 품목 이름을 붙인다.
+ * 하루 사용량이 끝났거나 오류가 나면 여기까지 받은 기사는 살리고 멈춘다(stop 으로 알림).
+ */
+/** 국내 품목 본문 검색 쪽 수 (검색 묶음마다. 쪽마다 NewsData 사용량 1회) */
+const PRODUCT_BODY_PAGES = 2;
+
+export async function fetchDomesticFromNewsData(
+  newsdata: NewsDataAdapter,
+  warn: (message: string) => void = () => {},
+  rules: NewsRules = DEFAULT_RULES,
+): Promise<{ issues: DomesticGroup[]; products: DomesticGroup[] }> {
+  const toArticle = (it: { title: string; link: string; sourceName: string; description: string; publishedAt: string }, label: string): NewsArticle => ({
+    source: "newsdata",
+    title: it.title,
+    url: it.link,
+    press: it.sourceName,
+    category: label,
+    topic: KO_TOPIC,
+    summary: it.description,
+    publishedAt: it.publishedAt,
+    importance: judgeImportance(it.title, rules.productWords),
+  });
+  const search = async (query: string, pages: number, inTitle = true) => {
+    const items = [];
+    let page: string | undefined;
+    for (let n = 0; n < pages; n++) {
+      const result = await newsdata.search(query, page, { inTitle, language: "ko" });
+      items.push(...result.items);
+      page = result.nextPage;
+      if (!page) break;
+    }
+    return items.filter((it) => it.title && !isDomesticNotNews(it.title, it.sourceName) && !isNotNews(it.title, it.sourceName));
+  };
+
+  const issues: DomesticGroup[] = DOMESTIC_CATEGORIES.map((cat) => ({ key: cat.key, label: cat.label, articles: [] }));
+  const products: DomesticGroup[] = rules.activeProducts.map((p) => ({ key: p.en, label: p.ko, articles: [] }));
+  try {
+    for (const [i, cat] of DOMESTIC_CATEGORIES.entries()) {
+      for (const query of koQueries(cat.mustInclude)) {
+        for (const it of await search(query, 2)) {
+          if (matchesDomesticCategory(it.title, cat, rules.domesticExclude)) issues[i].articles.push(toArticle(it, cat.label));
+        }
+      }
+    }
+    // 품목: 제목 검색(1쪽)에 더해 본문 검색(PRODUCT_BODY_PAGES 쪽)도 한다. 한국어 기사는 제목에 품목 이름이 드물어서다
+    // (2026-12-02 확인: 제목 검색 0건, 본문 검색에서 "제설제 살포", "LG화학 PVC 설비 가동 중단(요약에 가성소다)" 등이 잡힘).
+    // 본문 검색은 상관없는 기사가 많아, 제목에 품목 이름이 있거나 요약에 품목 이름 + 제목에 업계 말이 있는 것만 남긴다.
+    const productWords = rules.activeProducts.flatMap((p) => p.koTitleWords);
+    for (const [query, pages, inTitle] of [
+      ...koQueries(productWords).map((q) => [q, 1, true] as const),
+      ...koQueries(productWords).map((q) => [q, PRODUCT_BODY_PAGES, false] as const),
+    ]) {
+      for (const it of await search(query, pages, inTitle)) {
+        const i = rules.activeProducts.findIndex((p) => matchesDomesticProduct(it.title, it.description, p, rules.domesticExclude));
+        if (i >= 0) products[i].articles.push(toArticle(it, rules.activeProducts[i].ko));
+      }
+    }
+  } catch (e) {
+    warn(`국내 뉴스(NewsData) 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const byNew = (g: DomesticGroup) => ({ ...g, articles: dedupeByTitle(g.articles).sort(byNewest) });
+  return { issues: issues.map(byNew), products: products.map(byNew) };
+}
+
+/** finlight 한 번 수집에서 넘기는 최대 쪽 수 (한 쪽 100건, 쪽마다 사용량 1회. 무료는 한 달 5,000회) */
+export const FINLIGHT_MAX_PAGES = 25;
+/** 처음 수집할 때(또는 오래 쉬었을 때) 거슬러 올라갈 시간. finlight 무료는 12시간 늦게 들어온다 */
+export const FINLIGHT_LOOKBACK_HOURS = 36;
+
+/**
+ * 국내 뉴스 (finlight 한국어 경제 뉴스: 연합뉴스·한국경제·매일경제·서울경제·조선비즈·뉴스핌 등).
+ * finlight 는 한국어 검색어가 맞지 않아서(2026-12-02 확인: "요소수"로 찾으면 상관없는 기사가 옴)
+ * 최근 한국어 기사를 최신순으로 통째로 받은 뒤, 네이버·NewsData 때와 같은 규칙으로 직접 거른다.
+ *   - 무역 이슈 4분류: 제목 규칙 (matchesDomesticCategory)
+ *   - 품목 뉴스: 제목에 품목 이름, 또는 요약에 품목 이름 + 제목에 업계 말 (matchesDomesticProduct)
+ * since 보다 오래된 기사가 나오거나 FINLIGHT_MAX_PAGES 쪽을 넘기면 멈춘다. 요약은 고르는 데만 쓰고 저장하지 않는다.
+ * 기사에는 source = "finlight", category = 분류 또는 품목 이름, 언론사 자리에 한글 언론사 이름을 넣는다.
+ */
+export async function fetchDomesticFromFinlight(
+  finlight: FinlightAdapter,
+  warn: (message: string) => void = () => {},
+  rules: NewsRules = DEFAULT_RULES,
+  since: string = new Date(Date.now() - FINLIGHT_LOOKBACK_HOURS * 60 * 60 * 1000).toISOString(),
+): Promise<{ issues: DomesticGroup[]; products: DomesticGroup[]; scanned: number }> {
+  const issues: DomesticGroup[] = DOMESTIC_CATEGORIES.map((cat) => ({ key: cat.key, label: cat.label, articles: [] }));
+  const products: DomesticGroup[] = rules.activeProducts.map((p) => ({ key: p.en, label: p.ko, articles: [] }));
+  let scanned = 0;
+  try {
+    let cursor: string | undefined;
+    for (let page = 0; page < FINLIGHT_MAX_PAGES; page++) {
+      const result = await finlight.search({ languages: ["ko"], from: since, limit: 100, cursor });
+      for (const it of result.items) {
+        if (it.publishedAt && it.publishedAt < since) continue;
+        scanned++;
+        const press = finlightPressName(it.domain);
+        if (isDomesticNotNews(it.title, press) || isNotNews(it.title, press)) continue;
+        const make = (label: string): NewsArticle => ({
+          source: "finlight",
+          title: it.title,
+          url: it.link,
+          press,
+          category: label,
+          summary: it.summary,
+          publishedAt: it.publishedAt,
+          importance: judgeImportance(it.title, rules.productWords),
+        });
+        for (const [i, cat] of DOMESTIC_CATEGORIES.entries()) {
+          if (matchesDomesticCategory(it.title, cat, rules.domesticExclude)) issues[i].articles.push(make(cat.label));
+        }
+        const p = rules.activeProducts.findIndex((prod) => matchesDomesticProduct(it.title, it.summary, prod, rules.domesticExclude));
+        if (p >= 0) products[p].articles.push(make(rules.activeProducts[p].ko));
+      }
+      const oldest = result.items.at(-1)?.publishedAt;
+      cursor = result.nextCursor;
+      if (!cursor || (oldest && oldest < since)) break;
+      if (page === FINLIGHT_MAX_PAGES - 1) warn(`finlight: ${FINLIGHT_MAX_PAGES}쪽까지만 받고 멈춤 (기사가 많아 일부 오래된 기사는 빠졌을 수 있음)`);
+    }
+  } catch (e) {
+    warn(`국내 뉴스(finlight) 받지 못함: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const byNew = (g: DomesticGroup) => ({ ...g, articles: dedupeByTitle(g.articles).sort(byNewest) });
+  return { issues: issues.map(byNew), products: products.map(byNew), scanned };
+}
+
+/** 정부 보도자료 제목이 회사 무역 업무와 관련 있는지 (무역 말 또는 회사 품목 이름이 있고, 빼는 말이 없음) */
+export function isGovTradeTitle(title: string, rules: NewsRules = DEFAULT_RULES): boolean {
+  if (hasAny(title, GOV_EXCLUDE_WORDS) || hasAny(title, rules.domesticExclude)) return false;
+  const t = GOV_IGNORE_WORDS.reduce((x, w) => x.replaceAll(w, " "), title); // "관세청" 의 "관세"는 무역 말로 치지 않는다
+  return hasAny(t, GOV_TRADE_WORDS) || hasAny(t, rules.activeProducts.flatMap((p) => p.koTitleWords));
+}
+
+/**
+ * 정부 보도자료 (산업통상부·재정경제부·관세청 RSS). 키가 필요 없고 사용량 제한도 없다.
+ * 부처마다 최근 10~40건을 받아, 무역 관련 제목만 최근 DOMESTIC_DAYS 일 것만 남긴다.
+ * 기사에는 source = "gov", category = "정부 발표", 언론사 자리에 부처 이름을 넣는다. (공공누리 제1유형: 출처 표시)
+ * 한 부처가 실패해도 다른 부처는 받는다 (warn 으로 알림).
+ */
+export async function fetchGovPress(
+  gov: GovPressAdapter,
+  warn: (message: string) => void = () => {},
+  rules: NewsRules = DEFAULT_RULES,
+): Promise<NewsArticle[]> {
+  const since = new Date(Date.now() - DOMESTIC_DAYS * DAY_MS).toISOString();
+  const found: NewsArticle[] = [];
+  for (const feed of gov.feeds) {
+    try {
+      for (const it of await gov.listLatest(feed)) {
+        if (it.publishedAt && it.publishedAt < since) continue;
+        if (!isGovTradeTitle(it.title, rules)) continue;
+        found.push({
+          source: "gov",
+          title: it.title,
+          url: it.link,
+          press: it.ministry,
+          category: GOV_CATEGORY,
+          publishedAt: it.publishedAt,
+          importance: judgeImportance(it.title, rules.productWords),
+        });
+      }
+    } catch (e) {
+      warn(e instanceof Error ? e.message : String(e));
+    }
+  }
+  // 제목이 비슷해도 합치지 않는다: "11월 수출입 동향"(산업통상부)과 "11월 수출입 현황"(관세청)은 다른 자료다. 같은 주소만 하나로.
+  const seen = new Set<string>();
+  return found.filter((a) => !seen.has(a.url) && seen.add(a.url)).sort(byNewest);
+}
+
+/**
+ * 해외 정부 발표 (미국 관보·미국 무역대표부·EU 집행위원회). 키·사용량 제한 없음.
+ * 기관마다 최근 글을 받아 기관별 무역 규칙(feed.keep, linkMustInclude)에 맞고 최근 KOTRA_DAYS(30)일 안인 것만 남긴다.
+ * 기사에는 source = "gov", topic = "해외 정부 발표", country = "미국"/"EU", 언론사 자리에 기관 이름을 넣는다.
+ * 영어 제목은 저장 뒤 해외 기사처럼 한국어로 번역한다. 한 기관이 실패해도 다른 기관은 받는다.
+ */
+export async function fetchForeignGovPress(
+  gov: ForeignGovAdapter,
+  warn: (message: string) => void = () => {},
+  rules: NewsRules = DEFAULT_RULES,
+): Promise<NewsArticle[]> {
+  const since = new Date(Date.now() - KOTRA_DAYS * DAY_MS).toISOString();
+  const found: NewsArticle[] = [];
+  for (const feed of gov.feeds) {
+    try {
+      for (const it of await gov.listLatest(feed)) {
+        if (it.publishedAt && it.publishedAt < since) continue;
+        if (feed.linkMustInclude && !it.link.includes(feed.linkMustInclude)) continue;
+        if (!feed.keep.test(it.title)) continue;
+        found.push({
+          source: "gov",
+          title: it.title,
+          url: it.link,
+          press: it.publisher,
+          country: it.country,
+          topic: FOREIGN_GOV_TOPIC,
+          publishedAt: it.publishedAt,
+          importance: judgeImportance(it.title, rules.productWords),
+        });
+      }
+    } catch (e) {
+      warn(e instanceof Error ? e.message : String(e));
+    }
+  }
+  // 미국 관보는 같은 제목의 공고가 여러 건(예비·최종 판정 등) 올라온다. 주소가 다르면 모두 남긴다.
+  const seen = new Set<string>();
+  return found.filter((a) => !seen.has(a.url) && seen.add(a.url)).sort(byNewest);
 }
 
 /**

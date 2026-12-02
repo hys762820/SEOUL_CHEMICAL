@@ -1,5 +1,5 @@
 // 이 파일은 NewsData.io(해외 뉴스)의 "샘플 구현" 역할을 한다.
-// NEWSDATA_API_KEY 가 없을 때 쓰는 가짜 영어 기사 5건과 중국어 기사 1건이다 (중국 원문 뉴스 탭 확인용).
+// NEWSDATA_API_KEY 가 없을 때 쓰는 가짜 영어 기사 5건, 한국어 기사 2건(국내 뉴스 확인용), 중국어 기사 1건이다.
 // 모든 기사, 언론사, 주소는 지어낸 것이다.
 
 import { parseNewsDataResponse, type NewsDataAdapter, type NewsDataRawResponse } from "./types";
@@ -36,6 +36,18 @@ function sampleResponse(): NewsDataRawResponse {
         link: "https://sample-global-d.example.com/news/2004",
         source_name: "Sample Trade Journal",
         pubDate: hoursAgoUtc(30),
+      },
+      {
+        title: "[샘플] 중국산 PVC 수지 반덤핑 관세 부과…화학 원료 수입 영향",
+        link: "https://sample-global-g.example.com/news/2007",
+        source_name: "샘플일보",
+        pubDate: hoursAgoUtc(3),
+      },
+      {
+        title: "[샘플] 겨울 앞두고 염화칼슘 수급 점검…지자체 제설제 비축",
+        link: "https://sample-global-h.example.com/news/2008",
+        source_name: "샘플경제",
+        pubDate: hoursAgoUtc(9),
       },
       {
         title: "[샘플] 尿素出口检验政策调整 企业关注后续配额",
