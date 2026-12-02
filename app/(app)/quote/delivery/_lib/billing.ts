@@ -121,15 +121,16 @@ export const SERVICES: Service[] = [
   },
   {
     id: "fuel",
-    name: "공공데이터포털 유가 (석유공사)",
-    role: "오늘 경유·휘발유값 → 운송비 계산",
+    name: "오피넷 유가 (한국석유공사)",
+    role: "오늘 경유 전국 평균가 → 노선별 예상 연료비",
     scope: "배차",
     billing: "무료",
-    price: "무료",
+    price: "무료 (일반 API 하루 300회)",
     stage: "도입 예정",
-    payUrl: "https://www.data.go.kr/data/15076636/openapi.do",
-    envKeys: ["FUEL_API_KEY"],
-    checkable: false,
+    payUrl: "https://www.opinet.co.kr/user/custapi/custApiInfo.do",
+    envKeys: ["OPINET_API_KEY"],
+    checkable: true,
+    note: "회사 업무(영리) 이용은 석유공사에 확인 중 (price@knoc.co.kr). 키가 없으면 샘플 값 또는 직접 입력",
   },
 ];
 

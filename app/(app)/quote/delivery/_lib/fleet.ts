@@ -59,9 +59,17 @@ export function assignTrips(
     windowCost?: (t: PlannedVehicle, startMin: number) => { late: number; wait: number };
     /** 있으면 기사가 모자랄 때 이 톤수의 기사를 새로 만든다 (추천 계산용) */
     grow?: { capacityKg: number };
+    /**
+     * 이미 확정된 노선 (기사 id → 확정 노선 수, 마지막 확정 노선이 창고에 돌아오는 시각).
+     * 그 기사에게는 확정 노선 다음 번호부터, 복귀·상차 뒤에 준다.
+     */
+    taken?: Record<string, { trips: number; endMin: number }>;
   },
 ): Assignment {
-  const trucks: Truck[] = drivers.map((d) => ({ ...d, trips: [], endMin: opts.departMin }));
+  const trucks: Truck[] = drivers.map((d) => {
+    const t = opts.taken?.[d.id];
+    return { ...d, trips: t ? Array.from({ length: t.trips }, (_, i) => `확정-${i + 1}`) : [], endMin: t ? t.endMin : opts.departMin };
+  });
   const noWin = { to: Infinity, from: 0 };
   const order = trips
     .map((t) => ({ t, urgent: opts.urgentCount(t), dur: opts.durationOf(t, opts.departMin), win: opts.windowOf?.(t) ?? noWin }))

@@ -125,4 +125,6 @@ export type RoutedVehicle = PlannedVehicle & {
   error?: string;
   /** 화물차 경로가 승용차 기준 예상보다 이만큼(%) 더 걸림 (30% 넘을 때만) */
   truckDetourPct?: number;
+  /** 담당자가 확정한 노선 (다시 배차해도 그대로 둔다, `locks.ts`) */
+  locked?: boolean;
 };

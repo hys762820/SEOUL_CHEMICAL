@@ -2,6 +2,7 @@
 // 한 서비스에 아주 작은 요청 한 번만 보낸다. 키 값은 결과에 넣지 않는다.
 
 import { SERVICES, statusFromHttp, type HealthResult, type ServiceId } from "../../_lib/billing";
+import { getFuelProvider } from "../fuel";
 
 const TIMEOUT_MS = 8000;
 
@@ -52,7 +53,15 @@ const CHECKS: Record<ServiceId, () => Promise<HealthResult>> = {
   "kakao-map": async () => keyOnly("kakao-map", "키 있음 · 지도는 브라우저에서 열려서 자동 점검 안 함"),
   juso: async () => keyOnly("juso", "키 있음 · 무료"),
   tmap: async () => keyOnly("tmap", "키 있음 · 연결 후 점검"),
-  fuel: async () => keyOnly("fuel", "키 있음 · 무료"),
+  fuel: async () => {
+    if (!env("OPINET_API_KEY")) return { id: "fuel", status: "no-key", detail: "OPINET_API_KEY 가 없습니다 (샘플 값 또는 직접 입력)" };
+    try {
+      const p = await getFuelProvider().dieselPrice();
+      return { id: "fuel", status: "ok", detail: `정상 · 경유 ${p.dieselWon.toLocaleString()}원/L (${p.date})` };
+    } catch (e) {
+      return { id: "fuel", status: "error", detail: e instanceof Error ? e.message : "연결 실패" };
+    }
+  },
   vercel: async () => ({ id: "vercel", status: "skip", detail: "결제 화면에서 확인 (카드 만료월을 적어 두면 미리 알려 줌)" }),
   supabase: async () => keyOnly("supabase", "결제 화면에서 확인 (카드 만료월을 적어 두면 미리 알려 줌)"),
 };

@@ -13,6 +13,8 @@ import { addressCandidates } from "./_lib/address";
 import { incheonAlternatives, regionFromAdmin, regionFromText } from "./_lib/regions";
 import type { LatLng, Leg } from "./_lib/types";
 import { checkAllServices } from "./_adapters/billing/health";
+import { getFuelProvider, type FuelPrice } from "./_adapters/fuel";
+import { SAMPLE_DIESEL_WON } from "./_adapters/fuel/sample";
 import type { HealthSnapshot } from "./_lib/billing";
 
 // 배차 화면이 부르는 서버 작업. 엑셀과 주소는 처리만 하고 어디에도 저장하지 않는다.
@@ -236,6 +238,20 @@ export async function travelTimes(stops: { id: string; lat: number; lng: number 
     }
   });
   return { live: true, service: provider.name, pairs, failed, error };
+}
+
+/** 오늘 경유 평균가 (OPINET_API_KEY 가 없으면 샘플). 실패하면 샘플 값과 오류 문구 */
+export async function todayDieselPrice(): Promise<FuelPrice & { service: string; error?: string }> {
+  await requireAllowedUser();
+  const provider = getFuelProvider();
+  try {
+    return { ...(await provider.dieselPrice()), service: provider.name };
+  } catch (e) {
+    return {
+      dieselWon: SAMPLE_DIESEL_WON, date: "", diffWon: null, source: "샘플 값 (실제 가격 아님)", live: false,
+      service: provider.name, error: e instanceof Error ? e.message : "기름값을 받지 못했습니다",
+    };
+  }
 }
 
 /** 결제·충전이 필요한 서비스 자동 점검 (키 값은 돌려주지 않는다) */

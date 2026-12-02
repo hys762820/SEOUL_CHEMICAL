@@ -20,6 +20,7 @@ export function ResultView({
   focusId,
   onFocus,
   onExclude,
+  onToggleLock,
   approved,
   endMin,
 }: {
@@ -31,6 +32,8 @@ export function ResultView({
   focusId: string | null;
   onFocus: (id: string | null) => void;
   onExclude: (stopId: string) => void;
+  /** [확정] / [확정 풀기] */
+  onToggleLock: (v: RoutedVehicle) => void;
   approved: boolean;
   /** 복귀 마감 (분) */
   endMin: number;
@@ -82,13 +85,14 @@ export function ResultView({
           return (
             <article
               key={v.id}
-              className={`rounded-lg border bg-white p-3 ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : "border-line"}`}
+              className={`rounded-lg border p-3 ${v.locked ? "bg-[#f3fbf6]" : "bg-white"} ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : v.locked ? "border-[#9fd8b4]" : "border-line"}`}
             >
               <button type="button" className="flex w-full cursor-pointer flex-wrap items-center gap-2 text-left" onClick={() => onFocus(active ? null : v.id)}>
                 <span className="size-3 rounded-full" style={{ background: colorOf[v.id] }} />
                 <b className="text-[15px]">{v.id}</b>
                 <span className={badge.info}>{v.type} 차</span>
                 {v.tripNo && <span className={badge.neutral}>{v.tripNo}노선</span>}
+                {v.locked && <span className={badge.ok}>확정</span>}
                 <span className="text-[12.5px] text-muted">{region?.name}</span>
                 {lateCount > 0 && <span className={badge.blocked}>약속 늦음 {lateCount}곳</span>}
                 {v.truckDetourPct != null && (
@@ -100,6 +104,19 @@ export function ResultView({
                   {v.source === "tmap" ? "화물차 경로" : v.source === "kakao" ? "교통 반영" : v.error ? "추정 (길찾기 실패)" : "직선 추정"}
                 </span>
               </button>
+              {v.truckId && (
+                <div className="mt-1.5 flex items-center gap-2 text-[12px] text-muted">
+                  {v.locked ? "확정한 노선: 다시 배차해도 그대로 둡니다." : "전화로 확인했으면 확정해 두세요."}
+                  <button
+                    type="button"
+                    className={`${btn.small} ml-auto`}
+                    onClick={() => onToggleLock(v)}
+                    title={v.locked ? "이 노선과 이 기사의 뒤 노선 확정을 풉니다" : "이 노선과 이 기사의 앞 노선을 확정합니다"}
+                  >
+                    {v.locked ? "확정 풀기" : "확정"}
+                  </button>
+                </div>
+              )}
               <div className="mt-1.5 grid grid-cols-3 gap-2 text-[12px] text-muted">
                 <div>
                   적재 <b className="text-ink">{formatKg(v.loadKg)}</b> ({pct}%)

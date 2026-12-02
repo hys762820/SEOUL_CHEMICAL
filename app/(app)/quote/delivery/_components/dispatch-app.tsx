@@ -9,6 +9,7 @@ import { checkNotes, weekdayName, type NoteCheck } from "../_lib/notes";
 import { buildPlan, tripWindow, windowCostOf } from "../_lib/plan";
 import { DEPOT, REGIONS, REGION_BY_ID } from "../_lib/regions";
 import { releaseOrderHtml } from "../_lib/release-order";
+import { isLocked, loadLocks, lockOfStop, lockTrip, remainingStops, resolveLocks, saveLocks, unlockTrip, type LockedTrip, type Locks } from "../_lib/locks";
 import { findIssues, formatKg, groupStops } from "../_lib/stops";
 import { loadWindows, saveWindows, setSavedWindow, withWindow, type SavedWindows, type TimeWindow } from "../_lib/time-window";
 import { travelSecFn, type TravelTable } from "../_lib/travel";
@@ -19,6 +20,8 @@ import { ListBuilder } from "./list-builder";
 import { PlanView } from "./plan-view";
 import { ParallelRecordButton } from "./parallel-record";
 import { ResultView } from "./result-view";
+import { FreightView } from "./freight-view";
+import { FuelCostView } from "./fuel-cost-view";
 import { badge, btn, sectionTitle } from "./ui";
 
 const GEOCODE_CHUNK = 60;
@@ -101,8 +104,13 @@ export function DispatchApp({ today }: { today: string }) {
   const [approved, setApproved] = useState(false);
   const [saving, setSaving] = useState<Saving | null>(null);
   const [unassigned, setUnassigned] = useState<Unassigned[]>([]);
+  // 확정한 노선 (날짜 → 노선). 이 브라우저에 저장돼 새로고침해도 남는다.
+  const [locks, setLocks] = useState<Locks>(() => loadLocks());
+  // 배송지가 목록에서 빠져 이번 배차에서 확정을 푼 노선 수
+  const [lockDropped, setLockDropped] = useState(0);
 
   const weekday = weekdayName(deliveryDate);
+  const dayLocks = useMemo(() => locks[deliveryDate] ?? [], [locks, deliveryDate]);
   const departMin = toMinutes(departTime);
   const stopById = useMemo(() => Object.fromEntries(stops.map((s) => [s.id, s])), [stops]);
 
@@ -367,34 +375,46 @@ export function DispatchApp({ today }: { today: string }) {
     setApproved(false);
   }
 
-  async function runDispatch(selection: Stop[]) {
+  async function runDispatch(selection: Stop[], lockList: LockedTrip[] = dayLocks) {
     setError(null);
     setApproved(false);
     setFocusId(null);
-    const best = planVehicles(selection, { depot: DEPOT.coord, maxStops });
-    const base = planVehicles(selection, { depot: DEPOT.coord, maxStops, optimize: false });
+    // 확정한 노선은 그대로 두고, 나머지 배송지만 다시 묶는다 (_lib/locks.ts)
+    const lockRes = resolveLocks(lockList, selection);
+    const lockedTrips = lockRes.trips;
+    if (lockRes.dropped > 0) updateDayLocks(lockRes.kept);
+    setLockDropped(lockRes.dropped);
+    const free = remainingStops(selection, lockedTrips);
+    const best = planVehicles(free, { depot: DEPOT.coord, maxStops });
+    const base = planVehicles(free, { depot: DEPOT.coord, maxStops, optimize: false });
     setSaving({ vehicles: base.vehicles.length - best.vehicles.length, km: Math.round((base.totalLengthM - best.totalLengthM) / 1000), baseVehicles: base.vehicles.length });
-    if (best.vehicles.length === 0) {
+    if (best.vehicles.length === 0 && lockedTrips.length === 0) {
       setRouted(null);
       return;
     }
     const byId = Object.fromEntries(selection.map((s) => [s.id, s]));
     const rules = { tripsPerTruck, reloadMin, endMin: toMinutes(endTime) };
-    const active = drivers.filter((d) => d.active);
+    // 오늘 나오는 기사 + 확정 노선의 기사 (꺼 두었거나 목록에서 지웠어도 확정 노선은 그 기사가 간다)
+    const active: Driver[] = drivers.filter((d) => d.active || lockedTrips.some((t) => t.truckId === d.id));
+    for (const t of lockedTrips) {
+      if (!active.some((d) => d.id === t.truckId)) active.push({ id: t.truckId, name: t.driverName, capacityKg: t.capacityKg, regions: [], active: true });
+    }
     // 배차 계획 탭과 같은 노선 (기사 차 톤수에 맞춰 권역별 한도를 고른 것)
-    const trips = buildPlan({ stops: selection, drivers, rules, maxStops, departMin, isUrgent: (id) => !!urgency[id]?.urgent, travelSec }).trips;
+    const trips = free.length > 0 ? buildPlan({ stops: free, drivers, rules, maxStops, departMin, isUrgent: (id) => !!urgency[id]?.urgent, travelSec }).trips : [];
 
     // 1) 노선마다 실제 길을 먼저 받는다. 노선 길은 어느 기사가 가든 같다.
     //    TMAP 이면 화물차 기준(차 톤수로 크기). 약속 시간이 없는 노선은 방문 순서도 TMAP 이 정한다.
+    //    확정 노선은 순서를 바꾸지 않고 길만 새로 받는다 (경로는 저장하지 않으므로).
     const hasWindow = (v: PlannedVehicle) => v.stops.some((s) => byId[s.stopId].timeWindow && (byId[s.stopId].timeWindow!.from != null || byId[s.stopId].timeWindow!.to != null));
     const hh = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
     const startAt = deliveryDate ? `${deliveryDate}T${hh(departMin)}:00+09:00` : undefined;
-    const requests = trips.map((v) => ({
+    const lockedIds = new Set(lockedTrips.map((t) => t.id));
+    const requests = [...lockedTrips, ...trips].map((v) => ({
       id: v.id,
       points: [DEPOT.coord, ...v.stops.map((s) => byId[s.stopId].coord!), DEPOT.coord],
       stopIds: v.stops.map((s) => s.stopId),
-      capacityKg: v.type === "5톤" ? 5000 : 4500,
-      keepOrder: hasWindow(v),
+      capacityKg: v.capacityKg ?? (v.type === "5톤" ? 5000 : 4500),
+      keepOrder: lockedIds.has(v.id) || hasWindow(v),
       startAt,
     }));
     const routes = new Map<string, Awaited<ReturnType<typeof routeVehicles>>["routes"][number]>();
@@ -408,7 +428,7 @@ export function DispatchApp({ today }: { today: string }) {
       done += part.length;
     }
 
-    // TMAP 이 방문 순서를 바꿨으면 그 순서로 (화물차 기준)
+    // TMAP 이 방문 순서를 바꿨으면 그 순서로 (화물차 기준). 확정 노선은 그대로.
     for (let i = 0; i < trips.length; i++) {
       const order = routes.get(trips[i].id)?.order;
       if (!order) continue;
@@ -431,34 +451,47 @@ export function DispatchApp({ today }: { today: string }) {
     //    약속 시간대가 있으면 기다리는 시간까지 넣어 계산하고, 약속에 늦는 기사는 뒤로 친다.
     const unloadsOf = (v: PlannedVehicle) => v.stops.map((s) => byId[s.stopId].unloadMin ?? 30);
     const tl = (v: PlannedVehicle, start: number) => timeline(start, routes.get(v.id)!.legs, unloadsOf(v), v.stops.map((s) => byId[s.stopId].timeWindow));
+    // 확정 노선이 있는 기사는 그 노선들이 끝나고 돌아온 뒤부터 새 노선을 받는다
+    const lockedById = Object.fromEntries(lockedTrips.map((t) => [t.id, t]));
+    const lockedDepart = tripDepartures(lockedTrips, departMin, reloadMin, (id, dep) => tl(lockedById[id], dep).back);
+    const taken: Record<string, { trips: number; endMin: number }> = {};
+    for (const t of lockedTrips) {
+      const back = tl(t, lockedDepart[t.id]).back;
+      if (!taken[t.truckId] || t.tripNo > taken[t.truckId].trips) taken[t.truckId] = { trips: t.tripNo, endMin: back };
+    }
     const asg = assignTripsUrgentIfShort(trips, active, rules, {
       departMin,
       durationOf: (v, start) => tl(v, start).back - start,
       urgentCount: (v) => v.stops.filter((s) => urgency[s.stopId]?.urgent).length,
       windowOf: (v) => tripWindow(v, byId),
       windowCost: (v, start) => windowCostOf(tl(v, start)),
+      taken,
     });
-    const out: RoutedVehicle[] = trips
-      .filter((v) => asg.byTrip[v.id])
-      .map((v) => {
-        const a = asg.byTrip[v.id];
-        const r = routes.get(v.id)!;
-        return {
-          ...v,
-          id: `${a.name} · ${a.tripNo}노선`,
-          type: tonLabel(a.capacityKg),
-          truckId: a.truckId,
-          driverName: a.name,
-          capacityKg: a.capacityKg,
-          tripNo: a.tripNo,
-          legs: r.legs,
-          path: r.path,
-          source: r.source,
-          error: r.error,
-          truckDetourPct: r.source === "tmap" ? detourOf(v, r.legs) : undefined,
-        };
-      })
-      .sort((a, b) => asg.trucks.findIndex((k) => k.id === a.truckId) - asg.trucks.findIndex((k) => k.id === b.truckId) || a.tripNo! - b.tripNo!);
+    const toRouted = (v: PlannedVehicle, a: { truckId: string; name: string; capacityKg: number; tripNo: number }, locked: boolean): RoutedVehicle => {
+      const r = routes.get(v.id)!;
+      return {
+        ...v,
+        id: `${a.name} · ${a.tripNo}노선`,
+        type: tonLabel(a.capacityKg),
+        truckId: a.truckId,
+        driverName: a.name,
+        capacityKg: a.capacityKg,
+        tripNo: a.tripNo,
+        legs: r.legs,
+        path: r.path,
+        source: r.source,
+        error: r.error,
+        truckDetourPct: r.source === "tmap" ? detourOf(v, r.legs) : undefined,
+        locked,
+      };
+    };
+    const truckOrder = (id?: string) => asg.trucks.findIndex((k) => k.id === id);
+    const out: RoutedVehicle[] = [
+      ...lockedTrips.map((v) =>
+        toRouted(v, { truckId: v.truckId, name: drivers.find((d) => d.id === v.truckId)?.name ?? v.driverName, capacityKg: v.capacityKg, tripNo: v.tripNo }, true),
+      ),
+      ...trips.filter((v) => asg.byTrip[v.id]).map((v) => toRouted(v, asg.byTrip[v.id], false)),
+    ].sort((a, b) => truckOrder(a.truckId) - truckOrder(b.truckId) || a.tripNo! - b.tripNo!);
     setUnassigned(
       asg.unassigned.map((u) => {
         const v = trips.find((x) => x.id === u.tripId)!;
@@ -471,14 +504,42 @@ export function DispatchApp({ today }: { today: string }) {
     setTab("result");
   }
 
+  /** 그날 확정 노선을 바꾸고 이 브라우저에 저장한다 */
+  function updateDayLocks(list: LockedTrip[]): LockedTrip[] {
+    const date = deliveryDate;
+    setLocks((prev) => {
+      const next = { ...prev, [date]: list };
+      if (list.length === 0) delete next[date];
+      saveLocks(next);
+      return next;
+    });
+    return list;
+  }
+
+  // 결과에서 [확정] / [확정 풀기]: 다시 배차하지 않고 표시만 바꾼다.
+  function toggleLock(v: RoutedVehicle) {
+    if (!routed || !v.truckId || v.tripNo == null) return;
+    const next = v.locked ? unlockTrip(dayLocks, v.truckId, v.tripNo) : lockTrip(dayLocks, routed, v, stopById);
+    updateDayLocks(next);
+    setRouted(routed.map((x) => ({ ...x, locked: isLocked(next, x.truckId, x.tripNo) })));
+  }
+
   // 결과에서 [제외]: 아파트가 안 된다고 하면 이 날 목록에서 빼고 남은 곳으로 다시 배차한다.
+  // 확정 노선에 있는 곳이면 먼저 묻고, 그 노선(과 같은 기사의 뒤 노선) 확정을 푼다.
   async function excludeAndRerun(stopId: string) {
     const s = stopById[stopId];
     if (!s) return;
+    let lockList = dayLocks;
+    const lock = lockOfStop(lockList, s);
+    if (lock) {
+      const ok = window.confirm(`${s.apartment}은(는) 확정한 노선(${lock.driverName} · ${lock.tripNo}노선)에 있습니다.\n\n이 노선과 이 기사의 뒤 노선 확정을 풀고 뺄까요?`);
+      if (!ok) return;
+      lockList = updateDayLocks(unlockTrip(lockList, lock.truckId, lock.tripNo));
+    }
     const next = withStopDate(dates, [s], null);
     setDates(next);
     saveConfirmations(next);
-    await runDispatch(readyStops.filter((x) => confirmedDateOf(x, next) === deliveryDate));
+    await runDispatch(readyStops.filter((x) => confirmedDateOf(x, next) === deliveryDate), lockList);
   }
 
   // 노선별 출발 시각: 같은 기사의 2노선은 1노선이 돌아와 다시 실은 뒤 출발
@@ -813,6 +874,7 @@ export function DispatchApp({ today }: { today: string }) {
                   기사 {truckCount}명 · 노선 {routed.length}개
                 </span>
                 {unassigned.length > 0 && <span className={badge.issue}>못 보낸 노선 {unassigned.length}개</span>}
+                {routed.some((v) => v.locked) && <span className={badge.ok}>확정 노선 {routed.filter((v) => v.locked).length}개</span>}
                 {lateStops > 0 && <span className={badge.blocked}>약속 시간 못 맞춤 {lateStops}곳</span>}
                 <span className={badge.neutral}>{routeService}</span>
                 {routed.some((v) => v.error) && <span className={badge.differ}>일부 노선 길찾기 실패 → 직선 추정</span>}
@@ -823,7 +885,7 @@ export function DispatchApp({ today }: { today: string }) {
                 )}
               </h2>
               <p className="mb-3 text-[12.5px] text-muted">
-                첫 노선 {departTime} 출발, 다음 노선은 창고 복귀 후 상차 {reloadMin}분 뒤 출발. 안 되는 아파트는 [제외]를 누르면 이 날 목록에서 빼고 다시 배차합니다.
+                첫 노선 {departTime} 출발, 다음 노선은 창고 복귀 후 상차 {reloadMin}분 뒤 출발. 안 되는 아파트는 [제외]를 누르면 이 날 목록에서 빼고 다시 배차합니다. 전화로 확인한 노선은 [확정]하면 다시 배차해도 그대로 남습니다 (2노선을 확정하면 그 기사의 1노선도 같이 확정).
                 {routed.some((v) => v.source === "kakao") && " 교통은 지금 시점 기준입니다."}
                 {routed.some((v) => v.source === "tmap") && " 경로·순서·도착 예정은 화물차(차 톤수 크기) 기준, 출발 예정 시각의 교통 예측입니다. 약속 시간이 있는 노선은 순서를 바꾸지 않습니다."}
               </p>
@@ -835,6 +897,11 @@ export function DispatchApp({ today }: { today: string }) {
                   km={routed.reduce((sum, v) => sum + v.legs.reduce((m, l) => m + l.distanceM, 0), 0) / 1000}
                 />
               </div>
+              {lockDropped > 0 && (
+                <p className="mb-3 rounded-lg border border-[#f5d48a] bg-[#fff8e6] px-4 py-2 text-[12.5px] text-[#8a5a00]">
+                  확정했던 노선 {lockDropped}개는 배송지가 이 날 목록에서 빠져 확정을 풀고 다시 배차했습니다.
+                </p>
+              )}
               {unassigned.length > 0 && (
                 <div className="mb-3 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-3 text-[13px] text-[#8f1d1d]">
                   <b>못 보낸 노선 {unassigned.length}개</b> — 기사 수·하루 노선 수·복귀 마감이 모자랍니다 (긴급이 없는 노선부터 남김). 배차 계획에서 기사를 늘리거나 아래 아파트를 다른 날로 옮기세요.
@@ -858,6 +925,7 @@ export function DispatchApp({ today }: { today: string }) {
                 focusId={focusId}
                 onFocus={setFocusId}
                 onExclude={(id) => void excludeAndRerun(id)}
+                onToggleLock={toggleLock}
                 approved={approved}
                 endMin={toMinutes(endTime)}
               />
@@ -887,6 +955,9 @@ export function DispatchApp({ today }: { today: string }) {
               </div>
             </section>
           )}
+
+          {tab === "result" && routed && <FuelCostView vehicles={routed} />}
+          {tab === "result" && routed && <FreightView vehicles={routed} stopById={stopById} />}
 
           {tab === "issues" && (
             <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
