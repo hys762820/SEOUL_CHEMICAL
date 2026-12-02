@@ -26,6 +26,7 @@ import {
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import type { ListItem } from "./item-list";
 import { unnamedKinds } from "./overseas-doc-kinds";
+import { translateOverseasTitles } from "./overseas-translate";
 import { NAME_SEARCH_OFF, OVERSEAS_NAMES, overseasTerms } from "./overseas-names";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
@@ -321,6 +322,16 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     else log(`표 ${OVERSEAS_TABLE} 에 저장하고 collection_runs 에 ${runs.length}줄 기록했습니다.`);
   } else {
     log("DB 없이 실행했습니다(비교·저장 없음).");
+  }
+  // 끝으로 제목 번역: 번역이 빈 문서(새 문서, 지난번 실패)만, 하루 상한 안에서(overseas-translate.ts).
+  // 시험 실행(--item 등으로 품목·사이트를 줄인 실행)과 dry-run 에서는 하지 않는다. 번역이 실패해도 해외 확인 결과에는 영향이 없다.
+  if (db && !opts.dryRun && !opts.sample && !opts.itemNos?.length) {
+    log("");
+    try {
+      await translateOverseasTitles({ db, dryRun: false, log });
+    } catch (e) {
+      log(`제목 번역을 하지 못했습니다: ${errText(e)}`);
+    }
   }
   return { runs, seconds, startedAt };
 }

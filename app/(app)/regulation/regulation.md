@@ -216,6 +216,7 @@
 | `law-go-kr/` | 법제처 국가법령정보 OPEN API (키 `REGULATION_LAW_OC`, 없으면 샘플). 시행예정+현행 법령·행정규칙 목록, 지난 판(연혁) |
 | `unipass-hs/` | 관세청 UNI-PASS HS부호 조회 API018 (키 `REGULATION_UNIPASS_HS_KEY`, 없으면 샘플). 시험 중이라 `try-unipass-hs.mjs`만 쓴다 |
 | `overseas/` | 해외 9곳(키 없음). `common.ts`(사이트 목록·간격·요청 상한·다시 시도, 문서 모양), 사이트마다 `<사이트>/`(types·sample·real·index), `index.ts`(고르기). 아래 "해외 규제" |
+| `translator/` | 해외 문서 제목 한국어 번역(Claude API, 키 `ANTHROPIC_API_KEY` — 입찰·뉴스와 같은 팀 키, 없으면 번역하지 않음). types·real·sample(키 없음 = 번역 안 함)·index. 아래 "제목 번역" |
 
 `_components/` (화면 조각)
 
@@ -257,6 +258,7 @@
 | `overseas-names.ts` | 해외 검색용 품목 외국어 이름(en·zh·ja·vi·de·sv, 근거 Q번호, 영어 보조 이름 enAlt) |
 | `overseas-check.ts` | 해외 9곳 찾기 → `regulation_overseas_docs`와 비교·저장 → 사이트마다 `collection_runs` 기록 |
 | `overseas-screen.ts` | 해외 규제 탭 자료 읽기(나라·품목·기간 거르기, 나라별 건수, 새 문서 판단), 요약 카드 "새 해외 문서"(`loadOverseasSummary`) |
+| `overseas-translate.ts` | 해외 문서 제목 번역: 번역이 빈 줄만, 하루 상한, 20건씩, 저장·실행 기록(`regulation-translate-overseas`) |
 | `overseas-doc-kinds.ts` | 해외 문서 종류 화면 이름 "한국어 이름 (원문)"(사이트 + 원문으로 정함, 표에 없으면 원문만), 이름 없는 종류 목록 |
 | `recipients.ts` | 알림 받는 사람 읽기·추가·삭제, 보낼 주소 합치기(표 + `REGULATION_ALERT_TO`) |
 | `run-check.ts` | 조회 → 비교·저장 → 알림 → `collection_runs` 기록 (실행 파일과 예약 경로가 같이 쓴다) |
@@ -595,6 +597,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --sample
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs"
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --backfill-effective --dry-run
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --translate-titles --dry-run
 ```
 
 - `--dry-run`: 찾고 표와 비교만(표는 읽기만, `collection_runs`도 쓰지 않음). `--source=`: 그 사이트만. `--item=`: 그 품목만(`--dry-run`과 같이만).
@@ -615,6 +618,32 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   요소수 배기가스·주사제 문서 7건이 빠지고 두 품목은 미국에서 0건.
 - **예약 실행은 따로 PR에 요청**(분야 폴더 밖): `app/api/cron/regulation-overseas/route.ts`(CRON_SECRET 확인 후 `runOverseasCheck`)와 `vercel.json` `schedules`(서울 시간, 한국 7시 30분 실행과 겹치지 않게).
 
+### 제목 번역 (2026-12-02, `_adapters/translator/`, `_lib/overseas-translate.ts`)
+
+해외 문서 제목을 한국어로 옮겨 화면에 같이 보여 준다. 번역은 문서마다 한 번만 하고 표에 저장하며, 화면은 저장한 값만 읽는다(화면을 열 때 API를 부르지 않는다).
+
+- 표 칸(`20261202083040_regulation_overseas_title_ko.sql`): `title_ko`(번역 제목), `title_ko_model`(쓴 모델), `title_ko_at`(번역 시각). 원문 `title`은 그대로.
+- 설정(환경 변수):
+  | 이름 | 뜻 |
+  | --- | --- |
+  | `ANTHROPIC_API_KEY` | 팀이 같이 쓰는 키(입찰·뉴스와 같은 이름). **없으면 번역하지 않고 원문만 보여 준다**(지어낸 번역을 저장하지 않음) |
+  | `REGULATION_TRANSLATE_MODEL` | (선택) 모델. 없으면 `claude-haiku-5-5` |
+  | `REGULATION_TRANSLATE_DAILY_LIMIT` | (선택) 하루 번역 상한(건). 없으면 200. 오늘(서울 날짜) 이미 번역한 수를 빼고 남은 만큼만 |
+- 방식: 번역이 빈 줄만 오래된 줄부터 20건씩 한 번에 보낸다(요청 1번 = 20건). 응답 형식을 JSON 스키마(`output_config.format`)로 정해 `{items:[{i, ko}]}`를 받고,
+  개수·순서(i)가 하나라도 안 맞거나 응답이 끝까지 오지 않으면(`stop_reason`이 `end_turn`이 아님) 그 묶음은 저장하지 않는다. effort는 `low`(단순한 일).
+- 항목 검사: 번역이 원문 제목을 통째로 되풀이하거나(15자 이상), 한글이 없거나, 한자가 남아 있으면 그 항목만 저장하지 않는다(다음 실행에서 다시).
+- 번역 지시 요점: 뜻을 더하거나 줄이지 않는다, 한국어로만 쓰고 원문 제목을 되풀이하지 않는다, 일본어·중국어도 한국어로(한자로 두지 않음),
+  번호·연도·약어·CAS 같은 짧은 표기만 그대로, 고유명사를 지어내지 않는다(자신 없는 이름은 원래 철자), 한국어 제목은 그대로, 번역문만.
+- 실패(키 오류·한도 초과·연결·API 오류·형식·품질)한 줄은 비워 두고 다음 실행에서 다시 한다. 키 오류면 남은 묶음은 보내지 않는다.
+- 실행 기록: `collection_runs` source `regulation-translate-overseas`, note에 모델·대상·요청 수·번역·실패 건수와 실패 종류(dry-run·키 없음은 남기지 않음).
+  해외 확인(`regulation-overseas-*`)과 이름을 나눠 연속 실패 팝업·해외 "마지막 확인"에 섞이지 않는다.
+- 언제: 매일 해외 확인(`run-overseas-check.mjs`, 예약 06:30)이 끝날 때 번역이 빈 문서만(`--dry-run`·`--item`·`--sample` 실행에서는 하지 않음, 번역이 실패해도 해외 확인 결과에는 영향 없음).
+  따로: `run-overseas-check.mjs --translate-titles`(`--dry-run`이면 API를 부르지 않고 대상 수·예상 요청 수만).
+- 2026-12-02 기존 117건: 처음 지시로 번역했더니 57건이 원문을 되풀이하거나(영국·오스트리아·스웨덴·베트남 38건 "번역 (원문 전체)") 원문이 앞에 와서(일본 19건 "原文 (번역)")
+  지시를 고치고 항목 검사를 더한 뒤 **117건 모두 다시 번역**(승인): 번역 114건, 품질 검사에 걸려 비워 둔 3건(일본 1, 미국 2 — 다음 실행에서 다시), 요청 6번, 34초.
+- 라이선스 표시(번역은 원자료 가공): 탭 맨 아래에 "문서 제목의 한국어 번역은 원자료를 가공(AI 자동 번역)한 것입니다" 한 줄, 일본 출처 뒤에 "제목 번역은 원자료를 가공(AI 번역)했음",
+  호주는 바꾼 내용 문구 "Based on content from the Federal Register of Legislation at <날짜>. For the latest information on Australian Government legislation please go to https://www.legislation.gov.au."(아래 "번역 (나중)" 참고).
+
 ### 화면 `?tab=overseas` (`_components/overseas-tab.tsx`, 자료 `_lib/overseas-screen.ts`)
 
 - 위: 나라 버튼 [전체 N] [중국] [베트남] [일본] [호주] [미국] [영국] [오스트리아] [스웨덴](건수 = 지금 종류·품목·기간 조건, 나라 거르기는 뺌). 버튼은 그 나라 하나만 고르고([전체]는 풀기),
@@ -622,6 +651,9 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   품목 체크 목록(바뀐 내역과 같은 `item-multi-select.tsx`, `?item=19,2`), 기간 [최근 7일] [최근 30일] [기간 설정](처음 본 날 first_seen_at, 서울 날짜. **기본 최근 30일**.
   눌린 버튼 한 번 더 = 전체 기간). 오른쪽 "마지막 확인"(해외 실행이 마지막으로 끝난 시각).
 - 표: 나라 | 문서(원문 제목 굵게, 아래 작게 사이트 · 발행 기관 · 문서 번호 · 종류 "성령 (MinisterialOrdinance)") | 관련 품목 | **시행일** | **공포일**(2026-12-02 바꿈). 원문 칸은 따로 없다.
+  - **문서 칸**(2026-12-02 번역 추가): 첫 줄 한국어 번역 제목(굵게, 누르면 원문 새 탭) + 작은 "자동 번역" 표시(남색 테두리), 둘째 줄 원문 제목(보통 굵기, 진한 글씨, 원문 언어 `lang`),
+    그다음 작은 줄(사이트 · 기관 · 번호 · 종류). 번역이 없으면 원문 제목만 굵게(표시 없음). 위쪽 설명에 "제목 번역은 AI 자동 번역이라 틀릴 수 있습니다. 정확한 내용은 원문을 확인하세요."
+    해외 규제 탭에는 글자 검색 칸이 없어(나라·문서 종류·품목 거르기만) 번역 제목 검색은 따로 없다. 캡처 `155-overseas-title-ko`, `156-overseas-title-no-translation`, `157-overseas-title-ko-mobile`.
   - 시행일·공포일은 YYYY-MM-DD, 값이 없으면 "-". 제목 줄 아래 한 줄 "시행일은 그 나라 사이트가 시행일을 줄 때만 나오고, 없으면 -로 표시합니다."
   - 시행일이 오늘 뒤면 날짜 아래 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리). 오늘이거나 지났으면 없음.
   - "처음 본 날" 칸은 없앴다. 처음 본 날은 "새 문서" 배지와 기간 거르기에만 쓴다.
@@ -656,9 +688,9 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 - 비어 있으면 "최근 30일 동안 새로 찾은 해외 문서가 없습니다."(기간에 따라 말이 바뀜). 나라·문서 종류·품목 조건을 걸어 0건이면 "조건에 맞는 문서가 없습니다." + [조건 지우기](그 세 조건만 풂).
   휴대폰 폭은 칸이 세로로 쌓이고 칸 이름이 앞에 작게. 빨간색 없음.
   2026-12-02 캡처 `140~143-overseas-header-*`: 나라 ▾ 일본+미국(75건), 문서 ▾ Rule(미국 10건, 지금은 "최종 규칙 (Rule)"), 발행일 ▾ 오래된순(1967년 스웨덴 법령부터), Rule+스웨덴 0건 안내.
-- 탭 맨 아래 출처·라이선스(사이트마다): "각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다." +
-  중국 2곳·베트남·일본·미국 출처, 호주 "Sourced from the Federal Register of Legislation at <받은 날짜>. For the latest information on Australian Government law
-  please go to https://www.legislation.gov.au." + CC BY 4.0 링크(호주 terms-of-use 원문), 영국 OGL 문구 + 링크, 오스트리아 "출처: 오스트리아 연방법령정보시스템" + CC BY 4.0, 스웨덴 "출처: 스웨덴 의회".
+- 탭 맨 아래 출처·라이선스(사이트마다): "각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다." + "문서 제목의 한국어 번역은 원자료를 가공(AI 자동 번역)한 것입니다. …" +
+  중국 2곳·베트남·미국 출처, 일본 출처 + "제목 번역은 원자료를 가공(AI 번역)했음", 호주 "Based on content from the Federal Register of Legislation at <받은 날짜>. For the latest information on
+  Australian Government legislation please go to https://www.legislation.gov.au."(제목을 번역해 보여 주므로 terms-of-use 의 바꾼 내용 문구, 2026-12-02 바꿈) + CC BY 4.0 링크, 영국 OGL 문구 + 링크, 오스트리아 "출처: 오스트리아 연방법령정보시스템" + CC BY 4.0, 스웨덴 "출처: 스웨덴 의회".
   호주 받은 날짜 = 호주 실행이 마지막으로 성공한 날.
 
 ### 남은 일
@@ -671,10 +703,12 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   `publicerad`(게시 시각)는 개정 때도 바뀌지만 2025-10-17처럼 한꺼번에 다시 올린 날이 섞여 있어 `undertitel`만 쓴다.
   검색 결과(품목당 5건)에 다시 나온 문서만 비교할 수 있다.
 
-### 번역 (나중)
+### 번역 (규칙)
 
-이번에는 번역하지 않는다. 나중에 제목 번역을 붙이면: 번역문은 원문 옆에 따로 보이게 하고, **일본(e-Gov)은 "원자료를 가공(AI 번역)했음"** 표시가 필요하다(일본 공공데이터 이용규약).
-호주 CC BY는 바꾼 내용에 "Based on content from the Federal Register of Legislation at <날짜>" 문구를 쓴다(terms-of-use). 다른 곳도 번역이 원문과 같은 것처럼 보이지 않게 "번역" 표시.
+- **제목 번역은 한다**(2026-12-02, 위 "제목 번역"). 번역문은 원문과 따로 보이게 하고("자동 번역" 표시, 원문 제목 줄 따로), 원문 링크는 그대로.
+- 원자료 가공 표시: 일본(e-Gov 공공데이터 이용규약) "원자료를 가공(AI 번역)했음", 호주(CC BY 4.0, terms-of-use) 바꾼 내용 문구 "Based on content from the Federal Register of Legislation at <날짜>",
+  나머지도 번역이 원문과 같은 것처럼 보이지 않게 탭 맨 아래 한 줄 "문서 제목의 한국어 번역은 원자료를 가공(AI 자동 번역)한 것입니다".
+- 본문 번역·요약은 하지 않는다. 나중에 붙이면 같은 가공 표시를 따른다.
 
 ## 폴더 밖
 
@@ -686,7 +720,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   `regulation_changes`에 개정일·시행일 칸 `revised_on`, `effective_on` 추가 (`20261201010823_regulation_changes_dates.sql`),
   `regulation_changes.applies` check 제약에 '공통 적용' 추가 (`20261201023506_regulation_applies_common.sql`),
   `regulation_custom_items` 추가 품목 + 품목 설정·기록 표의 item_no 1~28 제한을 1 이상으로, 기록 action에 '품목 추가'·'품목 빼기' (`20261201083900_regulation_custom_items.sql`),
-  `regulation_overseas_docs` 해외 규제 문서 (`20261202022826_regulation_overseas_docs.sql`), 시행일 칸 `effective_on` 추가 (`20261202073344_regulation_overseas_effective_on.sql`)
+  `regulation_overseas_docs` 해외 규제 문서 (`20261202022826_regulation_overseas_docs.sql`), 시행일 칸 `effective_on` 추가 (`20261202073344_regulation_overseas_effective_on.sql`), 번역 칸 `title_ko`·`title_ko_model`·`title_ko_at` 추가 (`20261202083040_regulation_overseas_title_ko.sql`)
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다(해외 규제 예약 실행 경로·`vercel.json` 일정도 PR 요청).
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

@@ -28,6 +28,7 @@ export type OverseasRow = {
   countryKo: string;
   siteKo: string;
   title: string;
+  titleKo: string | null; // 한국어 번역 제목(AI 자동 번역, 없으면 null)
   docType: string;
   docNumber: string | null; // doc_type 에 함께 든 문서 번호(오스트리아 관보 번호, 스웨덴 SFS 번호, 베트남 문서 번호)
   kindLabel: string; // 종류 화면 글자 "성령 (MinisterialOrdinance)"(overseas-doc-kinds.ts)
@@ -168,7 +169,7 @@ export async function loadOverseasPage(
   const { data: rawRows, error } = pageIds.length
     ? await db
         .from(OVERSEAS_TABLE)
-        .select("id, source, country, title, doc_type, issuer, published_on, effective_on, url, item_nos, first_seen_at")
+        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, url, item_nos, first_seen_at")
         .in("id", pageIds)
     : { data: [], error: null };
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
@@ -188,6 +189,7 @@ export async function loadOverseasPage(
       countryKo: site?.countryKo ?? String(r.country),
       siteKo: site?.siteKo ?? source,
       title: String(r.title),
+      titleKo: r.title_ko ? String(r.title_ko) : null,
       docType: String(r.doc_type ?? ""),
       docNumber: kind.number,
       kindLabel: kind.label,

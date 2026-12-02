@@ -11,6 +11,9 @@
 //   --sample           샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음)
 //   --backfill-effective  이미 저장한 줄의 시행일 채우기(시행일이 빈 줄만, 일본·미국·영국·호주). --dry-run 이면 묻기만 하고 쓰지 않는다.
 //                         --source= 로 사이트를 줄일 수 있다. 해외 확인(새 문서 찾기)은 하지 않는다.
+//   --translate-titles    번역이 빈 줄의 제목 한국어 번역(Claude API, 키 ANTHROPIC_API_KEY, 하루 상한 REGULATION_TRANSLATE_DAILY_LIMIT 기본 200).
+//                         --dry-run 이면 API 를 부르지 않고 대상 수·예상 요청 수만 보여 준다. 해외 확인은 하지 않는다.
+//   (옵션 없이 실행하면 해외 확인 끝에 번역이 빈 문서만 번역한다. 키가 없으면 하지 않는다.)
 // 결과 문서 목록은 저장소 밖 ../regulation-output/overseas_YYYYMMDD[_dryrun][_source-…][_item-…].json 에도 저장한다(원문 제목·주소만).
 
 import "./ts-hooks.mjs";
@@ -40,6 +43,29 @@ if (bad.length) {
 
 const hasDb = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SECRET_KEY);
 const db = hasDb && !sample ? (await import("@/lib/supabase/admin")).createSupabaseAdminClient() : null;
+// --translate-titles: 번역이 빈 줄의 제목 번역(하루 상한 안에서). --dry-run 이면 API 를 부르지 않고 대상 수·예상 요청 수만. 해외 확인은 하지 않는다.
+if (has("--translate-titles")) {
+  if (!db) {
+    console.error("--translate-titles 는 DB 설정이 있어야 합니다(--sample 과 같이 쓸 수 없음).");
+    process.exit(2);
+  }
+  const { translateOverseasTitles } = await import("./overseas-translate.ts");
+  try {
+    const r = await translateOverseasTitles({ db, dryRun, log: (l) => console.log(l) });
+    if (dryRun) {
+      console.log(`== dry-run: 대상 ${r.targets}건, 예상 요청 ${r.requests}번. API 를 부르지 않았고 표에 쓰지 않았습니다.`);
+    } else {
+      for (const [s, v] of Object.entries(r.perSite)) console.log(`  ${s}: 번역 ${v.translated}건, 실패 ${v.failed}건`);
+      for (const x of r.samples) console.log(`  예: [${x.source}] ${x.title} → ${x.titleKo}`);
+      if (r.failed) process.exitCode = 1;
+    }
+  } catch (e) {
+    console.error("실행 실패:", e instanceof Error ? e.message : String(e));
+    process.exitCode = 1;
+  }
+  process.exit();
+}
+
 // --backfill-effective: 이미 저장한 줄의 시행일 채우기(시행일이 빈 줄만, 일본·미국·영국·호주만). 해외 확인은 하지 않는다.
 if (has("--backfill-effective")) {
   if (!db) {
