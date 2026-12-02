@@ -16,7 +16,7 @@
 | `/quote/estimate?ids=` | 같은 거래처의 접수 여러 건을 한 견적서로, PDF·엑셀 저장 | `estimate/page.tsx` |
 | `/quote/delivery` | 배차 | `delivery/page.tsx` |
 | `/quote/delivery/ops` | 배차 운영 관리 (결제·충전 현황, 유지보수 담당, 루티 병행 비교) | `delivery/ops/page.tsx` |
-| `/quote/delivery/juso-popup` | 도로명주소 팝업 연결 창 (화면 아님, 로그인 없이 열림) | `delivery/juso-popup/route.ts` |
+| `/quote/delivery/juso-popup` | 도로명주소 팝업 연결 창 (화면 아님. 결과를 받는 POST만 로그인 없이 열리고, 창을 여는 GET은 로그인 확인) | `delivery/juso-popup/route.ts` |
 
 왼쪽 메뉴는 `접수`, `견적서`, `이력관리`, `배차`이다.
 

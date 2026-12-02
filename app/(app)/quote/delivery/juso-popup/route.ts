@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { getAllowedUser } from "@/lib/auth/session";
 import { JUSO_MESSAGE_TYPE, JUSO_POPUP_PATH } from "../_adapters/juso/popup";
 
 // 도로명주소 팝업 API 연결 창.
@@ -12,6 +13,9 @@ import { JUSO_MESSAGE_TYPE, JUSO_POPUP_PATH } from "../_adapters/juso/popup";
 // 이 경로를 로그인 없이 열리게 했다. 이 경로는 DB 를 읽거나 쓰지 않고, 받은 주소를 같은
 // 사이트의 부모 창에만 넘긴다.
 //
+// proxy.ts 가 이 경로를 막지 않으므로, 승인키를 내보내는 1번(GET)은 여기서 로그인과 허용 목록을
+// 직접 확인한다. 로그인 없이 열리는 것은 3번(POST)뿐이다.
+//
 // 승인키: .env.local 의 JUSO_POPUP_KEY. 키를 신청할 때 적은 URL 과 이 앱의 주소가 같아야 한다
 // (개발: http://localhost:3000).
 
@@ -19,6 +23,14 @@ const JUSO_POPUP_URL = "https://business.juso.go.kr/addrlink/addrLinkUrl.do";
 
 export async function GET(request: Request) {
   await connection();
+  if (!(await getAllowedUser())) {
+    return html(
+      "주소 검색",
+      `<p>로그인이 필요합니다. 이 창을 닫고 배차 화면에서 다시 로그인해 주세요.</p>
+       <button onclick="window.close()">닫기</button>`,
+      401,
+    );
+  }
   const key = process.env.JUSO_POPUP_KEY?.trim();
   if (!key) {
     return html(
@@ -75,11 +87,11 @@ function attr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 }
 
-function html(title: string, body: string): Response {
+function html(title: string, body: string, status = 200): Response {
   return new Response(
     `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title>
      <style>body{font-family:"Malgun Gothic",system-ui,sans-serif;padding:24px;color:#1b2140;font-size:14px}</style>
      </head><body>${body}</body></html>`,
-    { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
+    { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
 }
