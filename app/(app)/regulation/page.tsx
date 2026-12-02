@@ -3,7 +3,7 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { EmptyPage } from "@/app/(app)/page-frame";
 
 // 빈 화면. 기능을 만들 때 Screen 안을 실제 화면으로 바꾼다.
-export default function DispatchPage() {
+export default function RegulationPage() {
   return (
     <Suspense>
       <Screen />
@@ -13,5 +13,5 @@ export default function DispatchPage() {
 
 async function Screen() {
   await requireAllowedUser();
-  return <EmptyPage title="견적" />;
+  return <EmptyPage title="규제" />;
 }

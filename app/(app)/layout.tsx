@@ -1,4 +1,5 @@
 import { signOut } from "@/app/auth/actions";
+import { isAuthBypassed } from "@/lib/auth/dev-bypass";
 import { AppShell, type MenuItem } from "./app-shell";
 
 // 메뉴. 상단 메뉴 한 줄에 왼쪽 메뉴(sub)를 함께 적는다.
@@ -29,30 +30,37 @@ const MENU: MenuItem[] = [
     sub: [
       { href: "/bid", label: "입찰 공고", icon: "list" },
       { href: "/bid/result", label: "개찰 결과", icon: "award" },
+      { href: "/bid/trend", label: "단가 추세", icon: "chart" },
+      { href: "/bid/items", label: "품목 관리", icon: "sliders" },
     ],
   },
   {
-    href: "/dispatch",
+    href: "/quote",
     label: "견적·배차",
     sub: [
-      { href: "/dispatch", label: "견적", icon: "doc" },
-      { href: "/dispatch/delivery", label: "배차", icon: "truck" },
+      { href: "/quote", label: "견적", icon: "doc" },
+      { href: "/quote/delivery", label: "배차", icon: "truck" },
     ],
+  },
+  {
+    href: "/regulation",
+    label: "규제",
+    sub: [{ href: "/regulation", label: "규제", icon: "doc" }],
   },
 ];
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      {/* 화면 글꼴(Pretendard). 인터넷이 없으면 맑은 고딕으로 보인다. */}
-      <link
-        rel="stylesheet"
-        href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
-        precedence="default"
-      />
       <AppShell
         menu={MENU}
         headerRight={
+          isAuthBypassed() ? (
+            // 로컬 개발 서버에서 로그인을 건너뛴 상태. 로그아웃할 세션이 없으므로 표시만 한다.
+            <span className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-3 py-1 text-[12.5px] font-semibold text-[#7a5200]">
+              로그인 생략 중
+            </span>
+          ) : (
           <form action={signOut}>
             <button
               type="submit"
@@ -61,6 +69,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               로그아웃
             </button>
           </form>
+          )
         }
       >
         {children}
