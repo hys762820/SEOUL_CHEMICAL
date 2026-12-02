@@ -2,16 +2,16 @@
 // 견적서 화면을 그림으로 떠서 넣으므로 글자를 고를 수는 없지만, 화면과 똑같이 나온다.
 
 const A4 = { width: 595.28, height: 841.89 };
-/** 바깥 여백 10mm */
-const MARGIN = 28.35;
+/** 바깥 여백 12mm. 그림 가장자리에 흰 여백이 조금 있어 인쇄(15mm)와 비슷해진다. */
+const MARGIN = 34.02;
 
 export function jpegToPdf(jpeg: Uint8Array, width: number, height: number): Uint8Array<ArrayBuffer> {
   const scale = Math.min((A4.width - MARGIN * 2) / width, (A4.height - MARGIN * 2) / height);
   const w = width * scale;
   const h = height * scale;
   const x = (A4.width - w) / 2;
-  // 인쇄와 같이 종이 가운데에 둔다.
-  const y = (A4.height - h) / 2;
+  // 인쇄와 같이 가로는 가운데, 세로는 위 여백부터 둔다(PDF 좌표는 아래가 0).
+  const y = A4.height - MARGIN - h;
   const draw = `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`;
 
   const encoder = new TextEncoder();

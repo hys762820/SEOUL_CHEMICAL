@@ -1,7 +1,7 @@
 "use client";
 
 // 직원이 통화하면서 입력하는 접수 화면.
-// 입력 순서: 01 거래처(전화번호 → 아파트 확인) → 02 품목·수량 → 03 배송 조건 → 04 결제·메모
+// 입력 순서: 01 거래처(전화번호 → 아파트 확인) → 02 품목·수량 → 03 배송 조건·결제(결제일, 특이사항, 비고)
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,7 +48,7 @@ const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
   "addressDetail",
 ];
 
-const STEPS = ["거래처 정보", "주문 품목", "배송 조건", "결제·메모"];
+const STEPS = ["거래처 정보", "주문 품목", "배송조건·결제"];
 
 /** 오류가 난 칸이 몇 번째 단계에 있는지 */
 function stepOfError(key: string): number {
@@ -408,7 +408,7 @@ export function ReceiptForm({ today }: { today: string }) {
       사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
     */}
     <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,min(calc(100vw_-_760px),760px))_minmax(360px,1fr)]">
-      {/* 제목 줄. 이력관리와 같은 간격이다. 작성 완료는 마지막 4단계 아래에 있다(Ctrl+Enter 로도 저장). */}
+      {/* 제목 줄. 이력관리와 같은 간격이다. 작성 완료는 마지막 3단계 아래에 있다(Ctrl+Enter 로도 저장). */}
       <div className="mb-3 @min-[900px]:col-span-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
           <PageHead title="접수" />
@@ -499,9 +499,9 @@ export function ReceiptForm({ today }: { today: string }) {
             }
           }}
         >
-          {/* 넓으면 01~04 단계 모두 같은 높이(02 주문 품목에 품목 한 줄일 때)다. 넘치는 내용은 상자 안에서 내려 본다. */}
+          {/* 넓으면 01~03 단계 모두 같은 높이(02 주문 품목에 품목 한 줄일 때)다. 넘치는 내용은 상자 안에서 내려 본다. */}
           <section className="mb-4 flex flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[var(--quote-form-height)]">
-            <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-2 gap-1 rounded-xl bg-[#f1f3f7] p-1 min-[720px]:grid-cols-4">
+            <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-3 gap-1 rounded-xl bg-[#f1f3f7] p-1">
               {STEPS.map((name, index) => {
                 const hasError = Object.keys(errors).some((key) => stepOfError(key) === index);
                 return (
@@ -513,7 +513,7 @@ export function ReceiptForm({ today }: { today: string }) {
                     aria-selected={step === index}
                     aria-controls={`quote-step-${index}`}
                     onClick={() => goTo(index, false)}
-                    className={`cursor-pointer rounded-lg px-2 py-2 font-bold focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                    className={`cursor-pointer rounded-lg px-1.5 py-2 text-[13px] leading-tight font-bold break-keep min-[560px]:text-[15px] focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
                       step === index ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"
                     }`}
                   >
@@ -723,29 +723,26 @@ export function ReceiptForm({ today }: { today: string }) {
                   onChange={(v) => set("unloadMethod", v)}
                 />
                 <FloorField value={input.floorInfo} onChange={(v) => set("floorInfo", v)} />
-                <div className="grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
+                <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
+                  <Field label="결제일">
+                    <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
+                    <datalist id="quote-payment-terms">
+                      {PAYMENT_SUGGESTIONS.map((option) => (
+                        <option key={option} value={option} />
+                      ))}
+                    </datalist>
+                  </Field>
                 </div>
-              </div>
-            </div>
-
-            <div {...panelProps(3)}>
-              <div className="grid grid-cols-1 items-start gap-3 min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,3fr)]">
-                <Field label="결제일">
-                  <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
-                  <datalist id="quote-payment-terms">
-                    {PAYMENT_SUGGESTIONS.map((option) => (
-                      <option key={option} value={option} />
-                    ))}
-                  </datalist>
-                </Field>
-                <Field label="특이사항">
-                  <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
-                </Field>
-                <Field label="비고">
-                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
-                </Field>
+                <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
+                  <Field label="특이사항">
+                    <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
+                  </Field>
+                  <Field label="비고">
+                    <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
+                  </Field>
+                </div>
               </div>
             </div>
 

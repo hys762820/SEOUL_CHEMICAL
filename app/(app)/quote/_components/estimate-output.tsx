@@ -113,7 +113,7 @@ export function usePdfEstimate(estimate: Estimate, template: EstimateTemplate) {
 }
 
 /**
- * 인쇄할 때는 body 에 붙인 견적서만 남긴다. A4 한 장(210×297mm, 안쪽 여백 12mm) 가운데에 놓고,
+ * 인쇄할 때는 body 에 붙인 견적서만 남긴다. A4 한 장(210×297mm)에 위·아래·양옆 여백 15mm 를 두고 위에서부터 놓는다(가로는 가운데).
  * 넘치지 않게 print() 에서 크기(zoom)를 맞춘다. 종이 여백을 0으로 두어 브라우저 머리글·바닥글(주소, 날짜)도 나오지 않는다.
  * 화면에서는 보이지 않는 곳에 그려 두고 높이를 잰다.
  */
@@ -125,15 +125,15 @@ const PRINT_CSS = `
   body > *:not(.quote-print-root) { display: none !important; }
   .quote-print-root {
     position: static !important; visibility: visible !important; display: flex !important;
-    align-items: center; justify-content: center; box-sizing: border-box;
-    width: 210mm; height: 296mm; padding: 12mm; overflow: hidden;
+    align-items: flex-start; justify-content: center; box-sizing: border-box;
+    width: 210mm; height: 296mm; padding: 15mm; overflow: hidden;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
 }`;
 /** 견적서를 그리는 너비(px) */
 const PRINT_WIDTH = 780;
-/** A4 에서 여백 12mm 를 뺀 자리(px, 96dpi): 186×272mm */
-const PRINT_AREA = { width: 703, height: 1028 };
+/** A4 에서 여백 15mm 를 뺀 자리(px, 96dpi): 180×266mm */
+const PRINT_AREA = { width: 680, height: 1005 };
 
 /** 견적서를 PDF 로 저장(인쇄)한다. 돌려받은 portal 을 화면 어딘가에 넣어 둔다. */
 export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate) {
@@ -347,7 +347,7 @@ function BulletArea({ value, onChange, label, placeholder }: { value: string; on
 }
 
 const line = "border border-[#5b6475]";
-const box = `${line} px-2 py-1.5`;
+const box = `${line} px-2 py-2`;
 
 export function EstimateDocument({ estimate, template, edit }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit }) {
   const layout = template.layout;
@@ -359,7 +359,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
   const conditions = conditionLines({ ...estimate, conditions: "" }, template);
   const remarks = remarkLines({ ...estimate, remarks: "" }, template);
   // 머리글 칸(품명, 상호 등)의 굵기는 양식에서 정한다.
-  const label = `${line} bg-[#eef3fa] px-2 py-1.5 text-center ${layout.headerBold ? "font-bold" : "font-normal"}`;
+  const label = `${line} bg-[#eef3fa] px-2 py-2 text-center ${layout.headerBold ? "font-bold" : "font-normal"}`;
   const suppliers = supplierRows(template);
 
   // 품목 표의 열. 양식에서 숨긴 열은 빠진다.
@@ -390,11 +390,11 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
       className="mx-auto max-w-[780px] leading-[1.5] text-ink tabular-nums"
       style={{ fontFamily: FONT_CSS[layout.font], fontSize: `${layout.fontSize}px`, fontWeight: layout.bodyBold ? 600 : 400 }}
     >
-      {/* 머리: 왼쪽은 견적번호·제목·받는 곳, 오른쪽은 공급자 */}
-      <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] print:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      {/* 머리: 맨 위에 견적번호. 그 아래 왼쪽은 제목·받는 곳, 오른쪽은 공급자(제목 줄부터 시작) */}
+      <p className={`${line} w-fit px-3 py-1 font-semibold whitespace-nowrap`}>견적번호 : {estimate.number || "저장 후 부여"}</p>
+      <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-5 min-[600px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] print:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="flex min-w-0 flex-col">
-          <p className={`${line} w-fit px-3 py-1 font-semibold whitespace-nowrap`}>견적번호 : {estimate.number || "저장 후 부여"}</p>
-          <div className="mt-4 flex items-center gap-3">
+          <div className="flex items-center gap-3">
             <h2 className="font-extrabold tracking-[0.35em] whitespace-nowrap" style={{ fontSize: `${layout.titleSize}px` }}>
               견적서
             </h2>
@@ -402,11 +402,11 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={LOGO_SRC} alt="서울케미칼" className="h-10 w-auto" />
           </div>
-          <div className="mt-4 flex items-end gap-1 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
+          <div className="mt-5 flex items-end gap-1 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
             <span className="min-w-0 flex-1">{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
             <span className="flex-none whitespace-nowrap">귀하</span>
           </div>
-          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
             {infoRows.map((row) => (
               <div key={row.key} className="contents">
                 <dt className="font-semibold whitespace-nowrap">{row.name} :</dt>
@@ -441,7 +441,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
                 <th scope="row" className={label}>
                   {row.label}
                 </th>
-                <td className={`${box} h-[34px] text-center break-words`}>
+                <td className={`${box} h-[36px] py-1 text-center break-words`}>
                   {row.owner ? (
                     // 직인은 대표자 이름 바로 옆에 붙여 찍는다. 줄 높이는 그대로 둔다.
                     <span className="relative inline-block whitespace-nowrap">
@@ -466,7 +466,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
       </div>
 
       {/* 견적명, 합계금액 */}
-      <table className="mt-4 w-full table-fixed border-collapse">
+      <table className="mt-8 w-full table-fixed border-collapse">
         <colgroup>
           <col className="w-[120px]" />
           <col />
@@ -591,16 +591,16 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
               </td>
             </tr>
             {Array.from({ length: layout.blankRows }, (_, i) => (
-              <tr key={`blank-${i}`} className="h-[30px]">
+              <tr key={`blank-${i}`} className="h-[36px]">
                 {columns.map((c) => (
                   <td key={c.key} className={box} />
                 ))}
               </tr>
             ))}
             <tr>
-              <td colSpan={span} className={`${box} py-3 text-center`}>
+              <td colSpan={span} className={`${box} py-4 text-center`}>
                 <p className="font-semibold">{template.orderNotice}</p>
-                <p className="mt-2 flex items-center justify-center gap-6">
+                <p className="mt-3 flex items-center justify-center gap-6">
                   <strong className="text-[1.25em] whitespace-nowrap">&quot;위와 같이 발주함&quot;</strong>
                   <span className="whitespace-nowrap text-faint">서명 또는 직인</span>
                 </p>
@@ -629,9 +629,9 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
       )}
 
       {/* 견적조건과 비고 */}
-      <div className="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 min-[600px]:grid-cols-2 print:grid-cols-2">
+      <div className="mt-8 grid grid-cols-1 gap-x-8 gap-y-5 leading-[1.7] min-[600px]:grid-cols-2 print:grid-cols-2">
         <section className="min-w-0">
-          <h3 className="mb-1 font-extrabold">◆ 견적조건</h3>
+          <h3 className="mb-1.5 font-extrabold">◆ 견적조건</h3>
           {edit ? (
             <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />
           ) : (
@@ -647,7 +647,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
           ))}
         </section>
         <section className="min-w-0">
-          <h3 className="mb-1 font-extrabold">◆ 비고</h3>
+          <h3 className="mb-1.5 font-extrabold">◆ 비고</h3>
           {remarks.map((l, i) => (
             <p key={i} className={`whitespace-pre-wrap ${edit ? "text-muted" : ""}`}>
               {l}
@@ -663,7 +663,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
               .filter((l) => l.trim())
               .map((l, i) => <p key={`own-${i}`}>{l}</p>)
           )}
-          <div className="mt-3 text-right text-[0.95em]">
+          <div className="mt-5 text-right text-[0.95em]">
             <p>견적 담당자 : {template.manager}</p>
             <p>견적유효기간 : {template.validity}</p>
           </div>
