@@ -255,7 +255,7 @@ export function FloorField({ value, onChange }: { value: string; onChange: (valu
         <div className="col-span-2 min-[560px]:col-span-1">
           <Combo
             label="하차 지점 수"
-            placeholder={floor.kind ? "하차 지점 수" : "지상·지하를 먼저 고르세요"}
+            placeholder="하차 지점 수"
             value={text}
             options={POINT_OPTIONS}
             onChange={(next) => {

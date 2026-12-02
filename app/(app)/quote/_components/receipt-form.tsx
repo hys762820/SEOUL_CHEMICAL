@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
-import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { PageHead } from "@/app/(app)/page-frame";
 import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
@@ -402,7 +402,7 @@ export function ReceiptForm({ today }: { today: string }) {
   });
 
   return (
-    <div className="@container">
+    <div className="@container [--quote-form-height:645px]">
     {/*
       접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 760px, 최대 760px). 나머지 폭은 견적서 미리보기가 쓴다.
       사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
@@ -499,7 +499,8 @@ export function ReceiptForm({ today }: { today: string }) {
             }
           }}
         >
-          <Panel>
+          {/* 넓으면 01~04 단계 모두 같은 높이(02 주문 품목에 품목 한 줄일 때)다. 넘치는 내용은 상자 안에서 내려 본다. */}
+          <section className="mb-4 flex flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[var(--quote-form-height)]">
             <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-2 gap-1 rounded-xl bg-[#f1f3f7] p-1 min-[720px]:grid-cols-4">
               {STEPS.map((name, index) => {
                 const hasError = Object.keys(errors).some((key) => stepOfError(key) === index);
@@ -526,6 +527,7 @@ export function ReceiptForm({ today }: { today: string }) {
               {String(step + 1).padStart(2, "0")} {STEPS[step]}
             </h2>
 
+            <div className="-mx-5 min-h-0 flex-1 px-5 @min-[900px]:overflow-y-auto">
             <div {...panelProps(0)}>
               {/* 전화번호 찾기와 아파트명은 넓으면 한 줄에 나란히 둔다. */}
               <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
@@ -747,7 +749,9 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
             </div>
 
-            <div className="mt-5 flex justify-between gap-2 border-t border-line-soft pt-4">
+            </div>
+
+            <div className="mt-4 flex justify-between gap-2 border-t border-line-soft pt-4">
               <button type="button" className={buttonClass} disabled={step === 0} onClick={() => goTo(step - 1)}>
                 ← 이전
               </button>
@@ -762,7 +766,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 </button>
               )}
             </div>
-          </Panel>
+          </section>
         </form>
       </div>
 

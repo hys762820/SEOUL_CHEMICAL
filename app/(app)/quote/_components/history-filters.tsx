@@ -22,48 +22,12 @@ export function historyHref(filters: Filters, size: number): string {
 }
 
 /** 단계마다 다른 색. 흰 바탕에 위쪽 띠와 글자색으로만 구분한다. */
+/** 단계 색. 점·막대·켜진 칸의 바탕에만 쓰고 숫자는 검은색으로 둔다. */
 const STAGE_TONE = {
-  toQuote: {
-    icon: "bg-[#fff1d6] text-[#d98200]",
-    number: "text-[#b76b00]",
-    active: "border-[#f0b24a] bg-[#fffaf0] ring-2 ring-[#f0b24a]/40",
-  },
-  toOrder: {
-    icon: "bg-[#e3eeff] text-[#2f6fe4]",
-    number: "text-[#2557b8]",
-    active: "border-[#7fa8f2] bg-[#f5f9ff] ring-2 ring-[#7fa8f2]/40",
-  },
-  ordered: {
-    icon: "bg-[#dff5ea] text-[#1e9e68]",
-    number: "text-[#157a50]",
-    active: "border-[#6ccb9e] bg-[#f3fbf7] ring-2 ring-[#6ccb9e]/40",
-  },
+  toQuote: { color: "#f0a020", tint: "bg-[#fffaf0]", text: "text-[#a86a00]" },
+  toOrder: { color: "#3b7ddd", tint: "bg-[#f3f7ff]", text: "text-[#2b62b5]" },
+  ordered: { color: "#22a06b", tint: "bg-[#effaf4]", text: "text-[#18804f]" },
 } as const;
-
-/** 단계 카드의 아이콘 */
-function StageIcon({ stage }: { stage: keyof typeof STAGE_TONE }) {
-  const common = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, className: "size-6" };
-  if (stage === "toQuote")
-    return (
-      <svg {...common} aria-hidden>
-        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-        <path d="M14 3v5h5M9 13h6M9 17h4" />
-      </svg>
-    );
-  if (stage === "toOrder")
-    return (
-      <svg {...common} aria-hidden>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M12 7.5V12l3 2" />
-      </svg>
-    );
-  return (
-    <svg {...common} aria-hidden>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="m8.5 12.3 2.4 2.4 4.6-5" />
-    </svg>
-  );
-}
 
 export function HistoryFilters({ filters, counts, size }: { filters: Filters; counts: StageCounts; size: number }) {
   const router = useRouter();
@@ -116,19 +80,26 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
   return (
     <>
       {/* 진행 단계 카드. 이 화면에서 가장 먼저 보는 숫자라 크게 둔다. 누르면 그 단계만, 다시 누르면 전체를 본다. */}
-      <div role="group" aria-label="진행 단계" className="mb-3 grid grid-cols-1 gap-3 min-[560px]:grid-cols-3">
-        {STAGES.map((stage) => {
+      {/* 진행 단계: 한 줄 띠 안에 세 칸. 칸을 누르면 그 단계만 본다. 막대는 전체 중 그 단계의 몫이다. */}
+      <div
+        role="group"
+        aria-label="진행 단계"
+        className="mb-3 grid grid-cols-1 overflow-hidden rounded-xl border border-line bg-white min-[560px]:grid-cols-3"
+      >
+        {STAGES.map((stage, index) => {
           const active = !status?.text && status?.only?.length === 1 && status.only[0] === stage.label;
           const tone = STAGE_TONE[stage.key];
+          const total = counts.toQuote + counts.toOrder + counts.ordered;
+          const share = total > 0 ? Math.round((counts[stage.key] / total) * 100) : 0;
           return (
             <button
               key={stage.key}
               type="button"
               aria-pressed={active}
               title={active ? "다시 누르면 모든 단계를 봅니다" : `${stage.label}만 봅니다`}
-              className={`flex cursor-pointer items-center gap-4 rounded-2xl border px-5 py-3.5 text-left shadow-[0_1px_2px_rgba(20,40,80,0.04)] transition hover:-translate-y-px hover:shadow-[0_6px_16px_rgba(20,40,80,0.08)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
-                active ? tone.active : "border-line bg-white"
-              }`}
+              className={`relative cursor-pointer px-5 pt-4 pb-3.5 text-left transition-colors focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-brand-sky ${
+                index > 0 ? "border-line max-[559px]:border-t min-[560px]:border-l" : ""
+              } ${active ? tone.tint : "hover:bg-[#f8f9fc]"}`}
               onClick={() => {
                 const columns = { ...values.columns };
                 if (active) delete columns.status;
@@ -136,26 +107,28 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
                 change({ ...values, columns });
               }}
             >
-              <span className={`flex size-12 flex-none items-center justify-center rounded-2xl ${tone.icon}`}>
-                <StageIcon stage={stage.key} />
+              {/* 켜진 칸은 위쪽에 단계 색 줄 */}
+              <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] transition-opacity" style={{ background: tone.color, opacity: active ? 1 : 0 }} />
+              <span className="flex items-center gap-2">
+                <span aria-hidden className="size-2 flex-none rounded-full" style={{ background: tone.color }} />
+                <span className={`text-[14px] font-bold ${active ? tone.text : "text-muted"}`}>{stage.label}</span>
+                {stage.key === "toOrder" && counts.longWait > 0 && (
+                  <span
+                    title={`발주를 ${LONG_WAIT_DAYS}일 넘게 기다리는 접수`}
+                    className="rounded-full bg-[#fff1d6] px-2 py-0.5 text-[11.5px] font-bold whitespace-nowrap text-[#a86a00]"
+                  >
+                    {LONG_WAIT_DAYS}일+ {counts.longWait.toLocaleString("ko-KR")}
+                  </span>
+                )}
+                <span className="ml-auto text-[12.5px] font-semibold text-faint tabular-nums">{share}%</span>
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[14px] font-bold text-muted">{stage.label}</span>
-                <span className="mt-0.5 flex items-baseline gap-1">
-                  <strong className={`text-[30px] leading-none font-extrabold tracking-[-0.03em] tabular-nums ${tone.number}`}>
-                    {counts[stage.key].toLocaleString("ko-KR")}
-                  </strong>
-                  <span className="text-[13px] font-semibold text-faint">건</span>
-                </span>
+              <span className="mt-1.5 flex items-baseline gap-1">
+                <strong className="text-[30px] leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums">{counts[stage.key].toLocaleString("ko-KR")}</strong>
+                <span className="text-[13px] font-semibold text-faint">건</span>
               </span>
-              {stage.key === "toOrder" && counts.longWait > 0 && (
-                <span
-                  title={`발주를 ${LONG_WAIT_DAYS}일 넘게 기다리는 접수`}
-                  className="flex-none rounded-full bg-[#fff1d6] px-2.5 py-1 text-[12px] font-bold whitespace-nowrap text-[#b76b00]"
-                >
-                  {LONG_WAIT_DAYS}일+ {counts.longWait.toLocaleString("ko-KR")}
-                </span>
-              )}
+              <span aria-hidden className="mt-3 block h-1.5 overflow-hidden rounded-full bg-[#eef1f6]">
+                <span className="block h-full rounded-full" style={{ width: `${share}%`, background: tone.color }} />
+              </span>
             </button>
           );
         })}

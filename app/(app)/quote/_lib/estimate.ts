@@ -183,19 +183,34 @@ export function supplierRows(template: EstimateTemplate): { key: string; label: 
 // ---------- 기본값의 판(版) ----------
 
 /**
- * 기본값을 저장할 때마다 '적용 시작 시각'과 함께 새 판으로 쌓는다.
- * 견적서는 그 접수가 만들어진 시각에 맞는 판으로 그린다. 그래서 기본값을 고쳐도 이미 접수된 견적서는 바뀌지 않는다.
+ * 판이 어느 견적서에 쓰이는지.
+ * - all: 모든 견적서(이미 접수된 것 포함)
+ * - from: since 이후에 만든 접수(앞으로 받는 접수)
+ * - ids: 고른 접수만
  */
-export type TemplateVersion = { since: string; template: EstimateTemplate };
+export type TemplateScope = { kind: "all" } | { kind: "from"; since: string } | { kind: "ids"; ids: number[] };
 
-/** at(접수가 만들어진 시각)에 쓰던 판. at 이 없으면(새 접수) 가장 최근 판. 가장 오래된 판보다 이른 접수는 가장 오래된 판을 쓴다. */
-export function pickTemplate(versions: TemplateVersion[], at?: string | null): EstimateTemplate {
+/**
+ * 기본값·양식을 저장할 때마다 적용 범위와 함께 새 판으로 쌓는다(savedAt 은 저장한 시각).
+ * 견적서는 자기에게 해당하는 판 중 가장 나중에 저장한 판으로 그린다. 그래서 고른 범위 밖의 견적서는 바뀌지 않는다.
+ */
+export type TemplateVersion = { savedAt: string; scope: TemplateScope; template: EstimateTemplate };
+
+/** 견적서가 어느 접수의 것인지. 없으면 아직 저장하지 않은 새 접수 */
+export type TemplateTarget = { id: number; createdAt: string } | null | undefined;
+
+export function scopeCovers(scope: TemplateScope, target: TemplateTarget): boolean {
+  if (scope.kind === "all") return true;
+  if (scope.kind === "ids") return Boolean(target) && scope.ids.includes(target!.id);
+  return !target || Date.parse(target.createdAt) >= Date.parse(scope.since);
+}
+
+/** target 견적서에 쓸 판. 해당하는 판이 없으면 가장 먼저 저장한 판(그것도 없으면 빈 기본값). */
+export function pickTemplate(versions: TemplateVersion[], target?: TemplateTarget): EstimateTemplate {
   if (versions.length === 0) return DEFAULT_TEMPLATE;
-  const sorted = [...versions].sort((a, b) => a.since.localeCompare(b.since));
-  if (!at) return sorted[sorted.length - 1].template;
-  const time = Date.parse(at);
+  const sorted = [...versions].sort((a, b) => a.savedAt.localeCompare(b.savedAt));
   let chosen = sorted[0];
-  for (const version of sorted) if (Date.parse(version.since) <= time) chosen = version;
+  for (const version of sorted) if (scopeCovers(version.scope, target)) chosen = version;
   return chosen.template;
 }
 

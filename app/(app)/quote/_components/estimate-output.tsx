@@ -112,22 +112,43 @@ export function usePdfEstimate(estimate: Estimate, template: EstimateTemplate) {
   return { savePdf, busy: rendering, portal };
 }
 
-/** 인쇄할 때는 body 에 붙인 견적서만 남긴다. */
+/**
+ * 인쇄할 때는 body 에 붙인 견적서만 남긴다. A4 한 장(210×297mm, 안쪽 여백 12mm) 가운데에 놓고,
+ * 넘치지 않게 print() 에서 크기(zoom)를 맞춘다. 종이 여백을 0으로 두어 브라우저 머리글·바닥글(주소, 날짜)도 나오지 않는다.
+ * 화면에서는 보이지 않는 곳에 그려 두고 높이를 잰다.
+ */
 const PRINT_CSS = `
-.quote-print-root { display: none; }
+.quote-print-root { position: fixed; top: 0; left: -10000px; visibility: hidden; }
 @media print {
-  @page { size: A4; margin: 10mm; }
-  body { background: #fff !important; }
+  @page { size: A4; margin: 0; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
   body > *:not(.quote-print-root) { display: none !important; }
-  .quote-print-root { display: block !important; }
+  .quote-print-root {
+    position: static !important; visibility: visible !important; display: flex !important;
+    align-items: center; justify-content: center; box-sizing: border-box;
+    width: 210mm; height: 296mm; padding: 12mm; overflow: hidden;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
 }`;
+/** 견적서를 그리는 너비(px) */
+const PRINT_WIDTH = 780;
+/** A4 에서 여백 12mm 를 뺀 자리(px, 96dpi): 186×272mm */
+const PRINT_AREA = { width: 703, height: 1028 };
 
 /** 견적서를 PDF 로 저장(인쇄)한다. 돌려받은 portal 을 화면 어딘가에 넣어 둔다. */
 export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate) {
   const [printing, setPrinting] = useState(false);
+  const page = useRef<HTMLDivElement>(null);
 
   function print() {
     flushSync(() => setPrinting(true));
+    // 종이 한 장에 다 들어가게 줄인다(너비는 늘 조금 줄고, 품목이 많아 길면 더 줄인다).
+    const node = page.current;
+    if (node) {
+      node.style.zoom = "1";
+      const height = node.offsetHeight || PRINT_AREA.height;
+      node.style.zoom = String(Math.min(PRINT_AREA.width / PRINT_WIDTH, PRINT_AREA.height / height));
+    }
     // PDF 로 저장할 때 파일 이름이 되도록 잠시 제목을 바꾼다.
     const title = document.title;
     document.title = fileNameOf(estimate);
@@ -147,7 +168,9 @@ export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate)
     createPortal(
       <div className="quote-print-root bg-white font-pretendard text-ink">
         <style>{PRINT_CSS}</style>
-        <EstimateDocument estimate={estimate} template={template} />
+        <div ref={page} style={{ width: PRINT_WIDTH }}>
+          <EstimateDocument estimate={estimate} template={template} />
+        </div>
       </div>,
       document.body,
     );
@@ -284,6 +307,42 @@ function Inline({
     />
   ) : (
     <input aria-label={label} placeholder={placeholder} type={type} className={look} value={value} onChange={(e) => onChange(e.target.value)} />
+  );
+}
+
+/** 비고 줄 앞에 붙는 기호. 입금계좌 줄과 같은 모양이다. */
+const BULLET = "◈ ";
+
+/**
+ * 비고 입력 칸. 비어 있는 칸을 누르면 '◈ '로 시작하고, Enter 로 줄을 바꾸면 새 줄도 '◈ '로 시작한다.
+ * 기호는 글자일 뿐이라 Backspace 로 지울 수 있다. 기호만 남기고 나가면 비운다.
+ */
+function BulletArea({ value, onChange, label, placeholder }: { value: string; onChange: (value: string) => void; label: string; placeholder?: string }) {
+  // 칸의 글자를 직접 바꾸고(커서는 넣은 글자 뒤) 같은 값을 알린다. 값이 같으므로 React 가 커서를 옮기지 않는다.
+  const insert = (element: HTMLTextAreaElement, text: string) => {
+    element.setRangeText(text, element.selectionStart, element.selectionEnd, "end");
+    onChange(element.value);
+  };
+  return (
+    <textarea
+      aria-label={label}
+      placeholder={placeholder}
+      rows={Math.max(2, value.split("\n").length)}
+      className="w-full min-w-0 resize-none rounded-sm border border-dashed border-transparent bg-[#f3f6fb] px-1 py-0.5 leading-[1.6] text-inherit placeholder:font-normal placeholder:text-faint hover:border-line focus:border-brand-sky focus:bg-white focus:outline-none"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onFocus={(e) => {
+        if (!value) insert(e.currentTarget, BULLET);
+      }}
+      onBlur={() => {
+        if (value.trim() === BULLET.trim()) onChange("");
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        insert(e.currentTarget, `\n${BULLET}`);
+      }}
+    />
   );
 }
 
@@ -596,7 +655,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
           ))}
           {edit ? (
             <div className="mt-1">
-              <Inline label="이 견적서의 비고" multiline placeholder="비고 (선택)" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
+              <BulletArea label="이 견적서의 비고" placeholder="비고 (선택)" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
             </div>
           ) : (
             estimate.remarks

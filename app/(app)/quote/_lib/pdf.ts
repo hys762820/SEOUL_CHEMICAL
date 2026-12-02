@@ -10,8 +10,8 @@ export function jpegToPdf(jpeg: Uint8Array, width: number, height: number): Uint
   const w = width * scale;
   const h = height * scale;
   const x = (A4.width - w) / 2;
-  // PDF 의 y 는 아래에서부터 센다. 위쪽 여백에 붙인다.
-  const y = A4.height - MARGIN - h;
+  // 인쇄와 같이 종이 가운데에 둔다.
+  const y = (A4.height - h) / 2;
   const draw = `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /Im0 Do Q`;
 
   const encoder = new TextEncoder();

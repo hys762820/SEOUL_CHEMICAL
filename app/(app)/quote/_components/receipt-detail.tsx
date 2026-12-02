@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, type VatMode } from "../_lib/estimate";
+import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, type TemplateTarget, type VatMode } from "../_lib/estimate";
 import { withCommas } from "../_lib/format";
 import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
@@ -120,7 +120,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
             <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
-            <DetailDownload estimate={estimate} templateAt={record.created_at} />
+            <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />
             <button type="button" className={buttonClass} onClick={() => update({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
               + 품목 추가
             </button>
@@ -155,7 +155,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
         </Link>
       </div>
       <EstimateWorkspace
-        templateAt={record.created_at}
+        target={{ id: record.id, createdAt: record.created_at }}
         estimate={estimate}
         edit={{ set }}
         unsent={record.is_quoted ? [] : [{ id: record.id, quoteNo: record.quote_no }]}
@@ -345,8 +345,8 @@ function ReceiptSheet({
 }
 
 /** 접수 상세 위쪽의 '견적서 내려받기'. 아래 견적서와 같은 내용을 PDF·엑셀·인쇄로 받는다. */
-function DetailDownload({ estimate, templateAt }: { estimate: Estimate; templateAt: string }) {
-  const template = useTemplate(templateAt);
+function DetailDownload({ estimate, target }: { estimate: Estimate; target: TemplateTarget }) {
+  const template = useTemplate(target);
   const printer = usePrintEstimate(estimate, template);
   const pdf = usePdfEstimate(estimate, template);
   return (

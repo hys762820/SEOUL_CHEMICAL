@@ -1,15 +1,14 @@
 "use client";
 
-// 견적서. 접수 내역으로 자동으로 채운다. 처음에는 원본만 보여 주고, ⚙ '견적서 수정'을 누르면 문서 안의 칸을 고친다.
+// 견적서. 접수 내역으로 자동으로 채운다. 처음에는 원본만 보여 주고, 톱니바퀴(견적서 수정)를 누르면 문서 안의 칸을 고친다.
 // 보이는 문서가 그대로 PDF·엑셀·인쇄가 된다.
-// 공급자·직인·계좌·고정 문구는 '견적서 기본값'에서 고친다(이 컴퓨터에 저장).
+// 공급자·직인·계좌·고정 문구와 양식은 왼쪽 메뉴 '견적서'에서 고친다(이 컴퓨터에 저장).
 
 import { useState, useTransition } from "react";
-import type { Estimate } from "../_lib/estimate";
+import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
 import { AskSent, EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
-import { TemplateDialog, useTemplate } from "./estimate-template";
-import { buttonClass, secondaryButtonClass } from "./fields";
+import { useTemplate } from "./estimate-template";
 
 type Unsent = { id: number; quoteNo: string }[];
 
@@ -18,7 +17,7 @@ type Unsent = { id: number; quoteNo: string }[];
  * unsent: 이 견적서에 담긴 접수 중 아직 '견적서 발송'이 아닌 것. 내보낸 뒤 발송 기록을 묻는다.
  */
 export function EstimateWorkspace({
-  templateAt,
+  target,
   estimate,
   edit,
   unsent,
@@ -29,13 +28,12 @@ export function EstimateWorkspace({
   unsent: Unsent;
   /** 수정 모드에서 보여 줄 안내(고친 값이 어디에 남는지) */
   editNote?: string;
-  /** 접수를 만든 시각. 이 시각의 양식·기본값을 쓴다(나중에 고친 양식은 적용하지 않는다). */
-  templateAt?: string | null;
+  /** 어느 접수의 견적서인지. 그 접수에 적용된 양식·기본값을 쓴다. */
+  target?: TemplateTarget;
 }) {
-  const template = useTemplate(templateAt);
+  const template = useTemplate(target);
   const printer = usePrintEstimate(estimate, template);
   const pdf = usePdfEstimate(estimate, template);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   /** 수정 모드. 기본은 원본 보기다. */
   const [editing, setEditing] = useState(false);
   /** 내보낸 뒤 발송 기록을 물을지 */
@@ -72,18 +70,7 @@ export function EstimateWorkspace({
           onExcel={() => exported(() => downloadEstimate(estimate, template))}
           onPrint={() => exported(printer.print)}
         />
-        <button
-          type="button"
-          aria-pressed={editing}
-          className={editing ? secondaryButtonClass : buttonClass}
-          title="견적서의 칸을 직접 고칩니다"
-          onClick={() => setEditing(!editing)}
-        >
-          <span aria-hidden>{editing ? "✓" : "⚙"}</span> {editing ? "수정 끝" : "견적서 수정"}
-        </button>
-        <button type="button" className={buttonClass} onClick={() => setSettingsOpen(true)} title="공급자, 대표자 직인, 입금계좌, 늘 붙이는 문구">
-          견적서 기본값
-        </button>
+        <GearButton editing={editing} onClick={() => setEditing(!editing)} />
         {editing && <p className="ml-auto text-[12px] font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
         {sentMessage && (
           <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">
@@ -106,14 +93,42 @@ export function EstimateWorkspace({
       </div>
       {printer.portal}
       {pdf.portal}
-      <TemplateDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }
 
 /** 값을 스스로 가지는 견적서. 여러 접수를 묶는 견적서 화면에서 쓴다. 고친 값은 접수에 저장하지 않는다. */
-export function EstimateEditor({ initial, unsent, templateAt }: { initial: Estimate; unsent: Unsent; templateAt?: string | null }) {
+export function EstimateEditor({ initial, unsent, target }: { initial: Estimate; unsent: Unsent; target?: TemplateTarget }) {
   const [estimate, setEstimate] = useState(initial);
   const set: EstimateEdit["set"] = (key, value) => setEstimate((prev) => ({ ...prev, [key]: value }));
-  return <EstimateWorkspace estimate={estimate} edit={{ set }} unsent={unsent} templateAt={templateAt} />;
+  return <EstimateWorkspace estimate={estimate} edit={{ set }} unsent={unsent} target={target} />;
+}
+
+/**
+ * 테두리 없는 톱니바퀴 버튼. 마우스를 올리면 '견적서 수정'(수정 중이면 '수정 끝')이 흐릿하게 뜬다.
+ * 수정 중에는 연한 바탕으로 켜져 있음을 보여 준다.
+ */
+function GearButton({ editing, onClick }: { editing: boolean; onClick: () => void }) {
+  const name = editing ? "수정 끝" : "견적서 수정";
+  return (
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        aria-pressed={editing}
+        aria-label={name}
+        className={`flex size-10 cursor-pointer items-center justify-center rounded-lg text-[24px] leading-none transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
+          editing ? "bg-brand-sky-pale" : "hover:bg-[#f1f3f7]"
+        }`}
+        onClick={onClick}
+      >
+        <span aria-hidden>⚙️</span>
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute top-full left-1/2 z-10 mt-1 -translate-x-1/2 rounded-md bg-white px-2 py-1 text-[12px] font-semibold whitespace-nowrap text-muted opacity-0 shadow-[0_2px_8px_rgba(20,40,80,0.12)] transition-opacity group-focus-within:opacity-70 group-hover:opacity-70"
+      >
+        {name}
+      </span>
+    </span>
+  );
 }
