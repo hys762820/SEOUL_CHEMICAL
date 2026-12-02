@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
-  SUPPLIER_LABEL,
+  FONT_CSS,
   TEMP_NOTICE,
   VAT_LABEL,
   conditionLines,
@@ -16,10 +16,10 @@ import {
   estimateTotals,
   koreanDate,
   remarkLines,
+  supplierRows,
   type Estimate,
   type EstimateLine,
   type EstimateTemplate,
-  type Supplier,
   type VatMode,
 } from "../_lib/estimate";
 import { jpegToPdf } from "../_lib/pdf";
@@ -162,12 +162,15 @@ export function SaveMenu({
   onPrint,
   disabled = false,
   busy = false,
+  label = "내려받기",
 }: {
   onPdf: () => void;
   onExcel: () => void;
   onPrint: () => void;
   disabled?: boolean;
   busy?: boolean;
+  /** 버튼 이름 */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -205,7 +208,7 @@ export function SaveMenu({
   return (
     <div ref={box} className="relative">
       <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled || busy} className={primaryButtonClass} onClick={() => setOpen(!open)}>
-        {busy ? "만드는 중" : "저장"} <span aria-hidden>▾</span>
+        {busy ? "만드는 중" : label} <span aria-hidden>▾</span>
       </button>
       {open && (
         <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-44 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
@@ -285,49 +288,80 @@ function Inline({
 }
 
 const line = "border border-[#5b6475]";
-const label = `${line} bg-[#eef3fa] px-2 py-1.5 text-center font-bold`;
 const box = `${line} px-2 py-1.5`;
 
 export function EstimateDocument({ estimate, template, edit }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit }) {
+  const layout = template.layout;
   const rows = estimateRows(estimate);
   const totals = estimateTotals(estimate);
   const to = estimate.recipient;
   const setTo = (key: keyof Estimate["recipient"], value: string) => edit?.set("recipient", { ...to, [key]: value });
-  const supplierKeys = Object.keys(SUPPLIER_LABEL) as (keyof Supplier)[];
   const money = (value: number) => (value ? won(value) : "");
   const conditions = conditionLines({ ...estimate, conditions: "" }, template);
   const remarks = remarkLines({ ...estimate, remarks: "" }, template);
-  const blanks = Math.max(0, 6 - rows.length);
+  // 머리글 칸(품명, 상호 등)의 굵기는 양식에서 정한다.
+  const label = `${line} bg-[#eef3fa] px-2 py-1.5 text-center ${layout.headerBold ? "font-bold" : "font-normal"}`;
+  const suppliers = supplierRows(template);
+
+  // 품목 표의 열. 양식에서 숨긴 열은 빠진다.
+  type Column = { key: string; name: string; width: string };
+  const columns: Column[] = [
+    { key: "product", name: "품명", width: "w-[22%]" },
+    ...(layout.columns.spec ? [{ key: "spec", name: "규격(kg)", width: "w-[9%]" }] : []),
+    ...(layout.columns.qty ? [{ key: "qty", name: "수량(포)", width: "w-[9%]" }] : []),
+    ...(layout.columns.unitPrice ? [{ key: "unitPrice", name: "단가", width: "w-[12%]" }] : []),
+    { key: "supply", name: "공급가액", width: "w-[13%]" },
+    ...(layout.columns.vat ? [{ key: "vat", name: "세액", width: "w-[11%]" }] : []),
+    { key: "total", name: "합계", width: "w-[13%]" },
+    ...(layout.columns.note ? [{ key: "note", name: "비고", width: "" }] : []),
+  ];
+  const span = columns.length;
+  const supplyAt = columns.findIndex((c) => c.key === "supply");
+
+  const infoRows: { key: string; name: string; value: string; onChange?: (v: string) => void; type?: string }[] = [
+    { key: "date", name: "날 짜", value: estimate.date, onChange: (v) => edit?.set("date", v), type: "date" },
+    ...(!layout.hiddenInfo.includes("phone") ? [{ key: "phone", name: "연락처", value: to.phone, onChange: (v: string) => setTo("phone", v) }] : []),
+    ...(!layout.hiddenInfo.includes("fax") ? [{ key: "fax", name: "팩 스", value: to.fax, onChange: (v: string) => setTo("fax", v) }] : []),
+    ...(!layout.hiddenInfo.includes("contact") && (edit || to.contact) ? [{ key: "contact", name: "담 당", value: to.contact, onChange: (v: string) => setTo("contact", v) }] : []),
+    ...layout.extraInfo.map((cell, i) => ({ key: `extra-${i}`, name: cell.label, value: cell.value })),
+  ];
 
   return (
-    <article className="mx-auto max-w-[780px] text-[12.5px] leading-[1.5] text-ink tabular-nums">
+    <article
+      className="mx-auto max-w-[780px] leading-[1.5] text-ink tabular-nums"
+      style={{ fontFamily: FONT_CSS[layout.font], fontSize: `${layout.fontSize}px`, fontWeight: layout.bodyBold ? 600 : 400 }}
+    >
       {/* 머리: 왼쪽은 견적번호·제목·받는 곳, 오른쪽은 공급자 */}
       <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] print:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <div className="flex min-w-0 flex-col">
           <p className={`${line} w-fit px-3 py-1 font-semibold whitespace-nowrap`}>견적번호 : {estimate.number || "저장 후 부여"}</p>
           <div className="mt-4 flex items-center gap-3">
-            <h2 className="text-[28px] font-extrabold tracking-[0.35em] whitespace-nowrap">견적서</h2>
+            <h2 className="font-extrabold tracking-[0.35em] whitespace-nowrap" style={{ fontSize: `${layout.titleSize}px` }}>
+              견적서
+            </h2>
             {/* 회사 로고. 저장소의 브랜드 파일이다. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={LOGO_SRC} alt="서울케미칼" className="h-10 w-auto" />
           </div>
-          <div className="mt-4 flex items-end gap-1 border-b-2 border-ink pb-1 text-[15px] font-bold">
+          <div className="mt-4 flex items-end gap-1 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
             <span className="min-w-0 flex-1">{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
             <span className="flex-none whitespace-nowrap">귀하</span>
           </div>
-          <dl className="mt-3 grid grid-cols-[52px_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
-            <dt className="font-semibold">날 짜 :</dt>
-            <dd>{edit ? <Inline label="견적일" type="date" value={estimate.date} onChange={(v) => edit.set("date", v)} className="w-[150px]" /> : koreanDate(estimate.date)}</dd>
-            <dt className="font-semibold">연락처 :</dt>
-            <dd>{edit ? <Inline label="연락처" value={to.phone} onChange={(v) => setTo("phone", v)} /> : to.phone}</dd>
-            <dt className="font-semibold">팩 스 :</dt>
-            <dd>{edit ? <Inline label="팩스" value={to.fax} onChange={(v) => setTo("fax", v)} /> : to.fax}</dd>
-            {(edit || to.contact) && (
-              <>
-                <dt className="font-semibold">담 당 :</dt>
-                <dd>{edit ? <Inline label="받는 쪽 담당자" value={to.contact} onChange={(v) => setTo("contact", v)} /> : to.contact}</dd>
-              </>
-            )}
+          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+            {infoRows.map((row) => (
+              <div key={row.key} className="contents">
+                <dt className="font-semibold whitespace-nowrap">{row.name} :</dt>
+                <dd className="min-w-0">
+                  {edit && row.onChange ? (
+                    <Inline label={row.name} type={row.type} value={row.value} onChange={row.onChange} className={row.type === "date" ? "w-[150px]" : ""} />
+                  ) : row.type === "date" ? (
+                    koreanDate(row.value)
+                  ) : (
+                    row.value
+                  )}
+                </dd>
+              </div>
+            ))}
           </dl>
         </div>
 
@@ -338,32 +372,32 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
             <col />
           </colgroup>
           <tbody>
-            {supplierKeys.map((key, index) => (
-              <tr key={key}>
+            {suppliers.map((row, index) => (
+              <tr key={row.key}>
                 {index === 0 && (
-                  <th scope="rowgroup" rowSpan={supplierKeys.length} className={`${label} px-1 [writing-mode:vertical-rl]`}>
+                  <th scope="rowgroup" rowSpan={suppliers.length} className={`${label} px-1 [writing-mode:vertical-rl]`}>
                     공 급 자
                   </th>
                 )}
                 <th scope="row" className={label}>
-                  {SUPPLIER_LABEL[key]}
+                  {row.label}
                 </th>
                 <td className={`${box} h-[34px] text-center break-words`}>
-                  {key === "owner" ? (
-                    // 직인은 대표자 이름 바로 오른쪽에 한 칸 띄워 찍는다. 줄 높이는 그대로 둔다.
+                  {row.owner ? (
+                    // 직인은 대표자 이름 바로 옆에 붙여 찍는다. 줄 높이는 그대로 둔다.
                     <span className="relative inline-block whitespace-nowrap">
-                      {template.supplier.owner}
+                      {row.value}
                       {template.seal && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={template.seal}
                           alt="직인"
-                          className={`absolute top-1/2 h-12 w-12 max-w-none -translate-y-1/2 object-contain mix-blend-multiply ${template.supplier.owner ? "left-full ml-3" : "left-1/2 -translate-x-1/2"}`}
+                          className={`absolute top-1/2 h-12 w-12 max-w-none -translate-y-1/2 object-contain mix-blend-multiply ${row.value ? "left-full -ml-1" : "left-1/2 -translate-x-1/2"}`}
                         />
                       )}
                     </span>
                   ) : (
-                    template.supplier[key]
+                    row.value
                   )}
                 </td>
               </tr>
@@ -389,7 +423,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
             <th scope="row" className={label}>
               합계금액
             </th>
-            <td className={`${box} text-center text-[15px] font-extrabold`}>
+            <td className={`${box} text-center text-[1.2em] font-extrabold`}>
               ₩{won(totals.total)}
               {edit && (
                 <select
@@ -414,20 +448,15 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
       <div className="overflow-x-auto">
         <table className="-mt-px w-full min-w-[620px] table-fixed border-collapse print:min-w-0">
           <colgroup>
-            <col className="w-[22%]" />
-            <col className="w-[9%]" />
-            <col className="w-[9%]" />
-            <col className="w-[12%]" />
-            <col className="w-[13%]" />
-            <col className="w-[11%]" />
-            <col className="w-[13%]" />
-            <col />
+            {columns.map((c) => (
+              <col key={c.key} className={c.width} />
+            ))}
           </colgroup>
           <thead>
             <tr>
-              {["품명", "규격(kg)", "수량(포)", "단가", "공급가액", "세액", "합계", "비고"].map((name) => (
-                <th key={name} scope="col" className={label}>
-                  {name}
+              {columns.map((c) => (
+                <th key={c.key} scope="col" className={label}>
+                  {c.name}
                 </th>
               ))}
             </tr>
@@ -435,83 +464,85 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
           <tbody>
             {rows.map((row, index) => {
               const lineAt = estimate.lines[index];
+              const editable = Boolean(edit && lineAt && !row.fee);
               // 수정 모드에서는 품목 줄의 모든 칸을 고친다. 공급가액·세액·합계는 비우면 자동 계산으로 돌아간다.
               const setLine = (patch: Partial<EstimateLine>) =>
                 edit?.set(
                   "lines",
                   estimate.lines.map((l, i) => (i === index ? { ...l, ...patch } : l)),
                 );
-              const cellEdit = (label: string, value: string, onChange: (v: string) => void, align = "", placeholder = "") => (
-                <Inline label={`${row.product || `${index + 1}번`} ${label}`} className={align} placeholder={placeholder} value={value} onChange={onChange} />
+              const cellEdit = (name: string, value: string, onChange: (v: string) => void, align = "", placeholder = "") => (
+                <Inline label={`${row.product || `${index + 1}번`} ${name}`} className={align} placeholder={placeholder} value={value} onChange={onChange} />
               );
-              const override = (key: "supply" | "vat" | "total", label: string) =>
-                edit && lineAt && !row.fee
-                  ? cellEdit(
-                      label,
-                      lineAt[key] != null ? won(lineAt[key]!) : "",
-                      (v) => setLine({ [key]: v.trim() ? amountOf(v) : null }),
-                      "text-right",
-                      won(row[key]),
-                    )
+              const override = (key: "supply" | "vat" | "total", name: string) =>
+                editable
+                  ? cellEdit(name, lineAt[key] != null ? won(lineAt[key]!) : "", (v) => setLine({ [key]: v.trim() ? amountOf(v) : null }), "text-right", won(row[key]))
                   : money(row[key]);
+              const cell: Record<string, [string, React.ReactNode]> = {
+                product: ["text-center", editable ? cellEdit("품명", lineAt.product, (v) => setLine({ product: v }), "text-center") : row.product],
+                spec: [
+                  "text-center",
+                  editable
+                    ? cellEdit("규격", lineAt.spec.replace(/kg$/, ""), (v) => setLine({ spec: /^\d+(\.\d+)?$/.test(v.trim()) ? `${v.trim()}kg` : v }), "text-center")
+                    : row.spec.replace(/kg$/, ""),
+                ],
+                qty: ["text-right", editable ? cellEdit("수량", lineAt.qty ? won(lineAt.qty) : "", (v) => setLine({ qty: amountOf(v) }), "text-right", "0") : row.fee ? "" : money(row.qty)],
+                unitPrice: [
+                  "text-right",
+                  edit ? (
+                    <Inline
+                      label={`${row.product} 단가`}
+                      className="text-right"
+                      placeholder={row.fee ? "금액" : "0"}
+                      value={row.unitPrice ? won(row.unitPrice) : ""}
+                      onChange={(v) => (row.fee ? edit.set(row.fee, amountOf(v)) : setLine({ unitPrice: amountOf(v), isTemp: false }))}
+                    />
+                  ) : (
+                    money(row.unitPrice)
+                  ),
+                ],
+                supply: ["text-right", override("supply", "공급가액")],
+                vat: ["text-right", override("vat", "세액")],
+                total: ["text-right", override("total", "합계")],
+                note: [
+                  "text-center text-[0.92em]",
+                  editable ? (
+                    cellEdit("비고", lineAt.note ?? "", (v) => setLine({ note: v }), "text-center", row.isTemp ? "임의단가" : "")
+                  ) : row.note ? (
+                    row.note
+                  ) : (
+                    row.isTemp && <span className="font-bold text-red-700">임의단가</span>
+                  ),
+                ],
+              };
+              // 배송료·지하독차 줄은 수량 칸이 없어도 금액을 단가 칸에 적는다. 단가 열을 숨겼으면 공급가액으로 보인다.
               return (
                 <tr key={index}>
-                  <td className={`${box} text-center`}>
-                    {edit && lineAt && !row.fee ? cellEdit("품명", lineAt.product, (v) => setLine({ product: v }), "text-center") : row.product}
-                  </td>
-                  <td className={`${box} text-center`}>
-                    {edit && lineAt && !row.fee
-                      ? cellEdit("규격", lineAt.spec.replace(/kg$/, ""), (v) => setLine({ spec: /^\d+(\.\d+)?$/.test(v.trim()) ? `${v.trim()}kg` : v }), "text-center")
-                      : row.spec.replace(/kg$/, "")}
-                  </td>
-                  <td className={`${box} text-right`}>
-                    {edit && lineAt && !row.fee ? cellEdit("수량", lineAt.qty ? won(lineAt.qty) : "", (v) => setLine({ qty: amountOf(v) }), "text-right", "0") : row.fee ? "" : money(row.qty)}
-                  </td>
-                  <td className={`${box} text-right`}>
-                    {edit ? (
-                      <Inline
-                        label={`${row.product} 단가`}
-                        className="text-right"
-                        placeholder={row.fee ? "금액" : "0"}
-                        value={row.unitPrice ? won(row.unitPrice) : ""}
-                        onChange={(v) => (row.fee ? edit.set(row.fee, amountOf(v)) : setLine({ unitPrice: amountOf(v), isTemp: false }))}
-                      />
-                    ) : (
-                      money(row.unitPrice)
-                    )}
-                  </td>
-                  <td className={`${box} text-right`}>{override("supply", "공급가액")}</td>
-                  <td className={`${box} text-right`}>{override("vat", "세액")}</td>
-                  <td className={`${box} text-right`}>{override("total", "합계")}</td>
-                  <td className={`${box} text-center text-[11.5px]`}>
-                    {edit && lineAt && !row.fee ? (
-                      cellEdit("비고", lineAt.note ?? "", (v) => setLine({ note: v }), "text-center", row.isTemp ? "임의단가" : "")
-                    ) : row.note ? (
-                      row.note
-                    ) : (
-                      row.isTemp && <span className="font-bold text-red-700">임의단가</span>
-                    )}
-                  </td>
+                  {columns.map((c) => (
+                    <td key={c.key} className={`${box} ${cell[c.key][0]}`}>
+                      {cell[c.key][1]}
+                    </td>
+                  ))}
                 </tr>
               );
             })}
             <tr>
-              <td colSpan={8} className={`${box} text-center text-muted`}>
+              <td colSpan={span} className={`${box} text-center text-muted`}>
                 이하여백
               </td>
             </tr>
-            {Array.from({ length: blanks }, (_, i) => (
+            {Array.from({ length: layout.blankRows }, (_, i) => (
               <tr key={`blank-${i}`} className="h-[30px]">
-                {Array.from({ length: 8 }, (_, c) => (
-                  <td key={c} className={box} />
+                {columns.map((c) => (
+                  <td key={c.key} className={box} />
                 ))}
               </tr>
             ))}
             <tr>
-              <td colSpan={8} className={`${box} py-3 text-center`}>
+              <td colSpan={span} className={`${box} py-3 text-center`}>
                 <p className="font-semibold">{template.orderNotice}</p>
                 <p className="mt-2 flex items-center justify-center gap-6">
-                  <strong className="text-[16px] whitespace-nowrap">&quot;위와 같이 발주함&quot;</strong>
+                  <strong className="text-[1.25em] whitespace-nowrap">&quot;위와 같이 발주함&quot;</strong>
                   <span className="whitespace-nowrap text-faint">서명 또는 직인</span>
                 </p>
               </td>
@@ -519,13 +550,13 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
           </tbody>
           <tfoot>
             <tr className="font-bold">
-              <th scope="row" colSpan={4} className={label}>
+              <th scope="row" colSpan={supplyAt} className={label}>
                 합계
               </th>
               <td className={`${box} text-right`}>{won(totals.supply)}</td>
-              <td className={`${box} text-right`}>{won(totals.vat)}</td>
+              {layout.columns.vat && <td className={`${box} text-right`}>{won(totals.vat)}</td>}
               <td className={`${box} text-right`}>{won(totals.total)}</td>
-              <td className={box} />
+              {layout.columns.note && <td className={box} />}
             </tr>
           </tfoot>
         </table>
@@ -573,7 +604,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
               .filter((l) => l.trim())
               .map((l, i) => <p key={`own-${i}`}>{l}</p>)
           )}
-          <div className="mt-3 text-right text-[12px]">
+          <div className="mt-3 text-right text-[0.95em]">
             <p>견적 담당자 : {template.manager}</p>
             <p>견적유효기간 : {template.validity}</p>
           </div>

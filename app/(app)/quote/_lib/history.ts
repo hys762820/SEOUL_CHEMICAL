@@ -34,6 +34,8 @@ export type ReceiptRecord = {
   memo: string | null;
   source: keyof typeof SOURCE_LABEL;
   edited_at: string | null;
+  /** 접수를 만든 시각. 견적서는 이 시각의 양식·기본값으로 그린다. */
+  created_at: string;
   items: {
     line_no: number;
     product_name: string;

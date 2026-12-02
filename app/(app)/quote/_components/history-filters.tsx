@@ -23,10 +23,47 @@ export function historyHref(filters: Filters, size: number): string {
 
 /** 단계마다 다른 색. 흰 바탕에 위쪽 띠와 글자색으로만 구분한다. */
 const STAGE_TONE = {
-  toQuote: { border: "border-t-[#e0a100]", active: "border-[#e0a100] bg-[#fffaf0]", text: "text-[#8a5a00]", badge: "bg-[#c88a00]" },
-  toOrder: { border: "border-t-brand-sky", active: "border-brand-sky bg-brand-sky-pale", text: "text-[#0b6f9f]", badge: "bg-brand-sky" },
-  ordered: { border: "border-t-[#2e9d5b]", active: "border-[#2e9d5b] bg-[#f1fbf4]", text: "text-[#1f7a43]", badge: "bg-[#2e9d5b]" },
+  toQuote: {
+    icon: "bg-[#fff1d6] text-[#d98200]",
+    number: "text-[#b76b00]",
+    active: "border-[#f0b24a] bg-[#fffaf0] ring-2 ring-[#f0b24a]/40",
+  },
+  toOrder: {
+    icon: "bg-[#e3eeff] text-[#2f6fe4]",
+    number: "text-[#2557b8]",
+    active: "border-[#7fa8f2] bg-[#f5f9ff] ring-2 ring-[#7fa8f2]/40",
+  },
+  ordered: {
+    icon: "bg-[#dff5ea] text-[#1e9e68]",
+    number: "text-[#157a50]",
+    active: "border-[#6ccb9e] bg-[#f3fbf7] ring-2 ring-[#6ccb9e]/40",
+  },
 } as const;
+
+/** 단계 카드의 아이콘 */
+function StageIcon({ stage }: { stage: keyof typeof STAGE_TONE }) {
+  const common = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, className: "size-6" };
+  if (stage === "toQuote")
+    return (
+      <svg {...common} aria-hidden>
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+        <path d="M14 3v5h5M9 13h6M9 17h4" />
+      </svg>
+    );
+  if (stage === "toOrder")
+    return (
+      <svg {...common} aria-hidden>
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5V12l3 2" />
+      </svg>
+    );
+  return (
+    <svg {...common} aria-hidden>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m8.5 12.3 2.4 2.4 4.6-5" />
+    </svg>
+  );
+}
 
 export function HistoryFilters({ filters, counts, size }: { filters: Filters; counts: StageCounts; size: number }) {
   const router = useRouter();
@@ -88,9 +125,9 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
               key={stage.key}
               type="button"
               aria-pressed={active}
-              title={active ? "다시 누르면 모든 단계를 봅니다" : `${stage.note}만 봅니다`}
-              className={`flex cursor-pointer flex-col items-start rounded-xl border-2 border-t-[6px] bg-white px-4 py-2.5 text-left transition-shadow hover:shadow-md focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${tone.border} ${
-                active ? `${tone.active} shadow-md` : "border-x-line border-b-line"
+              title={active ? "다시 누르면 모든 단계를 봅니다" : `${stage.label}만 봅니다`}
+              className={`flex cursor-pointer items-center gap-4 rounded-2xl border px-5 py-3.5 text-left shadow-[0_1px_2px_rgba(20,40,80,0.04)] transition hover:-translate-y-px hover:shadow-[0_6px_16px_rgba(20,40,80,0.08)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
+                active ? tone.active : "border-line bg-white"
               }`}
               onClick={() => {
                 const columns = { ...values.columns };
@@ -99,22 +136,24 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
                 change({ ...values, columns });
               }}
             >
-              <span className="flex w-full items-center justify-between gap-3">
-                <span className="min-w-0">
-                  <span className={`flex items-center gap-1.5 text-[16px] font-extrabold ${tone.text}`}>
-                    {stage.label}
-                    {active && <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold text-white ${tone.badge}`}>보는 중</span>}
-                  </span>
-                  <span className="mt-0.5 block text-[12px] text-muted">{stage.note}</span>
-                </span>
-                <span className="flex-none text-[34px] leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums">
-                  {counts[stage.key].toLocaleString("ko-KR")}
-                  <span className="ml-0.5 text-[14px] font-bold text-muted">건</span>
+              <span className={`flex size-12 flex-none items-center justify-center rounded-2xl ${tone.icon}`}>
+                <StageIcon stage={stage.key} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14px] font-bold text-muted">{stage.label}</span>
+                <span className="mt-0.5 flex items-baseline gap-1">
+                  <strong className={`text-[30px] leading-none font-extrabold tracking-[-0.03em] tabular-nums ${tone.number}`}>
+                    {counts[stage.key].toLocaleString("ko-KR")}
+                  </strong>
+                  <span className="text-[13px] font-semibold text-faint">건</span>
                 </span>
               </span>
               {stage.key === "toOrder" && counts.longWait > 0 && (
-                <span className="mt-1 rounded border border-[#e0a100] bg-[#fff7e0] px-1.5 text-[11.5px] leading-[18px] font-bold text-[#7a5200]">
-                  {LONG_WAIT_DAYS}일 넘게 기다리는 접수 {counts.longWait.toLocaleString("ko-KR")}건
+                <span
+                  title={`발주를 ${LONG_WAIT_DAYS}일 넘게 기다리는 접수`}
+                  className="flex-none rounded-full bg-[#fff1d6] px-2.5 py-1 text-[12px] font-bold whitespace-nowrap text-[#b76b00]"
+                >
+                  {LONG_WAIT_DAYS}일+ {counts.longWait.toLocaleString("ko-KR")}
                 </span>
               )}
             </button>
@@ -140,7 +179,7 @@ export function HistoryFilters({ filters, counts, size }: { filters: Filters; co
           type="search"
           aria-label="통합 검색"
           className={`${controlClass} w-full pl-9 ${stateClass(Boolean(values.q))}`}
-          placeholder="견적번호, 아파트명, 전화번호, 주소, 품목, 담당자 등 아무 말이나 검색"
+          placeholder="견적번호, 아파트명, 전화번호, 주소, 품목, 담당자"
           value={values.q ?? ""}
           onChange={(e) => change({ ...values, q: e.target.value }, 300)}
         />

@@ -19,14 +19,23 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
   const empty = estimate.lines.length === 0;
   const [large, setLarge] = useState(false);
 
-  // 칸 너비에 맞게 줄인다. 사이드바를 접어 칸이 넓어지면 견적서도 커진다.
+  // 상자의 폭과 높이에 모두 맞춰 줄인다(빈 곳이 덜 남게). 사이드바를 접어 상자가 넓어지면 견적서도 커진다.
   const frame = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
+  const [docHeight, setDocHeight] = useState(DOC_WIDTH * 1.07);
   useEffect(() => {
-    const element = frame.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setScale(Math.min(1, entry.contentRect.width / DOC_WIDTH)));
-    observer.observe(element);
+    const box = frame.current;
+    const doc = page.current;
+    if (!box || !doc) return;
+    const fit = () => {
+      const height = doc.offsetHeight || DOC_WIDTH * 1.07;
+      setDocHeight(height);
+      setScale(Math.min(1, box.clientWidth / DOC_WIDTH, box.clientHeight / height));
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    observer.observe(doc);
     return () => observer.disconnect();
   }, []);
 
@@ -57,20 +66,20 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
         </select>
       </label>
 
-      <div className="mt-3 min-h-0 flex-1 overflow-y-auto rounded-lg border border-line bg-white p-3">
+      <div className="mt-3 flex min-h-[260px] flex-1 flex-col rounded-lg border border-line bg-[#f6f8fb] p-3">
         {empty && <p className="mb-2 text-center text-[12.5px] text-faint">품목과 수량을 입력하면 금액이 채워집니다.</p>}
-        <div ref={frame} className="w-full">
+        <div ref={frame} className="relative min-h-0 flex-1 overflow-hidden">
           <button
             type="button"
-            className="block w-full cursor-zoom-in text-left"
+            className="mx-auto block cursor-zoom-in bg-white text-left shadow-sm"
+            style={{ width: DOC_WIDTH * scale, height: docHeight * scale }}
             aria-label="견적서 크게 보기"
             title="눌러서 크게 보기"
             onClick={() => setLarge(true)}
           >
-            <div className="pointer-events-none select-none" style={{ zoom: scale }} aria-hidden>
-              <div style={{ width: DOC_WIDTH }}>
-                <EstimateDocument estimate={estimate} template={template} />
-              </div>
+            {/* 실제 크기로 그린 뒤 줄인다. */}
+            <div ref={page} className="pointer-events-none origin-top-left p-4 select-none" style={{ width: DOC_WIDTH, transform: `scale(${scale})` }} aria-hidden>
+              <EstimateDocument estimate={estimate} template={template} />
             </div>
           </button>
         </div>

@@ -18,6 +18,7 @@ type Unsent = { id: number; quoteNo: string }[];
  * unsent: 이 견적서에 담긴 접수 중 아직 '견적서 발송'이 아닌 것. 내보낸 뒤 발송 기록을 묻는다.
  */
 export function EstimateWorkspace({
+  templateAt,
   estimate,
   edit,
   unsent,
@@ -28,8 +29,10 @@ export function EstimateWorkspace({
   unsent: Unsent;
   /** 수정 모드에서 보여 줄 안내(고친 값이 어디에 남는지) */
   editNote?: string;
+  /** 접수를 만든 시각. 이 시각의 양식·기본값을 쓴다(나중에 고친 양식은 적용하지 않는다). */
+  templateAt?: string | null;
 }) {
-  const template = useTemplate();
+  const template = useTemplate(templateAt);
   const printer = usePrintEstimate(estimate, template);
   const pdf = usePdfEstimate(estimate, template);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -109,8 +112,8 @@ export function EstimateWorkspace({
 }
 
 /** 값을 스스로 가지는 견적서. 여러 접수를 묶는 견적서 화면에서 쓴다. 고친 값은 접수에 저장하지 않는다. */
-export function EstimateEditor({ initial, unsent }: { initial: Estimate; unsent: Unsent }) {
+export function EstimateEditor({ initial, unsent, templateAt }: { initial: Estimate; unsent: Unsent; templateAt?: string | null }) {
   const [estimate, setEstimate] = useState(initial);
   const set: EstimateEdit["set"] = (key, value) => setEstimate((prev) => ({ ...prev, [key]: value }));
-  return <EstimateWorkspace estimate={estimate} edit={{ set }} unsent={unsent} />;
+  return <EstimateWorkspace estimate={estimate} edit={{ set }} unsent={unsent} templateAt={templateAt} />;
 }

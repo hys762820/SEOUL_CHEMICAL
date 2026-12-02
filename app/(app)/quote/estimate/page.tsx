@@ -107,6 +107,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         key={key}
         initial={buildEstimate(receipts, today)}
         unsent={receipts.filter((r) => !r.is_quoted).map((r) => ({ id: r.id, quoteNo: r.quote_no }))}
+        // 여러 접수를 묶으면 가장 먼저 만든 접수의 양식을 쓴다.
+        templateAt={receipts.map((r) => r.created_at).sort()[0]}
       />
     </>
   );

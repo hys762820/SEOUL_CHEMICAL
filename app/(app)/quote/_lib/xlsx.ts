@@ -28,6 +28,8 @@ export type Sheet = {
   heights?: Record<number, number>;
   /** 칸 위에 얹는 그림(PNG) */
   images?: SheetImage[];
+  /** 글꼴 이름. 없으면 맑은 고딕 */
+  fontName?: string;
 };
 
 /** 칸 위에 얹는 PNG 그림. col·row 는 0부터 세고, 크기와 칸 안 위치는 화면 픽셀이다. */
@@ -244,7 +246,7 @@ export function buildXlsx(sheet: Sheet): Uint8Array<ArrayBuffer> {
         `<Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/>` +
         `<Relationship Id="rId2" Type="${REL}/styles" Target="styles.xml"/></Relationships>`,
     ],
-    ["xl/styles.xml", STYLE_XML],
+    ["xl/styles.xml", sheet.fontName ? STYLE_XML.replaceAll("맑은 고딕", escapeXml(sheet.fontName)) : STYLE_XML],
     ["xl/worksheets/sheet1.xml", sheetXml(sheet)],
     ...pictures,
   ]);

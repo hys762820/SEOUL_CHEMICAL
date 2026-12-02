@@ -404,10 +404,10 @@ export function ReceiptForm({ today }: { today: string }) {
   return (
     <div className="@container">
     {/*
-      접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 사이드바 200px - 여백 64px - 미리보기 최소 360px - 간격 16px).
+      접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 760px, 최대 760px). 나머지 폭은 견적서 미리보기가 쓴다.
       사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
     */}
-    <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,min(calc(100vw_-_640px),1020px))_minmax(340px,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,min(calc(100vw_-_760px),760px))_minmax(360px,1fr)]">
       {/* 제목 줄. 이력관리와 같은 간격이다. 작성 완료는 마지막 4단계 아래에 있다(Ctrl+Enter 로도 저장). */}
       <div className="mb-3 @min-[900px]:col-span-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
@@ -421,6 +421,15 @@ export function ReceiptForm({ today }: { today: string }) {
             견적서 미리보기 ↓
           </button>
           <div className="ml-auto flex flex-wrap gap-2">
+            <DraftsMenu
+              drafts={drafts}
+              onResume={(draft) => {
+                if (!unsaved || window.confirm("작성 중인 내용이 사라집니다. 임시저장을 불러올까요?")) resume(draft);
+              }}
+              onRemove={(draft) => {
+                if (window.confirm("이 임시저장을 삭제할까요?")) removeDraft(draft.id);
+              }}
+            />
             <button
               type="button"
               className={buttonClass}
@@ -472,37 +481,6 @@ export function ReceiptForm({ today }: { today: string }) {
       </div>
 
       <div className="min-w-0">
-        {drafts.length > 0 && !dirty && (
-          <div className="mb-4 rounded-xl border border-[#e0a100] bg-[#fff7e0] px-4 py-3">
-            <p className="font-bold text-[#7a5200]">임시저장한 접수 {drafts.length}건</p>
-            <ul className="mt-1">
-              {drafts.map((draft) => (
-                <li key={draft.id} className="flex flex-wrap items-center gap-2 py-1">
-                  <span className="min-w-0 flex-1 text-[13px]">
-                    {draft.input.apartmentName || draft.phoneQuery || "아파트명 미입력"}
-                    <span className="text-faint">
-                      {" "}
-                      · {new Date(draft.savedAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </span>
-                  <button type="button" className={buttonClass} onClick={() => resume(draft)}>
-                    이어서 작성
-                  </button>
-                  <button
-                    type="button"
-                    className={buttonClass}
-                    onClick={() => {
-                      if (window.confirm("이 임시저장을 삭제할까요?")) removeDraft(draft.id);
-                    }}
-                  >
-                    삭제
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
         <form
           key={formKey}
           noValidate
@@ -800,6 +778,76 @@ export function ReceiptForm({ today }: { today: string }) {
         onClose={() => setSavedOpen(false)}
       />
     </div>
+    </div>
+  );
+}
+
+/**
+ * '임시저장 불러오기' 버튼. 누르면 이 컴퓨터에 임시저장한 접수가 최근 것부터 줄지어 나오고, 골라서 이어서 작성한다.
+ */
+function DraftsMenu({ drafts, onResume, onRemove }: { drafts: Draft[]; onResume: (draft: Draft) => void; onRemove: (draft: Draft) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const sorted = [...drafts].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+  const when = (value: string) =>
+    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} className={buttonClass} disabled={drafts.length === 0} onClick={() => setOpen(!open)}>
+        임시저장 불러오기{drafts.length > 0 && <span className="rounded-full bg-brand-navy px-1.5 text-[11.5px] leading-[18px] text-white">{drafts.length}</span>}
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label="임시저장한 접수"
+          className="absolute top-full right-0 z-30 mt-1 w-[360px] max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-2 shadow-[0_8px_24px_rgba(20,40,80,0.16)]"
+        >
+          <ul className="max-h-[360px] overflow-y-auto">
+            {sorted.map((draft) => {
+              const products = draft.input.items.map((item) => item.product).filter(Boolean);
+              return (
+                <li key={draft.id} className="flex items-center gap-2 border-b border-line-soft px-2 py-2 last:border-b-0">
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 cursor-pointer rounded-md px-1 py-0.5 text-left hover:bg-brand-sky-pale"
+                    onClick={() => {
+                      setOpen(false);
+                      onResume(draft);
+                    }}
+                  >
+                    <span className="block truncate text-[13.5px] font-bold text-ink">{draft.input.apartmentName || draft.phoneQuery || "아파트명 미입력"}</span>
+                    <span className="block truncate text-[12px] text-faint">
+                      {when(draft.savedAt)}
+                      {products.length > 0 && ` · ${products.join(", ")}`}
+                    </span>
+                  </button>
+                  <button type="button" aria-label="이 임시저장 삭제" title="삭제" className="cursor-pointer px-2 text-[16px] text-muted hover:text-red-700" onClick={() => onRemove(draft)}>
+                    ×
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

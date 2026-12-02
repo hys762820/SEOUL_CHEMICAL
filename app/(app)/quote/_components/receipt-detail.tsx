@@ -12,7 +12,8 @@ import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
 import { EMPTY_ITEM, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
-import type { EstimateEdit } from "./estimate-output";
+import { SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { useTemplate } from "./estimate-template";
 import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
 import { SavedProgress } from "./progress-panel";
 import { TempBadge } from "./temp-badge";
@@ -119,6 +120,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
             <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
+            <DetailDownload estimate={estimate} templateAt={record.created_at} />
             <button type="button" className={buttonClass} onClick={() => update({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
               + 품목 추가
             </button>
@@ -153,6 +155,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
         </Link>
       </div>
       <EstimateWorkspace
+        templateAt={record.created_at}
         estimate={estimate}
         edit={{ set }}
         unsent={record.is_quoted ? [] : [{ id: record.id, quoteNo: record.quote_no }]}
@@ -338,5 +341,25 @@ function ReceiptSheet({
       </div>
       {errorList.length > 0 && <p className="text-[12px] text-red-700">{[...new Set(errorList)].join(" · ")}</p>}
     </div>
+  );
+}
+
+/** 접수 상세 위쪽의 '견적서 내려받기'. 아래 견적서와 같은 내용을 PDF·엑셀·인쇄로 받는다. */
+function DetailDownload({ estimate, templateAt }: { estimate: Estimate; templateAt: string }) {
+  const template = useTemplate(templateAt);
+  const printer = usePrintEstimate(estimate, template);
+  const pdf = usePdfEstimate(estimate, template);
+  return (
+    <>
+      <SaveMenu
+        label="견적서 내려받기"
+        busy={pdf.busy}
+        onPdf={() => void pdf.savePdf()}
+        onExcel={() => void downloadEstimate(estimate, template)}
+        onPrint={printer.print}
+      />
+      {printer.portal}
+      {pdf.portal}
+    </>
   );
 }

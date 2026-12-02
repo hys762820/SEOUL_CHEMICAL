@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ColumnFilterButton } from "../_components/column-filter";
+import { TemplateButton } from "../_components/estimate-template";
 import { secondaryButtonClass } from "../_components/fields";
 import { HistoryFilters } from "../_components/history-filters";
 import { DeleteSelected, ExportMenu, SelectAll, SelectBox, SelectToggle } from "../_components/receipt-select";
@@ -114,8 +115,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
     // '선택'을 누르면 이 상자에 data-selecting 이 붙어 체크 칸이 펼쳐진다.
     <div id="receipt-list" className="group/list">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
-        <PageHead title="이력관리" note={`검색 결과 ${found.length.toLocaleString("ko-KR")}건 · 줄을 누르면 접수 내역과 견적서`} />
+        <PageHead title="이력관리" />
         <div className="ml-auto flex flex-wrap gap-2">
+          <TemplateButton />
           <Link href="/quote/import" className={secondaryButtonClass}>
             가져오기
           </Link>
