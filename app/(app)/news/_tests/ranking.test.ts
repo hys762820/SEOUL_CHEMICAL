@@ -2,7 +2,7 @@
 // 실행: npm test
 
 import { describe, expect, it } from "vitest";
-import { pickBrief, pickImportant } from "../_lib/briefing";
+import { isRelated, pickBrief, pickImportant } from "../_lib/briefing";
 import type { NewsArticle } from "../_lib/collect";
 import { judgeImportance } from "../_lib/importance";
 import { buildRules, DEFAULT_RULES, OVERSEAS_QUERY_MAX, overseasQuery } from "../_lib/rules";
@@ -139,5 +139,17 @@ describe("화면 설정 합치기", () => {
 describe("제목 다듬기", () => {
   it("<b> 태그와 HTML 기호를 지운다", () => {
     expect(cleanTitle("[샘플] <b>화학 원료</b> &quot;반덤핑&quot; &middot; 관세&hellip;")).toBe('[샘플] 화학 원료 "반덤핑" · 관세…');
+  });
+});
+
+describe("주요 소식: 정부 발표", () => {
+  const gov = (title: string): NewsArticle => ({ ...article(title, "주의"), source: "gov", press: "산업통상부" });
+  it("관세·반덤핑 같은 무역 조치는 화학 말이 없어도 관련 기사로 본다", () => {
+    expect(isRelated(gov("산업 경쟁력 강화 및 민생 안정을 위해 내년도 할당관세 추진"), words)).toBe(true);
+    expect(isRelated(gov("산업부, 美 301조 과잉생산 관세 대응 민관합동 TF 회의 개최"), words)).toBe(true);
+  });
+  it("화학·무역 조치와 상관없는 일반 산업 발표는 주요 소식에 넣지 않는다", () => {
+    expect(isRelated(gov("선도기술 보유 외투기업과 국내 산학연 손잡고 첨단산업 공급망 키운다"), words)).toBe(false);
+    expect(isRelated(gov("2026년 11월 수출입 동향"), words)).toBe(false);
   });
 });

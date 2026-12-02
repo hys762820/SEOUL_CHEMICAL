@@ -640,6 +640,15 @@ export const BRIEFING_RELATED_WORDS = [
   "chemical", "chemicals", "petrochemical", "fertilizer", "fertiliser", "ammonia", "phosphate", "potash",
 ];
 
+/**
+ * 정부 발표가 주요 소식에 오르는 무역 조치 말. 정부 발표는 화학 말이 없어도 이 말이 있으면 관련 기사로 본다
+ * (예: "내년도 할당관세 추진"). "공급망"·"수출입 동향" 같은 일반 산업·통계 발표는 무역 이슈 탭에만 보인다.
+ */
+export const BRIEFING_GOV_TRADE_WORDS = [
+  "관세", "반덤핑", "덤핑", "상계관세", "세이프가드", "수출 통제", "수출통제", "수입 규제", "수출 금지",
+  "tariff", "anti-dumping", "antidumping", "countervailing", "section 301", "export control", "cbam", "carbon border",
+];
+
 /** 제목에 이 말이 있으면 의견 글로 보고 브리핑에 넣지 않는다. (뉴스 목록에는 그대로 보인다) */
 export const BRIEFING_OPINION_WORDS = ["[기고]", "[칼럼]", "[사설]", "[오피니언]", "기자수첩", "[기자의 눈]", "[시론]", "읽기]"];
 

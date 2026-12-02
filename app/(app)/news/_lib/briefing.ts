@@ -10,7 +10,7 @@
 
 import type { NewsArticle } from "./collect";
 import { titleHas, withoutLookalikes } from "./importance";
-import { BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS } from "./keywords";
+import { BRIEFING_GOV_TRADE_WORDS, BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS } from "./keywords";
 import { dedupeSimilar } from "./text";
 
 /** 칸마다 보여 줄 꼭 볼 기사 수 */
@@ -18,10 +18,10 @@ export const BRIEF_LIMIT = 4;
 
 /** 제목(해외는 번역 제목도)에 회사 품목이나 화학·원료 관련 말이 있는지 */
 export function isRelated(a: NewsArticle, productWords: string[]): boolean {
-  // 정부 발표(국내·해외)는 모을 때 이미 무역 관련 제목만 골랐으므로 늘 관련 기사로 본다 (예: "내년도 할당관세 추진")
-  if (a.source === "gov") return true;
   const titles = [a.title, a.titleKo ?? ""].map((t) => withoutLookalikes(t.toLowerCase()));
-  return [...productWords, ...BRIEFING_RELATED_WORDS].some((w) => titles.some((t) => titleHas(t, w)));
+  // 정부 발표는 관세·반덤핑·수출 통제 같은 무역 조치 말도 관련 말로 본다 (예: "내년도 할당관세 추진")
+  const words = a.source === "gov" ? [...productWords, ...BRIEFING_RELATED_WORDS, ...BRIEFING_GOV_TRADE_WORDS] : [...productWords, ...BRIEFING_RELATED_WORDS];
+  return words.some((w) => titles.some((t) => titleHas(t, w)));
 }
 
 /** 기고·칼럼 같은 의견 글인지 */
