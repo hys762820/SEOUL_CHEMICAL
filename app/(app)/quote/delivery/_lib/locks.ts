@@ -1,0 +1,127 @@
+// 확정한 노선 고정.
+// 담당자가 아파트에 전화로 시간을 확인한 노선은 [확정]해 둔다. 확정한 노선은 [제외]나 다시 배차를 해도
+// 그대로 두고, 나머지 배송지만 다시 묶어 기사에게 나눈다 (녹취: 가장 자주 반복되는 일).
+//
+// - 같은 기사의 노선은 앞 노선부터 확정된다. 2노선을 확정하면 1노선도 같이 확정한다
+//   (1노선이 바뀌면 2노선 출발 시각이 바뀌어 전화로 맞춘 시간이 틀어지기 때문).
+//   확정을 풀면 그 노선과 그 뒤 노선이 같이 풀린다.
+// - 저장: 이 브라우저(localStorage)에 날짜 → 확정 노선. 배송지는 견적번호로 저장한다 (엑셀을 다시 올려도 남게).
+//   경로(길·구간 시간)는 저장하지 않는다 (TMAP 약관: 24시간 넘게 저장 금지). 다시 배차할 때 같은 순서로 새로 받는다.
+
+import { stopKeys } from "./confirmations";
+import type { PlannedVehicle, Stop } from "./types";
+
+const STORAGE_KEY = "seoul-chemical:delivery-locks:v1";
+
+export type LockedTrip = {
+  truckId: string;
+  driverName: string;
+  capacityKg: number;
+  tripNo: number;
+  regionId: string;
+  /** 방문 순서대로. keys = 그 배송지의 견적번호들 */
+  stops: { keys: string[]; pieceKg: number }[];
+};
+
+/** 날짜(YYYY-MM-DD) → 그날 확정한 노선 */
+export type Locks = Record<string, LockedTrip[]>;
+
+export function loadLocks(): Locks {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Locks) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveLocks(l: Locks): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(l));
+  } catch {
+    // 저장이 막혀 있으면 이번 화면에서만 유지된다.
+  }
+}
+
+export const isLocked = (list: LockedTrip[], truckId?: string, tripNo?: number) =>
+  !!truckId && tripNo != null && list.some((l) => l.truckId === truckId && l.tripNo === tripNo);
+
+type AssignedTrip = PlannedVehicle & { truckId?: string; driverName?: string; capacityKg?: number; tripNo?: number };
+
+/** trip 과, 같은 기사의 앞 노선들을 확정한다. 이미 확정된 노선은 그대로 둔다. */
+export function lockTrip(list: LockedTrip[], all: AssignedTrip[], trip: AssignedTrip, stopById: Record<string, Stop>): LockedTrip[] {
+  if (!trip.truckId || trip.tripNo == null) return list;
+  const add = all.filter((v) => v.truckId === trip.truckId && v.tripNo != null && v.tripNo <= trip.tripNo! && !isLocked(list, v.truckId, v.tripNo));
+  const next = list.slice();
+  for (const v of add) {
+    next.push({
+      truckId: v.truckId!,
+      driverName: v.driverName ?? v.truckId!,
+      capacityKg: v.capacityKg ?? 5000,
+      tripNo: v.tripNo!,
+      regionId: v.regionId,
+      stops: v.stops.map((s) => ({ keys: stopById[s.stopId] ? stopKeys(stopById[s.stopId]) : [], pieceKg: s.pieceKg })),
+    });
+  }
+  return next.sort((a, b) => a.truckId.localeCompare(b.truckId) || a.tripNo - b.tripNo);
+}
+
+/** 그 노선과 같은 기사의 뒤 노선 확정을 푼다. */
+export function unlockTrip(list: LockedTrip[], truckId: string, tripNo: number): LockedTrip[] {
+  return list.filter((l) => !(l.truckId === truckId && l.tripNo >= tripNo));
+}
+
+/** 이 배송지가 들어 있는 확정 노선 (없으면 null) */
+export function lockOfStop(list: LockedTrip[], s: Stop): LockedTrip | null {
+  const keys = new Set(stopKeys(s));
+  return list.find((l) => l.stops.some((x) => x.keys.some((k) => keys.has(k)))) ?? null;
+}
+
+/**
+ * 확정 노선을 지금 배차 목록의 배송지로 되돌린다.
+ * 배송지 하나라도 목록에 없으면(다른 날로 옮김 등) 그 노선과 같은 기사의 뒤 노선은 쓰지 않는다.
+ */
+export function resolveLocks(
+  list: LockedTrip[],
+  stops: Stop[],
+): { trips: (PlannedVehicle & { truckId: string; driverName: string; capacityKg: number; tripNo: number })[]; kept: LockedTrip[]; dropped: number } {
+  const idOfKey = new Map<string, string>();
+  for (const s of stops) for (const k of stopKeys(s)) idOfKey.set(k, s.id);
+  const broken = new Map<string, number>(); // 기사 → 처음 깨진 노선 번호
+  for (const l of list.slice().sort((a, b) => a.tripNo - b.tripNo)) {
+    const allFound = l.stops.length > 0 && l.stops.every((x) => x.keys.some((k) => idOfKey.has(k)));
+    if (!allFound && !broken.has(l.truckId)) broken.set(l.truckId, l.tripNo);
+  }
+  const keep = list.filter((l) => !broken.has(l.truckId) || l.tripNo < broken.get(l.truckId)!);
+  return {
+    trips: keep.map((l) => ({
+      id: `lock:${l.truckId}:${l.tripNo}`,
+      regionId: l.regionId,
+      type: `${Number((l.capacityKg / 1000).toFixed(1))}톤`,
+      truckId: l.truckId,
+      driverName: l.driverName,
+      capacityKg: l.capacityKg,
+      tripNo: l.tripNo,
+      loadKg: l.stops.reduce((sum, x) => sum + x.pieceKg, 0),
+      stops: l.stops.map((x) => ({ stopId: idOfKey.get(x.keys.find((k) => idOfKey.has(k))!)!, pieceKg: x.pieceKg })),
+    })),
+    kept: keep,
+    dropped: list.length - keep.length,
+  };
+}
+
+/**
+ * 확정 노선에 실린 만큼 뺀 배송지 (나머지만 다시 배차한다).
+ * 5톤이 넘어 나뉜 배송지는 확정 노선에 실린 조각만 빼고 남은 무게로 다시 묶는다.
+ */
+export function remainingStops(stops: Stop[], locked: { stops: { stopId: string; pieceKg: number }[] }[]): Stop[] {
+  const lockedKg = new Map<string, number>();
+  for (const t of locked) for (const s of t.stops) lockedKg.set(s.stopId, (lockedKg.get(s.stopId) ?? 0) + s.pieceKg);
+  return stops.flatMap((s) => {
+    const used = lockedKg.get(s.id) ?? 0;
+    if (used === 0) return [s];
+    const left = s.weightKg - used;
+    return left > 0.5 ? [{ ...s, weightKg: left }] : [];
+  });
+}

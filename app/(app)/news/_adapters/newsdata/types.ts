@@ -29,9 +29,9 @@ export interface NewsDataAdapter {
    */
   /**
    * inTitle 이면 제목에서만 찾는다 (NewsData 의 qInTitle). 아니면 제목·본문에서 찾는다 (q).
-   * language 는 기사 언어 (기본 "en" 영어, 중국 원문은 "zh").
+   * language 는 기사 언어 (기본 "en" 영어, 중국 원문은 "zh", 국내 뉴스는 "ko").
    */
-  search(query: string, page?: string, options?: { inTitle?: boolean; language?: "en" | "zh" }): Promise<NewsDataPage>;
+  search(query: string, page?: string, options?: { inTitle?: boolean; language?: "en" | "zh" | "ko" }): Promise<NewsDataPage>;
 }
 
 /** NewsData.io 가 실제로 보내 주는 응답의 모양 */

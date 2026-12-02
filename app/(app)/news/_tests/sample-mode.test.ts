@@ -4,6 +4,7 @@
 // 실행: npm test
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { getFinlightAdapter } from "../_adapters/finlight";
 import { getKotraNewsAdapter } from "../_adapters/kotra";
 import { getKotraMarketAdapter } from "../_adapters/kotra-market";
 import { getNaverNewsAdapter } from "../_adapters/naver-news";
@@ -13,7 +14,7 @@ import { getTitleTranslator } from "../_adapters/translator";
 import { fetchChineseNews, fetchDomestic, fetchKotra, fetchOverseas, fetchOverseasTrade } from "../_lib/collect";
 import { DEFAULT_RULES } from "../_lib/rules";
 
-const KEYS = ["DATA_GO_KR_KEY", "NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET", "NEWSDATA_API_KEY", "ANTHROPIC_API_KEY"];
+const KEYS = ["DATA_GO_KR_KEY", "NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET", "NEWSDATA_API_KEY", "ANTHROPIC_API_KEY", "FINLIGHT_API_KEY"];
 
 describe("API 키가 없을 때 (샘플 모드)", () => {
   beforeAll(() => {
@@ -29,6 +30,7 @@ describe("API 키가 없을 때 (샘플 모드)", () => {
     expect(getKotraMarketAdapter().mode).toBe("sample");
     expect(getKotraNewsAdapter().mode).toBe("sample");
     expect(getNewsChat().mode).toBe("sample");
+    expect(getFinlightAdapter().mode).toBe("sample");
   });
 
   it("국내 뉴스: 품목 뉴스와 무역 이슈가 만들어진다", async () => {

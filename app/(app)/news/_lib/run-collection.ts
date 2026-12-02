@@ -1,5 +1,5 @@
 // 이 파일은 뉴스 수집 한 번 돌리기 역할을 한다. (매일 아침 예약 실행이 부른다)
-// 세 출처를 차례로 받아 news_articles 표에 저장하고, 결과를 collection_runs 표에 출처마다 한 줄씩 남긴다.
+// 출처(NewsData, 정부 보도자료, 꺼 두지 않았다면 네이버·KOTRA)를 받아 news_articles 표에 저장하고, 결과를 collection_runs 표에 출처마다 한 줄씩 남긴다.
 //   - 오래된 기사를 먼저 지운다: 네이버는 저장 후 21일(네이버 약관: 서버 보관 최대 21일), 해외·KOTRA는 90일(무료 용량 지키기).
 //   - API 키가 없어 샘플(가짜 기사)로 동작하는 출처는 저장하지 않는다. 가짜 기사가 DB에 섞이지 않게 하기 위해서다.
 //   - 해외(NewsData) 기사는 저장한 뒤 아직 번역이 없는 제목을 Claude API 로 한국어로 바꿔 저장한다.
@@ -14,12 +14,16 @@
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
+import { getFinlightAdapter } from "../_adapters/finlight";
+import { getForeignGovAdapter } from "../_adapters/foreign-gov";
+import { getGovPressAdapter } from "../_adapters/gov-press";
 import { getKotraNewsAdapter } from "../_adapters/kotra";
 import { getKotraMarketAdapter } from "../_adapters/kotra-market";
 import { getNaverNewsAdapter } from "../_adapters/naver-news";
 import { getNewsDataAdapter } from "../_adapters/newsdata";
 import { getTitleTranslator } from "../_adapters/translator";
-import { fetchChineseNews, fetchDomestic, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
+import { fetchChineseNews, fetchDomestic, fetchDomesticFromFinlight, fetchDomesticFromNewsData, fetchForeignGovPress, fetchGovPress, FINLIGHT_LOOKBACK_HOURS, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
+import { KOTRA_ENABLED, NAVER_ENABLED } from "./keywords";
 import { deleteExpiredHiddenArticles, loadRules } from "./settings-store";
 import {
   deleteOldNaverArticles,
@@ -27,6 +31,7 @@ import {
   NAVER_RETENTION_DAYS,
   OTHER_RETENTION_DAYS,
   deleteOldArticles,
+  latestPublishedAt,
   saveArticles,
   saveTranslations,
 } from "./store";
@@ -46,7 +51,7 @@ export type SourceRunResult = {
 
 /**
  * "지금 수집" 버튼에서 해외(NewsData)를 건너뛰는 시간. 마지막으로 해외를 정상 수집한 지 이 시간이 안 지났으면 건너뛴다.
- * NewsData 무료는 하루 200회이고 수집 1번에 약 30회를 쓰는데, 최근 48시간 기사만 주므로
+ * NewsData 무료는 하루 200회이고 수집 1번에 최대 약 60회를 쓰는데, 최근 48시간 기사만 주므로
  * 몇 시간 만에 다시 받아도 새 기사가 거의 없다. 국내(네이버)·KOTRA 는 사용량이 넉넉해 매번 받는다.
  */
 export const OVERSEAS_SKIP_HOURS = 6;
@@ -168,11 +173,11 @@ async function runStepWithDeadline(step: Step, fetchedAt: string): Promise<Sourc
  * 번역 제목이 없는 해외 기사 제목을 한국어로 바꿔 저장한다. 번역한 건수를 돌려준다.
  * ANTHROPIC_API_KEY 가 없으면(샘플) 아무것도 하지 않는다.
  */
-async function translateOverseasTitles(): Promise<number> {
+async function translateOverseasTitles(source: "newsdata" | "gov" = "newsdata"): Promise<number> {
   const translator = getTitleTranslator();
   if (translator.mode === "sample") return 0;
 
-  const rows = await listUntranslatedOverseas();
+  const rows = await listUntranslatedOverseas(80, source);
   if (rows.length === 0) return 0;
 
   const translations = await translator.translate(rows.map((r) => r.title));
@@ -206,6 +211,9 @@ export async function runNewsCollection(
   const newsdata = getNewsDataAdapter();
   const kotra = getKotraNewsAdapter();
   const kotraMarket = getKotraMarketAdapter();
+  const gov = getGovPressAdapter();
+  const foreignGov = getForeignGovAdapter();
+  const finlight = getFinlightAdapter();
 
   const steps: Step[] = [
     {
@@ -229,7 +237,7 @@ export async function runNewsCollection(
     {
       source: "news-newsdata",
       mode: newsdata.mode,
-      // 무역 이슈 주제(7개, 최대 13회) → 중국 원문 뉴스(최대 9회) → 품목(9묶음, 9회) 순서로 찾는다.
+      // 무역 이슈 주제(7개, 최대 13회) → 국내 기사(네이버를 끈 경우, 최대 29회: 이슈 제목 8 + 품목 제목 7 + 품목 본문 14) → 중국 원문 뉴스(최대 9회) → 해외 품목(9묶음, 9회) 순서로 찾는다.
       // 하루 사용량(200회)이 모자랄 때 더 중요한 것부터 받기 위해서다. (사용량이 끝나면 받은 만큼만 저장)
       fetch: async (warn) => {
         let stopped = false;
@@ -238,11 +246,13 @@ export async function runNewsCollection(
           warn(m);
         };
         const trade = await fetchOverseasTrade(newsdata, stop, rules);
+        const domestic =
+          NAVER_ENABLED || stopped ? [] : (({ issues, products }) => [...issues, ...products].flatMap((g) => g.articles))(await fetchDomesticFromNewsData(newsdata, stop, rules));
         const chinese = stopped ? [] : await fetchChineseNews(newsdata, stop, rules);
         const products = stopped ? [] : await fetchOverseas(newsdata, warn, rules);
-        return [...trade, ...chinese, ...products];
+        return [...trade, ...domestic, ...chinese, ...products];
       },
-      after: translateOverseasTitles,
+      after: () => translateOverseasTitles("newsdata"),
       before: () => deleteOldArticles("newsdata"),
       deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 해외 기사`,
     },
@@ -253,12 +263,46 @@ export async function runNewsCollection(
       before: () => deleteOldArticles("kotra"),
       deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 KOTRA 기사`,
     },
+    {
+      // 정부 보도자료 (국내: 산업통상부·재정경제부·관세청 RSS, 해외: 미국 관보·USTR·EU 집행위원회).
+      // 키·사용량 제한이 없어 "지금 수집" 버튼에서도 매번 받는다. 해외 정부 발표의 영어 제목은 저장 뒤 한국어로 번역한다.
+      source: "news-gov",
+      mode: gov.mode,
+      fetch: async (warn) => [...(await fetchGovPress(gov, warn, rules)), ...(await fetchForeignGovPress(foreignGov, warn, rules))],
+      after: () => translateOverseasTitles("gov"),
+      before: () => deleteOldArticles("gov"),
+      deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 정부 보도자료`,
+    },
+    {
+      // 한국어 경제 뉴스 (finlight 무료: 한 달 5,000회, 12시간 늦게 들어옴). 지난번에 받은 가장 최근 기사 2시간 전부터 받는다
+      // (처음이거나 오래 쉬었으면 최근 36시간). 한 번에 보통 수 회~10여 회를 쓴다.
+      source: "news-finlight",
+      mode: finlight.mode,
+      fetch: async (warn) => {
+        const floor = Date.now() - FINLIGHT_LOOKBACK_HOURS * 60 * 60 * 1000;
+        const last = await latestPublishedAt("finlight").catch(() => undefined);
+        const since = new Date(Math.max(floor, last ? new Date(last).getTime() - 2 * 60 * 60 * 1000 : floor)).toISOString();
+        const { issues, products } = await fetchDomesticFromFinlight(finlight, warn, rules, since);
+        return [...issues, ...products].flatMap((g) => g.articles);
+      },
+      before: () => deleteOldArticles("finlight"),
+      deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 finlight 기사`,
+    },
   ];
 
   // 세 출처는 서로 상관없으므로 동시에 받는다. (차례로 받으면 5분을 넘길 수 있다)
+  // 꺼 둔 출처는 받지 않는다 (네이버·KOTRA: 이용 약관 확인 전까지 꺼 둠, keywords.ts 의 NAVER_ENABLED·KOTRA_ENABLED)
+  const enabled = steps.filter(
+    (s) => (s.source !== "news-naver" || NAVER_ENABLED) && (s.source !== "news-kotra" || KOTRA_ENABLED),
+  );
+  // 네이버를 꺼도 오래된 숨김 기록(제목·주소)과 예전에 저장된 네이버 기사는 계속 정리한다
+  if (!NAVER_ENABLED) {
+    await deleteOldNaverArticles().catch(() => 0);
+    await deleteExpiredHiddenArticles().catch(() => 0);
+  }
   // "지금 수집" 버튼: 해외를 최근에 받았으면 건너뛴다 (기록도 남기지 않아 수집 상태는 마지막 정상 수집 그대로)
   const skipOverseas = options.skipRecentOverseas && newsdata.mode === "real" && (await overseasCollectedRecently());
-  const run = skipOverseas ? steps.filter((s) => s.source !== "news-newsdata") : steps;
+  const run = skipOverseas ? enabled.filter((s) => s.source !== "news-newsdata") : enabled;
   const results = await Promise.all(run.map((step) => runStepWithDeadline(step, fetchedAt)));
   return skipOverseas
     ? [...results, { source: "news-newsdata", mode: newsdata.mode, fetched: 0, saved: 0, skipped: true }]

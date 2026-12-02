@@ -1,0 +1,86 @@
+"use server";
+
+// "품목별 현재 규제" 탭의 서버 동작: 알림 받기, 품목 추가(이름으로 찾기·미리보기·저장)·빼기.
+// HS 10자리 바꾸기·켜기/끄기·원래대로(previewCodeAction, saveCodeAction, toggleCodeAction, resetItemCodesAction)는 없앴다(팀 결정).
+// 모두 requireAllowedUser()로 로그인과 허용 목록을 먼저 확인한다. DB는 서버에서만 secret 키로 읽고 쓴다.
+
+import { refresh } from "next/cache";
+import { requireAllowedUser } from "@/lib/auth/session";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { loadItemSettings, saveAlertsEnabled } from "./item-settings";
+import type { SaveResult } from "./item-settings";
+import { loadItemList } from "./item-list";
+import { previewNewItem, removeItem, saveNewItem, searchHs6Candidates, searchItemCandidates } from "./custom-items";
+import type { HsCandidates, ItemCandidates, NewItemInput, NewItemPreview, SaveNewItemResult } from "./custom-items";
+import type { ListItem } from "./item-list";
+
+function findItem(items: readonly ListItem[], itemNo: number) {
+  const item = items.find((it) => it.no === Number(itemNo));
+  if (!item) throw new Error("없는 품목입니다.");
+  return item;
+}
+
+async function context() {
+  const user = await requireAllowedUser();
+  const db = createSupabaseAdminClient();
+  const [settings, items] = await Promise.all([loadItemSettings(db), loadItemList(db)]);
+  return { db, user: user.email, settings, items };
+}
+
+/** 알림 받기 켜기/끄기 */
+export async function setItemAlertsAction(itemNo: number, enabled: boolean): Promise<SaveResult> {
+  const ctx = await context();
+  findItem(ctx.items, itemNo);
+  const result = await saveAlertsEnabled(ctx, Number(itemNo), enabled === true);
+  if (result.ok) refresh();
+  return result;
+}
+
+// ---- 품목 추가·빼기 (custom-items.ts) ----
+
+/** 품목 추가 미리보기(DB 쓰기 없음). 안쪽 조회 원본은 브라우저로 보내지 않는다. */
+export async function previewNewItemAction(input: NewItemInput): Promise<NewItemPreview> {
+  await requireAllowedUser();
+  const p = await previewNewItem(createSupabaseAdminClient(), input);
+  return {
+    canSave: p.canSave,
+    errors: p.errors,
+    input: p.input,
+    hs6: p.hs6,
+    revive: p.revive,
+    codes: p.codes,
+    candidates: p.candidates,
+    chem: p.chem,
+    unwatchedLaws: p.unwatchedLaws,
+  };
+}
+
+/** 품목 추가 저장: 다시 확인하고 품목 + 세관장확인·A·B·C 지금 기준 + 기록. */
+export async function saveNewItemAction(input: NewItemInput): Promise<SaveNewItemResult> {
+  const user = await requireAllowedUser();
+  const result = await saveNewItem(createSupabaseAdminClient(), input, user.email);
+  if (result.ok) refresh();
+  return result;
+}
+
+/** 추가 품목 빼기. 기본 품목은 뺄 수 없다. */
+export async function removeItemAction(itemNo: number): Promise<SaveResult> {
+  const user = await requireAllowedUser();
+  const no = Number(itemNo);
+  if (!Number.isInteger(no) || no <= 0) return { ok: false, error: "잘못된 요청입니다." };
+  const result = await removeItem(createSupabaseAdminClient(), no, user.email);
+  if (result.ok) refresh();
+  return result;
+}
+
+/** 품목 추가: 물질 이름으로 찾기(DB 쓰기 없음). CAS 후보(화학물질 정보, 영문명만)와 HS 후보(UNI-PASS 물품명). */
+export async function searchItemCandidatesAction(name: string): Promise<ItemCandidates> {
+  await requireAllowedUser();
+  return searchItemCandidates(String(name ?? ""));
+}
+
+/** 품목 추가: HS 6자리로 찾기(DB 쓰기 없음). 그 6자리 아래 10자리를 HS부호 전체 목록에서 꺼내 UNI-PASS로 확인. */
+export async function searchHs6Action(hs6: string): Promise<HsCandidates> {
+  await requireAllowedUser();
+  return searchHs6Candidates(String(hs6 ?? ""));
+}

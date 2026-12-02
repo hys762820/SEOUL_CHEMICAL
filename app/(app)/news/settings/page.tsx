@@ -14,13 +14,21 @@ import { ExcludeWordsEditor, HiddenArticlesList, ProductsEditor } from "../_comp
 import {
   DOMESTIC_CATEGORIES,
   DOMESTIC_DAYS,
+  FOREIGN_GOV_TOPIC,
+  GOV_CATEGORY,
+  GOV_EXCLUDE_WORDS,
+  GOV_TRADE_WORDS,
   KOTRA_COUNTRIES,
   KOTRA_DAYS,
+  KOTRA_ENABLED,
   KOTRA_EXTRA_TITLE_WORDS,
+  NAVER_ENABLED,
   KOTRA_TRADE_INFO_TYPES,
   OVERSEAS_TRADE_TOPICS,
 } from "../_lib/keywords";
 import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
+import { FOREIGN_GOV_FEEDS } from "../_adapters/foreign-gov/real";
+import { GOV_FEEDS } from "../_adapters/gov-press/real";
 import { CHAT_DAILY_LIMIT, NEWS_CHAT_ENABLED } from "../_lib/chat";
 import { monthChatCost } from "../_lib/chat-store";
 import { listHiddenArticles, loadExtraExcludes, loadOverrides, loadRules, type HiddenArticle } from "../_lib/settings-store";
@@ -98,7 +106,21 @@ async function Screen() {
       </div>
 
       <Panel>
-        <SectionTitle title="국내 무역 이슈 (네이버)" note={`최근 ${DOMESTIC_DAYS}일 · 보기 전용`} />
+        <SectionTitle
+          title={`국내 무역 이슈 (${NAVER_ENABLED ? "네이버" : "NewsData 한국어 기사 · finlight 경제지"} · 정부 보도자료)`}
+          note={`최근 ${DOMESTIC_DAYS}일 · 보기 전용`}
+        />
+        <div className="mb-3 rounded-lg border border-line-soft px-3 py-2.5">
+          <p className="mb-1 font-bold text-ink">{GOV_CATEGORY}</p>
+          <Row label="출처" value={`${GOV_FEEDS.map((f) => f.ministry).join(", ")} 보도자료 (공공누리 제1유형)`} />
+          <Row label="제목에 있어야 할 말" value={`${GOV_TRADE_WORDS.join(", ")} 또는 사용 중인 품목 이름`} />
+          <Row label="제외어" value={`${GOV_EXCLUDE_WORDS.join(", ")} ("관세청"·"관세행정"의 "관세"는 무역 말로 치지 않음)`} />
+        </div>
+        {!NAVER_ENABLED && (
+          <p className="mb-2 text-[13px] text-muted">
+            아래 4분류는 NewsData 한국어 기사(제목 검색)와 finlight 경제지 기사(최근 기사 전체를 받아 거름)에 똑같이 적용됩니다.
+          </p>
+        )}
         <div className="grid gap-3 md:grid-cols-2">
           {DOMESTIC_CATEGORIES.map((c) => (
             <div key={c.key} className="rounded-lg border border-line-soft px-3 py-2.5">
@@ -113,7 +135,13 @@ async function Screen() {
       </Panel>
 
       <Panel>
-        <SectionTitle title="해외 무역 이슈 · KOTRA" note="보기 전용" />
+        <SectionTitle title="해외 무역 이슈" note="보기 전용" />
+        {FOREIGN_GOV_FEEDS.map((f) => (
+          <Row key={f.publisher} label={`${FOREIGN_GOV_TOPIC} · ${f.publisher}`} value={`무역·화학 관련 제목만 (영어 제목은 한국어로 번역)`} />
+        ))}
+        {!KOTRA_ENABLED && (
+          <Row label="KOTRA" value="지금은 수집하지 않음 (해외시장뉴스 이용허락범위 확인 전까지 꺼 둠, 아래 규칙은 다시 켤 때 쓰임)" />
+        )}
         <Row label="KOTRA 나라" value={`${KOTRA_COUNTRIES.join(", ")} (최근 ${KOTRA_DAYS}일)`} />
         <Row
           label="KOTRA 그 밖의 나라"

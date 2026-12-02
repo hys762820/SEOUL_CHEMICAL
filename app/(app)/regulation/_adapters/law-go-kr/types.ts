@@ -1,0 +1,59 @@
+// 국가법령정보 OPEN API(법제처) 어댑터의 인터페이스.
+
+export type LawKind = "law" | "admrul"; // 법령 / 행정규칙
+
+/** 법령·행정규칙의 한 판. */
+export type LawVersion = {
+  kind: LawKind;
+  lawKey: string; // 법령ID / 행정규칙ID
+  name: string; // 법령명한글 / 행정규칙명
+  lawType: string; // 법령구분명(법률, 대통령령 …) / 행정규칙종류(고시 …)
+  versionKey: string; // 법령일련번호 / 행정규칙일련번호
+  promulgatedOn: string | null; // 공포일자 / 발령일자 (YYYY-MM-DD)
+  promulgationNo: string; // 공포번호 / 발령번호
+  revisionType: string; // 제개정구분명
+  effectiveOn: string | null; // 시행일자 (YYYY-MM-DD)
+  ministry: string; // 소관부처명
+  status: string; // 현행연혁코드 / 현행연혁구분 (현행, 연혁, 시행예정)
+};
+
+export interface LawAdapter {
+  readonly source: "sample" | "real";
+  /**
+   * 지금 판 후보를 query로 찾는다: 법령은 현행법령(시행일) 목록 nw=2,3(시행예정 + 현행), 행정규칙은 현행 목록(시행 전인 판도 옴).
+   * 한 판이 시행일만 다른 여러 줄로 올 수 있다. 이름이 같은 것 고르기, 한 판으로 묶기, 가장 최근 공포 판 고르기는 부르는 쪽에서 한다.
+   */
+  searchCurrent(kind: LawKind, query: string): Promise<LawVersion[]>;
+  /**
+   * 지난 판까지(법령: 현행법령(시행일) 목록 nw=1,2,3 / 행정규칙: 연혁 nw=2 + 현행). 공포일자 내림차순.
+   * range를 주면 공포(발령)일자로 거른다(법령 ancYd, 행정규칙 prmlYd). 여러 페이지면 끝까지 받는다(최대 maxPages).
+   */
+  searchHistory(kind: LawKind, query: string, range?: HistoryRange): Promise<LawVersion[]>;
+  /**
+   * 그 판의 제개정 이유(원문 줄 그대로). 법령은 현행법령 본문 조회 lawService.do?target=law&MST=<법령일련번호>
+   * (시행 예정 판도 열림), 행정규칙은 lawService.do?target=admrul&ID=<행정규칙일련번호>의 "제개정이유내용". 없으면 빈 목록.
+   */
+  getRevisionReason(kind: LawKind, versionKey: string): Promise<string[]>;
+  /** 행정규칙 본문 조회: 그 판의 별표·첨부파일 링크. */
+  getAdmrulDetail(serialNo: string): Promise<AdmrulDetail>;
+  /** 본문 조회가 준 파일 링크만 받는다(www.law.go.kr 의 flDownload.do). */
+  downloadFile(url: string): Promise<DownloadedFile>;
+}
+
+/** 행정규칙 본문 조회(lawService.do?target=admrul&ID=일련번호)에서 쓰는 것만. 링크는 OC 없는 공개 주소. */
+export type AdmrulDetail = {
+  serialNo: string; // 행정규칙일련번호
+  name: string;
+  promulgatedOn: string | null; // 발령일자 YYYY-MM-DD
+  promulgationNo: string; // 발령번호
+  byl: { no: string; branch: string; kind: string; title: string; fileUrl: string; pdfUrl: string }[]; // 별표 (번호, 가지번호, 별표·별지)
+  attachments: { name: string; url: string }[]; // 첨부파일
+};
+
+export type DownloadedFile = { bytes: Uint8Array; fileName: string; contentType: string };
+
+export type HistoryRange = {
+  from?: string; // YYYY-MM-DD
+  to?: string; // YYYY-MM-DD
+  maxPages?: number; // 기본 10 (페이지당 100줄)
+};
