@@ -24,6 +24,8 @@ import type { PopupFailure } from "./_components/failure-popup";
 import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
 import { LawsTab } from "./_components/laws-tab";
+import { OverseasTab } from "./_components/overseas-tab";
+import { loadOverseasPage } from "./_lib/overseas-screen";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
 import { SummaryCards } from "./_components/summary-cards";
@@ -33,7 +35,8 @@ import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 
-// 규제 화면: 안내 띠 → 요약 카드 2개(해당 품목 태그) → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 알림 받는 사람) → 출처·안내 두 줄.
+// 규제 화면: 안내 띠 → 요약 카드 2개(해당 품목 태그) → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
 // 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
 // 바뀐 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
 // 제목 줄 오른쪽에 조용히 "마지막 확인 12/01 07:30"(규제 매일 실행 기록 중 가장 최근에 끝난 시각, 성공·실패 말 없음. 기록 없으면 안 그림).
@@ -155,6 +158,22 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         />
       )}
       {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} />}
+      {view.tab === "overseas" && (
+        <OverseasTab
+          data={await loadOverseasPage(db, {
+            country: view.country,
+            items: view.itemList,
+            period: view.period,
+            from: view.from,
+            to: view.to,
+            page: view.page,
+            today,
+          })}
+          view={view}
+          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+          today={today}
+        />
+      )}
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
       <footer className="mt-6 space-y-0.5 text-[11.5px] text-faint">

@@ -31,7 +31,7 @@
   "○○ · 품목 출처를 3일째 불러오지 못했습니다. 키가 만료됐거나 사이트 주소가 바뀌었을 수 있습니다. [자세히] [닫기]"
   - [자세히]: 출처 이름·품목·처음 실패한 날만. 오류 원문·주소·키는 화면으로 넘기지 않는다. 빨간색 없음(가장 진한 남색).
   - [닫기]: 그 브라우저에서는 그날(서울 날짜) 다시 띄우지 않는다(localStorage `regulation:failure-popup-closed`, 읽기·쓰기 모두 try/catch, 안 되면 매번 띄운다).
-  - 연속 횟수(`_lib/failure-streak.ts`, 기준 `FAILURE_STREAK_ALERT = 3` 상수 하나): 새 표 없이 실행 기록(`collection_runs`의 regulation-customs·chem·law·hs, 최근 200줄)을
+  - 연속 횟수(`_lib/failure-streak.ts`, 기준 `FAILURE_STREAK_ALERT = 3` 상수 하나): 새 표 없이 실행 기록(`collection_runs`의 regulation-customs·chem·law·hs + 해외 9곳 regulation-overseas-*, 최근 600줄)을
     출처별로 거꾸로 센다. 실패 열쇠 = 출처 + 품목 열쇠(세관장확인·HS 점검은 HS 10자리, A·B·C는 CAS, 법령은 법령 이름. 오류 줄 앞부분만 읽음).
     하루에 여러 번 돌았으면 그날 마지막 기록만 보고, 가장 최근 날부터 그 열쇠가 실패한 날이 이어지는 만큼 센다. 성공한 날이나 다른 품목만 실패한 날을 만나면 멈춘다.
     그 출처가 돌지 않은 날은 건너뛴다(셈에도 넣지 않고 끊지도 않는다). 품목 열쇠는 지금 품목 목록에서 "번호. 품명"으로 바꾼다(`page.tsx` `popupFailures`).
@@ -168,6 +168,7 @@
   - 줄을 누르면(키보드는 이름 단추) 아래로 펼친다: 왼쪽 "법률 · 시행령 · 시행규칙"(각각 공포일·번호, 시행일, 상태 배지, 원문 ↗),
     오른쪽 "2026년 개정 이력"(묶음 전체 개정 이력을 최신 순으로 합쳐 앞에 법률/시행령/시행규칙. 없으면 "불러온 개정 없음").
   - 홀수 줄 옅은 줄무늬, 펼친 줄은 옅은 하늘색 바탕. 휴대폰 폭에서는 칸이 세로로 쌓이고(칸 이름이 앞에 작게) 머리줄은 숨긴다.
+- `?tab=overseas` 해외 규제(관련 법령 탭 다음). 아래 "해외 규제" 절 참고.
 - `?tab=recipients` 알림 받는 사람: 맨 위 "메일 보내기는 준비 중입니다. 바뀐 내역은 화면에서 볼 수 있습니다.", 추가(형식·중복 검사, 소문자로 저장), 받기 켜기/끄기, 삭제
 - 맨 아래(모든 탭): 출처(관세청, 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터)와 "참고용이며 법적 효력이 없습니다" 안내
 
@@ -196,6 +197,7 @@
 | `data-go-kr-catalog/` | 공공데이터포털 데이터셋 수정일 (키 없음). 관세청_HS부호(15049722)에 새 파일이 올라왔는지 본다 |
 | `law-go-kr/` | 법제처 국가법령정보 OPEN API (키 `REGULATION_LAW_OC`, 없으면 샘플). 시행예정+현행 법령·행정규칙 목록, 지난 판(연혁) |
 | `unipass-hs/` | 관세청 UNI-PASS HS부호 조회 API018 (키 `REGULATION_UNIPASS_HS_KEY`, 없으면 샘플). 시험 중이라 `try-unipass-hs.mjs`만 쓴다 |
+| `overseas/` | 해외 9곳(키 없음). `common.ts`(사이트 목록·간격·요청 상한·다시 시도, 문서 모양), 사이트마다 `<사이트>/`(types·sample·real·index), `index.ts`(고르기). 아래 "해외 규제" |
 
 `_components/` (화면 조각)
 
@@ -215,6 +217,7 @@
 | `item-settings-panel.tsx` | 품목 상세의 알림 받기 스위치(`AlertSwitch`)와 접힌 "조회 설정·기록" 상자 (클라이언트) |
 | `notice-banners.tsx`, `banner-rules.ts` | 맨 위 안내 띠와 띄우는 규칙 |
 | `laws-tab.tsx`, `law-group-row.tsx` | 관련 법령 탭, 법령 묶음 한 줄과 펼침 (클라이언트) |
+| `overseas-tab.tsx` | 해외 규제 탭(나라 버튼, 품목 체크 목록, 기간, 표, 페이지, 출처·라이선스 문구) |
 
 색은 `globals.css`의 색 이름만 쓴다(조건 칩의 옅은 남색은 `brand-navy`에 투명도를 준 것). 빨간색이 없어서 '확인 필요'와 조회 실패 팝업은 가장 진한 `brand-navy`를 쓴다.
 코드 미리 보기의 "요건 없음" 노란 경고만 공용 `layout.tsx`의 "로그인 생략 중" 표시와 같은 노란색(`#e0a100`, `#fff7e0`, `#7a5200`)을 쓴다.
@@ -231,7 +234,10 @@
 | `customs-baseline.ts`, `chem-baseline.ts` | 세관장확인 / A·B·C 조회해 기준표 만들기 |
 | `regulation-check.ts` | DB 현재 상태와 비교, 바뀐 내역 만들기·저장 |
 | `alert.ts` | 알림 메일 내용 만들기 (조회 실패는 3일 이상 연속인 것만) |
-| `failure-streak.ts` | 조회 실패 연속 횟수 세기(실행 기록만 읽음, `FAILURE_STREAK_ALERT = 3`). 화면 팝업·메일이 같이 씀 |
+| `failure-streak.ts` | 조회 실패 연속 횟수 세기(실행 기록만 읽음, `FAILURE_STREAK_ALERT = 3`). 화면 팝업·메일이 같이 씀. 해외 9곳은 사이트 하나가 출처("해외 규제 · <사이트>") |
+| `overseas-names.ts` | 해외 검색용 품목 외국어 이름(en·zh·ja·vi·de·sv, 근거 Q번호, 영어 보조 이름 enAlt) |
+| `overseas-check.ts` | 해외 9곳 찾기 → `regulation_overseas_docs`와 비교·저장 → 사이트마다 `collection_runs` 기록 |
+| `overseas-screen.ts` | 해외 규제 탭 자료 읽기(나라·품목·기간 거르기, 나라별 건수, 새 문서 판단) |
 | `recipients.ts` | 알림 받는 사람 읽기·추가·삭제, 보낼 주소 합치기(표 + `REGULATION_ALERT_TO`) |
 | `run-check.ts` | 조회 → 비교·저장 → 알림 → `collection_runs` 기록 (실행 파일과 예약 경로가 같이 쓴다) |
 | `screen-data.ts` | 화면 자료 읽기 (서버에서만): 요약 숫자, 바뀐 내역 한 페이지, 공통 적용 품목 목록 |
@@ -263,6 +269,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --add
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/demo-changes.mjs" --remove
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/update-hs-list.mjs" "../regulation-output/hs/hs_2026.csv"
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --dry-run
 ```
 
 - `check-items.mjs`: 품목 설정 검사
@@ -276,6 +283,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 - `run-regulation-check.mjs`의 시험 옵션(`--dry-run`과 같이만): `--test-hs-missing=<10자리>`는 HS 목록에서 그 코드를 메모리 안에서만 뺀 것처럼,
   `--test-source-modified=YYYY-MM-DD`는 목록을 만든 파일의 수정일을 메모리 안에서만 바꿔 점검한다. 파일은 바꾸지 않는다.
   `--test-today=YYYY-MM-DD`는 법령 비교의 오늘을 메모리 안에서만 바꾼다.
+- `run-overseas-check.mjs`: 해외 규제 확인(아래 "해외 규제"). `run-regulation-check.mjs`와 따로 돈다.
 - `update-hs-list.mjs`: HS 10자리 목록(`_lib/hs-codes.json`)과 전체 목록(`_lib/hs-codes-all.json`) 갱신. `--all-only`면 전체 목록만. 아래 "HS부호 목록 갱신 방법" 참고
 
 ## 품목 설정 (HS 10자리, 알림 받기)
@@ -497,6 +505,113 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   2026-07-16(제2026-46호)부터 별표 2의2로 나뉘었고, 그 전 판은 별표 2 나.(2)/(3) 안에 있다. 별표 파일 자체는 hwpx·pdf.
 - HS부호 CSV(hs_2026.csv): 지금 유효한 코드만 들어 있다(적용종료일자가 모두 2026-12-31). 과거 판으로 바뀐 코드를 찾을 수 없다.
 
+## 해외 규제 (해외 9곳, 2026-12-02)
+
+해외 9곳 공식 사이트에서 우리 품목과 관련된 규제·법령 문서를 매일 찾아 새로 나온 것을 "해외 규제" 탭에 보여 준다.
+**우리가 요약·번역하지 않는다**: 화면에는 원문 제목 그대로 + 원문 링크. `regulation_changes`(바뀐 내역)와 알림 메일에는 넣지 않는다.
+한국 쪽 매일 비교(`run-regulation-check.mjs`)와 따로 돈다. 해외가 실패해도 한국 비교는 멈추지 않는다.
+
+### 9곳 (2026-12-01 약관, 2026-12-02 robots.txt·실제 응답 확인. 모두 인증키 없음)
+
+| 열쇠(source) | 나라·출처 | 요청 주소(근거) | 방식 | 간격·상한 | 지킬 것 |
+| --- | --- | --- | --- | --- | --- |
+| `cn-gov` | 중국 국무원 | `https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json` (목록 화면이 읽는 파일) | 최신 정책 목록(1,118건) 제목에 중국어 이름 | 1초, 3번 | 출처 표기. **공산당 내부 문서 빼기**: 주소가 `/zhengce/content/`(국무원·국무원판공청 발문, "发文机关" 칸)인 것만. `/zhengce/<연월>/`·`/xinwen/`(中共中央·中办 문서, 당·국무원 공동 포함)은 뺀다 |
+| `cn-mem` | 중국 응급관리부 | `https://www.mem.gov.cn/gk/tzgg/index.shtml`, `index_1.shtml`, `index_2.shtml` | 통지·공고 목록 앞 3쪽(60줄) 제목에 중국어 이름 | 1초, 9번 | 출처 표기. robots.txt 없음 |
+| `vn-vanban` | 베트남 정부 법령문서 | `https://vanban.chinhphu.vn/` 검색창 폼 제출(POST, 숨은 칸·쿠키는 첫 화면에서) | 베트남어 이름 검색, 품목당 5건. 결과 표가 없는 응답이면 폼을 다시 받아 2번까지 다시 묻는다 | 1초·동시 2개, 100번 | 출처 표기. robots `Allow: /` |
+| `jp-egov` | 일본 e-Gov 법령검색 | `https://laws.e-gov.go.jp/api/2/keyword` (명세 `api/2/swagger-ui/lawapi-v2.yaml`) | 일본어 이름으로 법령 본문 검색, 개정 공포일 최신 순, 품목당 5건. 0건이면 HTTP 404 `404001` | 1초, 100번 | 출처 표기. 가공(번역)하면 "원자료를 가공했음" 표기. 일본 정부가 만든 것처럼 보이게 하지 않음 |
+| `au-frl` | 호주 연방법령등록부 | `https://api.prod.legislation.gov.au/v1/titles?$top=500&$orderby=makingDate desc` (명세 `swagger/v1/swagger.json`) | 최근 제정 500건 제목에 영어 이름(단어 단위) | **10초**(robots Crawl-delay 10), 3번 | CC BY 4.0: 정해진 문구 + 받은 날짜 + 라이선스 링크. 원문 `https://www.legislation.gov.au/<id>/latest/text` |
+| `us-fr` | 미국 연방관보 | `https://www.federalregister.gov/api/v1/documents.json` | 영어 이름 + "CAS" + "HS 6자리(2905.45)"를 `\|`(또는)로, 기관 10곳, 최근 1년, 최신 순 5건. 2·3번은 이름 없이 CAS·HS만 | 1초, 100번 | 출처 표기. robots는 화면 검색(`/documents/search`)만 막음 |
+| `uk-leg` | 영국 legislation.gov.uk | `https://www.legislation.gov.uk/secondary/data.feed?text=…&results-count=20&sort=published` (Atom) | 영어 이름 + "CAS"를 `OR`로, 하위법령 본문 검색. 제목이 "Correction Slip"(정정표)으로 시작하면 빼고, 발행일이 최근 5년 전보다 이르면 뺀 뒤 5건 | **5초**(robots Crawl-delay 5), 100번 | "영국 공공정보 라이선스(Open Government Licence)에 따른 공공부문 정보를 포함함". `data.pdf`·`data.docx`(robots 막음) 쓰지 않음 |
+| `at-ris` | 오스트리아 연방법령정보시스템 | `https://data.bka.gv.at/ris/api/v2.6/Bundesrecht?Applikation=BgblAuth&Suchworte=…&DokumenteProSeite=Ten&Kundmachung.Von=<1년 전>` (예제 `Content/Examples.zip`) | 독일어 이름으로 연방관보 본문 검색, 발행일 최신 순 5건 | **2초·동시 1개**(OGD 안내 "초당 0.5회"), 100번 | CC BY 4.0, "출처: 오스트리아 연방법령정보시스템". `www.ris.bka.gv.at`는 프로그램 요청에 사람 확인 화면(503)이라 쓰지 않는다(화면 링크만 ELI 주소) |
+| `se-riksdag` | 스웨덴 의회 공개데이터 | `https://data.riksdagen.se/dokumentlista/?sok=…&doktyp=sfs&utformat=json&sort=datum&sortorder=desc&sz=5` | 스웨덴어 이름으로 법령집(SFS) 본문 검색 5건 | 1초, 100번 | "출처: 스웨덴 의회"(Källa: Sveriges riksdag). 의회 이름·로고를 우리 서비스 이름처럼 쓰지 않음 |
+
+- User-Agent는 `regulation-monitor/1.0`(우리 이름·메일 없음). 요청이 실패하면(네트워크·429·5xx) 2번까지 다시 시도(간격 2배·4배, Retry-After가 있으면 그만큼). 다시 시도도 상한에 센다.
+- 미국 기관 10곳(`us-fr/real.ts` `US_AGENCIES`, 2026-12-02 기관 목록에서 확인): EPA, FDA, ITA, USITC, CBP, OSHA, PHMSA, USTR, BIS, AMS.
+- 문서 번호(doc_key): 중국 2곳 원문 주소, 베트남 docid, 일본 law_id(개정돼도 같은 문서), 호주 id, 미국 document_number, 영국 id 주소, 오스트리아 ID, 스웨덴 dok_id.
+- 제목 맞추기(목록형 3곳): 중국어는 글자 포함, 영어는 단어 단위(앞뒤가 글자·숫자가 아님, 대소문자 무시. "glycerol"이 "Triacylglycerol"에 걸리지 않게).
+  검색형 6곳은 사이트 검색 결과 그대로(본문 일치. 일본은 "グリセリン"이 "ニトログリセリン"에도 걸림).
+
+### 품목 외국어 이름 (`_lib/overseas-names.ts`)
+
+- items.ts는 고치지 않는다. 품목 번호 → `{ en, zh, ja, vi, de, sv, source(근거), enCheck, enAlt?, enAltSource? }`.
+- 근거: **Wikidata(CC0)**에서 CAS(속성 P231)로 찾은 항목 하나의 이름표. 2026-12-02 한 번만 조회했다(실행 때 자동으로 찾지 않는다).
+  Wikimedia 규칙: User-Agent `regulation-monitor/1.0 (팀 저장소 주소)`(Wikidata 요청에만), 모든 요청에 `maxlag=5`, 한 번에 하나씩 1초 간격,
+  maxlag·429면 Retry-After만큼 기다림, `wbgetentities`는 Q번호를 `|`로 묶어 한 번에. 29번 호출(검색 28 + wbgetentities 1), 44.1초.
+  (robots.txt는 `/w/`를 막지만 2026-12-02 담당자 결정으로 이 한 번만 API를 썼다.)
+- 같은 CAS에 항목이 여러 개면 모두 비움(26. CMC, 27. 포도당). 이름표가 없는 칸도 비움: 13 ja, 14 vi·sv, 23 vi·sv, 24 sv, 28 vi. 빈 칸 19개 → 그 언어 사이트에서 그 품목은 건너뛴다.
+- 중국어는 간체(zh-hans) → zh-cn → zh. **2. 요소 중국어는 Wikidata 별칭 "尿素"**(이름표 "脲"은 한 글자라 다른 물질 제목에도 걸려 쓰지 않음, 2026-12-02 결정, 별칭 1번 조회).
+- 영어는 한국환경공단 화학물질 정보 API 영문명과 맞춰 봤다(`enCheck`). 다른 6종(4·11·23·24·25·28)은 **환경공단 영문명도 함께 검색**한다(`enAlt`, `;`로 나뉜 것은 하나씩, 근거 "한국환경공단 화학물질 정보 API, 2026-12-02").
+- 미국·영국은 이름이 없어도 CAS(미국은 HS 6자리도)로 찾는다(26·27도 여기서는 찾음).
+- **추가 품목**(`regulation_custom_items`)은 이 파일에 없으면 해외 이름 검색에서 건너뛴다(미국·영국 CAS 검색만). 사람이 근거와 함께 이 파일에 더한다.
+
+### 표 `regulation_overseas_docs` (`20261202022826_regulation_overseas_docs.sql`)
+
+id, source(9곳 열쇠, check), country(CN·VN·JP·AU·US·GB·AT·SE), doc_key(source와 함께 unique), title(원문), doc_type, issuer, published_on, url,
+item_nos(int[]), matched_terms(text[]), first_seen_at, last_seen_at, is_active. RLS 켜고 정책 없음, `service_role`에게만 권한.
+
+- 같은 source + doc_key가 처음이면 새 줄(새 문서), 이미 있으면 `last_seen_at`만 고친다(제목·품목 칸은 그대로).
+- 그 사이트의 처음 실행(`collection_runs`에 그 사이트의 비교·저장을 마친 기록, 곧 note에 "기준 저장" 또는 "새 문서"가 든 기록이 없을 때)은 **기준 저장**만 한다:
+  실행 출력과 note에 "기준 저장 N건", 화면 "새 문서" 배지 없음. 표 줄 수로 보지 않는다(처음에 0건이던 사이트에서 나중에 처음 걸린 문서도 "새 문서"가 되게).
+- **2026-12-02 기준 저장 실행**: 117줄(베트남 1, 일본 39, 미국 36, 영국 17, 오스트리아 4, 스웨덴 20, 중국 2곳·호주 0), 호출 159번, 137.2초,
+  `collection_runs` regulation-overseas-* 9줄 모두 성공.
+- `is_active`는 지금 늘 true(검색 결과는 최신 5건이라 빠졌다고 없어진 문서가 아니어서 끄지 않는다).
+
+### 실행 (`_lib/run-overseas-check.mjs`, 로직 `_lib/overseas-check.ts`)
+
+```
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --dry-run
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --dry-run --source=us-fr,jp-egov --item=19,2
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --sample
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs"
+```
+
+- `--dry-run`: 찾고 표와 비교만(표는 읽기만, `collection_runs`도 쓰지 않음). `--source=`: 그 사이트만. `--item=`: 그 품목만(`--dry-run`과 같이만).
+  `--sample`: 샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음). 옵션 없으면 표에 저장하고 사이트마다 `collection_runs` 한 줄.
+- 9곳을 동시에, 한 사이트 안에서는 위 간격·동시 요청 수대로 차례로. 출력: 사이트마다 호출 수(상한, 다시 시도)·시간·품목 수·찾은 문서·새 문서(기준 저장), 품목마다 사이트별 건수, 합계 시간.
+- 실행 기록: `collection_runs` source `regulation-overseas-<열쇠>`(사이트마다), 실패해도 남김, note에 호출 수·시간. 3일 연속 실패면 팝업·메일에 "해외 규제 · <사이트 이름>"(`failure-streak.ts`).
+- 결과 문서 목록 파일: 저장소 밖 `../regulation-output/overseas_YYYYMMDD[_dryrun][_source-…][_item-…].json`.
+- 2026-12-02 `--dry-run`(28종): 처음 154건(호출 159번, 136초). 잡음 줄이기 결정 뒤(영국 A·B') **124건**(호출 159번, 137초):
+  중국 2곳·호주 0건(제목에 품목 이름이 든 문서 없음), 베트남 1, 일본 39, 미국 43, 영국 17(47 → 17), 오스트리아 4, 스웨덴 20.
+- **잡음 줄이기 결정(2026-12-02)**: 영국만 A(제목 "Correction Slip"으로 시작하면 뺌, 12건)와 B'(발행일 최근 5년, 2021-12-02 이전 28건).
+  쓰지 않은 것: 모든 사이트 날짜 거르기(스웨덴 날짜는 법령이 처음 나온 날이라), 한 문서에 품목 5개 이상이면 빼기(관세정률법·화학제품 시행령 같은 큰 법령은 남김),
+  제목에 품목 이름이 있을 때만(154건 중 3건만 남음). 일본 짧은 말(リン酸·尿素)은 그대로.
+- 미국 시험(2026-12-02, 요청 3번): 2·3번을 이름 없이 CAS·HS만으로 찾으면 둘 다 0건(지금 걸리는 문서는 모두 영어 이름으로 걸림),
+  4번에서 HS를 빼도 결과가 같음(PTMEG 반덤핑 문서는 본문의 "phosphoric acid"로 걸림, HS는 그대로 쓴다).
+  **미국 2. 요소·3. 제설용소금은 이름 없이 CAS·HS만으로 찾는다**(2026-12-02 결정, `overseas-names.ts` `NAME_SEARCH_OFF`).
+  요소수 배기가스·주사제 문서 7건이 빠지고 두 품목은 미국에서 0건.
+- **예약 실행은 따로 PR에 요청**(분야 폴더 밖): `app/api/cron/regulation-overseas/route.ts`(CRON_SECRET 확인 후 `runOverseasCheck`)와 `vercel.json` `schedules`(서울 시간, 한국 7시 30분 실행과 겹치지 않게).
+
+### 화면 `?tab=overseas` (`_components/overseas-tab.tsx`, 자료 `_lib/overseas-screen.ts`)
+
+- 위: 나라 버튼 [전체 N] [중국] [베트남] [일본] [호주] [미국] [영국] [오스트리아] [스웨덴](건수 = 지금 품목·기간 조건, `?country=CN`),
+  품목 체크 목록(바뀐 내역과 같은 `item-multi-select.tsx`, `?item=19,2`), 기간 [최근 7일] [최근 30일] [기간 설정](처음 본 날 first_seen_at, 서울 날짜. **기본 최근 30일**.
+  눌린 버튼 한 번 더 = 전체 기간). 오른쪽 "마지막 확인"(해외 실행이 마지막으로 끝난 시각).
+- 표: 나라 | 문서(원문 제목 굵게, 아래 사이트·발행 기관·종류 작게) | 관련 품목(태그, 3개 + "+N", 누르면 그 품목으로 거르기) | 발행일 | 처음 본 날 | 원문 ↗.
+  처음 본 날(서울 날짜) 최신 순 → 발행일 최신 순 → id(같은 날이면 나라와 상관없이 발행일 순. 거른 줄의 id·날짜만 읽어 정렬하고 그 페이지 줄만 읽는다).
+  처음 본 날이 최근 7일이고 기준 저장 줄이 아니면 "새 문서"(남색 배지). 한 페이지 20줄. 한 번 실행에서 넣는 줄의 처음 본 시각은 사이트와 상관없이 같다.
+  2026-12-02 캡처(저장소 밖 `../regulation-output/screens/127~131-overseas-*`): 처음, 나라 거름(일본 39건), 품목 거름(4. 인산 22건), 맨 아래 출처 문구, 휴대폰 폭 390px.
+- 탭을 오갈 때 기간은 그 탭 기본(바뀐 내역 7일, 해외 30일)으로, 탭 버튼으로 들어오면 품목 거르기는 넘기지 않는다(`tabs.tsx`).
+- 비어 있으면 "최근 30일 동안 새로 찾은 해외 문서가 없습니다."(기간에 따라 말이 바뀜). 휴대폰 폭은 칸이 세로로 쌓이고 칸 이름이 앞에 작게. 빨간색 없음.
+- 탭 맨 아래 출처·라이선스(사이트마다): "각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다." +
+  중국 2곳·베트남·일본·미국 출처, 호주 "Sourced from the Federal Register of Legislation at <받은 날짜>. For the latest information on Australian Government law
+  please go to https://www.legislation.gov.au." + CC BY 4.0 링크(호주 terms-of-use 원문), 영국 OGL 문구 + 링크, 오스트리아 "출처: 오스트리아 연방법령정보시스템" + CC BY 4.0, 스웨덴 "출처: 스웨덴 의회".
+  호주 받은 날짜 = 호주 실행이 마지막으로 성공한 날.
+
+### 남은 일
+
+- **베트남 이름 표기 보완**: Wikidata 베트남어 이름(예: "calci chloride", "natri chloride")이 사이트 표기와 달라 거의 걸리지 않는다(28종 중 1건).
+  사이트에서 실제로 쓰는 표기를 근거와 함께 `overseas-names.ts`에 더한다.
+- **스웨덴 개정 감지(부제 t.o.m. SFS 번호, 아직 만들지 않음)**: 문서 목록 응답의 `undertitel`이 마지막 개정 번호를 담는다(2026-12-02 확인: sfs-2008-245 "t.o.m. SFS 2026:719",
+  sfs-1998-899 "t.o.m. SFS 2026:1515", sfs-1998-941 "t.o.m. SFS 2007:274"). 이 값을 저장해 두고 다음 실행에서 달라지면 "개정됨"으로 알 수 있다.
+  방법: 표에 칸 하나(예: `version_label`)를 새 표 파일로 더하고, 같은 doc_key가 다시 걸렸을 때 값이 다르면 값을 고치고 그 시각을 남겨 화면에 "개정됨" 배지.
+  `publicerad`(게시 시각)는 개정 때도 바뀌지만 2025-10-17처럼 한꺼번에 다시 올린 날이 섞여 있어 `undertitel`만 쓴다.
+  검색 결과(품목당 5건)에 다시 나온 문서만 비교할 수 있다.
+
+### 번역 (나중)
+
+이번에는 번역하지 않는다. 나중에 제목 번역을 붙이면: 번역문은 원문 옆에 따로 보이게 하고, **일본(e-Gov)은 "원자료를 가공(AI 번역)했음"** 표시가 필요하다(일본 공공데이터 이용규약).
+호주 CC BY는 바꾼 내용에 "Based on content from the Federal Register of Legislation at <날짜>" 문구를 쓴다(terms-of-use). 다른 곳도 번역이 원문과 같은 것처럼 보이지 않게 "번역" 표시.
+
 ## 폴더 밖
 
 - 표와 샘플 데이터는 `supabase/migrations/`, `supabase/seeds/regulation.sql`에 추가한다. 표 이름은 `regulation_`로 시작한다.
@@ -506,7 +621,8 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   `regulation_law_versions` (`20261130093306_regulation_law_versions.sql`),
   `regulation_changes`에 개정일·시행일 칸 `revised_on`, `effective_on` 추가 (`20261201010823_regulation_changes_dates.sql`),
   `regulation_changes.applies` check 제약에 '공통 적용' 추가 (`20261201023506_regulation_applies_common.sql`),
-  `regulation_custom_items` 추가 품목 + 품목 설정·기록 표의 item_no 1~28 제한을 1 이상으로, 기록 action에 '품목 추가'·'품목 빼기' (`20261201083900_regulation_custom_items.sql`)
-- 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
+  `regulation_custom_items` 추가 품목 + 품목 설정·기록 표의 item_no 1~28 제한을 1 이상으로, 기록 action에 '품목 추가'·'품목 빼기' (`20261201083900_regulation_custom_items.sql`),
+  `regulation_overseas_docs` 해외 규제 문서 (`20261202022826_regulation_overseas_docs.sql`)
+- 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다(해외 규제 예약 실행 경로·`vercel.json` 일정도 PR 요청).
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

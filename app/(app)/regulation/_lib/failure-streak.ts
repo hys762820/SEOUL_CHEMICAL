@@ -1,6 +1,7 @@
 // 조회 실패 연속 횟수 세기. 새 표 없이 실행 기록(collection_runs)만 거꾸로 센다. 화면 팝업(page.tsx)과 알림 메일(run-check.ts)이 같이 쓴다.
 //
 // - 실패 열쇠 = 출처 + 품목 열쇠(세관장확인·HS 점검은 HS 10자리, A·B·C는 CAS, 법령은 법령 이름). 품목을 못 읽으면 출처만.
+//   해외 규제(regulation-overseas-<사이트>)는 사이트 하나가 출처이고 품목 열쇠는 없다.
 //   실행 기록의 오류 줄 앞부분만 읽는다(run-check.ts recordRuns: "HS10: 오류", "A CAS: 오류", 법령 "이름: 오류"). 오류 원문은 밖으로 내보내지 않는다.
 // - 하루(서울 날짜)에 같은 실행 기록 출처가 여러 번 돌았으면 그날 마지막 기록만 본다.
 // - 가장 최근 날부터 거꾸로, 그 열쇠가 실패한 날이 이어지는 만큼 센다. 그 출처가 성공한 날(또는 다른 열쇠만 실패한 날)을 만나면 멈춘다.
@@ -8,6 +9,7 @@
 // - FAILURE_STREAK_ALERT(3)번 이상 이어진 것만 화면 팝업과 메일에 넣는다. 하루 이틀 실패는 보이지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { SITES, SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
 import { CHEM_SOURCES_SHORT, SOURCE_INFO } from "./change-words";
 
 const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -18,6 +20,10 @@ export const FAILURE_STREAK_ALERT = 3;
 
 /** 실행 기록 출처(collection_runs.source) 중 규제 매일 확인이 남기는 것 */
 export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs"] as const;
+
+/** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
+export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
+export const OVERSEAS_RUN_SOURCES: readonly string[] = SITES.map((s) => OVERSEAS_RUN_PREFIX + s.source);
 
 export type RunRecord = { source: string; startedAt: string; success: boolean; error: string | null };
 
@@ -47,6 +53,10 @@ export function failureKeys(r: RunRecord): FailureKey[] {
     const codes = lines.map((l) => l.match(/^(\d{10}):/)?.[1]).filter((c): c is string => Boolean(c));
     if (codes.length === 0) add(label);
     for (const c of codes) add(label, c);
+  } else if (r.source.startsWith(OVERSEAS_RUN_PREFIX)) {
+    // 해외 규제: 사이트 하나가 출처다(품목 열쇠 없음). 화면·메일 이름 "해외 규제 · <사이트 이름>".
+    const site = SITE_BY_SOURCE[r.source.slice(OVERSEAS_RUN_PREFIX.length) as OverseasSource];
+    add(`해외 규제 · ${site?.siteKo ?? r.source.slice(OVERSEAS_RUN_PREFIX.length)}`);
   } else if (r.source === "regulation-law") {
     // 법령 기록의 오류는 "법령 이름: 오류" 줄들, 통째로 실패하면 그 밖의 글. 이름을 못 읽으면 출처만.
     const names = lines.map((l) => l.match(/^([^:]{2,80}?):\s/)?.[1]).filter((n): n is string => Boolean(n));
@@ -97,15 +107,15 @@ export function alertingStreaks(records: RunRecord[]): FailureStreak[] {
   return failureStreaks(records).filter((s) => s.days >= FAILURE_STREAK_ALERT);
 }
 
-/** 연속 실패를 세려고 읽는 실행 기록 수(출처 4개 × 하루 여러 번 실행을 넉넉히) */
-const STREAK_RUN_LIMIT = 200;
+/** 연속 실패를 세려고 읽는 실행 기록 수(한국 출처 4개 + 해외 9곳 × 하루 여러 번 실행을 넉넉히) */
+const STREAK_RUN_LIMIT = 600;
 
 /** 실행 기록(collection_runs)을 최근 것부터 읽는다. 읽기만 한다. 화면(page.tsx)과 매일 실행(run-check.ts)이 같이 쓴다. */
 export async function loadRecentRuns(db: SupabaseClient): Promise<RunRecord[]> {
   const { data, error } = await db
     .from("collection_runs")
     .select("source, started_at, success, error")
-    .in("source", [...REGULATION_RUN_SOURCES])
+    .in("source", [...REGULATION_RUN_SOURCES, ...OVERSEAS_RUN_SOURCES])
     .order("started_at", { ascending: false })
     .limit(STREAK_RUN_LIMIT);
   if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);

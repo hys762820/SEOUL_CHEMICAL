@@ -1,6 +1,6 @@
-// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
+// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=&country=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
-export type Tab = "changes" | "items" | "laws" | "recipients";
+export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
 // 예전 주소 ?filter=failed 는 무시한다(조회 실패는 3일 연속일 때만 팝업). 예전 ?filter=law|regulation 은 구분 거르기 ?kind= 로 읽는다.
 /**
  * 바뀐 내역 기간: 최근 7일(기본, 주소에 기간 값이 없을 때) / 30일 / 전체(?period=all, 기간 없음) / 기간 설정(?from=&to=).
@@ -39,9 +39,26 @@ export type ViewState = {
   soon: boolean; // 관련 법령 탭: 곧 시행·시행 예정 묶음만(?soon=1)
   q: string; // 품목 검색어
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
+  country: OverseasCountry | null; // 해외 규제 탭 나라 거르기(?country=CN). 없으면 전체
 };
 
-const TABS: Tab[] = ["changes", "items", "laws", "recipients"];
+/** 해외 규제 탭 나라(주소 값 → 화면 이름). 버튼 순서 그대로. */
+export const OVERSEAS_COUNTRIES = {
+  CN: "중국",
+  VN: "베트남",
+  JP: "일본",
+  AU: "호주",
+  US: "미국",
+  GB: "영국",
+  AT: "오스트리아",
+  SE: "스웨덴",
+} as const;
+export type OverseasCountry = keyof typeof OVERSEAS_COUNTRIES;
+
+/** 해외 규제 탭의 기본 기간(처음 본 날 기준 최근 30일). 바뀐 내역 탭은 7일. */
+export const OVERSEAS_DEFAULT_PERIOD = 30;
+
+const TABS: Tab[] = ["changes", "items", "laws", "overseas", "recipients"];
 const KINDS: ListKind[] = ["law", "regulation"];
 const TYPES: ListType[] = ["added", "removed", "modified", "revised"];
 
@@ -57,7 +74,9 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
   let from = validDay(one("from"));
   let to = validDay(one("to"));
   if (from && to && from > to) [from, to] = [to, from]; // 주소를 손으로 고쳐 거꾸로 들어오면 바꿔 읽는다
-  const period: Period = from || to ? "range" : p === "30" ? 30 : p === "all" ? "all" : 7;
+  // 기간 값이 없으면 바뀐 내역은 7일, 해외 규제는 30일
+  const period: Period =
+    from || to ? "range" : p === "30" ? 30 : p === "7" ? 7 : p === "all" ? "all" : tab === "overseas" ? OVERSEAS_DEFAULT_PERIOD : 7;
   const pageNo = Number(one("page"));
   // ?item=19,15,4: 숫자인 것만, 겹치면 한 번, 적은 순서 그대로(없는 번호는 page.tsx가 지금 품목 목록으로 다시 거른다)
   const itemList = [
@@ -85,6 +104,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     soon: one("soon") === "1",
     q: (one("q") ?? "").slice(0, 50),
     hsIssues: tab === "items" && one("hs") === "issues",
+    country: tab === "overseas" && (one("country") ?? "") in OVERSEAS_COUNTRIES ? (one("country") as OverseasCountry) : null,
   };
 }
 
@@ -95,7 +115,7 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "country"];
 
 /** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
@@ -124,6 +144,15 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
   if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
   if (v.tab === "laws" && v.soon) p.set("soon", "1");
+  if (v.tab === "overseas") {
+    if (v.country) p.set("country", v.country);
+    if (v.period === "range") {
+      if (v.from) p.set("from", v.from);
+      if (v.to) p.set("to", v.to);
+      if (!v.from && !v.to) p.set("period", "all");
+    } else if (v.period !== OVERSEAS_DEFAULT_PERIOD) p.set("period", String(v.period));
+    if (v.page > 1) p.set("page", String(v.page));
+  }
   const s = p.toString().replace(/%2C/g, ","); // ?item=19,15,4 는 쉼표 그대로 보이게
   return s ? `/regulation?${s}` : "/regulation";
 }

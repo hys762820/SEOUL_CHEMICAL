@@ -206,7 +206,7 @@ function emptyText(view: ViewState, checkedText: string | null): string {
 }
 
 /** 보여줄 페이지 번호: 처음·끝·지금 앞뒤 1개, 사이는 … (null) */
-function pageNumbers(page: number, count: number): (number | null)[] {
+export function pageNumbers(page: number, count: number): (number | null)[] {
   const keep = new Set([1, count, page - 1, page, page + 1].filter((n) => n >= 1 && n <= count));
   const out: (number | null)[] = [];
   let prev = 0;
@@ -218,7 +218,7 @@ function pageNumbers(page: number, count: number): (number | null)[] {
   return out;
 }
 
-function PageLink({
+export function PageLink({
   view,
   page,
   label,
