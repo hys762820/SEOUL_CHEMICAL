@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { EmptyPage } from "@/app/(app)/page-frame";
+import { SnowDashboard } from "./snow-dashboard";
+import { WeatherReady } from "./store";
 
-// 빈 화면. 기능을 만들 때 Screen 안을 실제 화면으로 바꾼다.
+// 기상알림 › 강설 예보
 export default function WeatherPage() {
   return (
     <Suspense>
@@ -13,5 +14,9 @@ export default function WeatherPage() {
 
 async function Screen() {
   await requireAllowedUser();
-  return <EmptyPage title="강설 예보" />;
+  return (
+    <WeatherReady>
+      <SnowDashboard />
+    </WeatherReady>
+  );
 }

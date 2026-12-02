@@ -2,7 +2,7 @@
 // 실행: npm test
 
 import { describe, expect, it } from "vitest";
-import { pickBrief, pickImportant } from "../_lib/briefing";
+import { isRelated, pickBrief, pickImportant } from "../_lib/briefing";
 import type { NewsArticle } from "../_lib/collect";
 import { judgeImportance } from "../_lib/importance";
 import { buildRules, DEFAULT_RULES, OVERSEAS_QUERY_MAX, overseasQuery } from "../_lib/rules";
@@ -65,10 +65,10 @@ describe("주요 소식: 긴급·주의 기사", () => {
 });
 
 describe("주요 소식: 빈 칸 채우기", () => {
-  it("긴급·주의가 있으면 그것만 보여 준다", () => {
-    const r = pickBrief([article("중국, 요소 수출 통제 연장", "긴급"), article("요소 공장 6곳 신설", "일반")], words);
+  it("긴급·주의 기사가 먼저, 4건이 안 되면 남은 자리를 관련 최신 기사로 채운다", () => {
+    const r = pickBrief([article("요소 공장 6곳 신설", "일반"), article("중국, 요소 수출 통제 연장", "긴급")], words);
     expect(r.fallback).toBe(false);
-    expect(r.items.map((a) => a.title)).toEqual(["중국, 요소 수출 통제 연장"]);
+    expect(r.items.map((a) => a.title)).toEqual(["중국, 요소 수출 통제 연장", "요소 공장 6곳 신설"]);
   });
 
   it("긴급·주의가 없으면 회사 관련 최신 기사를 3건까지, 관련 없는 기사와 칼럼은 빼고", () => {
@@ -139,5 +139,28 @@ describe("화면 설정 합치기", () => {
 describe("제목 다듬기", () => {
   it("<b> 태그와 HTML 기호를 지운다", () => {
     expect(cleanTitle("[샘플] <b>화학 원료</b> &quot;반덤핑&quot; &middot; 관세&hellip;")).toBe('[샘플] 화학 원료 "반덤핑" · 관세…');
+  });
+});
+
+describe("주요 소식: 정부 발표", () => {
+  const gov = (title: string): NewsArticle => ({ ...article(title, "주의"), source: "gov", press: "산업통상부" });
+  it("관세·반덤핑 같은 무역 조치는 화학 말이 없어도 관련 기사로 본다", () => {
+    expect(isRelated(gov("산업 경쟁력 강화 및 민생 안정을 위해 내년도 할당관세 추진"), words)).toBe(true);
+    expect(isRelated(gov("산업부, 美 301조 과잉생산 관세 대응 민관합동 TF 회의 개최"), words)).toBe(true);
+  });
+  it("화학·무역 조치와 상관없는 일반 산업 발표는 주요 소식에 넣지 않는다", () => {
+    expect(isRelated(gov("선도기술 보유 외투기업과 국내 산학연 손잡고 첨단산업 공급망 키운다"), words)).toBe(false);
+    expect(isRelated(gov("2026년 11월 수출입 동향"), words)).toBe(false);
+  });
+});
+
+describe("KOTRA 회사 관련 판단", () => {
+  const kotra = (title: string): NewsArticle => ({ ...article(title, "일반"), source: "kotra", press: "KOTRA 해외시장뉴스" });
+  it('"소재"만 있는 산업 동향 기사는 회사 관련으로 보지 않는다', () => {
+    expect(isRelated(kotra("미국 포장산업, 품목 전환 자동화와 친환경 소재가 화두"), words)).toBe(false);
+  });
+  it("품목·화학 말이 있으면 회사 관련", () => {
+    expect(isRelated(kotra("글로벌 공급망 관점에서 살펴본 알제리 요소비료 산업"), words)).toBe(true);
+    expect(isRelated(kotra("요르단, 인산염 가공·물류 투자로 산업 고도화 추진"), words)).toBe(true);
   });
 });

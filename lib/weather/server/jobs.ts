@@ -1,0 +1,282 @@
+import { getSender, type SendChannel } from "@/lib/adapters/sender";
+import { mockSender } from "@/lib/adapters/sender/sample";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { BUNDLE_TYPES, hasContact, sigMatch } from "../recipients";
+import { normalizeSettings } from "../settings";
+import type { Channel, Recipient, RecipientKind, StageId } from "../types";
+import { sampleRecipientsFlag, toRecipient } from "./data";
+
+// 승인·취소·재발송·확인·설정 저장 (서버 전용). 호출하는 쪽(Server Action · 예약 실행)이 먼저 권한을 확인한다.
+// 회사 규칙: 담당자가 승인한 건만 보낸다. 자동 발송은 없다. 기본은 모의 발송(REAL_SEND_ENABLED=true일 때만 실제).
+
+const db = () => createSupabaseAdminClient();
+type Row = Record<string, unknown>;
+export type Result = { ok: true; msg: string; id?: number } | { ok: false; msg: string };
+
+export async function audit(action: string, actor: string, detail: unknown) {
+  await db().from("weather_audit_log").insert({ action, actor, detail });
+}
+
+/**
+ * 묶음(유형 × 시·도)의 포함 시·군·구 안 수신처 (수신거부 제외 전). 화면과 같은 판단(sigMatch)을 쓴다:
+ * '수원시'처럼 시 단위로만 정한 수신처도 그 시의 구가 켜져 있으면 든다. 샘플 모드·실제 자료 구분도 화면과 같다.
+ */
+async function bundleRecipients(regionKey: string, kind: RecipientKind, sigungu: string[], sampleMode: boolean): Promise<Recipient[]> {
+  const isSample = await sampleRecipientsFlag(sampleMode);
+  const out: Recipient[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db().from("weather_recipients").select("*").eq("is_sample", isSample).eq("region_key", regionKey).in("kind", [...BUNDLE_TYPES[kind]]).order("id").range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data as Row[]).map(toRecipient));
+    if (data.length < 1000) break;
+  }
+  const on = new Set(sigungu);
+  return out.filter((r) => sigMatch(r.sigungu, on));
+}
+
+/* ───────── 승인 ───────── */
+export type ApproveInput = {
+  regionKey: string;
+  kind: RecipientKind;
+  stage: StageId;
+  issuedAt: string;
+  sigungu: string[];
+  excludedIds: string[];
+  channels: Channel[];
+  /** null 또는 지금보다 이른 시각이면 즉시 발송 */
+  scheduledAt: string | null;
+  periodText: string | null;
+  message: { subject: string; title: string; lines: string[] };
+  alertId: number | null;
+  isSample: boolean;
+};
+
+export async function approveJob(input: ApproveInput, user: string): Promise<Result> {
+  if (!input.channels.length) return { ok: false, msg: "채널을 하나 이상 고르세요" };
+  if (!input.sigungu.length) return { ok: false, msg: "포함한 시·군·구가 없습니다" };
+  // 대상 수는 화면 값을 믿지 않고 DB 수신처로 다시 센다 (연락처가 없는 곳은 빠짐)
+  const recs = await bundleRecipients(input.regionKey, input.kind, input.sigungu, input.isSample);
+  const ex = new Set(input.excludedIds);
+  const target = recs.filter((r) => !r.optout && !ex.has(r.id) && hasContact(r)).length;
+  const optout = recs.filter((r) => r.optout).length;
+  if (!target) return { ok: false, msg: "보낼 대상이 없습니다 (수신거부·제외 확인)" };
+
+  const now = new Date();
+  const when = input.scheduledAt && new Date(input.scheduledAt) > now ? input.scheduledAt : null;
+  const { data, error } = await db()
+    .from("weather_send_jobs")
+    .insert({
+      region_key: input.regionKey,
+      kind: input.kind,
+      stage: input.stage,
+      issued_at: input.issuedAt,
+      sigungu: input.sigungu,
+      excluded_ids: input.excludedIds,
+      channels: input.channels,
+      target_count: target,
+      optout_count: optout,
+      period_text: input.periodText,
+      message: input.message,
+      scheduled_at: when,
+      status: "scheduled",
+      approved_by: user,
+      alert_id: input.alertId,
+      is_sample: input.isSample,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    // 23505: 같은 유형+시·도+단계+발표 시각이 이미 있음 → 먼저 승인한 사람을 알려 준다
+    if (error.code === "23505") {
+      const { data: prev } = await db()
+        .from("weather_send_jobs")
+        .select("approved_by, approved_at")
+        .eq("kind", input.kind)
+        .eq("region_key", input.regionKey)
+        .eq("stage", input.stage)
+        .eq("issued_at", input.issuedAt)
+        .eq("is_sample", input.isSample)
+        .neq("status", "canceled")
+        .is("retry_of", null)
+        .maybeSingle();
+      return { ok: false, msg: `이미 ${prev?.approved_by ?? "다른 직원"}님이 승인했습니다` };
+    }
+    return { ok: false, msg: error.message };
+  }
+  const id = Number(data.id);
+  await audit("approve", user, { id, ...input, message: undefined, target });
+  if (!when) await dispatchJob(id);
+  return { ok: true, id, msg: when ? "예약 승인 완료" : "승인하고 발송 처리" };
+}
+
+/* ───────── 발송 (승인된 건만) ───────── */
+const CONTACT: Record<Channel, "fax" | "mobile" | "email"> = { fax: "fax", sms: "mobile", talk: "mobile", mail: "email" };
+
+export async function dispatchJob(id: number): Promise<void> {
+  const { data: job } = await db().from("weather_send_jobs").select("*").eq("id", id).maybeSingle();
+  if (!job || job.status !== "scheduled" || !job.approved_by) return;
+  // 먼저 상태를 바꿔 두 번 보내지 않게 한다
+  const lock = await db().from("weather_send_jobs").update({ status: "sent" }).eq("id", id).eq("status", "scheduled").select("id");
+  if (!lock.data?.length) return;
+
+  let recipients: Recipient[];
+  const base = (await bundleRecipients(job.region_key, job.kind, job.sigungu ?? [], !!job.is_sample)).filter((r) => !r.optout && hasContact(r));
+  if (job.retry_of) {
+    // 재발송: 이전 건과 같은 대상 중에서 (모의 발송이라 실패한 곳을 따로 알 수 없어 앞에서부터 실패 수만큼)
+    recipients = base.slice(0, job.target_count);
+  } else {
+    const ex = new Set<string>(job.excluded_ids ?? []);
+    recipients = base.filter((r) => !ex.has(r.id));
+  }
+  // 샘플 예보로 승인한 건은 실제 수신처라도 언제나 모의 발송 (시연 중 실수 방지)
+  const sender = job.is_sample ? mockSender : getSender();
+  const msg = (job.message ?? {}) as { subject?: string; title?: string; lines?: string[] };
+  let anyOk = false;
+  for (const ch of job.channels as Channel[]) {
+    const to = recipients.map((r) => r[CONTACT[ch]]).filter((x): x is string => !!x);
+    let ok = 0,
+      fail = 0;
+    try {
+      const r = await sender.send({ channel: ch as SendChannel, to, subject: msg.subject ?? "", body: [msg.title, ...(msg.lines ?? [])].join("\n") });
+      ok = r.ok;
+      fail = r.fail;
+    } catch {
+      fail = to.length;
+    }
+    if (ok) anyOk = true;
+    await db().from("weather_send_results").insert({ job_id: id, channel: ch, ok, fail, simulated: sender.simulated });
+  }
+  if (!anyOk) await db().from("weather_send_jobs").update({ status: "failed" }).eq("id", id);
+}
+
+/** 예약 시각이 된 승인 건 보내기 (예약 실행에서 호출) */
+export async function dispatchDue(): Promise<number> {
+  const { data } = await db().from("weather_send_jobs").select("id").eq("status", "scheduled").lte("scheduled_at", new Date().toISOString()).limit(50);
+  for (const r of (data as Row[]) ?? []) await dispatchJob(Number(r.id));
+  return data?.length ?? 0;
+}
+
+/* ───────── 예약 관리 ───────── */
+export async function cancelJobs(ids: number[], user: string): Promise<Result> {
+  const { data, error } = await db()
+    .from("weather_send_jobs")
+    .update({ status: "canceled", canceled_by: user, canceled_at: new Date().toISOString() })
+    .in("id", ids)
+    .eq("status", "scheduled")
+    .select("id");
+  if (error) return { ok: false, msg: error.message };
+  await audit("cancel", user, { ids });
+  return { ok: true, msg: `예약 ${data.length}건을 취소했습니다` };
+}
+
+export async function editJob(id: number, patch: { scheduledAt: string | null; channels: Channel[] }, user: string): Promise<Result> {
+  if (!patch.channels.length) return { ok: false, msg: "채널을 하나 이상 고르세요" };
+  const when = patch.scheduledAt && new Date(patch.scheduledAt) > new Date() ? patch.scheduledAt : null;
+  const { data, error } = await db()
+    .from("weather_send_jobs")
+    .update({ scheduled_at: when, channels: patch.channels, edited_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("status", "scheduled")
+    .select("id");
+  if (error) return { ok: false, msg: error.message };
+  if (!data.length) return { ok: false, msg: "이미 발송되었거나 취소된 건입니다" };
+  await audit("edit", user, { id, ...patch });
+  if (!when) await dispatchJob(id);
+  return { ok: true, msg: "예약을 변경했습니다" };
+}
+
+export async function resendFailed(ids: number[], user: string): Promise<Result> {
+  const { data: jobs, error } = await db().from("weather_send_jobs").select("*, weather_send_results(fail)").in("id", ids).eq("status", "sent");
+  if (error) return { ok: false, msg: error.message };
+  const { data: done } = await db().from("weather_send_jobs").select("retry_of").in("retry_of", ids);
+  const already = new Set(((done as Row[]) ?? []).map((r) => Number(r.retry_of)));
+  const when = new Date(Date.now() + 30 * 60e3).toISOString();
+  let n = 0,
+    count = 0;
+  for (const j of (jobs as Row[]) ?? []) {
+    const fail = ((j.weather_send_results as Row[]) ?? []).reduce((a, x) => a + Number(x.fail ?? 0), 0);
+    if (!fail || already.has(Number(j.id))) continue;
+    const { error: e } = await db()
+      .from("weather_send_jobs")
+      .insert({
+        region_key: j.region_key,
+        kind: j.kind,
+        stage: j.stage,
+        issued_at: j.issued_at,
+        sigungu: j.sigungu,
+        excluded_ids: j.excluded_ids,
+        channels: j.channels,
+        target_count: fail,
+        period_text: j.period_text,
+        message: j.message,
+        scheduled_at: when,
+        status: "scheduled",
+        approved_by: user,
+        alert_id: j.alert_id,
+        retry_of: j.id,
+        is_sample: j.is_sample,
+      });
+    if (!e) {
+      n++;
+      count += fail;
+    }
+  }
+  await audit("resend", user, { ids, n });
+  return n ? { ok: true, msg: `실패 ${count}곳 재발송을 30분 뒤로 예약했습니다` } : { ok: false, msg: "재발송할 건이 없습니다" };
+}
+
+/* ───────── 내부 알림 공동 확인 ───────── */
+export async function ackAlerts(ids: number[], user: string): Promise<Result> {
+  const { data, error } = await db()
+    .from("weather_alerts")
+    .update({ acked_by: user, acked_at: new Date().toISOString() })
+    .in("id", ids)
+    .is("acked_by", null)
+    .select("id");
+  if (error) return { ok: false, msg: error.message };
+  await audit("ack", user, { ids });
+  return { ok: true, msg: data.length ? "확인했습니다" : "이미 다른 직원이 확인했습니다" };
+}
+
+/* ───────── 설정 · 대상 조정 · 수신거부 ───────── */
+export async function saveSettingsRow(raw: unknown, user: string): Promise<Result> {
+  const data = normalizeSettings(raw);
+  const { error } = await db().from("weather_settings").upsert({ id: 1, data, updated_by: user, updated_at: new Date().toISOString() });
+  if (error) return { ok: false, msg: error.message };
+  await audit("settings", user, { rules: data.rules });
+  return { ok: true, msg: "알림 설정을 저장했습니다" };
+}
+
+export async function saveFilterRow(f: { regionKey: string; kind: RecipientKind; issuedAt: string; sigunguOn: string[]; sigunguOff: string[]; unitOff: string[] }, user: string): Promise<Result> {
+  const { error } = await db().from("weather_target_filters").upsert({
+    region_key: f.regionKey,
+    kind: f.kind,
+    issued_at: f.issuedAt,
+    sigungu_on: f.sigunguOn,
+    sigungu_off: f.sigunguOff,
+    unit_off: f.unitOff,
+    updated_by: user,
+    updated_at: new Date().toISOString(),
+  });
+  if (error) return { ok: false, msg: error.message };
+  return { ok: true, msg: "대상 조정을 저장했습니다" };
+}
+
+export async function setOptout(id: string, optout: boolean, user: string): Promise<Result> {
+  const { error } = await db()
+    .from("weather_recipients")
+    .update({ optout, optout_at: optout ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) return { ok: false, msg: error.message };
+  await audit("optout", user, { id, optout });
+  return { ok: true, msg: optout ? `${id} 수신거부 처리했습니다` : `${id} 수신거부를 해제했습니다` };
+}
+
+/* ───────── 화면을 닫아 두었을 때의 알림 (임시: Q3 — 이번 범위에서는 구현하지 않음) ───────── */
+/**
+ * 내부 알림은 weather_alerts 에 모두 저장되므로, 나중에 예약 실행(weather-collect)이
+ * 확인되지 않은 알림을 골라 직원 휴대폰 문자·알림톡으로 보내도록 여기를 채운다.
+ */
+export async function notifyOffline(): Promise<void> {
+  // TODO: 서버 함수 경유 · 발신번호 사전 등록 필요
+}

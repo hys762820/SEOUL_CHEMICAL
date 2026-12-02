@@ -1,7 +1,7 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
+node_modules/
 /.pnp
 .pnp.*
 .yarn/*
@@ -35,6 +35,8 @@ yarn-error.log*
 
 # 회사가 준 자료. 공개 저장소에 올리지 않는다 (AGENTS.md의 '회사 자료')
 _data/
+private/
+docs/ref/
 *.csv
 *.xlsx
 *.xls
@@ -45,3 +47,9 @@ _data/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 실제 고객 자료 (GitHub 금지)
+/private/
+
+# 기관코드 원본(약 95MB): GitHub에 올리지 않고 줄인 파일(org_agency-names_*.csv)만 올린다
+/docs/ref/org/org_agency-codes_*.txt

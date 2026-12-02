@@ -1,0 +1,209 @@
+// 해외 9곳 어댑터가 같이 쓰는 것: 문서 모양, 사이트 목록, 예의 바른 요청 도구(간격·동시 요청 수·다시 시도·요청 상한).
+// 모든 사이트가 인증키 없이 공개 주소만 쓴다. User-Agent 는 우리 이름·메일 없는 일반 이름.
+// robots.txt·사이트 규칙은 2026-12-02 확인(regulation.md "해외 규제" 참고).
+
+export const OVERSEAS_USER_AGENT = "regulation-monitor/1.0";
+
+export type OverseasSource =
+  | "cn-gov"
+  | "cn-mem"
+  | "vn-vanban"
+  | "jp-egov"
+  | "au-frl"
+  | "us-fr"
+  | "uk-leg"
+  | "at-ris"
+  | "se-riksdag";
+
+export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv";
+
+/** 사이트 하나의 고정 정보. 간격·상한은 사이트 규칙(robots Crawl-delay, 이용 안내)에 맞췄다. */
+export type SiteInfo = {
+  source: OverseasSource;
+  country: string; // 나라 코드
+  countryKo: string; // 화면 이름
+  siteKo: string; // 출처 이름(화면·실행 기록)
+  lang: OverseasLang; // 검색·제목 맞추기에 쓰는 품목 이름 언어
+  kind: "list" | "search"; // list: 최근 목록을 받아 제목에서 품목 이름 찾기 / search: 품목마다 사이트 검색
+  gapMs: number; // 요청 사이 간격
+  concurrency: number; // 동시 요청 수
+  maxRequests: number; // 한 번 실행의 요청 수 상한(다시 시도 포함)
+  home: string; // 사이트 주소
+};
+
+export const SITES: readonly SiteInfo[] = [
+  { source: "cn-gov", country: "CN", countryKo: "중국", siteKo: "중국 국무원", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 3, home: "https://www.gov.cn/zhengce/zuixin/" },
+  { source: "cn-mem", country: "CN", countryKo: "중국", siteKo: "중국 응급관리부", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 9, home: "https://www.mem.gov.cn/gk/tzgg/" },
+  { source: "vn-vanban", country: "VN", countryKo: "베트남", siteKo: "베트남 정부 법령문서", lang: "vi", kind: "search", gapMs: 1000, concurrency: 2, maxRequests: 100, home: "https://vanban.chinhphu.vn/" },
+  { source: "jp-egov", country: "JP", countryKo: "일본", siteKo: "일본 e-Gov 법령검색", lang: "ja", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://laws.e-gov.go.jp/" },
+  // 호주: robots.txt Crawl-delay 10
+  { source: "au-frl", country: "AU", countryKo: "호주", siteKo: "호주 연방법령등록부", lang: "en", kind: "list", gapMs: 10000, concurrency: 1, maxRequests: 3, home: "https://www.legislation.gov.au/" },
+  { source: "us-fr", country: "US", countryKo: "미국", siteKo: "미국 연방관보", lang: "en", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://www.federalregister.gov/" },
+  // 영국: robots.txt Crawl-delay 5
+  { source: "uk-leg", country: "GB", countryKo: "영국", siteKo: "영국 법령(legislation.gov.uk)", lang: "en", kind: "search", gapMs: 5000, concurrency: 1, maxRequests: 100, home: "https://www.legislation.gov.uk/" },
+  // 오스트리아: OGD 안내 "최대 초당 0.5회(요청 사이 2초), 병렬 연결 없음"
+  { source: "at-ris", country: "AT", countryKo: "오스트리아", siteKo: "오스트리아 연방법령정보시스템", lang: "de", kind: "search", gapMs: 2000, concurrency: 1, maxRequests: 100, home: "https://data.bka.gv.at/ris/api/v2.6/" },
+  { source: "se-riksdag", country: "SE", countryKo: "스웨덴", siteKo: "스웨덴 의회 공개데이터", lang: "sv", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://data.riksdagen.se/" },
+];
+
+export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(
+  SITES.map((s) => [s.source, s]),
+) as Record<OverseasSource, SiteInfo>;
+
+/** 사이트에서 찾은 문서 하나(원문 그대로, 요약·번역 없음). */
+export type OverseasDoc = {
+  docKey: string; // 사이트 안 문서 번호(없으면 원문 주소)
+  title: string; // 원문 제목
+  docType: string; // 사이트가 준 종류(없으면 빈 글자)
+  issuer: string; // 사이트가 준 발행 기관(없으면 빈 글자)
+  publishedOn: string | null; // YYYY-MM-DD
+  url: string; // 원문 링크
+};
+
+/** 검색형 사이트에 넘기는 한 품목의 검색 조건. */
+export type SearchQuery = {
+  terms: string[]; // 그 언어 품목 이름(영어는 Wikidata 이름 + 한국환경공단 영문명)
+  cas: string; // CAS 번호(미국·영국만 씀)
+  hs6: string; // HS 6자리(미국만 씀, "2905.45" 모양으로)
+};
+
+/** 한 번 실행 동안 사이트 하나의 요청을 맡는다: 간격, 동시 요청 수, 다시 시도 2번(간격 늘려서), 요청 상한. */
+export class PoliteClient {
+  calls = 0;
+  retries = 0;
+  readonly startedAt = Date.now();
+  private nextAt = 0;
+  private active = 0;
+  private waiting: (() => void)[] = [];
+
+  readonly site: SiteInfo;
+
+  // 실행 파일(node 타입 지우기)이 읽을 수 있게 매개변수 속성(constructor(readonly site)) 대신 따로 적는다.
+  constructor(site: SiteInfo) {
+    this.site = site;
+  }
+
+  get capReached(): boolean {
+    return this.calls >= this.site.maxRequests;
+  }
+
+  private async slot(): Promise<void> {
+    while (this.active >= this.site.concurrency) await new Promise<void>((r) => this.waiting.push(r));
+    this.active += 1;
+    // 간격: 사이트 전체에서 요청 시작 사이를 gapMs 이상 둔다(동시 요청이 2개여도 시작은 띄운다).
+    const now = Date.now();
+    const wait = Math.max(0, this.nextAt - now);
+    this.nextAt = Math.max(now, this.nextAt) + this.site.gapMs;
+    if (wait > 0) await sleep(wait);
+  }
+
+  private release(): void {
+    this.active -= 1;
+    this.waiting.shift()?.();
+  }
+
+  /**
+   * 요청 하나. 네트워크 오류·429·5xx 는 2번까지 다시 시도(간격을 2배, 4배로, Retry-After 가 있으면 그만큼).
+   * acceptStatus: 오류가 아니라 정상 응답으로 돌려줄 상태 번호(예: 일본 e-Gov 의 "0건" 404).
+   */
+  async fetch(url: string, init: RequestInit = {}, acceptStatus: number[] = []): Promise<Response> {
+    let lastError = "";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (this.capReached) throw new Error(`요청 상한 ${this.site.maxRequests}번에 닿음`);
+      await this.slot();
+      this.calls += 1;
+      if (attempt > 0) this.retries += 1;
+      let res: Response | null = null;
+      try {
+        res = await fetch(url, {
+          ...init,
+          headers: { "User-Agent": OVERSEAS_USER_AGENT, ...(init.headers ?? {}) },
+          signal: AbortSignal.timeout(60_000),
+        });
+      } catch (e) {
+        lastError = e instanceof Error ? e.message : String(e);
+      } finally {
+        this.release();
+      }
+      if (res && (res.ok || acceptStatus.includes(res.status))) return res;
+      if (res && res.status !== 429 && res.status < 500) throw new Error(`HTTP ${res.status}`);
+      if (res) lastError = `HTTP ${res.status}`;
+      const retryAfter = Number(res?.headers.get("retry-after") ?? "");
+      const backoff = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : this.site.gapMs * 2 ** (attempt + 1);
+      if (attempt < 2) await sleep(backoff);
+    }
+    throw new Error(`3번 시도 모두 실패: ${lastError}`);
+  }
+
+  seconds(): number {
+    return Math.round((Date.now() - this.startedAt) / 100) / 10;
+  }
+}
+
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** HTML 글자 참조 몇 가지를 원래 글자로(패키지 없이). */
+export function decodeHtml(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
+/** 태그를 빼고 공백을 하나로. */
+export function plainText(html: string): string {
+  return decodeHtml(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+}
+
+/** 오늘(서울)에서 days 날 전 YYYY-MM-DD */
+export function seoulDaysAgo(days: number, now = new Date()): string {
+  const d = new Date(now.getTime() - days * 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+/** 사이트 어댑터 하나의 모양. list 사이트는 listRecent, search 사이트는 search 를 쓴다. */
+export interface OverseasSiteAdapter {
+  readonly source: OverseasSource;
+  readonly mode: "sample" | "real";
+  /** 목록형: 최근 목록(제목에서 품목 이름 찾기는 overseas-check.ts 가 한다) */
+  listRecent?(client: PoliteClient): Promise<OverseasDoc[]>;
+  /** 검색형: 한 품목의 검색 결과(최대 5건, 최근 것부터) */
+  search?(client: PoliteClient, q: SearchQuery): Promise<OverseasDoc[]>;
+}
+
+/** 검색형 사이트의 품목당 건수 */
+export const PER_ITEM_LIMIT = 5;
+
+/**
+ * 샘플 구현(사이트에 요청하지 않음). 화면·실행 시험용으로 "(샘플)" 문서를 돌려준다.
+ * 목록형은 품목 이름이 든 제목 하나, 검색형은 첫 검색어가 든 제목 하나. 주소는 사이트 첫 화면.
+ */
+export function createSampleSiteAdapter(source: OverseasSource): OverseasSiteAdapter {
+  const site = SITE_BY_SOURCE[source];
+  const doc = (n: string, title: string): OverseasDoc => ({
+    docKey: `sample-${source}-${n}`,
+    title,
+    docType: "(샘플)",
+    issuer: "",
+    publishedOn: "2026-11-30",
+    url: site.home,
+  });
+  if (site.kind === "list") {
+    const sampleTitle: Record<string, string> = {
+      "cn-gov": "(샘플) 关于甘油的通知",
+      "cn-mem": "(샘플) 关于尿素的通知",
+      "au-frl": "(샘플) Glycerol Notice 2026",
+    };
+    return { source, mode: "sample", listRecent: async () => [doc("1", sampleTitle[source] ?? "(샘플)")] };
+  }
+  return {
+    source,
+    mode: "sample",
+    search: async (_client, q) => (q.terms[0] ? [doc(q.terms[0], `(샘플) ${q.terms[0]}`)] : []),
+  };
+}

@@ -82,7 +82,7 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
               <th className="py-2 pr-3 font-semibold">품목</th>
               <th className="py-2 pr-3 font-semibold">사용 · 편집</th>
               <th className="py-2 pr-3 font-semibold">해외 검색어 (영어)</th>
-              <th className="py-2 pr-3 font-semibold">국내 검색어 (네이버)</th>
+              <th className="py-2 pr-3 font-semibold">국내 검색어</th>
               <th className="py-2 pr-3 font-semibold">국내 제외어</th>
             </tr>
           </thead>
@@ -180,8 +180,8 @@ function ProductRow(props: {
                 onRemove={(v) => props.onRemove("extraEnTerms", v)}
               />
               <TermEditor
-                label="국내 검색어 (네이버)"
-                hint="네이버에서 찾을 말. 제목에 이 말이 있는 기사를 모은다"
+                label="국내 검색어"
+                hint="국내 기사에서 찾을 말. 제목에 이 말이 있는 기사를 모은다"
                 base={base.extraKoQueries}
                 extra={extra.extraKoQueries}
                 pending={pending}
@@ -296,7 +296,7 @@ export function ExcludeWordsEditor({ extras }: { extras: ExtraExcludeWord[] }) {
       <div className="grid gap-3 md:grid-cols-2">
         <ExcludeBox
           title="국내 기사 공통 제외어"
-          hint="네이버 기사 제목에 이 말이 있으면 모든 분류·품목에서 뺀다"
+          hint="국내 기사 제목에 이 말이 있으면 모든 분류·품목에서 뺀다"
           base={DOMESTIC_COMMON_EXCLUDE}
           extras={extras.filter((w) => w.scope === "domestic")}
           pending={pending}

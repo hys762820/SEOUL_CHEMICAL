@@ -1,17 +1,217 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { EmptyPage } from "@/app/(app)/page-frame";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { alertsOffItemNos, hsCodeIssues, loadItemSettings } from "./_lib/item-settings";
+import { seoulDate } from "./_lib/alert";
+import {
+  PAGE_SIZE,
+  loadChangesPage,
+  loadItemDetails,
+  loadLastFinishedAt,
+  loadLastRun,
+  loadLawView,
+  loadRecentItemChangeCounts,
+  loadRecipients,
+  loadSummary,
+  periodRange,
+} from "./_lib/screen-data";
+import type { ListItem } from "./_lib/item-list";
+import { alertingStreaks, loadRecentRuns } from "./_lib/failure-streak";
+import type { FailureStreak, RunRecord } from "./_lib/failure-streak";
+import { FailurePopup } from "./_components/failure-popup";
+import type { PopupFailure } from "./_components/failure-popup";
+import { ChangesTab } from "./_components/changes-tab";
+import { ItemsTab } from "./_components/items-tab";
+import { LawsTab } from "./_components/laws-tab";
+import { OverseasTab } from "./_components/overseas-tab";
+import { loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { buildBanners, NoticeBanners } from "./_components/notice-banners";
+import { RecipientsTab } from "./_components/recipients-tab";
+import { SummaryCards } from "./_components/summary-cards";
+import { Tabs } from "./_components/tabs";
+import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
+import { loadItemList } from "./_lib/item-list";
+import { ITEM_USES } from "./_lib/custom-items";
+import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 
-// 빈 화면. 기능을 만들 때 Screen 안을 실제 화면으로 바꾼다.
-export default function RegulationPage() {
+// 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
+// 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
+// 바뀐 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
+// 제목 줄 오른쪽에 "국내 마지막 확인 12/01 07:30"(진한 색, 국내 규제 매일 실행 기록 중 가장 최근에 끝난 시각, 성공·실패 말 없음. 기록 없으면 안 그림).
+// 조회 실패는 평소에 보이지 않고, 3일 연속 실패만 오른쪽 아래 팝업(failure-popup.tsx, failure-streak.ts).
+// searchParams와 로그인 확인은 요청마다 달라지므로 Suspense 안에서 읽는다(Cache Components).
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default function RegulationPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense>
-      <Screen />
+    <Suspense
+      fallback={
+        <>
+          <PageHead title="규제" />
+          <Panel>
+            <p className="py-10 text-center text-ink">불러오는 중</p>
+          </Panel>
+        </>
+      }
+    >
+      <Screen searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Screen() {
+async function Screen({ searchParams }: { searchParams: SearchParams }) {
   await requireAllowedUser();
-  return <EmptyPage title="규제" />;
+  const sp = await searchParams;
+  const view = parseView(sp);
+  const db = createSupabaseAdminClient();
+
+  const today = seoulDate(new Date());
+  // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
+  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt] = await Promise.all([
+    loadLastRun(db),
+    loadItemSettings(db),
+    loadItemList(db),
+    loadUnwatchedLaws(db),
+    loadRecentRuns(db),
+    loadLawItems(db), // 목록의 관련 품목과 카드의 해당 품목 태그가 같이 쓴다
+    loadLastFinishedAt(db),
+  ]);
+  const checkedText = lastFinishedAt ? shortDateTime(lastFinishedAt) : null;
+  // ?item=: 지금 품목 목록에 없는 번호는 무시한다(item = 남은 것 중 첫 번호, 품목 탭은 이것 하나를 고른 것으로 본다).
+  const known = new Set(items.map((it) => it.no));
+  view.itemList = view.itemList.filter((no) => known.has(no));
+  view.item = view.itemList[0] ?? null;
+  const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
+  const alertsOff = alertsOffItemNos(settings);
+  const hsIssues = hsCodeIssues(settings, items);
+  const listView = view.tab === "changes";
+  const [summary, overseasSummary, changesPage] = await Promise.all([
+    loadSummary(db, alertsOff, today, lawItems),
+    loadOverseasSummary(db, today),
+    listView
+      ? loadChangesPage(db, {
+          query: {
+            kind: view.kind,
+            type: view.type,
+            applies: view.applies ? APPLIES_CODES[view.applies] : null,
+            sort: view.sort,
+            items: view.itemList,
+            itemLawNames: [...new Set(view.itemList.flatMap((no) => lawNamesForItem(lawItems, no)))],
+          },
+          range: periodRange(view, today),
+          page: view.page,
+        })
+      : null,
+  ]);
+  const banners = buildBanners({
+    hsIssueCount: hsIssues.length,
+    newHsFileModified: lastRun?.newHsFileModified ?? null,
+    now: new Date(),
+    // "코드(번호. 품명)"에서 번호를 읽어 추가 품목인지 본다(안내 문구가 다르다).
+    hsApiMissing: (lastRun?.hsApiMissing ?? []).map((text) => {
+      const no = Number(text.match(/\((\d+)\./)?.[1]);
+      return { text, custom: items.find((it) => it.no === no)?.custom === true };
+    }),
+    unwatchedLaws,
+  });
+
+  return (
+    <>
+      {/* 제목 줄(공용 PageHead와 같은 모양) + 오른쪽 작은 글씨 마지막 확인 */}
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
+        {/* 국내 매일 확인(regulation-customs·chem·law·hs)이 끝난 시각. 해외 확인 시각은 해외 규제 탭 안에 따로 */}
+        {checkedText && <p className="text-[13px] font-medium text-ink tabular-nums">국내 마지막 확인 {checkedText}</p>}
+      </div>
+      <NoticeBanners banners={banners} />
+      <SummaryCards summary={summary} overseas={overseasSummary} view={view} />
+      <Tabs view={view} />
+      {view.tab === "changes" && (
+        <ChangesTab
+          data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: PAGE_SIZE }}
+          view={view}
+          alertsOff={alertsOff}
+          today={today}
+          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+          lawItems={lawItems}
+          checkedText={checkedText}
+        />
+      )}
+      {view.tab === "items" && (
+        <ItemsTab
+          details={await loadItemDetails(
+            db,
+            view.q,
+            settings,
+            view.hsIssues ? new Set(hsIssues.map((i) => i.itemNo)) : undefined,
+            items,
+          )}
+          view={view}
+          uses={ITEM_USES}
+          recentCounts={await loadRecentItemChangeCounts(
+            db,
+            today,
+            lawItems,
+            items.map((it) => it.no),
+          )}
+        />
+      )}
+      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} />}
+      {view.tab === "overseas" && (
+        <OverseasTab
+          data={await loadOverseasPage(db, {
+            countries: view.countries,
+            docKind: view.docKind,
+            sort: view.overseasSort,
+            items: view.itemList,
+            period: view.period,
+            from: view.from,
+            to: view.to,
+            page: view.page,
+            today,
+          })}
+          view={view}
+          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+          today={today}
+        />
+      )}
+      {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
+      <FailurePopup failures={popupFailures(streaks, items)} today={today} />
+      <footer className="mt-6 space-y-0.5 text-[11.5px] text-ink">
+        <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
+        <p>이 화면의 정보는 참고용이며 법적 효력이 없습니다. 최종 확인은 관보와 담당 기관에서 하세요.</p>
+      </footer>
+    </>
+  );
+}
+
+/**
+ * 팝업에 보일 연속 실패: 출처 이름, 품목(있으면), 연속 날 수, 처음 실패한 날. 품목 열쇠(HS 10자리, CAS)를 지금 품목 목록에서 찾아
+ * "번호. 품명"으로 바꾼다(법령은 법령 이름, 못 찾으면 열쇠 그대로). 오류 원문·주소·키는 넘기지 않는다.
+ */
+function popupFailures(streaks: FailureStreak[], items: ListItem[]): PopupFailure[] {
+  return streaks.map((st) => {
+    const hit = st.key ? items.find((it) => it.cas === st.key || it.hsk10.some((h) => h.code === st.key)) : undefined;
+    return { label: st.label, item: hit ? `${hit.no}. ${hit.nameKo}` : st.key, days: st.days, firstDay: st.firstDay };
+  });
+}
+
+/**
+ * 화면 시험용: 개발 서버(next dev)에서 주소에 ?demo=failures 를 붙이면 오늘까지 3일 동안 실패 2곳(세관장확인 1번 품목, MSDS 3번 품목)이
+ * 이어진 것처럼 실행 기록을 메모리 안에서만 더한다(DB 쓰기 없음). 운영(production)에서는 무시한다.
+ */
+function withDemoFailures(runs: RunRecord[], on: boolean, today: string): RunRecord[] {
+  if (process.env.NODE_ENV !== "development" || !on) return runs;
+  const demo: RunRecord[] = [];
+  for (let back = 0; back < 3; back++) {
+    const d = new Date(`${today}T23:59:00+09:00`);
+    d.setUTCDate(d.getUTCDate() - back);
+    const startedAt = d.toISOString(); // 그날 마지막 기록이 되게 23:59
+    demo.push({ source: "regulation-customs", startedAt, success: false, error: "2827200000: 시험" });
+    demo.push({ source: "regulation-chem", startedAt, success: false, error: "B 7647-14-5: 시험" });
+  }
+  return [...runs, ...demo];
 }
