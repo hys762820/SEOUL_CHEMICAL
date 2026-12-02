@@ -13,6 +13,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 강설 예보 안내 팩스(P1)와 입찰·시장 동향 보고(P2)를 한 앱으로 만드는 프로토타입. 이관 후에는 개발자가 없는 회사가 운영한다. 스택: `docs/tech-stack.md`
 
 - **공개 저장소**: 실제 고객명, 팩스번호, 견적 금액, 회사 내부 자료를 코드, 샘플, 테스트, 커밋 메시지에 넣지 않는다. 샘플은 가명(A-1, A-2)과 가짜 번호로 만든다.
+- **회사 자료**: 회사가 준 자료는 일부가 가려져 있어도 실제 자료로 본다. 테스트할 때는 Supabase DB에 넣고, 원본 파일은 자기 분야의 `_data/`(git 제외)에만 둔다. 화면과 로직 코드는 `_data/`를 직접 읽지 않는다. 회사 자료를 넣은 표에는 시드 파일을 두지 않는다. 받은 내용이 회사 자료인지 분명하지 않으면 저장하거나 커밋하기 전에 먼저 묻는다.
 - **발송**: 담당자가 승인한 건만 보낸다. 기본은 모의 발송이고 화면에 '모의 발송'이라고 표시한다. 실제 발송은 `REAL_SEND_ENABLED`가 `true`일 때만 하고, API 키가 있어도 이 값이 없으면 모의 발송이다.
 - **환경 변수**: Supabase는 `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`만 쓴다. `ANON_KEY`, `SERVICE_ROLE_KEY`는 대체값으로도 쓰지 않는다. `SUPABASE_DB_URL`은 `npm run db:apply` 전용이고 앱 코드에서 쓰지 않는다.
 - **DB**: 서버 코드에서 secret 키로 읽고 쓴다. 모든 표에 RLS를 켜고 정책은 만들지 않는다. 새 표에는 `service_role`에게만 권한을 준다(`grant select, insert, update, delete`). `anon`, `authenticated`에게 읽기를 여는 정책을 만들거나 권하지 않는다.
@@ -36,6 +37,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   | `_components/` | 이 분야만 쓰는 화면 조각 |
   | `_lib/` | 로직 |
   | `_adapters/<서비스>/` | 외부 서비스 연결 |
+  | `_data/` | 회사가 준 원본 파일. git에 올라가지 않는다 |
   | `<분야>.md` (예: `weather.md`) | 담당, 화면 목록, 폴더 안내 |
 
   이름이 `_`로 시작하는 폴더는 주소가 되지 않는다. 필요한 폴더는 처음 파일을 만들 때 함께 만든다. 작업 전에 `<분야>.md`를 읽고, 화면이나 외부 서비스가 바뀌면 고친다.

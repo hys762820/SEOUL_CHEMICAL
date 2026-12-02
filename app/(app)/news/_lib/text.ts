@@ -1,0 +1,181 @@
+// 이 파일은 뉴스 글자 다듬기 역할을 한다.
+// 기사 제목에 섞여 오는 <b> 같은 태그와 &quot; &middot; 같은 HTML 기호를 보통 글자로 바꾸고,
+// 날짜를 서울 시간으로 보기 좋게 바꾼다. 세 출처(네이버, NewsData, KOTRA)가 함께 쓴다.
+
+// 이름이 있는 HTML 기호와 그에 해당하는 글자
+const NAMED_ENTITIES: Record<string, string> = {
+  quot: '"',
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  apos: "'",
+  nbsp: " ",
+  middot: "·",
+  hellip: "…",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  ndash: "–",
+  mdash: "—",
+  bull: "•",
+  times: "×",
+  rarr: "→",
+  larr: "←",
+};
+
+/** &quot; &middot; &#39; &#x27; 같은 HTML 기호를 글자로 바꾼다. 모르는 기호는 그대로 둔다. */
+export function decodeHtmlEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, code: string) => {
+    if (code[0] === "#") {
+      const n = code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+    }
+    return NAMED_ENTITIES[code.toLowerCase()] ?? whole;
+  });
+}
+
+/** <b>, </b> 같은 태그를 지우고 HTML 기호를 글자로 바꾼 뒤, 겹친 빈칸을 하나로 줄인다. */
+export function cleanTitle(text: string): string {
+  const noTags = text.replace(/<[^>]*>/g, "");
+  return decodeHtmlEntities(noTags).replace(/\s+/g, " ").trim();
+}
+
+/** 같은 제목인지 비교하려고 빈칸, 문장부호, 대소문자 차이를 없앤 비교용 글자를 만든다. */
+export function titleKey(title: string): string {
+  return title.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+}
+
+/** 날짜(ISO 문자열)를 서울 시간 "2026-11-30 14:05" 모양으로 바꾼다. 읽을 수 없으면 빈칸. */
+export function formatSeoulDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`;
+}
+
+/** 날짜(ISO 문자열)를 서울 날짜 "2026-11-30" 모양으로 바꾼다. */
+export function formatSeoulDate(iso: string): string {
+  return formatSeoulDateTime(iso).slice(0, 10);
+}
+
+/** 오늘로부터 n일 전의 서울 날짜를 "YYYYMMDD" 모양으로 만든다. KOTRA 날짜 검색에 쓴다. */
+export function seoulYmdDaysAgo(daysAgo: number, now: Date = new Date()): string {
+  const d = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
+  return formatSeoulDate(d.toISOString()).replaceAll("-", "");
+}
+
+// ───────── 비슷한 기사 합치기 ─────────
+
+/** 영어 비교에서 빼는 흔한 낱말 (어느 기사에나 나와 비슷함을 부풀린다) */
+const ENGLISH_STOPWORDS = new Set([
+  "the", "and", "for", "with", "from", "that", "this", "are", "was", "were", "has", "have", "had", "its", "into",
+  "over", "after", "amid", "about", "will", "would", "can", "could", "said", "says", "new", "also", "than", "more",
+  "been", "their", "they", "which", "while", "but", "not", "all", "our", "you", "his", "her", "per", "out", "now",
+]);
+
+/**
+ * 비슷한 글인지 비교할 조각을 모은다.
+ *   - 한글이 있으면: 두 글자씩 자른 조각 (한국어는 띄어쓰기·조사가 달라도 잘 맞는다)
+ *   - 한글이 없으면(영어 등): 낱말 (3글자 이상, 흔한 낱말 제외)
+ * 영어를 두 글자씩 자르면 "th", "er", "in" 같은 조각이 어느 글에나 있어, 서로 다른 기사가
+ * 같은 기사로 합쳐져 사라지는 문제가 있었다 (2026-12-01 비료 기사 10건 중 9건이 사라짐).
+ */
+function bigrams(text: string): Set<string> {
+  if (!/[가-힣]/.test(text)) {
+    const words = text
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length >= 3 && !ENGLISH_STOPWORDS.has(w));
+    return new Set(words);
+  }
+  const key = titleKey(text);
+  const set = new Set<string>();
+  for (let i = 0; i < key.length - 1; i++) set.add(key.slice(i, i + 2));
+  return set;
+}
+
+/** 두 글이 얼마나 겹치는지 (0~1). 짧은 쪽 기준으로 겹친 비율을 잰다. */
+function overlap(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let common = 0;
+  for (const x of a) if (b.has(x)) common++;
+  return common / Math.min(a.size, b.size);
+}
+
+/** 제목이 이 비율 이상 겹치면 같은 기사로 본다. */
+const TITLE_SIMILAR = 0.6;
+/** 요약이 이 비율 이상 겹치면 같은 기사로 본다. (같은 보도자료를 제목만 바꿔 실은 경우) */
+const SUMMARY_SIMILAR = 0.6;
+/** 요약이 이보다 짧으면 요약 비교는 하지 않는다. */
+const SUMMARY_MIN_LENGTH = 40;
+/** 제목과 요약이 둘 다 어느 정도(제목 40%, 요약 45%) 겹쳐도 같은 기사로 본다. (언론사마다 조금씩 고쳐 쓴 경우) */
+const BOTH_TITLE = 0.4;
+const BOTH_SUMMARY = 0.45;
+
+/**
+ * 같은 기사, 또는 거의 같은 기사는 처음 나온 것 하나만 남긴다. 순서는 그대로 둔다.
+ *   - 제목이 같거나 60% 이상 겹치면 같은 기사
+ *     예: "어기구 의원, 화학물질관리법 개정안 대표발의" / "어기구 의원, '화학물질관리법 일부개정법률안' 대표 발의"
+ *   - 요약(summary)이 있으면, 요약이 60% 이상 겹쳐도 같은 기사 (여러 언론사가 같은 보도자료를 제목만 바꿔 실은 경우)
+ *   - 제목 40% 이상 + 요약 45% 이상 겹쳐도 같은 기사 (같은 보도자료를 언론사마다 조금씩 고쳐 쓴 경우)
+ */
+/**
+ * dedupeSimilar 와 같은 기준으로, 기사마다 "같은 기사 묶음 번호"를 매긴다. 처음 나온 기사가 묶음의 대표다.
+ * 화면은 데이터가 바뀔 때 한 번만 이걸 계산해 두고, 목록을 거를 때는 묶음 번호만 비교한다.
+ * (목록마다 dedupeSimilar 를 다시 돌리면 기사 수의 제곱만큼 비교해 기사가 쌓일수록 화면이 느려진다)
+ */
+export function similarGroupIds<T extends { title: string; summary?: string }>(items: T[]): number[] {
+  const kept: { t: Set<string>; s?: Set<string>; id: number }[] = [];
+  const byKey = new Map<string, number>();
+  return items.map((it, index) => {
+    const key = titleKey(it.title);
+    if (!key) return index; // 제목이 비면 혼자 한 묶음
+    const sameKey = byKey.get(key);
+    if (sameKey !== undefined) return sameKey;
+    const t = bigrams(it.title);
+    const s = (it.summary ?? "").length >= SUMMARY_MIN_LENGTH ? bigrams(it.summary!) : undefined;
+    const match = kept.find((k) => {
+      const titleOverlap = overlap(t, k.t);
+      if (titleOverlap >= TITLE_SIMILAR) return true;
+      if (!s || !k.s) return false;
+      const summaryOverlap = overlap(s, k.s);
+      return summaryOverlap >= SUMMARY_SIMILAR || (titleOverlap >= BOTH_TITLE && summaryOverlap >= BOTH_SUMMARY);
+    });
+    const id = match ? match.id : index;
+    byKey.set(key, id);
+    if (!match) kept.push({ t, s, id });
+    return id;
+  });
+}
+
+export function dedupeSimilar<T extends { title: string; summary?: string }>(items: T[]): T[] {
+  const kept: { t: Set<string>; s?: Set<string> }[] = [];
+  const seen = new Set<string>();
+  return items.filter((it) => {
+    const key = titleKey(it.title);
+    if (!key || seen.has(key)) return false;
+    const t = bigrams(it.title);
+    const s = (it.summary ?? "").length >= SUMMARY_MIN_LENGTH ? bigrams(it.summary!) : undefined;
+    const duplicate = kept.some((k) => {
+      const titleOverlap = overlap(t, k.t);
+      if (titleOverlap >= TITLE_SIMILAR) return true;
+      if (!s || !k.s) return false;
+      const summaryOverlap = overlap(s, k.s);
+      return summaryOverlap >= SUMMARY_SIMILAR || (titleOverlap >= BOTH_TITLE && summaryOverlap >= BOTH_SUMMARY);
+    });
+    if (duplicate) return false;
+    seen.add(key);
+    kept.push({ t, s });
+    return true;
+  });
+}
