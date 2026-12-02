@@ -1,0 +1,202 @@
+// 해외 규제 검색에 쓰는 품목 외국어 이름 (품목 번호 → 언어별 이름과 근거).
+// items.ts 는 고치지 않고 이 파일에 따로 둔다. 이름은 지어내지 않는다.
+// 근거: Wikidata(라이선스 CC0)에서 CAS 번호(속성 P231)로 찾은 항목 하나의 이름표(label).
+//   2026-12-02 한 번만 조회(api.php: haswbstatement:P231=<CAS> 검색 28번 + wbgetentities 1번(Q번호 30개를 | 로 묶음) = 29번, 44.1초).
+//   Wikimedia 규칙: User-Agent "regulation-monitor/1.0 (<팀 저장소 주소>)", 모든 요청에 maxlag=5, 한 번에 하나씩 1초 간격,
+//   maxlag·429 오류면 Retry-After 만큼 기다렸다 다시. 실행 때 자동으로 찾지 않는다.
+//   - 같은 CAS에 Wikidata 항목이 여러 개면 모든 언어를 비운다(26. CMC, 27. 포도당).
+//   - 그 언어 이름표가 없으면 빈 글자. 빈 글자인 언어의 사이트에서는 그 품목을 건너뛴다.
+//   - 중국어는 간체(zh-hans) → zh-cn → zh 순으로 있는 것.
+//   - 영어는 한국환경공단 화학물질 정보 API 영문명(sbstnNmEng)과 맞춰 본 결과를 enCheck 에 적는다(이름은 Wikidata 그대로).
+//     다른 6종(4·11·23·24·25·28)은 환경공단 영문명도 enAlt 에 넣어 함께 검색한다(2026-12-02 결정).
+//   - 2. 요소 중국어는 Wikidata 별칭 '尿素'(이름표 '脲'은 쓰지 않음, 2026-12-02 결정).
+// 추가 품목(regulation_custom_items)은 여기에 없으면 해외 검색에서 건너뛴다. 나중에 사람이 근거와 함께 이 파일에 더한다.
+
+export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv";
+
+export type OverseasNames = {
+  en: string;
+  zh: string;
+  ja: string;
+  vi: string;
+  de: string;
+  sv: string;
+  source: string; // 근거 (Wikidata Q번호, 조회일)
+  enCheck: string; // 한국환경공단 영문명과 맞춰 본 결과
+  enAlt?: readonly string[]; // 영어 이름이 다를 때 함께 검색하는 한국환경공단 영문명(; 로 나뉜 것은 하나씩)
+  enAltSource?: string; // enAlt 근거
+};
+
+export const OVERSEAS_NAMES_CHECKED_ON = "2026-12-02";
+
+/**
+ * 사이트별로 품목 이름을 검색에 쓰지 않는 품목(그 사이트에서는 CAS·HS만으로 찾는다).
+ * 미국 2. 요소·3. 제설용소금: 이름("urea", "sodium chloride")이 요소수 배기가스·주사제 같은 다른 맥락 문서에 걸려 뺀다(2026-12-02 담당자 결정).
+ */
+export const NAME_SEARCH_OFF: Readonly<Partial<Record<string, readonly number[]>>> = {
+  "us-fr": [2, 3],
+};
+
+export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
+  1: { // 염화칼슘
+    en: "calcium chloride", zh: "氯化钙", ja: "塩化カルシウム", vi: "calci chloride", de: "Calciumchlorid", sv: "kalciumklorid",
+    source: "Wikidata Q208451 (CAS 10043-52-4, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Calcium Chloride\"",
+  },
+  2: { // 요소
+    en: "urea", zh: "尿素", ja: "尿素", vi: "urê", de: "Harnstoff", sv: "urea",
+    source: "Wikidata Q48318 (CAS 57-13-6, 2026-12-02), 중국어는 zh 별칭(aliases) '尿素'(2026-12-02 별칭 1번 조회). 이름표 '脲'은 한 글자라 다른 물질 제목에도 걸려 쓰지 않음",
+    enCheck: "같음: 한국환경공단 \"Urea\"",
+  },
+  3: { // 제설용소금
+    en: "sodium chloride", zh: "氯化钠", ja: "塩化ナトリウム", vi: "natri chloride", de: "Natriumchlorid", sv: "natriumklorid",
+    source: "Wikidata Q2314 (CAS 7647-14-5, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium chloride\"",
+  },
+  4: { // 인산
+    en: "phosphoric acid", zh: "磷酸", ja: "リン酸", vi: "Axit phôtphoric", de: "Phosphorsäure", sv: "fosforsyra",
+    source: "Wikidata Q184782 (CAS 7664-38-2, 2026-12-02)",
+    enCheck: "다름: 한국환경공단 \"Orthophosphoric acid\"",
+    enAlt: ["Orthophosphoric acid"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
+  },
+  5: { // 가성소다
+    en: "sodium hydroxide", zh: "氢氧化钠", ja: "水酸化ナトリウム", vi: "Natri hiđroxit", de: "Natriumhydroxid", sv: "natriumhydroxid",
+    source: "Wikidata Q102769 (CAS 1310-73-2, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium hydroxide\"",
+  },
+  6: { // 염화암모늄
+    en: "ammonium chloride", zh: "氯化铵", ja: "塩化アンモニウム", vi: "Amoni clorua", de: "Ammoniumchlorid", sv: "ammoniumklorid",
+    source: "Wikidata Q188543 (CAS 12125-02-9, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Ammonium chloride\"",
+  },
+  7: { // 황산암모늄
+    en: "ammonium sulfate", zh: "硫酸铵", ja: "硫酸アンモニウム", vi: "Amoni sunfat", de: "Ammoniumsulfat", sv: "Ammoniumsulfat",
+    source: "Wikidata Q191831 (CAS 7783-20-2, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Ammonium sulfate\"",
+  },
+  8: { // 소다회
+    en: "sodium carbonate", zh: "碳酸钠", ja: "炭酸ナトリウム", vi: "natri carbonat", de: "Natriumcarbonat", sv: "natriumkarbonat",
+    source: "Wikidata Q190227 (CAS 497-19-8, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium Carbonate\"",
+  },
+  9: { // 초산칼륨
+    en: "potassium acetate", zh: "乙酸钾", ja: "酢酸カリウム", vi: "Kali axetat", de: "Kaliumacetat", sv: "Kaliumacetat",
+    source: "Wikidata Q409199 (CAS 127-08-2, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Potassium acetate\"",
+  },
+  10: { // 염화마그네슘
+    en: "magnesium chloride", zh: "氯化镁", ja: "塩化マグネシウム", vi: "magie clorua", de: "Magnesiumchlorid", sv: "magnesiumklorid",
+    source: "Wikidata Q265414 (CAS 7786-30-3, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Magnesium chloride\"",
+  },
+  11: { // 중아황산소다
+    en: "Sodium hydrogen sulfite", zh: "亚硫酸氢钠", ja: "亜硫酸水素ナトリウム", vi: "Natri bisunfit", de: "Natriumhydrogensulfit", sv: "Natriumvätesulfit",
+    source: "Wikidata Q407891 (CAS 7631-90-5, 2026-12-02)",
+    enCheck: "다름: 한국환경공단 \"Sodium hydrogensulfite\"",
+    enAlt: ["Sodium hydrogensulfite"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
+  },
+  12: { // 과탄산소다
+    en: "sodium percarbonate", zh: "过碳酸钠", ja: "過炭酸ナトリウム", vi: "Natri percarbonat", de: "Natriumpercarbonat", sv: "Natriumperkarbonat",
+    source: "Wikidata Q420070 (CAS 15630-89-4, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium percarbonate\"",
+  },
+  13: { // STPP
+    en: "sodium tripolyphosphate", zh: "三聚磷酸钠", ja: "", vi: "Natri tripolyphôtphat", de: "Pentanatriumtriphosphat", sv: "Natriumtrifosfat",
+    source: "Wikidata Q29145 (CAS 7758-29-4, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium tripolyphosphate\"",
+  },
+  14: { // 글루콘산소다
+    en: "sodium D-gluconate", zh: "葡萄糖酸钠", ja: "グルコン酸ナトリウム", vi: "", de: "Natriumgluconat", sv: "",
+    source: "Wikidata Q264552 (CAS 527-07-1, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium D-gluconate\"",
+  },
+  15: { // 과망간산칼륨
+    en: "potassium permanganate", zh: "高锰酸钾", ja: "過マンガン酸カリウム", vi: "kali pemanganat", de: "Kaliumpermanganat", sv: "kaliumpermanganat",
+    source: "Wikidata Q190865 (CAS 7722-64-7, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Potassium permanganate\"",
+  },
+  16: { // 과망간산소다
+    en: "sodium permanganate", zh: "高锰酸钠", ja: "過マンガン酸ナトリウム", vi: "Natri pemanganat", de: "Natriumpermanganat", sv: "Natriumpermanganat",
+    source: "Wikidata Q411145 (CAS 10101-50-5, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium permanganate\"",
+  },
+  17: { // 티오황산나트륨
+    en: "sodium thiosulfate", zh: "硫代硫酸钠", ja: "チオ硫酸ナトリウム", vi: "Natri thiosunfat", de: "Natriumthiosulfat", sv: "Natriumtiosulfat",
+    source: "Wikidata Q339866 (CAS 7772-98-7, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium thiosulfate\"",
+  },
+  18: { // 질산칼륨
+    en: "potassium nitrate", zh: "硝酸钾", ja: "硝酸カリウム", vi: "kali nitrat", de: "Kaliumnitrat", sv: "kaliumnitrat",
+    source: "Wikidata Q177836 (CAS 7757-79-1, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Potassium nitrate\"",
+  },
+  19: { // 글리세린
+    en: "glycerol", zh: "甘油", ja: "グリセリン", vi: "glyxêrin", de: "Glycerin", sv: "propantriol",
+    source: "Wikidata Q132501 (CAS 56-81-5, 2026-12-02), 중국어는 zh-cn 이름표",
+    enCheck: "같음: 한국환경공단 \"Glycerol\"",
+  },
+  20: { // 질산칼슘
+    en: "calcium nitrate", zh: "硝酸钙", ja: "硝酸カルシウム", vi: "Canxi nitrat", de: "Calciumnitrat", sv: "kalciumnitrat",
+    source: "Wikidata Q407392 (CAS 10124-37-5, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Calcium nitrate\"",
+  },
+  21: { // 탄산수소나트륨
+    en: "sodium bicarbonate", zh: "碳酸氢钠", ja: "炭酸水素ナトリウム", vi: "natri bicacbonat", de: "Natriumhydrogencarbonat", sv: "natriumvätekarbonat",
+    source: "Wikidata Q179731 (CAS 144-55-8, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Sodium Bicarbonate\"",
+  },
+  22: { // 개미산나트륨
+    en: "sodium formate", zh: "甲酸钠", ja: "ギ酸ナトリウム", vi: "Natri format", de: "Natriumformiat", sv: "Natriumformiat",
+    source: "Wikidata Q409209 (CAS 141-53-7, 2026-12-02)",
+    enCheck: "같음: 한국환경공단 \"Formic acid sodium salt; Sodium formate\"",
+  },
+  23: { // MAP
+    en: "monobasic ammonium phosphate", zh: "磷酸二氢铵", ja: "リン酸二水素アンモニウム", vi: "", de: "Ammoniumdihydrogenphosphat", sv: "",
+    source: "Wikidata Q419087 (CAS 7722-76-1, 2026-12-02)",
+    enCheck: "다름: 한국환경공단 \"Ammonium dihydrogenorthophosphate\"",
+    enAlt: ["Ammonium dihydrogenorthophosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
+  },
+  24: { // DAP
+    en: "dibasic ammonium phosphate", zh: "磷酸氢二铵", ja: "リン酸二アンモニウム", vi: "diamoni photphat", de: "Diammoniumhydrogenphosphat", sv: "",
+    source: "Wikidata Q418889 (CAS 7783-28-0, 2026-12-02)",
+    enCheck: "다름: 한국환경공단 \"Diammonium hydrogenorthophosphate\"",
+    enAlt: ["Diammonium hydrogenorthophosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
+  },
+  25: { // MKP
+    en: "monobasic potassium phosphate", zh: "磷酸二氢钾", ja: "リン酸二水素カリウム", vi: "Kali đihiđrophotphat", de: "Kaliumdihydrogenphosphat", sv: "Kaliumdivätefosfat",
+    source: "Wikidata Q415049 (CAS 7778-77-0, 2026-12-02)",
+    enCheck: "다름: 한국환경공단 \"Phosphoric acid monopotassium salt; Potassium dihydrogen orthophosphate\"",
+    enAlt: ["Phosphoric acid monopotassium salt","Potassium dihydrogen orthophosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
+  },
+  26: { // CMC
+    en: "", zh: "", ja: "", vi: "", de: "", sv: "",
+    source: "비움: Wikidata 항목 2개(Q21012207, Q72515598) (CAS 9004-32-4, 2026-12-02)",
+    enCheck: "한국환경공단 \"Cellulose, carboxymethyl ether, sodium salt\"",
+  },
+  27: { // 포도당
+    en: "", zh: "", ja: "", vi: "", de: "", sv: "",
+    source: "비움: Wikidata 항목 2개(Q37525, Q21036645) (CAS 50-99-7, 2026-12-02)",
+    enCheck: "한국환경공단 \"D-Glucose; dextrose, glucolin, glucose\"",
+  },
+  28: { // HPMC
+    en: "hypromellose", zh: "羟丙甲纤维素", ja: "ヒプロメロース", vi: "", de: "Hydroxypropylmethylcellulose", sv: "hydroxipropylmetylcellulosa",
+    source: "Wikidata Q423846 (CAS 9004-65-3, 2026-12-02)",
+    enCheck: "다름: 한국환경공단 \"Cellulose, 2-hydroxypropyl methyl ester; Hydroxypropyl methyl cellulose\"",
+    enAlt: ["Cellulose, 2-hydroxypropyl methyl ester","Hydroxypropyl methyl cellulose"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
+  },
+};
+
+/** 품목 번호의 그 언어 이름. 없거나 빈 글자면 null(그 사이트에서 건너뜀). */
+export function overseasName(itemNo: number, lang: OverseasLang): string | null {
+  const n = OVERSEAS_NAMES[itemNo]?.[lang]?.trim();
+  return n ? n : null;
+}
+
+/** 품목 번호의 그 언어 검색어 전부(영어는 Wikidata 이름 + 한국환경공단 영문명). 겹친 것은 뺀다(대소문자 무시). */
+export function overseasTerms(itemNo: number, lang: OverseasLang): string[] {
+  const row = OVERSEAS_NAMES[itemNo];
+  if (!row) return [];
+  const list = [row[lang], ...(lang === "en" ? (row.enAlt ?? []) : [])].map((t) => t.trim()).filter(Boolean);
+  const seen = new Set<string>();
+  return list.filter((t) => (seen.has(t.toLowerCase()) ? false : (seen.add(t.toLowerCase()), true)));
+}

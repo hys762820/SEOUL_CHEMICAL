@@ -1,0 +1,774 @@
+// 규제 변경 확인 실행: 새로 조회 → DB와 비교·저장 → (선택) 알림 메일 → collection_runs 기록.
+// 실행 파일(run-regulation-check.mjs)과 매일 예약 실행 경로(PR에 요청할 /api/cron/regulation-check)가
+// 이 함수 하나를 같이 쓴다.
+//
+// - dryRun: 비교만 하고 DB에 아무것도 쓰지 않는다(collection_runs도 쓰지 않는다).
+// - simulate: dryRun과 같이만 쓴다. 메모리 안에서 줄 하나를 빼고, 하나의 값을 바꾸고, 가짜 줄 하나를 더한다.
+// - notify: 바뀐 내역이 있으면 알림 메일을 보낸다(지금은 모의 발송만 있다).
+// - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
+// 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
+
+import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements";
+import { collectRetries } from "../_adapters/data-go-kr/common";
+import type { RetryEvent } from "../_adapters/data-go-kr/common";
+import { getEmailAdapter } from "../_adapters/email";
+import { getKecoChemicalsAdapter } from "../_adapters/keco-chemicals";
+import { getKoshaMsdsAdapter } from "../_adapters/kosha-msds";
+import { getNfaHazmatAdapter } from "../_adapters/nfa-hazmat";
+import { recordCollectionRun } from "@/lib/shared/collection-runs";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { buildRegulationAlert, getAlertRecipients, seoulDate } from "./alert";
+import { getAlertRecipientEmails } from "./recipients";
+import type { AlertFailure } from "./alert";
+import { buildChemBaseline } from "./chem-baseline";
+import type { ChemBaseline } from "./chem-baseline";
+import { buildCustomsBaseline } from "./customs-baseline";
+import type { CustomsBaseline } from "./customs-baseline";
+import { getCatalogAdapter, HS_CODE_DATASET_ID } from "../_adapters/data-go-kr-catalog";
+import { HS_LIST, isNewer } from "./hs-codes";
+import { alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
+import type { ItemSetting } from "./item-settings";
+import { baseItemList, loadItemList } from "./item-list";
+import type { ListItem } from "./item-list";
+import { checkHsCodesWithUnipass, hsGoneAdvice } from "./hs-check";
+import * as check from "./regulation-check";
+import type { Change, ChangeSource, CheckPlan, Fact, TableName } from "./regulation-check";
+import { getLawAdapter } from "../_adapters/law-go-kr";
+import { applyLawPlan, fetchLawVersions, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
+import type { DbLawRow } from "./law-check";
+import { LAW_WATCH } from "./law-watch";
+import { loadLawItems } from "./law-items";
+import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
+import type { RunRecord } from "./failure-streak";
+
+export type RunOptions = {
+  dryRun?: boolean;
+  simulate?: boolean;
+  notify?: boolean;
+  /** 시험(dryRun만): HS 목록에서 이 코드를 메모리 안에서만 뺀 것처럼 점검한다. 파일은 바꾸지 않는다. */
+  testHsMissing?: string;
+  /** 시험(dryRun만): 목록을 만든 파일의 수정일을 메모리 안에서만 이 날짜로 본다. */
+  testSourceModified?: string;
+  /** 시험(dryRun만): 법령 비교의 "오늘"(YYYY-MM-DD)을 메모리 안에서만 이 날짜로 본다(시행 예정 판이 시행된 뒤를 흉내). */
+  testToday?: string;
+  log?: (line: string) => void;
+  progress?: (text: string) => void; // 조회 진행 표시 (선택)
+};
+
+export type RunResult = {
+  mode: "real" | "sample";
+  dryRun: boolean;
+  simulate: boolean;
+  lookups: {
+    customs: { codes: number; rows: number; failures: number };
+    A: { rows: number; failures: number };
+    B: { rows: number; failures: number };
+    C: { rows: number; failures: number };
+  };
+  retries: number;
+  failedSources: ChangeSource[];
+  tables: { table: TableName; firstRun: boolean; baselineSaved: number }[];
+  changes: { total: number; added: number; removed: number; modified: number };
+  dbWritten: boolean;
+  notification: {
+    sent: boolean;
+    mode: "mock" | "real" | null;
+    recipients: number;
+    reason?: string; // 보내지 않은 이유
+    warning?: string;
+  };
+  law: {
+    mode: "real" | "sample";
+    watched: number;
+    found: number;
+    failures: number;
+    baselineSaved: number;
+    changes: number;
+    error?: string;
+  };
+};
+
+const COLLECTION_SOURCE = {
+  customs: "regulation-customs",
+  chem: "regulation-chem",
+  law: "regulation-law",
+  hs: "regulation-hs", // 매일 HS 점검(UNI-PASS)
+} as const;
+const TABLE_LABEL: Record<TableName, string> = {
+  regulation_customs_requirements: "세관장확인",
+  regulation_chem_facts: "A·B·C",
+};
+const CHEM_SOURCES = ["A", "B", "C"] as const;
+
+export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResult> {
+  const dryRun = opts.dryRun ?? false;
+  const simulate = opts.simulate ?? false;
+  const notify = opts.notify ?? false;
+  const log = opts.log ?? console.log;
+  if (simulate && !dryRun) throw new Error("simulate는 dryRun과 같이만 쓸 수 있습니다.");
+  if ((opts.testHsMissing || opts.testSourceModified || opts.testToday) && !dryRun) {
+    throw new Error("testHsMissing·testSourceModified·testToday는 dryRun과 같이만 쓸 수 있습니다.");
+  }
+  if (opts.testToday && !/^\d{4}-\d{2}-\d{2}$/.test(opts.testToday)) throw new Error("testToday 형식은 YYYY-MM-DD 입니다.");
+
+  const startedAt = new Date();
+  const customsAdapter = getCustomsRequirementsAdapter();
+  const chemAdapters = { A: getKecoChemicalsAdapter(), B: getKoshaMsdsAdapter(), C: getNfaHazmatAdapter() };
+  const isReal = customsAdapter.source === "real";
+  log(isReal ? "[실제 API]" : "[샘플] REGULATION_DATA_GO_KR_KEY 없음 — DB를 읽거나 쓰지 않습니다");
+  if (dryRun) log(simulate ? "(시험: dry-run + simulate, DB에 쓰지 않음)" : "(dry-run, DB에 쓰지 않음)");
+
+  // ---- 0. 지금 품목 목록(기본 28종 + 추가 품목)과 품목 설정(지금 조회할 코드, 알림 꺼진 품목) ----
+  const db = isReal ? createSupabaseAdminClient() : null;
+  let settings = new Map<number, ItemSetting>();
+  let items: ListItem[] = baseItemList();
+  if (db) {
+    try {
+      settings = await loadItemSettings(db);
+      items = await loadItemList(db);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // 설정을 모르고 기본 코드로 비교하면 거짓 추가·삭제가 생기므로, 저장하는 실행은 멈춘다.
+      if (!dryRun) {
+        log(`실패: ${msg}`);
+        await recordEarlyFailure(startedAt, msg);
+        throw new Error(msg);
+      }
+      log(`주의: ${msg}. dry-run이라 items.ts 기본값으로 비교합니다.`);
+    }
+  }
+  const lookupItems = itemsForLookup(settings, items);
+  const itemLookup = check.buildItemLookup(lookupItems, items);
+  const casLookup = check.buildCasLookup(items);
+  const customCount = items.filter((it) => it.custom).length;
+  if (customCount > 0) log(`품목: 기본 ${items.length - customCount}종 + 추가 ${customCount}종`);
+  const alertsOff = alertsOffItemNos(settings);
+  const changedItems = [...settings.values()].filter((s) => s.codeSlots).map((s) => s.itemNo);
+  if (settings.size > 0) {
+    log(
+      `품목 설정: ${settings.size}개 품목` +
+        (changedItems.length ? `, 코드 바꾼 품목 ${changedItems.join(", ")}번` : "") +
+        (alertsOff.size ? `, 알림 꺼진 품목 ${[...alertsOff].join(", ")}번` : ""),
+    );
+  }
+
+  // ---- 1. 새로 조회 (4·5단계 로직). 일시 오류는 공통 도구가 다시 시도하고, 그 기록을 모은다 ----
+  const { result: fetched, retries } = await collectRetries(async () => {
+    const customs = await buildCustomsBaseline({
+      adapter: customsAdapter,
+      items: lookupItems,
+      onCode: (code, i, total) => opts.progress?.(`세관장확인 조회 중 ${i + 1}/${total} ${code}`),
+    });
+    const chem = await buildChemBaseline({
+      adapters: chemAdapters,
+      items,
+      onLookup: (item, source, i, total) =>
+        opts.progress?.(`A·B·C 조회 중 ${i + 1}/${total} ${item.no}. ${item.nameKo} ${source}`),
+    });
+    return { customs, chem };
+  });
+  const { customs, chem } = fetched;
+
+  let customsFacts = check.factsFromCustoms(customs, itemLookup);
+  let chemFacts = check.factsFromChem(chem, casLookup);
+  const failedSources = new Set<ChangeSource>([
+    ...(customs.failures.length > 0 ? (["customs"] as const) : []),
+    ...chem.failures.map((f) => f.source),
+  ]);
+
+  log("");
+  log("== 조회 건수");
+  log(`세관장확인: 코드 ${customs.queriedCodeCount}개 조회, 요건 ${customsFacts.length}줄, 실패 ${customs.failures.length}개`);
+  for (const s of CHEM_SOURCES) {
+    const n = chemFacts.filter((f) => f.source === s).length;
+    const fail = chem.failures.filter((f) => f.source === s).length;
+    log(`${s}: 품목 ${items.length}개 조회, ${n}줄, 실패 ${fail}개`);
+  }
+  log(`다시 시도: ${retries.length}회`);
+  for (const r of retries) log(`  다시 시도 ${r.attempt}번째: ${r.reason}`);
+  for (const f of customs.failures) log(`  실패 세관장확인 ${f.hsCode}: ${f.error}`);
+  for (const f of chem.failures) log(`  실패 ${f.source} ${f.no}. ${f.nameKo}: ${f.error}`);
+
+  // ---- 2. DB의 현재 상태 읽기 ----
+  let existingCustoms: (Fact & { dbId: number; isActive: boolean })[] = [];
+  let existingChem: (Fact & { dbId: number; isActive: boolean })[] = [];
+  let plan: CheckPlan | null = null;
+
+  const failRun = async (e: unknown): Promise<never> => {
+    const msg = e instanceof Error ? e.message : String(e);
+    log("");
+    log(`실패: ${msg}`);
+    if (isReal && !dryRun) {
+      await recordRuns({ startedAt, customs, chem, customsFacts, chemFacts, plan, retries, dbError: msg, notifyNote: "" });
+    }
+    throw e instanceof Error ? e : new Error(msg);
+  };
+
+  if (db) {
+    const missing: string[] = [];
+    try {
+      const c = await check.loadTable(db, "regulation_customs_requirements", itemLookup, casLookup);
+      const h = await check.loadTable(db, "regulation_chem_facts", itemLookup, casLookup);
+      if (c === null) missing.push("regulation_customs_requirements");
+      if (h === null) missing.push("regulation_chem_facts");
+      existingCustoms = c ?? [];
+      existingChem = h ?? [];
+    } catch (e) {
+      return failRun(e);
+    }
+    if (missing.length > 0) {
+      const msg = `표가 아직 없습니다: ${missing.join(", ")} (npm run db:apply로 표 파일을 반영해야 합니다)`;
+      if (!dryRun) return failRun(new Error(msg));
+      log("");
+      log(`주의: ${msg}. 빈 표로 보고 비교합니다.`);
+    }
+  }
+
+  // ---- 3. 시험(simulate): 메모리 안에서만 바꾼다 ----
+  if (simulate) {
+    // DB가 비어 있으면 지금 조회 결과를 "지난번 상태"로 삼아 비교한다.
+    const asExisting = (facts: Fact[]) => facts.map((f, i) => ({ ...f, dbId: -(i + 1), isActive: true }));
+    if (existingCustoms.length === 0) existingCustoms = asExisting(customsFacts);
+    if (existingChem.length === 0) existingChem = asExisting(chemFacts);
+
+    const removed = customsFacts[0];
+    customsFacts = customsFacts.slice(1);
+    const changedIdx = chemFacts.findIndex((f) => f.source === "A");
+    chemFacts = chemFacts.map((f, i) =>
+      i === changedIdx
+        ? {
+            ...f,
+            compare: { ...f.compare, value: `${f.compare.value} (시험 변경)` },
+            row: { ...f.row, value: `${f.row.value} (시험 변경)` },
+          }
+        : f,
+    );
+    const fake = check.customsFact(
+      {
+        hs_code: "2841610000",
+        law_code: "99",
+        law_name: "시험용 가짜 법령",
+        agency_code: "999",
+        agency_name: "시험 기관",
+        document_name: "시험 서류",
+        start_date: "20261130",
+      },
+      itemLookup,
+    );
+    customsFacts = [...customsFacts, fake];
+    log("");
+    log("== 시험용으로 바꾼 것 (메모리 안에서만)");
+    if (removed) log(`뺀 줄: 세관장확인 ${removed.keyValue} ${removed.label}`);
+    if (changedIdx >= 0) {
+      const f = chemFacts[changedIdx];
+      log(`값 바꾼 줄: ${f.source} ${f.keyValue} ${f.label}`);
+    }
+    log(`더한 줄: 세관장확인 ${fake.keyValue} ${fake.label}`);
+
+    // 긴 값(120자 넘음) 하나가 바뀐 경우: 값이 가장 긴 A·B·C 줄을 골라, 메모리 안에서만
+    // "지난번 값" = 원래 값 + 시험용 지난 줄, "새 값" = 원래 값 + 시험용 새 줄 두 개로 만든다(메일의 빠짐/추가 줄 확인용).
+    const longIdx = chemFacts.reduce(
+      (best, f, i) => (i !== changedIdx && f.compare.value.length > (chemFacts[best]?.compare.value.length ?? -1) ? i : best),
+      -1,
+    );
+    if (longIdx >= 0) {
+      const target = chemFacts[longIdx];
+      const pad = target.compare.value.length < 130 ? "\n● (시험용) 120자를 넘기려고 붙인 줄입니다. 저장된 값과는 상관없습니다." : "";
+      const oldValue = `${target.compare.value}${pad}\n● (시험용) 지난번에만 있던 줄`;
+      const newValue = `${target.compare.value}${pad}\n● (시험용) 이번에 새로 생긴 줄 1\n● (시험용) 이번에 새로 생긴 줄 2`;
+      existingChem = existingChem.map((f) =>
+        f.key === target.key ? { ...f, compare: { ...f.compare, value: oldValue }, row: { ...f.row, value: oldValue } } : f,
+      );
+      chemFacts = chemFacts.map((f, i) =>
+        i === longIdx ? { ...f, compare: { ...f.compare, value: newValue }, row: { ...f.row, value: newValue } } : f,
+      );
+      log(`긴 값 바꾼 줄: ${target.source} ${target.keyValue} ${target.label} (${oldValue.length}자 → ${newValue.length}자)`);
+    }
+  }
+
+  // ---- 4. 비교 ----
+  const c1 = check.planTable("regulation_customs_requirements", existingCustoms, customsFacts, failedSources);
+  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, failedSources);
+  plan = { tables: [c1.plan, c2.plan], changes: [...c1.changes, ...c2.changes] };
+  const changes = plan.changes;
+
+  log("");
+  log("== 비교 결과");
+  for (const t of plan.tables) {
+    const name = TABLE_LABEL[t.table];
+    if (t.firstRun) {
+      log(`${name}: 표가 비어 있음 → 기준 저장 ${t.insert.length}줄 (바뀐 내역은 남기지 않음)`);
+      continue;
+    }
+    const isCustoms = t.table === "regulation_customs_requirements";
+    const n = (type: string) =>
+      changes.filter((c) => isCustoms === (c.source === "customs") && c.change_type === type).length;
+    log(
+      `${name}: 추가 ${n("추가")} / 삭제 ${n("삭제")} / 값 변경 ${n("값 변경")} / 그대로 ${t.touch.length}줄` +
+        (t.skippedDeleteSources.length ? ` (조회 실패로 삭제 판단 건너뜀: ${t.skippedDeleteSources.join(", ")})` : ""),
+    );
+  }
+
+  log("");
+  log("== 바뀐 내역");
+  if (changes.length === 0) log("없음");
+  for (const c of changes) {
+    const who = c.item_no ? `${c.item_no}. ${c.name_ko}` : "-";
+    const src = c.source === "customs" ? "세관장확인" : c.source;
+    const what =
+      c.change_type === "값 변경"
+        ? `${c.before_value} → ${c.after_value}`
+        : c.change_type === "추가"
+          ? c.after_value
+          : c.before_value;
+    const off = c.item_no != null && alertsOff.has(c.item_no) ? " | 알림 꺼짐" : "";
+    log(`[${c.change_type}] ${src} | ${who} | ${c.key} | ${c.field} | ${what} | 해당: ${c.applies}${off}`);
+  }
+
+  // ---- 4-1. 점검: HS 코드가 목록에 있는지, 새 HS부호 파일이 올라왔는지 (실패해도 비교는 계속) ----
+  const hsList = opts.testHsMissing
+    ? { ...HS_LIST, rows: HS_LIST.rows.filter((r) => r.code !== opts.testHsMissing) }
+    : HS_LIST;
+  const sourceModified = opts.testSourceModified ?? HS_LIST.sourceModified;
+  const hsIssues = hsCodeIssues(settings, items, hsList);
+  const notices: string[] = [];
+  const noteParts: string[] = [];
+  log("");
+  log("== 점검");
+  if (opts.testHsMissing) log(`(시험: HS 목록에서 ${opts.testHsMissing} 을 메모리 안에서만 뺐습니다)`);
+  if (opts.testSourceModified) log(`(시험: 목록을 만든 파일의 수정일을 메모리 안에서만 ${opts.testSourceModified} 로 바꿨습니다)`);
+  if (hsIssues.length === 0) {
+    log(`HS 코드: 지금 조회할 코드가 모두 HS 목록(${HS_LIST.source})에 있습니다.`);
+  } else {
+    const text = `HS 코드 확인 필요: ${hsIssues.map((i) => `${i.itemNo}번 ${i.code}`).join(", ")}`;
+    log(text);
+    notices.push(`${text} (${hsGoneAdvice(hsIssues.map((i) => ({ custom: items.find((it) => it.no === i.itemNo)?.custom === true })))})`);
+    noteParts.push(text);
+  }
+  // 매일 HS 점검(UNI-PASS): 키가 있으면 켜진 코드를 조회한다(dry-run에서도 조회, DB는 안 씀).
+  const hsApi = await checkHsCodesWithUnipass(items, settings, opts.progress);
+  let hsApiNote = "";
+  if (hsApi.mode === "skipped") {
+    log("HS 점검(UNI-PASS): 키가 없어 하지 않았습니다(HS부호 파일 점검만).");
+  } else {
+    hsApiNote =
+      `HS 점검(UNI-PASS) ${hsApi.checked}개 / 없는 번호 ${hsApi.missing.length} / 실패 ${hsApi.failures.length} / 호출 ${hsApi.calls}번, ${(hsApi.ms / 1000).toFixed(1)}초`;
+    log(hsApiNote);
+    if (hsApi.missing.length > 0) {
+      const text = `HS 코드 점검: 없는 번호 ${hsApi.missing.map((m) => `${m.itemNo}번 ${m.code}`).join(", ")}`;
+      log(text);
+      notices.push(`${text} (관세청 HS부호 조회에 없는 번호입니다. ${hsGoneAdvice(hsApi.missing)})`);
+      noteParts.push(text);
+      hsApiNote += ` / 없는 번호: ${hsApi.missing.map((m) => `${m.code}(${m.itemNo}. ${m.nameKo})`).join(", ")}`;
+    }
+    for (const f of hsApi.failures) log(`  HS 점검 실패 ${f.code}: ${f.error}`);
+  }
+  try {
+    const info = await getCatalogAdapter(!isReal).getDataset(HS_CODE_DATASET_ID);
+    log(`HS부호 파일: 포털 수정일 ${info.modified} / 목록을 만든 파일 수정일 ${sourceModified ?? "모름"}`);
+    if (isNewer(info.modified, sourceModified)) {
+      const text = `새 HS부호 파일이 올라왔어요 (수정일 ${info.modified}). 목록을 갱신해 주세요.`;
+      log(text);
+      notices.push(text);
+      noteParts.push(`새 HS부호 파일(수정일 ${info.modified})`);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`HS부호 파일 수정일 확인 실패(비교는 계속): ${msg}`);
+    noteParts.push("HS부호 수정일 확인 실패");
+  }
+
+  // ---- 5. 저장 ----
+  let dbWritten = false;
+  if (!isReal) {
+    log("");
+    log("샘플 구현으로 실행해서 DB에 쓰지 않았습니다.");
+  } else if (dryRun) {
+    log("");
+    log("dry-run: DB에 쓰지 않았습니다.");
+  } else {
+    try {
+      await check.applyPlan(db!, plan, startedAt);
+      dbWritten = true;
+    } catch (e) {
+      return failRun(e);
+    }
+  }
+
+  // ---- 5-1. 법령 개정 확인 (국가법령정보). 실패해도 위 비교·저장과 알림은 계속한다 ----
+  const law = await runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log, progress: opts.progress });
+  const allChanges = [...changes, ...law.changes];
+
+  // ---- 5-2. 연속 실패 세기: 지난 실행 기록(읽기만) + 이번 실행(메모리 안, 기록과 같은 모양) ----
+  // 하루 이틀 실패는 메일에 넣지 않고, FAILURE_STREAK_ALERT번 이상 이어진 것만 넣는다(화면 팝업과 같다, failure-streak.ts).
+  // 다시 시도·실패 기록·"못 가져온 출처는 기준을 그대로 둔다" 규칙은 그대로다.
+  const runAt = startedAt.toISOString();
+  const thisRun: RunRecord[] = [
+    { source: COLLECTION_SOURCE.customs, startedAt: runAt, success: customs.failures.length === 0, error: customs.failures.map((f) => `${f.hsCode}: -`).join("\n") || null },
+    { source: COLLECTION_SOURCE.chem, startedAt: runAt, success: chem.failures.length === 0, error: chem.failures.map((f) => `${f.source} ${f.cas}: -`).join("\n") || null },
+    ...(law.mode === "real" ? [{ source: COLLECTION_SOURCE.law, startedAt: runAt, success: law.success, error: law.errorText ?? null }] : []),
+    ...(hsApi.mode === "real"
+      ? [{ source: COLLECTION_SOURCE.hs, startedAt: runAt, success: hsApi.failures.length === 0, error: hsApi.failures.map((f) => `${f.code}: -`).join("\n") || null }]
+      : []),
+  ];
+  let pastRuns: RunRecord[] = [];
+  if (db) {
+    try {
+      pastRuns = await loadRecentRuns(db);
+    } catch (e) {
+      log(`주의: 연속 실패를 세려고 실행 기록을 읽지 못했습니다(이번 실행만 셉니다): ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  const streaks = alertingStreaks([...pastRuns, ...thisRun]);
+  log("");
+  log("== 연속 실패");
+  log(`${FAILURE_STREAK_ALERT}일 이상 연속 실패: ${streaks.length}곳`);
+  for (const st of streaks) log(`  ${st.label}${st.key ? ` ${st.key}` : ""}: ${st.days}일째 (처음 ${st.firstDay})`);
+
+  // ---- 6. 알림 메일 ----
+  const notification: RunResult["notification"] = { sent: false, mode: null, recipients: 0 };
+  let notifyNote = "알림 안 함";
+  if (notify) {
+    // 품목 열쇠(HS 10자리·CAS)를 "번호. 품명"으로. 못 찾으면 열쇠 그대로(법령은 법령 이름).
+    const itemLabel = (key: string) => {
+      if (!key) return "";
+      const hit = items.find((it) => it.cas === key || it.hsk10.some((h) => h.code === key));
+      return hit ? `${hit.no}. ${hit.nameKo}` : key;
+    };
+    const alertFailures: AlertFailure[] = streaks.map((st) => ({
+      label: st.label,
+      itemLabel: itemLabel(st.key),
+      days: st.days,
+      firstDay: st.firstDay,
+    }));
+    // 받는 사람 = 표(regulation_alert_recipients)의 enabled 주소 + REGULATION_ALERT_TO. 겹치면 한 번.
+    // dry-run이어도 표는 읽기만 한다. 샘플 실행(db 없음)은 환경 변수 주소만.
+    const recipients = await getAlertRecipientEmails(db, getAlertRecipients());
+    const to = recipients.emails;
+    // 알림 꺼진 품목의 바뀐 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
+    const alertChanges = allChanges.filter((c) => c.item_no == null || !alertsOff.has(c.item_no));
+    // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
+    const lawItems =
+      db && alertChanges.some((c) => c.source === "law") ? await loadLawItems(db).catch(() => undefined) : undefined;
+    const message = buildRegulationAlert({
+      changes: alertChanges,
+      failures: alertFailures,
+      date: seoulDate(startedAt),
+      to,
+      notices,
+      lawItems,
+    });
+    log("");
+    log("== 알림 메일");
+    if (recipients.tableError) log(`주의: ${recipients.tableError}`);
+    log(`받는 사람 ${to.length}명 (표 ${recipients.fromTable}명, 환경 변수 ${recipients.fromEnv}명, 겹친 주소는 한 번)`);
+    if (alertChanges.length < allChanges.length) {
+      log(`알림 꺼진 품목의 바뀐 내역 ${allChanges.length - alertChanges.length}건은 메일에서 뺐습니다.`);
+    }
+    if (!message) {
+      notification.reason = "바뀐 내역 없음";
+      notifyNote = "알림 없음(바뀐 내역 없음)";
+      log("바뀐 내역이 없어 메일을 보내지 않습니다.");
+    } else {
+      const sent = await getEmailAdapter(log).send(message);
+      notification.sent = true;
+      notification.mode = sent.mode;
+      notification.recipients = to.length;
+      if (sent.warning) notification.warning = sent.warning;
+      // note에는 주소 대신 건수만 남긴다.
+      notifyNote = `알림 ${sent.mode === "mock" ? "모의 발송" : "실제 발송"} ${alertChanges.length}건(받는 사람 ${to.length}명)`;
+    }
+  }
+
+  // ---- 7. 수집 기록 ----
+  const extraNote = noteParts.join(" / ");
+  if (dbWritten) {
+    await recordRuns({ startedAt, customs, chem, customsFacts, chemFacts, plan, retries, notifyNote, extraNote });
+    log("");
+    log("DB에 저장했습니다. collection_runs에 2줄 기록했습니다.");
+  } else if (isReal) {
+    const notes = runNotes({ plan, retries, notifyNote, extraNote });
+    log("");
+    log("collection_runs note (dry-run이라 저장하지 않음):");
+    log(`  regulation-customs: ${notes.customs}`);
+    log(`  regulation-chem: ${notes.chem}`);
+  }
+  // 법령: 법령 표에 쓴 실행(또는 쓰려다 실패한 실행)만 regulation-law로 기록한다.
+  const lawNote = [law.note, notifyNote].filter(Boolean).join(" / ");
+  if (law.record) {
+    await recordCollectionRun({
+      source: COLLECTION_SOURCE.law,
+      startedAt,
+      success: law.success,
+      error: law.errorText,
+      itemCount: law.found,
+      note: lawNote,
+    });
+    log(`collection_runs에 regulation-law 1줄 기록했습니다.`);
+  } else if (db) {
+    log(`  regulation-law: ${lawNote} (저장하지 않음)`);
+  }
+  // 매일 HS 점검(UNI-PASS): 조회한 실행만 기록한다. 실패가 있으면 조회 실패 출처로 센다(loadLastRun).
+  if (hsApi.mode === "real") {
+    if (db && !dryRun) {
+      await recordCollectionRun({
+        source: COLLECTION_SOURCE.hs,
+        startedAt,
+        success: hsApi.failures.length === 0,
+        error: hsApi.failures.length ? hsApi.failures.map((f) => `${f.code}: ${f.error}`).join("\n").slice(0, 4000) : undefined,
+        itemCount: hsApi.checked,
+        note: hsApiNote,
+      });
+      log(`collection_runs에 regulation-hs 1줄 기록했습니다.`);
+    } else if (db) {
+      log(`  regulation-hs: ${hsApiNote} (저장하지 않음)`);
+    }
+  }
+
+  const count = (type: string) => changes.filter((c) => c.change_type === type).length;
+  return {
+    mode: isReal ? "real" : "sample",
+    dryRun,
+    simulate,
+    lookups: {
+      customs: { codes: customs.queriedCodeCount, rows: customsFacts.length, failures: customs.failures.length },
+      A: chemCount(chemFacts, chem, "A"),
+      B: chemCount(chemFacts, chem, "B"),
+      C: chemCount(chemFacts, chem, "C"),
+    },
+    retries: retries.length,
+    failedSources: [...failedSources],
+    tables: plan.tables.map((t) => ({
+      table: t.table,
+      firstRun: t.firstRun,
+      baselineSaved: t.firstRun ? t.insert.length : 0,
+    })),
+    changes: { total: changes.length, added: count("추가"), removed: count("삭제"), modified: count("값 변경") },
+    dbWritten,
+    notification,
+    law: {
+      mode: law.mode,
+      watched: LAW_WATCH.length,
+      found: law.found,
+      failures: law.failures.length,
+      baselineSaved: law.baselineSaved,
+      changes: law.changes.length,
+      error: law.error ? "법령 조회 실패" : undefined,
+    },
+  };
+}
+
+// ---- 법령 단계 ----
+
+type LawStepResult = {
+  mode: "real" | "sample";
+  changes: Change[];
+  found: number;
+  failures: string[]; // 판단하지 못한 법령 이름
+  baselineSaved: number;
+  error: string | null; // 단계 전체 실패
+  note: string;
+  record: boolean; // collection_runs에 남길지(법령 표에 썼거나 쓰려다 실패)
+  success: boolean;
+  errorText?: string;
+};
+
+/**
+ * 감시 법령의 지금 판(가장 최근 공포된 판, 시행 예정 포함)을 조회해 regulation_law_versions와 비교한다.
+ * - 법령 표에는 실제 API(REGULATION_LAW_OC 있음)이고 dry-run이 아니고 DB가 있을 때만 쓴다.
+ * - simulate: 메모리 안에서 화학물질관리법의 "지난번 판" 공포일자·번호를 바꿔 개정이 잡히는지 본다.
+ * - testToday(dry-run만): 이 단계의 "오늘"을 메모리 안에서만 바꾼다.
+ * - 이 단계의 오류는 밖으로 던지지 않는다(다른 비교는 계속).
+ */
+async function runLawStep(ctx: {
+  db: ReturnType<typeof createSupabaseAdminClient> | null;
+  dryRun: boolean;
+  simulate: boolean;
+  testToday?: string;
+  startedAt: Date;
+  log: (line: string) => void;
+  progress?: (text: string) => void;
+}): Promise<LawStepResult> {
+  const { db, dryRun, simulate, startedAt, log } = ctx;
+  const adapter = getLawAdapter();
+  const today = ctx.testToday ?? seoulDate(startedAt);
+  const result: LawStepResult = {
+    mode: adapter.source,
+    changes: [],
+    found: 0,
+    failures: [],
+    baselineSaved: 0,
+    error: null,
+    note: "",
+    record: false,
+    success: true,
+  };
+  log("");
+  log(`== 법령 (국가법령정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_LAW_OC 없음"})`);
+  const canWrite = Boolean(db) && !dryRun && adapter.source === "real";
+  if (ctx.testToday) log(`(시험: 법령 비교의 오늘을 메모리 안에서만 ${ctx.testToday}로 봅니다)`);
+
+  try {
+    ctx.progress?.("법령 조회 중");
+    const { result: fetched, retries } = await collectRetries(() => fetchLawVersions(adapter, today));
+    result.found = fetched.found.length;
+    result.failures = fetched.failures.map((f) => f.name);
+    log(`감시 ${LAW_WATCH.length}건, 검색 ${fetched.queried}번, 찾음 ${fetched.found.length}건, 판단 못함 ${fetched.failures.length}건, 다시 시도 ${retries.length}회`);
+    for (const f of fetched.failures) log(`  판단 못함 ${f.name}: ${f.error}`);
+
+    let existing: DbLawRow[] = [];
+    if (db && adapter.source === "real") {
+      const rows = await loadLawRows(db);
+      if (rows === null) {
+        const msg = `${LAW_TABLE} 표가 아직 없습니다 (npm run db:apply)`;
+        if (!dryRun) throw new Error(msg);
+        log(`주의: ${msg}. 빈 표로 보고 비교합니다.`);
+      }
+      existing = rows ?? [];
+    }
+
+    if (simulate) {
+      // 표가 비어 있으면 지금 판을 "지난번 판"으로 삼는다. 그다음 화학물질관리법의 지난번 판만 메모리 안에서 바꾼다.
+      if (existing.length === 0) {
+        existing = fetched.found.map(({ version: v }, i) => ({
+          id: -(i + 1),
+          kind: v.kind,
+          lawKey: v.lawKey,
+          name: v.name,
+          versionKey: v.versionKey,
+          promulgatedOn: v.promulgatedOn,
+          promulgationNo: v.promulgationNo,
+          revisionType: v.revisionType,
+          effectiveOn: v.effectiveOn,
+          isActive: true,
+        }));
+      }
+      const target = existing.find((r) => r.name === "화학물질관리법") ?? existing[0];
+      if (target) {
+        existing = existing.map((r) =>
+          // firstSeenOn: null → 시험 줄은 기준 보정으로 빠지지 않게 한다.
+          r === target ? { ...r, versionKey: `${r.versionKey}-시험`, promulgatedOn: "2025-01-01", promulgationNo: "시험", firstSeenOn: null } : r,
+        );
+        log(`(시험: 메모리 안에서 ${target.name}의 지난번 판을 "공포 2025-01-01 제시험호"로 바꿨습니다)`);
+      }
+    }
+
+    const plan = planLaws(existing, fetched, today);
+    result.changes = plan.changes;
+    if (plan.firstRun) {
+      result.baselineSaved = plan.insert.length;
+      log(`법령 표가 비어 있음 → 기준 저장${canWrite ? "" : " 예정"} ${plan.insert.length}건 (바뀐 내역은 남기지 않음)`);
+      result.note = `기준 저장 ${plan.insert.length}건`;
+    } else {
+      const same = plan.touch.length + plan.update.filter((u) => !u.changed).length;
+      log(`개정 ${plan.changes.length}건 / 그대로 ${same}건 / 기준 보정 ${plan.corrected.length}건 / 새로 감시 ${plan.insert.length}건 / 목록에서 빠짐 ${plan.deactivate.length}건`);
+      for (const c of plan.corrected) log(`  기준 보정(감시 시작 전 공포, 바뀐 내역 없음) ${c.name} | ${c.before} → ${c.after}`);
+      result.note = `개정 ${plan.changes.length}건 / 그대로 ${same}건${plan.corrected.length ? ` / 기준 보정 ${plan.corrected.length}건` : ""}`;
+    }
+    for (const c of plan.changes) {
+      log(`[값 변경] 법령 | ${c.name_ko} | ${c.key} | ${c.field} | ${c.before_value} → ${c.after_value} | 해당: ${c.applies}`);
+    }
+    if (fetched.failures.length) result.note += ` / 판단 못함 ${fetched.failures.length}건`;
+    result.note += ` / 다시 시도 ${retries.length}회`;
+
+    if (canWrite) {
+      result.record = true;
+      await applyLawPlan(db!, plan, startedAt);
+      log(`법령 표에 저장했습니다 (새로 ${plan.insert.length}건, 고침 ${plan.update.length}건, 개정 기록 ${plan.changes.length}건).`);
+    } else if (db && adapter.source !== "real") {
+      log("REGULATION_LAW_OC가 없어 샘플로 돌았고 법령 표에 쓰지 않았습니다.");
+    }
+    if (fetched.failures.length) {
+      result.success = false;
+      result.errorText = fetched.failures.map((f) => `${f.name}: ${f.error}`).join("\n").slice(0, 4000);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`법령 확인 실패(세관장확인·A·B·C는 계속): ${msg}`);
+    result.error = msg;
+    result.success = false;
+    result.errorText = msg.slice(0, 4000);
+    result.note = result.note || "법령 확인 실패";
+    result.changes = [];
+    // 쓰는 실행이었다면 실패도 기록한다.
+    result.record = canWrite;
+  }
+  return result;
+}
+
+function chemCount(facts: Fact[], chem: ChemBaseline, s: "A" | "B" | "C") {
+  return {
+    rows: facts.filter((f) => f.source === s).length,
+    failures: chem.failures.filter((f) => f.source === s).length,
+  };
+}
+
+/**
+ * collection_runs note 글자. 메일 주소는 넣지 않는다(건수만).
+ * extraNote(HS 코드 확인 필요, 새 HS부호 파일 등)는 세관장확인 쪽 note에 붙인다.
+ */
+function runNotes(r: { plan: CheckPlan | null; retries: RetryEvent[]; notifyNote: string; extraNote?: string }) {
+  const summarize = (table: TableName, sources: ChangeSource[]) => {
+    const t = r.plan?.tables.find((x) => x.table === table);
+    if (!t) return "비교 전 실패";
+    if (t.firstRun) return `기준 저장 ${t.insert.length}줄`;
+    const n = (type: string) =>
+      r.plan!.changes.filter((c) => sources.includes(c.source) && c.change_type === type).length;
+    return `추가 ${n("추가")} / 삭제 ${n("삭제")} / 값 변경 ${n("값 변경")}`;
+  };
+  const retriesOf = (isCustoms: boolean) =>
+    r.retries.filter((e) => (e.apiName === "세관장확인 API") === isCustoms).length;
+  return {
+    customs: [summarize("regulation_customs_requirements", ["customs"]), `다시 시도 ${retriesOf(true)}회`, r.notifyNote, r.extraNote]
+      .filter(Boolean)
+      .join(" / "),
+    chem: [summarize("regulation_chem_facts", ["A", "B", "C"]), `다시 시도 ${retriesOf(false)}회`, r.notifyNote]
+      .filter(Boolean)
+      .join(" / "),
+  };
+}
+
+/** 품목 설정을 읽지 못해 조회 전에 멈출 때의 기록. */
+async function recordEarlyFailure(startedAt: Date, message: string): Promise<void> {
+  for (const source of [COLLECTION_SOURCE.customs, COLLECTION_SOURCE.chem]) {
+    await recordCollectionRun({ source, startedAt, success: false, error: message.slice(0, 4000), note: "조회 전 실패" });
+  }
+}
+
+async function recordRuns(r: {
+  startedAt: Date;
+  customs: CustomsBaseline;
+  chem: ChemBaseline;
+  customsFacts: Fact[];
+  chemFacts: Fact[];
+  plan: CheckPlan | null;
+  retries: RetryEvent[];
+  notifyNote: string;
+  extraNote?: string;
+  dbError?: string;
+}): Promise<void> {
+  const notes = runNotes(r);
+  const errorText = (list: string[]) =>
+    [...list, ...(r.dbError ? [r.dbError] : [])].join("\n").slice(0, 4000) || undefined;
+
+  const customsErrors = r.customs.failures.map((f) => `${f.hsCode}: ${f.error}`);
+  const chemErrors = r.chem.failures.map((f) => `${f.source} ${f.cas}: ${f.error}`);
+  const dbOk = !r.dbError;
+
+  await recordCollectionRun({
+    source: COLLECTION_SOURCE.customs,
+    startedAt: r.startedAt,
+    success: dbOk && customsErrors.length === 0,
+    error: errorText(customsErrors),
+    itemCount: r.customsFacts.length,
+    note: notes.customs,
+  });
+  await recordCollectionRun({
+    source: COLLECTION_SOURCE.chem,
+    startedAt: r.startedAt,
+    success: dbOk && chemErrors.length === 0,
+    error: errorText(chemErrors),
+    itemCount: r.chemFacts.length,
+    note: notes.chem,
+  });
+}

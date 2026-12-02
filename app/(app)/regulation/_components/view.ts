@@ -1,0 +1,241 @@
+// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=&country=&dtype=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
+
+export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
+// 예전 주소 ?filter=failed 는 무시한다(조회 실패는 3일 연속일 때만 팝업). 예전 ?filter=law|regulation 은 구분 거르기 ?kind= 로 읽는다.
+/**
+ * 바뀐 내역 기간: 최근 7일(기본, 주소에 기간 값이 없을 때) / 30일 / 전체(?period=all, 기간 없음) / 기간 설정(?from=&to=).
+ * 기간 설정은 from·to 중 하나만 있어도 된다(to 없으면 오늘까지, from 없으면 처음부터).
+ */
+export type Period = 7 | 30 | "all" | "range";
+/** 구분: 법령 / 규제 */
+export type ListKind = "law" | "regulation";
+/** 변경 내용: 신설 / 삭제 / 변경(규제) / 개정(법령) */
+export type ListType = "added" | "removed" | "modified" | "revised";
+/** 일자: 최신 순(기본) / 오래된 순 */
+export type ListSort = "new" | "old";
+/** 적용 여부(주소 값 → 화면 말). 화면 말은 applicability.ts Applies와 같다. */
+export const APPLIES_CODES = {
+  always: "항상",
+  check: "확인 필요",
+  common: "공통 적용",
+  use: "용도에 따라",
+  none: "해당 없음(다른 물질)",
+} as const;
+export type AppliesCode = keyof typeof APPLIES_CODES;
+
+export type ViewState = {
+  tab: Tab;
+  period: Period; // ?period=7|30|all, ?from=&to= 이면 "range" (기본 7)
+  from: string | null; // 기간 설정 시작일 YYYY-MM-DD (period가 "range"일 때만)
+  to: string | null; // 기간 설정 종료일 YYYY-MM-DD (period가 "range"일 때만)
+  page: number; // ?page=2 (기본 1)
+  kind: ListKind | null; // ?kind=law|regulation (예전 ?filter=law|regulation 도 같은 뜻으로 읽는다)
+  type: ListType | null; // ?type=added|removed|modified|revised
+  applies: AppliesCode | null; // ?applies=always|check|common|use|none
+  sort: ListSort; // ?sort=old (기본 new)
+  item: number | null; // 첫 품목 번호(itemList[0]). 품목 탭은 이것 하나를 고른 것으로 본다
+  itemList: number[]; // ?item=19,15,4 (쉼표). 바뀐 내역 품목 거르기(하나라도 해당하면 보임). 예전 ?item=19 도 그대로. 숫자가 아닌 값은 무시
+  itemsView: "list" | "grid"; // 품목 탭 보기: 목록+상세(기본) / 한눈에 보기(?view=grid)
+  soon: boolean; // 관련 법령 탭: 곧 시행·시행 예정 묶음만(?soon=1)
+  q: string; // 품목 검색어
+  hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
+  countries: OverseasCountry[]; // 해외 규제 탭 나라 거르기(?country=US,JP, 여러 개). 비면 전체
+  docKind: string | null; // 해외 규제 탭 문서 종류 거르기(?dtype=공고, 한국어 이름 · 이름 없는 종류는 원문 · 종류 없음은 "-"). 없으면 전체
+  overseasSort: OverseasSort; // 해외 규제 탭 정렬(?sort=seen_old|pub|pub_old, 기본 seen)
+};
+
+/**
+ * 해외 규제 탭 정렬: seen(기본) 처음 본 날 최신 → 발행일 최신 / seen_old 처음 본 날 오래된 순 → 발행일 최신 /
+ * pub 발행일 최신 → 처음 본 날 최신 / pub_old 발행일 오래된 순 → 처음 본 날 최신. 발행일이 없는 줄은 늘 맨 뒤.
+ */
+export type OverseasSort = "seen" | "seen_old" | "pub" | "pub_old";
+const OVERSEAS_SORTS: OverseasSort[] = ["seen", "seen_old", "pub", "pub_old"];
+
+/** 해외 규제 탭 나라(주소 값 → 화면 이름). 버튼 순서 그대로. */
+export const OVERSEAS_COUNTRIES = {
+  CN: "중국",
+  VN: "베트남",
+  JP: "일본",
+  AU: "호주",
+  US: "미국",
+  GB: "영국",
+  AT: "오스트리아",
+  SE: "스웨덴",
+} as const;
+export type OverseasCountry = keyof typeof OVERSEAS_COUNTRIES;
+
+const COUNTRY_ORDER = Object.keys(OVERSEAS_COUNTRIES);
+
+/** 해외 규제 탭의 기본 기간(처음 본 날 기준 최근 30일). 바뀐 내역 탭은 7일. */
+export const OVERSEAS_DEFAULT_PERIOD = 30;
+
+const TABS: Tab[] = ["changes", "items", "laws", "overseas", "recipients"];
+const KINDS: ListKind[] = ["law", "regulation"];
+const TYPES: ListType[] = ["added", "removed", "modified", "revised"];
+
+export function parseView(sp: Record<string, string | string[] | undefined>): ViewState {
+  const one = (k: string) => {
+    const v = sp[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const tab = TABS.includes(one("tab") as Tab) ? (one("tab") as Tab) : "changes";
+  const legacy = one("filter"); // 예전 카드 주소 ?filter=law|regulation
+  const kindRaw = one("kind") ?? legacy;
+  const p = one("period");
+  let from = validDay(one("from"));
+  let to = validDay(one("to"));
+  if (from && to && from > to) [from, to] = [to, from]; // 주소를 손으로 고쳐 거꾸로 들어오면 바꿔 읽는다
+  // 기간 값이 없으면 바뀐 내역은 7일, 해외 규제는 30일
+  const period: Period =
+    from || to ? "range" : p === "30" ? 30 : p === "7" ? 7 : p === "all" ? "all" : tab === "overseas" ? OVERSEAS_DEFAULT_PERIOD : 7;
+  const pageNo = Number(one("page"));
+  // ?item=19,15,4: 숫자인 것만, 겹치면 한 번, 적은 순서 그대로(없는 번호는 page.tsx가 지금 품목 목록으로 다시 거른다)
+  const itemList = [
+    ...new Set(
+      (one("item") ?? "")
+        .split(",")
+        .map((x) => Number(x.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0 && n < 100_000),
+    ),
+  ].slice(0, 200);
+  const applies = one("applies");
+  return {
+    tab,
+    period,
+    from: period === "range" ? from : null,
+    to: period === "range" ? to : null,
+    page: Number.isInteger(pageNo) && pageNo > 1 ? Math.min(pageNo, 10_000) : 1,
+    kind: KINDS.includes(kindRaw as ListKind) ? (kindRaw as ListKind) : null,
+    type: TYPES.includes(one("type") as ListType) ? (one("type") as ListType) : null,
+    applies: applies && applies in APPLIES_CODES ? (applies as AppliesCode) : null,
+    sort: one("sort") === "old" ? "old" : "new",
+    item: itemList[0] ?? null,
+    itemList,
+    itemsView: one("view") === "grid" ? "grid" : "list",
+    soon: one("soon") === "1",
+    q: (one("q") ?? "").slice(0, 50),
+    hsIssues: tab === "items" && one("hs") === "issues",
+    countries:
+      tab === "overseas"
+        ? [...new Set((one("country") ?? "").split(",").map((c) => c.trim()))].filter((c): c is OverseasCountry => c in OVERSEAS_COUNTRIES)
+        : [],
+    docKind: tab === "overseas" && one("dtype") ? (one("dtype") as string).slice(0, 80) : null,
+    overseasSort: tab === "overseas" && OVERSEAS_SORTS.includes(one("sort") as OverseasSort) ? (one("sort") as OverseasSort) : "seen",
+  };
+}
+
+/** YYYY-MM-DD이고 실제로 있는 날짜면 그대로, 아니면 null */
+export function validDay(v: string | undefined | null): string | null {
+  if (!v || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
+}
+
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort"];
+
+/** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
+export function viewHref(base: ViewState, change: Partial<ViewState>): string {
+  const resetPage = PAGE_RESET_KEYS.some((k) => k in change) && !("page" in change);
+  const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
+  // 품목: itemList를 주면 그것, item만 주면 그 하나(태그·[이 품목 바뀐 내역]은 그 품목 하나로 바꾼다), 둘 다 없으면 지금 것
+  const itemList =
+    "itemList" in change ? (change.itemList ?? []) : "item" in change ? (change.item == null ? [] : [change.item]) : base.itemList;
+  const p = new URLSearchParams();
+  if (v.tab !== "changes") p.set("tab", v.tab);
+  // 고른 품목은 어느 탭 주소에나 남긴다(바뀐 내역 → 품목 탭이면 그 품목이 골라짐). 탭 버튼으로 바뀐 내역에 갈 때만 tabs.tsx가 item을 뺀다.
+  if (itemList.length > 0) p.set("item", itemList.join(","));
+  if (v.tab === "changes") {
+    if (v.kind) p.set("kind", v.kind);
+    if (v.type) p.set("type", v.type);
+    if (v.applies) p.set("applies", v.applies);
+    if (v.sort !== "new") p.set("sort", v.sort);
+    if (v.period === "range") {
+      if (v.from) p.set("from", v.from);
+      if (v.to) p.set("to", v.to);
+      if (!v.from && !v.to) p.set("period", "all"); // 둘 다 비면 기간 없음
+    } else if (v.period !== 7) p.set("period", String(v.period));
+    if (v.page > 1) p.set("page", String(v.page));
+  }
+  if (v.tab === "items" && v.q) p.set("q", v.q);
+  if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
+  if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
+  if (v.tab === "laws" && v.soon) p.set("soon", "1");
+  if (v.tab === "overseas") {
+    if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
+    if (v.docKind) p.set("dtype", v.docKind);
+    if (v.overseasSort !== "seen") p.set("sort", v.overseasSort);
+    if (v.period === "range") {
+      if (v.from) p.set("from", v.from);
+      if (v.to) p.set("to", v.to);
+      if (!v.from && !v.to) p.set("period", "all");
+    } else if (v.period !== OVERSEAS_DEFAULT_PERIOD) p.set("period", String(v.period));
+    if (v.page > 1) p.set("page", String(v.page));
+  }
+  const s = p.toString().replace(/%2C/g, ","); // ?item=19,15,4 는 쉼표 그대로 보이게
+  return s ? `/regulation?${s}` : "/regulation";
+}
+
+export const KIND_LABEL: Record<ListKind, string> = { law: "법령", regulation: "규제" };
+export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };
+export const SORT_LABEL: Record<ListSort, string> = { new: "최신 순", old: "오래된 순" };
+
+export const PERIOD_LABEL: Record<string, string> = { "7": "최근 7일", "30": "최근 30일", all: "전체 기간" };
+
+/** [기간 설정] 버튼 글자: 날짜를 정했으면 "11/01~11/30"(시작 없으면 "처음~11/30", 끝 없으면 "11/01~오늘"), 아니면 "기간 설정" */
+export function rangeButtonText(v: Pick<ViewState, "period" | "from" | "to">): string {
+  if (v.period !== "range") return "기간 설정";
+  const md = (d: string | null, none: string) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}` : none);
+  return `${md(v.from, "처음")}~${md(v.to, "오늘")}`;
+}
+
+/**
+ * 바뀐 내역 목록의 칸(구분 | 대상 | 관련 품목 | 변경 내용 | 적용 여부 | 일자). 머리줄(changes-tab.tsx)과 줄(change-item.tsx)이 같은 값을 쓴다.
+ * 머리줄과 줄은 서로 다른 grid라서, 내용에 따라 너비가 바뀌는 칸(auto)을 쓰지 않는다. 고정 너비(구분 64px, 적용 여부 120px, 일자 170px)와
+ * 비율 칸(대상 1.1 : 관련 품목 1.1 : 변경 내용 1.3)만 써서, 같은 너비의 상자 안에서는 칸 위치가 정확히 같다.
+ * 표 전체 최대 너비는 LIST_MAX_W(넓은 화면에서 가운데가 휑하지 않게). 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다.
+ */
+export const LIST_COLS_MD = "md:grid-cols-[64px_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_120px_170px]";
+export const LIST_GAP = "gap-x-2.5 px-1";
+export const LIST_MAX_W = "max-w-[1280px]";
+
+const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const SEOUL_TIME = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Seoul",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** 서울 시간 YYYY-MM-DD */
+export function seoulDay(iso: string): string {
+  return SEOUL_DATE.format(new Date(iso));
+}
+
+/** 서울 시간 YYYY-MM-DD HH:mm */
+export function seoulDateTime(iso: string): string {
+  const d = new Date(iso);
+  return `${SEOUL_DATE.format(d)} ${SEOUL_TIME.format(d)}`;
+}
+
+/** 서울 시간 "MM/DD HH:mm"(화면 제목 줄 "마지막 확인" 같은 조용한 표시) */
+export function shortDateTime(iso: string): string {
+  const d = new Date(iso);
+  const day = SEOUL_DATE.format(d); // YYYY-MM-DD
+  return `${day.slice(5, 7)}/${day.slice(8, 10)} ${SEOUL_TIME.format(d)}`;
+}
+
+/**
+ * 관련 법령 탭의 칸(법령 | 최근 공포 | 시행 | 적용 여부 | 관련 품목 | 원문). 머리줄(laws-tab.tsx, 서버)과 줄(law-group-row.tsx, 클라이언트)이 같이 쓴다.
+ * "use client" 파일에서 내보낸 값은 서버 컴포넌트에서 글자로 읽히지 않아 여기(양쪽에서 쓰는 파일)에 둔다.
+ */
+export const LAWS_COLS_MD = "md:grid-cols-[minmax(0,2.2fr)_150px_150px_160px_minmax(0,1.6fr)_64px]";
+
+/** 화면에 보이는 8자리 날짜(20200406)를 2020-04-06으로. 글 안의 날짜도 바꾼다(DB 값은 그대로, 보여 주는 글자만). 10자리 HS 코드 등 다른 숫자는 건드리지 않는다. */
+export function prettyDates(text: string): string {
+  return text.replace(/(?<!\d)((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/g, "$1-$2-$3");
+}

@@ -1,0 +1,88 @@
+// 감시할 법령·행정규칙 목록 (설정 파일). 매일 국가법령정보 OPEN API로 현행 판을 조회해 개정을 확인한다.
+// 이름은 국가법령정보센터의 정식 이름 그대로 적는다(2026-11-30 실제 API로 모두 찾음).
+// 법률은 같은 이름의 시행령·시행규칙도 함께 감시한다(있는 것만). 시행령·시행규칙의 해당 여부는 상위 법률과 같다.
+//
+// 해당 여부(applies):
+//   공통 적용(COMMON) → 공통 적용 (품목과 상관없이 수입·화학물질 전반에 적용, 세관장확인 결과에는 안 나오는 법)
+//   그 밖에는 applicability.ts에서 "항상" 목록에 나오는 법령 → 항상, "용도에 따라" 법령 → 용도에 따라, 나머지 → 확인 필요.
+// appliesNote: 해당 여부 설명 한 줄. list가 있으면 화면을 그릴 때 DB(regulation_chem_facts)에서 품목 목록을 뽑아 뒤에 붙인다
+//   (screen-data.ts loadCommonAppliesItems). 품목 이름은 이 파일에 적지 않는다.
+
+import type { LawKind } from "../_adapters/law-go-kr";
+import { ALWAYS, USE_DEPENDENT_LAWS } from "./applicability";
+import type { Applies } from "./applicability";
+
+/** 공통 적용 설명에 붙일 품목 목록: hazmat = 위험물로 분류된 품목(C), kreach = 화평법 등록 대상 화학물질(A). */
+export type AppliesNoteList = "hazmat" | "kreach";
+export type AppliesNote = { text: string; list?: AppliesNoteList };
+
+export type LawWatch = {
+  kind: LawKind;
+  name: string; // 정식 이름
+  query: string; // 조회할 때 쓰는 검색어(법률 이름. 한 번 검색에 시행령·시행규칙도 함께 온다)
+  applies: Applies;
+  appliesNote: AppliesNote | null; // 해당 여부 설명 한 줄(공통 적용 법령만)
+  why: string; // 감시하는 까닭
+};
+
+/** 공통 적용 법령(법률 이름·고시 이름). 법률은 시행령·시행규칙도 같다. */
+const COMMON: Record<string, AppliesNote> = {
+  관세법: { text: "모든 수입에 적용" },
+  "관세법 제226조에 따른 세관장확인물품 및 확인방법 지정고시": { text: "모든 수입에 적용" },
+  위험물안전관리법: { text: "위험물로 분류된 품목에 적용", list: "hazmat" },
+  산업안전보건법: { text: "화학물질 취급 전반(MSDS 근거 법)에 적용" },
+  "화학물질의 등록 및 평가 등에 관한 법률": { text: "등록 대상 화학물질에 적용", list: "kreach" },
+};
+
+/** 법률(시행령·시행규칙 있는 것 표시). */
+const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
+  { name: "관세법", decree: true, rule: true, why: "세관장확인(제226조)의 근거" },
+  { name: "화학물질관리법", decree: true, rule: true, why: "세관장확인 요건, 화학물질 정보·MSDS 출처" },
+  { name: "마약류 관리에 관한 법률", decree: true, rule: true, why: "세관장확인 요건(과망간산칼륨)" },
+  { name: "수입식품안전관리 특별법", decree: true, rule: true, why: "세관장확인 요건" },
+  { name: "약사법", decree: true, rule: true, why: "세관장확인 요건" },
+  { name: "사료관리법", decree: true, rule: true, why: "세관장확인 요건" },
+  { name: "화장품법", decree: true, rule: true, why: "세관장확인 요건" },
+  { name: "폐기물의 국가 간 이동 및 그 처리에 관한 법률", decree: true, rule: false, why: "세관장확인 요건" },
+  { name: "위험물안전관리법", decree: true, rule: true, why: "위험물 출처(위험물 품명)" },
+  { name: "산업안전보건법", decree: true, rule: true, why: "MSDS 출처(법적 규제)" },
+  { name: "화학물질의 등록 및 평가 등에 관한 법률", decree: true, rule: true, why: "화학물질 정보·MSDS 출처" },
+];
+
+/** 행정규칙(고시 등). */
+const ADMIN_RULES: { name: string; query: string; why: string }[] = [
+  {
+    name: "관세법 제226조에 따른 세관장확인물품 및 확인방법 지정고시",
+    query: "세관장확인물품 및 확인방법 지정고시",
+    why: "세관장확인대상 물품 목록 자체",
+  },
+];
+
+/** applicability.ts 기준 해당 여부. */
+export function lawApplies(lawName: string): Applies {
+  if (COMMON[lawName]) return "공통 적용";
+  if (ALWAYS.some((x) => x.lawName === lawName)) return "항상";
+  if (USE_DEPENDENT_LAWS.includes(lawName)) return "용도에 따라";
+  return "확인 필요";
+}
+
+export const LAW_WATCH: readonly LawWatch[] = [
+  ...LAWS.flatMap((l) => {
+    const applies = lawApplies(l.name);
+    const appliesNote = COMMON[l.name] ?? null;
+    const base = { kind: "law" as const, query: l.name, applies, appliesNote };
+    return [
+      { ...base, name: l.name, why: l.why },
+      ...(l.decree ? [{ ...base, name: `${l.name} 시행령`, why: `${l.name}의 시행령` }] : []),
+      ...(l.rule ? [{ ...base, name: `${l.name} 시행규칙`, why: `${l.name}의 시행규칙` }] : []),
+    ];
+  }),
+  ...ADMIN_RULES.map((r) => ({
+    kind: "admrul" as const,
+    name: r.name,
+    query: r.query,
+    applies: lawApplies(r.name),
+    appliesNote: COMMON[r.name] ?? null,
+    why: r.why,
+  })),
+];
