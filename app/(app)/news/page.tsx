@@ -1,17 +1,53 @@
+// 이 파일은 뉴스 화면(/news) 역할을 한다.
+// 로그인과 허용 목록을 먼저 확인한 뒤, 예약 실행이 DB(news_articles)에 저장해 둔 기사를 읽어
+// 게시판(news-board.tsx)에 넘긴다. 화면을 열 때 외부 API는 부르지 않는다.
+//   - 국내·해외 뉴스 탭: 왼쪽 국내(네이버), 오른쪽 해외(NewsData.io) 칸을 나란히
+//   - KOTRA 소식 탭: 중국·인도·베트남·미국 해외시장뉴스와 단신속보
+// 저장된 기사가 없는 출처는 1단계 샘플(가짜 기사)이 보이고, 칸 제목 옆에 "샘플 데이터"라고 표시된다.
+
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { EmptyPage } from "@/app/(app)/page-frame";
+import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { loadNewsForScreen } from "./_lib/screen-data";
+import { DOMESTIC_DAYS, KOTRA_DAYS } from "./_lib/keywords";
+import { NewsBoard } from "./_components/news-board";
 
-// 빈 화면. 기능을 만들 때 Screen 안을 실제 화면으로 바꾼다.
+// "지금 수집" 버튼이 세 출처를 차례로 부르고 번역까지 하므로 넉넉히 둔다 (초, Vercel 무료 요금제 최대 300)
+export const maxDuration = 300;
+
 export default function NewsPage() {
   return (
-    <Suspense>
-      <Screen />
-    </Suspense>
+    <>
+      <PageHead title="뉴스" note="출처: 네이버 · NewsData.io · KOTRA" />
+      <Suspense
+        fallback={
+          <Panel>
+            <p className="py-10 text-center text-muted">뉴스를 불러오는 중입니다…</p>
+          </Panel>
+        }
+      >
+        <Screen />
+      </Suspense>
+    </>
   );
 }
 
 async function Screen() {
   await requireAllowedUser();
-  return <EmptyPage title="뉴스" />;
+  const { domestic, overseas, kotra, status, productNames, productWords, hiddenCount, now } = await loadNewsForScreen();
+
+  return (
+    <NewsBoard
+      domestic={domestic}
+      overseas={overseas}
+      kotra={kotra}
+      domesticDays={DOMESTIC_DAYS}
+      kotraDays={KOTRA_DAYS}
+      status={status}
+      productNames={productNames}
+      productWords={productWords}
+      hiddenCount={hiddenCount}
+      now={now}
+    />
+  );
 }
