@@ -73,6 +73,8 @@ export type G2bBasis = {
 export type G2bRank = {
   rank: number | null;
   bidderName: string | null;
+  /** 사업자등록번호(10자리). 같은 업체를 묶는 기준 */
+  bidderBizNo?: string | null;
   bidAmount: number | null;
   /** 투찰률(%). 예정가격 대비 */
   bidRate: number | null;
@@ -89,6 +91,7 @@ export type G2bOpening = {
   basisAmount: number | null;
   plannedPrice: number | null;
   winnerName: string | null;
+  winnerBizNo?: string | null;
   winnerAmount: number | null;
   winnerRate: number | null;
   bidderCount: number | null;
@@ -106,6 +109,7 @@ export type G2bAward = {
   rebidNo: string;
   /** 최종 낙찰자 */
   winnerName: string | null;
+  winnerBizNo?: string | null;
   winnerAmount: number | null;
   winnerRate: number | null;
   bidderCount: number | null;

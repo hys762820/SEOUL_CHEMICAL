@@ -171,6 +171,7 @@ async function saveAwards(db: Db, source: string, awards: G2bAward[]): Promise<v
     bid_class_no: award.bidClassNo,
     rebid_no: award.rebidNo,
     winner_name: award.winnerName,
+    winner_biz_no: award.winnerBizNo ?? null,
     winner_amount: award.winnerAmount,
     winner_rate: award.winnerRate,
     bidder_count: award.bidderCount,

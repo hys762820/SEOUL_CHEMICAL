@@ -209,6 +209,7 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
       bidClassNo: text(row.bidClsfcNo) ?? "1",
       rebidNo: text(row.rbidNo) ?? "000",
       winnerName: text(row.bidwinnrNm),
+      winnerBizNo: text(row.bidwinnrBizno),
       winnerAmount: num(row.sucsfbidAmt),
       winnerRate: num(row.sucsfbidRate),
       bidderCount: num(row.prtcptCnum),
@@ -415,6 +416,7 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
         const ranks: G2bRank[] = rows.map((row) => ({
           rank: num(row.opengRank),
           bidderName: text(row.prcbdrNm),
+          bidderBizNo: text(row.prcbdrBizno),
           bidAmount: num(row.bidprcAmt),
           bidRate: num(row.bidprcrt),
           remark: text(row.rmrk),
@@ -427,6 +429,7 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
           basisAmount: num(price?.bssamt),
           plannedPrice: num(price?.plnprc),
           winnerName: text(winner?.bidwinnrNm),
+          winnerBizNo: text(winner?.bidwinnrBizno),
           winnerAmount: num(winner?.sucsfbidAmt),
           winnerRate: num(winner?.sucsfbidRate),
           bidderCount: num(winner?.prtcptCnum) ?? ranks.length,

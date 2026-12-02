@@ -215,6 +215,7 @@ export async function saveOpening(db: Db, source: string, opening: G2bOpening): 
         basis_amount: opening.basisAmount,
         planned_price: opening.plannedPrice,
         winner_name: opening.winnerName,
+        winner_biz_no: opening.winnerBizNo ?? null,
         winner_amount: opening.winnerAmount,
         winner_rate: opening.winnerRate,
         bidder_count: opening.bidderCount,
@@ -238,6 +239,7 @@ export async function saveOpening(db: Db, source: string, opening: G2bOpening): 
     seq: index + 1,
     rank: rank.rank,
     bidder_name: rank.bidderName,
+    bidder_biz_no: rank.bidderBizNo ?? null,
     bid_amount: rank.bidAmount,
     bid_rate: rank.bidRate,
     remark: rank.remark,
@@ -384,7 +386,7 @@ async function recheckWinners(client: G2bClient, db: Db, source: string, now: Da
       const winner = winners.find((w) => w.noticeOrd === row.notice_ord && w.bidClassNo === row.bid_class_no && w.rebidNo === row.rebid_no);
       const patch: Record<string, unknown> = { collected_at: now.toISOString() };
       if (winner?.winnerAmount) {
-        Object.assign(patch, { winner_name: winner.winnerName, winner_amount: winner.winnerAmount, winner_rate: winner.winnerRate, final_award_date: winner.finalAwardDate });
+        Object.assign(patch, { winner_name: winner.winnerName, winner_biz_no: winner.winnerBizNo ?? null, winner_amount: winner.winnerAmount, winner_rate: winner.winnerRate, final_award_date: winner.finalAwardDate });
         if (winner.bidderCount) patch.bidder_count = winner.bidderCount;
         filled++;
       }
