@@ -37,20 +37,16 @@ export function SnowDashboard() {
   const summary = (
     <>
       <span className="kchip" title={names(evRegs) || "없음"}>
-        <i style={{ background: "var(--lv2)" }} />
         {w72 ? "3일" : "7일"} 내 눈 예보 <b>{evRegs.length}</b>개 지역
       </span>
       <span className="kchip" title={warnTxt ? `${warnTxt} — 특보 문구 자동 추가` : "없음"}>
-        <i style={{ background: "var(--lv3)" }} />
         대설 특보 <b>{warnRegs.length}</b>
-        {warnTxt && <small>({warnTxt})</small>}
+        {warnTxt && <small> ({warnTxt})</small>}
       </span>
       <span className="kchip" title={`아파트 ${fmt(sum("apt"))} · 관공서 ${fmt(sum("gov"))}${optout ? ` · 수신거부 제외 ${fmt(optout)}` : ""}`}>
-        <i style={{ background: "var(--navy2)" }} />
         알림 대상 <b>{fmt(sum("apt") + sum("gov"))}</b>곳
       </span>
       <button className="kchip warn" title="오늘 승인 대기 묶음을 묶음 발송에 담기 · 담당자 승인 후 발송" onClick={gotoToday}>
-        <i style={{ background: "var(--amber)" }} />
         오늘 승인 대기 <b>{pending.length}</b>건 ▸
       </button>
     </>

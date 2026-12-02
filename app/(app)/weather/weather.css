@@ -8,7 +8,7 @@
   --bg:#F3F5F8; --surface:#FFFFFF; --ink:#0E1A2B; --ink2:#34445A; --muted:#6B7A8D; --faint:#97A3B3;
   --line:#E1E6ED; --line2:#EEF1F5;
   --navy:#0A2342; --navy2:#123561; --blue:#2463C8; --blue-soft:#EAF1FC;
-  --lv0:#EEF2F6; --lv1:#D4E4F7; --lv2:#80AEE8; --lv3:#1E52B3;
+  --lv0:#F3F5F8; --lv1:#B9D3F4; --lv2:#4A86DC; --lv3:#0B2A66; /* A안: 같은 파랑 계열, 단계 간격을 크게 */
   --amber:#A86400; --amber-soft:#FFF3DC; --green:#18784A; --green-soft:#E3F4EA; --violet:#5B4BD0; --violet-soft:#EFEDFC;
   --radius:14px; --shadow:0 1px 2px rgba(14,26,43,.04),0 6px 20px rgba(14,26,43,.05);
 }
@@ -217,18 +217,18 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 /* korea map */
 .km{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,1fr);gap:28px;align-items:start}
 .km-map{position:relative;height:600px;background:radial-gradient(ellipse at 40% 40%,#F7FAFE 0%,#EEF3F9 100%);border-radius:14px;overflow:hidden}
-.km-map svg{width:100%;height:100%}
+.km-map>svg{width:100%;height:100%}
 .km-map path.prov{stroke:#fff;stroke-width:1;cursor:pointer;transition:fill .35s ease}
 .km-map path.prov:hover{stroke:#0E1A2B;stroke-width:1.6}
 .km-map path.prov.sel{stroke:#0E1A2B;stroke-width:2.6}
 .km-map .lbl{pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:3.2px;stroke-linejoin:round;font-family:Pretendard,sans-serif}
-.km-map .lbl.inv{stroke:#1E52B3}
+.km-map .lbl.inv{stroke:var(--lv3)}
 .km-map .lbl .n{font-size:12px;font-weight:700;fill:#0E1A2B}
 .km-map .lbl .p{font-size:11.5px;font-weight:700;fill:#1E52B3}
 .km-map .lbl.inv .n,.km-map .lbl.inv .p{fill:#fff}
 .km-map .lead{stroke:#8C9AAC;stroke-width:1;fill:none}
 .km-map .dot{fill:#0E1A2B}
-.km-map.dim svg{opacity:.55}
+.km-map.dim>svg{opacity:.55}
 .km-slotbig{position:absolute;left:18px;top:16px;pointer-events:none}
 .km-slotbig b{display:block;font-size:22px;font-weight:750;letter-spacing:-.5px}
 .km-slotbig span{font-size:12px;color:var(--muted);font-weight:600}
@@ -280,14 +280,35 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .btn .tgl{transition:transform .2s}
 .btn.on .tgl{transform:rotate(180deg)}
 .km-ctrl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.km-sum{display:flex;flex-wrap:wrap;gap:6px;padding:12px 20px 0}
-.kchip{display:inline-flex;align-items:center;gap:6px;background:var(--bg,#F4F6FA);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap}
-.kchip i{width:7px;height:7px;border-radius:2px;display:block}
-.kchip b{color:var(--ink);font-size:13.5px;font-weight:750}
-.kchip small{font-size:11px;color:var(--ink2)}
-.kchip.warn{background:#FFF3DC;border-color:#F2D9A8;cursor:pointer;font-family:inherit}
+.km-sum{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:12px 20px 0}
+/* 지도 카드 칩 (래퍼런스 e4_legend 크기) */
+.kchip{display:inline-block;background:var(--bg,#F4F6FA);border:1px solid var(--line);border-radius:999px;padding:4px 8px;font-size:10.5px;line-height:1.5;color:var(--muted);font-weight:500;white-space:nowrap;font-family:inherit}
+.kchip b{color:var(--ink);font-weight:700}
+.kchip small{font-size:inherit;color:inherit}
+.kchip.warn{background:#FFF3DC;border-color:#F2D9A8;cursor:pointer}
 .kchip.warn b{color:var(--amber)}
 .kchip.warn:hover{box-shadow:0 3px 10px rgba(168,100,0,.18)}
+/* 지도 카드 제목 줄 (B안) */
+.km-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.km-head .km-ctrl{justify-self:end}
+.km-title h2{font-size:20px;font-weight:800;letter-spacing:-.4px;margin:0;white-space:nowrap}
+.km-time{display:flex;align-items:center;gap:8px}
+.km-time b{font-size:17px;font-weight:700;letter-spacing:-.3px;min-width:128px;text-align:center}
+.km-rnd{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:#fff;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.km-rnd:hover:not(:disabled){background:var(--line2)}
+.km-rnd:disabled{opacity:.3;cursor:default}
+.km-play{height:28px;border-radius:999px;padding:0 12px 0 4px;background:var(--navy,#0A2342);color:#fff;display:inline-flex;align-items:center;gap:6px;font-size:9.6px;font-weight:700;border:0;cursor:pointer;white-space:nowrap;font-family:inherit}
+.km-play i{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.16);display:inline-flex;align-items:center;justify-content:center}
+.km-play.on{background:var(--blue)}
+.km-play:hover{filter:brightness(1.12)}
+.km-link{display:inline-flex;align-items:center;gap:4px;font-size:9.6px;font-weight:700;color:var(--blue);background:none;border:0;cursor:pointer;padding:6px 4px;white-space:nowrap;font-family:inherit}
+.km-link .tgl{transition:transform .2s}
+.km-link.on .tgl{transform:rotate(180deg)}
+.km-head .km-ctrl{gap:9px}
+/* 7일 재생·7일 보기: 1.3배 작게 (아이콘 포함) */
+.km-play svg{width:9px;height:9px}
+.km-link svg{width:11.5px;height:11.5px}
+.km-link .tgl{width:9px;height:9px}
 .slotnav{display:flex;align-items:center;height:32px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
 .slotnav button{width:28px;height:100%;font-size:16px;color:var(--ink2)}
 .slotnav button:hover:not(:disabled){background:var(--line2)}
@@ -298,7 +319,18 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .km-collapse-in{overflow:hidden}
 .km-collapse .km-strip{padding:14px 20px 2px}
 .km-collapse .slot{height:60px}
-.kmtop{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:16px;align-items:stretch}
+.kmtop{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:stretch}
+/* 고른 시·도 상세: 지도는 왼쪽에 그리고, 오른쪽 빈 자리(창 전용)의 세로 가운데에 창을 둔다 — 지도와 겹치지 않음 */
+.km-map>svg{width:calc(100% - 262px)}
+.km-map .detail.km-ov{position:absolute;right:16px;top:50%;transform:translateY(-50%);width:230px;z-index:2;gap:9px;padding:12px 14px;background:rgba(255,255,255,.96);backdrop-filter:blur(4px);box-shadow:0 8px 24px rgba(10,20,35,.12)}
+.km-map .detail.km-ov .dh b{font-size:17px}
+.km-map .detail.km-ov .dl{font-size:12.5px;gap:7px 12px}
+.km-map .detail.km-ov .empty{font-size:12px}
+.km-map .detail.km-ov .drill{margin-top:2px;padding:7px 12px}
+.km-tip{z-index:3}
+/* 지도 칸이 좁으면(640px 미만) 오른쪽 자리를 비울 수 없으니 창을 지도 아래로 내린다 */
+#km{container-type:inline-size}
+@container (max-width:640px){.km-map{display:flex;flex-direction:column}.km-map>svg{width:100%;flex:1;height:auto;min-height:360px}.km-map .detail.km-ov{position:static;transform:none;width:auto;margin:0 12px 12px}}
 .kmtop .km-map{height:520px}
 /* 강설 예보 알림 화면: 지도 카드를 오른쪽 미리보기 카드 높이만큼 늘리고, 늘어난 만큼 지도를 키운다 */
 #wx-map>.card{flex:1;display:flex;flex-direction:column}
@@ -313,9 +345,10 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .km-slotbig{left:12px;top:12px}
 .kb-chip{display:inline-block;font-size:11.5px;font-weight:600;color:var(--ink2);background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:999px;padding:4px 10px;backdrop-filter:blur(4px)}
 .kb-chip b{display:inline;font-size:12px;font-weight:750;color:var(--blue);letter-spacing:0}
-.km-legend{position:absolute;left:14px;bottom:12px;display:flex;gap:9px;font-size:11px;color:var(--ink2);background:rgba(255,255,255,.85);padding:5px 9px;border-radius:8px;backdrop-filter:blur(4px)}
-.km-legend span{display:flex;align-items:center;gap:4px}
-.km-legend i{width:10px;height:10px;border-radius:3px;display:block;border:1px solid rgba(0,0,0,.05)}
+.km-legend{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);white-space:nowrap;cursor:default}
+.km-legend span{display:inline-flex;align-items:center;gap:3px}
+.km-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.km-legend span:first-child i{border:1px solid #ccd}
 .tilewrap{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr);gap:28px;align-items:start}
 /* 알림 단계 선택 (미리보기 패널) */
 .cstage{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:12.5px;color:var(--muted);font-weight:600}

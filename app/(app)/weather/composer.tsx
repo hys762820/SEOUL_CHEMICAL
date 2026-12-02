@@ -1,8 +1,8 @@
 "use client";
 
-import { STAGE_NAMES, STAGE_SHORT, fmt, whenTxt } from "@/lib/weather/forecast";
+import { STAGE_NAMES, fmt } from "@/lib/weather/forecast";
 import { reach } from "@/lib/weather/recipients";
-import { CH, KIND_NAME, type Channel, type RecipientKind, type StageId } from "@/lib/weather/types";
+import { CH, KIND_NAME, type Channel, type RecipientKind } from "@/lib/weather/types";
 import { FaxPreview, Flake, MailPreview, SmsPreview, TalkPreview } from "./previews";
 import { useWeather } from "./store";
 
@@ -27,34 +27,6 @@ export function Composer() {
       ))}
     </div>
   );
-  const stageSeg = (
-    <div className="cstage">
-      <span>알림 단계</span>
-      <div className="seg" id="stageSeg">
-        {([1] as StageId[]).map((i) => {
-          const s = SL.find((x) => x.id === i);
-          return (
-            <button
-              key={i}
-              className={W.stage === i ? "on" : ""}
-              disabled={!can}
-              title={s ? (s.job ? `승인 완료 · ${s.job.approvedBy}` : s.def ? `추천 ${whenTxt(s.def)}` : s.when) : ""}
-              onClick={() => W.setStage(i)}
-            >
-              {STAGE_SHORT[i]}
-              {s?.st === "done" && (
-                <>
-                  {" "}
-                  <i className="ok">✓</i>
-                </>
-              )}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-
   const opts = (
     <div className="opts">
       <div className="opt">
@@ -148,7 +120,7 @@ export function Composer() {
       </div>
       <div className="card-b">
         {chTabs}
-        {stageSeg}
+        {/* 알림 단계는 ① 예비 하나라 화면에 따로 보이지 않는다 (안내문은 항상 ① 예비 안내) */}
         {opts}
         <div className={`preview ${W.ch === "mail" && m ? "is-mail" : ""}`} id="preview">
           {preview}

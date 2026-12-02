@@ -7,7 +7,7 @@ import { CODE, KOREA, LOFF } from "@/lib/weather/korea-map";
 import { Flake } from "./previews";
 import { useWeather } from "./store";
 
-const LVC = ["#EEF2F6", "#D4E4F7", "#80AEE8", "#1E52B3"];
+const LVC = ["#F3F5F8", "#B9D3F4", "#4A86DC", "#0B2A66"]; // weather.css의 --lv0~3과 같은 값
 
 /** 대설 특보 배지: 대설주의보 / 대설경보 (해제는 별도 표시) */
 export function WarnBadge({ w }: { w: SnowWarn | null }) {
@@ -74,34 +74,69 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
 
   return (
     <div className="card">
-      <div className="card-h">
-        <div>
-          <h2>강설 예보 지도</h2>        </div>
-        <div className="km-ctrl">
-          <div className="slotnav">
-            <button aria-label="이전 시간대" disabled={slot === 0} onClick={() => step(-1)}>
-              ‹
-            </button>
-            <span id="slotLbl">{cal.slotLabel(slot)}</span>
-            <button aria-label="다음 시간대" disabled={slot === 13} onClick={() => step(1)}>
-              ›
-            </button>
-          </div>
-          <button className="btn btn-ghost sm" id="kmPlay" title="7일 예보를 차례로 재생" onClick={play}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M7 4l13 8-13 8z" />
+      {/* 제목 줄: 왼쪽 '강설 예보 지도'(가장 크게) · 가운데 ‹ 보는 시간 › · 오른쪽 7일 재생 / 7일 보기 */}
+      <div className="card-h km-head">
+        <div className="km-title">
+          <h2>강설 예보 지도</h2>
+        </div>
+        <div className="km-time">
+          <button className="km-rnd" aria-label="이전 시간대" disabled={slot === 0} onClick={() => step(-1)}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M15 6l-6 6 6 6" />
             </svg>
-            <span>{playing ? "정지" : "재생"}</span>
           </button>
-          <button className={`btn btn-ghost sm ${timeline ? "on" : ""}`} id="kmToggle" aria-expanded={timeline} onClick={() => setTimeline((o) => !o)}>
-            <span>7일 타임라인</span>
+          <b id="slotLbl">{cal.slotLabel(slot)}</b>
+          <button className="km-rnd" aria-label="다음 시간대" disabled={slot === 13} onClick={() => step(1)}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        </div>
+        <div className="km-ctrl">
+          <button className={`km-play ${playing ? "on" : ""}`} id="kmPlay" title="7일 예보를 차례로 재생" onClick={play}>
+            <i>
+              {playing ? (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="6" y="5" width="4" height="14" rx="1" />
+                  <rect x="14" y="5" width="4" height="14" rx="1" />
+                </svg>
+              ) : (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M8 5.5v13l11-6.5z" />
+                </svg>
+              )}
+            </i>
+            {playing ? `재생 중 ${slot + 1}/14` : "7일 재생"}
+          </button>
+          <button className={`km-link ${timeline ? "on" : ""}`} id="kmToggle" aria-expanded={timeline} onClick={() => setTimeline((o) => !o)}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
+              <path d="M3.5 10h17M8 3v4M16 3v4" />
+            </svg>
+            7일 보기
             <svg className="tgl" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
               <path d="M6 9l6 6 6-6" />
             </svg>
           </button>
         </div>
       </div>
-      {summary && <div className="km-sum">{summary}</div>}
+      <div className="km-sum">
+        {summary}
+        {/* 지도 색 설명 (래퍼런스 e4_legend: 칩 줄 끝에 색 네모 + 짧은 글자). 자세한 뜻은 마우스를 올리면 보인다 */}
+        <span className="km-legend">
+          {[
+            ["var(--lv0)", "없음", "눈 예보 없음"],
+            ["var(--lv1)", `${rules.pop1}%`, `내부 알림: 눈 강수확률 ${rules.pop1}% 이상 (직원 팝업만)`],
+            ["var(--lv2)", `${rules.pop2}%`, `발송 준비: 눈 강수확률 ${rules.pop2}% 이상 (담당자 승인 후 고객 안내)`],
+            ["var(--lv3)", "특보", "대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)"],
+          ].map(([bg, label, t]) => (
+            <span key={label} title={t}>
+              <i style={{ background: bg }} />
+              {label}
+            </span>
+          ))}
+        </span>
+      </div>
 
       <div className={`km-collapse ${timeline ? "open" : ""}`} id="kmCollapse">
         <div className="km-collapse-in">
@@ -202,24 +237,6 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 </>
               )}
             </div>
-            <div className="km-legend">
-              <span>
-                <i style={{ background: "var(--lv0)" }} />
-                없음
-              </span>
-              <span>
-                <i style={{ background: "var(--lv1)" }} />
-                내부 알림({rules.pop1}%)
-              </span>
-              <span>
-                <i style={{ background: "var(--lv2)" }} />
-                발송 준비({rules.pop2}%)
-              </span>
-              <span>
-                <i style={{ background: "var(--lv3)" }} />
-                대설 특보
-              </span>
-            </div>
             <div
               className="km-tip"
               id="kmTip"
@@ -244,8 +261,8 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 </>
               )}
             </div>
+            <RegionDetail />
           </div>
-          <RegionDetail />
         </div>
       </div>
     </div>
@@ -265,7 +282,7 @@ function RegionDetail() {
   );
   if (!inf.ev)
     return (
-      <div className="detail" id="detail">
+      <div className="detail km-ov" id="detail">
         <div className="dh">
           <b>{r.n}</b>
           <span className={`badge b${inf.max}`}>{lvText(inf.max, W.rules)}</span>
@@ -294,7 +311,7 @@ function RegionDetail() {
     );
   const ev = inf.ev;
   return (
-    <div className="detail" id="detail">
+    <div className="detail km-ov" id="detail">
       <div className="dh">
         <b>{r.n}</b>
         <span className={`badge b${inf.max}`}>
@@ -310,11 +327,6 @@ function RegionDetail() {
         </dd>
         <dt>눈 강수확률</dt>
         <dd>{ev.peak ? `최대 ${ev.peak}%` : "—"}</dd>
-      </dl>
-      <div className="bar">
-        <i style={{ width: `${ev.peak}%` }} />
-      </div>
-      <dl className="dl">
         <dt>기상청 신적설</dt>
         <dd>{ev.sno ?? "—"}</dd>
         {ev.mid && (
@@ -323,18 +335,13 @@ function RegionDetail() {
             <dd>권역 예보 포함</dd>
           </>
         )}
-        <dt>아파트 관리실</dt>
-        <dd>{fmt(ta.list.length)}곳</dd>
-        <dt>관공서</dt>
-        <dd>{fmt(tg.list.length)}곳</dd>
-        {ta.optout + tg.optout > 0 && (
-          <>
-            <dt>수신거부 제외</dt>
-            <dd style={{ color: "var(--amber)" }}>{fmt(ta.optout + tg.optout)}곳</dd>
-          </>
-        )}
-        <dt>알림 대상 합계</dt>
-        <dd style={{ color: "var(--blue)" }}>{fmt(ta.list.length + tg.list.length)}곳</dd>
+        <dt>알림 대상</dt>
+        <dd
+          style={{ color: "var(--blue)" }}
+          title={`아파트 관리실 ${fmt(ta.list.length)} · 관공서 ${fmt(tg.list.length)}${ta.optout + tg.optout ? ` · 수신거부 제외 ${fmt(ta.optout + tg.optout)}` : ""}`}
+        >
+          {fmt(ta.list.length + tg.list.length)}곳
+        </dd>
       </dl>
       {drill}
     </div>

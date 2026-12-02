@@ -100,13 +100,6 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
               대설 특보
             </span>
           </div>
-          <div className="rule" id="ruleTxt">
-            <b>판단 기준</b> 기상청 강수형태가 ‘눈’인 시간의 강수확률 — {rules.pop1}% 이상 <b>내부 알림</b>(직원 팝업만), {rules.pop2}% 이상 <b>발송 준비</b>(담당자 승인 후
-            고객 안내). 비·비/눈 예보는 제외. 기상청 대설 특보 지역은 확률과 관계없이 발송 준비. 예상 신적설은 기상청 값을 보여 주기만 합니다.{" "}
-            <button className="link" onClick={() => W.setSettingsOpen("rule")}>
-              기준 바꾸기
-            </button>
-          </div>
         </div>
         <Bundle ref={bundleRef} pulse={pulse} />
       </div>
@@ -235,14 +228,6 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
                   <em>개 시·도</em>
                 </b>
               </div>
-            </div>
-            <div className="bd-lab">보낼 안내 {W.todayMode && <small style={{ fontWeight: 500 }}>— 오늘 승인 대기: 묶음마다 다음 단계</small>}</div>
-            <div className="seg bd-stage" style={{ gridTemplateColumns: "repeat(1,1fr)" }}>
-              {([1] as const).map((i) => (
-                <button key={i} className={!W.todayMode && W.bstage === i ? "on" : ""} onClick={() => W.setBstage(i)}>
-                  {STAGE_SHORT[i]}
-                </button>
-              ))}
             </div>
             {done > 0 && <div className="hint h-info">이미 승인된 {done}개 묶음은 빠집니다.</div>}
             <button className="btn btn-primary bd-go" disabled={!todo.length || W.readOnly} onClick={go}>
