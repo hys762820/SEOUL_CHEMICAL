@@ -37,16 +37,16 @@ const COMMON: Record<string, AppliesNote> = {
 /** 법률(시행령·시행규칙 있는 것 표시). */
 const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
   { name: "관세법", decree: true, rule: true, why: "세관장확인(제226조)의 근거" },
-  { name: "화학물질관리법", decree: true, rule: true, why: "세관장확인 요건, A·B 출처" },
+  { name: "화학물질관리법", decree: true, rule: true, why: "세관장확인 요건, 화학물질 정보·MSDS 출처" },
   { name: "마약류 관리에 관한 법률", decree: true, rule: true, why: "세관장확인 요건(과망간산칼륨)" },
   { name: "수입식품안전관리 특별법", decree: true, rule: true, why: "세관장확인 요건" },
   { name: "약사법", decree: true, rule: true, why: "세관장확인 요건" },
   { name: "사료관리법", decree: true, rule: true, why: "세관장확인 요건" },
   { name: "화장품법", decree: true, rule: true, why: "세관장확인 요건" },
   { name: "폐기물의 국가 간 이동 및 그 처리에 관한 법률", decree: true, rule: false, why: "세관장확인 요건" },
-  { name: "위험물안전관리법", decree: true, rule: true, why: "C 출처(위험물 품명)" },
-  { name: "산업안전보건법", decree: true, rule: true, why: "B 출처(MSDS 법적 규제)" },
-  { name: "화학물질의 등록 및 평가 등에 관한 법률", decree: true, rule: true, why: "A·B 출처" },
+  { name: "위험물안전관리법", decree: true, rule: true, why: "위험물 출처(위험물 품명)" },
+  { name: "산업안전보건법", decree: true, rule: true, why: "MSDS 출처(법적 규제)" },
+  { name: "화학물질의 등록 및 평가 등에 관한 법률", decree: true, rule: true, why: "화학물질 정보·MSDS 출처" },
 ];
 
 /** 행정규칙(고시 등). */

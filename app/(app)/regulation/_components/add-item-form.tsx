@@ -6,13 +6,14 @@
 import { useState, useTransition } from "react";
 import { previewNewItemAction, saveNewItemAction, searchHs6Action, searchItemCandidatesAction } from "../_lib/item-actions";
 import type { HsCandidates, ItemCandidates, NewItemInput, NewItemPreview, SaveNewItemResult } from "../_lib/custom-items";
+import { SOURCE_INFO } from "../_lib/change-words";
 import { AppliesBadge } from "./applies-badge";
 
 type Use = NewItemInput["use"];
 
 const box = "rounded-md border border-line bg-white px-2 py-1 text-[13px] text-ink";
 
-export function AddItemForm({ uses }: { uses: Use[] }) {
+export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [nameKo, setNameKo] = useState("");
   const [cas, setCas] = useState("");
@@ -54,7 +55,7 @@ export function AddItemForm({ uses }: { uses: Use[] }) {
         >
           + 품목 추가
         </button>
-        <span className="text-[12px] text-faint">관리 품목을 더할 수 있습니다. 더한 품목은 매일 확인에 함께 들어갑니다.</span>
+        {!compact && <span className="text-[12px] text-muted">관리 품목을 더할 수 있습니다. 더한 품목은 매일 확인에 함께 들어갑니다.</span>}
       </div>
     );
   }
@@ -363,18 +364,20 @@ function PreviewView({ p }: { p: NewItemPreview }) {
 
       {(p.chem.A || p.chem.B || p.chem.C || p.chem.failures.length > 0) && (
         <div>
-          <p className="font-semibold text-muted">화학물질정보 · MSDS · 위험물 (CAS {p.input.cas})</p>
+          <p className="font-semibold text-muted">
+            {SOURCE_INFO.A.short} · {SOURCE_INFO.B.short} · {SOURCE_INFO.C.short} (CAS {p.input.cas})
+          </p>
           <ul className="mt-0.5 space-y-0.5">
             <li>
-              <b className="mr-1">화학물질정보</b>
+              <b className="mr-1">{SOURCE_INFO.A.label}</b>
               {p.chem.A || "-"}
             </li>
             <li>
-              <b className="mr-1">MSDS</b>
+              <b className="mr-1">{SOURCE_INFO.B.label}</b>
               {p.chem.B || "-"}
             </li>
             <li>
-              <b className="mr-1">위험물</b>
+              <b className="mr-1">{SOURCE_INFO.C.label}</b>
               {p.chem.C || "-"}
             </li>
           </ul>

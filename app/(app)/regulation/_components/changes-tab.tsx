@@ -9,7 +9,7 @@ import { ConditionChips } from "./condition-chips";
 import type { Chip } from "./condition-chips";
 import { HeaderMenu } from "./header-menu";
 import type { MenuOption } from "./header-menu";
-import { ItemSelect } from "./item-select";
+import { ItemMultiSelect } from "./item-multi-select";
 import { PeriodRange } from "./period-range";
 import {
   APPLIES_CODES,
@@ -29,7 +29,7 @@ import type { AppliesCode, ListKind, ListSort, ListType, ViewState } from "./vie
 // 상태는 주소(?kind=&type=&applies=&sort=&item=&period=&from=&to=)에 담고, 거르기는 서버에서 DB 조회로 한다(screen-data.ts loadChangesPage).
 // 칩(condition-chips.tsx)은 머리줄 메뉴로 거는 조건(구분·변경 내용·적용 여부·일자 정렬)에만 있고 ✕로 하나씩 푼다. 없으면 칩 줄을 숨긴다.
 // 기간은 오른쪽 버튼에만 보인다: 눌린 [최근 7일]·[최근 30일]을 한 번 더 누르면 전체 기간(?period=all), [기간 설정]은 날짜를 정하면 "11/01~11/30"과 ✕.
-// 전체 기간이면 버튼 줄 앞에 작은 글씨 "전체 기간". 품목은 오른쪽 선택 상자에만 보인다(전체 품목을 고르면 풀림).
+// 전체 기간이면 버튼 줄 앞에 작은 글씨 "전체 기간". 품목은 오른쪽 품목 체크 목록에만 보인다(item-multi-select.tsx, 여러 개 고를 수 있음, [전체 해제]로 풀림).
 // 머리줄과 줄은 같은 칸 정의(view.ts LIST_COLS_MD)를 쓴다. 표 전체 최대 너비는 LIST_MAX_W. 줄을 누르면 자세히 보기(change-item.tsx).
 // [확인했음]·"확인한 것도 보기"는 화면에서 뺐다(DB reviewed 칸과 actions.ts의 markChangeReviewed는 그대로 둔다).
 
@@ -46,6 +46,7 @@ export function ChangesTab({
   today,
   items,
   lawItems,
+  checkedText,
 }: {
   data: ChangesPage;
   view: ViewState;
@@ -53,6 +54,7 @@ export function ChangesTab({
   today: string; // 서울 오늘 YYYY-MM-DD ("시행 예정" 표시용)
   items: { no: number; nameKo: string }[]; // 지금 품목 목록(품목 선택 상자)
   lawItems: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts)
+  checkedText: string | null; // 마지막 확인 "12/01 07:30"(빈 목록 문구 끝에 붙인다). 기록 없으면 null
 }) {
   const { rows, total, page, pageCount, pageSize } = data;
   const first = rows.length ? (page - 1) * pageSize + 1 : 0;
@@ -74,7 +76,7 @@ export function ChangesTab({
   if (view.type) chips.push({ label: "변경 내용", value: TYPE_LABEL[view.type], clearHref: viewHref(view, { type: null }) });
   if (view.applies) chips.push({ label: "적용 여부", value: appliesShort(view.applies), clearHref: viewHref(view, { applies: null }) });
   if (view.sort !== "new") chips.push({ label: "일자", value: SORT_LABEL[view.sort], clearHref: viewHref(view, { sort: "new" }) });
-  const filtered = chips.length > 0 || view.item != null; // 기간 말고 걸린 조건이 있는지(빈 목록 안내 글)
+  const filtered = chips.length > 0 || view.itemList.length > 0; // 기간 말고 걸린 조건이 있는지(빈 목록 안내 글)
 
   return (
     <Panel>
@@ -83,13 +85,7 @@ export function ChangesTab({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
           <div className="font-semibold text-muted">바뀐 규제와 법령</div>
           <div className="flex flex-wrap items-center gap-2">
-            <ItemSelect
-              value={view.item != null ? String(view.item) : ""}
-              options={[
-                { value: "", label: "전체 품목", href: viewHref(view, { item: null }) },
-                ...items.map((it) => ({ value: String(it.no), label: `${it.no}. ${it.nameKo}`, href: viewHref(view, { item: it.no }) })),
-              ]}
-            />
+            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
             {view.period === "all" && <span className="text-[11.5px] text-faint">전체 기간</span>}
             {/* 눌린 버튼을 한 번 더 누르면 기간 없음(전체 기간). [기간 설정] 상자가 잘리지 않게 overflow-hidden을 쓰지 않는다 */}
             <div className="inline-flex rounded-md border border-line" role="group" aria-label="기간">
@@ -127,7 +123,8 @@ export function ChangesTab({
               options={opts("전체", KINDS, (v) => KIND_LABEL[v], view.kind, "kind")}
             />
           </span>
-          <span>대상 법령·품목</span>
+          <span>대상</span>
+          <span>관련 품목</span>
           <span>
             <HeaderMenu
               label="변경 내용"
@@ -154,7 +151,7 @@ export function ChangesTab({
         </div>
 
         {rows.length === 0 ? (
-          <p className="py-10 text-center text-muted">{filtered ? "걸린 조건에 맞는 바뀐 내역이 없습니다." : emptyText(view)}</p>
+          <p className="py-10 text-center text-muted">{filtered ? "걸린 조건에 맞는 바뀐 내역이 없습니다." : emptyText(view, checkedText)}</p>
         ) : (
           <ul className="divide-y divide-line-soft">
             {rows.map((c) => (
@@ -198,14 +195,14 @@ export function ChangesTab({
   );
 }
 
-function emptyText(view: ViewState): string {
+function emptyText(view: ViewState, checkedText: string | null): string {
   const span =
     view.period === "all"
       ? "지금까지"
       : view.period === "range"
         ? `${view.from ?? "처음"} ~ ${view.to ?? "오늘"} 동안`
         : `최근 ${view.period}일 동안`;
-  return `${span} 바뀐 규제·법령이 없습니다. 매일 오전 7시 10분에 확인합니다.`;
+  return `${span} 바뀐 규제·법령이 없습니다.${checkedText ? ` (마지막 확인 ${checkedText})` : " 매일 오전 7시 30분에 확인합니다."}`;
 }
 
 /** 보여줄 페이지 번호: 처음·끝·지금 앞뒤 1개, 사이는 … (null) */

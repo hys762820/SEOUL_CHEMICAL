@@ -8,6 +8,7 @@
 // - FAILURE_STREAK_ALERT(3)번 이상 이어진 것만 화면 팝업과 메일에 넣는다. 하루 이틀 실패는 보이지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { CHEM_SOURCES_SHORT, SOURCE_INFO } from "./change-words";
 
 const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 const seoulDate = (d: Date) => SEOUL_DAY.format(d);
@@ -29,8 +30,8 @@ export type FailureStreak = FailureKey & {
   lastDay: string; // 가장 최근 실패 날
 };
 
-/** A·B·C 출처 이름(실행 기록에는 A/B/C 한 글자로 남는다) */
-const CHEM_LABEL: Record<string, string> = { A: "화학물질정보(한국환경공단)", B: "MSDS(안전보건공단)", C: "위험물(소방청)" };
+/** 화학물질 출처 이름(실행 기록에는 코드 안 이름 A/B/C 한 글자로 남는다. 화면·메일 이름은 change-words.ts) */
+const CHEM_LABEL: Record<string, string> = { A: SOURCE_INFO.A.label, B: SOURCE_INFO.B.label, C: SOURCE_INFO.C.label };
 
 /** 실패한 실행 기록 한 줄에서 실패 열쇠들을 읽는다. 성공이면 빈 목록. */
 export function failureKeys(r: RunRecord): FailureKey[] {
@@ -42,7 +43,7 @@ export function failureKeys(r: RunRecord): FailureKey[] {
   const out = new Map<string, FailureKey>();
   const add = (label: string, key = "") => out.set(`${label}\u0000${key}`, { label, key });
   if (r.source === "regulation-customs" || r.source === "regulation-hs") {
-    const label = r.source === "regulation-customs" ? "세관장확인(관세청)" : "HS 점검(관세청 UNI-PASS)";
+    const label = r.source === "regulation-customs" ? SOURCE_INFO.customs.label : "HS 점검(관세청 UNI-PASS)";
     const codes = lines.map((l) => l.match(/^(\d{10}):/)?.[1]).filter((c): c is string => Boolean(c));
     if (codes.length === 0) add(label);
     for (const c of codes) add(label, c);
@@ -54,7 +55,7 @@ export function failureKeys(r: RunRecord): FailureKey[] {
   } else {
     // A·B·C: "A 7722-64-7: ..." 처럼 출처로 시작한다. 없으면(DB 오류 등) 화학물질 출처 전체로 본다.
     const hits = lines.map((l) => l.match(/^([ABC]) (\d{2,7}-\d{2}-\d)?/)).filter((m): m is RegExpMatchArray => m != null);
-    if (hits.length === 0) add("화학물질 출처(A·B·C)");
+    if (hits.length === 0) add(`화학물질 출처(${CHEM_SOURCES_SHORT})`);
     for (const m of hits) add(CHEM_LABEL[m[1]], m[2] ?? "");
   }
   return [...out.values()];

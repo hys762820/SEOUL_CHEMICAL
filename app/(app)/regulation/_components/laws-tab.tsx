@@ -1,134 +1,79 @@
+import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
+import { groupLaws, hasUpcoming } from "../_lib/law-groups";
 import type { LawRowView } from "../_lib/screen-data";
-import { AppliesBadge } from "./applies-badge";
 import { AppliesInfo } from "./applies-info";
-import { relatedItemsText } from "../_lib/change-words";
-import { seoulDateTime } from "./view";
+import { LawGroupRow } from "./law-group-row";
+import { LAWS_COLS_MD, shortDateTime, viewHref } from "./view";
+import type { ViewState } from "./view";
 
-// 관련 법령 탭: 감시 법령 목록(이름, 종류, 최근 공포일·제개정구분, 시행일, 적용 여부, 관련 품목(law-items.ts), 원문 링크).
-// 법령 이름을 누르면 바뀐 내역의 그 법령 개정 이력(공포일·번호·제개정구분·시행일)을 최신 순으로 펼친다.
-// 시행일이 오늘부터 30일 안이면 "곧 시행", 오늘보다 뒤면 "시행 예정"으로 표시한다. 색은 globals.css 기존 색만.
+// 관련 법령 탭. 화면만 그린다(자료는 screen-data.ts loadLawView 그대로).
+// 감시 법령 33건을 "법률 + 시행령 + 시행규칙" 묶음 한 줄씩(세관장확인 고시는 혼자 한 줄) → 12줄, 감시 목록 순서(law-groups.ts).
+// 위 줄: [전체] [곧 시행·시행 예정 N](?tab=laws&soon=1), 오른쪽 "마지막 확인 … · 감시 33건"(제목 줄 마지막 확인과 같은 시각이면 "감시 33건"만).
+// 줄을 누르면(키보드로도) 아래로 펼친다: 법률·시행령·시행규칙 판, 묶음 전체 개정 이력(law-group-row.tsx).
 
-export function LawsTab({ rows, lastCheckedAt, today }: { rows: LawRowView[]; lastCheckedAt: string | null; today: string }) {
-  const soonLimit = addDays(today, 30);
+export function LawsTab({
+  rows,
+  lastCheckedAt,
+  headerCheckedAt,
+  today,
+  view,
+}: {
+  rows: LawRowView[];
+  lastCheckedAt: string | null; // 법령 확인 실행이 끝난 시각
+  headerCheckedAt: string | null; // 화면 제목 줄의 마지막 확인 시각
+  today: string;
+  view: ViewState;
+}) {
+  const groups = groupLaws(rows, today);
+  const soonCount = groups.filter(hasUpcoming).length;
+  const shown = view.soon ? groups.filter(hasUpcoming) : groups;
+  const lawText = lastCheckedAt ? shortDateTime(lastCheckedAt) : null;
+  const sameAsHeader = lawText != null && headerCheckedAt != null && lawText === shortDateTime(headerCheckedAt);
+  // 관련 품목 태그는 바뀐 내역 탭으로 간다(?item=번호)
+  const tagView: ViewState = { ...view, tab: "changes", kind: null, type: null, applies: null, sort: "new", period: 7, from: null, to: null, page: 1 };
+  const filterBtn = (on: boolean) =>
+    `rounded-md border px-3 py-1.5 text-[14px] font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:text-ink"}`;
+
   return (
     <Panel>
-      <p className="mb-3 text-[12.5px] text-muted">
-        국가법령정보(법제처)에서 매일 현행 판을 확인합니다. 마지막 확인:{" "}
-        <b className="text-ink">{lastCheckedAt ? seoulDateTime(lastCheckedAt) : "기록 없음"}</b> · 감시 {rows.length}건
-      </p>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[900px] border-collapse text-[13px]">
-          <thead>
-            <tr className="border-b border-line text-left text-[12px] text-faint">
-              <th className="py-1.5 pr-3 font-semibold">법령</th>
-              <th className="py-1.5 pr-3 font-semibold">종류</th>
-              <th className="py-1.5 pr-3 font-semibold">최근 공포(발령)</th>
-              <th className="py-1.5 pr-3 font-semibold">시행일</th>
-              <th className="py-1.5 pr-3 font-semibold">
-                <span className="inline-flex items-center">
-                  적용 여부
-                  <AppliesInfo />
-                </span>
-              </th>
-              <th className="py-1.5 pr-3 font-semibold">관련 품목</th>
-              <th className="py-1.5 font-semibold">원문</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ watch, version, url, pastHistory, appliesNote, related }) => {
-              const eff = version?.effectiveOn ?? null;
-              const upcoming = eff != null && eff > today;
-              const soon = eff != null && eff >= today && eff <= soonLimit;
-              const child = watch.name.endsWith(" 시행령") || watch.name.endsWith(" 시행규칙");
-              return (
-                <tr key={`${watch.kind}|${watch.name}`} className="border-b border-line-soft align-top">
-                  <td className={`py-2 pr-3 ${child ? "pl-4 text-muted" : "font-semibold text-ink"}`}>
-                    {/* 누르면 개정 이력(최신 순)을 펼친다 */}
-                    <details className="group" data-law={watch.name}>
-                      <summary className="cursor-pointer list-none">
-                        <span className="mr-1 inline-block text-faint transition-transform group-open:rotate-90">›</span>
-                        {watch.name}
-                        <span className="ml-1.5 text-[11px] font-normal text-faint">
-                          {pastHistory.length ? `개정 ${pastHistory.length}건(${firstYear(pastHistory)}년~)` : ""}
-                        </span>
-                        <div className="text-[11.5px] font-normal text-faint">{watch.why}</div>
-                      </summary>
-                      <div className="mt-1.5 ml-3 border-l-2 border-line pl-3 text-[12px] font-normal text-muted">
-                        <p className="mb-0.5 font-semibold text-muted">개정 이력</p>
-                        {pastHistory.length === 0 ? (
-                          <p className="text-faint">불러온 개정 없음</p>
-                        ) : (
-                          <ul className="space-y-0.5">
-                            {pastHistory.map((p, i) => (
-                              <li key={i} className="tabular-nums">
-                                {p.text}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    </details>
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap text-muted">
-                    {watch.kind === "law" ? "법령" : "행정규칙"}
-                    {version?.lawType ? ` · ${version.lawType}` : ""}
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap text-ink tabular-nums">
-                    {version ? (
-                      <>
-                        {version.promulgatedOn ?? "-"}
-                        {version.promulgationNo ? ` 제${version.promulgationNo}호` : ""}
-                        <div className="text-[11.5px] text-faint">{version.revisionType}</div>
-                      </>
-                    ) : (
-                      <span className="text-faint">아직 확인 전</span>
-                    )}
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap tabular-nums">
-                    <span className="text-ink">{eff ?? "-"}</span>
-                    {soon && (
-                      <span className="ml-1.5 rounded-full bg-brand-navy px-2 py-0.5 text-[11px] font-semibold text-white">곧 시행</span>
-                    )}
-                    {upcoming && !soon && (
-                      <span className="ml-1.5 rounded-full border border-brand-sky px-2 py-0.5 text-[11px] font-semibold text-brand-sky">
-                        시행 예정
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2 pr-3">
-                    <AppliesBadge applies={watch.applies} />
-                    {appliesNote && <div className="mt-0.5 max-w-[220px] text-[11.5px] text-muted">{appliesNote}</div>}
-                  </td>
-                  <td className="max-w-[220px] py-2 pr-3 text-[12px] text-muted">
-                    {/* 목록과 같은 표시 규칙(3개까지 + 외 N개). 전부는 title에 */}
-                    <span title={related && !related.all ? related.items.map((i) => `${i.no}. ${i.nameKo}`).join(", ") : undefined}>
-                      {relatedItemsText(related).replace(/^관련 품목: /, "")}
-                    </span>
-                  </td>
-                  <td className="py-2 whitespace-nowrap">
-                    <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand-sky hover:underline">
-                      국가법령정보센터 ↗
-                    </a>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="법령 거르기">
+          <Link href={viewHref(view, { soon: false })} aria-current={!view.soon ? "true" : undefined} className={filterBtn(!view.soon)}>
+            전체
+          </Link>
+          <Link href={viewHref(view, { soon: true })} aria-current={view.soon ? "true" : undefined} className={filterBtn(view.soon)}>
+            곧 시행·시행 예정 {soonCount}
+          </Link>
+        </div>
+        <p className="text-[13px] text-muted">
+          {lawText && !sameAsHeader ? `마지막 확인 ${lawText} · ` : ""}감시 {rows.length}건
+        </p>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-line">
+        {/* 머리줄: 줄과 같은 칸 정의. 휴대폰 폭에서는 숨기고 줄이 세로로 쌓인다 */}
+        <div className={`hidden gap-x-3 bg-canvas px-3 py-2 text-[13px] font-bold text-brand-navy md:grid md:items-center ${LAWS_COLS_MD}`}>
+          <span>법령 (법률·시행령·시행규칙 묶음)</span>
+          <span>최근 공포</span>
+          <span>시행</span>
+          <span className="inline-flex items-center">
+            적용 여부
+            <AppliesInfo />
+          </span>
+          <span>관련 품목</span>
+          <span className="text-right">원문</span>
+        </div>
+        {shown.length === 0 ? (
+          <p className="py-10 text-center text-[14px] text-muted">곧 시행되거나 시행 예정인 법령이 없습니다.</p>
+        ) : (
+          <ul>
+            {shown.map((g, i) => (
+              <LawGroupRow key={g.key} g={g} odd={i % 2 === 1} tagView={tagView} />
+            ))}
+          </ul>
+        )}
       </div>
     </Panel>
   );
-}
-
-/** 개정 이력 중 가장 이른 해(서울 날짜) */
-function firstYear(list: { detectedAt: string }[]): string {
-  const years = list.map((p) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date(p.detectedAt)));
-  return years.sort()[0];
-}
-
-function addDays(ymd: string, days: number): string {
-  const d = new Date(`${ymd}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
 }

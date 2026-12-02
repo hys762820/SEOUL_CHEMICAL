@@ -45,7 +45,7 @@ export async function loadChemLists(
       .eq("is_active", true)
       .eq("source", source)
       .eq("category", category);
-    if (error) throw new Error(`A·B·C 현재 상태 읽기 실패: ${error.message}`);
+    if (error) throw new Error(`화학물질 정보·MSDS·위험물 현재 상태 읽기 실패: ${error.message}`);
     const byCas = new Map((data ?? []).filter((r) => ok(String(r.value))).map((r) => [String(r.cas), String(r.value)]));
     return items.filter((it) => byCas.has(it.cas)).map((it) => ({ no: it.no, nameKo: it.nameKo, value: byCas.get(it.cas)! }));
   };

@@ -27,15 +27,25 @@ export function relatedItemsText(li: LawItems | null | undefined, max = 3): stri
 
 /**
  * 출처 이름과 공개 조회 주소(OC·키 없이 열리는 공식 주소만, 2026-12-01 HTTP 200 확인).
- * A(화학물질정보시스템 ncis.nier.go.kr)는 접속을 확인하지 못해 주소 없이 이름만 둔다.
+ * 화면·메일에 보이는 출처 이름은 모두 여기서 가져온다(코드 안 이름 'A'·'B'·'C'는 화면·메일에 쓰지 않는다).
+ *   short: 좁은 곳(바뀐 내역 구분 아래, 칩, 팝업)   label: 보통 쓰는 이름   name: 자세히 보기의 공식 출처 이름
+ * 화학물질 정보(화학물질정보시스템 ncis.nier.go.kr)는 접속을 확인하지 못해 주소 없이 이름만 둔다.
  */
-export const SOURCE_INFO: Record<SourceKey, { short: string; name: string; url: string | null }> = {
-  customs: { short: "세관장확인", name: "관세청 세관장확인대상 물품(세관장확인 고시)", url: null }, // 고시 주소는 판마다 만든다
-  A: { short: "화학물질정보", name: "한국환경공단 화학물질 정보(화학물질정보시스템)", url: null },
-  B: { short: "MSDS", name: "한국산업안전보건공단 물질안전보건자료(MSDS)", url: "https://msds.kosha.or.kr/MSDSInfo/kcic/msdssearchMsds.do" },
-  C: { short: "위험물", name: "소방청 국가위험물통합정보시스템", url: "https://hazmat.nfa.go.kr/" },
-  law: { short: "법령", name: "법제처 국가법령정보센터", url: null }, // 법령 주소는 판마다 만든다
+export const SOURCE_INFO: Record<SourceKey, { short: string; label: string; name: string; url: string | null }> = {
+  customs: { short: "세관장확인", label: "세관장확인(관세청)", name: "관세청 세관장확인대상 물품(세관장확인 고시)", url: null }, // 고시 주소는 판마다 만든다
+  A: { short: "화학물질 정보", label: "화학물질 정보(한국환경공단)", name: "한국환경공단 화학물질 정보(화학물질정보시스템)", url: null },
+  B: {
+    short: "MSDS",
+    label: "MSDS(안전보건공단)",
+    name: "한국산업안전보건공단 물질안전보건자료(MSDS)",
+    url: "https://msds.kosha.or.kr/MSDSInfo/kcic/msdssearchMsds.do",
+  },
+  C: { short: "위험물", label: "위험물(소방청)", name: "소방청 국가위험물통합정보시스템", url: "https://hazmat.nfa.go.kr/" },
+  law: { short: "법령", label: "법령(국가법령정보)", name: "법제처 국가법령정보센터", url: null }, // 법령 주소는 판마다 만든다
 };
+
+/** 화학물질 세 출처를 한꺼번에 부를 때: "화학물질 정보·MSDS·위험물" */
+export const CHEM_SOURCES_SHORT = `${SOURCE_INFO.A.short}·${SOURCE_INFO.B.short}·${SOURCE_INFO.C.short}`;
 
 /**
  * 불러온 개정 이력 줄(load-history.mjs)의 field 앞글자. 안에서만 구분하고 화면에는 보이지 않는다.

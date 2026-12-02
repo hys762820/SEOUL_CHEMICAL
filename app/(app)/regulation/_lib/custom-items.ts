@@ -19,6 +19,7 @@ import { getUnipassHsAdapter } from "../_adapters/unipass-hs";
 import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
 import { buildChemBaseline } from "./chem-baseline";
+import { CHEM_SOURCES_SHORT, SOURCE_INFO } from "./change-words";
 import { codesUnder, hsIndex } from "./hs-codes";
 import { activeCodes, loadItemSettings, writeLog } from "./item-settings";
 import { CUSTOM_ITEMS_TABLE, loadCustomItems, loadItemList } from "./item-list";
@@ -66,7 +67,7 @@ export type SaveNewItemResult =
   | { ok: true; message: string; itemNo: number; customsRows: number; chemRows: number; unwatchedLaws: string[] }
   | { ok: false; error: string; failedSources?: string[] };
 
-const SOURCE_NAME = { A: "화학물질정보", B: "MSDS", C: "위험물" } as const;
+const SOURCE_NAME = { A: SOURCE_INFO.A.short, B: SOURCE_INFO.B.short, C: SOURCE_INFO.C.short } as const;
 
 /** CAS 번호 형식(2~7자리-2자리-1자리)과 체크숫자. 맞으면 null, 틀리면 이유. */
 export function casProblem(cas: string): string | null {
@@ -289,7 +290,7 @@ export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: s
   const chemRows = facts.map((f) => ({ ...f.row, last_seen_at: now, is_active: true }));
   if (chemRows.length > 0) {
     const { error } = await db.from("regulation_chem_facts").upsert(chemRows, { onConflict: "cas,source,category" });
-    if (error) return { ok: false, error: `품목은 저장했지만 A·B·C 기준 저장에 실패했습니다: ${error.message}` };
+    if (error) return { ok: false, error: `품목은 저장했지만 ${CHEM_SOURCES_SHORT} 기준 저장에 실패했습니다: ${error.message}` };
   }
 
   // 3) 기록
@@ -306,7 +307,7 @@ export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: s
     customsRows: customsRows.length,
     chemRows: chemRows.length,
     unwatchedLaws: p.unwatchedLaws,
-    message: `${p.revive ? "되살렸습니다" : "추가했습니다"}: ${itemNo}. ${p.input.nameKo} — 세관장확인 요건 ${customsRows.length}줄, A·B·C ${chemRows.length}줄을 지금 기준으로 넣었습니다.`,
+    message: `${p.revive ? "되살렸습니다" : "추가했습니다"}: ${itemNo}. ${p.input.nameKo} — 세관장확인 요건 ${customsRows.length}줄, ${CHEM_SOURCES_SHORT} ${chemRows.length}줄을 지금 기준으로 넣었습니다.`,
   };
 }
 
@@ -334,7 +335,7 @@ export async function removeItem(db: SupabaseClient, itemNo: number, user: strin
   }
   if (!otherCas.has(me.cas)) {
     const { error: e2 } = await db.from("regulation_chem_facts").update({ is_active: false }).eq("cas", me.cas).eq("is_active", true);
-    if (e2) return { ok: false, error: `품목은 뺐지만 A·B·C 기준 정리에 실패했습니다: ${e2.message}` };
+    if (e2) return { ok: false, error: `품목은 뺐지만 ${CHEM_SOURCES_SHORT} 기준 정리에 실패했습니다: ${e2.message}` };
   }
   await writeLog({ db, user }, itemNo, "품목 빼기", `${me.nameKo} (CAS ${me.cas})`, "뺌");
   return { ok: true, message: `뺐습니다: ${itemNo}. ${me.nameKo}. 바뀐 내역 기록은 그대로 남습니다.` };

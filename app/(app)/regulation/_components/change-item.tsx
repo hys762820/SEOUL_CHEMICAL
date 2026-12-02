@@ -1,6 +1,9 @@
 "use client";
 
-// 바뀐 내역 한 줄(왼쪽부터 구분 · 이름(법령은 아래 관련 품목 태그) · 무엇이 바뀌었나 · 해당 여부 · 날짜). 누르면 아래로 자세히 보기를 펼친다(새 주소 없음).
+// 바뀐 내역 한 줄(왼쪽부터 구분 · 대상 · 관련 품목 · 무엇이 바뀌었나 · 해당 여부 · 날짜). 누르면 아래로 자세히 보기를 펼친다(새 주소 없음).
+//   대상: 법령 줄은 법령 이름, 규제 줄은 출처와 바뀐 칸("세관장확인 · 수입요건", "MSDS · 유해성·위험성 분류").
+//   관련 품목: 법령 줄은 관련 품목 태그(3개 + "+N", 모든 품목은 태그 하나), 규제 줄은 그 품목 태그 하나(알림 꺼진 품목은 옆에 "알림 꺼짐").
+//   화면에 보이는 8자리 날짜(20200406)는 2020-04-06으로 보여 준다(view.ts prettyDates, DB 값은 그대로).
 // 자세히 보기의 원문 글·링크는 처음 펼칠 때 서버 동작(loadChangeDetail)으로 받는다. 키는 브라우저로 오지 않는다.
 // 우리가 요약하지 않는다: 저장된 전·후 값과 공식 자료의 글을 짧게 보여주고 원문 링크를 준다.
 
@@ -14,17 +17,29 @@ import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
-import { LIST_COLS_MD, LIST_GAP, seoulDateTime, viewHref } from "./view";
+import { LIST_COLS_MD, LIST_GAP, prettyDates, seoulDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
 
 const RELATED_MAX = 3; // 관련 품목 태그는 3개까지, 넘으면 "+N"
 
 /**
- * 법령 줄의 관련 품목 태그: 작은 글자 "관련 품목" + 품목마다 태그(옅은 하늘색 바탕 + 진한 남색 글씨, 덜 둥근 네모, ✕ 없음).
- * 태그를 누르면 그 품목 거르기(?item=번호, 다른 조건 유지). "+N"을 누르면 자세히 보기를 펼친다(관련 품목 전부와 이유).
- * "모든 품목"도 태그 하나(누를 품목이 없어 링크 아님). 한 줄에 들어가면 한 줄, 넘치면 줄바꿈.
+ * 관련 품목 태그: 작은 글자 "관련 품목"(labelClass로 숨길 수 있음, 표 머리줄이 있는 곳은 휴대폰 폭에서만) + 품목마다 태그
+ * (옅은 하늘색 바탕 + 진한 남색 글씨, 덜 둥근 네모, ✕ 없음). 태그를 누르면 그 품목 하나로 거르기(?item=번호, 다른 조건 유지).
+ * "+N"을 누르면 자세히 보기를 펼친다(관련 품목 전부와 이유). "모든 품목"도 태그 하나(누를 품목이 없어 링크 아님). 한 줄에 들어가면 한 줄, 넘치면 줄바꿈.
  */
-function RelatedTags({ related, view, onMore }: { related: LawItems | null | undefined; view: ViewState; onMore: () => void }) {
+export function RelatedTags({
+  related,
+  view,
+  onMore,
+  labelClass = "",
+  extra,
+}: {
+  related: LawItems | null | undefined;
+  view: ViewState;
+  onMore: () => void;
+  labelClass?: string;
+  extra?: React.ReactNode;
+}) {
   const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12px] leading-snug font-semibold text-brand-navy";
   const stop = (e: React.MouseEvent) => e.stopPropagation(); // 줄 펼치기와 따로
   let body: React.ReactNode;
@@ -41,7 +56,7 @@ function RelatedTags({ related, view, onMore }: { related: LawItems | null | und
             onClick={stop}
             title={`${i.no}. ${i.nameKo} 품목으로 거르기`}
             className={`${tag} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky ${
-              view.item === i.no ? "ring-1 ring-brand-navy" : ""
+              view.itemList.includes(i.no) ? "ring-1 ring-brand-navy" : ""
             }`}
           >
             {i.no}. {i.nameKo}
@@ -64,9 +79,10 @@ function RelatedTags({ related, view, onMore }: { related: LawItems | null | und
     );
   }
   return (
-    <span className="mt-0.5 flex flex-wrap items-center gap-1">
-      <span className="mr-0.5 text-[10.5px] text-faint">관련 품목</span>
+    <span className="flex flex-wrap items-center gap-1">
+      <span className={`mr-0.5 text-[11px] text-muted ${labelClass}`}>관련 품목</span>
       {body}
+      {extra}
     </span>
   );
 }
@@ -94,8 +110,13 @@ export function ChangeItem({
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
   const upcoming = c.effectiveOn != null && c.effectiveOn > today;
-  const name = isLaw ? (c.nameKo ?? c.key) : c.itemNo != null ? `${c.itemNo}. ${c.nameKo ?? ""}` : c.key;
-  const what = isLaw ? lawWhatText(c.afterValue, c.effectiveOn, today) : regulationWhatText(c.field, c.changeType);
+  // 대상: 법령 이름 / 규제는 "출처 · 바뀐 칸"(세관장확인은 늘 수입요건, 화학물질 출처는 분류 이름 = field의 첫 부분)
+  const fieldHead = c.field.replace(HISTORY_PREFIX, "").split(" > ")[0];
+  const name = isLaw ? (c.nameKo ?? c.key) : `${SOURCE_INFO[c.source].short} · ${c.source === "customs" ? "수입요건" : fieldHead || "값"}`;
+  const what = prettyDates(isLaw ? lawWhatText(c.afterValue, c.effectiveOn, today) : regulationWhatText(c.field, c.changeType));
+  // 규제 줄의 관련 품목 = 그 품목 하나(태그 모양을 법령 줄과 같게)
+  const itemTag: LawItems | null =
+    !isLaw && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: c.nameKo ?? "", reason: "" }] } : null;
 
   function toggle() {
     const next = !open;
@@ -118,10 +139,10 @@ export function ChangeItem({
       {/* 줄 어디를 눌러도 펼친다(마우스). 키보드는 이름 단추(aria-expanded)로. 관련 품목 태그는 링크라서 줄을 button으로 감싸지 않는다 */}
       <div
         onClick={toggle}
-        className={`grid w-full cursor-pointer grid-cols-[52px_1fr_auto] items-start gap-y-0.5 rounded-md py-1 text-left text-[13.5px] hover:bg-canvas md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
+        className={`grid w-full cursor-pointer grid-cols-[52px_1fr_auto] items-start gap-y-1 rounded-md py-1 text-left text-[13.5px] hover:bg-canvas md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
       >
         {/* 1) 구분 */}
-        <span className="row-span-2 md:row-span-1">
+        <span className="row-span-4 md:order-1 md:row-span-1">
           <span
             className={`inline-block rounded px-1.5 py-px text-[11px] font-bold ${
               isLaw ? "bg-brand-navy text-white" : "bg-brand-sky-pale text-brand-navy"
@@ -129,55 +150,62 @@ export function ChangeItem({
           >
             {isLaw ? "법령" : "규제"}
           </span>
-          {!isLaw && <span className="block text-[10.5px] leading-tight text-faint">{SOURCE_INFO[c.source].short}</span>}
         </span>
-        {/* 2) 대상 법령·품목 (법령 줄은 아래에 관련 품목 태그) */}
-        <span className="min-w-0">
+        {/* 2) 대상: 법령 이름 / 출처 · 바뀐 칸 */}
+        <span className="min-w-0 md:order-2">
           <button
             type="button"
             aria-expanded={open}
             title={name}
-            className="line-clamp-1 text-left font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky md:line-clamp-2"
+            className="line-clamp-2 text-left font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
             <span className="mr-1 inline-block text-faint transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }}>
               ›
             </span>
             {name}
-            {alertsOff && (
-              <span
-                className="ml-1.5 rounded-full bg-line-soft px-1.5 py-px text-[10.5px] font-semibold text-faint"
-                title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
-              >
-                알림 꺼짐
-              </span>
-            )}
           </button>
-          {isLaw && <RelatedTags related={related} view={view} onMore={() => !open && toggle()} />}
         </span>
-        {/* 4) 해당 여부: 좁은 화면에서는 이름 줄 오른쪽 */}
-        <span className="justify-self-end md:order-4 md:justify-self-start">
+        {/* 5) 해당 여부: 좁은 화면에서는 대상 줄 오른쪽 */}
+        <span className="justify-self-end md:order-5 md:justify-self-start">
           <AppliesBadge applies={c.applies} />
         </span>
-        {/* 3) 무엇이 바뀌었나 */}
-        <span className="col-start-2 line-clamp-2 text-ink md:order-3 md:col-start-auto">{what}</span>
-        {/* 5) 날짜: 좁은 화면에서는 이름 아래로 */}
-        <span className="col-span-2 col-start-2 text-[11.5px] leading-snug text-faint tabular-nums md:order-5 md:col-span-1 md:col-start-auto md:text-right">
+        {/* 3) 관련 품목: 좁은 화면에서는 "관련 품목" 작은 글자와 함께 아래로 */}
+        <span className="col-span-2 col-start-2 min-w-0 md:order-3 md:col-span-1 md:col-start-auto">
+          <RelatedTags
+            related={isLaw ? related : itemTag}
+            view={view}
+            onMore={() => !open && toggle()}
+            labelClass="md:hidden"
+            extra={
+              !isLaw && alertsOff ? (
+                <span
+                  className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-muted"
+                  title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
+                >
+                  알림 꺼짐
+                </span>
+              ) : null
+            }
+          />
+        </span>
+        {/* 4) 무엇이 바뀌었나 */}
+        <span className="col-span-2 col-start-2 line-clamp-2 text-ink md:order-4 md:col-span-1 md:col-start-auto">{what}</span>
+        {/* 6) 날짜: 하나만 크게(법령 시행일, 규제 적용일). 법령은 아래 작게 공포(발령)일. 감지 시각은 자세히 보기 맨 위에만 */}
+        <span className="col-span-2 col-start-2 leading-snug tabular-nums md:order-6 md:col-span-1 md:col-start-auto md:text-right">
           {isLaw ? (
             <>
-              <span className="block whitespace-nowrap text-muted">
-                {version?.word ?? "공포"} {promulgatedOn ?? "-"}
-              </span>
-              <span className="block whitespace-nowrap text-muted">
+              <span className="inline-flex flex-wrap items-center gap-1 text-[14px] font-bold whitespace-nowrap text-ink md:justify-end">
                 시행 {c.effectiveOn ?? "-"}
                 {upcoming && (
-                  <span className="ml-1 rounded-full border border-brand-sky px-1 text-[10px] font-semibold text-brand-sky">시행 예정</span>
+                  <span className="rounded-full border border-brand-sky px-1.5 text-[11px] font-semibold text-brand-sky">시행 예정</span>
                 )}
               </span>
+              <span className="block text-[12.5px] whitespace-nowrap text-muted">
+                {version?.word ?? "공포"} {promulgatedOn ?? "-"}
+              </span>
             </>
-          ) : c.revisedOn ? (
-            <span className="block whitespace-nowrap text-muted">적용 {c.revisedOn}</span>
           ) : (
-            <span className="block">-</span>
+            <span className="block text-[14px] font-bold whitespace-nowrap text-ink">{c.revisedOn ? `적용 ${c.revisedOn}` : "-"}</span>
           )}
         </span>
       </div>
@@ -265,7 +293,7 @@ function BeforeAfter({ c }: { c: ChangeRow }) {
     value == null ? null : (
       <div className={`rounded-md border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
         <p className="mb-0.5 text-[11px] font-semibold text-muted">{label}</p>
-        <p className="whitespace-pre-wrap text-ink">{value}</p>
+        <p className="whitespace-pre-wrap text-ink">{prettyDates(value)}</p>
       </div>
     );
   const both = (
@@ -293,13 +321,13 @@ function BeforeAfter({ c }: { c: ChangeRow }) {
         {d.removed.map((l, i) => (
           <li key={`r${i}`} className="text-faint line-through">
             <span className="mr-1 rounded bg-line-soft px-1 text-[10.5px] font-semibold text-muted no-underline">빠짐</span>
-            {l}
+            {prettyDates(l)}
           </li>
         ))}
         {d.added.map((l, i) => (
           <li key={`a${i}`} className="font-semibold text-ink">
             <span className="mr-1 rounded bg-brand-sky-pale px-1 text-[10.5px] font-semibold text-brand-navy">추가</span>
-            {l}
+            {prettyDates(l)}
           </li>
         ))}
       </ul>

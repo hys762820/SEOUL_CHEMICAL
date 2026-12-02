@@ -1,4 +1,4 @@
-// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
+// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
 export type Tab = "changes" | "items" | "laws" | "recipients";
 // 예전 주소 ?filter=failed 는 무시한다(조회 실패는 3일 연속일 때만 팝업). 예전 ?filter=law|regulation 은 구분 거르기 ?kind= 로 읽는다.
@@ -33,7 +33,10 @@ export type ViewState = {
   type: ListType | null; // ?type=added|removed|modified|revised
   applies: AppliesCode | null; // ?applies=always|check|common|use|none
   sort: ListSort; // ?sort=old (기본 new)
-  item: number | null; // ?item=품목 번호
+  item: number | null; // 첫 품목 번호(itemList[0]). 품목 탭은 이것 하나를 고른 것으로 본다
+  itemList: number[]; // ?item=19,15,4 (쉼표). 바뀐 내역 품목 거르기(하나라도 해당하면 보임). 예전 ?item=19 도 그대로. 숫자가 아닌 값은 무시
+  itemsView: "list" | "grid"; // 품목 탭 보기: 목록+상세(기본) / 한눈에 보기(?view=grid)
+  soon: boolean; // 관련 법령 탭: 곧 시행·시행 예정 묶음만(?soon=1)
   q: string; // 품목 검색어
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
 };
@@ -56,7 +59,15 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
   if (from && to && from > to) [from, to] = [to, from]; // 주소를 손으로 고쳐 거꾸로 들어오면 바꿔 읽는다
   const period: Period = from || to ? "range" : p === "30" ? 30 : p === "all" ? "all" : 7;
   const pageNo = Number(one("page"));
-  const itemNo = Number(one("item"));
+  // ?item=19,15,4: 숫자인 것만, 겹치면 한 번, 적은 순서 그대로(없는 번호는 page.tsx가 지금 품목 목록으로 다시 거른다)
+  const itemList = [
+    ...new Set(
+      (one("item") ?? "")
+        .split(",")
+        .map((x) => Number(x.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0 && n < 100_000),
+    ),
+  ].slice(0, 200);
   const applies = one("applies");
   return {
     tab,
@@ -68,7 +79,10 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     type: TYPES.includes(one("type") as ListType) ? (one("type") as ListType) : null,
     applies: applies && applies in APPLIES_CODES ? (applies as AppliesCode) : null,
     sort: one("sort") === "old" ? "old" : "new",
-    item: Number.isInteger(itemNo) && itemNo > 0 && itemNo < 100_000 ? itemNo : null,
+    item: itemList[0] ?? null,
+    itemList,
+    itemsView: one("view") === "grid" ? "grid" : "list",
+    soon: one("soon") === "1",
     q: (one("q") ?? "").slice(0, 50),
     hsIssues: tab === "items" && one("hs") === "issues",
   };
@@ -81,20 +95,24 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList"];
 
 /** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   const resetPage = PAGE_RESET_KEYS.some((k) => k in change) && !("page" in change);
   const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
+  // 품목: itemList를 주면 그것, item만 주면 그 하나(태그·[이 품목 바뀐 내역]은 그 품목 하나로 바꾼다), 둘 다 없으면 지금 것
+  const itemList =
+    "itemList" in change ? (change.itemList ?? []) : "item" in change ? (change.item == null ? [] : [change.item]) : base.itemList;
   const p = new URLSearchParams();
   if (v.tab !== "changes") p.set("tab", v.tab);
+  // 고른 품목은 어느 탭 주소에나 남긴다(바뀐 내역 → 품목 탭이면 그 품목이 골라짐). 탭 버튼으로 바뀐 내역에 갈 때만 tabs.tsx가 item을 뺀다.
+  if (itemList.length > 0) p.set("item", itemList.join(","));
   if (v.tab === "changes") {
     if (v.kind) p.set("kind", v.kind);
     if (v.type) p.set("type", v.type);
     if (v.applies) p.set("applies", v.applies);
     if (v.sort !== "new") p.set("sort", v.sort);
-    if (v.item != null) p.set("item", String(v.item));
     if (v.period === "range") {
       if (v.from) p.set("from", v.from);
       if (v.to) p.set("to", v.to);
@@ -104,7 +122,9 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   }
   if (v.tab === "items" && v.q) p.set("q", v.q);
   if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
-  const s = p.toString();
+  if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
+  if (v.tab === "laws" && v.soon) p.set("soon", "1");
+  const s = p.toString().replace(/%2C/g, ","); // ?item=19,15,4 는 쉼표 그대로 보이게
   return s ? `/regulation?${s}` : "/regulation";
 }
 
@@ -122,12 +142,12 @@ export function rangeButtonText(v: Pick<ViewState, "period" | "from" | "to">): s
 }
 
 /**
- * 바뀐 내역 목록의 칸(구분 | 대상 법령·품목 | 변경 내용 | 적용 여부 | 일자). 머리줄(changes-tab.tsx)과 줄(change-item.tsx)이 같은 값을 쓴다.
+ * 바뀐 내역 목록의 칸(구분 | 대상 | 관련 품목 | 변경 내용 | 적용 여부 | 일자). 머리줄(changes-tab.tsx)과 줄(change-item.tsx)이 같은 값을 쓴다.
  * 머리줄과 줄은 서로 다른 grid라서, 내용에 따라 너비가 바뀌는 칸(auto)을 쓰지 않는다. 고정 너비(구분 64px, 적용 여부 120px, 일자 170px)와
- * 비율 칸(대상 법령·품목 1.3 : 변경 내용 1.7)만 써서, 같은 너비의 상자 안에서는 칸 위치가 정확히 같다.
+ * 비율 칸(대상 1.1 : 관련 품목 1.1 : 변경 내용 1.3)만 써서, 같은 너비의 상자 안에서는 칸 위치가 정확히 같다.
  * 표 전체 최대 너비는 LIST_MAX_W(넓은 화면에서 가운데가 휑하지 않게). 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다.
  */
-export const LIST_COLS_MD = "md:grid-cols-[64px_minmax(0,1.3fr)_minmax(0,1.7fr)_120px_170px]";
+export const LIST_COLS_MD = "md:grid-cols-[64px_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_120px_170px]";
 export const LIST_GAP = "gap-x-2.5 px-1";
 export const LIST_MAX_W = "max-w-[1280px]";
 
@@ -153,4 +173,22 @@ export function seoulDay(iso: string): string {
 export function seoulDateTime(iso: string): string {
   const d = new Date(iso);
   return `${SEOUL_DATE.format(d)} ${SEOUL_TIME.format(d)}`;
+}
+
+/** 서울 시간 "MM/DD HH:mm"(화면 제목 줄 "마지막 확인" 같은 조용한 표시) */
+export function shortDateTime(iso: string): string {
+  const d = new Date(iso);
+  const day = SEOUL_DATE.format(d); // YYYY-MM-DD
+  return `${day.slice(5, 7)}/${day.slice(8, 10)} ${SEOUL_TIME.format(d)}`;
+}
+
+/**
+ * 관련 법령 탭의 칸(법령 | 최근 공포 | 시행 | 적용 여부 | 관련 품목 | 원문). 머리줄(laws-tab.tsx, 서버)과 줄(law-group-row.tsx, 클라이언트)이 같이 쓴다.
+ * "use client" 파일에서 내보낸 값은 서버 컴포넌트에서 글자로 읽히지 않아 여기(양쪽에서 쓰는 파일)에 둔다.
+ */
+export const LAWS_COLS_MD = "md:grid-cols-[minmax(0,2.2fr)_150px_150px_160px_minmax(0,1.6fr)_64px]";
+
+/** 화면에 보이는 8자리 날짜(20200406)를 2020-04-06으로. 글 안의 날짜도 바꾼다(DB 값은 그대로, 보여 주는 글자만). 10자리 HS 코드 등 다른 숫자는 건드리지 않는다. */
+export function prettyDates(text: string): string {
+  return text.replace(/(?<!\d)((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/g, "$1-$2-$3");
 }

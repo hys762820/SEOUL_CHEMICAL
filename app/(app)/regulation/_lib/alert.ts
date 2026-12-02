@@ -6,7 +6,7 @@
 import type { EmailMessage } from "../_adapters/email";
 import { lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
 import type { Applies } from "./applicability";
-import { CHANGE_WORD, LAW_CHANGE_WORD, parseLawVersionText, relatedItemsText } from "./change-words";
+import { CHANGE_WORD, LAW_CHANGE_WORD, SOURCE_INFO, parseLawVersionText, relatedItemsText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { LAW_WATCH } from "./law-watch";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
@@ -22,12 +22,13 @@ export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "�
 /** 매일 확인에서 FAILURE_STREAK_ALERT번 이상 이어진 조회 실패(화면 팝업과 같은 것) */
 export type AlertFailure = { label: string; itemLabel: string; days: number; firstDay: string };
 
+/** 메일에 쓰는 출처 이름(change-words.ts 한 곳에서). 코드 안 이름 A·B·C는 메일에 쓰지 않는다. */
 const SOURCE_LABEL: Record<ChangeSource, string> = {
-  customs: "세관장확인",
-  A: "A 화학물질정보",
-  B: "B MSDS",
-  C: "C 위험물",
-  law: "법령",
+  customs: SOURCE_INFO.customs.short,
+  A: SOURCE_INFO.A.label,
+  B: SOURCE_INFO.B.label,
+  C: SOURCE_INFO.C.label,
+  law: SOURCE_INFO.law.short,
 };
 
 /** REGULATION_ALERT_TO(쉼표로 여러 명)를 받는 사람 목록으로. 없으면 빈 목록. */

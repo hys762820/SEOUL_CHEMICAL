@@ -8,8 +8,10 @@ import {
   PAGE_SIZE,
   loadChangesPage,
   loadItemDetails,
+  loadLastFinishedAt,
   loadLastRun,
   loadLawView,
+  loadRecentItemChangeCounts,
   loadRecipients,
   loadSummary,
   periodRange,
@@ -26,7 +28,7 @@ import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
 import { SummaryCards } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
-import { APPLIES_CODES, parseView } from "./_components/view";
+import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
@@ -34,6 +36,7 @@ import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-ite
 // 규제 화면: 안내 띠 → 요약 카드 2개(해당 품목 태그) → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 알림 받는 사람) → 출처·안내 두 줄.
 // 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
 // 바뀐 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
+// 제목 줄 오른쪽에 조용히 "마지막 확인 12/01 07:30"(규제 매일 실행 기록 중 가장 최근에 끝난 시각, 성공·실패 말 없음. 기록 없으면 안 그림).
 // 조회 실패는 평소에 보이지 않고, 3일 연속 실패만 오른쪽 아래 팝업(failure-popup.tsx, failure-streak.ts).
 // searchParams와 로그인 확인은 요청마다 달라지므로 Suspense 안에서 읽는다(Cache Components).
 
@@ -64,14 +67,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const today = seoulDate(new Date());
   // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
-  const [lastRun, settings, items, unwatchedLaws, runs, lawItems] = await Promise.all([
+  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt] = await Promise.all([
     loadLastRun(db),
     loadItemSettings(db),
     loadItemList(db),
     loadUnwatchedLaws(db),
     loadRecentRuns(db),
     loadLawItems(db), // 목록의 관련 품목과 카드의 해당 품목 태그가 같이 쓴다
+    loadLastFinishedAt(db),
   ]);
+  const checkedText = lastFinishedAt ? shortDateTime(lastFinishedAt) : null;
+  // ?item=: 지금 품목 목록에 없는 번호는 무시한다(item = 남은 것 중 첫 번호, 품목 탭은 이것 하나를 고른 것으로 본다).
+  const known = new Set(items.map((it) => it.no));
+  view.itemList = view.itemList.filter((no) => known.has(no));
+  view.item = view.itemList[0] ?? null;
   const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
   const alertsOff = alertsOffItemNos(settings);
   const hsIssues = hsCodeIssues(settings, items);
@@ -85,8 +94,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             type: view.type,
             applies: view.applies ? APPLIES_CODES[view.applies] : null,
             sort: view.sort,
-            item: view.item,
-            itemLawNames: view.item != null ? lawNamesForItem(lawItems, view.item) : [],
+            items: view.itemList,
+            itemLawNames: [...new Set(view.itemList.flatMap((no) => lawNamesForItem(lawItems, no)))],
           },
           range: periodRange(view, today),
           page: view.page,
@@ -107,7 +116,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <PageHead title="규제" />
+      {/* 제목 줄(공용 PageHead와 같은 모양) + 오른쪽 작은 글씨 마지막 확인 */}
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
+        {checkedText && <p className="text-[13px] text-muted tabular-nums">마지막 확인 {checkedText}</p>}
+      </div>
       <NoticeBanners banners={banners} />
       <SummaryCards summary={summary} view={view} />
       <Tabs view={view} />
@@ -119,6 +132,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           today={today}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
           lawItems={lawItems}
+          checkedText={checkedText}
         />
       )}
       {view.tab === "items" && (
@@ -132,9 +146,15 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           )}
           view={view}
           uses={ITEM_USES}
+          recentCounts={await loadRecentItemChangeCounts(
+            db,
+            today,
+            lawItems,
+            items.map((it) => it.no),
+          )}
         />
       )}
-      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} today={today} />}
+      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} />}
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
       <footer className="mt-6 space-y-0.5 text-[11.5px] text-faint">

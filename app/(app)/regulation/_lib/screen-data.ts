@@ -81,6 +81,7 @@ export type ItemDetail = {
   codesChanged: boolean; // items.ts 기본값과 다른지
   slots: SlotView[];
   log: SettingLogRow[];
+  lastSeenAt: string | null; // 이 품목 기준 줄(세관장확인·화학물질 출처)을 매일 확인에서 마지막으로 본 시각(last_seen_at 가장 늦은 것)
   customs: { hsCode: string; lawName: string; agencyName: string; documentName: string; startDate: string; applies: Applies }[];
   chem: { source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string }[];
 };
@@ -117,15 +118,15 @@ export function periodRange(p: { period: Period; from: string | null; to: string
  * 바뀐 내역 목록 거르기(주소 ?kind=&type=&applies=&sort=&item=). 모두 DB 질의로 건다.
  *   kind  구분: law(법령) / regulation(규제: 세관장확인·A·B·C)
  *   type  변경 내용: added 신설 / removed 삭제 / modified 변경(규제 값 변경) / revised 개정(법령)
- *   item  품목 번호: 그 품목의 규제 줄(item_no) + 그 품목이 관련 품목에 들어 있는 법령 줄(itemLawNames, law-items.ts. 모든 품목 법령 포함)
+ *   item  품목 번호들(쉼표): 그 품목들의 규제 줄(item_no) + 그중 하나라도 관련 품목에 들어 있는 법령 줄(itemLawNames, law-items.ts. 모든 품목 법령 포함)
  */
 export type ListQuery = {
   kind: ListKind | null;
   type: ListType | null;
   applies: Applies | null;
   sort: ListSort;
-  item: number | null;
-  itemLawNames: string[]; // item이 있을 때 그 품목 관련 법령 이름(감시 이름)
+  items: number[]; // 고른 품목 번호들(?item=19,15). 비어 있으면 품목 거르기 없음
+  itemLawNames: string[]; // 고른 품목 중 하나라도 관련 품목인 법령 이름(감시 이름, 모든 품목 법령 포함)
 };
 
 /** PostgREST in(...) 안의 값: 큰따옴표로 감싼다(이름에 공백·괄호가 있어서). */
@@ -143,9 +144,10 @@ function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: an
   if (f.type === "modified") out = out.eq("change_type", "값 변경").in("source", REGULATION_SOURCES);
   if (f.type === "revised") out = out.eq("source", "law");
   if (f.applies) out = out.eq("applies", f.applies);
-  if (f.item != null) {
+  if (f.items.length > 0) {
+    // 고른 품목 중 하나라도 해당하면 보인다: 그 품목들의 규제 줄 + 관련 품목에 그중 하나라도 있는 법령 줄
     const lawPart = f.itemLawNames.length ? `,and(source.eq.law,name_ko.in.(${f.itemLawNames.map(quoteIn).join(",")}))` : "";
-    out = out.or(`item_no.eq.${f.item}${lawPart}`);
+    out = out.or(`item_no.in.(${f.items.join(",")})${lawPart}`);
   }
   if (range.since) out = out.gte("detected_at", range.since);
   if (range.until) out = out.lt("detected_at", range.until);
@@ -282,6 +284,59 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   };
 }
 
+/**
+ * 화면 제목 줄 "마지막 확인": 규제 매일 실행(regulation-customs·chem·law·hs) 기록 중 가장 최근에 끝난 시각 하나.
+ * 성공·실패는 따지지 않는다. 기록이 없으면 null.
+ */
+export async function loadLastFinishedAt(db: SupabaseClient): Promise<string | null> {
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("finished_at")
+    .in("source", ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs"])
+    .not("finished_at", "is", null)
+    .order("finished_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
+  return data?.[0]?.finished_at ? String(data[0].finished_at) : null;
+}
+
+/**
+ * 품목마다 최근 7일(요약 카드와 같은 기준, detected_at 서울 날짜) 바뀐 내역 줄 수.
+ * 바뀐 내역 탭에서 그 품목을 고르면 보이는 줄과 같다: 그 품목의 규제 줄 + 그 품목이 관련 품목에 들어 있는 법령 줄(모든 품목 법령 포함).
+ */
+export async function loadRecentItemChangeCounts(
+  db: SupabaseClient,
+  today: string,
+  lawItems: Map<string, LawItems>,
+  itemNos: number[],
+): Promise<Map<number, number>> {
+  const since = periodStart(SUMMARY_DAYS, today);
+  const rows: { source: string; item_no: number | null; name_ko: string | null }[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("regulation_changes")
+      .select("source, item_no, name_ko")
+      .gte("detected_at", since)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+    rows.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const out = new Map<number, number>(itemNos.map((no) => [no, 0]));
+  for (const r of rows) {
+    if (r.source === "law") {
+      const li = lawItems.get(r.name_ko ?? "");
+      if (!li) continue;
+      const nos = li.all ? itemNos : li.items.map((i) => i.no);
+      for (const no of nos) if (out.has(no)) out.set(no, (out.get(no) ?? 0) + 1);
+    } else if (r.item_no != null && out.has(Number(r.item_no))) {
+      out.set(Number(r.item_no), (out.get(Number(r.item_no)) ?? 0) + 1);
+    }
+  }
+  return out;
+}
+
 /** 건수 많은 순 → 번호 순. "모든 품목"(no null)은 맨 앞. */
 function sortTags(tags: CardItemTag[]): CardItemTag[] {
   return tags.sort((a, b) => (a.no == null ? -1 : b.no == null ? 1 : b.count - a.count || a.no - b.no));
@@ -396,7 +451,7 @@ export async function loadItemDetails(
   const [customsRes, chemRows, logs] = await Promise.all([
     db
       .from("regulation_customs_requirements")
-      .select("hs_code, law_name, agency_name, document_name, start_date")
+      .select("hs_code, law_name, agency_name, document_name, start_date, last_seen_at")
       .eq("is_active", true)
       .in("hs_code", codes),
     loadAllChemFacts(db, casList),
@@ -430,15 +485,20 @@ export async function loadItemDetails(
           applies: customsApplies(String(r.hs_code), String(r.law_name)),
         }))
         .sort((a, b) => a.hsCode.localeCompare(b.hsCode) || a.lawName.localeCompare(b.lawName));
-      const chem = chemRows
-        .filter((r) => r.cas === item.cas)
-        .map(({ source, category, value, noticeInfo }) => ({ source, category, value, noticeInfo }));
+      const chemOfItem = chemRows.filter((r) => r.cas === item.cas);
+      const chem = chemOfItem.map(({ source, category, value, noticeInfo }) => ({ source, category, value, noticeInfo }));
+      const seen = [
+        ...(customsRes.data ?? []).filter((r) => itemCodes.has(String(r.hs_code))).map((r) => String(r.last_seen_at ?? "")),
+        ...chemOfItem.map((r) => r.lastSeenAt),
+      ].filter(Boolean);
+      const lastSeenAt = seen.length ? seen.reduce((a, b) => (new Date(a) > new Date(b) ? a : b)) : null;
       return {
         item,
         alertsEnabled: setting?.alertsEnabled ?? true,
         codesChanged: Boolean(setting?.codeSlots),
         slots,
         log: logs.get(item.no) ?? [],
+        lastSeenAt,
         customs,
         chem,
       };
@@ -446,18 +506,18 @@ export async function loadItemDetails(
 }
 
 async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
-  const out: { cas: string; source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string }[] = [];
+  const out: { cas: string; source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string; lastSeenAt: string }[] = [];
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
       .from("regulation_chem_facts")
-      .select("cas, source, category, value, notice_info")
+      .select("cas, source, category, value, notice_info, last_seen_at")
       .eq("is_active", true)
       .in("cas", casList)
       .order("source")
       .order("id")
       .range(from, from + PAGE - 1);
-    if (error) throw new Error(`A·B·C 현재 상태 읽기 실패: ${error.message}`);
+    if (error) throw new Error(`화학물질 정보·MSDS·위험물 현재 상태 읽기 실패: ${error.message}`);
     for (const r of data ?? []) {
       out.push({
         cas: String(r.cas),
@@ -465,6 +525,7 @@ async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
         category: String(r.category),
         value: String(r.value),
         noticeInfo: String(r.notice_info ?? ""),
+        lastSeenAt: String(r.last_seen_at ?? ""),
       });
     }
     if (!data || data.length < PAGE) break;
@@ -534,7 +595,13 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .from("regulation_law_versions")
       .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, ministry, last_seen_at")
       .eq("is_active", true),
-    db.from("collection_runs").select("started_at").eq("source", "regulation-law").order("started_at", { ascending: false }).limit(1),
+    db
+      .from("collection_runs")
+      .select("finished_at")
+      .eq("source", "regulation-law")
+      .not("finished_at", "is", null)
+      .order("finished_at", { ascending: false })
+      .limit(1),
     db
       .from("regulation_changes")
       .select("name_ko, detected_at, after_value")
@@ -576,7 +643,8 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       url: lawPageUrl(w.kind, w.name),
     };
   });
-  return { rows, lastCheckedAt: runs.data?.[0]?.started_at ? String(runs.data[0].started_at) : null };
+  // 마지막 확인 = 법령 확인 실행이 끝난 시각(화면 제목 줄 "마지막 확인"과 같은 읽기 방식이라 같으면 법령 탭은 감시 건수만 보인다)
+  return { rows, lastCheckedAt: runs.data?.[0]?.finished_at ? String(runs.data[0].finished_at) : null };
 }
 
 export async function loadRecipients(db: SupabaseClient): Promise<Recipient[]> {
