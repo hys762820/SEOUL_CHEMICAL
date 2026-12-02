@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "db:apply": "node scripts/db-apply.mjs",
-    "db:reset": "node scripts/db-apply.mjs --reset"
+    "db:reset": "node scripts/db-apply.mjs --reset",
+    "test": "vitest run"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -29,6 +30,7 @@
     "eslint-config-next": "16.4.6",
     "pg": "^8.23.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }
