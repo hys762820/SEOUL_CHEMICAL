@@ -72,6 +72,7 @@ function SourcesFooter() {
         )}
         <li>정부 발표: 산업통상부·재정경제부·관세청 보도자료 (공공누리 제1유형, 출처 표시)</li>
         <li>해외 정부 발표: 미국 관보·미국 무역대표부(미국 정부 저작물), EU 집행위원회(CC BY 4.0)</li>
+        {KOTRA_ENABLED && <li>KOTRA 소식: KOTRA 해외시장뉴스·단신속보뉴스 (KOTRA 이용 허락, 제목·링크만 표시)</li>}
         <li>영어·중국어 제목은 AI(Claude)로 한국어로 번역했습니다. 정확한 내용은 원문을 확인하세요.</li>
       </ul>
     </footer>

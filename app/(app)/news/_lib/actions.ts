@@ -67,6 +67,8 @@ export async function collectNewsNow(): Promise<CollectNowResult> {
     if (r.error) return r.saved > 0 ? `${name} 일부만 수집(새 기사 ${r.saved}건)` : `${name} 실패`;
     if (r.mode === "sample") return `${name} 키 없음`;
     const translated = r.translated ? `·번역 ${r.translated}` : "";
+    // 0건은 실패가 아니라 "지난 수집 뒤 새로 나온 기사가 없음"이라 그렇게 적는다 (이미 받은 기사는 다시 저장하지 않는다)
+    if (r.saved === 0) return `${name} 새 기사 없음(이미 받은 기사뿐)`;
     return `${name} 새 기사 ${r.saved}건${translated}`;
   });
   const failed = results.filter((r) => r.error || r.translateError);

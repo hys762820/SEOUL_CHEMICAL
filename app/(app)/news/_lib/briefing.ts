@@ -21,7 +21,10 @@ export function isRelated(a: NewsArticle, productWords: string[]): boolean {
   const titles = [a.title, a.titleKo ?? ""].map((t) => withoutLookalikes(t.toLowerCase()));
   // 정부 발표는 관세·반덤핑·수출 통제 같은 무역 조치 말도 관련 말로 본다 (예: "내년도 할당관세 추진")
   const words = a.source === "gov" ? [...productWords, ...BRIEFING_RELATED_WORDS, ...BRIEFING_GOV_TRADE_WORDS] : [...productWords, ...BRIEFING_RELATED_WORDS];
-  return words.some((w) => titles.some((t) => titleHas(t, w)));
+  // KOTRA 해외시장뉴스는 산업 동향 기사가 많아 "소재"(친환경 소재, 포장 소재 등)만으로는 회사 관련으로 보지 않는다.
+  // (국내·해외 뉴스에서는 "전기차 소재 반덤핑"처럼 무역 기사에 쓰여 그대로 둔다)
+  const used = a.source === "kotra" ? words.filter((w) => w !== "소재") : words;
+  return used.some((w) => titles.some((t) => titleHas(t, w)));
 }
 
 /** 기고·칼럼 같은 의견 글인지 */

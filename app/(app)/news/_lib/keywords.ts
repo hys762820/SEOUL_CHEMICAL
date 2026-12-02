@@ -35,10 +35,10 @@ export const NAVER_ENABLED = false;
 
 /**
  * KOTRA(해외시장뉴스·단신속보)를 쓸지. false 면 수집하지 않고 KOTRA 소식 탭·칸을 숨긴다.
- * 해외시장뉴스 Open API 이용허락범위가 공공누리 제4유형(출처표시·상업적 이용금지·변경금지, 2026-03-30 공공데이터포털 표시)이라
- * 영리 회사의 업무용 사용이 허용되는지 KOTRA 확인 전까지 꺼 두었다. 허락되면 true 로 바꾸면 된다.
+ * 해외시장뉴스 Open API 이용허락범위는 공공누리 제4유형(출처표시·상업적 이용금지·변경금지)이라 2026-12-02 오전에 꺼 두었다가,
+ * 같은 날 KOTRA 에 사내 업무용 이용을 문의해 허락을 받아 다시 켰다. (조건: 출처 "KOTRA 해외시장뉴스" 표시, 제목·링크만 표시, 본문 변경·재배포 없음)
  */
-export const KOTRA_ENABLED = false;
+export const KOTRA_ENABLED = true;
 
 /** NewsData 한국어 기사(국내 뉴스)에 붙이는 주제 이름. 국내 뉴스 칸(품목 뉴스 국내·국내 무역 이슈)에만 보인다. */
 export const KO_TOPIC = "국내 기사";
