@@ -45,3 +45,9 @@ _data/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# 실제 고객 자료 (GitHub 금지)
+/private/
+
+# 기관코드 원본(약 95MB): GitHub에 올리지 않고 줄인 파일(org_agency-names_*.csv)만 올린다
+/docs/ref/org/org_agency-codes_*.txt
