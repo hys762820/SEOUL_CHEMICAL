@@ -11,6 +11,8 @@ import { buttonClass } from "./fields";
 
 /** 견적서 양식의 실제 너비(px) */
 const DOC_WIDTH = 780;
+/** 부가세 버튼에 쓰는 짧은 이름. 마우스를 올리면 긴 설명(VAT_LABEL)이 뜬다. */
+const VAT_SHORT: Record<VatMode, string> = { excluded: "별도 (10% 더함)", included: "단가에 포함", none: "표시 안 함" };
 
 export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; onVatMode: (mode: VatMode) => void }) {
   const template = useTemplate();
@@ -19,19 +21,20 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
   const empty = estimate.lines.length === 0;
   const [large, setLarge] = useState(false);
 
-  // 상자의 폭과 높이에 모두 맞춰 줄인다(빈 곳이 덜 남게). 사이드바를 접어 상자가 넓어지면 견적서도 커진다.
+  // 상자 너비에 맞춰 줄이고, 길면 상자 안에서 내려 본다(양옆에 빈 곳이 남지 않게).
+  // 사이드바를 접어 상자가 넓어지면 견적서도 커진다.
   const frame = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.4);
+  const [scale, setScale] = useState(0.6);
   const [docHeight, setDocHeight] = useState(DOC_WIDTH * 1.07);
   useEffect(() => {
     const box = frame.current;
     const doc = page.current;
     if (!box || !doc) return;
     const fit = () => {
-      const height = doc.offsetHeight || DOC_WIDTH * 1.07;
-      setDocHeight(height);
-      setScale(Math.min(1, box.clientWidth / DOC_WIDTH, box.clientHeight / height));
+      setDocHeight(doc.offsetHeight || DOC_WIDTH * 1.07);
+      // 상자 안쪽 여백(양옆 12px)과 스크롤 막대 자리를 뺀다.
+      setScale(Math.min(1, (box.clientWidth - 24) / DOC_WIDTH));
     };
     const observer = new ResizeObserver(fit);
     observer.observe(box);
@@ -41,48 +44,58 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
 
   return (
     // 넓은 화면에서는 왼쪽 입력 상자와 같은 높이로 늘어난다.
-    <section className="mb-4 flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:absolute @min-[900px]:inset-x-0 @min-[900px]:top-0 @min-[900px]:bottom-0 @min-[900px]:mb-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="mb-4 flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-white @min-[900px]:absolute @min-[900px]:inset-x-0 @min-[900px]:top-0 @min-[900px]:bottom-0 @min-[900px]:mb-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-5 py-3">
         <h2 className="font-extrabold">견적서 미리보기</h2>
-        <span className="flex gap-2">
+        <span className="ml-auto flex gap-2">
           <button type="button" className={`${buttonClass} w-10 !px-0`} aria-label="견적서 크게 보기" title="크게 보기" onClick={() => setLarge(true)}>
             <MagnifyIcon />
           </button>
           <SaveMenu disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onExcel={() => void downloadEstimate(estimate, template)} onPrint={print} />
         </span>
-      </div>
-      <label className="mt-3 flex items-center gap-2 text-[12.5px] font-semibold text-muted">
-        부가세
-        <select
-          className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink"
-          value={estimate.vatMode}
-          onChange={(e) => onVatMode(e.target.value as VatMode)}
-        >
-          {Object.entries(VAT_LABEL).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      <div className="mt-3 flex min-h-[260px] flex-1 flex-col rounded-lg border border-line bg-[#f6f8fb] p-3">
-        {empty && <p className="mb-2 text-center text-[12.5px] text-faint">품목과 수량을 입력하면 금액이 채워집니다.</p>}
-        <div ref={frame} className="relative min-h-0 flex-1 overflow-hidden">
-          <button
-            type="button"
-            className="mx-auto block cursor-zoom-in bg-white text-left shadow-sm"
-            style={{ width: DOC_WIDTH * scale, height: docHeight * scale }}
-            aria-label="견적서 크게 보기"
-            title="눌러서 크게 보기"
-            onClick={() => setLarge(true)}
-          >
-            {/* 실제 크기로 그린 뒤 줄인다. */}
-            <div ref={page} className="pointer-events-none origin-top-left p-4 select-none" style={{ width: DOC_WIDTH, transform: `scale(${scale})` }} aria-hidden>
-              <EstimateDocument estimate={estimate} template={template} />
-            </div>
-          </button>
+        {/* 부가세는 세 가지 중 하나를 누른다. */}
+        <div role="radiogroup" aria-label="부가세" className="flex w-full items-center gap-2">
+          <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">부가세</span>
+          <span className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg bg-[#f1f3f7] p-1">
+            {(Object.keys(VAT_SHORT) as VatMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={estimate.vatMode === mode}
+                title={VAT_LABEL[mode]}
+                className={`h-8 min-w-0 cursor-pointer truncate rounded-md px-1 text-[12.5px] font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
+                  estimate.vatMode === mode ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"
+                }`}
+                onClick={() => onVatMode(mode)}
+              >
+                {VAT_SHORT[mode]}
+              </button>
+            ))}
+          </span>
         </div>
+      </div>
+
+      {/* 종이를 올려놓은 듯한 회색 바탕. 견적서를 누르면 크게 본다. */}
+      <div ref={frame} className="min-h-[300px] flex-1 overflow-y-auto bg-[#eef1f6] px-3 py-4">
+        <button
+          type="button"
+          className="group relative mx-auto block cursor-zoom-in overflow-hidden rounded-sm bg-white text-left shadow-[0_2px_12px_rgba(20,40,80,0.12)] transition-shadow hover:shadow-[0_4px_20px_rgba(20,40,80,0.2)]"
+          style={{ width: DOC_WIDTH * scale, height: docHeight * scale }}
+          aria-label="견적서 크게 보기"
+          onClick={() => setLarge(true)}
+        >
+          {/* 실제 크기로 그린 뒤 줄인다. */}
+          <div ref={page} className="pointer-events-none origin-top-left p-4 select-none" style={{ width: DOC_WIDTH, transform: `scale(${scale})` }} aria-hidden>
+            <EstimateDocument estimate={estimate} template={template} />
+          </div>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute top-2 right-2 flex items-center gap-1 rounded-md bg-brand-navy/85 px-2 py-1 text-[11.5px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          >
+            <MagnifyIcon /> 크게 보기
+          </span>
+        </button>
       </div>
       {portal}
       {pdf.portal}

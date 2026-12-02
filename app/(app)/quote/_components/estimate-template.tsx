@@ -128,18 +128,59 @@ export function scopeLabel(version: TemplateVersion): string {
   return "저장 뒤 받은 접수";
 }
 
-/** 직인 사진을 가로세로 240px 안으로 줄여 PNG 로 바꾼다. */
+/**
+ * 직인 사진을 견적서에 찍기 좋게 다듬는다.
+ * 흰 바탕은 투명하게 바꾸고, 도장 둘레의 빈 곳을 잘라 낸 뒤 정사각형 가운데에 놓는다(가로세로 240px 안).
+ * 사진마다 여백이 달라 도장이 한쪽으로 쏠리거나 크기가 들쭉날쭉해 보이지 않게 한다.
+ */
 function shrinkImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const image = new Image();
     image.onload = () => {
-      const scale = Math.min(1, 240 / Math.max(image.width, image.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(image.width * scale));
-      canvas.height = Math.max(1, Math.round(image.height * scale));
-      canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
+      // 큰 사진은 먼저 줄여서 읽는다.
+      const first = Math.min(1, 800 / Math.max(image.width, image.height));
+      const work = document.createElement("canvas");
+      work.width = Math.max(1, Math.round(image.width * first));
+      work.height = Math.max(1, Math.round(image.height * first));
+      const context = work.getContext("2d", { willReadFrequently: true });
+      if (!context) return reject(new Error("이미지를 읽지 못했습니다."));
+      context.drawImage(image, 0, 0, work.width, work.height);
+
+      const pixels = context.getImageData(0, 0, work.width, work.height);
+      const data = pixels.data;
+      let left = work.width, top = work.height, right = -1, bottom = -1;
+      for (let y = 0; y < work.height; y++) {
+        for (let x = 0; x < work.width; x++) {
+          const i = (y * work.width + x) * 4;
+          // 거의 흰색이면 투명하게 한다. 연한 가장자리는 조금만 비치게 남긴다.
+          const light = Math.min(data[i], data[i + 1], data[i + 2]);
+          if (light > 235) data[i + 3] = 0;
+          else if (light > 200) data[i + 3] = Math.round(data[i + 3] * ((235 - light) / 35));
+          if (data[i + 3] > 24) {
+            if (x < left) left = x;
+            if (x > right) right = x;
+            if (y < top) top = y;
+            if (y > bottom) bottom = y;
+          }
+        }
+      }
+      context.putImageData(pixels, 0, 0);
+      // 모두 흰색이면 그대로 쓴다.
+      if (right < 0) [left, top, right, bottom] = [0, 0, work.width - 1, work.height - 1];
+
+      const width = right - left + 1;
+      const height = bottom - top + 1;
+      const side = Math.max(width, height);
+      const size = Math.min(240, Math.round(side * 1.06));
+      const scale = size / (side * 1.06);
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      canvas
+        .getContext("2d")
+        ?.drawImage(work, left, top, width, height, (size - width * scale) / 2, (size - height * scale) / 2, width * scale, height * scale);
       resolve(canvas.toDataURL("image/png"));
     };
     image.onerror = () => {
@@ -329,24 +370,40 @@ export function TemplateFields({
             <div key={key}>{text(SUPPLIER_LABEL[key], draft.supplier[key], (v) => setSupplier(key, v), key === "owner" ? "대표자 이름" : "")}</div>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-line-soft p-3">
-          <span className="text-[12.5px] font-semibold text-muted">대표자 직인·날인</span>
-          {draft.seal ? (
-            // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={draft.seal} alt="직인 미리보기" className="size-14 rounded border border-line-soft object-contain" />
-          ) : (
-            <span className="text-[12.5px] text-faint">없음</span>
-          )}
-          <label className={secondaryButtonClass}>
-            이미지 고르기
-            <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => pickSeal(e.target.files?.[0])} />
-          </label>
-          {draft.seal && (
-            <button type="button" className={buttonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
-              지우기
-            </button>
-          )}
+        {/* 직인: 왼쪽 정사각형 칸에 미리보기, 오른쪽에 설명과 버튼 */}
+        <div className="mt-3 flex items-center gap-4 rounded-lg border border-line-soft bg-[#fafbfd] p-3">
+          <span className="flex size-[72px] flex-none items-center justify-center rounded-lg border border-dashed border-line bg-white">
+            {draft.seal ? (
+              // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={draft.seal} alt="직인 미리보기" className="size-[60px] object-contain" />
+            ) : (
+              <span className="text-[11.5px] text-faint">직인 없음</span>
+            )}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-bold text-ink">대표자 직인·날인</span>
+            <span className="mt-0.5 block text-[12px] text-muted">PNG·JPG. 흰 바탕과 둘레의 빈 곳은 자동으로 정리됩니다.</span>
+            <span className="mt-2 flex flex-wrap gap-2">
+              <label className={secondaryButtonClass}>
+                {draft.seal ? "다른 이미지" : "이미지 고르기"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  className="sr-only"
+                  onChange={(e) => {
+                    void pickSeal(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {draft.seal && (
+                <button type="button" className={buttonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
+                  지우기
+                </button>
+              )}
+            </span>
+          </span>
         </div>
       </section>
       <section>

@@ -160,6 +160,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
         edit={{ set }}
         unsent={record.is_quoted ? [] : [{ id: record.id, quoteNo: record.quote_no }]}
         editNote="접수 항목은 위 '수정 저장'으로 저장됩니다."
+        askAfterExport={false}
       />
     </>
   );

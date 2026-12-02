@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
-import { pickTemplate, readTemplate, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
+import { pickTemplate, type EstimateTemplate, type TemplateScope, type TemplateVersion } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
 import { SAMPLE_ESTIMATE, TemplateFields, saveVersion, scopeLabel, useVersions, type TemplateTab } from "./estimate-template";
 import { buttonClass, primaryButtonClass } from "./fields";
@@ -56,27 +56,6 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
     }
   }
 
-  function exportFile() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(shown, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "견적서_기본값.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMessage("파일로 내보냈습니다. 직인이 들어 있으니 다른 사람이 볼 수 있는 곳에 두지 마세요.");
-  }
-
-  async function importFile(file: File | undefined) {
-    if (!file) return;
-    try {
-      const loaded = readTemplate(await file.text());
-      setDraftState(loaded);
-      setMessage("파일을 불러왔습니다. 확인한 뒤 '저장'을 누르세요.");
-    } catch {
-      setMessage("파일을 읽지 못했습니다.");
-    }
-  }
-
   const tabButton = (key: TemplateTab, name: string) => (
     <button
       type="button"
@@ -89,21 +68,11 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
     </button>
   );
 
-  const when = (value: string) =>
-    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
   return (
     <div className="@container">
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
         <PageHead title="견적서" />
         <div className="ml-auto flex flex-wrap gap-2">
-          <button type="button" className={buttonClass} onClick={exportFile}>
-            파일로 내보내기
-          </button>
-          <label className={buttonClass}>
-            파일에서 불러오기
-            <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => importFile(e.target.files?.[0])} />
-          </label>
           <button type="button" className={buttonClass} disabled={!draft} onClick={() => setDraftState(null)}>
             되돌리기
           </button>
@@ -141,34 +110,72 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         </section>
       </div>
 
-      <section className="mt-4 rounded-xl border border-line bg-white px-5 py-[18px]">
-        <h2 className="mb-2 font-extrabold">저장 기록</h2>
-        {versions.length === 0 ? (
-          <p className="text-[13px] text-faint">아직 저장한 기록이 없습니다.</p>
-        ) : (
-          <ul className="max-h-[240px] overflow-y-auto">
-            {[...versions].reverse().map((version) => (
-              <li key={version.savedAt} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-soft py-2 first:border-t-0">
-                <span className="text-[13px] font-bold tabular-nums">{version.savedAt.startsWith("1970") ? "처음" : when(version.savedAt)}</span>
-                <span className="rounded-full bg-[#eef1f7] px-2 py-0.5 text-[12px] font-semibold text-muted">{scopeLabel(version)}</span>
-                <button
-                  type="button"
-                  className={`${buttonClass} ml-auto`}
-                  onClick={() => {
-                    setDraftState(version.template);
-                    setMessage("그때 값을 불러왔습니다. 확인한 뒤 '저장'을 누르세요.");
-                  }}
-                >
-                  이 값 불러오기
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <History
+        versions={versions}
+        onLoad={(version) => {
+          setDraftState(version.template);
+          setMessage("그때 값을 불러왔습니다. 확인한 뒤 '저장'을 누르세요.");
+        }}
+      />
 
       <ApplyDialog open={applying} receipts={receipts} loadError={loadError} onClose={() => setApplying(false)} onApply={apply} />
     </div>
+  );
+}
+
+/** 적용 범위마다 다른 색의 작은 표시 */
+const SCOPE_TONE: Record<TemplateScope["kind"], string> = {
+  all: "bg-[#eef4ff] text-[#1f4f9a]",
+  from: "bg-[#eaf8f1] text-[#13683f]",
+  ids: "bg-[#fff7e8] text-[#8a5a00]",
+};
+
+/** 저장 기록. 최근 것이 위에 오고, 줄마다 저장한 날짜·시각과 적용 범위를 보여 준다. */
+function History({ versions, onLoad }: { versions: TemplateVersion[]; onLoad: (version: TemplateVersion) => void }) {
+  const list = [...versions].reverse();
+  const part = (value: string, options: Intl.DateTimeFormatOptions) => new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", ...options });
+
+  return (
+    <section className="mt-4 rounded-xl border border-line bg-white">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-line-soft px-5 py-3.5">
+        <h2 className="font-extrabold">저장 기록</h2>
+        <span className="text-[12.5px] font-semibold text-muted">{list.length}개</span>
+        <span className="ml-auto text-[12px] text-faint">불러온 값은 &lsquo;저장&rsquo;을 눌러야 적용됩니다.</span>
+      </div>
+      {list.length === 0 ? (
+        <p className="px-5 py-6 text-center text-[13px] text-faint">아직 저장한 기록이 없습니다.</p>
+      ) : (
+        <ol className="max-h-[300px] overflow-y-auto px-2 py-1.5">
+          {list.map((version, index) => {
+            const first = version.savedAt.startsWith("1970");
+            return (
+              <li key={version.savedAt} className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-[#f6f8fb]">
+                <span aria-hidden className={`size-2.5 flex-none rounded-full ${index === 0 ? "bg-brand-navy" : "bg-line"}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <strong className="text-[13.5px] tabular-nums">
+                      {first ? "처음 기본값" : part(version.savedAt, { year: "numeric", month: "long", day: "numeric" })}
+                    </strong>
+                    {!first && <span className="text-[12.5px] text-muted tabular-nums">{part(version.savedAt, { hour: "numeric", minute: "2-digit" })}</span>}
+                    {index === 0 && <span className="rounded-full border border-brand-navy px-1.5 text-[11px] leading-[18px] font-bold text-brand-navy">최근</span>}
+                  </span>
+                  {first ? (
+                    <span className="mt-1 block text-[12px] text-faint">처음 쓰던 값</span>
+                  ) : (
+                    <span className={`mt-1 inline-block rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${SCOPE_TONE[version.scope.kind]}`}>
+                      {scopeLabel(version)}
+                    </span>
+                  )}
+                </span>
+                <button type="button" className={buttonClass} onClick={() => onLoad(version)}>
+                  불러오기
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
   );
 }
 

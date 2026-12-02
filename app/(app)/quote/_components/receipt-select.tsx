@@ -1,11 +1,11 @@
 "use client";
 
-// 이력관리에서 접수를 골라 지우거나 내보낸다. 목록은 서버에서 그리므로 체크 칸은 data 속성으로 찾는다.
+// 이력관리에서 접수를 골라 지우거나, 진행 상태를 한꺼번에 기록하거나, 내보낸다. 목록은 서버에서 그리므로 체크 칸은 data 속성으로 찾는다.
 // 체크 칸은 평소에는 접혀 있고, '선택'을 누르면 목록(#receipt-list)에 data-selecting 이 붙어 펼쳐진다.
 // 표(넓은 화면)와 카드(좁은 화면)에 같은 체크 칸이 있으므로 지금 보이는 칸만 센다.
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { deleteReceiptsAction } from "../_lib/history-actions";
+import { bulkProgressAction, deleteReceiptsAction } from "../_lib/history-actions";
 import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
 
 const SELECTOR = "input[data-receipt-select]";
@@ -98,6 +98,51 @@ export function DeleteSelected() {
     <span className="hidden group-data-[selecting=true]/list:inline-flex">
       <button type="button" className={`${buttonClass} text-red-700 hover:text-red-700`} disabled={count === 0 || deleting} onClick={remove}>
         {deleting ? "삭제 중" : `선택 삭제${count ? ` ${count}건` : ""}`}
+      </button>
+    </span>
+  );
+}
+
+/** 고른 접수를 한꺼번에 '견적서 발송'이나 '발주 확정'으로 기록한다. '선택'을 눌렀을 때만 보인다. */
+export function BulkProgress() {
+  const { count } = usePicked();
+  const [saving, startSaving] = useTransition();
+  const [doing, setDoing] = useState<"sent" | "ordered" | null>(null);
+
+  function mark(change: "sent" | "ordered") {
+    const chosen = picked();
+    if (chosen.length === 0) return;
+    const names = chosen.map(([, quoteNo]) => quoteNo);
+    const list = names.length > 10 ? `${names.slice(0, 10).join(", ")} 외 ${names.length - 10}건` : names.join(", ");
+    const what =
+      change === "sent"
+        ? "'견적서 발송'으로 기록할까요?"
+        : "'발주 확정'으로 기록할까요? 견적서 발송도 함께 체크됩니다.";
+    if (!window.confirm(`고른 접수 ${chosen.length}건을 ${what}\n${list}\n\n팩스·이메일은 보내지 않고 진행 상태만 기록합니다.`)) return;
+    setDoing(change);
+    startSaving(async () => {
+      try {
+        const result = await bulkProgressAction(
+          chosen.map(([id]) => id),
+          change,
+        );
+        if (!result.ok) window.alert(result.message);
+      } catch {
+        window.alert("저장 요청에 실패했습니다.");
+      }
+      for (const box of document.querySelectorAll<HTMLInputElement>(SELECTOR)) box.checked = false;
+      document.dispatchEvent(new Event("receipt-select"));
+      setDoing(null);
+    });
+  }
+
+  return (
+    <span className="hidden gap-2 group-data-[selecting=true]/list:inline-flex">
+      <button type="button" className={secondaryButtonClass} disabled={count === 0 || saving} onClick={() => mark("sent")}>
+        {saving && doing === "sent" ? "기록 중" : `견적발송 체크${count ? ` ${count}건` : ""}`}
+      </button>
+      <button type="button" className={secondaryButtonClass} disabled={count === 0 || saving} onClick={() => mark("ordered")}>
+        {saving && doing === "ordered" ? "기록 중" : `발주 확정${count ? ` ${count}건` : ""}`}
       </button>
     </span>
   );

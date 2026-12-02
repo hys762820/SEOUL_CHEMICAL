@@ -442,19 +442,19 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
                   {row.label}
                 </th>
                 <td className={`${box} h-[36px] py-1 text-center break-words`}>
-                  {row.owner ? (
-                    // 직인은 대표자 이름 바로 옆에 붙여 찍는다. 줄 높이는 그대로 둔다.
-                    <span className="relative inline-block whitespace-nowrap">
-                      {row.value}
-                      {template.seal && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={template.seal}
-                          alt="직인"
-                          className={`absolute top-1/2 h-12 w-12 max-w-none -translate-y-1/2 object-contain mix-blend-multiply ${row.value ? "left-full -ml-1" : "left-1/2 -translate-x-1/2"}`}
-                        />
-                      )}
-                    </span>
+                  {row.owner && template.seal ? (
+                    row.value ? (
+                      // 대표자 이름과 직인을 한 덩어리로 칸 가운데에 놓는다. 직인은 이름 끝에 살짝 겹치고, 줄 높이는 그대로 둔다.
+                      <span className="inline-flex items-center align-middle whitespace-nowrap">
+                        {row.value}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={template.seal} alt="직인" className="-my-3 -ml-1.5 size-11 max-w-none flex-none object-contain mix-blend-multiply" />
+                      </span>
+                    ) : (
+                      // 이름이 없으면 칸 한가운데에 찍는다(빈 글자 줄에 붙어 아래로 처지지 않게 블록으로 놓는다).
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={template.seal} alt="직인" className="mx-auto -my-2 block size-11 object-contain mix-blend-multiply" />
+                    )
                   ) : (
                     row.value
                   )}

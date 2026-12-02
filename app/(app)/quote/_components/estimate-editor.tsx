@@ -22,6 +22,7 @@ export function EstimateWorkspace({
   edit,
   unsent,
   editNote = "고친 값은 이 견적서에만 쓰입니다.",
+  askAfterExport = true,
 }: {
   estimate: Estimate;
   edit: EstimateEdit;
@@ -30,6 +31,8 @@ export function EstimateWorkspace({
   editNote?: string;
   /** 어느 접수의 견적서인지. 그 접수에 적용된 양식·기본값을 쓴다. */
   target?: TemplateTarget;
+  /** 내보낸 뒤 '견적서를 보냈나요?'를 물을지. 이력관리 상세는 진행 상태 체크가 바로 위에 있어 묻지 않는다. */
+  askAfterExport?: boolean;
 }) {
   const template = useTemplate(target);
   const printer = usePrintEstimate(estimate, template);
@@ -45,7 +48,7 @@ export function EstimateWorkspace({
   async function exported(run: () => unknown) {
     await run();
     setSentMessage("");
-    setAsking(unsent.length > 0);
+    setAsking(askAfterExport && unsent.length > 0);
   }
 
   function markSent() {

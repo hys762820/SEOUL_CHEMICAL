@@ -524,7 +524,8 @@ export function ReceiptForm({ today }: { today: string }) {
               })}
             </div>
             <h2 className="mt-5 mb-3 text-[17px] font-extrabold">
-              {String(step + 1).padStart(2, "0")} {STEPS[step]}
+              {/* 03 은 한 화면을 '배송조건'과 '결제' 두 구역으로 나눈다. 결제 제목은 패널 안에 있다. */}
+              {String(step + 1).padStart(2, "0")} {step === 2 ? "배송조건" : STEPS[step]}
             </h2>
 
             <div className="-mx-5 min-h-0 flex-1 px-5 @min-[900px]:overflow-y-auto">
@@ -726,23 +727,26 @@ export function ReceiptForm({ today }: { today: string }) {
                 <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
-                  <Field label="결제일">
-                    <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
-                    <datalist id="quote-payment-terms">
-                      {PAYMENT_SUGGESTIONS.map((option) => (
-                        <option key={option} value={option} />
-                      ))}
-                    </datalist>
-                  </Field>
-                </div>
-                <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
                   <Field label="특이사항">
                     <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
                   </Field>
-                  <Field label="비고">
-                    <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
-                  </Field>
                 </div>
+              </div>
+
+              {/* 결제 구역. 위의 '03 배송조건' 제목과 같은 굵기로 나눈다. */}
+              <h2 className="mt-5 mb-3 border-t border-line-soft pt-4 text-[17px] font-extrabold">결제</h2>
+              <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
+                <Field label="결제일">
+                  <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
+                  <datalist id="quote-payment-terms">
+                    {PAYMENT_SUGGESTIONS.map((option) => (
+                      <option key={option} value={option} />
+                    ))}
+                  </datalist>
+                </Field>
+                <Field label="비고">
+                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
+                </Field>
               </div>
             </div>
 
