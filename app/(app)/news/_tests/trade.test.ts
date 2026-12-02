@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { NewsDataAdapter, NewsDataItem } from "../_adapters/newsdata";
-import { fetchChineseNews, fetchOverseas, fetchOverseasTrade, groupOverseasQueries, zhBodyProductOf, zhProductOf, zhTradeProductOf } from "../_lib/collect";
+import { fetchChineseNews, fetchDomesticFromNewsData, fetchOverseas, fetchOverseasTrade, groupOverseasQueries, zhBodyProductOf, zhProductOf, zhTradeProductOf } from "../_lib/collect";
 import { DEFAULT_RULES } from "../_lib/rules";
 
 function item(title: string, description = ""): NewsDataItem {
@@ -235,5 +235,37 @@ describe("해외 무역 이슈: 공급 차질", () => {
     expect(titles).toContain("Caustic soda plant shutdown tightens Asian supply");
     expect(titles).not.toContain("Government shutdown delays trade data");
     expect(titles).not.toContain("Power outage hits city after storm");
+  });
+});
+
+describe("국내 뉴스 (NewsData 한국어 기사, 네이버 대신)", () => {
+  it("무역 이슈는 네이버 때와 같은 분류 규칙으로, 품목은 제목 단어로 나눈다", async () => {
+    const asked: { q: string; language?: string; inTitle?: boolean }[] = [];
+    const newsdata: NewsDataAdapter = {
+      mode: "real",
+      async search(q, _page, options) {
+        asked.push({ q, ...options });
+        return {
+          items: [
+            { ...item("무역위, 중국산 PVC 수지에 최대 26% 잠정 덤핑방지관세 건의"), sourceName: "뉴시스" },
+            { ...item("美, 한국산 유압실린더에 159% 반덤핑 관세 추진"), sourceName: "매일경제" }, // 화학이 아니라 빠짐
+            { ...item("인천시, 강설 3시간 전 제설제 살포"), sourceName: "동아일보" },
+            { ...item("[기자수첩] 석유화학 감산 뒤 남는 것은"), sourceName: "뉴스웨이" }, // 칼럼은 빠짐
+          ],
+        };
+      },
+    };
+    const { issues, products } = await fetchDomesticFromNewsData(newsdata);
+    expect(asked.every((a) => a.language === "ko")).toBe(true);
+    // 무역 이슈는 제목 검색만, 품목은 제목 검색 + 본문 검색 (한국어 기사는 제목에 품목 이름이 드물다)
+    expect(asked.filter((a) => a.q.includes("반덤핑")).every((a) => a.inTitle)).toBe(true);
+    expect(asked.some((a) => a.q.includes("염화칼슘") && a.inTitle === false)).toBe(true);
+    expect(asked.every((a) => a.q.length <= 100)).toBe(true);
+    const regulation = issues.find((g) => g.label === "수입 규제·관세")!;
+    expect(regulation.articles.map((a) => a.title)).toEqual(["무역위, 중국산 PVC 수지에 최대 26% 잠정 덤핑방지관세 건의"]);
+    expect(regulation.articles[0]).toMatchObject({ source: "newsdata", topic: "국내 기사", category: "수입 규제·관세" });
+    const snow = products.find((g) => g.label === "제설용 소금")!;
+    expect(snow.articles.map((a) => a.title)).toContain("인천시, 강설 3시간 전 제설제 살포");
+    expect([...issues, ...products].flatMap((g) => g.articles).some((a) => a.title.includes("기자수첩"))).toBe(false);
   });
 });

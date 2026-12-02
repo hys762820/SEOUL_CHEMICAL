@@ -8,7 +8,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Importance } from "./importance";
 import type { NewsArticle } from "./collect";
-import { productKoName, ZH_TOPIC } from "./keywords";
+import { KO_TOPIC, productKoName, ZH_TOPIC } from "./keywords";
 
 const TABLE = "news_articles";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,7 +22,14 @@ const SECTION: Record<Source, "국내" | "해외" | "KOTRA"> = {
   naver: "국내",
   newsdata: "해외",
   kotra: "KOTRA",
+  gov: "국내", // 정부 보도자료는 국내 무역 이슈 칸에 보인다
+  finlight: "국내", // 한국어 경제 뉴스는 국내 칸에 보인다
 };
+
+/** 국내 칸 기사인지 (category 에 무역 이슈 분류 또는 품목 이름을 넣는 출처) */
+function isDomesticSource(source: Source): boolean {
+  return source === "naver" || source === "gov" || source === "finlight";
+}
 
 /** 표의 한 줄 모양 */
 type ArticleRow = {
@@ -43,11 +50,14 @@ type ArticleRow = {
 
 /** 기사를 표의 한 줄 모양으로 바꾼다. 네이버 기사는 번역 제목을 넣지 않는다. */
 function toRow(a: NewsArticle, fetchedAt: string) {
+  // NewsData 한국어 기사(국내 뉴스, topic = "국내 기사")는 네이버 기사처럼 국내 칸에 두고 분류·품목 이름을 category 에 넣는다
+  const domesticNewsData = a.source === "newsdata" && a.topic === KO_TOPIC;
   return {
-    section: SECTION[a.source],
+    // 해외 정부 발표(정부 보도자료 중 나라가 있는 것)는 해외 칸에 둔다
+    section: domesticNewsData ? "국내" : a.source === "gov" && a.country ? "해외" : SECTION[a.source],
     source: a.source,
     // 국내: 무역 이슈 분류 또는 품목 이름, 해외: 품목 이름, KOTRA: 산업 분류
-    category: (a.source === "naver" ? a.category : a.source === "newsdata" ? a.product : a.industry) ?? "",
+    category: (isDomesticSource(a.source) || domesticNewsData ? a.category : a.source === "newsdata" ? a.product : a.industry) ?? "",
     title: a.title,
     link: a.url,
     publisher: a.press || null,
@@ -68,14 +78,16 @@ function fromRow(r: ArticleRow): NewsArticle {
     url: r.link,
     press: r.publisher ?? "",
     country: r.country ?? undefined,
-    category: r.source === "naver" ? r.category || undefined : undefined,
+    // 국내 기사(네이버, 또는 NewsData 한국어 기사)는 category 에 무역 이슈 분류 또는 품목 이름이 있다
+    category: isDomesticSource(r.source) || r.topic === KO_TOPIC ? r.category || undefined : undefined,
     // 해외 기사는 품목 검색으로 찾은 것(category = 품목)과 무역 이슈 주제로 찾은 것(topic 이 있음)이 있다.
     // 예전에는 해외 품목을 영어 이름(urea)으로 저장했으므로 한글 이름으로 바꿔 보여 준다.
     // 중국 원문 뉴스(topic = "중국 원문")는 주제가 있어도 품목(category)을 함께 갖는다.
     product: r.source === "newsdata" && r.category && (!r.topic || r.topic === ZH_TOPIC) ? productKoName(r.category) : undefined,
     topic: r.topic || undefined,
     industry: r.source === "kotra" ? r.category || undefined : undefined,
-    titleKo: r.source === "newsdata" ? (r.translated_title ?? undefined) : undefined,
+    // 번역 제목: 해외 기사, 해외 정부 발표(영어)
+    titleKo: r.source === "newsdata" || (r.source === "gov" && r.section === "해외") ? (r.translated_title ?? undefined) : undefined,
     publishedAt: r.published_at ?? "",
     importance: r.importance,
     savedAt: r.fetched_at,
@@ -112,11 +124,11 @@ ${r.category}`;
   return data?.length ?? 0;
 }
 
-/** 해외·KOTRA 기사를 DB에 남겨 두는 일수. 이보다 오래 저장된 기사는 지운다. (Supabase 무료 용량을 지키기 위해) */
+/** 해외·KOTRA·정부 보도자료를 DB에 남겨 두는 일수. 이보다 오래 저장된 기사는 지운다. (Supabase 무료 용량을 지키기 위해) */
 export const OTHER_RETENTION_DAYS = 90;
 
-/** 저장한 지 90일이 지난 해외(NewsData)·KOTRA 기사를 지우고, 지운 건수를 돌려준다. */
-export async function deleteOldArticles(source: "newsdata" | "kotra"): Promise<number> {
+/** 저장한 지 90일이 지난 해외(NewsData)·KOTRA·정부 보도자료를 지우고, 지운 건수를 돌려준다. */
+export async function deleteOldArticles(source: "newsdata" | "kotra" | "gov" | "finlight"): Promise<number> {
   const cutoff = new Date(Date.now() - OTHER_RETENTION_DAYS * DAY_MS).toISOString();
   const { data, error } = await createSupabaseAdminClient()
     .from(TABLE)
@@ -142,13 +154,31 @@ export async function deleteOldNaverArticles(): Promise<number> {
   return data?.length ?? 0;
 }
 
-/** 아직 번역 제목이 없는 해외(NewsData) 기사를 최근 저장 순으로 읽는다. 네이버·KOTRA 기사는 읽지 않는다. */
-export async function listUntranslatedOverseas(limit = 80): Promise<{ id: number; title: string }[]> {
+/** 이 출처에서 저장한 가장 최근 기사 날짜 (ISO). 없으면 undefined. finlight 를 지난번 이후 것만 받을 때 쓴다 */
+export async function latestPublishedAt(source: Source): Promise<string | undefined> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from(TABLE)
+    .select("published_at")
+    .eq("source", source)
+    .not("published_at", "is", null)
+    .order("published_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`최근 기사 날짜 읽기 실패: ${error.message}`);
+  return (data?.[0]?.published_at as string | undefined) ?? undefined;
+}
+
+/**
+ * 아직 번역 제목이 없는 해외 기사를 최근 저장 순으로 읽는다. source 가 "newsdata" 면 해외 뉴스, "gov" 면 해외 정부 발표(영어).
+ * 네이버·KOTRA·finlight·국내 정부 보도자료, NewsData 한국어 기사는 읽지 않는다 (section = '해외' 인 줄만).
+ */
+export async function listUntranslatedOverseas(limit = 80, source: "newsdata" | "gov" = "newsdata"): Promise<{ id: number; title: string }[]> {
   const supabase = createSupabaseAdminClient();
   const { data, error } = await supabase
     .from(TABLE)
     .select("id, title")
-    .eq("source", "newsdata")
+    .eq("source", source)
+    .eq("section", "해외")
+    .neq("topic", KO_TOPIC) // 국내(한국어) 기사는 번역하지 않는다
     .is("translated_title", null)
     .order("fetched_at", { ascending: false })
     .limit(limit);
@@ -156,7 +186,7 @@ export async function listUntranslatedOverseas(limit = 80): Promise<{ id: number
   return (data ?? []) as { id: number; title: string }[];
 }
 
-/** 번역 제목을 저장하고 저장한 건수를 돌려준다. 해외 기사 줄만 고친다(네이버 줄은 조건으로 막는다). */
+/** 번역 제목을 저장하고 저장한 건수를 돌려준다. 해외 칸의 NewsData·정부 발표 줄만 고친다(네이버 줄은 조건으로 막는다). */
 export async function saveTranslations(items: { id: number; titleKo: string }[]): Promise<number> {
   const supabase = createSupabaseAdminClient();
   let saved = 0;
@@ -165,7 +195,8 @@ export async function saveTranslations(items: { id: number; titleKo: string }[])
       .from(TABLE)
       .update({ translated_title: it.titleKo })
       .eq("id", it.id)
-      .eq("source", "newsdata");
+      .in("source", ["newsdata", "gov"])
+      .eq("section", "해외");
     if (error) throw new Error(`번역 저장 실패: ${error.message}`);
     saved++;
   }

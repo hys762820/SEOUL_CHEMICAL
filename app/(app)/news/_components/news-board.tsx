@@ -4,7 +4,8 @@
 // 위쪽 탭 세 개로 나눠 보여 준다.
 //   - 품목 뉴스: 품목 버튼으로 고른 품목의 국내(네이버)·해외(NewsData) 뉴스를 나란히
 //   - 국내 무역 이슈: 네이버 기사 4분류 (수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관)
-//   - 해외 무역 이슈: KOTRA 통상·규제·경제·무역 소식 | 해외 뉴스 주제(수출 통제·반덤핑·관세·해상 물류)를 나란히
+//   - 해외 무역 이슈: KOTRA 통상·규제·경제·무역 소식(KOTRA 를 켰을 때) | 해외 뉴스 주제(수출 통제·반덤핑·공급 차질·해상 물류·시장 등)
+//   - 국내 뉴스는 네이버(NAVER_ENABLED) 또는 NewsData 한국어 기사. KOTRA 소식 탭은 KOTRA_ENABLED 일 때만 보인다.
 //   - KOTRA 소식: 중국·인도·베트남·미국 해외시장뉴스와 단신속보 (회사 품목·화학 관련 기사를 위로)
 //   - 중국 원문 뉴스: 중국 언론의 중국어 원문 기사 (품목 중국어 이름이 제목에 있는 것), 한국어 번역 제목을 위에 크게
 // 버튼과 검색칸은 DB나 외부 API를 다시 부르지 않고, 이미 받은 기사 안에서만 거른다.
@@ -25,7 +26,57 @@ import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import type { Importance } from "../_lib/importance";
-import { KOTRA_COUNTRIES, KOTRA_DAYS as KOTRA_DAYS_LABEL, KOTRA_TRADE_INFO_TYPES, OVERSEAS_TRADE_TOPICS, ZH_TOPIC } from "../_lib/keywords";
+import {
+  KOTRA_COUNTRIES,
+  KOTRA_DAYS as KOTRA_DAYS_LABEL,
+  KOTRA_ENABLED,
+  KOTRA_TRADE_INFO_TYPES,
+  NAVER_ENABLED,
+  FOREIGN_GOV_TOPIC,
+  OVERSEAS_TRADE_TOPICS,
+  ZH_TOPIC,
+} from "../_lib/keywords";
+
+/** 국내 뉴스 출처 표시: 네이버를 끄면 NewsData 한국어 기사 (NewsData 약관의 표시 의무) */
+const DOMESTIC_SOURCE_NAME = NAVER_ENABLED ? "네이버" : "NewsData · finlight";
+// 칸 아래에는 NewsData 표시(약관: 데이터 옆에 표시)만 짧게 둔다. 나머지 출처·이용 조건은 화면 맨 아래 SourcesFooter 에 모은다.
+const domesticFooter = NAVER_ENABLED ? "출처: NAVER" : <NewsDataCredit />;
+
+function NewsDataCredit() {
+  return (
+    <a href="https://newsdata.io" target="_blank" rel="noopener noreferrer" className="hover:text-brand-sky hover:underline">
+      Powered by NewsData.io API
+    </a>
+  );
+}
+
+/**
+ * 화면 맨 아래 출처·이용 조건 안내. 기사마다 언론사·기관 이름과 원문 링크가 붙고, 이용 조건은 여기에 한 번 모아 밝힌다.
+ *   - finlight 약관: 언론사 이름과 원문 링크 표시 / 정부 보도자료: 공공누리 제1유형(출처 표시)
+ *   - EU 집행위 자료: CC BY 4.0(출처와 변경(번역) 사실 표시) / 미국 관보·USTR: 미국 정부 저작물
+ */
+function SourcesFooter() {
+  const link = "hover:text-brand-sky hover:underline";
+  return (
+    <footer className="mt-6 border-t border-line-soft pt-3 text-[12.5px] leading-[1.7] text-faint">
+      <p className="font-semibold text-muted">출처와 이용 조건</p>
+      <ul className="list-disc pl-4">
+        {!NAVER_ENABLED && (
+          <li>
+            국내·해외·중국 기사: <NewsDataCredit /> · 국내 경제지 기사:{" "}
+            <a href="https://finlight.me" target="_blank" rel="noopener noreferrer" className={link}>
+              finlight
+            </a>{" "}
+            (기사마다 언론사 이름과 원문 링크 표시)
+          </li>
+        )}
+        <li>정부 발표: 산업통상부·재정경제부·관세청 보도자료 (공공누리 제1유형, 출처 표시)</li>
+        <li>해외 정부 발표: 미국 관보·미국 무역대표부(미국 정부 저작물), EU 집행위원회(CC BY 4.0)</li>
+        <li>영어·중국어 제목은 AI(Claude)로 한국어로 번역했습니다. 정확한 내용은 원문을 확인하세요.</li>
+      </ul>
+    </footer>
+  );
+}
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, similarGroupIds } from "../_lib/text";
 
 type Props = {
@@ -98,9 +149,12 @@ let similarGroupBase = 0;
 
 /** 출처 하나의 기사 전체에 묶음 번호를 매긴다 (출처끼리 번호가 겹치지 않게 시작 번호를 늘린다) */
 function registerSimilarGroups(items: NewsArticle[]) {
-  const ids = similarGroupIds(items);
-  items.forEach((a, i) => similarGroup.set(a, similarGroupBase + ids[i]));
-  similarGroupBase += items.length;
+  const news = items.filter((a) => a.source !== "gov");
+  const ids = similarGroupIds(news);
+  news.forEach((a, i) => similarGroup.set(a, similarGroupBase + ids[i]));
+  similarGroupBase += news.length;
+  // 정부 보도자료는 제목이 비슷해도 다른 자료다 ("11월 수출입 동향"(산업통상부)과 "11월 수출입 현황"(관세청)). 하나씩 따로 둔다
+  for (const a of items) if (a.source === "gov") similarGroup.set(a, similarGroupBase++);
 }
 
 /**
@@ -177,9 +231,12 @@ export function NewsBoard({
           <TabButton active={tab === "trade"} onClick={() => setTab("trade")}>
             해외 무역 이슈 <span className="ml-1 opacity-70">{tradeCount}</span>
           </TabButton>
-          <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")}>
-            KOTRA 소식 <span className="ml-1 opacity-70">{kotraCount}</span>
-          </TabButton>
+          {/* KOTRA 는 꺼 둘 수 있다 (_lib/keywords.ts 의 KOTRA_ENABLED, 이용허락범위 확인 전까지 꺼 둠) */}
+          {KOTRA_ENABLED && (
+            <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")}>
+              KOTRA 소식 <span className="ml-1 opacity-70">{kotraCount}</span>
+            </TabButton>
+          )}
           <TabButton active={tab === "china"} onClick={() => setTab("china")}>
             중국 원문 뉴스 <span className="ml-1 opacity-70">{chinaCount}</span>
           </TabButton>
@@ -249,7 +306,7 @@ export function NewsBoard({
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
       {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} />}
       {tab === "china" && <ChinaCard result={overseas} q={q} productNames={productNames} />}
-      {tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} productWords={productWords} />}
+      {KOTRA_ENABLED && tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} productWords={productWords} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
       {NEWS_CHAT_ENABLED && (
         <div hidden={tab !== "chat"}>
@@ -264,6 +321,7 @@ export function NewsBoard({
           </a>
         </p>
       )}
+      {tab !== "chat" && <SourcesFooter />}
     </section>
     </NowContext>
   );
@@ -382,7 +440,7 @@ function ProductsView({
               {productNames.filter((name) => !chips.some(([c]) => c === name)).join(", ")}
             </p>
             <p className="mt-1 text-[12.5px] text-faint">
-              최근 국내 21일 · 해외 30일 동안 제목에 품목 이름이 나온 기사가 없는 품목입니다. 기사가 들어오면 버튼이 다시 생깁니다.
+              최근 국내 {days}일 · 해외 30일 동안 제목에 품목 이름이 나온 기사가 없는 품목입니다. 기사가 들어오면 버튼이 다시 생깁니다.
             </p>
           </details>
         )}
@@ -391,11 +449,11 @@ function ProductsView({
         <NewsCard
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
-          title={`국내 뉴스 (네이버)${suffix}`}
+          title={`국내 뉴스 (${DOMESTIC_SOURCE_NAME})${suffix}`}
           sub={`최근 ${days}일${savedNote(domestic)}`}
           mode={domestic.ok ? domestic.data.mode : undefined}
           count={domestic.ok ? domesticShown.length : undefined}
-          footer="출처: NAVER"
+          footer={domesticFooter}
         >
           {!domestic.ok ? (
             <ErrorNote message={domestic.error} />
@@ -458,13 +516,23 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
       source="naver"
       href={a.url}
       title={a.title}
-      tags={showTag && a.category ? <Tag>{a.category}</Tag> : null}
-      meta={`${a.press || "언론사 정보 없음"} · ${formatSeoulDateTime(a.publishedAt)}`}
+      tags={
+        a.source === "gov" ? (
+          <>
+            <GovBadge />
+            <span className="text-[12.5px] font-bold text-brand-navy">{a.press}</span>
+          </>
+        ) : showTag && a.category ? (
+          <Tag>{a.category}</Tag>
+        ) : null
+      }
+      // 정부 보도자료는 날짜만 보인다 (산업통상부는 시각 없이 날짜만 준다)
+      meta={`${a.press || "언론사 정보 없음"} · ${a.source === "gov" ? formatSeoulDate(a.publishedAt) : formatSeoulDateTime(a.publishedAt)}`}
     />
   );
 }
 
-// ───────── 국내 무역 이슈 (네이버) ─────────
+// ───────── 국내 무역 이슈 (NewsData 한국어 기사 + 정부 보도자료) ─────────
 
 function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: Filter; days: number }) {
   const [category, setCategory] = useState(ALL);
@@ -480,12 +548,12 @@ function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: F
     <NewsCard
       tag="국내"
       tagClass="bg-brand-sky-pale text-brand-sky"
-      title="국내 무역 이슈 (네이버)"
-      sub={`최근 ${days}일 · 수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관${savedNote(result)}`}
+      title={`국내 무역 이슈 (${DOMESTIC_SOURCE_NAME} · 정부 보도자료)`}
+      sub={`최근 ${days}일 · 정부 발표 / 수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
       count={result.ok ? shown.length : undefined}
       chips={<ChipRow chips={chips} total={uniqueByUrl(searched).length} value={category} onChange={setCategory} />}
-      footer="출처: NAVER"
+      footer={domesticFooter}
       wide
     >
       {!result.ok ? (
@@ -544,14 +612,17 @@ function TradeView({
   const kotraShown = uniqueByUrl(kotraType === ALL ? kotraSearched : kotraSearched.filter((a) => a.topic === kotraType));
 
   const overseasSearched = overseas.ok ? overseas.data.articles.filter((a) => isTradeTopic(a) && matchesSearch(a, q)) : [];
-  const topicChips: [string, number][] = OVERSEAS_TRADE_TOPICS.map((t) => [
-    t.label,
-    uniqueByUrl(overseasSearched.filter((a) => a.topic === t.label)).length,
+  // 맨 앞에 "해외 정부 발표"(미국 관보·USTR·EU), 그 뒤에 해외 뉴스 주제
+  const topicChips: [string, number][] = [FOREIGN_GOV_TOPIC, ...OVERSEAS_TRADE_TOPICS.map((t) => t.label)].map((label) => [
+    label,
+    uniqueByUrl(overseasSearched.filter((a) => a.topic === label)).length,
   ]);
   const overseasShown = uniqueByUrl(topic === ALL ? overseasSearched : overseasSearched.filter((a) => a.topic === topic));
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    // KOTRA 를 꺼 두면 해외 뉴스 칸 하나만 넓게 보인다
+    <div className={`grid items-start gap-4 ${KOTRA_ENABLED ? "lg:grid-cols-2" : ""}`}>
+      {KOTRA_ENABLED && (
       <NewsCard
         tag="KOTRA"
         tagClass="bg-[#eaf5ee] text-[#1f7a43]"
@@ -586,20 +657,17 @@ function TradeView({
           )} />
         )}
       </NewsCard>
+      )}
 
       <NewsCard
         tag="해외"
         tagClass="bg-[#fff1e6] text-[#b4530f]"
         title="해외 뉴스 · 무역 이슈"
-        sub={`최근 ${KOTRA_DAYS_LABEL}일 · ${OVERSEAS_TRADE_TOPICS.map((t) => t.label).join(" · ")} · 한국어 번역 제목${savedNote(overseas)}`}
+        sub={`최근 ${KOTRA_DAYS_LABEL}일 · ${[FOREIGN_GOV_TOPIC, ...OVERSEAS_TRADE_TOPICS.map((t) => t.label)].join(" · ")} · 한국어 번역 제목${savedNote(overseas)}`}
         mode={overseas.ok ? overseas.data.mode : undefined}
         count={overseas.ok ? overseasShown.length : undefined}
         chips={<ChipRow chips={topicChips} total={uniqueByUrl(overseasSearched).length} value={topic} onChange={setTopic} />}
-        footer={
-          <a href="https://newsdata.io" target="_blank" rel="noopener noreferrer" className="hover:text-brand-sky hover:underline">
-            Powered by NewsData.io API
-          </a>
-        }
+        footer={<NewsDataCredit />}
       >
         {!overseas.ok ? (
           <ErrorNote message={overseas.error} />
@@ -617,10 +685,17 @@ function TradeView({
                 <>
                   <ImportanceBadge value={a.importance} />
                   {isNew(a, now) && <NewBadge />}
-                  {topic === ALL && a.topic && <Tag>{a.topic}</Tag>}
+                  {a.source === "gov" ? (
+                    <>
+                      <GovBadge label={`${a.country ?? ""} 정부 발표`.trim()} />
+                      <span className="text-[12.5px] font-bold text-brand-navy">{a.press}</span>
+                    </>
+                  ) : (
+                    topic === ALL && a.topic && <Tag>{a.topic}</Tag>
+                  )}
                 </>
               }
-              meta={`${a.press} · ${formatSeoulDateTime(a.publishedAt)}`}
+              meta={`${a.press} · ${a.source === "gov" ? formatSeoulDate(a.publishedAt) : formatSeoulDateTime(a.publishedAt)}`}
             />
           )} />
         )}
@@ -1120,6 +1195,11 @@ function Tag({ children }: { children: React.ReactNode }) {
   return <span className="rounded bg-canvas px-1.5 py-px text-[12px] font-semibold text-muted">{children}</span>;
 }
 
+/** 정부 발표(국내 부처·미국·EU) 표시: 언론 기사보다 눈에 띄게 남색 바탕에 흰 글씨 */
+function GovBadge({ label = "정부 발표" }: { label?: string }) {
+  return <span className="rounded bg-brand-navy px-1.5 py-px text-[12px] font-bold text-white">{label}</span>;
+}
+
 function NewBadge() {
   return <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">NEW</span>;
 }
@@ -1130,7 +1210,10 @@ function ImportanceBadge({ value }: { value: Importance }) {
   return <span className="rounded bg-[#c62828] px-1.5 py-px text-[12px] font-bold text-white">긴급</span>;
 }
 
-function EmptyNote({ message = "조건에 맞는 기사가 없습니다." }: { message?: string }) {
+/** 기사가 없을 때 안내. 고장이 아니라 아직 쌓이는 중이라는 것을 알 수 있게 수집 시각을 함께 알린다 */
+function EmptyNote({
+  message = "조건에 맞는 기사가 아직 없습니다. 기사는 하루 2번(오전 7시·오후 1시) 자동으로 모여 30일 동안 쌓입니다.",
+}: { message?: string }) {
   return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{message}</li>;
 }
 
