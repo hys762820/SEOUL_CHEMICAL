@@ -1,0 +1,138 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { requireAllowedUser } from "@/lib/auth/session";
+import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { ActionButton } from "../_components/action-button";
+import { SampleNotice } from "../_components/badges";
+import { CompanyTabs } from "../_components/company-tabs";
+import { getAnalysisTime, listCompanies, type CompanySort } from "../_lib/company";
+import { refreshAnalysisAction } from "../_lib/company-actions";
+import { formatDate, formatDateTime, formatNumber } from "../_lib/format";
+import { currentSource, listItems } from "../_lib/queries";
+
+type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+const LIMIT = 100;
+
+export default function BidCompanyPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <Suspense>
+      <Screen searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+function one(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+}
+
+async function Screen({ searchParams }: { searchParams: SearchParams }) {
+  await requireAllowedUser();
+  const params = await searchParams;
+  const source = currentSource();
+  const items = await listItems();
+  const itemId = items.find((item) => item.id === Number(one(params.item)))?.id ?? 0;
+  const keyword = one(params.q).slice(0, 40);
+  const sort: CompanySort = one(params.sort) === "valid" ? "valid" : "win";
+  const [companies, analyzedAt] = await Promise.all([listCompanies({ itemId, keyword, sort, limit: LIMIT }), getAnalysisTime()]);
+
+  const href = (change: { item?: number; sort?: CompanySort }) => {
+    const query = new URLSearchParams();
+    const nextItem = change.item ?? itemId;
+    if (nextItem) query.set("item", String(nextItem));
+    if ((change.sort ?? sort) === "valid") query.set("sort", "valid");
+    if (keyword) query.set("q", keyword);
+    const text = query.toString();
+    return text ? `/bid/company?${text}` : "/bid/company";
+  };
+  const tab = (active: boolean) =>
+    `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
+
+  return (
+    <>
+      <PageHead title="업체 분석" note={analyzedAt ? `집계 ${formatDateTime(analyzedAt)}` : "아직 집계한 적이 없습니다"} />
+      {source === "sample" && <SampleNotice />}
+      <CompanyTabs active="company" />
+
+      <Panel>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Link href={href({ item: 0 })} className={tab(itemId === 0)}>
+            전체 품목
+          </Link>
+          {items.map((item) => (
+            <Link key={item.id} href={href({ item: item.id })} className={tab(item.id === itemId)}>
+              {item.name}
+            </Link>
+          ))}
+          <span className="mx-1 text-line">|</span>
+          <Link href={href({ sort: "win" })} className={tab(sort === "win")}>
+            낙찰 많은 순
+          </Link>
+          <Link href={href({ sort: "valid" })} className={tab(sort === "valid")}>
+            투찰 많은 순
+          </Link>
+        </div>
+
+        <form action="/bid/company" className="mb-3 flex flex-wrap items-center gap-2">
+          {itemId > 0 && <input type="hidden" name="item" value={itemId} />}
+          {sort === "valid" && <input type="hidden" name="sort" value="valid" />}
+          <input type="search" name="q" defaultValue={keyword} placeholder="업체명 또는 사업자번호" aria-label="업체명 또는 사업자번호" className="h-8 w-64 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
+          <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+            찾기
+          </button>
+        </form>
+
+        <p className="mb-3 text-[12.5px] text-muted">
+          개찰 순위표에 나온 업체입니다. 업체는 사업자번호로 묶습니다(이름이 같은 다른 업체가 있습니다). &lsquo;유효 투찰&rsquo;은 낙찰하한선 미달 등으로 무효가 된 투찰을 뺀 수입니다. 업체명을 누르면 그 업체가 쓴
+          톤당 단가를 봅니다.
+        </p>
+
+        {companies.length === 0 ? (
+          <p className="py-10 text-center text-muted">{analyzedAt ? "조건에 맞는 업체가 없습니다." : "아직 집계하지 않았습니다. 아래 ‘다시 집계’를 눌러 주세요."}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] border-collapse text-[13.5px]">
+              <thead>
+                <tr className="border-b border-line text-left text-[12.5px] text-faint">
+                  <th className="px-2 py-2 font-semibold">업체</th>
+                  <th className="px-2 py-2 font-semibold">사업자번호</th>
+                  <th className="px-2 py-2 text-right font-semibold">투찰</th>
+                  <th className="px-2 py-2 text-right font-semibold">유효 투찰</th>
+                  <th className="px-2 py-2 text-right font-semibold">낙찰</th>
+                  <th className="px-2 py-2 text-right font-semibold">낙찰 비율</th>
+                  <th className="px-2 py-2 font-semibold">최근 투찰</th>
+                </tr>
+              </thead>
+              <tbody>
+                {companies.map((company) => (
+                  <tr key={company.biz_no} className="border-b border-line-soft">
+                    <td className="px-2 py-2">
+                      <Link href={`/bid/company/detail?biz=${company.biz_no}${itemId ? `&item=${itemId}` : ""}`} className="font-semibold text-brand-navy hover:underline">
+                        {company.name ?? "(이름 없음)"}
+                      </Link>
+                    </td>
+                    <td className="px-2 py-2 whitespace-nowrap text-muted">{company.biz_no}</td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap text-ink">{formatNumber(company.bid_count)}</td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap text-ink">{formatNumber(company.valid_count)}</td>
+                    <td className="px-2 py-2 text-right font-semibold whitespace-nowrap text-ink">{formatNumber(company.win_count)}</td>
+                    <td className="px-2 py-2 text-right whitespace-nowrap text-muted">{company.valid_count > 0 ? `${((company.win_count / company.valid_count) * 100).toFixed(1)}%` : "-"}</td>
+                    <td className="px-2 py-2 whitespace-nowrap text-muted">{formatDate(company.last_bid_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {companies.length >= LIMIT && <p className="mt-2 text-[12.5px] text-faint">앞의 {LIMIT}곳만 보여 줍니다. 업체명이나 사업자번호로 찾아 주세요.</p>}
+      </Panel>
+
+      <Panel>
+        <h2 className="mb-2 text-[15px] font-extrabold text-ink">다시 집계</h2>
+        <p className="mb-3 text-[12.5px] text-muted">
+          업체별 횟수와 1순위·낙찰자 집계는 미리 계산해 둔 값입니다. 새 개찰 결과를 받은 뒤에는 다시 집계해야 반영됩니다. 조달청 API는 부르지 않고, 1분쯤 걸립니다.
+        </p>
+        <ActionButton action={refreshAnalysisAction} fields={{}} label="다시 집계" pendingLabel="집계하는 중…(1분쯤)" />
+      </Panel>
+    </>
+  );
+}

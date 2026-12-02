@@ -34,7 +34,8 @@ export type TrendPoint = {
 
 export type TrendData = { points: TrendPoint[]; excluded: number; total: number };
 
-async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>, what: string): Promise<T[]> {
+/** 1,000줄씩 끊어 끝까지 읽는다. */
+export async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>, what: string): Promise<T[]> {
   const all: T[] = [];
   for (let from = 0; from < 50_000; from += 1000) {
     const { data, error } = await build(from, from + 999);

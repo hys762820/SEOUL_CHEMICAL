@@ -71,6 +71,8 @@ export type ResultRow = {
   basis_amount: number | null;
   planned_price: number | null;
   winner_name: string | null;
+  /** 최종 낙찰자 사업자등록번호. 같은 업체인지는 이름이 아니라 이 값으로 본다 */
+  winner_biz_no: string | null;
   winner_amount: number | null;
   winner_rate: number | null;
   bidder_count: number | null;
@@ -96,6 +98,7 @@ export type RankRow = {
   seq: number;
   rank: number | null;
   bidder_name: string | null;
+  bidder_biz_no: string | null;
   bid_amount: number | null;
   bid_rate: number | null;
   remark: string | null;
@@ -245,7 +248,7 @@ export async function getResult(id: number): Promise<(ResultWithNotice & { ranks
   const [withNotice] = await attachNotices(db, [data as ResultRow]);
   const { data: ranks, error: ranksError } = await db
     .from("bid_result_ranks")
-    .select("seq, rank, bidder_name, bid_amount, bid_rate, remark")
+    .select("seq, rank, bidder_name, bidder_biz_no, bid_amount, bid_rate, remark")
     .eq("result_id", id)
     .order("seq")
     .limit(1000);
