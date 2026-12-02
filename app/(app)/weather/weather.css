@@ -719,3 +719,14 @@ table.hist{width:100%;border-collapse:collapse;font-size:13px}
 .ue-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .ue-row select{max-width:170px}
 }
+
+/* 알림 미리보기 높이 고정: 팩스·문자·알림톡·메일 탭을 바꿔도 오른쪽 창 높이가 같아 지도(오른쪽 창 높이에 맞춰 늘어남)가 움직이지 않는다.
+   높이는 팩스 기준(용지 360×468 + 위아래 여백 36). 짧은 문자·알림톡은 가운데, 긴 메일은 상자 안에서 스크롤 */
+#preview{height:504px;min-height:0;overflow:auto}
+/* 연락처 안내 줄도 두 줄 자리를 늘 잡아 둔다 (알림톡 안내가 붙으면 두 줄이 됨) */
+#chnote{display:flow-root;min-height:64px}
+#chnote .chnote{line-height:18px}
+/* 메일은 창이 상자를 꽉 채우고 본문만 스크롤 (스크롤이 두 번 생기지 않게) */
+#preview.is-mail{overflow:hidden}
+#preview.is-mail .mailwin{height:100%;display:flex;flex-direction:column}
+#preview.is-mail .mw-body{max-height:none;flex:1;min-height:0}

@@ -86,7 +86,10 @@ export function SnowDashboard() {
       </div>
 
       <div className="footnote">
-        <span>※ 수신처는 가명 샘플입니다(아파트 A-0001 · 관공서 G-001 · 가짜 번호). {W.data.realSend ? "" : "모든 발송은 모의 발송입니다."}</span>
+        <span>
+          {W.data.recipientSource === "sample" ? "※ 수신처는 가명 샘플입니다(아파트 A-0001 · 관공서 G-001 · 가짜 번호). " : ""}
+          {W.data.realSend && !W.sample ? "" : W.sample && W.data.realSend ? "샘플 예보로 승인한 건은 모의 발송입니다." : "모든 발송은 모의 발송입니다."}
+        </span>
         <span>데이터 출처: 기상청 단기예보·중기예보·기상특보 조회서비스(공공데이터포털){W.sample ? " — 지금은 샘플 예보" : ""}</span>
       </div>
     </section>
