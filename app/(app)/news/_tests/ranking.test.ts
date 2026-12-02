@@ -153,3 +153,14 @@ describe("주요 소식: 정부 발표", () => {
     expect(isRelated(gov("2026년 11월 수출입 동향"), words)).toBe(false);
   });
 });
+
+describe("KOTRA 회사 관련 판단", () => {
+  const kotra = (title: string): NewsArticle => ({ ...article(title, "일반"), source: "kotra", press: "KOTRA 해외시장뉴스" });
+  it('"소재"만 있는 산업 동향 기사는 회사 관련으로 보지 않는다', () => {
+    expect(isRelated(kotra("미국 포장산업, 품목 전환 자동화와 친환경 소재가 화두"), words)).toBe(false);
+  });
+  it("품목·화학 말이 있으면 회사 관련", () => {
+    expect(isRelated(kotra("글로벌 공급망 관점에서 살펴본 알제리 요소비료 산업"), words)).toBe(true);
+    expect(isRelated(kotra("요르단, 인산염 가공·물류 투자로 산업 고도화 추진"), words)).toBe(true);
+  });
+});
