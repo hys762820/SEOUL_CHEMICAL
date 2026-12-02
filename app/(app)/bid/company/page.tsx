@@ -4,8 +4,10 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ActionButton } from "../_components/action-button";
 import { SampleNotice } from "../_components/badges";
+import { AnalysisRebuild } from "../_components/analysis-rebuild";
 import { CompanyTabs } from "../_components/company-tabs";
-import { getAnalysisTime, listCompanies, type CompanySort } from "../_lib/company";
+import { REBUILD_STEPS } from "../_lib/analysis";
+import { getAnalysisTime, getPendingCount, listCompanies, type CompanySort } from "../_lib/company";
 import { refreshAnalysisAction } from "../_lib/company-actions";
 import { formatDate, formatDateTime, formatNumber } from "../_lib/format";
 import { currentSource, listItems } from "../_lib/queries";
@@ -34,7 +36,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const itemId = items.find((item) => item.id === Number(one(params.item)))?.id ?? 0;
   const keyword = one(params.q).slice(0, 40);
   const sort: CompanySort = one(params.sort) === "valid" ? "valid" : "win";
-  const [companies, analyzedAt] = await Promise.all([listCompanies({ itemId, keyword, sort, limit: LIMIT }), getAnalysisTime()]);
+  const [companies, analyzedAt, pending] = await Promise.all([listCompanies({ itemId, keyword, sort, limit: LIMIT }), getAnalysisTime(), getPendingCount()]);
 
   const href = (change: { item?: number; sort?: CompanySort }) => {
     const query = new URLSearchParams();
@@ -50,7 +52,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <PageHead title="업체 분석" note={analyzedAt ? `집계 ${formatDateTime(analyzedAt)}` : "아직 집계한 적이 없습니다"} />
+      <PageHead title="업체 분석" note={pending > 0 ? `아직 집계하지 않은 개찰 ${formatNumber(pending)}건` : analyzedAt ? `집계 최신 · 마지막 변경 ${formatDateTime(analyzedAt)}` : "아직 집계한 적이 없습니다"} />
       {source === "sample" && <SampleNotice />}
       <CompanyTabs active="company" />
 
@@ -88,7 +90,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </p>
 
         {companies.length === 0 ? (
-          <p className="py-10 text-center text-muted">{analyzedAt ? "조건에 맞는 업체가 없습니다." : "아직 집계하지 않았습니다. 아래 ‘다시 집계’를 눌러 주세요."}</p>
+          <p className="py-10 text-center text-muted">{analyzedAt ? "조건에 맞는 업체가 없습니다." : "아직 집계하지 않았습니다. 아래 ‘지금 집계’를 눌러 주세요."}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-[13.5px]">
@@ -127,11 +129,16 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       </Panel>
 
       <Panel>
-        <h2 className="mb-2 text-[15px] font-extrabold text-ink">다시 집계</h2>
+        <h2 className="mb-2 text-[15px] font-extrabold text-ink">집계</h2>
         <p className="mb-3 text-[12.5px] text-muted">
-          업체별 횟수와 1순위·낙찰자 집계는 미리 계산해 둔 값입니다. 새 개찰 결과를 받은 뒤에는 다시 집계해야 반영됩니다. 조달청 API는 부르지 않고, 1분쯤 걸립니다.
+          업체별 횟수와 1순위·낙찰자 집계는 미리 계산해 둔 값입니다. 개찰 결과를 받을 때 바뀐 개찰만 자동으로 다시 집계합니다.
+          {pending > 0 ? ` 지금 집계하지 않은 개찰이 ${formatNumber(pending)}건 있습니다.` : " 지금은 집계할 개찰이 없습니다."} 조달청 API는 부르지 않습니다.
         </p>
-        <ActionButton action={refreshAnalysisAction} fields={{}} label="다시 집계" pendingLabel="집계하는 중…(1분쯤)" />
+        <div className="flex flex-wrap items-center gap-3">
+          <ActionButton action={refreshAnalysisAction} fields={{}} label="지금 집계" pendingLabel="집계하는 중…" primary={pending > 0} />
+          <AnalysisRebuild steps={REBUILD_STEPS} />
+        </div>
+        <p className="mt-2 text-[12.5px] text-faint">&lsquo;전체 다시 집계&rsquo;는 숫자가 맞지 않아 보이거나 품목을 바꾼 뒤에만 씁니다. 5분쯤 걸리고, 끝날 때까지 이 창을 열어 두어야 합니다.</p>
       </Panel>
     </>
   );

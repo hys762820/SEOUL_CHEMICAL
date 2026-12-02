@@ -79,7 +79,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <PageHead title="업체 분석" note={analyzedAt ? `집계 ${formatDateTime(analyzedAt)}` : "아직 집계한 적이 없습니다"} />
+      <PageHead title="업체 분석" note={analyzedAt ? `마지막 집계 변경 ${formatDateTime(analyzedAt)}` : "아직 집계한 적이 없습니다"} />
       {currentSource() === "sample" && <SampleNotice />}
       <CompanyTabs active="gap" />
 
@@ -110,7 +110,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
       {cases.length === 0 ? (
         <Panel>
-          <p className="py-10 text-center text-muted">{analyzedAt ? "이 품목에는 비교할 개찰이 없습니다." : "아직 집계하지 않았습니다. ‘업체별 단가’ 화면 아래의 ‘다시 집계’를 눌러 주세요."}</p>
+          <p className="py-10 text-center text-muted">{analyzedAt ? "이 품목에는 비교할 개찰이 없습니다." : "아직 집계하지 않았습니다. ‘업체별 단가’ 화면 아래의 ‘지금 집계’를 눌러 주세요."}</p>
         </Panel>
       ) : (
         <>

@@ -8,8 +8,9 @@ import { fetchAll, median } from "./trend";
 /**
  * 업체 분석. 화면에서 읽는 자료이므로 부르기 전에 requireAllowedUser() 로 권한을 확인한다.
  * - 업체는 사업자등록번호로 묶는다. 이름이 같은 다른 업체가 많다.
- * - 업체별 횟수(bid_company_stats)와 개찰별 1순위·낙찰자(bid_result_gaps)는 DB 함수 bid_refresh_analysis 가 미리 모아 둔다.
+ * - 업체별 횟수(bid_company_stats)와 개찰별 1순위·낙찰자(bid_result_gaps)는 DB 함수가 미리 모아 둔다.
  *   개찰 순위표가 100만 줄이 넘어 화면에서 바로 셀 수 없다.
+ * - 집계는 바뀐 개찰만 다시 센다(bid_analysis_refresh). 순위를 다시 받았거나 낙찰자가 바뀐 개찰이 대상이다.
  * - 톤당 단가는 모아 두지 않고 화면을 열 때 계산한다(단가 추세와 같은 계산).
  */
 
@@ -34,10 +35,12 @@ export type CompanyStat = {
 
 const STAT_COLUMNS = "biz_no, item_id, name, bid_count, valid_count, win_count, first_bid_at, last_bid_at, updated_at";
 
-/** 업체 분석 표를 개찰 순위표에서 다시 만든다. 1분쯤 걸린다. */
-export async function refreshAnalysis(db: Db, source: string): Promise<void> {
-  const { error } = await db.rpc("bid_refresh_analysis", { p_source: source });
-  if (error) throw new Error(`업체 집계 실패: ${error.message}`);
+/** 아직 집계하지 않았거나 집계한 뒤에 바뀐 개찰 수 */
+export async function getPendingCount(): Promise<number> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.rpc("bid_analysis_pending", { p_source: currentSource() });
+  if (error) throw new Error(`집계 대상 조회 실패: ${error.message}`);
+  return Number(data) || 0;
 }
 
 /** 마지막으로 집계한 시각 */

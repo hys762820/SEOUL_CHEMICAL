@@ -5,6 +5,7 @@ import { assertG2bRoom, recordUsage } from "./usage";
 import { formatDate } from "./format";
 import { assertSampleCollectAllowed } from "./sample-guard";
 import { autoSummarize } from "./auto-summary";
+import { refreshAnalysis } from "./analysis";
 
 /** collection_runs 표에 남기는 출처 이름 */
 export const BID_SOURCE = "g2b-bids";
@@ -47,6 +48,8 @@ const MAX_LIMIT_FETCHES_PER_RUN = 15;
 const MAX_BASIS_CHECKS_PER_RUN = 15;
 /** 한 번 실행할 때 자동으로 요약하는 공고 수 */
 const MAX_AUTO_SUMMARIES_PER_RUN = 10;
+/** 수집 끝에 업체 분석을 다시 집계하는 데 쓰는 시간. 넘으면 남기고 업체 분석 화면에서 이어서 한다. */
+const ANALYSIS_BUDGET_MS = 20_000;
 /** 개찰 뒤 이 기간이 지나도 낙찰자가 없으면 더 묻지 않는다 */
 const WINNER_CHECK_WINDOW_MS = 180 * DAY;
 
@@ -491,9 +494,14 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     const based = await collectBasisAmounts(client, db, source, now, MAX_BASIS_CHECKS_PER_RUN);
     // 요약은 조달청 수집이 끝난 뒤에 한다. 요약이 실패해도 수집은 성공으로 적는다.
     const summarized = await autoSummarize(db, source, now, MAX_AUTO_SUMMARIES_PER_RUN);
+    // 업체 분석은 바뀐 개찰만 다시 집계한다. 집계가 실패하거나 남아도 수집은 성공으로 적는다(업체 분석 화면에서 이어서 한다).
+    const analysis = await refreshAnalysis(db, source, ANALYSIS_BUDGET_MS).then(
+      ({ remaining }) => (remaining > 0 ? `, 업체 집계 남음 ${remaining}건` : ""),
+      (caught) => `, 업체 집계 실패(${caught instanceof Error ? caught.message : "알 수 없는 오류"})`,
+    );
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
-    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}${summarized.skipped > 0 ? `(공고서 없음 ${summarized.skipped}건)` : ""}`;
+    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}${summarized.skipped > 0 ? `(공고서 없음 ${summarized.skipped}건)` : ""}${analysis}`;
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
     await recordUsage("g2b", "지금 수집", client.callCount());
 

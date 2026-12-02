@@ -8,6 +8,7 @@ import { assertG2bRoom, G2B_DAILY_LIMIT, recordUsage } from "./usage";
 import { fetchNoticeContracts, runBackfillChunk, saveContracts, type BackfillResult } from "./backfill";
 import { contractBase } from "./trend";
 import { collectBids, saveOpening } from "./collect";
+import { refreshAnalysis } from "./analysis";
 import { isReviewStatus } from "./format";
 
 export type ActionState = { ok: boolean; message: string } | null;
@@ -75,6 +76,8 @@ export async function fetchRanksAction(_previous: ActionState, formData: FormDat
     const openings = await client.getOpenings(result.notice_no, result.notice_ord);
     if (openings.length === 0) return { ok: false, message: "나라장터에 이 공고의 순위 자료가 없습니다." };
     for (const opening of openings) await saveOpening(db, "g2b", opening);
+    // 업체 분석에 바로 반영한다. 실패해도 순위는 받은 것이므로 넘어간다(업체 분석 화면에서 다시 할 수 있다).
+    await refreshAnalysis(db, "g2b", 20_000).catch(() => undefined);
   } catch (caught) {
     return { ok: false, message: caught instanceof Error ? caught.message : "순위를 받지 못했습니다." };
   } finally {
