@@ -1,4 +1,5 @@
 import { getSender, type SendChannel } from "@/lib/adapters/sender";
+import { mockSender } from "@/lib/adapters/sender/sample";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { BUNDLE_TYPES, hasContact, sigMatch } from "../recipients";
 import { normalizeSettings } from "../settings";
@@ -127,7 +128,8 @@ export async function dispatchJob(id: number): Promise<void> {
     const ex = new Set<string>(job.excluded_ids ?? []);
     recipients = base.filter((r) => !ex.has(r.id));
   }
-  const sender = getSender();
+  // 샘플 예보로 승인한 건은 실제 수신처라도 언제나 모의 발송 (시연 중 실수 방지)
+  const sender = job.is_sample ? mockSender : getSender();
   const msg = (job.message ?? {}) as { subject?: string; title?: string; lines?: string[] };
   let anyOk = false;
   for (const ch of job.channels as Channel[]) {
