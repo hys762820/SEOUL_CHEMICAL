@@ -1,0 +1,143 @@
+// 이 파일은 중요도·꼭 볼 기사·비슷한 기사 합치기·설정 합치기 자동 테스트 역할을 한다.
+// 실행: npm test
+
+import { describe, expect, it } from "vitest";
+import { pickBrief, pickImportant } from "../_lib/briefing";
+import type { NewsArticle } from "../_lib/collect";
+import { judgeImportance } from "../_lib/importance";
+import { buildRules, DEFAULT_RULES, OVERSEAS_QUERY_MAX, overseasQuery } from "../_lib/rules";
+import { cleanTitle, dedupeSimilar } from "../_lib/text";
+
+const words = DEFAULT_RULES.productWords;
+
+describe("중요도", () => {
+  it.each([
+    ["긴급", "중국, 요소 수출 통제 연장…국내 요소수 수급 비상"],
+    ["긴급", "India imposes anti-dumping duty on caustic soda imports"],
+    ["주의", "무역위, 중국산 PVC 수지에 최대 26% 반덤핑 관세 의결"],
+    ["주의", "염화칼슘 가격 상승…제설제 확보 비상"],
+    ["주의", "US bans exports of chips to China"],
+    ["일반", "컨테이너 운임 지수 2주 연속 하락"],
+    ["일반", "경기 광주시 탄벌동, 염화칼슘 2200개 제작…폭설 선제 대응"],
+    ["일반", "Urban planning committee meets on Tuesday"], // "ban" 이 "urban" 에 걸리면 안 된다
+  ])("%s: %s", (want, title) => {
+    expect(judgeImportance(title, words)).toBe(want);
+  });
+});
+
+/** 테스트용 기사 */
+function article(title: string, importance: NewsArticle["importance"], publishedAt = "2026-11-30T00:00:00Z", url?: string): NewsArticle {
+  return { source: "kotra", title, url: url ?? `https://example.com/${encodeURIComponent(title)}`, press: "KOTRA", publishedAt, importance };
+}
+
+describe("주요 소식: 긴급·주의 기사", () => {
+  const items = [
+    article("중국, 드론 수출통제 개편…완제품 통제 줄이고 핵심 부품은 신규 통제", "주의", "2026-11-13T00:00:00Z"),
+    article("[기고] 美 자동차부품 수출을 위한 관세 리스크 점검", "주의", "2026-11-13T00:00:00Z"),
+    article("[기고] 중국 화학 원료 수출 통제 대응 전략", "주의", "2026-11-12T00:00:00Z"),
+    article("무역위, 중국산 S-PVC에 반덤핑 예비판정", "주의", "2026-11-27T00:00:00Z"),
+    article("중국, 요소 수출 통제 연장", "긴급", "2026-11-20T00:00:00Z"),
+    article("요소 공장 6곳 신설", "일반", "2026-11-30T00:00:00Z"),
+  ];
+  const picked = pickImportant(items, words).map((a) => a.title);
+
+  it("회사 업무와 먼 기사(드론, 자동차부품)는 뺀다", () => {
+    expect(picked.some((t) => t.includes("드론"))).toBe(false);
+    expect(picked.some((t) => t.includes("자동차부품"))).toBe(false);
+  });
+
+  it("기고·칼럼은 화학 관련이어도 뺀다", () => {
+    expect(picked.some((t) => t.startsWith("[기고]"))).toBe(false);
+  });
+
+  it("일반 기사는 넣지 않는다", () => {
+    expect(picked).not.toContain("요소 공장 6곳 신설");
+  });
+
+  it("긴급이 먼저 온다", () => {
+    expect(picked).toEqual(["중국, 요소 수출 통제 연장", "무역위, 중국산 S-PVC에 반덤핑 예비판정"]);
+  });
+
+  it("칸마다 4건까지", () => {
+    const many = Array.from({ length: 10 }, (_, i) => article(`요소 수출 통제 소식 ${"가나다라마바사아자차"[i]}${i}번째 다른 내용 ${i * 7}`, "긴급"));
+    expect(pickImportant(many, words).length).toBeLessThanOrEqual(4);
+  });
+});
+
+describe("주요 소식: 빈 칸 채우기", () => {
+  it("긴급·주의가 있으면 그것만 보여 준다", () => {
+    const r = pickBrief([article("중국, 요소 수출 통제 연장", "긴급"), article("요소 공장 6곳 신설", "일반")], words);
+    expect(r.fallback).toBe(false);
+    expect(r.items.map((a) => a.title)).toEqual(["중국, 요소 수출 통제 연장"]);
+  });
+
+  it("긴급·주의가 없으면 회사 관련 최신 기사를 3건까지, 관련 없는 기사와 칼럼은 빼고", () => {
+    const r = pickBrief(
+      [
+        article("뉴욕 홀리데이 마켓 개장", "일반", "2026-11-30T00:00:00Z"),
+        article("요소 공장 6곳 신설", "일반", "2026-11-28T00:00:00Z"),
+        article("[기고] 가성소다 시장 전망", "일반", "2026-11-29T00:00:00Z"),
+        article("인산 가격 소폭 상승", "일반", "2026-11-29T00:00:00Z"),
+      ],
+      words,
+    );
+    expect(r.fallback).toBe(true);
+    expect(r.items.map((a) => a.title)).toEqual(["인산 가격 소폭 상승", "요소 공장 6곳 신설"]);
+  });
+});
+
+describe("비슷한 기사 합치기", () => {
+  it("같은 보도자료를 조금씩 고쳐 쓴 기사는 하나만 남긴다", () => {
+    const out = dedupeSimilar([
+      { title: "어기구 의원, 화학물질관리법 개정안 대표발의" },
+      { title: "어기구 의원, '화학물질관리법 일부개정법률안' 대표 발의" },
+    ]);
+    expect(out).toHaveLength(1);
+  });
+
+  it("제목은 다르지만 요약이 거의 같으면 하나만 남긴다", () => {
+    const summary = "더불어민주당 어기구 의원은 25일 주유소 연료에 대한 중복규제를 줄이고 유해화학물질 취급자의 보호장구 미착용 제재 기준을 합리화하는 법안을 대표 발의했다";
+    const out = dedupeSimilar([
+      { title: "주유소 중복규제 푼다…어기구, 화학물질관리법 개정안 발의", summary },
+      { title: "어기구, 주유소 '이중규제' 걷어낸다", summary: summary.replace("25일 ", "") },
+    ]);
+    expect(out).toHaveLength(1);
+  });
+
+  it("다른 소식은 합치지 않는다", () => {
+    const out = dedupeSimilar([
+      { title: "SCFI 3주 연속 하락…3503.78로 3개월 만에 최저" },
+      { title: "부산항발 컨테이너 운임지수 2주째 하락…미주 노선 약세" },
+      { title: "LG화학 中 톈진 PVC 설비 가동 중단" },
+    ]);
+    expect(out).toHaveLength(3);
+  });
+});
+
+describe("화면 설정 합치기", () => {
+  it("화면에서 더한 검색어·제외어와 켜고 끈 것이 기본값에 더해진다", () => {
+    const rules = buildRules(
+      [{ product: "가성소다", enabled: false, extraEnTerms: ["sodium hydroxide"], extraKoQueries: ["수산화나트륨 가격"], extraKoExclude: ["비누"] }],
+      [{ id: 1, scope: "domestic", word: "화장품" }, { id: 2, scope: "overseas", word: "Skincare" }],
+    );
+    const p = rules.products.find((x) => x.ko === "가성소다")!;
+    expect(p.enabled).toBe(false);
+    expect(p.enTerms).toEqual(["caustic soda", "sodium hydroxide"]);
+    expect(p.koQueries).toContain("수산화나트륨 가격");
+    expect(p.koTitleWords).toContain("수산화나트륨 가격");
+    expect(p.koExclude).toContain("비누");
+    expect(rules.activeProducts.some((x) => x.ko === "가성소다")).toBe(false);
+    expect(rules.domesticExclude).toContain("화장품");
+    expect(rules.overseasExclude).toContain("skincare"); // 해외 제외어는 소문자로
+  });
+
+  it("기본 품목의 해외 검색어는 모두 100자 이하", () => {
+    for (const p of DEFAULT_RULES.products) expect(overseasQuery(p).length).toBeLessThanOrEqual(OVERSEAS_QUERY_MAX);
+  });
+});
+
+describe("제목 다듬기", () => {
+  it("<b> 태그와 HTML 기호를 지운다", () => {
+    expect(cleanTitle("[샘플] <b>화학 원료</b> &quot;반덤핑&quot; &middot; 관세&hellip;")).toBe('[샘플] 화학 원료 "반덤핑" · 관세…');
+  });
+});

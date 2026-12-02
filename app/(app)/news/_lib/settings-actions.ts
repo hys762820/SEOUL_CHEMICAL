@@ -1,0 +1,159 @@
+"use server";
+
+// 이 파일은 "품목·키워드" 화면과 뉴스 화면의 "숨기기" 버튼이 부르는 서버 동작 역할을 한다.
+// 모든 동작은 로그인과 허용 목록을 먼저 확인한다. 바꾼 내용은 DB 설정 표에 저장되고, 다음 수집부터 적용된다.
+// (기사 숨기기·되돌리기는 화면에 바로 적용된다)
+
+import { requireAllowedUser } from "@/lib/auth/session";
+import { PRODUCTS } from "./keywords";
+import { OVERSEAS_QUERY_MAX, overseasQueryLengthWith } from "./rules";
+import {
+  addExcludeWord,
+  addProductTerm,
+  hideArticle,
+  loadRules,
+  removeExcludeWord,
+  removeProductTerm,
+  setProductEnabled,
+  unhideArticle,
+  type ProductTermKind,
+} from "./settings-store";
+
+export type ActionResult = { ok: boolean; message: string };
+
+const MAX_WORD = 40;
+/** 제외어 최소 글자 수. "의", "a" 처럼 짧은 말은 거의 모든 기사를 빼 버리므로 막는다. */
+const MIN_EXCLUDE = 2;
+/** 화면에서 더할 수 있는 품목 설정 칸 */
+const TERM_KINDS: ProductTermKind[] = ["extraEnTerms", "extraKoQueries", "extraKoExclude"];
+
+function fail(message: string): ActionResult {
+  return { ok: false, message };
+}
+
+async function run(work: () => Promise<string>): Promise<ActionResult> {
+  try {
+    return { ok: true, message: await work() };
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** 입력한 말을 다듬는다. 비었거나 너무 길면 오류 문구를 돌려준다. */
+function cleanWord(value: string): string | ActionResult {
+  const word = value.replace(/\s+/g, " ").trim();
+  if (!word) return fail("빈칸은 넣을 수 없습니다.");
+  if (word.length > MAX_WORD) return fail(`${MAX_WORD}자 이하로 넣어 주세요.`);
+  return word;
+}
+
+function knownProduct(product: string): boolean {
+  return PRODUCTS.some((p) => p.ko === product);
+}
+
+export async function toggleProductAction(product: string, enabled: boolean): Promise<ActionResult> {
+  const user = await requireAllowedUser();
+  if (!knownProduct(product)) return fail("없는 품목입니다.");
+  return run(async () => {
+    await setProductEnabled(product, enabled, user.email);
+    return `${product}: ${enabled ? "사용" : "꺼 둠"}으로 바꿨습니다. 다음 수집부터 적용됩니다.`;
+  });
+}
+
+export async function addProductTermAction(product: string, kind: ProductTermKind, value: string): Promise<ActionResult> {
+  const user = await requireAllowedUser();
+  if (!knownProduct(product)) return fail("없는 품목입니다.");
+  if (!TERM_KINDS.includes(kind)) return fail("잘못된 요청입니다.");
+  const cleaned = cleanWord(value);
+  if (typeof cleaned !== "string") return cleaned;
+  let word = cleaned;
+  if (word.length < MIN_EXCLUDE) return fail(`${MIN_EXCLUDE}글자 이상으로 넣어 주세요.`);
+
+  if (kind === "extraEnTerms") {
+    word = word.toLowerCase();
+    if (!/^[a-z0-9][a-z0-9 \-]*$/.test(word)) return fail("해외 검색어는 영어 소문자·숫자·빈칸·하이픈(-)만 넣을 수 있습니다.");
+    // NewsData 검색어는 100자를 넘으면 안 된다.
+    const rules = await loadRules();
+    const current = rules.products.find((p) => p.ko === product)!;
+    const length = overseasQueryLengthWith(current, word);
+    if (length > OVERSEAS_QUERY_MAX) {
+      return fail(`해외 검색어가 너무 길어집니다 (${length}자 / 최대 ${OVERSEAS_QUERY_MAX}자). 짧은 말로 넣어 주세요.`);
+    }
+  }
+
+  return run(async () => {
+    await addProductTerm(product, kind, word, user.email);
+    return `${product}에 "${word}"를 더했습니다. 다음 수집부터 적용됩니다.`;
+  });
+}
+
+export async function removeProductTermAction(product: string, kind: ProductTermKind, value: string): Promise<ActionResult> {
+  const user = await requireAllowedUser();
+  if (!knownProduct(product)) return fail("없는 품목입니다.");
+  if (!TERM_KINDS.includes(kind)) return fail("잘못된 요청입니다.");
+  return run(async () => {
+    await removeProductTerm(product, kind, value, user.email);
+    return `${product}에서 "${value}"를 뺐습니다.`;
+  });
+}
+
+export async function addExcludeWordAction(scope: "domestic" | "overseas", value: string): Promise<ActionResult> {
+  const user = await requireAllowedUser();
+  if (scope !== "domestic" && scope !== "overseas") return fail("잘못된 구분입니다.");
+  const cleaned = cleanWord(value);
+  if (typeof cleaned !== "string") return cleaned;
+  const word = scope === "overseas" ? cleaned.toLowerCase() : cleaned;
+  if (word.length < MIN_EXCLUDE) return fail(`제외어는 ${MIN_EXCLUDE}글자 이상으로 넣어 주세요. 너무 짧으면 필요한 기사도 빠집니다.`);
+  return run(async () => {
+    await addExcludeWord(scope, word, user.email);
+    return `${scope === "domestic" ? "국내" : "해외"} 제외어 "${word}"를 더했습니다. 다음 수집부터 적용됩니다.`;
+  });
+}
+
+export async function removeExcludeWordAction(id: number): Promise<ActionResult> {
+  await requireAllowedUser();
+  if (!Number.isInteger(id)) return fail("잘못된 요청입니다.");
+  return run(async () => {
+    await removeExcludeWord(id);
+    return "제외어를 뺐습니다.";
+  });
+}
+
+/**
+ * 기사를 숨긴다. exclude 를 주면 그 말을 공통 제외어에도 더해, 앞으로 제목에 그 말이 들어간 기사도 뺀다.
+ * (이미 저장된 기사도 화면에서 바로 빠진다)
+ */
+export async function hideArticleAction(
+  link: string,
+  title: string,
+  exclude?: { word: string; scope: "domestic" | "overseas" },
+): Promise<ActionResult> {
+  const user = await requireAllowedUser();
+  if (!/^https?:\/\//.test(link)) return fail("잘못된 기사 주소입니다.");
+
+  let word: string | undefined;
+  if (exclude) {
+    if (exclude.scope !== "domestic" && exclude.scope !== "overseas") return fail("잘못된 구분입니다.");
+    const cleaned = cleanWord(exclude.word);
+    if (typeof cleaned !== "string") return cleaned;
+    word = exclude.scope === "overseas" ? cleaned.toLowerCase() : cleaned;
+    if (word.length < MIN_EXCLUDE) return fail(`제외어는 ${MIN_EXCLUDE}글자 이상으로 적어 주세요. 너무 짧으면 필요한 기사도 빠집니다.`);
+  }
+
+  return run(async () => {
+    await hideArticle(link, title.slice(0, 300), user.email);
+    if (word && exclude) {
+      await addExcludeWord(exclude.scope, word, user.email);
+      return `기사를 숨기고, 앞으로 제목에 "${word}"가 들어간 기사도 뺍니다. 품목·키워드 화면에서 되돌릴 수 있습니다.`;
+    }
+    return "기사를 숨겼습니다. 품목·키워드 화면에서 되돌릴 수 있습니다.";
+  });
+}
+
+export async function unhideArticleAction(link: string): Promise<ActionResult> {
+  await requireAllowedUser();
+  return run(async () => {
+    await unhideArticle(link);
+    return "숨김을 되돌렸습니다. 뉴스 화면에 다시 보입니다.";
+  });
+}
