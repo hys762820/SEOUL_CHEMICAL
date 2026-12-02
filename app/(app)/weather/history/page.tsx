@@ -1,8 +1,9 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { EmptyPage } from "@/app/(app)/page-frame";
+import { WeatherReady } from "../store";
+import { HistoryView } from "./history-view";
 
-// 빈 화면. 기능을 만들 때 Screen 안을 실제 화면으로 바꾼다.
+// 기상알림 › 발송 이력 (프로토타입의 '발송 이력 · 예약 관리')
 export default function WeatherHistoryPage() {
   return (
     <Suspense>
@@ -13,5 +14,9 @@ export default function WeatherHistoryPage() {
 
 async function Screen() {
   await requireAllowedUser();
-  return <EmptyPage title="발송 이력" />;
+  return (
+    <WeatherReady>
+      <HistoryView />
+    </WeatherReady>
+  );
 }

@@ -1,0 +1,355 @@
+"use client";
+
+import { useRef, useState, useSyncExternalStore } from "react";
+import { STAGE_NAMES } from "@/lib/weather/forecast";
+import { mailHTML, mailPlain, type Message } from "@/lib/weather/message";
+import { clone, plain, readTestTo, SET_DEF, subscribeTestTo, writeTestTo, type Settings } from "@/lib/weather/settings";
+import type { StageId } from "@/lib/weather/types";
+import { FaxPreview, LOGO_SRC, MailPreview, SmsPreview } from "./previews";
+import { useWeather, type SettingsTab } from "./store";
+
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+const getP = (o: unknown, p: string): unknown => p.split(".").reduce<unknown>((a, k) => (a as Record<string, unknown> | undefined)?.[k], o);
+function setP(o: Settings, p: string, v: unknown): Settings {
+  const n = clone(o) as unknown as Record<string, unknown>;
+  const ks = p.split("."),
+    last = ks.pop()!;
+  (ks.reduce<unknown>((a, k) => (a as Record<string, unknown>)[k], n) as Record<string, unknown>)[last] = v;
+  return n as unknown as Settings;
+}
+const validMail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));
+
+/**
+ * 알림 설정: 안내 문구 · 발송 규칙 · 메일.
+ * 저장하면 DB에 남아 모든 직원이 같은 설정을 쓴다(바꾼 사람·시각 기록). 대설 기준은 기상청 특보를 따르므로 설정 항목이 없다.
+ */
+export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab; onClose?: () => void }) {
+  const W = useWeather();
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const [stage, setStage] = useState<StageId>(W.stage);
+  const [pc, setPc] = useState<"fax" | "sms" | "mail">(initialTab === "mail" ? "mail" : W.ch === "sms" ? "sms" : W.ch === "mail" ? "mail" : "fax");
+  const [D, setD] = useState<Settings>(() => clone(W.settings));
+  // 테스트 받는 주소는 이 브라우저(localStorage)에만 둔다. 서버에서 그릴 때는 빈 값
+  const testTo = useSyncExternalStore(subscribeTestTo, readTestTo, () => "");
+  const [saving, setSaving] = useState(false);
+  const last = useRef<Field | null>(null);
+
+  // 미리보기: 선택 지역에 보낼 안내가 없으면 발송 준비 지역 중 첫 곳
+  const reg = W.active(W.sel, W.kind) ? W.byKey[W.sel] : (W.regions.find((x) => W.active(x.k, W.kind)) ?? W.byKey[W.sel]);
+  const m: Message | null = W.messageFor(reg.k, W.kind, stage, D);
+
+  const field = (path: string, opts: { area?: boolean; num?: boolean; type?: string; placeholder?: string; rows?: number; min?: number; max?: number; step?: number } = {}) => {
+    const val = getP(D, path);
+    const common = {
+      value: val === undefined || val === null ? "" : String(val),
+      onFocus: (e: React.FocusEvent<Field>) => (last.current = e.currentTarget),
+      onChange: (e: React.ChangeEvent<Field>) => setD(setP(D, path, opts.num ? Number(e.target.value) || 0 : e.target.value)),
+      "data-f": path,
+      disabled: W.readOnly,
+    };
+    return opts.area ? (
+      <textarea {...common} rows={opts.rows ?? 4} />
+    ) : (
+      <input {...common} type={opts.type} placeholder={opts.placeholder} min={opts.min} max={opts.max} step={opts.step} />
+    );
+  };
+  const insertVar = (v: string) => {
+    const el = last.current;
+    if (!el?.dataset.f) return;
+    const path = el.dataset.f;
+    const a = el.selectionStart ?? el.value.length,
+      b = el.selectionEnd ?? a;
+    setD(setP(D, path, el.value.slice(0, a) + v + el.value.slice(b)));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.selectionStart = el.selectionEnd = a + v.length;
+    });
+  };
+  const vars = (title?: boolean) => (
+    <div className="vars">
+      <span>넣기</span>
+      {["지역", "기간", "시작", "확률", "적설", ...(title ? ["제목"] : [])].map((v) => (
+        <button type="button" key={v} onMouseDown={(e) => e.preventDefault()} onClick={() => insertVar(`{${v}}`)}>
+          {`{${v}}`}
+        </button>
+      ))}
+      <span className="mut2">*강조할 문구* → 밑줄·굵게</span>
+    </div>
+  );
+
+  const save = async () => {
+    setSaving(true);
+    await W.saveSettings(D);
+    setSaving(false);
+    onClose?.();
+  };
+  const reset = () => {
+    setD(clone(SET_DEF));
+    W.toast("기본 문구·규칙으로 되돌렸습니다 (저장해야 적용)");
+  };
+  const cancel = () => {
+    if (onClose) onClose();
+    else setD(clone(W.settings));
+  };
+
+  /* 메일 테스트: 실제 발송 없이 내 메일 앱이나 .eml 파일로 확인한다 */
+  const to = testTo.trim();
+  const openMailto = () => {
+    if (!m) return;
+    location.href = `mailto:${validMail(to) ? encodeURIComponent(to) : ""}?subject=${encodeURIComponent(plain(m.subject))}&body=${encodeURIComponent(mailPlain(m))}`;
+  };
+  const downloadEml = async () => {
+    if (!m) return;
+    const logo = await fetch(LOGO_SRC).then((r) => r.text());
+    const B = "----sc-" + Date.now(),
+      wrap = (s: string) => s.replace(/.{76}/g, "$&\r\n");
+    const eml = [
+      `To: ${validMail(to) ? to : ""}`,
+      `Subject: =?UTF-8?B?${b64(plain(m.subject))}?=`,
+      "X-Unsent: 1",
+      "MIME-Version: 1.0",
+      `Content-Type: multipart/related; boundary="${B}"; type="text/html"`,
+      "",
+      `--${B}`,
+      "Content-Type: text/html; charset=UTF-8",
+      "Content-Transfer-Encoding: base64",
+      "",
+      wrap(b64(`<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">${mailHTML(m, "cid:sclogo")}</body></html>`)),
+      `--${B}`,
+      'Content-Type: image/svg+xml; name="seoulchemical.svg"',
+      "Content-Transfer-Encoding: base64",
+      "Content-ID: <sclogo>",
+      'Content-Disposition: inline; filename="seoulchemical.svg"',
+      "",
+      wrap(b64(logo)),
+      `--${B}--`,
+      "",
+    ].join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([eml], { type: "message/rfc822" }));
+    a.download = `서울케미칼_${m.regionName}_${plain(m.title)}.eml`;
+    a.click();
+    W.toast(".eml 파일을 열면 메일 프로그램에서 서식 그대로 볼 수 있습니다");
+  };
+
+  let form: React.ReactNode;
+  if (tab === "tpl")
+    form = (
+      <>
+        <div className="sf-lab">알림 단계</div>
+        <div className="sf-stages">
+          {([1] as StageId[]).map((i) => (
+            <button type="button" key={i} className={stage === i ? "on" : ""} onClick={() => setStage(i)}>
+              <em>{"①②③"[i - 1]}</em>
+              {STAGE_NAMES[i]}
+            </button>
+          ))}
+        </div>
+        <label className="sf">
+          <span>제목</span>
+          {field(`tpl.${stage}.t`)}
+        </label>
+        <label className="sf">
+          <span>
+            본문 <small>줄바꿈 = 문단 나눔</small>
+          </span>
+          {field(`tpl.${stage}.b`, { area: true })}
+        </label>
+        {vars()}
+        <div className="hint h-info">대설 특보 문구(발령·해제와 발표 시각)와 출처 줄(기상청 발표 시각)은 자동으로 붙습니다.</div>
+        <div className="sf-div">공통 문구</div>
+        <label className="sf">
+          <span>
+            마무리 문구 <small>팩스·메일</small>
+          </span>
+          {field("closing")}
+        </label>
+        <div className="sf2">
+          <label className="sf">
+            <span>주문 문의 번호</span>
+            {field("phone")}
+          </label>
+          <label className="sf">
+            <span>
+              수신거부 번호 <small>문자</small>
+            </span>
+            {field("optout")}
+          </label>
+        </div>
+        <div className="sf2">
+          <label className="sf">
+            <span>발신 표기</span>
+            {field("sender")}
+          </label>
+          <label className="sf">
+            <span>회사명</span>
+            {field("company")}
+          </label>
+        </div>
+      </>
+    );
+  else if (tab === "rule")
+    form = (
+      <>
+        <label className="sf">
+          <span>내부 알림 기준 (직원 팝업만)</span>
+          <div className="sunit">
+            눈 예보 강수확률{field("rules.pop1", { type: "number", num: true, min: 10, max: 100, step: 5 })}
+            <em>% 이상</em>
+          </div>
+        </label>
+        <label className="sf">
+          <span>발송 준비 기준 (담당자 승인 후 고객 안내)</span>
+          <div className="sunit">
+            눈 예보 강수확률{field("rules.pop2", { type: "number", num: true, min: 10, max: 100, step: 5 })}
+            <em>% 이상</em>
+          </div>
+          <small className="sfh">
+            강수형태가 ‘눈’인 시간의 강수확률로 판단합니다(비·비/눈은 제외). 낮추면 더 일찍·더 많은 지역에 알림이 나가고, 높이면 오발송이 줄어듭니다. 대설 기준은 기상청 대설 특보를
+            그대로 따르므로 여기서 바꾸지 않습니다.
+          </small>
+        </label>
+        <div className="sf-div">
+          단계별 기본 발송 시각 <small>승인 창의 추천 시각</small>
+        </div>
+        <div className="sf2">
+          <label className="sf">
+            <span>
+              ① 예비 안내 <small>강설 2일 전</small>
+            </span>
+            {field("rules.t1", { type: "time", step: 600 })}
+          </label>
+        </div>
+        <div className="hint h-info">저장하면 모든 직원 화면의 지도·KPI·알림 일정이 새 기준으로 다시 계산됩니다. 이미 승인된 예약의 시각은 바뀌지 않습니다.</div>
+      </>
+    );
+  else
+    form = (
+      <>
+        <label className="sf">
+          <span>메일 제목</span>
+          {field("mailSubject")}
+        </label>
+        {vars(true)}
+        <label className="sf">
+          <span>
+            테스트 받는 주소 <small>이 브라우저에만 저장</small>
+          </span>
+          <input
+            type="email"
+            placeholder="me@example.com"
+            value={testTo}
+            onChange={(e) => writeTestTo(e.target.value)}
+          />
+        </label>
+        <div className="sf-div">
+          메일 발송 서비스 연결 <span className="badge st-sched" style={{ marginLeft: 6 }}>미연결 · 모의 발송</span>
+        </div>
+        <p className="sf-p">지금은 실제 메일을 보내지 않습니다. 실제 발송은 서버의 발송 서비스 연동 뒤, 회사가 실제 발송(REAL_SEND_ENABLED)을 켠 경우에만 동작합니다.</p>
+        <div className="sf-div">
+          테스트 <small>오른쪽 미리보기 안내문을 내 메일 프로그램에서 확인</small>
+        </div>
+        <div className="st-test">
+          <button type="button" className="btn btn-ghost sm" onClick={openMailto}>
+            내 메일 앱으로 열기
+          </button>
+          <button type="button" className="btn btn-ghost sm" onClick={downloadEml}>
+            .eml 내려받기
+          </button>
+        </div>
+      </>
+    );
+
+  return (
+    <>
+      <div className="set-h">
+        <div>
+          <h3 id="setTitle">알림 설정</h3>
+          <p>안내 문구·발송 규칙을 바꾸면 모든 직원의 미리보기와 일정에 반영됩니다.{W.readOnly ? " (저장소 연결 안 됨 · 읽기 전용)" : ""}</p>
+        </div>
+        {onClose && (
+          <button className="x" aria-label="닫기" onClick={onClose}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        )}
+      </div>
+      <div className="set-tabs">
+        {(
+          [
+            ["tpl", "안내 문구"],
+            ["rule", "발송 규칙"],
+            ["mail", "메일 연동"],
+          ] as const
+        ).map(([k, l]) => (
+          <button
+            key={k}
+            className={tab === k ? "on" : ""}
+            onClick={() => {
+              setTab(k);
+              if (k === "mail") setPc("mail");
+            }}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="set-body">
+        <div className="set-form">{form}</div>
+        <div className="set-prev">
+          <div className="set-prev-h">
+            <b>미리보기</b>
+            <div className="seg">
+              {(
+                [
+                  ["fax", "팩스"],
+                  ["sms", "문자"],
+                  ["mail", "메일"],
+                ] as const
+              ).map(([k, l]) => (
+                <button key={k} className={pc === k ? "on" : ""} onClick={() => setPc(k)}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+          {m ? (
+            <>
+              <div className="set-prev-sub">
+                {reg.n} · {STAGE_NAMES[stage]} 기준 (지금 예보)
+              </div>
+              <div className="set-prev-box">
+                {pc === "fax" ? (
+                  <div className="sp-fax">
+                    <FaxPreview m={m} dateStr={W.cal.days[0][0]} />
+                  </div>
+                ) : pc === "sms" ? (
+                  <SmsPreview m={m} />
+                ) : (
+                  <MailPreview m={m} timeTxt={W.F.issuedLabel} />
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="empty">지금은 발송 준비 단계의 예보가 없어 미리볼 안내문이 없습니다. ‘샘플로 보기’로 확인할 수 있습니다.</div>
+          )}
+        </div>
+      </div>
+      <div className="set-f">
+        <button className="btn btn-ghost" onClick={reset} disabled={W.readOnly}>
+          기본값으로 되돌리기
+        </button>
+        <span style={{ flex: 1 }} />
+        <button className="btn btn-ghost" onClick={cancel}>
+          취소
+        </button>
+        <button className="btn btn-primary" onClick={save} disabled={W.readOnly || saving}>
+          {saving ? "저장 중…" : "저장"}
+        </button>
+      </div>
+    </>
+  );
+}

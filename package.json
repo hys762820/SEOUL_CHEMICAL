@@ -17,7 +17,9 @@
     "@supabase/supabase-js": "^2.119.2",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "recharts": "^3.11.2",
+    "unpdf": "^2.2.3"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -26,6 +28,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "exceljs": "^4.4.0",
     "pg": "^8.23.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",

@@ -1,0 +1,10 @@
+{
+  "schedules": {
+    "weather-collect": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/weather-collect",
+      "requestMethod": "GET"
+    }
+  }
+}
