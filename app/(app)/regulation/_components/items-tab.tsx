@@ -18,8 +18,14 @@ import type { ViewState } from "./view";
 //   검색 결과가 1개면 그 품목). 바뀐 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
 // 한눈에 보기: 품목 × 법령 표(items-grid.tsx).
 
-/** 세관장확인 적용 여부 중 '항상' 줄 수(목록 오른쪽 "항상 N" 배지) */
+/** 세관장확인 적용 여부 중 '항상' 줄 수(목록 오른쪽 "필수 요건 N건" 배지) */
 const alwaysCount = (d: ItemDetail) => d.customs.filter((r) => r.applies === "항상").length;
+/** 세관장확인 적용 여부 중 '용도에 따라' 줄 수(필수 요건이 없을 때 "용도별 요건 N건" 배지) */
+const byUseCount = (d: ItemDetail) => d.customs.filter((r) => r.applies === "용도에 따라").length;
+
+/** 목록 위 한 줄 설명과 배지 마우스 올림 글(같은 말을 쓴다) */
+const MUST_HINT = "용도와 상관없이 수입할 때 꼭 필요한 요건입니다";
+const BY_USE_HINT = "식품·의약품 등으로 쓸 때만 필요한 요건입니다";
 /** 위험물(소방청) '위험물안전관리법 품명' 값. 없거나 해당하지 않으면 null */
 export function hazmatClass(d: ItemDetail): string | null {
   const v = d.chem.find((r) => r.source === "C" && r.category === "위험물안전관리법 품명")?.value ?? "";
@@ -118,10 +124,15 @@ export function ItemsTab({
               상세가 짧아도 최소 480px. 목록은 그 높이 안에서만 스크롤 */}
           <div className="relative hidden md:block md:min-h-[480px]">
           <nav aria-label="품목 목록" className="absolute inset-0 overflow-y-auto rounded-xl border border-line">
+            {/* 배지 뜻 한 줄(목록을 내려도 보이게 위에 붙여 둔다) */}
+            <p className="sticky top-0 z-10 border-b border-line bg-canvas px-3 py-1.5 text-[12px] leading-snug text-ink">
+              <b>필수 요건</b> = 용도와 상관없이 필요 / <b>용도별 요건</b> = 식품·의약품 등으로 쓸 때만 필요
+            </p>
             <ul className="divide-y divide-line-soft">
               {details.map((d) => {
                 const on = selected?.item.no === d.item.no;
                 const always = alwaysCount(d);
+                const byUse = byUseCount(d);
                 return (
                   <li key={d.item.no}>
                     <Link
@@ -142,9 +153,22 @@ export function ItemsTab({
                           {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
                         </span>
                       </span>
-                      {always > 0 && (
-                        <span className="shrink-0 rounded-full bg-brand-navy px-2 py-0.5 text-[11.5px] font-bold text-white" title={`세관장확인 '항상' ${always}줄`}>
-                          항상 {always}
+                      {/* 필수 요건(세관장확인 '항상')은 채운 남색, 용도별 요건('용도에 따라')은 옅은 테두리. 둘 다 있으면 둘 다(오른쪽에 위아래로), 둘 다 없으면 배지 없음 */}
+                      {(always > 0 || byUse > 0) && (
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          {always > 0 && (
+                            <span className="rounded-full bg-brand-navy px-2 py-0.5 text-[11.5px] font-bold whitespace-nowrap text-white" title={MUST_HINT}>
+                              필수 요건 {always}건
+                            </span>
+                          )}
+                          {byUse > 0 && (
+                            <span
+                              className="rounded-full border border-brand-navy/30 bg-white px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-ink"
+                              title={BY_USE_HINT}
+                            >
+                              용도별 요건 {byUse}건
+                            </span>
+                          )}
                         </span>
                       )}
                     </Link>
