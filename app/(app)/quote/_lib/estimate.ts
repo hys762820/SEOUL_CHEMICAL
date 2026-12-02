@@ -65,6 +65,8 @@ export type EstimateTemplate = {
   supplier: Supplier;
   /** 대표자 직인·날인 이미지(data URL). 없으면 빈 글 */
   seal: string;
+  /** 견적서에 찍히는 직인 크기(화면 px, SEAL_SIZE 범위) */
+  sealSize: number;
   bank: { name: string; holder: string; account: string };
   /** 견적 담당자 */
   manager: string;
@@ -217,6 +219,7 @@ export function pickTemplate(versions: TemplateVersion[], target?: TemplateTarge
 export const DEFAULT_TEMPLATE: EstimateTemplate = {
   supplier: { regNo: "", name: "서울케미칼", owner: "", address: "", phone: "", fax: "" },
   seal: "",
+  sealSize: 44,
   bank: { name: "", holder: "", account: "" },
   manager: "",
   validity: "견적일로부터 5일까지",
@@ -225,6 +228,14 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
   remarkNotes: "",
   layout: DEFAULT_LAYOUT,
 };
+
+/** 직인 크기 범위(화면 px). 표 한 줄 높이는 36px 이다. */
+export const SEAL_SIZE = { min: 28, max: 80, step: 2 } as const;
+
+export function readSealSize(value: unknown): number {
+  const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : DEFAULT_TEMPLATE.sealSize;
+  return Math.min(SEAL_SIZE.max, Math.max(SEAL_SIZE.min, n));
+}
 
 /** 저장된 글을 읽어 빈 칸은 기본값으로 채운다. 모양이 다르면 기본값 */
 export function readTemplate(text: string | null | undefined): EstimateTemplate {
@@ -236,6 +247,7 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
     return {
       supplier,
       seal: str(saved.seal, "").startsWith("data:image/") ? str(saved.seal, "") : "",
+      sealSize: readSealSize(saved.sealSize),
       bank: {
         name: str(saved.bank?.name, ""),
         holder: str(saved.bank?.holder, ""),
@@ -569,7 +581,13 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
     const valueWidth = columns.slice(split + 2).reduce((sum, c) => sum + c.width * 7.5, 0);
     const owner = template.supplier.owner;
     const nameEnd = valueWidth / 2 + Math.round((owner.length * 13) / 2);
-    placed.push({ ...images.seal, col: split + 2, row: ownerRow, offsetX: owner ? Math.round(nameEnd + 2) : Math.round(valueWidth / 2 - 19), offsetY: 1 });
+    placed.push({
+      ...images.seal,
+      col: split + 2,
+      row: ownerRow,
+      offsetX: owner ? Math.round(nameEnd + 2) : Math.max(0, Math.round(valueWidth / 2 - images.seal.width / 2)),
+      offsetY: 1,
+    });
   }
 
   return {

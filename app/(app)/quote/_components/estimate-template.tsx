@@ -15,6 +15,8 @@ import {
   OPTIONAL_COLUMNS,
   SUPPLIER_LABEL,
   pickTemplate,
+  SEAL_SIZE,
+  readSealSize,
   readTemplate,
   type Estimate,
   type EstimateLayout,
@@ -277,8 +279,14 @@ export function TemplateFields({
     </div>
   );
 
+  const setSealSize = (size: number) => setDraft((prev) => ({ ...prev, sealSize: readSealSize(size) }));
+
   async function pickSeal(file: File | undefined) {
     if (!file) return;
+    if (!/\.(png|jpe?g)$/i.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) {
+      onMessage("PNG나 JPG 이미지 파일을 골라 주세요.");
+      return;
+    }
     try {
       const seal = await shrinkImage(file);
       setDraft((prev) => ({ ...prev, seal }));
@@ -383,13 +391,14 @@ export function TemplateFields({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-bold text-ink">대표자 직인·날인</span>
-            <span className="mt-0.5 block text-[12px] text-muted">PNG·JPG. 흰 바탕과 둘레의 빈 곳은 자동으로 정리됩니다.</span>
+            <span className="mt-0.5 block text-[12px] text-muted">PNG·JPG(배경이 투명한 PNG도 됩니다). 흰 바탕과 둘레의 빈 곳은 자동으로 정리됩니다.</span>
             <span className="mt-2 flex flex-wrap gap-2">
               <label className={secondaryButtonClass}>
                 {draft.seal ? "다른 이미지" : "이미지 고르기"}
                 <input
                   type="file"
-                  accept="image/png,image/jpeg"
+                  // 확장자로 적는다. 형식 이름(MIME)만 적으면 일부 Windows 창에서 파일이 보이지 않는다.
+                  accept=".png,.jpg,.jpeg"
                   className="sr-only"
                   onChange={(e) => {
                     void pickSeal(e.target.files?.[0]);
@@ -403,6 +412,31 @@ export function TemplateFields({
                 </button>
               )}
             </span>
+            {draft.seal && (
+              // 견적서에 찍히는 크기. 오른쪽 미리보기에 바로 보인다.
+              <span className="mt-3 flex items-center gap-2">
+                <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
+                <button type="button" aria-label="직인 작게" className={`${buttonClass} w-10 !px-0`} onClick={() => setSealSize(draft.sealSize - SEAL_SIZE.step)}>
+                  −
+                </button>
+                <input
+                  type="range"
+                  aria-label="직인 크기"
+                  min={SEAL_SIZE.min}
+                  max={SEAL_SIZE.max}
+                  step={SEAL_SIZE.step}
+                  value={draft.sealSize}
+                  className="min-w-0 flex-1 cursor-pointer accent-brand-navy"
+                  onChange={(e) => setSealSize(Number(e.target.value))}
+                />
+                <button type="button" aria-label="직인 크게" className={`${buttonClass} w-10 !px-0`} onClick={() => setSealSize(draft.sealSize + SEAL_SIZE.step)}>
+                  +
+                </button>
+                <span className="w-[42px] text-right text-[12px] font-bold text-ink tabular-nums">
+                  {Math.round((draft.sealSize / DEFAULT_TEMPLATE.sealSize) * 100)}%
+                </span>
+              </span>
+            )}
           </span>
         </div>
       </section>

@@ -58,7 +58,7 @@ async function pngOf(src: string, maxWidth: number, maxHeight: number): Promise<
 }
 
 export async function downloadEstimate(estimate: Estimate, template: EstimateTemplate) {
-  const [logo, seal] = await Promise.all([pngOf(LOGO_SRC, 130, 50), template.seal ? pngOf(template.seal, 38, 38) : undefined]);
+  const [logo, seal] = await Promise.all([pngOf(LOGO_SRC, 130, 50), template.seal ? pngOf(template.seal, Math.round(template.sealSize * 0.86), Math.round(template.sealSize * 0.86)) : undefined]);
   const sheet = estimateSheet(estimate, template, { logo, seal });
   saveFile(buildXlsx(sheet), `${fileNameOf(estimate)}.xlsx`, XLSX_TYPE);
 }
@@ -443,18 +443,22 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
                 </th>
                 <td className={`${box} h-[36px] py-1 text-center break-words`}>
                   {row.owner && template.seal ? (
-                    row.value ? (
-                      // 대표자 이름과 직인을 한 덩어리로 칸 가운데에 놓는다. 직인은 이름 끝에 살짝 겹치고, 줄 높이는 그대로 둔다.
-                      <span className="inline-flex items-center align-middle whitespace-nowrap">
-                        {row.value}
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={template.seal} alt="직인" className="-my-3 -ml-1.5 size-11 max-w-none flex-none object-contain mix-blend-multiply" />
-                      </span>
-                    ) : (
-                      // 이름이 없으면 칸 한가운데에 찍는다(빈 글자 줄에 붙어 아래로 처지지 않게 블록으로 놓는다).
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={template.seal} alt="직인" className="mx-auto -my-2 block size-11 object-contain mix-blend-multiply" />
-                    )
+                    // 직인은 자리를 차지하지 않게 띄워 얹는다. 그래서 직인을 넣거나 크기를 바꿔도 칸 높이가 그대로다.
+                    // 글자 줄(높이 고정)의 오른쪽에 직인 너비만큼 빈 자리를 두어, 이름과 직인이 한 덩어리로 칸 가운데에 온다.
+                    // 덩어리는 다른 칸 글자와 같은 한 줄 높이다(이름이 없으면 보이지 않는 글자 하나로 줄을 만든다).
+                    <span
+                      className="relative mx-auto block w-fit whitespace-nowrap"
+                      style={{ paddingRight: row.value ? template.sealSize - 6 : template.sealSize }}
+                    >
+                      {row.value || "​"}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={template.seal}
+                        alt="직인"
+                        className="pointer-events-none absolute top-1/2 right-0 max-w-none -translate-y-1/2 object-contain mix-blend-multiply"
+                        style={{ width: template.sealSize, height: template.sealSize }}
+                      />
+                    </span>
                   ) : (
                     row.value
                   )}
