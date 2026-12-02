@@ -55,7 +55,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
         >
           + 품목 추가
         </button>
-        {!compact && <span className="text-[12px] text-muted">관리 품목을 더할 수 있습니다. 더한 품목은 매일 확인에 함께 들어갑니다.</span>}
+        {!compact && <span className="text-[12px] text-ink">관리 품목을 더할 수 있습니다. 더한 품목은 매일 확인에 함께 들어갑니다.</span>}
       </div>
     );
   }
@@ -64,7 +64,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
     <div className="mb-4 rounded-lg border border-line bg-canvas p-3 text-[12.5px]" role="region" aria-label="품목 추가">
       <div className="mb-2 flex items-center justify-between">
         <b className="text-[13.5px] text-ink">품목 추가</b>
-        <button type="button" onClick={() => setOpen(false)} className="text-muted hover:text-ink">
+        <button type="button" onClick={() => setOpen(false)} className="text-ink">
           닫기
         </button>
       </div>
@@ -85,7 +85,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
         }}
       >
         <div className="flex flex-wrap items-center gap-1.5">
-          <label className="font-semibold text-muted" htmlFor="new-query">물질 이름으로 찾기</label>
+          <label className="font-semibold text-ink" htmlFor="new-query">물질 이름으로 찾기</label>
           <input id="new-query" className={`${box} w-[220px]`} value={query} maxLength={50} placeholder="예: 황산, Sulfuric acid" onChange={(e) => setQuery(e.target.value)} />
           <button type="submit" disabled={searching} className="rounded-md border border-brand-navy bg-white px-2.5 py-1 font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:text-faint">
             {searching && !hs6Found ? "찾는 중…" : "찾기"}
@@ -122,7 +122,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
           </div>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line-soft pt-2">
-          <label className="text-muted" htmlFor="new-hs6">찾는 번호가 없으면 HS 6자리로 찾기</label>
+          <label className="text-ink" htmlFor="new-hs6">찾는 번호가 없으면 HS 6자리로 찾기</label>
           <input
             id="new-hs6"
             className={`${box} w-[110px] tabular-nums`}
@@ -150,7 +150,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
                 }
               })
             }
-            className="rounded-md border border-line bg-white px-2.5 py-1 font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:text-faint"
+            className="rounded-md border border-line bg-white px-2.5 py-1 font-semibold text-ink hover:border-brand-navy hover:text-brand-navy disabled:text-faint"
           >
             {searching && hs6Found === null && hs6 ? "확인하는 중…" : "6자리로 찾기"}
           </button>
@@ -173,11 +173,11 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
       </form>
 
       <div className="grid gap-2 md:grid-cols-[110px_1fr]">
-        <label className="pt-1 font-semibold text-muted" htmlFor="new-name">한글 품명</label>
+        <label className="pt-1 font-semibold text-ink" htmlFor="new-name">한글 품명</label>
         <input id="new-name" className={box} value={nameKo} maxLength={100} onChange={(e) => (setNameKo(e.target.value), changed())} />
-        <label className="pt-1 font-semibold text-muted" htmlFor="new-cas">CAS 번호</label>
+        <label className="pt-1 font-semibold text-ink" htmlFor="new-cas">CAS 번호</label>
         <input id="new-cas" className={`${box} w-[200px] tabular-nums`} value={cas} placeholder="예: 7664-93-9" onChange={(e) => (setCas(e.target.value), changed())} />
-        <span className="pt-1 font-semibold text-muted">HS 10자리</span>
+        <span className="pt-1 font-semibold text-ink">HS 10자리</span>
         <div className="space-y-1">
           {codes.map((c, i) => (
             <div key={i} className="flex flex-wrap items-center gap-1.5">
@@ -196,7 +196,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
                 onChange={(e) => (setCodes(codes.map((x, j) => (j === i ? { ...x, label: e.target.value } : x))), changed())}
               />
               {codes.length > 1 && (
-                <button type="button" className="text-muted hover:text-ink" onClick={() => (setCodes(codes.filter((_, j) => j !== i)), changed())}>
+                <button type="button" className="text-ink" onClick={() => (setCodes(codes.filter((_, j) => j !== i)), changed())}>
                   빼기
                 </button>
               )}
@@ -208,7 +208,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
             </button>
           )}
         </div>
-        <label className="pt-1 font-semibold text-muted" htmlFor="new-use">용도</label>
+        <label className="pt-1 font-semibold text-ink" htmlFor="new-use">용도</label>
         <select id="new-use" className={`${box} w-[140px]`} value={use} onChange={(e) => (setUse(e.target.value as Use), changed())}>
           {uses.map((u) => (
             <option key={u} value={u}>
@@ -216,7 +216,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
             </option>
           ))}
         </select>
-        <label className="pt-1 font-semibold text-muted" htmlFor="new-note">메모</label>
+        <label className="pt-1 font-semibold text-ink" htmlFor="new-note">메모</label>
         <input id="new-note" className={box} value={note} maxLength={300} onChange={(e) => (setNote(e.target.value), changed())} />
       </div>
 
@@ -257,7 +257,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
         >
           {pending && preview ? "저장하는 중…" : "저장"}
         </button>
-        <span className="text-faint">[확인]으로 미리 본 뒤 저장할 수 있습니다. 저장하면 그 품목의 지금 기준을 바로 만듭니다.</span>
+        <span className="text-ink">[확인]으로 미리 본 뒤 저장할 수 있습니다. 저장하면 그 품목의 지금 기준을 바로 만듭니다.</span>
       </div>
 
       {failed && <p className="mt-2 font-semibold text-ink">{failed}</p>}
@@ -271,7 +271,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
           ) : (
             <>
               <p className="font-semibold text-ink">{saved.error}</p>
-              {saved.failedSources?.length ? <p className="text-muted">실패한 출처: {saved.failedSources.join(", ")}</p> : null}
+              {saved.failedSources?.length ? <p className="text-ink">실패한 출처: {saved.failedSources.join(", ")}</p> : null}
             </>
           )}
         </div>
@@ -301,20 +301,20 @@ function PreviewView({ p }: { p: NewItemPreview }) {
 
       {p.codes.length > 0 && (
         <div>
-          <p className="font-semibold text-muted">HS 10자리</p>
+          <p className="font-semibold text-ink">HS 10자리</p>
           <ul className="mt-0.5 space-y-0.5">
             {p.codes.map((c) => (
               <li key={c.code} className="tabular-nums">
-                <b>{c.code}</b> {c.label && <span className="text-muted">({c.label})</span>} —{" "}
+                <b>{c.code}</b> {c.label && <span className="text-ink">({c.label})</span>} —{" "}
                 {c.exists === true ? `있는 번호 · ${c.hsName}` : c.exists === false ? "없는 번호" : "확인하지 못함"}
-                <span className="ml-1 rounded-full bg-line-soft px-1.5 text-[11px] text-muted">
+                <span className="ml-1 rounded-full bg-line-soft px-1.5 text-[11px] text-ink">
                   {c.checkedBy === "UNI-PASS" ? "관세청 HS부호 조회" : c.checkedBy === "파일" ? "파일로 확인함" : "확인 못 함"}
                 </span>
-                {c.note && c.checkedBy !== "파일" && <span className="ml-1 text-faint">{c.note}</span>}
+                {c.note && c.checkedBy !== "파일" && <span className="ml-1 text-ink">{c.note}</span>}
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-muted">
+          <p className="mt-1 text-ink">
             같은 6자리({p.hs6}) 안 다른 10자리(HS부호 파일):{" "}
             {p.candidates.length ? p.candidates.map((c) => `${c.code} ${c.nameKo}`).join(" / ") : "파일에 이 6자리 아래 코드가 없습니다"}
           </p>
@@ -323,20 +323,20 @@ function PreviewView({ p }: { p: NewItemPreview }) {
 
       {p.codes.some((c) => c.exists) && (
         <div>
-          <p className="font-semibold text-muted">세관장확인 수입요건</p>
+          <p className="font-semibold text-ink">세관장확인 수입요건</p>
           {p.codes
             .filter((c) => c.exists)
             .map((c) => (
               <div key={c.code} className="mt-1">
-                <p className="text-[12px] text-faint tabular-nums">{c.code}</p>
+                <p className="text-[12px] text-ink tabular-nums">{c.code}</p>
                 {c.requirementsError ? (
                   <p className="text-ink">{c.requirementsError}</p>
                 ) : c.requirements.length === 0 ? (
-                  <p className="text-muted">요건 없음</p>
+                  <p className="text-ink">요건 없음</p>
                 ) : (
                   <table className="w-full border-collapse text-[12px]">
                     <thead>
-                      <tr className="border-b border-line text-left text-faint">
+                      <tr className="border-b border-line text-left text-ink">
                         <th className="py-0.5 pr-2 font-semibold">법령</th>
                         <th className="py-0.5 pr-2 font-semibold">기관</th>
                         <th className="py-0.5 pr-2 font-semibold">서류</th>
@@ -364,7 +364,7 @@ function PreviewView({ p }: { p: NewItemPreview }) {
 
       {(p.chem.A || p.chem.B || p.chem.C || p.chem.failures.length > 0) && (
         <div>
-          <p className="font-semibold text-muted">
+          <p className="font-semibold text-ink">
             {SOURCE_INFO.A.short} · {SOURCE_INFO.B.short} · {SOURCE_INFO.C.short} (CAS {p.input.cas})
           </p>
           <ul className="mt-0.5 space-y-0.5">
@@ -408,8 +408,8 @@ function CandidateList({
 }) {
   return (
     <div>
-      <p className="mb-0.5 font-semibold text-muted">{title}</p>
-      {note && <p className="text-faint">{note}</p>}
+      <p className="mb-0.5 font-semibold text-ink">{title}</p>
+      {note && <p className="text-ink">{note}</p>}
       {empty && <p className="text-ink">찾은 것이 없습니다. 직접 입력하세요.</p>}
       {items.length > 0 && (
         <ul className="max-h-[220px] space-y-0.5 overflow-y-auto pr-1" aria-label={title}>

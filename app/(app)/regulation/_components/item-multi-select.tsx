@@ -64,7 +64,7 @@ export function ItemMultiSelect({ view, items }: { view: ViewState; items: { no:
   }
 
   return (
-    <div ref={box} className="relative inline-flex items-center gap-1.5 text-[12.5px] text-muted">
+    <div ref={box} className="relative inline-flex items-center gap-1.5 text-[12.5px] text-ink">
       품목
       <button
         ref={button}
@@ -105,18 +105,18 @@ export function ItemMultiSelect({ view, items }: { view: ViewState; items: { no:
               <li key={i.no}>
                 <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-canvas">
                   <input type="checkbox" checked={picked.includes(i.no)} onChange={() => toggle(i.no)} className="accent-brand-navy" />
-                  <span className="w-6 text-right text-muted tabular-nums">{i.no}</span>
+                  <span className="w-6 text-right text-ink tabular-nums">{i.no}</span>
                   <span className="font-semibold">{i.nameKo}</span>
                 </label>
               </li>
             ))}
-            {shown.length === 0 && <li className="px-1.5 py-1 text-muted">맞는 품목이 없습니다.</li>}
+            {shown.length === 0 && <li className="px-1.5 py-1 text-ink">맞는 품목이 없습니다.</li>}
           </ul>
           <div className="mt-2 flex items-center justify-between border-t border-line-soft pt-2">
-            <button type="button" onClick={() => setPicked([])} className="rounded-md border border-line px-2.5 py-1 font-semibold text-muted hover:text-ink">
+            <button type="button" onClick={() => setPicked([])} className="rounded-md border border-line px-2.5 py-1 font-semibold text-ink">
               전체 해제
             </button>
-            <span className="text-[12px] text-muted">{picked.length ? `${picked.length}개 고름` : "전체 품목"}</span>
+            <span className="text-[12px] text-ink">{picked.length ? `${picked.length}개 고름` : "전체 품목"}</span>
             <button type="button" onClick={apply} className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover">
               적용
             </button>

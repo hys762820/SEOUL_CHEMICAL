@@ -13,7 +13,7 @@ export function RemoveItemButton({ itemNo, nameKo }: { itemNo: number; nameKo: s
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5 text-[12px]">
       {!asking ? (
-        <button type="button" onClick={() => setAsking(true)} className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}>
+        <button type="button" onClick={() => setAsking(true)} className={`${btn} border-line bg-white text-ink hover:border-brand-navy hover:text-brand-navy`}>
           빼기
         </button>
       ) : (
@@ -35,7 +35,7 @@ export function RemoveItemButton({ itemNo, nameKo }: { itemNo: number; nameKo: s
           >
             {pending ? "빼는 중…" : "빼기"}
           </button>
-          <button type="button" onClick={() => setAsking(false)} className={`${btn} border-line bg-white text-muted`}>
+          <button type="button" onClick={() => setAsking(false)} className={`${btn} border-line bg-white text-ink`}>
             취소
           </button>
         </>

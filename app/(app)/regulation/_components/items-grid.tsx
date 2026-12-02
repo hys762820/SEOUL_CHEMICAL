@@ -55,7 +55,7 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
   return (
     <div>
       {/* 범례 */}
-      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
+      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink">
         <span className="inline-flex items-center gap-1.5">
           <Dot applies="항상" /> 항상
         </span>
@@ -101,7 +101,7 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
                     {(recentCounts.get(d.item.no) ?? 0) > 0 && (
                       <span className="ml-1.5 text-[12px] font-semibold whitespace-nowrap text-brand-sky">● 바뀜</span>
                     )}
-                    <span className="block text-[12.5px] text-muted tabular-nums">
+                    <span className="block text-[12.5px] text-ink tabular-nums">
                       {d.slots
                         .filter((s) => s.enabled)
                         .map((s) => s.code)

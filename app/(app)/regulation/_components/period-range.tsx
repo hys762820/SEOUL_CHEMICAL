@@ -65,7 +65,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
           }
           setOpen((v) => !v);
         }}
-        className={`border-l border-line px-3 py-1 font-semibold tabular-nums ${active ? "bg-brand-navy text-white" : "rounded-r-md bg-white text-muted hover:text-ink"}`}
+        className={`border-l border-line px-3 py-1 font-semibold tabular-nums ${active ? "bg-brand-navy text-white" : "rounded-r-md bg-white text-ink"}`}
       >
         {rangeButtonText(view)}
       </button>
@@ -89,7 +89,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
           className="absolute top-9 right-0 z-30 w-[260px] rounded-lg border border-line bg-white p-3 text-[12.5px] text-ink shadow-md"
         >
           <label className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-muted">시작일</span>
+            <span className="text-ink">시작일</span>
             <input
               type="date"
               value={from}
@@ -98,7 +98,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
             />
           </label>
           <label className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-muted">종료일</span>
+            <span className="text-ink">종료일</span>
             <input
               type="date"
               value={to}
@@ -106,7 +106,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
               className="w-[150px] rounded-md border border-line px-2 py-1"
             />
           </label>
-          <p className="mb-2 text-[11.5px] text-faint">종료일을 비우면 오늘까지, 시작일을 비우면 처음부터</p>
+          <p className="mb-2 text-[11.5px] text-ink">종료일을 비우면 오늘까지, 시작일을 비우면 처음부터</p>
           {reversed && (
             <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
               시작일이 종료일보다 늦습니다. 날짜를 고쳐 주세요.

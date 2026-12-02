@@ -57,7 +57,7 @@ export function AppliesInfo() {
           setOpen(next);
           setPinned(next);
         }}
-        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
         i
       </button>
@@ -73,7 +73,7 @@ export function AppliesInfo() {
               <span className="w-[118px] shrink-0">
                 <AppliesBadge applies={a} />
               </span>
-              <span className="text-muted">{APPLIES_MEANING[a]}</span>
+              <span className="text-ink">{APPLIES_MEANING[a]}</span>
             </span>
           ))}
         </span>

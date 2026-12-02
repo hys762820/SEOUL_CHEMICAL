@@ -44,7 +44,7 @@ export function RelatedTags({
   const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12px] leading-snug font-semibold text-brand-navy";
   const stop = (e: React.MouseEvent) => e.stopPropagation(); // 줄 펼치기와 따로
   let body: React.ReactNode;
-  if (!related || (!related.all && related.items.length === 0)) body = <span className="text-[11.5px] text-faint">없음</span>;
+  if (!related || (!related.all && related.items.length === 0)) body = <span className="text-[11.5px] text-ink">없음</span>;
   else if (related.all) body = <span className={tag}>모든 품목</span>;
   else {
     const rest = related.items.length - RELATED_MAX;
@@ -83,7 +83,7 @@ export function RelatedTags({
   }
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <span className={`mr-0.5 text-[11px] text-muted ${labelClass}`}>관련 품목</span>
+      <span className={`mr-0.5 text-[11px] text-ink ${labelClass}`}>관련 품목</span>
       {body}
       {extra}
     </span>
@@ -162,7 +162,7 @@ export function ChangeItem({
             title={name}
             className="line-clamp-2 text-left font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
-            <span className="mr-1 inline-block text-faint transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }}>
+            <span className="mr-1 inline-block text-ink transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }}>
               ›
             </span>
             {name}
@@ -181,7 +181,7 @@ export function ChangeItem({
             extra={
               !isLaw && alertsOff ? (
                 <span
-                  className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-muted"
+                  className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink"
                   title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
                 >
                   알림 꺼짐
@@ -202,7 +202,7 @@ export function ChangeItem({
                   <span className="rounded-full border border-brand-sky px-1.5 text-[11px] font-semibold text-brand-sky">시행 예정</span>
                 )}
               </span>
-              <span className="block text-[12.5px] whitespace-nowrap text-muted">
+              <span className="block text-[12.5px] whitespace-nowrap text-ink">
                 {version?.word ?? "공포"} {promulgatedOn ?? "-"}
               </span>
             </>
@@ -214,27 +214,27 @@ export function ChangeItem({
 
       {open && (
         <div className="mt-1 mb-2 ml-1 rounded-lg border border-line-soft bg-canvas px-3 py-2.5 text-[12.5px] text-ink md:ml-[78px]">
-          <p className="mb-1.5 text-[11.5px] text-faint tabular-nums">
+          <p className="mb-1.5 text-[11.5px] text-ink tabular-nums">
             {loaded ? "공식 개정 이력에서 불러온 줄" : `감지 ${seoulDateTime(c.detectedAt)}`}
           </p>
           <BeforeAfter c={c} />
           <p className="mt-2">
-            <span className="mr-1.5 font-semibold text-muted">적용 여부</span>
-            <AppliesBadge applies={c.applies} /> <span className="text-muted">{APPLIES_MEANING[c.applies]}</span>
+            <span className="mr-1.5 font-semibold text-ink">적용 여부</span>
+            <AppliesBadge applies={c.applies} /> <span className="text-ink">{APPLIES_MEANING[c.applies]}</span>
           </p>
-          {detail?.appliesNote && <p className="mt-0.5 pl-[62px] text-muted">{detail.appliesNote}</p>}
+          {detail?.appliesNote && <p className="mt-0.5 pl-[62px] text-ink">{detail.appliesNote}</p>}
           {isLaw && (
             <div className="mt-2">
-              <p className="font-semibold text-muted">관련 품목</p>
+              <p className="font-semibold text-ink">관련 품목</p>
               {!related || (!related.all && related.items.length === 0) ? (
-                <p className="text-faint">관련 품목 없음</p>
+                <p className="text-ink">관련 품목 없음</p>
               ) : related.all ? (
-                <p>모든 품목 <span className="text-muted">· {related.reason}</span></p>
+                <p>모든 품목 <span className="text-ink">· {related.reason}</span></p>
               ) : (
                 <ul className="mt-0.5 space-y-0.5">
                   {related.items.map((i) => (
                     <li key={i.no}>
-                      {i.no}. {i.nameKo} <span className="text-muted">· {i.reason}</span>
+                      {i.no}. {i.nameKo} <span className="text-ink">· {i.reason}</span>
                     </li>
                   ))}
                 </ul>
@@ -242,27 +242,27 @@ export function ChangeItem({
             </div>
           )}
 
-          {pending && <p className="mt-2 text-faint">원문을 불러오는 중…</p>}
-          {failed && <p className="mt-2 text-muted">원문을 불러오지 못했습니다.</p>}
+          {pending && <p className="mt-2 text-ink">원문을 불러오는 중…</p>}
+          {failed && <p className="mt-2 text-ink">원문을 불러오지 못했습니다.</p>}
           {detail?.ok && (
             <>
               {detail.reason && (
                 <div className="mt-2">
-                  <p className="font-semibold text-muted">{detail.reason.title}</p>
+                  <p className="font-semibold text-ink">{detail.reason.title}</p>
                   <div className="mt-0.5 rounded-md border border-line-soft bg-white px-2.5 py-1.5 whitespace-pre-wrap text-ink">
                     {detail.reason.lines.join("\n")}
                   </div>
                 </div>
               )}
-              {detail.reasonFailed && <p className="mt-2 text-muted">원문을 불러오지 못했습니다. 아래 링크에서 보세요.</p>}
+              {detail.reasonFailed && <p className="mt-2 text-ink">원문을 불러오지 못했습니다. 아래 링크에서 보세요.</p>}
               {detail.notice && (
                 <p className="mt-2">
-                  <span className="mr-1.5 font-semibold text-muted">고시</span>
+                  <span className="mr-1.5 font-semibold text-ink">고시</span>
                   {detail.notice}
                 </p>
               )}
               <p className="mt-2">
-                <span className="mr-1.5 font-semibold text-muted">출처</span>
+                <span className="mr-1.5 font-semibold text-ink">출처</span>
                 {detail.sourceName}
               </p>
               {detail.links.length > 0 && (
@@ -278,7 +278,7 @@ export function ChangeItem({
               )}
             </>
           )}
-          <p className="mt-2.5 text-[11px] text-faint">참고용이며 법적 효력이 없습니다. 최종 확인은 원문과 담당 기관에서 하세요.</p>
+          <p className="mt-2.5 text-[11px] text-ink">참고용이며 법적 효력이 없습니다. 최종 확인은 원문과 담당 기관에서 하세요.</p>
         </div>
       )}
     </li>
@@ -294,7 +294,7 @@ function BeforeAfter({ c }: { c: ChangeRow }) {
   const box = (label: string, value: string | null, white: boolean) =>
     value == null ? null : (
       <div className={`rounded-md border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
-        <p className="mb-0.5 text-[11px] font-semibold text-muted">{label}</p>
+        <p className="mb-0.5 text-[11px] font-semibold text-ink">{label}</p>
         <p className="whitespace-pre-wrap text-ink">{prettyDates(value)}</p>
       </div>
     );
@@ -316,13 +316,13 @@ function BeforeAfter({ c }: { c: ChangeRow }) {
   const d = diffLines(c.beforeValue ?? "", c.afterValue ?? "");
   return (
     <>
-      <p className="font-semibold text-muted">
+      <p className="font-semibold text-ink">
         바뀐 부분: 빠짐 {d.removed.length}줄 / 추가 {d.added.length}줄
       </p>
       <ul className="mt-1 space-y-0.5">
         {d.removed.map((l, i) => (
-          <li key={`r${i}`} className="text-faint line-through">
-            <span className="mr-1 rounded bg-line-soft px-1 text-[10.5px] font-semibold text-muted no-underline">빠짐</span>
+          <li key={`r${i}`} className="text-ink line-through">
+            <span className="mr-1 rounded bg-line-soft px-1 text-[10.5px] font-semibold text-ink no-underline">빠짐</span>
             {prettyDates(l)}
           </li>
         ))}

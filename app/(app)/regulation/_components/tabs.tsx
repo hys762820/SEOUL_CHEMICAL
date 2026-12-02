@@ -24,7 +24,7 @@ export function Tabs({ view }: { view: ViewState }) {
             // 해외 규제 탭은 기간 기본값이 달라(30일) 탭을 오갈 때 기간을 그 탭 기본으로 되돌리고, 품목 거르기도 넘기지 않는다.
             href={viewHref(view, tabChange(view, t.tab))}
             className={`-mb-px border-b-2 px-3 py-2 text-[14px] whitespace-nowrap ${
-              active ? "border-brand-navy font-bold text-brand-navy" : "border-transparent text-muted hover:text-ink"
+              active ? "border-brand-navy font-bold text-brand-navy" : "border-transparent text-ink"
             }`}
             aria-current={active ? "page" : undefined}
           >

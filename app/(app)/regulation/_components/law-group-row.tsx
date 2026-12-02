@@ -36,12 +36,12 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
             }}
             className="text-left text-[15px] leading-snug font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
-            <span aria-hidden className="mr-1 inline-block w-3 text-muted">
+            <span aria-hidden className="mr-1 inline-block w-3 text-ink">
               {open ? "⌄" : "›"}
             </span>
             {g.name}
           </button>
-          <p className="pl-4 text-[13px] text-muted">{g.why}</p>
+          <p className="pl-4 text-[13px] text-ink">{g.why}</p>
         </div>
         {/* 최근 공포 */}
         <div className="tabular-nums">
@@ -49,13 +49,13 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
           {g.latest ? (
             <>
               <b className="text-ink">{g.latest.date}</b>
-              <span className="block text-[13px] text-muted">
+              <span className="block text-[13px] text-ink">
                 {g.latest.role}
                 {g.latest.revisionType ? ` · ${g.latest.revisionType}` : ""}
               </span>
             </>
           ) : (
-            <span className="text-muted">아직 확인 전</span>
+            <span className="text-ink">아직 확인 전</span>
           )}
         </div>
         {/* 시행 */}
@@ -68,7 +68,7 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
         <div>
           <Label>적용 여부</Label>
           <AppliesBadge applies={g.applies} />
-          {g.appliesNote && <p className="mt-0.5 text-[13px] text-muted">{g.appliesNote}</p>}
+          {g.appliesNote && <p className="mt-0.5 text-[13px] text-ink">{g.appliesNote}</p>}
         </div>
         {/* 관련 품목 */}
         <div className="min-w-0" onClick={stop}>
@@ -114,7 +114,7 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
           <section className="overflow-hidden rounded-xl border border-line bg-white">
             <h4 className="bg-canvas px-4 py-2 text-[14px] font-bold text-brand-navy">2026년 개정 이력</h4>
             {g.history.length === 0 ? (
-              <p className="px-4 py-3 text-[14px] text-muted">불러온 개정 없음</p>
+              <p className="px-4 py-3 text-[14px] text-ink">불러온 개정 없음</p>
             ) : (
               <ul className="space-y-1.5 px-4 py-3 text-[14px]">
                 {g.history.map((h, i) => (
@@ -132,10 +132,10 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
               관련 품목{g.related && !g.related.all && g.related.items.length > 0 ? ` ${g.related.items.length}` : ""}
             </h4>
             {!g.related || (!g.related.all && g.related.items.length === 0) ? (
-              <p className="px-4 py-3 text-[14px] text-muted">관련 품목 없음</p>
+              <p className="px-4 py-3 text-[14px] text-ink">관련 품목 없음</p>
             ) : g.related.all ? (
               <p className="px-4 py-3 text-[14px] text-ink">
-                모든 품목{g.related.reason && <span className="ml-2 text-[13px] text-muted">{g.related.reason}</span>}
+                모든 품목{g.related.reason && <span className="ml-2 text-[13px] text-ink">{g.related.reason}</span>}
               </p>
             ) : (
               <ul className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-[14px] sm:grid-cols-2 lg:grid-cols-3">
@@ -148,7 +148,7 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
                     >
                       {i.no}. {i.nameKo}
                     </Link>
-                    {i.reason && <span className="block text-[12px] break-words text-muted">{i.reason}</span>}
+                    {i.reason && <span className="block text-[12px] break-words text-ink">{i.reason}</span>}
                   </li>
                 ))}
               </ul>
@@ -162,7 +162,7 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
 
 /** 휴대폰 폭에서만 보이는 칸 이름 */
 function Label({ children }: { children: React.ReactNode }) {
-  return <span className="mr-2 text-[12.5px] text-muted md:hidden">{children}</span>;
+  return <span className="mr-2 text-[12.5px] text-ink md:hidden">{children}</span>;
 }
 
 function StatusBadge({ s }: { s: LawStatus }) {
@@ -170,5 +170,5 @@ function StatusBadge({ s }: { s: LawStatus }) {
   if (s.kind === "soon") return <span className={`${base} bg-brand-navy text-white`}>곧 시행 · D-{s.dDay}</span>;
   if (s.kind === "upcoming") return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 예정</span>;
   if (s.kind === "inForce") return <span className={`${base} bg-canvas text-ink ring-1 ring-line`}>시행 중</span>;
-  return <span className={`${base} text-muted`}>확인 전</span>;
+  return <span className={`${base} text-ink`}>확인 전</span>;
 }

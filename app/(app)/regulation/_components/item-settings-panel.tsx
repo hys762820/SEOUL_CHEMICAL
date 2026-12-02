@@ -56,14 +56,14 @@ export function ItemSettingsPanel({ slots, log }: { slots: SlotView[]; log: Sett
       </summary>
       <div className="space-y-3 px-4 py-3 text-[14px]">
         <div>
-          <h4 className="mb-1 text-[13px] font-semibold text-muted">조회하는 HS 10자리</h4>
+          <h4 className="mb-1 text-[13px] font-semibold text-ink">조회하는 HS 10자리</h4>
           <ul className="space-y-1">
             {slots.map((s) => (
               <li key={s.default} className="flex flex-wrap items-center gap-x-2">
                 <b className="text-ink tabular-nums">{s.code}</b>
-                {(s.codeName || s.defaultLabel) && <span className="text-muted">{s.defaultLabel || s.codeName}</span>}
-                {s.code !== s.default && <span className="text-[12.5px] text-muted">(예전에 {s.default}에서 바꿈)</span>}
-                {!s.enabled && <span className="text-[12.5px] text-muted">(예전에 꺼 둠 · 조회 안 함)</span>}
+                {(s.codeName || s.defaultLabel) && <span className="text-ink">{s.defaultLabel || s.codeName}</span>}
+                {s.code !== s.default && <span className="text-[12.5px] text-ink">(예전에 {s.default}에서 바꿈)</span>}
+                {!s.enabled && <span className="text-[12.5px] text-ink">(예전에 꺼 둠 · 조회 안 함)</span>}
                 {!s.inHsList && (
                   <span className="rounded-full border border-brand-navy px-1.5 text-[11.5px] font-semibold text-brand-navy">HS 목록에 없음</span>
                 )}
@@ -72,11 +72,11 @@ export function ItemSettingsPanel({ slots, log }: { slots: SlotView[]; log: Sett
           </ul>
         </div>
         <div className="border-t border-line-soft pt-2">
-          <h4 className="mb-1 text-[13px] font-semibold text-muted">바꾼 기록 (최근 5줄)</h4>
+          <h4 className="mb-1 text-[13px] font-semibold text-ink">바꾼 기록 (최근 5줄)</h4>
           {log.length === 0 ? (
-            <p className="text-muted">없음</p>
+            <p className="text-ink">없음</p>
           ) : (
-            <ul className="space-y-0.5 text-[13px] text-muted">
+            <ul className="space-y-0.5 text-[13px] text-ink">
               {log.map((l) => (
                 <li key={l.id}>
                   <span className="tabular-nums">{formatDateTime(l.changedAt)}</span> · {l.changedBy || "-"} ·{" "}

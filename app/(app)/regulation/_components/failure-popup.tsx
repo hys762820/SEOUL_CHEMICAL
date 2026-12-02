@@ -57,7 +57,7 @@ export function FailurePopup({ failures, today }: { failures: PopupFailure[]; to
               {streakSentence(f.label, f.item, f.days)}
             </p>
           ))}
-          <p className="mt-0.5 text-muted">{STREAK_HINT}</p>
+          <p className="mt-0.5 text-ink">{STREAK_HINT}</p>
         </div>
       </div>
       {open && (
@@ -65,8 +65,8 @@ export function FailurePopup({ failures, today }: { failures: PopupFailure[]; to
           {failures.map((f) => (
             <li key={`${f.label}|${f.item}`}>
               <span className="font-semibold">{f.label}</span>
-              {f.item && <span className="text-muted"> · {f.item}</span>}
-              <span className="block text-[11.5px] text-muted tabular-nums">처음 실패한 날 {f.firstDay}</span>
+              {f.item && <span className="text-ink"> · {f.item}</span>}
+              <span className="block text-[11.5px] text-ink tabular-nums">처음 실패한 날 {f.firstDay}</span>
             </li>
           ))}
         </ul>
@@ -77,7 +77,7 @@ export function FailurePopup({ failures, today }: { failures: PopupFailure[]; to
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((v) => !v)}
-          className="rounded-md border border-line px-2.5 py-1 font-semibold text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className="rounded-md border border-line px-2.5 py-1 font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
         >
           {open ? "접기" : "자세히"}
         </button>

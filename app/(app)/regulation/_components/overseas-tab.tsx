@@ -47,8 +47,8 @@ export function OverseasTab({
       <div className="mx-auto max-w-[1280px]">
         {/* 제목 줄: 마지막 확인 */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-          <div className="font-semibold text-muted">해외 공식 사이트에서 찾은 품목 관련 문서</div>
-          {data.lastCheckedAt && <span className="text-[12px] text-muted tabular-nums">마지막 확인 {shortDateTime(data.lastCheckedAt)}</span>}
+          <div className="font-semibold text-ink">해외 공식 사이트에서 찾은 품목 관련 문서</div>
+          {data.lastCheckedAt && <span className="text-[12px] text-ink tabular-nums">마지막 확인 {shortDateTime(data.lastCheckedAt)}</span>}
         </div>
 
         {/* 나라 거르기 */}
@@ -62,7 +62,7 @@ export function OverseasTab({
         {/* 품목 선택과 기간 */}
         <div className="mb-2 flex flex-wrap items-center justify-end gap-2 text-[12.5px]">
           <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
-          {view.period === "all" && <span className="text-[11.5px] text-faint">전체 기간</span>}
+          {view.period === "all" && <span className="text-[11.5px] text-ink">전체 기간</span>}
           <div className="inline-flex rounded-md border border-line" role="group" aria-label="기간(처음 본 날)">
             {QUICK_PERIODS.map((p, i) => {
               const active = view.period === p;
@@ -73,7 +73,7 @@ export function OverseasTab({
                   aria-current={active ? "true" : undefined}
                   title={active ? "한 번 더 누르면 전체 기간" : undefined}
                   className={`px-3 py-1 font-semibold ${i === 0 ? "rounded-l-md" : "border-l border-line"} ${
-                    active ? "bg-brand-navy text-white" : "bg-white text-muted hover:text-ink"
+                    active ? "bg-brand-navy text-white" : "bg-white text-ink"
                   }`}
                 >
                   {PERIOD_LABEL[String(p)]}
@@ -154,7 +154,7 @@ export function OverseasTab({
               </Link>
             </div>
           ) : (
-            <p className="py-10 text-center text-[14px] text-muted">{emptyText(view)}</p>
+            <p className="py-10 text-center text-[14px] text-ink">{emptyText(view)}</p>
           )
         ) : (
           <ul>
@@ -188,7 +188,7 @@ export function OverseasTab({
                       <span className="shrink-0 rounded bg-brand-navy px-1.5 py-px text-[11px] font-bold text-white">새 문서</span>
                     )}
                   </div>
-                  <div className="mt-0.5 text-[12px] break-words text-muted">
+                  <div className="mt-0.5 text-[12px] break-words text-ink">
                     {[r.siteKo, r.issuer, r.docNumber, r.kindLabel].filter(Boolean).join(" · ")}
                   </div>
                 </div>
@@ -216,7 +216,7 @@ export function OverseasTab({
         {/* 페이지 나누기 */}
         {total > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3 text-[12.5px]">
-            <span className="text-muted tabular-nums">
+            <span className="text-ink tabular-nums">
               전체 {total}건 중 {first}~{last}
             </span>
             {pageCount > 1 && (
@@ -224,7 +224,7 @@ export function OverseasTab({
                 <PageLink view={view} page={page - 1} disabled={page <= 1} label="이전" />
                 {pageNumbers(page, pageCount).map((n, i) =>
                   n === null ? (
-                    <span key={`gap${i}`} className="px-1 text-faint">
+                    <span key={`gap${i}`} className="px-1 text-ink">
                       …
                     </span>
                   ) : (
@@ -254,7 +254,7 @@ function CountryLink({ view, country, label, count }: { view: ViewState; country
       href={viewHref(view, { countries: country === null ? [] : [country] })}
       aria-current={active ? "true" : undefined}
       className={`rounded-md border px-2.5 py-1 text-[13px] font-semibold ${
-        active ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:text-ink"
+        active ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink"
       }`}
     >
       {label} <span className="tabular-nums">{count}</span>
@@ -300,7 +300,7 @@ function itemOptions(view: ViewState, data: OverseasPage, items: { no: number; n
 
 /** 좁은 화면에서만 칸 이름을 앞에 작게 */
 function Small({ children }: { children: ReactNode }) {
-  return <span className="mr-1.5 text-[11.5px] font-normal text-muted md:hidden">{children}</span>;
+  return <span className="mr-1.5 text-[11.5px] font-normal text-ink md:hidden">{children}</span>;
 }
 
 const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -328,7 +328,7 @@ const linkCls = "text-brand-sky hover:underline";
 /** 사이트마다 정해진 출처·라이선스 문구(regulation.md "해외 규제" 표와 같다). */
 function SourceNotices({ auAccessedOn }: { auAccessedOn: string }) {
   return (
-    <section className="mt-5 space-y-1 border-t border-line-soft pt-3 text-[11.5px] leading-relaxed text-muted" aria-label="출처와 라이선스">
+    <section className="mt-5 space-y-1 border-t border-line-soft pt-3 text-[11.5px] leading-relaxed text-ink" aria-label="출처와 라이선스">
       <p className="font-semibold text-ink">각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다.</p>
       <p>중국: 출처 중국 국무원(www.gov.cn), 중국 응급관리부(www.mem.gov.cn)</p>
       <p>베트남: 출처 베트남 정부 법령문서(vanban.chinhphu.vn)</p>

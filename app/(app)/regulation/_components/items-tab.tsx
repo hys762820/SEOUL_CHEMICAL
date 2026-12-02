@@ -18,14 +18,17 @@ import type { ViewState } from "./view";
 //   검색 결과가 1개면 그 품목). 바뀐 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
 // 한눈에 보기: 품목 × 법령 표(items-grid.tsx).
 
-/** 세관장확인 적용 여부 중 '항상' 줄 수(목록 오른쪽 "필수 요건 N건" 배지) */
+/** 세관장확인 적용 여부 중 '항상' 줄 수(상세 카드 "필수 요건 N건") */
 const alwaysCount = (d: ItemDetail) => d.customs.filter((r) => r.applies === "항상").length;
-/** 세관장확인 적용 여부 중 '용도에 따라' 줄 수(필수 요건이 없을 때 "용도별 요건 N건" 배지) */
+/** 세관장확인 적용 여부 중 '용도에 따라' 줄 수(상세 카드 "용도별 요건 N건") */
 const byUseCount = (d: ItemDetail) => d.customs.filter((r) => r.applies === "용도에 따라").length;
 
-/** 목록 위 한 줄 설명과 배지 마우스 올림 글(같은 말을 쓴다) */
-const MUST_HINT = "용도와 상관없이 수입할 때 꼭 필요한 요건입니다";
-const BY_USE_HINT = "식품·의약품 등으로 쓸 때만 필요한 요건입니다";
+/** 세관장확인 표 묶음 순서: 필수 요건(항상) → 용도별 요건(용도에 따라) → 그 밖(확인 필요·해당 없음 등) */
+const CUSTOMS_GROUPS = [
+  { key: "must", title: "필수 요건", match: (a: string) => a === "항상" },
+  { key: "byUse", title: "용도별 요건", match: (a: string) => a === "용도에 따라" },
+  { key: "other", title: "그 밖의 요건", match: (a: string) => a !== "항상" && a !== "용도에 따라" },
+] as const;
 /** 위험물(소방청) '위험물안전관리법 품명' 값. 없거나 해당하지 않으면 null */
 export function hazmatClass(d: ItemDetail): string | null {
   const v = d.chem.find((r) => r.source === "C" && r.category === "위험물안전관리법 품명")?.value ?? "";
@@ -52,7 +55,7 @@ export function ItemsTab({
         href={viewHref(view, { itemsView: grid ? "grid" : "list" })}
         aria-current={on ? "true" : undefined}
         className={`px-3 py-1.5 text-[13.5px] font-semibold ${grid ? "border-l border-line" : ""} ${
-          on ? "bg-brand-navy text-white" : "bg-white text-muted hover:text-ink"
+          on ? "bg-brand-navy text-white" : "bg-white text-ink"
         } ${grid ? "rounded-r-md" : "rounded-l-md"}`}
       >
         {label}
@@ -93,7 +96,7 @@ export function ItemsTab({
       </div>
 
       {view.hsIssues && (
-        <p className="mb-3 text-[13px] text-muted">
+        <p className="mb-3 text-[13px] text-ink">
           <b className="text-ink">HS 코드 확인 필요</b> 품목만 보는 중 ·{" "}
           <Link href={viewHref(view, { hsIssues: false })} className="text-brand-sky hover:underline">
             모두 보기
@@ -102,7 +105,7 @@ export function ItemsTab({
       )}
 
       {details.length === 0 ? (
-        <p className="py-10 text-center text-[14px] text-muted">
+        <p className="py-10 text-center text-[14px] text-ink">
           {view.hsIssues ? "HS 코드 확인이 필요한 품목이 없습니다." : <>&ldquo;{view.q}&rdquo;에 맞는 품목이 없습니다.</>}
         </p>
       ) : view.itemsView === "grid" ? (
@@ -124,15 +127,9 @@ export function ItemsTab({
               상세가 짧아도 최소 480px. 목록은 그 높이 안에서만 스크롤 */}
           <div className="relative hidden md:block md:min-h-[480px]">
           <nav aria-label="품목 목록" className="absolute inset-0 overflow-y-auto rounded-xl border border-line">
-            {/* 배지 뜻 한 줄(목록을 내려도 보이게 위에 붙여 둔다) */}
-            <p className="sticky top-0 z-10 border-b border-line bg-canvas px-3 py-1.5 text-[12px] leading-snug text-ink">
-              <b>필수 요건</b> = 용도와 상관없이 필요 / <b>용도별 요건</b> = 식품·의약품 등으로 쓸 때만 필요
-            </p>
             <ul className="divide-y divide-line-soft">
               {details.map((d) => {
                 const on = selected?.item.no === d.item.no;
-                const always = alwaysCount(d);
-                const byUse = byUseCount(d);
                 return (
                   <li key={d.item.no}>
                     <Link
@@ -143,34 +140,16 @@ export function ItemsTab({
                         on ? "border-brand-navy bg-brand-sky-pale" : "border-transparent"
                       }`}
                     >
-                      <span className="w-6 shrink-0 pt-0.5 text-right text-[12.5px] text-muted tabular-nums">{d.item.no}</span>
+                      <span className="w-6 shrink-0 pt-0.5 text-right text-[12.5px] text-ink tabular-nums">{d.item.no}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] leading-snug font-bold text-ink">{d.item.nameKo}</span>
-                        <span className="block text-[13px] text-muted tabular-nums">CAS {d.item.cas}</span>
+                        <span className="block text-[13px] text-ink tabular-nums">CAS {d.item.cas}</span>
                         <span className="mt-0.5 flex flex-wrap gap-1">
                           {d.item.custom && <SmallTag className="border border-brand-sky text-brand-sky">추가 품목</SmallTag>}
-                          {!d.alertsEnabled && <SmallTag className="bg-line-soft text-muted">알림 꺼짐</SmallTag>}
+                          {!d.alertsEnabled && <SmallTag className="bg-line-soft text-ink">알림 꺼짐</SmallTag>}
                           {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
                         </span>
                       </span>
-                      {/* 필수 요건(세관장확인 '항상')은 채운 남색, 용도별 요건('용도에 따라')은 옅은 테두리. 둘 다 있으면 둘 다(오른쪽에 위아래로), 둘 다 없으면 배지 없음 */}
-                      {(always > 0 || byUse > 0) && (
-                        <span className="flex shrink-0 flex-col items-end gap-1">
-                          {always > 0 && (
-                            <span className="rounded-full bg-brand-navy px-2 py-0.5 text-[11.5px] font-bold whitespace-nowrap text-white" title={MUST_HINT}>
-                              필수 요건 {always}건
-                            </span>
-                          )}
-                          {byUse > 0 && (
-                            <span
-                              className="rounded-full border border-brand-navy/30 bg-white px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap text-ink"
-                              title={BY_USE_HINT}
-                            >
-                              용도별 요건 {byUse}건
-                            </span>
-                          )}
-                        </span>
-                      )}
                     </Link>
                   </li>
                 );
@@ -220,6 +199,12 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
   });
   const recentHref = viewHref(view, { tab: "changes", item: item.no, period: 7, from: null, to: null, kind: null, type: null, applies: null, sort: "new" });
   const showHs = codes.length > 1;
+  const must = alwaysCount(d);
+  const byUse = byUseCount(d);
+  // 세관장확인 표 묶음(필수 → 용도별 → 그 밖). 0건인 묶음은 제목째 빼고, 묶음 안에서는 원래 순서
+  const customsGroups = CUSTOMS_GROUPS.map((g) => ({ key: g.key, title: g.title, rows: d.customs.filter((r) => g.match(r.applies)) })).filter(
+    (g) => g.rows.length > 0,
+  );
   const rowsOf = (s: "A" | "B" | "C") => d.chem.filter((r) => r.source === s);
   const msds = rowsOf("B");
   const msdsShown = msds.filter((r) => r.value !== NOT_APPLICABLE);
@@ -236,7 +221,7 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
           <div className="mt-1 flex flex-wrap gap-1">
             {item.custom && <SmallTag className="border border-brand-sky text-brand-sky">추가 품목</SmallTag>}
             {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
-            {item.custom && item.note && <span className="text-[13px] text-muted">메모: {item.note}</span>}
+            {item.custom && item.note && <span className="text-[13px] text-ink">메모: {item.note}</span>}
           </div>
         </div>
         <div className="flex flex-wrap items-start gap-2">
@@ -265,30 +250,30 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
         <Info label="마지막 확인">{d.lastSeenAt ? seoulDateTime(d.lastSeenAt) : "아직 확인 전"}</Info>
       </dl>
 
-      {/* 숫자 타일 3칸 */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Tile label="세관장확인 수입요건">
-          {d.customs.length}
-          <span className="ml-0.5 text-[14px] font-semibold text-muted">건</span>
+      {/* 숫자 타일 4칸: 세관장확인 필수 요건 / 용도별 요건 / 위험물 / 최근 7일. 넓은 화면 한 줄, 중간 2×2, 휴대폰 세로로 */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile label="필수 요건" sub="용도와 상관없이 수입할 때 필요">
+          <CountOrNone n={must} />
         </Tile>
-        <Tile label="위험물">
-          {hazmat ? <span className="text-[20px]">{hazmat}</span> : <span className="text-[20px] text-muted">해당 없음</span>}
+        <Tile label="용도별 요건" sub="식품·의약품 등으로 쓸 때만 필요">
+          <CountOrNone n={byUse} />
         </Tile>
+        <Tile label="위험물">{hazmat ? <span className="text-[20px]">{hazmat}</span> : <span className="text-[20px]">해당 없음</span>}</Tile>
         <Tile label="최근 7일 바뀐 내역" href={recentHref}>
           {recent}
-          <span className="ml-0.5 text-[14px] font-semibold text-muted">건</span>
+          <span className="ml-0.5 text-[14px] font-semibold">건</span>
         </Tile>
       </div>
 
       {/* 세관장확인 */}
       <Box title="세관장확인 (수입요건)">
         {d.customs.length === 0 ? (
-          <p className="text-muted">요건 없음</p>
+          <p className="text-ink">요건 없음</p>
         ) : (
           <div className="-mx-4 overflow-x-auto px-4">
             <table className={`w-full border-collapse ${showHs ? "min-w-[680px]" : "min-w-[560px]"}`}>
               <thead>
-                <tr className="border-b border-line text-left text-[13px] text-muted">
+                <tr className="border-b border-line text-left text-[13px] text-ink">
                   {showHs && <th className="py-1.5 pr-3 font-semibold">HS 코드</th>}
                   <th className="py-1.5 pr-3 font-semibold">법령</th>
                   <th className="py-1.5 pr-3 font-semibold">기관</th>
@@ -297,8 +282,14 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
                   <th className="py-1.5 font-semibold">적용 여부</th>
                 </tr>
               </thead>
-              <tbody>
-                {d.customs.map((r, i) => (
+              {customsGroups.map((g) => (
+              <tbody key={g.key}>
+                <tr className="border-b border-line bg-canvas">
+                  <th colSpan={showHs ? 6 : 5} scope="colgroup" className="px-2 py-1.5 text-left text-[12.5px] font-bold text-brand-navy">
+                    {g.title} {g.rows.length}건
+                  </th>
+                </tr>
+                {g.rows.map((r, i) => (
                   <tr key={i} className="border-b border-line-soft align-top last:border-0">
                     {showHs && <td className="py-2.5 pr-3 text-ink tabular-nums">{r.hsCode}</td>}
                     <td className="py-2.5 pr-3 font-bold text-ink">{r.lawName}</td>
@@ -311,6 +302,7 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
                   </tr>
                 ))}
               </tbody>
+              ))}
             </table>
           </div>
         )}
@@ -329,7 +321,7 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
       {/* MSDS 법적 규제: 해당하는 것만, 해당 없음은 누르면 펼침 */}
       <Box title={`${SOURCE_INFO.B.short} 법적 규제 (안전보건공단)`}>
         {msds.length === 0 ? (
-          <p className="text-muted">저장된 값 없음</p>
+          <p className="text-ink">저장된 값 없음</p>
         ) : (
           <>
             <Pairs rows={msdsShown} />
@@ -358,17 +350,18 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="bg-canvas px-4 py-2.5">
-      <dt className="text-[12.5px] text-muted">{label}</dt>
+      <dt className="text-[12.5px] text-ink">{label}</dt>
       <dd className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{children}</dd>
     </div>
   );
 }
 
-function Tile({ label, children, href }: { label: string; children: React.ReactNode; href?: string }) {
+function Tile({ label, sub, children, href }: { label: string; sub?: string; children: React.ReactNode; href?: string }) {
   const body = (
     <>
-      <p className="text-[13px] font-semibold text-muted">{label}</p>
+      <p className="text-[13px] font-bold text-ink">{label}</p>
       <p className="mt-1 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">{children}</p>
+      {sub && <p className="mt-0.5 text-[12px] leading-snug font-medium text-ink">{sub}</p>}
     </>
   );
   const cls = "block rounded-xl border border-line bg-white px-4 py-3";
@@ -381,17 +374,29 @@ function Tile({ label, children, href }: { label: string; children: React.ReactN
   );
 }
 
-/** 왼쪽 항목 이름(muted) / 오른쪽 값(굵게) 두 칸 */
+/** 숫자 타일 값: N건, 0이면 "없음"(위험물 "해당 없음"과 같은 크기) */
+function CountOrNone({ n }: { n: number }) {
+  return n > 0 ? (
+    <>
+      {n}
+      <span className="ml-0.5 text-[14px] font-semibold">건</span>
+    </>
+  ) : (
+    <span className="text-[20px]">없음</span>
+  );
+}
+
+/** 왼쪽 항목 이름(보통 굵기) / 오른쪽 값(굵게) 두 칸 */
 function Pairs({ rows }: { rows: ItemDetail["chem"] }) {
-  if (rows.length === 0) return <p className="text-muted">저장된 값 없음</p>;
+  if (rows.length === 0) return <p className="text-ink">저장된 값 없음</p>;
   return (
     <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       {rows.map((r, i) => (
         <div key={i} className="contents">
-          <dt className="text-muted">{r.category || "-"}</dt>
+          <dt className="text-ink">{r.category || "-"}</dt>
           <dd className="font-bold text-ink">
             {r.value}
-            {r.noticeInfo && <span className="block text-[13px] font-normal text-muted">{r.noticeInfo}</span>}
+            {r.noticeInfo && <span className="block text-[13px] font-normal text-ink">{r.noticeInfo}</span>}
           </dd>
         </div>
       ))}

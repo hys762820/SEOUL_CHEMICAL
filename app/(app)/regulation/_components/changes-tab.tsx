@@ -83,10 +83,10 @@ export function ChangesTab({
       <div className={`mx-auto ${LIST_MAX_W}`}>
         {/* 제목 줄: 품목 선택과 기간 버튼 */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-          <div className="font-semibold text-muted">바뀐 규제와 법령</div>
+          <div className="font-semibold text-ink">바뀐 규제와 법령</div>
           <div className="flex flex-wrap items-center gap-2">
             <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
-            {view.period === "all" && <span className="text-[11.5px] text-faint">전체 기간</span>}
+            {view.period === "all" && <span className="text-[11.5px] text-ink">전체 기간</span>}
             {/* 눌린 버튼을 한 번 더 누르면 기간 없음(전체 기간). [기간 설정] 상자가 잘리지 않게 overflow-hidden을 쓰지 않는다 */}
             <div className="inline-flex rounded-md border border-line" role="group" aria-label="기간">
               {QUICK_PERIODS.map((p, i) => {
@@ -98,7 +98,7 @@ export function ChangesTab({
                     aria-current={active ? "true" : undefined}
                     title={active ? "한 번 더 누르면 전체 기간" : undefined}
                     className={`px-3 py-1 font-semibold ${i === 0 ? "rounded-l-md" : "border-l border-line"} ${
-                      active ? "bg-brand-navy text-white" : "bg-white text-muted hover:text-ink"
+                      active ? "bg-brand-navy text-white" : "bg-white text-ink"
                     }`}
                   >
                     {PERIOD_LABEL[String(p)]}
@@ -114,7 +114,7 @@ export function ChangesTab({
 
         {/* 표 머리줄: 아래 줄과 같은 칸. 칸 이름을 누르면 거르기·정렬. 좁은 화면에서는 줄이 세로로 쌓여 숨긴다 */}
         <div
-          className={`hidden rounded-md border-b border-line bg-canvas py-1.5 text-[11.5px] font-bold text-muted md:grid md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
+          className={`hidden rounded-md border-b border-line bg-canvas py-1.5 text-[11.5px] font-bold text-ink md:grid md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
         >
           <span>
             <HeaderMenu
@@ -151,7 +151,7 @@ export function ChangesTab({
         </div>
 
         {rows.length === 0 ? (
-          <p className="py-10 text-center text-muted">{filtered ? "걸린 조건에 맞는 바뀐 내역이 없습니다." : emptyText(view, checkedText)}</p>
+          <p className="py-10 text-center text-ink">{filtered ? "걸린 조건에 맞는 바뀐 내역이 없습니다." : emptyText(view, checkedText)}</p>
         ) : (
           <ul className="divide-y divide-line-soft">
             {rows.map((c) => (
@@ -170,7 +170,7 @@ export function ChangesTab({
         {/* 페이지 나누기 */}
         {total > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3 text-[12.5px]">
-            <span className="text-muted tabular-nums">
+            <span className="text-ink tabular-nums">
               전체 {total}건 중 {first}~{last}
             </span>
             {pageCount > 1 && (
@@ -178,7 +178,7 @@ export function ChangesTab({
                 <PageLink view={view} page={page - 1} disabled={page <= 1} label="이전" />
                 {pageNumbers(page, pageCount).map((n, i) =>
                   n === null ? (
-                    <span key={`gap${i}`} className="px-1 text-faint">
+                    <span key={`gap${i}`} className="px-1 text-ink">
                       …
                     </span>
                   ) : (
@@ -237,7 +237,7 @@ export function PageLink({
     <Link
       href={viewHref(view, { page })}
       aria-current={active ? "page" : undefined}
-      className={`${cls} ${active ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:text-ink"}`}
+      className={`${cls} ${active ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink"}`}
     >
       {label}
     </Link>

@@ -33,7 +33,7 @@ export function LawsTab({
   // 관련 품목 태그는 바뀐 내역 탭으로 간다(?item=번호)
   const tagView: ViewState = { ...view, tab: "changes", kind: null, type: null, applies: null, sort: "new", period: 7, from: null, to: null, page: 1 };
   const filterBtn = (on: boolean) =>
-    `rounded-md border px-3 py-1.5 text-[14px] font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:text-ink"}`;
+    `rounded-md border px-3 py-1.5 text-[14px] font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink"}`;
 
   return (
     <Panel>
@@ -46,7 +46,7 @@ export function LawsTab({
             곧 시행·시행 예정 {soonCount}
           </Link>
         </div>
-        <p className="text-[13px] text-muted">
+        <p className="text-[13px] text-ink">
           {lawText && !sameAsHeader ? `마지막 확인 ${lawText} · ` : ""}감시 {rows.length}건
         </p>
       </div>
@@ -65,7 +65,7 @@ export function LawsTab({
           <span className="text-right">원문</span>
         </div>
         {shown.length === 0 ? (
-          <p className="py-10 text-center text-[14px] text-muted">곧 시행되거나 시행 예정인 법령이 없습니다.</p>
+          <p className="py-10 text-center text-[14px] text-ink">곧 시행되거나 시행 예정인 법령이 없습니다.</p>
         ) : (
           <ul>
             {shown.map((g, i) => (

@@ -16,12 +16,12 @@ export function RecipientsTab({ recipients }: { recipients: Recipient[] }) {
       <AddRecipientForm />
 
       {recipients.length === 0 ? (
-        <p className="py-8 text-center text-muted">등록된 받는 사람이 없습니다.</p>
+        <p className="py-8 text-center text-ink">등록된 받는 사람이 없습니다.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
             <thead>
-              <tr className="border-b border-line text-left text-[12px] text-faint">
+              <tr className="border-b border-line text-left text-[12px] text-ink">
                 <th className="py-1.5 pr-3 font-semibold">메일 주소</th>
                 <th className="py-1.5 pr-3 font-semibold">이름·메모</th>
                 <th className="py-1.5 pr-3 font-semibold">받기</th>
@@ -31,16 +31,16 @@ export function RecipientsTab({ recipients }: { recipients: Recipient[] }) {
             </thead>
             <tbody>
               {recipients.map((r) => (
-                <tr key={r.id} className={`border-b border-line-soft ${r.enabled ? "" : "text-faint"}`}>
+                <tr key={r.id} className={`border-b border-line-soft ${r.enabled ? "" : "text-ink"}`}>
                   <td className="py-2 pr-3 font-semibold">{r.email}</td>
-                  <td className="py-2 pr-3">{r.label || <span className="text-faint">-</span>}</td>
+                  <td className="py-2 pr-3">{r.label || <span className="text-ink">-</span>}</td>
                   <td className="py-2 pr-3">
                     <form action={setRecipientEnabledAction.bind(null, r.id, !r.enabled)}>
                       <button
                         type="submit"
                         role="switch"
                         aria-checked={r.enabled}
-                        className="inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink"
+                        className="inline-flex items-center gap-1.5 text-[12.5px] text-ink"
                       >
                         <span className={`inline-block h-4 w-7 rounded-full p-0.5 ${r.enabled ? "bg-brand-sky" : "bg-line"}`}>
                           <span className={`block h-3 w-3 rounded-full bg-white ${r.enabled ? "translate-x-3" : ""}`} />
@@ -49,12 +49,12 @@ export function RecipientsTab({ recipients }: { recipients: Recipient[] }) {
                       </button>
                     </form>
                   </td>
-                  <td className="py-2 pr-3 text-muted tabular-nums">{seoulDay(r.createdAt)}</td>
+                  <td className="py-2 pr-3 text-ink tabular-nums">{seoulDay(r.createdAt)}</td>
                   <td className="py-2 text-right">
                     <form action={deleteRecipientAction.bind(null, r.id)}>
                       <button
                         type="submit"
-                        className="rounded-md border border-line px-2 py-1 text-[12.5px] text-muted hover:border-brand-navy hover:text-brand-navy"
+                        className="rounded-md border border-line px-2 py-1 text-[12.5px] text-ink hover:border-brand-navy hover:text-brand-navy"
                       >
                         삭제
                       </button>

@@ -52,7 +52,7 @@ export default function RegulationPage({ searchParams }: { searchParams: SearchP
         <>
           <PageHead title="규제" />
           <Panel>
-            <p className="py-10 text-center text-muted">불러오는 중</p>
+            <p className="py-10 text-center text-ink">불러오는 중</p>
           </Panel>
         </>
       }
@@ -180,7 +180,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       )}
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
-      <footer className="mt-6 space-y-0.5 text-[11.5px] text-faint">
+      <footer className="mt-6 space-y-0.5 text-[11.5px] text-ink">
         <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
         <p>이 화면의 정보는 참고용이며 법적 효력이 없습니다. 최종 확인은 관보와 담당 기관에서 하세요.</p>
       </footer>
