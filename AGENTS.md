@@ -48,7 +48,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   | --- | --- | --- |
   | 기상 | `app/(app)/weather/` | `yoonsu` |
   | 입찰 | `app/(app)/bid/` | `sanghyeop` |
-  | 접수및견적 | `app/(app)/quote/` | `minji` |
+  | 접수및견적 | `app/(app)/quote/` (`delivery/` 제외) | `minji` |
+  | 배차 | `app/(app)/quote/delivery/` | `kimdohun` |
   | 뉴스 | `app/(app)/news/` | `gaeun` |
   | 동향 | `app/(app)/trends/` | `kimdohun` |
   | 규제 | `app/(app)/regulation/` | `minjeong` |

@@ -1,0 +1,368 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { requireAllowedUser } from "@/lib/auth/session";
+import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { ColumnFilterButton } from "../_components/column-filter";
+import { secondaryButtonClass } from "../_components/fields";
+import { HistoryFilters } from "../_components/history-filters";
+import { DeleteSelected, ExportMenu, SelectAll, SelectBox, SelectToggle } from "../_components/receipt-select";
+import { SavedProgress } from "../_components/progress-panel";
+import { TempBadge } from "../_components/temp-badge";
+import {
+  COLUMNS,
+  LONG_WAIT_DAYS,
+  PAGE_SIZES,
+  amountOf,
+  columnOptions,
+  filterReceipts,
+  filtersToQuery,
+  readFilters,
+  sortReceipts,
+  specLabel,
+  stageCounts,
+  waitingDays,
+  type ColumnKey,
+  type ReceiptRecord,
+} from "../_lib/history";
+import { loadAllReceipts } from "../_lib/history-db";
+
+type Search = Promise<Record<string, string | string[] | undefined>>;
+
+
+export default function HistoryPage(props: { searchParams: Search }) {
+  return (
+    <Suspense>
+      <Screen searchParams={props.searchParams} />
+    </Suspense>
+  );
+}
+
+const won = (value: number | null) => (value === null ? "" : value.toLocaleString("ko-KR"));
+
+const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
+/** 넓을 때 쓰는 표의 열. 너비를 적지 않은 아파트명이 남는 자리를 쓴다. */
+const LAYOUT: Record<ColumnKey, { width: string; align: keyof typeof ALIGN }> = {
+  no: { width: "w-[88px]", align: "left" },
+  date: { width: "w-[86px]", align: "left" },
+  name: { width: "", align: "left" },
+  product: { width: "w-[94px]", align: "left" },
+  spec: { width: "w-[56px]", align: "center" },
+  qty: { width: "w-[56px]", align: "right" },
+  price: { width: "w-[106px]", align: "right" },
+  amount: { width: "w-[78px]", align: "right" },
+  status: { width: "w-[122px]", align: "left" },
+  payment: { width: "w-[66px]", align: "left" },
+  contact: { width: "w-[58px]", align: "center" },
+};
+
+async function Screen({ searchParams }: { searchParams: Search }) {
+  await requireAllowedUser();
+
+  const params = await searchParams;
+  const filters = readFilters(params);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const sizeParam = Math.trunc(Number(params.size));
+  const size = (PAGE_SIZES as readonly number[]).includes(sizeParam) ? sizeParam : PAGE_SIZES[0];
+
+  let all: ReceiptRecord[];
+  try {
+    all = await loadAllReceipts();
+  } catch (error) {
+    return (
+      <>
+        <PageHead title="이력관리" />
+        <Panel>
+          <p className="py-10 text-center text-muted">이력을 불러오지 못했습니다. {error instanceof Error ? error.message : ""}</p>
+        </Panel>
+      </>
+    );
+  }
+
+  const found = sortReceipts(filterReceipts(all, filters), filters.sort);
+  const pages = Math.max(1, Math.ceil(found.length / size));
+  const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.page)) || 1));
+  const rows = found.slice((page - 1) * size, page * size);
+  const options = columnOptions(all, filters);
+
+  const query = filtersToQuery(filters);
+  const listHref = (extra: Record<string, string>) => {
+    const next = new URLSearchParams(query);
+    if (size !== PAGE_SIZES[0]) next.set("size", String(size));
+    for (const [key, value] of Object.entries(extra)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    return next.size ? `/quote/history?${next}` : "/quote/history";
+  };
+  // 상세에서 '목록으로'를 누르면 지금 보던 조건과 페이지로 돌아온다.
+  const from = listHref({ page: page > 1 ? String(page) : "" }).replace(/^\/quote\/history\??/, "");
+  const detailHref = (id: number) => `/quote/history/detail?id=${id}${from ? `&from=${encodeURIComponent(from)}` : ""}`;
+
+  const filterButton = (key: ColumnKey, label: string, variant: "header" | "chip") => (
+    <ColumnFilterButton
+      column={key}
+      label={label}
+      options={options[key]}
+      filters={filters}
+      size={size}
+      variant={variant}
+      align={variant === "chip" ? "left" : ["payment", "contact", "amount"].includes(key) ? "right" : "left"}
+    />
+  );
+
+  return (
+    // '선택'을 누르면 이 상자에 data-selecting 이 붙어 체크 칸이 펼쳐진다.
+    <div id="receipt-list" className="group/list">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
+        <PageHead title="이력관리" />
+        <div className="ml-auto flex flex-wrap gap-2">
+          <Link href="/quote/import" className={secondaryButtonClass}>
+            가져오기
+          </Link>
+          {/* 회사 접수내역 양식의 엑셀(.xlsx)로 받는다. 검색 결과 전체, 고른 이력, 기간 중에서 고른다. */}
+          <ExportMenu key={`export-${query}&${page}`} query={query.toString()} found={found.length} />
+        </div>
+      </div>
+      <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} />
+
+      <Panel>
+        {/* 자리가 좁으면(분할 화면, 휴대폰) 표 대신 카드로 보여 준다. 가로로 밀지 않는다. */}
+        <div className="@container">
+          <div className="mb-3 flex flex-wrap gap-1.5 @min-[950px]:hidden" aria-label="항목별 정렬·필터">
+            {COLUMNS.map((column) => (
+              <span key={column.key}>{filterButton(column.key, column.label, "chip")}</span>
+            ))}
+          </div>
+
+          <table className="hidden w-full table-fixed border-collapse text-[12.5px] tabular-nums @min-[950px]:table">
+            <colgroup>
+              {/* 선택 칸은 평소에 너비 0으로 접혀 있다. 열이 밀리지 않게 칸은 남겨 둔다. */}
+              <col className="w-0 group-data-[selecting=true]/list:w-[34px]" />
+              {COLUMNS.map((column) => (
+                <col key={column.key} className={LAYOUT[column.key].width} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr className="border-y border-line bg-[#f6f8fb] text-muted">
+                <th scope="col" className="p-0 text-center group-data-[selecting=true]/list:px-1.5">
+                  <SelectAll key={`${query}&${page}`} />
+                </th>
+                {COLUMNS.map((column) => (
+                  <th key={column.key} scope="col" className={`px-1 py-1 ${ALIGN[LAYOUT[column.key].align]}`}>
+                    {filterButton(column.key, column.label, "header")}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                // 줄 어디를 눌러도 상세로 간다. 진행 상태 체크는 그 위에 따로 눌린다.
+                <tr key={r.id} className="relative h-[40px] border-b border-line-soft bg-white align-middle hover:bg-brand-sky-pale">
+                  <td className="p-0 text-center group-data-[selecting=true]/list:px-1.5">
+                    <SelectBox id={r.id} quoteNo={r.quote_no} />
+                  </td>
+                  <td className="relative z-10 px-1.5 py-1">
+                    <SavedProgress compact receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+                  </td>
+                  <td className="px-1.5 py-1 font-bold whitespace-nowrap text-brand-navy">{r.quote_no}</td>
+                  <td className="px-1.5 py-1 whitespace-nowrap">
+                    {r.receipt_date}
+                    <LongWait record={r} today={today} />
+                  </td>
+                  <td className="px-1.5 py-1">
+                    <Link
+                      href={detailHref(r.id)}
+                      title={[r.apartment_name, r.sido, r.sigungu].filter(Boolean).join(" · ")}
+                      className="block truncate font-bold text-brand-navy after:absolute after:inset-0 after:content-[''] focus-visible:outline-3 focus-visible:outline-brand-sky"
+                    >
+                      {r.apartment_name}
+                    </Link>
+                  </td>
+                  <Lines record={r} value={(i) => <span title={i.product_name}>{i.product_name}</span>} />
+                  <Lines record={r} value={specLabel} align="center" />
+                  <Lines record={r} value={(i) => won(i.qty)} align="right" />
+                  <Lines record={r} value={(i) => <UnitPrice item={i} />} align="right" />
+                  <Lines record={r} value={(i) => won(amountOf(i))} align="right" />
+                  <td className="px-1.5 py-1" title={r.payment_terms ?? ""}>
+                    <span className="block truncate">{r.payment_terms ?? "-"}</span>
+                  </td>
+                  <td className="truncate px-1.5 py-1 text-center" title={r.contact_name ?? ""}>
+                    {r.contact_name ?? "-"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <ul className="grid grid-cols-1 gap-2 @min-[600px]:grid-cols-2 @min-[950px]:hidden">
+            {rows.map((r) => (
+              <Card key={r.id} record={r} href={detailHref(r.id)} today={today} />
+            ))}
+          </ul>
+        </div>
+        {rows.length === 0 && <p className="py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-muted">
+          {/* 목록 바로 아래에서 이력을 골라 지운다. '선택'을 누르면 줄 앞에 체크 칸이 생긴다. */}
+          <span className="flex flex-wrap items-center gap-2">
+            <SelectToggle />
+            {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
+            <DeleteSelected key={`${query}&${page}`} />
+            <span className="ml-2">
+              <TempBadge /> 회사 요청으로 넣은 임의의 단가
+            </span>
+          </span>
+          <Pager page={page} pages={pages} size={size} href={listHref} />
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+/** 페이지 번호와 한 페이지에 볼 건수 */
+function Pager({ page, pages, size, href }: { page: number; pages: number; size: number; href: (extra: Record<string, string>) => string }) {
+  const to = (n: number) => href({ page: n > 1 ? String(n) : "" });
+  const start = Math.max(1, Math.min(page - 2, pages - 4));
+  const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i);
+  const step = "inline-flex h-10 min-w-10 items-center justify-center rounded-lg border px-2 font-bold";
+  const go = (n: number, label: string, name: string) =>
+    n === page || n < 1 || n > pages ? (
+      <span className={`${step} border-line-soft text-faint`} aria-hidden>
+        {label}
+      </span>
+    ) : (
+      <Link href={to(n)} aria-label={name} className={`${step} border-line bg-white text-ink hover:border-brand-navy`} scroll={false}>
+        {label}
+      </Link>
+    );
+
+  return (
+    <nav aria-label="페이지" className="flex flex-wrap items-center gap-1.5">
+      {go(1, "«", "첫 페이지")}
+      {go(page - 1, "‹", "이전 페이지")}
+      {numbers.map((n) =>
+        n === page ? (
+          <span key={n} aria-current="page" className={`${step} border-brand-navy bg-brand-navy text-white`}>
+            {n}
+          </span>
+        ) : (
+          <Link key={n} href={to(n)} className={`${step} border-line bg-white text-ink hover:border-brand-navy`} scroll={false}>
+            {n}
+          </Link>
+        ),
+      )}
+      {go(page + 1, "›", "다음 페이지")}
+      {go(pages, "»", "마지막 페이지")}
+      <span className="ml-2 text-faint">
+        {page} / {pages}
+      </span>
+      <span className="ml-2 flex items-center gap-1">
+        {PAGE_SIZES.map((n) =>
+          n === size ? (
+            <strong key={n} className="text-brand-navy">
+              {n}개씩
+            </strong>
+          ) : (
+            <Link key={n} href={href({ size: n === PAGE_SIZES[0] ? "" : String(n), page: "" })} className="underline-offset-2 hover:underline" scroll={false}>
+              {n}개씩
+            </Link>
+          ),
+        )}
+      </span>
+    </nav>
+  );
+}
+
+/** 단가 칸. 임의단가는 같은 칸에서 숫자 앞에 표시해 숫자의 오른쪽 줄을 맞춘다. */
+function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
+  return (
+    <span className="flex items-center justify-between gap-1">
+      {item.price_is_temp && <TempBadge />}
+      <span className="ml-auto">{won(item.unit_price)}</span>
+    </span>
+  );
+}
+
+/** 좁은 화면에서 접수 한 건. 카드 어디를 눌러도 상세로 간다. */
+function Card({ record: r, href, today }: { record: ReceiptRecord; href: string; today: string }) {
+  return (
+    <li className="relative flex min-w-0 flex-col rounded-lg border border-line p-3 text-[13px] tabular-nums hover:border-brand-sky">
+      {/* 진행 상태를 맨 위에 두어 바로 체크한다. */}
+      <div className="relative z-10 mb-2 border-b border-line-soft pb-2">
+        <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+      </div>
+      <p className="flex flex-wrap items-center justify-between gap-x-2">
+        <span className="flex items-center gap-2">
+          <SelectBox id={r.id} quoteNo={r.quote_no} />
+          <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
+        </span>
+        <span className="text-[11.5px] text-faint">
+          접수일 {r.receipt_date} <LongWait record={r} today={today} inline />
+        </span>
+      </p>
+      <Link href={href} className="mt-1 font-bold break-words text-brand-navy after:absolute after:inset-0 after:content-['']">
+        {r.apartment_name}
+      </Link>
+      <p className="text-[11.5px] text-faint">{[r.sido, r.sigungu].filter(Boolean).join(" ")}</p>
+      {r.items.map((item) => (
+        <div key={item.line_no} className="mt-2 border-t border-line-soft pt-2">
+          <p className="break-words">
+            {item.product_name} {specLabel(item)} {item.qty !== null && `· ${won(item.qty)}포`}
+          </p>
+          <div className="mt-0.5 flex flex-wrap items-center justify-between gap-x-3">
+            <span className="flex items-center gap-1 text-muted">
+              {item.unit_price !== null && `단가 ${won(item.unit_price)}원`}
+              {item.price_is_temp && <TempBadge />}
+            </span>
+            <strong className="ml-auto">{amountOf(item) !== null && `${won(amountOf(item))}원`}</strong>
+          </div>
+        </div>
+      ))}
+      <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-line-soft pt-2 text-[12px]">
+        {[
+          ["결제일", r.payment_terms],
+          ["담당자", r.contact_name],
+        ].map(([name, value]) => (
+          <div key={name} className="min-w-0">
+            <dt className="text-faint">{name}</dt>
+            <dd className="break-words">{value ?? "-"}</dd>
+          </div>
+        ))}
+      </dl>
+    </li>
+  );
+}
+
+/** 발주를 오래 기다리는 접수. 다시 연락할 곳을 찾기 쉽게 접수일 옆에 경과일을 표시한다. */
+function LongWait({ record, today, inline = false }: { record: ReceiptRecord; today: string; inline?: boolean }) {
+  const days = waitingDays(record, today);
+  if (days === null || days < LONG_WAIT_DAYS) return null;
+  return (
+    <span
+      title={`견적서 발송 후 발주를 기다리는 접수입니다. 접수일부터 ${days}일 지났습니다.`}
+      className={`${inline ? "ml-1 inline-block" : "block w-fit"} rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-[11px] leading-[16px] font-bold whitespace-nowrap text-[#7a5200]`}
+    >
+      {days}일 지남
+    </span>
+  );
+}
+
+/** 품목이 여러 줄이면 열마다 같은 높이의 줄로 맞춘다. */
+function Lines({
+  record,
+  value,
+  align = "left",
+}: {
+  record: ReceiptRecord;
+  value: (item: ReceiptRecord["items"][number]) => React.ReactNode;
+  align?: keyof typeof ALIGN;
+}) {
+  return (
+    <td className={`px-1.5 py-1 ${ALIGN[align]}`}>
+      {record.items.map((item) => (
+        <span key={item.line_no} className="block h-[20px] truncate leading-[20px]">
+          {value(item)}
+        </span>
+      ))}
+    </td>
+  );
+}

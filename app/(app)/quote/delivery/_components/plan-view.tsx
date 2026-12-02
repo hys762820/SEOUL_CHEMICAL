@@ -1,0 +1,382 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { fromMinutes } from "../_lib/dispatch";
+import { AREA_GROUPS, tonLabel, type Driver } from "../_lib/fleet";
+import type { Plan } from "../_lib/plan";
+import { REGION_BY_ID } from "../_lib/regions";
+import { formatKg } from "../_lib/stops";
+import type { Stop } from "../_lib/types";
+import { badge, btn, DEPART_OPTIONS, END_OPTIONS, input, sectionTitle } from "./ui";
+
+const th = "border border-line px-2 py-1.5 font-semibold text-muted";
+const td = "border border-line px-2 py-1.5";
+const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`);
+
+function areaOf(d: Driver): string {
+  const key = [...d.regions].sort().join(",");
+  return AREA_GROUPS.find((g) => [...g.regions].sort().join(",") === key)?.id ?? "all";
+}
+
+/**
+ * 배차 계획: 고른 곳의 권역별 합계 → 추천 → 기사·규칙 조정 → [이 계획으로 배차]
+ */
+export function PlanView({
+  plan,
+  stopById,
+  dateLabel,
+  departTime,
+  onDepartTime,
+  drivers,
+  onDriversChange,
+  onAutoFit,
+  autoFit,
+  maxStops,
+  onMaxStops,
+  tripsPerTruck,
+  onTripsPerTruck,
+  reloadMin,
+  onReloadMin,
+  endTime,
+  onEndTime,
+  onRun,
+  running,
+}: {
+  plan: Plan;
+  stopById: Record<string, Stop>;
+  dateLabel: string;
+  departTime: string;
+  onDepartTime: (t: string) => void;
+  drivers: Driver[];
+  onDriversChange: (d: Driver[]) => void;
+  /** 추천 인원에 다시 자동으로 맞추기 */
+  onAutoFit: () => void;
+  /** 지금 기사 수가 자동으로 맞춰지는 중인지 (담당자가 직접 바꾸면 false) */
+  autoFit: boolean;
+  maxStops: number;
+  onMaxStops: (n: number) => void;
+  tripsPerTruck: number;
+  onTripsPerTruck: (n: number) => void;
+  reloadMin: number;
+  onReloadMin: (n: number) => void;
+  endTime: string;
+  onEndTime: (t: string) => void;
+  onRun: () => void;
+  running: string | null;
+}) {
+  const active = drivers.filter((d) => d.active);
+  const rec = plan.recommend;
+  const pv = plan.preview;
+  const tripById = Object.fromEntries(plan.trips.map((t) => [t.id, t]));
+  const assignedKg = plan.trips.filter((t) => pv.byTrip[t.id]).reduce((s, t) => s + t.loadKg, 0);
+  const leftStops = new Set(pv.unassigned.flatMap((u) => tripById[u.tripId]?.stops.map((s) => s.stopId) ?? []));
+  const update = (id: string, patch: Partial<Driver>) => onDriversChange(drivers.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+
+  // 못 가는 곳이 있으면 [이 계획으로 배차] 전에 경고창을 띄운다
+  const [warnOpen, setWarnOpen] = useState(false);
+  const backRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!warnOpen) return;
+    backRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setWarnOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [warnOpen]);
+  const leftList = pv.unassigned.map((u) => {
+    const t = tripById[u.tripId];
+    return { reason: u.reason, region: t ? (REGION_BY_ID[t.regionId]?.name ?? "") : "", kg: t?.loadKg ?? 0, names: t ? t.stops.map((x) => stopById[x.stopId]?.apartment ?? x.stopId) : [] };
+  });
+  const runOrWarn = () => (pv.unassigned.length > 0 ? setWarnOpen(true) : onRun());
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* ③ 권역별 합계 */}
+      <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
+        <h2 className={sectionTitle}>
+          {dateLabel} 권역별 합계
+          <span className={badge.info}>
+            {plan.rows.reduce((s, r) => s + r.count, 0)}곳 · {formatKg(plan.totalKg)}
+          </span>
+        </h2>
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="bg-canvas text-left">
+              <th className={th}>권역</th>
+              <th className={`${th} text-right`}>곳</th>
+              <th className={`${th} text-right`}>무게</th>
+              <th className={`${th} text-right`}>긴급</th>
+              <th className={`${th} text-right`} title="5톤 차 기준, 한 노선 최대 방문 수까지">
+                노선
+              </th>
+              <th className={`${th} text-right`}>노선당 곳</th>
+              <th className={`${th} text-right`} title={`창고 출발 → 배송 → 창고 복귀, 하차 포함 (${plan.realTravel ? "실제 이동 시간" : "직선 거리 어림"})`}>
+                노선 시간
+              </th>
+              <th className={`${th} text-right`} title={`${endTime}까지 복귀 기준`}>
+                기사 1명 하루
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {plan.rows.map((r) => (
+              <tr key={r.regionId}>
+                <td className={td}>
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <span className="size-2 rounded-full" style={{ background: r.color }} />
+                    {r.name}
+                  </span>
+                </td>
+                <td className={`${td} text-right`}>{r.count}</td>
+                <td className={`${td} text-right font-semibold`}>{formatKg(r.kg)}</td>
+                <td className={`${td} text-right`}>{r.urgent || "-"}</td>
+                <td className={`${td} text-right`}>{r.trips}</td>
+                <td className={`${td} text-right`}>{r.stopsPerTrip.toFixed(1)}</td>
+                <td className={`${td} text-right`}>약 {dur(r.avgTripMin)}</td>
+                <td className={`${td} text-right`}>{r.tripsPerDay}노선</td>
+              </tr>
+            ))}
+            <tr className="bg-canvas font-bold">
+              <td className={td}>합계</td>
+              <td className={`${td} text-right`}>{plan.rows.reduce((s, r) => s + r.count, 0)}</td>
+              <td className={`${td} text-right`}>{formatKg(plan.totalKg)}</td>
+              <td className={`${td} text-right`}>{plan.rows.reduce((s, r) => s + r.urgent, 0) || "-"}</td>
+              <td className={`${td} text-right`}>{rec.trips}</td>
+              <td className={td} colSpan={3} />
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      {/* ④ 추천 + 조정 */}
+      <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
+        <h2 className={sectionTitle}>추천 배차 · 직접 조정</h2>
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border-2 border-brand-sky bg-brand-sky-pale px-4 py-3">
+          <span className="text-[14px]">
+            <b className="text-brand-navy">추천:</b> 5톤 기사 <b className="text-[17px] text-brand-navy">{rec.drivers}명</b> · 기사 1명 하루 최대{" "}
+            <b>{rec.maxTripsPerDriver}노선</b> · 한 노선 최대 <b>{maxStops}곳</b> → 노선 <b>{rec.trips}개</b>를 {endTime}까지 소화
+          </span>
+          {rec.underKg > 0 && <span className="text-[12.5px] text-muted">(이 중 {rec.underKg}노선은 4.5톤 이하라 4.5톤·4.7톤 차도 갈 수 있음)</span>}
+          <button type="button" className={`${btn.secondary} ml-auto`} onClick={onAutoFit} disabled={autoFit && active.length === rec.drivers} title={autoFit ? "기사 수가 추천 인원에 자동으로 맞춰져 있습니다" : "직접 바꾼 기사 설정을 버리고 추천 인원에 맞춥니다"}>
+            {autoFit ? `추천 인원(${rec.drivers}명)에 자동 맞춤` : `추천 인원(${rec.drivers}명)에 다시 맞추기`}
+          </button>
+        </div>
+
+        <div className="mb-4 flex flex-wrap items-end gap-4">
+          <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
+            한 노선 최대 방문
+            <select className={input} value={maxStops} onChange={(e) => onMaxStops(Number(e.target.value))}>
+              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={n}>
+                  {n}곳
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
+            기사 1명 하루 최대
+            <select className={input} value={tripsPerTruck} onChange={(e) => onTripsPerTruck(Number(e.target.value))}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n}노선
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
+            노선 사이 상차
+            <select className={input} value={reloadMin} onChange={(e) => onReloadMin(Number(e.target.value))}>
+              {[0, 10, 20, 30, 40, 50, 60, 90].map((n) => (
+                <option key={n} value={n}>
+                  {n}분
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
+            복귀 마감
+            <select className={input} value={endTime} onChange={(e) => onEndTime(e.target.value)}>
+              {END_OPTIONS.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
+            첫 노선 출발
+            <select className={input} value={departTime} onChange={(e) => onDepartTime(e.target.value)}>
+              {DEPART_OPTIONS.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <h3 className="mb-1.5 text-[14px] font-bold text-ink">오늘 나오는 기사</h3>
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="bg-canvas text-left">
+              <th className={`${th} w-[70px] text-center`}>오늘</th>
+              <th className={th}>기사 (이름 또는 물류사·지역)</th>
+              <th className={`${th} w-[110px]`}>차 톤수</th>
+              <th className={`${th} w-[230px]`}>주 방면</th>
+              <th className={th}>미리 짜 본 노선 (어림)</th>
+              <th className={`${th} w-[60px]`} />
+            </tr>
+          </thead>
+          <tbody>
+            {drivers.map((d) => {
+              const truck = pv.trucks.find((k) => k.id === d.id);
+              return (
+                <tr key={d.id} className={d.active ? "" : "text-faint"}>
+                  <td className={`${td} text-center`}>
+                    <input
+                      type="checkbox"
+                      className="size-4 cursor-pointer accent-brand-navy"
+                      checked={d.active}
+                      onChange={(e) => update(d.id, { active: e.target.checked })}
+                      aria-label={`${d.name} 오늘 배차`}
+                    />
+                  </td>
+                  <td className={td}>
+                    <input className={`${input} w-full`} value={d.name} onChange={(e) => update(d.id, { name: e.target.value })} aria-label="기사 이름" />
+                  </td>
+                  <td className={td}>
+                    <select className={`${input} w-full`} value={d.capacityKg} onChange={(e) => update(d.id, { capacityKg: Number(e.target.value) })} aria-label="차 톤수">
+                      {[4500, 4700, 5000].map((kg) => (
+                        <option key={kg} value={kg}>
+                          {tonLabel(kg)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className={td}>
+                    <select
+                      className={`${input} w-full`}
+                      value={areaOf(d)}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        update(d.id, { regions: AREA_GROUPS.find((g) => g.id === v)?.regions ?? [] });
+                      }}
+                      aria-label="주 방면"
+                    >
+                      {AREA_GROUPS.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td className={`${td} text-[12px]`}>
+                    {!d.active
+                      ? "쉼"
+                      : truck && truck.trips.length > 0
+                        ? truck.trips
+                            .map((id, i) => {
+                              const t = tripById[id];
+                              return `${i + 1}노선 ${REGION_BY_ID[t.regionId]?.name ?? ""} ${tonLabel(t.loadKg)}·${t.stops.length}곳`;
+                            })
+                            .join(" / ") + ` → 복귀 약 ${fromMinutes(truck.endMin)}`
+                        : "배정 없음"}
+                  </td>
+                  <td className={`${td} text-center`}>
+                    <button type="button" className={btn.small} onClick={() => onDriversChange(drivers.filter((x) => x.id !== d.id))}>
+                      삭제
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <button
+          type="button"
+          className={`${btn.small} mt-2`}
+          onClick={() =>
+            onDriversChange([...drivers, { id: `d${Date.now()}`, name: `기사 ${drivers.length + 1}`, capacityKg: 5000, regions: [], active: true }])
+          }
+        >
+          + 기사 추가
+        </button>
+        <p className="mt-1 text-[12px] text-faint">기사 정보는 이 브라우저에 저장됩니다. 실제 기사 명단·톤수를 받으면 여기서 바꾸면 됩니다.</p>
+
+        {/* 미리보기 결과 */}
+        <div
+          className={`mt-4 rounded-lg border px-4 py-3 text-[13.5px] ${
+            pv.unassigned.length ? "border-[#f3b4b4] bg-[#fdecec] text-[#8f1d1d]" : "border-[#b7e4c7] bg-[#eefaf2] text-[#1e5a32]"
+          }`}
+        >
+          오늘 기사 <b>{active.length}명</b>으로 노선 <b>{plan.trips.length - pv.unassigned.length}/{plan.trips.length}개</b> ·{" "}
+          <b>{formatKg(assignedKg)}</b> 배차 가능
+          {pv.unassigned.length > 0 ? (
+            <>
+              {" "}
+              · <b>{leftStops.size}곳</b>은 못 감 → 기사를 늘리거나({rec.drivers > active.length ? `추천 ${rec.drivers}명` : "하루 노선 수·마감 조정"}) 발송 목록에서 다른 날로 확정하세요.
+              <ul className="mt-1.5 flex flex-col gap-0.5 text-[12.5px]">
+                {pv.unassigned.slice(0, 8).map((u) => {
+                  const t = tripById[u.tripId];
+                  return (
+                    <li key={u.tripId}>
+                      <span className={badge.blocked}>{u.reason}</span> {REGION_BY_ID[t.regionId]?.name} · {tonLabel(t.loadKg)} ·{" "}
+                      {t.stops.map((s) => stopById[s.stopId]?.apartment).join(", ")}
+                    </li>
+                  );
+                })}
+                {pv.unassigned.length > 8 && <li>… 외 {pv.unassigned.length - 8}노선</li>}
+              </ul>
+            </>
+          ) : (
+            <> · 모두 보낼 수 있습니다.</>
+          )}
+        </div>
+
+        <div className="mt-4 flex items-center gap-3">
+          <span className="text-[12.5px] text-muted">[이 계획으로 배차]를 누르면 노선마다 실제 길·교통을 받아 다시 계산하고 지도에 그립니다.</span>
+          <button type="button" className={`${btn.primary} ml-auto`} disabled={plan.trips.length === 0 || active.length === 0 || !!running} onClick={runOrWarn}>
+            {running ?? `이 계획으로 배차 (기사 ${active.length}명 · 노선 ${plan.trips.length - pv.unassigned.length}개)`}
+          </button>
+        </div>
+
+        {warnOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setWarnOpen(false)}>
+            <div
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="warn-title"
+              className="w-full max-w-[520px] rounded-xl bg-white p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 id="warn-title" className="flex items-center gap-2 text-[17px] font-extrabold text-[#8f1d1d]">
+                <span aria-hidden>⚠</span> 못 가는 곳이 {leftStops.size}곳 있습니다
+              </h3>
+              <p className="mt-2 text-[13.5px] text-ink">
+                지금 기사 {active.length}명으로는 노선 {pv.unassigned.length}개를 보낼 수 없습니다. 이대로 배차하면 아래 곳은 <b>오늘 배차에서 빠집니다.</b>
+              </p>
+              <ul className="mt-3 max-h-[220px] space-y-1.5 overflow-y-auto rounded-lg bg-[#fdecec] px-4 py-3 text-[13px] text-[#8f1d1d]">
+                {leftList.map((l, i) => (
+                  <li key={i}>
+                    <span className={badge.blocked}>{l.reason}</span> {l.region} · {tonLabel(l.kg)} · {l.names.join(", ")}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[12.5px] text-muted">기사를 늘리거나, 하루 노선 수·복귀 마감을 조정하거나, 이 곳을 다른 날로 확정하세요.</p>
+              <div className="mt-5 flex justify-end gap-2">
+                <button ref={backRef} type="button" className={btn.primary} onClick={() => setWarnOpen(false)}>
+                  돌아가서 조정하기
+                </button>
+                <button
+                  type="button"
+                  className={btn.secondary}
+                  onClick={() => {
+                    setWarnOpen(false);
+                    onRun();
+                  }}
+                >
+                  빼고 그대로 배차
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
