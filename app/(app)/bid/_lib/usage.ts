@@ -15,6 +15,9 @@ export type UsageService = "g2b" | "claude";
  */
 export const G2B_DAILY_LIMIT = 30_000;
 
+/** 한 번에 읽는 기록 줄 수. 서버의 상한과 같다. */
+const USAGE_PAGE = 1000;
+
 /** 하루 요약 횟수. BID_SUMMARY_DAILY_LIMIT 으로 바꿀 수 있다. */
 export function summaryDailyLimit(): number {
   const wanted = Number(process.env.BID_SUMMARY_DAILY_LIMIT);
@@ -29,9 +32,21 @@ function seoulDayStart(now: Date): string {
 /** 오늘 쓴 횟수 */
 export async function usedToday(service: UsageService, now = new Date()): Promise<number> {
   const db = createSupabaseAdminClient();
-  const { data, error } = await db.from("bid_api_usage").select("calls").eq("service", service).gte("created_at", seoulDayStart(now)).limit(5000);
-  if (error) throw new Error(`호출 수 조회 실패: ${error.message}`);
-  return (data ?? []).reduce((sum, row) => sum + (row.calls as number), 0);
+  const since = seoulDayStart(now);
+  // 서버가 한 번에 1,000줄까지만 준다. 끝까지 끊어 읽지 않으면 기록이 많은 날에 적게 센다.
+  let total = 0;
+  for (let from = 0; ; from += USAGE_PAGE) {
+    const { data, error } = await db
+      .from("bid_api_usage")
+      .select("calls")
+      .eq("service", service)
+      .gte("created_at", since)
+      .order("id")
+      .range(from, from + USAGE_PAGE - 1);
+    if (error) throw new Error(`호출 수 조회 실패: ${error.message}`);
+    total += (data ?? []).reduce((sum, row) => sum + (row.calls as number), 0);
+    if (!data || data.length < USAGE_PAGE) return total;
+  }
 }
 
 /** 쓴 횟수를 적는다. 0이면 적지 않는다. 적지 못해도 하던 일은 멈추지 않는다. */

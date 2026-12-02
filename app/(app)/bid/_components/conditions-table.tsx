@@ -11,9 +11,9 @@ function SourceTag({ kind }: { kind: "official" | "read" }) {
 /**
  * 조건 표. 묶음마다 칸 이름, 값, 출처를 보여 준다.
  * 조달청이 준 값이 있으면 그것을 먼저 보여 주고, AI가 공고서에서 읽은 값은 그 아래에 적는다.
- * hasSummary 가 false 이면 AI 요약이 아직 없다는 뜻이라, 빈 칸을 '공고서에 없음'이라고 하지 않는다.
+ * emptyText 는 조달청 값도 AI 값도 없는 칸에 적는 말이다. 요약이 아직 없으면 '요약 전', 요약이 있으면 '공고서에 없음'처럼 부르는 쪽이 정한다.
  */
-export function ConditionsTable({ groups, hasSummary }: { groups: ConditionGroup[]; hasSummary: boolean }) {
+export function ConditionsTable({ groups, emptyText }: { groups: ConditionGroup[]; emptyText: string }) {
   return (
     <div className="space-y-4">
       {groups.map((group) => (
@@ -33,7 +33,7 @@ export function ConditionsTable({ groups, hasSummary }: { groups: ConditionGroup
                         {cell.label}
                       </th>
                       <td className="px-3 py-2 text-ink">
-                        {empty && <span className="text-faint">{hasSummary ? "공고서에 없음" : "요약 전"}</span>}
+                        {empty && <span className="text-faint">{emptyText}</span>}
                         {cell.official && (
                           <div className="flex flex-wrap items-center gap-1.5">
                             <b>{cell.official}</b>

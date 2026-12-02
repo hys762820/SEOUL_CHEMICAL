@@ -145,18 +145,22 @@ export async function listNotices(filter: NoticeFilter, now: Date): Promise<Noti
 /** 검토 상태별 건수(마감 전이고 취소되지 않은 공고) */
 export async function countByStatus(now: Date): Promise<Record<string, number>> {
   const db = createSupabaseAdminClient();
-  const { data, error } = await db
-    .from("bid_notices")
-    .select("review_status")
-    .eq("source", currentSource())
-    .eq("is_latest", true)
-    .gte("bid_close_at", now.toISOString())
-    .or(NOT_CANCELLED)
-    .limit(2000);
-  if (error) throw new Error(`공고 건수 조회 실패: ${error.message}`);
   const counts: Record<string, number> = {};
-  for (const row of data ?? []) counts[row.review_status] = (counts[row.review_status] ?? 0) + 1;
-  return counts;
+  // 서버가 한 번에 1,000줄까지만 주므로 끊어 읽는다.
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("bid_notices")
+      .select("review_status")
+      .eq("source", currentSource())
+      .eq("is_latest", true)
+      .gte("bid_close_at", now.toISOString())
+      .or(NOT_CANCELLED)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`공고 건수 조회 실패: ${error.message}`);
+    for (const row of data ?? []) counts[row.review_status] = (counts[row.review_status] ?? 0) + 1;
+    if (!data || data.length < 1000) return counts;
+  }
 }
 
 export async function getNotice(id: number): Promise<NoticeRow | null> {

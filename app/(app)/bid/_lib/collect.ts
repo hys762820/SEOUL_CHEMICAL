@@ -491,7 +491,7 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     const summarized = await autoSummarize(db, source, now, MAX_AUTO_SUMMARIES_PER_RUN);
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
-    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}`;
+    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}${summarized.skipped > 0 ? `(공고서 없음 ${summarized.skipped}건)` : ""}`;
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
     await recordUsage("g2b", "지금 수집", client.callCount());
 

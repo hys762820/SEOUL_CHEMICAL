@@ -8,7 +8,7 @@ import { EstimatePanel } from "../_components/estimate-panel";
 import { NoticeItemsTable } from "../_components/notice-items-table";
 import { ReviewForm } from "../_components/review-controls";
 import { daysUntil, formatDateTime, formatDday, formatNumber, formatWon } from "../_lib/format";
-import { getNoticeTonPrice } from "../_lib/price";
+import { getBasisKind, getNoticeTonPrice } from "../_lib/price";
 import { lotItem } from "../_lib/notice-items";
 import { getNotice, listNoticeItems, listResultsForNotice, listNoticeVersions, toPriceInput } from "../_lib/queries";
 import { defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
@@ -62,6 +62,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const vatPercent = Math.round((price.vatRatio - 1) * 1000) / 10;
   // 예전 형식(문장)으로 만든 요약은 칸이 없다.
   const hasFields = !!summary?.fields?.length;
+  // AI가 칸을 하나도 채우지 못한 요약. 읽은 PDF가 공고서가 아니었을 때 생긴다.
+  const emptySummary = hasFields && summary!.fields!.every((field) => !field.value);
   const conditions = buildConditions(notice, summary?.fields ?? null);
 
   return (
@@ -146,16 +148,22 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               <Row label="낙찰 방법">{notice.award_method ?? "-"}</Row>
               <Row label="기초금액">
                 {notice.basis?.length ? (
-                  notice.basis.map((row) => (
+                  notice.basis.map((row) => {
+                    const kind = getBasisKind(row.amount, notice.budget_amount);
+                    return (
                     <div key={row.bidClassNo}>
                       {notice.basis!.length > 1 && <span className="text-muted">입찰 분류 {row.bidClassNo}: </span>}
                       <b>{formatWon(row.amount)}</b>
+                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted">단위당 단가</span>}
+                      {kind === "unclear" && <span className="ml-1 text-[12.5px] font-semibold text-amber-800">배정예산과 차이가 큽니다. 공고서를 확인하세요.</span>}
                       <span className="ml-1 text-[12.5px] text-muted">
                         {row.rangeLow !== null && row.rangeHigh !== null ? `예비가격 범위 ${row.rangeLow}% ~ +${Math.abs(row.rangeHigh)}%` : ""}
                         {row.openedAt ? ` · 공개 ${formatDateTime(row.openedAt)}` : ""}
                       </span>
+                      {kind === "unit" && <div className="text-[12.5px] text-muted">단가계약이라 기초금액이 총액이 아니라 단위당 단가로 나옵니다.</div>}
                     </div>
-                  ))
+                    );
+                  })
                 ) : (
                   <span className="text-faint">{notice.basis_checked_at ? "아직 공개 전" : "-"}</span>
                 )}
@@ -202,7 +210,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               ) : (
                 <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">AI 키(ANTHROPIC_API_KEY)가 없어 요약을 새로 만들 수 없습니다. 이미 만든 요약은 그대로 보입니다.</p>
               ))}
-            <ConditionsTable groups={conditions} hasSummary={hasFields} />
+            <ConditionsTable groups={conditions} emptyText={!hasFields ? "요약 전" : emptySummary ? "읽지 못함" : "공고서에 없음"} />
+            {emptySummary && (
+              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+                AI가 읽은 PDF({summary?.source_file ?? "첨부파일"})에서 조건을 찾지 못했습니다. 공고서가 아닌 파일일 수 있습니다. 공고문이 hwp로만 올라온 공고라면 첨부파일을 직접 확인해 주세요.
+              </p>
+            )}
             {hasFields && !!summary?.notes?.length && (
               <div className="mt-3">
                 <h3 className="mb-1 text-[13.5px] font-extrabold text-ink">특이사항</h3>
