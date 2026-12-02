@@ -107,8 +107,8 @@ function toNoticeRow(notice: G2bNotice, source: string, matchedItemId: number | 
 }
 
 /**
- * 새 공고 알림을 만든다.
- * - 처음 보는 공고번호의 공고: 'new'
+ * 알림을 만든다. 새 공고는 알리지 않는다(목록을 가려서 뺐다).
+ * - 처음 보는 공고번호의 공고: 알리지 않는다
  * - 이미 '투찰대기'로 둔 공고의 정정·취소: 'changed' / 'cancelled'
  */
 async function createAlerts(
@@ -123,9 +123,7 @@ async function createAlerts(
   const wanted = new Map<string, "new" | "changed" | "cancelled">();
   for (const row of fresh) {
     const key = `${row.notice_no}|${row.notice_ord}`;
-    if (!seenNos.has(row.notice_no)) {
-      if (row.notice_kind !== "취소공고") wanted.set(key, "new");
-    } else if (waitingNos.has(row.notice_no)) {
+    if (seenNos.has(row.notice_no) && waitingNos.has(row.notice_no)) {
       wanted.set(key, row.notice_kind === "취소공고" ? "cancelled" : "changed");
     }
   }
@@ -151,7 +149,7 @@ async function createAlerts(
 
 /**
  * 공고를 저장한다. 검토 상태는 건드리지 않는다. 처음 본 공고 수를 돌려준다.
- * alerts 가 true 이면 새 공고 알림도 만든다(과거 자료를 받을 때는 만들지 않는다).
+ * alerts 가 true 이면 투찰대기 공고의 정정·취소 알림도 만든다(과거 자료를 받을 때는 만들지 않는다).
  */
 export async function saveNotices(db: Db, source: string, found: Array<{ notice: G2bNotice; itemId: number | null }>, alerts = false): Promise<number> {
   if (found.length === 0) return 0;
