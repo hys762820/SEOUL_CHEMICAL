@@ -108,61 +108,72 @@ async function Screen() {
       <Panel>
         <SectionTitle
           title={`국내 무역 이슈 (${NAVER_ENABLED ? "네이버" : "NewsData 한국어 기사 · finlight 경제지"} · 정부 보도자료)`}
-          note={`최근 ${DOMESTIC_DAYS}일 · 보기 전용`}
+          note={`최근 ${DOMESTIC_DAYS}일 · 보기 전용 · 눌러서 펼치기`}
         />
-        <div className="mb-3 rounded-lg border border-line-soft px-3 py-2.5">
-          <p className="mb-1 font-bold text-ink">{GOV_CATEGORY}</p>
-          <Row label="출처" value={`${GOV_FEEDS.map((f) => f.ministry).join(", ")} 보도자료 (공공누리 제1유형)`} />
-          <Row label="제목에 있어야 할 말" value={`${GOV_TRADE_WORDS.join(", ")} 또는 사용 중인 품목 이름`} />
-          <Row label="제외어" value={`${GOV_EXCLUDE_WORDS.join(", ")} ("관세청"·"관세행정"의 "관세"는 무역 말로 치지 않음)`} />
+        {/* 규칙이 길어 주제마다 접어 둔다. 제목과 한 줄 설명만 보이고, 누르면 펼쳐진다 */}
+        <div className="grid gap-2">
+          <RuleToggle title={GOV_CATEGORY} summary={`${GOV_FEEDS.map((f) => f.ministry).join("·")} 보도자료 중 무역 관련만 (공공누리 제1유형)`}>
+            <Words label="출처" words={GOV_FEEDS.map((f) => `${f.ministry} 보도자료`)} />
+            <Words label="제목에 있어야 할 말 (또는 사용 중인 품목 이름)" words={GOV_TRADE_WORDS} />
+            <Words label="제외어" words={GOV_EXCLUDE_WORDS} />
+            <Note>{`"관세청"·"관세행정"의 "관세"는 무역 말로 치지 않습니다.`}</Note>
+          </RuleToggle>
+          {DOMESTIC_CATEGORIES.map((c) => (
+            <RuleToggle key={c.key} title={c.label} summary={`제목에 ${c.mustInclude.slice(0, 3).join("·")} 등${
+                !c.alsoInclude ? "" : c.alsoInclude.includes("화학") && c.alsoInclude.includes("원료") ? " + 화학·원료 관련 말" : " + 법·규제 같은 제도 관련 말"
+              }`}>
+              <Words label="NewsData 검색어" words={c.queries} />
+              <Words label="제목에 있어야 할 말" words={c.mustInclude} />
+              {c.alsoInclude && <Words label="함께 있어야 할 말" words={c.alsoInclude} />}
+              {c.exclude.length > 0 && <Words label="제외어" words={c.exclude} />}
+            </RuleToggle>
+          ))}
+          <RuleToggle title="국내 기사에서 빼는 것" summary="칼럼·사설, 주식 기사 등">
+            <Words label="빼는 글" words={["칼럼", "기자수첩", "사설", "기고", "주식 기사(특징주·e종목 등)"]} />
+          </RuleToggle>
         </div>
         {!NAVER_ENABLED && (
-          <p className="mb-2 text-[13px] text-muted">
-            아래 4분류는 NewsData 한국어 기사(제목 검색)와 finlight 경제지 기사(최근 기사 전체를 받아 거름)에 똑같이 적용됩니다.
-          </p>
+          <Note>
+            수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관 규칙은 NewsData 한국어 기사(제목 검색)와 finlight 경제지 기사(최근 기사 전체를 받아 거름)에 똑같이 적용됩니다.
+          </Note>
         )}
-        <div className="grid gap-3 md:grid-cols-2">
-          {DOMESTIC_CATEGORIES.map((c) => (
-            <div key={c.key} className="rounded-lg border border-line-soft px-3 py-2.5">
-              <p className="mb-1 font-bold text-ink">{c.label}</p>
-              <Row label="검색어" value={c.queries.join(", ")} />
-              <Row label="제목에 있어야 할 말" value={c.mustInclude.join(", ")} />
-              {c.alsoInclude && <Row label="함께 있어야 할 말" value={c.alsoInclude.join(", ")} />}
-              {c.exclude.length > 0 && <Row label="제외어" value={c.exclude.join(", ")} />}
-            </div>
-          ))}
-        </div>
       </Panel>
 
       <Panel>
-        <SectionTitle title="해외 무역 이슈" note="보기 전용" />
-        {FOREIGN_GOV_FEEDS.map((f) => (
-          <Row key={f.publisher} label={`${FOREIGN_GOV_TOPIC} · ${f.publisher}`} value={`무역·화학 관련 제목만 (영어 제목은 한국어로 번역)`} />
-        ))}
-        {!KOTRA_ENABLED && (
-          <Row label="KOTRA" value="지금은 수집하지 않음 (해외시장뉴스 이용허락범위 확인 전까지 꺼 둠, 아래 규칙은 다시 켤 때 쓰임)" />
-        )}
-        <Row label="KOTRA 나라" value={`${KOTRA_COUNTRIES.join(", ")} (최근 ${KOTRA_DAYS}일)`} />
-        <Row
-          label="KOTRA 그 밖의 나라"
-          value={`제목에 사용 중인 품목 이름이나 ${KOTRA_EXTRA_TITLE_WORDS.join("·")}이 든 기사만 (KOTRA 소식 탭의 "그 밖의 나라")`}
-        />
-        <Row label="KOTRA 무역 이슈 정보 분류" value={KOTRA_TRADE_INFO_TYPES.join(", ")} />
-        {OVERSEAS_TRADE_TOPICS.map((t) => (
-          <Row
-            key={t.label}
-            label={`해외 뉴스 · ${t.label}`}
-            value={`검색어 ${t.query}${t.inTitle ? " (제목에서 찾음)" : ""} · ${
-              t.needChemical
-                ? "화학·비료 관련 기사만"
-                : t.label === "해상 물류"
-                  ? "세계 운임·주요 항로 소식이나 화학·비료 화물 기사만"
-                  : "제목에 생산·가격·수출입 같은 업계 말이 함께 있는 기사만"
-            }`}
-          />
-        ))}
-        <Row label="해외 뉴스가 아닌 것" value="학술지 논문, 주식 매매 자동 기사, 쇼핑 할인 글, 보도자료(광고) 사이트 글은 빼고 수집" />
-        <Row label="국내 뉴스가 아닌 것" value="칼럼·기자수첩·사설, 주식 기사(특징주·e종목 등)는 빼고 수집" />
+        <SectionTitle title="해외 무역 이슈" note="보기 전용 · 눌러서 펼치기" />
+        <div className="grid gap-2">
+          <RuleToggle title={FOREIGN_GOV_TOPIC} summary="미국 관보·USTR·EU 집행위원회 발표 중 무역·화학 관련만 (영어 제목은 한국어로 번역)">
+            <Words label="출처" words={FOREIGN_GOV_FEEDS.map((f) => f.publisher)} />
+            <Note>미국 관보는 화학·비료 원료 반덤핑·상계관세 공고만(철강·알루미늄 등 제외), USTR 은 보도자료만, EU 는 반덤핑·관세·탄소국경세(CBAM)·비료·화학 관련만 남깁니다.</Note>
+          </RuleToggle>
+          <RuleToggle
+            title="KOTRA 소식"
+            summary={KOTRA_ENABLED ? `${KOTRA_COUNTRIES.join("·")} 시장 소식 + 다른 나라의 회사 품목 기사 (최근 ${KOTRA_DAYS}일)` : "지금은 수집하지 않음"}
+          >
+            <Words label="나라 (모든 기사)" words={KOTRA_COUNTRIES} />
+            <Words label="그 밖의 나라 (제목에 사용 중인 품목 이름이나 이 말이 든 기사만)" words={KOTRA_EXTRA_TITLE_WORDS} />
+            <Words label="해외 무역 이슈 탭에 모으는 정보 분류" words={KOTRA_TRADE_INFO_TYPES} />
+          </RuleToggle>
+          {OVERSEAS_TRADE_TOPICS.map((t) => (
+            <RuleToggle
+              key={t.label}
+              title={`해외 뉴스 · ${t.label}`}
+              summary={
+                t.needChemical
+                  ? "화학·비료 관련 기사만"
+                  : t.label === "해상 물류"
+                    ? "세계 운임·주요 항로 소식이나 화학·비료 화물 기사만"
+                    : "제목에 생산·가격·수출입 같은 업계 말이 함께 있는 기사만"
+              }
+            >
+              <p className="text-[12.5px] font-semibold text-muted">NewsData 검색어{t.inTitle ? " (제목에서 찾음)" : ""}</p>
+              <p className="mt-0.5 rounded bg-canvas px-2 py-1 font-mono text-[12.5px] break-words text-ink">{t.query}</p>
+            </RuleToggle>
+          ))}
+          <RuleToggle title="해외 기사에서 빼는 것" summary="학술지 논문, 주식 자동 기사, 쇼핑 글, 보도자료(광고) 사이트">
+            <Words label="빼는 글" words={["학술지 논문", "주식 매매 자동 기사", "쇼핑 할인 글", "보도자료(광고) 사이트 글"]} />
+          </RuleToggle>
+        </div>
       </Panel>
 
       {NEWS_CHAT_ENABLED && (
@@ -197,11 +208,37 @@ function SectionTitle({ title, note }: { title: string; note?: string }) {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+/** 접고 펼 수 있는 규칙 한 묶음. 닫혀 있을 때는 제목과 한 줄 설명만 보인다 */
+function RuleToggle({ title, summary, children }: { title: string; summary: string; children: React.ReactNode }) {
   return (
-    <p className="text-[13.5px] leading-[1.6]">
-      <span className="font-semibold text-muted">{label}: </span>
-      <span className="text-ink">{value}</span>
-    </p>
+    <details className="group rounded-lg border border-line-soft bg-white open:bg-canvas/40">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 select-none hover:bg-canvas [&::-webkit-details-marker]:hidden">
+        <span className="text-[11px] text-faint transition-transform group-open:rotate-90" aria-hidden="true">▶</span>
+        <span className="font-bold text-ink">{title}</span>
+        <span className="min-w-0 truncate text-[13px] text-muted">{summary}</span>
+      </summary>
+      <div className="grid gap-2 border-t border-line-soft px-3 py-2.5">{children}</div>
+    </details>
   );
 }
+
+/** 단어 목록을 작은 꼬리표로 보여 준다 (쉼표로 길게 늘어놓지 않게) */
+function Words({ label, words }: { label: string; words: readonly string[] }) {
+  return (
+    <div>
+      <p className="mb-1 text-[12.5px] font-semibold text-muted">{label}</p>
+      <div className="flex flex-wrap gap-1">
+        {words.map((w) => (
+          <span key={w} className="rounded border border-line-soft bg-white px-1.5 py-px text-[12.5px] text-ink">
+            {w}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+  return <p className="mt-1 text-[12.5px] leading-[1.6] text-faint">{children}</p>;
+}
+
