@@ -153,3 +153,12 @@ describe("해외 의견 글 빼기", () => {
     expect(isNotNews("Nutrien plans fertilizer sales boost of 2 million metric tons", "Transport Topics")).toBe(false);
   });
 });
+
+describe("언론사 이름 다듬기", () => {
+  it("주소 모양 언론사 이름에서 https://·www.·끝의 / 를 뗀다", async () => {
+    const { cleanPress } = await import("../_lib/text");
+    expect(cleanPress("Https://www.wmbfnews.com")).toBe("wmbfnews.com");
+    expect(cleanPress("http://example.com/")).toBe("example.com");
+    expect(cleanPress("Bloomberg")).toBe("Bloomberg");
+  });
+});

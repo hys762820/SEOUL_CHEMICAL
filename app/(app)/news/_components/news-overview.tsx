@@ -345,7 +345,8 @@ function BriefItem({
       </a>
       <span className="text-[13.5px] text-faint">
         {meta}
-        {reason && <span className="ml-1.5 rounded bg-canvas px-1 py-px text-muted">선정 이유: {reason}</span>}
+        {/* 칸이 좁아도 "선정 이유: 부족"이 두 줄로 쪼개지지 않게 한 덩어리로 둔다 */}
+        {reason && <span className="ml-1.5 inline-block rounded bg-canvas px-1 py-px whitespace-nowrap text-muted">선정 이유: {reason}</span>}
       </span>
     </li>
   );

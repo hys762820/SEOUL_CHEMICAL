@@ -179,3 +179,11 @@ export function dedupeSimilar<T extends { title: string; summary?: string }>(ite
     return true;
   });
 }
+
+/**
+ * 언론사 이름 다듬기. NewsData 는 일부 언론사 이름 대신 주소를 준다("Https://www.wmbfnews.com").
+ * 화면에는 "wmbfnews.com"처럼 앞의 https://·www. 와 끝의 / 를 떼고 보인다.
+ */
+export function cleanPress(press: string): string {
+  return press.replace(/^\s*https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+\s*$/, "").trim();
+}

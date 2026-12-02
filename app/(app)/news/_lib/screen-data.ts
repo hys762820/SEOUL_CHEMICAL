@@ -36,6 +36,7 @@ import {
   type Outcome,
 } from "./collect";
 import { judgeImportance, titleHas } from "./importance";
+import { cleanPress } from "./text";
 import { DOMESTIC_CATEGORIES, DOMESTIC_DAYS, GOV_CATEGORY, KO_TOPIC, KOTRA_DAYS, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
@@ -134,7 +135,11 @@ function prepare(articles: NewsArticle[], rules: NewsRules, hidden: Set<string>)
   return articles
     .filter((a) => !hidden.has(a.url) && !hasExcludedWord(a, rules))
     // 해외 기사는 한국어 번역 제목도 함께 본다 (중국 원문 기사는 한국어 제목이 있어야 "요소 수출 금지" 같은 말이 잡힌다)
-    .map((a) => ({ ...a, importance: judgeImportance(a.titleKo ? `${a.title} ${a.titleKo}` : a.title, rules.productWords) }));
+    .map((a) => ({
+      ...a,
+      press: cleanPress(a.press),
+      importance: judgeImportance(a.titleKo ? `${a.title} ${a.titleKo}` : a.title, rules.productWords),
+    }));
 }
 
 /** 저장된 네이버 기사를 무역 이슈 분류별, 사용 중인 품목별로 나눈다. 저장된 순서를 바꾸지 않는다. */
