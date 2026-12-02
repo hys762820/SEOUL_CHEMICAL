@@ -5,16 +5,18 @@
 // robots.txt 가 따로 없다(주소가 화면을 돌려줌). 인증키 없음.
 // 문서 번호 = law_info.law_id(같은 법령이 개정돼도 새 문서로 보지 않는다), 발행일 = 최근 개정 공포일(없으면 공포일).
 // 결과가 0건이면 HTTP 404 + {"code":"404001","message":"取得結果が０件です。"}(2026-12-02 실제 응답)라 0건으로 본다. 다른 404는 오류.
+// 시행일 = revision_info.amendment_enforcement_date(검색 응답에 들어 있음, 2026-12-02 확인: 輸出貿易管理令 공포 2026-10-09 → 시행 2026-10-16).
+//   기존 줄 채우기는 법령 목록 API GET /api/2/laws?law_id=<id> 의 laws[0].revision_info 같은 칸(fetchEffective).
 // 주의: 본문 부분 일치라 "グリセリン"은 "ニトログリセリン"에도 걸린다(2026-12-02 火薬類取締法).
 
-import { PER_ITEM_LIMIT, type PoliteClient } from "../common";
+import { PER_ITEM_LIMIT, ymd, type PoliteClient } from "../common";
 import type { OverseasDoc, OverseasSiteAdapter, SearchQuery } from "./types";
 
 const API = "https://laws.e-gov.go.jp/api/2/keyword";
-
+const LAWS_API = "https://laws.e-gov.go.jp/api/2/laws";
 type Item = {
   law_info?: { law_id?: string; law_type?: string; promulgation_date?: string };
-  revision_info?: { law_title?: string; amendment_promulgate_date?: string | null; law_type?: string };
+  revision_info?: { law_title?: string; amendment_promulgate_date?: string | null; amendment_enforcement_date?: string | null; law_type?: string };
 };
 
 export function createJpEgovReal(): OverseasSiteAdapter {
@@ -49,12 +51,18 @@ export function createJpEgovReal(): OverseasSiteAdapter {
             docType: it.revision_info?.law_type ?? it.law_info?.law_type ?? "",
             issuer: "",
             publishedOn: it.revision_info?.amendment_promulgate_date ?? it.law_info?.promulgation_date ?? null,
+            effectiveOn: ymd(it.revision_info?.amendment_enforcement_date),
             url: `https://laws.e-gov.go.jp/law/${id}`,
           });
           if (docs.size >= PER_ITEM_LIMIT) break;
         }
       }
       return [...docs.values()].slice(0, PER_ITEM_LIMIT);
+    },
+    async fetchEffective(client: PoliteClient, doc: { docKey: string }): Promise<string | null> {
+      const res = await client.fetch(`${LAWS_API}?${new URLSearchParams({ law_id: doc.docKey, response_format: "json" })}`, { headers: { Accept: "application/json" } });
+      const j = (await res.json()) as { laws?: { revision_info?: { amendment_enforcement_date?: string | null } }[] };
+      return ymd(j.laws?.[0]?.revision_info?.amendment_enforcement_date);
     },
   };
 }

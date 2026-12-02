@@ -12,10 +12,11 @@ import type { OverseasCountry, ViewState } from "./view";
 
 // 해외 규제 탭: 해외 9곳 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서. 원문 제목 그대로 + 원문 링크(요약·번역 없음).
 // 위: 나라 거르기(건수 함께), 품목 체크 목록(바뀐 내역과 같은 것), 기간(처음 본 날 기준, 기본 최근 30일).
-// 표: 나라 | 문서(원문 제목 굵게 = 원문 링크(새 탭, 끝에 작은 ↗, 마우스를 올리면 밑줄), 아래 발행 기관·종류 작게) | 관련 품목(RelatedTags: 3개 + "+N" 그 자리 펼치기·접기) | 발행일 | 처음 본 날.
-// 처음 본 날이 최근 7일이면 "새 문서"(남색).
+// 표: 나라 | 문서(원문 제목 굵게 = 원문 링크(새 탭, 끝에 작은 ↗, 마우스를 올리면 밑줄), 아래 발행 기관·종류 작게) | 관련 품목(RelatedTags: 3개 + "+N" 그 자리 펼치기·접기) | 시행일 | 공포일.
+// 값이 없으면 "-". 시행일이 오늘 뒤면 아래에 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리).
+// 처음 본 날 칸은 없다(기간 거르기는 그대로 처음 본 날 기준). 처음 본 날이 최근 7일이고 기준 저장 줄이 아니면 제목 옆 "새 문서"(남색).
 // 머리줄(진한 글씨)을 누르면 거르기·정렬(바뀐 내역 탭과 같은 header-menu.tsx ▾): 나라 ▾(여러 개, 위쪽 나라 버튼과 같은 ?country=),
-// 문서 ▾(문서 종류 ?dtype=한국어 이름, "성령 (MinisterialOrdinance)" 모양, overseas-doc-kinds.ts), 관련 품목 ▾(여러 개, 위쪽 품목 선택과 같은 ?item=), 발행일 ▾·처음 본 날 ▾(정렬 ?sort=).
+// 문서 ▾(문서 종류 ?dtype=한국어 이름, "성령 (MinisterialOrdinance)" 모양, overseas-doc-kinds.ts), 관련 품목 ▾(여러 개, 위쪽 품목 선택과 같은 ?item=), 시행일 ▾·공포일 ▾(정렬 ?sort=, 기본 공포일 최신).
 // 조건은 주소에 남고, 탭 버튼으로 들어오면 기본값(tabs.tsx). 걸러서 0건이면 "조건에 맞는 문서가 없습니다" + [조건 지우기].
 // 맨 아래: 사이트마다 정해진 출처·라이선스 문구. 자료는 _lib/overseas-screen.ts loadOverseasPage.
 
@@ -23,7 +24,7 @@ const QUICK_PERIODS = [7, 30] as const;
 
 /** 표 칸(머리줄과 줄이 같이 쓴다). 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다. */
 // 원문 칸은 없다(문서 제목이 원문 링크). 그만큼 문서 칸을 넓혔다.
-const COLS_MD = "md:grid-cols-[76px_minmax(0,2.8fr)_minmax(0,1.1fr)_104px_104px]";
+const COLS_MD = "md:grid-cols-[76px_minmax(0,2.8fr)_minmax(0,1.1fr)_120px_120px]";
 const GAP = "gap-x-3 px-1";
 
 
@@ -47,7 +48,10 @@ export function OverseasTab({
       <div className="mx-auto max-w-[1280px]">
         {/* 제목 줄: 마지막 확인 */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-          <div className="font-semibold text-ink">해외 공식 사이트에서 찾은 품목 관련 문서</div>
+          <div>
+            <div className="font-semibold text-ink">해외 공식 사이트에서 찾은 품목 관련 문서</div>
+            <p className="mt-0.5 text-[12px] text-ink">시행일은 그 나라 사이트가 시행일을 줄 때만 나오고, 없으면 -로 표시합니다.</p>
+          </div>
           {data.lastCheckedAt && <span className="text-[12px] text-ink tabular-nums">마지막 확인 {shortDateTime(data.lastCheckedAt)}</span>}
         </div>
 
@@ -120,22 +124,22 @@ export function OverseasTab({
           </span>
           <span>
             <HeaderMenu
-              label="발행일"
-              current={view.overseasSort === "pub" ? "최신순" : view.overseasSort === "pub_old" ? "오래된순" : null}
+              label="시행일"
+              current={view.overseasSort === "eff" ? "최신순" : view.overseasSort === "eff_old" ? "오래된순" : null}
               options={[
-                { label: "최신순", href: viewHref(view, { overseasSort: "pub" }), selected: view.overseasSort === "pub" },
-                { label: "오래된순", href: viewHref(view, { overseasSort: "pub_old" }), selected: view.overseasSort === "pub_old" },
+                { label: "최신순", href: viewHref(view, { overseasSort: "eff" }), selected: view.overseasSort === "eff" },
+                { label: "오래된순", href: viewHref(view, { overseasSort: "eff_old" }), selected: view.overseasSort === "eff_old" },
               ]}
               align="right"
             />
           </span>
           <span>
             <HeaderMenu
-              label="처음 본 날"
-              current={view.overseasSort === "seen_old" ? "오래된순" : null}
+              label="공포일"
+              current={view.overseasSort === "pub_old" ? "오래된순" : null}
               options={[
-                { label: "최신순(기본)", href: viewHref(view, { overseasSort: "seen" }), selected: view.overseasSort === "seen" },
-                { label: "오래된순", href: viewHref(view, { overseasSort: "seen_old" }), selected: view.overseasSort === "seen_old" },
+                { label: "최신순(기본)", href: viewHref(view, { overseasSort: "pub" }), selected: view.overseasSort === "pub" },
+                { label: "오래된순", href: viewHref(view, { overseasSort: "pub_old" }), selected: view.overseasSort === "pub_old" },
               ]}
               align="right"
             />
@@ -201,12 +205,13 @@ export function OverseasTab({
                   />
                 </div>
                 <div className="tabular-nums text-ink">
-                  <Small>발행일</Small>
-                  {r.publishedOn ?? "-"}
+                  <Small>시행일</Small>
+                  {r.effectiveOn ?? "-"}
+                  {r.effectiveOn && <EffectiveBadge day={r.effectiveOn} today={today} />}
                 </div>
                 <div className="tabular-nums text-ink">
-                  <Small>처음 본 날</Small>
-                  {r.firstSeenAt ? dayOf(r.firstSeenAt) : "-"}
+                  <Small>공포일</Small>
+                  {r.publishedOn ?? "-"}
                 </div>
               </li>
             ))}
@@ -303,8 +308,18 @@ function Small({ children }: { children: ReactNode }) {
   return <span className="mr-1.5 text-[11.5px] font-normal text-ink md:hidden">{children}</span>;
 }
 
-const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
-const dayOf = (iso: string) => SEOUL_DAY.format(new Date(iso));
+/** 시행 예정이면 날짜 아래 상태(관련 법령 탭 law-group-row.tsx 와 같은 모양): 30일 안 "곧 시행 · D-N", 그 뒤 "시행 예정 · D-N". 오늘이거나 지났으면 없음 */
+const SOON_DAYS = 30;
+function EffectiveBadge({ day, today }: { day: string; today: string }) {
+  const dDay = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  if (!(dDay > 0)) return null;
+  const base = "mt-1 block w-fit rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+  return dDay <= SOON_DAYS ? (
+    <span className={`${base} bg-brand-navy text-white`}>곧 시행 · D-{dDay}</span>
+  ) : (
+    <span className={`${base} border border-brand-sky text-brand-sky`}>시행 예정 · D-{dDay}</span>
+  );
+}
 
 function emptyText(view: ViewState): string {
   const span =

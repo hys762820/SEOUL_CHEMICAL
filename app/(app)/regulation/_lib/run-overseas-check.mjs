@@ -9,6 +9,8 @@
 //   --source=us-fr,jp-egov   이 사이트만(cn-gov, cn-mem, vn-vanban, jp-egov, au-frl, us-fr, uk-leg, at-ris, se-riksdag)
 //   --item=19,2        이 품목만(--dry-run 과 같이만)
 //   --sample           샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음)
+//   --backfill-effective  이미 저장한 줄의 시행일 채우기(시행일이 빈 줄만, 일본·미국·영국·호주). --dry-run 이면 묻기만 하고 쓰지 않는다.
+//                         --source= 로 사이트를 줄일 수 있다. 해외 확인(새 문서 찾기)은 하지 않는다.
 // 결과 문서 목록은 저장소 밖 ../regulation-output/overseas_YYYYMMDD[_dryrun][_source-…][_item-…].json 에도 저장한다(원문 제목·주소만).
 
 import "./ts-hooks.mjs";
@@ -38,6 +40,28 @@ if (bad.length) {
 
 const hasDb = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SECRET_KEY);
 const db = hasDb && !sample ? (await import("@/lib/supabase/admin")).createSupabaseAdminClient() : null;
+// --backfill-effective: 이미 저장한 줄의 시행일 채우기(시행일이 빈 줄만, 일본·미국·영국·호주만). 해외 확인은 하지 않는다.
+if (has("--backfill-effective")) {
+  if (!db) {
+    console.error("--backfill-effective 는 DB 설정이 있어야 합니다(--sample 과 같이 쓸 수 없음).");
+    process.exit(2);
+  }
+  const { backfillEffective, EFFECTIVE_SOURCES } = await import("./overseas-check.ts");
+  console.log(`== 시행일 채우기 (${dryRun ? "dry-run: 묻기만 하고 표에 쓰지 않음" : "표에 씀"}) 대상 사이트: ${EFFECTIVE_SOURCES.filter((s) => !sources.length || sources.includes(s)).join(", ")}`);
+  const t0 = Date.now();
+  try {
+    const res = await backfillEffective({ db, dryRun, sources, log: (l) => console.log(l) });
+    const sum = (k) => res.reduce((n, r) => n + r[k], 0);
+    console.log(`== 합계: 빈 줄 ${sum("target")}건 → 시행일 찾음 ${sum("filled")}건, 사이트에 시행일 없음 ${sum("noDate")}건, 실패 ${sum("failed")}건 / 호출 ${sum("calls")}번, ${Math.round((Date.now() - t0) / 100) / 10}초`);
+    console.log(dryRun ? "dry-run 이라 표에 쓰지 않았습니다." : "표 regulation_overseas_docs 의 effective_on 을 고쳤습니다.");
+    if (sum("failed")) process.exitCode = 1;
+  } catch (e) {
+    console.error("실행 실패:", e instanceof Error ? e.message : String(e));
+    process.exitCode = 1;
+  }
+  process.exit();
+}
+
 const { loadItemList } = await import("./item-list.ts");
 const items = await loadItemList(db);
 const { runOverseasCheck } = await import("./overseas-check.ts");

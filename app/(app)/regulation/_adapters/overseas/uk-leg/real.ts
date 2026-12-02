@@ -4,6 +4,7 @@
 // 한 항목: <id>(문서 주소, http://www.legislation.gov.uk/id/uksi/2026/543), <title>, <published>, <ukm:DocumentMainType Value=…>,
 //   rel 없는 <link href=".../made"/>(원문 화면).
 // robots.txt: Crawl-delay 5(요청 사이 5초), */data.pdf·*/data.docx 막음(쓰지 않음).
+// 시행일은 문서마다 made/data.xml 로 따로 묻는다(새 문서와 기존 줄 채우기만, 요청 사이 5초).
 // 표기: "영국 공공정보 라이선스(Open Government Licence)에 따른 공공부문 정보를 포함함".
 // 잡음 빼기(2026-12-02 담당자 결정):
 //   A.  제목이 "Correction Slip"(정정표)으로 시작하면 뺀다(시험 실행 154건 중 12건).
@@ -56,7 +57,21 @@ export function createUkLegReal(): OverseasSiteAdapter {
           url: https(view),
         });
       }
+      // 시행일은 피드에 없어 새 문서만 따로 묻는다(fetchEffective). effectiveOn 을 비워 둔다(undefined).
       return out.slice(0, PER_ITEM_LIMIT);
+    },
+    /**
+     * 시행일: 문서 XML(GET /<종류>/<연도>/<번호>/made/data.xml, robots 가 막지 않음)의 <ukm:ComingIntoForce> 안 <ukm:DateTime Date="…"/>.
+     * 2026-12-02 확인: uksi/2026/983 → 2026-09-29, nisr/2026/89 → 2026-06-08. 날짜가 여러 개(조항마다 시행)면 가장 이른 날. 없으면 null.
+     */
+    async fetchEffective(client: PoliteClient, doc: { docKey: string }): Promise<string | null> {
+      const path = doc.docKey.replace(/^https?:\/\/www\.legislation\.gov\.uk\/id\//, "");
+      if (!/^[a-z]+\/\d{4}\/\d+$/.test(path)) return null;
+      const res = await client.fetch(`https://www.legislation.gov.uk/${path}/made/data.xml`, { headers: { Accept: "application/xml" } });
+      const xml = await res.text();
+      const block = xml.match(/<ukm:ComingIntoForce>([\s\S]*?)<\/ukm:ComingIntoForce>/)?.[1] ?? "";
+      const dates = [...block.matchAll(/Date="(\d{4}-\d{2}-\d{2})"/g)].map((m) => m[1]).sort();
+      return dates[0] ?? null;
     },
   };
 }

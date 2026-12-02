@@ -566,7 +566,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 
 ### 표 `regulation_overseas_docs` (`20261202022826_regulation_overseas_docs.sql`)
 
-id, source(9곳 열쇠, check), country(CN·VN·JP·AU·US·GB·AT·SE), doc_key(source와 함께 unique), title(원문), doc_type, issuer, published_on, url,
+id, source(9곳 열쇠, check), country(CN·VN·JP·AU·US·GB·AT·SE), doc_key(source와 함께 unique), title(원문), doc_type, issuer, published_on(화면 "공포일"), effective_on(시행일), url,
 item_nos(int[]), matched_terms(text[]), first_seen_at, last_seen_at, is_active. RLS 켜고 정책 없음, `service_role`에게만 권한.
 
 - 같은 source + doc_key가 처음이면 새 줄(새 문서), 이미 있으면 `last_seen_at`만 고친다(제목·품목 칸은 그대로).
@@ -575,6 +575,17 @@ item_nos(int[]), matched_terms(text[]), first_seen_at, last_seen_at, is_active. 
 - **2026-12-02 기준 저장 실행**: 117줄(베트남 1, 일본 39, 미국 36, 영국 17, 오스트리아 4, 스웨덴 20, 중국 2곳·호주 0), 호출 159번, 137.2초,
   `collection_runs` regulation-overseas-* 9줄 모두 성공.
 - `is_active`는 지금 늘 true(검색 결과는 최신 5건이라 빠졌다고 없어진 문서가 아니어서 끄지 않는다).
+- **시행일 `effective_on`**(2026-12-02, `20261202073344_regulation_overseas_effective_on.sql`, date null): 사이트가 시행일을 줄 때만 채우고, 추측하지 않는다.
+  | 나라 | 어디서 | 추가 요청 |
+  | --- | --- | --- |
+  | 일본 | e-Gov 검색 응답 `revision_info.amendment_enforcement_date` | 없음(기존 줄 채우기는 `/api/2/laws?law_id=` 1번) |
+  | 미국 | 연방관보 검색에 받는 칸 `effective_on`(최종 규칙만, 공고는 없음) | 없음(기존 줄 채우기는 `/api/v1/documents/<번호>.json` 1번) |
+  | 영국 | 문서 XML `/…/made/data.xml`의 `<ukm:ComingIntoForce>` 날짜(여러 개면 가장 이른 날) | 새 문서마다 1번(5초 간격) |
+  | 호주 | `/v1/versions/find(titleid=…,asat=오늘)`의 `start` | 새 문서마다 1번(10초 간격) |
+  | 오스트리아·스웨덴·베트남·중국 2곳 | 사이트가 시행일을 주지 않음(오스트리아 BgblAuth 메타데이터에 없음, 스웨덴은 본문 문장뿐이라 읽지 않음, 베트남 상세 페이지는 발행일뿐, 중국 목록은 날짜 하나) | — 늘 null |
+  영국·호주의 추가 요청은 새 문서와 기존 줄 채우기 때만 한다. 실행 기록 note에 "시행일 조회 N번".
+  2026-12-02 기존 117줄 채우기(`--backfill-effective`): 시행일 67줄(일본 39/39, 미국 12/36, 영국 16/17), 사이트에 시행일 없음 25줄, 실패 0, 호출 92번, 154초.
+  나머지 50줄(오스트리아 4, 스웨덴 20, 베트남 1, 미국 공고 24, 영국 1)은 null.
 
 ### 실행 (`_lib/run-overseas-check.mjs`, 로직 `_lib/overseas-check.ts`)
 
@@ -583,10 +594,13 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --dry-run --source=us-fr,jp-egov --item=19,2
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --sample
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs"
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --backfill-effective --dry-run
 ```
 
 - `--dry-run`: 찾고 표와 비교만(표는 읽기만, `collection_runs`도 쓰지 않음). `--source=`: 그 사이트만. `--item=`: 그 품목만(`--dry-run`과 같이만).
   `--sample`: 샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음). 옵션 없으면 표에 저장하고 사이트마다 `collection_runs` 한 줄.
+  `--backfill-effective`: 이미 저장한 줄 중 시행일이 빈 줄만 시행일 채우기(일본·미국·영국·호주, 사이트 하나씩 차례로, 사이트 간격 지킴, 문서마다 1번). 새 문서 찾기는 하지 않는다.
+  `--dry-run`과 같이 쓰면 묻기만 하고 쓰지 않는다. `--source=`로 사이트를 줄일 수 있다. 표에서는 `effective_on`만 고친다. 다시 돌리면 아직 빈 줄(사이트에 시행일 없는 줄 포함)을 다시 묻는다.
 - 9곳을 동시에, 한 사이트 안에서는 위 간격·동시 요청 수대로 차례로. 출력: 사이트마다 호출 수(상한, 다시 시도)·시간·품목 수·찾은 문서·새 문서(기준 저장), 품목마다 사이트별 건수, 합계 시간.
 - 실행 기록: `collection_runs` source `regulation-overseas-<열쇠>`(사이트마다), 실패해도 남김, note에 호출 수·시간. 3일 연속 실패면 팝업·메일에 "해외 규제 · <사이트 이름>"(`failure-streak.ts`).
 - 결과 문서 목록 파일: 저장소 밖 `../regulation-output/overseas_YYYYMMDD[_dryrun][_source-…][_item-…].json`.
@@ -607,7 +621,10 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   머리줄 "나라 ▾"와 같은 `?country=` 값을 써서 어디서 바꿔도 같이 바뀐다(고른 나라는 모두 눌린 모양).
   품목 체크 목록(바뀐 내역과 같은 `item-multi-select.tsx`, `?item=19,2`), 기간 [최근 7일] [최근 30일] [기간 설정](처음 본 날 first_seen_at, 서울 날짜. **기본 최근 30일**.
   눌린 버튼 한 번 더 = 전체 기간). 오른쪽 "마지막 확인"(해외 실행이 마지막으로 끝난 시각).
-- 표: 나라 | 문서(원문 제목 굵게, 아래 작게 사이트 · 발행 기관 · 문서 번호 · 종류 "성령 (MinisterialOrdinance)") | 관련 품목 | 발행일 | 처음 본 날. 원문 칸은 따로 없다.
+- 표: 나라 | 문서(원문 제목 굵게, 아래 작게 사이트 · 발행 기관 · 문서 번호 · 종류 "성령 (MinisterialOrdinance)") | 관련 품목 | **시행일** | **공포일**(2026-12-02 바꿈). 원문 칸은 따로 없다.
+  - 시행일·공포일은 YYYY-MM-DD, 값이 없으면 "-". 제목 줄 아래 한 줄 "시행일은 그 나라 사이트가 시행일을 줄 때만 나오고, 없으면 -로 표시합니다."
+  - 시행일이 오늘 뒤면 날짜 아래 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리). 오늘이거나 지났으면 없음.
+  - "처음 본 날" 칸은 없앴다. 처음 본 날은 "새 문서" 배지와 기간 거르기에만 쓴다.
   - **제목을 누르면 원문(새 탭)**: 제목 자체가 원문 링크(`target="_blank"`, `rel="noopener noreferrer"`), 끝에 작은 남색 ↗, 마우스를 올리면 밑줄(글자는 진한 색 그대로).
   - 관련 품목: 바뀐 내역과 같은 태그(`RelatedTags`, 3개 + "+N"). 태그를 누르면 그 품목으로 거르기, "+N"을 누르면 그 자리에서 숨은 품목을 펼치고 "접기"로 접는다.
   - **머리줄 거르기·정렬**(진한 글씨, 바뀐 내역 탭과 같은 `header-menu.tsx` ▾ 상자, 2026-12-02):
@@ -616,8 +633,8 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
     | 나라 ▾ | 여러 개 고르기(✓, 눌러도 상자가 닫히지 않음), "미국 · 36"처럼 건수 | `?country=JP,US` |
     | 문서 ▾ | 문서 종류 하나. 한국어 이름으로 묶고 건수("시행령 (Verordnung, Förordning) · 14"), 이름 없는 종류는 원문, 종류 없음 | `?dtype=성령`(이름 없는 종류는 원문, 종류 없음은 `-`) |
     | 관련 품목 ▾ | 여러 개 고르기, 위쪽 품목 선택과 같은 값(어디서 바꿔도 같이 바뀜), 건수 | `?item=19,2` |
-    | 발행일 ▾ | 최신순 / 오래된순 | `?sort=pub` / `pub_old` |
-    | 처음 본 날 ▾ | 최신순(기본) / 오래된순 | (없음) / `?sort=seen_old` |
+    | 시행일 ▾ | 최신순 / 오래된순 | `?sort=eff` / `eff_old` |
+    | 공포일 ▾ | 최신순(기본) / 오래된순 | (없음) / `?sort=pub_old` |
     **문서 종류 이름**(`_lib/overseas-doc-kinds.ts`, 2026-12-02): 화면 글자는 "한국어 이름 (원문)", DB의 doc_type은 그대로다. 같은 원문도 나라마다 뜻이 달라 사이트와 원문을 같이 본다.
     | 사이트 | 원문 → 한국어 이름 |
     | --- | --- |
@@ -630,10 +647,11 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
     2026-12-02 표 117줄(영국 3개·스웨덴 끝말 규칙을 더한 뒤): 성령 26, 공고 24, 시행령 21(Verordnung 4 + Förordning 17), 행정입법 15, 정령 10, 최종 규칙 10, 법률 6(Act 3 + Lag 3),
     규칙안 2, 북아일랜드 행정입법 1, 스코틀랜드 행정입법 1, 종류 없음 1(베트남). 이름 없는 종류 0, 법령집(SFS)으로 남은 스웨덴 문서 0. 메뉴 캡처 `144-overseas-doc-kind-menu.png`(이름을 더하기 전).
     메뉴 건수는 그 칸의 거르기만 빼고 나머지 조건을 건 줄 수. 걸린 칸 이름은 굵은 남색. 휴대폰 폭은 머리줄이 숨어 위쪽 나라 버튼·품목 선택만.
-  - 기본 정렬: 처음 본 날(서울 날짜) 최신 순 → 발행일 최신 순 → id(같은 날이면 나라와 상관없이 발행일 순). 발행일로 정렬하면 발행일 → 처음 본 날 최신 → id. 발행일 없는 줄은 늘 뒤.
+  - 기본 정렬: 공포일 최신 순 → id. 시행일로 정렬하면 시행일 → 공포일 최신 → id. 값이 없는 줄("-")은 정렬 방향과 상관없이 늘 맨 뒤(2026-12-02 바꿈, 처음 본 날 정렬은 없앰).
     기간만 DB로 거르고 그 안의 줄의 id·나라·종류·품목·날짜만 읽어 거르기·건수·정렬을 한 뒤 그 페이지 줄만 전부 읽는다.
   처음 본 날이 최근 7일이고 기준 저장 줄이 아니면 "새 문서"(남색 배지). 한 페이지 20줄. 한 번 실행에서 넣는 줄의 처음 본 시각은 사이트와 상관없이 같다.
   2026-12-02 캡처(저장소 밖 `../regulation-output/screens/127~131-overseas-*`): 처음, 나라 거름(일본 39건), 품목 거름(4. 인산 22건), 맨 아래 출처 문구, 휴대폰 폭 390px.
+  시행일 칸 캡처 `152-overseas-effective-default`(공포일 최신), `153-overseas-effective-sort-eff`(시행일 최신: 2027-01-04 시행 예정 · D-33, 2026-12-14 곧 시행 · D-12), `154-overseas-effective-mobile`.
 - 조건은 주소에 남아 새로 고침해도 그대로다. 탭 버튼으로 들어오면 해외 탭 기본값(기간 30일, 나라·문서 종류·품목·정렬 없음)으로 돌아간다(`tabs.tsx`). 다른 탭 사이를 오갈 때 기간은 그 탭 기본(바뀐 내역 7일, 해외 30일).
 - 비어 있으면 "최근 30일 동안 새로 찾은 해외 문서가 없습니다."(기간에 따라 말이 바뀜). 나라·문서 종류·품목 조건을 걸어 0건이면 "조건에 맞는 문서가 없습니다." + [조건 지우기](그 세 조건만 풂).
   휴대폰 폭은 칸이 세로로 쌓이고 칸 이름이 앞에 작게. 빨간색 없음.
@@ -668,7 +686,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   `regulation_changes`에 개정일·시행일 칸 `revised_on`, `effective_on` 추가 (`20261201010823_regulation_changes_dates.sql`),
   `regulation_changes.applies` check 제약에 '공통 적용' 추가 (`20261201023506_regulation_applies_common.sql`),
   `regulation_custom_items` 추가 품목 + 품목 설정·기록 표의 item_no 1~28 제한을 1 이상으로, 기록 action에 '품목 추가'·'품목 빼기' (`20261201083900_regulation_custom_items.sql`),
-  `regulation_overseas_docs` 해외 규제 문서 (`20261202022826_regulation_overseas_docs.sql`)
+  `regulation_overseas_docs` 해외 규제 문서 (`20261202022826_regulation_overseas_docs.sql`), 시행일 칸 `effective_on` 추가 (`20261202073344_regulation_overseas_effective_on.sql`)
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다(해외 규제 예약 실행 경로·`vercel.json` 일정도 PR 요청).
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

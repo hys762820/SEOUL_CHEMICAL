@@ -4,8 +4,10 @@
 //   order=newest, per_page, fields[]
 // robots.txt 는 /api/ 를 막지 않는다(/documents/search 등 화면 검색만 막음).
 // 검색어: 품목 영어 이름 + "CAS" + "HS 6자리(2905.45 모양)". 기관 10곳, 최근 1년, 품목당 5건.
+// 시행일 = effective_on(검색에 받는 칸으로 더함. 2026-12-02 확인: Rule 2026-22576 → 2027-01-04, Notice 는 null).
+//   기존 줄 채우기는 GET /api/v1/documents/<번호>.json?fields[]=effective_on (fetchEffective).
 
-import { PER_ITEM_LIMIT, seoulDaysAgo, type PoliteClient } from "../common";
+import { PER_ITEM_LIMIT, seoulDaysAgo, ymd, type PoliteClient } from "../common";
 import type { OverseasDoc, OverseasSiteAdapter, SearchQuery } from "./types";
 
 const API = "https://www.federalregister.gov/api/v1/documents.json";
@@ -24,7 +26,15 @@ export const US_AGENCIES = [
   "agricultural-marketing-service", // AMS
 ] as const;
 
-type Doc = { document_number?: string; title?: string; type?: string; publication_date?: string; html_url?: string; agencies?: { name?: string }[] };
+type Doc = {
+  document_number?: string;
+  title?: string;
+  type?: string;
+  publication_date?: string;
+  effective_on?: string | null;
+  html_url?: string;
+  agencies?: { name?: string }[];
+};
 
 /** 검색식: 이름은 그대로, CAS·HS 는 따옴표로 묶어 "|" 로 잇는다. */
 export function usTerm(q: SearchQuery): string {
@@ -48,7 +58,7 @@ export function createUsFrReal(): OverseasSiteAdapter {
         per_page: String(PER_ITEM_LIMIT),
       });
       for (const a of US_AGENCIES) qs.append("conditions[agencies][]", a);
-      for (const f of ["document_number", "title", "type", "publication_date", "html_url", "agencies"]) qs.append("fields[]", f);
+      for (const f of ["document_number", "title", "type", "publication_date", "effective_on", "html_url", "agencies"]) qs.append("fields[]", f);
       const res = await client.fetch(`${API}?${qs}`, { headers: { Accept: "application/json" } });
       const j = (await res.json()) as { results?: Doc[]; count?: number };
       if (j.count === undefined) throw new Error("응답 모양이 다릅니다(count 없음)");
@@ -60,8 +70,16 @@ export function createUsFrReal(): OverseasSiteAdapter {
           docType: d.type ?? "",
           issuer: (d.agencies ?? []).map((a) => a.name).filter(Boolean).join(" · "),
           publishedOn: d.publication_date ?? null,
+          effectiveOn: ymd(d.effective_on),
           url: d.html_url as string,
         }));
+    },
+    async fetchEffective(client: PoliteClient, doc: { docKey: string }): Promise<string | null> {
+      const res = await client.fetch(`https://www.federalregister.gov/api/v1/documents/${encodeURIComponent(doc.docKey)}.json?fields[]=effective_on`, {
+        headers: { Accept: "application/json" },
+      });
+      const j = (await res.json()) as { effective_on?: string | null };
+      return ymd(j.effective_on);
     },
   };
 }

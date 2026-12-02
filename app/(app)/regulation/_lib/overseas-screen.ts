@@ -4,8 +4,8 @@
 //   나머지 거르기·건수·정렬을 여기서 한다(줄 수가 많지 않고, 종류는 사이트마다 doc_type 모양이 달라 DB로 거를 수 없다).
 //   나라(?country=US,JP 여러 개), 문서 종류(?dtype=한국어 이름, overseas-doc-kinds.ts), 관련 품목(?item=19,2: item_nos 에 하나라도 있으면).
 // - 건수(나라 버튼·머리줄 메뉴): 그 칸의 거르기만 빼고 나머지 조건을 건 줄 수(나라 건수는 종류·품목 조건, 종류 건수는 나라·품목 조건, 품목 건수는 나라·종류 조건).
-// - 정렬(?sort=): 기본 처음 본 날(서울 날짜) 최신 → 발행일 최신 / seen_old 처음 본 날 오래된 순 → 발행일 최신 /
-//   pub 발행일 최신 → 처음 본 날 최신 / pub_old 발행일 오래된 순 → 처음 본 날 최신. 발행일 없는 줄은 늘 뒤. 마지막은 id.
+// - 정렬(?sort=): 기본 pub 공포일(published_on) 최신 / pub_old 공포일 오래된 순 / eff 시행일(effective_on) 최신 / eff_old 시행일 오래된 순.
+//   값이 없는 줄("-")은 방향과 상관없이 늘 뒤. 같으면 공포일 최신 → id.
 //   한 페이지 20줄(정렬한 뒤 그 페이지 줄만 전부 읽는다).
 // - "새 문서": 처음 본 날이 최근 7일이고, 그 사이트의 처음 실행(기준 저장)에서 넣은 줄이 아닌 것.
 //   기준 저장 줄 = note 가 "기준 저장"을 담은 그 사이트의 실행 기록(시작~끝) 사이에 처음 본 줄.
@@ -32,7 +32,8 @@ export type OverseasRow = {
   docNumber: string | null; // doc_type 에 함께 든 문서 번호(오스트리아 관보 번호, 스웨덴 SFS 번호, 베트남 문서 번호)
   kindLabel: string; // 종류 화면 글자 "성령 (MinisterialOrdinance)"(overseas-doc-kinds.ts)
   issuer: string;
-  publishedOn: string | null;
+  publishedOn: string | null; // 공포일
+  effectiveOn: string | null; // 시행일(사이트가 줄 때만)
   url: string;
   itemNos: number[];
   firstSeenAt: string;
@@ -102,7 +103,7 @@ export async function loadOverseasPage(
   },
 ): Promise<OverseasPage> {
   const range = periodRange(opts, opts.today);
-  let q = db.from(OVERSEAS_TABLE).select("id, source, country, title, first_seen_at, published_on, doc_type, item_nos").eq("is_active", true);
+  let q = db.from(OVERSEAS_TABLE).select("id, source, country, title, first_seen_at, published_on, effective_on, doc_type, item_nos").eq("is_active", true);
   if (range.since) q = q.gte("first_seen_at", range.since);
   if (range.until) q = q.lt("first_seen_at", range.until);
   const [runs, keysRes] = await Promise.all([loadOverseasRuns(db), q.limit(10_000)]);
@@ -114,6 +115,7 @@ export async function loadOverseasPage(
     items: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
     day: SEOUL_DAY.format(new Date(String(r.first_seen_at))),
     published: r.published_on ? String(r.published_on) : "",
+    effective: r.effective_on ? String(r.effective_on) : "",
   }));
   type Key = (typeof keys)[number];
   const kindOf = (k: Key) => k.kindInfo.key;
@@ -148,18 +150,14 @@ export async function loadOverseasPage(
   const itemCounts: Record<number, number> = {};
   for (const k of keys) if (byCountry(k) && byKind(k)) for (const n of new Set(k.items)) itemCounts[n] = (itemCounts[n] ?? 0) + 1;
 
-  // 정렬: 발행일 없는 줄은 어느 정렬에서나 뒤
-  const pubCmp = (a: Key, b: Key, desc: boolean) =>
-    !a.published || !b.published
-      ? Number(!a.published) - Number(!b.published)
-      : desc
-        ? b.published.localeCompare(a.published)
-        : a.published.localeCompare(b.published);
+  // 정렬: 값이 없는 줄("-")은 방향과 상관없이 뒤
+  const dateCmp = (x: string, y: string, desc: boolean) =>
+    !x || !y ? Number(!x) - Number(!y) : desc ? y.localeCompare(x) : x.localeCompare(y);
   const cmp: Record<OverseasSort, (a: Key, b: Key) => number> = {
-    seen: (a, b) => b.day.localeCompare(a.day) || pubCmp(a, b, true) || b.id - a.id,
-    seen_old: (a, b) => a.day.localeCompare(b.day) || pubCmp(a, b, true) || b.id - a.id,
-    pub: (a, b) => pubCmp(a, b, true) || b.day.localeCompare(a.day) || b.id - a.id,
-    pub_old: (a, b) => pubCmp(a, b, false) || b.day.localeCompare(a.day) || b.id - a.id,
+    pub: (a, b) => dateCmp(a.published, b.published, true) || b.id - a.id,
+    pub_old: (a, b) => dateCmp(a.published, b.published, false) || b.id - a.id,
+    eff: (a, b) => dateCmp(a.effective, b.effective, true) || dateCmp(a.published, b.published, true) || b.id - a.id,
+    eff_old: (a, b) => dateCmp(a.effective, b.effective, false) || dateCmp(a.published, b.published, true) || b.id - a.id,
   };
   const listed = keys.filter((k) => byCountry(k) && byKind(k) && byItem(k)).sort(cmp[opts.sort]);
   const total = listed.length;
@@ -170,7 +168,7 @@ export async function loadOverseasPage(
   const { data: rawRows, error } = pageIds.length
     ? await db
         .from(OVERSEAS_TABLE)
-        .select("id, source, country, title, doc_type, issuer, published_on, url, item_nos, first_seen_at")
+        .select("id, source, country, title, doc_type, issuer, published_on, effective_on, url, item_nos, first_seen_at")
         .in("id", pageIds)
     : { data: [], error: null };
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
@@ -195,6 +193,7 @@ export async function loadOverseasPage(
       kindLabel: kind.label,
       issuer: String(r.issuer ?? ""),
       publishedOn: r.published_on ? String(r.published_on) : null,
+      effectiveOn: r.effective_on ? String(r.effective_on) : null,
       url: String(r.url),
       itemNos: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
       firstSeenAt: String(r.first_seen_at),

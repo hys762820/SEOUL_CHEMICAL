@@ -56,7 +56,12 @@ export type OverseasDoc = {
   title: string; // 원문 제목
   docType: string; // 사이트가 준 종류(없으면 빈 글자)
   issuer: string; // 사이트가 준 발행 기관(없으면 빈 글자)
-  publishedOn: string | null; // YYYY-MM-DD
+  publishedOn: string | null; // YYYY-MM-DD (화면에서는 "공포일")
+  /**
+   * 시행일 YYYY-MM-DD. null = 사이트가 시행일을 주지 않음(화면 "-"), 빈 값(undefined) = 목록·검색 응답에 없어 문서마다 따로 물어야 함
+   * (영국·호주, fetchEffective). 일본·미국은 검색 응답에 들어 있어 바로 채운다. 오스트리아·스웨덴·베트남·중국 2곳은 늘 null.
+   */
+  effectiveOn?: string | null;
   url: string; // 원문 링크
 };
 
@@ -174,6 +179,8 @@ export interface OverseasSiteAdapter {
   listRecent?(client: PoliteClient): Promise<OverseasDoc[]>;
   /** 검색형: 한 품목의 검색 결과(최대 5건, 최근 것부터) */
   search?(client: PoliteClient, q: SearchQuery): Promise<OverseasDoc[]>;
+  /** 문서 하나의 시행일을 따로 묻는다(요청 1번, 사이트 간격 지킴). 새 문서와 기존 줄 채우기(--backfill-effective)에만 쓴다. 없으면 null */
+  fetchEffective?(client: PoliteClient, doc: { docKey: string; url: string }): Promise<string | null>;
 }
 
 /** 검색형 사이트의 품목당 건수 */
@@ -206,4 +213,9 @@ export function createSampleSiteAdapter(source: OverseasSource): OverseasSiteAda
     mode: "sample",
     search: async (_client, q) => (q.terms[0] ? [doc(q.terms[0], `(샘플) ${q.terms[0]}`)] : []),
   };
+}
+
+/** "YYYY-MM-DD…" 로 시작하면 앞 10자(날짜), 아니면 null. 시행일·공포일 읽기에 같이 쓴다. */
+export function ymd(v: string | null | undefined): string | null {
+  return v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null;
 }

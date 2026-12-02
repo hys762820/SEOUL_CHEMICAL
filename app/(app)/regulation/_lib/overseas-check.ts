@@ -19,6 +19,7 @@ import {
   SITES,
   getOverseasAdapter,
   type OverseasDoc,
+  type OverseasSiteAdapter,
   type OverseasSource,
   type SiteInfo,
 } from "../_adapters/overseas";
@@ -57,6 +58,9 @@ export type SiteRun = {
   newDocs: FoundDoc[] | null; // DB와 비교한 결과(비교 못 했으면 null)
   baseline: boolean; // 그 사이트 줄이 표에 없어 기준 저장인지
   saved: boolean;
+  effectiveFetches: number; // 새 문서 시행일을 따로 물은 수(영국·호주)
+  adapter: OverseasSiteAdapter; // 시행일을 따로 물을 때 같은 사이트 규칙(client)으로 쓴다
+  client: PoliteClient;
 };
 
 export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date };
@@ -157,7 +161,37 @@ async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean): 
     newDocs: null,
     baseline: false,
     saved: false,
+    effectiveFetches: 0,
+    adapter,
+    client,
   };
+}
+
+/**
+ * 새 문서 중 시행일을 목록·검색에서 받지 못한 것(effectiveOn 이 빈 값, 영국·호주)만 문서마다 한 번씩 묻는다.
+ * 같은 사이트 client 를 써서 간격·요청 상한을 지킨다. 실패한 문서는 시행일 없이(null) 두고 실패 줄로 남긴다.
+ */
+async function fillNewEffective(run: SiteRun, docs: FoundDoc[]): Promise<void> {
+  const fetchEffective = run.adapter.fetchEffective;
+  if (!fetchEffective) return;
+  for (const d of docs) {
+    if (d.effectiveOn !== undefined) continue;
+    if (run.client.capReached) {
+      run.capNote = `요청 상한 ${run.site.maxRequests}번에 닿아 시행일을 다 묻지 못함`;
+      d.effectiveOn = null;
+      continue;
+    }
+    try {
+      d.effectiveOn = await fetchEffective.call(run.adapter, run.client, d);
+      run.effectiveFetches += 1;
+    } catch (e) {
+      d.effectiveOn = null;
+      run.errors.push(`시행일 ${d.docKey}: ${errText(e)}`);
+    }
+  }
+  run.calls = run.client.calls;
+  run.retries = run.client.retries;
+  run.seconds = run.client.seconds();
 }
 
 /** DB와 비교하고(dry-run이 아니면) 저장한다. */
@@ -180,6 +214,7 @@ async function compareAndSave(db: SupabaseClient, run: SiteRun, dryRun: boolean,
     for (const r of data ?? []) existing.add(String(r.doc_key));
   }
   run.newDocs = run.found.filter((d) => !existing.has(d.docKey));
+  await fillNewEffective(run, run.newDocs); // 영국·호주: 새 문서만 시행일을 따로 묻는다(dry-run 에서도 물어 보여 준다)
   if (dryRun) return;
   const now = seenAt; // 한 번 실행에서 저장하는 줄은 사이트와 상관없이 같은 시각
   const rows = run.newDocs.map((d) => ({
@@ -190,6 +225,7 @@ async function compareAndSave(db: SupabaseClient, run: SiteRun, dryRun: boolean,
     doc_type: d.docType,
     issuer: d.issuer,
     published_on: d.publishedOn,
+    effective_on: d.effectiveOn ?? null,
     url: d.url,
     item_nos: [...d.itemNos].sort((a, b) => a - b),
     matched_terms: d.matchedTerms,
@@ -218,6 +254,7 @@ export function runNote(run: SiteRun): string {
   if (run.listSize !== null) parts.push(`목록 ${run.listSize}줄`);
   parts.push(`찾은 문서 ${run.found.length}건`);
   if (run.newDocs) parts.push(run.baseline ? `기준 저장 ${run.newDocs.length}건` : `새 문서 ${run.newDocs.length}건`);
+  if (run.effectiveFetches) parts.push(`시행일 조회 ${run.effectiveFetches}번`);
   if (run.capNote) parts.push(run.capNote);
   return parts.join(", ");
 }
@@ -286,4 +323,71 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     log("DB 없이 실행했습니다(비교·저장 없음).");
   }
   return { runs, seconds, startedAt };
+}
+
+/** 시행일을 줄 수 있는 사이트(나머지 오스트리아·스웨덴·베트남·중국 2곳은 사이트가 시행일을 주지 않아 비워 둔다) */
+export const EFFECTIVE_SOURCES: readonly OverseasSource[] = ["jp-egov", "us-fr", "uk-leg", "au-frl"];
+
+export type BackfillResult = {
+  source: OverseasSource;
+  siteKo: string;
+  target: number; // 시행일이 빈 줄 수
+  filled: number; // 시행일을 찾은 줄 수
+  noDate: number; // 사이트가 시행일을 주지 않은 줄 수(null 로 둠)
+  failed: number;
+  calls: number;
+  seconds: number;
+  samples: string[]; // 찾은 예 몇 개 "문서 번호 → 시행일"
+};
+
+/**
+ * 이미 저장한 줄의 시행일 채우기(run-overseas-check.mjs --backfill-effective). 시행일이 빈(null) 줄만, 시행일을 줄 수 있는 사이트만.
+ * 사이트는 하나씩 차례로(동시 요청 없음), 사이트 안에서는 그 사이트 간격(일본·미국 1초, 영국 5초, 호주 10초)으로 문서마다 한 번 묻는다.
+ * dryRun 이면 묻기만 하고 표에 쓰지 않는다. 쓰면 effective_on 만 고친다(다른 칸·last_seen_at 은 그대로).
+ */
+export async function backfillEffective(opts: {
+  db: SupabaseClient;
+  dryRun: boolean;
+  sources?: OverseasSource[];
+  log: (line: string) => void;
+}): Promise<BackfillResult[]> {
+  const { db, dryRun, log } = opts;
+  const targets = EFFECTIVE_SOURCES.filter((s) => !opts.sources?.length || opts.sources.includes(s));
+  const out: BackfillResult[] = [];
+  for (const source of targets) {
+    const site = SITES.find((x) => x.source === source)!;
+    const adapter = getOverseasAdapter(source, false);
+    const client = new PoliteClient(site);
+    const { data, error } = await db.from(OVERSEAS_TABLE).select("id, doc_key, url").eq("source", source).is("effective_on", null).order("id");
+    if (error) throw new Error(`표 읽기 실패: ${error.message}`);
+    const rows = data ?? [];
+    const r: BackfillResult = { source, siteKo: site.siteKo, target: rows.length, filled: 0, noDate: 0, failed: 0, calls: 0, seconds: 0, samples: [] };
+    for (const row of rows) {
+      if (client.capReached) {
+        log(`  ${site.siteKo}: 요청 상한 ${site.maxRequests}번에 닿아 멈춤(남은 ${rows.length - r.filled - r.noDate - r.failed}줄)`);
+        break;
+      }
+      try {
+        const eff = await adapter.fetchEffective!(client, { docKey: String(row.doc_key), url: String(row.url) });
+        if (!eff) {
+          r.noDate += 1;
+          continue;
+        }
+        r.filled += 1;
+        if (r.samples.length < 3) r.samples.push(`${row.doc_key} → ${eff}`);
+        if (!dryRun) {
+          const { error: e2 } = await db.from(OVERSEAS_TABLE).update({ effective_on: eff }).eq("id", row.id);
+          if (e2) throw new Error(`시행일 저장 실패: ${e2.message}`);
+        }
+      } catch (e) {
+        r.failed += 1;
+        log(`  ${site.siteKo} ${row.doc_key}: ${errText(e)}`);
+      }
+    }
+    r.calls = client.calls;
+    r.seconds = client.seconds();
+    out.push(r);
+    log(`${site.siteKo} [${source}] 빈 줄 ${r.target}건 → 시행일 찾음 ${r.filled}건, 사이트에 시행일 없음 ${r.noDate}건, 실패 ${r.failed}건 / 호출 ${r.calls}번, ${r.seconds}초${r.samples.length ? ` / 예: ${r.samples.join(", ")}` : ""}`);
+  }
+  return out;
 }

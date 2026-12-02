@@ -41,15 +41,15 @@ export type ViewState = {
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
   countries: OverseasCountry[]; // 해외 규제 탭 나라 거르기(?country=US,JP, 여러 개). 비면 전체
   docKind: string | null; // 해외 규제 탭 문서 종류 거르기(?dtype=공고, 한국어 이름 · 이름 없는 종류는 원문 · 종류 없음은 "-"). 없으면 전체
-  overseasSort: OverseasSort; // 해외 규제 탭 정렬(?sort=seen_old|pub|pub_old, 기본 seen)
+  overseasSort: OverseasSort; // 해외 규제 탭 정렬(?sort=pub_old|eff|eff_old, 기본 pub 공포일 최신)
 };
 
 /**
- * 해외 규제 탭 정렬: seen(기본) 처음 본 날 최신 → 발행일 최신 / seen_old 처음 본 날 오래된 순 → 발행일 최신 /
- * pub 발행일 최신 → 처음 본 날 최신 / pub_old 발행일 오래된 순 → 처음 본 날 최신. 발행일이 없는 줄은 늘 맨 뒤.
+ * 해외 규제 탭 정렬: pub(기본) 공포일 최신 / pub_old 공포일 오래된 순 / eff 시행일 최신 / eff_old 시행일 오래된 순.
+ * 값이 없는 줄("-")은 정렬 방향과 상관없이 늘 맨 뒤. 같으면 공포일 최신 → id.
  */
-export type OverseasSort = "seen" | "seen_old" | "pub" | "pub_old";
-const OVERSEAS_SORTS: OverseasSort[] = ["seen", "seen_old", "pub", "pub_old"];
+export type OverseasSort = "pub" | "pub_old" | "eff" | "eff_old";
+const OVERSEAS_SORTS: OverseasSort[] = ["pub", "pub_old", "eff", "eff_old"];
 
 /** 해외 규제 탭 나라(주소 값 → 화면 이름). 버튼 순서 그대로. */
 export const OVERSEAS_COUNTRIES = {
@@ -120,7 +120,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
         ? [...new Set((one("country") ?? "").split(",").map((c) => c.trim()))].filter((c): c is OverseasCountry => c in OVERSEAS_COUNTRIES)
         : [],
     docKind: tab === "overseas" && one("dtype") ? (one("dtype") as string).slice(0, 80) : null,
-    overseasSort: tab === "overseas" && OVERSEAS_SORTS.includes(one("sort") as OverseasSort) ? (one("sort") as OverseasSort) : "seen",
+    overseasSort: tab === "overseas" && OVERSEAS_SORTS.includes(one("sort") as OverseasSort) ? (one("sort") as OverseasSort) : "pub",
   };
 }
 
@@ -163,7 +163,7 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab === "overseas") {
     if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
     if (v.docKind) p.set("dtype", v.docKind);
-    if (v.overseasSort !== "seen") p.set("sort", v.overseasSort);
+    if (v.overseasSort !== "pub") p.set("sort", v.overseasSort);
     if (v.period === "range") {
       if (v.from) p.set("from", v.from);
       if (v.to) p.set("to", v.to);

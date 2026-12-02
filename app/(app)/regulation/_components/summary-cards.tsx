@@ -64,13 +64,13 @@ export function SummaryCards({ summary, overseas, view }: { summary: Summary; ov
       basis: "최근 7일 동안 새로 찾은 것",
       count: overseas.count,
       emptyText: "최근 7일 동안 새로 찾은 것이 없습니다",
-      href: viewHref(view, { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "seen" }),
+      href: viewHref(view, { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub" }),
       active: view.tab === "overseas",
       tagLabel: "나라",
       tags: overseas.countries.map((c) => (
         <Link
           key={c.code}
-          href={viewHref(view, { tab: "overseas", countries: [c.code as OverseasCountry], docKind: null, overseasSort: "seen", period: 7, from: null, to: null, item: null })}
+          href={viewHref(view, { tab: "overseas", countries: [c.code as OverseasCountry], docKind: null, overseasSort: "pub", period: 7, from: null, to: null, item: null })}
           title={`${c.label}에서 최근 7일 동안 새로 찾은 문서 ${c.count}건 보기`}
           className={TAG_LINK}
         >
