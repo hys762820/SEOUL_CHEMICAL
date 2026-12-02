@@ -25,10 +25,10 @@
 | 환경 변수 | 필요 | 없으면 |
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | 필수 | 로그인, 접수 저장, 거래처 검색, 이력관리를 쓸 수 없다 |
-| `OPENAI_API_KEY` | 선택. AI 기능을 시연하려면 필요 | 화면은 동작한다. 새 번호는 검색하지 않고 'AI 미연결' 안내만 나온다 |
-| `OPENAI_MODEL` | 선택 | 기본 모델 `gpt-6.2-astra`를 쓴다 |
+| `ANTHROPIC_API_KEY` | 선택. AI 기능을 시연하려면 필요(입찰·뉴스와 같은 키) | 화면은 동작한다. 새 번호는 검색하지 않고 'AI 미연결' 안내만 나온다 |
+| `QUOTE_LOOKUP_MODEL` | 선택 | 기본 모델 `claude-opus-5-5`를 쓴다. 비용을 줄이려면 `claude-sonnet-5-5`, `claude-haiku-5-5` 등으로 바꾼다 |
 
-- AI 기능까지 시연하려면 `.env.local`에 `OPENAI_API_KEY=발급받은_키` 한 줄이 있어야 한다. 키는 병합 담당자에게 받는다.
+- AI 기능까지 시연하려면 `.env.local`에 `ANTHROPIC_API_KEY=발급받은_키` 한 줄이 있어야 한다. 키는 병합 담당자에게 받는다.
 - 키 값은 문서, 코드, 커밋, PR에 적지 않는다. AI 호출은 사용량만큼 요금이 든다.
 - 키를 넣은 뒤에도 'AI 미연결'이 보이면 `npm run dev`를 다시 켠다.
 
@@ -190,8 +190,8 @@
 ## 외부 서비스: 번호로 아파트명 찾기
 
 - 위치 `_adapters/phone-lookup/`. 저장된 거래처에 없는 번호를 끝까지 입력하면 후보를 보여 주고 직원이 고른다.
-- `OPENAI_API_KEY`가 없으면 샘플 구현이 동작한다. 지어낸 후보를 저장하지 않도록 빈 목록을 돌려주고, 화면에 'AI 미연결'로 알린다.
-- 키가 있으면 OpenAI 웹 검색을 쓴다. 모델은 `OPENAI_MODEL`로 바꿀 수 있다. 실제 호출은 2026-11-30에 공공기관 대표번호 1건으로 확인했다.
+- `ANTHROPIC_API_KEY`가 없으면 샘플 구현이 동작한다. 지어낸 후보를 저장하지 않도록 빈 목록을 돌려주고, 화면에 'AI 미연결'로 알린다.
+- 키가 있으면 Claude API 웹 검색(`_adapters/phone-lookup/claude.ts`)을 쓴다. 모델은 `QUOTE_LOOKUP_MODEL`로 바꿀 수 있다. 45초 안에 끝나지 않으면 실패로 알린다. 2026-12-02에 OpenAI에서 Claude로 바꿨고, 공공기관 대표번호 1건으로 실제 호출을 확인했다(약 20초).
 - 외부로 보내는 값은 전화번호뿐이다. 검색 1회마다 비용이 들고, AI 답은 틀릴 수 있어 출처를 확인한다.
 
 ## 폴더 밖

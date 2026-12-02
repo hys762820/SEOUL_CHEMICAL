@@ -182,7 +182,7 @@ export function PhoneSearch({
           {lookup && lookup.candidates.length === 0 && (
             <p aria-live="polite" className={`border-b border-line px-3 py-2 text-[12.5px] ${lookup.isSample ? "bg-[#fff7e0] font-bold text-[#7a5200]" : "text-muted"}`}>
               {lookup.isSample
-                ? "AI 미연결: 서버에 OPENAI_API_KEY가 없어 검색하지 못했습니다."
+                ? "AI 미연결: 서버에 ANTHROPIC_API_KEY가 없어 검색하지 못했습니다."
                 : "AI 웹 검색에서도 이 번호를 쓰는 곳을 찾지 못했습니다. 직접 입력해 주세요."}
             </p>
           )}

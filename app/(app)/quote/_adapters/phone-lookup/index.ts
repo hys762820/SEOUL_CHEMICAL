@@ -1,14 +1,14 @@
-// 어떤 구현을 쓸지 고른다. OPENAI_API_KEY 가 없으면 샘플 구현이 동작한다. 서버에서만 부른다.
-// 환경 변수: OPENAI_API_KEY (필수), OPENAI_MODEL (선택)
+// 어떤 구현을 쓸지 고른다. ANTHROPIC_API_KEY 가 없으면 샘플 구현이 동작한다. 서버에서만 부른다.
+// 환경 변수: ANTHROPIC_API_KEY (입찰·뉴스와 같은 키), QUOTE_LOOKUP_MODEL (선택)
 
-import { createOpenAiPhoneLookup } from "./openai";
+import { createClaudePhoneLookup } from "./claude";
 import { samplePhoneLookup } from "./sample";
 import type { PhoneLookup } from "./types";
 
-/** OpenAI 웹 검색 안내 문서가 새 연동에 권하는 모델. 비용에 따라 OPENAI_MODEL 로 바꾼다. */
-const DEFAULT_MODEL = "gpt-6.2-astra";
+/** 기본 모델. 비용에 따라 QUOTE_LOOKUP_MODEL 로 바꾼다(예: claude-sonnet-5-5, claude-haiku-5-5). */
+const DEFAULT_MODEL = "claude-opus-5-5";
 
 export function getPhoneLookup(): PhoneLookup {
-  const apiKey = process.env.OPENAI_API_KEY;
-  return apiKey ? createOpenAiPhoneLookup(apiKey, process.env.OPENAI_MODEL || DEFAULT_MODEL) : samplePhoneLookup;
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  return apiKey ? createClaudePhoneLookup(apiKey, process.env.QUOTE_LOOKUP_MODEL?.trim() || DEFAULT_MODEL) : samplePhoneLookup;
 }
