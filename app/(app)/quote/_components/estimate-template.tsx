@@ -378,65 +378,63 @@ export function TemplateFields({
             <div key={key}>{text(SUPPLIER_LABEL[key], draft.supplier[key], (v) => setSupplier(key, v), key === "owner" ? "대표자 이름" : "")}</div>
           ))}
         </div>
-        {/* 직인: 왼쪽 정사각형 칸에 미리보기, 오른쪽에 설명과 버튼 */}
-        <div className="mt-3 flex items-center gap-4 rounded-lg border border-line-soft bg-[#fafbfd] p-3">
-          <span className="flex size-[72px] flex-none items-center justify-center rounded-lg border border-dashed border-line bg-white">
+        {/* 직인: 왼쪽 작은 정사각형 칸에 미리보기, 오른쪽 위에 이름·안내, 아래 한 줄에 버튼과 크기 막대 */}
+        <div className="mt-3 flex items-center gap-3 rounded-lg border border-line-soft bg-[#fafbfd] px-3 py-2.5">
+          <span className="flex size-[52px] flex-none items-center justify-center rounded-md border border-dashed border-line bg-white">
             {draft.seal ? (
               // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.seal} alt="직인 미리보기" className="size-[60px] object-contain" />
+              <img src={draft.seal} alt="직인 미리보기" className="size-[44px] object-contain" />
             ) : (
-              <span className="text-[11.5px] text-faint">직인 없음</span>
+              <span className="text-[11px] text-faint">없음</span>
             )}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[13px] font-bold text-ink">대표자 직인·날인</span>
-            <span className="mt-0.5 block text-[12px] text-muted">PNG·JPG(배경이 투명한 PNG도 됩니다). 흰 바탕과 둘레의 빈 곳은 자동으로 정리됩니다.</span>
-            <span className="mt-2 flex flex-wrap gap-2">
-              <label className={secondaryButtonClass}>
-                {draft.seal ? "다른 이미지" : "이미지 고르기"}
-                <input
-                  type="file"
-                  // 확장자로 적는다. 형식 이름(MIME)만 적으면 일부 Windows 창에서 파일이 보이지 않는다.
-                  accept=".png,.jpg,.jpeg"
-                  className="sr-only"
-                  onChange={(e) => {
-                    void pickSeal(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className="text-[13px] font-bold text-ink">대표자 직인·날인</span>
+              <span className="text-[11.5px] text-faint">PNG·JPG, 흰 바탕·여백 자동 정리</span>
+            </span>
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="flex gap-1.5">
+                <label className={`${secondaryButtonClass}`}>
+                  {draft.seal ? "다른 이미지" : "이미지 고르기"}
+                  <input
+                    type="file"
+                    // 확장자로 적는다. 형식 이름(MIME)만 적으면 일부 Windows 창에서 파일이 보이지 않는다.
+                    accept=".png,.jpg,.jpeg"
+                    className="sr-only"
+                    onChange={(e) => {
+                      void pickSeal(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {draft.seal && (
+                  <button type="button" className={`${buttonClass}`} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
+                    지우기
+                  </button>
+                )}
+              </span>
               {draft.seal && (
-                <button type="button" className={buttonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
-                  지우기
-                </button>
+                // 견적서에 찍히는 크기. 오른쪽 미리보기에 바로 보인다. 막대는 방향키로도 움직인다.
+                <span className="flex min-w-[150px] flex-1 items-center gap-2">
+                  <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
+                  <input
+                    type="range"
+                    aria-label="직인 크기"
+                    min={SEAL_SIZE.min}
+                    max={SEAL_SIZE.max}
+                    step={SEAL_SIZE.step}
+                    value={draft.sealSize}
+                    className="min-w-0 flex-1 cursor-pointer accent-brand-navy"
+                    onChange={(e) => setSealSize(Number(e.target.value))}
+                  />
+                  <span className="w-[36px] text-right text-[12px] font-bold text-ink tabular-nums">
+                    {Math.round((draft.sealSize / DEFAULT_TEMPLATE.sealSize) * 100)}%
+                  </span>
+                </span>
               )}
             </span>
-            {draft.seal && (
-              // 견적서에 찍히는 크기. 오른쪽 미리보기에 바로 보인다.
-              <span className="mt-3 flex items-center gap-2">
-                <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
-                <button type="button" aria-label="직인 작게" className={`${buttonClass} w-10 !px-0`} onClick={() => setSealSize(draft.sealSize - SEAL_SIZE.step)}>
-                  −
-                </button>
-                <input
-                  type="range"
-                  aria-label="직인 크기"
-                  min={SEAL_SIZE.min}
-                  max={SEAL_SIZE.max}
-                  step={SEAL_SIZE.step}
-                  value={draft.sealSize}
-                  className="min-w-0 flex-1 cursor-pointer accent-brand-navy"
-                  onChange={(e) => setSealSize(Number(e.target.value))}
-                />
-                <button type="button" aria-label="직인 크게" className={`${buttonClass} w-10 !px-0`} onClick={() => setSealSize(draft.sealSize + SEAL_SIZE.step)}>
-                  +
-                </button>
-                <span className="w-[42px] text-right text-[12px] font-bold text-ink tabular-nums">
-                  {Math.round((draft.sealSize / DEFAULT_TEMPLATE.sealSize) * 100)}%
-                </span>
-              </span>
-            )}
           </span>
         </div>
       </section>
