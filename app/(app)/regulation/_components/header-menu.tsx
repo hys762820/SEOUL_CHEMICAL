@@ -2,7 +2,9 @@
 
 // 바뀐 내역 표 머리줄의 칸 이름 단추. 누르면(키보드 Enter·Space 포함) 작은 선택 상자가 열리고, 고르면 그 주소로 간다(Link).
 // Esc 또는 바깥을 누르면 닫힌다. 걸려 있으면 칸 이름을 굵게(고른 값은 표 위 조건 칩에 보인다). 새 패키지 없음.
-// 고를 값과 주소는 서버(changes-tab.tsx)가 만들어 넘긴다.
+// 고를 값과 주소는 서버(changes-tab.tsx, overseas-tab.tsx)가 만들어 넘긴다.
+// multi: 여러 개 고르기(해외 규제 탭 나라·관련 품목). 항목마다 그 값을 넣고 빼는 주소이고, 눌러도 상자가 닫히지 않는다(✓가 바뀐다).
+// 항목이 많으면 상자 안에서 세로로 스크롤한다.
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
@@ -14,11 +16,13 @@ export function HeaderMenu({
   current,
   options,
   align = "left",
+  multi = false,
 }: {
   label: string; // 칸 이름
   current: string | null; // 걸린 값(없으면 null)
   options: MenuOption[];
   align?: "left" | "right";
+  multi?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -69,7 +73,7 @@ export function HeaderMenu({
         <span
           id={id}
           role="menu"
-          className={`absolute top-6 z-30 block min-w-[150px] rounded-lg border border-line bg-white py-1 text-[12.5px] font-normal text-ink shadow-md ${
+          className={`absolute top-6 z-30 block max-h-[70vh] min-w-[150px] overflow-y-auto rounded-lg border border-line bg-white py-1 text-[12.5px] font-normal text-ink shadow-md ${
             align === "right" ? "right-0" : "left-0"
           }`}
         >
@@ -77,9 +81,12 @@ export function HeaderMenu({
             <Link
               key={o.label}
               href={o.href}
-              role="menuitemradio"
+              role={multi ? "menuitemcheckbox" : "menuitemradio"}
               aria-checked={o.selected}
-              onClick={() => setOpen(false)}
+              scroll={multi ? false : undefined}
+              onClick={() => {
+                if (!multi) setOpen(false);
+              }}
               className={`block px-3 py-1 whitespace-nowrap hover:bg-canvas ${o.selected ? "font-bold text-brand-navy" : ""}`}
             >
               {o.selected ? "✓ " : ""}

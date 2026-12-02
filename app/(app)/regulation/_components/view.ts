@@ -1,4 +1,4 @@
-// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=&country=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
+// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=&country=&dtype=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
 export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
 // 예전 주소 ?filter=failed 는 무시한다(조회 실패는 3일 연속일 때만 팝업). 예전 ?filter=law|regulation 은 구분 거르기 ?kind= 로 읽는다.
@@ -39,8 +39,17 @@ export type ViewState = {
   soon: boolean; // 관련 법령 탭: 곧 시행·시행 예정 묶음만(?soon=1)
   q: string; // 품목 검색어
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
-  country: OverseasCountry | null; // 해외 규제 탭 나라 거르기(?country=CN). 없으면 전체
+  countries: OverseasCountry[]; // 해외 규제 탭 나라 거르기(?country=US,JP, 여러 개). 비면 전체
+  docKind: string | null; // 해외 규제 탭 문서 종류 거르기(?dtype=공고, 한국어 이름 · 이름 없는 종류는 원문 · 종류 없음은 "-"). 없으면 전체
+  overseasSort: OverseasSort; // 해외 규제 탭 정렬(?sort=seen_old|pub|pub_old, 기본 seen)
 };
+
+/**
+ * 해외 규제 탭 정렬: seen(기본) 처음 본 날 최신 → 발행일 최신 / seen_old 처음 본 날 오래된 순 → 발행일 최신 /
+ * pub 발행일 최신 → 처음 본 날 최신 / pub_old 발행일 오래된 순 → 처음 본 날 최신. 발행일이 없는 줄은 늘 맨 뒤.
+ */
+export type OverseasSort = "seen" | "seen_old" | "pub" | "pub_old";
+const OVERSEAS_SORTS: OverseasSort[] = ["seen", "seen_old", "pub", "pub_old"];
 
 /** 해외 규제 탭 나라(주소 값 → 화면 이름). 버튼 순서 그대로. */
 export const OVERSEAS_COUNTRIES = {
@@ -54,6 +63,8 @@ export const OVERSEAS_COUNTRIES = {
   SE: "스웨덴",
 } as const;
 export type OverseasCountry = keyof typeof OVERSEAS_COUNTRIES;
+
+const COUNTRY_ORDER = Object.keys(OVERSEAS_COUNTRIES);
 
 /** 해외 규제 탭의 기본 기간(처음 본 날 기준 최근 30일). 바뀐 내역 탭은 7일. */
 export const OVERSEAS_DEFAULT_PERIOD = 30;
@@ -104,7 +115,12 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     soon: one("soon") === "1",
     q: (one("q") ?? "").slice(0, 50),
     hsIssues: tab === "items" && one("hs") === "issues",
-    country: tab === "overseas" && (one("country") ?? "") in OVERSEAS_COUNTRIES ? (one("country") as OverseasCountry) : null,
+    countries:
+      tab === "overseas"
+        ? [...new Set((one("country") ?? "").split(",").map((c) => c.trim()))].filter((c): c is OverseasCountry => c in OVERSEAS_COUNTRIES)
+        : [],
+    docKind: tab === "overseas" && one("dtype") ? (one("dtype") as string).slice(0, 80) : null,
+    overseasSort: tab === "overseas" && OVERSEAS_SORTS.includes(one("sort") as OverseasSort) ? (one("sort") as OverseasSort) : "seen",
   };
 }
 
@@ -115,7 +131,7 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "country"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort"];
 
 /** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
@@ -145,7 +161,9 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
   if (v.tab === "laws" && v.soon) p.set("soon", "1");
   if (v.tab === "overseas") {
-    if (v.country) p.set("country", v.country);
+    if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
+    if (v.docKind) p.set("dtype", v.docKind);
+    if (v.overseasSort !== "seen") p.set("sort", v.overseasSort);
     if (v.period === "range") {
       if (v.from) p.set("from", v.from);
       if (v.to) p.set("to", v.to);

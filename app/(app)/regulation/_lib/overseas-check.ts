@@ -24,6 +24,7 @@ import {
 } from "../_adapters/overseas";
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import type { ListItem } from "./item-list";
+import { unnamedKinds } from "./overseas-doc-kinds";
 import { NAME_SEARCH_OFF, OVERSEAS_NAMES, overseasTerms } from "./overseas-names";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
@@ -263,6 +264,9 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     log(`${run.site.siteKo} [${run.site.source}] ${run.mode === "sample" ? "(샘플) " : ""}${runNote(run)}${run.errors.length ? ` / 실패 ${run.errors.length}줄` : ""}`);
     for (const e of run.errors.slice(0, 5)) log(`    실패: ${e}`);
   }
+  // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
+  const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
+  log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
   // 품목마다 건수
   log("");
   log("== 품목마다 찾은 문서 수 (사이트 순서: " + sites.map((s) => s.source).join(" / ") + ")");

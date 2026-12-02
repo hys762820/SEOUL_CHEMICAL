@@ -4,6 +4,7 @@ import { Panel } from "@/app/(app)/page-frame";
 import type { OverseasPage } from "../_lib/overseas-screen";
 import { PageLink, pageNumbers } from "./changes-tab";
 import { RelatedTags } from "./change-item";
+import { HeaderMenu, type MenuOption } from "./header-menu";
 import { ItemMultiSelect } from "./item-multi-select";
 import { PeriodRange } from "./period-range";
 import { OVERSEAS_COUNTRIES, PERIOD_LABEL, shortDateTime, viewHref } from "./view";
@@ -13,6 +14,9 @@ import type { OverseasCountry, ViewState } from "./view";
 // 위: 나라 거르기(건수 함께), 품목 체크 목록(바뀐 내역과 같은 것), 기간(처음 본 날 기준, 기본 최근 30일).
 // 표: 나라 | 문서(원문 제목 굵게 = 원문 링크(새 탭, 끝에 작은 ↗, 마우스를 올리면 밑줄), 아래 발행 기관·종류 작게) | 관련 품목(RelatedTags: 3개 + "+N" 그 자리 펼치기·접기) | 발행일 | 처음 본 날.
 // 처음 본 날이 최근 7일이면 "새 문서"(남색).
+// 머리줄(진한 글씨)을 누르면 거르기·정렬(바뀐 내역 탭과 같은 header-menu.tsx ▾): 나라 ▾(여러 개, 위쪽 나라 버튼과 같은 ?country=),
+// 문서 ▾(문서 종류 ?dtype=한국어 이름, "성령 (MinisterialOrdinance)" 모양, overseas-doc-kinds.ts), 관련 품목 ▾(여러 개, 위쪽 품목 선택과 같은 ?item=), 발행일 ▾·처음 본 날 ▾(정렬 ?sort=).
+// 조건은 주소에 남고, 탭 버튼으로 들어오면 기본값(tabs.tsx). 걸러서 0건이면 "조건에 맞는 문서가 없습니다" + [조건 지우기].
 // 맨 아래: 사이트마다 정해진 출처·라이선스 문구. 자료는 _lib/overseas-screen.ts loadOverseasPage.
 
 const QUICK_PERIODS = [7, 30] as const;
@@ -80,19 +84,78 @@ export function OverseasTab({
           </div>
         </div>
 
-        {/* 머리줄 */}
+        {/* 머리줄: 칸 이름을 누르면 거르기·정렬(바뀐 내역 탭과 같은 header-menu.tsx). 진한 글씨 */}
         <div
-          className={`hidden rounded-md border-b border-line bg-canvas py-1.5 text-[11.5px] font-bold text-muted md:grid md:items-center ${GAP} ${COLS_MD}`}
+          className={`hidden rounded-md border-b border-line bg-canvas py-1.5 text-[12px] font-bold text-ink md:grid md:items-center ${GAP} ${COLS_MD}`}
         >
-          <span>나라</span>
-          <span>문서</span>
-          <span>관련 품목</span>
-          <span>발행일</span>
-          <span>처음 본 날</span>
+          <span>
+            <HeaderMenu
+              label="나라"
+              multi
+              current={view.countries.length ? view.countries.map((c) => OVERSEAS_COUNTRIES[c]).join(", ") : null}
+              options={countryOptions(view, data)}
+            />
+          </span>
+          <span>
+            <HeaderMenu
+              label="문서"
+              current={view.docKind ? (data.kindCounts.find((k) => k.kind === view.docKind)?.label ?? view.docKind) : null}
+              options={[
+                { label: "전체", href: viewHref(view, { docKind: null }), selected: !view.docKind },
+                ...data.kindCounts.map((k) => ({
+                  label: `${k.label} · ${k.count}`,
+                  href: viewHref(view, { docKind: k.kind }),
+                  selected: view.docKind === k.kind,
+                })),
+              ]}
+            />
+          </span>
+          <span>
+            <HeaderMenu
+              label="관련 품목"
+              multi
+              current={view.itemList.length ? view.itemList.map((n) => `${n}. ${nameOf.get(n) ?? ""}`).join(", ") : null}
+              options={itemOptions(view, data, items)}
+            />
+          </span>
+          <span>
+            <HeaderMenu
+              label="발행일"
+              current={view.overseasSort === "pub" ? "최신순" : view.overseasSort === "pub_old" ? "오래된순" : null}
+              options={[
+                { label: "최신순", href: viewHref(view, { overseasSort: "pub" }), selected: view.overseasSort === "pub" },
+                { label: "오래된순", href: viewHref(view, { overseasSort: "pub_old" }), selected: view.overseasSort === "pub_old" },
+              ]}
+              align="right"
+            />
+          </span>
+          <span>
+            <HeaderMenu
+              label="처음 본 날"
+              current={view.overseasSort === "seen_old" ? "오래된순" : null}
+              options={[
+                { label: "최신순(기본)", href: viewHref(view, { overseasSort: "seen" }), selected: view.overseasSort === "seen" },
+                { label: "오래된순", href: viewHref(view, { overseasSort: "seen_old" }), selected: view.overseasSort === "seen_old" },
+              ]}
+              align="right"
+            />
+          </span>
         </div>
 
         {rows.length === 0 ? (
-          <p className="py-10 text-center text-[14px] text-muted">{emptyText(view)}</p>
+          filtered(view) ? (
+            <div className="py-10 text-center text-[14px] text-ink">
+              <p>조건에 맞는 문서가 없습니다.</p>
+              <Link
+                href={viewHref(view, { countries: [], docKind: null, itemList: [] })}
+                className="mt-2 inline-block rounded-md border border-brand-navy px-3 py-1 text-[13px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+              >
+                조건 지우기
+              </Link>
+            </div>
+          ) : (
+            <p className="py-10 text-center text-[14px] text-muted">{emptyText(view)}</p>
+          )
         ) : (
           <ul>
             {rows.map((r, i) => (
@@ -126,7 +189,7 @@ export function OverseasTab({
                     )}
                   </div>
                   <div className="mt-0.5 text-[12px] break-words text-muted">
-                    {[r.siteKo, r.issuer, r.docType].filter(Boolean).join(" · ")}
+                    {[r.siteKo, r.issuer, r.docNumber, r.kindLabel].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 <div className="min-w-0">
@@ -180,11 +243,15 @@ export function OverseasTab({
   );
 }
 
+/**
+ * 위쪽 나라 버튼. 머리줄 "나라 ▾"와 같은 주소 값(?country=)을 쓴다. 버튼은 그 나라 하나만 고르고("전체"는 풀기),
+ * 여러 나라는 머리줄 메뉴에서 고른다. 고른 나라는 모두 눌린 모양.
+ */
 function CountryLink({ view, country, label, count }: { view: ViewState; country: OverseasCountry | null; label: string; count: number }) {
-  const active = view.country === country;
+  const active = country === null ? view.countries.length === 0 : view.countries.includes(country);
   return (
     <Link
-      href={viewHref(view, { country })}
+      href={viewHref(view, { countries: country === null ? [] : [country] })}
       aria-current={active ? "true" : undefined}
       className={`rounded-md border px-2.5 py-1 text-[13px] font-semibold ${
         active ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:text-ink"
@@ -193,6 +260,42 @@ function CountryLink({ view, country, label, count }: { view: ViewState; country
       {label} <span className="tabular-nums">{count}</span>
     </Link>
   );
+}
+
+/** 머리줄 조건(나라·문서 종류·관련 품목)이 하나라도 걸려 있는지. 0건일 때 "조건에 맞는 문서가 없습니다" + [조건 지우기] */
+function filtered(view: ViewState): boolean {
+  return view.countries.length > 0 || view.docKind !== null || view.itemList.length > 0;
+}
+
+
+/** "나라 ▾" 메뉴: 전체 + 나라마다(건수, 0건은 고른 것만) 넣고 빼기 */
+function countryOptions(view: ViewState, data: OverseasPage): MenuOption[] {
+  const toggle = (c: OverseasCountry) => (view.countries.includes(c) ? view.countries.filter((x) => x !== c) : [...view.countries, c]);
+  return [
+    { label: "전체", href: viewHref(view, { countries: [] }), selected: view.countries.length === 0 },
+    ...(Object.keys(OVERSEAS_COUNTRIES) as OverseasCountry[])
+      .filter((c) => (data.countryCounts[c] ?? 0) > 0 || view.countries.includes(c))
+      .map((c) => ({
+        label: `${OVERSEAS_COUNTRIES[c]} · ${data.countryCounts[c] ?? 0}`,
+        href: viewHref(view, { countries: toggle(c) }),
+        selected: view.countries.includes(c),
+      })),
+  ];
+}
+
+/** "관련 품목 ▾" 메뉴: 전체 + 품목마다(번호 순, 건수, 0건은 고른 것만) 넣고 빼기. 위쪽 품목 선택(?item=)과 같은 값 */
+function itemOptions(view: ViewState, data: OverseasPage, items: { no: number; nameKo: string }[]): MenuOption[] {
+  const toggle = (n: number) => (view.itemList.includes(n) ? view.itemList.filter((x) => x !== n) : [...view.itemList, n].sort((a, b) => a - b));
+  return [
+    { label: "전체", href: viewHref(view, { itemList: [] }), selected: view.itemList.length === 0 },
+    ...items
+      .filter((it) => (data.itemCounts[it.no] ?? 0) > 0 || view.itemList.includes(it.no))
+      .map((it) => ({
+        label: `${it.no}. ${it.nameKo} · ${data.itemCounts[it.no] ?? 0}`,
+        href: viewHref(view, { itemList: toggle(it.no) }),
+        selected: view.itemList.includes(it.no),
+      })),
+  ];
 }
 
 /** 좁은 화면에서만 칸 이름을 앞에 작게 */
