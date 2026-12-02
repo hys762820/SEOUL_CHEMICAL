@@ -2,15 +2,18 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
  * 외부 서비스를 부른 횟수를 적고, 하루 한도를 넘기 전에 멈춘다.
- * - 조달청 API는 하루 1,000회까지다. 지금 수집, 과거 자료 받기, 전체 순위 받기, 계약 찾기를 모두 합쳐 센다.
+ * - 조달청 API는 운영 계정 기준으로 상세기능마다 하루 100,000회까지다. 앱은 그보다 훨씬 낮은 상한을 따로 둔다. 지금 수집, 과거 자료 받기, 전체 순위 받기, 계약 찾기를 모두 합쳐 센다.
  * - 참가자격 요약은 누를 때마다 돈이 들어 하루 횟수를 정해 둔다.
  * 하루는 서울 날짜 기준이다.
  */
 
 export type UsageService = "g2b" | "claude";
 
-/** 조달청 하루 한도 1,000회에서 여유를 둔 값. 이 수에 닿으면 어떤 기능도 더 부르지 않는다. */
-export const G2B_DAILY_LIMIT = 900;
+/**
+ * 앱이 하루에 조달청 API를 부르는 횟수의 상한. 모든 기능을 합쳐 센다. 이 수에 닿으면 어떤 기능도 더 부르지 않는다.
+ * 조달청 한도(상세기능마다 하루 100,000회)보다 낮게 둬, 코드가 잘못돼 호출이 몰려도 한도에 닿지 않게 한다.
+ */
+export const G2B_DAILY_LIMIT = 30_000;
 
 /** 하루 요약 횟수. BID_SUMMARY_DAILY_LIMIT 으로 바꿀 수 있다. */
 export function summaryDailyLimit(): number {
@@ -43,7 +46,7 @@ export async function recordUsage(service: UsageService, purpose: string, calls:
 export async function assertG2bRoom(need: number): Promise<void> {
   const used = await usedToday("g2b");
   if (used + need > G2B_DAILY_LIMIT) {
-    throw new Error(`오늘 조달청 API를 ${used.toLocaleString("ko-KR")}회 불러 하루 상한(${G2B_DAILY_LIMIT}회)에 가깝습니다. 내일 다시 해 주세요.`);
+    throw new Error(`오늘 조달청 API를 ${used.toLocaleString("ko-KR")}회 불러 하루 상한(${G2B_DAILY_LIMIT.toLocaleString("ko-KR")}회)에 가깝습니다. 내일 다시 해 주세요.`);
   }
 }
 

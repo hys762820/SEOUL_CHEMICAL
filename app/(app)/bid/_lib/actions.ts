@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getG2bClient, getG2bMode } from "../_adapters/g2b";
-import { assertG2bRoom, recordUsage } from "./usage";
+import { assertG2bRoom, G2B_DAILY_LIMIT, recordUsage } from "./usage";
 import { fetchNoticeContracts, runBackfillChunk, saveContracts, type BackfillResult } from "./backfill";
 import { contractBase } from "./trend";
 import { collectBids, saveOpening } from "./collect";
@@ -53,7 +53,7 @@ export async function setReviewAction(_previous: ActionState, formData: FormData
 /** 과거 자료를 한 묶음 받는다. 화면이 되풀이해 부른다. */
 export async function backfillChunkAction(dailyCap: number, withContracts: boolean): Promise<BackfillResult> {
   await requireAllowedUser();
-  const cap = Math.min(900, Math.max(0, Math.floor(Number(dailyCap) || 0)));
+  const cap = Math.min(G2B_DAILY_LIMIT, Math.max(0, Math.floor(Number(dailyCap) || 0)));
   if (cap < 10) return { ok: false, stop: true, message: "오늘 상한은 10회 이상이어야 합니다.", state: null };
   return runBackfillChunk({ dailyCap: cap, withContracts: withContracts === true });
 }

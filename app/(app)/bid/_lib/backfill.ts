@@ -15,7 +15,7 @@ export const BACKFILL_SOURCE = "g2b-bids-backfill";
 /** 거슬러 올라갈 주 수(5년) */
 export const BACKFILL_WEEKS = 260;
 /** 하루 호출 상한의 기본값 */
-export const DEFAULT_DAILY_CAP = 800;
+export const DEFAULT_DAILY_CAP = 10_000;
 /** 한 번 실행에 쓰는 호출 수. 화면이 이 단위로 되풀이해 부른다. */
 const CALLS_PER_CHUNK = 10;
 

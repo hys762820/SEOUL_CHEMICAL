@@ -8,7 +8,7 @@ import type { BackfillState } from "../_lib/backfill";
  * 과거 자료 받기. 누르면 호출 10회 단위로 되풀이해 받고, 오늘 상한에 닿거나 '멈춤'을 누르면 선다.
  * 이 창을 닫으면 멈추고, 다음에 누르면 멈춘 곳부터 이어서 받는다.
  */
-export function BackfillPanel({ initial, defaultCap }: { initial: BackfillState; defaultCap: number }) {
+export function BackfillPanel({ initial, defaultCap, maxCap }: { initial: BackfillState; defaultCap: number; maxCap: number }) {
   const [state, setState] = useState(initial);
   const [cap, setCap] = useState(defaultCap);
   const [withContracts, setWithContracts] = useState(false);
@@ -48,7 +48,7 @@ export function BackfillPanel({ initial, defaultCap }: { initial: BackfillState;
         </span>
         <span>{state.reachedWeek ? `${state.reachedWeek} 주까지 받음` : "아직 받은 주가 없음"}</span>
         <span>
-          오늘 호출 <b className="text-ink">{state.callsToday}</b>회
+          오늘 호출 <b className="text-ink">{state.callsToday.toLocaleString()}</b>회
         </span>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-line-soft">
@@ -60,12 +60,12 @@ export function BackfillPanel({ initial, defaultCap }: { initial: BackfillState;
           <input
             type="number"
             min={10}
-            max={900}
+            max={maxCap}
             step={10}
             value={cap}
             disabled={running}
             onChange={(event) => setCap(Number(event.target.value) || 0)}
-            className="h-8 w-20 rounded-md border border-line bg-white px-2 text-[13px] text-ink"
+            className="h-8 w-24 rounded-md border border-line bg-white px-2 text-[13px] text-ink"
           />
         </label>
         <label className="flex items-center gap-1.5">

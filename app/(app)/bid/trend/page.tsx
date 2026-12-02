@@ -10,6 +10,7 @@ import { formatDate, formatNumber, formatWon } from "../_lib/format";
 import { currentSource, listItems } from "../_lib/queries";
 import { PERIODS, periodSince, pickPoints, priceStats } from "../_lib/estimate";
 import { loadTrend, monthlyMedians } from "../_lib/trend";
+import { G2B_DAILY_LIMIT } from "../_lib/usage";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -142,7 +143,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <p className="mb-3 text-[12.5px] text-muted">
             최근 주부터 거꾸로 5년 치의 공고와 낙찰을 받습니다. 조달청 API는 하루 호출 한도가 있어 오늘 상한을 정해 나눠 받습니다. 전체 순위는 개찰 결과 화면에서 공고를 열 때 따로 받습니다.
           </p>
-          <BackfillPanel initial={backfill} defaultCap={DEFAULT_DAILY_CAP} />
+          <BackfillPanel initial={backfill} defaultCap={DEFAULT_DAILY_CAP} maxCap={G2B_DAILY_LIMIT} />
         </Panel>
       )}
     </>
