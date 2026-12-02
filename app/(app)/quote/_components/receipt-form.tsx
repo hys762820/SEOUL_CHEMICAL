@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
-import { Panel } from "@/app/(app)/page-frame";
+import { PageHead, Panel } from "@/app/(app)/page-frame";
 import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
@@ -301,12 +301,9 @@ export function ReceiptForm({ today }: { today: string }) {
 
   /** 저장한 접수를 알리는 팝업 */
   const [savedOpen, setSavedOpen] = useState(false);
-  /** 저장한 뒤 곧바로 견적서를 열지 */
-  const openEstimate = useRef(false);
 
-  function save(allowDuplicate = false, thenEstimate = false) {
+  function save(allowDuplicate = false) {
     if (saving || loading) return;
-    openEstimate.current = thenEstimate;
     startSaving(async () => {
       let saved: SaveResult;
       try {
@@ -322,10 +319,6 @@ export function ReceiptForm({ today }: { today: string }) {
       if (saved.status === "saved") {
         if (draftId.current) removeDraft(draftId.current);
         reset();
-        if (openEstimate.current) {
-          router.push(`/quote/history/detail?id=${saved.receiptId}`);
-          return;
-        }
         setSavedOpen(true);
       }
       const found = saved.status === "invalid" ? saved.errors : {};
@@ -410,10 +403,15 @@ export function ReceiptForm({ today }: { today: string }) {
 
   return (
     <div className="@container">
-    <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,1fr)_360px]">
-      {/* 상자 없이 버튼만 둔다. 작성 완료는 마지막 4단계 아래에 있다(Ctrl+Enter 로도 저장). */}
+    {/*
+      접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 사이드바 200px - 여백 64px - 미리보기 최소 360px - 간격 16px).
+      사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
+    */}
+    <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,min(calc(100vw_-_640px),1020px))_minmax(340px,1fr)]">
+      {/* 제목 줄. 이력관리와 같은 간격이다. 작성 완료는 마지막 4단계 아래에 있다(Ctrl+Enter 로도 저장). */}
       <div className="mb-3 @min-[900px]:col-span-2">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
+          <PageHead title="접수" />
           {/* 자리가 좁아 견적서가 아래에 있을 때만 보인다. */}
           <button
             type="button"
@@ -422,10 +420,7 @@ export function ReceiptForm({ today }: { today: string }) {
           >
             견적서 미리보기 ↓
           </button>
-          <p className="ml-auto text-[13px] text-muted">
-            합계 <strong className="text-[17px] text-brand-navy tabular-nums">{totals.total.toLocaleString("ko-KR")}원</strong>
-          </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="ml-auto flex flex-wrap gap-2">
             <button
               type="button"
               className={buttonClass}
@@ -527,10 +522,6 @@ export function ReceiptForm({ today }: { today: string }) {
           }}
         >
           <Panel>
-            <p className="mb-3 text-[12.5px] text-faint">
-              <span className="font-bold text-red-600">*</span> 표시한 <strong className="text-[#0b6f9f]">파란 칸</strong>은 필수 입력입니다.
-              {!selected && " 신규 거래처는 전화번호가 하나 이상 필요합니다."}
-            </p>
             <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-2 gap-1 rounded-xl bg-[#f1f3f7] p-1 min-[720px]:grid-cols-4">
               {STEPS.map((name, index) => {
                 const hasError = Object.keys(errors).some((key) => stepOfError(key) === index);
@@ -576,8 +567,8 @@ export function ReceiptForm({ today }: { today: string }) {
                 )}
               </p>
               {sourceUrl && (
-                <a href={sourceUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block text-[12.5px] font-bold text-brand-sky underline">
-                  고른 AI 후보의 출처 확인하기
+                <a href={sourceUrl} target="_blank" rel="noreferrer" className={`${secondaryButtonClass} mt-1`}>
+                  고른 AI 후보의 출처 확인 <span aria-hidden>↗</span>
                 </a>
               )}
               {selected && !loading && <LoadedNote fields={selected.fields} />}
@@ -787,15 +778,10 @@ export function ReceiptForm({ today }: { today: string }) {
                   다음 →
                 </button>
               ) : (
-                // 마지막 단계에서는 다음 대신 저장 버튼을 둔다.
-                <span className="flex flex-wrap justify-end gap-2">
-                  <button type="button" className={secondaryButtonClass} disabled={saving || loading} onClick={() => save(false, true)}>
-                    저장하고 견적서 열기
-                  </button>
-                  <button type="button" className={primaryButtonClass} disabled={saving || loading} onClick={() => save()}>
-                    {saving ? "저장 중" : "작성 완료"}
-                  </button>
-                </span>
+                // 마지막 단계에서는 다음 대신 저장 버튼을 둔다. 저장하면 '견적서 보기' 창이 뜬다.
+                <button type="button" className={primaryButtonClass} disabled={saving || loading} onClick={() => save()}>
+                  {saving ? "저장 중" : "작성 완료"}
+                </button>
               )}
             </div>
           </Panel>
@@ -803,7 +789,8 @@ export function ReceiptForm({ today }: { today: string }) {
       </div>
 
       {/* 접수를 받는 동안 견적서를 옆에서 본다. 자리가 좁으면 입력 칸 아래에 온다. */}
-      <aside id="quote-preview" className="min-w-0 scroll-mt-36 @min-[900px]:sticky @min-[900px]:top-20">
+      {/* 넓으면 입력 상자와 같은 높이가 된다. 미리보기 내용이 줄 높이를 늘리지 않게 안쪽 상자를 띄운다. */}
+      <aside id="quote-preview" className="relative min-w-0 scroll-mt-20 @min-[900px]:self-stretch">
         <EstimatePreview estimate={estimate} onVatMode={setVatMode} />
       </aside>
 

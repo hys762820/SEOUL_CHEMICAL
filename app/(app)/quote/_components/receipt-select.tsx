@@ -103,7 +103,7 @@ export function DeleteSelected() {
   );
 }
 
-/** '선택' 버튼. 누르면 체크 칸이 펼쳐지고, 다시 누르면 고른 것을 풀고 접는다. */
+/** '선택' 버튼. 누르면 체크 칸이 펼쳐지고, '선택 취소'를 누르면 고른 것을 풀고 접는다. */
 export function SelectToggle() {
   const [selecting, setSelecting] = useState(false);
   return (
@@ -122,7 +122,7 @@ export function SelectToggle() {
         setSelecting(!selecting);
       }}
     >
-      {selecting ? "선택 끝" : "선택"}
+      {selecting ? "선택 취소" : "선택"}
     </button>
   );
 }
@@ -178,7 +178,6 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
         >
           <button type="button" className={`${option} cursor-pointer`} onClick={() => download(query)}>
             <strong>검색 결과 전체 ({found.toLocaleString("ko-KR")}건)</strong>
-            <span className="text-[11.5px] text-faint">지금 걸린 검색어·필터의 결과</span>
           </button>
           <button
             type="button"
@@ -187,11 +186,9 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
             onClick={() => download(new URLSearchParams({ ids: picked().map(([id]) => id).join(",") }).toString())}
           >
             <strong>고른 이력만 ({count}건)</strong>
-            <span className="text-[11.5px] text-faint">{count ? "이 페이지에서 고른 접수" : "먼저 '선택'을 누르고 목록에서 고르세요"}</span>
           </button>
           <div className="mt-1 border-t border-line-soft px-3 pt-2">
             <strong>기간 지정</strong>
-            <span className="block text-[11.5px] text-faint">접수일이 이 기간에 드는 접수 전체(샘플 제외)</span>
             <div className="mt-2 flex items-center gap-1.5">
               <input type="date" aria-label="내보낼 기간 시작" className={date} value={from} onChange={(e) => setFrom(e.target.value)} />~
               <input type="date" aria-label="내보낼 기간 끝" className={date} value={to} onChange={(e) => setTo(e.target.value)} />

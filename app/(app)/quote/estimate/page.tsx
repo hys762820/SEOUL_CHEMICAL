@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { EstimateEditor } from "../_components/estimate-editor";
-import { buttonClass } from "../_components/fields";
+import { buttonClass, secondaryButtonClass } from "../_components/fields";
 import { SavedProgress } from "../_components/progress-panel";
 import { buildEstimate } from "../_lib/estimate";
 import { specLabel, type ReceiptRecord } from "../_lib/history";
@@ -42,8 +42,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   const back = (
     <p className="mb-3">
-      <Link href={ids.length ? `/quote/history/detail?id=${ids[0]}` : "/quote/history"} className="text-[12.5px] font-bold text-brand-sky">
-        ← 접수 내역으로
+      <Link href={ids.length ? `/quote/history/detail?id=${ids[0]}` : "/quote/history"} className={secondaryButtonClass}>
+        <span aria-hidden>←</span> 접수 내역
       </Link>
     </p>
   );
@@ -81,7 +81,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         </ul>
         {others.length > 1 && (
           <details className="mt-2 border-t border-line-soft pt-2">
-            <summary className="cursor-pointer text-[12.5px] font-bold text-brand-sky">
+            <summary className={`${secondaryButtonClass} list-none [&::-webkit-details-marker]:hidden`}>
               같은 거래처의 접수 {others.length}건 중에서 함께 담을 접수 고르기
             </summary>
             <form key={key} action="/quote/estimate" className="mt-2">

@@ -13,7 +13,7 @@ import { saveReceiptEditsAction } from "../_lib/history-actions";
 import { EMPTY_ITEM, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
 import type { EstimateEdit } from "./estimate-output";
-import { buttonClass, primaryButtonClass } from "./fields";
+import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
 import { SavedProgress } from "./progress-panel";
 import { TempBadge } from "./temp-badge";
 
@@ -148,8 +148,8 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-[17px] font-extrabold">견적서</h2>
-        <Link href={`/quote/estimate?ids=${record.id}`} className="text-[12.5px] font-bold text-brand-sky">
-          같은 거래처의 다른 접수와 묶어 만들기 →
+        <Link href={`/quote/estimate?ids=${record.id}`} className={secondaryButtonClass}>
+          같은 거래처의 다른 접수와 묶어 만들기 <span aria-hidden>→</span>
         </Link>
       </div>
       <EstimateWorkspace

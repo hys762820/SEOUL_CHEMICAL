@@ -116,9 +116,6 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
         <PageHead title="이력관리" note={`검색 결과 ${found.length.toLocaleString("ko-KR")}건 · 줄을 누르면 접수 내역과 견적서`} />
         <div className="ml-auto flex flex-wrap gap-2">
-          <SelectToggle />
-          {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
-          <DeleteSelected key={`${query}&${page}`} />
           <Link href="/quote/import" className={secondaryButtonClass}>
             가져오기
           </Link>
@@ -205,8 +202,14 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         </div>
         {rows.length === 0 && <p className="py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-muted">
-          <span>
-            <TempBadge /> 회사 요청으로 넣은 임의의 단가
+          {/* 목록 바로 아래에서 이력을 골라 지운다. '선택'을 누르면 줄 앞에 체크 칸이 생긴다. */}
+          <span className="flex flex-wrap items-center gap-2">
+            <SelectToggle />
+            {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
+            <DeleteSelected key={`${query}&${page}`} />
+            <span className="ml-2">
+              <TempBadge /> 회사 요청으로 넣은 임의의 단가
+            </span>
           </span>
           <Pager page={page} pages={pages} size={size} href={listHref} />
         </div>

@@ -188,18 +188,17 @@ export function SaveMenu({
     };
   }, [open]);
 
-  const item = (label: string, note: string, run: () => void) => (
+  const item = (label: string, run: () => void) => (
     <button
       type="button"
       role="menuitem"
-      className="flex h-12 w-full cursor-pointer flex-col items-start justify-center rounded-md px-3 text-left hover:bg-brand-sky-pale focus-visible:outline-2 focus-visible:outline-brand-sky"
+      className="flex h-10 w-full cursor-pointer items-center rounded-md px-3 text-left text-[13.5px] font-bold text-ink hover:bg-brand-sky-pale focus-visible:outline-2 focus-visible:outline-brand-sky"
       onClick={() => {
         setOpen(false);
         run();
       }}
     >
-      <span className="text-[13.5px] font-bold text-ink">{label}</span>
-      <span className="text-[11.5px] text-faint">{note}</span>
+      {label}
     </button>
   );
 
@@ -209,10 +208,10 @@ export function SaveMenu({
         {busy ? "만드는 중" : "저장"} <span aria-hidden>▾</span>
       </button>
       {open && (
-        <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-56 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
-          {item("PDF 파일 (.pdf)", "바로 내려받습니다", onPdf)}
-          {item("엑셀 파일 (.xlsx)", "엑셀·구글 시트에서 열 수 있습니다", onExcel)}
-          {item("인쇄", "프린터로 보내거나 인쇄 창에서 PDF로 저장", onPrint)}
+        <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-44 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
+          {item("PDF 파일 (.pdf)", onPdf)}
+          {item("엑셀 파일 (.xlsx)", onExcel)}
+          {item("인쇄", onPrint)}
         </div>
       )}
     </div>

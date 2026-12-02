@@ -96,8 +96,8 @@ export function ImportForm() {
               {state.duplicateRows.length > 0 && <li>견적번호가 겹쳐 &lsquo;(중복)&rsquo;을 붙인 줄: {rows(state.duplicateRows)}</li>}
             </ul>
             {state.status === "done" && (
-              <Link href="/quote/history" className="mt-3 inline-block font-bold text-brand-sky">
-                이력관리 보기 →
+              <Link href="/quote/history" className={`${secondaryButtonClass} mt-3`}>
+                이력관리 보기 <span aria-hidden>→</span>
               </Link>
             )}
           </Panel>

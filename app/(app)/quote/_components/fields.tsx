@@ -2,8 +2,9 @@
 
 // 접수 화면의 입력 칸 모양
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { formatPhone, parseDateInput, phoneDigits } from "../_lib/format";
+import { Combo } from "./combo";
 
 /** 채워 넣는 블록 모양의 칸 */
 const blockClass =
@@ -162,36 +163,45 @@ export function DateField({
   return (
     <div className="min-w-0">
       <Field label={label} required={required} error={error}>
-        <input
-          className={inputClass}
-          value={value}
-          placeholder="2026-11-26"
-          inputMode="numeric"
-          aria-invalid={Boolean(error)}
-          onChange={(e) => onChange(e.target.value)}
-          // 칸을 벗어나면 YYYY-MM-DD 로 맞춘다. 날짜가 아니면 그대로 두고 저장할 때 알린다.
-          onBlur={() => onChange(parseDateInput(value) ?? value)}
-        />
+        {/* 직접 적거나, 칸 오른쪽의 달력 버튼으로 고른다. */}
+        <span className="relative block">
+          <input
+            className={`${inputClass} pr-12`}
+            value={value}
+            placeholder="2026-11-26"
+            inputMode="numeric"
+            aria-invalid={Boolean(error)}
+            onChange={(e) => onChange(e.target.value)}
+            // 칸을 벗어나면 YYYY-MM-DD 로 맞춘다. 날짜가 아니면 그대로 두고 저장할 때 알린다.
+            onBlur={() => onChange(parseDateInput(value) ?? value)}
+          />
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`${label} 달력에서 고르기`}
+            title="달력에서 고르기"
+            className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-white hover:text-brand-navy"
+            onClick={(e) => {
+              e.preventDefault();
+              picker.current?.showPicker();
+            }}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <rect x="3" y="4.5" width="14" height="12.5" rx="2" />
+              <path d="M3 8.5h14M7 2.5v4M13 2.5v4" strokeLinecap="round" />
+            </svg>
+          </button>
+          <input
+            ref={picker}
+            type="date"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="pointer-events-none absolute right-0 bottom-0 size-0 opacity-0"
+            value={parseDateInput(value) ?? ""}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </span>
       </Field>
-      <div className="relative">
-        <button
-          type="button"
-          tabIndex={-1}
-          className="mt-1 cursor-pointer text-[12px] font-semibold text-brand-sky"
-          onClick={() => picker.current?.showPicker()}
-        >
-          달력에서 고르기
-        </button>
-        <input
-          ref={picker}
-          type="date"
-          tabIndex={-1}
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-0 size-0 opacity-0"
-          value={parseDateInput(value) ?? ""}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      </div>
     </div>
   );
 }
@@ -208,58 +218,55 @@ function writeFloor(kind: string, count: string, more: boolean): string {
   return count ? `${kind} ${count}곳${more ? " 이상" : ""}` : kind;
 }
 
-/** 지상/지하를 먼저 고르고, 몇 곳인지 고르거나 적는다. 저장 값은 원본 파일과 같은 "지상 2곳" 모양이다. */
+/** 하차 지점 수 목록. 직접 적어도 된다(숫자만 읽는다). */
+const POINT_OPTIONS = ["1곳", "2곳", "3곳", "4곳", "5곳 이상"];
+
+/** 마지막에 적은 숫자. '3곳'을 고른 뒤 7을 이어 치면 7로 읽는다. */
+const lastNumber = (text: string) => /(\d+)\D*$/.exec(text)?.[1] ?? "";
+
+const pointText = (count: string, more: boolean) => (count ? `${count}곳${more ? " 이상" : ""}` : "");
+
+/**
+ * 지상/지하를 고르고, 하차 지점 수를 목록에서 고르거나 직접 적는다.
+ * 저장 값은 원본 파일과 같은 "지상 2곳", "지상 5곳 이상", "지하" 모양이다.
+ */
 export function FloorField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const floor = readFloor(value);
   // 원본 파일에서 읽지 못한 글은 그대로 보여 주고, 새로 고르면 바뀐다.
   const unknown = value.trim() !== "" && !floor.kind;
-  const quick = ["1", "2", "3", "4"];
-  const countButton = (count: string, more: boolean, label: string) => {
-    const pressed = floor.count === count && floor.more === more;
-    return (
-      <button
-        key={label}
-        type="button"
-        aria-pressed={pressed}
-        className={`h-9 min-w-11 cursor-pointer rounded-lg border px-2.5 text-[13px] font-bold focus-visible:outline-3 focus-visible:outline-brand-sky ${
-          pressed ? "border-brand-navy bg-brand-navy text-white" : "border-transparent bg-[#f1f3f7] text-ink hover:bg-brand-sky-pale"
-        }`}
-        onClick={() => onChange(writeFloor(floor.kind, pressed ? "" : count, pressed ? false : more))}
-      >
-        {label}
-      </button>
-    );
-  };
+  // 적는 동안의 글은 따로 두어 '1곳'처럼 바뀌며 커서가 튀지 않게 한다. 바깥 값이 바뀌면 맞춘다.
+  const [text, setText] = useState(pointText(floor.count, floor.more));
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    const next = readFloor(value);
+    if (next.count !== lastNumber(text) || next.more !== /이상/.test(text)) setText(pointText(next.count, next.more));
+  }
 
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1 text-[12.5px] font-semibold text-muted">지상/지하</legend>
-      <div className="grid grid-cols-2 gap-2">
+      <legend className="mb-1 text-[12.5px] font-semibold text-muted">지상/지하 · 하차 지점 수</legend>
+      <div className="grid grid-cols-2 gap-2 min-[560px]:grid-cols-[1fr_1fr_minmax(0,1.3fr)]">
         {(["지상", "지하"] as const).map((kind) => (
           <Toggle key={kind} pressed={floor.kind === kind} onClick={() => onChange(floor.kind === kind ? "" : writeFloor(kind, floor.count, floor.more))}>
             {kind}
           </Toggle>
         ))}
+        <div className="col-span-2 min-[560px]:col-span-1">
+          <Combo
+            label="하차 지점 수"
+            placeholder={floor.kind ? "하차 지점 수" : "지상·지하를 먼저 고르세요"}
+            value={text}
+            options={POINT_OPTIONS}
+            onChange={(next) => {
+              setText(next);
+              const count = lastNumber(next).slice(0, 3);
+              onChange(writeFloor(floor.kind || "지상", count, /이상/.test(next)));
+            }}
+          />
+        </div>
       </div>
       {unknown && <p className="mt-1 text-[12px] text-[#7a5200]">원본 값: {value}</p>}
-      {floor.kind && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-line-soft px-3 py-2">
-          <span className="text-[12.5px] font-semibold text-muted">{floor.kind} 몇 곳</span>
-          {quick.map((count) => countButton(count, false, `${count}곳`))}
-          {countButton("5", true, "5곳 이상")}
-          <label className="flex items-center gap-1 text-[12.5px] text-muted">
-            직접
-            <input
-              inputMode="numeric"
-              aria-label={`${floor.kind} 곳 수 직접 입력`}
-              className="h-9 w-16 rounded-lg border border-transparent bg-[#f1f3f7] px-2 text-right text-ink focus-visible:border-brand-sky focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-brand-sky"
-              value={floor.count}
-              onChange={(e) => onChange(writeFloor(floor.kind, e.target.value.replace(/\D/g, "").slice(0, 3), false))}
-            />
-            곳
-          </label>
-        </div>
-      )}
     </fieldset>
   );
 }
