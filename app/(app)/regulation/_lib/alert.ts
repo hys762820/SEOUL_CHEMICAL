@@ -1,0 +1,220 @@
+// 규제 변경 알림 메일 만들기.
+// 이번 실행에서 새로 생긴 바뀐 내역(regulation_changes 줄)으로 메일 하나를 만든다. 바뀐 게 없으면 null.
+// 메일에는 바뀐 내역과 오래 불러오지 못한 출처(출처·품목 이름·처음 실패한 날)만 넣는다. 요청 주소, 키, DB 주소, 오류 원문은 넣지 않는다.
+// 조회 실패는 매일 확인에서 FAILURE_STREAK_ALERT(3)번 이상 이어진 것만 넣는다(failure-streak.ts). 하루 이틀 실패는 넣지 않는다.
+
+import type { EmailMessage } from "../_adapters/email";
+import { lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
+import type { Applies } from "./applicability";
+import { CHANGE_WORD, LAW_CHANGE_WORD, SOURCE_INFO, parseLawVersionText, relatedItemsText } from "./change-words";
+import type { LawItems } from "./change-words";
+import { LAW_WATCH } from "./law-watch";
+import { STREAK_HINT, streakSentence } from "./failure-streak";
+import { diffLines, isLong, shorten } from "./line-diff";
+import type { Change, ChangeSource } from "./regulation-check";
+
+/** 과거 이력 줄의 field 앞 표시(customs-history.ts·screen-data.ts 와 같다) */
+const PAST_PREFIX = "[과거 이력] ";
+
+/** 본문에서 묶는 순서(화면 정렬도 같다). 공통 적용은 확인 필요 다음. */
+export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "공통 적용", "용도에 따라", "해당 없음(다른 물질)"];
+
+/** 매일 확인에서 FAILURE_STREAK_ALERT번 이상 이어진 조회 실패(화면 팝업과 같은 것) */
+export type AlertFailure = { label: string; itemLabel: string; days: number; firstDay: string };
+
+/** 메일에 쓰는 출처 이름(change-words.ts 한 곳에서). 코드 안 이름 A·B·C는 메일에 쓰지 않는다. */
+const SOURCE_LABEL: Record<ChangeSource, string> = {
+  customs: SOURCE_INFO.customs.short,
+  A: SOURCE_INFO.A.label,
+  B: SOURCE_INFO.B.label,
+  C: SOURCE_INFO.C.label,
+  law: SOURCE_INFO.law.short,
+};
+
+/** REGULATION_ALERT_TO(쉼표로 여러 명)를 받는 사람 목록으로. 없으면 빈 목록. */
+export function getAlertRecipients(): string[] {
+  return (process.env.REGULATION_ALERT_TO ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** 서울 날짜 YYYY-MM-DD */
+export function seoulDate(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+export function buildRegulationAlert(opts: {
+  changes: Change[];
+  failures: AlertFailure[];
+  date: string; // YYYY-MM-DD
+  to: string[];
+  notices?: string[]; // 맨 아래에 붙일 안내 (HS 코드 확인 필요, 새 HS부호 파일 등)
+  lawItems?: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts). 있으면 법령 줄 아래 "관련 품목: …" 한 줄
+}): EmailMessage | null {
+  const { changes, failures, date, to } = opts;
+  const related = (c: Change) => (opts.lawItems ? relatedItemsText(opts.lawItems.get(c.name_ko ?? "")) : null);
+  const notices = opts.notices ?? [];
+  if (changes.length === 0) return null;
+
+  const count = (a: Applies) => changes.filter((c) => c.applies === a).length;
+  const needCheck = count("확인 필요");
+  const referenceOnly = changes.every((c) => c.applies === "해당 없음(다른 물질)");
+  const subject =
+    `[규제 알림] ${date} 변경 ${changes.length}건` +
+    (needCheck > 0 ? ` (확인 필요 ${needCheck})` : "") +
+    (referenceOnly ? " (참고)" : "");
+
+  // 법령 개정은 품목이 아니라 따로 "■ 바뀐 법령" 묶음으로 보여 준다. 그 안은 해당 여부 묶음(■ 공통 적용 등) 순서.
+  const lawChanges = changes.filter((c) => c.source === "law");
+  const lawGroups = APPLIES_ORDER.map((a) => ({ applies: a, list: lawChanges.filter((c) => c.applies === a) })).filter(
+    (g) => g.list.length > 0,
+  );
+  const itemChanges = changes.filter((c) => c.source !== "law");
+  const groups = APPLIES_ORDER.map((a) => ({ applies: a, list: itemChanges.filter((c) => c.applies === a) })).filter(
+    (g) => g.list.length > 0,
+  );
+  const failureLines = failures.map((f) => `${streakSentence(f.label, f.itemLabel, f.days)} (처음 실패 ${f.firstDay})`);
+
+  // ---- 글자 본문 ----
+  const text: string[] = [];
+  text.push(`규제 변경 알림 (${date})`);
+  text.push(
+    `변경 ${changes.length}건: ${APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / ")}` +
+      (lawChanges.length ? ` (그중 법령 ${lawChanges.length}건)` : ""),
+  );
+  if (referenceOnly) text.push("우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.");
+  for (const g of groups) {
+    text.push("");
+    text.push(`■ ${g.applies} (${g.list.length}건)`);
+    for (const c of g.list) text.push(`- ${lineText(c)}`);
+  }
+  if (lawChanges.length > 0) {
+    text.push("");
+    text.push(`■ 바뀐 법령 (${lawChanges.length}건)`);
+    for (const g of lawGroups) {
+      text.push(`  ■ ${g.applies} (${g.list.length}건)`);
+      for (const c of g.list) {
+        text.push(`  - ${lawLineText(c)}`);
+        const r = related(c);
+        if (r) text.push(`    ${r}`);
+        text.push(`    원문: ${lawLink(c)}`);
+      }
+    }
+  }
+  if (failureLines.length > 0) {
+    text.push("");
+    text.push("■ 오래 불러오지 못한 출처");
+    for (const f of failureLines) text.push(`- ${f}`);
+    text.push(`  ${STREAK_HINT} 불러오지 못한 동안 이 출처의 기준은 그대로 둡니다.`);
+  }
+  if (notices.length > 0) {
+    text.push("");
+    text.push("■ 확인할 것");
+    for (const n of notices) text.push(`- ${n}`);
+  }
+  text.push("");
+  text.push("자세한 내용은 규제 화면(/regulation)에서 볼 수 있습니다.");
+
+  // ---- HTML 본문 ----
+  const html: string[] = [];
+  html.push(`<h2>규제 변경 알림 (${esc(date)})</h2>`);
+  html.push(
+    `<p>변경 ${changes.length}건: ${esc(APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / "))}` +
+      (lawChanges.length ? ` (그중 법령 ${lawChanges.length}건)` : "") +
+      "</p>",
+  );
+  if (referenceOnly) html.push("<p>우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.</p>");
+  for (const g of groups) {
+    html.push(`<h3>${esc(g.applies)} (${g.list.length}건)</h3>`);
+    html.push("<ul>");
+    for (const c of g.list) html.push(`<li>${esc(lineText(c)).replace(/\n/g, "<br>")}</li>`);
+    html.push("</ul>");
+  }
+  if (lawChanges.length > 0) {
+    html.push(`<h3>바뀐 법령 (${lawChanges.length}건)</h3>`);
+    for (const g of lawGroups) {
+      html.push(`<h4>■ ${esc(g.applies)} (${g.list.length}건)</h4>`);
+      html.push("<ul>");
+      for (const c of g.list) {
+        const url = lawLink(c);
+        const r = related(c);
+        html.push(`<li>${esc(lawLineText(c))}${r ? `<br>${esc(r)}` : ""} <a href="${esc(url)}">원문 보기</a></li>`);
+      }
+      html.push("</ul>");
+    }
+  }
+  if (failureLines.length > 0) {
+    html.push("<h3>오래 불러오지 못한 출처</h3>");
+    html.push("<ul>");
+    for (const f of failureLines) html.push(`<li>${esc(f)}</li>`);
+    html.push("</ul>");
+    html.push(`<p>${esc(STREAK_HINT)} 불러오지 못한 동안 이 출처의 기준은 그대로 둡니다.</p>`);
+  }
+  if (notices.length > 0) {
+    html.push("<h3>확인할 것</h3>");
+    html.push("<ul>");
+    for (const n of notices) html.push(`<li>${esc(n)}</li>`);
+    html.push("</ul>");
+  }
+  html.push("<p>자세한 내용은 규제 화면(/regulation)에서 볼 수 있습니다.</p>");
+
+  return { to, subject, text: text.join("\n"), html: html.join("\n") };
+}
+
+/** " | 개정 YYYY-MM-DD / 시행 YYYY-MM-DD" (있는 것만) */
+function datesText(c: Change): string {
+  const parts = [c.revised_on ? `개정 ${c.revised_on}` : "", c.effective_on ? `시행 ${c.effective_on}` : ""].filter(Boolean);
+  return parts.length ? ` | ${parts.join(" / ")}` : "";
+}
+
+/**
+ * 한 줄: 품목 번호·품명 | 출처 | 종류 | 무엇이 무엇으로 | 개정·시행
+ * 긴 값(120자 넘음): 값 변경은 줄 단위로 비교해 빠진 줄·추가된 줄만, 추가·삭제는 앞 120자 + "…" (line-diff.ts, 화면과 같은 함수)
+ */
+function lineText(c: Change): string {
+  const who = c.item_no != null ? `${c.item_no}. ${c.name_ko ?? ""}` : c.key;
+  const field = c.field.startsWith(PAST_PREFIX) ? c.field.slice(PAST_PREFIX.length) : c.field;
+  const head = `${who} | ${SOURCE_LABEL[c.source]} | ${CHANGE_WORD[c.change_type]}`;
+  if (c.change_type === "값 변경") {
+    if (isLong(c.before_value, c.after_value)) {
+      const d = diffLines(c.before_value ?? "", c.after_value ?? "");
+      const body = [...d.removed.map((l) => `    (빠짐) ${l}`), ...d.added.map((l) => `    (추가) ${l}`)];
+      return [`${head} | ${field}: 빠짐 ${d.removed.length}줄 / 추가 ${d.added.length}줄${datesText(c)}`, ...body].join("\n");
+    }
+    return `${head} | ${field}: ${c.before_value ?? ""} → ${c.after_value ?? ""}${datesText(c)}`;
+  }
+  const raw = (c.change_type === "추가" ? c.after_value : c.before_value) ?? "";
+  const value = isLong(raw) ? shorten(raw) : raw;
+  // 세관장확인은 값 안에 줄 이름(법령/기관/서류)이 이미 들어 있다.
+  const what = c.source === "customs" ? value : `${field}: ${value}`;
+  return `${head} | ${what}${datesText(c)}`;
+}
+
+/** 법령 한 줄: 법령 이름 | 개정 | 해당 여부 | 전 판 → 지금 판 | 개정·시행 (시행 예정이면 표시) */
+function lawLineText(c: Change): string {
+  const upcoming = (c.after_value ?? "").includes("(시행 예정)") ? " [시행 예정]" : "";
+  return `${c.name_ko ?? c.key}${upcoming} | ${LAW_CHANGE_WORD} | 해당: ${c.applies} | ${c.before_value ?? ""} → ${c.after_value ?? ""}${datesText(c)}`;
+}
+
+/** 법령 줄의 원문 링크(국가법령정보센터 공개 주소, OC 없음). 판 번호를 읽지 못하면 지금 판 주소. */
+function lawLink(c: Change): string {
+  const name = c.name_ko ?? "";
+  const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? "law";
+  const p = parseLawVersionText(c.after_value);
+  return p?.no && p.promulgatedOn ? lawVersionUrls(kind, name, p.no, p.promulgatedOn).page : lawPageUrl(kind, name);
+}
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
