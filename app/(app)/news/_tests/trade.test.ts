@@ -114,6 +114,7 @@ describe("중국 원문 뉴스", () => {
     "磷酸铁锂正极排产连降", // 리튬인산철 배터리
     "詐團標記為肥羊",
     "硫酸的用途有哪些", // 업계 말만 있고 가격·생산·설비 말이 없으면 버림
+    "农业ETF鹏华(159041)、化工ETF鹏华(159870)标的指数均红盘向上，欧洲大幅削减化肥与合成氨产能", // 펀드 홍보 기사
   ])("관련 없는 기사는 버린다: %s", (title) => {
     expect(zhProductOf(title, active)).toBeNull();
   });
@@ -178,6 +179,16 @@ describe("넓은 주제: 알칼리·염소 시장, 제설제 시장", () => {
     expect(titles).toContain("Cities face road salt shortage as early snow hits Midwest");
     expect(titles).not.toContain("How to keep your pool chlorine balanced this winter");
     expect(titles).not.toContain("DIY rock salt lamp ideas for winter");
+  });
+
+  it("해상 물류에서 항공 화물 기사는 뺀다", async () => {
+    const newsdata: NewsDataAdapter = {
+      mode: "real",
+      search: async (q) => (q.includes("freight rates") ? { items: [item("Air freight rates climb 8.7% in Q4 on tight capacity"), item("Container rates rise as carriers return to Suez")] } : { items: [] }),
+    };
+    const titles = (await fetchOverseasTrade(newsdata)).map((a) => a.title);
+    expect(titles).not.toContain("Air freight rates climb 8.7% in Q4 on tight capacity");
+    expect(titles).toContain("Container rates rise as carriers return to Suez");
   });
 });
 

@@ -29,7 +29,7 @@ import {
   type Outcome,
 } from "./collect";
 import { judgeImportance, titleHas } from "./importance";
-import { DOMESTIC_CATEGORIES, KOTRA_DAYS } from "./keywords";
+import { DOMESTIC_CATEGORIES, KOTRA_DAYS, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
@@ -154,6 +154,8 @@ async function loadOverseas(rules: NewsRules, hidden: Set<string>): Promise<Arti
     const articles = prepare(stored.articles, rules, hidden)
       .filter((a) => !isNotNews(a.title, a.press))
       .filter((a) => keepTradeArticle(a.topic, a.title, rules)) // 해상 물류 규칙이 생기기 전에 저장된 기사도 거른다
+      // 중국 원문 뉴스의 빼는 말(건강·펀드 홍보 등): 규칙이 생기기 전에 저장된 기사도 거른다
+      .filter((a) => a.topic !== ZH_TOPIC || !ZH_EXCLUDE_WORDS.some((w) => a.title.includes(w)))
       .filter((a) => !a.product || active.has(a.product))
       .sort(byNewest);
     return { mode: "db", articles, savedAt: stored.savedAt };

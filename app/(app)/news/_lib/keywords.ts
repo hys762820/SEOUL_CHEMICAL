@@ -406,7 +406,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     query: '"freight rates" OR "container rates" OR "shipping rates" OR Drewry OR SCFI OR "Suez Canal"',
     inTitle: true,
     titleWords: ["freight", "container", "shipping", "suez", "panama canal", "scfi", "drewry", "port strike"],
-    titleExclude: ["quiz", "which other", "trivia", "resort"], // 상식 퀴즈·관광 기사
+    // 상식 퀴즈·관광 기사, 항공 화물(해상 물류가 아님)
+    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight"],
     needChemical: false,
   },
   {
@@ -530,7 +531,11 @@ export const ZH_GENERAL_TERMS = ["化肥", "钾肥", "磷肥", "复合肥"];
 export const ZH_LOOKALIKE_WORDS = ["磷酸铁锂", "磷酸铁", "磷酸锰铁锂"];
 
 /** 제목에 있으면 빼는 말 (건강·생활 기사, 주식 시세 기사 등) */
-export const ZH_EXCLUDE_WORDS = ["减肥", "減肥", "肥胖", "护肤", "洗面奶", "早餐"];
+export const ZH_EXCLUDE_WORDS = [
+  "减肥", "減肥", "肥胖", "护肤", "洗面奶", "早餐",
+  // 펀드(ETF) 홍보 기사: "化工ETF…标的指数红盘向上" 같은 글 (2026-12-02 확인)
+  "ETF", "基金",
+];
 
 /**
  * 해상 물류 기사 중 남길 것: 제목에 화학·비료 말이 있거나, 이 말처럼 세계 운임·주요 항로 전체 소식일 때만.
