@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import type { OverseasPage } from "../_lib/overseas-screen";
 import { PageLink, pageNumbers } from "./changes-tab";
+import { RelatedTags } from "./change-item";
 import { ItemMultiSelect } from "./item-multi-select";
 import { PeriodRange } from "./period-range";
 import { OVERSEAS_COUNTRIES, PERIOD_LABEL, shortDateTime, viewHref } from "./view";
@@ -10,16 +11,17 @@ import type { OverseasCountry, ViewState } from "./view";
 
 // 해외 규제 탭: 해외 9곳 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서. 원문 제목 그대로 + 원문 링크(요약·번역 없음).
 // 위: 나라 거르기(건수 함께), 품목 체크 목록(바뀐 내역과 같은 것), 기간(처음 본 날 기준, 기본 최근 30일).
-// 표: 나라 | 문서(원문 제목 굵게, 아래 발행 기관·종류 작게) | 관련 품목 | 발행일 | 처음 본 날 | 원문 ↗. 처음 본 날이 최근 7일이면 "새 문서"(남색).
+// 표: 나라 | 문서(원문 제목 굵게 = 원문 링크(새 탭, 끝에 작은 ↗, 마우스를 올리면 밑줄), 아래 발행 기관·종류 작게) | 관련 품목(RelatedTags: 3개 + "+N" 그 자리 펼치기·접기) | 발행일 | 처음 본 날.
+// 처음 본 날이 최근 7일이면 "새 문서"(남색).
 // 맨 아래: 사이트마다 정해진 출처·라이선스 문구. 자료는 _lib/overseas-screen.ts loadOverseasPage.
 
 const QUICK_PERIODS = [7, 30] as const;
 
 /** 표 칸(머리줄과 줄이 같이 쓴다). 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다. */
-const COLS_MD = "md:grid-cols-[76px_minmax(0,2.4fr)_minmax(0,1.1fr)_104px_104px_56px]";
+// 원문 칸은 없다(문서 제목이 원문 링크). 그만큼 문서 칸을 넓혔다.
+const COLS_MD = "md:grid-cols-[76px_minmax(0,2.8fr)_minmax(0,1.1fr)_104px_104px]";
 const GAP = "gap-x-3 px-1";
 
-const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12px] leading-snug font-semibold text-brand-navy";
 
 export function OverseasTab({
   data,
@@ -87,7 +89,6 @@ export function OverseasTab({
           <span>관련 품목</span>
           <span>발행일</span>
           <span>처음 본 날</span>
-          <span>원문</span>
         </div>
 
         {rows.length === 0 ? (
@@ -107,7 +108,19 @@ export function OverseasTab({
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-start gap-1.5">
-                    <span className="font-bold break-words text-ink">{r.title}</span>
+                    {/* 제목이 원문 링크(새 탭). 글자는 진한 색 그대로, 마우스를 올리면 밑줄. 끝의 작은 ↗로 누를 수 있음을 알린다 */}
+                    <a
+                      href={r.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold break-words text-ink decoration-1 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    >
+                      {r.title}
+                      <span className="ml-1 text-[12px] font-semibold text-brand-navy" aria-hidden="true">
+                        ↗
+                      </span>
+                      <span className="sr-only"> (원문, 새 탭에서 열림)</span>
+                    </a>
                     {r.isNew && (
                       <span className="shrink-0 rounded bg-brand-navy px-1.5 py-px text-[11px] font-bold text-white">새 문서</span>
                     )}
@@ -116,24 +129,13 @@ export function OverseasTab({
                     {[r.siteKo, r.issuer, r.docType].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  <Small>관련 품목</Small>
-                  {r.itemNos.slice(0, 3).map((no) => (
-                    <Link
-                      key={no}
-                      href={viewHref(view, { item: no })}
-                      className={`${tag} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky ${
-                        view.itemList.includes(no) ? "ring-1 ring-brand-navy" : ""
-                      }`}
-                    >
-                      {no}. {nameOf.get(no) ?? ""}
-                    </Link>
-                  ))}
-                  {r.itemNos.length > 3 && (
-                    <span className="text-[12px] text-muted" title={r.itemNos.slice(3).map((n) => `${n}. ${nameOf.get(n) ?? ""}`).join(", ")}>
-                      +{r.itemNos.length - 3}
-                    </span>
-                  )}
+                <div className="min-w-0">
+                  {/* 바뀐 내역·관련 법령 탭과 같은 태그(3개 + "+N", 누르면 그 자리에서 펼치고 "접기") */}
+                  <RelatedTags
+                    related={{ all: false, items: r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "" })) }}
+                    view={view}
+                    labelClass="md:hidden"
+                  />
                 </div>
                 <div className="tabular-nums text-ink">
                   <Small>발행일</Small>
@@ -142,17 +144,6 @@ export function OverseasTab({
                 <div className="tabular-nums text-ink">
                   <Small>처음 본 날</Small>
                   {r.firstSeenAt ? dayOf(r.firstSeenAt) : "-"}
-                </div>
-                <div>
-                  <a
-                    href={r.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="font-semibold whitespace-nowrap text-brand-sky hover:underline"
-                    aria-label={`원문 열기: ${r.title}`}
-                  >
-                    원문 ↗
-                  </a>
                 </div>
               </li>
             ))}

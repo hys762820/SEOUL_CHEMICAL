@@ -25,21 +25,22 @@ const RELATED_MAX = 3; // 관련 품목 태그는 3개까지, 넘으면 "+N"
 /**
  * 관련 품목 태그: 작은 글자 "관련 품목"(labelClass로 숨길 수 있음, 표 머리줄이 있는 곳은 휴대폰 폭에서만) + 품목마다 태그
  * (옅은 하늘색 바탕 + 진한 남색 글씨, 덜 둥근 네모, ✕ 없음). 태그를 누르면 그 품목 하나로 거르기(?item=번호, 다른 조건 유지).
- * "+N"을 누르면 자세히 보기를 펼친다(관련 품목 전부와 이유). "모든 품목"도 태그 하나(누를 품목이 없어 링크 아님). 한 줄에 들어가면 한 줄, 넘치면 줄바꿈.
+ * "+N"을 누르면 숨은 품목 태그가 그 자리에서 모두 펼쳐지고, 끝의 "접기"를 누르면 다시 3개로 접힌다. 줄 펼치기(자세히 보기)와는 따로 동작한다
+ * (누를 때 줄의 펼치기·접기로 이어지지 않는다). 바뀐 내역·관련 법령·해외 규제 탭이 같이 쓴다.
+ * "모든 품목"도 태그 하나(누를 품목이 없어 링크 아님). 한 줄에 들어가면 한 줄, 넘치면 줄바꿈.
  */
 export function RelatedTags({
   related,
   view,
-  onMore,
   labelClass = "",
   extra,
 }: {
-  related: LawItems | null | undefined;
+  related: Pick<LawItems, "all" | "items"> | { all: boolean; items: { no: number; nameKo: string }[] } | null | undefined;
   view: ViewState;
-  onMore: () => void;
   labelClass?: string;
   extra?: React.ReactNode;
 }) {
+  const [showAll, setShowAll] = useState(false);
   const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12px] leading-snug font-semibold text-brand-navy";
   const stop = (e: React.MouseEvent) => e.stopPropagation(); // 줄 펼치기와 따로
   let body: React.ReactNode;
@@ -47,9 +48,13 @@ export function RelatedTags({
   else if (related.all) body = <span className={tag}>모든 품목</span>;
   else {
     const rest = related.items.length - RELATED_MAX;
+    const toggle = (e: React.MouseEvent) => {
+      stop(e);
+      setShowAll((v) => !v);
+    };
     body = (
       <>
-        {related.items.slice(0, RELATED_MAX).map((i) => (
+        {related.items.slice(0, showAll ? undefined : RELATED_MAX).map((i) => (
           <Link
             key={i.no}
             href={viewHref(view, { item: i.no })}
@@ -65,14 +70,12 @@ export function RelatedTags({
         {rest > 0 && (
           <button
             type="button"
-            onClick={(e) => {
-              stop(e);
-              onMore();
-            }}
-            aria-label={`관련 품목 ${rest}개 더 보기(자세히 보기 펼치기)`}
+            onClick={toggle}
+            aria-expanded={showAll}
+            aria-label={showAll ? "관련 품목 접기" : `관련 품목 ${rest}개 더 보기`}
             className={`${tag} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`}
           >
-            +{rest}
+            {showAll ? "접기" : `+${rest}`}
           </button>
         )}
       </>
@@ -174,7 +177,6 @@ export function ChangeItem({
           <RelatedTags
             related={isLaw ? related : itemTag}
             view={view}
-            onMore={() => !open && toggle()}
             labelClass="md:hidden"
             extra={
               !isLaw && alertsOff ? (

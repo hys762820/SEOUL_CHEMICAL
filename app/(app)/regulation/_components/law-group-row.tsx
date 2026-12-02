@@ -2,9 +2,12 @@
 
 // 관련 법령 탭의 묶음 한 줄(law-groups.ts). 줄 어디를 눌러도(마우스) 펼치고, 키보드는 법령 이름 단추(aria-expanded)로 펼친다.
 // 관련 품목 태그·원문 링크가 있어서 줄 전체를 button으로 감싸지 않는다(change-item.tsx와 같은 방식).
-// 펼친 곳: 왼쪽 "법률 · 시행령 · 시행규칙"(각 판의 공포일·번호, 시행일, 상태 배지, 원문 ↗), 오른쪽 "2026년 개정 이력"(묶음 전체, 최신 순, 앞에 어느 것인지).
+// 펼친 곳: 왼쪽 "법률 · 시행령 · 시행규칙"(각 판의 공포일·번호, 시행일, 상태 배지, 원문 ↗), 오른쪽 "2026년 개정 이력"(묶음 전체, 최신 순, 앞에 어느 것인지),
+// 아래 "관련 품목"(전부, 번호·이름 + 이유 작게. 이름을 누르면 ?tab=items&item=번호).
+// 줄의 관련 품목 "+N"은 그 자리에서 숨은 품목을 펼치고 "접기"로 접는다(줄 펼치기와 따로, RelatedTags).
 // 홀수 줄 옅은 줄무늬, 펼친 줄은 옅은 하늘색 바탕. 휴대폰 폭에서는 칸이 세로로 쌓인다.
 
+import Link from "next/link";
 import { useState } from "react";
 import type { LawGroup, LawStatus } from "../_lib/law-groups";
 import { AppliesBadge } from "./applies-badge";
@@ -69,7 +72,7 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
         </div>
         {/* 관련 품목 */}
         <div className="min-w-0" onClick={stop}>
-          <RelatedTags related={g.related} view={tagView} onMore={() => setOpen(true)} />
+          <RelatedTags related={g.related} view={tagView} />
         </div>
         {/* 원문 */}
         <div className="md:text-right">
@@ -118,6 +121,34 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
                   <li key={i} className="tabular-nums">
                     <b className="mr-1.5 text-ink">{h.role}</b>
                     <span className="text-ink">{h.text}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          {/* 관련 품목 전부(잘리지 않게). 이름을 누르면 품목별 현재 규제 탭의 그 품목 */}
+          <section className="overflow-hidden rounded-xl border border-line bg-white md:col-span-2">
+            <h4 className="bg-canvas px-4 py-2 text-[14px] font-bold text-brand-navy">
+              관련 품목{g.related && !g.related.all && g.related.items.length > 0 ? ` ${g.related.items.length}` : ""}
+            </h4>
+            {!g.related || (!g.related.all && g.related.items.length === 0) ? (
+              <p className="px-4 py-3 text-[14px] text-muted">관련 품목 없음</p>
+            ) : g.related.all ? (
+              <p className="px-4 py-3 text-[14px] text-ink">
+                모든 품목{g.related.reason && <span className="ml-2 text-[13px] text-muted">{g.related.reason}</span>}
+              </p>
+            ) : (
+              <ul className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-[14px] sm:grid-cols-2 lg:grid-cols-3">
+                {g.related.items.map((i) => (
+                  <li key={i.no} className="min-w-0">
+                    <Link
+                      href={`/regulation?tab=items&item=${i.no}`}
+                      title={`${i.no}. ${i.nameKo} 품목별 현재 규제 보기`}
+                      className="font-semibold text-ink underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    >
+                      {i.no}. {i.nameKo}
+                    </Link>
+                    {i.reason && <span className="block text-[12px] break-words text-muted">{i.reason}</span>}
                   </li>
                 ))}
               </ul>

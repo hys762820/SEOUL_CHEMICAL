@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
+import { MoreToggle } from "./more-toggle";
 import { viewHref } from "./view";
 import type { ListKind, ViewState } from "./view";
 
 // 요약 카드 2개(바뀐 규제 / 바뀐 법령). 왼쪽(제목·숫자)을 누르면 구분 거르기(?kind=regulation|law)가 걸리고(조건 칩에 보임), 다시 누르면 푼다. 기간은 유지.
 // 숫자 = 날짜(detected_at)가 최근 7일(오늘 포함)인 줄 수(확인 여부·불러온 개정 이력 여부와 상관없이 똑같이 센다). 목록의 기간 버튼과 상관없이 늘 최근 7일.
 // 오른쪽 빈 곳에 "해당 품목" 태그(같은 7일, screen-data.ts loadSummary): 바뀐 규제는 그 줄의 품목, 바뀐 법령은 관련 품목(law-items.ts).
-//   "19. 글리세린 2"처럼 품목마다 줄 수, 건수 많은 순 → 번호 순, 6개까지 넘으면 "+N". "모든 품목" 법령이 있으면 "모든 품목" 태그 하나(누를 수 없음).
+//   "19. 글리세린 2"처럼 품목마다 줄 수, 건수 많은 순 → 번호 순, 6개까지 넘으면 "+N"(누르면 그 자리에서 펼치고 "접기"로 접는다, more-toggle.tsx). "모든 품목" 법령이 있으면 "모든 품목" 태그 하나(누를 수 없음).
 //   태그 모양은 목록의 관련 품목 태그와 같다. 누르면 아래 목록이 그 카드 구분 + 그 품목으로 걸러진다(?kind=…&item=번호, 기간 최근 7일).
 //   0건이면 태그 자리를 비운다(카드 높이는 그대로). 휴대폰 폭에서는 태그가 숫자 아래로 내려간다.
 // 조회 실패는 카드에 두지 않는다(3일 연속 실패만 팝업, failure-popup.tsx). 위쪽 띠 색: 1건 이상이면 눈에 띄는 색, 0이면 회색(line).
@@ -58,26 +59,11 @@ export function SummaryCards({ summary, view }: { summary: Summary; view: ViewSt
                 <div className="min-w-0 sm:max-w-[62%]">
                   <p className="mb-1 text-[10.5px] text-faint sm:text-right">해당 품목</p>
                   <div className="flex flex-wrap gap-1 sm:justify-end">
-                    {shown.map((t) =>
-                      t.no == null ? (
-                        <span key="all" className={TAG} title={`모든 품목에 걸리는 법령 ${t.count}건`}>
-                          {t.label} <span className="font-normal">{t.count}</span>
-                        </span>
-                      ) : (
-                        <Link
-                          key={t.no}
-                          href={viewHref(view, { tab: "changes", kind: c.key, item: t.no, period: 7, from: null, to: null })}
-                          title={`${c.title} 중 ${t.label} ${t.count}건만 보기`}
-                          className={`${TAG} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`}
-                        >
-                          {t.label} <span className="font-normal">{t.count}</span>
-                        </Link>
-                      ),
-                    )}
+                    {shown.map((t) => cardTag(t, c.key, c.title, view))}
                     {rest.length > 0 && (
-                      <span className={TAG} title={rest.map((t) => `${t.label} ${t.count}`).join(", ")}>
-                        +{rest.length}
-                      </span>
+                      <MoreToggle count={rest.length} className={TAG} label="해당 품목">
+                        {rest.map((t) => cardTag(t, c.key, c.title, view))}
+                      </MoreToggle>
                     )}
                   </div>
                 </div>
@@ -87,5 +73,23 @@ export function SummaryCards({ summary, view }: { summary: Summary; view: ViewSt
         );
       })}
     </div>
+  );
+}
+
+/** 카드의 해당 품목 태그 하나("모든 품목"은 누를 수 없음, 품목은 그 카드 구분 + 그 품목으로 거르기) */
+function cardTag(t: CardItemTag, kind: ListKind, title: string, view: ViewState) {
+  return t.no == null ? (
+    <span key="all" className={TAG} title={`모든 품목에 걸리는 법령 ${t.count}건`}>
+      {t.label} <span className="font-normal">{t.count}</span>
+    </span>
+  ) : (
+    <Link
+      key={t.no}
+      href={viewHref(view, { tab: "changes", kind, item: t.no, period: 7, from: null, to: null })}
+      title={`${title} 중 ${t.label} ${t.count}건만 보기`}
+      className={`${TAG} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`}
+    >
+      {t.label} <span className="font-normal">{t.count}</span>
+    </Link>
   );
 }
