@@ -1,0 +1,454 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { aggregate, type RegionAgg } from "@/lib/weather/aggregate";
+import { regionInfo, type Cell, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
+import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, whenTxt, type Cal, type RegionMeta } from "@/lib/weather/forecast";
+import { stages as stagesOf, type Stage } from "@/lib/weather/history";
+import { message, type Message } from "@/lib/weather/message";
+import { bundleKey, bundleTargets, defaultChannels, inBundle, sigOn, type BundleKey, type Target } from "@/lib/weather/recipients";
+import type { Settings } from "@/lib/weather/settings";
+import { KIND_NAME, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
+import type { NewRecipient, RecipientPatch } from "@/lib/weather/server/recipients";
+import { ackAction, approveAction, cancelAction, editAction, optoutAction, recipientAddAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
+
+/* ───────── 상태 모양 ───────── */
+export type DrawerFilter = "all" | "check";
+/** kind 가 'etc'(기타)면 발송 묶음이 아닌 목록 보기 */
+export type DrawerState = { open: boolean; k: string; kind: RecipientType; q: string; f: DrawerFilter; exp: Set<string>; more: Record<string, number> };
+export type QueueItem = { k: string; kind: RecipientKind; stage: StageId };
+export type ModalState = {
+  mode: "approve" | "edit";
+  k: string;
+  kind: RecipientKind;
+  stage: StageId;
+  job: JobRow | null;
+  send: "sched" | "now";
+  ch: Set<Channel>;
+  date: string;
+  time: string;
+  /** 이 창 뒤에 차례로 뜰 승인 창 수 */
+  left: number;
+  title?: string;
+  busy?: boolean;
+};
+export type SettingsTab = "tpl" | "rule" | "mail";
+export type RegionView = RegionMeta & { cells: Cell[]; warn: SnowWarn | null; info: RegionInfo; agg: RegionAgg };
+export type PendingItem = QueueItem;
+
+const POLL_MS = 20_000;
+
+function useWeatherState(data: WeatherData) {
+  const router = useRouter();
+  const F = data.forecast;
+  const sample = F.source === "sample";
+  const day0 = F.day0;
+  const settings: Settings = data.settings;
+  const rules = settings.rules;
+  const cal: Cal = useMemo(() => calendar(F.days), [F.days]);
+  const agg = useMemo(() => aggregate(F), [F]);
+
+  /* 서버에서 20초마다 바뀌는 부분 (서버가 다시 그리면 그 값으로 맞춘다) */
+  const [live, setLive] = useState<WeatherState>({ issuedAt: F.issuedAt, wrnCheckedAt: F.wrnCheckedAt, alerts: data.alerts, jobs: data.jobs, filters: data.filters, recipientsAt: data.recipientsAt });
+  const [recipients, setRecipients] = useState<Recipient[]>(data.recipients);
+  const [prevData, setPrevData] = useState(data);
+  if (prevData !== data) {
+    setPrevData(data);
+    setLive({ issuedAt: F.issuedAt, wrnCheckedAt: F.wrnCheckedAt, alerts: data.alerts, jobs: data.jobs, filters: data.filters, recipientsAt: data.recipientsAt });
+    setRecipients(data.recipients);
+  }
+
+  /* 화면 상태 */
+  const [win, setWin] = useState(6);
+  const [sel, setSel] = useState<string>(() => {
+    const first = REGION_META.find((m) => agg[m.k] && regionInfo(agg[m.k].cells, 6, rules, agg[m.k].warn).ev);
+    return first?.k ?? "gyeonggi";
+  });
+  const [ch, setCh] = useState<Channel>("fax");
+  const [kind, setKind] = useState<RecipientKind>("apt");
+  const [stage, setStage] = useState<StageId>(1);
+  const [pick, setPick] = useState<Set<BundleKey>>(() => new Set());
+  const [bstage, setBstageRaw] = useState<StageId>(1);
+  /** 묶음 발송 패널이 '오늘 승인 대기'로 채워졌으면 묶음마다 자기 단계로 승인한다 */
+  const [todayMode, setTodayMode] = useState(false);
+  const setBstage = (s: StageId) => {
+    setBstageRaw(s);
+    setTodayMode(false);
+  };
+  const [drawer, setDrawer] = useState<DrawerState>({ open: false, k: "gyeonggi", kind: "apt", q: "", f: "all", exp: new Set(), more: {} });
+  const [modal, setModal] = useState<ModalState | null>(null);
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ msg: string; n: number } | null>(null);
+  const [localFilters, setLocalFilters] = useState<Record<BundleKey, FilterRow>>({});
+  const [hiddenAlerts, setHiddenAlerts] = useState<Set<number>>(() => new Set());
+  const [busy, setBusy] = useState(false);
+
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toast = useCallback((msg: string) => {
+    setToastMsg((t) => ({ msg, n: (t?.n ?? 0) + 1 }));
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToastMsg(null), 3200);
+  }, []);
+
+  /* ───────── 서버 상태 확인 (공동 확인 · 새 발표) ───────── */
+  const refreshState = useCallback(async () => {
+    if (!data.db) return;
+    try {
+      const r = await fetch("/api/weather/state", { cache: "no-store" });
+      if (!r.ok) return;
+      const s = (await r.json()) as WeatherState;
+      // 새 예보 발표나 특보 확인, 다른 직원의 수신처 수정(번호·분류·지역)이 있으면 화면 전체를 서버에서 다시 그린다
+      if (s.issuedAt !== F.issuedAt || s.wrnCheckedAt !== F.wrnCheckedAt || s.recipientsAt !== data.recipientsAt) router.refresh();
+      setLive(s);
+      setLocalFilters({});
+    } catch {}
+  }, [data.db, data.recipientsAt, F.issuedAt, F.wrnCheckedAt, router]);
+  useEffect(() => {
+    const t = setInterval(refreshState, POLL_MS);
+    return () => clearInterval(t);
+  }, [refreshState]);
+
+  /* ───────── 시·도 판단 ───────── */
+  const regions: RegionView[] = useMemo(
+    () =>
+      REGION_META.map((m) => {
+        const a = agg[m.k];
+        return { ...m, agg: a, cells: a.cells, warn: a.warn, info: regionInfo(a.cells, win, rules, a.warn) };
+      }),
+    [agg, win, rules],
+  );
+  const byKey = useMemo(() => Object.fromEntries(regions.map((r) => [r.k, r])), [regions]);
+  const order = useMemo(() => Object.fromEntries(regions.map((r, i) => [r.k, i])), [regions]);
+
+  /* ───────── 묶음(유형 × 시·도) ───────── */
+  const filterOf = (k: string, kd: RecipientKind): FilterRow | undefined =>
+    localFilters[bundleKey(kd, k)] ?? live.filters.find((f) => f.regionKey === k && f.kind === kd);
+  const sigOnOf = (k: string, kd: RecipientKind) => sigOn(agg[k], filterOf(k, kd), rules, win);
+  const unitOffOf = (k: string, kd: RecipientKind) => new Set(filterOf(k, kd)?.unitOff ?? []);
+  const target = (k: string, kd: RecipientKind): Target => bundleTargets(recipients, k, kd, sigOnOf(k, kd), unitOffOf(k, kd));
+  const hasKind = (k: string, kd: RecipientKind) => recipients.some((r) => r.regionKey === k && inBundle(r, kd));
+  const jobsOf = (k: string, kd: RecipientKind) => live.jobs.filter((j) => j.regionKey === k && j.kind === kd && j.isSample === sample);
+  const stagesFor = (k: string, kd: RecipientKind): Stage[] => stagesOf(byKey[k].info.ev, { cal, rules, day0, jobs: jobsOf(k, kd) });
+  const isDone = (k: string, kd: RecipientKind, s: StageId) => stagesFor(k, kd).find((x) => x.id === s)?.st === "done";
+  /** 보낼 것이 있는 묶음인지 (강설 구간이 있음) */
+  const active = (k: string, kd: RecipientKind) => hasKind(k, kd) && !!byKey[k].info.ev;
+
+  /** 오늘 승인 대기: KPI와 묶음 발송 패널이 같은 함수를 쓴다 */
+  const pendingToday = (): PendingItem[] => {
+    const out: PendingItem[] = [];
+    for (const r of regions)
+      for (const kd of ["apt", "gov"] as RecipientKind[]) {
+        if (!active(r.k, kd)) continue;
+        const nx = stagesFor(r.k, kd).find((s) => s.st === "next" && (s.day === null || s.day <= 0));
+        if (nx) out.push({ k: r.k, kind: kd, stage: nx.id });
+      }
+    return out;
+  };
+
+  /** 지역의 승인과 연결할 알림 (측정용: 알림이 처음 뜬 시각 → 승인 시각) */
+  const alertFor = (k: string): AlertRow | null =>
+    live.alerts.find((a) => a.regionKey === k && a.source === "wrn" && a.level !== "off") ??
+    live.alerts.find((a) => a.regionKey === k && a.source === "fcst" && a.level === "2") ??
+    live.alerts.find((a) => a.regionKey === k) ??
+    null;
+
+  /** 묶음 안내문 */
+  const messageFor = (k: string, kd: RecipientKind, s: StageId, set: Settings = settings): Message | null => {
+    const r = byKey[k],
+      ev = r.info.ev;
+    if (!ev || s !== 1) return null; // ①예비만 쓴다 (②강설 예정·③당일 아침·④정정은 없앤 단계)
+    return message({
+      regionName: r.n,
+      kind: kd,
+      stage: s,
+      set,
+      period: cal.periodText(ev),
+      startWord: ev.start % 2 ? "오후" : "아침",
+      range: `${cal.halfShort(ev.start)} ~ ${cal.halfShort(ev.end)}`,
+      peak: ev.peak ? ev.peak : null,
+      sno: ev.sno ?? null,
+      issuedAt: F.issuedAt,
+      warn: r.warn,
+    });
+  };
+
+  /* ───────── 동작 ───────── */
+  const select = (k: string) => {
+    setSel(k);
+    const nx = stagesFor(k, kind).find((s) => s.st === "next");
+    if (nx) setStage(nx.id);
+  };
+  const selectBundle = (k: string, kd: RecipientKind, s?: StageId) => {
+    setSel(k);
+    setKind(kd);
+    const nx = s ?? stagesFor(k, kd).find((x) => x.st === "next")?.id;
+    if (nx) setStage(nx);
+  };
+
+  const openDrawer = (k: string, kd: RecipientType = kind) => {
+    setDrawer({ open: true, k, kind: kd, q: "", f: "all", exp: new Set(), more: {} });
+    if (sel !== k) setSel(k);
+  };
+  const closeDrawer = () => setDrawer((d) => ({ ...d, open: false }));
+
+  /* 대상 조정 저장 (화면에 먼저 반영하고 서버에 저장) */
+  const updateFilter = (k: string, kd: RecipientKind, fn: (f: FilterRow) => FilterRow) => {
+    const cur = filterOf(k, kd) ?? { regionKey: k, kind: kd, issuedAt: F.issuedAt, sigunguOn: [], sigunguOff: [], unitOff: [] };
+    const next = fn({ ...cur, issuedAt: F.issuedAt });
+    setLocalFilters((m) => ({ ...m, [bundleKey(kd, k)]: next }));
+    if (!data.db) return;
+    void saveFilterAction(next).then((r) => !r.ok && toast(r.msg));
+  };
+  const toggleSig = (k: string, kd: RecipientKind, name: string, on: boolean) =>
+    updateFilter(k, kd, (f) => ({
+      ...f,
+      sigunguOn: on ? [...new Set([...f.sigunguOn, name])] : f.sigunguOn.filter((x) => x !== name),
+      sigunguOff: on ? f.sigunguOff.filter((x) => x !== name) : [...new Set([...f.sigunguOff, name])],
+    }));
+  const toggleUnit = (k: string, kd: RecipientKind, id: string) =>
+    updateFilter(k, kd, (f) => ({ ...f, unitOff: f.unitOff.includes(id) ? f.unitOff.filter((x) => x !== id) : [...f.unitOff, id] }));
+  const resetFilter = (k: string, kd: RecipientKind) => updateFilter(k, kd, (f) => ({ ...f, sigunguOn: [], sigunguOff: [], unitOff: [] }));
+  const setOptout = async (id: string, on: boolean) => {
+    if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용");
+    const r = await optoutAction(id, on);
+    toast(r.msg);
+    if (r.ok) setRecipients((R) => R.map((x) => (x.id === id ? { ...x, optout: on } : x)));
+  };
+  /** 수신처 번호 고르기 · 분류 · 지역 (저장 뒤 서버에서 다시 그림 → 다른 직원 화면도 20초 안에 같아짐) */
+  const editRecipient = async (id: string, patch: RecipientPatch) => {
+    if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용");
+    const r = await recipientEditAction(id, patch);
+    toast(r.msg);
+    if (r.ok) router.refresh();
+    return r.ok;
+  };
+  const addRecipient = async (input: NewRecipient) => {
+    if (!data.db) {
+      toast("저장소 연결 안 됨 · 읽기 전용");
+      return false;
+    }
+    const r = await recipientAddAction(input);
+    toast(r.msg);
+    if (r.ok) router.refresh();
+    return r.ok;
+  };
+
+  /* ───────── 승인 창 (묶음마다 하나씩) ───────── */
+  const modalFor = (it: QueueItem, left: number, title?: string): ModalState => {
+    const st = stagesFor(it.k, it.kind).find((s) => s.id === it.stage);
+    const now = new Date(data.now);
+    const def = st?.def && st.def > now ? st.def : null;
+    const d = def ?? new Date(now.getTime() + 3600e3);
+    const t = target(it.k, it.kind);
+    return {
+      mode: "approve",
+      ...it,
+      job: null,
+      send: def ? "sched" : "now",
+      ch: new Set(defaultChannels(it.kind, t.list)),
+      date: isoDate(d),
+      time: hm(d),
+      left,
+      title,
+    };
+  };
+  const openApprove = (items: QueueItem[], title?: string) => {
+    const list = items.filter((it) => !isDone(it.k, it.kind, it.stage));
+    if (!list.length) return toast("승인할 묶음이 없습니다");
+    if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용 — 승인할 수 없습니다");
+    setQueue(list.slice(1));
+    setModal(modalFor(list[0], list.length - 1, title));
+  };
+  const nextInQueue = () => {
+    if (!queue.length) return setModal(null);
+    const [n, ...rest] = queue;
+    setQueue(rest);
+    setModal(modalFor(n, rest.length));
+  };
+  const openEdit = (job: JobRow) => {
+    const d = job.scheduledAt ? new Date(job.scheduledAt) : new Date(new Date(data.now).getTime() + 3600e3);
+    setQueue([]);
+    setModal({ mode: "edit", k: job.regionKey, kind: job.kind, stage: job.stage, job, send: "sched", ch: new Set(job.channels), date: isoDate(d), time: hm(d), left: 0 });
+  };
+  const modalWhen = (m: ModalState): Date | null => (m.send === "now" ? null : fromInputs(m.date, m.time));
+
+  const confirmModal = async () => {
+    const m = modal;
+    if (!m || m.busy) return;
+    setModal({ ...m, busy: true });
+    const when = modalWhen(m);
+    if (m.mode === "edit" && m.job) {
+      const r = await editAction(m.job.id, { scheduledAt: when ? when.toISOString() : null, channels: [...m.ch] });
+      toast(r.ok ? `${byKey[m.k].n} ${KIND_NAME[m.kind]} ${STAGE_NAMES[m.stage]} 예약을 ${whenTxt(when)}(으)로 변경했습니다` : r.msg);
+      await refreshState();
+      return setModal(null);
+    }
+    const t = target(m.k, m.kind);
+    const msg = messageFor(m.k, m.kind, m.stage);
+    const r = byKey[m.k];
+    const res = await approveAction({
+      regionKey: m.k,
+      kind: m.kind,
+      stage: m.stage,
+      issuedAt: F.issuedAt,
+      sigungu: [...sigOnOf(m.k, m.kind)],
+      excludedIds: [...unitOffOf(m.k, m.kind)].filter((id) => t.all.some((x) => x.id === id)),
+      channels: [...m.ch],
+      scheduledAt: when ? when.toISOString() : null,
+      periodText: r.info.ev ? cal.periodText(r.info.ev) : null,
+      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [] },
+      alertId: alertFor(m.k)?.id ?? null,
+      isSample: sample,
+    });
+    toast(res.ok ? `${r.n} · ${KIND_NAME[m.kind]} ${STAGE_NAMES[m.stage]} ${res.msg} (${data.realSend ? "실제 발송" : "모의 발송"})` : res.msg);
+    await refreshState();
+    if (res.ok && m.k === sel && m.kind === kind) {
+      const nx = stagesFor(m.k, m.kind).find((s) => s.st === "next" && s.id !== m.stage);
+      if (nx) setStage(nx.id);
+    }
+    nextInQueue();
+  };
+  const cancelModal = () => {
+    if (modal?.mode === "approve" && queue.length) toast(`${byKey[modal.k].n} · ${KIND_NAME[modal.kind]} 묶음은 건너뜁니다`);
+    nextInQueue();
+  };
+
+  /* ───────── 이력 관리 ───────── */
+  const cancelJobs = async (ids: number[]) => {
+    const r = await cancelAction(ids);
+    toast(r.ok ? `${r.msg} — 다시 승인 대기로 돌아갑니다` : r.msg);
+    await refreshState();
+  };
+  const resendJobs = async (ids: number[]) => {
+    const r = await resendAction(ids);
+    toast(r.msg + (r.ok ? ` (${data.realSend ? "실제 발송" : "모의 발송"})` : ""));
+    await refreshState();
+  };
+
+  /* ───────── 내부 알림 공동 확인 ───────── */
+  const ack = async (ids: number[]) => {
+    if (!data.db) {
+      setHiddenAlerts((h) => new Set([...h, ...ids]));
+      return toast("저장소 연결 안 됨 — 이 화면에서만 닫았습니다");
+    }
+    setLive((s) => ({ ...s, alerts: s.alerts.map((a) => (ids.includes(a.id) ? { ...a, ackedBy: data.user, ackedAt: new Date().toISOString() } : a)) }));
+    const r = await ackAction(ids);
+    if (!r.ok) toast(r.msg);
+    await refreshState();
+  };
+  const hideAlerts = (ids: number[]) => setHiddenAlerts((h) => new Set([...h, ...ids]));
+
+  const saveSettings = async (s: Settings) => {
+    if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용 — 설정을 저장할 수 없습니다");
+    const r = await saveSettingsAction(s);
+    toast(r.ok ? r.msg + " — 미리보기·일정에 반영됨" : r.msg);
+    if (r.ok) router.refresh();
+  };
+  const setSampleMode = async (on: boolean) => {
+    setBusy(true);
+    const r = await setSampleModeAction(on);
+    toast(r.msg);
+    router.refresh();
+    setBusy(false);
+  };
+
+  return {
+    data,
+    F,
+    sample,
+    readOnly: !data.db,
+    regions,
+    byKey,
+    order,
+    cal,
+    settings,
+    rules,
+    agg,
+    recipients,
+    live,
+    win,
+    sel,
+    ch,
+    kind,
+    stage,
+    pick,
+    bstage,
+    todayMode,
+    setTodayMode,
+    drawer,
+    modal,
+    queueLeft: queue.length,
+    settingsOpen,
+    toastMsg,
+    hiddenAlerts,
+    busy,
+    setWin,
+    setCh,
+    setKind,
+    setStage,
+    setPick,
+    setBstage,
+    setDrawer,
+    setModal,
+    setSettingsOpen,
+    select,
+    selectBundle,
+    filterOf,
+    sigOnOf,
+    unitOffOf,
+    target,
+    hasKind,
+    jobsOf,
+    stagesFor,
+    isDone,
+    active,
+    pendingToday,
+    messageFor,
+    openDrawer,
+    closeDrawer,
+    toggleSig,
+    toggleUnit,
+    resetFilter,
+    setOptout,
+    editRecipient,
+    addRecipient,
+    openApprove,
+    openEdit,
+    modalWhen,
+    confirmModal,
+    cancelModal,
+    cancelJobs,
+    resendJobs,
+    ack,
+    hideAlerts,
+    saveSettings,
+    setSampleMode,
+    refreshState,
+    toast,
+    fmt,
+  };
+}
+
+export type WeatherStore = ReturnType<typeof useWeatherState>;
+const Ctx = createContext<WeatherStore | null>(null);
+
+export function WeatherProvider({ data, children }: { data: WeatherData; children: React.ReactNode }) {
+  const store = useWeatherState(data);
+  return <Ctx value={store}>{children}</Ctx>;
+}
+
+/**
+ * 화면 상태(WeatherProvider)가 준비된 뒤에만 children을 그린다.
+ * 즉시 표시 검사처럼 레이아웃 자료 없이 페이지만 먼저 그려 보는 경우 예외를 던지지 않고 빈 화면으로 둔다.
+ */
+export function WeatherReady({ children }: { children: React.ReactNode }) {
+  return useContext(Ctx) ? <>{children}</> : null;
+}
+
+export function useWeather(): WeatherStore {
+  const s = useContext(Ctx);
+  if (!s) throw new Error("useWeather는 WeatherProvider 안에서만 쓸 수 있습니다");
+  return s;
+}

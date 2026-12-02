@@ -1,0 +1,310 @@
+// 이 파일은 뉴스 수집 한 번 돌리기 역할을 한다. (매일 아침 예약 실행이 부른다)
+// 출처(NewsData, 정부 보도자료, 꺼 두지 않았다면 네이버·KOTRA)를 받아 news_articles 표에 저장하고, 결과를 collection_runs 표에 출처마다 한 줄씩 남긴다.
+//   - 오래된 기사를 먼저 지운다: 네이버는 저장 후 21일(네이버 약관: 서버 보관 최대 21일), 해외·KOTRA는 90일(무료 용량 지키기).
+//   - API 키가 없어 샘플(가짜 기사)로 동작하는 출처는 저장하지 않는다. 가짜 기사가 DB에 섞이지 않게 하기 위해서다.
+//   - 해외(NewsData) 기사는 저장한 뒤 아직 번역이 없는 제목을 Claude API 로 한국어로 바꿔 저장한다.
+//     번역이 실패해도 기사 저장은 그대로 두고, 다음 실행 때 다시 번역한다.
+//   - 한 출처가 실패해도 나머지 출처는 계속 진행하고, 실패도 기록한다.
+//   - 세 출처는 동시에 받는다. 한 출처가 4분 안에 끝나지 않으면 "시간 초과"로 기록하고 기다리지 않는다.
+//     (Vercel 은 5분이 지나면 실행을 끊으므로, 끊기기 전에 기록을 남기기 위해서다)
+//   - 시작할 때 collection_runs 에 "news-start" 한 줄을 남긴다. "지금 수집" 버튼은 이 기록을 보고
+//     수집이 돌고 있는 동안(그리고 10분 안에) 다시 수집하지 않는다.
+//   - "지금 수집" 버튼은 해외(NewsData)를 최근 6시간 안에 받았으면 건너뛴다(하루 무료 200회 아끼기). 아침 예약 실행은 언제나 다 받는다.
+// 네이버 기사는 번역·요약 등 AI 처리를 절대 하지 않는다. (번역은 source = 'newsdata' 기사만 읽어 온다)
+
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordCollectionRun } from "@/lib/shared/collection-runs";
+import { getFinlightAdapter } from "../_adapters/finlight";
+import { getForeignGovAdapter } from "../_adapters/foreign-gov";
+import { getGovPressAdapter } from "../_adapters/gov-press";
+import { getKotraNewsAdapter } from "../_adapters/kotra";
+import { getKotraMarketAdapter } from "../_adapters/kotra-market";
+import { getNaverNewsAdapter } from "../_adapters/naver-news";
+import { getNewsDataAdapter } from "../_adapters/newsdata";
+import { getTitleTranslator } from "../_adapters/translator";
+import { fetchChineseNews, fetchDomestic, fetchDomesticFromFinlight, fetchDomesticFromNewsData, fetchForeignGovPress, fetchGovPress, FINLIGHT_LOOKBACK_HOURS, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
+import { KOTRA_ENABLED, NAVER_ENABLED } from "./keywords";
+import { deleteExpiredHiddenArticles, loadRules } from "./settings-store";
+import {
+  deleteOldNaverArticles,
+  listUntranslatedOverseas,
+  NAVER_RETENTION_DAYS,
+  OTHER_RETENTION_DAYS,
+  deleteOldArticles,
+  latestPublishedAt,
+  saveArticles,
+  saveTranslations,
+} from "./store";
+
+/** 출처 하나의 수집 결과 */
+export type SourceRunResult = {
+  source: string; // collection_runs 의 source 값. 예: "news-naver"
+  mode: "sample" | "real";
+  fetched: number; // 받아서 거른 뒤 남은 기사 수
+  saved: number; // 새로 저장한 기사 수 (이미 있던 주소는 빠짐)
+  deleted?: number; // 오래되어 지운 기사 수 (네이버 21일, 해외·KOTRA 90일)
+  translated?: number; // 번역 제목을 채운 기사 수 (해외만)
+  translateError?: string; // 번역 실패 내용 (기사 저장 성공 여부와 따로 본다)
+  error?: string;
+  skipped?: boolean; // 최근에 이미 받아서 이번에는 건너뜀 (해외 NewsData, "지금 수집" 버튼만)
+};
+
+/**
+ * "지금 수집" 버튼에서 해외(NewsData)를 건너뛰는 시간. 마지막으로 해외를 정상 수집한 지 이 시간이 안 지났으면 건너뛴다.
+ * NewsData 무료는 하루 200회이고 수집 1번에 최대 약 60회를 쓰는데, 최근 48시간 기사만 주므로
+ * 몇 시간 만에 다시 받아도 새 기사가 거의 없다. 국내(네이버)·KOTRA 는 사용량이 넉넉해 매번 받는다.
+ */
+export const OVERSEAS_SKIP_HOURS = 6;
+
+/** 해외(NewsData)를 마지막으로 정상 수집한 지 OVERSEAS_SKIP_HOURS 시간이 안 지났는지. 기록을 못 읽으면 false (받는다). */
+async function overseasCollectedRecently(): Promise<boolean> {
+  const since = new Date(Date.now() - OVERSEAS_SKIP_HOURS * 60 * 60 * 1000).toISOString();
+  const { data, error } = await createSupabaseAdminClient()
+    .from("collection_runs")
+    .select("started_at")
+    .eq("source", "news-newsdata")
+    .eq("success", true)
+    .gte("started_at", since)
+    .limit(1);
+  return !error && (data?.length ?? 0) > 0;
+}
+
+type Step = {
+  source: string;
+  mode: "sample" | "real";
+  /** 기사를 받아 온다. 일부만 실패하면 warn 으로 알리고 받은 만큼 돌려준다. */
+  fetch: (warn: (message: string) => void) => Promise<NewsArticle[]>;
+  /** 저장 전에 할 일. 네이버의 21일 지난 기사 지우기. 지운 건수를 돌려준다. */
+  before?: () => Promise<number>;
+  /** 지운 기사를 기록에 적을 때 쓰는 말. 예: "21일 지난 네이버 기사" */
+  deletedLabel?: string;
+  /** 저장 뒤에 할 일. 해외 기사 제목 번역. 번역한 건수를 돌려준다. */
+  after?: () => Promise<number>;
+};
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** 한 출처가 이 시간 안에 끝나지 않으면 "시간 초과"로 기록한다. (Vercel 최대 5분보다 짧게) */
+const STEP_DEADLINE_MS = 4 * 60 * 1000;
+
+/** 오류 문구가 너무 길어지지 않게 같은 것은 합치고 5개까지만 적는다. */
+function joinErrors(errors: string[]): string {
+  const unique = [...new Set(errors)];
+  return unique.length <= 5 ? unique.join(" / ") : `${unique.slice(0, 5).join(" / ")} 외 ${unique.length - 5}건`;
+}
+
+/** 출처 하나를 받아 저장하고 collection_runs 에 기록한다. 예외를 밖으로 던지지 않는다. */
+async function runStep(step: Step, fetchedAt: string, ctx: { timedOut: boolean }, startedAt: Date): Promise<SourceRunResult> {
+  const result: SourceRunResult = { source: step.source, mode: step.mode, fetched: 0, saved: 0 };
+  const errors: string[] = [];
+
+  if (step.before) {
+    try {
+      result.deleted = await step.before();
+    } catch (e) {
+      errors.push(message(e));
+    }
+  }
+
+  // 키가 없어 샘플로 동작하면 받아 오지도, 저장하지도 않는다.
+  if (step.mode === "real") {
+    try {
+      const articles = await step.fetch((m) => errors.push(m));
+      result.fetched = articles.length;
+      result.saved = await saveArticles(articles, fetchedAt);
+    } catch (e) {
+      errors.push(message(e));
+    }
+  }
+  if (errors.length > 0) result.error = joinErrors(errors);
+
+  if (step.mode === "real" && step.after) {
+    try {
+      result.translated = await step.after();
+    } catch (e) {
+      result.translateError = message(e);
+    }
+  }
+
+  const notes = [
+    step.mode === "sample" ? "API 키 없음: 샘플 구현이라 저장하지 않음" : `가져온 ${result.fetched}건, 새로 저장 ${result.saved}건`,
+  ];
+  if (result.deleted !== undefined) notes.push(`${step.deletedLabel ?? "오래된 기사"} ${result.deleted}건 삭제`);
+  if (result.translated !== undefined) notes.push(`제목 번역 ${result.translated}건`);
+  if (result.translateError) notes.push(`번역 실패: ${result.translateError}`);
+
+  // 이미 "시간 초과"로 기록했으면 두 번 적지 않는다.
+  if (ctx.timedOut) return result;
+  await recordCollectionRun({
+    source: step.source,
+    startedAt,
+    success: !result.error,
+    error: result.error,
+    itemCount: result.saved,
+    note: notes.join(", "),
+  });
+
+  return result;
+}
+
+/** 출처 하나를 돌리되, 4분 안에 끝나지 않으면 "시간 초과"로 기록하고 먼저 돌아온다. */
+async function runStepWithDeadline(step: Step, fetchedAt: string): Promise<SourceRunResult> {
+  const startedAt = new Date();
+  const ctx = { timedOut: false };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<SourceRunResult>((resolve) => {
+    timer = setTimeout(async () => {
+      ctx.timedOut = true;
+      const error = `시간 초과: ${STEP_DEADLINE_MS / 60000}분 안에 끝나지 않아 멈췄습니다 (외부 서비스가 느림). 받은 기사가 있으면 일부만 저장됐을 수 있습니다`;
+      await recordCollectionRun({ source: step.source, startedAt, success: false, error, note: "시간 초과" });
+      resolve({ source: step.source, mode: step.mode, fetched: 0, saved: 0, error });
+    }, STEP_DEADLINE_MS);
+  });
+  try {
+    return await Promise.race([runStep(step, fetchedAt, ctx, startedAt), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 번역 제목이 없는 해외 기사 제목을 한국어로 바꿔 저장한다. 번역한 건수를 돌려준다.
+ * ANTHROPIC_API_KEY 가 없으면(샘플) 아무것도 하지 않는다.
+ */
+async function translateOverseasTitles(source: "newsdata" | "gov" = "newsdata"): Promise<number> {
+  const translator = getTitleTranslator();
+  if (translator.mode === "sample") return 0;
+
+  const rows = await listUntranslatedOverseas(80, source);
+  if (rows.length === 0) return 0;
+
+  const translations = await translator.translate(rows.map((r) => r.title));
+  const done = rows.flatMap((r, i) => (translations[i] ? [{ id: r.id, titleKo: translations[i] }] : []));
+  return saveTranslations(done);
+}
+
+/** 수집 시작 기록의 source 이름. "지금 수집" 버튼이 이 기록으로 수집 중인지 안다. */
+export const START_SOURCE = "news-start";
+
+/**
+ * 세 출처를 동시에 수집한다. 출처마다 결과를 돌려준다.
+ * trigger 는 기록에 남길 시작 이유 (예: "예약 실행", "지금 수집 버튼 · 직원 이메일")
+ */
+/**
+ * options.skipRecentOverseas: "지금 수집" 버튼일 때 true. 해외를 최근 6시간 안에 받았으면 해외는 건너뛴다(사용량 절약).
+ * 매일 아침 예약 실행은 언제나 세 출처를 모두 받는다.
+ */
+export async function runNewsCollection(
+  trigger = "예약 실행",
+  options: { skipRecentOverseas?: boolean } = {},
+): Promise<SourceRunResult[]> {
+  // 한 번의 실행에서 저장한 기사는 같은 저장 시각을 갖는다. 화면은 이 값으로 최근 묶음을 먼저 보여 준다.
+  const fetchedAt = new Date().toISOString();
+  // 시작 기록: 수집이 도는 동안 "지금 수집"을 또 누르면 이 기록 때문에 막힌다.
+  await recordCollectionRun({ source: START_SOURCE, startedAt: new Date(fetchedAt), success: true, note: `수집 시작 (${trigger})` });
+  // 기본 규칙에 직원이 "품목·키워드" 화면에서 바꾼 것(켜고 끈 품목, 더한 검색어·제외어)을 더한다.
+  const rules = await loadRules();
+
+  const naver = getNaverNewsAdapter();
+  const newsdata = getNewsDataAdapter();
+  const kotra = getKotraNewsAdapter();
+  const kotraMarket = getKotraMarketAdapter();
+  const gov = getGovPressAdapter();
+  const foreignGov = getForeignGovAdapter();
+  const finlight = getFinlightAdapter();
+
+  const steps: Step[] = [
+    {
+      source: "news-naver",
+      mode: naver.mode,
+      // 무역 이슈 → 품목 순서로, 각 묶음 안에서는 네이버가 준 순서대로 이어 붙여 저장한다.
+      fetch: async (warn) => {
+        const { issues, products } = await fetchDomestic(naver, rules, warn);
+        return [...issues, ...products].flatMap((g) => g.articles);
+      },
+      // 21일 지난 네이버 기사를 지우고, 이미 지워진 기사의 오래된 숨김 기록(제목·주소)도 지운다 (네이버 약관)
+      before: async () => {
+        const deleted = await deleteOldNaverArticles();
+        await deleteExpiredHiddenArticles().catch((e) =>
+          console.warn("[news] 오래된 숨김 기록 지우기 실패:", e instanceof Error ? e.message : e),
+        );
+        return deleted;
+      },
+      deletedLabel: `${NAVER_RETENTION_DAYS}일 지난 네이버 기사`,
+    },
+    {
+      source: "news-newsdata",
+      mode: newsdata.mode,
+      // 무역 이슈 주제(7개, 최대 13회) → 국내 기사(네이버를 끈 경우, 최대 29회: 이슈 제목 8 + 품목 제목 7 + 품목 본문 14) → 중국 원문 뉴스(최대 9회) → 해외 품목(9묶음, 9회) 순서로 찾는다.
+      // 하루 사용량(200회)이 모자랄 때 더 중요한 것부터 받기 위해서다. (사용량이 끝나면 받은 만큼만 저장)
+      fetch: async (warn) => {
+        let stopped = false;
+        const stop = (m: string) => {
+          stopped = true;
+          warn(m);
+        };
+        const trade = await fetchOverseasTrade(newsdata, stop, rules);
+        const domestic =
+          NAVER_ENABLED || stopped ? [] : (({ issues, products }) => [...issues, ...products].flatMap((g) => g.articles))(await fetchDomesticFromNewsData(newsdata, stop, rules));
+        const chinese = stopped ? [] : await fetchChineseNews(newsdata, stop, rules);
+        const products = stopped ? [] : await fetchOverseas(newsdata, warn, rules);
+        return [...trade, ...domestic, ...chinese, ...products];
+      },
+      after: () => translateOverseasTitles("newsdata"),
+      before: () => deleteOldArticles("newsdata"),
+      deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 해외 기사`,
+    },
+    {
+      source: "news-kotra",
+      mode: kotraMarket.mode,
+      fetch: (warn) => fetchKotra(kotraMarket, kotra, rules, warn),
+      before: () => deleteOldArticles("kotra"),
+      deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 KOTRA 기사`,
+    },
+    {
+      // 정부 보도자료 (국내: 산업통상부·재정경제부·관세청 RSS, 해외: 미국 관보·USTR·EU 집행위원회).
+      // 키·사용량 제한이 없어 "지금 수집" 버튼에서도 매번 받는다. 해외 정부 발표의 영어 제목은 저장 뒤 한국어로 번역한다.
+      source: "news-gov",
+      mode: gov.mode,
+      fetch: async (warn) => [...(await fetchGovPress(gov, warn, rules)), ...(await fetchForeignGovPress(foreignGov, warn, rules))],
+      after: () => translateOverseasTitles("gov"),
+      before: () => deleteOldArticles("gov"),
+      deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 정부 보도자료`,
+    },
+    {
+      // 한국어 경제 뉴스 (finlight 무료: 한 달 5,000회, 12시간 늦게 들어옴). 지난번에 받은 가장 최근 기사 2시간 전부터 받는다
+      // (처음이거나 오래 쉬었으면 최근 36시간). 한 번에 보통 수 회~10여 회를 쓴다.
+      source: "news-finlight",
+      mode: finlight.mode,
+      fetch: async (warn) => {
+        const floor = Date.now() - FINLIGHT_LOOKBACK_HOURS * 60 * 60 * 1000;
+        const last = await latestPublishedAt("finlight").catch(() => undefined);
+        const since = new Date(Math.max(floor, last ? new Date(last).getTime() - 2 * 60 * 60 * 1000 : floor)).toISOString();
+        const { issues, products } = await fetchDomesticFromFinlight(finlight, warn, rules, since);
+        return [...issues, ...products].flatMap((g) => g.articles);
+      },
+      before: () => deleteOldArticles("finlight"),
+      deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 finlight 기사`,
+    },
+  ];
+
+  // 세 출처는 서로 상관없으므로 동시에 받는다. (차례로 받으면 5분을 넘길 수 있다)
+  // 꺼 둔 출처는 받지 않는다 (네이버·KOTRA: 이용 약관 확인 전까지 꺼 둠, keywords.ts 의 NAVER_ENABLED·KOTRA_ENABLED)
+  const enabled = steps.filter(
+    (s) => (s.source !== "news-naver" || NAVER_ENABLED) && (s.source !== "news-kotra" || KOTRA_ENABLED),
+  );
+  // 네이버를 꺼도 오래된 숨김 기록(제목·주소)과 예전에 저장된 네이버 기사는 계속 정리한다
+  if (!NAVER_ENABLED) {
+    await deleteOldNaverArticles().catch(() => 0);
+    await deleteExpiredHiddenArticles().catch(() => 0);
+  }
+  // "지금 수집" 버튼: 해외를 최근에 받았으면 건너뛴다 (기록도 남기지 않아 수집 상태는 마지막 정상 수집 그대로)
+  const skipOverseas = options.skipRecentOverseas && newsdata.mode === "real" && (await overseasCollectedRecently());
+  const run = skipOverseas ? enabled.filter((s) => s.source !== "news-newsdata") : enabled;
+  const results = await Promise.all(run.map((step) => runStepWithDeadline(step, fetchedAt)));
+  return skipOverseas
+    ? [...results, { source: "news-newsdata", mode: newsdata.mode, fetched: 0, saved: 0, skipped: true }]
+    : results;
+}
