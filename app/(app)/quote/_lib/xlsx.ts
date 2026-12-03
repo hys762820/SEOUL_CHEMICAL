@@ -5,7 +5,7 @@
 /** 칸 모양. 순서는 styles.xml 의 cellXfs 순서와 같다. */
 const STYLES = [
   "plain", "title", "bold", "header", "text", "number", "total", "notice", "tempPrice", "date",
-  "label", "boxCenter", "boxBold", "underline", "noticeCenter", "boldCenter", "faintCenter", "plainWrap",
+  "label", "boxCenter", "boxBold", "underline", "noticeCenter", "boldCenter", "faintCenter", "plainWrap", "boxTop",
 ] as const;
 export type CellStyle = (typeof STYLES)[number];
 /** style 이 "date" 인 칸은 "2026-09-01" 같은 글을 받아 엑셀 날짜로 넣는다. */
@@ -121,7 +121,7 @@ const STYLE_XML =
   '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
   '<fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F8"/></patternFill></fill></fills>' +
   '<borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders>' +
-  '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="18">' +
+  '<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="19">' +
   '<xf fontId="0" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '<xf fontId="1" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
   '<xf fontId="2" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
@@ -132,7 +132,7 @@ const STYLE_XML =
   '<xf fontId="3" applyFont="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>' +
   '<xf fontId="0" borderId="1" numFmtId="164" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>' +
   '<xf fontId="0" borderId="1" numFmtId="165" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>' +
-  // label, boxCenter, boxBold, underline, noticeCenter, boldCenter, faintCenter, plainWrap
+  // label, boxCenter, boxBold, underline, noticeCenter, boldCenter, faintCenter, plainWrap, boxTop
   '<xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
   '<xf fontId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
   '<xf fontId="5" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
@@ -141,6 +141,7 @@ const STYLE_XML =
   '<xf fontId="5" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
   '<xf fontId="4" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
   '<xf fontId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+  '<xf fontId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
   '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {

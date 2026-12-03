@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { secondaryButtonClass } from "../../_components/fields";
+import { TemplateOwner } from "../../_components/estimate-template";
 import { ReceiptDetail } from "../../_components/receipt-detail";
 import type { ReceiptRecord } from "../../_lib/history";
 import { loadReceipts } from "../../_lib/history-db";
@@ -20,7 +21,7 @@ export default function ReceiptDetailPage(props: { searchParams: Search }) {
 
 
 async function Screen({ searchParams }: { searchParams: Search }) {
-  await requireAllowedUser();
+  const user = await requireAllowedUser();
 
   const search = await searchParams;
   const id = Math.trunc(Number([search.id].flat()[0]));
@@ -63,7 +64,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
     <>
       {back}
       {/* 엑셀처럼 늘어놓은 접수 내역(모두 고칠 수 있음)과 그 값으로 만든 견적서 */}
-      <ReceiptDetail record={r} today={today} />
+      <TemplateOwner owner={user.id}>
+        <ReceiptDetail record={r} today={today} />
+      </TemplateOwner>
     </>
   );
 }
