@@ -607,13 +607,15 @@ function ProductsView({
 }
 
 /**
- * 네이버 기사 한 건: 제목·언론사·날짜·원문 링크만 보여 준다. 번역·요약·중요도 표시는 붙이지 않는다.
+ * 국내 기사 한 건 (예전 네이버 기사 모양 그대로): 제목·언론사·날짜·원문 링크만 보여 준다. 번역·요약·중요도 표시는 붙이지 않는다.
  * showTag 이면 어느 품목·분류에서 찾았는지 작은 꼬리표를 단다.
  */
 function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
   return (
     <ArticleItem
       source="naver"
+      // 스크랩은 네이버가 아닌 국내 기사(NewsData 한국어·finlight·정부 보도자료)만 (네이버는 약관상 스크랩 안 함)
+      article={a.source === "naver" ? undefined : a}
       href={a.url}
       title={a.title}
       tags={
