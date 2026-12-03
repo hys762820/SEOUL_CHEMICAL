@@ -1,4 +1,4 @@
-// 바뀐 내역을 실무자가 읽는 쉬운 말로: 바뀐 종류 이름, 출처 이름·공개 조회 주소, 법령 판 글자 읽기.
+// 변경 내역을 실무자가 읽는 쉬운 말로: 바뀐 종류 이름, 출처 이름·공개 조회 주소, 법령 판 글자 읽기.
 // 화면(서버·브라우저)과 알림 메일이 같이 쓴다. 다른 파일을 import 하지 않는다(브라우저에서도 쓰려고).
 
 export type ChangeKind = "추가" | "삭제" | "값 변경";
@@ -28,7 +28,7 @@ export function relatedItemsText(li: LawItems | null | undefined, max = 3): stri
 /**
  * 출처 이름과 공개 조회 주소(OC·키 없이 열리는 공식 주소만, 2026-12-01 HTTP 200 확인).
  * 화면·메일에 보이는 출처 이름은 모두 여기서 가져온다(코드 안 이름 'A'·'B'·'C'는 화면·메일에 쓰지 않는다).
- *   short: 좁은 곳(바뀐 내역 구분 아래, 칩, 팝업)   label: 보통 쓰는 이름   name: 자세히 보기의 공식 출처 이름
+ *   short: 좁은 곳(변경 내역 구분 아래, 칩, 팝업)   label: 보통 쓰는 이름   name: 자세히 보기의 공식 출처 이름
  * 화학물질 정보(화학물질정보시스템 ncis.nier.go.kr)는 접속을 확인하지 못해 주소 없이 이름만 둔다.
  */
 export const SOURCE_INFO: Record<SourceKey, { short: string; label: string; name: string; url: string | null }> = {

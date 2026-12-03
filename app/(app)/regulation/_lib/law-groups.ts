@@ -9,9 +9,10 @@ import type { LawRowView } from "./screen-data";
 
 /**
  * 시행 상태. partial = 법 전체는 시행 중인데 일부 조항 시행일이 아직 오지 않음(2026-12-03, "시행 중 · 일부 조항 시행 예정").
- * date·dDay 는 soon/upcoming 은 법 전체 시행일, partial 은 가장 가까운 일부 조항 시행일.
+ * startedPartly = 법 전체 시행일은 미래인데 일부 조항은 이미 시행 중(2026-12-03, 날짜 칸에 "시행 2027.04.28" 아래 "일부 시행 중", 예: 산업안전보건법).
+ * date·dDay 는 soon/upcoming/startedPartly 는 법 전체 시행일, partial 은 가장 가까운 일부 조항 시행일.
  */
-export type LawStatus = { kind: "soon" | "upcoming" | "partial" | "inForce" | "unknown"; date: string | null; dDay: number | null };
+export type LawStatus = { kind: "soon" | "upcoming" | "partial" | "startedPartly" | "inForce" | "unknown"; date: string | null; dDay: number | null };
 
 export type LawMember = {
   role: string; // 법률 / 시행령 / 시행규칙 / 고시
@@ -35,6 +36,8 @@ export type LawGroup = {
   url: string; // 법률 원문
   latest: { date: string; role: string; revisionType: string; url: string } | null; // 묶음 안에서 가장 최근 공포(발령), url = 그 판 원문
   status: LawStatus;
+  /** 날짜 칸 "시행 …": 법 전체 시행일이 미래인 판이 있으면 그 날, 없으면 가장 최근에 시행된 판의 법 전체 시행일 */
+  shownEffective: string | null;
   members: LawMember[];
   history: { detectedAt: string; role: string; text: string }[]; // 묶음 전체 개정 이력, 최신 순
 };
@@ -79,7 +82,13 @@ export function groupLaws(rows: LawRowView[], today: string): LawGroup[] {
       const base = lawStatus(main, today);
       const nextPartial = partial.find((p) => p.upcoming);
       // 법 전체는 시행 중인데 일부 조항이 아직이면 partial
-      const status: LawStatus = base.kind === "inForce" && nextPartial ? { kind: "partial", date: nextPartial.date, dDay: nextPartial.dDay } : base;
+      const startedPart = partial.some((p) => !p.upcoming);
+      const status: LawStatus =
+        base.kind === "inForce" && nextPartial
+          ? { kind: "partial", date: nextPartial.date, dDay: nextPartial.dDay }
+          : (base.kind === "soon" || base.kind === "upcoming") && startedPart
+            ? { kind: "startedPartly", date: base.date, dDay: base.dDay }
+            : base;
       return {
         role: roleOf(r),
         name: r.watch.name,
@@ -102,7 +111,7 @@ export function groupLaws(rows: LawRowView[], today: string): LawGroup[] {
       .flatMap((m) => m.partial.filter((p) => p.upcoming))
       .sort((a, b) => a.date.localeCompare(b.date))[0];
     const status: LawStatus = upcoming[0]
-      ? lawStatus(upcoming[0].effectiveOn, today)
+      ? upcoming[0].status // 법 전체 시행일이 가장 가까운 판의 상태(일부 조항이 이미 시행 중이면 startedPartly)
       : partialNext
         ? { kind: "partial", date: partialNext.date, dDay: partialNext.dDay }
         : inForce[0]
@@ -123,6 +132,7 @@ export function groupLaws(rows: LawRowView[], today: string): LawGroup[] {
         ? { date: latestMember.promulgatedOn!, role: latestMember.role, revisionType: latestMember.revisionType, url: latestMember.url }
         : null,
       status,
+      shownEffective: upcoming[0]?.effectiveOn ?? inForce[0]?.effectiveOn ?? null,
       members,
       history,
     };
@@ -130,4 +140,4 @@ export function groupLaws(rows: LawRowView[], today: string): LawGroup[] {
 }
 
 /** 곧 시행·시행 예정 묶음인지(묶음 중 시행일이 오늘 뒤인 판이 있음, 일부 조항만 미래인 묶음도 넣는다 — 그 줄은 "일부 조항 시행 예정") */
-export const hasUpcoming = (g: LawGroup) => g.status.kind === "soon" || g.status.kind === "upcoming" || g.status.kind === "partial";
+export const hasUpcoming = (g: LawGroup) => ["soon", "upcoming", "partial", "startedPartly"].includes(g.status.kind);

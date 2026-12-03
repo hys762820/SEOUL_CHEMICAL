@@ -1,6 +1,6 @@
 "use client";
 
-// 바뀐 내역 한 줄(왼쪽부터 구분 · 대상 · 관련 품목 · 무엇이 바뀌었나 · 해당 여부 · 날짜). 누르면 아래로 자세히 보기를 펼친다(새 주소 없음).
+// 변경 내역 한 줄(왼쪽부터 구분 · 대상 · 관련 품목 · 무엇이 바뀌었나 · 해당 여부 · 날짜). 누르면 아래로 자세히 보기를 펼친다(새 주소 없음).
 //   대상: 법령 줄은 법령 이름, 규제 줄은 출처와 바뀐 칸("세관장확인 · 수입요건", "MSDS · 유해성·위험성 분류").
 //   관련 품목: 법령 줄은 관련 품목 태그(3개 + "+N", 모든 품목은 태그 하나), 규제 줄은 그 품목 태그 하나(알림 꺼진 품목은 옆에 "알림 꺼짐").
 //   화면에 보이는 8자리 날짜(20200406)는 2020-04-06으로 보여 준다(view.ts prettyDates, DB 값은 그대로).
@@ -11,6 +11,8 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
 import { UseQuestion, type UseItem } from "./use-question";
+import { DateCell, ItemCell, ItemLead, KindWord, Meta } from "./list-parts";
+import { LIST_CELL, LIST_ROW } from "./view";
 import { StatusBadge } from "./law-group-row";
 import { lawStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
@@ -20,17 +22,26 @@ import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
-import { LIST_COLS_MD, LIST_GAP, prettyDates, seoulDateTime, viewHref } from "./view";
+import { dotDate, dotDates, prettyDates, seoulDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
+
+/** 3줄 "출처" 기관 이름(2026-12-03) */
+const SOURCE_AGENCY: Record<ChangeRow["source"], string> = {
+  law: "국가법령정보센터",
+  customs: "관세청",
+  A: "한국환경공단",
+  B: "한국산업안전보건공단",
+  C: "소방청",
+};
 
 const RELATED_MAX = 3; // 관련 품목 태그는 3개까지, 넘으면 "+N"
 
 /**
  * 관련 품목 태그: 작은 글자 "관련 품목"(labelClass로 숨길 수 있음, 표 머리줄이 있는 곳은 휴대폰 폭에서만) + 품목마다 태그
  * (옅은 하늘색 바탕 + 진한 남색 글씨, 덜 둥근 네모, ✕ 없음). 태그(품목 이름)를 누르면 어디서든 그 품목 상세(?tab=items&item=번호, 2026-12-03 팀원 피드백).
- * 바뀐 내역을 품목으로 거르는 것은 바뀐 내역 위쪽 품목 선택으로 한다.
+ * 변경 내역을 품목으로 거르는 것은 변경 내역 위쪽 품목 선택으로 한다.
  * "+N"을 누르면 숨은 품목 태그가 그 자리에서 모두 펼쳐지고, 끝의 "접기"를 누르면 다시 3개로 접힌다. 줄 펼치기(자세히 보기)와는 따로 동작한다
- * (누를 때 줄의 펼치기·접기로 이어지지 않는다). 바뀐 내역·관련 법령·해외 규제 탭이 같이 쓴다.
+ * (누를 때 줄의 펼치기·접기로 이어지지 않는다). 변경 내역·관련 법령·해외 규제 탭이 같이 쓴다.
  * "모든 품목"도 태그 하나(누를 품목이 없어 링크 아님). 한 줄에 들어가면 한 줄, 넘치면 줄바꿈.
  */
 export function RelatedTags({
@@ -101,6 +112,7 @@ export function ChangeItem({
   related,
   view,
   uses = [],
+  sourceLink = null,
 }: {
   c: ChangeRow;
   alertsOff: boolean;
@@ -108,6 +120,7 @@ export function ChangeItem({
   related?: LawItems | null; // 법령 줄: 관련 품목(law-items.ts). 규제 줄은 undefined
   view: ViewState; // 관련 품목 태그 주소(?item=번호, 다른 조건 유지)
   uses?: UseItem[]; // "용도에 따라" 줄의 질문에 쓸 품목(규제 줄은 그 품목, 법령 줄은 관련 품목)과 등록된 용도
+  sourceLink?: { label: string; url: string } | null; // 3줄 끝 원문 링크(도착지 이름, 예: "시행령 원문"). 없으면 자세히 보기의 링크만
 }) {
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<ChangeDetail | null>(null);
@@ -121,7 +134,11 @@ export function ChangeItem({
   const upcoming = c.effectiveOn != null && c.effectiveOn > today;
   // 대상: 법령 이름 / 규제는 "출처 · 바뀐 칸"(세관장확인은 늘 수입요건, 화학물질 출처는 분류 이름 = field의 첫 부분)
   const fieldHead = c.field.replace(HISTORY_PREFIX, "").split(" > ")[0];
-  const name = isLaw ? (c.nameKo ?? c.key) : `${SOURCE_INFO[c.source].short} · ${c.source === "customs" ? "수입요건" : fieldHead || "값"}`;
+  const name = isLaw
+    ? (c.nameKo ?? c.key)
+    : c.source === "customs"
+      ? `${fieldHead} 수입요건`
+      : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
   const what = prettyDates(isLaw ? lawWhatText(c.afterValue, c.effectiveOn, today) : regulationWhatText(c.field, c.changeType));
   // 규제 줄의 관련 품목 = 그 품목 하나(태그 모양을 법령 줄과 같게)
   const itemTag: LawItems | null =
@@ -143,84 +160,71 @@ export function ChangeItem({
     }
   }
 
+  // 아래 줄: 출처(기관) · 원문 ↗ (구분은 제목 앞, 날짜는 오른쪽 날짜 칸, 무엇이 바뀌었나는 펼친 상세 맨 위)
+  const meta: React.ReactNode[] = [`출처 ${SOURCE_AGENCY[c.source]}`];
+  if (sourceLink) {
+    meta.push(
+      <a key="src" href={sourceLink.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="font-semibold text-brand-sky hover:underline">
+        {sourceLink.label} ↗
+      </a>,
+    );
+  }
+  // 품목 칸: 법령 줄은 관련 품목(모든 품목이면 "모든 품목"), 규제 줄은 그 품목
+  const leadItems = isLaw ? (related && !related.all ? related.items : []) : itemTag ? itemTag.items : [];
+  const leadAll = isLaw && Boolean(related?.all);
+
   return (
-    <li className="py-1.5">
-      {/* 줄 어디를 눌러도 펼친다(마우스). 키보드는 이름 단추(aria-expanded)로. 관련 품목 태그는 링크라서 줄을 button으로 감싸지 않는다 */}
-      <div
-        onClick={toggle}
-        className={`grid w-full cursor-pointer grid-cols-[52px_1fr_auto] items-start gap-y-1 rounded-md py-1 text-left text-[13.5px] hover:bg-canvas md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
-      >
-        {/* 1) 구분 */}
-        <span className="row-span-4 md:order-1 md:row-span-1">
-          <span
-            className={`inline-block rounded px-1.5 py-px text-[11px] font-bold ${
-              isLaw ? "bg-brand-navy text-white" : "bg-brand-sky-pale text-brand-navy"
-            }`}
-          >
-            {isLaw ? "법령" : "규제"}
-          </span>
-        </span>
-        {/* 2) 대상: 법령 이름 / 출처 · 바뀐 칸 */}
-        <span className="min-w-0 md:order-2">
-          <button
-            type="button"
-            aria-expanded={open}
-            title={name}
-            className="line-clamp-2 text-left font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
-          >
-            <span className="mr-1 inline-block text-ink transition-transform" style={{ transform: open ? "rotate(90deg)" : "none" }}>
-              ›
-            </span>
-            {name}
-          </button>
-        </span>
-        {/* 5) 해당 여부: 좁은 화면에서는 대상 줄 오른쪽 */}
-        <span className="justify-self-end md:order-5 md:justify-self-start">
+    <li className="py-3">
+      {/* 한 건(2026-12-03 품목 칸 나누기): › | 품목 칸 | "법령 화장품법 시행령"(구분 작은 남색 + 이름 굵게) / 출처 · 원문 ↗ | 적용 여부 | 날짜 칸.
+          줄 어디를 눌러도 펼친다, 키보드는 › 단추(aria-expanded) */}
+      <div onClick={toggle} className={`cursor-pointer ${LIST_ROW}`}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`${name} 자세히 보기`}
+          className="mt-px inline-block w-3 text-[14.5px] leading-snug font-bold text-ink transition-transform focus-visible:outline-2 focus-visible:outline-brand-sky"
+          style={{ transform: open ? "rotate(90deg)" : "none" }}
+        >
+          ›
+        </button>
+        <ItemCell>{leadAll || leadItems.length > 0 ? <ItemLead items={leadItems} all={leadAll} view={view} /> : "-"}</ItemCell>
+        <div className={`${LIST_CELL} min-w-0`}>
+          <p className="text-[14.5px] leading-snug text-ink">
+            <KindWord>{isLaw ? "법령" : "규제"}</KindWord>
+            <b title={name}>{name}</b>
+            {!isLaw && alertsOff && (
+              <span
+                className="ml-1.5 rounded-full bg-line-soft px-1.5 py-px align-middle text-[11px] font-semibold text-ink"
+                title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
+              >
+                알림 꺼짐
+              </span>
+            )}
+          </p>
+          <Meta parts={meta} />
+        </div>
+        <div className={LIST_CELL}>
           <AppliesBadge applies={c.applies} />
-        </span>
-        {/* 3) 관련 품목: 좁은 화면에서는 "관련 품목" 작은 글자와 함께 아래로 */}
-        <span className="col-span-2 col-start-2 min-w-0 md:order-3 md:col-span-1 md:col-start-auto">
-          <RelatedTags
-            related={isLaw ? related : itemTag}
-            view={view}
-            labelClass="md:hidden"
-            extra={
-              !isLaw && alertsOff ? (
-                <span
-                  className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink"
-                  title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
-                >
-                  알림 꺼짐
-                </span>
-              ) : null
-            }
-          />
-        </span>
-        {/* 4) 무엇이 바뀌었나 */}
-        <span className="col-span-2 col-start-2 line-clamp-2 text-ink md:order-4 md:col-span-1 md:col-start-auto">{what}</span>
-        {/* 6) 날짜: 하나만 크게(법령 시행일, 규제 적용일). 법령은 아래 작게 공포(발령)일. 감지 시각은 자세히 보기 맨 위에만 */}
-        <span className="col-span-2 col-start-2 leading-snug tabular-nums md:order-6 md:col-span-1 md:col-start-auto md:text-right">
+        </div>
+        <div className={LIST_CELL}>
           {isLaw ? (
-            <>
-              <span className="inline-flex flex-wrap items-center gap-1 text-[14px] font-bold whitespace-nowrap text-ink md:justify-end">
-                시행 {c.effectiveOn ?? "-"}
-                {/* 시행일이 미래면 관련 법령 탭과 같은 "곧 시행 · D-N" / "시행 예정 · D-N" */}
-                {upcoming && <StatusBadge s={lawStatus(c.effectiveOn, today)} />}
-              </span>
-              <span className="block text-[12.5px] whitespace-nowrap text-ink">
-                {version?.word ?? "공포"} {promulgatedOn ?? "-"}
-              </span>
-            </>
+            <DateCell
+              main={`시행 ${dotDate(c.effectiveOn)}`}
+              badge={upcoming ? <StatusBadge s={lawStatus(c.effectiveOn, today)} /> : null}
+              sub={`${version?.word ?? "공포"} ${dotDate(promulgatedOn)}`}
+            />
           ) : (
-            <span className="block text-[14px] font-bold whitespace-nowrap text-ink">{c.revisedOn ? `적용 ${c.revisedOn}` : "-"}</span>
+            <DateCell main={`적용 ${dotDate(c.revisedOn)}`} />
           )}
-        </span>
+        </div>
       </div>
 
       {open && (
-        <div className="mt-1 mb-2 ml-1 rounded-lg border border-line-soft bg-canvas px-3 py-2.5 text-[12.5px] text-ink md:ml-[78px]">
+        <div className="mt-2 ml-[26px] bg-canvas px-3 py-2.5 text-[12.5px] text-ink">
           <p className="mb-1.5 text-[11.5px] text-ink tabular-nums">
             {loaded ? "공식 개정 이력에서 불러온 줄" : `감지 ${seoulDateTime(c.detectedAt)}`}
+            {/* 무엇이 바뀌었나(예: "일부개정 공포")는 목록에서 빼고 여기(감지 시각 옆)에 */}
+            <span className="font-semibold"> · {dotDates(what)}</span>
           </p>
           <BeforeAfter c={c} />
           <p className="mt-2">

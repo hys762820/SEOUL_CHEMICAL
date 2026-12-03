@@ -4,6 +4,7 @@
 // Esc 또는 바깥을 누르면 닫힌다. 설명 문장은 applicability.ts APPLIES_MEANING(화면에서 쓰던 뜻) 그대로.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { popPosition, usePopSide } from "./pop-side";
 import { APPLIES_MEANING } from "../_lib/applicability";
 import type { Applies } from "../_lib/applicability";
 import { AppliesBadge } from "./applies-badge";
@@ -14,6 +15,7 @@ export function AppliesInfo() {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false); // 눌러서 연 것(마우스가 나가도 열려 있음)
   const box = useRef<HTMLSpanElement>(null);
+  const pop = usePopSide(box, 330); // (i) 오른쪽 옆, 자리가 모자라면 왼쪽 옆(휴대폰 폭은 아래)
   const id = useId();
 
   useEffect(() => {
@@ -42,7 +44,10 @@ export function AppliesInfo() {
     <span
       ref={box}
       className="relative inline-block align-middle"
-      onMouseEnter={() => setOpen(true)}
+      onMouseEnter={() => {
+        pop.measure();
+        setOpen(true);
+      }}
       onMouseLeave={() => {
         if (!pinned) setOpen(false);
       }}
@@ -54,6 +59,7 @@ export function AppliesInfo() {
         aria-controls={id}
         onClick={() => {
           const next = !(open && pinned);
+          if (next) pop.measure();
           setOpen(next);
           setPinned(next);
         }}
@@ -65,7 +71,7 @@ export function AppliesInfo() {
         <span
           id={id}
           role="tooltip"
-          className="absolute top-5 right-0 z-20 block w-[330px] rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal text-ink shadow-md"
+          className={`absolute z-20 block w-[330px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal text-ink shadow-md`}
         >
           <span className="mb-1 block font-bold text-ink">적용 여부</span>
           {ORDER.map((a) => (

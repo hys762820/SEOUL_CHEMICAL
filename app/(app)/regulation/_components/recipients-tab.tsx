@@ -10,7 +10,7 @@ export function RecipientsTab({ recipients }: { recipients: Recipient[] }) {
   return (
     <Panel>
       <p className="mb-3 rounded-md bg-brand-sky-pale px-3 py-2 text-[12.5px] text-brand-navy">
-        메일 보내기는 준비 중입니다. 바뀐 내역은 화면에서 볼 수 있습니다.
+        메일 보내기는 준비 중입니다. 변경 내역은 화면에서 볼 수 있습니다.
       </p>
 
       <AddRecipientForm />

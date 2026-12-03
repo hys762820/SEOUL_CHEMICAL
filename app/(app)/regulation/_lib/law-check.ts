@@ -3,16 +3,16 @@
 // - 지금 판 = 가장 최근에 공포(발령)된 판. 아직 시행 전인 판(시행 예정)도 포함한다(공포되는 날 바로 알리려고).
 //   법령은 현행법령(시행일) 목록 nw=2,3(시행예정 + 현행), 행정규칙은 현행 목록(시행 전인 판도 옴)에서
 //   이름이 같은 줄을 일련번호로 한 판씩 묶고(law-history.ts uniqueVersions, 시행일 규칙 같음) 공포일·일련번호가 가장 늦은 것.
-// - 표가 비어 있으면(맨 처음) 기준 저장만, 바뀐 내역은 남기지 않는다.
+// - 표가 비어 있으면(맨 처음) 기준 저장만, 변경 내역은 남기지 않는다.
 // - 판 비교: 법령일련번호(version_key) 또는 공포일자·공포번호가 다르면 "개정".
 //   시행 예정 판이 나중에 시행일이 되어 현행이 되어도 같은 판(같은 일련번호·공포일·번호)이라 다시 알리지 않는다(시행일만 고쳐 둔다).
 // - 기준 보정: 새 판의 공포(발령)일이 그 법령을 처음 본 날(first_seen_at, 서울 날짜)보다 앞이면 감시를 시작하기 전에 나온 판이다.
-//   바뀐 내역·알림 없이 표의 기준만 고친다(예: 2026-12-01 시행 예정 판까지 보게 바꿨을 때 9~10월 공포 판 5건. 과거 이력에 이미 있음).
+//   변경 내역·알림 없이 표의 기준만 고친다(예: 2026-12-01 시행 예정 판까지 보게 바꿨을 때 9~10월 공포 판 5건. 과거 이력에 이미 있음).
 // - 시행일이 여러 개인 판(2026-12-03): 같은 판(일련번호)이 시행일마다 한 줄씩 온다. 매일 목록(nw=2,3)에는 이미 지난 "연혁" 줄이 빠지므로
 //   고른 판의 공포일 하루로 연혁까지(nw=1,2,3) 한 번 더 물어 시행일을 모두 모은다(effective_dates). 여럿이면 원문 기본정보 시행일자를
-//   effective_on(법 전체 시행일)으로 쓴다. 원문을 못 받으면 effective_on 은 표의 지금 값 그대로. 시행일만 바뀌는 것은 바뀐 내역을 남기지 않는다.
+//   effective_on(법 전체 시행일)으로 쓴다. 원문을 못 받으면 effective_on 은 표의 지금 값 그대로. 시행일만 바뀌는 것은 변경 내역을 남기지 않는다.
 // - 조회에 실패했거나 못 찾은 법령은 그 법령만 판단하지 않는다(삭제로 보지 않는다).
-// - 감시 목록에서 빠진 법령은 is_active = false 만 하고 바뀐 내역은 남기지 않는다.
+// - 감시 목록에서 빠진 법령은 is_active = false 만 하고 변경 내역은 남기지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LawAdapter, LawKind, LawVersion } from "../_adapters/law-go-kr";
@@ -48,7 +48,7 @@ export type LawPlan = {
   firstRun: boolean;
   insert: LawVersion[];
   update: { id: number; version: LawVersion; changed: boolean }[]; // changed: 판이 바뀜(아니면 이름 등만)
-  corrected: { name: string; before: string; after: string }[]; // 기준 보정(감시 시작 전에 공포된 판, 바뀐 내역 없음)
+  corrected: { name: string; before: string; after: string }[]; // 기준 보정(감시 시작 전에 공포된 판, 변경 내역 없음)
   touch: number[];
   deactivate: number[];
   changes: Change[];
@@ -253,7 +253,7 @@ function row(v: LawVersion) {
   };
 }
 
-/** 계획대로 표를 고치고 바뀐 내역을 넣는다. */
+/** 계획대로 표를 고치고 변경 내역을 넣는다. */
 export async function applyLawPlan(db: SupabaseClient, plan: LawPlan, now: Date): Promise<void> {
   const ts = now.toISOString();
   if (plan.insert.length > 0) {

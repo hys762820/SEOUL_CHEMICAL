@@ -3,7 +3,7 @@
 export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
 // 예전 주소 ?filter=failed 는 무시한다(조회 실패는 3일 연속일 때만 팝업). 예전 ?filter=law|regulation 은 구분 거르기 ?kind= 로 읽는다.
 /**
- * 바뀐 내역 기간: 최근 7일(기본, 주소에 기간 값이 없을 때) / 30일 / 전체(?period=all, 기간 없음) / 기간 설정(?from=&to=).
+ * 변경 내역 기간: 최근 7일(기본, 주소에 기간 값이 없을 때) / 30일 / 전체(?period=all, 기간 없음) / 기간 설정(?from=&to=).
  * 기간 설정은 from·to 중 하나만 있어도 된다(to 없으면 오늘까지, from 없으면 처음부터).
  */
 export type Period = 7 | 30 | "all" | "range";
@@ -28,13 +28,13 @@ export type ViewState = {
   period: Period; // ?period=7|30|all, ?from=&to= 이면 "range" (기본 7)
   from: string | null; // 기간 설정 시작일 YYYY-MM-DD (period가 "range"일 때만)
   to: string | null; // 기간 설정 종료일 YYYY-MM-DD (period가 "range"일 때만)
-  page: number; // ?page=2 (기본 1). 바뀐 내역·해외 규제·관련 법령 목록(한 쪽 10줄 고정, 2026-12-03 줄 수 선택 없앰)
+  page: number; // ?page=2 (기본 1). 변경 내역·해외 규제·관련 법령 목록(한 쪽 10줄 고정, 2026-12-03 줄 수 선택 없앰)
   kind: ListKind | null; // ?kind=law|regulation (예전 ?filter=law|regulation 도 같은 뜻으로 읽는다)
   type: ListType | null; // ?type=added|removed|modified|revised
   applies: AppliesCode | null; // ?applies=always|check|common|use|none
   sort: ListSort; // ?sort=old (기본 new)
   item: number | null; // 첫 품목 번호(itemList[0]). 품목 탭은 이것 하나를 고른 것으로 본다
-  itemList: number[]; // ?item=19,15,4 (쉼표). 바뀐 내역 품목 거르기(하나라도 해당하면 보임). 예전 ?item=19 도 그대로. 숫자가 아닌 값은 무시
+  itemList: number[]; // ?item=19,15,4 (쉼표). 변경 내역 품목 거르기(하나라도 해당하면 보임). 예전 ?item=19 도 그대로. 숫자가 아닌 값은 무시
   itemsView: "list" | "grid"; // 품목 탭 보기: 목록+상세(기본) / 한눈에 보기(?view=grid)
   soon: boolean; // 관련 법령 탭: 곧 시행·시행 예정 묶음만(?soon=1)
   q: string; // 품목 검색어
@@ -67,7 +67,7 @@ export type OverseasCountry = keyof typeof OVERSEAS_COUNTRIES;
 
 const COUNTRY_ORDER = Object.keys(OVERSEAS_COUNTRIES);
 
-/** 해외 규제 탭의 기본 기간(처음 본 날 기준 최근 30일). 바뀐 내역 탭은 7일. */
+/** 해외 규제 탭의 기본 기간(처음 본 날 기준 최근 30일). 변경 내역 탭은 7일. */
 export const OVERSEAS_DEFAULT_PERIOD = 30;
 
 const TABS: Tab[] = ["changes", "items", "laws", "overseas", "recipients"];
@@ -86,7 +86,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
   let from = validDay(one("from"));
   let to = validDay(one("to"));
   if (from && to && from > to) [from, to] = [to, from]; // 주소를 손으로 고쳐 거꾸로 들어오면 바꿔 읽는다
-  // 기간 값이 없으면 바뀐 내역은 7일, 해외 규제는 30일
+  // 기간 값이 없으면 변경 내역은 7일, 해외 규제는 30일
   const period: Period =
     from || to ? "range" : p === "30" ? 30 : p === "7" ? 7 : p === "all" ? "all" : tab === "overseas" ? OVERSEAS_DEFAULT_PERIOD : 7;
   const pageNo = Number(one("page"));
@@ -138,12 +138,12 @@ const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "ki
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   const resetPage = PAGE_RESET_KEYS.some((k) => k in change) && !("page" in change);
   const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
-  // 품목: itemList를 주면 그것, item만 주면 그 하나(태그·[이 품목 바뀐 내역]은 그 품목 하나로 바꾼다), 둘 다 없으면 지금 것
+  // 품목: itemList를 주면 그것, item만 주면 그 하나(태그·[이 품목 변경 내역]은 그 품목 하나로 바꾼다), 둘 다 없으면 지금 것
   const itemList =
     "itemList" in change ? (change.itemList ?? []) : "item" in change ? (change.item == null ? [] : [change.item]) : base.itemList;
   const p = new URLSearchParams();
   if (v.tab !== "changes") p.set("tab", v.tab);
-  // 고른 품목은 어느 탭 주소에나 남긴다(바뀐 내역 → 품목 탭이면 그 품목이 골라짐). 탭 버튼으로 바뀐 내역에 갈 때만 tabs.tsx가 item을 뺀다.
+  // 고른 품목은 어느 탭 주소에나 남긴다(변경 내역 → 품목 탭이면 그 품목이 골라짐). 탭 버튼으로 변경 내역에 갈 때만 tabs.tsx가 item을 뺀다.
   if (itemList.length > 0) p.set("item", itemList.join(","));
   if (v.tab === "changes") {
     if (v.kind) p.set("kind", v.kind);
@@ -192,14 +192,7 @@ export function rangeButtonText(v: Pick<ViewState, "period" | "from" | "to">): s
   return `${md(v.from, "처음")}~${md(v.to, "오늘")}`;
 }
 
-/**
- * 바뀐 내역 목록의 칸(구분 | 대상 | 관련 품목 | 변경 내용 | 적용 여부 | 일자). 머리줄(changes-tab.tsx)과 줄(change-item.tsx)이 같은 값을 쓴다.
- * 머리줄과 줄은 서로 다른 grid라서, 내용에 따라 너비가 바뀌는 칸(auto)을 쓰지 않는다. 고정 너비(구분 64px, 적용 여부 120px, 일자 170px)와
- * 비율 칸(대상 1.1 : 관련 품목 1.1 : 변경 내용 1.3)만 써서, 같은 너비의 상자 안에서는 칸 위치가 정확히 같다.
- * 표 전체 최대 너비는 LIST_MAX_W(넓은 화면에서 가운데가 휑하지 않게). 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다.
- */
-export const LIST_COLS_MD = "md:grid-cols-[64px_minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_120px_170px]";
-export const LIST_GAP = "gap-x-2.5 px-1";
+/** 변경 내역 목록 최대 너비(넓은 화면에서 가운데가 휑하지 않게). 2026-12-03 칸 나눈 표를 두세 줄 목록으로 바꿔 칸 정의(LIST_COLS_MD 등)는 없앴다 */
 export const LIST_MAX_W = "max-w-[1280px]";
 
 const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
@@ -233,13 +226,28 @@ export function shortDateTime(iso: string): string {
   return `${day.slice(5, 7)}/${day.slice(8, 10)} ${SEOUL_TIME.format(d)}`;
 }
 
-/**
- * 관련 법령 탭의 칸(법령 | 최근 공포 | 시행 | 적용 여부 | 관련 품목 | 원문). 머리줄(laws-tab.tsx, 서버)과 줄(law-group-row.tsx, 클라이언트)이 같이 쓴다.
- * "use client" 파일에서 내보낸 값은 서버 컴포넌트에서 글자로 읽히지 않아 여기(양쪽에서 쓰는 파일)에 둔다.
- */
-export const LAWS_COLS_MD = "md:grid-cols-[minmax(0,2.2fr)_150px_150px_160px_minmax(0,1.6fr)_120px]";
+
+/** 목록 날짜 표기(2026-12-03): YYYY-MM-DD → 2026.12.03. 없으면 "-". 변경 내역·관련 법령·해외 규제 세 목록이 같이 쓴다 */
+export function dotDate(d: string | null | undefined): string {
+  return d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10).replace(/-/g, ".") : "-";
+}
+
+/** 글 안의 날짜(YYYY-MM-DD, 8자리 20200406)를 2026.12.03 모양으로 */
+export function dotDates(text: string): string {
+  return prettyDates(text).replace(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g, "$1.$2.$3");
+}
 
 /** 화면에 보이는 8자리 날짜(20200406)를 2020-04-06으로. 글 안의 날짜도 바꾼다(DB 값은 그대로, 보여 주는 글자만). 10자리 HS 코드 등 다른 숫자는 건드리지 않는다. */
 export function prettyDates(text: string): string {
   return text.replace(/(?<!\d)((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/g, "$1-$2-$3");
 }
+
+/**
+ * 한 건의 칸(2026-12-03 품목 칸 나누기): › | 품목 칸(150px) | 제목·정보 | 적용 여부 | 날짜 칸(168px). 칸 사이는 공백(선 없음).
+ * 휴대폰 폭은 › 오른쪽에 품목(작은 글자 한 줄) → 제목·정보 → 적용 여부 → 날짜 칸이 세로로 쌓인다(LIST_CELL 을 ›를 뺀 칸에 붙인다).
+ */
+export const LIST_ROW = "grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 gap-y-1 md:grid-cols-[14px_150px_minmax(0,1fr)_auto_168px] md:items-start";
+/** › 를 뺀 칸: 휴대폰 폭에서 둘째 칸에 쌓이게 */
+export const LIST_CELL = "col-start-2 md:col-start-auto";
+/** 품목 칸이 없는 줄(관련 법령 펼친 줄의 법률·시행령·시행규칙): 제목·정보 | (빈칸) | 날짜 칸 */
+export const LIST_ROW_PLAIN = "grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_auto_168px] md:items-start";

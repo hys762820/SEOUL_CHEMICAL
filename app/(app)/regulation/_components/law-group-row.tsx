@@ -1,160 +1,142 @@
 "use client";
 
-// 관련 법령 탭의 묶음 한 줄(law-groups.ts). 줄 어디를 눌러도(마우스) 펼치고, 키보드는 법령 이름 단추(aria-expanded)로 펼친다.
-// 관련 품목 태그·원문 링크가 있어서 줄 전체를 button으로 감싸지 않는다(change-item.tsx와 같은 방식).
-// 펼친 곳: 왼쪽 "법률 · 시행령 · 시행규칙"(각 판의 공포일·번호, 시행일, 상태 배지, 원문 ↗), 오른쪽 "2026년 개정 이력"(묶음 전체, 최신 순, 앞에 어느 것인지),
-// 아래 "관련 품목"(전부, 번호·이름 + 이유 작게. 이름을 누르면 ?tab=items&item=번호).
-// 줄의 관련 품목 "+N"은 그 자리에서 숨은 품목을 펼치고 "접기"로 접는다(줄 펼치기와 따로, RelatedTags).
-// 홀수 줄 옅은 줄무늬, 펼친 줄은 옅은 하늘색 바탕. 휴대폰 폭에서는 칸이 세로로 쌓인다.
+// 관련 법령 탭의 묶음 한 건(law-groups.ts). 2026-12-03 "칸 나눈 표"에서 두 줄 목록으로(국가법령정보센터 최신법령 목록처럼):
+//   1줄 [품목 태그] 법령 묶음 이름(굵게) + 오른쪽 상태(곧 시행·시행 예정 · D-N, 시행 중 · 일부 조항 시행 예정, 시행 중)
+//   2줄(작게) 최근 공포 2026.11.10 · 시행 2027.04.21 · 시행규칙 · 일부개정 · 적용 여부 ○○ · 개정 시행규칙 원문 ↗
+// 건과 건 사이는 얇은 선 하나(laws-tab.tsx 의 ul divide-y). 상자·그림자 없음. 휴대폰 폭도 같은 모양(줄바꿈만).
+// 줄 어디를 눌러도(마우스) 펼치고, 키보드는 이름 단추(aria-expanded). 품목 태그·원문 링크는 펼치기와 따로.
+// 펼친 곳(옅은 바탕, 테두리 없음): 감시 까닭, 법률·시행령·시행규칙(같은 두 줄 모양: 어느 것 제N호 + 상태 / 공포 · 시행 · 일부 조항 · 원문 ↗),
+// 2026년 개정 이력, 관련 품목 전부(이름을 누르면 품목 상세).
 
 import Link from "next/link";
 import { useState } from "react";
 import type { LawGroup, LawStatus } from "../_lib/law-groups";
 import { AppliesBadge } from "./applies-badge";
-import { RelatedTags } from "./change-item";
-import { LAWS_COLS_MD } from "./view";
+import { InfoTip } from "./info-tip";
+import { DateCell, ItemCell, ItemLead, KindWord, Meta } from "./list-parts";
+import { LIST_CELL, LIST_ROW, LIST_ROW_PLAIN } from "./view";
+import { dotDate, dotDates } from "./view";
 import type { ViewState } from "./view";
 
 
-export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; tagView: ViewState }) {
+export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagView: ViewState }) {
   const [open, setOpen] = useState(false);
   const stop = (e: React.MouseEvent) => e.stopPropagation();
+  const leadItems = g.related && !g.related.all ? g.related.items : [];
+  const leadAll = Boolean(g.related?.all);
+  const hasLead = leadAll || leadItems.length > 0;
+  // 2줄: 어느 것 · 제개정 · 원문 ↗ (날짜는 오른쪽 날짜 칸, 적용 여부는 날짜 칸 왼쪽)
+  const meta: React.ReactNode[] = [
+    ...(g.latest ? [g.latest.role, g.latest.revisionType] : ["아직 확인 전"]),
+    <a key="src" href={g.latest?.url ?? g.url} target="_blank" rel="noopener noreferrer" onClick={stop} className="font-semibold text-brand-sky hover:underline">
+      {g.latest ? `개정 ${g.latest.role} 원문` : `${g.members[0]?.role ?? "법률"} 원문`} ↗
+    </a>,
+  ];
   return (
-    <li className={`border-t border-line-soft ${open ? "bg-brand-sky-pale" : odd ? "bg-canvas/60" : "bg-white"}`}>
-      <div
-        onClick={() => setOpen((v) => !v)}
-        className={`grid cursor-pointer grid-cols-1 gap-x-3 gap-y-1.5 px-3 py-3 text-[14px] md:items-start ${LAWS_COLS_MD}`}
-      >
-        {/* 법령 */}
-        <div className="min-w-0">
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={(e) => {
-              stop(e);
-              setOpen((v) => !v);
-            }}
-            className="text-left text-[15px] leading-snug font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
-          >
-            <span aria-hidden className="mr-1 inline-block w-3 text-ink">
-              {open ? "⌄" : "›"}
-            </span>
-            {g.name}
-          </button>
-          <p className="pl-4 text-[13px] text-ink">{g.why}</p>
+    <li className="py-3">
+      {/* 한 건(2026-12-03): 왼쪽 1줄 "› 19. 글리세린 · 화장품법"(같은 색·굵기) / 2줄 어느 것 · 제개정 · 원문 ↗,
+          가운데 적용 여부(+ 설명 (i)), 오른쪽 날짜 칸(시행 굵게 / 상태 / 최근 공포 작게) */}
+      <div onClick={() => setOpen((v) => !v)} className={`cursor-pointer ${LIST_ROW}`}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`${g.name} 자세히 보기`}
+          title={g.why}
+          onClick={(e) => {
+            stop(e);
+            setOpen((v) => !v);
+          }}
+          className="mt-px inline-block w-3 text-[15px] leading-snug font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+        >
+          {open ? "⌄" : "›"}
+        </button>
+        <ItemCell>{hasLead ? <ItemLead items={leadItems} all={leadAll} view={tagView} /> : "-"}</ItemCell>
+        <div className={`${LIST_CELL} min-w-0`}>
+          <p className="text-[15px] leading-snug text-ink">
+            <KindWord>{g.members[0]?.role === "고시" ? "고시" : "법령"}</KindWord>
+            <b>{g.name}</b>
+          </p>
+          <Meta parts={meta} />
         </div>
-        {/* 최근 공포 */}
-        <div className="tabular-nums">
-          <Label>최근 공포</Label>
-          {g.latest ? (
-            <>
-              <b className="text-ink">{g.latest.date}</b>
-              <span className="block text-[13px] text-ink">
-                {g.latest.role}
-                {g.latest.revisionType ? ` · ${g.latest.revisionType}` : ""}
-              </span>
-            </>
-          ) : (
-            <span className="text-ink">아직 확인 전</span>
-          )}
-        </div>
-        {/* 시행 */}
-        <div className="tabular-nums">
-          <Label>시행</Label>
-          <StatusBadge s={g.status} />
-          {g.status.date && (
-            <span className="mt-0.5 block text-ink">
-              {g.status.kind === "partial" ? `일부 조항 ${g.status.date} · D-${g.status.dDay}` : g.status.date}
-            </span>
-          )}
-        </div>
-        {/* 적용 여부 */}
-        <div>
-          <Label>적용 여부</Label>
+        <div className={`${LIST_CELL} flex items-center`} onClick={stop}>
           <AppliesBadge applies={g.applies} />
-          {g.appliesNote && <p className="mt-0.5 text-[13px] text-ink">{g.appliesNote}</p>}
+          {/* 적용 여부 설명(예: "화학물질 취급 전반(MSDS 근거 법)에 적용")은 줄에 쓰지 않고 (i)로 */}
+          {g.appliesNote && <InfoTip label={`적용 여부 ${g.applies}`} text={g.appliesNote} />}
         </div>
-        {/* 관련 품목 */}
-        <div className="min-w-0" onClick={stop}>
-          <RelatedTags related={g.related} view={tagView} labelClass="md:hidden" />
-        </div>
-        {/* 원문 */}
-        <div className="md:text-right">
-          {/* 원문: 묶음 안에서 가장 최근 개정된 판(예: "개정 시행령 원문")으로. 개정 정보가 없으면 법률(고시) 원문 */}
-          <a
-            href={g.latest?.url ?? g.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={stop}
-            className="text-[13.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline"
-          >
-            {g.latest ? `개정 ${g.latest.role} 원문` : `${g.members[0]?.role ?? "법률"} 원문`} ↗
-          </a>
+        <div className={LIST_CELL}>
+          <DateCell
+            main={`시행 ${dotDate(g.shownEffective)}`}
+            badge={<StatusBadge s={g.status} />}
+            sub={g.latest ? `최근 공포 ${dotDate(g.latest.date)}` : null}
+          />
         </div>
       </div>
 
       {open && (
-        <div className="grid gap-3 px-3 pb-3 md:grid-cols-2">
-          <section className="overflow-hidden rounded-xl border border-line bg-white">
-            <h4 className="bg-canvas px-4 py-2 text-[14px] font-bold text-brand-navy">
-              {g.members.map((m) => m.role).join(" · ")}
-            </h4>
-            <ul className="divide-y divide-line-soft px-4 text-[14px]">
-              {g.members.map((m) => (
-                <li key={m.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 tabular-nums">
-                  <b className="w-16 shrink-0 text-ink">{m.role}</b>
-                  <span className="text-ink">
-                    공포 {m.promulgatedOn ?? "-"}
-                    {m.promulgationNo ? ` 제${m.promulgationNo}호` : ""}
-                  </span>
-                  <span className="font-semibold text-ink">시행 {m.effectiveOn ?? "-"}</span>
-                  <StatusBadge s={m.status.kind === "partial" ? { kind: "inForce", date: m.effectiveOn, dDay: null } : m.status} />
-                  {/* 일부 조항 시행일(법 전체 시행일과 다른 날): 작게 */}
-                  {m.partial.length > 0 && (
-                    <span className="order-last basis-full pl-[76px] text-[12.5px] text-ink">
-                      {m.partial.map((p) => `일부 조항 ${p.date}${p.upcoming ? ` 시행 예정 · D-${p.dDay}` : " 시행"}`).join(" / ")}
-                    </span>
-                  )}
-                  <a href={m.url} target="_blank" rel="noopener noreferrer" className="ml-auto text-[13.5px] font-semibold text-brand-sky hover:underline">
-                    {m.role} 원문 ↗
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className="overflow-hidden rounded-xl border border-line bg-white">
-            <h4 className="bg-canvas px-4 py-2 text-[14px] font-bold text-brand-navy">2026년 개정 이력</h4>
+        <div className="mt-2 ml-[26px] space-y-3 bg-canvas px-3 py-2.5 text-[13.5px]">
+          <p className="text-[12.5px] text-ink">감시 까닭 · {g.why}</p>
+          {/* 법률·시행령·시행규칙: 같은 모양(왼쪽 어느 것 제N호 / 일부 조항 · 제개정 · 원문 ↗, 오른쪽 날짜 칸) */}
+          <ul className="divide-y divide-line">
+            {g.members.map((m) => (
+              <li key={m.name} className={`py-2 ${LIST_ROW_PLAIN}`}>
+                <div className="min-w-0">
+                  <b className="text-ink">
+                    {m.role}
+                    {m.promulgationNo ? <span className="ml-1.5 font-normal">제{m.promulgationNo}호</span> : null}
+                  </b>
+                  <Meta
+                    parts={[
+                      // 일부 조항 시행일(법 전체 시행일과 다른 날): "일부 조항"은 한 번만
+                      ...m.partial.map((pt, i) => `${i === 0 ? "일부 조항 " : ""}${dotDate(pt.date)} ${pt.upcoming ? `시행 예정 D-${pt.dDay}` : "시행"}`),
+                      m.revisionType,
+                      <a key="src" href={m.url} target="_blank" rel="noopener noreferrer" className="font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                        {m.role} 원문 ↗
+                      </a>,
+                    ]}
+                  />
+                </div>
+                <div />
+                <DateCell
+                  main={`시행 ${dotDate(m.effectiveOn)}`}
+                  badge={<StatusBadge s={m.status.kind === "partial" ? { kind: "inForce", date: m.effectiveOn, dDay: null } : m.status} />}
+                  sub={`공포 ${dotDate(m.promulgatedOn)}`}
+                />
+              </li>
+            ))}
+          </ul>
+          <div>
+            <p className="font-bold text-brand-navy">2026년 개정 이력</p>
             {g.history.length === 0 ? (
-              <p className="px-4 py-3 text-[14px] text-ink">불러온 개정 없음</p>
+              <p className="text-ink">불러온 개정 없음</p>
             ) : (
-              <ul className="space-y-1.5 px-4 py-3 text-[14px]">
+              <ul className="mt-1 divide-y divide-line">
                 {g.history.map((h, i) => (
-                  <li key={i} className="tabular-nums">
+                  <li key={i} className="py-1.5 tabular-nums">
                     <b className="mr-1.5 text-ink">{h.role}</b>
-                    <span className="text-ink">{h.text}</span>
+                    <span className="text-ink">{dotDates(h.text)}</span>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
-          {/* 관련 품목 전부(잘리지 않게). 이름을 누르면 품목별 현재 규제 탭의 그 품목 */}
-          <section className="overflow-hidden rounded-xl border border-line bg-white md:col-span-2">
-            <h4 className="bg-canvas px-4 py-2 text-[14px] font-bold text-brand-navy">
+          </div>
+          {/* 관련 품목 전부(잘리지 않게). 이름을 누르면 품목 상세 */}
+          <div>
+            <p className="font-bold text-brand-navy">
               관련 품목{g.related && !g.related.all && g.related.items.length > 0 ? ` ${g.related.items.length}` : ""}
-            </h4>
+            </p>
             {!g.related || (!g.related.all && g.related.items.length === 0) ? (
-              <p className="px-4 py-3 text-[14px] text-ink">관련 품목 없음</p>
+              <p className="text-ink">관련 품목 없음</p>
             ) : g.related.all ? (
-              <p className="px-4 py-3 text-[14px] text-ink">
+              <p className="text-ink">
                 모든 품목{g.related.reason && <span className="ml-2 text-[13px] text-ink">{g.related.reason}</span>}
               </p>
             ) : (
-              <ul className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-[14px] sm:grid-cols-2 lg:grid-cols-3">
+              <ul className="mt-1 grid gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
                 {g.related.items.map((i) => (
                   <li key={i.no} className="min-w-0">
                     <Link
                       href={`/regulation?tab=items&item=${i.no}`}
-                      title={`${i.no}. ${i.nameKo} 품목별 현재 규제 보기`}
+                      title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
                       className="font-semibold text-ink underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
                     >
                       {i.no}. {i.nameKo}
@@ -164,23 +146,20 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
                 ))}
               </ul>
             )}
-          </section>
+          </div>
         </div>
       )}
     </li>
   );
 }
 
-/** 휴대폰 폭에서만 보이는 칸 이름 */
-function Label({ children }: { children: React.ReactNode }) {
-  return <span className="mr-2 text-[12.5px] text-ink md:hidden">{children}</span>;
-}
-
-/** 시행 상태 표시(관련 법령 탭·바뀐 내역 탭 같이): 30일 안 "곧 시행 · D-N", 그 뒤 "시행 예정 · D-N", 시행 중, 확인 전 */
+/** 시행 상태 표시(관련 법령 탭·변경 내역 탭 같이): 30일 안 "곧 시행 · D-N", 그 뒤 "시행 예정 · D-N", 시행 중, 확인 전 */
 export function StatusBadge({ s }: { s: LawStatus }) {
   const base = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
   if (s.kind === "soon") return <span className={`${base} bg-brand-navy text-white`}>곧 시행 · D-{s.dDay}</span>;
   if (s.kind === "upcoming") return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 예정 · D-{s.dDay}</span>;
+  // 날짜 칸 위에 시행일(법 전체)이 이미 있으므로 "일부 시행 중"만(2026-12-03)
+  if (s.kind === "startedPartly") return <span className={`${base} border border-brand-sky text-brand-sky`}>일부 시행 중</span>;
   if (s.kind === "partial")
     return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 중 · 일부 조항 시행 예정</span>;
   if (s.kind === "inForce") return <span className={`${base} bg-canvas text-ink ring-1 ring-line`}>시행 중</span>;

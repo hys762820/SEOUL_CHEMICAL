@@ -4,11 +4,13 @@
 // Esc 또는 바깥을 누르면 닫힌다(applies-info.tsx 와 같은 동작). 상자에는 안내 문장과 시행일을 읽은 원문 문장.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { popPosition, usePopSide } from "./pop-side";
 
 export function EffectiveMultiInfo({ source, lang }: { source: string | null; lang?: string }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const pop = usePopSide(box, 300); // (i) 오른쪽 옆, 자리가 모자라면 왼쪽 옆(휴대폰 폭은 아래)
   const id = useId();
 
   useEffect(() => {
@@ -35,7 +37,10 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
     <span
       ref={box}
       className="relative ml-1 inline-flex items-center align-middle"
-      onMouseEnter={() => setOpen(true)}
+      onMouseEnter={() => {
+        pop.measure();
+        setOpen(true);
+      }}
       onMouseLeave={() => {
         if (!pinned) setOpen(false);
       }}
@@ -48,6 +53,7 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
         aria-controls={id}
         onClick={() => {
           const next = !(open && pinned);
+          if (next) pop.measure();
           setOpen(next);
           setPinned(next);
         }}
@@ -59,7 +65,7 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
         <span
           id={id}
           role="tooltip"
-          className="absolute top-5 right-0 z-20 block w-[300px] rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal whitespace-normal text-ink shadow-md"
+          className={`absolute z-20 block w-[300px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal whitespace-normal text-ink shadow-md`}
         >
           <span className="block">이 문서에는 시행일이 여러 개 있습니다. 가장 빠른 날을 보여 줍니다.</span>
           {source && (

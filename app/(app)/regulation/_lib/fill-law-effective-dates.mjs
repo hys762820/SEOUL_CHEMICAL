@@ -1,6 +1,6 @@
 // 법령 판의 시행일 여러 개(effective_dates)와 법 전체 시행일(effective_on = 원문 기본정보 시행일자)을 한 번 채운다(2026-12-03, 22단계 2번).
 // 매일 확인(law-check.ts fetchLawVersions → withEffectiveDates)과 같은 코드로 모으고, regulation_law_versions 의 두 칸만 고친다.
-// 바뀐 내역(regulation_changes)은 쓰지 않는다(사이트 값이 바뀐 것이 아니라 읽는 기준을 바꾼 것). 판이 바뀐 법령은 건드리지 않는다(매일 확인이 알림과 함께 처리).
+// 변경 내역(regulation_changes)은 쓰지 않는다(사이트 값이 바뀐 것이 아니라 읽는 기준을 바꾼 것). 판이 바뀐 법령은 건드리지 않는다(매일 확인이 알림과 함께 처리).
 // 먼저 migration 20261203084022_regulation_law_versions_effective_dates.sql 이 그 DB 에 반영돼 있어야 한다.
 //
 // 실행(프로젝트 폴더에서):
@@ -59,4 +59,4 @@ for (const p of plan) {
     process.exit(1);
   }
 }
-console.log(`썼습니다: ${plan.length}줄(effective_dates, effective_on). 바뀐 내역은 남기지 않았습니다.`);
+console.log(`썼습니다: ${plan.length}줄(effective_dates, effective_on). 변경 내역은 남기지 않았습니다.`);

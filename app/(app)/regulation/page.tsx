@@ -38,10 +38,10 @@ import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 
-// 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
 // 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
-// 바뀐 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
+// 변경 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
 // 제목 줄 오른쪽에 "국내 마지막 확인 12/01 07:30"(진한 색, 국내 규제 매일 실행 기록 중 가장 최근에 끝난 시각, 성공·실패 말 없음. 기록 없으면 안 그림).
 // 조회 실패는 평소에 보이지 않고, 3일 연속 실패만 오른쪽 아래 팝업(failure-popup.tsx, failure-streak.ts).
 // searchParams와 로그인 확인은 요청마다 달라지므로 Suspense 안에서 읽는다(Cache Components).

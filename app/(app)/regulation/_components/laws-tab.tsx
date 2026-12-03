@@ -6,7 +6,7 @@ import { AppliesInfo } from "./applies-info";
 import { LawGroupRow } from "./law-group-row";
 import { LIST_ANCHOR, Pager } from "./pager";
 import { PAGE_SIZE } from "../_lib/screen-data";
-import { LAWS_COLS_MD, shortDateTime, viewHref } from "./view";
+import { shortDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
 
 // 관련 법령 탭. 화면만 그린다(자료는 screen-data.ts loadLawView 그대로).
@@ -38,7 +38,7 @@ export function LawsTab({
   const pageRows = shown.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const lawText = lastCheckedAt ? shortDateTime(lastCheckedAt) : null;
   const sameAsHeader = lawText != null && headerCheckedAt != null && lawText === shortDateTime(headerCheckedAt);
-  // 관련 품목 태그는 바뀐 내역 탭으로 간다(?item=번호)
+  // 관련 품목 태그는 변경 내역 탭으로 간다(?item=번호)
   const tagView: ViewState = { ...view, tab: "changes", kind: null, type: null, applies: null, sort: "new", period: 7, from: null, to: null, page: 1 };
   const filterBtn = (on: boolean) =>
     `rounded-md border px-3 py-1.5 text-[14px] font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink"}`;
@@ -59,29 +59,22 @@ export function LawsTab({
         </p>
       </div>
 
-      <div id={LIST_ANCHOR} className="scroll-mt-4 overflow-hidden rounded-xl border border-line">
-        {/* 머리줄: 줄과 같은 칸 정의. 휴대폰 폭에서는 숨기고 줄이 세로로 쌓인다 */}
-        <div className={`hidden gap-x-3 bg-canvas px-3 py-2 text-[13px] font-bold text-brand-navy md:grid md:items-center ${LAWS_COLS_MD}`}>
-          <span>법령 (법률·시행령·시행규칙 묶음)</span>
-          <span>최근 공포</span>
-          <span>시행</span>
-          <span className="inline-flex items-center">
-            적용 여부
-            <AppliesInfo />
-          </span>
-          <span>관련 품목</span>
-          <span className="text-right">원문</span>
-        </div>
-        {shown.length === 0 ? (
-          <p className="py-10 text-center text-[14px] text-ink">곧 시행되거나 시행 예정인 법령이 없습니다.</p>
-        ) : (
-          <ul>
-            {pageRows.map((g, i) => (
-              <LawGroupRow key={g.key} g={g} odd={i % 2 === 1} tagView={tagView} />
-            ))}
-          </ul>
-        )}
+      {/* 머리줄 없음(2026-12-03): 목록 위 얇은 줄에 "적용 여부" 뜻 (i)만. 정렬은 가나다순 하나라 메뉴가 없다 */}
+      <div id={LIST_ANCHOR} className="flex scroll-mt-4 items-center justify-end border-b border-line pb-2 text-[12.5px] font-semibold text-ink">
+        <span className="inline-flex items-center">
+          적용 여부 뜻
+          <AppliesInfo />
+        </span>
       </div>
+      {shown.length === 0 ? (
+        <p className="py-10 text-center text-[14px] text-ink">곧 시행되거나 시행 예정인 법령이 없습니다.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {pageRows.map((g) => (
+            <LawGroupRow key={g.key} g={g} tagView={tagView} />
+          ))}
+        </ul>
+      )}
       {total > 0 && <Pager view={view} page={page} pageCount={pageCount} total={total} />}
     </Panel>
   );

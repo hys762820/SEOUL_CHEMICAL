@@ -18,7 +18,7 @@ import type { ViewState } from "./view";
 // 품목별 현재 규제 탭. 화면만 그린다(자료는 screen-data.ts loadItemDetails, 바꾸지 않음).
 // 위 줄: 검색 칸(품명·CAS·HS 코드) + [찾기], 보기 전환 [목록] [한눈에 보기](?view=grid), 오른쪽 끝 [+ 품목 추가](add-item-form.tsx, 동작 그대로).
 // 목록 보기: 왼쪽 품목 목록(링크, 키보드로 고름, 높이는 오른쪽 상세 아래 끝에 맞춤(최소 480px), 그 안에서만 스크롤) + 오른쪽 상세. 고른 품목은 주소 ?item=번호(없거나 검색 결과에 없으면 첫 품목,
-//   검색 결과가 1개면 그 품목). 바뀐 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
+//   검색 결과가 1개면 그 품목). 변경 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
 // 한눈에 보기: 품목 × 법령 표(items-grid.tsx).
 
 /** 세관장확인 적용 여부 중 '항상' 줄 수(상세 카드 "수입 시 필수 요건 N건") */
@@ -48,7 +48,7 @@ export function ItemsTab({
   details: ItemDetail[];
   view: ViewState;
   uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
-  recentCounts: Map<number, number>; // 품목별 최근 7일 바뀐 내역 줄 수(요약 카드와 같은 기준)
+  recentCounts: Map<number, number>; // 품목별 최근 7일 변경 내역 줄 수(요약 카드와 같은 기준)
 }) {
   const selected = details.find((d) => d.item.no === view.item) ?? details[0] ?? null;
   const toggle = (grid: boolean, label: string) => {
@@ -232,7 +232,7 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
             href={changesHref}
             className="rounded-md border border-brand-navy px-2.5 py-1 text-[13px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
           >
-            이 품목 바뀐 내역
+            이 품목 변경 내역
           </Link>
           <AlertSwitch itemNo={item.no} alertsEnabled={d.alertsEnabled} mockSend={!isRealSendOn()} />
           {item.custom && <RemoveItemButton itemNo={item.no} nameKo={item.nameKo} />}
@@ -258,11 +258,11 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
         <Tile label="수입 시 필수 요건" info="용도와 상관없이 수입할 때 필요">
           <CountOrNone n={must} />
         </Tile>
-        <Tile label="용도별 요건" info="식품·의약품 등으로 쓸 때만 필요">
+        <Tile label="용도별 요건" info="쓰는 용도에 따라 필요(법령마다 다름)">
           <CountOrNone n={byUse} />
         </Tile>
         <Tile label="위험물">{hazmat ? <span className="text-[20px]">{hazmat}</span> : <span className="text-[20px]">해당 없음</span>}</Tile>
-        <Tile label="최근 7일 바뀐 내역" href={recentHref}>
+        <Tile label="최근 7일 변경 내역" href={recentHref}>
           {recent}
           <span className="ml-0.5 text-[14px] font-semibold">건</span>
         </Tile>

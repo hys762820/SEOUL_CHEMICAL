@@ -1,36 +1,35 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import type { OverseasPage } from "../_lib/overseas-screen";
 import { LIST_ANCHOR, Pager } from "./pager";
-import { RelatedTags } from "./change-item";
+import { DateCell, ItemCell, ItemLead, KindWord, Meta } from "./list-parts";
+import { LIST_CELL, LIST_ROW } from "./view";
 import { BodyMatchInfo } from "./body-match-info";
 import { EffectiveMultiInfo } from "./effective-multi-info";
 import { HeaderMenu, type MenuOption } from "./header-menu";
 import { ItemMultiSelect } from "./item-multi-select";
 import { PeriodRange } from "./period-range";
-import { OVERSEAS_COUNTRIES, PERIOD_LABEL, viewHref } from "./view";
-import type { OverseasCountry, ViewState } from "./view";
+import { OVERSEAS_COUNTRIES, PERIOD_LABEL, dotDate, viewHref } from "./view";
+import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
 // 해외 규제 탭: 해외 9곳 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서. 원문 제목 그대로 + 원문 링크(요약·번역 없음).
-// 위: 나라 거르기(건수 함께), 품목 체크 목록(바뀐 내역과 같은 것), 기간(처음 본 날 기준, 기본 최근 30일).
+// 위: 나라 거르기(건수 함께), 품목 체크 목록(변경 내역과 같은 것), 기간(처음 본 날 기준, 기본 최근 30일).
 // 표: 나라 | 문서(원문 제목 굵게 = 원문 링크(새 탭, 끝에 작은 ↗, 마우스를 올리면 밑줄), 아래 발행 기관·종류 작게) | 관련 품목(RelatedTags: 3개 + "+N" 그 자리 펼치기·접기) | 시행일 | 공포일.
 // 값이 없으면 "-". 시행일이 여러 개(effective_on_multi)면 날짜 옆 작은 "외" + (i)(effective-multi-info.tsx, 안내 문장과 읽은 원문 문장).
 // 스웨덴은 공포일 "-", 문서 칸 작은 줄에 "처음 제정 YYYY-MM-DD". 시행일이 오늘 뒤면 아래에 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리).
 // 처음 본 날 칸은 없다(기간 거르기는 그대로 처음 본 날 기준). 처음 본 날이 최근 7일이면 제목 옆 "새 문서"(남색). 한 페이지 10줄.
 // 문서 칸: 첫 줄 한국어 번역 제목(굵게, 원문 링크) + 작은 "AI 번역"(마우스·키보드로 가면 "AI가 번역한 제목이라 틀릴 수 있습니다. …"), 둘째 줄 원문 제목(보통 굵기). 번역이 없으면 원문 제목만 굵게(표시 없음).
 //   번역은 저장된 값(title_ko)만 읽는다. 화면을 열 때 API 를 부르지 않는다(overseas-translate.ts).
-// 머리줄(진한 글씨)을 누르면 거르기·정렬(바뀐 내역 탭과 같은 header-menu.tsx ▾): 나라 ▾(여러 개, 위쪽 나라 버튼과 같은 ?country=),
+// 머리줄(진한 글씨)을 누르면 거르기·정렬(변경 내역 탭과 같은 header-menu.tsx ▾): 나라 ▾(여러 개, 위쪽 나라 버튼과 같은 ?country=),
 // 문서 ▾(문서 종류 ?dtype=한국어 이름, "성령 (MinisterialOrdinance)" 모양, overseas-doc-kinds.ts), 관련 품목 ▾(여러 개, 위쪽 품목 선택과 같은 ?item=), 시행일 ▾·공포일 ▾(정렬 ?sort=, 기본 공포일 최신).
 // 조건은 주소에 남고, 탭 버튼으로 들어오면 기본값(tabs.tsx). 걸러서 0건이면 "조건에 맞는 문서가 없습니다" + [조건 지우기].
 // 맨 아래: 사이트마다 정해진 출처·라이선스 문구. 자료는 _lib/overseas-screen.ts loadOverseasPage.
 
 const QUICK_PERIODS = [7, 30] as const;
 
-/** 표 칸(머리줄과 줄이 같이 쓴다). 좁은 화면(md 아래)에서는 줄이 세로로 쌓이고 머리줄은 숨긴다. */
-// 원문 칸은 없다(문서 제목이 원문 링크). 그만큼 문서 칸을 넓혔다.
-const COLS_MD = "md:grid-cols-[76px_minmax(0,2.8fr)_minmax(0,1.1fr)_120px_120px]";
-const GAP = "gap-x-3 px-1";
+
+/** 정렬 메뉴 글자(기본 공포일 최신) */
+const OVERSEAS_SORT_TEXT: Record<OverseasSort, string> = { pub: "공포일 최신", pub_old: "공포일 오래된 순", eff: "시행일 최신", eff_old: "시행일 오래된 순" };
 
 /** 원문 제목의 언어(화면 읽기 프로그램용 lang) */
 const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv" };
@@ -93,21 +92,17 @@ export function OverseasTab({
 
         {/* 쪽을 넘기면 여기(목록 표 맨 위)로 온다 */}
         <div id={LIST_ANCHOR} className="scroll-mt-4" />
-        {/* 머리줄: 칸 이름을 누르면 거르기·정렬(바뀐 내역 탭과 같은 header-menu.tsx). 진한 글씨 */}
-        <div
-          className={`hidden rounded-md border-b border-line bg-canvas py-1.5 text-[12px] font-bold text-ink md:grid md:items-center ${GAP} ${COLS_MD}`}
-        >
-          <span>
+        {/* 목록 위 메뉴 줄(2026-12-03 머리줄을 없애고 옮김): 왼쪽 거르기(발행국·문서 종류·관련 품목), 오른쪽 "정렬: 공포일 최신 ▾" */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <HeaderMenu
               label="발행국"
               multi
               current={view.countries.length ? view.countries.map((c) => OVERSEAS_COUNTRIES[c]).join(", ") : null}
               options={countryOptions(view, data)}
             />
-          </span>
-          <span>
             <HeaderMenu
-              label="문서"
+              label="문서 종류"
               current={view.docKind ? (data.kindCounts.find((k) => k.kind === view.docKind)?.label ?? view.docKind) : null}
               options={[
                 { label: "전체", href: viewHref(view, { docKind: null }), selected: !view.docKind },
@@ -118,37 +113,24 @@ export function OverseasTab({
                 })),
               ]}
             />
-          </span>
-          <span>
             <HeaderMenu
               label="관련 품목"
               multi
               current={view.itemList.length ? view.itemList.map((n) => `${n}. ${nameOf.get(n) ?? ""}`).join(", ") : null}
               options={itemOptions(view, data, items)}
             />
-          </span>
-          <span>
-            <HeaderMenu
-              label="시행일"
-              current={view.overseasSort === "eff" ? "최신순" : view.overseasSort === "eff_old" ? "오래된순" : null}
-              options={[
-                { label: "최신순", href: viewHref(view, { overseasSort: "eff" }), selected: view.overseasSort === "eff" },
-                { label: "오래된순", href: viewHref(view, { overseasSort: "eff_old" }), selected: view.overseasSort === "eff_old" },
-              ]}
-              align="right"
-            />
-          </span>
-          <span>
-            <HeaderMenu
-              label="공포일"
-              current={view.overseasSort === "pub_old" ? "오래된순" : null}
-              options={[
-                { label: "최신순(기본)", href: viewHref(view, { overseasSort: "pub" }), selected: view.overseasSort === "pub" },
-                { label: "오래된순", href: viewHref(view, { overseasSort: "pub_old" }), selected: view.overseasSort === "pub_old" },
-              ]}
-              align="right"
-            />
-          </span>
+          </div>
+          <HeaderMenu
+            sort
+            label={`정렬: ${OVERSEAS_SORT_TEXT[view.overseasSort]}`}
+            current={null}
+            align="right"
+            options={(Object.keys(OVERSEAS_SORT_TEXT) as OverseasSort[]).map((k) => ({
+              label: OVERSEAS_SORT_TEXT[k],
+              href: viewHref(view, { overseasSort: k }),
+              selected: view.overseasSort === k,
+            }))}
+          />
         </div>
 
         {rows.length === 0 ? (
@@ -166,88 +148,87 @@ export function OverseasTab({
             <p className="py-10 text-center text-[14px] text-ink">{emptyText(view)}</p>
           )
         ) : (
-          <ul>
-            {rows.map((r, i) => (
-              <li
-                key={r.id}
-                className={`grid grid-cols-1 gap-y-1 border-b border-line-soft py-2.5 text-[14px] md:items-start ${GAP} ${COLS_MD} ${
-                  i % 2 === 1 ? "bg-canvas/50" : ""
-                }`}
-              >
-                <div className="font-semibold text-ink">
-                  <Small>발행국</Small>
-                  {r.countryKo}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-start gap-1.5">
-                    {/* 첫 줄 = 한국어 번역 제목(없으면 원문), 원문 링크(새 탭). 글자는 진한 색 그대로, 마우스를 올리면 밑줄. 끝의 작은 ↗로 누를 수 있음을 알린다 */}
+          <ul className="divide-y divide-line">
+            {rows.map((r) => (
+              // 한 건 = 세 줄(2026-12-03): 1줄 [품목 태그] AI 번역 제목 [AI 번역] + 오른쪽 시행 상태 / 2줄 원문 제목 / 3줄 발행국 · 기관 · 문서 종류 · 공포 · 시행 · 원문 ↗
+              <li key={r.id} className={`py-3 text-[14px] ${LIST_ROW}`}>
+                {/* › 자리(해외 규제는 펼치기가 없다) */}
+                <span aria-hidden="true" />
+                {/* 품목 칸: 품목(외 N), 중국 규제 단어로만 걸린 문서는 "확인 필요 (i)" */}
+                <ItemCell>
+                  {r.itemNos.length === 0 && r.bodyMatch?.kind === "rule" ? (
+                    <span className="inline-flex items-center">
+                      확인 필요
+                      <BodyMatchInfo kind="rule" hits={r.bodyMatch.hits} />
+                    </span>
+                  ) : r.itemNos.length > 0 ? (
+                    <span className="inline-flex flex-wrap items-center">
+                      <ItemLead items={r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "" }))} view={view} />
+                      {r.bodyMatch?.kind === "name" && <BodyMatchInfo kind="name" hits={r.bodyMatch.hits} />}
+                    </span>
+                  ) : (
+                    "-"
+                  )}
+                </ItemCell>
+                <div className={`${LIST_CELL} min-w-0`}>
+                  {/* 제목 줄: 발행국(작은 남색) + 번역 제목(굵게, 원문 링크) [AI 번역] [새 문서] */}
+                  <p className="leading-snug break-words text-ink">
+                    <KindWord>{r.countryKo}</KindWord>
                     <a
                       lang={r.titleKo ? "ko" : COUNTRY_LANG[r.country]}
                       href={r.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-bold break-words text-ink decoration-1 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+                      className="font-bold decoration-1 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
                     >
                       {r.titleKo ?? r.title}
-                      <span className="ml-1 text-[12px] font-semibold text-brand-navy" aria-hidden="true">
-                        ↗
-                      </span>
                       <span className="sr-only"> (원문, 새 탭에서 열림)</span>
                     </a>
                     {r.titleKo && (
                       <span
                         role="note"
                         tabIndex={0}
-                        className="shrink-0 rounded border border-brand-navy/40 px-1.5 py-px text-[11px] font-semibold text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+                        className="ml-1.5 rounded border border-brand-navy/40 px-1.5 py-px align-middle text-[11px] font-semibold text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
                         title={AI_TITLE_NOTE}
                         aria-label={`AI 번역: ${AI_TITLE_NOTE}`}
                       >
                         AI 번역
                       </span>
                     )}
-                    {r.isNew && (
-                      <span className="shrink-0 rounded bg-brand-navy px-1.5 py-px text-[11px] font-bold text-white">새 문서</span>
-                    )}
-                  </div>
-                  {/* 둘째 줄 = 원문 제목(번역이 있을 때만, 보통 굵기·진한 글씨) */}
+                    {r.isNew && <span className="ml-1.5 rounded bg-brand-navy px-1.5 py-px align-middle text-[11px] font-bold text-white">새 문서</span>}
+                  </p>
+                  {/* 원문 제목(번역이 있을 때만, 보통 굵기) */}
                   {r.titleKo && (
                     <p lang={COUNTRY_LANG[r.country]} className="mt-0.5 text-[13.5px] leading-snug break-words text-ink">
                       {r.title}
                     </p>
                   )}
-                  <div className="mt-0.5 text-[12px] break-words text-ink">
-                    {[r.siteKo, r.issuer, r.docNumber, r.kindLabel, r.enactedOn && `처음 제정 ${r.enactedOn}`].filter(Boolean).join(" · ")}
-                  </div>
+                  {/* 기관 · 문서 종류 · 문서 번호 · 처음 제정 · 원문 ↗ (값이 없는 칸은 건너뜀) */}
+                  <Meta
+                    parts={[
+                      r.issuer || r.siteKo,
+                      r.kindLabel === "종류 없음" ? null : r.kindLabel,
+                      r.docNumber,
+                      r.enactedOn ? `처음 제정 ${dotDate(r.enactedOn)}` : null,
+                      <a key="src" href={r.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-sky hover:underline">
+                        {r.siteKo} 원문 ↗
+                      </a>,
+                    ]}
+                  />
                 </div>
-                <div className="min-w-0">
-                  {r.itemNos.length === 0 && r.bodyMatch?.kind === "rule" ? (
-                    // 중국 2곳: 규제 단어로만 걸림 → 관련 품목 "확인 필요" + (i)(걸린 단어·한국어 뜻·앞뒤 문장)
-                    <span className="inline-flex items-center text-[13px]">
-                      <Small>관련 품목</Small>
-                      <span className="font-semibold text-brand-navy">확인 필요</span>
-                      <BodyMatchInfo kind="rule" hits={r.bodyMatch.hits} />
-                    </span>
-                  ) : (
-                    <span className="inline-flex flex-wrap items-center">
-                      {/* 바뀐 내역·관련 법령 탭과 같은 태그(3개 + "+N", 누르면 그 자리에서 펼치고 "접기") */}
-                      <RelatedTags
-                        related={{ all: false, items: r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "" })) }}
-                        view={view}
-                        labelClass="md:hidden"
-                      />
-                      {r.bodyMatch?.kind === "name" && <BodyMatchInfo kind="name" hits={r.bodyMatch.hits} />}
-                    </span>
-                  )}
-                </div>
-                <div className="tabular-nums text-ink">
-                  <Small>시행일</Small>
-                  {r.effectiveOn ?? "-"}
-                  {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
-                  {r.effectiveOn && <EffectiveBadge day={r.effectiveOn} today={today} />}
-                </div>
-                <div className="tabular-nums text-ink">
-                  <Small>공포일</Small>
-                  {r.publishedOn ?? "-"}
+                <div className={LIST_CELL} />
+                <div className={LIST_CELL}>
+                {/* 날짜 칸: 시행(굵게, 여러 개면 "외" (i)) / 시행 예정 표시 / 공포(작게). 시행일이 없으면 "시행 -" */}
+                  <DateCell
+                    main={
+                      <span className="inline-flex items-center">
+                        시행 {dotDate(r.effectiveOn)}
+                        {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
+                      </span>
+                    }
+                    badge={r.effectiveOn ? <EffectiveBadge day={r.effectiveOn} today={today} /> : null}
+                    sub={`공포 ${dotDate(r.publishedOn)}`}
+                  />
                 </div>
               </li>
             ))}
@@ -317,17 +298,13 @@ function itemOptions(view: ViewState, data: OverseasPage, items: { no: number; n
   ];
 }
 
-/** 좁은 화면에서만 칸 이름을 앞에 작게 */
-function Small({ children }: { children: ReactNode }) {
-  return <span className="mr-1.5 text-[11.5px] font-normal text-ink md:hidden">{children}</span>;
-}
 
 /** 시행 예정이면 날짜 아래 상태(관련 법령 탭 law-group-row.tsx 와 같은 모양): 30일 안 "곧 시행 · D-N", 그 뒤 "시행 예정 · D-N". 오늘이거나 지났으면 없음 */
 const SOON_DAYS = 30;
 function EffectiveBadge({ day, today }: { day: string; today: string }) {
   const dDay = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
   if (!(dDay > 0)) return null;
-  const base = "mt-1 block w-fit rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+  const base = "inline-block w-fit rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
   return dDay <= SOON_DAYS ? (
     <span className={`${base} bg-brand-navy text-white`}>곧 시행 · D-{dDay}</span>
   ) : (

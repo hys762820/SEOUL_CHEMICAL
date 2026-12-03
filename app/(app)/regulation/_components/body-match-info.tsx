@@ -6,6 +6,7 @@
 // 모양·동작은 "적용 여부" (i)(applies-info.tsx)와 같다.
 
 import { useEffect, useId, useRef, useState } from "react";
+import { popPosition, usePopSide } from "./pop-side";
 
 type Hit = { word: string; ko: string | null; snippet: string };
 
@@ -13,6 +14,7 @@ export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const pop = usePopSide(box, 300); // (i) 오른쪽 옆, 자리가 모자라면 왼쪽 옆(휴대폰 폭은 아래)
   const id = useId();
 
   useEffect(() => {
@@ -40,7 +42,10 @@ export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit
     <span
       ref={box}
       className="relative inline-block align-middle"
-      onMouseEnter={() => setOpen(true)}
+      onMouseEnter={() => {
+        pop.measure();
+        setOpen(true);
+      }}
       onMouseLeave={() => {
         if (!pinned) setOpen(false);
       }}
@@ -52,6 +57,7 @@ export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit
         aria-controls={id}
         onClick={() => {
           const next = !(open && pinned);
+          if (next) pop.measure();
           setOpen(next);
           setPinned(next);
         }}
@@ -63,7 +69,7 @@ export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit
         <span
           id={id}
           role="tooltip"
-          className="absolute top-5 right-0 z-20 block w-[300px] rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal whitespace-normal text-ink shadow-md md:right-auto md:left-0"
+          className={`absolute z-20 block w-[300px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal whitespace-normal text-ink shadow-md`}
         >
           {kind === "rule" ? (
             <span className="block">

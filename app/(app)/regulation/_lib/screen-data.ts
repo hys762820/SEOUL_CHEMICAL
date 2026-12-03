@@ -90,7 +90,7 @@ const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", "A", "B", "C"];
 const CHANGE_COLUMNS =
   "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 
-/** 규제 화면에서 쪽으로 나뉘는 목록(바뀐 내역, 해외 규제)의 한 페이지 줄 수(2026-12-03: 20 → 10). */
+/** 규제 화면에서 쪽으로 나뉘는 목록(변경 내역, 해외 규제)의 한 페이지 줄 수(2026-12-03: 20 → 10). */
 export const PAGE_SIZE = 10;
 
 /** 기간의 시작 시각(서울 그날 00:00, ISO). 최근 n일 = 오늘 포함 n일. */
@@ -115,7 +115,7 @@ export function periodRange(p: { period: Period; from: string | null; to: string
 }
 
 /**
- * 바뀐 내역 목록 거르기(주소 ?kind=&type=&applies=&sort=&item=). 모두 DB 질의로 건다.
+ * 변경 내역 목록 거르기(주소 ?kind=&type=&applies=&sort=&item=). 모두 DB 질의로 건다.
  *   kind  구분: law(법령) / regulation(규제: 세관장확인·A·B·C)
  *   type  변경 내용: added 신설 / removed 삭제 / modified 변경(규제 값 변경) / revised 개정(법령)
  *   item  품목 번호들(쉼표): 그 품목들의 규제 줄(item_no) + 그중 하나라도 관련 품목에 들어 있는 법령 줄(itemLawNames, law-items.ts. 모든 품목 법령 포함)
@@ -182,7 +182,7 @@ function seoulDayOf(iso: string): string {
 }
 
 /**
- * 바뀐 내역 한 페이지. 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 못 해서 두 번 읽는다:
+ * 변경 내역 한 페이지. 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 못 해서 두 번 읽는다:
  *  1) 기간·거르기에 맞는 줄의 id·감지 시각·해당 여부만(긴 값 없음) 읽어 정렬하고 이 페이지 id를 고른다
  *  2) 그 id의 줄만 전부 읽는다(전·후 값 같은 긴 칸은 이 페이지 줄만)
  */
@@ -201,7 +201,7 @@ export async function loadChangesPage(
     )
       .order("id")
       .range(from, from + BATCH - 1);
-    if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+    if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
     for (const r of data ?? []) index.push({ id: Number(r.id), detectedAt: String(r.detected_at), applies: r.applies as Applies });
     if (!data || data.length < BATCH) break;
   }
@@ -213,7 +213,7 @@ export async function loadChangesPage(
   if (ids.length === 0) return { rows: [], total, page, pageCount, pageSize: size };
 
   const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).in("id", ids);
-  if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+  if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
   const order = new Map(ids.map((id, i) => [id, i]));
   const rows = (data ?? []).map(toChangeRow).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   return { rows, total, page, pageCount, pageSize: size };
@@ -222,7 +222,7 @@ export async function loadChangesPage(
 /** 한 줄 읽기(자세히 보기). 없으면 null. */
 export async function loadChangeById(db: SupabaseClient, id: number): Promise<ChangeRow | null> {
   const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).eq("id", id).maybeSingle();
-  if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+  if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
   return data ? toChangeRow(data) : null;
 }
 
@@ -330,8 +330,8 @@ export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic:
 }
 
 /**
- * 품목마다 최근 7일(요약 카드와 같은 기준, detected_at 서울 날짜) 바뀐 내역 줄 수.
- * 바뀐 내역 탭에서 그 품목을 고르면 보이는 줄과 같다: 그 품목의 규제 줄 + 그 품목이 관련 품목에 들어 있는 법령 줄(모든 품목 법령 포함).
+ * 품목마다 최근 7일(요약 카드와 같은 기준, detected_at 서울 날짜) 변경 내역 줄 수.
+ * 변경 내역 탭에서 그 품목을 고르면 보이는 줄과 같다: 그 품목의 규제 줄 + 그 품목이 관련 품목에 들어 있는 법령 줄(모든 품목 법령 포함).
  */
 export async function loadRecentItemChangeCounts(
   db: SupabaseClient,
@@ -348,7 +348,7 @@ export async function loadRecentItemChangeCounts(
       .gte("detected_at", since)
       .order("id")
       .range(from, from + 999);
-    if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+    if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
     rows.push(...(data ?? []));
     if (!data || data.length < 1000) break;
   }

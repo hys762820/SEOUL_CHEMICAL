@@ -1,8 +1,8 @@
 // 규제 변경 확인: 새로 조회한 결과(4·5단계 로직)를 DB의 현재 상태와 비교해 바뀐 것만 골라낸다.
 //   - 세관장확인 → regulation_customs_requirements (같은 줄: hs_code + law_code + agency_code + document_name)
 //   - A·B·C      → regulation_chem_facts          (같은 줄: cas + source + category)
-//   - 바뀐 내역  → regulation_changes
-// 표가 비어 있으면(맨 처음) 기준 저장만 하고 바뀐 내역은 남기지 않는다.
+//   - 변경 내역  → regulation_changes
+// 표가 비어 있으면(맨 처음) 기준 저장만 하고 변경 내역은 남기지 않는다.
 // 조회가 실패한 출처는 그 출처의 "삭제" 판단을 하지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -351,7 +351,7 @@ function isMissingTable(error: { code?: string; message: string }): boolean {
 
 // ---- DB 쓰기 ----
 
-/** 비교 계획대로 표를 고치고 바뀐 내역을 넣는다. */
+/** 비교 계획대로 표를 고치고 변경 내역을 넣는다. */
 export async function applyPlan(db: SupabaseClient, plan: CheckPlan, now: Date): Promise<void> {
   const ts = now.toISOString();
   for (const t of plan.tables) {
