@@ -29,7 +29,7 @@ import {
   type TemplateVersion,
 } from "../_lib/estimate";
 import { readStored, removeStored, useStored, writeStored } from "../_lib/use-stored";
-import { buttonClass } from "./fields";
+import { buttonClass, smallButtonClass } from "./fields";
 
 const VERSIONS_KEY = "seoul-chemical:quote-template-versions";
 /** 판을 쌓기 전에 한 벌만 저장하던 곳. 판이 없으면 이것을 모든 견적서에 쓰는 판으로 본다. */
@@ -422,7 +422,7 @@ export function TemplateFields({
             </span>
             <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span className="flex gap-1.5">
-                <label className={buttonClass}>
+                <label className={smallButtonClass}>
                   {draft.seal ? "다른 이미지" : "이미지 고르기"}
                   <input
                     type="file"
@@ -436,7 +436,7 @@ export function TemplateFields({
                   />
                 </label>
                 {draft.seal && (
-                  <button type="button" className={buttonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
+                  <button type="button" className={smallButtonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
                     지우기
                   </button>
                 )}
