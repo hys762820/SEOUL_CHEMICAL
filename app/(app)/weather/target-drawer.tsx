@@ -5,7 +5,7 @@ import { regionInfo, warnName } from "@/lib/weather/engine";
 import { fmt, lvText } from "@/lib/weather/forecast";
 import { sigunguChoices } from "@/lib/weather/recipient-import";
 import { defaultSigOn, hasContact, inBundle, issues, sigMatch } from "@/lib/weather/recipients";
-import { TYPE_LABEL, type Recipient, type RecipientKind, type RecipientType } from "@/lib/weather/types";
+import { KIND_NAME, TYPE_LABEL, type Recipient, type RecipientKind, type RecipientType } from "@/lib/weather/types";
 import { useWeather, type DrawerFilter } from "./store";
 
 const FILTERS: [DrawerFilter, string][] = [
@@ -20,9 +20,10 @@ export function TargetDrawer() {
   const dw = W.drawer;
   const r = W.byKey[dw.k];
   const tab = dw.kind;
-  // 기타는 아파트 묶음에 함께 든다: 아파트 탭에는 기타도 보이고, 기타 탭은 같은 아파트 묶음 안의 기타만 모아 본다
-  const bundle: RecipientKind = tab === "etc" ? "apt" : tab;
-  const isEtc = tab === "etc";
+  // 아파트·관공서·기타가 각자 묶음이다(2026-12-04): 탭 = 묶음. 기타 탭도 시·군·구 켜고 끄기·발송 대상 수를 따로 가진다.
+  // (예전에는 기타가 아파트 묶음에 함께 들어 기타 탭만 따로 그렸다. 그 갈래는 isEtc=false로 쓰지 않는다)
+  const bundle: RecipientKind = tab;
+  const isEtc = false as boolean;
   const on = W.sigOnOf(r.k, bundle),
     def = defaultSigOn(r.agg, W.rules, W.win),
     unitOff = W.unitOffOf(r.k, bundle),
@@ -262,8 +263,8 @@ export function TargetDrawer() {
           <div className="seg" style={{ alignSelf: "flex-start" }}>
             {TABS.map((k) => (
               <button key={k} className={tab === k ? "on" : ""} onClick={() => W.setDrawer({ ...dw, kind: k, exp: new Set(), more: {} })}>
-                {k === "gov" ? "관공서" : k === "apt" ? "아파트(+기타)" : TYPE_LABEL[k]} ·{" "}
-                {fmt(W.recipients.filter((x) => x.regionKey === r.k && (k === "etc" ? x.kind === "etc" : inBundle(x, k))).length)}
+                {KIND_NAME[k]} ·{" "}
+                {fmt(W.recipients.filter((x) => x.regionKey === r.k && inBundle(x, k)).length)}
               </button>
             ))}
           </div>
@@ -312,11 +313,6 @@ export function TargetDrawer() {
                     {fmt(t.excluded)} · {fmt(t.noContact)}
                   </b>
                 </div>
-              </div>
-              <div className="info">
-                처음에는 <b>예보·특보에 해당하는 시·군·구만</b> 켜져 있습니다. 켜고 끈 내용은 이번 발표({W.F.issuedLabel}) 동안 모든 직원에게 같게 보이고, 승인 창과 발송 이력에
-                포함한 시·군·구 목록이 남습니다. 팩스가 없는 곳은 목록에는 있지만 발송 대상 수에서 빠집니다. ‘추정’은 특보구역 이름만으로 시·군·구를 확정하지 못해 시·도 단위 특보를
-                붙인 곳입니다.
               </div>
             </>
           )}

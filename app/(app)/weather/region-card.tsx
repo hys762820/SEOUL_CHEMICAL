@@ -3,11 +3,10 @@
 import { forwardRef } from "react";
 import { fmt, lvText, STAGE_NAMES, STAGE_SHORT } from "@/lib/weather/forecast";
 import { bundleKey, splitBundle, type BundleKey } from "@/lib/weather/recipients";
-import { KIND_NAME, type RecipientKind, type StageId } from "@/lib/weather/types";
+import { KIND_NAME, KINDS, type StageId } from "@/lib/weather/types";
 import { Flake } from "./previews";
 import { useWeather, type RegionView } from "./store";
 
-const KINDS: RecipientKind[] = ["apt", "gov"];
 
 /** 지역별 강설 예보: 시·도 타일 + 묶음 발송 */
 export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function RegionCard({ pulse }, bundleRef) {
@@ -237,7 +236,6 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
               </svg>
               {todo.length ? `${todo.length}개 묶음 차례로 승인` : "보낼 묶음 없음"}
             </button>
-            <small className="bd-foot">한 번의 승인으로 여러 묶음이 나가지 않습니다 · 창을 취소하면 그 묶음만 건너뜁니다</small>
           </>
         )}
       </div>

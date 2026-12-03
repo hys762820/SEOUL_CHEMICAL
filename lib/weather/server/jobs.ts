@@ -61,8 +61,8 @@ export async function approveJob(input: ApproveInput, user: string): Promise<Res
   const optout = recs.filter((r) => r.optout).length;
   if (!target) return { ok: false, msg: "보낼 대상이 없습니다 (수신거부·제외 확인)" };
 
-  const now = new Date();
-  const when = input.scheduledAt && new Date(input.scheduledAt) > now ? input.scheduledAt : null;
+  // 예약 발송은 없앴다: 화면이 시각을 보내더라도 승인하면 바로 보낸다
+  const when: string | null = null;
   const { data, error } = await db()
     .from("weather_send_jobs")
     .insert({

@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useLayoutEffect, useRef } from "react";
 import { bytes, mailHTML, smsText, type Message } from "@/lib/weather/message";
 import { plain } from "@/lib/weather/settings";
 import { KIND_NAME } from "@/lib/weather/types";
@@ -132,9 +132,31 @@ export function TalkPreview({ m }: { m: Message }) {
   );
 }
 
-export function MailPreview({ m, timeTxt }: { m: Message; timeTxt: string }) {
+/**
+ * fit: 본문을 상자 높이에 맞춰 줄여 스크롤 없이 한눈에 보이게 한다 (발송 화면의 미리보기 상자).
+ * 알림 설정의 미리보기처럼 길이 제한이 없는 곳에서는 쓰지 않는다.
+ */
+export function MailPreview({ m, timeTxt, fit = false }: { m: Message; timeTxt: string; fit?: boolean }) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const inner = body?.firstElementChild as HTMLElement | null;
+    if (!fit || !body || !inner) return;
+    const apply = () => {
+      inner.style.zoom = "1";
+      const h = inner.offsetHeight;
+      const z = h > body.clientHeight ? Math.max(0.4, body.clientHeight / h) : 1;
+      inner.style.zoom = String(Math.floor(z * 1000) / 1000);
+    };
+    apply();
+    // 상자 크기가 바뀌거나(창 크기) 로고 그림이 늦게 그려져 높이가 바뀌면 다시 맞춘다
+    const ro = new ResizeObserver(apply);
+    ro.observe(body);
+    inner.querySelectorAll("img").forEach((img) => img.addEventListener("load", apply, { once: true }));
+    return () => ro.disconnect();
+  }, [fit, m, timeTxt]);
   return (
-    <div className="mailwin">
+    <div className={`mailwin ${fit ? "fit" : ""}`}>
       <div className="mw-bar">
         <i />
         <i />
@@ -155,7 +177,7 @@ export function MailPreview({ m, timeTxt }: { m: Message; timeTxt: string }) {
         </div>
       </div>
       {/* 메일 본문은 우리가 만든 템플릿(값은 모두 이스케이프됨)이라 그대로 그린다 */}
-      <div className="mw-body" dangerouslySetInnerHTML={{ __html: mailHTML(m, LOGO_SRC) }} />
+      <div className="mw-body" ref={bodyRef} dangerouslySetInnerHTML={{ __html: mailHTML(m, LOGO_SRC) }} />
     </div>
   );
 }
