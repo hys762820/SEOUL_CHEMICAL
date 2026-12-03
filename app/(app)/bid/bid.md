@@ -6,11 +6,11 @@
 
 | 주소 | 화면 | 파일 |
 | --- | --- | --- |
-| `/bid` | 입찰 공고 목록. 알림(투찰대기 공고의 정정·취소만, 모의 발송, 공고의 주요 조건을 함께 보여 줌), 검토 상태 탭, 품목 탭, 공고명 찾기, '지금 수집' | `page.tsx` |
+| `/bid` | 입찰 공고 목록. 알림(투찰대기 공고의 정정·취소만, 모의 발송, 공고의 주요 조건을 함께 보여 줌), 검토 상태 탭, 품목 여러 개 고르기(`?item=1,3`), 공고명 찾기, '지금 수집'. 화면 너비가 1500px 이상이면 공고명을 눌렀을 때 목록 옆 패널(`?sel=<번호>&tab=info|price|log`)에 일정, 조건 요약, 금액, 예상 낙찰 단가, 메모와 개찰 결과를 보여 주고, 좁으면 공고 상세로 간다 | `page.tsx` |
 | `/bid/detail?id=<번호>` | 공고 상세. 금액·수량·톤당 단가(부가세 제외), 첨부파일, 참가자격 등록 마감, 기초금액, 예상 낙찰 단가와 이익(원가 입력), 조건 요약 표, 검토 상태와 메모 | `detail/page.tsx` |
 | `/bid/result` | 개찰 결과 목록 | `result/page.tsx` |
 | `/bid/result/detail?id=<번호>` | 개찰 순위표, 실제 공급 업체(계약 업체), 1순위가 아닌 업체가 낙찰받았으면 순위·금액·톤당 차이 | `result/detail/page.tsx` |
-| `/bid/trend` | 단가 추세. 품목·기간별 톤당 단가 그래프, 과거 자료 받기 | `trend/page.tsx` |
+| `/bid/trend` | 단가 추세. 최근 달 중앙값과 기간 첫 달 대비 변화, 품목·기간별 톤당 단가 그래프(월 중앙값 선과 흐린 공고 점, 월별 표로 바꿔 보기, 겨울철 칠하기), 과거 자료 받기 | `trend/page.tsx` |
 | `/bid/company` | 업체 분석. 업체별 투찰·유효 투찰·낙찰 횟수, 품목 탭, 업체명·사업자번호 찾기, '지금 집계', '전체 다시 집계' | `company/page.tsx` |
 | `/bid/company/detail?biz=<사업자번호>` | 한 업체가 쓴 톤당 단가. 그래프, 연도별 표, 투찰 내역 | `company/detail/page.tsx` |
 | `/bid/company/gap` | 1순위와 최종 낙찰자의 차이. 연도별, 수요기관별, 개찰 목록 | `company/gap/page.tsx` |
@@ -22,7 +22,7 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 그래프(`company-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
+| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 품목 고르기(`item-picker`), 목록 옆 상세 패널(`notice-side-panel`)과 그 안의 일정 상자(`schedule-box`)·좁은 조건 표(`conditions-compact`)·검토 상태 단추(`review-segment`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 그래프(`company-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
 | `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. 낙찰자가 미정이던 결과를 다시 확인하고, 품목이 여러 개인 공고의 품목별 수량을 받는다. `collection_runs`에 기록한다 |
 | `_lib/notice-items.ts` | 품목이 여러 개인 공고의 품목별 계산. 나눠 입찰한 공고는 입찰 분류의 품목 하나로 톤당 단가를 낸다 |
 | `_lib/backfill.ts` | 과거 자료 받기. 공고와 낙찰은 주 단위로 최근부터 거꾸로 받고, 받은 주는 `bid_backfill_weeks`에 적어 이어서 받는다. 계약은 그 뒤에 낙찰 공고마다 공고번호로 찾는다 |
