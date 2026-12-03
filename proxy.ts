@@ -5,7 +5,9 @@ import { isAuthBypassed } from "@/lib/auth/dev-bypass";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 
 // 로그인 없이 열리는 경로
-const PUBLIC_PATHS = ["/login", "/auth/callback"];
+// /quote/delivery/juso-popup: 도로명주소 사이트가 고른 주소를 보내오는 경로(POST)라 로그인 쿠키가 붙지 않는다.
+// 승인키를 내보내는 GET은 그 경로의 route.ts가 로그인을 직접 확인한다. 이 줄을 지우면 배차의 주소 검색이 동작하지 않는다.
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/quote/delivery/juso-popup"];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

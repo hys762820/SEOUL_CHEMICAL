@@ -100,11 +100,12 @@ const toFilter = (r: Row): FilterRow => ({
 
 /* ───────── 읽기 ───────── */
 /**
- * 어느 수신처를 쓸지: 샘플 모드면 가명 샘플, 아니면 가져온 실제 수신처.
+ * 어느 수신처를 쓸지: 가져온 실제 수신처가 있으면 그것을 쓴다('샘플로 보기'도 예보만 샘플이고 수신처는 실제 — 시연용).
  * 실제 수신처를 아직 가져오지 않았으면 가명 샘플을 쓴다. 화면·승인·발송이 모두 이 함수로 같은 쪽을 고른다.
+ * 샘플 예보로 승인한 건은 실제 발송이 켜져 있어도 모의 발송한다(jobs.ts의 dispatchJob).
  */
-export async function sampleRecipientsFlag(sample: boolean): Promise<boolean> {
-  if (sample) return true;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function sampleRecipientsFlag(_sampleMode: boolean): Promise<boolean> {
   const { count, error } = await db().from("weather_recipients").select("id", { count: "exact", head: true }).eq("is_sample", false);
   if (error) throw new Error(error.message);
   return !count;
