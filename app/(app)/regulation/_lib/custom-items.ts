@@ -5,7 +5,7 @@
 //   빠진 줄이 "신설"로 잡히므로). 품목 저장 → 그 품목의 세관장확인·A·B·C 지금 기준을 바로 넣는다(코드 바꾸기의 "기준 다시 저장"과 같은 규칙,
 //   regulation_changes에는 넣지 않음) → 기록 "품목 추가". 같은 CAS의 뺀 품목이 있으면 새 번호를 만들지 않고 되살린다.
 // - 빼기(removeItem): 추가 품목만. is_active=false, 그 품목의 지금 기준 줄도 is_active=false(다른 품목이 쓰는 HS 코드 줄은 그대로),
-//   바뀐 내역은 지우지 않는다. 기록 "품목 빼기".
+//   변경 내역은 지우지 않는다. 기록 "품목 빼기".
 // 적용 여부는 지금 규칙 그대로: 세관장확인 줄은 applicability.ts customsApplies, A·B·C는 항상.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -327,7 +327,7 @@ export async function removeItem(db: SupabaseClient, itemNo: number, user: strin
     .eq("item_no", itemNo);
   if (error) return { ok: false, error: `빼기 실패: ${error.message}` };
 
-  // 지금 기준 줄 끄기(다른 품목이 쓰는 코드·CAS는 그대로). 바뀐 내역은 지우지 않는다.
+  // 지금 기준 줄 끄기(다른 품목이 쓰는 코드·CAS는 그대로). 변경 내역은 지우지 않는다.
   const codesOff = myCodes.filter((c) => !otherCodes.has(c));
   if (codesOff.length > 0) {
     const { error: e1 } = await db.from("regulation_customs_requirements").update({ is_active: false }).in("hs_code", codesOff).eq("is_active", true);
@@ -338,7 +338,7 @@ export async function removeItem(db: SupabaseClient, itemNo: number, user: strin
     if (e2) return { ok: false, error: `품목은 뺐지만 ${CHEM_SOURCES_SHORT} 기준 정리에 실패했습니다: ${e2.message}` };
   }
   await writeLog({ db, user }, itemNo, "품목 빼기", `${me.nameKo} (CAS ${me.cas})`, "뺌");
-  return { ok: true, message: `뺐습니다: ${itemNo}. ${me.nameKo}. 바뀐 내역 기록은 그대로 남습니다.` };
+  return { ok: true, message: `뺐습니다: ${itemNo}. ${me.nameKo}. 변경 내역 기록은 그대로 남습니다.` };
 }
 
 // ---- 품목 추가: 이름으로 찾기 (DB 쓰기 없음) ----

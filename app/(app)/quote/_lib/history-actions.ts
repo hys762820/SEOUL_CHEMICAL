@@ -5,7 +5,8 @@
 import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { changeProgress, deleteReceipts, importReceipts, updateReceipt, type ImportCounts } from "./history-db";
-import { decodeCsv, parseReceiptCsv, type ParsedFile } from "./import-file";
+import { decodeCsv, parseReceiptCsv, parseReceiptTable, type ParsedFile } from "./import-file";
+import { readReceiptXlsx } from "./import-xlsx";
 import { isProgressChange, type ProgressChange } from "./progress";
 import { validateReceipt, type FieldErrors, type ReceiptInput } from "./receipt";
 
@@ -72,6 +73,37 @@ export async function markQuotedAction(ids: number[]): Promise<{ ok: true } | { 
   return { ok: true };
 }
 
+/**
+ * 이력관리에서 고른 접수의 진행 상태를 한꺼번에 바꾼다(체크 또는 체크 풀기). 한 번에 100건까지.
+ * 발주 확정은 견적서 발송도 함께 체크한다(PROGRESS_CHANGES). 이미 그 상태인 접수는 값이 그대로다.
+ * '선택' 뒤의 버튼과, 진행 상태 체크 칸을 끌어서 여러 줄을 한꺼번에 체크할 때 쓴다.
+ */
+export async function bulkProgressAction(
+  ids: number[],
+  change: ProgressChange,
+): Promise<{ ok: true; count: number } | { ok: false; message: string }> {
+  await requireAllowedUser();
+
+  if (
+    !isProgressChange(change) ||
+    !Array.isArray(ids) ||
+    ids.length === 0 ||
+    ids.length > 100 ||
+    !ids.every((id) => Number.isSafeInteger(id) && id > 0)
+  ) {
+    return { ok: false, message: "기록할 접수를 다시 골라 주세요(한 번에 100건까지)." };
+  }
+  let count = 0;
+  try {
+    for (const id of new Set(ids)) if (await changeProgress(id, change)) count += 1;
+  } catch {
+    refresh();
+    return { ok: false, message: `${count}건까지 기록하고 멈췄습니다. 진행 상태를 확인하세요.` };
+  }
+  refresh();
+  return { ok: true, count };
+}
+
 /** 이력관리에서 고른 접수를 지운다. 한 번에 100건까지. 되돌릴 수 없다. */
 export async function deleteReceiptsAction(ids: number[]): Promise<{ ok: true; count: number } | { ok: false; message: string }> {
   await requireAllowedUser();
@@ -106,9 +138,11 @@ export async function importAction(_previous: ImportState, formData: FormData): 
 
   const run = formData.get("mode") === "run";
   const file = formData.get("file");
-  if (!(file instanceof File) || file.size === 0) return { status: "error", message: "CSV 파일을 고르세요." };
-  if (!file.name.toLowerCase().endsWith(".csv")) {
-    return { status: "error", message: "CSV 파일만 받습니다. 엑셀에서 '다른 이름으로 저장 > CSV'로 저장해 주세요." };
+  if (!(file instanceof File) || file.size === 0) return { status: "error", message: "엑셀(.xlsx)이나 CSV 파일을 고르세요." };
+  const name = file.name.toLowerCase();
+  const excel = name.endsWith(".xlsx");
+  if (!excel && !name.endsWith(".csv")) {
+    return { status: "error", message: "엑셀(.xlsx)이나 CSV 파일만 받습니다. .xls 파일은 엑셀에서 .xlsx 로 다시 저장해 주세요." };
   }
   if (file.size > 900_000) return { status: "error", message: "파일이 너무 큽니다(900KB까지)." };
   if (run && formData.get("confirmed") !== "on") {
@@ -117,8 +151,10 @@ export async function importAction(_previous: ImportState, formData: FormData): 
 
   let parsed: ParsedFile;
   try {
-    const text = decodeCsv(new Uint8Array(await file.arrayBuffer()));
-    parsed = parseReceiptCsv(text, formData.get("price_is_temp") === "on");
+    const priceIsTemp = formData.get("price_is_temp") === "on";
+    parsed = excel
+      ? parseReceiptTable(await readReceiptXlsx(await file.arrayBuffer()), priceIsTemp)
+      : parseReceiptCsv(decodeCsv(new Uint8Array(await file.arrayBuffer())), priceIsTemp);
   } catch (error) {
     return { status: "error", message: error instanceof Error ? error.message : "파일을 읽지 못했습니다." };
   }

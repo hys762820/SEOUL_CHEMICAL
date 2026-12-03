@@ -37,6 +37,9 @@ export function createSampleLawAdapter(): LawAdapter {
       // 샘플에는 제개정 이유가 없다(보여주지 않음).
       return [];
     },
+    async getBaseEffective(): Promise<string | null> {
+      return null;
+    },
     async getAdmrulDetail(serialNo: string): Promise<AdmrulDetail> {
       // 샘플에는 별표·첨부파일이 없다.
       return { serialNo, name: "샘플", promulgatedOn: null, promulgationNo: "샘플", byl: [], attachments: [] };

@@ -19,7 +19,7 @@ export function RemoveItemButton({ itemNo, nameKo }: { itemNo: number; nameKo: s
       ) : (
         <>
           <span className="text-ink">
-            {itemNo}. {nameKo} 를 관리 품목에서 뺄까요? 바뀐 내역 기록은 남습니다.
+            {itemNo}. {nameKo} 를 관리 품목에서 뺄까요? 변경 내역 기록은 남습니다.
           </span>
           <button
             type="button"

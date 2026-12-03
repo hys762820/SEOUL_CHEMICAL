@@ -1,6 +1,6 @@
 "use client";
 
-// 바뀐 내역 목록 위 "품목" 선택 상자. 고르면 그 주소(?item=번호)로 간다. 목록과 주소는 서버(changes-tab.tsx)가 지금 품목 목록에서 만들어 넘긴다.
+// 변경 내역 목록 위 "품목" 선택 상자. 고르면 그 주소(?item=번호)로 간다. 목록과 주소는 서버(changes-tab.tsx)가 지금 품목 목록에서 만들어 넘긴다.
 
 import { useRouter } from "next/navigation";
 

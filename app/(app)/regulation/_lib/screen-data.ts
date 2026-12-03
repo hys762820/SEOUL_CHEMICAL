@@ -20,6 +20,7 @@ import type { ListKind, ListSort, ListType, Period } from "../_components/view";
 import { loadChemLists, loadLawItems } from "./law-items";
 import type { LawItems } from "./law-items";
 import { failureKeys } from "./failure-streak";
+import { parseLawVersionText } from "./change-words";
 
 export type ChangeSourceAll = "customs" | "A" | "B" | "C" | "law";
 
@@ -37,7 +38,9 @@ export type ChangeRow = {
   applies: Applies;
   reviewed: boolean;
   revisedOn: string | null; // 개정일 YYYY-MM-DD (법령 공포·발령일, 세관장확인 적용 시작일)
-  effectiveOn: string | null; // 시행일 YYYY-MM-DD
+  effectiveOn: string | null; // 시행일 YYYY-MM-DD. 법령 줄이 관련 법령 표와 같은 판이면 그 표의 법 전체 시행일(withLawVersionDates)
+  /** 법령 줄이 관련 법령 표(regulation_law_versions)와 같은 판일 때 그 판의 시행일 전부(effective_dates). 아니면 [] */
+  effectiveDates: string[];
 };
 
 export type LastRun = {
@@ -90,8 +93,8 @@ const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", "A", "B", "C"];
 const CHANGE_COLUMNS =
   "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 
-/** 바뀐 내역 한 페이지 줄 수. */
-export const PAGE_SIZE = 20;
+/** 규제 화면에서 쪽으로 나뉘는 목록(변경 내역, 해외 규제)의 한 페이지 줄 수(2026-12-03: 20 → 10). */
+export const PAGE_SIZE = 10;
 
 /** 기간의 시작 시각(서울 그날 00:00, ISO). 최근 n일 = 오늘 포함 n일. */
 export function periodStart(days: number, today: string): string {
@@ -115,7 +118,7 @@ export function periodRange(p: { period: Period; from: string | null; to: string
 }
 
 /**
- * 바뀐 내역 목록 거르기(주소 ?kind=&type=&applies=&sort=&item=). 모두 DB 질의로 건다.
+ * 변경 내역 목록 거르기(주소 ?kind=&type=&applies=&sort=&item=). 모두 DB 질의로 건다.
  *   kind  구분: law(법령) / regulation(규제: 세관장확인·A·B·C)
  *   type  변경 내용: added 신설 / removed 삭제 / modified 변경(규제 값 변경) / revised 개정(법령)
  *   item  품목 번호들(쉼표): 그 품목들의 규제 줄(item_no) + 그중 하나라도 관련 품목에 들어 있는 법령 줄(itemLawNames, law-items.ts. 모든 품목 법령 포함)
@@ -182,7 +185,7 @@ function seoulDayOf(iso: string): string {
 }
 
 /**
- * 바뀐 내역 한 페이지. 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 못 해서 두 번 읽는다:
+ * 변경 내역 한 페이지. 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 못 해서 두 번 읽는다:
  *  1) 기간·거르기에 맞는 줄의 id·감지 시각·해당 여부만(긴 값 없음) 읽어 정렬하고 이 페이지 id를 고른다
  *  2) 그 id의 줄만 전부 읽는다(전·후 값 같은 긴 칸은 이 페이지 줄만)
  */
@@ -201,7 +204,7 @@ export async function loadChangesPage(
     )
       .order("id")
       .range(from, from + BATCH - 1);
-    if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+    if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
     for (const r of data ?? []) index.push({ id: Number(r.id), detectedAt: String(r.detected_at), applies: r.applies as Applies });
     if (!data || data.length < BATCH) break;
   }
@@ -213,17 +216,49 @@ export async function loadChangesPage(
   if (ids.length === 0) return { rows: [], total, page, pageCount, pageSize: size };
 
   const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).in("id", ids);
-  if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+  if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
   const order = new Map(ids.map((id, i) => [id, i]));
   const rows = (data ?? []).map(toChangeRow).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  return { rows, total, page, pageCount, pageSize: size };
+  return { rows: await withLawVersionDates(db, rows), total, page, pageCount, pageSize: size };
+}
+
+/**
+ * 법령 변경 내역 줄의 시행일을 관련 법령 탭과 맞춘다(2026-12-03).
+ * 같은 판 = 법령 번호(key = law_key)·공포일(revised_on = promulgated_on)·제○호(after_value 의 "제N호" = promulgation_no)가 같은 줄.
+ * 같은 판이 있으면 시행일(effectiveOn)은 그 표의 법 전체 시행일, effectiveDates 는 그 판의 시행일 전부.
+ * 같은 판이 없는 지난 판, 규제 줄, 표를 못 읽은 때는 regulation_changes.effective_on 그대로. 감지 당시 글(before_value·after_value)은 고치지 않는다.
+ */
+async function withLawVersionDates(db: SupabaseClient, rows: ChangeRow[]): Promise<ChangeRow[]> {
+  const keys = [...new Set(rows.filter((r) => r.source === "law").map((r) => r.key))];
+  if (keys.length === 0) return rows;
+  const { data, error } = await db
+    .from("regulation_law_versions")
+    .select("law_key, promulgated_on, promulgation_no, effective_on, effective_dates")
+    .in("law_key", keys);
+  if (error || !data) return rows; // 못 읽으면 저장된 값 그대로
+  return rows.map((r) => {
+    if (r.source !== "law" || !r.revisedOn) return r;
+    const no = parseLawVersionText(r.afterValue)?.no ?? null;
+    const v = data.find(
+      (x) =>
+        String(x.law_key) === r.key &&
+        String(x.promulgated_on ?? "").slice(0, 10) === r.revisedOn &&
+        (no == null || String(x.promulgation_no ?? "") === no),
+    );
+    if (!v) return r;
+    return {
+      ...r,
+      effectiveOn: v.effective_on == null ? null : String(v.effective_on).slice(0, 10),
+      effectiveDates: Array.isArray(v.effective_dates) ? (v.effective_dates as string[]).map((d) => String(d).slice(0, 10)) : [],
+    };
+  });
 }
 
 /** 한 줄 읽기(자세히 보기). 없으면 null. */
 export async function loadChangeById(db: SupabaseClient, id: number): Promise<ChangeRow | null> {
   const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).eq("id", id).maybeSingle();
-  if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
-  return data ? toChangeRow(data) : null;
+  if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
+  return data ? (await withLawVersionDates(db, [toChangeRow(data)]))[0] : null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- DB 줄
@@ -243,6 +278,7 @@ function toChangeRow(r: any): ChangeRow {
     reviewed: r.reviewed === true,
     revisedOn: r.revised_on == null ? null : String(r.revised_on).slice(0, 10),
     effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
+    effectiveDates: [],
   };
 }
 
@@ -301,8 +337,37 @@ export async function loadLastFinishedAt(db: SupabaseClient): Promise<string | n
 }
 
 /**
- * 품목마다 최근 7일(요약 카드와 같은 기준, detected_at 서울 날짜) 바뀐 내역 줄 수.
- * 바뀐 내역 탭에서 그 품목을 고르면 보이는 줄과 같다: 그 품목의 규제 줄 + 그 품목이 관련 품목에 들어 있는 법령 줄(모든 품목 법령 포함).
+ * 요약 카드 위 한 줄의 확인 시각(2026-12-03): 국내(regulation-customs·chem·law·hs)와 해외(regulation-overseas-*) 각각
+ * 마지막으로 성공한 실행이 끝난 시각. 기록이 없으면 null.
+ */
+export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic: string | null; overseas: string | null }> {
+  const [d, o] = await Promise.all([
+    db
+      .from("collection_runs")
+      .select("finished_at")
+      .in("source", ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs"])
+      .eq("success", true)
+      .not("finished_at", "is", null)
+      .order("finished_at", { ascending: false })
+      .limit(1),
+    db
+      .from("collection_runs")
+      .select("finished_at")
+      .like("source", "regulation-overseas-%")
+      .eq("success", true)
+      .not("finished_at", "is", null)
+      .order("finished_at", { ascending: false })
+      .limit(1),
+  ]);
+  if (d.error) throw new Error(`실행 기록 읽기 실패: ${d.error.message}`);
+  if (o.error) throw new Error(`실행 기록 읽기 실패: ${o.error.message}`);
+  const at = (r: typeof d) => (r.data?.[0]?.finished_at ? String(r.data[0].finished_at) : null);
+  return { domestic: at(d), overseas: at(o) };
+}
+
+/**
+ * 품목마다 최근 7일(요약 카드와 같은 기준, detected_at 서울 날짜) 변경 내역 줄 수.
+ * 변경 내역 탭에서 그 품목을 고르면 보이는 줄과 같다: 그 품목의 규제 줄 + 그 품목이 관련 품목에 들어 있는 법령 줄(모든 품목 법령 포함).
  */
 export async function loadRecentItemChangeCounts(
   db: SupabaseClient,
@@ -319,7 +384,7 @@ export async function loadRecentItemChangeCounts(
       .gte("detected_at", since)
       .order("id")
       .range(from, from + 999);
-    if (error) throw new Error(`바뀐 내역 읽기 실패: ${error.message}`);
+    if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
     rows.push(...(data ?? []));
     if (!data || data.length < 1000) break;
   }
@@ -394,13 +459,13 @@ export async function loadSummary(
         continue;
       }
       for (const it of li.items) {
-        const t = lawTagMap.get(it.no) ?? { no: it.no, label: `${it.no}. ${it.nameKo}`, count: 0 };
+        const t = lawTagMap.get(it.no) ?? { no: it.no, label: it.nameKo, count: 0 }; // 카드 태그는 번호 없이(2026-12-03)
         t.count += 1;
         lawTagMap.set(it.no, t);
       }
     } else if (row.item_no != null && !alertsOff.has(row.item_no)) {
       const no = Number(row.item_no);
-      const t = regTags.get(no) ?? { no, label: `${no}. ${row.name_ko ?? ""}`, count: 0 };
+      const t = regTags.get(no) ?? { no, label: String(row.name_ko ?? ""), count: 0 };
       t.count += 1;
       regTags.set(no, t);
     }
@@ -581,7 +646,8 @@ export type LawRowView = {
     promulgatedOn: string | null;
     promulgationNo: string;
     revisionType: string;
-    effectiveOn: string | null;
+    effectiveOn: string | null; // 법 전체 시행일(원문 기본정보 시행일자)
+    effectiveDates: string[]; // 같은 판의 시행일 전부(법 전체 + 일부 조항, 2026-12-03). 비면 채우기 전
     ministry: string;
     lastSeenAt: string;
   } | null; // 아직 기준 저장 전이면 null
@@ -593,7 +659,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
   const [versions, runs, past, lists, lawItems] = await Promise.all([
     db
       .from("regulation_law_versions")
-      .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, ministry, last_seen_at")
+      .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, effective_dates, ministry, last_seen_at")
       .eq("is_active", true),
     db
       .from("collection_runs")
@@ -636,6 +702,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
             promulgationNo: String(r.promulgation_no ?? ""),
             revisionType: String(r.revision_type ?? ""),
             effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
+            effectiveDates: Array.isArray(r.effective_dates) ? (r.effective_dates as string[]).map((d) => String(d).slice(0, 10)) : [],
             ministry: String(r.ministry ?? ""),
             lastSeenAt: String(r.last_seen_at),
           }

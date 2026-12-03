@@ -164,3 +164,77 @@ describe("KOTRA 회사 관련 판단", () => {
     expect(isRelated(kotra("요르단, 인산염 가공·물류 투자로 산업 고도화 추진"), words)).toBe(true);
   });
 });
+
+describe("주요 소식: 국내·해외 공통", () => {
+  it("같은 품목을 국내·해외가 함께 다루면 품목마다 국내·해외 최신 기사를 짝지어 최근 품목부터 2개", async () => {
+    const { pickCommon } = await import("../_lib/briefing");
+    const d = (title: string, product: string, at: string): NewsArticle => ({ ...article(title, "일반", at), category: product });
+    const o = (title: string, product: string, at: string): NewsArticle => ({ ...article(title, "일반", at), product });
+    const pairs = pickCommon(
+      [d("요소수 수급 점검", "요소", "2026-12-01T00:00:00Z"), d("염화칼슘 비축 확대", "염화칼슘", "2026-12-02T00:00:00Z"), d("가성소다 가격", "가성소다", "2026-11-20T00:00:00Z")],
+      [o("Urea prices rise", "요소", "2026-12-02T00:00:00Z"), o("Calcium chloride supply tight", "염화칼슘", "2026-11-30T00:00:00Z"), o("Potash output", "칼리", "2026-12-02T00:00:00Z")],
+      ["요소", "염화칼슘", "가성소다"],
+    );
+    expect(pairs.map((p) => p.product)).toEqual(["요소", "염화칼슘"]);
+    expect(pairs[0].domestic.title).toBe("요소수 수급 점검");
+    expect(pairs[0].overseas.title).toBe("Urea prices rise");
+  });
+});
+
+describe("직접 더한 품목", () => {
+  it("설정 표에 기본 품목에 없는 이름이 있으면 새 품목으로 쓴다", () => {
+    const rules = buildRules([
+      { product: "황산나트륨", enabled: null, extraEnTerms: ["sodium sulfate"], extraKoQueries: [], extraKoExclude: [] },
+    ]);
+    const p = rules.products.find((x) => x.ko === "황산나트륨")!;
+    expect(p).toMatchObject({ custom: true, enabled: true, en: "sodium sulfate", enTerms: ["sodium sulfate"], koTitleWords: ["황산나트륨"] });
+    expect(rules.activeProducts.some((x) => x.ko === "황산나트륨")).toBe(true);
+    expect(rules.productWords).toContain("sodium sulfate");
+  });
+});
+
+describe("주요 소식: 공통 칸은 중요 기사끼리만", () => {
+  it("가격·수급 같은 말이 없는 약한 기사는 짝짓지 않는다", async () => {
+    const { pickCommon } = await import("../_lib/briefing");
+    const d = (title: string, at: string): NewsArticle => ({ ...article(title, "일반", at), category: "제설용 소금" });
+    const o = (title: string, titleKo: string): NewsArticle => ({ ...article(title, "일반", "2026-12-02T00:00:00Z"), titleKo, product: "제설용 소금" });
+    const overseas = [o("Kentucky lawmakers weigh road salt costs ahead of winter weather", "켄터키주 의원들, 제설용 소금 비용 검토")];
+    expect(pickCommon([d("청주시, 제설제 피해 막는 도로변 화단 방풍막 설치 완료", "2026-12-02T00:00:00Z")], overseas, ["제설용 소금"])).toEqual([]);
+    expect(pickCommon([d("제설제 가격 급등…지자체 비축 비상", "2026-12-01T00:00:00Z")], overseas, ["제설용 소금"]).length).toBe(1);
+  });
+});
+
+describe("같은 소식을 언론사마다 다른 제목으로 쓴 경우 (2026-12-03 실제 제목)", () => {
+  it("같은 금액·물량 + 같은 업계 말이면 하나만 남긴다", () => {
+    const titles = [
+      "Afreximbank inks $1.45bn large-scale Urea production deal with AMUFERT",
+      "Oil-rich African nation secures $1.45 billion loan for its largest non-oil industrial investment in history, a $2.6 billion fertiliser plant",
+      "Large-Scale Angolan Fertilizer Plant Gets $1.45 Billion Loan",
+      "Pupuk Indonesia and TOYO advance plans for 1.15 million-tonne urea plant in West Papua",
+      "Pupuk Indonesia and TOYO Advance 1.15 Million Tonnes of Annual Urea Capacity in Fakfak, West Papua",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles).map((t) => t.title)).toEqual([titles[0].title, titles[3].title]);
+  });
+  it("흔한 수(2 million)나 업계 말이 다르면 합치지 않는다", () => {
+    const titles = [
+      "Nutrien plans fertilizer sales boost of 2 million metric tons",
+      "Farmers buy 2 million bags of fertilizer",
+      "Port handles 1.45 billion in salt cargo",
+      "Urea plant gets $1.45 billion loan",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles)).toHaveLength(4);
+  });
+});
+
+describe("주요 소식이 많아질 때 (2026-12-03 팀 의견)", () => {
+  it("limit 을 주면 4건을 넘어 그만큼까지 고른다 (화면은 4건 + 더 보기)", () => {
+    const many = [
+      "중국, 요소 수출 통제 연장", "인도 가성소다 반덤핑 관세 부과", "염화칼슘 공급 중단 우려", "베트남 인산 수출 금지",
+      "미국 소다회 관세 인상", "황산 공장 가동 중단", "글리세린 수입 규제 강화", "제설제 품귀 현상",
+      "암모니아 가격 급등에 비료 대란", "칼리 비료 수출 제한",
+    ].map((t) => article(t, "긴급"));
+    expect(pickBrief(many, words).items.length).toBeLessThanOrEqual(4);
+    expect(pickBrief(many, words, { limit: 10 }).items.length).toBeGreaterThan(4);
+    expect(pickBrief(many, words, { limit: 10 }).items.length).toBeLessThanOrEqual(10);
+  });
+});

@@ -13,7 +13,9 @@ import { DOMESTIC_COMMON_EXCLUDE, OVERSEAS_EXCLUDE_WORDS, PRODUCTS } from "../_l
 import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
 import {
   addExcludeWordAction,
+  addProductAction,
   addProductTermAction,
+  deleteProductAction,
   removeExcludeWordAction,
   removeProductTermAction,
   toggleProductAction,
@@ -71,10 +73,59 @@ function ResultNote({ result, sticky = false }: { result: ActionResult | null; s
 export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) {
   const { pending, result, act } = useAction();
   const [open, setOpen] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
   const byProduct = new Map(overrides.map((o) => [o.product, o]));
+  // 기본 품목 + 직원이 직접 더한 품목(설정 표에 기본 품목에 없는 이름으로 저장된 줄)
+  const known = new Set(PRODUCTS.map((p) => p.ko));
+  const rows = [
+    ...PRODUCTS.map((p) => ({ name: p.ko, custom: false, defaultOn: p.enabled, base: { extraEnTerms: p.enTerms, extraKoQueries: p.koQueries, extraKoExclude: p.koExclude ?? [] } })),
+    ...overrides
+      .filter((o) => !known.has(o.product))
+      .map((o) => ({ name: o.product, custom: true, defaultOn: true, base: { extraEnTerms: [], extraKoQueries: [], extraKoExclude: [] } })),
+  ];
+  // 품목 찾기 (2026-12-03 팀 의견): 이름·검색어에 찾는 말이 들어간 품목만
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? rows.filter((r) => {
+        const o = byProduct.get(r.name);
+        const words = [r.name, ...r.base.extraEnTerms, ...r.base.extraKoQueries, ...(o?.extraEnTerms ?? []), ...(o?.extraKoQueries ?? [])];
+        return words.some((w) => w.toLowerCase().includes(q));
+      })
+    : rows;
 
   return (
     <>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="품목 찾기 (예: 요소, urea)"
+          aria-label="품목 찾기"
+          className="w-full max-w-[280px] rounded-md border border-line bg-canvas px-3 py-1.5 text-[14px] outline-none focus:border-brand-sky focus:bg-white"
+        />
+        <button
+          type="button"
+          onClick={() => setAdding((v) => !v)}
+          aria-expanded={adding}
+          className="ml-auto cursor-pointer rounded-md bg-brand-navy px-3 py-1.5 text-[13.5px] font-bold text-white hover:opacity-90"
+        >
+          {adding ? "닫기" : "+ 품목 추가"}
+        </button>
+      </div>
+      {adding && (
+        <AddProductForm
+          pending={pending}
+          onAdd={(name, en, ko, done) =>
+            act(() => addProductAction(name, en, ko), () => {
+              done();
+              setAdding(false);
+            })
+          }
+        />
+      )}
+      {q && shown.length === 0 && <p className="py-3 text-[14px] text-muted">찾는 품목이 없습니다.</p>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] border-collapse text-[14px]">
           <thead>
@@ -87,27 +138,37 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
             </tr>
           </thead>
           <tbody>
-            {PRODUCTS.map((p) => {
-              const o = byProduct.get(p.ko);
-              const enabled = o?.enabled ?? p.enabled;
-              const isOpen = open === p.ko;
+            {shown.map((r) => {
+              const o = byProduct.get(r.name);
+              const enabled = o?.enabled ?? r.defaultOn;
+              const isOpen = open === r.name;
               return (
                 <ProductRow
-                  key={p.ko}
-                  name={p.ko}
+                  key={r.name}
+                  name={r.name}
+                  custom={r.custom}
                   enabled={enabled}
                   isOpen={isOpen}
                   pending={pending}
-                  base={{ extraEnTerms: p.enTerms, extraKoQueries: p.koQueries, extraKoExclude: p.koExclude ?? [] }}
+                  base={r.base}
                   extra={{
                     extraEnTerms: o?.extraEnTerms ?? [],
                     extraKoQueries: o?.extraKoQueries ?? [],
                     extraKoExclude: o?.extraKoExclude ?? [],
                   }}
-                  onToggle={() => act(() => toggleProductAction(p.ko, !enabled))}
-                  onOpen={() => setOpen(isOpen ? null : p.ko)}
-                  onAdd={(kind, value, done) => act(() => addProductTermAction(p.ko, kind, value), done)}
-                  onRemove={(kind, value) => act(() => removeProductTermAction(p.ko, kind, value))}
+                  onToggle={() => act(() => toggleProductAction(r.name, !enabled))}
+                  onOpen={() => setOpen(isOpen ? null : r.name)}
+                  onAdd={(kind, value, done) => act(() => addProductTermAction(r.name, kind, value), done)}
+                  onRemove={(kind, value) => act(() => removeProductTermAction(r.name, kind, value))}
+                  onDelete={
+                    r.custom
+                      ? () => {
+                          if (window.confirm(`품목 "${r.name}"를 지울까요? 이 품목으로 모은 기사는 화면에서 보이지 않게 됩니다.`)) {
+                            act(() => deleteProductAction(r.name));
+                          }
+                        }
+                      : undefined
+                  }
                 />
               );
             })}
@@ -119,8 +180,47 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
   );
 }
 
+/** 품목 직접 추가: 이름, 해외 검색어(영어 이름), 국내 검색어(없으면 이름으로 찾음) */
+function AddProductForm({ pending, onAdd }: { pending: boolean; onAdd: (name: string, en: string, ko: string, done: () => void) => void }) {
+  const [name, setName] = useState("");
+  const [en, setEn] = useState("");
+  const [ko, setKo] = useState("");
+  const input = "rounded-md border border-line bg-white px-2.5 py-1.5 text-[14px] outline-none focus:border-brand-sky";
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        onAdd(name, en, ko, () => {
+          setName("");
+          setEn("");
+          setKo("");
+        });
+      }}
+      className="mb-3 flex flex-wrap items-end gap-2 rounded-lg border border-line-soft bg-canvas px-3 py-2.5"
+    >
+      <label className="grid gap-0.5 text-[13px] font-semibold text-muted">
+        품목 이름
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 황산나트륨" className={input} required />
+      </label>
+      <label className="grid gap-0.5 text-[13px] font-semibold text-muted">
+        해외 검색어 (영어)
+        <input value={en} onChange={(e) => setEn(e.target.value)} placeholder="예: sodium sulfate" className={input} required />
+      </label>
+      <label className="grid gap-0.5 text-[13px] font-semibold text-muted">
+        국내 검색어 (선택)
+        <input value={ko} onChange={(e) => setKo(e.target.value)} placeholder="비우면 품목 이름으로 찾음" className={input} />
+      </label>
+      <button type="submit" disabled={pending} className="cursor-pointer rounded-md bg-brand-navy px-3 py-1.5 text-[13.5px] font-bold text-white disabled:opacity-60">
+        더하기
+      </button>
+    </form>
+  );
+}
+
 function ProductRow(props: {
   name: string;
+  custom?: boolean;
+  onDelete?: () => void;
   enabled: boolean;
   isOpen: boolean;
   pending: boolean;
@@ -137,7 +237,22 @@ function ProductRow(props: {
   return (
     <>
       <tr className={`border-b border-line-soft align-top ${enabled ? "" : "text-faint"}`}>
-        <td className="py-2 pr-3 font-semibold whitespace-nowrap text-ink">{name}</td>
+        <td className="py-2 pr-3 font-semibold whitespace-nowrap text-ink">
+          {name}
+          {props.custom && (
+            <>
+              <span className="ml-1.5 rounded bg-brand-sky-pale px-1 py-px text-[11.5px] font-bold text-brand-sky">직접 추가</span>
+              <button
+                type="button"
+                onClick={props.onDelete}
+                disabled={pending}
+                className="ml-1 cursor-pointer text-[12.5px] font-semibold text-muted hover:text-[#c62828]"
+              >
+                지우기
+              </button>
+            </>
+          )}
+        </td>
         <td className="py-2 pr-3 whitespace-nowrap">
           <button
             type="button"
@@ -296,7 +411,7 @@ export function ExcludeWordsEditor({ extras }: { extras: ExtraExcludeWord[] }) {
       <div className="grid gap-3 md:grid-cols-2">
         <ExcludeBox
           title="국내 기사 공통 제외어"
-          hint="국내 기사 제목에 이 말이 있으면 모든 분류·품목에서 뺀다"
+          hint=""
           base={DOMESTIC_COMMON_EXCLUDE}
           extras={extras.filter((w) => w.scope === "domestic")}
           pending={pending}
@@ -305,7 +420,7 @@ export function ExcludeWordsEditor({ extras }: { extras: ExtraExcludeWord[] }) {
         />
         <ExcludeBox
           title="해외 기사 제목 제외어"
-          hint="해외 기사 제목에 이 말(영어)이 있으면 뺀다. 대소문자는 가리지 않는다"
+          hint=""
           base={OVERSEAS_EXCLUDE_WORDS}
           extras={extras.filter((w) => w.scope === "overseas")}
           pending={pending}
@@ -330,7 +445,7 @@ function ExcludeBox(props: {
   return (
     <div className="rounded-lg border border-line-soft px-3 py-2.5">
       <p className="text-[14px] font-bold text-ink">{props.title}</p>
-      <p className="mb-1.5 text-[12.5px] text-faint">{props.hint}</p>
+      {props.hint && <p className="mb-1.5 text-[12.5px] text-faint">{props.hint}</p>}
       <div className="mb-2 flex flex-wrap gap-1">
         {props.base.map((w) => (
           <span key={`b-${w}`} className="rounded bg-canvas px-1.5 py-px text-[12.5px] text-muted" title="기본값 (코드에 들어 있음)">
@@ -365,7 +480,7 @@ export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
     <>
       <ResultNote result={result} />
       {hidden.length === 0 ? (
-        <p className="py-4 text-center text-[14px] text-muted">숨긴 기사가 없습니다. 뉴스 화면에서 기사에 마우스를 올리면 ‘숨기기’ 버튼이 보입니다.</p>
+        <p className="py-4 text-center text-[14px] text-muted">숨긴 기사가 없습니다.</p>
       ) : (
         <ul className="grid gap-1.5">
           {hidden.map((h) => (

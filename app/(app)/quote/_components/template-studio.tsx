@@ -2,14 +2,23 @@
 
 // 왼쪽 메뉴 '견적서' 화면. 견적서 기본값과 양식을 고치고, 저장할 때 어느 견적서에 적용할지 고른다.
 // - 앞으로 받는 접수에만(기본) / 모든 견적서 / 기간·진행 상태·검색어로 고른 견적서
-// 값은 이 컴퓨터의 브라우저에만 저장한다(estimate-template.tsx).
+// 값은 이 컴퓨터의 브라우저에만, 로그인한 사람별로 저장한다(estimate-template.tsx). 다른 사람의 기본값에 영향이 없다.
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
-import { pickTemplate, readTemplate, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
+import { DEFAULT_TEMPLATE, pickTemplate, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
-import { SAMPLE_ESTIMATE, TemplateFields, saveVersion, scopeLabel, useVersions, type TemplateTab } from "./estimate-template";
+import { FitPage } from "./fit-page";
+import {
+  SAMPLE_ESTIMATE,
+  TemplateFields,
+  saveVersion,
+  useTemplateOwner,
+  useVersions,
+  type TemplateTab,
+} from "./estimate-template";
 import { buttonClass, primaryButtonClass } from "./fields";
+import { Modal } from "./modal";
 
 /** 적용할 견적서를 고를 때 쓰는 접수 요약 */
 export type ReceiptBrief = {
@@ -21,10 +30,10 @@ export type ReceiptBrief = {
   stage: string;
 };
 
-const DOC_WIDTH = 780;
 const STAGE_NAMES = ["견적 대기", "발주 대기", "발주 확정"];
 
 export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief[]; loadError: string }) {
+  const owner = useTemplateOwner();
   const versions = useVersions();
   const current = pickTemplate(versions);
   /** 고치는 중인 값. null 이면 고친 것이 없다(지금 쓰는 값을 보여 준다). */
@@ -36,7 +45,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
   const [applying, setApplying] = useState(false);
 
   function apply(scope: TemplateScope) {
-    const result = saveVersion(shown, scope);
+    const result = saveVersion(owner, shown, scope);
     if (result === "ok") {
       setDraftState(null);
       setApplying(false);
@@ -50,30 +59,9 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
     } else {
       setMessage(
         result === "full"
-          ? "저장 기록이 너무 많습니다. '모든 견적서'로 한 번 저장하면 예전 기록이 정리됩니다."
+          ? "저장한 값이 너무 많이 쌓였습니다. '모든 견적서'로 한 번 저장하면 예전 값이 정리됩니다."
           : "저장하지 못했습니다. 직인 이미지를 더 작은 파일로 바꿔 보세요.",
       );
-    }
-  }
-
-  function exportFile() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(shown, null, 2)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "견적서_기본값.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMessage("파일로 내보냈습니다. 직인이 들어 있으니 다른 사람이 볼 수 있는 곳에 두지 마세요.");
-  }
-
-  async function importFile(file: File | undefined) {
-    if (!file) return;
-    try {
-      const loaded = readTemplate(await file.text());
-      setDraftState(loaded);
-      setMessage("파일을 불러왔습니다. 확인한 뒤 '저장'을 누르세요.");
-    } catch {
-      setMessage("파일을 읽지 못했습니다.");
     }
   }
 
@@ -89,21 +77,23 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
     </button>
   );
 
-  const when = (value: string) =>
-    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-
   return (
     <div className="@container">
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
         <PageHead title="견적서" />
         <div className="ml-auto flex flex-wrap gap-2">
-          <button type="button" className={buttonClass} onClick={exportFile}>
-            파일로 내보내기
+          {/* 기본값·양식을 한꺼번에 처음 값으로 바꾼다. '저장'을 눌러야 적용되고, 그 전에는 '되돌리기'로 취소한다. */}
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => {
+              if (!window.confirm("기본값과 양식을 모두 처음 값으로 바꿀까요? 직인도 지워집니다. '저장'을 누르기 전에는 '되돌리기'로 취소할 수 있습니다.")) return;
+              setDraftState(DEFAULT_TEMPLATE);
+              setMessage("모두 처음 값으로 바꿨습니다. 확인한 뒤 '저장'을 누르세요.");
+            }}
+          >
+            초기화
           </button>
-          <label className={buttonClass}>
-            파일에서 불러오기
-            <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => importFile(e.target.files?.[0])} />
-          </label>
           <button type="button" className={buttonClass} disabled={!draft} onClick={() => setDraftState(null)}>
             되돌리기
           </button>
@@ -119,86 +109,37 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       )}
 
       <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
-        {/* 왼쪽: 고치는 칸 */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[calc(100vh-170px)] @min-[900px]:min-h-[560px]">
-          <div className="px-5 pt-[18px]">
+        {/* 왼쪽: 고치는 칸. 두 상자는 넉넉한 높이(최소 900px)로 두어 상자 안에서 길게 내리지 않는다(대신 화면이 조금 내려간다). */}
+        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[max(calc(100vh-170px),900px)]">
+          {/* 탭은 고정하고 아래만 내린다. 내린 글이 탭에 바로 붙어 잘려 보이지 않게 구분선을 두고, 경계에서 글이 서서히 사라지게 한다. */}
+          <div className="border-b border-line-soft px-5 pt-[18px] pb-3">
             <div role="tablist" className="flex gap-1 rounded-xl bg-[#f1f3f7] p-1">
               {tabButton("values", "기본값")}
               {tabButton("layout", "양식")}
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-            <TemplateFields tab={tab} draft={shown} setDraft={setDraft} onMessage={setMessage} />
+          <div className="relative min-h-0 flex-1">
+            <div className="h-full overflow-y-auto px-5 pt-5 pb-6">
+              <TemplateFields tab={tab} draft={shown} setDraft={setDraft} onMessage={setMessage} />
+            </div>
+            {/* 위·아래 경계에서 글이 서서히 사라지게 덮는 흰 띠(스크롤 막대는 가리지 않는다) */}
+            <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 mr-3 h-5 bg-gradient-to-b from-white to-transparent" />
+            <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 mr-3 h-5 rounded-b-xl bg-gradient-to-t from-white to-transparent" />
           </div>
         </section>
 
         {/* 오른쪽: 고친 값을 바로 보여 주는 샘플 견적서 */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[calc(100vh-170px)] @min-[900px]:min-h-[560px]">
+        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[max(calc(100vh-170px),900px)]">
           <h2 className="mb-3 font-extrabold">미리보기 (샘플 견적서)</h2>
-          <FitDocument>
-            <EstimateDocument estimate={SAMPLE_ESTIMATE} template={shown} />
-          </FitDocument>
+          {/* 견적서 한 장을 상자에 통째로 맞춰 내리지 않고 본다. */}
+          <FitPage className="flex-1 rounded-lg border border-line bg-[#f6f8fb] p-3">
+            <EstimateDocument estimate={SAMPLE_ESTIMATE} template={shown} blank />
+          </FitPage>
         </section>
       </div>
 
-      <section className="mt-4 rounded-xl border border-line bg-white px-5 py-[18px]">
-        <h2 className="mb-2 font-extrabold">저장 기록</h2>
-        {versions.length === 0 ? (
-          <p className="text-[13px] text-faint">아직 저장한 기록이 없습니다.</p>
-        ) : (
-          <ul className="max-h-[240px] overflow-y-auto">
-            {[...versions].reverse().map((version) => (
-              <li key={version.savedAt} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-soft py-2 first:border-t-0">
-                <span className="text-[13px] font-bold tabular-nums">{version.savedAt.startsWith("1970") ? "처음" : when(version.savedAt)}</span>
-                <span className="rounded-full bg-[#eef1f7] px-2 py-0.5 text-[12px] font-semibold text-muted">{scopeLabel(version)}</span>
-                <button
-                  type="button"
-                  className={`${buttonClass} ml-auto`}
-                  onClick={() => {
-                    setDraftState(version.template);
-                    setMessage("그때 값을 불러왔습니다. 확인한 뒤 '저장'을 누르세요.");
-                  }}
-                >
-                  이 값 불러오기
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       <ApplyDialog open={applying} receipts={receipts} loadError={loadError} onClose={() => setApplying(false)} onApply={apply} />
-    </div>
-  );
-}
-
-/** 견적서를 상자 너비에 맞게 줄여 보여 준다(상자 안에서 내려 본다). */
-function FitDocument({ children }: { children: React.ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const page = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.6);
-  const [height, setHeight] = useState(900);
-  useEffect(() => {
-    const box = frame.current;
-    const doc = page.current;
-    if (!box || !doc) return;
-    const fit = () => {
-      setHeight(doc.offsetHeight);
-      // 상자 안쪽 여백(p-3)을 뺀 너비에 맞춘다.
-      setScale(Math.min(1, (box.clientWidth - 26) / DOC_WIDTH));
-    };
-    const observer = new ResizeObserver(fit);
-    observer.observe(box);
-    observer.observe(doc);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div ref={frame} className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-line bg-[#f6f8fb] p-3">
-      <div className="mx-auto overflow-hidden bg-white shadow-sm" style={{ width: DOC_WIDTH * scale, height: height * scale }}>
-        <div ref={page} className="origin-top-left p-4" style={{ width: DOC_WIDTH, transform: `scale(${scale})` }}>
-          {children}
-        </div>
-      </div>
     </div>
   );
 }
@@ -219,7 +160,6 @@ function ApplyDialog({
   onClose: () => void;
   onApply: (scope: TemplateScope) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<Kind>("from");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -227,13 +167,6 @@ function ApplyDialog({
   const [query, setQuery] = useState("");
   /** 조건에 맞지만 뺀 접수 */
   const [excluded, setExcluded] = useState<number[]>([]);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-  }, [open]);
 
   // 창을 열 때마다 처음 상태로 시작한다.
   const [wasOpen, setWasOpen] = useState(false);
@@ -286,28 +219,29 @@ function ApplyDialog({
   );
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="template-apply-title"
-      className="m-auto max-h-[calc(100vh-32px)] w-[min(640px,calc(100vw-32px))] overflow-hidden rounded-xl border border-line bg-white p-0 text-ink backdrop:bg-black/30"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="어느 견적서에 적용할까요?"
+      description="고친 기본값·양식을 저장할 범위를 고릅니다. 이 컴퓨터의 브라우저에만 저장됩니다."
+      footer={
+        <>
+          <button type="button" className={buttonClass} onClick={onClose}>
+            취소
+          </button>
+          <button type="button" className={primaryButtonClass} disabled={kind === "ids" && chosen.length === 0} onClick={submit}>
+            {kind === "ids" ? `${count(chosen.length)}건에 적용` : kind === "all" ? "모든 견적서에 적용" : "적용"}
+          </button>
+        </>
+      }
     >
-      <div className="flex max-h-[calc(100vh-32px)] flex-col">
-        <div className="px-5 pt-5">
-          <h2 id="template-apply-title" className="text-[18px] font-extrabold">
-            어느 견적서에 적용할까요?
-          </h2>
-          <div className="mt-3 grid gap-2">
-            {option("from", "앞으로 받는 접수의 견적서에만")}
-            {option("all", `모든 견적서에 (이미 접수된 ${count(receipts.length)}건 포함)`)}
-            {option("ids", "기간·조건으로 고른 견적서에만")}
-          </div>
-        </div>
+      <div className="grid gap-2">
+        {option("from", "앞으로 받는 접수의 견적서에만")}
+        {option("all", `모든 견적서에 (이미 접수된 ${count(receipts.length)}건 포함)`)}
+        {option("ids", "기간·조건으로 고른 견적서에만")}
+      </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+        <div className="mt-4">
           {kind === "from" && <p className="text-[13px] text-muted">이미 접수된 견적서는 그대로입니다.</p>}
           {kind === "all" && <p className="text-[13px] font-semibold text-red-700">이미 보낸 견적서를 다시 내려받으면 새 값으로 나옵니다.</p>}
           {kind === "ids" &&
@@ -365,16 +299,6 @@ function ApplyDialog({
               </div>
             ))}
         </div>
-
-        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-          <button type="button" className={buttonClass} onClick={onClose}>
-            취소
-          </button>
-          <button type="button" className={primaryButtonClass} disabled={kind === "ids" && chosen.length === 0} onClick={submit}>
-            {kind === "ids" ? `${count(chosen.length)}건에 적용` : kind === "all" ? "모든 견적서에 적용" : "적용"}
-          </button>
-        </div>
-      </div>
-    </dialog>
+    </Modal>
   );
 }

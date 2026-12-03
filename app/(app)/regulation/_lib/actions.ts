@@ -14,7 +14,7 @@ function toId(value: unknown): number {
   return id;
 }
 
-/** 바뀐 내역 한 줄을 확인했음으로 표시한다. */
+/** 변경 내역 한 줄을 확인했음으로 표시한다. */
 export async function markChangeReviewed(id: number): Promise<void> {
   await requireAllowedUser();
   const db = createSupabaseAdminClient();

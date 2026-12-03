@@ -1,12 +1,14 @@
 "use client";
 
-// 이력관리에서 접수를 골라 지우거나 내보낸다. 목록은 서버에서 그리므로 체크 칸은 data 속성으로 찾는다.
+// 이력관리에서 접수를 골라 지우거나, 진행 상태를 한꺼번에 기록하거나, 내보낸다. 목록은 서버에서 그리므로 체크 칸은 data 속성으로 찾는다.
 // 체크 칸은 평소에는 접혀 있고, '선택'을 누르면 목록(#receipt-list)에 data-selecting 이 붙어 펼쳐진다.
 // 표(넓은 화면)와 카드(좁은 화면)에 같은 체크 칸이 있으므로 지금 보이는 칸만 센다.
+// 버튼은 목록 위 도구 줄에 작게 둔다(smallButtonClass).
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { deleteReceiptsAction } from "../_lib/history-actions";
-import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { buttonClass, primaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
+import { clearStaged, saveStaged, stageProgress, stagedNames, useStaged } from "./progress-panel";
 
 const SELECTOR = "input[data-receipt-select]";
 
@@ -96,27 +98,85 @@ export function DeleteSelected() {
   return (
     // '선택'을 눌렀을 때만 보인다. 버튼의 inline-flex 가 hidden 을 이기지 않게 바깥 상자로 숨긴다.
     <span className="hidden group-data-[selecting=true]/list:inline-flex">
-      <button type="button" className={`${buttonClass} text-red-700 hover:text-red-700`} disabled={count === 0 || deleting} onClick={remove}>
+      <button type="button" className={`${smallButtonClass} text-red-700 hover:text-red-700`} disabled={count === 0 || deleting} onClick={remove}>
         {deleting ? "삭제 중" : `선택 삭제${count ? ` ${count}건` : ""}`}
       </button>
     </span>
   );
 }
 
-/** '선택' 버튼. 누르면 체크 칸이 펼쳐지고, '선택 취소'를 누르면 고른 것을 풀고 접는다. */
+/**
+ * 고른 접수에 '견적'·'발주'를 한꺼번에 체크해 둔다. 바로 저장하지 않고, '저장'을 눌러야 저장된다.
+ * '선택 취소'를 누르거나 페이지를 옮기면 체크해 둔 것이 풀린다. '선택'을 눌렀을 때만 보인다.
+ */
+export function BulkProgress() {
+  const { count } = usePicked();
+  const staged = useStaged();
+
+  // 페이지나 조건이 바뀌어 이 칸이 사라지면 저장하지 않은 체크를 푼다.
+  useEffect(() => clearStaged, []);
+
+  function stage(kind: "quoted" | "ordered", on: boolean) {
+    const chosen = picked();
+    if (chosen.length === 0) return;
+    stageProgress(chosen, kind, on);
+  }
+
+  async function save() {
+    const names = stagedNames();
+    if (names.length === 0) return;
+    const list = names.length > 10 ? `${names.slice(0, 10).join(", ")} 외 ${names.length - 10}건` : names.join(", ");
+    if (!window.confirm(`체크해 둔 접수 ${names.length}건의 진행 상태를 저장할까요?\n${list}\n\n팩스·이메일은 보내지 않고 진행 상태만 기록합니다.`)) return;
+    const message = await saveStaged();
+    if (message) window.alert(message);
+    for (const box of document.querySelectorAll<HTMLInputElement>(SELECTOR)) box.checked = false;
+    document.dispatchEvent(new Event("receipt-select"));
+  }
+
+  return (
+    <span className="hidden flex-wrap items-center gap-1.5 group-data-[selecting=true]/list:inline-flex">
+      {/* 견적·발주마다 체크·해제를 붙여 둔다. 고른 건수는 '선택 삭제'에 보인다. */}
+      {(
+        [
+          ["견적", "quoted"],
+          ["발주", "ordered"],
+        ] as const
+      ).map(([name, kind]) => (
+        <span key={name} role="group" aria-label={`${name} 일괄`} className="inline-flex">
+          <button type="button" className={`${smallButtonClass} rounded-r-none`} disabled={count === 0 || staged.saving} onClick={() => stage(kind, true)}>
+            {name} 체크
+          </button>
+          <button type="button" className={`${smallButtonClass} -ml-px rounded-l-none`} disabled={count === 0 || staged.saving} onClick={() => stage(kind, false)}>
+            해제
+          </button>
+        </span>
+      ))}
+      {staged.count > 0 && (
+        <button type="button" className={smallPrimaryButtonClass} disabled={staged.saving} onClick={() => void save()}>
+          {staged.saving ? "저장 중" : `저장 ${staged.count}건`}
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** '선택' 버튼. 누르면 체크 칸이 펼쳐지고, '선택 취소'를 누르면 고른 것과 저장하지 않은 체크를 풀고 접는다. */
 export function SelectToggle() {
   const [selecting, setSelecting] = useState(false);
+  const staged = useStaged();
   return (
     <button
       type="button"
       aria-pressed={selecting}
-      className={selecting ? secondaryButtonClass : buttonClass}
+      className={smallButtonClass}
+      disabled={staged.saving}
       onClick={() => {
         const list = document.getElementById("receipt-list");
         if (!list) return;
         if (selecting) {
           delete list.dataset.selecting;
           for (const box of document.querySelectorAll<HTMLInputElement>(SELECTOR)) box.checked = false;
+          clearStaged();
         } else list.dataset.selecting = "true";
         document.dispatchEvent(new Event("receipt-select"));
         setSelecting(!selecting);

@@ -3,27 +3,27 @@
 // 게시판(news-board.tsx)에 넘긴다. 화면을 열 때 외부 API는 부르지 않는다.
 //   - 국내·해외 뉴스 탭: 왼쪽 국내(네이버), 오른쪽 해외(NewsData.io) 칸을 나란히
 //   - KOTRA 소식 탭: 중국·인도·베트남·미국 해외시장뉴스와 단신속보
+//   - 스크랩 탭: 직원이 스크랩한 기사 (news_scraps). 표가 아직 없거나 못 읽어도 뉴스 화면은 그대로 열린다
 // 저장된 기사가 없는 출처는 1단계 샘플(가짜 기사)이 보이고, 칸 제목 옆에 "샘플 데이터"라고 표시된다.
 
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { loadNewsForScreen } from "./_lib/screen-data";
-import { DOMESTIC_DAYS, KOTRA_DAYS, KOTRA_ENABLED, NAVER_ENABLED } from "./_lib/keywords";
+import { listScraps } from "./_lib/scrap-store";
+import { DOMESTIC_DAYS, KOTRA_DAYS } from "./_lib/keywords";
 import { NewsBoard } from "./_components/news-board";
 
 // "지금 수집" 버튼이 세 출처를 차례로 부르고 번역까지 하므로 넉넉히 둔다 (초, Vercel 무료 요금제 최대 300)
 export const maxDuration = 300;
 
 /** 화면 위 출처 표시: 켜 둔 출처만 (네이버·KOTRA 는 이용 약관 확인 전까지 꺼 둠) */
-const SOURCES = [NAVER_ENABLED ? "네이버" : null, "NewsData.io", NAVER_ENABLED ? null : "finlight", "정부 보도자료(산업통상부·재정경제부·관세청)", "해외 정부 발표(미국 관보·USTR·EU)", KOTRA_ENABLED ? "KOTRA" : null]
-  .filter(Boolean)
-  .join(" · ");
 
 export default function NewsPage() {
   return (
     <>
-      <PageHead title="뉴스" note={`출처: ${SOURCES}`} />
+      {/* 출처는 화면 맨 아래 "출처와 이용 조건"에 있어 위쪽에는 두지 않는다 (2026-12-03) */}
+      <PageHead title="뉴스" />
       <Suspense
         fallback={
           <Panel>
@@ -39,7 +39,13 @@ export default function NewsPage() {
 
 async function Screen() {
   await requireAllowedUser();
-  const { domestic, overseas, kotra, status, productNames, productWords, hiddenCount, now } = await loadNewsForScreen();
+  const [{ domestic, overseas, kotra, status, productNames, productWords, hiddenCount, now }, scrap] = await Promise.all([
+    loadNewsForScreen(),
+    listScraps().catch((e) => {
+      console.warn("[news] 스크랩 읽기 실패:", e instanceof Error ? e.message : e);
+      return { ready: false, scraps: [] };
+    }),
+  ]);
 
   return (
     <NewsBoard
@@ -53,6 +59,8 @@ async function Screen() {
       productWords={productWords}
       hiddenCount={hiddenCount}
       now={now}
+      scraps={scrap.scraps}
+      scrapReady={scrap.ready}
     />
   );
 }

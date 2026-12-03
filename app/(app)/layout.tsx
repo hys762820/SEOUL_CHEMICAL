@@ -11,6 +11,7 @@ const MENU: MenuItem[] = [
     label: "기상알림",
     sub: [
       { href: "/weather", label: "강설 예보", icon: "snow" },
+      { href: "/weather/alerts", label: "내부 알림", icon: "clock" },
       { href: "/weather/history", label: "발송 이력", icon: "clock" },
       { href: "/weather/settings", label: "알림 설정", icon: "sliders" },
     ],
@@ -43,6 +44,8 @@ const MENU: MenuItem[] = [
       { href: "/quote/template", label: "견적서", icon: "sliders" },
       { href: "/quote/history", label: "이력관리", icon: "clock" },
       { href: "/quote/delivery", label: "배차", icon: "truck" },
+      { href: "/quote/delivery/admin", label: "관리자 모드", icon: "list" },
+      { href: "/quote/delivery/ops", label: "운영 관리", icon: "sliders" },
     ],
   },
   {

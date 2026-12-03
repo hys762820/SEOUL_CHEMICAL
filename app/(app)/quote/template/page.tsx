@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
+import { TemplateOwner } from "../_components/estimate-template";
 import { TemplateStudio, type ReceiptBrief } from "../_components/template-studio";
 import { stageOf } from "../_lib/history";
 import { loadAllReceipts } from "../_lib/history-db";
@@ -15,7 +16,7 @@ export default function TemplatePage() {
 }
 
 async function Screen() {
-  await requireAllowedUser();
+  const user = await requireAllowedUser();
   // 적용할 견적서를 고르는 데 쓰는 접수 요약. 샘플 접수는 뺀다.
   let receipts: ReceiptBrief[] = [];
   let loadError = "";
@@ -33,5 +34,10 @@ async function Screen() {
   } catch (error) {
     loadError = error instanceof Error ? error.message : "접수를 불러오지 못했습니다.";
   }
-  return <TemplateStudio receipts={receipts} loadError={loadError} />;
+  return (
+    // 견적서 기본값은 로그인한 사람별로 따로 저장한다.
+    <TemplateOwner owner={user.id}>
+      <TemplateStudio receipts={receipts} loadError={loadError} />
+    </TemplateOwner>
+  );
 }

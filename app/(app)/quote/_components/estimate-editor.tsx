@@ -9,6 +9,8 @@ import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
 import { AskSent, EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
+import { FitPage } from "./fit-page";
+import { GearIcon } from "./modal";
 
 type Unsent = { id: number; quoteNo: string }[];
 
@@ -22,6 +24,11 @@ export function EstimateWorkspace({
   edit,
   unsent,
   editNote = "고친 값은 이 견적서에만 쓰입니다.",
+  askAfterExport = true,
+  editing: controlled,
+  hideSave = false,
+  tools,
+  fitHeight = "min-[900px]:h-[calc(100vh-150px)]",
 }: {
   estimate: Estimate;
   edit: EstimateEdit;
@@ -30,12 +37,23 @@ export function EstimateWorkspace({
   editNote?: string;
   /** 어느 접수의 견적서인지. 그 접수에 적용된 양식·기본값을 쓴다. */
   target?: TemplateTarget;
+  /** 내보낸 뒤 '견적서를 보냈나요?'를 물을지. 이력관리 상세는 진행 상태 체크가 바로 위에 있어 묻지 않는다. */
+  askAfterExport?: boolean;
+  /** 수정 모드를 바깥에서 정한다(접수 상세의 '수정' 버튼). 주면 톱니바퀴를 숨긴다. */
+  editing?: boolean;
+  /** 내려받기 버튼을 위쪽에 따로 두었으면 도구 줄에서 뺀다. */
+  hideSave?: boolean;
+  /** 도구 줄에 더 놓을 것 */
+  tools?: React.ReactNode;
+  /** 넓은 화면에서 견적서 한 장을 맞출 상자 높이(위에 다른 상자가 있으면 그만큼 줄인다) */
+  fitHeight?: string;
 }) {
   const template = useTemplate(target);
   const printer = usePrintEstimate(estimate, template);
   const pdf = usePdfEstimate(estimate, template);
   /** 수정 모드. 기본은 원본 보기다. */
-  const [editing, setEditing] = useState(false);
+  const [ownEditing, setEditing] = useState(false);
+  const editing = controlled ?? ownEditing;
   /** 내보낸 뒤 발송 기록을 물을지 */
   const [asking, setAsking] = useState(false);
   const [marking, startMarking] = useTransition();
@@ -45,7 +63,7 @@ export function EstimateWorkspace({
   async function exported(run: () => unknown) {
     await run();
     setSentMessage("");
-    setAsking(unsent.length > 0);
+    setAsking(askAfterExport && unsent.length > 0);
   }
 
   function markSent() {
@@ -64,14 +82,20 @@ export function EstimateWorkspace({
     <div className="rounded-xl border border-line bg-white">
       {/* 도구 줄. 문서 위에 붙어 있어 내리지 않고 저장할 수 있다. */}
       <div className="sticky top-16 z-[5] flex flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur">
-        <SaveMenu
-          busy={pdf.busy}
-          onPdf={() => exported(pdf.savePdf)}
-          onExcel={() => exported(() => downloadEstimate(estimate, template))}
-          onPrint={() => exported(printer.print)}
-        />
-        <GearButton editing={editing} onClick={() => setEditing(!editing)} />
+        {!hideSave && (
+          <SaveMenu
+            busy={pdf.busy}
+            onPdf={() => exported(pdf.savePdf)}
+            onExcel={() => exported(() => downloadEstimate(estimate, template))}
+            onPrint={() => exported(printer.print)}
+          />
+        )}
+        {controlled === undefined && <GearButton editing={editing} onClick={() => setEditing(!editing)} />}
+        {tools}
         {editing && <p className="ml-auto text-[12px] font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
+        {controlled !== undefined && !editing && (
+          <p className="ml-auto text-[12px] font-semibold text-faint">위 &lsquo;수정&rsquo;을 누르면 견적서 칸도 고칠 수 있습니다.</p>
+        )}
         {sentMessage && (
           <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">
             {sentMessage}
@@ -88,9 +112,17 @@ export function EstimateWorkspace({
           </div>
         )}
       </div>
-      <div className="mx-auto max-w-[860px] p-6 max-[720px]:p-3">
-        <EstimateDocument estimate={estimate} template={template} edit={editing ? edit : undefined} />
-      </div>
+      {editing ? (
+        // 고칠 때는 실제 크기로 그려 칸을 누르기 쉽게 한다.
+        <div className="mx-auto max-w-[860px] p-6 max-[720px]:p-3">
+          <EstimateDocument estimate={estimate} template={template} edit={edit} />
+        </div>
+      ) : (
+        // 볼 때는 한 장을 화면 높이에 맞춰 줄여, 내리지 않고 한눈에 본다(넓은 화면).
+        <FitPage className={`rounded-b-xl bg-[#eef1f5] p-4 ${fitHeight} min-[900px]:min-h-[420px]`}>
+          <EstimateDocument estimate={estimate} template={template} />
+        </FitPage>
+      )}
       {printer.portal}
       {pdf.portal}
     </div>
@@ -105,7 +137,7 @@ export function EstimateEditor({ initial, unsent, target }: { initial: Estimate;
 }
 
 /**
- * 테두리 없는 톱니바퀴 버튼. 마우스를 올리면 '견적서 수정'(수정 중이면 '수정 끝')이 흐릿하게 뜬다.
+ * 톱니바퀴 버튼(기상알림 설정 버튼과 같은 모양). 마우스를 올리면 '견적서 수정'(수정 중이면 '수정 끝')이 흐릿하게 뜬다.
  * 수정 중에는 연한 바탕으로 켜져 있음을 보여 준다.
  */
 function GearButton({ editing, onClick }: { editing: boolean; onClick: () => void }) {
@@ -116,12 +148,15 @@ function GearButton({ editing, onClick }: { editing: boolean; onClick: () => voi
         type="button"
         aria-pressed={editing}
         aria-label={name}
-        className={`flex size-10 cursor-pointer items-center justify-center rounded-lg text-[24px] leading-none transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
-          editing ? "bg-brand-sky-pale" : "hover:bg-[#f1f3f7]"
+        // 테두리 있는 네모 칸 안의 선 톱니바퀴. 마우스를 올리면 살짝 돈다. 수정 중에는 남색 테두리와 옅은 바탕.
+        className={`grid size-10 flex-none cursor-pointer place-items-center rounded-[10px] border transition-[color,background-color,border-color,rotate] duration-150 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
+          editing
+            ? "border-brand-navy bg-brand-sky-pale text-brand-navy"
+            : "border-line bg-white text-muted hover:rotate-[30deg] hover:bg-[#eef1f5] hover:text-ink"
         }`}
         onClick={onClick}
       >
-        <span aria-hidden>⚙️</span>
+        <GearIcon />
       </button>
       <span
         role="tooltip"

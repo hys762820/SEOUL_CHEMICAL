@@ -8,7 +8,9 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PRODUCTS } from "./keywords";
 import { OVERSEAS_QUERY_MAX, overseasQueryLengthWith } from "./rules";
 import {
+  addCustomProduct,
   addExcludeWord,
+  deleteCustomProduct,
   addProductTerm,
   hideArticle,
   loadRules,
@@ -47,13 +49,52 @@ function cleanWord(value: string): string | ActionResult {
   return word;
 }
 
-function knownProduct(product: string): boolean {
-  return PRODUCTS.some((p) => p.ko === product);
+/** 기본 품목이거나 직원이 직접 더한 품목인지 */
+async function knownProduct(product: string): Promise<boolean> {
+  if (PRODUCTS.some((p) => p.ko === product)) return true;
+  const rules = await loadRules();
+  return rules.products.some((p) => p.ko === product);
+}
+
+/** 품목 이름 최대 글자 수 */
+const MAX_PRODUCT = 20;
+
+/**
+ * 품목을 직접 더한다 (2026-12-03 팀 의견). 이름, 해외 검색어(영어), 국내 검색어(없으면 이름)를 받는다.
+ * 다음 수집부터 국내·해외 뉴스에서 이 품목을 찾는다. (중국 원문 뉴스는 중국어 이름이 없어 찾지 않는다)
+ */
+export async function addProductAction(name: string, enTerm: string, koWord: string): Promise<ActionResult> {
+  const user = await requireAllowedUser();
+  const product = name.replace(/\s+/g, " ").trim();
+  if (!product) return fail("품목 이름을 넣어 주세요.");
+  if (product.length > MAX_PRODUCT) return fail(`품목 이름은 ${MAX_PRODUCT}자 이하로 넣어 주세요.`);
+  if (await knownProduct(product)) return fail("이미 있는 품목입니다.");
+  const en = enTerm.replace(/\s+/g, " ").trim().toLowerCase();
+  if (en.length < MIN_EXCLUDE || !/^[a-z0-9][a-z0-9 \-]*$/.test(en)) {
+    return fail("해외 검색어(영어 이름)를 영어 소문자·숫자·빈칸·하이픈(-)으로 2글자 이상 넣어 주세요. 예: sodium sulfate");
+  }
+  const ko = koWord.replace(/\s+/g, " ").trim() || product;
+  if (ko.length < MIN_EXCLUDE) return fail(`국내 검색어는 ${MIN_EXCLUDE}글자 이상으로 넣어 주세요.`);
+  return run(async () => {
+    await addCustomProduct(product, en, ko, user.email);
+    return `품목 "${product}"를 더했습니다. 다음 수집부터 국내·해외 뉴스에서 찾습니다.`;
+  });
+}
+
+/** 직접 더한 품목을 지운다. 기본 품목은 지울 수 없다(대신 꺼 둔다). */
+export async function deleteProductAction(name: string): Promise<ActionResult> {
+  await requireAllowedUser();
+  if (PRODUCTS.some((p) => p.ko === name)) return fail("기본 품목은 지울 수 없습니다. 대신 꺼 두세요.");
+  if (!(await knownProduct(name))) return fail("없는 품목입니다.");
+  return run(async () => {
+    await deleteCustomProduct(name);
+    return `품목 "${name}"를 지웠습니다.`;
+  });
 }
 
 export async function toggleProductAction(product: string, enabled: boolean): Promise<ActionResult> {
   const user = await requireAllowedUser();
-  if (!knownProduct(product)) return fail("없는 품목입니다.");
+  if (!(await knownProduct(product))) return fail("없는 품목입니다.");
   return run(async () => {
     await setProductEnabled(product, enabled, user.email);
     return `${product}: ${enabled ? "사용" : "꺼 둠"}으로 바꿨습니다. 다음 수집부터 적용됩니다.`;
@@ -62,7 +103,7 @@ export async function toggleProductAction(product: string, enabled: boolean): Pr
 
 export async function addProductTermAction(product: string, kind: ProductTermKind, value: string): Promise<ActionResult> {
   const user = await requireAllowedUser();
-  if (!knownProduct(product)) return fail("없는 품목입니다.");
+  if (!(await knownProduct(product))) return fail("없는 품목입니다.");
   if (!TERM_KINDS.includes(kind)) return fail("잘못된 요청입니다.");
   const cleaned = cleanWord(value);
   if (typeof cleaned !== "string") return cleaned;
@@ -89,7 +130,7 @@ export async function addProductTermAction(product: string, kind: ProductTermKin
 
 export async function removeProductTermAction(product: string, kind: ProductTermKind, value: string): Promise<ActionResult> {
   const user = await requireAllowedUser();
-  if (!knownProduct(product)) return fail("없는 품목입니다.");
+  if (!(await knownProduct(product))) return fail("없는 품목입니다.");
   if (!TERM_KINDS.includes(kind)) return fail("잘못된 요청입니다.");
   return run(async () => {
     await removeProductTerm(product, kind, value, user.email);

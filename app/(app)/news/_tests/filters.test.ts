@@ -143,3 +143,63 @@ describe("해외 무역 이슈: 해상 물류는 세계 운임·주요 항로나
     expect(keepTradeArticle(undefined, "AMUFERT Signs Financing")).toBe(true);
   });
 });
+
+describe("해외 의견 글 빼기", () => {
+  it('"Opinion:" 같은 의견 글은 뉴스가 아닌 것으로 본다', async () => {
+    const { isNotNews } = await import("../_lib/collect");
+    expect(isNotNews("Opinion: Permitting reform can help fertilizer producers deliver for American farmers", "Agri Pulse")).toBe(true);
+    expect(isNotNews("Editorial — Fertilizer prices and farmers", "Some Paper")).toBe(true);
+    expect(isNotNews("Price Risk For Fertilizer Shifting To Farmers?", "No-till Farmer")).toBe(false);
+    expect(isNotNews("Nutrien plans fertilizer sales boost of 2 million metric tons", "Transport Topics")).toBe(false);
+  });
+});
+
+describe("언론사 이름 다듬기", () => {
+  it("주소 모양 언론사 이름에서 https://·www.·끝의 / 를 뗀다", async () => {
+    const { cleanPress } = await import("../_lib/text");
+    expect(cleanPress("Https://www.wmbfnews.com")).toBe("wmbfnews.com");
+    expect(cleanPress("http://example.com/")).toBe("example.com");
+    expect(cleanPress("Bloomberg")).toBe("Bloomberg");
+  });
+});
+
+describe("오류 문구", () => {
+  it("Claude 충전 금액 부족을 알기 쉬운 말로 바꾼다", async () => {
+    const { friendlyError } = await import("../_lib/messages");
+    expect(friendlyError('제목 번역 전부 실패: 400 {"message":"Your credit balance is too low to access the Anthropic API."}')).toContain("충전");
+  });
+});
+
+describe("해외 논문·수상 홍보 글 빼기", () => {
+  it("임상시험 논문과 수상 홍보 글은 뉴스가 아닌 것으로 본다", async () => {
+    const { isNotNews } = await import("../_lib/collect");
+    expect(isNotNews("Cilastatin versus sodium thiosulfate for prevention of cisplatin-induced acute kidney injury: a randomized non-inferiority trial protocol", "BMC")).toBe(true);
+    expect(isNotNews("Tata Chemicals Shines at SATEA 2026, Wins Three Awards for Excellence", "Smestreet In")).toBe(true);
+    expect(isNotNews("Magadi town feels the heat four months after Tata Chemicals closure", "Kbc Digital")).toBe(false);
+    expect(isNotNews("Urea sales likely to rise 57pc MoM", "Business Recorder")).toBe(false);
+  });
+});
+
+describe("2026-12-03 잘못 들어온 기사 규칙", () => {
+  it("국내 무역 이슈: 농축산물 관세·인물 기사는 빼고, 운임 기사는 남긴다", async () => {
+    const { matchesDomesticCategory } = await import("../_lib/collect");
+    const { DOMESTIC_CATEGORIES } = await import("../_lib/keywords");
+    const cat = (key: string) => DOMESTIC_CATEGORIES.find((c) => c.key === key)!;
+    expect(matchesDomesticCategory("관세 깎아주고 끝?…정부, 농축산물 수입부터 판매까지 들여다본다", cat("import-regulation"))).toBe(false);
+    expect(matchesDomesticCategory("정부, 내년 수입 원자재 관세 부담 낮춘다…88개 품목에 9,278억원 혜택", cat("import-regulation"))).toBe(true);
+    expect(matchesDomesticCategory("[CEO와칭] 최원혁 HMM 대표, 연임으로 29조 투자 이어간다…해운 체질 개선 승부수", cat("logistics"))).toBe(false);
+    expect(matchesDomesticCategory("컨테이너 운임 미주 항로 약세 지속…유럽·지중해는 반등", cat("logistics"))).toBe(true);
+  });
+  it("정부 발표: 유통물류 협력·유공자 포상은 빼고 할당관세는 남긴다", async () => {
+    const { isGovTradeTitle } = await import("../_lib/collect");
+    expect(isGovTradeTitle("한-몽골 유통물류 정책협력 첫발, K-유통·소비재 몽골 진출 길 넓힌다")).toBe(false);
+    expect(isGovTradeTitle("무역구제 및 국내 산업피해 대응에 앞장선 유공자 포상")).toBe(false);
+    expect(isGovTradeTitle("산업 경쟁력 강화 및 민생 안정을 위해 내년도 할당관세 추진")).toBe(true);
+  });
+  it("해외: 선거·팟캐스트·이사 후보 기사는 뺀다", async () => {
+    const { isExcludedOverseas } = await import("../_lib/collect");
+    expect(isExcludedOverseas("UP Election 2027 Ground Report: Moradabad Voters Seek Jobs, Fair Crop Prices", "Suspense Crime")).toBe(true);
+    expect(isExcludedOverseas("The AgriNews AgriMinute podcast: Fertilizer drives record-high production costs", "Agrinews")).toBe(true);
+    expect(isExcludedOverseas("Urea sales likely to rise 57pc MoM", "Business Recorder")).toBe(false);
+  });
+});

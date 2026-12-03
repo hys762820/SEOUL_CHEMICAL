@@ -19,6 +19,8 @@ export function releaseOrderHtml(opts: {
   departOf: Record<string, number>;
   vehicles: RoutedVehicle[];
   stopById: Record<string, Stop>;
+  /** 기사 관리에 적어 둔 차량번호 */
+  vehicleNoOf?: (truckId?: string) => string | undefined;
 }): string {
   const pages = opts.vehicles.map((v) => {
     const unload = v.stops.map((s) => opts.stopById[s.stopId]?.unloadMin ?? 30);
@@ -51,9 +53,9 @@ export function releaseOrderHtml(opts: {
       </tr><tr>
         <th>출발</th><td>${esc(DEPOT.name)} ${fromMinutes(departMin)}${v.tripNo ? ` (${v.tripNo}노선)` : ""}</td>
         <th>복귀 예정</th><td>${fromMinutes(t.back)}</td>
-        <th>총 거리</th><td>${(t.totalDistanceM / 1000).toFixed(1)}km ${v.source === "tmap" ? "(화물차 경로)" : v.source === "kakao" ? "(교통 반영)" : "(추정)"}</td>
+        <th>총 거리</th><td>${(t.totalDistanceM / 1000).toFixed(1)}km ${v.source === "tmap" ? "(화물차 경로)" : "(추정)"}</td>
       </tr><tr>
-        <th>기사</th><td>${esc(v.driverName ?? "")}</td><th>차량번호</th><td></td><th>확인</th><td></td>
+        <th>기사</th><td>${esc(v.driverName ?? "")}</td><th>차량번호</th><td>${esc(opts.vehicleNoOf?.(v.truckId) ?? "")}</td><th>확인</th><td></td>
       </tr></table>
       <table class="list">
         <thead><tr><th>순번</th><th>납품처 · 주소</th><th>품목</th><th>수량</th><th>하차</th><th>도착 예정</th><th>비고</th></tr></thead>

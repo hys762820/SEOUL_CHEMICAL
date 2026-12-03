@@ -106,7 +106,7 @@ export function Composer() {
     <div className="card composer">
       <div className="card-h">
         <div>
-          <h2>알림 미리보기 &amp; 발송</h2>
+          <h2 className="sec-title">알림 미리보기 &amp; 발송</h2>
           <div className="sub" id="compSub">
             {m ? `${KIND_NAME[kd]} · ${r.n} · ${STAGE_NAMES[W.stage]}` : `${r.n} · 보낼 안내 없음`}
           </div>

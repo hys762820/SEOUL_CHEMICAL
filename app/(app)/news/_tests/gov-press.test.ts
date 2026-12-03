@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { sampleGovPress } from "../_adapters/gov-press";
 import { govDateToIso, parseGovRss } from "../_adapters/gov-press/types";
-import { fetchGovPress, isGovTradeTitle } from "../_lib/collect";
+import { fetchGovPress, isDroppedForeignGov, isGovTradeTitle } from "../_lib/collect";
 import { GOV_CATEGORY } from "../_lib/keywords";
 
 describe("부처 RSS 읽기", () => {
@@ -47,7 +47,6 @@ describe("무역 관련 보도자료만 남기기 (2026-12-02 실제 제목)", (
     "관세청, 요소 수입 통관 지원 강화", // 관세청 보도자료라도 품목·무역 말이 있으면 남긴다
     "산업부, 美 301조 과잉생산 관세 대응 민관합동 TF 회의 개최",
     "한-인도 포괄적경제동반자협정(CEPA) 제14차 개선협상 개최",
-    "선도기술 보유 외투기업과 국내 산학연 손잡고 첨단산업 공급망 키운다",
     "한-몽골 ‘수출입 안전관리 우수업체 상호인정약정(AEO MRA)’ 발효",
   ];
   const drop = [
@@ -58,6 +57,7 @@ describe("무역 관련 보도자료만 남기기 (2026-12-02 실제 제목)", (
     "겨울철 온열피복, 안전 수칙 확인하고 따뜻하게 입으세요!",
     "개인투자용 국채 12월 발행 미실시",
     "수출 1조 달러 시대, 중소·중견기업과 함께 열었다",
+    "선도기술 보유 외투기업과 국내 산학연 손잡고 첨단산업 공급망 키운다",
     // 부처 이름 "관세청"·"관세행정"의 "관세"는 무역 말로 치지 않는다
     "관세청, 디지털 소통 분야 6관왕 달성… 국민 눈높이 콘텐츠로 소통 역량 입증",
     "K-관세행정시스템, 중남미 수출 교두보 확보... 과테말라 전자통관시스템(유니패스) 개통",
@@ -123,5 +123,17 @@ describe("해외 정부 발표 (미국 관보·USTR·EU, 샘플)", () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0].publishedAt).toBe("2026-11-30T17:00:00.000Z");
+  });
+});
+
+describe("해외 정부 발표에서 기관별로 빼는 제목 (2026-12-03 USTR 실제 제목)", () => {
+  it("USTR 의 브라질 301조·환영 글·회의 결과는 빼고, 과잉생산 301조는 남긴다", () => {
+    const usTR = "미국 무역대표부(USTR)";
+    expect(isDroppedForeignGov("USTR Invites Public Comment on Proposed Modifications of the Section 301 Action Regarding Brazil’s Unreasonable Acts", usTR)).toBe(true);
+    expect(isDroppedForeignGov("American Farmers, Manufacturers, and Producers Praise the Trump Administration’s Proposed Tariff Action", usTR)).toBe(true);
+    expect(isDroppedForeignGov("Readout of First Meeting of the Agricultural Working Group Under the Framework of the U.S.-China Board of Trade", usTR)).toBe(true);
+    expect(isDroppedForeignGov("USTR Makes Determinations and Proposes Actions in 14 Section 301 Investigations Relating to Structural Excess Capacity", usTR)).toBe(false);
+    // EU 는 환영 글이라도 탄소국경세 같은 발표는 남긴다
+    expect(isDroppedForeignGov("Commission welcomes political agreement on the strengthening of the Carbon Border Adjustment Mechanism", "EU 집행위원회")).toBe(false);
   });
 });

@@ -7,7 +7,9 @@ import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 // 로그인 없이 열리는 경로
 // /quote/delivery/juso-popup: 도로명주소 사이트가 고른 주소를 보내오는 경로(POST)라 로그인 쿠키가 붙지 않는다.
 // 승인키를 내보내는 GET은 그 경로의 route.ts가 로그인을 직접 확인한다. 이 줄을 지우면 배차의 주소 검색이 동작하지 않는다.
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/quote/delivery/juso-popup"];
+// /quote/delivery/d: 배송 기사가 카톡 링크로 여는 화면. 기사는 구글 로그인을 할 수 없어서 로그인 대신
+// 링크의 토큰과 휴대폰 뒷자리를 그 화면과 서버 작업이 직접 확인한다. 이 줄을 지우면 기사 링크가 로그인 화면으로 넘어간다.
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/quote/delivery/juso-popup", "/quote/delivery/d"];
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

@@ -82,7 +82,7 @@ export function batches(rows: JobRow[], order: Record<string, number>, retried: 
       b.n = b.items.reduce((a, x) => a + x.targetCount, 0);
       b.ok = b.items.reduce((a, x) => a + x.ok, 0);
       b.fail = b.items.reduce((a, x) => a + x.fail, 0);
-      b.toResend = b.items.filter((x) => x.status === "sent" && x.fail && !retried.has(x.id));
+      b.toResend = b.items.filter((x) => (x.status === "sent" || x.status === "failed") && x.fail && !retried.has(x.id));
       return b;
     })
     .sort((a, b) => b.at.localeCompare(a.at));

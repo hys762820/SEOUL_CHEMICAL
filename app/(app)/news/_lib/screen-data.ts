@@ -36,6 +36,7 @@ import {
   type Outcome,
 } from "./collect";
 import { judgeImportance, titleHas } from "./importance";
+import { cleanPress } from "./text";
 import { DOMESTIC_CATEGORIES, DOMESTIC_DAYS, GOV_CATEGORY, KO_TOPIC, KOTRA_DAYS, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
@@ -134,7 +135,11 @@ function prepare(articles: NewsArticle[], rules: NewsRules, hidden: Set<string>)
   return articles
     .filter((a) => !hidden.has(a.url) && !hasExcludedWord(a, rules))
     // 해외 기사는 한국어 번역 제목도 함께 본다 (중국 원문 기사는 한국어 제목이 있어야 "요소 수출 금지" 같은 말이 잡힌다)
-    .map((a) => ({ ...a, importance: judgeImportance(a.titleKo ? `${a.title} ${a.titleKo}` : a.title, rules.productWords) }));
+    .map((a) => ({
+      ...a,
+      press: cleanPress(a.press),
+      importance: judgeImportance(a.titleKo ? `${a.title} ${a.titleKo}` : a.title, rules.productWords),
+    }));
 }
 
 /** 저장된 네이버 기사를 무역 이슈 분류별, 사용 중인 품목별로 나눈다. 저장된 순서를 바꾸지 않는다. */
@@ -292,6 +297,11 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
     const last = mine[0];
     if (!last) return { source, label, state: modes[source] === "sample" ? "sample" : "never" };
     if (last.note?.startsWith("API 키 없음")) return { source, label, state: "sample", at: last.started_at };
+    // 기사는 받았지만 제목 번역이 실패했으면 "일부 실패"로 알린다 (예: Claude API 충전 금액 부족). 초록 점으로 보이면 직원이 모른다
+    const translateFail = last.note?.match(/번역 실패: (.*)$/);
+    if (last.success && translateFail) {
+      return { source, label, state: "partial", at: last.started_at, message: friendlyError(translateFail[1]), lastSuccessAt: last.started_at };
+    }
     if (last.success) return { source, label, state: "ok", at: last.started_at };
     const lastSuccess = mine.find((r) => r.success);
     // 실패했지만 기사를 일부라도 받았으면 "일부 실패" (이미 저장된 기사뿐이라 새로 저장이 0건이어도 받기는 된 것이다)

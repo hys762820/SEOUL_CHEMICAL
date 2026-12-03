@@ -5,11 +5,18 @@
 // 적용하면 ?from=YYYY-MM-DD&to=YYYY-MM-DD 주소로 간다(다른 거르기·품목은 그대로, 1쪽으로). Esc 또는 바깥을 누르면 닫힌다.
 // 날짜가 걸리면 버튼이 눌린 상태가 되고 글자가 "11/01~11/30"으로 바뀐다. 버튼 옆 작은 ✕를 누르면 전체 기간(?period=all).
 // 기간 칩은 없다(기간은 이 버튼 줄에만 보인다).
+// 날짜 칸은 min 2000-01-01 · max 2099-12-31(연도 4자리를 치면 바로 월로 넘어간다). 범위 밖이면 [적용]을 막고 한 줄 안내(남색 글씨, 빨간색 없음).
+// 브라우저 기본 검사 말풍선 대신 이 안내를 쓰려고 form 에 noValidate.
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { rangeButtonText, viewHref } from "./view";
 import type { ViewState } from "./view";
+
+/** 날짜 칸 범위(연도 4자리) */
+export const DATE_MIN = "2000-01-01";
+export const DATE_MAX = "2099-12-31";
+const outOfRange = (d: string) => d !== "" && (d < DATE_MIN || d > DATE_MAX);
 
 export function PeriodRange({ view }: { view: ViewState }) {
   const router = useRouter();
@@ -20,7 +27,8 @@ export function PeriodRange({ view }: { view: ViewState }) {
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const reversed = from !== "" && to !== "" && from > to;
+  const badRange = outOfRange(from) || outOfRange(to);
+  const reversed = !badRange && from !== "" && to !== "" && from > to;
 
   useEffect(() => {
     if (!open) return;
@@ -43,7 +51,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
 
   function apply(e: React.FormEvent) {
     e.preventDefault();
-    if (reversed) return;
+    if (badRange || reversed) return;
     setOpen(false);
     router.push(viewHref(view, { period: "range", from: from || null, to: to || null }));
   }
@@ -86,6 +94,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
           role="dialog"
           aria-label="기간 설정"
           onSubmit={apply}
+          noValidate
           className="absolute top-9 right-0 z-30 w-[260px] rounded-lg border border-line bg-white p-3 text-[12.5px] text-ink shadow-md"
         >
           <label className="mb-2 flex items-center justify-between gap-2">
@@ -93,6 +102,9 @@ export function PeriodRange({ view }: { view: ViewState }) {
             <input
               type="date"
               value={from}
+              min={DATE_MIN}
+              max={DATE_MAX}
+              aria-invalid={outOfRange(from) || undefined}
               onChange={(e) => setFrom(e.target.value)}
               className="w-[150px] rounded-md border border-line px-2 py-1"
             />
@@ -102,11 +114,19 @@ export function PeriodRange({ view }: { view: ViewState }) {
             <input
               type="date"
               value={to}
+              min={DATE_MIN}
+              max={DATE_MAX}
+              aria-invalid={outOfRange(to) || undefined}
               onChange={(e) => setTo(e.target.value)}
               className="w-[150px] rounded-md border border-line px-2 py-1"
             />
           </label>
           <p className="mb-2 text-[11.5px] text-ink">종료일을 비우면 오늘까지, 시작일을 비우면 처음부터</p>
+          {badRange && (
+            <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
+              2000년부터 2099년 사이 날짜를 넣어 주세요.
+            </p>
+          )}
           {reversed && (
             <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
               시작일이 종료일보다 늦습니다. 날짜를 고쳐 주세요.
@@ -115,7 +135,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
           <div className="flex justify-end">
             <button
               type="submit"
-              disabled={reversed}
+              disabled={badRange || reversed}
               className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
               적용

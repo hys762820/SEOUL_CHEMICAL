@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { EstimateEditor } from "../_components/estimate-editor";
+import { TemplateOwner } from "../_components/estimate-template";
 import { buttonClass, secondaryButtonClass } from "../_components/fields";
 import { SavedProgress } from "../_components/progress-panel";
 import { buildEstimate } from "../_lib/estimate";
@@ -20,7 +21,7 @@ export default function EstimatePage(props: { searchParams: Search }) {
 }
 
 async function Screen({ searchParams }: { searchParams: Search }) {
-  await requireAllowedUser();
+  const user = await requireAllowedUser();
 
   const params = await searchParams;
   const ids = readIds([params.ids].flat().join(","));
@@ -103,13 +104,15 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         )}
       </div>
       {/* 고른 접수가 바뀌면 처음부터 다시 만든다. */}
-      <EstimateEditor
-        key={key}
-        initial={buildEstimate(receipts, today)}
-        unsent={receipts.filter((r) => !r.is_quoted).map((r) => ({ id: r.id, quoteNo: r.quote_no }))}
-        // 여러 접수를 묶으면 가장 먼저 만든 접수의 양식을 쓴다.
-        target={[...receipts].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((r) => ({ id: r.id, createdAt: r.created_at }))[0]}
-      />
+      <TemplateOwner owner={user.id}>
+        <EstimateEditor
+          key={key}
+          initial={buildEstimate(receipts, today)}
+          unsent={receipts.filter((r) => !r.is_quoted).map((r) => ({ id: r.id, quoteNo: r.quote_no }))}
+          // 여러 접수를 묶으면 가장 먼저 만든 접수의 양식을 쓴다.
+          target={[...receipts].sort((a, b) => a.created_at.localeCompare(b.created_at)).map((r) => ({ id: r.id, createdAt: r.created_at }))[0]}
+        />
+      </TemplateOwner>
     </>
   );
 }

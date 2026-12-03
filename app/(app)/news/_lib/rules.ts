@@ -53,6 +53,23 @@ export function buildRules(overrides: ProductOverride[] = [], extraWords: ExtraE
       koExclude: unique([...(p.koExclude ?? []), ...o.extraKoExclude]),
     };
   });
+  // 직원이 화면에서 직접 더한 품목: 설정 표에 기본 품목에 없는 이름으로 저장된 줄 (2026-12-03 팀 의견)
+  // 해외 검색어(영어)·국내 검색어는 그 줄에 더한 말을 쓴다. 국내 검색어가 없으면 품목 이름으로 찾는다.
+  const known = new Set(PRODUCTS.map((p) => p.ko));
+  for (const o of overrides) {
+    if (known.has(o.product)) continue;
+    const koWords = o.extraKoQueries.length > 0 ? o.extraKoQueries : [o.product];
+    products.push({
+      ko: o.product,
+      en: o.extraEnTerms[0] ?? o.product,
+      enabled: o.enabled ?? true,
+      enTerms: o.extraEnTerms,
+      koQueries: koWords,
+      koTitleWords: koWords,
+      koExclude: o.extraKoExclude,
+      custom: true,
+    });
+  }
   const activeProducts = products.filter((p) => p.enabled);
 
   return {
