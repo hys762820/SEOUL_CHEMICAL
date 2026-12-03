@@ -1,10 +1,10 @@
 "use client";
 
 // 이 파일은 뉴스 화면의 본문(게시판) 역할을 한다.
-// 위쪽 탭 세 개로 나눠 보여 준다.
-//   - 품목 뉴스: 품목 버튼으로 고른 품목의 국내(네이버)·해외(NewsData) 뉴스를 나란히
-//   - 국내 무역 이슈: 네이버 기사 4분류 (수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관)
+// 위쪽 탭으로 나눠 보여 준다. 순서: 해외 무역 이슈(첫 화면) → 국내 무역 이슈 → 품목 뉴스 → KOTRA 소식 → 중국 원문 뉴스 → 스크랩
 //   - 해외 무역 이슈: KOTRA 통상·규제·경제·무역 소식(KOTRA 를 켰을 때) | 해외 뉴스 주제(수출 통제·반덤핑·공급 차질·해상 물류·시장 등)
+//   - 국내 무역 이슈: 정부 발표 + 국내 기사 4분류 (수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관)
+//   - 품목 뉴스: 품목 버튼으로 고른 품목의 국내·해외 뉴스를 나란히 (국내 기사가 적어 2026-12-03 첫 화면에서 3번째로 옮김)
 //   - 국내 뉴스는 네이버(NAVER_ENABLED) 또는 NewsData 한국어 기사. KOTRA 소식 탭은 KOTRA_ENABLED 일 때만 보인다.
 //   - KOTRA 소식: 중국·인도·베트남·미국 해외시장뉴스와 단신속보 (회사 품목·화학 관련 기사를 위로)
 //   - 중국 원문 뉴스: 중국 언론의 중국어 원문 기사 (품목 중국어 이름이 제목에 있는 것), 한국어 번역 제목을 위에 크게
@@ -220,7 +220,8 @@ export function NewsBoard({
     if (overseas.ok) registerSimilarGroups(overseas.data.articles);
     if (kotra.ok) registerSimilarGroups(kotra.data.articles);
   }, [domestic, overseas, kotra]);
-  const [tab, setTab] = useState<Tab>("products");
+  // 첫 화면은 해외 무역 이슈 (2026-12-03: 기사가 가장 많고 수입 업무에 직접 영향. 품목 뉴스는 국내 기사가 적어 비어 보여 3번째로)
+  const [tab, setTab] = useState<Tab>("trade");
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState<PeriodKey>("30");
   const days = PERIODS.find((p) => p.key === period)?.days ?? null;
@@ -259,14 +260,14 @@ export function NewsBoard({
       <div className="mb-4 flex flex-wrap items-center gap-3">
         {/* 탭은 첫 줄 전체, 검색·기간·지금 수집은 둘째 줄 (2026-12-03: 한 줄에 몰려 꺾이지 않게) */}
         <div role="tablist" aria-label="뉴스 종류" className="flex w-full flex-wrap gap-1.5">
-          <TabButton active={tab === "products"} onClick={() => setTab("products")}>
-            품목 뉴스
+          <TabButton active={tab === "trade"} onClick={() => setTab("trade")}>
+            해외 무역 이슈 <span className="ml-1 opacity-70">{tradeCount}</span>
           </TabButton>
           <TabButton active={tab === "issues"} onClick={() => setTab("issues")}>
             국내 무역 이슈 <span className="ml-1 opacity-70">{issueCount}</span>
           </TabButton>
-          <TabButton active={tab === "trade"} onClick={() => setTab("trade")}>
-            해외 무역 이슈 <span className="ml-1 opacity-70">{tradeCount}</span>
+          <TabButton active={tab === "products"} onClick={() => setTab("products")}>
+            품목 뉴스
           </TabButton>
           {/* KOTRA 는 꺼 둘 수 있다 (_lib/keywords.ts 의 KOTRA_ENABLED, 이용허락범위 확인 전까지 꺼 둠) */}
           {KOTRA_ENABLED && (
