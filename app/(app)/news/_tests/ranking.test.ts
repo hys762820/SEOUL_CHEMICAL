@@ -224,6 +224,14 @@ describe("같은 소식을 언론사마다 다른 제목으로 쓴 경우 (2026-
     ].map((title) => ({ title }));
     expect(dedupeSimilar(titles)).toHaveLength(4);
   });
+  it("중국어 기사도 같은 금액(亿)·업계 말이면 하나만 남긴다", () => {
+    const titles = [
+      "湖北宜化(000422.SZ)拟约14.45亿元投建综合利用200万吨/年磷石膏制硫酸项目",
+      "14.45亿元大手笔！湖北宜化拟投建磷石膏制酸项目，投产后可年产80万吨硫酸并副产75万吨水泥熟料",
+      "某公司拟投资14.45亿元建设物流园",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles).map((t) => t.title)).toEqual([titles[0].title, titles[2].title]);
+  });
 });
 
 describe("주요 소식이 많아질 때 (2026-12-03 팀 의견)", () => {

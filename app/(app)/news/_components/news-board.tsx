@@ -249,6 +249,10 @@ export function NewsBoard({
     (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && match(a))).length : 0) +
     (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isTradeTopic(a) && match(a))).length : 0);
   const chinaCount = overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isChinese(a) && match(a))).length : 0;
+  // 품목 뉴스: 탭 안의 "전체" 버튼 숫자와 같은 수 (국내 품목 기사 + 해외 품목 기사)
+  const productCount =
+    (domestic.ok ? uniqueByUrl(domestic.data.products.flatMap((g) => g.articles).filter(match)).length : 0) +
+    (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => a.product && !isChinese(a) && match(a))).length : 0);
 
   return (
     <NowContext value={now}>
@@ -267,7 +271,7 @@ export function NewsBoard({
             국내 무역 이슈 <span className="ml-1 opacity-70">{issueCount}</span>
           </TabButton>
           <TabButton active={tab === "products"} onClick={() => setTab("products")}>
-            품목 뉴스
+            품목 뉴스 <span className="ml-1 opacity-70">{productCount}</span>
           </TabButton>
           {/* KOTRA 는 꺼 둘 수 있다 (_lib/keywords.ts 의 KOTRA_ENABLED, 이용허락범위 확인 전까지 꺼 둠) */}
           {KOTRA_ENABLED && (
@@ -557,9 +561,15 @@ function ProductsView({
           {!domestic.ok ? (
             <ErrorNote message={domestic.error} />
           ) : domesticShown.length === 0 ? (
-            <EmptyNote />
+            <>
+              <EmptyNote />
+              <DomesticFewNote />
+            </>
           ) : (
-            <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
+            <>
+              <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
+              {domesticShown.length < DOMESTIC_FEW && <DomesticFewNote />}
+            </>
           )}
         </NewsCard>
 
@@ -1057,7 +1067,10 @@ function NewsCard(props: {
   chips?: React.ReactNode;
   footer: React.ReactNode;
   wide?: boolean;
-  /** 나란히 놓인 두 칸(국내·해외 등)의 높이를 같게: 기사 수와 상관없이 같은 높이, 넘치면 칸 안에서 스크롤 */
+  /**
+   * 나란히 놓인 두 칸(국내·해외 등). 기사가 많으면 두 칸 모두 640px 에서 멈추고 칸 안에서 스크롤해 높이가 같아진다.
+   * 2026-12-03 직원 입장 점검: 예전엔 기사 수와 상관없이 640px 로 고정해, 기사 1건인 칸이 큰 빈 상자로 보였다. 이제 짧은 칸은 기사만큼만 높다.
+   */
   even?: boolean;
   children: React.ReactNode;
 }) {
@@ -1076,7 +1089,7 @@ function NewsCard(props: {
       </div>
       {props.chips && <div className="px-4 pt-3">{props.chips}</div>}
       <ul
-        className={`grid flex-1 content-start gap-x-6 px-3 py-1 sm:px-4 ${props.even ? "lg:h-[640px] lg:flex-none" : "lg:max-h-[640px]"} lg:overflow-y-auto ${props.wide ? "md:grid-cols-2" : ""}`}
+        className={`grid flex-1 content-start gap-x-6 px-3 py-1 sm:px-4 lg:max-h-[640px] lg:overflow-y-auto ${props.wide ? "md:grid-cols-2" : ""}`}
       >
         {props.children}
       </ul>
@@ -1268,7 +1281,7 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
   return (
     <div>
       <p className="mb-2 text-[13.5px] text-muted">
-        기사 옆 ‘☆ 스크랩’을 누르면 여기에 모입니다. 모든 직원이 함께 보고, 뺄 때까지 남습니다 (90일이 지나도 지워지지 않음).
+        기사 줄의 ‘☆ 스크랩’을 누르면 여기에 모입니다 (컴퓨터에서는 기사에 마우스를 올리면 보임). 모든 직원이 함께 보고, 뺄 때까지 남습니다 (90일이 지나도 지워지지 않음).
       </p>
       <ChipRow
         chips={SCRAP_SECTIONS.map((s): [string, number] => [s, searched.filter((x) => x.section === s).length])}
@@ -1278,7 +1291,7 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
       />
       {shown.length === 0 ? (
         <ul>
-          <EmptyNote message={text ? undefined : "아직 스크랩한 기사가 없습니다. 기사에 마우스를 올리면 ‘☆ 스크랩’ 버튼이 보입니다."} />
+          <EmptyNote message={text ? undefined : "아직 스크랩한 기사가 없습니다."} />
         </ul>
       ) : (
         <ul className="mt-2">
@@ -1495,6 +1508,23 @@ function EmptyNote({
   message = "조건에 맞는 기사가 아직 없습니다.",
 }: { message?: string }) {
   return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{message}</li>;
+}
+
+/** 국내 품목 기사가 이보다 적으면 칸 아래에 DomesticFewNote 를 보인다 */
+const DOMESTIC_FEW = 5;
+
+/**
+ * 국내 품목 기사가 적을 때의 안내 (2026-12-03 직원 입장 점검: 빈 칸만 보이면 고장으로 오해한다).
+ * 2026-12-03 확인: 구글 뉴스 최근 30일 국내 기사 중 제목에 품목 이름이 있는 기사는 가성소다 1건·소다회 1건(둘 다 시장 보고서 광고)이고,
+ * 제설제·염화칼슘(지자체 제설 준비) 말고는 거의 없었다. 수집이 덜 된 것이 아니라 국내 언론이 이 품목 기사를 드물게 쓴다.
+ */
+function DomesticFewNote() {
+  return (
+    <li className="col-span-full mt-2 mb-3 rounded-md bg-canvas px-3 py-2.5 text-[13px] leading-[1.6] text-muted">
+      국내 언론은 회사 품목 기사를 드물게 씁니다(제설제·염화칼슘 제외). 품목 시황은 옆 <b className="font-semibold">해외 뉴스</b>와 맨 위{" "}
+      <b className="font-semibold">주요 소식</b>에서 더 많이 볼 수 있습니다.
+    </li>
+  );
 }
 
 function ErrorNote({ message }: { message: string }) {
