@@ -5,7 +5,7 @@
 // 위치는 수집하지 않는다. TMAP 에 넘기는 것은 아파트(목적지) 좌표뿐이다.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { driverCheckPin, driverLoad, driverPress, type DriverButton } from "../d/[token]/actions";
+import { driverCheckPin, driverLoad, driverPress, type DriverButton } from "@/app/(driver)/quote/delivery/d/[token]/actions";
 import { hhmm } from "../_lib/driver-core";
 import type { DriverStopView, DriverView } from "../_lib/driver-view";
 
