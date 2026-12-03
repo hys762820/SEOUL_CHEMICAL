@@ -6,12 +6,12 @@
 // 이력관리 목록(sweep)에서는 체크 칸을 누른 채 위아래로 끌면 같은 열(견적끼리, 발주끼리)의 여러 줄이
 // 한꺼번에 골라진다. 손을 떼면 한 번 확인하고 모두 같은 값으로 저장한다(bulkProgressAction).
 //
-// 이력관리의 '선택'으로 고른 줄에 '견적 체크'·'발주 체크'를 누르면 바로 저장하지 않고 체크해 둔다(staged).
+// 이력관리의 '선택'으로 고른 줄에 '견적·발주 체크/해제'를 누르면 바로 저장하지 않고 해 둔다(staged).
 // '저장'을 눌러야 저장되고, '선택 취소'를 누르면 체크해 둔 것이 풀린다.
 
 import { useOptimistic, useSyncExternalStore, useTransition } from "react";
 import { bulkProgressAction, changeProgressAction } from "../_lib/history-actions";
-import { PROGRESS_CHANGES, PROGRESS_LABEL, type ProgressChange } from "../_lib/progress";
+import { PROGRESS_CHANGES, PROGRESS_LABEL, type ProgressChange, type ProgressValues } from "../_lib/progress";
 
 type Progress = { isQuoted: boolean; isOrdered: boolean };
 type Kind = "quoted" | "ordered";
@@ -148,23 +148,25 @@ function finishSweep() {
   }, 0);
 }
 
-// ---- 고른 줄에 체크해 두기(저장 전) ----
+// ---- 고른 줄에 체크·해제해 두기(저장 전) ----
 
-export type StagedChange = "sent" | "ordered";
-/** 체크해 둔 줄: 접수 번호 → [견적번호, 바꿀 값] */
-let staged = new Map<number, [string, StagedChange]>();
+/** 체크해 둔 줄: 접수 번호 → [견적번호, 바꿀 값(겹쳐 누르면 합친다)] */
+let staged = new Map<number, [string, ProgressValues]>();
 let stagedSaving = false;
 
-function setStaged(next: Map<number, [string, StagedChange]>) {
+function setStaged(next: Map<number, [string, ProgressValues]>) {
   staged = next;
   emit();
 }
 
-/** 고른 줄에 체크해 둔다. 발주를 체크해 둔 줄은 견적만 체크해도 발주가 남는다. */
-export function stageProgress(rows: [number, string][], change: StagedChange) {
+/**
+ * 고른 줄에 체크·해제를 해 둔다. 같은 줄에 여러 번 누르면 나중 것이 앞의 것을 덮는다
+ * (발주 체크는 견적도 체크, 견적 해제는 발주도 해제 — PROGRESS_CHANGES 와 같다).
+ */
+export function stageProgress(rows: [number, string][], change: ProgressChange) {
   if (stagedSaving) return;
   const next = new Map(staged);
-  for (const [id, quoteNo] of rows) next.set(id, [quoteNo, next.get(id)?.[1] === "ordered" ? "ordered" : change]);
+  for (const [id, quoteNo] of rows) next.set(id, [quoteNo, { ...next.get(id)?.[1], ...PROGRESS_CHANGES[change].set }]);
   setStaged(next);
 }
 
@@ -189,17 +191,28 @@ export function stagedNames(): string[] {
   return [...staged.values()].map(([quoteNo]) => quoteNo);
 }
 
+/** 합친 값을 저장할 동작으로 바꾼다. 견적 체크 + 발주 해제처럼 두 동작이 필요한 경우도 있다. */
+function changesOf(set: ProgressValues): ProgressChange[] {
+  if (set.is_quoted === false) return ["unsent"];
+  if (set.is_ordered === true) return ["ordered"];
+  const list: ProgressChange[] = [];
+  if (set.is_quoted === true) list.push("sent");
+  if (set.is_ordered === false) list.push("unordered");
+  return list;
+}
+
 /** 체크해 둔 것을 저장한다. 실패하면 알림 문구를 돌려준다. */
 export async function saveStaged(): Promise<string> {
   if (stagedSaving || staged.size === 0) return "";
   stagedSaving = true;
   emit();
-  const pick = (change: StagedChange) => [...staged].filter(([, [, c]]) => c === change).map(([id]) => id);
+  const groups = new Map<ProgressChange, number[]>();
+  for (const [id, [, set]] of staged) for (const change of changesOf(set)) groups.set(change, [...(groups.get(change) ?? []), id]);
   let message = "";
   try {
-    for (const change of ["ordered", "sent"] as const) {
-      const ids = pick(change);
-      if (ids.length === 0) continue;
+    for (const change of ["unsent", "ordered", "sent", "unordered"] as const) {
+      const ids = groups.get(change);
+      if (!ids?.length) continue;
       const result = await bulkProgressAction(ids, change);
       if (!result.ok) {
         message = result.message;
@@ -214,11 +227,16 @@ export async function saveStaged(): Promise<string> {
   return message;
 }
 
-/** 이 줄에 체크해 둔 값("" 이면 없음)과 저장 중인지 */
+const flag = (value: boolean | undefined) => (value === undefined ? "" : value ? "1" : "0");
+
+/** 이 줄에 해 둔 값("견적,발주:저장중", 없으면 "") */
 function useStagedState(id: number): string {
   return useSyncExternalStore(
     subscribe,
-    () => (staged.has(id) ? `${staged.get(id)?.[1]}:${stagedSaving}` : ""),
+    () => {
+      const set = staged.get(id)?.[1];
+      return set ? `${flag(set.is_quoted)},${flag(set.is_ordered)}:${stagedSaving}` : "";
+    },
     () => "",
   );
 }
@@ -249,7 +267,8 @@ export function SavedProgress({
   const [shown, setShown] = useOptimistic<Progress>({ isQuoted, isOrdered });
   const state = useSweepState(receiptId);
   const [kind, on, bulkSaving] = state ? (state.split(":") as [Kind, string, string]) : [];
-  const [stagedChange, stagedBusy] = useStagedState(receiptId).split(":") as [StagedChange | "", string?];
+  const [stagedFlags, stagedBusy] = useStagedState(receiptId).split(":");
+  const stagedChange = Boolean(stagedFlags);
 
   function change(next: ProgressChange) {
     const { set, confirm } = PROGRESS_CHANGES[next];
@@ -274,8 +293,8 @@ export function SavedProgress({
   // 체크해 둔(아직 저장하지 않은) 값은 파란 테두리로 보여 준다.
   const marked = { quoted: kind === "quoted", ordered: kind === "ordered" };
   if (stagedChange) {
-    const { set } = PROGRESS_CHANGES[stagedChange];
-    const next = { isQuoted: set.is_quoted ?? view.isQuoted, isOrdered: set.is_ordered ?? view.isOrdered };
+    const [q, o] = stagedFlags.split(",");
+    const next = { isQuoted: q ? q === "1" : view.isQuoted, isOrdered: o ? o === "1" : view.isOrdered };
     marked.quoted ||= next.isQuoted !== view.isQuoted;
     marked.ordered ||= next.isOrdered !== view.isOrdered;
     view = next;

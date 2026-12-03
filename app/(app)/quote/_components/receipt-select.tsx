@@ -8,7 +8,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { deleteReceiptsAction } from "../_lib/history-actions";
 import { buttonClass, primaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
-import { clearStaged, saveStaged, stageProgress, stagedNames, useStaged, type StagedChange } from "./progress-panel";
+import type { ProgressChange } from "../_lib/progress";
+import { clearStaged, saveStaged, stageProgress, stagedNames, useStaged } from "./progress-panel";
 
 const SELECTOR = "input[data-receipt-select]";
 
@@ -116,7 +117,7 @@ export function BulkProgress() {
   // 페이지나 조건이 바뀌어 이 칸이 사라지면 저장하지 않은 체크를 푼다.
   useEffect(() => clearStaged, []);
 
-  function stage(change: StagedChange) {
+  function stage(change: ProgressChange) {
     const chosen = picked();
     if (chosen.length === 0) return;
     stageProgress(chosen, change);
@@ -135,12 +136,22 @@ export function BulkProgress() {
 
   return (
     <span className="hidden flex-wrap items-center gap-1.5 group-data-[selecting=true]/list:inline-flex">
-      <button type="button" className={smallButtonClass} disabled={count === 0 || staged.saving} onClick={() => stage("sent")}>
-        견적 체크{count ? ` ${count}건` : ""}
-      </button>
-      <button type="button" className={smallButtonClass} disabled={count === 0 || staged.saving} onClick={() => stage("ordered")}>
-        발주 체크{count ? ` ${count}건` : ""}
-      </button>
+      {/* 견적·발주마다 체크·해제를 붙여 둔다. 고른 건수는 '선택 삭제'에 보인다. */}
+      {(
+        [
+          ["견적", "sent", "unsent"],
+          ["발주", "ordered", "unordered"],
+        ] as const
+      ).map(([name, on, off]) => (
+        <span key={name} role="group" aria-label={`${name} 일괄`} className="inline-flex">
+          <button type="button" className={`${smallButtonClass} rounded-r-none`} disabled={count === 0 || staged.saving} onClick={() => stage(on)}>
+            {name} 체크
+          </button>
+          <button type="button" className={`${smallButtonClass} -ml-px rounded-l-none`} disabled={count === 0 || staged.saving} onClick={() => stage(off)}>
+            해제
+          </button>
+        </span>
+      ))}
       {staged.count > 0 && (
         <button type="button" className={smallPrimaryButtonClass} disabled={staged.saving} onClick={() => void save()}>
           {staged.saving ? "저장 중" : `저장 ${staged.count}건`}
