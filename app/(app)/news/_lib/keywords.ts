@@ -398,6 +398,10 @@ export const NON_NEWS_TITLE_PATTERNS = [
   "\\bgifts?\\b.*\\b(cheap|under \\$)",
   // 의견 글 (국내의 칼럼·사설처럼 뺀다): "Opinion: ...", "Op-Ed: ...", "Editorial: ...", "Commentary | ..."
   "^\\s*(opinion|op-ed|oped|editorial|commentary|column|letters?)\\s*[:|\\-–—]",
+  // 논문·임상시험 (예: "Cilastatin versus sodium thiosulfate …: a randomized non-inferiority trial protocol", 2026-12-03)
+  "\\b(randomi[sz]ed|trial protocol|clinical trial|systematic review|meta-analysis|cohort study)\\b",
+  // 수상 홍보 글 (예: "Tata Chemicals Shines at SATEA 2026, Wins Three Awards for Excellence", 2026-12-03)
+  "\\bwins?\\b.*\\bawards?\\b",
 ];
 
 /**

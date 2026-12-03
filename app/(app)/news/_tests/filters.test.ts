@@ -162,3 +162,20 @@ describe("언론사 이름 다듬기", () => {
     expect(cleanPress("Bloomberg")).toBe("Bloomberg");
   });
 });
+
+describe("오류 문구", () => {
+  it("Claude 충전 금액 부족을 알기 쉬운 말로 바꾼다", async () => {
+    const { friendlyError } = await import("../_lib/messages");
+    expect(friendlyError('제목 번역 전부 실패: 400 {"message":"Your credit balance is too low to access the Anthropic API."}')).toContain("충전");
+  });
+});
+
+describe("해외 논문·수상 홍보 글 빼기", () => {
+  it("임상시험 논문과 수상 홍보 글은 뉴스가 아닌 것으로 본다", async () => {
+    const { isNotNews } = await import("../_lib/collect");
+    expect(isNotNews("Cilastatin versus sodium thiosulfate for prevention of cisplatin-induced acute kidney injury: a randomized non-inferiority trial protocol", "BMC")).toBe(true);
+    expect(isNotNews("Tata Chemicals Shines at SATEA 2026, Wins Three Awards for Excellence", "Smestreet In")).toBe(true);
+    expect(isNotNews("Magadi town feels the heat four months after Tata Chemicals closure", "Kbc Digital")).toBe(false);
+    expect(isNotNews("Urea sales likely to rise 57pc MoM", "Business Recorder")).toBe(false);
+  });
+});

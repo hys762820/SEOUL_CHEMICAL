@@ -63,7 +63,10 @@ export async function collectNewsNow(): Promise<CollectNowResult> {
   const results = await runNewsCollection(`지금 수집 버튼 · ${user.email}`, { skipRecentOverseas: true });
   const parts = results.map((r) => {
     const name = LABEL[r.source] ?? r.source;
-    if (r.skipped) return `${name}는 ${OVERSEAS_SKIP_HOURS}시간 안에 받아 두어 건너뜀 (무료 사용량 아끼기)`;
+    if (r.skipped) {
+      const t = r.translated ? `, 밀린 제목 번역 ${r.translated}건` : "";
+      return `${name}는 ${OVERSEAS_SKIP_HOURS}시간 안에 받아 두어 건너뜀 (무료 사용량 아끼기${t})`;
+    }
     if (r.error) return r.saved > 0 ? `${name} 일부만 수집(새 기사 ${r.saved}건)` : `${name} 실패`;
     if (r.mode === "sample") return `${name} 키 없음`;
     const translated = r.translated ? `·번역 ${r.translated}` : "";

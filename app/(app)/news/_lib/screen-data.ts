@@ -297,6 +297,11 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
     const last = mine[0];
     if (!last) return { source, label, state: modes[source] === "sample" ? "sample" : "never" };
     if (last.note?.startsWith("API 키 없음")) return { source, label, state: "sample", at: last.started_at };
+    // 기사는 받았지만 제목 번역이 실패했으면 "일부 실패"로 알린다 (예: Claude API 충전 금액 부족). 초록 점으로 보이면 직원이 모른다
+    const translateFail = last.note?.match(/번역 실패: (.*)$/);
+    if (last.success && translateFail) {
+      return { source, label, state: "partial", at: last.started_at, message: friendlyError(translateFail[1]), lastSuccessAt: last.started_at };
+    }
     if (last.success) return { source, label, state: "ok", at: last.started_at };
     const lastSuccess = mine.find((r) => r.success);
     // 실패했지만 기사를 일부라도 받았으면 "일부 실패" (이미 저장된 기사뿐이라 새로 저장이 0건이어도 받기는 된 것이다)
