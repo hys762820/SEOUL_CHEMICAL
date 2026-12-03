@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { DriverScreen, DriverShell } from "../../_components/driver-screen";
-import { coordsOf } from "../../_lib/driver-geo";
-import { driverInitial } from "../../_lib/driver-link-db";
-import { TOKEN_RE } from "../../_lib/driver-view";
-import { DEPOT } from "../../_lib/regions";
+import { DriverScreen, DriverShell } from "@/app/(app)/quote/delivery/_components/driver-screen";
+import { coordsOf } from "@/app/(app)/quote/delivery/_lib/driver-geo";
+import { driverInitial } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
+import { TOKEN_RE } from "@/app/(app)/quote/delivery/_lib/driver-view";
+import { DEPOT } from "@/app/(app)/quote/delivery/_lib/regions";
 
 // 기사 화면 (카톡으로 받은 링크). 로그인 없이 토큰으로만 연다. 앱 설치 없음.
-// 공개 경로라 proxy.ts 의 PUBLIC_PATHS 에 "/quote/delivery/d" 가 있어야 배포 환경에서 열린다 (병합 담당).
+// 공개 경로라 proxy.ts 의 PUBLIC_PATHS 에 "/quote/delivery/d" 가 있어야 배포 환경에서 열린다 (들어 있음).
+// 이 파일이 app/(app)/ 이 아니라 app/(driver)/ 아래에 있는 이유: app/(app)/layout.tsx 의 화면 틀은 지금 주소를 읽는데
+// [token] 처럼 요청 때 정해지는 주소에서는 빌드가 실패한다. 기사에게 내부 메뉴를 내려보내지 않으려는 뜻도 있다.
+// 괄호 폴더는 주소에 들어가지 않으므로 주소는 /quote/delivery/d/<토큰> 그대로다. 로직과 화면 조각은 app/(app)/quote/delivery/ 의 것을 쓴다.
 // 위치는 수집하지 않는다. 아파트 좌표는 TMAP 버튼에만 쓰고 저장하지 않는다 (driver-geo.ts).
 
 export const metadata: Metadata = {
