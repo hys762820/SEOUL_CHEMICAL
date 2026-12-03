@@ -8,7 +8,6 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { deleteReceiptsAction } from "../_lib/history-actions";
 import { buttonClass, primaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
-import type { ProgressChange } from "../_lib/progress";
 import { clearStaged, saveStaged, stageProgress, stagedNames, useStaged } from "./progress-panel";
 
 const SELECTOR = "input[data-receipt-select]";
@@ -117,10 +116,10 @@ export function BulkProgress() {
   // 페이지나 조건이 바뀌어 이 칸이 사라지면 저장하지 않은 체크를 푼다.
   useEffect(() => clearStaged, []);
 
-  function stage(change: ProgressChange) {
+  function stage(kind: "quoted" | "ordered", on: boolean) {
     const chosen = picked();
     if (chosen.length === 0) return;
-    stageProgress(chosen, change);
+    stageProgress(chosen, kind, on);
   }
 
   async function save() {
@@ -139,15 +138,15 @@ export function BulkProgress() {
       {/* 견적·발주마다 체크·해제를 붙여 둔다. 고른 건수는 '선택 삭제'에 보인다. */}
       {(
         [
-          ["견적", "sent", "unsent"],
-          ["발주", "ordered", "unordered"],
+          ["견적", "quoted"],
+          ["발주", "ordered"],
         ] as const
-      ).map(([name, on, off]) => (
+      ).map(([name, kind]) => (
         <span key={name} role="group" aria-label={`${name} 일괄`} className="inline-flex">
-          <button type="button" className={`${smallButtonClass} rounded-r-none`} disabled={count === 0 || staged.saving} onClick={() => stage(on)}>
+          <button type="button" className={`${smallButtonClass} rounded-r-none`} disabled={count === 0 || staged.saving} onClick={() => stage(kind, true)}>
             {name} 체크
           </button>
-          <button type="button" className={`${smallButtonClass} -ml-px rounded-l-none`} disabled={count === 0 || staged.saving} onClick={() => stage(off)}>
+          <button type="button" className={`${smallButtonClass} -ml-px rounded-l-none`} disabled={count === 0 || staged.saving} onClick={() => stage(kind, false)}>
             해제
           </button>
         </span>

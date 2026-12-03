@@ -7,11 +7,12 @@
 // 한꺼번에 골라진다. 손을 떼면 한 번 확인하고 모두 같은 값으로 저장한다(bulkProgressAction).
 //
 // 이력관리의 '선택'으로 고른 줄에 '견적·발주 체크/해제'를 누르면 바로 저장하지 않고 해 둔다(staged).
+// 일괄 해제는 누른 칸만 푼다(견적 해제는 발주를 그대로 둔다).
 // '저장'을 눌러야 저장되고, '선택 취소'를 누르면 체크해 둔 것이 풀린다.
 
 import { useOptimistic, useSyncExternalStore, useTransition } from "react";
 import { bulkProgressAction, changeProgressAction } from "../_lib/history-actions";
-import { PROGRESS_CHANGES, PROGRESS_LABEL, type ProgressChange, type ProgressValues } from "../_lib/progress";
+import { PROGRESS_CHANGES, PROGRESS_LABEL, type ProgressChange } from "../_lib/progress";
 
 type Progress = { isQuoted: boolean; isOrdered: boolean };
 type Kind = "quoted" | "ordered";
@@ -150,23 +151,32 @@ function finishSweep() {
 
 // ---- 고른 줄에 체크·해제해 두기(저장 전) ----
 
-/** 체크해 둔 줄: 접수 번호 → [견적번호, 바꿀 값(겹쳐 누르면 합친다)] */
-let staged = new Map<number, [string, ProgressValues]>();
+/**
+ * 해 둔 값. 누른 단추의 칸만 바꾼다(견적 해제는 견적만, 발주 해제는 발주만).
+ * 발주 체크만은 견적도 함께 체크한다(implied). 그 뒤 발주를 다시 해제하면 함께 체크한 견적도 원래대로 돌린다.
+ */
+type StagedSet = { quoted?: boolean; ordered?: boolean; implied?: boolean };
+/** 해 둔 줄: 접수 번호 → [견적번호, 바꿀 값] */
+let staged = new Map<number, [string, StagedSet]>();
 let stagedSaving = false;
 
-function setStaged(next: Map<number, [string, ProgressValues]>) {
+function setStaged(next: Map<number, [string, StagedSet]>) {
   staged = next;
   emit();
 }
 
-/**
- * 고른 줄에 체크·해제를 해 둔다. 같은 줄에 여러 번 누르면 나중 것이 앞의 것을 덮는다
- * (발주 체크는 견적도 체크, 견적 해제는 발주도 해제 — PROGRESS_CHANGES 와 같다).
- */
-export function stageProgress(rows: [number, string][], change: ProgressChange) {
+/** 고른 줄에 '견적'이나 '발주'를 체크(on)·해제해 둔다. 같은 칸을 여러 번 누르면 나중 것이 남는다. */
+export function stageProgress(rows: [number, string][], kind: Kind, on: boolean) {
   if (stagedSaving) return;
   const next = new Map(staged);
-  for (const [id, quoteNo] of rows) next.set(id, [quoteNo, { ...next.get(id)?.[1], ...PROGRESS_CHANGES[change].set }]);
+  for (const [id, quoteNo] of rows) {
+    const prev = next.get(id)?.[1] ?? {};
+    let set: StagedSet;
+    if (kind === "quoted") set = { ...prev, quoted: on, implied: false };
+    else if (on) set = prev.quoted === undefined || prev.implied ? { ...prev, ordered: true, quoted: true, implied: true } : { ...prev, ordered: true, quoted: true };
+    else set = prev.implied ? { ordered: false } : { ...prev, ordered: false };
+    next.set(id, [quoteNo, set]);
+  }
   setStaged(next);
 }
 
@@ -191,13 +201,11 @@ export function stagedNames(): string[] {
   return [...staged.values()].map(([quoteNo]) => quoteNo);
 }
 
-/** 합친 값을 저장할 동작으로 바꾼다. 견적 체크 + 발주 해제처럼 두 동작이 필요한 경우도 있다. */
-function changesOf(set: ProgressValues): ProgressChange[] {
-  if (set.is_quoted === false) return ["unsent"];
-  if (set.is_ordered === true) return ["ordered"];
+/** 해 둔 값을 저장할 동작으로 바꾼다. 발주를 먼저, 견적을 나중에 기록해 누른 값 그대로 남게 한다. */
+function changesOf(set: StagedSet): ProgressChange[] {
   const list: ProgressChange[] = [];
-  if (set.is_quoted === true) list.push("sent");
-  if (set.is_ordered === false) list.push("unordered");
+  if (set.ordered !== undefined) list.push(set.ordered ? "ordered" : "unordered");
+  if (set.quoted !== undefined && !(set.ordered && set.quoted)) list.push(set.quoted ? "sent" : "unquoted");
   return list;
 }
 
@@ -210,7 +218,7 @@ export async function saveStaged(): Promise<string> {
   for (const [id, [, set]] of staged) for (const change of changesOf(set)) groups.set(change, [...(groups.get(change) ?? []), id]);
   let message = "";
   try {
-    for (const change of ["unsent", "ordered", "sent", "unordered"] as const) {
+    for (const change of ["ordered", "unordered", "sent", "unquoted"] as const) {
       const ids = groups.get(change);
       if (!ids?.length) continue;
       const result = await bulkProgressAction(ids, change);
@@ -235,7 +243,7 @@ function useStagedState(id: number): string {
     subscribe,
     () => {
       const set = staged.get(id)?.[1];
-      return set ? `${flag(set.is_quoted)},${flag(set.is_ordered)}:${stagedSaving}` : "";
+      return set ? `${flag(set.quoted)},${flag(set.ordered)}:${stagedSaving}` : "";
     },
     () => "",
   );
