@@ -88,7 +88,7 @@ export function message(o: {
 export const bytes = (s: string) => [...s].reduce((a, ch) => a + (ch.charCodeAt(0) > 127 ? 2 : 1), 0);
 
 export const smsText = (m: Message) =>
-  `[Web발신]\n[서울케미칼] ${plain(m.title)}\n${m.lines.map(plain).join("\n")}\n\n재고·주문 문의 ${m.set.phone}\n${m.source}\n무료수신거부 ${m.set.optout}`;
+  `[Web발신]\n[(주)서울케미칼]${plain(m.title)}\n${m.lines.map(plain).join("\n")}\n\n재고·주문 문의 ${m.set.phone}\n${m.source}\n무료수신거부 ${m.set.optout}`;
 
 export const mailPlain = (m: Message) =>
   `${plain(m.title)}\n\n${m.lines.map(plain).join("\n")}\n\n- 지역: ${m.regionName}\n- 예보 기간: ${m.range ?? "—"}\n- 강수확률: ${m.peak !== null ? "최대 " + m.peak + "%" : "—"}\n- 기상청 예상 신적설: ${m.sno ?? "—"}\n\n${plain(m.set.closing)}\n재고·주문 문의 ${m.set.phone}\n${m.set.company}\n${m.source}`;
@@ -102,9 +102,9 @@ export function mailHTML(m: Message, logo: string) {
   const em = (s: string) => esc(s).replace(/\*(.+?)\*/g, '<b style="color:#0E1A2B;border-bottom:2px solid #80AEE8">$1</b>');
   const row = (k: string, v: string) =>
     `<tr><td style="padding:9px 14px;color:#6B7A8D;width:110px;border-bottom:1px solid #E9EDF2">${k}</td><td style="padding:9px 14px;color:#0E1A2B;font-weight:600;border-bottom:1px solid #E9EDF2">${v}</td></tr>`;
-  return `<div style="font-family:'Malgun Gothic','Apple SD Gothic Neo',Pretendard,sans-serif;background:#F3F5F8;padding:20px 12px">
+  return `<div style="font-family:Pretendard,'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo',sans-serif;background:#F3F5F8;padding:20px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #E1E6ED;border-radius:12px;border-collapse:separate;overflow:hidden">
-<tr><td style="background:#ffffff;padding:16px 24px;border-bottom:3px solid #0A2342"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${logo ? `<td style="padding-right:10px;vertical-align:middle"><img src="${esc(logo)}" alt="서울케미칼" width="30" style="display:block;width:30px;height:auto;border:0"></td>` : ""}<td style="vertical-align:middle;font-size:16px;font-weight:800;color:#0E1A2B">서울케미칼 <span style="font-weight:500;font-size:12px;color:#6B7A8D;margin-left:4px">강설 알림</span></td></tr></table></td></tr>
+<tr><td style="background:#ffffff;padding:16px 24px;border-bottom:3px solid #0A2342"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${logo ? `<td style="padding-right:10px;vertical-align:middle"><img src="${esc(logo)}" alt="서울케미칼" width="30" style="display:block;width:30px;height:auto;border:0"></td>` : ""}<td style="vertical-align:middle;font-size:16px;font-weight:800;color:#0E1A2B">(주)서울케미칼 <span style="font-weight:500;font-size:12px;color:#6B7A8D;margin-left:4px">강설 알림</span></td></tr></table></td></tr>
 <tr><td style="padding:26px 24px 6px">
 <span style="display:inline-block;font-size:12px;font-weight:700;color:#2463C8;background:#EAF1FC;padding:3px 10px;border-radius:999px">${esc(m.regionName)} 지역 · ${esc(KIND_NAME[m.kind])} · ${esc(STAGE_NAMES[m.stage])}</span>
 <h1 style="font-size:21px;line-height:1.4;margin:12px 0 14px;color:#0E1A2B">${esc(m.title)}</h1>
@@ -115,6 +115,5 @@ ${row("지역", esc(m.regionName))}${row("예보 기간", esc(m.range ?? "—"))
 </table></td></tr>
 <tr><td style="padding:14px 24px 26px">${set.closing ? `<p style="margin:0 0 14px;font-size:14px;color:#34445A">${em(set.closing)}</p>` : ""}
 <span style="display:inline-block;background:#2463C8;color:#ffffff;font-weight:700;font-size:14px;padding:12px 20px;border-radius:10px">재고·주문 문의 ${esc(set.phone)}</span></td></tr>
-<tr><td style="padding:14px 24px;background:#F6F8FA;font-size:11.5px;line-height:1.6;color:#6B7A8D">${esc(set.company)} · ${esc(set.sender)}<br>${esc(m.source)}<br>본 메일은 기상청 강설 예보에 따라 발송되었습니다. 수신을 원치 않으시면 회신으로 알려 주세요.</td></tr>
 </table></div>`;
 }

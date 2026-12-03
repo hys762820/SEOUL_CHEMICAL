@@ -142,6 +142,13 @@ export async function listJobs(): Promise<JobRow[]> {
   if (error) throw new Error(error.message);
   return (data as Row[]).map(toJob);
 }
+/** 내부 알림 기록 (최근 days일, 처음 뜬 시각 최신 순). 누가 언제 확인했는지 함께. 샘플 모드면 샘플 알림만 */
+export async function listRecentAlerts(isSample: boolean, days = 7): Promise<AlertRow[]> {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const { data, error } = await db().from("weather_alerts").select("*").eq("is_sample", isSample).gte("first_seen_at", since).order("first_seen_at", { ascending: false }).limit(2000);
+  if (error) throw new Error(error.message);
+  return (data as Row[]).map(toAlert);
+}
 export async function listFilters(issuedAt: string): Promise<FilterRow[]> {
   const { data, error } = await db().from("weather_target_filters").select("*").eq("issued_at", issuedAt);
   if (error) throw new Error(error.message);

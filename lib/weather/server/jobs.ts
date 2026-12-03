@@ -186,17 +186,19 @@ export async function editJob(id: number, patch: { scheduledAt: string | null; c
 }
 
 export async function resendFailed(ids: number[], user: string): Promise<Result> {
-  const { data: jobs, error } = await db().from("weather_send_jobs").select("*, weather_send_results(fail)").in("id", ids).eq("status", "sent");
+  // 일부 실패(sent + 실패 수)와 전부 실패(failed) 모두 재발송할 수 있다
+  const { data: jobs, error } = await db().from("weather_send_jobs").select("*, weather_send_results(fail)").in("id", ids).in("status", ["sent", "failed"]);
   if (error) return { ok: false, msg: error.message };
-  const { data: done } = await db().from("weather_send_jobs").select("retry_of").in("retry_of", ids);
+  const { data: done } = await db().from("weather_send_jobs").select("retry_of").in("retry_of", ids).neq("status", "canceled");
   const already = new Set(((done as Row[]) ?? []).map((r) => Number(r.retry_of)));
-  const when = new Date(Date.now() + 30 * 60e3).toISOString();
+  // 재발송은 담당자가 누른 그 자리에서 바로 보낸다 (예약 없이). 누른 사람이 승인자로 남는다
   let n = 0,
     count = 0;
+  const sentIds: number[] = [];
   for (const j of (jobs as Row[]) ?? []) {
     const fail = ((j.weather_send_results as Row[]) ?? []).reduce((a, x) => a + Number(x.fail ?? 0), 0);
     if (!fail || already.has(Number(j.id))) continue;
-    const { error: e } = await db()
+    const { data: row, error: e } = await db()
       .from("weather_send_jobs")
       .insert({
         region_key: j.region_key,
@@ -209,20 +211,24 @@ export async function resendFailed(ids: number[], user: string): Promise<Result>
         target_count: fail,
         period_text: j.period_text,
         message: j.message,
-        scheduled_at: when,
+        scheduled_at: null,
         status: "scheduled",
         approved_by: user,
         alert_id: j.alert_id,
         retry_of: j.id,
         is_sample: j.is_sample,
-      });
-    if (!e) {
+      })
+      .select("id")
+      .single();
+    if (!e && row) {
       n++;
       count += fail;
+      sentIds.push(Number(row.id));
     }
   }
   await audit("resend", user, { ids, n });
-  return n ? { ok: true, msg: `실패 ${count}곳 재발송을 30분 뒤로 예약했습니다` } : { ok: false, msg: "재발송할 건이 없습니다" };
+  for (const id of sentIds) await dispatchJob(id);
+  return n ? { ok: true, msg: `실패 ${count}곳을 재발송했습니다` } : { ok: false, msg: "재발송할 건이 없습니다" };
 }
 
 /* ───────── 내부 알림 공동 확인 ───────── */

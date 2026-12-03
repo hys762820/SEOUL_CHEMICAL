@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { tmLabel } from "@/lib/weather/engine";
-import { REGION_NAME } from "@/lib/weather/forecast";
 import type { AlertRow } from "@/lib/weather/types";
+import { AlertText } from "./alert-text";
 import { useWeather } from "./store";
 
 /**
@@ -30,29 +29,6 @@ export function AlertPopup() {
   const order = (a: AlertRow) => (a.source === "wrn" && a.level !== "off" ? 0 : a.level === "2" ? 1 : a.level === "off" ? 2 : 3);
   const rows = [...list].sort((a, b) => order(a) - order(b) || W.order[a.regionKey] - W.order[b.regionKey]);
   const need = rows.filter((a) => order(a) < 2).length;
-
-  const text = (a: AlertRow) => {
-    const n = REGION_NAME[a.regionKey] ?? a.regionKey;
-    if (a.source === "wrn") {
-      if (a.level === "off") return <>{n} 지역 대설 특보 해제 <small>({tmLabel(a.issuedAt)} 발표)</small></>;
-      return (
-        <>
-          {n} 지역 기상청 <b>{a.level === "warning" ? "대설경보" : "대설주의보"}</b> 발령 — 안내문 발송 승인이 필요합니다 <small>({tmLabel(a.issuedAt)} 발표)</small>
-        </>
-      );
-    }
-    if (a.level === "2")
-      return (
-        <>
-          {n} 지역 강설 예보 <b>{W.rules.pop2}%</b> — 안내문 발송 승인이 필요합니다
-        </>
-      );
-    return (
-      <>
-        {n} 지역 강설 가능성 <b>{W.rules.pop1}%</b> — 내부 확인용
-      </>
-    );
-  };
 
   const goto = (a: AlertRow, prepare: boolean) => {
     W.hideAlerts([a.id]);
@@ -98,7 +74,9 @@ export function AlertPopup() {
         const cls = a.source === "wrn" ? (a.level === "off" ? "off" : "wrn") : `l${a.level}`;
         return (
           <div key={a.id} className={`apop-row ${cls}`}>
-            <p>{text(a)}</p>
+            <p>
+              <AlertText a={a} rules={W.rules} />
+            </p>
             <div className="btns">
               <button className="mini" onClick={() => W.ack([a.id])}>
                 확인
