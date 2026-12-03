@@ -557,22 +557,23 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
   put(r, at("total"), s(totals.total, "total"));
   if (at("note") >= 0) put(r, at("note"), s(null, "total"));
 
-  // 견적조건과 비고
+  // 견적조건과 비고: 화면과 같은 표. 머리 줄 아래에 칸 하나씩(여러 줄을 합쳐 줄글로 넣는다), 맨 아래에 담당자·유효기간.
   r += 2;
-  merge(r, 0, split - 1, s("◆ 견적조건", "bold"));
-  merge(r, split, last, s("◆ 비고", "bold"));
+  merge(r, 0, split - 1, s("견적조건", "label"), "label");
+  merge(r, split, last, s("비고", "label"), "label");
   const left = conditionLines(estimate, template);
   const right = remarkLines(estimate, template);
   if (estimate.lines.some((line) => line.isTemp)) right.push(TEMP_NOTICE);
-  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+  const tall = Math.max(6, left.length, right.length);
+  const top = r + 1;
+  for (let i = 0; i < tall; i++) {
     r++;
-    merge(r, 0, split - 1, s(left[i] ?? null, "plainWrap"));
-    merge(r, split, last, s(right[i] ?? null, "plainWrap"));
+    for (let c = 0; c <= last; c++) put(r, c, s(i === 0 && (c === 0 || c === split) ? (c === 0 ? left : right).join("\n") : null, "boxTop"));
   }
-  r += 2;
-  merge(r, split, last, s(`견적 담당자 : ${template.manager}`, "plain"));
+  merges.push(`${col(0)}${top + 1}:${col(split - 1)}${r + 1}`, `${col(split)}${top + 1}:${col(last)}${r + 1}`);
   r++;
-  merge(r, split, last, s(`견적유효기간 : ${template.validity}`, "plain"));
+  merge(r, 0, split - 1, s(`견적 담당자 : ${template.manager}`, "text"), "text");
+  merge(r, split, last, s(`견적유효기간 : ${template.validity}`, "text"), "text");
 
   const placed: SheetImage[] = [];
   // 로고는 '견 적 서' 오른쪽, 직인은 대표자 이름 바로 오른쪽에 얹는다.

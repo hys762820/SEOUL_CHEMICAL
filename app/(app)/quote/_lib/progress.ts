@@ -29,6 +29,6 @@ export function isProgressChange(value: unknown): value is ProgressChange {
 
 /** 화면에서 쓰는 이름. 표처럼 좁은 칸에서는 short 를 쓴다. */
 export const PROGRESS_LABEL = {
-  quoted: { name: "견적서 발송", short: "견적발송", help: "견적서를 거래처에 보냈으면 체크합니다(물건 배송이 아닙니다)." },
+  quoted: { name: "견적서 발송", short: "견적", help: "견적서를 거래처에 보냈으면 체크합니다(물건 배송이 아닙니다)." },
   ordered: { name: "발주 확정", short: "발주", help: "거래처가 발주(주문 확정)했으면 체크합니다. 견적서 발송도 함께 체크됩니다." },
 } as const;

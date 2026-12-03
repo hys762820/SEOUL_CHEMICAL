@@ -153,21 +153,6 @@ export function saveVersion(owner: string, template: EstimateTemplate, scope: Te
   return writeStored(keyOf(owner), JSON.stringify(list)) ? "ok" : "quota";
 }
 
-/** 고른 판(저장 시각)을 지운다. 지운 판을 쓰던 견적서는 그 전에 저장한 판으로 그린다. */
-export function deleteVersions(owner: string, savedAts: string[]): boolean {
-  const list = readVersions(owner).filter((v) => !savedAts.includes(v.savedAt));
-  return writeStored(keyOf(owner), JSON.stringify(list));
-}
-
-/** 판의 적용 범위를 사람이 읽는 말로 */
-export function scopeLabel(version: TemplateVersion): string {
-  const { scope } = version;
-  if (version.savedAt === BEGINNING) return "처음 값";
-  if (scope.kind === "all") return "모든 견적서";
-  if (scope.kind === "ids") return `고른 견적서 ${scope.ids.length.toLocaleString("ko-KR")}건`;
-  return "저장 뒤 받은 접수";
-}
-
 /**
  * 직인 사진을 견적서에 찍기 좋게 다듬는다.
  * 흰 바탕은 투명하게 바꾸고, 도장 둘레의 빈 곳을 잘라 낸 뒤 정사각형 가운데에 놓는다(가로세로 240px 안).

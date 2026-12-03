@@ -22,13 +22,25 @@ import {
   type EstimateTemplate,
   type VatMode,
 } from "../_lib/estimate";
-import { jpegToPdf } from "../_lib/pdf";
+import { A4_RATIO, jpegToPdf } from "../_lib/pdf";
 import { XLSX_TYPE, buildXlsx, type SheetImage } from "../_lib/xlsx";
 import { buttonClass, primaryButtonClass } from "./fields";
 import { snapshot } from "./snapshot";
 
 export const won = (value: number) => value.toLocaleString("ko-KR");
 const LOGO_SRC = "/brand/seoul-chemical-color.svg";
+
+/**
+ * 내보내는 견적서가 종이보다 짧으면, 견적조건·비고 칸(data-fill)을 늘려 남는 높이를 채운다.
+ * node 는 견적서를 감싼 상자, height 는 그 상자가 가져야 할 높이(px)다.
+ */
+function fillTo(node: HTMLElement, height: number) {
+  const cell = node.querySelector<HTMLElement>("[data-fill]");
+  if (!cell) return;
+  cell.style.height = "";
+  const extra = Math.floor(height - node.offsetHeight);
+  if (extra > 0) cell.style.height = `${cell.offsetHeight + extra}px`;
+}
 
 const fileNameOf = (estimate: Estimate) =>
   `견적서_${estimate.number || estimate.recipient.name || estimate.date}`.replace(/[\\/:*?"<>|]/g, "_");
@@ -86,6 +98,8 @@ export function usePdfEstimate(estimate: Estimate, template: EstimateTemplate) {
     try {
       const node = box.current;
       if (!node) throw new Error();
+      // A4 에서 여백을 뺀 자리의 비율(jpegToPdf 와 같음)만큼 높이를 채워 아래가 비지 않게 한다.
+      fillTo(node, node.offsetWidth * A4_RATIO);
       const canvas = await snapshot(node);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
       if (!blob) throw new Error();
@@ -147,7 +161,10 @@ export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate)
     if (node) {
       node.style.zoom = "1";
       const height = node.offsetHeight || PRINT_AREA.height;
-      node.style.zoom = String(Math.min(PRINT_AREA.width / PRINT_WIDTH, PRINT_AREA.height / height));
+      const zoom = Math.min(PRINT_AREA.width / PRINT_WIDTH, PRINT_AREA.height / height);
+      // 줄인 뒤에도 종이 아래가 비면 견적조건·비고 칸을 늘려 채운다.
+      fillTo(node, PRINT_AREA.height / zoom - 2);
+      node.style.zoom = String(zoom);
     }
     // PDF 로 저장할 때 파일 이름이 되도록 잠시 제목을 바꾼다.
     const title = document.title;
@@ -634,47 +651,63 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
         </p>
       )}
 
-      {/* 견적조건과 비고 */}
-      <div className="mt-8 grid grid-cols-1 gap-x-8 gap-y-5 leading-[1.7] min-[600px]:grid-cols-2 print:grid-cols-2">
-        <section className="min-w-0">
-          <h3 className="mb-1.5 font-extrabold">◆ 견적조건</h3>
-          {edit ? (
-            <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />
-          ) : (
-            estimate.conditions
-              .split("\n")
-              .filter((l) => l.trim())
-              .map((l, i) => <p key={i}>{l}</p>)
-          )}
-          {conditions.map((l, i) => (
-            <p key={`fixed-${i}`} className={edit ? "text-muted" : ""}>
-              {l}
-            </p>
-          ))}
-        </section>
-        <section className="min-w-0">
-          <h3 className="mb-1.5 font-extrabold">◆ 비고</h3>
-          {remarks.map((l, i) => (
-            <p key={i} className={`whitespace-pre-wrap ${edit ? "text-muted" : ""}`}>
-              {l}
-            </p>
-          ))}
-          {edit ? (
-            <div className="mt-1">
-              <BulletArea label="이 견적서의 비고" placeholder="비고 (선택)" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
-            </div>
-          ) : (
-            estimate.remarks
-              .split("\n")
-              .filter((l) => l.trim())
-              .map((l, i) => <p key={`own-${i}`}>{l}</p>)
-          )}
-          <div className="mt-5 text-right text-[0.95em]">
-            <p>견적 담당자 : {template.manager}</p>
-            <p>견적유효기간 : {template.validity}</p>
-          </div>
-        </section>
-      </div>
+      {/* 견적조건과 비고: 위 품목 표와 같은 선의 표. 내보낼 때는 이 칸(data-fill)이 늘어나 종이 아래까지 채운다. */}
+      <table className="mt-5 w-full table-fixed border-collapse leading-[1.7]">
+        <thead>
+          <tr>
+            <th scope="col" className={`${label} w-1/2`}>
+              견적조건
+            </th>
+            <th scope="col" className={label}>
+              비고
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-fill="" className="align-top">
+            <td className={`${box} px-3`}>
+              {edit ? (
+                <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />
+              ) : (
+                estimate.conditions
+                  .split("\n")
+                  .filter((l) => l.trim())
+                  .map((l, i) => <p key={i}>{l}</p>)
+              )}
+              {conditions.map((l, i) => (
+                <p key={`fixed-${i}`} className={edit ? "text-muted" : ""}>
+                  {l}
+                </p>
+              ))}
+            </td>
+            <td className={`${box} px-3`}>
+              {remarks.map((l, i) => (
+                <p key={i} className={`whitespace-pre-wrap ${edit ? "text-muted" : ""}`}>
+                  {l}
+                </p>
+              ))}
+              {edit ? (
+                <div className="mt-1">
+                  <BulletArea label="이 견적서의 비고" placeholder="비고 (선택)" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
+                </div>
+              ) : (
+                estimate.remarks
+                  .split("\n")
+                  .filter((l) => l.trim())
+                  .map((l, i) => <p key={`own-${i}`}>{l}</p>)
+              )}
+            </td>
+          </tr>
+          <tr>
+            <td className={`${box} px-3`}>
+              <span className="font-semibold">견적 담당자</span> : {template.manager}
+            </td>
+            <td className={`${box} px-3`}>
+              <span className="font-semibold">견적유효기간</span> : {template.validity}
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </article>
   );
 }

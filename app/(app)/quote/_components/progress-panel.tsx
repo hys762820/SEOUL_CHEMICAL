@@ -3,8 +3,11 @@
 // 견적서를 거래처에 보냈는지(견적서 발송), 거래처가 발주했는지(발주 확정) 체크하는 칸.
 // 입력 화면은 ProgressChecks, 저장한 접수(이력, 상세, 견적서)는 바로 저장하는 SavedProgress 를 쓴다.
 //
-// 이력관리 목록(sweep)에서는 체크 칸을 누른 채 위아래로 끌면 같은 열(견적발송끼리, 발주끼리)의 여러 줄이
+// 이력관리 목록(sweep)에서는 체크 칸을 누른 채 위아래로 끌면 같은 열(견적끼리, 발주끼리)의 여러 줄이
 // 한꺼번에 골라진다. 손을 떼면 한 번 확인하고 모두 같은 값으로 저장한다(bulkProgressAction).
+//
+// 이력관리의 '선택'으로 고른 줄에 '견적 체크'·'발주 체크'를 누르면 바로 저장하지 않고 체크해 둔다(staged).
+// '저장'을 눌러야 저장되고, '선택 취소'를 누르면 체크해 둔 것이 풀린다.
 
 import { useOptimistic, useSyncExternalStore, useTransition } from "react";
 import { bulkProgressAction, changeProgressAction } from "../_lib/history-actions";
@@ -22,7 +25,6 @@ type Look = {
 
 /** 끌어서 여러 줄을 고르는 데 쓰는 칸별 동작 */
 type SweepHandlers = {
-  marked: Record<Kind, boolean>;
   onDown: (kind: Kind, checked: boolean) => void;
   onEnter: (kind: Kind, checked: boolean) => void;
 };
@@ -35,14 +37,22 @@ export function ProgressChecks({
   subject,
   compact = false,
   sweep,
-}: Progress & Look & { onChange: (change: ProgressChange) => void; disabled?: boolean; sweep?: SweepHandlers }) {
+  marked,
+}: Progress &
+  Look & {
+    onChange: (change: ProgressChange) => void;
+    disabled?: boolean;
+    sweep?: SweepHandlers;
+    /** 끌어서 고른 칸이나 체크해 둔(저장 전) 칸. 파란 테두리로 보여 준다. */
+    marked?: Record<Kind, boolean>;
+  }) {
   const box = (kind: Kind, checked: boolean, on: ProgressChange, off: ProgressChange) => {
     const label = PROGRESS_LABEL[kind];
     return (
       <label
         title={sweep ? `${label.help} 누른 채 위아래로 끌면 여러 줄을 한꺼번에 바꿉니다.` : label.help}
         className={`flex cursor-pointer items-center gap-1.5 rounded font-semibold whitespace-nowrap text-ink ${
-          sweep?.marked[kind] ? "bg-brand-sky-pale ring-2 ring-brand-sky" : ""
+          marked?.[kind] ? "bg-brand-sky-pale ring-2 ring-brand-sky" : ""
         }`}
         onPointerDown={sweep && !disabled ? (e) => e.button === 0 && e.pointerType === "mouse" && sweep.onDown(kind, checked) : undefined}
         onPointerEnter={sweep ? () => sweep.onEnter(kind, checked) : undefined}
@@ -51,7 +61,7 @@ export function ProgressChecks({
       >
         <input
           type="checkbox"
-          className="size-4 flex-none cursor-pointer accent-brand-navy disabled:cursor-default"
+          className="size-4 flex-none cursor-pointer accent-brand-navy disabled:cursor-default disabled:opacity-100"
           checked={checked}
           disabled={disabled}
           aria-label={subject ? `${subject} ${label.name}` : label.name}
@@ -138,6 +148,81 @@ function finishSweep() {
   }, 0);
 }
 
+// ---- 고른 줄에 체크해 두기(저장 전) ----
+
+export type StagedChange = "sent" | "ordered";
+/** 체크해 둔 줄: 접수 번호 → [견적번호, 바꿀 값] */
+let staged = new Map<number, [string, StagedChange]>();
+let stagedSaving = false;
+
+function setStaged(next: Map<number, [string, StagedChange]>) {
+  staged = next;
+  emit();
+}
+
+/** 고른 줄에 체크해 둔다. 발주를 체크해 둔 줄은 견적만 체크해도 발주가 남는다. */
+export function stageProgress(rows: [number, string][], change: StagedChange) {
+  if (stagedSaving) return;
+  const next = new Map(staged);
+  for (const [id, quoteNo] of rows) next.set(id, [quoteNo, next.get(id)?.[1] === "ordered" ? "ordered" : change]);
+  setStaged(next);
+}
+
+/** 체크해 둔 것을 모두 푼다(저장하지 않음). */
+export function clearStaged() {
+  if (!stagedSaving && staged.size) setStaged(new Map());
+}
+
+/** 체크해 둔 줄 수와 저장 중인지 */
+export function useStaged(): { count: number; saving: boolean } {
+  const key = useSyncExternalStore(
+    subscribe,
+    () => `${staged.size}:${stagedSaving}`,
+    () => "0:false",
+  );
+  const [count, saving] = key.split(":");
+  return { count: Number(count), saving: saving === "true" };
+}
+
+/** 체크해 둔 줄의 견적번호(확인 창에 보여 준다) */
+export function stagedNames(): string[] {
+  return [...staged.values()].map(([quoteNo]) => quoteNo);
+}
+
+/** 체크해 둔 것을 저장한다. 실패하면 알림 문구를 돌려준다. */
+export async function saveStaged(): Promise<string> {
+  if (stagedSaving || staged.size === 0) return "";
+  stagedSaving = true;
+  emit();
+  const pick = (change: StagedChange) => [...staged].filter(([, [, c]]) => c === change).map(([id]) => id);
+  let message = "";
+  try {
+    for (const change of ["ordered", "sent"] as const) {
+      const ids = pick(change);
+      if (ids.length === 0) continue;
+      const result = await bulkProgressAction(ids, change);
+      if (!result.ok) {
+        message = result.message;
+        break;
+      }
+    }
+  } catch {
+    message = "저장 요청에 실패했습니다.";
+  }
+  stagedSaving = false;
+  setStaged(new Map());
+  return message;
+}
+
+/** 이 줄에 체크해 둔 값("" 이면 없음)과 저장 중인지 */
+function useStagedState(id: number): string {
+  return useSyncExternalStore(
+    subscribe,
+    () => (staged.has(id) ? `${staged.get(id)?.[1]}:${stagedSaving}` : ""),
+    () => "",
+  );
+}
+
 /** 이 줄이 끌어서 고른 줄인지, 저장 중이면 보여 줄 값 */
 function useSweepState(id: number): string {
   return useSyncExternalStore(
@@ -164,6 +249,7 @@ export function SavedProgress({
   const [shown, setShown] = useOptimistic<Progress>({ isQuoted, isOrdered });
   const state = useSweepState(receiptId);
   const [kind, on, bulkSaving] = state ? (state.split(":") as [Kind, string, string]) : [];
+  const [stagedChange, stagedBusy] = useStagedState(receiptId).split(":") as [StagedChange | "", string?];
 
   function change(next: ProgressChange) {
     const { set, confirm } = PROGRESS_CHANGES[next];
@@ -185,18 +271,28 @@ export function SavedProgress({
     const { set } = PROGRESS_CHANGES[changeOf(kind, on === "true")];
     view = { isQuoted: set.is_quoted ?? shown.isQuoted, isOrdered: set.is_ordered ?? shown.isOrdered };
   }
+  // 체크해 둔(아직 저장하지 않은) 값은 파란 테두리로 보여 준다.
+  const marked = { quoted: kind === "quoted", ordered: kind === "ordered" };
+  if (stagedChange) {
+    const { set } = PROGRESS_CHANGES[stagedChange];
+    const next = { isQuoted: set.is_quoted ?? view.isQuoted, isOrdered: set.is_ordered ?? view.isOrdered };
+    marked.quoted ||= next.isQuoted !== view.isQuoted;
+    marked.ordered ||= next.isOrdered !== view.isOrdered;
+    view = next;
+  }
 
   return (
     <ProgressChecks
       {...view}
       compact={compact}
       subject={quoteNo}
-      disabled={saving || bulkSaving === "true"}
-      onChange={change}
+      disabled={saving || bulkSaving === "true" || stagedBusy === "true"}
+      // 체크해 둔(저장 전) 줄은 '저장'이나 '선택 취소'로만 바뀐다. 흐리게 보이지 않게 칸은 막지 않는다.
+      onChange={stagedChange ? () => {} : change}
+      marked={marked}
       sweep={
         canSweep
           ? {
-              marked: { quoted: kind === "quoted", ordered: kind === "ordered" },
               onDown: (k, checked) => startSweep(receiptId, quoteNo, k, checked),
               onEnter: (k, checked) => enterSweep(receiptId, quoteNo, k, checked),
             }

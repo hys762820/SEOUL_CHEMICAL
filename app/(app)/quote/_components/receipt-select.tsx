@@ -3,10 +3,12 @@
 // 이력관리에서 접수를 골라 지우거나, 진행 상태를 한꺼번에 기록하거나, 내보낸다. 목록은 서버에서 그리므로 체크 칸은 data 속성으로 찾는다.
 // 체크 칸은 평소에는 접혀 있고, '선택'을 누르면 목록(#receipt-list)에 data-selecting 이 붙어 펼쳐진다.
 // 표(넓은 화면)와 카드(좁은 화면)에 같은 체크 칸이 있으므로 지금 보이는 칸만 센다.
+// 버튼은 목록 위 도구 줄에 작게 둔다(smallButtonClass).
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { bulkProgressAction, deleteReceiptsAction } from "../_lib/history-actions";
-import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { deleteReceiptsAction } from "../_lib/history-actions";
+import { buttonClass, primaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
+import { clearStaged, saveStaged, stageProgress, stagedNames, useStaged, type StagedChange } from "./progress-panel";
 
 const SELECTOR = "input[data-receipt-select]";
 
@@ -96,72 +98,75 @@ export function DeleteSelected() {
   return (
     // '선택'을 눌렀을 때만 보인다. 버튼의 inline-flex 가 hidden 을 이기지 않게 바깥 상자로 숨긴다.
     <span className="hidden group-data-[selecting=true]/list:inline-flex">
-      <button type="button" className={`${buttonClass} text-red-700 hover:text-red-700`} disabled={count === 0 || deleting} onClick={remove}>
+      <button type="button" className={`${smallButtonClass} text-red-700 hover:text-red-700`} disabled={count === 0 || deleting} onClick={remove}>
         {deleting ? "삭제 중" : `선택 삭제${count ? ` ${count}건` : ""}`}
       </button>
     </span>
   );
 }
 
-/** 고른 접수를 한꺼번에 '견적서 발송'이나 '발주 확정'으로 기록한다. '선택'을 눌렀을 때만 보인다. */
+/**
+ * 고른 접수에 '견적'·'발주'를 한꺼번에 체크해 둔다. 바로 저장하지 않고, '저장'을 눌러야 저장된다.
+ * '선택 취소'를 누르거나 페이지를 옮기면 체크해 둔 것이 풀린다. '선택'을 눌렀을 때만 보인다.
+ */
 export function BulkProgress() {
   const { count } = usePicked();
-  const [saving, startSaving] = useTransition();
-  const [doing, setDoing] = useState<"sent" | "ordered" | null>(null);
+  const staged = useStaged();
 
-  function mark(change: "sent" | "ordered") {
+  // 페이지나 조건이 바뀌어 이 칸이 사라지면 저장하지 않은 체크를 푼다.
+  useEffect(() => clearStaged, []);
+
+  function stage(change: StagedChange) {
     const chosen = picked();
     if (chosen.length === 0) return;
-    const names = chosen.map(([, quoteNo]) => quoteNo);
+    stageProgress(chosen, change);
+  }
+
+  async function save() {
+    const names = stagedNames();
+    if (names.length === 0) return;
     const list = names.length > 10 ? `${names.slice(0, 10).join(", ")} 외 ${names.length - 10}건` : names.join(", ");
-    const what =
-      change === "sent"
-        ? "'견적서 발송'으로 기록할까요?"
-        : "'발주 확정'으로 기록할까요? 견적서 발송도 함께 체크됩니다.";
-    if (!window.confirm(`고른 접수 ${chosen.length}건을 ${what}\n${list}\n\n팩스·이메일은 보내지 않고 진행 상태만 기록합니다.`)) return;
-    setDoing(change);
-    startSaving(async () => {
-      try {
-        const result = await bulkProgressAction(
-          chosen.map(([id]) => id),
-          change,
-        );
-        if (!result.ok) window.alert(result.message);
-      } catch {
-        window.alert("저장 요청에 실패했습니다.");
-      }
-      for (const box of document.querySelectorAll<HTMLInputElement>(SELECTOR)) box.checked = false;
-      document.dispatchEvent(new Event("receipt-select"));
-      setDoing(null);
-    });
+    if (!window.confirm(`체크해 둔 접수 ${names.length}건의 진행 상태를 저장할까요?\n${list}\n\n팩스·이메일은 보내지 않고 진행 상태만 기록합니다.`)) return;
+    const message = await saveStaged();
+    if (message) window.alert(message);
+    for (const box of document.querySelectorAll<HTMLInputElement>(SELECTOR)) box.checked = false;
+    document.dispatchEvent(new Event("receipt-select"));
   }
 
   return (
-    <span className="hidden gap-2 group-data-[selecting=true]/list:inline-flex">
-      <button type="button" className={secondaryButtonClass} disabled={count === 0 || saving} onClick={() => mark("sent")}>
-        {saving && doing === "sent" ? "기록 중" : `견적발송 체크${count ? ` ${count}건` : ""}`}
+    <span className="hidden flex-wrap items-center gap-1.5 group-data-[selecting=true]/list:inline-flex">
+      <button type="button" className={smallButtonClass} disabled={count === 0 || staged.saving} onClick={() => stage("sent")}>
+        견적 체크{count ? ` ${count}건` : ""}
       </button>
-      <button type="button" className={secondaryButtonClass} disabled={count === 0 || saving} onClick={() => mark("ordered")}>
-        {saving && doing === "ordered" ? "기록 중" : `발주 확정${count ? ` ${count}건` : ""}`}
+      <button type="button" className={smallButtonClass} disabled={count === 0 || staged.saving} onClick={() => stage("ordered")}>
+        발주 체크{count ? ` ${count}건` : ""}
       </button>
+      {staged.count > 0 && (
+        <button type="button" className={smallPrimaryButtonClass} disabled={staged.saving} onClick={() => void save()}>
+          {staged.saving ? "저장 중" : `저장 ${staged.count}건`}
+        </button>
+      )}
     </span>
   );
 }
 
-/** '선택' 버튼. 누르면 체크 칸이 펼쳐지고, '선택 취소'를 누르면 고른 것을 풀고 접는다. */
+/** '선택' 버튼. 누르면 체크 칸이 펼쳐지고, '선택 취소'를 누르면 고른 것과 저장하지 않은 체크를 풀고 접는다. */
 export function SelectToggle() {
   const [selecting, setSelecting] = useState(false);
+  const staged = useStaged();
   return (
     <button
       type="button"
       aria-pressed={selecting}
-      className={selecting ? secondaryButtonClass : buttonClass}
+      className={smallButtonClass}
+      disabled={staged.saving}
       onClick={() => {
         const list = document.getElementById("receipt-list");
         if (!list) return;
         if (selecting) {
           delete list.dataset.selecting;
           for (const box of document.querySelectorAll<HTMLInputElement>(SELECTOR)) box.checked = false;
+          clearStaged();
         } else list.dataset.selecting = "true";
         document.dispatchEvent(new Event("receipt-select"));
         setSelecting(!selecting);

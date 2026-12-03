@@ -129,6 +129,16 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
       <Panel>
+        {/* 검색 상자 바로 아래 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 목록보다 눈에 덜 띄게 작게 둔다. */}
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+          <SelectToggle />
+          {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
+          <BulkProgress key={`progress-${query}&${page}`} />
+          <DeleteSelected key={`${query}&${page}`} />
+          <span className="ml-auto flex items-center gap-1">
+            <TempBadge /> 회사 요청으로 넣은 임의의 단가
+          </span>
+        </div>
         {/* 자리가 좁으면(분할 화면, 휴대폰) 표 대신 카드로 보여 준다. 가로로 밀지 않는다. */}
         <div className="@container">
           <div className="mb-3 flex flex-wrap gap-1.5 @min-[950px]:hidden" aria-label="항목별 정렬·필터">
@@ -210,25 +220,16 @@ async function Screen({ searchParams }: { searchParams: Search }) {
           </ul>
         </div>
         {rows.length === 0 && <p className="py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-muted">
-          {/* 목록 바로 아래에서 이력을 골라 지운다. '선택'을 누르면 줄 앞에 체크 칸이 생긴다. */}
-          <span className="flex flex-wrap items-center gap-2">
-            <SelectToggle />
-            {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
-            <BulkProgress key={`progress-${query}&${page}`} />
-            <DeleteSelected key={`${query}&${page}`} />
-            <span className="ml-2">
-              <TempBadge /> 회사 요청으로 넣은 임의의 단가
-            </span>
-          </span>
-          <Pager page={page} pages={pages} size={size} total={found.length} href={listHref} />
-        </div>
+        <Pager page={page} pages={pages} size={size} total={found.length} href={listHref} />
       </Panel>
     </div>
   );
 }
 
-/** 페이지 번호와 한 페이지에 볼 건수 */
+/**
+ * 페이지 번호 줄. 번호는 가운데, 왼쪽에 총 건수와 쪽 이동 칸, 오른쪽에 한 페이지에 볼 건수.
+ * 페이지가 많으면 처음·끝 번호와 지금 페이지 둘레만 보여 주고 사이는 '…'로 줄인다. 번호를 적어 바로 갈 수도 있다.
+ */
 function Pager({
   page,
   pages,
@@ -243,11 +244,10 @@ function Pager({
   href: (extra: Record<string, string>) => string;
 }) {
   const to = (n: number) => href({ page: n > 1 ? String(n) : "" });
-  const start = Math.max(1, Math.min(page - 2, pages - 4));
-  const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i);
-  const step = "inline-flex size-8 items-center justify-center rounded-lg text-[13px] font-bold min-[480px]:size-9";
-  const go = (n: number, label: string, name: string) =>
-    n === page || n < 1 || n > pages ? (
+  const numbers = pageNumbers(page, pages);
+  const step = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-[13px] font-bold tabular-nums min-[480px]:h-9 min-[480px]:min-w-9";
+  const arrow = (n: number, label: string, name: string) =>
+    n < 1 || n > pages ? (
       <span className={`${step} text-line`} aria-hidden>
         {label}
       </span>
@@ -256,14 +256,19 @@ function Pager({
         {label}
       </Link>
     );
+  // 쪽 이동 칸은 지금 검색 조건을 그대로 실어 보낸다.
+  const keep = [...new URLSearchParams(href({ page: "" }).replace(/^\/quote\/history\??/, ""))];
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <nav aria-label="페이지" className="flex items-center gap-0.5">
-        {go(1, "«", "첫 페이지")}
-        {go(page - 1, "‹", "이전 페이지")}
-        {numbers.map((n) =>
-          n === page ? (
+    <div className="mt-4 grid grid-cols-1 items-center justify-items-center gap-3 text-[12.5px] text-muted min-[820px]:grid-cols-[1fr_auto_1fr]">
+      <nav aria-label="페이지" className="flex items-center gap-0.5 min-[820px]:col-start-2 min-[820px]:row-start-1">
+        {arrow(page - 1, "‹", "이전 페이지")}
+        {numbers.map((n, i) =>
+          n === 0 ? (
+            <span key={`gap-${i}`} className={`${step} font-normal text-faint`} aria-hidden>
+              …
+            </span>
+          ) : n === page ? (
             <span key={n} aria-current="page" className={`${step} bg-brand-navy text-white`}>
               {n}
             </span>
@@ -273,33 +278,60 @@ function Pager({
             </Link>
           ),
         )}
-        {go(page + 1, "›", "다음 페이지")}
-        {go(pages, "»", "마지막 페이지")}
+        {arrow(page + 1, "›", "다음 페이지")}
       </nav>
+      <form action="/quote/history" className="flex items-center gap-1.5 tabular-nums min-[820px]:col-start-1 min-[820px]:row-start-1 min-[820px]:justify-self-start">
+        <span className="text-faint">총 {total.toLocaleString("ko-KR")}건</span>
+        {pages > 1 && (
+          <>
+            <span aria-hidden className="text-line">
+              |
+            </span>
+            {keep.map(([key, value]) => (
+              <input key={key} type="hidden" name={key} value={value} />
+            ))}
+            <input
+              name="page"
+              type="number"
+              min={1}
+              max={pages}
+              aria-label={`갈 페이지 (1~${pages})`}
+              placeholder={String(page)}
+              className="h-8 w-14 rounded-md border border-line bg-white px-1.5 text-center text-[12.5px] text-ink [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+            />
+            <span className="text-faint">/ {pages.toLocaleString("ko-KR")}쪽</span>
+          </>
+        )}
+      </form>
       {/* 한 페이지에 볼 건수. 붙어 있는 세 칸 중 하나를 누른다. */}
-      <span className="flex items-center gap-2">
-        <span className="text-[12px] text-faint tabular-nums">총 {total.toLocaleString("ko-KR")}건</span>
-        <span role="group" aria-label="한 페이지에 볼 건수" className="inline-flex rounded-lg bg-[#f1f3f7] p-0.5">
-          {PAGE_SIZES.map((n) =>
-            n === size ? (
-              <span key={n} aria-current="true" className="rounded-md bg-white px-2.5 py-1 text-[12px] font-bold text-brand-navy shadow-sm">
-                {n}개
-              </span>
-            ) : (
-              <Link
-                key={n}
-                href={href({ size: n === PAGE_SIZES[0] ? "" : String(n), page: "" })}
-                className="rounded-md px-2.5 py-1 text-[12px] font-semibold text-muted hover:text-brand-navy"
-                scroll={false}
-              >
-                {n}개
-              </Link>
-            ),
-          )}
-        </span>
+      <span role="group" aria-label="한 페이지에 볼 건수" className="inline-flex rounded-lg bg-[#f1f3f7] p-0.5 min-[820px]:justify-self-end">
+        {PAGE_SIZES.map((n) =>
+          n === size ? (
+            <span key={n} aria-current="true" className="rounded-md bg-white px-2.5 py-1 text-[12px] font-bold text-brand-navy shadow-sm">
+              {n}개
+            </span>
+          ) : (
+            <Link
+              key={n}
+              href={href({ size: n === PAGE_SIZES[0] ? "" : String(n), page: "" })}
+              className="rounded-md px-2.5 py-1 text-[12px] font-semibold text-muted hover:text-brand-navy"
+              scroll={false}
+            >
+              {n}개
+            </Link>
+          ),
+        )}
       </span>
     </div>
   );
+}
+
+/** 보여 줄 페이지 번호. 0 은 '…'. 늘 7칸 이하(1 … 4 5 6 … 40). */
+function pageNumbers(page: number, pages: number): number[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  if (page <= 4) return [1, 2, 3, 4, 5, 0, pages];
+  if (page >= pages - 3) return [1, 0, pages - 4, pages - 3, pages - 2, pages - 1, pages];
+  return [1, 0, page - 1, page, page + 1, 0, pages];
 }
 
 /** 단가 칸. 임의단가는 같은 칸에서 숫자 앞에 표시해 숫자의 오른쪽 줄을 맞춘다. */

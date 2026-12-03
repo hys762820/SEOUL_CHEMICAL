@@ -1,8 +1,10 @@
 "use client";
 
-// 접수 상세의 본문: 위쪽 '접수 내역'(아파트명, 진행 상태, 모든 항목을 엑셀처럼 촘촘히 늘어놓고 고침)과 그 아래의 견적서.
-// 둘은 같은 값을 쓴다. 처음에는 읽기만 하고, '수정'을 누르면 표의 칸을 고칠 수 있다(견적서는 ⚙ 로 고친다).
-// 어디서 고쳐도 서로 바로 바뀌고, '수정 저장'을 눌러야 접수에 저장된다.
+// 접수 상세의 본문: 위쪽 머리(아파트명, 진행 상태, 버튼)와, '접수 내역 | 견적서' 단추로 바꿔 보는 본문 하나.
+// - 접수 내역: 모든 항목을 엑셀처럼 촘촘히 늘어놓은 표(기본)
+// - 견적서: 그 값으로 만든 견적서 한 장
+// 둘은 같은 값을 쓴다. 처음에는 읽기만 하고, '수정'을 누르면 표와 견적서의 칸을 모두 고칠 수 있다.
+// 어디서 고쳐도 다른 쪽에 바로 반영되고, '수정 저장'을 눌러야 접수에 저장된다.
 // 견적명·견적일·부가세 방식·견적조건 글, 줄의 공급가액·세액·합계 덮어쓰기와 비고는 견적서에만 쓰는 값이라 저장하지 않는다.
 
 import Link from "next/link";
@@ -46,9 +48,12 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
   /** '수정'을 눌렀는지. 견적서(⚙)에서 고쳐 바뀐 값이 있어도 저장 버튼이 보이게 고치는 중으로 본다. */
   const [editMode, setEditMode] = useState(false);
   const editing = editMode || dirty;
+  /** 본문에 보여 줄 것. 기본은 접수 내역 표다. */
+  const [view, setView] = useState<"sheet" | "estimate">("sheet");
 
   function cancel() {
     setDraft(original);
+    setDoc({ title: null, date: today, vatMode: "excluded", conditions: null });
     setExtras([]);
     setErrors({});
     setMessage("");
@@ -160,32 +165,66 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
             )}
           </span>
         </div>
-        <p aria-live="polite" className={`mt-1 mb-2 text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
-          {message ||
-            (dirty
-              ? "고친 내용이 있습니다. '수정 저장'을 눌러야 접수에 저장됩니다."
-              : editing
-                ? "칸을 눌러 고치면 아래 견적서에 바로 반영됩니다."
-                : "'수정'을 누르면 칸을 고칠 수 있습니다.")}
-        </p>
-        <ReceiptSheet quoteNo={record.quote_no} draft={draft} errors={errors} lines={lines} readOnly={!editing} onChange={update} />
+        {/* 본문 바꾸기: 접수 내역 표(기본) | 견적서. 두 쪽은 같은 값을 쓴다. */}
+        <div className="mt-2 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <ViewSwitch view={view} onChange={setView} />
+          <p aria-live="polite" className={`text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
+            {message ||
+              (dirty
+                ? "고친 내용이 있습니다. '수정 저장'을 눌러야 접수에 저장됩니다."
+                : editing
+                  ? view === "sheet"
+                    ? "칸을 눌러 고치면 견적서에도 바로 반영됩니다."
+                    : "회색 칸을 눌러 고치면 접수 내역에도 바로 반영됩니다."
+                  : "'수정'을 누르면 칸을 고칠 수 있습니다.")}
+          </p>
+        </div>
+        {view === "sheet" && <ReceiptSheet quoteNo={record.quote_no} draft={draft} errors={errors} lines={lines} readOnly={!editing} onChange={update} />}
       </section>
 
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[17px] font-extrabold">견적서</h2>
-        <Link href={`/quote/estimate?ids=${record.id}`} className={secondaryButtonClass}>
-          같은 거래처의 다른 접수와 묶어 만들기 <span aria-hidden>→</span>
-        </Link>
-      </div>
-      <EstimateWorkspace
-        target={{ id: record.id, createdAt: record.created_at }}
-        estimate={estimate}
-        edit={{ set }}
-        unsent={record.is_quoted ? [] : [{ id: record.id, quoteNo: record.quote_no }]}
-        editNote="접수 항목은 위 '수정 저장'으로 저장됩니다."
-        askAfterExport={false}
-      />
+      {view === "estimate" && (
+        <EstimateWorkspace
+          target={{ id: record.id, createdAt: record.created_at }}
+          estimate={estimate}
+          edit={{ set }}
+          editing={editing}
+          hideSave
+          // 위의 목록 버튼·머리 상자·도구 줄을 뺀 높이에 맞춰, 내리지 않고 한 장을 본다.
+          fitHeight="min-[900px]:h-[calc(100vh-360px)]"
+          tools={
+            <Link href={`/quote/estimate?ids=${record.id}`} className={buttonClass}>
+              같은 거래처의 다른 접수와 묶어 만들기 <span aria-hidden>→</span>
+            </Link>
+          }
+          unsent={[]}
+          editNote="접수 항목은 위 '수정 저장'으로 저장됩니다."
+          askAfterExport={false}
+        />
+      )}
     </>
+  );
+}
+
+/** '접수 내역 | 견적서' 붙은 단추 두 개. 고른 쪽이 남색으로 채워진다. */
+function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: (view: "sheet" | "estimate") => void }) {
+  const item = (key: "sheet" | "estimate", name: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={view === key}
+      className={`h-9 cursor-pointer px-4 text-[13px] font-bold focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+        view === key ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-brand-sky-pale hover:text-brand-navy"
+      }`}
+      onClick={() => onChange(key)}
+    >
+      {name}
+    </button>
+  );
+  return (
+    <span role="tablist" aria-label="보기" className="inline-flex overflow-hidden rounded-lg border border-line [&>button+button]:border-l [&>button+button]:border-line">
+      {item("sheet", "접수 내역")}
+      {item("estimate", "견적서")}
+    </span>
   );
 }
 
