@@ -20,12 +20,15 @@ import { sampleNewsData } from "../_adapters/newsdata/sample";
 import { sampleTranslator } from "../_adapters/translator/sample";
 import {
   isDomesticNotNews,
+  isGovTradeTitle,
   keepTradeArticle,
+  matchesDomesticCategory,
   isNotNews,
   fetchDomestic,
   fetchDomesticFromFinlight,
   fetchDomesticFromNewsData,
   fetchForeignGovPress,
+  isDroppedForeignGov,
   fetchGovPress,
   fetchKotra,
   fetchOverseas,
@@ -37,11 +40,17 @@ import {
 } from "./collect";
 import { judgeImportance, titleHas } from "./importance";
 import { cleanPress } from "./text";
-import { DOMESTIC_CATEGORIES, DOMESTIC_DAYS, GOV_CATEGORY, KO_TOPIC, KOTRA_DAYS, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
+import { DOMESTIC_CATEGORIES, GOV_CATEGORY, KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
-import { deleteOldNaverArticles, readArticles, type StoredArticles } from "./store";
+import { deleteOldNaverArticles, OTHER_RETENTION_DAYS, readArticles, type StoredArticles } from "./store";
+
+/**
+ * 화면으로 보내는 기사 기간: DB 에 보관하는 90일 전부. 화면은 기본으로 최근 30일만 보이고,
+ * "직접 설정"으로 90일 전까지 고를 수 있다 (2026-12-03). 네이버는 약관상 21일 그대로.
+ */
+const VIEW_MAX_DAYS = OTHER_RETENTION_DAYS;
 
 const RUN_SOURCE: Record<NewsArticle["source"], string> = {
   naver: "news-naver",
@@ -95,7 +104,7 @@ async function shouldShowStored(source: NewsArticle["source"], stored: StoredArt
  */
 async function readOrEmpty(source: NewsArticle["source"]): Promise<StoredArticles> {
   try {
-    return await readArticles(source, source === "naver" ? undefined : KOTRA_DAYS);
+    return await readArticles(source, source === "naver" ? undefined : VIEW_MAX_DAYS);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (/does not exist|Could not find the table|schema cache/i.test(message)) {
@@ -145,10 +154,11 @@ function prepare(articles: NewsArticle[], rules: NewsRules, hidden: Set<string>)
 /** 저장된 네이버 기사를 무역 이슈 분류별, 사용 중인 품목별로 나눈다. 저장된 순서를 바꾸지 않는다. */
 function groupDomestic(articles: NewsArticle[], rules: NewsRules): { issues: DomesticGroup[]; products: DomesticGroup[] } {
   return {
+    // 분류 규칙을 화면에서도 다시 본다: 규칙을 고치기 전에 저장된 기사도 바로 빠지게 (예: 2026-12-03 농축산물·인물 기사 제외)
     issues: DOMESTIC_CATEGORIES.map((cat) => ({
       key: cat.key,
       label: cat.label,
-      articles: articles.filter((a) => a.category === cat.label),
+      articles: articles.filter((a) => a.category === cat.label && (a.source === "naver" || matchesDomesticCategory(a.title, cat, rules.domesticExclude))),
     })),
     products: rules.activeProducts.map((p) => ({
       key: p.en,
@@ -165,10 +175,14 @@ function groupDomestic(articles: NewsArticle[], rules: NewsRules): { issues: Dom
  */
 async function loadGov(rules: NewsRules, hidden: Set<string>): Promise<{ mode: "sample" | "db"; articles: NewsArticle[] }> {
   try {
-    const stored = await readArticles("gov", DOMESTIC_DAYS);
+    const stored = await readArticles("gov", VIEW_MAX_DAYS);
     if (await shouldShowStored("gov", stored)) {
       // 나라가 있는 것은 해외 정부 발표라 국내 칸에서 뺀다 (해외 무역 이슈에 보인다)
-      return { mode: "db", articles: prepare(stored.articles.filter((a) => !a.country), rules, hidden).sort(byNewest) };
+      // 정부 발표 규칙도 화면에서 다시 본다 (예: 2026-12-03 "물류"·"포상" 규칙 변경이 저장된 발표에도 바로 적용)
+      return {
+        mode: "db",
+        articles: prepare(stored.articles.filter((a) => !a.country && isGovTradeTitle(a.title, rules)), rules, hidden).sort(byNewest),
+      };
     }
     return { mode: "sample", articles: await fetchGovPress(sampleGovPress, undefined, rules) };
   } catch (e) {
@@ -194,12 +208,12 @@ async function loadDomesticNews(rules: NewsRules, hidden: Set<string>): Promise<
   if (!NAVER_ENABLED) {
     // 국내 뉴스를 NewsData 한국어 기사(topic = "국내 기사")와 finlight 한국어 경제 뉴스로 보여 준다. 최근 30일, 최신순.
     const stored = await readOrEmpty("newsdata");
-    const fin = await readArticles("finlight", DOMESTIC_DAYS).catch((e) => {
+    const fin = await readArticles("finlight", VIEW_MAX_DAYS).catch((e) => {
       console.warn("[news] finlight 기사 읽기 실패:", e instanceof Error ? e.message : e);
       return { articles: [] as NewsArticle[], savedAt: undefined };
     });
     if ((await shouldShowStored("newsdata", stored)) || (await shouldShowStored("finlight", fin))) {
-      const since = new Date(Date.now() - DOMESTIC_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      const since = new Date(Date.now() - VIEW_MAX_DAYS * 24 * 60 * 60 * 1000).toISOString();
       const ko = [...stored.articles.filter((a) => a.topic === KO_TOPIC), ...fin.articles]
         .filter((a) => a.publishedAt >= since)
         .sort(byNewest);
@@ -221,9 +235,11 @@ async function loadDomesticNews(rules: NewsRules, hidden: Set<string>): Promise<
 /** 해외 정부 발표(미국 관보·USTR·EU). 수집 전이면 샘플, 읽기 실패면 빈 목록 (해외 뉴스는 그대로 보이게) */
 async function loadForeignGov(rules: NewsRules, hidden: Set<string>): Promise<{ mode: "sample" | "db"; articles: NewsArticle[] }> {
   try {
-    const stored = await readArticles("gov", KOTRA_DAYS);
+    const stored = await readArticles("gov", VIEW_MAX_DAYS);
     if (await shouldShowStored("gov", stored)) {
-      return { mode: "db", articles: prepare(stored.articles.filter((a) => a.country), rules, hidden) };
+      // 기관별로 빼는 제목(FOREIGN_GOV_DROP)은 규칙이 생기기 전에 저장된 발표도 화면에서 뺀다
+      const kept = stored.articles.filter((a) => a.country && !isDroppedForeignGov(a.title, a.press));
+      return { mode: "db", articles: prepare(kept, rules, hidden) };
     }
     const articles = await fetchForeignGovPress(sampleForeignGov, undefined, rules);
     return { mode: "sample", articles };
@@ -290,6 +306,23 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
   } catch {
     rows = [];
   }
+  // 번역이 아직 안 된 해외 기사가 남아 있는 출처 (번역 실패를 "일부 실패"로 보일지 정할 때 쓴다.
+  // 나중에 밀린 번역을 끝냈으면 다음 수집 전이라도 초록 불로 돌아오게)
+  const untranslated = new Set<string>();
+  try {
+    const { data } = await createSupabaseAdminClient()
+      .from("news_articles")
+      .select("source")
+      .eq("section", "해외")
+      .in("source", ["newsdata", "gov"])
+      .neq("topic", KO_TOPIC)
+      .is("translated_title", null)
+      .limit(200);
+    for (const r of data ?? []) untranslated.add(r.source as string);
+  } catch {
+    // 못 읽으면 기록에 적힌 대로 보인다
+    for (const s of ["newsdata", "gov"]) untranslated.add(s);
+  }
 
   return sources.map((source): CollectionStatus => {
     const label = SOURCE_LABEL[source];
@@ -299,7 +332,7 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
     if (last.note?.startsWith("API 키 없음")) return { source, label, state: "sample", at: last.started_at };
     // 기사는 받았지만 제목 번역이 실패했으면 "일부 실패"로 알린다 (예: Claude API 충전 금액 부족). 초록 점으로 보이면 직원이 모른다
     const translateFail = last.note?.match(/번역 실패: (.*)$/);
-    if (last.success && translateFail) {
+    if (last.success && translateFail && untranslated.has(source)) {
       return { source, label, state: "partial", at: last.started_at, message: friendlyError(translateFail[1]), lastSuccessAt: last.started_at };
     }
     if (last.success) return { source, label, state: "ok", at: last.started_at };
@@ -354,6 +387,6 @@ export async function loadNewsForScreen() {
     productNames: rules.activeProducts.map((p) => p.ko),
     productWords: rules.productWords, // 브리핑에서 회사 품목 관련 기사인지 볼 때 쓴다
     hiddenCount: hidden.size,
-    now: Date.now(), // 화면을 만든 시각. "NEW"(하루 안 기사) 판단 기준 (서버·브라우저 화면이 같게)
+    now: Date.now(), // 화면을 만든 시각. 기간 계산 기준 (서버·브라우저 화면이 같게)
   };
 }

@@ -112,10 +112,11 @@ function bigrams(text: string): Set<string> {
  */
 const STORY_WORDS: Record<string, string[]> = {
   // 비료 묶음: 같은 요소 공장 기사를 "urea"로 쓰기도, "fertilizer"로 쓰기도 해서 한 묶음으로 본다
-  비료: ["fertili", "urea", "ammonia", "potash", "phosph", "nitrate"],
-  소금: ["salt"],
-  알칼리: ["soda", "caustic", "chlor"],
-  황산: ["sulf"],
+  // 중국어 말도 같은 묶음에 넣는다 (2026-12-03: "湖北宜化…14.45亿元…磷石膏制硫酸" 기사가 두 언론사에서 따로 보였다)
+  비료: ["fertili", "urea", "ammonia", "potash", "phosph", "nitrate", "尿素", "化肥", "钾肥", "磷", "合成氨"],
+  소금: ["salt", "融雪", "工业盐"],
+  알칼리: ["soda", "caustic", "chlor", "烧碱", "纯碱", "氯碱"],
+  황산: ["sulf", "硫酸"],
 };
 
 function storyKeys(title: string): { amounts: Set<string>; words: Set<string> } | undefined {
@@ -126,6 +127,11 @@ function storyKeys(title: string): { amounts: Set<string>; words: Set<string> } 
     const raw = m[1].replace(",", ".");
     if (!raw.includes(".") && Number(raw) < 100) continue; // "2 million" 같은 흔한 수는 다른 소식과 겹치기 쉽다
     amounts.add(`${raw}${m[2][0]}`);
+  }
+  // 중국어 금액·물량: "14.45亿元", "200万吨". 소수점이 있거나 100 이상인 수만 (흔한 작은 수는 다른 소식과 겹친다)
+  for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(亿|万吨)/g)) {
+    if (!m[1].includes(".") && Number(m[1]) < 100) continue;
+    amounts.add(`${m[1]}${m[2]}`);
   }
   if (amounts.size === 0) return undefined;
   const words = new Set(Object.keys(STORY_WORDS).filter((k) => STORY_WORDS[k].some((w) => t.includes(w))));
