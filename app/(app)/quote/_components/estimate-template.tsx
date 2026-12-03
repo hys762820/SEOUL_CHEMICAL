@@ -1,6 +1,6 @@
 "use client";
 
-// 견적서 양식과 기본값(공급자, 대표자 직인, 입금계좌, 늘 붙이는 문구). 이 컴퓨터의 브라우저에만, 로그인한 사람별로 따로 저장한다.
+// 견적서 양식과 기본값(공급자, 대표자 직인, 입금계좌, 고정문구). 이 컴퓨터의 브라우저에만, 로그인한 사람별로 따로 저장한다.
 // 직인 이미지가 저장소나 공용 DB에 올라가지 않게 서버로 보내지 않는다. 그래서 한 사람이 바꾼 기본값은 다른 사람의 화면에 영향이 없다.
 //
 // 저장할 때마다 적용 범위(모든 견적서 / 앞으로 받는 접수 / 고른 접수)와 함께 새 판으로 쌓는다(TemplateVersion).
@@ -479,10 +479,10 @@ export function TemplateFields({
         </div>
       </section>
       <section className="grid gap-3">
-        <h3 className="text-[14px] font-extrabold text-brand-navy">늘 붙이는 문구</h3>
+        <h3 className="text-[14px] font-extrabold text-brand-navy">고정문구</h3>
         {area("발주 회신 안내", draft.orderNotice, (v) => setDraft((prev) => ({ ...prev, orderNotice: v })), "발주 진행 시 ...")}
-        {area("견적조건 아래 문구 (한 줄에 하나)", draft.conditionNotes, (v) => setDraft((prev) => ({ ...prev, conditionNotes: v })), "예: ※ 지게차 지원 불가")}
-        {area("비고 아래 문구 (한 줄에 하나)", draft.remarkNotes, (v) => setDraft((prev) => ({ ...prev, remarkNotes: v })), "예: 지하 진입 시 독차 비용 추가 발생")}
+        {area("견적조건 아래 문구", draft.conditionNotes, (v) => setDraft((prev) => ({ ...prev, conditionNotes: v })), "예: ※ 지게차 지원 불가")}
+        {area("비고 아래 문구", draft.remarkNotes, (v) => setDraft((prev) => ({ ...prev, remarkNotes: v })), "예: 지하 진입 시 독차 비용 추가 발생")}
       </section>
     </div>
   );

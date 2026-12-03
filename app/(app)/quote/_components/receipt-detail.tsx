@@ -7,7 +7,6 @@
 // 어디서 고쳐도 다른 쪽에 바로 반영되고, '수정 저장'을 눌러야 접수에 저장된다.
 // 견적명·견적일·부가세 방식·견적조건 글, 줄의 공급가액·세액·합계 덮어쓰기와 비고는 견적서에만 쓰는 값이라 저장하지 않는다.
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, type TemplateTarget, type VatMode } from "../_lib/estimate";
 import { withCommas } from "../_lib/format";
@@ -176,7 +175,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
                   ? view === "sheet"
                     ? "칸을 눌러 고치면 견적서에도 바로 반영됩니다."
                     : "회색 칸을 눌러 고치면 접수 내역에도 바로 반영됩니다."
-                  : "'수정'을 누르면 칸을 고칠 수 있습니다.")}
+                  : "")}
           </p>
         </div>
         {view === "sheet" && <ReceiptSheet quoteNo={record.quote_no} draft={draft} errors={errors} lines={lines} readOnly={!editing} onChange={update} />}
@@ -189,13 +188,8 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
           edit={{ set }}
           editing={editing}
           hideSave
-          // 위의 목록 버튼·머리 상자·도구 줄을 뺀 높이에 맞춰, 내리지 않고 한 장을 본다.
-          fitHeight="min-[900px]:h-[calc(100vh-360px)]"
-          tools={
-            <Link href={`/quote/estimate?ids=${record.id}`} className={buttonClass}>
-              같은 거래처의 다른 접수와 묶어 만들기 <span aria-hidden>→</span>
-            </Link>
-          }
+          // 글자를 읽을 수 있게 너비에 맞춰(실제 크기까지) 그린다. 길면 화면을 내려 본다.
+          fitWidthOnly
           unsent={[]}
           editNote="접수 항목은 위 '수정 저장'으로 저장됩니다."
           askAfterExport={false}
@@ -231,9 +225,9 @@ function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: 
 // ---------- 접수 내역: '이름 | 값'을 옆으로 붙여 촘촘히 늘어놓는다 ----------
 
 const line = "border-r border-b border-[#c9d1de]";
-const labelCell = `${line} flex items-center bg-[#eef3fa] px-2 text-[11.5px] font-bold whitespace-nowrap text-muted`;
+const labelCell = `${line} flex items-center bg-[#eef3fa] px-3 text-[13px] font-bold whitespace-nowrap text-muted`;
 const input =
-  "h-8 w-full min-w-0 bg-transparent px-2 text-[13px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
+  "h-11 w-full min-w-0 bg-transparent px-3 text-[14.5px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
 /** 넓으면 한 줄에 '이름 | 값' 네 쌍, 좁으면 한 쌍 */
 const pairs = "grid grid-cols-[auto_minmax(0,1fr)] border-t border-l border-[#c9d1de] min-[900px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]";
 
@@ -285,7 +279,7 @@ function ReceiptSheet({
   );
   const setItem = (index: number, patch: Partial<ReceiptInput["items"][number]>) =>
     onChange({ items: draft.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) });
-  const head = `${line} bg-[#eef3fa] px-2 py-1 text-[11.5px] font-bold whitespace-nowrap text-muted`;
+  const head = `${line} bg-[#eef3fa] px-3 py-2.5 text-[13px] font-bold whitespace-nowrap text-muted`;
   const errorList = Object.values(errors);
 
   return (
@@ -313,7 +307,7 @@ function ReceiptSheet({
 
       <div className={pairs}>
         <Pair label="견적번호">
-          <span className="flex h-8 items-center px-2 text-[13px] font-bold text-brand-navy">{quoteNo}</span>
+          <span className="flex h-11 items-center px-3 text-[14.5px] font-bold text-brand-navy">{quoteNo}</span>
         </Pair>
         {text("receiptDate", "접수일 *", "", { type: "date" })}
         {text("apartmentName", "아파트명 *")}
@@ -345,7 +339,7 @@ function ReceiptSheet({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] table-fixed border-collapse border-t border-l border-[#c9d1de] text-[13px] tabular-nums">
+        <table className="w-full min-w-[560px] table-fixed border-collapse border-t border-l border-[#c9d1de] text-[14.5px] tabular-nums">
           <colgroup>
             <col />
             <col className="w-[100px]" />
@@ -387,7 +381,7 @@ function ReceiptSheet({
                       <input aria-label={`${index + 1}번 단가`} className={`${input} text-right`} inputMode="numeric" readOnly={readOnly} value={item.unitPrice} onChange={(e) => setItem(index, { unitPrice: withCommas(e.target.value) })} />
                     </span>
                   </td>
-                  <td className={`${line} px-2 text-right`}>{money(numberOf(item.qty) * numberOf(item.unitPrice))}</td>
+                  <td className={`${line} px-3 text-right`}>{money(numberOf(item.qty) * numberOf(item.unitPrice))}</td>
                   <td className={`${line} text-center`}>
                     <button
                       type="button"
