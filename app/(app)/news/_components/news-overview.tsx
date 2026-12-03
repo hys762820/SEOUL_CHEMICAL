@@ -106,11 +106,14 @@ export function Briefing({
   overseas,
   productWords,
   productNames,
+  since,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   productWords: string[];
   productNames: string[];
+  /** 이 시각 이후 기사만 고른다 (최근 30일. 화면에는 90일치까지 와 있다) */
+  since: number;
 }) {
   // 지난 방문 시각: 화면을 처음 그린 뒤 브라우저에서 읽고, 지금 시각으로 바꿔 둔다. (한 번만)
   const [lastVisit, setLastVisit] = useState<number | null>(null);
@@ -144,8 +147,9 @@ export function Briefing({
     if (previous > 0) setLastVisit(previous);
   }, []);
 
-  const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles) : [];
-  const overseasAll = overseas.ok ? overseas.data.articles : [];
+  const recent = (a: NewsArticle) => !a.publishedAt || new Date(a.publishedAt).getTime() >= since;
+  const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles).filter(recent) : [];
+  const overseasAll = overseas.ok ? overseas.data.articles.filter(recent) : [];
 
   // 국내·해외 공통: 같은 품목을 국내·해외가 함께 다룬 소식 (2026-12-03 팀 의견으로 KOTRA 칸 대신 맨 앞에 둠. KOTRA 는 KOTRA 소식 탭)
   const common = pickCommon(domesticAll, overseasAll, productNames);

@@ -104,20 +104,22 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** 화면 위쪽 검색칸과 기간 버튼으로 정한 거르기 조건 */
 type Filter = {
   text: string; // 제목 검색어 (소문자)
-  since: number | null; // 이 시각 이후 기사만 (null 이면 전체 기간)
+  since: number | null; // 이 시각 이후 기사만 (null 이면 받은 기사 전체)
   until?: number | null; // 이 시각 이전 기사만 (직접 설정한 끝 날짜, 그날 끝까지)
 };
 
 /** 기간 버튼: 전체 / 최근 7일 / 최근 3일 / 직접 설정 (2026-12-03 팀 의견: 기간을 직접 고르고, 언제부터 언제까지인지 보이게) */
 const PERIODS = [
-  { key: "all", label: "전체 기간", days: null },
+  { key: "30", label: "최근 30일", days: 30 },
   { key: "7", label: "최근 7일", days: 7 },
   { key: "3", label: "최근 3일", days: 3 },
   { key: "custom", label: "직접 설정", days: null },
 ] as const;
 
-/** 화면에 기사를 보여 주는 최대 기간 (저장된 기사 중 최근 30일) */
-const MAX_DAYS = 30;
+/** 기본으로 보여 주는 기간 (최근 30일) */
+const DEFAULT_DAYS = 30;
+/** "직접 설정"으로 고를 수 있는 가장 오래된 날 (DB 에 90일 보관) */
+const MAX_DAYS = 90;
 
 /** 서울 날짜 "2026-12-03" → 그날 0시(서울)의 시각. 끝 날짜면 그날 23:59:59 */
 function seoulDayMs(ymd: string, end = false): number | null {
@@ -216,21 +218,22 @@ export function NewsBoard({
   }, [domestic, overseas, kotra]);
   const [tab, setTab] = useState<Tab>("products");
   const [search, setSearch] = useState("");
-  const [period, setPeriod] = useState<PeriodKey>("all");
+  const [period, setPeriod] = useState<PeriodKey>("30");
   const days = PERIODS.find((p) => p.key === period)?.days ?? null;
   // 기간 기준 시각은 버튼을 누를 때마다 다시 잡는다. (화면을 오래 열어 둬도 크게 어긋나지 않음)
-  const [periodStart, setPeriodStart] = useState<number | null>(null);
+  // 처음에는 최근 30일 (서버가 화면을 만든 시각 기준이라 서버·브라우저 화면이 같다)
+  const [periodStart, setPeriodStart] = useState<number | null>(now - DEFAULT_DAYS * DAY_MS);
   // 직접 설정: 시작·끝 날짜 (서울 날짜 "2026-11-20"). 처음에는 최근 30일 전체
   const todayYmd = formatSeoulDate(new Date(now).toISOString());
   const minYmd = formatSeoulDate(new Date(now - MAX_DAYS * DAY_MS).toISOString());
-  const [customFrom, setCustomFrom] = useState(minYmd);
+  const [customFrom, setCustomFrom] = useState(formatSeoulDate(new Date(now - DEFAULT_DAYS * DAY_MS).toISOString()));
   const [customTo, setCustomTo] = useState(todayYmd);
   const custom = period === "custom";
   const q: Filter = custom
     ? { text: search.trim().toLowerCase(), since: seoulDayMs(customFrom), until: seoulDayMs(customTo, true) }
     : { text: search.trim().toLowerCase(), since: days === null ? null : periodStart };
   // 지금 보이는 기간 (언제부터 언제까지인지 버튼 옆에 보인다)
-  const rangeFrom = custom ? customFrom : formatSeoulDate(new Date(days === null ? now - MAX_DAYS * DAY_MS : (periodStart ?? now)).toISOString());
+  const rangeFrom = custom ? customFrom : formatSeoulDate(new Date(periodStart ?? now - DEFAULT_DAYS * DAY_MS).toISOString());
   const rangeTo = custom ? customTo : todayYmd;
 
   // 탭 옆 숫자는 지금 검색어·기간으로 거른 건수 (거르면 숫자도 함께 줄어든다)
@@ -245,7 +248,7 @@ export function NewsBoard({
   return (
     <NowContext value={now}>
     <CollectionStatusBar status={status} now={now} />
-    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} />
+    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} since={now - DEFAULT_DAYS * DAY_MS} />
     <section className="rounded-xl border border-line bg-white px-3 py-4 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
