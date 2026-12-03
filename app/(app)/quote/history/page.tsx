@@ -52,7 +52,7 @@ const LAYOUT: Record<ColumnKey, { width: string; align: keyof typeof ALIGN }> = 
   amount: { width: "w-[78px]", align: "right" },
   status: { width: "w-[122px]", align: "left" },
   payment: { width: "w-[66px]", align: "left" },
-  contact: { width: "w-[58px]", align: "center" },
+  contact: { width: "w-[74px]", align: "center" },
 };
 
 async function Screen({ searchParams }: { searchParams: Search }) {
@@ -171,7 +171,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                   {/* 검색 결과 안에서의 순번. 페이지를 넘겨도 이어서 센다. */}
                   <td className="px-1 py-1 text-center text-faint">{first + index + 1}</td>
                   <td className="relative z-10 px-1.5 py-1">
-                    <SavedProgress compact receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+                    <SavedProgress compact sweep receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
                   </td>
                   <td className="px-1.5 py-1 font-bold whitespace-nowrap text-brand-navy">{r.quote_no}</td>
                   <td className="px-1.5 py-1 whitespace-nowrap">
@@ -318,7 +318,7 @@ function Card({ number, record: r, href, today }: { number: number; record: Rece
     <li className="relative flex min-w-0 flex-col rounded-lg border border-line p-3 text-[13px] tabular-nums hover:border-brand-sky">
       {/* 진행 상태를 맨 위에 두어 바로 체크한다. */}
       <div className="relative z-10 mb-2 border-b border-line-soft pb-2">
-        <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+        <SavedProgress sweep receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
       </div>
       <p className="flex flex-wrap items-center justify-between gap-x-2">
         <span className="flex items-center gap-2">

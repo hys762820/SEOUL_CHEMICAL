@@ -74,17 +74,18 @@ export async function markQuotedAction(ids: number[]): Promise<{ ok: true } | { 
 }
 
 /**
- * 이력관리에서 고른 접수를 한꺼번에 '견적서 발송' 또는 '발주 확정'으로 기록한다. 한 번에 100건까지.
+ * 이력관리에서 고른 접수의 진행 상태를 한꺼번에 바꾼다(체크 또는 체크 풀기). 한 번에 100건까지.
  * 발주 확정은 견적서 발송도 함께 체크한다(PROGRESS_CHANGES). 이미 그 상태인 접수는 값이 그대로다.
+ * '선택' 뒤의 버튼과, 진행 상태 체크 칸을 끌어서 여러 줄을 한꺼번에 체크할 때 쓴다.
  */
 export async function bulkProgressAction(
   ids: number[],
-  change: "sent" | "ordered",
+  change: ProgressChange,
 ): Promise<{ ok: true; count: number } | { ok: false; message: string }> {
   await requireAllowedUser();
 
   if (
-    (change !== "sent" && change !== "ordered") ||
+    !isProgressChange(change) ||
     !Array.isArray(ids) ||
     ids.length === 0 ||
     ids.length > 100 ||

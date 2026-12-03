@@ -4,10 +4,11 @@
 // - 앞으로 받는 접수에만(기본) / 모든 견적서 / 기간·진행 상태·검색어로 고른 견적서
 // 값은 이 컴퓨터의 브라우저에만, 로그인한 사람별로 저장한다(estimate-template.tsx). 다른 사람의 기본값에 영향이 없다.
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
 import { DEFAULT_TEMPLATE, pickTemplate, type EstimateTemplate, type TemplateScope, type TemplateVersion } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
+import { FitPage } from "./fit-page";
 import {
   SAMPLE_ESTIMATE,
   TemplateFields,
@@ -31,7 +32,6 @@ export type ReceiptBrief = {
   stage: string;
 };
 
-const DOC_WIDTH = 780;
 const STAGE_NAMES = ["견적 대기", "발주 대기", "발주 확정"];
 
 export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief[]; loadError: string }) {
@@ -127,9 +127,10 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         {/* 오른쪽: 고친 값을 바로 보여 주는 샘플 견적서 */}
         <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[calc(100vh-170px)] @min-[900px]:min-h-[560px]">
           <h2 className="mb-3 font-extrabold">미리보기 (샘플 견적서)</h2>
-          <FitDocument>
+          {/* 견적서 한 장을 상자에 통째로 맞춰 내리지 않고 본다. */}
+          <FitPage className="flex-1 rounded-lg border border-line bg-[#f6f8fb] p-3">
             <EstimateDocument estimate={SAMPLE_ESTIMATE} template={shown} blank />
-          </FitDocument>
+          </FitPage>
         </section>
       </div>
 
@@ -278,37 +279,6 @@ function History({
         </>
       )}
     </section>
-  );
-}
-
-/** 견적서를 상자 너비에 맞게 줄여 보여 준다(상자 안에서 내려 본다). */
-function FitDocument({ children }: { children: React.ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const page = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.6);
-  const [height, setHeight] = useState(900);
-  useEffect(() => {
-    const box = frame.current;
-    const doc = page.current;
-    if (!box || !doc) return;
-    const fit = () => {
-      setHeight(doc.offsetHeight);
-      // 상자 안쪽 여백(p-3)을 뺀 너비에 맞춘다.
-      setScale(Math.min(1, (box.clientWidth - 26) / DOC_WIDTH));
-    };
-    const observer = new ResizeObserver(fit);
-    observer.observe(box);
-    observer.observe(doc);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div ref={frame} className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-line bg-[#f6f8fb] p-3">
-      <div className="mx-auto overflow-hidden bg-white shadow-sm" style={{ width: DOC_WIDTH * scale, height: height * scale }}>
-        <div ref={page} className="origin-top-left p-4" style={{ width: DOC_WIDTH, transform: `scale(${scale})` }}>
-          {children}
-        </div>
-      </div>
-    </div>
   );
 }
 

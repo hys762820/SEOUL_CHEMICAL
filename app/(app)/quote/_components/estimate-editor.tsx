@@ -9,6 +9,7 @@ import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
 import { AskSent, EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
+import { FitPage } from "./fit-page";
 import { GearIcon } from "./modal";
 
 type Unsent = { id: number; quoteNo: string }[];
@@ -92,9 +93,17 @@ export function EstimateWorkspace({
           </div>
         )}
       </div>
-      <div className="mx-auto max-w-[860px] p-6 max-[720px]:p-3">
-        <EstimateDocument estimate={estimate} template={template} edit={editing ? edit : undefined} />
-      </div>
+      {editing ? (
+        // 고칠 때는 실제 크기로 그려 칸을 누르기 쉽게 한다.
+        <div className="mx-auto max-w-[860px] p-6 max-[720px]:p-3">
+          <EstimateDocument estimate={estimate} template={template} edit={edit} />
+        </div>
+      ) : (
+        // 볼 때는 한 장을 화면 높이에 맞춰 줄여, 내리지 않고 한눈에 본다(넓은 화면).
+        <FitPage className="rounded-b-xl bg-[#eef1f5] p-4 min-[900px]:h-[calc(100vh-150px)] min-[900px]:min-h-[480px]">
+          <EstimateDocument estimate={estimate} template={template} />
+        </FitPage>
+      )}
       {printer.portal}
       {pdf.portal}
     </div>
