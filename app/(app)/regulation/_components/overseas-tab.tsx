@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import type { OverseasPage } from "../_lib/overseas-screen";
 import { Pager } from "./pager";
-import { SourceToggle } from "./source-toggle";
 import { RelatedTags } from "./change-item";
 import { EffectiveMultiInfo } from "./effective-multi-info";
 import { HeaderMenu, type MenuOption } from "./header-menu";
@@ -18,7 +17,7 @@ import type { OverseasCountry, ViewState } from "./view";
 // 값이 없으면 "-". 시행일이 여러 개(effective_on_multi)면 날짜 옆 작은 "외" + (i)(effective-multi-info.tsx, 안내 문장과 읽은 원문 문장).
 // 스웨덴은 공포일 "-", 문서 칸 작은 줄에 "처음 제정 YYYY-MM-DD". 시행일이 오늘 뒤면 아래에 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리).
 // 처음 본 날 칸은 없다(기간 거르기는 그대로 처음 본 날 기준). 처음 본 날이 최근 7일이면 제목 옆 "새 문서"(남색). 한 페이지 10줄.
-// 문서 칸: 첫 줄 한국어 번역 제목(굵게, 원문 링크) + 작은 "자동 번역", 둘째 줄 원문 제목(보통 굵기). 번역이 없으면 원문 제목만 굵게(표시 없음).
+// 문서 칸: 첫 줄 한국어 번역 제목(굵게, 원문 링크) + 작은 "AI 번역"(마우스·키보드로 가면 "AI가 번역한 제목이라 틀릴 수 있습니다. …"), 둘째 줄 원문 제목(보통 굵기). 번역이 없으면 원문 제목만 굵게(표시 없음).
 //   번역은 저장된 값(title_ko)만 읽는다. 화면을 열 때 API 를 부르지 않는다(overseas-translate.ts).
 // 머리줄(진한 글씨)을 누르면 거르기·정렬(바뀐 내역 탭과 같은 header-menu.tsx ▾): 나라 ▾(여러 개, 위쪽 나라 버튼과 같은 ?country=),
 // 문서 ▾(문서 종류 ?dtype=한국어 이름, "성령 (MinisterialOrdinance)" 모양, overseas-doc-kinds.ts), 관련 품목 ▾(여러 개, 위쪽 품목 선택과 같은 ?item=), 시행일 ▾·공포일 ▾(정렬 ?sort=, 기본 공포일 최신).
@@ -35,6 +34,9 @@ const GAP = "gap-x-3 px-1";
 /** 원문 제목의 언어(화면 읽기 프로그램용 lang) */
 const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv" };
 
+
+/** 제목 옆 "AI 번역" 표시에 마우스를 올리거나 키보드로 갔을 때 나오는 말 */
+const AI_TITLE_NOTE = "AI가 번역한 제목이라 틀릴 수 있습니다. 정확한 내용은 원문을 확인하세요.";
 
 export function OverseasTab({
   data,
@@ -55,12 +57,8 @@ export function OverseasTab({
     <Panel>
       <div className="mx-auto max-w-[1280px]">
         {/* 제목 줄: 마지막 확인 */}
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
-          <div>
-            <div className="font-semibold text-ink">2026년 1월 1일 이후 우리 품목과 관련된 해외 문서입니다.</div>
-            <p className="mt-0.5 text-[12px] text-ink">시행일은 그 나라 사이트나 문서 본문에 적힌 날짜이고, 찾지 못하면 -로 표시합니다.</p>
-            <p className="mt-0.5 text-[12px] text-ink">제목 번역은 AI 자동 번역이라 틀릴 수 있습니다. 정확한 내용은 원문을 확인하세요.</p>
-          </div>
+        {/* 위쪽 설명 글은 없다(2026-12-03). 시행일 안내는 맨 아래 출처 펼침 "해외" 첫 줄, 번역 안내는 제목 옆 "AI 번역" 표시(title·aria-label) */}
+        <div className="mb-2 flex flex-wrap items-center justify-end gap-2 text-[12.5px]">
           {data.lastCheckedAt && <span className="text-[12px] text-ink tabular-nums">마지막 확인 {shortDateTime(data.lastCheckedAt)}</span>}
         </div>
 
@@ -200,10 +198,13 @@ export function OverseasTab({
                     </a>
                     {r.titleKo && (
                       <span
-                        className="shrink-0 rounded border border-brand-navy/40 px-1.5 py-px text-[11px] font-semibold text-brand-navy"
-                        title="AI 자동 번역이라 틀릴 수 있습니다. 정확한 내용은 원문을 확인하세요."
+                        role="note"
+                        tabIndex={0}
+                        className="shrink-0 rounded border border-brand-navy/40 px-1.5 py-px text-[11px] font-semibold text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+                        title={AI_TITLE_NOTE}
+                        aria-label={`AI 번역: ${AI_TITLE_NOTE}`}
                       >
-                        자동 번역
+                        AI 번역
                       </span>
                     )}
                     {r.isNew && (
@@ -253,7 +254,6 @@ export function OverseasTab({
           </div>
         )}
 
-        <SourceNotices auAccessedOn={data.auAccessedOn ?? today} />
       </div>
     </Panel>
   );
@@ -340,61 +340,4 @@ function emptyText(view: ViewState): string {
         ? `${view.from ?? "처음"} ~ ${view.to ?? "오늘"} 동안`
         : `최근 ${view.period}일 동안`;
   return `${span} 새로 찾은 해외 문서가 없습니다.`;
-}
-
-const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-/** 호주 표기의 날짜("[full date of download]"): 2026-12-02 → 2 December 2026 */
-function fullDate(day: string): string {
-  const [y, m, d] = day.split("-").map(Number);
-  return `${d} ${EN_MONTHS[m - 1]} ${y}`;
-}
-
-const linkCls = "text-brand-sky hover:underline";
-
-/**
- * 사이트마다 정해진 출처·라이선스 문구(regulation.md "해외 규제" 표와 같다). 2026-12-03부터 늘 보이는 한 줄 + 펼치기(source-toggle.tsx).
- * 문구는 바꾸지 않고 펼친 안에 그대로 둔다.
- */
-function SourceNotices({ auAccessedOn }: { auAccessedOn: string }) {
-  return (
-    <SourceToggle>
-      <p className="font-semibold text-ink">각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다.</p>
-      <p>문서 제목의 한국어 번역은 원자료를 가공(AI 자동 번역)한 것입니다. 원문 제목과 원문 링크는 그대로 둡니다.</p>
-      <p>중국: 출처 중국 국무원(www.gov.cn), 중국 응급관리부(www.mem.gov.cn)</p>
-      <p>베트남: 출처 베트남 정부 법령문서(vanban.chinhphu.vn)</p>
-      <p>일본: 출처 e-Gov 법령검색(laws.e-gov.go.jp). 제목 번역은 원자료를 가공(AI 번역)했음.</p>
-      <p>
-        {/* 제목을 번역(변경)해 보여 주므로 호주 terms-of-use 의 "바꾼 내용" 문구를 쓴다 */}
-        호주: Based on content from the Federal Register of Legislation at {fullDate(auAccessedOn)}. For the latest information on Australian
-        Government legislation please go to{" "}
-        <a href="https://www.legislation.gov.au" target="_blank" rel="noopener noreferrer" className={linkCls}>
-          https://www.legislation.gov.au
-        </a>
-        . 라이선스:{" "}
-        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className={linkCls}>
-          CC BY 4.0
-        </a>
-      </p>
-      <p>미국: 출처 미국 연방관보(www.federalregister.gov)</p>
-      <p>
-        영국: 영국 공공정보 라이선스(
-        <a
-          href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className={linkCls}
-        >
-          Open Government Licence
-        </a>
-        )에 따른 공공부문 정보를 포함함
-      </p>
-      <p>
-        오스트리아: 출처: 오스트리아 연방법령정보시스템. 라이선스:{" "}
-        <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer" className={linkCls}>
-          CC BY 4.0
-        </a>
-      </p>
-      <p>스웨덴: 출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)</p>
-    </SourceToggle>
-  );
 }

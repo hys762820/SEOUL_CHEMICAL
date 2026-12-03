@@ -278,7 +278,6 @@ export function ChangeItem({
               )}
             </>
           )}
-          <p className="mt-2.5 text-[11px] text-ink">참고용이며 법적 효력이 없습니다. 최종 확인은 원문과 담당 기관에서 하세요.</p>
         </div>
       )}
     </li>

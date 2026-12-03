@@ -1,0 +1,66 @@
+import { SourceToggle } from "./source-toggle";
+
+// 규제 화면 맨 아래 출처(모든 탭 공통, 2026-12-03 하나로 합침). 늘 보이는 한 줄 + "참고용" 안내 + [출처·라이선스 보기 ▾]로 국내·해외 묶음을 펼친다.
+// 문구는 바꾸지 않고 위치만 옮겼다: 국내 = 전에 page.tsx 맨 아래 출처 줄, 해외 = 전에 해외 규제 탭 맨 아래 나라별 문구(regulation.md "해외 규제" 표와 같다).
+
+const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** 호주 표기의 날짜("[full date of download]"): 2026-12-02 → 2 December 2026 */
+function fullDate(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return `${d} ${EN_MONTHS[m - 1]} ${y}`;
+}
+
+const linkCls = "text-brand-sky hover:underline";
+
+/** auAccessedOn: 호주 자료를 마지막으로 받은 날(서울 날짜, 호주 CC BY 표기용). 없으면 오늘 */
+export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
+  return (
+    <SourceToggle>
+      <div>
+        <p className="font-semibold text-brand-navy">국내</p>
+        <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
+      </div>
+      <div className="space-y-1">
+        <p className="font-semibold text-brand-navy">해외</p>
+        <p>시행일은 그 나라 사이트나 문서 본문에 적힌 날짜이고, 찾지 못하면 -로 표시합니다.</p>
+        <p className="font-semibold text-ink">각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다.</p>
+        <p>문서 제목의 한국어 번역은 원자료를 가공(AI 번역)한 것입니다. 원문 제목과 원문 링크는 그대로 둡니다.</p>
+        <p>중국: 출처 중국 국무원(www.gov.cn), 중국 응급관리부(www.mem.gov.cn)</p>
+        <p>베트남: 출처 베트남 정부 법령문서(vanban.chinhphu.vn)</p>
+        <p>일본: 출처 e-Gov 법령검색(laws.e-gov.go.jp). 제목 번역은 원자료를 가공(AI 번역)했음.</p>
+        <p>
+          {/* 제목을 번역(변경)해 보여 주므로 호주 terms-of-use 의 "바꾼 내용" 문구를 쓴다 */}
+          호주: Based on content from the Federal Register of Legislation at {fullDate(auAccessedOn)}. For the latest information on Australian
+          Government legislation please go to{" "}
+          <a href="https://www.legislation.gov.au" target="_blank" rel="noopener noreferrer" className={linkCls}>
+            https://www.legislation.gov.au
+          </a>
+          . 라이선스:{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className={linkCls}>
+            CC BY 4.0
+          </a>
+        </p>
+        <p>미국: 출처 미국 연방관보(www.federalregister.gov)</p>
+        <p>
+          영국: 영국 공공정보 라이선스(
+          <a
+            href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={linkCls}
+          >
+            Open Government Licence
+          </a>
+          )에 따른 공공부문 정보를 포함함
+        </p>
+        <p>
+          오스트리아: 출처: 오스트리아 연방법령정보시스템. 라이선스:{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener noreferrer" className={linkCls}>
+            CC BY 4.0
+          </a>
+        </p>
+        <p>스웨덴: 출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)</p>
+      </div>
+    </SourceToggle>
+  );
+}

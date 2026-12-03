@@ -26,6 +26,7 @@ import { ItemsTab } from "./_components/items-tab";
 import { LawsTab } from "./_components/laws-tab";
 import { OverseasTab } from "./_components/overseas-tab";
 import { loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { SiteSources } from "./_components/site-sources";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
 import { SummaryCards } from "./_components/summary-cards";
@@ -182,10 +183,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       )}
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
-      <footer className="mt-6 space-y-0.5 text-[11.5px] text-ink">
-        <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
-        <p>이 화면의 정보는 참고용이며 법적 효력이 없습니다. 최종 확인은 관보와 담당 기관에서 하세요.</p>
-      </footer>
+      {/* 맨 아래 출처(모든 탭 같은 한 줄 + 참고용 안내 + 펼치면 국내·해외 출처·라이선스, site-sources.tsx) */}
+      <SiteSources auAccessedOn={overseasSummary.auAccessedOn ?? today} />
     </>
   );
 }

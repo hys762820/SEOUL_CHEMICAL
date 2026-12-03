@@ -29,7 +29,7 @@ export type OverseasRow = {
   countryKo: string;
   siteKo: string;
   title: string;
-  titleKo: string | null; // 한국어 번역 제목(AI 자동 번역, 없으면 null)
+  titleKo: string | null; // 한국어 번역 제목(AI 번역, 없으면 null)
   docType: string;
   docNumber: string | null; // doc_type 에 함께 든 문서 번호(오스트리아 관보 번호, 스웨덴 SFS 번호, 베트남 문서 번호)
   kindLabel: string; // 종류 화면 글자 "성령 (MinisterialOrdinance)"(overseas-doc-kinds.ts)
@@ -217,11 +217,18 @@ export async function loadOverseasPage(
 }
 
 /** 요약 카드 "새 해외 문서": 처음 본 날이 최근 7일(오늘 포함, 서울)인 켜진 문서 수, 나라별(건수 많은 순 → 나라 버튼 순). 목록 [최근 7일]과 같은 조건. */
-export type OverseasSummary = { count: number; countries: { code: string; label: string; count: number }[] };
+export type OverseasSummary = {
+  count: number;
+  countries: { code: string; label: string; count: number }[];
+  auAccessedOn: string | null; // 호주 자료를 마지막으로 받은 날(화면 맨 아래 출처의 호주 CC BY 표기, 모든 탭)
+};
 
 export async function loadOverseasSummary(db: SupabaseClient, today: string): Promise<OverseasSummary> {
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
-  const res = await db.from(OVERSEAS_TABLE).select("country").eq("is_active", true).gte("first_seen_at", since).limit(10_000);
+  const [runs, res] = await Promise.all([
+    loadOverseasRuns(db),
+    db.from(OVERSEAS_TABLE).select("country").eq("is_active", true).gte("first_seen_at", since).limit(10_000),
+  ]);
   if (res.error) throw new Error(`해외 문서 읽기 실패: ${res.error.message}`);
   const by = new Map<string, number>();
   for (const r of res.data ?? []) {
@@ -231,5 +238,5 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
   const countries = [...by.entries()]
     .map(([code, count]) => ({ code, label: OVERSEAS_COUNTRIES[code as OverseasCountry] ?? code, count }))
     .sort((a, b) => b.count - a.count || order.indexOf(a.code) - order.indexOf(b.code));
-  return { count: countries.reduce((n, c) => n + c.count, 0), countries };
+  return { count: countries.reduce((n, c) => n + c.count, 0), countries, auAccessedOn: runs.auAccessedOn };
 }
