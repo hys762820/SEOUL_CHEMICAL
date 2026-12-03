@@ -52,7 +52,7 @@
     바뀐 법령은 그 줄의 관련 품목(`law-items.ts`, 목록과 같은 규칙). 글자는 "19. 글리세린 · 2건"(품목마다 줄 수), "모든 품목" 법령이 있으면 "모든 품목 · N건" 태그 하나(누를 수 없음).
     건수 많은 순 → 번호 순, 6개까지, 넘으면 "+N"(누르면 그 자리에서 나머지를 펼치고 "접기"로 접는다, `more-toggle.tsx`). 0건이면 태그 자리를 비운다.
     품목 태그를 누르면 바뀐 내역이 그 카드 구분 + 그 품목(`?kind=…&item=번호`, 최근 7일)으로 걸러진다.
-  - **새 해외 문서**: `regulation_overseas_docs`에서 처음 본 날(first_seen_at)이 최근 7일인 줄 수, 기준 저장 줄 제외(해외 규제 탭 "새 문서" 배지와 같은 규칙, `overseas-screen.ts` `loadOverseasSummary`).
+  - **새 해외 문서**: `regulation_overseas_docs`에서 처음 본 날(first_seen_at)이 최근 7일인 켜진 줄 수(해외 규제 탭 [최근 7일] 전체 건수·"새 문서" 배지와 같은 조건, `overseas-screen.ts` `loadOverseasSummary`. 2026-12-03 기준 저장 예외 삭제).
     이름표 "나라" + 나라 태그 "미국 · 2건"(건수 많은 순 → 나라 버튼 순), 누르면 해외 규제 탭 그 나라(`?tab=overseas&country=US&period=7`). 2026-12-02 기준 0건(117줄 모두 기준 저장).
   - 바뀐 규제·바뀐 법령 = 날짜(detected_at)가 오늘 포함 최근 7일(서울 날짜)인 줄 수. reviewed와 상관없이, 불러온 개정 이력 줄도 똑같이 센다
     (그 줄의 detected_at은 공포·발령일 09:00이라 "그 기간에 바뀐 것"과 같은 뜻). 알림 꺼진 품목은 바뀐 규제 숫자에서 뺀다. DB에서 셈만 한다.
@@ -98,7 +98,7 @@
       "시작일이 종료일보다 늦습니다." 한 줄. Esc·바깥 누르면 닫힘. 다시 누르면 지금 기간이 채워진 채로 열린다.
     - DB 질의: 시작일 서울 00:00 이상, 종료일 다음 날 서울 00:00 미만(`screen-data.ts` `periodRange`). 2026-07-01~07-31이면 세관장확인 7줄 + 법령 6줄(2026-12-01 확인).
     - 비어 있으면 "최근 7일 동안(또는 2026-11-01 ~ 2026-11-30 동안, 지금까지) 바뀐 규제·법령이 없습니다. 매일 오전 7시 30분에 확인합니다."
-  - 페이지 나누기: 한 페이지 20줄(`screen-data.ts` `PAGE_SIZE`), 아래 [이전] 1 2 … [다음]과 "전체 N건 중 21~40". `?page=2`.
+  - 페이지 나누기: 한 페이지 10줄(`screen-data.ts` `PAGE_SIZE`, 2026-12-03 20 → 10, 해외 규제 탭도 같은 값), 아래 [이전] 1 2 … [다음]과 "전체 N건 중 11~20". `?page=2`.
     기간·거르기·탭을 바꾸면 1페이지로. DB 읽기: 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 안 돼서, 기간·거르기에 맞는 줄의
     id·감지 시각·해당 여부만 읽어 정렬하고 그 페이지 id의 줄만 전부(전·후 값 포함) 읽는다(`loadChangesPage`).
   - 정렬: 날짜(detected_at, 서울 날짜) 최신 순 → 같은 날이면 해당 여부 순서(항상 → 확인 필요 → 공통 적용 → 용도에 따라 → 해당 없음) → 시각 → id.
@@ -537,21 +537,24 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 
 | 열쇠(source) | 나라·출처 | 요청 주소(근거) | 방식 | 간격·상한 | 지킬 것 |
 | --- | --- | --- | --- | --- | --- |
-| `cn-gov` | 중국 국무원 | `https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json` (목록 화면이 읽는 파일) | 최신 정책 목록(1,118건) 제목에 중국어 이름 | 1초, 3번 | 출처 표기. **공산당 내부 문서 빼기**: 주소가 `/zhengce/content/`(국무원·국무원판공청 발문, "发文机关" 칸)인 것만. `/zhengce/<연월>/`·`/xinwen/`(中共中央·中办 문서, 당·국무원 공동 포함)은 뺀다 |
-| `cn-mem` | 중국 응급관리부 | `https://www.mem.gov.cn/gk/tzgg/index.shtml`, `index_1.shtml`, `index_2.shtml` | 통지·공고 목록 앞 3쪽(60줄) 제목에 중국어 이름 | 1초, 9번 | 출처 표기. robots.txt 없음 |
-| `vn-vanban` | 베트남 정부 법령문서 | `https://vanban.chinhphu.vn/` 검색창 폼 제출(POST, 숨은 칸·쿠키는 첫 화면에서) | 베트남어 이름 검색, 품목당 5건. 결과 표가 없는 응답이면 폼을 다시 받아 2번까지 다시 묻는다 | 1초·동시 2개, 100번 | 출처 표기. robots `Allow: /` |
-| `jp-egov` | 일본 e-Gov 법령검색 | `https://laws.e-gov.go.jp/api/2/keyword` (명세 `api/2/swagger-ui/lawapi-v2.yaml`) | 일본어 이름으로 법령 본문 검색, 개정 공포일 최신 순, 품목당 5건. 0건이면 HTTP 404 `404001` | 1초, 100번 | 출처 표기. 가공(번역)하면 "원자료를 가공했음" 표기. 일본 정부가 만든 것처럼 보이게 하지 않음 |
-| `au-frl` | 호주 연방법령등록부 | `https://api.prod.legislation.gov.au/v1/titles?$top=500&$orderby=makingDate desc` (명세 `swagger/v1/swagger.json`) | 최근 제정 500건 제목에 영어 이름(단어 단위) | **10초**(robots Crawl-delay 10), 3번 | CC BY 4.0: 정해진 문구 + 받은 날짜 + 라이선스 링크. 원문 `https://www.legislation.gov.au/<id>/latest/text` |
-| `us-fr` | 미국 연방관보 | `https://www.federalregister.gov/api/v1/documents.json` | 영어 이름 + "CAS" + "HS 6자리(2905.45)"를 `\|`(또는)로, 기관 10곳, 최근 1년, 최신 순 5건. 2·3번은 이름 없이 CAS·HS만 | 1초, 100번 | 출처 표기. robots는 화면 검색(`/documents/search`)만 막음 |
-| `uk-leg` | 영국 legislation.gov.uk | `https://www.legislation.gov.uk/secondary/data.feed?text=…&results-count=20&sort=published` (Atom) | 영어 이름 + "CAS"를 `OR`로, 하위법령 본문 검색. 제목이 "Correction Slip"(정정표)으로 시작하면 빼고, 발행일이 최근 5년 전보다 이르면 뺀 뒤 5건 | **5초**(robots Crawl-delay 5), 100번 | "영국 공공정보 라이선스(Open Government Licence)에 따른 공공부문 정보를 포함함". `data.pdf`·`data.docx`(robots 막음) 쓰지 않음 |
-| `at-ris` | 오스트리아 연방법령정보시스템 | `https://data.bka.gv.at/ris/api/v2.6/Bundesrecht?Applikation=BgblAuth&Suchworte=…&DokumenteProSeite=Ten&Kundmachung.Von=<1년 전>` (예제 `Content/Examples.zip`) | 독일어 이름으로 연방관보 본문 검색, 발행일 최신 순 5건 | **2초·동시 1개**(OGD 안내 "초당 0.5회"), 100번 | CC BY 4.0, "출처: 오스트리아 연방법령정보시스템". `www.ris.bka.gv.at`는 프로그램 요청에 사람 확인 화면(503)이라 쓰지 않는다(화면 링크만 ELI 주소) |
-| `se-riksdag` | 스웨덴 의회 공개데이터 | `https://data.riksdagen.se/dokumentlista/?sok=…&doktyp=sfs&utformat=json&sort=datum&sortorder=desc&sz=5` | 스웨덴어 이름으로 법령집(SFS) 본문 검색 5건 | 1초, 100번 | "출처: 스웨덴 의회"(Källa: Sveriges riksdag). 의회 이름·로고를 우리 서비스 이름처럼 쓰지 않음 |
+| `cn-gov` | 중국 국무원 | `https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json` (목록 화면이 읽는 파일) | 최신 정책 목록(1,118건) 중 since 이후 줄의 제목에 중국어 이름 | 1초, 3번 | 출처 표기. **공산당 내부 문서 빼기**: 주소가 `/zhengce/content/`(국무원·국무원판공청 발문, "发文机关" 칸)인 것만. `/zhengce/<연월>/`·`/xinwen/`(中共中央·中办 문서, 당·국무원 공동 포함)은 뺀다 |
+| `cn-mem` | 중국 응급관리부 | `https://www.mem.gov.cn/gk/tzgg/index.shtml`, `index_1.shtml`, `index_2.shtml` | 통지·공고 목록을 since 전 날짜가 나올 때까지(2026년 6쪽) 제목에 중국어 이름 | 1초, 30번 | 출처 표기. robots.txt 없음 |
+| `vn-vanban` | 베트남 정부 법령문서 | `https://vanban.chinhphu.vn/` 검색창 폼 제출(POST, 숨은 칸·쿠키는 첫 화면에서) | 베트남어 이름 검색, 첫 쪽에서 since 이후 전부(다음 쪽은 넘기지 않음). 결과 표가 없는 응답이면 폼을 다시 받아 2번까지 다시 묻는다 | 1초, 100번 | 출처 표기. robots `Allow: /` |
+| `jp-egov` | 일본 e-Gov 법령검색 | `https://laws.e-gov.go.jp/api/2/keyword` (명세 `api/2/swagger-ui/lawapi-v2.yaml`) | 일본어 이름으로 법령 본문 검색, 개정 공포일 최신 순 100건씩(next_offset) since 전 날짜까지. 부분 일치뿐인 품목은 뺀다(아래). 0건이면 HTTP 404 `404001` | 1초, 100번 | 출처 표기. 가공(번역)하면 "원자료를 가공했음" 표기. 일본 정부가 만든 것처럼 보이게 하지 않음 |
+| `au-frl` | 호주 연방법령등록부 | `https://api.prod.legislation.gov.au/v1/titles?$top=500&$skip=…&$orderby=makingDate desc` (명세 `swagger/v1/swagger.json`) | 제정일 최신 순 500건씩 since 전까지, 제목에 영어 이름(단어 단위). `$skip`은 아직 실제 확인 전(다음 쪽이 같으면 오류로 멈춤) | **10초**(robots Crawl-delay 10), 80번. 현지 08:00~20:00(UTC+10) 피함 | CC BY 4.0: 정해진 문구 + 받은 날짜 + 라이선스 링크. 원문 `https://www.legislation.gov.au/<id>/latest/text` |
+| `us-fr` | 미국 연방관보 | `https://www.federalregister.gov/api/v1/documents.json` | 영어 이름 + "CAS" + "HS 6자리(2905.45)"를 `\|`(또는)로, 기관 10곳, 발행일 since 이후 전부(100건씩 쪽). 2·3번은 이름 없이 CAS·HS만 | 1초, 100번 | 출처 표기. robots는 화면 검색(`/documents/search`)만 막음 |
+| `uk-leg` | 영국 legislation.gov.uk | `https://www.legislation.gov.uk/secondary/data.feed?text=…&results-count=50&sort=published&page=…` (Atom) | 영어 이름 + "CAS"를 `OR`로, 하위법령 본문 검색. 발행일 최신 순으로 since 전 날짜가 나올 때까지, 제목이 "Correction Slip"(정정표)으로 시작하면 뺌 | **5초**(robots Crawl-delay 5), 100번(사이트 규칙 5분 1,500번, 5초 간격이라 5분 60번) | "영국 공공정보 라이선스(Open Government Licence)에 따른 공공부문 정보를 포함함". `data.pdf`·`data.docx`(robots 막음) 쓰지 않음 |
+| `at-ris` | 오스트리아 연방법령정보시스템 | `https://data.bka.gv.at/ris/api/v2.6/Bundesrecht?Applikation=BgblAuth&Suchworte=…&DokumenteProSeite=OneHundred&Seitennummer=…&Kundmachung.Von=<since>` (예제 `Content/Examples.zip`) | 독일어 이름으로 연방관보 본문 검색, 발행일 since 이후 전부(Hits 만큼 쪽) | **2초·동시 1개**(OGD 안내 "초당 0.5회"), 100번. 대량 요청은 현지 밤 20:00~05:00만 | CC BY 4.0, "출처: 오스트리아 연방법령정보시스템". `www.ris.bka.gv.at`는 프로그램 요청에 사람 확인 화면(503)이라 쓰지 않는다(화면 링크만 ELI 주소) |
+| `se-riksdag` | 스웨덴 의회 공개데이터 | `https://data.riksdagen.se/dokumentlista/?sok=…&doktyp=sfs&utformat=json&sort=datum&sortorder=desc&sz=200&p=…` | 스웨덴어 이름으로 법령집(SFS) 본문 검색 전부 받아 부제 "t.o.m. SFS 2026:…"(올해 개정) 또는 제정일 since 이후만 | 1초, 100번 | "출처: 스웨덴 의회"(Källa: Sveriges riksdag). 의회 이름·로고를 우리 서비스 이름처럼 쓰지 않음. 시행일은 정부 법령 등록부(rkrattsbaser.gov.se/sfsr, 1초, 문서마다 1번) |
 
 - User-Agent는 `regulation-monitor/1.0`(우리 이름·메일 없음). 요청이 실패하면(네트워크·429·5xx) 2번까지 다시 시도(간격 2배·4배, Retry-After가 있으면 그만큼). 다시 시도도 상한에 센다.
 - 미국 기관 10곳(`us-fr/real.ts` `US_AGENCIES`, 2026-12-02 기관 목록에서 확인): EPA, FDA, ITA, USITC, CBP, OSHA, PHMSA, USTR, BIS, AMS.
 - 문서 번호(doc_key): 중국 2곳 원문 주소, 베트남 docid, 일본 law_id(개정돼도 같은 문서), 호주 id, 미국 document_number, 영국 id 주소, 오스트리아 ID, 스웨덴 dok_id.
 - 제목 맞추기(목록형 3곳): 중국어는 글자 포함, 영어는 단어 단위(앞뒤가 글자·숫자가 아님, 대소문자 무시. "glycerol"이 "Triacylglycerol"에 걸리지 않게).
-  검색형 6곳은 사이트 검색 결과 그대로(본문 일치. 일본은 "グリセリン"이 "ニトログリセリン"에도 걸림).
+  검색형 6곳은 사이트 검색 결과 그대로(본문 일치).
+- **일본 부분 일치 빼기(2026-12-03 결정)**: "グリセリン"이 "ニトログリセリン"에, "リン酸"이 "ステアリン酸"에도 걸린다. 응답 문장 조각(3개·40자)에서 검색어가 나온 자리마다
+  바로 앞 글자가 가타카나(・ 제외)이면 그 품목은 부분 일치뿐이라 그 품목 결과에서 뺀다(`jp-egov/real.ts` `onlyPartialMatch`). 걸린 품목이 모두 부분 일치인 문서만 빠지고,
+  진짜 일치가 하나라도 있으면 그 품목으로 남는다. 2026-12-03: 46건 → 40건, 기존 줄 11건은 부분 일치 품목만 관련 품목에서 빠짐.
 
 ### 품목 외국어 이름 (`_lib/overseas-names.ts`)
 
@@ -569,25 +572,70 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 ### 표 `regulation_overseas_docs` (`20261202022826_regulation_overseas_docs.sql`)
 
 id, source(9곳 열쇠, check), country(CN·VN·JP·AU·US·GB·AT·SE), doc_key(source와 함께 unique), title(원문), doc_type, issuer, published_on(화면 "공포일"), effective_on(시행일), url,
-item_nos(int[]), matched_terms(text[]), first_seen_at, last_seen_at, is_active. RLS 켜고 정책 없음, `service_role`에게만 권한.
+item_nos(int[]), matched_terms(text[]), first_seen_at, last_seen_at, is_active,
+(2026-12-03 `20261203064233_regulation_overseas_effective_detail.sql`) effective_on_multi(시행일 여러 개), effective_source(읽은 원문 문장, 200자 이내), enacted_on(처음 제정일, 스웨덴), version_label(스웨덴 부제). RLS 켜고 정책 없음, `service_role`에게만 권한.
 
-- 같은 source + doc_key가 처음이면 새 줄(새 문서), 이미 있으면 `last_seen_at`만 고친다(제목·품목 칸은 그대로).
-- 그 사이트의 처음 실행(`collection_runs`에 그 사이트의 비교·저장을 마친 기록, 곧 note에 "기준 저장" 또는 "새 문서"가 든 기록이 없을 때)은 **기준 저장**만 한다:
-  실행 출력과 note에 "기준 저장 N건", 화면 "새 문서" 배지 없음. 표 줄 수로 보지 않는다(처음에 0건이던 사이트에서 나중에 처음 걸린 문서도 "새 문서"가 되게).
-- **2026-12-02 기준 저장 실행**: 117줄(베트남 1, 일본 39, 미국 36, 영국 17, 오스트리아 4, 스웨덴 20, 중국 2곳·호주 0), 호출 159번, 137.2초,
-  `collection_runs` regulation-overseas-* 9줄 모두 성공.
-- `is_active`는 지금 늘 true(검색 결과는 최신 5건이라 빠졌다고 없어진 문서가 아니어서 끄지 않는다).
-- **시행일 `effective_on`**(2026-12-02, `20261202073344_regulation_overseas_effective_on.sql`, date null): 사이트가 시행일을 줄 때만 채우고, 추측하지 않는다.
+- **수집 기준(2026-12-03, 국내 load-history 와 같은 방식)**: 사이트마다 since(서울 날짜) 이후 문서 전부. 품목당 5건 제한(`PER_ITEM_LIMIT`)은 없앴고 사이트별 요청 상한(maxRequests)만 있다.
+  - 올해 이력: PC에서 한 번 `--load-history --since=2026-01-01`(아래 "실행").
+  - 매일(예약 06:30): since = 오늘부터 30일 전(서울)만 다시 본다. 300초 안 예상: 품목마다 요청 1번이라 영국 28번×5초 ≈ 140초가 가장 길고(사이트는 동시에), 번역까지 약 150~170초.
+- **처음 본 날(first_seen_at) 하나로** 카드 "새 해외 문서"·기간 버튼·"새 문서" 배지를 센다. **기준 저장 예외는 없앴다**(2026-12-03, 전에는 카드가 기준 117건을 빼고 세는데 목록 "최근 7일"은 다 보여 줘 숫자가 달랐다).
+  - 매일 실행: 같은 source + doc_key가 처음이면 새 줄(처음 본 날 = 찾은 시각), 이미 있으면 `last_seen_at`만 고친다. 꺼진 줄이 다시 걸리면 켜고 찾은 시각을 처음 본 날로(공포일·시행일·품목도 새 값).
+  - 올해 이력: 새 줄의 처음 본 날 = 공포일 09:00(서울), 공포일이 없으면 불러온 시각. 스웨덴은 공포일이 처음 제정일이라 불러온 시각(날짜를 추측하지 않음).
+    이미 있던 줄 중 걸린 줄은 같은 규칙으로 처음 본 날·공포일·시행일·관련 품목을 고치고 켠다(스웨덴은 처음 본 날 그대로). 걸리지 않은 줄은 끈다(`is_active=false`, 지우지 않음).
+    그 사이트에 실패가 있으면 끄지 않는다.
+- 실행 기록 note: "매일/올해 이력 <since> 이후, 호출…, 찾은 문서, 새 문서, 다시 켠 줄, 기존 줄 고침, 끔…".
+- **2026-12-02 기준 저장 실행**(그때 규칙): 117줄(베트남 1, 일본 39, 미국 36, 영국 17, 오스트리아 4, 스웨덴 20, 중국 2곳·호주 0), 호출 159번, 137.2초.
+- **2026-12-03 올해 이력 불러오기**(호주·오스트리아 빼고, 오스트리아는 현지 낮이라 건너뜀): 호출 147번, 223초, 실패 0(베트남 다시 시도 6).
+  | 사이트 | 올해 문서(켜짐) | 새 줄 | 기존 줄 고침 | 끔 |
+  | --- | --: | --: | --: | --: |
+  | 미국 | 65 | 32 | 33 | 3(2026년 이전) |
+  | 일본 | 40 | 16 | 24(품목 바뀜 11) | 15(2026년 이전) |
+  | 영국 | 5 | 0 | 5 | 12(2026년 이전) |
+  | 스웨덴 | 5 | 0 | 5(처음 본 날 그대로) | 15(올해 개정 아님) |
+  | 베트남 | 0 | 0 | 0 | 1(2026년 이전) |
+  | 중국 2곳 | 0 | 0 | 0 | 0 |
+  | 오스트리아 | (아직) 4줄 그대로 | | | |
+  | 호주 | (아직) | | | |
+  표 165줄 중 켜진 줄 119(오스트리아 4 포함). 베트남 0건은 이름 표기 문제(아래 "남은 일")로 이번에 고치지 않았다.
+  **남은 실행**: 오스트리아는 서울 04:00~13:00(현지 20:00~05:00, 겨울)에 `--load-history --since=2026-01-01 --source=at-ris`(dry-run 예상: 올해 2건 유지, 2026년 이전 2건 끔),
+  호주는 서울 19:00~07:00에 `--source=au-frl`(먼저 `--dry-run`으로 `$skip` 확인).
+- **시행일 `effective_on`**(2026-12-02, `20261202073344_regulation_overseas_effective_on.sql`, date null. 2026-12-03 본문·등록부 읽기 더함): 사이트·본문·공식 등록부에 적힌 날짜만 채우고, 추측하지 않는다. 못 찾으면 null(화면 "-").
   | 나라 | 어디서 | 추가 요청 |
   | --- | --- | --- |
   | 일본 | e-Gov 검색 응답 `revision_info.amendment_enforcement_date` | 없음(기존 줄 채우기는 `/api/2/laws?law_id=` 1번) |
-  | 미국 | 연방관보 검색에 받는 칸 `effective_on`(최종 규칙만, 공고는 없음) | 없음(기존 줄 채우기는 `/api/v1/documents/<번호>.json` 1번) |
+  | 미국 | 연방관보 검색에 받는 칸 `effective_on`(최종 규칙만, 공고·규칙안은 없음) | 없음(기존 줄 채우기는 `/api/v1/documents/<번호>.json` 1번) |
   | 영국 | 문서 XML `/…/made/data.xml`의 `<ukm:ComingIntoForce>` 날짜(여러 개면 가장 이른 날) | 새 문서마다 1번(5초 간격) |
   | 호주 | `/v1/versions/find(titleid=…,asat=오늘)`의 `start` | 새 문서마다 1번(10초 간격) |
-  | 오스트리아·스웨덴·베트남·중국 2곳 | 사이트가 시행일을 주지 않음(오스트리아 BgblAuth 메타데이터에 없음, 스웨덴은 본문 문장뿐이라 읽지 않음, 베트남 상세 페이지는 발행일뿐, 중국 목록은 날짜 하나) | — 늘 null |
-  영국·호주의 추가 요청은 새 문서와 기존 줄 채우기 때만 한다. 실행 기록 note에 "시행일 조회 N번".
+  | 오스트리아 | 관보 본문 HTML `https://ogd.ris.bka.gv.at/Dokumente/BgblAuth/<ID>/<ID>.html`의 "… tritt mit 1. Jänner 2027 in Kraft." 문장 | 새 문서마다 1번(2초 간격). 여러 건은 현지 밤 20:00~05:00(서울 04:00~13:00, 겨울)에만. 403·503·사람 확인 화면이면 바로 멈춘다. 이 주소의 robots.txt 는 ris.bka.gv.at 로 넘어가 503이라 확인하지 못했다(2026-12-03 담당자 결정으로 진행) |
+  | 스웨덴 | **정부 법령 등록부**(Regeringskansliets rättsdatabaser, `https://rkrattsbaser.gov.se/sfsr?bet=<SFS 번호>`, robots.txt 없음)에서 가장 최근 올해 개정(부제의 번호)의 "Ikraft". 등록부에 그 개정이 아직 없으면 null | 새 문서·새 개정마다 1번(1초). 기존 줄 채우기는 riksdagen 문서 상태 1번 + 등록부 1번 |
+  | 중국 2곳 | (20-2단계에서) 본문 쪽의 시행 문장·표 | 아직 넣지 않음 — null |
+  | 베트남 | (아래 "남은 일") | 넣지 않음 — null |
+- **날짜 읽는 규칙**(`_lib/effective-text.ts`, 2026-12-03 담당자 결정. 요청 없이 받은 글자만 다룬다):
+  - 시행일은 본문(또는 공식 등록부)에서 찾은 문장으로만 정한다. 상대 표현은 아래만 날짜로 바꾸고, 그 밖("3개월 뒤", "별도로 정하는 날" 등)은 null.
+    | 표현 | 날짜 |
+    | --- | --- |
+    | "自公布之日起施行", "自发布之日起施行" | 발표일(쪽 머리 "发布日期") |
+    | "mit Ablauf des Tages der Kundmachung", "mit dem der Kundmachung folgenden Tag" | 공포일 다음 날 |
+    | "từ ngày ký" | 발행일 |
+  - 한 문서에 시행일이 여러 개(응급관리부 표준 목록, 오스트리아 조항별 시행 등)면 effective_on = 오늘 이후 가장 빠른 날, 오늘 이후가 없으면 가장 늦은 날. `effective_on_multi=true`.
+  - 읽은 원문 문장은 `effective_source`(200자 이내). 스웨덴은 "SFS 2026:1447 Ikraft: 2027-01-01 överg.best." 모양.
+  - 중국(국무원): 첫 "自…起施行" 문장만 본다(개정 결정 뒤에 붙은 옛 조례 전문의 "自发布之日起施行"을 읽지 않게). 통지·의견·비준(批复)은 시행 문장이 없어 null.
+  - 중국(응급관리부): 표의 "实施日期" 칸 날짜들. 숫자 사이 공백을 지운다("202 7 年 1 月 1日" → 2027-01-01). 첨부 파일(PDF·WPS)은 읽지 않는다.
+  - 오스트리아: "tritt/treten … in Kraft" 구절 안의 날짜("1. Jänner 2027", 독일어·오스트리아 달 이름). "außer Kraft"(효력 상실)는 보지 않는다.
+  - 2026-12-03 실제 문장 16개로 시험(국무원 4, 응급관리부 2, 오스트리아 4, 베트남 3, 스웨덴 등록부 3) 모두 맞음.
+  추가 요청은 새 문서·다시 켜진 줄·새 개정과 기존 줄 채우기 때만 한다. 실행 기록 note에 "시행일 조회 N번".
   2026-12-02 기존 117줄 채우기(`--backfill-effective`): 시행일 67줄(일본 39/39, 미국 12/36, 영국 16/17), 사이트에 시행일 없음 25줄, 실패 0, 호출 92번, 154초.
   나머지 50줄(오스트리아 4, 스웨덴 20, 베트남 1, 미국 공고 24, 영국 1)은 null.
+  2026-12-03 올해 이력 뒤 `--backfill-effective`: 빈 줄 49건(미국 48, 영국 1) 모두 사이트에 시행일 없음(공고·규칙안), 실패 0, 호출 49번, 48초.
+  새 일본 16줄은 검색 응답에서 바로 채움.
+  2026-12-03 스웨덴 `--backfill-effective --source=se-riksdag`: 5줄 중 시행일 4줄(2014:1434·2020:614 → 2027-01-01, 1998:899 → 2026-08-25, 2020:1180 → 2026-07-01),
+  2008:245 는 최근 개정 2026:2012 가 등록부에 아직 없어 null. 실패 0, 호출 10번, 52초. (`--backfill-effective`는 2026-12-03부터 켜진 줄만 본다. 미국 공고·규칙안 47줄은 다시 물어도 없으니 `--source=`로 빼고 돌린다.)
+- **스웨덴 날짜 칸**(2026-12-03 담당자 결정):
+  - 공포일(`published_on`)은 null(화면 "-"). 올해 개정의 공식 공포일은 법령 공보 svenskforfattningssamling.se "Publicerad"에 있지만, 그 사이트가 Cloudflare 로 우리 User-Agent 요청에 403을 주어 받지 않는다(브라우저 흉내는 하지 않는다).
+  - 처음 제정일(riksdagen `datum`)은 `enacted_on`. 화면 문서 칸 작은 줄에 "처음 제정 YYYY-MM-DD".
+  - 처음 본 날(`first_seen_at`) = riksdagen `publicerad`(의회 사이트에 통합본을 반영한 시각, 스톡홀름 현지 시각으로 읽음). 화면에서 공포일이라고 부르지 않는다. 매일 실행·올해 이력 모두 같은 규칙.
+  - `version_label` = 부제(`undertitel`, 예: "t.o.m. SFS 2026:2012"). 매일 실행에서 같은 문서의 값이 바뀌면 새 개정으로 보고 처음 본 날(새 publicerad)·시행일(등록부)·부제를 고친다(화면에서는 "새 문서"로 보인다).
+  - 2026-12-03 반영 뒤 처음 본 날(서울): 2008:245 12-02 12:40, 2014:1434 07-09, 2020:614 07-23, 1998:899 08-26, 2020:1180 07-01. 카드 "새 해외 문서" 9 → 5(오스트리아 4, 스웨덴 1) = [최근 7일] 5건.
 
 ### 실행 (`_lib/run-overseas-check.mjs`, 로직 `_lib/overseas-check.ts`)
 
@@ -597,17 +645,28 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --sample
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs"
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --backfill-effective --dry-run
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --backfill-effective --source=se-riksdag --preview
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --translate-titles --dry-run
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --load-history --since=2026-01-01 --dry-run
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --load-history --since=2026-01-01 --source=au-frl
+node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --translate-titles --limit=60
 ```
 
+- 옵션 없음 = 매일 실행: 오늘부터 30일 전(서울) 이후 문서를 찾아 비교·저장하고, 끝에 번역이 빈 줄을 번역한다.
+- `--load-history --since=YYYY-MM-DD`: 올해 이력 불러오기(둘은 같이 쓴다). since 이후 문서 전부를 넣고, 처음 본 날 = 공포일 09:00(서울), 걸리지 않은 기존 줄은 끈다(위 "수집 기준").
+  오스트리아는 현지 20:00~05:00(서울 04:00~13:00, 겨울), 호주는 현지(UTC+10) 08:00~20:00 밖(서울 19:00~07:00)에서만 묻고, 아니면 그 사이트만 건너뛰고 "건너뜀"을 출력한다.
+  끝에 번역은 하지 않는다(`--translate-titles --limit=N`으로 따로). `--dry-run`과 같이 쓰면 건수(새 줄·고칠 줄·끌 줄)만 보여 준다.
+- `--translate-titles --limit=N`: 이번에 많아야 N건 번역(하루 상한 200건이 더 작으면 그만큼).
 - `--dry-run`: 찾고 표와 비교만(표는 읽기만, `collection_runs`도 쓰지 않음). `--source=`: 그 사이트만. `--item=`: 그 품목만(`--dry-run`과 같이만).
   `--sample`: 샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음). 옵션 없으면 표에 저장하고 사이트마다 `collection_runs` 한 줄.
-  `--backfill-effective`: 이미 저장한 줄 중 시행일이 빈 줄만 시행일 채우기(일본·미국·영국·호주, 사이트 하나씩 차례로, 사이트 간격 지킴, 문서마다 1번). 새 문서 찾기는 하지 않는다.
-  `--dry-run`과 같이 쓰면 묻기만 하고 쓰지 않는다. `--source=`로 사이트를 줄일 수 있다. 표에서는 `effective_on`만 고친다. 다시 돌리면 아직 빈 줄(사이트에 시행일 없는 줄 포함)을 다시 묻는다.
-- 9곳을 동시에, 한 사이트 안에서는 위 간격·동시 요청 수대로 차례로. 출력: 사이트마다 호출 수(상한, 다시 시도)·시간·품목 수·찾은 문서·새 문서(기준 저장), 품목마다 사이트별 건수, 합계 시간.
+  `--backfill-effective`: 이미 저장한 켜진 줄 중 시행일이 빈 줄만 시행일 채우기(일본·미국·영국·호주·오스트리아·스웨덴, 사이트 하나씩 차례로, 사이트 간격 지킴). 새 문서 찾기는 하지 않는다.
+  스웨덴은 켜진 줄 전부를 보고 공포일 비우기·처음 제정일·처음 본 날(riksdagen publicerad)·부제(version_label)도 함께 고친다. 오스트리아는 여러 건이면 현지 밤에만(아니면 건너뜀).
+  `--dry-run`과 같이 쓰면 사이트에 묻지 않고 대상 수·예상 요청 수·시간만, `--preview`면 묻고 바뀔 값을 전·후로 보여 주되 쓰지 않는다. `--source=`로 사이트를 줄인다.
+  다시 돌리면 아직 빈 줄(사이트에 시행일 없는 줄 포함)을 다시 묻는다.
+- 9곳을 동시에, 한 사이트 안에서는 위 간격대로 하나씩(동시 요청 없음). 출력: 사이트마다 호출 수(상한, 다시 시도)·시간·품목 수·찾은 문서·새 문서(올해 이력은 기존 줄 고침·끔), 품목마다 사이트별 건수, 합계 시간.
 - 실행 기록: `collection_runs` source `regulation-overseas-<열쇠>`(사이트마다), 실패해도 남김, note에 호출 수·시간. 3일 연속 실패면 팝업·메일에 "해외 규제 · <사이트 이름>"(`failure-streak.ts`).
-- 결과 문서 목록 파일: 저장소 밖 `../regulation-output/overseas_YYYYMMDD[_dryrun][_source-…][_item-…].json`.
-- 2026-12-02 `--dry-run`(28종): 처음 154건(호출 159번, 136초). 잡음 줄이기 결정 뒤(영국 A·B') **124건**(호출 159번, 137초):
+- 결과 문서 목록 파일: 저장소 밖 `../regulation-output/overseas_YYYYMMDD[_history-<since>][_dryrun][_source-…][_item-…].json`.
+- (아래 2026-12-02 기록은 품목당 5건·영국 최근 5년 때 결과다.) 2026-12-02 `--dry-run`(28종): 처음 154건(호출 159번, 136초). 잡음 줄이기 결정 뒤(영국 A·B') **124건**(호출 159번, 137초):
   중국 2곳·호주 0건(제목에 품목 이름이 든 문서 없음), 베트남 1, 일본 39, 미국 43, 영국 17(47 → 17), 오스트리아 4, 스웨덴 20.
 - **잡음 줄이기 결정(2026-12-02)**: 영국만 A(제목 "Correction Slip"으로 시작하면 뺌, 12건)와 B'(발행일 최근 5년, 2021-12-02 이전 28건).
   쓰지 않은 것: 모든 사이트 날짜 거르기(스웨덴 날짜는 법령이 처음 나온 날이라), 한 문서에 품목 5개 이상이면 빼기(관세정률법·화학제품 시행령 같은 큰 법령은 남김),
@@ -654,7 +713,11 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   - **문서 칸**(2026-12-02 번역 추가): 첫 줄 한국어 번역 제목(굵게, 누르면 원문 새 탭) + 작은 "자동 번역" 표시(남색 테두리), 둘째 줄 원문 제목(보통 굵기, 진한 글씨, 원문 언어 `lang`),
     그다음 작은 줄(사이트 · 기관 · 번호 · 종류). 번역이 없으면 원문 제목만 굵게(표시 없음). 위쪽 설명에 "제목 번역은 AI 자동 번역이라 틀릴 수 있습니다. 정확한 내용은 원문을 확인하세요."
     해외 규제 탭에는 글자 검색 칸이 없어(나라·문서 종류·품목 거르기만) 번역 제목 검색은 따로 없다. 캡처 `155-overseas-title-ko`, `156-overseas-title-no-translation`, `157-overseas-title-ko-mobile`.
-  - 시행일·공포일은 YYYY-MM-DD, 값이 없으면 "-". 제목 줄 아래 한 줄 "시행일은 그 나라 사이트가 시행일을 줄 때만 나오고, 없으면 -로 표시합니다."
+  - 위쪽 제목 줄(2026-12-03 바꿈): "2026년 1월 1일 이후 우리 품목과 관련된 해외 문서입니다."
+  - 시행일이 여러 개(`effective_on_multi`)면 날짜 옆 작은 남색 "외" + (i)(`_components/effective-multi-info.tsx`, 마우스를 올리거나 누르면 상자, Esc·바깥 누르면 닫힘):
+    "이 문서에는 시행일이 여러 개 있습니다. 가장 빠른 날을 보여 줍니다." + 읽은 원문 문장(`effective_source`). (2026-12-03 지금 표에는 여러 개인 줄이 없다.)
+  - (2026-12-03 바꿈) 위쪽 설명 "시행일은 그 나라 사이트나 문서 본문에 적힌 날짜이고, 찾지 못하면 -로 표시합니다." 스웨덴은 공포일 "-", 문서 칸 작은 줄에 "처음 제정 YYYY-MM-DD".
+  - 시행일·공포일은 YYYY-MM-DD, 값이 없으면 "-". (전에는) 제목 줄 아래 한 줄 "시행일은 그 나라 사이트가 시행일을 줄 때만 나오고, 없으면 -로 표시합니다."
   - 시행일이 오늘 뒤면 날짜 아래 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리). 오늘이거나 지났으면 없음.
   - "처음 본 날" 칸은 없앴다. 처음 본 날은 "새 문서" 배지와 기간 거르기에만 쓴다.
   - **제목을 누르면 원문(새 탭)**: 제목 자체가 원문 링크(`target="_blank"`, `rel="noopener noreferrer"`), 끝에 작은 남색 ↗, 마우스를 올리면 밑줄(글자는 진한 색 그대로).
@@ -681,7 +744,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
     메뉴 건수는 그 칸의 거르기만 빼고 나머지 조건을 건 줄 수. 걸린 칸 이름은 굵은 남색. 휴대폰 폭은 머리줄이 숨어 위쪽 나라 버튼·품목 선택만.
   - 기본 정렬: 공포일 최신 순 → id. 시행일로 정렬하면 시행일 → 공포일 최신 → id. 값이 없는 줄("-")은 정렬 방향과 상관없이 늘 맨 뒤(2026-12-02 바꿈, 처음 본 날 정렬은 없앰).
     기간만 DB로 거르고 그 안의 줄의 id·나라·종류·품목·날짜만 읽어 거르기·건수·정렬을 한 뒤 그 페이지 줄만 전부 읽는다.
-  처음 본 날이 최근 7일이고 기준 저장 줄이 아니면 "새 문서"(남색 배지). 한 페이지 20줄. 한 번 실행에서 넣는 줄의 처음 본 시각은 사이트와 상관없이 같다.
+  처음 본 날이 최근 7일이면 "새 문서"(남색 배지, 카드 "새 해외 문서"·[최근 7일]과 같은 조건). 한 페이지 10줄(2026-12-03). 한 번 실행에서 넣는 줄의 처음 본 시각은 사이트와 상관없이 같다.
   2026-12-02 캡처(저장소 밖 `../regulation-output/screens/127~131-overseas-*`): 처음, 나라 거름(일본 39건), 품목 거름(4. 인산 22건), 맨 아래 출처 문구, 휴대폰 폭 390px.
   시행일 칸 캡처 `152-overseas-effective-default`(공포일 최신), `153-overseas-effective-sort-eff`(시행일 최신: 2027-01-04 시행 예정 · D-33, 2026-12-14 곧 시행 · D-12), `154-overseas-effective-mobile`.
 - 조건은 주소에 남아 새로 고침해도 그대로다. 탭 버튼으로 들어오면 해외 탭 기본값(기간 30일, 나라·문서 종류·품목·정렬 없음)으로 돌아간다(`tabs.tsx`). 다른 탭 사이를 오갈 때 기간은 그 탭 기본(바뀐 내역 7일, 해외 30일).
@@ -690,18 +753,26 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   2026-12-02 캡처 `140~143-overseas-header-*`: 나라 ▾ 일본+미국(75건), 문서 ▾ Rule(미국 10건, 지금은 "최종 규칙 (Rule)"), 발행일 ▾ 오래된순(1967년 스웨덴 법령부터), Rule+스웨덴 0건 안내.
 - 탭 맨 아래 출처·라이선스(사이트마다): "각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다." + "문서 제목의 한국어 번역은 원자료를 가공(AI 자동 번역)한 것입니다. …" +
   중국 2곳·베트남·미국 출처, 일본 출처 + "제목 번역은 원자료를 가공(AI 번역)했음", 호주 "Based on content from the Federal Register of Legislation at <받은 날짜>. For the latest information on
-  Australian Government legislation please go to https://www.legislation.gov.au."(제목을 번역해 보여 주므로 terms-of-use 의 바꾼 내용 문구, 2026-12-02 바꿈) + CC BY 4.0 링크, 영국 OGL 문구 + 링크, 오스트리아 "출처: 오스트리아 연방법령정보시스템" + CC BY 4.0, 스웨덴 "출처: 스웨덴 의회".
+  Australian Government legislation please go to https://www.legislation.gov.au."(제목을 번역해 보여 주므로 terms-of-use 의 바꾼 내용 문구, 2026-12-02 바꿈) + CC BY 4.0 링크, 영국 OGL 문구 + 링크, 오스트리아 "출처: 오스트리아 연방법령정보시스템" + CC BY 4.0, 스웨덴 "출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)"(2026-12-03 더함).
   호주 받은 날짜 = 호주 실행이 마지막으로 성공한 날.
 
 ### 남은 일
 
 - **베트남 이름 표기 보완**: Wikidata 베트남어 이름(예: "calci chloride", "natri chloride")이 사이트 표기와 달라 거의 걸리지 않는다(28종 중 1건).
   사이트에서 실제로 쓰는 표기를 근거와 함께 `overseas-names.ts`에 더한다.
-- **스웨덴 개정 감지(부제 t.o.m. SFS 번호, 아직 만들지 않음)**: 문서 목록 응답의 `undertitel`이 마지막 개정 번호를 담는다(2026-12-02 확인: sfs-2008-245 "t.o.m. SFS 2026:719",
-  sfs-1998-899 "t.o.m. SFS 2026:1515", sfs-1998-941 "t.o.m. SFS 2007:274"). 이 값을 저장해 두고 다음 실행에서 달라지면 "개정됨"으로 알 수 있다.
-  방법: 표에 칸 하나(예: `version_label`)를 새 표 파일로 더하고, 같은 doc_key가 다시 걸렸을 때 값이 다르면 값을 고치고 그 시각을 남겨 화면에 "개정됨" 배지.
-  `publicerad`(게시 시각)는 개정 때도 바뀌지만 2025-10-17처럼 한꺼번에 다시 올린 날이 섞여 있어 `undertitel`만 쓴다.
-  검색 결과(품목당 5건)에 다시 나온 문서만 비교할 수 있다.
+- **스웨덴 개정 감지**: 2026-12-03 `version_label`로 만들었다(위 "스웨덴 날짜 칸"). 화면에 따로 "개정됨" 배지는 없고 "새 문서"로 보인다.
+- **스웨덴 공식 공포일**: svenskforfattningssamling.se 가 우리 요청을 막는 동안은 받을 수 없다. 사이트가 공개 API·피드를 열면 다시 본다.
+- **베트남 시행일(2026-12-03 넣지 않기로 함)**: vanban.chinhphu.vn 상세는 발행일뿐이고 본문은 서명된 PDF다. 법무부 법령 DB vbpl.vn 상세(`/van-ban/chi-tiet/…`, robots 허용)에는
+  "Ngày có hiệu lực"(HTML 안 `effFrom`)와 본문 문장이 있고 둘이 같았다(05/2026/TT-TANDTC → 2026-03-10). 하지만 검색 화면은 브라우저에서 `/api/`(robots 막음)로 불러오는 방식이라 쓸 수 없고,
+  상세 주소는 sitemap(`/sitemap/1~12.xml`, 각 약 4MB·5,000줄)에서 문서 번호가 든 이름(예: `nghi-dinh-so-427-2026-nd-cp-…`)으로 찾아야 한다.
+  - 비용: 새 베트남 문서가 있는 날 sitemap 12번 + 상세 1번, 약 50MB.
+  - 시차: 최신 문서(428~432/2026/NĐ-CP, 12/1~2 발행)는 2026-12-03 sitemap 에 아직 없었다.
+  - 키릴 문자: vanban.chinhphu.vn 문서 번호에 키릴 "Р"(라틴 P 와 모양이 같음)가 섞여 있어(예: "432/2026/NĐ-CР") 주소 이름과 맞추기 전에 라틴 글자로 바꿔야 한다.
+  - 읽기 함수(`readVnEffective`, "từ ngày ký" → 발행일)는 `_lib/effective-text.ts`에 있다.
+- **중국 2곳 시행일**: 20-2단계에서 본문 받기와 함께(읽기 함수 `readCnEffective`·`readCnStandardTable`는 이미 있음). 시험: 跨境赌博防治条例 → 2027-01-01, 수정·폐지 결정 "自公布之日起施行" → 발표일, 응급관리부 2026년 제11호 공고 → 2027-06-01 외(2028-01-01).
+- **오스트리아·호주 올해 이력**(2026-12-03 남음): 위 "2026-12-03 올해 이력 불러오기"의 남은 실행. 오스트리아는 서울 04:00~13:00에
+  `--load-history --since=2026-01-01 --source=at-ris` → `--backfill-effective --source=at-ris`(시행일 본문 읽기) 순서.
+- **베트남 쪽 넘기기**: 이름 표기를 보완해 결과가 첫 쪽을 넘으면 폼 postback으로 다음 쪽을 더해야 한다.
 
 ### 번역 (규칙)
 

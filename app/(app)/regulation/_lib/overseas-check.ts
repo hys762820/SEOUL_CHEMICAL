@@ -1,23 +1,31 @@
 // 해외 규제 확인: 해외 9곳에서 우리 품목과 관련된 규제·법령 문서를 찾아 regulation_overseas_docs 와 비교·저장한다.
 // 실행 파일 run-overseas-check.mjs 가 쓴다(한국 쪽 매일 비교 run-check.ts 와 따로 돈다. 해외 실패가 한국 비교를 멈추지 않는다).
 //
-// - 사이트 9곳은 동시에, 한 사이트 안에서는 사이트 규칙(간격·동시 요청 수·요청 상한)대로 차례로 묻는다(../_adapters/overseas/common.ts).
+// - 수집 기준(2026-12-03): 사이트마다 since(서울 날짜) 이후 문서 전부. 품목당 건수 제한은 없고 사이트별 요청 상한(maxRequests)만 있다.
+//   매일 실행은 since = 오늘부터 30일 전, 올해 이력 불러오기(--load-history)는 since = 2026-01-01 처럼 준다.
+// - 사이트 9곳은 동시에, 한 사이트 안에서는 사이트 규칙(간격·요청 상한)대로 하나씩 묻는다(../_adapters/overseas/common.ts).
 // - 품목 이름은 overseas-names.ts(언어마다, 영어는 한국환경공단 영문명 포함). 이름이 없는 언어의 사이트에서는 그 품목을 건너뛴다.
 //   미국·영국은 이름이 없어도 CAS(미국은 HS 6자리도)로 찾는다. 사이트별로 이름을 쓰지 않는 품목은 overseas-names.ts NAME_SEARCH_OFF.
 // - 목록형(중국 2곳, 호주): 목록 제목에 품목 이름이 있는 것. 중국어는 글자 포함, 영어는 단어 단위(앞뒤가 글자·숫자가 아닐 때, 대소문자 무시).
-//   검색형(나머지 6곳): 사이트 검색 결과 품목당 5건.
-// - 비교: 같은 source + doc_key 가 처음이면 새 문서(넣기), 이미 있으면 last_seen_at 만 고친다. 제목·품목 칸은 고치지 않는다.
-//   그 사이트의 처음 실행(비교·저장을 마친 실행 기록이 없을 때)은 "기준 저장"만 하고 새 문서로 세지 않는다.
-// - regulation_changes 에는 넣지 않는다. 요약·번역하지 않는다(원문 제목 그대로).
+//   검색형(나머지 6곳): 사이트 검색 결과 전부(일본은 부분 일치뿐인 품목을 뺀다, jp-egov/real.ts).
+// - 처음 본 날(first_seen_at) 하나로 화면 카드·기간 버튼·"새 문서"를 센다(국내 load-history 와 같은 규칙. 기준 저장 예외는 없앴다).
+//   매일 실행: 새 문서 = 찾은 시각. 이미 있는 줄은 last_seen_at 만 고친다(꺼진 줄이 다시 걸리면 켜고 찾은 시각을 처음 본 날로).
+//   올해 이력: 새 문서 = 공포일 09:00(서울). 공포일이 없거나 사이트가 올해 날짜를 주지 않으면(스웨덴 개정) 불러온 시각.
+//     이미 있는 줄 중 이번에 걸린 줄은 같은 규칙으로 처음 본 날·공포일·시행일·품목을 고치고 켠다(스웨덴은 처음 본 날을 그대로 둔다),
+//     걸리지 않은 줄은 끈다(is_active=false, 지우지 않는다). 그 사이트가 실패 없이 끝났을 때만 끈다.
+// - regulation_changes 에는 넣지 않는다. 원문 제목 그대로(번역은 title_ko 에 따로, overseas-translate.ts).
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
-//   note 에 호출 수(상한)·다시 시도·시간·찾은 문서·새 문서(또는 기준 저장)를 적는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import {
   PoliteClient,
   SITES,
+  SiteStopError,
+  bulkWindowBlock,
   getOverseasAdapter,
+  seoulDaysAgo,
+  type EffectiveInfo,
   type OverseasDoc,
   type OverseasSiteAdapter,
   type OverseasSource,
@@ -31,18 +39,36 @@ import { NAME_SEARCH_OFF, OVERSEAS_NAMES, overseasTerms } from "./overseas-names
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
+/** 매일 실행이 다시 보는 기간(일) */
+export const DAILY_LOOKBACK_DAYS = 30;
+
 export type OverseasRunOptions = {
   dryRun: boolean;
   sample: boolean; // 샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음)
   db: SupabaseClient | null; // null 이면 DB 없이(비교 없이) 찾기만
   items: ListItem[]; // 지금 품목 목록
-  sources?: OverseasSource[]; // 시험: 이 사이트만
-  itemNos?: number[]; // 시험: 이 품목만
+  sources?: OverseasSource[]; // 이 사이트만
+  itemNos?: number[]; // 시험: 이 품목만(dry-run 과 같이만)
+  /** 이 날(YYYY-MM-DD, 서울) 이후 문서. 없으면 매일 실행 기준(오늘부터 30일 전) */
+  since?: string;
+  /** 올해 이력 불러오기: 처음 본 날을 공포일로, 걸리지 않은 기존 줄은 끈다. 오스트리아·호주는 현지 시간을 확인한다 */
+  loadHistory?: boolean;
   log: (line: string) => void;
 };
 
 /** 찾은 문서 하나 + 걸린 품목·말 */
 export type FoundDoc = OverseasDoc & { itemNos: number[]; matchedTerms: string[] };
+
+/** 올해 이력 불러오기에서 이미 있던 줄을 어떻게 했는지 */
+export type HistoryChanges = {
+  refreshed: number; // 이번에 걸려 처음 본 날 등을 고친 줄
+  publishedChanged: number; // 그중 공포일이 바뀐 줄
+  itemsChanged: number; // 그중 관련 품목이 바뀐 줄
+  offOld: number; // 공포일이 since 전이라 끈 줄
+  offNotFound: number; // 공포일은 since 이후지만 이번 검색에 걸리지 않아 끈 줄(일본 부분 일치 등)
+  offOldYear: number; // 스웨덴: 올해 개정이 아니라 끈 줄(공포일은 처음 제정일)
+  offExamples: string[];
+};
 
 export type SiteRun = {
   site: SiteInfo;
@@ -52,19 +78,22 @@ export type SiteRun = {
   seconds: number;
   queriedItems: number; // 물어본(또는 제목을 맞춰 본) 품목 수
   skippedItems: number[]; // 이름이 없어 건너뛴 품목
-  listSize: number | null; // 목록형: 받은 목록 줄 수
+  listSize: number | null; // 목록형: 받은 목록 줄 수(since 이후)
   found: FoundDoc[];
   errors: string[]; // 실패 줄(품목 번호: 오류 또는 사이트 전체 오류)
   capNote: string; // 요청 상한에 닿았으면 그 말
   newDocs: FoundDoc[] | null; // DB와 비교한 결과(비교 못 했으면 null)
-  baseline: boolean; // 그 사이트 줄이 표에 없어 기준 저장인지
+  reactivated: number; // 꺼져 있다가 다시 걸려 켠 줄(매일 실행)
+  revised: number; // 개정 표시(스웨덴 부제)가 바뀌어 새 개정으로 본 줄(매일 실행)
+  history: HistoryChanges | null; // 올해 이력 불러오기에서 기존 줄 처리
+  skippedReason: string; // 현지 시간 때문에 이 사이트를 건너뛴 이유(빈 글자면 실행함)
   saved: boolean;
   effectiveFetches: number; // 새 문서 시행일을 따로 물은 수(영국·호주)
   adapter: OverseasSiteAdapter; // 시행일을 따로 물을 때 같은 사이트 규칙(client)으로 쓴다
   client: PoliteClient;
 };
 
-export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date };
+export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -103,7 +132,7 @@ function addFound(map: Map<string, FoundDoc>, doc: OverseasDoc, itemNo: number, 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 200);
 
 /** 사이트 하나 찾기(DB 없음). */
-async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean): Promise<SiteRun> {
+async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean, since: string, skippedReason: string): Promise<SiteRun> {
   const adapter = getOverseasAdapter(site.source, sample);
   const client = new PoliteClient(site);
   const { queries, skipped } = itemQueries(site, items);
@@ -111,9 +140,11 @@ async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean): 
   const errors: string[] = [];
   let capNote = "";
   let listSize: number | null = null;
-  if (adapter.listRecent) {
+  if (skippedReason) {
+    // 현지 시간 때문에 건너뜀: 요청하지 않는다
+  } else if (adapter.listRecent) {
     try {
-      const list = await adapter.listRecent(client);
+      const list = await adapter.listRecent(client, since);
       listSize = list.length;
       for (const doc of list) {
         for (const q of queries) {
@@ -125,27 +156,24 @@ async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean): 
       errors.push(errText(e));
     }
   } else if (adapter.search) {
-    // 동시 요청 수만큼 품목을 나눠 묻는다(간격·상한은 client 가 지킨다).
-    let next = 0;
-    const worker = async () => {
-      while (next < queries.length) {
-        const q = queries[next++];
-        if (client.capReached) {
-          capNote = `요청 상한 ${site.maxRequests}번에 닿아 품목 ${queries.length - next + 1}개를 묻지 못함`;
-          return;
-        }
-        try {
-          const docs = await adapter.search!(client, { terms: q.terms, cas: q.cas, hs6: q.hs6 });
-          const used = [...q.terms];
-          if (q.cas) used.push(q.cas);
-          if (q.hs6) used.push(`HS ${q.hs6.slice(0, 4)}.${q.hs6.slice(4)}`);
-          for (const d of docs) addFound(found, d, q.no, used);
-        } catch (e) {
-          errors.push(`${q.no}: ${errText(e)}`);
-        }
+    // 품목을 하나씩 묻는다(동시 요청 없음, 간격·상한은 client 가 지킨다).
+    for (let i = 0; i < queries.length; i++) {
+      const q = queries[i];
+      if (client.capReached) {
+        capNote = `요청 상한 ${site.maxRequests}번에 닿아 품목 ${queries.length - i}개를 묻지 못함`;
+        errors.push(capNote);
+        break;
       }
-    };
-    await Promise.all(Array.from({ length: site.concurrency }, worker));
+      try {
+        const docs = await adapter.search(client, { terms: q.terms, cas: q.cas, hs6: q.hs6 }, since);
+        const used = [...q.terms];
+        if (q.cas) used.push(q.cas);
+        if (q.hs6) used.push(`HS ${q.hs6.slice(0, 4)}.${q.hs6.slice(4)}`);
+        for (const d of docs) addFound(found, d, q.no, used);
+      } catch (e) {
+        errors.push(`${q.no}: ${errText(e)}`);
+      }
+    }
   }
   return {
     site,
@@ -153,14 +181,17 @@ async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean): 
     calls: client.calls,
     retries: client.retries,
     seconds: client.seconds(),
-    queriedItems: queries.length,
+    queriedItems: skippedReason ? 0 : queries.length,
     skippedItems: skipped,
     listSize,
     found: [...found.values()],
     errors,
     capNote,
     newDocs: null,
-    baseline: false,
+    reactivated: 0,
+    revised: 0,
+    history: null,
+    skippedReason,
     saved: false,
     effectiveFetches: 0,
     adapter,
@@ -168,56 +199,158 @@ async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean): 
   };
 }
 
+/** fetchEffective 결과(날짜 글자 또는 EffectiveInfo)를 문서 칸으로 */
+export function applyEffective(d: OverseasDoc, r: string | null | EffectiveInfo): void {
+  if (r === null || typeof r === "string") {
+    d.effectiveOn = r;
+    d.effectiveMulti = false;
+    d.effectiveSource = null;
+  } else {
+    d.effectiveOn = r.date;
+    d.effectiveMulti = Boolean(r.multi && r.date);
+    d.effectiveSource = r.date ? (r.source ?? null) : null;
+  }
+}
+
+/** 시행일 칸 3개(새 줄·고칠 줄 공통) */
+const effectiveCols = (d: OverseasDoc) => ({
+  effective_on: d.effectiveOn ?? null,
+  effective_on_multi: Boolean(d.effectiveMulti && d.effectiveOn),
+  effective_source: d.effectiveOn ? (d.effectiveSource ?? null) : null,
+});
+
 /**
- * 새 문서 중 시행일을 목록·검색에서 받지 못한 것(effectiveOn 이 빈 값, 영국·호주)만 문서마다 한 번씩 묻는다.
+ * 새 문서·새 개정 중 시행일을 목록·검색에서 받지 못한 것(effectiveOn 이 빈 값: 영국·호주·오스트리아·스웨덴)만 문서마다 한 번씩 묻는다.
  * 같은 사이트 client 를 써서 간격·요청 상한을 지킨다. 실패한 문서는 시행일 없이(null) 두고 실패 줄로 남긴다.
+ * 사이트가 멈춤 신호(SiteStopError: 오스트리아 403·503·사람 확인 화면)를 주면 그 사이트의 남은 시행일 요청을 하지 않는다.
  */
 async function fillNewEffective(run: SiteRun, docs: FoundDoc[]): Promise<void> {
   const fetchEffective = run.adapter.fetchEffective;
   if (!fetchEffective) return;
+  const t0 = Date.now();
+  const before = run.client.calls;
+  let stopped = "";
   for (const d of docs) {
     if (d.effectiveOn !== undefined) continue;
-    if (run.client.capReached) {
-      run.capNote = `요청 상한 ${run.site.maxRequests}번에 닿아 시행일을 다 묻지 못함`;
+    if (stopped || run.client.capReached) {
+      if (!stopped) run.capNote = `요청 상한 ${run.site.maxRequests}번에 닿아 시행일을 다 묻지 못함`;
       d.effectiveOn = null;
       continue;
     }
     try {
-      d.effectiveOn = await fetchEffective.call(run.adapter, run.client, d);
+      applyEffective(d, await fetchEffective.call(run.adapter, run.client, d));
       run.effectiveFetches += 1;
     } catch (e) {
       d.effectiveOn = null;
+      if (e instanceof SiteStopError) stopped = e.message;
       run.errors.push(`시행일 ${d.docKey}: ${errText(e)}`);
     }
   }
   run.calls = run.client.calls;
   run.retries = run.client.retries;
-  run.seconds = run.client.seconds();
+  // 찾기에 쓴 시간 + 시행일 조회에 쓴 시간만(다른 사이트를 기다린 시간은 빼고)
+  if (run.client.calls > before) run.seconds = Math.round((run.seconds + (Date.now() - t0) / 1000) * 10) / 10;
+}
+
+/** 올해 이력 불러오기의 처음 본 날: 공포일(올해 날짜가 따로 있으면 그것) 09:00 서울, 날짜가 없으면 불러온 시각. */
+export function historyFirstSeen(d: Pick<OverseasDoc, "publishedOn" | "historyDate">, loadedAt: string): string {
+  const day = d.historyDate === undefined ? d.publishedOn : d.historyDate;
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T09:00:00+09:00`).toISOString() : loadedAt;
+}
+
+/** 처음 본 날: 사이트가 반영 시각(seenAt, 스웨덴 riksdagen publicerad)을 주면 그것, 아니면 올해 이력은 공포일 09:00, 매일은 찾은 시각 */
+export function firstSeenFor(d: OverseasDoc, loadHistory: boolean, foundAt: string): string {
+  if (d.seenAt) return d.seenAt;
+  return loadHistory ? historyFirstSeen(d, foundAt) : foundAt;
+}
+
+/** 처음 제정일을 따로 주는 사이트(스웨덴)는 공포일·처음 제정일·개정 표시 칸을 그 값대로 고친다 */
+function dateCols(d: OverseasDoc): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (d.enactedOn !== undefined) {
+    out.published_on = d.publishedOn ?? null;
+    out.enacted_on = d.enactedOn;
+  } else if (d.publishedOn) out.published_on = d.publishedOn;
+  if (d.versionLabel !== undefined) out.version_label = d.versionLabel;
+  return out;
+}
+
+type ExistingRow = {
+  id: number;
+  doc_key: string;
+  is_active: boolean;
+  published_on: string | null;
+  first_seen_at: string;
+  item_nos: number[] | null;
+  version_label: string | null;
+};
+
+const sameItems = (a: number[] | null, b: number[]) => JSON.stringify([...(a ?? [])].sort((x, y) => x - y)) === JSON.stringify([...b].sort((x, y) => x - y));
+
+async function updateRows(db: SupabaseClient, ids: number[], patch: Record<string, unknown>, what: string): Promise<void> {
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await db.from(OVERSEAS_TABLE).update(patch).in("id", ids.slice(i, i + 200));
+    if (error) throw new Error(`${what} 실패: ${error.message}`);
+  }
 }
 
 /** DB와 비교하고(dry-run이 아니면) 저장한다. */
-async function compareAndSave(db: SupabaseClient, run: SiteRun, dryRun: boolean, seenAt: string): Promise<void> {
+async function compareAndSave(db: SupabaseClient, run: SiteRun, opts: { dryRun: boolean; loadHistory: boolean; since: string; seenAt: string }): Promise<void> {
   const source = run.site.source;
-  // 처음 실행인지: 그 사이트에 비교·저장까지 마친 실행 기록(note 에 "기준 저장" 또는 "새 문서")이 없으면 처음이다.
-  // (표 줄 수로 보면 처음에 0건이던 사이트(중국 2곳·호주)는 나중에 처음 걸린 문서도 기준 저장이 되어 "새 문서"로 알 수 없다.)
-  const { count, error: countError } = await db
-    .from("collection_runs")
-    .select("id", { count: "exact", head: true })
-    .eq("source", OVERSEAS_RUN_PREFIX + source)
-    .or("note.like.%기준 저장%,note.like.%새 문서%");
-  if (countError) throw new Error(`실행 기록 읽기 실패: ${countError.message}`);
-  run.baseline = (count ?? 0) === 0;
-  const keys = run.found.map((d) => d.docKey);
-  const existing = new Set<string>();
-  for (let i = 0; i < keys.length; i += 200) {
-    const { data, error } = await db.from(OVERSEAS_TABLE).select("doc_key").eq("source", source).in("doc_key", keys.slice(i, i + 200));
+  const { dryRun, loadHistory, since, seenAt } = opts;
+  // 이 사이트의 기존 줄 전부(줄 수가 많지 않다). 올해 이력에서는 걸리지 않은 줄을 끄는 데도 쓴다.
+  const existing = new Map<string, ExistingRow>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from(OVERSEAS_TABLE)
+      .select("id, doc_key, is_active, published_on, first_seen_at, item_nos, version_label")
+      .eq("source", source)
+      .order("id")
+      .range(from, from + 999);
     if (error) throw new Error(`표 읽기 실패: ${error.message}`);
-    for (const r of data ?? []) existing.add(String(r.doc_key));
+    for (const r of data ?? []) existing.set(String(r.doc_key), r as ExistingRow);
+    if ((data ?? []).length < 1000) break;
   }
   run.newDocs = run.found.filter((d) => !existing.has(d.docKey));
-  await fillNewEffective(run, run.newDocs); // 영국·호주: 새 문서만 시행일을 따로 묻는다(dry-run 에서도 물어 보여 준다)
+  const back = loadHistory ? [] : run.found.filter((d) => existing.get(d.docKey)?.is_active === false); // 꺼져 있다가 다시 걸린 줄
+  // 새 개정(매일): 켜진 줄인데 개정 표시(스웨덴 부제)가 바뀐 줄
+  const revised = loadHistory
+    ? []
+    : run.found.filter((d) => {
+        const row = existing.get(d.docKey);
+        return row?.is_active && d.versionLabel !== undefined && (d.versionLabel ?? null) !== (row.version_label ?? null);
+      });
+  run.reactivated = back.length;
+  run.revised = revised.length;
+  await fillNewEffective(run, [...run.newDocs, ...back, ...revised]); // 시행일을 따로 묻는 사이트: 새 문서·다시 걸린 줄·새 개정만(dry-run 에서도 물어 보여 준다)
+
+  // 올해 이력: 기존 줄 처리 계획
+  const refresh: { row: ExistingRow; doc: FoundDoc }[] = [];
+  const off: { row: ExistingRow; why: "old" | "notFound" | "oldYear" }[] = [];
+  if (loadHistory) {
+    const foundKeys = new Map(run.found.map((d) => [d.docKey, d]));
+    for (const row of existing.values()) {
+      const doc = foundKeys.get(row.doc_key);
+      if (doc) refresh.push({ row, doc });
+      else if (row.is_active) {
+        const why = source === "se-riksdag" ? "oldYear" : row.published_on && row.published_on >= since ? "notFound" : "old";
+        off.push({ row, why });
+      }
+    }
+    const canTurnOff = run.errors.length === 0;
+    run.history = {
+      refreshed: refresh.length,
+      publishedChanged: refresh.filter((x) => x.doc.publishedOn && x.doc.publishedOn !== x.row.published_on).length,
+      itemsChanged: refresh.filter((x) => !sameItems(x.row.item_nos, x.doc.itemNos)).length,
+      offOld: canTurnOff ? off.filter((x) => x.why === "old").length : 0,
+      offNotFound: canTurnOff ? off.filter((x) => x.why === "notFound").length : 0,
+      offOldYear: canTurnOff ? off.filter((x) => x.why === "oldYear").length : 0,
+      offExamples: canTurnOff ? off.filter((x) => x.why === "notFound").slice(0, 5).map((x) => x.row.doc_key) : [],
+    };
+    if (!canTurnOff) off.length = 0; // 실패가 있으면 끄지 않는다(못 찾은 것이 실패 때문일 수 있다)
+  }
   if (dryRun) return;
-  const now = seenAt; // 한 번 실행에서 저장하는 줄은 사이트와 상관없이 같은 시각
+
   const rows = run.newDocs.map((d) => ({
     source,
     country: run.site.country,
@@ -226,35 +359,79 @@ async function compareAndSave(db: SupabaseClient, run: SiteRun, dryRun: boolean,
     doc_type: d.docType,
     issuer: d.issuer,
     published_on: d.publishedOn,
-    effective_on: d.effectiveOn ?? null,
+    enacted_on: d.enactedOn ?? null,
+    version_label: d.versionLabel ?? null,
+    ...effectiveCols(d),
     url: d.url,
     item_nos: [...d.itemNos].sort((a, b) => a - b),
     matched_terms: d.matchedTerms,
-    first_seen_at: now,
-    last_seen_at: now,
+    first_seen_at: firstSeenFor(d, loadHistory, seenAt),
+    last_seen_at: seenAt,
   }));
   for (let i = 0; i < rows.length; i += 200) {
     const { error } = await db.from(OVERSEAS_TABLE).insert(rows.slice(i, i + 200));
     if (error) throw new Error(`새 문서 저장 실패: ${error.message}`);
   }
-  const seen = [...existing];
-  for (let i = 0; i < seen.length; i += 200) {
-    const { error } = await db.from(OVERSEAS_TABLE).update({ last_seen_at: now }).eq("source", source).in("doc_key", seen.slice(i, i + 200));
-    if (error) throw new Error(`last_seen_at 고치기 실패: ${error.message}`);
+  if (loadHistory) {
+    // 걸린 기존 줄: 처음 본 날·공포일·시행일·품목을 이번 기준으로, 켜기.
+    for (const { row, doc } of refresh) {
+      const patch: Record<string, unknown> = {
+        is_active: true,
+        last_seen_at: seenAt,
+        item_nos: [...doc.itemNos].sort((a, b) => a - b),
+        matched_terms: doc.matchedTerms,
+        ...dateCols(doc),
+      };
+      if (doc.effectiveOn) Object.assign(patch, effectiveCols(doc));
+      if (doc.seenAt) patch.first_seen_at = doc.seenAt;
+      else if (doc.historyDate !== null) patch.first_seen_at = historyFirstSeen(doc, row.first_seen_at);
+      const { error } = await db.from(OVERSEAS_TABLE).update(patch).eq("id", row.id);
+      if (error) throw new Error(`기존 줄 고치기 실패: ${error.message}`);
+    }
+    await updateRows(db, off.map((x) => x.row.id), { is_active: false }, "기존 줄 끄기");
+  } else {
+    const changed = new Set([...back, ...revised].map((d) => d.docKey));
+    const seen = run.found.filter((d) => existing.get(d.docKey)?.is_active && !changed.has(d.docKey)).map((d) => existing.get(d.docKey)!.id);
+    await updateRows(db, seen, { last_seen_at: seenAt }, "last_seen_at 고치기");
+    // 꺼져 있다가 다시 걸린 줄·새 개정: 켜고, 처음 본 날을 새로(새 문서처럼 보인다). 시행일도 새로 읽은 값.
+    for (const d of [...back, ...revised]) {
+      const row = existing.get(d.docKey)!;
+      const patch: Record<string, unknown> = {
+        is_active: true,
+        first_seen_at: firstSeenFor(d, false, seenAt),
+        last_seen_at: seenAt,
+        item_nos: [...d.itemNos].sort((a, b) => a - b),
+        matched_terms: d.matchedTerms,
+        ...dateCols(d),
+        ...(d.effectiveOn !== undefined ? effectiveCols(d) : {}),
+      };
+      const { error } = await db.from(OVERSEAS_TABLE).update(patch).eq("id", row.id);
+      if (error) throw new Error(`다시 걸린 줄·새 개정 고치기 실패: ${error.message}`);
+    }
   }
   run.saved = true;
 }
 
 /** 실행 기록 note: 호출 수·시간·찾은 문서·새 문서 */
-export function runNote(run: SiteRun): string {
+export function runNote(run: SiteRun, since: string, loadHistory: boolean): string {
+  if (run.skippedReason) return `${loadHistory ? "올해 이력 " : ""}건너뜀: ${run.skippedReason}`;
   const parts = [
+    `${loadHistory ? "올해 이력" : "매일"} ${since} 이후`,
     `호출 ${run.calls}번(상한 ${run.site.maxRequests}, 다시 시도 ${run.retries})`,
     `${run.seconds}초`,
     `품목 ${run.queriedItems}개${run.skippedItems.length ? `(이름 없어 건너뜀 ${run.skippedItems.length}개)` : ""}`,
   ];
   if (run.listSize !== null) parts.push(`목록 ${run.listSize}줄`);
   parts.push(`찾은 문서 ${run.found.length}건`);
-  if (run.newDocs) parts.push(run.baseline ? `기준 저장 ${run.newDocs.length}건` : `새 문서 ${run.newDocs.length}건`);
+  if (run.newDocs) parts.push(`새 문서 ${run.newDocs.length}건`);
+  if (run.reactivated) parts.push(`다시 켠 줄 ${run.reactivated}건`);
+  if (run.revised) parts.push(`새 개정 ${run.revised}건`);
+  const h = run.history;
+  if (h) {
+    parts.push(`기존 줄 고침 ${h.refreshed}건(공포일 ${h.publishedChanged}, 품목 ${h.itemsChanged})`);
+    const offs = h.offOld + h.offNotFound + h.offOldYear;
+    if (offs) parts.push(`끔 ${offs}건(공포일 ${since} 전 ${h.offOld}, 이번에 안 걸림 ${h.offNotFound}, 올해 개정 아님 ${h.offOldYear})`);
+  }
   if (run.effectiveFetches) parts.push(`시행일 조회 ${run.effectiveFetches}번`);
   if (run.capNote) parts.push(run.capNote);
   return parts.join(", ");
@@ -264,21 +441,29 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   const startedAt = new Date();
   const t0 = Date.now();
   const { log } = opts;
+  const loadHistory = opts.loadHistory ?? false;
+  const since = opts.since ?? seoulDaysAgo(DAILY_LOOKBACK_DAYS);
   const items = opts.itemNos?.length ? opts.items.filter((i) => opts.itemNos!.includes(i.no)) : opts.items;
   const sites = opts.sources?.length ? SITES.filter((s) => opts.sources!.includes(s.source)) : SITES;
   const db = opts.sample ? null : opts.db;
-  log(`== 해외 규제 확인 (${opts.sample ? "샘플 구현" : "실제 사이트"}${opts.dryRun ? ", dry-run: DB에 쓰지 않음" : ""})`);
+  log(
+    `== 해외 규제 ${loadHistory ? "올해 이력 불러오기" : "확인"} (${opts.sample ? "샘플 구현" : "실제 사이트"}${opts.dryRun ? ", dry-run: DB에 쓰지 않음" : ""}) ${since} 이후`,
+  );
   log(`사이트 ${sites.length}곳, 품목 ${items.length}개${opts.itemNos?.length ? ` (시험: ${items.map((i) => i.no).join(",")})` : ""}`);
   const noNames = items.filter((i) => !OVERSEAS_NAMES[i.no]).map((i) => `${i.no}. ${i.nameKo}`);
   if (noNames.length) log(`외국어 이름 파일에 없는 품목(미국·영국 CAS 검색만): ${noNames.join(", ")}`);
+  // 올해 이력(대량 요청): 오스트리아는 현지 밤에만, 호주는 현지 낮을 피한다. 안 되면 그 사이트만 건너뛰고 알린다.
+  const blocked = new Map(sites.map((s) => [s.source, loadHistory && !opts.sample ? bulkWindowBlock(s.source) : null]));
+  for (const [s, why] of blocked) if (why) log(`건너뜀 [${s}] ${why}`);
 
-  const runs = await Promise.all(sites.map((s) => collectSite(s, items, opts.sample)));
+  const runs = await Promise.all(sites.map((s) => collectSite(s, items, opts.sample, since, blocked.get(s.source) ?? "")));
 
   const seenAt = new Date().toISOString();
   for (const run of runs) {
+    if (run.skippedReason) continue; // 요청하지 않았으니 비교·기록도 하지 않는다
     if (db) {
       try {
-        await compareAndSave(db, run, opts.dryRun, seenAt);
+        await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt });
       } catch (e) {
         run.errors.push(`DB: ${errText(e)}`);
       }
@@ -290,7 +475,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         success: run.errors.length === 0,
         error: run.errors.length ? run.errors.join("\n").slice(0, 4000) : undefined,
         itemCount: run.found.length,
-        note: runNote(run),
+        note: runNote(run, since, loadHistory),
       });
     }
   }
@@ -299,9 +484,11 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   log("");
   log("== 사이트마다");
   for (const run of runs) {
-    log(`${run.site.siteKo} [${run.site.source}] ${run.mode === "sample" ? "(샘플) " : ""}${runNote(run)}${run.errors.length ? ` / 실패 ${run.errors.length}줄` : ""}`);
+    log(`${run.site.siteKo} [${run.site.source}] ${run.mode === "sample" ? "(샘플) " : ""}${runNote(run, since, loadHistory)}${run.errors.length ? ` / 실패 ${run.errors.length}줄` : ""}`);
     for (const e of run.errors.slice(0, 5)) log(`    실패: ${e}`);
+    if (run.history?.offExamples.length) log(`    이번에 안 걸려 끌 줄(예): ${run.history.offExamples.join(", ")}`);
   }
+
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
   const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
   log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
@@ -309,23 +496,24 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   log("");
   log("== 품목마다 찾은 문서 수 (사이트 순서: " + sites.map((s) => s.source).join(" / ") + ")");
   for (const it of items) {
-    const per = runs.map((r) => (r.skippedItems.includes(it.no) ? "-" : String(r.found.filter((d) => d.itemNos.includes(it.no)).length)));
+    const per = runs.map((r) => (r.skippedReason || r.skippedItems.includes(it.no) ? "-" : String(r.found.filter((d) => d.itemNos.includes(it.no)).length)));
     const total = runs.reduce((n, r) => n + r.found.filter((d) => d.itemNos.includes(it.no)).length, 0);
     log(`  ${String(it.no).padStart(2)}. ${it.nameKo}: ${per.join(" / ")}  (합 ${total})`);
   }
-  log("  (- = 그 언어 이름이 없어 건너뜀)");
+  log("  (- = 그 언어 이름이 없어 건너뜀, 또는 현지 시간 때문에 사이트를 건너뜀)");
   const seconds = Math.round((Date.now() - t0) / 100) / 10;
   log("");
   log(`== 합계: 찾은 문서 ${runs.reduce((n, r) => n + r.found.length, 0)}건, 호출 ${runs.reduce((n, r) => n + r.calls, 0)}번, 걸린 시간 ${seconds}초`);
   if (db) {
     if (opts.dryRun) log("dry-run 이라 표와 collection_runs 에 쓰지 않았습니다(표는 읽기만).");
-    else log(`표 ${OVERSEAS_TABLE} 에 저장하고 collection_runs 에 ${runs.length}줄 기록했습니다.`);
+    else log(`표 ${OVERSEAS_TABLE} 에 저장하고 collection_runs 에 ${runs.filter((r) => !r.skippedReason).length}줄 기록했습니다.`);
   } else {
     log("DB 없이 실행했습니다(비교·저장 없음).");
   }
   // 끝으로 제목 번역: 번역이 빈 문서(새 문서, 지난번 실패)만, 하루 상한 안에서(overseas-translate.ts).
-  // 시험 실행(--item 등으로 품목·사이트를 줄인 실행)과 dry-run 에서는 하지 않는다. 번역이 실패해도 해외 확인 결과에는 영향이 없다.
-  if (db && !opts.dryRun && !opts.sample && !opts.itemNos?.length) {
+  // 시험 실행(--item 등으로 품목·사이트를 줄인 실행)·dry-run·올해 이력 불러오기에서는 하지 않는다(이력은 --translate-titles --limit 로 따로).
+  // 번역이 실패해도 해외 확인 결과에는 영향이 없다.
+  if (db && !opts.dryRun && !opts.sample && !opts.itemNos?.length && !loadHistory) {
     log("");
     try {
       await translateOverseasTitles({ db, dryRun: false, log });
@@ -333,72 +521,135 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       log(`제목 번역을 하지 못했습니다: ${errText(e)}`);
     }
   }
-  return { runs, seconds, startedAt };
+  return { runs, seconds, startedAt, since };
 }
 
-/** 시행일을 줄 수 있는 사이트(나머지 오스트리아·스웨덴·베트남·중국 2곳은 사이트가 시행일을 주지 않아 비워 둔다) */
-export const EFFECTIVE_SOURCES: readonly OverseasSource[] = ["jp-egov", "us-fr", "uk-leg", "au-frl"];
+/**
+ * 시행일을 줄 수 있는 사이트. 일본·미국은 검색 응답에, 영국·호주는 문서마다 사이트 자료에,
+ * 오스트리아는 관보 본문 문장에, 스웨덴은 정부 법령 등록부(SFSR) Ikraft 에 있다(2026-12-03).
+ * 중국 2곳·베트남은 아직 넣지 않았다(regulation.md "남은 일").
+ */
+export const EFFECTIVE_SOURCES: readonly OverseasSource[] = ["jp-egov", "us-fr", "uk-leg", "au-frl", "at-ris", "se-riksdag"];
+
+/** 기존 줄 채우기에서 문서 하나에 드는 요청 수(스웨덴은 riksdagen 1번 + 등록부 1번) */
+const BACKFILL_CALLS: Partial<Record<OverseasSource, number>> = { "se-riksdag": 2 };
+
+export type BackfillChange = { docKey: string; before: Record<string, unknown>; after: Record<string, unknown> };
 
 export type BackfillResult = {
   source: OverseasSource;
   siteKo: string;
-  target: number; // 시행일이 빈 줄 수
+  target: number; // 대상 줄 수(켜진 줄 중 시행일이 빈 줄, 스웨덴은 켜진 줄 전부)
   filled: number; // 시행일을 찾은 줄 수
-  noDate: number; // 사이트가 시행일을 주지 않은 줄 수(null 로 둠)
+  multi: number; // 그중 시행일이 여러 개
+  noDate: number; // 사이트·본문에 시행일이 없는 줄 수(null 로 둠)
   failed: number;
   calls: number;
   seconds: number;
-  samples: string[]; // 찾은 예 몇 개 "문서 번호 → 시행일"
+  estCalls: number; // 예상 요청 수
+  estSeconds: number; // 예상 시간(간격 기준)
+  skipped: string; // 현지 시간·멈춤 신호로 건너뛴 이유
+  samples: string[]; // 찾은 예 몇 개
+  changes: BackfillChange[]; // 바뀌는 값(--preview·쓰기 때)
 };
 
 /**
- * 이미 저장한 줄의 시행일 채우기(run-overseas-check.mjs --backfill-effective). 시행일이 빈(null) 줄만, 시행일을 줄 수 있는 사이트만.
- * 사이트는 하나씩 차례로(동시 요청 없음), 사이트 안에서는 그 사이트 간격(일본·미국 1초, 영국 5초, 호주 10초)으로 문서마다 한 번 묻는다.
- * dryRun 이면 묻기만 하고 표에 쓰지 않는다. 쓰면 effective_on 만 고친다(다른 칸·last_seen_at 은 그대로).
+ * 이미 저장한 켜진 줄의 시행일 채우기(run-overseas-check.mjs --backfill-effective).
+ * - 대상: 켜진 줄 중 시행일이 빈 줄. 스웨덴은 켜진 줄 전부(공포일 비우기·처음 제정일·처음 본 날·개정 표시도 함께 고친다).
+ * - mode "dry-run": 사이트에 묻지 않고 대상 수·예상 요청 수·시간만. "preview": 묻고 바뀔 값을 보여 주되 쓰지 않는다. "write": 묻고 쓴다.
+ * - 사이트는 하나씩 차례로(동시 요청 없음), 사이트 안에서는 그 사이트 간격(오스트리아 2초, 영국 5초, 호주 10초, 나머지 1초).
+ * - 오스트리아는 묻는 모드에서 현지 밤(20:00~05:00)이 아니면 건너뛰고 알린다. 403·503·사람 확인 화면이면 바로 멈춘다.
  */
 export async function backfillEffective(opts: {
   db: SupabaseClient;
-  dryRun: boolean;
+  mode: "dry-run" | "preview" | "write";
   sources?: OverseasSource[];
   log: (line: string) => void;
 }): Promise<BackfillResult[]> {
-  const { db, dryRun, log } = opts;
+  const { db, mode, log } = opts;
   const targets = EFFECTIVE_SOURCES.filter((s) => !opts.sources?.length || opts.sources.includes(s));
   const out: BackfillResult[] = [];
   for (const source of targets) {
     const site = SITES.find((x) => x.source === source)!;
-    const adapter = getOverseasAdapter(source, false);
-    const client = new PoliteClient(site);
-    const { data, error } = await db.from(OVERSEAS_TABLE).select("id, doc_key, url").eq("source", source).is("effective_on", null).order("id");
+    const isSe = source === "se-riksdag";
+    let q = db.from(OVERSEAS_TABLE).select("id, doc_key, url, published_on, effective_on, effective_on_multi, effective_source, enacted_on, version_label, first_seen_at").eq("source", source).eq("is_active", true).order("id");
+    if (!isSe) q = q.is("effective_on", null);
+    const { data, error } = await q;
     if (error) throw new Error(`표 읽기 실패: ${error.message}`);
     const rows = data ?? [];
-    const r: BackfillResult = { source, siteKo: site.siteKo, target: rows.length, filled: 0, noDate: 0, failed: 0, calls: 0, seconds: 0, samples: [] };
+    const per = BACKFILL_CALLS[source] ?? 1;
+    const r: BackfillResult = {
+      source,
+      siteKo: site.siteKo,
+      target: rows.length,
+      filled: 0,
+      multi: 0,
+      noDate: 0,
+      failed: 0,
+      calls: 0,
+      seconds: 0,
+      estCalls: rows.length * per,
+      estSeconds: Math.round((rows.length * per * site.gapMs) / 1000),
+      skipped: "",
+      samples: [],
+      changes: [],
+    };
+    out.push(r);
+    const head = `${site.siteKo} [${source}] 대상 ${r.target}줄`;
+    if (mode === "dry-run" || rows.length === 0) {
+      log(`${head} → 예상 요청 ${r.estCalls}번, 약 ${r.estSeconds}초`);
+      continue;
+    }
+    if (rows.length > 1) {
+      const block = bulkWindowBlock(source);
+      if (block) {
+        r.skipped = block;
+        log(`${head} → 건너뜀: ${block}`);
+        continue;
+      }
+    }
+    const adapter = getOverseasAdapter(source, false);
+    const client = new PoliteClient(site);
     for (const row of rows) {
       if (client.capReached) {
-        log(`  ${site.siteKo}: 요청 상한 ${site.maxRequests}번에 닿아 멈춤(남은 ${rows.length - r.filled - r.noDate - r.failed}줄)`);
+        log(`  ${site.siteKo}: 요청 상한 ${site.maxRequests}번에 닿아 멈춤`);
         break;
       }
+      const docKey = String(row.doc_key);
       try {
-        const eff = await adapter.fetchEffective!(client, { docKey: String(row.doc_key), url: String(row.url) });
-        if (!eff) {
-          r.noDate += 1;
-          continue;
-        }
-        r.filled += 1;
-        if (r.samples.length < 3) r.samples.push(`${row.doc_key} → ${eff}`);
-        if (!dryRun) {
-          const { error: e2 } = await db.from(OVERSEAS_TABLE).update({ effective_on: eff }).eq("id", row.id);
-          if (e2) throw new Error(`시행일 저장 실패: ${e2.message}`);
+        const doc: OverseasDoc = { docKey, url: String(row.url), title: "", docType: "", issuer: "", publishedOn: row.published_on ? String(row.published_on) : null };
+        if (adapter.fetchVersion) Object.assign(doc, await adapter.fetchVersion(client, { docKey }));
+        applyEffective(doc, await adapter.fetchEffective!(client, doc));
+        const after: Record<string, unknown> = { ...effectiveCols(doc), ...dateCols(doc) };
+        if (doc.seenAt) after.first_seen_at = doc.seenAt;
+        // 전 값: 바꾸는 칸만
+        const before: Record<string, unknown> = Object.fromEntries(Object.keys(after).map((k) => [k, (row as Record<string, unknown>)[k] ?? null]));
+        if (doc.effectiveOn) {
+          r.filled += 1;
+          if (doc.effectiveMulti) r.multi += 1;
+          if (r.samples.length < 3) r.samples.push(`${docKey} → ${doc.effectiveOn}${doc.effectiveMulti ? " 외" : ""}`);
+        } else r.noDate += 1;
+        r.changes.push({ docKey, before, after });
+        if (mode === "write") {
+          const { error: e2 } = await db.from(OVERSEAS_TABLE).update(after).eq("id", row.id);
+          if (e2) throw new Error(`저장 실패: ${e2.message}`);
         }
       } catch (e) {
         r.failed += 1;
-        log(`  ${site.siteKo} ${row.doc_key}: ${errText(e)}`);
+        log(`  ${site.siteKo} ${docKey}: ${errText(e)}`);
+        if (e instanceof SiteStopError) {
+          r.skipped = e.message;
+          break;
+        }
       }
     }
     r.calls = client.calls;
     r.seconds = client.seconds();
-    out.push(r);
-    log(`${site.siteKo} [${source}] 빈 줄 ${r.target}건 → 시행일 찾음 ${r.filled}건, 사이트에 시행일 없음 ${r.noDate}건, 실패 ${r.failed}건 / 호출 ${r.calls}번, ${r.seconds}초${r.samples.length ? ` / 예: ${r.samples.join(", ")}` : ""}`);
+    log(
+      `${head} → 시행일 찾음 ${r.filled}건(여러 개 ${r.multi}), 시행일 없음 ${r.noDate}건, 실패 ${r.failed}건 / 호출 ${r.calls}번, ${r.seconds}초` +
+        `${r.samples.length ? ` / 예: ${r.samples.join(", ")}` : ""}${r.skipped ? ` / 멈춤: ${r.skipped}` : ""}`,
+    );
+    if (mode === "preview" || isSe) for (const c of r.changes) log(`    ${c.docKey}: ${JSON.stringify(c.before)} → ${JSON.stringify(c.after)}`);
   }
   return out;
 }

@@ -4,6 +4,7 @@ import { Panel } from "@/app/(app)/page-frame";
 import type { OverseasPage } from "../_lib/overseas-screen";
 import { PageLink, pageNumbers } from "./changes-tab";
 import { RelatedTags } from "./change-item";
+import { EffectiveMultiInfo } from "./effective-multi-info";
 import { HeaderMenu, type MenuOption } from "./header-menu";
 import { ItemMultiSelect } from "./item-multi-select";
 import { PeriodRange } from "./period-range";
@@ -13,8 +14,9 @@ import type { OverseasCountry, ViewState } from "./view";
 // 해외 규제 탭: 해외 9곳 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서. 원문 제목 그대로 + 원문 링크(요약·번역 없음).
 // 위: 나라 거르기(건수 함께), 품목 체크 목록(바뀐 내역과 같은 것), 기간(처음 본 날 기준, 기본 최근 30일).
 // 표: 나라 | 문서(원문 제목 굵게 = 원문 링크(새 탭, 끝에 작은 ↗, 마우스를 올리면 밑줄), 아래 발행 기관·종류 작게) | 관련 품목(RelatedTags: 3개 + "+N" 그 자리 펼치기·접기) | 시행일 | 공포일.
-// 값이 없으면 "-". 시행일이 오늘 뒤면 아래에 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리).
-// 처음 본 날 칸은 없다(기간 거르기는 그대로 처음 본 날 기준). 처음 본 날이 최근 7일이고 기준 저장 줄이 아니면 제목 옆 "새 문서"(남색).
+// 값이 없으면 "-". 시행일이 여러 개(effective_on_multi)면 날짜 옆 작은 "외" + (i)(effective-multi-info.tsx, 안내 문장과 읽은 원문 문장).
+// 스웨덴은 공포일 "-", 문서 칸 작은 줄에 "처음 제정 YYYY-MM-DD". 시행일이 오늘 뒤면 아래에 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리).
+// 처음 본 날 칸은 없다(기간 거르기는 그대로 처음 본 날 기준). 처음 본 날이 최근 7일이면 제목 옆 "새 문서"(남색). 한 페이지 10줄.
 // 문서 칸: 첫 줄 한국어 번역 제목(굵게, 원문 링크) + 작은 "자동 번역", 둘째 줄 원문 제목(보통 굵기). 번역이 없으면 원문 제목만 굵게(표시 없음).
 //   번역은 저장된 값(title_ko)만 읽는다. 화면을 열 때 API 를 부르지 않는다(overseas-translate.ts).
 // 머리줄(진한 글씨)을 누르면 거르기·정렬(바뀐 내역 탭과 같은 header-menu.tsx ▾): 나라 ▾(여러 개, 위쪽 나라 버튼과 같은 ?country=),
@@ -54,8 +56,8 @@ export function OverseasTab({
         {/* 제목 줄: 마지막 확인 */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
           <div>
-            <div className="font-semibold text-ink">해외 공식 사이트에서 찾은 품목 관련 문서</div>
-            <p className="mt-0.5 text-[12px] text-ink">시행일은 그 나라 사이트가 시행일을 줄 때만 나오고, 없으면 -로 표시합니다.</p>
+            <div className="font-semibold text-ink">2026년 1월 1일 이후 우리 품목과 관련된 해외 문서입니다.</div>
+            <p className="mt-0.5 text-[12px] text-ink">시행일은 그 나라 사이트나 문서 본문에 적힌 날짜이고, 찾지 못하면 -로 표시합니다.</p>
             <p className="mt-0.5 text-[12px] text-ink">제목 번역은 AI 자동 번역이라 틀릴 수 있습니다. 정확한 내용은 원문을 확인하세요.</p>
           </div>
           {data.lastCheckedAt && <span className="text-[12px] text-ink tabular-nums">마지막 확인 {shortDateTime(data.lastCheckedAt)}</span>}
@@ -214,7 +216,7 @@ export function OverseasTab({
                     </p>
                   )}
                   <div className="mt-0.5 text-[12px] break-words text-ink">
-                    {[r.siteKo, r.issuer, r.docNumber, r.kindLabel].filter(Boolean).join(" · ")}
+                    {[r.siteKo, r.issuer, r.docNumber, r.kindLabel, r.enactedOn && `처음 제정 ${r.enactedOn}`].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 <div className="min-w-0">
@@ -228,6 +230,7 @@ export function OverseasTab({
                 <div className="tabular-nums text-ink">
                   <Small>시행일</Small>
                   {r.effectiveOn ?? "-"}
+                  {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
                   {r.effectiveOn && <EffectiveBadge day={r.effectiveOn} today={today} />}
                 </div>
                 <div className="tabular-nums text-ink">
@@ -401,7 +404,7 @@ function SourceNotices({ auAccessedOn }: { auAccessedOn: string }) {
           CC BY 4.0
         </a>
       </p>
-      <p>스웨덴: 출처: 스웨덴 의회</p>
+      <p>스웨덴: 출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)</p>
     </section>
   );
 }

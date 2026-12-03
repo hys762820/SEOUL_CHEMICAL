@@ -6,9 +6,10 @@
 // - 건수(나라 버튼·머리줄 메뉴): 그 칸의 거르기만 빼고 나머지 조건을 건 줄 수(나라 건수는 종류·품목 조건, 종류 건수는 나라·품목 조건, 품목 건수는 나라·종류 조건).
 // - 정렬(?sort=): 기본 pub 공포일(published_on) 최신 / pub_old 공포일 오래된 순 / eff 시행일(effective_on) 최신 / eff_old 시행일 오래된 순.
 //   값이 없는 줄("-")은 방향과 상관없이 늘 뒤. 같으면 공포일 최신 → id.
-//   한 페이지 20줄(정렬한 뒤 그 페이지 줄만 전부 읽는다).
-// - "새 문서": 처음 본 날이 최근 7일이고, 그 사이트의 처음 실행(기준 저장)에서 넣은 줄이 아닌 것.
-//   기준 저장 줄 = note 가 "기준 저장"을 담은 그 사이트의 실행 기록(시작~끝) 사이에 처음 본 줄.
+//   한 페이지 10줄(PAGE_SIZE, 정렬한 뒤 그 페이지 줄만 전부 읽는다).
+// - "새 문서"·요약 카드·기간 버튼은 모두 처음 본 날(first_seen_at) 하나로 센다(2026-12-03, 기준 저장 예외를 없앰).
+//   카드 "새 해외 문서" = 처음 본 날이 최근 7일(periodStart)인 켜진 줄 수 = 목록 [최근 7일] 전체 건수.
+//   처음 본 날: 매일 실행에서 찾은 시각, 올해 이력 불러오기는 공포일 09:00(서울)(overseas-check.ts).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
@@ -16,7 +17,7 @@ import { OVERSEAS_COUNTRIES, type OverseasCountry, type OverseasSort } from "../
 import { DOC_KIND_NONE_KEY, docKindInfo } from "./overseas-doc-kinds";
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import { OVERSEAS_TABLE } from "./overseas-check";
-import { PAGE_SIZE, periodRange } from "./screen-data";
+import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
 import type { Period } from "../_components/view";
 
 export const OVERSEAS_NEW_DAYS = 7;
@@ -34,7 +35,10 @@ export type OverseasRow = {
   kindLabel: string; // 종류 화면 글자 "성령 (MinisterialOrdinance)"(overseas-doc-kinds.ts)
   issuer: string;
   publishedOn: string | null; // 공포일
-  effectiveOn: string | null; // 시행일(사이트가 줄 때만)
+  effectiveOn: string | null; // 시행일(사이트·본문·등록부에서 읽은 것만)
+  effectiveMulti: boolean; // 시행일이 여러 개(화면 "외" + (i))
+  effectiveSource: string | null; // 시행일을 읽은 원문 문장
+  enactedOn: string | null; // 처음 제정일(스웨덴, 문서 칸 작은 줄 "처음 제정 YYYY-MM-DD")
   url: string;
   itemNos: number[];
   firstSeenAt: string;
@@ -55,14 +59,11 @@ export type OverseasPage = {
   auAccessedOn: string | null; // 호주 자료를 마지막으로 받은 날(서울 날짜, CC BY 표기용)
 };
 
-type BaselineWindow = { from: number; to: number };
-
 const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
 
 
-/** 실행 기록에서: 사이트별 기준 저장 시간 범위, 마지막으로 끝난 시각, 호주 마지막 성공 날. */
+/** 실행 기록에서: 마지막으로 끝난 시각, 호주 마지막 성공 날. */
 async function loadOverseasRuns(db: SupabaseClient): Promise<{
-  baseline: Map<string, BaselineWindow>;
   lastCheckedAt: string | null;
   auAccessedOn: string | null;
 }> {
@@ -73,7 +74,6 @@ async function loadOverseasRuns(db: SupabaseClient): Promise<{
     .order("started_at", { ascending: false })
     .limit(500);
   if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
-  const baseline = new Map<string, BaselineWindow>();
   let lastCheckedAt: string | null = null;
   let auAccessedOn: string | null = null;
   for (const r of data ?? []) {
@@ -81,12 +81,8 @@ async function loadOverseasRuns(db: SupabaseClient): Promise<{
     const finished = r.finished_at ? String(r.finished_at) : null;
     if (finished && (!lastCheckedAt || finished > lastCheckedAt)) lastCheckedAt = finished;
     if (source === "au-frl" && r.success && finished && !auAccessedOn) auAccessedOn = SEOUL_DAY.format(new Date(finished));
-    if (String(r.note ?? "").includes("기준 저장") && finished) {
-      // 같은 사이트에 기준 저장 기록이 여럿이면(처음 실행이 실패해 다시 한 경우) 가장 이른 것
-      baseline.set(source, { from: new Date(String(r.started_at)).getTime(), to: new Date(finished).getTime() + 60_000 });
-    }
   }
-  return { baseline, lastCheckedAt, auAccessedOn };
+  return { lastCheckedAt, auAccessedOn };
 }
 
 export async function loadOverseasPage(
@@ -169,18 +165,16 @@ export async function loadOverseasPage(
   const { data: rawRows, error } = pageIds.length
     ? await db
         .from(OVERSEAS_TABLE)
-        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, url, item_nos, first_seen_at")
+        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, effective_on_multi, effective_source, enacted_on, url, item_nos, first_seen_at")
         .in("id", pageIds)
     : { data: [], error: null };
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
   const data = [...(rawRows ?? [])].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
-  const newSince = new Date(`${opts.today}T00:00:00+09:00`).getTime() - (OVERSEAS_NEW_DAYS - 1) * 86_400_000;
+  const newSince = new Date(periodStart(OVERSEAS_NEW_DAYS, opts.today)).getTime();
   const rows: OverseasRow[] = data.map((r) => {
     const source = String(r.source) as OverseasSource;
     const site = SITE_BY_SOURCE[source];
     const seen = new Date(String(r.first_seen_at)).getTime();
-    const b = runs.baseline.get(source);
-    const inBaseline = b ? seen >= b.from && seen <= b.to : false;
     const kind = docKindInfo(source, String(r.doc_type ?? ""), String(r.title ?? ""));
     return {
       id: Number(r.id),
@@ -196,10 +190,13 @@ export async function loadOverseasPage(
       issuer: String(r.issuer ?? ""),
       publishedOn: r.published_on ? String(r.published_on) : null,
       effectiveOn: r.effective_on ? String(r.effective_on) : null,
+      effectiveMulti: Boolean(r.effective_on && r.effective_on_multi),
+      effectiveSource: r.effective_source ? String(r.effective_source) : null,
+      enactedOn: r.enacted_on ? String(r.enacted_on) : null,
       url: String(r.url),
       itemNos: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
       firstSeenAt: String(r.first_seen_at),
-      isNew: seen >= newSince && !inBaseline,
+      isNew: seen >= newSince,
     };
   });
   return {
@@ -217,21 +214,15 @@ export async function loadOverseasPage(
   };
 }
 
-/** 요약 카드 "새 해외 문서": 처음 본 날이 최근 7일(오늘 포함, 서울)이고 기준 저장 줄이 아닌 문서 수, 나라별(건수 많은 순 → 나라 버튼 순). */
+/** 요약 카드 "새 해외 문서": 처음 본 날이 최근 7일(오늘 포함, 서울)인 켜진 문서 수, 나라별(건수 많은 순 → 나라 버튼 순). 목록 [최근 7일]과 같은 조건. */
 export type OverseasSummary = { count: number; countries: { code: string; label: string; count: number }[] };
 
 export async function loadOverseasSummary(db: SupabaseClient, today: string): Promise<OverseasSummary> {
-  const since = new Date(new Date(`${today}T00:00:00+09:00`).getTime() - (OVERSEAS_NEW_DAYS - 1) * 86_400_000).toISOString();
-  const [runs, res] = await Promise.all([
-    loadOverseasRuns(db),
-    db.from(OVERSEAS_TABLE).select("source, country, first_seen_at").eq("is_active", true).gte("first_seen_at", since).limit(10_000),
-  ]);
+  const since = periodStart(OVERSEAS_NEW_DAYS, today);
+  const res = await db.from(OVERSEAS_TABLE).select("country").eq("is_active", true).gte("first_seen_at", since).limit(10_000);
   if (res.error) throw new Error(`해외 문서 읽기 실패: ${res.error.message}`);
   const by = new Map<string, number>();
   for (const r of res.data ?? []) {
-    const seen = new Date(String(r.first_seen_at)).getTime();
-    const b = runs.baseline.get(String(r.source));
-    if (b && seen >= b.from && seen <= b.to) continue; // 기준 저장 줄은 새 문서가 아니다
     by.set(String(r.country), (by.get(String(r.country)) ?? 0) + 1);
   }
   const order = Object.keys(OVERSEAS_COUNTRIES);

@@ -8,15 +8,16 @@
 // 표기: "영국 공공정보 라이선스(Open Government Licence)에 따른 공공부문 정보를 포함함".
 // 잡음 빼기(2026-12-02 담당자 결정):
 //   A.  제목이 "Correction Slip"(정정표)으로 시작하면 뺀다(시험 실행 154건 중 12건).
-//   B'. 발행일(<published>)이 최근 5년(오늘 서울 기준 5×365일) 전보다 이르면 뺀다(2026-12-02 기준 2021-12-02 이전).
-//   빼고도 품목당 5건을 채울 수 있게 한 번에 RAW_COUNT 건을 받는다(요청은 그대로 품목당 1번).
+//   B'. (2026-12-03 바꿈) "최근 5년" 대신 발행일 since 이후만. 발행일 최신 순으로 50건씩 쪽(page)을 넘기다 since 보다 이른 발행일이 나오면 멈춘다.
+// 요청 상한: 사이트 규칙 5분에 1,500번. 요청 사이 5초라 5분에 많아야 60번이다.
 
-import { PER_ITEM_LIMIT, decodeHtml, seoulDaysAgo, type PoliteClient } from "../common";
+import { decodeHtml, type PoliteClient } from "../common";
 import type { OverseasDoc, OverseasSiteAdapter, SearchQuery } from "./types";
 
 const FEED = "https://www.legislation.gov.uk/secondary/data.feed";
-const RAW_COUNT = 20;
-const RECENT_YEARS = 5;
+const PAGE = 50;
+/** 한 품목에서 넘길 쪽 수 상한 */
+const MAX_PAGES = 10;
 const CORRECTION_SLIP = /^correction slip\b/i;
 
 export function ukText(q: SearchQuery): string {
@@ -31,34 +32,42 @@ export function createUkLegReal(): OverseasSiteAdapter {
   return {
     source: "uk-leg",
     mode: "real",
-    async search(client: PoliteClient, q: SearchQuery): Promise<OverseasDoc[]> {
+    async search(client: PoliteClient, q: SearchQuery, since: string): Promise<OverseasDoc[]> {
       const text = ukText(q);
       if (!text) return [];
-      const url = `${FEED}?${new URLSearchParams({ text, "results-count": String(RAW_COUNT), sort: "published" })}`;
-      const since = seoulDaysAgo(RECENT_YEARS * 365);
-      const res = await client.fetch(url, { headers: { Accept: "application/atom+xml" } });
-      const xml = await res.text();
-      if (!xml.includes("<feed")) throw new Error("응답 모양이 다릅니다(Atom 피드 아님)");
       const out: OverseasDoc[] = [];
-      for (const entry of xml.split("<entry>").slice(1)) {
-        const id = entry.match(/<id>([^<]+)<\/id>/)?.[1];
-        const title = decodeHtml(entry.match(/<title>([^<]*)<\/title>/)?.[1] ?? "").trim();
-        if (!id || !title) continue; // 제목이 빈 항목(웨일스어만 있는 문서 등)은 건너뛴다
-        if (CORRECTION_SLIP.test(title)) continue; // A. 정정표
-        const published = entry.match(/<published>(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
-        if (!published || published < since) continue; // B'. 최근 5년만
-        const view = entry.match(/<link href="([^"]+)"\s*\/>/)?.[1] ?? id;
-        out.push({
-          docKey: id,
-          title,
-          docType: entry.match(/<ukm:DocumentMainType Value="([^"]+)"/)?.[1] ?? "",
-          issuer: "",
-          publishedOn: published,
-          url: https(view),
-        });
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const url = `${FEED}?${new URLSearchParams({ text, "results-count": String(PAGE), sort: "published", page: String(page) })}`;
+        const res = await client.fetch(url, { headers: { Accept: "application/atom+xml" } });
+        const xml = await res.text();
+        if (!xml.includes("<feed")) throw new Error("응답 모양이 다릅니다(Atom 피드 아님)");
+        const entries = xml.split("<entry>").slice(1);
+        let older = false;
+        for (const entry of entries) {
+          const published = entry.match(/<published>(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+          if (!published) continue;
+          if (published < since) {
+            older = true; // B'. since 이후만(최신 순이라 여기서 멈춘다)
+            continue;
+          }
+          const id = entry.match(/<id>([^<]+)<\/id>/)?.[1];
+          const title = decodeHtml(entry.match(/<title>([^<]*)<\/title>/)?.[1] ?? "").trim();
+          if (!id || !title) continue; // 제목이 빈 항목(웨일스어만 있는 문서 등)은 건너뛴다
+          if (CORRECTION_SLIP.test(title)) continue; // A. 정정표
+          const view = entry.match(/<link href="([^"]+)"\s*\/>/)?.[1] ?? id;
+          out.push({
+            docKey: id,
+            title,
+            docType: entry.match(/<ukm:DocumentMainType Value="([^"]+)"/)?.[1] ?? "",
+            issuer: "",
+            publishedOn: published,
+            url: https(view),
+          });
+        }
+        if (older || entries.length < PAGE || !/rel="next"/.test(xml)) break;
       }
       // 시행일은 피드에 없어 새 문서만 따로 묻는다(fetchEffective). effectiveOn 을 비워 둔다(undefined).
-      return out.slice(0, PER_ITEM_LIMIT);
+      return out;
     },
     /**
      * 시행일: 문서 XML(GET /<종류>/<연도>/<번호>/made/data.xml, robots 가 막지 않음)의 <ukm:ComingIntoForce> 안 <ukm:DateTime Date="…"/>.

@@ -90,8 +90,8 @@ const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", "A", "B", "C"];
 const CHANGE_COLUMNS =
   "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 
-/** 바뀐 내역 한 페이지 줄 수. */
-export const PAGE_SIZE = 20;
+/** 규제 화면에서 쪽으로 나뉘는 목록(바뀐 내역, 해외 규제)의 한 페이지 줄 수(2026-12-03: 20 → 10). */
+export const PAGE_SIZE = 10;
 
 /** 기간의 시작 시각(서울 그날 00:00, ISO). 최근 n일 = 오늘 포함 n일. */
 export function periodStart(days: number, today: string): string {

@@ -33,11 +33,11 @@ export type SiteInfo = {
 
 export const SITES: readonly SiteInfo[] = [
   { source: "cn-gov", country: "CN", countryKo: "중국", siteKo: "중국 국무원", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 3, home: "https://www.gov.cn/zhengce/zuixin/" },
-  { source: "cn-mem", country: "CN", countryKo: "중국", siteKo: "중국 응급관리부", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 9, home: "https://www.mem.gov.cn/gk/tzgg/" },
-  { source: "vn-vanban", country: "VN", countryKo: "베트남", siteKo: "베트남 정부 법령문서", lang: "vi", kind: "search", gapMs: 1000, concurrency: 2, maxRequests: 100, home: "https://vanban.chinhphu.vn/" },
+  { source: "cn-mem", country: "CN", countryKo: "중국", siteKo: "중국 응급관리부", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 30, home: "https://www.mem.gov.cn/gk/tzgg/" },
+  { source: "vn-vanban", country: "VN", countryKo: "베트남", siteKo: "베트남 정부 법령문서", lang: "vi", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://vanban.chinhphu.vn/" },
   { source: "jp-egov", country: "JP", countryKo: "일본", siteKo: "일본 e-Gov 법령검색", lang: "ja", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://laws.e-gov.go.jp/" },
-  // 호주: robots.txt Crawl-delay 10
-  { source: "au-frl", country: "AU", countryKo: "호주", siteKo: "호주 연방법령등록부", lang: "en", kind: "list", gapMs: 10000, concurrency: 1, maxRequests: 3, home: "https://www.legislation.gov.au/" },
+  // 호주: robots.txt Crawl-delay 10. 상한은 올해 이력 불러오기(500건씩 쪽 넘기기 + 새 문서 시행일)를 생각해 80번
+  { source: "au-frl", country: "AU", countryKo: "호주", siteKo: "호주 연방법령등록부", lang: "en", kind: "list", gapMs: 10000, concurrency: 1, maxRequests: 80, home: "https://www.legislation.gov.au/" },
   { source: "us-fr", country: "US", countryKo: "미국", siteKo: "미국 연방관보", lang: "en", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://www.federalregister.gov/" },
   // 영국: robots.txt Crawl-delay 5
   { source: "uk-leg", country: "GB", countryKo: "영국", siteKo: "영국 법령(legislation.gov.uk)", lang: "en", kind: "search", gapMs: 5000, concurrency: 1, maxRequests: 100, home: "https://www.legislation.gov.uk/" },
@@ -63,7 +63,28 @@ export type OverseasDoc = {
    */
   effectiveOn?: string | null;
   url: string; // 원문 링크
+  /**
+   * 올해 이력 불러오기(--load-history)에서 처음 본 날(first_seen_at)을 정하는 날짜. 빈 값(undefined) = publishedOn(그날 09:00 서울),
+   * null = 사이트가 그 문서가 올해 나온 날을 주지 않아 불러온 시각(스웨덴: publishedOn 은 처음 제정일이고 올해 개정 날짜는 없다).
+   */
+  historyDate?: string | null;
+  /** 시행일이 여러 개(본문·등록부에서 읽은 경우). effectiveOn 에는 오늘 이후 가장 빠른 날 */
+  effectiveMulti?: boolean;
+  /** 시행일을 읽은 원문 문장(200자 이내) */
+  effectiveSource?: string | null;
+  /** 처음 제정일(스웨덴: 공포일 칸은 비우고 여기에) */
+  enactedOn?: string | null;
+  /** 처음 본 날로 쓸 시각(ISO). 사이트가 반영 시각을 줄 때(스웨덴 riksdagen publicerad). 있으면 매일·올해 이력 모두 이 값 */
+  seenAt?: string | null;
+  /** 마지막 개정 표시(스웨덴 부제 "t.o.m. SFS 2026:2012"). 매일 실행에서 값이 바뀌면 새 개정으로 본다 */
+  versionLabel?: string | null;
 };
+
+/** 시행일 읽은 결과(fetchEffective 가 날짜만 돌려주면 multi=false, source=null 로 본다) */
+export type EffectiveInfo = { date: string | null; multi?: boolean; source?: string | null };
+
+/** 사이트가 사람 확인 화면·403·503 을 주면 그 사이트의 남은 요청을 멈춘다(오스트리아, 2026-12-03 담당자 결정). */
+export class SiteStopError extends Error {}
 
 /** 검색형 사이트에 넘기는 한 품목의 검색 조건. */
 export type SearchQuery = {
@@ -171,20 +192,51 @@ export function seoulDaysAgo(days: number, now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
-/** 사이트 어댑터 하나의 모양. list 사이트는 listRecent, search 사이트는 search 를 쓴다. */
+/**
+ * 사이트 어댑터 하나의 모양. list 사이트는 listRecent, search 사이트는 search 를 쓴다.
+ * since(YYYY-MM-DD, 서울 날짜): 이 날 이후 문서만 돌려준다(공포일·발행일 기준, 스웨덴만 부제의 개정 연도도 본다).
+ * 매일 실행은 30일 전, 올해 이력 불러오기(--load-history)는 2026-01-01 처럼 준다. 품목당 건수 제한은 없고 사이트별 요청 상한(maxRequests)만 있다.
+ */
 export interface OverseasSiteAdapter {
   readonly source: OverseasSource;
   readonly mode: "sample" | "real";
-  /** 목록형: 최근 목록(제목에서 품목 이름 찾기는 overseas-check.ts 가 한다) */
-  listRecent?(client: PoliteClient): Promise<OverseasDoc[]>;
-  /** 검색형: 한 품목의 검색 결과(최대 5건, 최근 것부터) */
-  search?(client: PoliteClient, q: SearchQuery): Promise<OverseasDoc[]>;
-  /** 문서 하나의 시행일을 따로 묻는다(요청 1번, 사이트 간격 지킴). 새 문서와 기존 줄 채우기(--backfill-effective)에만 쓴다. 없으면 null */
-  fetchEffective?(client: PoliteClient, doc: { docKey: string; url: string }): Promise<string | null>;
+  /** 목록형: since 이후 목록(제목에서 품목 이름 찾기는 overseas-check.ts 가 한다) */
+  listRecent?(client: PoliteClient, since: string): Promise<OverseasDoc[]>;
+  /** 검색형: 한 품목의 since 이후 검색 결과 전부(쪽을 끝까지 넘긴다) */
+  search?(client: PoliteClient, q: SearchQuery, since: string): Promise<OverseasDoc[]>;
+  /**
+   * 문서 하나의 시행일을 따로 묻는다(사이트 간격 지킴). 새 문서·새 개정과 기존 줄 채우기(--backfill-effective)에만 쓴다. 없으면 null.
+   * 본문·등록부에서 읽는 사이트(오스트리아·스웨덴)는 EffectiveInfo(여러 개 표시·원문 문장)를 돌려준다.
+   */
+  fetchEffective?(
+    client: PoliteClient,
+    doc: { docKey: string; url: string; publishedOn?: string | null; versionLabel?: string | null },
+  ): Promise<string | null | EffectiveInfo>;
+  /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
+  fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }
 
-/** 검색형 사이트의 품목당 건수 */
-export const PER_ITEM_LIMIT = 5;
+/** 지금 시각의 그 시간대 시(0~23). timeZone 은 IANA 이름(예: Europe/Vienna) */
+export function localHour(timeZone: string, now = new Date()): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", hourCycle: "h23" }).format(now));
+}
+
+/**
+ * 대량 요청(올해 이력 불러오기)을 지금 해도 되는지. 안 되면 이유 글자, 되면 null.
+ * - 오스트리아: OGD 안내대로 현지(Europe/Vienna) 밤 20:00~05:00 에만.
+ * - 호주: 현지 08:00~20:00(UTC+10, 담당자가 정한 기준)을 피한다.
+ */
+export function bulkWindowBlock(source: OverseasSource, now = new Date()): string | null {
+  if (source === "at-ris") {
+    const h = localHour("Europe/Vienna", now);
+    return h >= 20 || h < 5 ? null : `오스트리아 현지 ${h}시(낮)라 건너뜀: 대량 요청은 현지 20:00~05:00(서울 04:00~13:00, 겨울 기준)에만`;
+  }
+  if (source === "au-frl") {
+    const h = (now.getUTCHours() + 10) % 24;
+    return h >= 8 && h < 20 ? `호주 현지(UTC+10) ${h}시라 건너뜀: 현지 08:00~20:00(서울 07:00~19:00)을 피한다` : null;
+  }
+  return null;
+}
 
 /**
  * 샘플 구현(사이트에 요청하지 않음). 화면·실행 시험용으로 "(샘플)" 문서를 돌려준다.
@@ -197,7 +249,7 @@ export function createSampleSiteAdapter(source: OverseasSource): OverseasSiteAda
     title,
     docType: "(샘플)",
     issuer: "",
-    publishedOn: "2026-11-30",
+    publishedOn: "2026-11-30", // since 와 상관없이 늘 돌려준다(샘플)
     url: site.home,
   });
   if (site.kind === "list") {

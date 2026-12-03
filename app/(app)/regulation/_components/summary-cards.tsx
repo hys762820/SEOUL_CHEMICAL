@@ -8,7 +8,7 @@ import type { ListKind, OverseasCountry, ViewState } from "./view";
 
 // 요약 카드 3개(바뀐 규제 / 바뀐 법령 / 새 해외 문서). 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.
 // - 바뀐 규제·바뀐 법령 = 날짜(detected_at)가 최근 7일인 줄 수(확인 여부·불러온 개정 이력 여부와 상관없이, 알림 꺼진 품목은 바뀐 규제에서 뺌, screen-data.ts loadSummary).
-// - 새 해외 문서 = regulation_overseas_docs 에서 처음 본 날(first_seen_at)이 최근 7일인 줄 수, 기준 저장 줄 제외(overseas-screen.ts loadOverseasSummary).
+// - 새 해외 문서 = regulation_overseas_docs 에서 처음 본 날(first_seen_at)이 최근 7일인 켜진 줄 수 = 해외 규제 목록 [최근 7일] 전체 건수(overseas-screen.ts loadOverseasSummary).
 // 카드 왼쪽(제목·설명·숫자)을 누르면: 바뀐 규제 → 바뀐 내역(구분 규제, 최근 7일), 바뀐 법령 → 바뀐 내역(구분 법령, 최근 7일), 새 해외 문서 → 해외 규제(최근 7일).
 // 지금 그 화면(그 구분이 걸린 바뀐 내역, 해외 규제 탭)이면 카드 테두리를 남색으로.
 // 오른쪽(좁은 화면은 아래)에 "해당 품목"·"나라" 태그: "19. 글리세린 · 2건", "미국 · 2건". 건수 많은 순, 6개까지 넘으면 "+N"(그 자리에서 펼치고 "접기", more-toggle.tsx).

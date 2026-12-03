@@ -45,6 +45,8 @@ export type TranslateRunResult = {
 export async function translateOverseasTitles(opts: {
   db: SupabaseClient;
   dryRun: boolean;
+  /** 이번 실행에서 번역할 최대 건수(--translate-titles --limit=N). 하루 상한보다 크면 하루 상한이 이긴다 */
+  maxCount?: number;
   log: (line: string) => void;
 }): Promise<TranslateRunResult> {
   const { db, dryRun, log } = opts;
@@ -60,7 +62,7 @@ export async function translateOverseasTitles(opts: {
   const { data: pendingRows, error: e2 } = await db.from(TABLE).select("id, source, title").is("title_ko", null).eq("is_active", true).order("id");
   if (e2) throw new Error(`표 읽기 실패: ${e2.message}`);
   const pending = pendingRows ?? [];
-  const room = Math.max(0, limit - (doneToday ?? 0));
+  const room = Math.min(Math.max(0, limit - (doneToday ?? 0)), opts.maxCount ?? Number.POSITIVE_INFINITY);
   const targets = pending.slice(0, room);
 
   const result: TranslateRunResult = {
@@ -87,7 +89,7 @@ export async function translateOverseasTitles(opts: {
   log(
     `== 제목 번역 (${dryRun ? "dry-run: API 를 부르지 않음" : "번역해서 저장"}) 키 ${hasKey ? "있음" : "없음"}, 모델 ${model}, 하루 상한 ${limit}건(오늘 이미 ${result.translatedToday}건)`,
   );
-  log(`번역이 빈 줄 ${result.pending}건 → 이번 대상 ${result.targets}건, 요청 ${result.requests}번(${TRANSLATE_BATCH_SIZE}건씩)`);
+  log(`번역이 빈 줄 ${result.pending}건 → 이번 대상 ${result.targets}건${opts.maxCount !== undefined ? `(--limit ${opts.maxCount})` : ""}, 요청 ${result.requests}번(${TRANSLATE_BATCH_SIZE}건씩)`);
   for (const [s, v] of Object.entries(result.perSite)) log(`  ${siteName(s)} [${s}] ${v.targets}건`);
 
   if (dryRun || targets.length === 0) {

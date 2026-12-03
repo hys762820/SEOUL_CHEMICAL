@@ -24,7 +24,7 @@ import {
 } from "./view";
 import type { AppliesCode, ListKind, ListSort, ListType, ViewState } from "./view";
 
-// 바뀐 내역 탭: 제목 줄([품목 선택] [최근 7일] [최근 30일] [기간 설정]) → 걸린 조건 칩 줄 → 표 머리줄 → 목록(한 페이지 20줄) → 페이지 나누기.
+// 바뀐 내역 탭: 제목 줄([품목 선택] [최근 7일] [최근 30일] [기간 설정]) → 걸린 조건 칩 줄 → 표 머리줄 → 목록(한 페이지 10줄, screen-data.ts PAGE_SIZE) → 페이지 나누기.
 // 머리줄(구분 | 대상 법령·품목 | 변경 내용 | 적용 여부 (i) | 일자)의 칸 이름을 누르면 거르기·정렬 선택 상자(header-menu.tsx).
 // 상태는 주소(?kind=&type=&applies=&sort=&item=&period=&from=&to=)에 담고, 거르기는 서버에서 DB 조회로 한다(screen-data.ts loadChangesPage).
 // 칩(condition-chips.tsx)은 머리줄 메뉴로 거는 조건(구분·변경 내용·적용 여부·일자 정렬)에만 있고 ✕로 하나씩 푼다. 없으면 칩 줄을 숨긴다.
