@@ -13,7 +13,7 @@ import { useState } from "react";
 import type { LawGroup, LawStatus } from "../_lib/law-groups";
 import { AppliesBadge } from "./applies-badge";
 import { InfoTip } from "./info-tip";
-import { DateCell, ItemCell, ItemLead, KindWord, Meta } from "./list-parts";
+import { DateCell, ItemCell, ItemLead, Meta, SourceLink } from "./list-parts";
 import { LIST_CELL, LIST_ROW, LIST_ROW_PLAIN } from "./view";
 import { dotDate, dotDates } from "./view";
 import type { ViewState } from "./view";
@@ -26,14 +26,11 @@ export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagVie
   const leadAll = Boolean(g.related?.all);
   const hasLead = leadAll || leadItems.length > 0;
   // 2줄: 어느 것 · 제개정 · 원문 ↗ (날짜는 오른쪽 날짜 칸, 적용 여부는 날짜 칸 왼쪽)
-  const meta: React.ReactNode[] = [
-    ...(g.latest ? [g.latest.role, g.latest.revisionType] : ["아직 확인 전"]),
-    <a key="src" href={g.latest?.url ?? g.url} target="_blank" rel="noopener noreferrer" onClick={stop} className="font-semibold text-brand-sky hover:underline">
-      {g.latest ? `개정 ${g.latest.role} 원문` : `${g.members[0]?.role ?? "법률"} 원문`} ↗
-    </a>,
-  ];
+  // 정보 줄: 어느 것 · 제개정(원문 링크는 제목 오른쪽)
+  const meta: React.ReactNode[] = g.latest ? [g.latest.role, g.latest.revisionType] : ["아직 확인 전"];
+  const srcLabel = g.latest ? `개정 ${g.latest.role} 원문` : `${g.members[0]?.role ?? "법률"} 원문`;
   return (
-    <li className="py-3">
+    <li className="py-4">
       {/* 한 건(2026-12-03): 왼쪽 1줄 "› 19. 글리세린 · 화장품법"(같은 색·굵기) / 2줄 어느 것 · 제개정 · 원문 ↗,
           가운데 적용 여부(+ 설명 (i)), 오른쪽 날짜 칸(시행 굵게 / 상태 / 최근 공포 작게) */}
       <div onClick={() => setOpen((v) => !v)} className={`cursor-pointer ${LIST_ROW}`}>
@@ -53,8 +50,9 @@ export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagVie
         <ItemCell>{hasLead ? <ItemLead items={leadItems} all={leadAll} view={tagView} /> : "-"}</ItemCell>
         <div className={`${LIST_CELL} min-w-0`}>
           <p className="text-[15px] leading-snug text-ink">
-            <KindWord>{g.members[0]?.role === "고시" ? "고시" : "법령"}</KindWord>
+            {/* 구분 글자는 쓰지 않는다(관련 법령은 모든 줄이 법령) */}
             <b>{g.name}</b>
+            <SourceLink href={g.latest?.url ?? g.url} label={srcLabel} />
           </p>
           <Meta parts={meta} />
         </div>

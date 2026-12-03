@@ -11,8 +11,8 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
 import { UseQuestion, type UseItem } from "./use-question";
-import { DateCell, ItemCell, ItemLead, KindWord, Meta } from "./list-parts";
-import { LIST_CELL, LIST_ROW } from "./view";
+import { DateCell, ItemCell, ItemLead, KindBadge, SourceLink } from "./list-parts";
+import { LIST_CELL, LIST_ROW_CHANGES } from "./view";
 import { StatusBadge } from "./law-group-row";
 import { lawStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
@@ -24,15 +24,6 @@ import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { dotDate, dotDates, prettyDates, seoulDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
-
-/** 3줄 "출처" 기관 이름(2026-12-03) */
-const SOURCE_AGENCY: Record<ChangeRow["source"], string> = {
-  law: "국가법령정보센터",
-  customs: "관세청",
-  A: "한국환경공단",
-  B: "한국산업안전보건공단",
-  C: "소방청",
-};
 
 const RELATED_MAX = 3; // 관련 품목 태그는 3개까지, 넘으면 "+N"
 
@@ -160,24 +151,16 @@ export function ChangeItem({
     }
   }
 
-  // 아래 줄: 출처(기관) · 원문 ↗ (구분은 제목 앞, 날짜는 오른쪽 날짜 칸, 무엇이 바뀌었나는 펼친 상세 맨 위)
-  const meta: React.ReactNode[] = [`출처 ${SOURCE_AGENCY[c.source]}`];
-  if (sourceLink) {
-    meta.push(
-      <a key="src" href={sourceLink.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="font-semibold text-brand-sky hover:underline">
-        {sourceLink.label} ↗
-      </a>,
-    );
-  }
+  // 한 줄 목록(2026-12-03): 출처는 펼친 상세에만, 원문 링크는 제목 오른쪽, 날짜는 오른쪽 날짜 칸, 무엇이 바뀌었나는 펼친 상세 맨 위
   // 품목 칸: 법령 줄은 관련 품목(모든 품목이면 "모든 품목"), 규제 줄은 그 품목
   const leadItems = isLaw ? (related && !related.all ? related.items : []) : itemTag ? itemTag.items : [];
   const leadAll = isLaw && Boolean(related?.all);
 
   return (
-    <li className="py-3">
+    <li className="py-4">
       {/* 한 건(2026-12-03 품목 칸 나누기): › | 품목 칸 | "법령 화장품법 시행령"(구분 작은 남색 + 이름 굵게) / 출처 · 원문 ↗ | 적용 여부 | 날짜 칸.
           줄 어디를 눌러도 펼친다, 키보드는 › 단추(aria-expanded) */}
-      <div onClick={toggle} className={`cursor-pointer ${LIST_ROW}`}>
+      <div onClick={toggle} className={`cursor-pointer ${LIST_ROW_CHANGES}`}>
         <button
           type="button"
           aria-expanded={open}
@@ -188,20 +171,24 @@ export function ChangeItem({
           ›
         </button>
         <ItemCell>{leadAll || leadItems.length > 0 ? <ItemLead items={leadItems} all={leadAll} view={view} /> : "-"}</ItemCell>
-        <div className={`${LIST_CELL} min-w-0`}>
-          <p className="text-[14.5px] leading-snug text-ink">
-            <KindWord>{isLaw ? "법령" : "규제"}</KindWord>
+        {/* 이름(굵게 + 원문 링크) | 구분 배지: 메뉴 줄 "규제·법령"·"구분 ▾" 바로 아래 칸. 휴대폰 폭은 한 줄에 이어 쓰고 넘치면 줄바꿈.
+            변경 내용(일부개정 등)은 목록에 쓰지 않고 펼친 상세 맨 위(감지 시각 옆)에만 */}
+        <div className={`${LIST_CELL} flex flex-wrap items-baseline gap-x-2.5 gap-y-1 md:contents`}>
+          <p className="min-w-0 text-[14.5px] leading-snug text-ink">
             <b title={name}>{name}</b>
+            {sourceLink && <SourceLink href={sourceLink.url} label={sourceLink.label} />}
             {!isLaw && alertsOff && (
               <span
-                className="ml-1.5 rounded-full bg-line-soft px-1.5 py-px align-middle text-[11px] font-semibold text-ink"
+                className="ml-2 rounded-full bg-line-soft px-1.5 py-px align-middle text-[11px] font-semibold text-ink"
                 title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다"
               >
                 알림 꺼짐
               </span>
             )}
           </p>
-          <Meta parts={meta} />
+          <span>
+            <KindBadge law={isLaw} />
+          </span>
         </div>
         <div className={LIST_CELL}>
           <AppliesBadge applies={c.applies} />

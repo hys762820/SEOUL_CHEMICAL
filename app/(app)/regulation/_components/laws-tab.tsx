@@ -4,9 +4,11 @@ import { groupLaws, hasUpcoming } from "../_lib/law-groups";
 import type { LawRowView } from "../_lib/screen-data";
 import { AppliesInfo } from "./applies-info";
 import { LawGroupRow } from "./law-group-row";
+import { ItemMultiSelect } from "./item-multi-select";
+import type { LawGroup } from "../_lib/law-groups";
 import { LIST_ANCHOR, Pager } from "./pager";
 import { PAGE_SIZE } from "../_lib/screen-data";
-import { shortDateTime, viewHref } from "./view";
+import { LIST_MENU_ROW, shortDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
 
 // 관련 법령 탭. 화면만 그린다(자료는 screen-data.ts loadLawView 그대로).
@@ -22,14 +24,19 @@ export function LawsTab({
   headerCheckedAt,
   today,
   view,
+  items,
 }: {
   rows: LawRowView[];
   lastCheckedAt: string | null; // 법령 확인 실행이 끝난 시각
   headerCheckedAt: string | null; // 화면 제목 줄의 마지막 확인 시각
   today: string;
   view: ViewState;
+  items: { no: number; nameKo: string }[]; // 품목 선택 메뉴
 }) {
-  const groups = groupLaws(rows, today);
+  // 품목 거르기(?item=19,4, 2026-12-03): 고른 품목이 관련 품목에 들어 있는 묶음만("모든 품목" 묶음은 늘 보인다). 곧 시행 거르기와 같이 쓴다
+  const byItem = (g: LawGroup) =>
+    view.itemList.length === 0 || Boolean(g.related?.all) || Boolean(g.related?.items.some((i) => view.itemList.includes(i.no)));
+  const groups = groupLaws(rows, today).filter(byItem);
   const soonCount = groups.filter(hasUpcoming).length;
   const shown = (view.soon ? groups.filter(hasUpcoming) : groups).sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const total = shown.length;
@@ -53,18 +60,26 @@ export function LawsTab({
           <Link href={viewHref(view, { soon: true })} aria-current={view.soon ? "true" : undefined} className={filterBtn(view.soon)}>
             곧 시행·시행 예정 {soonCount}
           </Link>
+          {/* 품목 선택(2026-12-03 메뉴 줄에서 옮김): 위쪽 거르기 버튼 줄 끝 */}
+          <span className="inline-flex items-center">
+            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
+          </span>
         </div>
         <p className="text-[13px] text-ink">
           {lawText && !sameAsHeader ? `마지막 확인 ${lawText} · ` : ""}감시 {rows.length}건
         </p>
       </div>
 
-      {/* 머리줄 없음(2026-12-03): 목록 위 얇은 줄에 "적용 여부" 뜻 (i)만. 정렬은 가나다순 하나라 메뉴가 없다 */}
-      <div id={LIST_ANCHOR} className="flex scroll-mt-4 items-center justify-end border-b border-line pb-2 text-[12.5px] font-semibold text-ink">
+      {/* 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 품목 칸 위 "품목", 이름 칸 위 "법령"(글자만), 적용 여부 칸 위 "적용 여부 (i)"(정렬은 가나다순 하나라 메뉴 없음). 품목 선택은 위쪽 거르기 버튼 줄 끝 */}
+      <div id={LIST_ANCHOR} className={`scroll-mt-4 ${LIST_MENU_ROW}`}>
+        <span className="hidden md:block" />
+        <span>품목</span>
+        <span>법령</span>
         <span className="inline-flex items-center">
-          적용 여부 뜻
+          적용 여부
           <AppliesInfo />
         </span>
+        <span className="hidden md:block" />
       </div>
       {shown.length === 0 ? (
         <p className="py-10 text-center text-[14px] text-ink">곧 시행되거나 시행 예정인 법령이 없습니다.</p>

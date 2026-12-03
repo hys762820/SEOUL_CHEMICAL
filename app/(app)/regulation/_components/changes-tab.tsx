@@ -19,6 +19,7 @@ import {
   APPLIES_CODES,
   KIND_LABEL,
   LIST_MAX_W,
+  LIST_MENU_ROW_CHANGES,
   PERIOD_LABEL,
   SORT_LABEL,
   TYPE_LABEL,
@@ -27,7 +28,7 @@ import {
 import type { AppliesCode, ListKind, ListSort, ListType, ViewState } from "./view";
 
 // 변경 내역 탭: 제목 줄("규제·법령 변경 내역", [품목 선택] [최근 7일] [최근 30일] [기간 설정]) → 걸린 조건 칩 줄 → 메뉴 줄 → 목록(한 쪽 10줄) → 쪽 넘김.
-// 메뉴 줄(2026-12-03, 머리줄을 없애고 옮김): 왼쪽 거르기 구분 ▾ · 변경 내용 ▾ · 적용 여부 ▾ (i), 오른쪽 "정렬: 최신 순 ▾"(header-menu.tsx).
+// 메뉴 줄(2026-12-03, 머리줄 자리): 각 칸 위에 품목 선택 | 구분 ▾ · 변경 내용 ▾ | 적용 여부 ▾ (i) | 정렬: 최신 순 ▾(header-menu.tsx).
 // 한 건 = 세 줄(change-item.tsx): [품목 태그] 이름 + 해당 여부 / 무엇이 바뀌었나 / 구분 · 공포 · 시행 · 출처 · 원문 ↗.
 // 상태는 주소(?kind=&type=&applies=&sort=&item=&period=&from=&to=)에 담고, 거르기는 서버에서 DB 조회로 한다(screen-data.ts loadChangesPage).
 // 칩(condition-chips.tsx)은 머리줄 메뉴로 거는 조건(구분·변경 내용·적용 여부·일자 정렬)에만 있고 ✕로 하나씩 푼다. 없으면 칩 줄을 숨긴다.
@@ -105,7 +106,16 @@ export function ChangesTab({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
           <div className="font-semibold text-ink">규제·법령 변경 내역</div>
           <div className="flex flex-wrap items-center gap-2">
-            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
+            {/* 변경 내용 ▾ | 품목 선택 | 기간 버튼(2026-12-03 목록 위 메뉴 줄에서 옮김) */}
+            <span className="text-[12.5px] font-semibold text-ink">
+              <HeaderMenu
+                label="변경 내용"
+                current={view.type ? TYPE_LABEL[view.type] : null}
+                options={opts("전체", TYPES, (v) => (v === "revised" ? "개정(법령)" : TYPE_LABEL[v]), view.type, "type")}
+                align="right"
+              />
+            </span>
+            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} align="right" />
             {view.period === "all" && <span className="text-[11.5px] text-ink">전체 기간</span>}
             {/* 눌린 버튼을 한 번 더 누르면 기간 없음(전체 기간). [기간 설정] 상자가 잘리지 않게 overflow-hidden을 쓰지 않는다 */}
             <div className="inline-flex rounded-md border border-line" role="group" aria-label="기간">
@@ -134,29 +144,30 @@ export function ChangesTab({
 
         {/* 쪽을 넘기면 여기(목록 표 맨 위)로 온다 */}
         <div id={LIST_ANCHOR} className="scroll-mt-4" />
-        {/* 목록 위 메뉴 줄(2026-12-03 머리줄을 없애고 옮김): 왼쪽 거르기(구분·변경 내용·적용 여부 (i)), 오른쪽 "정렬: 최신 순 ▾" */}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {/* 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 각 칸 바로 위에 칸 폭에 맞춰 — "품목" | "규제·법령" | 구분 ▾ | 적용 여부 ▾ (i) | 정렬(오른쪽). 칸은 LIST_ROW_CHANGES 와 같다. 변경 내용 ▾·품목 선택은 위쪽 기간 버튼 왼쪽.
+            휴대폰 폭은 한 줄로 모아 줄바꿈 */}
+        <div className={LIST_MENU_ROW_CHANGES}>
+          <span className="hidden md:block" />
+          <span>품목</span>
+          <span>규제·법령</span>
+          <div>
             <HeaderMenu
               label="구분"
               current={view.kind ? KIND_LABEL[view.kind] : null}
               options={opts("전체", KINDS, (v) => KIND_LABEL[v], view.kind, "kind")}
             />
-            <HeaderMenu
-              label="변경 내용"
-              current={view.type ? TYPE_LABEL[view.type] : null}
-              options={opts("전체", TYPES, (v) => (v === "revised" ? "개정(법령)" : TYPE_LABEL[v]), view.type, "type")}
-            />
-            <span className="inline-flex items-center">
-              <HeaderMenu
-                label="적용 여부"
-                current={view.applies ? appliesShort(view.applies) : null}
-                options={opts("전체", appliesKeys, appliesShort, view.applies, "applies")}
-              />
-              <AppliesInfo />
-            </span>
           </div>
-          <HeaderMenu sort label={`정렬: ${SORT_LABEL[view.sort]}`} current={null} options={opts(null, SORTS, (v) => SORT_LABEL[v], view.sort, "sort")} align="right" />
+          <div className="inline-flex items-center">
+            <HeaderMenu
+              label="적용 여부"
+              current={view.applies ? appliesShort(view.applies) : null}
+              options={opts("전체", appliesKeys, appliesShort, view.applies, "applies")}
+            />
+            <AppliesInfo />
+          </div>
+          <div className="md:justify-self-end">
+            <HeaderMenu sort label={`정렬: ${SORT_LABEL[view.sort]}`} current={null} options={opts(null, SORTS, (v) => SORT_LABEL[v], view.sort, "sort")} align="right" />
+          </div>
         </div>
 
         {rows.length === 0 ? (

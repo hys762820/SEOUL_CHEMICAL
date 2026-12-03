@@ -1,15 +1,24 @@
 "use client";
 
-// 변경 내역 위 "품목" 체크 목록. 단추를 누르면 작은 상자: 맨 위 품목 찾기 칸, 품목마다 체크 칸(번호 순), 아래 [전체 해제] [적용].
+// 목록 위 "품목" 체크 목록(변경 내역·관련 법령·해외 규제, 품목 칸 위). 맨 위 "전체 품목"을 고르면 거르기가 풀린다. 단추를 누르면 작은 상자: 맨 위 품목 찾기 칸, 품목마다 체크 칸(번호 순), 아래 [전체 해제] [적용].
 // [적용]을 눌러야 주소(?item=19,15,4)가 바뀐다(누를 때마다 다시 불러오지 않게). Esc·바깥을 누르면 바꾼 것 없이 닫힌다.
-// 단추 글자: 없으면 "전체 품목", 1개면 "19. 글리세린", 여러 개면 "19. 글리세린 외 2". 키보드: 단추 Enter/Space로 열고, Tab으로 찾기 칸·체크 칸·단추를 오간다.
+// 단추 글자: 없으면 "전체 품목", 1개면 "글리세린", 여러 개면 "글리세린 외 2"(번호 없이, 목록 안 품목 이름도 번호 없이). 키보드: 단추 Enter/Space로 열고, Tab으로 찾기 칸·체크 칸·단추를 오간다.
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { viewHref } from "./view";
 import type { ViewState } from "./view";
 
-export function ItemMultiSelect({ view, items }: { view: ViewState; items: { no: number; nameKo: string }[] }) {
+/** align: 상자가 열리는 쪽(단추 오른쪽 끝에 맞추면 "right", 왼쪽 끝이면 "left") */
+export function ItemMultiSelect({
+  view,
+  items,
+  align = "left",
+}: {
+  view: ViewState;
+  items: { no: number; nameKo: string }[];
+  align?: "left" | "right";
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<number[]>(view.itemList);
@@ -23,7 +32,7 @@ export function ItemMultiSelect({ view, items }: { view: ViewState; items: { no:
   const label =
     view.itemList.length === 0
       ? "전체 품목"
-      : `${view.itemList[0]}. ${nameOf(view.itemList[0])}${view.itemList.length > 1 ? ` 외 ${view.itemList.length - 1}` : ""}`;
+      : `${nameOf(view.itemList[0])}${view.itemList.length > 1 ? ` 외 ${view.itemList.length - 1}` : ""}`; // 번호 없이(2026-12-03)
 
   useEffect(() => {
     if (!open) return;
@@ -90,7 +99,7 @@ export function ItemMultiSelect({ view, items }: { view: ViewState; items: { no:
           id={id}
           role="dialog"
           aria-label="품목 고르기"
-          className="absolute top-9 right-0 z-30 w-[280px] rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink shadow-md"
+          className={`absolute top-9 ${align === "right" ? "right-0" : "left-0"} z-30 w-[280px] rounded-lg border border-line bg-white p-2.5 text-[13px] text-ink shadow-md`}
         >
           <input
             ref={search}
@@ -101,11 +110,25 @@ export function ItemMultiSelect({ view, items }: { view: ViewState; items: { no:
             className="mb-2 w-full rounded-md border border-line px-2 py-1 outline-none focus:border-brand-sky"
           />
           <ul className="max-h-[280px] space-y-0.5 overflow-y-auto">
+            {/* 맨 위 "전체 품목": 고르면 바로 품목 거르기를 푼다(2026-12-03) */}
+            <li>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  setQ("");
+                  router.push(viewHref(view, { itemList: [] }));
+                }}
+                className={`flex w-full items-center gap-2 rounded px-1.5 py-1 text-left hover:bg-canvas ${view.itemList.length === 0 ? "font-bold text-brand-navy" : "font-semibold"}`}
+              >
+                <span aria-hidden className="w-[13px] text-center">{view.itemList.length === 0 ? "✓" : ""}</span>
+                전체 품목
+              </button>
+            </li>
             {shown.map((i) => (
               <li key={i.no}>
                 <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-canvas">
                   <input type="checkbox" checked={picked.includes(i.no)} onChange={() => toggle(i.no)} className="accent-brand-navy" />
-                  <span className="w-6 text-right text-ink tabular-nums">{i.no}</span>
                   <span className="font-semibold">{i.nameKo}</span>
                 </label>
               </li>

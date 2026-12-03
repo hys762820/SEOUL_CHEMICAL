@@ -163,7 +163,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           )}
         />
       )}
-      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} />}
+      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
       {view.tab === "overseas" && (
         <OverseasTab
           data={await loadOverseasPage(db, {

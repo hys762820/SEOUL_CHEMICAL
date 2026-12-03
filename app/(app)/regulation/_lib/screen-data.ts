@@ -423,13 +423,13 @@ export async function loadSummary(
         continue;
       }
       for (const it of li.items) {
-        const t = lawTagMap.get(it.no) ?? { no: it.no, label: `${it.no}. ${it.nameKo}`, count: 0 };
+        const t = lawTagMap.get(it.no) ?? { no: it.no, label: it.nameKo, count: 0 }; // 카드 태그는 번호 없이(2026-12-03)
         t.count += 1;
         lawTagMap.set(it.no, t);
       }
     } else if (row.item_no != null && !alertsOff.has(row.item_no)) {
       const no = Number(row.item_no);
-      const t = regTags.get(no) ?? { no, label: `${no}. ${row.name_ko ?? ""}`, count: 0 };
+      const t = regTags.get(no) ?? { no, label: String(row.name_ko ?? ""), count: 0 };
       t.count += 1;
       regTags.set(no, t);
     }
