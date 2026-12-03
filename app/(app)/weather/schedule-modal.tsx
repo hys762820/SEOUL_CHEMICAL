@@ -52,7 +52,7 @@ export function ScheduleModal() {
     if (M.mode === "approve" && have < n) hints.push(["warn", `${CH[c]}: 연락처가 있는 ${fmt(have)}곳에만 갑니다 (${fmt(n - have)}곳 없음).`]);
   });
   if (M.ch.has("talk")) hints.push(["warn", "알림톡은 채널 개설·템플릿 심사가 필요합니다."]);
-  if (!W.data.realSend) hints.push(["info", "모의 발송입니다. 승인해도 실제로 팩스·문자·메일이 나가지 않습니다."]);
+  if (!W.data.realSend || W.sample) hints.push(["info", "모의 발송입니다. 승인해도 실제로 팩스·문자·메일이 나가지 않습니다."]);
 
   const okLabel = M.busy ? "처리 중…" : M.mode === "edit" ? "변경 저장" : M.send === "now" ? "승인하고 즉시 발송" : "승인하고 예약";
   const title = M.mode === "edit" ? "예약 수정" : M.title || "발송 승인 · 예약";

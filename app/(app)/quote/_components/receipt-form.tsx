@@ -12,7 +12,7 @@ import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
 import { DRAFT_KEY, hasContent, parseDrafts, removeDraft, saveDraft, upgradeItem, type Draft, type DraftData } from "../_lib/draft";
-import { estimateFromInput, estimateTotals, lineFromInput, type VatMode } from "../_lib/estimate";
+import { estimateFromInput, estimateTotals, type VatMode } from "../_lib/estimate";
 import { phoneDigits, withCommas } from "../_lib/format";
 import {
   EMPTY_ITEM,
@@ -402,12 +402,14 @@ export function ReceiptForm({ today }: { today: string }) {
   });
 
   return (
-    <div className="@container [--quote-form-height:645px]">
+    // 넓은 화면에서는 브라우저 배율 90%로 본 것처럼 조금 작게 그린다(--quote-zoom). 휴대폰은 그대로다.
+    // zoom 안에서는 100vw 가 화면 너비 그대로라, 접수 칸 너비 계산에서 배율로 나눠 브라우저 배율과 같게 맞춘다.
+    <div className="@container [--quote-form-height:645px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.9]">
     {/*
       접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 760px, 최대 760px). 나머지 폭은 견적서 미리보기가 쓴다.
       사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
     */}
-    <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,min(calc(100vw_-_760px),760px))_minmax(360px,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-x-4 @min-[900px]:grid-cols-[minmax(0,min(calc(100vw_/_var(--quote-zoom)_-_760px),760px))_minmax(360px,1fr)]">
       {/* 제목 줄. 이력관리와 같은 간격이다. 작성 완료는 마지막 3단계 아래에 있다(Ctrl+Enter 로도 저장). */}
       <div className="mb-3 @min-[900px]:col-span-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
@@ -561,19 +563,18 @@ export function ReceiptForm({ today }: { today: string }) {
               {text("apartmentName", "아파트명", { required: true })}
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-4 min-[720px]:grid-cols-2">
+              {/* 넓으면 한 줄에 세 칸씩 놓아 상세주소까지 내리지 않고 보이게 한다. */}
+              <div className="mt-4 grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 min-[720px]:grid-cols-3">
                 <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
                 {text("contactName", "담당자")}
+                {text("email", "이메일", { type: "email" })}
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
                 {text("fax", "팩스", { type: "tel" })}
-                {text("email", "이메일", { type: "email" })}
-                <div className="grid grid-cols-1 gap-4 min-[560px]:grid-cols-3 min-[720px]:col-span-2">
-                  {text("sido", "도/광역시")}
-                  {text("sigungu", "시/군/구")}
-                  {text("district", "구 (시 아래)")}
-                </div>
-                {text("addressDetail", "상세주소", { required: true, className: "min-[720px]:col-span-2" })}
+                {text("sido", "도/광역시")}
+                {text("sigungu", "시/군/구")}
+                {text("district", "구 (시 아래)")}
+                {text("addressDetail", "상세주소", { required: true, className: "min-[560px]:col-span-2 min-[720px]:col-span-3" })}
               </div>
 
               {conflicts.length > 0 && selected && (
@@ -652,10 +653,9 @@ export function ReceiptForm({ today }: { today: string }) {
               )}
               {input.items.map((line, index) => {
                 const error = (key: string) => errors[`items.${index}.${key}`];
-                const amount = lineFromInput(line);
                 return (
                   <div key={index} className={`mb-3 rounded-xl border p-3 ${checked.includes(index) ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft"}`}>
-                    <div className="mb-2 flex items-center justify-between gap-3">
+                    <div className="mb-2 flex items-center gap-3">
                       <label className="flex cursor-pointer items-center gap-1.5 text-[12.5px] font-bold text-muted">
                         {input.items.length > 1 && (
                           <input
@@ -667,9 +667,6 @@ export function ReceiptForm({ today }: { today: string }) {
                         )}
                         품목 {index + 1}
                       </label>
-                      <p className="text-[13px] text-muted">
-                        금액 <strong className="text-[15px] text-brand-navy tabular-nums">{(amount.qty * amount.unitPrice).toLocaleString("ko-KR")}원</strong>
-                      </p>
                     </div>
                     <div className="grid grid-cols-1 gap-3 min-[720px]:grid-cols-2">
                       <Field group label="품목" required error={error("product")}>
@@ -726,23 +723,25 @@ export function ReceiptForm({ today }: { today: string }) {
                 <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
-                  <Field label="결제일">
-                    <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
-                    <datalist id="quote-payment-terms">
-                      {PAYMENT_SUGGESTIONS.map((option) => (
-                        <option key={option} value={option} />
-                      ))}
-                    </datalist>
-                  </Field>
-                </div>
-                <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
                   <Field label="특이사항">
                     <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
                   </Field>
-                  <Field label="비고">
-                    <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
-                  </Field>
                 </div>
+              </div>
+
+              {/* 결제 구역. 배송조건과 구분선으로만 나눈다. */}
+              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2">
+                <Field label="결제일">
+                  <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
+                  <datalist id="quote-payment-terms">
+                    {PAYMENT_SUGGESTIONS.map((option) => (
+                      <option key={option} value={option} />
+                    ))}
+                  </datalist>
+                </Field>
+                <Field label="비고">
+                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
+                </Field>
               </div>
             </div>
 

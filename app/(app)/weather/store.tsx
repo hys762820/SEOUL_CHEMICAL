@@ -302,7 +302,7 @@ function useWeatherState(data: WeatherData) {
       alertId: alertFor(m.k)?.id ?? null,
       isSample: sample,
     });
-    toast(res.ok ? `${r.n} · ${KIND_NAME[m.kind]} ${STAGE_NAMES[m.stage]} ${res.msg} (${data.realSend ? "실제 발송" : "모의 발송"})` : res.msg);
+    toast(res.ok ? `${r.n} · ${KIND_NAME[m.kind]} ${STAGE_NAMES[m.stage]} ${res.msg} (${data.realSend && !sample ? "실제 발송" : "모의 발송"})` : res.msg);
     await refreshState();
     if (res.ok && m.k === sel && m.kind === kind) {
       const nx = stagesFor(m.k, m.kind).find((s) => s.st === "next" && s.id !== m.stage);

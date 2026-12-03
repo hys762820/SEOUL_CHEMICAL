@@ -1,4 +1,4 @@
-// 회사 접수내역 CSV 를 DB 함수 quote_import_receipts 가 받는 모양으로 바꾼다.
+// 회사 접수내역 CSV·엑셀(.xlsx) 을 DB 함수 quote_import_receipts 가 받는 모양으로 바꾼다.
 
 import { parseCsv } from "./csv";
 import { formatPhone, parseCount, parseDateInput, phoneDigits } from "./format";
@@ -61,7 +61,11 @@ export function decodeCsv(bytes: Uint8Array): string {
 }
 
 export function parseReceiptCsv(text: string, priceIsTemp: boolean): ParsedFile {
-  const table = parseCsv(text);
+  return parseReceiptTable(parseCsv(text), priceIsTemp);
+}
+
+/** 칸 글자의 표(첫 줄부터 차례로). CSV 와 엑셀(.xlsx) 모두 이 모양으로 바꾼 뒤 읽는다. */
+export function parseReceiptTable(table: string[][], priceIsTemp: boolean): ParsedFile {
   const squash = (value: string) => value.replace(/\s/g, "");
   const head = table.slice(0, 30).findIndex((r) => r.some((c) => squash(c) === "견적번호"));
   if (head < 0) throw new Error("'견적번호' 열이 있는 머리글 줄을 찾지 못했습니다.");
