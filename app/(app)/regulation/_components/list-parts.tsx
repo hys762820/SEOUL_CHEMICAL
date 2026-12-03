@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { popPosition, usePopSide } from "./pop-side";
 import { LIST_CELL, viewHref } from "./view";
 import type { ViewState } from "./view";
 
 // 변경 내역·관련 법령·해외 규제 세 목록이 같이 쓰는 조각(2026-12-03 두세 줄 목록 고치기).
 // - ItemLead: 품목 칸 글자(2026-12-03 번호 없이 "글리세린", "글루콘산소다 외 4", 굵게). 칩(바탕색) 없이. 모든 품목이면 "모든 품목".
-//   품목 이름은 품목 상세 링크(밑줄은 마우스를 올렸을 때만). "외 N"은 글자(마우스를 올리면 나머지 품목 이름).
+//   품목 이름은 품목 상세 링크(밑줄은 마우스를 올렸을 때만). "외 N"은 마우스를 올리거나 키보드로 가거나 누르면 품목 전체 이름 설명 창(ItemMoreTip).
 // - DateCell: 오른쪽 끝 날짜 칸. 위에서부터 "시행 2026.12.31"(굵게) / 상태 표시 / "공포 2026.12.01"(작게), 넓은 화면은 오른쪽 정렬.
 //   휴대폰 폭은 제목 아래로 내려가도 세 줄 묶음은 그대로.
 // - Meta: 작은 글씨 정보 줄(" · "로 잇기).
@@ -63,7 +64,81 @@ export function ItemLead({ items, all = false, view }: { items: { no: number; na
       >
         {first.nameKo}
       </Link>
-      {rest.length > 0 && <span title={rest.map((i) => i.nameKo).join(", ")}> 외 {rest.length}</span>}
+      {rest.length > 0 && <ItemMoreTip count={rest.length} names={items.map((i) => i.nameKo)} />}
+    </span>
+  );
+}
+
+/**
+ * 품목 칸 "외 N"(2026-12-03): 마우스를 올리거나 키보드 초점이 가면 품목 전체 이름("인산, 염화암모늄") 작은 설명 창, 휴대폰은 누르면(한 번 더 누르면 닫힘).
+ * 창은 (i) 창처럼 옆에 띄운다(pop-side.ts: 넓은 화면은 오른쪽 옆, 자리가 모자라면 왼쪽 옆, 휴대폰 폭은 아래). Esc·바깥을 누르면 닫힌다.
+ * 누름은 줄 펼치기(변경 내역·관련 법령)로 이어지지 않는다.
+ */
+function ItemMoreTip({ count, names }: { count: number; names: string[] }) {
+  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false); // 눌러서 연 것(마우스·초점이 나가도 열려 있음)
+  const box = useRef<HTMLSpanElement>(null);
+  const pop = usePopSide(box, 220);
+  const id = useId();
+  const text = names.join(", ");
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => {
+      setOpen(false);
+      setPinned(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    const onDown = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) close();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+
+  const show = () => {
+    pop.measure();
+    setOpen(true);
+  };
+  const hide = () => {
+    if (!pinned) setOpen(false);
+  };
+
+  return (
+    <span ref={box} className="relative inline-block" onMouseEnter={show} onMouseLeave={hide}>
+      <button
+        type="button"
+        aria-describedby={open ? id : undefined}
+        aria-label={`외 ${count}, 품목 전체: ${text}`}
+        aria-expanded={open}
+        onFocus={show}
+        onBlur={hide}
+        onClick={(e) => {
+          e.stopPropagation();
+          const next = !(open && pinned);
+          if (next) pop.measure();
+          setOpen(next);
+          setPinned(next);
+        }}
+        className="ml-1 cursor-help rounded font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+      >
+        외 {count}
+      </button>
+      {open && (
+        <span
+          id={id}
+          role="tooltip"
+          className={`absolute z-20 block w-max max-w-[220px] ${popPosition(pop.side)} rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-[12px] leading-snug font-normal break-keep text-ink shadow-md`}
+        >
+          {text}
+        </span>
+      )}
     </span>
   );
 }
