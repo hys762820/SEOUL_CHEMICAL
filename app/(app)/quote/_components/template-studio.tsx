@@ -10,6 +10,7 @@ import { pickTemplate, type EstimateTemplate, type TemplateScope, type TemplateV
 import { EstimateDocument } from "./estimate-output";
 import { SAMPLE_ESTIMATE, TemplateFields, saveVersion, scopeLabel, useVersions, type TemplateTab } from "./estimate-template";
 import { buttonClass, primaryButtonClass } from "./fields";
+import { Modal } from "./modal";
 
 /** 적용할 견적서를 고를 때 쓰는 접수 요약 */
 export type ReceiptBrief = {
@@ -226,7 +227,6 @@ function ApplyDialog({
   onClose: () => void;
   onApply: (scope: TemplateScope) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState<Kind>("from");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -234,13 +234,6 @@ function ApplyDialog({
   const [query, setQuery] = useState("");
   /** 조건에 맞지만 뺀 접수 */
   const [excluded, setExcluded] = useState<number[]>([]);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-  }, [open]);
 
   // 창을 열 때마다 처음 상태로 시작한다.
   const [wasOpen, setWasOpen] = useState(false);
@@ -293,28 +286,29 @@ function ApplyDialog({
   );
 
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="template-apply-title"
-      className="m-auto max-h-[calc(100vh-32px)] w-[min(640px,calc(100vw-32px))] overflow-hidden rounded-xl border border-line bg-white p-0 text-ink backdrop:bg-black/30"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="어느 견적서에 적용할까요?"
+      description="고친 기본값·양식을 저장할 범위를 고릅니다. 이 컴퓨터의 브라우저에만 저장됩니다."
+      footer={
+        <>
+          <button type="button" className={buttonClass} onClick={onClose}>
+            취소
+          </button>
+          <button type="button" className={primaryButtonClass} disabled={kind === "ids" && chosen.length === 0} onClick={submit}>
+            {kind === "ids" ? `${count(chosen.length)}건에 적용` : kind === "all" ? "모든 견적서에 적용" : "적용"}
+          </button>
+        </>
+      }
     >
-      <div className="flex max-h-[calc(100vh-32px)] flex-col">
-        <div className="px-5 pt-5">
-          <h2 id="template-apply-title" className="text-[18px] font-extrabold">
-            어느 견적서에 적용할까요?
-          </h2>
-          <div className="mt-3 grid gap-2">
-            {option("from", "앞으로 받는 접수의 견적서에만")}
-            {option("all", `모든 견적서에 (이미 접수된 ${count(receipts.length)}건 포함)`)}
-            {option("ids", "기간·조건으로 고른 견적서에만")}
-          </div>
-        </div>
+      <div className="grid gap-2">
+        {option("from", "앞으로 받는 접수의 견적서에만")}
+        {option("all", `모든 견적서에 (이미 접수된 ${count(receipts.length)}건 포함)`)}
+        {option("ids", "기간·조건으로 고른 견적서에만")}
+      </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3">
+        <div className="mt-4">
           {kind === "from" && <p className="text-[13px] text-muted">이미 접수된 견적서는 그대로입니다.</p>}
           {kind === "all" && <p className="text-[13px] font-semibold text-red-700">이미 보낸 견적서를 다시 내려받으면 새 값으로 나옵니다.</p>}
           {kind === "ids" &&
@@ -372,16 +366,6 @@ function ApplyDialog({
               </div>
             ))}
         </div>
-
-        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-          <button type="button" className={buttonClass} onClick={onClose}>
-            취소
-          </button>
-          <button type="button" className={primaryButtonClass} disabled={kind === "ids" && chosen.length === 0} onClick={submit}>
-            {kind === "ids" ? `${count(chosen.length)}건에 적용` : kind === "all" ? "모든 견적서에 적용" : "적용"}
-          </button>
-        </div>
-      </div>
-    </dialog>
+    </Modal>
   );
 }

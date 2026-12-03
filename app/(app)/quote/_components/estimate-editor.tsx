@@ -9,6 +9,7 @@ import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
 import { AskSent, EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
+import { GearIcon } from "./modal";
 
 type Unsent = { id: number; quoteNo: string }[];
 
@@ -108,7 +109,7 @@ export function EstimateEditor({ initial, unsent, target }: { initial: Estimate;
 }
 
 /**
- * 테두리 없는 톱니바퀴 버튼. 마우스를 올리면 '견적서 수정'(수정 중이면 '수정 끝')이 흐릿하게 뜬다.
+ * 톱니바퀴 버튼(기상알림 설정 버튼과 같은 모양). 마우스를 올리면 '견적서 수정'(수정 중이면 '수정 끝')이 흐릿하게 뜬다.
  * 수정 중에는 연한 바탕으로 켜져 있음을 보여 준다.
  */
 function GearButton({ editing, onClick }: { editing: boolean; onClick: () => void }) {
@@ -119,12 +120,15 @@ function GearButton({ editing, onClick }: { editing: boolean; onClick: () => voi
         type="button"
         aria-pressed={editing}
         aria-label={name}
-        className={`flex size-10 cursor-pointer items-center justify-center rounded-lg text-[24px] leading-none transition focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
-          editing ? "bg-brand-sky-pale" : "hover:bg-[#f1f3f7]"
+        // 테두리 있는 네모 칸 안의 선 톱니바퀴. 마우스를 올리면 살짝 돈다. 수정 중에는 남색 테두리와 옅은 바탕.
+        className={`grid size-10 flex-none cursor-pointer place-items-center rounded-[10px] border transition-[color,background-color,border-color,rotate] duration-150 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
+          editing
+            ? "border-brand-navy bg-brand-sky-pale text-brand-navy"
+            : "border-line bg-white text-muted hover:rotate-[30deg] hover:bg-[#eef1f5] hover:text-ink"
         }`}
         onClick={onClick}
       >
-        <span aria-hidden>⚙️</span>
+        <GearIcon />
       </button>
       <span
         role="tooltip"

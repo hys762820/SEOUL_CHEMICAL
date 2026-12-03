@@ -8,6 +8,7 @@ import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
 import { EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { buttonClass } from "./fields";
+import { Modal } from "./modal";
 
 /** 견적서 양식의 실제 너비(px) */
 const DOC_WIDTH = 780;
@@ -106,38 +107,14 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
   );
 }
 
-/** 견적서를 실제 크기로 보는 창 */
+/** 견적서를 실제 크기로 보는 창. 회색 바탕 위에 종이처럼 놓는다. */
 function LargeView({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-  }, [open]);
-
   return (
-    <dialog
-      ref={dialog}
-      aria-label="견적서 크게 보기"
-      className="m-auto max-h-[calc(100vh-32px)] w-[min(860px,calc(100vw-32px))] overflow-y-auto rounded-xl border border-line bg-white p-0 text-ink backdrop:bg-black/40"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        // 창 바깥(어두운 곳)을 누르면 닫는다.
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="sticky top-0 z-[1] flex items-center justify-between border-b border-line bg-white px-5 py-3">
-        <strong>견적서 미리보기</strong>
-        <button type="button" className={buttonClass} onClick={onClose}>
-          닫기
-        </button>
+    <Modal open={open} onClose={onClose} size="lg" title="견적서 미리보기" description="실제 크기로 봅니다. 바깥을 누르거나 Esc 로 닫습니다." bodyClassName="bg-[#eef1f5] px-5 py-5">
+      <div className="overflow-x-auto">
+        <div className="mx-auto w-fit bg-white p-5 shadow-[0_2px_12px_rgba(20,40,80,0.12)]">{children}</div>
       </div>
-      <div className="overflow-x-auto p-5">{children}</div>
-    </dialog>
+    </Modal>
   );
 }
 
