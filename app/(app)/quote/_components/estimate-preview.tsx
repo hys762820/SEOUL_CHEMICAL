@@ -8,6 +8,7 @@ import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
 import { EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { buttonClass } from "./fields";
+import { FitPage } from "./fit-page";
 import { Modal } from "./modal";
 
 /** 견적서 양식의 실제 너비(px) */
@@ -107,13 +108,11 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
   );
 }
 
-/** 견적서를 실제 크기로 보는 창. 회색 바탕 위에 종이처럼 놓는다. */
+/** 견적서를 크게 보는 창. 회색 바탕 위에 종이처럼 놓고, 넓은 화면에서는 한 장을 창 높이에 맞춰 내리지 않고 본다. */
 function LargeView({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
   return (
-    <Modal open={open} onClose={onClose} size="lg" title="견적서 미리보기" description="실제 크기로 봅니다. 바깥을 누르거나 Esc 로 닫습니다." bodyClassName="bg-[#eef1f5] px-5 py-5">
-      <div className="overflow-x-auto">
-        <div className="mx-auto w-fit bg-white p-5 shadow-[0_2px_12px_rgba(20,40,80,0.12)]">{children}</div>
-      </div>
+    <Modal open={open} onClose={onClose} size="lg" title="견적서 미리보기" description="한 장을 창에 맞춰 봅니다. 바깥을 누르거나 Esc 로 닫습니다." bodyClassName="bg-[#eef1f5] p-0">
+      <FitPage className="p-5 min-[900px]:h-[calc(100vh-150px)]">{children}</FitPage>
     </Modal>
   );
 }
