@@ -58,6 +58,31 @@ export function lawStatus(effectiveOn: string | null, today: string): LawStatus 
   return { kind: "inForce", date: effectiveOn, dDay: null };
 }
 
+/**
+ * 판 하나의 시행 상태와 일부 조항 시행일(관련 법령 탭 펼친 줄·변경 내역 법령 줄이 같이 쓴다, 2026-12-03).
+ * main = 법 전체 시행일, dates = 같은 판의 시행일 전부(effective_dates). 일부 조항 = dates 에서 main 을 뺀 날.
+ * 법 전체는 시행 중인데 일부 조항이 아직이면 partial, 법 전체는 미래인데 일부 조항이 이미 시행 중이면 startedPartly.
+ */
+export function versionStatus(
+  main: string | null,
+  dates: string[],
+  today: string,
+): { status: LawStatus; partial: { date: string; dDay: number | null; upcoming: boolean }[] } {
+  const partial = dates
+    .filter((d) => d !== main)
+    .map((d) => ({ date: d, dDay: d > today ? daysBetween(today, d) : null, upcoming: d > today }));
+  const base = lawStatus(main, today);
+  const nextPartial = partial.find((p) => p.upcoming);
+  const startedPart = partial.some((p) => !p.upcoming);
+  const status: LawStatus =
+    base.kind === "inForce" && nextPartial
+      ? { kind: "partial", date: nextPartial.date, dDay: nextPartial.dDay }
+      : (base.kind === "soon" || base.kind === "upcoming") && startedPart
+        ? { kind: "startedPartly", date: base.date, dDay: base.dDay }
+        : base;
+  return { status, partial };
+}
+
 function roleOf(row: LawRowView): string {
   if (row.watch.kind !== "law") return "고시";
   if (row.watch.name.endsWith(" 시행령")) return "시행령";
@@ -76,19 +101,7 @@ export function groupLaws(rows: LawRowView[], today: string): LawGroup[] {
     const head = list.find((r) => roleOf(r) === "법률" || roleOf(r) === "고시") ?? list[0];
     const members: LawMember[] = list.map((r) => {
       const main = r.version?.effectiveOn ?? null;
-      const partial = (r.version?.effectiveDates ?? [])
-        .filter((d) => d !== main)
-        .map((d) => ({ date: d, dDay: d > today ? daysBetween(today, d) : null, upcoming: d > today }));
-      const base = lawStatus(main, today);
-      const nextPartial = partial.find((p) => p.upcoming);
-      // 법 전체는 시행 중인데 일부 조항이 아직이면 partial
-      const startedPart = partial.some((p) => !p.upcoming);
-      const status: LawStatus =
-        base.kind === "inForce" && nextPartial
-          ? { kind: "partial", date: nextPartial.date, dDay: nextPartial.dDay }
-          : (base.kind === "soon" || base.kind === "upcoming") && startedPart
-            ? { kind: "startedPartly", date: base.date, dDay: base.dDay }
-            : base;
+      const { status, partial } = versionStatus(main, r.version?.effectiveDates ?? [], today);
       return {
         role: roleOf(r),
         name: r.watch.name,

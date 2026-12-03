@@ -106,7 +106,7 @@ export function ChangesTab({
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
           <div className="font-semibold text-ink">규제·법령 변경 내역</div>
           <div className="flex flex-wrap items-center gap-2">
-            {/* 변경 내용 ▾ | 품목 선택 | 기간 버튼(2026-12-03 목록 위 메뉴 줄에서 옮김) */}
+            {/* 변경 내용 ▾ | 기간 버튼(2026-12-03 목록 위 메뉴 줄에서 옮김). 품목 ▾는 목록 머리줄 품목 칸 위 */}
             <span className="text-[12.5px] font-semibold text-ink">
               <HeaderMenu
                 label="변경 내용"
@@ -115,7 +115,6 @@ export function ChangesTab({
                 align="right"
               />
             </span>
-            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} align="right" />
             {view.period === "all" && <span className="text-[11.5px] text-ink">전체 기간</span>}
             {/* 눌린 버튼을 한 번 더 누르면 기간 없음(전체 기간). [기간 설정] 상자가 잘리지 않게 overflow-hidden을 쓰지 않는다 */}
             <div className="inline-flex rounded-md border border-line" role="group" aria-label="기간">
@@ -144,11 +143,13 @@ export function ChangesTab({
 
         {/* 쪽을 넘기면 여기(목록 표 맨 위)로 온다 */}
         <div id={LIST_ANCHOR} className="scroll-mt-4" />
-        {/* 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 각 칸 바로 위에 칸 폭에 맞춰 — "품목" | "규제·법령" | 구분 ▾ | 적용 여부 ▾ (i) | 정렬(오른쪽). 칸은 LIST_ROW_CHANGES 와 같다. 변경 내용 ▾·품목 선택은 위쪽 기간 버튼 왼쪽.
+        {/* 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 각 칸 바로 위에 칸 폭에 맞춰 — 품목 ▾ | "규제·법령" | 구분 ▾ | 적용 여부 ▾ (i) | 정렬(오른쪽). 칸은 LIST_ROW_CHANGES 와 같다. 변경 내용 ▾는 위쪽 기간 버튼 왼쪽.
             휴대폰 폭은 한 줄로 모아 줄바꿈 */}
         <div className={LIST_MENU_ROW_CHANGES}>
           <span className="hidden md:block" />
-          <span>품목</span>
+          <div className="min-w-0">
+            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
+          </div>
           <span>규제·법령</span>
           <div>
             <HeaderMenu

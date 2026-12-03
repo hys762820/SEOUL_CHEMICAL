@@ -14,7 +14,7 @@ import { UseQuestion, type UseItem } from "./use-question";
 import { DateCell, ItemCell, ItemLead, KindBadge, SourceLink } from "./list-parts";
 import { LIST_CELL, LIST_ROW_CHANGES } from "./view";
 import { StatusBadge } from "./law-group-row";
-import { lawStatus } from "../_lib/law-groups";
+import { versionStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
 import type { LawItems } from "../_lib/change-words";
 import { loadChangeDetail } from "../_lib/detail-actions";
@@ -122,7 +122,10 @@ export function ChangeItem({
   const loaded = c.field.startsWith(HISTORY_PREFIX); // 불러온 개정 이력(화면에는 따로 표시하지 않음)
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
-  const upcoming = c.effectiveOn != null && c.effectiveOn > today;
+  // 법령 줄 시행 상태: 관련 법령 탭 펼친 줄과 같은 규칙(versionStatus). 관련 법령 표와 같은 판이면 그 표의 시행일·일부 조항 시행일로
+  // (screen-data.ts withLawVersionDates). 표시는 시행 중이 아닐 때만: 곧 시행 · D-N / 시행 예정 · D-N / 일부 시행 중 / 시행 중 · 일부 조항 시행 예정
+  const lawSt = isLaw ? versionStatus(c.effectiveOn, c.effectiveDates, today).status : null;
+  const showStatus = lawSt != null && lawSt.kind !== "inForce" && lawSt.kind !== "unknown";
   // 대상: 법령 이름 / 규제는 "출처 · 바뀐 칸"(세관장확인은 늘 수입요건, 화학물질 출처는 분류 이름 = field의 첫 부분)
   const fieldHead = c.field.replace(HISTORY_PREFIX, "").split(" > ")[0];
   const name = isLaw
@@ -197,7 +200,7 @@ export function ChangeItem({
           {isLaw ? (
             <DateCell
               main={`시행 ${dotDate(c.effectiveOn)}`}
-              badge={upcoming ? <StatusBadge s={lawStatus(c.effectiveOn, today)} /> : null}
+              badge={showStatus ? <StatusBadge s={lawSt} /> : null}
               sub={`${version?.word ?? "공포"} ${dotDate(promulgatedOn)}`}
             />
           ) : (

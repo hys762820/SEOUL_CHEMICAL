@@ -60,20 +60,18 @@ export function LawsTab({
           <Link href={viewHref(view, { soon: true })} aria-current={view.soon ? "true" : undefined} className={filterBtn(view.soon)}>
             곧 시행·시행 예정 {soonCount}
           </Link>
-          {/* 품목 선택(2026-12-03 메뉴 줄에서 옮김): 위쪽 거르기 버튼 줄 끝 */}
-          <span className="inline-flex items-center">
-            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
-          </span>
         </div>
         <p className="text-[13px] text-ink">
           {lawText && !sameAsHeader ? `마지막 확인 ${lawText} · ` : ""}감시 {rows.length}건
         </p>
       </div>
 
-      {/* 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 품목 칸 위 "품목", 이름 칸 위 "법령"(글자만), 적용 여부 칸 위 "적용 여부 (i)"(정렬은 가나다순 하나라 메뉴 없음). 품목 선택은 위쪽 거르기 버튼 줄 끝 */}
+      {/* 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 품목 칸 위 "품목 ▾"(거르기), 이름 칸 위 "법령"(글자만), 적용 여부 칸 위 "적용 여부 (i)"(정렬은 가나다순 하나라 메뉴 없음) */}
       <div id={LIST_ANCHOR} className={`scroll-mt-4 ${LIST_MENU_ROW}`}>
         <span className="hidden md:block" />
-        <span>품목</span>
+        <div className="min-w-0">
+          <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
+        </div>
         <span>법령</span>
         <span className="inline-flex items-center">
           적용 여부

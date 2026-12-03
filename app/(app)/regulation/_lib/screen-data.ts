@@ -20,6 +20,7 @@ import type { ListKind, ListSort, ListType, Period } from "../_components/view";
 import { loadChemLists, loadLawItems } from "./law-items";
 import type { LawItems } from "./law-items";
 import { failureKeys } from "./failure-streak";
+import { parseLawVersionText } from "./change-words";
 
 export type ChangeSourceAll = "customs" | "A" | "B" | "C" | "law";
 
@@ -37,7 +38,9 @@ export type ChangeRow = {
   applies: Applies;
   reviewed: boolean;
   revisedOn: string | null; // 개정일 YYYY-MM-DD (법령 공포·발령일, 세관장확인 적용 시작일)
-  effectiveOn: string | null; // 시행일 YYYY-MM-DD
+  effectiveOn: string | null; // 시행일 YYYY-MM-DD. 법령 줄이 관련 법령 표와 같은 판이면 그 표의 법 전체 시행일(withLawVersionDates)
+  /** 법령 줄이 관련 법령 표(regulation_law_versions)와 같은 판일 때 그 판의 시행일 전부(effective_dates). 아니면 [] */
+  effectiveDates: string[];
 };
 
 export type LastRun = {
@@ -216,14 +219,46 @@ export async function loadChangesPage(
   if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
   const order = new Map(ids.map((id, i) => [id, i]));
   const rows = (data ?? []).map(toChangeRow).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  return { rows, total, page, pageCount, pageSize: size };
+  return { rows: await withLawVersionDates(db, rows), total, page, pageCount, pageSize: size };
+}
+
+/**
+ * 법령 변경 내역 줄의 시행일을 관련 법령 탭과 맞춘다(2026-12-03).
+ * 같은 판 = 법령 번호(key = law_key)·공포일(revised_on = promulgated_on)·제○호(after_value 의 "제N호" = promulgation_no)가 같은 줄.
+ * 같은 판이 있으면 시행일(effectiveOn)은 그 표의 법 전체 시행일, effectiveDates 는 그 판의 시행일 전부.
+ * 같은 판이 없는 지난 판, 규제 줄, 표를 못 읽은 때는 regulation_changes.effective_on 그대로. 감지 당시 글(before_value·after_value)은 고치지 않는다.
+ */
+async function withLawVersionDates(db: SupabaseClient, rows: ChangeRow[]): Promise<ChangeRow[]> {
+  const keys = [...new Set(rows.filter((r) => r.source === "law").map((r) => r.key))];
+  if (keys.length === 0) return rows;
+  const { data, error } = await db
+    .from("regulation_law_versions")
+    .select("law_key, promulgated_on, promulgation_no, effective_on, effective_dates")
+    .in("law_key", keys);
+  if (error || !data) return rows; // 못 읽으면 저장된 값 그대로
+  return rows.map((r) => {
+    if (r.source !== "law" || !r.revisedOn) return r;
+    const no = parseLawVersionText(r.afterValue)?.no ?? null;
+    const v = data.find(
+      (x) =>
+        String(x.law_key) === r.key &&
+        String(x.promulgated_on ?? "").slice(0, 10) === r.revisedOn &&
+        (no == null || String(x.promulgation_no ?? "") === no),
+    );
+    if (!v) return r;
+    return {
+      ...r,
+      effectiveOn: v.effective_on == null ? null : String(v.effective_on).slice(0, 10),
+      effectiveDates: Array.isArray(v.effective_dates) ? (v.effective_dates as string[]).map((d) => String(d).slice(0, 10)) : [],
+    };
+  });
 }
 
 /** 한 줄 읽기(자세히 보기). 없으면 null. */
 export async function loadChangeById(db: SupabaseClient, id: number): Promise<ChangeRow | null> {
   const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).eq("id", id).maybeSingle();
   if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
-  return data ? toChangeRow(data) : null;
+  return data ? (await withLawVersionDates(db, [toChangeRow(data)]))[0] : null;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- DB 줄
@@ -243,6 +278,7 @@ function toChangeRow(r: any): ChangeRow {
     reviewed: r.reviewed === true,
     revisedOn: r.revised_on == null ? null : String(r.revised_on).slice(0, 10),
     effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
+    effectiveDates: [],
   };
 }
 

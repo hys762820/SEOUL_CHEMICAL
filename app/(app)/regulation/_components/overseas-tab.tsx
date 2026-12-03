@@ -13,7 +13,7 @@ import { OVERSEAS_COUNTRIES, PERIOD_LABEL, dotDate, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
 // 해외 규제 탭: 해외 9곳 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서. 원문 제목 그대로 + 원문 링크(요약·번역 없음).
-// 위: 나라 거르기(건수 함께), 품목 체크 목록(변경 내역과 같은 것), 기간(처음 본 날 기준, 기본 최근 30일).
+// 위: 나라 거르기(건수 함께), 기간(처음 본 날 기준, 기본 최근 30일). 품목 거르기는 메뉴 줄 "품목 ▾"(item-multi-select.tsx, 변경 내역과 같은 것).
 // 목록 한 줄: 품목 | 발행국 | 제목(번역 제목 굵게 = 원문 링크, 한 줄·넓은 화면은 끝 "…", 뒤에 문서 종류 작은 글자 · [AI 번역] · 원문 링크) | 날짜(시행·공포).
 // 값이 없으면 "-". 시행일이 여러 개(effective_on_multi)면 날짜 옆 작은 "외" + (i)(effective-multi-info.tsx, 안내 문장과 읽은 원문 문장).
 // 스웨덴은 공포일 "-", 문서 칸 작은 줄에 "처음 제정 YYYY-MM-DD". 시행일이 오늘 뒤면 아래에 관련 법령 탭과 같은 모양: 30일 안 "곧 시행 · D-N"(채운 남색), 그 뒤 "시행 예정 · D-N"(하늘색 테두리).
@@ -21,7 +21,7 @@ import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 // 문서 칸: 첫 줄 한국어 번역 제목(굵게, 원문 링크) + 작은 "AI 번역"(마우스·키보드로 가면 "AI가 번역한 제목이라 틀릴 수 있습니다. …"), 둘째 줄 원문 제목(보통 굵기). 번역이 없으면 원문 제목만 굵게(표시 없음).
 //   번역은 저장된 값(title_ko)만 읽는다. 화면을 열 때 API 를 부르지 않는다(overseas-translate.ts).
 // 메뉴 줄(header-menu.tsx ▾): 품목 | 발행국 ▾(여러 개, 위쪽 나라 버튼과 같은 ?country=) | "제목" 옆 문서 종류 ▾(?dtype=한국어 이름, overseas-doc-kinds.ts)
-// | 정렬 ▾(?sort=, 기본 공포일 최신). 품목 선택은 나라 버튼 줄 끝(?item=).
+// | 정렬 ▾(?sort=, 기본 공포일 최신). 품목 ▾(?item=)는 메뉴 줄 맨 앞(품목 칸 위).
 // 조건은 주소에 남고, 탭 버튼으로 들어오면 기본값(tabs.tsx). 걸러서 0건이면 "조건에 맞는 문서가 없습니다" + [조건 지우기].
 // 맨 아래: 사이트마다 정해진 출처·라이선스 문구. 자료는 _lib/overseas-screen.ts loadOverseasPage.
 
@@ -63,13 +63,9 @@ export function OverseasTab({
           {(Object.keys(OVERSEAS_COUNTRIES) as OverseasCountry[]).map((c) => (
             <CountryLink key={c} view={view} country={c} label={OVERSEAS_COUNTRIES[c]} count={data.countryCounts[c] ?? 0} />
           ))}
-          {/* 품목 선택(2026-12-03 메뉴 줄에서 옮김): 발행국 버튼 줄 끝 */}
-          <span className="inline-flex items-center">
-            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
-          </span>
         </nav>
 
-        {/* 품목 선택과 기간 */}
+        {/* 기간 */}
         <div className="mb-2 flex flex-wrap items-center justify-end gap-2 text-[12.5px]">
           {view.period === "all" && <span className="text-[11.5px] text-ink">전체 기간</span>}
           <div className="inline-flex rounded-md border border-line" role="group" aria-label="기간(처음 본 날)">
@@ -95,11 +91,13 @@ export function OverseasTab({
 
         {/* 쪽을 넘기면 여기(목록 표 맨 위)로 온다 */}
         <div id={LIST_ANCHOR} className="scroll-mt-4" />
-        {/* 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 칸에 맞춰 "품목" | 발행국 ▾ | "제목" 문서 종류 ▾ | 정렬(오른쪽). 품목 선택은 발행국 버튼 줄 끝.
+        {/* 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 칸에 맞춰 품목 ▾ | 발행국 ▾ | "제목" 문서 종류 ▾ | 정렬(오른쪽).
             휴대폰 폭은 한 줄로 모아 줄바꿈 */}
         <div className={LIST_MENU_ROW_OVERSEAS}>
           <span className="hidden md:block" />
-          <span>품목</span>
+          <div className="min-w-0">
+            <ItemMultiSelect key={view.itemList.join(",")} view={view} items={items} />
+          </div>
           <div>
             <HeaderMenu
               label="발행국"
@@ -208,7 +206,7 @@ export function OverseasTab({
                       <span className="sr-only"> (원문, 새 탭에서 열림)</span>
                     </a>
                     {kindShort && (
-                      <span className="ml-2 shrink-0 text-[12px] font-semibold whitespace-nowrap text-ink" title={r.kindLabel}>
+                      <span className="ml-2 shrink-0 text-[12px] whitespace-nowrap text-muted" title={r.kindLabel}>
                         {kindShort}
                       </span>
                     )}
