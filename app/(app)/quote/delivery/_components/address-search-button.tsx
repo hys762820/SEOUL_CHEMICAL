@@ -11,10 +11,13 @@ export function AddressSearchButton({
   onSelect,
   onError,
   label = "주소 검색",
+  className = "",
 }: {
   onSelect: (address: JusoAddress) => void;
   onError?: (message: string) => void;
   label?: string;
+  /** 추가 모양 (높이 맞추기 등) */
+  className?: string;
 }) {
   // 버튼이 여러 개 있어도 마지막으로 누른 버튼만 결과를 받게 한다.
   const waiting = useRef(false);
@@ -53,7 +56,7 @@ export function AddressSearchButton({
     <button
       type="button"
       onClick={open}
-      className="cursor-pointer rounded-md border border-line bg-white px-3 py-1 text-[12.5px] font-semibold text-brand-navy hover:bg-brand-sky-pale focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+      className={`cursor-pointer rounded-md border border-line bg-white px-3 py-1 text-[12.5px] font-semibold text-brand-navy hover:bg-brand-sky-pale focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${className}`}
     >
       {label}
     </button>

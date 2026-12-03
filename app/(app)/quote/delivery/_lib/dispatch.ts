@@ -6,6 +6,7 @@
 // 4. 차마다 방문 순서를 정한다. 창고 출발 → … → 창고 복귀의 총 거리가 가장 짧은 순서 (방문 6곳이면 720가지를 다 본다).
 // 5. 실은 양이 4.5톤을 넘으면 5톤 차, 아니면 4.5톤 차.
 
+import { distanceM } from "./geo";
 import { farthestFirst, solveRegion, TourCache } from "./optimize";
 import { lateBy, type TimeWindow } from "./time-window";
 import type { LatLng, Leg, PlannedVehicle, Stop, VehicleType } from "./types";
@@ -19,15 +20,10 @@ export function vehicleTypeFor(loadKg: number): VehicleType {
   return loadKg > SMALL_TRUCK_MAX_KG ? "5톤" : "4.5톤";
 }
 
-/** 두 좌표 사이 직선 거리 (m) */
-export function distanceM(a: LatLng, b: LatLng): number {
-  const R = 6371000;
-  const rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad;
-  const dLng = (b.lng - a.lng) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
+export { distanceM } from "./geo";
+
+/** 한 노선 안 아파트끼리 최대 직선 거리 기본값 (km). 루티의 "근교 3~15km 묶기"에 맞춘 값 (2차 미팅 녹취) */
+export const DEFAULT_MAX_SPAN_KM = 15;
 
 /**
  * 길찾기 API 없이 이동을 추정한다. 도로는 직선보다 약 1.35배 길고,
@@ -35,9 +31,14 @@ export function distanceM(a: LatLng, b: LatLng): number {
  */
 export function estimateLeg(a: LatLng, b: LatLng): Leg {
   const road = distanceM(a, b) * 1.35;
-  const km = road / 1000;
+  return { distanceM: Math.round(road), durationMin: Math.round(roadMinutes(road)) };
+}
+
+/** 도로 거리(m) → 걸리는 시간(분). 교통 상황과 상관없는 평균 속도: 10km 미만 시속 30km, 30km 미만 45km, 그 이상 60km */
+export function roadMinutes(roadM: number): number {
+  const km = roadM / 1000;
   const speed = km < 10 ? 30 : km < 30 ? 45 : 60;
-  return { distanceM: Math.round(road), durationMin: Math.round((km / speed) * 60) };
+  return (km / speed) * 60;
 }
 
 type Piece = { stopId: string; kg: number; coord: LatLng };
@@ -111,6 +112,10 @@ export type PlanOptions = {
   maxKg?: number;
   /** 두 곳 사이 '거리'. 기본은 직선 거리(m). 실제 이동 시간(초)을 주면 그걸로 묶고 순서를 정한다 (travel.ts) */
   dist?: (a: LatLng, b: LatLng) => number;
+  /** 한 노선 안 아파트끼리 최대 거리(km). 0 이나 없으면 거리 제한 없음 */
+  maxSpanKm?: number;
+  /** 근교 묶기에 쓰는 거리(m). 기본 직선, 도로 거리표가 있으면 도로 거리 */
+  spanDist?: (a: LatLng, b: LatLng) => number;
 };
 
 export type PlanResult = {
@@ -153,7 +158,7 @@ export function planVehicles(stops: Stop[], opts: PlanOptions): PlanResult {
   }
 
   const tours = new TourCache(opts.depot, dist, orderStops);
-  const lim = { maxKg: opts.maxKg ?? TRUCK_MAX_KG, maxStops };
+  const lim = { maxKg: opts.maxKg ?? TRUCK_MAX_KG, maxStops, maxSpanM: opts.maxSpanKm ? opts.maxSpanKm * 1000 : undefined, spanDist: opts.spanDist };
   for (const [regionId, pieces] of byRegion) {
     const sol = opts.optimize === false
       ? { routes: farthestFirst(opts.depot, pieces, lim, dist), method: "먼 곳부터" }

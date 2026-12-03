@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from "react";
 import type { NoteCheck } from "../_lib/notes";
-import { REGIONS } from "../_lib/regions";
+import { REGION_BY_ID, REGIONS } from "../_lib/regions";
 import { MEMO_LABEL, sortMemo } from "../_lib/memo";
 import { formatKg, itemSummary } from "../_lib/stops";
 import type { TimeWindow } from "../_lib/time-window";
-import type { Stop } from "../_lib/types";
+import { ISSUE_LABEL, type Stop } from "../_lib/types";
 import type { Urgency } from "../_lib/urgency";
 import { TimeWindowPicker, WindowBadge } from "./time-window-picker";
 import { badge, btn, input, UNLOAD_OPTIONS } from "./ui";
@@ -20,7 +20,25 @@ const STATUS = {
 type Group = { regionId: string; name: string; color: string; list: Stop[] };
 
 function groupByRegion(list: Stop[]): Group[] {
-  return REGIONS.map((r) => ({ regionId: r.id, name: r.name, color: r.color, list: list.filter((s) => s.regionId === r.id) })).filter((g) => g.list.length > 0);
+  const known = REGIONS.map((r) => ({ regionId: r.id, name: r.name, color: r.color, list: list.filter((s) => s.regionId === r.id) }));
+  // 주소가 없거나 권역 밖이라 권역을 모르는 곳 (확인 필요)
+  const unknown = { regionId: "none", name: "권역 모름", color: "#adb5bd", list: list.filter((s) => !s.regionId || !REGION_BY_ID[s.regionId]) };
+  return [...known, unknown].filter((g) => g.list.length > 0);
+}
+
+/** 주소·무게 등을 고쳐야 배차 계획에 들어가는 곳 */
+function IssueBadge({ stop, onClick }: { stop: Stop; onClick?: () => void }) {
+  if (stop.issues.length === 0) return null;
+  const title = stop.issues.map((i) => ISSUE_LABEL[i]).join(", ");
+  return onClick ? (
+    <button type="button" className={`${badge.issue} cursor-pointer underline`} title={title} onClick={onClick}>
+      확인 필요
+    </button>
+  ) : (
+    <span className={badge.issue} title={title}>
+      확인 필요
+    </span>
+  );
 }
 
 const kgOf = (list: Stop[]) => list.reduce((s, x) => s + x.weightKg, 0);
@@ -42,6 +60,7 @@ export function ListBuilder({
   onRemove,
   onUnloadChange,
   onWindowChange,
+  onOpenIssues,
 }: {
   waiting: Stop[];
   picked: Stop[];
@@ -58,6 +77,8 @@ export function ListBuilder({
   onUnloadChange: (id: string, minutes: number) => void;
   /** 약속 시간대 바꾸기. null 이면 엑셀·메모 값으로 */
   onWindowChange: (id: string, w: TimeWindow | null) => void;
+  /** 확인 필요 표시를 누르면 확인 필요 탭으로 */
+  onOpenIssues?: () => void;
 }) {
   const [region, setRegion] = useState("");
   const [query, setQuery] = useState("");
@@ -103,7 +124,7 @@ export function ListBuilder({
           <div className="flex flex-wrap items-baseline gap-2">
             <h3 className="text-[15px] font-extrabold text-ink">대기 목록</h3>
             <span className="text-[12.5px] text-muted">
-              아직 날짜가 없는 곳 {waiting.length}곳 · {formatKg(kgOf(waiting))}
+              {waiting.length}곳 · {formatKg(kgOf(waiting))}
             </span>
           </div>
           {/* 필터 */}
@@ -133,11 +154,7 @@ export function ListBuilder({
 
         <div className="max-h-[640px] overflow-y-auto">
           {locked ? (
-            <p className="py-16 text-center text-[13px] text-muted">
-              주소를 위치로 바꾸는 중입니다.
-              <br />
-              끝나면 대기 목록이 한 번에 나옵니다.
-            </p>
+            <p className="py-16 text-center text-[13px] text-muted">주소 확인 중…</p>
           ) : (
             groups.length === 0 && <p className="py-10 text-center text-[13px] text-muted">조건에 맞는 대기 건이 없습니다.</p>
           )}
@@ -165,13 +182,14 @@ export function ListBuilder({
                     const st = c && c.status !== "none" ? STATUS[c.status] : null;
                     return (
                       <div key={s.id} className="flex items-start gap-3 border-t border-line-soft px-4 py-2 hover:bg-canvas">
-                        <button type="button" className={`${btn.secondary} shrink-0 px-2 py-0.5`} disabled={locked || noDate} onClick={() => onAdd([s])} aria-label={`${s.apartment} ${dateLabel}에 넣기`} title={noDate ? "먼저 위에서 배차 날짜를 고르세요" : undefined}>
+                        <button type="button" className={`${btn.secondary} shrink-0 px-2 py-0.5`} disabled={locked || noDate} onClick={() => onAdd([s])} aria-label={`${s.apartment} ${dateLabel}에 넣기`} >
                           + 넣기
                         </button>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {u?.urgent && <span className={badge.blocked}>긴급 {u.days}일</span>}
                             <b className="truncate text-[13.5px]">{s.apartment}</b>
+                            <IssueBadge stop={s} />
                             <WindowBadge value={s.timeWindow} source={s.windowSource} />
                             {st && (
                               <span className={st.cls} title={c!.reason}>
@@ -226,19 +244,7 @@ export function ListBuilder({
         <div className="max-h-[640px] overflow-y-auto">
           {picked.length === 0 && (
             <p className="px-6 py-12 text-center text-[13px] leading-relaxed text-muted">
-              {noDate ? (
-                <>
-                  <b className="text-ink">먼저 위 [배차 날짜]에서 날짜를 고르세요.</b>
-                  <br />
-                  그다음 왼쪽 대기 목록에서 [+ 넣기]로 그 날 보낼 곳을 넣습니다.
-                </>
-              ) : (
-                <>
-                  왼쪽 대기 목록에서 [+ 넣기]를 누르면
-                  <br />
-                  {dateLabel}에 배송할 곳이 여기에 모입니다.
-                </>
-              )}
+              비어 있음
             </p>
           )}
           {pickedGroups.map((g) => (
@@ -257,6 +263,7 @@ export function ListBuilder({
                       {urgency[s.id]?.urgent && <span className={badge.blocked}>긴급</span>}
                       {s.sheetDate && <span className={badge.info} title="엑셀에 적힌 확정 배송일로 들어옴">엑셀</span>}
                       <span className="truncate text-[13px] font-semibold">{s.apartment}</span>
+                      <IssueBadge stop={s} onClick={onOpenIssues} />
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-start gap-1.5 text-[11.5px] text-faint">
                       <TimeWindowPicker name={s.apartment} value={s.timeWindow} source={s.windowSource} sheetValue={s.sheetWindow} onChange={(w) => onWindowChange(s.id, w)} />

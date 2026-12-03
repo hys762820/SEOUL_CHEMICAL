@@ -23,6 +23,27 @@ export type Driver = {
   regions: string[];
   /** 오늘 배차에 나오는지 */
   active: boolean;
+} & DriverDetails;
+
+/**
+ * 기사 관리(운영 관리 화면)에서 넣는 연락처·차량 정보. 모두 비어 있어도 배차는 된다.
+ * 배차 화면은 이 값을 읽기만 하고 DB 에 쓰지 않는다 (store-db.ts).
+ */
+export type DriverDetails = {
+  /** 휴대폰 (개인정보: 이 브라우저 저장에는 남기지 않는다) */
+  phone?: string;
+  vehicleNo?: string;
+  /** 카고·윙바디·탑차 등 */
+  vehicleType?: string;
+  /** 차 높이·길이 (cm), 총중량 (kg). 비면 톤수 기본값 (_adapters/route/tmap.ts truckSpecOf) */
+  heightCm?: number;
+  lengthCm?: number;
+  totalKg?: number;
+  /** 직영 / 용차 */
+  employment?: "direct" | "contract";
+  /** 위치 수집 동의한 날 (YYYY-MM-DD) */
+  locationConsentOn?: string;
+  memo?: string;
 };
 
 export type FleetRules = {
@@ -276,7 +297,8 @@ export function loadDrivers(): Driver[] {
 
 export function saveDrivers(list: Driver[]): void {
   try {
-    window.localStorage.setItem(DRIVERS_KEY, JSON.stringify(list));
+    // 휴대폰은 개인정보라 브라우저에 남기지 않는다 (DB 에서만 읽는다)
+    window.localStorage.setItem(DRIVERS_KEY, JSON.stringify(list.map((d) => ({ ...d, phone: undefined }))));
   } catch {
     // 저장이 막혀 있으면 이번 화면에서만 유지된다.
   }

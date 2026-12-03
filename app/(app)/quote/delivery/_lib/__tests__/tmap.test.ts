@@ -46,7 +46,7 @@ describe("TMAP", () => {
       pts,
       pts,
     );
-    expect(r).toEqual({ pairs: [["depot", "s1", 600], ["s1", "depot", 650]], failed: 0 });
+    expect(r).toEqual({ pairs: [["depot", "s1", 600, 5000], ["s1", "depot", 650, 5100]], failed: 0 });
   });
 
   it("트럭 크기는 차 톤수로", () => {
