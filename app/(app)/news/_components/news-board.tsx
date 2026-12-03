@@ -37,8 +37,6 @@ import {
   ZH_TOPIC,
 } from "../_lib/keywords";
 
-/** 국내 뉴스 출처 표시: 네이버를 끄면 NewsData 한국어 기사 (NewsData 약관의 표시 의무) */
-const DOMESTIC_SOURCE_NAME = NAVER_ENABLED ? "네이버" : "NewsData · finlight";
 // 칸 아래에는 NewsData 표시(약관: 데이터 옆에 표시)만 짧게 둔다. 나머지 출처·이용 조건은 화면 맨 아래 SourcesFooter 에 모은다.
 const domesticFooter = NAVER_ENABLED ? "출처: NAVER" : <NewsDataCredit />;
 
@@ -58,9 +56,13 @@ function NewsDataCredit() {
 function SourcesFooter() {
   const link = "hover:text-brand-sky hover:underline";
   return (
+    // 2026-12-03 팀 의견: 평소에는 접어 두고 눌러서 펼친다. NewsData 표시(약관)는 접혀 있어도 늘 보인다
     <footer className="mt-6 border-t border-line-soft pt-3 text-[12.5px] leading-[1.7] text-faint">
-      <p className="font-semibold text-muted">출처와 이용 조건</p>
-      <ul className="list-disc pl-4">
+      <details>
+        <summary className="cursor-pointer font-semibold text-muted select-none hover:text-brand-navy">
+          출처와 이용 조건 <span className="font-normal text-faint">· <NewsDataCredit /></span>
+        </summary>
+      <ul className="mt-1 list-disc pl-4">
         {!NAVER_ENABLED && (
           <li>
             국내·해외·중국 기사: <NewsDataCredit /> · 국내 경제지 기사:{" "}
@@ -75,6 +77,7 @@ function SourcesFooter() {
         {KOTRA_ENABLED && <li>KOTRA 소식: KOTRA 해외시장뉴스·단신속보뉴스 (KOTRA 이용 허락, 제목·링크만 표시)</li>}
         <li>영어·중국어 제목은 AI(Claude)로 한국어로 번역했습니다. 정확한 내용은 원문을 확인하세요.</li>
       </ul>
+      </details>
     </footer>
   );
 }
@@ -102,28 +105,41 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 type Filter = {
   text: string; // 제목 검색어 (소문자)
   since: number | null; // 이 시각 이후 기사만 (null 이면 전체 기간)
+  until?: number | null; // 이 시각 이전 기사만 (직접 설정한 끝 날짜, 그날 끝까지)
 };
 
-/** 기간 버튼: 전체 / 최근 3일 / 최근 7일 */
+/** 기간 버튼: 전체 / 최근 7일 / 최근 3일 / 직접 설정 (2026-12-03 팀 의견: 기간을 직접 고르고, 언제부터 언제까지인지 보이게) */
 const PERIODS = [
   { key: "all", label: "전체 기간", days: null },
   { key: "7", label: "최근 7일", days: 7 },
   { key: "3", label: "최근 3일", days: 3 },
+  { key: "custom", label: "직접 설정", days: null },
 ] as const;
+
+/** 화면에 기사를 보여 주는 최대 기간 (저장된 기사 중 최근 30일) */
+const MAX_DAYS = 30;
+
+/** 서울 날짜 "2026-12-03" → 그날 0시(서울)의 시각. 끝 날짜면 그날 23:59:59 */
+function seoulDayMs(ymd: string, end = false): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+  const t = new Date(`${ymd}T${end ? "23:59:59" : "00:00:00"}+09:00`).getTime();
+  return Number.isFinite(t) ? t : null;
+}
 type PeriodKey = (typeof PERIODS)[number]["key"];
 
 /** 기사가 검색어(번역 제목 포함, 대소문자 무시)와 기간 조건에 맞는지 */
 function matchesSearch(a: NewsArticle, f: Filter): boolean {
-  if (f.since !== null) {
+  if (f.since !== null || f.until) {
     const t = new Date(a.publishedAt).getTime();
-    if (Number.isFinite(t) && t < f.since) return false;
+    if (Number.isFinite(t) && f.since !== null && t < f.since) return false;
+    if (Number.isFinite(t) && f.until && t > f.until) return false;
   }
   return !f.text || a.title.toLowerCase().includes(f.text) || (a.titleKo?.toLowerCase().includes(f.text) ?? false);
 }
 
 /** 검색어나 기간으로 거르고 있는지 (빈 목록 안내 문구를 고를 때 쓴다) */
 function isFiltering(f: Filter): boolean {
-  return !!f.text || f.since !== null;
+  return !!f.text || f.since !== null || !!f.until;
 }
 
 /** 하루 안에 나온 기사인지 */
@@ -204,25 +220,37 @@ export function NewsBoard({
   const days = PERIODS.find((p) => p.key === period)?.days ?? null;
   // 기간 기준 시각은 버튼을 누를 때마다 다시 잡는다. (화면을 오래 열어 둬도 크게 어긋나지 않음)
   const [periodStart, setPeriodStart] = useState<number | null>(null);
-  const q: Filter = { text: search.trim().toLowerCase(), since: days === null ? null : periodStart };
+  // 직접 설정: 시작·끝 날짜 (서울 날짜 "2026-11-20"). 처음에는 최근 30일 전체
+  const todayYmd = formatSeoulDate(new Date(now).toISOString());
+  const minYmd = formatSeoulDate(new Date(now - MAX_DAYS * DAY_MS).toISOString());
+  const [customFrom, setCustomFrom] = useState(minYmd);
+  const [customTo, setCustomTo] = useState(todayYmd);
+  const custom = period === "custom";
+  const q: Filter = custom
+    ? { text: search.trim().toLowerCase(), since: seoulDayMs(customFrom), until: seoulDayMs(customTo, true) }
+    : { text: search.trim().toLowerCase(), since: days === null ? null : periodStart };
+  // 지금 보이는 기간 (언제부터 언제까지인지 버튼 옆에 보인다)
+  const rangeFrom = custom ? customFrom : formatSeoulDate(new Date(days === null ? now - MAX_DAYS * DAY_MS : (periodStart ?? now)).toISOString());
+  const rangeTo = custom ? customTo : todayYmd;
 
   // 탭 옆 숫자는 지금 검색어·기간으로 거른 건수 (거르면 숫자도 함께 줄어든다)
   const match = (a: NewsArticle) => matchesSearch(a, q);
   const issueCount = domestic.ok ? uniqueByUrl(domestic.data.issues.flatMap((g) => g.articles).filter(match)).length : 0;
   const kotraCount = kotra.ok ? uniqueByUrl(kotra.data.articles.filter(match)).length : 0;
   const tradeCount =
-    (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && match(a))).length : 0) +
+    (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && match(a))).length : 0) +
     (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isTradeTopic(a) && match(a))).length : 0);
   const chinaCount = overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isChinese(a) && match(a))).length : 0;
 
   return (
     <NowContext value={now}>
     <CollectionStatusBar status={status} now={now} />
-    <Briefing domestic={domestic} overseas={overseas} kotra={kotra} productWords={productWords} />
+    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} />
     <section className="rounded-xl border border-line bg-white px-3 py-4 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="뉴스 종류" className="flex flex-wrap gap-1.5">
+        {/* 탭은 첫 줄 전체, 검색·기간·지금 수집은 둘째 줄 (2026-12-03: 한 줄에 몰려 꺾이지 않게) */}
+        <div role="tablist" aria-label="뉴스 종류" className="flex w-full flex-wrap gap-1.5">
           <TabButton active={tab === "products"} onClick={() => setTab("products")}>
             품목 뉴스
           </TabButton>
@@ -251,7 +279,7 @@ export function NewsBoard({
         {/* 검색칸·기간은 기사 목록 탭에서만 쓴다 */}
         {tab !== "chat" && (
           <>
-        <label className="relative ml-auto w-full max-w-[340px] min-w-[200px] flex-1">
+        <label className="relative w-full max-w-[300px] min-w-[200px] flex-1">
           <span className="sr-only">기사 검색</span>
           <SearchIcon />
           <input
@@ -262,7 +290,7 @@ export function NewsBoard({
             className="w-full rounded-lg border border-line bg-canvas py-2 pr-3 pl-9 text-[14.5px] outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
           />
         </label>
-        <div role="group" aria-label="기간" className="flex gap-1">
+        <div role="group" aria-label="기간" className="flex flex-wrap items-center gap-1">
           {PERIODS.map((p) => (
             <button
               key={p.key}
@@ -279,12 +307,39 @@ export function NewsBoard({
               {p.label}
             </button>
           ))}
+          {custom ? (
+            <span className="flex items-center gap-1 text-[13.5px] text-muted">
+              <input
+                type="date"
+                aria-label="시작 날짜"
+                value={customFrom}
+                min={minYmd}
+                max={customTo}
+                onChange={(e) => setCustomFrom(e.target.value || minYmd)}
+                className="rounded-lg border border-line bg-white px-2 py-1.5 text-[13.5px] text-ink"
+              />
+              ~
+              <input
+                type="date"
+                aria-label="끝 날짜"
+                value={customTo}
+                min={customFrom}
+                max={todayYmd}
+                onChange={(e) => setCustomTo(e.target.value || todayYmd)}
+                className="rounded-lg border border-line bg-white px-2 py-1.5 text-[13.5px] text-ink"
+              />
+            </span>
+          ) : (
+            <span className="ml-1 text-[13px] whitespace-nowrap text-muted">
+              {rangeFrom.slice(5).replace("-", ".")} ~ {rangeTo.slice(5).replace("-", ".")}
+            </span>
+          )}
         </div>
           </>
         )}
         {/* 대화창 탭에서는 검색칸이 없으므로 "지금 수집"을 오른쪽 끝으로 */}
         <div className={tab === "chat" ? "ml-auto" : "contents"}>
-          <CollectButton />
+          <CollectButton status={status} />
         </div>
       </div>
 
@@ -305,7 +360,7 @@ export function NewsBoard({
         </div>
       )}
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
-      {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} />}
+      {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} productWords={productWords} />}
       {tab === "china" && <ChinaCard result={overseas} q={q} productNames={productNames} />}
       {KOTRA_ENABLED && tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} productWords={productWords} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
@@ -331,7 +386,19 @@ export function NewsBoard({
 // ───────── 지금 수집 버튼 ─────────
 
 /** 누르면 서버에서 세 출처를 수집·저장·번역한 뒤 화면을 새로 그린다. 1~2분쯤 걸린다. */
-function CollectButton() {
+/** NewsData 를 "지금 수집"으로 다시 받을 수 있는 시각 (마지막 정상 수집 + 6시간). 지금 받을 수 있으면 null */
+function nextNewsDataAt(status: CollectionStatus[], now: number): number | null {
+  const s = status.find((x) => x.source === "newsdata");
+  const last = s?.state === "ok" || s?.state === "partial" ? (s.lastSuccessAt ?? s.at) : s?.lastSuccessAt;
+  if (!last) return null;
+  const next = new Date(last).getTime() + 6 * 60 * 60 * 1000;
+  return next > now ? next : null;
+}
+
+function CollectButton({ status }: { status: CollectionStatus[] }) {
+  const now = useContext(NowContext);
+  // 2026-12-03 팀 의견: 지금 수집으로 무엇을 받을 수 있는지 보이게. NewsData(국내·해외·중국 기사)는 6시간마다만 받는다
+  const nextAt = nextNewsDataAt(status, now);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<CollectNowResult | null>(null);
@@ -362,11 +429,19 @@ function CollectButton() {
         type="button"
         onClick={onClick}
         disabled={pending}
-        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-navy bg-white px-3.5 py-2 text-[14px] font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white disabled:hover:text-brand-navy"
+        className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-navy bg-white px-3.5 py-2 text-[14px] font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white disabled:hover:text-brand-navy"
       >
         <RefreshIcon spinning={pending} />
         {pending ? "수집 중… (1~2분)" : "지금 수집"}
       </button>
+      {nextAt && !pending && (
+        <span
+          className="text-[12.5px] whitespace-nowrap text-muted"
+          title="NewsData(국내·해외·중국 기사)는 무료 사용량 때문에 6시간마다 받습니다. 그 전에 누르면 정부 보도자료·KOTRA·경제지만 받습니다."
+        >
+          기사 전체 수집 {formatSeoulDateTime(new Date(nextAt).toISOString()).slice(11)}부터
+        </span>
+      )}
       {result && (
         <p
           role="status"
@@ -434,7 +509,7 @@ function ProductsView({
       <div className="mb-3 rounded-lg border border-line-soft bg-canvas px-3 py-2.5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p className="text-[13.5px] font-bold text-ink">
-            품목 <span className="font-normal text-faint">· 숫자는 국내 + 해외 기사 수</span>
+            품목
           </p>
           {statusLine}
         </div>
@@ -442,13 +517,10 @@ function ProductsView({
         {hiddenCount > 0 && (
           <details className="mt-2 text-[13px] text-muted">
             <summary className="cursor-pointer select-none hover:text-brand-navy">
-              기사가 없는 품목 {hiddenCount}개는 버튼을 숨겼습니다 (눌러서 보기)
+              기사가 없는 품목 {hiddenCount}개
             </summary>
             <p className="mt-1 leading-[1.6]">
               {productNames.filter((name) => !chips.some(([c]) => c === name)).join(", ")}
-            </p>
-            <p className="mt-1 text-[12.5px] text-faint">
-              최근 국내 {days}일 · 해외 30일 동안 제목에 품목 이름이 나온 기사가 없는 품목입니다. 기사가 들어오면 버튼이 다시 생깁니다.
             </p>
           </details>
         )}
@@ -457,7 +529,8 @@ function ProductsView({
         <NewsCard
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
-          title={`국내 뉴스 (${DOMESTIC_SOURCE_NAME})${suffix}`}
+          title={`국내 뉴스${suffix}`}
+          even
           sub={`최근 ${days}일${savedNote(domestic)}`}
           mode={domestic.ok ? domestic.data.mode : undefined}
           count={domestic.ok ? domesticShown.length : undefined}
@@ -476,6 +549,7 @@ function ProductsView({
           tag="해외"
           tagClass="bg-[#fff1e6] text-[#b4530f]"
           title={`해외 뉴스${suffix}`}
+          even
           sub={`최근 ${KOTRA_DAYS_LABEL}일 · 한국어 번역 제목 · 아래 작은 글씨가 영어 원문${savedNote(overseas)}`}
           mode={overseas.ok ? overseas.data.mode : undefined}
           count={overseas.ok ? overseasShown.length : undefined}
@@ -556,7 +630,7 @@ function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: F
     <NewsCard
       tag="국내"
       tagClass="bg-brand-sky-pale text-brand-sky"
-      title={`국내 무역 이슈 (${DOMESTIC_SOURCE_NAME} · 정부 보도자료)`}
+      title="국내 무역 이슈"
       sub={`최근 ${days}일 · 정부 발표 / 수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
       count={result.ok ? shown.length : undefined}
@@ -597,22 +671,35 @@ function isKotraTrade(a: NewsArticle): boolean {
  *   - 왼쪽: KOTRA 해외시장뉴스 중 "통상·규제", "경제·무역" 기사 (한국어)
  *   - 오른쪽: 해외 뉴스 주제 검색 (수출 통제, 반덤핑·관세, 해상 물류). 한국어 번역 제목
  */
+/** KOTRA 무역 이슈 중 해외 무역 이슈 칸에 남길 무역 조치 말 */
+const KOTRA_TRADE_MEASURE_WORDS = ["관세", "반덤핑", "덤핑", "수출통제", "수출 통제", "수입규제", "수입 규제", "통관", "물류비", "운송비", "화물", "세이프가드"];
+
+/** 해외 무역 이슈의 KOTRA 칸에 보일 기사인지: 회사 품목·화학 관련이거나 무역 조치 기사 */
+function isKotraTradeRelevant(a: NewsArticle, productWords: string[]): boolean {
+  return isRelated(a, productWords) || KOTRA_TRADE_MEASURE_WORDS.some((w) => a.title.includes(w));
+}
+
 function TradeView({
   kotra,
   overseas,
   q,
   days,
+  productWords,
 }: {
   kotra: Outcome<ArticleListResult>;
   overseas: Outcome<ArticleListResult>;
   q: Filter;
   days: number;
+  productWords: string[];
 }) {
   const now = useContext(NowContext);
   const [kotraType, setKotraType] = useState(ALL);
   const [topic, setTopic] = useState(ALL);
 
-  const kotraSearched = kotra.ok ? kotra.data.articles.filter((a) => isKotraTrade(a) && matchesSearch(a, q)) : [];
+  // KOTRA 칸은 화학·품목 관련이거나 관세·수출 통제·통관 같은 무역 조치 기사만 (2026-12-03: 치약·완구 기준 등은 KOTRA 소식 탭에서 본다)
+  const kotraSearched = kotra.ok
+    ? kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && matchesSearch(a, q))
+    : [];
   const kotraChips: [string, number][] = KOTRA_TRADE_INFO_TYPES.map((t) => [
     t,
     uniqueByUrl(kotraSearched.filter((a) => a.topic === t)).length,
@@ -635,6 +722,7 @@ function TradeView({
         tag="KOTRA"
         tagClass="bg-[#eaf5ee] text-[#1f7a43]"
         title="KOTRA 통상·규제 소식"
+        even
         sub={`KOTRA 소식 중 "통상·규제", "경제·무역" 기사만 모았습니다 (전체는 KOTRA 소식 탭) · 최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")}${savedNote(kotra)}`}
         mode={kotra.ok ? kotra.data.mode : undefined}
         count={kotra.ok ? kotraShown.length : undefined}
@@ -670,7 +758,8 @@ function TradeView({
       <NewsCard
         tag="해외"
         tagClass="bg-[#fff1e6] text-[#b4530f]"
-        title="해외 뉴스 · 무역 이슈"
+        title="해외 무역 이슈"
+        even={KOTRA_ENABLED}
         sub={`최근 ${KOTRA_DAYS_LABEL}일 · ${[FOREIGN_GOV_TOPIC, ...OVERSEAS_TRADE_TOPICS.map((t) => t.label)].join(" · ")} · 한국어 번역 제목${savedNote(overseas)}`}
         mode={overseas.ok ? overseas.data.mode : undefined}
         count={overseas.ok ? overseasShown.length : undefined}
@@ -680,7 +769,7 @@ function TradeView({
         {!overseas.ok ? (
           <ErrorNote message={overseas.error} />
         ) : overseasShown.length === 0 ? (
-          <EmptyNote message={isFiltering(q) ? undefined : "아직 모인 기사가 없습니다. 매일 수집할 때마다 쌓입니다."} />
+          <EmptyNote />
         ) : (
           <MoreList items={overseasShown} render={(a) => (
             <ArticleItem
@@ -749,7 +838,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
       {!result.ok ? (
         <ErrorNote message={result.error} />
       ) : shown.length === 0 ? (
-        <EmptyNote message={isFiltering(q) ? undefined : "아직 모인 중국 원문 기사가 없습니다. 수집할 때마다 쌓입니다."} />
+        <EmptyNote />
       ) : (
         <MoreList items={shown} render={(a) => (
           <ArticleItem
@@ -758,6 +847,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
             href={a.url}
             title={a.titleKo ?? a.title}
             original={a.titleKo ? a.title : undefined}
+            keepOriginal
             tags={
               <>
                 <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">중국어 원문</span>
@@ -945,12 +1035,15 @@ function NewsCard(props: {
   chips?: React.ReactNode;
   footer: React.ReactNode;
   wide?: boolean;
+  /** 나란히 놓인 두 칸(국내·해외 등)의 높이를 같게: 기사 수와 상관없이 같은 높이, 넘치면 칸 안에서 스크롤 */
+  even?: boolean;
   children: React.ReactNode;
 }) {
+  // 2026-12-03 팀 의견: 칸 머리의 출처 꼬리표("국내 | 국내 뉴스"처럼 겹침)·설명 줄·칸 아래 출처 글씨는 보이지 않는다.
+  // 출처와 이용 조건은 화면 맨 아래 "출처와 이용 조건"에 모았다. (tag·sub·footer 값은 받기만 한다)
   return (
     <div className="flex min-w-0 flex-col rounded-xl border border-line">
       <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 pt-3.5 pb-3">
-        <span className={`rounded-md px-1.5 py-0.5 text-[12.5px] font-bold ${props.tagClass}`}>{props.tag}</span>
         <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
         {props.mode === "sample" && (
           <span className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-1.5 py-0.5 text-[12px] font-semibold text-[#7a5200]">
@@ -958,15 +1051,13 @@ function NewsCard(props: {
           </span>
         )}
         {props.count !== undefined && <span className="ml-auto text-[13.5px] font-semibold text-muted">{props.count}건</span>}
-        <p className="w-full text-[13px] text-faint">{props.sub}</p>
       </div>
       {props.chips && <div className="px-4 pt-3">{props.chips}</div>}
       <ul
-        className={`grid flex-1 content-start gap-2 px-3 py-3 sm:px-4 lg:max-h-[640px] lg:overflow-y-auto ${props.wide ? "md:grid-cols-2" : ""}`}
+        className={`grid flex-1 content-start gap-x-6 px-3 py-1 sm:px-4 ${props.even ? "lg:h-[640px] lg:flex-none" : "lg:max-h-[640px]"} lg:overflow-y-auto ${props.wide ? "md:grid-cols-2" : ""}`}
       >
         {props.children}
       </ul>
-      <p className="border-t border-line-soft px-4 py-2 text-right text-[13px] text-faint">{props.footer}</p>
     </div>
   );
 }
@@ -980,21 +1071,24 @@ function ArticleItem({
   meta,
   source,
   breaking = false,
+  keepOriginal = false,
 }: {
   href: string;
   title: string;
   original?: string;
+  /** 원문 제목을 줄이지 않고 다 보인다 (중국 원문 뉴스). 아니면 영어 원문은 옅게 한 줄로 */
+  keepOriginal?: boolean;
   tags: React.ReactNode;
   meta: string;
   source: NewsArticle["source"]; // 숨길 때 제외어를 국내/해외 어디에 더할지 정한다
   breaking?: boolean; // KOTRA 단신속보: 빨간 왼쪽 띠와 옅은 빨간 바탕으로 눈에 띄게
 }) {
   return (
+    // 2026-12-03: 기사마다 상자를 두지 않고 옅은 구분선만 둔다 (한 화면에 더 많이, 훑어보기 쉽게)
     <li
-      className={`group rounded-lg border px-3 py-2.5 ${
-        breaking
-          ? "border-[#f3c4c4] border-l-4 border-l-[#c62828] bg-[#fff6f6] hover:bg-[#ffeeee]"
-          : "border-line-soft bg-white hover:border-line hover:bg-canvas"
+      // min-w-0: 한 줄로 줄인 영어 원문이 칸 폭을 넓혀 제목이 칸 밖으로 나가지 않게
+      className={`group min-w-0 border-b border-line-soft py-2.5 ${
+        breaking ? "rounded border-l-4 border-l-[#c62828] bg-[#fff6f6] pl-2.5 hover:bg-[#ffeeee]" : "px-1 hover:bg-canvas"
       }`}
     >
       {tags && <div className="mb-1 flex flex-wrap items-center gap-1">{tags}</div>}
@@ -1010,7 +1104,15 @@ function ArticleItem({
       ) : (
         <span className="block text-[17px] leading-[1.45] font-semibold text-ink">{title}</span>
       )}
-      {original && <p className="mt-0.5 text-[14px] leading-[1.4] text-muted">{original}</p>}
+      {original &&
+        (keepOriginal ? (
+          <p className="mt-0.5 text-[14px] leading-[1.4] text-muted">{original}</p>
+        ) : (
+          // 영어 원문은 옅게 한 줄로 (전체는 마우스를 올리면 보임)
+          <p title={original} className="mt-0.5 truncate text-[13px] leading-[1.4] text-faint">
+            {original}
+          </p>
+        ))}
       {/* 언론사·날짜 줄 끝에 "숨기기" (제목 폭을 줄이지 않게 제목 옆이 아니라 아래 줄에 둔다) */}
       <div className="mt-1 flex items-end gap-2 text-[13.5px] text-faint">
         <span className="min-w-0 flex-1 break-words">{meta}</span>
@@ -1220,7 +1322,7 @@ function ImportanceBadge({ value }: { value: Importance }) {
 
 /** 기사가 없을 때 안내. 고장이 아니라 아직 쌓이는 중이라는 것을 알 수 있게 수집 시각을 함께 알린다 */
 function EmptyNote({
-  message = "조건에 맞는 기사가 아직 없습니다. 기사는 하루 2번(오전 7시·오후 1시) 자동으로 모여 30일 동안 쌓입니다.",
+  message = "조건에 맞는 기사가 아직 없습니다.",
 }: { message?: string }) {
   return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{message}</li>;
 }

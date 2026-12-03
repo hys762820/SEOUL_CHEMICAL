@@ -77,3 +77,46 @@ export function pickBrief(
   const filled = dedupeSimilar([...important, ...ordered]).slice(0, BRIEF_LIMIT);
   return { items: filled, fallback: false };
 }
+
+/** 국내·해외 공통 칸에 보여 줄 품목 수 (품목마다 국내 1건 + 해외 1건) */
+export const COMMON_PRODUCT_LIMIT = 2;
+
+export type CommonPick = { product: string; domestic: NewsArticle; overseas: NewsArticle };
+
+/**
+ * 국내·해외 공통 소식: 같은 품목을 국내 기사와 해외 기사가 함께 다룬 경우, 품목마다 국내·해외 최신 "중요" 기사를 1건씩 짝지어 보여 준다.
+ * 중요 = 긴급·주의 기사이거나 제목에 가격·수급·수출입 같은 말이 있는 기사 (isCommonImportant).
+ * (2026-12-03 팀 의견: "국내와 해외에서 동시에 나온 내용을 먼저 보고 싶다")
+ * 두 쪽 모두 기사가 있는 품목 중 가장 최근 기사가 새로운 품목부터 COMMON_PRODUCT_LIMIT 개.
+ * 국내 기사는 품목 이름이 category 에, 해외 기사는 product 에 있다. 의견 글은 뺀다.
+ */
+/**
+ * 공통 칸에 넣을 "중요한" 기사 말: 가격·수급·공급·생산·수출입·관세처럼 업무에 영향을 주는 말 (한국어·영어)
+ * 해외 기사는 한국어 번역 제목도 함께 본다. (2026-12-03: "제설제 피해 막는 화단 방풍막" 같은 약한 기사를 빼려고)
+ */
+export const COMMON_IMPORTANT_WORDS = [
+  "가격", "값", "시세", "수급", "공급", "부족", "품귀", "생산", "증설", "감산", "가동", "중단", "수출", "수입", "관세", "반덤핑",
+  "규제", "금지", "통제", "재고", "비축", "대란", "급등", "급락", "인상", "인하", "비용",
+  "price", "prices", "cost", "costs", "supply", "shortage", "export", "import", "tariff", "duty", "duties",
+  "production", "output", "capacity", "ban", "restriction", "outage", "shutdown", "closure",
+];
+
+/** 공통 칸에 넣을 만큼 중요한 기사인지: 긴급·주의 기사이거나, 제목(번역 제목 포함)에 가격·수급·수출입 같은 말이 있음 */
+export function isCommonImportant(a: NewsArticle): boolean {
+  if (a.importance !== "일반") return true;
+  const titles = [a.title, a.titleKo ?? ""].map((t) => t.toLowerCase());
+  return COMMON_IMPORTANT_WORDS.some((w) => titles.some((t) => titleHas(t, w)));
+}
+
+export function pickCommon(domestic: NewsArticle[], overseas: NewsArticle[], productNames: string[]): CommonPick[] {
+  const newest = (list: NewsArticle[]) => [...list].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))[0];
+  const pairs: CommonPick[] = [];
+  for (const product of productNames) {
+    // 중요 기사끼리만 짝짓는다 (2026-12-03 팀 결정)
+    const d = newest(domestic.filter((a) => a.category === product && !isOpinion(a) && isCommonImportant(a)));
+    const o = newest(overseas.filter((a) => a.product === product && !isOpinion(a) && isCommonImportant(a)));
+    if (d && o) pairs.push({ product, domestic: d, overseas: o });
+  }
+  const latest = (p: CommonPick) => (p.domestic.publishedAt > p.overseas.publishedAt ? p.domestic.publishedAt : p.overseas.publishedAt);
+  return pairs.sort((a, b) => latest(b).localeCompare(latest(a))).slice(0, COMMON_PRODUCT_LIMIT);
+}

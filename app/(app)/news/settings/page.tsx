@@ -85,22 +85,19 @@ async function Screen() {
       <Panel>
         <SectionTitle
           title="품목"
-          note={`전체 ${rules.products.length}종 · 사용 ${rules.activeProducts.length}종 · 꺼 둔 품목은 수집하지 않고 뉴스 화면에도 보이지 않음`}
+          note={`전체 ${rules.products.length}종 · 사용 ${rules.activeProducts.length}종`}
         />
-        <p className="mb-3 text-[13.5px] text-muted">
-          회색 꼬리표는 기본값이라 지울 수 없고, 파란 꼬리표는 화면에서 더한 것이라 ×로 뺄 수 있습니다. ‘편집’을 눌러 검색어·제외어를 더하세요.
-        </p>
         <ProductsEditor overrides={overrides.value} />
       </Panel>
 
       <Panel>
-        <SectionTitle title="공통 제외어" note="모든 기사에 적용" />
+        <SectionTitle title="공통 제외어" />
         <ExcludeWordsEditor extras={extras.value} />
       </Panel>
 
       <div id="hidden" className="scroll-mt-20">
         <Panel>
-          <SectionTitle title="숨긴 기사" note={`${hidden.value.length}건 · 뉴스 화면에 보이지 않음`} />
+          <SectionTitle title="숨긴 기사" note={`${hidden.value.length}건`} />
           <HiddenArticlesList hidden={hidden.value} />
         </Panel>
       </div>

@@ -9,21 +9,19 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { loadNewsForScreen } from "./_lib/screen-data";
-import { DOMESTIC_DAYS, KOTRA_DAYS, KOTRA_ENABLED, NAVER_ENABLED } from "./_lib/keywords";
+import { DOMESTIC_DAYS, KOTRA_DAYS } from "./_lib/keywords";
 import { NewsBoard } from "./_components/news-board";
 
 // "지금 수집" 버튼이 세 출처를 차례로 부르고 번역까지 하므로 넉넉히 둔다 (초, Vercel 무료 요금제 최대 300)
 export const maxDuration = 300;
 
 /** 화면 위 출처 표시: 켜 둔 출처만 (네이버·KOTRA 는 이용 약관 확인 전까지 꺼 둠) */
-const SOURCES = [NAVER_ENABLED ? "네이버" : null, "NewsData.io", NAVER_ENABLED ? null : "finlight", "정부 보도자료(산업통상부·재정경제부·관세청)", "해외 정부 발표(미국 관보·USTR·EU)", KOTRA_ENABLED ? "KOTRA" : null]
-  .filter(Boolean)
-  .join(" · ");
 
 export default function NewsPage() {
   return (
     <>
-      <PageHead title="뉴스" note={`출처: ${SOURCES}`} />
+      {/* 출처는 화면 맨 아래 "출처와 이용 조건"에 있어 위쪽에는 두지 않는다 (2026-12-03) */}
+      <PageHead title="뉴스" />
       <Suspense
         fallback={
           <Panel>
