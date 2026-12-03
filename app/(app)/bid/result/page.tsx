@@ -6,19 +6,44 @@ import { SampleNotice } from "../_components/badges";
 import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../_lib/format";
 import { bidPriceInput } from "../_lib/notice-items";
 import { getBidTonPrice } from "../_lib/price";
-import { currentSource, getLastRuns, listResults, toPriceInput } from "../_lib/queries";
+import { countResultsByItem, currentSource, getLastRuns, listItems, listResults, RESULT_LIST_LIMIT, toPriceInput } from "../_lib/queries";
 
-export default function BidResultPage() {
+type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+export default function BidResultPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense>
-      <Screen />
+      <Screen searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Screen() {
+function one(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+}
+
+async function Screen({ searchParams }: { searchParams: SearchParams }) {
   await requireAllowedUser();
-  const [rows, runs] = await Promise.all([listResults(), getLastRuns()]);
+  const params = await searchParams;
+  const items = await listItems();
+  const itemId = items.find((item) => item.id === Number(one(params.item)))?.id ?? 0;
+  const keyword = one(params.q).slice(0, 40);
+  const [{ rows, keywordCut }, runs, counts] = await Promise.all([
+    listResults({ itemId: itemId || undefined, keyword: keyword || undefined }),
+    getLastRuns(),
+    countResultsByItem(items.map((item) => item.id)),
+  ]);
+
+  const href = (item: number) => {
+    const query = new URLSearchParams();
+    if (item) query.set("item", String(item));
+    if (keyword) query.set("q", keyword);
+    const text = query.toString();
+    return text ? `/bid/result?${text}` : "/bid/result";
+  };
+  const tab = (active: boolean) =>
+    `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
+  const filtered = itemId > 0 || keyword !== "";
 
   return (
     <>
@@ -26,11 +51,30 @@ async function Screen() {
       {currentSource() === "sample" && <SampleNotice />}
 
       <Panel>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Link href={href(0)} className={tab(itemId === 0)}>
+            전체 {formatNumber(counts.total)}
+          </Link>
+          {items.map((item) => (
+            <Link key={item.id} href={href(item.id)} className={tab(item.id === itemId)}>
+              {item.name} {formatNumber(counts.byItem.get(item.id) ?? 0)}
+            </Link>
+          ))}
+          <form action="/bid/result" className="ml-auto flex items-center gap-2">
+            {itemId > 0 && <input type="hidden" name="item" value={itemId} />}
+            <input type="search" name="q" defaultValue={keyword} placeholder="공고명 또는 수요기관" aria-label="공고명 또는 수요기관" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
+            <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+              찾기
+            </button>
+          </form>
+        </div>
         <p className="mb-3 text-[12.5px] text-muted">
           수집한 공고 중 개찰이 끝난 것입니다. 낙찰률은 예정가격 대비이고, 톤당 낙찰 단가는 부가세를 뺀 값입니다. 공고명을 누르면 전체 순위를 봅니다.
         </p>
         {rows.length === 0 ? (
-          <p className="py-10 text-center text-muted">아직 개찰 결과가 없습니다. 입찰 공고 화면에서 &lsquo;지금 수집&rsquo;을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다.</p>
+          <p className="py-10 text-center text-muted">
+            {filtered ? "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 입찰 공고 화면에서 ‘지금 수집’을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다."}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] border-collapse text-[13.5px]">
@@ -89,6 +133,11 @@ async function Screen() {
             </table>
           </div>
         )}
+        {rows.length >= RESULT_LIST_LIMIT && (
+          <p className="mt-2 text-[12.5px] text-faint">최근 {RESULT_LIST_LIMIT}건만 보여 줍니다. 더 예전 것은 품목을 고르거나 공고명·수요기관으로 찾아 주세요.</p>
+        )}
+        {keywordCut && <p className="mt-2 text-[12.5px] text-faint">찾는 말에 맞는 공고가 많아 최근 공고부터 일부만 봤습니다. 더 구체적으로 적어 주세요.</p>}
+        {itemId > 0 && <p className="mt-2 text-[12.5px] text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰이 안 보이면 업체 분석 화면에서 &lsquo;지금 집계&rsquo;를 눌러 주세요.</p>}
       </Panel>
     </>
   );
