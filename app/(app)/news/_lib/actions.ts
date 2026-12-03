@@ -61,21 +61,17 @@ export async function collectNewsNow(): Promise<CollectNowResult> {
 
   // 해외(NewsData)는 최근 6시간 안에 받았으면 건너뛴다 (하루 무료 사용량 아끼기)
   const results = await runNewsCollection(`지금 수집 버튼 · ${user.email}`, { skipRecentOverseas: true });
-  const parts = results.map((r) => {
-    const name = LABEL[r.source] ?? r.source;
-    if (r.skipped) return `${name}는 ${OVERSEAS_SKIP_HOURS}시간 안에 받아 두어 건너뜀 (무료 사용량 아끼기)`;
-    if (r.error) return r.saved > 0 ? `${name} 일부만 수집(새 기사 ${r.saved}건)` : `${name} 실패`;
-    if (r.mode === "sample") return `${name} 키 없음`;
-    const translated = r.translated ? `·번역 ${r.translated}` : "";
-    // 0건은 실패가 아니라 "지난 수집 뒤 새로 나온 기사가 없음"이라 그렇게 적는다 (이미 받은 기사는 다시 저장하지 않는다)
-    if (r.saved === 0) return `${name} 새 기사 없음(이미 받은 기사뿐)`;
-    return `${name} 새 기사 ${r.saved}건${translated}`;
-  });
+  // 결과는 한 줄로 짧게 (2026-12-03 팀 의견: 출처별로 길게 늘어놓지 않기). 실패한 출처만 이유를 붙인다.
+  const saved = results.reduce((n, r) => n + r.saved, 0);
+  const translated = results.reduce((n, r) => n + (r.translated ?? 0), 0);
+  const skipped = results.find((r) => r.skipped);
   const failed = results.filter((r) => r.error || r.translateError);
   const detail = failed.map((r) => `${LABEL[r.source] ?? r.source}: ${friendlyError(r.error ?? r.translateError ?? "")}`).join(" / ");
+  const head = saved > 0 ? `수집 완료 · 새 기사 ${saved}건${translated ? ` (제목 번역 ${translated}건)` : ""}` : "수집 완료 · 새로 나온 기사 없음";
+  const skipNote = skipped ? ` · NewsData는 ${OVERSEAS_SKIP_HOURS}시간마다 받아 이번엔 건너뜀` : "";
 
   return {
     ok: failed.length === 0,
-    message: `수집 완료 — ${parts.join(", ")}${detail ? ` (${detail})` : ""}`,
+    message: `${head}${skipNote}${detail ? ` · 일부 실패 — ${detail}` : ""}`,
   };
 }

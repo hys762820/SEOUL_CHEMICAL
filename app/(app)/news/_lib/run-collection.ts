@@ -304,7 +304,14 @@ export async function runNewsCollection(
   const skipOverseas = options.skipRecentOverseas && newsdata.mode === "real" && (await overseasCollectedRecently());
   const run = skipOverseas ? enabled.filter((s) => s.source !== "news-newsdata") : enabled;
   const results = await Promise.all(run.map((step) => runStepWithDeadline(step, fetchedAt)));
-  return skipOverseas
-    ? [...results, { source: "news-newsdata", mode: newsdata.mode, fetched: 0, saved: 0, skipped: true }]
-    : results;
+  if (!skipOverseas) return results;
+  // NewsData 를 건너뛰어도 밀린 해외 기사 제목 번역은 한다 (번역은 NewsData 사용량을 쓰지 않는다.
+  // 예: Claude 충전 금액이 떨어졌다가 충전한 뒤 "지금 수집"을 누르면 바로 번역되게)
+  const skipped: SourceRunResult = { source: "news-newsdata", mode: newsdata.mode, fetched: 0, saved: 0, skipped: true };
+  try {
+    skipped.translated = await translateOverseasTitles("newsdata");
+  } catch (e) {
+    skipped.translateError = message(e);
+  }
+  return [...results, skipped];
 }
