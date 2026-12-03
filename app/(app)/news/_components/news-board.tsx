@@ -17,7 +17,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, useTransition } from "react";
-import { isRelated } from "../_lib/briefing";
+import { BRIEF_DAYS, isRelated } from "../_lib/briefing";
 import { BreakingBadge, isBreaking } from "./breaking-badge";
 import { NewsChat } from "./news-chat";
 import { NEWS_CHAT_ENABLED } from "../_lib/chat";
@@ -253,7 +253,7 @@ export function NewsBoard({
     <NowContext value={now}>
     <ScrapContext value={scrapLinks}>
     <CollectionStatusBar status={status} now={now} />
-    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} since={now - DEFAULT_DAYS * DAY_MS} />
+    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} since={now - BRIEF_DAYS * DAY_MS} />
     <section className="rounded-xl border border-line bg-white px-3 py-4 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
       <div className="mb-4 flex flex-wrap items-center gap-3">

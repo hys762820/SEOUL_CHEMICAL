@@ -225,3 +225,16 @@ describe("같은 소식을 언론사마다 다른 제목으로 쓴 경우 (2026-
     expect(dedupeSimilar(titles)).toHaveLength(4);
   });
 });
+
+describe("주요 소식이 많아질 때 (2026-12-03 팀 의견)", () => {
+  it("limit 을 주면 4건을 넘어 그만큼까지 고른다 (화면은 4건 + 더 보기)", () => {
+    const many = [
+      "중국, 요소 수출 통제 연장", "인도 가성소다 반덤핑 관세 부과", "염화칼슘 공급 중단 우려", "베트남 인산 수출 금지",
+      "미국 소다회 관세 인상", "황산 공장 가동 중단", "글리세린 수입 규제 강화", "제설제 품귀 현상",
+      "암모니아 가격 급등에 비료 대란", "칼리 비료 수출 제한",
+    ].map((t) => article(t, "긴급"));
+    expect(pickBrief(many, words).items.length).toBeLessThanOrEqual(4);
+    expect(pickBrief(many, words, { limit: 10 }).items.length).toBeGreaterThan(4);
+    expect(pickBrief(many, words, { limit: 10 }).items.length).toBeLessThanOrEqual(10);
+  });
+});

@@ -15,6 +15,14 @@ import { dedupeSimilar } from "./text";
 
 /** 칸마다 보여 줄 꼭 볼 기사 수 */
 export const BRIEF_LIMIT = 4;
+/**
+ * 주요 소식은 최근 7일 기사에서만 고른다 (2026-12-03 팀 의견: 주요 소식이 많아지면?).
+ * 30일에서 고르면 3주 전 긴급 기사가 어제 나온 중요 기사보다 앞에 와서, 기사가 쌓일수록 상자가 옛 기사로 굳는다.
+ * 아래 탭들은 그대로 최근 30일.
+ */
+export const BRIEF_DAYS = 7;
+/** 칸마다 4건을 넘는 기사는 "더 보기"로 펼쳐 이만큼까지 보인다 (중요 기사가 몰려도 말없이 빠지지 않게) */
+export const BRIEF_MORE_LIMIT = 10;
 
 /** 제목(해외는 번역 제목도)에 회사 품목이나 화학·원료 관련 말이 있는지 */
 export function isRelated(a: NewsArticle, productWords: string[]): boolean {
@@ -39,7 +47,7 @@ export function isOpinion(a: NewsArticle): boolean {
 export function pickImportant(
   articles: NewsArticle[],
   productWords: string[],
-  options: { keepOrder?: boolean } = {},
+  options: { keepOrder?: boolean; limit?: number } = {},
 ): NewsArticle[] {
   const rank = { 긴급: 0, 주의: 1, 일반: 2 } as const;
   const seen = new Set<string>();
@@ -49,7 +57,7 @@ export function pickImportant(
   const ordered = options.keepOrder
     ? picked
     : picked.sort((a, b) => rank[a.importance] - rank[b.importance] || b.publishedAt.localeCompare(a.publishedAt));
-  return dedupeSimilar(ordered).slice(0, BRIEF_LIMIT);
+  return dedupeSimilar(ordered).slice(0, options.limit ?? BRIEF_LIMIT);
 }
 
 
@@ -64,17 +72,18 @@ export const BRIEF_FALLBACK_LIMIT = 3;
 export function pickBrief(
   articles: NewsArticle[],
   productWords: string[],
-  options: { keepOrder?: boolean } = {},
+  options: { keepOrder?: boolean; limit?: number } = {},
 ): { items: NewsArticle[]; fallback: boolean } {
-  const important = pickImportant(articles, productWords, options);
+  const limit = options.limit ?? BRIEF_LIMIT;
+  const important = pickImportant(articles, productWords, { ...options, limit });
   const seen = new Set<string>(important.map((a) => a.url));
   const related = articles.filter(
     (a) => (seen.has(a.url) ? false : (seen.add(a.url), true)) && isRelated(a, productWords) && !isOpinion(a),
   );
   const ordered = options.keepOrder ? related : related.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
-  if (important.length === 0) return { items: dedupeSimilar(ordered).slice(0, BRIEF_FALLBACK_LIMIT), fallback: true };
+  if (important.length === 0) return { items: dedupeSimilar(ordered).slice(0, Math.max(BRIEF_FALLBACK_LIMIT, options.limit ?? 0)), fallback: true };
   // 꼭 볼 기사가 4건보다 적으면 남은 자리를 관련 최신 기사로 채운다 (칸이 휑해 보이지 않게. 꼭 볼 기사가 먼저 온다)
-  const filled = dedupeSimilar([...important, ...ordered]).slice(0, BRIEF_LIMIT);
+  const filled = dedupeSimilar([...important, ...ordered]).slice(0, limit);
   return { items: filled, fallback: false };
 }
 

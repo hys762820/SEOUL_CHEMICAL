@@ -16,7 +16,8 @@
 //     출처마다 칸을 나눠 네이버 기사를 다른 출처와 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
-import { pickBrief, pickCommon } from "../_lib/briefing";
+import { useState } from "react";
+import { BRIEF_DAYS, BRIEF_LIMIT, BRIEF_MORE_LIMIT, pickBrief, pickCommon } from "../_lib/briefing";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge } from "./breaking-badge";
 import { NAVER_ENABLED } from "../_lib/keywords";
@@ -95,7 +96,7 @@ export function Briefing({
   overseas: Outcome<ArticleListResult>;
   productWords: string[];
   productNames: string[];
-  /** 이 시각 이후 기사만 고른다 (최근 30일. 화면에는 90일치까지 와 있다) */
+  /** 이 시각 이후 기사만 고른다 (최근 BRIEF_DAYS(7)일. 화면에는 90일치까지 와 있다) */
   since: number;
 }) {
 
@@ -107,8 +108,9 @@ export function Briefing({
   const common = pickCommon(domesticAll, overseasAll, productNames);
   const picks = {
     // 네이버 기사는 약관상 네이버가 준 순서를 지킨다. NewsData 국내 기사는 다른 칸처럼 긴급 먼저·최신순
-    domestic: pickBrief(domesticAll, productWords, { keepOrder: NAVER_ENABLED }),
-    overseas: pickBrief(overseasAll, productWords),
+    // 칸마다 4건까지 보이고, 더 있으면 "더 보기"로 10건까지 (BriefColumn)
+    domestic: pickBrief(domesticAll, productWords, { keepOrder: NAVER_ENABLED, limit: BRIEF_MORE_LIMIT }),
+    overseas: pickBrief(overseasAll, productWords, { limit: BRIEF_MORE_LIMIT }),
   };
   // 제목 옆 표시: 긴급 기사 수 (최신 관련 기사로 채운 칸은 세지 않는다)
   const flagged = Object.values(picks).flatMap((p) => (p.fallback ? [] : p.items));
@@ -150,6 +152,7 @@ export function Briefing({
           </span>
         ) : null}
         주요 소식
+        <span className="text-[13px] font-semibold text-muted">최근 {BRIEF_DAYS}일</span>
       </h2>
 
       {/* 공통 칸은 짝이 있을 때만 보인다 (2026-12-03: 빈 칸으로 두지 않기). 없으면 국내·해외 2칸 */}
@@ -174,10 +177,10 @@ export function Briefing({
           ))}
         </BriefColumn>
         )}
-        <BriefColumn title={NAVER_ENABLED ? "국내 뉴스 (네이버)" : "국내 뉴스"} empty="최근 회사 품목·화학 관련 국내 기사가 없습니다.">
+        <BriefColumn title={NAVER_ENABLED ? "국내 뉴스 (네이버)" : "국내 뉴스"} empty={`최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 국내 기사가 없습니다.`}>
           {picks.domestic.items.map(domesticItem)}
         </BriefColumn>
-        <BriefColumn title="해외 뉴스" empty="최근 회사 품목·화학 관련 해외 기사가 없습니다.">
+        <BriefColumn title="해외 뉴스" empty={`최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 해외 기사가 없습니다.`}>
           {picks.overseas.items.map(overseasItem)}
         </BriefColumn>
       </div>
@@ -185,15 +188,31 @@ export function Briefing({
   );
 }
 
-/** 주요 소식 한 칸. 기사 사이에 옅은 구분선을 둔다 (2026-12-03 팀 의견) */
+/**
+ * 주요 소식 한 칸. 기사 사이에 옅은 구분선을 둔다 (2026-12-03 팀 의견)
+ * 4건까지 보이고, 더 있으면 "+N건 더 보기"로 그 자리에서 펼친다 (상자 크기는 평소 그대로, 중요한 기사가 몰려도 빠지지 않게)
+ */
 function BriefColumn({ title, empty, children }: { title: string; empty: string; children: React.ReactNode[] }) {
+  const [open, setOpen] = useState(false);
+  const hidden = children.length - BRIEF_LIMIT;
+  const shown = open ? children : children.slice(0, BRIEF_LIMIT);
   return (
     <div className="flex min-w-0 flex-col rounded-lg border border-[#f0d0d0] bg-white px-3 py-2.5 shadow-sm">
       <p className="mb-2 border-b border-line-soft pb-1.5 text-[15.5px] font-extrabold text-ink">{title}</p>
       {children.length === 0 ? (
         <p className="py-3 text-[13.5px] text-muted">{empty}</p>
       ) : (
-        <ul className="divide-y divide-line-soft">{children}</ul>
+        <ul className="divide-y divide-line-soft">{shown}</ul>
+      )}
+      {hidden > 0 && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="mt-2 cursor-pointer self-start rounded border border-line bg-white px-2 py-0.5 text-[13px] font-semibold text-muted hover:border-brand-sky hover:text-brand-sky"
+        >
+          {open ? "접기" : `+${hidden}건 더 보기`}
+        </button>
       )}
     </div>
   );
