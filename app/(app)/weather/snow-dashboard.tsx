@@ -1,5 +1,6 @@
 "use client";
 
+import { KINDS, type RecipientKind } from "@/lib/weather/types";
 import { useRef, useState } from "react";
 import { warnName } from "@/lib/weather/engine";
 import { fmt } from "@/lib/weather/forecast";
@@ -17,8 +18,8 @@ export function SnowDashboard() {
 
   const evRegs = regions.filter((r) => r.info.ev);
   const warnRegs = regions.filter((r) => r.warn?.status === "on");
-  const bundles = regions.flatMap((r) => (["apt", "gov"] as const).filter((kd) => W.active(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
-  const sum = (kd: "apt" | "gov") => bundles.filter((b) => b.kd === kd).reduce((a, b) => a + b.t.list.length, 0);
+  const bundles = regions.flatMap((r) => KINDS.filter((kd) => W.active(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
+  const sum = (kd: RecipientKind) => bundles.filter((b) => b.kd === kd).reduce((a, b) => a + b.t.list.length, 0);
   const optout = bundles.reduce((a, b) => a + b.t.optout, 0);
   const pending = W.pendingToday();
   const w72 = W.win === 6;
@@ -43,8 +44,8 @@ export function SnowDashboard() {
         대설 특보 <b>{warnRegs.length}</b>
         {warnTxt && <small> ({warnTxt})</small>}
       </span>
-      <span className="kchip" title={`아파트 ${fmt(sum("apt"))} · 관공서 ${fmt(sum("gov"))}${optout ? ` · 수신거부 제외 ${fmt(optout)}` : ""}`}>
-        알림 대상 <b>{fmt(sum("apt") + sum("gov"))}</b>곳
+      <span className="kchip" title={`아파트 ${fmt(sum("apt"))} · 관공서 ${fmt(sum("gov"))} · 기타 ${fmt(sum("etc"))}${optout ? ` · 수신거부 제외 ${fmt(optout)}` : ""}`}>
+        알림 대상 <b>{fmt(sum("apt") + sum("gov") + sum("etc"))}</b>곳
       </span>
       <button className="kchip warn" title="오늘 승인 대기 묶음을 묶음 발송에 담기 · 담당자 승인 후 발송" onClick={gotoToday}>
         오늘 승인 대기 <b>{pending.length}</b>건 ▸

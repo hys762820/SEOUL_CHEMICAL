@@ -772,4 +772,16 @@ table.hist{width:100%;border-collapse:collapse;font-size:13px}
 .km-map .detail.km-ov .drill{margin-top:auto;flex:none}
 .km-map .detail.km-ov>.btn:not(.drill){flex:none;height:30px;font-size:12px}
 @container (max-width:640px){.km-map .detail.km-ov{height:auto}}
+/* 지도 색 띠(눈 강수확률 30%→90%+): 네모를 붙여 한 줄 띠로 */
+.km-legend .km-ramp{gap:0}
+.km-legend .km-ramp i{width:11px;height:9px;border:0;border-radius:0;margin:0}
+.km-legend .km-ramp i:first-of-type{border-radius:2px 0 0 2px;margin-left:4px}
+.km-legend .km-ramp i:last-of-type{border-radius:0 2px 2px 0;margin-right:4px}
+/* 발송 화면 메일 미리보기: 본문을 상자에 맞춰 줄여(previews.tsx MailPreview fit) 스크롤 없이 한눈에 */
+#preview .mailwin.fit .mw-body{overflow:hidden}
+/* 지도 날짜: 누르면 달력(날짜 고르기)이 열리는 버튼. 모양은 예전 날짜 글자와 같게, 마우스를 올리면 밑줄 */
+.km-time{position:relative}
+.km-time .km-date{font-size:17px;font-weight:700;letter-spacing:-.3px;min-width:128px;text-align:center;background:none;border:0;padding:2px 6px;border-radius:8px;cursor:pointer;color:var(--ink)}
+.km-time .km-date:hover{background:var(--line2);text-decoration:underline;text-underline-offset:4px}
+.km-time .km-date-in{position:absolute;left:50%;top:100%;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
 }

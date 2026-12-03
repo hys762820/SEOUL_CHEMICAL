@@ -9,7 +9,6 @@ import { useWeather } from "../store";
 const PER = 8;
 const HTABS = [
   ["all", "전체"],
-  ["scheduled", "예약 대기"],
   ["sent", "발송 완료"],
   ["canceled", "취소·실패"],
 ] as const;
@@ -19,7 +18,7 @@ const ST_NAME: Record<JobRow["status"], string> = { scheduled: "예약", sent: "
 /** '예보 확인 → 발송 준비 완료' 걸린 분 (알림이 처음 뜬 시각 → 승인 시각). 측정용 */
 const leadMin = (j: JobRow) => (j.alertFirstSeenAt ? Math.max(0, Math.round((new Date(j.approvedAt).getTime() - new Date(j.alertFirstSeenAt).getTime()) / 60e3)) : null);
 
-/** 발송 이력 · 예약 관리 */
+/** 발송 이력 */
 export function HistoryView() {
   const W = useWeather();
   const [tab, setTab] = useState<Tab>("all");
@@ -37,8 +36,7 @@ export function HistoryView() {
   const filtered = H.filter(
     (h) => inTab(h, tab) && (!reg || h.regionKey === reg) && (!stage || h.stage === Number(stage)) && (!ch || h.channels.includes(ch as Channel)) && (!kind || h.kind === kind),
   ).sort((a, b) => jobTime(b).localeCompare(jobTime(a)));
-  const sent = H.filter((h) => h.status === "sent"),
-    sched = H.filter((h) => h.status === "scheduled");
+  const sent = H.filter((h) => h.status === "sent");
   const cnt = (k: Tab) => batches(H.filter((h) => inTab(h, k)), W.order, retried).length;
 
   const B = batches(filtered, W.order, retried),
@@ -159,14 +157,14 @@ export function HistoryView() {
     <section>
       <div className="pagehead">
         <div>
-          <h1>발송 이력 · 예약 관리</h1>
+          <h1>발송 이력</h1>
           <p>최근 120일 승인·발송 기록입니다.</p>
         </div>
       </div>
       <div className="card">
         <div className="card-h">
           <div>
-            <h2 className="sec-title">발송 이력 · 예약 관리</h2>
+            <h2 className="sec-title">발송 이력</h2>
             <div className="sub">묶음(유형 · 시·도)별 승인 건 · 회차로 묶어 보기</div>
           </div>
           <button className="btn btn-ghost" id="hCsv" onClick={exportCsv}>
@@ -178,13 +176,6 @@ export function HistoryView() {
         </div>
         <div className="card-b">
           <div className="hstats" id="hStats">
-            <div className="hs amber">
-              <small>예약 대기</small>
-              <b>
-                {sched.length}
-                <em>건</em>
-              </b>
-            </div>
             <div className="hs">
               <small>발송 완료</small>
               <b>
@@ -209,7 +200,7 @@ export function HistoryView() {
               ))}
             </div>
             <div className="hfilters">
-              {sel(kind, setKind, [["", "전체 유형"], ["apt", "아파트"], ["gov", "관공서"]])}
+              {sel(kind, setKind, [["", "전체 유형"], ["apt", "아파트"], ["gov", "관공서"], ["etc", "기타"]])}
               {sel(reg, setReg, [["", "전체 지역"], ...W.regions.map((r): [string, string] => [r.k, r.n])])}
               {sel(stage, setStage, [["", "전체 단계"], ...Object.entries(STAGE_NAMES)])}
               {sel(ch, setCh, [["", "전체 채널"], ...Object.entries(CH)])}

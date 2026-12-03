@@ -7,8 +7,10 @@ import type { Settings } from "./settings";
 export type { Recipient, RecipientKind, RecipientType, RegionStatus };
 export const CH = { fax: "팩스", sms: "문자", talk: "알림톡", mail: "메일" } as const;
 export type Channel = keyof typeof CH;
-export const KIND_NAME: Record<RecipientKind, string> = { apt: "아파트", gov: "관공서" };
-/** 수신처 분류 이름 (기타는 발송 묶음이 없다) */
+export const KIND_NAME: Record<RecipientKind, string> = { apt: "아파트", gov: "관공서", etc: "기타" };
+/** 발송 묶음 유형 순서 (아파트 → 관공서 → 기타) */
+export const KINDS: readonly RecipientKind[] = ["apt", "gov", "etc"];
+/** 수신처 분류 이름 */
 export const TYPE_LABEL: Record<RecipientType, string> = { apt: "아파트", gov: "관공서·공공기관", etc: "기타" };
 export type StageId = 1 | 2 | 3 | 4;
 

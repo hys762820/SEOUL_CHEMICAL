@@ -203,18 +203,8 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
             그대로 따르므로 여기서 바꾸지 않습니다.
           </small>
         </label>
-        <div className="sf-div">
-          단계별 기본 발송 시각 <small>승인 창의 추천 시각</small>
-        </div>
-        <div className="sf2">
-          <label className="sf">
-            <span>
-              ① 예비 안내 <small>강설 2일 전</small>
-            </span>
-            {field("rules.t1", { type: "time", step: 600 })}
-          </label>
-        </div>
-        <div className="hint h-info">저장하면 모든 직원 화면의 지도·KPI·알림 일정이 새 기준으로 다시 계산됩니다. 이미 승인된 예약의 시각은 바뀌지 않습니다.</div>
+        {/* '단계별 기본 발송 시각' 칸은 예약 발송을 없애면서 뺐다 (승인하면 바로 보냄) */}
+        <div className="hint h-info">저장하면 모든 직원 화면의 지도·KPI·알림 일정이 새 기준으로 다시 계산됩니다.</div>
       </>
     );
   else

@@ -9,7 +9,7 @@ import { stages as stagesOf, type Stage } from "@/lib/weather/history";
 import { message, type Message } from "@/lib/weather/message";
 import { bundleKey, bundleTargets, defaultChannels, inBundle, sigOn, type BundleKey, type Target } from "@/lib/weather/recipients";
 import type { Settings } from "@/lib/weather/settings";
-import { KIND_NAME, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
+import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
 import type { NewRecipient, RecipientPatch } from "@/lib/weather/server/recipients";
 import { ackAction, approveAction, cancelAction, editAction, optoutAction, recipientAddAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
 
@@ -139,7 +139,7 @@ function useWeatherState(data: WeatherData) {
   const pendingToday = (): PendingItem[] => {
     const out: PendingItem[] = [];
     for (const r of regions)
-      for (const kd of ["apt", "gov"] as RecipientKind[]) {
+      for (const kd of KINDS) {
         if (!active(r.k, kd)) continue;
         const nx = stagesFor(r.k, kd).find((s) => s.st === "next" && (s.day === null || s.day <= 0));
         if (nx) out.push({ k: r.k, kind: kd, stage: nx.id });
@@ -246,7 +246,7 @@ function useWeatherState(data: WeatherData) {
       mode: "approve",
       ...it,
       job: null,
-      send: def ? "sched" : "now",
+      send: "now", // 예약 발송은 없앴다: 승인 = 즉시 발송
       ch: new Set(defaultChannels(it.kind, t.list)),
       date: isoDate(d),
       time: hm(d),
@@ -313,6 +313,11 @@ function useWeatherState(data: WeatherData) {
   const cancelModal = () => {
     if (modal?.mode === "approve" && queue.length) toast(`${byKey[modal.k].n} · ${KIND_NAME[modal.kind]} 묶음은 건너뜁니다`);
     nextInQueue();
+  };
+  /** 승인 창 오른쪽 위 X: 뒤에 남은 묶음까지 모두 멈추고 창을 닫는다 */
+  const closeModal = () => {
+    setQueue([]);
+    setModal(null);
   };
 
   /* ───────── 이력 관리 ───────── */
@@ -419,6 +424,7 @@ function useWeatherState(data: WeatherData) {
     modalWhen,
     confirmModal,
     cancelModal,
+    closeModal,
     cancelJobs,
     resendJobs,
     ack,
