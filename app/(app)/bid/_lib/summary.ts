@@ -20,6 +20,24 @@ const MAX_REDIRECTS = 3;
 /** 이보다 긴 글은 보내지 않고 알린다(잘라서 보내면 조건이 빠질 수 있다). */
 const MAX_CHARS = 200_000;
 const MIN_HANGUL = 200;
+/** 입찰 공고서에 나오는 낱말. 띄어쓰기를 지운 글에서 찾는다. */
+const NOTICE_WORDS = ["입찰참가자격", "참가자격", "낙찰자", "입찰보증금", "개찰", "투찰", "입찰에부치는", "견적", "예정가격"];
+const NOTICE_MIN_WORDS = 4;
+const NOTICE_HEAD_CHARS = 400;
+
+/** 첨부된 PDF에 입찰 공고서가 없다는 오류. AI를 부르지 않고 낸다. */
+export class NoNoticeDocumentError extends Error {}
+
+/**
+ * 뽑은 글이 입찰 공고서인지. 시방서, 규격서, 계약 일반조건, 안내문을 공고서로 읽지 않으려고 본다.
+ * 앞머리(띄어쓰기를 뺀 400자)에 '공고'가 있고, 공고서에 나오는 낱말이 4개 이상이어야 한다.
+ * 낱말 수만 보면 '계약 일반조건'이나 '입찰 및 계약집행기준' 같은 예규가 걸리고, 파일 이름만 보면 공고명을 이름으로 쓴 공고서를 놓친다.
+ */
+export function looksLikeNoticeDocument(text: string): boolean {
+  const flat = text.replace(/\s+/g, "");
+  if (!flat.slice(0, NOTICE_HEAD_CHARS).includes("공고")) return false;
+  return NOTICE_WORDS.filter((word) => flat.includes(word)).length >= NOTICE_MIN_WORDS;
+}
 
 export type SummaryRow = {
   notice_id: number;
@@ -99,8 +117,7 @@ export async function summarizeNotice(notice: NoticeRow, model: string, userEmai
     const files = pdfFilesOf(notice).slice(0, MAX_FILES);
     if (files.length === 0) throw new Error("이 공고에는 PDF 공고서가 없습니다. 첨부파일을 직접 확인해 주세요.");
 
-    const parts: string[] = [];
-    const used: string[] = [];
+    const docs: Array<{ name: string; text: string; isNotice: boolean }> = [];
     const scanned: Array<{ name: string; buffer: Uint8Array; pages: number }> = [];
     for (const file of files) {
       const buffer = await download(file.url);
@@ -108,16 +125,33 @@ export async function summarizeNotice(notice: NoticeRow, model: string, userEmai
       const pdf = await getDocumentProxy(buffer.slice());
       const extracted = (await extractText(pdf, { mergePages: true })).text;
       if (hangul(extracted) >= MIN_HANGUL) {
-        parts.push(`=== 파일: ${file.name} ===\n${extracted}`);
-        used.push(file.name);
+        docs.push({ name: file.name, text: `=== 파일: ${file.name} ===\n${extracted}`, isNotice: looksLikeNoticeDocument(extracted) });
       } else {
         scanned.push({ name: file.name, buffer, pages: pdf.numPages });
       }
     }
 
-    if (parts.length === 0 && scanned.length === 0) throw new Error("PDF에서 읽을 내용을 찾지 못했습니다.");
+    if (docs.length === 0 && scanned.length === 0) throw new Error("PDF에서 읽을 내용을 찾지 못했습니다.");
+    // 글자가 뽑힌 PDF 가운데 공고서가 없고 스캔본도 없으면 AI를 부르지 않는다. 스캔본은 내용을 알 수 없어 그대로 보낸다.
+    if (!docs.some((doc) => doc.isNotice) && scanned.length === 0) {
+      throw new NoNoticeDocumentError(
+        `첨부된 PDF(${docs.map((doc) => doc.name).join(", ")}) 가운데 입찰 공고서가 없어 요약하지 않았습니다. 공고문이 hwp로만 올라온 공고일 수 있습니다. 첨부파일을 직접 확인해 주세요.`,
+      );
+    }
+    // 공고서를 먼저 싣고, 나머지(시방서 등)는 길이 한도 안에서만 싣는다. 수백 쪽짜리 예규가 함께 붙은 공고가 있다.
+    const used: string[] = [];
+    const parts: string[] = [];
+    let length = 0;
+    for (const doc of [...docs.filter((d) => d.isNotice), ...docs.filter((d) => !d.isNotice)]) {
+      if (length + doc.text.length > MAX_CHARS) {
+        if (doc.isNotice) throw new Error("공고서가 너무 길어 요약하지 못했습니다. 첨부파일을 직접 확인해 주세요.");
+        continue;
+      }
+      parts.push(doc.text);
+      used.push(doc.name);
+      length += doc.text.length;
+    }
     text = parts.join("\n\n");
-    if (text.length > MAX_CHARS) throw new Error("공고서가 너무 길어 요약하지 못했습니다. 첨부파일을 직접 확인해 주세요.");
     const scannedBytes = scanned.reduce((sum, file) => sum + file.buffer.length, 0);
     const scannedPages = scanned.reduce((sum, file) => sum + file.pages, 0);
     if (scannedBytes > MAX_SCANNED_BYTES || scannedPages > MAX_SCANNED_PAGES) {

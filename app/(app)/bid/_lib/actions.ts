@@ -4,10 +4,11 @@ import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getG2bClient, getG2bMode } from "../_adapters/g2b";
-import { assertG2bRoom, recordUsage } from "./usage";
+import { assertG2bRoom, G2B_DAILY_LIMIT, recordUsage } from "./usage";
 import { fetchNoticeContracts, runBackfillChunk, saveContracts, type BackfillResult } from "./backfill";
 import { contractBase } from "./trend";
 import { collectBids, saveOpening } from "./collect";
+import { refreshAnalysis } from "./analysis";
 import { isReviewStatus } from "./format";
 
 export type ActionState = { ok: boolean; message: string } | null;
@@ -53,7 +54,7 @@ export async function setReviewAction(_previous: ActionState, formData: FormData
 /** 과거 자료를 한 묶음 받는다. 화면이 되풀이해 부른다. */
 export async function backfillChunkAction(dailyCap: number, withContracts: boolean): Promise<BackfillResult> {
   await requireAllowedUser();
-  const cap = Math.min(900, Math.max(0, Math.floor(Number(dailyCap) || 0)));
+  const cap = Math.min(G2B_DAILY_LIMIT, Math.max(0, Math.floor(Number(dailyCap) || 0)));
   if (cap < 10) return { ok: false, stop: true, message: "오늘 상한은 10회 이상이어야 합니다.", state: null };
   return runBackfillChunk({ dailyCap: cap, withContracts: withContracts === true });
 }
@@ -75,6 +76,8 @@ export async function fetchRanksAction(_previous: ActionState, formData: FormDat
     const openings = await client.getOpenings(result.notice_no, result.notice_ord);
     if (openings.length === 0) return { ok: false, message: "나라장터에 이 공고의 순위 자료가 없습니다." };
     for (const opening of openings) await saveOpening(db, "g2b", opening);
+    // 업체 분석에 바로 반영한다. 실패해도 순위는 받은 것이므로 넘어간다(업체 분석 화면에서 다시 할 수 있다).
+    await refreshAnalysis(db, "g2b", 20_000).catch(() => undefined);
   } catch (caught) {
     return { ok: false, message: caught instanceof Error ? caught.message : "순위를 받지 못했습니다." };
   } finally {
@@ -91,6 +94,7 @@ const MAX_SUPPLIER_LOOKUPS = 3;
  * 개찰 결과 1건의 계약(실제 공급 업체)을 찾는다.
  * 1. 공고번호로 계약을 찾는다(API 1회). 계약 금액과 계약일이 온다.
  * 2. 계약 업체 이름은 거기에 없어, 찾은 계약의 계약일 하루를 계약명으로 다시 찾아 받는다(계약마다 1회, 최대 3회).
+ *    다시 찾은 줄은 계약번호로 맞춘다. 2024년 이전 계약은 그 응답의 공고번호가 형식이 달라(13자리) 공고번호로는 맞지 않는다.
  */
 export async function findContractAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
   await requireAllowedUser();
@@ -122,7 +126,11 @@ export async function findContractAction(_previous: ActionState, formData: FormD
       if (!contract.contractDate) continue;
       const from = new Date(`${contract.contractDate}T00:00:00+09:00`);
       const to = new Date(from.getTime() + 24 * 60 * 60 * 1000 - 60 * 1000);
-      const detailed = (await client.listContracts({ from, to, keyword: contract.name })).filter((row) => row.noticeNo === result.notice_no);
+      const base = contractBase(contract.contractNo);
+      const detailed = (await client.listContracts({ from, to, keyword: contract.name }))
+        .filter((row) => contractBase(row.contractNo) === base)
+        // 공고와 이어지게 우리 공고번호로 적는다.
+        .map((row) => ({ ...row, noticeNo: result.notice_no }));
       await saveContracts(db, "g2b", detailed, (notice?.matched_item_id as number | null) ?? null);
       named += detailed.filter((row) => row.suppliers.length > 0).length;
     }
