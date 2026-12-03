@@ -203,3 +203,25 @@ describe("주요 소식: 공통 칸은 중요 기사끼리만", () => {
     expect(pickCommon([d("제설제 가격 급등…지자체 비축 비상", "2026-12-01T00:00:00Z")], overseas, ["제설용 소금"]).length).toBe(1);
   });
 });
+
+describe("같은 소식을 언론사마다 다른 제목으로 쓴 경우 (2026-12-03 실제 제목)", () => {
+  it("같은 금액·물량 + 같은 업계 말이면 하나만 남긴다", () => {
+    const titles = [
+      "Afreximbank inks $1.45bn large-scale Urea production deal with AMUFERT",
+      "Oil-rich African nation secures $1.45 billion loan for its largest non-oil industrial investment in history, a $2.6 billion fertiliser plant",
+      "Large-Scale Angolan Fertilizer Plant Gets $1.45 Billion Loan",
+      "Pupuk Indonesia and TOYO advance plans for 1.15 million-tonne urea plant in West Papua",
+      "Pupuk Indonesia and TOYO Advance 1.15 Million Tonnes of Annual Urea Capacity in Fakfak, West Papua",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles).map((t) => t.title)).toEqual([titles[0].title, titles[3].title]);
+  });
+  it("흔한 수(2 million)나 업계 말이 다르면 합치지 않는다", () => {
+    const titles = [
+      "Nutrien plans fertilizer sales boost of 2 million metric tons",
+      "Farmers buy 2 million bags of fertilizer",
+      "Port handles 1.45 billion in salt cargo",
+      "Urea plant gets $1.45 billion loan",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles)).toHaveLength(4);
+  });
+});

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { sampleGovPress } from "../_adapters/gov-press";
 import { govDateToIso, parseGovRss } from "../_adapters/gov-press/types";
-import { fetchGovPress, isGovTradeTitle } from "../_lib/collect";
+import { fetchGovPress, isDroppedForeignGov, isGovTradeTitle } from "../_lib/collect";
 import { GOV_CATEGORY } from "../_lib/keywords";
 
 describe("부처 RSS 읽기", () => {
@@ -123,5 +123,17 @@ describe("해외 정부 발표 (미국 관보·USTR·EU, 샘플)", () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0].publishedAt).toBe("2026-11-30T17:00:00.000Z");
+  });
+});
+
+describe("해외 정부 발표에서 기관별로 빼는 제목 (2026-12-03 USTR 실제 제목)", () => {
+  it("USTR 의 브라질 301조·환영 글·회의 결과는 빼고, 과잉생산 301조는 남긴다", () => {
+    const usTR = "미국 무역대표부(USTR)";
+    expect(isDroppedForeignGov("USTR Invites Public Comment on Proposed Modifications of the Section 301 Action Regarding Brazil’s Unreasonable Acts", usTR)).toBe(true);
+    expect(isDroppedForeignGov("American Farmers, Manufacturers, and Producers Praise the Trump Administration’s Proposed Tariff Action", usTR)).toBe(true);
+    expect(isDroppedForeignGov("Readout of First Meeting of the Agricultural Working Group Under the Framework of the U.S.-China Board of Trade", usTR)).toBe(true);
+    expect(isDroppedForeignGov("USTR Makes Determinations and Proposes Actions in 14 Section 301 Investigations Relating to Structural Excess Capacity", usTR)).toBe(false);
+    // EU 는 환영 글이라도 탄소국경세 같은 발표는 남긴다
+    expect(isDroppedForeignGov("Commission welcomes political agreement on the strengthening of the Carbon Border Adjustment Mechanism", "EU 집행위원회")).toBe(false);
   });
 });

@@ -4,7 +4,7 @@
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
 //   - 주요 소식: "국내·해외 공통 품목"(같은 품목의 국내·해외 중요 기사 짝), 국내, 해외 3칸. 칸마다 긴급 먼저, 남는 자리는 관련 최신 기사.
-//     지난 방문 뒤 새로 들어온 기사에는 NEW 표시. 안내 문구는 두지 않는다 (2026-12-03 팀 의견).
+//     NEW 표시는 두지 않는다 (2026-12-03 팀 의견: 긴급 표시와 헷갈리고, 날짜가 이미 보인다). 안내 문구도 두지 않는다.
 //     제목 옆 빨간 표시는 긴급 기사 수다. 긴급 기사가 없으면 표시하지 않는다. "주의" 문구는 화면에 보이지 않는다 (고르는 기준에는 그대로 씀).
 //     긴급·주의 기사가 없는 칸은 비워 두지 않고 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다.
 //     꼭 볼 기사 고르는 법:
@@ -14,25 +14,13 @@
 //       4) 긴급 먼저, 같은 중요도는 최신순, 비슷한 기사는 하나만, 칸마다 4건까지
 //     기사 옆에 어떤 말 때문에 골랐는지(예: 반덤핑) 작게 보여 준다.
 //     출처마다 칸을 나눠 네이버 기사를 다른 출처와 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
-// "지난 방문" 시각은 이 브라우저에만 저장한다(localStorage). 다른 컴퓨터에서 열면 따로 센다.
-// 30분 안에 새로 고침하거나 다시 열면 같은 방문으로 보아, 새 기사 수가 0으로 돌아가지 않는다.
 
-import { useEffect, useRef, useState } from "react";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
 import { pickBrief, pickCommon } from "../_lib/briefing";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge } from "./breaking-badge";
 import { NAVER_ENABLED } from "../_lib/keywords";
 import { formatSeoulDate, formatSeoulDateTime } from "../_lib/text";
-
-// 방문 기록 (이 브라우저에만 저장)
-//   - CURRENT: 지금 방문이 시작된 뒤 마지막으로 화면을 연 시각
-//   - PREVIOUS: 그 전 방문의 마지막 시각. "새 기사"는 이 시각 이후에 저장된 기사를 센다
-// 30분 안에 다시 열면(새로 고침 포함) 같은 방문으로 보고 PREVIOUS 를 바꾸지 않는다.
-const CURRENT_VISIT_KEY = "news:currentVisit";
-const PREVIOUS_VISIT_KEY = "news:previousVisit";
-const OLD_VISIT_KEY = "news:lastVisit"; // 예전 버전이 쓰던 칸 (있으면 한 번 옮긴다)
-const SAME_VISIT_MS = 30 * 60 * 1000;
 
 // ───────── 수집 상태 ─────────
 
@@ -96,11 +84,6 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
 
 // ───────── 주요 소식 ─────────
 
-/** 지난 방문 뒤에 새로 저장된 기사인지 (지난 방문을 모르면 false) */
-function isNewSince(a: NewsArticle, since: number | null): boolean {
-  return since !== null && !!a.savedAt && new Date(a.savedAt).getTime() > since;
-}
-
 export function Briefing({
   domestic,
   overseas,
@@ -115,37 +98,6 @@ export function Briefing({
   /** 이 시각 이후 기사만 고른다 (최근 30일. 화면에는 90일치까지 와 있다) */
   since: number;
 }) {
-  // 지난 방문 시각: 화면을 처음 그린 뒤 브라우저에서 읽고, 지금 시각으로 바꿔 둔다. (한 번만)
-  const [lastVisit, setLastVisit] = useState<number | null>(null);
-  const done = useRef(false);
-  useEffect(() => {
-    if (done.current) return;
-    done.current = true;
-    let store: Storage;
-    try {
-      store = window.localStorage;
-      store.getItem(CURRENT_VISIT_KEY); // 저장소가 막힌 브라우저(일부 사생활 보호 모드)는 여기서 오류가 난다
-    } catch {
-      return; // 방문 기록 없이 브리핑만 보여 준다
-    }
-    const now = Date.now();
-    const current = Number(store.getItem(CURRENT_VISIT_KEY) ?? store.getItem(OLD_VISIT_KEY)) || 0;
-    let previous = Number(store.getItem(PREVIOUS_VISIT_KEY)) || 0;
-    // 30분 넘게 지나 다시 왔으면 새 방문: 지난 방문 시각을 한 칸 밀어 둔다.
-    if (current > 0 && now - current > SAME_VISIT_MS) {
-      previous = current;
-      store.setItem(PREVIOUS_VISIT_KEY, String(previous));
-    }
-    try {
-      store.setItem(CURRENT_VISIT_KEY, String(now));
-      store.removeItem(OLD_VISIT_KEY);
-    } catch {
-      // 저장 공간이 가득 찬 경우 등: 이번 방문 기록만 못 남긴다
-    }
-    // 브라우저 저장값은 화면을 그린 뒤에만 읽을 수 있어 여기서 상태를 바꾼다.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (previous > 0) setLastVisit(previous);
-  }, []);
 
   const recent = (a: NewsArticle) => !a.publishedAt || new Date(a.publishedAt).getTime() >= since;
   const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles).filter(recent) : [];
@@ -172,7 +124,6 @@ export function Briefing({
         href={a.url}
         title={a.title}
         gov={a.source === "gov"}
-        isNew={isNewSince(a, lastVisit)}
         badge={a.importance}
         meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
       />
@@ -183,7 +134,6 @@ export function Briefing({
       href={a.url}
       title={a.titleKo ?? a.title}
       gov={a.source === "gov"}
-      isNew={isNewSince(a, lastVisit)}
       badge={a.importance}
       meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
     />
@@ -255,13 +205,11 @@ function BriefItem({
   meta,
   badge,
   breaking = false,
-  isNew = false,
   gov = false,
 }: {
   href: string;
   title: string;
   meta: string;
-  isNew?: boolean; // 지난 방문 뒤에 새로 들어온 기사면 NEW 표시 (네이버 기사는 약관상 표시 안 함)
   badge?: string;
   gov?: boolean; // 정부 발표(국내 부처·미국·EU)면 남색 "정부" 표시
   breaking?: boolean; // KOTRA 단신속보면 빨간 "속보" 표시와 빨간 왼쪽 띠
@@ -279,9 +227,6 @@ function BriefItem({
         {breaking && <BreakingBadge small />}
         {gov && (
           <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-[11.5px] font-bold text-white">정부</span>
-        )}
-        {isNew && (
-          <span className="mr-1 rounded bg-[#fdeeee] px-1 py-px align-[1px] text-[11.5px] font-bold text-[#c62828]">NEW</span>
         )}
         {/* "긴급"만 표시한다 ("주의" 문구는 보이지 않게) */}
         {badge === "긴급" && (

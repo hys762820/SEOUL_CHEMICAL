@@ -56,6 +56,7 @@ import {
   OVERSEAS_CONTEXT_WORDS,
   OVERSEAS_EXCLUDE_SOURCES,
   NON_NEWS_SOURCES,
+  FOREIGN_GOV_DROP,
   NON_NEWS_TITLE_PATTERNS,
   OVERSEAS_TRADE_TOPICS,
   TRADE_CHEMICAL_WORDS,
@@ -615,6 +616,11 @@ export async function fetchGovPress(
  * 기사에는 source = "gov", topic = "해외 정부 발표", country = "미국"/"EU", 언론사 자리에 기관 이름을 넣는다.
  * 영어 제목은 저장 뒤 해외 기사처럼 한국어로 번역한다. 한 기관이 실패해도 다른 기관은 받는다.
  */
+/** 해외 정부 발표 중 기관별로 빼기로 한 제목인지 (FOREIGN_GOV_DROP) */
+export function isDroppedForeignGov(title: string, publisher: string): boolean {
+  return FOREIGN_GOV_DROP[publisher]?.test(title) ?? false;
+}
+
 export async function fetchForeignGovPress(
   gov: ForeignGovAdapter,
   warn: (message: string) => void = () => {},
@@ -627,7 +633,7 @@ export async function fetchForeignGovPress(
       for (const it of await gov.listLatest(feed)) {
         if (it.publishedAt && it.publishedAt < since) continue;
         if (feed.linkMustInclude && !it.link.includes(feed.linkMustInclude)) continue;
-        if (!feed.keep.test(it.title)) continue;
+        if (!feed.keep.test(it.title) || isDroppedForeignGov(it.title, it.publisher)) continue;
         found.push({
           source: "gov",
           title: it.title,

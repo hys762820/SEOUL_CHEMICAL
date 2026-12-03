@@ -8,6 +8,7 @@
 //   - 국내 뉴스는 네이버(NAVER_ENABLED) 또는 NewsData 한국어 기사. KOTRA 소식 탭은 KOTRA_ENABLED 일 때만 보인다.
 //   - KOTRA 소식: 중국·인도·베트남·미국 해외시장뉴스와 단신속보 (회사 품목·화학 관련 기사를 위로)
 //   - 중국 원문 뉴스: 중국 언론의 중국어 원문 기사 (품목 중국어 이름이 제목에 있는 것), 한국어 번역 제목을 위에 크게
+//   - 스크랩: 직원이 "스크랩"을 누른 기사 모음. 모든 직원이 함께 보고, 직원이 뺄 때까지 남는다 (기사 표는 90일 뒤 지워져도 남음)
 // 버튼과 검색칸은 DB나 외부 API를 다시 부르지 않고, 이미 받은 기사 안에서만 거른다.
 // 세 출처는 서로 다른 칸에 따로 보여 주고 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
@@ -22,6 +23,8 @@ import { NewsChat } from "./news-chat";
 import { NEWS_CHAT_ENABLED } from "../_lib/chat";
 import { collectNewsNow, type CollectNowResult } from "../_lib/actions";
 import { hideArticleAction } from "../_lib/settings-actions";
+import { scrapArticleAction, unscrapArticleAction } from "../_lib/scrap-actions";
+import type { Scrap, ScrapSection } from "../_lib/scrap";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
@@ -93,10 +96,12 @@ type Props = {
   productNames: string[]; // 사용 중인 품목 이름 (품목·키워드 화면 설정이 반영된 것)
   productWords: string[]; // 회사 품목 이름들 (한국어·영어). 브리핑에서 품목 관련 기사인지 볼 때 쓴다
   hiddenCount: number; // 숨긴 기사 수
-  now: number; // 서버가 화면을 만든 시각. "NEW"(하루 안 기사) 판단에 쓴다 (서버·브라우저 화면이 같게)
+  now: number; // 서버가 화면을 만든 시각. 기간 계산에 쓴다 (서버·브라우저 화면이 같게)
+  scraps: Scrap[]; // 스크랩한 기사 (최근 스크랩 순)
+  scrapReady: boolean; // 스크랩 표가 준비됐는지 (마이그레이션 반영 전이면 false: 스크랩 버튼을 숨긴다)
 };
 
-type Tab = "products" | "issues" | "trade" | "kotra" | "china" | "chat";
+type Tab = "products" | "issues" | "trade" | "kotra" | "china" | "scrap" | "chat";
 
 const ALL = "전체";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -144,15 +149,11 @@ function isFiltering(f: Filter): boolean {
   return !!f.text || f.since !== null || !!f.until;
 }
 
-/** 하루 안에 나온 기사인지 */
-/** "NEW" 판단 기준 시각. NewsBoard 가 서버에서 받은 시각을 넣어 준다. */
-const NowContext = createContext(0);
+/** 스크랩한 기사 주소들. 스크랩 표가 준비되지 않았으면 null (스크랩 버튼을 숨긴다) */
+const ScrapContext = createContext<Set<string> | null>(null);
 
-/** 하루 안에 나온 기사인지. now 는 서버가 화면을 만든 시각 (Date.now() 를 그때그때 쓰면 서버·브라우저 화면이 어긋날 수 있다) */
-function isNew(a: NewsArticle, now: number): boolean {
-  const t = new Date(a.publishedAt).getTime();
-  return Number.isFinite(t) && now - t < DAY_MS;
-}
+/** 서버가 화면을 만든 시각. NewsBoard 가 넣어 준다 (Date.now() 를 그때그때 쓰면 서버·브라우저 화면이 어긋날 수 있다) */
+const NowContext = createContext(0);
 
 /** 칸 설명 줄 뒤에 붙는 "새 기사 저장" 시각 (새 기사가 없던 수집은 시각이 바뀌지 않는다) */
 function savedNote(result: Outcome<{ savedAt?: string }>): string {
@@ -209,7 +210,10 @@ export function NewsBoard({
   productWords,
   hiddenCount,
   now,
+  scraps,
+  scrapReady,
 }: Props) {
+  const scrapLinks = useMemo(() => (scrapReady ? new Set(scraps.map((s) => s.link)) : null), [scraps, scrapReady]);
   // 데이터가 바뀔 때만 "거의 같은 기사" 묶음을 한 번 계산한다 (아래 목록·숫자 계산이 모두 이것을 쓴다)
   useMemo(() => {
     if (domestic.ok) registerSimilarGroups([...domestic.data.issues, ...domestic.data.products].flatMap((g) => g.articles));
@@ -247,6 +251,7 @@ export function NewsBoard({
 
   return (
     <NowContext value={now}>
+    <ScrapContext value={scrapLinks}>
     <CollectionStatusBar status={status} now={now} />
     <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} since={now - DEFAULT_DAYS * DAY_MS} />
     <section className="rounded-xl border border-line bg-white px-3 py-4 sm:px-5">
@@ -272,6 +277,11 @@ export function NewsBoard({
           <TabButton active={tab === "china"} onClick={() => setTab("china")}>
             중국 원문 뉴스 <span className="ml-1 opacity-70">{chinaCount}</span>
           </TabButton>
+          {scrapReady && (
+            <TabButton active={tab === "scrap"} onClick={() => setTab("scrap")}>
+              스크랩 <span className="ml-1 opacity-70">{scraps.length}</span>
+            </TabButton>
+          )}
           {/* 뉴스에게 묻기는 꺼 둘 수 있다 (_lib/chat.ts 의 NEWS_CHAT_ENABLED) */}
           {NEWS_CHAT_ENABLED && (
             <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
@@ -293,6 +303,8 @@ export function NewsBoard({
             className="w-full rounded-lg border border-line bg-canvas py-2 pr-3 pl-9 text-[14.5px] outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
           />
         </label>
+        {/* 스크랩은 기간과 상관없이 모아 두는 곳이라 기간 버튼을 두지 않는다 (제목 검색만) */}
+        {tab !== "scrap" && (
         <div role="group" aria-label="기간" className="flex flex-wrap items-center gap-1">
           {PERIODS.map((p) => (
             <button
@@ -338,6 +350,7 @@ export function NewsBoard({
             </span>
           )}
         </div>
+        )}
           </>
         )}
         {/* 대화창 탭에서는 검색칸이 없으므로 "지금 수집"을 오른쪽 끝으로 */}
@@ -357,7 +370,7 @@ export function NewsBoard({
         />
       )}
       {/* 품목 뉴스 탭은 품목 버튼 옆에, 다른 목록 탭은 목록 위 오른쪽에 수집 상태를 작게 보인다 */}
-      {tab !== "products" && tab !== "chat" && (
+      {tab !== "products" && tab !== "chat" && tab !== "scrap" && (
         <div className="mb-2 flex justify-end">
           <CollectionStatusInline status={status} />
         </div>
@@ -366,13 +379,14 @@ export function NewsBoard({
       {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} productWords={productWords} />}
       {tab === "china" && <ChinaCard result={overseas} q={q} productNames={productNames} />}
       {KOTRA_ENABLED && tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} productWords={productWords} />}
+      {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
       {NEWS_CHAT_ENABLED && (
         <div hidden={tab !== "chat"}>
           <NewsChat />
         </div>
       )}
-      {tab !== "chat" && hiddenCount > 0 && (
+      {tab !== "chat" && tab !== "scrap" && hiddenCount > 0 && (
         <p className="mt-3 text-right text-[13px] text-faint">
           숨긴 기사 {hiddenCount}건은 보이지 않습니다 ·{" "}
           <a href="/news/settings#hidden" className="underline hover:text-brand-sky">
@@ -382,6 +396,7 @@ export function NewsBoard({
       )}
       {tab !== "chat" && <SourcesFooter />}
     </section>
+    </ScrapContext>
     </NowContext>
   );
 }
@@ -480,7 +495,6 @@ function ProductsView({
   productNames: string[];
   statusLine: React.ReactNode; // 수집 상태 작은 한 줄 (품목 제목 줄 오른쪽)
 }) {
-  const now = useContext(NowContext);
   const [product, setProduct] = useState(ALL);
 
   // 국내: 품목 순서대로, 각 품목 안에서는 네이버가 준 순서대로
@@ -571,13 +585,14 @@ function ProductsView({
               <ArticleItem
                 key={a.url}
                 source={a.source}
+                article={a}
                 href={a.url}
                 title={a.titleKo ?? a.title}
                 original={a.titleKo ? a.title : undefined}
                 tags={
                   <>
                     <ImportanceBadge value={a.importance} />
-                    {isNew(a, now) && <NewBadge />}
+                    
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
@@ -695,7 +710,6 @@ function TradeView({
   days: number;
   productWords: string[];
 }) {
-  const now = useContext(NowContext);
   const [kotraType, setKotraType] = useState(ALL);
   const [topic, setTopic] = useState(ALL);
 
@@ -741,13 +755,14 @@ function TradeView({
             <ArticleItem
               key={a.url}
               source={a.source}
+              article={a}
               href={a.url}
               title={a.title}
               tags={
                 <>
                   <Tag>{a.country}</Tag>
                   <ImportanceBadge value={a.importance} />
-                  {isNew(a, now) && <NewBadge />}
+                  
                   {kotraType === ALL && a.topic && <Tag>{a.topic}</Tag>}
                 </>
               }
@@ -778,13 +793,14 @@ function TradeView({
             <ArticleItem
               key={a.url}
               source={a.source}
+              article={a}
               href={a.url}
               title={a.titleKo ?? a.title}
               original={a.titleKo ? a.title : undefined}
               tags={
                 <>
                   <ImportanceBadge value={a.importance} />
-                  {isNew(a, now) && <NewBadge />}
+                  
                   {a.source === "gov" ? (
                     <>
                       <GovBadge label={`${a.country ?? ""} 정부 발표`.trim()} />
@@ -813,7 +829,6 @@ function TradeView({
  * 한국어 번역 제목을 크게 위에, 중국어 원문 제목을 아래에 보여 준다. 품목 버튼으로 거른다.
  */
 function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListResult>; q: Filter; productNames: string[] }) {
-  const now = useContext(NowContext);
   const [product, setProduct] = useState(ALL);
   const searched = result.ok ? result.data.articles.filter((a) => isChinese(a) && matchesSearch(a, q)) : [];
   // 품목 버튼: 기사가 있는 품목만 (품목·키워드 화면의 순서대로). 비료 일반 기사는 "전체"에만 보인다
@@ -847,6 +862,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
           <ArticleItem
             key={a.url}
             source={a.source}
+            article={a}
             href={a.url}
             title={a.titleKo ?? a.title}
             original={a.titleKo ? a.title : undefined}
@@ -855,7 +871,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
               <>
                 <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">중국어 원문</span>
                 <ImportanceBadge value={a.importance} />
-                {isNew(a, now) && <NewBadge />}
+                
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
@@ -881,7 +897,6 @@ function KotraCard({
   days: number;
   productWords: string[];
 }) {
-  const now = useContext(NowContext);
   const [country, setCountry] = useState(ALL);
   const [chemicalOnly, setChemicalOnly] = useState(false);
   const [showUnrelated, setShowUnrelated] = useState(false);
@@ -949,6 +964,7 @@ function KotraCard({
           <ArticleItem
             key={a.url}
             source={a.source}
+            article={a}
             href={a.url}
             title={a.title}
             breaking={isBreaking(a)}
@@ -960,7 +976,7 @@ function KotraCard({
                 )}
                 <Tag>{a.country}</Tag>
                 <ImportanceBadge value={a.importance} />
-                {isNew(a, now) && <NewBadge />}
+                
                 {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
@@ -1075,7 +1091,10 @@ function ArticleItem({
   source,
   breaking = false,
   keepOriginal = false,
+  article,
 }: {
+  /** 스크랩할 때 저장할 기사 (없으면 스크랩 버튼을 두지 않는다) */
+  article?: NewsArticle;
   href: string;
   title: string;
   original?: string;
@@ -1119,6 +1138,7 @@ function ArticleItem({
       {/* 언론사·날짜 줄 끝에 "숨기기" (제목 폭을 줄이지 않게 제목 옆이 아니라 아래 줄에 둔다) */}
       <div className="mt-1 flex items-end gap-2 text-[13.5px] text-faint">
         <span className="min-w-0 flex-1 break-words">{meta}</span>
+        {href && article && <ScrapButton article={article} />}
         {href && <HideButton href={href} title={original ?? title} source={source} />}
       </div>
     </li>
@@ -1176,6 +1196,154 @@ function ChipRow({
  *   - KOTRA 기사는 제외어 없이 이 기사만 숨긴다
  * 숨긴 기사와 더한 제외어는 품목·키워드 화면에서 되돌릴 수 있다.
  */
+// ───────── 스크랩 ─────────
+
+/** 기사 줄의 "스크랩" 버튼. 스크랩한 기사는 늘 "스크랩됨"으로 보이고, 다시 누르면 뺀다. */
+function ScrapButton({ article }: { article: NewsArticle }) {
+  const scrapped = useContext(ScrapContext);
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  if (!scrapped || article.source === "naver") return null; // 표 준비 전이거나 네이버 기사(약관)
+  const on = scrapped.has(article.url);
+
+  function toggle() {
+    setError(null);
+    startTransition(async () => {
+      try {
+        const r = on
+          ? await unscrapArticleAction(article.url)
+          : await scrapArticleAction({
+              link: article.url,
+              title: article.title,
+              titleKo: article.titleKo,
+              press: article.press,
+              source: article.source,
+              topic: article.topic,
+              country: article.country,
+              product: article.product,
+              publishedAt: article.publishedAt,
+            });
+        if (!r.ok) return setError(r.message);
+        router.refresh();
+      } catch {
+        setError("인터넷 연결이 끊겼거나 서버에 닿지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+      }
+    });
+  }
+
+  return (
+    <>
+      {error && <span className="text-[12px] text-[#c62828]">{error}</span>}
+      <button
+        type="button"
+        onClick={toggle}
+        disabled={pending}
+        aria-pressed={on}
+        title={on ? "스크랩에서 빼기" : "스크랩 탭에 모아 두기 (모든 직원이 함께 봄)"}
+        className={`shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[12px] font-semibold disabled:opacity-60 ${
+          on
+            ? "border-brand-sky bg-brand-sky-pale text-brand-sky"
+            : "border-line bg-white text-muted hover:border-brand-sky hover:text-brand-sky focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+        }`}
+      >
+        {pending ? "…" : on ? "★ 스크랩됨" : "☆ 스크랩"}
+      </button>
+    </>
+  );
+}
+
+const SCRAP_SECTIONS: ScrapSection[] = ["국내", "해외", "중국", "KOTRA"];
+
+/** 스크랩 탭: 모아 둔 기사 (최근 스크랩 순). 기간과 상관없이 직원이 뺄 때까지 남는다. */
+function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
+  const [section, setSection] = useState(ALL);
+  const searched = scraps.filter(
+    (s) => !text || s.title.toLowerCase().includes(text) || (s.titleKo?.toLowerCase().includes(text) ?? false) || (s.product?.includes(text) ?? false),
+  );
+  const shown = section === ALL ? searched : searched.filter((s) => s.section === section);
+  return (
+    <div>
+      <p className="mb-2 text-[13.5px] text-muted">
+        기사 옆 ‘☆ 스크랩’을 누르면 여기에 모입니다. 모든 직원이 함께 보고, 뺄 때까지 남습니다 (90일이 지나도 지워지지 않음).
+      </p>
+      <ChipRow
+        chips={SCRAP_SECTIONS.map((s): [string, number] => [s, searched.filter((x) => x.section === s).length])}
+        total={searched.length}
+        value={section}
+        onChange={setSection}
+      />
+      {shown.length === 0 ? (
+        <ul>
+          <EmptyNote message={text ? undefined : "아직 스크랩한 기사가 없습니다. 기사에 마우스를 올리면 ‘☆ 스크랩’ 버튼이 보입니다."} />
+        </ul>
+      ) : (
+        <ul className="mt-2">
+          {shown.map((s) => (
+            <ScrapItem key={s.link} scrap={s} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function ScrapItem({ scrap: s }: { scrap: Scrap }) {
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const who = s.scrappedBy.split("@")[0];
+  const meta = [s.press, s.publishedAt ? `기사 ${formatSeoulDate(s.publishedAt)}` : "", `${who} 스크랩 ${formatSeoulDate(s.scrappedAt)}`]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <li className="group min-w-0 border-b border-line-soft px-1 py-2.5 hover:bg-canvas">
+      <div className="mb-1 flex flex-wrap items-center gap-1">
+        <Tag>{s.section}</Tag>
+        {s.product && <Tag>{s.product}</Tag>}
+        {s.source === "gov" && <GovBadge label="정부 발표" />}
+      </div>
+      <a
+        href={s.link}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block text-[17px] leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline"
+      >
+        {s.titleKo ?? s.title}
+      </a>
+      {s.titleKo && (
+        <p title={s.title} className="mt-0.5 truncate text-[13px] leading-[1.4] text-faint">
+          {s.title}
+        </p>
+      )}
+      <div className="mt-1 flex items-end gap-2 text-[13.5px] text-faint">
+        <span className="min-w-0 flex-1 break-words">{meta}</span>
+        {error && <span className="text-[12px] text-[#c62828]">{error}</span>}
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            if (!window.confirm("이 기사를 스크랩에서 뺄까요? 모든 직원의 스크랩 탭에서 빠집니다.")) return;
+            setError(null);
+            startTransition(async () => {
+              try {
+                const r = await unscrapArticleAction(s.link);
+                if (!r.ok) return setError(r.message);
+                router.refresh();
+              } catch {
+                setError("인터넷 연결이 끊겼거나 서버에 닿지 못했습니다.");
+              }
+            });
+          }}
+          className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-[12px] font-semibold text-muted hover:border-[#c62828] hover:text-[#c62828] disabled:opacity-60"
+        >
+          {pending ? "…" : "스크랩 빼기"}
+        </button>
+      </div>
+    </li>
+  );
+}
+
 function HideButton({ href, title, source }: { href: string; title: string; source: NewsArticle["source"] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -1311,10 +1479,6 @@ function Tag({ children }: { children: React.ReactNode }) {
 /** 정부 발표(국내 부처·미국·EU) 표시: 언론 기사보다 눈에 띄게 남색 바탕에 흰 글씨 */
 function GovBadge({ label = "정부 발표" }: { label?: string }) {
   return <span className="rounded bg-brand-navy px-1.5 py-px text-[12px] font-bold text-white">{label}</span>;
-}
-
-function NewBadge() {
-  return <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">NEW</span>;
 }
 
 /** "긴급"만 빨간 표시로 보인다. "주의"·"일반"은 표시하지 않는다 (2026-12-01 회사 의견: "주의" 문구는 빼기). */

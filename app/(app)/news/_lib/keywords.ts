@@ -372,7 +372,17 @@ export const OVERSEAS_EXCLUDE_WORDS = [
   "podcast",
   "nomination",
   "spill", // 화학물질 유출 사고 기사 (2026-12-03: "No injuries in chemical spill crash"가 염화칼슘 기사로)
+  "key message update", // 식량 위기 보고서 (FEWS NET)
 ];
+
+/**
+ * 해외 정부 발표 중 발표 기관별로 빼는 제목 (정규식, 대소문자 무시). 수집할 때와 화면에 보일 때 모두 적용한다.
+ *   - 미국 무역대표부(USTR): 브라질 301조, 업계 환영 글(applaud·praise), 회의 결과(readout), 농업 협의는
+ *     회사 수입 업무와 멀다 (2026-12-03 점검: USTR 7건 중 5건이 이런 글)
+ */
+export const FOREIGN_GOV_DROP: Record<string, RegExp> = {
+  "미국 무역대표부(USTR)": /\b(brazil|applaud|praise|readout|agricultur)/i,
+};
 
 /** 언론사 이름이 이것이면 뺀다. 대소문자는 가리지 않는다. */
 export const OVERSEAS_EXCLUDE_SOURCES = ["openpr"];
@@ -389,6 +399,8 @@ export const NON_NEWS_SOURCES = [
   "ein presswire", "press-release", "press release", "prnewswire", "globenewswire", "businesswire",
   // 쇼핑·생활 정보 사이트 (중국 원문 뉴스에 "세차는 얼마나 자주?" 같은 글이 섞여서)
   "smzdm", "什么值得买",
+  // 구호 단체 보고서 모음 (2026-12-03: 부룬디 강우·비료 부족 "Key Message Update"가 비료 시장 기사로)
+  "reliefweb",
 ];
 
 /** 제목이 이 모양이면 뉴스가 아니다. (정규식, 대소문자 무시) */
@@ -489,7 +501,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     titleWords: ["freight", "container", "shipping", "suez", "panama canal", "scfi", "drewry", "port strike"],
     // 상식 퀴즈·관광 기사, 항공 화물(해상 물류가 아님)
     // forex·hedging: 의류 회사 운임·환율 헤지 기사 (2026-12-03)
-    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging"],
+    // "rig ", "rigs": 시추선 수리 기사 (2026-12-03). 앞부분 일치라 "rig"만 쓰면 "right"도 걸려서 띄어쓰기를 붙였다
+    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging", "rig ", "rigs"],
     needChemical: false,
   },
   {

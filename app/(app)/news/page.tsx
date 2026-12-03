@@ -3,12 +3,14 @@
 // 게시판(news-board.tsx)에 넘긴다. 화면을 열 때 외부 API는 부르지 않는다.
 //   - 국내·해외 뉴스 탭: 왼쪽 국내(네이버), 오른쪽 해외(NewsData.io) 칸을 나란히
 //   - KOTRA 소식 탭: 중국·인도·베트남·미국 해외시장뉴스와 단신속보
+//   - 스크랩 탭: 직원이 스크랩한 기사 (news_scraps). 표가 아직 없거나 못 읽어도 뉴스 화면은 그대로 열린다
 // 저장된 기사가 없는 출처는 1단계 샘플(가짜 기사)이 보이고, 칸 제목 옆에 "샘플 데이터"라고 표시된다.
 
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { loadNewsForScreen } from "./_lib/screen-data";
+import { listScraps } from "./_lib/scrap-store";
 import { DOMESTIC_DAYS, KOTRA_DAYS } from "./_lib/keywords";
 import { NewsBoard } from "./_components/news-board";
 
@@ -37,7 +39,13 @@ export default function NewsPage() {
 
 async function Screen() {
   await requireAllowedUser();
-  const { domestic, overseas, kotra, status, productNames, productWords, hiddenCount, now } = await loadNewsForScreen();
+  const [{ domestic, overseas, kotra, status, productNames, productWords, hiddenCount, now }, scrap] = await Promise.all([
+    loadNewsForScreen(),
+    listScraps().catch((e) => {
+      console.warn("[news] 스크랩 읽기 실패:", e instanceof Error ? e.message : e);
+      return { ready: false, scraps: [] };
+    }),
+  ]);
 
   return (
     <NewsBoard
@@ -51,6 +59,8 @@ async function Screen() {
       productWords={productWords}
       hiddenCount={hiddenCount}
       now={now}
+      scraps={scrap.scraps}
+      scrapReady={scrap.ready}
     />
   );
 }
