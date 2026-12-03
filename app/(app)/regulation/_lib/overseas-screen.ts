@@ -6,7 +6,7 @@
 // - 건수(나라 버튼·머리줄 메뉴): 그 칸의 거르기만 빼고 나머지 조건을 건 줄 수(나라 건수는 종류·품목 조건, 종류 건수는 나라·품목 조건, 품목 건수는 나라·종류 조건).
 // - 정렬(?sort=): 기본 pub 공포일(published_on) 최신 / pub_old 공포일 오래된 순 / eff 시행일(effective_on) 최신 / eff_old 시행일 오래된 순.
 //   값이 없는 줄("-")은 방향과 상관없이 늘 뒤. 같으면 공포일 최신 → id.
-//   한 페이지 10줄(PAGE_SIZE, 정렬한 뒤 그 페이지 줄만 전부 읽는다).
+//   한 페이지 10줄(기본 PAGE_SIZE, ?size=20|50 으로 바꿈. 정렬한 뒤 그 페이지 줄만 전부 읽는다).
 // - "새 문서"·요약 카드·기간 버튼은 모두 처음 본 날(first_seen_at) 하나로 센다(2026-12-03, 기준 저장 예외를 없앰).
 //   카드 "새 해외 문서" = 처음 본 날이 최근 7일(periodStart)인 켜진 줄 수 = 목록 [최근 7일] 전체 건수.
 //   처음 본 날: 매일 실행에서 찾은 시각, 올해 이력 불러오기는 공포일 09:00(서울)(overseas-check.ts).
@@ -96,9 +96,11 @@ export async function loadOverseasPage(
     from: string | null;
     to: string | null;
     page: number;
+    pageSize?: number; // 한 쪽 줄 수(?size=, 기본 PAGE_SIZE 10)
     today: string;
   },
 ): Promise<OverseasPage> {
+  const size = opts.pageSize ?? PAGE_SIZE;
   const range = periodRange(opts, opts.today);
   let q = db.from(OVERSEAS_TABLE).select("id, source, country, title, first_seen_at, published_on, effective_on, doc_type, item_nos").eq("is_active", true);
   if (range.since) q = q.gte("first_seen_at", range.since);
@@ -158,9 +160,9 @@ export async function loadOverseasPage(
   };
   const listed = keys.filter((k) => byCountry(k) && byKind(k) && byItem(k)).sort(cmp[opts.sort]);
   const total = listed.length;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(opts.page, pageCount);
-  const pageIds = listed.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((k) => k.id);
+  const pageIds = listed.slice((page - 1) * size, page * size).map((k) => k.id);
   const order = new Map(pageIds.map((id, i) => [id, i]));
   const { data: rawRows, error } = pageIds.length
     ? await db
@@ -204,7 +206,7 @@ export async function loadOverseasPage(
     total,
     page,
     pageCount,
-    pageSize: PAGE_SIZE,
+    pageSize: size,
     countryCounts,
     allCount,
     kindCounts,

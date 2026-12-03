@@ -103,6 +103,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           },
           range: periodRange(view, today),
           page: view.page,
+          pageSize: view.size,
         })
       : null,
   ]);
@@ -131,7 +132,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       <Tabs view={view} />
       {view.tab === "changes" && (
         <ChangesTab
-          data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: PAGE_SIZE }}
+          data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: view.size ?? PAGE_SIZE }}
           view={view}
           alertsOff={alertsOff}
           today={today}
@@ -171,6 +172,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             from: view.from,
             to: view.to,
             page: view.page,
+            pageSize: view.size,
             today,
           })}
           view={view}

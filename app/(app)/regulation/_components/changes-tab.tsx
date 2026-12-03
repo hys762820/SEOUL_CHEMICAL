@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Pager } from "./pager";
 import { Panel } from "@/app/(app)/page-frame";
 import { APPLIES_ORDER } from "../_lib/alert";
 import type { LawItems } from "../_lib/change-words";
@@ -167,27 +168,13 @@ export function ChangesTab({
           </ul>
         )}
 
-        {/* 페이지 나누기 */}
+        {/* "전체 N건 중 a~b"(지금 자리) + 쪽 넘김(가운데, pager.tsx) */}
         {total > 0 && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3 text-[12.5px]">
-            <span className="text-ink tabular-nums">
+          <div className="mt-3 border-t border-line-soft pt-3">
+            <p className="text-[12.5px] text-ink tabular-nums">
               전체 {total}건 중 {first}~{last}
-            </span>
-            {pageCount > 1 && (
-              <nav className="flex items-center gap-1" aria-label="페이지">
-                <PageLink view={view} page={page - 1} disabled={page <= 1} label="이전" />
-                {pageNumbers(page, pageCount).map((n, i) =>
-                  n === null ? (
-                    <span key={`gap${i}`} className="px-1 text-ink">
-                      …
-                    </span>
-                  ) : (
-                    <PageLink key={n} view={view} page={n} active={n === page} label={String(n)} />
-                  ),
-                )}
-                <PageLink view={view} page={page + 1} disabled={page >= pageCount} label="다음" />
-              </nav>
-            )}
+            </p>
+            <Pager view={view} page={page} pageCount={pageCount} size={pageSize} />
           </div>
         )}
       </div>
@@ -203,43 +190,4 @@ function emptyText(view: ViewState, checkedText: string | null): string {
         ? `${view.from ?? "처음"} ~ ${view.to ?? "오늘"} 동안`
         : `최근 ${view.period}일 동안`;
   return `${span} 바뀐 규제·법령이 없습니다.${checkedText ? ` (마지막 확인 ${checkedText})` : " 매일 오전 7시 30분에 확인합니다."}`;
-}
-
-/** 보여줄 페이지 번호: 처음·끝·지금 앞뒤 1개, 사이는 … (null) */
-export function pageNumbers(page: number, count: number): (number | null)[] {
-  const keep = new Set([1, count, page - 1, page, page + 1].filter((n) => n >= 1 && n <= count));
-  const out: (number | null)[] = [];
-  let prev = 0;
-  for (const n of [...keep].sort((a, b) => a - b)) {
-    if (n - prev > 1) out.push(null);
-    out.push(n);
-    prev = n;
-  }
-  return out;
-}
-
-export function PageLink({
-  view,
-  page,
-  label,
-  active = false,
-  disabled = false,
-}: {
-  view: ViewState;
-  page: number;
-  label: string;
-  active?: boolean;
-  disabled?: boolean;
-}) {
-  const cls = "min-w-7 rounded-md border px-2 py-0.5 text-center font-semibold tabular-nums";
-  if (disabled) return <span className={`${cls} border-line-soft text-faint`}>{label}</span>;
-  return (
-    <Link
-      href={viewHref(view, { page })}
-      aria-current={active ? "page" : undefined}
-      className={`${cls} ${active ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink"}`}
-    >
-      {label}
-    </Link>
-  );
 }

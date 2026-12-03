@@ -72,7 +72,7 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
         </div>
         {/* 관련 품목 */}
         <div className="min-w-0" onClick={stop}>
-          <RelatedTags related={g.related} view={tagView} />
+          <RelatedTags related={g.related} view={tagView} labelClass="md:hidden" />
         </div>
         {/* 원문 */}
         <div className="md:text-right">

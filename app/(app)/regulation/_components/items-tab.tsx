@@ -18,14 +18,14 @@ import type { ViewState } from "./view";
 //   검색 결과가 1개면 그 품목). 바뀐 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
 // 한눈에 보기: 품목 × 법령 표(items-grid.tsx).
 
-/** 세관장확인 적용 여부 중 '항상' 줄 수(상세 카드 "필수 요건 N건") */
+/** 세관장확인 적용 여부 중 '항상' 줄 수(상세 카드 "수입 시 필수 요건 N건") */
 const alwaysCount = (d: ItemDetail) => d.customs.filter((r) => r.applies === "항상").length;
 /** 세관장확인 적용 여부 중 '용도에 따라' 줄 수(상세 카드 "용도별 요건 N건") */
 const byUseCount = (d: ItemDetail) => d.customs.filter((r) => r.applies === "용도에 따라").length;
 
-/** 세관장확인 표 묶음 순서: 필수 요건(항상) → 용도별 요건(용도에 따라) → 그 밖(확인 필요·해당 없음 등) */
+/** 세관장확인 표 묶음 순서: 수입 시 필수 요건(항상) → 용도별 요건(용도에 따라) → 그 밖(확인 필요·해당 없음 등) */
 const CUSTOMS_GROUPS = [
-  { key: "must", title: "필수 요건", match: (a: string) => a === "항상" },
+  { key: "must", title: "수입 시 필수 요건", match: (a: string) => a === "항상" },
   { key: "byUse", title: "용도별 요건", match: (a: string) => a === "용도에 따라" },
   { key: "other", title: "그 밖의 요건", match: (a: string) => a !== "항상" && a !== "용도에 따라" },
 ] as const;
@@ -250,9 +250,9 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
         <Info label="마지막 확인">{d.lastSeenAt ? seoulDateTime(d.lastSeenAt) : "아직 확인 전"}</Info>
       </dl>
 
-      {/* 숫자 타일 4칸: 세관장확인 필수 요건 / 용도별 요건 / 위험물 / 최근 7일. 넓은 화면 한 줄, 중간 2×2, 휴대폰 세로로 */}
+      {/* 숫자 타일 4칸: 세관장확인 수입 시 필수 요건 / 용도별 요건 / 위험물 / 최근 7일. 넓은 화면 한 줄, 중간 2×2, 휴대폰 세로로 */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="필수 요건" sub="용도와 상관없이 수입할 때 필요">
+        <Tile label="수입 시 필수 요건" sub="용도와 상관없이 수입할 때 필요">
           <CountOrNone n={must} />
         </Tile>
         <Tile label="용도별 요건" sub="식품·의약품 등으로 쓸 때만 필요">

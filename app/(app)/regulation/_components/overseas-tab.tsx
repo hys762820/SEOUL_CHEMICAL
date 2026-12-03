@@ -2,7 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import type { OverseasPage } from "../_lib/overseas-screen";
-import { PageLink, pageNumbers } from "./changes-tab";
+import { Pager } from "./pager";
+import { SourceToggle } from "./source-toggle";
 import { RelatedTags } from "./change-item";
 import { EffectiveMultiInfo } from "./effective-multi-info";
 import { HeaderMenu, type MenuOption } from "./header-menu";
@@ -242,27 +243,13 @@ export function OverseasTab({
           </ul>
         )}
 
-        {/* 페이지 나누기 */}
+        {/* "전체 N건 중 a~b"(지금 자리) + 쪽 넘김(가운데, pager.tsx) */}
         {total > 0 && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-3 text-[12.5px]">
-            <span className="text-ink tabular-nums">
+          <div className="mt-3 border-t border-line-soft pt-3">
+            <p className="text-[12.5px] text-ink tabular-nums">
               전체 {total}건 중 {first}~{last}
-            </span>
-            {pageCount > 1 && (
-              <nav className="flex items-center gap-1" aria-label="페이지">
-                <PageLink view={view} page={page - 1} disabled={page <= 1} label="이전" />
-                {pageNumbers(page, pageCount).map((n, i) =>
-                  n === null ? (
-                    <span key={`gap${i}`} className="px-1 text-ink">
-                      …
-                    </span>
-                  ) : (
-                    <PageLink key={n} view={view} page={n} active={n === page} label={String(n)} />
-                  ),
-                )}
-                <PageLink view={view} page={page + 1} disabled={page >= pageCount} label="다음" />
-              </nav>
-            )}
+            </p>
+            <Pager view={view} page={page} pageCount={pageCount} size={pageSize} />
           </div>
         )}
 
@@ -364,10 +351,13 @@ function fullDate(day: string): string {
 
 const linkCls = "text-brand-sky hover:underline";
 
-/** 사이트마다 정해진 출처·라이선스 문구(regulation.md "해외 규제" 표와 같다). */
+/**
+ * 사이트마다 정해진 출처·라이선스 문구(regulation.md "해외 규제" 표와 같다). 2026-12-03부터 늘 보이는 한 줄 + 펼치기(source-toggle.tsx).
+ * 문구는 바꾸지 않고 펼친 안에 그대로 둔다.
+ */
 function SourceNotices({ auAccessedOn }: { auAccessedOn: string }) {
   return (
-    <section className="mt-5 space-y-1 border-t border-line-soft pt-3 text-[11.5px] leading-relaxed text-ink" aria-label="출처와 라이선스">
+    <SourceToggle>
       <p className="font-semibold text-ink">각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다.</p>
       <p>문서 제목의 한국어 번역은 원자료를 가공(AI 자동 번역)한 것입니다. 원문 제목과 원문 링크는 그대로 둡니다.</p>
       <p>중국: 출처 중국 국무원(www.gov.cn), 중국 응급관리부(www.mem.gov.cn)</p>
@@ -405,6 +395,6 @@ function SourceNotices({ auAccessedOn }: { auAccessedOn: string }) {
         </a>
       </p>
       <p>스웨덴: 출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)</p>
-    </section>
+    </SourceToggle>
   );
 }

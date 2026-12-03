@@ -1,4 +1,4 @@
-// 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=&country=&dtype=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
+// 화면 주소(?tab=&period=&from=&to=&page=&size=&kind=&type=&applies=&sort=&item=&view=&soon=&country=&dtype=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
 export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
 // 예전 주소 ?filter=failed 는 무시한다(조회 실패는 3일 연속일 때만 팝업). 예전 ?filter=law|regulation 은 구분 거르기 ?kind= 로 읽는다.
@@ -28,7 +28,8 @@ export type ViewState = {
   period: Period; // ?period=7|30|all, ?from=&to= 이면 "range" (기본 7)
   from: string | null; // 기간 설정 시작일 YYYY-MM-DD (period가 "range"일 때만)
   to: string | null; // 기간 설정 종료일 YYYY-MM-DD (period가 "range"일 때만)
-  page: number; // ?page=2 (기본 1)
+  page: number; // ?page=2 (기본 1). 바뀐 내역·해외 규제·관련 법령 목록
+  size: PageSize; // 한 쪽 줄 수 ?size=20|50 (기본 10, 주소에 쓰지 않음). 탭(목록)마다 따로: 탭을 바꾸면 10으로
   kind: ListKind | null; // ?kind=law|regulation (예전 ?filter=law|regulation 도 같은 뜻으로 읽는다)
   type: ListType | null; // ?type=added|removed|modified|revised
   applies: AppliesCode | null; // ?applies=always|check|common|use|none
@@ -49,6 +50,11 @@ export type ViewState = {
  * 값이 없는 줄("-")은 정렬 방향과 상관없이 늘 맨 뒤. 같으면 공포일 최신 → id.
  */
 export type OverseasSort = "pub" | "pub_old" | "eff" | "eff_old";
+
+/** 쪽으로 나뉘는 목록의 한 쪽 줄 수(쪽 넘김 pager.tsx "10개씩 20개씩 50개씩"). 기본 10 */
+export const PAGE_SIZES = [10, 20, 50] as const;
+export type PageSize = (typeof PAGE_SIZES)[number];
+export const DEFAULT_PAGE_SIZE: PageSize = 10;
 const OVERSEAS_SORTS: OverseasSort[] = ["pub", "pub_old", "eff", "eff_old"];
 
 /** 해외 규제 탭 나라(주소 값 → 화면 이름). 버튼 순서 그대로. */
@@ -89,6 +95,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
   const period: Period =
     from || to ? "range" : p === "30" ? 30 : p === "7" ? 7 : p === "all" ? "all" : tab === "overseas" ? OVERSEAS_DEFAULT_PERIOD : 7;
   const pageNo = Number(one("page"));
+  const sizeNo = Number(one("size"));
   // ?item=19,15,4: 숫자인 것만, 겹치면 한 번, 적은 순서 그대로(없는 번호는 page.tsx가 지금 품목 목록으로 다시 거른다)
   const itemList = [
     ...new Set(
@@ -105,6 +112,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     from: period === "range" ? from : null,
     to: period === "range" ? to : null,
     page: Number.isInteger(pageNo) && pageNo > 1 ? Math.min(pageNo, 10_000) : 1,
+    size: (PAGE_SIZES as readonly number[]).includes(sizeNo) ? (sizeNo as PageSize) : DEFAULT_PAGE_SIZE,
     kind: KINDS.includes(kindRaw as ListKind) ? (kindRaw as ListKind) : null,
     type: TYPES.includes(one("type") as ListType) ? (one("type") as ListType) : null,
     applies: applies && applies in APPLIES_CODES ? (applies as AppliesCode) : null,
@@ -131,12 +139,16 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "size", "soon"];
 
-/** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. */
+/**
+ * 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭·한 쪽 줄 수를 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다.
+ * 다른 탭으로 가면 한 쪽 줄 수는 그 탭 기본(10)으로(목록마다 따로 기억).
+ */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   const resetPage = PAGE_RESET_KEYS.some((k) => k in change) && !("page" in change);
-  const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
+  const resetSize = "tab" in change && change.tab !== base.tab && !("size" in change);
+  const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}), ...(resetSize ? { size: DEFAULT_PAGE_SIZE } : {}) };
   // 품목: itemList를 주면 그것, item만 주면 그 하나(태그·[이 품목 바뀐 내역]은 그 품목 하나로 바꾼다), 둘 다 없으면 지금 것
   const itemList =
     "itemList" in change ? (change.itemList ?? []) : "item" in change ? (change.item == null ? [] : [change.item]) : base.itemList;
@@ -155,11 +167,16 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
       if (!v.from && !v.to) p.set("period", "all"); // 둘 다 비면 기간 없음
     } else if (v.period !== 7) p.set("period", String(v.period));
     if (v.page > 1) p.set("page", String(v.page));
+    if (v.size !== DEFAULT_PAGE_SIZE) p.set("size", String(v.size));
   }
   if (v.tab === "items" && v.q) p.set("q", v.q);
   if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
   if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
-  if (v.tab === "laws" && v.soon) p.set("soon", "1");
+  if (v.tab === "laws") {
+    if (v.soon) p.set("soon", "1");
+    if (v.page > 1) p.set("page", String(v.page));
+    if (v.size !== DEFAULT_PAGE_SIZE) p.set("size", String(v.size));
+  }
   if (v.tab === "overseas") {
     if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
     if (v.docKind) p.set("dtype", v.docKind);
@@ -170,6 +187,7 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
       if (!v.from && !v.to) p.set("period", "all");
     } else if (v.period !== OVERSEAS_DEFAULT_PERIOD) p.set("period", String(v.period));
     if (v.page > 1) p.set("page", String(v.page));
+    if (v.size !== DEFAULT_PAGE_SIZE) p.set("size", String(v.size));
   }
   const s = p.toString().replace(/%2C/g, ","); // ?item=19,15,4 는 쉼표 그대로 보이게
   return s ? `/regulation?${s}` : "/regulation";
