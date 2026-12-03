@@ -17,8 +17,9 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
   const subOf = (r: RegionView) => {
     const f = r.info;
     if (r.warn?.status === "on") return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · 특보` : "대설 특보";
-    return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · ${f.ev.peak}%` : f.max === 1 ? `눈 최고 ${f.maxP}%` : "—";
+    return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · ${f.ev.peak}%` : f.max === 1 ? `강설 확률 ${f.maxP}%` : "—";
   };
+  const shown = regions.filter((r) => r.info.max >= 1).sort((a, b) => a.info.max - b.info.max);
   const bundlesOf = (k: string) => KINDS.filter((kd) => W.active(k, kd)).map((kd) => bundleKey(kd, k));
   const togglePick = (k: string) => {
     const p = new Set(W.pick),
@@ -31,18 +32,21 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
 
   return (
     <div className="card col-12">
-      <div className="card-h">
+      {/* 제목을 왼쪽 칸 안에 두어 오른쪽 묶음 발송 상자가 제목 높이부터 범례 줄까지 같은 높이가 되게 한다 */}
+      <div className="card-b tilewrap tw-full">
         <div>
-          <h2>지역별 강설 예보</h2>
-          <div className="sub" id="mapSub">
-            시·도별 요약 · 선택하면 지도·상세·안내 문구가 함께 바뀝니다
+          <div className="card-h tw-head">
+            <div>
+              <h2 className="sec-title">지역별 강설 예보</h2>
+              <div className="sub" id="mapSub">
+                시·도별 요약 · 선택하면 지도·상세·안내 문구가 함께 바뀝니다
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-      <div className="card-b tilewrap">
-        <div>
+          {/* 60% 이상(내부 알림·발송 준비·대설 특보) 지역만, 내부 알림(60%) → 발송 준비(70%) → 대설 특보 순 (같은 단계는 원래 지역 순) */}
+          {!shown.length && <div className="empty tiles-empty">지금 {rules.pop1}% 이상 눈 예보가 있는 지역이 없습니다.</div>}
           <div className="tiles" id="tiles">
-            {regions.map((r) => {
+            {shown.map((r) => {
               const l = r.info.max,
                 bs = bundlesOf(r.k),
                 pk = bs.length > 0 && bs.every((b) => W.pick.has(b));
@@ -52,7 +56,7 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
                   role="button"
                   tabIndex={0}
                   className={`tile l${l} ${W.sel === r.k ? "sel" : ""} ${pk ? "picked" : ""}`}
-                  style={{ gridRow: r.r + 1, gridColumn: r.c + 1, cursor: "pointer" }}
+                  style={{ cursor: "pointer" }}
                   onClick={() => W.select(r.k)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
                 >
@@ -70,7 +74,8 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
                   )}
                   <span className="t-top">
                     <span className="t-name">{r.n}</span>
-                    <span className="t-state">{l === 3 && r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules)}</span>
+                    {/* 내부 알림(60%)·발송 준비(70%) 문구는 보이지 않게 함 (색으로 구분). 대설 특보 문구만 남김 */}
+                    {l === 3 && <span className="t-state">{r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules)}</span>}
                   </span>
                   <span className="t-sub">{subOf(r)}</span>
                   {l === 3 && (
@@ -83,10 +88,6 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
             })}
           </div>
           <div className="legend">
-            <span>
-              <i style={{ background: "var(--lv0)" }} />
-              없음
-            </span>
             <span>
               <i style={{ background: "var(--lv1)" }} />
               내부 알림({rules.pop1}%)
@@ -146,7 +147,7 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
     // key를 바꿔 다시 그리면 강조 애니메이션이 한 번 더 돈다
     <div className={`bundle ${pulse ? "pulse" : ""}`} key={`bundle-${pulse}`} ref={ref} id="bundle">
       <div className="bd-h">
-        <b>묶음 발송</b>
+        <b className="sec-title">묶음 발송</b>
         <span>묶음 = 수신처 유형 · 시·도. 타일 ○로 고르면 승인 창이 묶음마다 하나씩 차례로 뜹니다</span>
       </div>
       <div className="bd-quick" id="bdQuick">

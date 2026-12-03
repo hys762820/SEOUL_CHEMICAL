@@ -99,7 +99,7 @@ export function SmsPreview({ m, head }: { m: Message; head?: string }) {
 export function TalkPreview({ m }: { m: Message }) {
   return (
     <div className="talk">
-      <div className="from">서울케미칼</div>
+      <div className="from">(주)서울케미칼</div>
       <div className="tcard">
         <div className="th">알림톡 도착</div>
         <div className="tb">
