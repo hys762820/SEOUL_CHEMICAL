@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
+import { InfoTip } from "./info-tip";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import { SOURCE_INFO } from "../_lib/change-words";
 import type { ItemDetail } from "../_lib/screen-data";
@@ -252,10 +253,10 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
 
       {/* 숫자 타일 4칸: 세관장확인 수입 시 필수 요건 / 용도별 요건 / 위험물 / 최근 7일. 넓은 화면 한 줄, 중간 2×2, 휴대폰 세로로 */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="수입 시 필수 요건" sub="용도와 상관없이 수입할 때 필요">
+        <Tile label="수입 시 필수 요건" info="용도와 상관없이 수입할 때 필요">
           <CountOrNone n={must} />
         </Tile>
-        <Tile label="용도별 요건" sub="식품·의약품 등으로 쓸 때만 필요">
+        <Tile label="용도별 요건" info="식품·의약품 등으로 쓸 때만 필요">
           <CountOrNone n={byUse} />
         </Tile>
         <Tile label="위험물">{hazmat ? <span className="text-[20px]">{hazmat}</span> : <span className="text-[20px]">해당 없음</span>}</Tile>
@@ -356,12 +357,18 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function Tile({ label, sub, children, href }: { label: string; sub?: string; children: React.ReactNode; href?: string }) {
+/**
+ * 요약 카드 한 칸: 이름(+ 설명이 있으면 옆에 (i)) / 건수나 "없음"만.
+ * 설명 줄을 본문 아래에 두면 "없음"과 붙어 "없음인데 필요"로 읽혀(2026-12-03 피드백) 이름 옆 (i)(info-tip.tsx)로 옮겼다.
+ */
+function Tile({ label, info, children, href }: { label: string; info?: string; children: React.ReactNode; href?: string }) {
   const body = (
     <>
-      <p className="text-[13px] font-bold text-ink">{label}</p>
+      <p className="flex items-center text-[13px] font-bold text-ink">
+        {label}
+        {info && <InfoTip label={label} text={info} />}
+      </p>
       <p className="mt-1 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">{children}</p>
-      {sub && <p className="mt-0.5 text-[12px] leading-snug font-medium text-ink">{sub}</p>}
     </>
   );
   const cls = "block rounded-xl border border-line bg-white px-4 py-3";
