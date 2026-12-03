@@ -119,6 +119,7 @@ export type FieldErrors = Record<string, string>;
 export function validateReceipt(
   input: ReceiptInput,
   isNewCustomer: boolean,
+  requireFax = true,
 ): { ok: true; row: ReceiptRow } | { ok: false; errors: FieldErrors } {
   const errors: FieldErrors = {};
   const text = (value: string) => value.trim() || null;
@@ -129,6 +130,8 @@ export function validateReceipt(
 
   if (!input.apartmentName.trim()) errors.apartmentName = "아파트명을 입력하세요.";
   if (!input.addressDetail.trim()) errors.addressDetail = "상세주소를 입력하세요.";
+  // 견적서를 팩스로 보내므로 새 접수는 팩스가 필요하다. 이관 자료(접수 상세에서 고칠 때)는 묻지 않는다.
+  if (requireFax && !input.fax.trim()) errors.fax = "팩스 번호를 입력하세요.";
 
   for (const key of ["mobile", "officePhone", "fax"] as const) {
     const value = input[key].trim();

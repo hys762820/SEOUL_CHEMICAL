@@ -20,7 +20,7 @@ export async function saveReceiptEditsAction(id: number, input: ReceiptInput): P
   let checked: ReturnType<typeof validateReceipt>;
   try {
     // 이관한 접수는 상세주소가 비어 있을 수 있어, 고칠 때는 상세주소를 요구하지 않는다.
-    checked = validateReceipt({ ...input, addressDetail: input.addressDetail.trim() || "-" }, false);
+    checked = validateReceipt({ ...input, addressDetail: input.addressDetail.trim() || "-" }, false, false);
   } catch {
     return { ok: false, message: "입력값을 읽지 못했습니다.", errors: {} };
   }

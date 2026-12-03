@@ -570,7 +570,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 {text("email", "이메일", { type: "email" })}
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
-                {text("fax", "팩스", { type: "tel" })}
+                {text("fax", "팩스", { type: "tel", required: true })}
                 {text("sido", "도/광역시")}
                 {text("sigungu", "시/군/구")}
                 {text("district", "구 (시 아래)")}
