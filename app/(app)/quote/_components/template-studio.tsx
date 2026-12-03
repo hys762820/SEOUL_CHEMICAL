@@ -109,8 +109,8 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       )}
 
       <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
-        {/* 왼쪽: 고치는 칸 */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[calc(100vh-170px)] @min-[900px]:min-h-[560px]">
+        {/* 왼쪽: 고치는 칸. 두 상자는 넉넉한 높이(최소 900px)로 두어 상자 안에서 길게 내리지 않는다(대신 화면이 조금 내려간다). */}
+        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[max(calc(100vh-170px),900px)]">
           {/* 탭은 고정하고 아래만 내린다. 내린 글이 탭에 바로 붙어 잘려 보이지 않게 구분선을 두고, 경계에서 글이 서서히 사라지게 한다. */}
           <div className="border-b border-line-soft px-5 pt-[18px] pb-3">
             <div role="tablist" className="flex gap-1 rounded-xl bg-[#f1f3f7] p-1">
@@ -129,7 +129,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         </section>
 
         {/* 오른쪽: 고친 값을 바로 보여 주는 샘플 견적서 */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[calc(100vh-170px)] @min-[900px]:min-h-[560px]">
+        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[max(calc(100vh-170px),900px)]">
           <h2 className="mb-3 font-extrabold">미리보기 (샘플 견적서)</h2>
           {/* 견적서 한 장을 상자에 통째로 맞춰 내리지 않고 본다. */}
           <FitPage className="flex-1 rounded-lg border border-line bg-[#f6f8fb] p-3">
