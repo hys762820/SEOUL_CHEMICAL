@@ -10,6 +10,9 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
+import { UseQuestion, type UseItem } from "./use-question";
+import { StatusBadge } from "./law-group-row";
+import { lawStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
 import type { LawItems } from "../_lib/change-words";
 import { loadChangeDetail } from "../_lib/detail-actions";
@@ -24,7 +27,8 @@ const RELATED_MAX = 3; // 관련 품목 태그는 3개까지, 넘으면 "+N"
 
 /**
  * 관련 품목 태그: 작은 글자 "관련 품목"(labelClass로 숨길 수 있음, 표 머리줄이 있는 곳은 휴대폰 폭에서만) + 품목마다 태그
- * (옅은 하늘색 바탕 + 진한 남색 글씨, 덜 둥근 네모, ✕ 없음). 태그를 누르면 그 품목 하나로 거르기(?item=번호, 다른 조건 유지).
+ * (옅은 하늘색 바탕 + 진한 남색 글씨, 덜 둥근 네모, ✕ 없음). 태그(품목 이름)를 누르면 어디서든 그 품목 상세(?tab=items&item=번호, 2026-12-03 팀원 피드백).
+ * 바뀐 내역을 품목으로 거르는 것은 바뀐 내역 위쪽 품목 선택으로 한다.
  * "+N"을 누르면 숨은 품목 태그가 그 자리에서 모두 펼쳐지고, 끝의 "접기"를 누르면 다시 3개로 접힌다. 줄 펼치기(자세히 보기)와는 따로 동작한다
  * (누를 때 줄의 펼치기·접기로 이어지지 않는다). 바뀐 내역·관련 법령·해외 규제 탭이 같이 쓴다.
  * "모든 품목"도 태그 하나(누를 품목이 없어 링크 아님). 한 줄에 들어가면 한 줄, 넘치면 줄바꿈.
@@ -57,9 +61,9 @@ export function RelatedTags({
         {related.items.slice(0, showAll ? undefined : RELATED_MAX).map((i) => (
           <Link
             key={i.no}
-            href={viewHref(view, { item: i.no })}
+            href={viewHref(view, { tab: "items", item: i.no })}
             onClick={stop}
-            title={`${i.no}. ${i.nameKo} 품목으로 거르기`}
+            title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
             className={`${tag} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky ${
               view.itemList.includes(i.no) ? "ring-1 ring-brand-navy" : ""
             }`}
@@ -96,12 +100,14 @@ export function ChangeItem({
   today,
   related,
   view,
+  uses = [],
 }: {
   c: ChangeRow;
   alertsOff: boolean;
   today: string;
   related?: LawItems | null; // 법령 줄: 관련 품목(law-items.ts). 규제 줄은 undefined
   view: ViewState; // 관련 품목 태그 주소(?item=번호, 다른 조건 유지)
+  uses?: UseItem[]; // "용도에 따라" 줄의 질문에 쓸 품목(규제 줄은 그 품목, 법령 줄은 관련 품목)과 등록된 용도
 }) {
   const [open, setOpen] = useState(false);
   const [detail, setDetail] = useState<ChangeDetail | null>(null);
@@ -198,9 +204,8 @@ export function ChangeItem({
             <>
               <span className="inline-flex flex-wrap items-center gap-1 text-[14px] font-bold whitespace-nowrap text-ink md:justify-end">
                 시행 {c.effectiveOn ?? "-"}
-                {upcoming && (
-                  <span className="rounded-full border border-brand-sky px-1.5 text-[11px] font-semibold text-brand-sky">시행 예정</span>
-                )}
+                {/* 시행일이 미래면 관련 법령 탭과 같은 "곧 시행 · D-N" / "시행 예정 · D-N" */}
+                {upcoming && <StatusBadge s={lawStatus(c.effectiveOn, today)} />}
               </span>
               <span className="block text-[12.5px] whitespace-nowrap text-ink">
                 {version?.word ?? "공포"} {promulgatedOn ?? "-"}
@@ -220,8 +225,11 @@ export function ChangeItem({
           <BeforeAfter c={c} />
           <p className="mt-2">
             <span className="mr-1.5 font-semibold text-ink">적용 여부</span>
-            <AppliesBadge applies={c.applies} /> <span className="text-ink">{APPLIES_MEANING[c.applies]}</span>
+            <AppliesBadge applies={c.applies} />{" "}
+            {c.applies === "용도에 따라" && uses.length > 0 ? null : <span className="text-ink">{APPLIES_MEANING[c.applies]}</span>}
           </p>
+          {/* 용도에 따라: 공통 설명 대신 법령마다 맞는 질문(품목마다), 등록된 용도, 품목 수입요건 보기 */}
+          {c.applies === "용도에 따라" && <UseQuestion lawName={isLaw ? (c.nameKo ?? c.key) : c.field} items={uses} />}
           {detail?.appliesNote && <p className="mt-0.5 pl-[62px] text-ink">{detail.appliesNote}</p>}
           {isLaw && (
             <div className="mt-2">

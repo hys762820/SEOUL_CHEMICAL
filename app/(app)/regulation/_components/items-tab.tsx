@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
 import { InfoTip } from "./info-tip";
+import { UseQuestion } from "./use-question";
+import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import { SOURCE_INFO } from "../_lib/change-words";
 import type { ItemDetail } from "../_lib/screen-data";
@@ -232,7 +234,7 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
           >
             이 품목 바뀐 내역
           </Link>
-          <AlertSwitch itemNo={item.no} alertsEnabled={d.alertsEnabled} />
+          <AlertSwitch itemNo={item.no} alertsEnabled={d.alertsEnabled} mockSend={!isRealSendOn()} />
           {item.custom && <RemoveItemButton itemNo={item.no} nameKo={item.nameKo} />}
         </div>
       </div>
@@ -293,7 +295,15 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
                 {g.rows.map((r, i) => (
                   <tr key={i} className="border-b border-line-soft align-top last:border-0">
                     {showHs && <td className="py-2.5 pr-3 text-ink tabular-nums">{r.hsCode}</td>}
-                    <td className="py-2.5 pr-3 font-bold text-ink">{r.lawName}</td>
+                    <td className="py-2.5 pr-3 font-bold text-ink">
+                      {r.lawName}
+                      {/* 용도에 따라: 법령마다 맞는 질문 + 등록된 용도(이미 이 품목 화면이라 링크 없음) */}
+                      {r.applies === "용도에 따라" && (
+                        <div className="font-normal">
+                          <UseQuestion lawName={r.lawName} items={[{ no: item.no, nameKo: item.nameKo, use: item.use }]} showLink={false} />
+                        </div>
+                      )}
+                    </td>
                     <td className="py-2.5 pr-3 text-ink">{r.agencyName}</td>
                     <td className="py-2.5 pr-3 text-ink">{r.documentName}</td>
                     <td className="py-2.5 pr-3 whitespace-nowrap text-ink tabular-nums">{prettyDates(r.startDate)}</td>

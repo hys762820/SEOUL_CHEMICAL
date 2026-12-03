@@ -9,6 +9,7 @@ import {
   loadChangesPage,
   loadItemDetails,
   loadLastFinishedAt,
+  loadLastSuccessAt,
   loadLastRun,
   loadLawView,
   loadRecentItemChangeCounts,
@@ -27,6 +28,7 @@ import { LawsTab } from "./_components/laws-tab";
 import { OverseasTab } from "./_components/overseas-tab";
 import { loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
 import { SiteSources } from "./_components/site-sources";
+import { CheckLine } from "./_components/check-line";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
 import { SummaryCards } from "./_components/summary-cards";
@@ -71,7 +73,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const today = seoulDate(new Date());
   // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
-  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt] = await Promise.all([
+  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt, lastSuccess] = await Promise.all([
     loadLastRun(db),
     loadItemSettings(db),
     loadItemList(db),
@@ -79,6 +81,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     loadRecentRuns(db),
     loadLawItems(db), // 목록의 관련 품목과 카드의 해당 품목 태그가 같이 쓴다
     loadLastFinishedAt(db),
+    loadLastSuccessAt(db), // 카드 위 한 줄(국내·해외 마지막 성공 확인)
   ]);
   const checkedText = lastFinishedAt ? shortDateTime(lastFinishedAt) : null;
   // ?item=: 지금 품목 목록에 없는 번호는 무시한다(item = 남은 것 중 첫 번호, 품목 탭은 이것 하나를 고른 것으로 본다).
@@ -104,7 +107,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           },
           range: periodRange(view, today),
           page: view.page,
-          pageSize: view.size,
         })
       : null,
   ]);
@@ -125,19 +127,19 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       {/* 제목 줄(공용 PageHead와 같은 모양) + 오른쪽 작은 글씨 마지막 확인 */}
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
-        {/* 국내 매일 확인(regulation-customs·chem·law·hs)이 끝난 시각. 해외 확인 시각은 해외 규제 탭 안에 따로 */}
-        {checkedText && <p className="text-[13px] font-medium text-ink tabular-nums">국내 마지막 확인 {checkedText}</p>}
+        {/* 확인 시각은 요약 카드 바로 위 한 줄(CheckLine, 국내·해외 같이)에 있다(2026-12-03) */}
       </div>
       <NoticeBanners banners={banners} />
+      <CheckLine domestic={lastSuccess.domestic} overseas={lastSuccess.overseas} today={today} />
       <SummaryCards summary={summary} overseas={overseasSummary} view={view} />
       <Tabs view={view} />
       {view.tab === "changes" && (
         <ChangesTab
-          data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: view.size ?? PAGE_SIZE }}
+          data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: PAGE_SIZE }}
           view={view}
           alertsOff={alertsOff}
           today={today}
-          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo, use: it.use }))}
           lawItems={lawItems}
           checkedText={checkedText}
         />
@@ -173,7 +175,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             from: view.from,
             to: view.to,
             page: view.page,
-            pageSize: view.size,
             today,
           })}
           view={view}

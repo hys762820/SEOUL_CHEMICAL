@@ -301,6 +301,35 @@ export async function loadLastFinishedAt(db: SupabaseClient): Promise<string | n
 }
 
 /**
+ * 요약 카드 위 한 줄의 확인 시각(2026-12-03): 국내(regulation-customs·chem·law·hs)와 해외(regulation-overseas-*) 각각
+ * 마지막으로 성공한 실행이 끝난 시각. 기록이 없으면 null.
+ */
+export async function loadLastSuccessAt(db: SupabaseClient): Promise<{ domestic: string | null; overseas: string | null }> {
+  const [d, o] = await Promise.all([
+    db
+      .from("collection_runs")
+      .select("finished_at")
+      .in("source", ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs"])
+      .eq("success", true)
+      .not("finished_at", "is", null)
+      .order("finished_at", { ascending: false })
+      .limit(1),
+    db
+      .from("collection_runs")
+      .select("finished_at")
+      .like("source", "regulation-overseas-%")
+      .eq("success", true)
+      .not("finished_at", "is", null)
+      .order("finished_at", { ascending: false })
+      .limit(1),
+  ]);
+  if (d.error) throw new Error(`실행 기록 읽기 실패: ${d.error.message}`);
+  if (o.error) throw new Error(`실행 기록 읽기 실패: ${o.error.message}`);
+  const at = (r: typeof d) => (r.data?.[0]?.finished_at ? String(r.data[0].finished_at) : null);
+  return { domestic: at(d), overseas: at(o) };
+}
+
+/**
  * 품목마다 최근 7일(요약 카드와 같은 기준, detected_at 서울 날짜) 바뀐 내역 줄 수.
  * 바뀐 내역 탭에서 그 품목을 고르면 보이는 줄과 같다: 그 품목의 규제 줄 + 그 품목이 관련 품목에 들어 있는 법령 줄(모든 품목 법령 포함).
  */
@@ -581,7 +610,8 @@ export type LawRowView = {
     promulgatedOn: string | null;
     promulgationNo: string;
     revisionType: string;
-    effectiveOn: string | null;
+    effectiveOn: string | null; // 법 전체 시행일(원문 기본정보 시행일자)
+    effectiveDates: string[]; // 같은 판의 시행일 전부(법 전체 + 일부 조항, 2026-12-03). 비면 채우기 전
     ministry: string;
     lastSeenAt: string;
   } | null; // 아직 기준 저장 전이면 null
@@ -593,7 +623,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
   const [versions, runs, past, lists, lawItems] = await Promise.all([
     db
       .from("regulation_law_versions")
-      .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, ministry, last_seen_at")
+      .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, effective_dates, ministry, last_seen_at")
       .eq("is_active", true),
     db
       .from("collection_runs")
@@ -636,6 +666,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
             promulgationNo: String(r.promulgation_no ?? ""),
             revisionType: String(r.revision_type ?? ""),
             effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
+            effectiveDates: Array.isArray(r.effective_dates) ? (r.effective_dates as string[]).map((d) => String(d).slice(0, 10)) : [],
             ministry: String(r.ministry ?? ""),
             lastSeenAt: String(r.last_seen_at),
           }

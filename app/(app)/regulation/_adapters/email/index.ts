@@ -17,6 +17,11 @@ function createRealEmailAdapter(): EmailAdapter | null {
 export const NO_REAL_SERVICE_WARNING =
   "REAL_SEND_ENABLED가 true지만 실제 메일 서비스가 아직 없어 모의 발송합니다.";
 
+/** 지금 실제로 메일을 보내는지(REAL_SEND_ENABLED='true' 이고 실제 구현이 있을 때만). 화면 "현재 모의 발송" 표시에 쓴다 */
+export function isRealSendOn(): boolean {
+  return process.env.REAL_SEND_ENABLED === "true" && createRealEmailAdapter() !== null;
+}
+
 export function getEmailAdapter(log: (line: string) => void = console.log): EmailAdapter {
   const realEnabled = process.env.REAL_SEND_ENABLED === "true";
   const real = realEnabled ? createRealEmailAdapter() : null;

@@ -7,7 +7,11 @@ import type { Applies } from "./applicability";
 import type { LawItems } from "./change-words";
 import type { LawRowView } from "./screen-data";
 
-export type LawStatus = { kind: "soon" | "upcoming" | "inForce" | "unknown"; date: string | null; dDay: number | null };
+/**
+ * 시행 상태. partial = 법 전체는 시행 중인데 일부 조항 시행일이 아직 오지 않음(2026-12-03, "시행 중 · 일부 조항 시행 예정").
+ * date·dDay 는 soon/upcoming 은 법 전체 시행일, partial 은 가장 가까운 일부 조항 시행일.
+ */
+export type LawStatus = { kind: "soon" | "upcoming" | "partial" | "inForce" | "unknown"; date: string | null; dDay: number | null };
 
 export type LawMember = {
   role: string; // 법률 / 시행령 / 시행규칙 / 고시
@@ -15,7 +19,8 @@ export type LawMember = {
   promulgatedOn: string | null;
   promulgationNo: string;
   revisionType: string;
-  effectiveOn: string | null;
+  effectiveOn: string | null; // 법 전체 시행일
+  partial: { date: string; dDay: number | null; upcoming: boolean }[]; // 일부 조항 시행일(법 전체 시행일 빼고), 오름차순
   status: LawStatus;
   url: string;
 };
@@ -28,7 +33,7 @@ export type LawGroup = {
   appliesNote: string | null;
   related: LawItems | null;
   url: string; // 법률 원문
-  latest: { date: string; role: string; revisionType: string } | null; // 묶음 안에서 가장 최근 공포(발령)
+  latest: { date: string; role: string; revisionType: string; url: string } | null; // 묶음 안에서 가장 최근 공포(발령), url = 그 판 원문
   status: LawStatus;
   members: LawMember[];
   history: { detectedAt: string; role: string; text: string }[]; // 묶음 전체 개정 이력, 최신 순
@@ -66,26 +71,43 @@ export function groupLaws(rows: LawRowView[], today: string): LawGroup[] {
   }
   return [...groups.entries()].map(([key, list]) => {
     const head = list.find((r) => roleOf(r) === "법률" || roleOf(r) === "고시") ?? list[0];
-    const members: LawMember[] = list.map((r) => ({
-      role: roleOf(r),
-      name: r.watch.name,
-      promulgatedOn: r.version?.promulgatedOn ?? null,
-      promulgationNo: r.version?.promulgationNo ?? "",
-      revisionType: r.version?.revisionType ?? "",
-      effectiveOn: r.version?.effectiveOn ?? null,
-      status: lawStatus(r.version?.effectiveOn ?? null, today),
-      url: r.url,
-    }));
+    const members: LawMember[] = list.map((r) => {
+      const main = r.version?.effectiveOn ?? null;
+      const partial = (r.version?.effectiveDates ?? [])
+        .filter((d) => d !== main)
+        .map((d) => ({ date: d, dDay: d > today ? daysBetween(today, d) : null, upcoming: d > today }));
+      const base = lawStatus(main, today);
+      const nextPartial = partial.find((p) => p.upcoming);
+      // 법 전체는 시행 중인데 일부 조항이 아직이면 partial
+      const status: LawStatus = base.kind === "inForce" && nextPartial ? { kind: "partial", date: nextPartial.date, dDay: nextPartial.dDay } : base;
+      return {
+        role: roleOf(r),
+        name: r.watch.name,
+        promulgatedOn: r.version?.promulgatedOn ?? null,
+        promulgationNo: r.version?.promulgationNo ?? "",
+        revisionType: r.version?.revisionType ?? "",
+        effectiveOn: main,
+        partial,
+        status,
+        url: r.url,
+      };
+    });
     const latestMember = members
       .filter((m) => m.promulgatedOn)
       .sort((a, b) => (a.promulgatedOn! < b.promulgatedOn! ? 1 : -1))[0];
     const upcoming = members.filter((m) => m.effectiveOn && m.effectiveOn > today).sort((a, b) => (a.effectiveOn! < b.effectiveOn! ? -1 : 1));
     const inForce = members.filter((m) => m.effectiveOn && m.effectiveOn <= today).sort((a, b) => (a.effectiveOn! < b.effectiveOn! ? 1 : -1));
-    const status = upcoming[0]
+    // 묶음 상태: 법 전체 시행일이 미래인 판이 있으면 그것(곧 시행·시행 예정), 없고 일부 조항만 미래면 "시행 중 · 일부 조항 시행 예정"
+    const partialNext = members
+      .flatMap((m) => m.partial.filter((p) => p.upcoming))
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    const status: LawStatus = upcoming[0]
       ? lawStatus(upcoming[0].effectiveOn, today)
-      : inForce[0]
-        ? lawStatus(inForce[0].effectiveOn, today)
-        : lawStatus(null, today);
+      : partialNext
+        ? { kind: "partial", date: partialNext.date, dDay: partialNext.dDay }
+        : inForce[0]
+          ? lawStatus(inForce[0].effectiveOn, today)
+          : lawStatus(null, today);
     const history = list
       .flatMap((r) => r.pastHistory.map((p) => ({ detectedAt: p.detectedAt, role: roleOf(r), text: p.text })))
       .sort((a, b) => (a.detectedAt < b.detectedAt ? 1 : -1));
@@ -98,7 +120,7 @@ export function groupLaws(rows: LawRowView[], today: string): LawGroup[] {
       related: head.related ?? list.find((r) => r.related)?.related ?? null,
       url: head.url,
       latest: latestMember
-        ? { date: latestMember.promulgatedOn!, role: latestMember.role, revisionType: latestMember.revisionType }
+        ? { date: latestMember.promulgatedOn!, role: latestMember.role, revisionType: latestMember.revisionType, url: latestMember.url }
         : null,
       status,
       members,
@@ -107,5 +129,5 @@ export function groupLaws(rows: LawRowView[], today: string): LawGroup[] {
   });
 }
 
-/** 곧 시행·시행 예정 묶음인지(묶음 중 시행일이 오늘 뒤인 판이 있음) */
-export const hasUpcoming = (g: LawGroup) => g.status.kind === "soon" || g.status.kind === "upcoming";
+/** 곧 시행·시행 예정 묶음인지(묶음 중 시행일이 오늘 뒤인 판이 있음, 일부 조항만 미래인 묶음도 넣는다 — 그 줄은 "일부 조항 시행 예정") */
+export const hasUpcoming = (g: LawGroup) => g.status.kind === "soon" || g.status.kind === "upcoming" || g.status.kind === "partial";

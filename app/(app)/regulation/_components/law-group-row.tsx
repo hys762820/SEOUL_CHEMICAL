@@ -62,7 +62,11 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
         <div className="tabular-nums">
           <Label>시행</Label>
           <StatusBadge s={g.status} />
-          {g.status.date && <span className="mt-0.5 block text-ink">{g.status.date}</span>}
+          {g.status.date && (
+            <span className="mt-0.5 block text-ink">
+              {g.status.kind === "partial" ? `일부 조항 ${g.status.date} · D-${g.status.dDay}` : g.status.date}
+            </span>
+          )}
         </div>
         {/* 적용 여부 */}
         <div>
@@ -76,14 +80,15 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
         </div>
         {/* 원문 */}
         <div className="md:text-right">
+          {/* 원문: 묶음 안에서 가장 최근 개정된 판(예: "개정 시행령 원문")으로. 개정 정보가 없으면 법률(고시) 원문 */}
           <a
-            href={g.url}
+            href={g.latest?.url ?? g.url}
             target="_blank"
             rel="noopener noreferrer"
             onClick={stop}
             className="text-[13.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline"
           >
-            원문 ↗
+            {g.latest ? `개정 ${g.latest.role} 원문` : `${g.members[0]?.role ?? "법률"} 원문`} ↗
           </a>
         </div>
       </div>
@@ -102,10 +107,16 @@ export function LawGroupRow({ g, odd, tagView }: { g: LawGroup; odd: boolean; ta
                     공포 {m.promulgatedOn ?? "-"}
                     {m.promulgationNo ? ` 제${m.promulgationNo}호` : ""}
                   </span>
-                  <span className="text-ink">시행 {m.effectiveOn ?? "-"}</span>
-                  <StatusBadge s={m.status} />
+                  <span className="font-semibold text-ink">시행 {m.effectiveOn ?? "-"}</span>
+                  <StatusBadge s={m.status.kind === "partial" ? { kind: "inForce", date: m.effectiveOn, dDay: null } : m.status} />
+                  {/* 일부 조항 시행일(법 전체 시행일과 다른 날): 작게 */}
+                  {m.partial.length > 0 && (
+                    <span className="order-last basis-full pl-[76px] text-[12.5px] text-ink">
+                      {m.partial.map((p) => `일부 조항 ${p.date}${p.upcoming ? ` 시행 예정 · D-${p.dDay}` : " 시행"}`).join(" / ")}
+                    </span>
+                  )}
                   <a href={m.url} target="_blank" rel="noopener noreferrer" className="ml-auto text-[13.5px] font-semibold text-brand-sky hover:underline">
-                    원문 ↗
+                    {m.role} 원문 ↗
                   </a>
                 </li>
               ))}
@@ -165,10 +176,13 @@ function Label({ children }: { children: React.ReactNode }) {
   return <span className="mr-2 text-[12.5px] text-ink md:hidden">{children}</span>;
 }
 
-function StatusBadge({ s }: { s: LawStatus }) {
+/** 시행 상태 표시(관련 법령 탭·바뀐 내역 탭 같이): 30일 안 "곧 시행 · D-N", 그 뒤 "시행 예정 · D-N", 시행 중, 확인 전 */
+export function StatusBadge({ s }: { s: LawStatus }) {
   const base = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
   if (s.kind === "soon") return <span className={`${base} bg-brand-navy text-white`}>곧 시행 · D-{s.dDay}</span>;
-  if (s.kind === "upcoming") return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 예정</span>;
+  if (s.kind === "upcoming") return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 예정 · D-{s.dDay}</span>;
+  if (s.kind === "partial")
+    return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 중 · 일부 조항 시행 예정</span>;
   if (s.kind === "inForce") return <span className={`${base} bg-canvas text-ink ring-1 ring-line`}>시행 중</span>;
   return <span className={`${base} text-ink`}>확인 전</span>;
 }

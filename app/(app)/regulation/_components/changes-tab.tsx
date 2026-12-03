@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Pager } from "./pager";
+import { LIST_ANCHOR, Pager } from "./pager";
 import { Panel } from "@/app/(app)/page-frame";
 import { APPLIES_ORDER } from "../_lib/alert";
 import type { LawItems } from "../_lib/change-words";
@@ -25,7 +25,7 @@ import {
 } from "./view";
 import type { AppliesCode, ListKind, ListSort, ListType, ViewState } from "./view";
 
-// 바뀐 내역 탭: 제목 줄([품목 선택] [최근 7일] [최근 30일] [기간 설정]) → 걸린 조건 칩 줄 → 표 머리줄 → 목록(한 페이지 10줄, screen-data.ts PAGE_SIZE) → 페이지 나누기.
+// 바뀐 내역 탭: 제목 줄([품목 선택] [최근 7일] [최근 30일] [기간 설정]) → 걸린 조건 칩 줄 → 표 머리줄 → 목록(한 페이지 10줄 고정, screen-data.ts PAGE_SIZE) → 페이지 나누기.
 // 머리줄(구분 | 대상 법령·품목 | 변경 내용 | 적용 여부 (i) | 일자)의 칸 이름을 누르면 거르기·정렬 선택 상자(header-menu.tsx).
 // 상태는 주소(?kind=&type=&applies=&sort=&item=&period=&from=&to=)에 담고, 거르기는 서버에서 DB 조회로 한다(screen-data.ts loadChangesPage).
 // 칩(condition-chips.tsx)은 머리줄 메뉴로 거는 조건(구분·변경 내용·적용 여부·일자 정렬)에만 있고 ✕로 하나씩 푼다. 없으면 칩 줄을 숨긴다.
@@ -53,13 +53,20 @@ export function ChangesTab({
   view: ViewState;
   alertsOff: Set<number>; // 알림 꺼진 품목: 목록에는 보이고 "알림 꺼짐" 표시
   today: string; // 서울 오늘 YYYY-MM-DD ("시행 예정" 표시용)
-  items: { no: number; nameKo: string }[]; // 지금 품목 목록(품목 선택 상자)
+  items: { no: number; nameKo: string; use?: string }[]; // 지금 품목 목록(품목 선택 상자, "용도에 따라" 질문의 등록된 용도)
   lawItems: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts)
   checkedText: string | null; // 마지막 확인 "12/01 07:30"(빈 목록 문구 끝에 붙인다). 기록 없으면 null
 }) {
-  const { rows, total, page, pageCount, pageSize } = data;
-  const first = rows.length ? (page - 1) * pageSize + 1 : 0;
-  const last = rows.length ? first + rows.length - 1 : 0;
+  const { rows, total, page, pageCount } = data;
+  // "용도에 따라" 줄의 질문에 쓸 품목: 규제 줄은 그 품목, 법령 줄은 관련 품목(모든 품목이면 없음)
+  const itemByNo = new Map(items.map((it) => [it.no, it]));
+  const usesFor = (c: (typeof rows)[number]) => {
+    const nos = c.source === "law" ? (lawItems.get(c.nameKo ?? "")?.all ? [] : (lawItems.get(c.nameKo ?? "")?.items ?? []).map((i) => i.no)) : c.itemNo != null ? [c.itemNo] : [];
+    return nos.flatMap((no) => {
+      const it = itemByNo.get(no);
+      return it ? [{ no, nameKo: it.nameKo, use: it.use ?? "미확인" }] : [];
+    });
+  };
 
   // 머리줄 선택 상자: "전체"는 그 조건을 푼다.
   const opts = <T extends string>(all: string | null, values: T[], label: (v: T) => string, cur: T | null, key: keyof ViewState) => {
@@ -113,6 +120,8 @@ export function ChangesTab({
 
         <ConditionChips chips={chips} />
 
+        {/* 쪽을 넘기면 여기(목록 표 맨 위)로 온다 */}
+        <div id={LIST_ANCHOR} className="scroll-mt-4" />
         {/* 표 머리줄: 아래 줄과 같은 칸. 칸 이름을 누르면 거르기·정렬. 좁은 화면에서는 줄이 세로로 쌓여 숨긴다 */}
         <div
           className={`hidden rounded-md border-b border-line bg-canvas py-1.5 text-[11.5px] font-bold text-ink md:grid md:items-center ${LIST_GAP} ${LIST_COLS_MD}`}
@@ -163,20 +172,14 @@ export function ChangesTab({
                 today={today}
                 related={c.source === "law" ? (lawItems.get(c.nameKo ?? "") ?? null) : undefined}
                 view={view}
+                uses={c.applies === "용도에 따라" ? usesFor(c) : []}
               />
             ))}
           </ul>
         )}
 
-        {/* "전체 N건 중 a~b"(지금 자리) + 쪽 넘김(가운데, pager.tsx) */}
-        {total > 0 && (
-          <div className="mt-3 border-t border-line-soft pt-3">
-            <p className="text-[12.5px] text-ink tabular-nums">
-              전체 {total}건 중 {first}~{last}
-            </p>
-            <Pager view={view} page={page} pageCount={pageCount} size={pageSize} />
-          </div>
-        )}
+        {/* 쪽 넘김: 왼쪽 "전체 N건", 가운데 ‹ 쪽 번호 ›(pager.tsx). 목록과 사이에 선 없이 여백만 */}
+        {total > 0 && <Pager view={view} page={page} pageCount={pageCount} total={total} />}
       </div>
     </Panel>
   );

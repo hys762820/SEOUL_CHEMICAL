@@ -1,6 +1,9 @@
 import Link from "next/link";
 import type { Applies } from "../_lib/applicability";
 import { LAW_WATCH } from "../_lib/law-watch";
+
+/** 모든 품목에 공통 적용되는 법(감시 목록의 "공통 적용", 시행령·시행규칙은 법률 이름 하나로) */
+const COMMON_LAWS = [...new Set(LAW_WATCH.filter((w) => w.applies === "공통 적용").map((w) => w.name.replace(/ 시행(령|규칙)$/, "")))];
 import type { ItemDetail } from "../_lib/screen-data";
 import { GridRow } from "./grid-row";
 import { prettyDates, viewHref } from "./view";
@@ -10,7 +13,10 @@ import type { ViewState } from "./view";
 // 줄 = 지금 품목 목록(번호 순, 검색어가 있으면 거른 품목만). 첫 칸 "번호 품명" + 아래 HS 10자리, 최근 7일 바뀐 내역이 있으면 "● 바뀜".
 // 칸 = 세관장확인 지금 기준에 나오는 법령('해당 없음(다른 물질)' 줄은 뺌), 감시 목록(law-watch.ts) 순서(목록에 없는 법령은 뒤에 이름 순).
 //   칸 이름은 짧게(아래 SHORT_NAME, 화면 이름표만). 맨 오른쪽 "위험물" 칸: 위험물(소방청) 품명이 '제N류'로 시작하면 "제N류".
-// 칸 안: 항상 = 채운 남색 동그라미, 확인 필요 = 두꺼운 남색 테두리, 용도에 따라 = 하늘색 테두리, 그 밖(공통 적용 등)은 비움.
+// 제목 "품목별 세관장확인 요건 비교"(2026-12-03). 범례는 표 위 한 줄.
+// 칸 안: 항상 = 채운 남색 동그라미, 확인 필요 = 두꺼운 남색 테두리, 용도에 따라 = 하늘색 테두리,
+//   그 법령 줄이 다른 물질 대상뿐이면 "해당 없음" 글자, 그 법령 줄이 아예 없으면 "–"(요건 없음). 빈칸이 여러 뜻을 갖지 않게(2026-12-03 팀원 피드백).
+//   공통 적용 법(관세법 등 모든 수입에 적용, law-watch.ts)은 표에 넣지 않고 표 위 한 줄 "모든 품목에 공통 적용: …".
 //   한 품목에 같은 법령 줄이 여러 개면 가장 센 것(항상 > 확인 필요 > 용도에 따라). title "법령 · 서류 · 적용 여부".
 // 줄을 누르면 ?tab=items&item=번호(목록 보기로 그 품목 상세). 첫 칸은 가로 스크롤 때 고정.
 
@@ -54,7 +60,9 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
   const rows = details.slice().sort((a, b) => a.item.no - b.item.no);
   return (
     <div>
-      {/* 범례 */}
+      <h3 className="mb-1.5 text-[16px] font-extrabold text-ink">품목별 세관장확인 요건 비교</h3>
+      {COMMON_LAWS.length > 0 && <p className="mb-1 text-[13px] text-ink">모든 품목에 공통 적용: {COMMON_LAWS.join(", ")}</p>}
+      {/* 범례(표 위 한 줄) */}
       <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink">
         <span className="inline-flex items-center gap-1.5">
           <Dot applies="항상" /> 항상
@@ -68,7 +76,12 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
         <span className="inline-flex items-center gap-1.5">
           <HazmatBox text="제N류" /> 위험물 품명
         </span>
-        <span>빈칸 = 세관장확인 요건 없음(또는 공통 적용·해당 없음)</span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="font-bold">–</span> 요건 없음
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="text-[12px] font-semibold">해당 없음</span> 같은 HS 코드의 다른 물질 대상
+        </span>
       </p>
       <div className="overflow-x-auto rounded-xl border border-line">
         <table className="w-full border-collapse text-[14px]">
@@ -110,18 +123,35 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
                   </th>
                   {laws.map((l) => {
                     const c = gridCell(d, l);
+                    const otherOnly = !c && d.customs.some((r) => r.lawName === l && r.applies === "해당 없음(다른 물질)");
                     return (
                       <td key={l} className="px-2 py-2 text-center">
-                        {c && (
+                        {c ? (
                           <span title={`${c.lawName} · ${c.documentName} · ${c.applies}${c.startDate ? ` · 적용 ${prettyDates(c.startDate)}` : ""}`}>
                             <Dot applies={c.applies} />
                             <span className="sr-only">{c.applies}</span>
+                          </span>
+                        ) : otherOnly ? (
+                          <span className="text-[12px] font-semibold whitespace-nowrap text-ink" title={`${l} · 같은 HS 코드의 다른 물질 대상`}>
+                            해당 없음
+                          </span>
+                        ) : (
+                          <span className="font-bold text-ink" title={`${l} · 요건 없음`}>
+                            –<span className="sr-only">요건 없음</span>
                           </span>
                         )}
                       </td>
                     );
                   })}
-                  <td className="px-2 py-2 text-center">{hz && <HazmatBox text={hz} />}</td>
+                  <td className="px-2 py-2 text-center">
+                    {hz ? (
+                      <HazmatBox text={hz} />
+                    ) : (
+                      <span className="font-bold text-ink" title="위험물 품명 없음">
+                        –<span className="sr-only">없음</span>
+                      </span>
+                    )}
+                  </td>
                 </GridRow>
               );
             })}

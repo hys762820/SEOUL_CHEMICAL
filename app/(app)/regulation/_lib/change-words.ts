@@ -75,14 +75,15 @@ export function parseLawVersionText(text: string | null): LawVersionParts | null
   };
 }
 
-/** 법령 한 줄 쉬운 말: "일부개정 공포 (시행 2026-12-31 예정)" / "일부개정 공포 (시행 2026-04-02)". */
+/** 법령 한 줄 쉬운 말: "일부개정 공포"(시행일은 날짜 칸에만, 2026-12-03). */
 export function lawWhatText(afterValue: string | null, effectiveOn: string | null, today: string): string {
   const p = parseLawVersionText(afterValue);
   const word = p?.word ?? "공포";
   const type = p?.revisionType ?? LAW_CHANGE_WORD;
-  const eff = effectiveOn ?? p?.effectiveOn ?? null;
-  if (!eff) return `${type} ${word}`;
-  return `${type} ${word} (시행 ${eff}${eff > today ? " 예정" : ""})`;
+  // 2026-12-03: 시행일은 날짜 칸에만(시행 예정이면 "시행 예정 · D-N"). 변경 내용 칸에는 "일부개정 공포"처럼 사실만.
+  void effectiveOn;
+  void today;
+  return `${type} ${word}`;
 }
 
 /** 규제 한 줄 쉬운 말: 칸 이름 + 바뀐 종류. 예: "화학물질관리법 수입요건 내용 바뀜". */

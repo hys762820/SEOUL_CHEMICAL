@@ -8,6 +8,9 @@
 //   시행 예정 판이 나중에 시행일이 되어 현행이 되어도 같은 판(같은 일련번호·공포일·번호)이라 다시 알리지 않는다(시행일만 고쳐 둔다).
 // - 기준 보정: 새 판의 공포(발령)일이 그 법령을 처음 본 날(first_seen_at, 서울 날짜)보다 앞이면 감시를 시작하기 전에 나온 판이다.
 //   바뀐 내역·알림 없이 표의 기준만 고친다(예: 2026-12-01 시행 예정 판까지 보게 바꿨을 때 9~10월 공포 판 5건. 과거 이력에 이미 있음).
+// - 시행일이 여러 개인 판(2026-12-03): 같은 판(일련번호)이 시행일마다 한 줄씩 온다. 매일 목록(nw=2,3)에는 이미 지난 "연혁" 줄이 빠지므로
+//   고른 판의 공포일 하루로 연혁까지(nw=1,2,3) 한 번 더 물어 시행일을 모두 모은다(effective_dates). 여럿이면 원문 기본정보 시행일자를
+//   effective_on(법 전체 시행일)으로 쓴다. 원문을 못 받으면 effective_on 은 표의 지금 값 그대로. 시행일만 바뀌는 것은 바뀐 내역을 남기지 않는다.
 // - 조회에 실패했거나 못 찾은 법령은 그 법령만 판단하지 않는다(삭제로 보지 않는다).
 // - 감시 목록에서 빠진 법령은 is_active = false 만 하고 바뀐 내역은 남기지 않는다.
 
@@ -36,6 +39,7 @@ export type DbLawRow = {
   promulgationNo: string;
   revisionType: string;
   effectiveOn: string | null;
+  effectiveDates?: string[] | null; // 같은 판의 시행일 전부(null = 아직 채우지 않음)
   isActive: boolean;
   firstSeenOn?: string | null; // first_seen_at 의 서울 날짜(YYYY-MM-DD). 없으면 기준 보정을 하지 않는다
 };
@@ -90,17 +94,44 @@ export async function fetchLawVersions(
     }
     for (const w of list) {
       const hit = latestVersion(rows, w.name, today);
-      if (hit) found.push({ watch: w, version: hit });
+      if (hit) found.push({ watch: w, version: kind === "law" ? await withEffectiveDates(adapter, query, hit, delayMs) : hit });
       else failures.push({ name: w.name, error: `검색 결과에 "${w.name}" 이(가) 없습니다 (검색어 "${query}", ${rows.length}건)` });
     }
   }
   return { found, failures, queried: groups.size };
 }
 
+/**
+ * 법령 판의 시행일 전부(같은 일련번호)와 법 전체 시행일. 공포일 하루로 연혁까지 묻고(요청 1번), 여럿이면 원문 기본정보(요청 1번).
+ * 묻다 실패하면 effectiveDates 없이 그대로(표의 effective_dates 는 고치지 않음).
+ */
+export async function withEffectiveDates(adapter: LawAdapter, query: string, hit: LawVersion, delayMs = 300): Promise<LawVersion> {
+  if (!hit.promulgatedOn) return hit;
+  const wait = () => (delayMs > 0 ? new Promise((r) => setTimeout(r, delayMs)) : Promise.resolve());
+  try {
+    await wait();
+    const rows = await adapter.searchHistory("law", query, { from: hit.promulgatedOn, to: hit.promulgatedOn, maxPages: 1 });
+    const dates = [...new Set(rows.filter((r) => r.name === hit.name && r.versionKey === hit.versionKey).map((r) => r.effectiveOn).filter((d): d is string => !!d))];
+    if (hit.effectiveOn && !dates.includes(hit.effectiveOn)) dates.push(hit.effectiveOn);
+    dates.sort();
+    if (dates.length <= 1) return { ...hit, effectiveDates: dates };
+    await wait();
+    let base: string | null = null;
+    try {
+      base = await adapter.getBaseEffective(hit.versionKey);
+    } catch {
+      base = null;
+    }
+    return base ? { ...hit, effectiveOn: base, effectiveDates: dates } : { ...hit, effectiveDates: dates, baseMissing: true };
+  } catch {
+    return hit;
+  }
+}
+
 export async function loadLawRows(db: SupabaseClient): Promise<DbLawRow[] | null> {
   const { data, error } = await db
     .from(LAW_TABLE)
-    .select("id, kind, law_key, name, version_key, promulgated_on, promulgation_no, revision_type, effective_on, is_active, first_seen_at")
+    .select("id, kind, law_key, name, version_key, promulgated_on, promulgation_no, revision_type, effective_on, effective_dates, is_active, first_seen_at")
     .order("id");
   if (error) {
     if (error.code === "42P01" || error.code === "PGRST205" || /does not exist|Could not find the table/i.test(error.message)) return null;
@@ -116,6 +147,7 @@ export async function loadLawRows(db: SupabaseClient): Promise<DbLawRow[] | null
     promulgationNo: String(r.promulgation_no ?? ""),
     revisionType: String(r.revision_type ?? ""),
     effectiveOn: r.effective_on == null ? null : String(r.effective_on).slice(0, 10),
+    effectiveDates: Array.isArray(r.effective_dates) ? (r.effective_dates as string[]).map((d) => String(d).slice(0, 10)) : null,
     isActive: r.is_active === true,
     firstSeenOn:
       r.first_seen_at == null
@@ -156,16 +188,22 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
     skipped: fetched.failures.map((f) => f.name),
   };
   const seen = new Set<string>();
-  for (const { watch, version } of fetched.found) {
+  for (const found of fetched.found) {
+    const { watch } = found;
+    let { version } = found;
     const key = `${version.kind}|${version.lawKey}`;
     seen.add(key);
-    const old = byKey.get(key);
-    if (!old) {
+    const old0 = byKey.get(key);
+    if (!old0) {
       plan.insert.push(version);
       continue;
     }
+    const old = old0;
     const changed = versionChanged(old, version);
-    if (changed || !old.isActive || old.name !== version.name || old.effectiveOn !== version.effectiveOn) {
+    // 시행일이 여러 개인데 원문 기본정보를 못 받았으면, 같은 판의 effective_on 은 표의 지금 값 그대로 둔다
+    if (version.baseMissing && !changed) version = { ...version, effectiveOn: old.effectiveOn };
+    const datesChanged = version.effectiveDates !== undefined && JSON.stringify(version.effectiveDates) !== JSON.stringify(old.effectiveDates ?? null);
+    if (changed || !old.isActive || old.name !== version.name || old.effectiveOn !== version.effectiveOn || datesChanged) {
       plan.update.push({ id: old.id, version, changed });
     } else {
       plan.touch.push(old.id);
@@ -210,6 +248,7 @@ function row(v: LawVersion) {
     promulgation_no: v.promulgationNo,
     revision_type: v.revisionType,
     effective_on: v.effectiveOn,
+    ...(v.effectiveDates !== undefined ? { effective_dates: v.effectiveDates } : {}),
     ministry: v.ministry,
   };
 }

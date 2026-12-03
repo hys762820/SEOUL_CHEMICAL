@@ -7,6 +7,7 @@ import { viewHref } from "./view";
 import type { ListKind, OverseasCountry, ViewState } from "./view";
 
 // 요약 카드 3개(바뀐 규제 / 바뀐 법령 / 새 해외 문서). 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.
+// "최근 7일" 기준은 카드 바로 위 한 줄(check-line.tsx)에만 쓰고 카드마다 반복하지 않는다(2026-12-03).
 // - 바뀐 규제·바뀐 법령 = 날짜(detected_at)가 최근 7일인 줄 수(확인 여부·불러온 개정 이력 여부와 상관없이, 알림 꺼진 품목은 바뀐 규제에서 뺌, screen-data.ts loadSummary).
 // - 새 해외 문서 = regulation_overseas_docs 에서 처음 본 날(first_seen_at)이 최근 7일인 켜진 줄 수 = 해외 규제 목록 [최근 7일] 전체 건수(overseas-screen.ts loadOverseasSummary).
 // 카드 왼쪽(제목·설명·숫자)을 누르면: 바뀐 규제 → 바뀐 내역(구분 규제, 최근 7일), 바뀐 법령 → 바뀐 내역(구분 법령, 최근 7일), 새 해외 문서 → 해외 규제(최근 7일).
@@ -25,12 +26,11 @@ type CardKey = ListKind | "overseas";
 type Card = {
   key: CardKey;
   title: string;
-  basis: string; // 제목 아래: 무엇을 세는지
   count: number;
   emptyText: string; // 0건일 때 숫자 아래
   href: string;
   active: boolean;
-  tagLabel: string; // "해당 품목" / "나라"
+  tagLabel: string; // "해당 품목" / "발행국"(문서를 낸 나라, 2026-12-03 "나라"에서 바꿈)
   tags: ReactNode[];
 };
 
@@ -39,9 +39,8 @@ export function SummaryCards({ summary, overseas, view }: { summary: Summary; ov
     {
       key: "regulation",
       title: "바뀐 규제",
-      basis: "최근 7일 동안 바뀐 것",
       count: summary.changedRegulations,
-      emptyText: "최근 7일 동안 바뀐 것이 없습니다",
+      emptyText: "바뀐 것이 없습니다",
       href: viewHref(view, { tab: "changes", kind: "regulation", period: 7, from: null, to: null, item: null }),
       active: view.tab === "changes" && view.kind === "regulation",
       tagLabel: "해당 품목",
@@ -50,9 +49,8 @@ export function SummaryCards({ summary, overseas, view }: { summary: Summary; ov
     {
       key: "law",
       title: "바뀐 법령",
-      basis: "최근 7일 동안 바뀐 것",
       count: summary.changedLaws,
-      emptyText: "최근 7일 동안 바뀐 것이 없습니다",
+      emptyText: "바뀐 것이 없습니다",
       href: viewHref(view, { tab: "changes", kind: "law", period: 7, from: null, to: null, item: null }),
       active: view.tab === "changes" && view.kind === "law",
       tagLabel: "해당 품목",
@@ -61,12 +59,11 @@ export function SummaryCards({ summary, overseas, view }: { summary: Summary; ov
     {
       key: "overseas",
       title: "새 해외 문서",
-      basis: "최근 7일 동안 새로 찾은 것",
       count: overseas.count,
-      emptyText: "최근 7일 동안 새로 찾은 것이 없습니다",
+      emptyText: "새로 찾은 것이 없습니다",
       href: viewHref(view, { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub" }),
       active: view.tab === "overseas",
-      tagLabel: "나라",
+      tagLabel: "발행국",
       tags: overseas.countries.map((c) => (
         <Link
           key={c.code}
@@ -101,7 +98,6 @@ export function SummaryCards({ summary, overseas, view }: { summary: Summary; ov
                 className="block rounded focus-visible:outline-2 focus-visible:outline-brand-sky"
               >
                 <p className="text-[16px] leading-tight font-extrabold text-ink">{c.title}</p>
-                <p className="mt-0.5 text-[12.5px] font-medium text-ink">{c.basis}</p>
                 <p className="mt-1.5 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink tabular-nums">
                   {c.count}
                   <span className="ml-1 text-[18px] font-bold tracking-normal">건</span>

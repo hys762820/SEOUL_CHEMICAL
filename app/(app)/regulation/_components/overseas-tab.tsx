@@ -2,14 +2,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import type { OverseasPage } from "../_lib/overseas-screen";
-import { Pager } from "./pager";
+import { LIST_ANCHOR, Pager } from "./pager";
 import { RelatedTags } from "./change-item";
 import { BodyMatchInfo } from "./body-match-info";
 import { EffectiveMultiInfo } from "./effective-multi-info";
 import { HeaderMenu, type MenuOption } from "./header-menu";
 import { ItemMultiSelect } from "./item-multi-select";
 import { PeriodRange } from "./period-range";
-import { OVERSEAS_COUNTRIES, PERIOD_LABEL, shortDateTime, viewHref } from "./view";
+import { OVERSEAS_COUNTRIES, PERIOD_LABEL, viewHref } from "./view";
 import type { OverseasCountry, ViewState } from "./view";
 
 // 해외 규제 탭: 해외 9곳 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서. 원문 제목 그대로 + 원문 링크(요약·번역 없음).
@@ -50,21 +50,16 @@ export function OverseasTab({
   items: { no: number; nameKo: string }[];
   today: string;
 }) {
-  const { rows, total, page, pageCount, pageSize } = data;
-  const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const last = Math.min(page * pageSize, total);
+  const { rows, total, page, pageCount } = data;
   const nameOf = new Map(items.map((it) => [it.no, it.nameKo]));
   return (
     <Panel>
       <div className="mx-auto max-w-[1280px]">
-        {/* 제목 줄: 마지막 확인 */}
-        {/* 위쪽 설명 글은 없다(2026-12-03). 시행일 안내는 맨 아래 출처 펼침 "해외" 첫 줄, 번역 안내는 제목 옆 "AI 번역" 표시(title·aria-label) */}
-        <div className="mb-2 flex flex-wrap items-center justify-end gap-2 text-[12.5px]">
-          {data.lastCheckedAt && <span className="text-[12px] text-ink tabular-nums">마지막 확인 {shortDateTime(data.lastCheckedAt)}</span>}
-        </div>
+        {/* 위쪽 설명 글·"마지막 확인"은 없다(2026-12-03). 확인 시각은 요약 카드 위 한 줄(check-line.tsx), 시행일 안내는 맨 아래 출처 펼침,
+            번역 안내는 제목 옆 "AI 번역" 표시 */}
 
         {/* 나라 거르기 */}
-        <nav className="mb-2 flex flex-wrap gap-1.5" aria-label="나라">
+        <nav className="mb-2 flex flex-wrap gap-1.5" aria-label="발행국">
           <CountryLink view={view} country={null} label="전체" count={data.allCount} />
           {(Object.keys(OVERSEAS_COUNTRIES) as OverseasCountry[]).map((c) => (
             <CountryLink key={c} view={view} country={c} label={OVERSEAS_COUNTRIES[c]} count={data.countryCounts[c] ?? 0} />
@@ -96,13 +91,15 @@ export function OverseasTab({
           </div>
         </div>
 
+        {/* 쪽을 넘기면 여기(목록 표 맨 위)로 온다 */}
+        <div id={LIST_ANCHOR} className="scroll-mt-4" />
         {/* 머리줄: 칸 이름을 누르면 거르기·정렬(바뀐 내역 탭과 같은 header-menu.tsx). 진한 글씨 */}
         <div
           className={`hidden rounded-md border-b border-line bg-canvas py-1.5 text-[12px] font-bold text-ink md:grid md:items-center ${GAP} ${COLS_MD}`}
         >
           <span>
             <HeaderMenu
-              label="나라"
+              label="발행국"
               multi
               current={view.countries.length ? view.countries.map((c) => OVERSEAS_COUNTRIES[c]).join(", ") : null}
               options={countryOptions(view, data)}
@@ -178,7 +175,7 @@ export function OverseasTab({
                 }`}
               >
                 <div className="font-semibold text-ink">
-                  <Small>나라</Small>
+                  <Small>발행국</Small>
                   {r.countryKo}
                 </div>
                 <div className="min-w-0">
@@ -257,15 +254,8 @@ export function OverseasTab({
           </ul>
         )}
 
-        {/* "전체 N건 중 a~b"(지금 자리) + 쪽 넘김(가운데, pager.tsx) */}
-        {total > 0 && (
-          <div className="mt-3 border-t border-line-soft pt-3">
-            <p className="text-[12.5px] text-ink tabular-nums">
-              전체 {total}건 중 {first}~{last}
-            </p>
-            <Pager view={view} page={page} pageCount={pageCount} size={pageSize} />
-          </div>
-        )}
+        {/* 쪽 넘김: 왼쪽 "전체 N건", 가운데 ‹ 쪽 번호 ›(pager.tsx). 목록과 사이에 선 없이 여백만 */}
+        {total > 0 && <Pager view={view} page={page} pageCount={pageCount} total={total} />}
 
       </div>
     </Panel>
