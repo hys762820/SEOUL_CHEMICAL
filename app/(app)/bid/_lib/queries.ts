@@ -46,7 +46,7 @@ export type NoticeRow = {
   delivery_days: number | null;
   delivery_condition: string | null;
   joint_method: string | null;
-  /** 참가 가능 지역. null 은 아직 받지 않음, 빈 배열은 제한 없음 */
+  /** 참가 가능 지역. null 은 아직 받지 않음, 빈 배열은 조달청에 등록된 제한이 없음(공고서에는 있을 수 있다) */
   regions: string[] | null;
   licenses: Array<{ group: string; name: string; alternatives: string[] }> | null;
   limits_checked_at: string | null;
