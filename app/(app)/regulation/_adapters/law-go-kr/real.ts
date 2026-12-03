@@ -143,6 +143,26 @@ export function createRealLawAdapter(oc: string): LawAdapter {
         .map((l) => l.trimEnd())
         .filter((l) => l.trim() !== "");
     },
+    async getBaseEffective(versionKey: string): Promise<string | null> {
+      if (!/^\d+$/.test(versionKey)) throw new Error(`일련번호 형식이 아닙니다: ${versionKey}`);
+      const res = await callDataGoKr({
+        endpoint: SERVICE_ENDPOINT,
+        keyParam: "OC",
+        key: oc,
+        params: { target: "law", MST: versionKey, type: "JSON" },
+        label: `law 기본정보 ${versionKey}`,
+        apiName: API_NAME,
+      });
+      let json: Record<string, unknown>;
+      try {
+        json = JSON.parse(res.body);
+      } catch {
+        throw new Error(`${API_NAME} 본문 응답이 JSON이 아닙니다 (${res.maskedUrl})`);
+      }
+      const top = json["법령"] as Row | undefined;
+      if (!top) throw new Error(`${API_NAME} 본문 응답 형식을 알 수 없습니다 (${res.maskedUrl})`);
+      return ymd((top["기본정보"] as Row | undefined)?.["시행일자"]);
+    },
     async getAdmrulDetail(serialNo: string): Promise<AdmrulDetail> {
       if (!/^\d+$/.test(serialNo)) throw new Error(`행정규칙 일련번호 형식이 아닙니다: ${serialNo}`);
       const res = await callDataGoKr({

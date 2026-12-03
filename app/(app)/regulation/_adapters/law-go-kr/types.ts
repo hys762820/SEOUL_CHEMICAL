@@ -12,7 +12,11 @@ export type LawVersion = {
   promulgatedOn: string | null; // 공포일자 / 발령일자 (YYYY-MM-DD)
   promulgationNo: string; // 공포번호 / 발령번호
   revisionType: string; // 제개정구분명
-  effectiveOn: string | null; // 시행일자 (YYYY-MM-DD)
+  effectiveOn: string | null; // 시행일자 (YYYY-MM-DD). 시행일이 여러 개인 판은 법 전체 시행일(원문 기본정보 시행일자, law-check.ts)
+  /** 같은 판(일련번호)의 시행일 전부(오름차순, 2026-12-03). 법 전체 + 일부 조항. 모으지 못했으면 undefined */
+  effectiveDates?: string[];
+  /** 시행일이 여러 개인데 원문 기본정보를 못 받음(이때 effective_on 은 표의 지금 값 그대로 둔다) */
+  baseMissing?: boolean;
   ministry: string; // 소관부처명
   status: string; // 현행연혁코드 / 현행연혁구분 (현행, 연혁, 시행예정)
 };
@@ -34,6 +38,11 @@ export interface LawAdapter {
    * (시행 예정 판도 열림), 행정규칙은 lawService.do?target=admrul&ID=<행정규칙일련번호>의 "제개정이유내용". 없으면 빈 목록.
    */
   getRevisionReason(kind: LawKind, versionKey: string): Promise<string[]>;
+  /**
+   * 법령 본문 조회 lawService.do?target=law&MST=<법령일련번호> 의 기본정보 시행일자(법 전체 시행일, YYYY-MM-DD). 없으면 null.
+   * 한 판에 시행일이 여러 개(조항별 시행)일 때만 부른다(2026-12-03).
+   */
+  getBaseEffective(versionKey: string): Promise<string | null>;
   /** 행정규칙 본문 조회: 그 판의 별표·첨부파일 링크. */
   getAdmrulDetail(serialNo: string): Promise<AdmrulDetail>;
   /** 본문 조회가 준 파일 링크만 받는다(www.law.go.kr 의 flDownload.do). */

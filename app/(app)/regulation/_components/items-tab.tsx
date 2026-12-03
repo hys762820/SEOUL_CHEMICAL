@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
+import { InfoTip } from "./info-tip";
+import { UseQuestion } from "./use-question";
+import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import { SOURCE_INFO } from "../_lib/change-words";
 import type { ItemDetail } from "../_lib/screen-data";
@@ -15,17 +18,17 @@ import type { ViewState } from "./view";
 // 품목별 현재 규제 탭. 화면만 그린다(자료는 screen-data.ts loadItemDetails, 바꾸지 않음).
 // 위 줄: 검색 칸(품명·CAS·HS 코드) + [찾기], 보기 전환 [목록] [한눈에 보기](?view=grid), 오른쪽 끝 [+ 품목 추가](add-item-form.tsx, 동작 그대로).
 // 목록 보기: 왼쪽 품목 목록(링크, 키보드로 고름, 높이는 오른쪽 상세 아래 끝에 맞춤(최소 480px), 그 안에서만 스크롤) + 오른쪽 상세. 고른 품목은 주소 ?item=번호(없거나 검색 결과에 없으면 첫 품목,
-//   검색 결과가 1개면 그 품목). 바뀐 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
+//   검색 결과가 1개면 그 품목). 변경 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
 // 한눈에 보기: 품목 × 법령 표(items-grid.tsx).
 
-/** 세관장확인 적용 여부 중 '항상' 줄 수(상세 카드 "필수 요건 N건") */
+/** 세관장확인 적용 여부 중 '항상' 줄 수(상세 카드 "수입 시 필수 요건 N건") */
 const alwaysCount = (d: ItemDetail) => d.customs.filter((r) => r.applies === "항상").length;
 /** 세관장확인 적용 여부 중 '용도에 따라' 줄 수(상세 카드 "용도별 요건 N건") */
 const byUseCount = (d: ItemDetail) => d.customs.filter((r) => r.applies === "용도에 따라").length;
 
-/** 세관장확인 표 묶음 순서: 필수 요건(항상) → 용도별 요건(용도에 따라) → 그 밖(확인 필요·해당 없음 등) */
+/** 세관장확인 표 묶음 순서: 수입 시 필수 요건(항상) → 용도별 요건(용도에 따라) → 그 밖(확인 필요·해당 없음 등) */
 const CUSTOMS_GROUPS = [
-  { key: "must", title: "필수 요건", match: (a: string) => a === "항상" },
+  { key: "must", title: "수입 시 필수 요건", match: (a: string) => a === "항상" },
   { key: "byUse", title: "용도별 요건", match: (a: string) => a === "용도에 따라" },
   { key: "other", title: "그 밖의 요건", match: (a: string) => a !== "항상" && a !== "용도에 따라" },
 ] as const;
@@ -45,7 +48,7 @@ export function ItemsTab({
   details: ItemDetail[];
   view: ViewState;
   uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
-  recentCounts: Map<number, number>; // 품목별 최근 7일 바뀐 내역 줄 수(요약 카드와 같은 기준)
+  recentCounts: Map<number, number>; // 품목별 최근 7일 변경 내역 줄 수(요약 카드와 같은 기준)
 }) {
   const selected = details.find((d) => d.item.no === view.item) ?? details[0] ?? null;
   const toggle = (grid: boolean, label: string) => {
@@ -229,9 +232,9 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
             href={changesHref}
             className="rounded-md border border-brand-navy px-2.5 py-1 text-[13px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
           >
-            이 품목 바뀐 내역
+            이 품목 변경 내역
           </Link>
-          <AlertSwitch itemNo={item.no} alertsEnabled={d.alertsEnabled} />
+          <AlertSwitch itemNo={item.no} alertsEnabled={d.alertsEnabled} mockSend={!isRealSendOn()} />
           {item.custom && <RemoveItemButton itemNo={item.no} nameKo={item.nameKo} />}
         </div>
       </div>
@@ -250,16 +253,16 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
         <Info label="마지막 확인">{d.lastSeenAt ? seoulDateTime(d.lastSeenAt) : "아직 확인 전"}</Info>
       </dl>
 
-      {/* 숫자 타일 4칸: 세관장확인 필수 요건 / 용도별 요건 / 위험물 / 최근 7일. 넓은 화면 한 줄, 중간 2×2, 휴대폰 세로로 */}
+      {/* 숫자 타일 4칸: 세관장확인 수입 시 필수 요건 / 용도별 요건 / 위험물 / 최근 7일. 넓은 화면 한 줄, 중간 2×2, 휴대폰 세로로 */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile label="필수 요건" sub="용도와 상관없이 수입할 때 필요">
+        <Tile label="수입 시 필수 요건" info="용도와 상관없이 수입할 때 필요">
           <CountOrNone n={must} />
         </Tile>
-        <Tile label="용도별 요건" sub="식품·의약품 등으로 쓸 때만 필요">
+        <Tile label="용도별 요건" info="쓰는 용도에 따라 필요(법령마다 다름)">
           <CountOrNone n={byUse} />
         </Tile>
         <Tile label="위험물">{hazmat ? <span className="text-[20px]">{hazmat}</span> : <span className="text-[20px]">해당 없음</span>}</Tile>
-        <Tile label="최근 7일 바뀐 내역" href={recentHref}>
+        <Tile label="최근 7일 변경 내역" href={recentHref}>
           {recent}
           <span className="ml-0.5 text-[14px] font-semibold">건</span>
         </Tile>
@@ -292,7 +295,15 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
                 {g.rows.map((r, i) => (
                   <tr key={i} className="border-b border-line-soft align-top last:border-0">
                     {showHs && <td className="py-2.5 pr-3 text-ink tabular-nums">{r.hsCode}</td>}
-                    <td className="py-2.5 pr-3 font-bold text-ink">{r.lawName}</td>
+                    <td className="py-2.5 pr-3 font-bold text-ink">
+                      {r.lawName}
+                      {/* 용도에 따라: 법령마다 맞는 질문 + 등록된 용도(이미 이 품목 화면이라 링크 없음) */}
+                      {r.applies === "용도에 따라" && (
+                        <div className="font-normal">
+                          <UseQuestion lawName={r.lawName} items={[{ no: item.no, nameKo: item.nameKo, use: item.use }]} showLink={false} />
+                        </div>
+                      )}
+                    </td>
                     <td className="py-2.5 pr-3 text-ink">{r.agencyName}</td>
                     <td className="py-2.5 pr-3 text-ink">{r.documentName}</td>
                     <td className="py-2.5 pr-3 whitespace-nowrap text-ink tabular-nums">{prettyDates(r.startDate)}</td>
@@ -356,12 +367,18 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function Tile({ label, sub, children, href }: { label: string; sub?: string; children: React.ReactNode; href?: string }) {
+/**
+ * 요약 카드 한 칸: 이름(+ 설명이 있으면 옆에 (i)) / 건수나 "없음"만.
+ * 설명 줄을 본문 아래에 두면 "없음"과 붙어 "없음인데 필요"로 읽혀(2026-12-03 피드백) 이름 옆 (i)(info-tip.tsx)로 옮겼다.
+ */
+function Tile({ label, info, children, href }: { label: string; info?: string; children: React.ReactNode; href?: string }) {
   const body = (
     <>
-      <p className="text-[13px] font-bold text-ink">{label}</p>
+      <p className="flex items-center text-[13px] font-bold text-ink">
+        {label}
+        {info && <InfoTip label={label} text={info} />}
+      </p>
       <p className="mt-1 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">{children}</p>
-      {sub && <p className="mt-0.5 text-[12px] leading-snug font-medium text-ink">{sub}</p>}
     </>
   );
   const cls = "block rounded-xl border border-line bg-white px-4 py-3";

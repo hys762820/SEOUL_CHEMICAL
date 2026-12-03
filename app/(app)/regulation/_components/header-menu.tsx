@@ -1,6 +1,6 @@
 "use client";
 
-// 바뀐 내역 표 머리줄의 칸 이름 단추. 누르면(키보드 Enter·Space 포함) 작은 선택 상자가 열리고, 고르면 그 주소로 간다(Link).
+// 목록 위 작은 메뉴 줄의 거르기·정렬 단추(2026-12-03 머리줄을 없애고 옮김, 전에는 변경 내역 표 머리줄의 칸 이름 단추). 누르면(키보드 Enter·Space 포함) 작은 선택 상자가 열리고, 고르면 그 주소로 간다(Link).
 // Esc 또는 바깥을 누르면 닫힌다. 걸려 있으면 칸 이름을 굵게(고른 값은 표 위 조건 칩에 보인다). 새 패키지 없음.
 // 고를 값과 주소는 서버(changes-tab.tsx, overseas-tab.tsx)가 만들어 넘긴다.
 // multi: 여러 개 고르기(해외 규제 탭 나라·관련 품목). 항목마다 그 값을 넣고 빼는 주소이고, 눌러도 상자가 닫히지 않는다(✓가 바뀐다).
@@ -17,12 +17,14 @@ export function HeaderMenu({
   options,
   align = "left",
   multi = false,
+  sort = false,
 }: {
   label: string; // 칸 이름
   current: string | null; // 걸린 값(없으면 null)
   options: MenuOption[];
   align?: "left" | "right";
   multi?: boolean;
+  sort?: boolean; // 정렬 메뉴("정렬: 최신 순 ▾", 목록 위 오른쪽). 화면 읽기 이름이 "바꾸기"
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -56,7 +58,7 @@ export function HeaderMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={id}
-        aria-label={`${label} 거르기${current ? ` (지금: ${current})` : ""}`}
+        aria-label={sort ? `${label} (정렬 바꾸기)` : `${label} 거르기${current ? ` (지금: ${current})` : ""}`}
         onClick={() => setOpen((v) => !v)}
         title={current ? `${label}: ${current}` : undefined}
         className={`inline-flex items-center gap-0.5 rounded px-0.5 whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${

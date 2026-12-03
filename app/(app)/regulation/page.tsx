@@ -9,6 +9,7 @@ import {
   loadChangesPage,
   loadItemDetails,
   loadLastFinishedAt,
+  loadLastSuccessAt,
   loadLastRun,
   loadLawView,
   loadRecentItemChangeCounts,
@@ -26,6 +27,8 @@ import { ItemsTab } from "./_components/items-tab";
 import { LawsTab } from "./_components/laws-tab";
 import { OverseasTab } from "./_components/overseas-tab";
 import { loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { SiteSources } from "./_components/site-sources";
+import { CheckLine } from "./_components/check-line";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
 import { SummaryCards } from "./_components/summary-cards";
@@ -35,10 +38,10 @@ import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 
-// 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(바뀐 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
 // 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
-// 바뀐 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
+// 변경 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
 // 제목 줄 오른쪽에 "국내 마지막 확인 12/01 07:30"(진한 색, 국내 규제 매일 실행 기록 중 가장 최근에 끝난 시각, 성공·실패 말 없음. 기록 없으면 안 그림).
 // 조회 실패는 평소에 보이지 않고, 3일 연속 실패만 오른쪽 아래 팝업(failure-popup.tsx, failure-streak.ts).
 // searchParams와 로그인 확인은 요청마다 달라지므로 Suspense 안에서 읽는다(Cache Components).
@@ -70,7 +73,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const today = seoulDate(new Date());
   // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
-  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt] = await Promise.all([
+  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt, lastSuccess] = await Promise.all([
     loadLastRun(db),
     loadItemSettings(db),
     loadItemList(db),
@@ -78,6 +81,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     loadRecentRuns(db),
     loadLawItems(db), // 목록의 관련 품목과 카드의 해당 품목 태그가 같이 쓴다
     loadLastFinishedAt(db),
+    loadLastSuccessAt(db), // 카드 위 한 줄(국내·해외 마지막 성공 확인)
   ]);
   const checkedText = lastFinishedAt ? shortDateTime(lastFinishedAt) : null;
   // ?item=: 지금 품목 목록에 없는 번호는 무시한다(item = 남은 것 중 첫 번호, 품목 탭은 이것 하나를 고른 것으로 본다).
@@ -123,10 +127,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       {/* 제목 줄(공용 PageHead와 같은 모양) + 오른쪽 작은 글씨 마지막 확인 */}
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
-        {/* 국내 매일 확인(regulation-customs·chem·law·hs)이 끝난 시각. 해외 확인 시각은 해외 규제 탭 안에 따로 */}
-        {checkedText && <p className="text-[13px] font-medium text-ink tabular-nums">국내 마지막 확인 {checkedText}</p>}
+        {/* 확인 시각은 요약 카드 바로 위 한 줄(CheckLine, 국내·해외 같이)에 있다(2026-12-03) */}
       </div>
       <NoticeBanners banners={banners} />
+      <CheckLine domestic={lastSuccess.domestic} overseas={lastSuccess.overseas} today={today} />
       <SummaryCards summary={summary} overseas={overseasSummary} view={view} />
       <Tabs view={view} />
       {view.tab === "changes" && (
@@ -135,7 +139,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           view={view}
           alertsOff={alertsOff}
           today={today}
-          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo, use: it.use }))}
           lawItems={lawItems}
           checkedText={checkedText}
         />
@@ -159,7 +163,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           )}
         />
       )}
-      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} />}
+      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
       {view.tab === "overseas" && (
         <OverseasTab
           data={await loadOverseasPage(db, {
@@ -180,10 +184,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       )}
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
-      <footer className="mt-6 space-y-0.5 text-[11.5px] text-ink">
-        <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
-        <p>이 화면의 정보는 참고용이며 법적 효력이 없습니다. 최종 확인은 관보와 담당 기관에서 하세요.</p>
-      </footer>
+      {/* 맨 아래 출처(모든 탭 같은 한 줄 + 참고용 안내 + 펼치면 국내·해외 출처·라이선스, site-sources.tsx) */}
+      <SiteSources auAccessedOn={overseasSummary.auAccessedOn ?? today} />
     </>
   );
 }
