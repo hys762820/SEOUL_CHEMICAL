@@ -2,13 +2,22 @@
 
 // 왼쪽 메뉴 '견적서' 화면. 견적서 기본값과 양식을 고치고, 저장할 때 어느 견적서에 적용할지 고른다.
 // - 앞으로 받는 접수에만(기본) / 모든 견적서 / 기간·진행 상태·검색어로 고른 견적서
-// 값은 이 컴퓨터의 브라우저에만 저장한다(estimate-template.tsx).
+// 값은 이 컴퓨터의 브라우저에만, 로그인한 사람별로 저장한다(estimate-template.tsx). 다른 사람의 기본값에 영향이 없다.
 
 import { useEffect, useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
-import { pickTemplate, type EstimateTemplate, type TemplateScope, type TemplateVersion } from "../_lib/estimate";
+import { DEFAULT_TEMPLATE, pickTemplate, type EstimateTemplate, type TemplateScope, type TemplateVersion } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
-import { SAMPLE_ESTIMATE, TemplateFields, saveVersion, scopeLabel, useVersions, type TemplateTab } from "./estimate-template";
+import {
+  SAMPLE_ESTIMATE,
+  TemplateFields,
+  deleteVersions,
+  saveVersion,
+  scopeLabel,
+  useTemplateOwner,
+  useVersions,
+  type TemplateTab,
+} from "./estimate-template";
 import { buttonClass, primaryButtonClass } from "./fields";
 import { Modal } from "./modal";
 
@@ -26,6 +35,7 @@ const DOC_WIDTH = 780;
 const STAGE_NAMES = ["견적 대기", "발주 대기", "발주 확정"];
 
 export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief[]; loadError: string }) {
+  const owner = useTemplateOwner();
   const versions = useVersions();
   const current = pickTemplate(versions);
   /** 고치는 중인 값. null 이면 고친 것이 없다(지금 쓰는 값을 보여 준다). */
@@ -37,7 +47,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
   const [applying, setApplying] = useState(false);
 
   function apply(scope: TemplateScope) {
-    const result = saveVersion(shown, scope);
+    const result = saveVersion(owner, shown, scope);
     if (result === "ok") {
       setDraftState(null);
       setApplying(false);
@@ -74,6 +84,18 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
         <PageHead title="견적서" />
         <div className="ml-auto flex flex-wrap gap-2">
+          {/* 기본값·양식을 한꺼번에 처음 값으로 바꾼다. '저장'을 눌러야 적용되고, 그 전에는 '되돌리기'로 취소한다. */}
+          <button
+            type="button"
+            className={buttonClass}
+            onClick={() => {
+              if (!window.confirm("기본값과 양식을 모두 처음 값으로 바꿀까요? 직인도 지워집니다. '저장'을 누르기 전에는 '되돌리기'로 취소할 수 있습니다.")) return;
+              setDraftState(DEFAULT_TEMPLATE);
+              setMessage("모두 처음 값으로 바꿨습니다. 확인한 뒤 '저장'을 누르세요.");
+            }}
+          >
+            초기화
+          </button>
           <button type="button" className={buttonClass} disabled={!draft} onClick={() => setDraftState(null)}>
             되돌리기
           </button>
@@ -106,7 +128,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[calc(100vh-170px)] @min-[900px]:min-h-[560px]">
           <h2 className="mb-3 font-extrabold">미리보기 (샘플 견적서)</h2>
           <FitDocument>
-            <EstimateDocument estimate={SAMPLE_ESTIMATE} template={shown} />
+            <EstimateDocument estimate={SAMPLE_ESTIMATE} template={shown} blank />
           </FitDocument>
         </section>
       </div>
@@ -116,6 +138,9 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         onLoad={(version) => {
           setDraftState(version.template);
           setMessage("그때 값을 불러왔습니다. 확인한 뒤 '저장'을 누르세요.");
+        }}
+        onDelete={(savedAts) => {
+          setMessage(deleteVersions(owner, savedAts) ? `저장 기록 ${savedAts.length}개를 지웠습니다.` : "저장 기록을 지우지 못했습니다.");
         }}
       />
 
@@ -131,50 +156,126 @@ const SCOPE_TONE: Record<TemplateScope["kind"], string> = {
   ids: "bg-[#fff7e8] text-[#8a5a00]",
 };
 
-/** 저장 기록. 최근 것이 위에 오고, 줄마다 저장한 날짜·시각과 적용 범위를 보여 준다. */
-function History({ versions, onLoad }: { versions: TemplateVersion[]; onLoad: (version: TemplateVersion) => void }) {
+/**
+ * 저장 기록. 최근 것이 위에 오고, 줄마다 저장한 날짜·시각과 적용 범위를 보여 준다.
+ * '선택'을 누르면 줄 앞에 체크 칸이 생기고, 고른 기록을 지운다.
+ */
+function History({
+  versions,
+  onLoad,
+  onDelete,
+}: {
+  versions: TemplateVersion[];
+  onLoad: (version: TemplateVersion) => void;
+  onDelete: (savedAts: string[]) => void;
+}) {
   const list = [...versions].reverse();
   const part = (value: string, options: Intl.DateTimeFormatOptions) => new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", ...options });
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  // 지운 뒤 남지 않은 기록은 고른 것에서 뺀다.
+  const chosen = picked.filter((at) => list.some((v) => v.savedAt === at));
+  const allPicked = list.length > 0 && chosen.length === list.length;
+
+  function stop() {
+    setSelecting(false);
+    setPicked([]);
+  }
+
+  function remove() {
+    if (chosen.length === 0) return;
+    const message =
+      chosen.length === list.length
+        ? "저장 기록을 모두 지울까요? 모든 견적서가 처음 값(빈 기본값)으로 보입니다."
+        : `고른 저장 기록 ${chosen.length}개를 지울까요? 지운 기록이 쓰이던 견적서는 그 전에 저장한 값으로 보입니다.`;
+    if (!window.confirm(message)) return;
+    onDelete(chosen);
+    stop();
+  }
 
   return (
     <section className="mt-4 rounded-xl border border-line bg-white">
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-line-soft px-5 py-3.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-line-soft px-5 py-3">
         <h2 className="font-extrabold">저장 기록</h2>
         <span className="text-[12.5px] font-semibold text-muted">{list.length}개</span>
-        <span className="ml-auto text-[12px] text-faint">불러온 값은 &lsquo;저장&rsquo;을 눌러야 적용됩니다.</span>
+        <span className="text-[12px] text-faint max-[599px]:hidden">불러온 값은 &lsquo;저장&rsquo;을 눌러야 적용됩니다.</span>
+        <span className="ml-auto flex flex-wrap gap-2">
+          {selecting ? (
+            <>
+              <button type="button" className={buttonClass} onClick={stop}>
+                취소
+              </button>
+              <button type="button" className={buttonClass} disabled={chosen.length === 0} onClick={remove}>
+                선택 삭제{chosen.length > 0 && ` (${chosen.length})`}
+              </button>
+            </>
+          ) : (
+            <button type="button" className={buttonClass} disabled={list.length === 0} onClick={() => setSelecting(true)}>
+              선택
+            </button>
+          )}
+        </span>
       </div>
       {list.length === 0 ? (
         <p className="px-5 py-6 text-center text-[13px] text-faint">아직 저장한 기록이 없습니다.</p>
       ) : (
-        <ol className="max-h-[300px] overflow-y-auto px-2 py-1.5">
-          {list.map((version, index) => {
-            const first = version.savedAt.startsWith("1970");
-            return (
-              <li key={version.savedAt} className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-[#f6f8fb]">
-                <span aria-hidden className={`size-2.5 flex-none rounded-full ${index === 0 ? "bg-brand-navy" : "bg-line"}`} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <strong className="text-[13.5px] tabular-nums">
-                      {first ? "처음 기본값" : part(version.savedAt, { year: "numeric", month: "long", day: "numeric" })}
-                    </strong>
-                    {!first && <span className="text-[12.5px] text-muted tabular-nums">{part(version.savedAt, { hour: "numeric", minute: "2-digit" })}</span>}
-                    {index === 0 && <span className="rounded-full border border-brand-navy px-1.5 text-[11px] leading-[18px] font-bold text-brand-navy">최근</span>}
-                  </span>
-                  {first ? (
-                    <span className="mt-1 block text-[12px] text-faint">처음 쓰던 값</span>
+        <>
+          {selecting && (
+            <label className="flex cursor-pointer items-center gap-2.5 border-b border-line-soft px-5 py-2 text-[12.5px] font-bold text-muted">
+              <input
+                type="checkbox"
+                className="size-4 accent-brand-navy"
+                checked={allPicked}
+                onChange={(e) => setPicked(e.target.checked ? list.map((v) => v.savedAt) : [])}
+              />
+              전체 선택
+            </label>
+          )}
+          <ol className="max-h-[300px] overflow-y-auto px-2 py-1.5">
+            {list.map((version, index) => {
+              const first = version.savedAt.startsWith("1970");
+              const checked = chosen.includes(version.savedAt);
+              const name = first ? "처음 기본값" : part(version.savedAt, { year: "numeric", month: "long", day: "numeric" });
+              return (
+                <li
+                  key={version.savedAt}
+                  className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ${checked ? "bg-brand-sky-pale" : "hover:bg-[#f6f8fb]"}`}
+                >
+                  {selecting ? (
+                    <input
+                      type="checkbox"
+                      aria-label={`${name} 기록 선택`}
+                      className="size-4 flex-none cursor-pointer accent-brand-navy"
+                      checked={checked}
+                      onChange={(e) => setPicked(e.target.checked ? [...chosen, version.savedAt] : chosen.filter((at) => at !== version.savedAt))}
+                    />
                   ) : (
-                    <span className={`mt-1 inline-block rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${SCOPE_TONE[version.scope.kind]}`}>
-                      {scopeLabel(version)}
-                    </span>
+                    <span aria-hidden className={`size-2.5 flex-none rounded-full ${index === 0 ? "bg-brand-navy" : "bg-line"}`} />
                   )}
-                </span>
-                <button type="button" className={buttonClass} onClick={() => onLoad(version)}>
-                  불러오기
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <strong className="text-[13.5px] tabular-nums">{name}</strong>
+                      {!first && <span className="text-[12.5px] text-muted tabular-nums">{part(version.savedAt, { hour: "numeric", minute: "2-digit" })}</span>}
+                      {index === 0 && <span className="rounded-full border border-brand-navy px-1.5 text-[11px] leading-[18px] font-bold text-brand-navy">최근</span>}
+                    </span>
+                    {first ? (
+                      <span className="mt-1 block text-[12px] text-faint">처음 쓰던 값</span>
+                    ) : (
+                      <span className={`mt-1 inline-block rounded-md px-1.5 py-0.5 text-[11.5px] font-bold ${SCOPE_TONE[version.scope.kind]}`}>
+                        {scopeLabel(version)}
+                      </span>
+                    )}
+                  </span>
+                  {!selecting && (
+                    <button type="button" className={buttonClass} onClick={() => onLoad(version)}>
+                      불러오기
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
       )}
     </section>
   );

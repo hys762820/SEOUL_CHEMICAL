@@ -1,13 +1,13 @@
 "use client";
 
-// 견적서 양식과 기본값(공급자, 대표자 직인, 입금계좌, 늘 붙이는 문구). 이 컴퓨터의 브라우저에만 저장한다.
-// 직인 이미지가 저장소나 공용 DB에 올라가지 않게 서버로 보내지 않는다. 다른 컴퓨터로 옮길 때는 파일로 내보내고 불러온다.
+// 견적서 양식과 기본값(공급자, 대표자 직인, 입금계좌, 늘 붙이는 문구). 이 컴퓨터의 브라우저에만, 로그인한 사람별로 따로 저장한다.
+// 직인 이미지가 저장소나 공용 DB에 올라가지 않게 서버로 보내지 않는다. 그래서 한 사람이 바꾼 기본값은 다른 사람의 화면에 영향이 없다.
 //
 // 저장할 때마다 적용 범위(모든 견적서 / 앞으로 받는 접수 / 고른 접수)와 함께 새 판으로 쌓는다(TemplateVersion).
 // 견적서는 자기에게 해당하는 판 중 가장 나중에 저장한 판으로 그리므로, 고른 범위 밖의 견적서는 바뀌지 않는다.
 // 고치는 화면은 왼쪽 메뉴의 '견적서'(template-studio.tsx)다.
 
-import { useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 import {
   DEFAULT_TEMPLATE,
   FONT_LABEL,
@@ -28,7 +28,7 @@ import {
   type TemplateTarget,
   type TemplateVersion,
 } from "../_lib/estimate";
-import { readStored, useStored, writeStored } from "../_lib/use-stored";
+import { readStored, removeStored, useStored, writeStored } from "../_lib/use-stored";
 import { buttonClass, secondaryButtonClass } from "./fields";
 
 const VERSIONS_KEY = "seoul-chemical:quote-template-versions";
@@ -40,6 +40,26 @@ const OLD_SUPPLIER_KEY = "seoul-chemical:quote-supplier";
 const BEGINNING = "1970-01-01T00:00:00.000Z";
 /** 쌓아 두는 판 수. 넘치면 '모든 견적서'로 덮인 옛 판부터 지운다. */
 const MAX_VERSIONS = 40;
+
+/** 로그인한 사람(계정 id). 저장 이름 끝에 붙여 사람마다 따로 저장한다. */
+const OwnerContext = createContext("");
+
+/** 사람별 저장 이름. 사람을 모르면(로그인 전) 예전처럼 이 컴퓨터 공용 이름이다. */
+const keyOf = (owner: string) => (owner ? `${VERSIONS_KEY}:${owner}` : VERSIONS_KEY);
+
+/**
+ * 견적서를 그리는 화면을 감싼다. owner 는 서버에서 확인한 로그인 계정 id 다.
+ * 사람별로 나누기 전에 이 컴퓨터에 공용으로 저장해 둔 값이 있으면, 처음 들어온 사람의 값으로 옮기고 공용 값은 지운다.
+ */
+export function TemplateOwner({ owner, children }: { owner: string; children: React.ReactNode }) {
+  useEffect(() => {
+    if (!owner || readStored(keyOf(owner))) return;
+    const shared = versionsOf(readStored(VERSIONS_KEY), readStored(LEGACY_KEY), readStored(OLD_SUPPLIER_KEY));
+    if (shared.length === 0) return;
+    if (writeStored(keyOf(owner), JSON.stringify(shared))) [VERSIONS_KEY, LEGACY_KEY, OLD_SUPPLIER_KEY].forEach(removeStored);
+  }, [owner]);
+  return <OwnerContext value={owner}>{children}</OwnerContext>;
+}
 
 function readScope(value: unknown): TemplateScope | null {
   if (!value || typeof value !== "object") return null;
@@ -55,7 +75,8 @@ function readScope(value: unknown): TemplateScope | null {
 function versionsOf(stored: string, legacy: string, old: string): TemplateVersion[] {
   try {
     const list = JSON.parse(stored || "[]") as Record<string, unknown>[];
-    if (Array.isArray(list) && list.length > 0) {
+    // 사람별 저장값이 있으면 비어 있어도(기록을 모두 지움) 그것을 쓴다.
+    if (Array.isArray(list) && (list.length > 0 || stored)) {
       return list.flatMap((v): TemplateVersion[] => {
         const template = readTemplate(JSON.stringify(v.template ?? {}));
         const scope = readScope(v.scope);
@@ -75,16 +96,32 @@ function versionsOf(stored: string, legacy: string, old: string): TemplateVersio
   return [];
 }
 
-function readVersions(): TemplateVersion[] {
-  return versionsOf(readStored(VERSIONS_KEY), readStored(LEGACY_KEY), readStored(OLD_SUPPLIER_KEY));
+/** 이 사람의 판. 아직 옮기기 전이면 이 컴퓨터 공용 값을 읽는다. */
+function pick(own: string, shared: string, legacy: string, old: string): TemplateVersion[] {
+  return own ? versionsOf(own, "", "") : versionsOf(shared, legacy, old);
 }
 
-/** 저장된 모든 판(저장한 순서) */
+function readVersions(owner: string): TemplateVersion[] {
+  const own = owner ? readStored(keyOf(owner)) : "";
+  return pick(own, readStored(VERSIONS_KEY), readStored(LEGACY_KEY), readStored(OLD_SUPPLIER_KEY)).sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+}
+
+/** 지금 화면의 로그인 계정 id */
+export function useTemplateOwner(): string {
+  return useContext(OwnerContext);
+}
+
+/** 이 사람이 저장한 모든 판(저장한 순서) */
 export function useVersions(): TemplateVersion[] {
-  const stored = useStored(VERSIONS_KEY);
+  const owner = useTemplateOwner();
+  const own = useStored(owner ? keyOf(owner) : "");
+  const shared = useStored(VERSIONS_KEY);
   const legacy = useStored(LEGACY_KEY);
   const old = useStored(OLD_SUPPLIER_KEY);
-  return useMemo(() => versionsOf(stored, legacy, old).sort((a, b) => a.savedAt.localeCompare(b.savedAt)), [stored, legacy, old]);
+  return useMemo(
+    () => pick(owner ? own : "", shared, legacy, old).sort((a, b) => a.savedAt.localeCompare(b.savedAt)),
+    [owner, own, shared, legacy, old],
+  );
 }
 
 /**
@@ -95,18 +132,13 @@ export function useTemplate(target?: TemplateTarget): EstimateTemplate {
   return pickTemplate(useVersions(), target);
 }
 
-/** 지금 '앞으로 받는 접수'에 쓰는 판. 고치는 화면은 이것으로 시작한다. */
-export function currentTemplate(): EstimateTemplate {
-  return pickTemplate(readVersions());
-}
-
 /**
  * 새 판으로 저장한다.
  * - full: 판이 너무 많다(모든 견적서에 적용하면 옛 판을 정리할 수 있다).
  * - quota: 저장 공간이 모자라다(직인 이미지가 너무 큰 경우 등).
  */
-export function saveVersion(template: EstimateTemplate, scope: TemplateScope): "ok" | "full" | "quota" {
-  let list = readVersions().sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+export function saveVersion(owner: string, template: EstimateTemplate, scope: TemplateScope): "ok" | "full" | "quota" {
+  let list = readVersions(owner);
   if (list.length === 0) list.push({ savedAt: BEGINNING, scope: { kind: "all" }, template: DEFAULT_TEMPLATE });
   list.push({ savedAt: new Date().toISOString(), scope, template });
   if (list.length > MAX_VERSIONS) {
@@ -118,7 +150,13 @@ export function saveVersion(template: EstimateTemplate, scope: TemplateScope): "
     if (lastAll > 0) list = list.slice(lastAll);
     if (list.length > MAX_VERSIONS) return "full";
   }
-  return writeStored(VERSIONS_KEY, JSON.stringify(list)) ? "ok" : "quota";
+  return writeStored(keyOf(owner), JSON.stringify(list)) ? "ok" : "quota";
+}
+
+/** 고른 판(저장 시각)을 지운다. 지운 판을 쓰던 견적서는 그 전에 저장한 판으로 그린다. */
+export function deleteVersions(owner: string, savedAts: string[]): boolean {
+  const list = readVersions(owner).filter((v) => !savedAts.includes(v.savedAt));
+  return writeStored(keyOf(owner), JSON.stringify(list));
 }
 
 /** 판의 적용 범위를 사람이 읽는 말로 */
@@ -193,18 +231,21 @@ function shrinkImage(file: File): Promise<string> {
   });
 }
 
-/** 고치는 동안 오른쪽에 보여 주는 가짜 견적서 */
+/**
+ * 고치는 동안 오른쪽에 보여 주는 가짜 견적서. 받는 곳만 가짜 값이고, 견적서마다 달라지는 칸
+ * (견적명, 품목, 금액, 견적조건·비고의 접수 내용)은 비워 양식에서 정하는 값만 보이게 한다.
+ */
 export const SAMPLE_ESTIMATE: Estimate = {
   number: "000000-1",
   date: "2026-12-01",
-  title: "염화칼슘77 FLAKE 견적의 건",
+  title: "",
   recipient: { name: "샘플 A-1 아파트", contact: "담당자 가", phone: "000-1111-0001", fax: "000-3333-0001" },
-  lines: [{ product: "염화칼슘77 FLAKE", spec: "20kg", qty: 50, unitPrice: 7500, isTemp: false }],
-  deliveryFee: 30000,
+  lines: [{ product: "", spec: "", qty: 0, unitPrice: 0, isTemp: false }],
+  deliveryFee: 0,
   truckFee: 0,
   vatMode: "excluded",
-  conditions: "1) 샘플도 가나시 도착도가\n2) 하차지 : 지상 1곳\n3) 작업방법 : 수작업\n4) 결제일 : 10일, 25일\n5) 납품일은 협의 가능",
-  remarks: "◈ 샘플 비고",
+  conditions: "",
+  remarks: "",
 };
 
 const inputClass =
@@ -426,7 +467,11 @@ export function TemplateFields({
                     max={SEAL_SIZE.max}
                     step={SEAL_SIZE.step}
                     value={draft.sealSize}
-                    className="min-w-0 flex-1 cursor-pointer accent-brand-navy"
+                    // 얇은 막대(4px)와 작은 동그라미. 고른 곳까지는 남색으로 채운다.
+                    className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
+                    style={{
+                      background: `linear-gradient(to right, var(--color-brand-navy) ${((draft.sealSize - SEAL_SIZE.min) / (SEAL_SIZE.max - SEAL_SIZE.min)) * 100}%, var(--color-line) 0)`,
+                    }}
                     onChange={(e) => setSealSize(Number(e.target.value))}
                   />
                   <span className="w-[36px] text-right text-[12px] font-bold text-ink tabular-nums">

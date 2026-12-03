@@ -219,7 +219,7 @@ export function pickTemplate(versions: TemplateVersion[], target?: TemplateTarge
 export const DEFAULT_TEMPLATE: EstimateTemplate = {
   supplier: { regNo: "", name: "서울케미칼", owner: "", address: "", phone: "", fax: "" },
   seal: "",
-  sealSize: 44,
+  sealSize: 28,
   bank: { name: "", holder: "", account: "" },
   manager: "",
   validity: "견적일로부터 5일까지",
@@ -230,7 +230,7 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
 };
 
 /** 직인 크기 범위(화면 px). 표 한 줄 높이는 36px 이다. */
-export const SEAL_SIZE = { min: 28, max: 80, step: 2 } as const;
+export const SEAL_SIZE = { min: 20, max: 48, step: 2 } as const;
 
 export function readSealSize(value: unknown): number {
   const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : DEFAULT_TEMPLATE.sealSize;

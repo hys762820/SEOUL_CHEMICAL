@@ -349,7 +349,8 @@ function BulletArea({ value, onChange, label, placeholder }: { value: string; on
 const line = "border border-[#5b6475]";
 const box = `${line} px-2 py-2`;
 
-export function EstimateDocument({ estimate, template, edit }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit }) {
+/** blank: 견적서마다 달라지는 금액 칸(합계금액, 합계 줄)을 비운다. 양식만 보여 줄 때 쓴다. */
+export function EstimateDocument({ estimate, template, edit, blank = false }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit; blank?: boolean }) {
   const layout = template.layout;
   const rows = estimateRows(estimate);
   const totals = estimateTotals(estimate);
@@ -444,11 +445,11 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
                 <td className={`${box} h-[36px] py-1 text-center break-words`}>
                   {row.owner && template.seal ? (
                     // 직인은 자리를 차지하지 않게 띄워 얹는다. 그래서 직인을 넣거나 크기를 바꿔도 칸 높이가 그대로다.
-                    // 글자 줄(높이 고정)의 오른쪽에 직인 너비만큼 빈 자리를 두어, 이름과 직인이 한 덩어리로 칸 가운데에 온다.
-                    // 덩어리는 다른 칸 글자와 같은 한 줄 높이다(이름이 없으면 보이지 않는 글자 하나로 줄을 만든다).
+                    // 글자 줄(높이 고정)의 오른쪽에 직인 너비와 틈(4px)만큼 빈 자리를 두어, 이름과 직인이 겹치지 않고
+                    // 한 덩어리로 칸 가운데에 온다. 덩어리는 다른 칸 글자와 같은 한 줄 높이다(이름이 없으면 보이지 않는 글자 하나로 줄을 만든다).
                     <span
                       className="relative mx-auto block w-fit whitespace-nowrap"
-                      style={{ paddingRight: row.value ? template.sealSize - 6 : template.sealSize }}
+                      style={{ paddingRight: row.value ? template.sealSize + 4 : template.sealSize }}
                     >
                       {row.value || "​"}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -487,7 +488,7 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
               합계금액
             </th>
             <td className={`${box} text-center text-[1.2em] font-extrabold`}>
-              ₩{won(totals.total)}
+              {!blank && `₩${won(totals.total)}`}
               {edit && (
                 <select
                   aria-label="부가세 방식"
@@ -580,7 +581,8 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
               };
               // 배송료·지하독차 줄은 수량 칸이 없어도 금액을 단가 칸에 적는다. 단가 열을 숨겼으면 공급가액으로 보인다.
               return (
-                <tr key={index}>
+                // 양식만 볼 때(blank) 빈 품목 줄도 다른 줄과 같은 높이로 보인다.
+                <tr key={index} className={blank ? "h-[31px]" : ""}>
                   {columns.map((c) => (
                     <td key={c.key} className={`${box} ${cell[c.key][0]}`}>
                       {cell[c.key][1]}
@@ -616,9 +618,9 @@ export function EstimateDocument({ estimate, template, edit }: { estimate: Estim
               <th scope="row" colSpan={supplyAt} className={label}>
                 합계
               </th>
-              <td className={`${box} text-right`}>{won(totals.supply)}</td>
-              {layout.columns.vat && <td className={`${box} text-right`}>{won(totals.vat)}</td>}
-              <td className={`${box} text-right`}>{won(totals.total)}</td>
+              <td className={`${box} text-right`}>{!blank && won(totals.supply)}</td>
+              {layout.columns.vat && <td className={`${box} text-right`}>{!blank && won(totals.vat)}</td>}
+              <td className={`${box} text-right`}>{!blank && won(totals.total)}</td>
               {layout.columns.note && <td className={box} />}
             </tr>
           </tfoot>

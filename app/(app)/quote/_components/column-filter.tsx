@@ -69,7 +69,7 @@ export function ColumnFilterButton({ column, label, options, filters, size, alig
       >
         <span className="truncate">{label}</span>
         {sorted && <span aria-label={sorted === "asc" ? "오름차순" : "내림차순"}>{sorted === "asc" ? "↑" : "↓"}</span>}
-        <FunnelIcon filled={active} />
+        <CaretIcon filled={active} />
       </button>
       {open && (
         <div
@@ -221,10 +221,14 @@ function Panel({
   );
 }
 
-function FunnelIcon({ filled }: { filled: boolean }) {
+/** 항목 이름 옆의 작은 역삼각형(▾). 필터를 걸면 남색 점이 함께 보인다. */
+function CaretIcon({ filled }: { filled: boolean }) {
   return (
-    <svg viewBox="0 0 16 16" aria-hidden className={`size-3.5 flex-none ${filled ? "fill-brand-navy" : "fill-none"}`} stroke="currentColor" strokeWidth="1.4">
-      <path d="M2 3h12l-4.6 5.4V13l-2.8-1.4V8.4z" strokeLinejoin="round" />
-    </svg>
+    <span className="inline-flex flex-none items-center gap-0.5">
+      {filled && <span aria-label="필터 적용됨" className="size-1.5 rounded-full bg-brand-navy" />}
+      <svg viewBox="0 0 10 6" aria-hidden className="h-[5px] w-2 fill-current">
+        <path d="M0 0h10L5 6z" />
+      </svg>
+    </span>
   );
 }
