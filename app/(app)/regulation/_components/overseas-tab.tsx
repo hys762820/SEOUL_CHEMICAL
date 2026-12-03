@@ -4,6 +4,7 @@ import { Panel } from "@/app/(app)/page-frame";
 import type { OverseasPage } from "../_lib/overseas-screen";
 import { Pager } from "./pager";
 import { RelatedTags } from "./change-item";
+import { BodyMatchInfo } from "./body-match-info";
 import { EffectiveMultiInfo } from "./effective-multi-info";
 import { HeaderMenu, type MenuOption } from "./header-menu";
 import { ItemMultiSelect } from "./item-multi-select";
@@ -222,12 +223,24 @@ export function OverseasTab({
                   </div>
                 </div>
                 <div className="min-w-0">
-                  {/* 바뀐 내역·관련 법령 탭과 같은 태그(3개 + "+N", 누르면 그 자리에서 펼치고 "접기") */}
-                  <RelatedTags
-                    related={{ all: false, items: r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "" })) }}
-                    view={view}
-                    labelClass="md:hidden"
-                  />
+                  {r.itemNos.length === 0 && r.bodyMatch?.kind === "rule" ? (
+                    // 중국 2곳: 규제 단어로만 걸림 → 관련 품목 "확인 필요" + (i)(걸린 단어·한국어 뜻·앞뒤 문장)
+                    <span className="inline-flex items-center text-[13px]">
+                      <Small>관련 품목</Small>
+                      <span className="font-semibold text-brand-navy">확인 필요</span>
+                      <BodyMatchInfo kind="rule" hits={r.bodyMatch.hits} />
+                    </span>
+                  ) : (
+                    <span className="inline-flex flex-wrap items-center">
+                      {/* 바뀐 내역·관련 법령 탭과 같은 태그(3개 + "+N", 누르면 그 자리에서 펼치고 "접기") */}
+                      <RelatedTags
+                        related={{ all: false, items: r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "" })) }}
+                        view={view}
+                        labelClass="md:hidden"
+                      />
+                      {r.bodyMatch?.kind === "name" && <BodyMatchInfo kind="name" hits={r.bodyMatch.hits} />}
+                    </span>
+                  )}
                 </div>
                 <div className="tabular-nums text-ink">
                   <Small>시행일</Small>

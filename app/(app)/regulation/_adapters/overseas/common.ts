@@ -32,8 +32,8 @@ export type SiteInfo = {
 };
 
 export const SITES: readonly SiteInfo[] = [
-  { source: "cn-gov", country: "CN", countryKo: "중국", siteKo: "중국 국무원", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 3, home: "https://www.gov.cn/zhengce/zuixin/" },
-  { source: "cn-mem", country: "CN", countryKo: "중국", siteKo: "중국 응급관리부", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 30, home: "https://www.mem.gov.cn/gk/tzgg/" },
+  { source: "cn-gov", country: "CN", countryKo: "중국", siteKo: "중국 국무원", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://www.gov.cn/zhengce/zuixin/" },
+  { source: "cn-mem", country: "CN", countryKo: "중국", siteKo: "중국 응급관리부", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 120, home: "https://www.mem.gov.cn/gk/tzgg/" },
   { source: "vn-vanban", country: "VN", countryKo: "베트남", siteKo: "베트남 정부 법령문서", lang: "vi", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://vanban.chinhphu.vn/" },
   { source: "jp-egov", country: "JP", countryKo: "일본", siteKo: "일본 e-Gov 법령검색", lang: "ja", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://laws.e-gov.go.jp/" },
   // 호주: robots.txt Crawl-delay 10. 상한은 올해 이력 불러오기(500건씩 쪽 넘기기 + 새 문서 시행일)를 생각해 80번
@@ -212,6 +212,11 @@ export interface OverseasSiteAdapter {
     client: PoliteClient,
     doc: { docKey: string; url: string; publishedOn?: string | null; versionLabel?: string | null },
   ): Promise<string | null | EffectiveInfo>;
+  /**
+   * 목록형(중국 2곳): 문서 본문 페이지 HTML 을 한 번 받아 본문 영역 글자와 시행일(본문 문장)을 돌려준다(첨부 파일은 받지 않는다).
+   * 본문 영역을 찾지 못하면 found=false(그 문서만 "본문 못 찾음"). 요청 실패는 throw(기억 표에 넣지 않고 다음 실행에서 다시).
+   */
+  fetchBody?(client: PoliteClient, doc: { url: string; title: string; publishedOn: string | null }): Promise<{ found: boolean; text: string; effective: EffectiveInfo }>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }
@@ -265,6 +270,20 @@ export function createSampleSiteAdapter(source: OverseasSource): OverseasSiteAda
     mode: "sample",
     search: async (_client, q) => (q.terms[0] ? [doc(q.terms[0], `(샘플) ${q.terms[0]}`)] : []),
   };
+}
+
+/** HTML 에서 여는 div 태그(정규식)부터 짝이 맞는 </div> 까지(본문 영역 자르기, 패키지 없이). 없으면 null */
+export function divBlock(html: string, openRe: RegExp): string | null {
+  const m = openRe.exec(html);
+  if (!m) return null;
+  const re = /<div\b|<\/div>/gi;
+  re.lastIndex = m.index;
+  let depth = 0;
+  for (let t = re.exec(html); t; t = re.exec(html)) {
+    depth += t[0][1] === "/" ? -1 : 1;
+    if (depth === 0) return html.slice(m.index, t.index + t[0].length);
+  }
+  return html.slice(m.index);
 }
 
 /** "YYYY-MM-DD…" 로 시작하면 앞 10자(날짜), 아니면 null. 시행일·공포일 읽기에 같이 쓴다. */

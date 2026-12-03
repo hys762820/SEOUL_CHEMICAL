@@ -36,6 +36,7 @@ import type { ListItem } from "./item-list";
 import { unnamedKinds } from "./overseas-doc-kinds";
 import { translateOverseasTitles } from "./overseas-translate";
 import { NAME_SEARCH_OFF, OVERSEAS_NAMES, overseasTerms } from "./overseas-names";
+import { matchCnBody } from "./cn-body";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -53,6 +54,8 @@ export type OverseasRunOptions = {
   since?: string;
   /** 올해 이력 불러오기: 처음 본 날을 공포일로, 걸리지 않은 기존 줄은 끈다. 오스트리아·호주는 현지 시간을 확인한다 */
   loadHistory?: boolean;
+  /** 본문 확인 기억(regulation_overseas_body_checks)을 무시하고 본문을 다시 받는다(품목 이름·규제 단어가 바뀌었을 때, --recheck-body) */
+  recheckBody?: boolean;
   log: (line: string) => void;
 };
 
@@ -87,6 +90,11 @@ export type SiteRun = {
   revised: number; // 개정 표시(스웨덴 부제)가 바뀌어 새 개정으로 본 줄(매일 실행)
   history: HistoryChanges | null; // 올해 이력 불러오기에서 기존 줄 처리
   skippedReason: string; // 현지 시간 때문에 이 사이트를 건너뛴 이유(빈 글자면 실행함)
+  bodyFetches: number; // 본문을 받은 문서 수(중국 2곳)
+  bodyFromMemory: number; // 기억 표 결과를 다시 쓴 문서 수(본문을 받지 않음)
+  bodyNotFound: number; // 본문 영역을 못 찾은 문서 수
+  bodyChecks: BodyCheckRow[]; // 기억 표에 넣을 줄(이번에 본문을 받은 문서, 실패한 문서는 빼고)
+  bodyHits: { date: string | null; title: string; reasons: string[]; effective: string | null }[]; // 본문·제목으로 남긴 문서(실행 출력)
   saved: boolean;
   effectiveFetches: number; // 새 문서 시행일을 따로 물은 수(영국·호주)
   adapter: OverseasSiteAdapter; // 시행일을 따로 물을 때 같은 사이트 규칙(client)으로 쓴다
@@ -131,8 +139,31 @@ function addFound(map: Map<string, FoundDoc>, doc: OverseasDoc, itemNo: number, 
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 200);
 
-/** 사이트 하나 찾기(DB 없음). */
-async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean, since: string, skippedReason: string): Promise<SiteRun> {
+/** 본문 확인 기억 표 한 줄(regulation_overseas_body_checks) */
+export type BodyCheckRow = {
+  source: string;
+  doc_key: string;
+  checked_at?: string;
+  found_body: boolean;
+  name_hits: string[]; // "번호:중국어 이름"
+  rule_hits: string[];
+  snippets: Record<string, string>;
+  effective_on: string | null;
+  effective_on_multi: boolean;
+  effective_source: string | null;
+};
+export const BODY_CHECKS_TABLE = "regulation_overseas_body_checks";
+
+/** 사이트 하나 찾기(DB 없음). bodyMemory: 본문 확인 기억(중국 2곳, 없으면 null = 본문을 보지 않음) */
+async function collectSite(
+  site: SiteInfo,
+  items: ListItem[],
+  sample: boolean,
+  since: string,
+  skippedReason: string,
+  bodyMemory: Map<string, BodyCheckRow> | null,
+  recheckBody: boolean,
+): Promise<SiteRun> {
   const adapter = getOverseasAdapter(site.source, sample);
   const client = new PoliteClient(site);
   const { queries, skipped } = itemQueries(site, items);
@@ -140,6 +171,7 @@ async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean, s
   const errors: string[] = [];
   let capNote = "";
   let listSize: number | null = null;
+  const body = { fetches: 0, fromMemory: 0, notFound: 0, checks: [] as BodyCheckRow[], hits: [] as SiteRun["bodyHits"] };
   if (skippedReason) {
     // 현지 시간 때문에 건너뜀: 요청하지 않는다
   } else if (adapter.listRecent) {
@@ -150,6 +182,62 @@ async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean, s
         for (const q of queries) {
           const hit = q.terms.filter((t) => titleHas(doc.title, t, site.lang));
           if (hit.length) addFound(found, doc, q.no, hit);
+        }
+      }
+      // 중국 2곳: 본문에서 품목 이름·규제 단어·시행일(cn-body.ts). 이미 본 문서는 기억 표 결과를 다시 쓴다.
+      if (adapter.fetchBody && bodyMemory) {
+        const names = queries.flatMap((q) => q.terms.map((zh) => ({ no: q.no, zh })));
+        for (const doc of list) {
+          let row = recheckBody ? undefined : bodyMemory.get(doc.docKey);
+          if (row) body.fromMemory += 1;
+          else {
+            if (client.capReached) {
+              capNote = `요청 상한 ${site.maxRequests}번에 닿아 본문을 다 보지 못함`;
+              errors.push(capNote);
+              break;
+            }
+            try {
+              const b = await adapter.fetchBody(client, doc);
+              body.fetches += 1;
+              if (!b.found) body.notFound += 1;
+              const m = b.found ? matchCnBody(doc.title, b.text, names) : matchCnBody(doc.title, "", names);
+              row = {
+                source: site.source,
+                doc_key: doc.docKey,
+                found_body: b.found,
+                name_hits: m.nameHits.map((n) => `${n.no}:${n.zh}`),
+                rule_hits: m.ruleHits,
+                snippets: m.snippets,
+                effective_on: b.effective.date,
+                effective_on_multi: Boolean(b.effective.multi && b.effective.date),
+                effective_source: b.effective.date ? (b.effective.source ?? null) : null,
+              };
+              body.checks.push(row);
+            } catch (e) {
+              errors.push(`본문 ${doc.docKey}: ${errText(e)}`); // 기억 표에 넣지 않고 다음 실행에서 다시
+              continue;
+            }
+          }
+          const nameHits = row.name_hits
+            .map((h) => ({ no: Number(h.split(":")[0]), zh: h.slice(h.indexOf(":") + 1) }))
+            .filter((h) => queries.some((q) => q.no === h.no));
+          for (const h of nameHits) addFound(found, doc, h.no, [h.zh]);
+          if (!found.has(doc.docKey) && row.rule_hits.length) {
+            // 품목 이름은 없고 규제 단어만: 문서는 남기고 관련 품목은 비워 둔다(화면 "확인 필요")
+            found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [...row.rule_hits] });
+          }
+          const f = found.get(doc.docKey);
+          if (f) {
+            f.effectiveOn = row.effective_on;
+            f.effectiveMulti = row.effective_on_multi;
+            f.effectiveSource = row.effective_source;
+            const reasons = [
+              ...nameHits.map((h) => `품목 ${h.no}. ${h.zh}`),
+              ...row.rule_hits,
+              ...(f.itemNos.length && !nameHits.length ? ["제목에 품목 이름"] : []),
+            ];
+            body.hits.push({ date: doc.publishedOn, title: doc.title, reasons, effective: row.effective_on ? `${row.effective_on}${row.effective_on_multi ? " 외" : ""}` : null });
+          }
         }
       }
     } catch (e) {
@@ -191,6 +279,11 @@ async function collectSite(site: SiteInfo, items: ListItem[], sample: boolean, s
     reactivated: 0,
     revised: 0,
     history: null,
+    bodyFetches: body.fetches,
+    bodyFromMemory: body.fromMemory,
+    bodyNotFound: body.notFound,
+    bodyChecks: body.checks,
+    bodyHits: body.hits,
     skippedReason,
     saved: false,
     effectiveFetches: 0,
@@ -409,6 +502,12 @@ async function compareAndSave(db: SupabaseClient, run: SiteRun, opts: { dryRun: 
       if (error) throw new Error(`다시 걸린 줄·새 개정 고치기 실패: ${error.message}`);
     }
   }
+  // 본문 확인 기억(중국 2곳): 이번에 본문을 받은 문서(걸리지 않은 문서도). 다시 본 문서는 고친다.
+  for (let i = 0; i < run.bodyChecks.length; i += 200) {
+    const rowsB = run.bodyChecks.slice(i, i + 200).map((r) => ({ ...r, checked_at: seenAt }));
+    const { error } = await db.from(BODY_CHECKS_TABLE).upsert(rowsB, { onConflict: "source,doc_key" });
+    if (error) throw new Error(`본문 확인 기억 저장 실패: ${error.message}`);
+  }
   run.saved = true;
 }
 
@@ -433,8 +532,28 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
     if (offs) parts.push(`끔 ${offs}건(공포일 ${since} 전 ${h.offOld}, 이번에 안 걸림 ${h.offNotFound}, 올해 개정 아님 ${h.offOldYear})`);
   }
   if (run.effectiveFetches) parts.push(`시행일 조회 ${run.effectiveFetches}번`);
+  if (run.bodyFetches || run.bodyFromMemory) {
+    parts.push(`본문 받음 ${run.bodyFetches}건(기억 다시 씀 ${run.bodyFromMemory}건${run.bodyNotFound ? `, 본문 못 찾음 ${run.bodyNotFound}건` : ""})`);
+  }
   if (run.capNote) parts.push(run.capNote);
   return parts.join(", ");
+}
+
+/** 본문 확인 기억 읽기(그 사이트 전부) */
+async function loadBodyMemory(db: SupabaseClient, source: OverseasSource): Promise<Map<string, BodyCheckRow>> {
+  const out = new Map<string, BodyCheckRow>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from(BODY_CHECKS_TABLE)
+      .select("source, doc_key, found_body, name_hits, rule_hits, snippets, effective_on, effective_on_multi, effective_source")
+      .eq("source", source)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`본문 확인 기억 읽기 실패: ${error.message}`);
+    for (const r of data ?? []) out.set(String(r.doc_key), r as BodyCheckRow);
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
 }
 
 export async function runOverseasCheck(opts: OverseasRunOptions): Promise<OverseasRunResult> {
@@ -456,7 +575,27 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   const blocked = new Map(sites.map((s) => [s.source, loadHistory && !opts.sample ? bulkWindowBlock(s.source) : null]));
   for (const [s, why] of blocked) if (why) log(`건너뜀 [${s}] ${why}`);
 
-  const runs = await Promise.all(sites.map((s) => collectSite(s, items, opts.sample, since, blocked.get(s.source) ?? "")));
+  // 본문 확인 기억(중국 2곳): 표에서 미리 읽는다. dry-run 에서 표가 아직 없으면(새 표 적용 전) 빈 기억으로 본다.
+  const memories = new Map<OverseasSource, Map<string, BodyCheckRow> | null>();
+  for (const s of sites) {
+    const adapter = getOverseasAdapter(s.source, opts.sample);
+    if (!adapter.fetchBody) continue;
+    if (!db) {
+      memories.set(s.source, new Map());
+      continue;
+    }
+    try {
+      memories.set(s.source, await loadBodyMemory(db, s.source));
+    } catch (e) {
+      if (!opts.dryRun) throw e;
+      log(`본문 확인 기억을 읽지 못해 빈 기억으로 봅니다(dry-run): ${errText(e)}`);
+      memories.set(s.source, new Map());
+    }
+  }
+
+  const runs = await Promise.all(
+    sites.map((s) => collectSite(s, items, opts.sample, since, blocked.get(s.source) ?? "", memories.get(s.source) ?? null, Boolean(opts.recheckBody))),
+  );
 
   const seenAt = new Date().toISOString();
   for (const run of runs) {
@@ -487,6 +626,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     log(`${run.site.siteKo} [${run.site.source}] ${run.mode === "sample" ? "(샘플) " : ""}${runNote(run, since, loadHistory)}${run.errors.length ? ` / 실패 ${run.errors.length}줄` : ""}`);
     for (const e of run.errors.slice(0, 5)) log(`    실패: ${e}`);
     if (run.history?.offExamples.length) log(`    이번에 안 걸려 끌 줄(예): ${run.history.offExamples.join(", ")}`);
+    for (const h of run.bodyHits) log(`    남김: ${h.date ?? "-"} | ${h.title} | ${h.reasons.join(", ")} | 시행일 ${h.effective ?? "-"}`);
   }
 
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다

@@ -16,7 +16,8 @@ import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/commo
 import { OVERSEAS_COUNTRIES, type OverseasCountry, type OverseasSort } from "../_components/view";
 import { DOC_KIND_NONE_KEY, docKindInfo } from "./overseas-doc-kinds";
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
-import { OVERSEAS_TABLE } from "./overseas-check";
+import { BODY_CHECKS_TABLE, OVERSEAS_TABLE } from "./overseas-check";
+import { CN_RULE_KO } from "./cn-body";
 import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
 import type { Period } from "../_components/view";
 
@@ -39,6 +40,8 @@ export type OverseasRow = {
   effectiveMulti: boolean; // 시행일이 여러 개(화면 "외" + (i))
   effectiveSource: string | null; // 시행일을 읽은 원문 문장
   enactedOn: string | null; // 처음 제정일(스웨덴, 문서 칸 작은 줄 "처음 제정 YYYY-MM-DD")
+  /** 중국 2곳 본문 검색 결과(regulation_overseas_body_checks). name = 본문(제목)에서 품목 이름을 찾음, rule = 규제 단어로만 걸림(관련 품목 "확인 필요") */
+  bodyMatch: { kind: "name" | "rule"; hits: { word: string; ko: string | null; snippet: string }[] } | null;
   url: string;
   itemNos: number[];
   firstSeenAt: string;
@@ -167,10 +170,18 @@ export async function loadOverseasPage(
   const { data: rawRows, error } = pageIds.length
     ? await db
         .from(OVERSEAS_TABLE)
-        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, effective_on_multi, effective_source, enacted_on, url, item_nos, first_seen_at")
+        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, effective_on_multi, effective_source, enacted_on, url, item_nos, first_seen_at, doc_key")
         .in("id", pageIds)
     : { data: [], error: null };
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
+  // 중국 2곳: 그 페이지 줄의 본문 검색 결과(걸린 말·앞뒤 문장)
+  const cnKeys = (rawRows ?? []).filter((r) => String(r.source).startsWith("cn-")).map((r) => String(r.doc_key));
+  const bodyByKey = new Map<string, { name_hits: string[]; rule_hits: string[]; snippets: Record<string, string> }>();
+  if (cnKeys.length) {
+    const { data: checks, error: e2 } = await db.from(BODY_CHECKS_TABLE).select("source, doc_key, name_hits, rule_hits, snippets").in("doc_key", cnKeys);
+    if (e2) throw new Error(`본문 확인 읽기 실패: ${e2.message}`);
+    for (const c of checks ?? []) bodyByKey.set(`${c.source}|${c.doc_key}`, c as never);
+  }
   const data = [...(rawRows ?? [])].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
   const newSince = new Date(periodStart(OVERSEAS_NEW_DAYS, opts.today)).getTime();
   const rows: OverseasRow[] = data.map((r) => {
@@ -195,6 +206,7 @@ export async function loadOverseasPage(
       effectiveMulti: Boolean(r.effective_on && r.effective_on_multi),
       effectiveSource: r.effective_source ? String(r.effective_source) : null,
       enactedOn: r.enacted_on ? String(r.enacted_on) : null,
+      bodyMatch: bodyMatchOf(bodyByKey.get(`${source}|${r.doc_key}`)),
       url: String(r.url),
       itemNos: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
       firstSeenAt: String(r.first_seen_at),
@@ -214,6 +226,17 @@ export async function loadOverseasPage(
     lastCheckedAt: runs.lastCheckedAt,
     auAccessedOn: runs.auAccessedOn,
   };
+}
+
+/** 본문 확인 줄 → 화면 (i) 내용. 품목 이름이 있으면 name(이름·앞뒤 문장), 없고 규제 단어만 있으면 rule(단어·한국어 뜻·앞뒤 문장) */
+function bodyMatchOf(c: { name_hits: string[]; rule_hits: string[]; snippets: Record<string, string> } | undefined): OverseasRow["bodyMatch"] {
+  if (!c) return null;
+  const snip = (w: string) => String(c.snippets?.[w] ?? "");
+  if (c.name_hits?.length) {
+    return { kind: "name", hits: c.name_hits.map((h) => h.slice(h.indexOf(":") + 1)).map((zh) => ({ word: zh, ko: null, snippet: snip(zh) })) };
+  }
+  if (c.rule_hits?.length) return { kind: "rule", hits: c.rule_hits.map((w) => ({ word: w, ko: CN_RULE_KO[w] ?? null, snippet: snip(w) })) };
+  return null;
 }
 
 /** 요약 카드 "새 해외 문서": 처음 본 날이 최근 7일(오늘 포함, 서울)인 켜진 문서 수, 나라별(건수 많은 순 → 나라 버튼 순). 목록 [최근 7일]과 같은 조건. */

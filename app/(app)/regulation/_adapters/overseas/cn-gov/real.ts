@@ -7,8 +7,19 @@
 // /zhengce/<연월>/ 과 /xinwen/ 주소는 中共中央·中共中央办公厅(국무원판공청 공동 포함)·中办印发 문서와
 // 기관 편제 규정이 섞여 있어 모두 뺀다(2026-12-02: 1,118건 중 796건이 /zhengce/content/, 그 제목에 中共·党中央 등 0건).
 
-import type { PoliteClient } from "../common";
+// 본문(2026-12-03, 20-2단계): 문서 쪽 HTML 의 #UCAP-CONTENT 영역(12/3 확인 87건 모두 있음). 첨부 파일은 받지 않는다.
+//   시행일 = 본문 첫 "自…起施行" 문장(_lib/effective-text.ts readCnEffective). "自公布之日/自发布之日" 은 쪽 머리 "发布日期"(없으면 목록 날짜).
+//   검색(sousuo.www.gov.cn)은 robots.txt 가 모두 막아 쓰지 않는다.
+
+import { divBlock, type EffectiveInfo, type PoliteClient } from "../common";
+import { htmlText, readCnEffective, squeezeCnDate, ymdOf } from "../../../_lib/effective-text";
 import type { OverseasDoc, OverseasSiteAdapter } from "./types";
+
+/** 쪽 머리 "发布日期：2026年11月30日"(숫자 사이 공백 지움) → YYYY-MM-DD */
+function announcedOn(html: string): string | null {
+  const m = squeezeCnDate(htmlText(html)).match(/发\s*布\s*日\s*期[:：\s]*(\d{4})年(\d{1,2})月(\d{1,2})日/);
+  return m ? ymdOf(Number(m[1]), Number(m[2]), Number(m[3])) : null;
+}
 
 const LIST_URL = "https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json";
 const STATE_COUNCIL_PATH = /^https:\/\/www\.gov\.cn\/zhengce\/content\//;
@@ -34,6 +45,15 @@ export function createCnGovReal(): OverseasSiteAdapter {
           url: r.URL as string,
         }))
         .filter((d) => d.publishedOn !== null && d.publishedOn >= since);
+    },
+    async fetchBody(client: PoliteClient, doc: { url: string; publishedOn: string | null }): Promise<{ found: boolean; text: string; effective: EffectiveInfo }> {
+      if (!STATE_COUNCIL_PATH.test(doc.url)) return { found: false, text: "", effective: { date: null } };
+      const html = await (await client.fetch(doc.url)).text();
+      const block = divBlock(html, /<div[^>]*\bid="UCAP-CONTENT"[^>]*>/i);
+      if (!block) return { found: false, text: "", effective: { date: null } };
+      const text = htmlText(block);
+      const r = readCnEffective(text, announcedOn(html) ?? doc.publishedOn);
+      return { found: true, text, effective: { date: r.date, multi: r.multi, source: r.source } };
     },
   };
 }

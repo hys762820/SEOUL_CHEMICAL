@@ -10,6 +10,8 @@
 //                      이미 있던 줄 중 걸린 줄은 같은 규칙으로 고치고, 걸리지 않은 줄은 끈다(is_active=false). 제목 번역은 하지 않는다.
 //                      오스트리아는 현지 밤(20:00~05:00), 호주는 현지 08:00~20:00(UTC+10) 밖에서만. 아니면 그 사이트만 건너뛰고 알린다.
 //                      호주만 따로: --load-history --since=2026-01-01 --source=au-frl (서울 19:00~07:00)
+//   --recheck-body     중국 2곳: 본문 확인 기억(regulation_overseas_body_checks)을 무시하고 본문을 다시 받는다(품목 이름·규제 단어를 바꿨을 때).
+//                      매일 실행(30일)이나 --load-history 와 같이 쓴다. --source=cn-gov,cn-mem, --dry-run 과 같이 쓸 수 있다.
 //   --dry-run          찾고 표와 비교만 한다. 표와 collection_runs 에 쓰지 않는다(표는 읽기만). --load-history 와 같이 쓰면 건수만 보여 준다.
 //   --source=us-fr,jp-egov   이 사이트만(cn-gov, cn-mem, vn-vanban, jp-egov, au-frl, us-fr, uk-leg, at-ris, se-riksdag)
 //   --item=19,2        이 품목만(--dry-run 과 같이만)
@@ -37,6 +39,7 @@ const listOf = (v) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : [
 const sources = listOf(valueOf("--source"));
 const itemNos = listOf(valueOf("--item")).map(Number).filter((n) => Number.isInteger(n) && n > 0);
 const loadHistory = has("--load-history");
+const recheckBody = has("--recheck-body");
 const since = valueOf("--since");
 if (since !== undefined && (!/^\d{4}-\d{2}-\d{2}$/.test(since) || Number.isNaN(Date.parse(since)))) {
   console.error("--since 는 YYYY-MM-DD 모양이어야 합니다(예: --since=2026-01-01).");
@@ -135,7 +138,7 @@ const items = await loadItemList(db);
 const { runOverseasCheck } = await import("./overseas-check.ts");
 
 try {
-  const result = await runOverseasCheck({ dryRun, sample, db, items, sources, itemNos, since, loadHistory, log: (l) => console.log(l) });
+  const result = await runOverseasCheck({ dryRun, sample, db, items, sources, itemNos, since, loadHistory, recheckBody, log: (l) => console.log(l) });
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
   const outDir = path.resolve(repoRoot, "..", "regulation-output");
   await mkdir(outDir, { recursive: true });

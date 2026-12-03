@@ -23,6 +23,7 @@ export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
       <div className="space-y-1">
         <p className="font-semibold text-brand-navy">해외</p>
         <p>시행일은 그 나라 사이트나 문서 본문에 적힌 날짜이고, 찾지 못하면 -로 표시합니다.</p>
+        <p>중국은 문서 본문에서 품목 이름과 화학물질 규제 단어를 찾습니다. 첨부 파일 안은 보지 않습니다.</p>
         <p className="font-semibold text-ink">각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다.</p>
         <p>문서 제목의 한국어 번역은 원자료를 가공(AI 번역)한 것입니다. 원문 제목과 원문 링크는 그대로 둡니다.</p>
         <p>중국: 출처 중국 국무원(www.gov.cn), 중국 응급관리부(www.mem.gov.cn)</p>
