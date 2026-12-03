@@ -28,8 +28,8 @@ export interface TravelProvider {
   oneToOne(from: LatLng, to: LatLng): Promise<TravelCost | null>;
   /** 한 곳 → 여러 곳 (출발지에서 반경 MANY_RADIUS_M 안만). 못 찾은 곳은 빠진다 */
   oneToMany(from: LatLng, targets: TravelTarget[]): Promise<Map<string, TravelCost>>;
-  /** 있으면 여러 곳 사이 시간표를 한 번에 (TMAP 매트릭스). [출발 id, 도착 id, 초] */
-  matrix?(points: TravelTarget[]): Promise<{ pairs: [string, string, number][]; failed: number }>;
+  /** 있으면 여러 곳 사이 거리·시간표를 한 번에 (TMAP 매트릭스). [출발 id, 도착 id, 초, 도로 거리 m] */
+  matrix?(points: TravelTarget[]): Promise<{ pairs: [string, string, number, number][]; failed: number }>;
 }
 
 /** 카카오 다중 목적지 길찾기의 최대 반경 (10km 넘게 주면 오류) */

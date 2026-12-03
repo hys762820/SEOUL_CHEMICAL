@@ -120,11 +120,13 @@ export type RoutedVehicle = PlannedVehicle & {
   legs: Leg[];
   /** 지도에 그릴 선 [lng, lat] */
   path: [number, number][];
-  /** tmap: 화물차 경로(TMAP), kakao: 승용차 실제 도로·교통, estimate: 직선 거리로 추정 */
-  source: "tmap" | "kakao" | "estimate";
+  /** tmap: 화물차 경로(TMAP), estimate: 직선 거리로 추정 (TMAP 키가 없거나 실패) */
+  source: "tmap" | "estimate";
   error?: string;
   /** 화물차 경로가 승용차 기준 예상보다 이만큼(%) 더 걸림 (30% 넘을 때만) */
   truckDetourPct?: number;
   /** 담당자가 확정한 노선 (다시 배차해도 그대로 둔다, `locks.ts`) */
   locked?: boolean;
+  /** 담당자가 손으로 고친 노선 (순서 바꾸기·옮기기, `edit.ts`) */
+  edited?: boolean;
 };

@@ -1,0 +1,64 @@
+// 상황판 한 줄 (관리자 모드): 배송지 칩, n/m곳, 추정 위치, 상태.
+// 추정 위치는 버튼 기록으로만 정한다. 실제 위치가 아니다.
+
+import { hhmm } from "./driver-core";
+import type { OfficeLinkView } from "./driver-view";
+
+/** done 완료, here 도착해 있음, moving 가는 중, left 남음, failed 못 내림 */
+export type Dot = "done" | "here" | "moving" | "left" | "failed";
+export type BoardStatus = { kind: "ok" | "late" | "fail" | "auto"; text: string };
+export type BoardLine = { dots: { kind: Dot; apt: string }[]; done: number; total: number; where: string; status: BoardStatus };
+
+type LinkLike = Pick<OfficeLinkView, "departedAt" | "plannedStart" | "returnAt" | "allDone" | "stops">;
+
+/** 이동 중 진행률: (지금 − 앞 곳 출발) / 구간 운전분, 0~95%. 구간 시간이 없으면 null */
+export function legPercent(now: number, leftAt: number, driveMin: number): number | null {
+  if (!(driveMin > 0)) return null;
+  return Math.max(0, Math.min(95, Math.round(((now - leftAt) / (driveMin * 60000)) * 100)));
+}
+
+/** 추정 위치 한 줄 */
+export function whereText(l: LinkLike, now: number): string {
+  if (l.departedAt == null) return `출발 전 · ${hhmm(l.plannedStart)} 출발 예정`;
+  if (l.allDone) return now < l.returnAt ? `창고로 복귀 중 · ${hhmm(l.returnAt)} 예정` : "완료";
+  const i = l.stops.findIndex((s) => s.current);
+  const s = l.stops[i];
+  if (!s) return "완료";
+  if (s.status === "arrived") return `${s.apt}에 있음 (${hhmm(s.arrivedAt!)} 도착)`;
+  const prev = i > 0 ? l.stops[i - 1] : null;
+  const leftAt = prev ? (prev.doneAt ?? prev.failedAt ?? l.departedAt) : l.departedAt;
+  const pct = legPercent(now, leftAt, s.driveMin);
+  return `${prev ? prev.apt : "창고"} → ${s.apt} 이동 중${pct == null ? "" : ` · 약 ${pct}%`}${s.eta != null ? ` · ${hhmm(s.eta)} 예정` : ""}`;
+}
+
+/** 상태: 늦음 > 못 내림 > 자동 완료 > 정상 */
+export function boardStatus(l: LinkLike): BoardStatus {
+  const late = l.stops.find((s) => s.lateMin != null);
+  if (late) return { kind: "late", text: `⚠ 늦음 ${late.lateMin}분` };
+  if (l.stops.some((s) => s.status === "failed")) return { kind: "fail", text: "⚠ 못 내림" };
+  if (l.stops.some((s) => s.doneAuto)) return { kind: "auto", text: "⚠ 자동 완료" };
+  return { kind: "ok", text: "정상" };
+}
+
+export function boardLine(l: LinkLike, now: number): BoardLine {
+  const started = l.departedAt != null;
+  const dots = l.stops.map((s) => ({
+    apt: s.apt,
+    kind: (s.status === "done"
+      ? "done"
+      : s.status === "failed"
+        ? "failed"
+        : s.status === "arrived"
+          ? "here"
+          : s.current && started
+            ? "moving"
+            : "left") as Dot,
+  }));
+  return {
+    dots,
+    done: l.stops.filter((s) => s.status === "done" || s.status === "failed").length,
+    total: l.stops.length,
+    where: whereText(l, now),
+    status: boardStatus(l),
+  };
+}

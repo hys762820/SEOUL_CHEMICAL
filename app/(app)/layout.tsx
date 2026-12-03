@@ -42,6 +42,8 @@ const MENU: MenuItem[] = [
       { href: "/quote/template", label: "견적서", icon: "sliders" },
       { href: "/quote/history", label: "이력관리", icon: "clock" },
       { href: "/quote/delivery", label: "배차", icon: "truck" },
+      { href: "/quote/delivery/admin", label: "관리자 모드", icon: "list" },
+      { href: "/quote/delivery/ops", label: "운영 관리", icon: "sliders" },
     ],
   },
   {

@@ -1,8 +1,8 @@
 // 결제·충전이 필요한 외부 서비스 목록과 경고 규칙.
-// 서비스 점검 결과(자동)와 담당자가 적은 값(카드 만료월, 선불 잔액)을 보고 "충전 필요" 같은 경고를 만든다.
+// 서비스 점검 결과(자동)와 담당자가 적은 값(선불 잔액)을 보고 "충전 필요" 같은 경고를 만든다.
 // 가격은 2026-12-01 각 회사 공식 요금 페이지 기준 (바뀔 수 있음).
 
-export type ServiceId = "vercel" | "supabase" | "tmap" | "kakao-local" | "kakao-map" | "kakao-mobility" | "juso" | "fuel";
+export type ServiceId = "vercel" | "supabase" | "tmap" | "kakao-local" | "kakao-map" | "juso";
 
 export type BillingKind = "구독" | "후불 종량제" | "선불 충전" | "무료 한도" | "무료";
 
@@ -57,7 +57,7 @@ export const SERVICES: Service[] = [
   {
     id: "tmap",
     name: "TMAP (SK open API)",
-    role: "배송지 이동 시간표(승용차) + 노선 방문 순서·경로·도착 예정(화물차)",
+    role: "배송지 사이 도로 거리표 + 노선 방문 순서·경로·도착 예정(화물차)",
     scope: "배차",
     billing: "후불 종량제",
     price: "경로 매트릭스 33원/건 · 경유지 순서 최적화(화물차) 44원/건 · 다중 경유지 22원/건",
@@ -95,19 +95,6 @@ export const SERVICES: Service[] = [
     checkable: false,
   },
   {
-    id: "kakao-mobility",
-    name: "카카오모빌리티 길찾기",
-    role: "지금 쓰는 이동 시간·노선 경로 (승용차 기준)",
-    scope: "배차",
-    billing: "무료 한도",
-    price: "하루 1천~1만 건 무료, 넘으면 8~20원/건",
-    stage: "교체 예정",
-    payUrl: "https://developers.kakaomobility.com/price/",
-    envKeys: ["KAKAO_REST_KEY"],
-    checkable: true,
-    note: "회사 용도면 무료 한도 안이라도 제휴 계약 필요 → TMAP 으로 교체",
-  },
-  {
     id: "juso",
     name: "행정안전부 도로명주소",
     role: "주소 검색 팝업, DB에 저장할 공식 위치",
@@ -119,19 +106,7 @@ export const SERVICES: Service[] = [
     envKeys: ["JUSO_POPUP_KEY"],
     checkable: false,
   },
-  {
-    id: "fuel",
-    name: "오피넷 유가 (한국석유공사)",
-    role: "오늘 경유 전국 평균가 → 노선별 예상 연료비",
-    scope: "배차",
-    billing: "무료",
-    price: "무료 (일반 API 하루 300회)",
-    stage: "도입 예정",
-    payUrl: "https://www.opinet.co.kr/user/custapi/custApiInfo.do",
-    envKeys: ["OPINET_API_KEY"],
-    checkable: true,
-    note: "회사 업무(영리) 이용은 석유공사에 확인 중 (price@knoc.co.kr). 키가 없으면 샘플 값 또는 직접 입력",
-  },
+
 ];
 
 export const SERVICE_BY_ID = Object.fromEntries(SERVICES.map((s) => [s.id, s])) as Record<ServiceId, Service>;
@@ -150,27 +125,18 @@ export type HealthSnapshot = { at: string; results: HealthResult[] };
 
 /** 담당자가 적는 값 */
 export type BillingSetting = {
-  /** 결제 카드 만료 (YYYY-MM) */
-  cardExpires?: string;
   /** 충전해 둔 잔액 (원, 비즈월렛 등) */
   balance?: number;
   /** 이 금액보다 적으면 "충전 권장" */
   lowBalance?: number;
 };
 
-export type Maintainer = { name: string; org: string; phone: string; email: string; contractUntil: string; note: string };
 
-export const EMPTY_MAINTAINER: Maintainer = { name: "", org: "", phone: "", email: "", contractUntil: "", note: "" };
 
 export type AlertLevel = "red" | "amber";
 
 export type OpsAlert = { level: AlertLevel; serviceId?: ServiceId; title: string; detail: string; action?: { label: string; url: string } };
 
-const monthEnd = (ym: string) => {
-  const [y, m] = ym.split("-").map(Number);
-  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
-};
-const daysBetween = (from: string, to: string) => Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000);
 
 /**
  * 경고 목록. 빨강 = 지금 막히거나 곧 막힘 (충전·결제 필요), 노랑 = 미리 챙길 것.
@@ -180,11 +146,10 @@ export function opsAlerts(input: {
   today: string;
   health: HealthSnapshot | null;
   settings: Partial<Record<ServiceId, BillingSetting>>;
-  maintainer: Maintainer;
 }): OpsAlert[] {
-  const { today, health, settings, maintainer } = input;
+  const { health, settings } = input;
   const out: OpsAlert[] = [];
-  const pay = (s: Service, charge = false) => ({ label: charge || s.billing === "선불 충전" ? "충전하러 가기" : "결제 화면", url: s.payUrl });
+  const pay = (s: Service, charge = false) => ({ label: charge || s.billing === "선불 충전" ? "충전하러 가기" : "결제·콘솔 사이트", url: s.payUrl });
 
   for (const r of health?.results ?? []) {
     const s = SERVICE_BY_ID[r.id];
@@ -192,8 +157,8 @@ export function opsAlerts(input: {
     if (r.status === "charge") out.push({ level: "red", serviceId: s.id, title: `${s.name} 충전 필요`, detail: r.detail, action: pay(s) });
     else if (r.status === "pay") out.push({ level: "red", serviceId: s.id, title: `${s.name} 결제·사용 한도 확인 필요`, detail: r.detail, action: pay(s) });
     else if (r.status === "auth") out.push({ level: "amber", serviceId: s.id, title: `${s.name} 키 확인 필요`, detail: r.detail, action: pay(s) });
-    else if (r.status === "no-key" && s.stage === "사용 중") out.push({ level: "amber", serviceId: s.id, title: `${s.name} 키 없음`, detail: r.detail });
-    else if (r.status === "error") out.push({ level: "amber", serviceId: s.id, title: `${s.name} 점검 실패`, detail: r.detail });
+    else if (r.status === "no-key" && s.stage === "사용 중") out.push({ level: "amber", serviceId: s.id, title: `${s.name} 키 없음`, detail: r.detail, action: pay(s) });
+    else if (r.status === "error") out.push({ level: "amber", serviceId: s.id, title: `${s.name} 점검 실패`, detail: r.detail, action: pay(s) });
   }
 
   for (const s of SERVICES) {
@@ -205,22 +170,8 @@ export function opsAlerts(input: {
       if (st.balance <= 0) out.push({ level: "red", serviceId: s.id, title: `${s.name} 충전 필요`, detail: "적어 둔 잔액이 0원입니다", action: pay(s, true) });
       else if (st.balance < low) out.push({ level: "red", serviceId: s.id, title: `${s.name} 충전 권장`, detail: `적어 둔 잔액 ${st.balance.toLocaleString()}원 (기준 ${low.toLocaleString()}원 미만)`, action: pay(s, true) });
     }
-    // 결제 카드 만료
-    if (st.cardExpires && /^\d{4}-\d{2}$/.test(st.cardExpires)) {
-      const left = daysBetween(today, monthEnd(st.cardExpires));
-      if (left < 0) out.push({ level: "red", serviceId: s.id, title: `${s.name} 결제 카드 만료`, detail: `${st.cardExpires} 에 만료됨 → 결제가 끊기면 서비스가 멈춥니다`, action: pay(s) });
-      else if (left <= 30) out.push({ level: "amber", serviceId: s.id, title: `${s.name} 결제 카드 곧 만료`, detail: `${st.cardExpires} 만료 (${left}일 남음)`, action: pay(s) });
-    }
   }
 
-  // 유지보수 담당
-  if (!maintainer.name.trim() || !(maintainer.phone.trim() || maintainer.email.trim())) {
-    out.push({ level: "amber", title: "유지보수 담당 미지정", detail: "오류가 나면 연락할 사람(이름·연락처)을 정해 두세요" });
-  } else if (maintainer.contractUntil) {
-    const left = daysBetween(today, maintainer.contractUntil);
-    if (left < 0) out.push({ level: "red", title: "유지보수 계약 만료", detail: `${maintainer.contractUntil} 에 끝남 → 오류가 나도 고칠 사람이 없습니다` });
-    else if (left <= 30) out.push({ level: "amber", title: "유지보수 계약 곧 만료", detail: `${maintainer.contractUntil} 까지 (${left}일 남음)` });
-  }
 
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === "red" ? -1 : 1));
 }
