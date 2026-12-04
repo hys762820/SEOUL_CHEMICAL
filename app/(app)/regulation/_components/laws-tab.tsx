@@ -3,6 +3,10 @@ import { Panel } from "@/app/(app)/page-frame";
 import { groupLaws, hasUpcoming } from "../_lib/law-groups";
 import type { LawRowView } from "../_lib/screen-data";
 import type { NoticeView } from "../_lib/notice-view";
+import type { AntidumpingView } from "../_lib/antidumping-screen";
+import type { LawItems } from "../_lib/change-words";
+import { AD_GROUP_NAME } from "../_lib/antidumping-view";
+import { AntidumpingRow } from "./antidumping-row";
 import { AppliesInfo } from "./applies-info";
 import { LawGroupRow } from "./law-group-row";
 import { ItemMultiSelect } from "./item-multi-select";
@@ -27,9 +31,12 @@ export function LawsTab({
   view,
   items,
   notices = [],
+  antidumping = null,
 }: {
   rows: LawRowView[];
   notices?: NoticeView[]; // 입법예고·행정예고(notice-screen.ts loadNotices, 2026-12-04). 묶음마다 붙인다
+  /** 덤핑방지관세 묶음(2026-12-04, 28단계). 표가 없으면 null → 묶음 없음. related = law-items.ts 의 묶음 관련 품목 */
+  antidumping?: { view: AntidumpingView; related: LawItems | null } | null;
   lastCheckedAt: string | null; // 법령 확인 실행이 끝난 시각
   headerCheckedAt: string | null; // 화면 제목 줄의 마지막 확인 시각
   today: string;
@@ -41,7 +48,16 @@ export function LawsTab({
     view.itemList.length === 0 || Boolean(g.related?.all) || Boolean(g.related?.items.some((i) => view.itemList.includes(i.no)));
   const groups = groupLaws(rows, today, notices).filter(byItem);
   const soonCount = groups.filter(hasUpcoming).length;
-  const shown = (view.soon ? groups.filter(hasUpcoming) : groups).sort((a, b) => a.name.localeCompare(b.name, "ko"));
+  // 덤핑방지관세 묶음: 다른 묶음과 가나다순으로 섞는다. 품목 거르기는 걸린 품목으로, "곧 시행·시행 예정"에는 넣지 않는다(시행일 개념이 아님)
+  const adShown =
+    antidumping != null &&
+    !view.soon &&
+    (view.itemList.length === 0 || Boolean(antidumping.related?.items.some((i) => view.itemList.includes(i.no))));
+  type Entry = { name: string; g: LawGroup | null };
+  const shown: Entry[] = [
+    ...(view.soon ? groups.filter(hasUpcoming) : groups).map((g) => ({ name: g.name, g })),
+    ...(adShown ? [{ name: AD_GROUP_NAME, g: null }] : []),
+  ].sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const total = shown.length;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(view.page, pageCount);
@@ -66,6 +82,7 @@ export function LawsTab({
         </div>
         <p className="text-[13px] text-ink">
           {lawText && !sameAsHeader ? `마지막 확인 ${lawText} · ` : ""}감시 {rows.length}건
+          {antidumping ? ` · 덤핑방지관세 ${antidumping.view.rules.length}건` : ""}
         </p>
       </div>
 
@@ -86,9 +103,20 @@ export function LawsTab({
         <p className="py-10 text-center text-[14px] text-ink">곧 시행되거나 시행 예정인 법령이 없습니다.</p>
       ) : (
         <ul className="divide-y divide-line">
-          {pageRows.map((g) => (
-            <LawGroupRow key={g.key} g={g} tagView={tagView} today={today} />
-          ))}
+          {pageRows.map((e) =>
+            e.g ? (
+              <LawGroupRow key={e.g.key} g={e.g} tagView={tagView} today={today} />
+            ) : (
+              <AntidumpingRow
+                key="antidumping"
+                ad={antidumping!.view}
+                notices={notices.filter((n) => n.lawName === AD_GROUP_NAME)}
+                related={antidumping!.related}
+                today={today}
+                tagView={tagView}
+              />
+            ),
+          )}
         </ul>
       )}
       {total > 0 && <Pager view={view} page={page} pageCount={pageCount} total={total} />}

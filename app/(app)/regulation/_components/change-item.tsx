@@ -133,7 +133,14 @@ export function ChangeItem({
     : c.source === "customs"
       ? `${fieldHead} 수입요건`
       : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const what = prettyDates(isLaw ? lawWhatText(c.afterValue, c.effectiveOn, today) : regulationWhatText(c.field, c.changeType));
+  // 덤핑방지관세 종료(28단계): 법령 줄 중 "삭제"는 현행 목록에서 빠진 규칙(부과 기간 끝·폐지)
+  const what = prettyDates(
+    isLaw && c.changeType === "삭제"
+      ? "부과 종료(현행 목록에서 빠짐)"
+      : isLaw
+        ? lawWhatText(c.afterValue, c.effectiveOn, today)
+        : regulationWhatText(c.field, c.changeType),
+  );
   // 규제 줄의 관련 품목 = 그 품목 하나(태그 모양을 법령 줄과 같게)
   const itemTag: LawItems | null =
     !isLaw && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: c.nameKo ?? "", reason: "" }] } : null;

@@ -40,6 +40,7 @@ export function noticeStateText(s: NoticeState): string {
 
 export function noticeRole(lawName: string, kind: "입법" | "행정"): string {
   if (kind === "행정") return "고시";
+  if (lawName === "덤핑방지관세 부과 규칙") return "규칙"; // 덤핑방지관세 예고(28단계, antidumping-view.ts AD_GROUP_NAME)
   return lawName.endsWith(" 시행령") ? "시행령" : lawName.endsWith(" 시행규칙") ? "시행규칙" : "법률";
 }
 

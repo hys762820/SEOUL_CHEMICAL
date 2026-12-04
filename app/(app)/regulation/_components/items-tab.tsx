@@ -46,11 +46,13 @@ export function ItemsTab({
   uses,
   recentCounts,
   lawCounts,
+  adLines = new Map(),
 }: {
   details: ItemDetail[];
   view: ViewState;
   uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
   recentCounts: Map<number, number>; // 품목별 최근 7일 변경 내역 줄 수(요약 카드와 같은 기준)
+  adLines?: Map<number, string[]>; // 품목별 덤핑방지관세 한 줄(antidumping-screen.ts adItemLines, 2026-12-04). 걸린 규칙이 있는 품목만
   lawCounts: Map<number, number>; // 품목별 관련 법령 묶음 수(관련 법령 탭을 그 품목으로 걸렀을 때와 같음, law-items.ts lawGroupCountForItem)
 }) {
   const selected = details.find((d) => d.item.no === view.item) ?? details[0] ?? null;
@@ -165,7 +167,13 @@ export function ItemsTab({
           </div>
           {/* 오른쪽 상세 */}
           {selected && (
-            <ItemDetailView d={selected} view={view} recent={recentCounts.get(selected.item.no) ?? 0} laws={lawCounts.get(selected.item.no) ?? 0} />
+            <ItemDetailView
+              d={selected}
+              view={view}
+              recent={recentCounts.get(selected.item.no) ?? 0}
+              laws={lawCounts.get(selected.item.no) ?? 0}
+              adLines={adLines.get(selected.item.no) ?? []}
+            />
           )}
         </div>
       )}
@@ -190,7 +198,7 @@ function Box({ title, children, right }: { title: string; children: React.ReactN
   );
 }
 
-function ItemDetailView({ d, view, recent, laws }: { d: ItemDetail; view: ViewState; recent: number; laws: number }) {
+function ItemDetailView({ d, view, recent, laws, adLines }: { d: ItemDetail; view: ViewState; recent: number; laws: number; adLines: string[] }) {
   const { item } = d;
   const codes = d.slots.filter((s) => s.enabled).map((s) => s.code);
   const hazmat = hazmatClass(d);
@@ -231,6 +239,14 @@ function ItemDetailView({ d, view, recent, laws }: { d: ItemDetail; view: ViewSt
             {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
             {item.custom && item.note && <span className="text-[13px] text-ink">메모: {item.note}</span>}
           </div>
+          {/* 덤핑방지관세(2026-12-04, 28단계): 걸린 규칙이 있을 때만 한 줄씩. 누르면 관련 법령 탭(이 품목으로 거름) */}
+          {adLines.map((line) => (
+            <p key={line} className="mt-1 text-[13.5px] font-semibold text-brand-navy">
+              <Link href={viewHref(view, { tab: "laws", item: item.no, page: 1, soon: false })} className="underline-offset-2 hover:underline">
+                {line}
+              </Link>
+            </p>
+          ))}
           {/* 추가 품목의 해외 검색 이름(2026-12-04). 근거 글자(항목 번호)는 넘기지 않는다 */}
           {item.custom && item.overseasNames && (
             <div className="mt-1">

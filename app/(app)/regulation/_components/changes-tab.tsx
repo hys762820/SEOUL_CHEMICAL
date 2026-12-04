@@ -4,6 +4,7 @@ import { Panel } from "@/app/(app)/page-frame";
 import { lawPageUrl } from "../_adapters/law-go-kr";
 import { SOURCE_INFO } from "../_lib/change-words";
 import { LAW_WATCH } from "../_lib/law-watch";
+import { adLawKind } from "../_lib/antidumping-view";
 import { APPLIES_ORDER } from "../_lib/alert";
 import type { LawItems } from "../_lib/change-words";
 import type { ChangesPage } from "../_lib/screen-data";
@@ -73,8 +74,9 @@ export function ChangesTab({
   const sourceLinkFor = (c: (typeof rows)[number]): { label: string; url: string } | null => {
     if (c.source === "law") {
       const name = c.nameKo ?? "";
-      const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? "law";
-      const role = kind === "admrul" ? "고시" : name.endsWith(" 시행령") ? "시행령" : name.endsWith(" 시행규칙") ? "시행규칙" : "법률";
+      const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? adLawKind(name); // 덤핑방지관세 규칙·고시(28단계)
+      const role =
+        kind === "admrul" ? "고시" : name.endsWith(" 시행령") ? "시행령" : name.endsWith(" 시행규칙") ? "시행규칙" : /부과에 관한 규칙$/.test(name) ? "규칙" : "법률";
       return name ? { label: `${role} 원문`, url: lawPageUrl(kind, name) } : null;
     }
     const info = SOURCE_INFO[c.source];

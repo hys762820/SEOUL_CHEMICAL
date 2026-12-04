@@ -43,6 +43,11 @@ export interface LawAdapter {
    * 한 판에 시행일이 여러 개(조항별 시행)일 때만 부른다(2026-12-03).
    */
   getBaseEffective(versionKey: string): Promise<string | null>;
+  /**
+   * 본문 글자(2026-12-04, 28단계 덤핑방지관세). 법령 lawService.do?target=law&MST=<법령일련번호> 의 조문·부칙·별표 글자,
+   * 행정규칙 target=admrul&ID=<행정규칙일련번호> 의 조문내용·부칙내용(별표 글자는 없음). 줄 그대로 이어 붙인다(요약하지 않음).
+   */
+  getBodyText(kind: LawKind, versionKey: string): Promise<BodyText>;
   /** 행정규칙 본문 조회: 그 판의 별표·첨부파일 링크. */
   getAdmrulDetail(serialNo: string): Promise<AdmrulDetail>;
   /** 본문 조회가 준 파일 링크만 받는다(www.law.go.kr 의 flDownload.do). */
@@ -60,6 +65,9 @@ export type AdmrulDetail = {
 };
 
 export type DownloadedFile = { bytes: Uint8Array; fileName: string; contentType: string };
+
+/** 본문 글자: 조문(articles), 부칙(addenda), 별표(tables, 법령만). 없으면 빈 글자. */
+export type BodyText = { articles: string; addenda: string; tables: string };
 
 export type HistoryRange = {
   from?: string; // YYYY-MM-DD

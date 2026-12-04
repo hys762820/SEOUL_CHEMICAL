@@ -9,6 +9,7 @@ import type { Applies } from "./applicability";
 import { CHANGE_WORD, LAW_CHANGE_WORD, SOURCE_INFO, parseLawVersionText, relatedItemsText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { LAW_WATCH } from "./law-watch";
+import { adLawKind } from "./antidumping-view";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { diffLines, isLong, shorten } from "./line-diff";
 import type { Change, ChangeSource } from "./regulation-check";
@@ -227,13 +228,15 @@ function lineText(c: Change): string {
 /** 법령 한 줄: 법령 이름 | 개정 | 해당 여부 | 전 판 → 지금 판 | 개정·시행 (시행 예정이면 표시) */
 function lawLineText(c: Change): string {
   const upcoming = (c.after_value ?? "").includes("(시행 예정)") ? " [시행 예정]" : "";
-  return `${c.name_ko ?? c.key}${upcoming} | ${LAW_CHANGE_WORD} | 해당: ${c.applies} | ${c.before_value ?? ""} → ${c.after_value ?? ""}${datesText(c)}`;
+  // 덤핑방지관세(28단계): 신설은 "신설", 현행 목록에서 빠진 규칙은 "부과 종료"
+  const word = c.field === "덤핑방지관세 신설" ? "덤핑방지관세 신설" : c.change_type === "삭제" ? "부과 종료(현행 목록에서 빠짐)" : LAW_CHANGE_WORD;
+  return `${c.name_ko ?? c.key}${upcoming} | ${word} | 해당: ${c.applies} | ${c.before_value ?? ""} → ${c.after_value ?? ""}${datesText(c)}`;
 }
 
 /** 법령 줄의 원문 링크(국가법령정보센터 공개 주소, OC 없음). 판 번호를 읽지 못하면 지금 판 주소. */
 function lawLink(c: Change): string {
   const name = c.name_ko ?? "";
-  const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? "law";
+  const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? adLawKind(name); // 덤핑방지관세 규칙·고시(28단계)
   const p = parseLawVersionText(c.after_value);
   return p?.no && p.promulgatedOn ? lawVersionUrls(kind, name, p.no, p.promulgatedOn).page : lawPageUrl(kind, name);
 }

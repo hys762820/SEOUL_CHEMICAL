@@ -9,7 +9,7 @@
 //     이름 바로 뒤가 "일부·전부·제정·폐지·개정·안" 같은 말일 때만 건다
 //     (「관세법 제71조에 따른 할당관세의 적용에 관한 규정」이 "관세법"으로 걸리지 않게).
 //   행정예고: 예고명 안에 감시 고시 이름(또는 검색어)이 있으면 건다.
-//   둘 다 「」·따옴표·띄어쓰기·가운뎃점을 지우고 비교한다. 품목 이름만 들어 있는 예고는 넣지 않는다(2026-12-04 결정).
+//   둘 다 「」·따옴표·띄어쓰기·가운뎃점을 지우고 비교한다. 품목 이름만 들어 있는 예고는 넣지 않는다(2026-12-04 결정). 예외: 덤핑방지관세 예고는 품목 이름으로 맞춘다(28단계, planNotices extra).
 // 상태: 사이트 status "수정"이면 같은 줄(kind + notice_seq)의 값을 고친다. "취소"면 줄을 남기고 status = '취소'(화면 "예고 취소", 알림 없음).
 // 처음 본 날(first_seen_at) = 공고일 09:00(서울). 올해 이력을 넣어도 카드·최근 7일에 몰리지 않게.
 // 우리가 요약하지 않는다: 예고명·기간·원문 링크, 예고 내용은 원문 글자 그대로(content_text).
@@ -145,10 +145,18 @@ function dedupe(notices: LawNotice[]): LawNotice[] {
   return [...m.values()];
 }
 
-export async function planNotices(db: SupabaseClient, notices: LawNotice[]): Promise<NoticePlan> {
+/**
+ * extra: 감시 법령 이름으로 안 걸린 예고를 한 번 더 맞춘다(2026-12-04 28단계: 덤핑방지관세 예고를 품목 이름으로, antidumping.ts adNoticeMatcher).
+ * 걸리면 그 LawWatch 이름(예: "덤핑방지관세 부과 규칙")이 law_name 이 된다.
+ */
+export async function planNotices(
+  db: SupabaseClient,
+  notices: LawNotice[],
+  extra?: (n: LawNotice) => LawWatch | null,
+): Promise<NoticePlan> {
   const all = dedupe(notices);
   const hits = all.flatMap((notice) => {
-    const law = matchNoticeLaw(notice);
+    const law = matchNoticeLaw(notice) ?? extra?.(notice) ?? null;
     return law ? [{ notice, law }] : [];
   });
   const existing = new Map<string, Existing>();

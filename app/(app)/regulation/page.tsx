@@ -38,6 +38,8 @@ import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 import { loadNoticeCheck, loadNotices, loadNoticesPage } from "./_lib/notice-screen";
+import { adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
+import { AD_GROUP_NAME } from "./_lib/antidumping-view";
 
 // 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
@@ -103,6 +105,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     items: view.itemList,
     itemLawNames: [...new Set(view.itemList.flatMap((no) => lawNamesForItem(lawItems, no)))],
   };
+  // 덤핑방지관세(2026-12-04, 28단계): 관련 법령 탭 묶음과 품목 상세 한 줄에만 읽는다
+  const antidumping = view.tab === "laws" || view.tab === "items" ? await loadAntidumpingView(db, today) : null;
   const [summary, overseasSummary, changesPage, noticesPage] = await Promise.all([
     loadSummary(db, alertsOff, today, lawItems),
     loadOverseasSummary(db, today),
@@ -162,9 +166,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             items.map((it) => it.no),
           )}
           lawCounts={new Map(items.map((it) => [it.no, lawGroupCountForItem(lawItems, it.no)]))}
+          adLines={adItemLines(antidumping)}
         />
       )}
-      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} notices={await loadNotices(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
+      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} notices={await loadNotices(db)} antidumping={antidumping ? { view: antidumping, related: lawItems.get(AD_GROUP_NAME) ?? null } : null} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
       {view.tab === "overseas" && (
         <OverseasTab
           data={await loadOverseasPage(db, {
