@@ -41,20 +41,15 @@ export function Composer() {
   let preview: React.ReactNode, who: React.ReactNode, sendDisabled: boolean, sendLabel: string;
   const m = can ? W.messageFor(r.k, kd, W.stage) : null;
   if (!m) {
-    preview = (
+    // 이 지역에 이 유형 수신처가 없으면 빈 상자 (\'이 지역에는 … 수신처가 없습니다\' 문구는 팀 요청으로 뺐다)
+    preview = W.hasKind(r.k, kd) ? (
       <div className="empty" style={{ textAlign: "center", maxWidth: 260 }}>
         <Flake color="var(--faint)" size={28} style={{ margin: "0 auto 10px" }} />
-        {W.hasKind(r.k, kd) ? (
-          <>
-            선택한 지역은 발송 준비 단계의 눈 예보가 없어
-            <br />
-            보낼 안내가 없습니다.
-          </>
-        ) : (
-          <>이 지역에는 {KIND_NAME[kd]} 수신처가 없습니다.</>
-        )}
+        선택한 지역은 발송 준비 단계의 눈 예보가 없어
+        <br />
+        보낼 안내가 없습니다.
       </div>
-    );
+    ) : null;
     who = (
       <>
         <span>발송 대상</span>
@@ -83,7 +78,7 @@ export function Composer() {
   // 일괄 승인: 지금 고른 시·도(지도·타일에서 고른 지역)의 아파트·관공서·기타 묶음 중 아직 승인 안 한 것을 차례로 승인한다.
   // (예전에는 전국 묶음을 모두 담아, 경기를 보고 있어도 서울 묶음부터 떴다 — 2026-12-04 수정)
   const sendBatch = () => {
-    const items = KINDS.filter((k) => W.active(r.k, k) && !W.isDone(r.k, k, W.stage)).map((k) => ({ k: r.k, kind: k, stage: W.stage }));
+    const items = KINDS.filter((k) => W.sendable(r.k, k) && !W.isDone(r.k, k, W.stage)).map((k) => ({ k: r.k, kind: k, stage: W.stage }));
     W.openApprove(items, `일괄 승인 · ${r.n} · ${STAGE_NAMES[W.stage]}`);
   };
 
@@ -91,10 +86,8 @@ export function Composer() {
     <div className="card composer">
       <div className="card-h">
         <div>
+          {/* 부제('아파트 · 경기 · 예비 안내', '경북 · 보낼 안내 없음')는 팀 요청으로 뺐다 */}
           <h2 className="sec-title">알림 미리보기 &amp; 발송</h2>
-          <div className="sub" id="compSub">
-            {m ? `${KIND_NAME[kd]} · ${r.n} · ${STAGE_NAMES[W.stage]}` : `${r.n} · 보낼 안내 없음`}
-          </div>
         </div>
         <button className="gear" id="btnSet" title="알림 설정 (문구·발송 규칙·메일)" aria-label="알림 설정" onClick={() => W.setSettingsOpen("tpl")}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -108,7 +101,7 @@ export function Composer() {
         {/* 알림 단계는 ① 예비 하나라 화면에 따로 보이지 않는다 (안내문은 항상 ① 예비 안내) */}
         <div className={`preview ${W.ch === "mail" && m ? "is-mail" : ""}`} id="preview">
           {preview}
-          {m && (
+          {m && (W.ch === "fax" || W.ch === "mail") && (
             <button
               type="button"
               className="prev-big-btn"
@@ -118,7 +111,6 @@ export function Composer() {
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
               </svg>
-              크게 보기
             </button>
           )}
         </div>

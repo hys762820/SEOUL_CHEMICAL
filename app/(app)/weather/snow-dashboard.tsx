@@ -18,8 +18,9 @@ export function SnowDashboard() {
 
   const evRegs = regions.filter((r) => r.info.ev);
   const warnRegs = regions.filter((r) => r.warn?.status === "on");
-  const bundles = regions.flatMap((r) => KINDS.filter((kd) => W.active(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
-  const sum = (kd: RecipientKind) => bundles.filter((b) => b.kd === kd).reduce((a, b) => a + b.t.list.length, 0);
+  // 알림 대상 = 아직 승인 안 한 보낼 곳 (지도 말풍선·지역 창·묶음 발송과 같은 값)
+  const bundles = regions.flatMap((r) => KINDS.filter((kd) => W.sendable(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
+  const sum = (kd: RecipientKind) => regions.reduce((a, r) => a + W.remainOf(r.k, kd), 0);
   const optout = bundles.reduce((a, b) => a + b.t.optout, 0);
   const w72 = W.win === 6;
 
