@@ -14,7 +14,7 @@ import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
 import { EMPTY_ITEM, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
-import { SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
 import { STAGE_TONE } from "./history-filters";
@@ -287,7 +287,7 @@ const input =
 /** 넓으면 한 줄에 '이름 | 값' 네 쌍, 좁으면 한 쌍 */
 const pairs = "grid grid-cols-[auto_minmax(0,1fr)] border-t border-l border-[#c9d1de] min-[900px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]";
 
-/** tone: pink(발주일), grey(배차 탭에서 정하는 값, 보기만 함) */
+/** tone: grey(배차 쪽 값: 발주일, 배차 탭에서 정하는 값) */
 function Pair({
   label,
   error,
@@ -299,15 +299,14 @@ function Pair({
   label: string;
   error?: string;
   span?: string;
-  tone?: "pink" | "grey";
+  tone?: "grey";
   title?: string;
   children: React.ReactNode;
 }) {
-  const labelTone = tone === "pink" ? "!bg-[#f9dce6]" : "";
-  const cellTone = error ? "bg-red-50" : tone === "pink" ? "bg-[#fdeef3]" : tone === "grey" ? "bg-[#f6f7f9]" : "bg-white";
+  const cellTone = error ? "bg-red-50" : tone === "grey" ? "bg-[#f6f7f9]" : "bg-white";
   return (
     <>
-      <span className={`${labelCell} ${labelTone}`} title={title}>
+      <span className={labelCell} title={title}>
         {label}
       </span>
       <div className={`${line} min-w-0 ${cellTone} ${span}`} title={error ?? title}>
@@ -400,7 +399,11 @@ function ReceiptSheet({
         {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
         {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
         <Pair label="하차방식">
-          <select aria-label="하차방식" className={input} disabled={readOnly} value={draft.unloadMethod} onChange={(e) => onChange({ unloadMethod: e.target.value as ReceiptInput["unloadMethod"] })}>
+          {readOnly ? (
+            // 고치는 중이 아니면 고르기 칸(▾)을 보이지 않고 글자만 보인다.
+            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{draft.unloadMethod ? UNLOAD_METHODS[draft.unloadMethod] : ""}</span>
+          ) : (
+          <select aria-label="하차방식" className={input} value={draft.unloadMethod} onChange={(e) => onChange({ unloadMethod: e.target.value as ReceiptInput["unloadMethod"] })}>
             <option value="">-</option>
             {Object.entries(UNLOAD_METHODS).map(([value, name]) => (
               <option key={value} value={value}>
@@ -408,22 +411,27 @@ function ReceiptSheet({
               </option>
             ))}
           </select>
+          )}
         </Pair>
         {text("floorInfo", "지상/지하", "", { list: "sheet-floors" })}
         {amount("undergroundTruckFee", "지하독차(원)")}
         {amount("deliveryFee", "배송료(원)")}
         {text("specialNote", "특이사항")}
-        {/* 발주일(분홍): 넣고 '수정 저장'하면 '발주 확정'이 자동으로 체크된다. 옆 세 칸은 배차 탭에서 정하는 값이라 여기서는 보기만 한다. */}
-        <Pair label="발주일" tone="pink" error={errors.orderDate} title="발주일을 넣고 저장하면 '발주 확정'이 자동으로 체크됩니다.">
-          <input
-            aria-label="발주일"
-            className={input}
-            type="date"
-            readOnly={readOnly}
-            value={draft.orderDate ?? ""}
-            aria-invalid={Boolean(errors.orderDate)}
-            onChange={(e) => onChange({ orderDate: e.target.value })}
-          />
+        {/* 발주일: 배차 쪽 값이라 옆 세 칸과 같은 옅은 회색. 넣고 '수정 저장'하면 '발주 확정'이 자동으로 체크된다. 옆 세 칸은 배차 탭에서 정하는 값이라 여기서는 보기만 한다. */}
+        <Pair label="발주일" tone="grey" error={errors.orderDate} title="발주일을 넣고 저장하면 '발주 확정'이 자동으로 체크됩니다.">
+          {readOnly ? (
+            // 고치는 중이 아니면 날짜 고르기 표시('연도-월-일')를 보이지 않고 글자만 보인다.
+            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{draft.orderDate ?? ""}</span>
+          ) : (
+            <input
+              aria-label="발주일"
+              className={input}
+              type="date"
+              value={draft.orderDate ?? ""}
+              aria-invalid={Boolean(errors.orderDate)}
+              onChange={(e) => onChange({ orderDate: e.target.value })}
+            />
+          )}
         </Pair>
         {(
           [
@@ -517,7 +525,6 @@ function DetailDownload({ estimate, target }: { estimate: Estimate; target: Temp
         label="견적서 내려받기"
         busy={pdf.busy}
         onPdf={() => void pdf.savePdf()}
-        onExcel={() => void downloadEstimate(estimate, template)}
         onPrint={printer.print}
       />
       {printer.portal}

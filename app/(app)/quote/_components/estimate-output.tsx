@@ -1,6 +1,6 @@
 "use client";
 
-// 견적서 문서와 내보내기(PDF·엑셀). 입력 화면의 미리보기, 접수 상세, 견적서 화면이 함께 쓴다.
+// 견적서 문서와 내보내기(PDF·인쇄). 입력 화면의 미리보기, 접수 상세, 견적서 화면이 함께 쓴다.
 // 양식은 회사 견적서의 필수 항목을 따른다: 로고, 견적번호, 받는 곳, 공급자(대표자 직인), 견적명, 합계금액,
 // 품목별 공급가액·세액·합계, 발주 회신 안내, 견적조건, 비고(입금계좌), 견적 담당자, 유효기간.
 
@@ -12,7 +12,6 @@ import {
   VAT_LABEL,
   conditionLines,
   estimateRows,
-  estimateSheet,
   estimateTotals,
   koreanDate,
   remarkLines,
@@ -23,7 +22,6 @@ import {
   type VatMode,
 } from "../_lib/estimate";
 import { jpegToPdf } from "../_lib/pdf";
-import { XLSX_TYPE, buildXlsx, type SheetImage } from "../_lib/xlsx";
 import { buttonClass, primaryButtonClass } from "./fields";
 import { snapshot } from "./snapshot";
 
@@ -32,36 +30,6 @@ const LOGO_SRC = "/brand/seoul-chemical-color.svg";
 
 const fileNameOf = (estimate: Estimate) =>
   `견적서_${estimate.number || estimate.recipient.name || estimate.date}`.replace(/[\\/:*?"<>|]/g, "_");
-
-/** 그림을 PNG 로 바꾼다. 엑셀에 넣을 때 쓴다(엑셀은 SVG 를 잘 못 읽는다). */
-async function pngOf(src: string, maxWidth: number, maxHeight: number): Promise<SheetImage | undefined> {
-  try {
-    const image = new Image();
-    image.src = src;
-    await image.decode();
-    const naturalWidth = image.naturalWidth || 300;
-    const naturalHeight = image.naturalHeight || 114;
-    const scale = Math.min(maxWidth / naturalWidth, maxHeight / naturalHeight);
-    const width = Math.round(naturalWidth * scale);
-    const height = Math.round(naturalHeight * scale);
-    // 인쇄해도 흐리지 않게 3배로 그린다.
-    const canvas = document.createElement("canvas");
-    canvas.width = width * 3;
-    canvas.height = height * 3;
-    canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) return undefined;
-    return { png: new Uint8Array(await blob.arrayBuffer()), width, height };
-  } catch {
-    return undefined;
-  }
-}
-
-export async function downloadEstimate(estimate: Estimate, template: EstimateTemplate) {
-  const [logo, seal] = await Promise.all([pngOf(LOGO_SRC, 130, 50), template.seal ? pngOf(template.seal, Math.round(template.sealSize * 0.86), Math.round(template.sealSize * 0.86)) : undefined]);
-  const sheet = estimateSheet(estimate, template, { logo, seal });
-  saveFile(buildXlsx(sheet), `${fileNameOf(estimate)}.xlsx`, XLSX_TYPE);
-}
 
 function saveFile(bytes: Uint8Array<ArrayBuffer>, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
@@ -178,17 +146,15 @@ export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate)
   return { print, portal };
 }
 
-/** 저장 버튼 하나. 누르면 PDF 파일, 엑셀 파일, 인쇄 중 하나를 고른다. */
+/** 저장 버튼 하나. 누르면 PDF 파일, 인쇄 중 하나를 고른다(견적서 엑셀은 쓰지 않아 뺐다, 2026-12-04 담당자 요청). */
 export function SaveMenu({
   onPdf,
-  onExcel,
   onPrint,
   disabled = false,
   busy = false,
   label = "내려받기",
 }: {
   onPdf: () => void;
-  onExcel: () => void;
   onPrint: () => void;
   disabled?: boolean;
   busy?: boolean;
@@ -236,7 +202,6 @@ export function SaveMenu({
       {open && (
         <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-44 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
           {item("PDF 파일 (.pdf)", onPdf)}
-          {item("엑셀 파일 (.xlsx)", onExcel)}
           {item("인쇄", onPrint)}
         </div>
       )}
@@ -426,7 +391,7 @@ export function EstimateDocument({
           </div>
           {/* 받는 곳과 날짜·연락처·팩스는 한 덩어리로 공급자 표의 아래 끝에 맞춘다(팩스 밑이 비지 않게). */}
           <div>
-            {/* '귀하'는 이름 바로 뒤에 한 칸 띄워 붙인다(엑셀 견적서와 같게). 이름이 길면 줄을 바꾸고, '귀하'는 마지막 줄 끝에 따라간다.
+            {/* '귀하'는 이름 바로 뒤에 한 칸 띄워 붙인다. 이름이 길면 줄을 바꾸고, '귀하'는 마지막 줄 끝에 따라간다.
                 고칠 때만 입력칸이 남는 너비를 채운다. */}
             {edit ? (
               <div className="flex items-end gap-1.5 border-b-2 border-ink pb-1 text-[1.2em] font-bold">

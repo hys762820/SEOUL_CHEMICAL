@@ -1,11 +1,11 @@
 "use client";
 
-// 입력 중인 접수로 만든 견적서 미리보기. 실제 견적서와 같은 양식을 칸 너비에 맞게 줄여 보여 주고, 저장 전에도 PDF·엑셀로 받을 수 있다.
+// 입력 중인 접수로 만든 견적서 미리보기. 실제 견적서와 같은 양식을 칸 너비에 맞게 줄여 보여 주고, 저장 전에도 PDF로 받거나 인쇄할 수 있다.
 // 돋보기 버튼을 누르면 실제 크기로 크게 본다. 진행 상태(견적서 발송·발주 확정)는 접수 화면에서 다루지 않는다.
 
 import { useEffect, useRef, useState } from "react";
 import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
-import { EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate } from "./estimate-output";
+import { EstimateDocument, SaveMenu, usePdfEstimate, usePrintEstimate } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { buttonClass } from "./fields";
 import { FitPage } from "./fit-page";
@@ -78,7 +78,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
           <button type="button" className={`${buttonClass} w-10 !px-0`} aria-label="견적서 크게 보기" title="크게 보기" onClick={() => setLarge(true)}>
             <MagnifyIcon />
           </button>
-          <SaveMenu disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onExcel={() => void downloadEstimate(estimate, template)} onPrint={print} />
+          <SaveMenu disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onPrint={print} />
         </span>
         {/* 부가세는 세 가지 중 하나를 누른다. */}
         <div
