@@ -171,7 +171,7 @@ export function OverseasTab({
                       {r.itemNos.length === 0 && r.bodyMatch?.kind === "rule" ? (
                         <span className="inline-flex items-center">
                           확인 필요
-                          <BodyMatchInfo kind="rule" hits={r.bodyMatch.hits} />
+                          <BodyMatchInfo kind="rule" hits={r.bodyMatch.hits} lang={r.bodyMatch.lang} titleOnly={r.bodyMatch.titleOnly} />
                         </span>
                       ) : r.itemNos.length > 0 ? (
                         <span className="inline-flex flex-wrap items-center">

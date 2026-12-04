@@ -16,7 +16,7 @@
 //   --source=us-fr,jp-egov   이 사이트만(cn-gov, cn-mem, vn-vanban, jp-egov, au-frl, us-fr, uk-leg, at-ris, se-riksdag)
 //   --item=19,2        이 품목만(--dry-run 과 같이만)
 //   --sample           샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음)
-//   --backfill-effective  이미 저장한 켜진 줄의 시행일 채우기(시행일이 빈 줄, 일본·미국·영국·호주·오스트리아·스웨덴. 스웨덴은 켜진 줄 전부).
+//   --backfill-effective  이미 저장한 켜진 줄의 시행일 채우기(시행일이 빈 줄, 일본·미국·영국·호주·오스트리아·스웨덴·베트남. 스웨덴은 켜진 줄 전부).
 //                         --dry-run 이면 묻지 않고 대상·예상 요청 수만, --preview 면 묻고 바뀔 값만 보여 준다(쓰지 않음).
 //                         --source= 로 사이트를 줄일 수 있다. 해외 확인(새 문서 찾기)은 하지 않는다.
 //   --translate-titles    번역이 빈 줄의 제목 한국어 번역(Claude API, 키 ANTHROPIC_API_KEY, 하루 상한 REGULATION_TRANSLATE_DAILY_LIMIT 기본 200).

@@ -676,7 +676,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 | --- | --- | --- | --- | --- | --- |
 | `cn-gov` | 중국 국무원 | `https://www.gov.cn/zhengce/zuixin/ZUIXINZHENGCE.json` (목록 화면이 읽는 파일) | 최신 정책 목록(1,118건) 중 since 이후 줄의 제목에 중국어 이름 + **본문 검색**(아래 "중국 2곳 본문 검색") | 1초, 100번 | 출처 표기. **공산당 내부 문서 빼기**: 주소가 `/zhengce/content/`(국무원·국무원판공청 발문, "发文机关" 칸)인 것만. `/zhengce/<연월>/`·`/xinwen/`(中共中央·中办 문서, 당·국무원 공동 포함)은 뺀다 |
 | `cn-mem` | 중국 응급관리부 | `https://www.mem.gov.cn/gk/tzgg/index.shtml`, `index_1.shtml`, `index_2.shtml` | 통지·공고 목록을 since 전 날짜가 나올 때까지(2026년 6쪽) 제목에 중국어 이름 + **본문 검색** | 1초, 120번 | 출처 표기. robots.txt 없음 |
-| `vn-vanban` | 베트남 정부 법령문서 | `https://vanban.chinhphu.vn/` 검색창 폼 제출(POST, 숨은 칸·쿠키는 첫 화면에서) | 베트남어 이름 검색, 첫 쪽에서 since 이후 전부(다음 쪽은 넘기지 않음). 결과 표가 없는 응답이면 폼을 다시 받아 2번까지 다시 묻는다 | 1초, 100번 | 출처 표기. robots `Allow: /` |
+| `vn-vanban` | 베트남 정부 법령문서 | `https://vanban.chinhphu.vn/` 검색창 폼 제출(POST, 숨은 칸·쿠키는 첫 화면에서) | 베트남어 이름 검색(옛 표기·국제 표기 함께, 2026-12-04), 첫 쪽에서 since 이후 전부(다음 쪽은 넘기지 않음). 제목에 검색어가 단어 단위로 있는 줄만 남긴다(사이트는 글자 일부도 맞춤). 제목 규제 단어 "tiền chất"·"hóa chất"도 묻는다. 결과 표가 없는 응답이면 폼을 다시 받아 2번까지 다시 묻는다 | 1초, 150번 | 출처 표기. robots `Allow: /` |
 | `jp-egov` | 일본 e-Gov 법령검색 | `https://laws.e-gov.go.jp/api/2/keyword` (명세 `api/2/swagger-ui/lawapi-v2.yaml`) | 일본어 이름으로 법령 본문 검색, 개정 공포일 최신 순 100건씩(next_offset) since 전 날짜까지. 부분 일치뿐인 품목은 뺀다(아래). 0건이면 HTTP 404 `404001` | 1초, 100번 | 출처 표기. 가공(번역)하면 "원자료를 가공했음" 표기. 일본 정부가 만든 것처럼 보이게 하지 않음 |
 | `au-frl` | 호주 연방법령등록부 | `https://api.prod.legislation.gov.au/v1/titles?$top=500&$skip=…&$orderby=makingDate desc` (명세 `swagger/v1/swagger.json`) | 제정일 최신 순 500건씩 since 전까지, 제목에 영어 이름(단어 단위). `$skip`은 아직 실제 확인 전(다음 쪽이 같으면 오류로 멈춤) | **10초**(robots Crawl-delay 10), 80번. 현지 08:00~20:00(UTC+10) 피함 | CC BY 4.0: 정해진 문구 + 받은 날짜 + 라이선스 링크. 원문 `https://www.legislation.gov.au/<id>/latest/text` |
 | `us-fr` | 미국 연방관보 | `https://www.federalregister.gov/api/v1/documents.json` | 영어 이름 + "CAS" + "HS 6자리(2905.45)"를 `\|`(또는)로, 기관 10곳, 발행일 since 이후 전부(100건씩 쪽). 2·3번은 이름 없이 CAS·HS만 | 1초, 100번 | 출처 표기. robots는 화면 검색(`/documents/search`)만 막음 |
@@ -792,7 +792,7 @@ item_nos(int[]), matched_terms(text[]), first_seen_at, last_seen_at, is_active,
   | 스웨덴 | **정부 법령 등록부**(Regeringskansliets rättsdatabaser, `https://rkrattsbaser.gov.se/sfsr?bet=<SFS 번호>`, robots.txt 없음)에서 가장 최근 올해 개정(부제의 번호)의 "Ikraft". 등록부에 그 개정이 아직 없으면 null | 새 문서·새 개정마다 1번(1초). 기존 줄 채우기는 riksdagen 문서 상태 1번 + 등록부 1번 |
   | 중국 국무원 | 본문(`#UCAP-CONTENT`) 첫 "自…起施行" 문장. "自公布之日/自发布之日" 은 쪽 머리 "发布日期" | 본문 받을 때 같이(따로 요청 없음) |
   | 중국 응급관리부 | 본문(`#content`, 없으면 `.Section0`) 첫 "自…起施行" 문장, 없으면 표준 승인 공고 표의 "实施日期"(여러 개면 "외") | 본문 받을 때 같이 |
-  | 베트남 | (아래 "남은 일") | 넣지 않음 — null |
+  | 베트남 | 상세 화면(`/?pageid=27160&docid=…`) 정보 표의 "Ngày có hiệu lực" 칸(dd-mm-yyyy, 2026-12-04). 칸이 없거나 비면 null | 새 문서·다시 걸린 줄·공포일이 바뀐 켜진 줄만 1번(`fetchEffective`) |
 - **날짜 읽는 규칙**(`_lib/effective-text.ts`, 2026-12-03 담당자 결정. 요청 없이 받은 글자만 다룬다):
   - 시행일은 본문(또는 공식 등록부)에서 찾은 문장으로만 정한다. 상대 표현은 아래만 날짜로 바꾸고, 그 밖("3개월 뒤", "별도로 정하는 날" 등)은 null.
     | 표현 | 날짜 |
@@ -943,24 +943,47 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   Australian Government legislation please go to https://www.legislation.gov.au."(제목을 번역해 보여 주므로 terms-of-use 의 바꾼 내용 문구, 2026-12-02 바꿈) + CC BY 4.0 링크, 영국 OGL 문구 + 링크, 오스트리아 "출처: 오스트리아 연방법령정보시스템" + CC BY 4.0, 스웨덴 "출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)"(2026-12-03 더함).
   호주 받은 날짜 = 호주 실행이 마지막으로 성공한 날.
 
+### 베트남 보강 (2026-12-04)
+
+- **시행일**(`vn-vanban/real.ts` `fetchEffective`·`parseEffective`): vanban.chinhphu.vn 상세 화면 정보 표의 "Ngày có hiệu lực" 칸(줄 id `…_tr_ngaycohieuluc`).
+  - 새 문서·꺼졌다 다시 걸린 줄·공포일이 바뀐 켜진 줄만 상세를 받는다(`overseas-check.ts` `REFETCH_ON_DATE_CHANGE`). 칸이 없거나 비면 null(화면 "-").
+  - 공포일이 바뀐 켜진 줄은 매일 실행에서 공포일·시행일만 고친다(처음 본 날은 그대로).
+  - `--backfill-effective`가 베트남도 채운다(`EFFECTIVE_SOURCES`에 `vn-vanban`, 켜진 줄 중 시행일이 빈 줄, 1줄에 1번).
+  - 2026-12-04 시험(시행령 5건 428~432/2026/NĐ-CP): 칸 5건 모두 날짜가 있었다. vbpl.vn 본문 문장과 대조한 2건(428 → 2027-01-15, 432 → 2026-12-01)은 같았다.
+    첨부 PDF 는 5건 중 4건이 스캔 이미지, 1건은 글자가 깨져 쓰지 않는다. vbpl.vn 은 sitemap 에 최근 며칠 문서가 없고(5건 중 3건) 첫 화면은 `/api/`(robots 막음)로 채워 매일 실행에 쓰지 않는다.
+- **통합본 제외**(2026-12-04 담당자 결정, `vn-vanban/real.ts` `isConsolidated`): 문서 번호에 "VBHN"(văn bản hợp nhất, 여러 개정을 합친 글)이 있는 줄은 남기지 않는다.
+  원문 시행령·시행규칙과 내용이 겹치고 시행일 칸이 비어 있다. 품목 이름·규제 단어 검색 모두에 적용한다. 국방부(BQP) 문서는 그대로 남긴다.
+- **품목 이름**(`overseas-names.ts` `VI_ALT`): Wikidata 이름표에 더해 옛 표기(clorua·sunfat·photphat·hiđroxit)와 국제 표기(clorid·sulfat·phosphat·hydroxid)를 함께 검색한다.
+  - 근거: 정부 문서 제목이 둘을 섞어 쓴다(38/2026/TT-BCT "Natri hydroxit", Wikidata 이름표 "Natri hiđroxit"로는 0건).
+  - 표시(성조)만 다른 표기는 사이트 검색 결과가 같아 한 번만 묻는다(`foldVi`). 검색어 23개 → 52개.
+  - 사이트 검색은 표시를 무시하고 글자 일부도 맞춘다("urê" 검색에 "Sinosure"). 받은 줄은 제목에 검색어가 단어 단위로 있을 때만 남긴다(`viTitleHas`, 표시 무시·đ→d).
+  - 2026-12-04 검색 시험(후보 45개): 2026년 문서가 새로 걸린 것은 가성소다 "natri hydroxit" 2건뿐. "sô đa"(소다회 관용명)는 "số"(번호)에 걸려 잡음이라 넣지 않았다.
+- **제목 규제 단어**(`overseas-check.ts` `TITLE_RULE_WORDS`): 제목에 "tiền chất"(전구물질)·"hóa chất"(화학물질)이 있는 2026-01-01 이후 문서를 남긴다.
+  - 단어마다 사이트 검색 1번(첫 쪽 50줄, 최신 순). 2026년 문서는 첫 쪽 안에 다 들어온다(2026-12-04: hóa chất 10건, tiền chất 7건).
+  - 품목 이름으로도 잡힌 문서는 그 품목으로 남긴다. 아니면 관련 품목은 비워 두고 `matched_terms`에 단어를 적는다. 본문은 받지 않는다.
+  - 화면: 관련 품목 칸 "확인 필요 (i)", (i)는 "제목에 우리 품목 이름은 없고 'hóa chất(화학물질)' 같은 규제 단어가 있어…" + 원문 제목(`overseas-screen.ts` `titleRuleMatch`).
+- **미리 보기**(2026-12-04 `--load-history --since=2026-01-01 --source=vn-vanban --dry-run`): 호출 75번(다시 시도 1, 시행일 조회 19번), 188초, 새 문서 19건.
+  - 품목 이름 2건(가성소다): 38/2026/TT-BCT(시행 2026-07-01), 60/VBHN-TT-BCT(통합본, 시행 -).
+  - 규제 단어 17건: hóa chất 10건(24·25·26/2026/NĐ-CP 화학물질법 시행령, 275/2026/NĐ-CP 화학물질 행정처벌, 01·02/2026/TT-BCT, 05/2026/TT-BYT, 14/2026/TT-BVHTTDL, 통합본 2),
+    tiền chất 7건(28/2026/NĐ-CP 마약·전구물질 목록, 60/2026/TT-BYT 의료기기 전구물질, 36/2026/TT-BCT·09/2026/TT-BQP 폭약 전구물질, 통합본 3).
+  - 잡음으로 볼 만한 것: 통합본(VBHN) 6건은 원문과 내용이 겹친다 → 빼기로 함(위 "통합본 제외"). 09/2026/TT-BQP(국방부 관할 폭약 전구물질)는 회사 업무와 거리가 있지만 둔다.
+- **매일 실행(06:30) 늘어나는 것**: 검색 24번(검색어 23 + 첫 화면 1) → 55번 안팎(검색어 52 + 규제 단어 2 + 첫 화면 1), +31번.
+  2026-12-04 이력 미리 보기 기준 요청 1번 약 2.5초(간격 1초 + 응답)라 약 +80초, 베트남 전체 약 2분 20초. 새 문서가 있는 날은 1건에 +2.5초(상세 1번).
+  해외 9곳은 동시에 돌므로 가장 긴 사이트(영국 약 140초)와 비슷해진다. 300초 안.
+
 ### 남은 일
 
-- **베트남 이름 표기 보완**: Wikidata 베트남어 이름(예: "calci chloride", "natri chloride")이 사이트 표기와 달라 거의 걸리지 않는다(28종 중 1건).
-  사이트에서 실제로 쓰는 표기를 근거와 함께 `overseas-names.ts`에 더한다.
+- **베트남 이름 표기**(2026-12-04 위 "베트남 보강"): 옛 표기·국제 표기를 더했지만 품목 이름이 제목에 직접 나오는 문서는 드물다(올해 가성소다 2건).
+  관용명은 잡음이 많아(예: "sô đa") 넣지 않았다. 새 표기를 더할 때는 실제 제목 근거를 적는다.
 - **스웨덴 개정 감지**: 2026-12-03 `version_label`로 만들었다(위 "스웨덴 날짜 칸"). 화면에 따로 "개정됨" 배지는 없고 "새 문서"로 보인다.
 - **스웨덴 공식 공포일**: svenskforfattningssamling.se 가 우리 요청을 막는 동안은 받을 수 없다. 사이트가 공개 API·피드를 열면 다시 본다.
-- **베트남 시행일(2026-12-03 넣지 않기로 함)**: vanban.chinhphu.vn 상세는 발행일뿐이고 본문은 서명된 PDF다. 법무부 법령 DB vbpl.vn 상세(`/van-ban/chi-tiet/…`, robots 허용)에는
-  "Ngày có hiệu lực"(HTML 안 `effFrom`)와 본문 문장이 있고 둘이 같았다(05/2026/TT-TANDTC → 2026-03-10). 하지만 검색 화면은 브라우저에서 `/api/`(robots 막음)로 불러오는 방식이라 쓸 수 없고,
-  상세 주소는 sitemap(`/sitemap/1~12.xml`, 각 약 4MB·5,000줄)에서 문서 번호가 든 이름(예: `nghi-dinh-so-427-2026-nd-cp-…`)으로 찾아야 한다.
-  - 비용: 새 베트남 문서가 있는 날 sitemap 12번 + 상세 1번, 약 50MB.
-  - 시차: 최신 문서(428~432/2026/NĐ-CP, 12/1~2 발행)는 2026-12-03 sitemap 에 아직 없었다.
-  - 키릴 문자: vanban.chinhphu.vn 문서 번호에 키릴 "Р"(라틴 P 와 모양이 같음)가 섞여 있어(예: "432/2026/NĐ-CР") 주소 이름과 맞추기 전에 라틴 글자로 바꿔야 한다.
-  - 읽기 함수(`readVnEffective`, "từ ngày ký" → 발행일)는 `_lib/effective-text.ts`에 있다.
+- **베트남 시행일**: 2026-12-04 vanban.chinhphu.vn 상세 화면 "Ngày có hiệu lực" 칸으로 넣었다(위 "베트남 보강"). 칸 값이 본문과 다른 경우가 있는지는 시험한 2건 밖에서는 보지 못했다.
+  vbpl.vn(sitemap + 상세)은 최근 문서가 늦게 들어오고 sitemap 이 커서 쓰지 않는다. 문서 번호에 키릴 "Р"가 섞여 있다(예: "432/2026/NĐ-CР"). 본문 문장 읽기 함수 `readVnEffective`(`_lib/effective-text.ts`)는 지금 쓰지 않는다.
 - **중국 규칙 다시 보기**: 품목 중국어 이름이나 규제 단어(`_lib/cn-body.ts`)를 바꾸면 `--recheck-body --source=cn-gov,cn-mem`(먼저 `--dry-run`)으로 본문을 다시 본다.
 - **중국 첨부 파일**: 易制毒 목록 조정 공고처럼 물질 이름·시행일이 첨부(PDF·WPS)에만 있는 문서는 규제 단어로만 걸리고 시행일은 "-". 첨부는 받지 않는다.
 - **오스트리아·호주 올해 이력**(2026-12-03 남음): 위 "2026-12-03 올해 이력 불러오기"의 남은 실행. 오스트리아는 서울 04:00~13:00에
   `--load-history --since=2026-01-01 --source=at-ris` → `--backfill-effective --source=at-ris`(시행일 본문 읽기) 순서.
-- **베트남 쪽 넘기기**: 이름 표기를 보완해 결과가 첫 쪽을 넘으면 폼 postback으로 다음 쪽을 더해야 한다.
+- **베트남 쪽 넘기기**: 첫 쪽(50줄)만 본다. 이름·규제 단어 결과의 2026년 문서가 첫 쪽을 넘으면 폼 postback으로 다음 쪽을 더해야 한다(2026-12-04 hóa chất 첫 쪽 50줄 중 2026년 10줄).
 
 ### 번역 (규칙)
 

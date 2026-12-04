@@ -34,7 +34,7 @@ export type SiteInfo = {
 export const SITES: readonly SiteInfo[] = [
   { source: "cn-gov", country: "CN", countryKo: "중국", siteKo: "중국 국무원", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://www.gov.cn/zhengce/zuixin/" },
   { source: "cn-mem", country: "CN", countryKo: "중국", siteKo: "중국 응급관리부", lang: "zh", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 120, home: "https://www.mem.gov.cn/gk/tzgg/" },
-  { source: "vn-vanban", country: "VN", countryKo: "베트남", siteKo: "베트남 정부 법령문서", lang: "vi", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://vanban.chinhphu.vn/" },
+  { source: "vn-vanban", country: "VN", countryKo: "베트남", siteKo: "베트남 정부 법령문서", lang: "vi", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 150, home: "https://vanban.chinhphu.vn/" },
   { source: "jp-egov", country: "JP", countryKo: "일본", siteKo: "일본 e-Gov 법령검색", lang: "ja", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://laws.e-gov.go.jp/" },
   // 호주: robots.txt Crawl-delay 10. 상한은 올해 이력 불러오기(500건씩 쪽 넘기기 + 새 문서 시행일)를 생각해 80번
   { source: "au-frl", country: "AU", countryKo: "호주", siteKo: "호주 연방법령등록부", lang: "en", kind: "list", gapMs: 10000, concurrency: 1, maxRequests: 80, home: "https://www.legislation.gov.au/" },
@@ -59,7 +59,7 @@ export type OverseasDoc = {
   publishedOn: string | null; // YYYY-MM-DD (화면에서는 "공포일")
   /**
    * 시행일 YYYY-MM-DD. null = 사이트가 시행일을 주지 않음(화면 "-"), 빈 값(undefined) = 목록·검색 응답에 없어 문서마다 따로 물어야 함
-   * (영국·호주, fetchEffective). 일본·미국은 검색 응답에 들어 있어 바로 채운다. 오스트리아·스웨덴·베트남·중국 2곳은 늘 null.
+   * (영국·호주·오스트리아·스웨덴·베트남, fetchEffective). 일본·미국은 검색 응답에 들어 있어 바로 채운다. 중국 2곳은 본문에서 읽는다.
    */
   effectiveOn?: string | null;
   url: string; // 원문 링크
@@ -182,6 +182,22 @@ export function decodeHtml(s: string): string {
 }
 
 /** 태그를 빼고 공백을 하나로. */
+/**
+ * 베트남어 맞춰 보기용 글자(2026-12-04): 성조·모음 표시를 빼고 đ→d, 소문자. vanban.chinhphu.vn 검색이 표시를 무시하고 글자 일부도 맞추므로
+ * ("urê" 검색에 "Sinosure"가 걸림) 받은 제목을 이 글자로 바꿔 단어 단위로 다시 맞춘다.
+ */
+export function foldVi(s: string): string {
+  return s.replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+/** 베트남어 제목에 이름이 단어 단위로 있는지(표시 무시, 앞뒤가 글자·숫자가 아니어야 함). "urê"는 "Sinosure"에 걸리지 않는다. */
+export function viTitleHas(title: string, term: string): boolean {
+  const t = foldVi(term).trim();
+  if (!t) return false;
+  const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, "u").test(foldVi(title));
+}
+
 export function plainText(html: string): string {
   return decodeHtml(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 }
