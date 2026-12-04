@@ -39,18 +39,20 @@ const won = (value: number | null) => (value === null ? "" : value.toLocaleStrin
 
 const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
 /** 넓을 때 쓰는 표의 열. 너비를 적지 않은 아파트명이 남는 자리를 쓴다. */
+// 열 너비: 보통은 px 로 고정하고, 표가 넓으면(1200px 이상, 옆 메뉴를 접었을 때 등) 표 너비의 비율로 바꿔 남는 자리가
+// 아파트명 한 칸에 몰리지 않고 모든 열에 고르게 나뉜다(2026-12-04 담당자 요청). 아파트명은 남는 자리를 받는다.
 const LAYOUT: Record<ColumnKey, { width: string; align: keyof typeof ALIGN }> = {
-  no: { width: "w-[88px]", align: "left" },
-  date: { width: "w-[86px]", align: "left" },
+  no: { width: "w-[88px] @min-[1200px]:w-[8.2%]", align: "left" },
+  date: { width: "w-[86px] @min-[1200px]:w-[8%]", align: "left" },
   name: { width: "", align: "left" },
-  product: { width: "w-[94px]", align: "left" },
-  spec: { width: "w-[56px]", align: "center" },
-  qty: { width: "w-[56px]", align: "right" },
-  price: { width: "w-[106px]", align: "right" },
-  amount: { width: "w-[78px]", align: "right" },
-  status: { width: "w-[122px]", align: "left" },
-  payment: { width: "w-[66px]", align: "left" },
-  contact: { width: "w-[74px]", align: "center" },
+  product: { width: "w-[94px] @min-[1200px]:w-[9.5%]", align: "left" },
+  spec: { width: "w-[56px] @min-[1200px]:w-[5.2%]", align: "center" },
+  qty: { width: "w-[56px] @min-[1200px]:w-[5.2%]", align: "right" },
+  price: { width: "w-[106px] @min-[1200px]:w-[9.8%]", align: "right" },
+  amount: { width: "w-[78px] @min-[1200px]:w-[7.2%]", align: "right" },
+  status: { width: "w-[122px] @min-[1200px]:w-[11.3%]", align: "left" },
+  payment: { width: "w-[66px] @min-[1200px]:w-[7%]", align: "left" },
+  contact: { width: "w-[74px] @min-[1200px]:w-[6.9%]", align: "center" },
 };
 
 async function Screen({ searchParams }: { searchParams: Search }) {

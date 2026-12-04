@@ -1,6 +1,6 @@
 "use client";
 
-// 견적서 문서와 내보내기(PDF·엑셀). 입력 화면의 미리보기, 접수 상세, 견적서 화면이 함께 쓴다.
+// 견적서 문서와 내보내기(PDF·인쇄). 입력 화면의 미리보기, 접수 상세, 견적서 화면이 함께 쓴다.
 // 양식은 회사 견적서의 필수 항목을 따른다: 로고, 견적번호, 받는 곳, 공급자(대표자 직인), 견적명, 합계금액,
 // 품목별 공급가액·세액·합계, 발주 회신 안내, 견적조건, 비고(입금계좌), 견적 담당자, 유효기간.
 
@@ -12,9 +12,9 @@ import {
   VAT_LABEL,
   conditionLines,
   estimateRows,
-  estimateSheet,
   estimateTotals,
   koreanDate,
+  bankRows,
   remarkLines,
   supplierRows,
   type Estimate,
@@ -23,7 +23,6 @@ import {
   type VatMode,
 } from "../_lib/estimate";
 import { jpegToPdf } from "../_lib/pdf";
-import { XLSX_TYPE, buildXlsx, type SheetImage } from "../_lib/xlsx";
 import { buttonClass, primaryButtonClass } from "./fields";
 import { snapshot } from "./snapshot";
 
@@ -32,36 +31,6 @@ const LOGO_SRC = "/brand/seoul-chemical-color.svg";
 
 const fileNameOf = (estimate: Estimate) =>
   `견적서_${estimate.number || estimate.recipient.name || estimate.date}`.replace(/[\\/:*?"<>|]/g, "_");
-
-/** 그림을 PNG 로 바꾼다. 엑셀에 넣을 때 쓴다(엑셀은 SVG 를 잘 못 읽는다). */
-async function pngOf(src: string, maxWidth: number, maxHeight: number): Promise<SheetImage | undefined> {
-  try {
-    const image = new Image();
-    image.src = src;
-    await image.decode();
-    const naturalWidth = image.naturalWidth || 300;
-    const naturalHeight = image.naturalHeight || 114;
-    const scale = Math.min(maxWidth / naturalWidth, maxHeight / naturalHeight);
-    const width = Math.round(naturalWidth * scale);
-    const height = Math.round(naturalHeight * scale);
-    // 인쇄해도 흐리지 않게 3배로 그린다.
-    const canvas = document.createElement("canvas");
-    canvas.width = width * 3;
-    canvas.height = height * 3;
-    canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) return undefined;
-    return { png: new Uint8Array(await blob.arrayBuffer()), width, height };
-  } catch {
-    return undefined;
-  }
-}
-
-export async function downloadEstimate(estimate: Estimate, template: EstimateTemplate) {
-  const [logo, seal] = await Promise.all([pngOf(LOGO_SRC, 130, 50), template.seal ? pngOf(template.seal, Math.round(template.sealSize * 0.86), Math.round(template.sealSize * 0.86)) : undefined]);
-  const sheet = estimateSheet(estimate, template, { logo, seal });
-  saveFile(buildXlsx(sheet), `${fileNameOf(estimate)}.xlsx`, XLSX_TYPE);
-}
 
 function saveFile(bytes: Uint8Array<ArrayBuffer>, name: string, type: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
@@ -178,17 +147,15 @@ export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate)
   return { print, portal };
 }
 
-/** 저장 버튼 하나. 누르면 PDF 파일, 엑셀 파일, 인쇄 중 하나를 고른다. */
+/** 저장 버튼 하나. 누르면 PDF 파일, 인쇄 중 하나를 고른다(견적서 엑셀은 쓰지 않아 뺐다, 2026-12-04 담당자 요청). */
 export function SaveMenu({
   onPdf,
-  onExcel,
   onPrint,
   disabled = false,
   busy = false,
   label = "내려받기",
 }: {
   onPdf: () => void;
-  onExcel: () => void;
   onPrint: () => void;
   disabled?: boolean;
   busy?: boolean;
@@ -236,7 +203,6 @@ export function SaveMenu({
       {open && (
         <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-44 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
           {item("PDF 파일 (.pdf)", onPdf)}
-          {item("엑셀 파일 (.xlsx)", onExcel)}
           {item("인쇄", onPrint)}
         </div>
       )}
@@ -381,6 +347,7 @@ export function EstimateDocument({
   const money = (value: number) => (value ? won(value) : "");
   const conditions = conditionLines({ ...estimate, conditions: "" }, template);
   const remarks = remarkLines({ ...estimate, remarks: "" }, template);
+  const bank = bankRows(template);
   // 머리글 칸(품명, 상호 등)의 굵기는 양식에서 정한다.
   const label = `${line} bg-[#eef3fa] px-2 py-2 text-center ${layout.headerBold ? "font-bold" : "font-normal"}`;
   const suppliers = supplierRows(template);
@@ -426,10 +393,21 @@ export function EstimateDocument({
           </div>
           {/* 받는 곳과 날짜·연락처·팩스는 한 덩어리로 공급자 표의 아래 끝에 맞춘다(팩스 밑이 비지 않게). */}
           <div>
-            <div className="flex items-end gap-1 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
-              <span className={`min-w-0 flex-1 rounded-sm ${hl("to.name")}`}>{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
-              <span className="flex-none whitespace-nowrap">귀하</span>
-            </div>
+            {/* '귀하'는 이름 바로 뒤에 한 칸 띄워 붙이고, 둘을 칸 가운데에 둔다. 이름이 길면 줄을 바꾸고, '귀하'는 마지막 줄 끝에 따라간다.
+                고칠 때만 입력칸이 남는 너비를 채운다. */}
+            {edit ? (
+              <div className="flex items-end gap-1.5 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
+                <span className={`min-w-0 flex-1 rounded-sm ${hl("to.name")}`}>
+                  <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} />
+                </span>
+                <span className="flex-none whitespace-nowrap">귀하</span>
+              </div>
+            ) : (
+              <p className="border-b-2 border-ink pb-1 text-center text-[1.2em] font-bold break-words">
+                <span className={`rounded-sm ${hl("to.name")}`}>{to.name}</span>
+                <span className="whitespace-nowrap">{" "}귀하</span>
+              </p>
+            )}
             <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
             {infoRows.map((row) => (
               <div key={row.key} className="contents">
@@ -690,6 +668,30 @@ export function EstimateDocument({
               ))}
             </td>
             <td className={`${box} px-3 ${hl("remarks")}`}>
+              {/* 입금계좌: '◈' 뒤에 이름을 같은 너비(네 글자)로 고르게 벌려 세우고 ':'를 한 줄로 맞춘다.
+                  ◈ 입금계좌 : 기업은행
+                    예 금 주 : 홍길동
+                    계좌번호 : 0123456789 */}
+              {bank.length > 0 && (
+                <div className={`grid grid-cols-[auto_auto_auto_minmax(0,1fr)] gap-x-1.5 ${edit ? "text-muted" : ""}`}>
+                  {bank.map(([name, value], i) => (
+                    <div key={name} className="contents">
+                      <span aria-hidden={i > 0}>{i === 0 ? "◈" : ""}</span>
+                      {/* 이름 칸 너비는 가장 긴 이름(입금계좌·계좌번호)에 맞고, 짧은 이름은 글자를 고르게 벌려 채운다(예 금 주). */}
+                      <span className="flex justify-between">
+                        <span className="sr-only">{name}</span>
+                        {[...name].map((ch, k) => (
+                          <span key={k} aria-hidden>
+                            {ch}
+                          </span>
+                        ))}
+                      </span>
+                      <span>:</span>
+                      <span className="break-words">{value}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {remarks.map((l, i) => (
                 <p key={i} className={`whitespace-pre-wrap ${edit ? "text-muted" : ""}`}>
                   {l}
