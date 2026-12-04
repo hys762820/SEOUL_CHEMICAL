@@ -929,7 +929,9 @@ function KotraCard({
   // 관련 기사가 하나도 없거나, 검색·화학 관련만으로 이미 좁혔으면 접지 않는다.
   const relatedCount = shown.filter(related).length;
   const unrelatedCount = shown.length - relatedCount;
-  const canFold = relatedCount > 0 && unrelatedCount > 0 && !isFiltering(q) && !chemicalOnly;
+  // 제목 검색 중일 때만 접지 않는다. (2026-12-04 고침: 예전엔 기간 버튼(최근 30일 등)도 "거르는 중"으로 쳐서,
+  // 기간이 늘 정해져 있는 화면에서는 한 번도 접히지 않고 관련 없는 기사까지 91건이 다 보였다)
+  const canFold = relatedCount > 0 && unrelatedCount > 0 && !q.text && !chemicalOnly;
   const visible = canFold && !showUnrelated ? shown.filter(related) : shown;
 
   return (
