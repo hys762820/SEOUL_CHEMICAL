@@ -10,6 +10,8 @@ import { distanceM } from "./_lib/dispatch";
 import { DEPOT } from "./_lib/regions";
 import { parseReceiptWorkbook, type ParsedSheet } from "./_lib/excel";
 import { readHistoryRows } from "./_lib/history-db";
+import { ackChanges, listChanges } from "./_lib/changes-db";
+import type { DeliveryChange } from "./_lib/changes";
 import { addressCandidates } from "./_lib/address";
 import { incheonAlternatives, regionFromAdmin, regionFromText } from "./_lib/regions";
 import type { LatLng, Leg } from "./_lib/types";
@@ -46,6 +48,28 @@ export async function loadHistory(): Promise<(ParsedSheet & { receipts: number }
     return { sheetName: "이력관리", rows: r.rows, receipts: r.receipts, hasOrderedMarks: false, missingColumns: [], deliveryDateColumn: null, timeColumn: null };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "이력관리를 읽지 못했습니다." };
+  }
+}
+
+/** 이력관리 → 배차 변경 알림 (읽지 않은 것). 안 되면 빈 목록 */
+export async function loadChanges(): Promise<{ ok: true; list: DeliveryChange[] } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, list: await listChanges() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "변경 알림을 읽지 못했습니다" };
+  }
+}
+
+/** 변경 알림 [확인] (이력관리에 '배차 확인함'으로 보임) */
+export async function confirmChanges(ids: number[]): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  const list = (Array.isArray(ids) ? ids : []).filter((x) => Number.isSafeInteger(x) && x > 0).slice(0, 500);
+  if (!list.length) return { ok: true, count: 0 };
+  try {
+    return { ok: true, count: await ackChanges(list, user.email) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "확인 처리를 하지 못했습니다" };
   }
 }
 
