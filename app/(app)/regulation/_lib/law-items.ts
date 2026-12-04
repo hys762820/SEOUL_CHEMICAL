@@ -82,8 +82,32 @@ const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string 
     note: "인산: 확인 필요(고시 본문의 '인산'은 대부분 비료 성분 이름이라 품목인지 구별되지 않음)",
   },
   "식품첨가물의 기준 및 규격": {
-    items: [],
-    note: "확인 필요: 고시 본문이 첨부 파일(hwp·pdf)뿐이라 품목을 자동으로 찾지 못했습니다.",
+    // 근거: 고시 첨부 PDF 고시 전문(식약처 고시 제2026-50호, 2026-12-04 사람이 한 번 확인). 본문 조회(API)에는 조문·별표 글자가 없고 첨부만 있다.
+    // 품목 이름 옆에 영어 이름과 INS/CAS 번호가 함께 나온 사용기준·성분규격 표제만 넣었다. 시험법 시약으로만 나온 요소·염화나트륨·
+    // 과망간산칼륨·질산칼슘·포도당과 나오지 않은 과탄산소다·과망간산소다·티오황산나트륨·개미산나트륨은 넣지 않았다.
+    // 매일 확인은 이 PDF(17.8MB)를 받지 않는다. 판이 바뀌면(변경 내역 "개정") 사람이 새 판의 첨부 PDF 로 이 목록을 다시 확인한다.
+    items: [
+      { no: 1, reason: "고시 첨부 PDF: 염화칼슘(Calcium Chloride) 509/10043-52-4" },
+      { no: 4, reason: "고시 첨부 PDF: 인산(Phosphoric Acid) 338/7664-38-2" },
+      { no: 5, reason: "고시 첨부 PDF: 수산화나트륨(Sodium Hydroxide) 524/1310-73-2" },
+      { no: 6, reason: "고시 첨부 PDF: 염화암모늄(Ammonium Chloride) 510/12125-02-9" },
+      { no: 7, reason: "고시 첨부 PDF: 황산암모늄(Ammonium Sulfate) 517/7783-20-2" },
+      { no: 8, reason: "고시 첨부 PDF: 탄산나트륨(Sodium Carbonate) 500(i)/497-19-8" },
+      { no: 9, reason: "고시 첨부 PDF: 초산칼륨(Potassium acetate) 261(i)/127-08-2" },
+      { no: 10, reason: "고시 첨부 PDF: 염화마그네슘(Magnesium Chloride) 511/7786-30-3" },
+      { no: 11, reason: "고시 첨부 PDF: 산성아황산나트륨(Sodium Bisulfite) 222/7631-90-5" },
+      { no: 13, reason: "고시 첨부 PDF: 트리폴리인산나트륨(Pentasodium Triphosphate) 451(i)/7758-29-4 — 2028-01-01부터 시행되는 부분에 새로 올라감" },
+      { no: 14, reason: "고시 첨부 PDF: 글루콘산나트륨(Sodium Gluconate) 576/527-07-1" },
+      { no: 18, reason: "고시 첨부 PDF: 질산칼륨(Potassium Nitrate) 252/7757-79-1" },
+      { no: 19, reason: "고시 첨부 PDF: 글리세린(Glycerin) 422/56-81-5" },
+      { no: 21, reason: "고시 첨부 PDF: 탄산수소나트륨(Sodium Bicarbonate) 500(ii)/144-55-8" },
+      { no: 23, reason: "고시 첨부 PDF: 제일인산암모늄(Ammonium Phosphate, Monobasic) 342(i)/7722-76-1" },
+      { no: 24, reason: "고시 첨부 PDF: 제이인산암모늄(Ammonium Phosphate, Dibasic) 342(ii)/7783-28-0" },
+      { no: 25, reason: "고시 첨부 PDF: 제일인산칼륨(Potassium Phosphate, Monobasic) 340(i)/7778-77-0" },
+      { no: 26, reason: "고시 첨부 PDF: 카복시메틸셀룰로스나트륨(Sodium Carboxymethyl Cellulose) 466/9004-32-4" },
+      { no: 28, reason: "고시 첨부 PDF: 히드록시프로필메틸셀룰로스(Hydroxypropylmethyl Cellulose) 464/9004-65-3" },
+    ],
+    note: "고시 첨부 PDF 확인(2026-12-04, 제2026-50호). 고시가 개정되면 다시 확인합니다.",
   },
 };
 
@@ -91,6 +115,26 @@ const LIST_REASON: Record<AppliesNoteList, (v: string) => string> = {
   hazmat: (v) => `위험물 · ${v}`,
   kreach: (v) => `화평법 등록대상기존화학물질 · ${v}`,
 };
+
+/**
+ * 그 품목으로 관련 법령 탭을 걸렀을 때 나오는 묶음 수(2026-12-04, 품목 상세 "관련 법령 N개 보기").
+ * 관련 법령 탭과 같은 규칙: 묶음 = 법률 + 시행령·시행규칙(고시는 혼자), 묶음의 관련 품목 = 법률(고시)의 관련 품목(law-groups.ts groupLaws),
+ * 걸러지는 묶음 = 관련 품목에 그 품목이 있거나 "모든 품목"인 묶음(laws-tab.tsx byItem).
+ */
+export function lawGroupCountForItem(lawItems: LawItemsMap, itemNo: number): number {
+  const groups = new Map<string, LawWatch[]>();
+  for (const w of LAW_WATCH) {
+    const key = `${w.kind}|${w.kind === "law" ? w.name.replace(/ 시행(령|규칙)$/, "") : w.name}`;
+    groups.set(key, [...(groups.get(key) ?? []), w]);
+  }
+  let n = 0;
+  for (const list of groups.values()) {
+    const head = list.find((w) => w.kind !== "law" || !/ 시행(령|규칙)$/.test(w.name)) ?? list[0];
+    const related = lawItems.get(head.name) ?? list.map((w) => lawItems.get(w.name)).find(Boolean);
+    if (related && (related.all || related.items.some((i) => i.no === itemNo))) n += 1;
+  }
+  return n;
+}
 
 /** 감시 법령·고시 전부(36건)의 관련 품목. */
 export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {

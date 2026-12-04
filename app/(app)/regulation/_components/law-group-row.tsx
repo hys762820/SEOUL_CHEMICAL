@@ -5,8 +5,9 @@
 //   2줄(작게) 최근 공포 2026.11.10 · 시행 2027.04.21 · 시행규칙 · 일부개정 · 적용 여부 ○○ · 개정 시행규칙 원문 ↗
 // 건과 건 사이는 얇은 선 하나(laws-tab.tsx 의 ul divide-y). 상자·그림자 없음. 휴대폰 폭도 같은 모양(줄바꿈만).
 // 줄 어디를 눌러도(마우스) 펼치고, 키보드는 이름 단추(aria-expanded). 품목 태그·원문 링크는 펼치기와 따로.
-// 펼친 곳(옅은 바탕, 테두리 없음): 감시 까닭, 법률·시행령·시행규칙(같은 두 줄 모양: 어느 것 제N호 + 상태 / 공포 · 시행 · 일부 조항 · 원문 ↗),
-// 2026년 개정 이력, 관련 품목 전부(이름을 누르면 품목 상세).
+// 펼친 곳(옅은 바탕, 테두리 없음, 2026-12-04 순서 바꿈): 관련 품목 전부(이름을 누르면 품목 상세, + 감시 고시 안내 한 줄) →
+// 법률·시행령·시행규칙(같은 두 줄 모양: 어느 것 제N호 + 상태 / 공포 · 시행 · 일부 조항 · 원문 ↗) → 2026년 개정 이력.
+// 감시 까닭은 펼친 곳에 쓰지 않고 접힌 줄의 법 이름 옆 (i)에 "감시 까닭: …"(InfoTip).
 
 import Link from "next/link";
 import { useState } from "react";
@@ -47,11 +48,24 @@ export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagVie
         >
           {open ? "⌄" : "›"}
         </button>
-        <ItemCell>{hasLead ? <ItemLead items={leadItems} all={leadAll} view={tagView} /> : "-"}</ItemCell>
+        {/* 관련 품목이 없고 확인 필요 안내(note)가 있으면 "-" 대신 "확인 필요"(보통 굵기, 옅은 글씨). 품목이 채워지면 저절로 품목 이름 */}
+        <ItemCell>
+          {hasLead ? (
+            <ItemLead items={leadItems} all={leadAll} view={tagView} />
+          ) : g.related?.note ? (
+            <span className="font-normal text-muted">확인 필요</span>
+          ) : (
+            "-"
+          )}
+        </ItemCell>
         <div className={`${LIST_CELL} min-w-0`}>
           <p className="text-[15px] leading-snug text-ink">
             {/* 구분 글자는 쓰지 않는다(관련 법령은 모든 줄이 법령) */}
             <b>{g.name}</b>
+            {/* 감시 까닭은 펼친 곳 대신 이름 옆 (i)로(2026-12-04). 누름이 줄 펼치기로 이어지지 않게 */}
+            <span onClick={stop}>
+              <InfoTip label="감시 까닭" text={`감시 까닭: ${g.why}`} />
+            </span>
             <SourceLink href={g.latest?.url ?? g.url} label={srcLabel} />
           </p>
           <Meta parts={meta} />
@@ -72,7 +86,37 @@ export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagVie
 
       {open && (
         <div className="mt-2 ml-[26px] space-y-3 bg-canvas px-3 py-2.5 text-[13.5px]">
-          <p className="text-[12.5px] text-ink">감시 까닭 · {g.why}</p>
+          {/* 맨 위: 관련 품목 전부(잘리지 않게). 이름을 누르면 품목 상세(2026-12-04 맨 아래에서 옮김) */}
+          <div>
+            <p className="font-bold text-brand-navy">
+              관련 품목{g.related && !g.related.all && g.related.items.length > 0 ? ` ${g.related.items.length}` : ""}
+            </p>
+            {!g.related || (!g.related.all && g.related.items.length === 0) ? (
+              // 확인 필요 안내(note)가 있으면 "관련 품목 없음" 대신 안내만(아래 note 줄, 2026-12-04)
+              g.related?.note ? null : <p className="text-ink">관련 품목 없음</p>
+            ) : g.related.all ? (
+              <p className="text-ink">
+                모든 품목{g.related.reason && <span className="ml-2 text-[13px] text-ink">{g.related.reason}</span>}
+              </p>
+            ) : (
+              <ul className="mt-1 grid gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {g.related.items.map((i) => (
+                  <li key={i.no} className="min-w-0">
+                    <Link
+                      href={`/regulation?tab=items&item=${i.no}`}
+                      title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
+                      className="font-semibold text-ink underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    >
+                      {i.no}. {i.nameKo}
+                    </Link>
+                    {i.reason && <span className="block text-[12px] break-words text-ink">{i.reason}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* 관련 품목을 확인하지 못한 부분 안내(감시 고시, 2026-12-04) */}
+            {g.related?.note && <p className="mt-1 text-[12.5px] text-ink">{g.related.note}</p>}
+          </div>
           {/* 법률·시행령·시행규칙: 같은 모양(왼쪽 어느 것 제N호 / 일부 조항 · 제개정 · 원문 ↗, 오른쪽 날짜 칸) */}
           <ul className="divide-y divide-line">
             {g.members.map((m) => (
@@ -116,36 +160,6 @@ export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagVie
                 ))}
               </ul>
             )}
-          </div>
-          {/* 관련 품목 전부(잘리지 않게). 이름을 누르면 품목 상세 */}
-          <div>
-            <p className="font-bold text-brand-navy">
-              관련 품목{g.related && !g.related.all && g.related.items.length > 0 ? ` ${g.related.items.length}` : ""}
-            </p>
-            {!g.related || (!g.related.all && g.related.items.length === 0) ? (
-              <p className="text-ink">관련 품목 없음</p>
-            ) : g.related.all ? (
-              <p className="text-ink">
-                모든 품목{g.related.reason && <span className="ml-2 text-[13px] text-ink">{g.related.reason}</span>}
-              </p>
-            ) : (
-              <ul className="mt-1 grid gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
-                {g.related.items.map((i) => (
-                  <li key={i.no} className="min-w-0">
-                    <Link
-                      href={`/regulation?tab=items&item=${i.no}`}
-                      title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
-                      className="font-semibold text-ink underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
-                    >
-                      {i.no}. {i.nameKo}
-                    </Link>
-                    {i.reason && <span className="block text-[12px] break-words text-ink">{i.reason}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {/* 관련 품목을 확인하지 못한 부분 안내(감시 고시, 2026-12-04) */}
-            {g.related?.note && <p className="mt-1 text-[12.5px] text-ink">{g.related.note}</p>}
           </div>
         </div>
       )}
