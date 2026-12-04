@@ -117,13 +117,16 @@ const STORY_WORDS: Record<string, string[]> = {
   소금: ["salt", "融雪", "工业盐"],
   알칼리: ["soda", "caustic", "chlor", "烧碱", "纯碱", "氯碱"],
   황산: ["sulf", "硫酸"],
+  // 운하·항로 이름만 본다 ("container"·"freight" 같은 넓은 말은 금액만 같은 다른 해운 기사까지 합친다)
+  운하: ["suez", "panama canal", "red sea"],
 };
 
 function storyKeys(title: string): { amounts: Set<string>; words: Set<string> } | undefined {
   if (/[가-힣]/.test(title)) return undefined;
   const t = title.toLowerCase();
   const amounts = new Set<string>();
-  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*-?\s*(billion|bn|million|mn|tonnes?|tons?|mt)\b/g)) {
+  // "$780M", "780 mln" 도 같은 금액으로 본다 (2026-12-04 수에즈 운하 수입 기사 3건이 따로 보였음)
+  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*-?\s*(billion|bn|million|mln|mn|m|tonnes?|tons?|mt)\b/g)) {
     const raw = m[1].replace(",", ".");
     if (!raw.includes(".") && Number(raw) < 100) continue; // "2 million" 같은 흔한 수는 다른 소식과 겹치기 쉽다
     amounts.add(`${raw}${m[2][0]}`);
@@ -227,5 +230,9 @@ export function dedupeSimilar<T extends { title: string; summary?: string }>(ite
  * 화면에는 "wmbfnews.com"처럼 앞의 https://·www. 와 끝의 / 를 떼고 보인다.
  */
 export function cleanPress(press: string): string {
-  return press.replace(/^\s*https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+\s*$/, "").trim();
+  // 끝에 붙은 "-"·"|"도 뗀다 (2026-12-04 "Abbo News - · 2026-12-03"처럼 보였음)
+  // 이름 뒤에 붙은 구호도 뗀다 ("한국경제 - 성공을 부르는 습관" → "한국경제")
+  const name = press.replace(/^\s*https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+\s*$/, "").replace(/[\s\-–|·]+$/, "").trim();
+  const head = name.split(/\s+[-–|]\s+/)[0].trim();
+  return head.length >= 2 ? head : name;
 }

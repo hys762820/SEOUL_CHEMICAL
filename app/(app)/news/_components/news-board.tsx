@@ -28,7 +28,6 @@ import type { Scrap, ScrapSection } from "../_lib/scrap";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
-import type { Importance } from "../_lib/importance";
 import {
   KOTRA_COUNTRIES,
   KOTRA_DAYS as KOTRA_DAYS_LABEL,
@@ -304,7 +303,7 @@ export function NewsBoard({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="제목 검색 (예: 요소, 관세, urea)"
+            placeholder="제목 검색 (예: 요소, 관세)"
             className="w-full rounded-lg border border-line bg-canvas py-2 pr-3 pl-9 text-[14.5px] outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
           />
         </label>
@@ -602,8 +601,6 @@ function ProductsView({
                 original={a.titleKo ? a.title : undefined}
                 tags={
                   <>
-                    <ImportanceBadge value={a.importance} />
-                    
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
@@ -774,8 +771,6 @@ function TradeView({
               tags={
                 <>
                   <Tag>{a.country}</Tag>
-                  <ImportanceBadge value={a.importance} />
-                  
                   {kotraType === ALL && a.topic && <Tag>{a.topic}</Tag>}
                 </>
               }
@@ -812,8 +807,6 @@ function TradeView({
               original={a.titleKo ? a.title : undefined}
               tags={
                 <>
-                  <ImportanceBadge value={a.importance} />
-                  
                   {a.source === "gov" ? (
                     <>
                       <GovBadge label={`${a.country ?? ""} 정부 발표`.trim()} />
@@ -883,8 +876,6 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
             tags={
               <>
                 <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">중국어 원문</span>
-                <ImportanceBadge value={a.importance} />
-                
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
@@ -984,12 +975,12 @@ function KotraCard({
             tags={
               <>
                 {isBreaking(a) && <BreakingBadge />}
-                {related(a) && (
+                {/* 초록 "회사 관련"은 제목에 회사 품목·관련 말이 있을 때만. KOTRA 산업 분류가 "화학"이기만 한 기사
+                    (바이오플라스틱, 스티렌 등)는 위로 올리기만 하고 표시는 붙이지 않는다 (2026-12-04 직원 입장 점검) */}
+                {isRelated(a, productWords) && (
                   <span className="rounded bg-[#1f7a43] px-1.5 py-px text-[12px] font-bold text-white">회사 관련</span>
                 )}
                 <Tag>{a.country}</Tag>
-                <ImportanceBadge value={a.importance} />
-                
                 {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
@@ -1497,11 +1488,6 @@ function GovBadge({ label = "정부 발표" }: { label?: string }) {
   return <span className="rounded bg-brand-navy px-1.5 py-px text-[12px] font-bold text-white">{label}</span>;
 }
 
-/** "긴급"만 빨간 표시로 보인다. "주의"·"일반"은 표시하지 않는다 (2026-12-01 회사 의견: "주의" 문구는 빼기). */
-function ImportanceBadge({ value }: { value: Importance }) {
-  if (value !== "긴급") return null;
-  return <span className="rounded bg-[#c62828] px-1.5 py-px text-[12px] font-bold text-white">긴급</span>;
-}
 
 /** 기사가 없을 때 안내. 고장이 아니라 아직 쌓이는 중이라는 것을 알 수 있게 수집 시각을 함께 알린다 */
 function EmptyNote({

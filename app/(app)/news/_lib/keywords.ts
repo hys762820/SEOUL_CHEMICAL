@@ -90,7 +90,8 @@ export const GOV_TRADE_WORDS = [
 export const GOV_IGNORE_WORDS = ["관세청", "관세행정", "관세평가", "관세품목분류", "관세포럼"];
 
 /** 위 말이 있어도 이 말이 제목에 있으면 뺀다 (시상식·채용·마약 단속처럼 회사 업무와 먼 보도자료) */
-export const GOV_EXCLUDE_WORDS = ["시상식", "공모전", "채용", "마약", "동정", "아카데미", "직구", "인사 발령", "봉사", "포상", "유공자"];
+// "역량강화": 관세청이 다른 나라 세관 직원을 교육한 홍보 자료 (2026-12-04 "중앙관세분석소, …WCO 회원국 역량강화 이끈다")
+export const GOV_EXCLUDE_WORDS = ["시상식", "공모전", "채용", "마약", "동정", "아카데미", "직구", "인사 발령", "봉사", "포상", "유공자", "역량강화", "역량 강화"];
 
 /** 회사 품목 전체 (28종). 순서대로 화면 버튼에 보인다. 끄려면 enabled 를 false 로 바꾼다. */
 export const PRODUCTS: Product[] = [
@@ -397,6 +398,8 @@ export const NON_NEWS_SOURCES = [
   "daily political", "wkrb13", "the cerbat gem", "transcript daily", "the enterprise leader", "stock observer",
   // 기업이 돈을 내고 올리는 보도자료(광고성 글) 사이트
   "ein presswire", "press-release", "press release", "prnewswire", "globenewswire", "businesswire",
+  // 보도자료 모음 사이트 (2026-12-04 "InvestorNewsBreaks – Frontieras … Coal-to-Products"가 황산암모늄 기사로)
+  "financialcontent", "investornewsbreaks",
   // 쇼핑·생활 정보 사이트 (중국 원문 뉴스에 "세차는 얼마나 자주?" 같은 글이 섞여서)
   "smzdm", "什么值得买",
   // 구호 단체 보고서 모음 (2026-12-03: 부룬디 강우·비료 부족 "Key Message Update"가 비료 시장 기사로)
@@ -636,6 +639,8 @@ export const ZH_EXCLUDE_WORDS = [
   "董事会", "监事会", "股东大会", "决议公告", "逾期担保", "立案调查", "回购", "减持", "增持", "问询函", "股价",
   // 배터리 소재 기사: "【锂电: …磷酸盐正极材料】"가 磷酸(인산)으로 걸렸다 (2026-12-03 확인). 定增 = 유상증자 공시
   "锂电", "正极材料", "定增",
+  // 주식 시황 기사: "化肥农药板块走强 红太阳等多股涨停", "券商晨会精华 | …" (2026-12-04 확인)
+  "板块", "涨停", "跌停", "券商", "晨会",
 ];
 
 /**
@@ -796,7 +801,8 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     label: "물류·통관",
     queries: ["해상운임", "항만 파업", "컨테이너 운임"],
     mustInclude: ["컨테이너 운임", "컨테이너운임", "SCFI", "해운", "항만 파업"],
-    // 인물·인사 기사: "HMM 대표 연임", "세계 해운 영향력 4위가 한국인?…누구" (2026-12-03)
-    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭"],
+    // 인물·인사 기사: "HMM 대표 연임", "세계 해운 영향력 4위가 한국인?…누구" (2026-12-03),
+    // "세계 해운 거물 제친 정가현… '글로벌 영향력 100인' 4위" (2026-12-04)
+    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭", "100인", "거물"],
   },
 ];

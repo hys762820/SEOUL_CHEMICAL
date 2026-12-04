@@ -232,6 +232,15 @@ describe("같은 소식을 언론사마다 다른 제목으로 쓴 경우 (2026-
     ].map((title) => ({ title }));
     expect(dedupeSimilar(titles).map((t) => t.title)).toEqual([titles[0].title, titles[2].title]);
   });
+  it("$780M · 780 mln 처럼 단위를 다르게 써도 같은 해운 소식이면 하나만 남긴다 (2026-12-04 실제 제목)", () => {
+    const titles = [
+      "Suez Canal revenue doubles to US$780M in November as traffic recovers",
+      "Suez Canal Revenues Grow 105% To $780M In November Despite Regional Tensions",
+      "Suez Canal revenues surge 105 pct to 780 mln USD in Nov.",
+      "Container line posts $780M loss",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles).map((t) => t.title)).toEqual([titles[0].title, titles[3].title]);
+  });
 });
 
 describe("주요 소식이 많아질 때 (2026-12-03 팀 의견)", () => {
