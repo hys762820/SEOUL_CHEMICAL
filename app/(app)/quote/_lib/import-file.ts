@@ -106,8 +106,8 @@ export function parseReceiptTable(table: string[][], priceIsTemp: boolean): Pars
       notes.push(`${name} 원본: ${raw}`);
       return null;
     };
-    const amount = (name: string) => {
-      const raw = get(name);
+    const amount = (name: string, text = get(name)) => {
+      const raw = text;
       const value = parseCount(raw ?? "");
       if (value === null || value <= 2_000_000_000) return value;
       notes.push(`${name} 원본: ${raw}`);
@@ -131,13 +131,19 @@ export function parseReceiptTable(table: string[][], priceIsTemp: boolean): Pars
     const quoteDate = number ? parseDateInput(number[1]) : null;
     const suffix = nth > 2 ? ` (중복${nth - 1})` : nth === 2 ? " (중복)" : "";
 
+    // 단가 칸은 '10,700 (임의단가)'·'10,700원'처럼 글이 붙어 올 때가 있다(이 앱에서 내보낸 엑셀도 이렇게 보인다).
+    // 붙은 글을 떼고 숫자만 읽는다. '임의단가'가 적혀 있으면 그 줄은 임의단가로 표시한다.
+    const rawPrice = get("단가(포)");
+    const markedTemp = /임의\s*단가/.test(rawPrice ?? "");
+    const price = rawPrice?.replace(/\(?\s*임의\s*단가\s*\)?/g, "").replace(/원\s*$/, "").trim() || null;
+
     const values = {
       mobile: phone("핸드폰"),
       office_phone: phone("사무실번호"),
       fax: phone("팩스"),
       underground_truck_fee: amount("지하독차"),
       delivery_fee: amount("배송료"),
-      unit_price: amount("단가(포)"),
+      unit_price: amount("단가(포)", price),
     };
 
     result.rows.push({
@@ -164,7 +170,7 @@ export function parseReceiptTable(table: string[][], priceIsTemp: boolean): Pars
       spec_kg: specKg,
       spec_text: specKg === null ? spec : null,
       qty,
-      price_is_temp: priceIsTemp && values.unit_price !== null,
+      price_is_temp: (priceIsTemp || markedTemp) && values.unit_price !== null,
       ...values,
       memo: [get("비고"), ...notes].filter(Boolean).join(" / ") || null,
     });

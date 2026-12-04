@@ -11,6 +11,13 @@ export function friendlyError(message: string): string {
   if (/응답 401|응답 403|인증키|Unauthorized|invalid api key/i.test(message)) {
     return "API 키가 맞지 않거나 만료되었습니다. 병합 담당자에게 키 확인을 요청하세요";
   }
+  // 공공데이터포털(KOTRA)이 가끔 내는 일시 오류 (2026-12-04 확인: 같은 요청을 두 번 보내면 한 번은 되고 한 번은 "HTTP 에러").
+  // "KOTRA 해외시장뉴스 중국 받지 못함: KOTRA 해외시장뉴스 (중국 1쪽) 실패: HTTP 에러" 같은 긴 문구를 짧게 바꾼다.
+  if (/HTTP 에러|HTTP_ERROR/.test(message)) {
+    const names = [...new Set([...message.matchAll(/KOTRA (해외시장뉴스|단신속보)(?: 품목 검색)? ?(\S*) 받지 못함/g)].map((m) => m[2].replace(/"/g, "")).filter(Boolean))];
+    const what = names.length > 0 ? `${names.join("·")} 기사` : "일부 기사";
+    return `KOTRA 서버(공공데이터포털)가 잠시 응답하지 않아 ${what}를 이번에 받지 못했습니다. 다음 수집 때 다시 받습니다`;
+  }
   if (/timeout|aborted|fetch failed/i.test(message)) {
     return "외부 서비스가 제때 답하지 않았습니다. 다음 수집 때 다시 시도합니다";
   }

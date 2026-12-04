@@ -1,0 +1,181 @@
+// 이 파일은 "AI 기사 판단"의 실제 구현 역할을 한다.
+// Claude API(Anthropic 공식 패키지 @anthropic-ai/sdk)로 기사 제목을 판단한다.
+//   - judge: 제목 하나당 요청 하나(동시에 8개까지). 업무 관련 여부·이유와, 필요하면 한국어 번역 제목을 함께 받는다.
+//     번역 규칙은 translator/real.ts 의 SYSTEM_PROMPT 를 그대로 쓴다 (번역 결과가 예전과 같게).
+//   - findSameStory: 새 기사 목록과 기존 기사 목록을 한 번에 보내 같은 사건을 다룬 쌍을 받는다.
+// 긴 안내문(번역 규칙·판단 기준)은 캐시해 두어, 같은 수집에서 두 번째 요청부터는 안내문 값이 거의 들지 않는다.
+// 네이버 기사는 절대 넣지 않는다. 키는 서버에서만 읽는다.
+
+import Anthropic from "@anthropic-ai/sdk";
+import { SYSTEM_PROMPT as TRANSLATE_RULES } from "../translator/real";
+import { UsageMeter } from "../news-chat/usage";
+import { validPairs } from "./pairs";
+import type { ArticleAi, JudgeInput, JudgeOutput, StoryItem } from "./types";
+
+const MODEL = "claude-opus-5-5";
+const CONCURRENCY = 8;
+/** 같은 기사 찾기 한 번에 넣는 새 기사 수 (너무 많으면 답이 길어져 끊길 수 있다) */
+const STORY_BATCH = 60;
+
+/** 업무 관련 판단 기준. 회사 품목 목록은 부를 때 붙인다 */
+export const JUDGE_RULES = `[판단] 기사 제목과 칸 이름을 보고, 이 회사 직원이 업무로 읽을 만한 기사인지 판단한다.
+회사는 한국의 화학 원료 수입·유통 회사다. 직원은 품목 시세, 수급, 수입 규제, 물류를 살피려고 이 뉴스를 본다.
+업무로 읽을 만한 기사 (relevant = true):
+- 회사 품목이나 그 원료·대체재(암모니아, 칼리, 인광석, 석탄, 천연가스, 소금 등)의 가격, 수급, 생산, 수요, 재고, 공장 가동·정비·사고로 인한 공급 차질
+- 수출입 규제와 통상: 관세, 반덤핑, 수출 통제·쿼터, 법정검사, FTA·원산지, 통관 제도, 무역 협상
+- 국제 물류: 해상 운임, 항만 적체, 운하·해협 통행, 항만·운송 파업, 선박 수급
+- 주요 생산국(중국, 인도, 중동, 미국, 러시아 등)의 화학·비료 산업 정책과 시장, 화학·비료 회사의 생산·증설·인수·실적
+- 환율, 원자재 시장 전반처럼 수입 원가에 영향을 주는 경제 소식
+업무와 거리가 먼 기사 (relevant = false):
+- 주가 등락, 종목 추천, 목표 주가, 펀드·투자 홍보, 증권사 장 전망
+- 대학·연구소의 연구 성과, 실험실 신기술 홍보 (상용 생산·공급 이야기가 아닌 것)
+- 공급과 상관없는 지역 사건·사고(동네 가스 누출, 교통사고, 범죄), 업무와 상관없는 소송
+- 인물·인사·부고·행사·시상·채용·교육·역량 강화 프로그램, 기관 예산·성과 홍보
+- 품목 이름이 다른 뜻으로 쓰인 기사(건강, 의약, 요리, 생활 요령, 농사 요령, 수영장 관리 등), 퀴즈, 칼럼, 생활 정보
+- 회사 품목과 상관없는 다른 산업(반도체, 자동차, 배터리 소재, 화장품 등)만 다루는 기사. 다만 관세·수출 통제·물류처럼 모든 수입에 영향을 주는 소식은 관련 있다
+판단이 애매하면 relevant = true 로 둔다. 필요한 기사를 빼는 실수가 쓸모없는 기사를 남기는 실수보다 훨씬 나쁘다.
+reason 에는 판단 이유를 한국어 한 문장(30자 안팎)으로 쓴다.
+[번역] 요청에 "번역: 필요"라고 적혀 있으면 위 번역 규칙대로 제목을 한국어로 옮겨 translation 에 담는다. "번역: 필요 없음"이면 translation 은 빈 문자열로 둔다.`;
+
+const JUDGE_SCHEMA = {
+  type: "object",
+  properties: {
+    relevant: { type: "boolean" },
+    reason: { type: "string" },
+    translation: { type: "string" },
+  },
+  required: ["relevant", "reason", "translation"],
+  additionalProperties: false,
+} as const;
+
+export const STORY_RULES = `너는 화학 원료 수입 회사의 뉴스 화면에서 같은 사건을 다룬 기사를 하나로 묶는 일을 한다.
+"새 기사" 각각에 대해, "기존 기사" 또는 번호가 더 작은 "새 기사" 가운데 같은 사건·같은 발표·같은 발언을 다룬 기사가 있으면 그 번호를 same_as 에 적는다.
+- 언론사가 다르고 말이 달라도(영어·한국어·중국어가 섞여도) 같은 사건이면 같은 기사다. 금액이나 숫자를 다르게 적어도(예: $780M 과 780 mln) 같은 사건이면 같다.
+- 같은 품목·같은 주제라도 다른 사건이면 같은 기사가 아니다: 다른 날의 시세, 다른 나라의 조치, 같은 회사의 다른 발표, 후속 보도(새 사실이 더해진 것)는 따로 둔다.
+- 확실할 때만 적는다. 같은 기사가 없는 새 기사는 목록에 넣지 않는다.
+- same_as 는 반드시 그 기사보다 번호가 작은 기사여야 한다.`;
+
+const STORY_SCHEMA = {
+  type: "object",
+  properties: {
+    pairs: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { id: { type: "integer" }, same_as: { type: "integer" } },
+        required: ["id", "same_as"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["pairs"],
+  additionalProperties: false,
+} as const;
+
+/** 응답에서 JSON 답을 꺼낸다. 끝까지 답하지 못했으면 null */
+function readJson<T>(response: Anthropic.Beta.BetaMessage): T | null {
+  if (response.stop_reason !== "end_turn") return null; // 거절되거나 중간에 끊긴 답은 쓰지 않는다
+  const text = response.content.find((b) => b.type === "text");
+  if (!text || text.type !== "text") return null;
+  return JSON.parse(text.text) as T;
+}
+
+export function createRealArticleAi(apiKey: string): ArticleAi {
+  const client = new Anthropic({ apiKey });
+
+  return {
+    mode: "real",
+
+    async judge(items: JudgeInput[], products: string[]) {
+      const meter = new UsageMeter(MODEL);
+      const results: (JudgeOutput | null)[] = new Array(items.length).fill(null);
+      const errors: string[] = [];
+      // 안내문: 번역 규칙 + 판단 기준 + 회사 품목. 한 수집 안에서 늘 같으므로 캐시한다
+      const system = `${TRANSLATE_RULES}\n\n${JUDGE_RULES}\n회사 품목: ${products.join(", ")}`;
+
+      async function judgeOne(item: JudgeInput): Promise<JudgeOutput | null> {
+        const response = await client.beta.messages.create({
+          model: MODEL,
+          max_tokens: 4000,
+          // 안전 검사로 거절되면 서버가 다른 모델로 한 번 더 시도한다.
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          // 제목 하나 판단은 단순한 일이라 생각을 적게 하도록 한다 (비용·시간 절약)
+          output_config: { effort: "low", format: { type: "json_schema", schema: JUDGE_SCHEMA } },
+          system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
+          messages: [{ role: "user", content: `칸: ${item.kind}\n번역: ${item.translate ? "필요" : "필요 없음"}\n제목: ${item.title}` }],
+        });
+        meter.add(response.usage);
+        const parsed = readJson<{ relevant?: unknown; reason?: unknown; translation?: unknown }>(response);
+        if (!parsed || typeof parsed.relevant !== "boolean") return null;
+        const titleKo = typeof parsed.translation === "string" ? parsed.translation.trim() : "";
+        // 번역이 필요했는데 비어 있으면 실패로 본다 (다음 수집 때 다시)
+        if (item.translate && !titleKo) return null;
+        return {
+          relevant: parsed.relevant,
+          reason: typeof parsed.reason === "string" ? parsed.reason.trim().slice(0, 120) : "",
+          titleKo: item.translate ? titleKo : undefined,
+        };
+      }
+
+      // 첫 건은 혼자 보내 안내문을 캐시에 올린다. 처음부터 8개를 동시에 보내면 8개 모두 캐시 저장값(비싼 쪽)을 낸다
+      let next = 0;
+      if (items.length > 1) {
+        next = 1;
+        try {
+          results[0] = await judgeOne(items[0]);
+        } catch (e) {
+          errors.push(e instanceof Error ? e.message : String(e));
+        }
+      }
+      async function worker() {
+        while (next < items.length) {
+          const i = next++;
+          try {
+            results[i] = await judgeOne(items[i]);
+          } catch (e) {
+            errors.push(e instanceof Error ? e.message : String(e));
+          }
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, items.length) }, worker));
+
+      // 전부 실패했으면 원인을 알 수 있게 오류로 알린다. (일부만 실패하면 다음 실행 때 다시 한다)
+      if (items.length > 0 && results.every((r) => r === null)) {
+        throw new Error(`AI 판단 전부 실패${errors[0] ? `: ${errors[0]}` : ""}`);
+      }
+      return { results, usd: meter.result().costUsd };
+    },
+
+    async findSameStory(fresh: StoryItem[], known: StoryItem[]) {
+      const meter = new UsageMeter(MODEL);
+      const pairs: { id: number; same_as: number }[] = [];
+      const line = (s: StoryItem) => `${s.id}. ${s.title.replace(/\s+/g, " ").trim()}`;
+
+      for (let i = 0; i < fresh.length; i += STORY_BATCH) {
+        const batch = fresh.slice(i, i + STORY_BATCH);
+        // 앞 묶음의 새 기사도 다음 묶음에서는 "기존 기사"로 본다
+        const before = [...known, ...fresh.slice(0, i)];
+        const response = await client.beta.messages.create({
+          model: MODEL,
+          max_tokens: 8000,
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          output_config: { effort: "low", format: { type: "json_schema", schema: STORY_SCHEMA } },
+          system: STORY_RULES,
+          messages: [
+            {
+              role: "user",
+              content: `기존 기사:\n${before.map(line).join("\n") || "(없음)"}\n\n새 기사:\n${batch.map(line).join("\n")}`,
+            },
+          ],
+        });
+        meter.add(response.usage);
+        const parsed = readJson<{ pairs?: { id: number; same_as: number }[] }>(response);
+        if (!parsed) throw new Error("같은 기사 찾기 답이 끊겼습니다");
+        pairs.push(...(parsed.pairs ?? []));
+      }
+      return { pairs: validPairs(pairs, fresh, known), usd: meter.result().costUsd };
+    },
+  };
+}

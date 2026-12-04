@@ -168,6 +168,31 @@ describe("오류 문구", () => {
     const { friendlyError } = await import("../_lib/messages");
     expect(friendlyError('제목 번역 전부 실패: 400 {"message":"Your credit balance is too low to access the Anthropic API."}')).toContain("충전");
   });
+  it("KOTRA(공공데이터포털) 일시 오류는 어느 나라인지와 다음 수집 때 다시 받는다는 말로 짧게 보인다 (2026-12-04 실제 문구)", async () => {
+    const { friendlyError } = await import("../_lib/messages");
+    expect(friendlyError("KOTRA 해외시장뉴스 중국 받지 못함: KOTRA 해외시장뉴스 (중국 1쪽) 실패: HTTP 에러")).toBe(
+      "KOTRA 서버(공공데이터포털)가 잠시 응답하지 않아 중국 기사를 이번에 받지 못했습니다. 다음 수집 때 다시 받습니다",
+    );
+  });
+});
+
+describe("언론사 이름 다듬기 (2026-12-04 실제 이름)", () => {
+  it("끝의 \"-\"와 이름 뒤 구호를 뗀다", async () => {
+    const { cleanPress } = await import("../_lib/text");
+    expect(cleanPress("Abbo News - ")).toBe("Abbo News");
+    expect(cleanPress("한국경제 - 성공을 부르는 습관")).toBe("한국경제");
+    expect(cleanPress("https://www.cleveland19.com/")).toBe("cleveland19.com");
+  });
+});
+
+describe("번역 제목 표기 맞추기 (2026-12-04)", () => {
+  it("띄어쓰기와 회사 이름을 정해 둔 표기로 바꾼다", async () => {
+    const { normalizeKoTitle } = await import("../_lib/text");
+    expect(normalizeKoTitle("수에즈운하 11월 수입 두 배")).toBe("수에즈 운하 11월 수입 두 배");
+    expect(normalizeKoTitle("Nutrien, 2029년까지 칼리 생산 9% 확대")).toBe("뉴트리엔, 2029년까지 칼리 생산 9% 확대");
+    expect(normalizeKoTitle("타타케미컬스, 우수상 3관왕")).toBe("타타케미칼, 우수상 3관왕");
+    expect(normalizeKoTitle("Mosaics 전시회")).toBe("Mosaics 전시회");
+  });
 });
 
 describe("해외 논문·수상 홍보 글 빼기", () => {

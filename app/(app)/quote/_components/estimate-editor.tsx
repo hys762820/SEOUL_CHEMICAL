@@ -29,6 +29,7 @@ export function EstimateWorkspace({
   hideSave = false,
   tools,
   fitHeight = "min-[900px]:h-[calc(100vh-150px)]",
+  fitWidthOnly = false,
 }: {
   estimate: Estimate;
   edit: EstimateEdit;
@@ -47,6 +48,8 @@ export function EstimateWorkspace({
   tools?: React.ReactNode;
   /** 넓은 화면에서 견적서 한 장을 맞출 상자 높이(위에 다른 상자가 있으면 그만큼 줄인다) */
   fitHeight?: string;
+  /** 높이에 맞추지 않고 너비에만 맞춰 읽을 수 있는 크기로 그린다(길면 화면을 내려 본다). */
+  fitWidthOnly?: boolean;
 }) {
   const template = useTemplate(target);
   const printer = usePrintEstimate(estimate, template);
@@ -78,10 +81,13 @@ export function EstimateWorkspace({
     });
   }
 
+  // 도구 줄에 놓을 것이 없으면(접수 상세에서 읽기만 할 때) 줄을 그리지 않는다.
+  const hasTools = !hideSave || controlled === undefined || Boolean(tools) || editing || Boolean(sentMessage) || asking;
+
   return (
     <div className="rounded-xl border border-line bg-white">
       {/* 도구 줄. 문서 위에 붙어 있어 내리지 않고 저장할 수 있다. */}
-      <div className="sticky top-16 z-[5] flex flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur">
+      <div className={`${hasTools ? "" : "hidden"} sticky top-16 z-[5] flex flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur`}>
         {!hideSave && (
           <SaveMenu
             busy={pdf.busy}
@@ -93,9 +99,6 @@ export function EstimateWorkspace({
         {controlled === undefined && <GearButton editing={editing} onClick={() => setEditing(!editing)} />}
         {tools}
         {editing && <p className="ml-auto text-[12px] font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
-        {controlled !== undefined && !editing && (
-          <p className="ml-auto text-[12px] font-semibold text-faint">위 &lsquo;수정&rsquo;을 누르면 견적서 칸도 고칠 수 있습니다.</p>
-        )}
         {sentMessage && (
           <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">
             {sentMessage}
@@ -119,7 +122,7 @@ export function EstimateWorkspace({
         </div>
       ) : (
         // 볼 때는 한 장을 화면 높이에 맞춰 줄여, 내리지 않고 한눈에 본다(넓은 화면).
-        <FitPage className={`rounded-b-xl bg-[#eef1f5] p-4 ${fitHeight} min-[900px]:min-h-[420px]`}>
+        <FitPage widthOnly={fitWidthOnly} className={`${hasTools ? "rounded-b-xl" : "rounded-xl"} bg-[#eef1f5] p-4 ${fitWidthOnly ? "" : `${fitHeight} min-[900px]:min-h-[420px]`}`}>
           <EstimateDocument estimate={estimate} template={template} />
         </FitPage>
       )}

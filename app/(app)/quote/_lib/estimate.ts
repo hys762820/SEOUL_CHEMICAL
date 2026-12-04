@@ -68,8 +68,6 @@ export type EstimateTemplate = {
   /** 견적서에 찍히는 직인 크기(화면 px, SEAL_SIZE 범위) */
   sealSize: number;
   bank: { name: string; holder: string; account: string };
-  /** 견적 담당자 */
-  manager: string;
   /** 견적 유효기간. 예: "견적일로부터 5일까지" */
   validity: string;
   /** 발주 회신 안내 */
@@ -99,7 +97,8 @@ export const FONT_EXCEL: Record<FontKey, string> = { pretendard: "Pretendard", m
 export const OPTIONAL_COLUMNS = { spec: "규격(kg)", qty: "수량(포)", unitPrice: "단가", vat: "세액", note: "비고" } as const;
 export type OptionalColumn = keyof typeof OPTIONAL_COLUMNS;
 /** 받는 곳 아래에서 숨길 수 있는 줄. 날짜는 늘 보인다. */
-export const INFO_ROWS = { phone: "연락처", fax: "팩스", contact: "담당" } as const;
+/** 받는 곳 칸. '담당'은 아래 '견적 담당자'와 헷갈려 뺐다(2026-12-04 담당자 요청). */
+export const INFO_ROWS = { phone: "연락처", fax: "팩스" } as const;
 export type InfoRow = keyof typeof INFO_ROWS;
 
 export type ExtraCell = { label: string; value: string };
@@ -221,7 +220,6 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
   seal: "",
   sealSize: 28,
   bank: { name: "", holder: "", account: "" },
-  manager: "",
   validity: "견적일로부터 5일까지",
   orderNotice: "발주 진행 시 아래에 서명 또는 직인 날인하시어 해당 견적서와 함께 사업자등록증을 1부 팩스 회신바랍니다.",
   conditionNotes: "",
@@ -253,7 +251,6 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
         holder: str(saved.bank?.holder, ""),
         account: str(saved.bank?.account, ""),
       },
-      manager: str(saved.manager, DEFAULT_TEMPLATE.manager),
       validity: str(saved.validity, DEFAULT_TEMPLATE.validity),
       orderNotice: str(saved.orderNotice, DEFAULT_TEMPLATE.orderNotice),
       conditionNotes: str(saved.conditionNotes, DEFAULT_TEMPLATE.conditionNotes),
@@ -336,7 +333,8 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
       unload: latest.unload_method ? UNLOAD_METHODS[latest.unload_method] : "",
       payment: latest.payment_terms ?? "",
     }),
-    remarks: "",
+    // 접수의 비고를 견적서 비고에 넣는다. 여러 접수면 같은 글은 한 번만, 접수 순서대로.
+    remarks: [...new Set(sorted.map((r) => r.memo?.trim() ?? "").filter(Boolean))].join("\n"),
   };
 }
 
@@ -380,7 +378,8 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
       unload: input.unloadMethod ? UNLOAD_METHODS[input.unloadMethod as UnloadMethod] : "",
       payment: input.paymentTerms.trim(),
     }),
-    remarks: "",
+    // 접수의 비고는 견적서 비고에 그대로 나온다(접수 상세와 같다).
+    remarks: input.memo.trim(),
   };
 }
 
@@ -487,7 +486,6 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
   const info: string[] = [`날      짜 : ${koreanDate(estimate.date)}`];
   if (!layout.hiddenInfo.includes("phone")) info.push(`연 락 처 : ${to.phone}`);
   if (!layout.hiddenInfo.includes("fax")) info.push(`팩      스 : ${to.fax}`);
-  if (!layout.hiddenInfo.includes("contact") && to.contact) info.push(`담      당 : ${to.contact}`);
   for (const cell of layout.extraInfo) info.push(`${cell.label} : ${cell.value}`);
   info.forEach((text, i) => merge(4 + i, 0, split - 1, s(text, "plain")));
   heights[1] = 30;
@@ -572,7 +570,7 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
   }
   merges.push(`${col(0)}${top + 1}:${col(split - 1)}${r + 1}`, `${col(split)}${top + 1}:${col(last)}${r + 1}`);
   r++;
-  merge(r, 0, split - 1, s(`견적 담당자 : ${template.manager}`, "text"), "text");
+  merge(r, 0, split - 1, s(`견적 담당자 : ${to.contact}`, "text"), "text");
   merge(r, split, last, s(`견적유효기간 : ${template.validity}`, "text"), "text");
 
   const placed: SheetImage[] = [];

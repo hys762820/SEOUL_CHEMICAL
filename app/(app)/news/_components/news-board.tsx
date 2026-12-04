@@ -14,6 +14,7 @@
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
 // 맨 위에는 수집 상태와 주요 소식(news-overview.tsx)을 보여 준다.
 // 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
+// AI 가 "업무 관련 적음"으로 본 기사에는 회색 "AI: 관련 적음" 표시가 붙는다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, useTransition } from "react";
@@ -28,7 +29,6 @@ import type { Scrap, ScrapSection } from "../_lib/scrap";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
-import type { Importance } from "../_lib/importance";
 import {
   KOTRA_COUNTRIES,
   KOTRA_DAYS as KOTRA_DAYS_LABEL,
@@ -304,7 +304,7 @@ export function NewsBoard({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="제목 검색 (예: 요소, 관세, urea)"
+            placeholder="제목 검색 (예: 요소, 관세)"
             className="w-full rounded-lg border border-line bg-canvas py-2 pr-3 pl-9 text-[14.5px] outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
           />
         </label>
@@ -364,6 +364,13 @@ export function NewsBoard({
         </div>
       </div>
 
+      {/* 수집 상태는 모든 목록 탭에서 같은 자리(기간 버튼 줄 아래 오른쪽)에 작게 보인다
+          (2026-12-04: 예전엔 품목 뉴스 탭만 품목 상자 안에 있어 탭마다 자리가 달랐다) */}
+      {tab !== "chat" && tab !== "scrap" && (
+        <div className="mb-2 flex justify-end">
+          <CollectionStatusInline status={status} />
+        </div>
+      )}
       {tab === "products" && (
         <ProductsView
           domestic={domestic}
@@ -371,14 +378,7 @@ export function NewsBoard({
           q={q}
           days={domesticDays}
           productNames={productNames}
-          statusLine={<CollectionStatusInline status={status} />}
         />
-      )}
-      {/* 품목 뉴스 탭은 품목 버튼 옆에, 다른 목록 탭은 목록 위 오른쪽에 수집 상태를 작게 보인다 */}
-      {tab !== "products" && tab !== "chat" && tab !== "scrap" && (
-        <div className="mb-2 flex justify-end">
-          <CollectionStatusInline status={status} />
-        </div>
       )}
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
       {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} productWords={productWords} />}
@@ -491,14 +491,12 @@ function ProductsView({
   q,
   days,
   productNames,
-  statusLine,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   q: Filter;
   days: number;
   productNames: string[];
-  statusLine: React.ReactNode; // 수집 상태 작은 한 줄 (품목 제목 줄 오른쪽)
 }) {
   const [product, setProduct] = useState(ALL);
 
@@ -533,7 +531,6 @@ function ProductsView({
           <p className="text-[13.5px] font-bold text-ink">
             품목
           </p>
-          {statusLine}
         </div>
         <ChipRow chips={chips} total={total} value={product} onChange={setProduct} />
         {hiddenCount > 0 && (
@@ -547,7 +544,7 @@ function ProductsView({
           </details>
         )}
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-stretch gap-4 lg:grid-cols-2">
         <NewsCard
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
@@ -557,18 +554,15 @@ function ProductsView({
           mode={domestic.ok ? domestic.data.mode : undefined}
           count={domestic.ok ? domesticShown.length : undefined}
           footer={domesticFooter}
+          bottomNote={domestic.ok && domesticShown.length < DOMESTIC_FEW ? <DomesticFewNote /> : undefined}
         >
           {!domestic.ok ? (
             <ErrorNote message={domestic.error} />
           ) : domesticShown.length === 0 ? (
-            <>
-              <EmptyNote />
-              <DomesticFewNote />
-            </>
+            <EmptyNote />
           ) : (
             <>
               <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
-              {domesticShown.length < DOMESTIC_FEW && <DomesticFewNote />}
             </>
           )}
         </NewsCard>
@@ -602,8 +596,6 @@ function ProductsView({
                 original={a.titleKo ? a.title : undefined}
                 tags={
                   <>
-                    <ImportanceBadge value={a.importance} />
-                    
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
@@ -632,8 +624,8 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
       tags={
         a.source === "gov" ? (
           <>
+            {/* 부처 이름은 제목 아래 "관세청 · 날짜"에 이미 있어 표시 옆에는 다시 쓰지 않는다 (2026-12-04) */}
             <GovBadge />
-            <span className="text-[12.5px] font-bold text-brand-navy">{a.press}</span>
           </>
         ) : showTag && a.category ? (
           <Tag>{a.category}</Tag>
@@ -746,7 +738,7 @@ function TradeView({
 
   return (
     // KOTRA 를 꺼 두면 해외 뉴스 칸 하나만 넓게 보인다
-    <div className={`grid items-start gap-4 ${KOTRA_ENABLED ? "lg:grid-cols-2" : ""}`}>
+    <div className={`grid items-stretch gap-4 ${KOTRA_ENABLED ? "lg:grid-cols-2" : ""}`}>
       {KOTRA_ENABLED && (
       <NewsCard
         tag="KOTRA"
@@ -774,8 +766,6 @@ function TradeView({
               tags={
                 <>
                   <Tag>{a.country}</Tag>
-                  <ImportanceBadge value={a.importance} />
-                  
                   {kotraType === ALL && a.topic && <Tag>{a.topic}</Tag>}
                 </>
               }
@@ -812,12 +802,9 @@ function TradeView({
               original={a.titleKo ? a.title : undefined}
               tags={
                 <>
-                  <ImportanceBadge value={a.importance} />
-                  
                   {a.source === "gov" ? (
                     <>
                       <GovBadge label={`${a.country ?? ""} 정부 발표`.trim()} />
-                      <span className="text-[12.5px] font-bold text-brand-navy">{a.press}</span>
                     </>
                   ) : (
                     topic === ALL && a.topic && <Tag>{a.topic}</Tag>
@@ -883,8 +870,6 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
             tags={
               <>
                 <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">중국어 원문</span>
-                <ImportanceBadge value={a.importance} />
-                
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
@@ -938,7 +923,9 @@ function KotraCard({
   // 관련 기사가 하나도 없거나, 검색·화학 관련만으로 이미 좁혔으면 접지 않는다.
   const relatedCount = shown.filter(related).length;
   const unrelatedCount = shown.length - relatedCount;
-  const canFold = relatedCount > 0 && unrelatedCount > 0 && !isFiltering(q) && !chemicalOnly;
+  // 제목 검색 중일 때만 접지 않는다. (2026-12-04 고침: 예전엔 기간 버튼(최근 30일 등)도 "거르는 중"으로 쳐서,
+  // 기간이 늘 정해져 있는 화면에서는 한 번도 접히지 않고 관련 없는 기사까지 91건이 다 보였다)
+  const canFold = relatedCount > 0 && unrelatedCount > 0 && !q.text && !chemicalOnly;
   const visible = canFold && !showUnrelated ? shown.filter(related) : shown;
 
   return (
@@ -984,12 +971,12 @@ function KotraCard({
             tags={
               <>
                 {isBreaking(a) && <BreakingBadge />}
-                {related(a) && (
+                {/* 초록 "회사 관련"은 제목에 회사 품목·관련 말이 있을 때만. KOTRA 산업 분류가 "화학"이기만 한 기사
+                    (바이오플라스틱, 스티렌 등)는 위로 올리기만 하고 표시는 붙이지 않는다 (2026-12-04 직원 입장 점검) */}
+                {isRelated(a, productWords) && (
                   <span className="rounded bg-[#1f7a43] px-1.5 py-px text-[12px] font-bold text-white">회사 관련</span>
                 )}
                 <Tag>{a.country}</Tag>
-                <ImportanceBadge value={a.importance} />
-                
                 {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
@@ -1018,38 +1005,73 @@ function KotraCard({
 
 // ───────── 공통 조각 ─────────
 
-/** 처음에 보여 줄 기사 수. "더 보기"를 누를 때마다 이만큼 더 보인다. */
+/** 한 쪽에 보여 줄 기사 수 */
 const PAGE_SIZE = 15;
 
 /**
- * 기사 목록을 처음 15건만 보여 주고 "더 보기" 버튼으로 늘린다.
- * 휴대폰에서 긴 목록 때문에 아래 칸(해외 뉴스 등)까지 한참 내려가야 하는 것을 막는다.
- * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 다시 15건부터 보여 준다.
+ * 기사 목록을 15건씩 쪽으로 나눠 보여 준다 (아래에 "‹ 1 2 3 ›" 쪽 번호).
+ * 2026-12-04 팀 의견(김민정): "더 보기"로 계속 늘리는 것보다 쪽 넘기기가 보기 편하다.
+ * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 1쪽부터 다시 보여 준다.
  */
 function MoreList({ items, render }: { items: NewsArticle[]; render: (a: NewsArticle) => React.ReactNode }) {
-  // 목록이 "다른 목록"으로 바뀌었을 때만(품목·검색어·기간을 바꿔 맨 앞 기사가 달라짐) 15건부터 다시 보여 준다.
-  // 기사 하나를 숨기거나 새로 수집해 건수만 바뀐 경우에는 펼쳐 둔 만큼 그대로 둔다 (보던 자리를 잃지 않게).
+  // 목록이 "다른 목록"으로 바뀌었을 때만(품목·검색어·기간을 바꿔 맨 앞 기사가 달라짐) 1쪽으로 돌아간다.
+  // 기사 하나를 숨기거나 새로 수집해 건수만 바뀐 경우에는 보던 쪽을 그대로 둔다.
   const listId = items[0]?.url ?? "";
   const [shownFor, setShownFor] = useState(listId);
-  const [limit, setLimit] = useState(PAGE_SIZE);
-  // 목록이 바뀌었으면 처음부터 (React 가 권하는 "그리는 중에 상태 맞추기" 방식)
+  const [page, setPage] = useState(0);
+  // 목록이 바뀌었으면 1쪽부터 (React 가 권하는 "그리는 중에 상태 맞추기" 방식)
   if (shownFor !== listId) {
     setShownFor(listId);
-    setLimit(PAGE_SIZE);
+    setPage(0);
   }
-  const rest = items.length - limit;
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const go = (next: number, from: HTMLElement) => {
+    setPage(next);
+    // 기사 칸은 칸 안에서 스크롤되므로, 쪽을 바꾸면 칸 맨 위로 올린다
+    from.closest("ul")?.scrollTo({ top: 0 });
+  };
+  const btn =
+    "min-w-8 cursor-pointer rounded-md border px-2 py-1 text-[13.5px] font-semibold focus-visible:outline-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-40";
   return (
     <>
-      {items.slice(0, limit).map(render)}
-      {rest > 0 && (
-        <li className="col-span-full">
-          <button
-            type="button"
-            onClick={() => setLimit((n) => n + PAGE_SIZE)}
-            className="w-full cursor-pointer rounded-lg border border-dashed border-line py-2 text-[13.5px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
-          >
-            더 보기 ({rest}건 더 있음)
-          </button>
+      {items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(render)}
+      {pages > 1 && (
+        <li className="col-span-full py-3">
+          <nav aria-label="쪽 넘기기" className="flex flex-wrap items-center justify-center gap-1">
+            <button
+              type="button"
+              aria-label="이전 쪽"
+              disabled={current === 0}
+              onClick={(e) => go(current - 1, e.currentTarget)}
+              className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
+            >
+              ‹
+            </button>
+            {Array.from({ length: pages }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-current={i === current ? "page" : undefined}
+                onClick={(e) => go(i, e.currentTarget)}
+                className={`${btn} ${
+                  i === current ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
+                }`}
+              >
+                {i + 1}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-label="다음 쪽"
+              disabled={current === pages - 1}
+              onClick={(e) => go(current + 1, e.currentTarget)}
+              className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
+            >
+              ›
+            </button>
+            <span className="ml-2 text-[12.5px] text-faint">총 {items.length}건</span>
+          </nav>
         </li>
       )}
     </>
@@ -1068,10 +1090,13 @@ function NewsCard(props: {
   footer: React.ReactNode;
   wide?: boolean;
   /**
-   * 나란히 놓인 두 칸(국내·해외 등). 기사가 많으면 두 칸 모두 640px 에서 멈추고 칸 안에서 스크롤해 높이가 같아진다.
-   * 2026-12-03 직원 입장 점검: 예전엔 기사 수와 상관없이 640px 로 고정해, 기사 1건인 칸이 큰 빈 상자로 보였다. 이제 짧은 칸은 기사만큼만 높다.
+   * 나란히 놓인 두 칸(국내·해외 등)은 언제나 높이가 같다 (2026-12-03 팀 의견 맹민지: 기사 수에 따라 칸 크기가 달라지지 않게 규격 통일).
+   * 높이는 기사가 더 많은 칸에 맞추고(바깥 grid 의 items-stretch), 최대 640px 에서 칸 안 스크롤.
+   * 그래서 두 칸 모두 기사가 적으면 둘 다 작고, 한쪽만 많으면 둘 다 640px 이다 (예전처럼 늘 640px 로 고정하지는 않는다).
    */
   even?: boolean;
+  /** 칸 맨 아래에 붙는 안내 (기사 목록 밖). 칸이 옆 칸에 맞춰 길어져도 빈 곳은 기사와 안내 사이로 간다 */
+  bottomNote?: React.ReactNode;
   children: React.ReactNode;
 }) {
   // 2026-12-03 팀 의견: 칸 머리의 출처 꼬리표("국내 | 국내 뉴스"처럼 겹침)·설명 줄·칸 아래 출처 글씨는 보이지 않는다.
@@ -1093,6 +1118,7 @@ function NewsCard(props: {
       >
         {props.children}
       </ul>
+      {props.bottomNote}
     </div>
   );
 }
@@ -1129,7 +1155,20 @@ function ArticleItem({
         breaking ? "rounded border-l-4 border-l-[#c62828] bg-[#fff6f6] pl-2.5 hover:bg-[#ffeeee]" : "px-1 hover:bg-canvas"
       }`}
     >
-      {tags && <div className="mb-1 flex flex-wrap items-center gap-1">{tags}</div>}
+      {(tags || article?.aiNote) && (
+        <div className="mb-1 flex flex-wrap items-center gap-1">
+          {tags}
+          {/* AI 가 "업무 관련 적음"으로 본 기사 (AI_FILTER_MODE = "mark" 인 동안만 보인다). 이유는 마우스를 올리면 보인다 */}
+          {article?.aiNote && (
+            <span
+              title={`AI 판단: ${article.aiNote}`}
+              className="rounded border border-line bg-canvas px-1.5 py-px text-[12px] font-semibold text-faint"
+            >
+              AI: 관련 적음
+            </span>
+          )}
+        </div>
+      )}
       {href ? (
         <a
           href={href}
@@ -1497,11 +1536,6 @@ function GovBadge({ label = "정부 발표" }: { label?: string }) {
   return <span className="rounded bg-brand-navy px-1.5 py-px text-[12px] font-bold text-white">{label}</span>;
 }
 
-/** "긴급"만 빨간 표시로 보인다. "주의"·"일반"은 표시하지 않는다 (2026-12-01 회사 의견: "주의" 문구는 빼기). */
-function ImportanceBadge({ value }: { value: Importance }) {
-  if (value !== "긴급") return null;
-  return <span className="rounded bg-[#c62828] px-1.5 py-px text-[12px] font-bold text-white">긴급</span>;
-}
 
 /** 기사가 없을 때 안내. 고장이 아니라 아직 쌓이는 중이라는 것을 알 수 있게 수집 시각을 함께 알린다 */
 function EmptyNote({
@@ -1510,7 +1544,7 @@ function EmptyNote({
   return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{message}</li>;
 }
 
-/** 국내 품목 기사가 이보다 적으면 칸 아래에 DomesticFewNote 를 보인다 */
+/** 국내 품목 기사가 이보다 적으면 칸 맨 아래에 DomesticFewNote 를 보인다 */
 const DOMESTIC_FEW = 5;
 
 /**
@@ -1520,10 +1554,11 @@ const DOMESTIC_FEW = 5;
  */
 function DomesticFewNote() {
   return (
-    <li className="col-span-full mt-2 mb-3 rounded-md bg-canvas px-3 py-2.5 text-[13px] leading-[1.6] text-muted">
+    // 칸 맨 아래에 붙인다 (2026-12-04: 두 칸 높이를 맞추면 기사 2건 아래가 하얗게 비어 보여서, 안내를 바닥으로 내림)
+    <p className="mx-3 mt-2 mb-3 rounded-md bg-canvas px-3 py-2.5 text-[13px] leading-[1.6] text-muted sm:mx-4">
       국내 언론은 회사 품목 기사를 드물게 씁니다(제설제·염화칼슘 제외). 품목 시황은 옆 <b className="font-semibold">해외 뉴스</b>와 맨 위{" "}
       <b className="font-semibold">주요 소식</b>에서 더 많이 볼 수 있습니다.
-    </li>
+    </p>
   );
 }
 
