@@ -430,10 +430,23 @@ export async function runNewsCollection(
   // NewsData 를 건너뛰어도 밀린 해외 기사 제목 번역은 한다 (번역은 NewsData 사용량을 쓰지 않는다.
   // 예: Claude 충전 금액이 떨어졌다가 충전한 뒤 "지금 수집"을 누르면 바로 번역되게)
   const skipped: SourceRunResult = { source: "news-newsdata", mode: newsdata.mode, fetched: 0, saved: 0, skipped: true };
+  const judgeStartedAt = new Date();
   try {
     Object.assign(skipped, await judgeArticles("newsdata", rules));
   } catch (e) {
     skipped.translateError = message(e);
+  }
+  // 밀린 판단·번역을 했으면 기록을 남긴다 (AI 비용 합계에 들어가게). "news-newsdata" 로 적으면 6시간 건너뛰기 기준이
+  // 바뀌므로 같은 기사 찾기와 같은 "news-ai" 로 적는다 (2026-12-04: 이 기록이 없어 품목·키워드 화면 AI 비용이 적게 보였다)
+  if (skipped.judged || skipped.translateError) {
+    await recordCollectionRun({
+      source: AI_SOURCE,
+      startedAt: judgeStartedAt,
+      success: !skipped.translateError,
+      error: skipped.translateError,
+      itemCount: skipped.judged ?? 0,
+      note: ["NewsData 받기는 건너뛰고 밀린 기사만 처리", ...aiNotes(skipped)].join(", "),
+    });
   }
   return [...results, skipped, await findSameStories()];
 }
