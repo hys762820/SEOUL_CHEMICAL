@@ -110,7 +110,8 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
+      {/* 왼쪽 칸 너비: 보통 460px. 옆 메뉴를 접어 넓어지면(1500px 이상) 왼쪽:오른쪽 = 3:5 로 왼쪽도 넓힌다(2026-12-04 담당자 요청). */}
+      <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,460px)_minmax(0,1fr)] @min-[1500px]:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]">
         {/* 왼쪽: 고치는 칸. 두 상자는 넉넉한 높이(최소 900px)로 두어 상자 안에서 길게 내리지 않는다(대신 화면이 조금 내려간다). */}
         <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
           {/* 탭은 고정하고 아래만 내린다. 내린 글이 탭에 바로 붙어 잘려 보이지 않게 구분선을 두고, 경계에서 글이 서서히 사라지게 한다. */}
