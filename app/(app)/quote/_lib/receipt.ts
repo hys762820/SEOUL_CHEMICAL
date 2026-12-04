@@ -57,6 +57,8 @@ export type ReceiptInput = CustomerFields & {
   paymentTerms: string;
   specialNote: string;
   memo: string;
+  /** 발주일(YYYY-MM-DD). 접수 상세에서만 적는다. 접수 화면에는 없다. */
+  orderDate?: string;
   items: ItemInput[];
 };
 
@@ -129,6 +131,8 @@ export function validateReceipt(
   if (!receiptDate) errors.receiptDate = "접수일을 확인하세요. 예: 2026-11-26";
 
   if (!input.apartmentName.trim()) errors.apartmentName = "아파트명을 입력하세요.";
+  const orderDate = input.orderDate?.trim() ? parseDateInput(input.orderDate) : null;
+  if (input.orderDate?.trim() && !orderDate) errors.orderDate = "발주일을 확인하세요. 예: 2026-12-04";
   if (!input.addressDetail.trim()) errors.addressDetail = "상세주소를 입력하세요.";
   // 견적서를 팩스로 보내므로 새 접수는 팩스가 필요하다. 이관 자료(접수 상세에서 고칠 때)는 묻지 않는다.
   if (requireFax && !input.fax.trim()) errors.fax = "팩스 번호를 입력하세요.";
@@ -205,6 +209,8 @@ export function validateReceipt(
         payment_terms: text(input.paymentTerms),
         special_note: text(input.specialNote),
         memo: text(input.memo),
+        // 접수 상세에서 고칠 때만 쓴다(새 접수 저장은 이 값을 쓰지 않는다).
+        ...(input.orderDate !== undefined ? { order_date: orderDate } : {}),
       },
       items,
     },

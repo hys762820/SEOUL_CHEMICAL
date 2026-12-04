@@ -32,6 +32,8 @@ export type ReceiptRecord = {
   payment_terms: string | null;
   special_note: string | null;
   memo: string | null;
+  /** 발주일. 접수 상세에서 넣으면 '발주 확정'이 자동으로 체크된다. */
+  order_date: string | null;
   source: keyof typeof SOURCE_LABEL;
   edited_at: string | null;
   /** 접수를 만든 시각. 견적서는 이 시각의 양식·기본값으로 그린다. */
@@ -407,6 +409,7 @@ export function inputFromRecord(r: ReceiptRecord): ReceiptInput {
     isQuoted: r.is_quoted,
     isOrdered: r.is_ordered,
     receiptDate: r.receipt_date,
+    orderDate: r.order_date ?? "",
     apartmentName: r.apartment_name,
     contactName: text(r.contact_name),
     mobile: text(r.mobile),
