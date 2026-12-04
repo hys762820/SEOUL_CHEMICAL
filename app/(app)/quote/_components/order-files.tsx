@@ -12,6 +12,7 @@ import { deleteOrderFileAction, finishOrderUploadAction, orderFileUrlAction, sta
 import { fileSizeText, type OrderFile } from "../_lib/order-files";
 import { buttonClass, primaryButtonClass, smallButtonClass } from "./fields";
 import { Modal } from "./modal";
+import { useFlash } from "./use-flash";
 
 const BUCKET = "quote-order-files";
 
@@ -22,7 +23,8 @@ const when = (value: string) =>
 export function OrderFiles({ receiptId, files }: { receiptId: number; files: OrderFile[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, startBusy] = useTransition();
-  const [message, setMessage] = useState("");
+  // 올림·지움 안내는 몇 초 뒤, 그리고 다른 탭에 갔다 오면 지워진다. 실패 안내는 남긴다.
+  const [message, setMessage] = useFlash();
   const [over, setOver] = useState(false);
   /** 팝업으로 보고 있는 파일과 그 주소 */
   const [preview, setPreview] = useState<{ file: OrderFile; url: string } | null>(null);
@@ -33,23 +35,25 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
     setMessage("");
     startBusy(async () => {
       let done = 0;
+      let failed = "";
       for (const file of chosen) {
         const start = await startOrderUploadAction(receiptId, file.name, file.type, file.size);
         if (!start.ok) {
-          setMessage(`${file.name}: ${start.message}`);
+          failed = `${file.name}: ${start.message}`;
           continue;
         }
         const storage = createClient(getSupabaseUrl(), getSupabasePublishableKey(), { auth: { persistSession: false } }).storage;
         const { error } = await storage.from(BUCKET).uploadToSignedUrl(start.path, start.token, file, { contentType: start.contentType });
         if (error) {
-          setMessage(`${file.name}: 파일을 올리지 못했습니다.`);
+          failed = `${file.name}: 파일을 올리지 못했습니다.`;
           continue;
         }
         const finish = await finishOrderUploadAction(receiptId, start.path, file.name);
-        if (!finish.ok) setMessage(`${file.name}: ${finish.message}`);
+        if (!finish.ok) failed = `${file.name}: ${finish.message}`;
         else done += 1;
       }
-      if (done > 0) setMessage((prev) => prev || `발주서 ${done}개를 올렸습니다.`);
+      if (failed) setMessage(failed, true);
+      else if (done > 0) setMessage(`발주서 ${done}개를 올렸습니다.`);
     });
   }
 
@@ -57,7 +61,7 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
   function open(file: OrderFile, how: "preview" | "tab" | "download") {
     startBusy(async () => {
       const result = await orderFileUrlAction(file.id, how === "download");
-      if (!result.ok) return setMessage(result.message);
+      if (!result.ok) return setMessage(result.message, true);
       if (how === "preview") setPreview({ file, url: result.url });
       else if (how === "tab") window.open(result.url, "_blank", "noopener");
       else {
@@ -72,19 +76,30 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
     if (!window.confirm(`'${file.file_name}' 파일을 지울까요? 지우면 되돌릴 수 없습니다.`)) return;
     startBusy(async () => {
       const result = await deleteOrderFileAction(file.id);
-      setMessage(result.ok ? "파일을 지웠습니다." : result.message);
+      setMessage(result.ok ? "파일을 지웠습니다." : result.message, !result.ok);
     });
   }
 
   return (
     // 올린 파일이 있으면 상자를 초록(발주 확정과 같은 색)으로 바꿔 한눈에 보이게 한다.
+    // 파일을 상자 어디에 끌어다 놓아도 올린다.
     <section
-      className={`mt-2.5 overflow-hidden rounded-lg border ${files.length > 0 ? "border-[#5e9e6e]" : "border-line"}`}
+      className={`mt-2.5 overflow-hidden rounded-lg border ${files.length > 0 ? "border-[#5e9e6e]" : "border-line"} ${over ? "outline-2 outline-brand-sky" : ""}`}
       aria-label="발주서 파일"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        if (!busy) upload(e.dataTransfer.files);
+      }}
     >
       <div
-        className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 ${files.length > 0 ? "bg-[#e7f2ea]" : "bg-[#f8f9fc]"} ${
-          files.length > 0 || message ? "border-b border-line-soft" : ""
+        className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 ${over ? "bg-brand-sky-pale" : files.length > 0 ? "bg-[#e7f2ea]" : "bg-[#f8f9fc]"} ${
+          files.length > 0 ? "border-b border-line-soft" : ""
         }`}
       >
         <h3 className="text-[14px] font-extrabold">발주서</h3>
@@ -99,7 +114,13 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
         <span className="text-[12px] text-faint">
           {files.length === 0 ? "아직 올린 발주서가 없습니다. 파일을 여기로 끌어다 놓거나 '+ 파일 올리기'를 누르세요. " : ""}PDF·JPG·PNG, 10MB까지
         </span>
-        <span className="ml-auto">
+        {/* 안내 문구는 머리 줄 오른쪽에 둔다(아래에 빈 줄이 생기지 않게). */}
+        <span className="ml-auto flex items-center gap-3">
+          {message && (
+            <span aria-live="polite" className="text-[12.5px] font-semibold text-brand-navy">
+              {message}
+            </span>
+          )}
           <button type="button" className={smallButtonClass} disabled={busy} onClick={() => input.current?.click()}>
             {busy ? "처리 중" : "+ 파일 올리기"}
           </button>
@@ -118,21 +139,8 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
         </span>
       </div>
 
-      {/* 파일을 끌어다 놓아도 올린다. */}
-      <div
-        className={`px-3 ${files.length > 0 || message ? "py-1" : ""} ${over ? "min-h-12 bg-brand-sky-pale" : ""}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          if (!busy) upload(e.dataTransfer.files);
-        }}
-      >
-        {files.length > 0 && (
+      {files.length > 0 && (
+        <div className="px-3 py-1">
           <ul className="divide-y divide-line-soft">
             {files.map((file) => (
               <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[13px]">
@@ -160,13 +168,8 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
               </li>
             ))}
           </ul>
-        )}
-        {message && (
-          <p aria-live="polite" className="pb-1 text-[12.5px] font-semibold text-brand-navy">
-            {message}
-          </p>
-        )}
-      </div>
+        </div>
+      )}
 
       <Modal
         open={preview !== null}

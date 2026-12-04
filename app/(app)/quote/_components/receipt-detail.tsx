@@ -22,6 +22,7 @@ import { SavedProgress } from "./progress-panel";
 import { timeWindowText, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
 import { OrderFiles } from "./order-files";
 import { TempBadge } from "./temp-badge";
+import { useFlash } from "./use-flash";
 
 type DocOnly = { title: string | null; date: string; vatMode: VatMode; conditions: string | null };
 /** 견적서 줄에만 쓰는 값 */
@@ -56,7 +57,8 @@ export function ReceiptDetail({
   const [doc, setDoc] = useState<DocOnly>({ title: null, date: today, vatMode: "excluded", conditions: null });
   const [extras, setExtras] = useState<LineExtra[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [message, setMessage] = useState("");
+  // 저장 안내는 몇 초 뒤, 그리고 다른 탭에 갔다 오면 지워진다. 오류 안내는 고칠 때까지 남긴다.
+  const [message, setMessage] = useFlash();
   const [saving, startSaving] = useTransition();
   const dirty = JSON.stringify(draft) !== JSON.stringify(original);
   /** '수정'을 눌렀는지. 견적서(⚙)에서 고쳐 바뀐 값이 있어도 저장 버튼이 보이게 고치는 중으로 본다. */
@@ -140,10 +142,10 @@ export function ReceiptDetail({
           );
         } else {
           setErrors(result.errors);
-          setMessage(result.message);
+          setMessage(result.message, true);
         }
       } catch {
-        setMessage("저장 요청에 실패했습니다.");
+        setMessage("저장 요청에 실패했습니다.", true);
       }
     });
   }
