@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { KIND_NAME, KINDS, type RecipientKind } from "@/lib/weather/types";
+import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
 
 /** 한 페이지에 보이는 거래처 수 */
-const PER = 15;
+const PER = 10;
 
 /** 거래처 목록: 거래처 이름 · 팩스 번호 · 사무실 번호 · 휴대전화 번호 · 지역 · 주소 (읽기 전용. 고치기는 '수신처 보기'에서) */
 export function CustomersView() {
@@ -36,6 +37,9 @@ export function CustomersView() {
       <div className="pagehead">
         <div>
           <h1>거래처 목록</h1>
+        </div>
+        <div className="head-actions">
+          <SampleToggle />
         </div>
       </div>
       <div className="card">

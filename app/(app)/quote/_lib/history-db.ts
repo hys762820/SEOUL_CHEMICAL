@@ -2,7 +2,7 @@
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { priceNoteOf, recoverPrice, type ReceiptRecord } from "./history";
-import { EMPTY_DELIVERY, ORDER_FILE_TYPES, type DeliveryInfo, type OrderFile } from "./order-files";
+import { EMPTY_DELIVERY, ORDER_FILE_TYPES, type DeliveryAlert, type DeliveryInfo, type OrderFile } from "./order-files";
 import type { ImportRow } from "./import-file";
 import type { ReceiptRow } from "./receipt";
 import { PROGRESS_CHANGES, type ProgressChange } from "./progress";
@@ -261,4 +261,31 @@ export async function loadDeliveryInfo(quoteNo: string): Promise<DeliveryInfo> {
     timeToMin: (window.data?.to_min as number | null | undefined) ?? null,
     siteContact: (contact.data?.contact_name as string | null | undefined) ?? null,
   };
+}
+
+/**
+ * 배차 변경 알림에 고친 사람을 적는다. 알림은 DB 트리거가 남기고(quote_delivery_changes), 여기서는 확인 전 알림에 이메일만 채운다.
+ * 못 적어도 저장은 끝났으므로 오류를 내지 않는다.
+ */
+export async function noteChangeAuthor(receiptIds: number[], email: string): Promise<void> {
+  if (receiptIds.length === 0) return;
+  const { error } = await createSupabaseAdminClient()
+    .from("quote_delivery_changes")
+    .update({ changed_by: email })
+    .in("receipt_id", receiptIds)
+    .is("acknowledged_at", null);
+  if (error) console.error("[quote] 배차 알림 작성자 기록 실패:", error.message);
+}
+
+/** 이 접수로 배차에 간 알림 중 가장 최근 것. 없으면 null */
+export async function loadDeliveryAlert(receiptId: number): Promise<DeliveryAlert | null> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("quote_delivery_changes")
+    .select("kind, updated_at, acknowledged_at, acknowledged_by")
+    .eq("receipt_id", receiptId)
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) console.error("[quote] 배차 알림 읽기 실패:", error.message);
+  return (data as DeliveryAlert | null) ?? null;
 }

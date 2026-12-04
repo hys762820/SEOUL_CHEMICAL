@@ -4,6 +4,7 @@ import { Fragment, useState } from "react";
 import { dateTxt, fmt, hm, REGION_NAME, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
 import { batches, jobTime, type Batch } from "@/lib/weather/history";
 import { CH, KIND_NAME, type Channel, type JobRow } from "@/lib/weather/types";
+import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
 
 const PER = 8;
@@ -158,7 +159,9 @@ export function HistoryView() {
       <div className="pagehead">
         <div>
           <h1>발송 이력</h1>
-          <p>최근 120일 승인·발송 기록입니다.</p>
+        </div>
+        <div className="head-actions">
+          <SampleToggle />
         </div>
       </div>
       <div className="card">

@@ -261,14 +261,14 @@ function BriefItem({
   breaking?: boolean; // KOTRA 단신속보면 빨간 "속보" 표시와 빨간 왼쪽 띠
 }) {
   return (
-    <li className={`min-w-0 py-1.5 first:pt-0 last:pb-0 ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] pl-2" : ""}`}>
+    // 2026-12-04: 1366×768 노트북에서도 한 화면에 들어가게 제목은 한 줄, 언론사·날짜는 같은 줄 오른쪽에 둔다 (전체 제목은 마우스를 올리면 보임)
+    <li className={`flex min-w-0 items-baseline gap-2 py-1.5 first:pt-0 last:pb-0 ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] pl-2" : ""}`}>
       <a
         href={href}
         target="_blank"
         rel="noopener noreferrer"
         title={title}
-        // 제목은 두 줄까지만 보인다 (긴 제목 때문에 칸 높이가 들쭉날쭉하지 않게. 전체 제목은 마우스를 올리면 보임)
-        className="line-clamp-2 text-[15px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
+        className="min-w-0 flex-1 truncate text-[15px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
         {gov && (
@@ -276,7 +276,7 @@ function BriefItem({
         )}
         {title}
       </a>
-      <span className="text-[12.5px] text-faint">{meta}</span>
+      <span className="shrink-0 text-[12.5px] whitespace-nowrap text-faint">{meta}</span>
     </li>
   );
 }

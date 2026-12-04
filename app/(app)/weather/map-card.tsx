@@ -333,7 +333,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
             {/* '발송 준비 n개 시·도 · 대설 특보 n곳' 칩은 뺐다(팀 요청). 72시간 밖·권역 예보 구간 안내만 남김 */}
             {(out || midSlot) && (
               <div className="km-slotbig" id="kmBig">
-                <em>{out ? "72시간 범위 밖 · 7일 보기에서 알림 대상" : "권역 예보(중기예보) 구간"}</em>
+                <em>{out ? "3일 범위 밖 · 7일 보기에서 알림 대상" : "권역 예보(중기예보) 구간"}</em>
               </div>
             )}
             <div

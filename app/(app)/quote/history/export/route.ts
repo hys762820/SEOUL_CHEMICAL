@@ -25,7 +25,8 @@ export async function GET(request: NextRequest) {
     return new NextResponse(buildXlsx(receiptsSheet(rows)), {
       headers: {
         "content-type": XLSX_TYPE,
-        "content-disposition": `attachment; filename="receipts-${today}.xlsx"`,
+        // 접수 상세에서 한 건만 받으면 파일 이름에 견적번호를 붙인다(견적번호는 숫자와 '-'뿐).
+        "content-disposition": `attachment; filename="${ids.size === 1 && rows.length === 1 ? `receipt-${rows[0].quote_no.replace(/[^0-9A-Za-z-]/g, "")}` : `receipts-${today}`}.xlsx"`,
         "cache-control": "no-store",
       },
     });

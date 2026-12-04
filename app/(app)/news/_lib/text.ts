@@ -297,3 +297,15 @@ export function applyAiJudgment<T extends { url: string; aiSameAs?: string; aiNo
   const urls = new Set(kept.map((a) => a.url));
   return kept.filter((a) => !a.aiSameAs || a.aiSameAs === a.url || !urls.has(a.aiSameAs));
 }
+
+/** 수집 기록 한 줄의 note 에서 AI 사용량을 읽는다 (없으면 0) */
+export function parseAiNote(note: string | null | undefined): { judged: number; irrelevant: number; costKrw: number } {
+  const text = note ?? "";
+  const judged = text.match(/AI 판단 (\d+)건\(관련 적음 (\d+)건\)/);
+  const cost = text.match(/AI 비용 약 (\d+)원/);
+  return {
+    judged: judged ? Number(judged[1]) : 0,
+    irrelevant: judged ? Number(judged[2]) : 0,
+    costKrw: cost ? Number(cost[1]) : 0,
+  };
+}
