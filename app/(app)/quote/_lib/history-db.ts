@@ -1,7 +1,7 @@
 // 접수 이력 조회·수정·이관. 서버 전용이며 호출하는 쪽에서 먼저 로그인과 허용 목록을 확인한다.
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { ReceiptRecord } from "./history";
+import { priceNoteOf, recoverPrice, type ReceiptRecord } from "./history";
 import type { ImportRow } from "./import-file";
 import type { ReceiptRow } from "./receipt";
 import { PROGRESS_CHANGES, type ProgressChange } from "./progress";
@@ -19,10 +19,12 @@ async function call<T>(name: string, payload: unknown): Promise<T> {
   return data as T;
 }
 
-export function searchReceipts(
+export async function searchReceipts(
   conditions: Record<string, string | number | boolean | null>,
 ): Promise<{ total: number; rows: ReceiptRecord[] }> {
-  return call("quote_search_receipts", conditions);
+  const found = await call<{ total: number; rows: ReceiptRecord[] }>("quote_search_receipts", conditions);
+  // 예전 불러오기로 비고에만 남은 단가를 단가로 보여 준다(recoverPrice).
+  return { ...found, rows: found.rows.map(recoverPrice) };
 }
 
 /** 이력 전체(접수일 최신순). 검색 조건은 filterReceipts 로 거른다. 접수가 2만 건을 넘기면 DB에서 거르게 바꾼다. */
@@ -81,6 +83,10 @@ export async function updateReceipt(id: number, row: ReceiptRow): Promise<boolea
     throw new Error("품목을 읽지 못했습니다.");
   }
 
+  // 단가가 비고에만 남아 있던 접수(recoverPrice): 그 단가 그대로 저장하면 임의단가 표시를 이어 간다.
+  const { data: receipt } = await db.from("quote_receipts").select("memo").eq("id", id).maybeSingle();
+  const note = priceNoteOf((receipt?.memo as string | null) ?? null);
+
   const { is_quoted: _quoted, is_ordered: _ordered, ...fields } = row.receipt;
   void _quoted;
   void _ordered;
@@ -88,7 +94,8 @@ export async function updateReceipt(id: number, row: ReceiptRow): Promise<boolea
 
   const items = row.items.map((item, index) => {
     const old = before.find((line) => line.line_no === index + 1);
-    const keepTemp = Boolean(old?.price_is_temp && old.unit_price === item.unit_price && old.product_name === item.product_name);
+    const recovered = Boolean(note?.temp && old && old.unit_price === null && row.items.length === 1 && item.unit_price === note.price && old.product_name === item.product_name);
+    const keepTemp = recovered || Boolean(old?.price_is_temp && old.unit_price === item.unit_price && old.product_name === item.product_name);
     return { receipt_id: id, line_no: index + 1, ...item, price_is_temp: keepTemp };
   });
   const { error: itemError } = await db.from("quote_receipt_items").upsert(items, { onConflict: "receipt_id,line_no" });
