@@ -224,6 +224,22 @@ export const VI_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
   25: ["kali dihydrophotphat", "kali dihydrophosphat"],
 };
 
+/**
+ * 인도(in-dcpc) 목록에서만 함께 쓰는 영어 이름(2026-12-04, 25단계). 인도 QCO 목록은 업계 이름을 써서 Wikidata·한국환경공단 이름으로 안 걸리는 것만 넣는다.
+ * 지어내지 않고 그 목록 제목에 실제로 나온 말만, 근거(제목·게시일)와 함께. 다른 영어 사이트(미국·영국·호주) 검색에는 쓰지 않는다.
+ * - 5. 가성소다 "Caustic Soda": "This Order may be called the Bureau of Indian Standard (Caustic Soda) Order, 2018." (게시 19-03-2021, 같은 제목 2줄)
+ * 넣지 않은 것: 13. STPP "Sodium Tripolyphosphate"(Wikidata 영어 이름 "sodium tripolyphosphate"로 이미 걸림),
+ *   4. 인산 "Ortho Phosphoric Acid"("phosphoric acid"가 단어 단위로 이미 걸림. "Polyphosphoric Acid"는 단어가 붙어 있어 걸리지 않음).
+ */
+export const IN_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
+  5: ["Caustic Soda"],
+};
+
+/** 그 사이트에서만 더 쓰는 검색어(지금은 인도 IN_ALT 뿐) */
+export function siteExtraTerms(source: string, itemNo: number): readonly string[] {
+  return source === "in-dcpc" ? (IN_ALT[itemNo] ?? []) : [];
+}
+
 /** 품목 번호의 그 언어 이름. 없거나 빈 글자면 null(그 사이트에서 건너뜀). */
 export function overseasName(itemNo: number, lang: OverseasLang): string | null {
   const n = OVERSEAS_NAMES[itemNo]?.[lang]?.trim();

@@ -56,9 +56,9 @@ export function InfoTip({ label, text }: { label: string; text: string }) {
           setOpen(next);
           setPinned(next);
         }}
-        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="ml-1 inline-flex h-4 w-4 -translate-y-px items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
-        i
+        <span aria-hidden className="block -translate-y-[0.5px]">i</span>
       </button>
       {open && (
         <span

@@ -267,7 +267,7 @@
     - 2026-12-02 맞춰 봄: 기준 44줄(용도에 따라 37 / 항상 3 / 해당 없음 4) → 칸 7개(화학물질관리법, 마약류관리법, 수입식품법, 약사법, 사료관리법, 화장품법, 폐기물국가간이동법),
       동그라미 항상 3 · 확인 필요 0 · 용도에 따라 25(같은 칸에 겹친 12줄은 하나로). 화면 표와 같음.
 - `?tab=laws` 관련 법령(`_components/laws-tab.tsx`, `law-group-row.tsx`, 묶음은 `_lib/law-groups.ts`, 화면만 — 자료는 `loadLawView` 그대로).
-  - 감시 33건을 "법률 + 시행령 + 시행규칙" 묶음 한 줄씩(세관장확인 고시는 혼자 한 줄) → 12줄.
+  - 감시 36건을 "법률 + 시행령 + 시행규칙" 묶음 한 줄씩(고시는 하나씩 혼자 한 줄) → 15줄(2026-12-04 고시 3개 더해 12 → 15).
   - 순서(2026-12-03 바꿈, 팀원 피드백): 묶음 이름(법률·고시 이름) **가나다순**(`localeCompare("ko")`). 머리줄 정렬은 없다. 펼친 안쪽은 법률 → 시행령 → 시행규칙 그대로.
   - 쪽 넘김(2026-12-03): 공통 쪽 넘김(위 "페이지 나누기"), 한 쪽 10줄 → 12줄이면 2쪽(1쪽 관세법 … 화장품법, 2쪽 화학물질관리법·화학물질의 등록 및 평가 등에 관한 법률).
     [전체]/[곧 시행·시행 예정]을 바꾸면 1쪽으로(`?soon` 도 1쪽으로 돌리는 조건). 쪽을 넘기면 다른 줄이 그려져 펼침은 닫힌다.
@@ -393,7 +393,7 @@
 | `item-actions.ts` | 품목 탭의 서버 동작 (알림 받기, 품목 추가: 이름으로 찾기·HS 6자리로 찾기·미리보기·저장, 빼기). 모두 `requireAllowedUser()` 먼저 |
 | `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
 | `hs-codes-all.json` | HS 10자리 전체 목록 `[번호, 한글품목명, 8자리 상위 이름]`(같은 공개 자료, 적용 끝난 번호 뺌). 품목 추가의 "HS 6자리로 찾기"가 쓴다 |
-| `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 세관장확인물품 고시 1 = 33건, 해당 여부와 설명(appliesNote) |
+| `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 고시 4(세관장확인물품·전략물자수출입·비료 공정규격·식품첨가물 기준 규격, 2026-12-04) = 36건, 해당 여부와 설명(appliesNote) |
 | `law-check.ts` | 법령 개정 확인: 지금 판(가장 최근 공포, 시행 예정 포함) 조회 → `regulation_law_versions`와 비교 → 바뀌면 `regulation_changes`(source = 'law') |
 | `law-history.ts` | 감시 법령의 실제 개정 이력 만들기(`load-history.mjs --add-law`가 씀) |
 | `customs-history.ts`, `xlsx-lite.ts` | 세관장확인 고시 별표 지난 판 비교(`load-history.mjs --add-customs`가 씀), 패키지 없는 xlsx 읽기 |
@@ -517,6 +517,32 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 4. 위 "HS부호 목록 갱신 방법" 3번을 다시 실행한다(새 6자리 아래 코드가 목록에 들어간다).
 
 ## 법령 개정 확인 (국가법령정보)
+
+### 감시 고시 (2026-12-04, 26단계에서 3개 더함 → 고시 4개, 감시 목록 36건, 관련 법령 탭 15묶음)
+
+| 고시 | 소관 | 기준 저장한 판(2026-12-04) | 해당 여부 | 관련 품목(근거 = 고시 별표 제목) |
+|---|---|---|---|---|
+| 관세법 제226조에 따른 세관장확인물품 및 확인방법 지정고시 | 관세청 | 제2026-46호, 발령·시행 2026-07-16 | 공통 적용 | 모든 품목 |
+| 전략물자수출입고시 | 산업통상부 | 제2026-101호, 발령 2026-08-31, 시행 2026-09-01 | 확인 필요 | 18. 질산칼륨: 별표 '군용물자목록' "Potassium nitrate (CAS 7757-79-1)" |
+| 비료 공정규격 설정 | 농촌진흥청 | 제2026-13호, 발령 2026-06-08, 시행 2026-07-07 | 용도에 따라 | 2. 요소: '비료의 구분 및 종류'(질소질 비료)·'보통비료의 공정규격설정' / 6. 염화암모늄·7. 황산암모늄(유안): '비료의 구분 및 종류' / 8. 소다회: '보통비료의 공정규격설정' / 20. 질산칼슘: '비료의 구분 및 종류'·'보통비료의 공정규격설정'("질산석회"). 인산은 확인 필요 |
+| 식품첨가물의 기준 및 규격 | 식품의약품안전처 | 제2026-50호, 발령 2026-07-13, **시행 2028-01-01(시행 예정 판)** | 용도에 따라 | 확인 필요(본문이 첨부 파일뿐) |
+
+- **고르는 방법**: 행정규칙 검색(`target=admrul`, 고시마다 1번) → 이름이 정확히 같은 줄 → 지금 판(시행 예정 포함). "전략물자수출입고시" 검색에는 관세청
+  「전략물자 등 수출통관에 관한 고시」(수출 통관용, 넣지 않음)도 오지만 이름이 달라 고르지 않는다. 식품첨가물은 검색에 시행 예정 판(2028-01-01)만 와서 그 판이
+  지금 판이다(관련 법령 탭 "시행 예정 · D-N", [곧 시행·시행 예정] 수에 들어감). 판(발령번호·발령일·시행일)이 바뀌면 "개정"으로 잡는다. 본문은 비교하지 않는다.
+- **해당 여부**: 비료·식품첨가물 = 용도에 따라(`applicability.ts` `USE_DEPENDENT_RULES`, 세관장확인 줄 판단에는 쓰지 않음).
+  질문 "이번에 수입하는 ○○을(를) 비료(원료 포함)로 쓰나요?" / "…식품·식품첨가물(또는 식품 포장재)로 쓰나요?"(`usageQuestion`).
+  전략물자 = 확인 필요, (i) "수출입 통제 품목 목록입니다. 2026-11-26 확인 당시 우리 28종은 해당 없음, 질산칼륨만 조건(농도·용도)에 따라 해당될 수 있음."(`law-watch.ts` `NOTES`).
+- **관련 품목**(`law-items.ts` `RULE_ITEMS`, 2026-12-04 담당자 결정 "확인한 표"): 고시 본문 조회(API)로 받은 조문·별표 글자에서 품목 한글 이름·CAS 를 찾고 문맥을 확인한 것만.
+  - 전략물자: 별표 글자 8.2MB(별표 116개). "요소" 25곳은 모두 '구성 요소', "MAP"은 'MAPO'라 뺐다.
+  - 비료: 비료 종류·공정규격으로 나온 품목만. 다른 비료의 "원료"로만 나온 염화칼슘·염화마그네슘(광물융합체 원료)·수산화나트륨(몰리브덴산나트륨 원료)은 붙이지 않았다.
+    MAP(인산일암모늄·제일인산암모늄·인산암모늄)·DAP(인산이암모늄·제이인산암모늄)·MKP(인산이수소칼륨·제일인산칼륨·인산일칼륨)·질산칼륨(질산칼리·초석)과 네 품목 CAS 는 본문에 없었다
+    ("칠레초석"은 질산나트륨). "인산" 45곳은 대부분 비료 성분 이름이라 품목인지 구별되지 않아 "확인 필요"(화면 관련 품목 아래 한 줄).
+  - 식품첨가물: 본문 조회에 조문·별표 글자가 없고 개정 이유와 첨부 파일(hwp·pdf)뿐이라 "확인 필요"(화면 관련 품목 아래 한 줄).
+  - 고시가 개정되면 사람이 본문을 다시 확인해 `RULE_ITEMS`를 고친다(자동 찾기는 아래 "남은 일").
+- **요청**: 매일 국내 확인에서 검색 +3번(고시는 시행일 따로 묻기 없음). 법령 시행일 읽기로 늘어난 약 44번에 더해.
+- **기준 저장**(2026-12-04): 고시 4개만 찾아 계획(`planLaws`) → 새 3줄만 넣음(`applyLawPlan`, 변경 내역 0, 국내 전체 확인은 돌리지 않음).
+  법령 판 33 → 36줄, 변경 내역 68 → 68줄, 카드 "규제 변경 0 / 법령 변경 2" 그대로. 관련 법령 탭 15묶음(가나다순, 10줄씩 2쪽).
 
 - 키: 환경 변수 `REGULATION_LAW_OC`(국가법령정보 OPEN API OC 값). 없으면 샘플로 돌고 법령 표에 쓰지 않는다. OC 값은 로그·오류·DB·화면에 나오지 않게 가린다.
 - 요청(open.law.go.kr OPEN API 활용가이드): `https://www.law.go.kr/DRF/lawSearch.do`
@@ -668,7 +694,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   2026-07-16(제2026-46호)부터 별표 2의2로 나뉘었고, 그 전 판은 별표 2 나.(2)/(3) 안에 있다. 별표 파일 자체는 hwpx·pdf.
 - HS부호 CSV(hs_2026.csv): 지금 유효한 코드만 들어 있다(적용종료일자가 모두 2026-12-31). 과거 판으로 바뀐 코드를 찾을 수 없다.
 
-## 해외 규제 (해외 9곳, 2026-12-02)
+## 해외 규제 (해외 9곳, 2026-12-02 · 인도 더해 10곳, 2026-12-04)
 
 해외 9곳 공식 사이트에서 우리 품목과 관련된 규제·법령 문서를 매일 찾아 새로 나온 것을 "해외 규제" 탭에 보여 준다.
 **우리가 요약·번역하지 않는다**: 화면에는 원문 제목 그대로 + 원문 링크. `regulation_changes`(변경 내역)와 알림 메일에는 넣지 않는다.
@@ -687,6 +713,7 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 | `uk-leg` | 영국 legislation.gov.uk | `https://www.legislation.gov.uk/secondary/data.feed?text=…&results-count=50&sort=published&page=…` (Atom) | 영어 이름 + "CAS"를 `OR`로, 하위법령 본문 검색. 발행일 최신 순으로 since 전 날짜가 나올 때까지, 제목이 "Correction Slip"(정정표)으로 시작하면 뺌 | **5초**(robots Crawl-delay 5), 100번(사이트 규칙 5분 1,500번, 5초 간격이라 5분 60번) | "영국 공공정보 라이선스(Open Government Licence)에 따른 공공부문 정보를 포함함". `data.pdf`·`data.docx`(robots 막음) 쓰지 않음 |
 | `at-ris` | 오스트리아 연방법령정보시스템 | `https://data.bka.gv.at/ris/api/v2.6/Bundesrecht?Applikation=BgblAuth&Suchworte=…&DokumenteProSeite=OneHundred&Seitennummer=…&Kundmachung.Von=<since>` (예제 `Content/Examples.zip`) | 독일어 이름으로 연방관보 본문 검색, 발행일 since 이후 전부(Hits 만큼 쪽) | **2초·동시 1개**(OGD 안내 "초당 0.5회"), 100번. 대량 요청은 현지 밤 20:00~05:00만 | CC BY 4.0, "출처: 오스트리아 연방법령정보시스템". `www.ris.bka.gv.at`는 프로그램 요청에 사람 확인 화면(503)이라 쓰지 않는다(화면 링크만 ELI 주소) |
 | `se-riksdag` | 스웨덴 의회 공개데이터 | `https://data.riksdagen.se/dokumentlista/?sok=…&doktyp=sfs&utformat=json&sort=datum&sortorder=desc&sz=200&p=…` | 스웨덴어 이름으로 법령집(SFS) 본문 검색 전부 받아 부제 "t.o.m. SFS 2026:…"(올해 개정) 또는 제정일 since 이후만 | 1초, 100번 | "출처: 스웨덴 의회"(Källa: Sveriges riksdag). 의회 이름·로고를 우리 서비스 이름처럼 쓰지 않음. 시행일은 정부 법령 등록부(rkrattsbaser.gov.se/sfsr, 1초, 문서마다 1번) |
+| `in-dcpc` | 인도 화학석유화학부 QCO 공고 목록 (2026-12-04) | `https://chemicals.gov.in/petrochemicals-bis-standard` 한 장(서버가 그린 표, 쪽 나눔 없음, 153줄) | 목록 전부의 제목에서 영어 이름(단어 단위) + 인도용 다른 이름 `IN_ALT`. 연도 상관없이(`allYears`) | 1초, 10번(하루 1번) | 정확히 옮기고 출처를 밝히면 무료로 다시 실을 수 있음(사이트 Website Policies). robots.txt 403(읽을 수 없음) |
 
 - User-Agent는 `regulation-monitor/1.0`(우리 이름·메일 없음). 요청이 실패하면(네트워크·429·5xx) 2번까지 다시 시도(간격 2배·4배, Retry-After가 있으면 그만큼). 다시 시도도 상한에 센다.
 - 미국 기관 10곳(`us-fr/real.ts` `US_AGENCIES`, 2026-12-02 기관 목록에서 확인): EPA, FDA, ITA, USITC, CBP, OSHA, PHMSA, USTR, BIS, AMS.
@@ -985,6 +1012,53 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   Australian Government legislation please go to https://www.legislation.gov.au."(제목을 번역해 보여 주므로 terms-of-use 의 바꾼 내용 문구, 2026-12-02 바꿈) + CC BY 4.0 링크, 영국 OGL 문구 + 링크, 오스트리아 "출처: 오스트리아 연방법령정보시스템" + CC BY 4.0, 스웨덴 "출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)"(2026-12-03 더함).
   호주 받은 날짜 = 호주 실행이 마지막으로 성공한 날.
 
+### 인도 (2026-12-04, 25단계)
+
+해외 규제 10번째 출처. 인도 화학석유화학부(Department of Chemicals and Petrochemicals) 누리집의 QCO(품질관리명령) 공고 목록 하나다(`_adapters/overseas/in-dcpc/`).
+인도에서 팔리는 제품에 인도 표준(BIS) 인증을 의무로 거는 명령이라 한국으로 수입하는 물건에 바로 적용되는 규제는 아니다(화면 관련 품목 칸 (i)).
+
+- **출처**: `https://chemicals.gov.in/petrochemicals-bis-standard`(화학 + 석유화학, 2026-12-04 153줄, 쪽 나눔 없음). 화학만 있는 `/chemicals-bis-standard`(65줄)는 이 목록에 다 들어 있어 부르지 않는다.
+  한 줄: 번호 · 제목 · 게시일(dd-mm-yyyy) · PDF 링크(`/sites/default/files/notification/….pdf`). 문서 구분 값(doc_key) = PDF 경로, 원문 링크 = PDF.
+- **이용 조건**(2026-12-04 담당자가 사이트 "Website Policies" 저작권 항목 확인): 정확히 옮기고 출처를 눈에 띄게 밝히면 허락 없이 무료로 다시 실을 수 있다.
+  제목·날짜·링크만 쓰고, 화면 맨 아래 [출처·라이선스 보기]에 "인도: Department of Chemicals and Petrochemicals, Government of India (chemicals.gov.in) 공고 목록. 제목·날짜·링크만 옮김."
+  인도 DGFT(대외무역총국)·CBIC(관세청)는 상업 이용 전 메일 허락이 필요해 넣지 않았다.
+- **robots.txt**: 2026-12-04 우리 User-Agent(`regulation-monitor/1.0`)로 요청 → **403(읽을 수 없음)**. 목록 페이지는 같은 User-Agent 로 200(225KB, 1초). 브라우저 흉내 User-Agent 는 쓰지 않는다.
+  목록이 403·503 이거나 표가 없는 화면(사람 확인 화면 등)이면 그 사이트만 멈추고 실행 기록에 남긴다(`SiteStopError`).
+- **요청**: 하루 1번(목록 한 장), 1초 간격, 상한 10번. 시간 조건 없음. dry-run 0.9초.
+- **공포일**: 제목에 관보 게재일("published in (the) Gazette (of India) on 11.03.2025")이 있으면 그 날, 없으면 게시일. 날짜 칸 "공포" 옆 (i)에 "관보 게재일"/"인도 화학부 게시일".
+  2026-12-04 관보 날짜가 든 제목 2줄(STPP 2025-03-11, 인산 2021-06-15. 인산은 게시일 2021-06-17).
+- **시행일**: 목록에 없어 비운다("시행 -"). PDF 본문 읽기 시험(아래)은 했지만 매일 확인에는 넣지 않았다.
+- **문서 종류**(`overseas-doc-kinds.ts` `indiaKind`, 제목 말과 PDF 파일 이름으로, 2026-12-04 담당자 결정. 앞에서부터 처음 맞는 것):
+  withdrawal·rescind → 철회 / 제목에 extension("extension of QCOs"처럼 enforcement date 가 없는 제목도) 또는 **PDF 파일 이름에 Extension** → 시행일 연기 /
+  Temporary Suspension → 일시 중지 / Amendment → 개정 / "Quality Control Order"·QCO·**"(… ) Order"·"Order, 20xx"** → 품질관리명령 / 그 밖 → 공고.
+  예: "Bureau of Indian Standard (Caustic Soda) Order, 2018" → 품질관리명령, 2021-12-02 인산(제목에는 없고 PDF 이름 "Extension_of_Methylene_Chloride_and_Ortho_Phosphoric_Acid") → 시행일 연기,
+  "Sodium Tripolyphosphate 2nd Revision" → 공고. PDF 파일 이름은 어댑터가 `doc_type` 칸에 둔다(화면에 보이지 않음, `in-dcpc/real.ts` `fileNameOf`).
+- **품목 맞추기**: 목록 전부(153줄)의 제목에서 영어 이름을 단어 단위로(`titleHas`, 대소문자 무시). 이름은 기본 28종 `overseasTerms(번호, "en")`(Wikidata + 환경공단 영문명),
+  추가 품목은 23단계 DB 이름, 그리고 **인도에서만** `IN_ALT`(`overseas-names.ts`). 미국·영국·호주 검색에는 `IN_ALT`를 쓰지 않는다.
+  - `IN_ALT` 5. 가성소다 "Caustic Soda"(근거: "This Order may be called the Bureau of Indian Standard (Caustic Soda) Order, 2018.", 게시 19-03-2021). Wikidata "sodium hydroxide"로는 0건.
+  - 넣지 않음: 13. STPP(Wikidata "sodium tripolyphosphate"로 이미 걸림), 4. 인산 "Ortho Phosphoric Acid"("phosphoric acid"로 이미 걸림).
+  - "Polyphosphoric Acid"(폴리인산, 다른 물질)는 단어가 붙어 있어 4. 인산으로 걸리지 않는다(2021-12-28 폴리인산 QCO 제외 확인).
+- **연도와 기준**(`SiteInfo.allYears`): 다른 사이트는 since(매일 30일, 올해 이력 2026-01-01) 이후 문서만 넣고, 올해 이력에서 공포일이 since 전인 켜진 줄은 끈다(스웨덴은 올해 개정이 아닌 줄).
+  인도는 2026년 게시 9줄이 모두 우리 품목이 아니라 그 규칙이면 0건이 된다. 그래서 인도는 **연도와 상관없이 목록 전부를 기준**으로 둔다:
+  어댑터가 since 를 쓰지 않고, 새 줄의 처음 본 날은 늘 공포일 09:00(서울, 카드·[최근 7일]에 몰리지 않음), 올해 이력에서도 공포일이 since 전인 줄을 끄지 않는다(목록에서 사라진 줄만 끔).
+  화면 기본 기간(처음 본 날 30일)에는 옛 줄이 보이지 않고 기간 "전체"·기간 설정에서 보인다. 새로 올라온 공고는 게시일이 최근이라 그대로 새 문서로 보인다.
+- **2026-12-04 dry-run**(`--dry-run --source=in-dcpc`): 목록 153줄, 걸린 15건(호출 1번, 0.9초).
+  - 4. 인산 4건: 2021-06-15 QCO(관보 게재일), 2021-12-02 QCO, 2022-05-20 시행일 연기, 2024-07-26 2차 개정. 폴리인산(2021-12-28) 제외.
+  - 5. 가성소다 2건: 2021-03-19 같은 명령 두 파일("Caustic Soda", 공고).
+  - 13. STPP 9건: 2021-03-19 ~ 2025-11-21(마지막 철회). 나머지 25종 0건.
+- **PDF 시행일 읽기 시험**(2026-12-04, 15건, 문서당 1번, 29초, zlib 만): 시행일 문장("shall come into force on …")을 찾은 것 11건, 문장 못 찾음 2건, 스캔 1건, 읽기 오류 1건.
+  그러나 찾은 문장의 날짜 숫자 대부분이 글꼴 변환 문제로 깨져(예: "13 th March-313", "1 st August, 3134") 믿을 수 있는 날짜는 "on the date of its publication"(2건)과 "13 th June, 2021"(1건)뿐.
+  그래서 매일 확인에는 넣지 않는다(2026-12-04 담당자 결정). 시행일 칸은 "-".
+- **표**: `regulation_overseas_docs.source` 허용 값에 `'in-dcpc'`를 더하는 표 파일 `20261204031823_regulation_overseas_docs_india.sql`(source 허용 값 제한만 지우고 다시 만듦, effective_source 길이 제한은 그대로).
+  2026-12-04 개발 DB 반영: 이 파일 하나만 `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기), 샘플 데이터 없이.
+- **2026-12-04 기준 저장**(`--load-history --since=2026-01-01 --source=in-dcpc`): 15줄(인산 4, 가성소다 2, STPP 9), 호출 1번, 0.7초, 처음 본 날 = 공포일 09:00(서울).
+  카드 "새 해외 문서" 2 → 2, [최근 7일] 2 → 2(인도 때문에 늘지 않음), 기간 "전체" 139 → 154(인도 15). 제목 번역 15건(`--translate-titles`, 실패 0, 요청 1번).
+  종류: 품질관리명령 6(STPP 2025-03-11·2022-03-14·2021-03-19, 인산 2021-06-15, 가성소다 2) · 시행일 연기 6(STPP 4, 인산 2) · 철회 1 · 개정 1 · 공고 1(STPP 2nd Revision).
+- **화면**: 발행국 버튼·메뉴 "인도". 관련 품목 칸 (i) "인도에서 팔리는 제품에 인도 표준(BIS) 인증을 의무로 거는 명령입니다. 한국으로 수입하는 물건에 바로 적용되는 규제는 아닙니다."
+  날짜 칸 "공포" 옆 (i)(관보 게재일 / 인도 화학부 게시일). 시행일은 "-"(PDF 시행일은 매일 확인에 넣지 않기로 2026-12-04 결정).
+  **발행국 "인도"만 고르고 기간이 기본(30일)일 때 0건이면** 목록 자리에 "인도 자료는 오래된 공고라 기간을 '전체'로 바꾸면 보입니다." 한 줄(다른 나라는 지금처럼, `overseas-tab.tsx`).
+  긴 번역 제목에서 화면 읽기용 숨은 글(원문 제목)이 오른쪽 끝 밖으로 나가 가로 스크롤이 생기던 것을 제목 링크에 `relative`를 줘 고쳤다(2026-12-04).
+
 ### 베트남 보강 (2026-12-04)
 
 - **시행일**(`vn-vanban/real.ts` `fetchEffective`·`parseEffective`): vanban.chinhphu.vn 상세 화면 정보 표의 "Ngày có hiệu lực" 칸(줄 id `…_tr_ngaycohieuluc`).
@@ -1014,6 +1088,8 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   해외 9곳은 동시에 돌므로 가장 긴 사이트(영국 약 140초)와 비슷해진다. 300초 안.
 
 ### 남은 일
+
+- **감시 고시 관련 품목 자동 찾기**(26단계에서 만들지 않음): 고시 판이 바뀌는 날·품목을 추가할 때 고시 본문을 받아 품목 이름·CAS 를 찾아 관련 품목 후보로 저장(CAS 는 바로, 이름은 지정한 별표 안에서만. 표 칸이 필요해 migration 필요). 지금은 `law-items.ts` `RULE_ITEMS`를 사람이 고친다.
 
 - **베트남 이름 표기**(2026-12-04 위 "베트남 보강"): 옛 표기·국제 표기를 더했지만 품목 이름이 제목에 직접 나오는 문서는 드물다(올해 가성소다 2건).
   관용명은 잡음이 많아(예: "sô đa") 넣지 않았다. 새 표기를 더할 때는 실제 제목 근거를 적는다.

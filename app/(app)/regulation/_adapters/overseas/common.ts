@@ -1,4 +1,4 @@
-// 해외 9곳 어댑터가 같이 쓰는 것: 문서 모양, 사이트 목록, 예의 바른 요청 도구(간격·동시 요청 수·다시 시도·요청 상한).
+// 해외 10곳 어댑터가 같이 쓰는 것: 문서 모양, 사이트 목록, 예의 바른 요청 도구(간격·동시 요청 수·다시 시도·요청 상한).
 // 모든 사이트가 인증키 없이 공개 주소만 쓴다. User-Agent 는 우리 이름·메일 없는 일반 이름.
 // robots.txt·사이트 규칙은 2026-12-02 확인(regulation.md "해외 규제" 참고).
 
@@ -13,7 +13,8 @@ export type OverseasSource =
   | "us-fr"
   | "uk-leg"
   | "at-ris"
-  | "se-riksdag";
+  | "se-riksdag"
+  | "in-dcpc";
 
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv";
 
@@ -29,6 +30,12 @@ export type SiteInfo = {
   concurrency: number; // 동시 요청 수
   maxRequests: number; // 한 번 실행의 요청 수 상한(다시 시도 포함)
   home: string; // 사이트 주소
+  /**
+   * 연도와 상관없이 목록 전부를 기준으로 둔다(2026-12-04, 인도). 어댑터는 since 를 쓰지 않고 목록 전부를 주고,
+   * 새 줄의 처음 본 날은 늘 공포일 09:00(서울)이라 지난 문서가 카드·[최근 7일]에 몰리지 않는다.
+   * 올해 이력 불러오기에서도 공포일이 since 전인 줄을 끄지 않는다(목록에서 사라진 줄만 끈다).
+   */
+  allYears?: boolean;
 };
 
 export const SITES: readonly SiteInfo[] = [
@@ -44,6 +51,8 @@ export const SITES: readonly SiteInfo[] = [
   // 오스트리아: OGD 안내 "최대 초당 0.5회(요청 사이 2초), 병렬 연결 없음"
   { source: "at-ris", country: "AT", countryKo: "오스트리아", siteKo: "오스트리아 연방법령정보시스템", lang: "de", kind: "search", gapMs: 2000, concurrency: 1, maxRequests: 100, home: "https://data.bka.gv.at/ris/api/v2.6/" },
   { source: "se-riksdag", country: "SE", countryKo: "스웨덴", siteKo: "스웨덴 의회 공개데이터", lang: "sv", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 100, home: "https://data.riksdagen.se/" },
+  // 인도(2026-12-04): 화학석유화학부 QCO 공고 목록 한 장. robots.txt 는 403(읽을 수 없음), 목록은 200. 하루 요청 1번
+  { source: "in-dcpc", country: "IN", countryKo: "인도", siteKo: "인도 화학석유화학부", lang: "en", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://chemicals.gov.in/", allYears: true },
 ];
 
 export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(

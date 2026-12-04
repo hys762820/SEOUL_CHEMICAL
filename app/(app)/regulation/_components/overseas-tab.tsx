@@ -5,11 +5,12 @@ import { LIST_ANCHOR, Pager } from "./pager";
 import { DateCell, ItemCell, ItemLead, SourceLink } from "./list-parts";
 import { LIST_CELL, LIST_MENU_ROW_OVERSEAS, LIST_ROW_OVERSEAS } from "./view";
 import { BodyMatchInfo } from "./body-match-info";
+import { InfoTip } from "./info-tip";
 import { EffectiveMultiInfo } from "./effective-multi-info";
 import { HeaderMenu, type MenuOption } from "./header-menu";
 import { ItemMultiSelect } from "./item-multi-select";
 import { PeriodRange } from "./period-range";
-import { OVERSEAS_COUNTRIES, PERIOD_LABEL, dotDate, viewHref } from "./view";
+import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, PERIOD_LABEL, dotDate, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
 // 해외 규제 탭: 해외 9곳 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서. 원문 제목 그대로 + 원문 링크(요약·번역 없음).
@@ -27,12 +28,16 @@ import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
 const QUICK_PERIODS = [7, 30] as const;
 
+/** 인도 QCO 줄의 관련 품목 칸 (i)(2026-12-04). 예외 조항은 PDF 를 봐야 해서 단정하지 않는다 */
+const INDIA_QCO_NOTE =
+  "인도에서 팔리는 제품에 인도 표준(BIS) 인증을 의무로 거는 명령입니다. 한국으로 수입하는 물건에 바로 적용되는 규제는 아닙니다.";
+
 
 /** 정렬 메뉴 글자(기본 공포일 최신) */
 const OVERSEAS_SORT_TEXT: Record<OverseasSort, string> = { pub: "공포일 최신", pub_old: "공포일 오래된 순", eff: "시행일 최신", eff_old: "시행일 오래된 순" };
 
 /** 원문 제목의 언어(화면 읽기 프로그램용 lang) */
-const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv" };
+const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en" };
 
 
 /** 제목 옆 "AI 번역" 표시에 마우스를 올리거나 키보드로 갔을 때 나오는 말 */
@@ -138,7 +143,10 @@ export function OverseasTab({
         </div>
 
         {rows.length === 0 ? (
-          filtered(view) ? (
+          // 발행국 "인도"만 고르고 기간이 기본(30일)이면: 인도 자료는 옛 공고라(처음 본 날 = 공포일) 기간 "전체"에서 보인다고 알린다(2026-12-04)
+          view.countries.length === 1 && view.countries[0] === "IN" && view.period === OVERSEAS_DEFAULT_PERIOD ? (
+            <p className="py-10 text-center text-[14px] text-ink">인도 자료는 오래된 공고라 기간을 &apos;전체&apos;로 바꾸면 보입니다.</p>
+          ) : filtered(view) ? (
             <div className="py-10 text-center text-[14px] text-ink">
               <p>조건에 맞는 문서가 없습니다.</p>
               <Link
@@ -177,6 +185,7 @@ export function OverseasTab({
                         <span className="inline-flex flex-wrap items-center">
                           <ItemLead items={r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "" }))} view={view} />
                           {r.bodyMatch?.kind === "name" && <BodyMatchInfo kind="name" hits={r.bodyMatch.hits} />}
+                          {r.source === "in-dcpc" && <InfoTip label="인도 품질관리명령" text={INDIA_QCO_NOTE} />}
                         </span>
                       ) : (
                         "-"
@@ -194,7 +203,7 @@ export function OverseasTab({
                       href={r.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-w-0 font-bold break-words decoration-1 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky md:truncate"
+                      className="relative min-w-0 font-bold break-words decoration-1 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky md:truncate"
                     >
                       {r.titleKo ?? r.title}
                       {r.titleKo && (
@@ -236,7 +245,19 @@ export function OverseasTab({
                         </span>
                       }
                       badge={r.effectiveOn ? <EffectiveBadge day={r.effectiveOn} today={today} /> : null}
-                      sub={`공포 ${dotDate(r.publishedOn)}`}
+                      sub={
+                        r.dateBasis ? (
+                          <span className="inline-flex items-center">
+                            공포 {dotDate(r.publishedOn)}
+                            <InfoTip
+                              label="공포일"
+                              text={r.dateBasis === "관보 게재일" ? "공포일은 제목에 적힌 인도 관보 게재일입니다." : "공포일은 인도 화학부 누리집에 올라온 날(게시일)입니다."}
+                            />
+                          </span>
+                        ) : (
+                          `공포 ${dotDate(r.publishedOn)}`
+                        )
+                      }
                     />
                   </div>
                 </li>

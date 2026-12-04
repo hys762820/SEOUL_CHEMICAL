@@ -9,7 +9,7 @@
 //   (screen-data.ts loadCommonAppliesItems). 품목 이름은 이 파일에 적지 않는다.
 
 import type { LawKind } from "../_adapters/law-go-kr";
-import { ALWAYS, USE_DEPENDENT_LAWS } from "./applicability";
+import { ALWAYS, USE_DEPENDENT_LAWS, USE_DEPENDENT_RULES } from "./applicability";
 import type { Applies } from "./applicability";
 
 /** 공통 적용 설명에 붙일 품목 목록: hazmat = 위험물로 분류된 품목(C), kreach = 화평법 등록 대상 화학물질(A). */
@@ -34,6 +34,16 @@ const COMMON: Record<string, AppliesNote> = {
   "화학물질의 등록 및 평가 등에 관한 법률": { text: "등록 대상 화학물질에 적용", list: "kreach" },
 };
 
+/**
+ * 공통 적용이 아닌 법령·고시의 해당 여부 설명 한 줄(관련 법령 탭 (i), 2026-12-04).
+ * 전략물자수출입고시: 프로젝트 확인 결과(2026-11-26)이므로 "확인 당시"로 적는다.
+ */
+const NOTES: Record<string, AppliesNote> = {
+  전략물자수출입고시: {
+    text: "수출입 통제 품목 목록입니다. 2026-11-26 확인 당시 우리 28종은 해당 없음, 질산칼륨만 조건(농도·용도)에 따라 해당될 수 있음.",
+  },
+};
+
 /** 법률(시행령·시행규칙 있는 것 표시). */
 const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
   { name: "관세법", decree: true, rule: true, why: "세관장확인(제226조)의 근거" },
@@ -49,20 +59,30 @@ const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
   { name: "화학물질의 등록 및 평가 등에 관한 법률", decree: true, rule: true, why: "화학물질 정보·MSDS 출처" },
 ];
 
-/** 행정규칙(고시 등). */
+/**
+ * 행정규칙(고시 등). query 는 검색이 그 고시를 찾는 말이고, 고를 때는 이름이 정확히 같은 것만 쓴다(law-check.ts latestVersion).
+ * 2026-12-04(26단계) 고시 3개 더함. 국가법령정보 행정규칙 검색으로 이름·현재 판 확인:
+ *   전략물자수출입고시(산업통상부고시 제2026-101호, 발령 2026-08-31, 시행 2026-09-01). "전략물자수출입고시"로 검색하면 관세청
+ *     「전략물자 등 수출통관에 관한 고시」도 함께 오지만(수출 통관용이라 넣지 않음) 이름이 달라 고르지 않는다.
+ *   비료 공정규격 설정(농촌진흥청고시 제2026-13호, 발령 2026-06-08, 시행 2026-07-07).
+ *   식품첨가물의 기준 및 규격(식품의약품안전처고시 제2026-50호, 발령 2026-07-13, 시행 2028-01-01 시행 예정 판).
+ */
 const ADMIN_RULES: { name: string; query: string; why: string }[] = [
   {
     name: "관세법 제226조에 따른 세관장확인물품 및 확인방법 지정고시",
     query: "세관장확인물품 및 확인방법 지정고시",
     why: "세관장확인대상 물품 목록 자체",
   },
+  { name: "전략물자수출입고시", query: "전략물자수출입고시", why: "전략물자(수출입 통제 품목) 목록 자체" },
+  { name: "비료 공정규격 설정", query: "비료 공정규격 설정", why: "비료로 쓰는 품목의 성분·규격 기준" },
+  { name: "식품첨가물의 기준 및 규격", query: "식품첨가물의 기준 및 규격", why: "식품첨가물로 쓰는 품목의 기준·규격" },
 ];
 
 /** applicability.ts 기준 해당 여부. */
 export function lawApplies(lawName: string): Applies {
   if (COMMON[lawName]) return "공통 적용";
   if (ALWAYS.some((x) => x.lawName === lawName)) return "항상";
-  if (USE_DEPENDENT_LAWS.includes(lawName)) return "용도에 따라";
+  if (USE_DEPENDENT_LAWS.includes(lawName) || USE_DEPENDENT_RULES.includes(lawName)) return "용도에 따라";
   return "확인 필요";
 }
 
@@ -82,7 +102,7 @@ export const LAW_WATCH: readonly LawWatch[] = [
     name: r.name,
     query: r.query,
     applies: lawApplies(r.name),
-    appliesNote: COMMON[r.name] ?? null,
+    appliesNote: COMMON[r.name] ?? NOTES[r.name] ?? null,
     why: r.why,
   })),
 ];

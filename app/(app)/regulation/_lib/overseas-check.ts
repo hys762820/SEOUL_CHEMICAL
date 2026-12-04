@@ -40,9 +40,9 @@ import {
 } from "../_adapters/overseas";
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import type { ListItem } from "./item-list";
-import { unnamedKinds } from "./overseas-doc-kinds";
+import { docKindInfo, unnamedKinds } from "./overseas-doc-kinds";
 import { translateOverseasTitles } from "./overseas-translate";
-import { NAME_SEARCH_OFF, itemOverseasTerms, type OverseasLang } from "./overseas-names";
+import { NAME_SEARCH_OFF, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
 import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { matchCnBody } from "./cn-body";
 
@@ -148,7 +148,10 @@ function itemQueries(site: SiteInfo, items: ListItem[]): { queries: ItemQuery[];
   const skipped: number[] = [];
   for (const it of items) {
     const nameOff = NAME_SEARCH_OFF[site.source]?.includes(it.no) ?? false; // 그 사이트에서는 이름 없이 CAS·HS만
-    const terms = !nameOff ? itemOverseasTerms(it, site.lang) : [];
+    // 그 사이트에서만 더 쓰는 이름(인도 IN_ALT, 2026-12-04)은 기본 이름 뒤에(겹치면 빼고)
+    const base = !nameOff ? itemOverseasTerms(it, site.lang) : [];
+    const extra = siteExtraTerms(site.source, it.no).filter((t) => !base.some((b) => b.toLowerCase() === t.toLowerCase()));
+    const terms = [...base, ...extra];
     const byCode = site.source === "us-fr" || site.source === "uk-leg";
     if (terms.length === 0 && !(byCode && it.cas)) {
       skipped.push(it.no);
@@ -495,6 +498,8 @@ async function compareAndSave(
       else if (row.is_active && !partialItems) {
         // 품목을 줄인 올해 이력(--item)은 다른 품목 줄을 끄지 않는다
         const why = source === "se-riksdag" ? "oldYear" : row.published_on && row.published_on >= since ? "notFound" : "old";
+        // 연도와 상관없이 목록 전부를 기준으로 두는 사이트(인도)는 공포일이 since 전이어도 끄지 않는다(목록에서 사라진 줄만 끔)
+        if (why === "old" && run.site.allYears) continue;
         off.push({ row, why });
       }
     }
@@ -526,7 +531,8 @@ async function compareAndSave(
     url: d.url,
     item_nos: [...d.itemNos].sort((a, b) => a - b),
     matched_terms: d.matchedTerms,
-    first_seen_at: firstSeenFor(d, loadHistory || onlyFirstSearch(d), seenAt),
+    // 처음 본 날: 올해 이력·처음 검색하는 추가 품목·연도 상관없는 사이트(인도)는 공포일 09:00, 그 밖(매일)은 찾은 시각
+    first_seen_at: firstSeenFor(d, loadHistory || onlyFirstSearch(d) || Boolean(run.site.allYears), seenAt),
     last_seen_at: seenAt,
   }));
   for (let i = 0; i < rows.length; i += 200) {
@@ -571,7 +577,7 @@ async function compareAndSave(
       const row = existing.get(d.docKey)!;
       const patch: Record<string, unknown> = {
         is_active: true,
-        first_seen_at: firstSeenFor(d, false, seenAt),
+        first_seen_at: firstSeenFor(d, Boolean(run.site.allYears), seenAt),
         last_seen_at: seenAt,
         item_nos: [...d.itemNos].sort((a, b) => a - b),
         matched_terms: d.matchedTerms,
@@ -721,8 +727,13 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     if (run.history?.offExamples.length) log(`    이번에 안 걸려 끌 줄(예): ${run.history.offExamples.join(", ")}`);
     for (const h of run.bodyHits) log(`    남김: ${h.date ?? "-"} | ${h.title} | ${h.reasons.join(", ")} | 시행일 ${h.effective ?? "-"}`);
     // 제목 규제 단어 사이트(베트남): 새 문서마다 공포일 | 문서 번호 | 잡힌 이유 | 시행일 | 제목
-    if (TITLE_RULE_WORDS[run.site.source] && run.newDocs) {
+    if ((TITLE_RULE_WORDS[run.site.source] || run.site.allYears) && run.newDocs) {
       for (const d of run.newDocs) {
+        if (run.site.allYears) {
+          // 연도 상관없는 사이트(인도): 공포일 | 종류 | 품목·걸린 이름 | 제목 | 원문
+          log(`    새 문서: ${d.publishedOn ?? "-"} | ${docKindInfo(run.site.source, d.docType, d.title).ko ?? "-"} | 품목 ${d.itemNos.join(",")}: ${d.matchedTerms.join(", ")} | ${d.title} | ${d.url}`);
+          continue;
+        }
         const why = d.itemNos.length ? `품목 ${d.itemNos.join(",")}: ${d.matchedTerms.join(", ")}` : `규제 단어: ${d.matchedTerms.join(", ")}`;
         log(`    새 문서: ${d.publishedOn ?? "-"} | ${d.docType || "-"} | ${why} | 시행일 ${d.effectiveOn ?? "-"} | ${d.title}`);
       }

@@ -17,6 +17,7 @@ import { OVERSEAS_COUNTRIES, type OverseasCountry, type OverseasSort } from "../
 import { DOC_KIND_NONE_KEY, docKindInfo } from "./overseas-doc-kinds";
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import { BODY_CHECKS_TABLE, OVERSEAS_TABLE, TITLE_RULE_WORDS } from "./overseas-check";
+import { gazetteDateOf } from "../_adapters/overseas/in-dcpc/real";
 import { CN_RULE_KO } from "./cn-body";
 import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
 import type { Period } from "../_components/view";
@@ -44,6 +45,8 @@ export type OverseasRow = {
    * 중국 2곳 본문 검색 결과(regulation_overseas_body_checks). name = 본문(제목)에서 품목 이름을 찾음, rule = 규제 단어로만 걸림(관련 품목 "확인 필요").
    * 베트남은 제목 규제 단어(2026-12-04, TITLE_RULE_WORDS): 품목 없이 matched_terms 에 단어만 있으면 rule, 앞뒤 문장 대신 제목(titleOnly).
    */
+  /** 인도: 공포일이 무엇인지(제목의 관보 게재일 / 인도 화학부 게시일). 다른 나라는 null */
+  dateBasis: "관보 게재일" | "인도 화학부 게시일" | null;
   bodyMatch: {
     kind: "name" | "rule";
     hits: { word: string; ko: string | null; snippet: string }[];
@@ -214,6 +217,7 @@ export async function loadOverseasPage(
       effectiveMulti: Boolean(r.effective_on && r.effective_on_multi),
       effectiveSource: r.effective_source ? String(r.effective_source) : null,
       enactedOn: r.enacted_on ? String(r.enacted_on) : null,
+      dateBasis: source === "in-dcpc" ? (gazetteDateOf(String(r.title)) ? "관보 게재일" : "인도 화학부 게시일") : null,
       bodyMatch:
         bodyMatchOf(bodyByKey.get(`${source}|${r.doc_key}`)) ??
         titleRuleMatch(source, String(r.title), Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms),

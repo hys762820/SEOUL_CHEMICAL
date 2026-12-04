@@ -144,6 +144,8 @@ export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagVie
                 ))}
               </ul>
             )}
+            {/* 관련 품목을 확인하지 못한 부분 안내(감시 고시, 2026-12-04) */}
+            {g.related?.note && <p className="mt-1 text-[12.5px] text-ink">{g.related.note}</p>}
           </div>
         </div>
       )}

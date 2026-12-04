@@ -57,9 +57,9 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
           setOpen(next);
           setPinned(next);
         }}
-        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-brand-navy text-[10px] leading-none font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="ml-1 inline-flex h-4 w-4 -translate-y-px items-center justify-center rounded-full border border-brand-navy text-[10px] leading-none font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
-        i
+        <span aria-hidden className="block -translate-y-[0.5px]">i</span>
       </button>
       {open && (
         <span
