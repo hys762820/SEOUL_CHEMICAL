@@ -14,6 +14,7 @@ import {
   estimateRows,
   estimateTotals,
   koreanDate,
+  bankRows,
   remarkLines,
   supplierRows,
   type Estimate,
@@ -346,6 +347,7 @@ export function EstimateDocument({
   const money = (value: number) => (value ? won(value) : "");
   const conditions = conditionLines({ ...estimate, conditions: "" }, template);
   const remarks = remarkLines({ ...estimate, remarks: "" }, template);
+  const bank = bankRows(template);
   // 머리글 칸(품명, 상호 등)의 굵기는 양식에서 정한다.
   const label = `${line} bg-[#eef3fa] px-2 py-2 text-center ${layout.headerBold ? "font-bold" : "font-normal"}`;
   const suppliers = supplierRows(template);
@@ -666,6 +668,30 @@ export function EstimateDocument({
               ))}
             </td>
             <td className={`${box} px-3 ${hl("remarks")}`}>
+              {/* 입금계좌: '◈' 뒤에 이름을 같은 너비(네 글자)로 고르게 벌려 세우고 ':'를 한 줄로 맞춘다.
+                  ◈ 입금계좌 : 기업은행
+                    예 금 주 : 홍길동
+                    계좌번호 : 0123456789 */}
+              {bank.length > 0 && (
+                <div className={`grid grid-cols-[auto_auto_auto_minmax(0,1fr)] gap-x-1.5 ${edit ? "text-muted" : ""}`}>
+                  {bank.map(([name, value], i) => (
+                    <div key={name} className="contents">
+                      <span aria-hidden={i > 0}>{i === 0 ? "◈" : ""}</span>
+                      {/* 이름 칸 너비는 가장 긴 이름(입금계좌·계좌번호)에 맞고, 짧은 이름은 글자를 고르게 벌려 채운다(예 금 주). */}
+                      <span className="flex justify-between">
+                        <span className="sr-only">{name}</span>
+                        {[...name].map((ch, k) => (
+                          <span key={k} aria-hidden>
+                            {ch}
+                          </span>
+                        ))}
+                      </span>
+                      <span>:</span>
+                      <span className="break-words">{value}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               {remarks.map((l, i) => (
                 <p key={i} className={`whitespace-pre-wrap ${edit ? "text-muted" : ""}`}>
                   {l}

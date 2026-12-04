@@ -259,13 +259,21 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
   }
 }
 
-/** 비고 칸에 들어갈 줄: 입금계좌, 고정 문구, 이 견적서의 비고 */
-export function remarkLines(estimate: Estimate, template: EstimateTemplate): string[] {
+/** 비고 칸의 입금계좌 줄(이름, 값). 화면에서는 이름 너비를 맞춰 ':'가 한 줄로 서게 그린다. */
+export function bankRows(template: EstimateTemplate): [label: string, value: string][] {
   const { bank } = template;
+  return (
+    [
+      ["입금계좌", bank.name],
+      ["예금주", bank.holder],
+      ["계좌번호", bank.account],
+    ] as [string, string][]
+  ).filter(([, value]) => value);
+}
+
+/** 비고 칸에 들어갈 줄(입금계좌 다음): 고정 문구, 이 견적서의 비고 */
+export function remarkLines(estimate: Estimate, template: EstimateTemplate): string[] {
   const lines = [
-    bank.name && `◈ 입금계좌 : ${bank.name}`,
-    bank.holder && `   예금주 : ${bank.holder}`,
-    bank.account && `   계좌번호 : ${bank.account}`,
     ...template.remarkNotes.split("\n").map((line) => line.trim() && `◈ ${line.trim().replace(/^◈\s*/, "")}`),
     ...estimate.remarks.split("\n").map((line) => line.trim()),
   ];
