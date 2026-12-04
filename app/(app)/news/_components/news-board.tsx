@@ -546,7 +546,7 @@ function ProductsView({
           </details>
         )}
       </div>
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-stretch gap-4 lg:grid-cols-2">
         <NewsCard
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
@@ -743,7 +743,7 @@ function TradeView({
 
   return (
     // KOTRA 를 꺼 두면 해외 뉴스 칸 하나만 넓게 보인다
-    <div className={`grid items-start gap-4 ${KOTRA_ENABLED ? "lg:grid-cols-2" : ""}`}>
+    <div className={`grid items-stretch gap-4 ${KOTRA_ENABLED ? "lg:grid-cols-2" : ""}`}>
       {KOTRA_ENABLED && (
       <NewsCard
         tag="KOTRA"
@@ -1009,38 +1009,73 @@ function KotraCard({
 
 // ───────── 공통 조각 ─────────
 
-/** 처음에 보여 줄 기사 수. "더 보기"를 누를 때마다 이만큼 더 보인다. */
+/** 한 쪽에 보여 줄 기사 수 */
 const PAGE_SIZE = 15;
 
 /**
- * 기사 목록을 처음 15건만 보여 주고 "더 보기" 버튼으로 늘린다.
- * 휴대폰에서 긴 목록 때문에 아래 칸(해외 뉴스 등)까지 한참 내려가야 하는 것을 막는다.
- * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 다시 15건부터 보여 준다.
+ * 기사 목록을 15건씩 쪽으로 나눠 보여 준다 (아래에 "‹ 1 2 3 ›" 쪽 번호).
+ * 2026-12-04 팀 의견(김민정): "더 보기"로 계속 늘리는 것보다 쪽 넘기기가 보기 편하다.
+ * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 1쪽부터 다시 보여 준다.
  */
 function MoreList({ items, render }: { items: NewsArticle[]; render: (a: NewsArticle) => React.ReactNode }) {
-  // 목록이 "다른 목록"으로 바뀌었을 때만(품목·검색어·기간을 바꿔 맨 앞 기사가 달라짐) 15건부터 다시 보여 준다.
-  // 기사 하나를 숨기거나 새로 수집해 건수만 바뀐 경우에는 펼쳐 둔 만큼 그대로 둔다 (보던 자리를 잃지 않게).
+  // 목록이 "다른 목록"으로 바뀌었을 때만(품목·검색어·기간을 바꿔 맨 앞 기사가 달라짐) 1쪽으로 돌아간다.
+  // 기사 하나를 숨기거나 새로 수집해 건수만 바뀐 경우에는 보던 쪽을 그대로 둔다.
   const listId = items[0]?.url ?? "";
   const [shownFor, setShownFor] = useState(listId);
-  const [limit, setLimit] = useState(PAGE_SIZE);
-  // 목록이 바뀌었으면 처음부터 (React 가 권하는 "그리는 중에 상태 맞추기" 방식)
+  const [page, setPage] = useState(0);
+  // 목록이 바뀌었으면 1쪽부터 (React 가 권하는 "그리는 중에 상태 맞추기" 방식)
   if (shownFor !== listId) {
     setShownFor(listId);
-    setLimit(PAGE_SIZE);
+    setPage(0);
   }
-  const rest = items.length - limit;
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const go = (next: number, from: HTMLElement) => {
+    setPage(next);
+    // 기사 칸은 칸 안에서 스크롤되므로, 쪽을 바꾸면 칸 맨 위로 올린다
+    from.closest("ul")?.scrollTo({ top: 0 });
+  };
+  const btn =
+    "min-w-8 cursor-pointer rounded-md border px-2 py-1 text-[13.5px] font-semibold focus-visible:outline-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-40";
   return (
     <>
-      {items.slice(0, limit).map(render)}
-      {rest > 0 && (
-        <li className="col-span-full">
-          <button
-            type="button"
-            onClick={() => setLimit((n) => n + PAGE_SIZE)}
-            className="w-full cursor-pointer rounded-lg border border-dashed border-line py-2 text-[13.5px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
-          >
-            더 보기 ({rest}건 더 있음)
-          </button>
+      {items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(render)}
+      {pages > 1 && (
+        <li className="col-span-full py-3">
+          <nav aria-label="쪽 넘기기" className="flex flex-wrap items-center justify-center gap-1">
+            <button
+              type="button"
+              aria-label="이전 쪽"
+              disabled={current === 0}
+              onClick={(e) => go(current - 1, e.currentTarget)}
+              className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
+            >
+              ‹
+            </button>
+            {Array.from({ length: pages }, (_, i) => (
+              <button
+                key={i}
+                type="button"
+                aria-current={i === current ? "page" : undefined}
+                onClick={(e) => go(i, e.currentTarget)}
+                className={`${btn} ${
+                  i === current ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
+                }`}
+              >
+                {i + 1}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-label="다음 쪽"
+              disabled={current === pages - 1}
+              onClick={(e) => go(current + 1, e.currentTarget)}
+              className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
+            >
+              ›
+            </button>
+            <span className="ml-2 text-[12.5px] text-faint">총 {items.length}건</span>
+          </nav>
         </li>
       )}
     </>
@@ -1059,8 +1094,9 @@ function NewsCard(props: {
   footer: React.ReactNode;
   wide?: boolean;
   /**
-   * 나란히 놓인 두 칸(국내·해외 등). 기사가 많으면 두 칸 모두 640px 에서 멈추고 칸 안에서 스크롤해 높이가 같아진다.
-   * 2026-12-03 직원 입장 점검: 예전엔 기사 수와 상관없이 640px 로 고정해, 기사 1건인 칸이 큰 빈 상자로 보였다. 이제 짧은 칸은 기사만큼만 높다.
+   * 나란히 놓인 두 칸(국내·해외 등)은 언제나 높이가 같다 (2026-12-03 팀 의견 맹민지: 기사 수에 따라 칸 크기가 달라지지 않게 규격 통일).
+   * 높이는 기사가 더 많은 칸에 맞추고(바깥 grid 의 items-stretch), 최대 640px 에서 칸 안 스크롤.
+   * 그래서 두 칸 모두 기사가 적으면 둘 다 작고, 한쪽만 많으면 둘 다 640px 이다 (예전처럼 늘 640px 로 고정하지는 않는다).
    */
   even?: boolean;
   children: React.ReactNode;
