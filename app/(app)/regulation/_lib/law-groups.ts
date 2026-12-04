@@ -8,6 +8,7 @@ import type { LawItems } from "./change-words";
 import type { LawRowView } from "./screen-data";
 import { compareNotices } from "./notice-view";
 import type { NoticeView } from "./notice-view";
+import type { BillView } from "./bill-view";
 
 /**
  * 시행 상태. partial = 법 전체는 시행 중인데 일부 조항 시행일이 아직 오지 않음(2026-12-03, "시행 중 · 일부 조항 시행 예정").
@@ -44,6 +45,8 @@ export type LawGroup = {
   history: { detectedAt: string; role: string; text: string }[]; // 묶음 전체 개정 이력, 최신 순
   /** 묶음 안 법령에 걸린 입법예고·행정예고(notice-screen.ts, 2026-12-04). 진행 중(마감 가까운 순) → 공고일 최신 순 */
   notices: NoticeView[];
+  /** 묶음의 법률에 걸린 국회 법률안(bill-screen.ts, 2026-12-04 30단계). 정렬은 화면(bill-view.ts splitBills) */
+  bills: BillView[];
 };
 
 const SOON_DAYS = 30;
@@ -94,7 +97,7 @@ function roleOf(row: LawRowView): string {
   return "법률";
 }
 
-export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView[] = []): LawGroup[] {
+export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView[] = [], bills: BillView[] = []): LawGroup[] {
   const groups = new Map<string, LawRowView[]>();
   for (const r of rows) {
     const base = r.watch.kind === "law" ? r.watch.name.replace(/ 시행(령|규칙)$/, "") : r.watch.name;
@@ -153,6 +156,7 @@ export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView
       members,
       history,
       notices: notices.filter((n) => list.some((r) => r.watch.name === n.lawName)).sort((a, b) => compareNotices(a, b, today)),
+      bills: bills.filter((b) => list.some((r) => r.watch.name === b.lawName)),
     };
   });
 }

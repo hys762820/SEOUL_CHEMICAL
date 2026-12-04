@@ -3,6 +3,7 @@ import { Panel } from "@/app/(app)/page-frame";
 import { groupLaws, hasUpcoming } from "../_lib/law-groups";
 import type { LawRowView } from "../_lib/screen-data";
 import type { NoticeView } from "../_lib/notice-view";
+import type { BillView } from "../_lib/bill-view";
 import type { AntidumpingView } from "../_lib/antidumping-screen";
 import type { LawItems } from "../_lib/change-words";
 import { AD_GROUP_NAME } from "../_lib/antidumping-view";
@@ -32,11 +33,13 @@ export function LawsTab({
   items,
   notices = [],
   antidumping = null,
+  bills = [],
 }: {
   rows: LawRowView[];
   notices?: NoticeView[]; // 입법예고·행정예고(notice-screen.ts loadNotices, 2026-12-04). 묶음마다 붙인다
   /** 덤핑방지관세 묶음(2026-12-04, 28단계). 표가 없으면 null → 묶음 없음. related = law-items.ts 의 묶음 관련 품목 */
   antidumping?: { view: AntidumpingView; related: LawItems | null } | null;
+  bills?: BillView[]; // 국회 법률안(bill-screen.ts loadBills, 2026-12-04 30단계). 법률 묶음마다 붙인다
   lastCheckedAt: string | null; // 법령 확인 실행이 끝난 시각
   headerCheckedAt: string | null; // 화면 제목 줄의 마지막 확인 시각
   today: string;
@@ -46,7 +49,7 @@ export function LawsTab({
   // 품목 거르기(?item=19,4, 2026-12-03): 고른 품목이 관련 품목에 들어 있는 묶음만("모든 품목" 묶음은 늘 보인다). 곧 시행 거르기와 같이 쓴다
   const byItem = (g: LawGroup) =>
     view.itemList.length === 0 || Boolean(g.related?.all) || Boolean(g.related?.items.some((i) => view.itemList.includes(i.no)));
-  const groups = groupLaws(rows, today, notices).filter(byItem);
+  const groups = groupLaws(rows, today, notices, bills).filter(byItem);
   const soonCount = groups.filter(hasUpcoming).length;
   // 덤핑방지관세 묶음: 다른 묶음과 가나다순으로 섞는다. 품목 거르기는 걸린 품목으로, "곧 시행·시행 예정"에는 넣지 않는다(시행일 개념이 아님)
   const adShown =

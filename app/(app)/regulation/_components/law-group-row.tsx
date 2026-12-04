@@ -17,6 +17,7 @@ import { AppliesBadge } from "./applies-badge";
 import { InfoTip } from "./info-tip";
 import { DateCell, ItemCell, ItemLead, Meta, SourceLink } from "./list-parts";
 import { NoticeList, NoticeOpenLine } from "./notice-parts";
+import { BillList, BillPendingLine } from "./bill-parts";
 import { LIST_CELL, LIST_ROW, LIST_ROW_PLAIN } from "./view";
 import { dotDate, dotDates } from "./view";
 import type { ViewState } from "./view";
@@ -80,6 +81,8 @@ export function LawGroupRow({ g, tagView, today }: { g: LawGroup; odd?: boolean;
         <div className={`${LIST_CELL} flex flex-col items-start gap-1.5 md:items-end`}>
           {/* 진행 중인 입법·행정예고가 있으면 날짜 칸 위에 한 줄(2026-12-04, notice-parts.tsx) */}
           <NoticeOpenLine notices={g.notices} today={today} />
+          {/* 국회 계류 중인 법률안(2026-12-04, 30단계) */}
+          <BillPendingLine bills={g.bills} />
           <DateCell
             main={`시행 ${dotDate(g.shownEffective)}`}
             badge={<StatusBadge s={g.status} />}
@@ -152,6 +155,8 @@ export function LawGroupRow({ g, tagView, today }: { g: LawGroup; odd?: boolean;
           </ul>
           {/* 입법예고·행정예고(2026-12-04): 예고명 원문 ↗ · 예고 기간 · 소관부처·담당 부서 · 상태, 예고 내용은 [자세히 보기] */}
           <NoticeList notices={g.notices} today={today} />
+          {/* 국회 법률안(2026-12-04, 30단계): 법률이 있는 묶음만(고시 묶음은 국회 의안이 아님) */}
+          {g.members.some((m) => m.role === "법률") && <BillList bills={g.bills} />}
           <div>
             <p className="font-bold text-brand-navy">2026년 개정 이력</p>
             {g.history.length === 0 ? (

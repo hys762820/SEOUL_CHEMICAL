@@ -13,13 +13,15 @@ function fullDate(day: string): string {
 const linkCls = "text-brand-sky hover:underline";
 
 /** auAccessedOn: 호주 자료를 마지막으로 받은 날(서울 날짜, 호주 CC BY 표기용). 없으면 오늘 */
-export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
+export function SiteSources({ auAccessedOn, billCheckedOn = null }: { auAccessedOn: string; billCheckedOn?: string | null }) {
   return (
     <SourceToggle>
       <div>
         <p className="font-semibold text-brand-navy">국내</p>
         <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
         <p>입법예고·행정예고: 법제처 국민참여입법센터</p>
+        {/* 열린국회정보 Open API 이용약관 제7조 출처표시 모양(2026-12-04, 30단계) */}
+        <p>국회 법률안: 출처 : 열린국회정보, 법률안 심사 및 처리(의안검색){billCheckedOn ? `, ${billCheckedOn}` : ""}</p>
       </div>
       <div className="space-y-1">
         <p className="font-semibold text-brand-navy">해외</p>

@@ -5,6 +5,7 @@ import { lawPageUrl } from "../_adapters/law-go-kr";
 import { SOURCE_INFO } from "../_lib/change-words";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { adLawKind } from "../_lib/antidumping-view";
+import { billPageUrl } from "../_adapters/assembly";
 import { APPLIES_ORDER } from "../_lib/alert";
 import type { LawItems } from "../_lib/change-words";
 import type { ChangesPage } from "../_lib/screen-data";
@@ -72,6 +73,10 @@ export function ChangesTab({
   const { total, page, pageCount } = noticeMode ? notices : data;
   // 줄 3번째 줄 끝 원문 링크(도착지 이름): 법령은 그 법령 원문(법률·시행령·시행규칙·고시), MSDS·위험물은 그 출처 화면. 세관장확인·화학물질 정보는 자세히 보기 링크만
   const sourceLinkFor = (c: (typeof rows)[number]): { label: string; url: string } | null => {
+    if (c.source === "law" && c.field === "국회 본회의 가결") {
+      // 국회 법률안(2026-12-04): 의안 상세(의안정보시스템)
+      return { label: "의안 원문", url: billPageUrl(c.key) };
+    }
     if (c.source === "law") {
       const name = c.nameKo ?? "";
       const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? adLawKind(name); // 덤핑방지관세 규칙·고시(28단계)

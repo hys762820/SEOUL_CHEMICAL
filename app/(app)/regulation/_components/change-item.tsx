@@ -119,6 +119,8 @@ export function ChangeItem({
   const [pending, startTransition] = useTransition();
 
   const isLaw = c.source === "law";
+  // 국회 법률안 본회의 가결 줄(2026-12-04, 30단계): 이름 = 법률, 날짜 칸 = 의결일, 바뀐 내용 = 의안명·제안자·결과(원문)
+  const isBill = isLaw && c.field === "국회 본회의 가결";
   const loaded = c.field.startsWith(HISTORY_PREFIX); // 불러온 개정 이력(화면에는 따로 표시하지 않음)
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
@@ -137,7 +139,9 @@ export function ChangeItem({
   const what = prettyDates(
     isLaw && c.changeType === "삭제"
       ? "부과 종료(현행 목록에서 빠짐)"
-      : isLaw
+      : isBill
+        ? "국회 본회의 가결"
+        : isLaw
         ? lawWhatText(c.afterValue, c.effectiveOn, today)
         : regulationWhatText(c.field, c.changeType),
   );
@@ -204,7 +208,9 @@ export function ChangeItem({
           <AppliesBadge applies={c.applies} />
         </div>
         <div className={LIST_CELL}>
-          {isLaw ? (
+          {isBill ? (
+            <DateCell main={`의결 ${dotDate(c.revisedOn)}`} sub="국회 본회의" />
+          ) : isLaw ? (
             <DateCell
               main={`시행 ${dotDate(c.effectiveOn)}`}
               badge={showStatus ? <StatusBadge s={lawSt} /> : null}

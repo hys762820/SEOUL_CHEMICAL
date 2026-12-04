@@ -39,6 +39,7 @@ import { ITEM_USES } from "./_lib/custom-items";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 import { loadNoticeCheck, loadNotices, loadNoticesPage } from "./_lib/notice-screen";
 import { adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
+import { loadBillCheckedOn, loadBills } from "./_lib/bill-screen";
 import { AD_GROUP_NAME } from "./_lib/antidumping-view";
 
 // 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
@@ -170,7 +171,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           lawLines={await loadOverseasLawLines(db)}
         />
       )}
-      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} notices={await loadNotices(db)} antidumping={antidumping ? { view: antidumping, related: lawItems.get(AD_GROUP_NAME) ?? null } : null} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
+      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} notices={await loadNotices(db)} bills={await loadBills(db)} antidumping={antidumping ? { view: antidumping, related: lawItems.get(AD_GROUP_NAME) ?? null } : null} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
       {view.tab === "overseas" && (
         <OverseasTab
           data={await loadOverseasPage(db, {
@@ -192,7 +193,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
       {/* 맨 아래 출처(모든 탭 같은 한 줄 + 참고용 안내 + 펼치면 국내·해외 출처·라이선스, site-sources.tsx) */}
-      <SiteSources auAccessedOn={overseasSummary.auAccessedOn ?? today} />
+      <SiteSources auAccessedOn={overseasSummary.auAccessedOn ?? today} billCheckedOn={await loadBillCheckedOn(db)} />
     </>
   );
 }
