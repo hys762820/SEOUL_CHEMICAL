@@ -94,6 +94,7 @@ export function Field({
   className = "",
   /** 안에 목록처럼 눌리는 것이 있으면 label 대신 div 를 쓴다. */
   group,
+  hl,
   children,
 }: {
   label: string;
@@ -101,11 +102,13 @@ export function Field({
   error?: string;
   className?: string;
   group?: boolean;
+  /** 이 칸이 견적서 미리보기의 어느 칸에 들어가는지(EstimateDocument 의 highlight 이름, 띄어 써서 여러 개) */
+  hl?: string;
   children: React.ReactNode;
 }) {
   const Wrapper = group ? "div" : "label";
   return (
-    <Wrapper className={`block min-w-0 ${required ? requiredInputs : ""} ${className}`}>
+    <Wrapper data-hl={hl} className={`block min-w-0 ${required ? requiredInputs : ""} ${className}`}>
       <span className={`mb-1 block text-[12.5px] ${required ? "font-extrabold text-[#0b6f9f]" : "font-semibold text-muted"}`}>
         {label}
         {required && (

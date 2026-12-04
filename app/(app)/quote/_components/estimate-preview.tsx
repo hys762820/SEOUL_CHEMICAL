@@ -16,12 +16,37 @@ const DOC_WIDTH = 780;
 /** 부가세 버튼에 쓰는 짧은 이름. 마우스를 올리면 긴 설명(VAT_LABEL)이 뜬다. */
 const VAT_SHORT: Record<VatMode, string> = { excluded: "별도 (10% 더함)", included: "단가에 포함", none: "표시 안 함" };
 
-export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; onVatMode: (mode: VatMode) => void }) {
+/**
+ * highlight: 접수 화면에서 지금 입력 중인 칸이 견적서의 어느 칸에 들어가는지(EstimateDocument 의 highlight 이름).
+ * 부가세 버튼에 마우스를 올리거나 누르면 공급가액·세액·합계 칸(money)이 칠해진다.
+ */
+export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: Estimate; onVatMode: (mode: VatMode) => void; highlight?: ReadonlySet<string> }) {
   const template = useTemplate();
   const { print, portal } = usePrintEstimate(estimate, template);
   const pdf = usePdfEstimate(estimate, template);
   const empty = estimate.lines.length === 0;
   const [large, setLarge] = useState(false);
+  /** 부가세 버튼에 손을 올렸거나 막 눌렀는지. 그동안 금액 칸을 칠한다. */
+  const [vatHover, setVatHover] = useState(false);
+  const [vatFlash, setVatFlash] = useState(0);
+  useEffect(() => {
+    if (!vatFlash) return;
+    const timer = setTimeout(() => setVatFlash(0), 1200);
+    return () => clearTimeout(timer);
+  }, [vatFlash]);
+  const marks = new Set(highlight);
+  if (vatHover || vatFlash) marks.add("money");
+  const markKey = [...marks].sort().join(" ");
+  // 칠한 칸이 미리보기 상자 밖에 있으면 상자 안에서 그 칸이 보이게 내린다(화면 전체는 움직이지 않는다).
+  useEffect(() => {
+    const box = frame.current;
+    const target = box?.querySelector<HTMLElement>(".hl-on");
+    if (!box || !target) return;
+    const area = box.getBoundingClientRect();
+    const spot = target.getBoundingClientRect();
+    if (spot.top >= area.top && spot.bottom <= area.bottom) return;
+    box.scrollTo({ top: box.scrollTop + spot.top - area.top - 40, behavior: "smooth" });
+  }, [markKey]);
 
   // 상자 너비에 맞춰 줄이고, 길면 상자 안에서 내려 본다(양옆에 빈 곳이 남지 않게).
   // 사이드바를 접어 상자가 넓어지면 견적서도 커진다.
@@ -56,7 +81,15 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
           <SaveMenu disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onExcel={() => void downloadEstimate(estimate, template)} onPrint={print} />
         </span>
         {/* 부가세는 세 가지 중 하나를 누른다. */}
-        <div role="radiogroup" aria-label="부가세" className="flex w-full items-center gap-2">
+        <div
+          role="radiogroup"
+          aria-label="부가세"
+          className="flex w-full items-center gap-2"
+          onMouseEnter={() => setVatHover(true)}
+          onMouseLeave={() => setVatHover(false)}
+          onFocus={() => setVatHover(true)}
+          onBlur={() => setVatHover(false)}
+        >
           <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">부가세</span>
           <span className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg bg-[#f1f3f7] p-1">
             {(Object.keys(VAT_SHORT) as VatMode[]).map((mode) => (
@@ -69,7 +102,10 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
                 className={`h-8 min-w-0 cursor-pointer truncate rounded-md px-1 text-[12.5px] font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
                   estimate.vatMode === mode ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"
                 }`}
-                onClick={() => onVatMode(mode)}
+                onClick={() => {
+                  onVatMode(mode);
+                  setVatFlash(Date.now());
+                }}
               >
                 {VAT_SHORT[mode]}
               </button>
@@ -89,7 +125,7 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
         >
           {/* 실제 크기로 그린 뒤 줄인다. */}
           <div ref={page} className="pointer-events-none origin-top-left p-4 select-none" style={{ width: DOC_WIDTH, transform: `scale(${scale})` }} aria-hidden>
-            <EstimateDocument estimate={estimate} template={template} />
+            <EstimateDocument estimate={estimate} template={template} highlight={marks} />
           </div>
           <span
             aria-hidden
