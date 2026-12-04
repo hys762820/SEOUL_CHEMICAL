@@ -2,15 +2,16 @@
 // 출처(NewsData, 정부 보도자료, 꺼 두지 않았다면 네이버·KOTRA)를 받아 news_articles 표에 저장하고, 결과를 collection_runs 표에 출처마다 한 줄씩 남긴다.
 //   - 오래된 기사를 먼저 지운다: 네이버는 저장 후 21일(네이버 약관: 서버 보관 최대 21일), 해외·KOTRA는 90일(무료 용량 지키기).
 //   - API 키가 없어 샘플(가짜 기사)로 동작하는 출처는 저장하지 않는다. 가짜 기사가 DB에 섞이지 않게 하기 위해서다.
-//   - 해외(NewsData) 기사는 저장한 뒤 아직 번역이 없는 제목을 Claude API 로 한국어로 바꿔 저장한다.
-//     번역이 실패해도 기사 저장은 그대로 두고, 다음 실행 때 다시 번역한다.
+//   - 저장한 뒤 Claude API 가 기사 제목마다 "업무 관련 여부"를 판단하고, 영어·중국어 제목은 같은 요청에서 한국어로 옮긴다 (AI 판단).
+//     NewsData·정부 보도자료·finlight 기사만 넣는다. 판단·번역이 실패해도 기사 저장은 그대로 두고, 다음 실행 때 다시 한다.
+//   - 모든 출처를 받은 뒤 Claude API 가 최근 14일 기사 가운데 같은 사건을 다룬 기사를 찾아 적는다 (기록 이름 "news-ai").
 //   - 한 출처가 실패해도 나머지 출처는 계속 진행하고, 실패도 기록한다.
 //   - 세 출처는 동시에 받는다. 한 출처가 4분 안에 끝나지 않으면 "시간 초과"로 기록하고 기다리지 않는다.
 //     (Vercel 은 5분이 지나면 실행을 끊으므로, 끊기기 전에 기록을 남기기 위해서다)
 //   - 시작할 때 collection_runs 에 "news-start" 한 줄을 남긴다. "지금 수집" 버튼은 이 기록을 보고
 //     수집이 돌고 있는 동안(그리고 10분 안에) 다시 수집하지 않는다.
 //   - "지금 수집" 버튼은 해외(NewsData)를 최근 6시간 안에 받았으면 건너뛴다(하루 무료 200회 아끼기). 아침 예약 실행은 언제나 다 받는다.
-// 네이버 기사는 번역·요약 등 AI 처리를 절대 하지 않는다. (번역은 source = 'newsdata' 기사만 읽어 온다)
+// 네이버 기사는 번역·요약·판단 등 AI 처리를 절대 하지 않는다. (AI 는 newsdata·gov·finlight 기사만 읽어 온다. store.ts AI_SOURCES)
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
@@ -21,19 +22,25 @@ import { getKotraNewsAdapter } from "../_adapters/kotra";
 import { getKotraMarketAdapter } from "../_adapters/kotra-market";
 import { getNaverNewsAdapter } from "../_adapters/naver-news";
 import { getNewsDataAdapter } from "../_adapters/newsdata";
-import { getTitleTranslator } from "../_adapters/translator";
+import { getArticleAi, type JudgeInput } from "../_adapters/article-ai";
 import { fetchChineseNews, fetchDomestic, fetchDomesticFromFinlight, fetchDomesticFromNewsData, fetchForeignGovPress, fetchGovPress, FINLIGHT_LOOKBACK_HOURS, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
-import { KOTRA_ENABLED, NAVER_ENABLED } from "./keywords";
+import { KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, productKoName, ZH_TOPIC } from "./keywords";
+import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, loadRules } from "./settings-store";
 import {
   deleteOldNaverArticles,
-  listUntranslatedOverseas,
+  listStoryGroup,
+  listUnjudged,
   NAVER_RETENTION_DAYS,
   OTHER_RETENTION_DAYS,
   deleteOldArticles,
   latestPublishedAt,
   saveArticles,
-  saveTranslations,
+  saveJudgments,
+  saveSameStory,
+  type AiSource,
+  type StoryGroup,
+  type UnjudgedRow,
 } from "./store";
 
 /** 출처 하나의 수집 결과 */
@@ -44,7 +51,10 @@ export type SourceRunResult = {
   saved: number; // 새로 저장한 기사 수 (이미 있던 주소는 빠짐)
   deleted?: number; // 오래되어 지운 기사 수 (네이버 21일, 해외·KOTRA 90일)
   translated?: number; // 번역 제목을 채운 기사 수 (해외만)
-  translateError?: string; // 번역 실패 내용 (기사 저장 성공 여부와 따로 본다)
+  judged?: number; // AI 가 업무 관련 여부를 판단한 기사 수
+  irrelevant?: number; // 그중 "관련 적음"으로 본 기사 수
+  aiUsd?: number; // AI 비용 (달러)
+  translateError?: string; // AI 판단·번역 실패 내용 (기사 저장 성공 여부와 따로 본다)
   error?: string;
   skipped?: boolean; // 최근에 이미 받아서 이번에는 건너뜀 (해외 NewsData, "지금 수집" 버튼만)
 };
@@ -78,8 +88,8 @@ type Step = {
   before?: () => Promise<number>;
   /** 지운 기사를 기록에 적을 때 쓰는 말. 예: "21일 지난 네이버 기사" */
   deletedLabel?: string;
-  /** 저장 뒤에 할 일. 해외 기사 제목 번역. 번역한 건수를 돌려준다. */
-  after?: () => Promise<number>;
+  /** 저장 뒤에 할 일. AI 판단(업무 관련 여부, 영어·중국어 제목 번역) */
+  after?: () => Promise<AiJudgeResult>;
 };
 
 function message(e: unknown): string {
@@ -122,7 +132,7 @@ async function runStep(step: Step, fetchedAt: string, ctx: { timedOut: boolean }
 
   if (step.mode === "real" && step.after) {
     try {
-      result.translated = await step.after();
+      Object.assign(result, await step.after());
     } catch (e) {
       result.translateError = message(e);
     }
@@ -132,8 +142,7 @@ async function runStep(step: Step, fetchedAt: string, ctx: { timedOut: boolean }
     step.mode === "sample" ? "API 키 없음: 샘플 구현이라 저장하지 않음" : `가져온 ${result.fetched}건, 새로 저장 ${result.saved}건`,
   ];
   if (result.deleted !== undefined) notes.push(`${step.deletedLabel ?? "오래된 기사"} ${result.deleted}건 삭제`);
-  if (result.translated !== undefined) notes.push(`제목 번역 ${result.translated}건`);
-  if (result.translateError) notes.push(`번역 실패: ${result.translateError}`);
+  notes.push(...aiNotes(result));
 
   // 이미 "시간 초과"로 기록했으면 두 번 적지 않는다.
   if (ctx.timedOut) return result;
@@ -169,20 +178,132 @@ async function runStepWithDeadline(step: Step, fetchedAt: string): Promise<Sourc
   }
 }
 
+/** AI 판단 한 번의 결과 */
+type AiJudgeResult = { translated: number; judged: number; irrelevant: number; aiUsd: number };
+
+/** 1달러를 원으로 (기록에 "약 몇 원"으로 적을 때만 쓰는 대략값) */
+const KRW_PER_USD = 1450;
+
+/** 기록에 남길 AI 판단 문구. "번역 실패:" 는 수집 상태 표시(screen-data.ts)가 찾는 말이라 바꾸지 않는다 */
+function aiNotes(r: SourceRunResult): string[] {
+  const notes: string[] = [];
+  if (r.translated) notes.push(`제목 번역 ${r.translated}건`);
+  if (r.judged) notes.push(`AI 판단 ${r.judged}건(관련 적음 ${r.irrelevant ?? 0}건)`);
+  if (r.aiUsd) notes.push(`AI 비용 약 ${Math.round(r.aiUsd * KRW_PER_USD)}원`);
+  if (r.translateError) notes.push(`번역 실패: ${r.translateError}`);
+  return notes;
+}
+
+/** AI 에게 알려 줄 "어느 칸의 기사인지" */
+export function aiKind(source: AiSource, r: Pick<UnjudgedRow, "section" | "category" | "topic">): string {
+  if (source === "gov") return r.section === "해외" ? "해외 정부 발표" : "국내 정부 보도자료";
+  if (source === "finlight") return `국내 경제 뉴스 · ${r.category || "분류 없음"}`;
+  if (r.section === "국내" || r.topic === KO_TOPIC) return `국내 뉴스 · ${r.category || "분류 없음"}`;
+  if (r.topic === ZH_TOPIC) return `중국 원문 뉴스 · ${productKoName(r.category) || "품목 없음"}`;
+  if (r.topic) return `해외 무역 이슈 · ${r.topic}`;
+  return `해외 품목 뉴스 · ${productKoName(r.category) || "품목 없음"}`;
+}
+
 /**
- * 번역 제목이 없는 해외 기사 제목을 한국어로 바꿔 저장한다. 번역한 건수를 돌려준다.
- * ANTHROPIC_API_KEY 가 없으면(샘플) 아무것도 하지 않는다.
+ * 아직 AI 판단이 없는 기사를 판단해 저장한다 (영어·중국어 제목은 같은 요청에서 번역도 한다).
+ * ANTHROPIC_API_KEY 가 없으면(샘플) 아무것도 하지 않는다. 네이버·KOTRA 기사는 넣지 않는다.
  */
-async function translateOverseasTitles(source: "newsdata" | "gov" = "newsdata"): Promise<number> {
-  const translator = getTitleTranslator();
-  if (translator.mode === "sample") return 0;
+async function judgeArticles(source: AiSource, rules: NewsRules): Promise<AiJudgeResult> {
+  const empty = { translated: 0, judged: 0, irrelevant: 0, aiUsd: 0 };
+  const ai = getArticleAi();
+  if (ai.mode === "sample") return empty;
 
-  const rows = await listUntranslatedOverseas(80, source);
-  if (rows.length === 0) return 0;
+  const { rows, idsByLink } = await listUnjudged(source, 80);
+  if (rows.length === 0) return empty;
 
-  const translations = await translator.translate(rows.map((r) => r.title));
-  const done = rows.flatMap((r, i) => (translations[i] ? [{ id: r.id, titleKo: translations[i] }] : []));
-  return saveTranslations(done);
+  const inputs: JudgeInput[] = rows.map((r) => ({
+    title: r.title,
+    kind: aiKind(source, r),
+    // 해외 칸의 영어·중국어 제목 가운데 아직 번역이 없는 것만 번역한다 (국내 기사는 한국어)
+    translate: (source === "newsdata" || source === "gov") && r.section === "해외" && r.topic !== KO_TOPIC && !r.translated_title,
+  }));
+  const { results, usd } = await ai.judge(inputs, rules.activeProducts.map((p) => p.ko));
+  const done = rows.flatMap((r, i) => {
+    const j = results[i];
+    return j ? [{ ids: idsByLink.get(r.link) ?? [r.id], relevant: j.relevant, reason: j.reason, titleKo: j.titleKo }] : [];
+  });
+  await saveJudgments(done);
+  return {
+    translated: done.filter((d) => d.titleKo).length,
+    judged: done.length,
+    irrelevant: done.filter((d) => !d.relevant).length,
+    aiUsd: usd,
+  };
+}
+
+/** 같은 기사 찾기 기록 이름 */
+export const AI_SOURCE = "news-ai";
+
+/**
+ * 최근 14일 기사 가운데 같은 사건을 다룬 기사를 AI 로 찾아 적는다 (해외·중국·국내 칸을 따로 본다).
+ * 찾기를 마치지 않은 기사(ai_dup_checked = false)만 "새 기사"로 넣고, 이미 마친 대표 기사들과 비교한다.
+ * 결과를 collection_runs 에 "news-ai" 로 남긴다. 예외를 밖으로 던지지 않는다.
+ */
+async function findSameStories(): Promise<SourceRunResult> {
+  const ai = getArticleAi();
+  const result: SourceRunResult = { source: AI_SOURCE, mode: ai.mode, fetched: 0, saved: 0 };
+  if (ai.mode === "sample") return result;
+  const startedAt = new Date();
+  let usd = 0;
+  let found = 0;
+  const errors: string[] = [];
+
+  for (const group of ["해외", "중국", "국내"] as StoryGroup[]) {
+    try {
+      const rows = await listStoryGroup(group, ZH_TOPIC);
+      // 같은 주소가 두 줄(분류가 둘)이면 하나만 본다
+      const byLink = new Map<string, (typeof rows)[number]>();
+      for (const r of rows) if (!byLink.has(r.link)) byLink.set(r.link, r);
+      const unique = [...byLink.values()];
+      const fresh = unique.filter((r) => !r.ai_dup_checked).slice(0, 120);
+      if (fresh.length === 0) continue;
+      // 비교 대상: 찾기를 마친 기사 가운데 대표(다른 기사와 같다고 표시되지 않은 것), 최근 것 250개까지
+      const known = unique.filter((r) => r.ai_dup_checked && !r.ai_same_as).slice(-250);
+      const label = (r: (typeof rows)[number]) => (r.translated_title ? `${r.translated_title} (${r.title})` : r.title);
+      const res = await ai.findSameStory(
+        fresh.map((r) => ({ id: r.id, title: label(r) })),
+        known.map((r) => ({ id: r.id, title: label(r) })),
+      );
+      usd += res.usd;
+      const linkOf = new Map(unique.map((r) => [r.id, r.link]));
+      const same = res.pairs.flatMap((p) => {
+        const sameAsLink = linkOf.get(p.sameAs);
+        return sameAsLink ? [{ id: p.id, sameAsLink }] : [];
+      });
+      // 같은 주소의 다른 줄도 함께 표시한다
+      const checkedIds = rows.filter((r) => fresh.some((f) => f.link === r.link)).map((r) => r.id);
+      const sameAll = same.flatMap((s) => {
+        const link = linkOf.get(s.id);
+        return rows.filter((r) => r.link === link).map((r) => ({ id: r.id, sameAsLink: s.sameAsLink }));
+      });
+      await saveSameStory(checkedIds, sameAll);
+      found += same.length;
+      result.fetched += fresh.length;
+    } catch (e) {
+      errors.push(`${group}: ${message(e)}`);
+    }
+  }
+
+  result.saved = found;
+  result.aiUsd = usd;
+  if (errors.length) result.translateError = joinErrors(errors);
+  if (result.fetched === 0 && !result.translateError) return result; // 새로 볼 기사가 없으면 기록하지 않는다
+  const notes = [`새 기사 ${result.fetched}건 확인, 같은 기사 ${found}건 찾음`];
+  if (usd) notes.push(`AI 비용 약 ${Math.round(usd * KRW_PER_USD)}원`);
+  await recordCollectionRun({
+    source: AI_SOURCE,
+    startedAt,
+    success: errors.length === 0,
+    error: errors.length ? joinErrors(errors) : undefined,
+    itemCount: found,
+    note: notes.join(", "),
+  });
+  return result;
 }
 
 /** 수집 시작 기록의 source 이름. "지금 수집" 버튼이 이 기록으로 수집 중인지 안다. */
@@ -252,7 +373,7 @@ export async function runNewsCollection(
         const products = stopped ? [] : await fetchOverseas(newsdata, warn, rules);
         return [...trade, ...domestic, ...chinese, ...products];
       },
-      after: () => translateOverseasTitles("newsdata"),
+      after: () => judgeArticles("newsdata", rules),
       before: () => deleteOldArticles("newsdata"),
       deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 해외 기사`,
     },
@@ -269,7 +390,7 @@ export async function runNewsCollection(
       source: "news-gov",
       mode: gov.mode,
       fetch: async (warn) => [...(await fetchGovPress(gov, warn, rules)), ...(await fetchForeignGovPress(foreignGov, warn, rules))],
-      after: () => translateOverseasTitles("gov"),
+      after: () => judgeArticles("gov", rules),
       before: () => deleteOldArticles("gov"),
       deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 정부 보도자료`,
     },
@@ -285,6 +406,7 @@ export async function runNewsCollection(
         const { issues, products } = await fetchDomesticFromFinlight(finlight, warn, rules, since);
         return [...issues, ...products].flatMap((g) => g.articles);
       },
+      after: () => judgeArticles("finlight", rules),
       before: () => deleteOldArticles("finlight"),
       deletedLabel: `${OTHER_RETENTION_DAYS}일 지난 finlight 기사`,
     },
@@ -304,14 +426,14 @@ export async function runNewsCollection(
   const skipOverseas = options.skipRecentOverseas && newsdata.mode === "real" && (await overseasCollectedRecently());
   const run = skipOverseas ? enabled.filter((s) => s.source !== "news-newsdata") : enabled;
   const results = await Promise.all(run.map((step) => runStepWithDeadline(step, fetchedAt)));
-  if (!skipOverseas) return results;
+  if (!skipOverseas) return [...results, await findSameStories()];
   // NewsData 를 건너뛰어도 밀린 해외 기사 제목 번역은 한다 (번역은 NewsData 사용량을 쓰지 않는다.
   // 예: Claude 충전 금액이 떨어졌다가 충전한 뒤 "지금 수집"을 누르면 바로 번역되게)
   const skipped: SourceRunResult = { source: "news-newsdata", mode: newsdata.mode, fetched: 0, saved: 0, skipped: true };
   try {
-    skipped.translated = await translateOverseasTitles("newsdata");
+    Object.assign(skipped, await judgeArticles("newsdata", rules));
   } catch (e) {
     skipped.translateError = message(e);
   }
-  return [...results, skipped];
+  return [...results, skipped, await findSameStories()];
 }

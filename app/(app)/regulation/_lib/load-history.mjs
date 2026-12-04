@@ -9,6 +9,8 @@
 //   --add-customs    그 결과를 source='customs', field='[과거 이력] <매일 비교 칸 이름>' 으로 넣는다(같은 줄은 넣지 않음).
 //   --remove-customs source='customs' 이고 field 가 '[과거 이력] ' 로 시작하는 줄만 지운다.
 //   --since=YYYY-MM-DD  공포(발령)일이 이 날 이후인 판만(기본 2025-01-01). --list-*, --add-* 에 쓴다.
+//   --law=이름,이름   --list-law·--add-law 를 감시 목록 중 그 이름(정식 이름, 쉼표로 여럿)만으로(2026-12-04, 감시 고시 3개를 더할 때).
+//                    --list-law 는 법령마다 "넣을 줄"(이미 있는 같은 줄 뺀 수)과 넣을 줄 전부도 보여 준다(DB 읽기만).
 //   --migrate-law-past-field, --backfill-past-dates  (한 번짜리 정리, 2026-12-01 실행함) 예전 줄의 field·개정일·시행일 고치기.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다. 알림 메일은 보내지 않고 지금 기준표(regulation_law_versions 등)는 건드리지 않는다.
 //
@@ -43,6 +45,10 @@ if (sinceArg !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(sinceArg)) {
 }
 /** 공포(발령)일이 이 날 이후인 판만 */
 const since = sinceArg ?? "2025-01-01";
+const lawNames = (argv.find((a) => a.startsWith("--law="))?.slice("--law=".length) ?? "")
+  .split(",")
+  .map((x) => x.trim())
+  .filter(Boolean);
 
 const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
 const db = createSupabaseAdminClient();
@@ -296,9 +302,18 @@ if (listLaw || addLaw) {
     process.exit(1);
   }
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const { LAW_WATCH } = await import("./law-watch.ts");
+  const unknown = lawNames.filter((n) => !LAW_WATCH.some((w) => w.name === n));
+  if (unknown.length) {
+    console.error(`감시 목록에 없는 이름: ${unknown.join(", ")}`);
+    process.exit(2);
+  }
+  const watch = lawNames.length ? LAW_WATCH.filter((w) => lawNames.includes(w.name)) : LAW_WATCH;
+  if (lawNames.length) console.log(`대상: ${watch.map((w) => w.name).join(", ")} (--law)`);
   const { perWatch, failures } = await buildPastHistory(adapter, {
     from: since,
     to: today,
+    watch,
     onProgress: (t) => process.stderr.write(`\r${t}`.padEnd(60)),
   });
   process.stderr.write("\r" + " ".repeat(60) + "\r");
@@ -330,7 +345,6 @@ if (listLaw || addLaw) {
   console.log("\n최근 5건:");
   for (const r of rows.slice(0, 5)) console.log(`  ${r.detected_at.slice(0, 10)} | ${r.name_ko} | ${r.before_value} → ${r.after_value} | 해당: ${r.applies}`);
 
-  if (listLaw) process.exit(failures.length ? 1 : 0);
   if (all.length > PAST_LIMIT) {
     console.log(`\n전체 ${all.length}건이 ${PAST_LIMIT}건을 넘어서 넣지 않았습니다. 기간을 정해 주세요.`);
     process.exit(1);
@@ -351,6 +365,17 @@ if (listLaw || addLaw) {
   const seen = new Set((had ?? []).map((r) => `${r.key}|${versionPart(r.after_value)}`));
   const toInsert = rows.filter((r) => !seen.has(`${r.key}|${versionPart(r.after_value)}`));
   console.log(`\n== 넣을 줄 ${toInsert.length}개 (이미 있는 같은 줄 ${rows.length - toInsert.length}개는 뺌, field = '${PAST_FIELD}')`);
+  if (listLaw) {
+    // 읽기만: 법령마다 넣을 줄 수와 넣을 줄 전부(오래된 순)
+    const per = new Map();
+    for (const r of toInsert) per.set(r.name_ko, [...(per.get(r.name_ko) ?? []), r]);
+    for (const [name, list] of per) {
+      console.log(`  [${name}] ${list.length}줄`);
+      for (const r of [...list].reverse()) console.log(`    ${r.detected_at.slice(0, 10)} | ${r.before_value} → ${r.after_value}`);
+    }
+    console.log("--list-law 라 DB 에 쓰지 않았습니다.");
+    process.exit(failures.length ? 1 : 0);
+  }
   for (const r of toInsert.slice(0, 5)) {
     console.log(`  ${r.detected_at} | ${r.name_ko} | key ${r.key} | ${r.before_value} → ${r.after_value} | 해당: ${r.applies}`);
   }

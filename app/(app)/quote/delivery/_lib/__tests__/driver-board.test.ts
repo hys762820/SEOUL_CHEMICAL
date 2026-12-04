@@ -18,6 +18,8 @@ const stop = (seq: number, apt: string, driveMin: number): LinkStop => ({
   method: "",
   window: null,
   tel: null,
+  mobile: null,
+  contact: null,
   driveMin,
   driveKm: null,
   driveSrc: "",

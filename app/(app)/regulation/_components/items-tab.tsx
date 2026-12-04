@@ -12,6 +12,7 @@ import { ItemSelect } from "./item-select";
 import { ItemsGrid } from "./items-grid";
 import { AlertSwitch, ItemSettingsPanel } from "./item-settings-panel";
 import { RemoveItemButton } from "./remove-item-button";
+import { OverseasNameLine } from "./overseas-name-line";
 import { prettyDates, seoulDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
 
@@ -44,11 +45,13 @@ export function ItemsTab({
   view,
   uses,
   recentCounts,
+  lawCounts,
 }: {
   details: ItemDetail[];
   view: ViewState;
   uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
   recentCounts: Map<number, number>; // 품목별 최근 7일 변경 내역 줄 수(요약 카드와 같은 기준)
+  lawCounts: Map<number, number>; // 품목별 관련 법령 묶음 수(관련 법령 탭을 그 품목으로 걸렀을 때와 같음, law-items.ts lawGroupCountForItem)
 }) {
   const selected = details.find((d) => d.item.no === view.item) ?? details[0] ?? null;
   const toggle = (grid: boolean, label: string) => {
@@ -161,7 +164,9 @@ export function ItemsTab({
           </nav>
           </div>
           {/* 오른쪽 상세 */}
-          {selected && <ItemDetailView d={selected} view={view} recent={recentCounts.get(selected.item.no) ?? 0} />}
+          {selected && (
+            <ItemDetailView d={selected} view={view} recent={recentCounts.get(selected.item.no) ?? 0} laws={lawCounts.get(selected.item.no) ?? 0} />
+          )}
         </div>
       )}
     </Panel>
@@ -185,7 +190,7 @@ function Box({ title, children, right }: { title: string; children: React.ReactN
   );
 }
 
-function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; recent: number }) {
+function ItemDetailView({ d, view, recent, laws }: { d: ItemDetail; view: ViewState; recent: number; laws: number }) {
   const { item } = d;
   const codes = d.slots.filter((s) => s.enabled).map((s) => s.code);
   const hazmat = hazmatClass(d);
@@ -226,6 +231,25 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
             {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
             {item.custom && item.note && <span className="text-[13px] text-ink">메모: {item.note}</span>}
           </div>
+          {/* 추가 품목의 해외 검색 이름(2026-12-04). 근거 글자(항목 번호)는 넘기지 않는다 */}
+          {item.custom && item.overseasNames && (
+            <div className="mt-1">
+              <OverseasNameLine
+                d={{
+                  en: item.overseasNames.en,
+                  zh: item.overseasNames.zh,
+                  ja: item.overseasNames.ja,
+                  vi: item.overseasNames.vi,
+                  de: item.overseasNames.de,
+                  sv: item.overseasNames.sv,
+                  enAlt: item.overseasNames.enAlt,
+                  viAlt: item.overseasNames.viAlt,
+                  status: item.overseasNames.status,
+                  checkedAt: item.overseasNames.checkedAt,
+                }}
+              />
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-start gap-2">
           <Link
@@ -252,6 +276,20 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
         <Info label="용도">{item.use}</Info>
         <Info label="마지막 확인">{d.lastSeenAt ? seoulDateTime(d.lastSeenAt) : "아직 확인 전"}</Info>
       </dl>
+
+      {/* 관련 법령 한 줄(2026-12-04): 관련 법령 탭을 이 품목으로 거른 화면(같은 창). N = 그 화면의 묶음 수. 0개면 옅은 글씨 */}
+      <p className="text-[13.5px]">
+        {laws > 0 ? (
+          <Link
+            href={viewHref(view, { tab: "laws", itemList: [item.no], item: item.no })}
+            className="font-semibold text-brand-sky underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+          >
+            관련 법령 {laws}개 보기 ↗
+          </Link>
+        ) : (
+          <span className="text-muted">관련 법령 없음</span>
+        )}
+      </p>
 
       {/* 숫자 타일 4칸: 세관장확인 수입 시 필수 요건 / 용도별 요건 / 위험물 / 최근 7일. 넓은 화면 한 줄, 중간 2×2, 휴대폰 세로로 */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">

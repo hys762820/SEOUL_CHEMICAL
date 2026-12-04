@@ -1,6 +1,6 @@
 "use client";
 
-// 해외 규제 탭 관련 품목 칸의 (i)(중국 2곳 본문 검색, 20-2단계). 마우스를 올리거나 누르면(키보드 Enter·Space 포함) 상자, Esc·바깥 누르면 닫힘.
+// 해외 규제 탭 관련 품목 칸의 (i)(중국 2곳 본문 검색, 20-2단계. 베트남 제목 규제 단어, 2026-12-04: titleOnly, 앞뒤 문장 대신 제목). 마우스를 올리거나 누르면(키보드 Enter·Space 포함) 상자, Esc·바깥 누르면 닫힘.
 // - rule(규제 단어로만 걸림): 안내 문장 + 걸린 단어(한국어 뜻) + 앞뒤 문장
 // - name(본문에서 품목 이름을 찾음): "본문에서 찾음" + 이름 + 앞뒤 문장
 // 모양·동작은 "적용 여부" (i)(applies-info.tsx)와 같다.
@@ -10,7 +10,17 @@ import { popPosition, usePopSide } from "./pop-side";
 
 type Hit = { word: string; ko: string | null; snippet: string };
 
-export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit[] }) {
+export function BodyMatchInfo({
+  kind,
+  hits,
+  lang = "zh",
+  titleOnly = false,
+}: {
+  kind: "name" | "rule";
+  hits: Hit[];
+  lang?: string; // 앞뒤 문장(베트남은 제목) 언어
+  titleOnly?: boolean; // 제목만 보고 잡음(베트남)
+}) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -41,7 +51,7 @@ export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit
   return (
     <span
       ref={box}
-      className="relative inline-block align-middle"
+      className="relative inline-flex h-[1lh] items-center align-top"
       onMouseEnter={() => {
         pop.measure();
         setOpen(true);
@@ -61,9 +71,12 @@ export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit
           setOpen(next);
           setPinned(next);
         }}
-        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
-        i
+        <span aria-hidden className="flex flex-col items-center gap-px">
+          <span className="block h-[2px] w-[2px] rounded-full bg-current" />
+          <span className="block h-[5px] w-[2px] rounded-[1px] bg-current" />
+        </span>
       </button>
       {open && (
         <span
@@ -73,8 +86,8 @@ export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit
         >
           {kind === "rule" ? (
             <span className="block">
-              제목·본문에 우리 품목 이름은 없고 &apos;{first ? `${first.word}${first.ko ? `(${first.ko})` : ""}` : "규제 단어"}&apos; 같은 규제 단어가 있어
-              보여 줍니다. 관련 품목은 원문에서 확인해 주세요.
+              {titleOnly ? "제목에" : "제목·본문에"} 우리 품목 이름은 없고 &apos;{first ? `${first.word}${first.ko ? `(${first.ko})` : ""}` : "규제 단어"}&apos; 같은
+              규제 단어가 있어 보여 줍니다. 관련 품목은 원문에서 확인해 주세요.
             </span>
           ) : (
             <span className="block font-semibold text-brand-navy">본문에서 찾음</span>
@@ -86,7 +99,7 @@ export function BodyMatchInfo({ kind, hits }: { kind: "name" | "rule"; hits: Hit
                 {h.ko ? ` · ${h.ko}` : ""}
               </span>
               {h.snippet && (
-                <span lang="zh" className="block break-words">
+                <span lang={lang} className="block break-words">
                   {h.snippet}
                 </span>
               )}

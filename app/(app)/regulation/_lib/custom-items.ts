@@ -7,6 +7,9 @@
 // - 빼기(removeItem): 추가 품목만. is_active=false, 그 품목의 지금 기준 줄도 is_active=false(다른 품목이 쓰는 HS 코드 줄은 그대로),
 //   변경 내역은 지우지 않는다. 기록 "품목 빼기".
 // 적용 여부는 지금 규칙 그대로: 세관장확인 줄은 applicability.ts customsApplies, A·B·C는 항상.
+// - 해외 검색 이름(2026-12-04, 23단계): 미리보기에서 CAS 로 Wikidata 이름표를 찾아 언어별로 보여 주고(overseas-name-lookup.ts),
+//   저장 때 품목과 같이 저장한다. 찾기가 실패해도 저장은 막지 않는다(상태 "조회 실패" → 해외 매일 확인 때 다시 찾음).
+//   같은 CAS 로 되살리는 품목은 이름이 이미 있으면(찾음·항목 여러 개·못 찾음) 그대로 두고, 없으면 다시 찾는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements";
@@ -27,6 +30,9 @@ import type { ListItem } from "./item-list";
 import type { RegulationItem } from "./items";
 import { unwatchedLawNames } from "./law-items";
 import { buildCasLookup, factsFromChem } from "./regulation-check";
+import { getWikidataAdapter } from "../_adapters/wikidata";
+import { RETRY_STATUSES, lookupOverseasNames, type FoundOverseasNames } from "./overseas-name-lookup";
+import { namesToColumns } from "./custom-item-names";
 
 export const ITEM_USES: RegulationItem["use"][] = ["미확인", "공업", "식품", "의약", "사료"];
 
@@ -61,6 +67,11 @@ export type NewItemPreview = {
   candidates: { code: string; nameKo: string }[]; // 같은 6자리 안 다른 10자리(HS부호 파일 기준)
   chem: { A: string; B: string; C: string; failures: string[] };
   unwatchedLaws: string[];
+  /**
+   * 해외 검색 이름(외국어 품목 이름). null = 아직 찾지 않음(입력 오류로 멈춤).
+   * kept = 되살리는 품목이라 예전에 찾은 이름을 그대로 쓴다(다시 찾지 않음).
+   */
+  overseasNames: (FoundOverseasNames & { kept: boolean }) | null;
 };
 
 export type SaveNewItemResult =
@@ -131,8 +142,10 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
     candidates: [],
     chem: { A: "", B: "", C: "", failures: [] },
     unwatchedLaws: [],
+    overseasNames: null,
     _reqs: new Map(),
   };
+  let reviveNames: FoundOverseasNames | null = null; // 되살리는 품목의 예전 이름(다시 찾지 않을 때)
 
   // CAS 중복: 지금 품목 목록(켜진 것). 뺀 추가 품목과 같으면 되살린다.
   if (!casProblem(input.cas)) {
@@ -142,6 +155,10 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
     else {
       const removed = (await loadCustomItems(db, { includeInactive: true })).find((r) => !r.isActive && r.cas === input.cas);
       if (removed) out.revive = { itemNo: removed.itemNo, nameKo: removed.nameKo };
+      const old = removed?.overseasNames;
+      if (old && !RETRY_STATUSES.includes(old.status)) {
+        reviveNames = { ...old, checkedAt: old.checkedAt ?? "", error: "" };
+      }
     }
   }
   if (errors.length > 0) return out;
@@ -226,8 +243,19 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
   (out as { _chem?: typeof chem })._chem = chem;
 
   out.unwatchedLaws = unwatchedLawNames([...out._reqs.values()].flat().map((r) => r.lawName));
+
+  // 해외 검색 이름: 되살리는 품목은 예전 이름 그대로, 아니면 Wikidata 에서 찾기(검색 1번 + 이름표 1번). 실패해도 저장은 막지 않는다
+  out.overseasNames = reviveNames
+    ? { ...reviveNames, kept: true }
+    : { ...(await lookupOverseasNames(getWikidataAdapter(), input.cas, s?.engNames ?? [])), kept: false };
+
   out.canSave = errors.length === 0;
   return out;
+}
+
+/** 해외 검색 이름 칸이 아직 없을 때(표 파일 반영 전)의 오류: 이름 없이 다시 저장한다 */
+function isMissingColumn(error: { code?: string; message: string }): boolean {
+  return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist|Could not find the .* column/i.test(error.message);
 }
 
 /** 저장: 다시 확인하고 품목 + 지금 기준 + 기록. */
@@ -250,18 +278,20 @@ export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: s
     updated_at: now,
   };
 
+  // 해외 검색 이름 칸(되살리는 품목이 예전 이름을 그대로 쓰면 고치지 않는다). 칸이 아직 없으면(표 파일 반영 전) 이름 없이 저장
+  const names = p.overseasNames && !p.overseasNames.kept ? namesToColumns(p.overseasNames) : {};
+
   // 1) 품목 저장(같은 CAS의 뺀 품목이면 되살림, 번호 그대로)
   let itemNo: number;
   if (p.revive) {
-    const { error } = await db.from(CUSTOM_ITEMS_TABLE).update(row).eq("item_no", p.revive.itemNo).eq("is_active", false);
+    let { error } = await db.from(CUSTOM_ITEMS_TABLE).update({ ...row, ...names }).eq("item_no", p.revive.itemNo).eq("is_active", false);
+    if (error && isMissingColumn(error)) ({ error } = await db.from(CUSTOM_ITEMS_TABLE).update(row).eq("item_no", p.revive.itemNo).eq("is_active", false));
     if (error) return { ok: false, error: `품목 저장 실패: ${error.message}` };
     itemNo = p.revive.itemNo;
   } else {
-    const { data, error } = await db
-      .from(CUSTOM_ITEMS_TABLE)
-      .insert({ ...row, created_by: user })
-      .select("item_no")
-      .single();
+    const insert = (cols: Record<string, unknown>) => db.from(CUSTOM_ITEMS_TABLE).insert({ ...row, ...cols, created_by: user }).select("item_no").single();
+    let { data, error } = await insert(names);
+    if (error && isMissingColumn(error)) ({ data, error } = await insert({}));
     if (error || !data) return { ok: false, error: `품목 저장 실패: ${error?.message ?? "번호를 받지 못했습니다"}` };
     itemNo = Number(data.item_no);
   }

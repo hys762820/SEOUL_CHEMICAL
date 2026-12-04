@@ -17,6 +17,8 @@ export type TimeWindow = {
   from: number | null;
   /** 이 시각까지 도착해야 한다 (분). null 이면 제한 없음 */
   to: number | null;
+  /** 딱 그 시간 (from~to 가운데 시각, 앞뒤 여유 포함). 화면 표시만 다르다 */
+  exact?: boolean;
 };
 
 /** sheet: 엑셀 시간 칸, note: 엑셀 메모에서 읽음, manual: 담당자가 직접 */
@@ -156,4 +158,129 @@ export function setSavedWindow(saved: SavedWindows, s: Stop, w: TimeWindow | nul
     else delete next[k];
   }
   return next;
+}
+
+/**
+ * 직접 적은 시각 → 분. "9", "09", "930", "9:30", "14:00", "9시", "9시 30분" 모두 된다 (24시간제, 오전·오후 고르지 않음).
+ * 빈 칸은 null(정하지 않음), 알아볼 수 없으면 undefined.
+ */
+export function parseClock(raw: string): number | null | undefined {
+  const t = raw.replace(/\s+/g, "");
+  if (!t) return null;
+  const m = /^(\d{1,2})(?::|시)?(\d{2})?분?$/.exec(t);
+  if (!m) return undefined;
+  const h = Number(m[1]);
+  const mm = m[2] ? Number(m[2]) : 0;
+  if (h > 24 || mm > 59 || (h === 24 && mm > 0)) return undefined;
+  return h * 60 + mm;
+}
+
+export type Half = "am" | "pm";
+export const halfOf = (m: number): Half => (m >= 12 * 60 ? "pm" : "am");
+
+/** 12시간제 칸에 보일 글자: 14:30 → "2:30", 9:00 → "9:00" */
+export const clock12 = (m: number) => {
+  const h = Math.floor(m / 60) % 12 || 12;
+  return `${h}:${String(m % 60).padStart(2, "0")}`;
+};
+
+/** 버튼 글자: "오전 9시", "오후 2시 30분", "낮 12시" */
+export function koClock(m: number): string {
+  const h = Math.floor(m / 60);
+  const mm = m % 60;
+  const tail = mm ? ` ${mm}분` : "";
+  if (h === 12) return `낮 12시${tail}`;
+  return `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}시${tail}`;
+}
+
+/** "약속 오전 9시~12시", "오후 2시~4시", "오후 2시 이후", "오전 11시까지" (같은 오전·오후면 뒤는 생략) */
+export function koWindowLabel(w: TimeWindow | null | undefined): string {
+  if (isFree(w)) return "시간 무관";
+  const { from, to } = w!;
+  if (from == null) return `${koClock(to!)}까지`;
+  if (to == null) return `${koClock(from)} 이후`;
+  const sameHalf = halfOf(from) === halfOf(to) || Math.floor(to / 60) === 12;
+  const toText = sameHalf ? koClock(to).replace(/^(오전|오후|낮) /, "") : koClock(to);
+  return `${koClock(from)}~${toText}`;
+}
+
+/**
+ * 오전·오후 칸 옆에 적은 시각 → 분 (24시간). 1~12 를 적는다.
+ * 오전·오후를 적지 않으면 배송 시간대(6~20시)에 맞춰 1~5 는 오후, 6~11 은 오전, 12 는 낮 12시로 먼저 본다.
+ * after(부터 시각)를 주면, 그보다 이르게 읽힌 '까지'는 12시간 뒤로 본다 (부터 오후 2시, 까지 6 → 18:00).
+ * "오후 2시", "2시 반", "230", "14:00"(24시간제)도 된다. 빈 칸은 null, 알아볼 수 없으면 undefined.
+ */
+export function parseHalfClock(raw: string, after?: number | null): number | null | undefined {
+  let t = raw.replace(/\s+/g, "");
+  if (!t) return null;
+  let said: Half | null = null;
+  const pre = /^(오전|오후|am|pm|AM|PM)/.exec(t);
+  if (pre) {
+    said = /오후|pm/i.test(pre[1]) ? "pm" : "am";
+    t = t.slice(pre[1].length);
+  }
+  t = t.replace(/시반$/, "시30분").replace(/반$/, "30");
+  const base = parseClock(t);
+  if (base == null) return base;
+  const h = Math.floor(base / 60);
+  let m = base;
+  if (h >= 13 || h === 0) return said ? undefined : base;
+  if (h !== 12) {
+    const half: Half = said ?? (h <= 5 ? "pm" : "am");
+    if (half === "pm") m += 12 * 60;
+  }
+  if (!said && after != null && m < after && m + 12 * 60 <= 24 * 60) m += 12 * 60;
+  return m;
+}
+
+/**
+ * [직접 적기] 한 칸: "925~1130", "9:25-11:30", "2시~4시 반", "925"(부터만), "~11"(까지만).
+ * 각 시각은 parseHalfClock 규칙(1~5 오후, 6~11 오전). 빈 칸은 null, 알아볼 수 없으면 undefined.
+ */
+export function parseRangeText(raw: string): TimeWindow | null | undefined {
+  const t = raw.trim();
+  if (!t) return null;
+  const parts = t.split(/\s*[~\-–]\s*/);
+  if (parts.length > 2) return undefined;
+  const from = parseHalfClock(parts[0] ?? "");
+  if (from === undefined) return undefined;
+  if (parts.length === 1) return from == null ? null : { from, to: null };
+  const to = parseHalfClock(parts[1] ?? "", from);
+  if (to === undefined || (from == null && to == null)) return undefined;
+  if (from != null && to != null && to <= from) return undefined;
+  return { from, to };
+}
+
+/** "딱 그 시간": 앞뒤 여유(APPOINTMENT_SLACK)를 둔 창으로 저장한다. 13:00 → 12:30~13:30 */
+export const exactWindow = (at: number): TimeWindow => ({ from: at - APPOINTMENT_SLACK, to: at + APPOINTMENT_SLACK, exact: true });
+/** '딱 그 시간'이면 그 시각 (13:00), 아니면 null */
+export function exactAt(w: TimeWindow | null | undefined): number | null {
+  if (!w?.exact || w.from == null || w.to == null) return null;
+  return Math.round((w.from + w.to) / 2);
+}
+
+/** 버튼·표시용 24시간 글자: "09:30 ~ 14:30", "09:30 ~", "~ 11:30", "13:00 딱 (±30분)" */
+export function windowText(w: TimeWindow | null | undefined): string {
+  if (isFree(w)) return "시간 무관";
+  const at = exactAt(w);
+  if (at != null) return `${hhmm(at)} 딱 (±${APPOINTMENT_SLACK}분)`;
+  const { from, to } = w!;
+  return `${from == null ? "" : hhmm(from)} ~ ${to == null ? "" : hhmm(to)}`.trim();
+}
+
+/**
+ * 직접 적기: 오전·오후를 누르고 숫자만 적는다. "9" → 9:00, "930" → 9:30, "1130" → 11:30, "12" → 12:00.
+ * 13 이상은 24시간으로 본다(오전·오후 무시). 빈 칸은 null, 알아볼 수 없으면 undefined.
+ */
+export function parseDigitsClock(raw: string, half: Half): number | null | undefined {
+  const d = raw.replace(/\D/g, "");
+  if (!d) return null;
+  if (d.length > 4) return undefined;
+  const h = Number(d.length <= 2 ? d : d.slice(0, d.length - 2));
+  const m = d.length <= 2 ? 0 : Number(d.slice(-2));
+  if (m > 59 || h > 24 || (h === 24 && m > 0)) return undefined;
+  if (h >= 13 || h === 0) return h * 60 + m;
+  if (half === "pm" && h < 12) return (h + 12) * 60 + m;
+  if (half === "am" && h === 12) return m; // 오전 12시 = 자정 (드묾)
+  return h * 60 + m;
 }

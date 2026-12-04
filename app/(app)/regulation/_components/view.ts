@@ -62,6 +62,7 @@ export const OVERSEAS_COUNTRIES = {
   GB: "영국",
   AT: "오스트리아",
   SE: "스웨덴",
+  IN: "인도",
 } as const;
 export type OverseasCountry = keyof typeof OVERSEAS_COUNTRIES;
 

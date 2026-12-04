@@ -31,6 +31,8 @@ const stop = (seq: number, apt: string, place: "지상" | "지하", driveMin: nu
   method: "수작업",
   window: null,
   tel: null,
+  mobile: null,
+  contact: null,
   driveMin,
   driveKm: null,
   driveSrc: "예시값",
@@ -147,6 +149,15 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     r.stops[1].failedAt = at(9);
     expect(nextPendingSeq(r, 1)).toBe(3);
     expect(nextPendingSeq(r, 3)).toBeNull();
+  });
+
+  it("아파트 안내 문자는 배송지 휴대폰으로 (없으면 받는 번호 없음)", () => {
+    const r = route();
+    r.stops[0].mobile = "010-0000-0000";
+    r.stops[0].tel = "010-0000-0000";
+    const c = ctxAt(at(8));
+    handle(r, "depart", null, null, "driver", c);
+    expect(c.fx.messages.map((m) => m.to)).toEqual(["010-0000-0000", null, null]);
   });
 
   it("출발 버튼 없이 안내를 누르면 그 시각이 출발", () => {

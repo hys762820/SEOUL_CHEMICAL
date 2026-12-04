@@ -35,8 +35,12 @@ export type LinkStop = {
   method: string;
   /** 약속 시간 (분). 없으면 null */
   window: Window | null;
-  /** 현장 전화. 지금은 엑셀에서 전화번호를 읽지 않아 늘 null */
+  /** 현장 전화 (배송지 휴대폰, 없으면 사무실번호) */
   tel: string | null;
+  /** 아파트 안내 문자 받는 번호 (배송지 휴대폰만. 유선은 문자를 못 받음) */
+  mobile: string | null;
+  /** 배송지 담당자 */
+  contact: string | null;
   driveMin: number;
   driveKm: number | null;
   driveSrc: string;
@@ -204,7 +208,7 @@ export function sendMsg(r: LinkRoute, s: LinkStop, kind: MsgKind, ctx: Ctx): voi
     at: ctx.now,
     seq: s.seq,
     kind,
-    to: s.tel,
+    to: s.mobile,
     text: customerText(kind, s, c.seq, c.eta, { name: ctx.companyName, tel: ctx.companyTel }),
   });
 }

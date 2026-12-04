@@ -5,7 +5,7 @@ import type { TimeWindow, WindowSource } from "./time-window";
 
 export type LatLng = { lat: number; lng: number };
 
-/** 접수내역 엑셀 한 줄에서 배차에 필요한 칸만 뽑은 것. 전화·팩스·이메일·단가는 읽지 않는다. */
+/** 접수내역 엑셀(또는 이력관리) 한 줄에서 배차에 필요한 칸만 뽑은 것. 배송지 담당자·휴대폰·사무실번호 말고 팩스·이메일·단가는 읽지 않는다. */
 export type OrderRow = {
   /** 엑셀 행 번호 (확인용) */
   row: number;
@@ -37,8 +37,12 @@ export type OrderRow = {
   specialNote: string;
   /** 비고 */
   remark: string;
-  /** 발주 칸이 체크돼 있으면 true, 비어 있으면 false */
+  /** 발주 칸이 체크돼 있으면 true (발주 칸이 없으면 발주일이 있으면 true) */
   ordered: boolean;
+  /** 배송지 담당자 · 휴대폰 · 사무실번호 (없으면 비어 있음) */
+  contactName?: string;
+  contactMobile?: string;
+  contactOffice?: string;
 };
 
 export type IssueCode =
@@ -78,6 +82,14 @@ export type Stop = {
   /** 실제로 쓰는 약속 시간대 (담당자가 직접 정했으면 그 값). null 이면 시간 무관 */
   timeWindow: TimeWindow | null;
   windowSource: WindowSource | null;
+  /** 엑셀·이력관리의 배송지 담당자 */
+  sheetContactName: string;
+  /** 실제로 쓰는 배송지 담당자 (배차에서 직접 적었으면 그 값) */
+  contactName: string;
+  contactSource: "sheet" | "manual" | null;
+  /** 배송지 휴대폰 · 사무실번호 (엑셀·이력관리 값) */
+  contactMobile: string;
+  contactOffice: string;
   coord: LatLng | null;
   regionId: string | null;
   /** 사용자가 권역을 직접 고쳤으면 true (좌표로 다시 정하지 않음) */

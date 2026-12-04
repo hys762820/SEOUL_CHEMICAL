@@ -17,12 +17,12 @@ const MENU: MenuItem[] = [
     ],
   },
   {
-    href: "/trends",
-    label: "수입 동향",
+    href: "/news",
+    label: "뉴스",
     sub: [
-      { href: "/trends", label: "수입 동향", icon: "chart" },
       { href: "/news", label: "뉴스", icon: "news" },
       { href: "/news/settings", label: "품목·키워드", icon: "sliders" },
+      { href: "/regulation", label: "규제", icon: "doc" },
     ],
   },
   {
@@ -38,20 +38,21 @@ const MENU: MenuItem[] = [
   },
   {
     href: "/quote",
-    label: "견적·배차",
+    label: "견적",
     sub: [
       { href: "/quote", label: "접수", icon: "doc" },
       { href: "/quote/template", label: "견적서", icon: "sliders" },
       { href: "/quote/history", label: "이력관리", icon: "clock" },
+    ],
+  },
+  {
+    href: "/quote/delivery",
+    label: "배차",
+    sub: [
       { href: "/quote/delivery", label: "배차", icon: "truck" },
       { href: "/quote/delivery/admin", label: "관리자 모드", icon: "list" },
       { href: "/quote/delivery/ops", label: "운영 관리", icon: "sliders" },
     ],
-  },
-  {
-    href: "/regulation",
-    label: "규제",
-    sub: [{ href: "/regulation", label: "규제", icon: "doc" }],
   },
 ];
 

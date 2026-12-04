@@ -204,5 +204,5 @@ function emptyText(view: ViewState, checkedText: string | null): string {
       : view.period === "range"
         ? `${view.from ?? "처음"} ~ ${view.to ?? "오늘"} 동안`
         : `최근 ${view.period}일 동안`;
-  return `${span} 바뀐 규제·법령이 없습니다.${checkedText ? ` (마지막 확인 ${checkedText})` : " 매일 오전 7시 30분에 확인합니다."}`;
+  return `${span} 변경된 규제·법령이 없습니다.${checkedText ? ` (마지막 확인 ${checkedText})` : " 매일 오전 7시 30분에 확인합니다."}`;
 }

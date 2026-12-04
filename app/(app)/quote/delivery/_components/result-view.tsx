@@ -58,6 +58,9 @@ export function ResultView({
   endMin,
   onWindowChange,
   onReplanTrip,
+  flagOf,
+  onPullOut,
+  onKeepFlag,
 }: {
   vehicles: RoutedVehicle[];
   stopById: Record<string, Stop>;
@@ -91,6 +94,12 @@ export function ResultView({
   onWindowChange: (stopId: string, w: TimeWindow | null) => void;
   /** 약속 시간에 맞춰 이 노선 순서만 다시 짜기 */
   onReplanTrip: (tripId: string) => void;
+  /** 다른 곳에서 일정이 바뀐 곳이면 무엇이 바뀌었는지 (빨간 표시) */
+  flagOf?: (stopId: string) => string | undefined;
+  /** 빨간 표시: [노선에서 빼기] */
+  onPullOut?: (stopId: string) => void;
+  /** 빨간 표시: [그대로 두기] */
+  onKeepFlag?: (stopId: string) => void;
 }) {
   // 지도 핀 번호: 기사 순서.노선 번호 (예: 2.1 = 두 번째 기사 1노선)
   const driverNo = useMemo(() => {
@@ -213,8 +222,9 @@ export function ResultView({
                 {v.stops.map((s, i) => {
                   const st = stopById[s.stopId];
                   if (!st) return null;
+                  const flag = flagOf?.(s.stopId);
                   return (
-                    <li key={`${s.stopId}-${i}`} className="flex items-start gap-2 rounded bg-canvas px-2 py-1.5">
+                    <li key={`${s.stopId}-${i}`} className={`flex flex-wrap items-start gap-2 rounded px-2 py-1.5 ${flag ? "border-2 border-[#d92d20] bg-[#fdecec]" : "bg-canvas"}`}>
                       <span className="mt-0.5 w-5 shrink-0 text-center font-bold" style={{ color: colorOf[v.id] }}>
                         {i + 1}
                       </span>
@@ -223,6 +233,17 @@ export function ResultView({
                           {urgentOf(s.stopId) && <span className={`${badge.blocked} mr-1`}>긴급</span>}
                           {st.apartment}
                         </div>
+                        {flag && (
+                          <div className="my-1 flex flex-wrap items-center gap-1.5">
+                            <span className={badge.blocked}>일정 바뀜 · {flag}</span>
+                            <button type="button" className={btn.small} disabled={editing} onClick={() => onPullOut?.(s.stopId)}>
+                              노선에서 빼기
+                            </button>
+                            <button type="button" className={btn.small} onClick={() => onKeepFlag?.(s.stopId)}>
+                              그대로 두기
+                            </button>
+                          </div>
+                        )}
                         {approved ? (
                           st.timeWindow && (st.timeWindow.from != null || st.timeWindow.to != null) && (
                             <div className="text-[11.5px]">
