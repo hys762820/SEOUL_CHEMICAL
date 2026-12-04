@@ -8,17 +8,20 @@ type Item = { id: number; name: string };
 /**
  * 품목 여러 개 고르기. 단추를 누르면 체크 상자 목록이 열리고, '적용'을 눌러야 목록이 바뀐다.
  * 고른 품목은 단추 글자("염화칼슘 외 1개")로만 보여 주고, 빼려면 목록에서 체크를 푼다.
- * baseQuery 는 품목을 뺀 나머지 조건(검토 상태, 검색어 등)의 주소 뒷부분이다.
+ * 목록 아래에는 '마감·취소된 공고 포함' 체크 상자가 있고, 이것도 '적용'을 눌러야 반영된다.
+ * baseQuery 는 품목과 마감 포함 여부를 뺀 나머지 조건(검토 상태, 검색어 등)의 주소 뒷부분이다.
  */
-export function ItemPicker({ items, selected, baseQuery }: { items: Item[]; selected: number[]; baseQuery: string }) {
+export function ItemPicker({ items, selected, includeClosed, baseQuery }: { items: Item[]; selected: number[]; includeClosed: boolean; baseQuery: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<number[]>(selected);
+  const [draftClosed, setDraftClosed] = useState(includeClosed);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
-  const hrefFor = (ids: number[]) => {
+  const hrefFor = (ids: number[], closed: boolean) => {
     const query = new URLSearchParams(baseQuery);
+    if (closed) query.set("closed", "1");
     if (ids.length > 0) query.set("item", [...ids].sort((a, b) => a - b).join(","));
     const text = query.toString();
     return text ? `/bid?${text}` : "/bid";
@@ -44,7 +47,10 @@ export function ItemPicker({ items, selected, baseQuery }: { items: Item[]; sele
   }, [open]);
 
   const chosen = items.filter((item) => selected.includes(item.id));
-  const label = chosen.length === 0 ? "전체 품목" : chosen.length === 1 ? chosen[0].name : `${chosen[0].name} 외 ${chosen.length - 1}개`;
+  const itemLabel = chosen.length === 0 ? "전체 품목" : chosen.length === 1 ? chosen[0].name : `${chosen[0].name} 외 ${chosen.length - 1}개`;
+  // 마감·취소된 공고까지 보는 중이면 단추 글자에 적어, 창을 열지 않아도 알 수 있게 한다.
+  const label = includeClosed ? `${itemLabel} · 마감 포함` : itemLabel;
+  const active = chosen.length > 0 || includeClosed;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -57,10 +63,11 @@ export function ItemPicker({ items, selected, baseQuery }: { items: Item[]; sele
           aria-expanded={open}
           onClick={() => {
             setDraft(selected);
+            setDraftClosed(includeClosed);
             setOpen(!open);
           }}
           className={`flex h-8 min-w-[170px] items-center justify-between gap-3 rounded-md border px-2.5 text-[13px] font-bold ${
-            chosen.length > 0 ? "border-brand-navy bg-brand-sky-pale text-brand-navy" : "border-line bg-white text-ink"
+            active ? "border-brand-navy bg-brand-sky-pale text-brand-navy" : "border-line bg-white text-ink"
           }`}
         >
           {label}
@@ -98,6 +105,10 @@ export function ItemPicker({ items, selected, baseQuery }: { items: Item[]; sele
                 );
               })}
             </ul>
+            <label className={`mt-1.5 flex cursor-pointer items-center gap-2 border-t border-line-soft px-2 pt-2 pb-0.5 text-[13.5px] ${draftClosed ? "font-bold text-brand-navy" : "text-ink"}`}>
+              <input type="checkbox" checked={draftClosed} onChange={(event) => setDraftClosed(event.target.checked)} className="h-4 w-4 accent-brand-navy" />
+              마감·취소된 공고 포함
+            </label>
             <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-line-soft px-1 pt-2">
               <button type="button" onClick={() => setOpen(false)} className="text-[12.5px] font-semibold text-muted underline">
                 취소
@@ -106,7 +117,7 @@ export function ItemPicker({ items, selected, baseQuery }: { items: Item[]; sele
                 type="button"
                 onClick={() => {
                   setOpen(false);
-                  router.push(hrefFor(draft));
+                  router.push(hrefFor(draft, draftClosed));
                 }}
                 className="h-8 rounded-md bg-brand-navy px-3 text-[13px] font-bold text-white hover:bg-brand-navy-hover"
               >

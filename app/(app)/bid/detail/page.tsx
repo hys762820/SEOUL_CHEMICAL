@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { KindBadge, SampleNotice, UrgentBadge } from "../_components/badges";
+import { KindBadge, SampleNotice } from "../_components/badges";
 import { EstimatePanel } from "../_components/estimate-panel";
 import { NoticeItemsTable } from "../_components/notice-items-table";
 import { ReviewForm } from "../_components/review-controls";
@@ -78,7 +78,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         <KindBadge kind={notice.notice_kind} />
-        <UrgentBadge name={notice.notice_name} />
         {!notice.is_latest && <span className="text-[12.5px] font-semibold text-red-700">이 차수 뒤에 정정된 공고가 있습니다.</span>}
       </div>
 

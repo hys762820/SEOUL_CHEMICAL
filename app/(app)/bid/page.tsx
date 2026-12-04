@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { AlertPanel } from "./_components/alert-panel";
-import { KindBadge, SampleNotice, UrgentBadge } from "./_components/badges";
+import { KindBadge, SampleNotice } from "./_components/badges";
 import { CollectPanel } from "./_components/collect-panel";
 import { ItemPicker } from "./_components/item-picker";
 import { NoticeSidePanel, SIDE_TABS, type SideTab } from "./_components/notice-side-panel";
@@ -111,7 +111,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </Link>
             ))}
             <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-            <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} baseQuery={href({ item: undefined }).replace(/^\/bid\??/, "")} />
+            <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} includeClosed={includeClosed} baseQuery={href({ item: undefined, closed: undefined }).replace(/^\/bid\??/, "")} />
             <form action="/bid" className="flex items-center gap-2">
               {filter.status && <input type="hidden" name="status" value={filter.status} />}
               {includeClosed && <input type="hidden" name="closed" value="1" />}
@@ -121,9 +121,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 찾기
               </button>
             </form>
-            <Link href={href({ closed: includeClosed ? undefined : "1" })} className={`ml-auto text-[13px] font-semibold ${includeClosed ? "text-brand-navy" : "text-muted hover:text-brand-navy"}`}>
-              {includeClosed ? "✓ 마감·취소된 공고 포함" : "마감·취소된 공고 포함"}
-            </Link>
           </div>
 
         {notices.length === 0 ? (
@@ -138,7 +135,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   <th className="px-2 py-2 font-semibold">수요기관</th>
                   <th className="px-2 py-2 text-right font-semibold">수량</th>
                   <th className="px-2 py-2 text-right font-semibold">배정예산</th>
-                  <th className="px-2 py-2 text-right font-semibold">톤당 단가(부가세 제외)</th>
+                  <th className="px-2 py-2 text-right font-semibold">
+                    {/* 칸이 좁으면 두 덩어리가 한 줄씩 나뉜다. */}
+                    <span className="inline-block">톤당 단가</span>
+                    <span className="inline-block">(부가세 제외)</span>
+                  </th>
                   <th className="px-2 py-2 font-semibold">검토 상태</th>
                 </tr>
               </thead>
@@ -156,7 +157,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                       <td className="px-2 py-2.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <KindBadge kind={notice.notice_kind} />
-                          <UrgentBadge name={notice.notice_name} />
                           {/* 넓은 화면에서는 옆 패널에 띄우고, 좁은 화면에서는 상세 화면으로 간다. */}
                           <Link href={href({ sel: String(notice.id) })} scroll={false} prefetch={false} aria-current={notice.id === selected?.id ? "true" : undefined} className="hidden font-semibold text-brand-navy hover:underline min-[1500px]:inline">
                             {notice.notice_name}

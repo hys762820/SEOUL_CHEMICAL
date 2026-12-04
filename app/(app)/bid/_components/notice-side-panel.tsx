@@ -5,7 +5,7 @@ import { lotItem } from "../_lib/notice-items";
 import { getBasisKind, getNoticeTonPrice } from "../_lib/price";
 import { listNoticeItems, listNoticeVersions, listResultsForNotice, toPriceInput, type NoticeRow } from "../_lib/queries";
 import { getSummary } from "../_lib/summary";
-import { KindBadge, UrgentBadge } from "./badges";
+import { KindBadge, StatusBadge } from "./badges";
 import { ConditionsCompact } from "./conditions-compact";
 import { EstimatePanel } from "./estimate-panel";
 import { ReviewForm } from "./review-controls";
@@ -76,7 +76,8 @@ export async function NoticeSidePanel({
       <div className="flex-none px-[18px] pt-4">
         <div className="mb-1 flex min-h-[26px] items-center gap-1.5">
           <KindBadge kind={notice.notice_kind} />
-          <UrgentBadge name={notice.notice_name} />
+          {/* 검토 상태는 보여 주기만 한다. 바꾸는 것은 왼쪽 목록에서 한다. */}
+          <StatusBadge status={notice.review_status} />
           <div className="ml-auto flex flex-none items-center gap-1.5">
             {notice.detail_url && (
               <a href={notice.detail_url} target="_blank" rel="noreferrer" className="rounded-md bg-brand-navy px-2 py-1 text-[12px] font-bold whitespace-nowrap text-white hover:bg-brand-navy-hover">
