@@ -160,7 +160,20 @@ export function ReceiptDetail({
             <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
-            <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />
+            {/* 접수 내역에서는 이 접수를 회사 접수내역 양식 엑셀로(이력관리 내보내기와 같은 양식, 다시 불러오기 가능), 견적서에서는 견적서를 받는다. */}
+            {view === "sheet" ? (
+              dirty ? (
+                <button type="button" className={primaryButtonClass} disabled title="고친 내용을 먼저 저장하세요. 저장한 내용으로 내려받습니다.">
+                  엑셀 내려받기
+                </button>
+              ) : (
+                <a href={`/quote/history/export?ids=${record.id}`} download className={primaryButtonClass}>
+                  엑셀 내려받기
+                </a>
+              )
+            ) : (
+              <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />
+            )}
             {editing ? (
               <>
                 <button type="button" className={buttonClass} onClick={() => update({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
