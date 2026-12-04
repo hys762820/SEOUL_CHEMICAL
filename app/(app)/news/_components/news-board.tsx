@@ -14,6 +14,7 @@
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
 // 맨 위에는 수집 상태와 주요 소식(news-overview.tsx)을 보여 준다.
 // 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
+// AI 가 "업무 관련 적음"으로 본 기사에는 회색 "AI: 관련 적음" 표시가 붙는다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, useTransition } from "react";
@@ -363,6 +364,13 @@ export function NewsBoard({
         </div>
       </div>
 
+      {/* 수집 상태는 모든 목록 탭에서 같은 자리(기간 버튼 줄 아래 오른쪽)에 작게 보인다
+          (2026-12-04: 예전엔 품목 뉴스 탭만 품목 상자 안에 있어 탭마다 자리가 달랐다) */}
+      {tab !== "chat" && tab !== "scrap" && (
+        <div className="mb-2 flex justify-end">
+          <CollectionStatusInline status={status} />
+        </div>
+      )}
       {tab === "products" && (
         <ProductsView
           domestic={domestic}
@@ -370,14 +378,7 @@ export function NewsBoard({
           q={q}
           days={domesticDays}
           productNames={productNames}
-          statusLine={<CollectionStatusInline status={status} />}
         />
-      )}
-      {/* 품목 뉴스 탭은 품목 버튼 옆에, 다른 목록 탭은 목록 위 오른쪽에 수집 상태를 작게 보인다 */}
-      {tab !== "products" && tab !== "chat" && tab !== "scrap" && (
-        <div className="mb-2 flex justify-end">
-          <CollectionStatusInline status={status} />
-        </div>
       )}
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
       {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} productWords={productWords} />}
@@ -490,14 +491,12 @@ function ProductsView({
   q,
   days,
   productNames,
-  statusLine,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   q: Filter;
   days: number;
   productNames: string[];
-  statusLine: React.ReactNode; // 수집 상태 작은 한 줄 (품목 제목 줄 오른쪽)
 }) {
   const [product, setProduct] = useState(ALL);
 
@@ -532,7 +531,6 @@ function ProductsView({
           <p className="text-[13.5px] font-bold text-ink">
             품목
           </p>
-          {statusLine}
         </div>
         <ChipRow chips={chips} total={total} value={product} onChange={setProduct} />
         {hiddenCount > 0 && (
@@ -556,18 +554,15 @@ function ProductsView({
           mode={domestic.ok ? domestic.data.mode : undefined}
           count={domestic.ok ? domesticShown.length : undefined}
           footer={domesticFooter}
+          bottomNote={domestic.ok && domesticShown.length < DOMESTIC_FEW ? <DomesticFewNote /> : undefined}
         >
           {!domestic.ok ? (
             <ErrorNote message={domestic.error} />
           ) : domesticShown.length === 0 ? (
-            <>
-              <EmptyNote />
-              <DomesticFewNote />
-            </>
+            <EmptyNote />
           ) : (
             <>
               <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
-              {domesticShown.length < DOMESTIC_FEW && <DomesticFewNote />}
             </>
           )}
         </NewsCard>
@@ -629,8 +624,8 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
       tags={
         a.source === "gov" ? (
           <>
+            {/* 부처 이름은 제목 아래 "관세청 · 날짜"에 이미 있어 표시 옆에는 다시 쓰지 않는다 (2026-12-04) */}
             <GovBadge />
-            <span className="text-[12.5px] font-bold text-brand-navy">{a.press}</span>
           </>
         ) : showTag && a.category ? (
           <Tag>{a.category}</Tag>
@@ -810,7 +805,6 @@ function TradeView({
                   {a.source === "gov" ? (
                     <>
                       <GovBadge label={`${a.country ?? ""} 정부 발표`.trim()} />
-                      <span className="text-[12.5px] font-bold text-brand-navy">{a.press}</span>
                     </>
                   ) : (
                     topic === ALL && a.topic && <Tag>{a.topic}</Tag>
@@ -1101,6 +1095,8 @@ function NewsCard(props: {
    * 그래서 두 칸 모두 기사가 적으면 둘 다 작고, 한쪽만 많으면 둘 다 640px 이다 (예전처럼 늘 640px 로 고정하지는 않는다).
    */
   even?: boolean;
+  /** 칸 맨 아래에 붙는 안내 (기사 목록 밖). 칸이 옆 칸에 맞춰 길어져도 빈 곳은 기사와 안내 사이로 간다 */
+  bottomNote?: React.ReactNode;
   children: React.ReactNode;
 }) {
   // 2026-12-03 팀 의견: 칸 머리의 출처 꼬리표("국내 | 국내 뉴스"처럼 겹침)·설명 줄·칸 아래 출처 글씨는 보이지 않는다.
@@ -1122,6 +1118,7 @@ function NewsCard(props: {
       >
         {props.children}
       </ul>
+      {props.bottomNote}
     </div>
   );
 }
@@ -1158,7 +1155,20 @@ function ArticleItem({
         breaking ? "rounded border-l-4 border-l-[#c62828] bg-[#fff6f6] pl-2.5 hover:bg-[#ffeeee]" : "px-1 hover:bg-canvas"
       }`}
     >
-      {tags && <div className="mb-1 flex flex-wrap items-center gap-1">{tags}</div>}
+      {(tags || article?.aiNote) && (
+        <div className="mb-1 flex flex-wrap items-center gap-1">
+          {tags}
+          {/* AI 가 "업무 관련 적음"으로 본 기사 (AI_FILTER_MODE = "mark" 인 동안만 보인다). 이유는 마우스를 올리면 보인다 */}
+          {article?.aiNote && (
+            <span
+              title={`AI 판단: ${article.aiNote}`}
+              className="rounded border border-line bg-canvas px-1.5 py-px text-[12px] font-semibold text-faint"
+            >
+              AI: 관련 적음
+            </span>
+          )}
+        </div>
+      )}
       {href ? (
         <a
           href={href}
@@ -1534,7 +1544,7 @@ function EmptyNote({
   return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{message}</li>;
 }
 
-/** 국내 품목 기사가 이보다 적으면 칸 아래에 DomesticFewNote 를 보인다 */
+/** 국내 품목 기사가 이보다 적으면 칸 맨 아래에 DomesticFewNote 를 보인다 */
 const DOMESTIC_FEW = 5;
 
 /**
@@ -1544,10 +1554,11 @@ const DOMESTIC_FEW = 5;
  */
 function DomesticFewNote() {
   return (
-    <li className="col-span-full mt-2 mb-3 rounded-md bg-canvas px-3 py-2.5 text-[13px] leading-[1.6] text-muted">
+    // 칸 맨 아래에 붙인다 (2026-12-04: 두 칸 높이를 맞추면 기사 2건 아래가 하얗게 비어 보여서, 안내를 바닥으로 내림)
+    <p className="mx-3 mt-2 mb-3 rounded-md bg-canvas px-3 py-2.5 text-[13px] leading-[1.6] text-muted sm:mx-4">
       국내 언론은 회사 품목 기사를 드물게 씁니다(제설제·염화칼슘 제외). 품목 시황은 옆 <b className="font-semibold">해외 뉴스</b>와 맨 위{" "}
       <b className="font-semibold">주요 소식</b>에서 더 많이 볼 수 있습니다.
-    </li>
+    </p>
   );
 }
 

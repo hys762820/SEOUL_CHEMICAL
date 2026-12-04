@@ -42,6 +42,14 @@ export const NAVER_ENABLED = false;
  */
 export const KOTRA_ENABLED = true;
 
+/**
+ * AI 가 "업무 관련이 적다"고 본 기사를 어떻게 보일지. (2026-12-04 AI 판단 시작)
+ *   - "mark": 목록에 그대로 두고 회색 "AI: 관련 적음" 표시만 붙인다. 판단이 맞는지 직원이 2주쯤 확인하는 기간.
+ *   - "hide": 화면에서 뺀다.
+ * 같은 사건을 다룬 기사(AI 같은 기사 찾기)는 이 값과 상관없이 하나만 보인다.
+ */
+export const AI_FILTER_MODE: "mark" | "hide" = "mark";
+
 /** NewsData 한국어 기사(국내 뉴스)에 붙이는 주제 이름. 국내 뉴스 칸(품목 뉴스 국내·국내 무역 이슈)에만 보인다. */
 export const KO_TOPIC = "국내 기사";
 
@@ -400,6 +408,8 @@ export const NON_NEWS_SOURCES = [
   "ein presswire", "press-release", "press release", "prnewswire", "globenewswire", "businesswire",
   // 보도자료 모음 사이트 (2026-12-04 "InvestorNewsBreaks – Frontieras … Coal-to-Products"가 황산암모늄 기사로)
   "financialcontent", "investornewsbreaks",
+  // 대학 연구 홍보 글 (2026-12-04 Technische Universität Wien "A Step Forward for Solar-Driven Ammonia Production"). 시장·무역 소식이 아니다
+  "universität", "university",
   // 쇼핑·생활 정보 사이트 (중국 원문 뉴스에 "세차는 얼마나 자주?" 같은 글이 섞여서)
   "smzdm", "什么值得买",
   // 구호 단체 보고서 모음 (2026-12-03: 부룬디 강우·비료 부족 "Key Message Update"가 비료 시장 기사로)
@@ -804,6 +814,7 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     mustInclude: ["컨테이너 운임", "컨테이너운임", "SCFI", "해운", "항만 파업"],
     // 인물·인사 기사: "HMM 대표 연임", "세계 해운 영향력 4위가 한국인?…누구" (2026-12-03),
     // "세계 해운 거물 제친 정가현… '글로벌 영향력 100인' 4위" (2026-12-04)
-    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭", "100인", "거물"],
+    // "예산": 정부 부처 예산 기사 (2026-12-04 "내년 해수부 예산 8.3조 확정…수산·해운 역량 강화")
+    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭", "100인", "거물", "예산"],
   },
 ];

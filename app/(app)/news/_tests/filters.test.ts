@@ -185,6 +185,16 @@ describe("언론사 이름 다듬기 (2026-12-04 실제 이름)", () => {
   });
 });
 
+describe("번역 제목 표기 맞추기 (2026-12-04)", () => {
+  it("띄어쓰기와 회사 이름을 정해 둔 표기로 바꾼다", async () => {
+    const { normalizeKoTitle } = await import("../_lib/text");
+    expect(normalizeKoTitle("수에즈운하 11월 수입 두 배")).toBe("수에즈 운하 11월 수입 두 배");
+    expect(normalizeKoTitle("Nutrien, 2029년까지 칼리 생산 9% 확대")).toBe("뉴트리엔, 2029년까지 칼리 생산 9% 확대");
+    expect(normalizeKoTitle("타타케미컬스, 우수상 3관왕")).toBe("타타케미칼, 우수상 3관왕");
+    expect(normalizeKoTitle("Mosaics 전시회")).toBe("Mosaics 전시회");
+  });
+});
+
 describe("해외 논문·수상 홍보 글 빼기", () => {
   it("임상시험 논문과 수상 홍보 글은 뉴스가 아닌 것으로 본다", async () => {
     const { isNotNews } = await import("../_lib/collect");

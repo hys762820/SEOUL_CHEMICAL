@@ -255,6 +255,27 @@ export function dedupeSimilar<T extends { title: string; summary?: string }>(ite
 }
 
 /**
+ * 번역 제목의 표기를 한 가지로 맞춘다 (2026-12-04). AI 번역은 같은 말을 때마다 조금씩 다르게 쓸 수 있어서
+ * ("수에즈운하"/"수에즈 운하", "Nutrien"/"뉴트리엔"), 화면에 보이기 전에 정해 둔 표기로 바꾼다.
+ * 번역 규칙(_adapters/translator/real.ts)과 같은 표기를 쓴다. 이미 저장된 제목에도 적용된다.
+ */
+const KO_TITLE_FIXES: [RegExp, string][] = [
+  [/수에즈\s*운하/g, "수에즈 운하"],
+  [/파나마\s*운하/g, "파나마 운하"],
+  [/호르무즈\s*해협/g, "호르무즈 해협"],
+  [/\bNutrien\b/g, "뉴트리엔"],
+  [/\bMosaic\b/g, "모자이크"],
+  [/\bCF Industries\b/g, "CF인더스트리즈"],
+  [/\bYara\b/g, "야라"],
+  [/\bTata Chemicals\b/g, "타타케미칼"],
+  [/타타케미컬스?/g, "타타케미칼"],
+];
+
+export function normalizeKoTitle(title: string): string {
+  return KO_TITLE_FIXES.reduce((t, [re, to]) => t.replace(re, to), title);
+}
+
+/**
  * 언론사 이름 다듬기. NewsData 는 일부 언론사 이름 대신 주소를 준다("Https://www.wmbfnews.com").
  * 화면에는 "wmbfnews.com"처럼 앞의 https://·www. 와 끝의 / 를 떼고 보인다.
  */
@@ -264,4 +285,15 @@ export function cleanPress(press: string): string {
   const name = press.replace(/^\s*https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+\s*$/, "").replace(/[\s\-–|·]+$/, "").trim();
   const head = name.split(/\s+[-–|]\s+/)[0].trim();
   return head.length >= 2 ? head : name;
+}
+
+/**
+ * AI 가 "같은 사건을 먼저 다룬 기사"(aiSameAs)를 적어 둔 기사는, 그 기사가 같은 목록에 있을 때만 뺀다.
+ * (대표 기사가 숨겨졌거나 기간 밖이라 목록에 없으면 이 기사를 남겨 둔다. 사건 자체가 사라지지 않게)
+ * hideIrrelevant 가 true 면 AI 가 "업무 관련 적음"으로 본 기사(aiNote)도 뺀다.
+ */
+export function applyAiJudgment<T extends { url: string; aiSameAs?: string; aiNote?: string }>(items: T[], hideIrrelevant: boolean): T[] {
+  const kept = hideIrrelevant ? items.filter((a) => !a.aiNote) : items;
+  const urls = new Set(kept.map((a) => a.url));
+  return kept.filter((a) => !a.aiSameAs || a.aiSameAs === a.url || !urls.has(a.aiSameAs));
 }

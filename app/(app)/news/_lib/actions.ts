@@ -23,6 +23,7 @@ const LABEL: Record<string, string> = {
   "news-kotra": "KOTRA",
   "news-gov": "정부 보도자료",
   "news-finlight": "finlight(국내 경제지)",
+  "news-ai": "같은 기사 찾기(AI)",
 };
 
 /**
