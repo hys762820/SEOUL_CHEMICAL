@@ -126,15 +126,14 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       </div>
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
-      {/* 검색 상자와 목록 사이, 흰 상자 밖의 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다. */}
-      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+      <Panel>
+        {/* 목록 상자 맨 위의 작은 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다. */}
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
           <SelectToggle />
           {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
           <BulkProgress key={`progress-${query}&${page}`} />
           <DeleteSelected key={`${query}&${page}`} />
-      </div>
-
-      <Panel>
+        </div>
         {/* 자리가 좁으면(분할 화면, 휴대폰) 표 대신 카드로 보여 준다. 가로로 밀지 않는다. */}
         <div className="@container">
           <div className="mb-3 flex flex-wrap gap-1.5 @min-[950px]:hidden" aria-label="항목별 정렬·필터">

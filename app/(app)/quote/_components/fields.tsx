@@ -30,6 +30,9 @@ const smallBase =
   "inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2.5 text-[12.5px] font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
 export const smallButtonClass = `${smallBase} border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy`;
 export const smallPrimaryButtonClass = `${smallBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
+/** 이력관리 '선택'처럼 늘 보이지만 눈에 띄지 않아야 하는 버튼(높이 28px, 글자 12px) */
+export const tinyButtonClass =
+  "inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-line bg-white px-2 text-[12px] font-bold whitespace-nowrap text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
 
 /** 눌러서 고르는 블록. 고른 것을 다시 누르면 해제된다. */
 export function Choices<T extends string>({
