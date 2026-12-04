@@ -49,7 +49,8 @@ function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
 }
 
 /**
- * 입찰 공고 목록 옆에 붙는 상세 패널. 목록에서 고른 공고 한 건을 탭 세 개로 보여 준다.
+ * 입찰 공고 화면의 오른쪽 칸. 목록에서 고른 공고 한 건을 탭 세 개로 보여 준다.
+ * 공고명, 단추, 탭은 위에 고정이고 탭 내용만 따로 스크롤된다.
  * 공고 상세 화면과 같은 자료를 읽는다. AI 요약 만들기와 톤수 확인은 상세 화면에만 있다.
  */
 export async function NoticeSidePanel({
@@ -72,8 +73,8 @@ export async function NoticeSidePanel({
   const price = getNoticeTonPrice({ ...toPriceInput(notice), confirmedTons });
 
   return (
-    <aside aria-label="고른 공고" className="sticky top-4 hidden max-h-[calc(100vh-2rem)] overflow-x-hidden overflow-y-auto [scrollbar-gutter:stable] rounded-xl border border-line bg-white min-[1500px]:block">
-      <div className="sticky top-0 z-10 rounded-t-xl bg-white px-[18px] pt-4">
+    <aside aria-label="고른 공고" className="hidden min-h-0 flex-col rounded-xl border border-line bg-white min-[1500px]:flex">
+      <div className="flex-none px-[18px] pt-4">
         <div className="mb-1 flex flex-wrap items-center gap-1.5">
           <KindBadge kind={notice.notice_kind} />
           <UrgentBadge name={notice.notice_name} />
@@ -113,7 +114,8 @@ export async function NoticeSidePanel({
         </nav>
       </div>
 
-      <div className="px-[18px] pb-[18px]">
+      {/* 공고나 탭이 바뀌면 key 가 달라져 이 칸의 스크롤이 맨 위로 돌아간다. */}
+      <div key={`${notice.id}-${tab}`} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto rounded-b-xl px-[18px] pb-[18px] [scrollbar-gutter:stable]">
         {tab === "info" && <InfoTab notice={notice} now={now} summary={summary} price={price} />}
         {tab === "price" && (
           <div className="pt-3">

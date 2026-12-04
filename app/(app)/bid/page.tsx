@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { AlertPanel } from "./_components/alert-panel";
 import { KindBadge, SampleNotice, UrgentBadge } from "./_components/badges";
 import { CollectPanel } from "./_components/collect-panel";
@@ -83,62 +82,57 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const tab = (active: boolean) =>
     `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
 
+  // 넓은 화면(1500px 이상)에서는 화면 높이를 창에 맞추고, 목록과 상세가 따로 스크롤된다.
+  // 7rem = 위 메뉴 줄(4rem) + 본문 위아래 여백(3rem)
   return (
-    <>
-      <PageHead title="입찰 공고" note={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"} />
-      {currentSource() === "sample" && <SampleNotice />}
-      <AlertPanel rows={alerts.rows} total={alerts.total} />
-
-      <Panel>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="text-[13px] text-muted">
-            수집 품목: {items.length ? items.map((item) => item.name).join(", ") : "없음"}
-            {runs.last && !runs.last.success && <p className="mt-1 font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
-          </div>
-          <CollectPanel />
+    <div className="min-[1500px]:flex min-[1500px]:h-[calc(100vh-7rem)] min-[1500px]:flex-col">
+      <div className="mb-3 flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <small className="text-[12.5px] text-faint">{runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"}</small>
+          <CollectPanel compact hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`} />
         </div>
-      </Panel>
+        {runs.last && !runs.last.success && <p className="w-full text-[13px] font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
+      </div>
+      <div className="flex-none">
+        {currentSource() === "sample" && <SampleNotice />}
+        <AlertPanel rows={alerts.rows} total={alerts.total} />
+      </div>
 
-      <Panel>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Link href={href({ status: undefined })} className={tab(!filter.status)}>
-            전체 {includeClosed ? "" : total}
-          </Link>
-          {REVIEW_STATUSES.map((s) => (
-            <Link key={s.value} href={href({ status: s.value })} className={tab(filter.status === s.value)}>
-              {s.label} {includeClosed ? "" : (counts[s.value] ?? 0)}
+      <div className="gap-4 min-[1500px]:grid min-[1500px]:min-h-[360px] min-[1500px]:flex-1 min-[1500px]:grid-cols-[minmax(0,1fr)_460px] min-[1500px]:grid-rows-[minmax(0,1fr)]">
+        <section aria-label="공고 목록" className="mb-4 flex min-h-0 min-w-0 flex-col rounded-xl border border-line bg-white min-[1500px]:mb-0">
+          <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
+            <Link href={href({ status: undefined })} className={tab(!filter.status)}>
+              전체 {includeClosed ? "" : total}
             </Link>
-          ))}
-          <Link href={href({ closed: includeClosed ? undefined : "1" })} className={`ml-auto text-[13px] font-semibold ${includeClosed ? "text-brand-navy" : "text-muted hover:text-brand-navy"}`}>
-            {includeClosed ? "✓ 마감·취소된 공고 포함" : "마감·취소된 공고 포함"}
-          </Link>
-        </div>
+            {REVIEW_STATUSES.map((s) => (
+              <Link key={s.value} href={href({ status: s.value })} className={tab(filter.status === s.value)}>
+                {s.label} {includeClosed ? "" : (counts[s.value] ?? 0)}
+              </Link>
+            ))}
+            <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+            <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} baseQuery={href({ item: undefined }).replace(/^\/bid\??/, "")} />
+            <form action="/bid" className="flex items-center gap-2">
+              {filter.status && <input type="hidden" name="status" value={filter.status} />}
+              {includeClosed && <input type="hidden" name="closed" value="1" />}
+              {itemText && <input type="hidden" name="item" value={itemText} />}
+              <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-44 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
+              <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+                찾기
+              </button>
+            </form>
+            <Link href={href({ closed: includeClosed ? undefined : "1" })} className={`ml-auto text-[13px] font-semibold ${includeClosed ? "text-brand-navy" : "text-muted hover:text-brand-navy"}`}>
+              {includeClosed ? "✓ 마감·취소된 공고 포함" : "마감·취소된 공고 포함"}
+            </Link>
+          </div>
 
-        <div className="mb-3">
-          <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} baseQuery={href({ item: undefined }).replace(/^\/bid\??/, "")} />
-        </div>
-
-        <form action="/bid" className="flex flex-wrap items-center gap-2">
-          {filter.status && <input type="hidden" name="status" value={filter.status} />}
-          {includeClosed && <input type="hidden" name="closed" value="1" />}
-          {itemText && <input type="hidden" name="item" value={itemText} />}
-          <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
-          <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
-            찾기
-          </button>
-        </form>
-      </Panel>
-
-      <div className="grid items-start gap-4 min-[1500px]:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="min-w-0">
-          <Panel>
         {notices.length === 0 ? (
-          <p className="py-10 text-center text-muted">조건에 맞는 공고가 없습니다. &lsquo;지금 수집&rsquo;을 누르거나 조건을 바꿔 보세요.</p>
+          <p className="px-5 py-10 text-center text-muted">조건에 맞는 공고가 없습니다. &lsquo;지금 수집&rsquo;을 누르거나 조건을 바꿔 보세요.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] border-collapse text-[13.5px]">
+          <div className="min-h-0 flex-1 overflow-x-auto rounded-b-xl px-3 pb-2 min-[1500px]:overflow-y-auto">
+            <table className="w-full min-w-[900px] border-collapse text-[13.5px]">
               <thead>
-                <tr className="border-b border-line text-left text-[12.5px] text-faint">
+                <tr className="text-left text-[12.5px] text-faint [&>th]:bg-white [&>th]:shadow-[inset_0_-1px_0_var(--color-line)] min-[1500px]:[&>th]:sticky min-[1500px]:[&>th]:top-0 min-[1500px]:[&>th]:z-[1]">
                   <th className="px-2 py-2 font-semibold">마감</th>
                   <th className="px-2 py-2 font-semibold">공고명</th>
                   <th className="px-2 py-2 font-semibold">수요기관</th>
@@ -199,11 +193,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </table>
           </div>
         )}
-          </Panel>
-        </div>
+        </section>
 
         {selected && (
-          <Suspense fallback={<aside className="hidden rounded-xl border border-line bg-white px-[18px] py-10 text-center text-[13px] text-faint min-[1500px]:block">불러오는 중…</aside>}>
+          <Suspense fallback={<aside className="hidden min-h-0 rounded-xl border border-line bg-white px-[18px] py-10 text-center text-[13px] text-faint min-[1500px]:block">불러오는 중…</aside>}>
             <NoticeSidePanel
               notice={selected}
               tab={sideTab}
@@ -215,6 +208,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Suspense>
         )}
       </div>
-    </>
+    </div>
   );
 }
