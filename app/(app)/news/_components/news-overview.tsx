@@ -4,6 +4,7 @@
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
 //   - 주요 소식: "국내·해외 공통 품목"(같은 품목의 국내·해외 중요 기사 짝), 국내, 해외 3칸. 칸마다 긴급 먼저, 남는 자리는 관련 최신 기사.
+//     AI 가 "관련 적음"으로 본 기사는 주요 소식에 올리지 않는다.
 //     칸마다 3건만 보이고 나머지는 "+N건 더 보기"로 펼친다 (2026-12-04 회사 의견: 스크롤 없이 한 화면에 뉴스가 다 보이게).
 //     제목 옆 "전체 / 정부" 버튼: "정부"를 누르면 국내 정부 보도자료·해외 정부 발표만 따로 최신순으로 본다 (공통 칸은 숨김).
 //     NEW 표시는 두지 않는다 (2026-12-03 팀 의견: 날짜가 이미 보인다). 안내 문구도 두지 않는다.
@@ -104,8 +105,10 @@ export function Briefing({
   // "전체": 지금까지의 주요 소식, "정부": 국내 정부 보도자료·해외 정부 발표만
   const [view, setView] = useState<"all" | "gov">("all");
   const recent = (a: NewsArticle) => !a.publishedAt || new Date(a.publishedAt).getTime() >= since;
-  const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles).filter(recent) : [];
-  const overseasAll = overseas.ok ? overseas.data.articles.filter(recent) : [];
+  // AI 가 "업무 관련 적음"으로 본 기사는 주요 소식에 올리지 않는다 (2026-12-04: 목록에는 표시만 해 두는 기간이어도 맨 위 요약은 깔끔하게)
+  const keep = (a: NewsArticle) => recent(a) && !a.aiNote;
+  const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles).filter(keep) : [];
+  const overseasAll = overseas.ok ? overseas.data.articles.filter(keep) : [];
 
   // 국내·해외 공통: 같은 품목을 국내·해외가 함께 다룬 소식 (2026-12-03 팀 의견으로 KOTRA 칸 대신 맨 앞에 둠. KOTRA 는 KOTRA 소식 탭)
   const common = pickCommon(domesticAll, overseasAll, productNames);

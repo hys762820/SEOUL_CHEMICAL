@@ -1243,6 +1243,17 @@ function shortIndustry(industry: string): string {
  * 0건인 항목은 숨긴다 (2026-12-04: 누를 필요가 없고, 버튼이 두 줄로 넘어가 나란한 두 칸의 기사 줄 높이가 어긋났다).
  * 다만 지금 골라 둔 항목은 0건이 돼도 남긴다 (기간을 좁혔을 때 보던 버튼이 사라져 헷갈리지 않게). "전체"는 늘 보인다.
  */
+/**
+ * 분류 버튼에 보이는 짧은 이름 (2026-12-04: 버튼이 두 줄로 넘어가 옆 칸에 빈 줄이 생기지 않게).
+ * 거르는 값과 기사 꼬리표는 원래 이름 그대로이고, 버튼에 마우스를 올리면 원래 이름이 보인다.
+ */
+const CHIP_SHORT: Record<string, string> = {
+  "해외 정부 발표": "정부 발표",
+  "비료·원료 시장": "비료·원료",
+  "알칼리·염소 시장": "알칼리·염소",
+  "제설제 시장": "제설제",
+};
+
 function ChipRow({
   chips,
   total,
@@ -1262,6 +1273,7 @@ function ChipRow({
           <button
             key={label}
             type="button"
+            title={CHIP_SHORT[label] ? label : undefined}
             aria-pressed={active}
             onClick={() => onChange(label)}
             className={`cursor-pointer rounded-full border px-3 py-1 text-[13.5px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
@@ -1272,7 +1284,7 @@ function ChipRow({
                   : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
             }`}
           >
-            {label} <span className={active ? "text-white/70" : "text-faint"}>{n}</span>
+            {CHIP_SHORT[label] ?? label} <span className={active ? "text-white/70" : "text-faint"}>{n}</span>
           </button>
         );
       })}
@@ -1577,8 +1589,9 @@ function GovBadge({ label = "정부 발표" }: { label?: string }) {
 
 
 /** 기사가 없을 때 안내. 고장이 아니라 아직 쌓이는 중이라는 것을 알 수 있게 수집 시각을 함께 알린다 */
+// 검색어·기간·분류로 걸렀을 때 기사가 없으면 "아직"이 아니라 무엇을 바꾸면 되는지 알려 준다 (2026-12-04)
 function EmptyNote({
-  message = "조건에 맞는 기사가 아직 없습니다.",
+  message = "조건에 맞는 기사가 없습니다. 검색어를 바꾸거나 기간을 넓혀 보세요.",
 }: { message?: string }) {
   return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{message}</li>;
 }
