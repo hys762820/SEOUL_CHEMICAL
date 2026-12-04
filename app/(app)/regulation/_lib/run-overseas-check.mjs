@@ -13,8 +13,8 @@
 //   --recheck-body     중국 2곳: 본문 확인 기억(regulation_overseas_body_checks)을 무시하고 본문을 다시 받는다(품목 이름·규제 단어를 바꿨을 때).
 //                      매일 실행(30일)이나 --load-history 와 같이 쓴다. --source=cn-gov,cn-mem, --dry-run 과 같이 쓸 수 있다.
 //   --dry-run          찾고 표와 비교만 한다. 표와 collection_runs 에 쓰지 않는다(표는 읽기만). --load-history 와 같이 쓰면 건수만 보여 준다.
-//   --source=us-fr,jp-egov   이 사이트만(cn-gov, cn-mem, vn-vanban, jp-egov, au-frl, us-fr, uk-leg, at-ris, se-riksdag, in-dcpc, eu-cellar, ca-justice, kr-kotra-cn)
-//                      KOTRA 중국 동향(kr-kotra-cn, 32단계) 지난 글 전부: --load-history --since=2021-01-01 --source=kr-kotra-cn
+//   --source=us-fr,jp-egov   이 사이트만(cn-gov, cn-mem, vn-vanban, jp-egov, au-frl, us-fr, uk-leg, at-ris, se-riksdag, in-dcpc, eu-cellar, ca-justice, kr-kotra-cn, kr-kotra-jp)
+//                      KOTRA 동향(kr-kotra-cn 중국 32단계, kr-kotra-jp 일본 33단계) 지난 글 전부: --load-history --since=2021-01-01 --source=kr-kotra-jp
 //   --item=19,2        이 품목만(--dry-run 과 같이, 또는 --load-history 와 같이).
 //                      --load-history --since=2026-01-01 --item=29: 추가한 품목 하나의 올해 이력만 불러온다(2026-12-04).
 //                      다른 품목의 줄은 끄지 않고, 이미 있는 줄에 걸리면 관련 품목을 합친다. 사이트별 시간 조건·요청 간격은 같다.

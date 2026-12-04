@@ -17,7 +17,8 @@ export type OverseasSource =
   | "in-dcpc"
   | "eu-cellar"
   | "ca-justice"
-  | "kr-kotra-cn";
+  | "kr-kotra-cn"
+  | "kr-kotra-jp";
 
 /** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
@@ -64,6 +65,8 @@ export const SITES: readonly SiteInfo[] = [
   // KOTRA 중국 글로벌 이슈 모니터링(2026-12-04, 32단계): 공공데이터포털 API(키 REGULATION_DATA_GO_KR_KEY). 법령 원문이 아니라 무역관 이슈 글(참고 동향).
   // 매일 무역관 지정 없이 최신 20건 1번, 올해 이력(--load-history)은 100건씩 끝까지(2026-12-04 전체 86건). KOTRA 누리집은 robots.txt 전체 금지라 열지 않는다
   { source: "kr-kotra-cn", country: "CN", countryKo: "중국", siteKo: "KOTRA 중국 동향", lang: "ko", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://www.data.go.kr/data/15146888/openapi.do" },
+  // KOTRA 일본 글로벌 이슈 모니터링(2026-12-04, 33단계): 중국과 같은 어댑터(kotra/), 주소만 다름. 매일 1번(최신 20건)
+  { source: "kr-kotra-jp", country: "JP", countryKo: "일본", siteKo: "KOTRA 일본 동향", lang: "ko", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://www.data.go.kr/data/15178608/openapi.do" },
 ];
 
 export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(

@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
+import { isKotraSource } from "../_adapters/overseas/kotra/types";
 import { OVERSEAS_COUNTRIES, type OverseasCountry, type OverseasSort } from "../_components/view";
 import { DOC_KIND_NONE_KEY, docKindInfo } from "./overseas-doc-kinds";
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
@@ -62,17 +63,19 @@ export type OverseasRow = {
   itemNos: number[];
   firstSeenAt: string;
   isNew: boolean;
-  /** 원문 요약(KOTRA 중국 동향, 2026-12-04 32단계). 다른 사이트는 null */
+  /** 원문 요약(KOTRA 동향 중국·일본, 2026-12-04 32·33단계). 다른 사이트는 null */
   summary: string | null;
+  /** KOTRA 동향 줄(중국·일본): 발행·요약, "첨부 보고서" 링크, 날짜 "공개" */
+  isKotra: boolean;
   /** 참고 동향(KOTRA 글 중 품목 이름이 걸리지 않은 글): 관련 품목 "-", "새 문서" 표시·카드에 넣지 않음 */
   isReference: boolean;
   /** 걸린 말(KOTRA: 품목 이름·규제 단어) */
   matchedTerms: string[];
 };
 
-/** 참고 동향(카드·"새 문서"에 세지 않음): KOTRA 중국 동향 중 품목 이름이 걸리지 않은 글(2026-12-04, 32단계) */
+/** 참고 동향(카드·"새 문서"에 세지 않음): KOTRA 동향(중국·일본) 중 품목 이름이 걸리지 않은 글(2026-12-04, 32·33단계) */
 export function isReferenceDoc(source: string, itemCount: number): boolean {
-  return source === "kr-kotra-cn" && itemCount === 0;
+  return isKotraSource(source) && itemCount === 0;
 }
 
 export type OverseasPage = {
@@ -250,6 +253,7 @@ export async function loadOverseasPage(
       firstSeenAt: String(r.first_seen_at),
       isNew: seen >= newSince && !isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0),
       summary: r.summary ? String(r.summary) : null,
+      isKotra: isKotraSource(source),
       isReference: isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0),
       matchedTerms: Array.isArray(r.matched_terms) ? (r.matched_terms as unknown[]).map(String) : [],
     };
@@ -297,7 +301,7 @@ function dateBasisOf(source: OverseasSource, title: string, stored: string | nul
     return { dateBasis: stored, dateNote: stored === "관보 게재일" ? "공포일은 EU 관보 게재일입니다." : "공포일은 문서일입니다(관보 게재일 정보가 없음)." };
   }
   if (source === "ca-justice") return { dateBasis: "개정일", dateNote: "공포일 칸은 캐나다 법령의 마지막 개정일입니다(법무부 법령 사이트 기준)." };
-  if (source === "kr-kotra-cn") return { dateBasis: "공개일", dateNote: "KOTRA가 글을 공개한 날입니다." };
+  if (isKotraSource(source)) return { dateBasis: "공개일", dateNote: "KOTRA가 글을 공개한 날입니다." };
   return { dateBasis: null, dateNote: null };
 }
 

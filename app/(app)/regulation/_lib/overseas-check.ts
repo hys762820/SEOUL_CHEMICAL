@@ -25,7 +25,7 @@
 // - 캐나다(ca-justice, 2026-12-04 29단계): 법령 묶음 감시(compareLaws). 정해 둔 법령 XML 의 마지막 개정일을 regulation_overseas_laws 와 비교한다.
 //   처음 저장은 기준만(해외 문서 줄 없음). 그 뒤 개정일이 바뀌면 regulation_overseas_docs 에 "법령 개정" 한 줄(doc_key "<법령 ID>@<개정일>",
 //   공포일 = 개정일, 처음 본 날 = 찾은 시각 → "새 해외 문서" 카드). 올해 이력(--load-history)은 개정일이 since 이후인 법령마다 한 줄(처음 본 날 = 개정일 09:00).
-// - KOTRA 중국 동향(kr-kotra-cn, 2026-12-04 32단계): 목록형(공공데이터포털 API). 법령 원문이 아니라 무역관 이슈 글(참고 동향).
+// - KOTRA 동향(kr-kotra-cn 중국 32단계, kr-kotra-jp 일본 33단계, 2026-12-04): 목록형(공공데이터포털 API, 한 어댑터를 나라 값으로). 법령 원문이 아니라 무역관 이슈 글(참고 동향).
 //   제목+요약의 규제 단어·품목 한글 이름으로 고른다(kotra-match.ts). 품목 이름이 걸린 글만 "새 해외 문서" 카드에 센다(overseas-screen.ts).
 //   요약은 summary 칸에 원문 그대로. 제목 번역은 하지 않는다(한국어).
 // - regulation_changes 에는 넣지 않는다. 원문 제목 그대로(번역은 title_ko 에 따로, overseas-translate.ts).
@@ -54,7 +54,8 @@ import { translateOverseasTitles } from "./overseas-translate";
 import { NAME_SEARCH_OFF, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
 import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { matchCnBody } from "./cn-body";
-import { KOTRA_SOURCE, kotraItemNames, kotraMatch } from "./kotra-match";
+import { kotraItemNames, kotraMatch } from "./kotra-match";
+import { isKotraSource } from "../_adapters/overseas/kotra";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -301,11 +302,12 @@ async function collectSite(
       const list = await adapter.listRecent(client, since);
       listSize = list.length;
       const rulePatterns = TITLE_RULE_PATTERNS[site.source];
-      // KOTRA 중국 동향(32단계): 제목+요약의 규제 단어 또는 품목 한글 이름(kotra-match.ts). 품목이 없으면 관련 품목 없이(참고)
-      const kotraNames = site.source === KOTRA_SOURCE ? kotraItemNames(items) : null;
+      // KOTRA 동향(중국 32단계·일본 33단계): 제목+요약의 규제 단어 또는 품목 한글 이름(kotra-match.ts). 품목이 없으면 관련 품목 없이(참고)
+      const kotraSource = isKotraSource(site.source) ? site.source : null;
+      const kotraNames = kotraSource ? kotraItemNames(items) : null;
       for (const doc of list) {
-        if (kotraNames) {
-          const m = kotraMatch(doc.title, doc.summary ?? null, kotraNames);
+        if (kotraSource && kotraNames) {
+          const m = kotraMatch(kotraSource, doc.title, doc.summary ?? null, kotraNames);
           refLog.push({ date: doc.publishedOn, title: doc.title, kept: m.kept, why: m.why });
           if (m.kept) found.set(doc.docKey, { ...doc, itemNos: m.itemNos, matchedTerms: [...m.names, ...m.words] });
           continue;
@@ -934,7 +936,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     for (const e of run.errors.slice(0, 5)) log(`    실패: ${e}`);
     if (run.history?.offExamples.length) log(`    이번에 안 걸려 끌 줄(예): ${run.history.offExamples.join(", ")}`);
     for (const h of run.bodyHits) log(`    남김: ${h.date ?? "-"} | ${h.title} | ${h.reasons.join(", ")} | 시행일 ${h.effective ?? "-"}`);
-    // KOTRA 중국 동향(32단계): 넣는 글과 빠진 글 모두(공개일 | 제목 | 걸린 단어·품목 또는 뺀 이유). 새 글이면 [새]
+    // KOTRA 동향(중국·일본): 넣는 글과 빠진 글 모두(공개일 | 제목 | 걸린 단어·품목 또는 뺀 이유). 새 글이면 [새]
     if (run.refLog.length) {
       const fresh = new Set((run.newDocs ?? []).map((d) => d.title));
       const kept = run.refLog.filter((x) => x.kept);

@@ -33,6 +33,7 @@ export function SiteSources({ auAccessedOn, billCheckedOn = null }: { auAccessed
         <p>중국: 출처 중국 국무원(www.gov.cn), 중국 응급관리부(www.mem.gov.cn)</p>
         {/* 32단계(2026-12-04): KOTRA 무역관 이슈 글(법령 원문 아님). 제목·요약은 원문 그대로 */}
         <p>중국 동향: 대한무역투자진흥공사(KOTRA) 중국 글로벌 이슈 모니터링, 공공데이터포털</p>
+        <p>일본 동향: 대한무역투자진흥공사(KOTRA) 일본 글로벌 이슈 모니터링, 공공데이터포털</p>
         <p>베트남: 출처 베트남 정부 법령문서(vanban.chinhphu.vn)</p>
         <p>일본: 출처 e-Gov 법령검색(laws.e-gov.go.jp). 제목 번역은 원자료를 가공(AI 번역)했음.</p>
         <p>

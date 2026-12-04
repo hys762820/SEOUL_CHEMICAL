@@ -166,7 +166,7 @@ export function OverseasTab({
               const retro = r.source === "eu-cellar" && Boolean(r.effectiveOn && r.publishedOn && r.effectiveOn < r.publishedOn);
               // 문서 종류: 한국어 이름만("공고 (Notice)" → "공고"), 원래 이름은 마우스를 올리면. 종류가 없으면 붙이지 않는다
               // KOTRA "KOTRA 동향(참고)"는 이름에 괄호가 들어 있어 자르지 않는다(2026-12-04)
-              const kindShort = r.kindLabel === "종류 없음" ? null : r.source === "kr-kotra-cn" ? r.kindLabel : r.kindLabel.replace(/\s*\(.*\)\s*$/, "");
+              const kindShort = r.kindLabel === "종류 없음" ? null : r.isKotra ? r.kindLabel : r.kindLabel.replace(/\s*\(.*\)\s*$/, "");
               // 제목에 마우스를 올리면: 번역 제목 전체(잘린 제목을 다 보이게) + 원문 제목 + 기관(+ 문서 번호, 처음 제정)
               const hover = [r.titleKo ?? r.title, r.titleKo ? r.title : null, r.issuer || r.siteKo, r.docNumber, r.enactedOn ? `처음 제정 ${dotDate(r.enactedOn)}` : null]
                 .filter(Boolean)
@@ -211,7 +211,7 @@ export function OverseasTab({
                   <div className={`${LIST_CELL} min-w-0`}>
                   <p className="flex min-w-0 flex-wrap items-baseline leading-snug text-ink md:flex-nowrap">
                     <a
-                      lang={r.titleKo || r.source === "kr-kotra-cn" ? "ko" : COUNTRY_LANG[r.country]}
+                      lang={r.titleKo || r.isKotra ? "ko" : COUNTRY_LANG[r.country]}
                       title={hover || undefined}
                       href={r.url}
                       target="_blank"
@@ -245,11 +245,11 @@ export function OverseasTab({
                     )}
                     {r.isNew && <span className="ml-1.5 shrink-0 rounded bg-brand-navy px-1.5 py-px text-[11px] font-bold whitespace-nowrap text-white">새 문서</span>}
                     <span className="shrink-0">
-                      <SourceLink href={r.url} label={r.source === "kr-kotra-cn" ? "첨부 보고서" : `${r.siteKo} 원문`} />
+                      <SourceLink href={r.url} label={r.isKotra ? "첨부 보고서" : `${r.siteKo} 원문`} />
                     </span>
                   </p>
-                  {/* KOTRA 중국 동향(2026-12-04): 발행 무역관과 원문 요약(KOTRA 원문 그대로, 우리가 요약하지 않음) */}
-                  {r.source === "kr-kotra-cn" && (
+                  {/* KOTRA 동향 중국·일본(2026-12-04): 발행 무역관과 원문 요약(KOTRA 원문 그대로, 우리가 요약하지 않음) */}
+                  {r.isKotra && (
                     <>
                       <p className="mt-1 text-[12.5px] text-ink">발행 {r.issuer || "KOTRA"}</p>
                       {r.summary && <p className="mt-0.5 line-clamp-3 text-[13px] leading-snug whitespace-pre-line text-ink">{r.summary}</p>}
@@ -258,7 +258,7 @@ export function OverseasTab({
                   </div>
                   {/* 날짜 칸: 시행(굵게, 여러 개면 "외" (i)) / 시행 예정 표시 / 공포(작게). 시행일이 없으면 "시행 -" */}
                   <div className={LIST_CELL}>
-                    {r.source === "kr-kotra-cn" ? (
+                    {r.isKotra ? (
                       // KOTRA 글은 시행일이 없다: 공개일만
                       <DateCell main={`공개 ${dotDate(r.publishedOn)}`} />
                     ) : (
