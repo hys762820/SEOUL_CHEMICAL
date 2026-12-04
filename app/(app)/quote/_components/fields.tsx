@@ -118,7 +118,8 @@ export function Field({
 }
 
 /** 비어 있으면 한 줄이고, 내용이 늘면 따라 커지는 글 칸 */
-export function GrowingTextarea({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+/** minHeight: 처음 높이(Tailwind min-h 클래스). 글이 많으면 더 늘어난다. */
+export function GrowingTextarea({ value, onChange, minHeight = "" }: { value: string; onChange: (value: string) => void; minHeight?: string }) {
   const text = "col-start-1 row-start-1 min-w-0 text-[14px] leading-[1.55] break-words whitespace-pre-wrap";
   return (
     <div className="grid">
@@ -129,7 +130,7 @@ export function GrowingTextarea({ value, onChange }: { value: string; onChange: 
         onChange={(e) => onChange(e.target.value)}
       />
       {/* 같은 글을 보이지 않게 겹쳐 두어 높이를 맞춘다. */}
-      <div aria-hidden="true" className={`${text} invisible border border-transparent px-3 py-2.5`}>
+      <div aria-hidden="true" className={`${text} invisible border border-transparent px-3 py-2.5 ${minHeight}`}>
         {value + " "}
       </div>
     </div>

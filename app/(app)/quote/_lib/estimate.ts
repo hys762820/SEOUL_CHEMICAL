@@ -99,7 +99,8 @@ export const FONT_EXCEL: Record<FontKey, string> = { pretendard: "Pretendard", m
 export const OPTIONAL_COLUMNS = { spec: "규격(kg)", qty: "수량(포)", unitPrice: "단가", vat: "세액", note: "비고" } as const;
 export type OptionalColumn = keyof typeof OPTIONAL_COLUMNS;
 /** 받는 곳 아래에서 숨길 수 있는 줄. 날짜는 늘 보인다. */
-export const INFO_ROWS = { phone: "연락처", fax: "팩스", contact: "담당" } as const;
+/** 받는 곳 칸. '담당'은 아래 '견적 담당자'와 헷갈려 뺐다(2026-12-04 담당자 요청). */
+export const INFO_ROWS = { phone: "연락처", fax: "팩스" } as const;
 export type InfoRow = keyof typeof INFO_ROWS;
 
 export type ExtraCell = { label: string; value: string };
@@ -487,7 +488,6 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
   const info: string[] = [`날      짜 : ${koreanDate(estimate.date)}`];
   if (!layout.hiddenInfo.includes("phone")) info.push(`연 락 처 : ${to.phone}`);
   if (!layout.hiddenInfo.includes("fax")) info.push(`팩      스 : ${to.fax}`);
-  if (!layout.hiddenInfo.includes("contact") && to.contact) info.push(`담      당 : ${to.contact}`);
   for (const cell of layout.extraInfo) info.push(`${cell.label} : ${cell.value}`);
   info.forEach((text, i) => merge(4 + i, 0, split - 1, s(text, "plain")));
   heights[1] = 30;

@@ -108,11 +108,13 @@ export function EstimatePreview({ estimate, onVatMode }: { estimate: Estimate; o
   );
 }
 
-/** 견적서를 크게 보는 창. 회색 바탕 위에 종이처럼 놓고, 넓은 화면에서는 한 장을 창 높이에 맞춰 내리지 않고 본다. */
+/** 견적서를 크게 보는 창. 회색 바탕 위에 종이처럼 놓고, 글자를 읽을 수 있게 창 너비에 맞춰(실제 크기까지) 그린다. 길면 창 안에서 내려 본다. */
 function LargeView({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
   return (
-    <Modal open={open} onClose={onClose} size="lg" title="견적서 미리보기" description="한 장을 창에 맞춰 봅니다. 바깥을 누르거나 Esc 로 닫습니다." bodyClassName="bg-[#eef1f5] p-0">
-      <FitPage className="p-5 min-[900px]:h-[calc(100vh-150px)]">{children}</FitPage>
+    <Modal open={open} onClose={onClose} size="lg" title="견적서 미리보기" description="크게 봅니다. 바깥을 누르거나 Esc 로 닫습니다." bodyClassName="bg-[#eef1f5] p-0">
+      <FitPage widthOnly className="p-5">
+        {children}
+      </FitPage>
     </Modal>
   );
 }

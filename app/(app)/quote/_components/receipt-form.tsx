@@ -404,7 +404,7 @@ export function ReceiptForm({ today }: { today: string }) {
   return (
     // 넓은 화면에서는 담당자가 고른 크기(브라우저 110% 에서 이 화면 90% 를 본 크기 = 0.99)로 그린다(--quote-zoom). 휴대폰은 그대로다.
     // zoom 안에서는 100vw 가 화면 너비 그대로라, 접수 칸 너비 계산에서 배율로 나눠 브라우저 배율과 같게 맞춘다.
-    <div className="@container [--quote-form-height:645px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.99]">
+    <div className="@container [--quote-form-height:652px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.99]">
     {/*
       접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 760px, 최대 760px). 나머지 폭은 견적서 미리보기가 쓴다.
       사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
@@ -740,7 +740,8 @@ export function ReceiptForm({ today }: { today: string }) {
                   </datalist>
                 </Field>
                 <Field label="비고">
-                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
+                  {/* 비고는 여러 줄로 적는 일이 많아 처음부터 높게 둔다(03 단계 아래 빈 곳도 채운다). */}
+                  <GrowingTextarea minHeight="min-h-[120px]" value={input.memo} onChange={(v) => set("memo", v)} />
                 </Field>
               </div>
             </div>

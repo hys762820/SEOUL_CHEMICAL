@@ -382,7 +382,6 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
     { key: "date", name: "날 짜", value: estimate.date, onChange: (v) => edit?.set("date", v), type: "date" },
     ...(!layout.hiddenInfo.includes("phone") ? [{ key: "phone", name: "연락처", value: to.phone, onChange: (v: string) => setTo("phone", v) }] : []),
     ...(!layout.hiddenInfo.includes("fax") ? [{ key: "fax", name: "팩 스", value: to.fax, onChange: (v: string) => setTo("fax", v) }] : []),
-    ...(!layout.hiddenInfo.includes("contact") && (edit || to.contact) ? [{ key: "contact", name: "담 당", value: to.contact, onChange: (v: string) => setTo("contact", v) }] : []),
     ...layout.extraInfo.map((cell, i) => ({ key: `extra-${i}`, name: cell.label, value: cell.value })),
   ];
 
