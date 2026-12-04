@@ -16,9 +16,11 @@ export type OverseasSource =
   | "se-riksdag"
   | "in-dcpc"
   | "eu-cellar"
-  | "ca-justice";
+  | "ca-justice"
+  | "kr-kotra-cn";
 
-export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv";
+/** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
+export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
 
 /** 사이트 하나의 고정 정보. 간격·상한은 사이트 규칙(robots Crawl-delay, 이용 안내)에 맞췄다. */
 export type SiteInfo = {
@@ -59,6 +61,9 @@ export const SITES: readonly SiteInfo[] = [
   { source: "eu-cellar", country: "EU", countryKo: "EU", siteKo: "EU 관보", lang: "en", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://publications.europa.eu/" },
   // 캐나다(2026-12-04, 29단계): 법무부 법령 XML(robots.txt 없음). 정해 둔 법령 3개의 마지막 개정일만 비교(법령 묶음 감시, watchLaws). 하루 3번
   { source: "ca-justice", country: "CA", countryKo: "캐나다", siteKo: "캐나다 법무부 법령", lang: "en", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 15, home: "https://laws-lois.justice.gc.ca/" },
+  // KOTRA 중국 글로벌 이슈 모니터링(2026-12-04, 32단계): 공공데이터포털 API(키 REGULATION_DATA_GO_KR_KEY). 법령 원문이 아니라 무역관 이슈 글(참고 동향).
+  // 매일 무역관 지정 없이 최신 20건 1번, 올해 이력(--load-history)은 100건씩 끝까지(2026-12-04 전체 86건). KOTRA 누리집은 robots.txt 전체 금지라 열지 않는다
+  { source: "kr-kotra-cn", country: "CN", countryKo: "중국", siteKo: "KOTRA 중국 동향", lang: "ko", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://www.data.go.kr/data/15146888/openapi.do" },
 ];
 
 export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(
@@ -95,6 +100,8 @@ export type OverseasDoc = {
   versionLabel?: string | null;
   /** 공포일 칸이 무엇인지(EU: "관보 게재일" 또는 "문서일", 2026-12-04). regulation_overseas_docs.date_basis */
   dateBasis?: string | null;
+  /** 원문 요약(KOTRA smmarCn, HTML 글자만 풂, 2026-12-04 32단계). regulation_overseas_docs.summary. 다른 사이트는 없음 */
+  summary?: string | null;
 };
 
 /** 법령 묶음 감시(캐나다, 2026-12-04): 정해 둔 법령 하나의 지금 판. text = 본문 글자(품목 이름·원문 조각을 찾는 데만 쓰고 저장하지 않음) */

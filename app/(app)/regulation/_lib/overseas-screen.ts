@@ -9,6 +9,7 @@
 //   한 페이지 10줄(PAGE_SIZE, 정렬한 뒤 그 페이지 줄만 전부 읽는다).
 // - "새 문서"·요약 카드·기간 버튼은 모두 처음 본 날(first_seen_at) 하나로 센다(2026-12-03, 기준 저장 예외를 없앰).
 //   카드 "새 해외 문서" = 처음 본 날이 최근 7일(periodStart)인 켜진 줄 수 = 목록 [최근 7일] 전체 건수.
+//   단 KOTRA 중국 동향 중 품목 이름이 걸리지 않은 참고 동향은 카드·"새 문서" 표시에 넣지 않는다(목록에는 보인다, 2026-12-04 32단계).
 //   처음 본 날: 매일 실행에서 찾은 시각, 올해 이력 불러오기는 공포일 09:00(서울)(overseas-check.ts).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -61,7 +62,18 @@ export type OverseasRow = {
   itemNos: number[];
   firstSeenAt: string;
   isNew: boolean;
+  /** 원문 요약(KOTRA 중국 동향, 2026-12-04 32단계). 다른 사이트는 null */
+  summary: string | null;
+  /** 참고 동향(KOTRA 글 중 품목 이름이 걸리지 않은 글): 관련 품목 "-", "새 문서" 표시·카드에 넣지 않음 */
+  isReference: boolean;
+  /** 걸린 말(KOTRA: 품목 이름·규제 단어) */
+  matchedTerms: string[];
 };
+
+/** 참고 동향(카드·"새 문서"에 세지 않음): KOTRA 중국 동향 중 품목 이름이 걸리지 않은 글(2026-12-04, 32단계) */
+export function isReferenceDoc(source: string, itemCount: number): boolean {
+  return source === "kr-kotra-cn" && itemCount === 0;
+}
 
 export type OverseasPage = {
   rows: OverseasRow[];
@@ -160,7 +172,15 @@ export async function loadOverseasPage(
   const kindCounts = [...kindMap.entries()]
     .map(([kind, g]) => ({
       kind,
-      label: kind === DOC_KIND_NONE_KEY ? "종류 없음" : g.ko ? `${g.ko} (${[...g.raws].join(", ")})` : kind,
+      // 원문이 한국어 이름과 같은 종류(캐나다 "법령 개정", KOTRA "KOTRA 동향(참고)")는 괄호를 붙이지 않는다
+      label:
+        kind === DOC_KIND_NONE_KEY
+          ? "종류 없음"
+          : g.ko
+            ? [...g.raws].some((r) => r !== g.ko)
+              ? `${g.ko} (${[...g.raws].filter((r) => r !== g.ko).join(", ")})`
+              : g.ko
+            : kind,
       count: g.count,
     }))
     .sort((a, b) => Number(a.kind === DOC_KIND_NONE_KEY) - Number(b.kind === DOC_KIND_NONE_KEY) || b.count - a.count || a.kind.localeCompare(b.kind));
@@ -185,7 +205,7 @@ export async function loadOverseasPage(
   const { data: rawRows, error } = pageIds.length
     ? await db
         .from(OVERSEAS_TABLE)
-        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, effective_on_multi, effective_source, enacted_on, url, item_nos, matched_terms, first_seen_at, doc_key, date_basis")
+        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, effective_on_multi, effective_source, enacted_on, url, item_nos, matched_terms, first_seen_at, doc_key, date_basis, summary")
         .in("id", pageIds)
     : { data: [], error: null };
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
@@ -228,7 +248,10 @@ export async function loadOverseasPage(
       url: String(r.url),
       itemNos: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
       firstSeenAt: String(r.first_seen_at),
-      isNew: seen >= newSince,
+      isNew: seen >= newSince && !isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0),
+      summary: r.summary ? String(r.summary) : null,
+      isReference: isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0),
+      matchedTerms: Array.isArray(r.matched_terms) ? (r.matched_terms as unknown[]).map(String) : [],
     };
   });
   return {
@@ -274,6 +297,7 @@ function dateBasisOf(source: OverseasSource, title: string, stored: string | nul
     return { dateBasis: stored, dateNote: stored === "관보 게재일" ? "공포일은 EU 관보 게재일입니다." : "공포일은 문서일입니다(관보 게재일 정보가 없음)." };
   }
   if (source === "ca-justice") return { dateBasis: "개정일", dateNote: "공포일 칸은 캐나다 법령의 마지막 개정일입니다(법무부 법령 사이트 기준)." };
+  if (source === "kr-kotra-cn") return { dateBasis: "공개일", dateNote: "KOTRA가 글을 공개한 날입니다." };
   return { dateBasis: null, dateNote: null };
 }
 
@@ -303,11 +327,13 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
   const [runs, res] = await Promise.all([
     loadOverseasRuns(db),
-    db.from(OVERSEAS_TABLE).select("country").eq("is_active", true).gte("first_seen_at", since).limit(10_000),
+    db.from(OVERSEAS_TABLE).select("country, source, item_nos").eq("is_active", true).gte("first_seen_at", since).limit(10_000),
   ]);
   if (res.error) throw new Error(`해외 문서 읽기 실패: ${res.error.message}`);
   const by = new Map<string, number>();
   for (const r of res.data ?? []) {
+    // 참고 동향(KOTRA 글 중 품목 이름이 걸리지 않은 글)은 세지 않는다(2026-12-04, 32단계)
+    if (isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0)) continue;
     by.set(String(r.country), (by.get(String(r.country)) ?? 0) + 1);
   }
   const order = Object.keys(OVERSEAS_COUNTRIES);

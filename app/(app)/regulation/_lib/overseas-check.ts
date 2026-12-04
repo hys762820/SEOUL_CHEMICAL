@@ -25,6 +25,9 @@
 // - 캐나다(ca-justice, 2026-12-04 29단계): 법령 묶음 감시(compareLaws). 정해 둔 법령 XML 의 마지막 개정일을 regulation_overseas_laws 와 비교한다.
 //   처음 저장은 기준만(해외 문서 줄 없음). 그 뒤 개정일이 바뀌면 regulation_overseas_docs 에 "법령 개정" 한 줄(doc_key "<법령 ID>@<개정일>",
 //   공포일 = 개정일, 처음 본 날 = 찾은 시각 → "새 해외 문서" 카드). 올해 이력(--load-history)은 개정일이 since 이후인 법령마다 한 줄(처음 본 날 = 개정일 09:00).
+// - KOTRA 중국 동향(kr-kotra-cn, 2026-12-04 32단계): 목록형(공공데이터포털 API). 법령 원문이 아니라 무역관 이슈 글(참고 동향).
+//   제목+요약의 규제 단어·품목 한글 이름으로 고른다(kotra-match.ts). 품목 이름이 걸린 글만 "새 해외 문서" 카드에 센다(overseas-screen.ts).
+//   요약은 summary 칸에 원문 그대로. 제목 번역은 하지 않는다(한국어).
 // - regulation_changes 에는 넣지 않는다. 원문 제목 그대로(번역은 title_ko 에 따로, overseas-translate.ts).
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
@@ -51,6 +54,7 @@ import { translateOverseasTitles } from "./overseas-translate";
 import { NAME_SEARCH_OFF, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
 import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { matchCnBody } from "./cn-body";
+import { KOTRA_SOURCE, kotraItemNames, kotraMatch } from "./kotra-match";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -155,6 +159,8 @@ export type SiteRun = {
   bodyNotFound: number; // 본문 영역을 못 찾은 문서 수
   bodyChecks: BodyCheckRow[]; // 기억 표에 넣을 줄(이번에 본문을 받은 문서, 실패한 문서는 빼고)
   bodyHits: { date: string | null; title: string; reasons: string[]; effective: string | null }[]; // 본문·제목으로 남긴 문서(실행 출력)
+  /** KOTRA 중국 동향(32단계): 받은 글마다 넣음/뺌과 이유(실행 출력, 저장 전 확인용). 다른 사이트는 빈 배열 */
+  refLog: { date: string | null; title: string; kept: boolean; why: string }[];
   saved: boolean;
   effectiveFetches: number; // 새 문서 시행일을 따로 물은 수(영국·호주)
   adapter: OverseasSiteAdapter; // 시행일을 따로 물을 때 같은 사이트 규칙(client)으로 쓴다
@@ -210,7 +216,7 @@ function itemQueries(site: SiteInfo, items: ListItem[]): { queries: ItemQuery[];
   for (const it of items) {
     const nameOff = NAME_SEARCH_OFF[site.source]?.includes(it.no) ?? false; // 그 사이트에서는 이름 없이 CAS·HS만
     // 그 사이트에서만 더 쓰는 이름(인도 IN_ALT, 2026-12-04)은 기본 이름 뒤에(겹치면 빼고)
-    const base = !nameOff ? itemOverseasTerms(it, site.lang) : [];
+    const base = !nameOff ? itemOverseasTerms(it, site.lang as OverseasLang) : []; // 한국어 출처(ko)는 이 함수를 부르지 않는다(collectSite)
     const extra = siteExtraTerms(site.source, it.no).filter((t) => !base.some((b) => b.toLowerCase() === t.toLowerCase()));
     const terms = [...base, ...extra];
     const byCode = site.source === "us-fr" || site.source === "uk-leg";
@@ -259,7 +265,9 @@ async function collectSite(
 ): Promise<SiteRun> {
   const adapter = getOverseasAdapter(site.source, sample);
   const client = new PoliteClient(site);
-  const { queries, skipped } = itemQueries(site, items);
+  // 한국어 출처(KOTRA)는 외국어 이름 대신 품목 한글 이름으로 맞춘다(kotra-match.ts)
+  const { queries, skipped } = site.lang === "ko" ? { queries: [] as ItemQuery[], skipped: [] as number[] } : itemQueries(site, items);
+  const refLog: SiteRun["refLog"] = [];
   const found = new Map<string, FoundDoc>();
   const errors: string[] = [];
   let capNote = "";
@@ -293,7 +301,15 @@ async function collectSite(
       const list = await adapter.listRecent(client, since);
       listSize = list.length;
       const rulePatterns = TITLE_RULE_PATTERNS[site.source];
+      // KOTRA 중국 동향(32단계): 제목+요약의 규제 단어 또는 품목 한글 이름(kotra-match.ts). 품목이 없으면 관련 품목 없이(참고)
+      const kotraNames = site.source === KOTRA_SOURCE ? kotraItemNames(items) : null;
       for (const doc of list) {
+        if (kotraNames) {
+          const m = kotraMatch(doc.title, doc.summary ?? null, kotraNames);
+          refLog.push({ date: doc.publishedOn, title: doc.title, kept: m.kept, why: m.why });
+          if (m.kept) found.set(doc.docKey, { ...doc, itemNos: m.itemNos, matchedTerms: [...m.names, ...m.words] });
+          continue;
+        }
         if (rulePatterns) {
           // EU: 이름은 euTitleMatch(혼합물은 관련 품목 없이), 이름이 없으면 좁은 규제 단어
           const mixtures: string[] = [];
@@ -422,7 +438,7 @@ async function collectSite(
     calls: client.calls,
     retries: client.retries,
     seconds: client.seconds(),
-    queriedItems: skippedReason ? 0 : queries.length,
+    queriedItems: skippedReason ? 0 : site.lang === "ko" ? items.length : queries.length,
     skippedItems: skipped,
     listSize,
     found: [...found.values()],
@@ -438,6 +454,7 @@ async function collectSite(
     bodyNotFound: body.notFound,
     bodyChecks: body.checks,
     bodyHits: body.hits,
+    refLog,
     skippedReason,
     saved: false,
     effectiveFetches: 0,
@@ -712,6 +729,7 @@ async function compareAndSave(
     enacted_on: d.enactedOn ?? null,
     version_label: d.versionLabel ?? null,
     date_basis: d.dateBasis ?? null,
+    ...(d.summary !== undefined ? { summary: d.summary } : {}), // KOTRA 요약(다른 사이트는 칸을 건드리지 않음)
     ...effectiveCols(d),
     url: d.url,
     item_nos: [...d.itemNos].sort((a, b) => a - b),
@@ -736,6 +754,7 @@ async function compareAndSave(
         item_nos: [...itemNos].sort((a, b) => a - b),
         matched_terms: terms,
         ...dateCols(doc),
+        ...(doc.summary !== undefined ? { summary: doc.summary } : {}),
       };
       if (doc.effectiveOn || refetched.has(doc.docKey)) Object.assign(patch, effectiveCols(doc));
       if (doc.seenAt) patch.first_seen_at = doc.seenAt;
@@ -915,6 +934,15 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     for (const e of run.errors.slice(0, 5)) log(`    실패: ${e}`);
     if (run.history?.offExamples.length) log(`    이번에 안 걸려 끌 줄(예): ${run.history.offExamples.join(", ")}`);
     for (const h of run.bodyHits) log(`    남김: ${h.date ?? "-"} | ${h.title} | ${h.reasons.join(", ")} | 시행일 ${h.effective ?? "-"}`);
+    // KOTRA 중국 동향(32단계): 넣는 글과 빠진 글 모두(공개일 | 제목 | 걸린 단어·품목 또는 뺀 이유). 새 글이면 [새]
+    if (run.refLog.length) {
+      const fresh = new Set((run.newDocs ?? []).map((d) => d.title));
+      const kept = run.refLog.filter((x) => x.kept);
+      log(`    넣는 글 ${kept.length}건:`);
+      for (const x of kept) log(`      ${x.date ?? "-"} | ${x.title} | ${x.why}${fresh.has(x.title) ? " [새]" : ""}`);
+      log(`    빠진 글 ${run.refLog.length - kept.length}건:`);
+      for (const x of run.refLog.filter((y) => !y.kept)) log(`      ${x.date ?? "-"} | ${x.title} | ${x.why}`);
+    }
     for (const l of run.laws ?? []) {
       log(`    법령: ${l.lawId} | ${l.title} | 마지막 개정 ${l.lastAmendedOn ?? "-"} | ${l.hits.map((h) => `${h.no}번 "${h.snippet}"`).join(" / ") || "걸린 품목 없음"}`);
     }
