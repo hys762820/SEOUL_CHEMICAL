@@ -22,7 +22,7 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 품목 고르기(`item-picker`), 목록 옆 상세 패널(`notice-side-panel`)과 그 안의 일정 상자(`schedule-box`)·좁은 조건 표(`conditions-compact`)·검토 상태 단추(`review-segment`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 그래프(`company-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
+| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 품목 고르기(`item-picker`), 목록 옆 상세 패널(`notice-side-panel`)과 그 안의 일정 상자(`schedule-box`)·좁은 조건 표(`conditions-compact`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 그래프(`company-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
 | `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. 낙찰자가 미정이던 결과를 다시 확인하고, 품목이 여러 개인 공고의 품목별 수량을 받는다. `collection_runs`에 기록한다 |
 | `_lib/notice-items.ts` | 품목이 여러 개인 공고의 품목별 계산. 나눠 입찰한 공고는 입찰 분류의 품목 하나로 톤당 단가를 낸다 |
 | `_lib/backfill.ts` | 과거 자료 받기. 공고와 낙찰은 주 단위로 최근부터 거꾸로 받고, 받은 주는 `bid_backfill_weeks`에 적어 이어서 받는다. 계약은 그 뒤에 낙찰 공고마다 공고번호로 찾는다 |

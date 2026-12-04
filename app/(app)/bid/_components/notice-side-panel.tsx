@@ -9,7 +9,6 @@ import { KindBadge, UrgentBadge } from "./badges";
 import { ConditionsCompact } from "./conditions-compact";
 import { EstimatePanel } from "./estimate-panel";
 import { ReviewForm } from "./review-controls";
-import { ReviewSegment } from "./review-segment";
 import { ScheduleBox } from "./schedule-box";
 
 export const SIDE_TABS = [
@@ -50,7 +49,7 @@ function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
 
 /**
  * 입찰 공고 화면의 오른쪽 칸. 목록에서 고른 공고 한 건을 탭 세 개로 보여 준다.
- * 공고명, 단추, 탭은 위에 고정이고 탭 내용만 따로 스크롤된다.
+ * 공고명, 단추, 탭은 위에 고정이고(검토 상태는 왼쪽 목록에서 바꾼다) 탭 내용만 따로 스크롤된다.
  * 공고 상세 화면과 같은 자료를 읽는다. AI 요약 만들기와 톤수 확인은 상세 화면에만 있다.
  */
 export async function NoticeSidePanel({
@@ -75,30 +74,22 @@ export async function NoticeSidePanel({
   return (
     <aside aria-label="고른 공고" className="hidden min-h-0 flex-col rounded-xl border border-line bg-white min-[1500px]:flex">
       <div className="flex-none px-[18px] pt-4">
-        <div className="mb-1 flex flex-wrap items-center gap-1.5">
+        <div className="mb-1 flex min-h-[26px] items-center gap-1.5">
           <KindBadge kind={notice.notice_kind} />
           <UrgentBadge name={notice.notice_name} />
+          <div className="ml-auto flex flex-none items-center gap-1.5">
+            {notice.detail_url && (
+              <a href={notice.detail_url} target="_blank" rel="noreferrer" className="rounded-md bg-brand-navy px-2 py-1 text-[12px] font-bold whitespace-nowrap text-white hover:bg-brand-navy-hover">
+                나라장터 ↗
+              </a>
+            )}
+            <Link href={`/bid/detail?id=${notice.id}`} className="rounded-md border border-brand-navy/30 bg-white px-2 py-1 text-[12px] font-bold whitespace-nowrap text-brand-navy hover:bg-brand-sky-pale">
+              전체 화면
+            </Link>
+          </div>
         </div>
         <h2 className="text-[16.5px] leading-snug font-extrabold tracking-[-0.01em] text-ink">{notice.notice_name}</h2>
-        <p className="mt-0.5 mb-2.5 text-[12px] break-words text-faint">
-          {notice.notice_no}-{notice.notice_ord} · {notice.item_name ?? "품목 없음"} · {notice.demand_inst_name ?? "-"}
-        </p>
-        <div className="grid grid-cols-2 gap-2">
-          {notice.detail_url ? (
-            <a href={notice.detail_url} target="_blank" rel="noreferrer" className="rounded-lg bg-brand-navy py-2 text-center text-[13px] font-bold text-white hover:bg-brand-navy-hover">
-              나라장터 열기 ↗
-            </a>
-          ) : (
-            <span className="rounded-lg bg-line-soft py-2 text-center text-[13px] font-bold text-faint">나라장터 주소 없음</span>
-          )}
-          <Link href={`/bid/detail?id=${notice.id}`} className="rounded-lg border border-brand-navy/30 bg-white py-2 text-center text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
-            전체 화면으로 보기
-          </Link>
-        </div>
-        <div className="mt-2.5">
-          <ReviewSegment key={`${notice.id}-${notice.review_status}`} id={notice.id} status={notice.review_status} />
-        </div>
-        <nav aria-label="공고 내용" className="mt-3 grid grid-cols-3 border-b border-line">
+        <nav aria-label="공고 내용" className="mt-2 grid grid-cols-3 border-b border-line">
           {SIDE_TABS.map((t) => (
             <Link
               key={t.value}
@@ -201,6 +192,8 @@ function InfoTab({ notice, now, summary, price }: { notice: NoticeRow; now: Date
       <Section title="공고 정보">
         <InfoTable
           rows={[
+            ["공고번호", `${notice.notice_no}-${notice.notice_ord}`],
+            ["품목", notice.item_name ?? "품목 없음"],
             ["공고기관", notice.notice_inst_name ?? "-"],
             ["수요기관", notice.demand_inst_name ?? "-"],
             ["입찰·계약 방법", `${notice.bid_method ?? "-"} · ${notice.contract_method ?? "-"}`],
