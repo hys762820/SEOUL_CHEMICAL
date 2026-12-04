@@ -333,7 +333,8 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
       unload: latest.unload_method ? UNLOAD_METHODS[latest.unload_method] : "",
       payment: latest.payment_terms ?? "",
     }),
-    remarks: "",
+    // 접수의 비고를 견적서 비고에 넣는다. 여러 접수면 같은 글은 한 번만, 접수 순서대로.
+    remarks: [...new Set(sorted.map((r) => r.memo?.trim() ?? "").filter(Boolean))].join("\n"),
   };
 }
 
@@ -377,7 +378,8 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
       unload: input.unloadMethod ? UNLOAD_METHODS[input.unloadMethod as UnloadMethod] : "",
       payment: input.paymentTerms.trim(),
     }),
-    remarks: "",
+    // 접수의 비고는 견적서 비고에 그대로 나온다(접수 상세와 같다).
+    remarks: input.memo.trim(),
   };
 }
 

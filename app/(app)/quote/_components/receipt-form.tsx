@@ -792,7 +792,7 @@ export function ReceiptForm({ today }: { today: string }) {
                     ))}
                   </datalist>
                 </Field>
-                <Field label="비고">
+                <Field label="비고" hl="remarks">
                   <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                 </Field>
               </div>

@@ -355,7 +355,7 @@ const FILL = "bg-[linear-gradient(#fde9a3,#fde9a3)] bg-bottom bg-no-repeat trans
 /**
  * blank: 견적서마다 달라지는 금액 칸(합계금액, 합계 줄)을 비운다. 양식만 보여 줄 때 쓴다.
  * highlight: 칠할 칸 이름들. to.name, info.date|phone|fax, title, grand(합계금액), totals(합계 줄), conditions,
- *   row:{줄}(그 줄 전체), row:{줄}:{열}, fee:deliveryFee|truckFee(그 줄 전체), money(공급가액·세액·합계 모든 칸).
+ *   remarks(비고), manager(견적 담당자), row:{줄}(그 줄 전체), row:{줄}:{열}, fee:deliveryFee|truckFee(그 줄 전체), money(공급가액·세액·합계 모든 칸).
  *   주지 않으면(PDF·인쇄 등) 아무것도 칠하지 않는다.
  */
 export function EstimateDocument({
@@ -686,7 +686,7 @@ export function EstimateDocument({
                 </p>
               ))}
             </td>
-            <td className={`${box} px-3`}>
+            <td className={`${box} px-3 ${hl("remarks")}`}>
               {remarks.map((l, i) => (
                 <p key={i} className={`whitespace-pre-wrap ${edit ? "text-muted" : ""}`}>
                   {l}
