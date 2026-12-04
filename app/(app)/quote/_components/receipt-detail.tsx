@@ -17,6 +17,7 @@ import { EstimateWorkspace } from "./estimate-editor";
 import { SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { STAGE_TONE } from "./history-filters";
 import { SavedProgress } from "./progress-panel";
 import { timeWindowText, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
 import { OrderFiles } from "./order-files";
@@ -149,11 +150,11 @@ export function ReceiptDetail({
 
   return (
     <>
-      <section className="mb-4 rounded-xl border border-line bg-white px-4 py-2.5">
+      <section className="mb-1 rounded-xl border border-line bg-white px-4 pt-2.5 pb-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="min-w-0 text-[20px] leading-tight font-extrabold tracking-[-0.03em] break-words">{draft.apartmentName || record.apartment_name}</h1>
           <span className="flex items-center gap-3">
-            <span className="rounded-full bg-brand-sky-pale px-2.5 py-0.5 text-[12px] font-bold text-brand-navy">{stageOf(record).label}</span>
+            <StageBadge record={record} />
             <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
@@ -221,6 +222,21 @@ export function ReceiptDetail({
         />
       )}
     </>
+  );
+}
+
+/** 진행 단계. 이력관리 단계 카드와 같은 색(견적 대기 머스터드, 발주 대기 파랑, 발주 확정 초록)으로 칠한다. */
+function StageBadge({ record }: { record: ReceiptRecord }) {
+  const stage = stageOf(record);
+  const tone = STAGE_TONE[stage.key];
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-2.5 py-0.5 text-[12.5px] font-extrabold whitespace-nowrap"
+      style={{ background: tone.soft, borderColor: tone.color, color: tone.ink }}
+    >
+      <span aria-hidden className="size-2 rounded-full" style={{ background: tone.color }} />
+      {stage.label}
+    </span>
   );
 }
 

@@ -21,8 +21,8 @@ export function historyHref(filters: Filters, size: number): string {
   return query.size ? `/quote/history?${query}` : "/quote/history";
 }
 
-/** 단계 색. 규제 화면의 요약 카드처럼 흰 카드 위쪽 띠로 단계를 구분한다. */
-const STAGE_TONE = {
+/** 단계 색. 규제 화면의 요약 카드처럼 흰 카드 위쪽 띠로 단계를 구분한다. 접수 상세의 단계 표시도 같은 색을 쓴다. */
+export const STAGE_TONE = {
   // 신호등 톤을 채도를 낮춰 차분하게: 머스터드(기다림) · 스틸 블루(진행) · 올리브(완료). 숫자는 같은 계열의 짙은 색.
   toQuote: { color: "#e0a73a", soft: "#fbf1dc", ink: "#8a5f0e" },
   toOrder: { color: "#4f7cb8", soft: "#e8eff8", ink: "#2c4f80" },

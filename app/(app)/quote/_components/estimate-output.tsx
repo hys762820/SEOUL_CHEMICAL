@@ -415,7 +415,7 @@ export function EstimateDocument({
       {/* 머리: 맨 위에 견적번호. 그 아래 왼쪽은 제목·받는 곳, 오른쪽은 공급자(제목 줄부터 시작) */}
       <p className={`${line} w-fit px-3 py-1 font-semibold whitespace-nowrap`}>견적번호 : {estimate.number || "저장 후 부여"}</p>
       <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-5 min-[600px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] print:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 flex-col justify-between gap-5">
           <div className="flex items-center gap-3">
             <h2 className="font-extrabold tracking-[0.35em] whitespace-nowrap" style={{ fontSize: `${layout.titleSize}px` }}>
               견적서
@@ -424,11 +424,13 @@ export function EstimateDocument({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={LOGO_SRC} alt="서울케미칼" className="h-10 w-auto" />
           </div>
-          <div className="mt-5 flex items-end gap-1 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
-            <span className={`min-w-0 flex-1 rounded-sm ${hl("to.name")}`}>{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
-            <span className="flex-none whitespace-nowrap">귀하</span>
-          </div>
-          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
+          {/* 받는 곳과 날짜·연락처·팩스는 한 덩어리로 공급자 표의 아래 끝에 맞춘다(팩스 밑이 비지 않게). */}
+          <div>
+            <div className="flex items-end gap-1 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
+              <span className={`min-w-0 flex-1 rounded-sm ${hl("to.name")}`}>{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
+              <span className="flex-none whitespace-nowrap">귀하</span>
+            </div>
+            <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
             {infoRows.map((row) => (
               <div key={row.key} className="contents">
                 <dt className="font-semibold whitespace-nowrap">{row.name} :</dt>
@@ -443,7 +445,8 @@ export function EstimateDocument({
                 </dd>
               </div>
             ))}
-          </dl>
+            </dl>
+          </div>
         </div>
 
         <table className="w-full table-fixed border-collapse self-start">
@@ -707,8 +710,8 @@ export function EstimateDocument({
           <tr>
             {/* 견적 담당자는 접수의 '견적 담당자' 칸 값이다(고정값 아님, 2026-12-04 담당자 요청). */}
             <td className={`${box} px-3 ${hl("manager")}`}>
-              <span className="flex items-center gap-1">
-                <span className="font-semibold whitespace-nowrap">견적 담당자</span> :
+              <span className="flex items-center gap-1.5">
+                <span className="font-semibold whitespace-nowrap">견적 담당자 :</span>
                 {edit ? <Inline label="견적 담당자" value={to.contact} onChange={(v) => setTo("contact", v)} /> : to.contact}
               </span>
             </td>

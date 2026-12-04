@@ -77,9 +77,25 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
   }
 
   return (
-    <section className="mt-2.5 rounded-lg border border-line" aria-label="발주서 파일">
-      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-[#f8f9fc] px-3 py-1.5 ${files.length > 0 || message ? "border-b border-line-soft" : ""}`}>
+    // 올린 파일이 있으면 상자를 초록(발주 확정과 같은 색)으로 바꿔 한눈에 보이게 한다.
+    <section
+      className={`mt-2.5 overflow-hidden rounded-lg border ${files.length > 0 ? "border-[#5e9e6e]" : "border-line"}`}
+      aria-label="발주서 파일"
+    >
+      <div
+        className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 ${files.length > 0 ? "bg-[#e7f2ea]" : "bg-[#f8f9fc]"} ${
+          files.length > 0 || message ? "border-b border-line-soft" : ""
+        }`}
+      >
         <h3 className="text-[14px] font-extrabold">발주서</h3>
+        {files.length > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#5e9e6e] px-2.5 text-[12px] leading-[22px] font-bold text-white">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+            {files.length}개 올림
+          </span>
+        )}
         <span className="text-[12px] text-faint">
           {files.length === 0 ? "아직 올린 발주서가 없습니다. 파일을 여기로 끌어다 놓거나 '+ 파일 올리기'를 누르세요. " : ""}PDF·JPG·PNG, 10MB까지
         </span>
@@ -120,7 +136,7 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
           <ul className="divide-y divide-line-soft">
             {files.map((file) => (
               <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[13px]">
-                <span aria-hidden className="rounded bg-[#eef3fa] px-1.5 text-[11px] leading-[18px] font-bold text-brand-navy uppercase">
+                <span aria-hidden className="rounded bg-[#e7f2ea] px-1.5 text-[11px] leading-[18px] font-bold text-[#356843] uppercase">
                   {file.file_name.split(".").pop()}
                 </span>
                 <button type="button" className="min-w-0 flex-1 cursor-pointer truncate text-left font-semibold text-ink hover:text-brand-navy hover:underline" title="미리보기" onClick={() => open(file, "preview")}>
