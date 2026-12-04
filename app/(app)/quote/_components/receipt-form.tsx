@@ -442,7 +442,7 @@ export function ReceiptForm({ today }: { today: string }) {
   return (
     // 넓은 화면에서는 담당자가 고른 크기(브라우저 110% 에서 이 화면 90% 를 본 크기 = 0.99)로 그린다(--quote-zoom). 휴대폰은 그대로다.
     // zoom 안에서는 100vw 가 화면 너비 그대로라, 접수 칸 너비 계산에서 배율로 나눠 브라우저 배율과 같게 맞춘다.
-    <div className="@container [--quote-form-height:652px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.99]">
+    <div className="@container [--quote-form-height:624px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.99]">
     {/*
       접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 760px, 최대 760px). 나머지 폭은 견적서 미리보기가 쓴다.
       사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
@@ -543,7 +543,7 @@ export function ReceiptForm({ today }: { today: string }) {
           }}
         >
           {/* 넓으면 01~03 단계 모두 같은 높이(02 주문 품목에 품목 한 줄일 때)다. 넘치는 내용은 상자 안에서 내려 본다. */}
-          <section className="mb-4 flex flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[var(--quote-form-height)]">
+          <section className="mb-4 flex flex-col rounded-xl border border-line bg-white px-5 py-4 @min-[900px]:h-[var(--quote-form-height)]">
             <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-3 gap-1 rounded-xl bg-[#f1f3f7] p-1">
               {STEPS.map((name, index) => {
                 // 이 단계에서 고칠 칸 수. 빨간 점 대신 '확인 N' 작은 글자 표시로 알린다.
@@ -571,7 +571,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 );
               })}
             </div>
-            <h2 className="mt-5 mb-3 text-[17px] font-extrabold">
+            <h2 className="mt-4 mb-2.5 text-[17px] font-extrabold">
               {String(step + 1).padStart(2, "0")} {STEPS[step]}
             </h2>
 
@@ -586,7 +586,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 onPick={(match) => pickCustomer(match.customerId, match)}
                 onNew={startNewCustomer}
               />
-              <p aria-live="polite" className="mt-2 text-[12.5px] font-semibold text-brand-navy">
+              <p aria-live="polite" className="mt-1.5 text-[12.5px] font-semibold text-brand-navy">
                 {loading ? "거래처를 불러오는 중" : selected ? `기존 거래처: ${selected.fields.apartmentName}` : "신규 거래처로 등록됩니다."}
                 {selected && (
                   <button type="button" className={`${buttonClass} ml-2`} onClick={() => startNewCustomer()}>
@@ -610,7 +610,7 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
 
               {/* 넓으면 한 줄에 세 칸씩 놓아 상세주소까지 내리지 않고 보이게 한다. */}
-              <div className="mt-4 grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 min-[720px]:grid-cols-3">
+              <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 min-[560px]:grid-cols-2 min-[720px]:grid-cols-3">
                 <div data-hl="info.date">
                   <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
                 </div>
