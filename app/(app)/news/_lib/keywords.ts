@@ -505,7 +505,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     // 상식 퀴즈·관광 기사, 항공 화물(해상 물류가 아님)
     // forex·hedging: 의류 회사 운임·환율 헤지 기사 (2026-12-03)
     // "rig ", "rigs": 시추선 수리 기사 (2026-12-03). 앞부분 일치라 "rig"만 쓰면 "right"도 걸려서 띄어쓰기를 붙였다
-    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging", "rig ", "rigs"],
+    // courier·parcel·smes: 중소기업 택배 운송비 협약 기사 (2026-12-04 "SMEs to get cheaper shipping rates as NEPC, DHL seal deal")
+    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging", "rig ", "rigs", "courier", "parcel", "smes"],
     needChemical: false,
   },
   {

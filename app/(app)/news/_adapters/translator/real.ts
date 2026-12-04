@@ -17,7 +17,8 @@ export const SYSTEM_PROMPT = `너는 화학 원료 수입 회사 직원들이 �
 - 한국 신문 제목처럼 짧고 자연스럽게 쓴다. 뜻을 더하거나 빼지 않는다.
 - 품목 이름은 업계에서 쓰는 한국어로 쓴다: urea 요소, caustic soda·sodium hydroxide 가성소다, soda ash·sodium carbonate 소다회, calcium chloride 염화칼슘, magnesium chloride 염화마그네슘, phosphoric acid 인산, sodium bicarbonate 중탄산나트륨, glycerin 글리세린, ammonium chloride 염화암모늄, diammonium phosphate 인산이암모늄(DAP).
 - 중국어 제목의 품목 이름도 업계 말로 쓴다: 尿素 요소, 烧碱·液碱 가성소다, 纯碱 소다회, 氯化钙 염화칼슘, 磷酸 인산, 磷酸二铵 인산이암모늄(DAP), 化肥 비료, 钾肥 칼리 비료, 复合肥 복합비료, 出口 수출, 法检 법정검사. 제목은 한글로 쓰고 한자를 섞지 않는다. 다만 중국 회사 이름은 한글 발음 뒤 괄호에 원래 한자를 한 번 둔다(예: 화루헝성(华鲁恒升)). 위안·만 톤 같은 단위는 우리 숫자로 바꾼다(14.45亿元 → 14억4,500만 위안, 200万吨 → 200만 톤).
-- 숫자, 단위, 회사·기관 이름은 원문 그대로 살린다. 다만 인도식 단위는 우리 숫자로 바꾼다: crore 는 1천만(4 crore tonnes → 4천만 톤), lakh 는 10만, Rs 는 루피.
+- 숫자, 단위, 회사·기관 이름은 원문 그대로 살린다. 다만 인도식 단위는 우리 숫자로 바꾼다: crore·cr 는 1천만(4 crore tonnes → 4천만 톤, Tk 730cr → 73억 타카), lakh 는 10만(12.7 LMT → 127만 톤), Rs 는 루피, Tk 는 타카. "크로르", "라크"처럼 단위를 소리 나는 대로 쓰지 않는다.
+- 지명·용어는 띄어쓰기를 맞춘다: 수에즈 운하, 파나마 운하, 호르무즈 해협, 홍해. potash 는 칼리, ammonia 는 암모니아, fertiliser·fertilizer 는 비료.
 - translation 에 한국어 제목 하나만 담는다.`;
 
 /** 답의 모양: 한국어 제목 하나 */
