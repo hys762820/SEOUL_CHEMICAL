@@ -107,7 +107,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     </div>
   );
 
-  // 넓은 화면(1500px 이상): 왼쪽 목록은 창 스크롤을 따르고, 거르기 줄과 표 머리는 위 메뉴(4rem) 아래에 붙는다.
+  // 넓은 화면(1500px 이상): 왼쪽 목록은 창 스크롤을 따르고, 거르기 줄과 표 머리는 위 메뉴(4rem)에서 12px 떨어져 붙는다(오른쪽 상세와 같은 높이).
   // 오른쪽 상세는 창에 붙어서 따로 스크롤된다.
   return (
     <>
@@ -131,9 +131,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         ) : (
           <div className="overflow-x-auto rounded-b-xl px-3 pb-2 min-[1500px]:overflow-visible min-[1500px]:px-0">
             <table className="w-full min-w-[900px] border-collapse text-[13.5px] min-[1500px]:min-w-0 min-[1500px]:[&_tr>*:first-child]:pl-4 min-[1500px]:[&_tr>*:last-child]:pr-4">
-              <thead className="min-[1500px]:sticky min-[1500px]:top-16 min-[1500px]:z-[3]">
+              <thead className="min-[1500px]:sticky min-[1500px]:top-[76px] min-[1500px]:z-[3]">
                 <tr className="hidden min-[1500px]:table-row">
-                  <th colSpan={7} className="rounded-t-xl bg-white px-4 py-2.5 text-left font-normal shadow-[inset_0_-1px_0_var(--color-line)]">
+                  {/* before: 위 메뉴와의 12px 사이와 둥근 귀퉁이 뒤를 바탕색으로 가려, 뒤로 지나가는 공고 줄이 비치지 않게 한다.
+                      after: 가린 자리에 상자의 윗선과 둥근 모서리를 다시 그린다. */}
+                  <th
+                    colSpan={7}
+                    className="relative rounded-t-[11px] bg-white px-4 py-2.5 text-left font-normal shadow-[inset_0_-1px_0_var(--color-line)] before:absolute before:-inset-x-px before:-top-[13px] before:-z-10 before:h-[25px] before:bg-canvas before:content-[''] after:absolute after:-inset-x-px after:-top-px after:-z-10 after:h-[13px] after:rounded-t-xl after:border after:border-b-0 after:border-line after:bg-white after:content-['']"
+                  >
                     {filters}
                   </th>
                 </tr>
