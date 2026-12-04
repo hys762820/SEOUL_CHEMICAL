@@ -12,7 +12,7 @@ import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, typ
 import { withCommas } from "../_lib/format";
 import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
-import { EMPTY_ITEM, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
+import { PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
 import { SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
@@ -176,9 +176,6 @@ export function ReceiptDetail({
             )}
             {editing ? (
               <>
-                <button type="button" className={buttonClass} onClick={() => update({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
-                  + 품목 추가
-                </button>
                 <button type="button" className={buttonClass} disabled={saving} onClick={cancel}>
                   취소
                 </button>
@@ -376,6 +373,11 @@ function ReceiptSheet({
           <option key={p} value={p} />
         ))}
       </datalist>
+      <datalist id="sheet-unloads">
+        {Object.values(UNLOAD_METHODS).map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
       <datalist id="sheet-floors">
         {["지상", "지상 1곳", "지상 2곳", "지상 3곳", "지상 4곳", "지상 5곳 이상", "지하"].map((p) => (
           <option key={p} value={p} />
@@ -398,19 +400,19 @@ function ReceiptSheet({
         {text("district", "구")}
         {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
         {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
-        <Pair label="하차방식">
+        {/* 하차방식: 고칠 때는 다른 칸처럼 직접 적을 수 있고, 수작업·지게차·직상·택배를 제안한다. 평소에는 글자만 보인다. */}
+        <Pair label="하차방식" error={errors.unloadMethod}>
           {readOnly ? (
-            // 고치는 중이 아니면 고르기 칸(▾)을 보이지 않고 글자만 보인다.
-            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{draft.unloadMethod ? UNLOAD_METHODS[draft.unloadMethod] : ""}</span>
+            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{unloadLabel(draft.unloadMethod)}</span>
           ) : (
-          <select aria-label="하차방식" className={input} value={draft.unloadMethod} onChange={(e) => onChange({ unloadMethod: e.target.value as ReceiptInput["unloadMethod"] })}>
-            <option value="">-</option>
-            {Object.entries(UNLOAD_METHODS).map(([value, name]) => (
-              <option key={value} value={value}>
-                {name}
-              </option>
-            ))}
-          </select>
+            <input
+              aria-label="하차방식"
+              className={input}
+              list="sheet-unloads"
+              value={unloadLabel(draft.unloadMethod)}
+              aria-invalid={Boolean(errors.unloadMethod)}
+              onChange={(e) => onChange({ unloadMethod: unloadValue(e.target.value) })}
+            />
           )}
         </Pair>
         {text("floorInfo", "지상/지하", "", { list: "sheet-floors" })}

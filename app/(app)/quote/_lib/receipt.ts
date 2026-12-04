@@ -16,6 +16,14 @@ export const PRODUCTS = [
 export const SPECS = ["20", "25", "톤백"];
 export const UNLOAD_METHODS = { manual: "수작업", forklift: "지게차", direct: "직상", parcel: "택배" } as const;
 export type UnloadMethod = keyof typeof UNLOAD_METHODS;
+/** 하차방식 값: 정해진 네 가지(키) 또는 직접 적은 말. 이름이 정해진 것과 같으면 그 키로 바꾼다. */
+export function unloadValue(text: string): string {
+  return (Object.entries(UNLOAD_METHODS).find(([, name]) => name === text)?.[0] as UnloadMethod | undefined) ?? text;
+}
+/** 하차방식을 보이는 말로(키면 이름, 직접 적은 말이면 그대로) */
+export function unloadLabel(value: string | null | undefined): string {
+  return value ? (UNLOAD_METHODS[value as UnloadMethod] ?? value) : "";
+}
 /** 결제일 칸에서 제안하는 값. 다른 말도 직접 적을 수 있다. */
 export const PAYMENT_SUGGESTIONS = ["말일", "10일", "25일", "10일, 25일", "10일, 말일", "선결제", "납품후 바로 입금"];
 /** 정수 칸에 넣을 수 있는 가장 큰 값 */
@@ -50,7 +58,8 @@ export type ReceiptInput = CustomerFields & {
   /** 발송한 뒤 발주가 확정됐는지 */
   isOrdered: boolean;
   receiptDate: string;
-  unloadMethod: "" | UnloadMethod;
+  /** "" | 정해진 키(manual 등) | 직접 적은 말(이력관리 접수 상세에서) */
+  unloadMethod: string;
   floorInfo: string;
   undergroundTruckFee: string;
   deliveryFee: string;
@@ -133,6 +142,8 @@ export function validateReceipt(
   if (!input.apartmentName.trim()) errors.apartmentName = "아파트명을 입력하세요.";
   const orderDate = input.orderDate?.trim() ? parseDateInput(input.orderDate) : null;
   if (input.orderDate?.trim() && !orderDate) errors.orderDate = "발주일을 확인하세요. 예: 2026-12-04";
+  const unloadMethod = unloadValue(input.unloadMethod.trim());
+  if (unloadMethod.length > 30) errors.unloadMethod = "하차방식은 30자까지 적을 수 있습니다.";
   if (!input.addressDetail.trim()) errors.addressDetail = "상세주소를 입력하세요.";
   // 견적서를 팩스로 보내므로 새 접수는 팩스가 필요하다. 이관 자료(접수 상세에서 고칠 때)는 묻지 않는다.
   if (requireFax && !input.fax.trim()) errors.fax = "팩스 번호를 입력하세요.";
@@ -202,7 +213,7 @@ export function validateReceipt(
         is_quoted: input.isQuoted === true,
         // 발송하지 않은 접수는 발주 확정으로 저장하지 않는다.
         is_ordered: input.isQuoted === true && input.isOrdered === true,
-        unload_method: input.unloadMethod || null,
+        unload_method: unloadMethod || null,
         floor_info: text(input.floorInfo),
         underground_truck_fee: truckFee,
         delivery_fee: deliveryFee,

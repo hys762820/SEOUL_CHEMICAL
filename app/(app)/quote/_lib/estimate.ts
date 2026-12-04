@@ -3,7 +3,7 @@
 
 import { parseCount, parseDateInput } from "./format";
 import { specLabel, type ReceiptRecord } from "./history";
-import { UNLOAD_METHODS, itemProductName, itemSpecKg, itemSpecText, type ItemInput, type ReceiptInput, type UnloadMethod } from "./receipt";
+import { itemProductName, unloadLabel, itemSpecKg, itemSpecText, type ItemInput, type ReceiptInput } from "./receipt";
 
 export type EstimateLine = {
   product: string;
@@ -327,7 +327,7 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
     conditions: makeConditions({
       region: [latest.sido, latest.sigungu].filter(Boolean).join(" "),
       floor: latest.floor_info ?? "",
-      unload: latest.unload_method ? UNLOAD_METHODS[latest.unload_method] : "",
+      unload: unloadLabel(latest.unload_method),
       payment: latest.payment_terms ?? "",
     }),
     // 접수의 비고를 견적서 비고에 넣는다. 여러 접수면 같은 글은 한 번만, 접수 순서대로.
@@ -372,7 +372,7 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
     conditions: makeConditions({
       region: [input.sido, input.sigungu].map((v) => v.trim()).filter(Boolean).join(" "),
       floor: input.floorInfo.trim(),
-      unload: input.unloadMethod ? UNLOAD_METHODS[input.unloadMethod as UnloadMethod] : "",
+      unload: unloadLabel(input.unloadMethod),
       payment: input.paymentTerms.trim(),
     }),
     // 접수의 비고는 견적서 비고에 그대로 나온다(접수 상세와 같다).

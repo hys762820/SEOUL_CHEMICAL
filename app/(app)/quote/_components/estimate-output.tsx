@@ -391,7 +391,7 @@ export function EstimateDocument({
           </div>
           {/* 받는 곳과 날짜·연락처·팩스는 한 덩어리로 공급자 표의 아래 끝에 맞춘다(팩스 밑이 비지 않게). */}
           <div>
-            {/* '귀하'는 이름 바로 뒤에 한 칸 띄워 붙인다. 이름이 길면 줄을 바꾸고, '귀하'는 마지막 줄 끝에 따라간다.
+            {/* '귀하'는 이름 바로 뒤에 한 칸 띄워 붙이고, 둘을 칸 가운데에 둔다. 이름이 길면 줄을 바꾸고, '귀하'는 마지막 줄 끝에 따라간다.
                 고칠 때만 입력칸이 남는 너비를 채운다. */}
             {edit ? (
               <div className="flex items-end gap-1.5 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
@@ -401,7 +401,7 @@ export function EstimateDocument({
                 <span className="flex-none whitespace-nowrap">귀하</span>
               </div>
             ) : (
-              <p className="border-b-2 border-ink pb-1 text-[1.2em] font-bold break-words">
+              <p className="border-b-2 border-ink pb-1 text-center text-[1.2em] font-bold break-words">
                 <span className={`rounded-sm ${hl("to.name")}`}>{to.name}</span>
                 <span className="whitespace-nowrap">{" "}귀하</span>
               </p>
