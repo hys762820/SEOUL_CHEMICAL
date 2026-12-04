@@ -224,7 +224,8 @@ export const SAMPLE_ESTIMATE: Estimate = {
   number: "000000-1",
   date: "2026-12-01",
   title: "",
-  recipient: { name: "샘플 A-1 아파트", contact: "담당자 가", phone: "000-1111-0001", fax: "000-3333-0001" },
+  // 견적 담당자(contact)는 접수마다 달라 비워 둔다.
+  recipient: { name: "샘플 A-1 아파트", contact: "", phone: "000-1111-0001", fax: "000-3333-0001" },
   lines: [{ product: "", spec: "", qty: 0, unitPrice: 0, isTemp: false }],
   deliveryFee: 0,
   truckFee: 0,
@@ -469,12 +470,11 @@ export function TemplateFields({
         </div>
       </section>
       <section>
-        <h3 className="mb-2 text-[14px] font-extrabold text-brand-navy">입금계좌·담당</h3>
+        <h3 className="mb-2 text-[14px] font-extrabold text-brand-navy">입금계좌·유효기간</h3>
         <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           {text("은행", draft.bank.name, (v) => setBank("name", v), "예: ○○은행")}
           {text("예금주", draft.bank.holder, (v) => setBank("holder", v))}
           {text("계좌번호", draft.bank.account, (v) => setBank("account", v))}
-          {text("견적 담당자", draft.manager, (v) => setDraft((prev) => ({ ...prev, manager: v })))}
           {text("견적 유효기간", draft.validity, (v) => setDraft((prev) => ({ ...prev, validity: v })), "예: 견적일로부터 5일까지")}
         </div>
       </section>

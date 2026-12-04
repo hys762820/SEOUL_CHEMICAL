@@ -311,7 +311,7 @@ function ReceiptSheet({
         </Pair>
         {text("receiptDate", "접수일 *", "", { type: "date" })}
         {text("apartmentName", "아파트명 *")}
-        {text("contactName", "담당자")}
+        {text("contactName", "견적 담당자")}
         {text("mobile", "핸드폰", "", { type: "tel" })}
         {text("officePhone", "사무실번호", "", { type: "tel" })}
         {text("fax", "팩스", "", { type: "tel" })}

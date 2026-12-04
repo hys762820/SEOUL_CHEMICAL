@@ -705,8 +705,12 @@ export function EstimateDocument({
             </td>
           </tr>
           <tr>
-            <td className={`${box} px-3`}>
-              <span className="font-semibold">견적 담당자</span> : {template.manager}
+            {/* 견적 담당자는 접수의 '견적 담당자' 칸 값이다(고정값 아님, 2026-12-04 담당자 요청). */}
+            <td className={`${box} px-3 ${hl("manager")}`}>
+              <span className="flex items-center gap-1">
+                <span className="font-semibold whitespace-nowrap">견적 담당자</span> :
+                {edit ? <Inline label="견적 담당자" value={to.contact} onChange={(v) => setTo("contact", v)} /> : to.contact}
+              </span>
             </td>
             <td className={`${box} px-3`}>
               <span className="font-semibold">견적유효기간</span> : {template.validity}

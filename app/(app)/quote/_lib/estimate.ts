@@ -68,8 +68,6 @@ export type EstimateTemplate = {
   /** 견적서에 찍히는 직인 크기(화면 px, SEAL_SIZE 범위) */
   sealSize: number;
   bank: { name: string; holder: string; account: string };
-  /** 견적 담당자 */
-  manager: string;
   /** 견적 유효기간. 예: "견적일로부터 5일까지" */
   validity: string;
   /** 발주 회신 안내 */
@@ -222,7 +220,6 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
   seal: "",
   sealSize: 28,
   bank: { name: "", holder: "", account: "" },
-  manager: "",
   validity: "견적일로부터 5일까지",
   orderNotice: "발주 진행 시 아래에 서명 또는 직인 날인하시어 해당 견적서와 함께 사업자등록증을 1부 팩스 회신바랍니다.",
   conditionNotes: "",
@@ -254,7 +251,6 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
         holder: str(saved.bank?.holder, ""),
         account: str(saved.bank?.account, ""),
       },
-      manager: str(saved.manager, DEFAULT_TEMPLATE.manager),
       validity: str(saved.validity, DEFAULT_TEMPLATE.validity),
       orderNotice: str(saved.orderNotice, DEFAULT_TEMPLATE.orderNotice),
       conditionNotes: str(saved.conditionNotes, DEFAULT_TEMPLATE.conditionNotes),
@@ -572,7 +568,7 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
   }
   merges.push(`${col(0)}${top + 1}:${col(split - 1)}${r + 1}`, `${col(split)}${top + 1}:${col(last)}${r + 1}`);
   r++;
-  merge(r, 0, split - 1, s(`견적 담당자 : ${template.manager}`, "text"), "text");
+  merge(r, 0, split - 1, s(`견적 담당자 : ${to.contact}`, "text"), "text");
   merge(r, split, last, s(`견적유효기간 : ${template.validity}`, "text"), "text");
 
   const placed: SheetImage[] = [];

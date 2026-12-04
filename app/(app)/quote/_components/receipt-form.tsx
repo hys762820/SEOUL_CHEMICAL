@@ -56,6 +56,7 @@ const STEPS = ["거래처 정보", "주문 품목", "배송조건·결제"];
  */
 const FIELD_HL: Partial<Record<keyof CustomerFields, string>> = {
   apartmentName: "to.name",
+  contactName: "manager",
   officePhone: "info.phone",
   mobile: "info.phone",
   fax: "info.fax",
@@ -613,7 +614,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 <div data-hl="info.date">
                   <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
                 </div>
-                {text("contactName", "담당자")}
+                {text("contactName", "견적 담당자")}
                 {text("email", "이메일", { type: "email" })}
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
