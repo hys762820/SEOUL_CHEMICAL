@@ -5,6 +5,7 @@ import { assertG2bRoom, recordUsage } from "./usage";
 import { formatDate } from "./format";
 import { assertSampleCollectAllowed } from "./sample-guard";
 import { autoSummarize } from "./auto-summary";
+import { refreshAnalysis } from "./analysis";
 
 /** collection_runs 표에 남기는 출처 이름 */
 export const BID_SOURCE = "g2b-bids";
@@ -47,6 +48,8 @@ const MAX_LIMIT_FETCHES_PER_RUN = 15;
 const MAX_BASIS_CHECKS_PER_RUN = 15;
 /** 한 번 실행할 때 자동으로 요약하는 공고 수 */
 const MAX_AUTO_SUMMARIES_PER_RUN = 10;
+/** 수집 끝에 업체 분석을 다시 집계하는 데 쓰는 시간. 넘으면 남기고 업체 분석 화면에서 이어서 한다. */
+const ANALYSIS_BUDGET_MS = 20_000;
 /** 개찰 뒤 이 기간이 지나도 낙찰자가 없으면 더 묻지 않는다 */
 const WINNER_CHECK_WINDOW_MS = 180 * DAY;
 
@@ -104,8 +107,8 @@ function toNoticeRow(notice: G2bNotice, source: string, matchedItemId: number | 
 }
 
 /**
- * 새 공고 알림을 만든다.
- * - 처음 보는 공고번호의 공고: 'new'
+ * 알림을 만든다. 새 공고는 알리지 않는다(목록을 가려서 뺐다).
+ * - 처음 보는 공고번호의 공고: 알리지 않는다
  * - 이미 '투찰대기'로 둔 공고의 정정·취소: 'changed' / 'cancelled'
  */
 async function createAlerts(
@@ -120,9 +123,7 @@ async function createAlerts(
   const wanted = new Map<string, "new" | "changed" | "cancelled">();
   for (const row of fresh) {
     const key = `${row.notice_no}|${row.notice_ord}`;
-    if (!seenNos.has(row.notice_no)) {
-      if (row.notice_kind !== "취소공고") wanted.set(key, "new");
-    } else if (waitingNos.has(row.notice_no)) {
+    if (seenNos.has(row.notice_no) && waitingNos.has(row.notice_no)) {
       wanted.set(key, row.notice_kind === "취소공고" ? "cancelled" : "changed");
     }
   }
@@ -148,7 +149,7 @@ async function createAlerts(
 
 /**
  * 공고를 저장한다. 검토 상태는 건드리지 않는다. 처음 본 공고 수를 돌려준다.
- * alerts 가 true 이면 새 공고 알림도 만든다(과거 자료를 받을 때는 만들지 않는다).
+ * alerts 가 true 이면 투찰대기 공고의 정정·취소 알림도 만든다(과거 자료를 받을 때는 만들지 않는다).
  */
 export async function saveNotices(db: Db, source: string, found: Array<{ notice: G2bNotice; itemId: number | null }>, alerts = false): Promise<number> {
   if (found.length === 0) return 0;
@@ -215,6 +216,7 @@ export async function saveOpening(db: Db, source: string, opening: G2bOpening): 
         basis_amount: opening.basisAmount,
         planned_price: opening.plannedPrice,
         winner_name: opening.winnerName,
+        winner_biz_no: opening.winnerBizNo ?? null,
         winner_amount: opening.winnerAmount,
         winner_rate: opening.winnerRate,
         bidder_count: opening.bidderCount,
@@ -238,6 +240,7 @@ export async function saveOpening(db: Db, source: string, opening: G2bOpening): 
     seq: index + 1,
     rank: rank.rank,
     bidder_name: rank.bidderName,
+    bidder_biz_no: rank.bidderBizNo ?? null,
     bid_amount: rank.bidAmount,
     bid_rate: rank.bidRate,
     remark: rank.remark,
@@ -384,7 +387,7 @@ async function recheckWinners(client: G2bClient, db: Db, source: string, now: Da
       const winner = winners.find((w) => w.noticeOrd === row.notice_ord && w.bidClassNo === row.bid_class_no && w.rebidNo === row.rebid_no);
       const patch: Record<string, unknown> = { collected_at: now.toISOString() };
       if (winner?.winnerAmount) {
-        Object.assign(patch, { winner_name: winner.winnerName, winner_amount: winner.winnerAmount, winner_rate: winner.winnerRate, final_award_date: winner.finalAwardDate });
+        Object.assign(patch, { winner_name: winner.winnerName, winner_biz_no: winner.winnerBizNo ?? null, winner_amount: winner.winnerAmount, winner_rate: winner.winnerRate, final_award_date: winner.finalAwardDate });
         if (winner.bidderCount) patch.bidder_count = winner.bidderCount;
         filled++;
       }
@@ -489,9 +492,14 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     const based = await collectBasisAmounts(client, db, source, now, MAX_BASIS_CHECKS_PER_RUN);
     // 요약은 조달청 수집이 끝난 뒤에 한다. 요약이 실패해도 수집은 성공으로 적는다.
     const summarized = await autoSummarize(db, source, now, MAX_AUTO_SUMMARIES_PER_RUN);
+    // 업체 분석은 바뀐 개찰만 다시 집계한다. 집계가 실패하거나 남아도 수집은 성공으로 적는다(업체 분석 화면에서 이어서 한다).
+    const analysis = await refreshAnalysis(db, source, ANALYSIS_BUDGET_MS).then(
+      ({ remaining }) => (remaining > 0 ? `, 업체 집계 남음 ${remaining}건` : ""),
+      (caught) => `, 업체 집계 실패(${caught instanceof Error ? caught.message : "알 수 없는 오류"})`,
+    );
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
-    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}`;
+    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}${summarized.skipped > 0 ? `(공고서 없음 ${summarized.skipped}건)` : ""}${analysis}`;
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
     await recordUsage("g2b", "지금 수집", client.callCount());
 

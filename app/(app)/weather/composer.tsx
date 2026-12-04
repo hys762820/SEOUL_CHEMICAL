@@ -1,8 +1,8 @@
 "use client";
 
-import { STAGE_NAMES, fmt } from "@/lib/weather/forecast";
+import { STAGE_NAMES, dateTxt, fmt, hm } from "@/lib/weather/forecast";
 import { reach } from "@/lib/weather/recipients";
-import { CH, KIND_NAME, type Channel, type RecipientKind } from "@/lib/weather/types";
+import { CH, KIND_NAME, KINDS, type Channel } from "@/lib/weather/types";
 import { FaxPreview, Flake, MailPreview, SmsPreview, TalkPreview } from "./previews";
 import { useWeather } from "./store";
 
@@ -27,23 +27,7 @@ export function Composer() {
       ))}
     </div>
   );
-  const opts = (
-    <div className="opts">
-      <div className="opt">
-        <div className="ol">
-          <span>수신처 유형</span>
-          <small>묶음은 ‘유형 · 시·도’ — 아파트는 팩스(+문자), 관공서는 문자·메일</small>
-        </div>
-        <div className="seg">
-          {(["apt", "gov"] as RecipientKind[]).map((k) => (
-            <button key={k} className={kd === k ? "on" : ""} onClick={() => W.setKind(k)}>
-              {KIND_NAME[k]}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+  // '수신처 유형(아파트/관공서)' 줄은 팀 요청으로 뺐다. 유형은 묶음 발송·알림에서 고른 대로(기본 아파트)
 
   let preview: React.ReactNode, note: React.ReactNode, who: React.ReactNode, sendDisabled: boolean, sendLabel: string;
   const m = can ? W.messageFor(r.k, kd, W.stage) : null;
@@ -73,11 +57,13 @@ export function Composer() {
     sendLabel = "발송 승인";
   } else {
     const st = SL.find((s) => s.id === W.stage);
-    const when = st?.def ? `${W.cal.dayTxt(st.day ?? 0)} ${st.time}` : "즉시";
+    // 예약 발송이 없으므로 미리보기의 보낸 시각은 지금(승인하면 바로 보냄)
+    const nowD = new Date(W.data.now);
+    const when = `${dateTxt(nowD)} ${hm(nowD)}`;
     if (W.ch === "fax") preview = <FaxPreview m={m} dateStr={W.cal.days[st?.day ?? 0][0]} />;
     else if (W.ch === "sms") preview = <SmsPreview m={m} head={when} />;
     else if (W.ch === "talk") preview = <TalkPreview m={m} />;
-    else preview = <MailPreview m={m} timeTxt={when} />;
+    else preview = <MailPreview m={m} timeTxt={when} fit />;
     const have = W.ch === "fax" ? R.fax : W.ch === "mail" ? R.mail : R.sms;
     note = (
       <div className={`chnote ${have === t.list.length ? "info" : ""}`}>
@@ -98,7 +84,7 @@ export function Composer() {
   const sendOne = () => W.openApprove([{ k: r.k, kind: kd, stage: W.stage }]);
   // 일괄 승인: 이 단계를 보낼 수 있는 묶음을 모두 골라 승인 창을 하나씩 차례로 띄운다 (한 번에 여러 묶음이 나가지 않음)
   const sendBatch = () => {
-    const items = W.regions.flatMap((x) => (["apt", "gov"] as RecipientKind[]).filter((k) => W.active(x.k, k) && !W.isDone(x.k, k, W.stage)).map((k) => ({ k: x.k, kind: k, stage: W.stage })));
+    const items = W.regions.flatMap((x) => KINDS.filter((k) => W.active(x.k, k) && !W.isDone(x.k, k, W.stage)).map((k) => ({ k: x.k, kind: k, stage: W.stage })));
     W.openApprove(items, `일괄 승인 · ${STAGE_NAMES[W.stage]}`);
   };
 
@@ -106,7 +92,7 @@ export function Composer() {
     <div className="card composer">
       <div className="card-h">
         <div>
-          <h2>알림 미리보기 &amp; 발송</h2>
+          <h2 className="sec-title">알림 미리보기 &amp; 발송</h2>
           <div className="sub" id="compSub">
             {m ? `${KIND_NAME[kd]} · ${r.n} · ${STAGE_NAMES[W.stage]}` : `${r.n} · 보낼 안내 없음`}
           </div>
@@ -121,7 +107,6 @@ export function Composer() {
       <div className="card-b">
         {chTabs}
         {/* 알림 단계는 ① 예비 하나라 화면에 따로 보이지 않는다 (안내문은 항상 ① 예비 안내) */}
-        {opts}
         <div className={`preview ${W.ch === "mail" && m ? "is-mail" : ""}`} id="preview">
           {preview}
         </div>

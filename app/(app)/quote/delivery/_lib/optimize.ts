@@ -1,7 +1,7 @@
 // 한 권역 안의 배송지를 차량으로 묶는 계산.
 //
 // 목표: 1) 차량 수를 줄이고 2) 그다음 총 이동 거리(창고 출발 → … → 창고 복귀 합)를 줄인다.
-// 조건: 한 대 5톤 이하, 한 대 최대 방문 수 이하.
+// 조건: 한 대 5톤 이하, 한 대 최대 방문 수 이하, (정하면) 한 대 안 아파트끼리 최대 직선 거리 이하 (근교끼리 묶기).
 //
 // 두 가지로 처음 배차를 만들고, 각각을 고친 뒤 더 나은 쪽을 쓴다.
 //   A. 먼 곳부터: 창고에서 가장 먼 곳으로 한 대를 시작하고 가까운 곳을 채운다.
@@ -11,15 +11,23 @@
 //   - 차 줄이기: 가장 적게 실은 차의 배송지를 다른 차들에 나눠 실을 수 있으면 그 차를 없앤다.
 //   - 옮기기: 배송지 하나를 다른 차로 옮겨서 총 거리가 줄면 옮긴다.
 //   - 바꾸기: 두 차의 배송지를 하나씩 맞바꿔서 총 거리가 줄면 바꾼다.
-// '거리'는 함수로 받는다. 기본은 좌표 사이 직선 거리이고, 배차 계획에서는 카카오로 미리 받은
+// '거리'는 함수로 받는다. 기본은 좌표 사이 직선 거리이고, 배차 계획에서는 TMAP 으로 미리 받은
 // 실제 이동 시간표(travel.ts)를 쓴다. 계산 중에 길찾기 API 를 수백 번 부르지 않기 위해서다.
 
+import { distanceM, spanM } from "./geo";
 import type { LatLng } from "./types";
 
 export type Piece = { stopId: string; kg: number; coord: LatLng };
 export type Route = Piece[];
 
-export type Limits = { maxKg: number; maxStops: number };
+export type Limits = {
+  maxKg: number;
+  maxStops: number;
+  /** 한 노선 안 아파트끼리 최대 거리(m). 없으면 제한 없음 (루티의 "근교 ○km 묶기") */
+  maxSpanM?: number;
+  /** 근교 묶기에 쓰는 거리(m). 기본 직선, 배차 계획에서는 도로 거리 */
+  spanDist?: (a: LatLng, b: LatLng) => number;
+};
 
 type Dist = (a: LatLng, b: LatLng) => number;
 
@@ -52,7 +60,8 @@ export class TourCache {
 }
 
 const load = (r: Route) => r.reduce((s, p) => s + p.kg, 0);
-const fits = (r: Route, lim: Limits) => r.length <= lim.maxStops && load(r) <= lim.maxKg + 1e-6;
+const nearEnough = (r: Route, lim: Limits) => lim.maxSpanM == null || spanM(r.map((p) => p.coord), lim.spanDist) <= lim.maxSpanM;
+const fits = (r: Route, lim: Limits) => r.length <= lim.maxStops && load(r) <= lim.maxKg + 1e-6 && nearEnough(r, lim);
 
 /** A. 먼 곳부터 채우기 */
 export function farthestFirst(depot: LatLng, pieces: Piece[], lim: Limits, dist: Dist): Route[] {
@@ -67,6 +76,7 @@ export function farthestFirst(depot: LatLng, pieces: Piece[], lim: Limits, dist:
       let bestD = Infinity;
       for (let i = 0; i < rest.length; i++) {
         if (kg + rest[i].kg > lim.maxKg) continue;
+        if (lim.maxSpanM != null && group.some((g) => (lim.spanDist ?? distanceM)(g.coord, rest[i].coord) > lim.maxSpanM!)) continue;
         const d = Math.min(...group.map((g) => dist(g.coord, rest[i].coord)));
         if (d < bestD) {
           bestD = d;
@@ -105,6 +115,7 @@ export function savings(depot: LatLng, pieces: Piece[], lim: Limits, dist: Dist,
     let a = routes[ri]!;
     let b = routes[rj]!;
     if (a.length + b.length > lim.maxStops || load(a) + load(b) > lim.maxKg) continue;
+    if (!nearEnough([...a, ...b], lim)) continue;
     // i 와 j 가 각 경로의 끝에 있어야 이어 붙일 수 있다.
     const pi = pieces[i];
     const pj = pieces[j];

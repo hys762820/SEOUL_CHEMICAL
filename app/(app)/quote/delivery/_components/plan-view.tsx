@@ -1,13 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { fromMinutes } from "../_lib/dispatch";
+import { fromMinutes, toMinutes } from "../_lib/dispatch";
 import { AREA_GROUPS, tonLabel, type Driver } from "../_lib/fleet";
+import { driverWarnings, vehicleLine } from "../_lib/drivers";
 import type { Plan } from "../_lib/plan";
 import { REGION_BY_ID } from "../_lib/regions";
 import { formatKg } from "../_lib/stops";
 import type { Stop } from "../_lib/types";
 import { badge, btn, DEPART_OPTIONS, END_OPTIONS, input, sectionTitle } from "./ui";
+
+/** 기사 정보(휴대폰·차량번호·차 크기·위치 동의) 고치는 곳. 새 탭으로 열어 올린 엑셀이 사라지지 않게 한다 */
+const DRIVER_ADMIN = "/quote/delivery/ops#drivers";
 
 const th = "border border-line px-2 py-1.5 font-semibold text-muted";
 const td = "border border-line px-2 py-1.5";
@@ -33,6 +37,8 @@ export function PlanView({
   autoFit,
   maxStops,
   onMaxStops,
+  maxSpanKm,
+  onMaxSpanKm,
   tripsPerTruck,
   onTripsPerTruck,
   reloadMin,
@@ -55,6 +61,9 @@ export function PlanView({
   autoFit: boolean;
   maxStops: number;
   onMaxStops: (n: number) => void;
+  /** 한 노선 안 아파트끼리 최대 직선 거리(km). 0 이면 제한 없음 */
+  maxSpanKm: number;
+  onMaxSpanKm: (n: number) => void;
   tripsPerTruck: number;
   onTripsPerTruck: (n: number) => void;
   reloadMin: number;
@@ -109,7 +118,7 @@ export function PlanView({
                 노선
               </th>
               <th className={`${th} text-right`}>노선당 곳</th>
-              <th className={`${th} text-right`} title={`창고 출발 → 배송 → 창고 복귀, 하차 포함 (${plan.realTravel ? "실제 이동 시간" : "직선 거리 어림"})`}>
+              <th className={`${th} text-right`} title={`창고 출발 → 배송 → 창고 복귀, 하차 포함 (${plan.realTravel ? "도로 거리 기준" : "직선 거리 어림"})`}>
                 노선 시간
               </th>
               <th className={`${th} text-right`} title={`${endTime}까지 복귀 기준`}>
@@ -163,6 +172,14 @@ export function PlanView({
 
         <div className="mb-4 flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
+            첫 노선 출발
+            <select className={input} value={departTime} onChange={(e) => onDepartTime(e.target.value)}>
+              {DEPART_OPTIONS.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
             한 노선 최대 방문
             <select className={input} value={maxStops} onChange={(e) => onMaxStops(Number(e.target.value))}>
               {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
@@ -170,6 +187,17 @@ export function PlanView({
                   {n}곳
                 </option>
               ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted" title="한 차에 싣는 아파트끼리 이 도로 거리 안에서만 묶습니다 (루티의 근교 묶기)">
+            근교 묶기 (아파트끼리)
+            <select className={input} value={maxSpanKm} onChange={(e) => onMaxSpanKm(Number(e.target.value))}>
+              {[5, 10, 15, 20, 30].map((n) => (
+                <option key={n} value={n}>
+                  {n}km 이내
+                </option>
+              ))}
+              <option value={0}>제한 없음</option>
             </select>
           </label>
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
@@ -200,17 +228,14 @@ export function PlanView({
               ))}
             </select>
           </label>
-          <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
-            첫 노선 출발
-            <select className={input} value={departTime} onChange={(e) => onDepartTime(e.target.value)}>
-              {DEPART_OPTIONS.map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
         </div>
 
-        <h3 className="mb-1.5 text-[14px] font-bold text-ink">오늘 나오는 기사</h3>
+        <h3 className="mb-1.5 flex items-center gap-2 text-[14px] font-bold text-ink">
+          오늘 나오는 기사
+          <a href={DRIVER_ADMIN} target="_blank" rel="noopener" className={`${btn.secondary} ml-auto`} title="운영 관리의 기사 관리가 새 탭으로 열립니다. 저장하고 이 탭으로 돌아오면 바로 반영됩니다.">
+            기사 정보 수정 (휴대폰·차량번호·차 크기) ↗
+          </a>
+        </h3>
         <table className="w-full border-collapse text-[13px]">
           <thead>
             <tr className="bg-canvas text-left">
@@ -238,6 +263,15 @@ export function PlanView({
                   </td>
                   <td className={td}>
                     <input className={`${input} w-full`} value={d.name} onChange={(e) => update(d.id, { name: e.target.value })} aria-label="기사 이름" />
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11.5px] text-muted">
+                      {[d.vehicleNo, vehicleLine(d)].filter(Boolean).join(" · ")}
+                      {d.active &&
+                        driverWarnings(d).map((w) => (
+                          <a key={w} href={DRIVER_ADMIN} target="_blank" rel="noopener" className={`${badge.differ} hover:underline`} title="기사 정보 수정 (새 탭)">
+                            {w} → 입력
+                          </a>
+                        ))}
+                    </div>
                   </td>
                   <td className={td}>
                     <select className={`${input} w-full`} value={d.capacityKg} onChange={(e) => update(d.id, { capacityKg: Number(e.target.value) })} aria-label="차 톤수">
@@ -296,7 +330,6 @@ export function PlanView({
         >
           + 기사 추가
         </button>
-        <p className="mt-1 text-[12px] text-faint">기사 정보는 이 브라우저에 저장됩니다. 실제 기사 명단·톤수를 받으면 여기서 바꾸면 됩니다.</p>
 
         {/* 미리보기 결과 */}
         <div
@@ -309,7 +342,7 @@ export function PlanView({
           {pv.unassigned.length > 0 ? (
             <>
               {" "}
-              · <b>{leftStops.size}곳</b>은 못 감 → 기사를 늘리거나({rec.drivers > active.length ? `추천 ${rec.drivers}명` : "하루 노선 수·마감 조정"}) 발송 목록에서 다른 날로 확정하세요.
+              · <b>{leftStops.size}곳</b> 못 감{rec.drivers > active.length && ` (추천 ${rec.drivers}명)`}
               <ul className="mt-1.5 flex flex-col gap-0.5 text-[12.5px]">
                 {pv.unassigned.slice(0, 8).map((u) => {
                   const t = tripById[u.tripId];
@@ -324,12 +357,55 @@ export function PlanView({
               </ul>
             </>
           ) : (
-            <> · 모두 보낼 수 있습니다.</>
+            <> · 모두 보냄</>
           )}
         </div>
 
+        {/* 기사별 노선: 아파트 방문 순서와 도착 어림 시각 (보기 전용) */}
+        <details className="mt-3 rounded-lg border border-line">
+          <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-semibold text-ink">
+            기사별 노선 펼쳐 보기 <span className="font-normal text-muted">(아파트 순서·도착 어림 시각)</span>
+          </summary>
+          <div className="flex flex-col gap-3 px-4 pb-4">
+            {pv.trucks
+              .filter((k) => k.trips.some((id) => tripById[id]))
+              .map((k) => {
+                let at = toMinutes(departTime);
+                return (
+                  <div key={k.id} className="rounded-md bg-canvas px-3 py-2">
+                    <b className="text-[13.5px]">{k.name}</b> <span className="text-[12px] text-muted">{tonLabel(k.capacityKg)} 차</span>
+                    {k.trips
+                      .filter((id) => tripById[id])
+                      .map((id, n) => {
+                        const t = tripById[id];
+                        const start = at;
+                        const times = plan.timesOf(t, start);
+                        at = times.back + reloadMin;
+                        return (
+                          <div key={id} className="mt-1.5">
+                            <div className="text-[12.5px] font-semibold text-brand-navy">
+                              {n + 1}노선 · {REGION_BY_ID[t.regionId]?.name} · {tonLabel(t.loadKg)} · {fromMinutes(start)} 출발 → 복귀 약 {fromMinutes(times.back)}
+                            </div>
+                            <ol className="mt-0.5 flex flex-col gap-0.5 text-[12.5px]">
+                              {t.stops.map((x, i) => (
+                                <li key={`${x.stopId}-${i}`} className="flex gap-2">
+                                  <span className="w-4 text-right font-bold text-muted">{i + 1}</span>
+                                  <span className="w-12 text-muted">{fromMinutes(times.arrive[i])}</span>
+                                  <span className="min-w-0 flex-1 truncate">{stopById[x.stopId]?.apartment}</span>
+                                  <span className="text-muted">{formatKg(x.pieceKg)}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        );
+                      })}
+                  </div>
+                );
+              })}
+          </div>
+        </details>
+
         <div className="mt-4 flex items-center gap-3">
-          <span className="text-[12.5px] text-muted">[이 계획으로 배차]를 누르면 노선마다 실제 길·교통을 받아 다시 계산하고 지도에 그립니다.</span>
           <button type="button" className={`${btn.primary} ml-auto`} disabled={plan.trips.length === 0 || active.length === 0 || !!running} onClick={runOrWarn}>
             {running ?? `이 계획으로 배차 (기사 ${active.length}명 · 노선 ${plan.trips.length - pv.unassigned.length}개)`}
           </button>
@@ -348,7 +424,7 @@ export function PlanView({
                 <span aria-hidden>⚠</span> 못 가는 곳이 {leftStops.size}곳 있습니다
               </h3>
               <p className="mt-2 text-[13.5px] text-ink">
-                지금 기사 {active.length}명으로는 노선 {pv.unassigned.length}개를 보낼 수 없습니다. 이대로 배차하면 아래 곳은 <b>오늘 배차에서 빠집니다.</b>
+                기사 {active.length}명으로 못 보내는 노선 {pv.unassigned.length}개 → 이대로 배차하면 <b>추가 기사</b>에게 배정
               </p>
               <ul className="mt-3 max-h-[220px] space-y-1.5 overflow-y-auto rounded-lg bg-[#fdecec] px-4 py-3 text-[13px] text-[#8f1d1d]">
                 {leftList.map((l, i) => (
@@ -357,7 +433,6 @@ export function PlanView({
                   </li>
                 ))}
               </ul>
-              <p className="mt-3 text-[12.5px] text-muted">기사를 늘리거나, 하루 노선 수·복귀 마감을 조정하거나, 이 곳을 다른 날로 확정하세요.</p>
               <div className="mt-5 flex justify-end gap-2">
                 <button ref={backRef} type="button" className={btn.primary} onClick={() => setWarnOpen(false)}>
                   돌아가서 조정하기
@@ -370,7 +445,7 @@ export function PlanView({
                     onRun();
                   }}
                 >
-                  빼고 그대로 배차
+                  추가 기사로 배차
                 </button>
               </div>
             </div>

@@ -28,7 +28,7 @@ const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));
 export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab; onClose?: () => void }) {
   const W = useWeather();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const [stage, setStage] = useState<StageId>(W.stage);
+  const stage: StageId = 1; // 알림 단계는 ① 예비 안내 하나
   const [pc, setPc] = useState<"fax" | "sms" | "mail">(initialTab === "mail" ? "mail" : W.ch === "sms" ? "sms" : W.ch === "mail" ? "mail" : "fax");
   const [D, setD] = useState<Settings>(() => clone(W.settings));
   // 테스트 받는 주소는 이 브라우저(localStorage)에만 둔다. 서버에서 그릴 때는 빈 값
@@ -138,15 +138,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
   if (tab === "tpl")
     form = (
       <>
-        <div className="sf-lab">알림 단계</div>
-        <div className="sf-stages">
-          {([1] as StageId[]).map((i) => (
-            <button type="button" key={i} className={stage === i ? "on" : ""} onClick={() => setStage(i)}>
-              <em>{"①②③"[i - 1]}</em>
-              {STAGE_NAMES[i]}
-            </button>
-          ))}
-        </div>
+        {/* 알림 단계는 ① 예비 안내 하나라 고르는 칸을 두지 않는다 (stage는 늘 1) */}
         <label className="sf">
           <span>제목</span>
           {field(`tpl.${stage}.t`)}
@@ -211,18 +203,8 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
             그대로 따르므로 여기서 바꾸지 않습니다.
           </small>
         </label>
-        <div className="sf-div">
-          단계별 기본 발송 시각 <small>승인 창의 추천 시각</small>
-        </div>
-        <div className="sf2">
-          <label className="sf">
-            <span>
-              ① 예비 안내 <small>강설 2일 전</small>
-            </span>
-            {field("rules.t1", { type: "time", step: 600 })}
-          </label>
-        </div>
-        <div className="hint h-info">저장하면 모든 직원 화면의 지도·KPI·알림 일정이 새 기준으로 다시 계산됩니다. 이미 승인된 예약의 시각은 바뀌지 않습니다.</div>
+        {/* '단계별 기본 발송 시각' 칸은 예약 발송을 없애면서 뺐다 (승인하면 바로 보냄) */}
+        <div className="hint h-info">저장하면 모든 직원 화면의 지도·KPI·알림 일정이 새 기준으로 다시 계산됩니다.</div>
       </>
     );
   else
@@ -264,19 +246,26 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
 
   return (
     <>
-      <div className="set-h">
-        <div>
-          <h3 id="setTitle">알림 설정</h3>
-          <p>안내 문구·발송 규칙을 바꾸면 모든 직원의 미리보기와 일정에 반영됩니다.{W.readOnly ? " (저장소 연결 안 됨 · 읽기 전용)" : ""}</p>
-        </div>
-        {onClose && (
+      {/* 제목·설명 줄은 창(지도 화면의 톱니 버튼)으로 열 때만. 설정 페이지에는 페이지 제목이 따로 있어 뺀다 */}
+      {onClose ? (
+        <div className="set-h">
+          <div>
+            <h3 id="setTitle">알림 설정</h3>
+            <p>안내 문구·발송 규칙을 바꾸면 모든 직원의 미리보기와 일정에 반영됩니다.{W.readOnly ? " (저장소 연결 안 됨 · 읽기 전용)" : ""}</p>
+          </div>
           <button className="x" aria-label="닫기" onClick={onClose}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
-        )}
-      </div>
+        </div>
+      ) : (
+        W.readOnly && (
+          <div className="set-h">
+            <p>저장소 연결 안 됨 · 읽기 전용</p>
+          </div>
+        )
+      )}
       <div className="set-tabs">
         {(
           [
@@ -301,7 +290,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
         <div className="set-form">{form}</div>
         <div className="set-prev">
           <div className="set-prev-h">
-            <b>미리보기</b>
+            <b className="sec-title">미리보기</b>
             <div className="seg">
               {(
                 [

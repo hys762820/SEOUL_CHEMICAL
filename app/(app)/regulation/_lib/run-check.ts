@@ -4,7 +4,7 @@
 //
 // - dryRun: 비교만 하고 DB에 아무것도 쓰지 않는다(collection_runs도 쓰지 않는다).
 // - simulate: dryRun과 같이만 쓴다. 메모리 안에서 줄 하나를 빼고, 하나의 값을 바꾸고, 가짜 줄 하나를 더한다.
-// - notify: 바뀐 내역이 있으면 알림 메일을 보낸다(지금은 모의 발송만 있다).
+// - notify: 변경 내역이 있으면 알림 메일을 보낸다(지금은 모의 발송만 있다).
 // - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
 // 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
 
@@ -297,7 +297,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   for (const t of plan.tables) {
     const name = TABLE_LABEL[t.table];
     if (t.firstRun) {
-      log(`${name}: 표가 비어 있음 → 기준 저장 ${t.insert.length}줄 (바뀐 내역은 남기지 않음)`);
+      log(`${name}: 표가 비어 있음 → 기준 저장 ${t.insert.length}줄 (변경 내역은 남기지 않음)`);
       continue;
     }
     const isCustoms = t.table === "regulation_customs_requirements";
@@ -310,7 +310,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 
   log("");
-  log("== 바뀐 내역");
+  log("== 변경 내역");
   if (changes.length === 0) log("없음");
   for (const c of changes) {
     const who = c.item_no ? `${c.item_no}. ${c.name_ko}` : "-";
@@ -445,7 +445,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     // dry-run이어도 표는 읽기만 한다. 샘플 실행(db 없음)은 환경 변수 주소만.
     const recipients = await getAlertRecipientEmails(db, getAlertRecipients());
     const to = recipients.emails;
-    // 알림 꺼진 품목의 바뀐 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
+    // 알림 꺼진 품목의 변경 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
     const alertChanges = allChanges.filter((c) => c.item_no == null || !alertsOff.has(c.item_no));
     // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
     const lawItems =
@@ -463,12 +463,12 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     if (recipients.tableError) log(`주의: ${recipients.tableError}`);
     log(`받는 사람 ${to.length}명 (표 ${recipients.fromTable}명, 환경 변수 ${recipients.fromEnv}명, 겹친 주소는 한 번)`);
     if (alertChanges.length < allChanges.length) {
-      log(`알림 꺼진 품목의 바뀐 내역 ${allChanges.length - alertChanges.length}건은 메일에서 뺐습니다.`);
+      log(`알림 꺼진 품목의 변경 내역 ${allChanges.length - alertChanges.length}건은 메일에서 뺐습니다.`);
     }
     if (!message) {
-      notification.reason = "바뀐 내역 없음";
-      notifyNote = "알림 없음(바뀐 내역 없음)";
-      log("바뀐 내역이 없어 메일을 보내지 않습니다.");
+      notification.reason = "변경 내역 없음";
+      notifyNote = "알림 없음(변경 내역 없음)";
+      log("변경 내역이 없어 메일을 보내지 않습니다.");
     } else {
       const sent = await getEmailAdapter(log).send(message);
       notification.sent = true;
@@ -657,12 +657,12 @@ async function runLawStep(ctx: {
     result.changes = plan.changes;
     if (plan.firstRun) {
       result.baselineSaved = plan.insert.length;
-      log(`법령 표가 비어 있음 → 기준 저장${canWrite ? "" : " 예정"} ${plan.insert.length}건 (바뀐 내역은 남기지 않음)`);
+      log(`법령 표가 비어 있음 → 기준 저장${canWrite ? "" : " 예정"} ${plan.insert.length}건 (변경 내역은 남기지 않음)`);
       result.note = `기준 저장 ${plan.insert.length}건`;
     } else {
       const same = plan.touch.length + plan.update.filter((u) => !u.changed).length;
       log(`개정 ${plan.changes.length}건 / 그대로 ${same}건 / 기준 보정 ${plan.corrected.length}건 / 새로 감시 ${plan.insert.length}건 / 목록에서 빠짐 ${plan.deactivate.length}건`);
-      for (const c of plan.corrected) log(`  기준 보정(감시 시작 전 공포, 바뀐 내역 없음) ${c.name} | ${c.before} → ${c.after}`);
+      for (const c of plan.corrected) log(`  기준 보정(감시 시작 전 공포, 변경 내역 없음) ${c.name} | ${c.before} → ${c.after}`);
       result.note = `개정 ${plan.changes.length}건 / 그대로 ${same}건${plan.corrected.length ? ` / 기준 보정 ${plan.corrected.length}건` : ""}`;
     }
     for (const c of plan.changes) {

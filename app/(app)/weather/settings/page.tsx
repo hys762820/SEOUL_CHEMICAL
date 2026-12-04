@@ -18,9 +18,6 @@ async function Screen() {
     <section>
       <div className="pagehead">
         <div>
-          <div className="crumb">
-            <span className="p1">1순위</span>기상 알림 · 설정
-          </div>
           <h1>알림 설정</h1>
         </div>
       </div>

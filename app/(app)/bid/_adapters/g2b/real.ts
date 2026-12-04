@@ -14,6 +14,41 @@ const PROCESS = "ao/CntrctProcssIntgOpenService";
 const PAGE_SIZE = 999;
 const MAX_PAGES = 10;
 const TIMEOUT_MS = 20_000;
+/** 초당 요청 제한에 걸렸을 때 한 번 다시 해 보기 전에 쉬는 시간 */
+const RATE_LIMIT_WAIT_MS = 1_500;
+
+/** 초당 요청 제한에 걸렸다는 오류. 한 번은 다시 해 본다. */
+class RateLimitError extends Error {}
+
+/**
+ * 공공데이터포털(조달청 API의 앞단)이 요청을 거절할 때의 응답을 담당자가 읽을 문구로 바꾼다.
+ * 조달청 오류({ header: { resultCode } })와 모양이 다르다: { OpenAPI_ServiceResponse: { cmmMsgHeader: { returnReasonCode } } }.
+ * JSON 으로도 XML 로도 온다. 이 모양이 아니면 null 을 돌려준다.
+ */
+function gatewayError(status: number, body: string, operation: string): Error | null {
+  const code = /returnReasonCode(?:"\s*:\s*"|>)(\d+)/.exec(body)?.[1] ?? (status === 429 ? "23" : null);
+  if (!code) return null;
+  switch (code) {
+    case "20":
+      return new Error("공공데이터포털이 접근을 거부했습니다. 인증키(DATA_GO_KR_SERVICE_KEY)가 비어 있거나 잘못됐습니다.");
+    case "22":
+      return new Error("공공데이터포털의 하루 호출 한도를 넘었습니다. 내일 다시 해 주세요.");
+    case "23":
+      return new RateLimitError("요청이 몰려 공공데이터포털이 잠시 막았습니다(초당 요청 제한). 1분쯤 뒤에 다시 해 주세요.");
+    case "30":
+      return new Error(`인증키가 이 서비스에 등록돼 있지 않습니다(${operation}). 공공데이터포털에서 이 서비스의 활용 신청이 승인됐는지, 인증키가 맞는지 확인해 주세요.`);
+    case "31":
+      return new Error("인증키의 활용 기간이 끝났습니다. 공공데이터포털에서 활용 기간을 연장해 주세요.");
+    case "32":
+      return new Error("공공데이터포털에 등록되지 않은 주소(IP)에서 불렀습니다. 포털의 활용 신청 정보에서 허용 주소를 확인해 주세요.");
+    case "12":
+      return new Error(`공공데이터포털에 없는 기능입니다(${operation}). 없어졌거나 이름이 바뀐 것일 수 있습니다.`);
+    default: {
+      const message = /returnAuthMsg(?:"\s*:\s*"|>)([^"<]+)/.exec(body)?.[1] ?? "내용 없음";
+      return new Error(`공공데이터포털 오류 ${code}: ${message}`);
+    }
+  }
+}
 
 type Row = Record<string, unknown>;
 
@@ -108,7 +143,19 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
   // 실패한 요청도 조달청 한도에 들어갈 수 있어 보내기 전에 센다.
   let made = 0;
 
+  /** 한 번 부른다. 초당 요청 제한에 걸리면 잠깐 쉬고 한 번만 다시 부른다. */
   async function call(path: string, params: Record<string, string>): Promise<{ rows: Row[]; total: number }> {
+    try {
+      return await callOnce(path, params);
+    } catch (error) {
+      if (!(error instanceof RateLimitError)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_WAIT_MS));
+      return callOnce(path, params);
+    }
+  }
+
+  async function callOnce(path: string, params: Record<string, string>): Promise<{ rows: Row[]; total: number }> {
+    const operation = path.split("/").pop() ?? path;
     const query = new URLSearchParams({ serviceKey, type: "json", ...params });
     let res: Response;
     made += 1;
@@ -117,9 +164,12 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
     } catch (error) {
       // 오류 문구에 주소(인증키 포함)가 섞이지 않게 한다.
       const reason = error instanceof Error ? error.name : "알 수 없는 오류";
-      throw new Error(`나라장터 API 연결 실패(${path.split("/").pop()}): ${reason}`);
+      throw new Error(`나라장터 API 연결 실패(${operation}): ${reason === "TimeoutError" ? "응답이 너무 늦습니다. 잠시 뒤 다시 해 주세요" : reason}`);
     }
     const body = await res.text();
+    // 포털이 거절한 응답은 조달청 오류와 모양이 달라 먼저 본다.
+    const rejected = gatewayError(res.status, body, operation);
+    if (rejected) throw rejected;
     let json: unknown;
     try {
       json = JSON.parse(body);
@@ -159,6 +209,7 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
       bidClassNo: text(row.bidClsfcNo) ?? "1",
       rebidNo: text(row.rbidNo) ?? "000",
       winnerName: text(row.bidwinnrNm),
+      winnerBizNo: text(row.bidwinnrBizno),
       winnerAmount: num(row.sucsfbidAmt),
       winnerRate: num(row.sucsfbidRate),
       bidderCount: num(row.prtcptCnum),
@@ -365,6 +416,7 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
         const ranks: G2bRank[] = rows.map((row) => ({
           rank: num(row.opengRank),
           bidderName: text(row.prcbdrNm),
+          bidderBizNo: text(row.prcbdrBizno),
           bidAmount: num(row.bidprcAmt),
           bidRate: num(row.bidprcrt),
           remark: text(row.rmrk),
@@ -377,6 +429,7 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
           basisAmount: num(price?.bssamt),
           plannedPrice: num(price?.plnprc),
           winnerName: text(winner?.bidwinnrNm),
+          winnerBizNo: text(winner?.bidwinnrBizno),
           winnerAmount: num(winner?.sucsfbidAmt),
           winnerRate: num(winner?.sucsfbidRate),
           bidderCount: num(winner?.prtcptCnum) ?? ranks.length,

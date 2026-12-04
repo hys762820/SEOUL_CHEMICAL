@@ -1,6 +1,6 @@
 "use server";
 
-// 바뀐 내역 한 줄을 펼칠 때 서버에서 부르는 동작(읽기만). requireAllowedUser()를 먼저 한다.
+// 변경 내역 한 줄을 펼칠 때 서버에서 부르는 동작(읽기만). requireAllowedUser()를 먼저 한다.
 // 국가법령정보 OC는 서버에서만 쓰고, 돌려주는 것은 원문 글 몇 줄과 OC 없는 공개 주소뿐이다(오류 원문도 돌려주지 않는다).
 // Next.js 16 Server Action: 브라우저에서 startTransition 안에서 부른다(app/02-guides/server-actions.md).
 

@@ -2,7 +2,7 @@ import type { Leg, LatLng } from "../../_lib/types";
 import type { RouteResult, TravelProvider } from "./types";
 
 // TMAP (SK open API, https://tmap-skopenapi.readme.io/reference)
-// - 경로 매트릭스: 여러 곳 사이 이동 시간표 (한 번에 최대 30곳 × 30곳, 승용차만 — 화물차 모드 없음) → 노선 묶기용
+// - 경로 매트릭스: 여러 곳 사이 도로 거리·시간표 (한 번에 최대 30곳 × 30곳, 승용차만 — 화물차 모드 없음) → 노선 묶기용 (도로 거리만 쓴다)
 // - 경유지 순서 최적화 10: 노선의 방문 순서 + 화물차 경로 (트럭 높이·무게 제한 도로를 피함)
 // - 다중 경유지 안내 30: 순서를 그대로 두고 화물차 경로만 (약속 시간이 있는 노선)
 // 약관: 받은 데이터는 저장 후 24시간 넘게 쓰면 안 된다 → 저장하지 않고 배차할 때마다 받는다.
@@ -21,16 +21,23 @@ export type TruckSpec = { heightCm: number; widthCm: number; lengthCm: number; l
 /**
  * 차 톤수로 정하는 대략적인 카고 트럭 크기. 높이는 톤백을 실은 상태를 생각해 넉넉히 잡는다.
  * 4.5톤: 길이 7.5m·총중량 10톤 / 4.7·5톤: 길이 8.2m·총중량 11.5톤 (높이 3.5m, 폭 2.5m)
+ * 기사 관리에 실제 차 높이·길이·총중량을 적어 두면(size) 그 값을 쓴다. TMAP 은 이 값으로 높이·중량 제한 도로를 피한다.
  */
-export function truckSpecOf(capacityKg: number): TruckSpec {
-  return capacityKg <= 4500
-    ? { heightCm: 350, widthCm: 250, lengthCm: 750, loadKg: Math.max(capacityKg, 500), totalKg: 10000 }
-    : { heightCm: 350, widthCm: 250, lengthCm: 820, loadKg: capacityKg, totalKg: 11500 };
+export function truckSpecOf(capacityKg: number, size?: { heightCm?: number; lengthCm?: number; totalKg?: number }): TruckSpec {
+  const base =
+    capacityKg <= 4500
+      ? { heightCm: 350, widthCm: 250, lengthCm: 750, loadKg: Math.max(capacityKg, 500), totalKg: 10000 }
+      : { heightCm: 350, widthCm: 250, lengthCm: 820, loadKg: capacityKg, totalKg: 11500 };
+  return {
+    ...base,
+    heightCm: size?.heightCm ?? base.heightCm,
+    lengthCm: size?.lengthCm ?? base.lengthCm,
+    totalKg: size?.totalKg ?? base.totalKg,
+  };
 }
 
 function truckFields(t: TruckSpec) {
   return {
-    carType: "4",
     truckType: "1",
     truckHeight: String(t.heightCm),
     truckWidth: String(t.widthCm),
@@ -118,7 +125,7 @@ export async function tmapTruckTrip(appKey: string, depot: LatLng, stops: { id: 
   // 이름에 한글을 넣으면 요청이 깨지는 경우가 있어 id 만 쓴다 (id 는 영문·숫자)
   const ids = stops.map((_, i) => `p${i}`);
   const byId = new Map(ids.map((id, i) => [id, stops[i].id]));
-  const body = { ...startEnd(depot, tmapStartTime(opts.startTime)), viaPoints: stops.map((s, i) => viaPoint(ids[i], s.coord)), ...truckFields(opts.truck) };
+  const body = { ...startEnd(depot, tmapStartTime(opts.startTime)), viaPoints: stops.map((s, i) => viaPoint(ids[i], s.coord)), carType: "4", ...truckFields(opts.truck) };
   const useOptimize = optimize && stops.length >= 2 && stops.length <= TMAP_OPTIMIZE_MAX;
   const data = await post(appKey, useOptimize ? "/routes/routeOptimization10?version=1" : "/routes/routeSequential30?version=1", body);
   const r = parseTmapRoute(data);
@@ -129,16 +136,16 @@ export async function tmapTruckTrip(appKey: string, depot: LatLng, stops: { id: 
 
 type MatrixOut = { matrixRoutes?: { originIndex: number; destinationIndex: number; duration: number; distance: number; status?: string }[] };
 
-/** 매트릭스 응답 → [출발 id, 도착 id, 초] */
-export function parseTmapMatrix(data: unknown, from: { id: string }[], to: { id: string }[]): { pairs: [string, string, number][]; failed: number } {
-  const pairs: [string, string, number][] = [];
+/** 매트릭스 응답 → [출발 id, 도착 id, 초, 도로 거리 m] */
+export function parseTmapMatrix(data: unknown, from: { id: string }[], to: { id: string }[]): { pairs: [string, string, number, number][]; failed: number } {
+  const pairs: [string, string, number, number][] = [];
   let failed = 0;
   for (const r of (data as MatrixOut)?.matrixRoutes ?? []) {
     const a = from[r.originIndex]?.id;
     const b = to[r.destinationIndex]?.id;
     if (!a || !b || a === b) continue;
     if (r.status && r.status !== "Ok") failed++;
-    else pairs.push([a, b, Math.round(r.duration)]);
+    else pairs.push([a, b, Math.round(r.duration), Math.round(r.distance)]);
   }
   return { pairs, failed };
 }
@@ -148,7 +155,7 @@ export function tmapTravel(appKey: string): TravelProvider {
   const matrix = async (points: { id: string; lat: number; lng: number }[]) => {
     const chunks: (typeof points)[] = [];
     for (let i = 0; i < points.length; i += TMAP_MATRIX_MAX) chunks.push(points.slice(i, i + TMAP_MATRIX_MAX));
-    const pairs: [string, string, number][] = [];
+    const pairs: [string, string, number, number][] = [];
     let failed = 0;
     for (const a of chunks)
       for (const b of chunks) {
@@ -169,15 +176,35 @@ export function tmapTravel(appKey: string): TravelProvider {
       { id: "b", ...to },
     ]);
     const hit = r.pairs.find((p) => p[0] === "a" && p[1] === "b");
-    return hit ? { sec: hit[2], m: 0 } : null;
+    return hit ? { sec: hit[2], m: hit[3] } : null;
   };
   return {
-    name: "TMAP 경로 매트릭스 (승용차 기준)",
+    name: "TMAP 도로 거리",
     oneToOne: one,
     async oneToMany(from, targets) {
       const r = await matrix([{ id: "__from", ...from }, ...targets]);
-      return new Map(r.pairs.filter((p) => p[0] === "__from").map((p) => [p[1], { sec: p[2], m: 0 }]));
+      return new Map(r.pairs.filter((p) => p[0] === "__from").map((p) => [p[1], { sec: p[2], m: p[3] }]));
     },
     matrix,
   };
+}
+
+/**
+ * 화물차 한 구간 (출발 → 도착) 운전 시간·거리. 기사 링크의 [TMAP 안내] 때 그 구간만 1번 다시 받는다 (지금 교통).
+ * 결과의 분·km 만 쓰고 경로 선은 버린다 (저장하지 않음).
+ */
+export async function tmapTruckLeg(appKey: string, from: LatLng, to: LatLng, truck: TruckSpec): Promise<{ min: number; km: number }> {
+  const data = await post(appKey, "/truck/routes?version=1", {
+    startX: String(from.lng),
+    startY: String(from.lat),
+    endX: String(to.lng),
+    endY: String(to.lat),
+    reqCoordType: "WGS84GEO",
+    resCoordType: "WGS84GEO",
+    searchOption: "0",
+    ...truckFields(truck),
+  });
+  const p = (data as { features?: { properties?: { totalTime?: number; totalDistance?: number } }[] })?.features?.[0]?.properties;
+  if (!p?.totalTime) throw new Error("TMAP: 경로 결과 없음");
+  return { min: Math.max(1, Math.round(p.totalTime / 60)), km: Math.round((p.totalDistance ?? 0) / 100) / 10 };
 }

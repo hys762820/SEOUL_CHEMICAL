@@ -72,6 +72,21 @@ export function unlockTrip(list: LockedTrip[], truckId: string, tripNo: number):
   return list.filter((l) => !(l.truckId === truckId && l.tripNo >= tripNo));
 }
 
+/**
+ * 손으로 고친 뒤 확정 노선을 지금 노선에 맞춘다.
+ * 확정 노선이 없어졌으면(마지막 곳을 옮겨 비면) 그 노선과 같은 기사의 뒤 노선 확정을 풀고,
+ * 남아 있으면 방문 순서·실은 양을 지금 노선대로 바꾼다.
+ */
+export function refreshLocks(list: LockedTrip[], trips: AssignedTrip[], stopById: Record<string, Stop>): LockedTrip[] {
+  const find = (l: LockedTrip) => trips.find((t) => t.truckId === l.truckId && t.tripNo === l.tripNo);
+  let next = list;
+  for (const l of list) if (!find(l)) next = unlockTrip(next, l.truckId, l.tripNo);
+  return next.map((l) => {
+    const v = find(l)!;
+    return { ...l, stops: v.stops.map((s) => ({ keys: stopById[s.stopId] ? stopKeys(stopById[s.stopId]) : [], pieceKg: s.pieceKg })) };
+  });
+}
+
 /** 이 배송지가 들어 있는 확정 노선 (없으면 null) */
 export function lockOfStop(list: LockedTrip[], s: Stop): LockedTrip | null {
   const keys = new Set(stopKeys(s));

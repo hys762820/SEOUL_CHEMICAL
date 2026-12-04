@@ -17,6 +17,11 @@ export type ConditionCell = {
   label: string;
   /** 조달청이 준 값. 없으면 null */
   official: string | null;
+  /**
+   * 조달청에 물어봤지만 등록된 제한이 없는 칸(지역 제한, 인허가).
+   * '제한 없음'으로 단정하지 않는다. 조달청에는 비어 있는데 공고서에는 제한이 적힌 공고가 있다.
+   */
+  officialEmpty: boolean;
   /** AI가 공고서에서 읽은 값. 없으면 null */
   read: string | null;
   quote: string | null;
@@ -47,14 +52,11 @@ function licenseText(licenses: NonNullable<NoticeRow["licenses"]>): string {
 
 /** 조달청 값. 그 칸을 조달청이 주지 않거나 비어 있으면 null */
 function officialValue(key: SummaryFieldKey, notice: ConditionNotice): string | null {
-  const checked = notice.limits_checked_at !== null;
   switch (key) {
     case "region":
-      if (notice.regions?.length) return regionText(notice.regions);
-      return checked ? "제한 없음" : null;
+      return notice.regions?.length ? regionText(notice.regions) : null;
     case "license":
-      if (notice.licenses?.length) return licenseText(notice.licenses);
-      return checked ? "제한 없음" : null;
+      return notice.licenses?.length ? licenseText(notice.licenses) : null;
     case "quantity":
       // 품목이 여럿이거나 '1식'이면 수량이 뜻이 없어 AI가 읽은 값을 쓴다.
       if (notice.item_count > 1 || !notice.quantity || !notice.unit || /식|건|회|lot/i.test(notice.unit)) return null;
@@ -77,6 +79,14 @@ function officialValue(key: SummaryFieldKey, notice: ConditionNotice): string | 
   }
 }
 
+/** 조달청에 물어봤는데 등록된 제한이 없는 칸인지 */
+function officialEmpty(key: SummaryFieldKey, notice: ConditionNotice): boolean {
+  if (notice.limits_checked_at === null) return false;
+  if (key === "region") return !notice.regions?.length;
+  if (key === "license") return !notice.licenses?.length;
+  return false;
+}
+
 export function buildConditions(notice: ConditionNotice, fields: SummaryField[] | null): ConditionGroup[] {
   const byKey = new Map((fields ?? []).map((field) => [field.key, field]));
   return SUMMARY_GROUPS.map((group) => ({
@@ -87,6 +97,7 @@ export function buildConditions(notice: ConditionNotice, fields: SummaryField[] 
         key: field.key,
         label: field.label,
         official: officialValue(field.key, notice),
+        officialEmpty: officialEmpty(field.key, notice),
         read: read?.value || null,
         quote: read?.quote || null,
       };
@@ -102,7 +113,7 @@ export function alertConditions(notice: ConditionNotice, fields: SummaryField[] 
   return ALERT_KEYS.flatMap((key) => {
     const cell = cells.find((row) => row.key === key);
     const value = cell?.official ?? cell?.read;
-    // 제한이 없다는 것은 알림에서 굳이 알리지 않는다.
-    return cell && value && value !== "제한 없음" && value !== "없음" ? [{ label: cell.label, value }] : [];
+    // 제한이 없다는 것은 알림에서 굳이 알리지 않는다. 조달청에 제한이 없으면 공고서에서 읽은 값을 쓴다.
+    return cell && value && value !== "없음" ? [{ label: cell.label, value }] : [];
   });
 }

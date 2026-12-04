@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { planVehicles } from "../dispatch";
 import { assignTripsUrgentIfShort } from "../fleet";
 import { DEPOT } from "../regions";
-import { estimateSec, travelSecFn } from "../travel";
+import { estimateLeg, roadMinutes } from "../dispatch";
+import { estimateSec, roadMFn, roadSecFn, travelSecFn } from "../travel";
 import type { PlannedVehicle, Stop } from "../types";
 
 // 가짜 좌표·가명만 쓴다.
@@ -42,6 +43,28 @@ describe("실제 이동 시간표", () => {
     const sec = travelSecFn({ sec: table, service: "" }, [A, B, C, D].map((s) => ({ id: s.id, coord: s.coord! })));
     const real = planVehicles([A, B, C, D], { depot: DEPOT.coord, dist: sec });
     expect(pairsOf(real)).toEqual(["AC", "BD"]);
+  });
+});
+
+describe("도로 거리표", () => {
+  const A = stop("A", 2500, at(0.2, 0.2));
+  const B = stop("B", 2500, at(0.205, 0.2));
+  const pts = [A, B].map((s) => ({ id: s.id, coord: s.coord! }));
+
+  it("표에 있으면 도로 거리, 없으면 직선 × 1.35, 시간은 교통과 상관없이 거리로 어림", () => {
+    const m = roadMFn({ sec: new Map(), m: new Map([["A>B", 4200]]), service: "" }, pts);
+    expect(m(A.coord!, B.coord!)).toBe(4200);
+    expect(m(B.coord!, A.coord!)).toBe(4200);
+    expect(m(DEPOT.coord, A.coord!)).toBe(estimateLeg(DEPOT.coord, A.coord!).distanceM);
+    expect(roadSecFn(m)(A.coord!, B.coord!)).toBeCloseTo(roadMinutes(4200) * 60);
+  });
+
+  it("근교 묶기는 도로 거리로 본다 (직선으로 가까워도 도로로 멀면 따로)", () => {
+    const far = roadMFn({ sec: new Map(), m: new Map([["A>B", 40000]]), service: "" }, pts);
+    const straight = planVehicles([A, B], { depot: DEPOT.coord, maxSpanKm: 15 });
+    expect(straight.vehicles).toHaveLength(1);
+    const road = planVehicles([A, B], { depot: DEPOT.coord, maxSpanKm: 15, dist: far, spanDist: far });
+    expect(road.vehicles).toHaveLength(2);
   });
 });
 

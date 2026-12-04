@@ -18,7 +18,7 @@ async function Screen() {
   await requireAllowedUser();
   return (
     <>
-      <PageHead title="배차 운영 관리" note="결제·충전 현황 · 유지보수 담당 · 루티 병행 비교" />
+      <PageHead title="배차 운영 관리" note="기사 관리 · API 관리" />
       <Link href="/quote/delivery" className="mb-3 inline-block text-[13px] font-semibold text-brand-sky hover:underline">
         ← 배차로 돌아가기
       </Link>

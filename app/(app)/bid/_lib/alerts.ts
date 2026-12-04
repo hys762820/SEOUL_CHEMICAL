@@ -3,7 +3,7 @@ import type { SummaryField } from "../_adapters/claude";
 import { alertConditions, type ConditionNotice } from "./conditions";
 
 /**
- * 새 공고 알림. 지금은 모의 발송이라 밖으로 보내지 않고 화면에만 보여 준다.
+ * 투찰대기 공고의 정정·취소 알림. 새 공고는 알리지 않는다. 지금은 모의 발송이라 밖으로 보내지 않고 화면에만 보여 준다.
  * 알림은 수집할 때 만든다(_lib/collect.ts).
  */
 
@@ -27,7 +27,7 @@ export type AlertRow = {
   summarized: boolean;
 };
 
-/** 아직 확인하지 않은 알림. 최근 것부터. */
+/** 아직 확인하지 않은 알림. 최근 것부터. 예전에 만든 새 공고 알림은 보여 주지 않는다. */
 export async function listUnreadAlerts(limit = 20): Promise<{ rows: AlertRow[]; total: number }> {
   const db = createSupabaseAdminClient();
   const { data, error, count } = await db
@@ -37,6 +37,7 @@ export async function listUnreadAlerts(limit = 20): Promise<{ rows: AlertRow[]; 
       { count: "exact" },
     )
     .is("read_at", null)
+    .in("kind", ["changed", "cancelled"])
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit);
