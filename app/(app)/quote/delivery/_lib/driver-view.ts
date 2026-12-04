@@ -43,6 +43,10 @@ export type NewLinkInput = {
     window: Window | null;
     driveMin: number;
     driveKm: number | null;
+    /** 배송지 담당자 · 휴대폰 · 사무실번호 (엑셀·이력관리, 담당자는 직접 적은 값 우선) */
+    contactName?: string;
+    contactMobile?: string;
+    contactOffice?: string;
   }[];
 };
 
@@ -59,6 +63,9 @@ export type SnapStop = {
   method: string;
   window: Window | null;
   tel: string | null;
+  /** 문자 받는 휴대폰 · 배송지 담당자 (예전 링크에는 없음) */
+  mobile?: string | null;
+  contact?: string | null;
 };
 export type RouteSnapshot = { v: 1; backDriveMin: number; stops: SnapStop[] };
 
@@ -75,6 +82,8 @@ export type DriverStopView = {
   method: string;
   promise: string | null;
   tel: string | null;
+  /** 배송지 담당자 */
+  contact: string | null;
   status: StopStatus;
   eta: number | null;
   current: boolean;
@@ -125,6 +134,7 @@ export function driverView(
       method: s.method,
       promise: promiseOf(s.window),
       tel: s.tel,
+      contact: s.contact,
       status: s.status,
       eta: s.eta,
       current: s.current,

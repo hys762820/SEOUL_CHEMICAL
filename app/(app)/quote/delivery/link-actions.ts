@@ -5,7 +5,7 @@
 import { headers } from "next/headers";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { handle, kstDate, sendDayBefore } from "./_lib/driver-core";
-import { company, createLink, linkDates, loadLink, officeState, runOnLink, sendLink, setLinkDriver } from "./_lib/driver-link-db";
+import { company, createLink, linkDates, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setLinkDriver } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
 type Done = { ok: true } | { ok: false; error: string };
@@ -19,6 +19,17 @@ export async function loadLinkDates(): Promise<{ ok: true; dates: { date: string
     return { ok: true, dates: await linkDates(kstDate(Date.now())) };
   } catch (e) {
     return fail(e);
+  }
+}
+
+/** 다른 곳에서 일정이 바뀐 견적번호 중 이미 기사 링크로 나간 것 */
+export async function findLinkedQuotes(quoteNos: string[]): Promise<{ quoteNo: string; date: string; driver: string; tripId: string }[]> {
+  await requireAllowedUser();
+  const list = (Array.isArray(quoteNos) ? quoteNos : []).filter((q) => typeof q === "string" && q.length <= 40).slice(0, 500);
+  try {
+    return await linksWithQuotes(kstDate(Date.now()), list);
+  } catch {
+    return [];
   }
 }
 
