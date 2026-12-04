@@ -4,6 +4,7 @@ import { InfoTip } from "./info-tip";
 import { UseQuestion } from "./use-question";
 import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
+import { KTC_INVEST_LABEL, KTC_INVEST_URL } from "../_lib/antidumping-view";
 import { SOURCE_INFO } from "../_lib/change-words";
 import type { ItemDetail } from "../_lib/screen-data";
 import { AddItemForm } from "./add-item-form";
@@ -257,11 +258,15 @@ function ItemDetailView({
             {item.custom && item.note && <span className="text-[13px] text-ink">메모: {item.note}</span>}
           </div>
           {/* 덤핑방지관세(2026-12-04, 28단계): 걸린 규칙이 있을 때만 한 줄씩. 누르면 관련 법령 탭(이 품목으로 거름) */}
+          {/* 옆에 무역위원회 조사 진행 현황 바깥 링크(35단계, 조사 내용·날짜는 적지 않음) */}
           {adLines.map((line) => (
             <p key={line} className="mt-1 text-[13.5px] font-semibold text-brand-navy">
               <Link href={viewHref(view, { tab: "laws", item: item.no, page: 1, soon: false })} className="underline-offset-2 hover:underline">
                 {line}
               </Link>
+              <a href={KTC_INVEST_URL} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                {KTC_INVEST_LABEL} ↗<span className="sr-only"> (새 창에서 열림)</span>
+              </a>
             </p>
           ))}
           {/* 해외 법령(캐나다, 2026-12-04): 본문에 이 품목이 나온 법령. 괄호 안은 원문 조각 그대로 */}

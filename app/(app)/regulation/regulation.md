@@ -872,6 +872,26 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   2026-07-16(제2026-46호)부터 별표 2의2로 나뉘었고, 그 전 판은 별표 2 나.(2)/(3) 안에 있다. 별표 파일 자체는 hwpx·pdf.
 - HS부호 CSV(hs_2026.csv): 지금 유효한 코드만 들어 있다(적용종료일자가 모두 2026-12-31). 과거 판으로 바뀐 코드를 찾을 수 없다.
 
+### 출처 4곳 시험 (2026-12-04, 35단계, 시험만 — 코드·DB 쓰기 없음)
+
+User-Agent `regulation-monitor/1.0`, 한 번에 하나, 1.1초 간격. 시험 스크립트·응답은 저장소 밖 임시 폴더.
+
+| 출처 | 받는 길 | 키·신청 | robots | 이용조건(읽은 곳 · 요지) | 걸린 것 | 하루 요청 | 막힌 곳 |
+|---|---|---|---|---|---|---|---|
+| A. 전자관보 | 공공데이터포털 "행정안전부_관보 목록 정보"(15109157) `apis.data.go.kr/1741000/ApiTotalService/getApiTotalList`. 변수 pageNo·pageSize·reqFrom·reqTo(발행일 필수)·search(제목)·pblcnSearch(발행기관)·lawNmSearch(근거법령)·type(1=json). 칸 관보번호·제목·관보구분·발행일자·편집구분·테마구분·발행기관·근거법령·정정여부·개정이유·PDF 링크 | 활용 신청 필요(개발 자동승인, 하루 10,000) | `robots.txt` 없음(404) | `gwanbo.go.kr/user/info/copyright.do`: 전자관보는 저작권법 제7조(보호받지 못하는 저작물)라 허락 없이 자유 이용. 그 밖 게시물은 공공누리 제1유형 부착분만, 출처 표시. 운영 행정안전부 | 신청 전이라 dry-run 못 함 | 1~2 | 누리집 목록(일자별·기간별)은 화면 스크립트가 따로 불러와 서버 화면에 목록 없음. 요청 8번 |
+| B. 캐나다 관보 Part II | RSS `gazette.gc.ca/rss/p2-eng.xml`(238줄, 2019-12 ~ 2026-12-02, 한 줄 = 호 하나, 격주) + 호마다 목차 `…/html/index-eng.html`(규정 제목·SOR/SI 번호·링크) | 없음 | `robots.txt` 없음(404) | `canada.ca/en/transparency/terms.html`: 비상업적 복제는 허락 없이 무료(정확성·제목·출처 표시), 상업적 재배포는 사전 서면 허락. RSS 안내 `gazette.gc.ca/rss/sc-rb-eng.html`: "feeds are free of charge" 외 재사용 문구 없음 | 2026-06-17 ~ 12-02 13호 207줄 중 우리 법령 1줄(2026-10-21 Explosives Regulations, 2013 개정 SOR/2026-206), 품목 영어 이름 0줄 | 1(RSS) + 새 호가 있을 때 목차 1 | 요청 17번 |
+| C. 무역위원회 | 무역구제조사 진행 `ktc.go.kr/proInvestList.do`(종류별 5건씩) + 쪽 넘김 POST `/investArticle.do`(pageIndex, process_step_code=11000005, invstg_type_code=10100001 반덤핑) + 상세 POST `/viewInvest.do`(masterId) | 없음 | `User-agent: * Allow: /`(anthill 만 막음) | `pageLink.do?link=/contents/KF50000`: 공공누리 제1유형 부착 자료는 허락 없이 자유 이용, 출처를 구체적으로 표시(저작권법 제24조의2). 상업 이용·수집 금지 문구 없음 | 반덤핑 진행 15건(2026년 개시 11) 중 우리 품목 1건(고체 수산화나트륨 → 5. 가성소다), 비슷한 이름 1건(초산에틸 ↔ 9. 초산칼륨, 확인 필요) | 3(목록 3쪽) + 단계가 바뀐 건 상세 | 상세에 HS 코드 칸 없음, 질의서 작성자(사람 이름)·의견 제출자 회사 이름이 있어 저장하지 않음. 요청 7번 |
+| D. KOTRA 글로벌 공급망 인사이트 | 공공데이터포털 15122648 `apis.data.go.kr/B410001/globalSupplyInsights/globalSupplyInsights`(명세의 operationId). 변수 numOfRows·pageNo(필수)·type·search1(제목)·search2(작성일). 칸 nttSn·nttSj·smmarCn·regn·nat(국가)·kbc·othbcDt·kotraNewsUrl·realAtfileUrl·realAtfileName | 활용 신청 필요(403 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR`) | (API) | 상세 화면: 이용허락범위 제한 없음, 개발 자동승인 | 신청 전이라 못 함 | 1 | 요청 2번 |
+
+- **C 상세 칸**(고체 수산화나트륨, 구제23-2026-2호): 조사번호·조사건명·조사품목·대상국(대만, 중국)·조사유형(반덤핑조사)·재심종류(원심)·진행일정(조사개시 2026-04-07, 예비조사 2026-08-20, 공청회 2026-11-26, 최종판정 빈칸).
+  28단계 잠정 고시(2026-11-06 부과)보다 앞 단계와 남은 단계(최종판정)를 알 수 있다.
+- **무역위원회(35단계 결정, 2026-12-04)**: 조사 화면(진행 목록 `proInvestList.do`, 상세 `viewInvest.do`)에 공공누리 표시 없음
+  (저작권정책: 표시 붙은 자료만 자유 이용) → **링크만**. 자동 수집·저장·migration 없음.
+  관련 법령 탭 덤핑방지관세 묶음 펼친 곳 맨 아래와 품목 상세 반덤핑 한 줄 옆에 "무역위원회 조사 진행 현황 ↗"(`https://www.ktc.go.kr/proInvestList.do?menuId=11`, 새 창, `antidumping-view.ts KTC_INVEST_URL`).
+  조사 내용·날짜는 적지 않는다. 044-203-5847 문의 중, 허락 오면 35단계 C 지시 2~8번 진행(맞추기는 조사품목이 품목 이름·다른 이름과 정확히 같을 때만, 비슷한 이름은 걸림 없음).
+- **B(캐나다 관보)는 넣지 않는다**(2026-12-04 결정). A(전자관보 15109157)·D(KOTRA 공급망 인사이트 15122648)는 활용 신청 뒤 다음 단계.
+- **B 와 캐나다 법령 묶음(29단계)**: 걸린 1줄은 29단계가 이미 잡은 Explosives Regulations, 2013 개정(10-21)과 같은 개정. 관보는 SOR 번호와 개정 원문·규제영향분석 링크를 더 준다.
+
 ## 해외 규제 (해외 9곳, 2026-12-02 · 인도 더해 10곳, 2026-12-04)
 
 해외 9곳 공식 사이트에서 우리 품목과 관련된 규제·법령 문서를 매일 찾아 새로 나온 것을 "해외 규제" 탭에 보여 준다.

@@ -4,6 +4,13 @@
 export const AD_TABLE = "regulation_antidumping_rules";
 /** 관련 법령 탭 묶음 이름이자, 걸린 입법·행정예고의 law_name */
 export const AD_GROUP_NAME = "덤핑방지관세 부과 규칙";
+
+/**
+ * 무역위원회 무역구제조사 진행 목록(바깥 링크만, 2026-12-04 35단계). 조사 화면에 공공누리 표시가 없어
+ * (저작권정책: 표시 붙은 자료만 자유 이용) 자동 수집·저장하지 않고 새 창 링크만 둔다. 조사 내용·날짜는 적지 않는다.
+ */
+export const KTC_INVEST_URL = "https://www.ktc.go.kr/proInvestList.do?menuId=11";
+export const KTC_INVEST_LABEL = "무역위원회 조사 진행 현황";
 /** 매일 확인 실행 기록 출처(collection_runs) */
 export const AD_RUN_SOURCE = "regulation-antidumping";
 
