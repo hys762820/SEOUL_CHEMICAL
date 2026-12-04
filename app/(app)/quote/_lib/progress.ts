@@ -22,7 +22,7 @@ export const PROGRESS_CHANGES: Record<ProgressChange, { set: ProgressValues; con
     set: { is_quoted: true, is_ordered: true },
     confirm: "거래처가 발주했나요? '발주 확정'으로 기록합니다. 견적서 발송도 함께 체크됩니다.",
   },
-  unordered: { set: { is_ordered: false }, confirm: "'발주 확정' 기록을 취소할까요?" },
+  unordered: { set: { is_ordered: false }, confirm: "발주 확정을 취소하시겠습니까? 입력한 발주일과 발주서 파일은 그대로 남습니다." },
 };
 
 export function isProgressChange(value: unknown): value is ProgressChange {

@@ -32,6 +32,8 @@ export type ReceiptRecord = {
   payment_terms: string | null;
   special_note: string | null;
   memo: string | null;
+  /** 발주일. 접수 상세에서 넣으면 '발주 확정'이 자동으로 체크된다. */
+  order_date: string | null;
   source: keyof typeof SOURCE_LABEL;
   edited_at: string | null;
   /** 접수를 만든 시각. 견적서는 이 시각의 양식·기본값으로 그린다. */
@@ -48,6 +50,33 @@ export type ReceiptRecord = {
 };
 
 type Item = ReceiptRecord["items"][number];
+
+/** 예전 불러오기가 단가를 읽지 못해 비고에 남긴 글: '단가(포) 원본: 10,700 (임의단가)' */
+const PRICE_NOTE = /^단가\(포\) 원본:\s*([\d,]+)\s*(?:원)?\s*(\(?\s*임의\s*단가\s*\)?)?\s*$/;
+
+/** 비고에서 '단가(포) 원본' 글을 찾는다. 없으면 null */
+export function priceNoteOf(memo: string | null): { price: number; temp: boolean; rest: string | null } | null {
+  if (!memo) return null;
+  const parts = memo.split(" / ");
+  const at = parts.findIndex((part) => PRICE_NOTE.test(part.trim()));
+  if (at < 0) return null;
+  const match = parts[at].trim().match(PRICE_NOTE);
+  const price = Number(match?.[1].replace(/,/g, ""));
+  if (!Number.isSafeInteger(price) || price <= 0) return null;
+  const rest = parts.filter((_, i) => i !== at).join(" / ").trim();
+  return { price, temp: Boolean(match?.[2]), rest: rest || null };
+}
+
+/**
+ * 예전 불러오기로 들어와 단가가 비고에만 있는 접수(품목 한 줄)는 그 값을 단가로 보여 주고, 비고에서는 그 글을 뺀다.
+ * DB는 그대로 두고 읽을 때만 바꾼다. 접수 상세에서 '수정 저장'하면 이 값으로 저장된다(임의단가 표시도 유지).
+ */
+export function recoverPrice(r: ReceiptRecord): ReceiptRecord {
+  if (r.items.length !== 1 || r.items[0].unit_price !== null) return r;
+  const note = priceNoteOf(r.memo);
+  if (!note) return r;
+  return { ...r, memo: note.rest, items: [{ ...r.items[0], unit_price: note.price, price_is_temp: note.temp }] };
+}
 
 export function specLabel(item: Item): string {
   return item.spec_kg !== null ? `${item.spec_kg}kg` : (item.spec_text ?? "");
@@ -380,6 +409,7 @@ export function inputFromRecord(r: ReceiptRecord): ReceiptInput {
     isQuoted: r.is_quoted,
     isOrdered: r.is_ordered,
     receiptDate: r.receipt_date,
+    orderDate: r.order_date ?? "",
     apartmentName: r.apartment_name,
     contactName: text(r.contact_name),
     mobile: text(r.mobile),

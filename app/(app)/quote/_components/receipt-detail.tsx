@@ -7,7 +7,6 @@
 // 어디서 고쳐도 다른 쪽에 바로 반영되고, '수정 저장'을 눌러야 접수에 저장된다.
 // 견적명·견적일·부가세 방식·견적조건 글, 줄의 공급가액·세액·합계 덮어쓰기와 비고는 견적서에만 쓰는 값이라 저장하지 않는다.
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, type TemplateTarget, type VatMode } from "../_lib/estimate";
 import { withCommas } from "../_lib/format";
@@ -18,8 +17,12 @@ import { EstimateWorkspace } from "./estimate-editor";
 import { SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { STAGE_TONE } from "./history-filters";
 import { SavedProgress } from "./progress-panel";
+import { timeWindowText, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
+import { OrderFiles } from "./order-files";
 import { TempBadge } from "./temp-badge";
+import { useFlash } from "./use-flash";
 
 type DocOnly = { title: string | null; date: string; vatMode: VatMode; conditions: string | null };
 /** 견적서 줄에만 쓰는 값 */
@@ -28,7 +31,19 @@ type LineExtra = Pick<EstimateLine, "note" | "supply" | "vat" | "total">;
 const money = (value: number) => (value ? withCommas(String(value)) : "");
 const numberOf = (text: string) => Number(text.replace(/,/g, "")) || 0;
 
-export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today: string }) {
+export function ReceiptDetail({
+  record,
+  today,
+  files,
+  delivery,
+}: {
+  record: ReceiptRecord;
+  today: string;
+  /** 거래처가 보낸 발주서 파일 */
+  files: OrderFile[];
+  /** 배차 탭에서 정한 값. 이력관리에서는 보기만 하고 견적서에는 쓰지 않는다. */
+  delivery: DeliveryInfo;
+}) {
   const [original, setOriginal] = useState(() => inputFromRecord(record));
   const [draft, setDraft] = useState(original);
   // 저장한 뒤 서버가 새 값을 보내면 그 값으로 다시 시작한다.
@@ -42,7 +57,8 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
   const [doc, setDoc] = useState<DocOnly>({ title: null, date: today, vatMode: "excluded", conditions: null });
   const [extras, setExtras] = useState<LineExtra[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [message, setMessage] = useState("");
+  // 저장 안내는 몇 초 뒤, 그리고 다른 탭에 갔다 오면 지워진다. 오류 안내는 고칠 때까지 남긴다.
+  const [message, setMessage] = useFlash();
   const [saving, startSaving] = useTransition();
   const dirty = JSON.stringify(draft) !== JSON.stringify(original);
   /** '수정'을 눌렀는지. 견적서(⚙)에서 고쳐 바뀐 값이 있어도 저장 버튼이 보이게 고치는 중으로 본다. */
@@ -117,24 +133,30 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
         if (result.ok) {
           setErrors({});
           setEditMode(false);
-          setMessage("저장했습니다.");
+          setMessage(
+            result.ordered
+              ? "저장했습니다. 발주일이 들어가 '발주 확정'으로 체크했습니다."
+              : result.unordered
+                ? "저장했습니다. 발주일을 지워 '발주 확정' 체크를 풀었습니다."
+                : "저장했습니다.",
+          );
         } else {
           setErrors(result.errors);
-          setMessage(result.message);
+          setMessage(result.message, true);
         }
       } catch {
-        setMessage("저장 요청에 실패했습니다.");
+        setMessage("저장 요청에 실패했습니다.", true);
       }
     });
   }
 
   return (
     <>
-      <section className="mb-4 rounded-xl border border-line bg-white px-4 py-3">
+      <section className="mb-1 rounded-xl border border-line bg-white px-4 pt-2.5 pb-3">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="min-w-0 text-[20px] leading-tight font-extrabold tracking-[-0.03em] break-words">{draft.apartmentName || record.apartment_name}</h1>
           <span className="flex items-center gap-3">
-            <span className="rounded-full bg-brand-sky-pale px-2.5 py-0.5 text-[12px] font-bold text-brand-navy">{stageOf(record).label}</span>
+            <StageBadge record={record} />
             <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
@@ -166,7 +188,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
           </span>
         </div>
         {/* 본문 바꾸기: 접수 내역 표(기본) | 견적서. 두 쪽은 같은 값을 쓴다. */}
-        <div className="mt-2 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="mt-1.5 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <ViewSwitch view={view} onChange={setView} />
           <p aria-live="polite" className={`text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
             {message ||
@@ -176,10 +198,15 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
                   ? view === "sheet"
                     ? "칸을 눌러 고치면 견적서에도 바로 반영됩니다."
                     : "회색 칸을 눌러 고치면 접수 내역에도 바로 반영됩니다."
-                  : "'수정'을 누르면 칸을 고칠 수 있습니다.")}
+                  : "")}
           </p>
         </div>
-        {view === "sheet" && <ReceiptSheet quoteNo={record.quote_no} draft={draft} errors={errors} lines={lines} readOnly={!editing} onChange={update} />}
+        {view === "sheet" && (
+          <>
+            <ReceiptSheet quoteNo={record.quote_no} draft={draft} errors={errors} lines={lines} readOnly={!editing} delivery={delivery} onChange={update} />
+            <OrderFiles receiptId={record.id} files={files} />
+          </>
+        )}
       </section>
 
       {view === "estimate" && (
@@ -189,19 +216,29 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
           edit={{ set }}
           editing={editing}
           hideSave
-          // 위의 목록 버튼·머리 상자·도구 줄을 뺀 높이에 맞춰, 내리지 않고 한 장을 본다.
-          fitHeight="min-[900px]:h-[calc(100vh-360px)]"
-          tools={
-            <Link href={`/quote/estimate?ids=${record.id}`} className={buttonClass}>
-              같은 거래처의 다른 접수와 묶어 만들기 <span aria-hidden>→</span>
-            </Link>
-          }
+          // 글자를 읽을 수 있게 너비에 맞춰(실제 크기까지) 그린다. 길면 화면을 내려 본다.
+          fitWidthOnly
           unsent={[]}
           editNote="접수 항목은 위 '수정 저장'으로 저장됩니다."
           askAfterExport={false}
         />
       )}
     </>
+  );
+}
+
+/** 진행 단계. 이력관리 단계 카드와 같은 색(견적 대기 머스터드, 발주 대기 파랑, 발주 확정 초록)으로 칠한다. */
+function StageBadge({ record }: { record: ReceiptRecord }) {
+  const stage = stageOf(record);
+  const tone = STAGE_TONE[stage.key];
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-2.5 py-0.5 text-[12.5px] font-extrabold whitespace-nowrap"
+      style={{ background: tone.soft, borderColor: tone.color, color: tone.ink }}
+    >
+      <span aria-hidden className="size-2 rounded-full" style={{ background: tone.color }} />
+      {stage.label}
+    </span>
   );
 }
 
@@ -231,17 +268,36 @@ function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: 
 // ---------- 접수 내역: '이름 | 값'을 옆으로 붙여 촘촘히 늘어놓는다 ----------
 
 const line = "border-r border-b border-[#c9d1de]";
-const labelCell = `${line} flex items-center bg-[#eef3fa] px-2 text-[11.5px] font-bold whitespace-nowrap text-muted`;
+const labelCell = `${line} flex items-center bg-[#eef3fa] px-3 text-[13px] font-bold whitespace-nowrap text-ink`;
 const input =
-  "h-8 w-full min-w-0 bg-transparent px-2 text-[13px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
+  "h-[38px] w-full min-w-0 bg-transparent px-3 text-[14.5px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
 /** 넓으면 한 줄에 '이름 | 값' 네 쌍, 좁으면 한 쌍 */
 const pairs = "grid grid-cols-[auto_minmax(0,1fr)] border-t border-l border-[#c9d1de] min-[900px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]";
 
-function Pair({ label, error, span = "", children }: { label: string; error?: string; span?: string; children: React.ReactNode }) {
+/** tone: pink(발주일), grey(배차 탭에서 정하는 값, 보기만 함) */
+function Pair({
+  label,
+  error,
+  span = "",
+  tone,
+  title,
+  children,
+}: {
+  label: string;
+  error?: string;
+  span?: string;
+  tone?: "pink" | "grey";
+  title?: string;
+  children: React.ReactNode;
+}) {
+  const labelTone = tone === "pink" ? "!bg-[#f9dce6]" : "";
+  const cellTone = error ? "bg-red-50" : tone === "pink" ? "bg-[#fdeef3]" : tone === "grey" ? "bg-[#f6f7f9]" : "bg-white";
   return (
     <>
-      <span className={labelCell}>{label}</span>
-      <div className={`${line} min-w-0 ${error ? "bg-red-50" : "bg-white"} ${span}`} title={error}>
+      <span className={`${labelCell} ${labelTone}`} title={title}>
+        {label}
+      </span>
+      <div className={`${line} min-w-0 ${cellTone} ${span}`} title={error ?? title}>
         {children}
       </div>
     </>
@@ -254,6 +310,7 @@ function ReceiptSheet({
   errors,
   lines,
   readOnly,
+  delivery,
   onChange,
 }: {
   quoteNo: string;
@@ -262,6 +319,8 @@ function ReceiptSheet({
   lines: EstimateLine[];
   /** '수정'을 누르기 전에는 읽기만 한다. */
   readOnly: boolean;
+  /** 배차 탭에서 정한 값(보기만 함) */
+  delivery: DeliveryInfo;
   onChange: (patch: Partial<ReceiptInput>) => void;
 }) {
   const text = (key: keyof ReceiptInput, label: string, span = "", options: { list?: string; type?: string } = {}) => (
@@ -285,7 +344,7 @@ function ReceiptSheet({
   );
   const setItem = (index: number, patch: Partial<ReceiptInput["items"][number]>) =>
     onChange({ items: draft.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) });
-  const head = `${line} bg-[#eef3fa] px-2 py-1 text-[11.5px] font-bold whitespace-nowrap text-muted`;
+  const head = `${line} bg-[#eef3fa] px-3 py-1.5 text-[13px] font-bold whitespace-nowrap text-ink`;
   const errorList = Object.values(errors);
 
   return (
@@ -313,11 +372,11 @@ function ReceiptSheet({
 
       <div className={pairs}>
         <Pair label="견적번호">
-          <span className="flex h-8 items-center px-2 text-[13px] font-bold text-brand-navy">{quoteNo}</span>
+          <span className="flex h-[38px] items-center px-3 text-[14.5px] font-bold text-ink">{quoteNo}</span>
         </Pair>
         {text("receiptDate", "접수일 *", "", { type: "date" })}
         {text("apartmentName", "아파트명 *")}
-        {text("contactName", "담당자")}
+        {text("contactName", "견적 담당자")}
         {text("mobile", "핸드폰", "", { type: "tel" })}
         {text("officePhone", "사무실번호", "", { type: "tel" })}
         {text("fax", "팩스", "", { type: "tel" })}
@@ -341,11 +400,34 @@ function ReceiptSheet({
         {amount("undergroundTruckFee", "지하독차(원)")}
         {amount("deliveryFee", "배송료(원)")}
         {text("specialNote", "특이사항")}
+        {/* 발주일(분홍): 넣고 '수정 저장'하면 '발주 확정'이 자동으로 체크된다. 옆 세 칸은 배차 탭에서 정하는 값이라 여기서는 보기만 한다. */}
+        <Pair label="발주일" tone="pink" error={errors.orderDate} title="발주일을 넣고 저장하면 '발주 확정'이 자동으로 체크됩니다.">
+          <input
+            aria-label="발주일"
+            className={input}
+            type="date"
+            readOnly={readOnly}
+            value={draft.orderDate ?? ""}
+            aria-invalid={Boolean(errors.orderDate)}
+            onChange={(e) => onChange({ orderDate: e.target.value })}
+          />
+        </Pair>
+        {(
+          [
+            ["납품요청일", delivery.deliveryDate ?? ""],
+            ["배송 희망 시간", timeWindowText(delivery)],
+            ["배송지 담당자", delivery.siteContact ?? ""],
+          ] as const
+        ).map(([label, value]) => (
+          <Pair key={label} label={label} tone="grey" title="배차 탭에서 정하는 값입니다. 견적서에는 나오지 않습니다.">
+            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{value}</span>
+          </Pair>
+        ))}
         {text("memo", "비고", "min-[900px]:col-span-7")}
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[560px] table-fixed border-collapse border-t border-l border-[#c9d1de] text-[13px] tabular-nums">
+        <table className="w-full min-w-[560px] table-fixed border-collapse border-t border-l border-[#c9d1de] text-[14.5px] tabular-nums">
           <colgroup>
             <col />
             <col className="w-[100px]" />
@@ -387,7 +469,7 @@ function ReceiptSheet({
                       <input aria-label={`${index + 1}번 단가`} className={`${input} text-right`} inputMode="numeric" readOnly={readOnly} value={item.unitPrice} onChange={(e) => setItem(index, { unitPrice: withCommas(e.target.value) })} />
                     </span>
                   </td>
-                  <td className={`${line} px-2 text-right`}>{money(numberOf(item.qty) * numberOf(item.unitPrice))}</td>
+                  <td className={`${line} px-3 text-right`}>{money(numberOf(item.qty) * numberOf(item.unitPrice))}</td>
                   <td className={`${line} text-center`}>
                     <button
                       type="button"

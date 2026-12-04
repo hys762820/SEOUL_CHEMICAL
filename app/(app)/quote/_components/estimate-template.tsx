@@ -1,6 +1,6 @@
 "use client";
 
-// 견적서 양식과 기본값(공급자, 대표자 직인, 입금계좌, 늘 붙이는 문구). 이 컴퓨터의 브라우저에만, 로그인한 사람별로 따로 저장한다.
+// 견적서 양식과 기본값(공급자, 대표자 직인, 입금계좌, 고정문구). 이 컴퓨터의 브라우저에만, 로그인한 사람별로 따로 저장한다.
 // 직인 이미지가 저장소나 공용 DB에 올라가지 않게 서버로 보내지 않는다. 그래서 한 사람이 바꾼 기본값은 다른 사람의 화면에 영향이 없다.
 //
 // 저장할 때마다 적용 범위(모든 견적서 / 앞으로 받는 접수 / 고른 접수)와 함께 새 판으로 쌓는다(TemplateVersion).
@@ -224,7 +224,8 @@ export const SAMPLE_ESTIMATE: Estimate = {
   number: "000000-1",
   date: "2026-12-01",
   title: "",
-  recipient: { name: "샘플 A-1 아파트", contact: "담당자 가", phone: "000-1111-0001", fax: "000-3333-0001" },
+  // 견적 담당자(contact)는 접수마다 달라 비워 둔다.
+  recipient: { name: "샘플 A-1 아파트", contact: "", phone: "000-1111-0001", fax: "000-3333-0001" },
   lines: [{ product: "", spec: "", qty: 0, unitPrice: 0, isTemp: false }],
   deliveryFee: 0,
   truckFee: 0,
@@ -452,8 +453,8 @@ export function TemplateFields({
                     max={SEAL_SIZE.max}
                     step={SEAL_SIZE.step}
                     value={draft.sealSize}
-                    // 얇은 막대(4px)와 작은 동그라미. 고른 곳까지는 남색으로 채운다.
-                    className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
+                    // 얇은 막대(4px)와 작은 동그라미(10px). 고른 곳까지는 남색으로 채운다.
+                    className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
                     style={{
                       background: `linear-gradient(to right, var(--color-brand-navy) ${((draft.sealSize - SEAL_SIZE.min) / (SEAL_SIZE.max - SEAL_SIZE.min)) * 100}%, var(--color-line) 0)`,
                     }}
@@ -469,20 +470,19 @@ export function TemplateFields({
         </div>
       </section>
       <section>
-        <h3 className="mb-2 text-[14px] font-extrabold text-brand-navy">입금계좌·담당</h3>
+        <h3 className="mb-2 text-[14px] font-extrabold text-brand-navy">입금계좌·유효기간</h3>
         <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           {text("은행", draft.bank.name, (v) => setBank("name", v), "예: ○○은행")}
           {text("예금주", draft.bank.holder, (v) => setBank("holder", v))}
           {text("계좌번호", draft.bank.account, (v) => setBank("account", v))}
-          {text("견적 담당자", draft.manager, (v) => setDraft((prev) => ({ ...prev, manager: v })))}
           {text("견적 유효기간", draft.validity, (v) => setDraft((prev) => ({ ...prev, validity: v })), "예: 견적일로부터 5일까지")}
         </div>
       </section>
       <section className="grid gap-3">
-        <h3 className="text-[14px] font-extrabold text-brand-navy">늘 붙이는 문구</h3>
+        <h3 className="text-[14px] font-extrabold text-brand-navy">고정문구</h3>
         {area("발주 회신 안내", draft.orderNotice, (v) => setDraft((prev) => ({ ...prev, orderNotice: v })), "발주 진행 시 ...")}
-        {area("견적조건 아래 문구 (한 줄에 하나)", draft.conditionNotes, (v) => setDraft((prev) => ({ ...prev, conditionNotes: v })), "예: ※ 지게차 지원 불가")}
-        {area("비고 아래 문구 (한 줄에 하나)", draft.remarkNotes, (v) => setDraft((prev) => ({ ...prev, remarkNotes: v })), "예: 지하 진입 시 독차 비용 추가 발생")}
+        {area("견적조건 아래 문구", draft.conditionNotes, (v) => setDraft((prev) => ({ ...prev, conditionNotes: v })), "예: ※ 지게차 지원 불가")}
+        {area("비고 아래 문구", draft.remarkNotes, (v) => setDraft((prev) => ({ ...prev, remarkNotes: v })), "예: 지하 진입 시 독차 비용 추가 발생")}
       </section>
     </div>
   );

@@ -104,7 +104,8 @@ async function Screen() {
 
       <Panel>
         <SectionTitle
-          title={`국내 무역 이슈 (${NAVER_ENABLED ? "네이버" : "NewsData 한국어 기사 · finlight 경제지"} · 정부 보도자료)`}
+          // 직원이 보는 제목이라 서비스 이름(NewsData·finlight) 대신 쉬운 말로 (2026-12-04 직원 입장 점검). 출처 이름은 화면 맨 아래 "출처와 이용 조건"에 있다
+          title={`국내 무역 이슈 (${NAVER_ENABLED ? "네이버" : "국내 언론"} · 정부 보도자료)`}
           note={`최근 ${DOMESTIC_DAYS}일 · 보기 전용 · 눌러서 펼치기`}
         />
         {/* 규칙이 길어 주제마다 접어 둔다. 제목과 한 줄 설명만 보이고, 누르면 펼쳐진다 */}

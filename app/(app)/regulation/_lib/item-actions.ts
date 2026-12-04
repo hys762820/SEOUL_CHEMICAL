@@ -52,6 +52,8 @@ export async function previewNewItemAction(input: NewItemInput): Promise<NewItem
     candidates: p.candidates,
     chem: p.chem,
     unwatchedLaws: p.unwatchedLaws,
+    // 해외 검색 이름: 근거 글자(항목 번호)·오류 원문은 브라우저로 보내지 않는다(화면은 조회 날짜만 쉬운 말로)
+    overseasNames: p.overseasNames ? { ...p.overseasNames, source: "", error: "" } : null,
   };
 }
 

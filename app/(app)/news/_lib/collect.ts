@@ -82,6 +82,8 @@ export type NewsArticle = {
   publishedAt: string; // ISO 문자열
   importance: Importance;
   savedAt?: string; // DB 에 저장된 시각 (화면에서 "지난 방문 이후 새 기사"를 셀 때 쓴다)
+  aiNote?: string; // AI 가 "업무 관련이 적다"고 본 기사면 그 이유 (네이버 기사는 AI 에 넣지 않아 늘 비어 있다)
+  aiSameAs?: string; // AI 가 "같은 사건을 먼저 다룬 기사"로 본 기사의 주소
 };
 
 /** 화면에 보이는 기사가 어디서 왔는지. sample: 가짜 기사, db: 예약 실행이 저장한 기사 */

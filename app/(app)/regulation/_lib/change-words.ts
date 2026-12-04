@@ -14,7 +14,8 @@ export const LAW_CHANGE_WORD = "개정";
 
 /** 법령 ↔ 관련 품목(law-items.ts가 만든다). all이면 모든 품목. */
 export type RelatedItem = { no: number; nameKo: string; reason: string };
-export type LawItems = { all: boolean; reason: string; items: RelatedItem[] }; // reason: all일 때 이유
+// reason: all일 때 이유. note: 관련 품목을 확인하지 못한 부분 안내(감시 고시, 2026-12-04 26단계. 예: "본문이 첨부 파일뿐이라 확인 필요")
+export type LawItems = { all: boolean; reason: string; items: RelatedItem[]; note?: string };
 
 /** "관련 품목: 19. 글리세린, … 외 N개" / "관련 품목: 모든 품목" / "관련 품목 없음". 목록·관련 법령 탭·메일이 같이 쓴다. */
 export function relatedItemsText(li: LawItems | null | undefined, max = 3): string {

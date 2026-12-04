@@ -287,7 +287,7 @@ export function ChangeItem({
 }
 
 /**
- * 바뀌기 전 → 바뀐 뒤. 저장된 값 그대로(우리가 요약하지 않음).
+ * 변경 전 → 변경 후(2026-12-04 "바뀌기 전 → 바뀐 뒤"에서 바꿈). 저장된 값 그대로(우리가 요약하지 않음).
  * 긴 값(120자 넘음): 값 변경은 빠진 줄/추가 줄만 + [전체 보기], 추가·삭제는 [전체 보기]로 원문 전체(line-diff.ts, 메일과 같은 함수).
  */
 function BeforeAfter({ c }: { c: ChangeRow }) {
@@ -301,8 +301,8 @@ function BeforeAfter({ c }: { c: ChangeRow }) {
     );
   const both = (
     <div className="grid gap-2 md:grid-cols-2">
-      {box("바뀌기 전", c.beforeValue, false)}
-      {box("바뀐 뒤", c.afterValue, true)}
+      {box("변경 전", c.beforeValue, false)}
+      {box("변경 후", c.afterValue, true)}
     </div>
   );
   if (!long) return both;
@@ -318,7 +318,7 @@ function BeforeAfter({ c }: { c: ChangeRow }) {
   return (
     <>
       <p className="font-semibold text-ink">
-        바뀐 부분: 빠짐 {d.removed.length}줄 / 추가 {d.added.length}줄
+        변경 부분: 빠짐 {d.removed.length}줄 / 추가 {d.added.length}줄
       </p>
       <ul className="mt-1 space-y-0.5">
         {d.removed.map((l, i) => (

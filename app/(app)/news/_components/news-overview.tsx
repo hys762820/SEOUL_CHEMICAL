@@ -4,8 +4,8 @@
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
 //   - 주요 소식: "국내·해외 공통 품목"(같은 품목의 국내·해외 중요 기사 짝), 국내, 해외 3칸. 칸마다 긴급 먼저, 남는 자리는 관련 최신 기사.
-//     NEW 표시는 두지 않는다 (2026-12-03 팀 의견: 긴급 표시와 헷갈리고, 날짜가 이미 보인다). 안내 문구도 두지 않는다.
-//     제목 옆 빨간 표시는 긴급 기사 수다. 긴급 기사가 없으면 표시하지 않는다. "주의" 문구는 화면에 보이지 않는다 (고르는 기준에는 그대로 씀).
+//     NEW 표시는 두지 않는다 (2026-12-03 팀 의견: 날짜가 이미 보인다). 안내 문구도 두지 않는다.
+//     "긴급"·"주의" 표시(제목 옆 "긴급 N건", 기사 앞 "긴급")는 화면에 보이지 않는다 (2026-12-04 사용자 결정). 고르는 기준·순서에는 그대로 쓴다.
 //     긴급·주의 기사가 없는 칸은 비워 두지 않고 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다.
 //     꼭 볼 기사 고르는 법:
 //       1) 긴급·주의 기사 중에서 (일반 기사는 넣지 않음)
@@ -112,9 +112,6 @@ export function Briefing({
     domestic: pickBrief(domesticAll, productWords, { keepOrder: NAVER_ENABLED, limit: BRIEF_MORE_LIMIT }),
     overseas: pickBrief(overseasAll, productWords, { limit: BRIEF_MORE_LIMIT }),
   };
-  // 제목 옆 표시: 긴급 기사 수 (최신 관련 기사로 채운 칸은 세지 않는다)
-  const flagged = Object.values(picks).flatMap((p) => (p.fallback ? [] : p.items));
-  const urgentCount = flagged.filter((a) => a.importance === "긴급").length;
 
   const domesticItem = (a: NewsArticle) =>
     NAVER_ENABLED ? (
@@ -126,7 +123,6 @@ export function Briefing({
         href={a.url}
         title={a.title}
         gov={a.source === "gov"}
-        badge={a.importance}
         meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
       />
     );
@@ -136,21 +132,15 @@ export function Briefing({
       href={a.url}
       title={a.titleKo ?? a.title}
       gov={a.source === "gov"}
-      badge={a.importance}
       meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
     />
   );
 
   return (
-    // 화면에서 가장 먼저 눈에 들어오도록: 굵은 빨간 윗줄, 옅은 빨간 바탕, 큰 제목과 긴급 건수 표시
+    // 화면에서 가장 먼저 눈에 들어오도록: 굵은 빨간 윗줄, 옅은 빨간 바탕, 큰 제목
+    // "긴급 N건" 표시와 기사 앞 "긴급" 표시는 두지 않는다 (2026-12-04 사용자 결정). 긴급 기사는 칸 맨 앞에 오는 것으로만 드러난다.
     <section className="mb-4 rounded-xl border-2 border-[#e9a8a8] border-t-[6px] border-t-[#c62828] bg-[#fff8f8] px-3 py-3.5 shadow-sm sm:px-5">
       <h2 className="mb-3 flex items-center gap-2 text-[21px] font-extrabold text-[#b71c1c]">
-        {urgentCount > 0 ? (
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-[#c62828] px-2.5 py-1 text-[15px] font-extrabold tracking-wide text-white shadow">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" aria-hidden="true" />
-            긴급 {urgentCount}건
-          </span>
-        ) : null}
         주요 소식
         <span className="text-[13px] font-semibold text-muted">최근 {BRIEF_DAYS}일</span>
       </h2>
@@ -222,14 +212,12 @@ function BriefItem({
   href,
   title,
   meta,
-  badge,
   breaking = false,
   gov = false,
 }: {
   href: string;
   title: string;
   meta: string;
-  badge?: string;
   gov?: boolean; // 정부 발표(국내 부처·미국·EU)면 남색 "정부" 표시
   breaking?: boolean; // KOTRA 단신속보면 빨간 "속보" 표시와 빨간 왼쪽 띠
 }) {
@@ -246,10 +234,6 @@ function BriefItem({
         {breaking && <BreakingBadge small />}
         {gov && (
           <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-[11.5px] font-bold text-white">정부</span>
-        )}
-        {/* "긴급"만 표시한다 ("주의" 문구는 보이지 않게) */}
-        {badge === "긴급" && (
-          <span className="mr-1 rounded bg-[#c62828] px-1 py-px align-[1px] text-[11.5px] font-bold text-white">긴급</span>
         )}
         {title}
       </a>

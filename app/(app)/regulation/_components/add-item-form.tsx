@@ -8,6 +8,7 @@ import { previewNewItemAction, saveNewItemAction, searchHs6Action, searchItemCan
 import type { HsCandidates, ItemCandidates, NewItemInput, NewItemPreview, SaveNewItemResult } from "../_lib/custom-items";
 import { SOURCE_INFO } from "../_lib/change-words";
 import { AppliesBadge } from "./applies-badge";
+import { OverseasNamePreview } from "./overseas-name-line";
 
 type Use = NewItemInput["use"];
 
@@ -384,6 +385,9 @@ function PreviewView({ p }: { p: NewItemPreview }) {
           {p.chem.failures.length > 0 && <p className="text-ink">조회 실패: {p.chem.failures.join(", ")}</p>}
         </div>
       )}
+
+      {/* 해외 검색 이름(2026-12-04): 저장을 막지 않는다 */}
+      {p.overseasNames && <OverseasNamePreview d={p.overseasNames} kept={p.overseasNames.kept} />}
 
       {p.unwatchedLaws.length > 0 && (
         <p className="rounded-md bg-brand-sky-pale px-2 py-1 text-brand-navy">
