@@ -82,11 +82,36 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const tab = (active: boolean) =>
     `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
 
-  // 넓은 화면(1500px 이상)에서는 화면 높이를 창에 맞추고, 목록과 상세가 따로 스크롤된다.
-  // 7rem = 위 메뉴 줄(4rem) + 본문 위아래 여백(3rem)
+  // 거르기 줄. 좁은 화면에서는 목록 상자 윗줄에, 넓은 화면에서는 표 머리 안에 넣어 표 머리와 함께 위에 붙인다.
+  const filters = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Link href={href({ status: undefined })} className={tab(!filter.status)}>
+        전체 {includeClosed ? "" : total}
+      </Link>
+      {REVIEW_STATUSES.map((s) => (
+        <Link key={s.value} href={href({ status: s.value })} className={tab(filter.status === s.value)}>
+          {s.label} {includeClosed ? "" : (counts[s.value] ?? 0)}
+        </Link>
+      ))}
+      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+      <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} includeClosed={includeClosed} baseQuery={href({ item: undefined, closed: undefined }).replace(/^\/bid\??/, "")} />
+      <form action="/bid" className="flex items-center gap-2">
+        {filter.status && <input type="hidden" name="status" value={filter.status} />}
+        {includeClosed && <input type="hidden" name="closed" value="1" />}
+        {itemText && <input type="hidden" name="item" value={itemText} />}
+        <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-44 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
+        <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+          찾기
+        </button>
+      </form>
+    </div>
+  );
+
+  // 넓은 화면(1500px 이상): 왼쪽 목록은 창 스크롤을 따르고, 거르기 줄과 표 머리는 위 메뉴(4rem) 아래에 붙는다.
+  // 오른쪽 상세는 창에 붙어서 따로 스크롤된다.
   return (
-    <div className="min-[1500px]:flex min-[1500px]:h-[calc(100vh-7rem)] min-[1500px]:flex-col">
-      <div className="mb-3 flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <small className="text-[12.5px] text-faint">{runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"}</small>
@@ -94,42 +119,25 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </div>
         {runs.last && !runs.last.success && <p className="w-full text-[13px] font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
       </div>
-      <div className="flex-none">
-        {currentSource() === "sample" && <SampleNotice />}
-        <AlertPanel rows={alerts.rows} total={alerts.total} />
-      </div>
+      {currentSource() === "sample" && <SampleNotice />}
+      <AlertPanel rows={alerts.rows} total={alerts.total} />
 
-      <div className="gap-4 min-[1500px]:grid min-[1500px]:min-h-[360px] min-[1500px]:flex-1 min-[1500px]:grid-cols-[minmax(0,1fr)_460px] min-[1500px]:grid-rows-[minmax(0,1fr)]">
-        <section aria-label="공고 목록" className="mb-4 flex min-h-0 min-w-0 flex-col rounded-xl border border-line bg-white min-[1500px]:mb-0">
-          <div className="flex flex-none flex-wrap items-center gap-2 border-b border-line px-4 py-2.5">
-            <Link href={href({ status: undefined })} className={tab(!filter.status)}>
-              전체 {includeClosed ? "" : total}
-            </Link>
-            {REVIEW_STATUSES.map((s) => (
-              <Link key={s.value} href={href({ status: s.value })} className={tab(filter.status === s.value)}>
-                {s.label} {includeClosed ? "" : (counts[s.value] ?? 0)}
-              </Link>
-            ))}
-            <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-            <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} includeClosed={includeClosed} baseQuery={href({ item: undefined, closed: undefined }).replace(/^\/bid\??/, "")} />
-            <form action="/bid" className="flex items-center gap-2">
-              {filter.status && <input type="hidden" name="status" value={filter.status} />}
-              {includeClosed && <input type="hidden" name="closed" value="1" />}
-              {itemText && <input type="hidden" name="item" value={itemText} />}
-              <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-44 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
-              <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
-                찾기
-              </button>
-            </form>
-          </div>
+      <div className="items-start gap-4 min-[1500px]:grid min-[1500px]:grid-cols-[minmax(0,1fr)_460px]">
+        <section aria-label="공고 목록" className="mb-4 min-w-0 rounded-xl border border-line bg-white min-[1500px]:mb-0">
+          <div className={`border-b border-line px-4 py-2.5 ${notices.length > 0 ? "min-[1500px]:hidden" : ""}`}>{filters}</div>
 
         {notices.length === 0 ? (
           <p className="px-5 py-10 text-center text-muted">조건에 맞는 공고가 없습니다. &lsquo;지금 수집&rsquo;을 누르거나 조건을 바꿔 보세요.</p>
         ) : (
-          <div className="min-h-0 flex-1 overflow-x-auto rounded-b-xl px-3 pb-2 min-[1500px]:overflow-y-auto">
-            <table className="w-full min-w-[900px] border-collapse text-[13.5px]">
-              <thead>
-                <tr className="text-left text-[12.5px] text-faint [&>th]:bg-white [&>th]:shadow-[inset_0_-1px_0_var(--color-line)] min-[1500px]:[&>th]:sticky min-[1500px]:[&>th]:top-0 min-[1500px]:[&>th]:z-[1]">
+          <div className="overflow-x-auto rounded-b-xl px-3 pb-2 min-[1500px]:overflow-visible min-[1500px]:px-0">
+            <table className="w-full min-w-[900px] border-collapse text-[13.5px] min-[1500px]:min-w-0 min-[1500px]:[&_tr>*:first-child]:pl-4 min-[1500px]:[&_tr>*:last-child]:pr-4">
+              <thead className="min-[1500px]:sticky min-[1500px]:top-16 min-[1500px]:z-[3]">
+                <tr className="hidden min-[1500px]:table-row">
+                  <th colSpan={7} className="rounded-t-xl bg-white px-4 py-2.5 text-left font-normal shadow-[inset_0_-1px_0_var(--color-line)]">
+                    {filters}
+                  </th>
+                </tr>
+                <tr className="text-left text-[12.5px] text-faint [&>th]:bg-white [&>th]:shadow-[inset_0_-1px_0_var(--color-line)]">
                   <th className="px-2 py-2 font-semibold">마감</th>
                   <th className="px-2 py-2 font-semibold">공고명</th>
                   <th className="px-2 py-2 font-semibold">수요기관</th>
@@ -196,7 +204,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </section>
 
         {selected && (
-          <Suspense fallback={<aside className="hidden min-h-0 rounded-xl border border-line bg-white px-[18px] py-10 text-center text-[13px] text-faint min-[1500px]:block">불러오는 중…</aside>}>
+          <Suspense fallback={<aside className="sticky top-[76px] hidden h-[calc(100vh-88px)] rounded-xl border border-line bg-white px-[18px] py-10 text-center text-[13px] text-faint min-[1500px]:block">불러오는 중…</aside>}>
             <NoticeSidePanel
               notice={selected}
               tab={sideTab}
@@ -208,6 +216,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Suspense>
         )}
       </div>
-    </div>
+    </>
   );
 }
