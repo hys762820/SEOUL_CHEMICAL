@@ -4,6 +4,7 @@
 //   - 공통 제외어: 국내 / 해외 모든 기사에 적용
 //   - 숨긴 기사: 뉴스 화면에서 숨긴 기사 되돌리기
 //   - 국내·해외 무역 이슈와 KOTRA 규칙은 보기 전용 (바꾸려면 개발 담당자가 keywords.ts 를 고친다)
+//   - AI 기사 판단 이번 달 사용량·비용 (수집 기록의 note 합계)과 지금 표시 방식 (2026-12-04)
 //   - 뉴스에게 묻기 이번 달 비용 (질문 기록 표의 AI 사용량 합계)
 // 바꾼 내용은 DB 설정 표에 저장되고 다음 수집부터 적용된다.
 
@@ -31,6 +32,8 @@ import { FOREIGN_GOV_FEEDS } from "../_adapters/foreign-gov/real";
 import { GOV_FEEDS } from "../_adapters/gov-press/real";
 import { CHAT_DAILY_LIMIT, NEWS_CHAT_ENABLED } from "../_lib/chat";
 import { monthChatCost } from "../_lib/chat-store";
+import { monthAiUsage } from "../_lib/ai-usage";
+import { AI_FILTER_MODE } from "../_lib/keywords";
 import { listHiddenArticles, loadExtraExcludes, loadOverrides, loadRules, type HiddenArticle } from "../_lib/settings-store";
 
 /** 비용을 원으로 어림할 때 쓰는 환율 (어림값이라 대략만 맞으면 된다) */
@@ -65,12 +68,13 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<{ value: T;
 
 async function Screen() {
   await requireAllowedUser();
-  const [overrides, extras, hidden, rules, chatCost] = await Promise.all([
+  const [overrides, extras, hidden, rules, chatCost, aiUsage] = await Promise.all([
     safe<ProductOverride[]>(loadOverrides, []),
     safe<ExtraExcludeWord[]>(loadExtraExcludes, []),
     safe<HiddenArticle[]>(listHiddenArticles, []),
     loadRules(),
     NEWS_CHAT_ENABLED ? safe(() => monthChatCost(), null) : { value: null, failed: false },
+    safe(() => monthAiUsage(), null),
   ]);
   const settingsBroken = overrides.failed || extras.failed || hidden.failed;
 
@@ -104,7 +108,8 @@ async function Screen() {
 
       <Panel>
         <SectionTitle
-          title={`국내 무역 이슈 (${NAVER_ENABLED ? "네이버" : "NewsData 한국어 기사 · finlight 경제지"} · 정부 보도자료)`}
+          // 직원이 보는 제목이라 서비스 이름(NewsData·finlight) 대신 쉬운 말로 (2026-12-04 직원 입장 점검). 출처 이름은 화면 맨 아래 "출처와 이용 조건"에 있다
+          title={`국내 무역 이슈 (${NAVER_ENABLED ? "네이버" : "국내 언론"} · 정부 보도자료)`}
           note={`최근 ${DOMESTIC_DAYS}일 · 보기 전용 · 눌러서 펼치기`}
         />
         {/* 규칙이 길어 주제마다 접어 둔다. 제목과 한 줄 설명만 보이고, 누르면 펼쳐진다 */}
@@ -171,6 +176,31 @@ async function Screen() {
             <Words label="빼는 글" words={["학술지 논문", "주식 매매 자동 기사", "쇼핑 할인 글", "보도자료(광고) 사이트 글"]} />
           </RuleToggle>
         </div>
+      </Panel>
+
+      <Panel>
+        <SectionTitle title="AI 기사 판단" note="이번 달 · 수집할 때 Claude 가 기사마다 업무 관련 여부를 보고, 영어·중국어 제목을 번역합니다" />
+        {aiUsage.failed || aiUsage.value === null ? (
+          <p className="text-[13.5px] text-muted">수집 기록을 읽지 못해 이번 달 사용량을 보여 줄 수 없습니다.</p>
+        ) : (
+          <>
+            <p className="text-[15px] text-ink">
+              판단 <b>{aiUsage.value.judged.toLocaleString("ko-KR")}건</b>
+              {aiUsage.value.judged > 0 && (
+                <>
+                  {" "}· 관련 적음 <b>{aiUsage.value.irrelevant.toLocaleString("ko-KR")}건</b>
+                  <span className="text-muted"> ({Math.round((aiUsage.value.irrelevant / aiUsage.value.judged) * 100)}%)</span>
+                </>
+              )}{" "}
+              · 비용 약 <b>{aiUsage.value.costKrw.toLocaleString("ko-KR")}원</b>
+            </p>
+            <p className="mt-1 text-[13px] text-faint">
+              지금 방식: {AI_FILTER_MODE === "hide" ? "관련 적은 기사는 화면에서 뺍니다" : "관련 적은 기사도 목록에 두고 회색 “AI: 관련 적음” 표시만 붙입니다 (판단이 맞는지 확인하는 기간)"}.
+              같은 사건을 다룬 기사는 하나만 보입니다. 비용은 Claude API 정가로 어림한 값이며 실제 청구액은 Anthropic 콘솔에서 확인하세요.
+              Claude 충전 금액이 떨어지면 판단·번역만 멈추고 기사는 계속 모입니다.
+            </p>
+          </>
+        )}
       </Panel>
 
       {NEWS_CHAT_ENABLED && (

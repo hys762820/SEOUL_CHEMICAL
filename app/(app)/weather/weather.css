@@ -772,4 +772,99 @@ table.hist{width:100%;border-collapse:collapse;font-size:13px}
 .km-map .detail.km-ov .drill{margin-top:auto;flex:none}
 .km-map .detail.km-ov>.btn:not(.drill){flex:none;height:30px;font-size:12px}
 @container (max-width:640px){.km-map .detail.km-ov{height:auto}}
+/* 지도 색 띠(눈 강수확률 30%→90%+): 네모를 붙여 한 줄 띠로 */
+.km-legend .km-ramp{gap:0}
+.km-legend .km-ramp i{width:11px;height:9px;border:0;border-radius:0;margin:0}
+.km-legend .km-ramp i:first-of-type{border-radius:2px 0 0 2px;margin-left:4px}
+.km-legend .km-ramp i:last-of-type{border-radius:0 2px 2px 0;margin-right:4px}
+/* 발송 화면 메일 미리보기: 본문을 상자에 맞춰 줄여(previews.tsx MailPreview fit) 스크롤 없이 한눈에 */
+#preview .mailwin.fit .mw-body{overflow:hidden}
+/* 지도 날짜: 누르면 달력(날짜 고르기)이 열리는 버튼. 모양은 예전 날짜 글자와 같게, 마우스를 올리면 밑줄 */
+.km-time{position:relative}
+.km-time .km-date{font-size:17px;font-weight:700;letter-spacing:-.3px;min-width:128px;text-align:center;background:none;border:0;padding:2px 6px;border-radius:8px;cursor:pointer;color:var(--ink)}
+.km-time .km-date:hover{background:var(--line2);text-decoration:underline;text-underline-offset:4px}
+.km-time .km-date-in{position:absolute;left:50%;top:100%;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+/* 지도 가운데·크게 + 지역 알림창 (예시 m2_clicked): 평소에는 상세 창 없이 지도를 카드 가운데에 크게.
+   지역을 누르면(.ov-open) 지도를 흐리게 하고 가운데에 알림창. ✕·바깥 클릭·Esc로 닫힘 (map-card.tsx) */
+#wx-map .km-map>svg{width:100%;display:block;margin:0 auto}
+#wx-map .kmtop .km-map{min-height:640px}
+#wx-map .km-map.ov-open>svg,#wx-map .km-map.ov-open .km-slotbig{filter:blur(4px);opacity:.55;transition:filter .2s ease,opacity .2s ease}
+#wx-map .km-map .km-scrim{position:absolute;inset:0;z-index:2;background:rgba(244,247,251,.35);cursor:pointer}
+#wx-map .km-map .detail.km-ov{left:50%;top:50%;right:auto;transform:translate(-50%,-50%);width:340px;height:300px;padding:22px 24px;gap:12px;z-index:3;border-radius:16px;box-shadow:0 18px 50px rgba(10,20,35,.25);background:#fff}
+#wx-map .km-map .detail.km-ov .dh{padding-right:30px}
+#wx-map .km-map .detail.km-ov .dh b{font-size:22px}
+#wx-map .km-map .detail.km-ov .dl,#wx-map .km-map .detail.km-ov .empty{font-size:15px}
+#wx-map .km-map .detail.km-ov .dl{gap:12px 16px}
+#wx-map .km-map .detail.km-ov .drill{padding:10px 14px;font-size:15px}
+#wx-map .km-map .detail.km-ov .km-ov-x{position:absolute;top:14px;right:14px}
+#wx-map .km-map .detail.km-ov .km-ov-x:hover{background:var(--line2);color:var(--ink)}
+@container (max-width:640px){#wx-map .km-map>svg{width:100%}#wx-map .km-map .detail.km-ov{position:absolute;width:min(340px,calc(100% - 24px));margin:0}}
+/* 팩스 미리보기: 머리 굵은 선과 제목 [강설 대비 …] 사이 여백 */
+.fax h4{margin:18px 0 14px}
+/* 알림 설정 탭 줄: 첫 탭 글자를 아래 입력칸 왼쪽 끝(24px)에 맞춰 왼쪽 빈 여백을 없앤다 (탭 안쪽 여백 14px 만큼 줄임) */
+.set-tabs{padding-left:10px}
+/* 지도를 살짝 줄여 카드 안에 여유 있게 (가로 88% · 위아래 여백) */
+#wx-map .km-map>svg{width:88%;padding:22px 0}
+/* 알림 설정 페이지: 상자를 화면 높이에 맞춰 한 화면에 들어오게. 넘치는 입력칸·미리보기는 각 칸 안에서 스크롤 */
+section>.card.setm{height:calc(100vh - var(--setm-top, 200px));min-height:380px}
+section>.card.setm .set-body{min-height:0}
+/* ───── 강설 예보 화면 한 화면 맞춤 (예시 f5_thumb, 2026-12-04) ─────
+   제목 줄 촘촘하게(샘플 버튼은 제목 줄로) · 지도 카드는 오른쪽 카드 높이만큼만 · 미리보기는 작게 + '크게 보기' */
+.wx-main .pagehead{margin-bottom:10px}
+.wx-main .pagehead h1{font-size:24px}
+.wx-main #preview{position:relative;height:300px}
+.wx-main #preview .fax{zoom:.5}
+.wx-main #preview .phone,.wx-main #preview .talk{zoom:.65}
+.wx-main #chnote{min-height:0}
+.wx-main #chnote .chnote{white-space:nowrap}
+.wx-main #chnote .chnote span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wx-main .composer .chtabs button{padding-top:6px;padding-bottom:6px}
+.wx-main .composer .card-h{padding-top:14px}
+.wx-main .composer .card-b{padding-top:10px;padding-bottom:14px}
+.wx-main .composer .sendbar{margin-top:0;padding-top:10px}
+.prev-big-btn{position:absolute;right:12px;bottom:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;background:#0E1A2B;color:#fff;border-radius:8px;padding:7px 12px;font:600 12px Pretendard,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.2);cursor:pointer}
+.prev-big-btn:hover{background:#1E2F48}
+.modal.prev-big{max-width:720px}
+.prev-big-box{height:calc(100vh - 220px);min-height:360px;overflow:auto;margin-top:12px}
+.prev-big-box .fax{max-width:520px}
+@media (min-width:1181px){
+  .wx-main #wx-map .card>.card-b{min-height:0}
+  .wx-main #wx-map .kmtop{flex:1 1 0;min-height:0;overflow:hidden}
+  .wx-main #wx-map .kmtop .km-map{height:100%;min-height:0}
+  .wx-main #wx-map .km-map>svg{height:100%;width:auto;max-width:92%;padding:8px 0;margin:0 auto}
+}
+/* ───── 알림 설정 화면 한 화면 맞춤 (강설 예보 f5_thumb와 같은 방식) ─────
+   제목 줄 촘촘하게(샘플 버튼은 제목 줄로) · 미리보기는 작게 + '크게 보기' · 입력칸은 칸 안에서 스크롤 */
+.wx-set .pagehead{margin-bottom:10px}
+.wx-set .pagehead h1{font-size:24px}
+.wx-set section>.card.setm,.wx-set>.card.setm{height:calc(100vh - 150px)}
+.set-prev-box.sp-fit{position:relative;flex:1;min-height:0;overflow:hidden;display:grid;place-items:center;padding:8px 0 44px}
+.set-prev-box.sp-fit .sp-fax .fax{zoom:.62}
+.set-prev-box.sp-fit .phone{zoom:.8}
+.set-prev-box.sp-fit.is-mail{display:block;padding:0 0 44px}
+.set-prev-box.sp-fit.is-mail .mailwin{height:100%;display:flex;flex-direction:column}
+.set-prev-box.sp-fit.is-mail .mw-body{max-height:none!important;flex:1;min-height:0;overflow:hidden}
+.wx-set .set-prev{overflow:hidden}
+/* 팩스 안내문 글꼴: 바탕체(명조) 대신 팀 공통 글꼴 Pretendard (globals.css 기본 글꼴과 같음) */
+.fax{font-family:Pretendard,"Malgun Gothic","맑은 고딕",sans-serif}
+/* 지역별 강설 예보 범례: 지도 범례(.km-legend)와 같은 모양으로, 타일 아래 왼쪽에 */
+.km-legend.tiles-legend{margin-left:0;margin-top:14px;display:flex}
+.km-legend.tiles-legend span:first-child i{border:0}
+/* 연락처 안내 줄 높이 고정: 팩스 탭에서만 한 줄 더 높아져 지도가 커졌다 작아지던 문제 (2026-12-04). 길면 '…'로 줄임 */
+.wx-main #chnote{height:46px;overflow:hidden}
+.wx-main #chnote .chnote{height:34px;align-items:center;margin-top:12px;padding-top:0;padding-bottom:0}
+.wx-main #chnote .chnote span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+/* 연락처 안내 줄을 없앤 만큼 미리보기를 키워 오른쪽 카드 높이를 그대로 유지 (300+46) */
+.wx-main #preview{height:346px}
+.wx-main #preview .fax{zoom:.58}
+.wx-main #preview .phone,.wx-main #preview .talk{zoom:.75}
+/* 기상알림 모든 화면의 제목 줄을 강설 예보 알림과 같게: 제목 24px · 아래 여백 10px (제목 위 88 · 상자 위 134 기준) */
+.pagehead{margin-bottom:10px}
+.pagehead h1{font-size:24px}
+/* 제목 줄 세로 가운데 정렬: 오른쪽 버튼 높이(3일/7일 등)가 달라도 제목 높이가 모든 화면에서 같게 */
+.pagehead{align-items:center}
+/* 강설 예보 제목 줄의 3일/7일 버튼을 다른 화면 버튼과 같은 높이(36px)로 → 상자 시작 높이까지 모든 화면에서 같게 */
+.pagehead .head-actions{height:36px;align-items:center}
+.pagehead .head-actions .seg{height:36px;box-sizing:border-box;align-items:stretch}
+.pagehead .head-actions .seg button{padding-top:0;padding-bottom:0;display:flex;align-items:center}
 }

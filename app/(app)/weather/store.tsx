@@ -9,7 +9,7 @@ import { stages as stagesOf, type Stage } from "@/lib/weather/history";
 import { message, type Message } from "@/lib/weather/message";
 import { bundleKey, bundleTargets, defaultChannels, inBundle, sigOn, type BundleKey, type Target } from "@/lib/weather/recipients";
 import type { Settings } from "@/lib/weather/settings";
-import { KIND_NAME, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
+import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
 import type { NewRecipient, RecipientPatch } from "@/lib/weather/server/recipients";
 import { ackAction, approveAction, cancelAction, editAction, optoutAction, recipientAddAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
 
@@ -139,7 +139,7 @@ function useWeatherState(data: WeatherData) {
   const pendingToday = (): PendingItem[] => {
     const out: PendingItem[] = [];
     for (const r of regions)
-      for (const kd of ["apt", "gov"] as RecipientKind[]) {
+      for (const kd of KINDS) {
         if (!active(r.k, kd)) continue;
         const nx = stagesFor(r.k, kd).find((s) => s.st === "next" && (s.day === null || s.day <= 0));
         if (nx) out.push({ k: r.k, kind: kd, stage: nx.id });
@@ -246,7 +246,7 @@ function useWeatherState(data: WeatherData) {
       mode: "approve",
       ...it,
       job: null,
-      send: def ? "sched" : "now",
+      send: "now", // 예약 발송은 없앴다: 승인 = 즉시 발송
       ch: new Set(defaultChannels(it.kind, t.list)),
       date: isoDate(d),
       time: hm(d),
@@ -255,8 +255,12 @@ function useWeatherState(data: WeatherData) {
     };
   };
   const openApprove = (items: QueueItem[], title?: string) => {
-    const list = items.filter((it) => !isDone(it.k, it.kind, it.stage));
-    if (!list.length) return toast("승인할 묶음이 없습니다");
+    const notDone = items.filter((it) => !isDone(it.k, it.kind, it.stage));
+    // 보낼 대상이 0곳인 묶음(연락처 없음·시·군·구 모두 꺼짐 등)은 승인 창을 띄우지 않고 건너뛴다
+    const list = notDone.filter((it) => target(it.k, it.kind).list.length > 0);
+    const empty = notDone.length - list.length;
+    if (!list.length) return toast(empty ? `보낼 대상이 있는 묶음이 없습니다 (대상 0곳 ${empty}개)` : "승인할 묶음이 없습니다");
+    if (empty) toast(`대상이 0곳인 ${empty}개 묶음은 건너뜁니다`);
     if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용 — 승인할 수 없습니다");
     setQueue(list.slice(1));
     setModal(modalFor(list[0], list.length - 1, title));
@@ -313,6 +317,11 @@ function useWeatherState(data: WeatherData) {
   const cancelModal = () => {
     if (modal?.mode === "approve" && queue.length) toast(`${byKey[modal.k].n} · ${KIND_NAME[modal.kind]} 묶음은 건너뜁니다`);
     nextInQueue();
+  };
+  /** 승인 창 오른쪽 위 X: 뒤에 남은 묶음까지 모두 멈추고 창을 닫는다 */
+  const closeModal = () => {
+    setQueue([]);
+    setModal(null);
   };
 
   /* ───────── 이력 관리 ───────── */
@@ -419,6 +428,7 @@ function useWeatherState(data: WeatherData) {
     modalWhen,
     confirmModal,
     cancelModal,
+    closeModal,
     cancelJobs,
     resendJobs,
     ack,

@@ -3,12 +3,14 @@
 //   - saveArticles: 새 기사를 저장한다. 같은 주소(link)가 이미 있으면 건너뛴다.
 //   - deleteOldNaverArticles: 저장한 지 21일이 지난 네이버 기사를 지운다. (네이버 약관)
 //   - readArticles: 화면에 보여 줄 최근 기사를 출처별로 읽는다.
-//   - listUntranslatedOverseas / saveTranslations: 해외 기사 제목 번역을 채운다. (네이버 기사는 대상이 아니다)
+//   - listUnjudged / saveJudgments: AI 판단(업무 관련 여부·이유, 번역 제목)을 채운다. (네이버 기사는 대상이 아니다)
+//   - listStoryGroup / saveSameStory: AI 같은 기사 찾기 결과를 적는다.
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Importance } from "./importance";
 import type { NewsArticle } from "./collect";
 import { KO_TOPIC, productKoName, ZH_TOPIC } from "./keywords";
+import { normalizeKoTitle } from "./text";
 
 const TABLE = "news_articles";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -46,6 +48,10 @@ type ArticleRow = {
   topic: string; // 무역 이슈 주제 ('' 이면 없음)
   translated_title: string | null;
   fetched_at: string;
+  // AI 판단 (마이그레이션 20261204050926 반영 전에는 없다)
+  ai_relevant?: boolean | null;
+  ai_reason?: string | null;
+  ai_same_as?: string | null;
 };
 
 /** 기사를 표의 한 줄 모양으로 바꾼다. 네이버 기사는 번역 제목을 넣지 않는다. */
@@ -87,10 +93,17 @@ function fromRow(r: ArticleRow): NewsArticle {
     topic: r.topic || undefined,
     industry: r.source === "kotra" ? r.category || undefined : undefined,
     // 번역 제목: 해외 기사, 해외 정부 발표(영어)
-    titleKo: r.source === "newsdata" || (r.source === "gov" && r.section === "해외") ? (r.translated_title ?? undefined) : undefined,
+    // 번역 제목은 표기를 한 가지로 맞춰 보인다 (수에즈 운하, 뉴트리엔 등. text.ts normalizeKoTitle)
+    titleKo:
+      (r.source === "newsdata" || (r.source === "gov" && r.section === "해외")) && r.translated_title
+        ? normalizeKoTitle(r.translated_title)
+        : undefined,
     publishedAt: r.published_at ?? "",
     importance: r.importance,
     savedAt: r.fetched_at,
+    // AI 판단: 네이버 기사는 AI 에 넣지 않으므로 늘 비어 있다
+    aiNote: r.source !== "naver" && r.ai_relevant === false ? r.ai_reason || "업무 관련이 적은 기사" : undefined,
+    aiSameAs: r.source !== "naver" ? r.ai_same_as || undefined : undefined,
   };
 }
 
@@ -167,42 +180,6 @@ export async function latestPublishedAt(source: Source): Promise<string | undefi
   return (data?.[0]?.published_at as string | undefined) ?? undefined;
 }
 
-/**
- * 아직 번역 제목이 없는 해외 기사를 최근 저장 순으로 읽는다. source 가 "newsdata" 면 해외 뉴스, "gov" 면 해외 정부 발표(영어).
- * 네이버·KOTRA·finlight·국내 정부 보도자료, NewsData 한국어 기사는 읽지 않는다 (section = '해외' 인 줄만).
- */
-export async function listUntranslatedOverseas(limit = 80, source: "newsdata" | "gov" = "newsdata"): Promise<{ id: number; title: string }[]> {
-  const supabase = createSupabaseAdminClient();
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select("id, title")
-    .eq("source", source)
-    .eq("section", "해외")
-    .neq("topic", KO_TOPIC) // 국내(한국어) 기사는 번역하지 않는다
-    .is("translated_title", null)
-    .order("fetched_at", { ascending: false })
-    .limit(limit);
-  if (error) throw new Error(`번역할 기사 읽기 실패: ${error.message}`);
-  return (data ?? []) as { id: number; title: string }[];
-}
-
-/** 번역 제목을 저장하고 저장한 건수를 돌려준다. 해외 칸의 NewsData·정부 발표 줄만 고친다(네이버 줄은 조건으로 막는다). */
-export async function saveTranslations(items: { id: number; titleKo: string }[]): Promise<number> {
-  const supabase = createSupabaseAdminClient();
-  let saved = 0;
-  for (const it of items) {
-    const { error } = await supabase
-      .from(TABLE)
-      .update({ translated_title: it.titleKo })
-      .eq("id", it.id)
-      .in("source", ["newsdata", "gov"])
-      .eq("section", "해외");
-    if (error) throw new Error(`번역 저장 실패: ${error.message}`);
-    saved++;
-  }
-  return saved;
-}
-
 export type StoredArticles = { articles: NewsArticle[]; savedAt?: string };
 
 /**
@@ -250,4 +227,113 @@ export async function readArticles(source: Source, displayDays?: number): Promis
   }
 
   return { articles: rows.map(fromRow), savedAt: rows[0]?.fetched_at };
+}
+
+// ───────── AI 판단 ─────────
+
+/** AI 판단에 넣는 출처. 네이버는 약관상 AI 처리를 하면 안 되므로 절대 넣지 않는다. KOTRA 는 따로 "회사 관련" 접기가 있어 넣지 않는다 */
+export type AiSource = "newsdata" | "gov" | "finlight";
+const AI_SOURCES: AiSource[] = ["newsdata", "gov", "finlight"];
+
+/** AI 판단을 기다리는 기사 한 줄 */
+export type UnjudgedRow = { id: number; title: string; link: string; section: string; category: string; topic: string; translated_title: string | null };
+
+/**
+ * 아직 AI 판단(ai_relevant)이 없는 기사를 최근 저장 순으로 읽는다. 같은 주소가 여러 줄이면(분류가 둘) 한 번만 돌려준다.
+ * 최근 30일 기사만 본다 (오래된 기사는 화면 기본 기간 밖이라 비용을 쓰지 않는다).
+ */
+export async function listUnjudged(source: AiSource, limit = 80): Promise<{ rows: UnjudgedRow[]; idsByLink: Map<string, number[]> }> {
+  if (!AI_SOURCES.includes(source)) throw new Error(`AI 판단에 넣을 수 없는 출처: ${source}`);
+  const since = new Date(Date.now() - 30 * DAY_MS).toISOString();
+  const { data, error } = await createSupabaseAdminClient()
+    .from(TABLE)
+    .select("id, title, link, section, category, topic, translated_title")
+    .eq("source", source)
+    .is("ai_relevant", null)
+    .or(`published_at.gte.${since},published_at.is.null`)
+    .order("fetched_at", { ascending: false })
+    .limit(limit * 2);
+  if (error) throw new Error(`AI 판단할 기사 읽기 실패: ${error.message}`);
+  const idsByLink = new Map<string, number[]>();
+  const rows: UnjudgedRow[] = [];
+  for (const r of (data ?? []) as UnjudgedRow[]) {
+    const ids = idsByLink.get(r.link);
+    if (ids) {
+      ids.push(r.id);
+      continue;
+    }
+    if (rows.length >= limit) continue;
+    idsByLink.set(r.link, [r.id]);
+    rows.push(r);
+  }
+  return { rows, idsByLink };
+}
+
+/**
+ * AI 판단을 저장하고 저장한 기사 수를 돌려준다. titleKo 가 있으면 번역 제목도 함께 적는다(해외 칸 기사만).
+ * 네이버 줄은 조건으로 막는다 (DB 에도 check 가 있다).
+ */
+export async function saveJudgments(
+  items: { ids: number[]; relevant: boolean; reason: string; titleKo?: string }[],
+): Promise<number> {
+  const supabase = createSupabaseAdminClient();
+  let saved = 0;
+  for (const it of items) {
+    const { error } = await supabase
+      .from(TABLE)
+      .update({ ai_relevant: it.relevant, ai_reason: it.reason || null })
+      .in("id", it.ids)
+      .in("source", AI_SOURCES);
+    if (error) throw new Error(`AI 판단 저장 실패: ${error.message}`);
+    if (it.titleKo) {
+      const { error: e2 } = await supabase
+        .from(TABLE)
+        .update({ translated_title: it.titleKo })
+        .in("id", it.ids)
+        .in("source", ["newsdata", "gov"])
+        .eq("section", "해외");
+      if (e2) throw new Error(`번역 저장 실패: ${e2.message}`);
+    }
+    saved++;
+  }
+  return saved;
+}
+
+/** 같은 기사 찾기를 하는 묶음: 화면에서 한 목록으로 보이는 기사끼리만 비교한다 */
+export type StoryGroup = "해외" | "중국" | "국내";
+
+export type StoryRow = { id: number; title: string; link: string; translated_title: string | null; ai_same_as: string | null; ai_dup_checked: boolean };
+
+/** 같은 기사 찾기에 쓸 최근 14일 기사 (번호 순). 네이버·KOTRA 는 읽지 않는다 */
+export async function listStoryGroup(group: StoryGroup, zhTopic: string): Promise<StoryRow[]> {
+  const since = new Date(Date.now() - 14 * DAY_MS).toISOString();
+  let query = createSupabaseAdminClient()
+    .from(TABLE)
+    .select("id, title, link, translated_title, ai_same_as, ai_dup_checked")
+    .or(`published_at.gte.${since},published_at.is.null`)
+    .order("id", { ascending: true })
+    .limit(1000);
+  if (group === "해외") query = query.in("source", ["newsdata", "gov"]).eq("section", "해외").neq("topic", zhTopic);
+  else if (group === "중국") query = query.eq("source", "newsdata").eq("topic", zhTopic);
+  else query = query.in("source", AI_SOURCES).eq("section", "국내");
+  const { data, error } = await query;
+  if (error) throw new Error(`같은 기사 찾기용 기사 읽기 실패: ${error.message}`);
+  return (data ?? []) as StoryRow[];
+}
+
+/** 같은 기사 찾기 결과를 적는다: sameAs 가 있으면 그 주소를, 그리고 찾기를 마친 표시를 남긴다 */
+export async function saveSameStory(checkedIds: number[], same: { id: number; sameAsLink: string }[]): Promise<void> {
+  const supabase = createSupabaseAdminClient();
+  for (const s of same) {
+    const { error } = await supabase.from(TABLE).update({ ai_same_as: s.sameAsLink }).eq("id", s.id).in("source", AI_SOURCES);
+    if (error) throw new Error(`같은 기사 저장 실패: ${error.message}`);
+  }
+  for (let i = 0; i < checkedIds.length; i += 200) {
+    const { error } = await supabase
+      .from(TABLE)
+      .update({ ai_dup_checked: true })
+      .in("id", checkedIds.slice(i, i + 200))
+      .in("source", AI_SOURCES);
+    if (error) throw new Error(`같은 기사 찾기 표시 실패: ${error.message}`);
+  }
 }

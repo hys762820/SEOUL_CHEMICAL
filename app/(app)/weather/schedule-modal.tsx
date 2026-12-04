@@ -21,6 +21,7 @@ export function ScheduleModal() {
 
   const hints: [string, string][] = [];
   let err = false;
+  // 예약 발송은 없앴다: 승인하면 바로 보낸다. (아래는 지난 '예약 수정' 창에만 남는 검사)
   if (M.send === "sched") {
     const w = W.modalWhen(M);
     if (!w) {
@@ -55,14 +56,14 @@ export function ScheduleModal() {
   if (!W.data.realSend || W.sample) hints.push(["info", "모의 발송입니다. 승인해도 실제로 팩스·문자·메일이 나가지 않습니다."]);
 
   const okLabel = M.busy ? "처리 중…" : M.mode === "edit" ? "변경 저장" : M.send === "now" ? "승인하고 즉시 발송" : "승인하고 예약";
-  const title = M.mode === "edit" ? "예약 수정" : M.title || "발송 승인 · 예약";
+  const title = M.mode === "edit" ? "예약 수정" : M.title || "발송 승인";
   const close = W.cancelModal;
 
   return (
     <div className="scrim open" id="scrim" onClick={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
-        {/* 오른쪽 위 닫기: '취소' 단추와 같다 (여러 묶음을 차례로 승인 중이면 이 묶음만 건너뜀) */}
-        <button type="button" className="x modal-x" aria-label="닫기" title="닫기" onClick={close}>
+        {/* 오른쪽 위 닫기: 뒤에 남은 묶음까지 모두 멈추고 창 전체를 닫는다 (아래 '이 묶음 건너뛰기'·'취소'는 이 묶음만) */}
+        <button type="button" className="x modal-x" aria-label="닫기" title="닫기" onClick={W.closeModal}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
@@ -109,18 +110,8 @@ export function ScheduleModal() {
           </label>
           <div className="sigs-box">{sigs.join(", ") || "—"}</div>
         </div>
-        <div className="field" id="mModeF">
-          <label>발송 방식</label>
-          <div className="seg">
-            <button className={M.send === "sched" ? "on" : ""} onClick={() => set({ send: "sched" })}>
-              예약 발송
-            </button>
-            <button className={M.send === "now" ? "on" : ""} onClick={() => set({ send: "now" })}>
-              즉시 발송
-            </button>
-          </div>
-        </div>
-        {M.send === "sched" && (
+        {/* 발송 방식(예약/즉시) 고르기는 없앴다. 예전에 예약한 건을 고치는 '예약 수정' 창에서만 일시를 보여 준다 */}
+        {M.mode === "edit" && M.send === "sched" && (
           <div className="field" id="mWhenF">
             <label>발송 일시</label>
             <div className="row2">
@@ -131,7 +122,7 @@ export function ScheduleModal() {
         )}
         <div className="field">
           <label>
-            채널 <small>여러 개 선택 가능 · {M.kind === "apt" ? "아파트 기본: 팩스(+문자)" : "관공서 기본: 문자·메일"}</small>
+            채널 <small>여러 개 선택 가능 · {M.kind === "apt" ? "아파트 기본: 팩스(+문자)" : `${KIND_NAME[M.kind]} 기본: 연락처가 있는 채널`}</small>
           </label>
           <div className="cchips" id="mCh">
             {(Object.keys(CH) as Channel[]).map((k) => (

@@ -12,7 +12,7 @@ import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
 import { DRAFT_KEY, hasContent, parseDrafts, removeDraft, saveDraft, upgradeItem, type Draft, type DraftData } from "../_lib/draft";
-import { estimateFromInput, estimateTotals, type VatMode } from "../_lib/estimate";
+import { estimateFromInput, estimateTotals, lineFromInput, type VatMode } from "../_lib/estimate";
 import { phoneDigits, withCommas } from "../_lib/format";
 import {
   EMPTY_ITEM,
@@ -31,7 +31,7 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { Choices, DateField, Field, FloorField, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { Choices, DateField, Field, FloorField, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass, secondaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
 
@@ -49,6 +49,23 @@ const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
 ];
 
 const STEPS = ["거래처 정보", "주문 품목", "배송조건·결제"];
+
+/**
+ * 거래처 칸이 견적서 미리보기의 어느 칸에 들어가는지(EstimateDocument 의 highlight 이름).
+ * 칸을 누르면 미리보기의 그 칸에 연노랑이 차올라 어디에 반영되는지 보여 준다. 견적서에 나오지 않는 칸은 없다.
+ */
+const FIELD_HL: Partial<Record<keyof CustomerFields, string>> = {
+  apartmentName: "to.name",
+  contactName: "manager",
+  officePhone: "info.phone",
+  mobile: "info.phone",
+  fax: "info.fax",
+  sido: "conditions",
+  sigungu: "conditions",
+};
+
+/** 수량·단가를 고치면 바뀌는 칸: 그 줄의 공급가액·세액·합계, 합계 줄, 합계금액 */
+const itemMoney = (index: number) => `item:${index}:supply item:${index}:vat item:${index}:total totals grand`;
 
 /** 오류가 난 칸이 몇 번째 단계에 있는지 */
 function stepOfError(key: string): number {
@@ -363,6 +380,27 @@ export function ReceiptForm({ today }: { today: string }) {
 
   const numberOf = (text: string) => Number(text.replace(/,/g, "")) || 0;
   const estimate = estimateFromInput(input, vatMode);
+
+  // 지금 입력 중인 칸(data-hl)을 미리보기의 칸 이름으로 바꾼다. 품목 번호는 견적서의 줄 번호로 바꾼다(빈 품목은 견적서에 없다).
+  const [focusHl, setFocusHl] = useState("");
+  const lineOf: (number | null)[] = [];
+  input.items.reduce((count, item, index) => {
+    const line = lineFromInput(item);
+    const shown = Boolean(line.product || line.qty > 0);
+    lineOf[index] = shown ? count : null;
+    return shown ? count + 1 : count;
+  }, 0);
+  const highlight = new Set(
+    focusHl
+      .split(/\s+/)
+      .filter(Boolean)
+      .flatMap((token) => {
+        const item = token.match(/^item:(\d+):(\w+)$/);
+        if (!item) return [token];
+        const line = lineOf[Number(item[1])];
+        return line === null || line === undefined ? [] : [`row:${line}:${item[2]}`];
+      }),
+  );
   const totals = estimateTotals(estimate);
   const totalWeight = input.items.reduce((sum, i) => sum + numberOf(i.qty) * (itemSpecKg(i) || 0), 0);
 
@@ -375,7 +413,7 @@ export function ReceiptForm({ today }: { today: string }) {
   }
 
   const text = (key: keyof CustomerFields, label: string, options: { required?: boolean; type?: string; className?: string } = {}) => (
-    <Field label={label} required={options.required} error={errors[key]} className={options.className}>
+    <Field label={label} required={options.required} error={errors[key]} className={options.className} hl={FIELD_HL[key]}>
       <input
         className={inputClass}
         type={options.type ?? "text"}
@@ -389,7 +427,7 @@ export function ReceiptForm({ today }: { today: string }) {
   );
 
   const money = (key: "deliveryFee" | "undergroundTruckFee", label: string) => (
-    <Field label={label} error={errors[key]}>
+    <Field label={label} error={errors[key]} hl={key === "deliveryFee" ? "fee:deliveryFee totals grand" : "fee:truckFee totals grand"}>
       <input className={inputClass} inputMode="numeric" placeholder="원" aria-invalid={Boolean(errors[key])} value={input[key]} onChange={(e) => set(key, withCommas(e.target.value))} />
     </Field>
   );
@@ -402,9 +440,9 @@ export function ReceiptForm({ today }: { today: string }) {
   });
 
   return (
-    // 넓은 화면에서는 브라우저 배율 90%로 본 것처럼 조금 작게 그린다(--quote-zoom). 휴대폰은 그대로다.
+    // 넓은 화면에서는 담당자가 고른 크기(브라우저 110% 에서 이 화면 90% 를 본 크기 = 0.99)로 그린다(--quote-zoom). 휴대폰은 그대로다.
     // zoom 안에서는 100vw 가 화면 너비 그대로라, 접수 칸 너비 계산에서 배율로 나눠 브라우저 배율과 같게 맞춘다.
-    <div className="@container [--quote-form-height:645px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.9]">
+    <div className="@container [--quote-form-height:608px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.99]">
     {/*
       접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 760px, 최대 760px). 나머지 폭은 견적서 미리보기가 쓴다.
       사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
@@ -486,6 +524,9 @@ export function ReceiptForm({ today }: { today: string }) {
         <form
           key={formKey}
           noValidate
+          // 입력 칸에 들어가면 그 칸이 견적서의 어디에 들어가는지 미리보기에 칠해 보여 준다.
+          onFocusCapture={(e) => setFocusHl((e.target as HTMLElement).closest<HTMLElement>("[data-hl]")?.dataset.hl ?? "")}
+          onBlurCapture={() => setFocusHl("")}
           onSubmit={(e) => {
             e.preventDefault();
             save();
@@ -502,10 +543,11 @@ export function ReceiptForm({ today }: { today: string }) {
           }}
         >
           {/* 넓으면 01~03 단계 모두 같은 높이(02 주문 품목에 품목 한 줄일 때)다. 넘치는 내용은 상자 안에서 내려 본다. */}
-          <section className="mb-4 flex flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[var(--quote-form-height)]">
+          <section className="mb-4 flex flex-col rounded-xl border border-line bg-white px-5 py-4 @min-[900px]:h-[var(--quote-form-height)]">
             <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-3 gap-1 rounded-xl bg-[#f1f3f7] p-1">
               {STEPS.map((name, index) => {
-                const hasError = Object.keys(errors).some((key) => stepOfError(key) === index);
+                // 이 단계에서 고칠 칸 수. 빨간 점 대신 '확인 N' 작은 글자 표시로 알린다.
+                const errorCount = Object.keys(errors).filter((key) => stepOfError(key) === index).length;
                 return (
                   <button
                     key={name}
@@ -520,12 +562,16 @@ export function ReceiptForm({ today }: { today: string }) {
                     }`}
                   >
                     {String(index + 1).padStart(2, "0")} {name}
-                    {hasError && <span className="ml-1 text-red-600">●</span>}
+                    {errorCount > 0 && (
+                      <span className="ml-1.5 inline-block rounded-md bg-red-50 px-1.5 align-[2px] text-[11px] leading-[18px] font-bold text-red-700 ring-1 ring-red-200">
+                        확인 {errorCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
-            <h2 className="mt-5 mb-3 text-[17px] font-extrabold">
+            <h2 className="mt-4 mb-2.5 text-[17px] font-extrabold">
               {String(step + 1).padStart(2, "0")} {STEPS[step]}
             </h2>
 
@@ -540,7 +586,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 onPick={(match) => pickCustomer(match.customerId, match)}
                 onNew={startNewCustomer}
               />
-              <p aria-live="polite" className="mt-2 text-[12.5px] font-semibold text-brand-navy">
+              <p aria-live="polite" className="mt-1.5 text-[12.5px] font-semibold text-brand-navy">
                 {loading ? "거래처를 불러오는 중" : selected ? `기존 거래처: ${selected.fields.apartmentName}` : "신규 거래처로 등록됩니다."}
                 {selected && (
                   <button type="button" className={`${buttonClass} ml-2`} onClick={() => startNewCustomer()}>
@@ -564,13 +610,15 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
 
               {/* 넓으면 한 줄에 세 칸씩 놓아 상세주소까지 내리지 않고 보이게 한다. */}
-              <div className="mt-4 grid grid-cols-1 gap-4 min-[560px]:grid-cols-2 min-[720px]:grid-cols-3">
-                <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
-                {text("contactName", "담당자")}
+              <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 min-[560px]:grid-cols-2 min-[720px]:grid-cols-3">
+                <div data-hl="info.date">
+                  <DateField label="접수일" required error={errors.receiptDate} value={input.receiptDate} onChange={(v) => set("receiptDate", v)} />
+                </div>
+                {text("contactName", "견적 담당자")}
                 {text("email", "이메일", { type: "email" })}
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
-                {text("fax", "팩스", { type: "tel" })}
+                {text("fax", "팩스", { type: "tel", required: true })}
                 {text("sido", "도/광역시")}
                 {text("sigungu", "시/군/구")}
                 {text("district", "구 (시 아래)")}
@@ -669,16 +717,16 @@ export function ReceiptForm({ today }: { today: string }) {
                       </label>
                     </div>
                     <div className="grid grid-cols-1 gap-3 min-[720px]:grid-cols-2">
-                      <Field group label="품목" required error={error("product")}>
+                      <Field group label="품목" required error={error("product")} hl={`item:${index}:product title`}>
                         <Combo label="품목" placeholder="입력하거나 고르세요" options={PRODUCTS} value={line.product} invalid={Boolean(error("product"))} onChange={(v) => setItem(index, { product: v })} />
                       </Field>
-                      <Field group label="규격(kg)" required error={error("spec")}>
+                      <Field group label="규격(kg)" required error={error("spec")} hl={`item:${index}:spec`}>
                         <Combo label="규격" placeholder="예: 20, 톤백" options={SPECS} value={line.spec} invalid={Boolean(error("spec"))} onChange={(v) => setItem(index, { spec: v })} />
                       </Field>
-                      <Field label="주문수량(포)" required error={error("qty")}>
+                      <Field label="주문수량(포)" required error={error("qty")} hl={`item:${index}:qty ${itemMoney(index)}`}>
                         <input className={inputClass} inputMode="numeric" placeholder="수량" aria-invalid={Boolean(error("qty"))} value={line.qty} onChange={(e) => setItem(index, { qty: withCommas(e.target.value) })} />
                       </Field>
-                      <Field label="단가(포, 원)" error={error("unitPrice")}>
+                      <Field label="단가(포, 원)" error={error("unitPrice")} hl={`item:${index}:unitPrice ${itemMoney(index)}`}>
                         <input className={inputClass} inputMode="numeric" placeholder="원" aria-invalid={Boolean(error("unitPrice"))} value={line.unitPrice} onChange={(e) => setItem(index, { unitPrice: withCommas(e.target.value) })} />
                       </Field>
                     </div>
@@ -712,14 +760,19 @@ export function ReceiptForm({ today }: { today: string }) {
             </div>
 
             <div {...panelProps(2)}>
-              <div className="grid grid-cols-1 gap-4">
+              {/* 넓은 화면에서는 줄 사이를 넓혀 상자 아래에 빈 곳이 몰리지 않게 한다. 칸 크기는 모두 같다. */}
+              <div className="grid grid-cols-1 gap-4 @min-[900px]:gap-9">
+                <div data-hl="conditions">
                 <Choices
                   legend="하차방식"
                   options={Object.entries(UNLOAD_METHODS) as [UnloadMethod, string][]}
                   value={input.unloadMethod}
                   onChange={(v) => set("unloadMethod", v)}
                 />
-                <FloorField value={input.floorInfo} onChange={(v) => set("floorInfo", v)} />
+                </div>
+                <div data-hl="conditions">
+                  <FloorField value={input.floorInfo} onChange={(v) => set("floorInfo", v)} />
+                </div>
                 <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
@@ -730,8 +783,8 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
 
               {/* 결제 구역. 배송조건과 구분선으로만 나눈다. */}
-              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2">
-                <Field label="결제일">
+              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2 @min-[900px]:mt-10 @min-[900px]:pt-9">
+                <Field label="결제일" hl="conditions">
                   <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
                   <datalist id="quote-payment-terms">
                     {PAYMENT_SUGGESTIONS.map((option) => (
@@ -739,7 +792,7 @@ export function ReceiptForm({ today }: { today: string }) {
                     ))}
                   </datalist>
                 </Field>
-                <Field label="비고">
+                <Field label="비고" hl="remarks">
                   <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                 </Field>
               </div>
@@ -747,17 +800,18 @@ export function ReceiptForm({ today }: { today: string }) {
 
             </div>
 
-            <div className="mt-4 flex justify-between gap-2 border-t border-line-soft pt-4">
-              <button type="button" className={buttonClass} disabled={step === 0} onClick={() => goTo(step - 1)}>
+            {/* 이전·다음 줄은 얇게(32px 버튼, 위 여백 12px) 두어 입력 상자 높이를 줄인다. */}
+            <div className="mt-3 flex justify-between gap-2 border-t border-line-soft pt-3">
+              <button type="button" className={smallButtonClass} disabled={step === 0} onClick={() => goTo(step - 1)}>
                 ← 이전
               </button>
               {step < STEPS.length - 1 ? (
-                <button type="button" className={buttonClass} onClick={() => goTo(step + 1)}>
+                <button type="button" className={`${smallButtonClass} text-ink`} onClick={() => goTo(step + 1)}>
                   다음 →
                 </button>
               ) : (
                 // 마지막 단계에서는 다음 대신 저장 버튼을 둔다. 저장하면 '견적서 보기' 창이 뜬다.
-                <button type="button" className={primaryButtonClass} disabled={saving || loading} onClick={() => save()}>
+                <button type="button" className={smallPrimaryButtonClass} disabled={saving || loading} onClick={() => save()}>
                   {saving ? "저장 중" : "작성 완료"}
                 </button>
               )}
@@ -769,7 +823,7 @@ export function ReceiptForm({ today }: { today: string }) {
       {/* 접수를 받는 동안 견적서를 옆에서 본다. 자리가 좁으면 입력 칸 아래에 온다. */}
       {/* 넓으면 입력 상자와 같은 높이가 된다. 미리보기 내용이 줄 높이를 늘리지 않게 안쪽 상자를 띄운다. */}
       <aside id="quote-preview" className="relative min-w-0 scroll-mt-20 @min-[900px]:self-stretch">
-        <EstimatePreview estimate={estimate} onVatMode={setVatMode} />
+        <EstimatePreview estimate={estimate} onVatMode={setVatMode} highlight={highlight} />
       </aside>
 
       <LeaveDialog open={leaveTo !== null} onSave={() => leave(true)} onDiscard={() => leave(false)} onStay={() => setLeaveTo(null)} />

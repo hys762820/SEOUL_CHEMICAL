@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { STAGE_NAMES } from "@/lib/weather/forecast";
 import { mailHTML, mailPlain, type Message } from "@/lib/weather/message";
 import { clone, plain, readTestTo, SET_DEF, subscribeTestTo, writeTestTo, type Settings } from "@/lib/weather/settings";
@@ -31,6 +31,14 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
   const stage: StageId = 1; // 알림 단계는 ① 예비 안내 하나
   const [pc, setPc] = useState<"fax" | "sms" | "mail">(initialTab === "mail" ? "mail" : W.ch === "sms" ? "sms" : W.ch === "mail" ? "mail" : "fax");
   const [D, setD] = useState<Settings>(() => clone(W.settings));
+  // 알림 설정 페이지의 '크게 보기' 창 (Esc로 닫힘)
+  const [bigPrev, setBigPrev] = useState(false);
+  useEffect(() => {
+    if (!bigPrev) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBigPrev(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [bigPrev]);
   // 테스트 받는 주소는 이 브라우저(localStorage)에만 둔다. 서버에서 그릴 때는 빈 값
   const testTo = useSyncExternalStore(subscribeTestTo, readTestTo, () => "");
   const [saving, setSaving] = useState(false);
@@ -75,7 +83,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           {`{${v}}`}
         </button>
       ))}
-      <span className="mut2">*강조할 문구* → 밑줄·굵게</span>
     </div>
   );
 
@@ -150,7 +157,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           {field(`tpl.${stage}.b`, { area: true })}
         </label>
         {vars()}
-        <div className="hint h-info">대설 특보 문구(발령·해제와 발표 시각)와 출처 줄(기상청 발표 시각)은 자동으로 붙습니다.</div>
         <div className="sf-div">공통 문구</div>
         <label className="sf">
           <span>
@@ -198,23 +204,8 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
             눈 예보 강수확률{field("rules.pop2", { type: "number", num: true, min: 10, max: 100, step: 5 })}
             <em>% 이상</em>
           </div>
-          <small className="sfh">
-            강수형태가 ‘눈’인 시간의 강수확률로 판단합니다(비·비/눈은 제외). 낮추면 더 일찍·더 많은 지역에 알림이 나가고, 높이면 오발송이 줄어듭니다. 대설 기준은 기상청 대설 특보를
-            그대로 따르므로 여기서 바꾸지 않습니다.
-          </small>
         </label>
-        <div className="sf-div">
-          단계별 기본 발송 시각 <small>승인 창의 추천 시각</small>
-        </div>
-        <div className="sf2">
-          <label className="sf">
-            <span>
-              ① 예비 안내 <small>강설 2일 전</small>
-            </span>
-            {field("rules.t1", { type: "time", step: 600 })}
-          </label>
-        </div>
-        <div className="hint h-info">저장하면 모든 직원 화면의 지도·KPI·알림 일정이 새 기준으로 다시 계산됩니다. 이미 승인된 예약의 시각은 바뀌지 않습니다.</div>
+        {/* '단계별 기본 발송 시각' 칸은 예약 발송을 없애면서 뺐다 (승인하면 바로 보냄) */}
       </>
     );
   else
@@ -227,7 +218,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
         {vars(true)}
         <label className="sf">
           <span>
-            테스트 받는 주소 <small>이 브라우저에만 저장</small>
+            테스트 받는 주소
           </span>
           <input
             type="email"
@@ -237,11 +228,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           />
         </label>
         <div className="sf-div">
-          메일 발송 서비스 연결 <span className="badge st-sched" style={{ marginLeft: 6 }}>미연결 · 모의 발송</span>
-        </div>
-        <p className="sf-p">지금은 실제 메일을 보내지 않습니다. 실제 발송은 서버의 발송 서비스 연동 뒤, 회사가 실제 발송(REAL_SEND_ENABLED)을 켠 경우에만 동작합니다.</p>
-        <div className="sf-div">
-          테스트 <small>오른쪽 미리보기 안내문을 내 메일 프로그램에서 확인</small>
+          테스트
         </div>
         <div className="st-test">
           <button type="button" className="btn btn-ghost sm" onClick={openMailto}>
@@ -320,7 +307,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
               <div className="set-prev-sub">
                 {reg.n} · {STAGE_NAMES[stage]} 기준 (지금 예보)
               </div>
-              <div className="set-prev-box">
+              <div className={`set-prev-box ${!onClose ? "sp-fit" : ""} ${pc === "mail" ? "is-mail" : ""}`}>
                 {pc === "fax" ? (
                   <div className="sp-fax">
                     <FaxPreview m={m} dateStr={W.cal.days[0][0]} />
@@ -328,9 +315,33 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
                 ) : pc === "sms" ? (
                   <SmsPreview m={m} />
                 ) : (
-                  <MailPreview m={m} timeTxt={W.F.issuedLabel} />
+                  <MailPreview m={m} timeTxt={W.F.issuedLabel} fit={!onClose} />
+                )}
+                {/* 알림 설정 페이지에서는 미리보기를 작게 보여 주고(한 화면에 들어오게) 크게 보기로 원래 크기 창을 연다 */}
+                {!onClose && (
+                  <button type="button" className="prev-big-btn" onClick={() => setBigPrev(true)} title="미리보기를 원래 크기로 크게 보기">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                    </svg>
+                    크게 보기
+                  </button>
                 )}
               </div>
+              {bigPrev && (
+                <div className="scrim open" onClick={(e) => e.target === e.currentTarget && setBigPrev(false)}>
+                  <div className="modal prev-big" role="dialog" aria-modal="true" aria-label="미리보기 크게 보기">
+                    <button type="button" className="x modal-x" aria-label="닫기" title="닫기 (Esc)" onClick={() => setBigPrev(false)}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                        <path d="M6 6l12 12M18 6L6 18" />
+                      </svg>
+                    </button>
+                    <h3 id="mTitle">미리보기</h3>
+                    <div className={`preview prev-big-box ${pc === "mail" ? "is-mail" : ""}`}>
+                      {pc === "fax" ? <FaxPreview m={m} dateStr={W.cal.days[0][0]} /> : pc === "sms" ? <SmsPreview m={m} /> : <MailPreview m={m} timeTxt={W.F.issuedLabel} fit />}
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <div className="empty">지금은 발송 준비 단계의 예보가 없어 미리볼 안내문이 없습니다. ‘샘플로 보기’로 확인할 수 있습니다.</div>

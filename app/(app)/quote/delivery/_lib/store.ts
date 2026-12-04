@@ -11,6 +11,8 @@ export type StoreSnapshot = {
   /** 견적번호 → 배송일 YYYY-MM-DD */
   dates: Record<string, string>;
   windows: SavedWindows;
+  /** 견적번호 → 배송지 담당자 (배차에서 직접 적은 것). 예전 저장에는 없을 수 있다 */
+  contacts?: Record<string, string>;
   locks: Locks;
   drivers: Driver[];
 };
@@ -18,6 +20,7 @@ export type StoreSnapshot = {
 export type StoreChanges = {
   dates: { set: { quoteNo: string; date: string }[]; remove: string[] };
   windows: { set: { quoteNo: string; window: TimeWindow }[]; remove: string[] };
+  contacts: { set: { quoteNo: string; name: string }[]; remove: string[] };
   /** 바뀐 날짜의 확정 노선 전체 (빈 배열이면 그 날짜 확정 노선을 모두 지움) */
   locks: Record<string, LockedTrip[]>;
   /** 바뀌었으면 기사 목록 전체 (이름·톤수·주 방면·오늘 나옴만 쓴다. 연락처·차량 정보는 기사 관리에서) */
@@ -44,12 +47,16 @@ function diffMap<V>(prev: Record<string, V>, next: Record<string, V>) {
 export function diffStore(prev: StoreSnapshot, next: StoreSnapshot): StoreChanges {
   const d = diffMap(prev.dates, next.dates);
   const w = diffMap(prev.windows, next.windows);
+  const pc = prev.contacts ?? {};
+  const nc = next.contacts ?? {};
+  const ct = diffMap(pc, nc);
   const lockDates = new Set([...Object.keys(prev.locks), ...Object.keys(next.locks)]);
   const locks: Record<string, LockedTrip[]> = {};
   for (const date of lockDates) if (!same(prev.locks[date] ?? [], next.locks[date] ?? [])) locks[date] = next.locks[date] ?? [];
   return {
     dates: { set: d.set.map((quoteNo) => ({ quoteNo, date: next.dates[quoteNo] })), remove: d.remove },
     windows: { set: w.set.map((quoteNo) => ({ quoteNo, window: next.windows[quoteNo] })), remove: w.remove },
+    contacts: { set: ct.set.map((quoteNo) => ({ quoteNo, name: nc[quoteNo] })), remove: ct.remove },
     locks,
     drivers: same(prev.drivers, next.drivers) ? null : next.drivers,
     driversRemoved: prev.drivers.map((d) => d.id).filter((id) => !next.drivers.some((d) => d.id === id)),
@@ -57,10 +64,46 @@ export function diffStore(prev: StoreSnapshot, next: StoreSnapshot): StoreChange
 }
 
 export const isEmptyChange = (c: StoreChanges) =>
-  !c.dates.set.length && !c.dates.remove.length && !c.windows.set.length && !c.windows.remove.length && !Object.keys(c.locks).length && !c.drivers && !c.driversRemoved.length;
+  !c.dates.set.length &&
+  !c.dates.remove.length &&
+  !c.windows.set.length &&
+  !c.windows.remove.length &&
+  !c.contacts.set.length &&
+  !c.contacts.remove.length &&
+  !Object.keys(c.locks).length &&
+  !c.drivers &&
+  !c.driversRemoved.length;
 
 /** 견적번호 → 배송일 을 화면에서 쓰는 모양(확정 시각 포함)으로 */
 export function toConfirmations(dates: Record<string, string>, prev: Confirmations): Confirmations {
   const at = new Date().toISOString();
   return Object.fromEntries(Object.entries(dates).map(([k, date]) => [k, prev[k]?.date === date ? prev[k] : { date, at }]));
+}
+
+export type OutsideChange = { dates: string[]; windows: string[]; contacts: string[] };
+
+/**
+ * 마지막으로 DB 에 맞춘 값(synced)과 지금 DB(fresh)를 비교해, 다른 곳(이력관리 등)에서 바뀐 견적번호를 돌려준다.
+ * 내가 이 화면에서 저장한 것은 synced 에도 들어가므로 잡히지 않는다. 확정 노선·기사 목록은 보지 않는다.
+ */
+export function outsideChanges(synced: StoreSnapshot, fresh: StoreSnapshot): OutsideChange {
+  const keys = <V,>(a: Record<string, V>, b: Record<string, V>) =>
+    [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => isQuoteNo(k) && !same(a[k], b[k]));
+  return {
+    dates: keys(synced.dates, fresh.dates),
+    windows: keys(synced.windows, fresh.windows),
+    contacts: keys(synced.contacts ?? {}, fresh.contacts ?? {}),
+  };
+}
+
+export const outsideCount = (c: OutsideChange) => new Set([...c.dates, ...c.windows, ...c.contacts]).size;
+
+/** 바뀐 견적번호만 DB 값으로 바꾼다 (DB 에서 지워졌으면 화면에서도 지움) */
+export function takeFrom<V>(screen: Record<string, V>, fresh: Record<string, V>, keys: string[]): Record<string, V> {
+  const next = { ...screen };
+  for (const k of keys) {
+    if (k in fresh) next[k] = fresh[k];
+    else delete next[k];
+  }
+  return next;
 }

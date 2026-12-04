@@ -45,6 +45,9 @@ export function groupStops(rows: OrderRow[]): Stop[] {
       sheetWindow = windowFromNotes(notes);
       if (sheetWindow) sheetWindowSource = "note";
     }
+    // 배송지 연락처: 처음으로 적힌 값
+    const firstOf = (f: (o: OrderRow) => string) => orders.map(f).find((v) => v.trim())?.trim() ?? "";
+    const contactName = firstOf((o) => o.contactName ?? "");
     const stop: Stop = {
       id: `s-${first.row}-${k.length}`,
       apartment: first.apartment || "(이름 없음)",
@@ -61,6 +64,11 @@ export function groupStops(rows: OrderRow[]): Stop[] {
       sheetWindowSource,
       timeWindow: sheetWindow,
       windowSource: sheetWindowSource,
+      sheetContactName: contactName,
+      contactName,
+      contactSource: contactName ? "sheet" : null,
+      contactMobile: firstOf((o) => o.contactMobile ?? ""),
+      contactOffice: firstOf((o) => o.contactOffice ?? ""),
       coord: null,
       regionId: regionFromText(first.address, first.regionText),
       regionFixed: false,

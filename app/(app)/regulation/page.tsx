@@ -36,7 +36,7 @@ import { Tabs } from "./_components/tabs";
 import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
-import { lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
+import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 
 // 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
@@ -161,6 +161,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             lawItems,
             items.map((it) => it.no),
           )}
+          lawCounts={new Map(items.map((it) => [it.no, lawGroupCountForItem(lawItems, it.no)]))}
         />
       )}
       {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}

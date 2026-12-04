@@ -3,11 +3,10 @@
 import { forwardRef } from "react";
 import { fmt, lvText, STAGE_NAMES, STAGE_SHORT } from "@/lib/weather/forecast";
 import { bundleKey, splitBundle, type BundleKey } from "@/lib/weather/recipients";
-import { KIND_NAME, type RecipientKind, type StageId } from "@/lib/weather/types";
+import { KIND_NAME, KINDS, type StageId } from "@/lib/weather/types";
 import { Flake } from "./previews";
 import { useWeather, type RegionView } from "./store";
 
-const KINDS: RecipientKind[] = ["apt", "gov"];
 
 /** 지역별 강설 예보: 시·도 타일 + 묶음 발송 */
 export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function RegionCard({ pulse }, bundleRef) {
@@ -87,16 +86,17 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
               );
             })}
           </div>
-          <div className="legend">
-            <span>
+          {/* 범례: 강설 예보 지도와 같은 모양·문구 (60~69% / 70% 이상 / 대설 특보) */}
+          <div className="km-legend tiles-legend">
+            <span title={`내부 알림: 눈 강수확률 ${rules.pop1}~${rules.pop2 - 1}%`}>
               <i style={{ background: "var(--lv1)" }} />
-              내부 알림({rules.pop1}%)
+              {rules.pop1}~{rules.pop2 - 1}%
             </span>
-            <span>
+            <span title={`발송 준비: 눈 강수확률 ${rules.pop2}% 이상`}>
               <i style={{ background: "var(--lv2)" }} />
-              발송 준비({rules.pop2}%)
+              {rules.pop2}% 이상
             </span>
-            <span>
+            <span title="대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)">
               <i style={{ background: "var(--lv3)" }} />
               대설 특보
             </span>
@@ -237,7 +237,6 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
               </svg>
               {todo.length ? `${todo.length}개 묶음 차례로 승인` : "보낼 묶음 없음"}
             </button>
-            <small className="bd-foot">한 번의 승인으로 여러 묶음이 나가지 않습니다 · 창을 취소하면 그 묶음만 건너뜁니다</small>
           </>
         )}
       </div>

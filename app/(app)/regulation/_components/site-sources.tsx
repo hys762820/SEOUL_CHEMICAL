@@ -61,6 +61,7 @@ export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
           </a>
         </p>
         <p>스웨덴: 출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)</p>
+        <p>인도: Department of Chemicals and Petrochemicals, Government of India (chemicals.gov.in) 공고 목록. 제목·날짜·링크만 옮김.</p>
       </div>
     </SourceToggle>
   );

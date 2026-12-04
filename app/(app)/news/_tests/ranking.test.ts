@@ -224,6 +224,45 @@ describe("같은 소식을 언론사마다 다른 제목으로 쓴 경우 (2026-
     ].map((title) => ({ title }));
     expect(dedupeSimilar(titles)).toHaveLength(4);
   });
+  it("중국어 기사도 같은 금액(亿)·업계 말이면 하나만 남긴다", () => {
+    const titles = [
+      "湖北宜化(000422.SZ)拟约14.45亿元投建综合利用200万吨/年磷石膏制硫酸项目",
+      "14.45亿元大手笔！湖北宜化拟投建磷石膏制酸项目，投产后可年产80万吨硫酸并副产75万吨水泥熟料",
+      "某公司拟投资14.45亿元建设物流园",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles).map((t) => t.title)).toEqual([titles[0].title, titles[2].title]);
+  });
+  it("금액이 없어도 핵심 낱말이 4개 이상 겹치면 같은 소식으로 합친다 (2026-12-04 실제 제목)", () => {
+    const titles = [
+      "Painesville gets about a third of its ordered road salt after mine shutdown",
+      "Painesville faces road salt shortage this winter due to Morton Salt mine closure",
+      "Suez Canal Authority, Evergreen discuss restoring transit frequency",
+      "Egypt: SCA, Evergreen Line's agent explore increasing vessel transits through Suez Canal",
+      "Subsidised Urea Diversion Under Scanner As Fertiliser Subsidy Bill Soars",
+      "Urea diversion concerns mount as India's fertiliser subsidy spending hits Rs 1.46 lakh crore",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles).map((t) => t.title)).toEqual([titles[0].title, titles[2].title, titles[4].title]);
+  });
+  it("핵심 낱말이 3개 이하로 겹치면 다른 소식으로 둔다", () => {
+    const titles = [
+      "Nutrien plans fertilizer sales boost of 2 million metric tons",
+      "Nutrien Targets 9% Boost in Potash Fertilizer Output by 2029",
+      "Kentucky lawmakers weigh road salt costs ahead of winter weather",
+      "Towns, businesses see major increase in price of rock salt this winter",
+      "Faustina sale 'fits structural shift' in US ammonia market: analysts",
+      "CF Industries to acquire Mosaic's Faustina ammonia facility in Louisiana for $600 million",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles)).toHaveLength(6);
+  });
+  it("$780M · 780 mln 처럼 단위를 다르게 써도 같은 해운 소식이면 하나만 남긴다 (2026-12-04 실제 제목)", () => {
+    const titles = [
+      "Suez Canal revenue doubles to US$780M in November as traffic recovers",
+      "Suez Canal Revenues Grow 105% To $780M In November Despite Regional Tensions",
+      "Suez Canal revenues surge 105 pct to 780 mln USD in Nov.",
+      "Container line posts $780M loss",
+    ].map((title) => ({ title }));
+    expect(dedupeSimilar(titles).map((t) => t.title)).toEqual([titles[0].title, titles[3].title]);
+  });
 });
 
 describe("주요 소식이 많아질 때 (2026-12-03 팀 의견)", () => {

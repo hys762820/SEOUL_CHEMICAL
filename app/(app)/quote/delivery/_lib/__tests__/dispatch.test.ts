@@ -10,6 +10,7 @@ function stop(id: string, kg: number, lat: number, lng: number, regionId = "seou
     unloadMethod: "수작업", unloadPlace: "지상", notes: [], unloadMin: 30,
     coord: { lat, lng }, regionId, regionFixed: false, weightFixed: false, geocoded: true, issues: [],
     sheetWindow: null, sheetWindowSource: null, timeWindow: null, windowSource: null,
+    sheetContactName: "", contactName: "", contactSource: null, contactMobile: "", contactOffice: "",
   };
 }
 

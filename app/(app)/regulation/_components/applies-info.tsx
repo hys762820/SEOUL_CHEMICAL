@@ -43,7 +43,7 @@ export function AppliesInfo() {
   return (
     <span
       ref={box}
-      className="relative inline-block align-middle"
+      className="relative inline-flex h-[1lh] items-center align-top"
       onMouseEnter={() => {
         pop.measure();
         setOpen(true);
@@ -63,9 +63,12 @@ export function AppliesInfo() {
           setOpen(next);
           setPinned(next);
         }}
-        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
-        i
+        <span aria-hidden className="flex flex-col items-center gap-px">
+          <span className="block h-[2px] w-[2px] rounded-full bg-current" />
+          <span className="block h-[5px] w-[2px] rounded-[1px] bg-current" />
+        </span>
       </button>
       {open && (
         <span

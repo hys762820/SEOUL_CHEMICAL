@@ -2,11 +2,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { secondaryButtonClass } from "../../_components/fields";
+import { smallButtonClass } from "../../_components/fields";
 import { TemplateOwner } from "../../_components/estimate-template";
 import { ReceiptDetail } from "../../_components/receipt-detail";
 import type { ReceiptRecord } from "../../_lib/history";
-import { loadReceipts } from "../../_lib/history-db";
+import { listOrderFiles, loadDeliveryAlert, loadDeliveryInfo, loadReceipts } from "../../_lib/history-db";
+import { EMPTY_DELIVERY, type DeliveryInfo, type OrderFile } from "../../_lib/order-files";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -39,8 +40,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   }
 
   const back = (
-    <p className="mb-3">
-      <Link href={listHref} className={secondaryButtonClass}>
+    <p className="mb-2">
+      <Link href={listHref} className={smallButtonClass}>
         <span aria-hidden>←</span> 이력관리 목록
       </Link>
     </p>
@@ -59,13 +60,19 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   }
 
   const r = record;
+  // 발주서 파일과 배차에서 정한 값(납품요청일·희망 시간·배송지 담당자). 못 읽어도 접수 내역은 보여 준다.
+  const [files, delivery, alert] = await Promise.all([
+    listOrderFiles(r.id).catch((): OrderFile[] => []),
+    loadDeliveryInfo(r.quote_no).catch((): DeliveryInfo => EMPTY_DELIVERY),
+    loadDeliveryAlert(r.id).catch(() => null),
+  ]);
 
   return (
     <>
       {back}
       {/* 엑셀처럼 늘어놓은 접수 내역(모두 고칠 수 있음)과 그 값으로 만든 견적서 */}
       <TemplateOwner owner={user.id}>
-        <ReceiptDetail record={r} today={today} />
+        <ReceiptDetail record={r} today={today} files={files} delivery={delivery} alert={alert} />
       </TemplateOwner>
     </>
   );

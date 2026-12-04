@@ -10,7 +10,6 @@ import { SavedProgress } from "../_components/progress-panel";
 import { TempBadge } from "../_components/temp-badge";
 import {
   COLUMNS,
-  LONG_WAIT_DAYS,
   PAGE_SIZES,
   amountOf,
   columnOptions,
@@ -20,7 +19,6 @@ import {
   sortReceipts,
   specLabel,
   stageCounts,
-  waitingDays,
   type ColumnKey,
   type ReceiptRecord,
 } from "../_lib/history";
@@ -41,18 +39,20 @@ const won = (value: number | null) => (value === null ? "" : value.toLocaleStrin
 
 const ALIGN = { left: "text-left", center: "text-center", right: "text-right" } as const;
 /** 넓을 때 쓰는 표의 열. 너비를 적지 않은 아파트명이 남는 자리를 쓴다. */
+// 열 너비: 보통은 px 로 고정하고, 표가 넓으면(1200px 이상, 옆 메뉴를 접었을 때 등) 표 너비의 비율로 바꿔 남는 자리가
+// 아파트명 한 칸에 몰리지 않고 모든 열에 고르게 나뉜다(2026-12-04 담당자 요청). 아파트명은 남는 자리를 받는다.
 const LAYOUT: Record<ColumnKey, { width: string; align: keyof typeof ALIGN }> = {
-  no: { width: "w-[88px]", align: "left" },
-  date: { width: "w-[86px]", align: "left" },
+  no: { width: "w-[88px] @min-[1200px]:w-[8.2%]", align: "left" },
+  date: { width: "w-[86px] @min-[1200px]:w-[8%]", align: "left" },
   name: { width: "", align: "left" },
-  product: { width: "w-[94px]", align: "left" },
-  spec: { width: "w-[56px]", align: "center" },
-  qty: { width: "w-[56px]", align: "right" },
-  price: { width: "w-[106px]", align: "right" },
-  amount: { width: "w-[78px]", align: "right" },
-  status: { width: "w-[122px]", align: "left" },
-  payment: { width: "w-[66px]", align: "left" },
-  contact: { width: "w-[74px]", align: "center" },
+  product: { width: "w-[94px] @min-[1200px]:w-[9.5%]", align: "left" },
+  spec: { width: "w-[56px] @min-[1200px]:w-[5.2%]", align: "center" },
+  qty: { width: "w-[56px] @min-[1200px]:w-[5.2%]", align: "right" },
+  price: { width: "w-[106px] @min-[1200px]:w-[9.8%]", align: "right" },
+  amount: { width: "w-[78px] @min-[1200px]:w-[7.2%]", align: "right" },
+  status: { width: "w-[122px] @min-[1200px]:w-[11.3%]", align: "left" },
+  payment: { width: "w-[66px] @min-[1200px]:w-[7%]", align: "left" },
+  contact: { width: "w-[74px] @min-[1200px]:w-[6.9%]", align: "center" },
 };
 
 async function Screen({ searchParams }: { searchParams: Search }) {
@@ -129,15 +129,13 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
       <Panel>
-        {/* 검색 상자 바로 아래 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 목록보다 눈에 덜 띄게 작게 둔다. */}
-        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+        {/* 목록 상자 맨 위의 작은 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다.
+            상자 위쪽 여백(18px)을 당겨 버튼 위·아래 빈 곳을 똑같이 10px 로 맞춘다. */}
+        <div className="-mt-2 mb-2.5 flex flex-wrap items-center gap-1.5">
           <SelectToggle />
           {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
           <BulkProgress key={`progress-${query}&${page}`} />
           <DeleteSelected key={`${query}&${page}`} />
-          <span className="ml-auto flex items-center gap-1">
-            <TempBadge /> 회사 요청으로 넣은 임의의 단가
-          </span>
         </div>
         {/* 자리가 좁으면(분할 화면, 휴대폰) 표 대신 카드로 보여 준다. 가로로 밀지 않는다. */}
         <div className="@container">
@@ -186,7 +184,6 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                   <td className="px-1.5 py-1 font-bold whitespace-nowrap text-brand-navy">{r.quote_no}</td>
                   <td className="px-1.5 py-1 whitespace-nowrap">
                     {r.receipt_date}
-                    <LongWait record={r} today={today} />
                   </td>
                   <td className="px-1.5 py-1">
                     <Link
@@ -215,7 +212,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
           <ul className="grid grid-cols-1 gap-2 @min-[600px]:grid-cols-2 @min-[950px]:hidden">
             {rows.map((r, index) => (
-              <Card key={r.id} number={first + index + 1} record={r} href={detailHref(r.id)} today={today} />
+              <Card key={r.id} number={first + index + 1} record={r} href={detailHref(r.id)} />
             ))}
           </ul>
         </div>
@@ -345,7 +342,7 @@ function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
 }
 
 /** 좁은 화면에서 접수 한 건. 카드 어디를 눌러도 상세로 간다. */
-function Card({ number, record: r, href, today }: { number: number; record: ReceiptRecord; href: string; today: string }) {
+function Card({ number, record: r, href }: { number: number; record: ReceiptRecord; href: string }) {
   return (
     <li className="relative flex min-w-0 flex-col rounded-lg border border-line p-3 text-[13px] tabular-nums hover:border-brand-sky">
       {/* 진행 상태를 맨 위에 두어 바로 체크한다. */}
@@ -359,7 +356,7 @@ function Card({ number, record: r, href, today }: { number: number; record: Rece
           <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
         </span>
         <span className="text-[11.5px] text-faint">
-          접수일 {r.receipt_date} <LongWait record={r} today={today} inline />
+          접수일 {r.receipt_date}
         </span>
       </p>
       <Link href={href} className="mt-1 font-bold break-words text-brand-navy after:absolute after:inset-0 after:content-['']">
@@ -392,20 +389,6 @@ function Card({ number, record: r, href, today }: { number: number; record: Rece
         ))}
       </dl>
     </li>
-  );
-}
-
-/** 발주를 오래 기다리는 접수. 다시 연락할 곳을 찾기 쉽게 접수일 옆에 경과일을 표시한다. */
-function LongWait({ record, today, inline = false }: { record: ReceiptRecord; today: string; inline?: boolean }) {
-  const days = waitingDays(record, today);
-  if (days === null || days < LONG_WAIT_DAYS) return null;
-  return (
-    <span
-      title={`견적서 발송 후 발주를 기다리는 접수입니다. 접수일부터 ${days}일 지났습니다.`}
-      className={`${inline ? "ml-1 inline-block" : "block w-fit"} rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-[11px] leading-[16px] font-bold whitespace-nowrap text-[#7a5200]`}
-    >
-      {days}일 지남
-    </span>
   );
 }
 

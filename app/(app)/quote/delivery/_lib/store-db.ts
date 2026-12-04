@@ -69,9 +69,10 @@ function must<T>(res: { data: T | null; error: { message: string } | null }, wha
 
 export async function readStore(): Promise<StoreSnapshot> {
   const db = createSupabaseAdminClient();
-  const [dates, windows, locks, drivers] = await Promise.all([
+  const [dates, windows, contacts, locks, drivers] = await Promise.all([
     db.from("quote_delivery_dates").select("quote_no, delivery_date"),
-    db.from("quote_delivery_windows").select("quote_no, from_min, to_min"),
+    db.from("quote_delivery_windows").select("quote_no, from_min, to_min, exact"),
+    db.from("quote_delivery_contacts").select("quote_no, contact_name"),
     db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops"),
     db.from("quote_delivery_drivers").select(DRIVER_COLUMNS).order("sort"),
   ]);
@@ -90,8 +91,12 @@ export async function readStore(): Promise<StoreSnapshot> {
   return {
     dates: Object.fromEntries(must<{ quote_no: string; delivery_date: string }[]>(dates, "배송일 읽기").map((r) => [r.quote_no, r.delivery_date])),
     windows: Object.fromEntries(
-      must<{ quote_no: string; from_min: number | null; to_min: number | null }[]>(windows, "약속 시간 읽기").map((r) => [r.quote_no, { from: r.from_min, to: r.to_min }]),
+      must<{ quote_no: string; from_min: number | null; to_min: number | null; exact: boolean | null }[]>(windows, "약속 시간 읽기").map((r) => [
+        r.quote_no,
+        r.exact ? { from: r.from_min, to: r.to_min, exact: true } : { from: r.from_min, to: r.to_min },
+      ]),
     ),
+    contacts: Object.fromEntries(must<{ quote_no: string; contact_name: string }[]>(contacts, "배송지 담당자 읽기").map((r) => [r.quote_no, r.contact_name])),
     locks: byDate,
     drivers: must<DriverRow[]>(drivers, "기사 목록 읽기").map(fromDriverRow),
   };
@@ -110,10 +115,18 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
     must(
       await db
         .from("quote_delivery_windows")
-        .upsert(winSet.map((x) => ({ quote_no: x.quoteNo, from_min: x.window.from, to_min: x.window.to, updated_at: now, updated_by: by }))),
+        .upsert(winSet.map((x) => ({ quote_no: x.quoteNo, from_min: x.window.from, to_min: x.window.to, exact: !!x.window.exact, updated_at: now, updated_by: by }))),
       "약속 시간 저장",
     );
   if (c.windows.remove.length) must(await db.from("quote_delivery_windows").delete().in("quote_no", c.windows.remove), "약속 시간 지우기");
+
+  const ctSet = (c.contacts?.set ?? []).filter((x) => isQuoteNo(x.quoteNo) && x.name.trim());
+  if (ctSet.length)
+    must(
+      await db.from("quote_delivery_contacts").upsert(ctSet.map((x) => ({ quote_no: x.quoteNo, contact_name: x.name.trim().slice(0, 40), updated_at: now, updated_by: by }))),
+      "배송지 담당자 저장",
+    );
+  if (c.contacts?.remove.length) must(await db.from("quote_delivery_contacts").delete().in("quote_no", c.contacts.remove), "배송지 담당자 지우기");
 
   // 확정 노선: 바뀐 날짜는 통째로 바꾼다
   for (const [date, list] of Object.entries(c.locks)) {

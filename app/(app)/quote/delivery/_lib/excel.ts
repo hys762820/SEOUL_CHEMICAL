@@ -1,12 +1,18 @@
 // 서버에서만 쓴다 (actions.ts). exceljs 는 브라우저로 보내지 않는다.
 import ExcelJS from "exceljs";
 import type { OrderRow } from "./types";
+import { toNumber, unitKgOf } from "./unit";
+
+export { unitKgOf };
 
 // 접수내역 엑셀(구글 시트에서 받은 .xlsx)을 읽는다.
 // 칸 위치가 아니라 머리글 이름으로 찾는다. 회사가 칸을 추가하거나 순서를 바꿔도 이름만 같으면 읽힌다.
-// 전화·팩스·이메일·단가·담당자 칸은 읽지 않는다 (배차에 필요 없음).
+// 새 양식 머리글 순서: 견적번호 · 접수일 · 발주일 · 납품요청일 · 배송 희망 시간 · 아파트명 · 배송지 담당자 · 배송지 휴대폰 ·
+//   배송지 사무실번호 · 주소(도-시-구) · 상세주소 · 품목 · 규격(포당 무게) · 주문수량 · 수작업,지게차 · 지상/지하 · 특이사항 (+ 비고)
+// 연락처는 배송지 담당자·휴대폰·사무실번호 세 칸만 읽는다. 팩스·이메일·단가 칸은 읽지 않는다.
 
 const COLUMNS = {
+  // '발주' 칸은 이름이 정확히 같을 때만 ('발주일'과 헷갈리지 않게)
   ordered: ["발주"],
   quoteNo: ["견적번호"],
   receivedAt: ["접수일"],
@@ -16,9 +22,12 @@ const COLUMNS = {
   // 전화로 약속한 배송 시간 (예: 10:00~12:00, 오전, 14시까지). 칸이 없으면 메모에서 읽는다.
   timeText: ["약속시간", "배송시간대", "배송시간", "도착시간", "납품시간", "하차시간대", "배송희망시간", "시간대"],
   item: ["품목"],
-  unit: ["규격"],
+  unit: ["규격", "규격(포당무게)"],
   bags: ["주문수량", "수량"],
   apartment: ["아파트명", "납품처"],
+  contactName: ["배송지담당자", "현장담당자"],
+  contactMobile: ["배송지휴대폰", "배송지핸드폰", "현장휴대폰"],
+  contactOffice: ["배송지사무실번호", "배송지사무실전화", "현장사무실번호"],
   regionText: ["주소(도-시-구)", "주소"],
   address: ["상세주소"],
   unloadMethod: ["수작업,지게차", "하차방식"],
@@ -43,30 +52,6 @@ function cellText(v: ExcelJS.CellValue): string {
   return String(v).trim();
 }
 
-function toNumber(s: string): number | null {
-  const t = s.replace(/,/g, "").trim();
-  if (!/^\d+(\.\d+)?$/.test(t)) return null;
-  return Number(t);
-}
-
-/**
- * 규격 칸 → 한 포(개)의 kg. 숫자면 그대로("25" → 25), "500kg" 처럼 kg 이 적혀 있으면 그 숫자.
- * 톤백은 1개 = 1톤(1,000kg)으로 본다. "0.5톤백"·"1.2톤 톤백"처럼 톤 수가 붙으면 그 톤 수.
- * 그 밖(리터 등)은 알 수 없음(null).
- */
-export function unitKgOf(raw: string): number | null {
-  const n = toNumber(raw);
-  if (n != null) return n;
-  const t = raw.replace(/,/g, "").trim();
-  if (/톤\s*백|jumbo|점보|fibc/i.test(t)) {
-    const ton = t.match(/(\d+(?:\.\d+)?)\s*톤/);
-    const kg = t.match(/(\d+(?:\.\d+)?)\s*kg/i);
-    if (kg) return Number(kg[1]);
-    return ton ? Number(ton[1]) * 1000 : 1000;
-  }
-  const kg = t.match(/^(\d+(?:\.\d+)?)\s*kg$/i);
-  return kg ? Number(kg[1]) : null;
-}
 
 /** "2026. 9. 1." / "2026-09-01" / 날짜 → "2026-09-01" */
 function toDate(v: ExcelJS.CellValue): string {
@@ -123,7 +108,7 @@ export async function parseReceiptWorkbook(data: ArrayBuffer): Promise<ParsedShe
         for (const name of COLUMNS[key]) {
           // 정확히 같은 이름을 먼저, 없으면 앞부분이 같은 이름 ("규격(kg)" → "규격")
           let col = texts.findIndex((t) => t === clean(name));
-          if (col < 0) col = texts.findIndex((t) => t?.startsWith(clean(name)));
+          if (col < 0 && key !== "ordered") col = texts.findIndex((t) => t?.startsWith(clean(name)));
           if (col > 0 && !Object.values(colOf).includes(col)) {
             colOf[key] = col;
             break;
@@ -135,6 +120,8 @@ export async function parseReceiptWorkbook(data: ArrayBuffer): Promise<ParsedShe
 
     const rows: OrderRow[] = [];
     let hasOrderedMarks = false;
+    // '발주' 칸이 없고 '발주일' 칸이 있으면: 발주일이 적힌 줄 = 발주된 건
+    const orderedByDate = !colOf.ordered && !!colOf.orderedAt;
     for (let r = headerRow + 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       const get = (k: Key) => (colOf[k] ? row.getCell(colOf[k]!).value : null);
@@ -142,13 +129,14 @@ export async function parseReceiptWorkbook(data: ArrayBuffer): Promise<ParsedShe
       const apartment = cellText(get("apartment"));
       if (!quoteNo && !apartment) continue;
       const unitRaw = cellText(get("unit"));
-      const ordered = isChecked(get("ordered"));
+      const orderedAt = toDate(get("orderedAt"));
+      const ordered = orderedByDate ? !!orderedAt : isChecked(get("ordered"));
       if (ordered) hasOrderedMarks = true;
       rows.push({
         row: r,
         quoteNo,
         receivedAt: toDate(get("receivedAt")),
-        orderedAt: toDate(get("orderedAt")),
+        orderedAt,
         deliveryDate: toDate(get("deliveryDate")),
         timeText: timeCell(get("timeText")),
         item: cellText(get("item")),
@@ -163,6 +151,9 @@ export async function parseReceiptWorkbook(data: ArrayBuffer): Promise<ParsedShe
         specialNote: cellText(get("specialNote")),
         remark: cellText(get("remark")),
         ordered,
+        contactName: cellText(get("contactName")),
+        contactMobile: cellText(get("contactMobile")),
+        contactOffice: cellText(get("contactOffice")),
       });
     }
     const required: Key[] = ["quoteNo", "item", "unit", "bags", "apartment", "address"];

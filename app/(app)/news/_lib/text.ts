@@ -95,7 +95,9 @@ function bigrams(text: string): Set<string> {
     const words = text
       .toLowerCase()
       .split(/[^\p{L}\p{N}]+/u)
-      .filter((w) => w.length >= 3 && !ENGLISH_STOPWORDS.has(w));
+      .filter((w) => w.length >= 3 && !ENGLISH_STOPWORDS.has(w))
+      // 복수형은 단수로 맞춘다 (ports/port, exports/export, transits/transit). "ss"로 끝나는 말(process 등)은 그대로
+      .map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
     return new Set(words);
   }
   const key = titleKey(text);
@@ -112,20 +114,29 @@ function bigrams(text: string): Set<string> {
  */
 const STORY_WORDS: Record<string, string[]> = {
   // 비료 묶음: 같은 요소 공장 기사를 "urea"로 쓰기도, "fertilizer"로 쓰기도 해서 한 묶음으로 본다
-  비료: ["fertili", "urea", "ammonia", "potash", "phosph", "nitrate"],
-  소금: ["salt"],
-  알칼리: ["soda", "caustic", "chlor"],
-  황산: ["sulf"],
+  // 중국어 말도 같은 묶음에 넣는다 (2026-12-03: "湖北宜化…14.45亿元…磷石膏制硫酸" 기사가 두 언론사에서 따로 보였다)
+  비료: ["fertili", "urea", "ammonia", "potash", "phosph", "nitrate", "尿素", "化肥", "钾肥", "磷", "合成氨"],
+  소금: ["salt", "融雪", "工业盐"],
+  알칼리: ["soda", "caustic", "chlor", "烧碱", "纯碱", "氯碱"],
+  황산: ["sulf", "硫酸"],
+  // 운하·항로 이름만 본다 ("container"·"freight" 같은 넓은 말은 금액만 같은 다른 해운 기사까지 합친다)
+  운하: ["suez", "panama canal", "red sea"],
 };
 
 function storyKeys(title: string): { amounts: Set<string>; words: Set<string> } | undefined {
   if (/[가-힣]/.test(title)) return undefined;
   const t = title.toLowerCase();
   const amounts = new Set<string>();
-  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*-?\s*(billion|bn|million|mn|tonnes?|tons?|mt)\b/g)) {
+  // "$780M", "780 mln" 도 같은 금액으로 본다 (2026-12-04 수에즈 운하 수입 기사 3건이 따로 보였음)
+  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*-?\s*(billion|bn|million|mln|mn|m|tonnes?|tons?|mt)\b/g)) {
     const raw = m[1].replace(",", ".");
     if (!raw.includes(".") && Number(raw) < 100) continue; // "2 million" 같은 흔한 수는 다른 소식과 겹치기 쉽다
     amounts.add(`${raw}${m[2][0]}`);
+  }
+  // 중국어 금액·물량: "14.45亿元", "200万吨". 소수점이 있거나 100 이상인 수만 (흔한 작은 수는 다른 소식과 겹친다)
+  for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(亿|万吨)/g)) {
+    if (!m[1].includes(".") && Number(m[1]) < 100) continue;
+    amounts.add(`${m[1]}${m[2]}`);
   }
   if (amounts.size === 0) return undefined;
   const words = new Set(Object.keys(STORY_WORDS).filter((k) => STORY_WORDS[k].some((w) => t.includes(w))));
@@ -135,6 +146,28 @@ function storyKeys(title: string): { amounts: Set<string>; words: Set<string> } 
 function sameStory(a: ReturnType<typeof storyKeys>, b: ReturnType<typeof storyKeys>): boolean {
   if (!a || !b) return false;
   return [...a.amounts].some((x) => b.amounts.has(x)) && [...a.words].some((x) => b.words.has(x));
+}
+
+/**
+ * 영어 제목끼리 핵심 낱말이 4개 이상, 짧은 쪽의 40% 이상 겹치면 같은 소식으로 본다 (2026-12-04 점검).
+ * 금액이 없는 같은 소식이 언론사마다 따로 보였다:
+ *   "Painesville gets about a third of its ordered road salt after mine shutdown"
+ *   / "Painesville faces road salt shortage this winter due to Morton Salt mine closure" (painesville·road·salt·mine)
+ *   "Suez Canal Authority, Evergreen discuss restoring transit frequency"
+ *   / "Egypt: SCA, Evergreen Line's agent explore increasing vessel transits through Suez Canal" (suez·canal·evergreen·transit)
+ * 3개만 겹치면 합치지 않는다 (예: 뉴트리엔 비료 판매 확대 / 뉴트리엔 칼리 생산 확대는 다른 소식).
+ */
+const SHARED_WORDS_MIN = 4;
+const SHARED_WORDS_RATIO = 0.4;
+
+function isEnglishTitle(title: string): boolean {
+  return !/[가-힣一-鿿]/.test(title) && /[a-z]/i.test(title);
+}
+
+function sharedWords(a: Set<string>, b: Set<string>): boolean {
+  let common = 0;
+  for (const x of a) if (b.has(x)) common++;
+  return common >= SHARED_WORDS_MIN && common / Math.min(a.size, b.size) >= SHARED_WORDS_RATIO;
 }
 
 /** 두 글이 얼마나 겹치는지 (0~1). 짧은 쪽 기준으로 겹친 비율을 잰다. */
@@ -162,6 +195,7 @@ const BOTH_SUMMARY = 0.45;
  *   - 요약(summary)이 있으면, 요약이 60% 이상 겹쳐도 같은 기사 (여러 언론사가 같은 보도자료를 제목만 바꿔 실은 경우)
  *   - 제목 40% 이상 + 요약 45% 이상 겹쳐도 같은 기사 (같은 보도자료를 언론사마다 조금씩 고쳐 쓴 경우)
  *   - 영어 제목에 같은 금액·물량 + 같은 업계 말이 있으면 같은 소식 (sameStory, 예: "$1.45bn" 요소 공장 대출)
+ *   - 영어 제목끼리 핵심 낱말이 4개 이상·40% 이상 겹치면 같은 소식 (sharedWords, 예: 페인스빌 도로용 소금 부족)
  */
 /**
  * dedupeSimilar 와 같은 기준으로, 기사마다 "같은 기사 묶음 번호"를 매긴다. 처음 나온 기사가 묶음의 대표다.
@@ -169,7 +203,7 @@ const BOTH_SUMMARY = 0.45;
  * (목록마다 dedupeSimilar 를 다시 돌리면 기사 수의 제곱만큼 비교해 기사가 쌓일수록 화면이 느려진다)
  */
 export function similarGroupIds<T extends { title: string; summary?: string }>(items: T[]): number[] {
-  const kept: { t: Set<string>; s?: Set<string>; story?: ReturnType<typeof storyKeys>; id: number }[] = [];
+  const kept: { t: Set<string>; s?: Set<string>; story?: ReturnType<typeof storyKeys>; en: boolean; id: number }[] = [];
   const byKey = new Map<string, number>();
   return items.map((it, index) => {
     const key = titleKey(it.title);
@@ -179,22 +213,24 @@ export function similarGroupIds<T extends { title: string; summary?: string }>(i
     const t = bigrams(it.title);
     const s = (it.summary ?? "").length >= SUMMARY_MIN_LENGTH ? bigrams(it.summary!) : undefined;
     const story = storyKeys(it.title);
+    const en = isEnglishTitle(it.title);
     const match = kept.find((k) => {
       const titleOverlap = overlap(t, k.t);
       if (titleOverlap >= TITLE_SIMILAR || sameStory(story, k.story)) return true;
+      if (en && k.en && sharedWords(t, k.t)) return true;
       if (!s || !k.s) return false;
       const summaryOverlap = overlap(s, k.s);
       return summaryOverlap >= SUMMARY_SIMILAR || (titleOverlap >= BOTH_TITLE && summaryOverlap >= BOTH_SUMMARY);
     });
     const id = match ? match.id : index;
     byKey.set(key, id);
-    if (!match) kept.push({ t, s, story, id });
+    if (!match) kept.push({ t, s, story, en, id });
     return id;
   });
 }
 
 export function dedupeSimilar<T extends { title: string; summary?: string }>(items: T[]): T[] {
-  const kept: { t: Set<string>; s?: Set<string>; story?: ReturnType<typeof storyKeys> }[] = [];
+  const kept: { t: Set<string>; s?: Set<string>; story?: ReturnType<typeof storyKeys>; en: boolean }[] = [];
   const seen = new Set<string>();
   return items.filter((it) => {
     const key = titleKey(it.title);
@@ -202,18 +238,41 @@ export function dedupeSimilar<T extends { title: string; summary?: string }>(ite
     const t = bigrams(it.title);
     const s = (it.summary ?? "").length >= SUMMARY_MIN_LENGTH ? bigrams(it.summary!) : undefined;
     const story = storyKeys(it.title);
+    const en = isEnglishTitle(it.title);
     const duplicate = kept.some((k) => {
       const titleOverlap = overlap(t, k.t);
       if (titleOverlap >= TITLE_SIMILAR || sameStory(story, k.story)) return true;
+      if (en && k.en && sharedWords(t, k.t)) return true;
       if (!s || !k.s) return false;
       const summaryOverlap = overlap(s, k.s);
       return summaryOverlap >= SUMMARY_SIMILAR || (titleOverlap >= BOTH_TITLE && summaryOverlap >= BOTH_SUMMARY);
     });
     if (duplicate) return false;
     seen.add(key);
-    kept.push({ t, s, story });
+    kept.push({ t, s, story, en });
     return true;
   });
+}
+
+/**
+ * 번역 제목의 표기를 한 가지로 맞춘다 (2026-12-04). AI 번역은 같은 말을 때마다 조금씩 다르게 쓸 수 있어서
+ * ("수에즈운하"/"수에즈 운하", "Nutrien"/"뉴트리엔"), 화면에 보이기 전에 정해 둔 표기로 바꾼다.
+ * 번역 규칙(_adapters/translator/real.ts)과 같은 표기를 쓴다. 이미 저장된 제목에도 적용된다.
+ */
+const KO_TITLE_FIXES: [RegExp, string][] = [
+  [/수에즈\s*운하/g, "수에즈 운하"],
+  [/파나마\s*운하/g, "파나마 운하"],
+  [/호르무즈\s*해협/g, "호르무즈 해협"],
+  [/\bNutrien\b/g, "뉴트리엔"],
+  [/\bMosaic\b/g, "모자이크"],
+  [/\bCF Industries\b/g, "CF인더스트리즈"],
+  [/\bYara\b/g, "야라"],
+  [/\bTata Chemicals\b/g, "타타케미칼"],
+  [/타타케미컬스?/g, "타타케미칼"],
+];
+
+export function normalizeKoTitle(title: string): string {
+  return KO_TITLE_FIXES.reduce((t, [re, to]) => t.replace(re, to), title);
 }
 
 /**
@@ -221,5 +280,32 @@ export function dedupeSimilar<T extends { title: string; summary?: string }>(ite
  * 화면에는 "wmbfnews.com"처럼 앞의 https://·www. 와 끝의 / 를 떼고 보인다.
  */
 export function cleanPress(press: string): string {
-  return press.replace(/^\s*https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+\s*$/, "").trim();
+  // 끝에 붙은 "-"·"|"도 뗀다 (2026-12-04 "Abbo News - · 2026-12-03"처럼 보였음)
+  // 이름 뒤에 붙은 구호도 뗀다 ("한국경제 - 성공을 부르는 습관" → "한국경제")
+  const name = press.replace(/^\s*https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+\s*$/, "").replace(/[\s\-–|·]+$/, "").trim();
+  const head = name.split(/\s+[-–|]\s+/)[0].trim();
+  return head.length >= 2 ? head : name;
+}
+
+/**
+ * AI 가 "같은 사건을 먼저 다룬 기사"(aiSameAs)를 적어 둔 기사는, 그 기사가 같은 목록에 있을 때만 뺀다.
+ * (대표 기사가 숨겨졌거나 기간 밖이라 목록에 없으면 이 기사를 남겨 둔다. 사건 자체가 사라지지 않게)
+ * hideIrrelevant 가 true 면 AI 가 "업무 관련 적음"으로 본 기사(aiNote)도 뺀다.
+ */
+export function applyAiJudgment<T extends { url: string; aiSameAs?: string; aiNote?: string }>(items: T[], hideIrrelevant: boolean): T[] {
+  const kept = hideIrrelevant ? items.filter((a) => !a.aiNote) : items;
+  const urls = new Set(kept.map((a) => a.url));
+  return kept.filter((a) => !a.aiSameAs || a.aiSameAs === a.url || !urls.has(a.aiSameAs));
+}
+
+/** 수집 기록 한 줄의 note 에서 AI 사용량을 읽는다 (없으면 0) */
+export function parseAiNote(note: string | null | undefined): { judged: number; irrelevant: number; costKrw: number } {
+  const text = note ?? "";
+  const judged = text.match(/AI 판단 (\d+)건\(관련 적음 (\d+)건\)/);
+  const cost = text.match(/AI 비용 약 (\d+)원/);
+  return {
+    judged: judged ? Number(judged[1]) : 0,
+    irrelevant: judged ? Number(judged[2]) : 0,
+    costKrw: cost ? Number(cost[1]) : 0,
+  };
 }

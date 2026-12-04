@@ -44,6 +44,12 @@ export const USE_DEPENDENT_LAWS: readonly string[] = [
   "폐기물의 국가 간 이동 및 그 처리에 관한 법률",
 ];
 
+/**
+ * 감시 고시 중 "용도에 따라"인 것(2026-12-04, 26단계). 세관장확인 결과에는 나오지 않는 고시라 세관장확인 줄 판단(customsApplies)에는 쓰지 않고,
+ * 관련 법령 감시(law-watch.ts lawApplies)에서만 쓴다.
+ */
+export const USE_DEPENDENT_RULES: readonly string[] = ["비료 공정규격 설정", "식품첨가물의 기준 및 규격"];
+
 /** 세관장확인 한 줄(코드 + 법령 이름)의 해당 여부. */
 export function customsApplies(hsCode: string, lawName: string): Applies {
   const match = (list: readonly CodeLaw[]) =>
@@ -79,5 +85,7 @@ export function usageQuestion(lawName: string, itemName: string): string {
   if (law === "사료관리법") return `이번에 수입하는 ${eul} 사료로 쓰나요?`;
   if (law === "화장품법") return `이번에 수입하는 ${iga} 화장품 원료용인가요?`;
   if (law === "폐기물의 국가 간 이동 및 그 처리에 관한 법률") return `이번에 수입하는 ${iga} 폐기물(재활용 원료 포함)로 들어오나요?`;
+  if (law === "비료 공정규격 설정") return `이번에 수입하는 ${eul} 비료(원료 포함)로 쓰나요?`;
+  if (law === "식품첨가물의 기준 및 규격") return `이번에 수입하는 ${eul} 식품·식품첨가물(또는 식품 포장재)로 쓰나요?`;
   return `이번에 수입하는 ${eul} ${law}${josa(law, "이", "가")} 정한 용도로 쓰나요?`;
 }

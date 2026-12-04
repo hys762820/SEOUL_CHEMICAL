@@ -5,7 +5,7 @@
 import { headers } from "next/headers";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { handle, kstDate, sendDayBefore } from "./_lib/driver-core";
-import { company, createLink, linkDates, loadLink, officeState, runOnLink, sendLink, setLinkDriver } from "./_lib/driver-link-db";
+import { company, createLink, deleteLinksOn, linkDates, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setLinkDriver } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
 type Done = { ok: true } | { ok: false; error: string };
@@ -17,6 +17,28 @@ export async function loadLinkDates(): Promise<{ ok: true; dates: { date: string
   await requireAllowedUser();
   try {
     return { ok: true, dates: await linkDates(kstDate(Date.now())) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 다른 곳에서 일정이 바뀐 견적번호 중 이미 기사 링크로 나간 것 */
+export async function findLinkedQuotes(quoteNos: string[]): Promise<{ quoteNo: string; date: string; driver: string; tripId: string }[]> {
+  await requireAllowedUser();
+  const list = (Array.isArray(quoteNos) ? quoteNos : []).filter((q) => typeof q === "string" && q.length <= 40).slice(0, 500);
+  try {
+    return await linksWithQuotes(kstDate(Date.now()), list);
+  } catch {
+    return [];
+  }
+}
+
+/** 관리자 모드: 그 날짜 링크를 모두 지운다 (날짜 버튼의 ✕) */
+export async function removeLinksOn(date: string): Promise<{ ok: true; removed: number } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "날짜가 올바르지 않습니다." };
+  try {
+    return { ok: true, removed: await deleteLinksOn(date) };
   } catch (e) {
     return fail(e);
   }

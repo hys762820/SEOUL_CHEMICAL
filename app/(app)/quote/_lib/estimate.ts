@@ -3,8 +3,7 @@
 
 import { parseCount, parseDateInput } from "./format";
 import { specLabel, type ReceiptRecord } from "./history";
-import { UNLOAD_METHODS, itemProductName, itemSpecKg, itemSpecText, type ItemInput, type ReceiptInput, type UnloadMethod } from "./receipt";
-import type { Cell, CellStyle, Sheet, SheetImage } from "./xlsx";
+import { itemProductName, unloadLabel, itemSpecKg, itemSpecText, type ItemInput, type ReceiptInput } from "./receipt";
 
 export type EstimateLine = {
   product: string;
@@ -68,8 +67,6 @@ export type EstimateTemplate = {
   /** 견적서에 찍히는 직인 크기(화면 px, SEAL_SIZE 범위) */
   sealSize: number;
   bank: { name: string; holder: string; account: string };
-  /** 견적 담당자 */
-  manager: string;
   /** 견적 유효기간. 예: "견적일로부터 5일까지" */
   validity: string;
   /** 발주 회신 안내 */
@@ -92,14 +89,13 @@ export const FONT_CSS: Record<FontKey, string> = {
   malgun: '"Malgun Gothic", "맑은 고딕", sans-serif',
   batang: 'Batang, "바탕", "Nanum Myeongjo", serif',
 };
-/** 엑셀에 쓰는 글꼴 이름 */
-export const FONT_EXCEL: Record<FontKey, string> = { pretendard: "Pretendard", malgun: "맑은 고딕", batang: "바탕" };
 
 /** 품목 표에서 숨길 수 있는 열. 품명·공급가액·합계는 늘 보인다. */
 export const OPTIONAL_COLUMNS = { spec: "규격(kg)", qty: "수량(포)", unitPrice: "단가", vat: "세액", note: "비고" } as const;
 export type OptionalColumn = keyof typeof OPTIONAL_COLUMNS;
 /** 받는 곳 아래에서 숨길 수 있는 줄. 날짜는 늘 보인다. */
-export const INFO_ROWS = { phone: "연락처", fax: "팩스", contact: "담당" } as const;
+/** 받는 곳 칸. '담당'은 아래 '견적 담당자'와 헷갈려 뺐다(2026-12-04 담당자 요청). */
+export const INFO_ROWS = { phone: "연락처", fax: "팩스" } as const;
 export type InfoRow = keyof typeof INFO_ROWS;
 
 export type ExtraCell = { label: string; value: string };
@@ -221,7 +217,6 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
   seal: "",
   sealSize: 28,
   bank: { name: "", holder: "", account: "" },
-  manager: "",
   validity: "견적일로부터 5일까지",
   orderNotice: "발주 진행 시 아래에 서명 또는 직인 날인하시어 해당 견적서와 함께 사업자등록증을 1부 팩스 회신바랍니다.",
   conditionNotes: "",
@@ -253,7 +248,6 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
         holder: str(saved.bank?.holder, ""),
         account: str(saved.bank?.account, ""),
       },
-      manager: str(saved.manager, DEFAULT_TEMPLATE.manager),
       validity: str(saved.validity, DEFAULT_TEMPLATE.validity),
       orderNotice: str(saved.orderNotice, DEFAULT_TEMPLATE.orderNotice),
       conditionNotes: str(saved.conditionNotes, DEFAULT_TEMPLATE.conditionNotes),
@@ -265,13 +259,21 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
   }
 }
 
-/** 비고 칸에 들어갈 줄: 입금계좌, 고정 문구, 이 견적서의 비고 */
-export function remarkLines(estimate: Estimate, template: EstimateTemplate): string[] {
+/** 비고 칸의 입금계좌 줄(이름, 값). 화면에서는 이름 너비를 맞춰 ':'가 한 줄로 서게 그린다. */
+export function bankRows(template: EstimateTemplate): [label: string, value: string][] {
   const { bank } = template;
+  return (
+    [
+      ["입금계좌", bank.name],
+      ["예금주", bank.holder],
+      ["계좌번호", bank.account],
+    ] as [string, string][]
+  ).filter(([, value]) => value);
+}
+
+/** 비고 칸에 들어갈 줄(입금계좌 다음): 고정 문구, 이 견적서의 비고 */
+export function remarkLines(estimate: Estimate, template: EstimateTemplate): string[] {
   const lines = [
-    bank.name && `◈ 입금계좌 : ${bank.name}`,
-    bank.holder && `   예금주 : ${bank.holder}`,
-    bank.account && `   계좌번호 : ${bank.account}`,
     ...template.remarkNotes.split("\n").map((line) => line.trim() && `◈ ${line.trim().replace(/^◈\s*/, "")}`),
     ...estimate.remarks.split("\n").map((line) => line.trim()),
   ];
@@ -333,10 +335,11 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
     conditions: makeConditions({
       region: [latest.sido, latest.sigungu].filter(Boolean).join(" "),
       floor: latest.floor_info ?? "",
-      unload: latest.unload_method ? UNLOAD_METHODS[latest.unload_method] : "",
+      unload: unloadLabel(latest.unload_method),
       payment: latest.payment_terms ?? "",
     }),
-    remarks: "",
+    // 접수의 비고를 견적서 비고에 넣는다. 여러 접수면 같은 글은 한 번만, 접수 순서대로.
+    remarks: [...new Set(sorted.map((r) => r.memo?.trim() ?? "").filter(Boolean))].join("\n"),
   };
 }
 
@@ -377,10 +380,11 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
     conditions: makeConditions({
       region: [input.sido, input.sigungu].map((v) => v.trim()).filter(Boolean).join(" "),
       floor: input.floorInfo.trim(),
-      unload: input.unloadMethod ? UNLOAD_METHODS[input.unloadMethod as UnloadMethod] : "",
+      unload: unloadLabel(input.unloadMethod),
       payment: input.paymentTerms.trim(),
     }),
-    remarks: "",
+    // 접수의 비고는 견적서 비고에 그대로 나온다(접수 상세와 같다).
+    remarks: input.memo.trim(),
   };
 }
 
@@ -433,171 +437,4 @@ export const TEMP_NOTICE = "※ 임의단가가 포함된 견적서입니다. �
 export function koreanDate(value: string): string {
   const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return found ? `${found[1]}. ${Number(found[2])}. ${Number(found[3])}` : value;
-}
-
-// ---------- 엑셀 ----------
-
-export type EstimateImages = { logo?: SheetImage; seal?: SheetImage };
-
-/**
- * 화면의 견적서와 같은 배치의 엑셀. 양식의 열 보이기, 빈 줄 수, 더한·지운 칸, 글꼴을 따른다.
- * (글자 크기와 굵기는 화면·PDF·인쇄에만 적용된다.)
- */
-export function estimateSheet(estimate: Estimate, template: EstimateTemplate, images: EstimateImages = {}): Sheet & { fontName: string } {
-  const layout = template.layout;
-  const s = (value: string | number | null, style: CellStyle): Cell => ({ value, style });
-  const rows: Cell[][] = [];
-  const merges: string[] = [];
-  const heights: Record<number, number> = {};
-  const col = (index: number) => String.fromCharCode(65 + index);
-  const put = (row: number, c: number, cell: Cell) => {
-    while (rows.length <= row) rows.push([]);
-    rows[row][c] = cell;
-  };
-  const merge = (row: number, from: number, to: number, cell: Cell, style: CellStyle = typeof cell === "object" && cell ? cell.style : "plain") => {
-    put(row, from, cell);
-    for (let c = from + 1; c <= to; c++) put(row, c, s(null, style));
-    if (to > from) merges.push(`${col(from)}${row + 1}:${col(to)}${row + 1}`);
-  };
-  const money = (value: number) => (value ? value : null);
-  const to = estimate.recipient;
-
-  // 품목 표의 열. 보이는 열만 왼쪽부터 채운다.
-  type Column = { key: string; name: string; width: number };
-  const columns: Column[] = [
-    { key: "product", name: "품명", width: 22 },
-    ...(layout.columns.spec ? [{ key: "spec", name: "규격(kg)", width: 10 }] : []),
-    ...(layout.columns.qty ? [{ key: "qty", name: "수량(포)", width: 10 }] : []),
-    ...(layout.columns.unitPrice ? [{ key: "unitPrice", name: "단가", width: 11 }] : []),
-    { key: "supply", name: "공급가액", width: 13 },
-    ...(layout.columns.vat ? [{ key: "vat", name: "세액", width: 12 }] : []),
-    { key: "total", name: "합계", width: 14 },
-    ...(layout.columns.note ? [{ key: "note", name: "비고", width: 14 }] : []),
-  ];
-  const last = columns.length - 1;
-  const at = (key: string) => columns.findIndex((c) => c.key === key);
-  // 위쪽: 왼쪽 절반은 받는 곳, 오른쪽 절반은 공급자
-  const split = Math.max(2, Math.floor(columns.length / 2));
-
-  // 왼쪽: 견적번호, 제목(로고), 받는 곳, 날짜, 연락처 등
-  merge(0, 0, 1, s(`견적번호 : ${estimate.number || "-"}`, "boxCenter"), "boxCenter");
-  merge(1, 0, split - 1, s("견  적  서", "title"));
-  merge(2, 0, split - 1, s(null, "plain"));
-  merge(3, 0, split - 1, s(`${to.name} 귀하`, "underline"));
-  const info: string[] = [`날      짜 : ${koreanDate(estimate.date)}`];
-  if (!layout.hiddenInfo.includes("phone")) info.push(`연 락 처 : ${to.phone}`);
-  if (!layout.hiddenInfo.includes("fax")) info.push(`팩      스 : ${to.fax}`);
-  if (!layout.hiddenInfo.includes("contact") && to.contact) info.push(`담      당 : ${to.contact}`);
-  for (const cell of layout.extraInfo) info.push(`${cell.label} : ${cell.value}`);
-  info.forEach((text, i) => merge(4 + i, 0, split - 1, s(text, "plain")));
-  heights[1] = 30;
-  heights[2] = 22;
-
-  // 오른쪽: 공급자 표
-  const suppliers = supplierRows(template);
-  suppliers.forEach((row, index) => {
-    put(index, split, s(index === 0 ? "공급자" : null, "label"));
-    put(index, split + 1, s(row.label, "label"));
-    merge(index, split + 2, last, s(row.value, "boxCenter"), "boxCenter");
-  });
-  if (suppliers.length > 1) merges.push(`${col(split)}1:${col(split)}${suppliers.length}`);
-  const ownerRow = suppliers.findIndex((row) => row.owner);
-  if (ownerRow >= 0) heights[ownerRow] = Math.max(heights[ownerRow] ?? 0, 30);
-
-  // 견적명, 합계금액
-  let r = Math.max(4 + info.length, suppliers.length) + 1;
-  const totals = estimateTotals(estimate);
-  merge(r, 0, 1, s("견적명", "label"), "label");
-  merge(r, 2, last, s(estimate.title, "boxCenter"), "boxCenter");
-  r++;
-  merge(r, 0, 1, s("합계금액", "label"), "label");
-  merge(r, 2, last, s(`₩${totals.total.toLocaleString("ko-KR")}`, "boxBold"), "boxBold");
-
-  // 품목 표
-  r++;
-  columns.forEach((c, i) => put(r, i, s(c.name, "label")));
-  const list = estimateRows(estimate);
-  for (const row of list) {
-    r++;
-    const spec = row.spec.replace(/kg$/, "");
-    const cells: Record<string, Cell> = {
-      product: s(row.product, "boxCenter"),
-      spec: Number.isFinite(Number(spec)) && spec ? s(Number(spec), "boxCenter") : s(spec, "boxCenter"),
-      qty: s(row.fee ? null : money(row.qty), "number"),
-      unitPrice: row.isTemp ? s(row.unitPrice, "tempPrice") : s(money(row.unitPrice), "number"),
-      supply: s(money(row.supply), "number"),
-      vat: s(money(row.vat), "number"),
-      total: s(money(row.total), "number"),
-      note: s(row.note || (row.isTemp ? "임의단가" : null), "boxCenter"),
-    };
-    columns.forEach((c, i) => put(r, i, cells[c.key]));
-  }
-  r++;
-  merge(r, 0, last, s("이하여백", "boxCenter"), "boxCenter");
-  for (let blank = 0; blank < layout.blankRows; blank++) {
-    r++;
-    for (let c = 0; c <= last; c++) put(r, c, s(null, "boxCenter"));
-  }
-
-  // 발주 회신 안내
-  r++;
-  merge(r, 0, last, s(template.orderNotice, "noticeCenter"), "noticeCenter");
-  heights[r] = 32;
-  r++;
-  merge(r, 0, Math.max(0, last - 2), s("\"위와 같이 발주함\"", "boldCenter"), "boldCenter");
-  merge(r, Math.max(1, last - 1), last, s("서명 또는 직인", "faintCenter"), "faintCenter");
-  heights[r] = 30;
-
-  // 합계
-  r++;
-  const supplyAt = at("supply");
-  merge(r, 0, supplyAt - 1, s("합계", "label"), "label");
-  put(r, supplyAt, s(totals.supply, "total"));
-  if (at("vat") >= 0) put(r, at("vat"), s(totals.vat, "total"));
-  put(r, at("total"), s(totals.total, "total"));
-  if (at("note") >= 0) put(r, at("note"), s(null, "total"));
-
-  // 견적조건과 비고: 화면과 같은 표. 머리 줄 아래에 칸 하나씩(여러 줄을 합쳐 줄글로 넣는다), 맨 아래에 담당자·유효기간.
-  r += 2;
-  merge(r, 0, split - 1, s("견적조건", "label"), "label");
-  merge(r, split, last, s("비고", "label"), "label");
-  const left = conditionLines(estimate, template);
-  const right = remarkLines(estimate, template);
-  if (estimate.lines.some((line) => line.isTemp)) right.push(TEMP_NOTICE);
-  const tall = Math.max(6, left.length, right.length);
-  const top = r + 1;
-  for (let i = 0; i < tall; i++) {
-    r++;
-    for (let c = 0; c <= last; c++) put(r, c, s(i === 0 && (c === 0 || c === split) ? (c === 0 ? left : right).join("\n") : null, "boxTop"));
-  }
-  merges.push(`${col(0)}${top + 1}:${col(split - 1)}${r + 1}`, `${col(split)}${top + 1}:${col(last)}${r + 1}`);
-  r++;
-  merge(r, 0, split - 1, s(`견적 담당자 : ${template.manager}`, "text"), "text");
-  merge(r, split, last, s(`견적유효기간 : ${template.validity}`, "text"), "text");
-
-  const placed: SheetImage[] = [];
-  // 로고는 '견 적 서' 오른쪽, 직인은 대표자 이름 바로 오른쪽에 얹는다.
-  if (images.logo) placed.push({ ...images.logo, col: 2, row: 1, offsetX: 30, offsetY: 4 });
-  if (images.seal && ownerRow >= 0) {
-    const valueWidth = columns.slice(split + 2).reduce((sum, c) => sum + c.width * 7.5, 0);
-    const owner = template.supplier.owner;
-    const nameEnd = valueWidth / 2 + Math.round((owner.length * 13) / 2);
-    placed.push({
-      ...images.seal,
-      col: split + 2,
-      row: ownerRow,
-      offsetX: owner ? Math.round(nameEnd + 2) : Math.max(0, Math.round(valueWidth / 2 - images.seal.width / 2)),
-      offsetY: 1,
-    });
-  }
-
-  return {
-    name: "견적서",
-    rows,
-    merges,
-    heights,
-    images: placed,
-    widths: columns.map((c) => c.width),
-    fontName: FONT_EXCEL[layout.font],
-  };
 }
