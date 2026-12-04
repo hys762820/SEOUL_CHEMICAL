@@ -65,6 +65,8 @@ export type EstimateTemplate = {
   supplier: Supplier;
   /** 대표자 직인·날인 이미지(data URL). 없으면 빈 글 */
   seal: string;
+  /** 견적서에 찍히는 직인 크기(화면 px, SEAL_SIZE 범위) */
+  sealSize: number;
   bank: { name: string; holder: string; account: string };
   /** 견적 담당자 */
   manager: string;
@@ -217,6 +219,7 @@ export function pickTemplate(versions: TemplateVersion[], target?: TemplateTarge
 export const DEFAULT_TEMPLATE: EstimateTemplate = {
   supplier: { regNo: "", name: "서울케미칼", owner: "", address: "", phone: "", fax: "" },
   seal: "",
+  sealSize: 28,
   bank: { name: "", holder: "", account: "" },
   manager: "",
   validity: "견적일로부터 5일까지",
@@ -225,6 +228,14 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
   remarkNotes: "",
   layout: DEFAULT_LAYOUT,
 };
+
+/** 직인 크기 범위(화면 px). 표 한 줄 높이는 36px 이다. */
+export const SEAL_SIZE = { min: 20, max: 48, step: 2 } as const;
+
+export function readSealSize(value: unknown): number {
+  const n = typeof value === "number" && Number.isFinite(value) ? Math.round(value) : DEFAULT_TEMPLATE.sealSize;
+  return Math.min(SEAL_SIZE.max, Math.max(SEAL_SIZE.min, n));
+}
 
 /** 저장된 글을 읽어 빈 칸은 기본값으로 채운다. 모양이 다르면 기본값 */
 export function readTemplate(text: string | null | undefined): EstimateTemplate {
@@ -236,6 +247,7 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
     return {
       supplier,
       seal: str(saved.seal, "").startsWith("data:image/") ? str(saved.seal, "") : "",
+      sealSize: readSealSize(saved.sealSize),
       bank: {
         name: str(saved.bank?.name, ""),
         holder: str(saved.bank?.holder, ""),
@@ -545,22 +557,23 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
   put(r, at("total"), s(totals.total, "total"));
   if (at("note") >= 0) put(r, at("note"), s(null, "total"));
 
-  // 견적조건과 비고
+  // 견적조건과 비고: 화면과 같은 표. 머리 줄 아래에 칸 하나씩(여러 줄을 합쳐 줄글로 넣는다), 맨 아래에 담당자·유효기간.
   r += 2;
-  merge(r, 0, split - 1, s("◆ 견적조건", "bold"));
-  merge(r, split, last, s("◆ 비고", "bold"));
+  merge(r, 0, split - 1, s("견적조건", "label"), "label");
+  merge(r, split, last, s("비고", "label"), "label");
   const left = conditionLines(estimate, template);
   const right = remarkLines(estimate, template);
   if (estimate.lines.some((line) => line.isTemp)) right.push(TEMP_NOTICE);
-  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+  const tall = Math.max(6, left.length, right.length);
+  const top = r + 1;
+  for (let i = 0; i < tall; i++) {
     r++;
-    merge(r, 0, split - 1, s(left[i] ?? null, "plainWrap"));
-    merge(r, split, last, s(right[i] ?? null, "plainWrap"));
+    for (let c = 0; c <= last; c++) put(r, c, s(i === 0 && (c === 0 || c === split) ? (c === 0 ? left : right).join("\n") : null, "boxTop"));
   }
-  r += 2;
-  merge(r, split, last, s(`견적 담당자 : ${template.manager}`, "plain"));
+  merges.push(`${col(0)}${top + 1}:${col(split - 1)}${r + 1}`, `${col(split)}${top + 1}:${col(last)}${r + 1}`);
   r++;
-  merge(r, split, last, s(`견적유효기간 : ${template.validity}`, "plain"));
+  merge(r, 0, split - 1, s(`견적 담당자 : ${template.manager}`, "text"), "text");
+  merge(r, split, last, s(`견적유효기간 : ${template.validity}`, "text"), "text");
 
   const placed: SheetImage[] = [];
   // 로고는 '견 적 서' 오른쪽, 직인은 대표자 이름 바로 오른쪽에 얹는다.
@@ -569,7 +582,13 @@ export function estimateSheet(estimate: Estimate, template: EstimateTemplate, im
     const valueWidth = columns.slice(split + 2).reduce((sum, c) => sum + c.width * 7.5, 0);
     const owner = template.supplier.owner;
     const nameEnd = valueWidth / 2 + Math.round((owner.length * 13) / 2);
-    placed.push({ ...images.seal, col: split + 2, row: ownerRow, offsetX: owner ? Math.round(nameEnd + 2) : Math.round(valueWidth / 2 - 19), offsetY: 1 });
+    placed.push({
+      ...images.seal,
+      col: split + 2,
+      row: ownerRow,
+      offsetX: owner ? Math.round(nameEnd + 2) : Math.max(0, Math.round(valueWidth / 2 - images.seal.width / 2)),
+      offsetY: 1,
+    });
   }
 
   return {

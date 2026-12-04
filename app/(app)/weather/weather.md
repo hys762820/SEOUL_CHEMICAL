@@ -7,6 +7,7 @@
 | 주소 | 화면 | 파일 |
 | --- | --- | --- |
 | `/weather` | 강설 예보 | `page.tsx` |
+| `/weather/alerts` | 내부 알림 (최근 7일 알림 · 확인한 사람 · 확인 시각) | `alerts/page.tsx` |
 | `/weather/history` | 발송 이력 | `history/page.tsx` |
 | `/weather/settings` | 알림 설정 | `settings/page.tsx` |
 

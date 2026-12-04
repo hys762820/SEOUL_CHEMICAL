@@ -1,10 +1,11 @@
 // 배차 계획: 발송 목록에서 고른 곳으로 권역별 합계, 추천(기사 몇 명·한 노선 몇 곳·하루 몇 노선),
 // 오늘 나오는 기사로 돌려 본 결과를 만든다.
-// 이동 시간은 카카오로 미리 받은 실제 이동 시간표(travelSec)를 쓰고, 없으면 직선 거리 × 1.5배로 어림한다.
-// [이 계획으로 배차]를 누르면 같은 노선으로 실제 길(교통 반영)을 받아 다시 배정한다.
+// 노선 묶기·순서는 TMAP 으로 미리 받은 도로 거리(roadM)로 정하고, 시간은 도로 거리를 평균 속도로 나눠 어림한다.
+// 도로 거리표가 없으면 직선 거리 × 1.5배로 어림한다.
+// [이 계획으로 배차]를 누르면 같은 노선으로 화물차 경로(출발 예정 시각 기준)를 받아 다시 배정한다.
 
 import { DEPOT, REGIONS } from "./regions";
-import { estimateLeg, orderForWindows, planVehicles, timeline, TRUCK_MAX_KG, type Timeline } from "./dispatch";
+import { estimateLeg, orderForWindows, planVehicles, roadMinutes, timeline, TRUCK_MAX_KG, type Timeline } from "./dispatch";
 import { assignTripsUrgentIfShort, chooseRegionPlans, type Assignment, type Driver, type FleetRules } from "./fleet";
 import type { LatLng, Leg, PlannedVehicle, Stop } from "./types";
 
@@ -18,8 +19,10 @@ export type PlanInput = {
   maxStops: number;
   departMin: number;
   isUrgent: (stopId: string) => boolean;
-  /** 두 좌표 사이 실제 이동 시간(초). 없으면 직선 거리로 어림 */
-  travelSec?: (a: LatLng, b: LatLng) => number;
+  /** 두 좌표 사이 도로 거리(m). 없으면 직선 거리로 어림 */
+  roadM?: (a: LatLng, b: LatLng) => number;
+  /** 한 노선 안 아파트끼리 최대 거리(km, 도로 거리표가 있으면 도로 거리). 0 이면 제한 없음 */
+  maxSpanKm?: number;
 };
 
 export type RegionRow = {
@@ -47,7 +50,9 @@ export type Plan = {
   /** 추천: 5톤 기사를 필요한 만큼 둔다고 할 때 */
   recommend: { drivers: number; trips: number; maxTripsPerDriver: number; underKg: number };
   durationOf: (v: PlannedVehicle, startMin?: number) => number;
-  /** 실제 이동 시간표로 계산했는지 */
+  /** startMin 에 출발하면 아파트마다 도착 어림 시각(분)과 창고 복귀 시각 */
+  timesOf: (v: PlannedVehicle, startMin: number) => { arrive: number[]; back: number };
+  /** 도로 거리표로 계산했는지 */
   realTravel: boolean;
 };
 
@@ -81,8 +86,8 @@ export function buildPlan(input: PlanInput): Plan {
   const byId = Object.fromEntries(stops.map((s) => [s.id, s]));
   // 직선 거리 어림은 실제 길(카카오)보다 짧게 나온다 (시험: 평택 노선 실제 236km·약 3.5시간 주행).
   // 계획 단계에서는 넉넉하게 잡아, 실제 배차 때 "마감 안에 못 돌아옴"이 덜 나오게 한다.
-  const travelSec = input.travelSec;
-  const legMin = travelSec ? (a: LatLng, b: LatLng) => Math.round(travelSec(a, b) / 60) : (a: LatLng, b: LatLng) => Math.round(estimateLeg(a, b).durationMin * DRIVE_MARGIN);
+  const roadM = input.roadM;
+  const legMin = roadM ? (a: LatLng, b: LatLng) => Math.round(roadMinutes(roadM(a, b))) : (a: LatLng, b: LatLng) => Math.round(estimateLeg(a, b).durationMin * DRIVE_MARGIN);
   const legsOf = (v: PlannedVehicle): Leg[] => {
     const pts = [DEPOT.coord, ...v.stops.map((s) => byId[s.stopId].coord!), DEPOT.coord];
     return pts.slice(1).map((p, i) => ({ distanceM: 0, durationMin: legMin(pts[i], p) }));
@@ -98,13 +103,15 @@ export function buildPlan(input: PlanInput): Plan {
   const reorder = (list: PlannedVehicle[]) => list.map((v) => reorderTrip(v, byId, departMin, legMin));
 
   // 5톤 한도로 짠 노선 (추천과 권역별 합계 기준). 약속 시간대가 있는 노선은 방문 순서를 시간에 맞춘다.
-  // 실제 이동 시간표가 있으면 그 시간으로 묶고 순서를 정한다 (같은 권역끼리만 묶는 것은 그대로).
-  const dist = travelSec;
-  const plan5 = reorder(planVehicles(stops, { depot: DEPOT.coord, maxStops, maxKg: TRUCK_MAX_KG, dist }).vehicles);
+  // 도로 거리표가 있으면 도로 거리로 묶고 순서를 정한다 (같은 권역끼리만 묶는 것은 그대로). 근교 묶기도 도로 거리.
+  const dist = roadM;
+  const maxSpanKm = input.maxSpanKm;
+  const spanDist = roadM;
+  const plan5 = reorder(planVehicles(stops, { depot: DEPOT.coord, maxStops, maxKg: TRUCK_MAX_KG, dist, maxSpanKm, spanDist }).vehicles);
 
   // 오늘 기사 톤수에 맞춘 노선
   const caps = [...new Set(active.map((d) => d.capacityKg))].filter((c) => c < TRUCK_MAX_KG);
-  const plans = [{ capKg: TRUCK_MAX_KG, vehicles: plan5 }, ...caps.map((c) => ({ capKg: c, vehicles: reorder(planVehicles(stops, { depot: DEPOT.coord, maxStops, maxKg: c, dist }).vehicles) }))];
+  const plans = [{ capKg: TRUCK_MAX_KG, vehicles: plan5 }, ...caps.map((c) => ({ capKg: c, vehicles: reorder(planVehicles(stops, { depot: DEPOT.coord, maxStops, maxKg: c, dist, maxSpanKm, spanDist }).vehicles) }))];
   const trips = plan5.length ? chooseRegionPlans(plans, active, rules.tripsPerTruck).vehicles : [];
   const preview = assignTripsUrgentIfShort(trips, active, rules, { departMin, durationOf, urgentCount, ...windowOpts });
 
@@ -143,6 +150,10 @@ export function buildPlan(input: PlanInput): Plan {
       underKg: plan5.filter((v) => v.loadKg <= 4500).length,
     },
     durationOf,
-    realTravel: !!travelSec,
+    timesOf: (v, start) => {
+      const t = tl(v, start);
+      return { arrive: t.arrive, back: t.back };
+    },
+    realTravel: !!roadM,
   };
 }

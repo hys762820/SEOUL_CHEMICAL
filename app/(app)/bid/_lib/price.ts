@@ -121,6 +121,26 @@ const PLAUSIBLE_MAX = 1.5;
 /** 계약 금액으로 낸 단가가 낙찰 단가와 이 비율 넘게 다르면 계약 수량이 공고와 다른 것으로 본다 */
 const CONTRACT_TOLERANCE = 0.3;
 
+/** 기초금액이 배정예산의 이 비율에 못 미치면 단위당 단가로 본다 */
+const BASIS_UNIT_MAX_SHARE = 0.02;
+/** 기초금액이 배정예산의 이 범위 안이면 총액으로 본다 */
+const BASIS_TOTAL_MIN_SHARE = 0.7;
+const BASIS_TOTAL_MAX_SHARE = 1.3;
+
+/**
+ * 기초금액이 총액인지 단위당 단가인지. 단가계약 공고는 기초금액이 단가로 온다.
+ * 배정예산과 견주어 가린다. 과거 기초금액 1,800건이 예산의 2% 미만(단가)과 70~130%(총액) 두 무리로 갈렸다.
+ * 투찰·낙찰 금액의 판별(getBidTonPrice)은 쓰지 않는다. 수량이 '1식'이거나 품목이 여러 개인 공고에서 틀린다.
+ * 배정예산이 없으면 null, 두 무리 사이면 'unclear' 다.
+ */
+export function getBasisKind(basisAmount: number | null, budgetAmount: number | null): "unit" | "total" | "unclear" | null {
+  if (!basisAmount || basisAmount <= 0 || !budgetAmount || budgetAmount <= 0) return null;
+  const share = basisAmount / budgetAmount;
+  if (share < BASIS_UNIT_MAX_SHARE) return "unit";
+  if (share >= BASIS_TOTAL_MIN_SHARE && share <= BASIS_TOTAL_MAX_SHARE) return "total";
+  return "unclear";
+}
+
 export type BidTonPrice = { withVat: number | null; withoutVat: number | null; isUnitBid: boolean };
 const NO_PRICE: BidTonPrice = { withVat: null, withoutVat: null, isUnitBid: false };
 

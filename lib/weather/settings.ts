@@ -42,9 +42,9 @@ export const SET_DEF: Settings = {
   closing: "재고가 부족하실 경우 연락 주시면 신속히 배송해 드립니다.",
   phone: "0XX-XXX-XXXX",
   optout: "080-XXX-XXXX",
-  sender: "서울케미칼 영업팀",
+  sender: "(주)서울케미칼 영업팀",
   company: "(주)서울케미칼",
-  mailSubject: "[서울케미칼] {제목} · {지역} {기간}",
+  mailSubject: "[(주)서울케미칼] {제목} · {지역} {기간}",
   rules: { pop1: 60, pop2: 70, t1: "10:00", t2: "16:00", t3: "07:00" },
 };
 

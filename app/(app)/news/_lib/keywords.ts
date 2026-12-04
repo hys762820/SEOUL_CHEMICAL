@@ -21,6 +21,8 @@ export type Product = {
   koQueries: string[];
   koTitleWords: string[];
   koExclude?: string[];
+  /** 직원이 "품목·키워드" 화면에서 직접 더한 품목 (코드 기본 품목이 아님. 화면에서 지울 수 있다) */
+  custom?: boolean;
 };
 
 // ───────── 출처 켜기·끄기 (이용 약관 때문에 2026-12-02 바꿈) ─────────
@@ -70,14 +72,14 @@ export const GOV_TRADE_WORDS = [
   "통상",
   "FTA",
   "CEPA",
-  "공급망",
+  // "공급망"은 뺐다: "첨단산업 공급망 외투기업" 같은 일반 산업 발표가 걸려서. 원료 공급망 발표는 "원료"·품목 이름으로 걸린다 (2026-12-03)
   "원자재",
   "원료",
   "화학물질",
   "비료",
   "희토류",
   "핵심광물",
-  "물류",
+  // "물류"는 뺐다: "한-몽골 유통물류 정책협력(K-소비재)"처럼 화학 수입과 먼 발표가 걸려서 (2026-12-03)
   "해운",
 ];
 
@@ -88,7 +90,7 @@ export const GOV_TRADE_WORDS = [
 export const GOV_IGNORE_WORDS = ["관세청", "관세행정", "관세평가", "관세품목분류", "관세포럼"];
 
 /** 위 말이 있어도 이 말이 제목에 있으면 뺀다 (시상식·채용·마약 단속처럼 회사 업무와 먼 보도자료) */
-export const GOV_EXCLUDE_WORDS = ["시상식", "공모전", "채용", "마약", "동정", "아카데미", "직구", "인사 발령", "봉사"];
+export const GOV_EXCLUDE_WORDS = ["시상식", "공모전", "채용", "마약", "동정", "아카데미", "직구", "인사 발령", "봉사", "포상", "유공자"];
 
 /** 회사 품목 전체 (28종). 순서대로 화면 버튼에 보인다. 끄려면 enabled 를 false 로 바꾼다. */
 export const PRODUCTS: Product[] = [
@@ -364,7 +366,23 @@ export const OVERSEAS_EXCLUDE_WORDS = [
   "openpr",
   "indexbox",
   "qyresearch",
+  // 2026-12-03 확인: "UP Election 2027 Ground Report"(DAP 기사로 잘못 걸림), 팟캐스트 글, 이사 후보 추천 같은 회사 인사
+  "election",
+  "voters",
+  "podcast",
+  "nomination",
+  "spill", // 화학물질 유출 사고 기사 (2026-12-03: "No injuries in chemical spill crash"가 염화칼슘 기사로)
+  "key message update", // 식량 위기 보고서 (FEWS NET)
 ];
+
+/**
+ * 해외 정부 발표 중 발표 기관별로 빼는 제목 (정규식, 대소문자 무시). 수집할 때와 화면에 보일 때 모두 적용한다.
+ *   - 미국 무역대표부(USTR): 브라질 301조, 업계 환영 글(applaud·praise), 회의 결과(readout), 농업 협의는
+ *     회사 수입 업무와 멀다 (2026-12-03 점검: USTR 7건 중 5건이 이런 글)
+ */
+export const FOREIGN_GOV_DROP: Record<string, RegExp> = {
+  "미국 무역대표부(USTR)": /\b(brazil|applaud|praise|readout|agricultur)/i,
+};
 
 /** 언론사 이름이 이것이면 뺀다. 대소문자는 가리지 않는다. */
 export const OVERSEAS_EXCLUDE_SOURCES = ["openpr"];
@@ -381,6 +399,8 @@ export const NON_NEWS_SOURCES = [
   "ein presswire", "press-release", "press release", "prnewswire", "globenewswire", "businesswire",
   // 쇼핑·생활 정보 사이트 (중국 원문 뉴스에 "세차는 얼마나 자주?" 같은 글이 섞여서)
   "smzdm", "什么值得买",
+  // 구호 단체 보고서 모음 (2026-12-03: 부룬디 강우·비료 부족 "Key Message Update"가 비료 시장 기사로)
+  "reliefweb",
 ];
 
 /** 제목이 이 모양이면 뉴스가 아니다. (정규식, 대소문자 무시) */
@@ -396,6 +416,12 @@ export const NON_NEWS_TITLE_PATTERNS = [
   "\\b(black friday|cyber monday|cyber week|prime day)\\b",
   "\\bdeals?\\b.*\\b(shop|sale|off)\\b",
   "\\bgifts?\\b.*\\b(cheap|under \\$)",
+  // 의견 글 (국내의 칼럼·사설처럼 뺀다): "Opinion: ...", "Op-Ed: ...", "Editorial: ...", "Commentary | ..."
+  "^\\s*(opinion|op-ed|oped|editorial|commentary|column|letters?)\\s*[:|\\-–—]",
+  // 논문·임상시험 (예: "Cilastatin versus sodium thiosulfate …: a randomized non-inferiority trial protocol", 2026-12-03)
+  "\\b(randomi[sz]ed|trial protocol|clinical trial|systematic review|meta-analysis|cohort study)\\b",
+  // 수상 홍보 글 (예: "Tata Chemicals Shines at SATEA 2026, Wins Three Awards for Excellence", 2026-12-03)
+  "\\bwins?\\b.*\\bawards?\\b",
 ];
 
 /**
@@ -474,7 +500,9 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     inTitle: true,
     titleWords: ["freight", "container", "shipping", "suez", "panama canal", "scfi", "drewry", "port strike"],
     // 상식 퀴즈·관광 기사, 항공 화물(해상 물류가 아님)
-    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight"],
+    // forex·hedging: 의류 회사 운임·환율 헤지 기사 (2026-12-03)
+    // "rig ", "rigs": 시추선 수리 기사 (2026-12-03). 앞부분 일치라 "rig"만 쓰면 "right"도 걸려서 띄어쓰기를 붙였다
+    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging", "rig ", "rigs"],
     needChemical: false,
   },
   {
@@ -488,7 +516,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "plant", "capacity", "tonne", "tons", "tender", "trade", "industry", "facility", "acquire", "invest", "financing",
       "subsidy", "manufactur", "factory", "sales",
     ],
-    titleExclude: ["arrest", "police", "drug", "stocks to", "stock to"],
+    // leak·spill·water supply: 암모니아 누출 사고·하천 오염 기사는 시장 소식이 아니다 (2026-12-03)
+    titleExclude: ["arrest", "police", "drug", "stocks to", "stock to", "leak", "spill", "water supply"],
     needChemical: false,
     // 48시간에 70건 넘게 나오는 주제라(2026-12-01 확인: 76건) 쪽을 늘려 놓치지 않게 한다
     pages: 5,
@@ -602,6 +631,11 @@ export const ZH_EXCLUDE_WORDS = [
   "减肥", "減肥", "肥胖", "护肤", "洗面奶", "早餐",
   // 펀드(ETF) 홍보 기사: "化工ETF…标的指数红盘向上" 같은 글 (2026-12-02 확인)
   "ETF", "基金",
+  // 상장 회사 공시성 기사: 회사 이름에 "化工"이 들어 있으면 화공 업계 기사로 걸릴 수 있다
+  // (예: "德美化工：公司不存在逾期担保", "德美化工：第八届董事会…决议公告"). "商务部公告" 같은 정부 공고는 남기려고 "公告" 하나로는 빼지 않는다.
+  "董事会", "监事会", "股东大会", "决议公告", "逾期担保", "立案调查", "回购", "减持", "增持", "问询函", "股价",
+  // 배터리 소재 기사: "【锂电: …磷酸盐正极材料】"가 磷酸(인산)으로 걸렸다 (2026-12-03 확인). 定增 = 유상증자 공시
+  "锂电", "正极材料", "定增",
 ];
 
 /**
@@ -737,7 +771,8 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     queries: ["중국산 반덤핑", "할당관세 원료", "수입 관세 화학"],
     mustInclude: ["반덤핑", "덤핑", "관세", "세이프가드"],
     alsoInclude: CHEMICAL_WORDS,
-    exclude: ["열연", "강판", "강관", "스틸", "포스코", "아연도금", "후판", "철강"],
+    // 농축산물: "관세 깎아주고 끝?…정부, 농축산물 수입부터 판매까지"가 "수입" 때문에 걸림 (2026-12-03)
+    exclude: ["열연", "강판", "강관", "스틸", "포스코", "아연도금", "후판", "철강", "농축산물", "농산물", "축산물", "먹거리"],
   },
   {
     key: "supply-disruption",
@@ -761,6 +796,7 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     label: "물류·통관",
     queries: ["해상운임", "항만 파업", "컨테이너 운임"],
     mustInclude: ["컨테이너 운임", "컨테이너운임", "SCFI", "해운", "항만 파업"],
-    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구"],
+    // 인물·인사 기사: "HMM 대표 연임", "세계 해운 영향력 4위가 한국인?…누구" (2026-12-03)
+    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭"],
   },
 ];

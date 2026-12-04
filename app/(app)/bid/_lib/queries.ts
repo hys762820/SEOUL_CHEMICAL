@@ -46,7 +46,7 @@ export type NoticeRow = {
   delivery_days: number | null;
   delivery_condition: string | null;
   joint_method: string | null;
-  /** 참가 가능 지역. null 은 아직 받지 않음, 빈 배열은 제한 없음 */
+  /** 참가 가능 지역. null 은 아직 받지 않음, 빈 배열은 조달청에 등록된 제한이 없음(공고서에는 있을 수 있다) */
   regions: string[] | null;
   licenses: Array<{ group: string; name: string; alternatives: string[] }> | null;
   limits_checked_at: string | null;
@@ -71,6 +71,8 @@ export type ResultRow = {
   basis_amount: number | null;
   planned_price: number | null;
   winner_name: string | null;
+  /** 최종 낙찰자 사업자등록번호. 같은 업체인지는 이름이 아니라 이 값으로 본다 */
+  winner_biz_no: string | null;
   winner_amount: number | null;
   winner_rate: number | null;
   bidder_count: number | null;
@@ -96,6 +98,7 @@ export type RankRow = {
   seq: number;
   rank: number | null;
   bidder_name: string | null;
+  bidder_biz_no: string | null;
   bid_amount: number | null;
   bid_rate: number | null;
   remark: string | null;
@@ -145,18 +148,22 @@ export async function listNotices(filter: NoticeFilter, now: Date): Promise<Noti
 /** 검토 상태별 건수(마감 전이고 취소되지 않은 공고) */
 export async function countByStatus(now: Date): Promise<Record<string, number>> {
   const db = createSupabaseAdminClient();
-  const { data, error } = await db
-    .from("bid_notices")
-    .select("review_status")
-    .eq("source", currentSource())
-    .eq("is_latest", true)
-    .gte("bid_close_at", now.toISOString())
-    .or(NOT_CANCELLED)
-    .limit(2000);
-  if (error) throw new Error(`공고 건수 조회 실패: ${error.message}`);
   const counts: Record<string, number> = {};
-  for (const row of data ?? []) counts[row.review_status] = (counts[row.review_status] ?? 0) + 1;
-  return counts;
+  // 서버가 한 번에 1,000줄까지만 주므로 끊어 읽는다.
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("bid_notices")
+      .select("review_status")
+      .eq("source", currentSource())
+      .eq("is_latest", true)
+      .gte("bid_close_at", now.toISOString())
+      .or(NOT_CANCELLED)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`공고 건수 조회 실패: ${error.message}`);
+    for (const row of data ?? []) counts[row.review_status] = (counts[row.review_status] ?? 0) + 1;
+    if (!data || data.length < 1000) return counts;
+  }
 }
 
 export async function getNotice(id: number): Promise<NoticeRow | null> {
@@ -226,11 +233,59 @@ async function attachNotices(db: ReturnType<typeof createSupabaseAdminClient>, r
   });
 }
 
-export async function listResults(): Promise<ResultWithNotice[]> {
+/** 개찰 결과 목록에 한 번에 보여 주는 건수 */
+export const RESULT_LIST_LIMIT = 200;
+/** 찾는 말에 맞는 공고를 이 수까지만 본다(주소 길이 때문에 더 넣지 않는다). */
+const RESULT_KEYWORD_NOTICES = 300;
+
+export type ResultFilter = { itemId?: number; keyword?: string };
+
+/**
+ * 개찰 결과. 최근 개찰부터 RESULT_LIST_LIMIT 건.
+ * - 품목은 집계해 둔 값(bid_result_gaps.item_id)으로 거른다. 나눠 입찰한 공고는 입찰 분류의 품목이다.
+ *   아직 집계하지 않은 개찰은 품목을 골랐을 때 나오지 않는다.
+ * - 찾는 말은 공고명과 수요기관에서 찾는다.
+ */
+export async function listResults(filter: ResultFilter = {}): Promise<{ rows: ResultWithNotice[]; keywordCut: boolean }> {
   const db = createSupabaseAdminClient();
-  const { data, error } = await db.from("bid_results").select("*").eq("source", currentSource()).order("opened_at", { ascending: false }).limit(200);
+  const source = currentSource();
+
+  let noticeNos: string[] | null = null;
+  let keywordCut = false;
+  if (filter.keyword) {
+    const like = `%${filter.keyword.replace(/[%_,]/g, " ")}%`;
+    const find = (column: "notice_name" | "demand_inst_name") =>
+      db.from("bid_notices").select("notice_no").eq("source", source).ilike(column, like).order("notice_at", { ascending: false }).limit(RESULT_KEYWORD_NOTICES);
+    const [byName, byInst] = await Promise.all([find("notice_name"), find("demand_inst_name")]);
+    if (byName.error || byInst.error) throw new Error(`공고 찾기 실패: ${(byName.error ?? byInst.error)?.message}`);
+    const found = [...new Set([...(byName.data ?? []), ...(byInst.data ?? [])].map((row) => row.notice_no as string))];
+    keywordCut = found.length > RESULT_KEYWORD_NOTICES || (byName.data?.length ?? 0) >= RESULT_KEYWORD_NOTICES || (byInst.data?.length ?? 0) >= RESULT_KEYWORD_NOTICES;
+    noticeNos = found.slice(0, RESULT_KEYWORD_NOTICES);
+    if (noticeNos.length === 0) return { rows: [], keywordCut: false };
+  }
+
+  let query = filter.itemId
+    ? db.from("bid_results").select("*, gap:bid_result_gaps!inner(item_id)").eq("gap.item_id", filter.itemId)
+    : db.from("bid_results").select("*");
+  query = query.eq("source", source);
+  if (noticeNos) query = query.in("notice_no", noticeNos);
+  const { data, error } = await query.order("opened_at", { ascending: false }).order("id", { ascending: false }).limit(RESULT_LIST_LIMIT);
   if (error) throw new Error(`개찰 결과 조회 실패: ${error.message}`);
-  return attachNotices(db, (data ?? []) as ResultRow[]);
+  // 품목으로 거를 때는 줄마다 gap 이 딸려 오지만 쓰지 않는다.
+  return { rows: await attachNotices(db, (data ?? []) as unknown as ResultRow[]), keywordCut };
+}
+
+/** 개찰 건수. 전체(total)와 품목별(집계해 둔 값 기준). */
+export async function countResultsByItem(itemIds: number[]): Promise<{ total: number; byItem: Map<number, number> }> {
+  const db = createSupabaseAdminClient();
+  const source = currentSource();
+  const [all, ...each] = await Promise.all([
+    db.from("bid_results").select("id", { count: "exact", head: true }).eq("source", source),
+    ...itemIds.map((id) => db.from("bid_results").select("id, gap:bid_result_gaps!inner(item_id)", { count: "exact", head: true }).eq("source", source).eq("gap.item_id", id)),
+  ]);
+  const failed = [all, ...each].find((res) => res.error);
+  if (failed?.error) throw new Error(`개찰 건수 조회 실패: ${failed.error.message}`);
+  return { total: all.count ?? 0, byItem: new Map(itemIds.map((id, index) => [id, each[index].count ?? 0])) };
 }
 
 export async function getResult(id: number): Promise<(ResultWithNotice & { ranks: RankRow[] }) | null> {
@@ -241,7 +296,7 @@ export async function getResult(id: number): Promise<(ResultWithNotice & { ranks
   const [withNotice] = await attachNotices(db, [data as ResultRow]);
   const { data: ranks, error: ranksError } = await db
     .from("bid_result_ranks")
-    .select("seq, rank, bidder_name, bid_amount, bid_rate, remark")
+    .select("seq, rank, bidder_name, bidder_biz_no, bid_amount, bid_rate, remark")
     .eq("result_id", id)
     .order("seq")
     .limit(1000);

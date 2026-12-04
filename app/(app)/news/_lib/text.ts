@@ -104,6 +104,45 @@ function bigrams(text: string): Set<string> {
   return set;
 }
 
+/**
+ * 같은 소식을 언론사마다 다른 제목으로 쓴 경우 (영어 제목). 2026-12-03 점검: 앙골라 요소 공장 대출 소식이
+ * "Afreximbank inks $1.45bn ... AMUFERT" / "Large-Scale Angolan Fertilizer Plant Gets $1.45 Billion Loan" 등 5건으로 따로 보였다.
+ * 제목에 같은 금액·물량(소수점이 있거나 100 이상인 수 + billion·million·tonne 등)과
+ * 같은 업계 말(비료·요소·암모니아 등)이 함께 있으면 같은 소식으로 본다.
+ */
+const STORY_WORDS: Record<string, string[]> = {
+  // 비료 묶음: 같은 요소 공장 기사를 "urea"로 쓰기도, "fertilizer"로 쓰기도 해서 한 묶음으로 본다
+  // 중국어 말도 같은 묶음에 넣는다 (2026-12-03: "湖北宜化…14.45亿元…磷石膏制硫酸" 기사가 두 언론사에서 따로 보였다)
+  비료: ["fertili", "urea", "ammonia", "potash", "phosph", "nitrate", "尿素", "化肥", "钾肥", "磷", "合成氨"],
+  소금: ["salt", "融雪", "工业盐"],
+  알칼리: ["soda", "caustic", "chlor", "烧碱", "纯碱", "氯碱"],
+  황산: ["sulf", "硫酸"],
+};
+
+function storyKeys(title: string): { amounts: Set<string>; words: Set<string> } | undefined {
+  if (/[가-힣]/.test(title)) return undefined;
+  const t = title.toLowerCase();
+  const amounts = new Set<string>();
+  for (const m of t.matchAll(/(\d+(?:[.,]\d+)?)\s*-?\s*(billion|bn|million|mn|tonnes?|tons?|mt)\b/g)) {
+    const raw = m[1].replace(",", ".");
+    if (!raw.includes(".") && Number(raw) < 100) continue; // "2 million" 같은 흔한 수는 다른 소식과 겹치기 쉽다
+    amounts.add(`${raw}${m[2][0]}`);
+  }
+  // 중국어 금액·물량: "14.45亿元", "200万吨". 소수점이 있거나 100 이상인 수만 (흔한 작은 수는 다른 소식과 겹친다)
+  for (const m of t.matchAll(/(\d+(?:\.\d+)?)\s*(亿|万吨)/g)) {
+    if (!m[1].includes(".") && Number(m[1]) < 100) continue;
+    amounts.add(`${m[1]}${m[2]}`);
+  }
+  if (amounts.size === 0) return undefined;
+  const words = new Set(Object.keys(STORY_WORDS).filter((k) => STORY_WORDS[k].some((w) => t.includes(w))));
+  return words.size > 0 ? { amounts, words } : undefined;
+}
+
+function sameStory(a: ReturnType<typeof storyKeys>, b: ReturnType<typeof storyKeys>): boolean {
+  if (!a || !b) return false;
+  return [...a.amounts].some((x) => b.amounts.has(x)) && [...a.words].some((x) => b.words.has(x));
+}
+
 /** 두 글이 얼마나 겹치는지 (0~1). 짧은 쪽 기준으로 겹친 비율을 잰다. */
 function overlap(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
@@ -128,6 +167,7 @@ const BOTH_SUMMARY = 0.45;
  *     예: "어기구 의원, 화학물질관리법 개정안 대표발의" / "어기구 의원, '화학물질관리법 일부개정법률안' 대표 발의"
  *   - 요약(summary)이 있으면, 요약이 60% 이상 겹쳐도 같은 기사 (여러 언론사가 같은 보도자료를 제목만 바꿔 실은 경우)
  *   - 제목 40% 이상 + 요약 45% 이상 겹쳐도 같은 기사 (같은 보도자료를 언론사마다 조금씩 고쳐 쓴 경우)
+ *   - 영어 제목에 같은 금액·물량 + 같은 업계 말이 있으면 같은 소식 (sameStory, 예: "$1.45bn" 요소 공장 대출)
  */
 /**
  * dedupeSimilar 와 같은 기준으로, 기사마다 "같은 기사 묶음 번호"를 매긴다. 처음 나온 기사가 묶음의 대표다.
@@ -135,7 +175,7 @@ const BOTH_SUMMARY = 0.45;
  * (목록마다 dedupeSimilar 를 다시 돌리면 기사 수의 제곱만큼 비교해 기사가 쌓일수록 화면이 느려진다)
  */
 export function similarGroupIds<T extends { title: string; summary?: string }>(items: T[]): number[] {
-  const kept: { t: Set<string>; s?: Set<string>; id: number }[] = [];
+  const kept: { t: Set<string>; s?: Set<string>; story?: ReturnType<typeof storyKeys>; id: number }[] = [];
   const byKey = new Map<string, number>();
   return items.map((it, index) => {
     const key = titleKey(it.title);
@@ -144,38 +184,48 @@ export function similarGroupIds<T extends { title: string; summary?: string }>(i
     if (sameKey !== undefined) return sameKey;
     const t = bigrams(it.title);
     const s = (it.summary ?? "").length >= SUMMARY_MIN_LENGTH ? bigrams(it.summary!) : undefined;
+    const story = storyKeys(it.title);
     const match = kept.find((k) => {
       const titleOverlap = overlap(t, k.t);
-      if (titleOverlap >= TITLE_SIMILAR) return true;
+      if (titleOverlap >= TITLE_SIMILAR || sameStory(story, k.story)) return true;
       if (!s || !k.s) return false;
       const summaryOverlap = overlap(s, k.s);
       return summaryOverlap >= SUMMARY_SIMILAR || (titleOverlap >= BOTH_TITLE && summaryOverlap >= BOTH_SUMMARY);
     });
     const id = match ? match.id : index;
     byKey.set(key, id);
-    if (!match) kept.push({ t, s, id });
+    if (!match) kept.push({ t, s, story, id });
     return id;
   });
 }
 
 export function dedupeSimilar<T extends { title: string; summary?: string }>(items: T[]): T[] {
-  const kept: { t: Set<string>; s?: Set<string> }[] = [];
+  const kept: { t: Set<string>; s?: Set<string>; story?: ReturnType<typeof storyKeys> }[] = [];
   const seen = new Set<string>();
   return items.filter((it) => {
     const key = titleKey(it.title);
     if (!key || seen.has(key)) return false;
     const t = bigrams(it.title);
     const s = (it.summary ?? "").length >= SUMMARY_MIN_LENGTH ? bigrams(it.summary!) : undefined;
+    const story = storyKeys(it.title);
     const duplicate = kept.some((k) => {
       const titleOverlap = overlap(t, k.t);
-      if (titleOverlap >= TITLE_SIMILAR) return true;
+      if (titleOverlap >= TITLE_SIMILAR || sameStory(story, k.story)) return true;
       if (!s || !k.s) return false;
       const summaryOverlap = overlap(s, k.s);
       return summaryOverlap >= SUMMARY_SIMILAR || (titleOverlap >= BOTH_TITLE && summaryOverlap >= BOTH_SUMMARY);
     });
     if (duplicate) return false;
     seen.add(key);
-    kept.push({ t, s });
+    kept.push({ t, s, story });
     return true;
   });
+}
+
+/**
+ * 언론사 이름 다듬기. NewsData 는 일부 언론사 이름 대신 주소를 준다("Https://www.wmbfnews.com").
+ * 화면에는 "wmbfnews.com"처럼 앞의 https://·www. 와 끝의 / 를 떼고 보인다.
+ */
+export function cleanPress(press: string): string {
+  return press.replace(/^\s*https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+\s*$/, "").trim();
 }

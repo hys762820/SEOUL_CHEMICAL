@@ -2,9 +2,10 @@
 // 같은 입력이면 늘 같은 결과가 나온다. supabase/seeds/weather.sql 도 이 함수로 만들었다.
 // 이 파일은 다른 파일을 import 하지 않는다(seed 생성 스크립트가 node로 바로 읽음).
 
-/** 발송 묶음 유형 (아파트 · 관공서). 기타(etc)는 따로 묶음이 없고 아파트 묶음에 함께 든다 (recipients.ts BUNDLE_TYPES) */
-export type RecipientKind = "apt" | "gov";
-export type RecipientType = RecipientKind | "etc";
+/** 발송 묶음 유형 (아파트 · 관공서 · 기타). 기타도 '기타 · 시·도' 묶음으로 따로 승인·발송한다 (팀 결정 2026-12-04) */
+export type RecipientKind = "apt" | "gov" | "etc";
+/** 수신처 분류. 묶음 유형과 같다 */
+export type RecipientType = RecipientKind;
 export type RegionStatus = "ok" | "check" | "unknown";
 export type Recipient = {
   id: string;

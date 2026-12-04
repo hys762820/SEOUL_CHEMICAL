@@ -3,7 +3,8 @@
 // 이 파일은 뉴스 화면 맨 위의 "수집 상태"와 "주요 소식" 역할을 한다.
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
-//   - 주요 소식: 출처별로 꼭 볼 기사(긴급·주의)를 몇 건씩 보여 준다. 지난 방문 뒤 새로 들어온 해외·KOTRA 기사에는 NEW 표시.
+//   - 주요 소식: "국내·해외 공통 품목"(같은 품목의 국내·해외 중요 기사 짝), 국내, 해외 3칸. 칸마다 긴급 먼저, 남는 자리는 관련 최신 기사.
+//     NEW 표시는 두지 않는다 (2026-12-03 팀 의견: 긴급 표시와 헷갈리고, 날짜가 이미 보인다). 안내 문구도 두지 않는다.
 //     제목 옆 빨간 표시는 긴급 기사 수다. 긴급 기사가 없으면 표시하지 않는다. "주의" 문구는 화면에 보이지 않는다 (고르는 기준에는 그대로 씀).
 //     긴급·주의 기사가 없는 칸은 비워 두지 않고 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다.
 //     꼭 볼 기사 고르는 법:
@@ -13,26 +14,14 @@
 //       4) 긴급 먼저, 같은 중요도는 최신순, 비슷한 기사는 하나만, 칸마다 4건까지
 //     기사 옆에 어떤 말 때문에 골랐는지(예: 반덤핑) 작게 보여 준다.
 //     출처마다 칸을 나눠 네이버 기사를 다른 출처와 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
-// "지난 방문" 시각은 이 브라우저에만 저장한다(localStorage). 다른 컴퓨터에서 열면 따로 센다.
-// 30분 안에 새로 고침하거나 다시 열면 같은 방문으로 보아, 새 기사 수가 0으로 돌아가지 않는다.
 
-import { useEffect, useRef, useState } from "react";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
-import { BRIEF_LIMIT, pickBrief } from "../_lib/briefing";
-import { importanceReason } from "../_lib/importance";
+import { useState } from "react";
+import { BRIEF_DAYS, BRIEF_LIMIT, BRIEF_MORE_LIMIT, pickBrief, pickCommon } from "../_lib/briefing";
 import type { CollectionStatus } from "../_lib/screen-data";
-import { BreakingBadge, isBreaking } from "./breaking-badge";
-import { KOTRA_ENABLED, NAVER_ENABLED } from "../_lib/keywords";
+import { BreakingBadge } from "./breaking-badge";
+import { NAVER_ENABLED } from "../_lib/keywords";
 import { formatSeoulDate, formatSeoulDateTime } from "../_lib/text";
-
-// 방문 기록 (이 브라우저에만 저장)
-//   - CURRENT: 지금 방문이 시작된 뒤 마지막으로 화면을 연 시각
-//   - PREVIOUS: 그 전 방문의 마지막 시각. "새 기사"는 이 시각 이후에 저장된 기사를 센다
-// 30분 안에 다시 열면(새로 고침 포함) 같은 방문으로 보고 PREVIOUS 를 바꾸지 않는다.
-const CURRENT_VISIT_KEY = "news:currentVisit";
-const PREVIOUS_VISIT_KEY = "news:previousVisit";
-const OLD_VISIT_KEY = "news:lastVisit"; // 예전 버전이 쓰던 칸 (있으면 한 번 옮긴다)
-const SAME_VISIT_MS = 30 * 60 * 1000;
 
 // ───────── 수집 상태 ─────────
 
@@ -96,207 +85,135 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
 
 // ───────── 주요 소식 ─────────
 
-/** 지난 방문 뒤에 새로 저장된 기사인지 (지난 방문을 모르면 false) */
-function isNewSince(a: NewsArticle, since: number | null): boolean {
-  return since !== null && !!a.savedAt && new Date(a.savedAt).getTime() > since;
-}
-
 export function Briefing({
   domestic,
   overseas,
-  kotra,
   productWords,
+  productNames,
+  since,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
-  kotra: Outcome<ArticleListResult>;
   productWords: string[];
+  productNames: string[];
+  /** 이 시각 이후 기사만 고른다 (최근 BRIEF_DAYS(7)일. 화면에는 90일치까지 와 있다) */
+  since: number;
 }) {
-  // 지난 방문 시각: 화면을 처음 그린 뒤 브라우저에서 읽고, 지금 시각으로 바꿔 둔다. (한 번만)
-  const [lastVisit, setLastVisit] = useState<number | null>(null);
-  const [firstVisit, setFirstVisit] = useState(false);
-  const done = useRef(false);
-  useEffect(() => {
-    if (done.current) return;
-    done.current = true;
-    let store: Storage;
-    try {
-      store = window.localStorage;
-      store.getItem(CURRENT_VISIT_KEY); // 저장소가 막힌 브라우저(일부 사생활 보호 모드)는 여기서 오류가 난다
-    } catch {
-      return; // 방문 기록 없이 브리핑만 보여 준다
-    }
-    const now = Date.now();
-    const current = Number(store.getItem(CURRENT_VISIT_KEY) ?? store.getItem(OLD_VISIT_KEY)) || 0;
-    let previous = Number(store.getItem(PREVIOUS_VISIT_KEY)) || 0;
-    // 30분 넘게 지나 다시 왔으면 새 방문: 지난 방문 시각을 한 칸 밀어 둔다.
-    if (current > 0 && now - current > SAME_VISIT_MS) {
-      previous = current;
-      store.setItem(PREVIOUS_VISIT_KEY, String(previous));
-    }
-    try {
-      store.setItem(CURRENT_VISIT_KEY, String(now));
-      store.removeItem(OLD_VISIT_KEY);
-    } catch {
-      // 저장 공간이 가득 찬 경우 등: 이번 방문 기록만 못 남긴다
-    }
-    // 브라우저 저장값은 화면을 그린 뒤에만 읽을 수 있어 여기서 상태를 바꾼다.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (previous > 0) setLastVisit(previous);
-    else setFirstVisit(true);
-  }, []);
 
-  const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles) : [];
-  const overseasAll = overseas.ok ? overseas.data.articles : [];
-  const kotraAll = kotra.ok ? kotra.data.articles : [];
+  const recent = (a: NewsArticle) => !a.publishedAt || new Date(a.publishedAt).getTime() >= since;
+  const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles).filter(recent) : [];
+  const overseasAll = overseas.ok ? overseas.data.articles.filter(recent) : [];
 
+  // 국내·해외 공통: 같은 품목을 국내·해외가 함께 다룬 소식 (2026-12-03 팀 의견으로 KOTRA 칸 대신 맨 앞에 둠. KOTRA 는 KOTRA 소식 탭)
+  const common = pickCommon(domesticAll, overseasAll, productNames);
   const picks = {
     // 네이버 기사는 약관상 네이버가 준 순서를 지킨다. NewsData 국내 기사는 다른 칸처럼 긴급 먼저·최신순
-    domestic: pickBrief(domesticAll, productWords, { keepOrder: NAVER_ENABLED }),
-    overseas: pickBrief(overseasAll, productWords),
-    kotra: pickBrief(kotraAll, productWords),
+    // 칸마다 4건까지 보이고, 더 있으면 "더 보기"로 10건까지 (BriefColumn)
+    domestic: pickBrief(domesticAll, productWords, { keepOrder: NAVER_ENABLED, limit: BRIEF_MORE_LIMIT }),
+    overseas: pickBrief(overseasAll, productWords, { limit: BRIEF_MORE_LIMIT }),
   };
-  // 제목 옆 표시: 긴급·주의로 고른 기사 수 (최신 관련 기사로 채운 칸은 세지 않는다)
+  // 제목 옆 표시: 긴급 기사 수 (최신 관련 기사로 채운 칸은 세지 않는다)
   const flagged = Object.values(picks).flatMap((p) => (p.fallback ? [] : p.items));
   const urgentCount = flagged.filter((a) => a.importance === "긴급").length;
 
-  return (
-    // 화면에서 가장 먼저 눈에 들어오도록: 굵은 빨간 윗줄, 옅은 빨간 바탕, 큰 제목과 긴급·주의 건수 표시
-    <section className="mb-4 rounded-xl border-2 border-[#e9a8a8] border-t-[6px] border-t-[#c62828] bg-[#fff8f8] px-3 py-3.5 shadow-sm sm:px-5">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h2 className="flex items-center gap-2 text-[21px] font-extrabold text-[#b71c1c]">
-          {urgentCount > 0 ? (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-[#c62828] px-2.5 py-1 text-[15px] font-extrabold tracking-wide text-white shadow">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" aria-hidden="true" />
-              긴급 {urgentCount}건
-            </span>
-          ) : null}
-          주요 소식
-        </h2>
-        {/* 새 기사 "수"는 보이지 않는다: 아래 칸의 기사 수와 달라 헷갈려서(2026-12-01). 대신 새 기사에 NEW 표시 */}
-        <span className="text-[13.5px] text-muted">
-          {lastVisit !== null
-            ? `지난 방문(${formatSeoulDateTime(new Date(lastVisit).toISOString())}) 뒤에 들어온 ${NEW_TARGET} 기사에 NEW 표시`
-            : firstVisit
-              ? `다음 방문부터 새로 들어온 ${NEW_TARGET} 기사에 NEW를 표시합니다.`
-              : ""}
-        </span>
-        <span className="ml-auto text-[13px] text-muted">회사 품목·화학 관련 기사 칸마다 {BRIEF_LIMIT}건 · 긴급 먼저, 남는 자리는 최신순 (칼럼 제외)</span>
-      </div>
+  const domesticItem = (a: NewsArticle) =>
+    NAVER_ENABLED ? (
+      // 네이버 기사는 약관에 맞춰 제목·언론사·날짜·링크만 보인다
+      <BriefItem key={a.url} href={a.url} title={a.title} meta={`${a.press || "언론사 정보 없음"} · ${formatSeoulDate(a.publishedAt)}`} />
+    ) : (
+      <BriefItem
+        key={a.url}
+        href={a.url}
+        title={a.title}
+        gov={a.source === "gov"}
+        badge={a.importance}
+        meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
+      />
+    );
+  const overseasItem = (a: NewsArticle) => (
+    <BriefItem
+      key={a.url}
+      href={a.url}
+      title={a.titleKo ?? a.title}
+      gov={a.source === "gov"}
+      badge={a.importance}
+      meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
+    />
+  );
 
-      <div className={`grid gap-3 ${KOTRA_ENABLED ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
-        <BriefColumn
-          tag="국내"
-          tagClass="bg-brand-sky-pale text-brand-sky"
-          title={NAVER_ENABLED ? "국내 뉴스 (네이버)" : "국내 뉴스"}
-          pick={picks.domestic}
-          render={(a) =>
-            NAVER_ENABLED ? (
-              // 네이버 기사는 약관에 맞춰 네이버가 준 순서 그대로, 제목·언론사·날짜·링크만 보인다. (중요도·선정 이유 표시 없음)
-              <BriefItem key={a.url} href={a.url} title={a.title} meta={`${a.press || "언론사 정보 없음"} · ${formatSeoulDate(a.publishedAt)}`} />
-            ) : (
-              <BriefItem
-                key={a.url}
-                href={a.url}
-                title={a.title}
-                gov={a.source === "gov"}
-                isNew={isNewSince(a, lastVisit)}
-                badge={a.importance}
-                reason={importanceReason(a.title)}
-                meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
-              />
-            )
-          }
-        />
-        <BriefColumn
-          tag="해외"
-          tagClass="bg-[#fff1e6] text-[#b4530f]"
-          title="해외 뉴스"
-          pick={picks.overseas}
-          render={(a) => (
-            <BriefItem
-              key={a.url}
-              href={a.url}
-              title={a.titleKo ?? a.title}
-              gov={a.source === "gov"}
-              isNew={isNewSince(a, lastVisit)}
-              badge={a.importance}
-              reason={importanceReason(a.titleKo ? `${a.title} ${a.titleKo}` : a.title)}
-              meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
-            />
-          )}
-        />
-        {KOTRA_ENABLED && (
-        <BriefColumn
-          tag="KOTRA"
-          tagClass="bg-[#eaf5ee] text-[#1f7a43]"
-          title="KOTRA 소식"
-          pick={picks.kotra}
-          render={(a) => (
-            <BriefItem
-              key={a.url}
-              href={a.url}
-              title={a.title}
-              breaking={isBreaking(a)}
-              isNew={isNewSince(a, lastVisit)}
-              badge={a.importance}
-              reason={importanceReason(a.title)}
-              meta={`${a.country ?? ""} · ${formatSeoulDate(a.publishedAt)}`}
-            />
-          )}
-        />
+  return (
+    // 화면에서 가장 먼저 눈에 들어오도록: 굵은 빨간 윗줄, 옅은 빨간 바탕, 큰 제목과 긴급 건수 표시
+    <section className="mb-4 rounded-xl border-2 border-[#e9a8a8] border-t-[6px] border-t-[#c62828] bg-[#fff8f8] px-3 py-3.5 shadow-sm sm:px-5">
+      <h2 className="mb-3 flex items-center gap-2 text-[21px] font-extrabold text-[#b71c1c]">
+        {urgentCount > 0 ? (
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-[#c62828] px-2.5 py-1 text-[15px] font-extrabold tracking-wide text-white shadow">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-white motion-reduce:animate-none" aria-hidden="true" />
+            긴급 {urgentCount}건
+          </span>
+        ) : null}
+        주요 소식
+        <span className="text-[13px] font-semibold text-muted">최근 {BRIEF_DAYS}일</span>
+      </h2>
+
+      {/* 공통 칸은 짝이 있을 때만 보인다 (2026-12-03: 빈 칸으로 두지 않기). 없으면 국내·해외 2칸 */}
+      <div className={`grid gap-3 ${common.length > 0 ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
+        {common.length > 0 && (
+        <BriefColumn title="국내·해외 공통 품목" empty="국내·해외에 함께 나온 중요한 품목 소식이 아직 없습니다.">
+          {common.map((c) => (
+            <li key={c.product} className="min-w-0 py-2 first:pt-0 last:pb-0">
+              <p className="mb-1 text-[12.5px] font-bold text-brand-navy">{c.product}</p>
+              {/* 어느 쪽이 국내·해외 기사인지 작은 표시를 붙인다 */}
+              <ul className="grid gap-1.5">
+                <li className="flex min-w-0 gap-1.5">
+                  <span className="mt-[3px] h-fit shrink-0 rounded bg-brand-sky-pale px-1 py-px text-[11.5px] font-bold text-brand-sky">국내</span>
+                  <ul className="min-w-0 flex-1">{domesticItem(c.domestic)}</ul>
+                </li>
+                <li className="flex min-w-0 gap-1.5">
+                  <span className="mt-[3px] h-fit shrink-0 rounded bg-[#fff1e6] px-1 py-px text-[11.5px] font-bold text-[#b4530f]">해외</span>
+                  <ul className="min-w-0 flex-1">{overseasItem(c.overseas)}</ul>
+                </li>
+              </ul>
+            </li>
+          ))}
+        </BriefColumn>
         )}
+        <BriefColumn title={NAVER_ENABLED ? "국내 뉴스 (네이버)" : "국내 뉴스"} empty={`최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 국내 기사가 없습니다.`}>
+          {picks.domestic.items.map(domesticItem)}
+        </BriefColumn>
+        <BriefColumn title="해외 뉴스" empty={`최근 ${BRIEF_DAYS}일 동안 회사 품목·화학 관련 해외 기사가 없습니다.`}>
+          {picks.overseas.items.map(overseasItem)}
+        </BriefColumn>
       </div>
-      {/* NewsData 약관: 데이터를 보여 주는 곳 옆에 표시. 다른 출처·이용 조건은 화면 맨 아래에 모았다 */}
-      {!NAVER_ENABLED && (
-        <p className="mt-2 text-right text-[12px] text-faint">{NEWSDATA_CREDIT} · 출처와 이용 조건은 화면 맨 아래</p>
-      )}
     </section>
   );
 }
 
-/** NewsData 약관: 데이터를 보여 주는 곳 옆에 "Powered by NewsData.io API" 표시(newsdata.io 링크) */
-const NEWSDATA_CREDIT = (
-  <a href="https://newsdata.io" target="_blank" rel="noopener noreferrer" className="hover:text-brand-sky hover:underline">
-    Powered by NewsData.io API
-  </a>
-);
-
-/** NEW 표시가 붙는 칸 (네이버 기사는 약관상 제목·언론사·날짜·링크만 보여 붙이지 않는다) */
-const NEW_TARGET = [NAVER_ENABLED ? null : "국내", "해외", KOTRA_ENABLED ? "KOTRA" : null].filter(Boolean).join("·");
-
-function BriefColumn({
-  tag,
-  tagClass,
-  title,
-  pick,
-  render,
-  footer,
-}: {
-  tag: string;
-  tagClass: string;
-  title: string;
-  pick: { items: NewsArticle[]; fallback: boolean }; // fallback: 긴급·주의가 없어 최신 관련 기사를 대신 보여 줌
-  render: (a: NewsArticle) => React.ReactNode;
-  footer?: React.ReactNode; // 칸 아래 출처 표시 (예: NewsData 표시 의무)
-}) {
-  const { items, fallback } = pick;
+/**
+ * 주요 소식 한 칸. 기사 사이에 옅은 구분선을 둔다 (2026-12-03 팀 의견)
+ * 4건까지 보이고, 더 있으면 "+N건 더 보기"로 그 자리에서 펼친다 (상자 크기는 평소 그대로, 중요한 기사가 몰려도 빠지지 않게)
+ */
+function BriefColumn({ title, empty, children }: { title: string; empty: string; children: React.ReactNode[] }) {
+  const [open, setOpen] = useState(false);
+  const hidden = children.length - BRIEF_LIMIT;
+  const shown = open ? children : children.slice(0, BRIEF_LIMIT);
   return (
-    // 세로로 쌓고 출처 글자는 맨 아래(mt-auto)에 붙인다: 옆 칸보다 기사가 적어도 출처 글자가 칸 테두리 바로 위에 온다
     <div className="flex min-w-0 flex-col rounded-lg border border-[#f0d0d0] bg-white px-3 py-2.5 shadow-sm">
-      <p className="mb-2 flex items-center gap-1.5 border-b border-line-soft pb-1.5 text-[15.5px] font-extrabold text-ink">
-        <span className={`rounded px-1.5 py-px text-[12px] font-bold ${tagClass}`}>{tag}</span>
-        {title}
-      </p>
-      {fallback && items.length > 0 && (
-        <p className="mb-1.5 text-[12.5px] text-muted">중요 기사가 없어 회사 품목·화학 관련 최신 기사를 보여 드립니다.</p>
-      )}
-      {items.length === 0 ? (
-        <p className="py-3 text-[13.5px] text-muted">최근 회사 품목·화학 관련 기사가 없습니다.</p>
+      <p className="mb-2 border-b border-line-soft pb-1.5 text-[15.5px] font-extrabold text-ink">{title}</p>
+      {children.length === 0 ? (
+        <p className="py-3 text-[13.5px] text-muted">{empty}</p>
       ) : (
-        <ul className="grid gap-2.5">{items.map(render)}</ul>
+        <ul className="divide-y divide-line-soft">{shown}</ul>
       )}
-      {footer && <p className="mt-auto pt-2 text-right text-[12px] text-faint">{footer}</p>}
+      {hidden > 0 && (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="mt-2 cursor-pointer self-start rounded border border-line bg-white px-2 py-0.5 text-[13px] font-semibold text-muted hover:border-brand-sky hover:text-brand-sky"
+        >
+          {open ? "접기" : `+${hidden}건 더 보기`}
+        </button>
+      )}
     </div>
   );
 }
@@ -306,36 +223,29 @@ function BriefItem({
   title,
   meta,
   badge,
-  reason,
   breaking = false,
-  isNew = false,
   gov = false,
 }: {
   href: string;
   title: string;
   meta: string;
-  isNew?: boolean; // 지난 방문 뒤에 새로 들어온 기사면 NEW 표시 (네이버 기사는 약관상 제목·언론사·날짜·링크만 보여 표시 안 함)
   badge?: string;
-  reason?: string; // 어떤 말 때문에 골랐는지 (예: 반덤핑)
   gov?: boolean; // 정부 발표(국내 부처·미국·EU)면 남색 "정부" 표시
   breaking?: boolean; // KOTRA 단신속보면 빨간 "속보" 표시와 빨간 왼쪽 띠
 }) {
   return (
-    <li className={`min-w-0 ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] py-1 pl-2" : ""}`}>
+    <li className={`min-w-0 py-2 first:pt-0 last:pb-0 ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] pl-2" : ""}`}>
       <a
         href={href}
         target="_blank"
         rel="noopener noreferrer"
         title={title}
-        // 제목은 두 줄까지만 보인다 (긴 제목 때문에 두 칸 높이가 들쭉날쭉하지 않게. 전체 제목은 마우스를 올리면 보임)
-        className="line-clamp-2 text-[16.5px] leading-[1.45] font-bold text-ink hover:text-brand-sky hover:underline"
+        // 제목은 두 줄까지만 보인다 (긴 제목 때문에 칸 높이가 들쭉날쭉하지 않게. 전체 제목은 마우스를 올리면 보임)
+        className="line-clamp-2 text-[16px] leading-[1.45] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
         {gov && (
           <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-[11.5px] font-bold text-white">정부</span>
-        )}
-        {isNew && (
-          <span className="mr-1 rounded bg-[#fdeeee] px-1 py-px align-[1px] text-[11.5px] font-bold text-[#c62828]">NEW</span>
         )}
         {/* "긴급"만 표시한다 ("주의" 문구는 보이지 않게) */}
         {badge === "긴급" && (
@@ -343,10 +253,7 @@ function BriefItem({
         )}
         {title}
       </a>
-      <span className="text-[13.5px] text-faint">
-        {meta}
-        {reason && <span className="ml-1.5 rounded bg-canvas px-1 py-px text-muted">선정 이유: {reason}</span>}
-      </span>
+      <span className="text-[13px] text-faint">{meta}</span>
     </li>
   );
 }

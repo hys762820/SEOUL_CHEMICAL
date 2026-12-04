@@ -56,10 +56,10 @@ export type Target = {
 };
 
 /**
- * 묶음에 드는 수신처 분류. 기타(회사·상점 등)는 아파트 묶음에 함께 들어 같은 승인·같은 안내문으로 받는다 (팀 결정 2026-12-01).
- * 시·군·구가 정해지지 않은 기타는 아파트와 같이 sigMatch 에서 빠진다.
+ * 묶음에 드는 수신처 분류. 아파트·관공서·기타가 각자 묶음이다 (팀 결정 2026-12-04: 기타를 아파트 묶음에서 떼어 따로 승인·발송).
+ * 시·군·구가 정해지지 않은 수신처는 sigMatch 에서 빠진다.
  */
-export const BUNDLE_TYPES: Record<RecipientKind, readonly RecipientType[]> = { apt: ["apt", "etc"], gov: ["gov"] };
+export const BUNDLE_TYPES: Record<RecipientKind, readonly RecipientType[]> = { apt: ["apt"], gov: ["gov"], etc: ["etc"] };
 export const inBundle = (r: Pick<Recipient, "kind">, kind: RecipientKind) => BUNDLE_TYPES[kind].includes(r.kind);
 
 export function bundleTargets(recipients: Recipient[], regionKey: string, kind: RecipientKind, on: Set<string>, unitOff: Set<string>): Target {

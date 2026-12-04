@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { buttonClass, primaryButtonClass } from "./fields";
+import { Modal } from "./modal";
 
 /**
  * active 인 동안 다른 화면으로 가는 링크를 붙잡아 onLeave 로 알린다.
@@ -56,84 +57,62 @@ export function LeaveDialog({
   onDiscard: () => void;
   onStay: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-  }, [open]);
-
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="quote-leave-title"
-      className="m-auto w-[min(400px,calc(100vw-32px))] rounded-xl border border-line bg-white p-5 text-ink backdrop:bg-black/30"
-      // Esc 로 닫으면 계속 작성하는 것으로 본다.
-      onCancel={(event) => {
-        event.preventDefault();
-        onStay();
-      }}
-    >
-      <h2 id="quote-leave-title" className="text-[17px] font-extrabold">
-        작성 중인 접수가 있어요
-      </h2>
-      <p className="mt-1 text-muted">임시저장하면 이 컴퓨터에서 이어서 작성할 수 있습니다.</p>
-      <div className="mt-4 grid gap-2">
-        <button type="button" className={primaryButtonClass} onClick={onSave}>
-          임시저장하고 이동
-        </button>
+    <Modal
+      open={open}
+      // ✕, Esc, 바깥을 누르면 계속 작성하는 것으로 본다.
+      onClose={onStay}
+      size="sm"
+      title="작성 중인 접수가 있어요"
+      footerStart={
         <button type="button" className={buttonClass} onClick={onDiscard}>
           저장하지 않고 이동
         </button>
-        <button type="button" className={buttonClass} onClick={onStay}>
-          계속 작성
-        </button>
-      </div>
-    </dialog>
+      }
+      footer={
+        <>
+          <button type="button" className={buttonClass} onClick={onStay}>
+            계속 작성
+          </button>
+          <button type="button" className={primaryButtonClass} onClick={onSave}>
+            임시저장하고 이동
+          </button>
+        </>
+      }
+    >
+      <p className="text-[13.5px] text-muted">다른 화면으로 가기 전에 임시저장하면, 이 컴퓨터에서 이어서 작성할 수 있습니다.</p>
+    </Modal>
   );
 }
 
 /** 작성 완료 뒤에 뜨는 창. 다음에 할 일(견적서 보기)을 크게 보여 준다. */
 export function SavedDialog({ saved, onClose }: { saved: { quoteNo: string; receiptId: number } | null; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (saved && !element.open) element.showModal();
-    if (!saved && element.open) element.close();
-  }, [saved]);
-
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="quote-saved-title"
-      className="m-auto w-[min(420px,calc(100vw-32px))] rounded-xl border border-line bg-white p-6 text-ink backdrop:bg-black/30"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
+    <Modal
+      open={Boolean(saved)}
+      onClose={onClose}
+      size="sm"
+      title="접수를 저장했습니다"
+      description="견적서를 확인하고 내려받을 수 있습니다."
+      footer={
+        <>
+          <button type="button" className={buttonClass} onClick={onClose}>
+            새 접수 받기
+          </button>
+          {saved && (
+            <Link href={`/quote/history/detail?id=${saved.receiptId}`} className={primaryButtonClass}>
+              견적서 보기 →
+            </Link>
+          )}
+        </>
+      }
     >
-      <h2 id="quote-saved-title" className="text-[19px] font-extrabold">
-        접수를 저장했습니다
-      </h2>
       {saved && (
-        <p className="mt-1 text-muted">
-          견적번호 <strong className="text-[16px] text-brand-navy">{saved.quoteNo}</strong>
-        </p>
+        <div className="rounded-[10px] bg-[#f6f8fa] px-4 py-3">
+          <p className="text-[12px] font-semibold text-muted">견적번호</p>
+          <p className="mt-0.5 text-[20px] font-extrabold tracking-[-0.01em] text-brand-navy tabular-nums">{saved.quoteNo}</p>
+        </div>
       )}
-      <div className="mt-5 grid gap-2">
-        {saved && (
-          <Link href={`/quote/history/detail?id=${saved.receiptId}`} className={`${primaryButtonClass} py-3 text-center text-[15px]`}>
-            견적서 보기 →
-          </Link>
-        )}
-        <button type="button" className={buttonClass} onClick={onClose}>
-          새 접수 받기
-        </button>
-      </div>
-    </dialog>
+    </Modal>
   );
 }

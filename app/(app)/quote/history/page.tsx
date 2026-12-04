@@ -5,7 +5,7 @@ import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ColumnFilterButton } from "../_components/column-filter";
 import { secondaryButtonClass } from "../_components/fields";
 import { HistoryFilters } from "../_components/history-filters";
-import { DeleteSelected, ExportMenu, SelectAll, SelectBox, SelectToggle } from "../_components/receipt-select";
+import { BulkProgress, DeleteSelected, ExportMenu, SelectAll, SelectBox, SelectToggle } from "../_components/receipt-select";
 import { SavedProgress } from "../_components/progress-panel";
 import { TempBadge } from "../_components/temp-badge";
 import {
@@ -52,7 +52,7 @@ const LAYOUT: Record<ColumnKey, { width: string; align: keyof typeof ALIGN }> = 
   amount: { width: "w-[78px]", align: "right" },
   status: { width: "w-[122px]", align: "left" },
   payment: { width: "w-[66px]", align: "left" },
-  contact: { width: "w-[58px]", align: "center" },
+  contact: { width: "w-[74px]", align: "center" },
 };
 
 async function Screen({ searchParams }: { searchParams: Search }) {
@@ -81,7 +81,10 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   const found = sortReceipts(filterReceipts(all, filters), filters.sort);
   const pages = Math.max(1, Math.ceil(found.length / size));
   const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.page)) || 1));
-  const rows = found.slice((page - 1) * size, page * size);
+  const first = (page - 1) * size;
+  const rows = found.slice(first, first + size);
+  // 날짜 범위에서 연도를 바로 고를 수 있게, 이력이 있는 연도를 최근 것부터 넘긴다.
+  const years = [...new Set(all.map((r) => r.receipt_date.slice(0, 4)).filter((y) => /^\d{4}$/.test(y)))].sort().reverse();
   const options = columnOptions(all, filters);
 
   const query = filtersToQuery(filters);
@@ -117,15 +120,25 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         <PageHead title="이력관리" />
         <div className="ml-auto flex flex-wrap gap-2">
           <Link href="/quote/import" className={secondaryButtonClass}>
-            가져오기
+            불러오기
           </Link>
           {/* 회사 접수내역 양식의 엑셀(.xlsx)로 받는다. 검색 결과 전체, 고른 이력, 기간 중에서 고른다. */}
           <ExportMenu key={`export-${query}&${page}`} query={query.toString()} found={found.length} />
         </div>
       </div>
-      <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} />
+      <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
       <Panel>
+        {/* 검색 상자 바로 아래 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 목록보다 눈에 덜 띄게 작게 둔다. */}
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+          <SelectToggle />
+          {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
+          <BulkProgress key={`progress-${query}&${page}`} />
+          <DeleteSelected key={`${query}&${page}`} />
+          <span className="ml-auto flex items-center gap-1">
+            <TempBadge /> 회사 요청으로 넣은 임의의 단가
+          </span>
+        </div>
         {/* 자리가 좁으면(분할 화면, 휴대폰) 표 대신 카드로 보여 준다. 가로로 밀지 않는다. */}
         <div className="@container">
           <div className="mb-3 flex flex-wrap gap-1.5 @min-[950px]:hidden" aria-label="항목별 정렬·필터">
@@ -138,6 +151,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             <colgroup>
               {/* 선택 칸은 평소에 너비 0으로 접혀 있다. 열이 밀리지 않게 칸은 남겨 둔다. */}
               <col className="w-0 group-data-[selecting=true]/list:w-[34px]" />
+              <col className="w-[44px]" />
               {COLUMNS.map((column) => (
                 <col key={column.key} className={LAYOUT[column.key].width} />
               ))}
@@ -147,6 +161,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                 <th scope="col" className="p-0 text-center group-data-[selecting=true]/list:px-1.5">
                   <SelectAll key={`${query}&${page}`} />
                 </th>
+                <th scope="col" className="px-1 py-1 text-center font-semibold">
+                  번호
+                </th>
                 {COLUMNS.map((column) => (
                   <th key={column.key} scope="col" className={`px-1 py-1 ${ALIGN[LAYOUT[column.key].align]}`}>
                     {filterButton(column.key, column.label, "header")}
@@ -155,14 +172,16 @@ async function Screen({ searchParams }: { searchParams: Search }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.map((r, index) => (
                 // 줄 어디를 눌러도 상세로 간다. 진행 상태 체크는 그 위에 따로 눌린다.
                 <tr key={r.id} className="relative h-[40px] border-b border-line-soft bg-white align-middle hover:bg-brand-sky-pale">
                   <td className="p-0 text-center group-data-[selecting=true]/list:px-1.5">
                     <SelectBox id={r.id} quoteNo={r.quote_no} />
                   </td>
+                  {/* 검색 결과 안에서의 순번. 페이지를 넘겨도 이어서 센다. */}
+                  <td className="px-1 py-1 text-center text-faint">{first + index + 1}</td>
                   <td className="relative z-10 px-1.5 py-1">
-                    <SavedProgress compact receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+                    <SavedProgress compact sweep receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
                   </td>
                   <td className="px-1.5 py-1 font-bold whitespace-nowrap text-brand-navy">{r.quote_no}</td>
                   <td className="px-1.5 py-1 whitespace-nowrap">
@@ -195,81 +214,124 @@ async function Screen({ searchParams }: { searchParams: Search }) {
           </table>
 
           <ul className="grid grid-cols-1 gap-2 @min-[600px]:grid-cols-2 @min-[950px]:hidden">
-            {rows.map((r) => (
-              <Card key={r.id} record={r} href={detailHref(r.id)} today={today} />
+            {rows.map((r, index) => (
+              <Card key={r.id} number={first + index + 1} record={r} href={detailHref(r.id)} today={today} />
             ))}
           </ul>
         </div>
         {rows.length === 0 && <p className="py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-muted">
-          {/* 목록 바로 아래에서 이력을 골라 지운다. '선택'을 누르면 줄 앞에 체크 칸이 생긴다. */}
-          <span className="flex flex-wrap items-center gap-2">
-            <SelectToggle />
-            {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
-            <DeleteSelected key={`${query}&${page}`} />
-            <span className="ml-2">
-              <TempBadge /> 회사 요청으로 넣은 임의의 단가
-            </span>
-          </span>
-          <Pager page={page} pages={pages} size={size} href={listHref} />
-        </div>
+        <Pager page={page} pages={pages} size={size} total={found.length} href={listHref} />
       </Panel>
     </div>
   );
 }
 
-/** 페이지 번호와 한 페이지에 볼 건수 */
-function Pager({ page, pages, size, href }: { page: number; pages: number; size: number; href: (extra: Record<string, string>) => string }) {
+/**
+ * 페이지 번호 줄. 번호는 가운데, 왼쪽에 총 건수와 쪽 이동 칸, 오른쪽에 한 페이지에 볼 건수.
+ * 페이지가 많으면 처음·끝 번호와 지금 페이지 둘레만 보여 주고 사이는 '…'로 줄인다. 번호를 적어 바로 갈 수도 있다.
+ */
+function Pager({
+  page,
+  pages,
+  size,
+  total,
+  href,
+}: {
+  page: number;
+  pages: number;
+  size: number;
+  total: number;
+  href: (extra: Record<string, string>) => string;
+}) {
   const to = (n: number) => href({ page: n > 1 ? String(n) : "" });
-  const start = Math.max(1, Math.min(page - 2, pages - 4));
-  const numbers = Array.from({ length: Math.min(5, pages) }, (_, i) => start + i);
-  const step = "inline-flex h-10 min-w-10 items-center justify-center rounded-lg border px-2 font-bold";
-  const go = (n: number, label: string, name: string) =>
-    n === page || n < 1 || n > pages ? (
-      <span className={`${step} border-line-soft text-faint`} aria-hidden>
+  const numbers = pageNumbers(page, pages);
+  const step = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-[13px] font-bold tabular-nums min-[480px]:h-9 min-[480px]:min-w-9";
+  const arrow = (n: number, label: string, name: string) =>
+    n < 1 || n > pages ? (
+      <span className={`${step} text-line`} aria-hidden>
         {label}
       </span>
     ) : (
-      <Link href={to(n)} aria-label={name} className={`${step} border-line bg-white text-ink hover:border-brand-navy`} scroll={false}>
+      <Link href={to(n)} aria-label={name} className={`${step} text-muted hover:bg-[#f1f3f7] hover:text-brand-navy`} scroll={false}>
         {label}
       </Link>
     );
+  // 쪽 이동 칸은 지금 검색 조건을 그대로 실어 보낸다.
+  const keep = [...new URLSearchParams(href({ page: "" }).replace(/^\/quote\/history\??/, ""))];
 
   return (
-    <nav aria-label="페이지" className="flex flex-wrap items-center gap-1.5">
-      {go(1, "«", "첫 페이지")}
-      {go(page - 1, "‹", "이전 페이지")}
-      {numbers.map((n) =>
-        n === page ? (
-          <span key={n} aria-current="page" className={`${step} border-brand-navy bg-brand-navy text-white`}>
-            {n}
-          </span>
-        ) : (
-          <Link key={n} href={to(n)} className={`${step} border-line bg-white text-ink hover:border-brand-navy`} scroll={false}>
-            {n}
-          </Link>
-        ),
-      )}
-      {go(page + 1, "›", "다음 페이지")}
-      {go(pages, "»", "마지막 페이지")}
-      <span className="ml-2 text-faint">
-        {page} / {pages}
-      </span>
-      <span className="ml-2 flex items-center gap-1">
+    <div className="mt-4 grid grid-cols-1 items-center justify-items-center gap-3 text-[12.5px] text-muted min-[820px]:grid-cols-[1fr_auto_1fr]">
+      <nav aria-label="페이지" className="flex items-center gap-0.5 min-[820px]:col-start-2 min-[820px]:row-start-1">
+        {arrow(page - 1, "‹", "이전 페이지")}
+        {numbers.map((n, i) =>
+          n === 0 ? (
+            <span key={`gap-${i}`} className={`${step} font-normal text-faint`} aria-hidden>
+              …
+            </span>
+          ) : n === page ? (
+            <span key={n} aria-current="page" className={`${step} bg-brand-navy text-white`}>
+              {n}
+            </span>
+          ) : (
+            <Link key={n} href={to(n)} className={`${step} text-ink hover:bg-[#f1f3f7]`} scroll={false}>
+              {n}
+            </Link>
+          ),
+        )}
+        {arrow(page + 1, "›", "다음 페이지")}
+      </nav>
+      <form action="/quote/history" className="flex items-center gap-1.5 tabular-nums min-[820px]:col-start-1 min-[820px]:row-start-1 min-[820px]:justify-self-start">
+        <span className="text-faint">총 {total.toLocaleString("ko-KR")}건</span>
+        {pages > 1 && (
+          <>
+            <span aria-hidden className="text-line">
+              |
+            </span>
+            {keep.map(([key, value]) => (
+              <input key={key} type="hidden" name={key} value={value} />
+            ))}
+            <input
+              name="page"
+              type="number"
+              min={1}
+              max={pages}
+              aria-label={`갈 페이지 (1~${pages})`}
+              placeholder={String(page)}
+              className="h-8 w-14 rounded-md border border-line bg-white px-1.5 text-center text-[12.5px] text-ink [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+            />
+            <span className="text-faint">/ {pages.toLocaleString("ko-KR")}쪽</span>
+          </>
+        )}
+      </form>
+      {/* 한 페이지에 볼 건수. 붙어 있는 세 칸 중 하나를 누른다. */}
+      <span role="group" aria-label="한 페이지에 볼 건수" className="inline-flex rounded-lg bg-[#f1f3f7] p-0.5 min-[820px]:justify-self-end">
         {PAGE_SIZES.map((n) =>
           n === size ? (
-            <strong key={n} className="text-brand-navy">
-              {n}개씩
-            </strong>
+            <span key={n} aria-current="true" className="rounded-md bg-white px-2.5 py-1 text-[12px] font-bold text-brand-navy shadow-sm">
+              {n}개
+            </span>
           ) : (
-            <Link key={n} href={href({ size: n === PAGE_SIZES[0] ? "" : String(n), page: "" })} className="underline-offset-2 hover:underline" scroll={false}>
-              {n}개씩
+            <Link
+              key={n}
+              href={href({ size: n === PAGE_SIZES[0] ? "" : String(n), page: "" })}
+              className="rounded-md px-2.5 py-1 text-[12px] font-semibold text-muted hover:text-brand-navy"
+              scroll={false}
+            >
+              {n}개
             </Link>
           ),
         )}
       </span>
-    </nav>
+    </div>
   );
+}
+
+/** 보여 줄 페이지 번호. 0 은 '…'. 늘 7칸 이하(1 … 4 5 6 … 40). */
+function pageNumbers(page: number, pages: number): number[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  if (page <= 4) return [1, 2, 3, 4, 5, 0, pages];
+  if (page >= pages - 3) return [1, 0, pages - 4, pages - 3, pages - 2, pages - 1, pages];
+  return [1, 0, page - 1, page, page + 1, 0, pages];
 }
 
 /** 단가 칸. 임의단가는 같은 칸에서 숫자 앞에 표시해 숫자의 오른쪽 줄을 맞춘다. */
@@ -283,16 +345,17 @@ function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
 }
 
 /** 좁은 화면에서 접수 한 건. 카드 어디를 눌러도 상세로 간다. */
-function Card({ record: r, href, today }: { record: ReceiptRecord; href: string; today: string }) {
+function Card({ number, record: r, href, today }: { number: number; record: ReceiptRecord; href: string; today: string }) {
   return (
     <li className="relative flex min-w-0 flex-col rounded-lg border border-line p-3 text-[13px] tabular-nums hover:border-brand-sky">
       {/* 진행 상태를 맨 위에 두어 바로 체크한다. */}
       <div className="relative z-10 mb-2 border-b border-line-soft pb-2">
-        <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
+        <SavedProgress sweep receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
       </div>
       <p className="flex flex-wrap items-center justify-between gap-x-2">
         <span className="flex items-center gap-2">
           <SelectBox id={r.id} quoteNo={r.quote_no} />
+          <span className="text-[12px] text-faint">{number}</span>
           <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
         </span>
         <span className="text-[11.5px] text-faint">

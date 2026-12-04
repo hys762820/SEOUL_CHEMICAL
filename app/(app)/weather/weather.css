@@ -218,7 +218,7 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .km{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(300px,1fr);gap:28px;align-items:start}
 .km-map{position:relative;height:600px;background:radial-gradient(ellipse at 40% 40%,#F7FAFE 0%,#EEF3F9 100%);border-radius:14px;overflow:hidden}
 .km-map>svg{width:100%;height:100%}
-.km-map path.prov{stroke:#fff;stroke-width:1;cursor:pointer;transition:fill .35s ease}
+.km-map path.prov{stroke:#7D8CA0;stroke-width:1;cursor:pointer;transition:fill .35s ease}
 .km-map path.prov:hover{stroke:#0E1A2B;stroke-width:1.6}
 .km-map path.prov.sel{stroke:#0E1A2B;stroke-width:2.6}
 .km-map .lbl{pointer-events:none;paint-order:stroke;stroke:#fff;stroke-width:3.2px;stroke-linejoin:round;font-family:Pretendard,sans-serif}
@@ -325,7 +325,7 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .km-map .detail.km-ov{position:absolute;right:16px;top:50%;transform:translateY(-50%);width:230px;z-index:2;gap:9px;padding:12px 14px;background:rgba(255,255,255,.96);backdrop-filter:blur(4px);box-shadow:0 8px 24px rgba(10,20,35,.12)}
 .km-map .detail.km-ov .dh b{font-size:17px}
 .km-map .detail.km-ov .dl{font-size:12.5px;gap:7px 12px}
-.km-map .detail.km-ov .empty{font-size:12px}
+.km-map .detail.km-ov .empty{font-size:12px;display:flex;align-items:center;justify-content:center}
 .km-map .detail.km-ov .drill{margin-top:2px;padding:7px 12px}
 .km-tip{z-index:3}
 /* 지도 칸이 좁으면(640px 미만) 오른쪽 자리를 비울 수 없으니 창을 지도 아래로 내린다 */
@@ -718,15 +718,70 @@ table.hist{width:100%;border-collapse:collapse;font-size:13px}
 .ue-f select,.ue-f input{height:30px;border:1px solid var(--line);border-radius:7px;padding:0 8px;font-size:12.5px;background:#fff;min-width:0}
 .ue-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .ue-row select{max-width:170px}
-}
+/* ↓ 아래는 나중에 덧붙인 규칙. 원래 규칙보다 우선하도록 .wx 묶음 안에 둔다 */
 
 /* 알림 미리보기 높이 고정: 팩스·문자·알림톡·메일 탭을 바꿔도 오른쪽 창 높이가 같아 지도(오른쪽 창 높이에 맞춰 늘어남)가 움직이지 않는다.
    높이는 팩스 기준(용지 360×468 + 위아래 여백 36). 짧은 문자·알림톡은 가운데, 긴 메일은 상자 안에서 스크롤 */
 #preview{height:504px;min-height:0;overflow:auto}
-/* 연락처 안내 줄도 두 줄 자리를 늘 잡아 둔다 (알림톡 안내가 붙으면 두 줄이 됨) */
-#chnote{display:flow-root;min-height:64px}
+/* 연락처 안내 줄은 세 줄 자리를 늘 잡아 둔다 (관공서 + 알림톡은 안내가 길어 세 줄이 됨) — 탭을 바꿔도 오른쪽 창·지도 높이가 같게 */
+#chnote{display:flow-root;min-height:80px}
 #chnote .chnote{line-height:18px}
 /* 메일은 창이 상자를 꽉 채우고 본문만 스크롤 (스크롤이 두 번 생기지 않게) */
 #preview.is-mail{overflow:hidden}
 #preview.is-mail .mailwin{height:100%;display:flex;flex-direction:column}
 #preview.is-mail .mw-body{max-height:none;flex:1;min-height:0}
+/* 울릉도·독도: 독도는 아주 작아 점으로 그리고, 바탕색과 구분되게 회색 테두리를 둔다 */
+.km-map circle.isle{stroke:#8C9AAC;stroke-width:.9;cursor:pointer;transition:fill .35s ease}
+.km-map circle.isle:hover{stroke:#0E1A2B;stroke-width:1.6}
+.km-map circle.isle.sel{stroke:#0E1A2B;stroke-width:2}
+.km-map .lbl.isl .n{font-size:10.5px;font-weight:600;fill:#3A4A5E}
+/* 지역 상세 창을 줄이고(230→196px) 그만큼 지도를 넓힌다 */
+.km-map>svg{width:calc(100% - 222px)}
+.km-map .detail.km-ov{width:196px;right:14px;gap:7px;padding:10px 12px}
+.km-map .detail.km-ov .dh b{font-size:15px}
+.km-map .detail.km-ov .dh .badge{font-size:11px;padding:3px 8px}
+.km-map .detail.km-ov .dl{font-size:11.5px;gap:6px 10px}
+.km-map .detail.km-ov .drill{padding:6px 10px;font-size:12.5px}
+@container (max-width:640px){.km-map>svg{width:100%}.km-map .detail.km-ov{width:auto}}
+.tiles-empty{padding:22px 12px;text-align:center;font-size:13px;color:var(--muted);background:var(--line2);border-radius:10px;margin-bottom:8px}
+/* 이력 요약 칸: 평균 성공률·알림→승인 평균을 빼고 예약 대기·발송 완료 2칸만 */
+.hstats{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* 알림 미리보기 & 발송 · 지역별 강설 예보 · 묶음 발송 제목: '강설 예보 지도' 제목(.km-title h2)과 같은 글자 크기 */
+.card-h h2.sec-title,.bd-h b.sec-title{font-size:20px}
+/* 지역별 강설 예보: 묶음 발송 상자를 제목 윗선부터 범례 줄 아랫선까지 같은 높이로 */
+.tilewrap.tw-full{padding-top:18px;align-items:stretch}
+.tilewrap.tw-full .tw-head{padding:0;margin-bottom:16px}
+.tilewrap.tw-full>.bundle{min-height:0}
+.tilewrap.tw-full .bd-empty{padding:10px 8px;justify-content:center;flex:1}
+/* 알림 설정의 '미리보기' 제목도 '강설 예보 지도'와 같은 크기 (발송 이력 카드 제목은 위 .card-h h2.sec-title 규칙) */
+.set-prev-h b.sec-title{font-size:20px}
+/* 발송 승인 창 오른쪽 위 닫기(X) */
+.modal{position:relative}
+.modal .modal-x{position:absolute;top:14px;right:14px}
+.modal .modal-x:hover{background:var(--line2);color:var(--ink)}
+.modal #mTitle{padding-right:36px}
+/* 지도 오른쪽 지역 상세 창: 어느 지역을 눌러도 서울 창(내용이 가장 많은 창)과 같은 크기 212×186. 글자는 12px로 통일. 특보 배지는 이름 줄에, 넘치는 안내 문장·표는 창 안에서 스크롤 */
+.km-map .detail.km-ov{width:212px;height:186px;overflow:hidden}
+.km-map>svg{width:calc(100% - 238px)}
+.km-map .detail.km-ov .dl{font-size:12px}
+.km-map .detail.km-ov .empty{font-size:12px}
+.km-map .detail.km-ov .dh{gap:6px}
+.km-map .detail.km-ov .dh-r{display:flex;gap:4px;align-items:center;flex-wrap:nowrap}
+.km-map .detail.km-ov .dh-r:empty{display:none}
+.km-map .detail.km-ov .dl,.km-map .detail.km-ov .empty{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.km-map .detail.km-ov .drill{margin-top:auto;flex:none}
+.km-map .detail.km-ov>.btn:not(.drill){flex:none;height:30px;font-size:12px}
+@container (max-width:640px){.km-map .detail.km-ov{height:auto}}
+/* 지도 색 띠(눈 강수확률 30%→90%+): 네모를 붙여 한 줄 띠로 */
+.km-legend .km-ramp{gap:0}
+.km-legend .km-ramp i{width:11px;height:9px;border:0;border-radius:0;margin:0}
+.km-legend .km-ramp i:first-of-type{border-radius:2px 0 0 2px;margin-left:4px}
+.km-legend .km-ramp i:last-of-type{border-radius:0 2px 2px 0;margin-right:4px}
+/* 발송 화면 메일 미리보기: 본문을 상자에 맞춰 줄여(previews.tsx MailPreview fit) 스크롤 없이 한눈에 */
+#preview .mailwin.fit .mw-body{overflow:hidden}
+/* 지도 날짜: 누르면 달력(날짜 고르기)이 열리는 버튼. 모양은 예전 날짜 글자와 같게, 마우스를 올리면 밑줄 */
+.km-time{position:relative}
+.km-time .km-date{font-size:17px;font-weight:700;letter-spacing:-.3px;min-width:128px;text-align:center;background:none;border:0;padding:2px 6px;border-radius:8px;cursor:pointer;color:var(--ink)}
+.km-time .km-date:hover{background:var(--line2);text-decoration:underline;text-underline-offset:4px}
+.km-time .km-date-in{position:absolute;left:50%;top:100%;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+}
