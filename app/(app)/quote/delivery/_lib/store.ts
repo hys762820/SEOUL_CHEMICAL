@@ -1,0 +1,66 @@
+// 배차 저장: 브라우저(localStorage)에 있던 것을 DB 로도 보낸다. 열쇠는 견적번호.
+// 화면은 지금처럼 상태를 바꾸고, 바뀐 것만 골라(diffStore) 서버로 보낸다. 브라우저 저장은 DB 가 안 될 때 쓰는 예비로 남긴다.
+// 견적번호가 없는 줄(엑셀 행 번호 "row-…"로 대신한 것)은 다시 올리면 번호가 바뀌므로 DB 에 저장하지 않는다.
+
+import type { Confirmations } from "./confirmations";
+import type { Driver } from "./fleet";
+import type { LockedTrip, Locks } from "./locks";
+import type { SavedWindows, TimeWindow } from "./time-window";
+
+export type StoreSnapshot = {
+  /** 견적번호 → 배송일 YYYY-MM-DD */
+  dates: Record<string, string>;
+  windows: SavedWindows;
+  locks: Locks;
+  drivers: Driver[];
+};
+
+export type StoreChanges = {
+  dates: { set: { quoteNo: string; date: string }[]; remove: string[] };
+  windows: { set: { quoteNo: string; window: TimeWindow }[]; remove: string[] };
+  /** 바뀐 날짜의 확정 노선 전체 (빈 배열이면 그 날짜 확정 노선을 모두 지움) */
+  locks: Record<string, LockedTrip[]>;
+  /** 바뀌었으면 기사 목록 전체 (이름·톤수·주 방면·오늘 나옴만 쓴다. 연락처·차량 정보는 기사 관리에서) */
+  drivers: Driver[] | null;
+  /** 화면에서 지운 기사 id (마지막으로 맞춘 목록에 있다가 없어진 것만 지운다) */
+  driversRemoved: string[];
+};
+
+export const isQuoteNo = (k: string) => !!k && !k.startsWith("row-");
+
+export function datesOf(c: Confirmations): Record<string, string> {
+  return Object.fromEntries(Object.entries(c).filter(([k]) => isQuoteNo(k)).map(([k, v]) => [k, v.date]));
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function diffMap<V>(prev: Record<string, V>, next: Record<string, V>) {
+  const set = Object.keys(next).filter((k) => isQuoteNo(k) && !same(prev[k], next[k]));
+  const remove = Object.keys(prev).filter((k) => isQuoteNo(k) && !(k in next));
+  return { set, remove };
+}
+
+/** prev(마지막으로 DB 에 맞춘 것) → next(지금 화면)에서 바뀐 것 */
+export function diffStore(prev: StoreSnapshot, next: StoreSnapshot): StoreChanges {
+  const d = diffMap(prev.dates, next.dates);
+  const w = diffMap(prev.windows, next.windows);
+  const lockDates = new Set([...Object.keys(prev.locks), ...Object.keys(next.locks)]);
+  const locks: Record<string, LockedTrip[]> = {};
+  for (const date of lockDates) if (!same(prev.locks[date] ?? [], next.locks[date] ?? [])) locks[date] = next.locks[date] ?? [];
+  return {
+    dates: { set: d.set.map((quoteNo) => ({ quoteNo, date: next.dates[quoteNo] })), remove: d.remove },
+    windows: { set: w.set.map((quoteNo) => ({ quoteNo, window: next.windows[quoteNo] })), remove: w.remove },
+    locks,
+    drivers: same(prev.drivers, next.drivers) ? null : next.drivers,
+    driversRemoved: prev.drivers.map((d) => d.id).filter((id) => !next.drivers.some((d) => d.id === id)),
+  };
+}
+
+export const isEmptyChange = (c: StoreChanges) =>
+  !c.dates.set.length && !c.dates.remove.length && !c.windows.set.length && !c.windows.remove.length && !Object.keys(c.locks).length && !c.drivers && !c.driversRemoved.length;
+
+/** 견적번호 → 배송일 을 화면에서 쓰는 모양(확정 시각 포함)으로 */
+export function toConfirmations(dates: Record<string, string>, prev: Confirmations): Confirmations {
+  const at = new Date().toISOString();
+  return Object.fromEntries(Object.entries(dates).map(([k, date]) => [k, prev[k]?.date === date ? prev[k] : { date, at }]));
+}

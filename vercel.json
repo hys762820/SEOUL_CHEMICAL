@@ -5,6 +5,18 @@
       "timezone": "Asia/Seoul",
       "path": "/api/cron/weather-collect",
       "requestMethod": "GET"
+    },
+    "regulation-check": {
+      "schedule": "30 7 * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/regulation-check",
+      "requestMethod": "GET"
+    },
+    "regulation-overseas": {
+      "schedule": "30 6 * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/regulation-overseas",
+      "requestMethod": "GET"
     }
   }
 }

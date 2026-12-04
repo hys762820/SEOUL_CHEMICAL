@@ -13,9 +13,11 @@ import { addressCandidates } from "./_lib/address";
 import { incheonAlternatives, regionFromAdmin, regionFromText } from "./_lib/regions";
 import type { LatLng, Leg } from "./_lib/types";
 import { checkAllServices } from "./_adapters/billing/health";
-import { getFuelProvider, type FuelPrice } from "./_adapters/fuel";
-import { SAMPLE_DIESEL_WON } from "./_adapters/fuel/sample";
 import type { HealthSnapshot } from "./_lib/billing";
+import { deleteDriver, readDrivers, readStore, upsertDriver, writeStore } from "./_lib/store-db";
+import type { Driver } from "./_lib/fleet";
+import type { TruckSize } from "./_lib/drivers";
+import type { StoreChanges, StoreSnapshot } from "./_lib/store";
 
 // 배차 화면이 부르는 서버 작업. 엑셀과 주소는 처리만 하고 어디에도 저장하지 않는다.
 
@@ -122,6 +124,8 @@ export type RouteRequest = {
   stopIds?: string[];
   /** 차 톤수(kg) → 화물차 크기 */
   capacityKg?: number;
+  /** 기사 관리에 적어 둔 차 높이·길이·총중량 (없으면 톤수 기본값) */
+  truck?: TruckSize;
   /** 약속 시간이 있는 노선: 방문 순서를 바꾸지 않는다 */
   keepOrder?: boolean;
   /** 출발 예정 (ISO). TMAP 예측 교통에 쓴다 */
@@ -131,7 +135,7 @@ export type RouteResponse = {
   id: string;
   legs: Leg[];
   path: [number, number][];
-  source: "tmap" | "kakao" | "estimate";
+  source: "tmap" | "estimate";
   /** TMAP 이 정한 방문 순서 (배송지 id) */
   order?: string[];
   error?: string;
@@ -152,7 +156,7 @@ export async function routeVehicles(requests: RouteRequest[]): Promise<{ service
       try {
         if (ids.length !== mid.length || mid.length === 0) throw new Error("배송지 정보 없음");
         const r = await tmapTruckTrip(tmap, req.points[0], ids.map((id, i) => ({ id, coord: mid[i] })), !req.keepOrder, {
-          truck: truckSpecOf(req.capacityKg ?? 5000),
+          truck: truckSpecOf(req.capacityKg ?? 5000, req.truck),
           startTime: req.startAt,
         });
         return { id: req.id, legs: r.legs, path: r.path, order: r.order, source: "tmap" };
@@ -167,7 +171,7 @@ export async function routeVehicles(requests: RouteRequest[]): Promise<{ service
   const routes = await pool(requests, 4, async (req): Promise<RouteResponse> => {
     try {
       const r = await provider.route(req.points);
-      return { id: req.id, ...r, source: provider.live ? "kakao" : "estimate" };
+      return { id: req.id, ...r, source: "estimate" };
     } catch (e) {
       const r = await estimateRoute.route(req.points);
       return { id: req.id, ...r, source: "estimate", error: e instanceof Error ? e.message : String(e) };
@@ -176,14 +180,14 @@ export async function routeVehicles(requests: RouteRequest[]): Promise<{ service
   return { service: provider.name, routes };
 }
 
-export type TravelPair = [from: string, to: string, sec: number];
+export type TravelPair = [from: string, to: string, sec: number, m: number];
 export type TravelResponse = { live: boolean; service: string; pairs: TravelPair[]; failed: number; error?: string };
 
 /** 한 번에 받을 수 있는 배송지 수 (한 권역씩 부른다) */
 const MAX_TRAVEL_STOPS = 60;
 
 /**
- * 배차 계획용 실제 이동 시간표 (한 권역씩).
+ * 배차 계획용 도로 거리표 (한 권역씩).
  * - 창고 ↔ 배송지: 자동차 길찾기로 한 곳씩 (창고 → 배송지 시간을 돌아오는 시간으로도 쓴다)
  * - 배송지 ↔ 배송지: 다중 목적지 길찾기로 한 곳에서 반경 10km 안의 다른 곳들을 한 번에
  * 못 받은 쌍은 화면에서 직선 거리로 어림한다. id "depot" 은 창고.
@@ -214,7 +218,7 @@ export async function travelTimes(stops: { id: string; lat: number; lng: number 
   await pool(list, 4, async (s) => {
     try {
       const r = await provider.oneToOne(DEPOT.coord, s);
-      if (r) pairs.push(["depot", s.id, r.sec], [s.id, "depot", r.sec]);
+      if (r) pairs.push(["depot", s.id, r.sec, r.m], [s.id, "depot", r.sec, r.m]);
       else failed++;
     } catch (e) {
       fail(e);
@@ -231,7 +235,7 @@ export async function travelTimes(stops: { id: string; lat: number; lng: number 
   await pool(jobs, 4, async ({ from, targets }) => {
     try {
       const got = await provider.oneToMany(from, targets);
-      for (const [to, r] of got) pairs.push([from.id, to, r.sec]);
+      for (const [to, r] of got) pairs.push([from.id, to, r.sec, r.m]);
       failed += targets.length - got.size;
     } catch (e) {
       fail(e);
@@ -240,17 +244,24 @@ export async function travelTimes(stops: { id: string; lat: number; lng: number 
   return { live: true, service: provider.name, pairs, failed, error };
 }
 
-/** 오늘 경유 평균가 (OPINET_API_KEY 가 없으면 샘플). 실패하면 샘플 값과 오류 문구 */
-export async function todayDieselPrice(): Promise<FuelPrice & { service: string; error?: string }> {
+/** 배차 저장(배송일·약속 시간·확정 노선·기사 목록) 읽기. DB 가 안 되면 오류 문구를 돌려주고 화면은 브라우저 저장을 쓴다 */
+export async function loadDeliveryStore(): Promise<{ ok: true; store: StoreSnapshot } | { ok: false; error: string }> {
   await requireAllowedUser();
-  const provider = getFuelProvider();
   try {
-    return { ...(await provider.dieselPrice()), service: provider.name };
+    return { ok: true, store: await readStore() };
   } catch (e) {
-    return {
-      dieselWon: SAMPLE_DIESEL_WON, date: "", diffWon: null, source: "샘플 값 (실제 가격 아님)", live: false,
-      service: provider.name, error: e instanceof Error ? e.message : "기름값을 받지 못했습니다",
-    };
+    return { ok: false, error: e instanceof Error ? e.message : "DB 를 읽지 못했습니다" };
+  }
+}
+
+/** 바뀐 것만 DB 에 쓴다 (견적번호 없는 줄은 쓰지 않음) */
+export async function saveDeliveryStore(changes: StoreChanges): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    await writeStore(changes, user.email);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "DB 에 저장하지 못했습니다" };
   }
 }
 
@@ -258,4 +269,43 @@ export async function todayDieselPrice(): Promise<FuelPrice & { service: string;
 export async function checkServices(): Promise<HealthSnapshot> {
   await requireAllowedUser();
   return { at: new Date().toISOString(), results: await checkAllServices() };
+}
+
+// ── 기사 관리 (운영 관리 화면) ──
+
+export async function loadDriverList(): Promise<{ ok: true; drivers: Driver[] } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, drivers: await readDrivers() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "기사 목록을 읽지 못했습니다" };
+  }
+}
+
+const inRange = (v: number | undefined, lo: number, hi: number) => v == null || (Number.isFinite(v) && v >= lo && v <= hi);
+
+export async function saveDriver(d: Driver): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  if (!d.id || !d.name?.trim()) return { ok: false, error: "기사 이름을 적어 주세요." };
+  if (![4500, 4700, 5000].includes(d.capacityKg)) return { ok: false, error: "차 톤수는 4.5·4.7·5톤 중 하나입니다." };
+  if (!inRange(d.heightCm, 150, 450)) return { ok: false, error: "차 높이는 1.5~4.5m 사이로 적어 주세요." };
+  if (!inRange(d.lengthCm, 300, 1300)) return { ok: false, error: "차 길이는 3~13m 사이로 적어 주세요." };
+  if (!inRange(d.totalKg, 1000, 40000)) return { ok: false, error: "총중량은 1~40톤 사이로 적어 주세요." };
+  if (d.locationConsentOn && !/^\d{4}-\d{2}-\d{2}$/.test(d.locationConsentOn)) return { ok: false, error: "위치 동의 날짜가 올바르지 않습니다." };
+  try {
+    await upsertDriver(d, user.email);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "기사를 저장하지 못했습니다" };
+  }
+}
+
+export async function removeDriver(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    await deleteDriver(id);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "기사를 지우지 못했습니다" };
+  }
 }

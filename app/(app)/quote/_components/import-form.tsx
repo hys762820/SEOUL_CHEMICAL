@@ -32,13 +32,14 @@ export function ImportForm() {
     <>
       <Panel>
         <p className="text-muted">
-          회사 접수내역을 <strong>CSV 파일</strong>로 저장해 고르세요. 같은 파일을 다시 가져와도 견적번호로 대조해 갱신하며,
+          회사 접수내역 <strong>엑셀(.xlsx)</strong>이나 <strong>CSV</strong> 파일을 고르세요. 같은 파일을 다시 불러와도 견적번호로 대조해 갱신하며,
           이력 화면에서 직접 고친 접수는 덮어쓰지 않습니다.
         </p>
         <input
           type="file"
-          accept=".csv,text/csv"
-          aria-label="접수내역 CSV 파일"
+          // 확장자만 적는다. 형식 이름(MIME)을 함께 적으면 일부 Windows 창에서 엑셀 파일이 보이지 않는다.
+          accept=".xlsx,.csv"
+          aria-label="접수이력 파일(엑셀 또는 CSV)"
           className="mt-3 block w-full text-[13px] text-muted file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-brand-navy file:bg-white file:px-4 file:py-2 file:font-bold file:text-brand-navy hover:file:bg-brand-sky-pale"
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null);
@@ -61,7 +62,7 @@ export function ImportForm() {
             1. 미리보기
           </button>
           <button type="button" className={primaryButtonClass} disabled={!file || pending || !confirmed || previewed !== file || state.status !== "preview"} onClick={() => submit("run")}>
-            2. 가져오기
+            2. 불러오기
           </button>
           {pending && <span className="py-2 text-muted">처리 중</span>}
         </div>
@@ -76,7 +77,7 @@ export function ImportForm() {
         {(state.status === "preview" || state.status === "done") && !pending && (
           <Panel>
             <h2 className="mb-2 font-extrabold">
-              {state.status === "preview" ? "미리보기 (아직 저장하지 않았습니다)" : "가져오기를 마쳤습니다"}
+              {state.status === "preview" ? "미리보기 (아직 저장하지 않았습니다)" : "불러오기를 마쳤습니다"}
             </h2>
             <ul className="space-y-1">
               <li>파일의 접수 {state.total}줄</li>

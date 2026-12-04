@@ -1,7 +1,10 @@
 "use client";
 
-// 접수 상세의 본문: 위쪽 '접수 내역'(아파트명, 진행 상태, 모든 항목을 엑셀처럼 촘촘히 늘어놓고 고침)과 그 아래의 견적서.
-// 둘은 같은 값을 쓴다. 표나 견적서(⚙ 수정) 어디서 고쳐도 서로 바로 바뀌고, '수정 저장'을 눌러야 접수에 저장된다.
+// 접수 상세의 본문: 위쪽 머리(아파트명, 진행 상태, 버튼)와, '접수 내역 | 견적서' 단추로 바꿔 보는 본문 하나.
+// - 접수 내역: 모든 항목을 엑셀처럼 촘촘히 늘어놓은 표(기본)
+// - 견적서: 그 값으로 만든 견적서 한 장
+// 둘은 같은 값을 쓴다. 처음에는 읽기만 하고, '수정'을 누르면 표와 견적서의 칸을 모두 고칠 수 있다.
+// 어디서 고쳐도 다른 쪽에 바로 반영되고, '수정 저장'을 눌러야 접수에 저장된다.
 // 견적명·견적일·부가세 방식·견적조건 글, 줄의 공급가액·세액·합계 덮어쓰기와 비고는 견적서에만 쓰는 값이라 저장하지 않는다.
 
 import Link from "next/link";
@@ -42,6 +45,20 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
   const [message, setMessage] = useState("");
   const [saving, startSaving] = useTransition();
   const dirty = JSON.stringify(draft) !== JSON.stringify(original);
+  /** '수정'을 눌렀는지. 견적서(⚙)에서 고쳐 바뀐 값이 있어도 저장 버튼이 보이게 고치는 중으로 본다. */
+  const [editMode, setEditMode] = useState(false);
+  const editing = editMode || dirty;
+  /** 본문에 보여 줄 것. 기본은 접수 내역 표다. */
+  const [view, setView] = useState<"sheet" | "estimate">("sheet");
+
+  function cancel() {
+    setDraft(original);
+    setDoc({ title: null, date: today, vatMode: "excluded", conditions: null });
+    setExtras([]);
+    setErrors({});
+    setMessage("");
+    setEditMode(false);
+  }
 
   const update = (patch: Partial<ReceiptInput>) => {
     setMessage("");
@@ -99,6 +116,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
         const result = await saveReceiptEditsAction(record.id, draft);
         if (result.ok) {
           setErrors({});
+          setEditMode(false);
           setMessage("저장했습니다.");
         } else {
           setErrors(result.errors);
@@ -121,47 +139,92 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
             <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />
-            <button type="button" className={buttonClass} onClick={() => update({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
-              + 품목 추가
-            </button>
-            <button
-              type="button"
-              className={buttonClass}
-              disabled={!dirty || saving}
-              onClick={() => {
-                setDraft(original);
-                setExtras([]);
-                setErrors({});
-                setMessage("");
-              }}
-            >
-              되돌리기
-            </button>
-            <button type="button" className={primaryButtonClass} disabled={!dirty || saving} onClick={save}>
-              {saving ? "저장 중" : "수정 저장"}
-            </button>
+            {editing ? (
+              <>
+                <button type="button" className={buttonClass} onClick={() => update({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
+                  + 품목 추가
+                </button>
+                <button type="button" className={buttonClass} disabled={saving} onClick={cancel}>
+                  취소
+                </button>
+                <button type="button" className={primaryButtonClass} disabled={!dirty || saving} onClick={save}>
+                  {saving ? "저장 중" : "수정 저장"}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => {
+                  setMessage("");
+                  setEditMode(true);
+                }}
+              >
+                수정
+              </button>
+            )}
           </span>
         </div>
-        <p aria-live="polite" className={`mt-1 mb-2 text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
-          {message || (dirty ? "고친 내용이 있습니다. '수정 저장'을 눌러야 접수에 저장됩니다." : "칸을 눌러 고치면 아래 견적서에 바로 반영됩니다.")}
-        </p>
-        <ReceiptSheet quoteNo={record.quote_no} draft={draft} errors={errors} lines={lines} onChange={update} />
+        {/* 본문 바꾸기: 접수 내역 표(기본) | 견적서. 두 쪽은 같은 값을 쓴다. */}
+        <div className="mt-2 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <ViewSwitch view={view} onChange={setView} />
+          <p aria-live="polite" className={`text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
+            {message ||
+              (dirty
+                ? "고친 내용이 있습니다. '수정 저장'을 눌러야 접수에 저장됩니다."
+                : editing
+                  ? view === "sheet"
+                    ? "칸을 눌러 고치면 견적서에도 바로 반영됩니다."
+                    : "회색 칸을 눌러 고치면 접수 내역에도 바로 반영됩니다."
+                  : "'수정'을 누르면 칸을 고칠 수 있습니다.")}
+          </p>
+        </div>
+        {view === "sheet" && <ReceiptSheet quoteNo={record.quote_no} draft={draft} errors={errors} lines={lines} readOnly={!editing} onChange={update} />}
       </section>
 
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[17px] font-extrabold">견적서</h2>
-        <Link href={`/quote/estimate?ids=${record.id}`} className={secondaryButtonClass}>
-          같은 거래처의 다른 접수와 묶어 만들기 <span aria-hidden>→</span>
-        </Link>
-      </div>
-      <EstimateWorkspace
-        target={{ id: record.id, createdAt: record.created_at }}
-        estimate={estimate}
-        edit={{ set }}
-        unsent={record.is_quoted ? [] : [{ id: record.id, quoteNo: record.quote_no }]}
-        editNote="접수 항목은 위 '수정 저장'으로 저장됩니다."
-      />
+      {view === "estimate" && (
+        <EstimateWorkspace
+          target={{ id: record.id, createdAt: record.created_at }}
+          estimate={estimate}
+          edit={{ set }}
+          editing={editing}
+          hideSave
+          // 위의 목록 버튼·머리 상자·도구 줄을 뺀 높이에 맞춰, 내리지 않고 한 장을 본다.
+          fitHeight="min-[900px]:h-[calc(100vh-360px)]"
+          tools={
+            <Link href={`/quote/estimate?ids=${record.id}`} className={buttonClass}>
+              같은 거래처의 다른 접수와 묶어 만들기 <span aria-hidden>→</span>
+            </Link>
+          }
+          unsent={[]}
+          editNote="접수 항목은 위 '수정 저장'으로 저장됩니다."
+          askAfterExport={false}
+        />
+      )}
     </>
+  );
+}
+
+/** '접수 내역 | 견적서' 붙은 단추 두 개. 고른 쪽이 남색으로 채워진다. */
+function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: (view: "sheet" | "estimate") => void }) {
+  const item = (key: "sheet" | "estimate", name: string) => (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={view === key}
+      className={`h-9 cursor-pointer px-4 text-[13px] font-bold focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+        view === key ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-brand-sky-pale hover:text-brand-navy"
+      }`}
+      onClick={() => onChange(key)}
+    >
+      {name}
+    </button>
+  );
+  return (
+    <span role="tablist" aria-label="보기" className="inline-flex overflow-hidden rounded-lg border border-line [&>button+button]:border-l [&>button+button]:border-line">
+      {item("sheet", "접수 내역")}
+      {item("estimate", "견적서")}
+    </span>
   );
 }
 
@@ -170,7 +233,7 @@ export function ReceiptDetail({ record, today }: { record: ReceiptRecord; today:
 const line = "border-r border-b border-[#c9d1de]";
 const labelCell = `${line} flex items-center bg-[#eef3fa] px-2 text-[11.5px] font-bold whitespace-nowrap text-muted`;
 const input =
-  "h-8 w-full min-w-0 bg-transparent px-2 text-[13px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky";
+  "h-8 w-full min-w-0 bg-transparent px-2 text-[13px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
 /** 넓으면 한 줄에 '이름 | 값' 네 쌍, 좁으면 한 쌍 */
 const pairs = "grid grid-cols-[auto_minmax(0,1fr)] border-t border-l border-[#c9d1de] min-[900px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]";
 
@@ -190,12 +253,15 @@ function ReceiptSheet({
   draft,
   errors,
   lines,
+  readOnly,
   onChange,
 }: {
   quoteNo: string;
   draft: ReceiptInput;
   errors: FieldErrors;
   lines: EstimateLine[];
+  /** '수정'을 누르기 전에는 읽기만 한다. */
+  readOnly: boolean;
   onChange: (patch: Partial<ReceiptInput>) => void;
 }) {
   const text = (key: keyof ReceiptInput, label: string, span = "", options: { list?: string; type?: string } = {}) => (
@@ -204,7 +270,8 @@ function ReceiptSheet({
         aria-label={label}
         className={input}
         type={options.type ?? "text"}
-        list={options.list}
+        readOnly={readOnly}
+        list={readOnly ? undefined : options.list}
         value={draft[key] as string}
         aria-invalid={Boolean(errors[key])}
         onChange={(e) => onChange({ [key]: e.target.value })}
@@ -213,7 +280,7 @@ function ReceiptSheet({
   );
   const amount = (key: "deliveryFee" | "undergroundTruckFee", label: string) => (
     <Pair label={label} error={errors[key]}>
-      <input aria-label={label} className={`${input} text-right`} inputMode="numeric" value={draft[key]} onChange={(e) => onChange({ [key]: withCommas(e.target.value) })} />
+      <input aria-label={label} className={`${input} text-right`} inputMode="numeric" readOnly={readOnly} value={draft[key]} onChange={(e) => onChange({ [key]: withCommas(e.target.value) })} />
     </Pair>
   );
   const setItem = (index: number, patch: Partial<ReceiptInput["items"][number]>) =>
@@ -261,7 +328,7 @@ function ReceiptSheet({
         {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
         {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
         <Pair label="하차방식">
-          <select aria-label="하차방식" className={input} value={draft.unloadMethod} onChange={(e) => onChange({ unloadMethod: e.target.value as ReceiptInput["unloadMethod"] })}>
+          <select aria-label="하차방식" className={input} disabled={readOnly} value={draft.unloadMethod} onChange={(e) => onChange({ unloadMethod: e.target.value as ReceiptInput["unloadMethod"] })}>
             <option value="">-</option>
             {Object.entries(UNLOAD_METHODS).map(([value, name]) => (
               <option key={value} value={value}>
@@ -302,13 +369,13 @@ function ReceiptSheet({
               return (
                 <tr key={index}>
                   <td className={`${line} ${bad("product")}`}>
-                    <input aria-label={`${index + 1}번 품목`} className={input} list="sheet-products" value={item.product} onChange={(e) => setItem(index, { product: e.target.value })} />
+                    <input aria-label={`${index + 1}번 품목`} className={input} readOnly={readOnly} list={readOnly ? undefined : "sheet-products"} value={item.product} onChange={(e) => setItem(index, { product: e.target.value })} />
                   </td>
                   <td className={`${line} ${bad("spec")}`}>
-                    <input aria-label={`${index + 1}번 규격`} className={input} list="sheet-specs" value={item.spec} onChange={(e) => setItem(index, { spec: e.target.value })} />
+                    <input aria-label={`${index + 1}번 규격`} className={input} readOnly={readOnly} list={readOnly ? undefined : "sheet-specs"} value={item.spec} onChange={(e) => setItem(index, { spec: e.target.value })} />
                   </td>
                   <td className={`${line} ${bad("qty")}`}>
-                    <input aria-label={`${index + 1}번 주문수량`} className={`${input} text-right`} inputMode="numeric" value={item.qty} onChange={(e) => setItem(index, { qty: withCommas(e.target.value) })} />
+                    <input aria-label={`${index + 1}번 주문수량`} className={`${input} text-right`} inputMode="numeric" readOnly={readOnly} value={item.qty} onChange={(e) => setItem(index, { qty: withCommas(e.target.value) })} />
                   </td>
                   <td className={`${line} ${bad("unitPrice")}`}>
                     <span className="flex items-center">
@@ -317,7 +384,7 @@ function ReceiptSheet({
                           <TempBadge />
                         </span>
                       )}
-                      <input aria-label={`${index + 1}번 단가`} className={`${input} text-right`} inputMode="numeric" value={item.unitPrice} onChange={(e) => setItem(index, { unitPrice: withCommas(e.target.value) })} />
+                      <input aria-label={`${index + 1}번 단가`} className={`${input} text-right`} inputMode="numeric" readOnly={readOnly} value={item.unitPrice} onChange={(e) => setItem(index, { unitPrice: withCommas(e.target.value) })} />
                     </span>
                   </td>
                   <td className={`${line} px-2 text-right`}>{money(numberOf(item.qty) * numberOf(item.unitPrice))}</td>
@@ -326,8 +393,8 @@ function ReceiptSheet({
                       type="button"
                       aria-label={`${index + 1}번 품목 지우기`}
                       title="이 품목 지우기"
-                      disabled={draft.items.length === 1}
-                      className="cursor-pointer px-2 text-[16px] text-muted hover:text-red-700 disabled:cursor-default disabled:opacity-30"
+                      disabled={readOnly || draft.items.length === 1}
+                      className={`cursor-pointer px-2 text-[16px] text-muted hover:text-red-700 disabled:cursor-default disabled:opacity-30 ${readOnly ? "invisible" : ""}`}
                       onClick={() => onChange({ items: draft.items.filter((_, i) => i !== index) })}
                     >
                       ×

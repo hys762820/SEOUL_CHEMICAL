@@ -27,6 +27,8 @@ export function TimeWindowPicker({
   source,
   sheetValue,
   onChange,
+  freeLabel = "시간 정하기",
+  lateMin = 0,
 }: {
   name: string;
   value: TimeWindow | null;
@@ -34,6 +36,10 @@ export function TimeWindowPicker({
   /** 엑셀·메모에서 읽은 값 (되돌리기용) */
   sheetValue: TimeWindow | null;
   onChange: (w: TimeWindow | null) => void;
+  /** 약속 시간이 없을 때 버튼 글자 */
+  freeLabel?: string;
+  /** 약속에 늦는 분 (배차 결과). 0보다 크면 빨갛게 */
+  lateMin?: number;
 }) {
   const [open, setOpen] = useState(false);
   const free = isFree(value);
@@ -48,12 +54,17 @@ export function TimeWindowPicker({
         aria-expanded={open}
         aria-label={`${name} 약속 시간: ${windowLabel(value)}`}
         className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[11.5px] font-semibold ${
-          free ? "border-dashed border-line text-faint hover:border-brand-sky hover:text-brand-navy" : "border-brand-sky bg-brand-sky-pale text-brand-navy"
+          free
+            ? "border-dashed border-line text-faint hover:border-brand-sky hover:text-brand-navy"
+            : lateMin > 0
+              ? "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]"
+              : "border-brand-sky bg-brand-sky-pale text-brand-navy"
         }`}
         title={source ? `약속 시간 (${WINDOW_SOURCE_LABEL[source]})` : "약속 시간 정하기"}
       >
-        {free ? "시간 정하기" : windowLabel(value)}
-        {!free && source && <span className="font-normal text-muted">· {WINDOW_SOURCE_LABEL[source]}</span>}
+        {free ? freeLabel : `약속 ${windowLabel(value)}`}
+        {!free && lateMin > 0 && <span>· {lateMin}분 늦음</span>}
+        {!free && lateMin <= 0 && source && <span className="font-normal text-muted">· {WINDOW_SOURCE_LABEL[source]}</span>}
       </button>
       {open && (
         <span className="mt-1 flex flex-wrap items-center gap-1.5 rounded-md border border-line bg-white p-2 text-[12px] shadow-sm">

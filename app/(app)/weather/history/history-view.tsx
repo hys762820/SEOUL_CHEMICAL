@@ -31,18 +31,14 @@ export function HistoryView() {
   const [open, setOpen] = useState<Set<string>>(() => new Set());
 
   const H = W.live.jobs;
-  const retried = new Set(H.filter((j) => j.retryOf).map((j) => j.retryOf!));
+  // 취소된 재발송은 재발송하지 않은 것으로 본다 (다시 재발송할 수 있게)
+  const retried = new Set(H.filter((j) => j.retryOf && j.status !== "canceled").map((j) => j.retryOf!));
   const inTab = (h: JobRow, k: Tab) => k === "all" || h.status === k || (k === "canceled" && h.status === "failed");
   const filtered = H.filter(
     (h) => inTab(h, tab) && (!reg || h.regionKey === reg) && (!stage || h.stage === Number(stage)) && (!ch || h.channels.includes(ch as Channel)) && (!kind || h.kind === kind),
   ).sort((a, b) => jobTime(b).localeCompare(jobTime(a)));
   const sent = H.filter((h) => h.status === "sent"),
     sched = H.filter((h) => h.status === "scheduled");
-  const tot = sent.reduce((a, h) => a + h.ok + h.fail, 0),
-    ok = sent.reduce((a, h) => a + h.ok, 0),
-    fail = tot - ok;
-  const leads = H.map(leadMin).filter((x): x is number => x !== null);
-  const avgLead = leads.length ? Math.round(leads.reduce((a, b) => a + b, 0) / leads.length) : null;
   const cnt = (k: Tab) => batches(H.filter((h) => inTab(h, k)), W.order, retried).length;
 
   const B = batches(filtered, W.order, retried),
@@ -84,13 +80,13 @@ export function HistoryView() {
           </button>
         </>
       );
-    if (x.status === "sent" && x.fail && !retried.has(x.id))
+    if ((x.status === "sent" || x.status === "failed") && x.fail && !retried.has(x.id))
       return (
         <button className="mini" onClick={() => W.resendJobs([x.id])}>
           {label ?? "재발송"}
         </button>
       );
-    return retried.has(x.id) ? <span className="mut2">재발송 예약됨</span> : null;
+    return retried.has(x.id) ? <span className="mut2">재발송함</span> : null;
   };
   const batchAct = (b: Batch) => {
     if (b.items.length === 1) return itemAct(b.items[0], `실패 ${fmt(b.fail)}곳 재발송`);
@@ -163,20 +159,14 @@ export function HistoryView() {
     <section>
       <div className="pagehead">
         <div>
-          <div className="crumb">
-            <span className="p1">1순위</span>기상 알림 · 발송 기록
-          </div>
           <h1>발송 이력 · 예약 관리</h1>
-          <p>
-            최근 120일 승인·발송 기록입니다. {W.data.realSend ? "" : "모든 발송은 모의 발송입니다. "}
-            {W.sample ? "‘샘플로 보기’에서 승인한 건은 ‘샘플’로 표시됩니다." : ""}
-          </p>
+          <p>최근 120일 승인·발송 기록입니다.</p>
         </div>
       </div>
       <div className="card">
         <div className="card-h">
           <div>
-            <h2>발송 이력 · 예약 관리</h2>
+            <h2 className="sec-title">발송 이력 · 예약 관리</h2>
             <div className="sub">묶음(유형 · 시·도)별 승인 건 · 회차로 묶어 보기</div>
           </div>
           <button className="btn btn-ghost" id="hCsv" onClick={exportCsv}>
@@ -200,20 +190,6 @@ export function HistoryView() {
               <b>
                 {sent.length}
                 <em>건</em>
-              </b>
-            </div>
-            <div className="hs">
-              <small>평균 성공률 · 실패</small>
-              <b>
-                {tot ? ((ok / tot) * 100).toFixed(1) : "—"}
-                <em>% · {fmt(fail)}</em>
-              </b>
-            </div>
-            <div className="hs" title="내부 알림이 처음 뜬 시각부터 승인까지 (성공 기준 30분 → 10분 측정용)">
-              <small>알림→승인 평균</small>
-              <b>
-                {avgLead ?? "—"}
-                <em>분</em>
               </b>
             </div>
           </div>

@@ -103,6 +103,22 @@ async function updateOverride(product: string, by: string, change: (o: ProductOv
   throw new Error("다른 사람이 같은 품목을 동시에 고치고 있습니다. 잠시 뒤 다시 시도해 주세요.");
 }
 
+/** 직원이 직접 더한 품목을 만든다 (처음부터 사용, 해외 검색어·국내 검색어 함께) */
+export async function addCustomProduct(product: string, enTerm: string, koWord: string, by: string) {
+  await updateOverride(product, by, (o) => ({
+    ...o,
+    enabled: true,
+    extraEnTerms: [...new Set([...o.extraEnTerms, enTerm])],
+    extraKoQueries: [...new Set([...o.extraKoQueries, koWord])],
+  }));
+}
+
+/** 직원이 직접 더한 품목을 지운다 (기본 품목은 지우지 않는다. 호출하는 쪽에서 확인) */
+export async function deleteCustomProduct(product: string) {
+  const { error } = await createSupabaseAdminClient().from(OVERRIDES).delete().eq("product", product);
+  if (error) throw new Error(`품목 지우기 실패: ${error.message}`);
+}
+
 export async function setProductEnabled(product: string, enabled: boolean, by: string) {
   await updateOverride(product, by, (o) => ({ ...o, enabled }));
 }

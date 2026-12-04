@@ -34,6 +34,15 @@ export function writeStored(key: string, value: string): boolean {
   }
 }
 
+export function removeStored(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+    window.dispatchEvent(new Event(EVENT));
+  } catch {
+    // 지우지 못해도 화면은 그대로 쓴다.
+  }
+}
+
 /** 서버에서 그릴 때는 빈 문자열이고, 브라우저에서는 저장된 글자 그대로다. */
 export function useStored(key: string): string {
   return useSyncExternalStore(
