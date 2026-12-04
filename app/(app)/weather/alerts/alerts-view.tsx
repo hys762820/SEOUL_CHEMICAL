@@ -4,6 +4,7 @@ import { useState } from "react";
 import { dateTxt, hm } from "@/lib/weather/forecast";
 import type { AlertRow } from "@/lib/weather/types";
 import { AlertText } from "../alert-text";
+import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
 
 type Tab = "all" | "todo" | "done";
@@ -42,6 +43,9 @@ export function AlertsView({ rows, error }: { rows: AlertRow[]; error: string | 
       <div className="pagehead">
         <div>
           <h1>내부 알림</h1>
+        </div>
+        <div className="head-actions">
+          <SampleToggle />
         </div>
       </div>
       <div className="card">
