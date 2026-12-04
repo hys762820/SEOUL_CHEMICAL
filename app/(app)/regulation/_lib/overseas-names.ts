@@ -10,7 +10,12 @@
 //   - 영어는 한국환경공단 화학물질 정보 API 영문명(sbstnNmEng)과 맞춰 본 결과를 enCheck 에 적는다(이름은 Wikidata 그대로).
 //     다른 6종(4·11·23·24·25·28)은 환경공단 영문명도 enAlt 에 넣어 함께 검색한다(2026-12-02 결정).
 //   - 2. 요소 중국어는 Wikidata 별칭 '尿素'(이름표 '脲'은 쓰지 않음, 2026-12-02 결정).
-// 추가 품목(regulation_custom_items)은 여기에 없으면 해외 검색에서 건너뛴다. 나중에 사람이 근거와 함께 이 파일에 더한다.
+// 베트남어는 Wikidata 이름표에 더해 VI_ALT(옛 표기·국제 표기)도 함께 검색한다(2026-12-04, 아래 VI_ALT 설명).
+// 추가 품목(regulation_custom_items)은 이 파일이 아니라 품목을 더할 때 Wikidata 에서 자동으로 찾아 DB 에 저장한 이름을 쓴다
+// (2026-12-04, 23단계: overseas-name-lookup.ts, itemOverseasTerms). 못 찾으면 이름 검색에서 빠지고 미국·영국만 CAS(미국은 HS)로 찾는다.
+
+import { foldVi } from "../_adapters/overseas/common";
+import type { CustomOverseasNames } from "./item-list";
 
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv";
 
@@ -186,17 +191,89 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
   },
 };
 
+/**
+ * 베트남어 다른 표기(2026-12-04 담당자 결정). 베트남어 화학물질 이름은 옛 베트남식(clorua·sunfat·photphat·hiđroxit)과
+ * 국제식(clorid·sulfat·phosphat·hydroxid)을 함께 쓰고, 정부 문서 제목은 둘을 섞어 쓴다
+ * (예: 2026-06-30 38/2026/TT-BCT "… chất lượng Natri hydroxit …". Wikidata 이름표 "Natri hiđroxit"로는 0건, "natri hydroxit"로 2건).
+ * 그래서 Wikidata 이름표(vi)에 없는 쪽 표기를 여기에 더한다. 새 이름을 지어내지 않고 같은 이름의 두 표기만 적는다.
+ * 2. 요소는 영문·국제 표기 "urea"를 더한다(짧은 "urê"는 단어 단위로만 맞춘다: viTitleHas).
+ * 표시(성조)만 다른 표기는 검색이 같아 넣지 않는다(검색이 표시를 무시한다). 18. 질산칼륨 "kali nitrat"는 두 표기가 같다.
+ */
+export const VI_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
+  1: ["canxi clorua", "calci clorid"],
+  2: ["urea"],
+  3: ["natri clorua", "natri clorid"],
+  4: ["axit photphoric", "acid phosphoric"],
+  5: ["natri hydroxit", "natri hydroxid"],
+  6: ["amoni clorid"],
+  7: ["amoni sulfat"],
+  8: ["natri cacbonat"],
+  9: ["kali acetat"],
+  10: ["magie clorid", "magnesi clorid"],
+  11: ["natri bisulfit"],
+  12: ["natri percacbonat"],
+  13: ["natri tripolyphosphat"],
+  15: ["kali permanganat"],
+  16: ["natri permanganat"],
+  17: ["natri thiosulfat"],
+  19: ["glyxerin", "glycerin", "glycerol"],
+  20: ["calci nitrat"],
+  21: ["natri hydrocacbonat", "natri bicarbonat"],
+  22: ["natri formiat"],
+  24: ["diamoni phosphat"],
+  25: ["kali dihydrophotphat", "kali dihydrophosphat"],
+};
+
+/**
+ * 인도(in-dcpc) 목록에서만 함께 쓰는 영어 이름(2026-12-04, 25단계). 인도 QCO 목록은 업계 이름을 써서 Wikidata·한국환경공단 이름으로 안 걸리는 것만 넣는다.
+ * 지어내지 않고 그 목록 제목에 실제로 나온 말만, 근거(제목·게시일)와 함께. 다른 영어 사이트(미국·영국·호주) 검색에는 쓰지 않는다.
+ * - 5. 가성소다 "Caustic Soda": "This Order may be called the Bureau of Indian Standard (Caustic Soda) Order, 2018." (게시 19-03-2021, 같은 제목 2줄)
+ * 넣지 않은 것: 13. STPP "Sodium Tripolyphosphate"(Wikidata 영어 이름 "sodium tripolyphosphate"로 이미 걸림),
+ *   4. 인산 "Ortho Phosphoric Acid"("phosphoric acid"가 단어 단위로 이미 걸림. "Polyphosphoric Acid"는 단어가 붙어 있어 걸리지 않음).
+ */
+export const IN_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
+  5: ["Caustic Soda"],
+};
+
+/** 그 사이트에서만 더 쓰는 검색어(지금은 인도 IN_ALT 뿐) */
+export function siteExtraTerms(source: string, itemNo: number): readonly string[] {
+  return source === "in-dcpc" ? (IN_ALT[itemNo] ?? []) : [];
+}
+
 /** 품목 번호의 그 언어 이름. 없거나 빈 글자면 null(그 사이트에서 건너뜀). */
 export function overseasName(itemNo: number, lang: OverseasLang): string | null {
   const n = OVERSEAS_NAMES[itemNo]?.[lang]?.trim();
   return n ? n : null;
 }
 
-/** 품목 번호의 그 언어 검색어 전부(영어는 Wikidata 이름 + 한국환경공단 영문명). 겹친 것은 뺀다(대소문자 무시). */
+/**
+ * 품목 번호의 그 언어 검색어 전부(영어는 Wikidata 이름 + 한국환경공단 영문명, 베트남어는 Wikidata 이름 + VI_ALT).
+ * 겹친 것은 뺀다(대소문자 무시, 베트남어는 표시도 무시: foldVi).
+ */
 export function overseasTerms(itemNo: number, lang: OverseasLang): string[] {
   const row = OVERSEAS_NAMES[itemNo];
   if (!row) return [];
-  const list = [row[lang], ...(lang === "en" ? (row.enAlt ?? []) : [])].map((t) => t.trim()).filter(Boolean);
+  if (lang === "vi" && !row.vi.trim()) return []; // 베트남어 이름이 없는 품목은 다른 표기도 쓰지 않는다
+  const alt = lang === "en" ? (row.enAlt ?? []) : lang === "vi" ? (VI_ALT[itemNo] ?? []) : [];
+  const list = [row[lang], ...alt].map((t) => t.trim()).filter(Boolean);
+  const key = (t: string) => (lang === "vi" ? foldVi(t) : t.toLowerCase());
   const seen = new Set<string>();
-  return list.filter((t) => (seen.has(t.toLowerCase()) ? false : (seen.add(t.toLowerCase()), true)));
+  return list.filter((t) => (seen.has(key(t)) ? false : (seen.add(key(t)), true)));
+}
+
+/**
+ * 품목 하나의 그 언어 검색어(2026-12-04): 기본 28종은 overseasTerms(이 파일), 추가 품목은 DB 에 저장한 이름(overseasNames).
+ * 추가 품목 규칙은 overseasTerms 와 같다: 영어는 이름 + 영어 다른 이름, 베트남어는 이름 + 다른 표기, 겹친 것은 뺀다(베트남어는 표시 무시).
+ */
+export function itemOverseasTerms(item: { no: number; custom?: boolean; overseasNames?: CustomOverseasNames }, lang: OverseasLang): string[] {
+  if (!item.custom) return overseasTerms(item.no, lang);
+  const n = item.overseasNames;
+  if (!n || !n[lang]?.trim()) return [];
+  const alt = lang === "en" ? n.enAlt : lang === "vi" ? n.viAlt : [];
+  const key = (t: string) => (lang === "vi" ? foldVi(t) : t.toLowerCase());
+  const seen = new Set<string>();
+  return [n[lang], ...alt]
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .filter((t) => (seen.has(key(t)) ? false : (seen.add(key(t)), true)));
 }

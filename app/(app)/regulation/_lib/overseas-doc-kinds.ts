@@ -19,7 +19,37 @@ const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   },
   "at-ris": { Verordnung: "시행령", Gesetz: "법률", Kundmachung: "공고" },
   "se-riksdag": { Förordning: "시행령", Lag: "법률", Balk: "법전", Kungörelse: "고시", SFS: "법령집" },
+  "in-dcpc": {
+    Withdrawal: "철회",
+    "Extension of enforcement date": "시행일 연기",
+    "Temporary Suspension": "일시 중지",
+    Amendment: "개정",
+    "Quality Control Order": "품질관리명령",
+    Notification: "공고",
+  },
 };
+
+/**
+ * 인도(2026-12-04 담당자 결정): 목록에 종류 칸이 없어 제목 말(과 PDF 파일 이름)로 나눈다. 앞에서부터 처음 맞는 것.
+ * withdrawal·rescind → 철회 / 제목에 extension("extension of QCOs" 처럼 enforcement date 가 없는 제목도) 또는
+ * PDF 파일 이름에 Extension(제목에는 없어도, 예: 2021-12-02 인산 "Extension_of_Methylene_Chloride_and_Ortho_Phosphoric_Acid.pdf") → 시행일 연기 /
+ * Temporary Suspension → 일시 중지 / Amendment → 개정 /
+ * "Quality Control Order"·QCO·"(… ) Order"·"Order, 20xx"(예: "Bureau of Indian Standard (Caustic Soda) Order, 2018") → 품질관리명령 /
+ * 그 밖("Sodium Tripolyphosphate 2nd Revision" 등) → 공고.
+ */
+const IN_RULES: readonly [RegExp, string, "title" | "file"][] = [
+  [/\bwithdrawal\b|\brescind/i, "Withdrawal", "title"],
+  [/\bextension\b/i, "Extension of enforcement date", "title"],
+  [/extension/i, "Extension of enforcement date", "file"],
+  [/\btemporary\s+suspension\b/i, "Temporary Suspension", "title"],
+  [/\bamendment\b/i, "Amendment", "title"],
+  [/quality\s+control\)?\s*orders?\b|\bQCOs?\b|\([^)]*\)\s*Order\b|\bOrder,?\s*(?:19|20)\d{2}\b/i, "Quality Control Order", "title"],
+];
+
+/** fileName: PDF 파일 이름(어댑터가 doc_type 칸에 둔다). 없으면 빈 글자 */
+export function indiaKind(title: string, fileName = ""): string {
+  return IN_RULES.find(([re, , where]) => re.test(where === "file" ? fileName : title))?.[1] ?? "Notification";
+}
 
 /**
  * 스웨덴: 제목 첫 단어의 끝(대소문자 무시)으로 종류를 본다(2026-12-02 담당자 결정). 앞에서부터 처음 맞는 것.
@@ -65,6 +95,8 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
     raw = null;
   } else if (source === "cn-gov" || source === "cn-mem") {
     raw = null;
+  } else if (source === "in-dcpc") {
+    raw = indiaKind(title, t);
   }
   const ko = raw ? (KO_NAMES[source]?.[raw] ?? null) : null;
   const label = !raw ? "종류 없음" : ko ? `${ko} (${raw})` : raw;

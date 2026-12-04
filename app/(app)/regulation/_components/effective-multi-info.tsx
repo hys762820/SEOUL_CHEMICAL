@@ -36,7 +36,7 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
   return (
     <span
       ref={box}
-      className="relative ml-1 inline-flex items-center align-middle"
+      className="relative ml-1 inline-flex h-[1lh] items-center align-top"
       onMouseEnter={() => {
         pop.measure();
         setOpen(true);
@@ -57,9 +57,12 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
           setOpen(next);
           setPinned(next);
         }}
-        className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-brand-navy text-[10px] leading-none font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-brand-navy text-[10px] leading-none font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
-        i
+        <span aria-hidden className="flex flex-col items-center gap-px">
+          <span className="block h-[2px] w-[2px] rounded-full bg-current" />
+          <span className="block h-[5px] w-[2px] rounded-[1px] bg-current" />
+        </span>
       </button>
       {open && (
         <span
