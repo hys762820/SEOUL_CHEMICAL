@@ -42,5 +42,5 @@
 - 여러 기능이 함께 쓰는 코드(로그인, 메뉴, `lib/shared/`, `collection_runs` 표)는 한 사람이 먼저 develop에 넣음. 나머지는 그것을 받은 뒤 시작.
 - 기능 하나는 한 번에 한 사람이 맡음. 여럿이 필요하면 기능을 더 잘게 나눔.
 - 바꾸면 PR에 적는 파일: `package.json`, `AGENTS.md`, `vercel.json`, `supabase/migrations/`.
-- 고치지 않고 필요한 내용만 PR에 적는 파일: `app/(app)/layout.tsx`, `app/(app)/page.tsx`, `proxy.ts`, `next.config.ts`, `lib/supabase/`, `lib/auth/`, `lib/shared/`, `scripts/`, 다른 사람이 만든 표.
+- 고치지 않고 필요한 내용만 PR에 적는 파일: `app/(app)/layout.tsx`, `proxy.ts`, `next.config.ts`, `lib/supabase/`, `lib/auth/`, `lib/shared/`, `scripts/`, 다른 사람이 만든 표.
 - 비밀 값은 `.env.local`(병합 담당자에게 받음)과 Vercel 환경 변수에만 둠.
