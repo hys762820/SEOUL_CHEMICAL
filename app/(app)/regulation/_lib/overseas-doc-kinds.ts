@@ -19,6 +19,8 @@ const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     WelshStatutoryInstrument: "웨일스 행정입법",
   },
   "at-ris": { Verordnung: "시행령", Gesetz: "법률", Kundmachung: "공고" },
+  // 호주: 2026-12-04 담당자가 정함(F2026L00772 처음 나옴)
+  "au-frl": { LegislativeInstrument: "하위 법령" },
   "se-riksdag": { Förordning: "시행령", Lag: "법률", Balk: "법전", Kungörelse: "고시", SFS: "법령집" },
   // EU(2026-12-04, 29단계 담당자 승인 표)
   "eu-cellar": {
