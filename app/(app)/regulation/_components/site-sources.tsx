@@ -13,12 +13,16 @@ function fullDate(day: string): string {
 const linkCls = "text-brand-sky hover:underline";
 
 /** auAccessedOn: 호주 자료를 마지막으로 받은 날(서울 날짜, 호주 CC BY 표기용). 없으면 오늘 */
-export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
+export function SiteSources({ auAccessedOn, billCheckedOn = null }: { auAccessedOn: string; billCheckedOn?: string | null }) {
   return (
     <SourceToggle>
       <div>
         <p className="font-semibold text-brand-navy">국내</p>
         <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
+        <p>입법예고·행정예고: 법제처 국민참여입법센터</p>
+        <p>식약처·농진청·관세청 행정예고: 각 기관 누리집(공공누리 출처 표시)</p>
+        {/* 열린국회정보 Open API 이용약관 제7조 출처표시 모양(2026-12-04, 30단계) */}
+        <p>국회 법률안: 출처 : 열린국회정보, 법률안 심사 및 처리(의안검색){billCheckedOn ? `, ${billCheckedOn}` : ""}</p>
       </div>
       <div className="space-y-1">
         <p className="font-semibold text-brand-navy">해외</p>
@@ -27,6 +31,9 @@ export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
         <p className="font-semibold text-ink">각 나라 공식 사이트의 공개 자료를 찾아 연결한 것이며, 참고용입니다.</p>
         <p>문서 제목의 한국어 번역은 원자료를 가공(AI 번역)한 것입니다. 원문 제목과 원문 링크는 그대로 둡니다.</p>
         <p>중국: 출처 중국 국무원(www.gov.cn), 중국 응급관리부(www.mem.gov.cn)</p>
+        {/* 32단계(2026-12-04): KOTRA 무역관 이슈 글(법령 원문 아님). 제목·요약은 원문 그대로 */}
+        <p>중국 동향: 대한무역투자진흥공사(KOTRA) 중국 글로벌 이슈 모니터링, 공공데이터포털</p>
+        <p>일본 동향: 대한무역투자진흥공사(KOTRA) 일본 글로벌 이슈 모니터링, 공공데이터포털</p>
         <p>베트남: 출처 베트남 정부 법령문서(vanban.chinhphu.vn)</p>
         <p>일본: 출처 e-Gov 법령검색(laws.e-gov.go.jp). 제목 번역은 원자료를 가공(AI 번역)했음.</p>
         <p>
@@ -62,6 +69,10 @@ export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
         </p>
         <p>스웨덴: 출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)</p>
         <p>인도: Department of Chemicals and Petrochemicals, Government of India (chemicals.gov.in) 공고 목록. 제목·날짜·링크만 옮김.</p>
+        <p>EU: 출처 유럽연합 출판국(EU 관보 데이터), 재사용 근거 Commission Decision 2011/833/EU. 법적 효력은 EU 관보 전자판에만 있습니다.</p>
+        <p>
+          캐나다: 출처 캐나다 법무부 법령 사이트(laws-lois.justice.gc.ca), Reproduction of Federal Law Order(SI/97-5)에 따라 옮김. 공식판이 아닙니다.
+        </p>
       </div>
     </SourceToggle>
   );

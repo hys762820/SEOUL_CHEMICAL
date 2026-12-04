@@ -10,6 +10,8 @@ import { getLawAdapter, lawPageUrl, lawVersionUrls } from "../_adapters/law-go-k
 import type { LawKind } from "../_adapters/law-go-kr";
 import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import { LAW_WATCH } from "./law-watch";
+import { BILL_PASSED_FIELD } from "./law-bills";
+import { billPageUrl } from "../_adapters/assembly";
 import { appliesNoteText, loadChangeById, loadCommonAppliesItems } from "./screen-data";
 
 export type DetailLink = { label: string; url: string };
@@ -64,6 +66,14 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
 
   if (row.source !== "law") {
     if (info.url) out.links.push({ label: `${info.short} 공개 조회 (${info.name})`, url: info.url });
+    return out;
+  }
+
+  // ---- 국회 법률안 본회의 가결(2026-12-04, 30단계): 출처 열린국회정보, 의안 상세와 그 법률 원문 ----
+  if (row.field === BILL_PASSED_FIELD) {
+    out.sourceName = "국회사무처 열린국회정보(법률안 심사 및 처리(의안검색))";
+    out.links.push({ label: "의안 상세 (의안정보시스템)", url: billPageUrl(row.key) });
+    if (row.nameKo) out.links.push({ label: "지금 법률 원문 (국가법령정보센터)", url: lawPageUrl("law", row.nameKo) });
     return out;
   }
 

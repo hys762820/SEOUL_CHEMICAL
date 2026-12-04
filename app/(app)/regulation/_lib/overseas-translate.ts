@@ -11,6 +11,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
+import { KOTRA_SOURCES } from "../_adapters/overseas/kotra/types";
 import { TranslateError, getTitleTranslator, hasTranslateKey, translateModel, type TranslateErrorKind } from "../_adapters/translator";
 
 const TABLE = "regulation_overseas_docs";
@@ -59,7 +60,14 @@ export async function translateOverseasTitles(opts: {
   const todayStart = new Date(`${SEOUL_DAY.format(startedAt)}T00:00:00+09:00`).toISOString();
   const { count: doneToday, error: e1 } = await db.from(TABLE).select("id", { count: "exact", head: true }).gte("title_ko_at", todayStart);
   if (e1) throw new Error(`표 읽기 실패: ${e1.message}`);
-  const { data: pendingRows, error: e2 } = await db.from(TABLE).select("id, source, title").is("title_ko", null).eq("is_active", true).order("id");
+  // 한국어 출처(KOTRA 동향 중국·일본, 2026-12-04)는 번역하지 않는다
+  const { data: pendingRows, error: e2 } = await db
+    .from(TABLE)
+    .select("id, source, title")
+    .is("title_ko", null)
+    .eq("is_active", true)
+    .not("source", "in", `(${KOTRA_SOURCES.join(",")})`)
+    .order("id");
   if (e2) throw new Error(`표 읽기 실패: ${e2.message}`);
   const pending = pendingRows ?? [];
   const room = Math.min(Math.max(0, limit - (doneToday ?? 0)), opts.maxCount ?? Number.POSITIVE_INFINITY);

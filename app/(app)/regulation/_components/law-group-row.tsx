@@ -6,7 +6,8 @@
 // 건과 건 사이는 얇은 선 하나(laws-tab.tsx 의 ul divide-y). 상자·그림자 없음. 휴대폰 폭도 같은 모양(줄바꿈만).
 // 줄 어디를 눌러도(마우스) 펼치고, 키보드는 이름 단추(aria-expanded). 품목 태그·원문 링크는 펼치기와 따로.
 // 펼친 곳(옅은 바탕, 테두리 없음, 2026-12-04 순서 바꿈): 관련 품목 전부(이름을 누르면 품목 상세, + 감시 고시 안내 한 줄) →
-// 법률·시행령·시행규칙(같은 두 줄 모양: 어느 것 제N호 + 상태 / 공포 · 시행 · 일부 조항 · 원문 ↗) → 2026년 개정 이력.
+// 법률·시행령·시행규칙(같은 두 줄 모양: 어느 것 제N호 + 상태 / 공포 · 시행 · 일부 조항 · 원문 ↗) → 입법예고·행정예고(2026-12-04) → 2026년 개정 이력.
+// 진행 중인 예고가 있으면 접힌 줄 날짜 칸 위에 "예고 중 · 의견 마감 D-N"(notice-parts.tsx).
 // 감시 까닭은 펼친 곳에 쓰지 않고 접힌 줄의 법 이름 옆 (i)에 "감시 까닭: …"(InfoTip).
 
 import Link from "next/link";
@@ -15,12 +16,14 @@ import type { LawGroup, LawStatus } from "../_lib/law-groups";
 import { AppliesBadge } from "./applies-badge";
 import { InfoTip } from "./info-tip";
 import { DateCell, ItemCell, ItemLead, Meta, SourceLink } from "./list-parts";
+import { NoticeList, NoticeOpenLine } from "./notice-parts";
+import { BillList, BillPendingLine } from "./bill-parts";
 import { LIST_CELL, LIST_ROW, LIST_ROW_PLAIN } from "./view";
 import { dotDate, dotDates } from "./view";
 import type { ViewState } from "./view";
 
 
-export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagView: ViewState }) {
+export function LawGroupRow({ g, tagView, today }: { g: LawGroup; odd?: boolean; tagView: ViewState; today: string }) {
   const [open, setOpen] = useState(false);
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   const leadItems = g.related && !g.related.all ? g.related.items : [];
@@ -75,7 +78,11 @@ export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagVie
           {/* 적용 여부 설명(예: "화학물질 취급 전반(MSDS 근거 법)에 적용")은 줄에 쓰지 않고 (i)로 */}
           {g.appliesNote && <InfoTip label={`적용 여부 ${g.applies}`} text={g.appliesNote} />}
         </div>
-        <div className={LIST_CELL}>
+        <div className={`${LIST_CELL} flex flex-col items-start gap-1.5 md:items-end`}>
+          {/* 진행 중인 입법·행정예고가 있으면 날짜 칸 위에 한 줄(2026-12-04, notice-parts.tsx) */}
+          <NoticeOpenLine notices={g.notices} today={today} />
+          {/* 국회 계류 중인 법률안(2026-12-04, 30단계) */}
+          <BillPendingLine bills={g.bills} />
           <DateCell
             main={`시행 ${dotDate(g.shownEffective)}`}
             badge={<StatusBadge s={g.status} />}
@@ -146,6 +153,10 @@ export function LawGroupRow({ g, tagView }: { g: LawGroup; odd?: boolean; tagVie
               </li>
             ))}
           </ul>
+          {/* 입법예고·행정예고(2026-12-04): 예고명 원문 ↗ · 예고 기간 · 소관부처·담당 부서 · 상태, 예고 내용은 [자세히 보기] */}
+          <NoticeList notices={g.notices} today={today} />
+          {/* 국회 법률안(2026-12-04, 30단계): 법률이 있는 묶음만(고시 묶음은 국회 의안이 아님) */}
+          {g.members.some((m) => m.role === "법률") && <BillList bills={g.bills} />}
           <div>
             <p className="font-bold text-brand-navy">2026년 개정 이력</p>
             {g.history.length === 0 ? (

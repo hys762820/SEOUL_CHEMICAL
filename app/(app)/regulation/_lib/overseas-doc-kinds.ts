@@ -5,6 +5,10 @@
 // doc_type 칸 모양(어댑터가 저장한 것):
 //   일본·미국·영국·호주 = 사이트가 준 종류 그대로 / 오스트리아 "BGBl. II Nr. 339/2025 · Verordnung"(관보 번호 · Typ)
 //   스웨덴 "SFS 2008:245"(법령집 번호, 종류는 제목 첫 단어의 끝으로 본다, swedishKind) / 베트남 문서 번호(종류 없음) / 중국 2곳 빈 글자(종류 없음)
+//   EU 영어 제목 앞부분("Commission Implementing Regulation" 등, eu-cellar/real.ts euKind) / 캐나다 "법령 개정"(법령 묶음 감시의 개정 줄, 한국어 그대로)
+//   KOTRA 동향 중국·일본 "KOTRA 동향(참고)"(한국어 그대로, 2026-12-04)
+
+import { isKotraSource } from "../_adapters/overseas/kotra/types";
 
 /** 사이트별 원문 종류 → 한국어 이름(2026-12-02 담당자가 정한 표) */
 const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -18,7 +22,29 @@ const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     WelshStatutoryInstrument: "웨일스 행정입법",
   },
   "at-ris": { Verordnung: "시행령", Gesetz: "법률", Kundmachung: "공고" },
+  // 호주: 2026-12-04 담당자가 정함(F2026L00772 처음 나옴)
+  "au-frl": { LegislativeInstrument: "하위 법령" },
   "se-riksdag": { Förordning: "시행령", Lag: "법률", Balk: "법전", Kungörelse: "고시", SFS: "법령집" },
+  // EU(2026-12-04, 29단계 담당자 승인 표)
+  "eu-cellar": {
+    Regulation: "규칙",
+    "Commission Regulation": "위원회 규칙",
+    "Commission Implementing Regulation": "위원회 시행규칙",
+    "Commission Delegated Regulation": "위원회 위임규칙",
+    "Council Regulation": "이사회 규칙",
+    "Council Implementing Regulation": "이사회 시행규칙",
+    Directive: "지침",
+    "Commission Directive": "위원회 지침",
+    "Commission Delegated Directive": "위원회 위임지침",
+    "Council Directive": "이사회 지침",
+    Decision: "결정",
+    "Commission Decision": "위원회 결정",
+    "Commission Implementing Decision": "위원회 시행결정",
+    "Commission Delegated Decision": "위원회 위임결정",
+    "Council Decision": "이사회 결정",
+    "Council Implementing Decision": "이사회 시행결정",
+    Corrigendum: "정정문", // 2026-12-04 담당자 결정
+  },
   "in-dcpc": {
     Withdrawal: "철회",
     "Extension of enforcement date": "시행일 연기",
@@ -97,6 +123,12 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
     raw = null;
   } else if (source === "in-dcpc") {
     raw = indiaKind(title, t);
+  } else if (source === "eu-cellar" && !raw && /^Corrigendum\b/i.test(title.trim())) {
+    // 종류 칸이 빈 채로 저장된 EU 정정문(2026-12-04 이전 저장분)도 제목으로 "정정문"
+    raw = "Corrigendum";
+  } else if (source === "ca-justice" || isKotraSource(source)) {
+    // 캐나다 법령 개정 줄 / KOTRA 동향 중국·일본(2026-12-04): 원문 종류가 없어 한국어("법령 개정", "KOTRA 동향(참고)")만 보인다
+    return { raw: t || null, ko: t || null, number: null, label: t || "종류 없음", key: t || DOC_KIND_NONE_KEY };
   }
   const ko = raw ? (KO_NAMES[source]?.[raw] ?? null) : null;
   const label = !raw ? "종류 없음" : ko ? `${ko} (${raw})` : raw;
