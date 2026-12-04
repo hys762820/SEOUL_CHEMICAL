@@ -1,0 +1,266 @@
+// 입법예고·행정예고(법제처 국민참여입법센터)를 감시 법령에 맞춰 regulation_law_notices 에 저장한다(2026-12-04, 27단계). 서버에서만 쓴다.
+//
+// 받기(하루 목록 4번 + 바뀐 것만 상세):
+//   입법예고 진행 중(diff=0) + 종료 중 최근 30일 안에 수정된 것(diff=1, stYdFmt = 수정일로 거름)
+//   행정예고 진행 중(closing=N) + 종료 중 최근 30일 안에 시작한 것(closing=Y, stYdFmt = 예고 시작일로 거름)
+//   상세는 우리 법령에 걸린 예고 중 처음 본 것, 수정일이 바뀐 것, 아직 상세를 못 받은 것만.
+// 맞추기(matchNoticeLaw):
+//   입법예고: 예고명 앞에서 감시 법령 이름(law-watch.ts, 법률·시행령·시행규칙)을 가장 긴 것부터 찾고,
+//     이름 바로 뒤가 "일부·전부·제정·폐지·개정·안" 같은 말일 때만 건다
+//     (「관세법 제71조에 따른 할당관세의 적용에 관한 규정」이 "관세법"으로 걸리지 않게).
+//   행정예고: 예고명 안에 감시 고시 이름(또는 검색어)이 있으면 건다.
+//   둘 다 「」·따옴표·띄어쓰기·가운뎃점을 지우고 비교한다. 품목 이름만 들어 있는 예고는 넣지 않는다(2026-12-04 결정).
+// 상태: 사이트 status "수정"이면 같은 줄(kind + notice_seq)의 값을 고친다. "취소"면 줄을 남기고 status = '취소'(화면 "예고 취소", 알림 없음).
+// 처음 본 날(first_seen_at) = 공고일 09:00(서울). 올해 이력을 넣어도 카드·최근 7일에 몰리지 않게.
+// 우리가 요약하지 않는다: 예고명·기간·원문 링크, 예고 내용은 원문 글자 그대로(content_text).
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { noticePageUrl } from "../_adapters/lawmaking";
+import type { LawmakingAdapter, LawNotice, NoticeDetail, NoticeKind, NoticeStatus } from "../_adapters/lawmaking";
+import { LAW_WATCH } from "./law-watch";
+import type { LawWatch } from "./law-watch";
+
+export const NOTICES_TABLE = "regulation_law_notices";
+/** 매일: 종료된 예고는 최근 며칠 안에 수정(입법)·시작(행정)된 것까지 받는다. */
+export const NOTICE_RECENT_DAYS = 30;
+
+// ---- 맞추기 ----
+
+function norm(s: string): string {
+  return s.replace(/^\[[^\]]*\]\s*/, "").replace(/[「」『』"'“”‘’\s·ㆍ]/g, "");
+}
+
+const LAW_NAMES = LAW_WATCH.filter((w) => w.kind === "law")
+  .map((w) => ({ w, n: norm(w.name) }))
+  .sort((a, b) => b.n.length - a.n.length);
+const RULE_NAMES = LAW_WATCH.filter((w) => w.kind === "admrul").map((w) => ({ w, ns: [...new Set([norm(w.name), norm(w.query)])] }));
+/** 법령 이름 바로 뒤에 와야 하는 말(이름이 더 이어지는 다른 규정을 거르려고) */
+const AFTER_LAW_NAME = /^(일부|전부|제정|폐지|개정|안|령안|규칙안|및|등|\()/;
+
+/** 예고명 → 감시 법령. 안 걸리면 null. */
+export function matchNoticeLaw(n: Pick<LawNotice, "kind" | "title">): LawWatch | null {
+  const t = norm(n.title);
+  if (n.kind === "입법") {
+    for (const { w, n: name } of LAW_NAMES) {
+      if (!t.startsWith(name)) continue;
+      return AFTER_LAW_NAME.test(t.slice(name.length)) ? w : null; // 가장 긴 이름에서만 판단한다
+    }
+    return null;
+  }
+  return RULE_NAMES.find(({ ns }) => ns.some((x) => t.includes(x)))?.w ?? null;
+}
+
+// ---- 줄 ----
+
+export type NoticeRow = {
+  kind: NoticeKind;
+  notice_seq: string;
+  mapping_id: string;
+  announce_type: string;
+  title: string;
+  law_name: string;
+  law_class: string;
+  ministry: string;
+  department: string | null;
+  notice_no: string;
+  noticed_on: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  modified_on: string | null;
+  status: NoticeStatus;
+  url: string;
+  content_text: string | null;
+  content_at: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+};
+
+/** 공고일 09:00(서울). 공고일이 없으면 지금. */
+export function noticeFirstSeenAt(noticedOn: string | null, now: Date): string {
+  return noticedOn ? new Date(`${noticedOn}T09:00:00+09:00`).toISOString() : now.toISOString();
+}
+
+/** 목록에서 고칠 수 있는 칸(이 값이 바뀌면 줄을 고친다). */
+const LIST_FIELDS = ["mapping_id", "announce_type", "title", "law_name", "law_class", "ministry", "notice_no", "noticed_on", "starts_on", "ends_on", "modified_on", "status"] as const;
+type ListField = (typeof LIST_FIELDS)[number];
+
+function listValues(n: LawNotice, law: LawWatch): Pick<NoticeRow, ListField> {
+  return {
+    mapping_id: n.mappingId,
+    announce_type: n.announceType,
+    title: n.title,
+    law_name: law.name,
+    law_class: n.lawClass,
+    ministry: n.ministry,
+    notice_no: n.noticeNo,
+    noticed_on: n.noticedOn,
+    starts_on: n.startsOn,
+    ends_on: n.endsOn,
+    modified_on: n.modifiedOn,
+    status: n.status,
+  };
+}
+
+const FIELD_WORDS: Record<ListField, string> = {
+  mapping_id: "매핑 번호",
+  announce_type: "공고 종류",
+  title: "예고명",
+  law_name: "법령",
+  law_class: "법령 종류",
+  ministry: "소관부처",
+  notice_no: "공고번호",
+  noticed_on: "공고일",
+  starts_on: "시작일",
+  ends_on: "마감일",
+  modified_on: "수정일",
+  status: "상태",
+};
+
+// ---- 계획(dry-run) ----
+
+type Existing = Pick<NoticeRow, "kind" | "notice_seq" | ListField | "content_at"> & { id: number };
+
+export type NoticePlanLine = {
+  notice: LawNotice;
+  law: LawWatch;
+  action: "새로" | "고침" | "그대로";
+  changed: string[]; // 고친 칸 이름(쉬운 말)
+  needDetail: boolean;
+  id: number | null; // 있는 줄 id
+};
+
+export type NoticePlan = {
+  received: number; // 받은 예고 수(같은 예고 하나로)
+  lines: NoticePlanLine[]; // 우리 법령에 걸린 것
+};
+
+/** 같은 예고가 진행·종료 목록에 다 오면 진행 쪽을 쓴다. */
+function dedupe(notices: LawNotice[]): LawNotice[] {
+  const m = new Map<string, LawNotice>();
+  for (const n of notices) {
+    const k = `${n.kind}:${n.seq}`;
+    const had = m.get(k);
+    if (!had || (n.open && !had.open)) m.set(k, n);
+  }
+  return [...m.values()];
+}
+
+export async function planNotices(db: SupabaseClient, notices: LawNotice[]): Promise<NoticePlan> {
+  const all = dedupe(notices);
+  const hits = all.flatMap((notice) => {
+    const law = matchNoticeLaw(notice);
+    return law ? [{ notice, law }] : [];
+  });
+  const existing = new Map<string, Existing>();
+  for (const kind of ["입법", "행정"] as const) {
+    const seqs = hits.filter((h) => h.notice.kind === kind).map((h) => h.notice.seq);
+    for (let i = 0; i < seqs.length; i += 200) {
+      const { data, error } = await db
+        .from(NOTICES_TABLE)
+        .select(["id", "kind", "notice_seq", "content_at", ...LIST_FIELDS].join(", "))
+        .eq("kind", kind)
+        .in("notice_seq", seqs.slice(i, i + 200));
+      if (error) throw new Error(`예고 표 읽기 실패: ${error.message}`);
+      for (const r of (data ?? []) as unknown as Existing[]) existing.set(`${r.kind}:${r.notice_seq}`, r);
+    }
+  }
+  const lines = hits.map(({ notice, law }): NoticePlanLine => {
+    const had = existing.get(`${notice.kind}:${notice.seq}`);
+    if (!had) return { notice, law, action: "새로", changed: [], needDetail: true, id: null };
+    const now = listValues(notice, law);
+    const changed = LIST_FIELDS.filter((f) => (had[f] ?? null) !== (now[f] ?? null)).map((f) => FIELD_WORDS[f]);
+    const needDetail = had.content_at == null || (had.modified_on ?? null) !== (notice.modifiedOn ?? null);
+    return { notice, law, action: changed.length ? "고침" : "그대로", changed, needDetail, id: had.id };
+  });
+  lines.sort((a, b) => (b.notice.noticedOn ?? "").localeCompare(a.notice.noticedOn ?? ""));
+  return { received: all.length, lines };
+}
+
+// ---- 저장 ----
+
+export type NoticeSaveResult = { inserted: number; updated: number; touched: number; details: number; detailFailures: string[] };
+
+/**
+ * 계획대로 저장한다. 상세가 필요한 줄은 상세를 받아(한 번에 하나씩) 담당 부서·예고 내용을 같이 넣는다.
+ * 상세를 못 받으면 목록 값만 저장하고 content_at 을 비워 둔다(다음 날 다시 받는다).
+ */
+export async function saveNotices(db: SupabaseClient, adapter: LawmakingAdapter, plan: NoticePlan, now: Date): Promise<NoticeSaveResult> {
+  const res: NoticeSaveResult = { inserted: 0, updated: 0, touched: 0, details: 0, detailFailures: [] };
+  const nowIso = now.toISOString();
+  for (const line of plan.lines) {
+    const n = line.notice;
+    let detail: NoticeDetail | null = null;
+    if (line.needDetail) {
+      try {
+        detail = await adapter.getDetail(n);
+        res.details++;
+      } catch (e) {
+        if (e instanceof Error && e.name === "LawmakingAccessError") throw e; // 403·401 이면 바로 멈춘다
+        res.detailFailures.push(`${n.kind} ${n.seq}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    // 예고 내용이 비어 오면 받은 것으로 치지 않는다(content_at 을 비워 두어 다음에 다시 받는다).
+    if (detail && !detail.contentText) {
+      res.detailFailures.push(`${n.kind} ${n.seq}: 예고 내용이 비어 있음`);
+      detail = null;
+    }
+    const detailCols = detail ? { department: detail.department, content_text: detail.contentText, content_at: nowIso } : {};
+    if (line.id == null) {
+      const row: NoticeRow = {
+        kind: n.kind,
+        notice_seq: n.seq,
+        ...listValues(n, line.law),
+        department: null,
+        url: noticePageUrl(n.kind, n.seq),
+        content_text: null,
+        content_at: null,
+        ...detailCols,
+        first_seen_at: noticeFirstSeenAt(n.noticedOn, now),
+        last_seen_at: nowIso,
+      };
+      const { error } = await db.from(NOTICES_TABLE).insert(row);
+      if (error) throw new Error(`예고 저장 실패(${n.kind} ${n.seq}): ${error.message}`);
+      res.inserted++;
+    } else {
+      const patch = { ...(line.action === "고침" ? listValues(n, line.law) : {}), ...detailCols, last_seen_at: nowIso };
+      const { error } = await db.from(NOTICES_TABLE).update(patch).eq("id", line.id);
+      if (error) throw new Error(`예고 고치기 실패(${n.kind} ${n.seq}): ${error.message}`);
+      if (line.action === "고침") res.updated++;
+      else res.touched++;
+    }
+  }
+  return res;
+}
+
+// ---- 받기 ----
+
+function addDays(iso: string, n: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** 매일 받을 목록 4번: 진행 중 전부 + 최근 30일(입법 수정일·행정 시작일) 종료. */
+export async function fetchDailyNotices(adapter: LawmakingAdapter, today: string): Promise<LawNotice[]> {
+  const since = addDays(today, -NOTICE_RECENT_DAYS);
+  return [
+    ...(await adapter.listLegislative({ open: true })),
+    ...(await adapter.listLegislative({ open: false, since })),
+    ...(await adapter.listAdministrative({ open: true })),
+    ...(await adapter.listAdministrative({ open: false, since })),
+  ];
+}
+
+/**
+ * 이력(since 이후 공고된 예고). 입법 종료 목록은 수정일로 걸러 오므로 공고일로 한 번 더 거른다.
+ * 행정 종료 목록은 시작일로 걸러 와서, 공고일이 그보다 이른 예고도 시작일이 since 이후면 온다(공고일로 거름).
+ */
+export async function fetchNoticesSince(adapter: LawmakingAdapter, since: string): Promise<LawNotice[]> {
+  const all = [
+    ...(await adapter.listLegislative({ open: true })),
+    ...(await adapter.listLegislative({ open: false, since })),
+    ...(await adapter.listAdministrative({ open: true })),
+    ...(await adapter.listAdministrative({ open: false, since })),
+  ];
+  return all.filter((n) => (n.noticedOn ?? "") >= since);
+}

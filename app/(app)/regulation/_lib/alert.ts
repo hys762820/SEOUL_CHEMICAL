@@ -19,6 +19,12 @@ const PAST_PREFIX = "[과거 이력] ";
 /** 본문에서 묶는 순서(화면 정렬도 같다). 공통 적용은 확인 필요 다음. */
 export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "공통 적용", "용도에 따라", "해당 없음(다른 물질)"];
 
+/**
+ * 새로 본 입법예고·행정예고(감시 법령에 걸린 것, 2026-12-04). "■ 법령 변경" 묶음 아래 "입법예고: <예고명> (의견 마감 YYYY-MM-DD)" 한 줄 + 원문.
+ * 예고 취소는 넣지 않는다(부르는 쪽에서 뺀다). 우리가 요약하지 않는다(예고명·마감일·원문 링크만).
+ */
+export type AlertLawNotice = { kind: "입법" | "행정"; title: string; endsOn: string | null; url: string };
+
 /** 매일 확인에서 FAILURE_STREAK_ALERT번 이상 이어진 조회 실패(화면 팝업과 같은 것) */
 export type AlertFailure = { label: string; itemLabel: string; days: number; firstDay: string };
 
@@ -56,17 +62,24 @@ export function buildRegulationAlert(opts: {
   to: string[];
   notices?: string[]; // 맨 아래에 붙일 안내 (HS 코드 확인 필요, 새 HS부호 파일 등)
   lawItems?: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts). 있으면 법령 줄 아래 "관련 품목: …" 한 줄
+  lawNotices?: AlertLawNotice[]; // 새 입법예고·행정예고(2026-12-04)
 }): EmailMessage | null {
   const { changes, failures, date, to } = opts;
   const related = (c: Change) => (opts.lawItems ? relatedItemsText(opts.lawItems.get(c.name_ko ?? "")) : null);
   const notices = opts.notices ?? [];
-  if (changes.length === 0) return null;
+  const lawNotices = opts.lawNotices ?? [];
+  if (changes.length === 0 && lawNotices.length === 0) return null;
+  const noticeLine = (n: AlertLawNotice) => `${n.kind}예고: ${n.title} (의견 마감 ${n.endsOn ?? "-"})`;
+  const lawCount = changes.filter((c) => c.source === "law").length;
+  // "■ 법령 변경 (2건)", 예고가 있으면 "(2건 · 예고 1건)", 예고만이면 "(예고 1건)"
+  const lawHead = `법령 변경 (${[lawCount ? `${lawCount}건` : "", lawNotices.length ? `예고 ${lawNotices.length}건` : ""].filter(Boolean).join(" · ")})`;
 
   const count = (a: Applies) => changes.filter((c) => c.applies === a).length;
   const needCheck = count("확인 필요");
-  const referenceOnly = changes.every((c) => c.applies === "해당 없음(다른 물질)");
+  const referenceOnly = changes.length > 0 && lawNotices.length === 0 && changes.every((c) => c.applies === "해당 없음(다른 물질)");
   const subject =
-    `[규제 알림] ${date} 변경 ${changes.length}건` +
+    `[규제 알림] ${date} ` +
+    [changes.length ? `변경 ${changes.length}건` : "", lawNotices.length ? `입법·행정예고 ${lawNotices.length}건` : ""].filter(Boolean).join(" · ") +
     (needCheck > 0 ? ` (확인 필요 ${needCheck})` : "") +
     (referenceOnly ? " (참고)" : "");
 
@@ -84,19 +97,22 @@ export function buildRegulationAlert(opts: {
   // ---- 글자 본문 ----
   const text: string[] = [];
   text.push(`규제 변경 알림 (${date})`);
-  text.push(
-    `변경 ${changes.length}건: ${APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / ")}` +
-      (lawChanges.length ? ` (그중 법령 ${lawChanges.length}건)` : ""),
-  );
+  if (changes.length > 0) {
+    text.push(
+      `변경 ${changes.length}건: ${APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / ")}` +
+        (lawChanges.length ? ` (그중 법령 ${lawChanges.length}건)` : ""),
+    );
+  }
+  if (lawNotices.length > 0) text.push(`새 입법·행정예고 ${lawNotices.length}건(아직 확정되지 않은 개정안, 의견 제출 기간 안내)`);
   if (referenceOnly) text.push("우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.");
   for (const g of groups) {
     text.push("");
     text.push(`■ ${g.applies} (${g.list.length}건)`);
     for (const c of g.list) text.push(`- ${lineText(c)}`);
   }
-  if (lawChanges.length > 0) {
+  if (lawChanges.length > 0 || lawNotices.length > 0) {
     text.push("");
-    text.push(`■ 법령 변경 (${lawChanges.length}건)`);
+    text.push(`■ ${lawHead}`);
     for (const g of lawGroups) {
       text.push(`  ■ ${g.applies} (${g.list.length}건)`);
       for (const c of g.list) {
@@ -105,6 +121,10 @@ export function buildRegulationAlert(opts: {
         if (r) text.push(`    ${r}`);
         text.push(`    원문: ${lawLink(c)}`);
       }
+    }
+    for (const n of lawNotices) {
+      text.push(`  - ${noticeLine(n)}`);
+      text.push(`    원문: ${n.url}`);
     }
   }
   if (failureLines.length > 0) {
@@ -124,11 +144,14 @@ export function buildRegulationAlert(opts: {
   // ---- HTML 본문 ----
   const html: string[] = [];
   html.push(`<h2>규제 변경 알림 (${esc(date)})</h2>`);
-  html.push(
-    `<p>변경 ${changes.length}건: ${esc(APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / "))}` +
-      (lawChanges.length ? ` (그중 법령 ${lawChanges.length}건)` : "") +
-      "</p>",
-  );
+  if (changes.length > 0) {
+    html.push(
+      `<p>변경 ${changes.length}건: ${esc(APPLIES_ORDER.map((a) => `${a} ${count(a)}`).join(" / "))}` +
+        (lawChanges.length ? ` (그중 법령 ${lawChanges.length}건)` : "") +
+        "</p>",
+    );
+  }
+  if (lawNotices.length > 0) html.push(`<p>새 입법·행정예고 ${lawNotices.length}건(아직 확정되지 않은 개정안, 의견 제출 기간 안내)</p>`);
   if (referenceOnly) html.push("<p>우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.</p>");
   for (const g of groups) {
     html.push(`<h3>${esc(g.applies)} (${g.list.length}건)</h3>`);
@@ -136,8 +159,8 @@ export function buildRegulationAlert(opts: {
     for (const c of g.list) html.push(`<li>${esc(lineText(c)).replace(/\n/g, "<br>")}</li>`);
     html.push("</ul>");
   }
-  if (lawChanges.length > 0) {
-    html.push(`<h3>법령 변경 (${lawChanges.length}건)</h3>`);
+  if (lawChanges.length > 0 || lawNotices.length > 0) {
+    html.push(`<h3>${esc(lawHead)}</h3>`);
     for (const g of lawGroups) {
       html.push(`<h4>■ ${esc(g.applies)} (${g.list.length}건)</h4>`);
       html.push("<ul>");
@@ -146,6 +169,11 @@ export function buildRegulationAlert(opts: {
         const r = related(c);
         html.push(`<li>${esc(lawLineText(c))}${r ? `<br>${esc(r)}` : ""} <a href="${esc(url)}">원문 보기</a></li>`);
       }
+      html.push("</ul>");
+    }
+    if (lawNotices.length > 0) {
+      html.push("<ul>");
+      for (const n of lawNotices) html.push(`<li>${esc(noticeLine(n))} <a href="${esc(n.url)}">원문 보기</a></li>`);
       html.push("</ul>");
     }
   }

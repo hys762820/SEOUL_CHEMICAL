@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
 import { groupLaws, hasUpcoming } from "../_lib/law-groups";
 import type { LawRowView } from "../_lib/screen-data";
+import type { NoticeView } from "../_lib/notice-view";
 import { AppliesInfo } from "./applies-info";
 import { LawGroupRow } from "./law-group-row";
 import { ItemMultiSelect } from "./item-multi-select";
@@ -25,8 +26,10 @@ export function LawsTab({
   today,
   view,
   items,
+  notices = [],
 }: {
   rows: LawRowView[];
+  notices?: NoticeView[]; // 입법예고·행정예고(notice-screen.ts loadNotices, 2026-12-04). 묶음마다 붙인다
   lastCheckedAt: string | null; // 법령 확인 실행이 끝난 시각
   headerCheckedAt: string | null; // 화면 제목 줄의 마지막 확인 시각
   today: string;
@@ -36,7 +39,7 @@ export function LawsTab({
   // 품목 거르기(?item=19,4, 2026-12-03): 고른 품목이 관련 품목에 들어 있는 묶음만("모든 품목" 묶음은 늘 보인다). 곧 시행 거르기와 같이 쓴다
   const byItem = (g: LawGroup) =>
     view.itemList.length === 0 || Boolean(g.related?.all) || Boolean(g.related?.items.some((i) => view.itemList.includes(i.no)));
-  const groups = groupLaws(rows, today).filter(byItem);
+  const groups = groupLaws(rows, today, notices).filter(byItem);
   const soonCount = groups.filter(hasUpcoming).length;
   const shown = (view.soon ? groups.filter(hasUpcoming) : groups).sort((a, b) => a.name.localeCompare(b.name, "ko"));
   const total = shown.length;
@@ -84,7 +87,7 @@ export function LawsTab({
       ) : (
         <ul className="divide-y divide-line">
           {pageRows.map((g) => (
-            <LawGroupRow key={g.key} g={g} tagView={tagView} />
+            <LawGroupRow key={g.key} g={g} tagView={tagView} today={today} />
           ))}
         </ul>
       )}

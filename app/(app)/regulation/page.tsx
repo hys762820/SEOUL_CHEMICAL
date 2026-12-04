@@ -37,6 +37,7 @@ import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
+import { loadNoticeCheck, loadNotices, loadNoticesPage } from "./_lib/notice-screen";
 
 // 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
@@ -73,7 +74,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const today = seoulDate(new Date());
   // 지금 품목 목록(기본 28종 + 추가 품목)은 item-list.ts 하나로 읽는다.
-  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt, lastSuccess] = await Promise.all([
+  const [lastRun, settings, items, unwatchedLaws, runs, lawItems, lastFinishedAt, lastSuccess, noticeCheck] = await Promise.all([
     loadLastRun(db),
     loadItemSettings(db),
     loadItemList(db),
@@ -82,6 +83,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     loadLawItems(db), // 목록의 관련 품목과 카드의 해당 품목 태그가 같이 쓴다
     loadLastFinishedAt(db),
     loadLastSuccessAt(db), // 카드 위 한 줄(국내·해외 마지막 성공 확인)
+    loadNoticeCheck(db), // 카드 위 한 줄의 입법·행정예고 부분(2026-12-04)
   ]);
   const checkedText = lastFinishedAt ? shortDateTime(lastFinishedAt) : null;
   // ?item=: 지금 품목 목록에 없는 번호는 무시한다(item = 남은 것 중 첫 번호, 품목 탭은 이것 하나를 고른 것으로 본다).
@@ -92,23 +94,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const alertsOff = alertsOffItemNos(settings);
   const hsIssues = hsCodeIssues(settings, items);
   const listView = view.tab === "changes";
-  const [summary, overseasSummary, changesPage] = await Promise.all([
+  const noticeList = listView && view.kind === "notice"; // 변경 내역 구분 "예고": 예고 표를 따로 읽는다(2026-12-04)
+  const listQuery = {
+    kind: view.kind,
+    type: view.type,
+    applies: view.applies ? APPLIES_CODES[view.applies] : null,
+    sort: view.sort,
+    items: view.itemList,
+    itemLawNames: [...new Set(view.itemList.flatMap((no) => lawNamesForItem(lawItems, no)))],
+  };
+  const [summary, overseasSummary, changesPage, noticesPage] = await Promise.all([
     loadSummary(db, alertsOff, today, lawItems),
     loadOverseasSummary(db, today),
-    listView
-      ? loadChangesPage(db, {
-          query: {
-            kind: view.kind,
-            type: view.type,
-            applies: view.applies ? APPLIES_CODES[view.applies] : null,
-            sort: view.sort,
-            items: view.itemList,
-            itemLawNames: [...new Set(view.itemList.flatMap((no) => lawNamesForItem(lawItems, no)))],
-          },
-          range: periodRange(view, today),
-          page: view.page,
-        })
-      : null,
+    listView && !noticeList ? loadChangesPage(db, { query: listQuery, range: periodRange(view, today), page: view.page }) : null,
+    noticeList ? loadNoticesPage(db, { query: listQuery, range: periodRange(view, today), page: view.page }) : null,
   ]);
   const banners = buildBanners({
     hsIssueCount: hsIssues.length,
@@ -130,7 +129,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         {/* 확인 시각은 요약 카드 바로 위 한 줄(CheckLine, 국내·해외 같이)에 있다(2026-12-03) */}
       </div>
       <NoticeBanners banners={banners} />
-      <CheckLine domestic={lastSuccess.domestic} overseas={lastSuccess.overseas} today={today} />
+      <CheckLine domestic={lastSuccess.domestic} overseas={lastSuccess.overseas} notices={noticeCheck.at} today={today} />
       <SummaryCards summary={summary} overseas={overseasSummary} view={view} />
       <Tabs view={view} />
       {view.tab === "changes" && (
@@ -142,6 +141,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo, use: it.use }))}
           lawItems={lawItems}
           checkedText={checkedText}
+          notices={noticesPage}
         />
       )}
       {view.tab === "items" && (
@@ -164,7 +164,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           lawCounts={new Map(items.map((it) => [it.no, lawGroupCountForItem(lawItems, it.no)]))}
         />
       )}
-      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
+      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} notices={await loadNotices(db)} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
       {view.tab === "overseas" && (
         <OverseasTab
           data={await loadOverseasPage(db, {

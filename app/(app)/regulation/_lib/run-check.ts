@@ -39,6 +39,10 @@ import type { DbLawRow } from "./law-check";
 import { LAW_WATCH } from "./law-watch";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
+import { getLawmakingAdapter, LawmakingAccessError, noticePageUrl } from "../_adapters/lawmaking";
+import type { AlertLawNotice } from "./alert";
+import { fetchDailyNotices, planNotices, saveNotices } from "./law-notices";
+import { NOTICE_RUN_SOURCE } from "./notice-screen";
 import type { RunRecord } from "./failure-streak";
 
 export type RunOptions = {
@@ -399,6 +403,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const law = await runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log, progress: opts.progress });
   const allChanges = [...changes, ...law.changes];
 
+  // ---- 5-1-2. 입법예고·행정예고 (국민참여입법센터, 2026-12-04). 실패해도 계속한다. 연속 실패 세기(5-2)에는 넣지 않는다 ----
+  const noticeStep = await runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress });
+
   // ---- 5-2. 연속 실패 세기: 지난 실행 기록(읽기만) + 이번 실행(메모리 안, 기록과 같은 모양) ----
   // 하루 이틀 실패는 메일에 넣지 않고, FAILURE_STREAK_ALERT번 이상 이어진 것만 넣는다(화면 팝업과 같다, failure-streak.ts).
   // 다시 시도·실패 기록·"못 가져온 출처는 기준을 그대로 둔다" 규칙은 그대로다.
@@ -457,6 +464,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       to,
       notices,
       lawItems,
+      lawNotices: noticeStep.newNotices,
     });
     log("");
     log("== 알림 메일");
@@ -507,6 +515,20 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`collection_runs에 regulation-law 1줄 기록했습니다.`);
   } else if (db) {
     log(`  regulation-law: ${lawNote} (저장하지 않음)`);
+  }
+  // 입법예고·행정예고: 쓰는 실행만 기록한다(실패도). 이 기록은 연속 실패 팝업·메일에 쓰지 않는다(failure-streak.ts 출처 목록에 없음).
+  if (noticeStep.record) {
+    await recordCollectionRun({
+      source: NOTICE_RUN_SOURCE,
+      startedAt,
+      success: noticeStep.success,
+      error: noticeStep.errorText,
+      itemCount: noticeStep.found,
+      note: noticeStep.note,
+    });
+    log(`collection_runs에 ${NOTICE_RUN_SOURCE} 1줄 기록했습니다.`);
+  } else if (db && noticeStep.mode === "real") {
+    log(`  ${NOTICE_RUN_SOURCE}: ${noticeStep.note} (저장하지 않음)`);
   }
   // 매일 HS 점검(UNI-PASS): 조회한 실행만 기록한다. 실패가 있으면 조회 실패 출처로 센다(loadLastRun).
   if (hsApi.mode === "real") {
@@ -694,6 +716,84 @@ async function runLawStep(ctx: {
     result.record = canWrite;
   }
   return result;
+}
+
+// ---- 입법예고·행정예고 단계 ----
+
+type NoticeStepResult = {
+  mode: "real" | "sample";
+  newNotices: AlertLawNotice[]; // 메일에 넣을 새 예고(예고 취소 뺌)
+  found: number; // 감시 법령에 걸린 예고 수
+  record: boolean; // collection_runs 에 남길지(쓰는 실행)
+  success: boolean;
+  errorText?: string;
+  note: string;
+};
+
+/**
+ * 하루 목록 4번 + 바뀐 것만 상세(law-notices.ts). 쓰는 실행(dry-run 아님, DB 있음, 실제 키)만 표에 쓴다.
+ * 401·403(승인 전, 신청한 IP 가 아닌 곳)이면 이 단계만 건너뛰고 기록에 쉬운 말로 남긴다. 오류는 밖으로 던지지 않는다.
+ */
+async function runNoticeStep(ctx: {
+  db: ReturnType<typeof createSupabaseAdminClient> | null;
+  dryRun: boolean;
+  startedAt: Date;
+  log: (line: string) => void;
+  progress?: (text: string) => void;
+}): Promise<NoticeStepResult> {
+  const { db, dryRun, startedAt, log } = ctx;
+  const adapter = getLawmakingAdapter();
+  const out: NoticeStepResult = { mode: adapter.source, newNotices: [], found: 0, record: false, success: true, note: "" };
+  log("");
+  log(`== 입법예고·행정예고 (국민참여입법센터${adapter.source === "real" ? "" : ", 샘플 — REGULATION_LAWMAKING_OC 없음"})`);
+  if (!db || adapter.source !== "real") {
+    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
+    out.note = "건너뜀(키 없음)";
+    return out;
+  }
+  const canWrite = !dryRun;
+  try {
+    ctx.progress?.("입법·행정예고 조회 중");
+    const plan = await planNotices(db, await fetchDailyNotices(adapter, seoulDate(startedAt)));
+    out.found = plan.lines.length;
+    const n = (a: string) => plan.lines.filter((l) => l.action === a).length;
+    log(`목록 요청 ${adapter.calls()}번, 받은 예고 ${plan.received}건 → 감시 법령에 걸림 ${plan.lines.length}건 (새로 ${n("새로")} · 고침 ${n("고침")} · 그대로 ${n("그대로")})`);
+    for (const l of plan.lines.filter((x) => x.action !== "그대로")) {
+      log(`  [${l.action}${l.changed.length ? `: ${l.changed.join(", ")}` : ""}] ${l.notice.kind}예고 | ${l.law.name} | ${l.notice.title} | 의견 마감 ${l.notice.endsOn ?? "-"}${l.notice.status ? ` | ${l.notice.status}` : ""}`);
+    }
+    out.newNotices = plan.lines
+      .filter((l) => l.action === "새로" && l.notice.status !== "취소")
+      .map((l) => ({ kind: l.notice.kind, title: l.notice.title, endsOn: l.notice.endsOn, url: noticePageUrl(l.notice.kind, l.notice.seq) }));
+    out.note = `걸림 ${plan.lines.length}건 / 새로 ${n("새로")}건 / 고침 ${n("고침")}건`;
+    if (canWrite) {
+      out.record = true;
+      const before = adapter.calls();
+      const r = await saveNotices(db, adapter, plan, startedAt);
+      out.note += ` / 상세 ${r.details}건 / 요청 ${adapter.calls()}번`;
+      log(`예고 표에 저장했습니다 (새로 ${r.inserted}, 고침 ${r.updated}, 확인만 ${r.touched}, 상세 요청 ${adapter.calls() - before}번).`);
+      if (r.detailFailures.length) {
+        out.success = false;
+        out.errorText = r.detailFailures.join("\n").slice(0, 4000);
+        log(`  상세 실패 ${r.detailFailures.length}건(다음 실행에서 다시 받음)`);
+      }
+    }
+  } catch (e) {
+    out.success = false;
+    out.newNotices = [];
+    out.record = canWrite;
+    if (e instanceof LawmakingAccessError) {
+      // 운영 서버(Vercel)는 IP 가 고정되지 않아 여기로 온다. 화면 마지막 확인 줄은 "입법·행정예고: 준비 중".
+      out.errorText = e.message;
+      out.note = `건너뜀: ${e.message}`;
+      log(`건너뜀: ${e.message}`);
+    } else {
+      const msg = e instanceof Error ? e.message : String(e);
+      out.errorText = msg.slice(0, 4000);
+      out.note = "입법·행정예고 확인 실패";
+      log(`입법·행정예고 확인 실패(다른 확인은 계속): ${msg}`);
+    }
+  }
+  return out;
 }
 
 function chemCount(facts: Fact[], chem: ChemBaseline, s: "A" | "B" | "C") {

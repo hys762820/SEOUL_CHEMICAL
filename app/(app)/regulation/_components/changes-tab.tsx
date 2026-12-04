@@ -7,6 +7,8 @@ import { LAW_WATCH } from "../_lib/law-watch";
 import { APPLIES_ORDER } from "../_lib/alert";
 import type { LawItems } from "../_lib/change-words";
 import type { ChangesPage } from "../_lib/screen-data";
+import type { NoticesPage } from "../_lib/notice-screen";
+import { NoticeItem } from "./notice-parts";
 import { AppliesInfo } from "./applies-info";
 import { ChangeItem } from "./change-item";
 import { ConditionChips } from "./condition-chips";
@@ -34,6 +36,9 @@ import type { AppliesCode, ListKind, ListSort, ListType, ViewState } from "./vie
 // 칩(condition-chips.tsx)은 머리줄 메뉴로 거는 조건(구분·변경 내용·적용 여부·일자 정렬)에만 있고 ✕로 하나씩 푼다. 없으면 칩 줄을 숨긴다.
 // 기간은 오른쪽 버튼에만 보인다: 눌린 [최근 7일]·[최근 30일]을 한 번 더 누르면 전체 기간(?period=all), [기간 설정]은 날짜를 정하면 "11/01~11/30"과 ✕.
 // 전체 기간이면 버튼 줄 앞에 작은 글씨 "전체 기간". 품목은 오른쪽 품목 체크 목록에만 보인다(item-multi-select.tsx, 여러 개 고를 수 있음, [전체 해제]로 풀림).
+// 구분 "예고"(?kind=notice, 2026-12-04): 입법예고·행정예고 표(regulation_law_notices)를 따로 읽어 같은 줄 모양으로(notice-parts.tsx NoticeItem).
+//   날짜 칸은 "의견 마감 YYYY.MM.DD" / 상태(예고 중 · D-N, 종료, 예고 취소) / "공고 YYYY.MM.DD". 기간은 처음 본 날(공고일 09:00)로 거른다.
+//   "전체"에는 넣지 않고, 예고에는 변경 내용 거르기가 없어 "예고"를 고르면 변경 내용 조건을 풀고 그 메뉴를 숨긴다. 첫 화면 카드 숫자에도 넣지 않는다.
 // [확인했음]·"확인한 것도 보기"는 화면에서 뺐다(DB reviewed 칸과 actions.ts의 markChangeReviewed는 그대로 둔다).
 
 const QUICK_PERIODS: (7 | 30)[] = [7, 30];
@@ -50,8 +55,10 @@ export function ChangesTab({
   items,
   lawItems,
   checkedText,
+  notices = null,
 }: {
   data: ChangesPage;
+  notices?: NoticesPage | null; // 구분 "예고"일 때만(page.tsx). 그때는 data 대신 이것을 그린다
   view: ViewState;
   alertsOff: Set<number>; // 알림 꺼진 품목: 목록에는 보이고 "알림 꺼짐" 표시
   today: string; // 서울 오늘 YYYY-MM-DD ("시행 예정" 표시용)
@@ -59,7 +66,9 @@ export function ChangesTab({
   lawItems: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts)
   checkedText: string | null; // 마지막 확인 "12/01 07:30"(빈 목록 문구 끝에 붙인다). 기록 없으면 null
 }) {
-  const { rows, total, page, pageCount } = data;
+  const noticeMode = view.kind === "notice" && notices != null;
+  const { rows } = data;
+  const { total, page, pageCount } = noticeMode ? notices : data;
   // 줄 3번째 줄 끝 원문 링크(도착지 이름): 법령은 그 법령 원문(법률·시행령·시행규칙·고시), MSDS·위험물은 그 출처 화면. 세관장확인·화학물질 정보는 자세히 보기 링크만
   const sourceLinkFor = (c: (typeof rows)[number]): { label: string; url: string } | null => {
     if (c.source === "law") {
@@ -94,10 +103,10 @@ export function ChangesTab({
   // 걸린 조건 칩: 머리줄 메뉴 조건만(구분 → 변경 내용 → 적용 여부 → 일자). ✕ 주소는 그 조건만 푼 것(1쪽으로).
   const chips: Chip[] = [];
   if (view.kind) chips.push({ label: "구분", value: KIND_LABEL[view.kind], clearHref: viewHref(view, { kind: null }) });
-  if (view.type) chips.push({ label: "변경 내용", value: TYPE_LABEL[view.type], clearHref: viewHref(view, { type: null }) });
+  if (view.type && !noticeMode) chips.push({ label: "변경 내용", value: TYPE_LABEL[view.type], clearHref: viewHref(view, { type: null }) });
   if (view.applies) chips.push({ label: "적용 여부", value: appliesShort(view.applies), clearHref: viewHref(view, { applies: null }) });
   if (view.sort !== "new") chips.push({ label: "일자", value: SORT_LABEL[view.sort], clearHref: viewHref(view, { sort: "new" }) });
-  const filtered = chips.length > 0 || view.itemList.length > 0; // 기간 말고 걸린 조건이 있는지(빈 목록 안내 글)
+  const filtered = chips.some((c) => !(noticeMode && c.label === "구분")) || view.itemList.length > 0; // 기간 말고 걸린 조건이 있는지(빈 목록 안내 글)
 
   return (
     <Panel>
@@ -107,7 +116,7 @@ export function ChangesTab({
           <div className="font-semibold text-ink">규제·법령 변경 내역</div>
           <div className="flex flex-wrap items-center gap-2">
             {/* 변경 내용 ▾ | 기간 버튼(2026-12-03 목록 위 메뉴 줄에서 옮김). 품목 ▾는 목록 머리줄 품목 칸 위 */}
-            <span className="text-[12.5px] font-semibold text-ink">
+            <span className={`text-[12.5px] font-semibold text-ink ${noticeMode ? "hidden" : ""}`}>
               <HeaderMenu
                 label="변경 내용"
                 current={view.type ? TYPE_LABEL[view.type] : null}
@@ -155,7 +164,10 @@ export function ChangesTab({
             <HeaderMenu
               label="구분"
               current={view.kind ? KIND_LABEL[view.kind] : null}
-              options={opts("전체", KINDS, (v) => KIND_LABEL[v], view.kind, "kind")}
+              options={opts("전체", KINDS, (v) => KIND_LABEL[v], view.kind, "kind").map((o, i) =>
+                // "예고"를 고르면 변경 내용 조건을 푼다(예고에는 변경 내용이 없다)
+                KINDS[i - 1] === "notice" ? { ...o, href: viewHref(view, { kind: "notice", type: null }) } : o,
+              )}
             />
           </div>
           <div className="inline-flex items-center">
@@ -171,7 +183,17 @@ export function ChangesTab({
           </div>
         </div>
 
-        {rows.length === 0 ? (
+        {noticeMode ? (
+          notices.rows.length === 0 ? (
+            <p className="py-10 text-center text-ink">{filtered ? "걸린 조건에 맞는 예고가 없습니다." : noticeEmptyText(view)}</p>
+          ) : (
+            <ul className="divide-y divide-line-soft">
+              {notices.rows.map((n) => (
+                <NoticeItem key={n.id} n={n} related={lawItems.get(n.lawName) ?? null} today={today} view={view} />
+              ))}
+            </ul>
+          )
+        ) : rows.length === 0 ? (
           <p className="py-10 text-center text-ink">{filtered ? "걸린 조건에 맞는 변경 내역이 없습니다." : emptyText(view, checkedText)}</p>
         ) : (
           <ul className="divide-y divide-line-soft">
@@ -195,6 +217,18 @@ export function ChangesTab({
       </div>
     </Panel>
   );
+}
+
+function periodWords(view: ViewState): string {
+  return view.period === "all"
+    ? "지금까지"
+    : view.period === "range"
+      ? `${view.from ?? "처음"} ~ ${view.to ?? "오늘"} 동안`
+      : `최근 ${view.period}일 동안`;
+}
+
+function noticeEmptyText(view: ViewState): string {
+  return `${periodWords(view)} 공고된 입법예고·행정예고가 없습니다. 기간을 넓혀 보세요.`;
 }
 
 function emptyText(view: ViewState, checkedText: string | null): string {

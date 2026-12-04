@@ -19,6 +19,7 @@ export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
       <div>
         <p className="font-semibold text-brand-navy">국내</p>
         <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
+        <p>입법예고·행정예고: 법제처 국민참여입법센터</p>
       </div>
       <div className="space-y-1">
         <p className="font-semibold text-brand-navy">해외</p>

@@ -11,6 +11,9 @@
 //   --since=YYYY-MM-DD  공포(발령)일이 이 날 이후인 판만(기본 2025-01-01). --list-*, --add-* 에 쓴다.
 //   --law=이름,이름   --list-law·--add-law 를 감시 목록 중 그 이름(정식 이름, 쉼표로 여럿)만으로(2026-12-04, 감시 고시 3개를 더할 때).
 //                    --list-law 는 법령마다 "넣을 줄"(이미 있는 같은 줄 뺀 수)과 넣을 줄 전부도 보여 준다(DB 읽기만).
+//   --list-notices   --since(기본 2026-01-01) 이후 공고된 입법예고·행정예고 중 감시 법령에 걸린 것과, 첫 화면 카드·최근 7일 숫자에 주는 영향만
+//                    보여 준다(DB 읽기만, 2026-12-04). --add-notices 는 상세(예고 내용·담당 부서)까지 받아 regulation_law_notices 에 넣는다.
+//                    처음 본 날 = 공고일 09:00(서울). 키: REGULATION_LAWMAKING_OC(신청할 때 등록한 IP 의 PC 에서만 됨).
 //   --migrate-law-past-field, --backfill-past-dates  (한 번짜리 정리, 2026-12-01 실행함) 예전 줄의 field·개정일·시행일 고치기.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다. 알림 메일은 보내지 않고 지금 기준표(regulation_law_versions 등)는 건드리지 않는다.
 //
@@ -30,10 +33,12 @@ const addCustoms = args.has("--add-customs");
 const removeCustoms = args.has("--remove-customs");
 const migrateLawPastField = args.has("--migrate-law-past-field");
 const backfillPastDates = args.has("--backfill-past-dates");
-const modes = [listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates];
+const listNotices = args.has("--list-notices");
+const addNotices = args.has("--add-notices");
+const modes = [listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices];
 if (modes.filter(Boolean).length !== 1) {
   console.error(
-    "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, " +
+    "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, --list-notices, --add-notices, " +
       "--migrate-law-past-field, --backfill-past-dates 중 하나를 붙여 실행하세요(--since=YYYY-MM-DD 는 같이 붙일 수 있음).",
   );
   process.exit(2);
@@ -52,6 +57,74 @@ const lawNames = (argv.find((a) => a.startsWith("--law="))?.slice("--law=".lengt
 
 const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
 const db = createSupabaseAdminClient();
+
+// ---- 입법예고·행정예고 이력 (regulation_law_notices, 2026-12-04 27단계) ----
+// --since 이후 공고된 예고 중 감시 법령에 걸린 것. --list-notices 는 넣을 줄과 첫 화면 카드·최근 7일 숫자에 주는 영향만 보여 준다
+// (DB 읽기만, 상세 요청 없음). --add-notices 는 상세(예고 내용·담당 부서)까지 받아 넣는다. 알림 메일은 만들지 않는다.
+if (listNotices || addNotices) {
+  const { getLawmakingAdapter, LawmakingAccessError } = await import("../_adapters/lawmaking/index.ts");
+  const { fetchNoticesSince, noticeFirstSeenAt, planNotices, saveNotices } = await import("./law-notices.ts");
+  const { periodStart, SUMMARY_DAYS } = await import("./screen-data.ts");
+  const adapter = getLawmakingAdapter();
+  if (adapter.source !== "real") {
+    console.error("REGULATION_LAWMAKING_OC 가 없어 샘플만 나옵니다. 이력은 실제 키로 넣으세요.");
+    process.exit(1);
+  }
+  const noticeSince = sinceArg ?? "2026-01-01";
+  let plan;
+  try {
+    plan = await planNotices(db, await fetchNoticesSince(adapter, noticeSince));
+  } catch (e) {
+    if (e instanceof LawmakingAccessError) {
+      console.error(`멈춤: ${e.message}`);
+      process.exit(1);
+    }
+    throw e;
+  }
+  const now = new Date();
+  const today = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+  const pad = (s, n) => String(s ?? "").padEnd(n);
+  console.log(`[예고 이력] ${noticeSince} 이후 공고, 받은 예고 ${plan.received}건(목록 요청 ${adapter.calls()}번) → 감시 법령에 걸림 ${plan.lines.length}건`);
+  const count = (a) => plan.lines.filter((l) => l.action === a).length;
+  console.log(`  새로 ${count("새로")} · 고침 ${count("고침")} · 그대로 ${count("그대로")} · 상세 받을 것 ${plan.lines.filter((l) => l.needDetail).length}건`);
+  console.log("");
+  console.log(["할 일", "종류", "공고일", "예고 기간            ", "상태", "법령", "예고명"].join(" | "));
+  for (const l of plan.lines) {
+    const n = l.notice;
+    const st = n.status === "취소" ? "예고 취소" : n.status === "수정" ? "수정" : n.open ? "진행 중" : "종료";
+    console.log(
+      [pad(l.action + (l.changed.length ? `(${l.changed.join(",")})` : ""), 4), n.kind, n.noticedOn, `${n.startsOn}~${n.endsOn}`, pad(st, 5), l.law.name, n.title].join(" | "),
+    );
+  }
+  // 첫 화면 카드·최근 7일: 카드와 변경 내역 숫자는 regulation_changes 만 센다(screen-data.ts loadSummary). 예고 표는 읽지 않는다.
+  const since7 = periodStart(SUMMARY_DAYS, today);
+  const lawCard = await db.from("regulation_changes").select("id").eq("source", "law").gte("detected_at", since7);
+  const all7 = await db.from("regulation_changes").select("id").gte("detected_at", since7);
+  if (lawCard.error || all7.error) throw new Error(`카드 숫자 읽기 실패: ${(lawCard.error ?? all7.error).message}`);
+  const recent = plan.lines.filter((l) => noticeFirstSeenAt(l.notice.noticedOn, now) >= since7);
+  const since7Day = new Date(new Date(since7).getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+  console.log("");
+  console.log(`[첫 화면 카드·최근 7일] 기간 ${since7Day}~${today}`);
+  console.log(`  "법령 변경" 카드 지금 ${lawCard.data.length}건 → 저장 뒤 ${lawCard.data.length}건(같음) / 최근 7일 변경 내역 전체 지금 ${all7.data.length}건 → ${all7.data.length}건(같음)`);
+  console.log(`  예고는 따로 된 표(regulation_law_notices)에 들어가 카드·변경 내역 숫자를 바꾸지 않는다.`);
+  console.log(`  처음 본 날(공고일 09:00)이 이 7일 안인 예고 ${recent.length}건: ${recent.map((l) => `${l.law.name}(${l.notice.noticedOn})`).join(", ") || "없음"}`);
+  console.log(`    → 나중에 카드나 변경 내역에 예고를 넣기로 하면 이 건수만큼 늘어난다.`);
+  if (listNotices) process.exit(0);
+
+  const before = adapter.calls();
+  try {
+    const r = await saveNotices(db, adapter, plan, now);
+    console.log(`\n저장: 새로 ${r.inserted} · 고침 ${r.updated} · 확인만 ${r.touched} · 상세 ${r.details}건(요청 ${adapter.calls() - before}번)`);
+    for (const f of r.detailFailures) console.log(`  상세 실패(다음에 다시 받음): ${f}`);
+  } catch (e) {
+    if (e instanceof LawmakingAccessError) {
+      console.error(`멈춤: ${e.message}`);
+      process.exit(1);
+    }
+    throw e;
+  }
+  process.exit(0);
+}
 
 // ---- 세관장확인 개정 이력 (field = '[과거 이력] ' + 매일 비교 칸 이름) ----
 // 세관장확인 고시 별표(HSK 10자리별 수입요건 표)의 --since 이후 판과 그 바로 앞 판을 차례로 비교해
