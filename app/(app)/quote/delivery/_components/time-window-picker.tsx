@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { clock12, exactAt, exactWindow, isFree, koClock, parseDigitsClock, windowText, type Half, WINDOW_SOURCE_LABEL, windowLabel, type TimeWindow, type WindowSource } from "../_lib/time-window";
 import { badge } from "./ui";
 
@@ -39,12 +40,16 @@ export function TimeWindowPicker({
   const [open, setOpen] = useState(false);
   const free = isFree(value);
 
-  // 날짜 칸처럼 버튼 바로 아래에 떠서 열린다 (옆 칸을 밀지 않음). 바깥을 누르면 닫힌다.
+  // 버튼 바로 아래(자리가 없으면 위)에 화면 위로 떠서 열린다.
+  // 목록 칸 안에 갇히지 않아 잘리거나 스크롤이 생기지 않는다. 바깥을 누르면 닫힌다.
   const box = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (box.current?.contains(t) || panel.current?.contains(t)) return;
+      setOpen(false);
     };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
@@ -74,21 +79,27 @@ export function TimeWindowPicker({
         {free ? freeLabel : `희망 ${windowText(value).replace(/ ~ /, "~").replace(/ \(±\d+분\)$/, "")}`}
         {!free && lateMin > 0 && <span>· {lateMin}분 늦음</span>}
       </button>
-      {open && (
-        <TimeGrid
-          name={name}
+      {open &&
+        createPortal(
+          <TimeGrid
+            anchor={box}
+            panel={panel}
+            name={name}
           value={value}
           source={source}
           sheetValue={sheetValue}
           onChange={onChange}
           onDone={() => setOpen(false)}
-        />
-      )}
+          />,
+          document.body,
+        )}
     </span>
   );
 }
 
 function TimeGrid({
+  anchor,
+  panel,
   name,
   value,
   source,
@@ -96,6 +107,8 @@ function TimeGrid({
   onChange,
   onDone,
 }: {
+  anchor: React.RefObject<HTMLSpanElement | null>;
+  panel: React.RefObject<HTMLDivElement | null>;
   name: string;
   value: TimeWindow | null;
   source: WindowSource | null;
@@ -110,6 +123,31 @@ function TimeGrid({
   const [to, setTo] = useState<number | null>(at0 ?? value?.to ?? null);
   const [step, setStep] = useState<"from" | "to">("from");
   const [hover, setHover] = useState<number | null>(null);
+  // 늘 버튼 바로 아래에 띄운다 (버튼을 가리지 않게).
+  // 화면 아래 자리가 모자라면 열 때 페이지를 그만큼 내려 준다.
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    const gap = 4;
+    const m = 8;
+    const place = () => {
+      const a = anchor.current?.getBoundingClientRect();
+      const p = panel.current;
+      if (!a || !p) return;
+      const left = Math.max(m, Math.min(a.left, window.innerWidth - p.offsetWidth - m));
+      setPos({ top: a.bottom + gap, left });
+    };
+    const a = anchor.current?.getBoundingClientRect();
+    const h = panel.current?.offsetHeight ?? 0;
+    const short = a ? a.bottom + gap + h - (window.innerHeight - m) : 0;
+    if (short > 0) window.scrollBy({ top: short, behavior: "smooth" });
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [anchor, panel]);
   const [bad, setBad] = useState(false);
   // 직접 적기: 숫자만 적으면 00:00 모양으로 채워진다. 1~5시는 오후로 본다 (02:00 → 오후 2시)
   const [typedFrom, setTypedFrom] = useState("");
@@ -194,9 +232,11 @@ function TimeGrid({
 
   return (
     <div
+      ref={panel}
       role="dialog"
       aria-label={`${name} 약속 시간`}
-      className="absolute top-full left-0 z-30 mt-1 w-[372px] rounded-xl border border-line bg-white p-3 text-[12.5px] shadow-[0_8px_24px_rgba(16,24,40,0.14)]"
+      style={pos ? { top: pos.top, left: pos.left } : { top: 0, left: 0, visibility: "hidden" }}
+      className="fixed z-50 w-[372px] rounded-xl border border-line bg-white p-3 text-[12.5px] shadow-[0_8px_24px_rgba(16,24,40,0.14)]"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="font-semibold text-brand-navy">{hint}</span>

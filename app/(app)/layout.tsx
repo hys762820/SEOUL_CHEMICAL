@@ -19,7 +19,7 @@ const MENU: MenuItem[] = [
   },
   {
     href: "/news",
-    label: "뉴스",
+    label: "시장동향",
     sub: [
       { href: "/news", label: "뉴스", icon: "news" },
       { href: "/news/settings", label: "품목·키워드", icon: "sliders" },

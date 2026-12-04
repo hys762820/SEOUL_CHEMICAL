@@ -43,6 +43,8 @@ export type OrderRow = {
   contactName?: string;
   contactMobile?: string;
   contactOffice?: string;
+  /** 이력관리와 합쳐 볼 때 엑셀에서 더한 줄 (`merge-sheets.ts`) */
+  fromExcel?: boolean;
 };
 
 export type IssueCode =

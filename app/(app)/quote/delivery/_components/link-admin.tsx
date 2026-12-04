@@ -1,6 +1,6 @@
 "use client";
 
-// 관리자 모드 · 7. 기사 링크: 노선마다 카드 (머리줄 = 한 줄 요약, 아래 = 링크 보내기 · 아파트 표 · 대신 입력. 머리줄을 누르면 접힘).
+// 관리자 모드 · 기사 링크: 노선마다 카드 (머리줄 = 한 줄 요약, 아래 = 링크 보내기 · 아파트 표 · 대신 입력. 머리줄을 누르면 접힘).
 // 오른쪽은 알림 칸 (보낸 문자는 그 아래 접어 둠). 20초마다 새로 읽는다 (그때 30분 전 문자 · 늦음 경고도 서버에서 확인).
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -27,7 +27,7 @@ const noop = () => () => {};
 const useCanShare = () => useSyncExternalStore(noop, () => typeof navigator.share === "function", () => false);
 
 /** 배차 결과 노선 → 링크에 넣을 내용 */
-function linkInput(v: RoutedVehicle, stopById: Record<string, Stop>, date: string, departMin: number, driverId: string): NewLinkInput {
+export function linkInput(v: RoutedVehicle, stopById: Record<string, Stop>, date: string, departMin: number, driverId: string): NewLinkInput {
   return {
     deliveryDate: date,
     tripId: v.id,
@@ -85,6 +85,7 @@ export function LinkAdmin({
   fill = false,
   dateSlot,
   blockedOf,
+  unsentRows,
 }: {
   date: string;
   dateLabel: string;
@@ -98,6 +99,8 @@ export function LinkAdmin({
   dateSlot?: React.ReactNode;
   /** 이 노선에 일정이 바뀐 곳이 남아 있으면 안내 글 (링크 만들기를 막음) */
   blockedOf?: (tripId: string) => string | null;
+  /** 관리자 모드: 확정했지만 아직 안 보낸 노선 줄 (링크 목록을 받아 그린다) */
+  unsentRows?: (links: OfficeLinkView[]) => React.ReactNode[];
 }) {
   const [state, setState] = useState<OfficeState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -629,7 +632,8 @@ export function LinkAdmin({
       <div className={`grid gap-4 ${fill ? "min-h-0 flex-1 xl:grid-cols-[minmax(0,1fr)_360px] xl:grid-rows-[minmax(0,1fr)]" : ""}`}>
         <div className={`flex min-w-0 flex-col gap-2 ${fill ? "min-h-0 overflow-y-auto pr-1" : ""}`}>
           {!state && !error && <p className="py-6 text-center text-[13px] text-muted">불러오는 중…</p>}
-          {state && !vehicles?.length && !links.length && <p className="py-6 text-center text-[13px] text-muted">이 날짜 배차 결과와 링크가 없습니다.</p>}
+          {state && unsentRows?.(links)}
+          {state && !vehicles?.length && !links.length && !unsentRows?.(links).length && <p className="py-6 text-center text-[13px] text-muted">이 날짜 배차 결과와 링크가 없습니다.</p>}
           {state && (vehicles ?? []).map((v) => boardRow(v, links.find((l) => l.tripId === v.id)))}
           {state && orphanLinks.map((l) => boardRow(null, l))}
         </div>
