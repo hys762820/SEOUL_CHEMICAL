@@ -42,6 +42,14 @@ export const NAVER_ENABLED = false;
  */
 export const KOTRA_ENABLED = true;
 
+/**
+ * AI 가 "업무 관련이 적다"고 본 기사를 어떻게 보일지. (2026-12-04 AI 판단 시작)
+ *   - "mark": 목록에 그대로 두고 회색 "AI: 관련 적음" 표시만 붙인다. 판단이 맞는지 직원이 2주쯤 확인하는 기간.
+ *   - "hide": 화면에서 뺀다.
+ * 같은 사건을 다룬 기사(AI 같은 기사 찾기)는 이 값과 상관없이 하나만 보인다.
+ */
+export const AI_FILTER_MODE: "mark" | "hide" = "mark";
+
 /** NewsData 한국어 기사(국내 뉴스)에 붙이는 주제 이름. 국내 뉴스 칸(품목 뉴스 국내·국내 무역 이슈)에만 보인다. */
 export const KO_TOPIC = "국내 기사";
 
@@ -90,7 +98,8 @@ export const GOV_TRADE_WORDS = [
 export const GOV_IGNORE_WORDS = ["관세청", "관세행정", "관세평가", "관세품목분류", "관세포럼"];
 
 /** 위 말이 있어도 이 말이 제목에 있으면 뺀다 (시상식·채용·마약 단속처럼 회사 업무와 먼 보도자료) */
-export const GOV_EXCLUDE_WORDS = ["시상식", "공모전", "채용", "마약", "동정", "아카데미", "직구", "인사 발령", "봉사", "포상", "유공자"];
+// "역량강화": 관세청이 다른 나라 세관 직원을 교육한 홍보 자료 (2026-12-04 "중앙관세분석소, …WCO 회원국 역량강화 이끈다")
+export const GOV_EXCLUDE_WORDS = ["시상식", "공모전", "채용", "마약", "동정", "아카데미", "직구", "인사 발령", "봉사", "포상", "유공자", "역량강화", "역량 강화"];
 
 /** 회사 품목 전체 (28종). 순서대로 화면 버튼에 보인다. 끄려면 enabled 를 false 로 바꾼다. */
 export const PRODUCTS: Product[] = [
@@ -397,6 +406,10 @@ export const NON_NEWS_SOURCES = [
   "daily political", "wkrb13", "the cerbat gem", "transcript daily", "the enterprise leader", "stock observer",
   // 기업이 돈을 내고 올리는 보도자료(광고성 글) 사이트
   "ein presswire", "press-release", "press release", "prnewswire", "globenewswire", "businesswire",
+  // 보도자료 모음 사이트 (2026-12-04 "InvestorNewsBreaks – Frontieras … Coal-to-Products"가 황산암모늄 기사로)
+  "financialcontent", "investornewsbreaks",
+  // 대학 연구 홍보 글 (2026-12-04 Technische Universität Wien "A Step Forward for Solar-Driven Ammonia Production"). 시장·무역 소식이 아니다
+  "universität", "university",
   // 쇼핑·생활 정보 사이트 (중국 원문 뉴스에 "세차는 얼마나 자주?" 같은 글이 섞여서)
   "smzdm", "什么值得买",
   // 구호 단체 보고서 모음 (2026-12-03: 부룬디 강우·비료 부족 "Key Message Update"가 비료 시장 기사로)
@@ -502,7 +515,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     // 상식 퀴즈·관광 기사, 항공 화물(해상 물류가 아님)
     // forex·hedging: 의류 회사 운임·환율 헤지 기사 (2026-12-03)
     // "rig ", "rigs": 시추선 수리 기사 (2026-12-03). 앞부분 일치라 "rig"만 쓰면 "right"도 걸려서 띄어쓰기를 붙였다
-    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging", "rig ", "rigs"],
+    // courier·parcel·smes: 중소기업 택배 운송비 협약 기사 (2026-12-04 "SMEs to get cheaper shipping rates as NEPC, DHL seal deal")
+    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging", "rig ", "rigs", "courier", "parcel", "smes"],
     needChemical: false,
   },
   {
@@ -636,6 +650,8 @@ export const ZH_EXCLUDE_WORDS = [
   "董事会", "监事会", "股东大会", "决议公告", "逾期担保", "立案调查", "回购", "减持", "增持", "问询函", "股价",
   // 배터리 소재 기사: "【锂电: …磷酸盐正极材料】"가 磷酸(인산)으로 걸렸다 (2026-12-03 확인). 定增 = 유상증자 공시
   "锂电", "正极材料", "定增",
+  // 주식 시황 기사: "化肥农药板块走强 红太阳等多股涨停", "券商晨会精华 | …" (2026-12-04 확인)
+  "板块", "涨停", "跌停", "券商", "晨会",
 ];
 
 /**
@@ -796,7 +812,9 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     label: "물류·통관",
     queries: ["해상운임", "항만 파업", "컨테이너 운임"],
     mustInclude: ["컨테이너 운임", "컨테이너운임", "SCFI", "해운", "항만 파업"],
-    // 인물·인사 기사: "HMM 대표 연임", "세계 해운 영향력 4위가 한국인?…누구" (2026-12-03)
-    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭"],
+    // 인물·인사 기사: "HMM 대표 연임", "세계 해운 영향력 4위가 한국인?…누구" (2026-12-03),
+    // "세계 해운 거물 제친 정가현… '글로벌 영향력 100인' 4위" (2026-12-04)
+    // "예산": 정부 부처 예산 기사 (2026-12-04 "내년 해수부 예산 8.3조 확정…수산·해운 역량 강화")
+    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭", "100인", "거물", "예산"],
   },
 ];
