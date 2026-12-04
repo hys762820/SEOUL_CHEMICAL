@@ -31,7 +31,7 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { Choices, DateField, Field, FloorField, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { Choices, DateField, Field, FloorField, GrowingTextarea, buttonClass, formatPhoneInput, inputClass, primaryButtonClass, secondaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
 
@@ -442,7 +442,7 @@ export function ReceiptForm({ today }: { today: string }) {
   return (
     // 넓은 화면에서는 담당자가 고른 크기(브라우저 110% 에서 이 화면 90% 를 본 크기 = 0.99)로 그린다(--quote-zoom). 휴대폰은 그대로다.
     // zoom 안에서는 100vw 가 화면 너비 그대로라, 접수 칸 너비 계산에서 배율로 나눠 브라우저 배율과 같게 맞춘다.
-    <div className="@container [--quote-form-height:624px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.99]">
+    <div className="@container [--quote-form-height:608px] [--quote-zoom:1] [zoom:var(--quote-zoom)] min-[900px]:[--quote-zoom:0.99]">
     {/*
       접수 칸은 사이드바를 접어도 같은 너비로 둔다(화면 폭 - 760px, 최대 760px). 나머지 폭은 견적서 미리보기가 쓴다.
       사이드바를 접어 생긴 자리는 오른쪽 견적서 미리보기가 쓴다.
@@ -800,17 +800,18 @@ export function ReceiptForm({ today }: { today: string }) {
 
             </div>
 
-            <div className="mt-4 flex justify-between gap-2 border-t border-line-soft pt-4">
-              <button type="button" className={buttonClass} disabled={step === 0} onClick={() => goTo(step - 1)}>
+            {/* 이전·다음 줄은 얇게(32px 버튼, 위 여백 12px) 두어 입력 상자 높이를 줄인다. */}
+            <div className="mt-3 flex justify-between gap-2 border-t border-line-soft pt-3">
+              <button type="button" className={smallButtonClass} disabled={step === 0} onClick={() => goTo(step - 1)}>
                 ← 이전
               </button>
               {step < STEPS.length - 1 ? (
-                <button type="button" className={buttonClass} onClick={() => goTo(step + 1)}>
+                <button type="button" className={`${smallButtonClass} text-ink`} onClick={() => goTo(step + 1)}>
                   다음 →
                 </button>
               ) : (
                 // 마지막 단계에서는 다음 대신 저장 버튼을 둔다. 저장하면 '견적서 보기' 창이 뜬다.
-                <button type="button" className={primaryButtonClass} disabled={saving || loading} onClick={() => save()}>
+                <button type="button" className={smallPrimaryButtonClass} disabled={saving || loading} onClick={() => save()}>
                   {saving ? "저장 중" : "작성 완료"}
                 </button>
               )}
