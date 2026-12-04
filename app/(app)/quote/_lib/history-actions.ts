@@ -10,7 +10,8 @@ import { readReceiptXlsx } from "./import-xlsx";
 import { isProgressChange, type ProgressChange } from "./progress";
 import { validateReceipt, type FieldErrors, type ReceiptInput } from "./receipt";
 
-export type ReceiptEditResult = { ok: true } | { ok: false; message: string; errors: FieldErrors };
+/** ordered: 발주일을 새로 넣어 '발주 확정'으로 자동 체크했는지, unordered: 발주일을 지워 체크를 풀었는지 */
+export type ReceiptEditResult = { ok: true; ordered: boolean; unordered: boolean } | { ok: false; message: string; errors: FieldErrors };
 
 /** 접수 상세에서 고친 칸과 품목을 저장한다. 진행 상태는 따로 저장한다(changeProgressAction). */
 export async function saveReceiptEditsAction(id: number, input: ReceiptInput): Promise<ReceiptEditResult> {
@@ -20,20 +21,22 @@ export async function saveReceiptEditsAction(id: number, input: ReceiptInput): P
   let checked: ReturnType<typeof validateReceipt>;
   try {
     // 이관한 접수는 상세주소가 비어 있을 수 있어, 고칠 때는 상세주소를 요구하지 않는다.
-    checked = validateReceipt({ ...input, addressDetail: input.addressDetail.trim() || "-" }, false);
+    checked = validateReceipt({ ...input, addressDetail: input.addressDetail.trim() || "-" }, false, false);
   } catch {
     return { ok: false, message: "입력값을 읽지 못했습니다.", errors: {} };
   }
   if (!checked.ok) return { ok: false, message: "표시한 칸을 확인하세요.", errors: checked.errors };
   checked.row.receipt.address_detail = input.addressDetail.trim() || null;
 
+  let saved: Awaited<ReturnType<typeof updateReceipt>>;
   try {
-    if (!(await updateReceipt(id, checked.row))) return { ok: false, message: "접수를 찾지 못했습니다.", errors: {} };
+    saved = await updateReceipt(id, checked.row);
+    if (!saved) return { ok: false, message: "접수를 찾지 못했습니다.", errors: {} };
   } catch {
     return { ok: false, message: "저장하지 못했습니다. 잠시 뒤 다시 해 보세요.", errors: {} };
   }
   refresh();
-  return { ok: true };
+  return { ok: true, ordered: saved.autoOrdered, unordered: saved.autoUnordered };
 }
 
 /** 견적서 발송·발주 확정 여부를 반영하고 화면을 새로 그린다. */

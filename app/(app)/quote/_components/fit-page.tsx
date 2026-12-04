@@ -11,7 +11,8 @@ const DOC_WIDTH = 780;
 /** 종이 안쪽 여백(p-4)과 상자 안쪽 여백 */
 const PAPER_PAD = 16;
 
-export function FitPage({ className = "", children }: { className?: string; children: React.ReactNode }) {
+/** widthOnly: 화면 너비와 상관없이 너비에만 맞춘다(글자를 읽을 수 있는 크기, 길면 화면을 내려 본다). */
+export function FitPage({ className = "", widthOnly = false, children }: { className?: string; widthOnly?: boolean; children: React.ReactNode }) {
   const frame = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.6);
@@ -28,7 +29,7 @@ export function FitPage({ className = "", children }: { className?: string; chil
       const innerHeight = box.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       const paper = { width: DOC_WIDTH + PAPER_PAD * 2, height: doc.offsetHeight };
       const byWidth = innerWidth / paper.width;
-      const byHeight = wide.matches ? innerHeight / paper.height : Infinity;
+      const byHeight = wide.matches && !widthOnly ? innerHeight / paper.height : Infinity;
       setHeight(doc.offsetHeight);
       setScale(Math.max(0.2, Math.min(1, byWidth, byHeight)));
     };
@@ -40,7 +41,7 @@ export function FitPage({ className = "", children }: { className?: string; chil
       observer.disconnect();
       wide.removeEventListener("change", fit);
     };
-  }, []);
+  }, [widthOnly]);
 
   const width = DOC_WIDTH + PAPER_PAD * 2;
   return (

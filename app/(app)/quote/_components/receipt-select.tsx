@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { deleteReceiptsAction } from "../_lib/history-actions";
-import { buttonClass, primaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
+import { buttonClass, primaryButtonClass, smallButtonClass, smallPrimaryButtonClass, tinyButtonClass } from "./fields";
 import { clearStaged, saveStaged, stageProgress, stagedNames, useStaged } from "./progress-panel";
 
 const SELECTOR = "input[data-receipt-select]";
@@ -168,7 +168,8 @@ export function SelectToggle() {
     <button
       type="button"
       aria-pressed={selecting}
-      className={smallButtonClass}
+      // '선택'은 평소에 늘 보이므로 작은 버튼보다 더 작게 둔다(높이 28px).
+      className={tinyButtonClass}
       disabled={staged.saving}
       onClick={() => {
         const list = document.getElementById("receipt-list");

@@ -4,8 +4,6 @@
 const A4 = { width: 595.28, height: 841.89 };
 /** 바깥 여백 12mm. 그림 가장자리에 흰 여백이 조금 있어 인쇄(15mm)와 비슷해진다. */
 const MARGIN = 34.02;
-/** 그림을 넣는 자리의 세로/가로 비율. 이 비율로 그리면 종이 아래까지 꽉 찬다. */
-export const A4_RATIO = (A4.height - MARGIN * 2) / (A4.width - MARGIN * 2);
 
 export function jpegToPdf(jpeg: Uint8Array, width: number, height: number): Uint8Array<ArrayBuffer> {
   const scale = Math.min((A4.width - MARGIN * 2) / width, (A4.height - MARGIN * 2) / height);

@@ -22,25 +22,13 @@ import {
   type EstimateTemplate,
   type VatMode,
 } from "../_lib/estimate";
-import { A4_RATIO, jpegToPdf } from "../_lib/pdf";
+import { jpegToPdf } from "../_lib/pdf";
 import { XLSX_TYPE, buildXlsx, type SheetImage } from "../_lib/xlsx";
 import { buttonClass, primaryButtonClass } from "./fields";
 import { snapshot } from "./snapshot";
 
 export const won = (value: number) => value.toLocaleString("ko-KR");
 const LOGO_SRC = "/brand/seoul-chemical-color.svg";
-
-/**
- * 내보내는 견적서가 종이보다 짧으면, 견적조건·비고 칸(data-fill)을 늘려 남는 높이를 채운다.
- * node 는 견적서를 감싼 상자, height 는 그 상자가 가져야 할 높이(px)다.
- */
-function fillTo(node: HTMLElement, height: number) {
-  const cell = node.querySelector<HTMLElement>("[data-fill]");
-  if (!cell) return;
-  cell.style.height = "";
-  const extra = Math.floor(height - node.offsetHeight);
-  if (extra > 0) cell.style.height = `${cell.offsetHeight + extra}px`;
-}
 
 const fileNameOf = (estimate: Estimate) =>
   `견적서_${estimate.number || estimate.recipient.name || estimate.date}`.replace(/[\\/:*?"<>|]/g, "_");
@@ -98,8 +86,6 @@ export function usePdfEstimate(estimate: Estimate, template: EstimateTemplate) {
     try {
       const node = box.current;
       if (!node) throw new Error();
-      // A4 에서 여백을 뺀 자리의 비율(jpegToPdf 와 같음)만큼 높이를 채워 아래가 비지 않게 한다.
-      fillTo(node, node.offsetWidth * A4_RATIO);
       const canvas = await snapshot(node);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
       if (!blob) throw new Error();
@@ -161,10 +147,7 @@ export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate)
     if (node) {
       node.style.zoom = "1";
       const height = node.offsetHeight || PRINT_AREA.height;
-      const zoom = Math.min(PRINT_AREA.width / PRINT_WIDTH, PRINT_AREA.height / height);
-      // 줄인 뒤에도 종이 아래가 비면 견적조건·비고 칸을 늘려 채운다.
-      fillTo(node, PRINT_AREA.height / zoom - 2);
-      node.style.zoom = String(zoom);
+      node.style.zoom = String(Math.min(PRINT_AREA.width / PRINT_WIDTH, PRINT_AREA.height / height));
     }
     // PDF 로 저장할 때 파일 이름이 되도록 잠시 제목을 바꾼다.
     const title = document.title;
@@ -366,8 +349,30 @@ function BulletArea({ value, onChange, label, placeholder }: { value: string; on
 const line = "border border-[#5b6475]";
 const box = `${line} px-2 py-2`;
 
-/** blank: 견적서마다 달라지는 금액 칸(합계금액, 합계 줄)을 비운다. 양식만 보여 줄 때 쓴다. */
-export function EstimateDocument({ estimate, template, edit, blank = false }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit; blank?: boolean }) {
+/** 칸에 연노랑이 아래에서 차오르는 표시(접수 입력 중인 항목이 견적서 어디에 들어가는지 보여 준다). */
+const FILL = "bg-[linear-gradient(#fde9a3,#fde9a3)] bg-bottom bg-no-repeat transition-[background-size] duration-300 ease-out";
+
+/**
+ * blank: 견적서마다 달라지는 금액 칸(합계금액, 합계 줄)을 비운다. 양식만 보여 줄 때 쓴다.
+ * highlight: 칠할 칸 이름들. to.name, info.date|phone|fax, title, grand(합계금액), totals(합계 줄), conditions,
+ *   remarks(비고), manager(견적 담당자), row:{줄}(그 줄 전체), row:{줄}:{열}, fee:deliveryFee|truckFee(그 줄 전체), money(공급가액·세액·합계 모든 칸).
+ *   주지 않으면(PDF·인쇄 등) 아무것도 칠하지 않는다.
+ */
+export function EstimateDocument({
+  estimate,
+  template,
+  edit,
+  blank = false,
+  highlight,
+}: {
+  estimate: Estimate;
+  template: EstimateTemplate;
+  edit?: EstimateEdit;
+  blank?: boolean;
+  highlight?: ReadonlySet<string>;
+}) {
+  const hl = (...keys: string[]) =>
+    highlight ? `${FILL} ${keys.some((key) => highlight.has(key)) ? "hl-on bg-[length:100%_100%]" : "bg-[length:100%_0%]"}` : "";
   const layout = template.layout;
   const rows = estimateRows(estimate);
   const totals = estimateTotals(estimate);
@@ -399,7 +404,6 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
     { key: "date", name: "날 짜", value: estimate.date, onChange: (v) => edit?.set("date", v), type: "date" },
     ...(!layout.hiddenInfo.includes("phone") ? [{ key: "phone", name: "연락처", value: to.phone, onChange: (v: string) => setTo("phone", v) }] : []),
     ...(!layout.hiddenInfo.includes("fax") ? [{ key: "fax", name: "팩 스", value: to.fax, onChange: (v: string) => setTo("fax", v) }] : []),
-    ...(!layout.hiddenInfo.includes("contact") && (edit || to.contact) ? [{ key: "contact", name: "담 당", value: to.contact, onChange: (v: string) => setTo("contact", v) }] : []),
     ...layout.extraInfo.map((cell, i) => ({ key: `extra-${i}`, name: cell.label, value: cell.value })),
   ];
 
@@ -411,7 +415,7 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
       {/* 머리: 맨 위에 견적번호. 그 아래 왼쪽은 제목·받는 곳, 오른쪽은 공급자(제목 줄부터 시작) */}
       <p className={`${line} w-fit px-3 py-1 font-semibold whitespace-nowrap`}>견적번호 : {estimate.number || "저장 후 부여"}</p>
       <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-5 min-[600px]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] print:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-w-0 flex-col justify-between gap-5">
           <div className="flex items-center gap-3">
             <h2 className="font-extrabold tracking-[0.35em] whitespace-nowrap" style={{ fontSize: `${layout.titleSize}px` }}>
               견적서
@@ -420,15 +424,17 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={LOGO_SRC} alt="서울케미칼" className="h-10 w-auto" />
           </div>
-          <div className="mt-5 flex items-end gap-1 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
-            <span className="min-w-0 flex-1">{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
-            <span className="flex-none whitespace-nowrap">귀하</span>
-          </div>
-          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
+          {/* 받는 곳과 날짜·연락처·팩스는 한 덩어리로 공급자 표의 아래 끝에 맞춘다(팩스 밑이 비지 않게). */}
+          <div>
+            <div className="flex items-end gap-1 border-b-2 border-ink pb-1 text-[1.2em] font-bold">
+              <span className={`min-w-0 flex-1 rounded-sm ${hl("to.name")}`}>{edit ? <Inline label="받는 곳" value={to.name} onChange={(v) => setTo("name", v)} /> : to.name}</span>
+              <span className="flex-none whitespace-nowrap">귀하</span>
+            </div>
+            <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5">
             {infoRows.map((row) => (
               <div key={row.key} className="contents">
                 <dt className="font-semibold whitespace-nowrap">{row.name} :</dt>
-                <dd className="min-w-0">
+                <dd className={`min-w-0 rounded-sm ${hl(`info.${row.key}`)}`}>
                   {edit && row.onChange ? (
                     <Inline label={row.name} type={row.type} value={row.value} onChange={row.onChange} className={row.type === "date" ? "w-[150px]" : ""} />
                   ) : row.type === "date" ? (
@@ -439,7 +445,8 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
                 </dd>
               </div>
             ))}
-          </dl>
+            </dl>
+          </div>
         </div>
 
         <table className="w-full table-fixed border-collapse self-start">
@@ -498,13 +505,13 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
             <th scope="row" className={label}>
               견적명
             </th>
-            <td className={`${box} text-center font-semibold`}>{edit ? <Inline label="견적명" className="text-center" value={estimate.title} onChange={(v) => edit.set("title", v)} /> : estimate.title}</td>
+            <td className={`${box} text-center font-semibold ${hl("title")}`}>{edit ? <Inline label="견적명" className="text-center" value={estimate.title} onChange={(v) => edit.set("title", v)} /> : estimate.title}</td>
           </tr>
           <tr>
             <th scope="row" className={label}>
               합계금액
             </th>
-            <td className={`${box} text-center text-[1.2em] font-extrabold`}>
+            <td className={`${box} text-center text-[1.2em] font-extrabold ${hl("grand", "money")}`}>
               {!blank && `₩${won(totals.total)}`}
               {edit && (
                 <select
@@ -597,11 +604,13 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
                 ],
               };
               // 배송료·지하독차 줄은 수량 칸이 없어도 금액을 단가 칸에 적는다. 단가 열을 숨겼으면 공급가액으로 보인다.
+              const prefix = row.fee ? `fee:${row.fee}` : `row:${index}`;
+              const isMoney = (key: string) => key === "supply" || key === "vat" || key === "total";
               return (
                 // 양식만 볼 때(blank) 빈 품목 줄도 다른 줄과 같은 높이로 보인다.
                 <tr key={index} className={blank ? "h-[31px]" : ""}>
                   {columns.map((c) => (
-                    <td key={c.key} className={`${box} ${cell[c.key][0]}`}>
+                    <td key={c.key} className={`${box} ${cell[c.key][0]} ${hl(prefix, `${prefix}:${c.key}`, isMoney(c.key) ? "money" : "")}`}>
                       {cell[c.key][1]}
                     </td>
                   ))}
@@ -635,9 +644,9 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
               <th scope="row" colSpan={supplyAt} className={label}>
                 합계
               </th>
-              <td className={`${box} text-right`}>{!blank && won(totals.supply)}</td>
-              {layout.columns.vat && <td className={`${box} text-right`}>{!blank && won(totals.vat)}</td>}
-              <td className={`${box} text-right`}>{!blank && won(totals.total)}</td>
+              <td className={`${box} text-right ${hl("totals", "money")}`}>{!blank && won(totals.supply)}</td>
+              {layout.columns.vat && <td className={`${box} text-right ${hl("totals", "money")}`}>{!blank && won(totals.vat)}</td>}
+              <td className={`${box} text-right ${hl("totals", "money")}`}>{!blank && won(totals.total)}</td>
               {layout.columns.note && <td className={box} />}
             </tr>
           </tfoot>
@@ -651,7 +660,7 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
         </p>
       )}
 
-      {/* 견적조건과 비고: 위 품목 표와 같은 선의 표. 내보낼 때는 이 칸(data-fill)이 늘어나 종이 아래까지 채운다. */}
+      {/* 견적조건과 비고: 위 품목 표와 같은 선의 표. 칸은 최소 200px(A4 에서 약 4.5cm)이고, 글이 많으면 아래로 늘어난다. */}
       <table className="mt-5 w-full table-fixed border-collapse leading-[1.7]">
         <thead>
           <tr>
@@ -664,8 +673,8 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
           </tr>
         </thead>
         <tbody>
-          <tr data-fill="" className="align-top">
-            <td className={`${box} px-3`}>
+          <tr className="h-[200px] align-top">
+            <td className={`${box} px-3 ${hl("conditions")}`}>
               {edit ? (
                 <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />
               ) : (
@@ -680,7 +689,7 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
                 </p>
               ))}
             </td>
-            <td className={`${box} px-3`}>
+            <td className={`${box} px-3 ${hl("remarks")}`}>
               {remarks.map((l, i) => (
                 <p key={i} className={`whitespace-pre-wrap ${edit ? "text-muted" : ""}`}>
                   {l}
@@ -699,8 +708,12 @@ export function EstimateDocument({ estimate, template, edit, blank = false }: { 
             </td>
           </tr>
           <tr>
-            <td className={`${box} px-3`}>
-              <span className="font-semibold">견적 담당자</span> : {template.manager}
+            {/* 견적 담당자는 접수의 '견적 담당자' 칸 값이다(고정값 아님, 2026-12-04 담당자 요청). */}
+            <td className={`${box} px-3 ${hl("manager")}`}>
+              <span className="flex items-center gap-1.5">
+                <span className="font-semibold whitespace-nowrap">견적 담당자 :</span>
+                {edit ? <Inline label="견적 담당자" value={to.contact} onChange={(v) => setTo("contact", v)} /> : to.contact}
+              </span>
             </td>
             <td className={`${box} px-3`}>
               <span className="font-semibold">견적유효기간</span> : {template.validity}
