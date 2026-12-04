@@ -7,8 +7,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { Scrap, ScrapSection } from "./scrap";
 
 const SCRAPS = "news_scraps";
-/** 화면에 한 번에 보여 줄 스크랩 수 (많아지면 오래된 것부터 빼 달라고 안내) */
-export const SCRAP_LIST_LIMIT = 500;
+/** 스크랩 탭에 보여 줄 스크랩 수 (Supabase 가 한 번에 주는 최대치). 표에는 수와 상관없이 직원이 뺄 때까지 남는다 */
+export const SCRAP_LIST_LIMIT = 1000;
 
 type ScrapRow = {
   link: string;
@@ -53,6 +53,24 @@ export async function listScraps(): Promise<{ ready: boolean; scraps: Scrap[] }>
       scrappedBy: r.scrapped_by,
     })),
   };
+}
+
+/**
+ * 스크랩한 기사 주소 전체. 뉴스 탭(주요 소식 포함)에서 스크랩한 기사를 빼는 데 쓴다
+ * (2026-12-04 회사 의견: 스크랩한 기사는 스크랩 탭에서만 관리). 표가 없거나 못 읽으면 빈 목록 (탭은 그대로 보인다)
+ */
+export async function scrappedLinks(): Promise<Set<string>> {
+  const links = new Set<string>();
+  const supabase = createSupabaseAdminClient();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(SCRAPS).select("link").range(from, from + 999);
+    if (error) {
+      if (!isMissingTable(error)) console.warn("[news] 스크랩 주소 읽기 실패:", error.message);
+      return links;
+    }
+    for (const r of data ?? []) links.add(r.link as string);
+    if ((data ?? []).length < 1000) return links;
+  }
 }
 
 export async function addScrap(s: Omit<Scrap, "scrappedAt">): Promise<void> {

@@ -1,10 +1,11 @@
-// 이 파일은 AI 기사 판단 결과를 화면에 적용하는 규칙의 자동 테스트 역할을 한다.
+// 이 파일은 AI 기사 판단 결과를 화면에 적용하는 규칙과 쪽 번호 계산의 자동 테스트 역할을 한다.
 // (AI 를 실제로 부르지 않는다. AI 가 준 답을 믿을 수 있는 것만 남기는지, 화면에서 어떻게 빼는지만 본다)
 // 실행: npm test
 
 import { describe, expect, it } from "vitest";
 import { validPairs } from "../_adapters/article-ai/pairs";
 import { sampleArticleAi } from "../_adapters/article-ai/sample";
+import { pageWindow } from "../_lib/paging";
 import { applyAiJudgment } from "../_lib/text";
 
 const fresh = [
@@ -66,5 +67,15 @@ describe("키가 없을 때 (샘플)", () => {
     const r = await sampleArticleAi.judge([{ title: "x", kind: "해외 뉴스", translate: true }], ["요소"]);
     expect(r.results).toEqual([null]);
     expect((await sampleArticleAi.findSameStory([{ id: 1, title: "x" }], [])).pairs).toEqual([]);
+  });
+});
+
+describe("쪽 번호 줄이기 (pageWindow)", () => {
+  it("쪽이 적으면 모두 보인다", () => {
+    expect(pageWindow(0, 4)).toEqual([0, 1, 2, 3]);
+  });
+  it("쪽이 많으면 처음·끝·지금 쪽 앞뒤만, 사이는 …", () => {
+    expect(pageWindow(5, 11)).toEqual([0, "gap", 4, 5, 6, "gap", 10]);
+    expect(pageWindow(0, 11)).toEqual([0, 1, "gap", 10]);
   });
 });
