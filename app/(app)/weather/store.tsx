@@ -255,8 +255,12 @@ function useWeatherState(data: WeatherData) {
     };
   };
   const openApprove = (items: QueueItem[], title?: string) => {
-    const list = items.filter((it) => !isDone(it.k, it.kind, it.stage));
-    if (!list.length) return toast("승인할 묶음이 없습니다");
+    const notDone = items.filter((it) => !isDone(it.k, it.kind, it.stage));
+    // 보낼 대상이 0곳인 묶음(연락처 없음·시·군·구 모두 꺼짐 등)은 승인 창을 띄우지 않고 건너뛴다
+    const list = notDone.filter((it) => target(it.k, it.kind).list.length > 0);
+    const empty = notDone.length - list.length;
+    if (!list.length) return toast(empty ? `보낼 대상이 있는 묶음이 없습니다 (대상 0곳 ${empty}개)` : "승인할 묶음이 없습니다");
+    if (empty) toast(`대상이 0곳인 ${empty}개 묶음은 건너뜁니다`);
     if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용 — 승인할 수 없습니다");
     setQueue(list.slice(1));
     setModal(modalFor(list[0], list.length - 1, title));

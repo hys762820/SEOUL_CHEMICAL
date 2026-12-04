@@ -162,19 +162,8 @@ export function HistoryView() {
         </div>
       </div>
       <div className="card">
-        <div className="card-h">
-          <div>
-            <h2 className="sec-title">발송 이력</h2>
-            <div className="sub">묶음(유형 · 시·도)별 승인 건 · 회차로 묶어 보기</div>
-          </div>
-          <button className="btn btn-ghost" id="hCsv" onClick={exportCsv}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />
-            </svg>
-            CSV 내보내기
-          </button>
-        </div>
-        <div className="card-b">
+        {/* 상자 안 제목 줄은 뺐다. CSV 내보내기는 '발송 완료' 칸과 같은 줄 오른쪽에 두어 표를 위로 올린다 */}
+        <div className="card-b" style={{ paddingTop: 20 }}>
           <div className="hstats" id="hStats">
             <div className="hs">
               <small>발송 완료</small>
@@ -182,6 +171,14 @@ export function HistoryView() {
                 {sent.length}
                 <em>건</em>
               </b>
+            </div>
+            <div style={{ justifySelf: "end", alignSelf: "start" }}>
+              <button className="btn btn-ghost" id="hCsv" onClick={exportCsv}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />
+                </svg>
+                CSV 내보내기
+              </button>
             </div>
           </div>
           <div className="htools">

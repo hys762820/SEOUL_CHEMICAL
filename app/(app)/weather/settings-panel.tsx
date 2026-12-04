@@ -75,7 +75,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           {`{${v}}`}
         </button>
       ))}
-      <span className="mut2">*강조할 문구* → 밑줄·굵게</span>
     </div>
   );
 
@@ -150,7 +149,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           {field(`tpl.${stage}.b`, { area: true })}
         </label>
         {vars()}
-        <div className="hint h-info">대설 특보 문구(발령·해제와 발표 시각)와 출처 줄(기상청 발표 시각)은 자동으로 붙습니다.</div>
         <div className="sf-div">공통 문구</div>
         <label className="sf">
           <span>
@@ -204,7 +202,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           </small>
         </label>
         {/* '단계별 기본 발송 시각' 칸은 예약 발송을 없애면서 뺐다 (승인하면 바로 보냄) */}
-        <div className="hint h-info">저장하면 모든 직원 화면의 지도·KPI·알림 일정이 새 기준으로 다시 계산됩니다.</div>
       </>
     );
   else
@@ -217,7 +214,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
         {vars(true)}
         <label className="sf">
           <span>
-            테스트 받는 주소 <small>이 브라우저에만 저장</small>
+            테스트 받는 주소
           </span>
           <input
             type="email"
@@ -227,11 +224,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           />
         </label>
         <div className="sf-div">
-          메일 발송 서비스 연결 <span className="badge st-sched" style={{ marginLeft: 6 }}>미연결 · 모의 발송</span>
-        </div>
-        <p className="sf-p">지금은 실제 메일을 보내지 않습니다. 실제 발송은 서버의 발송 서비스 연동 뒤, 회사가 실제 발송(REAL_SEND_ENABLED)을 켠 경우에만 동작합니다.</p>
-        <div className="sf-div">
-          테스트 <small>오른쪽 미리보기 안내문을 내 메일 프로그램에서 확인</small>
+          테스트
         </div>
         <div className="st-test">
           <button type="button" className="btn btn-ghost sm" onClick={openMailto}>
