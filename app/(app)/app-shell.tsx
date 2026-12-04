@@ -34,7 +34,10 @@ export function AppShell({
   const [collapsed, setCollapsed] = useState(false);
 
   // 지금 주소가 어느 상단 메뉴에 속하는지: 메뉴 주소나 하위 메뉴 주소 아래에 있으면 그 메뉴다.
-  const current = menu.find((item) => [item.href, ...item.sub.map((s) => s.href)].some((href) => under(pathname, href)));
+  // 여러 메뉴가 맞으면 가장 길게 맞는 주소의 메뉴 (/quote/delivery 는 /quote 가 아니라 배차)
+  const matchLen = (item: MenuItem) =>
+    Math.max(-1, ...[item.href, ...item.sub.map((s) => s.href)].filter((href) => under(pathname, href)).map((href) => href.length));
+  const current = menu.reduce<MenuItem | undefined>((best, item) => (matchLen(item) > (best ? matchLen(best) : -1) ? item : best), undefined);
   // 왼쪽 메뉴는 가장 길게 맞는 주소 하나만 켠다. (/news/settings 에서 /news 가 같이 켜지지 않게)
   const subActive = current?.sub
     .filter((item) => under(pathname, item.href))

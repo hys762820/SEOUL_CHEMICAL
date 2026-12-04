@@ -13,6 +13,7 @@ function stop(id: string, kg: number, coord: { lat: number; lng: number }): Stop
     id, apartment: `A-${id}`, address: "", regionText: "", orders: [], weightKg: kg, unloadMethod: "", unloadPlace: "", notes: [], unloadMin: 30,
     coord, regionId: "anyang", regionFixed: false, weightFixed: false, geocoded: true, issues: [],
     sheetWindow: null, sheetWindowSource: null, timeWindow: null, windowSource: null,
+    sheetContactName: "", contactName: "", contactSource: null, contactMobile: "", contactOffice: "",
   };
 }
 

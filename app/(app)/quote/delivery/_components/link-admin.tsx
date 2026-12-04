@@ -49,6 +49,9 @@ function linkInput(v: RoutedVehicle, stopById: Record<string, Stop>, date: strin
         window: s?.timeWindow ?? null,
         driveMin: v.legs[i]?.durationMin ?? 0,
         driveKm: v.legs[i] ? Math.round(v.legs[i].distanceM / 100) / 10 : null,
+        contactName: s?.contactName ?? "",
+        contactMobile: s?.contactMobile ?? "",
+        contactOffice: s?.contactOffice ?? "",
       };
     }),
   };
@@ -81,6 +84,7 @@ export function LinkAdmin({
   departMin,
   fill = false,
   dateSlot,
+  blockedOf,
 }: {
   date: string;
   dateLabel: string;
@@ -92,6 +96,8 @@ export function LinkAdmin({
   fill?: boolean;
   /** 제목 자리에 넣을 날짜 고르기 */
   dateSlot?: React.ReactNode;
+  /** 이 노선에 일정이 바뀐 곳이 남아 있으면 안내 글 (링크 만들기를 막음) */
+  blockedOf?: (tripId: string) => string | null;
 }) {
   const [state, setState] = useState<OfficeState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -385,6 +391,11 @@ export function LinkAdmin({
     const create = (replace: boolean) =>
       void run(key, async () => {
         if (!v) return;
+        const blocked = blockedOf?.(v.id);
+        if (blocked) {
+          say(key, blocked);
+          return;
+        }
         if (!driverId) {
           say(key, "보낼 기사를 고르세요");
           return;

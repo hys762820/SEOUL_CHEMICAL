@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { geocodeAddresses, loadDeliveryStore, parseUpload, routeVehicles, saveDeliveryStore, travelTimes, type GeocodeItem } from "../actions";
-import { datesOf, diffStore, isEmptyChange, toConfirmations, type StoreSnapshot } from "../_lib/store";
+import { geocodeAddresses, loadDeliveryStore, loadHistory, parseUpload, routeVehicles, saveDeliveryStore, travelTimes, type GeocodeItem } from "../actions";
+import { loadContacts, saveContacts, setSavedContact, withContact, type SavedContacts } from "../_lib/contacts";
+import type { ParsedSheet } from "../_lib/excel";
+import { findAffected, type Affected } from "../_lib/outside";
+import { findLinkedQuotes } from "../link-actions";
+import { datesOf, diffStore, isEmptyChange, outsideChanges, outsideCount, takeFrom, toConfirmations, type OutsideChange, type StoreSnapshot } from "../_lib/store";
 import { confirmedDateOf, loadConfirmations, saveConfirmations, withStopDate, type Confirmations } from "../_lib/confirmations";
 import { DEFAULT_MAX_SPAN_KM, DEFAULT_MAX_STOPS, estimateLeg, planVehicles, roadMinutes, timeline, toMinutes } from "../_lib/dispatch";
 import { assignTripsUrgentIfShort, fitDrivers, loadDrivers, saveDrivers, tonLabel, tripDepartures, type Driver } from "../_lib/fleet";
@@ -58,6 +62,8 @@ type Tab = "list" | "plan" | "result" | "issues" | "admin";
 type Saving = { vehicles: number; km: number; baseVehicles: number };
 type Unassigned = { tripId: string; reason: string; regionId: string; loadKg: number; stopIds: string[] };
 type Sheet = {
+  /** excel: 엑셀 올림, history: 이력관리에서 불러옴 */
+  source: "excel" | "history";
   fileName: string;
   sheetName: string;
   rowCount: number;
@@ -143,6 +149,8 @@ export function DispatchApp({ today }: { today: string }) {
   const [dates, setDates] = useState<Confirmations>(() => loadConfirmations());
   // 담당자가 직접 정한 약속 시간대 (견적번호 → 시간대). 이 브라우저에 저장된다.
   const [savedWindows, setSavedWindows] = useState<SavedWindows>(() => loadWindows());
+  // 배차에서 직접 적은 배송지 담당자 (견적번호 → 이름). 엑셀·이력관리 값보다 우선
+  const [savedContacts, setSavedContacts] = useState<SavedContacts>(() => loadContacts());
   const [tab, setTab] = useState<Tab>("list");
   const [issueRegion, setIssueRegion] = useState("");
   // 확인 필요 탭: 기본은 배차 목록에 넣은 곳만, 켜면 엑셀 전체
@@ -174,7 +182,7 @@ export function DispatchApp({ today }: { today: string }) {
   const [dbError, setDbError] = useState<string | null>(null);
   const [dbSaving, setDbSaving] = useState(false);
   const synced = useRef<StoreSnapshot | null>(null);
-  const snapshot = useMemo<StoreSnapshot>(() => ({ dates: datesOf(dates), windows: savedWindows, locks, drivers }), [dates, savedWindows, locks, drivers]);
+  const snapshot = useMemo<StoreSnapshot>(() => ({ dates: datesOf(dates), windows: savedWindows, contacts: savedContacts, locks, drivers }), [dates, savedWindows, savedContacts, locks, drivers]);
   useEffect(() => {
     let alive = true;
     loadDeliveryStore()
@@ -194,6 +202,12 @@ export function DispatchApp({ today }: { today: string }) {
         setSavedWindows((prev) => {
           const next = { ...prev, ...db.windows };
           saveWindows(next);
+          return next;
+        });
+        setSavedContacts((prev) => {
+          const next = { ...prev, ...(db.contacts ?? {}) };
+          saveContacts(next);
+          setStops((list) => list.map((x) => withContact(x, next)));
           return next;
         });
         setLocks((prev) => {
@@ -239,6 +253,103 @@ export function DispatchApp({ today }: { today: string }) {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [dbState]);
+  // 다른 곳(이력관리 등)에서 납품요청일·희망 시간·배송지 담당자를 바꿨는지 30초마다, 이 탭으로 돌아올 때 확인한다.
+  // 값을 통째로 읽어 마지막으로 맞춘 값과 비교한다. 내가 고치고 아직 저장 전이면 건너뛴다(내 수정을 남의 것으로 보지 않게).
+  const [outside, setOutside] = useState<{ change: OutsideChange; fresh: StoreSnapshot; count: number } | null>(null);
+  // 바뀐 것 중 이미 배차된 건: 가운데 창(popup)으로 알리고, 날짜가 바뀐 곳은 배차 결과에 빨간 표시(flags, stopId → 무엇)를 남긴다.
+  // 빨간 표시가 남은 노선은 [승인]·기사 링크 만들기를 막는다.
+  const [popup, setPopup] = useState<{ rows: (Affected & { done?: string })[]; links: { quoteNo: string; date: string; driver: string; tripId: string; apt: string }[] } | null>(null);
+  const [flags, setFlags] = useState<Record<string, string>>({});
+  const watchRef = useRef<{ stops: Stop[]; routed: RoutedVehicle[] | null; date: string; locks: Locks }>({ stops: [], routed: null, date: "", locks: {} });
+  const snapRef = useRef(snapshot);
+  snapRef.current = snapshot;
+  const savingRef = useRef(false);
+  savingRef.current = dbSaving;
+  useEffect(() => {
+    if (dbState !== "ok") return;
+    let busy = false;
+    const check = () => {
+      if (busy || document.visibilityState !== "visible") return;
+      const pendingMine = () => savingRef.current || !synced.current || !isEmptyChange(diffStore(synced.current, snapRef.current));
+      if (pendingMine()) return;
+      busy = true;
+      loadDeliveryStore()
+        .then((res) => {
+          if (!res.ok || !synced.current || pendingMine()) return;
+          const before = synced.current;
+          const change = outsideChanges(before, res.store);
+          const count = outsideCount(change);
+          if (!count) {
+            setOutside(null);
+            return;
+          }
+          const o = { change, fresh: res.store, count };
+          const w = watchRef.current;
+          const rows = findAffected({ change, before, after: res.store, stops: w.stops, routed: w.routed, routeDate: w.date, locks: w.locks });
+          const quotes = [...new Set([...change.dates, ...change.windows, ...change.contacts])];
+          return findLinkedQuotes(quotes).then((found) => {
+            const aptOf = (q: string) => w.stops.find((x) => x.orders.some((r) => r.quoteNo === q))?.apartment ?? q;
+            const links = found.map((l) => ({ ...l, apt: aptOf(l.quoteNo) }));
+            if (!rows.length && !links.length) {
+              setOutside(o);
+              return;
+            }
+            // 이미 배차된 건이 있으면 바로 반영하고 가운데 창으로 알린다
+            takeOutside(o);
+            const moved = rows.filter((r) => r.dateMoved && r.inRoute);
+            if (moved.length) {
+              setFlags((f) => ({ ...f, ...Object.fromEntries(moved.map((r) => [r.stopId, r.what])) }));
+              setApproved(false);
+            }
+            setPopup({ rows, links });
+          });
+        })
+        .catch(() => {})
+        .finally(() => {
+          busy = false;
+        });
+    };
+    const timer = setInterval(check, 30_000);
+    window.addEventListener("focus", check);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", check);
+    };
+    // takeOutside 는 상태 설정 함수와 받은 값만 쓴다 (매번 새로 만들 필요 없음)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dbState]);
+  // [새로고침]: 바뀐 견적번호만 DB 값으로 바꾼다. 올려 둔 엑셀·배차 결과는 그대로 둔다.
+  function takeOutside(o = outside) {
+    if (!o) return;
+    const { change, fresh } = o;
+    const at = new Date().toISOString();
+    setDates((prev) => {
+      const next = { ...prev };
+      for (const k of change.dates) {
+        const d = fresh.dates[k];
+        if (d) next[k] = prev[k]?.date === d ? prev[k] : { date: d, at };
+        else delete next[k];
+      }
+      saveConfirmations(next);
+      return next;
+    });
+    if (change.windows.length)
+      setSavedWindows((prev) => {
+        const next = takeFrom(prev, fresh.windows, change.windows);
+        saveWindows(next);
+        setStops((list) => list.map((x) => withWindow(x, next)));
+        return next;
+      });
+    if (change.contacts.length)
+      setSavedContacts((prev) => {
+        const next = takeFrom(prev, fresh.contacts ?? {}, change.contacts);
+        saveContacts(next);
+        setStops((list) => list.map((x) => withContact(x, next)));
+        return next;
+      });
+    if (synced.current) synced.current = { ...synced.current, dates: fresh.dates, windows: fresh.windows, contacts: fresh.contacts ?? {} };
+    setOutside(null);
+  }
   useEffect(() => {
     if (dbState !== "ok" || !synced.current) return;
     const changes = diffStore(synced.current, snapshot);
@@ -475,10 +586,44 @@ export function DispatchApp({ today }: { today: string }) {
       setBusy(null);
       return;
     }
-    const built = groupStops(res.rows).map((s) => withWindow(s, savedWindows));
+    await applyParsed(res, { source: "excel", fileName: file.name });
+  }
+
+  /** [이력관리에서 불러오기]: 접수 DB 의 발주된 건을 엑셀처럼 (읽기만) */
+  async function onHistory() {
+    if (!deliveryDate) {
+      setError("먼저 배차 날짜를 고르세요.");
+      return;
+    }
+    setError(null);
+    setBusy("이력관리 읽는 중…");
+    const start = Date.now();
+    setLoadStart(start);
+    setNowMs(start);
+    resetResult();
+    setTab("list");
+    try {
+      const res = await withTimeout(loadHistory(), 60_000, "이력관리 읽기가 1분 넘게 걸려 멈췄습니다. 다시 눌러 주세요.");
+      if ("error" in res) {
+        setError(res.error);
+        setBusy(null);
+        return;
+      }
+      await applyParsed(res, { source: "history", fileName: `이력관리 · 발주된 건 ${res.receipts}건` });
+    } catch (e) {
+      setError(`이력관리를 불러오지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
+      setBusy(null);
+      setGeo((g) => (g ? { ...g, done: g.total } : { done: 0, total: 0, service: "", storable: false, failed: 0, apiError: null }));
+    }
+  }
+
+  /** 읽은 줄 → 아파트별로 묶기 → 그 날짜로 확정된 곳은 바로 배차 목록 → 주소를 좌표로 (엑셀 · 이력관리 같은 흐름) */
+  async function applyParsed(res: ParsedSheet, from: { source: Sheet["source"]; fileName: string }) {
+    const built = groupStops(res.rows).map((s) => withContact(withWindow(s, savedWindows), savedContacts));
     // 엑셀에 확정 배송일이 적힌 곳은 그 날짜 배차 목록에 바로 넣는다 (고른 날짜면 지금 화면의 배차 목록).
     // 나머지는 대기 목록에서 클릭으로 넣는다.
-    const auto = built.filter((s) => s.sheetDate);
+    // 배차에서 이미 정해 둔 날짜(DB·이 브라우저)가 있으면 그 값이 우선이다
+    const auto = built.filter((s) => s.sheetDate && !confirmedDateOf(s, dates));
     const autoToday = auto.filter((s) => s.sheetDate === deliveryDate).length;
     if (auto.length) {
       setDates((prev) => {
@@ -489,7 +634,8 @@ export function DispatchApp({ today }: { today: string }) {
       });
     }
     setSheet({
-      fileName: file.name,
+      source: from.source,
+      fileName: from.fileName,
       sheetName: res.sheetName,
       rowCount: res.rows.length,
       hasOrderedMarks: res.hasOrderedMarks,
@@ -561,6 +707,16 @@ export function DispatchApp({ today }: { today: string }) {
     saveWindows(next);
     setStops((prev) => prev.map((x) => (x.id === id ? withWindow(x, next) : x)));
     resetResult();
+  }
+
+  /** 배송지 담당자 바꾸기. 비우면 엑셀·이력관리 값으로 */
+  function setContact(id: string, name: string | null) {
+    const s = stopById[id];
+    if (!s) return;
+    const next = setSavedContact(savedContacts, s, name);
+    setSavedContacts(next);
+    saveContacts(next);
+    setStops((prev) => prev.map((x) => (x.id === id ? withContact(x, next) : x)));
   }
 
   /** 배차 결과에서 약속 시간 바꾸기: 다시 배차하지 않고 도착 예정·늦음만 다시 계산한다 */
@@ -908,6 +1064,10 @@ export function DispatchApp({ today }: { today: string }) {
 
   function approve() {
     if (!routed) return;
+    if (flaggedInRoute.length) {
+      window.alert(`일정이 바뀐 곳이 있어 승인할 수 없습니다.\n\n${flaggedInRoute.map((x) => `· ${x.apt}: ${x.what}`).join("\n")}\n\n빨간 줄에서 [노선에서 빼기] 또는 [그대로 두기]를 먼저 누르세요.`);
+      return;
+    }
     // 기사별로 어느 번호로 안내가 갈지 (휴대폰·위치 동의가 없으면 표시)
     const truckIds = [...new Set(routed.map((v) => v.truckId).filter((x): x is string => !!x))];
     const who = truckIds.map((id) => {
@@ -933,103 +1093,169 @@ export function DispatchApp({ today }: { today: string }) {
     w.document.close();
   }
 
+  watchRef.current = { stops, routed, date: deliveryDate, locks };
+  // 배차 결과에 남은 '일정 바뀜' 표시 (stopId → 무엇이 바뀌었나)
+  const flaggedInRoute = useMemo(() => {
+    const out: { stopId: string; apt: string; what: string; tripId: string }[] = [];
+    for (const v of routed ?? []) for (const x of v.stops) if (flags[x.stopId]) out.push({ stopId: x.stopId, apt: stopById[x.stopId]?.apartment ?? "", what: flags[x.stopId], tripId: v.id });
+    return out;
+  }, [routed, flags, stopById]);
+  const blockedTrip = (tripId: string) => {
+    const f = flaggedInRoute.filter((x) => x.tripId === tripId);
+    return f.length ? `${f.map((x) => x.apt).join(", ")} 일정이 바뀌었습니다. 6. 배차 결과에서 먼저 처리하세요.` : null;
+  };
+  const dropFlags = (ids: string[]) =>
+    setFlags((f) => {
+      const next = { ...f };
+      for (const id of ids) delete next[id];
+      return next;
+    });
+  // [노선에서 빼기]: 날짜가 바뀐 곳을 이 날 배차에서 빼고(새 날짜는 그대로), 남은 곳으로 다시 짠다. 확정 노선이면 그 노선 확정을 푼다.
+  async function pullOut(stopIds: string[]) {
+    if (!routed || editing || !stopIds.length) return;
+    let lockList = dayLocks;
+    for (const id of stopIds) {
+      const s = stopById[id];
+      const lock = s ? lockOfStop(lockList, s) : null;
+      if (lock) lockList = unlockTrip(lockList, lock.truckId, lock.tripNo);
+    }
+    if (lockList !== dayLocks) updateDayLocks(lockList);
+    const out = new Set(stopIds);
+    await runDispatch(readyStops.filter((x) => !out.has(x.id) && confirmedDateOf(x, dates) === deliveryDate), lockList);
+    dropFlags(stopIds);
+    setPopup((p) => (p ? { ...p, rows: p.rows.map((r) => (out.has(r.stopId) && r.inRoute ? { ...r, done: "노선에서 뺌" } : r)) } : p));
+    setNotice(`${stopIds.map((id) => stopById[id]?.apartment).join(", ")}: 노선에서 뺌 · 남은 곳으로 노선 다시 짬`);
+  }
+  // 다른 날짜의 확정 노선에 있던 곳: 그 노선 확정만 푼다 (그 날 화면에서 다시 짠다)
+  function unlockOther(r: Affected) {
+    if (!r.inLock) return;
+    const { date, truckId, tripNo } = r.inLock;
+    setLocks((prev) => {
+      const next = { ...prev, [date]: unlockTrip(prev[date] ?? [], truckId, tripNo) };
+      if (!next[date].length) delete next[date];
+      saveLocks(next);
+      return next;
+    });
+    setPopup((p) => (p ? { ...p, rows: p.rows.map((x) => (x.quoteNo === r.quoteNo ? { ...x, done: `확정 풂 · ${md(date)} 배차에서 다시 짜세요` } : x)) } : p));
+  }
+  function keepFlag(stopId: string) {
+    const apt = stopById[stopId]?.apartment ?? "";
+    if (!window.confirm(`${apt}을(를) 바뀐 일정과 상관없이 이 노선에 그대로 둘까요?`)) return;
+    dropFlags([stopId]);
+  }
+
   const tabs: { id: Tab; label: string; count: string; cls: string }[] = [
-    { id: "list", label: "3. 배차 목록", count: loading ? "-" : `${chosen.length}곳`, cls: chosen.length ? badge.info : badge.neutral },
+    { id: "list", label: "3. 납품 일정", count: loading ? "-" : `${chosen.length}곳`, cls: chosen.length ? badge.info : badge.neutral },
     // 배차 목록에 넣었지만 주소 등을 고쳐야 하는 곳
     { id: "issues", label: "4. 확인 필요 주소", count: loading ? "-" : `${datedIssueStops.length}곳`, cls: !loading && datedIssueStops.length ? badge.issue : badge.neutral },
     { id: "plan", label: "5. 배차 계획", count: chosen.length ? formatKg(chosenKg) : "-", cls: badge.neutral },
-    { id: "result", label: "6. 배차 결과", count: routed ? `기사 ${truckCount}명` : "-", cls: routed ? badge.ok : badge.neutral },
+    {
+      id: "result",
+      label: "6. 배차 결과",
+      count: flaggedInRoute.length ? `🔴 ${flaggedInRoute.length}` : routed ? `기사 ${truckCount}명` : "-",
+      cls: flaggedInRoute.length ? badge.blocked : routed ? badge.ok : badge.neutral,
+    },
     // 기사 카톡 링크 · 진행 · 알림 (link-admin.tsx)
     { id: "admin", label: "7. 기사 링크", count: routed ? `노선 ${routed.length}개` : "-", cls: badge.neutral },
   ];
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 1. 배차 날짜 (기본 내일) */}
-      <section className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-5 py-3">
-        <b className="mr-1 text-[14px] text-ink">1. 배차 날짜</b>
-        <input
-          type="date"
-          className="rounded-md border border-line px-2 py-1 text-[13px]"
-          value={deliveryDate}
-          min={today}
-          onChange={(e) => {
-            if (e.target.value) {
-              setDeliveryDate(e.target.value);
-              setError(null);
-              resetResult();
-            }
-          }}
-          aria-label="배차 날짜"
-        />
-        <span
-          className={`order-last ml-auto ${dbState === "ok" && !dbError ? badge.ok : dbState === "loading" ? badge.neutral : badge.differ}`}
-          title={dbError ?? "배송일·약속 시간·확정 노선·기사 목록을 견적번호로 DB 에 저장합니다. 엑셀 내용과 경로는 저장하지 않습니다."}
-        >
-          {dbState === "loading" ? "DB 불러오는 중" : dbState === "off" ? "DB 연결 안 됨 · 이 브라우저에만 저장" : dbError ? "DB 저장 실패 · 다시 시도 중" : dbSaving ? "DB 저장 중…" : "DB 저장됨"}
-        </span>
-        <span className="text-[13px] font-semibold text-ink">({weekday})</span>
-        {sheet && !loading && currentTab && statusBadge(currentTab) && (
-          <span className={statusBadge(currentTab)!.cls}>{statusBadge(currentTab)!.text}</span>
-        )}
-        {sheet && !loading && otherTabs.length > 0 && (
-          <span className="ml-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
-            다른 날짜 목록:
-            {otherTabs.map((d) => {
-              const st = statusBadge(d);
-              return (
-                <span key={d.date} className="group inline-flex items-center gap-1">
-                  <button
-                    type="button"
-                    className="cursor-pointer font-semibold text-ink underline decoration-line underline-offset-2 hover:text-brand-navy"
-                    onClick={() => {
-                      setDeliveryDate(d.date);
-                      resetResult();
-                    }}
-                    title={`${dayLabel(d.date)} 목록 보기`}
-                  >
-                    {md(d.date)}({weekdayName(d.date)}) {d.count}곳
-                  </button>
-                  {st && <span className={st.cls}>{st.text}</span>}
-                  {d.status !== "past" && (
-                    <button
-                      type="button"
-                      className="invisible cursor-pointer rounded px-1 text-[13px] font-bold text-[#b42318] group-hover:visible group-focus-within:visible hover:bg-[#fdecec]"
-                      onClick={() => {
-                        if (window.confirm(`${dayLabel(d.date)} 목록 ${d.count}곳을 비우고 대기 목록으로 돌릴까요?`)) setDateFor(d.list, null);
-                      }}
-                      aria-label={`${dayLabel(d.date)} 목록 비우기`}
-                      title="이 날짜 목록 비우기 (대기 목록으로)"
-                    >
-                      ✕
+      {popup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="이미 배차된 건이 바뀜">
+          <div className="w-full max-w-[560px] rounded-xl bg-white p-5 shadow-xl">
+            <h2 className="mb-3 text-[16px] font-bold text-[#b42318]">🚨 이미 배차된 건이 바뀌었습니다</h2>
+            <ul className="flex flex-col gap-2 text-[13px]">
+              {popup.rows.map((r) => (
+                <li key={r.quoteNo} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${r.dateMoved && !r.done ? "border-[#f3b4b4] bg-[#fdecec]" : "border-line"}`}>
+                  <div className="min-w-0 flex-1">
+                    <b className="text-ink">{r.apt}</b> <span className="text-muted">· {r.inRoute?.label ?? r.inLock?.label}</span>
+                    <div className="text-[12.5px] text-ink">{r.what}</div>
+                  </div>
+                  {r.done ? (
+                    <span className={badge.ok}>{r.done}</span>
+                  ) : r.dateMoved && r.inRoute ? (
+                    <button type="button" className={btn.primary} disabled={editing} onClick={() => void pullOut([r.stopId])}>
+                      노선에서 빼기
                     </button>
-                  )}
-                  {d.status === "past" && (
-                    <button
-                      type="button"
-                      className={btn.small}
-                      onClick={() => {
-                        if (window.confirm(`${dayLabel(d.date)}에 남은 ${d.count}곳을 대기 목록으로 돌릴까요?`)) setDateFor(d.list, null);
-                      }}
-                    >
-                      대기로 돌리기
+                  ) : r.dateMoved && r.inLock ? (
+                    <button type="button" className={btn.primary} onClick={() => unlockOther(r)}>
+                      확정 풀기
                     </button>
+                  ) : (
+                    <span className={badge.neutral}>노선은 그대로</span>
                   )}
-                </span>
-              );
-            })}
+                </li>
+              ))}
+              {popup.links.map((l) => (
+                <li key={`${l.tripId}-${l.quoteNo}`} className="rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-3 py-2">
+                  <b className="text-ink">{l.apt}</b> <span className="text-muted">· 기사 링크 보냄 ({md(l.date)} {l.driver})</span>
+                  <div className="text-[12.5px] text-ink">기사님 화면은 저절로 바뀌지 않습니다. 7. 기사 링크에서 [다시 만들기]를 누르고 기사님에게 알려 주세요.</div>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4 flex justify-end gap-2">
+              {popup.rows.filter((r) => r.dateMoved && r.inRoute && !r.done).length > 1 && (
+                <button type="button" className={btn.primary} disabled={editing} onClick={() => void pullOut(popup.rows.filter((r) => r.dateMoved && r.inRoute && !r.done).map((r) => r.stopId))}>
+                  모두 노선에서 빼기
+                </button>
+              )}
+              <button
+                type="button"
+                className={btn.secondary}
+                onClick={() => {
+                  setPopup(null);
+                  if (popup.rows.some((r) => r.dateMoved && r.inRoute && !r.done)) setTab("result");
+                }}
+              >
+                {popup.rows.some((r) => r.dateMoved && r.inRoute && !r.done) ? "나중에 처리 (빨간 표시로 남김)" : "확인"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {outside && (
+        <div className="flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-2 text-[13px] text-amber-900">
+          <span>⚠ 다른 곳에서 납품 일정이 {outside.count}건 바뀌었습니다.</span>
+          <button type="button" className="rounded-md bg-amber-600 px-3 py-1 font-semibold text-white hover:bg-amber-700" onClick={() => takeOutside()}>
+            새로고침
+          </button>
+        </div>
+      )}
+      {/* 1. 배차 날짜 (기본 내일) + 2. 접수내역 엑셀 */}
+      <section className="rounded-xl border border-line bg-white px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <b className="mr-1 text-[14px] text-ink">1. 배차 날짜</b>
+          <input
+            type="date"
+            className="rounded-md border border-line px-2 py-1 text-[13px]"
+            value={deliveryDate}
+            min={today}
+            onChange={(e) => {
+              if (e.target.value) {
+                setDeliveryDate(e.target.value);
+                setError(null);
+                resetResult();
+              }
+            }}
+            aria-label="배차 날짜"
+          />
+          <span
+            className={`order-last ml-auto ${dbState === "ok" && !dbError ? badge.ok : dbState === "loading" ? badge.neutral : badge.differ}`}
+            title={dbError ?? "배송일·약속 시간·확정 노선·기사 목록을 견적번호로 DB 에 저장합니다. 엑셀 내용과 경로는 저장하지 않습니다."}
+          >
+            {dbState === "loading" ? "DB 불러오는 중" : dbState === "off" ? "DB 연결 안 됨 · 이 브라우저에만 저장" : dbError ? "DB 저장 실패 · 다시 시도 중" : dbSaving ? "DB 저장 중…" : "DB 저장됨"}
           </span>
-        )}
-      </section>
-
-      {/* 2. 접수내역 엑셀 */}
-      <section className="rounded-xl border border-line bg-white px-5 py-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <b className="text-[14px] text-ink">2. 접수내역</b>
+          <span className="text-[13px] font-semibold text-ink">({weekday})</span>
+          {sheet && !loading && currentTab && statusBadge(currentTab) && (
+            <span className={statusBadge(currentTab)!.cls}>{statusBadge(currentTab)!.text}</span>
+          )}
+          {/* 2. 접수내역 엑셀 (배차 날짜 오른쪽) */}
+          <span className="ml-3 flex flex-wrap items-center gap-2">
           <label
             className={`${btn.primary} inline-flex items-center ${!deliveryDate || busy || geocoding ? "pointer-events-none opacity-40" : ""}`}
           >
-            {sheet ? "다른 엑셀 올리기" : "엑셀 올리기"}
+            {sheet ? "다른 엑셀 올리기" : "접수내역 엑셀 올리기"}
             <input
               type="file"
               accept=".xlsx"
@@ -1042,15 +1268,67 @@ export function DispatchApp({ today }: { today: string }) {
               }}
             />
           </label>
+          <button type="button" className={btn.secondary} disabled={!deliveryDate || !!busy || geocoding} onClick={() => void onHistory()}>
+            {sheet?.source === "history" ? "다시 불러오기" : "이력관리에서 불러오기"}
+          </button>
           {sheet ? (
             <span className="text-[13px] text-ink">
-              <b>{sheet.fileName}</b> · 견적 {sheet.rowCount}건 → 배송지 {stops.length}곳
+              <b>{sheet.fileName}</b>
+              {sheet.source === "excel" && ` · 견적 ${sheet.rowCount}건`} → 배송지 {stops.length}곳
             </span>
           ) : (
-            <span className="text-[13px] text-muted">구글 시트 → 파일 → 다운로드 → Microsoft Excel(.xlsx)</span>
+            <span className="text-[12.5px] text-muted">구글 시트 → 파일 → 다운로드 → Microsoft Excel(.xlsx)</span>
+          )}
+          </span>
+          {sheet && !loading && otherTabs.length > 0 && (
+            <span className="ml-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
+              다른 날짜 목록:
+              {otherTabs.map((d) => {
+                const st = statusBadge(d);
+                return (
+                  <span key={d.date} className="group inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      className="cursor-pointer font-semibold text-ink underline decoration-line underline-offset-2 hover:text-brand-navy"
+                      onClick={() => {
+                        setDeliveryDate(d.date);
+                        resetResult();
+                      }}
+                      title={`${dayLabel(d.date)} 목록 보기`}
+                    >
+                      {md(d.date)}({weekdayName(d.date)}) {d.count}곳
+                    </button>
+                    {st && <span className={st.cls}>{st.text}</span>}
+                    {d.status !== "past" && (
+                      <button
+                        type="button"
+                        className="invisible cursor-pointer rounded px-1 text-[13px] font-bold text-[#b42318] group-hover:visible group-focus-within:visible hover:bg-[#fdecec]"
+                        onClick={() => {
+                          if (window.confirm(`${dayLabel(d.date)} 목록 ${d.count}곳을 비우고 대기 목록으로 돌릴까요?`)) setDateFor(d.list, null);
+                        }}
+                        aria-label={`${dayLabel(d.date)} 목록 비우기`}
+                        title="이 날짜 목록 비우기 (대기 목록으로)"
+                      >
+                        ✕
+                      </button>
+                    )}
+                    {d.status === "past" && (
+                      <button
+                        type="button"
+                        className={btn.small}
+                        onClick={() => {
+                          if (window.confirm(`${dayLabel(d.date)}에 남은 ${d.count}곳을 대기 목록으로 돌릴까요?`)) setDateFor(d.list, null);
+                        }}
+                      >
+                        대기로 돌리기
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+            </span>
           )}
         </div>
-
         {busy && (
           <p className="mt-2 text-[13px] font-semibold text-brand-navy">
             {busy} {elapsed}
@@ -1103,6 +1381,7 @@ export function DispatchApp({ today }: { today: string }) {
         )}
       </section>
 
+
       {sheet && (
         <>
 
@@ -1130,6 +1409,7 @@ export function DispatchApp({ today }: { today: string }) {
               <ListBuilder
                 waiting={loading ? [] : waiting}
                 picked={loading ? [] : [...chosen, ...datedIssueStops]}
+                date={deliveryDate}
                 dateLabel={dayLabel(deliveryDate)}
                 checks={checks}
                 urgency={urgency}
@@ -1141,6 +1421,9 @@ export function DispatchApp({ today }: { today: string }) {
                 onRemove={(list) => setDateFor(list, null)}
                 onUnloadChange={setUnload}
                 onWindowChange={setWindow}
+                onContactChange={setContact}
+                onDateChange={(s, d) => setDateFor([s], d)}
+                minDate={today}
                 onOpenIssues={() => {
                   setIssueAll(false);
                   setTab("issues");
@@ -1319,6 +1602,9 @@ export function DispatchApp({ today }: { today: string }) {
                 focusId={focusId}
                 onFocus={setFocusId}
                 onExclude={(id) => void excludeAndRerun(id)}
+                flagOf={(id) => flags[id]}
+                onPullOut={(id) => void pullOut([id])}
+                onKeepFlag={keepFlag}
                 onToggleLock={toggleLock}
                 onReorder={reorderStop}
                 onMove={moveStop}
@@ -1362,7 +1648,7 @@ export function DispatchApp({ today }: { today: string }) {
 
 
           {tab === "admin" && (
-            <LinkAdmin date={deliveryDate} dateLabel={dayLabel(deliveryDate)} vehicles={routed} stopById={stopById} departOf={departOf} departMin={departMin} />
+            <LinkAdmin date={deliveryDate} dateLabel={dayLabel(deliveryDate)} vehicles={routed} stopById={stopById} departOf={departOf} departMin={departMin} blockedOf={blockedTrip} />
           )}
 
           {tab === "issues" && (

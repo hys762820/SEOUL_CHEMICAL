@@ -11,6 +11,7 @@ const stop = (id: string, quotes: string[]): Stop => ({
   unloadMethod: "", unloadPlace: "", notes: [], unloadMin: 30, coord: null, regionId: null,
   regionFixed: false, weightFixed: false, geocoded: false, issues: [],
     sheetWindow: null, sheetWindowSource: null, timeWindow: null, windowSource: null,
+    sheetContactName: "", contactName: "", contactSource: null, contactMobile: "", contactOffice: "",
 });
 
 describe("배송일 확정", () => {

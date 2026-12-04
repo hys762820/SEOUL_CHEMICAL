@@ -103,6 +103,8 @@ function toRoute(link: LinkRow, rows: StatusRow[]): LinkRoute {
       method: s.method,
       window: s.window,
       tel: s.tel,
+      mobile: s.mobile ?? null,
+      contact: s.contact ?? null,
       driveMin: r?.drive_min ?? 0,
       driveKm: r?.drive_km == null ? null : Number(r.drive_km),
       driveSrc: r?.drive_src ?? "",
@@ -386,6 +388,12 @@ export async function checkPin(token: string, truckId: string | null, pin: strin
 
 const aptKeyOf = (apt: string) => createHash("sha256").update(apt.replace(/\s+/g, "")).digest("hex").slice(0, 16);
 const clip = (s: unknown, n: number) => String(s ?? "").slice(0, n);
+/** 전화번호: 숫자·+·- 만 남기고, 숫자가 8~12자리일 때만 */
+const phoneText = (v: unknown): string | null => {
+  const s = clip(v, 30).replace(/[^\d+-]/g, "");
+  const n = s.replace(/\D/g, "").length;
+  return n >= 8 && n <= 12 ? s : null;
+};
 const minOk = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
 /** 링크 만들기. 같은 날 같은 노선 링크가 있으면 replace 일 때만 지우고 새로 만든다 */
@@ -430,8 +438,10 @@ export async function createLink(input: NewLinkInput, by: string, replace: boole
       tonbag: !!s.tonbag,
       method: clip(s.unloadMethod, 30),
       window: s.window && (minOk(s.window.from, 0, 1440) || minOk(s.window.to, 0, 1440)) ? { from: s.window.from ?? null, to: s.window.to ?? null } : null,
-      // 엑셀에서 전화번호를 읽지 않으므로 현장 전화는 비워 둔다
-      tel: null,
+      // 현장 전화 = 배송지 휴대폰, 없으면 사무실번호. 아파트 안내 문자는 휴대폰으로만
+      tel: phoneText(s.contactMobile) ?? phoneText(s.contactOffice),
+      mobile: phoneText(s.contactMobile),
+      contact: clip(s.contactName, 40).trim() || null,
     })),
   };
   const hh = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -561,4 +571,20 @@ export async function linkDates(fromDate: string): Promise<{ date: string; count
   const count = new Map<string, number>();
   for (const r of rows) count.set(r.delivery_date, (count.get(r.delivery_date) ?? 0) + 1);
   return [...count].sort(([a], [b]) => a.localeCompare(b)).map(([date, n]) => ({ date, count: n }));
+}
+
+/** 이 견적번호들이 들어 있는 기사 링크 (오늘 이후). 다른 곳에서 일정이 바뀐 건이 이미 기사에게 갔는지 볼 때 쓴다 */
+export async function linksWithQuotes(fromDate: string, quoteNos: string[]): Promise<{ quoteNo: string; date: string; driver: string; tripId: string }[]> {
+  if (!quoteNos.length) return [];
+  const want = new Set(quoteNos);
+  const db = createSupabaseAdminClient();
+  const rows = must<{ delivery_date: string; trip_id: string; driver_name: string; route: RouteSnapshot }[]>(
+    await db.from("quote_delivery_driver_links").select("delivery_date, trip_id, driver_name, route").gte("delivery_date", fromDate),
+    "기사 링크 읽기",
+  );
+  const out: { quoteNo: string; date: string; driver: string; tripId: string }[] = [];
+  for (const r of rows)
+    for (const s of r.route?.stops ?? [])
+      for (const q of s.quoteNos ?? []) if (want.has(q)) out.push({ quoteNo: q, date: r.delivery_date, driver: r.driver_name, tripId: r.trip_id });
+  return out;
 }
