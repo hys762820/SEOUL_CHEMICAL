@@ -9,6 +9,7 @@ import { tmapTruckTrip, truckSpecOf } from "./_adapters/route/tmap";
 import { distanceM } from "./_lib/dispatch";
 import { DEPOT } from "./_lib/regions";
 import { parseReceiptWorkbook, type ParsedSheet } from "./_lib/excel";
+import { readHistoryRows } from "./_lib/history-db";
 import { addressCandidates } from "./_lib/address";
 import { incheonAlternatives, regionFromAdmin, regionFromText } from "./_lib/regions";
 import type { LatLng, Leg } from "./_lib/types";
@@ -34,6 +35,17 @@ export async function parseUpload(form: FormData): Promise<ParsedSheet | { error
     return await parseReceiptWorkbook(await file.arrayBuffer());
   } catch (e) {
     return { error: e instanceof Error ? e.message : "엑셀을 읽지 못했습니다." };
+  }
+}
+
+/** [이력관리에서 불러오기]: 접수 DB 의 발주된 건을 엑셀과 같은 모양으로 (읽기만) */
+export async function loadHistory(): Promise<(ParsedSheet & { receipts: number }) | { error: string }> {
+  await requireAllowedUser();
+  try {
+    const r = await readHistoryRows();
+    return { sheetName: "이력관리", rows: r.rows, receipts: r.receipts, hasOrderedMarks: false, missingColumns: [], deliveryDateColumn: null, timeColumn: null };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "이력관리를 읽지 못했습니다." };
   }
 }
 

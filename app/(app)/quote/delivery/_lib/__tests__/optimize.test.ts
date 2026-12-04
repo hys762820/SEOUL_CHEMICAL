@@ -16,6 +16,7 @@ function fakeRegion(n: number, seed: number, center = { lat: 37.27, lng: 127.05 
     coord: { lat: center.lat + (r() - 0.5) * (spreadKm / 111), lng: center.lng + (r() - 0.5) * (spreadKm / 88) },
     regionId: "suwon", regionFixed: false, weightFixed: false, geocoded: true, issues: [],
     sheetWindow: null, sheetWindowSource: null, timeWindow: null, windowSource: null,
+    sheetContactName: "", contactName: "", contactSource: null, contactMobile: "", contactOffice: "",
   }));
 }
 

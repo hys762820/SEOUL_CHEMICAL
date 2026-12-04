@@ -13,6 +13,7 @@ const stop = (id: string, kg: number, coord: LatLng): Stop => ({
   unloadMethod: "", unloadPlace: "", notes: [], unloadMin: 30, coord, regionId: "r",
   regionFixed: false, weightFixed: false, geocoded: true, issues: [],
   sheetWindow: null, sheetWindowSource: null, timeWindow: null, windowSource: null,
+    sheetContactName: "", contactName: "", contactSource: null, contactMobile: "", contactOffice: "",
 });
 const trip = (id: string, stopIds: string[], kg = 1000, capacityKg = 5000): PlannedVehicle => ({
   id, regionId: "r", type: "", capacityKg, loadKg: kg * stopIds.length, stops: stopIds.map((stopId) => ({ stopId, pieceKg: kg })),

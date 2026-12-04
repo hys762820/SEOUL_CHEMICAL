@@ -2,6 +2,7 @@
 // 화면을 열 때 외부 API를 부르지 않고, 예약 실행이 저장해 둔 기사(news_articles 표)를 읽는다.
 //   - 직원이 "품목·키워드" 화면에서 바꾼 규칙을 적용한다: 꺼 둔 품목의 기사는 보이지 않는다
 //   - 직원이 숨긴 기사와, 공통 제외어가 제목에 들어간 기사는 보이지 않는다 (제외어를 더하면 이미 저장된 기사도 바로 빠진다)
+//   - 스크랩한 기사도 뉴스 탭·주요 소식에서 빠지고 스크랩 탭에서만 보인다 ("스크랩 빼기"를 누르면 다시 돌아온다)
 //   - AI 가 같은 사건이라고 본 기사는 하나만 보인다. AI 가 "관련 적음"으로 본 기사는 AI_FILTER_MODE 에 따라 표시만 하거나 뺀다
 //   - 중요도(긴급·주의·일반)는 지금 규칙으로 다시 매긴다 (회사 품목 + 긴급 단어 → 긴급)
 //   - 화면 위에 보여 줄 출처별 수집 상태(마지막 성공·실패)도 함께 준비한다
@@ -45,6 +46,7 @@ import { AI_FILTER_MODE, DOMESTIC_CATEGORIES, GOV_CATEGORY, KO_TOPIC, KOTRA_ENAB
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
+import { scrappedLinks } from "./scrap-store";
 import { deleteOldNaverArticles, OTHER_RETENTION_DAYS, readArticles, type StoredArticles } from "./store";
 
 /**
@@ -371,10 +373,12 @@ export async function loadNewsForScreen() {
   await deleteExpiredHiddenArticles().catch((e) =>
     console.warn("[news] 오래된 숨김 기록 지우기 실패:", e instanceof Error ? e.message : e),
   );
-  const [rules, hidden] = await Promise.all([loadRules(), hiddenLinks()]);
-  const domestic = await settle(() => loadDomestic(rules, hidden));
-  const overseas = await settle(() => loadOverseas(rules, hidden));
-  const kotra = await settle(() => loadKotra(rules, hidden));
+  const [rules, hidden, scrapped] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks()]);
+  // 숨긴 기사와 스크랩한 기사는 뉴스 탭·주요 소식에서 뺀다 (스크랩한 기사는 스크랩 탭에서만 본다. 2026-12-04 회사 의견)
+  const excluded = new Set([...hidden, ...scrapped]);
+  const domestic = await settle(() => loadDomestic(rules, excluded));
+  const overseas = await settle(() => loadOverseas(rules, excluded));
+  const kotra = await settle(() => loadKotra(rules, excluded));
   const status = await loadStatus({
     naver: domestic.ok ? domestic.data.mode : undefined,
     newsdata: overseas.ok ? overseas.data.mode : undefined,

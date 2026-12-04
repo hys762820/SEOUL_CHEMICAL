@@ -8,7 +8,8 @@
 //   - 국내 뉴스는 네이버(NAVER_ENABLED) 또는 NewsData 한국어 기사. KOTRA 소식 탭은 KOTRA_ENABLED 일 때만 보인다.
 //   - KOTRA 소식: 중국·인도·베트남·미국 해외시장뉴스와 단신속보 (회사 품목·화학 관련 기사를 위로)
 //   - 중국 원문 뉴스: 중국 언론의 중국어 원문 기사 (품목 중국어 이름이 제목에 있는 것), 한국어 번역 제목을 위에 크게
-//   - 스크랩: 직원이 "스크랩"을 누른 기사 모음. 모든 직원이 함께 보고, 직원이 뺄 때까지 남는다 (기사 표는 90일 뒤 지워져도 남음)
+//   - 스크랩: 직원이 "스크랩"을 누른 기사 모음. 모든 직원이 함께 보고, 직원이 뺄 때까지 남는다 (기사 표는 90일 뒤 지워져도 남음).
+//     스크랩한 기사는 다른 탭과 주요 소식에서 빠지고 여기서만 보인다 (2026-12-04 회사 의견)
 // 버튼과 검색칸은 DB나 외부 API를 다시 부르지 않고, 이미 받은 기사 안에서만 거른다.
 // 세 출처는 서로 다른 칸에 따로 보여 주고 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
@@ -85,6 +86,7 @@ function SourcesFooter() {
   );
 }
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, similarGroupIds } from "../_lib/text";
+import { pageWindow } from "../_lib/paging";
 
 type Props = {
   domestic: Outcome<DomesticResult>;
@@ -154,6 +156,8 @@ const ScrapContext = createContext<Set<string> | null>(null);
 
 /** 서버가 화면을 만든 시각. NewsBoard 가 넣어 준다 (Date.now() 를 그때그때 쓰면 서버·브라우저 화면이 어긋날 수 있다) */
 const NowContext = createContext(0);
+/** 기사 칸이 두 줄로 놓이는 넓은 칸인지 (NewsCard 의 wide). 쪽 목록(MoreList)이 기사를 두 줄로 놓을 때 쓴다 */
+const WideContext = createContext(false);
 
 /** 칸 설명 줄 뒤에 붙는 "새 기사 저장" 시각 (새 기사가 없던 수집은 시각이 바뀌지 않는다) */
 function savedNote(result: Outcome<{ savedAt?: string }>): string {
@@ -259,11 +263,13 @@ export function NewsBoard({
     <ScrapContext value={scrapLinks}>
     <CollectionStatusBar status={status} now={now} />
     <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} since={now - BRIEF_DAYS * DAY_MS} />
-    <section className="rounded-xl border border-line bg-white px-3 py-4 sm:px-5">
+    <section className="rounded-xl border border-line bg-white px-3 py-3 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        {/* 탭은 첫 줄 전체, 검색·기간·지금 수집은 둘째 줄 (2026-12-03: 한 줄에 몰려 꺾이지 않게) */}
-        <div role="tablist" aria-label="뉴스 종류" className="flex w-full flex-wrap gap-1.5">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        {/* 탭은 첫 줄 전체, 검색·기간·지금 수집은 둘째 줄 (2026-12-03: 한 줄에 몰려 꺾이지 않게).
+            수집 상태는 탭 줄 오른쪽 끝에 작게 둔다 (2026-12-04: 따로 한 줄을 차지하지 않게, 한 화면에 뉴스가 다 보이도록) */}
+        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+        <div role="tablist" aria-label="뉴스 종류" className="flex flex-wrap gap-1.5">
           <TabButton active={tab === "trade"} onClick={() => setTab("trade")}>
             해외 무역 이슈 <span className="ml-1 opacity-70">{tradeCount}</span>
           </TabButton>
@@ -293,6 +299,12 @@ export function NewsBoard({
               뉴스에게 묻기 <span className="ml-1 rounded bg-brand-sky px-1 py-px text-[11px] text-white">AI</span>
             </TabButton>
           )}
+        </div>
+        {tab !== "chat" && tab !== "scrap" && (
+          <span className="ml-auto">
+            <CollectionStatusInline status={status} />
+          </span>
+        )}
         </div>
         {/* 검색칸·기간은 기사 목록 탭에서만 쓴다 */}
         {tab !== "chat" && (
@@ -364,13 +376,6 @@ export function NewsBoard({
         </div>
       </div>
 
-      {/* 수집 상태는 모든 목록 탭에서 같은 자리(기간 버튼 줄 아래 오른쪽)에 작게 보인다
-          (2026-12-04: 예전엔 품목 뉴스 탭만 품목 상자 안에 있어 탭마다 자리가 달랐다) */}
-      {tab !== "chat" && tab !== "scrap" && (
-        <div className="mb-2 flex justify-end">
-          <CollectionStatusInline status={status} />
-        </div>
-      )}
       {tab === "products" && (
         <ProductsView
           domestic={domestic}
@@ -666,7 +671,7 @@ function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: F
       ) : shown.length === 0 ? (
         <EmptyNote />
       ) : (
-        <MoreList items={shown} render={(a) => <NaverItem key={a.url} a={a} showTag={category === ALL} />} />
+        <MoreList items={shown} pageSize={WIDE_PAGE_SIZE} render={(a) => <NaverItem key={a.url} a={a} showTag={category === ALL} />} />
       )}
     </NewsCard>
   );
@@ -858,7 +863,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
       ) : shown.length === 0 ? (
         <EmptyNote />
       ) : (
-        <MoreList items={shown} render={(a) => (
+        <MoreList items={shown} pageSize={WIDE_PAGE_SIZE} render={(a) => (
           <ArticleItem
             key={a.url}
             source={a.source}
@@ -960,7 +965,7 @@ function KotraCard({
         <EmptyNote message={isFiltering(q) || chemicalOnly ? undefined : `최근 ${days}일 동안 수집된 ${KOTRA_COUNTRIES.join("·")} 소식이 없습니다.`} />
       ) : (
         <>
-        <MoreList items={visible} render={(a) => (
+        <MoreList items={visible} pageSize={WIDE_PAGE_SIZE} render={(a) => (
           <ArticleItem
             key={a.url}
             source={a.source}
@@ -982,9 +987,10 @@ function KotraCard({
             }
             meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
           />
-        )} />
-        {canFold && (
-          <li className="col-span-full">
+        )}
+          after={
+            canFold && (
+              <li className="mt-2">
             <button
               type="button"
               aria-expanded={showUnrelated}
@@ -996,7 +1002,10 @@ function KotraCard({
                 : `회사와 관련이 적은 기사 ${unrelatedCount}건 더 보기 ▼`}
             </button>
           </li>
-        )}
+            )
+          }
+        />
+
         </>
       )}
     </NewsCard>
@@ -1005,15 +1014,31 @@ function KotraCard({
 
 // ───────── 공통 조각 ─────────
 
-/** 한 쪽에 보여 줄 기사 수 */
-const PAGE_SIZE = 15;
+/**
+ * 한 쪽에 보여 줄 기사 수. 2026-12-04 회사 의견: 스크롤을 내리지 않고 한 화면에서 뉴스를 다 보게
+ * 15건 → 4건으로 줄였다 (두 줄로 놓이는 넓은 칸도 4건 = 2줄 × 2, WIDE_PAGE_SIZE).
+ */
+const PAGE_SIZE = 4;
+const WIDE_PAGE_SIZE = 4;
 
 /**
- * 기사 목록을 15건씩 쪽으로 나눠 보여 준다 (아래에 "‹ 1 2 3 ›" 쪽 번호).
+ * 기사 목록을 4건씩 쪽으로 나눠 보여 준다 (아래에 "‹ 1 2 3 ›" 쪽 번호).
  * 2026-12-04 팀 의견(김민정): "더 보기"로 계속 늘리는 것보다 쪽 넘기기가 보기 편하다.
  * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 1쪽부터 다시 보여 준다.
  */
-function MoreList({ items, render }: { items: NewsArticle[]; render: (a: NewsArticle) => React.ReactNode }) {
+function MoreList({
+  items,
+  render,
+  pageSize = PAGE_SIZE,
+  after,
+}: {
+  items: NewsArticle[];
+  render: (a: NewsArticle) => React.ReactNode;
+  pageSize?: number;
+  /** 기사 목록 바로 아래, 쪽 번호 위에 둘 것 (예: KOTRA "관련이 적은 기사 더 보기") */
+  after?: React.ReactNode;
+}) {
+  const wide = useContext(WideContext);
   // 목록이 "다른 목록"으로 바뀌었을 때만(품목·검색어·기간을 바꿔 맨 앞 기사가 달라짐) 1쪽으로 돌아간다.
   // 기사 하나를 숨기거나 새로 수집해 건수만 바뀐 경우에는 보던 쪽을 그대로 둔다.
   const listId = items[0]?.url ?? "";
@@ -1024,48 +1049,57 @@ function MoreList({ items, render }: { items: NewsArticle[]; render: (a: NewsArt
     setShownFor(listId);
     setPage(0);
   }
-  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(items.length / pageSize));
   const current = Math.min(page, pages - 1);
-  const go = (next: number, from: HTMLElement) => {
-    setPage(next);
-    // 기사 칸은 칸 안에서 스크롤되므로, 쪽을 바꾸면 칸 맨 위로 올린다
-    from.closest("ul")?.scrollTo({ top: 0 });
-  };
+  const go = (next: number) => setPage(next);
   const btn =
     "min-w-8 cursor-pointer rounded-md border px-2 py-1 text-[13.5px] font-semibold focus-visible:outline-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-40";
   return (
     <>
-      {items.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE).map(render)}
+      {/* 기사들은 칸 위쪽에, 쪽 번호는 칸 아래 테두리 바로 위에 붙인다 (2026-12-04: 나란한 두 칸의 쪽 번호 높이를 맞추기) */}
+      <li className="min-w-0">
+        <ul className={`grid gap-x-6 ${wide ? "md:grid-cols-2" : ""}`}>
+          {items.slice(current * pageSize, (current + 1) * pageSize).map(render)}
+        </ul>
+      </li>
+      {after}
       {pages > 1 && (
-        <li className="col-span-full py-3">
+        <li className="mt-auto py-2">
           <nav aria-label="쪽 넘기기" className="flex flex-wrap items-center justify-center gap-1">
             <button
               type="button"
               aria-label="이전 쪽"
               disabled={current === 0}
-              onClick={(e) => go(current - 1, e.currentTarget)}
+              onClick={() => go(current - 1)}
               className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
             >
               ‹
             </button>
-            {Array.from({ length: pages }, (_, i) => (
+            {pageWindow(current, pages).map((i, k) =>
+              i === "gap" ? (
+                <span key={`gap-${k}`} className="px-1 text-[13px] text-faint" aria-hidden="true">
+                  …
+                </span>
+              ) : (
               <button
                 key={i}
                 type="button"
                 aria-current={i === current ? "page" : undefined}
-                onClick={(e) => go(i, e.currentTarget)}
+                aria-label={`${i + 1}쪽`}
+                onClick={() => go(i)}
                 className={`${btn} ${
                   i === current ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
                 }`}
               >
                 {i + 1}
               </button>
-            ))}
+              ),
+            )}
             <button
               type="button"
               aria-label="다음 쪽"
               disabled={current === pages - 1}
-              onClick={(e) => go(current + 1, e.currentTarget)}
+              onClick={() => go(current + 1)}
               className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
             >
               ›
@@ -1103,7 +1137,7 @@ function NewsCard(props: {
   // 출처와 이용 조건은 화면 맨 아래 "출처와 이용 조건"에 모았다. (tag·sub·footer 값은 받기만 한다)
   return (
     <div className="flex min-w-0 flex-col rounded-xl border border-line">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 pt-3.5 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 pt-2.5 pb-2">
         <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
         {props.mode === "sample" && (
           <span className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-1.5 py-0.5 text-[12px] font-semibold text-[#7a5200]">
@@ -1112,18 +1146,18 @@ function NewsCard(props: {
         )}
         {props.count !== undefined && <span className="ml-auto text-[13.5px] font-semibold text-muted">{props.count}건</span>}
       </div>
-      {props.chips && <div className="px-4 pt-3">{props.chips}</div>}
-      <ul
-        className={`grid flex-1 content-start gap-x-6 px-3 py-1 sm:px-4 lg:max-h-[640px] lg:overflow-y-auto ${props.wide ? "md:grid-cols-2" : ""}`}
-      >
-        {props.children}
+      {props.chips && <div className="px-4 pt-2">{props.chips}</div>}
+      {/* 2026-12-04: 한 쪽 4건이라 칸 안 스크롤(최대 높이)을 없앴다. 세로로 쌓고, 쪽 번호(MoreList)는 맨 아래에 붙는다.
+          넓은 칸의 두 줄 배치는 MoreList 안쪽 목록이 한다 (WideContext) */}
+      <ul className="flex flex-1 flex-col px-3 py-0.5 sm:px-4">
+        <WideContext.Provider value={!!props.wide}>{props.children}</WideContext.Provider>
       </ul>
       {props.bottomNote}
     </div>
   );
 }
 
-/** 기사 한 건. 제목을 누르면 원문이 새 창으로 열린다. original 이 있으면 제목 아래에 원문 제목을 작게 보인다. */
+/** 기사 한 건. 제목을 누르면 원문이 새 창으로 열린다. 중국어 원문(keepOriginal)은 제목 아래에, 영어 원문은 제목에 마우스를 올리면 보인다. */
 function ArticleItem({
   href,
   title,
@@ -1151,12 +1185,30 @@ function ArticleItem({
     // 2026-12-03: 기사마다 상자를 두지 않고 옅은 구분선만 둔다 (한 화면에 더 많이, 훑어보기 쉽게)
     <li
       // min-w-0: 한 줄로 줄인 영어 원문이 칸 폭을 넓혀 제목이 칸 밖으로 나가지 않게
-      className={`group min-w-0 border-b border-line-soft py-2.5 ${
+      className={`group min-w-0 border-b border-line-soft py-2 ${
         breaking ? "rounded border-l-4 border-l-[#c62828] bg-[#fff6f6] pl-2.5 hover:bg-[#ffeeee]" : "px-1 hover:bg-canvas"
       }`}
     >
-      {(tags || article?.aiNote) && (
-        <div className="mb-1 flex flex-wrap items-center gap-1">
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          // 영어 원문은 제목에 마우스를 올리면 보인다 (2026-12-04: 한 화면에 뉴스가 다 보이게 원문 줄을 뺐다)
+          title={original && !keepOriginal ? `원문: ${original}` : undefined}
+          className="block text-[17px] leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+        >
+          {title}
+        </a>
+      ) : (
+        <span className="block text-[17px] leading-[1.45] font-semibold text-ink">{title}</span>
+      )}
+      {/* 중국어 원문은 제목 아래에 그대로 둔다. 영어 원문은 제목에 마우스를 올리면 보인다 (제목 검색은 원문도 찾음) */}
+      {original && keepOriginal && <p className="mt-0.5 text-[14px] leading-[1.4] text-muted">{original}</p>}
+      {/* 언론사·날짜 줄 끝에 "숨기기" (제목 폭을 줄이지 않게 제목 옆이 아니라 아래 줄에 둔다) */}
+      {/* 2026-12-04: 한 화면에 더 많이 보이게 분류 꼬리표·AI 표시를 제목 위 줄이 아니라 언론사·날짜 줄 앞에 둔다 */}
+      <div className="mt-1 flex items-center gap-2 text-[13.5px] text-faint">
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words">
           {tags}
           {/* AI 가 "업무 관련 적음"으로 본 기사 (AI_FILTER_MODE = "mark" 인 동안만 보인다). 이유는 마우스를 올리면 보인다 */}
           {article?.aiNote && (
@@ -1167,32 +1219,8 @@ function ArticleItem({
               AI: 관련 적음
             </span>
           )}
-        </div>
-      )}
-      {href ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block text-[17px] leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
-        >
-          {title}
-        </a>
-      ) : (
-        <span className="block text-[17px] leading-[1.45] font-semibold text-ink">{title}</span>
-      )}
-      {original &&
-        (keepOriginal ? (
-          <p className="mt-0.5 text-[14px] leading-[1.4] text-muted">{original}</p>
-        ) : (
-          // 영어 원문은 옅게 한 줄로 (전체는 마우스를 올리면 보임)
-          <p title={original} className="mt-0.5 truncate text-[13px] leading-[1.4] text-faint">
-            {original}
-          </p>
-        ))}
-      {/* 언론사·날짜 줄 끝에 "숨기기" (제목 폭을 줄이지 않게 제목 옆이 아니라 아래 줄에 둔다) */}
-      <div className="mt-1 flex items-end gap-2 text-[13.5px] text-faint">
-        <span className="min-w-0 flex-1 break-words">{meta}</span>
+          <span>{meta}</span>
+        </span>
         {href && article && <ScrapButton article={article} />}
         {href && <HideButton href={href} title={original ?? title} source={source} />}
       </div>
@@ -1253,7 +1281,10 @@ function ChipRow({
  */
 // ───────── 스크랩 ─────────
 
-/** 기사 줄의 "스크랩" 버튼. 스크랩한 기사는 늘 "스크랩됨"으로 보이고, 다시 누르면 뺀다. */
+/**
+ * 기사 줄의 "스크랩" 버튼. 누르면 기사가 스크랩 탭으로 옮겨지고 뉴스 목록에서는 빠진다 (2026-12-04 회사 의견).
+ * 스크랩 탭에서 "스크랩 빼기"를 누르면 뉴스 목록으로 돌아온다.
+ */
 function ScrapButton({ article }: { article: NewsArticle }) {
   const scrapped = useContext(ScrapContext);
   const router = useRouter();
@@ -1295,7 +1326,7 @@ function ScrapButton({ article }: { article: NewsArticle }) {
         onClick={toggle}
         disabled={pending}
         aria-pressed={on}
-        title={on ? "스크랩에서 빼기" : "스크랩 탭에 모아 두기 (모든 직원이 함께 봄)"}
+        title={on ? "스크랩에서 빼기" : "스크랩 탭으로 옮기기 (뉴스 목록에서는 빠지고, 모든 직원이 스크랩 탭에서 봄)"}
         className={`shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[12px] font-semibold disabled:opacity-60 ${
           on
             ? "border-brand-sky bg-brand-sky-pale text-brand-sky"
@@ -1320,7 +1351,7 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
   return (
     <div>
       <p className="mb-2 text-[13.5px] text-muted">
-        기사 줄의 ‘☆ 스크랩’을 누르면 여기에 모입니다 (컴퓨터에서는 기사에 마우스를 올리면 보임). 모든 직원이 함께 보고, 뺄 때까지 남습니다 (90일이 지나도 지워지지 않음).
+        기사 줄의 ‘☆ 스크랩’을 누르면 기사가 여기로 옮겨지고 뉴스 목록에서는 빠집니다 (컴퓨터에서는 기사에 마우스를 올리면 버튼이 보임). 모든 직원이 함께 보고, ‘스크랩 빼기’를 누를 때까지 따로 보관됩니다 (90일이 지나도 지워지지 않음).
       </p>
       <ChipRow
         chips={SCRAP_SECTIONS.map((s): [string, number] => [s, searched.filter((x) => x.section === s).length])}
@@ -1378,7 +1409,7 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
           type="button"
           disabled={pending}
           onClick={() => {
-            if (!window.confirm("이 기사를 스크랩에서 뺄까요? 모든 직원의 스크랩 탭에서 빠집니다.")) return;
+            if (!window.confirm("이 기사를 스크랩에서 뺄까요? 모든 직원의 스크랩 탭에서 빠집니다. 수집된 지 90일이 안 된 기사는 뉴스 목록으로 돌아가고, 90일이 지난 기사는 완전히 사라집니다.")) return;
             setError(null);
             startTransition(async () => {
               try {

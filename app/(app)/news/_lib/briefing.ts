@@ -21,6 +21,11 @@ export const BRIEF_LIMIT = 4;
  * 아래 탭들은 그대로 최근 30일.
  */
 export const BRIEF_DAYS = 7;
+/**
+ * 주요 소식 칸마다 처음에 보이는 기사 수 (2026-12-04 회사 의견: 스크롤 없이 한 화면에 뉴스가 다 보이게).
+ * 고르기는 그대로 하고(BRIEF_LIMIT), 3건을 넘는 기사는 "+N건 더 보기"로 펼친다.
+ */
+export const BRIEF_SHOWN = 3;
 /** 칸마다 4건을 넘는 기사는 "더 보기"로 펼쳐 이만큼까지 보인다 (중요 기사가 몰려도 말없이 빠지지 않게) */
 export const BRIEF_MORE_LIMIT = 10;
 

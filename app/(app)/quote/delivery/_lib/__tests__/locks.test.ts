@@ -13,6 +13,7 @@ const stop = (id: string, quotes: string[], weightKg = 1000): Stop => ({
   unloadMethod: "", unloadPlace: "", notes: [], unloadMin: 30, coord: { lat: 37.4, lng: 126.8 }, regionId: "r",
   regionFixed: false, weightFixed: false, geocoded: true, issues: [],
   sheetWindow: null, sheetWindowSource: null, timeWindow: null, windowSource: null,
+    sheetContactName: "", contactName: "", contactSource: null, contactMobile: "", contactOffice: "",
 });
 const routed = (truckId: string, tripNo: number, stopIds: string[], kg = 1000) => ({
   id: `기사 ${truckId} · ${tripNo}노선`, regionId: "r", type: "5톤", truckId, driverName: `기사 ${truckId}`, capacityKg: 5000, tripNo,

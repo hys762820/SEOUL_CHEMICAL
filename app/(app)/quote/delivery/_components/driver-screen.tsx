@@ -312,6 +312,12 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
                       {s.method ? ` · ${s.method}` : ""}
                     </span>
                   </div>
+                  {s.contact && (
+                    <div>
+                      <b className="inline-block min-w-16 font-medium text-[#5b6b7c]">담당</b>
+                      {s.contact}
+                    </div>
+                  )}
                   <div>
                     <b className="inline-block min-w-16 font-medium text-[#5b6b7c]">도착 예정</b>
                     {t(s.eta)}
