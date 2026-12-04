@@ -1193,8 +1193,55 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   2026-12-04 이력 미리 보기 기준 요청 1번 약 2.5초(간격 1초 + 응답)라 약 +80초, 베트남 전체 약 2분 20초. 새 문서가 있는 날은 1건에 +2.5초(상세 1번).
   해외 9곳은 동시에 돌므로 가장 긴 사이트(영국 약 140초)와 비슷해진다. 300초 안.
 
+### 출처 더하기: EU·캐나다·대만·미국 eCFR (2026-12-04, 29단계 — 시험 결과 표, 아래 "EU·캐나다 만듦")
+
+User-Agent `regulation-monitor/1.0`, 동시 요청 없음, 간격 1초 이상, robots.txt 먼저. 시험 스크립트는 저장소 밖 임시 폴더.
+
+| 출처 | 받는 길 | 키 | robots | 이용조건(읽은 곳 · 요지) | 우리 품목 결과 | 쓴 요청 |
+|---|---|---|---|---|---|---|
+| EU EUR-Lex (eur-lex.europa.eu) | RSS·화면 | - | **robots.txt 부터 HTTP 202 빈 본문**(자동 요청 확인 화면으로 보임) → 멈춤 | (이 사이트에서는 못 읽음) | - | 2 (멈춤) |
+| EU 출판국 CELLAR SPARQL (publications.europa.eu/webapi/rdf/sparql) | SPARQL GET, JSON | 없음 | 허용(`/webapi/` 막힘 없음) | Commission Decision 2011/833/EU 제4·6·9조: 상업·비상업 재사용 허용, 신청 없이, 원칙적으로 무료, 조건은 출처 표시·원뜻 왜곡 금지·위원회 책임 없음. Regulation (EU) No 216/2013 제1조: 전자판 관보만 정본·법적 효력 | 2026-01-01~ 규칙·결정·지침 2,094건, 제목에 품목 이름: 요소 2건(러시아산 요소 반덤핑 조사 종료 2026/2579, 러시아·트리니다드토바고·미국산 요소·질산암모늄 혼합물 반덤핑 확정 2026/65), 잘못 걸린 1건(긴 화합물 이름 속 "ammonium chloride") | 10 |
+| 캐나다 법령 (laws-lois.justice.gc.ca) | 색인 `eng/XML/Legis.xml`(5.3MB, 법률 1,946·규정 9,800, 칸: 번호·제목·현행 기준일만) + 법령마다 XML(`lims:lastAmendedDate` 있음) | 없음 | robots.txt 없음(404) | Reproduction of Federal Law Order(SI/97-5): 누구나 무료·허락 없이 연방 법령 복제 가능, 정확성 주의, 공식판처럼 보이게 하지 말 것 | 마약류 법(CDSA) 별표 VI·Precursor Control Regulations: 과망간산칼륨(기준 50 kg) / Explosives Regulations, 2013: 질산칼륨(CAS 7757-79-1, 90% 이상) | 7 |
+| 캐나다 관보 Part II (gazette.gc.ca) | RSS `rss/p2-eng.xml`(호 단위) + 호 목차 화면(규정 제목) | 없음 | robots.txt 없음(404) | (못 읽음) | 2026-12-02 호 목차 규정 21건 예: "Domestic Substances List — Order … Amending the Canadian Environmental Protection Act, 1999" | 3 |
+| 대만 법규자료고 (law.moj.gov.tw) | **robots 가 `/` 전체를 막고** `/LawClass/LawAll.aspx`(법령 하나 전문)·`/News/NewsDetail.aspx`·`/SearchEngineSitemap.aspx`만 허용 → API·공개데이터 파일 경로는 쓰지 않음. 사이트맵은 pcode 주소 11,818개뿐(이름·날짜 없음) | 없음 | 위와 같음 | 법령 화면 자체의 안내는 robots 로 막혀 못 읽음. 정부 공개데이터 이용약관(data.gov.tw/license, 政府資料開放授權條款 제1판): 목적·시간·지역 제한 없이 무료 이용, 顯名聲明(출처 표시) 필요, CC BY 4.0 호환 | 이름으로 법령을 찾을 허용된 길이 없어 품목 시험 못 함. pcode 를 사람이 알려 주면 법령 하나씩(이름·공포/수정일·전문) 받을 수 있음 | 3 (+data.gov.tw 2) |
+| 미국 eCFR (ecfr.gov) | 검색 API `api/search/v1/results`(키 없음, robots 허용. 화면 `/search`·`api/versioner/v1/full/`은 막힘) | 없음 | 위와 같음 | 개발자 문서 화면이 사람 확인 화면으로 판정돼 멈춤 → 못 읽음 | 현행 조항(이름 검색): 과망간산칼륨 104(21 CFR 1310 DEA 목록, 40 CFR 302.4 등), CAS 7722-64-7 3, 질산칼륨 81, 가성소다 412, 요소 596 — 이름이 흔한 품목은 너무 많이 걸림 | 7 (멈춤) |
+
+- 지금 `regulation_overseas_docs.source` 는 check 제약(10곳)이 있어 새 출처는 그 제약을 바꾸는 migration 이 필요하다(인도 25단계와 같은 방법).
+- 대만 번체 이름: `overseas-names.ts` 에 번체 칸이 없다. 이미 적힌 Wikidata Q 번호 26개로 wbgetentities 1번이면 zh-hant·zh-tw 이름표를 받을 수 있다(이번에는 부르지 않음).
+
+### EU·캐나다 만듦 (2026-12-04, 29단계)
+
+- **표**: `20261204084427_regulation_overseas_eu_canada.sql`(2026-12-04 개발 DB 반영: 이 파일 하나만 `db-apply.mjs`와 같은 방법).
+  `regulation_overseas_docs.source` 허용 값에 `eu-cellar`·`ca-justice`, 같은 표에 `date_basis`(공포일 칸이 무엇인지) 칸.
+  새 표 `regulation_overseas_laws`(출처·법령 ID·제목·원문 주소·마지막 개정일·걸린 품목과 원문 조각 `item_hits`·처음/마지막 확인).
+- **EU(`eu-cellar`, 해외 규제 탭 발행국 "EU")**: `_adapters/overseas/eu-cellar/`. 출판국 CELLAR SPARQL 1번(매일 최근 30일, 약 5초).
+  공포일 = 관보 게재일(`cdm:official-journal-act_date_publication`), 없으면 문서일(`date_basis`에 어느 쪽인지, 화면 공포일 (i)).
+  시행일 = 시행일(entry into force), 여러 개면 공포일 이후 가장 이른 날. 문서 종류 = 영어 제목 앞부분(`overseas-doc-kinds.ts` EU 표).
+  원문 링크 `https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:<번호>`(우리 프로그램은 eur-lex 를 부르지 않는다: 자동 요청에 202 빈 응답).
+  품목 찾기(제목만, 본문 검색 없음, `overseas-check.ts`): 품목 영어 이름(`euTitleMatch`: 앞 글자가 글자·숫자·`)`·`]`·`-`·`,` 이면 아님 → 긴 화합물 이름 속 일치 뺌).
+  "mixtures of …" 구절 안의 이름 → 관련 품목 없이 "확인 필요"(matched_terms `urea (혼합물)`).
+  제목 규제 단어(좁은 단어만, `TITLE_RULE_PATTERNS`): REACH · CLP · dual-use · drug precursors · explosives precursors · food additives → "확인 필요".
+  CLP 는 제목에 "CLP" 글자 또는 "Regulation (EC) No 1272/2008"이 있을 때만("harmonised classification"은 넣지 않음, 아래 R0250).
+  올해 이력(2026-01-01~) 17건 넣음(이름 1: 요소, 혼합물 1: 요소, 규제 단어 15: REACH 7·food additives 5·dual-use 2·CLP 1), 처음 본 날 = 공포일 09:00.
+  그중 32026R0250(비스페놀 A 정정)은 제목에 "CLP" 글자가 없고 "harmonised classification"으로만 걸려 담당자가 잘못 걸린 것으로 정해 껐다(is_active=false, 지우지 않음) → 켜진 줄 16.
+  정정문("Corrigendum to …")은 문서 종류 "정정문"(종류 칸이 빈 채 저장된 줄도 제목으로). 시행일이 모두 공포일보다 앞선 문서(소급 적용, 예 32026D1377)는
+  날짜 칸 "시행 2024.05.08 (소급)", 시행 상태 표시는 붙이지 않는다.
+- **캐나다(`ca-justice`, 법령 묶음 감시)**: `_adapters/overseas/ca-justice/`. 법령 XML 3개(`CA_WATCH`: C-38.8 Controlled Drugs and Substances Act,
+  SOR-2002-359 Precursor Control Regulations, SOR-2013-211 Explosives Regulations, 2013)의 루트 `lims:lastAmendedDate`만 비교(매일 3번, 약 7~10초).
+  처음 저장은 기준만(2026-12-04, 3개: 마지막 개정 10-01 · 10-01 · 10-21). 올해 이력 3줄 넣음(2026-12-04 담당자 승인, 처음 본 날 = 개정일 09:00, 카드 숫자 그대로). 개정일이 바뀌면 해외 규제 탭에 한 줄(발행국 캐나다, 제목 = 법령 원문 제목,
+  문서 종류 "법령 개정", 날짜 칸 "개정 YYYY.MM.DD", 원문 ↗) → "새 해외 문서" 카드. 품목 상세(15·18번)에 "캐나다: <법령> (<원문 조각>)"과 원문 ↗.
+  원문 조각(`lawSnippet`): 이름이 처음 나온 곳부터 다음 번호 항목 전까지(예 "Potassium permanganate 50 kg").
+- **실패 알림**: 두 출처 모두 실행 기록 `regulation-overseas-eu-cellar`·`regulation-overseas-ca-justice`로 3일 연속 실패 팝업·메일에 들어간다(SITES 에서 자동).
+- **출처 줄**: EU "출처 유럽연합 출판국(EU 관보 데이터), 재사용 근거 Commission Decision 2011/833/EU. 법적 효력은 EU 관보 전자판에만 있습니다." /
+  캐나다 "Reproduction of Federal Law Order(SI/97-5)에 따라 옮김. 공식판이 아닙니다."
+
 ### 남은 일
 
+- **대만(보류, 2026-12-04)**: law.moj.gov.tw 는 robots.txt 가 API·공개데이터 파일·검색을 막고 법령 하나 전문(`/LawClass/LawAll.aspx?pcode=`)만 허용한다.
+  관련 법령 4~5개의 pcode 를 사람이 사이트에서 찾아 주면 캐나다와 같은 법령 묶음 감시로 붙일 수 있다(번체 품목 이름은 Wikidata 1번으로 받을 수 있음).
+- **미국 eCFR 넣지 않음(2026-12-04)**: 이름 검색에 걸리는 현행 조항이 너무 많고(요소 596·가성소다 412), 새 규칙은 이미 연방관보(us-fr)로 받으며,
+  이용 안내 화면이 사람 확인 화면으로 판정돼 이용조건을 읽지 못했다.
+- **캐나다 관보 Part II**: 이번에 만들지 않음. RSS(`gazette.gc.ca/rss/p2-eng.xml`, 호 단위) + 호 목차(규정 제목)로 새 규정을 먼저 볼 수 있다(robots.txt 없음).
 - **감시 고시 관련 품목 자동 찾기**(26단계에서 만들지 않음. 2026-12-04 식품첨가물 첨부 PDF 를 한 번 읽어 볼 때 Type3 글꼴의 1바이트 코드까지 글자를 꺼낼 수 있음을 확인했다.
   글자 꺼내기 시험 코드는 저장소 밖 임시 폴더에만 있다): 고시 판이 바뀌는 날·품목을 추가할 때 고시 본문을 받아 품목 이름·CAS 를 찾아 관련 품목 후보로 저장(CAS 는 바로, 이름은 지정한 별표 안에서만. 표 칸이 필요해 migration 필요). 지금은 `law-items.ts` `RULE_ITEMS`를 사람이 고친다.
 

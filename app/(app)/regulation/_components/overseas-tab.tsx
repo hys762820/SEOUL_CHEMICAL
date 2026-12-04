@@ -37,7 +37,7 @@ const INDIA_QCO_NOTE =
 const OVERSEAS_SORT_TEXT: Record<OverseasSort, string> = { pub: "공포일 최신", pub_old: "공포일 오래된 순", eff: "시행일 최신", eff_old: "시행일 오래된 순" };
 
 /** 원문 제목의 언어(화면 읽기 프로그램용 lang) */
-const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en" };
+const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en", EU: "en", CA: "en" };
 
 
 /** 제목 옆 "AI 번역" 표시에 마우스를 올리거나 키보드로 갔을 때 나오는 말 */
@@ -162,6 +162,8 @@ export function OverseasTab({
         ) : (
           <ul className="divide-y divide-line">
             {rows.map((r) => {
+              // EU(2026-12-04): 시행일이 공포일보다 앞선 문서(소급 적용, 시행일이 모두 공포일 전일 때만 이렇게 저장됨)는 "(소급)", 상태 배지 없음
+              const retro = r.source === "eu-cellar" && Boolean(r.effectiveOn && r.publishedOn && r.effectiveOn < r.publishedOn);
               // 문서 종류: 한국어 이름만("공고 (Notice)" → "공고"), 원래 이름은 마우스를 올리면. 종류가 없으면 붙이지 않는다
               const kindShort = r.kindLabel === "종류 없음" ? null : r.kindLabel.replace(/\s*\(.*\)\s*$/, "");
               // 제목에 마우스를 올리면: 번역 제목 전체(잘린 제목을 다 보이게) + 원문 제목 + 기관(+ 문서 번호, 처음 제정)
@@ -241,18 +243,16 @@ export function OverseasTab({
                       main={
                         <span className="inline-flex items-center">
                           시행 {dotDate(r.effectiveOn)}
+                          {retro && <span className="ml-1 font-semibold">(소급)</span>}
                           {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
                         </span>
                       }
-                      badge={r.effectiveOn ? <EffectiveBadge day={r.effectiveOn} today={today} /> : null}
+                      badge={r.effectiveOn && !retro ? <EffectiveBadge day={r.effectiveOn} today={today} /> : null}
                       sub={
-                        r.dateBasis ? (
+                        r.dateNote ? (
                           <span className="inline-flex items-center">
-                            공포 {dotDate(r.publishedOn)}
-                            <InfoTip
-                              label="공포일"
-                              text={r.dateBasis === "관보 게재일" ? "공포일은 제목에 적힌 인도 관보 게재일입니다." : "공포일은 인도 화학부 누리집에 올라온 날(게시일)입니다."}
-                            />
+                            {r.dateBasis === "개정일" ? "개정" : "공포"} {dotDate(r.publishedOn)}
+                            <InfoTip label={r.dateBasis ?? "공포일"} text={r.dateNote} />
                           </span>
                         ) : (
                           `공포 ${dotDate(r.publishedOn)}`

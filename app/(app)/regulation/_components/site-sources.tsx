@@ -63,6 +63,10 @@ export function SiteSources({ auAccessedOn }: { auAccessedOn: string }) {
         </p>
         <p>스웨덴: 출처: 스웨덴 의회. 시행일 출처: 스웨덴 정부 법령 등록부(rkrattsbaser.gov.se)</p>
         <p>인도: Department of Chemicals and Petrochemicals, Government of India (chemicals.gov.in) 공고 목록. 제목·날짜·링크만 옮김.</p>
+        <p>EU: 출처 유럽연합 출판국(EU 관보 데이터), 재사용 근거 Commission Decision 2011/833/EU. 법적 효력은 EU 관보 전자판에만 있습니다.</p>
+        <p>
+          캐나다: 출처 캐나다 법무부 법령 사이트(laws-lois.justice.gc.ca), Reproduction of Federal Law Order(SI/97-5)에 따라 옮김. 공식판이 아닙니다.
+        </p>
       </div>
     </SourceToggle>
   );

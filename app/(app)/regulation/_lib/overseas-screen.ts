@@ -16,7 +16,7 @@ import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/commo
 import { OVERSEAS_COUNTRIES, type OverseasCountry, type OverseasSort } from "../_components/view";
 import { DOC_KIND_NONE_KEY, docKindInfo } from "./overseas-doc-kinds";
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
-import { BODY_CHECKS_TABLE, OVERSEAS_TABLE, TITLE_RULE_WORDS } from "./overseas-check";
+import { BODY_CHECKS_TABLE, MIXTURE_MARK, OVERSEAS_TABLE, TITLE_RULE_WORDS } from "./overseas-check";
 import { gazetteDateOf } from "../_adapters/overseas/in-dcpc/real";
 import { CN_RULE_KO } from "./cn-body";
 import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
@@ -45,8 +45,12 @@ export type OverseasRow = {
    * 중국 2곳 본문 검색 결과(regulation_overseas_body_checks). name = 본문(제목)에서 품목 이름을 찾음, rule = 규제 단어로만 걸림(관련 품목 "확인 필요").
    * 베트남은 제목 규제 단어(2026-12-04, TITLE_RULE_WORDS): 품목 없이 matched_terms 에 단어만 있으면 rule, 앞뒤 문장 대신 제목(titleOnly).
    */
-  /** 인도: 공포일이 무엇인지(제목의 관보 게재일 / 인도 화학부 게시일). 다른 나라는 null */
-  dateBasis: "관보 게재일" | "인도 화학부 게시일" | null;
+  /**
+   * 공포일 칸이 무엇인지와 (i) 설명. 인도: 제목의 관보 게재일 / 인도 화학부 게시일. EU(2026-12-04): 관보 게재일 / 문서일(date_basis 칸).
+   * 캐나다 법령 개정 줄: 마지막 개정일. 다른 나라는 null
+   */
+  dateBasis: string | null;
+  dateNote: string | null;
   bodyMatch: {
     kind: "name" | "rule";
     hits: { word: string; ko: string | null; snippet: string }[];
@@ -181,7 +185,7 @@ export async function loadOverseasPage(
   const { data: rawRows, error } = pageIds.length
     ? await db
         .from(OVERSEAS_TABLE)
-        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, effective_on_multi, effective_source, enacted_on, url, item_nos, matched_terms, first_seen_at, doc_key")
+        .select("id, source, country, title, title_ko, doc_type, issuer, published_on, effective_on, effective_on_multi, effective_source, enacted_on, url, item_nos, matched_terms, first_seen_at, doc_key, date_basis")
         .in("id", pageIds)
     : { data: [], error: null };
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
@@ -217,7 +221,7 @@ export async function loadOverseasPage(
       effectiveMulti: Boolean(r.effective_on && r.effective_on_multi),
       effectiveSource: r.effective_source ? String(r.effective_source) : null,
       enactedOn: r.enacted_on ? String(r.enacted_on) : null,
-      dateBasis: source === "in-dcpc" ? (gazetteDateOf(String(r.title)) ? "관보 게재일" : "인도 화학부 게시일") : null,
+      ...dateBasisOf(source, String(r.title), r.date_basis == null ? null : String(r.date_basis)),
       bodyMatch:
         bodyMatchOf(bodyByKey.get(`${source}|${r.doc_key}`)) ??
         titleRuleMatch(source, String(r.title), Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms),
@@ -260,11 +264,31 @@ function bodyMatchOf(c: { name_hits: string[]; rule_hits: string[]; snippets: Re
   return null;
 }
 
-/** 제목 규제 단어(베트남): 관련 품목이 없고 matched_terms 에 규제 단어가 있으면 rule. 앞뒤 문장 대신 원문 제목을 보여 준다 */
+/** 공포일 칸이 무엇인지와 (i) 설명 */
+function dateBasisOf(source: OverseasSource, title: string, stored: string | null): { dateBasis: string | null; dateNote: string | null } {
+  if (source === "in-dcpc") {
+    const g = gazetteDateOf(title) != null;
+    return { dateBasis: g ? "관보 게재일" : "인도 화학부 게시일", dateNote: g ? "공포일은 제목에 적힌 인도 관보 게재일입니다." : "공포일은 인도 화학부 누리집에 올라온 날(게시일)입니다." };
+  }
+  if (source === "eu-cellar" && stored) {
+    return { dateBasis: stored, dateNote: stored === "관보 게재일" ? "공포일은 EU 관보 게재일입니다." : "공포일은 문서일입니다(관보 게재일 정보가 없음)." };
+  }
+  if (source === "ca-justice") return { dateBasis: "개정일", dateNote: "공포일 칸은 캐나다 법령의 마지막 개정일입니다(법무부 법령 사이트 기준)." };
+  return { dateBasis: null, dateNote: null };
+}
+
+/**
+ * 제목 규제 단어(베트남·EU): 관련 품목이 없고 matched_terms 에 규제 단어가 있으면 rule. 앞뒤 문장 대신 원문 제목을 보여 준다.
+ * EU 는 혼합물로만 나온 품목 이름("urea (혼합물)")도 rule 로 보여 준다(2026-12-04).
+ */
 function titleRuleMatch(source: OverseasSource, title: string, itemCount: number, matched: unknown): OverseasRow["bodyMatch"] {
   const words = TITLE_RULE_WORDS[source];
   if (!words || itemCount > 0 || !Array.isArray(matched)) return null;
-  const hits = words.filter((w) => matched.includes(w.word)).map((w) => ({ word: w.word, ko: w.ko, snippet: title }));
+  const mixtures = (matched as unknown[])
+    .map(String)
+    .filter((m) => m.endsWith(MIXTURE_MARK))
+    .map((m) => ({ word: m, ko: "품목 이름이 혼합물(mixtures of …)로 나옴 — 품목 자체인지 확인 필요", snippet: title }));
+  const hits = [...mixtures, ...words.filter((w) => matched.includes(w.word)).map((w) => ({ word: w.word, ko: w.ko, snippet: title }))];
   return hits.length ? { kind: "rule", hits, lang: SITE_BY_SOURCE[source]?.lang ?? "vi", titleOnly: true } : null;
 }
 
@@ -291,4 +315,21 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
     .map(([code, count]) => ({ code, label: OVERSEAS_COUNTRIES[code as OverseasCountry] ?? code, count }))
     .sort((a, b) => b.count - a.count || order.indexOf(a.code) - order.indexOf(b.code));
   return { count: countries.reduce((n, c) => n + c.count, 0), countries, auAccessedOn: runs.auAccessedOn };
+}
+
+/**
+ * 품목 상세 줄(2026-12-04, 29단계): 해외 법령 묶음 감시(캐나다)에서 그 품목이 본문에 나온 법령.
+ * "캐나다: Precursor Control Regulations (Potassium permanganate 50 kg)" — 괄호 안은 원문 조각 그대로. 품목 번호 → 줄들. 표가 없으면 빈 지도.
+ */
+export async function loadOverseasLawLines(db: SupabaseClient): Promise<Map<number, { text: string; url: string }[]>> {
+  const out = new Map<number, { text: string; url: string }[]>();
+  const { data, error } = await db.from("regulation_overseas_laws").select("source, title, url, item_hits").order("law_id");
+  if (error) return out;
+  for (const r of data ?? []) {
+    const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? String(r.source);
+    for (const h of (r.item_hits ?? []) as { no: number; snippet: string }[]) {
+      out.set(h.no, [...(out.get(h.no) ?? []), { text: `${country}: ${r.title} (${h.snippet})`, url: String(r.url) }]);
+    }
+  }
+  return out;
 }

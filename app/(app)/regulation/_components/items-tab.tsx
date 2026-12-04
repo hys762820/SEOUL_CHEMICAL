@@ -47,11 +47,13 @@ export function ItemsTab({
   recentCounts,
   lawCounts,
   adLines = new Map(),
+  lawLines = new Map(),
 }: {
   details: ItemDetail[];
   view: ViewState;
   uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
   recentCounts: Map<number, number>; // 품목별 최근 7일 변경 내역 줄 수(요약 카드와 같은 기준)
+  lawLines?: Map<number, { text: string; url: string }[]>; // 품목별 해외 법령 줄(캐나다, overseas-screen.ts loadOverseasLawLines, 2026-12-04)
   adLines?: Map<number, string[]>; // 품목별 덤핑방지관세 한 줄(antidumping-screen.ts adItemLines, 2026-12-04). 걸린 규칙이 있는 품목만
   lawCounts: Map<number, number>; // 품목별 관련 법령 묶음 수(관련 법령 탭을 그 품목으로 걸렀을 때와 같음, law-items.ts lawGroupCountForItem)
 }) {
@@ -173,6 +175,7 @@ export function ItemsTab({
               recent={recentCounts.get(selected.item.no) ?? 0}
               laws={lawCounts.get(selected.item.no) ?? 0}
               adLines={adLines.get(selected.item.no) ?? []}
+              lawLines={lawLines.get(selected.item.no) ?? []}
             />
           )}
         </div>
@@ -198,7 +201,21 @@ function Box({ title, children, right }: { title: string; children: React.ReactN
   );
 }
 
-function ItemDetailView({ d, view, recent, laws, adLines }: { d: ItemDetail; view: ViewState; recent: number; laws: number; adLines: string[] }) {
+function ItemDetailView({
+  d,
+  view,
+  recent,
+  laws,
+  adLines,
+  lawLines,
+}: {
+  d: ItemDetail;
+  view: ViewState;
+  recent: number;
+  laws: number;
+  adLines: string[];
+  lawLines: { text: string; url: string }[];
+}) {
   const { item } = d;
   const codes = d.slots.filter((s) => s.enabled).map((s) => s.code);
   const hazmat = hazmatClass(d);
@@ -245,6 +262,15 @@ function ItemDetailView({ d, view, recent, laws, adLines }: { d: ItemDetail; vie
               <Link href={viewHref(view, { tab: "laws", item: item.no, page: 1, soon: false })} className="underline-offset-2 hover:underline">
                 {line}
               </Link>
+            </p>
+          ))}
+          {/* 해외 법령(캐나다, 2026-12-04): 본문에 이 품목이 나온 법령. 괄호 안은 원문 조각 그대로 */}
+          {lawLines.map((l) => (
+            <p key={l.text} className="mt-1 text-[13.5px] text-ink">
+              <span>{l.text}</span>
+              <a href={l.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                원문 ↗
+              </a>
             </p>
           ))}
           {/* 추가 품목의 해외 검색 이름(2026-12-04). 근거 글자(항목 번호)는 넘기지 않는다 */}
