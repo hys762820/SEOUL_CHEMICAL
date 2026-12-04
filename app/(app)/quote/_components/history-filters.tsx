@@ -167,7 +167,6 @@ export function HistoryFilters({
                       </span>
                     )}
                   </span>
-                  <span className="mt-0.5 block truncate text-[12px] text-muted">{stage.note}</span>
                 </span>
                 <span className="flex-none text-right">
                   <span className="block text-[24px] leading-none font-extrabold tracking-[-0.03em] tabular-nums" style={{ color: tone.ink }}>

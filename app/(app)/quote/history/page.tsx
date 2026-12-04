@@ -128,9 +128,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       </div>
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
-      <Panel>
-        {/* 검색 상자 바로 아래 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 목록보다 눈에 덜 띄게 작게 둔다. */}
-        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+      {/* 검색 상자와 목록 사이, 흰 상자 밖의 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다. */}
+      <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
           <SelectToggle />
           {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
           <BulkProgress key={`progress-${query}&${page}`} />
@@ -138,7 +137,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
           <span className="ml-auto flex items-center gap-1">
             <TempBadge /> 회사 요청으로 넣은 임의의 단가
           </span>
-        </div>
+      </div>
+
+      <Panel>
         {/* 자리가 좁으면(분할 화면, 휴대폰) 표 대신 카드로 보여 준다. 가로로 밀지 않는다. */}
         <div className="@container">
           <div className="mb-3 flex flex-wrap gap-1.5 @min-[950px]:hidden" aria-label="항목별 정렬·필터">

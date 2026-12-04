@@ -712,7 +712,8 @@ export function ReceiptForm({ today }: { today: string }) {
             </div>
 
             <div {...panelProps(2)}>
-              <div className="grid grid-cols-1 gap-4">
+              {/* 넓은 화면에서는 줄 사이를 넓혀 상자 아래에 빈 곳이 몰리지 않게 한다. 칸 크기는 모두 같다. */}
+              <div className="grid grid-cols-1 gap-4 @min-[900px]:gap-9">
                 <Choices
                   legend="하차방식"
                   options={Object.entries(UNLOAD_METHODS) as [UnloadMethod, string][]}
@@ -730,7 +731,7 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
 
               {/* 결제 구역. 배송조건과 구분선으로만 나눈다. */}
-              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2">
+              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2 @min-[900px]:mt-10 @min-[900px]:pt-9">
                 <Field label="결제일">
                   <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
                   <datalist id="quote-payment-terms">
@@ -740,8 +741,7 @@ export function ReceiptForm({ today }: { today: string }) {
                   </datalist>
                 </Field>
                 <Field label="비고">
-                  {/* 비고는 여러 줄로 적는 일이 많아 처음부터 높게 둔다(03 단계 아래 빈 곳도 채운다). */}
-                  <GrowingTextarea minHeight="min-h-[120px]" value={input.memo} onChange={(v) => set("memo", v)} />
+                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                 </Field>
               </div>
             </div>
