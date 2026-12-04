@@ -70,7 +70,7 @@ export function buildRegulationAlert(opts: {
     (needCheck > 0 ? ` (확인 필요 ${needCheck})` : "") +
     (referenceOnly ? " (참고)" : "");
 
-  // 법령 개정은 품목이 아니라 따로 "■ 바뀐 법령" 묶음으로 보여 준다. 그 안은 해당 여부 묶음(■ 공통 적용 등) 순서.
+  // 법령 개정은 품목이 아니라 따로 "■ 법령 변경" 묶음으로 보여 준다. 그 안은 해당 여부 묶음(■ 공통 적용 등) 순서.
   const lawChanges = changes.filter((c) => c.source === "law");
   const lawGroups = APPLIES_ORDER.map((a) => ({ applies: a, list: lawChanges.filter((c) => c.applies === a) })).filter(
     (g) => g.list.length > 0,
@@ -96,7 +96,7 @@ export function buildRegulationAlert(opts: {
   }
   if (lawChanges.length > 0) {
     text.push("");
-    text.push(`■ 바뀐 법령 (${lawChanges.length}건)`);
+    text.push(`■ 법령 변경 (${lawChanges.length}건)`);
     for (const g of lawGroups) {
       text.push(`  ■ ${g.applies} (${g.list.length}건)`);
       for (const c of g.list) {
@@ -137,7 +137,7 @@ export function buildRegulationAlert(opts: {
     html.push("</ul>");
   }
   if (lawChanges.length > 0) {
-    html.push(`<h3>바뀐 법령 (${lawChanges.length}건)</h3>`);
+    html.push(`<h3>법령 변경 (${lawChanges.length}건)</h3>`);
     for (const g of lawGroups) {
       html.push(`<h4>■ ${esc(g.applies)} (${g.list.length}건)</h4>`);
       html.push("<ul>");
