@@ -82,10 +82,11 @@ export function Composer() {
   }
 
   const sendOne = () => W.openApprove([{ k: r.k, kind: kd, stage: W.stage }]);
-  // 일괄 승인: 이 단계를 보낼 수 있는 묶음을 모두 골라 승인 창을 하나씩 차례로 띄운다 (한 번에 여러 묶음이 나가지 않음)
+  // 일괄 승인: 지금 고른 시·도(지도·타일에서 고른 지역)의 아파트·관공서·기타 묶음 중 아직 승인 안 한 것을 차례로 승인한다.
+  // (예전에는 전국 묶음을 모두 담아, 경기를 보고 있어도 서울 묶음부터 떴다 — 2026-12-04 수정)
   const sendBatch = () => {
-    const items = W.regions.flatMap((x) => KINDS.filter((k) => W.active(x.k, k) && !W.isDone(x.k, k, W.stage)).map((k) => ({ k: x.k, kind: k, stage: W.stage })));
-    W.openApprove(items, `일괄 승인 · ${STAGE_NAMES[W.stage]}`);
+    const items = KINDS.filter((k) => W.active(r.k, k) && !W.isDone(r.k, k, W.stage)).map((k) => ({ k: r.k, kind: k, stage: W.stage }));
+    W.openApprove(items, `일괄 승인 · ${r.n} · ${STAGE_NAMES[W.stage]}`);
   };
 
   return (

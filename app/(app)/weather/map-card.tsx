@@ -65,6 +65,20 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   const [playing, setPlaying] = useState(false);
   const [timeline, setTimeline] = useState(false);
   const [tip, setTip] = useState<{ k: string; x: number; y: number; w: number; h: number } | null>(null);
+  // 지역 알림창: 지도에서 지역을 누르면 지도를 흐리게 하고 가운데에 띄운다. ✕·바깥 클릭·Esc로 닫는다 (처음에는 닫힌 상태)
+  const [detailOpen, setDetailOpen] = useState(false);
+  const openRegion = (k: string) => {
+    W.select(k);
+    setTip(null);
+    setDetailOpen(true);
+  };
+  const closeDetail = () => setDetailOpen(false);
+  useEffect(() => {
+    if (!detailOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDetailOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detailOpen]);
 
   // 재생: 0칸부터 13칸까지 0.85초마다 넘기고, 끝나면 처음으로 돌아간다.
   useEffect(() => {
@@ -100,8 +114,6 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   const lvNow = (k: string): Level => (moved ? lvAt(k, slot) : (Math.max(0, ...span.map((i) => lvAt(k, i))) as Level));
   const cellNow = (k: string) => (moved ? byKey[k].cells[slot] : span.map((i) => byKey[k].cells[i]).reduce((a, c) => (c.p > a.p ? c : a)));
   const shadeOf = (k: string) => shade(lvNow(k));
-  const evCount = regions.filter((r) => lvNow(r.k) >= 2).length;
-  const warnCount = regions.filter((r) => r.warn?.status === "on").length;
   const counts = Array.from({ length: 14 }, (_, i) => regions.filter((r) => lvAt(r.k, i) >= 2).length);
   const mx = Math.max(1, ...counts);
   const midSlot = regions.some((r) => r.cells[slot].src === "mid");
@@ -244,7 +256,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
 
       <div className="card-b">
         <div className="kmtop" id="km">
-          <div className={`km-map ${out ? "dim" : ""}`} id="kmMap">
+          <div className={`km-map ${out ? "dim" : ""} ${detailOpen ? "ov-open" : ""}`} id="kmMap">
             <svg id="kmSvg" viewBox="100 52 538 556" role="img" aria-label="대한민국 시·도별 강설 예보 지도 (울릉도·독도 포함)">
               <g>
                 {/* 독도(경북 울릉군): 지도 자료에 없어 따로 그린다. 위치는 제주·울릉도 경계로 맞춘 같은 투영식으로 계산 (동도 131.87°E 37.24°N) */}
@@ -254,7 +266,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                   cy={DOKDO.y}
                   r="2.6"
                   fill={shadeOf("gyeongbuk").fill}
-                  onClick={() => W.select("gyeongbuk")}
+                  onClick={() => openRegion("gyeongbuk")}
                   onMouseMove={(ev) => {
                     const box = (ev.currentTarget.ownerSVGElement?.parentElement ?? ev.currentTarget).getBoundingClientRect();
                     setTip({ k: "gyeongbuk", x: ev.clientX - box.left, y: ev.clientY - box.top, w: box.width, h: box.height });
@@ -271,7 +283,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                       className={`prov ${k === W.sel ? "sel" : ""}`}
                       d={f.d}
                       fill={shadeOf(k).fill}
-                      onClick={() => W.select(k)}
+                      onClick={() => openRegion(k)}
                       onMouseMove={(ev) => {
                         const box = (ev.currentTarget.ownerSVGElement?.parentElement ?? ev.currentTarget).getBoundingClientRect();
                         setTip({ k, x: ev.clientX - box.left, y: ev.clientY - box.top, w: box.width, h: box.height });
@@ -318,17 +330,12 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 </text>
               </g>
             </svg>
-            <div className="km-slotbig" id="kmBig">
-              <span className="kb-chip">
-                발송 준비 <b>{evCount}</b>개 시·도 · 대설 특보 <b>{warnCount}</b>곳
-              </span>
-              {(out || midSlot) && (
-                <>
-                  <br />
-                  <em>{out ? "72시간 범위 밖 · 7일 보기에서 알림 대상" : "권역 예보(중기예보) 구간"}</em>
-                </>
-              )}
-            </div>
+            {/* '발송 준비 n개 시·도 · 대설 특보 n곳' 칩은 뺐다(팀 요청). 72시간 밖·권역 예보 구간 안내만 남김 */}
+            {(out || midSlot) && (
+              <div className="km-slotbig" id="kmBig">
+                <em>{out ? "72시간 범위 밖 · 7일 보기에서 알림 대상" : "권역 예보(중기예보) 구간"}</em>
+              </div>
+            )}
             <div
               className="km-tip"
               id="kmTip"
@@ -362,7 +369,12 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 </>
               )}
             </div>
-            <RegionDetail />
+            {detailOpen && (
+              <>
+                <div className="km-scrim" onClick={closeDetail} aria-hidden="true" />
+                <RegionDetail onClose={closeDetail} />
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -370,12 +382,13 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   );
 }
 
-function RegionDetail() {
+function RegionDetail({ onClose }: { onClose: () => void }) {
   const W = useWeather();
   const r = W.byKey[W.sel],
     inf = r.info;
   const ta = W.target(r.k, "apt"),
-    tg = W.target(r.k, "gov");
+    tg = W.target(r.k, "gov"),
+    te = W.target(r.k, "etc"); // 기타도 따로 묶음이라 알림 대상 합계에 넣는다
   const drill = (
     <button className="btn btn-ghost drill" onClick={() => W.openDrawer(r.k)}>
       수신처 보기
@@ -383,7 +396,12 @@ function RegionDetail() {
   );
   if (!inf.ev)
     return (
-      <div className="detail km-ov" id="detail">
+      <div className="detail km-ov" id="detail" role="dialog" aria-label="지역 알림">
+          <button type="button" className="x km-ov-x" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
         <div className="dh">
           <b>{r.n}</b>
           <span className="dh-r">
@@ -397,7 +415,12 @@ function RegionDetail() {
     );
   const ev = inf.ev;
   return (
-    <div className="detail km-ov" id="detail">
+    <div className="detail km-ov" id="detail" role="dialog" aria-label="지역 알림">
+        <button type="button" className="x km-ov-x" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       <div className="dh">
         <b>{r.n}</b>
         {/* 배지는 하나만: 특보(대설주의보·대설경보)가 발령 중이면 그 배지만, 아니면 단계 배지(대설 특보) */}
@@ -434,9 +457,9 @@ function RegionDetail() {
         <dt>알림 대상</dt>
         <dd
           style={{ color: "var(--blue)" }}
-          title={`아파트 관리실 ${fmt(ta.list.length)} · 관공서 ${fmt(tg.list.length)}${ta.optout + tg.optout ? ` · 수신거부 제외 ${fmt(ta.optout + tg.optout)}` : ""}`}
+          title={`아파트 ${fmt(ta.list.length)} · 관공서 ${fmt(tg.list.length)} · 기타 ${fmt(te.list.length)}${ta.optout + tg.optout + te.optout ? ` · 수신거부 제외 ${fmt(ta.optout + tg.optout + te.optout)}` : ""}`}
         >
-          {fmt(ta.list.length + tg.list.length)}곳
+          {fmt(ta.list.length + tg.list.length + te.list.length)}곳
         </dd>
       </dl>
       {drill}
