@@ -230,6 +230,19 @@
 - 배차가 접수 이력을 읽어 가는 DB 함수 `quote_delivery_orders(payload)`: 견적번호, 접수일, 발주일, 발주 확정 여부, 납품요청일, 희망 시간(분), 아파트명, 배송지 담당자, 핸드폰, 사무실번호, 도·시·구, 상세주소, 품목(품명·규격·수량), 하차방식, 지상/지하, 특이사항. 조건: `ordered`, `order_from`·`order_to`, `receipt_from`·`receipt_to`, `quote_nos`, `limit`(기본 500). 샘플 접수는 빠진다. 서버에서 secret 키로만 부른다.
   - 배차 담당(kimdohun)에게 알릴 것: 배차 화면에서 엑셀 대신(또는 함께) 이 함수를 쓸 수 있고, 배송지 담당자를 적는 칸은 `quote_delivery_contacts`(견적번호, contact_name, updated_by)에 쓰면 이력관리에 바로 보인다.
 
+### 배차 변경 알림 (2026-12-04)
+
+- 발주 확정된 접수의 배차용 값이 이력관리에서 바뀌면 DB가 배차에 알림을 남긴다(`quote_delivery_changes`). 배차는 알림을 읽고 '확인'한다.
+  - 알림 종류: 발주 확정(ordered), 발주 확정 취소(unordered), 내용 변경(updated), 접수 삭제(deleted). 발주 확정이 아닌 접수는 남기지 않는다.
+  - 내용 변경으로 보는 칸: 견적번호, 접수일, 발주일, 아파트명, 핸드폰, 사무실번호, 도/광역시, 시/군/구, 구, 상세주소, 품목(품명·규격·수량 전체), 하차방식, 지상/지하, 특이사항. 납품요청일·배송 희망 시간·배송지 담당자는 배차가 적는 값이라 빼고, 단가·결제일·비고처럼 배차와 상관없는 칸도 뺀다.
+  - 표 트리거가 남기므로 접수 상세 수정, 진행 체크, 일괄 체크, 삭제, 엑셀 불러오기 어느 길로 바뀌어도 남는다. 고친 사람(`changed_by`)은 화면에서 고쳤을 때만 앱이 채운다.
+  - 배차가 확인하기 전에 또 바뀌면 같은 알림에 합친다. 칸마다 처음 값과 마지막 값만 남기고, 되돌려 같아진 칸은 뺀다(모두 되돌리면 알림이 사라진다).
+- 접수 상세 위쪽에 알림 상태가 보인다: '배차에 알림(내용 변경) · 확인 전'(노랑) 또는 '배차 확인함 · 시각 · 확인한 사람'.
+- 배차가 부르는 함수(서버에서 secret 키로):
+  - `quote_delivery_changes_list(payload)`: `unread_only`(기본 true), `include_samples`(기본 false), `limit`(기본 100). 돌려주는 칸: id, receipt_id, quote_no, apartment_name, kind, kind_label, changes[{field, label, before, after}], changed_by, created_at, updated_at, acknowledged_at, acknowledged_by.
+  - `quote_delivery_changes_ack(payload)`: `{ ids: [...], by }` 또는 `{ all: true, by }`. 확인한 개수를 돌려준다.
+- 바뀐 값이 배차 화면에 반영되려면 배차가 엑셀 대신(또는 함께) `quote_delivery_orders`로 접수를 읽어야 한다(배차 담당 작업).
+
 ## 엑셀 내보내기
 
 - 회사 접수내역 파일과 같은 구조다. 1행은 비우고, 2행 단가 열 위에 '임의 단가'(임의단가가 있을 때), 3행이 머리글이다.
@@ -317,6 +330,7 @@
 - 표와 샘플 데이터는 `supabase/migrations/`, `supabase/seeds/quote.sql`에 추가한다. 표 이름은 `quote_`로 시작한다.
 - `20261204033935_quote_order_files.sql`(발주일 열, 발주서 파일 표, 배송지 담당자 표, Storage 보관함, 배차 조회 함수)은 2026-12-04 담당자 승인으로 공용 개발 DB에 반영했다.
 - `20261204061411_quote_unload_method_free_text.sql`(하차방식 네 가지 제한을 풀고 30자 제한만)도 2026-12-04 담당자 승인으로 반영했다.
+- `20261204063950_quote_delivery_changes.sql`(배차 변경 알림 표·트리거·조회/확인 함수)도 2026-12-04 담당자 승인으로 반영했다.
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
 - 배차 기사 링크가 병합 담당에게 요청할 것: 1분 크론(30분 전 문자·늦음 경고), `lib/adapters/sender/real.ts` 솔라피 구현(`SOLAPI_API_KEY`, `SOLAPI_API_SECRET`, `SOLAPI_SENDER`, `SOLAPI_PFID`).
 - 예외: `app/(app)/layout.tsx`의 접수및견적 메뉴 부분(이력 메뉴 추가, 이름을 '이력관리'·'접수'로 변경, '견적서' 메뉴 추가)은 담당자 결정으로 직접 고쳤다. PR에 적는다.

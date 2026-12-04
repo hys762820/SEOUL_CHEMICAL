@@ -19,7 +19,7 @@ import { useTemplate } from "./estimate-template";
 import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
 import { STAGE_TONE } from "./history-filters";
 import { SavedProgress } from "./progress-panel";
-import { timeWindowText, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
+import { timeWindowText, type DeliveryAlert, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
 import { OrderFiles } from "./order-files";
 import { TempBadge } from "./temp-badge";
 import { useFlash } from "./use-flash";
@@ -36,9 +36,12 @@ export function ReceiptDetail({
   today,
   files,
   delivery,
+  alert,
 }: {
   record: ReceiptRecord;
   today: string;
+  /** 이 접수로 배차에 간 가장 최근 변경 알림(발주 확정 건만) */
+  alert: DeliveryAlert | null;
   /** 거래처가 보낸 발주서 파일 */
   files: OrderFile[];
   /** 배차 탭에서 정한 값. 이력관리에서는 보기만 하고 견적서에는 쓰지 않는다. */
@@ -158,6 +161,7 @@ export function ReceiptDetail({
           <span className="flex items-center gap-3">
             <StageBadge record={record} />
             <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
+            {alert && <AlertBadge alert={alert} />}
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
             {/* 접수 내역에서는 이 접수를 회사 접수내역 양식 엑셀로(이력관리 내보내기와 같은 양식, 다시 불러오기 가능), 견적서에서는 견적서를 받는다. */}
@@ -234,6 +238,27 @@ export function ReceiptDetail({
         />
       )}
     </>
+  );
+}
+
+/** 배차 알림 상태. 발주 확정 건의 배차용 값(주소·품목·연락처 등)이 바뀌면 DB가 배차에 알림을 남긴다. */
+function AlertBadge({ alert }: { alert: DeliveryAlert }) {
+  const when = (value: string) =>
+    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const what = { ordered: "발주 확정", unordered: "발주 확정 취소", updated: "내용 변경", deleted: "접수 삭제" }[alert.kind];
+  return alert.acknowledged_at ? (
+    <span className="text-[12px] text-faint" title={`배차에 알린 '${what}'을 배차가 확인했습니다.`}>
+      배차 확인함 · {when(alert.acknowledged_at)}
+      {alert.acknowledged_by && ` · ${alert.acknowledged_by.split("@")[0]}`}
+    </span>
+  ) : (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border border-[#e0a73a] bg-[#fbf1dc] px-2.5 py-0.5 text-[12px] font-bold text-[#8a5f0e]"
+      title="발주 확정 건이라 바뀐 내용을 배차에 알렸습니다. 배차가 확인하면 '배차 확인함'으로 바뀝니다."
+    >
+      <span aria-hidden className="size-1.5 rounded-full bg-[#e0a73a]" />
+      배차에 알림({what}) · 확인 전
+    </span>
   );
 }
 
