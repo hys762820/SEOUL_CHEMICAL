@@ -323,6 +323,7 @@
 | `data-go-kr/` | 위 네 API가 같이 쓰는 도구 (키 가리기, 일시 오류 다시 시도) |
 | `email/` | 메일 보내기: 팀에서 방식을 통일한 뒤 붙임. 지금은 모의 발송. 이전 Gmail 작업 보관본: 저장소 밖 `regulation-output/saved-mail-gmail/` |
 | `data-go-kr-catalog/` | 공공데이터포털 데이터셋 수정일 (키 없음). 관세청_HS부호(15049722)에 새 파일이 올라왔는지 본다 |
+| `wikidata/` | Wikidata (키 없음). 추가 품목의 해외 검색 이름(외국어 이름)을 CAS 로 찾는다(2026-12-04). `REGULATION_WIKIDATA_OFF=true` 거나 `--sample` 이면 요청하지 않는 샘플(모두 "못 찾음") |
 | `law-go-kr/` | 법제처 국가법령정보 OPEN API (키 `REGULATION_LAW_OC`, 없으면 샘플). 시행예정+현행 법령·행정규칙 목록, 지난 판(연혁) |
 | `unipass-hs/` | 관세청 UNI-PASS HS부호 조회 API018 (키 `REGULATION_UNIPASS_HS_KEY`, 없으면 샘플). 시험 중이라 `try-unipass-hs.mjs`만 쓴다 |
 | `overseas/` | 해외 9곳(키 없음). `common.ts`(사이트 목록·간격·요청 상한·다시 시도, 문서 모양), 사이트마다 `<사이트>/`(types·sample·real·index), `index.ts`(고르기). 아래 "해외 규제" |
@@ -372,7 +373,10 @@
 | `regulation-check.ts` | DB 현재 상태와 비교, 변경 내역 만들기·저장 |
 | `alert.ts` | 알림 메일 내용 만들기 (조회 실패는 3일 이상 연속인 것만) |
 | `failure-streak.ts` | 조회 실패 연속 횟수 세기(실행 기록만 읽음, `FAILURE_STREAK_ALERT = 3`). 화면 팝업·메일이 같이 씀. 해외 9곳은 사이트 하나가 출처("해외 규제 · <사이트>") |
-| `overseas-names.ts` | 해외 검색용 품목 외국어 이름(en·zh·ja·vi·de·sv, 근거 Q번호, 영어 보조 이름 enAlt) |
+| `overseas-names.ts` | 해외 검색용 품목 외국어 이름(en·zh·ja·vi·de·sv, 근거 Q번호, 영어 보조 이름 enAlt). 기본 28종만. `itemOverseasTerms`는 추가 품목이면 DB 이름을 쓴다 |
+| `overseas-name-lookup.ts` | 추가 품목 외국어 이름 자동 찾기 규칙(Wikidata 이름표, 한 글자 중국어·일본어 빼기, 영어 다른 이름, 베트남어 다른 표기) |
+| `custom-item-names.ts` | 추가 품목 외국어 이름 저장·하루 5품목 다시 찾기·첫 검색 표시 |
+| `try-overseas-names.mjs` | 시험(DB 쓰기 없음): CAS 몇 개·기본 28종을 자동 찾기로 돌려 `overseas-names.ts`와 비교 |
 | `overseas-check.ts` | 해외 9곳 찾기 → `regulation_overseas_docs`와 비교·저장 → 사이트마다 `collection_runs` 기록 |
 | `overseas-screen.ts` | 해외 규제 탭 자료 읽기(나라·품목·기간 거르기, 나라별 건수, 새 문서 판단), 요약 카드 "새 해외 문서"(`loadOverseasSummary`) |
 | `overseas-translate.ts` | 해외 문서 제목 번역: 번역이 빈 줄만, 하루 상한, 20건씩, 저장·실행 기록(`regulation-translate-overseas`) |
@@ -744,12 +748,50 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 - 근거: **Wikidata(CC0)**에서 CAS(속성 P231)로 찾은 항목 하나의 이름표. 2026-12-02 한 번만 조회했다(실행 때 자동으로 찾지 않는다).
   Wikimedia 규칙: User-Agent `regulation-monitor/1.0 (팀 저장소 주소)`(Wikidata 요청에만), 모든 요청에 `maxlag=5`, 한 번에 하나씩 1초 간격,
   maxlag·429면 Retry-After만큼 기다림, `wbgetentities`는 Q번호를 `|`로 묶어 한 번에. 29번 호출(검색 28 + wbgetentities 1), 44.1초.
-  (robots.txt는 `/w/`를 막지만 2026-12-02 담당자 결정으로 이 한 번만 API를 썼다.)
+  (robots.txt는 `/w/`를 막는다. 2026-12-02에는 기본 28종 조회 한 번만 API를 썼고, **2026-12-04 담당자 결정: 추가 품목 이름 찾기에 한해 API 규칙(User-Agent, maxlag=5, 1초 간격)을 지켜 계속 사용**한다(품목 추가 때 + 해외 매일 확인 때 다시 찾기 하루 최대 5품목, 아래 "추가 품목 해외 검색 이름").)
 - 같은 CAS에 항목이 여러 개면 모두 비움(26. CMC, 27. 포도당). 이름표가 없는 칸도 비움: 13 ja, 14 vi·sv, 23 vi·sv, 24 sv, 28 vi. 빈 칸 19개 → 그 언어 사이트에서 그 품목은 건너뛴다.
 - 중국어는 간체(zh-hans) → zh-cn → zh. **2. 요소 중국어는 Wikidata 별칭 "尿素"**(이름표 "脲"은 한 글자라 다른 물질 제목에도 걸려 쓰지 않음, 2026-12-02 결정, 별칭 1번 조회).
 - 영어는 한국환경공단 화학물질 정보 API 영문명과 맞춰 봤다(`enCheck`). 다른 6종(4·11·23·24·25·28)은 **환경공단 영문명도 함께 검색**한다(`enAlt`, `;`로 나뉜 것은 하나씩, 근거 "한국환경공단 화학물질 정보 API, 2026-12-02").
 - 미국·영국은 이름이 없어도 CAS(미국은 HS 6자리도)로 찾는다(26·27도 여기서는 찾음).
-- **추가 품목**(`regulation_custom_items`)은 이 파일에 없으면 해외 이름 검색에서 건너뛴다(미국·영국 CAS 검색만). 사람이 근거와 함께 이 파일에 더한다.
+- **추가 품목**(`regulation_custom_items`)은 이 파일이 아니라 아래 "추가 품목 해외 검색 이름"(자동 찾기)을 쓴다.
+
+### 추가 품목 해외 검색 이름 (2026-12-04, 23단계)
+
+**품목을 추가하면 외국어 이름을 자동으로 찾는다. 못 찾으면 미국·영국만 번호(CAS, 미국은 HS 6자리도)로 찾는다.**
+회사에 코드를 고칠 사람이 없어서, 화면에서 품목을 더하면 이름까지 저절로 정해지게 했다. 기본 28종은 위 `overseas-names.ts` 그대로다.
+
+- **어디서 찾나**: Wikidata 에서 그 품목의 CAS 번호를 가진 항목을 찾아 이름표를 쓴다(`_adapters/wikidata/`, `_lib/overseas-name-lookup.ts`). 이름은 지어내지 않는다.
+  - 요청: 검색 1번(`haswbstatement:P231=<CAS>`) + 항목이 1개면 이름표 1번. 위 기본 28종 때와 같은 Wikimedia 규칙(User-Agent, `maxlag=5`, 하나씩 1초 간격, maxlag·429 면 Retry-After 만큼 기다렸다가 최대 2번 다시).
+  - 같은 CAS 에 항목이 0개면 "못 찾음", 2개 이상이면 "항목 여러 개"로 모든 언어를 비운다(26. CMC·27. 포도당과 같은 규칙).
+  - 중국어는 zh-hans → zh-cn → zh. **중국어·일본어 이름이 한 글자면 쓰지 않는다**(다른 물질 제목에도 걸림. 기본 28종 2. 요소는 사람이 별칭 "尿素"를 골랐지만 자동 찾기는 별칭을 고르지 않는다).
+  - 영어: Wikidata 이름 + 한국환경공단 영문명(품목 추가 때 A. 물질 분류 조회에서 받은 값, `;`로 나뉜 것은 하나씩)이 다르면 둘 다 검색어로.
+  - 베트남어: Wikidata 이름표 + 같은 이름의 다른 표기. 위 "베트남 보강"의 `VI_ALT` 규칙 중 **어미 규칙만** 기계적으로 적용한다
+    (clorua ↔ clorid, sunfat ↔ sulfat, sunfit ↔ sulfit, photphat ↔ phosphat, hiđroxit ↔ hydroxid, 그 단어 안의 "hiđr" → "hydr").
+    어미 규칙에 걸리지 않는 단어는 바꾸지 않는다(예: 과산화수소 "Hiđrô perôxít"은 이름표만). canxi ↔ calci 같은 다른 관습은 자동으로 넣지 않는다.
+- **표 칸**(`20261204023729_regulation_custom_items_overseas_names.sql`, 2026-12-04 개발 DB 반영: 이 파일 하나만 `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기), 샘플 데이터 없이): `name_en`·`name_zh`·`name_ja`·`name_vi`·`name_de`·`name_sv`, `name_en_alt`, `name_vi_alt`,
+  `names_source`(근거: 항목 번호·CAS·조회일), `names_status`(조회 전 / 찾음 / 항목 여러 개 / 못 찾음 / 조회 실패), `names_checked_at`, `names_searched_at`(이 이름으로 해외 검색을 처음 마친 시각).
+  이 칸이 아직 없는 DB 에서는 품목 목록·저장이 이름 없이 그대로 돈다(`item-list.ts`·`custom-items.ts`가 칸 없음 오류면 옛 칸만 읽고 쓴다).
+- **품목 추가 미리보기**: "해외 검색에 쓸 이름"을 언어마다 보여 준다(없으면 "없음 → 그 나라는 이름 검색에서 빠짐"). 출처는 (i) 안에만 "외국어 이름 출처: Wikidata, 2026-12-04 자동 조회"처럼.
+  **찾기가 실패해도 저장은 막지 않는다**(국내 감시가 더 중요). 상태 "조회 실패"로 저장하고 해외 매일 확인 때 다시 찾는다.
+  같은 CAS 로 되살리는 품목은 예전에 찾은 이름(찾음·항목 여러 개·못 찾음)이 있으면 그대로 쓰고, 없으면(조회 전·조회 실패) 다시 찾는다.
+- **해외 매일 확인**(`overseas-check.ts`): 기본 28종은 `overseas-names.ts`, 추가 품목은 DB 이름(`itemOverseasTerms`). 미국·영국은 지금처럼 CAS 로도 찾는다.
+  - 시작 때 상태가 "조회 실패"·"조회 전"인 켜진 추가 품목만 **하루 5품목까지** 다시 찾아 저장한다(`custom-item-names.ts` `refreshPendingNames`, dry-run 이면 저장하지 않음).
+  - **이름이 새로 생긴 품목의 첫 검색**: 그 품목으로만 찾은 새 문서는 처음 본 날을 공포일 09:00(서울)으로 저장한다(올해 이력 불러오기와 같은 규칙).
+    그래서 사이트의 지난 문서가 카드 "새 해외 문서"·[최근 7일]에 한꺼번에 몰리지 않는다(공포일이 최근 7일 안인 문서만 새 문서로 보인다).
+    해외 문서는 메일·변경 내역에 넣지 않으므로 알림은 따로 막을 것이 없다. 검색을 마치면 `names_searched_at`을 적고, 다음부터는 새 문서 = 찾은 시각.
+  - 화면 "품목별 현재 규제" 추가 품목 상세 제목 아래 "해외 검색 이름: 영어 … · 중국어 …"(+ (i) 출처). 이름이 없으면 "해외 이름을 찾지 못해 미국·영국만 번호로 검색합니다",
+    조회 실패·조회 전이면 "해외 이름을 다시 찾는 중입니다(매일 확인 때 자동)". 이름을 손으로 고치는 칸은 없다.
+- **추가 품목 하나의 올해 이력**: `--load-history --since=2026-01-01 --item=<번호>`(먼저 `--dry-run`). 그 품목 이름으로만 2026-01-01 이후 문서를 불러온다.
+  다른 품목의 줄은 끄지 않고, 이미 있는 줄에 걸리면 관련 품목·걸린 말을 합친다. 사이트별 시간 조건(오스트리아 서울 04~13시, 호주 서울 19시~07시)·요청 간격은 같다.
+- **2026-12-04 시험**(`try-overseas-names.mjs`, DB 쓰기 없음):
+  - 7664-38-2 인산: 기본 28종 파일과 6개 언어 모두 같음, 영어 다른 이름 "Orthophosphoric acid"(파일 enAlt 와 같음).
+  - 1310-73-2 가성소다: 베트남어 "Natri hiđroxit" + 자동 표기 "natri hydroxit", "natri hydroxid"(파일 `VI_ALT`와 같음).
+  - 9004-32-4 CMC: 항목 2개 → 모두 비움(파일과 같음).
+  - 7722-84-1 과산화수소(새 품목 예): hydrogen peroxide / 过氧化氢 / 過酸化水素 / Hiđrô perôxít / Wasserstoffperoxid / väteperoxid.
+  - 64-19-7 아세트산(새 품목 예): acetic acid(+ Glacial acetic acid) / 乙酸 / 酢酸 / axit axetic / Essigsäure / ättiksyra.
+  - 기본 28종 전부 같은 함수로(검색 28번 + 이름표 묶음 1번): 168칸 중 다른 칸 1개(2. 요소 중국어: 파일은 별칭 "尿素", 자동은 한 글자 이름표 "脲"이라 비움).
+    베트남어 다른 표기는 자동 규칙이 만든 11개가 모두 `VI_ALT`와 같았고, `VI_ALT`에만 있는 20개는 어미 규칙이 아닌 관습(canxi ↔ calci 등)이다.
+  - 같은 날 다른 시각에는 Wikidata 지연(maxlag)으로 검색이 잇달아 실패한 적이 있다. 그래서 품목 추가는 실패해도 저장하고 매일 다시 찾게 했다.
 
 ### 표 `regulation_overseas_docs` (`20261202022826_regulation_overseas_docs.sql`)
 

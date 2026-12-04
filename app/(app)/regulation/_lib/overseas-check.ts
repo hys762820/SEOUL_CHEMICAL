@@ -5,6 +5,9 @@
 //   매일 실행은 since = 오늘부터 30일 전, 올해 이력 불러오기(--load-history)는 since = 2026-01-01 처럼 준다.
 // - 사이트 9곳은 동시에, 한 사이트 안에서는 사이트 규칙(간격·요청 상한)대로 하나씩 묻는다(../_adapters/overseas/common.ts).
 // - 품목 이름은 overseas-names.ts(언어마다, 영어는 한국환경공단 영문명 포함). 이름이 없는 언어의 사이트에서는 그 품목을 건너뛴다.
+//   추가 품목은 품목을 더할 때 Wikidata 에서 찾아 DB 에 저장한 이름(2026-12-04, itemOverseasTerms). 시작 때 "조회 실패"·"조회 전" 품목은
+//   하루 5품목까지 다시 찾는다(custom-item-names.ts). 이름이 새로 생긴 품목의 첫 검색 결과는 공포일 기준으로 저장해 "새 문서"로 몰리지 않게 하고,
+//   검색을 마치면 names_searched_at 을 적는다. 품목을 줄인 올해 이력(--load-history --item=N)은 다른 품목 줄을 끄지 않고 관련 품목을 합친다.
 //   미국·영국은 이름이 없어도 CAS(미국은 HS 6자리도)로 찾는다. 사이트별로 이름을 쓰지 않는 품목은 overseas-names.ts NAME_SEARCH_OFF.
 // - 목록형(중국 2곳, 호주): 목록 제목에 품목 이름이 있는 것. 중국어는 글자 포함, 영어는 단어 단위(앞뒤가 글자·숫자가 아닐 때, 대소문자 무시).
 //   검색형(나머지 6곳): 사이트 검색 결과 전부(일본은 부분 일치뿐인 품목을 뺀다, jp-egov/real.ts).
@@ -39,7 +42,8 @@ import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import type { ListItem } from "./item-list";
 import { unnamedKinds } from "./overseas-doc-kinds";
 import { translateOverseasTitles } from "./overseas-translate";
-import { NAME_SEARCH_OFF, OVERSEAS_NAMES, overseasTerms } from "./overseas-names";
+import { NAME_SEARCH_OFF, itemOverseasTerms, type OverseasLang } from "./overseas-names";
+import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { matchCnBody } from "./cn-body";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
@@ -63,13 +67,17 @@ export const TITLE_RULE_FROM = "2026-01-01";
 /** 공포일이 바뀐 기존 줄(켜진 줄)도 시행일을 다시 묻는 사이트(2026-12-04, 베트남: 상세 화면 1번). 다른 사이트는 새 문서·다시 걸린 줄·새 개정만 */
 const REFETCH_ON_DATE_CHANGE: readonly OverseasSource[] = ["vn-vanban"];
 
+const NAME_LANGS: readonly OverseasLang[] = ["en", "zh", "ja", "vi", "de", "sv"];
+/** 품목에 이름 검색어가 하나라도 있는지(어느 언어든) */
+const hasAnyName = (it: ListItem) => NAME_LANGS.some((l) => itemOverseasTerms(it, l).length > 0);
+
 export type OverseasRunOptions = {
   dryRun: boolean;
   sample: boolean; // 샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음)
   db: SupabaseClient | null; // null 이면 DB 없이(비교 없이) 찾기만
   items: ListItem[]; // 지금 품목 목록
   sources?: OverseasSource[]; // 이 사이트만
-  itemNos?: number[]; // 시험: 이 품목만(dry-run 과 같이만)
+  itemNos?: number[]; // 이 품목만(dry-run 시험, 또는 --load-history 로 추가 품목 하나의 올해 이력)
   /** 이 날(YYYY-MM-DD, 서울) 이후 문서. 없으면 매일 실행 기준(오늘부터 30일 전) */
   since?: string;
   /** 올해 이력 불러오기: 처음 본 날을 공포일로, 걸리지 않은 기존 줄은 끈다. 오스트리아·호주는 현지 시간을 확인한다 */
@@ -140,7 +148,7 @@ function itemQueries(site: SiteInfo, items: ListItem[]): { queries: ItemQuery[];
   const skipped: number[] = [];
   for (const it of items) {
     const nameOff = NAME_SEARCH_OFF[site.source]?.includes(it.no) ?? false; // 그 사이트에서는 이름 없이 CAS·HS만
-    const terms = OVERSEAS_NAMES[it.no] && !nameOff ? overseasTerms(it.no, site.lang) : [];
+    const terms = !nameOff ? itemOverseasTerms(it, site.lang) : [];
     const byCode = site.source === "us-fr" || site.source === "uk-leg";
     if (terms.length === 0 && !(byCode && it.cas)) {
       skipped.push(it.no);
@@ -417,6 +425,7 @@ type ExistingRow = {
   published_on: string | null;
   first_seen_at: string;
   item_nos: number[] | null;
+  matched_terms: string[] | null;
   version_label: string | null;
 };
 
@@ -430,15 +439,21 @@ async function updateRows(db: SupabaseClient, ids: number[], patch: Record<strin
 }
 
 /** DB와 비교하고(dry-run이 아니면) 저장한다. */
-async function compareAndSave(db: SupabaseClient, run: SiteRun, opts: { dryRun: boolean; loadHistory: boolean; since: string; seenAt: string }): Promise<void> {
+async function compareAndSave(
+  db: SupabaseClient,
+  run: SiteRun,
+  opts: { dryRun: boolean; loadHistory: boolean; since: string; seenAt: string; firstSearch: Set<number>; partialItems: boolean },
+): Promise<void> {
   const source = run.site.source;
-  const { dryRun, loadHistory, since, seenAt } = opts;
+  const { dryRun, loadHistory, since, seenAt, firstSearch, partialItems } = opts;
+  /** 처음 검색하는 추가 품목으로만 찾은 문서(매일 실행에서도 공포일 기준 처음 본 날) */
+  const onlyFirstSearch = (d: FoundDoc) => d.itemNos.length > 0 && d.itemNos.every((n) => firstSearch.has(n));
   // 이 사이트의 기존 줄 전부(줄 수가 많지 않다). 올해 이력에서는 걸리지 않은 줄을 끄는 데도 쓴다.
   const existing = new Map<string, ExistingRow>();
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from(OVERSEAS_TABLE)
-      .select("id, doc_key, is_active, published_on, first_seen_at, item_nos, version_label")
+      .select("id, doc_key, is_active, published_on, first_seen_at, item_nos, matched_terms, version_label")
       .eq("source", source)
       .order("id")
       .range(from, from + 999);
@@ -477,7 +492,8 @@ async function compareAndSave(db: SupabaseClient, run: SiteRun, opts: { dryRun: 
     for (const row of existing.values()) {
       const doc = foundKeys.get(row.doc_key);
       if (doc) refresh.push({ row, doc });
-      else if (row.is_active) {
+      else if (row.is_active && !partialItems) {
+        // 품목을 줄인 올해 이력(--item)은 다른 품목 줄을 끄지 않는다
         const why = source === "se-riksdag" ? "oldYear" : row.published_on && row.published_on >= since ? "notFound" : "old";
         off.push({ row, why });
       }
@@ -510,7 +526,7 @@ async function compareAndSave(db: SupabaseClient, run: SiteRun, opts: { dryRun: 
     url: d.url,
     item_nos: [...d.itemNos].sort((a, b) => a - b),
     matched_terms: d.matchedTerms,
-    first_seen_at: firstSeenFor(d, loadHistory, seenAt),
+    first_seen_at: firstSeenFor(d, loadHistory || onlyFirstSearch(d), seenAt),
     last_seen_at: seenAt,
   }));
   for (let i = 0; i < rows.length; i += 200) {
@@ -520,11 +536,14 @@ async function compareAndSave(db: SupabaseClient, run: SiteRun, opts: { dryRun: 
   if (loadHistory) {
     // 걸린 기존 줄: 처음 본 날·공포일·시행일·품목을 이번 기준으로, 켜기.
     for (const { row, doc } of refresh) {
+      // 품목을 줄인 올해 이력(--item)은 관련 품목·걸린 말을 기존 줄과 합친다(다른 품목을 지우지 않게)
+      const itemNos = partialItems ? [...new Set([...(row.item_nos ?? []), ...doc.itemNos])] : doc.itemNos;
+      const terms = partialItems ? [...new Set([...(row.matched_terms ?? []), ...doc.matchedTerms])] : doc.matchedTerms;
       const patch: Record<string, unknown> = {
         is_active: true,
         last_seen_at: seenAt,
-        item_nos: [...doc.itemNos].sort((a, b) => a - b),
-        matched_terms: doc.matchedTerms,
+        item_nos: [...itemNos].sort((a, b) => a - b),
+        matched_terms: terms,
         ...dateCols(doc),
       };
       if (doc.effectiveOn || refetched.has(doc.docKey)) Object.assign(patch, effectiveCols(doc));
@@ -631,8 +650,20 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     `== 해외 규제 ${loadHistory ? "올해 이력 불러오기" : "확인"} (${opts.sample ? "샘플 구현" : "실제 사이트"}${opts.dryRun ? ", dry-run: DB에 쓰지 않음" : ""}) ${since} 이후`,
   );
   log(`사이트 ${sites.length}곳, 품목 ${items.length}개${opts.itemNos?.length ? ` (시험: ${items.map((i) => i.no).join(",")})` : ""}`);
-  const noNames = items.filter((i) => !OVERSEAS_NAMES[i.no]).map((i) => `${i.no}. ${i.nameKo}`);
-  if (noNames.length) log(`외국어 이름 파일에 없는 품목(미국·영국 CAS 검색만): ${noNames.join(", ")}`);
+  // 추가 품목 해외 검색 이름: "조회 실패"·"조회 전"만 하루 5품목까지 다시 찾는다(dry-run 이면 찾기만, 표에 쓰지 않음)
+  if (db) {
+    try {
+      await refreshPendingNames({ db, items, dryRun: opts.dryRun, sample: opts.sample, log });
+    } catch (e) {
+      log(`해외 검색 이름 다시 찾기 실패: ${errText(e)}`);
+    }
+  }
+  const noNames = items.filter((i) => !hasAnyName(i)).map((i) => `${i.no}. ${i.nameKo}`);
+  if (noNames.length) log(`외국어 이름이 없는 품목(미국·영국 CAS 검색만): ${noNames.join(", ")}`);
+  // 이름이 새로 생겨 처음 검색하는 추가 품목: 그 품목으로만 찾은 새 문서는 공포일 기준으로 저장(카드·[최근 7일]에 몰리지 않게)
+  const firstSearch = new Set(items.filter((i) => i.custom && i.overseasNames && !i.overseasNames.searchedAt && hasAnyName(i)).map((i) => i.no));
+  if (firstSearch.size) log(`이름으로 처음 검색하는 추가 품목(지난 문서는 공포일 기준으로 저장): ${[...firstSearch].join(", ")}`);
+  const partialItems = Boolean(opts.itemNos?.length);
   // 올해 이력(대량 요청): 오스트리아는 현지 밤에만, 호주는 현지 낮을 피한다. 안 되면 그 사이트만 건너뛰고 알린다.
   const blocked = new Map(sites.map((s) => [s.source, loadHistory && !opts.sample ? bulkWindowBlock(s.source) : null]));
   for (const [s, why] of blocked) if (why) log(`건너뜀 [${s}] ${why}`);
@@ -664,7 +695,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     if (run.skippedReason) continue; // 요청하지 않았으니 비교·기록도 하지 않는다
     if (db) {
       try {
-        await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt });
+        await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt, firstSearch, partialItems });
       } catch (e) {
         run.errors.push(`DB: ${errText(e)}`);
       }
@@ -728,6 +759,14 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       await translateOverseasTitles({ db, dryRun: false, log });
     } catch (e) {
       log(`제목 번역을 하지 못했습니다: ${errText(e)}`);
+    }
+  }
+  // 이름으로 처음 검색한 추가 품목: 첫 검색을 마쳤다고 적는다(다음부터는 새 문서 = 찾은 시각)
+  if (db && !opts.dryRun && !opts.sample && firstSearch.size) {
+    try {
+      await markNamesSearched(db, [...firstSearch], seenAt);
+    } catch (e) {
+      log(errText(e));
     }
   }
   return { runs, seconds, startedAt, since };

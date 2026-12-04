@@ -12,6 +12,7 @@ import { ItemSelect } from "./item-select";
 import { ItemsGrid } from "./items-grid";
 import { AlertSwitch, ItemSettingsPanel } from "./item-settings-panel";
 import { RemoveItemButton } from "./remove-item-button";
+import { OverseasNameLine } from "./overseas-name-line";
 import { prettyDates, seoulDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
 
@@ -226,6 +227,25 @@ function ItemDetailView({ d, view, recent }: { d: ItemDetail; view: ViewState; r
             {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
             {item.custom && item.note && <span className="text-[13px] text-ink">메모: {item.note}</span>}
           </div>
+          {/* 추가 품목의 해외 검색 이름(2026-12-04). 근거 글자(항목 번호)는 넘기지 않는다 */}
+          {item.custom && item.overseasNames && (
+            <div className="mt-1">
+              <OverseasNameLine
+                d={{
+                  en: item.overseasNames.en,
+                  zh: item.overseasNames.zh,
+                  ja: item.overseasNames.ja,
+                  vi: item.overseasNames.vi,
+                  de: item.overseasNames.de,
+                  sv: item.overseasNames.sv,
+                  enAlt: item.overseasNames.enAlt,
+                  viAlt: item.overseasNames.viAlt,
+                  status: item.overseasNames.status,
+                  checkedAt: item.overseasNames.checkedAt,
+                }}
+              />
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap items-start gap-2">
           <Link

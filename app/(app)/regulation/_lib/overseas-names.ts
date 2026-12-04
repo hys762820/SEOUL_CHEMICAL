@@ -11,9 +11,11 @@
 //     다른 6종(4·11·23·24·25·28)은 환경공단 영문명도 enAlt 에 넣어 함께 검색한다(2026-12-02 결정).
 //   - 2. 요소 중국어는 Wikidata 별칭 '尿素'(이름표 '脲'은 쓰지 않음, 2026-12-02 결정).
 // 베트남어는 Wikidata 이름표에 더해 VI_ALT(옛 표기·국제 표기)도 함께 검색한다(2026-12-04, 아래 VI_ALT 설명).
-// 추가 품목(regulation_custom_items)은 여기에 없으면 해외 검색에서 건너뛴다. 나중에 사람이 근거와 함께 이 파일에 더한다.
+// 추가 품목(regulation_custom_items)은 이 파일이 아니라 품목을 더할 때 Wikidata 에서 자동으로 찾아 DB 에 저장한 이름을 쓴다
+// (2026-12-04, 23단계: overseas-name-lookup.ts, itemOverseasTerms). 못 찾으면 이름 검색에서 빠지고 미국·영국만 CAS(미국은 HS)로 찾는다.
 
 import { foldVi } from "../_adapters/overseas/common";
+import type { CustomOverseasNames } from "./item-list";
 
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv";
 
@@ -241,4 +243,21 @@ export function overseasTerms(itemNo: number, lang: OverseasLang): string[] {
   const key = (t: string) => (lang === "vi" ? foldVi(t) : t.toLowerCase());
   const seen = new Set<string>();
   return list.filter((t) => (seen.has(key(t)) ? false : (seen.add(key(t)), true)));
+}
+
+/**
+ * 품목 하나의 그 언어 검색어(2026-12-04): 기본 28종은 overseasTerms(이 파일), 추가 품목은 DB 에 저장한 이름(overseasNames).
+ * 추가 품목 규칙은 overseasTerms 와 같다: 영어는 이름 + 영어 다른 이름, 베트남어는 이름 + 다른 표기, 겹친 것은 뺀다(베트남어는 표시 무시).
+ */
+export function itemOverseasTerms(item: { no: number; custom?: boolean; overseasNames?: CustomOverseasNames }, lang: OverseasLang): string[] {
+  if (!item.custom) return overseasTerms(item.no, lang);
+  const n = item.overseasNames;
+  if (!n || !n[lang]?.trim()) return [];
+  const alt = lang === "en" ? n.enAlt : lang === "vi" ? n.viAlt : [];
+  const key = (t: string) => (lang === "vi" ? foldVi(t) : t.toLowerCase());
+  const seen = new Set<string>();
+  return [n[lang], ...alt]
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .filter((t) => (seen.has(key(t)) ? false : (seen.add(key(t)), true)));
 }

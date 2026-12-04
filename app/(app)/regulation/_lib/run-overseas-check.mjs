@@ -14,7 +14,9 @@
 //                      매일 실행(30일)이나 --load-history 와 같이 쓴다. --source=cn-gov,cn-mem, --dry-run 과 같이 쓸 수 있다.
 //   --dry-run          찾고 표와 비교만 한다. 표와 collection_runs 에 쓰지 않는다(표는 읽기만). --load-history 와 같이 쓰면 건수만 보여 준다.
 //   --source=us-fr,jp-egov   이 사이트만(cn-gov, cn-mem, vn-vanban, jp-egov, au-frl, us-fr, uk-leg, at-ris, se-riksdag)
-//   --item=19,2        이 품목만(--dry-run 과 같이만)
+//   --item=19,2        이 품목만(--dry-run 과 같이, 또는 --load-history 와 같이).
+//                      --load-history --since=2026-01-01 --item=29: 추가한 품목 하나의 올해 이력만 불러온다(2026-12-04).
+//                      다른 품목의 줄은 끄지 않고, 이미 있는 줄에 걸리면 관련 품목을 합친다. 사이트별 시간 조건·요청 간격은 같다.
 //   --sample           샘플 구현(사이트에 요청하지 않음, DB 읽기·쓰기 없음)
 //   --backfill-effective  이미 저장한 켜진 줄의 시행일 채우기(시행일이 빈 줄, 일본·미국·영국·호주·오스트리아·스웨덴·베트남. 스웨덴은 켜진 줄 전부).
 //                         --dry-run 이면 묻지 않고 대상·예상 요청 수만, --preview 면 묻고 바뀔 값만 보여 준다(쓰지 않음).
@@ -59,8 +61,8 @@ if (maxCount !== undefined && !has("--translate-titles")) {
   console.error("--limit 은 --translate-titles 와 같이만 씁니다.");
   process.exit(2);
 }
-if (itemNos.length && !dryRun) {
-  console.error("--item 은 --dry-run 과 같이 써야 합니다(일부 품목만으로 기준을 저장하지 않게).");
+if (itemNos.length && !dryRun && !loadHistory) {
+  console.error("--item 은 --dry-run 이나 --load-history 와 같이 써야 합니다(매일 실행을 일부 품목만으로 저장하지 않게).");
   process.exit(2);
 }
 

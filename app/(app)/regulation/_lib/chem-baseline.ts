@@ -39,6 +39,8 @@ export type ChemItemSummary = {
   A: string;
   B: string;
   C: string;
+  /** 한국환경공단 영문명(A 조회 응답의 sbstnNmEng, 해외 검색 영어 다른 이름 근거, 2026-12-04). 없으면 빈 목록 */
+  engNames: string[];
 };
 
 export type ChemBaseline = {
@@ -75,7 +77,7 @@ export async function buildChemBaseline({
   let index = 0;
 
   for (const item of items) {
-    const summary: ChemItemSummary = { no: item.no, nameKo: item.nameKo, cas: item.cas, A: "", B: "", C: "" };
+    const summary: ChemItemSummary = { no: item.no, nameKo: item.nameKo, cas: item.cas, A: "", B: "", C: "", engNames: [] };
     for (const source of sources) {
       if (index > 0 && delayMs > 0) await sleep(delayMs);
       onLookup?.(item, source, index, total);
@@ -83,7 +85,11 @@ export async function buildChemBaseline({
       const base = { no: item.no, nameKo: item.nameKo, cas: item.cas, source };
       try {
         let result: { rows: Omit<ChemBaselineRow, keyof typeof base>[]; summary: string };
-        if (source === "A") result = fromKeco(await adapters.A.lookupByCas(item.cas));
+        if (source === "A") {
+          const keco = await adapters.A.lookupByCas(item.cas);
+          summary.engNames = [...new Set(keco.substances.map((x) => x.nameEng).filter(Boolean))];
+          result = fromKeco(keco);
+        }
         else if (source === "B") result = fromMsds(await adapters.B.lookupByCas(item.cas));
         else result = fromHazmat(await adapters.C.lookupByCas(item.cas));
         rows.push(...result.rows.map((r) => ({ ...base, ...r })));
