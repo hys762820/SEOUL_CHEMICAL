@@ -127,8 +127,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
       <Panel>
-        {/* 목록 상자 맨 위의 작은 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다. */}
-        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        {/* 목록 상자 맨 위의 작은 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다.
+            상자 위쪽 여백(18px)을 당겨 버튼 위·아래 빈 곳을 똑같이 10px 로 맞춘다. */}
+        <div className="-mt-2 mb-2.5 flex flex-wrap items-center gap-1.5">
           <SelectToggle />
           {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
           <BulkProgress key={`progress-${query}&${page}`} />

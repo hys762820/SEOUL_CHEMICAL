@@ -452,8 +452,8 @@ export function TemplateFields({
                     max={SEAL_SIZE.max}
                     step={SEAL_SIZE.step}
                     value={draft.sealSize}
-                    // 얇은 막대(4px)와 작은 동그라미. 고른 곳까지는 남색으로 채운다.
-                    className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
+                    // 얇은 막대(4px)와 작은 동그라미(10px). 고른 곳까지는 남색으로 채운다.
+                    className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
                     style={{
                       background: `linear-gradient(to right, var(--color-brand-navy) ${((draft.sealSize - SEAL_SIZE.min) / (SEAL_SIZE.max - SEAL_SIZE.min)) * 100}%, var(--color-line) 0)`,
                     }}
