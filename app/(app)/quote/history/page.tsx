@@ -10,7 +10,6 @@ import { SavedProgress } from "../_components/progress-panel";
 import { TempBadge } from "../_components/temp-badge";
 import {
   COLUMNS,
-  LONG_WAIT_DAYS,
   PAGE_SIZES,
   amountOf,
   columnOptions,
@@ -20,7 +19,6 @@ import {
   sortReceipts,
   specLabel,
   stageCounts,
-  waitingDays,
   type ColumnKey,
   type ReceiptRecord,
 } from "../_lib/history";
@@ -134,9 +132,6 @@ async function Screen({ searchParams }: { searchParams: Search }) {
           {/* 페이지나 조건이 바뀌면 고른 것을 처음부터 센다. */}
           <BulkProgress key={`progress-${query}&${page}`} />
           <DeleteSelected key={`${query}&${page}`} />
-          <span className="ml-auto flex items-center gap-1">
-            <TempBadge /> 회사 요청으로 넣은 임의의 단가
-          </span>
       </div>
 
       <Panel>
@@ -187,7 +182,6 @@ async function Screen({ searchParams }: { searchParams: Search }) {
                   <td className="px-1.5 py-1 font-bold whitespace-nowrap text-brand-navy">{r.quote_no}</td>
                   <td className="px-1.5 py-1 whitespace-nowrap">
                     {r.receipt_date}
-                    <LongWait record={r} today={today} />
                   </td>
                   <td className="px-1.5 py-1">
                     <Link
@@ -216,7 +210,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
           <ul className="grid grid-cols-1 gap-2 @min-[600px]:grid-cols-2 @min-[950px]:hidden">
             {rows.map((r, index) => (
-              <Card key={r.id} number={first + index + 1} record={r} href={detailHref(r.id)} today={today} />
+              <Card key={r.id} number={first + index + 1} record={r} href={detailHref(r.id)} />
             ))}
           </ul>
         </div>
@@ -346,7 +340,7 @@ function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
 }
 
 /** 좁은 화면에서 접수 한 건. 카드 어디를 눌러도 상세로 간다. */
-function Card({ number, record: r, href, today }: { number: number; record: ReceiptRecord; href: string; today: string }) {
+function Card({ number, record: r, href }: { number: number; record: ReceiptRecord; href: string }) {
   return (
     <li className="relative flex min-w-0 flex-col rounded-lg border border-line p-3 text-[13px] tabular-nums hover:border-brand-sky">
       {/* 진행 상태를 맨 위에 두어 바로 체크한다. */}
@@ -360,7 +354,7 @@ function Card({ number, record: r, href, today }: { number: number; record: Rece
           <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
         </span>
         <span className="text-[11.5px] text-faint">
-          접수일 {r.receipt_date} <LongWait record={r} today={today} inline />
+          접수일 {r.receipt_date}
         </span>
       </p>
       <Link href={href} className="mt-1 font-bold break-words text-brand-navy after:absolute after:inset-0 after:content-['']">
@@ -393,20 +387,6 @@ function Card({ number, record: r, href, today }: { number: number; record: Rece
         ))}
       </dl>
     </li>
-  );
-}
-
-/** 발주를 오래 기다리는 접수. 다시 연락할 곳을 찾기 쉽게 접수일 옆에 경과일을 표시한다. */
-function LongWait({ record, today, inline = false }: { record: ReceiptRecord; today: string; inline?: boolean }) {
-  const days = waitingDays(record, today);
-  if (days === null || days < LONG_WAIT_DAYS) return null;
-  return (
-    <span
-      title={`견적서 발송 후 발주를 기다리는 접수입니다. 접수일부터 ${days}일 지났습니다.`}
-      className={`${inline ? "ml-1 inline-block" : "block w-fit"} rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-[11px] leading-[16px] font-bold whitespace-nowrap text-[#7a5200]`}
-    >
-      {days}일 지남
-    </span>
   );
 }
 
