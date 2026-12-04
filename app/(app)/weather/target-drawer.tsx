@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { regionInfo, warnName } from "@/lib/weather/engine";
-import { fmt, lvText } from "@/lib/weather/forecast";
+import { fmt } from "@/lib/weather/forecast";
 import { sigunguChoices } from "@/lib/weather/recipient-import";
 import { defaultSigOn, hasContact, inBundle, issues, sigMatch } from "@/lib/weather/recipients";
 import { KIND_NAME, TYPE_LABEL, type Recipient, type RecipientKind, type RecipientType } from "@/lib/weather/types";
@@ -166,8 +166,8 @@ export function TargetDrawer() {
       ) : (
         <>
           <span className={`badge b${inf.max}`}>
-            {s.warn?.status === "on" ? warnName(s.warn) : lvText(inf.max, W.rules)}
-            {inf.max < 3 && inf.maxP ? ` ${inf.maxP}%` : ""}
+            {/* 단계 이름(발송 준비(70%) 등) 대신 눈 강수확률만. 대설 특보는 특보 이름 */}
+            {s.warn?.status === "on" ? warnName(s.warn) : inf.maxP ? `눈 강수확률 ${inf.maxP}%` : "눈 예보 없음"}
             {s.warnEstimated && <span className="sig-est">추정</span>}
           </span>
           <span className="dcnt">
@@ -251,7 +251,7 @@ export function TargetDrawer() {
                     </option>
                   ))}
                 </select>
-                <span className={`badge b${r.info.max}`}>{lvText(r.info.max, W.rules)}</span>
+                <span className={`badge b${r.info.max}`}>{r.warn?.status === "on" ? warnName(r.warn) : r.info.maxP ? `눈 강수확률 ${r.info.maxP}%` : "눈 예보 없음"}</span>
               </h3>
             </div>
             <button className="x" aria-label="닫기" onClick={W.closeDrawer}>
@@ -263,8 +263,8 @@ export function TargetDrawer() {
           <div className="seg" style={{ alignSelf: "flex-start" }}>
             {TABS.map((k) => (
               <button key={k} className={tab === k ? "on" : ""} onClick={() => W.setDrawer({ ...dw, kind: k, exp: new Set(), more: {} })}>
-                {KIND_NAME[k]} ·{" "}
-                {fmt(W.recipients.filter((x) => x.regionKey === r.k && inBundle(x, k)).length)}
+                {/* 전체 수신처 수는 '알림 대상'과 헷갈려 뺐다 (팀 요청 2026-12-04) */}
+                {KIND_NAME[k]}
               </button>
             ))}
           </div>

@@ -784,4 +784,25 @@ table.hist{width:100%;border-collapse:collapse;font-size:13px}
 .km-time .km-date{font-size:17px;font-weight:700;letter-spacing:-.3px;min-width:128px;text-align:center;background:none;border:0;padding:2px 6px;border-radius:8px;cursor:pointer;color:var(--ink)}
 .km-time .km-date:hover{background:var(--line2);text-decoration:underline;text-underline-offset:4px}
 .km-time .km-date-in{position:absolute;left:50%;top:100%;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+/* 지도 가운데·크게 + 지역 알림창 (예시 m2_clicked): 평소에는 상세 창 없이 지도를 카드 가운데에 크게.
+   지역을 누르면(.ov-open) 지도를 흐리게 하고 가운데에 알림창. ✕·바깥 클릭·Esc로 닫힘 (map-card.tsx) */
+#wx-map .km-map>svg{width:100%;display:block;margin:0 auto}
+#wx-map .kmtop .km-map{min-height:640px}
+#wx-map .km-map.ov-open>svg,#wx-map .km-map.ov-open .km-slotbig{filter:blur(4px);opacity:.55;transition:filter .2s ease,opacity .2s ease}
+#wx-map .km-map .km-scrim{position:absolute;inset:0;z-index:2;background:rgba(244,247,251,.35);cursor:pointer}
+#wx-map .km-map .detail.km-ov{left:50%;top:50%;right:auto;transform:translate(-50%,-50%);width:340px;height:300px;padding:22px 24px;gap:12px;z-index:3;border-radius:16px;box-shadow:0 18px 50px rgba(10,20,35,.25);background:#fff}
+#wx-map .km-map .detail.km-ov .dh{padding-right:30px}
+#wx-map .km-map .detail.km-ov .dh b{font-size:22px}
+#wx-map .km-map .detail.km-ov .dl,#wx-map .km-map .detail.km-ov .empty{font-size:15px}
+#wx-map .km-map .detail.km-ov .dl{gap:12px 16px}
+#wx-map .km-map .detail.km-ov .drill{padding:10px 14px;font-size:15px}
+#wx-map .km-map .detail.km-ov .km-ov-x{position:absolute;top:14px;right:14px}
+#wx-map .km-map .detail.km-ov .km-ov-x:hover{background:var(--line2);color:var(--ink)}
+@container (max-width:640px){#wx-map .km-map>svg{width:100%}#wx-map .km-map .detail.km-ov{position:absolute;width:min(340px,calc(100% - 24px));margin:0}}
+/* 팩스 미리보기: 머리 굵은 선과 제목 [강설 대비 …] 사이 여백 */
+.fax h4{margin:18px 0 14px}
+/* 알림 설정 탭 줄: 첫 탭 글자를 아래 입력칸 왼쪽 끝(24px)에 맞춰 왼쪽 빈 여백을 없앤다 (탭 안쪽 여백 14px 만큼 줄임) */
+.set-tabs{padding-left:10px}
+/* 지도를 살짝 줄여 카드 안에 여유 있게 (가로 88% · 위아래 여백) */
+#wx-map .km-map>svg{width:88%;padding:22px 0}
 }
