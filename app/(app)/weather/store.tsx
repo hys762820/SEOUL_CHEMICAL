@@ -135,12 +135,34 @@ function useWeatherState(data: WeatherData) {
   /** 보낼 것이 있는 묶음인지 (강설 구간이 있음) */
   const active = (k: string, kd: RecipientKind) => hasKind(k, kd) && !!byKey[k].info.ev;
 
+  // 묶음 발송에 담은 것 중 지금 보낼 수 없게 된 묶음(기간·예보·샘플 모드가 바뀌어 범위 밖)은 바로 뺀다.
+  // 남겨 두면 나중에 다시 범위 안으로 들어올 때 고르지 않은 지역이 저절로 담겨 보인다 (2026-12-04 수정)
+  /**
+   * 묶음 발송에 담을 수 있는 묶음: 강설 구간이 있고, 실제로 보낼 곳이 1곳 이상.
+   * (보낼 곳 0곳 묶음을 담으면 '2개 묶음 차례로 승인'을 눌러도 '보낼 대상이 없음'만 떴다 — 2026-12-04 수정)
+   */
+  const sendable = (k: string, kd: RecipientKind) => active(k, kd) && target(k, kd).list.length > 0;
+  /** 알림 대상(아직 승인 안 한 보낼 곳) / 승인 완료된 곳 — 지도 말풍선·지역 창·위쪽 칩·묶음 발송이 모두 이 값을 쓴다 */
+  const remainOf = (k: string, kd?: RecipientKind) =>
+    (kd ? [kd] : KINDS).filter((x) => sendable(k, x) && !isDone(k, x, bstage)).reduce((n, x) => n + target(k, x).list.length, 0);
+  const doneOf = (k: string) => KINDS.filter((x) => sendable(k, x) && isDone(k, x, bstage)).reduce((n, x) => n + target(k, x).list.length, 0);
+  // 고른 목록에서 빼는 기준은 '예보 범위 밖(강설 구간 없음)'. 수신처 보기에서 잠시 0곳이 된 묶음은 지우지 않고 숨기기만 해서,
+  // 스위치를 다시 켜면 묶음 발송에 그대로 돌아온다 (보이는 칩·○는 sendable 기준이라 0곳 동안은 안 보인다)
+  const activeAll = regions.flatMap((r) => KINDS.filter((kd) => active(r.k, kd)).map((kd) => bundleKey(kd, r.k)));
+  const activeSig = activeAll.join("|");
+  const [pickScope, setPickScope] = useState(activeSig);
+  if (pickScope !== activeSig) {
+    setPickScope(activeSig);
+    const keep = new Set([...pick].filter((b) => activeAll.includes(b)));
+    if (keep.size !== pick.size) setPick(keep);
+  }
+
   /** 오늘 승인 대기: KPI와 묶음 발송 패널이 같은 함수를 쓴다 */
   const pendingToday = (): PendingItem[] => {
     const out: PendingItem[] = [];
     for (const r of regions)
       for (const kd of KINDS) {
-        if (!active(r.k, kd)) continue;
+        if (!sendable(r.k, kd)) continue;
         const nx = stagesFor(r.k, kd).find((s) => s.st === "next" && (s.day === null || s.day <= 0));
         if (nx) out.push({ k: r.k, kind: kd, stage: nx.id });
       }
@@ -206,6 +228,13 @@ function useWeatherState(data: WeatherData) {
       ...f,
       sigunguOn: on ? [...new Set([...f.sigunguOn, name])] : f.sigunguOn.filter((x) => x !== name),
       sigunguOff: on ? f.sigunguOff.filter((x) => x !== name) : [...new Set([...f.sigunguOff, name])],
+    }));
+  /** 여러 시·군·구를 한 번에 켜고 끈다 (경기 시 단위 줄: 그 시의 구 전부). 한 번에 저장해야 앞 변경이 지워지지 않는다 */
+  const toggleSigs = (k: string, kd: RecipientKind, names: string[], on: boolean) =>
+    updateFilter(k, kd, (f) => ({
+      ...f,
+      sigunguOn: on ? [...new Set([...f.sigunguOn, ...names])] : f.sigunguOn.filter((x) => !names.includes(x)),
+      sigunguOff: on ? f.sigunguOff.filter((x) => !names.includes(x)) : [...new Set([...f.sigunguOff, ...names])],
     }));
   const toggleUnit = (k: string, kd: RecipientKind, id: string) =>
     updateFilter(k, kd, (f) => ({ ...f, unitOff: f.unitOff.includes(id) ? f.unitOff.filter((x) => x !== id) : [...f.unitOff, id] }));
@@ -413,11 +442,15 @@ function useWeatherState(data: WeatherData) {
     stagesFor,
     isDone,
     active,
+    sendable,
+    remainOf,
+    doneOf,
     pendingToday,
     messageFor,
     openDrawer,
     closeDrawer,
     toggleSig,
+    toggleSigs,
     toggleUnit,
     resetFilter,
     setOptout,

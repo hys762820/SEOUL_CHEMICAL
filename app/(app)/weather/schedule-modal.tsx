@@ -1,7 +1,6 @@
 "use client";
 
 import { fmt, isoDate, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
-import { reach } from "@/lib/weather/recipients";
 import { CH, KIND_NAME, type Channel } from "@/lib/weather/types";
 import { useWeather, type ModalState } from "./store";
 
@@ -16,7 +15,6 @@ export function ScheduleModal() {
   const t = W.target(M.k, M.kind);
   const sigs = M.job ? M.job.sigungu : [...W.sigOnOf(M.k, M.kind)];
   const n = M.job ? M.job.targetCount : t.list.length;
-  const R = reach(t.list);
   const now = new Date();
 
   const hints: [string, string][] = [];
@@ -48,14 +46,12 @@ export function ScheduleModal() {
     hints.push(["err", "보낼 대상이 없습니다 (시·군·구·수신거부 확인)."]);
     err = true;
   }
-  [...M.ch].forEach((c) => {
-    const have = c === "fax" ? R.fax : c === "mail" ? R.mail : R.sms;
-    if (M.mode === "approve" && have < n) hints.push(["warn", `${CH[c]}: 연락처가 있는 ${fmt(have)}곳에만 갑니다 (${fmt(n - have)}곳 없음).`]);
-  });
-  if (M.ch.has("talk")) hints.push(["warn", "알림톡은 채널 개설·템플릿 심사가 필요합니다."]);
-  if (!W.data.realSend || W.sample) hints.push(["info", "모의 발송입니다. 승인해도 실제로 팩스·문자·메일이 나가지 않습니다."]);
+  // 채널별 '연락처가 있는 n곳에만 갑니다' 안내는 팀 요청으로 뺐다 (연락처 없는 곳은 수신처 보기 목록에서도 빠진다)
+  // '알림톡은 채널 개설·템플릿 심사가 필요합니다.' 안내는 팀 요청으로 뺐다
+  // '모의 발송입니다 …' 안내 상자는 팀 요청으로 뺐다. 팀 규칙(AGENTS.md: 화면에 '모의 발송' 표시)은 승인 버튼 글자로 지킨다
+  const mock = !W.data.realSend || W.sample;
 
-  const okLabel = M.busy ? "처리 중…" : M.mode === "edit" ? "변경 저장" : M.send === "now" ? "승인하고 즉시 발송" : "승인하고 예약";
+  const okLabel = M.busy ? "처리 중…" : M.mode === "edit" ? "변경 저장" : M.send === "now" ? (mock ? "승인하고 즉시 발송 (모의 발송)" : "승인하고 즉시 발송") : "승인하고 예약";
   const title = M.mode === "edit" ? "예약 수정" : M.title || "발송 승인";
   const close = W.cancelModal;
 
@@ -72,11 +68,8 @@ export function ScheduleModal() {
           {title}
           {M.mode === "approve" && W.queueLeft > 0 && <small style={{ fontSize: 12, color: "var(--muted)", marginLeft: 8 }}>뒤에 {W.queueLeft}개 묶음이 더 있습니다</small>}
         </h3>
-        <p id="mDesc">
-          {M.mode === "edit"
-            ? "발송 일시·채널을 바꿀 수 있습니다."
-            : `${KIND_NAME[M.kind]} · ${r.n} 묶음 하나만 승인합니다. 승인자: ${W.data.user}`}
-        </p>
+        {/* 승인 창 설명('… 묶음 하나만 승인합니다. 승인자: …')은 팀 요청으로 뺐다. 지난 예약 수정 창에만 안내가 남는다 */}
+        {M.mode === "edit" && <p id="mDesc">발송 일시·채널을 바꿀 수 있습니다.</p>}
         <div className="mhead" id="mHead">
           <span>
             <small>묶음</small>
@@ -106,7 +99,7 @@ export function ScheduleModal() {
         </div>
         <div className="field">
           <label>
-            포함한 시·군·구 <small>{sigs.length}곳</small>
+            포함한 시·군·구
           </label>
           <div className="sigs-box">{sigs.join(", ") || "—"}</div>
         </div>
@@ -122,7 +115,7 @@ export function ScheduleModal() {
         )}
         <div className="field">
           <label>
-            채널 <small>여러 개 선택 가능 · {M.kind === "apt" ? "아파트 기본: 팩스(+문자)" : `${KIND_NAME[M.kind]} 기본: 연락처가 있는 채널`}</small>
+            채널
           </label>
           <div className="cchips" id="mCh">
             {(Object.keys(CH) as Channel[]).map((k) => (

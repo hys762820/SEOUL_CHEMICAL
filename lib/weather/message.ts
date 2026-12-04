@@ -102,7 +102,7 @@ export function mailHTML(m: Message, logo: string) {
   const em = (s: string) => esc(s).replace(/\*(.+?)\*/g, '<b style="color:#0E1A2B;border-bottom:2px solid #80AEE8">$1</b>');
   const row = (k: string, v: string) =>
     `<tr><td style="padding:9px 14px;color:#6B7A8D;width:110px;border-bottom:1px solid #E9EDF2">${k}</td><td style="padding:9px 14px;color:#0E1A2B;font-weight:600;border-bottom:1px solid #E9EDF2">${v}</td></tr>`;
-  return `<div style="font-family:Pretendard,'Malgun Gothic','맑은 고딕','Apple SD Gothic Neo',sans-serif;background:#F3F5F8;padding:20px 12px">
+  return `<div style="font-family:Pretendard,'Malgun Gothic','맑은 고딕',system-ui,sans-serif;background:#F3F5F8;padding:20px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #E1E6ED;border-radius:12px;border-collapse:separate;overflow:hidden">
 <tr><td style="background:#ffffff;padding:16px 24px;border-bottom:3px solid #0A2342"><table role="presentation" cellpadding="0" cellspacing="0"><tr>${logo ? `<td style="padding-right:10px;vertical-align:middle"><img src="${esc(logo)}" alt="서울케미칼" width="30" style="display:block;width:30px;height:auto;border:0"></td>` : ""}<td style="vertical-align:middle;font-size:16px;font-weight:800;color:#0E1A2B">(주)서울케미칼 <span style="font-weight:500;font-size:12px;color:#6B7A8D;margin-left:4px">강설 알림</span></td></tr></table></td></tr>
 <tr><td style="padding:26px 24px 6px">

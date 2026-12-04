@@ -4,6 +4,7 @@ import { useState } from "react";
 import { KIND_NAME, KINDS, type RecipientKind } from "@/lib/weather/types";
 import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
+import { Pager } from "../pager";
 
 /** 한 페이지에 보이는 거래처 수 */
 const PER = 10;
@@ -109,29 +110,7 @@ export function CustomersView() {
               </tbody>
             </table>
           </div>
-          <div className="hpager">
-            <span>
-              거래처 {list.length}곳 중 {list.length ? (pg - 1) * PER + 1 : 0}–{Math.min(list.length, pg * PER)}
-            </span>
-            <div>
-              <button className="pg" disabled={pg <= 1} onClick={() => setPage(pg - 1)}>
-                ‹
-              </button>
-              {Array.from({ length: pages }, (_, i) => i + 1)
-                .filter((i) => i === 1 || i === pages || Math.abs(i - pg) <= 2)
-                .map((i, idx, arr) => (
-                  <span key={i}>
-                    {idx > 0 && i - arr[idx - 1] > 1 && <span className="mut2"> … </span>}
-                    <button className={`pg ${i === pg ? "on" : ""}`} onClick={() => setPage(i)}>
-                      {i}
-                    </button>
-                  </span>
-                ))}
-              <button className="pg" disabled={pg >= pages} onClick={() => setPage(pg + 1)}>
-                ›
-              </button>
-            </div>
-          </div>
+          <Pager page={pg} pages={pages} onPage={setPage} />
         </div>
       </div>
     </section>
