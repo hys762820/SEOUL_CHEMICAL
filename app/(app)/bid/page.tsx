@@ -209,7 +209,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </section>
 
         {selected && (
-          <Suspense fallback={<aside className="sticky top-[76px] hidden h-[calc(100vh-88px)] rounded-xl border border-line bg-white px-[18px] py-10 text-center text-[13px] text-faint min-[1500px]:block">불러오는 중…</aside>}>
+          <Suspense fallback={<aside className="sticky top-[76px] hidden h-[calc(100vh-100px)] rounded-xl border border-line bg-white px-[18px] py-10 text-center text-[13px] text-faint min-[1500px]:block">불러오는 중…</aside>}>
             <NoticeSidePanel
               notice={selected}
               tab={sideTab}

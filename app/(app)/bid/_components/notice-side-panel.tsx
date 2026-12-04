@@ -73,7 +73,7 @@ export async function NoticeSidePanel({
   const price = getNoticeTonPrice({ ...toPriceInput(notice), confirmedTons });
 
   return (
-    <aside aria-label="고른 공고" className="sticky top-[76px] hidden h-[calc(100vh-88px)] flex-col rounded-xl border border-line bg-white min-[1500px]:flex">
+    <aside aria-label="고른 공고" className="sticky top-[76px] hidden h-[calc(100vh-100px)] flex-col rounded-xl border border-line bg-white min-[1500px]:flex">
       <div className="flex-none px-[18px] pt-4">
         <div className="mb-1 flex min-h-[26px] items-center gap-1.5">
           <KindBadge kind={notice.notice_kind} />
