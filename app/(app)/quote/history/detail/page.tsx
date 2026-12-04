@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { secondaryButtonClass } from "../../_components/fields";
+import { smallButtonClass } from "../../_components/fields";
 import { TemplateOwner } from "../../_components/estimate-template";
 import { ReceiptDetail } from "../../_components/receipt-detail";
 import type { ReceiptRecord } from "../../_lib/history";
@@ -40,8 +40,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   }
 
   const back = (
-    <p className="mb-3">
-      <Link href={listHref} className={secondaryButtonClass}>
+    <p className="mb-2">
+      <Link href={listHref} className={smallButtonClass}>
         <span aria-hidden>←</span> 이력관리 목록
       </Link>
     </p>

@@ -3,13 +3,15 @@
 // 접수 상세 아래의 '발주서' 상자. 거래처가 직인을 찍어 보낸 발주서 파일(PDF·JPG·PNG)을 올려 두고 열어 본다.
 // 파일은 비공개 보관함(Supabase Storage 'quote-order-files')에 브라우저가 바로 올린다. 서버는 올릴 자리만 만들어 준다
 // (서버를 거치지 않아 큰 파일도 올라간다). 여는 주소는 1분 동안만 열린다.
+// 파일 이름이나 '미리보기'를 누르면 팝업 창에서 바로 본다(PDF는 문서 보기, 사진은 그림).
 
 import { createClient } from "@supabase/supabase-js";
 import { useRef, useState, useTransition } from "react";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { deleteOrderFileAction, finishOrderUploadAction, orderFileUrlAction, startOrderUploadAction } from "../_lib/order-actions";
 import { fileSizeText, type OrderFile } from "../_lib/order-files";
-import { smallButtonClass } from "./fields";
+import { buttonClass, primaryButtonClass, smallButtonClass } from "./fields";
+import { Modal } from "./modal";
 
 const BUCKET = "quote-order-files";
 
@@ -22,6 +24,8 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
   const [busy, startBusy] = useTransition();
   const [message, setMessage] = useState("");
   const [over, setOver] = useState(false);
+  /** 팝업으로 보고 있는 파일과 그 주소 */
+  const [preview, setPreview] = useState<{ file: OrderFile; url: string } | null>(null);
 
   function upload(list: FileList | null) {
     const chosen = [...(list ?? [])];
@@ -49,15 +53,18 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
     });
   }
 
-  function open(file: OrderFile, download: boolean) {
+  /** how: 팝업으로 보기, 새 창으로 열기, 내려받기 */
+  function open(file: OrderFile, how: "preview" | "tab" | "download") {
     startBusy(async () => {
-      const result = await orderFileUrlAction(file.id, download);
+      const result = await orderFileUrlAction(file.id, how === "download");
       if (!result.ok) return setMessage(result.message);
-      if (download) {
+      if (how === "preview") setPreview({ file, url: result.url });
+      else if (how === "tab") window.open(result.url, "_blank", "noopener");
+      else {
         const link = document.createElement("a");
         link.href = result.url;
         link.click();
-      } else window.open(result.url, "_blank", "noopener");
+      }
     });
   }
 
@@ -70,10 +77,12 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
   }
 
   return (
-    <section className="mt-4 rounded-lg border border-line" aria-label="발주서 파일">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft bg-[#f8f9fc] px-3 py-2">
+    <section className="mt-2.5 rounded-lg border border-line" aria-label="발주서 파일">
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-[#f8f9fc] px-3 py-1.5 ${files.length > 0 || message ? "border-b border-line-soft" : ""}`}>
         <h3 className="text-[14px] font-extrabold">발주서</h3>
-        <span className="text-[12px] text-faint">거래처가 직인을 찍어 보낸 발주서를 올려 둡니다. PDF·JPG·PNG, 10MB까지</span>
+        <span className="text-[12px] text-faint">
+          {files.length === 0 ? "아직 올린 발주서가 없습니다. 파일을 여기로 끌어다 놓거나 '+ 파일 올리기'를 누르세요. " : ""}PDF·JPG·PNG, 10MB까지
+        </span>
         <span className="ml-auto">
           <button type="button" className={smallButtonClass} disabled={busy} onClick={() => input.current?.click()}>
             {busy ? "처리 중" : "+ 파일 올리기"}
@@ -95,7 +104,7 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
 
       {/* 파일을 끌어다 놓아도 올린다. */}
       <div
-        className={`px-3 py-2 ${over ? "bg-brand-sky-pale" : ""}`}
+        className={`px-3 ${files.length > 0 || message ? "py-1" : ""} ${over ? "min-h-12 bg-brand-sky-pale" : ""}`}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -107,16 +116,14 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
           if (!busy) upload(e.dataTransfer.files);
         }}
       >
-        {files.length === 0 ? (
-          <p className="py-4 text-center text-[13px] text-faint">아직 올린 발주서가 없습니다. 파일을 여기로 끌어다 놓거나 &lsquo;+ 파일 올리기&rsquo;를 누르세요.</p>
-        ) : (
+        {files.length > 0 && (
           <ul className="divide-y divide-line-soft">
             {files.map((file) => (
-              <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-[13px]">
+              <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[13px]">
                 <span aria-hidden className="rounded bg-[#eef3fa] px-1.5 text-[11px] leading-[18px] font-bold text-brand-navy uppercase">
                   {file.file_name.split(".").pop()}
                 </span>
-                <button type="button" className="min-w-0 flex-1 cursor-pointer truncate text-left font-semibold text-brand-navy hover:underline" title="열기" onClick={() => open(file, false)}>
+                <button type="button" className="min-w-0 flex-1 cursor-pointer truncate text-left font-semibold text-ink hover:text-brand-navy hover:underline" title="미리보기" onClick={() => open(file, "preview")}>
                   {file.file_name}
                 </button>
                 <span className="text-[12px] text-faint tabular-nums">
@@ -124,7 +131,10 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
                   {file.uploaded_by && ` · ${file.uploaded_by.split("@")[0]}`}
                 </span>
                 <span className="flex gap-1.5">
-                  <button type="button" className={smallButtonClass} disabled={busy} onClick={() => open(file, true)}>
+                  <button type="button" className={smallButtonClass} disabled={busy} onClick={() => open(file, "preview")}>
+                    미리보기
+                  </button>
+                  <button type="button" className={smallButtonClass} disabled={busy} onClick={() => open(file, "download")}>
                     내려받기
                   </button>
                   <button type="button" className={`${smallButtonClass} text-red-700 hover:text-red-700`} disabled={busy} onClick={() => remove(file)}>
@@ -141,6 +151,42 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
           </p>
         )}
       </div>
+
+      <Modal
+        open={preview !== null}
+        onClose={() => setPreview(null)}
+        size="lg"
+        title={preview?.file.file_name ?? "발주서"}
+        description={preview ? `${fileSizeText(preview.file.size_bytes)} · ${when(preview.file.created_at)}` : undefined}
+        bodyClassName="bg-[#eef1f5] p-0"
+        footer={
+          preview && (
+            <>
+              <button type="button" className={buttonClass} disabled={busy} onClick={() => open(preview.file, "tab")}>
+                새 창에서 열기
+              </button>
+              <button type="button" className={buttonClass} disabled={busy} onClick={() => open(preview.file, "download")}>
+                내려받기
+              </button>
+              <button type="button" className={primaryButtonClass} onClick={() => setPreview(null)}>
+                닫기
+              </button>
+            </>
+          )
+        }
+      >
+        {preview &&
+          (isPdf(preview.file) ? (
+            <iframe title={`${preview.file.file_name} 미리보기`} src={preview.url} className="block h-[calc(100vh-220px)] min-h-[360px] w-full border-0 bg-white" />
+          ) : (
+            <div className="grid min-h-[360px] place-items-center p-4">
+              {/* eslint-disable-next-line @next/next/no-img-element -- 1분짜리 비공개 주소라 이미지 최적화를 거치지 않는다 */}
+              <img src={preview.url} alt={`${preview.file.file_name} 미리보기`} className="max-h-[calc(100vh-252px)] max-w-full bg-white object-contain shadow" />
+            </div>
+          ))}
+      </Modal>
     </section>
   );
 }
+
+const isPdf = (file: OrderFile) => file.content_type === "application/pdf" || /\.pdf$/i.test(file.file_name);

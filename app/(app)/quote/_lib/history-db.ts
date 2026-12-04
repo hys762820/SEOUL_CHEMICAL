@@ -71,9 +71,9 @@ async function patchReceipt(
 /**
  * 접수 한 건의 칸과 품목을 고친다(접수 상세). 진행 상태와 거래처 마스터는 건드리지 않는다.
  * 품목은 줄 번호로 덮어쓰고 남는 줄을 지운다. 임의단가 표시는 품목과 단가를 바꾸지 않은 줄에만 남긴다.
- * 없는 접수면 false. 발주일을 새로 넣어 '발주 확정'으로 체크했으면 autoOrdered 가 true
+ * 없는 접수면 false. 발주일을 새로 넣어 '발주 확정'으로 체크했으면 autoOrdered, 발주일을 지워 체크를 풀었으면 autoUnordered 가 true
  */
-export async function updateReceipt(id: number, row: ReceiptRow): Promise<false | { autoOrdered: boolean }> {
+export async function updateReceipt(id: number, row: ReceiptRow): Promise<false | { autoOrdered: boolean; autoUnordered: boolean }> {
   const db = createSupabaseAdminClient();
   const { data: before, error: readError } = await db
     .from("quote_receipt_items")
@@ -92,10 +92,13 @@ export async function updateReceipt(id: number, row: ReceiptRow): Promise<false 
   void _quoted;
   void _ordered;
   // 발주일을 새로 넣거나 바꾸면 '발주 확정'으로 체크한다(담당자가 체크를 잊어도). 같은 날짜를 다시 저장하면 체크를 건드리지 않는다
-  // (발주 확정을 일부러 풀었으면 그대로 둔다).
+  // (발주 확정을 일부러 풀었으면 그대로 둔다). 발주일을 지우면 '발주 확정' 체크도 푼다(견적서 발송은 그대로).
   const orderDate = fields.order_date;
-  const autoOrder = typeof orderDate === "string" && orderDate !== (receipt?.order_date ?? null);
-  if (!(await patchReceipt(id, autoOrder ? { ...fields, ...PROGRESS_CHANGES.ordered.set } : fields))) return false;
+  const oldOrderDate = (receipt?.order_date as string | null | undefined) ?? null;
+  const autoOrder = typeof orderDate === "string" && orderDate !== oldOrderDate;
+  const autoUnorder = orderDate === null && oldOrderDate !== null;
+  const progress = autoOrder ? PROGRESS_CHANGES.ordered.set : autoUnorder ? PROGRESS_CHANGES.unordered.set : {};
+  if (!(await patchReceipt(id, { ...fields, ...progress }))) return false;
 
   const items = row.items.map((item, index) => {
     const old = before.find((line) => line.line_no === index + 1);
@@ -113,7 +116,7 @@ export async function updateReceipt(id: number, row: ReceiptRow): Promise<false 
     console.error("[quote] 남는 품목 삭제 실패:", trimError.message);
     throw new Error("지운 품목을 정리하지 못했습니다.");
   }
-  return { autoOrdered: autoOrder };
+  return { autoOrdered: autoOrder, autoUnordered: autoUnorder };
 }
 
 /** 진행 상태를 바꾼다. 없는 접수면 false */

@@ -130,7 +130,13 @@ export function ReceiptDetail({
         if (result.ok) {
           setErrors({});
           setEditMode(false);
-          setMessage(result.ordered ? "저장했습니다. 발주일이 들어가 '발주 확정'으로 체크했습니다." : "저장했습니다.");
+          setMessage(
+            result.ordered
+              ? "저장했습니다. 발주일이 들어가 '발주 확정'으로 체크했습니다."
+              : result.unordered
+                ? "저장했습니다. 발주일을 지워 '발주 확정' 체크를 풀었습니다."
+                : "저장했습니다.",
+          );
         } else {
           setErrors(result.errors);
           setMessage(result.message);
@@ -143,7 +149,7 @@ export function ReceiptDetail({
 
   return (
     <>
-      <section className="mb-4 rounded-xl border border-line bg-white px-4 py-3">
+      <section className="mb-4 rounded-xl border border-line bg-white px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="min-w-0 text-[20px] leading-tight font-extrabold tracking-[-0.03em] break-words">{draft.apartmentName || record.apartment_name}</h1>
           <span className="flex items-center gap-3">
@@ -179,7 +185,7 @@ export function ReceiptDetail({
           </span>
         </div>
         {/* 본문 바꾸기: 접수 내역 표(기본) | 견적서. 두 쪽은 같은 값을 쓴다. */}
-        <div className="mt-2 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="mt-1.5 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <ViewSwitch view={view} onChange={setView} />
           <p aria-live="polite" className={`text-[12.5px] font-semibold ${Object.keys(errors).length ? "text-red-700" : dirty ? "text-brand-navy" : "text-faint"}`}>
             {message ||
@@ -244,9 +250,9 @@ function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: 
 // ---------- 접수 내역: '이름 | 값'을 옆으로 붙여 촘촘히 늘어놓는다 ----------
 
 const line = "border-r border-b border-[#c9d1de]";
-const labelCell = `${line} flex items-center bg-[#eef3fa] px-3 text-[13px] font-bold whitespace-nowrap text-muted`;
+const labelCell = `${line} flex items-center bg-[#eef3fa] px-3 text-[13px] font-bold whitespace-nowrap text-ink`;
 const input =
-  "h-11 w-full min-w-0 bg-transparent px-3 text-[14.5px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
+  "h-[38px] w-full min-w-0 bg-transparent px-3 text-[14.5px] text-ink outline-none focus:bg-[#fffbe6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky read-only:cursor-default read-only:focus:bg-transparent disabled:cursor-default disabled:opacity-100";
 /** 넓으면 한 줄에 '이름 | 값' 네 쌍, 좁으면 한 쌍 */
 const pairs = "grid grid-cols-[auto_minmax(0,1fr)] border-t border-l border-[#c9d1de] min-[900px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]";
 
@@ -266,7 +272,7 @@ function Pair({
   title?: string;
   children: React.ReactNode;
 }) {
-  const labelTone = tone === "pink" ? "!bg-[#f9dce6] !text-[#9b2c55]" : "";
+  const labelTone = tone === "pink" ? "!bg-[#f9dce6]" : "";
   const cellTone = error ? "bg-red-50" : tone === "pink" ? "bg-[#fdeef3]" : tone === "grey" ? "bg-[#f6f7f9]" : "bg-white";
   return (
     <>
@@ -320,7 +326,7 @@ function ReceiptSheet({
   );
   const setItem = (index: number, patch: Partial<ReceiptInput["items"][number]>) =>
     onChange({ items: draft.items.map((item, i) => (i === index ? { ...item, ...patch } : item)) });
-  const head = `${line} bg-[#eef3fa] px-3 py-2.5 text-[13px] font-bold whitespace-nowrap text-muted`;
+  const head = `${line} bg-[#eef3fa] px-3 py-1.5 text-[13px] font-bold whitespace-nowrap text-ink`;
   const errorList = Object.values(errors);
 
   return (
@@ -348,7 +354,7 @@ function ReceiptSheet({
 
       <div className={pairs}>
         <Pair label="견적번호">
-          <span className="flex h-11 items-center px-3 text-[14.5px] font-bold text-brand-navy">{quoteNo}</span>
+          <span className="flex h-[38px] items-center px-3 text-[14.5px] font-bold text-ink">{quoteNo}</span>
         </Pair>
         {text("receiptDate", "접수일 *", "", { type: "date" })}
         {text("apartmentName", "아파트명 *")}
@@ -396,7 +402,7 @@ function ReceiptSheet({
           ] as const
         ).map(([label, value]) => (
           <Pair key={label} label={label} tone="grey" title="배차 탭에서 정하는 값입니다. 견적서에는 나오지 않습니다.">
-            <span className="flex h-11 items-center px-3 text-[14.5px] text-ink">{value}</span>
+            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{value}</span>
           </Pair>
         ))}
         {text("memo", "비고", "min-[900px]:col-span-7")}
