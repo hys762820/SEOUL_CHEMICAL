@@ -23,9 +23,10 @@ export function historyHref(filters: Filters, size: number): string {
 
 /** 단계 색. 규제 화면의 요약 카드처럼 흰 카드 위쪽 띠로 단계를 구분한다. */
 const STAGE_TONE = {
-  toQuote: { color: "#f0a020", soft: "#fff3dc", ink: "#8a5a00" },
-  toOrder: { color: "#3b7ddd", soft: "#e6efff", ink: "#1f4f9a" },
-  ordered: { color: "#22a06b", soft: "#e2f6ec", ink: "#13683f" },
+  // 신호등 톤을 채도를 낮춰 차분하게: 머스터드(기다림) · 스틸 블루(진행) · 올리브(완료). 숫자는 같은 계열의 짙은 색.
+  toQuote: { color: "#e0a73a", soft: "#fbf1dc", ink: "#8a5f0e" },
+  toOrder: { color: "#4f7cb8", soft: "#e8eff8", ink: "#2c4f80" },
+  ordered: { color: "#5e9e6e", soft: "#e7f2ea", ink: "#356843" },
 } as const;
 
 /** 오늘(YYYY-MM-DD) 기준으로 기간 빠른 선택 값을 만든다. */
