@@ -3,7 +3,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { lawPageUrl } from "../_adapters/law-go-kr";
-import { AD_TABLE, adCountriesShort, adEnded, adPeriod } from "./antidumping-view";
+import { AD_TABLE, adCountriesShort, adEnded, adPeriod, adRateText } from "./antidumping-view";
 import type { AdMatch, AdRuleView } from "./antidumping-view";
 
 export type AntidumpingView = {
@@ -19,7 +19,7 @@ const day = (v: unknown) => (v == null ? null : String(v).slice(0, 10));
 export async function loadAntidumpingView(db: SupabaseClient, today: string): Promise<AntidumpingView | null> {
   const { data, error } = await db
     .from(AD_TABLE)
-    .select("id, kind, name, law_type, promulgated_on, effective_on, goods, hs_codes, countries, rate_values, period_start, period_end, period_text, matched_items")
+    .select("id, kind, name, law_type, promulgated_on, effective_on, goods, hs_codes, countries, rate_values, rate_rows, period_start, period_end, period_text, matched_items")
     .eq("is_active", true);
   if (error) {
     if (error.code === "PGRST205" || error.code === "42P01") return null;
@@ -38,6 +38,7 @@ export async function loadAntidumpingView(db: SupabaseClient, today: string): Pr
       hsCodes: (r.hs_codes ?? []) as string[],
       countries: String(r.countries ?? ""),
       rateValues: ((r.rate_values ?? []) as (number | string)[]).map(Number),
+      rateRows: (r.rate_rows ?? []) as AdRuleView["rateRows"],
       periodStart: day(r.period_start),
       periodEnd: day(r.period_end),
       periodText: r.period_text == null ? null : String(r.period_text),
@@ -65,7 +66,9 @@ export function adItemLines(ad: AntidumpingView | null): Map<number, string[]> {
   for (const r of ad?.hits ?? []) {
     const p = adPeriod(r);
     const period = p.kind === "dated" ? `부과 기간 ~${p.end}` : p.kind === "years" ? `부과 기간 ~${p.end}(계산)` : "부과 기간 원문 확인";
-    const line = `반덤핑 관세: ${adCountriesShort(r.countries) || "원문 확인"}산, ${period}`;
+    // 관세율(2026-12-04 31단계): 읽힌 값이 있을 때만 "공급자별 3.66~38.89%"
+    const rate = r.rateValues.length ? `, ${adRateText(r.rateValues)}` : "";
+    const line = `반덤핑 관세: ${adCountriesShort(r.countries) || "원문 확인"}산, ${period}${rate}`;
     for (const m of r.matched) out.set(m.no, [...(out.get(m.no) ?? []), line]);
   }
   return out;

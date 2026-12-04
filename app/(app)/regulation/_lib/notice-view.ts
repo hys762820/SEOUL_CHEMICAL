@@ -18,6 +18,8 @@ export type NoticeView = {
   startsOn: string | null;
   endsOn: string | null;
   status: "" | "수정" | "취소";
+  /** 기관 누리집 행정예고(kind '기관', 2026-12-04 31단계)의 출처 기관(식약처·농진청·관세청). 국민참여입법센터 예고는 null */
+  agency: string | null;
   firstSeenAt: string;
   hasContent: boolean; // 예고 내용 원문이 저장돼 있는지([자세히 보기]에서 그때 읽는다)
 };

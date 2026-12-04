@@ -353,7 +353,49 @@ function ItemDetailView({
         {d.customs.length === 0 ? (
           <p className="text-ink">요건 없음</p>
         ) : (
-          <div className="-mx-4 overflow-x-auto px-4">
+          <>
+          {/* 휴대폰 폭: 표 대신 줄마다 세로로 쌓는다(표는 560px 이상이라 390 폭에서 잘려 보였다) */}
+          <div className="space-y-3 md:hidden">
+            {customsGroups.map((g) => (
+              <section key={g.key}>
+                <h4 className="rounded bg-canvas px-2 py-1.5 text-[12.5px] font-bold text-brand-navy">
+                  {g.title} {g.rows.length}건
+                </h4>
+                <ul>
+                  {g.rows.map((r, i) => (
+                    <li key={i} className="border-b border-line-soft py-2.5 last:border-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="min-w-0 font-bold break-words text-ink">{r.lawName}</span>
+                        <span className="shrink-0">
+                          <AppliesBadge applies={r.applies} />
+                        </span>
+                      </div>
+                      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] text-ink">
+                        {showHs && (
+                          <>
+                            <dt className="text-ink/70">HS 코드</dt>
+                            <dd className="tabular-nums">{r.hsCode}</dd>
+                          </>
+                        )}
+                        <dt className="text-ink/70">기관</dt>
+                        <dd className="break-words">{r.agencyName}</dd>
+                        <dt className="text-ink/70">서류</dt>
+                        <dd className="break-words">{r.documentName}</dd>
+                        <dt className="text-ink/70">적용 시작</dt>
+                        <dd className="tabular-nums">{prettyDates(r.startDate)}</dd>
+                      </dl>
+                      {r.applies === "용도에 따라" && (
+                        <div className="mt-1">
+                          <UseQuestion lawName={r.lawName} items={[{ no: item.no, nameKo: item.nameKo, use: item.use }]} showLink={false} />
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+          <div className="-mx-4 hidden overflow-x-auto px-4 md:block">
             <table className={`w-full border-collapse ${showHs ? "min-w-[680px]" : "min-w-[560px]"}`}>
               <thead>
                 <tr className="border-b border-line text-left text-[13px] text-ink">
@@ -396,6 +438,7 @@ function ItemDetailView({
               ))}
             </table>
           </div>
+          </>
         )}
       </Box>
 

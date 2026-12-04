@@ -20,6 +20,8 @@ export type AdRuleView = {
   hsCodes: string[];
   countries: string;
   rateValues: number[];
+  /** 공급국·공급자·관세율 줄(고시 첨부 HWPX, 원문 그대로, 2026-12-04 31단계). 비면 별표 값(rateValues)만 또는 "원문 확인" */
+  rateRows: { country: string; supplier: string; rate: string }[];
   periodStart: string | null;
   periodEnd: string | null;
   periodText: string | null;

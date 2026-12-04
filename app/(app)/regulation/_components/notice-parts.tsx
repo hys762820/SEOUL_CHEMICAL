@@ -23,11 +23,11 @@ export function NoticeStateBadge({ s }: { s: NoticeState }) {
 }
 
 /** 구분 배지 "예고" + 작은 글자 입법·행정(법령·규제 배지와 모양은 같고 색만 다르게: 흰 바탕 남색 테두리) */
-export function NoticeKindBadge({ kind }: { kind: "입법" | "행정" }) {
+export function NoticeKindBadge({ kind, agency = null }: { kind: "입법" | "행정"; agency?: string | null }) {
   return (
     <span className="mr-2.5 inline-flex items-baseline gap-1 whitespace-nowrap">
       <span className="inline-block rounded border border-brand-navy px-1.5 text-[11px] font-bold text-brand-navy">예고</span>
-      <span className="text-[11.5px] font-semibold text-brand-navy">{kind}</span>
+      <span className="text-[11.5px] font-semibold text-brand-navy">{agency ? `행정 · ${agency}` : kind}</span>
     </span>
   );
 }
@@ -163,7 +163,7 @@ export function NoticeItem({ n, related, today, view }: { n: NoticeView; related
             <SourceLink href={n.url} label="예고 원문" />
           </p>
           <span>
-            <NoticeKindBadge kind={n.kind} />
+            <NoticeKindBadge kind={n.kind} agency={n.agency} />
           </span>
         </div>
         <div className={LIST_CELL}>
@@ -182,7 +182,8 @@ export function NoticeItem({ n, related, today, view }: { n: NoticeView; related
           <NoticeMeta n={n} />
           <NoticeContent id={n.id} hasContent={n.hasContent} />
           <p>
-            <span className="mr-1.5 font-semibold">출처</span>법제처 국민참여입법센터
+            <span className="mr-1.5 font-semibold">출처</span>
+            {n.agency ? `${n.agency} 누리집 행정예고 게시판` : "법제처 국민참여입법센터"}
           </p>
         </div>
       )}

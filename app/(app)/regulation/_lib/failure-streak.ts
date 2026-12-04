@@ -19,7 +19,7 @@ const seoulDate = (d: Date) => SEOUL_DAY.format(d);
 export const FAILURE_STREAK_ALERT = 3;
 
 /** 실행 기록 출처(collection_runs.source) 중 규제 매일 확인이 남기는 것 */
-export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs", "regulation-assembly"] as const;
+export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs", "regulation-assembly", "regulation-agency-notices"] as const;
 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
@@ -57,6 +57,11 @@ export function failureKeys(r: RunRecord): FailureKey[] {
     // 해외 규제: 사이트 하나가 출처다(품목 열쇠 없음). 화면·메일 이름 "해외 규제 · <사이트 이름>".
     const site = SITE_BY_SOURCE[r.source.slice(OVERSEAS_RUN_PREFIX.length) as OverseasSource];
     add(`해외 규제 · ${site?.siteKo ?? r.source.slice(OVERSEAS_RUN_PREFIX.length)}`);
+  } else if (r.source === "regulation-agency-notices") {
+    // 기관 누리집 행정예고(2026-12-04, 31단계): 오류 줄 앞의 기관 이름(식약처·농진청·관세청)이 열쇠
+    const ags = lines.map((l) => l.match(/^(식약처|농진청|관세청)/)?.[1]).filter((a): a is string => Boolean(a));
+    if (ags.length === 0) add("기관 행정예고");
+    for (const a of ags) add("기관 행정예고", a);
   } else if (r.source === "regulation-assembly") {
     // 국회 법률안(2026-12-04, 30단계): 출처 하나(품목 열쇠 없음). 키가 없어 샘플로 돈 날은 기록하지 않는다(run-check.ts)
     add("국회 법률안(열린국회정보)");

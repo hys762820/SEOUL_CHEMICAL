@@ -14,14 +14,15 @@ import type { ListQuery, PeriodRange } from "./screen-data";
 
 export const NOTICE_RUN_SOURCE = "regulation-lawmaking";
 
-const COLUMNS = "id, kind, title, url, law_name, ministry, department, noticed_on, starts_on, ends_on, status, first_seen_at, content_at";
+const COLUMNS = "id, kind, title, url, law_name, ministry, department, noticed_on, starts_on, ends_on, status, first_seen_at, content_at, agency";
 
 function day(v: unknown): string | null {
   return v == null ? null : String(v).slice(0, 10);
 }
 
 function toView(r: Record<string, unknown>): NoticeView {
-  const kind = r.kind === "행정" ? "행정" : "입법";
+  // 기관 누리집 행정예고(kind '기관')는 화면에서 행정예고와 같이 보이고, 구분 자리에 기관 이름이 붙는다
+  const kind = r.kind === "행정" || r.kind === "기관" ? "행정" : "입법";
   const lawName = String(r.law_name);
   return {
     id: Number(r.id),
@@ -38,6 +39,7 @@ function toView(r: Record<string, unknown>): NoticeView {
     startsOn: day(r.starts_on),
     endsOn: day(r.ends_on),
     status: r.status === "수정" || r.status === "취소" ? r.status : "",
+    agency: r.kind === "기관" ? String(r.agency ?? "") || null : null,
     firstSeenAt: String(r.first_seen_at),
     hasContent: r.content_at != null,
   };

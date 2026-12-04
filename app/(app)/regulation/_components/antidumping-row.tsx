@@ -49,6 +49,28 @@ function RuleItem({ r, today, items }: { r: AdRuleView; today: string; items: Ma
       </div>
       <Meta parts={[`공급국 ${r.countries || "원문 확인"}`, `관세율 ${adRateText(r.rateValues)}`, `부과 기간 ${adPeriodText(p)}`, `공포 ${dotDate(r.promulgatedOn)}`]} />
       {p.kind === "years" && <p className="mt-0.5 text-[12.5px] text-ink">원문: “{p.sentence}”</p>}
+      {/* 공급국·공급자·관세율(고시 첨부 원문 그대로, 2026-12-04 31단계) */}
+      {r.rateRows.length > 0 && (
+        <table className="mt-1.5 w-full border-collapse text-left text-[12.5px] text-ink">
+          <caption className="sr-only">공급국·공급자별 관세율</caption>
+          <thead>
+            <tr className="border-b border-line">
+              <th scope="col" className="py-1 pr-2 font-semibold">공급국</th>
+              <th scope="col" className="py-1 pr-2 font-semibold">공급자</th>
+              <th scope="col" className="py-1 text-right font-semibold whitespace-nowrap">관세율(%)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {r.rateRows.map((x, i) => (
+              <tr key={i} className="border-b border-line-soft align-top">
+                <td className="py-1 pr-2 whitespace-nowrap">{x.country}</td>
+                <td className="py-1 pr-2 break-words">{x.supplier}</td>
+                <td className="py-1 text-right tabular-nums">{x.rate}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p className="mt-0.5 text-[12.5px] text-ink">
         {r.name}
       </p>
@@ -116,7 +138,14 @@ export function AntidumpingRow({
               <InfoTip label="감시 까닭" text="감시 까닭: 우리 품목에 덤핑방지관세(반덤핑)가 붙는지. 규칙(재정경제부령)과 잠정 고시를 매일 확인합니다." />
             </span>
           </p>
-          <Meta parts={[`규칙 ${laws}`, `잠정 고시 ${ad.rules.length - laws}`]} />
+          <Meta
+            parts={[
+              `규칙 ${laws}`,
+              `잠정 고시 ${ad.rules.length - laws}`,
+              // 걸린 규칙의 관세율(읽힌 값이 있을 때, 2026-12-04 31단계)
+              ...ad.hits.filter((r) => r.rateValues.length).map((r) => `관세율 ${adRateText(r.rateValues)}`),
+            ]}
+          />
         </div>
         <div className={`${LIST_CELL} flex items-center`} onClick={stop}>
           <AppliesBadge applies="확인 필요" />

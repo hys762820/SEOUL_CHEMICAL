@@ -19,6 +19,10 @@
 //   --list-bills     국회 법률안(22대, 감시 법률 11개): 기준으로 넣을 줄 수·단계별 건수·올해(--since, 기본 2026-01-01) 본회의 가결 목록과
 //                    "법령 변경" 카드에 주는 영향만 보여 준다(DB 읽기만, 2026-12-04 30단계). --add-bills 는 그대로 넣는다:
 //                    법률안 표에 기준(처음 본 날 = 제안일 09:00), 가결 안 이송·공포일(ALLBILL, 전부), 올해 본회의 가결은 변경 내역 "법령" 줄(처음 본 날 = 의결일 09:00).
+//   --antidumping-rates  우리 품목에 걸린(끝나지 않은) 잠정 덤핑방지관세 고시 중 관세율 칸이 빈 것의 첨부 HWPX 에서 공급국·공급자·관세율을 읽어
+//                    보여 준다(2026-12-04 31단계). --write 를 붙이면 rate_rows·rate_values 에 넣는다. 옛 HWP 뿐이면 "원문 확인"으로 둔다.
+//   --list-agency-notices  식약처·농진청·관세청 누리집 행정예고 중 --since(기본 2026-01-01) 이후 감시 고시에 걸린 것(식약처는 상세로 게시일·의견 마감)을
+//                    보여 준다(2026-12-04 31단계, DB 읽기만). --add-agency-notices 는 regulation_law_notices(kind '기관')에 넣는다(처음 본 날 = 게시일 09:00).
 //   --migrate-law-past-field, --backfill-past-dates  (한 번짜리 정리, 2026-12-01 실행함) 예전 줄의 field·개정일·시행일 고치기.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다. 알림 메일은 보내지 않고 지금 기준표(regulation_law_versions 등)는 건드리지 않는다.
 //
@@ -44,10 +48,13 @@ const listAntidumping = args.has("--list-antidumping");
 const addAntidumping = args.has("--add-antidumping");
 const listBills = args.has("--list-bills");
 const addBills = args.has("--add-bills");
-const modes = [listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices, listAntidumping, addAntidumping, listBills, addBills];
+const antidumpingRates = args.has("--antidumping-rates");
+const listAgency = args.has("--list-agency-notices");
+const addAgency = args.has("--add-agency-notices");
+const modes = [listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices, listAntidumping, addAntidumping, listBills, addBills, antidumpingRates, listAgency, addAgency];
 if (modes.filter(Boolean).length !== 1) {
   console.error(
-    "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, --list-notices, --add-notices, --list-antidumping, --add-antidumping, --list-bills, --add-bills, " +
+    "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, --list-notices, --add-notices, --list-antidumping, --add-antidumping, --list-bills, --add-bills, --antidumping-rates, --list-agency-notices, --add-agency-notices, " +
       "--migrate-law-past-field, --backfill-past-dates 중 하나를 붙여 실행하세요(--since=YYYY-MM-DD 는 같이 붙일 수 있음).",
   );
   process.exit(2);
@@ -137,6 +144,65 @@ if (listNotices || addNotices) {
   process.exit(0);
 }
 
+// ---- 기관 누리집 행정예고 (2026-12-04 31단계) ----
+if (listAgency || addAgency) {
+  const { getAgencyNoticesAdapter } = await import("../_adapters/agency-notices/index.ts");
+  const { applyAgencyNotices, fetchAgencyHistory, planAgencyNotices } = await import("./agency-notices.ts");
+  const adapter = getAgencyNoticesAdapter();
+  const since = sinceArg ?? "2026-01-01";
+  const now = new Date();
+  const today = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+  const f = await fetchAgencyHistory(adapter, since, today);
+  const plan = await planAgencyNotices(db, adapter, f.hits);
+  console.log(`[기관 행정예고] ${since} 이후 검색으로 받은 글 ${f.received}건(요청 ${adapter.calls()}번) → 감시 고시에 걸림 ${plan.lines.length}건`);
+  for (const e of [...f.errors, ...plan.errors]) console.log(`  실패: ${e}`);
+  console.log("  할 일 | 기관 | 게시일 | 의견 마감 | 담당 부서 | 고시 | 제목 | 원문");
+  for (const l of plan.lines) console.log(`  ${l.action} | ${l.notice.agency} | ${l.notice.postedOn ?? "-"} | ${l.notice.endsOn ?? "-"} | ${l.notice.department ?? "-"} | ${l.law.name} | ${l.notice.title} | ${l.notice.url}`);
+  if (listAgency) process.exit(0);
+  const r = await applyAgencyNotices(db, plan.lines, now);
+  console.log(`\n저장: 새로 ${r.inserted} · 고침 ${r.updated} · 확인만 ${r.touched}`);
+  process.exit(0);
+}
+
+// ---- 잠정 덤핑방지관세 고시 관세율 채우기 (2026-12-04 31단계) ----
+if (antidumpingRates) {
+  const { getLawAdapter } = await import("../_adapters/law-go-kr/index.ts");
+  const { readAdRates, rateValuesOf } = await import("./antidumping.ts");
+  const { AD_TABLE, adEnded } = await import("./antidumping-view.ts");
+  const adapter = getLawAdapter();
+  if (adapter.source !== "real") {
+    console.error("REGULATION_LAW_OC 가 없어 샘플만 나옵니다.");
+    process.exit(1);
+  }
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const { data, error } = await db.from(AD_TABLE).select("id, kind, name, version_key, period_end, matched_items, rate_rows").eq("kind", "고시").eq("is_active", true);
+  if (error) throw new Error(error.message);
+  const targets = data.filter((r) => (r.matched_items ?? []).length > 0 && !adEnded({ kind: r.kind, periodEnd: r.period_end }, today) && !(r.rate_rows ?? []).length);
+  console.log(`[잠정 고시 관세율] 대상(우리 품목에 걸리고 끝나지 않았고 관세율 칸이 빈 고시) ${targets.length}건`);
+  const results = [];
+  for (const r of targets) {
+    const { rows, files } = await readAdRates(adapter, r.version_key);
+    console.log(`\n  ${r.name}\n  첨부: ${files.join(", ") || "없음"}`);
+    if (!rows) console.log("  관세율 표 없음(HWPX 없음 또는 표 없음) → 원문 확인");
+    else {
+      console.log("  공급국 | 공급자 | 관세율(%)");
+      for (const x of rows) console.log(`  ${x.country} | ${x.supplier} | ${x.rate}`);
+      console.log(`  rate_values: ${JSON.stringify(rateValuesOf(rows))}`);
+    }
+    results.push({ id: r.id, rows });
+  }
+  if (!args.has("--write")) {
+    console.log("\n보기만 했습니다(--write 없음, DB 쓰기 없음).");
+    process.exit(0);
+  }
+  for (const x of results.filter((x) => x.rows)) {
+    const { error: e2 } = await db.from(AD_TABLE).update({ rate_rows: x.rows, rate_values: rateValuesOf(x.rows) }).eq("id", x.id);
+    if (e2) throw new Error(e2.message);
+  }
+  console.log(`\n저장했습니다: ${results.filter((x) => x.rows).length}건`);
+  process.exit(0);
+}
+
 // ---- 국회 법률안 (regulation_law_bills, 2026-12-04 30단계) ----
 if (listBills || addBills) {
   const fs = await import("node:fs");
@@ -192,7 +258,7 @@ if (listBills || addBills) {
 // ---- 덤핑방지관세 (regulation_antidumping_rules, 2026-12-04 28단계) ----
 if (listAntidumping || addAntidumping) {
   const { getLawAdapter } = await import("../_adapters/law-go-kr/index.ts");
-  const { applyAntidumping, fetchAdList, loadAdItemIndex, loadAdRows, planAntidumping } = await import("./antidumping.ts");
+  const { applyAntidumping, fetchAdList, loadAdItemIndex, loadAdRows, planAntidumping, readAdRates } = await import("./antidumping.ts");
   const { adEnded, adPeriod, adRateText } = await import("./antidumping-view.ts");
   const adapter = getLawAdapter();
   if (adapter.source !== "real") {
@@ -213,6 +279,7 @@ if (listAntidumping || addAntidumping) {
     index: await loadAdItemIndex(db),
     today,
     readBody: (f) => adapter.getBodyText(f.kind === "부령" ? "law" : "admrul", f.version.versionKey),
+    readRates: async (f) => (await readAdRates(adapter, f.version.versionKey)).rows,
     progress: (t) => process.stderr.write(`\r${t}`.padEnd(40)),
   });
   process.stderr.write("\n");

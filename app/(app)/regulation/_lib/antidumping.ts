@@ -24,6 +24,8 @@ import { versionText } from "./law-check";
 import type { LawWatch } from "./law-watch";
 import type { Change } from "./regulation-check";
 import { AD_GROUP_NAME, AD_TABLE } from "./antidumping-view";
+import { rateRowsFromTables, readHwpxTables } from "./hwpx-lite";
+import type { RateRow } from "./hwpx-lite";
 import type { AdMatch } from "./antidumping-view";
 
 const GAP_MS = 300; // 지금 법령 감시와 같은 요청 간격
@@ -99,6 +101,27 @@ export function parseAdBody(kind: "부령" | "고시", name: string, body: BodyT
     periodText: range ? range[0].trim() : null,
   };
 }
+
+// ---- 잠정 고시 관세율(첨부 HWPX, 2026-12-04 31단계) ----
+
+/**
+ * 고시 첨부 중 HWPX 를 차례로 받아 머리줄에 "덤핑방지관세율"이 있는 표를 찾는다(첫 HWPX 가 "조문별 제개정이유서"인 고시가 있다).
+ * 찾으면 공급국·공급자·관세율 줄(원문 그대로), HWPX 가 없거나(옛 HWP 만) 표가 없으면 null("원문 확인"). 요청: 본문 조회 1번 + HWPX 받기 1~2번.
+ */
+export async function readAdRates(adapter: LawAdapter, serialNo: string): Promise<{ rows: RateRow[] | null; files: string[] }> {
+  const detail = await adapter.getAdmrulDetail(serialNo);
+  const hwpx = detail.attachments.filter((a) => /\.hwpx$/i.test(a.name));
+  for (const f of hwpx) {
+    await new Promise((r) => setTimeout(r, GAP_MS));
+    const file = await adapter.downloadFile(f.url);
+    const rows = rateRowsFromTables(readHwpxTables(Buffer.from(file.bytes)));
+    if (rows) return { rows, files: detail.attachments.map((a) => a.name) };
+  }
+  return { rows: null, files: detail.attachments.map((a) => a.name) };
+}
+
+/** 관세율 줄의 값들(숫자) */
+export const rateValuesOf = (rows: RateRow[]) => [...new Set(rows.map((r) => Number(r.rate)).filter((v) => v > 0))].sort((a, b) => a - b);
 
 // ---- 우리 품목과 맞추기 ----
 
@@ -202,6 +225,8 @@ export type AdPlanLine = {
   id: number | null;
   parsed: AdParsed | null; // 본문을 읽은 경우
   matched: AdMatch[];
+  /** 고시 첨부에서 읽은 관세율 줄(본문을 읽은 고시만, 2026-12-04). undefined = 읽지 않음, null = 읽었지만 표 없음(원문 확인) */
+  rates?: RateRow[] | null;
 };
 
 export type AdPlan = {
@@ -242,6 +267,8 @@ export async function planAntidumping(opts: {
   index: AdItemIndex;
   today: string;
   readBody: (f: AdFound) => Promise<BodyText>;
+  /** 고시 관세율(첨부 HWPX). 판이 바뀐(본문을 다시 읽는) 고시만 부른다. 없으면 읽지 않는다 */
+  readRates?: (f: AdFound) => Promise<RateRow[] | null>;
   progress?: (text: string) => void;
 }): Promise<AdPlan> {
   const { existing, found, index, today } = opts;
@@ -269,7 +296,15 @@ export async function planAntidumping(opts: {
     const goods = parsed?.goods ?? old?.goods ?? "";
     const hs = parsed?.hsCodes ?? old?.hs_codes ?? [];
     const matched = matchAdItems(index, { hsCodes: hs, text: `${goods} ${f.version.name}` });
-    plan.lines.push({ found: f, action, id: old?.id ?? null, parsed, matched });
+    let rates: RateRow[] | null | undefined;
+    if (parsed && f.kind === "고시" && opts.readRates) {
+      try {
+        rates = await opts.readRates(f);
+      } catch (e) {
+        plan.bodyFailures.push(`${f.version.name} 관세율 첨부: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    plan.lines.push({ found: f, action, id: old?.id ?? null, parsed, matched, rates });
     if (firstRun || matched.length === 0 || action === "그대로") continue;
     plan.changes.push({
       source: "law",
@@ -339,7 +374,12 @@ export async function applyAntidumping(db: SupabaseClient, plan: AdPlan, now: Da
           body_read_at: ts,
         }
       : {};
-    const res = l.id == null ? await db.from(AD_TABLE).insert({ ...base, ...body, first_seen_at: ts }) : await db.from(AD_TABLE).update({ ...base, ...body }).eq("id", l.id);
+    // 고시 관세율(첨부 HWPX): 읽었으면 rate_rows·rate_values 를 그 값으로(표가 없으면 비움 = "원문 확인")
+    const rateCols = l.rates !== undefined ? { rate_rows: l.rates ?? [], rate_values: l.rates ? rateValuesOf(l.rates) : [] } : {};
+    const res =
+      l.id == null
+        ? await db.from(AD_TABLE).insert({ ...base, ...body, ...rateCols, first_seen_at: ts })
+        : await db.from(AD_TABLE).update({ ...base, ...body, ...rateCols }).eq("id", l.id);
     if (res.error) throw new Error(`${AD_TABLE} 저장 실패(${v.name}): ${res.error.message}`);
   }
   if (plan.gone.length > 0) {
