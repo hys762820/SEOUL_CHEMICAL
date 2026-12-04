@@ -99,7 +99,7 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
     >
       <div
         className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 ${over ? "bg-brand-sky-pale" : files.length > 0 ? "bg-[#e7f2ea]" : "bg-[#f8f9fc]"} ${
-          files.length > 0 ? "border-b border-line-soft" : ""
+          "border-b border-line-soft"
         }`}
       >
         <h3 className="text-[14px] font-extrabold">발주서</h3>
@@ -111,9 +111,7 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
             {files.length}개 올림
           </span>
         )}
-        <span className="text-[12px] text-faint">
-          {files.length === 0 ? "아직 올린 발주서가 없습니다. 파일을 여기로 끌어다 놓거나 '+ 파일 올리기'를 누르세요. " : ""}PDF·JPG·PNG, 10MB까지
-        </span>
+        <span className="text-[12px] text-faint">PDF·JPG·PNG, 10MB까지</span>
         {/* 안내 문구는 머리 줄 오른쪽에 둔다(아래에 빈 줄이 생기지 않게). */}
         <span className="ml-auto flex items-center gap-3">
           {message && (
@@ -139,7 +137,12 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
         </span>
       </div>
 
-      {files.length > 0 && (
+      {/* 파일이 없어도 파일 한 줄과 같은 높이의 빈 줄을 두어, 상자 크기가 파일이 있을 때와 같다. */}
+      {files.length === 0 ? (
+        <div className="px-3 py-1">
+          <p className="flex min-h-11 items-center text-[13px] text-faint">아직 올린 발주서가 없습니다. 파일을 여기로 끌어다 놓거나 &lsquo;+ 파일 올리기&rsquo;를 누르세요.</p>
+        </div>
+      ) : (
         <div className="px-3 py-1">
           <ul className="divide-y divide-line-soft">
             {files.map((file) => (
