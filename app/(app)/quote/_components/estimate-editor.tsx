@@ -1,13 +1,13 @@
 "use client";
 
 // 견적서. 접수 내역으로 자동으로 채운다. 처음에는 원본만 보여 주고, 톱니바퀴(견적서 수정)를 누르면 문서 안의 칸을 고친다.
-// 보이는 문서가 그대로 PDF·엑셀·인쇄가 된다.
+// 보이는 문서가 그대로 PDF·인쇄가 된다.
 // 공급자·직인·계좌·고정 문구와 양식은 왼쪽 메뉴 '견적서'에서 고친다(이 컴퓨터에 저장).
 
 import { useState, useTransition } from "react";
 import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
-import { AskSent, EstimateDocument, SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { AskSent, EstimateDocument, SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { FitPage } from "./fit-page";
 import { GearIcon } from "./modal";
@@ -92,7 +92,6 @@ export function EstimateWorkspace({
           <SaveMenu
             busy={pdf.busy}
             onPdf={() => exported(pdf.savePdf)}
-            onExcel={() => exported(() => downloadEstimate(estimate, template))}
             onPrint={() => exported(printer.print)}
           />
         )}

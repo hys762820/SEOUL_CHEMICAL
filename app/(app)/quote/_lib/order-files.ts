@@ -21,6 +21,14 @@ export type DeliveryInfo = {
   siteContact: string | null;
 };
 
+/** 배차에 보낸 변경 알림 중 가장 최근 것(quote_delivery_changes). 발주 확정 건만 생긴다. */
+export type DeliveryAlert = {
+  kind: "ordered" | "unordered" | "updated" | "deleted";
+  updated_at: string;
+  acknowledged_at: string | null;
+  acknowledged_by: string | null;
+};
+
 export const EMPTY_DELIVERY: DeliveryInfo = { deliveryDate: null, timeFromMin: null, timeToMin: null, siteContact: null };
 
 /** 올릴 수 있는 파일: PDF, JPG, PNG. 10MB 까지(Storage 보관함 설정과 같다) */

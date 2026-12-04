@@ -1,7 +1,7 @@
 // 이력관리 화면과 내보내기가 함께 쓰는 검색 조건과 표시 값
 
 import { parseDateInput, phoneDigits, withCommas } from "./format";
-import { UNLOAD_METHODS, type ReceiptInput, type UnloadMethod } from "./receipt";
+import { unloadLabel, type ReceiptInput } from "./receipt";
 import type { Cell, Sheet } from "./xlsx";
 
 /** 한 페이지에 보여 줄 접수 수. 화면을 내리지 않고 볼 수 있게 기본은 10건이다. */
@@ -25,7 +25,8 @@ export type ReceiptRecord = {
   address_detail: string | null;
   is_quoted: boolean;
   is_ordered: boolean;
-  unload_method: UnloadMethod | null;
+  /** 정해진 키(manual 등) 또는 직접 적은 말 */
+  unload_method: string | null;
   floor_info: string | null;
   underground_truck_fee: number | null;
   delivery_fee: number | null;
@@ -259,7 +260,7 @@ function searchText(r: ReceiptRecord): string {
     r.special_note,
     r.memo,
     r.floor_info,
-    r.unload_method && UNLOAD_METHODS[r.unload_method],
+    unloadLabel(r.unload_method),
     SOURCE_LABEL[r.source],
     ...r.items.flatMap((item) => [item.product_name, specLabel(item), ...numbers(item.qty), ...numbers(item.unit_price), ...numbers(amountOf(item))]),
   ]
@@ -382,7 +383,7 @@ export function receiptsSheet(records: ReceiptRecord[]): Sheet {
       text(r.email),
       text(regionOf(r)),
       text(r.address_detail),
-      text(r.unload_method ? UNLOAD_METHODS[r.unload_method] : ""),
+      text(unloadLabel(r.unload_method)),
       text(r.floor_info),
       number(r.underground_truck_fee),
       number(r.delivery_fee),

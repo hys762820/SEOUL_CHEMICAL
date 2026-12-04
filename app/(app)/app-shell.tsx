@@ -73,14 +73,18 @@ export function AppShell({
       <div className="flex flex-1 max-[720px]:block">
         {current && (
           // 왼쪽 메뉴: 화면 왼쪽 끝에 붙고, 오른쪽 선으로 본문과 나뉜다. 좁은 화면에서는 본문 위의 가로 줄이 된다.
+          // 여닫을 때 너비가 0.2초 동안 부드럽게 바뀐다(움직임 줄이기 설정이면 바로 바뀐다). 넘치는 메뉴 글자는 잘라 낸다
+          // (overflow-x-clip 은 스크롤 상자를 만들지 않아 아래 sticky 가 그대로 동작한다).
           <aside
-            className={`flex-none border-r border-line bg-white max-[720px]:w-auto max-[720px]:border-r-0 max-[720px]:border-b ${
+            className={`min-w-0 flex-none overflow-x-clip border-r border-line bg-white transition-[width] duration-200 ease-out motion-reduce:transition-none max-[720px]:w-auto max-[720px]:border-r-0 max-[720px]:border-b ${
               collapsed ? "w-10" : "w-[200px]"
             }`}
           >
-            <div className="sticky top-16 max-h-[calc(100vh-4rem)] overflow-y-auto max-[720px]:static max-[720px]:max-h-none">
+            {/* 세로로만 내려 본다. 가로는 숨겨 여닫는 동안 가로 스크롤 막대가 생기지 않게 한다. */}
+            <div className="sticky top-16 max-h-[calc(100vh-4rem)] overflow-x-hidden overflow-y-auto max-[720px]:static max-[720px]:max-h-none">
               {/* 여닫는 화살표. 좁은 화면에서는 메뉴를 늘 펼쳐 두므로 숨긴다. */}
-              <div className={`flex pt-2.5 max-[720px]:hidden ${collapsed ? "justify-center" : "justify-end pr-2"}`}>
+              {/* 화살표는 늘 오른쪽 끝에 둔다(접힌 40px 에서는 가운데쯤). 여닫는 동안 자리가 튀지 않는다. */}
+              <div className="flex justify-end pt-2.5 pr-1.5 max-[720px]:hidden">
                 <button
                   type="button"
                   aria-controls="sub-menu"
@@ -88,7 +92,8 @@ export function AppShell({
                   aria-label={`${current.label} 메뉴 ${collapsed ? "펼치기" : "접기"}`}
                   title={collapsed ? "메뉴 펼치기" : "메뉴 접기"}
                   onClick={() => setCollapsed((value) => !value)}
-                  className="grid size-7 cursor-pointer place-items-center rounded-md text-faint hover:bg-[#eef1f7] hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-brand-sky"
+                  // 눌렀을 때 파란 테두리를 두지 않는다. 키보드로 왔을 때는 옅은 바탕으로 자리를 알린다.
+                  className="grid size-7 cursor-pointer place-items-center rounded-md text-faint outline-none hover:bg-[#eef1f7] hover:text-brand-navy focus-visible:bg-[#e3e8f2] focus-visible:text-brand-navy"
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d={collapsed ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"} />
@@ -98,7 +103,11 @@ export function AppShell({
               <nav
                 id="sub-menu"
                 aria-label={`${current.label} 메뉴`}
-                className={`gap-1 px-3 pt-1.5 pb-4 max-[720px]:flex max-[720px]:overflow-x-auto max-[720px]:px-4 max-[720px]:py-2 ${collapsed ? "hidden" : "grid"}`}
+                // 접을 때 바로 숨기지 않고 흐려지게 한다. 너비는 펼친 크기(200px)로 두어 줄어드는 동안 글자가 줄바꿈되지 않는다.
+                // 좁은 화면에서는 늘 보인다.
+                className={`grid w-[200px] gap-1 px-3 pt-1.5 pb-4 transition-[opacity,visibility] duration-200 ease-out motion-reduce:transition-none max-[720px]:flex max-[720px]:w-auto max-[720px]:overflow-x-auto max-[720px]:px-4 max-[720px]:py-2 max-[720px]:visible max-[720px]:opacity-100 ${
+                  collapsed ? "invisible opacity-0" : "visible opacity-100"
+                }`}
               >
                 {current.sub.map((item) => {
                   const active = item.href === subActive;

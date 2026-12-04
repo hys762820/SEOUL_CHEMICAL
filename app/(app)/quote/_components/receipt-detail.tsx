@@ -12,14 +12,14 @@ import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, typ
 import { withCommas } from "../_lib/format";
 import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
-import { EMPTY_ITEM, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
+import { PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
-import { SaveMenu, downloadEstimate, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
 import { STAGE_TONE } from "./history-filters";
 import { SavedProgress } from "./progress-panel";
-import { timeWindowText, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
+import { timeWindowText, type DeliveryAlert, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
 import { OrderFiles } from "./order-files";
 import { TempBadge } from "./temp-badge";
 import { useFlash } from "./use-flash";
@@ -36,9 +36,12 @@ export function ReceiptDetail({
   today,
   files,
   delivery,
+  alert,
 }: {
   record: ReceiptRecord;
   today: string;
+  /** 이 접수로 배차에 간 가장 최근 변경 알림(발주 확정 건만) */
+  alert: DeliveryAlert | null;
   /** 거래처가 보낸 발주서 파일 */
   files: OrderFile[];
   /** 배차 탭에서 정한 값. 이력관리에서는 보기만 하고 견적서에는 쓰지 않는다. */
@@ -158,14 +161,25 @@ export function ReceiptDetail({
           <span className="flex items-center gap-3">
             <StageBadge record={record} />
             <SavedProgress key={record.id} receiptId={record.id} quoteNo={record.quote_no} isQuoted={record.is_quoted} isOrdered={record.is_ordered} />
+            {alert && <AlertBadge alert={alert} />}
           </span>
           <span className="ml-auto flex flex-wrap gap-2">
-            <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />
+            {/* 접수 내역에서는 이 접수를 회사 접수내역 양식 엑셀로(이력관리 내보내기와 같은 양식, 다시 불러오기 가능), 견적서에서는 견적서를 받는다. */}
+            {view === "sheet" ? (
+              dirty ? (
+                <button type="button" className={primaryButtonClass} disabled title="고친 내용을 먼저 저장하세요. 저장한 내용으로 내려받습니다.">
+                  엑셀 내려받기
+                </button>
+              ) : (
+                <a href={`/quote/history/export?ids=${record.id}`} download className={primaryButtonClass}>
+                  엑셀 내려받기
+                </a>
+              )
+            ) : (
+              <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />
+            )}
             {editing ? (
               <>
-                <button type="button" className={buttonClass} onClick={() => update({ items: [...draft.items, { ...EMPTY_ITEM }] })}>
-                  + 품목 추가
-                </button>
                 <button type="button" className={buttonClass} disabled={saving} onClick={cancel}>
                   취소
                 </button>
@@ -227,6 +241,27 @@ export function ReceiptDetail({
   );
 }
 
+/** 배차 알림 상태. 발주 확정 건의 배차용 값(주소·품목·연락처 등)이 바뀌면 DB가 배차에 알림을 남긴다. */
+function AlertBadge({ alert }: { alert: DeliveryAlert }) {
+  const when = (value: string) =>
+    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const what = { ordered: "발주 확정", unordered: "발주 확정 취소", updated: "내용 변경", deleted: "접수 삭제" }[alert.kind];
+  return alert.acknowledged_at ? (
+    <span className="text-[12px] text-faint" title={`배차에 알린 '${what}'을 배차가 확인했습니다.`}>
+      배차 확인함 · {when(alert.acknowledged_at)}
+      {alert.acknowledged_by && ` · ${alert.acknowledged_by.split("@")[0]}`}
+    </span>
+  ) : (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-full border border-[#e0a73a] bg-[#fbf1dc] px-2.5 py-0.5 text-[12px] font-bold text-[#8a5f0e]"
+      title="발주 확정 건이라 바뀐 내용을 배차에 알렸습니다. 배차가 확인하면 '배차 확인함'으로 바뀝니다."
+    >
+      <span aria-hidden className="size-1.5 rounded-full bg-[#e0a73a]" />
+      배차에 알림({what}) · 확인 전
+    </span>
+  );
+}
+
 /** 진행 단계. 이력관리 단계 카드와 같은 색(견적 대기 머스터드, 발주 대기 파랑, 발주 확정 초록)으로 칠한다. */
 function StageBadge({ record }: { record: ReceiptRecord }) {
   const stage = stageOf(record);
@@ -274,7 +309,7 @@ const input =
 /** 넓으면 한 줄에 '이름 | 값' 네 쌍, 좁으면 한 쌍 */
 const pairs = "grid grid-cols-[auto_minmax(0,1fr)] border-t border-l border-[#c9d1de] min-[900px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]";
 
-/** tone: pink(발주일), grey(배차 탭에서 정하는 값, 보기만 함) */
+/** tone: grey(배차 쪽 값: 발주일, 배차 탭에서 정하는 값) */
 function Pair({
   label,
   error,
@@ -286,15 +321,14 @@ function Pair({
   label: string;
   error?: string;
   span?: string;
-  tone?: "pink" | "grey";
+  tone?: "grey";
   title?: string;
   children: React.ReactNode;
 }) {
-  const labelTone = tone === "pink" ? "!bg-[#f9dce6]" : "";
-  const cellTone = error ? "bg-red-50" : tone === "pink" ? "bg-[#fdeef3]" : tone === "grey" ? "bg-[#f6f7f9]" : "bg-white";
+  const cellTone = error ? "bg-red-50" : tone === "grey" ? "bg-[#f6f7f9]" : "bg-white";
   return (
     <>
-      <span className={`${labelCell} ${labelTone}`} title={title}>
+      <span className={labelCell} title={title}>
         {label}
       </span>
       <div className={`${line} min-w-0 ${cellTone} ${span}`} title={error ?? title}>
@@ -364,6 +398,11 @@ function ReceiptSheet({
           <option key={p} value={p} />
         ))}
       </datalist>
+      <datalist id="sheet-unloads">
+        {Object.values(UNLOAD_METHODS).map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
       <datalist id="sheet-floors">
         {["지상", "지상 1곳", "지상 2곳", "지상 3곳", "지상 4곳", "지상 5곳 이상", "지하"].map((p) => (
           <option key={p} value={p} />
@@ -386,31 +425,40 @@ function ReceiptSheet({
         {text("district", "구")}
         {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
         {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
-        <Pair label="하차방식">
-          <select aria-label="하차방식" className={input} disabled={readOnly} value={draft.unloadMethod} onChange={(e) => onChange({ unloadMethod: e.target.value as ReceiptInput["unloadMethod"] })}>
-            <option value="">-</option>
-            {Object.entries(UNLOAD_METHODS).map(([value, name]) => (
-              <option key={value} value={value}>
-                {name}
-              </option>
-            ))}
-          </select>
+        {/* 하차방식: 고칠 때는 다른 칸처럼 직접 적을 수 있고, 수작업·지게차·직상·택배를 제안한다. 평소에는 글자만 보인다. */}
+        <Pair label="하차방식" error={errors.unloadMethod}>
+          {readOnly ? (
+            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{unloadLabel(draft.unloadMethod)}</span>
+          ) : (
+            <input
+              aria-label="하차방식"
+              className={input}
+              list="sheet-unloads"
+              value={unloadLabel(draft.unloadMethod)}
+              aria-invalid={Boolean(errors.unloadMethod)}
+              onChange={(e) => onChange({ unloadMethod: unloadValue(e.target.value) })}
+            />
+          )}
         </Pair>
         {text("floorInfo", "지상/지하", "", { list: "sheet-floors" })}
         {amount("undergroundTruckFee", "지하독차(원)")}
         {amount("deliveryFee", "배송료(원)")}
         {text("specialNote", "특이사항")}
-        {/* 발주일(분홍): 넣고 '수정 저장'하면 '발주 확정'이 자동으로 체크된다. 옆 세 칸은 배차 탭에서 정하는 값이라 여기서는 보기만 한다. */}
-        <Pair label="발주일" tone="pink" error={errors.orderDate} title="발주일을 넣고 저장하면 '발주 확정'이 자동으로 체크됩니다.">
-          <input
-            aria-label="발주일"
-            className={input}
-            type="date"
-            readOnly={readOnly}
-            value={draft.orderDate ?? ""}
-            aria-invalid={Boolean(errors.orderDate)}
-            onChange={(e) => onChange({ orderDate: e.target.value })}
-          />
+        {/* 발주일: 배차 쪽 값이라 옆 세 칸과 같은 옅은 회색. 넣고 '수정 저장'하면 '발주 확정'이 자동으로 체크된다. 옆 세 칸은 배차 탭에서 정하는 값이라 여기서는 보기만 한다. */}
+        <Pair label="발주일" tone="grey" error={errors.orderDate} title="발주일을 넣고 저장하면 '발주 확정'이 자동으로 체크됩니다.">
+          {readOnly ? (
+            // 고치는 중이 아니면 날짜 고르기 표시('연도-월-일')를 보이지 않고 글자만 보인다.
+            <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{draft.orderDate ?? ""}</span>
+          ) : (
+            <input
+              aria-label="발주일"
+              className={input}
+              type="date"
+              value={draft.orderDate ?? ""}
+              aria-invalid={Boolean(errors.orderDate)}
+              onChange={(e) => onChange({ orderDate: e.target.value })}
+            />
+          )}
         </Pair>
         {(
           [
@@ -504,7 +552,6 @@ function DetailDownload({ estimate, target }: { estimate: Estimate; target: Temp
         label="견적서 내려받기"
         busy={pdf.busy}
         onPdf={() => void pdf.savePdf()}
-        onExcel={() => void downloadEstimate(estimate, template)}
         onPrint={printer.print}
       />
       {printer.portal}

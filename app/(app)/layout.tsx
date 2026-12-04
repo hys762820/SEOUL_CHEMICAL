@@ -14,6 +14,7 @@ const MENU: MenuItem[] = [
       { href: "/weather/alerts", label: "내부 알림", icon: "clock" },
       { href: "/weather/history", label: "발송 이력", icon: "clock" },
       { href: "/weather/settings", label: "알림 설정", icon: "sliders" },
+      { href: "/weather/customers", label: "거래처 목록", icon: "list" },
     ],
   },
   {

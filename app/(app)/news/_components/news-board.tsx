@@ -549,7 +549,8 @@ function ProductsView({
           </details>
         )}
       </div>
-      <div className="grid items-stretch gap-4 lg:grid-cols-2">
+      {/* 나란한 두 칸은 머리·분류 버튼·목록·아래 안내를 같은 줄(subgrid)에 놓는다: 분류 버튼이 한쪽만 두 줄이어도 기사 줄 높이가 맞는다 (2026-12-04) */}
+      <div className="grid items-stretch gap-4 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr_auto] lg:gap-y-0">
         <NewsCard
           tag="국내"
           tagClass="bg-brand-sky-pale text-brand-sky"
@@ -743,7 +744,7 @@ function TradeView({
 
   return (
     // KOTRA 를 꺼 두면 해외 뉴스 칸 하나만 넓게 보인다
-    <div className={`grid items-stretch gap-4 ${KOTRA_ENABLED ? "lg:grid-cols-2" : ""}`}>
+    <div className={`grid items-stretch gap-4 ${KOTRA_ENABLED ? "lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr_auto] lg:gap-y-0" : ""}`}>
       {KOTRA_ENABLED && (
       <NewsCard
         tag="KOTRA"
@@ -874,7 +875,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
             keepOriginal
             tags={
               <>
-                <span className="rounded bg-[#fdeeee] px-1.5 py-px text-[12px] font-bold text-[#c62828]">중국어 원문</span>
+                {/* "중국어 원문" 꼬리표는 탭 이름과 같은 말이라 기사마다 붙이지 않는다 (2026-12-04) */}
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
@@ -1016,10 +1017,10 @@ function KotraCard({
 
 /**
  * 한 쪽에 보여 줄 기사 수. 2026-12-04 회사 의견: 스크롤을 내리지 않고 한 화면에서 뉴스를 다 보게
- * 15건 → 4건으로 줄였다 (두 줄로 놓이는 넓은 칸도 4건 = 2줄 × 2, WIDE_PAGE_SIZE).
+ * 15건 → 4건으로 줄였다. 두 줄로 놓이는 넓은 칸은 6건(3줄 × 2, WIDE_PAGE_SIZE. 4건이면 2줄만 보여 휑했다).
  */
 const PAGE_SIZE = 4;
-const WIDE_PAGE_SIZE = 4;
+const WIDE_PAGE_SIZE = 6;
 
 /**
  * 기사 목록을 4건씩 쪽으로 나눠 보여 준다 (아래에 "‹ 1 2 3 ›" 쪽 번호).
@@ -1136,7 +1137,9 @@ function NewsCard(props: {
   // 2026-12-03 팀 의견: 칸 머리의 출처 꼬리표("국내 | 국내 뉴스"처럼 겹침)·설명 줄·칸 아래 출처 글씨는 보이지 않는다.
   // 출처와 이용 조건은 화면 맨 아래 "출처와 이용 조건"에 모았다. (tag·sub·footer 값은 받기만 한다)
   return (
-    <div className="flex min-w-0 flex-col rounded-xl border border-line">
+    // 넓은 화면에서는 부모 칸의 줄을 그대로 쓴다(subgrid, 4줄: 머리 / 분류 버튼 / 목록 / 아래 안내). 나란한 두 칸의 줄 높이가 맞는다.
+    // 부모가 줄을 정하지 않은 곳(칸 하나만 있는 탭)에서는 그냥 위에서 아래로 쌓인다.
+    <div className="flex min-w-0 flex-col rounded-xl border border-line lg:row-span-4 lg:grid lg:grid-rows-subgrid">
       <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 pt-2.5 pb-2">
         <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
         {props.mode === "sample" && (
@@ -1146,13 +1149,14 @@ function NewsCard(props: {
         )}
         {props.count !== undefined && <span className="ml-auto text-[13.5px] font-semibold text-muted">{props.count}건</span>}
       </div>
-      {props.chips && <div className="px-4 pt-2">{props.chips}</div>}
+      {/* 분류 버튼이 없어도 자리(빈 줄)는 둔다: 줄 수가 같아야 옆 칸과 맞는다 */}
+      <div className={props.chips ? "px-4 pt-2" : ""}>{props.chips}</div>
       {/* 2026-12-04: 한 쪽 4건이라 칸 안 스크롤(최대 높이)을 없앴다. 세로로 쌓고, 쪽 번호(MoreList)는 맨 아래에 붙는다.
           넓은 칸의 두 줄 배치는 MoreList 안쪽 목록이 한다 (WideContext) */}
       <ul className="flex flex-1 flex-col px-3 py-0.5 sm:px-4">
         <WideContext.Provider value={!!props.wide}>{props.children}</WideContext.Provider>
       </ul>
-      {props.bottomNote}
+      <div>{props.bottomNote}</div>
     </div>
   );
 }
@@ -1234,7 +1238,11 @@ function shortIndustry(industry: string): string {
   return parts.length <= 2 ? parts.join(" · ") : `${parts.slice(0, 2).join(" · ")} 외 ${parts.length - 2}`;
 }
 
-/** "전체"와 항목별 건수 버튼 줄. 0건인 항목은 흐리게 보인다. */
+/**
+ * "전체"와 항목별 건수 버튼 줄.
+ * 0건인 항목은 숨긴다 (2026-12-04: 누를 필요가 없고, 버튼이 두 줄로 넘어가 나란한 두 칸의 기사 줄 높이가 어긋났다).
+ * 다만 지금 골라 둔 항목은 0건이 돼도 남긴다 (기간을 좁혔을 때 보던 버튼이 사라져 헷갈리지 않게). "전체"는 늘 보인다.
+ */
 function ChipRow({
   chips,
   total,
@@ -1248,7 +1256,7 @@ function ChipRow({
 }) {
   return (
     <div className="flex flex-wrap gap-1.5">
-      {[[ALL, total] as [string, number], ...chips].map(([label, n]) => {
+      {[[ALL, total] as [string, number], ...chips.filter(([label, n]) => n > 0 || label === value)].map(([label, n]) => {
         const active = value === label;
         return (
           <button

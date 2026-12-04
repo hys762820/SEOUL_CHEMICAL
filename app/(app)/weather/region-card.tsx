@@ -86,16 +86,17 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
               );
             })}
           </div>
-          <div className="legend">
-            <span>
+          {/* 범례: 강설 예보 지도와 같은 모양·문구 (60~69% / 70% 이상 / 대설 특보) */}
+          <div className="km-legend tiles-legend">
+            <span title={`내부 알림: 눈 강수확률 ${rules.pop1}~${rules.pop2 - 1}%`}>
               <i style={{ background: "var(--lv1)" }} />
-              내부 알림({rules.pop1}%)
+              {rules.pop1}~{rules.pop2 - 1}%
             </span>
-            <span>
+            <span title={`발송 준비: 눈 강수확률 ${rules.pop2}% 이상`}>
               <i style={{ background: "var(--lv2)" }} />
-              발송 준비({rules.pop2}%)
+              {rules.pop2}% 이상
             </span>
-            <span>
+            <span title="대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)">
               <i style={{ background: "var(--lv3)" }} />
               대설 특보
             </span>

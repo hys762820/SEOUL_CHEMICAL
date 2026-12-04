@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { validPairs } from "../_adapters/article-ai/pairs";
 import { sampleArticleAi } from "../_adapters/article-ai/sample";
 import { pageWindow } from "../_lib/paging";
-import { applyAiJudgment } from "../_lib/text";
+import { applyAiJudgment, parseAiNote } from "../_lib/text";
 
 const fresh = [
   { id: 10, title: "새 기사 A" },
@@ -77,5 +77,13 @@ describe("쪽 번호 줄이기 (pageWindow)", () => {
   it("쪽이 많으면 처음·끝·지금 쪽 앞뒤만, 사이는 …", () => {
     expect(pageWindow(5, 11)).toEqual([0, "gap", 4, 5, 6, "gap", 10]);
     expect(pageWindow(0, 11)).toEqual([0, 1, "gap", 10]);
+  });
+});
+
+describe("AI 사용량 읽기 (parseAiNote)", () => {
+  it("수집 기록 문구에서 판단 건수와 비용을 읽는다", () => {
+    expect(parseAiNote("가져온 8건, 새로 저장 0건, AI 판단 20건(관련 적음 4건), AI 비용 약 71원")).toEqual({ judged: 20, irrelevant: 4, costKrw: 71 });
+    expect(parseAiNote("새 기사 136건 확인, 같은 기사 15건 찾음, AI 비용 약 108원")).toEqual({ judged: 0, irrelevant: 0, costKrw: 108 });
+    expect(parseAiNote(null)).toEqual({ judged: 0, irrelevant: 0, costKrw: 0 });
   });
 });
