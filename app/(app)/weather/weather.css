@@ -964,4 +964,13 @@ section>.card.setm .set-body{min-height:0}
 .mnav-dots i.done{background:#3FA06B}
 .mnav-dots i.on{width:18px;background:var(--ink)}
 .mnav-dots i.on.done{background:#3FA06B}
+/* 알림 미리보기 2안: 채널 탭을 제목 줄 오른쪽으로 (승인 버튼 줄을 빼고 미리보기를 키움) */
+.composer .comp-head{gap:12px}
+.composer .comp-head .sec-title{white-space:nowrap}
+.composer .comp-head .chtabs{flex:1;min-width:0}
+.wx-main .composer .comp-head .chtabs button{padding-top:5px;padding-bottom:5px;font-size:12.5px}
+/* 2안: 버튼 줄이 빠져 커진 미리보기 상자(약 465×498)에 맞춰 팩스·문자·알림톡을 키움 (메일은 상자에 맞춰 자동) */
+.wx-main #preview .fax{zoom:1}
+.wx-main #preview .phone{zoom:1.35}
+.wx-main #preview .talk{zoom:1.28}
 }
