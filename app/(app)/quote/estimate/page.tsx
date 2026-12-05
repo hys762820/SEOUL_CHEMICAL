@@ -4,7 +4,7 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { EstimateEditor } from "../_components/estimate-editor";
 import { TemplateOwner } from "../_components/estimate-template";
-import { buttonClass, secondaryButtonClass } from "../_components/fields";
+import { buttonClass, secondaryButtonClass, smallButtonClass } from "../_components/fields";
 import { SavedProgress } from "../_components/progress-panel";
 import { buildEstimate } from "../_lib/estimate";
 import { specLabel, type ReceiptRecord } from "../_lib/history";
@@ -43,7 +43,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   const back = (
     <p className="mb-3">
-      <Link href={ids.length ? `/quote/history/detail?id=${ids[0]}` : "/quote/history"} className={secondaryButtonClass}>
+      <Link href={ids.length ? `/quote/history/detail?id=${ids[0]}` : "/quote/history"} className={smallButtonClass}>
         <span aria-hidden>←</span> 접수 내역
       </Link>
     </p>

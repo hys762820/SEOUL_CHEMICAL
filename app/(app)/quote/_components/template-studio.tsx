@@ -17,7 +17,7 @@ import {
   useVersions,
   type TemplateTab,
 } from "./estimate-template";
-import { buttonClass, primaryButtonClass } from "./fields";
+import { buttonClass, primaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { Modal } from "./modal";
 
 /** 적용할 견적서를 고를 때 쓰는 접수 요약 */
@@ -87,7 +87,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
           {/* 기본값·양식을 한꺼번에 처음 값으로 바꾼다. '저장'을 눌러야 적용되고, 그 전에는 '되돌리기'로 취소한다. */}
           <button
             type="button"
-            className={buttonClass}
+            className={smallButtonClass}
             onClick={() => {
               if (!window.confirm("기본값과 양식을 모두 처음 값으로 바꿀까요? 직인도 지워집니다. '저장'을 누르기 전에는 '되돌리기'로 취소할 수 있습니다.")) return;
               setDraftState(DEFAULT_TEMPLATE);
@@ -96,10 +96,10 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
           >
             초기화
           </button>
-          <button type="button" className={buttonClass} disabled={!draft} onClick={() => setDraftState(null)}>
+          <button type="button" className={smallButtonClass} disabled={!draft} onClick={() => setDraftState(null)}>
             되돌리기
           </button>
-          <button type="button" className={primaryButtonClass} disabled={!draft} onClick={() => setApplying(true)}>
+          <button type="button" className={smallPrimaryButtonClass} disabled={!draft} onClick={() => setApplying(true)}>
             저장
           </button>
         </div>

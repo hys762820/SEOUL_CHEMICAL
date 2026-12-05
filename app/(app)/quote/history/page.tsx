@@ -263,8 +263,11 @@ function Pager({
         {arrow(page - 1, "‹", "이전 페이지")}
         {numbers.map((n, i) =>
           n === 0 ? (
-            <span key={`gap-${i}`} className={`${step} font-normal text-faint`} aria-hidden>
-              …
+            // 글자 '…'는 아래쪽에 붙어 보여서, 가운데에 작은 점 세 개를 그린다.
+            <span key={`gap-${i}`} className={`${step} gap-[3px] text-faint`} aria-hidden>
+              <span className="size-[3px] rounded-full bg-current" />
+              <span className="size-[3px] rounded-full bg-current" />
+              <span className="size-[3px] rounded-full bg-current" />
             </span>
           ) : n === page ? (
             <span key={n} aria-current="page" className={`${step} bg-brand-navy text-white`}>

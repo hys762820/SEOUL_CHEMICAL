@@ -284,7 +284,7 @@ function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: 
       type="button"
       role="tab"
       aria-selected={view === key}
-      className={`h-9 cursor-pointer px-4 text-[13px] font-bold focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+      className={`h-8 cursor-pointer px-3 text-[12.5px] font-bold focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
         view === key ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-brand-sky-pale hover:text-brand-navy"
       }`}
       onClick={() => onChange(key)}

@@ -154,7 +154,7 @@ export function SaveMenu({
   disabled = false,
   busy = false,
   label = "내려받기",
-  small = false,
+  small = true,
 }: {
   onPdf: () => void;
   onPrint: () => void;
@@ -162,7 +162,7 @@ export function SaveMenu({
   busy?: boolean;
   /** 버튼 이름 */
   label?: string;
-  /** 작은 버튼(접수 상세 위 줄) */
+  /** 작은 버튼(이력관리 위 버튼과 같은 32px, 기본). 2026-12-05 담당자 요청으로 모든 도구 줄에서 작게 */
   small?: boolean;
 }) {
   const [open, setOpen] = useState(false);

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
 import { EstimateDocument, SaveMenu, usePdfEstimate, usePrintEstimate } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
-import { buttonClass } from "./fields";
+import { smallButtonClass } from "./fields";
 import { FitPage } from "./fit-page";
 import { Modal } from "./modal";
 
@@ -75,7 +75,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-5 py-3">
         <h2 className="font-extrabold">견적서 미리보기</h2>
         <span className="ml-auto flex gap-2">
-          <button type="button" className={`${buttonClass} w-10 !px-0`} aria-label="견적서 크게 보기" title="크게 보기" onClick={() => setLarge(true)}>
+          <button type="button" className={`${smallButtonClass} w-8 !px-0`} aria-label="견적서 크게 보기" title="크게 보기" onClick={() => setLarge(true)}>
             <MagnifyIcon />
           </button>
           <SaveMenu disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onPrint={print} />
