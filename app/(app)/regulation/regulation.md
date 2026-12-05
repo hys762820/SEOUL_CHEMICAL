@@ -335,6 +335,7 @@
 | `agency-notices/` | 식약처·농진청·관세청 누리집 행정예고 게시판 (키 없음, 2026-12-04 31단계). 목록 한 쪽 + 식약처 상세(게시일·의견 마감). 403·429·503·사람 확인 화면이면 그 기관만 멈춤(`AgencyStopError`). 작성자(사람 이름)는 읽지 않음 |
 | `unipass-hs/` | 관세청 UNI-PASS HS부호 조회 API018 (키 `REGULATION_UNIPASS_HS_KEY`, 없으면 샘플). 시험 중이라 `try-unipass-hs.mjs`만 쓴다 |
 | `overseas/` | 해외 9곳(키 없음). `common.ts`(사이트 목록·간격·요청 상한·다시 시도, 문서 모양), 사이트마다 `<사이트>/`(types·sample·real·index), `index.ts`(고르기). 아래 "해외 규제" |
+| `overseas/tw-moj/` | 대만 法務部 全國法規資料庫 법령 화면(`LawAll.aspx`, 키 없음, 36단계). 법령 10개의 修正日期만 비교(법령 묶음 감시, 캐나다와 같음). 아래 "대만 법령 묶음 감시" |
 | `overseas/kotra/` | KOTRA 글로벌 이슈 모니터링 — 중국(15146888, source `kr-kotra-cn`, 32단계)·일본(15178608, `kr-kotra-jp`, 33단계). 한 어댑터를 나라 값으로 나눠 쓴다(`types.ts KOTRA_SITES`). 키 `REGULATION_DATA_GO_KR_KEY`, 없으면 샘플. 해외 규제 탭의 참고 동향. 아래 "KOTRA 중국 동향(참고)"·"KOTRA 일본 동향(참고)" |
 | `translator/` | 해외 문서 제목 한국어 번역(Claude API, 키 `ANTHROPIC_API_KEY` — 입찰·뉴스와 같은 팀 키, 없으면 번역하지 않음). types·real·sample(키 없음 = 번역 안 함)·index. 아래 "제목 번역" |
 
@@ -410,6 +411,7 @@
 | `law-notices.ts`, `notice-screen.ts`, `notice-view.ts`, `notice-actions.ts` | 입법예고·행정예고: 받기·법령 맞추기·저장(매일 확인, `load-history.mjs --add-notices`), 화면 읽기, 상태 계산, [자세히 보기] 서버 동작 |
 | `antidumping.ts`, `antidumping-screen.ts`, `antidumping-view.ts` | 덤핑방지관세: 목록·본문 읽기·우리 품목 맞추기·저장(매일 확인, `load-history.mjs --add-antidumping`), 화면 읽기, 기간·관세율 글자 |
 | `agency-notices.ts` | 기관 누리집 행정예고: 감시 고시에 맞추기·저장(`regulation_law_notices` kind '기관', 매일 확인, `load-history.mjs --add-agency-notices`) |
+| `public.ts` | 홈 화면에 내보내는 값(`getRegulationSummary`, `getRegulationDeadlines`, 38단계). 아래 "홈 화면에 내보내는 값(public.ts)" |
 | `kotra-match.ts` | KOTRA 동향(중국·일본) 고르기 규칙(규제 단어 + 나라별 단어·미국 관세 빼기·품목 한글 이름, 32·33단계) |
 | `hwpx-lite.ts` | 한글 HWPX 첨부의 표 읽기(새 패키지 없이 `xlsx-lite.ts` `unzip`). 잠정 덤핑방지관세 고시의 공급국·공급자·관세율 |
 | `customs-history.ts`, `xlsx-lite.ts` | 세관장확인 고시 별표 지난 판 비교(`load-history.mjs --add-customs`가 씀), 패키지 없는 xlsx 읽기 |
@@ -444,6 +446,26 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   `--test-today=YYYY-MM-DD`는 법령 비교의 오늘을 메모리 안에서만 바꾼다.
 - `run-overseas-check.mjs`: 해외 규제 확인(아래 "해외 규제"). `run-regulation-check.mjs`와 따로 돈다.
 - `update-hs-list.mjs`: HS 10자리 목록(`_lib/hs-codes.json`)과 전체 목록(`_lib/hs-codes-all.json`) 갱신. `--all-only`면 전체 목록만. 아래 "HS부호 목록 갱신 방법" 참고
+
+## 홈 화면에 내보내는 값(public.ts) (2026-12-05, 38단계)
+
+AGENTS.md "분야 사이 연결": 홈은 `_lib/public.ts` 함수만 불러 쓴다. 값만 돌려주고 화면 조각은 없다. 로그인·허용 목록 확인은 부르는 화면(홈)이 한다.
+**함수 이름이나 돌려주는 칸을 바꾸면 홈 담당(minji)에게 먼저 알린다.** 숫자·D-N 은 규제 화면과 같은 함수를 불러 쓴다(계산을 복사하지 않음).
+
+- **`getRegulationSummary(): Promise<RegulationSummary>`** — 규제 화면 맨 위 요약 카드 3개와 같은 값.
+  - `cards[]`: `key`("regulation"·"law"·"overseas") · `title`("규제 변경"·"법령 변경"·"새 해외 문서") · `count` · `basis`("최근 7일") · `href`(카드를 눌렀을 때와 같은 주소).
+    숫자 = `screen-data.ts loadSummary`(알림 꺼진 품목은 규제 변경에서 뺌) · `overseas-screen.ts loadOverseasSummary`(KOTRA 참고 동향 뺌). 카드 이름·주소는 `view.ts SUMMARY_CARD_LINKS`(규제 화면 카드와 같이 씀).
+  - `checkFailing`: 자동 확인이 3일 이상 이어서 실패한 출처가 있는지(규제 화면 오른쪽 아래 알림과 같은 기준, `failure-streak.ts alertingStreaks`). `failingSources[]`: 그 출처 이름.
+- **`getRegulationDeadlines(days = 30): Promise<RegulationDeadline[]>`** — 오늘(서울)부터 `days`일 안에 오는 기한, 가까운 날짜 순. 없으면 빈 목록.
+  - 줄: `kind`("의견 마감"·"시행 예정"·"일부 조항 시행"·"반덤핑 부과 종료") · `name`(예고 제목·법령 이름·규칙 이름 원문) · `items`("가성소다"·"가성소다 외 2"·"모든 품목") · `date`(YYYY-MM-DD) · `dDay` · `href`.
+  - 시행 예정·일부 조항 시행 = 관련 법령 탭 묶음 상태(`law-groups.ts groupLaws`, "곧 시행 · D-N"과 같은 날·숫자, 묶음마다 가장 가까운 하나).
+    의견 마감 = 묶음에 걸린 예고 중 "예고 중 · D-N"(`notice-view.ts noticeState`). 반덤핑 부과 종료 = 걸린 규칙의 부과 끝 날("부과 중 · D-N", `antidumping-view.ts adPeriod·adDaysLeft`).
+  - **넣는 기준(우리 품목에 걸린 것만)**: 법령 묶음은 관련 품목이 있고(모든 품목 포함) 해당 여부가 "항상"·"공통 적용"·"용도에 따라"인 것. "확인 필요"·"해당 없음"인 묶음은 뺀다(2026-12-05: 전략물자수출입고시 하나, 30일 안 기한 없음).
+    덤핑방지관세는 묶음 표시와 상관없이 품목 연결이 "걸림"인 규칙만("확인 필요"만인 규칙은 뺌), 그 묶음 예고도 걸린 품목으로.
+  - `href`: 관련 법령 탭을 그 품목으로 거른 주소(`?tab=laws&item=…`, 모든 품목이면 품목 거르기 없음). 시행 예정은 "곧 시행·시행 예정" 거르기(`soon=1`)도. 묶음 하나로 바로 가는 주소는 없다.
+  - 넣지 않은 D-N: 해외 규제 탭 문서의 "곧 시행·시행 예정 · D-N"(해외 시행일), 묶음 안 두 번째 이후 시행일.
+- **2026-12-05 개발 DB 결과**: 카드 0 · 3 · 2(규제 화면과 같음), 실패 없음. 30일 안 기한 5줄(의견 마감 4: 관세법 시행규칙 12-21 D-16, 산업안전보건법 시행규칙·시행령 12-22 D-17, 약사법 시행령 12-22 D-17 / 시행 예정 1: 화장품법 12-31 D-26).
+  30일 밖 가장 가까운 3개: 수입식품안전관리 특별법 시행규칙 의견 마감 2027-01-06 D-32, 고체 수산화나트륨 반덤핑 부과 종료 2027-03-05 D-90, 수입식품안전관리 특별법 시행 2027-03-16 D-101.
 
 ## 품목 설정 (HS 10자리, 알림 받기)
 
@@ -1386,10 +1408,48 @@ User-Agent `regulation-monitor/1.0`, 동시 요청 없음, 간격 1초 이상, r
   잡음 막기 전에는 2023-06-19 반도체 전략("핵심기술 요소로")과 2022-06-08 새로운 자본주의("경제재정")도 걸렸다.
 - **매일(06:30 해외 확인 안)**: 요청 1번(최신 20건, 약 0.1~3초). 해외 사이트는 동시에 돌아 해외 전체 시간은 그대로 약 150~170초(가장 긴 곳은 영국).
 
+### 대만 법령 묶음 감시 (2026-12-05, 36단계)
+
+- **만든 것**: 해외 사이트 `tw-moj`(발행국 TW "대만", `_adapters/overseas/tw-moj/`, 키 없음). 캐나다(`ca-justice`)와 같은 법령 묶음 감시(`watchLaws` → `overseas-check.ts compareLaws`).
+  법령 화면 `LawAll.aspx?pcode=` 만 연다(robots 허용). **`/api/`·`LawGetFile.ashx`(附檔)는 robots 허용 밖이라 부르지 않고, 시험 때 받은 법률 파일도 코드에서 쓰지 않는다.** 명령 파일(25.8MB)은 받지 않았다.
+- **감시 법령 10개**(`TW_WATCH`, 담당자 선택): O0060012 毒性及關注化學物質管理法 · O0060013 毒性及關注化學物質管理法施行細則 · J0030042 先驅化學品工業原料之種類及申報檢查辦法 ·
+  L0040084 食品添加物使用範圍及限量暨規格標準 · L0030010 管制藥品管理條例 · C0000008 毒品危害防制條例 · J0090004 貿易法 · M0030039 肥料管理法 · N0060001 職業安全衛生法 ·
+  N0060054 危害性化學品標示及通識規則(12/5 화면 확인: 修正日期 民國115年08月26日 = 2026-08-26, 일부 조문 2029-01-01 시행, 附檔 7개).
+- **표**: `20261205023358_regulation_overseas_taiwan.sql`(2026-12-05 개발 DB 반영: 이 파일 하나만 `db-apply.mjs`와 같은 방법). `regulation_overseas_laws.source` ('ca-justice','tw-moj'), `regulation_overseas_docs.source`에 `tw-moj`.
+- **처음 저장**(2026-12-05): 기준 10줄(`regulation_overseas_laws`, 변경 내역 없음) + 올해 이력 1줄(N0060054 2026-08-26, 해외 탭 "법령 개정", 처음 본 날 = 修正日期 09:00).
+  번역 1건("유해화학물질 표시 및 일반 규칙", AI 번역). "새 해외 문서" 카드 2건 그대로(처음 본 날이 8월이라).
+- **매일(06:30 해외 확인 안)**: 법령 화면 10번(1.1초 간격, 약 11초). 修正日期가 바뀐 법령만 해외 탭 "법령 개정" 한 줄(처음 본 날 = 찾은 시각 → "새 해외 문서" 카드).
+  실행 기록 `regulation-overseas-tw-moj`(3일 연속 실패 팝업·메일에 들어감, SITES 에서 자동). 403·429·503·법령 화면이 아닌 응답이면 이 사이트만 멈춤.
+- **화면**: 해외 규제 탭 나라 "대만"(`view.ts OVERSEAS_COUNTRIES` TW). 제목 = 법령 원문 이름 + [AI 번역], 문서 종류 "법령 개정", 날짜 칸 "개정 YYYY.MM.DD (i)"(修正日期, 민국 연도를 서기로).
+  관련 품목은 "확인 필요 (i)"(附表 PDF 를 사람이 봐야 앎). 출처 줄 "대만 법령: 法務部 全國法規資料庫(政府資料開放授權條款 第1版)".
+
+#### 시험 기록 (2026-12-04~05, 36단계 처음, 코드 없이)
+
+- **경과**: 29단계 보류(robots 전체 금지) → 12/4 담당자 재확인: `LawAll.aspx`는 허용, 공식 Open API(`/api/swagger`), 이용조건.
+  이용조건(담당자가 읽음): `law.moj.gov.tw/Service/Copyright.aspx` "政府網站資料開放宣告" — 政府資料開放授權條款 第1版, 무상·비독점, 상업 서비스 포함 이용 가능, 별도 허락 불필요, 출처 표시, 악의적 변경 금지.
+- **robots.txt**(12/5 다시 받음): `Disallow: /` + `Allow: /News/NewsDetail.aspx`, `/LawClass/LawAll.aspx`, `/SearchEngineSitemap.aspx`. **`/api/`·`LawGetFile.ashx`(附檔 PDF)는 허용 목록에 없다.**
+- **법령 화면 `LawAll.aspx?pcode=`**(요청 4번, 각 50~110KB): 칸이 id 로 붙어 안정적으로 읽힌다 — 이름 `a#hlLawName`, 修正日期 `tr#trLNNDate td`("民國 114 年 05 月 07 日" → 민국+1911 → 2025-05-07),
+  生效狀態 `tr#VaildState td`(있을 때만, "最後生效日期：民國 116 年 07 月 01 日" → 2027-07-01), 附檔 `a#hlkFile` → `LawGetFile.ashx?FileId=…&lan=C`(받지 않음).
+
+| pcode | 法規名稱 | 修正日期 | 生效狀態 | 附檔 |
+|---|---|---|---|---|
+| O0060012 | 毒性及關注化學物質管理法 | 2019-01-16 | - | 0 |
+| O0060013 | 毒性及關注化學物質管理法施行細則 | 2019-09-03 | - | 0 |
+| J0030042 | 先驅化學品工業原料之種類及申報檢查辦法 | 2025-09-03 | - | 2(附表一 甲類, 附表二 乙類 PDF) |
+| L0040084 | 食品添加物使用範圍及限量暨規格標準 | 2025-05-07 | 일부 조문 2027-07-01 시행 | 36 |
+
+- **Open API**(swagger `/api/swagger/docs/v1`, 자료 갱신 2026/11/27): `https://law.moj.gov.tw/api/ch/law/json`(법률, `ChLaw.json.zip` 6.1MB → 풀면 26MB, 1,351건),
+  `…/api/ch/order/json`(명령, `ChOrder.json.zip` 25.8MB — 받지 않음, 담당자 답 대기). 칸: LawLevel·LawName·LawURL(pcode)·LawCategory·LawModifiedDate(異動日期, YYYYMMDD)·LawEffectiveDate·LawEffectiveNote·LawAbandonNote(廢止)·EngLawName·LawAttachements·LawHistories·LawArticles.
+  법률 파일의 毒性及關注化學物質管理法 날짜(2019-01-16)는 화면 修正日期와 같다.
+- **법률 파일에서 찾은 후보**(이름은 파일 그대로): O0060012 毒性及關注化學物質管理法(2019-01-16) · L0030010 管制藥品管理條例(2017-06-14) · C0000008 毒品危害防制條例(2022-05-04) ·
+  J0090004 貿易法(2019-12-25) · M0030039 肥料管理法(2002-06-19) · N0060001 職業安全衛生法(2025-12-19, 시행 2026-07-01) · D0120005 爆竹煙火管理條例(2010-06-02) ·
+  J0020042 事業用爆炸物管理條例(2019-12-11) · G0350001 關稅法(2022-05-11) · L0040001 食品安全衛生管理法(2019-06-12). 법률 중 2026년 개정 후보 0.
+  先驅化學品·戰略性高科技貨品·危害性化學品·公共危險物品·食品添加物 이름은 법률 파일에 없다(명령이라 명령 파일에 있을 것).
+- 요청 10번(robots 1, 법령 화면 4, swagger 2, 파일 머리 2, 법률 파일 1). 시험 스크립트·파일은 저장소 밖 임시 폴더.
+
 ### 남은 일
 
-- **대만(보류, 2026-12-04)**: law.moj.gov.tw 는 robots.txt 가 API·공개데이터 파일·검색을 막고 법령 하나 전문(`/LawClass/LawAll.aspx?pcode=`)만 허용한다.
-  관련 법령 4~5개의 pcode 를 사람이 사이트에서 찾아 주면 캐나다와 같은 법령 묶음 감시로 붙일 수 있다(번체 품목 이름은 Wikidata 1번으로 받을 수 있음).
+- **대만**: 36단계에서 법령 화면 방식으로 만듦(위 "대만 법령 묶음 감시"). 관련 품목은 附表 PDF 를 사람이 확인해 정할 일(지금 "확인 필요").
 - **미국 eCFR 넣지 않음(2026-12-04)**: 이름 검색에 걸리는 현행 조항이 너무 많고(요소 596·가성소다 412), 새 규칙은 이미 연방관보(us-fr)로 받으며,
   이용 안내 화면이 사람 확인 화면으로 판정돼 이용조건을 읽지 못했다.
 - **캐나다 관보 Part II**: 이번에 만들지 않음. RSS(`gazette.gc.ca/rss/p2-eng.xml`, 호 단위) + 호 목차(규정 제목)로 새 규정을 먼저 볼 수 있다(robots.txt 없음).

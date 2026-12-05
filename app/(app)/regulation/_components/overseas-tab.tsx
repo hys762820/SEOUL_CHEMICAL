@@ -37,7 +37,7 @@ const INDIA_QCO_NOTE =
 const OVERSEAS_SORT_TEXT: Record<OverseasSort, string> = { pub: "공포일 최신", pub_old: "공포일 오래된 순", eff: "시행일 최신", eff_old: "시행일 오래된 순" };
 
 /** 원문 제목의 언어(화면 읽기 프로그램용 lang) */
-const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en", EU: "en", CA: "en" };
+const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en", EU: "en", CA: "en", TW: "zh-Hant" };
 
 
 /** 제목 옆 "AI 번역" 표시에 마우스를 올리거나 키보드로 갔을 때 나오는 말 */
@@ -183,6 +183,12 @@ export function OverseasTab({
                         <span className="inline-flex items-center">
                           확인 필요
                           <BodyMatchInfo kind="rule" hits={r.bodyMatch.hits} lang={r.bodyMatch.lang} titleOnly={r.bodyMatch.titleOnly} />
+                        </span>
+                      ) : r.source === "tw-moj" && r.itemNos.length === 0 ? (
+                        // 대만 법령 개정(2026-12-05): 관련 품목은 附表 PDF 를 사람이 봐야 알 수 있다
+                        <span className="inline-flex items-center">
+                          확인 필요
+                          <InfoTip label="대만 법령" text="관련 품목은 법령의 附表(첨부 PDF)를 직접 확인해야 알 수 있습니다." />
                         </span>
                       ) : r.isReference ? (
                         // KOTRA 참고 동향(2026-12-04): 품목 이름이 걸리지 않은 글. 걸린 단어는 (i)에

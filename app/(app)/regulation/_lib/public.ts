@@ -1,0 +1,153 @@
+// 홈 화면(다른 분야)에 내놓는 규제 값(2026-12-05, 38단계). AGENTS.md "분야 사이 연결": 값만 돌려주고 화면 조각은 돌려주지 않는다.
+// 로그인·허용 목록 확인은 부르는 화면(홈)이 한다. 함수 이름이나 돌려주는 칸을 바꾸면 홈 담당(minji)에게 먼저 알린다.
+//
+// 숫자·D-N 은 규제 화면과 같은 계산을 그대로 불러 쓴다(새로 복사하지 않음):
+//   요약 카드 = screen-data.ts loadSummary · overseas-screen.ts loadOverseasSummary(규제 화면 맨 위 카드와 같은 함수),
+//   자동 확인 실패 = failure-streak.ts alertingStreaks(규제 화면 오른쪽 아래 "3일 연속 실패" 팝업과 같은 기준),
+//   시행 예정 = law-groups.ts groupLaws 의 묶음 상태(관련 법령 탭 "곧 시행 · D-N"), 의견 마감 = notice-view.ts noticeState("예고 중 · D-N"),
+//   반덤핑 부과 종료 = antidumping-view.ts adPeriod·adDaysLeft("부과 중 · D-N").
+// 서버에서만 쓴다(secret 키로 DB 를 읽는다).
+
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { SUMMARY_CARD_LINKS, parseView, viewHref } from "../_components/view";
+import type { ViewState } from "../_components/view";
+import { seoulDate } from "./alert";
+import { loadAntidumpingView } from "./antidumping-screen";
+import { AD_GROUP_NAME, adDaysLeft, adPeriod } from "./antidumping-view";
+import { alertingStreaks, loadRecentRuns } from "./failure-streak";
+import { loadItemList } from "./item-list";
+import { alertsOffItemNos, loadItemSettings } from "./item-settings";
+import { groupLaws, hasUpcoming } from "./law-groups";
+import type { LawGroup } from "./law-groups";
+import { loadLawItems } from "./law-items";
+import { loadNotices } from "./notice-screen";
+import { noticeState } from "./notice-view";
+import type { NoticeView } from "./notice-view";
+import { OVERSEAS_NEW_DAYS, loadOverseasSummary } from "./overseas-screen";
+import { SUMMARY_DAYS, loadLawView, loadSummary } from "./screen-data";
+
+// ---------- 1. 요약 카드 ----------
+
+export type RegulationSummaryCard = {
+  key: "regulation" | "law" | "overseas";
+  title: string; // "규제 변경" / "법령 변경" / "새 해외 문서"
+  count: number;
+  basis: string; // "최근 7일"
+  href: string; // 규제 화면 그 탭(카드를 눌렀을 때와 같은 주소)
+};
+
+export type RegulationSummary = {
+  cards: RegulationSummaryCard[];
+  /** 자동 확인이 3일 이상 이어서 실패한 출처가 있는지(규제 화면 오른쪽 아래 알림과 같은 기준) */
+  checkFailing: boolean;
+  /** 실패 중인 출처 이름(화면에 보이는 이름, 겹치면 하나) */
+  failingSources: string[];
+};
+
+/** 규제 화면 맨 위 요약 카드 3개와 같은 숫자(최근 7일, 서울 날짜) */
+export async function getRegulationSummary(): Promise<RegulationSummary> {
+  const db = createSupabaseAdminClient();
+  const today = seoulDate(new Date());
+  const [settings, lawItems, runs] = await Promise.all([loadItemSettings(db), loadLawItems(db), loadRecentRuns(db)]);
+  const [summary, overseas] = await Promise.all([loadSummary(db, alertsOffItemNos(settings), today, lawItems), loadOverseasSummary(db, today)]);
+  const base = parseView({});
+  const count = { regulation: summary.changedRegulations, law: summary.changedLaws, overseas: overseas.count };
+  const days = { regulation: SUMMARY_DAYS, law: SUMMARY_DAYS, overseas: OVERSEAS_NEW_DAYS };
+  const streaks = alertingStreaks(runs);
+  return {
+    cards: SUMMARY_CARD_LINKS.map((c) => ({
+      key: c.key,
+      title: c.title,
+      count: count[c.key],
+      basis: `최근 ${days[c.key]}일`,
+      href: viewHref(base, c.link),
+    })),
+    checkFailing: streaks.length > 0,
+    failingSources: [...new Set(streaks.map((s) => s.label))],
+  };
+}
+
+// ---------- 2. 다가오는 기한 ----------
+
+export type RegulationDeadline = {
+  kind: "의견 마감" | "시행 예정" | "일부 조항 시행" | "반덤핑 부과 종료";
+  name: string; // 예고 제목·법령 이름·규칙 이름(원문 그대로)
+  items: string; // 관련 품목: "가성소다" / "가성소다 외 2" / "모든 품목"
+  date: string; // YYYY-MM-DD
+  dDay: number; // 오늘이면 0
+  href: string; // 규제 화면 관련 법령 탭(그 품목으로 거름)
+};
+
+/** 관련 품목 묶음(법령 묶음의 관련 품목, 덤핑방지관세 걸린 품목) */
+type ItemSet = { all: boolean; items: { no: number; nameKo: string }[] };
+
+/** 우리 품목에 걸린 묶음인지: 관련 품목이 있고(모든 품목 포함) 해당 여부가 "확인 필요"·"해당 없음"이 아닌 것 */
+function counts(g: Pick<LawGroup, "applies" | "related">): boolean {
+  const li = g.related;
+  return g.applies !== "확인 필요" && g.applies !== "해당 없음(다른 물질)" && Boolean(li && (li.all || li.items.length > 0));
+}
+
+function itemsText(li: ItemSet): string {
+  if (li.all) return "모든 품목";
+  const names = li.items.map((i) => i.nameKo);
+  return names.length > 1 ? `${names[0]} 외 ${names.length - 1}` : (names[0] ?? "");
+}
+
+function lawsHref(base: ViewState, li: ItemSet, soon: boolean): string {
+  return viewHref(base, { tab: "laws", itemList: li.all ? [] : li.items.map((i) => i.no), soon });
+}
+
+/** 오늘(서울) 이후의 기한 전부(가까운 날짜 순). getRegulationDeadlines 가 기간으로 자른다 */
+async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
+  const db = createSupabaseAdminClient();
+  const [lawView, notices, ad, items] = await Promise.all([loadLawView(db), loadNotices(db), loadAntidumpingView(db, today), loadItemList(db)]);
+  const base = parseView({});
+  const out: RegulationDeadline[] = [];
+  const pushNotice = (n: NoticeView, li: ItemSet) => {
+    const s = noticeState(n, today);
+    if (s.kind === "open" && n.endsOn) out.push({ kind: "의견 마감", name: n.title, items: itemsText(li), date: n.endsOn, dDay: s.dDay, href: lawsHref(base, li, false) });
+  };
+
+  // 관련 법령 탭 묶음: 시행 예정(묶음 상태) + 묶음에 걸린 예고의 의견 마감
+  for (const g of groupLaws(lawView.rows, today, notices)) {
+    if (!counts(g) || !g.related) continue;
+    if (hasUpcoming(g) && g.status.date && g.status.dDay != null) {
+      out.push({
+        kind: g.status.kind === "partial" ? "일부 조항 시행" : "시행 예정",
+        name: g.name,
+        items: itemsText(g.related),
+        date: g.status.date,
+        dDay: g.status.dDay,
+        href: lawsHref(base, g.related, true),
+      });
+    }
+    for (const n of g.notices) pushNotice(n, g.related);
+  }
+
+  // 덤핑방지관세 묶음: 우리 품목에 "걸림"인 규칙의 부과 종료 + 그 묶음 예고의 의견 마감("확인 필요"만인 규칙은 뺀다)
+  const nameOf = new Map(items.map((it) => [it.no, it.nameKo]));
+  const adItems = new Map<number, string>();
+  for (const r of ad?.hits ?? []) {
+    const hit = r.matched.filter((m) => m.level === "걸림");
+    if (!hit.length) continue;
+    for (const m of hit) adItems.set(m.no, nameOf.get(m.no) ?? String(m.no));
+    const li = { all: false, items: hit.map((m) => ({ no: m.no, nameKo: nameOf.get(m.no) ?? String(m.no) })) };
+    const p = adPeriod(r);
+    const left = adDaysLeft(p, today);
+    if (p.kind !== "unknown" && left != null && left >= 0) {
+      out.push({ kind: "반덤핑 부과 종료", name: r.name, items: itemsText(li), date: p.end, dDay: left, href: lawsHref(base, li, false) });
+    }
+  }
+  if (adItems.size) {
+    const li = { all: false, items: [...adItems].map(([no, nameKo]) => ({ no, nameKo })) };
+    for (const n of notices.filter((x) => x.lawName === AD_GROUP_NAME)) pushNotice(n, li);
+  }
+
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind, "ko") || a.name.localeCompare(b.name, "ko"));
+}
+
+/** 오늘(서울)부터 days 일 안에 오는 기한(우리 품목에 걸린 것만, 가까운 날짜 순). 없으면 빈 목록 */
+export async function getRegulationDeadlines(days = 30): Promise<RegulationDeadline[]> {
+  const today = seoulDate(new Date());
+  return (await allDeadlines(today)).filter((d) => d.dDay >= 0 && d.dDay <= days);
+}

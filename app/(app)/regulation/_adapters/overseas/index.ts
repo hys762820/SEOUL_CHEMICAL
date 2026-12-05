@@ -10,6 +10,7 @@ import { getInDcpcAdapter } from "./in-dcpc";
 import type { OverseasSiteAdapter, OverseasSource } from "./common";
 import { getJpEgovAdapter } from "./jp-egov";
 import { getKotraAdapter } from "./kotra";
+import { getTwMojAdapter } from "./tw-moj";
 import { getSeRiksdagAdapter } from "./se-riksdag";
 import { getUkLegAdapter } from "./uk-leg";
 import { getUsFrAdapter } from "./us-fr";
@@ -33,6 +34,7 @@ const PICK: Record<OverseasSource, (useSample: boolean) => OverseasSiteAdapter> 
   // KOTRA 동향(참고): 한 어댑터를 나라 값(source)으로 나눠 쓴다
   "kr-kotra-cn": (useSample) => getKotraAdapter("kr-kotra-cn", useSample),
   "kr-kotra-jp": (useSample) => getKotraAdapter("kr-kotra-jp", useSample),
+  "tw-moj": getTwMojAdapter,
 };
 
 export function getOverseasAdapter(source: OverseasSource, useSample = false): OverseasSiteAdapter {

@@ -301,6 +301,7 @@ function dateBasisOf(source: OverseasSource, title: string, stored: string | nul
     return { dateBasis: stored, dateNote: stored === "관보 게재일" ? "공포일은 EU 관보 게재일입니다." : "공포일은 문서일입니다(관보 게재일 정보가 없음)." };
   }
   if (source === "ca-justice") return { dateBasis: "개정일", dateNote: "공포일 칸은 캐나다 법령의 마지막 개정일입니다(법무부 법령 사이트 기준)." };
+  if (source === "tw-moj") return { dateBasis: "개정일", dateNote: "공포일 칸은 대만 법령 화면의 修正日期입니다(민국 연도를 서기로 바꿈)." };
   if (isKotraSource(source)) return { dateBasis: "공개일", dateNote: "KOTRA가 글을 공개한 날입니다." };
   return { dateBasis: null, dateNote: null };
 }
