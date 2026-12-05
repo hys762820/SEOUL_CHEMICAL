@@ -43,8 +43,8 @@ export const SOURCE_INFO: Record<SourceKey, { short: string; label: string; name
   },
   C: { short: "위험물", label: "위험물(소방청)", name: "소방청 국가위험물통합정보시스템", url: "https://hazmat.nfa.go.kr/" },
   // 42단계(2026-12-05): 공공데이터포털 API 만 쓰고 공개 조회 주소는 두지 않는다
-  D: { short: "GHS 분류", label: "유독물 GHS(한국환경공단)", name: "한국환경공단 유독물 GHS 정보(공공데이터포털)", url: null },
-  E: { short: "해상 위험물", label: "해상 위험물(해양수산부)", name: "해양수산부 위험물정보(해상 운송 IMDG, 공공데이터포털)", url: null },
+  D: { short: "GHS 분류", label: "유독물 GHS(한국환경공단)", name: "한국환경공단 유독물 GHS 정보(공공데이터포털)", url: "https://www.data.go.kr/data/15149423/openapi.do" },
+  E: { short: "해상 위험물", label: "해상 위험물(해양수산부)", name: "해양수산부 위험물정보(해상 운송 IMDG, 공공데이터포털)", url: "https://www.data.go.kr/data/15029605/openapi.do" },
   law: { short: "법령", label: "법령(국가법령정보)", name: "법제처 국가법령정보센터", url: null }, // 법령 주소는 판마다 만든다
 };
 
