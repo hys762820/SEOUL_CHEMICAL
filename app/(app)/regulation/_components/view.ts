@@ -65,6 +65,7 @@ export const OVERSEAS_COUNTRIES = {
   IN: "인도",
   EU: "EU",
   CA: "캐나다",
+  TW: "대만", // 2026-12-05, 36단계
 } as const;
 export type OverseasCountry = keyof typeof OVERSEAS_COUNTRIES;
 

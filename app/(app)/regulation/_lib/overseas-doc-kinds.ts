@@ -126,7 +126,7 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   } else if (source === "eu-cellar" && !raw && /^Corrigendum\b/i.test(title.trim())) {
     // 종류 칸이 빈 채로 저장된 EU 정정문(2026-12-04 이전 저장분)도 제목으로 "정정문"
     raw = "Corrigendum";
-  } else if (source === "ca-justice" || isKotraSource(source)) {
+  } else if (source === "ca-justice" || source === "tw-moj" || isKotraSource(source)) {
     // 캐나다 법령 개정 줄 / KOTRA 동향 중국·일본(2026-12-04): 원문 종류가 없어 한국어("법령 개정", "KOTRA 동향(참고)")만 보인다
     return { raw: t || null, ko: t || null, number: null, label: t || "종류 없음", key: t || DOC_KIND_NONE_KEY };
   }

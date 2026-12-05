@@ -18,7 +18,8 @@ export type OverseasSource =
   | "eu-cellar"
   | "ca-justice"
   | "kr-kotra-cn"
-  | "kr-kotra-jp";
+  | "kr-kotra-jp"
+  | "tw-moj";
 
 /** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
@@ -66,6 +67,8 @@ export const SITES: readonly SiteInfo[] = [
   // 매일 무역관 지정 없이 최신 20건 1번, 올해 이력(--load-history)은 100건씩 끝까지(2026-12-04 전체 86건). KOTRA 누리집은 robots.txt 전체 금지라 열지 않는다
   { source: "kr-kotra-cn", country: "CN", countryKo: "중국", siteKo: "KOTRA 중국 동향", lang: "ko", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://www.data.go.kr/data/15146888/openapi.do" },
   // KOTRA 일본 글로벌 이슈 모니터링(2026-12-04, 33단계): 중국과 같은 어댑터(kotra/), 주소만 다름. 매일 1번(최신 20건)
+  // 대만(2026-12-05, 36단계): 法務部 全國法規資料庫 법령 화면(LawAll.aspx, robots 허용) 10개의 修正日期만 비교(법령 묶음 감시, watchLaws). 하루 10번, 1.1초 간격
+  { source: "tw-moj", country: "TW", countryKo: "대만", siteKo: "대만 全國法規資料庫", lang: "zh", kind: "list", gapMs: 1100, concurrency: 1, maxRequests: 15, home: "https://law.moj.gov.tw/" },
   { source: "kr-kotra-jp", country: "JP", countryKo: "일본", siteKo: "KOTRA 일본 동향", lang: "ko", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://www.data.go.kr/data/15178608/openapi.do" },
 ];
 
