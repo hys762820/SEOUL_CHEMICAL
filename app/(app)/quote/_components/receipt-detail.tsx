@@ -281,23 +281,41 @@ function StageBadge({ record }: { record: ReceiptRecord }) {
 
 /** '접수 내역 | 견적서' 붙은 단추 두 개. 고른 쪽이 남색으로 채워진다. */
 function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: (view: "sheet" | "estimate") => void }) {
-  const item = (key: "sheet" | "estimate", name: string) => (
+  // 옅은 회색 판 위의 두 칸. 고른 칸은 남색으로 떠오르고, 칸마다 아이콘(표 / 문서)으로 무엇을 보는지 바로 알 수 있다(2026-12-05 담당자 요청).
+  const item = (key: "sheet" | "estimate", name: string, icon: React.ReactNode) => (
     <button
       type="button"
       role="tab"
       aria-selected={view === key}
-      className={`h-8 cursor-pointer px-3 text-[12.5px] font-bold focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
-        view === key ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-brand-sky-pale hover:text-brand-navy"
+      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3.5 text-[12.5px] font-bold transition-colors focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+        view === key ? "bg-brand-navy text-white shadow-[0_2px_6px_rgba(31,42,97,0.25)]" : "text-muted hover:bg-white hover:text-brand-navy"
       }`}
       onClick={() => onChange(key)}
     >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {icon}
+      </svg>
       {name}
     </button>
   );
   return (
-    <span role="tablist" aria-label="보기" className="inline-flex overflow-hidden rounded-lg border border-line [&>button+button]:border-l [&>button+button]:border-line">
-      {item("sheet", "접수 내역")}
-      {item("estimate", "견적서")}
+    <span role="tablist" aria-label="보기" className="inline-flex gap-1 rounded-lg border border-line bg-[#eef1f6] p-[3px]">
+      {item(
+        "sheet",
+        "접수 내역",
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M3 10h18M3 15h18M9 4v16" />
+        </>,
+      )}
+      {item(
+        "estimate",
+        "견적서",
+        <>
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+          <path d="M14 3v5h5M9 13h6M9 17h4" />
+        </>,
+      )}
     </span>
   );
 }

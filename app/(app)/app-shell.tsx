@@ -118,11 +118,12 @@ export function AppShell({
                       href={item.href}
                       aria-current={active ? "page" : undefined}
                       title={collapsed ? item.label : undefined}
-                      className={`flex items-center gap-2.5 rounded-[9px] py-2.5 font-semibold whitespace-nowrap focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky max-[720px]:px-2.5 max-[720px]:py-[7px] ${
-                        collapsed ? "justify-center px-0 max-[720px]:justify-start" : "px-3"
+                      className={`flex items-center gap-2.5 rounded-[9px] font-semibold whitespace-nowrap focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky max-[720px]:px-2.5 max-[720px]:py-[7px] ${
+                        collapsed ? "mx-auto size-10 justify-center px-0 max-[720px]:mx-0 max-[720px]:size-auto max-[720px]:justify-start" : "px-3 py-2.5"
                       } ${active ? "bg-brand-navy text-white" : "text-muted hover:bg-[#eef1f7] hover:text-brand-navy"}`}
                     >
-                      <SubIcon name={item.icon} />
+                      {/* 접으면 아이콘을 톱니바퀴(24px)와 어울리게 22px 로 키운다 */}
+                      <SubIcon name={item.icon} size={collapsed ? 22 : 17} />
                       <span className={collapsed ? "min-[721px]:sr-only" : undefined}>{item.label}</span>
                     </Link>
                   );
@@ -194,9 +195,9 @@ const ICON_PATHS: Record<SubMenuIcon, React.ReactNode> = {
   ),
 };
 
-function SubIcon({ name }: { name: SubMenuIcon }) {
+function SubIcon({ name, size = 17 }: { name: SubMenuIcon; size?: number }) {
   return (
-    <svg className="flex-none" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="flex-none" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {ICON_PATHS[name]}
     </svg>
   );
