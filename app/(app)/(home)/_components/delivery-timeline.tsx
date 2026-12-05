@@ -1,7 +1,7 @@
 "use client";
 
 // 배송 시간대 줄(맨 위 날씨 시간대 줄과 같은 모양). 기본 08:00~18:00, 2시간 눈금.
-//   - 지금까지 지난 시간만큼 선이 하늘색으로 차오른다. '지금' 표시는 1분마다 움직인다.
+//   - 지금까지 지난 시간만큼 선이 하늘색으로 차오른다. '지금'은 선 위의 트럭(남색 동그라미)으로, 1분마다 움직인다.
 //   - 곳마다 시각 자리에 점(끝남 하늘 · 못 함 빨강 · 남음 흰 점). 다음 배송 점은 크게, 물결이 퍼진다.
 //   - 점에 마우스를 올리면(또는 키보드로 가면) 말풍선: 시각 · 곳 · 상태.
 // '지금'은 브라우저에서 계산한다(서버와 시각이 달라 화면이 어긋나지 않게).
@@ -77,9 +77,16 @@ export function DeliveryTimeline({ stops }: { stops: DeliveryStop[] }) {
 
         {/* 지금 */}
         {now !== null && now >= start && now <= end && (
-          <span className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `${pct(now)}%` }} title={`지금 ${toHHMM(now)}`}>
-            <span className="rounded bg-brand-navy px-1 text-[10px] leading-[14px] font-bold text-white">지금 {toHHMM(now)}</span>
-            <span className={`mt-[1px] size-[9px] rounded-full bg-brand-navy ${styles.pulseSky}`} />
+          // 지금 자리: 선 위를 달리는 트럭(남색 동그라미) + 위에 '지금 HH:mm'
+          <span className="pointer-events-none absolute top-0 -translate-x-1/2" style={{ left: `${pct(now)}%` }} title={`지금 ${toHHMM(now)}`}>
+            <span className="absolute -top-[13px] left-1/2 -translate-x-1/2 text-[10.5px] font-bold whitespace-nowrap text-brand-navy tabular-nums">지금 {toHHMM(now)}</span>
+            <span className={`absolute top-[8.5px] left-1/2 grid size-[22px] -translate-x-1/2 place-items-center rounded-full bg-brand-navy text-white ring-2 ring-white ${styles.pulseSky}`}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" />
+                <circle cx="7" cy="17.5" r="1.8" />
+                <circle cx="17" cy="17.5" r="1.8" />
+              </svg>
+            </span>
           </span>
         )}
 

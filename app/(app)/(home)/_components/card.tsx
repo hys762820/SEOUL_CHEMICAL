@@ -51,11 +51,24 @@ export function Icon({ name, size = 17, className = "" }: { name: IconName; size
 export const SHELL =
   "flex min-w-0 flex-col rounded-[20px] border border-[#e6eaf2] bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_12px_32px_-20px_rgba(16,24,64,0.2)]";
 
-/** 카드 머리의 아이콘 칸(남색→하늘색 그라데이션) */
+/** 주제 색(옅은 바탕 · 진한 아이콘). 뉴스 주황 · 규제 보라 · 입찰 청록 · 배차 하늘 — 카드를 한눈에 구분한다(2026-12-05 담당자 요청). */
+export const ACCENT: Record<IconName, { bg: string; fg: string }> = {
+  news: { bg: "#fff2e0", fg: "#d9760a" },
+  regulation: { bg: "#f0ecfd", fg: "#6a4ce2" },
+  bid: { bg: "#e1f5ef", fg: "#00936f" },
+  delivery: { bg: "#e5f3fb", fg: "#1c86bb" },
+  fx: { bg: "#eef2f8", fg: "#1f2a61" },
+};
+
+/** 카드 머리의 아이콘 칸(주제 색) */
 function IconChip({ name }: { name: IconName }) {
+  const tone = ACCENT[name];
   return (
-    <span className="grid size-8 flex-none place-items-center rounded-[10px] bg-[linear-gradient(135deg,#1f2a61,#1c96cc)] text-white shadow-[0_6px_14px_-6px_rgba(28,150,204,0.7)] transition-transform duration-300 group-hover/card:-rotate-6 group-hover/card:scale-105">
-      <Icon name={name} size={15} />
+    <span
+      className="grid size-8 flex-none place-items-center rounded-[10px] transition-transform duration-300 group-hover/card:-rotate-6 group-hover/card:scale-105"
+      style={{ background: tone.bg, color: tone.fg }}
+    >
+      <Icon name={name} size={16} />
     </span>
   );
 }
