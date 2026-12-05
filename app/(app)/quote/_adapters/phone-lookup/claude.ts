@@ -6,7 +6,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { formatPhone } from "../../_lib/format";
 import type { PhoneCandidate, PhoneLookup } from "./types";
 
-/** 검색 한 번에 기다리는 최대 시간. 화면 안내(최대 45초)와 같다. */
+/** 검색 한 번에 기다리는 최대 시간. (화면에는 시간을 적지 않는다) */
 const TIME_LIMIT_MS = 45_000;
 /** 웹 검색이 길어 답이 중간에 멈추면(pause_turn) 이어서 받는 최대 횟수 */
 const MAX_CONTINUES = 3;

@@ -24,12 +24,25 @@ export const primaryButtonClass = `${buttonBase} border-brand-navy bg-brand-navy
 
 /**
  * 예외: 눈에 덜 띄어야 하는 곳만 쓰는 작은 버튼(높이 32px, 글자 12.5px). 2026-12-03 담당자 요청.
- * 쓰는 곳: 이력관리 목록 위 도구 줄('선택'과 고른 뒤의 동작), 견적서 기본값의 직인 버튼(이미지 고르기·지우기).
+ * 쓰는 곳: 이력관리 목록 위 도구 줄('선택'과 고른 뒤의 동작), 견적서 기본값의 직인 버튼(이미지 고르기·지우기),
+ *   이력관리 위 불러오기·내보내기, 접수 상세 위 엑셀·견적서 내려받기·수정·취소·수정 저장(2026-12-05 담당자 요청, '이력관리 목록' 버튼과 같은 크기).
  */
 const smallBase =
   "inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2.5 text-[12.5px] font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
 export const smallButtonClass = `${smallBase} border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy`;
 export const smallPrimaryButtonClass = `${smallBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
+export const smallSecondaryButtonClass = `${smallBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
+
+/**
+ * 화면 제목 줄·도구 줄 버튼(높이 35px, 글자 13.75px). 이력관리 화면(1.1배)의 작은 버튼이 실제로 보이는 크기와 같다.
+ * 2026-12-05 담당자 요청: 접수·견적서·접수 상세·불러오기 화면의 위쪽 버튼을 이력관리 위 버튼과 같은 크기로.
+ * (이력관리 목록 화면 안에서는 화면이 1.1배라 small* 를 그대로 쓴다)
+ */
+const headBase =
+  "inline-flex h-[35px] cursor-pointer items-center justify-center gap-1 rounded-[9px] border px-[11px] text-[13.75px] font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+export const headButtonClass = `${headBase} border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy`;
+export const headPrimaryButtonClass = `${headBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
+export const headSecondaryButtonClass = `${headBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
 /** 이력관리 '선택'처럼 늘 보이지만 눈에 띄지 않아야 하는 버튼(높이 28px, 글자 12px) */
 export const tinyButtonClass =
   "inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-line bg-white px-2 text-[12px] font-bold whitespace-nowrap text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
@@ -95,9 +108,12 @@ export function Field({
   /** 안에 목록처럼 눌리는 것이 있으면 label 대신 div 를 쓴다. */
   group,
   hl,
+  strong,
   children,
 }: {
   label: string;
+  /** 필수는 아니지만 중요한 칸: 이름을 굵게(진한 글자) */
+  strong?: boolean;
   required?: boolean;
   error?: string;
   className?: string;
@@ -109,7 +125,7 @@ export function Field({
   const Wrapper = group ? "div" : "label";
   return (
     <Wrapper data-hl={hl} className={`block min-w-0 ${required ? requiredInputs : ""} ${className}`}>
-      <span className={`mb-1 block text-[12.5px] ${required ? "font-extrabold text-[#0b6f9f]" : "font-semibold text-muted"}`}>
+      <span className={`mb-1 block text-[12.5px] ${required ? "font-extrabold text-[#0b6f9f]" : strong ? "font-extrabold text-ink" : "font-semibold text-muted"}`}>
         {label}
         {required && (
           <span aria-hidden="true" className="ml-0.5 text-[14px] text-red-600">
