@@ -1,25 +1,42 @@
-import Image from "next/image";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { Panel } from "../page-frame";
+import { PageHead } from "../page-frame";
+import { CardLoading, HomeGrid } from "./_components/home-card";
+import { BidCard, DeliveryCard, NewsCard, RegulationCard } from "./_components/sections";
+import { todayLabel } from "./_lib/format";
+
+// 홈: 각 분야가 _lib/public.ts 로 내놓은 값을 카드로 모아 보여 준다(home.md).
+// 카드 순서는 위쪽 메뉴 순서(시장동향 뉴스·규제 → 나라장터 입찰 → 배차). 넓으면 2열, 좁으면 1열.
+// 카드마다 따로 불러와서, 한 분야가 느리거나 실패해도 나머지 카드는 먼저 보인다.
 
 export default function Home() {
   return (
-    <Panel>
-      <div className="px-4 py-6">
-        <Image src="/brand/seoul-chemical-color.svg" alt="서울케미칼" width={185} height={70} priority />
-        <h1 className="mt-6 text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">업무 자동화</h1>
-        <p className="mt-2 text-muted">위쪽 메뉴에서 업무를 고르면 왼쪽에 그 업무의 화면 목록이 나옵니다.</p>
-        <Suspense fallback={<p className="mt-5 text-[12.5px] text-faint">불러오는 중</p>}>
-          <Welcome />
-        </Suspense>
-      </div>
-    </Panel>
+    <Suspense>
+      <Screen />
+    </Suspense>
   );
 }
 
-async function Welcome() {
-  // DB 자료를 보여 주기 전에 서버에서 로그인과 허용 목록을 확인한다.
-  const user = await requireAllowedUser();
-  return <p className="mt-5 text-[12.5px] text-faint">{user.email} 계정으로 로그인되었습니다.</p>;
+async function Screen() {
+  // 각 분야의 값을 보여 주기 전에 서버에서 로그인과 허용 목록을 확인한다.
+  await requireAllowedUser();
+  return (
+    <>
+      <PageHead title="홈" note={`오늘 ${todayLabel()}`} />
+      <HomeGrid>
+        <Suspense fallback={<CardLoading icon="news" title="알아둘 소식" />}>
+          <NewsCard />
+        </Suspense>
+        <Suspense fallback={<CardLoading icon="regulation" title="규제" />}>
+          <RegulationCard />
+        </Suspense>
+        <Suspense fallback={<CardLoading icon="bid" title="나라장터 신규 공고" />}>
+          <BidCard />
+        </Suspense>
+        <Suspense fallback={<CardLoading icon="delivery" title="오늘 배차" />}>
+          <DeliveryCard />
+        </Suspense>
+      </HomeGrid>
+    </>
+  );
 }
