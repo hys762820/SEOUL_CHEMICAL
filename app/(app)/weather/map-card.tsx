@@ -20,7 +20,14 @@ const shade = (lv: number) => ({ fill: LVC[lv], dark: lv >= 2 });
  * - 울릉도·독도는 실제 위치(동해 먼 곳) 대신 남해 쪽 빈 자리(ISLE_AT)에 모아 그린다
  */
 const ULL_FROM = { x: 545.2, y: 182.6 }; // 원래 울릉도 가운데
-const ISLE_AT = { x: 318, y: 560 }; // 옮겨 그릴 울릉도 가운데
+/**
+ * 제주·울릉도·독도를 점선 네모 하나(ISLE_BOX)에 모아 육지 오른쪽 아래(경남·부산 아래 바다)에 그린다 (그림 위치만, 2026-12-05).
+ * 예보 값·색·클릭(지역 창)·말풍선은 원래 시·도(제주 / 경북) 그대로다.
+ */
+const ISLE_BOX = { x: 310, y: 476, w: 132, h: 54 };
+const JEJU_FROM = { x: 172.9, y: 564.6 }; // 원래 제주 왼쪽 위
+const JEJU_MOVE = { dx: ISLE_BOX.x + 8 - JEJU_FROM.x, dy: ISLE_BOX.y + 9 - JEJU_FROM.y };
+const ISLE_AT = { x: 397, y: 498 }; // 옮겨 그릴 울릉도 가운데
 const ULL_MOVE = { dx: ISLE_AT.x - ULL_FROM.x, dy: ISLE_AT.y - ULL_FROM.y };
 const subBox = (p: string) => {
   const n = [...p.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((a) => [+a[1], +a[2]]);
@@ -38,7 +45,33 @@ const SHAPES = KOREA.f.map((f) => {
   return { ...f, d: keep.join(""), moved: moved.join("") };
 });
 const ULL_D = SHAPES.find((f) => f.c === "37")?.moved ?? "";
-const DOKDO = { x: ISLE_AT.x + 40, y: ISLE_AT.y + 12 };
+const DOKDO = { x: ISLE_AT.x + 28, y: ISLE_AT.y + 4 };
+/** 처음 화면에 다 들어와야 하는 범위: 육지(서쪽 먼 섬 뺌) + 섬 상자, 둘레 여백 10 */
+const CONTENT = { x: 125, y: 60, w: 330, h: 480 };
+const ZMAX = 6;
+/** 눈 내리기: 화면을 열 때 10초. 위치·속도는 매번 같게(서버·브라우저 그림이 같도록) 번호로 정한다 */
+const FLAKES = Array.from({ length: 42 }, (_, i) => ({ left: (i * 37) % 100, delay: ((i * 53) % 40) / 10, dur: 4 + ((i * 29) % 30) / 10, size: 3 + ((i * 17) % 4) }));
+type View = { z: number; cx: number | null; cy: number | null };
+type Box = { x: number; y: number; w: number; h: number };
+/** 지금 보이는 범위: 전국 범위(b)를 z배 확대, 가운데(cx,cy). 전국 밖으로는 나가지 않게 가운데를 묶는다 */
+const viewOf = (b: Box, v: View) => {
+  const w = b.w / v.z,
+    h = b.h / v.z;
+  const hold = (c: number, lo: number, len: number, vis: number) => Math.min(lo + len - vis / 2, Math.max(lo + vis / 2, c));
+  const cx = hold(v.cx ?? b.x + b.w / 2, b.x, b.w, w),
+    cy = hold(v.cy ?? b.y + b.h / 2, b.y, b.h, h);
+  return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy };
+};
+/** f배 확대·축소. (fx,fy) = 지금 화면에서 고정할 점의 비율 위치(마우스 자리, 버튼은 가운데) */
+const zoomed = (b: Box, v: View, f: number, fx = 0.5, fy = 0.5): View => {
+  const nz = Math.min(ZMAX, Math.max(1, v.z * f));
+  if (nz === v.z) return v;
+  if (nz <= 1) return { z: 1, cx: null, cy: null };
+  const cur = viewOf(b, v),
+    ax = cur.x + fx * cur.w,
+    ay = cur.y + fy * cur.h;
+  return { z: nz, cx: ax + (cur.cx - ax) * (v.z / nz), cy: ay + (cur.cy - ay) * (v.z / nz) };
+};
 /** 강설 기간 안에서 눈 강수확률이 가장 높은 반나절 칸 (같으면 앞쪽) */
 const peakSlot = (cells: { p: number }[], ev: { start: number; end: number }) => {
   let best = ev.start;
@@ -103,6 +136,53 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [detailOpen]);
+
+  // ───── 지도 확대·축소·이동 (2026-12-05) ─────
+  // 지도 칸 크기를 재서, 전국 범위를 칸 비율에 맞게 넓힌 것을 '전국'(처음 화면)으로 쓴다: 확대해도 칸 밖으로 잘리지 않는다
+  const mapRef = useRef<HTMLDivElement>(null);
+  const [mapBox, setMapBox] = useState({ w: 0, h: 0 });
+  const [view, setView] = useState<View>({ z: 1, cx: null, cy: null });
+  useEffect(() => {
+    const el = mapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setMapBox({ w: e.contentRect.width, h: e.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const ar = mapBox.w && mapBox.h ? mapBox.w / mapBox.h : CONTENT.w / CONTENT.h;
+  const baseW = ar > CONTENT.w / CONTENT.h ? CONTENT.h * ar : CONTENT.w,
+    baseH = ar > CONTENT.w / CONTENT.h ? CONTENT.h : CONTENT.w / ar;
+  const base: Box = { x: CONTENT.x + CONTENT.w / 2 - baseW / 2, y: CONTENT.y + CONTENT.h / 2 - baseH / 2, w: baseW, h: baseH };
+  const vb = viewOf(base, view);
+  const baseRef = useRef(base);
+  useEffect(() => {
+    baseRef.current = base;
+  });
+  // 지도 위 휠: 마우스 자리를 기준으로 확대·축소 (페이지는 스크롤하지 않음)
+  useEffect(() => {
+    const el = mapRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const svg = el.querySelector("svg");
+      if (!svg) return;
+      e.preventDefault();
+      const rc = svg.getBoundingClientRect();
+      setView((v) => zoomed(baseRef.current, v, e.deltaY < 0 ? 1.25 : 1 / 1.25, (e.clientX - rc.left) / rc.width, (e.clientY - rc.top) / rc.height));
+      setTip(null);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  // 확대 중 끌어서 이동. 4px 넘게 움직였을 때만 끌기로 보고, 끈 뒤의 클릭(지역 창 열기)은 막는다
+  const drag = useRef<{ x: number; y: number; cx: number; cy: number; moved: boolean } | null>(null);
+  const dragged = useRef(false);
+  // 눈 예보가 있으면 화면을 열 때 10초 동안 눈이 내린다
+  const hasSnow = regions.some((r) => r.info.max >= 1);
+  const [snowing, setSnowing] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setSnowing(false), 10000);
+    return () => clearTimeout(t);
+  }, []);
 
   // 재생: 0칸부터 13칸까지 0.85초마다 넘기고, 끝나면 처음으로 돌아간다.
   useEffect(() => {
@@ -293,9 +373,44 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
 
       <div className="card-b">
         <div className="kmtop" id="km">
-          <div className={`km-map ${out ? "dim" : ""} ${detailOpen ? "ov-open" : ""}`} id="kmMap">
-            <svg id="kmSvg" viewBox="85 58 380 556" role="img" aria-label="대한민국 시·도별 강설 예보 지도 (울릉도·독도 포함)">
+          <div className={`km-map ${out ? "dim" : ""} ${detailOpen ? "ov-open" : ""} ${view.z > 1 ? "zoomed" : ""}`} id="kmMap" ref={mapRef}>
+            <svg
+              id="kmSvg"
+              viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
+              role="img"
+              aria-label="대한민국 시·도별 강설 예보 지도 (울릉도·독도 포함)"
+              style={{ "--kz": view.z } as React.CSSProperties}
+              onPointerDown={(e) => {
+                if (view.z <= 1) return;
+                drag.current = { x: e.clientX, y: e.clientY, cx: vb.cx, cy: vb.cy, moved: false };
+              }}
+              onPointerMove={(e) => {
+                const d = drag.current;
+                if (!d) return;
+                const dx = e.clientX - d.x,
+                  dy = e.clientY - d.y;
+                if (!d.moved && Math.hypot(dx, dy) < 4) return;
+                if (!d.moved) {
+                  d.moved = true;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }
+                const rc = e.currentTarget.getBoundingClientRect();
+                setView((v) => ({ ...v, cx: d.cx - (dx * vb.w) / rc.width, cy: d.cy - (dy * vb.h) / rc.height }));
+                setTip(null);
+              }}
+              onPointerUp={() => {
+                if (drag.current?.moved) dragged.current = true;
+                drag.current = null;
+              }}
+              onClickCapture={(e) => {
+                if (!dragged.current) return;
+                dragged.current = false;
+                e.stopPropagation();
+              }}
+            >
               <g>
+                {/* 제주·울릉도·독도 점선 네모 (그림만) */}
+                <rect className="isle-box" x={ISLE_BOX.x} y={ISLE_BOX.y} width={ISLE_BOX.w} height={ISLE_BOX.h} rx="8" />
                 {/* 독도(경북 울릉군): 지도 자료에 없어 따로 그린다. 위치는 제주·울릉도 경계로 맞춘 같은 투영식으로 계산 (동도 131.87°E 37.24°N) */}
                 <circle
                   className={`isle ${W.sel === "gyeongbuk" ? "sel" : ""}`}
@@ -332,6 +447,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                       key={f.c}
                       className={`prov ${k === W.sel ? "sel" : ""}`}
                       d={f.d}
+                      transform={f.c === "39" ? `translate(${JEJU_MOVE.dx} ${JEJU_MOVE.dy})` : undefined}
                       fill={shadeOf(k).fill}
                       onClick={() => openRegion(k)}
                       onMouseMove={(ev) => {
@@ -347,8 +463,9 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 {KOREA.f.map((f) => {
                   const k = CODE[f.c],
                     o = LOFF[k] || [0, 0],
-                    lx = +(f.x + o[0]).toFixed(1),
-                    ly = +(f.y + o[1]).toFixed(1);
+                    mv = f.c === "39" ? JEJU_MOVE : { dx: 0, dy: 0 },
+                    lx = +(f.x + o[0] + mv.dx).toFixed(1),
+                    ly = +(f.y + o[1] + mv.dy).toFixed(1);
                   const c = cellNow(k),
                     l = lvNow(k),
                     outside = !!o[2];
@@ -364,7 +481,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                         <tspan className="n" x={lx}>
                           {byKey[k].n}
                         </tspan>
-                        <tspan className="p" x={lx} dy="14">
+                        <tspan className="p" x={lx} dy={14 / view.z}>
                           {l === 3 ? "특보" : c.p >= 60 ? c.p + "%" : ""}
                         </tspan>
                       </text>
@@ -380,6 +497,25 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 </text>
               </g>
             </svg>
+            {/* 확대·축소·전국 버튼 (지도 위 휠로도 확대·축소, 확대 중에는 끌어서 이동) */}
+            <div className="km-zoom">
+              <button type="button" aria-label="확대" title="확대" disabled={view.z >= ZMAX} onClick={() => setView((v) => zoomed(base, v, 1.5))}>
+                +
+              </button>
+              <button type="button" aria-label="축소" title="축소" disabled={view.z <= 1} onClick={() => setView((v) => zoomed(base, v, 1 / 1.5))}>
+                −
+              </button>
+              <button type="button" className="all" title="전국 보기" disabled={view.z <= 1} onClick={() => setView({ z: 1, cx: null, cy: null })}>
+                전국
+              </button>
+            </div>
+            {snowing && hasSnow && (
+              <div className="km-snow" aria-hidden="true">
+                {FLAKES.map((fl, i) => (
+                  <i key={i} style={{ left: `${fl.left}%`, width: fl.size, height: fl.size, animationDelay: `${fl.delay}s`, animationDuration: `${fl.dur}s` }} />
+                ))}
+              </div>
+            )}
             {/* '발송 준비 n개 시·도 · 대설 특보 n곳' 칩은 뺐다(팀 요청). 72시간 밖·권역 예보 구간 안내만 남김 */}
             {(out || midSlot) && (
               <div className="km-slotbig" id="kmBig">
