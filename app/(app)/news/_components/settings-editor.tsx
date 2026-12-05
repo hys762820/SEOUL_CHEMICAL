@@ -23,7 +23,7 @@ import {
   type ActionResult,
 } from "../_lib/settings-actions";
 import type { HiddenArticle } from "../_lib/settings-store";
-import { formatSeoulDateTime } from "../_lib/text";
+import { shortSeoulDateTime } from "../_lib/text";
 
 type TermKind = "extraEnTerms" | "extraKoQueries" | "extraKoExclude";
 
@@ -490,7 +490,7 @@ export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
                   {h.title}
                 </a>
                 <p className="text-[12.5px] text-faint">
-                  {formatSeoulDateTime(h.hiddenAt)}에 숨김{h.hiddenBy ? ` · ${h.hiddenBy}` : ""}
+                  {shortSeoulDateTime(h.hiddenAt)}에 숨김{h.hiddenBy ? ` · ${h.hiddenBy}` : ""}
                 </p>
               </div>
               <button
