@@ -3,11 +3,11 @@
 export type Topic = "bid" | "news" | "regulation";
 export type KeywordKind = "ko_query" | "en_term" | "ko_exclude" | "hs_code";
 
-/** 주제 탭. tab = 실제로 쓰는 탭 이름, href = 그 탭의 품목 관리 화면 */
-export const TOPICS: { key: Topic; label: string; tab: string; href: string; note: string }[] = [
-  { key: "news", label: "뉴스", tab: "시장동향 › 뉴스", href: "/news/settings", note: "뉴스를 모을 품목과 검색어" },
-  { key: "regulation", label: "규제", tab: "시장동향 › 규제", href: "/regulation?tab=items", note: "규제 알림을 받을 품목과 HS코드" },
-  { key: "bid", label: "나라장터 입찰", tab: "나라장터 입찰 › 품목 관리", href: "/bid/items", note: "입찰 공고를 모을 품목" },
+/** 주제 탭 */
+export const TOPICS: { key: Topic; label: string; note: string }[] = [
+  { key: "news", label: "뉴스", note: "뉴스를 모을 품목과 검색어" },
+  { key: "regulation", label: "규제", note: "규제 알림을 받을 품목과 HS코드" },
+  { key: "bid", label: "나라장터 입찰", note: "입찰 공고를 모을 품목" },
 ];
 
 export const KEYWORD_LABEL: Record<KeywordKind, string> = {

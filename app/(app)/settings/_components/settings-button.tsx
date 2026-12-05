@@ -5,7 +5,6 @@
 // 지금은 환경설정 표(settings_toggles)에만 저장하고 각 탭의 수집·화면에는 아직 반영하지 않는다(PM 승인 뒤 연동).
 // 각 탭의 지금 값과 다르면 '탭과 다름', 환경설정에서 더한 것은 '더함'으로 보인다.
 
-import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { GearIcon, Modal } from "../../quote/_components/modal";
@@ -128,11 +127,7 @@ export function SettingsButton() {
         description="주제별로 품목과 키워드를 켜고 끕니다."
         bodyClassName="px-6 py-4 max-[480px]:px-4"
       >
-        <p className="mb-3 rounded-lg border border-[#e0a73a] bg-[#fbf1dc] px-3 py-2 text-[12.5px] font-semibold text-[#8a5f0e]">
-          지금은 환경설정에만 저장됩니다. 각 탭(뉴스·규제·입찰)의 수집과 화면에는 아직 반영되지 않습니다.
-        </p>
-
-        {/* 주제 탭: 규제 화면의 탭과 같은 밑줄 탭 */}
+        {/* 주제 탭: 규제 화면의 탭과 같은 밑줄 탭. 고른 탭은 바탕을 조금 진하게 해서 지금 어느 주제를 고치는지 보이게 한다. */}
         <div role="tablist" aria-label="주제" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] max-[480px]:gap-0">
           {TOPICS.map((t) => {
             const data = topics?.find((d) => d.topic === t.key);
@@ -146,8 +141,10 @@ export function SettingsButton() {
                 aria-selected={active}
                 aria-controls="settings-panel"
                 onClick={() => chooseTopic(t.key)}
-                className={`-mb-px cursor-pointer border-b-[3px] px-3 py-2 text-[14px] whitespace-nowrap outline-none focus-visible:bg-[#eef1f7] max-[480px]:px-2 max-[480px]:text-[13px] ${
-                  active ? "border-brand-navy font-bold text-brand-navy" : "border-transparent text-muted hover:text-brand-navy"
+                className={`-mb-px cursor-pointer rounded-t-lg border-b-[3px] px-3.5 py-2 text-[14px] whitespace-nowrap outline-none max-[480px]:px-2 max-[480px]:text-[13px] ${
+                  active
+                    ? "border-brand-navy bg-[#dfe6f2] font-bold text-brand-navy"
+                    : "border-transparent text-muted hover:bg-[#f1f4f9] hover:text-brand-navy focus-visible:bg-[#f1f4f9]"
                 }`}
               >
                 {t.label}
@@ -162,22 +159,6 @@ export function SettingsButton() {
         </div>
 
         <div id="settings-panel" role="tabpanel" aria-label={`${meta.label} 품목과 키워드`}>
-          {/* 지금 어느 탭의 품목·키워드를 고치는지 */}
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-[#c9d6ea] bg-[#f2f6fc] px-3 py-2">
-            <span className="rounded-md bg-brand-navy px-2 py-0.5 text-[12px] font-bold text-white">{meta.label}</span>
-            <span className="min-w-0 text-[13px] text-ink">
-              지금 고치는 곳: <b className="font-bold text-brand-navy">{meta.tab}</b>
-              <span className="text-muted"> · {meta.note}</span>
-            </span>
-            <Link
-              href={meta.href}
-              onClick={() => setOpen(false)}
-              className="ml-auto text-[12.5px] font-semibold whitespace-nowrap text-brand-navy underline-offset-2 hover:underline"
-            >
-              {meta.label} 화면 열기 →
-            </Link>
-          </div>
-
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <label className="relative w-[240px] max-w-full">
               <SearchIcon />
