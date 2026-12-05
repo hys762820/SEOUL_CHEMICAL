@@ -318,7 +318,7 @@ export function PeriodSwitch({ filters, size, today }: { filters: Filters; size:
             type="button"
             aria-pressed={on}
             title={p.key === "all" ? "모든 접수를 봅니다" : `최근 ${p.label} 접수를 봅니다`}
-            className={`h-7 cursor-pointer rounded-full px-3 text-[12.5px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-sky ${
+            className={`h-6 cursor-pointer rounded-full px-2.5 text-[11.5px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-sky ${
               on ? "bg-brand-navy font-bold text-white" : "font-semibold text-muted hover:text-brand-navy"
             }`}
             onClick={() => {
