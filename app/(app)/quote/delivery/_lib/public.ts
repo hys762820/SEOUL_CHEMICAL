@@ -12,6 +12,8 @@ import { matchLocks, type LinkLite } from "./send-progress";
 export type DeliveryToday = {
   /** 오늘 날짜 (서울, YYYY-MM-DD) */
   date: string;
+  /** 누르면 갈 배차 화면 주소 */
+  href: string;
   /** 배차를 확정했는지. false 면 화면에 "아직 배차 안 함" */
   planned: boolean;
   /** 오늘 배송 노선 수 */
@@ -68,6 +70,7 @@ export async function getDeliveryToday(): Promise<DeliveryToday> {
 
   return {
     date,
+    href: "/quote/delivery",
     planned: routes > 0,
     routes,
     stops,

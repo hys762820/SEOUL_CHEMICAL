@@ -120,7 +120,7 @@
 
 | 함수 | 돌려주는 값 (오늘, 서울 기준) | 홈에 보일 말 |
 | --- | --- | --- |
-| `getDeliveryToday()` | `date`, `planned`(확정 노선이 있나), `routes`(노선 수), `stops`(배송할 곳), `done`(끝난 곳), `failed`(못 한 곳, 일정 변경으로 뺀 곳 제외), `unsent`(기사님께 안 보낸 노선, 보낸 뒤 바뀐 노선 포함) | 오늘 배송 N노선 · N곳 (`planned` 가 false 면 "아직 배차 안 함") / 배송 끝난 곳 N곳 / N곳 / 배송 못 한 곳 N곳 / 기사님께 안 보낸 노선 N개 |
+| `getDeliveryToday()` | `date`, `href`(배차 화면 주소 `/quote/delivery`), `planned`(확정 노선이 있나), `routes`(노선 수), `stops`(배송할 곳), `done`(끝난 곳), `failed`(못 한 곳, 일정 변경으로 뺀 곳 제외), `unsent`(기사님께 안 보낸 노선, 보낸 뒤 바뀐 노선 포함) | 오늘 배송 N노선 · N곳 (`planned` 가 false 면 "아직 배차 안 함") / 배송 끝난 곳 N곳 / N곳 / 배송 못 한 곳 N곳 / 기사님께 안 보낸 노선 N개 |
 
 ## 외부 서비스
 
