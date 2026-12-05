@@ -189,6 +189,12 @@ export async function upsertDriver(d: Driver, by: string): Promise<void> {
   must(await db.from("quote_delivery_drivers").insert({ ...row, active: d.active, sort: (last[0]?.sort ?? -1) + 1 }), "기사 추가");
 }
 
+/** 배차 계획 표에서 구분(정직원·용달)만 바꾸기 (다른 기사 정보는 건드리지 않는다) */
+export async function setDriverEmployment(id: string, employment: "direct" | "contract" | null, by: string): Promise<void> {
+  const db = createSupabaseAdminClient();
+  must(await db.from("quote_delivery_drivers").update({ employment, updated_at: new Date().toISOString(), updated_by: by }).eq("id", id), "기사 구분 저장");
+}
+
 /** 기사 관리: 기사 지우기 (확정 노선은 기사 이름을 따로 갖고 있어 그대로 남는다) */
 export async function deleteDriver(id: string): Promise<void> {
   const db = createSupabaseAdminClient();

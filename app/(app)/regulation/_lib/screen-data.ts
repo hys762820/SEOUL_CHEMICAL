@@ -672,6 +672,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .from("regulation_changes")
       .select("name_ko, detected_at, after_value")
       .eq("source", "law")
+      .neq("field", "국회 본회의 가결") // 국회 법률안 줄(30단계)은 개정 이력이 아니라 "국회 법률안" 칸에
       .order("detected_at", { ascending: false })
       .limit(1000),
     loadCommonAppliesItems(db),

@@ -6,6 +6,7 @@ import { batches, jobTime, type Batch } from "@/lib/weather/history";
 import { CH, KIND_NAME, type Channel, type JobRow } from "@/lib/weather/types";
 import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
+import { Pager } from "../pager";
 
 const PER = 8;
 const HTABS = [
@@ -44,8 +45,6 @@ export function HistoryView() {
     pages = Math.max(1, Math.ceil(B.length / PER)),
     pg = Math.min(page, pages);
   const view = B.slice((pg - 1) * PER, pg * PER);
-  const from = B.length ? (pg - 1) * PER + 1 : 0,
-    to = Math.min(B.length, pg * PER);
 
   const name = (x: JobRow) => `${KIND_NAME[x.kind]} · ${REGION_NAME[x.regionKey] ?? x.regionKey}`;
   const resCell = (x: JobRow | Batch) => {
@@ -319,24 +318,7 @@ export function HistoryView() {
               </tbody>
             </table>
           </div>
-          <div className="hpager" id="hPager">
-            <span>
-              발송 회차 {B.length}회 중 {from}–{to} · 묶음별 {filtered.length}건
-            </span>
-            <div>
-              <button className="pg" disabled={pg <= 1} onClick={() => setPage(pg - 1)}>
-                ‹
-              </button>
-              {Array.from({ length: pages }, (_, i) => i + 1).map((i) => (
-                <button key={i} className={`pg ${i === pg ? "on" : ""}`} onClick={() => setPage(i)}>
-                  {i}
-                </button>
-              ))}
-              <button className="pg" disabled={pg >= pages} onClick={() => setPage(pg + 1)}>
-                ›
-              </button>
-            </div>
-          </div>
+          <Pager page={pg} pages={pages} onPage={setPage} />
         </div>
       </div>
     </section>

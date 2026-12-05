@@ -1,11 +1,11 @@
 // 상황판 한 줄 (관리자 모드): 배송지 칩, n/m곳, 추정 위치, 상태.
 // 추정 위치는 버튼 기록으로만 정한다. 실제 위치가 아니다.
 
-import { hhmm } from "./driver-core";
+import { hhmm, isCancelled } from "./driver-core";
 import type { OfficeLinkView } from "./driver-view";
 
-/** done 완료, here 도착해 있음, moving 가는 중, left 남음, failed 못 내림 */
-export type Dot = "done" | "here" | "moving" | "left" | "failed";
+/** done 완료, here 도착해 있음, moving 가는 중, left 남음, failed 못 내림, skipped 빠짐(사무실이 뺌) */
+export type Dot = "done" | "here" | "moving" | "left" | "failed" | "skipped";
 export type BoardStatus = { kind: "ok" | "late" | "fail" | "auto"; text: string };
 export type BoardLine = { dots: { kind: Dot; apt: string }[]; done: number; total: number; where: string; status: BoardStatus };
 
@@ -35,7 +35,7 @@ export function whereText(l: LinkLike, now: number): string {
 export function boardStatus(l: LinkLike): BoardStatus {
   const late = l.stops.find((s) => s.lateMin != null);
   if (late) return { kind: "late", text: `⚠ 늦음 ${late.lateMin}분` };
-  if (l.stops.some((s) => s.status === "failed")) return { kind: "fail", text: "⚠ 못 내림" };
+  if (l.stops.some((s) => s.status === "failed" && !isCancelled(s.failReason))) return { kind: "fail", text: "⚠ 못 내림" };
   if (l.stops.some((s) => s.doneAuto)) return { kind: "auto", text: "⚠ 자동 완료" };
   return { kind: "ok", text: "정상" };
 }
@@ -47,7 +47,9 @@ export function boardLine(l: LinkLike, now: number): BoardLine {
     kind: (s.status === "done"
       ? "done"
       : s.status === "failed"
-        ? "failed"
+        ? isCancelled(s.failReason)
+          ? "skipped"
+          : "failed"
         : s.status === "arrived"
           ? "here"
           : s.current && started

@@ -68,6 +68,23 @@ export function formatSeoulDate(iso: string): string {
   return formatSeoulDateTime(iso).slice(0, 10);
 }
 
+/**
+ * 화면용 짧은 날짜 "12.04" (2026-12-05). 올해가 아니면 "25.12.04"처럼 연도 두 자리를 붙인다.
+ * 목록 날짜를 주요 소식("12.02")과 같은 모양으로 맞추고 제목 줄을 덜 붐비게 하려고 쓴다.
+ */
+export function shortSeoulDate(iso: string, now: Date = new Date()): string {
+  const d = formatSeoulDate(iso);
+  if (!d) return "";
+  const md = d.slice(5).replace("-", ".");
+  return d.slice(0, 4) === formatSeoulDate(now.toISOString()).slice(0, 4) ? md : `${d.slice(2, 4)}.${md}`;
+}
+
+/** 화면용 짧은 날짜·시각 "12.04 22:16" (올해가 아니면 "25.12.04 22:16") */
+export function shortSeoulDateTime(iso: string, now: Date = new Date()): string {
+  const date = shortSeoulDate(iso, now);
+  return date ? `${date} ${formatSeoulDateTime(iso).slice(11)}` : "";
+}
+
 /** 오늘로부터 n일 전의 서울 날짜를 "YYYYMMDD" 모양으로 만든다. KOTRA 날짜 검색에 쓴다. */
 export function seoulYmdDaysAgo(daysAgo: number, now: Date = new Date()): string {
   const d = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
@@ -269,6 +286,11 @@ const KO_TITLE_FIXES: [RegExp, string][] = [
   [/\bYara\b/g, "야라"],
   [/\bTata Chemicals\b/g, "타타케미칼"],
   [/타타케미컬스?/g, "타타케미칼"],
+  // 금액 표기를 한 가지로: "14억 5천만" · "14억5천만" → "14억5,000만" (2026-12-04 번역 점검)
+  [/(\d)억\s+(\d)/g, "$1억$2"],
+  [/(\d)억(\d)천만/g, "$1억$2,000만"],
+  // 중국어 制酸(산 제조)을 "제산"(위산 줄이는 약)으로 옮긴 것 바로잡기
+  [/인산석고\s*제산/g, "인산석고 황산 제조"],
 ];
 
 export function normalizeKoTitle(title: string): string {
@@ -296,6 +318,11 @@ export function applyAiJudgment<T extends { url: string; aiSameAs?: string; aiNo
   const kept = hideIrrelevant ? items.filter((a) => !a.aiNote) : items;
   const urls = new Set(kept.map((a) => a.url));
   return kept.filter((a) => !a.aiSameAs || a.aiSameAs === a.url || !urls.has(a.aiSameAs));
+}
+
+/** AI 가 "관련 적음"으로 본 기사를 목록 뒤로 보낸다. 같은 무리 안에서는 원래 순서를 지킨다 (2026-12-05) */
+export function moveAiLowLast<T extends { aiNote?: string }>(items: T[]): T[] {
+  return [...items.filter((a) => !a.aiNote), ...items.filter((a) => a.aiNote)];
 }
 
 /** 수집 기록 한 줄의 note 에서 AI 사용량을 읽는다 (없으면 0) */

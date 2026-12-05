@@ -24,7 +24,7 @@
 //   파일 링크에는 OC가 없다(2026-11-30 확인). 그래도 링크에 OC가 붙어 오면 지우고 쓴다.
 
 import { callDataGoKr } from "../data-go-kr/common";
-import type { AdmrulDetail, DownloadedFile, HistoryRange, LawAdapter, LawKind, LawVersion } from "./types";
+import type { AdmrulDetail, BodyText, DownloadedFile, HistoryRange, LawAdapter, LawKind, LawVersion } from "./types";
 
 const ENDPOINT = "https://www.law.go.kr/DRF/lawSearch.do";
 const SERVICE_ENDPOINT = "https://www.law.go.kr/DRF/lawService.do";
@@ -162,6 +162,37 @@ export function createRealLawAdapter(oc: string): LawAdapter {
       const top = json["법령"] as Row | undefined;
       if (!top) throw new Error(`${API_NAME} 본문 응답 형식을 알 수 없습니다 (${res.maskedUrl})`);
       return ymd((top["기본정보"] as Row | undefined)?.["시행일자"]);
+    },
+    async getBodyText(kind: LawKind, versionKey: string): Promise<BodyText> {
+      if (!/^\d+$/.test(versionKey)) throw new Error(`일련번호 형식이 아닙니다: ${versionKey}`);
+      const res = await callDataGoKr({
+        endpoint: SERVICE_ENDPOINT,
+        keyParam: "OC",
+        key: oc,
+        params: kind === "law" ? { target: "law", MST: versionKey, type: "JSON" } : { target: "admrul", ID: versionKey, type: "JSON" },
+        label: `${kind} 본문 글자 ${versionKey}`,
+        apiName: API_NAME,
+      });
+      let json: Record<string, unknown>;
+      try {
+        json = JSON.parse(res.body);
+      } catch {
+        throw new Error(`${API_NAME} 본문 응답이 JSON이 아닙니다 (${res.maskedUrl})`);
+      }
+      const top = (kind === "law" ? json["법령"] : json.AdmRulService) as Row | undefined;
+      if (!top) throw new Error(`${API_NAME} 본문 응답 형식을 알 수 없습니다 (${res.maskedUrl})`);
+      // 조문은 조문단위 → 항 → 호 → 목으로 겹쳐 오고, 별표내용·부칙내용은 [[줄, …]] 겹 배열로 온다. 값 글자만 순서대로 모은다.
+      const flat = (x: unknown): string[] =>
+        Array.isArray(x) ? x.flatMap(flat) : x && typeof x === "object" ? Object.values(x).flatMap(flat) : x == null ? [] : [String(x)];
+      if (kind === "law") {
+        const byl = asList((top["별표"] as Row | undefined)?.["별표단위"] as unknown);
+        return {
+          articles: flat(top["조문"]).join("\n"),
+          addenda: flat(top["부칙"]).join("\n"),
+          tables: byl.map((b) => flat(b["별표내용"]).join("\n")).join("\n"),
+        };
+      }
+      return { articles: flat(top["조문내용"]).join("\n"), addenda: flat(top["부칙"]).join("\n"), tables: "" };
     },
     async getAdmrulDetail(serialNo: string): Promise<AdmrulDetail> {
       if (!/^\d+$/.test(serialNo)) throw new Error(`행정규칙 일련번호 형식이 아닙니다: ${serialNo}`);

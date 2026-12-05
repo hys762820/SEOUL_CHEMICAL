@@ -1,7 +1,7 @@
 "use client";
 
 import { fmt, isoDate, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
-import { reach } from "@/lib/weather/recipients";
+import { includedRowNames } from "@/lib/weather/recipients";
 import { CH, KIND_NAME, type Channel } from "@/lib/weather/types";
 import { useWeather, type ModalState } from "./store";
 
@@ -14,9 +14,9 @@ export function ScheduleModal() {
   const set = (p: Partial<ModalState>) => W.setModal({ ...M, ...p });
   const r = W.byKey[M.k];
   const t = W.target(M.k, M.kind);
-  const sigs = M.job ? M.job.sigungu : [...W.sigOnOf(M.k, M.kind)];
+  // '포함한 시·군·구' = 수신처 보기에서 실제로 보낼 곳이 있는 줄 (경기·충북은 시 단위로 묶음, 같은 순서). 지난 예약 수정 창은 저장된 목록
+  const sigs = M.job ? M.job.sigungu : includedRowNames(r.agg, t.list, W.rules, W.win);
   const n = M.job ? M.job.targetCount : t.list.length;
-  const R = reach(t.list);
   const now = new Date();
 
   const hints: [string, string][] = [];
@@ -48,21 +48,33 @@ export function ScheduleModal() {
     hints.push(["err", "보낼 대상이 없습니다 (시·군·구·수신거부 확인)."]);
     err = true;
   }
-  [...M.ch].forEach((c) => {
-    const have = c === "fax" ? R.fax : c === "mail" ? R.mail : R.sms;
-    if (M.mode === "approve" && have < n) hints.push(["warn", `${CH[c]}: 연락처가 있는 ${fmt(have)}곳에만 갑니다 (${fmt(n - have)}곳 없음).`]);
-  });
-  if (M.ch.has("talk")) hints.push(["warn", "알림톡은 채널 개설·템플릿 심사가 필요합니다."]);
-  if (!W.data.realSend || W.sample) hints.push(["info", "모의 발송입니다. 승인해도 실제로 팩스·문자·메일이 나가지 않습니다."]);
+  // 채널별 '연락처가 있는 n곳에만 갑니다' 안내는 팀 요청으로 뺐다 (연락처 없는 곳은 수신처 보기 목록에서도 빠진다)
+  // '알림톡은 채널 개설·템플릿 심사가 필요합니다.' 안내는 팀 요청으로 뺐다
+  // '모의 발송입니다 …' 안내 상자는 팀 요청으로 뺐다. 팀 규칙(AGENTS.md: 화면에 '모의 발송' 표시)은 승인 버튼 글자로 지킨다
+  const mock = !W.data.realSend || W.sample;
 
-  const okLabel = M.busy ? "처리 중…" : M.mode === "edit" ? "변경 저장" : M.send === "now" ? "승인하고 즉시 발송" : "승인하고 예약";
+  const okLabel = M.busy ? "처리 중…" : M.mode === "edit" ? "변경 저장" : M.send === "now" ? (mock ? "승인하고 즉시 발송 (모의 발송)" : "승인하고 즉시 발송") : "승인하고 예약";
   const title = M.mode === "edit" ? "예약 수정" : M.title || "발송 승인";
   const close = W.cancelModal;
+  // C안: 묶음이 2개 이상이면 창 양옆 화살표로 앞뒤 묶음을 오가고, 제목 옆 점으로 위치를 보여 준다 (초록 = 승인 완료, 긴 점 = 지금)
+  const nav = M.mode === "approve" && W.queueN > 1;
+  const doneHere = nav && W.queueDone.has(W.queueIdx);
 
   return (
     <div className="scrim open" id="scrim" onClick={(e) => e.target === e.currentTarget && close()} onKeyDown={(e) => e.key === "Escape" && close()}>
+      <div className="mnav">
+      {nav && (
+        <>
+          <button type="button" className="mnav-arr prev" aria-label="이전 묶음" title="이전 묶음" disabled={W.queueIdx === 0 || !!M.busy} onClick={() => W.goQueue(W.queueIdx - 1)}>
+            ‹
+          </button>
+          <button type="button" className="mnav-arr next" aria-label="다음 묶음" title="다음 묶음" disabled={W.queueIdx >= W.queueN - 1 || !!M.busy} onClick={() => W.goQueue(W.queueIdx + 1)}>
+            ›
+          </button>
+        </>
+      )}
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
-        {/* 오른쪽 위 닫기: 뒤에 남은 묶음까지 모두 멈추고 창 전체를 닫는다 (아래 '이 묶음 건너뛰기'·'취소'는 이 묶음만) */}
+        {/* 오른쪽 위 닫기·아래 '취소': 남은 묶음까지 모두 멈추고 창 전체를 닫는다. 앞뒤 묶음은 양옆 화살표로 오간다 */}
         <button type="button" className="x modal-x" aria-label="닫기" title="닫기" onClick={W.closeModal}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
             <path d="M6 6l12 12M18 6L6 18" />
@@ -70,13 +82,16 @@ export function ScheduleModal() {
         </button>
         <h3 id="mTitle">
           {title}
-          {M.mode === "approve" && W.queueLeft > 0 && <small style={{ fontSize: 12, color: "var(--muted)", marginLeft: 8 }}>뒤에 {W.queueLeft}개 묶음이 더 있습니다</small>}
+          {nav && (
+            <span className="mnav-dots" aria-label={`${W.queueN}개 묶음 중 ${W.queueIdx + 1}번째`}>
+              {Array.from({ length: W.queueN }, (_, i) => (
+                <i key={i} className={`${i === W.queueIdx ? "on" : ""} ${W.queueDone.has(i) ? "done" : ""}`} title={W.queueDone.has(i) ? "승인 완료" : undefined} />
+              ))}
+            </span>
+          )}
         </h3>
-        <p id="mDesc">
-          {M.mode === "edit"
-            ? "발송 일시·채널을 바꿀 수 있습니다."
-            : `${KIND_NAME[M.kind]} · ${r.n} 묶음 하나만 승인합니다. 승인자: ${W.data.user}`}
-        </p>
+        {/* 승인 창 설명('… 묶음 하나만 승인합니다. 승인자: …')은 팀 요청으로 뺐다. 지난 예약 수정 창에만 안내가 남는다 */}
+        {M.mode === "edit" && <p id="mDesc">발송 일시·채널을 바꿀 수 있습니다.</p>}
         <div className="mhead" id="mHead">
           <span>
             <small>묶음</small>
@@ -106,7 +121,7 @@ export function ScheduleModal() {
         </div>
         <div className="field">
           <label>
-            포함한 시·군·구 <small>{sigs.length}곳</small>
+            포함한 시·군·구
           </label>
           <div className="sigs-box">{sigs.join(", ") || "—"}</div>
         </div>
@@ -122,7 +137,7 @@ export function ScheduleModal() {
         )}
         <div className="field">
           <label>
-            채널 <small>여러 개 선택 가능 · {M.kind === "apt" ? "아파트 기본: 팩스(+문자)" : `${KIND_NAME[M.kind]} 기본: 연락처가 있는 채널`}</small>
+            채널
           </label>
           <div className="cchips" id="mCh">
             {(Object.keys(CH) as Channel[]).map((k) => (
@@ -151,12 +166,13 @@ export function ScheduleModal() {
         </div>
         <div className="btns">
           <button className="btn btn-ghost" id="mCancel" onClick={close}>
-            {M.mode === "approve" && W.queueLeft > 0 ? "이 묶음 건너뛰기" : "취소"}
+            취소
           </button>
-          <button className="btn btn-primary" id="mOk" disabled={err || !!M.busy} onClick={W.confirmModal}>
-            {okLabel}
+          <button className="btn btn-primary" id="mOk" disabled={err || !!M.busy || doneHere} onClick={W.confirmModal}>
+            {doneHere ? "승인 완료" : okLabel}
           </button>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ import { regionInfo, type Cell, type RegionInfo, type SnowWarn } from "@/lib/wea
 import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, whenTxt, type Cal, type RegionMeta } from "@/lib/weather/forecast";
 import { stages as stagesOf, type Stage } from "@/lib/weather/history";
 import { message, type Message } from "@/lib/weather/message";
-import { bundleKey, bundleTargets, defaultChannels, inBundle, sigOn, type BundleKey, type Target } from "@/lib/weather/recipients";
+import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, inBundle, sigOn, type BundleKey, type Target } from "@/lib/weather/recipients";
 import type { Settings } from "@/lib/weather/settings";
 import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
 import type { NewRecipient, RecipientPatch } from "@/lib/weather/server/recipients";
@@ -61,6 +61,10 @@ function useWeatherState(data: WeatherData) {
 
   /* 화면 상태 */
   const [win, setWin] = useState(6);
+  // 강설 예보 지도가 보여 주는 시점: 처음(mapMoved=false)은 3일·7일 중 가장 높은 값, 날짜를 옮기면 그 시간대(mapSlot).
+  // 지도·지역 창·수신처 보기의 '눈 강수확률'이 모두 이 시점 값을 쓴다 (2026-12-05: 지역 창 50% / 수신처 보기 90% 처럼 달랐다)
+  const [mapSlot, setMapSlot] = useState(() => ((new Date(data.now).getUTCHours() + 9) % 24 >= 12 ? 1 : 0));
+  const [mapMoved, setMapMoved] = useState(false);
   const [sel, setSel] = useState<string>(() => {
     const first = REGION_META.find((m) => agg[m.k] && regionInfo(agg[m.k].cells, 6, rules, agg[m.k].warn).ev);
     return first?.k ?? "gyeonggi";
@@ -78,7 +82,14 @@ function useWeatherState(data: WeatherData) {
   };
   const [drawer, setDrawer] = useState<DrawerState>({ open: false, k: "gyeonggi", kind: "apt", q: "", f: "all", exp: new Set(), more: {} });
   const [modal, setModal] = useState<ModalState | null>(null);
+  // 승인 창 묶음 목록과 지금 보는 위치 (C안 2026-12-05: 양옆 화살표로 앞뒤 묶음을 오간다)
   const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [qIdx, setQIdx] = useState(0);
+  const [qTitle, setQTitle] = useState<string | undefined>(undefined);
+  /** 이 창들에서 승인한 묶음 (돌아가면 '승인 완료'로 보인다) */
+  const [qDone, setQDone] = useState<Set<number>>(() => new Set());
+  /** 묶음마다 고른 채널 등을 기억해, 앞뒤로 오가도 그대로 보이게 */
+  const [qStates, setQStates] = useState<Record<number, ModalState>>({});
   const [settingsOpen, setSettingsOpen] = useState<SettingsTab | null>(null);
   const [toastMsg, setToastMsg] = useState<{ msg: string; n: number } | null>(null);
   const [localFilters, setLocalFilters] = useState<Record<BundleKey, FilterRow>>({});
@@ -134,13 +145,37 @@ function useWeatherState(data: WeatherData) {
   const isDone = (k: string, kd: RecipientKind, s: StageId) => stagesFor(k, kd).find((x) => x.id === s)?.st === "done";
   /** 보낼 것이 있는 묶음인지 (강설 구간이 있음) */
   const active = (k: string, kd: RecipientKind) => hasKind(k, kd) && !!byKey[k].info.ev;
+  /** 지도에 보이는 시점의 눈 강수확률 (시·도·시·군·구 모두 같은 규칙) */
+  const pNow = (cells: Cell[]) => (mapMoved ? (cells[mapSlot]?.p ?? 0) : Math.max(0, ...cells.slice(0, win).map((c) => c.p)));
+
+  // 묶음 발송에 담은 것 중 지금 보낼 수 없게 된 묶음(기간·예보·샘플 모드가 바뀌어 범위 밖)은 바로 뺀다.
+  // 남겨 두면 나중에 다시 범위 안으로 들어올 때 고르지 않은 지역이 저절로 담겨 보인다 (2026-12-04 수정)
+  /**
+   * 묶음 발송에 담을 수 있는 묶음: 강설 구간이 있고, 실제로 보낼 곳이 1곳 이상.
+   * (보낼 곳 0곳 묶음을 담으면 '2개 묶음 차례로 승인'을 눌러도 '보낼 대상이 없음'만 떴다 — 2026-12-04 수정)
+   */
+  const sendable = (k: string, kd: RecipientKind) => active(k, kd) && target(k, kd).list.length > 0;
+  /** 알림 대상(아직 승인 안 한 보낼 곳) / 승인 완료된 곳 — 지도 말풍선·지역 창·위쪽 칩·묶음 발송이 모두 이 값을 쓴다 */
+  const remainOf = (k: string, kd?: RecipientKind) =>
+    (kd ? [kd] : KINDS).filter((x) => sendable(k, x) && !isDone(k, x, bstage)).reduce((n, x) => n + target(k, x).list.length, 0);
+  const doneOf = (k: string) => KINDS.filter((x) => sendable(k, x) && isDone(k, x, bstage)).reduce((n, x) => n + target(k, x).list.length, 0);
+  // 고른 목록에서 빼는 기준은 '예보 범위 밖(강설 구간 없음)'. 수신처 보기에서 잠시 0곳이 된 묶음은 지우지 않고 숨기기만 해서,
+  // 스위치를 다시 켜면 묶음 발송에 그대로 돌아온다 (보이는 칩·○는 sendable 기준이라 0곳 동안은 안 보인다)
+  const activeAll = regions.flatMap((r) => KINDS.filter((kd) => active(r.k, kd)).map((kd) => bundleKey(kd, r.k)));
+  const activeSig = activeAll.join("|");
+  const [pickScope, setPickScope] = useState(activeSig);
+  if (pickScope !== activeSig) {
+    setPickScope(activeSig);
+    const keep = new Set([...pick].filter((b) => activeAll.includes(b)));
+    if (keep.size !== pick.size) setPick(keep);
+  }
 
   /** 오늘 승인 대기: KPI와 묶음 발송 패널이 같은 함수를 쓴다 */
   const pendingToday = (): PendingItem[] => {
     const out: PendingItem[] = [];
     for (const r of regions)
       for (const kd of KINDS) {
-        if (!active(r.k, kd)) continue;
+        if (!sendable(r.k, kd)) continue;
         const nx = stagesFor(r.k, kd).find((s) => s.st === "next" && (s.day === null || s.day <= 0));
         if (nx) out.push({ k: r.k, kind: kd, stage: nx.id });
       }
@@ -207,6 +242,13 @@ function useWeatherState(data: WeatherData) {
       sigunguOn: on ? [...new Set([...f.sigunguOn, name])] : f.sigunguOn.filter((x) => x !== name),
       sigunguOff: on ? f.sigunguOff.filter((x) => x !== name) : [...new Set([...f.sigunguOff, name])],
     }));
+  /** 여러 시·군·구를 한 번에 켜고 끈다 (경기 시 단위 줄: 그 시의 구 전부). 한 번에 저장해야 앞 변경이 지워지지 않는다 */
+  const toggleSigs = (k: string, kd: RecipientKind, names: string[], on: boolean) =>
+    updateFilter(k, kd, (f) => ({
+      ...f,
+      sigunguOn: on ? [...new Set([...f.sigunguOn, ...names])] : f.sigunguOn.filter((x) => !names.includes(x)),
+      sigunguOff: on ? f.sigunguOff.filter((x) => !names.includes(x)) : [...new Set([...f.sigunguOff, ...names])],
+    }));
   const toggleUnit = (k: string, kd: RecipientKind, id: string) =>
     updateFilter(k, kd, (f) => ({ ...f, unitOff: f.unitOff.includes(id) ? f.unitOff.filter((x) => x !== id) : [...f.unitOff, id] }));
   const resetFilter = (k: string, kd: RecipientKind) => updateFilter(k, kd, (f) => ({ ...f, sigunguOn: [], sigunguOff: [], unitOff: [] }));
@@ -216,12 +258,19 @@ function useWeatherState(data: WeatherData) {
     toast(r.msg);
     if (r.ok) setRecipients((R) => R.map((x) => (x.id === id ? { ...x, optout: on } : x)));
   };
-  /** 수신처 번호 고르기 · 분류 · 지역 (저장 뒤 서버에서 다시 그림 → 다른 직원 화면도 20초 안에 같아짐) */
+  /**
+   * 수신처 고치기 (거래처 목록 '수정' · 수신처 보기 '정보'). 저장되면 화면의 수신처를 바로 바꿔
+   * 수신처 보기·묶음 발송·지도·승인 창이 그 자리에서 같은 값을 쓰고, 서버에서 다시 받아 지역까지 맞춘다.
+   * 다른 직원 화면은 20초 안에(수신처 바뀐 시각 확인) 같아지고, 실제 발송은 승인할 때 DB를 다시 읽는다.
+   */
   const editRecipient = async (id: string, patch: RecipientPatch) => {
     if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용");
     const r = await recipientEditAction(id, patch);
     toast(r.msg);
-    if (r.ok) router.refresh();
+    if (r.ok) {
+      setRecipients((R) => R.map((x) => (x.id === id ? applyRecipientPatch(x, patch) : x)));
+      router.refresh();
+    }
     return r.ok;
   };
   const addRecipient = async (input: NewRecipient) => {
@@ -262,18 +311,32 @@ function useWeatherState(data: WeatherData) {
     if (!list.length) return toast(empty ? `보낼 대상이 있는 묶음이 없습니다 (대상 0곳 ${empty}개)` : "승인할 묶음이 없습니다");
     if (empty) toast(`대상이 0곳인 ${empty}개 묶음은 건너뜁니다`);
     if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용 — 승인할 수 없습니다");
-    setQueue(list.slice(1));
+    setQueue(list);
+    setQIdx(0);
+    setQTitle(title);
+    setQDone(new Set());
+    setQStates({});
     setModal(modalFor(list[0], list.length - 1, title));
   };
-  const nextInQueue = () => {
-    if (!queue.length) return setModal(null);
-    const [n, ...rest] = queue;
-    setQueue(rest);
-    setModal(modalFor(n, rest.length));
+  /** 승인 창에서 i번째 묶음으로 이동 (양옆 화살표). 지금 창의 선택은 기억해 둔다 */
+  const goQueue = (i: number) => {
+    if (!modal || modal.mode !== "approve" || i < 0 || i >= queue.length || i === qIdx || modal.busy) return;
+    setQStates((S) => ({ ...S, [qIdx]: modal }));
+    setQIdx(i);
+    setModal(qStates[i] ?? modalFor(queue[i], queue.length - 1 - i, qTitle));
+  };
+  /** 승인한 뒤: 뒤쪽에서 아직 승인 안 한 묶음 → 없으면 앞쪽 → 모두 승인했으면 창을 닫는다 */
+  const afterApprove = (done: Set<number>) => {
+    const n = queue.length;
+    const next = [...Array(n).keys()].map((d) => (qIdx + 1 + d) % n).find((i) => !done.has(i));
+    if (next === undefined) return closeModal();
+    setQIdx(next);
+    setModal(qStates[next] ?? modalFor(queue[next], n - 1 - next, qTitle));
   };
   const openEdit = (job: JobRow) => {
     const d = job.scheduledAt ? new Date(job.scheduledAt) : new Date(new Date(data.now).getTime() + 3600e3);
     setQueue([]);
+    setQIdx(0);
     setModal({ mode: "edit", k: job.regionKey, kind: job.kind, stage: job.stage, job, send: "sched", ch: new Set(job.channels), date: isoDate(d), time: hm(d), left: 0 });
   };
   const modalWhen = (m: ModalState): Date | null => (m.send === "now" ? null : fromInputs(m.date, m.time));
@@ -312,17 +375,25 @@ function useWeatherState(data: WeatherData) {
       const nx = stagesFor(m.k, m.kind).find((s) => s.st === "next" && s.id !== m.stage);
       if (nx) setStage(nx.id);
     }
-    nextInQueue();
+    // 실패하면 예전처럼 다음 묶음으로 (마지막이면 닫음)
+    if (!res.ok) {
+      if (qIdx + 1 >= queue.length) return closeModal();
+      setQIdx(qIdx + 1);
+      return setModal(qStates[qIdx + 1] ?? modalFor(queue[qIdx + 1], queue.length - 2 - qIdx, qTitle));
+    }
+    const done = new Set(qDone).add(qIdx);
+    setQDone(done);
+    afterApprove(done);
   };
-  const cancelModal = () => {
-    if (modal?.mode === "approve" && queue.length) toast(`${byKey[modal.k].n} · ${KIND_NAME[modal.kind]} 묶음은 건너뜁니다`);
-    nextInQueue();
-  };
-  /** 승인 창 오른쪽 위 X: 뒤에 남은 묶음까지 모두 멈추고 창을 닫는다 */
+  /** 승인 창 오른쪽 위 X·'취소': 남은 묶음까지 모두 멈추고 창을 닫는다 (앞뒤 이동은 양옆 화살표) */
   const closeModal = () => {
     setQueue([]);
+    setQIdx(0);
+    setQDone(new Set());
+    setQStates({});
     setModal(null);
   };
+  const cancelModal = closeModal;
 
   /* ───────── 이력 관리 ───────── */
   const cancelJobs = async (ids: number[]) => {
@@ -378,6 +449,11 @@ function useWeatherState(data: WeatherData) {
     recipients,
     live,
     win,
+    mapSlot,
+    setMapSlot,
+    mapMoved,
+    setMapMoved,
+    pNow,
     sel,
     ch,
     kind,
@@ -388,7 +464,12 @@ function useWeatherState(data: WeatherData) {
     setTodayMode,
     drawer,
     modal,
-    queueLeft: queue.length,
+    queueLeft: Math.max(0, queue.length - 1 - qIdx),
+    /** 승인 창 묶음 수 · 지금 위치 · 승인한 위치 (C안 화살표·점 표시용) */
+    queueN: queue.length,
+    queueIdx: qIdx,
+    queueDone: qDone,
+    goQueue,
     settingsOpen,
     toastMsg,
     hiddenAlerts,
@@ -413,11 +494,15 @@ function useWeatherState(data: WeatherData) {
     stagesFor,
     isDone,
     active,
+    sendable,
+    remainOf,
+    doneOf,
     pendingToday,
     messageFor,
     openDrawer,
     closeDrawer,
     toggleSig,
+    toggleSigs,
     toggleUnit,
     resetFilter,
     setOptout,

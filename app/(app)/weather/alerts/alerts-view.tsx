@@ -6,10 +6,11 @@ import type { AlertRow } from "@/lib/weather/types";
 import { AlertText } from "../alert-text";
 import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
+import { Pager } from "../pager";
 
 type Tab = "all" | "todo" | "done";
 /** 한 페이지에 보이는 알림 수 (발송 이력과 같음) */
-const PER = 8;
+const PER = 10; // 거래처 목록과 같은 10줄 (상자 길이를 거래처 목록에 맞춤)
 const TABS: [Tab, string][] = [
   ["all", "전체"],
   ["done", "확인함"],
@@ -35,8 +36,6 @@ export function AlertsView({ rows, error }: { rows: AlertRow[]; error: string | 
   const pages = Math.max(1, Math.ceil(all.length / PER)),
     pg = Math.min(page, pages);
   const view = all.slice((pg - 1) * PER, pg * PER);
-  const from = all.length ? (pg - 1) * PER + 1 : 0,
-    to = Math.min(all.length, pg * PER);
 
   return (
     <section>
@@ -48,8 +47,8 @@ export function AlertsView({ rows, error }: { rows: AlertRow[]; error: string | 
           <SampleToggle />
         </div>
       </div>
-      <div className="card">
-        <div className="card-b">
+      <div className="card al-card">
+        <div className="card-b" style={{ paddingTop: 20 }}>
           {error && <div className="hint h-warn">알림 기록을 읽지 못했습니다: {error}</div>}
           <div className="htools">
             <div className="seg">
@@ -100,24 +99,7 @@ export function AlertsView({ rows, error }: { rows: AlertRow[]; error: string | 
               </tbody>
             </table>
           </div>
-          <div className="hpager">
-            <span>
-              알림 {all.length}건 중 {from}–{to}
-            </span>
-            <div>
-              <button className="pg" disabled={pg <= 1} onClick={() => setPage(pg - 1)}>
-                ‹
-              </button>
-              {Array.from({ length: pages }, (_, i) => i + 1).map((i) => (
-                <button key={i} className={`pg ${i === pg ? "on" : ""}`} onClick={() => setPage(i)}>
-                  {i}
-                </button>
-              ))}
-              <button className="pg" disabled={pg >= pages} onClick={() => setPage(pg + 1)}>
-                ›
-              </button>
-            </div>
-          </div>
+          <Pager page={pg} pages={pages} onPage={setPage} />
         </div>
       </div>
     </section>

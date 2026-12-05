@@ -7,8 +7,8 @@ export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
  * 기간 설정은 from·to 중 하나만 있어도 된다(to 없으면 오늘까지, from 없으면 처음부터).
  */
 export type Period = 7 | 30 | "all" | "range";
-/** 구분: 법령 / 규제 */
-export type ListKind = "law" | "regulation";
+/** 구분: 법령 / 규제 / 예고(입법예고·행정예고, 2026-12-04. regulation_law_notices 를 읽는다) */
+export type ListKind = "law" | "regulation" | "notice";
 /** 변경 내용: 신설 / 삭제 / 변경(규제) / 개정(법령) */
 export type ListType = "added" | "removed" | "modified" | "revised";
 /** 일자: 최신 순(기본) / 오래된 순 */
@@ -29,7 +29,7 @@ export type ViewState = {
   from: string | null; // 기간 설정 시작일 YYYY-MM-DD (period가 "range"일 때만)
   to: string | null; // 기간 설정 종료일 YYYY-MM-DD (period가 "range"일 때만)
   page: number; // ?page=2 (기본 1). 변경 내역·해외 규제·관련 법령 목록(한 쪽 10줄 고정, 2026-12-03 줄 수 선택 없앰)
-  kind: ListKind | null; // ?kind=law|regulation (예전 ?filter=law|regulation 도 같은 뜻으로 읽는다)
+  kind: ListKind | null; // ?kind=law|regulation|notice (예전 ?filter=law|regulation 도 같은 뜻으로 읽는다)
   type: ListType | null; // ?type=added|removed|modified|revised
   applies: AppliesCode | null; // ?applies=always|check|common|use|none
   sort: ListSort; // ?sort=old (기본 new)
@@ -63,6 +63,9 @@ export const OVERSEAS_COUNTRIES = {
   AT: "오스트리아",
   SE: "스웨덴",
   IN: "인도",
+  EU: "EU",
+  CA: "캐나다",
+  TW: "대만", // 2026-12-05, 36단계
 } as const;
 export type OverseasCountry = keyof typeof OVERSEAS_COUNTRIES;
 
@@ -72,7 +75,7 @@ const COUNTRY_ORDER = Object.keys(OVERSEAS_COUNTRIES);
 export const OVERSEAS_DEFAULT_PERIOD = 30;
 
 const TABS: Tab[] = ["changes", "items", "laws", "overseas", "recipients"];
-const KINDS: ListKind[] = ["law", "regulation"];
+const KINDS: ListKind[] = ["law", "regulation", "notice"];
 const TYPES: ListType[] = ["added", "removed", "modified", "revised"];
 
 export function parseView(sp: Record<string, string | string[] | undefined>): ViewState {
@@ -180,7 +183,21 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   return s ? `/regulation?${s}` : "/regulation";
 }
 
-export const KIND_LABEL: Record<ListKind, string> = { law: "법령", regulation: "규제" };
+/**
+ * 요약 카드 3개의 이름과 누르면 갈 곳(규제 화면 카드 summary-cards.tsx 와 홈 화면 값 _lib/public.ts 가 같이 쓴다, 2026-12-05 38단계).
+ * link 는 viewHref 에 넘기는 바꿀 값(기간은 카드 기준과 같은 최근 7일).
+ */
+export const SUMMARY_CARD_LINKS: readonly { key: "regulation" | "law" | "overseas"; title: string; link: Partial<ViewState> }[] = [
+  { key: "regulation", title: "규제 변경", link: { tab: "changes", kind: "regulation", period: 7, from: null, to: null, item: null } },
+  { key: "law", title: "법령 변경", link: { tab: "changes", kind: "law", period: 7, from: null, to: null, item: null } },
+  {
+    key: "overseas",
+    title: "새 해외 문서",
+    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub" },
+  },
+];
+
+export const KIND_LABEL: Record<ListKind, string> ={ law: "법령", regulation: "규제", notice: "예고" };
 export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };
 export const SORT_LABEL: Record<ListSort, string> = { new: "최신 순", old: "오래된 순" };
 

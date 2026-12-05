@@ -2,7 +2,7 @@
 
 import { DateField } from "./date-field";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { confirmChanges, geocodeAddresses, loadChanges, loadDeliveryStore, loadHistory, parseUpload, routeVehicles, saveDeliveryStore, travelTimes, type GeocodeItem } from "../actions";
+import { confirmChanges, saveDriverEmployment, geocodeAddresses, loadChanges, loadDeliveryStore, loadHistory, parseUpload, routeVehicles, saveDeliveryStore, travelTimes, type GeocodeItem } from "../actions";
 import { loadContacts, saveContacts, setSavedContact, withContact, type SavedContacts } from "../_lib/contacts";
 import type { ParsedSheet } from "../_lib/excel";
 import { findAffected, type Affected } from "../_lib/outside";
@@ -452,8 +452,9 @@ export function DispatchApp({ today }: { today: string }) {
   const geocoding = geo !== null && geo.done < geo.total;
   // 엑셀을 읽고 위치 확인이 모두 끝나야 목록과 숫자를 보여 준다 (조금씩 늘어나면 헷갈린다).
   const loading = !!busy || geocoding || (!!sheet && geo === null);
-  // 목록은 읽자마자 보여 준다. 위치를 아직 못 찾은 곳은 '불러오는 중…' 표시를 달고 보인다.
-  const listLoading = !!busy || (!!sheet && geo === null);
+  // 이력관리: 목록을 읽자마자 보여 주고, 위치를 아직 못 찾은 곳은 '불러오는 중…' 표시를 달고 보인다.
+  // 엑셀(엑셀만 · 합쳐 보기): 조금씩 늘지 않게 위치를 다 찾은 뒤 한 번에 보여 준다.
+  const listLoading = !!busy || (!!sheet && geo === null) || (geocoding && sheet?.source !== "history");
   const pendingOf = (s: Stop) => !s.geocoded && s.issues.length === 0;
   useEffect(() => {
     if (!loading || loadStart == null) return;
@@ -614,6 +615,17 @@ export function DispatchApp({ today }: { today: string }) {
     setDrivers(fitDrivers(drivers, plan.recommend.drivers, plan.trips.map((t) => t.regionId)));
   }
 
+  /** 기사 구분(정직원·용달): 화면에 바로 반영하고 DB 기사 정보에 저장. 자동 맞춤을 다시 돌린다 */
+  function setEmployment(id: string, employment: Driver["employment"]) {
+    const next = drivers.map((d) => (d.id === id ? { ...d, employment } : d));
+    setDriversState(next);
+    saveDrivers(next);
+    lastFit.current = "";
+    void saveDriverEmployment(id, employment ?? null).then((r) => {
+      if (!r.ok) setError(`기사 구분을 저장하지 못했습니다: ${r.error}`);
+    });
+  }
+
   /** 화면에서 담당자가 기사를 바꿀 때. 휴대폰·이름만 바꾸면 배차에 영향이 없으므로 결과와 자동 맞춤을 그대로 둔다 */
   function editDrivers(next: Driver[]) {
     const key = (list: Driver[]) => JSON.stringify(list.map((d) => [d.id, d.active, d.capacityKg, d.regions]));
@@ -659,8 +671,9 @@ export function DispatchApp({ today }: { today: string }) {
   const [excelAsk, setExcelAsk] = useState<File | null>(null);
   const [diffOpen, setDiffOpen] = useState(false);
   const historyBase = useRef<ParsedSheet | null>(null);
-  // 합쳐 볼 때 올린 엑셀 (이 화면에서만 기억). [이력관리 다시 불러오기]를 해도 다시 합친다
-  const excelBase = useRef<{ sheet: ParsedSheet; name: string } | null>(null);
+  // 올린 엑셀은 이 화면에서만 기억한다 (나가거나 새로고침하면 잊음, 브라우저에 저장하지 않음).
+  // 올린 뒤에는 위쪽 [이력관리 | 엑셀 | 합쳐 보기]로 다시 올리지 않고 바꿔 본다.
+  const [excelFile, setExcelFile] = useState<{ sheet: ParsedSheet; name: string } | null>(null);
   function onUpload(file: File) {
     if (historyBase.current && sheet && sheet.source !== "excel") setExcelAsk(file);
     else void uploadExcel(file, false);
@@ -698,14 +711,31 @@ export function DispatchApp({ today }: { today: string }) {
       setBusy(null);
       return;
     }
+    const excel = { sheet: res, name: file.name };
+    setExcelFile(excel);
     const base = historyBase.current;
     if (merge && base) {
-      excelBase.current = { sheet: res, name: file.name };
-      await applyMerged(base, excelBase.current);
+      await applyMerged(base, excel);
       return;
     }
-    excelBase.current = null;
     await applyParsed(res, { source: "excel", fileName: file.name });
+  }
+
+  /** 보기 바꾸기: 다시 읽지 않고 기억해 둔 이력관리·엑셀로 (위치만 다시 찾는다) */
+  async function showView(view: Sheet["source"]) {
+    const base = historyBase.current;
+    if (view === "history" && !base) return void onHistory();
+    if (view !== "history" && !excelFile) return;
+    if (view === "merged" && !base) return;
+    setError(null);
+    const start = Date.now();
+    setLoadStart(start);
+    setNowMs(start);
+    resetResult();
+    setTab("list");
+    if (view === "history") await applyParsed(base!, { source: "history", fileName: "이력관리" });
+    else if (view === "excel") await applyParsed(excelFile!.sheet, { source: "excel", fileName: excelFile!.name });
+    else await applyMerged(base!, excelFile!);
   }
 
   async function applyMerged(base: ParsedSheet, excel: { sheet: ParsedSheet; name: string }) {
@@ -714,9 +744,7 @@ export function DispatchApp({ today }: { today: string }) {
   }
 
   /** [이력관리에서 불러오기]: 접수 DB 의 발주된 건을 엑셀처럼 (읽기만) */
-  /** keepExcel: 합쳐 보던 중이면 새 이력관리에 같은 엑셀을 다시 합친다 */
-  async function onHistory(keepExcel = false) {
-    if (!keepExcel) excelBase.current = null;
+  async function onHistory() {
     if (!deliveryDate) {
       setError("먼저 배차 날짜를 고르세요.");
       return;
@@ -736,7 +764,8 @@ export function DispatchApp({ today }: { today: string }) {
         return;
       }
       historyBase.current = res;
-      if (keepExcel && excelBase.current) await applyMerged(res, excelBase.current);
+      // 합쳐 보던 중이면 새 이력관리에 기억해 둔 엑셀을 다시 합친다
+      if (sheet?.source === "merged" && excelFile) await applyMerged(res, excelFile);
       else await applyParsed(res, { source: "history", fileName: `이력관리 · 발주된 건 ${res.receipts}건` });
     } catch (e) {
       setError(`이력관리를 불러오지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
@@ -1211,7 +1240,7 @@ export function DispatchApp({ today }: { today: string }) {
   const reloadLinks = async (date = deliveryDate) => {
     const r = await loadOffice(date).catch(() => null);
     if (!r?.ok) return;
-    setLinks(r.state.links.map(({ token, tripId, truckId, stopKey }) => ({ token, tripId, truckId, stopKey })));
+    setLinks(r.state.links.map(({ token, tripId, truckId, stopKey, departedAt }) => ({ token, tripId, truckId, stopKey, departed: departedAt != null })));
     setRealSend(r.state.realSend);
   };
   const hasRoutes = !!routed?.length;
@@ -1221,7 +1250,7 @@ export function DispatchApp({ today }: { today: string }) {
     loadOffice(deliveryDate)
       .then((r) => {
         if (!alive || !r.ok) return;
-        setLinks(r.state.links.map(({ token, tripId, truckId, stopKey }) => ({ token, tripId, truckId, stopKey })));
+        setLinks(r.state.links.map(({ token, tripId, truckId, stopKey, departedAt }) => ({ token, tripId, truckId, stopKey, departed: departedAt != null })));
         setRealSend(r.state.realSend);
       })
       .catch(() => {});
@@ -1247,7 +1276,14 @@ export function DispatchApp({ today }: { today: string }) {
       window.alert(`일정이 바뀐 곳이 있어 보낼 수 없습니다.\n\n${flaggedInRoute.map((x) => `· ${x.apt}: ${x.what}`).join("\n")}\n\n빨간 줄에서 [노선에서 빼기] 또는 [그대로 두기]를 먼저 누르세요.`);
       return;
     }
-    const targets = routed.map((v) => ({ v, ...sendStateOf(v, links, stopById) })).filter((x) => x.state !== "sent");
+    const all = routed.map((v) => ({ v, ...sendStateOf(v, links, stopById) })).filter((x) => x.state !== "sent");
+    // 기사님이 출발한 노선은 다시 보내지 않는다 (진행 기록이 사라짐). 관리자 모드에서 바뀐 곳만 [빼기]
+    const departed = all.filter((x) => x.state === "changed" && x.link?.departed);
+    if (departed.length)
+      window.alert(
+        `기사님이 이미 출발한 노선은 다시 보내지 않습니다.\n\n${departed.map((x) => `· ${x.v.driverName ?? x.v.id} · ${x.v.tripNo ?? ""}노선`).join("\n")}\n\n관리자 모드에서 바뀐 곳만 [빼기] 하세요.`,
+      );
+    const targets = all.filter((x) => !departed.includes(x));
     if (!targets.length) return;
     const noDriver = targets.filter((x) => !x.v.truckId || !drivers.some((d) => d.id === x.v.truckId));
     if (noDriver.length) {
@@ -1578,7 +1614,7 @@ export function DispatchApp({ today }: { today: string }) {
             aria-label="배차 날짜"
           />
           <span
-            className={`order-last ml-auto ${dbState === "ok" && !dbError ? badge.ok : dbState === "loading" ? badge.neutral : badge.differ}`}
+            className={`order-last ${dbState === "ok" && !dbError ? badge.ok : dbState === "loading" ? badge.neutral : badge.differ}`}
             title={dbError ?? "배송일·약속 시간·확정 노선·기사 목록을 견적번호로 DB 에 저장합니다. 엑셀 내용과 경로는 저장하지 않습니다."}
           >
             {dbState === "loading" ? "DB 불러오는 중" : dbState === "off" ? "DB 연결 안 됨 · 이 브라우저에만 저장" : dbError ? "DB 저장 실패 · 다시 시도 중" : dbSaving ? "DB 저장 중…" : "DB 저장됨"}
@@ -1590,14 +1626,51 @@ export function DispatchApp({ today }: { today: string }) {
           {/* 접수내역 엑셀 (배차 날짜 오른쪽) */}
           <span className="ml-3 flex flex-wrap items-center gap-2">
           {excelButton("엑셀 올리기", btn.secondary)}
-          <button type="button" className={btn.secondary} disabled={!deliveryDate || !!busy || geocoding} onClick={() => void onHistory(sheet?.source === "merged")}>
-            {sheet && sheet.source !== "excel" ? "이력관리 다시 불러오기" : "이력관리에서 불러오기"}
-          </button>
+          {/* 이력관리 새로고침 (엑셀만 보는 중에는 숨김: 위 보기 칸의 '이력관리'로 돌아간다) */}
+          {sheet?.source !== "excel" && (
+            <button type="button" className={btn.secondary} disabled={!deliveryDate || !!busy || geocoding} onClick={() => void onHistory()}>
+              {!sheet ? "이력관리에서 불러오기" : "이력관리 새로고침"}
+            </button>
+          )}
+          {/* 엑셀을 올린 뒤: 다시 올리지 않고 바꿔 보기 */}
+          {excelFile && sheet && (
+            <span className="inline-flex overflow-hidden rounded-lg border border-line text-[13px] font-semibold" role="group" aria-label="보기" title={`엑셀: ${excelFile.name}`}>
+              {(
+                [
+                  { v: "history", label: "이력관리" },
+                  { v: "excel", label: "엑셀" },
+                  { v: "merged", label: "합쳐 보기" },
+                ] as const
+              ).map((o, i) => (
+                <button
+                  key={o.v}
+                  type="button"
+                  aria-pressed={sheet.source === o.v}
+                  disabled={!!busy || geocoding || (o.v === "merged" && !historyBase.current)}
+                  onClick={() => sheet.source !== o.v && void showView(o.v)}
+                  className={`cursor-pointer px-3 py-1.5 disabled:cursor-not-allowed disabled:opacity-40 ${i > 0 ? "border-l border-line" : ""} ${
+                    sheet.source === o.v ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-canvas"
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </span>
+          )}
+          </span>
+          {/* 지금 자료 상태 (오른쪽 끝) */}
           {sheet && (
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
-              <span title={sheet.source === "history" ? "이력관리 DB 에서 불러옴 (들어올 때마다 최신)" : sheet.merge ? `같은 견적번호는 이력관리 내용을 씀 · 엑셀 ${sheet.merge.skipped}줄은 이미 있음` : undefined}>
-                {sheet.source === "history" ? "이력관리" : sheet.source === "excel" ? `엑셀만 (${sheet.fileName})` : `이력관리 + 엑셀 ${sheet.merge?.added ?? 0}건`}{" "}
-                <b className="font-semibold text-ink">{stops.length}곳</b>
+            <span className="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+              <span
+                title={
+                  sheet.source === "history"
+                    ? "이력관리 DB 에서 불러옴 (들어올 때마다 최신)"
+                    : sheet.merge
+                      ? `${sheet.fileName} · 같은 견적번호는 이력관리 내용을 씀 · 엑셀 ${sheet.merge.skipped}줄은 이미 있음`
+                      : sheet.fileName
+                }
+              >
+                {sheet.source === "history" ? "이력관리" : sheet.source === "excel" ? "엑셀" : `이력관리 + 엑셀 ${sheet.merge?.added ?? 0}건`}
               </span>
               {!loading && issueStops.length > 0 && (
                 <>
@@ -1622,14 +1695,8 @@ export function DispatchApp({ today }: { today: string }) {
                   </button>
                 </>
               )}
-              {sheet.source !== "history" && (
-                <button type="button" className={btn.small} disabled={!!busy || geocoding} onClick={() => void onHistory()}>
-                  이력관리만 보기
-                </button>
-              )}
             </span>
           )}
-          </span>
           {sheet && !loading && otherTabs.length > 0 && (
             <span className="ml-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-muted">
               날짜 목록:
@@ -1713,7 +1780,7 @@ export function DispatchApp({ today }: { today: string }) {
         {diffOpen && sheet?.merge && (
           <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-line text-[12.5px]">
             <p className="border-b border-line bg-[#fff8e6] px-2 py-1.5 text-[12px] text-[#8a5a00]">
-              같은 견적은 이력관리 내용을 씁니다. 엑셀이 맞으면 이력관리에서 고친 뒤 [이력관리 다시 불러오기]를 누르세요 (엑셀은 다시 합쳐집니다).
+              같은 견적은 이력관리 내용을 씁니다. 엑셀이 맞으면 이력관리에서 고친 뒤 [이력관리 새로고침]을 누르세요 (엑셀은 다시 합쳐집니다).
             </p>
             <table className="w-full border-collapse">
               <thead className="sticky top-0 bg-canvas text-left text-[11.5px] text-muted">
@@ -1914,6 +1981,7 @@ export function DispatchApp({ today }: { today: string }) {
               }}
               drivers={drivers}
               onDriversChange={editDrivers}
+              onEmploymentChange={setEmployment}
               onAutoFit={autoFitDrivers}
               autoFit={driversTouchedOn !== deliveryDate}
               maxStops={maxStops}

@@ -16,6 +16,8 @@ import { loadItemList } from "./item-list";
 import type { RegulationItem } from "./items";
 import { LAW_WATCH } from "./law-watch";
 import type { AppliesNoteList, LawWatch } from "./law-watch";
+import { AD_GROUP_NAME, AD_TABLE } from "./antidumping-view";
+import type { AdMatch } from "./antidumping-view";
 
 export type { LawItems, RelatedItem } from "./change-words";
 /** 감시 법령 이름 → 관련 품목 */
@@ -111,6 +113,21 @@ const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string 
   },
 };
 
+/**
+ * 감시 고시 본문에서 사람이 확인한 품목 한글 이름(RULE_ITEMS 이유 "고시 첨부 PDF: 수산화나트륨(Sodium Hydroxide) …"의 한글 이름).
+ * 덤핑방지관세 규칙·예고를 품목 이름으로 맞출 때 쓴다(antidumping.ts, 2026-12-04 28단계). 품목 번호 → 이름들.
+ */
+export function ruleItemNames(): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  for (const v of Object.values(RULE_ITEMS)) {
+    for (const it of v.items) {
+      const name = it.reason.match(/:\s*([가-힣]+)\(/)?.[1];
+      if (name) out.set(it.no, [...new Set([...(out.get(it.no) ?? []), name])]);
+    }
+  }
+  return out;
+}
+
 const LIST_REASON: Record<AppliesNoteList, (v: string) => string> = {
   hazmat: (v) => `위험물 · ${v}`,
   kreach: (v) => `화평법 등록대상기존화학물질 · ${v}`,
@@ -133,6 +150,8 @@ export function lawGroupCountForItem(lawItems: LawItemsMap, itemNo: number): num
     const related = lawItems.get(head.name) ?? list.map((w) => lawItems.get(w.name)).find(Boolean);
     if (related && (related.all || related.items.some((i) => i.no === itemNo))) n += 1;
   }
+  // 덤핑방지관세 묶음(2026-12-04): 지금 걸린 품목이면 하나 더
+  if (lawItems.get(AD_GROUP_NAME)?.items.some((i) => i.no === itemNo)) n += 1;
   return n;
 }
 
@@ -194,7 +213,34 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
     }
     out.set(w.name, { all, reason, items: [...items.values()].sort((a, b) => a.no - b.no), ...(rule?.note ? { note: rule.note } : {}) });
   }
+  await addAntidumpingItems(db, list, out);
   return out;
+}
+
+/**
+ * 덤핑방지관세(2026-12-04, 28단계): 규칙 이름마다 걸린 품목(변경 내역 법령 줄의 관련 품목·메일)과
+ * 묶음 이름 "덤핑방지관세 부과 규칙"에 지금 걸린 품목 전부(관련 법령 탭 품목 거르기·품목 상세). 부과 기간이 끝난 고시는 묶음에서 뺀다.
+ * 표가 아직 없으면 아무것도 더하지 않는다.
+ */
+async function addAntidumpingItems(db: SupabaseClient, list: { no: number; nameKo: string }[], out: LawItemsMap): Promise<void> {
+  const { data, error } = await db.from(AD_TABLE).select("kind, name, period_end, matched_items, is_active");
+  if (error) return; // 표 없음 등: 덤핑방지관세 관련 품목 없이
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const group = new Map<number, RelatedItem>();
+  for (const r of data ?? []) {
+    const items: RelatedItem[] = [];
+    for (const m of (r.matched_items ?? []) as AdMatch[]) {
+      const it = list.find((x) => x.no === m.no);
+      if (!it) continue;
+      const why = [m.hs.length ? `HS ${m.hs.map((h) => `${h.slice(0, 4)}.${h.slice(4, 6)}`).join(", ")}` : "", m.names.length ? `이름 ${m.names.join(", ")}` : ""].filter(Boolean).join(" · ");
+      items.push({ no: m.no, nameKo: it.nameKo, reason: `덤핑방지관세 ${m.level} · ${why}` });
+    }
+    if (items.length === 0) continue;
+    out.set(String(r.name), { all: false, reason: "", items });
+    const ended = r.kind === "고시" && r.period_end != null && String(r.period_end).slice(0, 10) < today;
+    if (r.is_active && !ended) for (const i of items) group.set(i.no, i);
+  }
+  out.set(AD_GROUP_NAME, { all: false, reason: "", items: [...group.values()].sort((a, b) => a.no - b.no) });
 }
 
 /**

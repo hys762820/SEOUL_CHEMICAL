@@ -72,6 +72,23 @@ export type RouteSnapshot = { v: 1; backDriveMin: number; stops: SnapStop[] };
 /** 같은 노선인지 볼 때 쓰는 열쇠 (견적번호 순서) */
 export const stopKeyOf = (stops: { quoteNos: string[] }[]) => stops.map((s) => s.quoteNos.join("+")).join("/");
 
+/**
+ * 다시 보낼 때 무엇이 바뀌었나 (기사님 문자에 적는다). 예: "A-1 빠짐 · A-2 추가 · 순서 바뀜"
+ * 배송지는 견적번호(없으면 아파트 이름)로 같은 곳인지 본다.
+ */
+export function routeChanges(before: { apt: string; quoteNos: string[] }[], after: { apt: string; quoteNos: string[] }[]): string {
+  const key = (s: { apt: string; quoteNos: string[] }) => (s.quoteNos.length ? s.quoteNos.join("+") : `apt:${s.apt}`);
+  const was = new Set(before.map(key));
+  const now = new Set(after.map(key));
+  const removed = before.filter((s) => !now.has(key(s))).map((s) => `${s.apt} 빠짐`);
+  const added = after.filter((s) => !was.has(key(s))).map((s) => `${s.apt} 추가`);
+  const keptBefore = before.map(key).filter((k) => now.has(k));
+  const keptAfter = after.map(key).filter((k) => was.has(k));
+  const reordered = keptBefore.join("/") !== keptAfter.join("/") ? ["순서 바뀜"] : [];
+  const parts = [...removed, ...added, ...reordered];
+  return parts.length ? parts.join(" · ") : "시간·내용 바뀜";
+}
+
 export type DriverStopView = {
   seq: number;
   apt: string;
