@@ -131,7 +131,10 @@ export async function listItems(): Promise<BidItem[]> {
 /** 취소 공고가 아닌 것. 공고 종류가 비어 있는 공고도 남긴다. */
 const NOT_CANCELLED = "notice_kind.is.null,notice_kind.neq.취소공고";
 
-export type NoticeFilter ={ status?: ReviewStatus; itemId?: number; keyword?: string; includeClosed?: boolean };
+/** 목록 정렬. close: 마감이 가까운 순(마감된 것도 볼 때는 늦은 순), posted: 최근에 게시된 순 */
+export type NoticeSort = "close" | "posted";
+
+export type NoticeFilter = { status?: ReviewStatus; itemId?: number; keyword?: string; includeClosed?: boolean; sort?: NoticeSort };
 
 export async function listNotices(filter: NoticeFilter, now: Date): Promise<NoticeRow[]> {
   const db = createSupabaseAdminClient();
@@ -140,7 +143,9 @@ export async function listNotices(filter: NoticeFilter, now: Date): Promise<Noti
   if (filter.itemId) query = query.eq("matched_item_id", filter.itemId);
   if (filter.keyword) query = query.ilike("notice_name", `%${filter.keyword.replace(/[%_,]/g, " ")}%`);
   if (!filter.includeClosed) query = query.gte("bid_close_at", now.toISOString()).or(NOT_CANCELLED);
-  const { data, error } = await query.order("bid_close_at", { ascending: !filter.includeClosed }).limit(300);
+  // 게시 시각이 비어 있는 공고는 맨 아래로 보낸다.
+  const ordered = filter.sort === "posted" ? query.order("notice_at", { ascending: false, nullsFirst: false }) : query.order("bid_close_at", { ascending: !filter.includeClosed });
+  const { data, error } = await ordered.limit(300);
   if (error) throw new Error(`공고 조회 실패: ${error.message}`);
   return (data ?? []) as NoticeRow[];
 }
