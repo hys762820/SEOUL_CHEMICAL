@@ -317,7 +317,7 @@ function ItemBlock({
   );
 }
 
-/** 펼친 품목의 자세히: 이름 바로 아래 작은 한 줄(영문명·CAS·세부품명번호 · 상태 · 마지막 변경) + 키워드 줄 */
+/** 펼친 품목의 자세히: 정보 표 3칸(영문명·CAS 번호·세부품명번호 / 상태 / 마지막 변경) + 키워드 줄 */
 function ItemDetail({
   meta,
   topic,
@@ -338,27 +338,35 @@ function ItemDetail({
   return (
     // 스위치(32px) + 사이(12px) + 왼쪽 여백(16px) = 60px: 품목 이름 줄과 왼쪽 끝을 맞춘다.
     <div className="pr-4 pb-3 pl-[60px] max-[480px]:pl-4">
-      {/* 자리를 덜 차지하게 한 줄로. 상태는 스위치(연두)와 겹치지 않게 노랑(켜짐)·회색(꺼짐) 표시 */}
-      <p className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-faint">
-        {item.sub && (
-          <span className="text-muted">
-            {topic === "news" ? "" : `${meta.sub} `}
-            {item.sub}
-          </span>
-        )}
-        <span
-          className={`inline-flex items-center gap-1 rounded-full px-2 text-[11.5px] leading-[20px] font-bold ${
-            item.enabled ? "bg-[#fff3d1] text-[#9a6400]" : "bg-[#eef0f4] text-muted"
-          }`}
-        >
-          <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#f0a91a]" : "bg-[#b4bccb]"}`} />
-          {item.enabled ? meta.on : meta.off}
-        </span>
-        <span>
-          마지막 변경 {item.changedAt ?? "-"}
-          {item.changedBy && ` · ${item.changedBy}`}
-        </span>
-      </p>
+      {/* 정보 표 3칸. 상태는 스위치(연두)와 겹치지 않게 노랑(켜짐)·회색(꺼짐) 표시 */}
+      <dl className="grid grid-cols-3 divide-x divide-[#e6ebf3] rounded-lg border border-[#e1e7f0] bg-white text-[12.5px] max-[480px]:grid-cols-1 max-[480px]:divide-x-0 max-[480px]:divide-y">
+        <div className="min-w-0 px-3 py-2">
+          <dt className="text-[11px] font-semibold text-faint">{meta.sub}</dt>
+          <dd className="mt-0.5 truncate font-semibold text-ink" title={item.sub}>
+            {item.sub ?? "-"}
+          </dd>
+        </div>
+        <div className="min-w-0 px-3 py-2">
+          <dt className="text-[11px] font-semibold text-faint">상태</dt>
+          <dd className="mt-0.5">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 text-[11.5px] leading-[20px] font-bold ${
+                item.enabled ? "bg-[#fff3d1] text-[#9a6400]" : "bg-[#eef0f4] text-muted"
+              }`}
+            >
+              <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#f0a91a]" : "bg-[#b4bccb]"}`} />
+              {item.enabled ? meta.on : meta.off}
+            </span>
+          </dd>
+        </div>
+        <div className="min-w-0 px-3 py-2">
+          <dt className="text-[11px] font-semibold text-faint">마지막 변경</dt>
+          <dd className="mt-0.5 truncate text-ink" title={item.changedBy}>
+            {item.changedAt ?? "-"}
+            {item.changedBy && <span className="ml-1.5 text-faint">{item.changedBy}</span>}
+          </dd>
+        </div>
+      </dl>
 
       {kinds.length > 0 && (
         <div className="mt-2.5 grid gap-2">
