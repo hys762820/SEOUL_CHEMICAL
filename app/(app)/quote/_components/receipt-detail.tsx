@@ -155,7 +155,9 @@ export function ReceiptDetail({
 
   return (
     <>
-      <section className="mb-1 rounded-xl border border-line bg-white px-4 pt-2.5 pb-3">
+      {/* 접수 내역 보기에서는 흰 카드가 화면 아래 끝까지 늘어난다(2026-12-05 담당자 요청).
+          위쪽 메뉴 64 + 본문 위 여백 24 + '← 이력관리 목록' 줄 40 + 아래 여백 24 + 카드 아래 4 = 156px 을 뺀 높이. */}
+      <section className={`mb-1 rounded-xl border border-line bg-white px-4 pt-2.5 pb-3 ${view === "sheet" ? "min-[900px]:min-h-[calc(100dvh-156px)]" : ""}`}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="min-w-0 text-[20px] leading-tight font-extrabold tracking-[-0.03em] break-words">{draft.apartmentName || record.apartment_name}</h1>
           <span className="flex items-center gap-3">
