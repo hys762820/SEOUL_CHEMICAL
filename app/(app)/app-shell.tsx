@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
-export type SubMenuIcon = "snow" | "clock" | "sliders" | "chart" | "news" | "list" | "award" | "doc" | "truck";
+export type SubMenuIcon = "snow" | "clock" | "sliders" | "chart" | "news" | "list" | "award" | "doc" | "truck" | "clipboard";
 
 export type MenuItem = {
   /** 상단 메뉴를 눌렀을 때 가는 주소 */
@@ -182,6 +182,13 @@ const ICON_PATHS: Record<SubMenuIcon, React.ReactNode> = {
       <path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z" />
       <circle cx="7.5" cy="17.5" r="1.8" />
       <circle cx="17.5" cy="17.5" r="1.8" />
+    </>
+  ),
+  clipboard: (
+    <>
+      <rect x="8" y="2" width="8" height="4" rx="1" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+      <path d="m9 14 2 2 4-4" />
     </>
   ),
 };

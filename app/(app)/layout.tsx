@@ -23,7 +23,7 @@ const MENU: MenuItem[] = [
     sub: [
       { href: "/news", label: "뉴스", icon: "news" },
       { href: "/news/settings", label: "품목·키워드", icon: "sliders" },
-      { href: "/regulation", label: "규제", icon: "doc" },
+      { href: "/regulation", label: "규제", icon: "clipboard" },
     ],
   },
   {
