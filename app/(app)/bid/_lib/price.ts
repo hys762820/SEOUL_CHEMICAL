@@ -33,11 +33,19 @@ export type TonPrice = {
   note: string | null;
 };
 
-/** 수량을 톤으로 바꾼다. '식', '포'처럼 무게가 아닌 단위는 null. */
+const TON = "(?:톤|ton|t|m/t|mt)";
+/** 톤을 적는 여러 표기. 예: 톤, t(톤), 톤(ton) */
+const TON_UNIT = new RegExp(`^${TON}(?:\\(${TON}\\))?$`);
+
+/**
+ * 수량을 톤으로 바꾼다. '식', '포'처럼 무게가 아닌 단위는 null.
+ * '톤백', '1ton/bag', '25kg' 같은 포장 단위는 바꾸지 않는다. 포장 하나의 무게가 공고서에만 적혀 있어서다.
+ */
 export function toTons(quantity: number | null, unit: string | null): number | null {
   if (quantity === null || quantity <= 0 || !unit) return null;
-  const u = unit.trim().toLowerCase();
-  if (u === "톤" || u === "ton" || u === "t" || u === "m/t" || u === "mt") return quantity;
+  // 조달청이 괄호를 &#40; &#41; 로 줄 때가 있다.
+  const u = unit.replaceAll("&#40;", "(").replaceAll("&#41;", ")").replace(/\s/g, "").toLowerCase();
+  if (TON_UNIT.test(u)) return quantity;
   if (u === "kg" || u === "㎏" || u === "킬로그램") return quantity / 1000;
   return null;
 }
