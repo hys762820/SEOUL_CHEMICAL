@@ -395,3 +395,22 @@ export async function loadNewsForScreen() {
     now: Date.now(), // 화면을 만든 시각. 기간 계산 기준 (서버·브라우저 화면이 같게)
   };
 }
+
+/**
+ * 홈 화면용(public.ts): 주요 소식에 쓰는 국내·해외 기사와 수집 상태만 읽는다. (2026-12-05)
+ * 뉴스 화면(loadNewsForScreen)과 같은 규칙(숨김·스크랩·꺼 둔 품목 제외)을 쓰되, 홈에 필요 없는 KOTRA 는 읽지 않고
+ * 지난 기사 지우기도 하지 않는다(뉴스 화면과 예약 실행이 한다). 국내·해외를 동시에 읽어 홈이 빨리 뜨게 한다.
+ */
+export async function loadNewsForHome() {
+  const [rules, hidden, scrapped] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks()]);
+  const excluded = new Set([...hidden, ...scrapped]);
+  const [domestic, overseas] = await Promise.all([
+    settle(() => loadDomestic(rules, excluded)),
+    settle(() => loadOverseas(rules, excluded)),
+  ]);
+  const status = await loadStatus({
+    naver: domestic.ok ? domestic.data.mode : undefined,
+    newsdata: overseas.ok ? overseas.data.mode : undefined,
+  });
+  return { domestic, overseas, status, productWords: rules.productWords, now: Date.now() };
+}

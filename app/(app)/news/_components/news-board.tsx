@@ -15,7 +15,7 @@
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
 // 맨 위에는 수집 상태와 주요 소식(news-overview.tsx)을 보여 준다.
 // 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
-// AI 가 "업무 관련 적음"으로 본 기사에는 회색 "AI: 관련 적음" 표시가 붙는다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
+// AI 가 "업무 관련 적음"으로 본 기사에는 작은 회색 "관련 적음(AI)" 표시가 붙고 목록 맨 뒤로 간다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
 
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useMemo, useState, useTransition } from "react";
@@ -85,7 +85,7 @@ function SourcesFooter() {
     </footer>
   );
 }
-import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, similarGroupIds } from "../_lib/text";
+import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, shortSeoulDate, shortSeoulDateTime, similarGroupIds } from "../_lib/text";
 import { pageWindow } from "../_lib/paging";
 
 type Props = {
@@ -161,7 +161,7 @@ const WideContext = createContext(false);
 
 /** 칸 설명 줄 뒤에 붙는 "새 기사 저장" 시각 (새 기사가 없던 수집은 시각이 바뀌지 않는다) */
 function savedNote(result: Outcome<{ savedAt?: string }>): string {
-  return result.ok && result.data.savedAt ? ` · 새 기사 저장 ${formatSeoulDateTime(result.data.savedAt)}` : "";
+  return result.ok && result.data.savedAt ? ` · 새 기사 저장 ${shortSeoulDateTime(result.data.savedAt)}` : "";
 }
 
 /**
@@ -467,7 +467,7 @@ function CollectButton({ status }: { status: CollectionStatus[] }) {
           className="text-[12.5px] whitespace-nowrap text-muted"
           title="NewsData(국내·해외·중국 기사)는 무료 사용량 때문에 6시간마다 받습니다. 그 전에 누르면 정부 보도자료·KOTRA·경제지만 받습니다."
         >
-          기사 전체 수집 {formatSeoulDateTime(new Date(nextAt).toISOString()).slice(11)}부터
+          {formatSeoulDateTime(new Date(nextAt).toISOString()).slice(11)}부터 전체 기사 다시 받기 가능
         </span>
       )}
       {result && (
@@ -605,7 +605,7 @@ function ProductsView({
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
-                meta={`${a.press} · ${formatSeoulDateTime(a.publishedAt)}`}
+                meta={`${a.press} · ${shortSeoulDateTime(a.publishedAt)}`}
               />
             )} />
           )}
@@ -638,7 +638,7 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
         ) : null
       }
       // 정부 보도자료는 날짜만 보인다 (산업통상부는 시각 없이 날짜만 준다)
-      meta={`${a.press || "언론사 정보 없음"} · ${a.source === "gov" ? formatSeoulDate(a.publishedAt) : formatSeoulDateTime(a.publishedAt)}`}
+      meta={`${a.press || "언론사 정보 없음"} · ${a.source === "gov" ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt)}`}
     />
   );
 }
@@ -775,7 +775,7 @@ function TradeView({
                   {kotraType === ALL && a.topic && <Tag>{a.topic}</Tag>}
                 </>
               }
-              meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
+              meta={`${a.press} · ${shortSeoulDate(a.publishedAt)}`}
             />
           )} />
         )}
@@ -817,7 +817,7 @@ function TradeView({
                   )}
                 </>
               }
-              meta={`${a.press} · ${a.source === "gov" ? formatSeoulDate(a.publishedAt) : formatSeoulDateTime(a.publishedAt)}`}
+              meta={`${a.press} · ${a.source === "gov" ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt)}`}
             />
           )} />
         )}
@@ -879,7 +879,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
-            meta={`${a.press} · ${formatSeoulDateTime(a.publishedAt)}`}
+            meta={`${a.press} · ${shortSeoulDateTime(a.publishedAt)}`}
           />
         )} />
       )}
@@ -922,9 +922,9 @@ function KotraCard({
   const related = (a: NewsArticle) => isRelated(a, productWords) || (a.industry?.includes("화학") ?? false);
   // "그 밖의 나라"를 고른 뒤 새 수집으로 그 기사가 없어지면 버튼이 사라지므로 전체로 돌린다
   const selected = country === OTHER_COUNTRIES && otherCount === 0 ? ALL : country;
-  const shown = uniqueByUrl(selected === ALL ? searched : searched.filter(inCountry)).sort(
-    (a, b) => Number(related(b)) - Number(related(a)),
-  );
+  // 순서: 초록 "회사 관련"(제목에 회사 품목) → 산업 분류만 화학 → 나머지 (2026-12-05: 회사 관련 기사가 화학 일반 기사 아래 묻히지 않게)
+  const rank = (a: NewsArticle) => (isRelated(a, productWords) ? 0 : related(a) ? 1 : 2);
+  const shown = uniqueByUrl(selected === ALL ? searched : searched.filter(inCountry)).sort((a, b) => rank(a) - rank(b));
   // 회사와 관련이 적은 기사(K-뷰티, 치약 표시 기준 등)는 접어 두고 버튼으로 펼친다.
   // 관련 기사가 하나도 없거나, 검색·화학 관련만으로 이미 좁혔으면 접지 않는다.
   const relatedCount = shown.filter(related).length;
@@ -986,7 +986,7 @@ function KotraCard({
                 {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
-            meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
+            meta={`${a.press} · ${shortSeoulDate(a.publishedAt)}`}
           />
         )}
           after={
@@ -1028,7 +1028,7 @@ const WIDE_PAGE_SIZE = 6;
  * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 1쪽부터 다시 보여 준다.
  */
 function MoreList({
-  items,
+  items: given,
   render,
   pageSize = PAGE_SIZE,
   after,
@@ -1040,6 +1040,9 @@ function MoreList({
   after?: React.ReactNode;
 }) {
   const wide = useContext(WideContext);
+  // AI 가 "업무 관련 적음"으로 본 기사는 목록 맨 뒤로 보낸다 (2026-12-05: 1쪽에 꼭 볼 기사가 먼저 오게).
+  // 나머지 기사끼리의 순서는 그대로 둔다 (네이버 기사는 AI 판단을 하지 않아 순서가 바뀌지 않는다)
+  const items = moveAiLowLast(given);
   // 목록이 "다른 목록"으로 바뀌었을 때만(품목·검색어·기간을 바꿔 맨 앞 기사가 달라짐) 1쪽으로 돌아간다.
   // 기사 하나를 숨기거나 새로 수집해 건수만 바뀐 경우에는 보던 쪽을 그대로 둔다.
   const listId = items[0]?.url ?? "";
@@ -1200,7 +1203,10 @@ function ArticleItem({
           rel="noopener noreferrer"
           // 영어 원문은 제목에 마우스를 올리면 보인다 (2026-12-04: 한 화면에 뉴스가 다 보이게 원문 줄을 뺐다)
           title={original && !keepOriginal ? `원문: ${original}` : undefined}
-          className="block text-[17px] leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+          // AI 가 "관련 적음"으로 본 기사는 제목을 옅게 (훑어볼 때 눈이 덜 가게, 2026-12-05)
+          className={`block text-[17px] leading-[1.45] font-semibold hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky ${
+            article?.aiNote ? "text-muted" : "text-ink"
+          }`}
         >
           {title}
         </a>
@@ -1218,9 +1224,9 @@ function ArticleItem({
           {article?.aiNote && (
             <span
               title={`AI 판단: ${article.aiNote}`}
-              className="rounded border border-line bg-canvas px-1.5 py-px text-[12px] font-semibold text-faint"
+              className="cursor-help text-[12px] text-faint"
             >
-              AI: 관련 적음
+              관련 적음(AI) ·
             </span>
           )}
           <span>{meta}</span>
@@ -1350,7 +1356,7 @@ function ScrapButton({ article }: { article: NewsArticle }) {
         className={`shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[12px] font-semibold disabled:opacity-60 ${
           on
             ? "border-brand-sky bg-brand-sky-pale text-brand-sky"
-            : "border-line bg-white text-muted hover:border-brand-sky hover:text-brand-sky focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+            : "border-line bg-white text-muted hover:border-brand-sky hover:text-brand-sky focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
         }`}
       >
         {pending ? "…" : on ? "★ 스크랩됨" : "☆ 스크랩"}
@@ -1399,7 +1405,7 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const who = s.scrappedBy.split("@")[0];
-  const meta = [s.press, s.publishedAt ? `기사 ${formatSeoulDate(s.publishedAt)}` : "", `${who} 스크랩 ${formatSeoulDate(s.scrappedAt)}`]
+  const meta = [s.press, s.publishedAt ? `기사 ${shortSeoulDate(s.publishedAt)}` : "", `${who} 스크랩 ${shortSeoulDate(s.scrappedAt)}`]
     .filter(Boolean)
     .join(" · ");
   return (
@@ -1486,7 +1492,7 @@ function HideButton({ href, title, source }: { href: string; title: string; sour
         type="button"
         onClick={() => setOpen(true)}
         title="이 기사 숨기기"
-        className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-[12px] font-semibold text-muted opacity-100 hover:border-[#c62828] hover:text-[#c62828] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+        className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-[12px] font-semibold text-muted opacity-100 hover:border-[#c62828] hover:text-[#c62828] focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
       >
         숨기기
       </button>

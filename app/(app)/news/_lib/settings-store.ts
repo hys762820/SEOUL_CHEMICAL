@@ -5,6 +5,7 @@
 // 표를 못 읽으면(아직 반영 전 등) 기본 규칙으로 동작하고, 화면은 그대로 열린다.
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { normalizeKoTitle } from "./text";
 import { buildRules, DEFAULT_RULES, type ExtraExcludeWord, type NewsRules, type ProductOverride } from "./rules";
 
 const OVERRIDES = "news_product_overrides";
@@ -155,9 +156,21 @@ export async function listHiddenArticles(): Promise<HiddenArticle[]> {
     .order("hidden_at", { ascending: false })
     .limit(500);
   if (error) throw new Error(`숨긴 기사 읽기 실패: ${error.message}`);
+  // 해외 기사는 숨길 때 원문(영어·중국어) 제목이 저장돼 있다. 아직 기사가 남아 있고 번역 제목이 있으면 그걸 보인다 (2026-12-05)
+  const ko = new Map<string, string>();
+  const links = (data ?? []).map((r) => r.link as string);
+  for (let i = 0; i < links.length; i += 100) {
+    const { data: rows } = await createSupabaseAdminClient()
+      .from("news_articles")
+      .select("link, translated_title")
+      .in("link", links.slice(i, i + 100))
+      .neq("source", "naver") // 네이버 기사는 번역하지 않는다 (번역 제목이 늘 비어 있지만 한 번 더 막는다)
+      .not("translated_title", "is", null);
+    for (const r of rows ?? []) ko.set(r.link as string, normalizeKoTitle(r.translated_title as string));
+  }
   return (data ?? []).map((r) => ({
     link: r.link as string,
-    title: r.title as string,
+    title: ko.get(r.link as string) ?? (r.title as string),
     hiddenAt: r.hidden_at as string,
     hiddenBy: (r.hidden_by as string | null) ?? null,
   }));
