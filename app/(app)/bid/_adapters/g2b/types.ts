@@ -151,6 +151,18 @@ export type G2bNoticeItem = {
   deliveryPlace: string | null;
 };
 
+/** 조달청 물품 목록의 세부품명 하나 */
+export type G2bCatalogItem = {
+  /** 세부품명번호 10자리 */
+  no: string;
+  /** 세부품명. 조달청이 정한 정식 이름 */
+  name: string;
+  /** 세부품명 해설. 이름이 같은 품목을 가려내는 데 쓴다 */
+  description: string | null;
+  /** 조달청이 지금 쓰는 번호인지 */
+  inUse: boolean;
+};
+
 export type NoticeQuery = {
   /** 공고 일시 범위. 나라장터 API는 한 번에 7일까지만 받는다. */
   from: Date;
@@ -184,4 +196,8 @@ export interface G2bClient {
   listContracts(query: { from: Date; to: Date; keyword: string }): Promise<G2bContract[]>;
   /** 공고 1건의 계약(API 1회). 변경 계약까지 모두 온다. 계약 업체 이름은 주지 않는다. 계약 전이면 빈 배열. */
   listNoticeContracts(noticeNo: string): Promise<G2bContract[]>;
+  /** 세부품명번호 하나를 조달청 물품 목록에서 찾는다(API 1회). 없는 번호면 null. */
+  findCatalogItem(no: string): Promise<G2bCatalogItem | null>;
+  /** 세부품명에 keyword 가 들어간 것을 조달청 물품 목록에서 찾는다(API 1회). limit 건까지. total 은 찾은 전체 수. */
+  searchCatalogItems(keyword: string, limit: number): Promise<{ items: G2bCatalogItem[]; total: number }>;
 }
