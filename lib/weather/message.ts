@@ -4,7 +4,7 @@ import { esc, fillT, plain, type Settings } from "./settings";
 import { KIND_NAME, type RecipientKind, type StageId } from "./types";
 
 // 안내문 만들기 — 설정의 템플릿(제목·본문·마무리)을 유지하고 아래 줄만 자동으로 넣거나 뺀다.
-//  - 대설 특보(발령): 본문 첫 줄 앞에 "기상청 대설주의보(경보)가 발령되었습니다 (MM.DD HH:MM 발표)."
+//  - 대설 특보(발령): 본문 첫 줄 앞에 "기상청 대설주의보(경보)가 발령되었습니다." (발표 시각은 자료 줄에)
 //  - 정정(④) + 대설 특보 해제: "대설 특보가 해제되었습니다 (MM.DD HH:MM 발표)."로 시작
 //  - 출처 줄: 모든 채널 끝에 "자료: 기상청 단기예보 MM.DD HH:MM 발표" (+ 특보 발표 시각)
 //  - 예상 신적설: 팩스·메일 표에만 기상청 값 그대로 (문자·알림톡은 넣지 않음)
@@ -62,7 +62,8 @@ export function message(o: {
     .filter(Boolean);
   const w = o.warn;
   if (w?.status === "on" && stage !== 4) {
-    lines.unshift(`기상청 ${warnName(w)}가 발령되었습니다 (${tmLabel(w.issuedAt)} 발표).`);
+    // 발표 시각은 아래 자료 줄에 있어 문장에서는 뺐다 (2026-12-05)
+    lines.unshift(`기상청 ${warnName(w)}가 발령되었습니다.`);
   }
   if (w?.status === "off" && stage === 4) lines.unshift(`대설 특보가 해제되었습니다 (${tmLabel(w.issuedAt)} 발표).`);
   const issued = tmLabel(o.issuedAt);
