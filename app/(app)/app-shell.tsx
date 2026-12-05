@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { SettingsButton } from "./settings/_components/settings-button";
 
 export type SubMenuIcon = "snow" | "clock" | "sliders" | "chart" | "news" | "list" | "award" | "doc" | "truck";
 
@@ -81,7 +82,7 @@ export function AppShell({
             }`}
           >
             {/* 세로로만 내려 본다. 가로는 숨겨 여닫는 동안 가로 스크롤 막대가 생기지 않게 한다. */}
-            <div className="sticky top-16 max-h-[calc(100vh-4rem)] overflow-x-hidden overflow-y-auto max-[720px]:static max-[720px]:max-h-none">
+            <div className="sticky top-16 flex h-[calc(100vh-4rem)] flex-col overflow-x-hidden overflow-y-auto max-[720px]:static max-[720px]:h-auto max-[720px]:flex-row max-[720px]:items-center">
               {/* 여닫는 화살표. 좁은 화면에서는 메뉴를 늘 펼쳐 두므로 숨긴다. */}
               {/* 화살표는 늘 오른쪽 끝에 둔다(접힌 40px 에서는 가운데쯤). 여닫는 동안 자리가 튀지 않는다. */}
               <div className="flex justify-end pt-2.5 pr-1.5 max-[720px]:hidden">
@@ -105,7 +106,7 @@ export function AppShell({
                 aria-label={`${current.label} 메뉴`}
                 // 접을 때 바로 숨기지 않고 흐려지게 한다. 너비는 펼친 크기(200px)로 두어 줄어드는 동안 글자가 줄바꿈되지 않는다.
                 // 좁은 화면에서는 늘 보인다.
-                className={`grid w-[200px] gap-1 px-3 pt-1.5 pb-4 transition-[opacity,visibility] duration-200 ease-out motion-reduce:transition-none max-[720px]:flex max-[720px]:w-auto max-[720px]:overflow-x-auto max-[720px]:px-4 max-[720px]:py-2 max-[720px]:visible max-[720px]:opacity-100 ${
+                className={`grid w-[200px] gap-1 px-3 pt-1.5 pb-4 transition-[opacity,visibility] duration-200 ease-out motion-reduce:transition-none max-[720px]:flex max-[720px]:w-auto max-[720px]:min-w-0 max-[720px]:flex-1 max-[720px]:overflow-x-auto max-[720px]:px-4 max-[720px]:py-2 max-[720px]:visible max-[720px]:opacity-100 ${
                   collapsed ? "invisible opacity-0" : "visible opacity-100"
                 }`}
               >
@@ -126,6 +127,11 @@ export function AppShell({
                   );
                 })}
               </nav>
+              {/* 환경설정(톱니바퀴): 넓으면 화면 왼쪽 아래 구석에 고정(버튼 쪽에서 정한다), 좁으면 메뉴 줄 오른쪽 끝.
+                  팝업과 저장은 app/(app)/settings/ (2026-12-04 팀 합의, 접수및견적 담당). 지금은 각 탭에 영향 없음. */}
+              <div className="flex-none max-[720px]:pr-2">
+                <SettingsButton />
+              </div>
             </div>
           </aside>
         )}
