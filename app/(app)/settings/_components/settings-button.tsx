@@ -108,6 +108,8 @@ export function SettingsButton() {
     const half = Math.ceil(items.length / 2);
     return [items.slice(0, half), items.slice(half)];
   }, [items]);
+  /** 화면의 줄: 두 단이면 [왼쪽 i번째, 오른쪽 i번째], 한 단이면 한 품목씩 */
+  const rows = useMemo(() => columns[0].map((item, i) => (columns[1]?.[i] ? [item, columns[1][i]] : [item])), [columns]);
 
   return (
     <>
@@ -205,34 +207,33 @@ export function SettingsButton() {
             ) : items.length === 0 ? (
               <p className="py-10 text-center text-[13px] text-faint">{query ? "찾는 품목·키워드가 없습니다." : "품목이 없습니다."}</p>
             ) : (
-              // 품목이 10개를 넘으면 왼쪽·오른쪽 두 단(위에서 아래로 가나다순), 10개 이하면 한 줄에 한 품목.
-              // 두 단은 서로 따로 움직여서, 펼친 품목의 자세히는 그 품목 바로 아래(같은 단)에 열린다.
-              <div className={columns.length > 1 ? "grid min-[640px]:grid-cols-2" : ""}>
-                {columns.map((column, ci) => (
-                  <div key={ci} className={`min-w-0 ${ci === 1 ? "min-[640px]:border-l min-[640px]:border-line-soft" : ""}`}>
-                    {column.map((item) => (
-                      <ItemBlock
-                        key={item.key}
-                        meta={meta}
-                        topic={topic}
-                        item={item}
-                        open={item.key === expanded}
-                        onOpen={() => setExpanded(item.key === expanded ? null : item.key)}
-                        onToggle={(kind, keyword, enabled) => toggle(topic, item.key, kind, keyword, enabled)}
-                        onAddKeyword={(kind, keyword) =>
-                          change(() =>
-                            addKeywordAction(
-                              { topic, itemKey: item.key, kind, keyword },
-                              item.keywords.filter((k) => k.kind === kind).map((k) => k.keyword),
-                            ),
-                          )
-                        }
-                        onRemove={(kind, keyword) => change(() => removeAddedAction({ topic, itemKey: item.key, kind, keyword }))}
-                      />
-                    ))}
-                  </div>
-                ))}
-              </div>
+              // 품목이 10개를 넘으면 왼쪽·오른쪽 두 단(앞 절반·뒤 절반, 위에서 아래로 가나다순), 10개 이하면 한 줄에 한 품목.
+              // 두 단은 줄마다 맞춰 둔다(왼쪽 i번째와 오른쪽 i번째가 한 줄). 펼친 품목은 자기 칸 아래로만 늘어나고 옆 칸은 그대로 위에 붙는다.
+              rows.map((row) => (
+                <div key={row[0].key} className={`border-b border-line-soft ${row.length > 1 || columns.length > 1 ? "grid items-start min-[640px]:grid-cols-2" : ""}`}>
+                  {row.map((item, i) => (
+                    <ItemBlock
+                      key={item.key}
+                      meta={meta}
+                      topic={topic}
+                      item={item}
+                      right={i === 1}
+                      open={item.key === expanded}
+                      onOpen={() => setExpanded(item.key === expanded ? null : item.key)}
+                      onToggle={(kind, keyword, enabled) => toggle(topic, item.key, kind, keyword, enabled)}
+                      onAddKeyword={(kind, keyword) =>
+                        change(() =>
+                          addKeywordAction(
+                            { topic, itemKey: item.key, kind, keyword },
+                            item.keywords.filter((k) => k.kind === kind).map((k) => k.keyword),
+                          ),
+                        )
+                      }
+                      onRemove={(kind, keyword) => change(() => removeAddedAction({ topic, itemKey: item.key, kind, keyword }))}
+                    />
+                  ))}
+                </div>
+              ))
             )}
           </div>
         </div>
@@ -265,6 +266,7 @@ function ItemBlock({
   meta,
   topic,
   item,
+  right,
   open,
   onOpen,
   onToggle,
@@ -274,6 +276,8 @@ function ItemBlock({
   meta: Meta;
   topic: Topic;
   item: ItemRow;
+  /** 두 단 중 오른쪽 칸(왼쪽에 나눔 선) */
+  right: boolean;
   open: boolean;
   onOpen: () => void;
   onToggle: (kind: KeywordKind | "", keyword: string, enabled: boolean) => void;
@@ -283,7 +287,11 @@ function ItemBlock({
   const hasKeywords = TOPIC_KINDS[topic].length > 0;
   const changed = !item.added && (item.enabled !== item.tabEnabled || item.keywords.some((k) => k.enabled !== k.tabEnabled));
   return (
-    <div className={`border-b border-line-soft transition-colors ${open ? "bg-[#f6f8fc]" : ""}`}>
+    <div
+      className={`min-w-0 self-stretch transition-colors ${right ? "min-[640px]:border-l min-[640px]:border-line-soft max-[639px]:border-t max-[639px]:border-line-soft" : ""} ${
+        open ? "bg-[#f6f8fc]" : ""
+      }`}
+    >
       <div className="flex items-center gap-3 px-4 py-1.5">
         <Switch label={`${item.name} 켜기`} checked={item.enabled} onChange={(value) => onToggle("", "", value)} />
         <button
@@ -291,7 +299,7 @@ function ItemBlock({
           aria-expanded={open}
           onClick={onOpen}
           title={open ? "접기" : "자세히 보기"}
-          className="group flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none focus-visible:underline"
+          className="group flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
         >
           <span className={`min-w-0 truncate font-semibold group-hover:text-brand-navy ${item.enabled ? "text-ink" : "text-faint"}`}>{item.name}</span>
           {item.added && <Badge title="환경설정에서 추가한 품목입니다. 연동하면 각 탭에 생깁니다.">더함</Badge>}
@@ -309,7 +317,7 @@ function ItemBlock({
   );
 }
 
-/** 펼친 품목의 자세히: 정보 카드(영문명·CAS·세부품명번호 / 상태 / 마지막 변경) + 키워드 줄 */
+/** 펼친 품목의 자세히: 이름 바로 아래 작은 한 줄(영문명·CAS·세부품명번호 · 상태 · 마지막 변경) + 키워드 줄 */
 function ItemDetail({
   meta,
   topic,
@@ -330,30 +338,27 @@ function ItemDetail({
   return (
     // 스위치(32px) + 사이(12px) + 왼쪽 여백(16px) = 60px: 품목 이름 줄과 왼쪽 끝을 맞춘다.
     <div className="pr-4 pb-3 pl-[60px] max-[480px]:pl-4">
-      <dl className="grid grid-cols-3 divide-x divide-[#e6ebf3] rounded-lg border border-[#e1e7f0] bg-white text-[12.5px] max-[480px]:grid-cols-1 max-[480px]:divide-x-0 max-[480px]:divide-y">
-        <div className="min-w-0 px-3 py-2">
-          <dt className="text-[11px] font-semibold text-faint">{meta.sub}</dt>
-          <dd className="mt-0.5 truncate font-semibold text-ink" title={item.sub}>
-            {item.sub ?? "-"}
-          </dd>
-        </div>
-        <div className="min-w-0 px-3 py-2">
-          <dt className="text-[11px] font-semibold text-faint">상태</dt>
-          <dd className="mt-0.5">
-            <span className={`inline-flex items-center gap-1 text-[12.5px] font-bold ${item.enabled ? "text-[#2f7a1d]" : "text-muted"}`}>
-              <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#5fb63f]" : "bg-[#b4bccb]"}`} />
-              {item.enabled ? meta.on : meta.off}
-            </span>
-          </dd>
-        </div>
-        <div className="min-w-0 px-3 py-2">
-          <dt className="text-[11px] font-semibold text-faint">마지막 변경</dt>
-          <dd className="mt-0.5 truncate text-ink" title={item.changedBy}>
-            {item.changedAt ?? "-"}
-            {item.changedBy && <span className="ml-1.5 text-faint">{item.changedBy}</span>}
-          </dd>
-        </div>
-      </dl>
+      {/* 자리를 덜 차지하게 한 줄로. 상태는 스위치(연두)와 겹치지 않게 노랑(켜짐)·회색(꺼짐) 표시 */}
+      <p className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-faint">
+        {item.sub && (
+          <span className="text-muted">
+            {topic === "news" ? "" : `${meta.sub} `}
+            {item.sub}
+          </span>
+        )}
+        <span
+          className={`inline-flex items-center gap-1 rounded-full px-2 text-[11.5px] leading-[20px] font-bold ${
+            item.enabled ? "bg-[#fff3d1] text-[#9a6400]" : "bg-[#eef0f4] text-muted"
+          }`}
+        >
+          <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#f0a91a]" : "bg-[#b4bccb]"}`} />
+          {item.enabled ? meta.on : meta.off}
+        </span>
+        <span>
+          마지막 변경 {item.changedAt ?? "-"}
+          {item.changedBy && ` · ${item.changedBy}`}
+        </span>
+      </p>
 
       {kinds.length > 0 && (
         <div className="mt-2.5 grid gap-2">
