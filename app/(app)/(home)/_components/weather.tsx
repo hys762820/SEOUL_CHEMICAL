@@ -24,7 +24,7 @@ export function Weather({ today, forecast, top }: { today: string; forecast: Her
     // 본문 여백(px-8, pt-6)만큼 밖으로 넓힌다. 넓은 화면에서는 배경 층(아래 absolute)이 화면 왼쪽 끝~오른쪽 끝을 채운다.
     // 좁은 화면(720px 이하)은 이 section 바탕으로 배경을 그린다.
     <section
-      className="-mx-8 -mt-6 bg-cover bg-[center_35%] max-[720px]:-mx-4 max-[720px]:-mt-3.5 min-[721px]:h-[280px] min-[721px]:bg-none"
+      className="-mx-8 -mt-6 bg-cover bg-[center_35%] max-[720px]:-mx-4 max-[720px]:-mt-3.5 min-[721px]:bg-none"
       style={{ backgroundImage: `url(${heroBg.src})` }}
     >
       {/*
@@ -32,7 +32,7 @@ export function Weather({ today, forecast, top }: { today: string; forecast: Her
         z-index 를 주지 않아 위쪽 메뉴(sticky, z-10) 밑으로 지나간다.
       */}
       <div
-        className="pointer-events-none absolute inset-x-0 h-[280px] bg-cover bg-[center_35%] max-[720px]:hidden"
+        className="pointer-events-none absolute inset-x-0 h-[380px] bg-cover bg-[center_35%] max-[720px]:hidden"
         style={{ backgroundImage: `url(${heroBg.src})` }}
         aria-hidden="true"
       >
@@ -40,7 +40,7 @@ export function Weather({ today, forecast, top }: { today: string; forecast: Her
         <div className="absolute inset-x-0 bottom-0 h-16 bg-[linear-gradient(to_bottom,transparent,#f6f8fb)]" />
       </div>
 
-      <div className="relative z-[1] mx-auto max-w-[1480px] px-10 pt-4 pb-14 max-[720px]:px-5 max-[720px]:pb-10">
+      <div className="relative z-[1] mx-auto max-w-[1480px] px-10 pt-4 pb-12 max-[720px]:px-5 max-[720px]:pb-10">
       {/* 맨 위 줄: 관세환율(홈 최상단) */}
       {top}
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -58,7 +58,7 @@ export function Weather({ today, forecast, top }: { today: string; forecast: Her
           </p>
           <p className="mt-1 flex flex-wrap items-end gap-x-4">
             <span
-              className={`font-serif text-[56px] leading-none font-light tracking-[-0.02em] tabular-nums max-[480px]:text-[44px] ${forecast ? "text-brand-navy" : "text-[#8ea2c4]"}`}
+              className={`font-serif text-[46px] leading-none font-light tracking-[-0.02em] tabular-nums max-[480px]:text-[44px] ${forecast ? "text-brand-navy" : "text-[#8ea2c4]"}`}
             >
               {forecast?.startAt ?? "--:--"}
             </span>

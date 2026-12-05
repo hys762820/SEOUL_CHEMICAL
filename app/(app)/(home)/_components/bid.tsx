@@ -1,24 +1,28 @@
-// 나라장터 입찰 카드: 위 원형 차트(오늘·어제 신규 공고를 품목별로, 주황부터) + 오늘·어제 건수 + 범례, 아래 마감 가까운 공고(D-N).
+// 나라장터 입찰 카드: 위 원형 차트(오늘·어제 신규 공고를 품목별로 색을 나눔: 파랑 → 보라 → 청록 → 주황) + 오늘·어제 건수 + 범례, 아래 마감 가까운 공고(D-N).
 // 값은 입찰의 public.ts(getBidNewNotices)만 부른다. 건수는 notices 길이가 아니라 count 를 쓴다.
 
 import Link from "next/link";
 import { getBidNewNotices, type BidNewNotice, type BidNewNotices } from "../../bid/_lib/public";
 import { attempt } from "../_lib/attempt";
-import { daysLeft, monthDayTime, num } from "../_lib/format";
+import { daysLeft, monthDayTime, num, seoulToday } from "../_lib/format";
+import { previewBid } from "../_lib/preview";
 import { Card, DDay, Empty, LoadFailed } from "./card";
 import { Donut, Legend, OTHER, SERIES, type Slice } from "./chart";
 
 const LIST_LIMIT = 2;
 
-export async function BidCard() {
-  const bid = await attempt<BidNewNotices>("입찰 신규 공고", () => getBidNewNotices());
+/** preview = 예시 화면(가짜 값, '예시' 표시) */
+export async function BidCard({ preview = false }: { preview?: boolean }) {
+  const today = seoulToday();
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const bid = preview ? { ok: true as const, value: previewBid(today, yesterday) } : await attempt<BidNewNotices>("입찰 신규 공고", () => getBidNewNotices());
   const at = bid.ok ? monthDayTime(bid.value.lastCollectedAt) : null;
   return (
     <Card
       icon="bid"
       title="나라장터 입찰"
       // 입찰은 '지금 수집'을 눌러야 공고가 들어오므로 건수와 마지막 수집 시각을 함께 보여 준다
-      meta={bid.ok ? (at ? `마지막 수집 ${at}` : "아직 수집 전") : undefined}
+      meta={preview ? "예시" : bid.ok ? (at ? `마지막 수집 ${at}` : "아직 수집 전") : undefined}
       href="/bid"
       linkLabel="입찰 공고"
     >
@@ -55,7 +59,17 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
             <Figure label="오늘 신규" value={bid.today.count} strong />
             <Figure label="어제 신규" value={bid.yesterday.count} />
           </div>
-          <div className="mt-2">{slices.length > 0 ? <Legend slices={slices} /> : <p className="text-[12px] text-faint">오늘·어제 신규 공고 없음</p>}</div>
+          <div className="mt-2">
+            {slices.length > 0 ? (
+              <>
+                {/* 원형 차트의 색 = 품목. 공고가 여러 품목이면 조각이 나뉜다 */}
+                <p className="mb-1 text-[11px] font-semibold text-faint">품목별 공고 수</p>
+                <Legend slices={slices} />
+              </>
+            ) : (
+              <p className="text-[12px] text-faint">오늘·어제 신규 공고 없음</p>
+            )}
+          </div>
         </div>
       </div>
 
@@ -76,8 +90,8 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
 
 function Figure({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
   return (
-    <div className={`rounded-xl px-2.5 py-1.5 ${strong ? "bg-[#fff1e8]" : "bg-[#f6f8fb]"}`}>
-      <span className={`block text-[11px] font-semibold ${strong ? "text-[#c4561c]" : "text-muted"}`}>{label}</span>
+    <div className={`rounded-xl px-2.5 py-1.5 ${strong ? "bg-brand-sky-pale" : "bg-[#f6f8fb]"}`}>
+      <span className={`block text-[11px] font-semibold ${strong ? "text-brand-sky" : "text-muted"}`}>{label}</span>
       <span className="block text-[20px] leading-tight font-extrabold text-ink tabular-nums">
         {num(value)}
         <span className="ml-0.5 text-[11.5px] font-bold text-faint">건</span>
