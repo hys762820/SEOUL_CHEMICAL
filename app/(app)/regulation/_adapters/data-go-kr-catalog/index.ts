@@ -7,7 +7,7 @@ import { createSampleCatalogAdapter } from "./sample";
 import type { CatalogAdapter } from "./types";
 
 export type { CatalogAdapter, DatasetInfo } from "./types";
-export { HS_CODE_DATASET_ID } from "./types";
+export { HS_CODE_DATASET_ID, STD_NAME_DATASET_ID } from "./types";
 
 export function getCatalogAdapter(useSample = false): CatalogAdapter {
   return useSample ? createSampleCatalogAdapter() : createRealCatalogAdapter();

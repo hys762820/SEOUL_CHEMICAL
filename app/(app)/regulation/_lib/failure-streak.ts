@@ -19,7 +19,8 @@ const seoulDate = (d: Date) => SEOUL_DAY.format(d);
 export const FAILURE_STREAK_ALERT = 3;
 
 /** 실행 기록 출처(collection_runs.source) 중 규제 매일 확인이 남기는 것 */
-export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs", "regulation-assembly", "regulation-agency-notices", "regulation-gazette"] as const;
+// regulation-hs(매일 HS 점검 UNI-PASS)는 2026-12-05(40단계)부터 남기지 않아 뺀다(지난 실패 기록으로 알림이 남지 않게).
+export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-agency-notices", "regulation-gazette"] as const;
 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
@@ -49,7 +50,8 @@ export function failureKeys(r: RunRecord): FailureKey[] {
   const out = new Map<string, FailureKey>();
   const add = (label: string, key = "") => out.set(`${label}\u0000${key}`, { label, key });
   if (r.source === "regulation-customs" || r.source === "regulation-hs") {
-    const label = r.source === "regulation-customs" ? SOURCE_INFO.customs.label : "HS 점검(관세청 UNI-PASS)";
+    // regulation-hs 는 2026-12-05(40단계)부터 남기지 않는다(읽기 목록에서도 뺐다). 지난 기록을 읽게 되더라도 이름은 이렇게
+    const label = r.source === "regulation-customs" ? SOURCE_INFO.customs.label : "HS 점검(지난 기록)";
     const codes = lines.map((l) => l.match(/^(\d{10}):/)?.[1]).filter((c): c is string => Boolean(c));
     if (codes.length === 0) add(label);
     for (const c of codes) add(label, c);

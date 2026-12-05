@@ -29,6 +29,8 @@ export type LawWatch = {
 const COMMON: Record<string, AppliesNote> = {
   관세법: { text: "모든 수입에 적용" },
   "관세법 제226조에 따른 세관장확인물품 및 확인방법 지정고시": { text: "모든 수입에 적용" },
+  // 2026-12-05(40단계): 별표가 HS 10자리 번호와 품명 자체라 모든 품목에 걸린다
+  "관세ㆍ통계통합품목분류표": { text: "모든 품목의 HS 번호·품명에 적용" },
   위험물안전관리법: { text: "위험물로 분류된 품목에 적용", list: "hazmat" },
   산업안전보건법: { text: "화학물질 취급 전반(MSDS 근거 법)에 적용" },
   "화학물질의 등록 및 평가 등에 관한 법률": { text: "등록 대상 화학물질에 적용", list: "kreach" },
@@ -76,7 +78,14 @@ const ADMIN_RULES: { name: string; query: string; why: string }[] = [
   { name: "전략물자수출입고시", query: "전략물자수출입고시", why: "전략물자(수출입 통제 품목) 목록 자체" },
   { name: "비료 공정규격 설정", query: "비료 공정규격 설정", why: "비료로 쓰는 품목의 성분·규격 기준" },
   { name: "식품첨가물의 기준 및 규격", query: "식품첨가물의 기준 및 규격", why: "식품첨가물로 쓰는 품목의 기준·규격" },
+  // 2026-12-05(40단계): UNI-PASS 대신 HS부호 변경을 이 고시 개정으로 안다. 가운데 점은 "ㆍ"(U+318D), 국가법령정보 이름 그대로
+  { name: "관세ㆍ통계통합품목분류표", query: "통합품목분류표", why: "HS 10자리 번호·품명 자체" },
 ];
+
+/** HS부호 목록 고시(40단계). 이 고시가 바뀌면 변경 내역·메일에 HS부호 목록 갱신 안내를 붙인다 */
+export const HS_TABLE_RULE = "관세ㆍ통계통합품목분류표";
+export const HS_TABLE_RULE_NOTICE =
+  "HS부호가 바뀌었을 수 있습니다. 공공데이터포털에 새 HS부호·표준품명 파일이 올라오면 목록을 갱신하세요.";
 
 /** applicability.ts 기준 해당 여부. */
 export function lawApplies(lawName: string): Applies {

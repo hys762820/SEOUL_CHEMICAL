@@ -48,7 +48,8 @@ export type LastRun = {
   success: boolean;
   failedSources: string[]; // 예: ["세관장확인(관세청)", "위험물(소방청)"]. 화면에는 보이지 않는다(연속 실패만 팝업, failure-streak.ts)
   newHsFileModified: string | null; // 매일 실행이 찾은 "새 HS부호 파일" 수정일 (세관장확인 note에서 읽음)
-  hsApiMissing: string[]; // 매일 HS 점검(UNI-PASS)이 찾은 없는 번호 "코드(번호. 품명)" (regulation-hs note에서 읽음)
+  newStdFileModified: string | null; // 매일 실행이 찾은 "새 표준품명 파일" 수정일 (세관장확인 note에서 읽음, 2026-12-05 40단계)
+  hsApiMissing: string[]; // 늘 빈 목록(매일 HS 점검 UNI-PASS 를 2026-12-05 40단계에 없앰)
 };
 
 /** 요약 카드의 "해당 품목" 태그 하나. no가 null이면 "모든 품목"(누를 수 없음). */
@@ -291,7 +292,7 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   const { data, error } = await db
     .from("collection_runs")
     .select("source, started_at, success, error, note")
-    .in("source", ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs"])
+    .in("source", ["regulation-customs", "regulation-chem", "regulation-law"]) // regulation-hs 는 2026-12-05(40단계)부터 남기지 않음
     .order("started_at", { ascending: false })
     .limit(4);
   if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
@@ -309,14 +310,15 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   // run-check.ts가 세관장확인 note에 "새 HS부호 파일(수정일 YYYY-MM-DD)"을 남긴다.
   const customsNote = String(rows.find((r) => r.source === "regulation-customs")?.note ?? "");
   const newHsFileModified = customsNote.match(/새 HS부호 파일\(수정일 (\d{4}-\d{2}-\d{2})\)/)?.[1] ?? null;
-  const hsNote = String(rows.find((r) => r.source === "regulation-hs")?.note ?? "");
-  const hsApiMissing = (hsNote.match(/없는 번호: (.+)$/)?.[1] ?? "").split(", ").filter(Boolean);
+  // 표준품명 파일(40단계): 같은 note 에 "새 표준품명 파일(수정일 YYYY-MM-DD)"
+  const newStdFileModified = customsNote.match(/새 표준품명 파일\(수정일 (\d{4}-\d{2}-\d{2})\)/)?.[1] ?? null;
   return {
     startedAt: latest,
     success: rows.every((r) => r.success),
     failedSources: [...failed],
     newHsFileModified,
-    hsApiMissing,
+    newStdFileModified,
+    hsApiMissing: [], // 매일 HS 점검(UNI-PASS)을 없앴다(2026-12-05 40단계). 안내 띠 "HS 코드 점검: 없는 번호"는 더 나오지 않는다
   };
 }
 

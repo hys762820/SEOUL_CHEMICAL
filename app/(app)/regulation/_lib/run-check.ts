@@ -24,19 +24,20 @@ import { buildChemBaseline } from "./chem-baseline";
 import type { ChemBaseline } from "./chem-baseline";
 import { buildCustomsBaseline } from "./customs-baseline";
 import type { CustomsBaseline } from "./customs-baseline";
-import { getCatalogAdapter, HS_CODE_DATASET_ID } from "../_adapters/data-go-kr-catalog";
+import { getCatalogAdapter, HS_CODE_DATASET_ID, STD_NAME_DATASET_ID } from "../_adapters/data-go-kr-catalog";
+import { hsAllCodes, hsStdNames } from "./hs-files";
 import { HS_LIST, isNewer } from "./hs-codes";
 import { alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
 import type { ItemSetting } from "./item-settings";
 import { baseItemList, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
-import { checkHsCodesWithUnipass, hsGoneAdvice } from "./hs-check";
+import { hsGoneAdvice } from "./hs-check";
 import * as check from "./regulation-check";
 import type { Change, ChangeSource, CheckPlan, Fact, TableName } from "./regulation-check";
 import { getLawAdapter } from "../_adapters/law-go-kr";
 import { applyLawPlan, fetchLawVersions, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
 import type { DbLawRow } from "./law-check";
-import { LAW_WATCH } from "./law-watch";
+import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
 import { getLawmakingAdapter, LawmakingAccessError, noticePageUrl } from "../_adapters/lawmaking";
@@ -105,7 +106,7 @@ const COLLECTION_SOURCE = {
   customs: "regulation-customs",
   chem: "regulation-chem",
   law: "regulation-law",
-  hs: "regulation-hs", // 매일 HS 점검(UNI-PASS)
+  hs: "regulation-hs", // 매일 HS 점검(UNI-PASS) — 2026-12-05(40단계)부터 남기지 않음(지난 기록 읽기용 이름)
 } as const;
 const TABLE_LABEL: Record<TableName, string> = {
   regulation_customs_requirements: "세관장확인",
@@ -343,7 +344,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     ? { ...HS_LIST, rows: HS_LIST.rows.filter((r) => r.code !== opts.testHsMissing) }
     : HS_LIST;
   const sourceModified = opts.testSourceModified ?? HS_LIST.sourceModified;
-  const hsIssues = hsCodeIssues(settings, items, hsList);
+  const hsIssues = hsCodeIssues(settings, items, hsList, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
   const notices: string[] = [];
   const noteParts: string[] = [];
   log("");
@@ -358,24 +359,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     notices.push(`${text} (${hsGoneAdvice(hsIssues.map((i) => ({ custom: items.find((it) => it.no === i.itemNo)?.custom === true })))})`);
     noteParts.push(text);
   }
-  // 매일 HS 점검(UNI-PASS): 키가 있으면 켜진 코드를 조회한다(dry-run에서도 조회, DB는 안 씀).
-  const hsApi = await checkHsCodesWithUnipass(items, settings, opts.progress);
-  let hsApiNote = "";
-  if (hsApi.mode === "skipped") {
-    log("HS 점검(UNI-PASS): 키가 없어 하지 않았습니다(HS부호 파일 점검만).");
-  } else {
-    hsApiNote =
-      `HS 점검(UNI-PASS) ${hsApi.checked}개 / 없는 번호 ${hsApi.missing.length} / 실패 ${hsApi.failures.length} / 호출 ${hsApi.calls}번, ${(hsApi.ms / 1000).toFixed(1)}초`;
-    log(hsApiNote);
-    if (hsApi.missing.length > 0) {
-      const text = `HS 코드 점검: 없는 번호 ${hsApi.missing.map((m) => `${m.itemNo}번 ${m.code}`).join(", ")}`;
-      log(text);
-      notices.push(`${text} (관세청 HS부호 조회에 없는 번호입니다. ${hsGoneAdvice(hsApi.missing)})`);
-      noteParts.push(text);
-      hsApiNote += ` / 없는 번호: ${hsApi.missing.map((m) => `${m.code}(${m.itemNo}. ${m.nameKo})`).join(", ")}`;
-    }
-    for (const f of hsApi.failures) log(`  HS 점검 실패 ${f.code}: ${f.error}`);
-  }
+  // 매일 HS 점검은 HS부호 파일 점검(위)만 한다(2026-12-05 40단계). UNI-PASS 는 통관포털 이용약관 제15·16조(사전 승낙 없는
+  // 영리 이용·정보 제공 금지) 때문에 부르지 않는다. HS부호가 바뀐 것은 「관세ㆍ통계통합품목분류표」 고시 개정(법령 확인)과 아래 포털 새 파일로 안다.
   try {
     const info = await getCatalogAdapter(!isReal).getDataset(HS_CODE_DATASET_ID);
     log(`HS부호 파일: 포털 수정일 ${info.modified} / 목록을 만든 파일 수정일 ${sourceModified ?? "모름"}`);
@@ -389,6 +374,22 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     const msg = e instanceof Error ? e.message : String(e);
     log(`HS부호 파일 수정일 확인 실패(비교는 계속): ${msg}`);
     noteParts.push("HS부호 수정일 확인 실패");
+  }
+  // 표준품명 파일(15049721, 40단계): 같은 모양으로 포털 새 파일을 알린다
+  try {
+    const std = await hsStdNames();
+    const info = await getCatalogAdapter(!isReal).getDataset(STD_NAME_DATASET_ID);
+    log(`표준품명 파일: 포털 수정일 ${info.modified} / 목록을 만든 파일 수정일 ${std.sourceModified ?? "모름"}`);
+    if (isNewer(info.modified, std.sourceModified)) {
+      const text = `새 표준품명 파일이 올라왔어요 (수정일 ${info.modified}). 목록을 갱신해 주세요.`;
+      log(text);
+      notices.push(text);
+      noteParts.push(`새 표준품명 파일(수정일 ${info.modified})`);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`표준품명 파일 수정일 확인 실패(비교는 계속): ${msg}`);
+    noteParts.push("표준품명 수정일 확인 실패");
   }
 
   // ---- 5. 저장 ----
@@ -410,6 +411,12 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
 
   // ---- 5-1. 법령 개정 확인 (국가법령정보). 실패해도 위 비교·저장과 알림은 계속한다 ----
   const law = await runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log, progress: opts.progress });
+  // 「관세ㆍ통계통합품목분류표」 고시가 바뀌었으면(40단계) 메일 "■ 확인할 것"에 HS부호 목록 갱신 안내
+  if (law.changes.some((c) => c.name_ko === HS_TABLE_RULE)) {
+    notices.push(HS_TABLE_RULE_NOTICE);
+    noteParts.push("품목분류표 고시 개정");
+    log(`안내: ${HS_TABLE_RULE_NOTICE}`);
+  }
   // ---- 5-1-1. 덤핑방지관세(국가법령정보, 2026-12-04 28단계). 목록 2번 + 바뀐 규칙만 본문. 실패해도 계속, 연속 실패 세기에는 넣지 않는다 ----
   const ad = await runAntidumpingStep({ db, dryRun, startedAt, log, progress: opts.progress });
   // ---- 5-1-1-2. 국회 법률안(열린국회정보, 2026-12-04 30단계). 이름 11번 + 가결 안 이송·공포일 많아야 3번. 본회의 가결만 변경 내역 ----
@@ -431,9 +438,6 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     { source: COLLECTION_SOURCE.customs, startedAt: runAt, success: customs.failures.length === 0, error: customs.failures.map((f) => `${f.hsCode}: -`).join("\n") || null },
     { source: COLLECTION_SOURCE.chem, startedAt: runAt, success: chem.failures.length === 0, error: chem.failures.map((f) => `${f.source} ${f.cas}: -`).join("\n") || null },
     ...(law.mode === "real" ? [{ source: COLLECTION_SOURCE.law, startedAt: runAt, success: law.success, error: law.errorText ?? null }] : []),
-    ...(hsApi.mode === "real"
-      ? [{ source: COLLECTION_SOURCE.hs, startedAt: runAt, success: hsApi.failures.length === 0, error: hsApi.failures.map((f) => `${f.code}: -`).join("\n") || null }]
-      : []),
   ];
   let pastRuns: RunRecord[] = [];
   if (db) {
@@ -575,22 +579,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   } else if (db && noticeStep.mode === "real") {
     log(`  ${NOTICE_RUN_SOURCE}: ${noticeStep.note} (저장하지 않음)`);
   }
-  // 매일 HS 점검(UNI-PASS): 조회한 실행만 기록한다. 실패가 있으면 조회 실패 출처로 센다(loadLastRun).
-  if (hsApi.mode === "real") {
-    if (db && !dryRun) {
-      await recordCollectionRun({
-        source: COLLECTION_SOURCE.hs,
-        startedAt,
-        success: hsApi.failures.length === 0,
-        error: hsApi.failures.length ? hsApi.failures.map((f) => `${f.code}: ${f.error}`).join("\n").slice(0, 4000) : undefined,
-        itemCount: hsApi.checked,
-        note: hsApiNote,
-      });
-      log(`collection_runs에 regulation-hs 1줄 기록했습니다.`);
-    } else if (db) {
-      log(`  regulation-hs: ${hsApiNote} (저장하지 않음)`);
-    }
-  }
+  // 매일 HS 점검(UNI-PASS)의 실행 기록 regulation-hs 는 2026-12-05(40단계)부터 남기지 않는다(UNI-PASS 를 부르지 않음).
 
   const count = (type: string) => changes.filter((c) => c.change_type === type).length;
   return {

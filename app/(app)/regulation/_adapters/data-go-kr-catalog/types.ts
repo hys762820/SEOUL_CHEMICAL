@@ -13,3 +13,6 @@ export interface CatalogAdapter {
 
 /** 관세청_HS부호 파일데이터 번호 (https://www.data.go.kr/data/15049722/fileData.do) */
 export const HS_CODE_DATASET_ID = "15049722";
+
+/** 관세청_표준품명 파일데이터 번호 (https://www.data.go.kr/data/15049721/fileData.do, 2026-12-05 40단계) */
+export const STD_NAME_DATASET_ID = "15049721";

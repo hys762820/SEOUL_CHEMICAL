@@ -545,7 +545,35 @@ AGENTS.md "분야 사이 연결": 홈은 `_lib/public.ts` 함수만 불러 쓴�
    "없어진 코드, 새 코드, 지금 쓰는 코드 중 없어진 것"을 보여 준다. 원본 수정일은 포털 수정일로 적힌다(다르면 `--source-modified=YYYY-MM-DD`).
 4. "지금 쓰는 코드 중 없어진 것"이 있으면: 추가 품목은 관세사·회사 담당자와 새 번호를 확인한 뒤 화면에서 그 품목을 [빼기] → 새 번호로 [품목 추가].
    기본 28종은 개발자가 `items.ts`의 후보 코드를 고치고 `check-items.mjs`로 검사한다.
-5. `hs-codes.json`을 커밋해 PR로 올린다.
+5. **표준품명**(2026-12-05 40단계): 공공데이터포털에서 **관세청_표준품명**(https://www.data.go.kr/data/15049721/fileData.do) 파일을 받아
+   같은 방법으로 **CSV UTF-8** 로 저장해 `../regulation-output/hs/`에 둔다(예: `std_names_2027.csv`, 차기 등록 예정 2027-01-31). 그다음 실행한다.
+   ```
+   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/update-hs-list.mjs" "../regulation-output/hs/std_names_2027.csv" --std-names --dry-run
+   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/update-hs-list.mjs" "../regulation-output/hs/std_names_2027.csv" --std-names
+   ```
+   `--dry-run`은 열 이름·줄 수·만들 JSON 크기만 보여 준다(2MB 를 넘으면 쓰지 않음). 열 `HS부호`, `표준품명_한글`, `표준품명_영문`, `만료일자`를 쓰고,
+   HS 는 숫자만 남겨 10자리가 되게 앞에 0을 채운다(포털 안내: CSV 변환 때 앞 0이 빠질 수 있음). 만료된 줄은 빼고 같은 HS·같은 이름은 한 줄. `_lib/hs-std-names.json`에 저장.
+6. `hs-codes.json`·`hs-codes-all.json`·`hs-std-names.json`을 커밋해 PR로 올린다.
+
+### HS 코드 확인 (2026-12-05 40단계)
+
+- **왜 UNI-PASS 를 뺐나**: 통관포털 이용약관 제15조②③·제16조②가 사전 승낙 없는 영리 이용, 얻은 정보의 복사·제공, 상업적 이용을 금지한다. 회사 업무에 쓰면 걸린다.
+  `REGULATION_UNIPASS_HS_KEY`·API018 을 어디서도 부르지 않는다(시험 호출도 하지 않음).
+- **변경 감지**: 국가법령정보로 행정규칙 「관세ㆍ통계통합품목분류표」(가운데 점 U+318D, 검색어 "통합품목분류표") 개정을 감시한다(`law-watch.ts` ADMIN_RULES, 공통 적용 "모든 품목의 HS 번호·품명에 적용").
+  별표가 HS 10자리 번호와 품명이다. 지금 판 재정경제부고시 제2026-42호(발령·시행 2026-01-02). 이용조건: law.go.kr "영리 목적의 이용을 포함하여 자유로운 활용"(참고자료라 법적 효력 없음).
+  이 고시가 바뀌면 메일 "■ 확인할 것"과 변경 내역 [자세히 보기] "안내"에 "HS부호가 바뀌었을 수 있습니다. 공공데이터포털에 새 HS부호·표준품명 파일이 올라오면 목록을 갱신하세요."
+- **번호 확인·이름 찾기**: 공공데이터포털 파일만(공공누리 제1유형, 영리 이용 가능, 출처 표시). `_lib/hs-files.ts`.
+  - HS부호(15049722): `hs-codes.json`(우리 6자리 아래), `hs-codes-all.json`(지금 유효한 10자리 전부, 품목 추가 번호 확인·6자리 아래 펼치기)
+  - 표준품명(15049721): `hs-std-names.json`(2026-12-05: 26,873줄 → 남긴 3,744줄, HS 1,133개, 약 225KB, 앞 0 채운 줄 0, 10자리 아닌 줄 0, 만료 6줄 뺌)
+  - 품목 추가 "이름으로 찾기"의 HS 후보: 표준품명(한글·영문)과 HS부호 한글품목명(8자리 상위 이름 포함)에서. 이름이 같은 것 → 앞이 같은 것 → 들어 있는 것, 같은 HS 는 한 번, 최대 30. 표시 "파일로 확인함".
+  - 품목 추가 미리보기 HS 10자리: `hs-codes-all.json`에 없으면 "없는 번호(관세청 HS부호 파일에 없음)".
+- **매일 HS 점검**: 파일 점검만. `hs-codes.json`에 없는 6자리의 코드(나중에 더한 품목)는 `hs-codes-all.json`으로 본다(`item-settings.ts hsCodeIssues` allCodes).
+  포털 새 파일 감시에 표준품명(15049721)도 더함: "새 표준품명 파일이 올라왔어요 (수정일 …). 목록을 갱신해 주세요."(메일 "■ 확인할 것", 화면 안내 띠).
+  실행 기록 `regulation-hs`는 남기지 않고 3일 연속 실패 알림 목록에서도 뺐다(지난 실패 기록으로 알림이 남지 않게).
+- **화면·메일에서 사라진 것**: 안내 띠 "HS 코드 점검: 없는 번호 …"(UNI-PASS 가 찾던 것), 품목 추가 "관세청 HS부호 조회" 표시와 "관세청 HS부호 조회 설정이 없어 찾지 않았습니다" 안내,
+  실패 알림 "HS 점검(관세청 UNI-PASS)", 메일 "관세청 HS부호 조회에 없는 번호입니다" 안내.
+- **이름 찾기 한계(2026-12-05 확인)**: 파일 이름은 공식 이름이라 관용명으로는 잘 안 찾아진다 — 가성소다·글리세린·구연산·개미산나트륨 0개, 요소 8·과망간산칼륨 1·포도당 4.
+  공식 이름으로는 글리세롤 3·시트르산 3·포름산 4. "수산화나트륨"은 0개(파일에 6자리 위쪽 이름이 없음) → 그때는 HS 6자리(281511)로 찾는다.
 
 ### 6자리가 바뀐 경우 (예: 2028년 국제 HS 개정)
 
@@ -869,9 +897,13 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
 - **무역위원회 조사 개시 받기**: 저작권정책 확인 후 `/proInvestList.do`(무역구제조사 진행) 조사 개시 받기 검토. 2026-12-04 진행 중 덤핑 조사 5건 중 우리 품목 없음.
 - **잠정 고시 관세율**: 고시의 관세율 표는 그림이라 "원문 확인"이다. 첨부(hwpx·pdf)를 읽으면 채울 수 있다(지금은 받지 않음).
 
-### UNI-PASS HS부호 조회(시험)
+### UNI-PASS HS부호 조회(시험) — 쓰지 않음(2026-12-05, 40단계)
 
-지금 HS 코드 점검(`hs-codes.json`, 공공데이터포털 관세청_HS부호 15049722 파일)을 API로 바꿀 수 있는지 보려는 시험이었다. 지금은 매일 HS 점검(위 "품목 설정")과 품목 추가 미리보기에서 쓴다.
+**쓰지 않음.** 통관포털 이용약관 제15조②③·제16조②가 사전 승낙 없는 영리 이용, 얻은 정보의 복사·제공, 상업적 이용을 금지해 회사 업무에 쓸 수 없다.
+매일 HS 점검·품목 추가 어디서도 부르지 않는다(아래 "HS 코드 확인(2026-12-05 40단계)"). `_adapters/unipass-hs/`·`try-unipass-hs.mjs`는 지우지 않고 맨 위에 "쓰지 않음"을 적어 두었다.
+운영(Vercel)에 `REGULATION_UNIPASS_HS_KEY`를 넣지 않아도 된다. 아래는 예전 시험 기록이다.
+
+지금 HS 코드 점검(`hs-codes.json`, 공공데이터포털 관세청_HS부호 15049722 파일)을 API로 바꿀 수 있는지 보려는 시험이었다(2026-12-05 까지 매일 HS 점검·품목 추가 미리보기에서 썼다).
 
 - API: 관세청 UNI-PASS OpenAPI **HS부호 조회(API018)** — MYC_OpenAPI 연계가이드 v4.2
 - 주소: `https://unipass.customs.go.kr:38010/ext/rest/hsSgnQry/searchHsSgn` (IP 말고 도메인, TLS 1.2 이상)
@@ -881,9 +913,10 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   없는 코드는 HTTP 200, `tCnt` 0, `ntceInfo` 비어 있음, 결과 줄 없음.
 - 환경 변수: `REGULATION_UNIPASS_HS_KEY` (없으면 샘플). 출력·파일에는 `crkyCn=***`로 가린다(공통 도구 `callDataGoKr`).
 - 어댑터 `_adapters/unipass-hs/`, 시험 실행 `_lib/try-unipass-hs.mjs`(DB는 품목 설정 읽기만). 결과는 저장소 밖 `../regulation-output/unipass_hs_test_YYYYMMDD.csv`.
-- 상업 이용 조건: 확인 중.
+- 상업 이용 조건: 통관포털 이용약관 제15·16조 — 사전 승낙 없이 영리·상업 이용 불가(2026-12-05 확인) → 쓰지 않음.
 
 ```
+# (쓰지 않음, 기록용)
 node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/try-unipass-hs.mjs"
 ```
 

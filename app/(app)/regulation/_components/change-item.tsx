@@ -283,6 +283,13 @@ export function ChangeItem({
                   {detail.notice}
                 </p>
               )}
+              {/* 법령 줄 안내(2026-12-05 40단계: 관세ㆍ통계통합품목분류표가 바뀌면 HS부호 목록 갱신 안내) */}
+              {detail.hint && (
+                <p className="mt-2">
+                  <span className="mr-1.5 font-semibold text-ink">안내</span>
+                  {detail.hint}
+                </p>
+              )}
               <p className="mt-2">
                 <span className="mr-1.5 font-semibold text-ink">출처</span>
                 {detail.sourceName}

@@ -3,6 +3,7 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { alertsOffItemNos, hsCodeIssues, loadItemSettings } from "./_lib/item-settings";
+import { hsAllCodes } from "./_lib/hs-files";
 import { seoulDate } from "./_lib/alert";
 import {
   PAGE_SIZE,
@@ -95,7 +96,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   view.item = view.itemList[0] ?? null;
   const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
   const alertsOff = alertsOffItemNos(settings);
-  const hsIssues = hsCodeIssues(settings, items);
+  const hsIssues = hsCodeIssues(settings, items, undefined, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
   const listView = view.tab === "changes";
   const noticeList = listView && view.kind === "notice"; // 변경 내역 구분 "예고": 예고 표를 따로 읽는다(2026-12-04)
   const listQuery = {
@@ -117,6 +118,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const banners = buildBanners({
     hsIssueCount: hsIssues.length,
     newHsFileModified: lastRun?.newHsFileModified ?? null,
+    newStdFileModified: lastRun?.newStdFileModified ?? null,
     now: new Date(),
     // "코드(번호. 품명)"에서 번호를 읽어 추가 품목인지 본다(안내 문구가 다르다).
     hsApiMissing: (lastRun?.hsApiMissing ?? []).map((text) => {

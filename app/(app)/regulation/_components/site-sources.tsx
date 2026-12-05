@@ -18,7 +18,7 @@ export function SiteSources({ auAccessedOn, billCheckedOn = null }: { auAccessed
     <SourceToggle>
       <div>
         <p className="font-semibold text-brand-navy">국내</p>
-        <p>출처: 관세청(세관장확인대상물품, HS부호), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
+        <p>출처: 관세청(세관장확인대상물품, HS부호·표준품명), 한국환경공단, 한국산업안전보건공단, 소방청, 법제처 국가법령정보센터</p>
         <p>입법예고·행정예고: 법제처 국민참여입법센터</p>
         <p>식약처·농진청·관세청 행정예고: 각 기관 누리집(공공누리 출처 표시)</p>
         {/* 37단계(2026-12-05): 우리 품목 무역위원회·덤핑 공고, 감시 법령 정정 공고 */}
