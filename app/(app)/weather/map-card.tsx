@@ -72,10 +72,10 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   const { regions, byKey, rules, cal, win } = W;
   // 처음 보는 시간대는 오늘(지금이 오후면 오늘 오후). ‹ ›·날짜 달력·재생·7일 보기로 바꾼다
   const todaySlot = (new Date(W.data.now).getUTCHours() + 9) % 24 >= 12 ? 1 : 0;
-  const [slot, setSlot] = useState(todaySlot);
+  // 시점(slot·moved)은 store에 둔다: 지역 창·수신처 보기가 같은 시점의 눈 강수확률을 쓴다
+  const { mapSlot: slot, setMapSlot: setSlot, mapMoved: moved, setMapMoved: setMoved } = W;
   // 처음(날짜를 아직 안 옮김)에는 지도 색을 3일·7일 중 가장 높은 단계로 칠해 상세 창·알림과 맞춘다.
   // ‹ ›·달력·재생·7일 보기로 날짜를 옮기면 그 시간대로 칠한다
-  const [moved, setMoved] = useState(false);
   const dateRef = useRef<HTMLInputElement>(null);
   const ymdIso = (ymd: string) => `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
   /** 달력에서 고른 날짜로 이동 (오전·오후는 지금 보던 그대로) */
@@ -115,7 +115,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
       } else setSlot(slot + 1);
     }, 850);
     return () => clearTimeout(t);
-  }, [playing, slot, todaySlot]);
+  }, [playing, slot, todaySlot, setMoved, setSlot]);
 
   const stop = () => setPlaying(false);
   const step = (d: number) => {
@@ -137,6 +137,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   /** 지금 칠하는 단계·예보 칸: 처음은 기간 중 가장 높은 것, 날짜를 옮기면 그 시간대 */
   const lvNow = (k: string): Level => (moved ? lvAt(k, slot) : (Math.max(0, ...span.map((i) => lvAt(k, i))) as Level));
   const cellNow = (k: string) => (moved ? byKey[k].cells[slot] : span.map((i) => byKey[k].cells[i]).reduce((a, c) => (c.p > a.p ? c : a)));
+  // 지도 칸의 값 = W.pNow (지역 창·수신처 보기와 같은 함수). cellNow 는 말풍선의 강수 종류·시점에 쓴다
   const shadeOf = (k: string) => shade(lvNow(k));
   const counts = Array.from({ length: 14 }, (_, i) => regions.filter((r) => lvAt(r.k, i) >= 2).length);
   const mx = Math.max(1, ...counts);
@@ -428,7 +429,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
             {detailOpen && (
               <>
                 <div className="km-scrim" onClick={closeDetail} aria-hidden="true" />
-                <RegionDetail onClose={closeDetail} />
+                <RegionDetail onClose={closeDetail} p={W.pNow(byKey[W.sel].cells)} when={moved ? slotTxt : `${win === 6 ? "3일" : "7일"} 중 가장 높은 값`} />
               </>
             )}
           </div>
@@ -438,7 +439,11 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   );
 }
 
-function RegionDetail({ onClose }: { onClose: () => void }) {
+/**
+ * 지역 창. 눈 강수확률은 지도에 칠한 칸과 같은 값을 쓴다 (p): 처음은 기간 중 가장 높은 값, 날짜를 옮기면 그 시간대 값.
+ * (예전에는 강설 기간 최고값이라 지도 '70%', 창 '90%'처럼 달랐다 — 2026-12-05 수정)
+ */
+function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; when: string }) {
   const W = useWeather();
   const r = W.byKey[W.sel],
     inf = r.info;
@@ -452,25 +457,8 @@ function RegionDetail({ onClose }: { onClose: () => void }) {
       수신처 보기
     </button>
   );
-  if (!inf.ev)
-    return (
-      <div className="detail km-ov" id="detail" role="dialog" aria-label="지역 알림">
-        <button type="button" className="x km-ov-x" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-        <div className="dh">
-          <b>{r.n}</b>
-          <span className="dh-r">
-            {showsLv(inf.max) && r.warn?.status !== "on" && <span className={`badge b${inf.max}`}>{lvText(inf.max, W.rules)}</span>}
-            <WarnBadge w={r.warn} />
-          </span>
-        </div>
-        <div className="empty">강설 예보가 없습니다.</div>
-        {drill}
-      </div>
-    );
+  // 강설 예보가 아예 없는 지역(기간 내내 눈 강수확률 0%, 특보 없음): '강설 예보 없음'만 적는다
+  const none = !inf.ev && inf.maxP === 0 && r.warn?.status !== "on";
   const ev = inf.ev;
   return (
     <div className="detail km-ov" id="detail" role="dialog" aria-label="지역 알림">
@@ -481,48 +469,41 @@ function RegionDetail({ onClose }: { onClose: () => void }) {
       </button>
       <div className="dh">
         <b>{r.n}</b>
-        {/* 배지는 하나만: 특보(대설주의보·대설경보)가 발령 중이면 그 배지만, 아니면 단계 배지(대설 특보) */}
-        {showsLv(inf.max) && r.warn?.status !== "on" && (
-          <span className={`badge b${inf.max}`}>
-            {inf.max === 3 && <Flake color="#fff" size={11} />}
-            {lvText(inf.max, W.rules)}
-          </span>
-        )}
-        {/* 특보 배지는 이름 줄 오른쪽에 (창 높이를 서울과 같게 하려고 따로 줄을 쓰지 않음) */}
+        {/* 배지는 하나만: 특보(대설주의보·대설경보)가 발령 중이면 그 배지만, 아니면 단계 배지 */}
+        {/* 단계 배지와 특보 배지를 한 묶음(dh-r)에 넣어 둘 사이 여백 없이 붙인다 */}
         <span className="dh-r">
+          {showsLv(inf.max) && r.warn?.status !== "on" && (
+            <span className={`badge b${inf.max}`}>
+              {inf.max === 3 && <Flake color="#fff" size={11} />}
+              {lvText(inf.max, W.rules)}
+            </span>
+          )}
           <WarnBadge w={r.warn} />
         </span>
       </div>
-      <dl className="dl">
-        <dt>강설 기간</dt>
-        <dd>
-          {W.cal.halfShort(ev.start)} → {W.cal.halfShort(ev.end)}
-        </dd>
-        <dt>눈 강수확률</dt>
-        {/* 60% 이상이면 '알림 대상'과 같은 파란색 */}
-        {/* 다가오는 강설 기간 중 최댓값과 그 시점. 지도 위에서 고른 시간대 값은 말풍선에 나온다 */}
-        <dd style={ev.peak && ev.peak >= 60 ? { color: "var(--blue)" } : undefined} title="강설 기간 중 가장 높은 눈 강수확률과 그 시점">
-          {ev.peak ? `${ev.peak}%` : "—"}
-        </dd>
-        <dt>기상청 신적설</dt>
-        <dd>{ev.sno ?? "—"}</dd>
-        {ev.mid && (
-          <>
-            <dt>예보 단위</dt>
-            <dd>권역 예보 포함</dd>
-          </>
-        )}
-        <dt>알림 대상</dt>
-        <dd style={{ color: "var(--blue)" }} title={`아직 승인 안 한 보낼 곳 · 아파트 ${fmt(ra)} · 관공서 ${fmt(rg)} · 기타 ${fmt(re)}`}>
-          {fmt(ra + rg + re)}곳
-        </dd>
-        {dn > 0 && (
-          <>
-            <dt>승인 완료</dt>
-            <dd title="이미 승인해 보낸(보내는 중인) 곳">{fmt(dn)}곳</dd>
-          </>
-        )}
-      </dl>
+      {none ? (
+        <div className="empty">강설 예보 없음</div>
+      ) : (
+        // 왼쪽 항목은 모든 지역에서 이 네 줄로 고정 (값이 없으면 '—'). 승인 완료·권역 예보는 알림 대상·신적설에 마우스를 올리면 보인다
+        <dl className="dl">
+          <dt>강설 기간</dt>
+          <dd>{ev ? `${W.cal.halfShort(ev.start)} → ${W.cal.halfShort(ev.end)}` : "—"}</dd>
+          <dt>눈 강수확률</dt>
+          {/* 지도에 적힌 값과 같다. 60% 이상이면 '알림 대상'과 같은 파란색 */}
+          <dd style={p >= W.rules.pop1 ? { color: "var(--blue)" } : undefined} title={when}>
+            {p ? `${p}%` : "—"}
+          </dd>
+          <dt>기상청 신적설</dt>
+          <dd title={ev?.mid ? "권역 예보(중기예보) 포함" : undefined}>{ev?.sno ?? "—"}</dd>
+          <dt>알림 대상</dt>
+          <dd
+            style={{ color: "var(--blue)" }}
+            title={`아직 승인 안 한 보낼 곳 · 아파트 ${fmt(ra)} · 관공서 ${fmt(rg)} · 기타 ${fmt(re)}${dn ? ` · 승인 완료 ${fmt(dn)}곳` : ""}`}
+          >
+            {fmt(ra + rg + re)}곳
+          </dd>
+        </dl>
+      )}
       {drill}
     </div>
   );

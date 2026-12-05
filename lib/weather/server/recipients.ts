@@ -17,6 +17,23 @@ export type RecipientPatch = {
   officeSelected?: string | null;
   kind?: RecipientType;
   region?: { regionKey: string; sigungu: string };
+  /** 거래처 목록 '수정': 직접 고치는 칸. 빈 값이면 지운다. 고친 칸은 manual_fields 에 적어 다시 가져와도 지킨다 */
+  name?: string;
+  fax?: string;
+  office?: string;
+  mobile?: string;
+  detailAddress?: string;
+};
+
+/** 번호 칸 하나를 직접 고칠 때: 고친 번호를 후보 맨 앞에 두고 '고른 번호'로 정한다. 빈 값이면 번호를 모두 지운다 */
+const setNumber = (cur: Record<string, unknown>, field: "fax" | "office", v: string, up: Record<string, unknown>) => {
+  const n = normPhones(v).nums[0] ?? null;
+  if (v.trim() && !n) return false;
+  const cands = ((cur[`${field}_candidates`] as string[] | null) ?? []).filter((x) => x !== n);
+  up[`${field}_candidates`] = n ? [n, ...cands] : [];
+  up[`${field}_selected`] = n;
+  if (field === "fax") up.fax = n;
+  return true;
 };
 
 export async function updateRecipient(id: string, patch: RecipientPatch, user: string): Promise<Result> {
@@ -50,6 +67,47 @@ export async function updateRecipient(id: string, patch: RecipientPatch, user: s
     Object.assign(up, { region_key: r.regionKey, sido: r.sido, sigungu: r.sigungu, area_code: r.areaCode, nx: r.nx, ny: r.ny, region_status: "ok", region_source: "manual", region_note: `직원이 지정 (${today()})` });
     said.push(`지역 ${r.sigungu}`);
   }
+  // 직접 고치는 칸 (거래처 목록 '수정')
+  const manual = new Set<string>((cur.manual_fields as string[] | null) ?? []);
+  if (patch.name !== undefined) {
+    const v = patch.name.replace(/\s+/g, " ").trim();
+    if (!v) return { ok: false, msg: "거래처 이름을 적어 주세요" };
+    if (v !== cur.name) {
+      up.name = v;
+      manual.add("name");
+      said.push(`이름 ${v}`);
+    }
+  }
+  for (const [field, label] of [
+    ["fax", "팩스"],
+    ["office", "사무실번호"],
+  ] as const) {
+    const v = patch[field];
+    if (v === undefined) continue;
+    const before = field === "fax" ? (cur.fax_selected ?? cur.fax ?? "") : (cur.office_selected ?? (cur.office_candidates ?? [])[0] ?? "");
+    if ((normPhones(v).nums[0] ?? "") === before) continue;
+    if (!setNumber(cur, field, v, up)) return { ok: false, msg: `${label} 번호를 확인해 주세요` };
+    manual.add(field);
+    said.push(`${label} ${normPhones(v).nums[0] ?? "지움"}`);
+  }
+  if (patch.mobile !== undefined) {
+    const n = normPhones(patch.mobile).nums[0] ?? null;
+    if (patch.mobile.trim() && !n) return { ok: false, msg: "휴대전화 번호를 확인해 주세요" };
+    if (n !== (cur.mobile ?? null)) {
+      up.mobile = n;
+      manual.add("mobile");
+      said.push(`휴대전화 ${n ?? "지움"}`);
+    }
+  }
+  if (patch.detailAddress !== undefined) {
+    const v = patch.detailAddress.trim() || null;
+    if (v !== (cur.detail_address ?? null)) {
+      up.detail_address = v;
+      manual.add("detail_address");
+      said.push("주소");
+    }
+  }
+  if (manual.size) up.manual_fields = [...manual];
   if (!said.length) return { ok: false, msg: "바꿀 내용이 없습니다" };
   const { error } = await db().from("weather_recipients").update(up).eq("id", id);
   if (error) return { ok: false, msg: error.message };
