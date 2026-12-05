@@ -144,6 +144,38 @@ export function HistoryFilters({
     <>
       {/* 진행 단계 카드 세 장. 규제 화면의 요약 카드와 같은 모양(흰 카드 + 위쪽 색 띠)이고 단계마다 색만 다르다.
           높이는 규제 카드보다 낮게 한다. 누르면 그 단계만, 다시 누르면 전체를 본다. */}
+      {/* 단계 카드 위 줄: 왼쪽 '진행 현황'과 지금 기준 기간, 오른쪽 기간 빠른 선택(글자 탭). 카드와 한 묶음으로 보이게 바로 위에 둔다(2026-12-05 담당자 요청). */}
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
+        <p className="text-[13px] font-bold text-ink">
+          진행 현황
+          <span className="ml-2 text-[12px] font-medium text-faint tabular-nums">
+            {values.period === "all"
+              ? "전체 접수"
+              : values.period
+                ? `최근 ${PERIODS.find((p) => p.key === values.period)?.label} 접수`
+                : `${values.from ?? "처음"} ~ ${values.to ?? "오늘"} 접수`}
+          </span>
+        </p>
+        <div role="group" aria-label="기간 빠르게 고르기" className="ml-auto flex items-center gap-0.5">
+          {PERIODS.map((p) => {
+            const on = values.period === p.key;
+            return (
+              <button
+                key={p.key}
+                type="button"
+                aria-pressed={on}
+                title={p.key === "all" ? "모든 접수를 봅니다" : `최근 ${p.label} 접수를 봅니다`}
+                className={`h-7 cursor-pointer rounded-full px-3 text-[12.5px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-sky ${
+                  on ? "bg-brand-navy font-bold text-white" : "font-semibold text-muted hover:bg-[#eaeef5] hover:text-brand-navy"
+                }`}
+                onClick={() => pickPeriod(p.key)}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
       <div role="group" aria-label="진행 단계" className="mb-3 grid grid-cols-1 gap-3 min-[560px]:grid-cols-3">
         {STAGES.map((stage) => {
           const active = !status?.text && status?.only?.length === 1 && status.only[0] === stage.label;
@@ -233,28 +265,9 @@ export function HistoryFilters({
             onChange={(e) => change({ ...values, q: e.target.value }, 300)}
           />
         </span>
-        {/* 접수일 기간. 빠른 선택(1주·1달·3달·1년·전체)은 누르면 바로 반영, 연도나 달력으로 고르면 '조회'를 눌러야 반영한다. */}
+        {/* 접수일 기간을 직접 고르는 칸. 연도나 달력으로 고른 뒤 '조회'를 눌러야 반영한다. 빠른 선택(1주~전체)은 단계 카드 위 줄에 있다. */}
         <span className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap text-muted">
           접수일
-          <span role="group" aria-label="접수일 기간 빠르게 고르기" className="inline-flex gap-0.5 rounded-lg border border-line bg-[#eef1f6] p-[3px]">
-            {PERIODS.map((p) => {
-              const on = values.period === p.key && !rangeChanged;
-              return (
-                <button
-                  key={p.key}
-                  type="button"
-                  aria-pressed={on}
-                  title={p.key === "all" ? "모든 접수를 봅니다" : `최근 ${p.label} 접수를 봅니다`}
-                  className={`h-8 cursor-pointer rounded-md px-2.5 text-[12.5px] font-bold transition-colors focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
-                    on ? "bg-brand-navy text-white shadow-[0_2px_6px_rgba(31,42,97,0.25)]" : "text-muted hover:bg-white hover:text-brand-navy"
-                  }`}
-                  onClick={() => pickPeriod(p.key)}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
-          </span>
           <select
             aria-label="접수일 빠르게 고르기"
             className={`${controlClass} w-[104px] ${stateClass(false)}`}

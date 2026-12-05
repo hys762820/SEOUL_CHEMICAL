@@ -118,7 +118,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
     // '선택'을 누르면 이 상자에 data-selecting 이 붙어 체크 칸이 펼쳐진다.
     // 기본 크기를 브라우저 110% 로 본 것처럼 키운다(2026-12-05 담당자 요청: 글자가 작다). 위쪽 메뉴·왼쪽 메뉴는 그대로, 휴대폰(900px 아래)도 그대로.
     <div id="receipt-list" className="group/list min-[900px]:[zoom:1.1]">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
         <PageHead title="이력관리" />
         <div className="ml-auto flex flex-wrap gap-2">
           <Link href="/quote/import" className={smallSecondaryButtonClass}>
