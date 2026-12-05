@@ -183,7 +183,21 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   return s ? `/regulation?${s}` : "/regulation";
 }
 
-export const KIND_LABEL: Record<ListKind, string> = { law: "법령", regulation: "규제", notice: "예고" };
+/**
+ * 요약 카드 3개의 이름과 누르면 갈 곳(규제 화면 카드 summary-cards.tsx 와 홈 화면 값 _lib/public.ts 가 같이 쓴다, 2026-12-05 38단계).
+ * link 는 viewHref 에 넘기는 바꿀 값(기간은 카드 기준과 같은 최근 7일).
+ */
+export const SUMMARY_CARD_LINKS: readonly { key: "regulation" | "law" | "overseas"; title: string; link: Partial<ViewState> }[] = [
+  { key: "regulation", title: "규제 변경", link: { tab: "changes", kind: "regulation", period: 7, from: null, to: null, item: null } },
+  { key: "law", title: "법령 변경", link: { tab: "changes", kind: "law", period: 7, from: null, to: null, item: null } },
+  {
+    key: "overseas",
+    title: "새 해외 문서",
+    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub" },
+  },
+];
+
+export const KIND_LABEL: Record<ListKind, string> ={ law: "법령", regulation: "규제", notice: "예고" };
 export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };
 export const SORT_LABEL: Record<ListSort, string> = { new: "최신 순", old: "오래된 순" };
 

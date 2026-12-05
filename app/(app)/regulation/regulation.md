@@ -411,6 +411,7 @@
 | `law-notices.ts`, `notice-screen.ts`, `notice-view.ts`, `notice-actions.ts` | 입법예고·행정예고: 받기·법령 맞추기·저장(매일 확인, `load-history.mjs --add-notices`), 화면 읽기, 상태 계산, [자세히 보기] 서버 동작 |
 | `antidumping.ts`, `antidumping-screen.ts`, `antidumping-view.ts` | 덤핑방지관세: 목록·본문 읽기·우리 품목 맞추기·저장(매일 확인, `load-history.mjs --add-antidumping`), 화면 읽기, 기간·관세율 글자 |
 | `agency-notices.ts` | 기관 누리집 행정예고: 감시 고시에 맞추기·저장(`regulation_law_notices` kind '기관', 매일 확인, `load-history.mjs --add-agency-notices`) |
+| `public.ts` | 홈 화면에 내보내는 값(`getRegulationSummary`, `getRegulationDeadlines`, 38단계). 아래 "홈 화면에 내보내는 값(public.ts)" |
 | `kotra-match.ts` | KOTRA 동향(중국·일본) 고르기 규칙(규제 단어 + 나라별 단어·미국 관세 빼기·품목 한글 이름, 32·33단계) |
 | `hwpx-lite.ts` | 한글 HWPX 첨부의 표 읽기(새 패키지 없이 `xlsx-lite.ts` `unzip`). 잠정 덤핑방지관세 고시의 공급국·공급자·관세율 |
 | `customs-history.ts`, `xlsx-lite.ts` | 세관장확인 고시 별표 지난 판 비교(`load-history.mjs --add-customs`가 씀), 패키지 없는 xlsx 읽기 |
@@ -445,6 +446,26 @@ node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_J
   `--test-today=YYYY-MM-DD`는 법령 비교의 오늘을 메모리 안에서만 바꾼다.
 - `run-overseas-check.mjs`: 해외 규제 확인(아래 "해외 규제"). `run-regulation-check.mjs`와 따로 돈다.
 - `update-hs-list.mjs`: HS 10자리 목록(`_lib/hs-codes.json`)과 전체 목록(`_lib/hs-codes-all.json`) 갱신. `--all-only`면 전체 목록만. 아래 "HS부호 목록 갱신 방법" 참고
+
+## 홈 화면에 내보내는 값(public.ts) (2026-12-05, 38단계)
+
+AGENTS.md "분야 사이 연결": 홈은 `_lib/public.ts` 함수만 불러 쓴다. 값만 돌려주고 화면 조각은 없다. 로그인·허용 목록 확인은 부르는 화면(홈)이 한다.
+**함수 이름이나 돌려주는 칸을 바꾸면 홈 담당(minji)에게 먼저 알린다.** 숫자·D-N 은 규제 화면과 같은 함수를 불러 쓴다(계산을 복사하지 않음).
+
+- **`getRegulationSummary(): Promise<RegulationSummary>`** — 규제 화면 맨 위 요약 카드 3개와 같은 값.
+  - `cards[]`: `key`("regulation"·"law"·"overseas") · `title`("규제 변경"·"법령 변경"·"새 해외 문서") · `count` · `basis`("최근 7일") · `href`(카드를 눌렀을 때와 같은 주소).
+    숫자 = `screen-data.ts loadSummary`(알림 꺼진 품목은 규제 변경에서 뺌) · `overseas-screen.ts loadOverseasSummary`(KOTRA 참고 동향 뺌). 카드 이름·주소는 `view.ts SUMMARY_CARD_LINKS`(규제 화면 카드와 같이 씀).
+  - `checkFailing`: 자동 확인이 3일 이상 이어서 실패한 출처가 있는지(규제 화면 오른쪽 아래 알림과 같은 기준, `failure-streak.ts alertingStreaks`). `failingSources[]`: 그 출처 이름.
+- **`getRegulationDeadlines(days = 30): Promise<RegulationDeadline[]>`** — 오늘(서울)부터 `days`일 안에 오는 기한, 가까운 날짜 순. 없으면 빈 목록.
+  - 줄: `kind`("의견 마감"·"시행 예정"·"일부 조항 시행"·"반덤핑 부과 종료") · `name`(예고 제목·법령 이름·규칙 이름 원문) · `items`("가성소다"·"가성소다 외 2"·"모든 품목") · `date`(YYYY-MM-DD) · `dDay` · `href`.
+  - 시행 예정·일부 조항 시행 = 관련 법령 탭 묶음 상태(`law-groups.ts groupLaws`, "곧 시행 · D-N"과 같은 날·숫자, 묶음마다 가장 가까운 하나).
+    의견 마감 = 묶음에 걸린 예고 중 "예고 중 · D-N"(`notice-view.ts noticeState`). 반덤핑 부과 종료 = 걸린 규칙의 부과 끝 날("부과 중 · D-N", `antidumping-view.ts adPeriod·adDaysLeft`).
+  - **넣는 기준(우리 품목에 걸린 것만)**: 법령 묶음은 관련 품목이 있고(모든 품목 포함) 해당 여부가 "항상"·"공통 적용"·"용도에 따라"인 것. "확인 필요"·"해당 없음"인 묶음은 뺀다(2026-12-05: 전략물자수출입고시 하나, 30일 안 기한 없음).
+    덤핑방지관세는 묶음 표시와 상관없이 품목 연결이 "걸림"인 규칙만("확인 필요"만인 규칙은 뺌), 그 묶음 예고도 걸린 품목으로.
+  - `href`: 관련 법령 탭을 그 품목으로 거른 주소(`?tab=laws&item=…`, 모든 품목이면 품목 거르기 없음). 시행 예정은 "곧 시행·시행 예정" 거르기(`soon=1`)도. 묶음 하나로 바로 가는 주소는 없다.
+  - 넣지 않은 D-N: 해외 규제 탭 문서의 "곧 시행·시행 예정 · D-N"(해외 시행일), 묶음 안 두 번째 이후 시행일.
+- **2026-12-05 개발 DB 결과**: 카드 0 · 3 · 2(규제 화면과 같음), 실패 없음. 30일 안 기한 5줄(의견 마감 4: 관세법 시행규칙 12-21 D-16, 산업안전보건법 시행규칙·시행령 12-22 D-17, 약사법 시행령 12-22 D-17 / 시행 예정 1: 화장품법 12-31 D-26).
+  30일 밖 가장 가까운 3개: 수입식품안전관리 특별법 시행규칙 의견 마감 2027-01-06 D-32, 고체 수산화나트륨 반덤핑 부과 종료 2027-03-05 D-90, 수입식품안전관리 특별법 시행 2027-03-16 D-101.
 
 ## 품목 설정 (HS 10자리, 알림 받기)
 
