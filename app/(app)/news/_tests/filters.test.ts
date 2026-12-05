@@ -228,3 +228,16 @@ describe("2026-12-03 잘못 들어온 기사 규칙", () => {
     expect(isExcludedOverseas("Urea sales likely to rise 57pc MoM", "Business Recorder")).toBe(false);
   });
 });
+
+describe("번역 제목 금액·용어 표기 맞추기 (normalizeKoTitle, 2026-12-04)", () => {
+  it("억 뒤 띄어쓰기와 '천만'을 한 가지로", async () => {
+    const { normalizeKoTitle } = await import("../_lib/text");
+    expect(normalizeKoTitle("AMUFERT와 14억 5천만 달러 금융 계약")).toBe("AMUFERT와 14억5,000만 달러 금융 계약");
+    expect(normalizeKoTitle("앙골라 대형 비료공장, 14억5천만 달러 대출 확보")).toBe("앙골라 대형 비료공장, 14억5,000만 달러 대출 확보");
+    expect(normalizeKoTitle("14억5,000만 달러")).toBe("14억5,000만 달러");
+  });
+  it("인산석고 '제산'(오역)을 '황산 제조'로", async () => {
+    const { normalizeKoTitle } = await import("../_lib/text");
+    expect(normalizeKoTitle("후베이이화, 인산석고 제산 프로젝트 추진")).toBe("후베이이화, 인산석고 황산 제조 프로젝트 추진");
+  });
+});

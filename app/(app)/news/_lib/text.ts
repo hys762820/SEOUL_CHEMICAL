@@ -269,6 +269,11 @@ const KO_TITLE_FIXES: [RegExp, string][] = [
   [/\bYara\b/g, "야라"],
   [/\bTata Chemicals\b/g, "타타케미칼"],
   [/타타케미컬스?/g, "타타케미칼"],
+  // 금액 표기를 한 가지로: "14억 5천만" · "14억5천만" → "14억5,000만" (2026-12-04 번역 점검)
+  [/(\d)억\s+(\d)/g, "$1억$2"],
+  [/(\d)억(\d)천만/g, "$1억$2,000만"],
+  // 중국어 制酸(산 제조)을 "제산"(위산 줄이는 약)으로 옮긴 것 바로잡기
+  [/인산석고\s*제산/g, "인산석고 황산 제조"],
 ];
 
 export function normalizeKoTitle(title: string): string {
