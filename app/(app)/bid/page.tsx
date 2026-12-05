@@ -113,10 +113,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <small className="text-[12.5px] text-faint">{runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"}</small>
-          <CollectPanel compact hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`} />
-        </div>
+        <CollectPanel
+          compact
+          lead={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"}
+          hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`}
+        />
         {runs.last && !runs.last.success && <p className="w-full text-[13px] font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
       </div>
       {currentSource() === "sample" && <SampleNotice />}
