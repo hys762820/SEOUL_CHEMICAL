@@ -21,6 +21,7 @@ export function SourceToggle({ children, credits }: { children: ReactNode; credi
         >
           출처·라이선스 {open ? "접기 ▴" : "보기 ▾"}
         </button>
+        <span>제목은 AI를 사용한 번역입니다.</span>
       </p>
       <div id={id} hidden={!open} className="mt-2 space-y-2 text-[11.5px]">
         {credits}

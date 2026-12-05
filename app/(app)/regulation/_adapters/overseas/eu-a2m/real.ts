@@ -10,13 +10,17 @@
 //   수입 금지·제한·감시(2xx·4xx·7xx) 등. 695 추가 관세는 각주가 다른 나라(예: 러시아·벨라루스)만 가리키고 우리 원산지를 가리키지 않으면 뺀다.
 // - 묶기: 같은 조치(번호 + 근거 규정 + 세분 품목 설명)의 회사별 줄(추가 코드, A999 "Other" 빼고)은 한 줄로. 회사 세율 = 조건 중 서류를 내는 조건의 세율.
 // - 403·429·503 이거나 JSON 이 아닌 응답(사람 확인 화면일 수 있음)이면 SiteStopError 로 이 사이트만 멈춘다(다시 시도·우회 없음).
+// - CELEX 확인(근거 규정 원문 링크용): EU 출판국 CELLAR 자원 주소 HEAD(checkCelex). 2xx·3xx 있음 / 404 없음 / 그 밖 확인 못 함(다음 날 다시).
 
-import { SiteStopError, type EuMeasure, type OverseasSiteAdapter, type PoliteClient } from "../common";
-import { EU_SPARQL } from "../eu-cellar/real";
+import { SiteStopError, type CelexCheck, type EuMeasure, type OverseasSiteAdapter, type PoliteClient } from "../common";
 
 const A2M_API = "https://trade.ec.europa.eu/access-to-markets/api";
 export const A2M_DEST = "DE";
 const STOP_STATUS = [403, 429, 503];
+/** CELEX 확인: EU 출판국 CELLAR 자원 주소(2026-12-05: 32023R0752 → 303, 없는 번호 → 404) */
+const CELEX_RESOURCE = "https://publications.europa.eu/resource/celex/";
+/** 상태 번호를 모두 응답으로 받는다(PoliteClient 가 5xx 를 다시 시도하지 않고 바로 돌려주게) */
+const ALL_STATUS = Array.from({ length: 500 }, (_, i) => i + 100);
 
 type RawCondition = { certificateType?: string | null; tariffFormula?: string | null };
 type RawMeasure = {
@@ -156,26 +160,24 @@ export function createEuA2mReal(): OverseasSiteAdapter {
       return pickMeasures(j as RawBlock[], hs6, origin);
     },
     async checkCelex(client, celexList) {
-      const list = [...new Set(celexList.filter((c) => /^3\d{4}[RLD]\d{4}$/.test(c)))];
-      if (list.length === 0) return new Set();
-      // eu-cellar 매일 질의처럼 연도·부문으로 먼저 좁힌다(번호만으로 찾는 질의는 2026-12-05 시험에서 504)
-      const years = [...new Set(list.map((c) => c.slice(1, 5)))].map((y) => `"${y}"^^xsd:gYear`).join(" ");
-      const q = `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
-PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT DISTINCT ?c WHERE {
-  VALUES ?y { ${years} }
-  ?w cdm:resource_legal_year ?y ;
-     cdm:resource_legal_id_sector "3"^^xsd:string ;
-     cdm:resource_legal_id_celex ?c .
-  FILTER(STR(?c) IN (${list.map((c) => `"${c}"`).join(", ")}))
-}`;
-      const url = `${EU_SPARQL}?query=${encodeURIComponent(q)}&format=${encodeURIComponent("application/sparql-results+json")}`;
-      const res = await client.fetch(url, { headers: { Accept: "application/sparql-results+json" } }, STOP_STATUS);
-      if (STOP_STATUS.includes(res.status)) throw new SiteStopError(`EU 출판국이 요청을 막음(HTTP ${res.status})`);
-      const text = await res.text();
-      if (!text.trim().startsWith("{")) throw new SiteStopError("EU 출판국 응답이 JSON 이 아님(사람 확인 화면일 수 있음)");
-      const rows = (JSON.parse(text) as { results?: { bindings?: { c?: { value: string } }[] } }).results?.bindings ?? [];
-      return new Set(rows.map((r) => r.c?.value ?? "").filter(Boolean));
+      // EU 출판국 CELLAR 자원 주소(publications.europa.eu/resource/celex/<번호>)에 HEAD 1번씩(리다이렉트는 따라가지 않음).
+      // 2xx·3xx = 있음(있는 번호는 303 으로 CELLAR 문서에 연결), 404 = 없음, 그 밖(5xx·시간 초과 등) = 확인 못 함 → 다음 날 다시.
+      // SPARQL 창구는 2026-12-05 가장 가벼운 질의에도 504 라 쓰지 않는다. robots.txt(User-agent *)는 /resource 를 막지 않는다.
+      const out: CelexCheck = { found: new Set(), missing: [], unknown: [] };
+      for (const celex of [...new Set(celexList.filter((c) => /^3\d{4}[RLD]\d{4}$/.test(c)))]) {
+        try {
+          // 모든 상태 번호를 응답으로 받아(acceptStatus) 여기서 나눈다. 403·429 는 막힌 것으로 보고 이 사이트를 멈춘다.
+          const res = await client.fetch(`${CELEX_RESOURCE}${celex}`, { method: "HEAD", redirect: "manual" }, ALL_STATUS);
+          if (res.status === 403 || res.status === 429) throw new SiteStopError(`EU 출판국이 요청을 막음(HTTP ${res.status})`);
+          if (res.status >= 200 && res.status < 400) out.found.add(celex);
+          else if (res.status === 404) out.missing.push(celex);
+          else out.unknown.push(`${celex}: HTTP ${res.status}`);
+        } catch (e) {
+          if (e instanceof SiteStopError) throw e;
+          out.unknown.push(`${celex}: ${(e instanceof Error ? e.message : String(e)).slice(0, 80)}`);
+        }
+      }
+      return out;
     },
   };
 }

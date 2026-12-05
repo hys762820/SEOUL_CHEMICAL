@@ -156,7 +156,7 @@ export function ItemsTab({
                     >
                       <span className="w-6 shrink-0 pt-0.5 text-right text-[12.5px] text-ink tabular-nums">{d.item.no}</span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] leading-snug font-bold text-ink">{d.item.nameKo}</span>
+                        <span className="block text-[15px] leading-snug font-semibold text-ink">{d.item.nameKo}</span>
                         <span className="block text-[13px] text-ink tabular-nums">CAS {d.item.cas}</span>
                         <span className="mt-0.5 flex flex-wrap gap-1">
                           {d.item.custom && <SmallTag className="border border-brand-sky text-brand-sky">추가 품목</SmallTag>}
@@ -198,7 +198,7 @@ function Box({ title, children, right }: { title: string; children: React.ReactN
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-white">
       <div className="flex items-center justify-between gap-2 bg-canvas px-4 py-2.5">
-        <h3 className="text-[14px] font-bold text-brand-navy">{title}</h3>
+        <h3 className="text-[14px] font-semibold text-brand-navy">{title}</h3>
         {right}
       </div>
       <div className="px-4 py-3 text-[14px]">{children}</div>
@@ -384,14 +384,14 @@ function ItemDetailView({
           <div className="space-y-3 md:hidden">
             {customsGroups.map((g) => (
               <section key={g.key}>
-                <h4 className="rounded bg-canvas px-2 py-1.5 text-[12.5px] font-bold text-brand-navy">
+                <h4 className="rounded bg-canvas px-2 py-1.5 text-[12.5px] font-semibold text-brand-navy">
                   {g.title} {g.rows.length}건
                 </h4>
                 <ul>
                   {g.rows.map((r, i) => (
                     <li key={i} className="border-b border-line-soft py-2.5 last:border-0">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="min-w-0 font-bold break-words text-ink">{r.lawName}</span>
+                        <span className="min-w-0 font-semibold break-words text-ink">{r.lawName}</span>
                         <span className="shrink-0">
                           <AppliesBadge applies={r.applies} />
                         </span>
@@ -436,14 +436,14 @@ function ItemDetailView({
               {customsGroups.map((g) => (
               <tbody key={g.key}>
                 <tr className="border-b border-line bg-canvas">
-                  <th colSpan={showHs ? 6 : 5} scope="colgroup" className="px-2 py-1.5 text-left text-[12.5px] font-bold text-brand-navy">
+                  <th colSpan={showHs ? 6 : 5} scope="colgroup" className="px-2 py-1.5 text-left text-[12.5px] font-semibold text-brand-navy">
                     {g.title} {g.rows.length}건
                   </th>
                 </tr>
                 {g.rows.map((r, i) => (
                   <tr key={i} className="border-b border-line-soft align-top last:border-0">
                     {showHs && <td className="py-2.5 pr-3 text-ink tabular-nums">{r.hsCode}</td>}
-                    <td className="py-2.5 pr-3 font-bold text-ink">
+                    <td className="py-2.5 pr-3 font-semibold text-ink">
                       {r.lawName}
                       {/* 용도에 따라: 법령마다 맞는 질문 + 등록된 용도(이미 이 품목 화면이라 링크 없음) */}
                       {r.applies === "용도에 따라" && (
@@ -489,7 +489,7 @@ function ItemDetailView({
                   {ghs.hazards.map(([name, value]) => (
                     <div key={name} className="contents">
                       <dt>{name}</dt>
-                      <dd className="font-bold">{value}</dd>
+                      <dd className="font-semibold">{value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -536,7 +536,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="bg-canvas px-4 py-2.5">
       <dt className="text-[12.5px] text-ink">{label}</dt>
-      <dd className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{children}</dd>
+      <dd className="mt-0.5 text-[15px] font-semibold text-ink tabular-nums">{children}</dd>
     </div>
   );
 }
@@ -548,7 +548,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 function Tile({ label, info, children, href }: { label: string; info?: string; children: React.ReactNode; href?: string }) {
   const body = (
     <>
-      <p className="flex items-center text-[13px] font-bold text-ink">
+      <p className="flex items-center text-[13px] font-semibold text-ink">
         {label}
         {info && <InfoTip label={label} text={info} />}
       </p>
@@ -585,7 +585,7 @@ function Pairs({ rows }: { rows: ItemDetail["chem"] }) {
       {rows.map((r, i) => (
         <div key={i} className="contents">
           <dt className="text-ink">{r.category || "-"}</dt>
-          <dd className="font-bold text-ink">
+          <dd className="font-semibold text-ink">
             {r.value}
             {r.noticeInfo && <span className="block text-[13px] font-normal text-ink">{r.noticeInfo}</span>}
           </dd>

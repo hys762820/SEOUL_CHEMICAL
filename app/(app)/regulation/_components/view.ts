@@ -264,27 +264,27 @@ export function prettyDates(text: string): string {
  * 한 건의 칸(2026-12-03 품목 칸 나누기): › | 품목 칸(150px) | 제목·정보 | 적용 여부 | 날짜 칸(168px). 칸 사이는 공백(선 없음).
  * 휴대폰 폭은 › 오른쪽에 품목(작은 글자 한 줄) → 제목·정보 → 적용 여부 → 날짜 칸이 세로로 쌓인다(LIST_CELL 을 ›를 뺀 칸에 붙인다).
  */
-export const LIST_ROW = "grid grid-cols-[14px_minmax(0,1fr)] gap-x-6 gap-y-1 md:grid-cols-[14px_150px_minmax(0,1fr)_136px_168px] md:items-start";
+export const LIST_ROW = "grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[14px_128px_minmax(0,1fr)_136px_240px] md:items-start";
 /** 변경 내역 한 건(2026-12-03 칸 순서 다시): › | 품목 150 | 이름(굵게 + 원문 링크) | 구분 56 | 적용 여부 136 | 날짜 168. 칸 사이 24px */
 export const LIST_ROW_CHANGES =
-  "grid grid-cols-[14px_minmax(0,1fr)] gap-x-6 gap-y-1 md:grid-cols-[14px_150px_minmax(0,1fr)_56px_136px_168px] md:items-start";
+  "grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[14px_128px_minmax(0,1fr)_56px_136px_240px] md:items-start";
 /**
  * 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 넓은 화면은 LIST_ROW 와 같은 칸에 맞춰 각 칸 바로 위에 거르기 메뉴(품목 · 제목 · 적용 여부 · 정렬), 아래 얇은 선 하나.
  * 휴대폰 폭은 메뉴를 한 줄로 모아 줄바꿈한다. 적용 여부 칸이 136px 고정이라 칸이 줄과 맞는다.
  */
 export const LIST_MENU_ROW =
-  "flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_150px_minmax(0,1fr)_136px_168px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_136px_240px] md:gap-y-0";
 /** 변경 내역 메뉴 줄: LIST_ROW_CHANGES 와 같은 칸(품목 · 규제·법령 글자, 구분 ▾, 적용 여부 ▾ (i), 정렬) */
 export const LIST_MENU_ROW_CHANGES =
-  "flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_150px_minmax(0,1fr)_56px_136px_168px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_56px_136px_240px] md:gap-y-0";
 /** › 를 뺀 칸: 휴대폰 폭에서 둘째 칸에 쌓이게 */
 export const LIST_CELL = "col-start-2 md:col-start-auto";
 /** 품목 칸이 없는 줄(관련 법령 펼친 줄의 법률·시행령·시행규칙): 제목·정보 | (빈칸) | 날짜 칸 */
-export const LIST_ROW_PLAIN = "grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-[minmax(0,1fr)_auto_168px] md:items-start";
+export const LIST_ROW_PLAIN = "grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_auto_240px] md:items-start";
 
 /** 해외 규제 한 건(2026-12-03): (› 자리) | 품목 150 | 발행국 80 | 제목(번역 제목 + 문서 종류 + [AI 번역] + 원문 링크, 남는 폭 전부) | 날짜 168. 칸 사이 24px */
 export const LIST_ROW_OVERSEAS =
-  "grid grid-cols-[14px_minmax(0,1fr)] gap-x-6 gap-y-1 md:grid-cols-[14px_150px_80px_minmax(0,1fr)_168px] md:items-start";
+  "grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:items-start";
 /** 해외 규제 메뉴 줄: LIST_ROW_OVERSEAS 와 같은 칸(품목 · 발행국 ▾ · "제목" + 문서 종류 ▾ · 정렬) */
 export const LIST_MENU_ROW_OVERSEAS =
-  "flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_150px_80px_minmax(0,1fr)_168px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:gap-y-0";

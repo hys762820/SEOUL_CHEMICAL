@@ -17,7 +17,7 @@ import { AppliesBadge } from "./applies-badge";
 import { InfoTip } from "./info-tip";
 import { DateCell, ItemCell, ItemLead, Meta, SourceLink } from "./list-parts";
 import { NoticeList, NoticeOpenLine } from "./notice-parts";
-import { BillList, BillPendingLine } from "./bill-parts";
+import { BillList } from "./bill-parts";
 import { LIST_CELL, LIST_ROW, LIST_ROW_PLAIN } from "./view";
 import { dotDate, dotDates } from "./view";
 import type { ViewState } from "./view";
@@ -47,7 +47,7 @@ export function LawGroupRow({ g, tagView, today }: { g: LawGroup; odd?: boolean;
             stop(e);
             setOpen((v) => !v);
           }}
-          className="mt-px inline-block w-3 text-[15px] leading-snug font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className="mt-px inline-block w-3 text-[15px] leading-snug font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
         >
           {open ? "⌄" : "›"}
         </button>
@@ -80,12 +80,8 @@ export function LawGroupRow({ g, tagView, today }: { g: LawGroup; odd?: boolean;
         </div>
         <div className={`${LIST_CELL} flex flex-col items-start gap-1.5 md:items-end`}>
           {/* 진행 중인 입법·행정예고가 있으면 날짜 칸 위에 한 줄(2026-12-04, notice-parts.tsx) */}
-          <NoticeOpenLine notices={g.notices} today={today} />
-          {/* 국회 계류 중인 법률안(2026-12-04, 30단계) */}
-          <BillPendingLine bills={g.bills} />
           <DateCell
             main={`시행 ${dotDate(g.shownEffective)}`}
-            badge={<StatusBadge s={g.status} />}
             sub={g.latest ? `최근 공포 ${dotDate(g.latest.date)}` : null}
           />
         </div>
@@ -93,9 +89,13 @@ export function LawGroupRow({ g, tagView, today }: { g: LawGroup; odd?: boolean;
 
       {open && (
         <div className="mt-2 ml-[26px] space-y-3 bg-canvas px-3 py-2.5 text-[13.5px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge s={g.status} />
+            <NoticeOpenLine notices={g.notices} today={today} />
+          </div>
           {/* 맨 위: 관련 품목 전부(잘리지 않게). 이름을 누르면 품목 상세(2026-12-04 맨 아래에서 옮김) */}
           <div>
-            <p className="font-bold text-brand-navy">
+            <p className="font-semibold text-brand-navy">
               관련 품목{g.related && !g.related.all && g.related.items.length > 0 ? ` ${g.related.items.length}` : ""}
             </p>
             {!g.related || (!g.related.all && g.related.items.length === 0) ? (
@@ -158,7 +158,7 @@ export function LawGroupRow({ g, tagView, today }: { g: LawGroup; odd?: boolean;
           {/* 국회 법률안(2026-12-04, 30단계): 법률이 있는 묶음만(고시 묶음은 국회 의안이 아님) */}
           {g.members.some((m) => m.role === "법률") && <BillList bills={g.bills} />}
           <div>
-            <p className="font-bold text-brand-navy">2026년 개정 이력</p>
+            <p className="font-semibold text-brand-navy">2026년 개정 이력</p>
             {g.history.length === 0 ? (
               <p className="text-ink">불러온 개정 없음</p>
             ) : (
@@ -181,8 +181,8 @@ export function LawGroupRow({ g, tagView, today }: { g: LawGroup; odd?: boolean;
 /** 시행 상태 표시(관련 법령 탭·변경 내역 탭 같이): 30일 안 "곧 시행 · D-N", 그 뒤 "시행 예정 · D-N", 시행 중, 확인 전 */
 export function StatusBadge({ s }: { s: LawStatus }) {
   const base = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
-  if (s.kind === "soon") return <span className={`${base} bg-brand-navy text-white`}>곧 시행 · D-{s.dDay}</span>;
-  if (s.kind === "upcoming") return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 예정 · D-{s.dDay}</span>;
+  if (s.kind === "soon") return <span className={`${base} bg-brand-navy text-white`}>D-{s.dDay}</span>;
+  if (s.kind === "upcoming") return <span className={`${base} border border-brand-sky text-brand-sky`}>D-{s.dDay}</span>;
   // 날짜 칸 위에 시행일(법 전체)이 이미 있으므로 "일부 시행 중"만(2026-12-03)
   if (s.kind === "startedPartly") return <span className={`${base} border border-brand-sky text-brand-sky`}>일부 시행 중</span>;
   if (s.kind === "partial")

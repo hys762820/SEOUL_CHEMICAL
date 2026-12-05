@@ -170,11 +170,12 @@ export function NoticeItem({ n, related, today, view }: { n: NoticeView; related
           <AppliesBadge applies={n.applies} />
         </div>
         <div className={LIST_CELL}>
-          <DateCell main={`의견 마감 ${dotDate(n.endsOn)}`} badge={<NoticeStateBadge s={noticeState(n, today)} />} sub={`공고 ${dotDate(n.noticedOn)}`} />
+          <DateCell main={`의견 마감 ${dotDate(n.endsOn)}`} sub={`공고 ${dotDate(n.noticedOn)}`} />
         </div>
       </div>
       {open && (
         <div className="mt-2 ml-[26px] space-y-1.5 bg-canvas px-3 py-2.5 text-[12.5px] text-ink">
+          <NoticeStateBadge s={noticeState(n, today)} />
           <p>
             <span className="mr-1.5 font-semibold">법령</span>
             {n.lawName}

@@ -153,13 +153,16 @@ export function AntidumpingRow({
           <InfoTip label="적용 여부 확인 필요" text="규칙에 적힌 공급국에서 그 물품을 수입할 때 붙습니다. 수입하는 곳을 확인하세요." />
         </div>
         <div className={`${LIST_CELL} flex flex-col items-start gap-1.5 md:items-end`}>
-          <NoticeOpenLine notices={notices} today={today} />
-          <DateCell main={`최근 공포 ${dotDate(ad.latestPromulgatedOn)}`} badge={nearest ? <AdPeriodBadge p={nearest} today={today} /> : null} />
+          <DateCell main={`최근 공포 ${dotDate(ad.latestPromulgatedOn)}`} />
         </div>
       </div>
 
       {open && (
         <div className="mt-2 ml-[26px] space-y-3 bg-canvas px-3 py-2.5 text-[13.5px]">
+          <div className="flex flex-wrap items-center gap-2">
+            {nearest && <AdPeriodBadge p={nearest} today={today} />}
+            <NoticeOpenLine notices={notices} today={today} />
+          </div>
           <div>
             <p className="font-bold text-brand-navy">우리 품목에 걸린 규칙{ad.hits.length ? ` ${ad.hits.length}` : ""}</p>
             {ad.hits.length === 0 ? (

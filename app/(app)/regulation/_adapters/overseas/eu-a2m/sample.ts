@@ -28,8 +28,8 @@ export function createEuA2mSample(): OverseasSiteAdapter {
         },
       ];
     },
-    async checkCelex() {
-      return new Set();
+    async checkCelex(_client, celexList) {
+      return { found: new Set<string>(), missing: [], unknown: celexList.map((c) => `${c}: 샘플(확인하지 않음)`) };
     },
   };
 }

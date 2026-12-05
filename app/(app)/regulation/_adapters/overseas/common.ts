@@ -139,6 +139,12 @@ export type EuMeasure = {
   endOn: string | null;
 };
 
+/**
+ * CELEX 확인 결과(EU 수입 조치, 44단계 보강): found = 있음(자원 주소 2xx·3xx), missing = 없음(404),
+ * unknown = 확인 못 함(5xx·시간 초과·그 밖, "번호: 이유"). missing·unknown 은 표에 확인 안 됨으로 남아 다음 날 다시 본다.
+ */
+export type CelexCheck = { found: Set<string>; missing: string[]; unknown: string[] };
+
 /** 사이트가 사람 확인 화면·403·503 을 주면 그 사이트의 남은 요청을 멈춘다(오스트리아, 2026-12-03 담당자 결정). */
 export class SiteStopError extends Error {}
 
@@ -296,7 +302,7 @@ export interface OverseasSiteAdapter {
   /** EU 수입 조치(44단계): HS6 × 원산지 하나의 일반 관세가 아닌 조치(도착 DE, EU 공통) */
   fetchMeasures?(client: PoliteClient, hs6: string, origin: string): Promise<EuMeasure[]>;
   /** EU 수입 조치(44단계): EU 출판국 CELLAR 에 있는 CELEX 번호만 돌려준다(요청 1번) */
-  checkCelex?(client: PoliteClient, celexList: string[]): Promise<Set<string>>;
+  checkCelex?(client: PoliteClient, celexList: string[]): Promise<CelexCheck>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }

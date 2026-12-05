@@ -28,8 +28,9 @@ export type MeasureCollect = {
   asked: number; // 물은 HS6 × 원산지 수
   failedCombos: string[]; // 실패한 "HS6 원산지"
   measures: EuMeasure[];
-  celexOk: Set<string>; // 이번에 CELLAR 에서 확인된 CELEX
-  celexError: string | null;
+  celexOk: Set<string>; // 이번에 CELLAR 에서 확인된 CELEX(있음)
+  celexMissing: string[]; // CELLAR 에 없는 번호(404). 표에는 확인 안 됨으로 남아 다음 날 다시 본다
+  celexError: string | null; // 확인 못 함(5xx·시간 초과·막힘) "번호: 이유"들. 다음 날 다시 본다
 };
 
 export type MeasurePlanRow = EuMeasure & { celex: string; celexOk: boolean; itemNos: number[]; change: "신설" | "종료" | "변경" | "기준" | null; before?: string };
@@ -70,14 +71,31 @@ export async function loadMeasureState(db: SupabaseClient): Promise<MeasureState
   const all = rows ?? [];
   const knownCelex = new Set(all.filter((r) => r.celex_ok).map((r) => String(r.celex)).filter(Boolean));
   return {
-    lastUpdate: note.match(/A2M 갱신 (\S+)/)?.[1] ?? null,
-    hsKey: note.match(/HS목록 (\S+)/)?.[1] ?? null,
+    // note 는 ", " 로 이어 쓰므로 쉼표 앞까지만 읽는다(2026-12-05: \S+ 가 쉼표까지 읽어 매일 전부 묻던 것 고침)
+    lastUpdate: note.match(/A2M 갱신 ([^,\s]+)/)?.[1] ?? null,
+    hsKey: note.match(/HS목록 ([^,\s]+)/)?.[1] ?? null,
     knownCelex,
     pendingCelex: [...new Set(all.filter((r) => r.is_active && !r.celex_ok && r.celex).map((r) => String(r.celex)))].filter((c) => !knownCelex.has(c)),
   };
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 200);
+
+/**
+ * CELEX 확인(CELLAR 자원 주소 HEAD, 어댑터 checkCelex). 결과를 out 에 적는다.
+ * 확인 실패·막힘(403·429)은 조회 실패로 세지 않는다(원문 링크만 늦게 붙고, 다음 날 다시 본다).
+ */
+async function runCelexCheck(adapter: OverseasSiteAdapter, client: PoliteClient, list: string[], out: MeasureCollect): Promise<void> {
+  if (!list.length || !adapter.checkCelex) return;
+  try {
+    const r = await adapter.checkCelex(client, list);
+    out.celexOk = r.found;
+    out.celexMissing = r.missing;
+    out.celexError = r.unknown.length ? r.unknown.join(", ").slice(0, 300) : null;
+  } catch (e) {
+    out.celexError = errText(e);
+  }
+}
 
 /** 조회(DB 없음). SiteStopError 는 그대로 던진다(이 사이트 멈춤). */
 export async function collectEuMeasures(
@@ -91,18 +109,11 @@ export async function collectEuMeasures(
   const hs6s = itemHs6s(items);
   const hsKey = hsKeyOf(hs6s);
   const lastUpdate = await adapter.measuresLastUpdate(client);
-  const out: MeasureCollect = { lastUpdate, hsKey, skipped: false, asked: 0, failedCombos: [], measures: [], celexOk: new Set(), celexError: null };
+  const out: MeasureCollect = { lastUpdate, hsKey, skipped: false, asked: 0, failedCombos: [], measures: [], celexOk: new Set(), celexMissing: [], celexError: null };
   if (!force && state && state.lastUpdate === lastUpdate && state.hsKey === hsKey) {
     out.skipped = true;
-    // 갱신이 없어도 아직 확인 못 한 CELEX 는 다시 확인한다(지난번 CELLAR 가 안 됐던 경우, 요청 1번)
-    if (state.pendingCelex.length && adapter.checkCelex) {
-      try {
-        out.celexOk = await adapter.checkCelex(client, state.pendingCelex);
-      } catch (e) {
-        if (e instanceof SiteStopError) throw e;
-        out.celexError = errText(e);
-      }
-    }
+    // 갱신이 없어도 아직 확인 안 된 CELEX(없음·확인 못 함)는 다시 확인한다(번호마다 요청 1번)
+    await runCelexCheck(adapter, client, state.pendingCelex, out);
     return out;
   }
   for (const hs6 of hs6s) {
@@ -117,14 +128,7 @@ export async function collectEuMeasures(
     }
   }
   const todo = [...new Set(out.measures.map((m) => regulationCelex(m.regulationId)).filter((c) => c && !state?.knownCelex.has(c)))];
-  if (todo.length && adapter.checkCelex) {
-    try {
-      out.celexOk = await adapter.checkCelex(client, todo);
-    } catch (e) {
-      if (e instanceof SiteStopError) throw e;
-      out.celexError = errText(e); // 링크만 못 붙인다(조치 비교는 한다)
-    }
-  }
+  await runCelexCheck(adapter, client, todo, out); // 실패해도 링크만 못 붙인다(조치 비교는 한다)
   return out;
 }
 
@@ -310,13 +314,12 @@ export async function saveCelexOnly(db: SupabaseClient, collect: MeasureCollect,
 export function measureNote(c: MeasureCollect | null, p: MeasurePlan | null): string {
   if (!c) return "";
   const parts = [`A2M 갱신 ${c.lastUpdate}`, `HS목록 ${c.hsKey}`];
-  if (c.skipped) {
-    parts.push("갱신 없음(조치 묻지 않음)");
-    if (c.celexOk.size || c.celexError) parts.push(c.celexError ? `CELEX 확인 실패: ${c.celexError}` : `CELEX 확인 ${c.celexOk.size}개`);
-  } else {
-    parts.push(`HS6×원산지 ${c.asked}개(실패 ${c.failedCombos.length})`, `조치 ${c.measures.length}줄`);
-    if (c.celexOk.size || c.celexError) parts.push(c.celexError ? `CELEX 확인 실패: ${c.celexError}` : `CELEX 확인 ${c.celexOk.size}개`);
-  }
+  if (c.skipped) parts.push("갱신 없음(조치 묻지 않음)");
+  else parts.push(`HS6×원산지 ${c.asked}개(실패 ${c.failedCombos.length})`, `조치 ${c.measures.length}줄`);
+  // CELEX: 있음 N · 없음 N · 확인 못 함(이유). 없음·확인 못 함은 다음 날 다시 본다
+  if (c.celexOk.size) parts.push(`CELEX 있음 ${c.celexOk.size}개`);
+  if (c.celexMissing.length) parts.push(`CELEX 없음 ${c.celexMissing.join(" ")}`);
+  if (c.celexError) parts.push(`CELEX 확인 못 함: ${c.celexError}`);
   if (p) parts.push(p.firstRun ? `기준 저장 ${p.baseline}` : `신설 ${p.added} · 종료 ${p.ended} · 변경 ${p.changed} · 그대로 ${p.same}`);
   return parts.join(", ");
 }

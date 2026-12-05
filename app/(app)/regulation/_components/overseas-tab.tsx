@@ -41,8 +41,6 @@ const OVERSEAS_SORT_TEXT: Record<OverseasSort, string> = { pub: "공포일 최�
 const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en", EU: "en", CA: "en", TW: "zh-Hant" };
 
 
-/** 제목 옆 "AI 번역" 표시에 마우스를 올리거나 키보드로 갔을 때 나오는 말 */
-const AI_TITLE_NOTE = "AI가 번역한 제목이라 틀릴 수 있습니다. 정확한 내용은 원문을 확인하세요.";
 
 export function OverseasTab({
   data,
@@ -215,7 +213,7 @@ export function OverseasTab({
                         "-"
                       )}
                     </ItemCell>
-                    <span className="text-[13.5px] font-semibold text-ink md:pt-px">{r.countryKo}</span>
+                    <span className="text-[13.5px] font-normal text-ink md:pt-px">{r.countryKo}</span>
                   </div>
                   {/* 제목: 번역 제목(굵게, 원문 링크) 문서 종류 [AI 번역] [새 문서] 원문 링크 — 한 줄.
                       넓은 화면은 제목만 끝을 "…"로 자르고 뒤의 표시들은 늘 보인다(shrink-0). 휴대폰 폭은 자르지 않고 줄바꿈.
@@ -228,7 +226,7 @@ export function OverseasTab({
                       href={r.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="relative min-w-0 font-bold break-words decoration-1 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky md:truncate"
+                      className="relative min-w-0 font-semibold break-words decoration-1 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky md:truncate"
                     >
                       {r.titleKo ?? r.title}
                       {r.titleKo && (
@@ -244,18 +242,7 @@ export function OverseasTab({
                         {kindShort}
                       </span>
                     )}
-                    {r.titleKo && (
-                      <span
-                        role="note"
-                        tabIndex={0}
-                        className="ml-1.5 shrink-0 rounded border border-brand-navy/40 px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
-                        title={AI_TITLE_NOTE}
-                        aria-label={`AI 번역: ${AI_TITLE_NOTE}`}
-                      >
-                        AI 번역
-                      </span>
-                    )}
-                    {r.isNew && <span className="ml-1.5 shrink-0 rounded bg-brand-navy px-1.5 py-px text-[11px] font-bold whitespace-nowrap text-white">새 문서</span>}
+                    {r.isNew && <span className="ml-1.5 shrink-0 rounded bg-brand-navy px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-white">새 문서</span>}
                     <span className="shrink-0">
                       <SourceLink href={r.url} label={r.isKotra ? "첨부 보고서" : `${r.siteKo} 원문`} />
                     </span>
@@ -359,9 +346,9 @@ function EffectiveBadge({ day, today }: { day: string; today: string }) {
   if (!(dDay > 0)) return null;
   const base = "inline-block w-fit rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
   return dDay <= SOON_DAYS ? (
-    <span className={`${base} bg-brand-navy text-white`}>곧 시행 · D-{dDay}</span>
+    <span className={`${base} bg-brand-navy text-white`}>D-{dDay}</span>
   ) : (
-    <span className={`${base} border border-brand-sky text-brand-sky`}>시행 예정 · D-{dDay}</span>
+    <span className={`${base} border border-brand-sky text-brand-sky`}>D-{dDay}</span>
   );
 }
 

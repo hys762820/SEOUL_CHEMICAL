@@ -184,7 +184,7 @@ export function ChangeItem({
           type="button"
           aria-expanded={open}
           aria-label={`${name} 자세히 보기`}
-          className="mt-px inline-block w-3 text-[14.5px] leading-snug font-bold text-ink transition-transform focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className="mt-px inline-block w-3 text-[14.5px] leading-snug font-semibold text-ink transition-transform focus-visible:outline-2 focus-visible:outline-brand-sky"
           style={{ transform: open ? "rotate(90deg)" : "none" }}
         >
           ›
@@ -220,7 +220,6 @@ export function ChangeItem({
           ) : isLaw ? (
             <DateCell
               main={`시행 ${dotDate(c.effectiveOn)}`}
-              badge={showStatus ? <StatusBadge s={lawSt} /> : null}
               sub={`${version?.word ?? "공포"} ${dotDate(promulgatedOn)}`}
             />
           ) : (
@@ -231,6 +230,7 @@ export function ChangeItem({
 
       {open && (
         <div className="mt-2 ml-[26px] bg-canvas px-3 py-2.5 text-[12.5px] text-ink">
+          {isLaw && showStatus && <div className="mb-2"><StatusBadge s={lawSt} /></div>}
           <p className="mb-1.5 text-[11.5px] text-ink tabular-nums">
             {loaded ? "공식 개정 이력에서 불러온 줄" : `감지 ${seoulDateTime(c.detectedAt)}`}
             {/* 무엇이 바뀌었나(예: "일부개정 공포")는 목록에서 빼고 여기(감지 시각 옆)에 */}
