@@ -246,8 +246,9 @@ export const AREA_GROUPS: { id: string; name: string; regions: string[] }[] = [
 
 /**
  * 오늘 켤 기사 수를 need 명에 맞춘다.
- *  - 모자라면: 꺼진 기사를 켜고, 그래도 모자라면 새 기사(5톤)를 더한다
- *  - 남으면: 오늘 권역과 주 방면이 덜 맞는 기사부터 끈다 (같으면 뒤 순서부터)
+ *  - 모자라면: 꺼진 정직원(·구분 미정) 기사를 켠다. 용달은 연락해 봐야 하므로 저절로 켜지 않는다.
+ *    그래도 모자라면: 꺼진 용달이 있으면 그대로 두고(화면에 '용달 N명 더 필요'), 없으면 새 기사(5톤)를 더한다
+ *  - 남으면: 용달부터, 그다음 오늘 권역과 주 방면이 덜 맞는 기사부터 끈다 (같으면 뒤 순서부터)
  * 기사 목록(이름·톤수·주 방면)은 그대로 두고 '오늘' 켜짐만 바꾼다.
  */
 export function fitDrivers(drivers: Driver[], need: number, todayRegions: Iterable<string>): Driver[] {
@@ -259,7 +260,7 @@ export function fitDrivers(drivers: Driver[], need: number, todayRegions: Iterab
     const keep = new Set(
       on
         .map((d, i) => ({ d, i }))
-        .sort((a, b) => hit(b.d) - hit(a.d) || a.i - b.i)
+        .sort((a, b) => Number(isContract(a.d)) - Number(isContract(b.d)) || hit(b.d) - hit(a.d) || a.i - b.i)
         .slice(0, Math.max(0, need))
         .map((x) => x.d.id),
     );
@@ -267,13 +268,19 @@ export function fitDrivers(drivers: Driver[], need: number, todayRegions: Iterab
     return next;
   }
   let count = on.length;
-  // 꺼진 기사 중 오늘 권역에 맞는 기사부터 켠다
-  const off = next.map((d, i) => ({ d, i })).filter((x) => !x.d.active).sort((a, b) => hit(b.d) - hit(a.d) || a.i - b.i);
+  // 꺼진 기사 중 정직원 → 구분 미정 순, 같으면 오늘 권역에 맞는 기사부터 켠다 (용달은 켜지 않음)
+  const rank = (d: Driver) => (d.employment === "direct" ? 0 : 1);
+  const off = next
+    .map((d, i) => ({ d, i }))
+    .filter((x) => !x.d.active && !isContract(x.d))
+    .sort((a, b) => rank(a.d) - rank(b.d) || hit(b.d) - hit(a.d) || a.i - b.i);
   for (const { d } of off) {
     if (count >= need) break;
     d.active = true;
     count++;
   }
+  // 용달 기사가 있으면 새 기사를 만들지 않는다 (담당자가 연락해 보고 켠다)
+  if (count < need && next.some((d) => !d.active && isContract(d))) return next;
   let n = next.length;
   while (count < need) {
     n++;
@@ -281,6 +288,14 @@ export function fitDrivers(drivers: Driver[], need: number, todayRegions: Iterab
     count++;
   }
   return next;
+}
+
+const isContract = (d: Driver) => d.employment === "contract";
+
+/** 추천 인원보다 모자랄 때 연락해 볼 용달 기사 (꺼진 용달) */
+export function contractToCall(drivers: Driver[], need: number): { short: number; candidates: Driver[] } {
+  const short = Math.max(0, need - drivers.filter((d) => d.active).length);
+  return { short, candidates: short ? drivers.filter((d) => !d.active && isContract(d)) : [] };
 }
 
 const DRIVERS_KEY = "seoul-chemical:delivery-drivers:v1";

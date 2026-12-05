@@ -8,7 +8,8 @@ export type TruckSize = { heightCm?: number; lengthCm?: number; totalKg?: number
 
 export const VEHICLE_TYPES = ["카고", "윙바디", "탑차", "기타"] as const;
 
-export const EMPLOYMENT_LABEL: Record<NonNullable<DriverDetails["employment"]>, string> = { direct: "직영", contract: "용차" };
+/** 정직원(늘 나옴) / 용달(필요할 때 연락해서 부름) */
+export const EMPLOYMENT_LABEL: Record<NonNullable<DriverDetails["employment"]>, string> = { direct: "정직원", contract: "용달" };
 
 /** 기사 차 크기 (적어 둔 것만) */
 export function truckSizeOf(d: Pick<Driver, "heightCm" | "lengthCm" | "totalKg"> | undefined): TruckSize | undefined {

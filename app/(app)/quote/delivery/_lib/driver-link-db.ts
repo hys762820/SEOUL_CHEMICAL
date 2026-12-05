@@ -25,7 +25,7 @@ import {
   type LinkStop,
   type MsgKind,
 } from "./driver-core";
-import { driverView, last4, maskPhone, stopKeyOf, type NewLinkInput, type OfficeAlert, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
+import { driverView, last4, maskPhone, routeChanges, stopKeyOf, type NewLinkInput, type OfficeAlert, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -305,7 +305,10 @@ export const expiredGuard = (l: Loaded) => (Date.now() > Date.parse(l.link.expir
 /** 기사 화면 처음 열 때 (읽기만) */
 export async function driverInitial(token: string): Promise<{ error: string } | { view: ReturnType<typeof driverView>; addrs: { seq: number; addr: string }[] }> {
   const l = await loadLink(token).catch(() => null);
-  if (!l) return { error: "없는 링크입니다." };
+  if (!l) {
+    const moved = await replacedLink(token).catch(() => null);
+    return { error: moved ? `노선이 바뀌었습니다 (${moved.changes}). 새로 받은 문자를 열어 주세요.` : "없는 링크입니다." };
+  }
   const expired = expiredGuard(l);
   if (expired) return { error: expired };
   const view = driverView(l.route, { deliveryDate: l.link.delivery_date, pinRequired: !!last4(await driverPhone(l.link.truck_id)) }, Date.now(), l.samples);
@@ -415,13 +418,17 @@ export async function createLink(input: NewLinkInput, by: string, replace: boole
   // 고객 자료를 짧게만 두려고, 배송일이 2일 지난 링크는 지운다 (진행·버튼·알림·문자 기록도 함께)
   const cutoff = kstDate(Date.now() - 2 * 86400_000);
   must(await db.from("quote_delivery_driver_links").delete().lt("delivery_date", cutoff), "지난 링크 지우기");
+  must(await db.from("quote_delivery_replaced_links").delete().lt("delivery_date", cutoff), "지난 바뀐 링크 지우기");
 
-  const exists = must<{ token: string }[]>(
-    await db.from("quote_delivery_driver_links").select("token").eq("delivery_date", input.deliveryDate).eq("trip_id", input.tripId),
+  const exists = must<{ token: string; route: RouteSnapshot; departed_at: string | null }[]>(
+    await db.from("quote_delivery_driver_links").select("token, route, departed_at").eq("delivery_date", input.deliveryDate).eq("trip_id", input.tripId),
     "링크 찾기",
   );
   if (exists.length && !replace) return { error: "이 노선은 이미 링크가 있습니다." };
-  if (exists.length) must(await db.from("quote_delivery_driver_links").delete().eq("token", exists[0].token), "이전 링크 지우기");
+  // 기사님이 출발한 뒤에는 다시 보내지 않는다 (진행 기록이 사라짐). 관리자 모드에서 바뀐 곳만 [빼기]
+  if (exists.length && exists[0].departed_at) return { error: "기사님이 이미 출발한 노선이라 다시 보낼 수 없습니다. 관리자 모드에서 바뀐 곳만 [빼기] 하세요." };
+  const old = exists[0] ?? null;
+  if (old) must(await db.from("quote_delivery_driver_links").delete().eq("token", old.token), "이전 링크 지우기");
 
   const token = randomBytes(16).toString("hex");
   const route: RouteSnapshot = {
@@ -474,7 +481,32 @@ export async function createLink(input: NewLinkInput, by: string, replace: boole
     ),
     "진행 만들기",
   );
+  // 예전 링크를 열면 "새 문자를 열어 주세요"를 보여 주고, 새 문자에 바뀐 내용을 적는다
+  if (old) {
+    const changes = routeChanges(old.route.stops ?? [], route.stops);
+    must(await db.from("quote_delivery_replaced_links").update({ new_token: token }).eq("new_token", old.token), "더 예전 링크 잇기");
+    must(
+      await db.from("quote_delivery_replaced_links").upsert({ token: old.token, new_token: token, delivery_date: input.deliveryDate, changes: clip(changes, 300) }),
+      "바뀐 링크 기록",
+    );
+  }
   return { token };
+}
+
+/** 다시 보내서 바뀐 예전 링크인지 (기사 화면 안내용) */
+export async function replacedLink(token: string): Promise<{ changes: string } | null> {
+  const db = createSupabaseAdminClient();
+  const rows = must<{ changes: string }[]>(await db.from("quote_delivery_replaced_links").select("changes").eq("token", token).limit(1), "바뀐 링크 찾기");
+  return rows[0] ?? null;
+}
+
+/** 이 링크가 다시 보낸 링크면 바뀐 내용 (문자 머리에 붙인다) */
+async function changesFor(db: Db, newToken: string): Promise<string | null> {
+  const rows = must<{ changes: string }[]>(
+    await db.from("quote_delivery_replaced_links").select("changes").eq("new_token", newToken).order("replaced_at", { ascending: false }).limit(1),
+    "바뀐 내용 찾기",
+  );
+  return rows[0]?.changes ?? null;
 }
 
 /** 링크의 기사 바꾸기 (머리글 이름·차 톤수·받는 번호가 이 기사로) */
@@ -495,8 +527,10 @@ export async function sendLink(token: string, text: string): Promise<{ ok: boole
   const l = await loadLink(token);
   if (!l) return { ok: false, mock: false, message: "없는 링크입니다." };
   const phone = await driverPhone(l.link.truck_id);
-  const sent = await deliver(phone, `${company().name} 배송 노선`, text);
   const db = createSupabaseAdminClient();
+  const changes = await changesFor(db, token);
+  if (changes) text = `[변경] 노선이 바뀌었습니다 (${changes}). 예전 문자 말고 아래 새 링크를 열어 주세요.\n${text}`;
+  const sent = await deliver(phone, `${company().name} 배송 노선`, text);
   await insertMessage(db, { at: Date.now(), token, seq: null, kind: "link", toLabel: `${l.link.driver_name} 기사 ${phone ? maskPhone(phone) : "(휴대폰 없음)"}`, text, sent });
   if (sent.channel === "mock") return { ok: true, mock: true, message: "아직 구현 안 됨 · 모의 발송으로 기록" };
   return { ok: sent.ok, mock: false, message: sent.ok ? "보냈습니다" : `발송 실패: ${sent.result}` };

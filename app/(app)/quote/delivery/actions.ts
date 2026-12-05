@@ -17,7 +17,7 @@ import { incheonAlternatives, regionFromAdmin, regionFromText } from "./_lib/reg
 import type { LatLng, Leg } from "./_lib/types";
 import { checkAllServices } from "./_adapters/billing/health";
 import type { HealthSnapshot } from "./_lib/billing";
-import { deleteDriver, readDrivers, readStore, upsertDriver, writeStore } from "./_lib/store-db";
+import { deleteDriver, readDrivers, readStore, setDriverEmployment, upsertDriver, writeStore } from "./_lib/store-db";
 import type { Driver } from "./_lib/fleet";
 import type { TruckSize } from "./_lib/drivers";
 import type { StoreChanges, StoreSnapshot } from "./_lib/store";
@@ -333,6 +333,18 @@ export async function saveDriver(d: Driver): Promise<{ ok: true } | { ok: false;
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "기사를 저장하지 못했습니다" };
+  }
+}
+
+/** 배차 계획 표: 기사 구분(정직원·용달)만 저장 */
+export async function saveDriverEmployment(id: string, employment: "direct" | "contract" | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  if (!id || (employment !== null && employment !== "direct" && employment !== "contract")) return { ok: false, error: "잘못된 입력입니다." };
+  try {
+    await setDriverEmployment(id, employment, user.email);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "저장하지 못했습니다" };
   }
 }
 
