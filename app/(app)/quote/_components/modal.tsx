@@ -6,7 +6,10 @@
 
 import { useEffect, useId, useRef } from "react";
 
-const WIDTH = { sm: "w-[min(440px,calc(100vw-32px))]", md: "w-[min(640px,calc(100vw-32px))]", lg: "w-[min(920px,calc(100vw-32px))]" } as const;
+const WIDTH = { sm: "w-[min(440px,calc(100vw-32px))]", md: "w-[min(640px,calc(100vw-32px))]", lg: "w-[min(920px,calc(100vw-32px))]",
+  /** 환경설정처럼 목록이 넓은 창 */
+  xl: "w-[min(1120px,calc(100vw-32px))]",
+} as const;
 
 export function Modal({
   open,

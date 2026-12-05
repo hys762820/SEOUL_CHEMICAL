@@ -1,0 +1,140 @@
+"use server";
+
+// 환경설정 팝업의 서버 액션. 모두 로그인과 허용 목록을 먼저 확인한다.
+
+import { requireAllowedUser } from "@/lib/auth/session";
+import { deleteAdded, loadSettings, loadTopicItems, saveAdded, saveToggle, searchBidCandidates } from "./settings-db";
+import { EN_TERMS_MAX, TOPIC_KINDS, isKind, isTopic, type BidCandidate, type NewItem, type ToggleTarget, type TopicData } from "./types";
+
+type Result = { ok: true } | { ok: false; message: string };
+const failed = (error: unknown, fallback: string): { ok: false; message: string } => ({ ok: false, message: error instanceof Error ? error.message : fallback });
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+function validTarget(target: ToggleTarget): boolean {
+  return (
+    !!target &&
+    isTopic(target.topic) &&
+    isKind(target.kind) &&
+    typeof target.itemKey === "string" &&
+    target.itemKey.trim().length > 0 &&
+    target.itemKey.length <= 100 &&
+    typeof target.keyword === "string" &&
+    target.keyword.length <= 200 &&
+    (target.kind === "") === (target.keyword === "")
+  );
+}
+
+/** 팝업을 열 때 세 주제의 품목·키워드를 읽는다. */
+export async function loadSettingsAction(): Promise<{ ok: true; topics: TopicData[] } | { ok: false; message: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, topics: await loadSettings() };
+  } catch (error) {
+    return failed(error, "환경설정을 읽지 못했습니다.");
+  }
+}
+
+/** 품목이나 키워드 하나를 켜거나 끈다. 지금은 환경설정 표에만 저장한다(각 탭에는 아직 반영되지 않음). */
+export async function setToggleAction(target: ToggleTarget, enabled: boolean): Promise<Result> {
+  const user = await requireAllowedUser();
+  if (!validTarget(target) || typeof enabled !== "boolean") return { ok: false, message: "바꿀 수 없는 요청입니다." };
+  try {
+    await saveToggle({ topic: target.topic, itemKey: target.itemKey, kind: target.kind, keyword: target.keyword }, enabled, user.email);
+    return { ok: true };
+  } catch (error) {
+    return failed(error, "저장하지 못했습니다.");
+  }
+}
+
+/** 입찰 품목 이름으로 찾기(두 글자 이상) */
+export async function searchBidAction(word: string): Promise<{ ok: true; candidates: BidCandidate[] } | { ok: false; message: string }> {
+  await requireAllowedUser();
+  const value = text(word);
+  if (value.length < 2 || value.length > 50) return { ok: false, message: "품목 이름을 두 글자 이상 적어 주세요." };
+  try {
+    return { ok: true, candidates: await searchBidCandidates(value) };
+  } catch (error) {
+    console.error("[settings] 입찰 품목 찾기 실패:", error instanceof Error ? error.message : error);
+    return { ok: false, message: "품목을 찾지 못했습니다. 잠시 뒤 다시 해 보세요." };
+  }
+}
+
+/**
+ * 품목을 더한다(환경설정에만 저장). 주제마다 각 탭의 품목 추가와 같은 값을 받는다.
+ * - 입찰: 이름 + 세부품명번호(숫자 10자리)
+ * - 뉴스: 이름 + 영문명(해외 검색어). 국내 검색어는 이름으로 시작한다.
+ * - 규제: 이름 + CAS 번호 + HS코드 10자리(쉼표로 여러 개, 앞 6자리가 같아야 한다)
+ */
+export async function addItemAction(input: NewItem): Promise<Result> {
+  const user = await requireAllowedUser();
+  if (!input || !isTopic(input.topic)) return { ok: false, message: "더할 수 없는 요청입니다." };
+  const topic = input.topic;
+  const name = text(input.name);
+  if (name.length < 1 || name.length > 50) return { ok: false, message: "품목 이름은 1~50자로 적어 주세요." };
+
+  const rows: { target: ToggleTarget; sub?: string }[] = [];
+  const item = (sub: string) => rows.push({ target: { topic, itemKey: name, kind: "", keyword: "" }, sub });
+  let code = "";
+  if (topic === "bid") {
+    code = text(input.code).replace(/[\s-]/g, "");
+    if (!/^\d{10}$/.test(code)) return { ok: false, message: "세부품명번호는 숫자 10자리입니다." };
+    item(code);
+  } else if (topic === "news") {
+    const en = text(input.en);
+    if (!en || en.length > EN_TERMS_MAX || /[가-힣]/.test(en)) return { ok: false, message: "영문명을 영어로 적어 주세요(100자까지)." };
+    item(en);
+    rows.push({ target: { topic, itemKey: name, kind: "en_term", keyword: en } });
+    rows.push({ target: { topic, itemKey: name, kind: "ko_query", keyword: name } });
+  } else {
+    const cas = text(input.cas);
+    if (!/^\d{2,7}-\d{2}-\d$/.test(cas)) return { ok: false, message: "CAS 번호 모양이 맞지 않습니다(예: 7647-14-5)." };
+    const codes = [...new Set(text(input.hs).split(/[,\s]+/).map((c) => c.replace(/\D/g, "")).filter(Boolean))];
+    if (codes.length === 0 || codes.some((c) => c.length !== 10)) return { ok: false, message: "HS코드는 숫자 10자리입니다(여러 개면 쉼표로)." };
+    if (new Set(codes.map((c) => c.slice(0, 6))).size > 1) return { ok: false, message: "HS코드의 앞 6자리가 같아야 합니다." };
+    item(cas);
+    for (const c of codes) rows.push({ target: { topic, itemKey: name, kind: "hs_code", keyword: c } });
+    code = cas;
+  }
+
+  try {
+    const same = (await loadTopicItems(topic)).find((i) => i.name === name || (code && i.sub === code));
+    if (same) return { ok: false, message: `이미 있는 품목입니다: ${same.name}${same.sub ? ` (${same.sub})` : ""}` };
+    await saveAdded(rows, user.email);
+    return { ok: true };
+  } catch (error) {
+    return failed(error, "저장하지 못했습니다.");
+  }
+}
+
+/** 품목에 키워드를 더한다(지금은 뉴스의 해외 검색어·국내 검색어·국내 제외어). */
+export async function addKeywordAction(target: ToggleTarget, existing: string[]): Promise<Result> {
+  const user = await requireAllowedUser();
+  const keyword = text(target?.keyword);
+  const next = { ...target, keyword };
+  if (!validTarget(next) || next.kind === "") return { ok: false, message: "더할 수 없는 요청입니다." };
+  if (!TOPIC_KINDS[next.topic].some((k) => k.kind === next.kind && k.addable)) return { ok: false, message: "이 주제에는 키워드를 더할 수 없습니다." };
+  if (keyword.length > 50) return { ok: false, message: "50자 안으로 적어 주세요." };
+  const others = Array.isArray(existing) ? existing.filter((w): w is string => typeof w === "string") : [];
+  if (others.some((w) => w.toLowerCase() === keyword.toLowerCase())) return { ok: false, message: `이미 있는 키워드입니다: ${keyword}` };
+  if (next.kind === "en_term" && [...others, keyword].join("").length > EN_TERMS_MAX) {
+    return { ok: false, message: `해외 검색어는 모두 합쳐 ${EN_TERMS_MAX}자까지입니다.` };
+  }
+  try {
+    await saveAdded([{ target: next }], user.email);
+    return { ok: true };
+  } catch (error) {
+    return failed(error, "저장하지 못했습니다.");
+  }
+}
+
+/** 환경설정에서 더한 품목·키워드를 지운다. */
+export async function removeAddedAction(target: ToggleTarget): Promise<Result> {
+  await requireAllowedUser();
+  if (!validTarget(target)) return { ok: false, message: "지울 수 없는 요청입니다." };
+  try {
+    await deleteAdded({ topic: target.topic, itemKey: target.itemKey, kind: target.kind, keyword: target.keyword });
+    return { ok: true };
+  } catch (error) {
+    return failed(error, "지우지 못했습니다.");
+  }
+}
