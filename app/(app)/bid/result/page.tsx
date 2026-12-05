@@ -3,10 +3,12 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { SampleNotice } from "../_components/badges";
+import { ItemPicker } from "../_components/item-picker";
 import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../_lib/format";
+import { parseItemIds } from "../_lib/item-param";
 import { bidPriceInput } from "../_lib/notice-items";
 import { getBidTonPrice } from "../_lib/price";
-import { countResultsByItem, currentSource, getLastRuns, listItems, listResults, RESULT_LIST_LIMIT, toPriceInput } from "../_lib/queries";
+import { countResultsByItem, currentSource, getLastRuns, listItems, listResults, RESULT_LIST_LIMIT, toPriceInput, type ResultWithNotice } from "../_lib/queries";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -22,28 +24,41 @@ function one(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 }
 
+/**
+ * 품목을 여러 개 골랐으면 품목마다 읽어 한 목록으로 합친다. 하나 이하면 그대로 읽는다(0개는 전체).
+ * 정렬은 listResults 와 같다(최근에 개찰한 순).
+ */
+async function listResultsOfItems(itemIds: number[], keyword: string): Promise<{ rows: ResultWithNotice[]; keywordCut: boolean }> {
+  const base = { keyword: keyword || undefined };
+  if (itemIds.length <= 1) return listResults({ ...base, itemId: itemIds[0] });
+  const lists = await Promise.all(itemIds.map((itemId) => listResults({ ...base, itemId })));
+  const opened = (row: ResultWithNotice) => (row.result.opened_at ? Date.parse(row.result.opened_at) : -Infinity);
+  const seen = new Set<number>();
+  const rows = lists
+    .flatMap((list) => list.rows)
+    .filter((row) => (seen.has(row.result.id) ? false : (seen.add(row.result.id), true)))
+    .sort((a, b) => opened(b) - opened(a) || b.result.id - a.result.id)
+    .slice(0, RESULT_LIST_LIMIT);
+  return { rows, keywordCut: lists.some((list) => list.keywordCut) };
+}
+
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
   await requireAllowedUser();
   const params = await searchParams;
   const items = await listItems();
-  const itemId = items.find((item) => item.id === Number(one(params.item)))?.id ?? 0;
+  const itemIds = parseItemIds(
+    one(params.item),
+    items.map((item) => item.id),
+  );
+  const itemText = itemIds.join(",");
   const keyword = one(params.q).slice(0, 40);
   const [{ rows, keywordCut }, runs, counts] = await Promise.all([
-    listResults({ itemId: itemId || undefined, keyword: keyword || undefined }),
+    listResultsOfItems(itemIds, keyword),
     getLastRuns(),
     countResultsByItem(items.map((item) => item.id)),
   ]);
 
-  const href = (item: number) => {
-    const query = new URLSearchParams();
-    if (item) query.set("item", String(item));
-    if (keyword) query.set("q", keyword);
-    const text = query.toString();
-    return text ? `/bid/result?${text}` : "/bid/result";
-  };
-  const tab = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
-  const filtered = itemId > 0 || keyword !== "";
+  const filtered = itemIds.length > 0 || keyword !== "";
 
   return (
     <>
@@ -52,21 +67,22 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Link href={href(0)} className={tab(itemId === 0)}>
-            전체 {formatNumber(counts.total)}
-          </Link>
-          {items.map((item) => (
-            <Link key={item.id} href={href(item.id)} className={tab(item.id === itemId)}>
-              {item.name} {formatNumber(counts.byItem.get(item.id) ?? 0)}
-            </Link>
-          ))}
-          <form action="/bid/result" className="ml-auto flex items-center gap-2">
-            {itemId > 0 && <input type="hidden" name="item" value={itemId} />}
+          <ItemPicker
+            key={itemText}
+            path="/bid/result"
+            items={items.map((item) => ({ id: item.id, name: item.name }))}
+            selected={itemIds}
+            counts={Object.fromEntries(counts.byItem)}
+            baseQuery={keyword ? new URLSearchParams({ q: keyword }).toString() : ""}
+          />
+          <form action="/bid/result" className="flex items-center gap-2">
+            {itemText && <input type="hidden" name="item" value={itemText} />}
             <input type="search" name="q" defaultValue={keyword} placeholder="공고명 또는 수요기관" aria-label="공고명 또는 수요기관" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
             <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
               찾기
             </button>
           </form>
+          <span className="ml-auto text-[12.5px] text-faint">개찰 전체 {formatNumber(counts.total)}건</span>
         </div>
         <p className="mb-3 text-[12.5px] text-muted">
           수집한 공고 중 개찰이 끝난 것입니다. 낙찰률은 예정가격 대비이고, 톤당 낙찰 단가는 부가세를 뺀 값입니다. 공고명을 누르면 전체 순위를 봅니다.
@@ -137,7 +153,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <p className="mt-2 text-[12.5px] text-faint">최근 {RESULT_LIST_LIMIT}건만 보여 줍니다. 더 예전 것은 품목을 고르거나 공고명·수요기관으로 찾아 주세요.</p>
         )}
         {keywordCut && <p className="mt-2 text-[12.5px] text-faint">찾는 말에 맞는 공고가 많아 최근 공고부터 일부만 봤습니다. 더 구체적으로 적어 주세요.</p>}
-        {itemId > 0 && <p className="mt-2 text-[12.5px] text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰이 안 보이면 업체 분석 화면에서 &lsquo;지금 집계&rsquo;를 눌러 주세요.</p>}
+        {itemIds.length > 0 && <p className="mt-2 text-[12.5px] text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰이 안 보이면 업체 분석 화면에서 &lsquo;지금 집계&rsquo;를 눌러 주세요.</p>}
       </Panel>
     </>
   );
