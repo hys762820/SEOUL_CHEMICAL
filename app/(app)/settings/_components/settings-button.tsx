@@ -30,7 +30,8 @@ export function SettingsButton() {
   const [topics, setTopics] = useState<TopicData[] | null>(null);
   const [topic, setTopic] = useState<Topic>(TOPICS[0].key);
   const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState<string | null>(null);
+  /** 펼친 품목(여러 개를 같이 펼칠 수 있다) */
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, startLoading] = useTransition();
@@ -51,7 +52,7 @@ export function SettingsButton() {
 
   function chooseTopic(key: Topic) {
     setTopic(key);
-    setExpanded(null);
+    setExpanded(new Set());
     setAdding(false);
     setQuery("");
     setMessage("");
@@ -218,8 +219,14 @@ export function SettingsButton() {
                       topic={topic}
                       item={item}
                       right={i === 1}
-                      open={item.key === expanded}
-                      onOpen={() => setExpanded(item.key === expanded ? null : item.key)}
+                      open={expanded.has(item.key)}
+                      onOpen={() =>
+                        setExpanded((prev) => {
+                          const next = new Set(prev);
+                          if (!next.delete(item.key)) next.add(item.key);
+                          return next;
+                        })
+                      }
                       onToggle={(kind, keyword, enabled) => toggle(topic, item.key, kind, keyword, enabled)}
                       onAddKeyword={(kind, keyword) =>
                         change(() =>
@@ -337,39 +344,33 @@ function ItemDetail({
   const kinds = TOPIC_KINDS[topic];
   return (
     // 스위치(32px) + 사이(12px) + 왼쪽 여백(16px) = 60px: 품목 이름 줄과 왼쪽 끝을 맞춘다.
-    <div className="pr-4 pb-3 pl-[60px] max-[480px]:pl-4">
-      {/* 정보 표 3칸. 상태는 스위치(연두)와 겹치지 않게 노랑(켜짐)·회색(꺼짐) 표시 */}
-      <dl className="grid grid-cols-3 divide-x divide-[#e6ebf3] rounded-lg border border-[#e1e7f0] bg-white text-[12.5px] max-[480px]:grid-cols-1 max-[480px]:divide-x-0 max-[480px]:divide-y">
-        <div className="min-w-0 px-3 py-2">
-          <dt className="text-[11px] font-semibold text-faint">{meta.sub}</dt>
-          <dd className="mt-0.5 truncate font-semibold text-ink" title={item.sub}>
-            {item.sub ?? "-"}
-          </dd>
-        </div>
-        <div className="min-w-0 px-3 py-2">
-          <dt className="text-[11px] font-semibold text-faint">상태</dt>
-          <dd className="mt-0.5">
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 text-[11.5px] leading-[20px] font-bold ${
-                item.enabled ? "bg-[#fff3d1] text-[#9a6400]" : "bg-[#eef0f4] text-muted"
-              }`}
-            >
-              <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#f0a91a]" : "bg-[#b4bccb]"}`} />
-              {item.enabled ? meta.on : meta.off}
-            </span>
-          </dd>
-        </div>
-        <div className="min-w-0 px-3 py-2">
-          <dt className="text-[11px] font-semibold text-faint">마지막 변경</dt>
-          <dd className="mt-0.5 truncate text-ink" title={item.changedBy}>
+    // 위아래 두 카드(정보 표, 키워드)를 같은 너비로 두고, 좌우 여백은 품목 줄과 같게(16px) 맞춘다.
+    <div className="grid gap-2 px-4 pb-3">
+      {/* 정보 표 3칸. 첫 칸(영문명 등)이 길어서 조금 넓게. 상태는 스위치(연두)와 겹치지 않게 노랑(켜짐)·회색(꺼짐) */}
+      <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)] divide-x divide-[#edf0f5] rounded-xl border border-[#e3e8f1] bg-white shadow-[0_1px_3px_rgba(16,32,64,0.06)] max-[560px]:grid-cols-1 max-[560px]:divide-x-0 max-[560px]:divide-y">
+        <InfoCell icon={topic === "news" ? "globe" : topic === "regulation" ? "flask" : "hash"} label={meta.sub}>
+          <span className="block font-semibold [overflow-wrap:anywhere] text-ink tabular-nums">{item.sub ?? "-"}</span>
+        </InfoCell>
+        <InfoCell icon="status" label="상태" tone={item.enabled ? "on" : "off"}>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 text-[12px] leading-[22px] font-bold ${
+              item.enabled ? "bg-[#fff3d1] text-[#9a6400]" : "bg-[#eef0f4] text-muted"
+            }`}
+          >
+            <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#f0a91a]" : "bg-[#b4bccb]"}`} />
+            {item.enabled ? meta.on : meta.off}
+          </span>
+        </InfoCell>
+        <InfoCell icon="clock" label="마지막 변경">
+          <span className="block truncate font-semibold text-ink tabular-nums" title={item.changedBy}>
             {item.changedAt ?? "-"}
-            {item.changedBy && <span className="ml-1.5 text-faint">{item.changedBy}</span>}
-          </dd>
-        </div>
-      </dl>
+          </span>
+          {item.changedBy && <span className="block truncate text-[11.5px] text-faint">{item.changedBy}</span>}
+        </InfoCell>
+      </div>
 
       {kinds.length > 0 && (
-        <div className="mt-2.5 grid gap-2">
+        <div className="divide-y divide-[#edf0f5] rounded-xl border border-[#e3e8f1] bg-white px-3.5 shadow-[0_1px_3px_rgba(16,32,64,0.06)]">
           {kinds.map(({ kind, addable }) => (
             <KeywordLine
               key={kind}
@@ -385,7 +386,7 @@ function ItemDetail({
       )}
 
       {(item.added || error) && (
-        <div className="mt-2 flex items-center gap-2">
+        <div className="flex items-center gap-2">
           {error && <p className="text-[12px] font-semibold text-red-700">{error}</p>}
           {item.added && (
             <button
@@ -398,6 +399,61 @@ function ItemDetail({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+const INFO_ICON: Record<"globe" | "flask" | "hash" | "status" | "clock", React.ReactNode> = {
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+    </>
+  ),
+  flask: <path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 15h9" />,
+  hash: <path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16" />,
+  status: <path d="M3 12h4l3-7 4 14 3-7h4" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+};
+
+/** 정보 표의 한 칸: 위 줄 = 작은 아이콘(바탕 없음) + 이름, 아래 줄 = 값 */
+function InfoCell({
+  icon,
+  label,
+  tone,
+  children,
+}: {
+  icon: keyof typeof INFO_ICON;
+  label: string;
+  /** 상태 칸: 켜짐이면 아이콘을 노랑으로 */
+  tone?: "on" | "off";
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="min-w-0 px-3.5 py-2.5 text-[13px]">
+      <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-faint">
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          className={`flex-none ${tone === "on" ? "text-[#e09b00]" : "text-[#98a2b6]"}`}
+        >
+          {INFO_ICON[icon]}
+        </svg>
+        {label}
+      </p>
+      <div className="mt-1">{children}</div>
     </div>
   );
 }
@@ -420,8 +476,8 @@ function KeywordLine({
 }) {
   const [error, setError] = useState("");
   return (
-    <div className="flex items-start gap-3 max-[480px]:flex-col max-[480px]:gap-1">
-      <span className="w-[72px] flex-none pt-[3px] text-[12px] font-bold text-muted">{KEYWORD_LABEL[kind]}</span>
+    <div className="flex items-start gap-3 py-2 max-[480px]:flex-col max-[480px]:gap-1">
+      <span className="w-[76px] flex-none pt-[3px] text-[12px] font-bold text-muted">{KEYWORD_LABEL[kind]}</span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1">
           {words.length === 0 && !addable && <span className="pt-[3px] text-[12px] text-faint">없음</span>}
