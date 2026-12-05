@@ -23,7 +23,7 @@ import {
   type VatMode,
 } from "../_lib/estimate";
 import { jpegToPdf } from "../_lib/pdf";
-import { buttonClass, primaryButtonClass, smallPrimaryButtonClass } from "./fields";
+import { buttonClass, headPrimaryButtonClass, primaryButtonClass } from "./fields";
 import { snapshot } from "./snapshot";
 
 export const won = (value: number) => value.toLocaleString("ko-KR");
@@ -162,7 +162,7 @@ export function SaveMenu({
   busy?: boolean;
   /** 버튼 이름 */
   label?: string;
-  /** 작은 버튼(이력관리 위 버튼과 같은 32px, 기본). 2026-12-05 담당자 요청으로 모든 도구 줄에서 작게 */
+  /** 위쪽 버튼 크기(35px, 이력관리 위 버튼이 보이는 크기와 같음, 기본). 2026-12-05 담당자 요청 */
   small?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -200,7 +200,7 @@ export function SaveMenu({
 
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled || busy} className={small ? smallPrimaryButtonClass : primaryButtonClass} onClick={() => setOpen(!open)}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled || busy} className={small ? headPrimaryButtonClass : primaryButtonClass} onClick={() => setOpen(!open)}>
         {busy ? "만드는 중" : label} <span aria-hidden>▾</span>
       </button>
       {open && (

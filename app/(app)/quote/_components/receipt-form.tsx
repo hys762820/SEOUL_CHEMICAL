@@ -31,7 +31,7 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, inputClass, secondaryButtonClass, smallButtonClass, smallPrimaryButtonClass, smallSecondaryButtonClass } from "./fields";
+import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headButtonClass, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, secondaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
 
@@ -455,7 +455,7 @@ export function ReceiptForm({ today }: { today: string }) {
           {/* 자리가 좁아 견적서가 아래에 있을 때만 보인다. */}
           <button
             type="button"
-            className={`${smallButtonClass} @min-[900px]:hidden`}
+            className={`${headButtonClass} @min-[900px]:hidden`}
             onClick={() => document.getElementById("quote-preview")?.scrollIntoView({ behavior: "smooth" })}
           >
             견적서 미리보기 ↓
@@ -472,7 +472,7 @@ export function ReceiptForm({ today }: { today: string }) {
             />
             <button
               type="button"
-              className={smallButtonClass}
+              className={headButtonClass}
               disabled={!dirty || saving}
               onClick={() => {
                 if (!unsaved || window.confirm("작성 중인 내용을 지울까요?")) {
@@ -483,7 +483,7 @@ export function ReceiptForm({ today }: { today: string }) {
             >
               작성 취소
             </button>
-            <button type="button" className={smallButtonClass} disabled={!dirty || saving} onClick={saveTemporarily}>
+            <button type="button" className={headButtonClass} disabled={!dirty || saving} onClick={saveTemporarily}>
               임시저장
             </button>
           </div>
@@ -493,10 +493,10 @@ export function ReceiptForm({ today }: { today: string }) {
           {result?.status === "saved" && (
             <div className="flex flex-wrap items-center gap-2">
               <strong className="mr-1 text-[14px] text-brand-navy">저장했습니다. 견적번호 {result.quoteNo}</strong>
-              <Link href={`/quote/history/detail?id=${result.receiptId}`} className={smallPrimaryButtonClass}>
+              <Link href={`/quote/history/detail?id=${result.receiptId}`} className={headPrimaryButtonClass}>
                 견적서 보기 →
               </Link>
-              <Link href={`/quote/history?t.no=${encodeURIComponent(result.quoteNo)}`} className={smallSecondaryButtonClass}>
+              <Link href={`/quote/history?t.no=${encodeURIComponent(result.quoteNo)}`} className={headSecondaryButtonClass}>
                 이력관리에서 보기 →
               </Link>
             </div>
@@ -864,7 +864,7 @@ function DraftsMenu({ drafts, onResume, onRemove }: { drafts: Draft[]; onResume:
 
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-haspopup="dialog" aria-expanded={open} className={smallButtonClass} disabled={drafts.length === 0} onClick={() => setOpen(!open)}>
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} className={headButtonClass} disabled={drafts.length === 0} onClick={() => setOpen(!open)}>
         임시저장 불러오기{drafts.length > 0 && <span className="rounded-full bg-brand-navy px-1.5 text-[11.5px] leading-[18px] text-white">{drafts.length}</span>}
       </button>
       {open && (

@@ -151,7 +151,7 @@ function GearButton({ editing, onClick }: { editing: boolean; onClick: () => voi
         aria-pressed={editing}
         aria-label={name}
         // 테두리 있는 네모 칸 안의 선 톱니바퀴. 마우스를 올리면 살짝 돈다. 수정 중에는 남색 테두리와 옅은 바탕.
-        className={`grid size-8 flex-none cursor-pointer place-items-center rounded-lg border transition-[color,background-color,border-color,rotate] duration-150 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
+        className={`grid size-[35px] flex-none cursor-pointer place-items-center rounded-[9px] border transition-[color,background-color,border-color,rotate] duration-150 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
           editing
             ? "border-brand-navy bg-brand-sky-pale text-brand-navy"
             : "border-line bg-white text-muted hover:rotate-[30deg] hover:bg-[#eef1f5] hover:text-ink"

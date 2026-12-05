@@ -16,7 +16,7 @@ import { PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unlo
 import { EstimateWorkspace } from "./estimate-editor";
 import { SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
-import { smallButtonClass, smallPrimaryButtonClass, smallSecondaryButtonClass } from "./fields";
+import { headButtonClass, headPrimaryButtonClass, headSecondaryButtonClass } from "./fields";
 import { STAGE_TONE } from "./history-filters";
 import { SavedProgress } from "./progress-panel";
 import { timeWindowText, type DeliveryAlert, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
@@ -169,11 +169,11 @@ export function ReceiptDetail({
             {/* 접수 내역에서는 이 접수를 회사 접수내역 양식 엑셀로(이력관리 내보내기와 같은 양식, 다시 불러오기 가능), 견적서에서는 견적서를 받는다. */}
             {view === "sheet" ? (
               dirty ? (
-                <button type="button" className={smallPrimaryButtonClass} disabled title="고친 내용을 먼저 저장하세요. 저장한 내용으로 내려받습니다.">
+                <button type="button" className={headPrimaryButtonClass} disabled title="고친 내용을 먼저 저장하세요. 저장한 내용으로 내려받습니다.">
                   엑셀 내려받기
                 </button>
               ) : (
-                <a href={`/quote/history/export?ids=${record.id}`} download className={smallPrimaryButtonClass}>
+                <a href={`/quote/history/export?ids=${record.id}`} download className={headPrimaryButtonClass}>
                   엑셀 내려받기
                 </a>
               )
@@ -182,17 +182,17 @@ export function ReceiptDetail({
             )}
             {editing ? (
               <>
-                <button type="button" className={smallButtonClass} disabled={saving} onClick={cancel}>
+                <button type="button" className={headButtonClass} disabled={saving} onClick={cancel}>
                   취소
                 </button>
-                <button type="button" className={smallPrimaryButtonClass} disabled={!dirty || saving} onClick={save}>
+                <button type="button" className={headPrimaryButtonClass} disabled={!dirty || saving} onClick={save}>
                   {saving ? "저장 중" : "수정 저장"}
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                className={smallSecondaryButtonClass}
+                className={headSecondaryButtonClass}
                 onClick={() => {
                   setMessage("");
                   setEditMode(true);

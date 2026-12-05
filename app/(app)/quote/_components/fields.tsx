@@ -32,6 +32,17 @@ const smallBase =
 export const smallButtonClass = `${smallBase} border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy`;
 export const smallPrimaryButtonClass = `${smallBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
 export const smallSecondaryButtonClass = `${smallBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
+
+/**
+ * 화면 제목 줄·도구 줄 버튼(높이 35px, 글자 13.75px). 이력관리 화면(1.1배)의 작은 버튼이 실제로 보이는 크기와 같다.
+ * 2026-12-05 담당자 요청: 접수·견적서·접수 상세·불러오기 화면의 위쪽 버튼을 이력관리 위 버튼과 같은 크기로.
+ * (이력관리 목록 화면 안에서는 화면이 1.1배라 small* 를 그대로 쓴다)
+ */
+const headBase =
+  "inline-flex h-[35px] cursor-pointer items-center justify-center gap-1 rounded-[9px] border px-[11px] text-[13.75px] font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
+export const headButtonClass = `${headBase} border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy`;
+export const headPrimaryButtonClass = `${headBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
+export const headSecondaryButtonClass = `${headBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
 /** 이력관리 '선택'처럼 늘 보이지만 눈에 띄지 않아야 하는 버튼(높이 28px, 글자 12px) */
 export const tinyButtonClass =
   "inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-line bg-white px-2 text-[12px] font-bold whitespace-nowrap text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
