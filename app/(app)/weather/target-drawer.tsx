@@ -547,6 +547,7 @@ function AddForm({ k, onDone }: { k: string; onDone: () => void }) {
     fax: "",
     office: "",
     detail: "",
+    email: "",
   });
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
@@ -588,6 +589,10 @@ function AddForm({ k, onDone }: { k: string; onDone: () => void }) {
       <label className="ue-f">
         <span>상세주소</span>
         <input value={f.detail} onChange={(e) => set({ detail: e.target.value })} />
+      </label>
+      <label className="ue-f">
+        <span>이메일</span>
+        <input type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} placeholder="예) name@example.com" />
       </label>
       <div className="ue-row" style={{ justifyContent: "flex-end" }}>
         <button className="mini" onClick={onDone}>

@@ -1,17 +1,43 @@
 "use client";
 
-import { forwardRef } from "react";
+import { forwardRef, useSyncExternalStore } from "react";
 import { fmt, lvText, STAGE_NAMES, STAGE_SHORT } from "@/lib/weather/forecast";
 import { bundleKey, splitBundle, type BundleKey } from "@/lib/weather/recipients";
 import { KIND_NAME, KINDS, type StageId } from "@/lib/weather/types";
 import { Flake } from "./previews";
 import { useWeather, type RegionView } from "./store";
 
+/**
+ * 지역별 강설 예보 보기 방식 (2안, 2026-12-05): A = 확률 막대 목록, B = 직사각형 타일(초반 모양).
+ * 고른 방식은 이 브라우저에 기억한다 (서버 그림은 늘 A)
+ */
+const VIEW_KEY = "wx-region-view";
+type RcView = "A" | "B";
+const subscribeView = (cb: () => void) => {
+  window.addEventListener("storage", cb);
+  window.addEventListener(VIEW_KEY, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(VIEW_KEY, cb);
+  };
+};
+const readView = (): RcView => (localStorage.getItem(VIEW_KEY) === "B" ? "B" : "A");
+const saveView = (v: RcView) => {
+  localStorage.setItem(VIEW_KEY, v);
+  window.dispatchEvent(new Event(VIEW_KEY));
+};
 
 /** 지역별 강설 예보: 시·도 타일 + 묶음 발송 */
 export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function RegionCard({ pulse }, bundleRef) {
   const W = useWeather();
   const { regions, rules } = W;
+  const mode = useSyncExternalStore(subscribeView, readView, (): RcView => "A");
+  // B(타일)의 아래 줄: 시작 시각 · 확률 (특보면 '특보')
+  const subOf = (r: RegionView) => {
+    const f = r.info;
+    if (r.warn?.status === "on") return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · 특보` : "대설 특보";
+    return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · ${f.ev.peak}%` : f.max === 1 ? `강설 확률 ${f.maxP}%` : "—";
+  };
 
   // 시작 시각: 발송 준비 구간이 있으면 그 시작, 없으면(60~69%) 처음으로 내부 알림 기준을 넘는 때
   const startOf = (r: RegionView) => {
@@ -45,10 +71,71 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
           <div>
             <h2 className="sec-title">지역별 강설 예보</h2>
           </div>
+          {/* 2안: A 막대형 / B 타일형 아이콘 버튼 */}
+          <div className="rc-view" role="group" aria-label="보기 방식">
+            <button type="button" className={mode === "A" ? "on" : ""} aria-pressed={mode === "A"} title="A 막대형" onClick={() => saveView("A")}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h11M4 18h7" />
+              </svg>
+            </button>
+            <button type="button" className={mode === "B" ? "on" : ""} aria-pressed={mode === "B"} title="B 타일형" onClick={() => saveView("B")}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <rect x="3" y="4" width="8" height="7" rx="1.5" />
+                <rect x="13" y="4" width="8" height="7" rx="1.5" />
+                <rect x="3" y="13" width="8" height="7" rx="1.5" />
+                <rect x="13" y="13" width="8" height="7" rx="1.5" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div className="card-b">
           {!shown.length && <div className="empty tiles-empty">지금 {rules.pop1}% 이상 눈 예보가 있는 지역이 없습니다.</div>}
           {/* 확률 막대 순위표(2단): 지역마다 한 줄, 막대 길이 = 눈 강수확률(특보는 꽉 참). 많아지면 이 상자 안에서만 스크롤 */}
+          {mode === "B" && (
+            // B 타일형 (초반 모양): 지역 색 타일 · 특보 이름 · 시작 시각 · 확률 · ○로 묶음 담기. 순서는 A와 같다
+            <div className="tiles rc-tiles" id="tiles">
+              {shown.map((r) => {
+                const l = r.info.max,
+                  bs = bundlesOf(r.k),
+                  pk = bs.length > 0 && pickedIn(r.k);
+                return (
+                  <div
+                    key={r.k}
+                    role="button"
+                    tabIndex={0}
+                    className={`tile l${l} ${W.sel === r.k ? "sel" : ""} ${pk ? "picked" : ""}`}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => W.select(r.k)}
+                    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
+                  >
+                    {bs.length > 0 && (
+                      <span
+                        className={`tpick ${pk ? "on" : ""}`}
+                        role="checkbox"
+                        aria-checked={pk}
+                        title={pk ? "묶음 발송에서 빼기" : "묶음 발송에 담기 (아파트·관공서)"}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          togglePick(r.k);
+                        }}
+                      />
+                    )}
+                    <span className="t-top">
+                      <span className="t-name">{r.n}</span>
+                      {l === 3 && <span className="t-state">{r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules)}</span>}
+                    </span>
+                    <span className="t-sub">{subOf(r)}</span>
+                    {l === 3 && (
+                      <span className="flake">
+                        <Flake color="#fff" size={13} />
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {mode === "A" && (
           <div className="rk-list" id="tiles">
             {shown.map((r, i) => {
               const l = r.info.max,
@@ -95,6 +182,7 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
               );
             })}
           </div>
+          )}
           {/* 범례: 강설 예보 지도와 같은 모양·문구 (60~69% / 70% 이상 / 대설 특보) */}
           <div className="km-legend tiles-legend">
             <span title={`내부 알림: 눈 강수확률 ${rules.pop1}~${rules.pop2 - 1}%`}>
