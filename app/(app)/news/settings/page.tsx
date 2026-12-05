@@ -195,7 +195,7 @@ async function Screen() {
               · 비용 약 <b>{aiUsage.value.costKrw.toLocaleString("ko-KR")}원</b>
             </p>
             <p className="mt-1 text-[13px] text-faint">
-              지금 방식: {AI_FILTER_MODE === "hide" ? "관련 적은 기사는 화면에서 뺍니다" : "관련 적은 기사도 목록에 두고 회색 “AI: 관련 적음” 표시만 붙입니다 (판단이 맞는지 확인하는 기간)"}.
+              지금 방식: {AI_FILTER_MODE === "hide" ? "관련 적은 기사는 화면에서 뺍니다" : "관련 적은 기사도 목록 맨 뒤에 두고 회색 “관련 적음(AI)” 표시를 붙입니다 (판단이 맞는지 확인하는 기간)"}.
               같은 사건을 다룬 기사는 하나만 보입니다. 비용은 Claude API 정가로 어림한 값이며 실제 청구액은 Anthropic 콘솔에서 확인하세요.
               Claude 충전 금액이 떨어지면 판단·번역만 멈추고 기사는 계속 모입니다.
             </p>
