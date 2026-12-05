@@ -1,25 +1,66 @@
-import Image from "next/image";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { Panel } from "../page-frame";
+import { BidCard } from "./_components/bid";
+import { CardSkeleton } from "./_components/card";
+import { DeliveryTodayCard } from "./_components/delivery-today";
+import { FxStrip, FxStripLoading } from "./_components/fx-strip";
+import { Hero } from "./_components/hero";
+import { NewsCard } from "./_components/news";
+import { PreviewNotice } from "./_components/preview-notice";
+import { RegulationCard } from "./_components/regulation";
+import { SettingsGear } from "./_components/settings-gear";
+import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 
-export default function Home() {
+// 홈(1600×900 한 화면에 다 보이게):
+//   맨 위: 남색 띠 한 줄(날짜 · 인사말 · 지금 시각 | 관세환율 유리 칸 네 개)
+//   가운데(넓은 화면 3열): [알아둘 소식] [규제] [나라장터 입찰]
+//   맨 아래: [오늘 배차 — 전체, 남는 높이를 채운다]
+// 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
+// 주소 끝에 ?preview=1 을 붙이면 '예시 화면': 입찰·배차를 가짜 값(가명)으로 보여 준다.
+
+type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
+
+export default function Home({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Panel>
-      <div className="px-4 py-6">
-        <Image src="/brand/seoul-chemical-color.svg" alt="서울케미칼" width={185} height={70} priority />
-        <h1 className="mt-6 text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">업무 자동화</h1>
-        <p className="mt-2 text-muted">위쪽 메뉴에서 업무를 고르면 왼쪽에 그 업무의 화면 목록이 나옵니다.</p>
-        <Suspense fallback={<p className="mt-5 text-[12.5px] text-faint">불러오는 중</p>}>
-          <Welcome />
-        </Suspense>
-      </div>
-    </Panel>
+    <Suspense>
+      <Screen searchParams={searchParams} />
+    </Suspense>
   );
 }
 
-async function Welcome() {
-  // DB 자료를 보여 주기 전에 서버에서 로그인과 허용 목록을 확인한다.
-  const user = await requireAllowedUser();
-  return <p className="mt-5 text-[12.5px] text-faint">{user.email} 계정으로 로그인되었습니다.</p>;
+async function Screen({ searchParams }: { searchParams: SearchParams }) {
+  // 각 분야의 값을 보여 주기 전에 서버에서 로그인과 허용 목록을 확인한다.
+  await requireAllowedUser();
+  const preview = (await searchParams).preview === "1";
+  return (
+    <>
+      {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 맨 아래 배차가 남는 높이를 가져간다. */}
+      <div className="flex flex-col gap-4 min-[1100px]:min-h-[calc(100dvh-112px)]">
+        {preview && <PreviewNotice />}
+        <Hero dateLabel={todayFullLabel()} now={seoulHourMinute()}>
+          <Suspense fallback={<FxStripLoading />}>
+            <FxStrip />
+          </Suspense>
+        </Hero>
+
+        <div className="grid gap-4 min-[1100px]:grid-cols-3">
+          <Suspense fallback={<CardSkeleton icon="news" title="알아둘 소식" />}>
+            <NewsCard delay={120} />
+          </Suspense>
+          <Suspense fallback={<CardSkeleton icon="regulation" title="규제" />}>
+            <RegulationCard delay={200} />
+          </Suspense>
+          <Suspense fallback={<CardSkeleton icon="bid" title="나라장터 입찰" />}>
+            <BidCard preview={preview} delay={280} />
+          </Suspense>
+        </div>
+
+        {/* 맨 아래: 오늘 배차(전체 너비, 남는 높이를 채운다) */}
+        <Suspense fallback={<CardSkeleton icon="delivery" title="오늘 배차" className="flex-1" />}>
+          <DeliveryTodayCard className="flex-1" preview={preview} delay={360} />
+        </Suspense>
+      </div>
+      <SettingsGear />
+    </>
+  );
 }

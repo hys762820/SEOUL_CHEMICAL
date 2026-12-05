@@ -27,7 +27,8 @@ const ULL_FROM = { x: 545.2, y: 182.6 }; // 원래 울릉도 가운데
 const ISLE_BOX = { x: 310, y: 476, w: 132, h: 54 };
 const JEJU_FROM = { x: 172.9, y: 564.6 }; // 원래 제주 왼쪽 위
 const JEJU_MOVE = { dx: ISLE_BOX.x + 8 - JEJU_FROM.x, dy: ISLE_BOX.y + 9 - JEJU_FROM.y };
-const ISLE_AT = { x: 397, y: 498 }; // 옮겨 그릴 울릉도 가운데
+// 울릉도·독도는 점선 네모에서 빼서 실제 높이(울진 앞바다)에 두되, 한반도 동해안 바로 옆으로 당겨 그린다 (그림 위치만, 2026-12-05)
+const ISLE_AT = { x: 430, y: 177 }; // 옮겨 그릴 울릉도 가운데
 const ULL_MOVE = { dx: ISLE_AT.x - ULL_FROM.x, dy: ISLE_AT.y - ULL_FROM.y };
 const subBox = (p: string) => {
   const n = [...p.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((a) => [+a[1], +a[2]]);
@@ -45,7 +46,7 @@ const SHAPES = KOREA.f.map((f) => {
   return { ...f, d: keep.join(""), moved: moved.join("") };
 });
 const ULL_D = SHAPES.find((f) => f.c === "37")?.moved ?? "";
-const DOKDO = { x: ISLE_AT.x + 28, y: ISLE_AT.y + 4 };
+const DOKDO = { x: ISLE_AT.x + 16, y: ISLE_AT.y + 7 };
 /** 처음 화면에 다 들어와야 하는 범위: 육지(서쪽 먼 섬 뺌) + 섬 상자, 둘레 여백 10 */
 const CONTENT = { x: 125, y: 60, w: 330, h: 480 };
 const ZMAX = 6;
@@ -410,8 +411,6 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
               }}
             >
               <g>
-                {/* 제주·울릉도·독도 점선 네모 (그림만) */}
-                <rect className="isle-box" x={ISLE_BOX.x} y={ISLE_BOX.y} width={ISLE_BOX.w} height={ISLE_BOX.h} rx="8" />
                 {/* 독도(경북 울릉군): 지도 자료에 없어 따로 그린다. 위치는 제주·울릉도 경계로 맞춘 같은 투영식으로 계산 (동도 131.87°E 37.24°N) */}
                 <circle
                   className={`isle ${W.sel === "gyeongbuk" ? "sel" : ""}`}
@@ -490,7 +489,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                   );
                 })}
                 {/* 섬 이름: 울릉도는 경북 경계 자료 안에 있고, 독도는 위에서 따로 그린 점 */}
-                <text className="lbl isl" x={ULLEUNG.x} y={ULLEUNG.y + 17} textAnchor="middle">
+                <text className="lbl isl" x={ULLEUNG.x} y={ULLEUNG.y - 9} textAnchor="middle">
                   <tspan className="n">울릉도</tspan>
                 </text>
                 <text className="lbl isl" x={DOKDO.x} y={DOKDO.y + 16} textAnchor="middle">
