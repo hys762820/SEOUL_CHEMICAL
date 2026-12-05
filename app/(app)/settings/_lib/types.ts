@@ -3,11 +3,11 @@
 export type Topic = "bid" | "news" | "regulation";
 export type KeywordKind = "ko_query" | "en_term" | "ko_exclude" | "hs_code";
 
-/** 주제 탭 */
-export const TOPICS: { key: Topic; label: string; note: string }[] = [
-  { key: "news", label: "뉴스", note: "뉴스를 모을 품목과 검색어" },
-  { key: "regulation", label: "규제", note: "규제 알림을 받을 품목과 HS코드" },
-  { key: "bid", label: "나라장터 입찰", note: "입찰 공고를 모을 품목" },
+/** 주제 탭. on/off = 품목을 켰을 때·껐을 때 상태 이름(각 탭 화면과 같은 말) */
+export const TOPICS: { key: Topic; label: string; on: string; off: string }[] = [
+  { key: "news", label: "뉴스", on: "수집 중", off: "사용 안 함" },
+  { key: "regulation", label: "규제", on: "알림 받음", off: "알림 끔" },
+  { key: "bid", label: "나라장터 입찰", on: "수집 중", off: "사용 안 함" },
 ];
 
 export const KEYWORD_LABEL: Record<KeywordKind, string> = {
@@ -38,12 +38,15 @@ export type KeywordRow = { kind: KeywordKind; keyword: string; label?: string; t
 export type ItemRow = {
   key: string;
   name: string;
-  /** 이름 옆에 작게(세부품명번호, CAS 등) */
+  /** 펼쳤을 때 보이는 이름 밖 정보(영문명, CAS, 세부품명번호) */
   sub?: string;
   tabEnabled: boolean;
   enabled: boolean;
   /** 환경설정에서 더한 품목(각 탭에는 아직 없음) */
   added?: boolean;
+  /** 마지막 변경(서울 시각 "YYYY-MM-DD HH:mm")과 바꾼 사람. 환경설정에서 바꾼 것이 있으면 그것, 없으면 각 탭의 값 */
+  changedAt?: string;
+  changedBy?: string;
   keywords: KeywordRow[];
 };
 
@@ -51,6 +54,9 @@ export type TopicData = { topic: Topic; items: ItemRow[]; error?: string };
 
 /** 환경설정에 저장하는 한 줄의 위치 */
 export type ToggleTarget = { topic: Topic; itemKey: string; kind: KeywordKind | ""; keyword: string };
+
+/** 품목 추가 입력. bid: code = 세부품명번호, news: en = 영문명, regulation: cas + hs(10자리, 쉼표로 여러 개) */
+export type NewItem = { topic: Topic; name: string; code?: string; en?: string; cas?: string; hs?: string };
 
 /** 입찰 품목 이름 찾기 결과(지금까지 받은 공고에 나온 품목) */
 export type BidCandidate = { no: string; name: string; noticeCount: number };

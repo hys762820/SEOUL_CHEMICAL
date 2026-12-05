@@ -1,29 +1,32 @@
 "use client";
 
 // 화면 왼쪽 아래 톱니바퀴 버튼과 '환경설정' 팝업.
-// 뉴스·규제·입찰의 품목과 키워드를 주제별로 켜고 끄고, 뉴스 키워드와 입찰 품목은 더하고 지운다(각 탭의 품목 관리와 같은 방법).
+// 뉴스·규제·입찰의 품목과 키워드를 주제별로 켜고 끄고, 품목·키워드를 추가하고 지운다(각 탭의 품목 관리와 같은 값).
 // 지금은 환경설정 표(settings_toggles)에만 저장하고 각 탭의 수집·화면에는 아직 반영하지 않는다(PM 승인 뒤 연동).
-// 각 탭의 지금 값과 다르면 '탭과 다름', 환경설정에서 더한 것은 '더함'으로 보인다.
+// 각 탭의 지금 값과 다르면 '탭과 다름', 환경설정에서 추가한 것은 '더함'으로 보인다.
 
 import { useMemo, useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { GearIcon, Modal } from "../../quote/_components/modal";
-import { addBidItemAction, addKeywordAction, loadSettingsAction, removeAddedAction, searchBidAction, setToggleAction } from "../_lib/actions";
-import {
-  KEYWORD_LABEL,
-  TOPICS,
-  TOPIC_KINDS,
-  type BidCandidate,
-  type ItemRow,
-  type KeywordKind,
-  type Topic,
-  type TopicData,
-} from "../_lib/types";
+import { addItemAction, addKeywordAction, loadSettingsAction, removeAddedAction, searchBidAction, setToggleAction } from "../_lib/actions";
+import { KEYWORD_LABEL, TOPICS, TOPIC_KINDS, type BidCandidate, type ItemRow, type KeywordKind, type NewItem, type Topic, type TopicData } from "../_lib/types";
 
 const smallInputClass =
   "h-8 min-w-0 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink outline-none placeholder:text-faint focus:border-brand-sky";
 
+/** 키워드 종류마다 칩 색(켜졌을 때). 꺼지면 흰 바탕에 흐린 글자 + 가운데 줄 */
+const CHIP_COLOR: Record<KeywordKind, string> = {
+  en_term: "border-[#c9d9fa] bg-[#ebf2fe] text-[#1e4fb8]",
+  ko_query: "border-[#c3e6cf] bg-[#e9f7ee] text-[#1e7a3e]",
+  ko_exclude: "border-[#f4cccc] bg-[#fdeeee] text-[#b02a2a]",
+  hs_code: "border-[#dcd2f7] bg-[#f3effd] text-[#5a3fc0]",
+};
+
+/** 펼친 품목(칸과 아래 자세히)의 바탕 */
+const OPEN_BG = "bg-[#eef3fb]";
+
 type Result = { ok: true } | { ok: false; message: string };
+type Meta = (typeof TOPICS)[number];
 
 export function SettingsButton() {
   const [open, setOpen] = useState(false);
@@ -86,7 +89,7 @@ export function SettingsButton() {
     });
   }
 
-  /** 더하기·지우기: 저장한 뒤 목록을 다시 읽는다. 실패하면 문구를 돌려준다. */
+  /** 추가·지우기: 저장한 뒤 목록을 다시 읽는다. 실패하면 문구를 돌려준다. */
   async function change(run: () => Promise<Result>): Promise<string> {
     setMessage("");
     const result = await run();
@@ -102,6 +105,8 @@ export function SettingsButton() {
     if (!current || !q) return current?.items ?? [];
     return current.items.filter((item) => [item.name, item.sub ?? "", ...item.keywords.map((k) => k.keyword)].some((text) => text.toLowerCase().includes(q)));
   }, [current, query]);
+  // 넓은 화면에서 두 품목씩 한 줄. 펼친 품목의 자세히는 그 줄 아래에 한 줄 전체로 보인다(옆 품목 자리가 흐트러지지 않게).
+  const pairs = useMemo(() => Array.from({ length: Math.ceil(items.length / 2) }, (_, i) => items.slice(i * 2, i * 2 + 2)), [items]);
 
   return (
     <>
@@ -121,7 +126,7 @@ export function SettingsButton() {
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        size="lg"
+        size="xl"
         title={
           // 다른 화면의 팝업과 달리 톱니바퀴 표시와 옅은 회청색 바탕으로 환경설정임을 드러낸다.
           <span className="flex items-center gap-2.5">
@@ -131,46 +136,43 @@ export function SettingsButton() {
             환경설정
           </span>
         }
-        description="주제별로 품목과 키워드를 켜고 끕니다."
         bodyClassName="bg-[#f4f6fa] px-6 pt-2.5 pb-4 max-[480px]:px-4"
       >
-        {/* 주제 탭 줄: 왼쪽 밑줄 탭(고른 탭은 바탕을 조금 진하게), 오른쪽 찾기 칸(입찰은 품목 추가 버튼도). 좁으면 찾기 칸이 아래로 내려간다. */}
+        {/* 주제 탭 줄: 왼쪽 밑줄 탭(고른 탭은 바탕을 조금 진하게), 오른쪽 품목 추가 버튼과 찾기 칸. 좁으면 찾기 칸이 아래로 내려간다. */}
         <div className="flex flex-wrap items-end gap-x-3 border-b border-line">
-        <div role="tablist" aria-label="주제" className="flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-[480px]:gap-0">
-          {TOPICS.map((t) => {
-            const data = topics?.find((d) => d.topic === t.key);
-            const on = data?.items.filter((i) => i.enabled).length ?? 0;
-            const active = topic === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-controls="settings-panel"
-                onClick={() => chooseTopic(t.key)}
-                className={`-mb-px cursor-pointer rounded-t-lg border-b-[3px] px-3.5 py-2 text-[14px] whitespace-nowrap outline-none max-[480px]:px-2 max-[480px]:text-[13px] ${
-                  active
-                    ? "border-brand-navy bg-[#dfe6f2] font-bold text-brand-navy"
-                    : "border-transparent text-muted hover:bg-[#f1f4f9] hover:text-brand-navy focus-visible:bg-[#f1f4f9]"
-                }`}
-              >
-                {t.label}
-                {data && !data.error && (
-                  <span className={`ml-1.5 text-[11.5px] font-semibold tabular-nums ${active ? "text-brand-navy" : "text-faint"}`}>
-                    {on}/{data.items.length}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+          <div role="tablist" aria-label="주제" className="flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-[480px]:gap-0">
+            {TOPICS.map((t) => {
+              const data = topics?.find((d) => d.topic === t.key);
+              const on = data?.items.filter((i) => i.enabled).length ?? 0;
+              const active = topic === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  aria-controls="settings-panel"
+                  onClick={() => chooseTopic(t.key)}
+                  className={`cursor-pointer rounded-t-lg border-b-[3px] px-3.5 py-2 text-[14px] whitespace-nowrap outline-none max-[480px]:px-2 max-[480px]:text-[13px] ${
+                    active
+                      ? "border-brand-navy bg-[#dfe6f2] font-bold text-brand-navy"
+                      : "border-transparent text-muted hover:bg-[#eaeef5] hover:text-brand-navy focus-visible:bg-[#eaeef5]"
+                  }`}
+                >
+                  {t.label}
+                  {data && !data.error && (
+                    <span className={`ml-1.5 text-[11.5px] font-semibold tabular-nums ${active ? "text-brand-navy" : "text-faint"}`}>
+                      {on}/{data.items.length}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
           <div className="ml-auto flex items-center gap-1.5 pb-1.5 max-[640px]:w-full max-[640px]:pt-1">
-            {topic === "bid" && (
-              <button type="button" aria-expanded={adding} onClick={() => setAdding((v) => !v)} className={smallButtonClass}>
-                {adding ? "추가 닫기" : "+ 품목 추가"}
-              </button>
-            )}
+            <button type="button" aria-expanded={adding} onClick={() => setAdding((v) => !v)} className={smallButtonClass}>
+              {adding ? "추가 닫기" : "+ 품목 추가"}
+            </button>
             <label className="relative w-[220px] max-w-full max-[640px]:flex-1">
               <SearchIcon />
               <input
@@ -186,8 +188,7 @@ export function SettingsButton() {
         </div>
 
         <div id="settings-panel" role="tabpanel" aria-label={`${meta.label} 품목과 키워드`}>
-
-          {topic === "bid" && adding && <BidAddPanel have={current?.items ?? []} onAdd={(name, no) => change(() => addBidItemAction(name, no))} />}
+          {adding && <AddPanel key={topic} topic={topic} have={current?.items ?? []} onAdd={(input) => change(() => addItemAction(input))} />}
 
           {message && (
             <p role="alert" className="mt-2 text-[12.5px] font-semibold text-red-700">
@@ -195,8 +196,7 @@ export function SettingsButton() {
             </p>
           )}
 
-          {/* 품목 목록: 넓으면 두 줄로 나란히, 좁으면 한 줄. 펼친 품목은 한 줄을 다 쓴다. */}
-          <div className="mt-2 h-[min(56vh,520px)] overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-white">
+          <div className="mt-2.5 h-[min(62vh,600px)] overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-white">
             {!topics ? (
               <p className="py-10 text-center text-[13px] text-faint">{loading ? "불러오는 중" : ""}</p>
             ) : current?.error ? (
@@ -204,27 +204,43 @@ export function SettingsButton() {
             ) : items.length === 0 ? (
               <p className="py-10 text-center text-[13px] text-faint">{query ? "찾는 품목·키워드가 없습니다." : "품목이 없습니다."}</p>
             ) : (
-              <ul className="-mr-px grid min-[640px]:grid-cols-2">
-                {items.map((item) => (
-                  <ItemLine
-                    key={item.key}
-                    topic={topic}
-                    item={item}
-                    open={expanded === item.key}
-                    onOpen={() => setExpanded(expanded === item.key ? null : item.key)}
-                    onToggle={(kind, keyword, enabled) => toggle(topic, item.key, kind, keyword, enabled)}
-                    onAddKeyword={(kind, keyword) =>
-                      change(() =>
-                        addKeywordAction(
-                          { topic, itemKey: item.key, kind, keyword },
-                          item.keywords.filter((k) => k.kind === kind).map((k) => k.keyword),
-                        ),
-                      )
-                    }
-                    onRemove={(kind, keyword) => change(() => removeAddedAction({ topic, itemKey: item.key, kind, keyword }))}
-                  />
-                ))}
-              </ul>
+              pairs.map((pair) => {
+                const openItem = pair.find((item) => item.key === expanded);
+                return (
+                  <div key={pair[0].key} className="border-b border-line-soft">
+                    <div className="grid min-[640px]:grid-cols-2">
+                      {pair.map((item, i) => (
+                        <ItemCell
+                          key={item.key}
+                          topic={topic}
+                          item={item}
+                          open={item.key === expanded}
+                          second={i === 1}
+                          onOpen={() => setExpanded(item.key === expanded ? null : item.key)}
+                          onToggle={(value) => toggle(topic, item.key, "", "", value)}
+                        />
+                      ))}
+                    </div>
+                    {openItem && (
+                      <ItemDetail
+                        meta={meta}
+                        topic={topic}
+                        item={openItem}
+                        onToggle={(kind, keyword, enabled) => toggle(topic, openItem.key, kind, keyword, enabled)}
+                        onAddKeyword={(kind, keyword) =>
+                          change(() =>
+                            addKeywordAction(
+                              { topic, itemKey: openItem.key, kind, keyword },
+                              openItem.keywords.filter((k) => k.kind === kind).map((k) => k.keyword),
+                            ),
+                          )
+                        }
+                        onRemove={(kind, keyword) => change(() => removeAddedAction({ topic, itemKey: openItem.key, kind, keyword }))}
+                      />
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
@@ -252,62 +268,88 @@ function SearchIcon() {
   );
 }
 
-function ItemLine({
+/** 품목 한 칸: 스위치 + 이름(누르면 아래에 자세히) + 키워드 수 */
+function ItemCell({
   topic,
   item,
   open,
+  second,
   onOpen,
   onToggle,
-  onAddKeyword,
-  onRemove,
 }: {
   topic: Topic;
   item: ItemRow;
   open: boolean;
+  second: boolean;
   onOpen: () => void;
-  onToggle: (kind: KeywordKind | "", keyword: string, enabled: boolean) => void;
+  onToggle: (enabled: boolean) => void;
+}) {
+  const hasKeywords = TOPIC_KINDS[topic].length > 0;
+  const changed = !item.added && (item.enabled !== item.tabEnabled || item.keywords.some((k) => k.enabled !== k.tabEnabled));
+  return (
+    <div className={`flex min-w-0 items-center gap-2.5 px-3 py-1.5 ${second ? "min-[640px]:border-l min-[640px]:border-line-soft max-[639px]:border-t max-[639px]:border-line-soft" : ""} ${open ? OPEN_BG : ""}`}>
+      <Switch label={`${item.name} 켜기`} checked={item.enabled} onChange={onToggle} />
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onOpen}
+        title={open ? "접기" : "자세히 보기"}
+        className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-left outline-none hover:bg-[#f1f4f9] focus-visible:bg-[#e3e8f2]"
+      >
+        <span className={`min-w-0 truncate font-semibold ${item.enabled ? "text-ink" : "text-faint"}`}>{item.name}</span>
+        {item.added && <Badge title="환경설정에서 추가한 품목입니다. 연동하면 각 탭에 생깁니다.">더함</Badge>}
+        {changed && <Badge title="각 탭의 지금 설정과 다릅니다. 연동하면 이 값으로 바뀝니다.">탭과 다름</Badge>}
+        <span className={`ml-auto flex-none text-[12.5px] font-semibold whitespace-nowrap ${open ? "text-brand-navy" : "text-muted"}`}>
+          {hasKeywords && `키워드 ${item.keywords.filter((k) => k.enabled).length}/${item.keywords.length} `}
+          {open ? "▴" : "▾"}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/** 펼친 품목의 자세히(그 줄 아래 한 줄 전체): 영문명·번호, 상태, 마지막 변경, 키워드 */
+function ItemDetail({
+  meta,
+  topic,
+  item,
+  onToggle,
+  onAddKeyword,
+  onRemove,
+}: {
+  meta: Meta;
+  topic: Topic;
+  item: ItemRow;
+  onToggle: (kind: KeywordKind, keyword: string, enabled: boolean) => void;
   onAddKeyword: (kind: KeywordKind, keyword: string) => Promise<string>;
   onRemove: (kind: KeywordKind | "", keyword: string) => Promise<string>;
 }) {
   const [error, setError] = useState("");
   const kinds = TOPIC_KINDS[topic];
-  const changed = !item.added && (item.enabled !== item.tabEnabled || item.keywords.some((k) => k.enabled !== k.tabEnabled));
-  const on = item.keywords.filter((k) => k.enabled).length;
   return (
-    <li className={`min-w-0 border-r border-b border-line-soft px-3 py-1.5 ${open ? "col-span-full bg-[#fafbfd]" : ""}`}>
-      <div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
-        <Switch label={`${item.name} 켜기`} checked={item.enabled} onChange={(value) => onToggle("", "", value)} />
-        <span className={`min-w-0 font-semibold ${item.enabled ? "text-ink" : "text-faint"}`}>{item.name}</span>
-        {item.sub && <span className="min-w-0 truncate text-[12px] text-faint">{item.sub}</span>}
-        {item.added && <Badge title="환경설정에서 더한 품목입니다. 연동하면 각 탭에 생깁니다.">더함</Badge>}
-        {changed && <Badge title="각 탭의 지금 설정과 다릅니다. 연동하면 이 값으로 바뀝니다.">탭과 다름</Badge>}
-        <span className="ml-auto flex items-center gap-1">
-          {item.added && (
-            <button
-              type="button"
-              onClick={() => void onRemove("", "").then(setError)}
-              className="cursor-pointer rounded-md px-2 py-1 text-[12.5px] font-semibold text-muted hover:bg-red-50 hover:text-red-700"
-            >
-              지우기
-            </button>
-          )}
-          {kinds.length > 0 && (
-            <button
-              type="button"
-              aria-expanded={open}
-              onClick={onOpen}
-              className={`cursor-pointer rounded-md px-2 py-1 text-[12.5px] font-semibold outline-none hover:bg-[#eef1f7] hover:text-brand-navy focus-visible:bg-[#e3e8f2] ${
-                open ? "bg-[#eef1f7] text-brand-navy" : "text-muted"
-              }`}
-            >
-              키워드 {on}/{item.keywords.length} {open ? "▴" : "▾"}
-            </button>
-          )}
+    <div className={`${OPEN_BG} border-t border-[#dbe3f0] px-4 py-2.5`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
+        <span className="font-bold text-ink">{item.name}</span>
+        {item.sub && <span className="text-muted">{item.sub}</span>}
+        <span
+          className={`rounded-full px-2 text-[11.5px] leading-[20px] font-bold ${item.enabled ? "bg-[#e3f4da] text-[#2f7a1d]" : "bg-[#eceff3] text-muted"}`}
+        >
+          {item.enabled ? meta.on : meta.off}
         </span>
+        <span className="text-faint">마지막 변경 {item.changedAt ? `${item.changedAt}${item.changedBy ? ` · ${item.changedBy}` : ""}` : "-"}</span>
+        {item.added && (
+          <button
+            type="button"
+            onClick={() => void onRemove("", "").then(setError)}
+            className="ml-auto cursor-pointer rounded-md px-2 py-0.5 font-semibold text-muted hover:bg-red-50 hover:text-red-700"
+          >
+            품목 지우기
+          </button>
+        )}
       </div>
       {error && <p className="mt-1 text-[12px] font-semibold text-red-700">{error}</p>}
-      {open && (
-        <div className={`mt-1.5 mb-1 grid gap-2 ${kinds.length > 1 ? "min-[640px]:grid-cols-3" : "pl-[46px]"}`}>
+      {kinds.length > 0 && (
+        <div className={`mt-2 grid gap-2 ${kinds.length > 1 ? "min-[640px]:grid-cols-3" : ""}`}>
           {kinds.map(({ kind, addable }) => (
             <KeywordBox
               key={kind}
@@ -322,7 +364,7 @@ function ItemLine({
           ))}
         </div>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -370,7 +412,7 @@ function KeywordBox({
           <span
             key={k.keyword}
             className={`inline-flex max-w-full items-center rounded-md border text-[12px] leading-[22px] ${
-              k.enabled ? "border-[#d5dcea] bg-[#eef1f7] text-ink" : "border-line bg-white text-faint"
+              k.enabled ? CHIP_COLOR[kind] : "border-line bg-white text-faint"
             }`}
           >
             <button
@@ -388,7 +430,7 @@ function KeywordBox({
                 aria-label={`${k.keyword} 지우기`}
                 title="지우기"
                 onClick={() => void onRemove(k.keyword).then(setError)}
-                className="-ml-1 cursor-pointer px-1.5 text-faint hover:text-red-700"
+                className="-ml-1 cursor-pointer px-1.5 opacity-60 hover:text-red-700 hover:opacity-100"
               >
                 ×
               </button>
@@ -422,17 +464,27 @@ function KeywordBox({
   );
 }
 
-/** 입찰 품목 추가(입찰 '품목 관리'와 같은 방법: 이름으로 찾아 고르거나, 이름과 세부품명번호를 직접 넣는다) */
-function BidAddPanel({ have, onAdd }: { have: ItemRow[]; onAdd: (name: string, no: string) => Promise<string> }) {
+/** 직접 입력 칸(주제마다 각 탭의 품목 추가와 같은 값) */
+const DIRECT_FIELDS: Record<Topic, { field: "code" | "en" | "cas" | "hs"; placeholder: string; width: string; numeric?: boolean }[]> = {
+  bid: [{ field: "code", placeholder: "세부품명번호", width: "w-[140px]", numeric: true }],
+  news: [{ field: "en", placeholder: "영문명", width: "w-[200px]" }],
+  regulation: [
+    { field: "cas", placeholder: "CAS 번호", width: "w-[130px]" },
+    { field: "hs", placeholder: "HS코드 10자리", width: "w-[170px]", numeric: true },
+  ],
+};
+
+/** 품목 추가: 입찰은 '품목 찾기'(받은 공고에 나온 품목) + '직접 입력', 뉴스·규제는 '직접 입력' */
+function AddPanel({ topic, have, onAdd }: { topic: Topic; have: ItemRow[]; onAdd: (input: NewItem) => Promise<string> }) {
   const haveNames = new Set(have.map((i) => i.name));
   const haveNos = new Set(have.map((i) => i.sub?.replace(/\D/g, "") ?? ""));
   const [word, setWord] = useState("");
   const [found, setFound] = useState<BidCandidate[] | null>(null);
-  const [name, setName] = useState("");
-  const [no, setNo] = useState("");
+  const [form, setForm] = useState<Omit<NewItem, "topic">>({ name: "" });
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const [busy, startBusy] = useTransition();
+  const fields = DIRECT_FIELDS[topic];
 
   function search() {
     setError("");
@@ -444,74 +496,86 @@ function BidAddPanel({ have, onAdd }: { have: ItemRow[]; onAdd: (name: string, n
     });
   }
 
-  function add(itemName: string, itemNo: string) {
+  function add(input: Omit<NewItem, "topic">) {
     setError("");
     setDone("");
     startBusy(async () => {
-      const message = await onAdd(itemName, itemNo);
+      const message = await onAdd({ topic, ...input });
       if (message) setError(message);
       else {
-        setDone(`'${itemName}' 추가됨`);
-        setName("");
-        setNo("");
+        setDone(`'${input.name.trim()}' 추가됨`);
+        setForm({ name: "" });
       }
     });
   }
 
   return (
-    <div className="mt-2 grid gap-2 rounded-lg border border-line bg-white px-3 py-2.5">
-      {/* 받은 공고에 나온 품목에서 이름으로 찾는다(두 글자 이상) */}
-      <form
-        className="flex flex-wrap items-center gap-1.5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          search();
-        }}
-      >
-        <span className="w-[64px] text-[12.5px] font-bold text-ink">품목 찾기</span>
-        <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="품목 이름" aria-label="품목 이름으로 찾기" className={`${smallInputClass} w-[220px] max-w-full`} />
-        <button type="submit" disabled={busy || word.trim().length < 2} className={smallButtonClass}>
-          찾기
-        </button>
-      </form>
-      {found && (
-        <ul className="max-h-[160px] overflow-y-auto rounded-md border border-line bg-white">
-          {found.length === 0 && <li className="px-3 py-2 text-[12.5px] text-faint">찾는 품목이 없습니다. 직접 입력하세요.</li>}
-          {found.map((c) => (
-            <li key={c.no} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-[13px] last:border-b-0">
-              <span className="min-w-0 truncate font-semibold text-ink">{c.name}</span>
-              <span className="text-[12px] text-faint tabular-nums">{c.no}</span>
-              <span className="text-[12px] text-faint">공고 {c.noticeCount}건</span>
-              {haveNames.has(c.name) || haveNos.has(c.no) ? (
-                <span className="ml-auto text-[12px] font-semibold whitespace-nowrap text-faint">이미 있음</span>
-              ) : (
-                <button type="button" disabled={busy} onClick={() => add(c.name, c.no)} className={`${smallButtonClass} ml-auto h-7`}>
-                  추가
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+    <div className="mt-2.5 grid gap-2 rounded-lg border border-line bg-white px-3 py-2.5">
+      {topic === "bid" && (
+        <>
+          <form
+            className="flex flex-wrap items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              search();
+            }}
+          >
+            <span className="w-[64px] text-[12.5px] font-bold text-ink">품목 찾기</span>
+            <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="품목 이름" aria-label="품목 이름으로 찾기" className={`${smallInputClass} w-[220px] max-w-full`} />
+            <button type="submit" disabled={busy || word.trim().length < 2} className={smallButtonClass}>
+              찾기
+            </button>
+          </form>
+          {found && (
+            <ul className="max-h-[160px] overflow-y-auto rounded-md border border-line bg-white">
+              {found.length === 0 && <li className="px-3 py-2 text-[12.5px] text-faint">찾는 품목이 없습니다. 직접 입력하세요.</li>}
+              {found.map((c) => (
+                <li key={c.no} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-[13px] last:border-b-0">
+                  <span className="min-w-0 truncate font-semibold text-ink">{c.name}</span>
+                  <span className="text-[12px] text-faint tabular-nums">{c.no}</span>
+                  <span className="text-[12px] text-faint">공고 {c.noticeCount}건</span>
+                  {haveNames.has(c.name) || haveNos.has(c.no) ? (
+                    <span className="ml-auto text-[12px] font-semibold whitespace-nowrap text-faint">이미 있음</span>
+                  ) : (
+                    <button type="button" disabled={busy} onClick={() => add({ name: c.name, code: c.no })} className={`${smallButtonClass} ml-auto h-7`}>
+                      추가
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
       <form
         className="flex flex-wrap items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
-          add(name.trim(), no);
+          add(form);
         }}
       >
         <span className="w-[64px] text-[12.5px] font-bold text-ink">직접 입력</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="품목 이름" aria-label="품목 이름" maxLength={50} className={`${smallInputClass} w-[160px] max-w-full`} />
         <input
-          value={no}
-          onChange={(e) => setNo(e.target.value)}
-          placeholder="세부품명번호"
-          aria-label="세부품명번호"
-          inputMode="numeric"
-          maxLength={13}
-          className={`${smallInputClass} w-[140px] max-w-full`}
+          value={form.name}
+          onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+          placeholder="품목 이름"
+          aria-label="품목 이름"
+          maxLength={50}
+          className={`${smallInputClass} w-[160px] max-w-full`}
         />
-        <button type="submit" disabled={busy || !name.trim() || !no.trim()} className={smallPrimaryButtonClass}>
+        {fields.map((f) => (
+          <input
+            key={f.field}
+            value={form[f.field] ?? ""}
+            onChange={(e) => setForm((prev) => ({ ...prev, [f.field]: e.target.value }))}
+            placeholder={f.placeholder}
+            aria-label={f.placeholder}
+            inputMode={f.numeric ? "numeric" : undefined}
+            maxLength={f.field === "hs" ? 60 : 100}
+            className={`${smallInputClass} ${f.width} max-w-full`}
+          />
+        ))}
+        <button type="submit" disabled={busy || !form.name.trim() || fields.some((f) => !(form[f.field] ?? "").trim())} className={smallPrimaryButtonClass}>
           추가
         </button>
       </form>
@@ -523,13 +587,13 @@ function BidAddPanel({ have, onAdd }: { have: ItemRow[]; onAdd: (name: string, n
 
 function Badge({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <span title={title} className="rounded-full bg-[#e8eff8] px-2 text-[11px] leading-[18px] font-bold whitespace-nowrap text-[#2c4f80]">
+    <span title={title} className="flex-none rounded-full bg-[#e8eff8] px-2 text-[11px] leading-[18px] font-bold whitespace-nowrap text-[#2c4f80]">
       {children}
     </span>
   );
 }
 
-/** 켜기·끄기 스위치 */
+/** 켜기·끄기 스위치(켜짐 = 연두색) */
 function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
     <button
@@ -538,9 +602,9 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 flex-none cursor-pointer rounded-full transition-colors ${checked ? "bg-[#5fb63f]" : "bg-[#c9d1de]"}`}
+      className={`relative h-[18px] w-[32px] flex-none cursor-pointer rounded-full transition-colors ${checked ? "bg-[#5fb63f]" : "bg-[#c9d1de]"}`}
     >
-      <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${checked ? "left-[18px]" : "left-0.5"}`} />
+      <span className={`absolute top-[2px] size-[14px] rounded-full bg-white shadow transition-[left] ${checked ? "left-[16px]" : "left-[2px]"}`} />
     </button>
   );
 }
