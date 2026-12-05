@@ -93,7 +93,8 @@ export function WarnBadge({ w }: { w: SnowWarn | null }) {
     );
   return (
     <span className={`wbadge ${w.level}`} title={`기상청 ${warnName(w)} · ${tmLabel(w.issuedAt)} 발표`}>
-      {warnName(w)}
+      {/* 1안(2026-12-05): 지도와 같은 이름 '대설특보' 뒤에 종류(주의보·경보)를 붙인다 */}
+      대설특보 · {warnName(w).replace(/^대설/, "")}
     </span>
   );
 }
@@ -482,7 +483,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                           {byKey[k].n}
                         </tspan>
                         <tspan className="p" x={lx} dy={14 / view.z}>
-                          {l === 3 ? "특보" : c.p >= 60 ? c.p + "%" : ""}
+                          {l === 3 ? "대설특보" : c.p >= 60 ? c.p + "%" : ""}
                         </tspan>
                       </text>
                     </g>
@@ -604,17 +605,20 @@ function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; wh
         </svg>
       </button>
       <div className="dh">
-        <b>{r.n}</b>
+        {/* 특보 배지(대설주의보·대설경보·특보 해제)는 지역 이름 바로 옆에 둔다 */}
+        <span className="dh-l">
+          <b>{r.n}</b>
+          <WarnBadge w={r.warn} />
+        </span>
         {/* 배지는 하나만: 특보(대설주의보·대설경보)가 발령 중이면 그 배지만, 아니면 단계 배지 */}
-        {/* 단계 배지와 특보 배지를 한 묶음(dh-r)에 넣어 둘 사이 여백 없이 붙인다 */}
         <span className="dh-r">
-          {showsLv(inf.max) && r.warn?.status !== "on" && (
+          {/* '없음' 배지(강설 예보 없음 지역)는 보이지 않는다 (2026-12-05) */}
+          {showsLv(inf.max) && inf.max !== 0 && r.warn?.status !== "on" && (
             <span className={`badge b${inf.max}`}>
               {inf.max === 3 && <Flake color="#fff" size={11} />}
               {lvText(inf.max, W.rules)}
             </span>
           )}
-          <WarnBadge w={r.warn} />
         </span>
       </div>
       {none ? (
