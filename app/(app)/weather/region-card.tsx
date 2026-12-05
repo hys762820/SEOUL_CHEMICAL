@@ -13,18 +13,25 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
   const W = useWeather();
   const { regions, rules } = W;
 
-  const subOf = (r: RegionView) => {
-    const f = r.info;
-    if (r.warn?.status === "on") return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · 특보` : "대설 특보";
-    return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · ${f.ev.peak}%` : f.max === 1 ? `강설 확률 ${f.maxP}%` : "—";
+  // 시작 시각: 발송 준비 구간이 있으면 그 시작, 없으면(60~69%) 처음으로 내부 알림 기준을 넘는 때
+  const startOf = (r: RegionView) => {
+    if (r.info.ev) return W.cal.halfShort(r.info.ev.start);
+    const i = r.cells.findIndex((c) => c.p >= rules.pop1);
+    return i >= 0 ? W.cal.halfShort(i) : "";
   };
-  const shown = regions.filter((r) => r.info.max >= 1).sort((a, b) => a.info.max - b.info.max);
-  const bundlesOf = (k: string) => KINDS.filter((kd) => W.active(k, kd)).map((kd) => bundleKey(kd, k));
+  // 60% 이상 지역만, 높은 순(대설 특보 → 확률 높은 순, 같으면 원래 지역 순)
+  const shown = regions
+    .filter((r) => r.info.max >= 1)
+    .sort((a, b) => b.info.max - a.info.max || b.info.maxP - a.info.maxP || W.order[a.k] - W.order[b.k]);
+  // 담을 수 있는 묶음 = 보낼 곳이 있고 아직 승인 안 한 묶음 (모두 승인된 지역은 ○가 없다)
+  const bundlesOf = (k: string) => KINDS.filter((kd) => W.sendable(k, kd) && !W.isDone(k, kd, W.bstage)).map((kd) => bundleKey(kd, k));
+  // ○ 표시와 묶음 칩이 늘 같게: 이 지역 묶음이 하나라도 담겨 있으면 ○는 체크, 누르면 이 지역 묶음을 모두 뺀다.
+  // (예전에는 '모두 담겼을 때만' 체크라, 오늘 승인 대기로 관공서·기타만 담긴 서울이 ○는 빈 채 칩에 보였다 — 2026-12-04 수정)
+  const pickedIn = (k: string) => bundlesOf(k).some((b) => W.pick.has(b)); // 칩에 보이는 묶음과 같은 기준
   const togglePick = (k: string) => {
-    const p = new Set(W.pick),
-      bs = bundlesOf(k);
-    const all = bs.every((b) => p.has(b));
-    bs.forEach((b) => (all ? p.delete(b) : p.add(b)));
+    const p = new Set(W.pick);
+    if (pickedIn(k)) KINDS.forEach((kd) => p.delete(bundleKey(kd, k)));
+    else bundlesOf(k).forEach((b) => p.add(b));
     W.setPick(p);
     W.setTodayMode(false);
   };
@@ -37,31 +44,41 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
           <div className="card-h tw-head">
             <div>
               <h2 className="sec-title">지역별 강설 예보</h2>
-              <div className="sub" id="mapSub">
-                시·도별 요약 · 선택하면 지도·상세·안내 문구가 함께 바뀝니다
-              </div>
             </div>
           </div>
-          {/* 60% 이상(내부 알림·발송 준비·대설 특보) 지역만, 내부 알림(60%) → 발송 준비(70%) → 대설 특보 순 (같은 단계는 원래 지역 순) */}
           {!shown.length && <div className="empty tiles-empty">지금 {rules.pop1}% 이상 눈 예보가 있는 지역이 없습니다.</div>}
-          <div className="tiles" id="tiles">
-            {shown.map((r) => {
+          {/* 확률 막대 순위표(2단): 지역마다 한 줄, 막대 길이 = 눈 강수확률(특보는 꽉 참). 많아지면 이 상자 안에서만 스크롤 */}
+          <div className="rk-list" id="tiles">
+            {shown.map((r, i) => {
               const l = r.info.max,
                 bs = bundlesOf(r.k),
-                pk = bs.length > 0 && bs.every((b) => W.pick.has(b));
+                pk = bs.length > 0 && pickedIn(r.k);
+              const w = l === 3 ? 100 : r.info.maxP;
+              const val = l === 3 ? "특보" : `${r.info.maxP}%`;
+              const warnName = r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules);
               return (
                 <div
                   key={r.k}
                   role="button"
                   tabIndex={0}
-                  className={`tile l${l} ${W.sel === r.k ? "sel" : ""} ${pk ? "picked" : ""}`}
-                  style={{ cursor: "pointer" }}
+                  className={`rk-row l${l} ${W.sel === r.k ? "sel" : ""}`}
+                  title={l === 3 ? `${r.n} ${warnName}` : undefined}
                   onClick={() => W.select(r.k)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
                 >
-                  {bs.length > 0 && (
+                  <span className="rb-rk">{i + 1}</span>
+                  <b className="rb-n">{r.n}</b>
+                  <span className="rb-tr">
+                    <i style={{ width: `${w}%` }} />
+                  </span>
+                  <span className="rb-v">
+                    {l === 3 && <Flake color="var(--lv3)" size={11} />}
+                    {val}
+                  </span>
+                  <span className="rb-s">{startOf(r)}</span>
+                  {bs.length > 0 ? (
                     <span
-                      className={`tpick ${pk ? "on" : ""}`}
+                      className={`rb-pk ${pk ? "on" : ""}`}
                       role="checkbox"
                       aria-checked={pk}
                       title={pk ? "묶음 발송에서 빼기" : "묶음 발송에 담기 (아파트·관공서)"}
@@ -70,32 +87,24 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
                         togglePick(r.k);
                       }}
                     />
-                  )}
-                  <span className="t-top">
-                    <span className="t-name">{r.n}</span>
-                    {/* 내부 알림(60%)·발송 준비(70%) 문구는 보이지 않게 함 (색으로 구분). 대설 특보 문구만 남김 */}
-                    {l === 3 && <span className="t-state">{r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules)}</span>}
-                  </span>
-                  <span className="t-sub">{subOf(r)}</span>
-                  {l === 3 && (
-                    <span className="flake">
-                      <Flake color="#fff" size={13} />
-                    </span>
+                  ) : (
+                    <span />
                   )}
                 </div>
               );
             })}
           </div>
-          <div className="legend">
-            <span>
+          {/* 범례: 강설 예보 지도와 같은 모양·문구 (60~69% / 70% 이상 / 대설 특보) */}
+          <div className="km-legend tiles-legend">
+            <span title={`내부 알림: 눈 강수확률 ${rules.pop1}~${rules.pop2 - 1}%`}>
               <i style={{ background: "var(--lv1)" }} />
-              내부 알림({rules.pop1}%)
+              {rules.pop1}~{rules.pop2 - 1}%
             </span>
-            <span>
+            <span title={`발송 준비: 눈 강수확률 ${rules.pop2}% 이상`}>
               <i style={{ background: "var(--lv2)" }} />
-              발송 준비({rules.pop2}%)
+              {rules.pop2}% 이상
             </span>
-            <span>
+            <span title="대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)">
               <i style={{ background: "var(--lv3)" }} />
               대설 특보
             </span>
@@ -109,7 +118,7 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
 
 const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ pulse }, ref) {
   const W = useWeather();
-  const all: BundleKey[] = W.regions.flatMap((r) => KINDS.filter((kd) => W.active(r.k, kd)).map((kd) => bundleKey(kd, r.k)));
+  const all: BundleKey[] = W.regions.flatMap((r) => KINDS.filter((kd) => W.sendable(r.k, kd) && !W.isDone(r.k, kd, W.bstage)).map((kd) => bundleKey(kd, r.k)));
   const today = W.pendingToday();
   const todayKeys = today.map((p) => bundleKey(p.kind, p.k));
   const BQ: Record<"all" | "warn" | "today", BundleKey[]> = {
@@ -132,7 +141,6 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
   };
   const items = picks.map((b) => ({ ...splitBundle(b), stage: stageOf(b) }));
   const todo = items.filter((it) => !W.isDone(it.k, it.kind, it.stage));
-  const done = items.length - todo.length;
   const tot = todo.reduce((a, it) => a + W.target(it.k, it.kind).list.length, 0);
   const wn = new Set(todo.filter((it) => W.byKey[it.k].warn?.status === "on").map((it) => it.k)).size;
 
@@ -147,7 +155,6 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
     <div className={`bundle ${pulse ? "pulse" : ""}`} key={`bundle-${pulse}`} ref={ref} id="bundle">
       <div className="bd-h">
         <b className="sec-title">묶음 발송</b>
-        <span>묶음 = 수신처 유형 · 시·도. 타일 ○로 고르면 승인 창이 묶음마다 하나씩 차례로 뜹니다</span>
       </div>
       <div className="bd-quick" id="bdQuick">
         {(
@@ -229,7 +236,6 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
                 </b>
               </div>
             </div>
-            {done > 0 && <div className="hint h-info">이미 승인된 {done}개 묶음은 빠집니다.</div>}
             <button className="btn btn-primary bd-go" disabled={!todo.length || W.readOnly} onClick={go}>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" />

@@ -13,23 +13,16 @@ import { useWeather } from "./store";
 export function SnowDashboard() {
   const W = useWeather();
   const bundleRef = useRef<HTMLDivElement>(null);
-  const [pulse, setPulse] = useState(0);
+  const [pulse] = useState(0); // 지도 위 '오늘 승인 대기' 칩을 빼면서 묶음 발송 강조는 쓰지 않음
   const { regions, F } = W;
 
   const evRegs = regions.filter((r) => r.info.ev);
   const warnRegs = regions.filter((r) => r.warn?.status === "on");
-  const bundles = regions.flatMap((r) => KINDS.filter((kd) => W.active(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
-  const sum = (kd: RecipientKind) => bundles.filter((b) => b.kd === kd).reduce((a, b) => a + b.t.list.length, 0);
+  // 알림 대상 = 아직 승인 안 한 보낼 곳 (지도 말풍선·지역 창·묶음 발송과 같은 값)
+  const bundles = regions.flatMap((r) => KINDS.filter((kd) => W.sendable(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
+  const sum = (kd: RecipientKind) => regions.reduce((a, r) => a + W.remainOf(r.k, kd), 0);
   const optout = bundles.reduce((a, b) => a + b.t.optout, 0);
-  const pending = W.pendingToday();
   const w72 = W.win === 6;
-
-  const gotoToday = () => {
-    W.setPick(new Set(pending.map((p) => `${p.kind}|${p.k}`)));
-    W.setTodayMode(true);
-    setPulse((p) => p + 1);
-    bundleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  };
 
   const names = (list: typeof regions) => list.map((r) => r.n).join("·");
   const warnTxt = warnRegs.map((r) => `${r.n} ${warnName(r.warn!)}`).join(", ");
@@ -47,14 +40,11 @@ export function SnowDashboard() {
       <span className="kchip" title={`아파트 ${fmt(sum("apt"))} · 관공서 ${fmt(sum("gov"))} · 기타 ${fmt(sum("etc"))}${optout ? ` · 수신거부 제외 ${fmt(optout)}` : ""}`}>
         알림 대상 <b>{fmt(sum("apt") + sum("gov") + sum("etc"))}</b>곳
       </span>
-      <button className="kchip warn" title="오늘 승인 대기 묶음을 묶음 발송에 담기 · 담당자 승인 후 발송" onClick={gotoToday}>
-        오늘 승인 대기 <b>{pending.length}</b>건 ▸
-      </button>
     </>
   );
 
   return (
-    <section>
+    <section className="wx-main">
       <div className="pagehead">
         <div>
           <h1>강설 예보 알림</h1>
@@ -66,12 +56,18 @@ export function SnowDashboard() {
           </span>
           <div className="seg" id="winSeg">
             <button className={w72 ? "on" : ""} onClick={() => W.setWin(6)}>
-              72시간
+              3일
             </button>
             <button className={!w72 ? "on" : ""} onClick={() => W.setWin(14)}>
               7일
             </button>
           </div>
+          {/* 예전에는 제목 위 따로 한 줄에 있던 버튼. 한 화면에 들어오게 제목 줄로 옮김 */}
+          {W.data.kmaConfigured && (
+            <button className="btn btn-ghost sm" disabled={W.busy} onClick={() => W.setSampleMode(!W.sample)} title="시연용: 눈 예보·대설 특보가 들어 있는 샘플 예보로 바꿔 봅니다">
+              {W.sample ? "기상청 예보로 보기" : "샘플로 보기"}
+            </button>
+          )}
         </div>
       </div>
 

@@ -14,11 +14,12 @@ const MENU: MenuItem[] = [
       { href: "/weather/alerts", label: "내부 알림", icon: "clock" },
       { href: "/weather/history", label: "발송 이력", icon: "clock" },
       { href: "/weather/settings", label: "알림 설정", icon: "sliders" },
+      { href: "/weather/customers", label: "거래처 목록", icon: "list" },
     ],
   },
   {
     href: "/news",
-    label: "뉴스",
+    label: "시장동향",
     sub: [
       { href: "/news", label: "뉴스", icon: "news" },
       { href: "/news/settings", label: "품목·키워드", icon: "sliders" },

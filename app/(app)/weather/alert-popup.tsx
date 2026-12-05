@@ -16,13 +16,8 @@ export function AlertPopup() {
   const W = useWeather();
   const router = useRouter();
   const path = usePathname();
-  const [folded, setFolded] = useState(false);
-  // '샘플로 보기'로 바꾸면 접어 둔 팝업을 다시 펼친다 (시연할 때 알림이 바로 보이게)
-  const [prevSample, setPrevSample] = useState(W.sample);
-  if (prevSample !== W.sample) {
-    setPrevSample(W.sample);
-    if (W.sample) setFolded(false);
-  }
+  // 수동 모드: 처음에는 접힌 종 버튼만 보이고, 누를 때만 알림 목록이 펼쳐진다 (대시보드를 켜거나 샘플로 바꿔도 저절로 펼치지 않음 · 2026-12-04)
+  const [folded, setFolded] = useState(true);
   const list = W.live.alerts.filter((a) => !a.ackedBy && !W.hiddenAlerts.has(a.id));
   if (!list.length) return null;
 

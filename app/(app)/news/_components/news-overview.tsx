@@ -4,6 +4,7 @@
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
 //   - 주요 소식: "국내·해외 공통 품목"(같은 품목의 국내·해외 중요 기사 짝), 국내, 해외 3칸. 칸마다 긴급 먼저, 남는 자리는 관련 최신 기사.
+//     AI 가 "관련 적음"으로 본 기사는 주요 소식에 올리지 않는다.
 //     칸마다 3건만 보이고 나머지는 "+N건 더 보기"로 펼친다 (2026-12-04 회사 의견: 스크롤 없이 한 화면에 뉴스가 다 보이게).
 //     제목 옆 "전체 / 정부" 버튼: "정부"를 누르면 국내 정부 보도자료·해외 정부 발표만 따로 최신순으로 본다 (공통 칸은 숨김).
 //     NEW 표시는 두지 않는다 (2026-12-03 팀 의견: 날짜가 이미 보인다). 안내 문구도 두지 않는다.
@@ -104,8 +105,10 @@ export function Briefing({
   // "전체": 지금까지의 주요 소식, "정부": 국내 정부 보도자료·해외 정부 발표만
   const [view, setView] = useState<"all" | "gov">("all");
   const recent = (a: NewsArticle) => !a.publishedAt || new Date(a.publishedAt).getTime() >= since;
-  const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles).filter(recent) : [];
-  const overseasAll = overseas.ok ? overseas.data.articles.filter(recent) : [];
+  // AI 가 "업무 관련 적음"으로 본 기사는 주요 소식에 올리지 않는다 (2026-12-04: 목록에는 표시만 해 두는 기간이어도 맨 위 요약은 깔끔하게)
+  const keep = (a: NewsArticle) => recent(a) && !a.aiNote;
+  const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles).filter(keep) : [];
+  const overseasAll = overseas.ok ? overseas.data.articles.filter(keep) : [];
 
   // 국내·해외 공통: 같은 품목을 국내·해외가 함께 다룬 소식 (2026-12-03 팀 의견으로 KOTRA 칸 대신 맨 앞에 둠. KOTRA 는 KOTRA 소식 탭)
   const common = pickCommon(domesticAll, overseasAll, productNames);
@@ -261,14 +264,14 @@ function BriefItem({
   breaking?: boolean; // KOTRA 단신속보면 빨간 "속보" 표시와 빨간 왼쪽 띠
 }) {
   return (
-    <li className={`min-w-0 py-1.5 first:pt-0 last:pb-0 ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] pl-2" : ""}`}>
+    // 2026-12-04: 1366×768 노트북에서도 한 화면에 들어가게 제목은 한 줄, 언론사·날짜는 같은 줄 오른쪽에 둔다 (전체 제목은 마우스를 올리면 보임)
+    <li className={`flex min-w-0 items-baseline gap-2 py-1.5 first:pt-0 last:pb-0 ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] pl-2" : ""}`}>
       <a
         href={href}
         target="_blank"
         rel="noopener noreferrer"
         title={title}
-        // 제목은 두 줄까지만 보인다 (긴 제목 때문에 칸 높이가 들쭉날쭉하지 않게. 전체 제목은 마우스를 올리면 보임)
-        className="line-clamp-2 text-[15px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
+        className="min-w-0 flex-1 truncate text-[15px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
         {gov && (
@@ -276,7 +279,7 @@ function BriefItem({
         )}
         {title}
       </a>
-      <span className="text-[12.5px] text-faint">{meta}</span>
+      <span className="shrink-0 text-[12.5px] whitespace-nowrap text-faint">{meta}</span>
     </li>
   );
 }

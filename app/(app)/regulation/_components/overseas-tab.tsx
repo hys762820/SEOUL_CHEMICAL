@@ -37,7 +37,7 @@ const INDIA_QCO_NOTE =
 const OVERSEAS_SORT_TEXT: Record<OverseasSort, string> = { pub: "공포일 최신", pub_old: "공포일 오래된 순", eff: "시행일 최신", eff_old: "시행일 오래된 순" };
 
 /** 원문 제목의 언어(화면 읽기 프로그램용 lang) */
-const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en" };
+const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "ja", AU: "en", US: "en", GB: "en", AT: "de", SE: "sv", IN: "en", EU: "en", CA: "en" };
 
 
 /** 제목 옆 "AI 번역" 표시에 마우스를 올리거나 키보드로 갔을 때 나오는 말 */
@@ -162,8 +162,11 @@ export function OverseasTab({
         ) : (
           <ul className="divide-y divide-line">
             {rows.map((r) => {
+              // EU(2026-12-04): 시행일이 공포일보다 앞선 문서(소급 적용, 시행일이 모두 공포일 전일 때만 이렇게 저장됨)는 "(소급)", 상태 배지 없음
+              const retro = r.source === "eu-cellar" && Boolean(r.effectiveOn && r.publishedOn && r.effectiveOn < r.publishedOn);
               // 문서 종류: 한국어 이름만("공고 (Notice)" → "공고"), 원래 이름은 마우스를 올리면. 종류가 없으면 붙이지 않는다
-              const kindShort = r.kindLabel === "종류 없음" ? null : r.kindLabel.replace(/\s*\(.*\)\s*$/, "");
+              // KOTRA "KOTRA 동향(참고)"는 이름에 괄호가 들어 있어 자르지 않는다(2026-12-04)
+              const kindShort = r.kindLabel === "종류 없음" ? null : r.isKotra ? r.kindLabel : r.kindLabel.replace(/\s*\(.*\)\s*$/, "");
               // 제목에 마우스를 올리면: 번역 제목 전체(잘린 제목을 다 보이게) + 원문 제목 + 기관(+ 문서 번호, 처음 제정)
               const hover = [r.titleKo ?? r.title, r.titleKo ? r.title : null, r.issuer || r.siteKo, r.docNumber, r.enactedOn ? `처음 제정 ${dotDate(r.enactedOn)}` : null]
                 .filter(Boolean)
@@ -181,6 +184,15 @@ export function OverseasTab({
                           확인 필요
                           <BodyMatchInfo kind="rule" hits={r.bodyMatch.hits} lang={r.bodyMatch.lang} titleOnly={r.bodyMatch.titleOnly} />
                         </span>
+                      ) : r.isReference ? (
+                        // KOTRA 참고 동향(2026-12-04): 품목 이름이 걸리지 않은 글. 걸린 단어는 (i)에
+                        <span className="inline-flex items-center">
+                          -
+                          <InfoTip
+                            label="참고 동향"
+                            text={`KOTRA 무역관의 동향 글입니다(법령 원문이 아닙니다).${r.matchedTerms.length ? ` 걸린 단어: ${r.matchedTerms.join(", ")}` : ""}`}
+                          />
+                        </span>
                       ) : r.itemNos.length > 0 ? (
                         <span className="inline-flex flex-wrap items-center">
                           <ItemLead items={r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "" }))} view={view} />
@@ -196,9 +208,10 @@ export function OverseasTab({
                   {/* 제목: 번역 제목(굵게, 원문 링크) 문서 종류 [AI 번역] [새 문서] 원문 링크 — 한 줄.
                       넓은 화면은 제목만 끝을 "…"로 자르고 뒤의 표시들은 늘 보인다(shrink-0). 휴대폰 폭은 자르지 않고 줄바꿈.
                       번역 제목 전체·원문 제목·기관은 마우스를 올리면(title), 화면 읽기 프로그램용 글에는 번역 제목 전체 + 원문 제목 */}
-                  <p className={`${LIST_CELL} flex min-w-0 flex-wrap items-baseline leading-snug text-ink md:flex-nowrap`}>
+                  <div className={`${LIST_CELL} min-w-0`}>
+                  <p className="flex min-w-0 flex-wrap items-baseline leading-snug text-ink md:flex-nowrap">
                     <a
-                      lang={r.titleKo ? "ko" : COUNTRY_LANG[r.country]}
+                      lang={r.titleKo || r.isKotra ? "ko" : COUNTRY_LANG[r.country]}
                       title={hover || undefined}
                       href={r.url}
                       target="_blank"
@@ -232,33 +245,44 @@ export function OverseasTab({
                     )}
                     {r.isNew && <span className="ml-1.5 shrink-0 rounded bg-brand-navy px-1.5 py-px text-[11px] font-bold whitespace-nowrap text-white">새 문서</span>}
                     <span className="shrink-0">
-                      <SourceLink href={r.url} label={`${r.siteKo} 원문`} />
+                      <SourceLink href={r.url} label={r.isKotra ? "첨부 보고서" : `${r.siteKo} 원문`} />
                     </span>
                   </p>
+                  {/* KOTRA 동향 중국·일본(2026-12-04): 발행 무역관과 원문 요약(KOTRA 원문 그대로, 우리가 요약하지 않음) */}
+                  {r.isKotra && (
+                    <>
+                      <p className="mt-1 text-[12.5px] text-ink">발행 {r.issuer || "KOTRA"}</p>
+                      {r.summary && <p className="mt-0.5 line-clamp-3 text-[13px] leading-snug whitespace-pre-line text-ink">{r.summary}</p>}
+                    </>
+                  )}
+                  </div>
                   {/* 날짜 칸: 시행(굵게, 여러 개면 "외" (i)) / 시행 예정 표시 / 공포(작게). 시행일이 없으면 "시행 -" */}
                   <div className={LIST_CELL}>
+                    {r.isKotra ? (
+                      // KOTRA 글은 시행일이 없다: 공개일만
+                      <DateCell main={`공개 ${dotDate(r.publishedOn)}`} />
+                    ) : (
                     <DateCell
                       main={
                         <span className="inline-flex items-center">
                           시행 {dotDate(r.effectiveOn)}
+                          {retro && <span className="ml-1 font-semibold">(소급)</span>}
                           {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
                         </span>
                       }
-                      badge={r.effectiveOn ? <EffectiveBadge day={r.effectiveOn} today={today} /> : null}
+                      badge={r.effectiveOn && !retro ? <EffectiveBadge day={r.effectiveOn} today={today} /> : null}
                       sub={
-                        r.dateBasis ? (
+                        r.dateNote ? (
                           <span className="inline-flex items-center">
-                            공포 {dotDate(r.publishedOn)}
-                            <InfoTip
-                              label="공포일"
-                              text={r.dateBasis === "관보 게재일" ? "공포일은 제목에 적힌 인도 관보 게재일입니다." : "공포일은 인도 화학부 누리집에 올라온 날(게시일)입니다."}
-                            />
+                            {r.dateBasis === "개정일" ? "개정" : "공포"} {dotDate(r.publishedOn)}
+                            <InfoTip label={r.dateBasis ?? "공포일"} text={r.dateNote} />
                           </span>
                         ) : (
                           `공포 ${dotDate(r.publishedOn)}`
                         )
                       }
                     />
+                    )}
                   </div>
                 </li>
               );

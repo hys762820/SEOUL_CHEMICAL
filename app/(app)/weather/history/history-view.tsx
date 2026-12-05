@@ -4,7 +4,9 @@ import { Fragment, useState } from "react";
 import { dateTxt, fmt, hm, REGION_NAME, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
 import { batches, jobTime, type Batch } from "@/lib/weather/history";
 import { CH, KIND_NAME, type Channel, type JobRow } from "@/lib/weather/types";
+import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
+import { Pager } from "../pager";
 
 const PER = 8;
 const HTABS = [
@@ -43,8 +45,6 @@ export function HistoryView() {
     pages = Math.max(1, Math.ceil(B.length / PER)),
     pg = Math.min(page, pages);
   const view = B.slice((pg - 1) * PER, pg * PER);
-  const from = B.length ? (pg - 1) * PER + 1 : 0,
-    to = Math.min(B.length, pg * PER);
 
   const name = (x: JobRow) => `${KIND_NAME[x.kind]} · ${REGION_NAME[x.regionKey] ?? x.regionKey}`;
   const resCell = (x: JobRow | Batch) => {
@@ -158,23 +158,14 @@ export function HistoryView() {
       <div className="pagehead">
         <div>
           <h1>발송 이력</h1>
-          <p>최근 120일 승인·발송 기록입니다.</p>
+        </div>
+        <div className="head-actions">
+          <SampleToggle />
         </div>
       </div>
       <div className="card">
-        <div className="card-h">
-          <div>
-            <h2 className="sec-title">발송 이력</h2>
-            <div className="sub">묶음(유형 · 시·도)별 승인 건 · 회차로 묶어 보기</div>
-          </div>
-          <button className="btn btn-ghost" id="hCsv" onClick={exportCsv}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />
-            </svg>
-            CSV 내보내기
-          </button>
-        </div>
-        <div className="card-b">
+        {/* 상자 안 제목 줄은 뺐다. CSV 내보내기는 '발송 완료' 칸과 같은 줄 오른쪽에 두어 표를 위로 올린다 */}
+        <div className="card-b" style={{ paddingTop: 20 }}>
           <div className="hstats" id="hStats">
             <div className="hs">
               <small>발송 완료</small>
@@ -182,6 +173,14 @@ export function HistoryView() {
                 {sent.length}
                 <em>건</em>
               </b>
+            </div>
+            <div style={{ justifySelf: "end", alignSelf: "start" }}>
+              <button className="btn btn-ghost" id="hCsv" onClick={exportCsv}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />
+                </svg>
+                CSV 내보내기
+              </button>
             </div>
           </div>
           <div className="htools">
@@ -319,24 +318,7 @@ export function HistoryView() {
               </tbody>
             </table>
           </div>
-          <div className="hpager" id="hPager">
-            <span>
-              발송 회차 {B.length}회 중 {from}–{to} · 묶음별 {filtered.length}건
-            </span>
-            <div>
-              <button className="pg" disabled={pg <= 1} onClick={() => setPage(pg - 1)}>
-                ‹
-              </button>
-              {Array.from({ length: pages }, (_, i) => i + 1).map((i) => (
-                <button key={i} className={`pg ${i === pg ? "on" : ""}`} onClick={() => setPage(i)}>
-                  {i}
-                </button>
-              ))}
-              <button className="pg" disabled={pg >= pages} onClick={() => setPage(pg + 1)}>
-                ›
-              </button>
-            </div>
-          </div>
+          <Pager page={pg} pages={pages} onPage={setPage} />
         </div>
       </div>
     </section>

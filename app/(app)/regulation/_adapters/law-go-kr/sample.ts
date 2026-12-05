@@ -1,6 +1,6 @@
 // 샘플 구현: REGULATION_LAW_OC가 없을 때. 감시 이름이면 고정된 가짜 판 하나를 돌려준다(번호·날짜는 "샘플").
 
-import type { AdmrulDetail, DownloadedFile, LawAdapter, LawKind, LawVersion } from "./types";
+import type { AdmrulDetail, BodyText, DownloadedFile, LawAdapter, LawKind, LawVersion } from "./types";
 
 function fake(kind: LawKind, name: string): LawVersion {
   // 이름으로 만든 가짜 ID. 실제 법령ID와 겹치지 않게 S로 시작한다.
@@ -39,6 +39,10 @@ export function createSampleLawAdapter(): LawAdapter {
     },
     async getBaseEffective(): Promise<string | null> {
       return null;
+    },
+    async getBodyText(): Promise<BodyText> {
+      // 샘플에는 본문 글자가 없다(덤핑방지관세 칸은 "원문 확인"으로 보인다).
+      return { articles: "", addenda: "", tables: "" };
     },
     async getAdmrulDetail(serialNo: string): Promise<AdmrulDetail> {
       // 샘플에는 별표·첨부파일이 없다.

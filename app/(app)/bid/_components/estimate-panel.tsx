@@ -32,7 +32,23 @@ function ProfitRow({ label, price, result, showTotal }: { label: string; price: 
  * 공고 상세의 '예상 낙찰 단가와 이익' 구역.
  * tons 는 이 공고의 톤수(모르면 null), noticeTonPrice 는 공고의 추정 톤당 단가(부가세 제외).
  */
-export async function EstimatePanel({ notice, tons, noticeTonPrice, periodValue }: { notice: NoticeRow; tons: number | null; noticeTonPrice: number | null; periodValue: string }) {
+export async function EstimatePanel({
+  notice,
+  tons,
+  noticeTonPrice,
+  periodValue,
+  periodHref,
+  bare = false,
+}: {
+  notice: NoticeRow;
+  tons: number | null;
+  noticeTonPrice: number | null;
+  periodValue: string;
+  /** 기간 단추가 갈 주소. 없으면 공고 상세 화면으로 간다. 목록 옆 패널이 자기 주소를 넘긴다. */
+  periodHref?: (period: string) => string;
+  /** true 면 흰 카드 테두리 없이 내용만 그린다(목록 옆 패널 안). */
+  bare?: boolean;
+}) {
   const period = PERIODS.find((p) => p.value === periodValue) ?? PERIODS[3];
   const multiItem = notice.item_count > 1;
 
@@ -55,13 +71,15 @@ export async function EstimatePanel({ notice, tons, noticeTonPrice, periodValue 
   const tab = (active: boolean) =>
     `rounded-full border px-2.5 py-0.5 text-[12.5px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
 
+  const Frame = bare ? "div" : Panel;
+
   return (
-    <Panel>
+    <Frame>
       <div id="estimate" className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-[15px] font-extrabold text-ink">예상 낙찰 단가와 이익</h2>
         <span className="ml-auto flex flex-wrap gap-1.5">
           {PERIODS.map((p) => (
-            <Link key={p.value} href={`/bid/detail?id=${notice.id}&period=${p.value}#estimate`} className={tab(p.value === period.value)}>
+            <Link key={p.value} href={periodHref ? periodHref(p.value) : `/bid/detail?id=${notice.id}&period=${p.value}#estimate`} scroll={!periodHref} className={tab(p.value === period.value)}>
               {p.label}
             </Link>
           ))}
@@ -184,6 +202,6 @@ export async function EstimatePanel({ notice, tons, noticeTonPrice, periodValue 
       <p className="mt-3 text-[12px] text-faint">
         예상 낙찰 단가는 과거 낙찰을 통계로 요약한 참고값입니다. 예정가격은 개찰 때 정해지므로 이 값이 낙찰을 보장하지 않고, 얼마를 써야 하는지 추천하는 값도 아닙니다.
       </p>
-    </Panel>
+    </Frame>
   );
 }

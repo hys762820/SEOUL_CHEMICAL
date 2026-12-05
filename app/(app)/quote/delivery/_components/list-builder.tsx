@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NoteCheck } from "../_lib/notes";
 import { REGION_BY_ID, REGIONS } from "../_lib/regions";
 import { MEMO_LABEL, sortMemo } from "../_lib/memo";
@@ -8,6 +8,7 @@ import { formatKg, itemSummary } from "../_lib/stops";
 import type { TimeWindow } from "../_lib/time-window";
 import { ISSUE_LABEL, type Stop } from "../_lib/types";
 import type { Urgency } from "../_lib/urgency";
+import { DateField } from "./date-field";
 import { TimeWindowPicker, WindowBadge } from "./time-window-picker";
 import { badge, btn, input, UNLOAD_OPTIONS } from "./ui";
 
@@ -57,6 +58,7 @@ export function ListBuilder({
   orderDateOf,
   orderBasis,
   locked,
+  pendingOf = () => false,
   noDate,
   onAdd,
   onRemove,
@@ -77,6 +79,8 @@ export function ListBuilder({
   orderDateOf: (s: Stop) => string;
   orderBasis: string;
   locked: boolean;
+  /** 아직 불러오는 중인 곳 (위치를 찾는 중) */
+  pendingOf?: (s: Stop) => boolean;
   /** 배차 날짜를 아직 안 골랐으면 넣기를 막는다 */
   noDate: boolean;
   onAdd: (list: Stop[]) => void;
@@ -166,9 +170,9 @@ export function ListBuilder({
             </label>
             <span className="flex items-center gap-1 text-[12px] text-muted">
               {orderBasis}
-              <input type="date" className={`${input} px-1 py-0.5 text-[12px]`} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="발주일 부터" />
+              <DateField className={`${input} px-1 py-0.5 text-[12px]`} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="발주일 부터" />
               ~
-              <input type="date" className={`${input} px-1 py-0.5 text-[12px]`} value={to} onChange={(e) => setTo(e.target.value)} aria-label="발주일 까지" />
+              <DateField className={`${input} px-1 py-0.5 text-[12px]`} value={to} onChange={(e) => setTo(e.target.value)} aria-label="발주일 까지" />
             </span>
           </div>
 
@@ -176,7 +180,7 @@ export function ListBuilder({
 
         <div className="max-h-[640px] overflow-y-auto">
           {locked ? (
-            <p className="py-16 text-center text-[13px] text-muted">주소 확인 중…</p>
+            <p className="py-16 text-center text-[13px] text-muted">불러오는 중…</p>
           ) : (
             groups.length === 0 && <p className="py-10 text-center text-[13px] text-muted">조건에 맞는 대기 건이 없습니다.</p>
           )}
@@ -203,12 +207,15 @@ export function ListBuilder({
                     const u = urgency[s.id];
                     const st = c && c.status !== "none" ? STATUS[c.status] : null;
                     return (
-                      <div key={s.id} className="flex items-start gap-3 border-t border-line-soft px-4 py-2 hover:bg-canvas">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                      <div key={s.id} className={CARD}>
+                        {/* 1줄: 아파트 · 표시 | 발주일 · 무게 · 넣기 */}
+                        <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                             {u?.urgent && <span className={badge.blocked}>긴급 {u.days}일</span>}
-                            <b className="truncate text-[13.5px]">{s.apartment}</b>
+                            <b className={NAME}>{s.apartment}</b>
                             <IssueBadge stop={s} />
+                            <ExcelTag stop={s} />
+                            {pendingOf(s) && <PendingTag />}
                             <WindowBadge value={s.timeWindow} source={s.windowSource} />
                             {st && (
                               <span className={st.cls} title={c!.reason}>
@@ -216,35 +223,29 @@ export function ListBuilder({
                               </span>
                             )}
                           </div>
-                          <div className="truncate text-[12px] text-faint" title={`${s.address}\n${itemSummary(s)}`}>
-                            {s.address} · {s.unloadMethod || "하차 ?"}
-                            {s.unloadPlace && ` ${s.unloadPlace}`}
-                          </div>
-                          <ItemLine stop={s} />
-                          <MemoLine notes={s.notes} />
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-                            <input
-                              type="date"
-                              className={`${input} ${FIELD}`}
-                              value=""
-                              min={minDate}
-                              onChange={(e) => e.target.value && onDateChange(s, e.target.value)}
-                              aria-label={`${s.apartment} 납품요청일`}
-                              title="납품요청일 (정하면 그 날짜 목록으로)"
-                            />
-                            <TimeWindowPicker name={s.apartment} value={s.timeWindow} source={s.windowSource} sheetValue={s.sheetWindow} onChange={(w) => onWindowChange(s.id, w)} boxClass={FIELD_BOX} />
-                            <ContactInput stop={s} onChange={(v) => onContactChange(s.id, v)} />
-                            <DetailButton open={shown.has(s.id)} onClick={() => toggleShown(s.id)} />
-                          </div>
-                          {shown.has(s.id) && <StopDetail stop={s} />}
+                          <OrderDate u={u} />
+                          <span className={WEIGHT}>{formatKg(s.weightKg)}</span>
+                          <button type="button" className={`${btn.secondary} ${ACTION} shrink-0`} disabled={locked || noDate} onClick={() => onAdd([s])} aria-label={`${s.apartment} ${dateLabel}에 넣기`}>
+                            + 넣기
+                          </button>
                         </div>
-                        <div className="shrink-0 self-center text-right">
-                          <div className="text-[13.5px] font-bold">{formatKg(s.weightKg)}</div>
-                          <div className="text-[11.5px] text-faint">{orderDateOf(s).slice(5).replace("-", "/")}</div>
+                        <InfoLines stop={s} />
+                        <MemoLine notes={s.notes} />
+                        {/* 입력 줄: 납품요청일 · 희망 시간 · 배송지 담당자 · 자세히 */}
+                        <div className={FIELDS}>
+                          <DateField
+                            className={`${input} ${FIELD}`}
+                            value=""
+                            min={minDate}
+                            onChange={(e) => e.target.value && onDateChange(s, e.target.value)}
+                            aria-label={`${s.apartment} 납품요청일`}
+                            title="납품요청일 (정하면 그 날짜 목록으로)"
+                          />
+                          <TimeWindowPicker name={s.apartment} value={s.timeWindow} source={s.windowSource} sheetValue={s.sheetWindow} onChange={(w) => onWindowChange(s.id, w)} boxClass={FIELD_BOX} />
+                          <ContactInput stop={s} onChange={(v) => onContactChange(s.id, v)} />
+                          <DetailButton open={shown.has(s.id)} onClick={() => toggleShown(s.id)} />
                         </div>
-                        <button type="button" className={`${btn.secondary} ${ACTION} shrink-0 self-center`} disabled={locked || noDate} onClick={() => onAdd([s])} aria-label={`${s.apartment} ${dateLabel}에 넣기`}>
-                          + 넣기
-                        </button>
+                        {shown.has(s.id) && <StopDetail stop={s} />}
                       </div>
                     );
                   })}
@@ -256,7 +257,7 @@ export function ListBuilder({
 
       {/* 오른쪽: 이 날 배차 목록 */}
       <section className="flex min-w-0 flex-col rounded-xl border-2 border-brand-navy bg-white">
-        <header className="border-b border-line bg-[#f3f6fb] px-4 py-3">
+        <header className="rounded-t-[10px] border-b border-line bg-[#f3f6fb] px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-2">
             <h3 className="text-[15px] font-extrabold text-brand-navy">{noDate ? "배차 목록" : `${dateLabel} 배차 목록`}</h3>
             <span className="text-[13px] font-semibold text-ink">
@@ -295,25 +296,27 @@ export function ListBuilder({
                 </span>
               </div>
               {g.list.map((s) => (
-                <div key={s.id} className="border-t border-line-soft px-4 py-2">
-                  {/* 1줄: 아파트 | 무게 · 빼기 */}
+                <div key={s.id} className={CARD}>
+                  {/* 1줄: 아파트 · 표시 | 발주일 · 무게 · 빼기 */}
                   <div className="flex items-center gap-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                      {urgency[s.id]?.urgent && <span className={badge.blocked}>긴급</span>}
-                      {s.sheetDate && <span className={badge.info} title="엑셀에 적힌 확정 배송일로 들어옴">엑셀</span>}
-                      <b className="truncate text-[13.5px]">{s.apartment}</b>
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                      {urgency[s.id]?.urgent && <span className={badge.blocked}>긴급 {urgency[s.id]!.days}일</span>}
+                      <b className={NAME}>{s.apartment}</b>
                       <IssueBadge stop={s} onClick={onOpenIssues} />
+                      <ExcelTag stop={s} />
+                      {pendingOf(s) && <PendingTag />}
                     </div>
-                    <span className="shrink-0 text-[13.5px] font-bold">{formatKg(s.weightKg)}</span>
+                    <OrderDate u={urgency[s.id] ?? null} />
+                    <span className={WEIGHT}>{formatKg(s.weightKg)}</span>
                     <button type="button" className={`${btn.secondary} ${ACTION} shrink-0`} onClick={() => onRemove([s])}>
                       빼기
                     </button>
                   </div>
-                  <ItemLine stop={s} />
-                  {/* 2줄: 납품요청일 · 희망 시간 · 배송지 담당자 · 하차 소요 시간 (같은 크기) */}
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <input
-                      type="date"
+                  <InfoLines stop={s} />
+                  <MemoLine notes={s.notes} />
+                  {/* 입력 줄: 납품요청일 · 희망 시간 · 배송지 담당자 · 하차 소요 시간 · 자세히 */}
+                  <div className={FIELDS}>
+                    <DateField
                       className={`${input} ${FIELD}`}
                       value={date}
                       min={minDate}
@@ -327,10 +330,6 @@ export function ListBuilder({
                     <DetailButton open={shown.has(s.id)} onClick={() => toggleShown(s.id)} />
                   </div>
                   {shown.has(s.id) && <StopDetail stop={s} />}
-                  {/* 3줄: 현장 전화 · 하차 방식 */}
-                  <div className="mt-1 truncate text-[12px] text-faint">
-                    {[s.contactMobile || s.contactOffice, [s.unloadMethod, s.unloadPlace].filter(Boolean).join(" ")].filter(Boolean).join(" · ")}
-                  </div>
                 </div>
               ))}
             </div>
@@ -359,13 +358,41 @@ function DetailButton({ open, onClick }: { open: boolean; onClick: () => void })
 }
 
 /** 품목 한 줄 요약 (길면 잘리고, 마우스를 올리면 전체) */
-function ItemLine({ stop }: { stop: Stop }) {
-  const text = itemSummary(stop);
-  if (!text) return null;
+/**
+ * 카드 2·3줄 (대기 목록 · 배차 목록 같은 모양)
+ * 2줄: 주소 · 현장 전화  /  3줄: 품목 · 하차 방식
+ */
+function InfoLines({ stop }: { stop: Stop }) {
+  const where = [stop.address, stop.contactMobile || stop.contactOffice].filter(Boolean).join(" · ");
+  const what = [itemSummary(stop), [stop.unloadMethod, stop.unloadPlace].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
   return (
-    <div className="truncate text-[12px] text-muted" title={text}>
-      <b className="font-semibold text-ink/70">품목</b> {text}
-    </div>
+    <>
+      {where && (
+        <div className={`${META} mt-0.5`} title={where}>
+          {where}
+        </div>
+      )}
+      {what && (
+        <div className={META} title={what}>
+          {what}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** 발주일(없으면 접수일) · 며칠 전. 올해가 아니면 연도도. 1년 넘으면 날 수 대신 '1년 넘음' */
+function OrderDate({ u }: { u: Urgency | null }) {
+  if (!u) return null;
+  const [y, m, d] = u.baseDate.split("-").map(Number);
+  const thisYear = new Date().getFullYear();
+  const day = `${y !== thisYear ? `${y}.` : ""}${m}/${d}`;
+  const ago = u.days > 365 ? " · 1년 넘음" : u.days > 0 ? ` · ${u.days}일 전` : u.days === 0 ? " · 오늘" : "";
+  return (
+    <span className={`shrink-0 text-[12px] tabular-nums ${u.urgent ? "font-semibold text-[#b42318]" : "text-muted"}`} title={`${u.basis} ${u.baseDate}`}>
+      {u.basis === "발주일" ? "발주" : "접수"} {day}
+      {ago}
+    </span>
   );
 }
 
@@ -373,6 +400,11 @@ const md = (d: string) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10)
 
 /** 아파트를 눌렀을 때 아래로 펼치는 자세한 내용. 받아 온 것만 보여 준다 (견적·결제 메모는 숨김 그대로) */
 function StopDetail({ stop }: { stop: Stop }) {
+  // 목록 맨 아래에서 펼쳐도 다 보이게, 열리면 그만큼 스크롤한다
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
   const memo = sortMemo(stop.notes);
   const memoText = [...memo.delivery, ...memo.unload, ...memo.other];
   const row = (label: string, body: React.ReactNode) => (
@@ -382,7 +414,7 @@ function StopDetail({ stop }: { stop: Stop }) {
     </div>
   );
   return (
-    <div className="mt-1.5 mb-0.5 flex flex-col gap-1 rounded-lg border border-line-soft bg-canvas px-3 py-2 text-[12px]">
+    <div ref={box} className="mt-1.5 mb-0.5 flex flex-col gap-1 rounded-lg border border-line-soft bg-canvas px-3 py-2 text-[12px]">
       {row(
         "접수",
         <div className="flex flex-col gap-0.5">
@@ -445,6 +477,12 @@ function MemoLine({ notes }: { notes: string[] }) {
 
 /** 배송지 담당자: 적고 칸을 나가면(또는 Enter) 저장. 비우면 엑셀·이력관리 값으로 */
 // 납품 일정 줄의 세 칸(납품요청일 · 희망 시간 · 배송지 담당자)을 같은 크기로
+/** 카드 규격: 대기 목록 · 배차 목록 같이 쓴다 */
+const CARD = "border-t border-line-soft px-4 py-2.5 hover:bg-canvas";
+const NAME = "truncate text-[13.5px] font-bold text-ink";
+const META = "truncate text-[12px] text-muted";
+const WEIGHT = "w-12 shrink-0 text-right text-[13.5px] font-bold tabular-nums";
+const FIELDS = "mt-1.5 flex flex-wrap items-center gap-1.5";
 const FIELD = "h-8 w-[132px] px-2 py-0 text-[12px]";
 /** 줄 오른쪽 버튼·고르기 칸도 같은 높이로 */
 const ACTION = "h-8 px-3 py-0 text-[12px]";
@@ -514,5 +552,24 @@ function ContactInput({ stop, onChange }: { stop: Stop; onChange: (name: string 
       aria-label={`${stop.apartment} 배송지 담당자`}
       title={stop.contactSource === "manual" ? "직접 적은 담당자" : "배송지 담당자"}
     />
+  );
+}
+
+/** 이력관리와 합쳐 볼 때 엑셀에서 더한 곳 */
+function ExcelTag({ stop }: { stop: Stop }) {
+  if (!stop.orders.some((o) => o.fromExcel)) return null;
+  return (
+    <span className={badge.differ} title="이력관리에 없어 엑셀에서 더한 곳">
+      엑셀
+    </span>
+  );
+}
+
+/** 아직 불러오는 중 (위치를 찾는 중, 끝나면 사라진다) */
+function PendingTag() {
+  return (
+    <span className={`${badge.neutral} animate-pulse`} title="불러오는 중입니다. 끝나면 이 표시가 사라집니다">
+      불러오는 중…
+    </span>
   );
 }

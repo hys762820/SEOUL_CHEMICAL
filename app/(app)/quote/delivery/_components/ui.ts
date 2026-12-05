@@ -8,6 +8,9 @@ export const btn = {
   small: `cursor-pointer rounded border border-line bg-white px-2 py-0.5 text-[12px] font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
 };
 
+/** 마우스를 올리면 보이는 지우기 ✕ (부모에 group). 배차 화면 날짜 목록·관리자 모드 날짜 버튼에 같이 쓴다 */
+export const hoverX = `absolute -top-2 -right-2 z-[2] inline-flex size-5 cursor-pointer items-center justify-center rounded-full border border-[#f3b4b4] bg-white text-[10px] font-bold text-[#b42318] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-[#b42318] hover:text-white ${focus} focus-visible:opacity-100`;
+
 export const input = `rounded-md border border-line bg-white px-2 py-1 text-[13px] text-ink ${focus}`;
 
 export const sectionTitle = "mb-3 flex flex-wrap items-center gap-2 text-[16px] font-extrabold text-ink";

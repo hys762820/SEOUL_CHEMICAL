@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { loadDriverList, removeDriver, saveDriver } from "../actions";
 import { driverWarnings, EMPLOYMENT_LABEL, formatPhone, VEHICLE_TYPES } from "../_lib/drivers";
 import { AREA_GROUPS, tonLabel, type Driver } from "../_lib/fleet";
+import { DateField } from "./date-field";
 import { badge, btn, input, sectionTitle } from "./ui";
 
 type Row = Driver & { dirty?: boolean; isNew?: boolean };
@@ -161,7 +162,7 @@ export function DriverAdmin() {
                   </select>
                 </Field>
                 <Field label="위치 수집 동의한 날">
-                  <input type="date" className={input} value={r.locationConsentOn ?? ""} onChange={(e) => patch(r.id, { locationConsentOn: e.target.value || undefined })} />
+                  <DateField className={input} value={r.locationConsentOn ?? ""} onChange={(e) => patch(r.id, { locationConsentOn: e.target.value || undefined })} />
                 </Field>
                 <Field label="메모 (오전만, 지게차 있음 등)" wide>
                   <input className={input} value={r.memo ?? ""} onChange={(e) => patch(r.id, { memo: e.target.value })} />

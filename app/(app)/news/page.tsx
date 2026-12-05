@@ -8,11 +8,12 @@
 
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { PageHead, Panel } from "@/app/(app)/page-frame";
+import { PageHead } from "@/app/(app)/page-frame";
 import { loadNewsForScreen } from "./_lib/screen-data";
 import { listScraps } from "./_lib/scrap-store";
 import { DOMESTIC_DAYS, KOTRA_DAYS } from "./_lib/keywords";
 import { NewsBoard } from "./_components/news-board";
+import { NewsSkeleton } from "./_components/news-skeleton";
 
 // "지금 수집" 버튼이 세 출처를 차례로 부르고 번역까지 하므로 넉넉히 둔다 (초, Vercel 무료 요금제 최대 300)
 export const maxDuration = 300;
@@ -24,13 +25,8 @@ export default function NewsPage() {
     <>
       {/* 출처는 화면 맨 아래 "출처와 이용 조건"에 있어 위쪽에는 두지 않는다 (2026-12-03) */}
       <PageHead title="뉴스" />
-      <Suspense
-        fallback={
-          <Panel>
-            <p className="py-10 text-center text-muted">뉴스를 불러오는 중입니다…</p>
-          </Panel>
-        }
-      >
+      {/* 불러오는 동안 실제 화면 모양의 뼈대를 보여 준다 (2026-12-04: 글자 한 줄만 있으면 빈 화면처럼 보였다) */}
+      <Suspense fallback={<NewsSkeleton />}>
         <Screen />
       </Suspense>
     </>

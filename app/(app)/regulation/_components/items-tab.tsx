@@ -4,6 +4,7 @@ import { InfoTip } from "./info-tip";
 import { UseQuestion } from "./use-question";
 import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
+import { KTC_INVEST_LABEL, KTC_INVEST_URL } from "../_lib/antidumping-view";
 import { SOURCE_INFO } from "../_lib/change-words";
 import type { ItemDetail } from "../_lib/screen-data";
 import { AddItemForm } from "./add-item-form";
@@ -46,11 +47,15 @@ export function ItemsTab({
   uses,
   recentCounts,
   lawCounts,
+  adLines = new Map(),
+  lawLines = new Map(),
 }: {
   details: ItemDetail[];
   view: ViewState;
   uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
   recentCounts: Map<number, number>; // 품목별 최근 7일 변경 내역 줄 수(요약 카드와 같은 기준)
+  lawLines?: Map<number, { text: string; url: string }[]>; // 품목별 해외 법령 줄(캐나다, overseas-screen.ts loadOverseasLawLines, 2026-12-04)
+  adLines?: Map<number, string[]>; // 품목별 덤핑방지관세 한 줄(antidumping-screen.ts adItemLines, 2026-12-04). 걸린 규칙이 있는 품목만
   lawCounts: Map<number, number>; // 품목별 관련 법령 묶음 수(관련 법령 탭을 그 품목으로 걸렀을 때와 같음, law-items.ts lawGroupCountForItem)
 }) {
   const selected = details.find((d) => d.item.no === view.item) ?? details[0] ?? null;
@@ -165,7 +170,14 @@ export function ItemsTab({
           </div>
           {/* 오른쪽 상세 */}
           {selected && (
-            <ItemDetailView d={selected} view={view} recent={recentCounts.get(selected.item.no) ?? 0} laws={lawCounts.get(selected.item.no) ?? 0} />
+            <ItemDetailView
+              d={selected}
+              view={view}
+              recent={recentCounts.get(selected.item.no) ?? 0}
+              laws={lawCounts.get(selected.item.no) ?? 0}
+              adLines={adLines.get(selected.item.no) ?? []}
+              lawLines={lawLines.get(selected.item.no) ?? []}
+            />
           )}
         </div>
       )}
@@ -190,7 +202,21 @@ function Box({ title, children, right }: { title: string; children: React.ReactN
   );
 }
 
-function ItemDetailView({ d, view, recent, laws }: { d: ItemDetail; view: ViewState; recent: number; laws: number }) {
+function ItemDetailView({
+  d,
+  view,
+  recent,
+  laws,
+  adLines,
+  lawLines,
+}: {
+  d: ItemDetail;
+  view: ViewState;
+  recent: number;
+  laws: number;
+  adLines: string[];
+  lawLines: { text: string; url: string }[];
+}) {
   const { item } = d;
   const codes = d.slots.filter((s) => s.enabled).map((s) => s.code);
   const hazmat = hazmatClass(d);
@@ -231,6 +257,27 @@ function ItemDetailView({ d, view, recent, laws }: { d: ItemDetail; view: ViewSt
             {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
             {item.custom && item.note && <span className="text-[13px] text-ink">메모: {item.note}</span>}
           </div>
+          {/* 덤핑방지관세(2026-12-04, 28단계): 걸린 규칙이 있을 때만 한 줄씩. 누르면 관련 법령 탭(이 품목으로 거름) */}
+          {/* 옆에 무역위원회 조사 진행 현황 바깥 링크(35단계, 조사 내용·날짜는 적지 않음) */}
+          {adLines.map((line) => (
+            <p key={line} className="mt-1 text-[13.5px] font-semibold text-brand-navy">
+              <Link href={viewHref(view, { tab: "laws", item: item.no, page: 1, soon: false })} className="underline-offset-2 hover:underline">
+                {line}
+              </Link>
+              <a href={KTC_INVEST_URL} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                {KTC_INVEST_LABEL} ↗<span className="sr-only"> (새 창에서 열림)</span>
+              </a>
+            </p>
+          ))}
+          {/* 해외 법령(캐나다, 2026-12-04): 본문에 이 품목이 나온 법령. 괄호 안은 원문 조각 그대로 */}
+          {lawLines.map((l) => (
+            <p key={l.text} className="mt-1 text-[13.5px] text-ink">
+              <span>{l.text}</span>
+              <a href={l.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                원문 ↗
+              </a>
+            </p>
+          ))}
           {/* 추가 품목의 해외 검색 이름(2026-12-04). 근거 글자(항목 번호)는 넘기지 않는다 */}
           {item.custom && item.overseasNames && (
             <div className="mt-1">
@@ -311,7 +358,49 @@ function ItemDetailView({ d, view, recent, laws }: { d: ItemDetail; view: ViewSt
         {d.customs.length === 0 ? (
           <p className="text-ink">요건 없음</p>
         ) : (
-          <div className="-mx-4 overflow-x-auto px-4">
+          <>
+          {/* 휴대폰 폭: 표 대신 줄마다 세로로 쌓는다(표는 560px 이상이라 390 폭에서 잘려 보였다) */}
+          <div className="space-y-3 md:hidden">
+            {customsGroups.map((g) => (
+              <section key={g.key}>
+                <h4 className="rounded bg-canvas px-2 py-1.5 text-[12.5px] font-bold text-brand-navy">
+                  {g.title} {g.rows.length}건
+                </h4>
+                <ul>
+                  {g.rows.map((r, i) => (
+                    <li key={i} className="border-b border-line-soft py-2.5 last:border-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="min-w-0 font-bold break-words text-ink">{r.lawName}</span>
+                        <span className="shrink-0">
+                          <AppliesBadge applies={r.applies} />
+                        </span>
+                      </div>
+                      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] text-ink">
+                        {showHs && (
+                          <>
+                            <dt className="text-ink/70">HS 코드</dt>
+                            <dd className="tabular-nums">{r.hsCode}</dd>
+                          </>
+                        )}
+                        <dt className="text-ink/70">기관</dt>
+                        <dd className="break-words">{r.agencyName}</dd>
+                        <dt className="text-ink/70">서류</dt>
+                        <dd className="break-words">{r.documentName}</dd>
+                        <dt className="text-ink/70">적용 시작</dt>
+                        <dd className="tabular-nums">{prettyDates(r.startDate)}</dd>
+                      </dl>
+                      {r.applies === "용도에 따라" && (
+                        <div className="mt-1">
+                          <UseQuestion lawName={r.lawName} items={[{ no: item.no, nameKo: item.nameKo, use: item.use }]} showLink={false} />
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+          <div className="-mx-4 hidden overflow-x-auto px-4 md:block">
             <table className={`w-full border-collapse ${showHs ? "min-w-[680px]" : "min-w-[560px]"}`}>
               <thead>
                 <tr className="border-b border-line text-left text-[13px] text-ink">
@@ -354,6 +443,7 @@ function ItemDetailView({ d, view, recent, laws }: { d: ItemDetail; view: ViewSt
               ))}
             </table>
           </div>
+          </>
         )}
       </Box>
 

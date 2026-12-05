@@ -13,17 +13,20 @@ export const splitBundle = (b: BundleKey) => {
   return { kind: kind as RecipientKind, k };
 };
 
-/** 처음 열 때 켜는 시·군·구: 예보(발송 준비) 또는 대설 특보에 해당하는 곳. 해당하는 곳이 없으면(정정 안내 등) 모두 */
+/**
+ * 발송할 수 있는 시·군·구: 눈 강수확률 70% 이상(발송 준비) 또는 대설 특보인 곳만.
+ * 60~69%는 내부 알림만이라 넣지 않는다. 해당하는 곳이 없으면 빈 목록(예전에는 '모두'였는데 45% 구까지 켜져 바로잡음, 2026-12-04)
+ */
 export function defaultSigOn(region: RegionAgg, rules: Rules, win: number): Set<string> {
-  const hit = region.sigs.filter((s) => regionInfo(s.cells, win, rules, s.warn).ev).map((s) => s.name);
-  return new Set(hit.length ? hit : region.sigs.map((s) => s.name));
+  return new Set(region.sigs.filter((s) => regionInfo(s.cells, win, rules, s.warn).ev).map((s) => s.name));
 }
 
-/** 직원이 켜고 끈 것을 반영한 포함 시·군·구 */
+/** 직원이 끈 것을 뺀 포함 시·군·구. 켜기는 발송할 수 있는 시·군·구 안에서만(60~69%·그 아래는 켤 수 없음) */
 export function sigOn(region: RegionAgg, filter: FilterRow | undefined, rules: Rules, win: number): Set<string> {
-  const on = defaultSigOn(region, rules, win);
-  filter?.sigunguOn.forEach((n) => on.add(n));
+  const ok = defaultSigOn(region, rules, win);
+  const on = new Set(ok);
   filter?.sigunguOff.forEach((n) => on.delete(n));
+  filter?.sigunguOn.forEach((n) => ok.has(n) && on.add(n));
   return on;
 }
 
@@ -39,7 +42,11 @@ export function sigMatch(sigungu: string, on: Set<string>): boolean {
   for (const n of on) if (n.length > sigungu.length && n.startsWith(sigungu)) return true;
   return false;
 }
-/** 보낼 연락처가 하나라도 있는지 (팩스가 없는 가져온 수신처는 발송 대상에서 빠진다) */
+/**
+ * 실제로 보낼 수 있는 연락처가 하나라도 있는지 (팩스=팩스번호, 문자·알림톡=휴대폰번호, 메일=메일 주소).
+ * 사무실번호로 보내는 채널은 없으므로 사무실번호만 있는 곳은 '연락처 없음'이다.
+ * 연락처가 없으면 눈 강수확률이 70% 이상이어도 발송 목록·묶음 발송에서 뺀다 (팀 요청 2026-12-04, 모든 지역 같음)
+ */
 export const hasContact = (r: Pick<Recipient, "fax" | "mobile" | "email">) => !!(r.fax || r.mobile || r.email);
 
 export type Target = {
