@@ -38,7 +38,13 @@ export type FailureStreak = FailureKey & {
 };
 
 /** 화학물질 출처 이름(실행 기록에는 코드 안 이름 A/B/C 한 글자로 남는다. 화면·메일 이름은 change-words.ts) */
-const CHEM_LABEL: Record<string, string> = { A: SOURCE_INFO.A.label, B: SOURCE_INFO.B.label, C: SOURCE_INFO.C.label };
+const CHEM_LABEL: Record<string, string> = {
+  A: SOURCE_INFO.A.label,
+  B: SOURCE_INFO.B.label,
+  C: SOURCE_INFO.C.label,
+  D: SOURCE_INFO.D.label, // 유독물 GHS(42단계)
+  E: SOURCE_INFO.E.label, // 해상 위험물(42단계). 소방청 조회가 실패한 날은 이것도 실패로 남는다
+};
 
 /** 실패한 실행 기록 한 줄에서 실패 열쇠들을 읽는다. 성공이면 빈 목록. */
 export function failureKeys(r: RunRecord): FailureKey[] {
@@ -76,8 +82,8 @@ export function failureKeys(r: RunRecord): FailureKey[] {
     if (names.length === 0) add("법령(국가법령정보)");
     for (const n of names) add("법령(국가법령정보)", n);
   } else {
-    // A·B·C: "A 7722-64-7: ..." 처럼 출처로 시작한다. 없으면(DB 오류 등) 화학물질 출처 전체로 본다.
-    const hits = lines.map((l) => l.match(/^([ABC]) (\d{2,7}-\d{2}-\d)?/)).filter((m): m is RegExpMatchArray => m != null);
+    // A~E: "A 7722-64-7: ..." 처럼 출처로 시작한다. 없으면(DB 오류 등) 화학물질 출처 전체로 본다.
+    const hits = lines.map((l) => l.match(/^([A-E]) (\d{2,7}-\d{2}-\d)?/)).filter((m): m is RegExpMatchArray => m != null);
     if (hits.length === 0) add(`화학물질 출처(${CHEM_SOURCES_SHORT})`);
     for (const m of hits) add(CHEM_LABEL[m[1]], m[2] ?? "");
   }

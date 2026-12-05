@@ -21,8 +21,10 @@ import { loadChemLists, loadLawItems } from "./law-items";
 import type { LawItems } from "./law-items";
 import { failureKeys } from "./failure-streak";
 import { parseLawVersionText } from "./change-words";
+import { CHEM_SOURCE_LIST } from "./chem-baseline";
+import type { ChemSource } from "./chem-baseline";
 
-export type ChangeSourceAll = "customs" | "A" | "B" | "C" | "law";
+export type ChangeSourceAll = "customs" | ChemSource | "law";
 
 export type ChangeRow = {
   id: number;
@@ -87,10 +89,10 @@ export type ItemDetail = {
   log: SettingLogRow[];
   lastSeenAt: string | null; // 이 품목 기준 줄(세관장확인·화학물질 출처)을 매일 확인에서 마지막으로 본 시각(last_seen_at 가장 늦은 것)
   customs: { hsCode: string; lawName: string; agencyName: string; documentName: string; startDate: string; applies: Applies }[];
-  chem: { source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string }[];
+  chem: { source: ChemSource; category: string; value: string; noticeInfo: string }[];
 };
 
-const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", "A", "B", "C"];
+const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", ...CHEM_SOURCE_LIST];
 const CHANGE_COLUMNS =
   "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 
@@ -573,7 +575,7 @@ export async function loadItemDetails(
 }
 
 async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
-  const out: { cas: string; source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string; lastSeenAt: string }[] = [];
+  const out: { cas: string; source: ChemSource; category: string; value: string; noticeInfo: string; lastSeenAt: string }[] = [];
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
@@ -588,7 +590,7 @@ async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
     for (const r of data ?? []) {
       out.push({
         cas: String(r.cas),
-        source: r.source as "A" | "B" | "C",
+        source: r.source as ChemSource,
         category: String(r.category),
         value: String(r.value),
         noticeInfo: String(r.notice_info ?? ""),

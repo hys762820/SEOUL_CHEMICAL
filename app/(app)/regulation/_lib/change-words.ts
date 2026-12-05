@@ -2,7 +2,7 @@
 // 화면(서버·브라우저)과 알림 메일이 같이 쓴다. 다른 파일을 import 하지 않는다(브라우저에서도 쓰려고).
 
 export type ChangeKind = "추가" | "삭제" | "값 변경";
-export type SourceKey = "customs" | "A" | "B" | "C" | "law";
+export type SourceKey = "customs" | "A" | "B" | "C" | "D" | "E" | "law";
 
 /** 바뀐 종류(DB 값) → 쉬운 말. 법령은 "개정". */
 export const CHANGE_WORD: Record<ChangeKind, string> = {
@@ -42,11 +42,14 @@ export const SOURCE_INFO: Record<SourceKey, { short: string; label: string; name
     url: "https://msds.kosha.or.kr/MSDSInfo/kcic/msdssearchMsds.do",
   },
   C: { short: "위험물", label: "위험물(소방청)", name: "소방청 국가위험물통합정보시스템", url: "https://hazmat.nfa.go.kr/" },
+  // 42단계(2026-12-05): 공공데이터포털 API 만 쓰고 공개 조회 주소는 두지 않는다
+  D: { short: "GHS 분류", label: "유독물 GHS(한국환경공단)", name: "한국환경공단 유독물 GHS 정보(공공데이터포털)", url: null },
+  E: { short: "해상 위험물", label: "해상 위험물(해양수산부)", name: "해양수산부 위험물정보(해상 운송 IMDG, 공공데이터포털)", url: null },
   law: { short: "법령", label: "법령(국가법령정보)", name: "법제처 국가법령정보센터", url: null }, // 법령 주소는 판마다 만든다
 };
 
-/** 화학물질 세 출처를 한꺼번에 부를 때: "화학물질 정보·MSDS·위험물" */
-export const CHEM_SOURCES_SHORT = `${SOURCE_INFO.A.short}·${SOURCE_INFO.B.short}·${SOURCE_INFO.C.short}`;
+/** 화학물질 출처를 한꺼번에 부를 때: "화학물질 정보·MSDS·위험물·GHS 분류·해상 위험물" */
+export const CHEM_SOURCES_SHORT = `${SOURCE_INFO.A.short}·${SOURCE_INFO.B.short}·${SOURCE_INFO.C.short}·${SOURCE_INFO.D.short}·${SOURCE_INFO.E.short}`;
 
 /**
  * 불러온 개정 이력 줄(load-history.mjs)의 field 앞글자. 안에서만 구분하고 화면에는 보이지 않는다.

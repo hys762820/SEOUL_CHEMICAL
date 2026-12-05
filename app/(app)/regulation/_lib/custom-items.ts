@@ -16,6 +16,8 @@ import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements
 import type { CustomsRequirement } from "../_adapters/customs-requirements";
 import { collectRetries } from "../_adapters/data-go-kr/common";
 import { getKecoChemicalsAdapter } from "../_adapters/keco-chemicals";
+import { getKecoGhsAdapter } from "../_adapters/keco-ghs";
+import { getMofImdgAdapter } from "../_adapters/mof-imdg";
 import { getKoshaMsdsAdapter } from "../_adapters/kosha-msds";
 import { getNfaHazmatAdapter } from "../_adapters/nfa-hazmat";
 import { hsFileLookup, hsFileUnder, hsFindByName } from "./hs-files";
@@ -78,7 +80,13 @@ export type SaveNewItemResult =
   | { ok: true; message: string; itemNo: number; customsRows: number; chemRows: number; unwatchedLaws: string[] }
   | { ok: false; error: string; failedSources?: string[] };
 
-const SOURCE_NAME = { A: SOURCE_INFO.A.short, B: SOURCE_INFO.B.short, C: SOURCE_INFO.C.short } as const;
+const SOURCE_NAME = {
+  A: SOURCE_INFO.A.short,
+  B: SOURCE_INFO.B.short,
+  C: SOURCE_INFO.C.short,
+  D: SOURCE_INFO.D.short,
+  E: SOURCE_INFO.E.short,
+} as const;
 
 /** CAS 번호 형식(2~7자리-2자리-1자리)과 체크숫자. 맞으면 null, 틀리면 이유. */
 export function casProblem(cas: string): string | null {
@@ -204,7 +212,16 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
     note: input.note,
   };
   const { result: chem } = await collectRetries(() =>
-    buildChemBaseline({ adapters: { A: getKecoChemicalsAdapter(), B: getKoshaMsdsAdapter(), C: getNfaHazmatAdapter() }, items: [temp] }),
+    buildChemBaseline({
+      adapters: {
+        A: getKecoChemicalsAdapter(),
+        B: getKoshaMsdsAdapter(),
+        C: getNfaHazmatAdapter(),
+        D: getKecoGhsAdapter(), // 유독물 GHS(42단계): 저장 때 기준도 같이 넣는다
+        E: getMofImdgAdapter(), // 해상 위험물(42단계): 소방청 UN 번호가 있을 때만
+      },
+      items: [temp],
+    }),
   );
   const s = chem.summaries[0];
   out.chem = {

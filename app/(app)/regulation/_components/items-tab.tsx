@@ -6,6 +6,7 @@ import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import { KTC_INVEST_LABEL, KTC_INVEST_URL } from "../_lib/antidumping-view";
 import { SOURCE_INFO } from "../_lib/change-words";
+import { ghsView, imdgLine } from "../_lib/chem-extra-view";
 import type { ItemDetail } from "../_lib/screen-data";
 import { AddItemForm } from "./add-item-form";
 import { AppliesBadge } from "./applies-badge";
@@ -245,6 +246,8 @@ function ItemDetailView({
     (g) => g.rows.length > 0,
   );
   const rowsOf = (s: "A" | "B" | "C") => d.chem.filter((r) => r.source === s);
+  const ghs = ghsView(d.chem); // 유독물 GHS(D): 분류 있는 품목만
+  const imdg = imdgLine(d.chem); // 해상 위험물(E): UN 번호 있는 품목만
   const msds = rowsOf("B");
   const msdsShown = msds.filter((r) => r.value !== NOT_APPLICABLE);
   const msdsHidden = msds.filter((r) => r.value === NOT_APPLICABLE);
@@ -462,13 +465,38 @@ function ItemDetailView({
         )}
       </Box>
 
-      {/* 화학물질 정보 · 위험물 나란히 */}
+      {/* 화학물질 정보 · 위험물 나란히. 아래에 유독물 GHS 2줄(분류 있는 품목만)·해상 운송 1줄(UN 번호 있는 품목만), 2026-12-05 42단계 */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Box title={SOURCE_INFO.A.label}>
           <Pairs rows={rowsOf("A")} />
+          {ghs && (
+            <div className="mt-3 border-t border-line-soft pt-2.5 text-[13.5px] text-ink">
+              <p>
+                <span className="mr-1.5 font-semibold">{SOURCE_INFO.D.label}</span>
+                {ghs.headline}
+              </p>
+              <details className="group mt-1">
+                <summary className="cursor-pointer list-none text-[13px] font-semibold text-brand-sky hover:underline">
+                  <span aria-hidden className="mr-1 inline-block transition-transform group-open:rotate-90">
+                    ›
+                  </span>
+                  공식 분류 {ghs.hazards.length}개
+                </summary>
+                <dl className="mt-1.5 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                  {ghs.hazards.map(([name, value]) => (
+                    <div key={name} className="contents">
+                      <dt>{name}</dt>
+                      <dd className="font-bold">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            </div>
+          )}
         </Box>
         <Box title={SOURCE_INFO.C.label}>
           <Pairs rows={rowsOf("C")} />
+          {imdg && <p className="mt-3 border-t border-line-soft pt-2.5 text-[13.5px] text-ink">{imdg}</p>}
         </Box>
       </div>
 

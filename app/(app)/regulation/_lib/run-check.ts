@@ -13,15 +13,17 @@ import { collectRetries } from "../_adapters/data-go-kr/common";
 import type { RetryEvent } from "../_adapters/data-go-kr/common";
 import { getEmailAdapter } from "../_adapters/email";
 import { getKecoChemicalsAdapter } from "../_adapters/keco-chemicals";
+import { getKecoGhsAdapter } from "../_adapters/keco-ghs";
 import { getKoshaMsdsAdapter } from "../_adapters/kosha-msds";
+import { getMofImdgAdapter } from "../_adapters/mof-imdg";
 import { getNfaHazmatAdapter } from "../_adapters/nfa-hazmat";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildRegulationAlert, getAlertRecipients, seoulDate } from "./alert";
 import { getAlertRecipientEmails } from "./recipients";
 import type { AlertFailure } from "./alert";
-import { buildChemBaseline } from "./chem-baseline";
-import type { ChemBaseline } from "./chem-baseline";
+import { buildChemBaseline, CHEM_SOURCE_LIST } from "./chem-baseline";
+import type { ChemBaseline, ChemSource } from "./chem-baseline";
 import { buildCustomsBaseline } from "./customs-baseline";
 import type { CustomsBaseline } from "./customs-baseline";
 import { getCatalogAdapter, HS_CODE_DATASET_ID, STD_NAME_DATASET_ID } from "../_adapters/data-go-kr-catalog";
@@ -78,6 +80,8 @@ export type RunResult = {
     A: { rows: number; failures: number };
     B: { rows: number; failures: number };
     C: { rows: number; failures: number };
+    D: { rows: number; failures: number };
+    E: { rows: number; failures: number };
   };
   retries: number;
   failedSources: ChangeSource[];
@@ -110,9 +114,9 @@ const COLLECTION_SOURCE = {
 } as const;
 const TABLE_LABEL: Record<TableName, string> = {
   regulation_customs_requirements: "세관장확인",
-  regulation_chem_facts: "A·B·C",
+  regulation_chem_facts: "A·B·C·D·E",
 };
-const CHEM_SOURCES = ["A", "B", "C"] as const;
+const CHEM_SOURCES = CHEM_SOURCE_LIST;
 
 export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResult> {
   const dryRun = opts.dryRun ?? false;
@@ -127,7 +131,13 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
 
   const startedAt = new Date();
   const customsAdapter = getCustomsRequirementsAdapter();
-  const chemAdapters = { A: getKecoChemicalsAdapter(), B: getKoshaMsdsAdapter(), C: getNfaHazmatAdapter() };
+  const chemAdapters = {
+    A: getKecoChemicalsAdapter(),
+    B: getKoshaMsdsAdapter(),
+    C: getNfaHazmatAdapter(),
+    D: getKecoGhsAdapter(), // 유독물 GHS(42단계)
+    E: getMofImdgAdapter(), // 해상 위험물 IMDG(42단계), C 의 UN 번호로
+  };
   const isReal = customsAdapter.source === "real";
   log(isReal ? "[실제 API]" : "[샘플] REGULATION_DATA_GO_KR_KEY 없음 — DB를 읽거나 쓰지 않습니다");
   if (dryRun) log(simulate ? "(시험: dry-run + simulate, DB에 쓰지 않음)" : "(dry-run, DB에 쓰지 않음)");
@@ -177,7 +187,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       adapters: chemAdapters,
       items,
       onLookup: (item, source, i, total) =>
-        opts.progress?.(`A·B·C 조회 중 ${i + 1}/${total} ${item.no}. ${item.nameKo} ${source}`),
+        opts.progress?.(`화학물질 조회 중 ${i + 1}/${total} ${item.no}. ${item.nameKo} ${source}`),
     });
     return { customs, chem };
   });
@@ -196,8 +206,10 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   for (const s of CHEM_SOURCES) {
     const n = chemFacts.filter((f) => f.source === s).length;
     const fail = chem.failures.filter((f) => f.source === s).length;
-    log(`${s}: 품목 ${items.length}개 조회, ${n}줄, 실패 ${fail}개`);
+    const asked = s === "E" ? `UN 번호 있는 품목 ${chem.summaries.filter((x) => x.E !== "UN 번호 없음" && x.E !== "실패").length}개` : `품목 ${items.length}개`;
+    log(`${s}: ${asked} 조회, ${n}줄, 실패 ${fail}개`);
   }
+  log(`화학물질 API 요청: ${chem.lookupCount}번`);
   log(`다시 시도: ${retries.length}회`);
   for (const r of retries) log(`  다시 시도 ${r.attempt}번째: ${r.reason}`);
   for (const f of customs.failures) log(`  실패 세관장확인 ${f.hsCode}: ${f.error}`);
@@ -321,6 +333,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       `${name}: 추가 ${n("추가")} / 삭제 ${n("삭제")} / 값 변경 ${n("값 변경")} / 그대로 ${t.touch.length}줄` +
         (t.skippedDeleteSources.length ? ` (조회 실패로 삭제 판단 건너뜀: ${t.skippedDeleteSources.join(", ")})` : ""),
     );
+    for (const s of t.baselineOnlySources) {
+      log(`  ${s}: 처음 붙인 출처 → 기준 저장 ${t.insert.filter((f) => f.source === s).length}줄 (변경 내역은 남기지 않음)`);
+    }
   }
 
   log("");
@@ -591,6 +606,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       A: chemCount(chemFacts, chem, "A"),
       B: chemCount(chemFacts, chem, "B"),
       C: chemCount(chemFacts, chem, "C"),
+      D: chemCount(chemFacts, chem, "D"),
+      E: chemCount(chemFacts, chem, "E"),
     },
     retries: retries.length,
     failedSources: [...failedSources],
@@ -1077,7 +1094,7 @@ async function runNoticeStep(ctx: {
   return out;
 }
 
-function chemCount(facts: Fact[], chem: ChemBaseline, s: "A" | "B" | "C") {
+function chemCount(facts: Fact[], chem: ChemBaseline, s: ChemSource) {
   return {
     rows: facts.filter((f) => f.source === s).length,
     failures: chem.failures.filter((f) => f.source === s).length,
@@ -1095,7 +1112,8 @@ function runNotes(r: { plan: CheckPlan | null; retries: RetryEvent[]; notifyNote
     if (t.firstRun) return `기준 저장 ${t.insert.length}줄`;
     const n = (type: string) =>
       r.plan!.changes.filter((c) => sources.includes(c.source) && c.change_type === type).length;
-    return `추가 ${n("추가")} / 삭제 ${n("삭제")} / 값 변경 ${n("값 변경")}`;
+    const firsts = t.baselineOnlySources.map((s) => `${s} 처음 기준 저장 ${t.insert.filter((f) => f.source === s).length}줄`);
+    return [`추가 ${n("추가")} / 삭제 ${n("삭제")} / 값 변경 ${n("값 변경")}`, ...firsts].join(" / ");
   };
   const retriesOf = (isCustoms: boolean) =>
     r.retries.filter((e) => (e.apiName === "세관장확인 API") === isCustoms).length;
@@ -1103,7 +1121,7 @@ function runNotes(r: { plan: CheckPlan | null; retries: RetryEvent[]; notifyNote
     customs: [summarize("regulation_customs_requirements", ["customs"]), `다시 시도 ${retriesOf(true)}회`, r.notifyNote, r.extraNote]
       .filter(Boolean)
       .join(" / "),
-    chem: [summarize("regulation_chem_facts", ["A", "B", "C"]), `다시 시도 ${retriesOf(false)}회`, r.notifyNote]
+    chem: [summarize("regulation_chem_facts", [...CHEM_SOURCE_LIST]), `다시 시도 ${retriesOf(false)}회`, r.notifyNote]
       .filter(Boolean)
       .join(" / "),
   };
