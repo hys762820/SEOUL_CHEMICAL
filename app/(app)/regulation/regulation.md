@@ -1057,6 +1057,68 @@ User-Agent `regulation-monitor/1.0`, 한 번에 하나, 1.1초 간격. 시험 �
 **우리가 요약·번역하지 않는다**: 화면에는 원문 제목 그대로 + 원문 링크. `regulation_changes`(변경 내역)와 알림 메일에는 넣지 않는다.
 한국 쪽 매일 비교(`run-regulation-check.mjs`)와 따로 돈다. 해외가 실패해도 한국 비교는 멈추지 않는다.
 
+### EU 수입 조치(TARIC) 시험 — Access2Markets (2026-12-05, 43단계, 시험·dry-run 만 — 코드·DB 쓰기 없음)
+
+TARIC 조회 화면(`ec.europa.eu/taxation_customs/dds2/taric/`)은 ec.europa.eu robots.txt Disallow 라 쓰지 않고, 같은 자료를 보여 주는 집행위 Access2Markets 화면이 스스로 부르는 JSON 주소만 불렀다(화면 HTML·`/search?` 주소는 부르지 않음).
+**공식 문서가 있는 API 가 아니다** — 예고 없이 바뀔 수 있다(화면에는 적지 않는다). User-Agent `regulation-monitor/1.0`, 한 번에 하나, 1.1초 간격. 스크립트·응답·결과는 저장소 밖 `../regulation-output/43/`.
+
+- **요청 36번**(상한 60): robots 1 · 가성소다 시험 4(tariffs CN→DE·FR·NL, lastupdate 1) · 28종 × CN 28 · 글루콘산소다 × IN·VN·KR 3. 403·429·503·사람 확인 0, 응답 0.3초 안팎.
+- **robots.txt**(`trade.ec.europa.eu/robots.txt`): `User-agent: *` 는 `/wp-login.php`, `/access-to-markets/*/search?` 만 막음 → `/access-to-markets/api/…` 허용.
+- **주소**: `…/access-to-markets/api/tariffs/get/{HS}/{원산지}/{도착국}?lang=EN`, `…/api/lastupdate/tariffs/{원산지}/{도착국}/{HS}?lang=EN`(→ `{"timestamp":…,"dateFormatted":"04 December 2026"}`).
+- **응답 모양**: 배열 = 세분 품목 묶음 [{code(늘 null), description(세분 설명 원문), measures[]}]. HS6 하나에 묶음 1~13개(HPMC 13), measures 3~32줄.
+  measure 칸: type·measureType(번호)·origin(“ERGA OMNES”, “China”)·geographicalArea(1011, CN)·tariffFormula(“5.50%”, “3.00 EUR”, 회사별 반덤핑은 null)·regulationId(R2307520)·startDate·endDate(dd/mm/yyyy, 끝 없음은 01/01/3000 또는 null)·additionalCodeId·Text(회사)·footnotes[{code,type,text(HTML)}]·conditions[{description, certificateDescription, tariffFormula}].
+  회사별 반덤핑 세율은 **conditions 의 tariffFormula**에 있다(서류를 내면 회사 세율, 아니면 기본 세율).
+- **도착국**: 281512 CN→DE·FR·NL 응답이 글자 하나까지 같음 → EU 공통 조치라 DE 하나만 본다.
+- **나온 조치 종류(28종 × CN)**: 103 Third country duty 59 · 107 Low-value consignment customs duty 58 · 117 Suspension(선박용) 26 · 122 Non preferential tariff quota 7 · 109 Supplementary unit 6 · 112 Autonomous tariff suspension 5 · 695 Additional duties 5 · 552 Definitive anti-dumping duty 3 · 105 Non preferential duty under end-use 2 · 123 1.
+  수입 금지·감시·수량 제한 종류는 0(이 주소는 관세 조치만 주는 것으로 보인다. 다른 주소는 시험하지 않음).
+- **dry-run 표(일반 관세가 아닌 조치, 원산지 CN)**:
+
+  | 품목 | HS6 | 조치 종류 | 원산지 | 세율·내용 | 근거 규정 | 시작·끝 | 추가 코드 |
+  |---|---|---|---|---|---|---|---|
+  | 14. 글루콘산소다 | 291816 (건조 글루콘산나트륨) | 552 확정 반덤핑관세 | 중국 | 53.20%(그 밖의 회사) | R2307520 → 32023R0752 | 2023-04-14 ~ | A999 Other |
+  | 14. 글루콘산소다 | 291816 | 552 확정 반덤핑관세 | 중국 | 5.60%(서명 송장 제출 시), 아니면 53.20% | R2307520 | 2023-04-14 ~ | A972 Shandong Kaison Biochemical |
+  | 14. 글루콘산소다 | 291816 | 552 확정 반덤핑관세 | 중국 | 27.10%(서명 송장 제출 시), 아니면 53.20% | R2307520 | 2023-04-14 ~ | A973 Qingdao Kehai Biochemistry |
+  | 27. 포도당 | 170230 (세분 3종, 5줄) | 695 추가 관세 | ERGA OMNES(각주: 러시아·벨라루스에서 직간접 수출된 것만) | 세율 칸 없음 | R2512270 → 32025R1227 | 2025-07-20 ~ | - |
+
+  뺀 것: 3. 제설용소금 105(용도별 세율 0%·1.70 EUR/t)는 일반 관세 감면. 나머지 25종은 일반 관세 말고 0건.
+  원산지 IN·VN·KR(글루콘산소다만): 0건 → EU 반덤핑은 중국산에만.
+- **regulationId → CELEX 규칙(찾음, 추정)**: `R` + 연도 2자리 + 번호 4자리 + 끝자리 1(판 구분) → `3` + 연도 4자리 + `R` + 번호. 예 R0317890 → 32003R1789, R2307520 → 32023R0752, R8726581·R8726583 → 31987R2658(EU 관세품목분류 규정 2658/87과 맞음), R2603820 → 32026R0382.
+  EUR-Lex 대조는 이번에 하지 않았다(요청 대상 아님).
+- **eu-cellar 와 겹침**: 위 근거 규정 7개 모두 eu-cellar 저장 문서(17건, 2026년분)에 없음 → **0 겹침**. eu-cellar 는 새로 공포된 규정만 잡아, 2023년부터 걸려 있는 글루콘산소다 반덤핑은 A2M 으로만 보인다.
+  eu-cellar 의 반덤핑 문서 2건(2026/65 요소·질산암모늄 혼합물 러시아 등, 2026/2579 러시아 요소 조사 종료)은 우리 HS6 × 중국 조회에는 나오지 않는다(원산지가 다름).
+- **이용조건**: 사이트 하단 Legal notice = 집행위 공통(`ec.europa.eu/info/legal-notice_en`, CC BY 4.0, 출처 표시·바꾼 점 표시, 2026-12-04 확인).
+- **제안(만들지 않음)**:
+  - 해외 규제 탭 EU 칸 "EU 수입 조치(참고)" 묶음: 품목 | 조치 | 원산지 | 세율 | 시작 | 근거 규정(EUR-Lex 원문 ↗). 품목 상세 1줄 "EU: 반덤핑 53.2% (중국산, 2023-04-14~, 회사별 5.6~27.1%)".
+  - 고르는 조치: 반덤핑·상계(55x)·세이프가드·수입 금지·감시·수량 제한. 695 추가 관세는 각주가 다른 나라(러시아·벨라루스)만 가리키면 뺀다. 105·109·112·117·122·123 은 일반 관세라 뺀다.
+  - 매일 비교: 줄 열쇠(HS6·원산지·조치 번호·근거 규정·추가 코드·세분 설명) → 생김(신설)·없어짐(종료)·세율·시작·끝 바뀜. 처음은 기준 저장만.
+  - 하루 요청(06:30 해외 확인): lastupdate 1번 → 날짜가 지난번과 같으면 끝(1번, 약 1초). 바뀌었으면 28 HS6 × CN 28번(약 35초). 원산지를 늘리면 원산지마다 28번.
+  - 출처 줄: "EU 수입 조치: European Commission, Access2Markets (CC BY 4.0)".
+  - 표 초안 `../regulation-output/43/migration_draft.sql`: 새 표 `regulation_overseas_measures`(source `eu-a2m`), RLS 켜고 service_role 만.
+
+### EU 수입 조치(참고) 만듦 (2026-12-05, 44단계)
+
+- **공식 문서가 있는 API 가 아니다**: Access2Markets 화면이 스스로 부르는 JSON 주소를 쓴다. 예고 없이 바뀌면 조회가 실패하고, 실행 기록 `regulation-overseas-eu-a2m` 에 실패가 쌓여
+  **"3일 연속 실패" 알림("해외 규제 · EU 수입 조치(Access2Markets)")으로 안다**(SITES 에 넣어 자동). 화면에는 이 말을 적지 않는다.
+- **먼저 확인(2026-12-05)**: lastupdate 를 IN/DE/291816 · VN/DE/170230 · CN/DE/391239 로 3번 → 모두 `1796373081000`("04 December 2026", 43단계 CN/DE/281512 와 같음) → 자료 전체의 갱신 시각.
+- **표** `regulation_overseas_measures`(`20261205053231_regulation_overseas_measures.sql`): 같은 줄 = source + hs6 + origin + measure_type + regulation_id + goods_desc.
+  칸 rate(기본 세율)·company_rates(회사별 세율 범위)·company_count·start_on·end_on·celex·celex_ok·is_active. RLS 켜고 service_role 만(다른 regulation_overseas_* 와 같음).
+  같은 파일이 `regulation_overseas_docs.source` 에 `eu-a2m` 을 더한다(바뀐 조치를 해외 문서 한 줄로 남기려고).
+- **어댑터** `_adapters/overseas/eu-a2m/`(types·sample·real·index, 키 없음 → 기본 실제, `--sample` 이면 샘플). SITES `eu-a2m`: 간격 1.1초, 동시 1, 상한 100번.
+  403·429·503·JSON 아닌 응답이면 그 사이트만 멈춤(SiteStopError, 우회 없음). 화면(HTML)·`/search?` 는 부르지 않는다.
+- **매일(06:30 해외 확인, `overseas-check.ts` → `_lib/eu-measures.ts`)**: lastupdate 1번 → 지난 성공 실행 기록 note 의 "A2M 갱신 …"·"HS목록 …"과 같으면 끝(요청 1번, 약 1초).
+  다르면 품목 HS6(28개) × 원산지 CN·IN·VN = 84번 + 아직 확인 안 된 CELEX 를 EU 출판국 CELLAR 에 1번(약 2분). 올해 이력(--load-history)에서는 건너뛴다(지금 걸린 조치만 봄).
+- **고르기**(`eu-a2m/real.ts pickMeasures`): 1xx(일반 관세·특혜·할당·관세 중지·보충 단위·소액 화물 관세)는 뺀다. 695 추가 관세는 각주가 다른 나라만 가리키면 뺀다(포도당: 러시아·벨라루스산만 → 뺌).
+  회사별 줄(추가 코드, A999 "Other" 빼고)은 한 줄로 묶어 회사 세율 범위(서류를 내는 조건의 세율)로.
+- **비교**: 생김(신설)·끝남(종료)·세율·회사별 세율·시작일·끝일 바뀜(변경). 처음(표가 빌 때)은 기준 저장만. 그 뒤 바뀐 것은 `regulation_overseas_docs` 한 줄
+  (문서 종류 "EU 수입 조치 신설/종료/변경", 제목 한국어, 번역 안 함 → 해외 규제 목록·"새 해외 문서" 카드). 조회가 실패한 HS6 × 원산지의 줄은 끝남으로 보지 않고, 품목을 줄인 시험 실행(--item)은 끝남을 보지 않는다.
+- **원문 링크**: 근거 규정 번호 → CELEX(43단계 규칙, `eu-measures-view.ts regulationCelex`). CELLAR 에서 그 번호가 확인된 것(celex_ok)만 EUR-Lex 원문 ↗, 아니면 번호만.
+  확인 질의는 eu-cellar 처럼 연도·부문으로 좁힌다. **2026-12-05 CELLAR SPARQL 창구가 가장 가벼운 질의에도 504**(4가지 질의 모두) → 오늘은 확인 못 함. 확인 못 한 번호는 갱신이 없는 날에도 매일 다시 확인한다(1번). CELEX 확인 실패는 조회 실패로 세지 않는다(링크만 늦게 붙음).
+- **화면**: 해외 규제 탭 나라 "전체"·"EU" 에서 목록 위 접힌 묶음 "EU 수입 조치(참고) · 조치 N건"(`_components/eu-measures-box.tsx`): 품목 | 조치 | 원산지 | 세율(회사별 범위) | 기간 | 근거 규정.
+  품목 상세 해외 줄 "EU: 반덤핑 53.2% (중국산, 2023-04-14~, 회사별 5.6~27.1%)"(`overseas-screen.ts loadOverseasLawLines`, 링크는 CELEX 확인된 것만).
+  출처 줄(해외): "EU 수입 조치: European Commission, Access2Markets (CC BY 4.0)".
+- **dry-run(2026-12-05, `run-overseas-check.mjs --dry-run --source=eu-a2m`, 표 적용 전이라 빈 표로 봄)**: 호출 88번(lastupdate 1 + 84 + CELLAR 3(504 다시 시도 2)), 132초, HS6×원산지 실패 0.
+  기준 저장 1줄: 14. 글루콘산소다 · HS 291816 · 중국 · 552 확정 반덤핑 53.20% · 회사별 5.60%~27.10%(2곳) · 2023-04-14~ · R2307520 → 32023R0752(확인 못 함). 인도·베트남산 0. 카드 0 · 3 · 2 그대로.
+
 ### 9곳 (2026-12-01 약관, 2026-12-02 robots.txt·실제 응답 확인. 모두 인증키 없음)
 
 | 열쇠(source) | 나라·출처 | 요청 주소(근거) | 방식 | 간격·상한 | 지킬 것 |

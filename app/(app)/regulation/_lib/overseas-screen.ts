@@ -23,6 +23,8 @@ import { gazetteDateOf } from "../_adapters/overseas/in-dcpc/real";
 import { CN_RULE_KO } from "./cn-body";
 import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
 import type { Period } from "../_components/view";
+import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
+import type { ListItem } from "./item-list";
 
 export const OVERSEAS_NEW_DAYS = 7;
 
@@ -351,16 +353,87 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
 /**
  * 품목 상세 줄(2026-12-04, 29단계): 해외 법령 묶음 감시(캐나다)에서 그 품목이 본문에 나온 법령.
  * "캐나다: Precursor Control Regulations (Potassium permanganate 50 kg)" — 괄호 안은 원문 조각 그대로. 품목 번호 → 줄들. 표가 없으면 빈 지도.
+ * EU 수입 조치(44단계)도 한 줄씩: "EU: 반덤핑 53.2% (중국산, 2023-04-14~, 회사별 5.6~27.1%)". url 이 빈 글자면 링크 없음(CELEX 확인 안 됨).
  */
-export async function loadOverseasLawLines(db: SupabaseClient): Promise<Map<number, { text: string; url: string }[]>> {
+export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, { text: string; url: string }[]>> {
   const out = new Map<number, { text: string; url: string }[]>();
   const { data, error } = await db.from("regulation_overseas_laws").select("source, title, url, item_hits").order("law_id");
-  if (error) return out;
-  for (const r of data ?? []) {
-    const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? String(r.source);
-    for (const h of (r.item_hits ?? []) as { no: number; snippet: string }[]) {
-      out.set(h.no, [...(out.get(h.no) ?? []), { text: `${country}: ${r.title} (${h.snippet})`, url: String(r.url) }]);
+  if (!error) {
+    for (const r of data ?? []) {
+      const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? String(r.source);
+      for (const h of (r.item_hits ?? []) as { no: number; snippet: string }[]) {
+        out.set(h.no, [...(out.get(h.no) ?? []), { text: `${country}: ${r.title} (${h.snippet})`, url: String(r.url) }]);
+      }
     }
   }
+  for (const g of await loadEuMeasureGroups(db, items)) {
+    for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `EU: ${g.line}`, url: g.url ?? "" }]);
+  }
   return out;
+}
+
+/** EU 수입 조치(참고) 한 묶음: 같은 조치를 원산지만 다르게 받은 줄들을 하나로 */
+export type EuMeasureGroup = {
+  itemNos: number[];
+  items: string[]; // "14. 글루콘산소다"
+  hs6: string;
+  measure: string; // 쉬운 이름(반덤핑)
+  measureName: string; // 원문
+  origins: string[]; // CN, IN, VN
+  originsKo: string; // 중국·인도
+  rate: string;
+  companyRates: string;
+  companyCount: number;
+  startOn: string | null;
+  endOn: string | null;
+  regulationId: string;
+  celex: string;
+  url: string | null; // CELLAR 에서 CELEX 가 확인된 것만 EUR-Lex 원문
+  goodsDesc: string;
+  line: string; // 품목 상세 한 줄 글자
+};
+
+/** 지금 걸린 EU 수입 조치(켜진 줄)를 묶어서. 표가 없으면(적용 전) 빈 목록 */
+export async function loadEuMeasureGroups(db: SupabaseClient, items: readonly ListItem[]): Promise<EuMeasureGroup[]> {
+  const { data, error } = await db
+    .from("regulation_overseas_measures")
+    .select("hs6, origin, measure_type, measure_name, goods_desc, regulation_id, celex, celex_ok, rate, company_rates, company_count, start_on, end_on")
+    .eq("source", "eu-a2m")
+    .eq("is_active", true)
+    .order("hs6")
+    .order("measure_type");
+  if (error) return [];
+  const groups = new Map<string, EuMeasureGroup>();
+  for (const r of data ?? []) {
+    const key = [r.hs6, r.measure_type, r.regulation_id, r.goods_desc, r.rate, r.company_rates, r.start_on, r.end_on].join("|");
+    const its = items.filter((i) => i.hs6 === r.hs6);
+    const g =
+      groups.get(key) ??
+      ({
+        itemNos: its.map((i) => i.no),
+        items: its.map((i) => `${i.no}. ${i.nameKo}`),
+        hs6: String(r.hs6),
+        measure: measureKo(String(r.measure_name)),
+        measureName: String(r.measure_name),
+        origins: [],
+        originsKo: "",
+        rate: String(r.rate ?? ""),
+        companyRates: String(r.company_rates ?? ""),
+        companyCount: Number(r.company_count ?? 0),
+        startOn: r.start_on ? String(r.start_on).slice(0, 10) : null,
+        endOn: r.end_on ? String(r.end_on).slice(0, 10) : null,
+        regulationId: String(r.regulation_id ?? ""),
+        celex: String(r.celex ?? ""),
+        url: r.celex_ok && r.celex ? eurLexCelexUrl(String(r.celex)) : null,
+        goodsDesc: String(r.goods_desc ?? ""),
+        line: "",
+      } satisfies EuMeasureGroup);
+    if (!g.origins.includes(String(r.origin))) g.origins.push(String(r.origin));
+    groups.set(key, g);
+  }
+  return [...groups.values()].map((g) => ({
+    ...g,
+    originsKo: g.origins.map((o) => ORIGIN_KO[o] ?? o).join("·"),
+    line: measureLine({ measureName: g.measureName, rate: g.rate, companyRates: g.companyRates, origins: g.origins, startOn: g.startOn, endOn: g.endOn }),
+  }));
 }

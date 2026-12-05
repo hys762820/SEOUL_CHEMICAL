@@ -287,13 +287,16 @@ function ItemDetailView({
               </a>
             </p>
           )}
-          {/* 해외 법령(캐나다, 2026-12-04): 본문에 이 품목이 나온 법령. 괄호 안은 원문 조각 그대로 */}
+          {/* 해외 법령(캐나다, 2026-12-04): 본문에 이 품목이 나온 법령. 괄호 안은 원문 조각 그대로.
+              EU 수입 조치(44단계): "EU: 반덤핑 53.2% (중국산, 2023-04-14~, 회사별 5.6~27.1%)" — 근거 규정이 확인된 것만 원문 링크 */}
           {lawLines.map((l) => (
             <p key={l.text} className="mt-1 text-[13.5px] text-ink">
               <span>{l.text}</span>
-              <a href={l.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
-                원문 ↗
-              </a>
+              {l.url && (
+                <a href={l.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                  원문 ↗
+                </a>
+              )}
             </p>
           ))}
           {/* 추가 품목의 해외 검색 이름(2026-12-04). 근거 글자(항목 번호)는 넘기지 않는다 */}

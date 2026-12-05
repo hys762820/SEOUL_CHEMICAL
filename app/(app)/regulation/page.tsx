@@ -27,7 +27,7 @@ import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
 import { LawsTab } from "./_components/laws-tab";
 import { OverseasTab } from "./_components/overseas-tab";
-import { loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { loadEuMeasureGroups, loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
 import { SiteSources } from "./_components/site-sources";
 import { CheckLine } from "./_components/check-line";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
@@ -171,7 +171,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           lawCounts={new Map(items.map((it) => [it.no, lawGroupCountForItem(lawItems, it.no)]))}
           adLines={adItemLines(antidumping)}
           adGazette={adGazetteLines(antidumping)}
-          lawLines={await loadOverseasLawLines(db)}
+          lawLines={await loadOverseasLawLines(db, items)}
         />
       )}
       {view.tab === "laws" && <LawsTab {...await loadLawView(db)} notices={await loadNotices(db)} bills={await loadBills(db)} antidumping={antidumping ? { view: antidumping, related: lawItems.get(AD_GROUP_NAME) ?? null } : null} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
@@ -191,6 +191,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
           today={today}
+          euMeasures={await loadEuMeasureGroups(db, items)}
         />
       )}
       {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}

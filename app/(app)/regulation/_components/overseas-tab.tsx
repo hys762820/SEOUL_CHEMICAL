@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
-import type { OverseasPage } from "../_lib/overseas-screen";
+import type { EuMeasureGroup, OverseasPage } from "../_lib/overseas-screen";
+import { EuMeasuresBox } from "./eu-measures-box";
 import { LIST_ANCHOR, Pager } from "./pager";
 import { DateCell, ItemCell, ItemLead, SourceLink } from "./list-parts";
 import { LIST_CELL, LIST_MENU_ROW_OVERSEAS, LIST_ROW_OVERSEAS } from "./view";
@@ -48,11 +49,13 @@ export function OverseasTab({
   view,
   items,
   today,
+  euMeasures = [],
 }: {
   data: OverseasPage;
   view: ViewState;
   items: { no: number; nameKo: string }[];
   today: string;
+  euMeasures?: EuMeasureGroup[]; // EU 수입 조치(참고, 44단계)
 }) {
   const { rows, total, page, pageCount } = data;
   const nameOf = new Map(items.map((it) => [it.no, it.nameKo]));
@@ -69,6 +72,9 @@ export function OverseasTab({
             <CountryLink key={c} view={view} country={c} label={OVERSEAS_COUNTRIES[c]} count={data.countryCounts[c] ?? 0} />
           ))}
         </nav>
+
+        {/* EU 수입 조치(참고, 44단계): 나라 "전체"나 "EU"를 골랐을 때만, 접어 둔 묶음 */}
+        {(view.countries.length === 0 || view.countries.includes("EU")) && <EuMeasuresBox groups={euMeasures} />}
 
         {/* 기간 */}
         <div className="mb-2 flex flex-wrap items-center justify-end gap-2 text-[12.5px]">
@@ -217,7 +223,7 @@ export function OverseasTab({
                   <div className={`${LIST_CELL} min-w-0`}>
                   <p className="flex min-w-0 flex-wrap items-baseline leading-snug text-ink md:flex-nowrap">
                     <a
-                      lang={r.titleKo || r.isKotra ? "ko" : COUNTRY_LANG[r.country]}
+                      lang={r.titleKo || r.isKotra || r.source === "eu-a2m" ? "ko" : COUNTRY_LANG[r.country]}
                       title={hover || undefined}
                       href={r.url}
                       target="_blank"
