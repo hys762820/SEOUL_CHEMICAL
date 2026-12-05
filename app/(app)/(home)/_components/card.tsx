@@ -161,7 +161,7 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl bg-[#f6f8fb] px-3 py-3 text-center text-[12.5px] text-faint">{children}</p>;
 }
 
-/** 숫자 한 칸(가는 세로선으로 나눈 줄 안에서 쓴다). tone: 빨강(문제) · 주황(확인 필요) · 하늘(강조) */
+/** 숫자 한 칸(가는 세로선으로 나눈 줄 안에서 쓴다, 가운데 정렬). tone: 빨강(문제) · 주황(확인 필요) · 하늘(강조) */
 export function Stat({
   label,
   value,
@@ -181,18 +181,19 @@ export function Stat({
   const color = tone === "bad" ? "text-[#d0352b]" : tone === "warn" ? "text-[#c26a00]" : tone === "accent" ? "text-brand-sky" : "text-ink";
   const body = (
     <>
-      <span className="flex items-center gap-1.5 truncate text-[12px] font-medium text-muted">
+      <span className="flex items-center justify-center gap-1.5 truncate text-[12px] font-medium text-muted">
         {dot && <span className="size-1.5 flex-none rounded-full" style={{ background: dot }} aria-hidden="true" />}
         {(tone === "bad" || tone === "warn") && <span className={`size-1.5 flex-none rounded-full ${tone === "bad" ? "bg-[#e0453b]" : "bg-[#f0a91a]"}`} aria-hidden="true" />}
         {label}
       </span>
-      <span className={`mt-1 block text-[24px] leading-none font-bold tracking-[-0.02em] tabular-nums ${color}`}>
+      <span className={`mt-1 block text-center text-[24px] leading-none font-bold tracking-[-0.02em] tabular-nums ${color}`}>
         <CountUp value={value} />
         <span className="ml-1 text-[12px] font-semibold tracking-normal text-faint">{unit}</span>
       </span>
     </>
   );
-  const box = "block min-w-0 px-4 first:pl-0 last:pr-0";
+  // 칸 안에서 이름·숫자를 가운데에 둔다(2026-12-06 담당자 요청: 왼쪽에 치우쳐 보임)
+  const box = "block min-w-0 px-2 text-center";
   return href ? (
     <Link href={href} className={`${box} rounded-md transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-brand-sky`}>
       {body}

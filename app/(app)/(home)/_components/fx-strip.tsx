@@ -13,10 +13,10 @@ import { CountUp } from "./motion";
 const CUSTOMS_URL = "https://unipass.customs.go.kr/csp/index.do?tgMenuId=MYC_MNU_00000339";
 
 /** 판 하나 + 칸 나눔(세로선). 두 칸·한 칸으로 줄면 가로선으로 나눈다. */
-const BOARD = "grid grid-cols-4 overflow-hidden rounded-xl bg-white ring-1 ring-[#d4e7f4] shadow-[0_1px_2px_rgba(16,24,64,0.04)] max-[1280px]:grid-cols-2 max-[560px]:grid-cols-1";
+const BOARD = "grid grid-cols-4 overflow-hidden rounded-xl bg-white ring-1 ring-[#c6def0] shadow-[0_1px_2px_rgba(16,24,64,0.04)] max-[1280px]:grid-cols-2 max-[560px]:grid-cols-1";
 const CELL =
   "border-[#e6ebf3] [&:not(:first-child)]:border-l max-[1280px]:[&:nth-child(3)]:border-l-0 max-[1280px]:[&:nth-child(n+3)]:border-t max-[560px]:!border-l-0 max-[560px]:[&:nth-child(n+2)]:border-t";
-const GLASS = "rounded-xl bg-white ring-1 ring-[#d4e7f4]";
+const GLASS = "rounded-xl bg-white ring-1 ring-[#c6def0]";
 
 function Label({ sub }: { sub?: string }) {
   return (
