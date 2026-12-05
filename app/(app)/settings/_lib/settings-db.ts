@@ -92,13 +92,13 @@ async function bidItems(saved: Saved): Promise<ItemRow[]> {
     withSaved("bid", saved, {
       key: r.name as string,
       name: r.name as string,
-      sub: (r.detail_item_no as string | null) ? `세부품명번호 ${r.detail_item_no}` : undefined,
+      sub: (r.detail_item_no as string | null) ?? undefined,
       tabEnabled: r.is_active as boolean,
       keywords: [],
       tabChange: { at: r.updated_at as string | null, by: r.updated_by as string | null },
     }),
   );
-  const added = addedItems("bid", saved, new Set(tab.map((i) => i.key)), (r) => (r.sub ? `세부품명번호 ${r.sub}` : undefined));
+  const added = addedItems("bid", saved, new Set(tab.map((i) => i.key)), (r) => r.sub || undefined);
   return [...tab, ...added].sort(byName);
 }
 
@@ -176,13 +176,13 @@ async function regulationItems(saved: Saved): Promise<ItemRow[]> {
     return withSaved("regulation", saved, {
       key: String(item.no),
       name: item.name,
-      sub: item.cas ? `CAS ${item.cas}` : undefined,
+      sub: item.cas || undefined,
       tabEnabled: (s?.alerts_enabled as boolean | undefined) ?? true,
       keywords: codes,
       tabChange: s ? { at: s.updated_at as string | null, by: s.updated_by as string | null } : { at: item.at, by: item.by },
     });
   });
-  const added = addedItems("regulation", saved, new Set(tab.map((i) => i.key)), (r) => (r.sub ? `CAS ${r.sub}` : undefined));
+  const added = addedItems("regulation", saved, new Set(tab.map((i) => i.key)), (r) => r.sub || undefined);
   return [...tab, ...added].sort(byName);
 }
 

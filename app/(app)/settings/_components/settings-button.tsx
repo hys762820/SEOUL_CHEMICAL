@@ -22,9 +22,6 @@ const CHIP_COLOR: Record<KeywordKind, string> = {
   hs_code: "border-[#dcd2f7] bg-[#f3effd] text-[#5a3fc0]",
 };
 
-/** 펼친 품목(칸과 아래 자세히)의 바탕 */
-const OPEN_BG = "bg-[#eef3fb]";
-
 type Result = { ok: true } | { ok: false; message: string };
 type Meta = (typeof TOPICS)[number];
 
@@ -105,8 +102,12 @@ export function SettingsButton() {
     if (!current || !q) return current?.items ?? [];
     return current.items.filter((item) => [item.name, item.sub ?? "", ...item.keywords.map((k) => k.keyword)].some((text) => text.toLowerCase().includes(q)));
   }, [current, query]);
-  // 넓은 화면에서 두 품목씩 한 줄. 펼친 품목의 자세히는 그 줄 아래에 한 줄 전체로 보인다(옆 품목 자리가 흐트러지지 않게).
-  const pairs = useMemo(() => Array.from({ length: Math.ceil(items.length / 2) }, (_, i) => items.slice(i * 2, i * 2 + 2)), [items]);
+  /** 10개를 넘으면 앞 절반·뒤 절반 두 단, 아니면 한 단 */
+  const columns = useMemo(() => {
+    if (items.length <= 10) return [items];
+    const half = Math.ceil(items.length / 2);
+    return [items.slice(0, half), items.slice(half)];
+  }, [items]);
 
   return (
     <>
@@ -196,7 +197,7 @@ export function SettingsButton() {
             </p>
           )}
 
-          <div className="mt-2.5 h-[min(62vh,600px)] overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-white">
+          <div className="mt-2.5 h-[min(70vh,700px)] overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-white">
             {!topics ? (
               <p className="py-10 text-center text-[13px] text-faint">{loading ? "불러오는 중" : ""}</p>
             ) : current?.error ? (
@@ -204,43 +205,34 @@ export function SettingsButton() {
             ) : items.length === 0 ? (
               <p className="py-10 text-center text-[13px] text-faint">{query ? "찾는 품목·키워드가 없습니다." : "품목이 없습니다."}</p>
             ) : (
-              pairs.map((pair) => {
-                const openItem = pair.find((item) => item.key === expanded);
-                return (
-                  <div key={pair[0].key} className="border-b border-line-soft">
-                    <div className="grid min-[640px]:grid-cols-2">
-                      {pair.map((item, i) => (
-                        <ItemCell
-                          key={item.key}
-                          topic={topic}
-                          item={item}
-                          open={item.key === expanded}
-                          second={i === 1}
-                          onOpen={() => setExpanded(item.key === expanded ? null : item.key)}
-                          onToggle={(value) => toggle(topic, item.key, "", "", value)}
-                        />
-                      ))}
-                    </div>
-                    {openItem && (
-                      <ItemDetail
+              // 품목이 10개를 넘으면 왼쪽·오른쪽 두 단(위에서 아래로 가나다순), 10개 이하면 한 줄에 한 품목.
+              // 두 단은 서로 따로 움직여서, 펼친 품목의 자세히는 그 품목 바로 아래(같은 단)에 열린다.
+              <div className={columns.length > 1 ? "grid min-[640px]:grid-cols-2" : ""}>
+                {columns.map((column, ci) => (
+                  <div key={ci} className={`min-w-0 ${ci === 1 ? "min-[640px]:border-l min-[640px]:border-line-soft" : ""}`}>
+                    {column.map((item) => (
+                      <ItemBlock
+                        key={item.key}
                         meta={meta}
                         topic={topic}
-                        item={openItem}
-                        onToggle={(kind, keyword, enabled) => toggle(topic, openItem.key, kind, keyword, enabled)}
+                        item={item}
+                        open={item.key === expanded}
+                        onOpen={() => setExpanded(item.key === expanded ? null : item.key)}
+                        onToggle={(kind, keyword, enabled) => toggle(topic, item.key, kind, keyword, enabled)}
                         onAddKeyword={(kind, keyword) =>
                           change(() =>
                             addKeywordAction(
-                              { topic, itemKey: openItem.key, kind, keyword },
-                              openItem.keywords.filter((k) => k.kind === kind).map((k) => k.keyword),
+                              { topic, itemKey: item.key, kind, keyword },
+                              item.keywords.filter((k) => k.kind === kind).map((k) => k.keyword),
                             ),
                           )
                         }
-                        onRemove={(kind, keyword) => change(() => removeAddedAction({ topic, itemKey: openItem.key, kind, keyword }))}
+                        onRemove={(kind, keyword) => change(() => removeAddedAction({ topic, itemKey: item.key, kind, keyword }))}
                       />
-                    )}
+                    ))}
                   </div>
-                );
-              })
+                ))}
+              </div>
             )}
           </div>
         </div>
@@ -268,47 +260,56 @@ function SearchIcon() {
   );
 }
 
-/** 품목 한 칸: 스위치 + 이름(누르면 아래에 자세히) + 키워드 수 */
-function ItemCell({
+/** 품목 하나: 스위치 + 이름 줄(누르면 바로 아래에 자세히가 열린다) */
+function ItemBlock({
+  meta,
   topic,
   item,
   open,
-  second,
   onOpen,
   onToggle,
+  onAddKeyword,
+  onRemove,
 }: {
+  meta: Meta;
   topic: Topic;
   item: ItemRow;
   open: boolean;
-  second: boolean;
   onOpen: () => void;
-  onToggle: (enabled: boolean) => void;
+  onToggle: (kind: KeywordKind | "", keyword: string, enabled: boolean) => void;
+  onAddKeyword: (kind: KeywordKind, keyword: string) => Promise<string>;
+  onRemove: (kind: KeywordKind | "", keyword: string) => Promise<string>;
 }) {
   const hasKeywords = TOPIC_KINDS[topic].length > 0;
   const changed = !item.added && (item.enabled !== item.tabEnabled || item.keywords.some((k) => k.enabled !== k.tabEnabled));
   return (
-    <div className={`flex min-w-0 items-center gap-2.5 px-3 py-1.5 ${second ? "min-[640px]:border-l min-[640px]:border-line-soft max-[639px]:border-t max-[639px]:border-line-soft" : ""} ${open ? OPEN_BG : ""}`}>
-      <Switch label={`${item.name} 켜기`} checked={item.enabled} onChange={onToggle} />
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onOpen}
-        title={open ? "접기" : "자세히 보기"}
-        className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-left outline-none hover:bg-[#f1f4f9] focus-visible:bg-[#e3e8f2]"
-      >
-        <span className={`min-w-0 truncate font-semibold ${item.enabled ? "text-ink" : "text-faint"}`}>{item.name}</span>
-        {item.added && <Badge title="환경설정에서 추가한 품목입니다. 연동하면 각 탭에 생깁니다.">더함</Badge>}
-        {changed && <Badge title="각 탭의 지금 설정과 다릅니다. 연동하면 이 값으로 바뀝니다.">탭과 다름</Badge>}
-        <span className={`ml-auto flex-none text-[12.5px] font-semibold whitespace-nowrap ${open ? "text-brand-navy" : "text-muted"}`}>
-          {hasKeywords && `키워드 ${item.keywords.filter((k) => k.enabled).length}/${item.keywords.length} `}
-          {open ? "▴" : "▾"}
-        </span>
-      </button>
+    <div className={`border-b border-line-soft transition-colors ${open ? "bg-[#f6f8fc]" : ""}`}>
+      <div className="flex items-center gap-3 px-4 py-1.5">
+        <Switch label={`${item.name} 켜기`} checked={item.enabled} onChange={(value) => onToggle("", "", value)} />
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onOpen}
+          title={open ? "접기" : "자세히 보기"}
+          className="group flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none focus-visible:underline"
+        >
+          <span className={`min-w-0 truncate font-semibold group-hover:text-brand-navy ${item.enabled ? "text-ink" : "text-faint"}`}>{item.name}</span>
+          {item.added && <Badge title="환경설정에서 추가한 품목입니다. 연동하면 각 탭에 생깁니다.">더함</Badge>}
+          {changed && <Badge title="각 탭의 지금 설정과 다릅니다. 연동하면 이 값으로 바뀝니다.">탭과 다름</Badge>}
+          <span className={`ml-auto flex flex-none items-center gap-1 text-[12.5px] font-semibold whitespace-nowrap ${open ? "text-brand-navy" : "text-muted"}`}>
+            {hasKeywords && `키워드 ${item.keywords.filter((k) => k.enabled).length}/${item.keywords.length}`}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`transition-transform ${open ? "rotate-180" : ""}`}>
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+        </button>
+      </div>
+      {open && <ItemDetail meta={meta} topic={topic} item={item} onToggle={onToggle} onAddKeyword={onAddKeyword} onRemove={onRemove} />}
     </div>
   );
 }
 
-/** 펼친 품목의 자세히(그 줄 아래 한 줄 전체): 영문명·번호, 상태, 마지막 변경, 키워드 */
+/** 펼친 품목의 자세히: 정보 카드(영문명·CAS·세부품명번호 / 상태 / 마지막 변경) + 키워드 줄 */
 function ItemDetail({
   meta,
   topic,
@@ -320,41 +321,46 @@ function ItemDetail({
   meta: Meta;
   topic: Topic;
   item: ItemRow;
-  onToggle: (kind: KeywordKind, keyword: string, enabled: boolean) => void;
+  onToggle: (kind: KeywordKind | "", keyword: string, enabled: boolean) => void;
   onAddKeyword: (kind: KeywordKind, keyword: string) => Promise<string>;
   onRemove: (kind: KeywordKind | "", keyword: string) => Promise<string>;
 }) {
   const [error, setError] = useState("");
   const kinds = TOPIC_KINDS[topic];
   return (
-    <div className={`${OPEN_BG} border-t border-[#dbe3f0] px-4 py-2.5`}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px]">
-        <span className="font-bold text-ink">{item.name}</span>
-        {item.sub && <span className="text-muted">{item.sub}</span>}
-        <span
-          className={`rounded-full px-2 text-[11.5px] leading-[20px] font-bold ${item.enabled ? "bg-[#e3f4da] text-[#2f7a1d]" : "bg-[#eceff3] text-muted"}`}
-        >
-          {item.enabled ? meta.on : meta.off}
-        </span>
-        <span className="text-faint">마지막 변경 {item.changedAt ? `${item.changedAt}${item.changedBy ? ` · ${item.changedBy}` : ""}` : "-"}</span>
-        {item.added && (
-          <button
-            type="button"
-            onClick={() => void onRemove("", "").then(setError)}
-            className="ml-auto cursor-pointer rounded-md px-2 py-0.5 font-semibold text-muted hover:bg-red-50 hover:text-red-700"
-          >
-            품목 지우기
-          </button>
-        )}
-      </div>
-      {error && <p className="mt-1 text-[12px] font-semibold text-red-700">{error}</p>}
+    // 스위치(32px) + 사이(12px) + 왼쪽 여백(16px) = 60px: 품목 이름 줄과 왼쪽 끝을 맞춘다.
+    <div className="pr-4 pb-3 pl-[60px] max-[480px]:pl-4">
+      <dl className="grid grid-cols-3 divide-x divide-[#e6ebf3] rounded-lg border border-[#e1e7f0] bg-white text-[12.5px] max-[480px]:grid-cols-1 max-[480px]:divide-x-0 max-[480px]:divide-y">
+        <div className="min-w-0 px-3 py-2">
+          <dt className="text-[11px] font-semibold text-faint">{meta.sub}</dt>
+          <dd className="mt-0.5 truncate font-semibold text-ink" title={item.sub}>
+            {item.sub ?? "-"}
+          </dd>
+        </div>
+        <div className="min-w-0 px-3 py-2">
+          <dt className="text-[11px] font-semibold text-faint">상태</dt>
+          <dd className="mt-0.5">
+            <span className={`inline-flex items-center gap-1 text-[12.5px] font-bold ${item.enabled ? "text-[#2f7a1d]" : "text-muted"}`}>
+              <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#5fb63f]" : "bg-[#b4bccb]"}`} />
+              {item.enabled ? meta.on : meta.off}
+            </span>
+          </dd>
+        </div>
+        <div className="min-w-0 px-3 py-2">
+          <dt className="text-[11px] font-semibold text-faint">마지막 변경</dt>
+          <dd className="mt-0.5 truncate text-ink" title={item.changedBy}>
+            {item.changedAt ?? "-"}
+            {item.changedBy && <span className="ml-1.5 text-faint">{item.changedBy}</span>}
+          </dd>
+        </div>
+      </dl>
+
       {kinds.length > 0 && (
-        <div className={`mt-2 grid gap-2 ${kinds.length > 1 ? "min-[640px]:grid-cols-3" : ""}`}>
+        <div className="mt-2.5 grid gap-2">
           {kinds.map(({ kind, addable }) => (
-            <KeywordBox
+            <KeywordLine
               key={kind}
               kind={kind}
-              inline={kinds.length === 1 && !addable}
               words={item.keywords.filter((k) => k.kind === kind)}
               addable={addable}
               onToggle={(keyword, enabled) => onToggle(kind, keyword, enabled)}
@@ -364,17 +370,28 @@ function ItemDetail({
           ))}
         </div>
       )}
+
+      {(item.added || error) && (
+        <div className="mt-2 flex items-center gap-2">
+          {error && <p className="text-[12px] font-semibold text-red-700">{error}</p>}
+          {item.added && (
+            <button
+              type="button"
+              onClick={() => void onRemove("", "").then(setError)}
+              className="ml-auto cursor-pointer rounded-md px-2 py-0.5 text-[12px] font-semibold text-muted hover:bg-red-50 hover:text-red-700"
+            >
+              품목 지우기
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
-/**
- * 키워드 묶음 하나. 뉴스는 '해외 검색어'·'국내 검색어'·'국내 제외어' 칸(입력 포함),
- * 규제 HS코드처럼 묶음 하나에 입력이 없으면 inline 으로 '이름 + 칩' 한 줄만 보인다.
- */
-function KeywordBox({
+/** 키워드 한 종류: 왼쪽 이름, 오른쪽 칩들(누르면 켜고 끔) + 맨 끝 '+ 추가' 칩(누르면 그 자리에서 입력) */
+function KeywordLine({
   kind,
-  inline,
   words,
   addable,
   onToggle,
@@ -382,85 +399,117 @@ function KeywordBox({
   onRemove,
 }: {
   kind: KeywordKind;
-  inline: boolean;
   words: ItemRow["keywords"];
   addable: boolean;
   onToggle: (keyword: string, enabled: boolean) => void;
   onAdd: (keyword: string) => Promise<string>;
   onRemove: (keyword: string) => Promise<string>;
 }) {
-  const [text, setText] = useState("");
   const [error, setError] = useState("");
-  const [saving, startSaving] = useTransition();
-
-  function add() {
-    const word = text.trim();
-    if (!word) return;
-    startSaving(async () => {
-      const message = await onAdd(word);
-      setError(message);
-      if (!message) setText("");
-    });
-  }
-
   return (
-    <div className={`min-w-0 ${inline ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "flex flex-col rounded-lg border border-line bg-white px-3 py-2"}`}>
-      <p className="text-[12.5px] font-bold text-ink">{KEYWORD_LABEL[kind]}</p>
-      <div className={`flex flex-wrap gap-1 ${inline ? "" : "mt-1.5"}`}>
-        {words.length === 0 && <span className="text-[12px] text-faint">없음</span>}
-        {words.map((k) => (
-          <span
-            key={k.keyword}
-            className={`inline-flex max-w-full items-center rounded-md border text-[12px] leading-[22px] ${
-              k.enabled ? CHIP_COLOR[kind] : "border-line bg-white text-faint"
-            }`}
-          >
-            <button
-              type="button"
-              aria-pressed={k.enabled}
-              title={k.label ? `${k.keyword} ${k.label}` : k.enabled ? "누르면 끕니다" : "누르면 켭니다"}
-              onClick={() => onToggle(k.keyword, !k.enabled)}
-              className={`min-w-0 cursor-pointer truncate px-2 ${k.enabled ? "" : "line-through"}`}
+    <div className="flex items-start gap-3 max-[480px]:flex-col max-[480px]:gap-1">
+      <span className="w-[72px] flex-none pt-[3px] text-[12px] font-bold text-muted">{KEYWORD_LABEL[kind]}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1">
+          {words.length === 0 && !addable && <span className="pt-[3px] text-[12px] text-faint">없음</span>}
+          {words.map((k) => (
+            <span
+              key={k.keyword}
+              className={`inline-flex h-6 max-w-full items-center rounded-md border text-[12px] ${k.enabled ? CHIP_COLOR[kind] : "border-line bg-white text-faint"}`}
             >
-              {k.keyword}
-            </button>
-            {k.added && (
               <button
                 type="button"
-                aria-label={`${k.keyword} 지우기`}
-                title="지우기"
-                onClick={() => void onRemove(k.keyword).then(setError)}
-                className="-ml-1 cursor-pointer px-1.5 opacity-60 hover:text-red-700 hover:opacity-100"
+                aria-pressed={k.enabled}
+                title={k.label ? `${k.keyword} ${k.label}` : k.enabled ? "누르면 끕니다" : "누르면 켭니다"}
+                onClick={() => onToggle(k.keyword, !k.enabled)}
+                className={`min-w-0 cursor-pointer truncate px-2 ${k.enabled ? "" : "line-through"}`}
               >
-                ×
+                {k.keyword}
               </button>
-            )}
-          </span>
-        ))}
+              {k.added && (
+                <button
+                  type="button"
+                  aria-label={`${k.keyword} 지우기`}
+                  title="지우기"
+                  onClick={() => void onRemove(k.keyword).then(setError)}
+                  className="-ml-1 cursor-pointer px-1.5 opacity-60 hover:text-red-700 hover:opacity-100"
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+          {addable && <AddChip label={KEYWORD_LABEL[kind]} onAdd={onAdd} onError={setError} />}
+        </div>
+        {error && <p className="mt-1 text-[12px] font-semibold text-red-700">{error}</p>}
       </div>
-      {addable && (
-        <form
-          className="mt-auto flex gap-1.5 pt-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="키워드 입력"
-            aria-label={`${KEYWORD_LABEL[kind]} 입력`}
-            maxLength={50}
-            className={`${smallInputClass} flex-1`}
-          />
-          <button type="submit" disabled={saving || !text.trim()} className={smallPrimaryButtonClass}>
-            추가
-          </button>
-        </form>
-      )}
-      {error && <p className="mt-1 text-[12px] font-semibold text-red-700">{error}</p>}
     </div>
+  );
+}
+
+/** '+ 추가' 칩. 누르면 그 자리에서 짧은 입력 칸이 되고, Enter 로 추가, Esc 로 닫는다. */
+function AddChip({ label, onAdd, onError }: { label: string; onAdd: (keyword: string) => Promise<string>; onError: (message: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState("");
+  const [saving, startSaving] = useTransition();
+
+  function close() {
+    setEditing(false);
+    setText("");
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onError("");
+          setEditing(true);
+        }}
+        className="inline-flex h-6 cursor-pointer items-center rounded-md border border-dashed border-[#b9c4d6] px-2 text-[12px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy"
+      >
+        + 추가
+      </button>
+    );
+  }
+  return (
+    <form
+      className="inline-flex h-6 items-center overflow-hidden rounded-md border border-brand-sky bg-white"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const word = text.trim();
+        if (!word) return close();
+        startSaving(async () => {
+          const message = await onAdd(word);
+          onError(message);
+          if (!message) close();
+        });
+      }}
+    >
+      <input
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            // 팝업 전체가 닫히지 않고 입력 칸만 닫히게 한다.
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+          }
+        }}
+        onBlur={() => {
+          if (!text.trim() && !saving) close();
+        }}
+        placeholder="키워드 입력"
+        aria-label={`${label} 입력`}
+        maxLength={50}
+        className="h-full w-[130px] px-2 text-[12px] text-ink outline-none placeholder:text-faint"
+      />
+      <button type="submit" disabled={saving || !text.trim()} className="h-full cursor-pointer bg-brand-navy px-2 text-[11.5px] font-bold text-white disabled:cursor-default disabled:opacity-50">
+        추가
+      </button>
+    </form>
   );
 }
 

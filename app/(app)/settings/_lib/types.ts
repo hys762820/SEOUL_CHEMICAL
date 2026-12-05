@@ -3,15 +3,15 @@
 export type Topic = "bid" | "news" | "regulation";
 export type KeywordKind = "ko_query" | "en_term" | "ko_exclude" | "hs_code";
 
-/** 주제 탭. on/off = 품목을 켰을 때·껐을 때 상태 이름(각 탭 화면과 같은 말) */
-export const TOPICS: { key: Topic; label: string; on: string; off: string }[] = [
-  { key: "news", label: "뉴스", on: "수집 중", off: "사용 안 함" },
-  { key: "regulation", label: "규제", on: "알림 받음", off: "알림 끔" },
-  { key: "bid", label: "나라장터 입찰", on: "수집 중", off: "사용 안 함" },
+/** 주제 탭. on/off = 품목을 켰을 때·껐을 때 상태 이름(각 탭 화면과 같은 말), sub = 품목의 sub 값 이름 */
+export const TOPICS: { key: Topic; label: string; on: string; off: string; sub: string }[] = [
+  { key: "news", label: "뉴스", on: "수집 중", off: "사용 안 함", sub: "영문명" },
+  { key: "regulation", label: "규제", on: "알림 받음", off: "알림 끔", sub: "CAS 번호" },
+  { key: "bid", label: "나라장터 입찰", on: "수집 중", off: "사용 안 함", sub: "세부품명번호" },
 ];
 
 export const KEYWORD_LABEL: Record<KeywordKind, string> = {
-  en_term: "해외 검색어 (영어)",
+  en_term: "해외 검색어",
   ko_query: "국내 검색어",
   ko_exclude: "국내 제외어",
   hs_code: "HS코드",
@@ -38,7 +38,7 @@ export type KeywordRow = { kind: KeywordKind; keyword: string; label?: string; t
 export type ItemRow = {
   key: string;
   name: string;
-  /** 펼쳤을 때 보이는 이름 밖 정보(영문명, CAS, 세부품명번호) */
+  /** 펼쳤을 때 보이는 값: 뉴스 영문명, 규제 CAS 번호, 입찰 세부품명번호 */
   sub?: string;
   tabEnabled: boolean;
   enabled: boolean;

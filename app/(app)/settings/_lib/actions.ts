@@ -97,7 +97,7 @@ export async function addItemAction(input: NewItem): Promise<Result> {
   }
 
   try {
-    const same = (await loadTopicItems(topic)).find((i) => i.name === name || (code && (i.sub ?? "").replace(/^(세부품명번호|CAS) /, "") === code));
+    const same = (await loadTopicItems(topic)).find((i) => i.name === name || (code && i.sub === code));
     if (same) return { ok: false, message: `이미 있는 품목입니다: ${same.name}${same.sub ? ` (${same.sub})` : ""}` };
     await saveAdded(rows, user.email);
     return { ok: true };
