@@ -219,6 +219,7 @@ export function SettingsButton() {
                       topic={topic}
                       item={item}
                       right={i === 1}
+                      single={columns.length === 1}
                       open={expanded.has(item.key)}
                       onOpen={() =>
                         setExpanded((prev) => {
@@ -274,6 +275,7 @@ function ItemBlock({
   topic,
   item,
   right,
+  single,
   open,
   onOpen,
   onToggle,
@@ -285,6 +287,8 @@ function ItemBlock({
   item: ItemRow;
   /** 두 단 중 오른쪽 칸(왼쪽에 나눔 선) */
   right: boolean;
+  /** 한 줄에 한 품목(품목 10개 이하) */
+  single: boolean;
   open: boolean;
   onOpen: () => void;
   onToggle: (kind: KeywordKind | "", keyword: string, enabled: boolean) => void;
@@ -319,7 +323,7 @@ function ItemBlock({
           </span>
         </button>
       </div>
-      {open && <ItemDetail meta={meta} topic={topic} item={item} onToggle={onToggle} onAddKeyword={onAddKeyword} onRemove={onRemove} />}
+      {open && <ItemDetail meta={meta} topic={topic} item={item} single={single} onToggle={onToggle} onAddKeyword={onAddKeyword} onRemove={onRemove} />}
     </div>
   );
 }
@@ -329,6 +333,7 @@ function ItemDetail({
   meta,
   topic,
   item,
+  single,
   onToggle,
   onAddKeyword,
   onRemove,
@@ -336,6 +341,7 @@ function ItemDetail({
   meta: Meta;
   topic: Topic;
   item: ItemRow;
+  single: boolean;
   onToggle: (kind: KeywordKind | "", keyword: string, enabled: boolean) => void;
   onAddKeyword: (kind: KeywordKind, keyword: string) => Promise<string>;
   onRemove: (kind: KeywordKind | "", keyword: string) => Promise<string>;
@@ -343,29 +349,29 @@ function ItemDetail({
   const [error, setError] = useState("");
   const kinds = TOPIC_KINDS[topic];
   return (
-    // 스위치(32px) + 사이(12px) + 왼쪽 여백(16px) = 60px: 품목 이름 줄과 왼쪽 끝을 맞춘다.
-    // 위아래 두 카드(정보 표, 키워드)를 같은 너비로 두고, 좌우 여백은 품목 줄과 같게(16px) 맞춘다.
-    <div className="grid gap-2 px-4 pb-3">
-      {/* 정보 표 3칸. 첫 칸(영문명 등)이 길어서 조금 넓게. 상태는 스위치(연두)와 겹치지 않게 노랑(켜짐)·회색(꺼짐) */}
-      <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.2fr)] divide-x divide-[#edf0f5] rounded-xl border border-[#e3e8f1] bg-white shadow-[0_1px_3px_rgba(16,32,64,0.06)] max-[560px]:grid-cols-1 max-[560px]:divide-x-0 max-[560px]:divide-y">
-        <InfoCell icon={topic === "news" ? "globe" : topic === "regulation" ? "flask" : "hash"} label={meta.sub}>
-          <span className="block font-semibold [overflow-wrap:anywhere] text-ink tabular-nums">{item.sub ?? "-"}</span>
+    // 두 단일 때: 위아래 두 카드(정보 표, 키워드)를 칸 너비에 맞추고 좌우 여백 16px(품목 줄과 같게).
+    // 한 줄에 한 품목일 때: 줄이 넓어 칸이 너무 벌어지지 않게 품목 이름 아래(왼쪽 60px = 여백 16 + 스위치 32 + 사이 12)에서 시작하고 너비를 860px 까지로.
+    <div className={`grid gap-2 pb-3 ${single ? "max-w-[920px] pr-4 pl-[60px] max-[480px]:pl-4" : "px-4"}`}>
+      {/* 정보 표 3칸(첫 칸을 조금 넓게). 값 줄의 높이를 같게 맞춘다. 상태는 스위치(연두)와 겹치지 않게 분홍(켜짐)·회색(꺼짐) */}
+      <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)] divide-x divide-[#edf0f5] rounded-xl border border-[#e3e8f1] bg-white shadow-[0_1px_3px_rgba(16,32,64,0.06)] max-[560px]:grid-cols-1 max-[560px]:divide-x-0 max-[560px]:divide-y">
+        <InfoCell icon={topic === "news" ? "globe" : topic === "regulation" ? "flask" : "hash"} label={meta.sub} color="text-[#1c96cc]">
+          <span className="font-semibold [overflow-wrap:anywhere] text-ink tabular-nums">{item.sub ?? "-"}</span>
         </InfoCell>
-        <InfoCell icon="status" label="상태" tone={item.enabled ? "on" : "off"}>
+        <InfoCell icon="status" label="상태" color={item.enabled ? "text-[#e0457b]" : "text-[#98a2b6]"}>
           <span
             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 text-[12px] leading-[22px] font-bold ${
-              item.enabled ? "bg-[#fff3d1] text-[#9a6400]" : "bg-[#eef0f4] text-muted"
+              item.enabled ? "bg-[#fde8ef] text-[#b8285c]" : "bg-[#eef0f4] text-muted"
             }`}
           >
-            <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#f0a91a]" : "bg-[#b4bccb]"}`} />
+            <span className={`size-1.5 rounded-full ${item.enabled ? "bg-[#e0457b]" : "bg-[#b4bccb]"}`} />
             {item.enabled ? meta.on : meta.off}
           </span>
         </InfoCell>
-        <InfoCell icon="clock" label="마지막 변경">
-          <span className="block truncate font-semibold text-ink tabular-nums" title={item.changedBy}>
-            {item.changedAt ?? "-"}
+        <InfoCell icon="clock" label="마지막 변경" color="text-[#7a5cd0]">
+          <span className="min-w-0 truncate tabular-nums" title={item.changedBy}>
+            <span className="font-semibold text-ink">{item.changedAt ?? "-"}</span>
+            {item.changedBy && <span className="ml-1.5 text-[12px] text-faint">{item.changedBy}</span>}
           </span>
-          {item.changedBy && <span className="block truncate text-[11.5px] text-faint">{item.changedBy}</span>}
         </InfoCell>
       </div>
 
@@ -421,17 +427,17 @@ const INFO_ICON: Record<"globe" | "flask" | "hash" | "status" | "clock", React.R
   ),
 };
 
-/** 정보 표의 한 칸: 위 줄 = 작은 아이콘(바탕 없음) + 이름, 아래 줄 = 값 */
+/** 정보 표의 한 칸: 위 줄 = 작은 색 아이콘(바탕 없음) + 이름, 아래 줄 = 값(세 칸 모두 같은 높이) */
 function InfoCell({
   icon,
   label,
-  tone,
+  color,
   children,
 }: {
   icon: keyof typeof INFO_ICON;
   label: string;
-  /** 상태 칸: 켜짐이면 아이콘을 노랑으로 */
-  tone?: "on" | "off";
+  /** 아이콘 색(text-[...] 클래스) */
+  color: string;
   children: React.ReactNode;
 }) {
   return (
@@ -447,13 +453,13 @@ function InfoCell({
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
-          className={`flex-none ${tone === "on" ? "text-[#e09b00]" : "text-[#98a2b6]"}`}
+          className={`flex-none ${color}`}
         >
           {INFO_ICON[icon]}
         </svg>
         {label}
       </p>
-      <div className="mt-1">{children}</div>
+      <div className="mt-1 flex min-h-6 items-center">{children}</div>
     </div>
   );
 }
