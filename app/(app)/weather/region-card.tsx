@@ -36,16 +36,17 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
     W.setTodayMode(false);
   };
 
+  // 위쪽 '강설 예보 지도(7) · 알림 미리보기(5)'와 같은 7:5 카드 두 개로 나눈다.
+  // 그래서 묶음 발송 카드의 왼쪽 경계·제목이 알림 미리보기 카드와 같은 열에 서고, 두 제목 모두 카드 위 테두리에서 같은 높이다 (2026-12-05)
   return (
-    <div className="card col-12">
-      {/* 제목을 왼쪽 칸 안에 두어 오른쪽 묶음 발송 상자가 제목 높이부터 범례 줄까지 같은 높이가 되게 한다 */}
-      <div className="card-b tilewrap tw-full">
-        <div>
-          <div className="card-h tw-head">
-            <div>
-              <h2 className="sec-title">지역별 강설 예보</h2>
-            </div>
+    <>
+      <div className="card col-7 rc-card">
+        <div className="card-h">
+          <div>
+            <h2 className="sec-title">지역별 강설 예보</h2>
           </div>
+        </div>
+        <div className="card-b">
           {!shown.length && <div className="empty tiles-empty">지금 {rules.pop1}% 이상 눈 예보가 있는 지역이 없습니다.</div>}
           {/* 확률 막대 순위표(2단): 지역마다 한 줄, 막대 길이 = 눈 강수확률(특보는 꽉 참). 많아지면 이 상자 안에서만 스크롤 */}
           <div className="rk-list" id="tiles">
@@ -110,9 +111,11 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
             </span>
           </div>
         </div>
+      </div>
+      <div className="card col-5 bd-card">
         <Bundle ref={bundleRef} pulse={pulse} />
       </div>
-    </div>
+    </>
   );
 });
 
@@ -240,7 +243,7 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M22 2L11 13M22 2l-7 20-4-9-9-4z" />
               </svg>
-              {todo.length ? `${todo.length}개 묶음 차례로 승인` : "보낼 묶음 없음"}
+              {todo.length ? `${todo.length}개 묶음 차례로 승인 후 발송` : "보낼 묶음 없음"}
             </button>
           </>
         )}

@@ -1,4 +1,5 @@
 import { kmaConfigured } from "@/lib/adapters/kma";
+import { isMobileNo } from "../recipients";
 import { realSendEnabled } from "@/lib/adapters/sender";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { aggregate } from "../aggregate";
@@ -20,6 +21,9 @@ const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
 const arr = (v: unknown) => ((v as string[] | null) ?? []).filter(Boolean);
 export const toRecipient = (r: Row): Recipient => {
   const officeCandidates = arr(r.office_candidates);
+  // 엑셀의 사무실번호 칸에 휴대폰번호(010-…)만 적힌 거래처가 있다 (예: 딜러·철물점). 그 번호는 문자·알림톡을 보낼 휴대폰번호로 쓴다.
+  // (이 번호를 사무실번호로만 보면 '연락처 없음'이 되어 수신처 목록·묶음 발송에서 빠졌다 — 2026-12-05 수정)
+  const officeMobile = [s(r.office_selected), ...officeCandidates].find(isMobileNo) ?? null;
   return {
     id: String(r.id),
     kind: r.kind as Recipient["kind"],
@@ -32,7 +36,7 @@ export const toRecipient = (r: Row): Recipient => {
     ny: Number(r.ny ?? 0),
     // 실제로 쓰는 번호: 직원이 고른 번호, 없으면 가장 최근 접수일의 번호
     fax: s(r.fax_selected) ?? s(r.fax),
-    mobile: s(r.mobile),
+    mobile: s(r.mobile) ?? officeMobile,
     email: s(r.email),
     consent: !!r.consent,
     optout: !!r.optout,

@@ -6,18 +6,22 @@ import { gridKey, type FetchRequest, type ForecastAdapter, type MidPart, type Vi
 // 값은 시연용으로 지어낸 것이다(실제 기상청 예보 아님). 화면에 '샘플 데이터'라고 표시한다.
 // 오늘을 기준으로 반나절 14칸을 만든다. 칸 표기: n=눈(PTY 3) r=비(1) x=비/눈(2), 숫자=강수확률, /뒤=신적설(밑줄은 띄어쓰기)
 
+// 샘플 2 (2026-12-05 교체): 서해안 눈구름대 + 영동 대설. 이전 샘플(수도권·강원 중심)은 git 기록에 있다.
 const RAW: Record<string, string> = {
-  gyeonggi: "0 0 n20 n70/1.0cm n90/5.0cm_이상 n50/0.5cm_미만 0 0 0 n20", // 70% 이상 → 발송 준비 (대표 사례)
-  seoul: "0 0 n10 n60/0.5cm_미만 n80/2.0cm n40 0 0 0 0",
-  incheon: "0 0 n10 n60/0.5cm_미만 n65/0.5cm_미만 n30 0 0 0 0", // 60%대만 → 내부 알림만
-  gangwon: "0 0 n30 n80/3.0cm n90/5.0cm_이상 n70/2.0cm n30 0 n10 n30",
-  chungnam: "0 0 r90 r90 r60 0 0 0 0 0", // 비 90% → 알림 없음
-  jeonbuk: "0 0 0 x80 x90 x70 0 0 0 0", // 비/눈 → 알림 없음(B안)
-  chungbuk: "0 0 n30 n50/2.0cm n50/1.0cm 0 0 0 0 0", // 50%지만 대설주의보 → 발송 준비
-  gyeongbuk: "0 0 0 n20 n30 0 0 0 0 0", // 대설경보 해제 → 정정 안내
-  jeju: "0 0 0 n60/0.5cm_미만 n40 0 0 0 0 0",
-  sejong: "0 0 0 n40 n50 0 0 0 0 0",
-  daejeon: "0 0 0 n30 n50 0 0 0 0 0",
+  chungnam: "n40 n80/3.0cm n90/5.0cm_이상 n85/3.0cm n60 n30 0 0 0 0", // 서해안 눈구름대 → 발송 준비 + 대설주의보(서산·홍성)
+  jeonbuk: "n50 n85/3.0cm n95/5.0cm_이상 n90/5.0cm_이상 n70/1.0cm n40 0 0 0 0", // 가장 많이 옴 → 대설경보(정읍·고창), 대설주의보(전주)
+  gwangju: "0 n40 n70/1.0cm n75/1.0cm n50 0 0 0 0 0",
+  jeonnam: "0 n40 n70/1.0cm n80/2.0cm n60 n20 0 0 0 0",
+  gangwon: "0 0 0 n40 n85/5.0cm_이상 n90/5.0cm_이상 n80/3.0cm n40 0 0", // 영동 대설 → 대설주의보(강릉), 평창은 발령 후 해제
+  jeju: "0 0 n30 n70/1.0cm n90/3.0cm n60 0 0 0 0",
+  sejong: "0 n30 n70/1.0cm n60 n30 0 0 0 0 0",
+  gyeonggi: "0 n30 n60 n75/1.0cm n70/0.5cm_미만 n30 0 0 0 0", // 남부 일부만 70% 이상
+  seoul: "0 n20 n50 n65/0.5cm_미만 n60 n20 0 0 0 0", // 60%대만 → 내부 알림만
+  daejeon: "0 n30 n60/0.5cm_미만 n50 0 0 0 0 0 0", // 60%대만 → 내부 알림만
+  chungbuk: "0 n20 n50 n65/0.5cm_미만 n40 0 0 0 0 0", // 60%대만 → 내부 알림만
+  incheon: "0 n20 n40 n30 0 0 0 0 0 0", // 60% 미만 → 알림 없음
+  gyeongbuk: "0 0 0 r60 x70 n60/0.5cm_미만 0 0 0 0", // 비 → 비/눈 → 눈 60% (내부 알림만)
+  gyeongnam: "0 0 r80 r70 0 0 0 0 0 0", // 비만 → 알림 없음
 };
 
 const PTY_OF: Record<string, number> = { n: 3, r: 1, x: 2 };
@@ -60,24 +64,29 @@ export const sampleForecast: ForecastAdapter = {
     const snow = { rnSt6Am: 80, wf6Am: "흐리고 눈", rnSt6Pm: 70, wf6Pm: "구름많고 눈", rnSt7Am: 40, wf7Am: "구름많음", rnSt7Pm: 30, wf7Pm: "맑음" };
     const items: MidPart["items"] = {};
     for (const reg of req.regIds) items[reg] = { regId: reg, rnSt6Am: 20, wf6Am: "구름많음", rnSt6Pm: 20, wf6Pm: "구름많음", rnSt7Am: 10, wf7Am: "맑음", rnSt7Pm: 10, wf7Pm: "맑음" };
-    if (items["11D10000"]) items["11D10000"] = { regId: "11D10000", ...snow };
-    if (items["11D20000"]) items["11D20000"] = { regId: "11D20000", ...snow };
-    if (items["11B00000"]) items["11B00000"] = { regId: "11B00000", ...snow, wf6Am: "흐리고 비/눈", wf6Pm: "흐리고 비/눈" }; // B안: 제외
+    // 중기: 충남·전북 서해안과 강원 영동에 눈이 이어짐, 제주는 비/눈(B안: 제외)
+    for (const reg of ["11C20000", "11F10000", "11D20000"]) if (items[reg]) items[reg] = { regId: reg, ...snow };
+    if (items["11G00000"]) items["11G00000"] = { regId: "11G00000", ...snow, wf6Am: "흐리고 비/눈", wf6Pm: "흐리고 비/눈" };
     return { tmFc, items };
   },
   async fetchWarnings(req: FetchRequest): Promise<WrnPart> {
     const today = kst(req.now).ymd,
       yday = addDays(today, -1);
     const items: PwnItem[] = [
-      // 대설주의보 발령 (충북 충주·청주)
-      { areaCode: "L1040800", areaName: "충주", warnVar: 8, warnStress: 0, command: 1, tmFc: `${today}0600`, startTime: `${today}0700`, cancel: 0 },
-      { areaCode: "L1041400", areaName: "청주", warnVar: 8, warnStress: 0, command: 1, tmFc: `${today}0600`, startTime: `${today}0700`, cancel: 0 },
-      // 대설경보 발령 후 해제 (경북 포항)
-      { areaCode: "L1072400", areaName: "포항", warnVar: 8, warnStress: 1, command: 1, tmFc: `${yday}2000`, startTime: `${yday}2100`, cancel: 0 },
-      { areaCode: "L1072400", areaName: "포항", warnVar: 8, warnStress: 1, command: 2, tmFc: `${today}0500`, endTime: `${today}0500`, cancel: 0 },
+      // 대설경보 발령 (전북 정읍·고창)
+      { areaCode: "L1061200", areaName: "정읍", warnVar: 8, warnStress: 1, command: 1, tmFc: `${today}0500`, startTime: `${today}0600`, cancel: 0 },
+      { areaCode: "L1060100", areaName: "고창", warnVar: 8, warnStress: 1, command: 1, tmFc: `${today}0500`, startTime: `${today}0600`, cancel: 0 },
+      // 대설주의보 발령 (전북 전주, 충남 서산·홍성, 강원 강릉)
+      { areaCode: "L1061300", areaName: "전주", warnVar: 8, warnStress: 0, command: 1, tmFc: `${today}0600`, startTime: `${today}0700`, cancel: 0 },
+      { areaCode: "L1031300", areaName: "서산", warnVar: 8, warnStress: 0, command: 1, tmFc: `${today}0600`, startTime: `${today}0700`, cancel: 0 },
+      { areaCode: "L1032000", areaName: "홍성", warnVar: 8, warnStress: 0, command: 1, tmFc: `${today}0600`, startTime: `${today}0700`, cancel: 0 },
+      { areaCode: "L1022500", areaName: "강릉", warnVar: 8, warnStress: 0, command: 1, tmFc: `${today}0800`, startTime: `${today}0900`, cancel: 0 },
+      // 대설주의보 발령 후 해제 (강원 평창)
+      { areaCode: "L1022400", areaName: "평창", warnVar: 8, warnStress: 0, command: 1, tmFc: `${yday}2000`, startTime: `${yday}2100`, cancel: 0 },
+      { areaCode: "L1022400", areaName: "평창", warnVar: 8, warnStress: 0, command: 2, tmFc: `${today}0500`, endTime: `${today}0500`, cancel: 0 },
       // 버려야 하는 것: 한파 특보, 취소된 대설 특보
       { areaCode: "L1020000", areaName: "강원도", warnVar: 3, warnStress: 0, command: 1, tmFc: `${today}0500`, cancel: 0 },
-      { areaCode: "L1030200", areaName: "천안", warnVar: 8, warnStress: 0, command: 1, tmFc: `${today}0400`, cancel: 1 },
+      { areaCode: "L1031100", areaName: "태안", warnVar: 8, warnStress: 0, command: 1, tmFc: `${today}0400`, cancel: 1 },
     ];
     // 예비특보는 getPwnCd 응답에 없다(getPwnStatus의 t7 글자에만 있음). 이 앱은 t7을 읽지 않으므로 화면에 나오지 않는다.
     // 확인 시각은 발표 시각에 맞춘다(화면이 20초마다 확인할 때 매번 새로 그리지 않게)
