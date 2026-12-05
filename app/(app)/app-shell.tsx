@@ -127,9 +127,9 @@ export function AppShell({
                   );
                 })}
               </nav>
-              {/* 환경설정(톱니바퀴): 넓으면 왼쪽 메뉴 맨 아래, 좁으면 메뉴 줄 오른쪽 끝. 개발 화면에서는 왼쪽 아래 Next 표시와 겹치지 않게 조금 올린다.
+              {/* 환경설정(톱니바퀴): 넓으면 화면 왼쪽 아래 구석에 고정(버튼 쪽에서 정한다), 좁으면 메뉴 줄 오른쪽 끝.
                   팝업과 저장은 app/(app)/settings/ (2026-12-04 팀 합의, 접수및견적 담당). 지금은 각 탭에 영향 없음. */}
-              <div className={`mt-auto flex-none pt-2 pl-0.5 max-[720px]:mt-0 max-[720px]:pt-0 max-[720px]:pr-2 max-[720px]:pb-0 ${process.env.NODE_ENV === "development" ? "pb-16" : "pb-3"}`}>
+              <div className="flex-none max-[720px]:pr-2">
                 <SettingsButton />
               </div>
             </div>

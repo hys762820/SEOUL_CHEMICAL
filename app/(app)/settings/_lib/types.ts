@@ -4,9 +4,9 @@ export type Topic = "bid" | "news" | "regulation";
 export type KeywordKind = "ko_query" | "en_term" | "hs_code";
 
 export const TOPICS: { key: Topic; label: string; note: string }[] = [
-  { key: "bid", label: "나라장터 입찰", note: "입찰 공고를 모을 품목" },
   { key: "news", label: "뉴스", note: "뉴스를 모을 품목과 검색어" },
   { key: "regulation", label: "규제", note: "규제 알림을 받을 품목과 HS코드" },
+  { key: "bid", label: "나라장터 입찰", note: "입찰 공고를 모을 품목" },
 ];
 
 export const KEYWORD_LABEL: Record<KeywordKind, string> = {

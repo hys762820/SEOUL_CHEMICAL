@@ -12,7 +12,7 @@ import { KEYWORD_LABEL, TOPICS, type ItemRow, type KeywordKind, type Topic, type
 export function SettingsButton() {
   const [open, setOpen] = useState(false);
   const [topics, setTopics] = useState<TopicData[] | null>(null);
-  const [topic, setTopic] = useState<Topic>("bid");
+  const [topic, setTopic] = useState<Topic>(TOPICS[0].key);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -72,7 +72,9 @@ export function SettingsButton() {
         title="환경설정"
         aria-haspopup="dialog"
         onClick={show}
-        className="grid size-9 cursor-pointer place-items-center rounded-lg text-muted outline-none hover:bg-[#eef1f7] hover:text-brand-navy focus-visible:bg-[#e3e8f2] focus-visible:text-brand-navy"
+        // 넓은 화면: 화면 왼쪽 아래 구석(왼쪽·아래 20px)에 지름 36px 동그라미로 고정. 개발 화면의 Next 'N' 표시와 같은 자리·크기다.
+        // 좁은 화면: 메뉴 줄 오른쪽 끝에 그대로 둔다.
+        className="grid size-9 cursor-pointer place-items-center rounded-full border border-line bg-white text-muted shadow-[0_2px_8px_rgba(16,32,64,0.12)] outline-none hover:bg-[#eef1f7] hover:text-brand-navy focus-visible:bg-[#e3e8f2] focus-visible:text-brand-navy min-[721px]:fixed min-[721px]:bottom-5 min-[721px]:left-5 min-[721px]:z-40"
       >
         <GearIcon />
       </button>
@@ -89,8 +91,8 @@ export function SettingsButton() {
           지금은 환경설정에만 저장됩니다. 각 탭(입찰·뉴스·규제)의 수집과 화면에는 아직 반영되지 않습니다.
         </p>
 
-        {/* 주제 탭 */}
-        <div role="tablist" aria-label="주제" className="grid grid-cols-3 gap-1 rounded-xl bg-[#f1f3f7] p-1">
+        {/* 주제 탭: 규제 화면의 탭과 같은 밑줄 탭 */}
+        <div role="tablist" aria-label="주제" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] max-[480px]:gap-0">
           {TOPICS.map((t) => {
             const data = topics?.find((d) => d.topic === t.key);
             const on = data?.items.filter((i) => i.enabled).length ?? 0;
@@ -104,7 +106,9 @@ export function SettingsButton() {
                   setTopic(t.key);
                   setExpanded(null);
                 }}
-                className={`cursor-pointer rounded-lg px-2 py-1.5 text-[13.5px] font-bold ${topic === t.key ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"}`}
+                className={`-mb-px cursor-pointer border-b-2 px-3 py-2 text-[14px] whitespace-nowrap max-[480px]:px-2 max-[480px]:text-[13px] ${
+                  topic === t.key ? "border-brand-navy font-bold text-brand-navy" : "border-transparent text-ink hover:text-brand-navy"
+                }`}
               >
                 {t.label}
                 {data && !data.error && (
@@ -119,14 +123,30 @@ export function SettingsButton() {
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <p className="text-[12.5px] text-muted">{TOPICS.find((t) => t.key === topic)?.note}</p>
-          <input
-            type="search"
-            aria-label="품목·키워드 찾기"
-            placeholder="품목·키워드 찾기"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="ml-auto h-8 w-[220px] max-w-full rounded-lg border border-line bg-white px-2.5 text-[13px] outline-none focus:border-brand-sky"
-          />
+          <label className="relative ml-auto w-[220px] max-w-full">
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="search"
+              aria-label="품목·키워드 찾기"
+              placeholder="품목·키워드 찾기"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="h-8 w-full rounded-lg border border-line bg-white pr-2.5 pl-8 text-[13px] outline-none focus:border-brand-sky"
+            />
+          </label>
         </div>
 
         {message && (
@@ -135,7 +155,8 @@ export function SettingsButton() {
           </p>
         )}
 
-        <div className="mt-2 h-[min(52vh,460px)] overflow-y-auto rounded-lg border border-line">
+        {/* 품목 목록: 넓으면 두 줄로 나란히(28종도 조금만 내리면 다 보인다), 좁으면 한 줄 */}
+        <div className="mt-2 h-[min(60vh,540px)] overflow-y-auto rounded-lg border border-line">
           {loading && !topics ? (
             <p className="py-10 text-center text-[13px] text-faint">불러오는 중</p>
           ) : current?.error ? (
@@ -143,7 +164,7 @@ export function SettingsButton() {
           ) : items.length === 0 ? (
             <p className="py-10 text-center text-[13px] text-faint">{query ? "찾는 품목·키워드가 없습니다." : "품목이 없습니다."}</p>
           ) : (
-            <ul className="divide-y divide-line-soft">
+            <ul className="grid min-[640px]:grid-cols-2 min-[640px]:[&>li:nth-child(odd)]:border-r min-[640px]:[&>li:nth-child(odd)]:border-line-soft">
               {items.map((item) => (
                 <ItemLine
                   key={item.key}
@@ -175,8 +196,8 @@ function ItemLine({
   const kinds = [...new Set(item.keywords.map((k) => k.kind))];
   const changed = item.enabled !== item.tabEnabled || item.keywords.some((k) => k.enabled !== k.tabEnabled);
   return (
-    <li className="px-3 py-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <li className="min-w-0 border-b border-line-soft px-3 py-1.5">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
         <Switch label={`${item.name} 켜기`} checked={item.enabled} onChange={(value) => onToggle("", "", value)} />
         <span className={`min-w-0 font-semibold ${item.enabled ? "text-ink" : "text-faint"}`}>{item.name}</span>
         {item.sub && <span className="text-[12px] text-faint">{item.sub}</span>}
