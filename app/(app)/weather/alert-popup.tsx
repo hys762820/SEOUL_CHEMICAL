@@ -41,13 +41,12 @@ export function AlertPopup() {
         aria-label={`내부 알림 ${rows.length}건${need ? `, 승인 필요 ${need}건` : ""} 펼치기`}
         title={`내부 알림 ${rows.length}건${need ? ` · 승인 필요 ${need}` : ""}`}
       >
-        {/* 4안(2026-12-05): 노란 종 + 오른쪽 위 빨간 숫자(승인 필요, 0건이면 없음) + 오른쪽 아래 회색 숫자(전체 알림) */}
+        {/* 4안(2026-12-05): 노란 종 + 오른쪽 위 빨간 숫자(승인 필요, 0건이면 없음). 회색 전체 숫자는 뺐다 */}
         <svg width="28" height="28" viewBox="0 0 24 24" fill="#F5B301" stroke="#C98A00" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
           <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none" />
         </svg>
         {need > 0 && <span className="apop-need">{need > 99 ? "99+" : need}</span>}
-        <span className="apop-tot">{rows.length > 99 ? "99+" : rows.length}</span>
       </button>
     );
 
