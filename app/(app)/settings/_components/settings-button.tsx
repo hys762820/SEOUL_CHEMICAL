@@ -124,7 +124,8 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
         // 좁은 화면: 메뉴 줄 오른쪽 끝에 그대로 둔다.
         className={`grid size-9 cursor-pointer place-items-center rounded-lg text-muted outline-none transition-[left,color,rotate] duration-200 hover:rotate-[30deg] hover:text-brand-navy focus-visible:text-brand-navy focus-visible:ring-2 focus-visible:ring-brand-sky motion-reduce:transition-none min-[721px]:fixed min-[721px]:bottom-5 min-[721px]:z-40 ${compact ? "min-[721px]:left-2.5" : "min-[721px]:left-5"}`}
       >
-        <GearIcon />
+        {/* 테두리 없이 아이콘만이라 조금 크게(24px, 2026-12-05 담당자 요청) */}
+        <GearIcon size={24} />
       </button>
 
       <Modal
