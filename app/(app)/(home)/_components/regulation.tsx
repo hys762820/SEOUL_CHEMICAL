@@ -1,4 +1,4 @@
-// 규제 카드: 숫자 3칸(최근 7일, 가는 세로선), 가장 가까운 기한(왼쪽 하늘색 선), 다음 기한 3건. 자동 확인이 3일 넘게 실패하면 노란 경고.
+// 규제 카드: 숫자 3칸(최근 7일, 가는 세로선), 가장 가까운 기한(왼쪽 하늘색 선), 다음 기한 2건. 자동 확인이 3일 넘게 실패하면 노란 경고.
 // 값은 규제의 public.ts(getRegulationSummary·getRegulationDeadlines)만 부른다. 한쪽을 못 불러와도 다른 쪽은 보인다.
 
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { Card, DDay, Empty, LoadFailed, Stat, Stats } from "./card";
 const DOT = { regulation: "#6a4ce2", law: "#1c96cc", overseas: "#00b894" } as const;
 
 /** 가장 가까운 기한 아래에 더 보여 줄 기한 수 */
-const LIST_LIMIT = 3;
+const LIST_LIMIT = 2;
 
 export async function RegulationCard({ delay = 0 }: { delay?: number }) {
   const [summary, deadlines] = await Promise.all([
@@ -37,7 +37,7 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
         <LoadFailed>규제 요약을 불러오지 못했습니다.</LoadFailed>
       )}
 
-      <div className="mt-4 flex flex-1 flex-col border-t border-line-soft pt-3">
+      <div className="mt-3 flex flex-1 flex-col border-t border-line-soft pt-3">
         {!deadlines.ok ? (
           <LoadFailed>다가오는 기한을 불러오지 못했습니다.</LoadFailed>
         ) : deadlines.value.length === 0 ? (
@@ -47,7 +47,7 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
             {/* 가장 가까운 기한: 왼쪽 하늘색 선으로만 강조 */}
             <Link
               href={deadlines.value[0].href}
-              className="group relative flex items-center gap-3 rounded-xl bg-[#f5f9fd] py-3 pr-3 pl-4 transition-colors hover:bg-[#eaf4fb] focus-visible:outline-2 focus-visible:outline-brand-sky"
+              className="group relative flex items-center gap-3 rounded-xl bg-[#f5f9fd] py-2.5 pr-3 pl-4 transition-colors hover:bg-[#eaf4fb] focus-visible:outline-2 focus-visible:outline-brand-sky"
             >
               <span className="absolute inset-y-3 left-0 w-[3px] rounded-full bg-brand-sky" aria-hidden="true" />
               <span className="min-w-0 flex-1">
@@ -64,7 +64,7 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
             <ul className="mt-1 divide-y divide-line-soft">
               {deadlines.value.slice(1, LIST_LIMIT + 1).map((d) => (
                 <li key={`${d.kind}-${d.name}-${d.date}`}>
-                  <Link href={d.href} className="group -mx-2.5 flex items-center gap-2 rounded-lg px-2.5 py-2.5 transition-colors hover:bg-[#f6f8fc]" title={`${d.kind} · ${d.items}`}>
+                  <Link href={d.href} className="group -mx-2.5 flex items-center gap-2 rounded-lg px-2.5 py-2 transition-colors hover:bg-[#f6f8fc]" title={`${d.kind} · ${d.items}`}>
                     <span className="w-11 flex-none text-[11.5px] text-faint tabular-nums">{shortDate(d.date)}</span>
                     <span className="min-w-0 flex-1 truncate text-[13px] text-ink group-hover:text-brand-navy">{d.name}</span>
                     <DDay days={d.dDay} />

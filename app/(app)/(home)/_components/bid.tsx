@@ -1,4 +1,4 @@
-// 나라장터 입찰 카드: 위 원형 차트(오늘·어제 신규 공고를 품목별로 색을 나눔: 파랑 → 보라 → 청록 → 주황) + 오늘·어제 건수(가는 세로선) + 범례, 아래 마감 가까운 공고 3건(D-N).
+// 나라장터 입찰 카드: 위 원형 차트(오늘·어제 신규 공고를 품목별로 색을 나눔: 파랑 → 보라 → 청록 → 주황) + 오늘·어제 건수(가는 세로선) + 범례, 아래 마감 가까운 공고 4건(D-N).
 // 값은 입찰의 public.ts(getBidNewNotices)만 부른다. 건수는 notices 길이가 아니라 count 를 쓴다.
 
 import Link from "next/link";
@@ -10,10 +10,10 @@ import { Card, DDay, Empty, LoadFailed, Stat, Stats } from "./card";
 import { OTHER, SERIES, type Slice } from "./chart";
 import { InteractiveDonut } from "./motion";
 
-const LIST_LIMIT = 3;
+const LIST_LIMIT = 4;
 
 /** preview = 예시 화면(가짜 값, '예시' 표시) */
-export async function BidCard({ preview = false, delay = 0 }: { preview?: boolean; delay?: number }) {
+export async function BidCard({ preview = false, delay = 0, className = "" }: { preview?: boolean; delay?: number; className?: string }) {
   const today = seoulToday();
   const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const bid = preview ? { ok: true as const, value: previewBid(today, yesterday) } : await attempt<BidNewNotices>("입찰 신규 공고", () => getBidNewNotices());
@@ -27,6 +27,7 @@ export async function BidCard({ preview = false, delay = 0 }: { preview?: boolea
       href="/bid"
       linkLabel="입찰 공고"
       delay={delay}
+      className={className}
     >
       {bid.ok ? <BidBody bid={bid.value} /> : <LoadFailed>입찰 공고를 불러오지 못했습니다.</LoadFailed>}
     </Card>
@@ -56,6 +57,8 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
       {bid.isSample && <p className="mb-3 rounded-lg bg-[#f6f8fb] px-2.5 py-1 text-[11.5px] font-medium text-muted">샘플 자료(조달청 인증키 없음)</p>}
       {/* 원형 차트의 색 = 품목. 조각이나 범례 줄에 마우스를 올리면 그 품목만 진하게, 가운데에 품목·건수 */}
       <InteractiveDonut
+        size={132}
+        stroke={13}
         slices={slices}
         centerSub="이틀 신규"
         caption={slices.length > 0 ? "품목별 공고 수" : undefined}
@@ -78,6 +81,9 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
           </ul>
         )}
       </div>
+      <Link href="/bid" className="mt-3 self-end text-[12px] font-semibold text-muted transition-colors hover:text-brand-navy">
+        입찰 화면에서 공고 더 보기 →
+      </Link>
     </>
   );
 }

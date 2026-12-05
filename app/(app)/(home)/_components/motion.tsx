@@ -4,7 +4,7 @@
 //   CountUp: 숫자가 0에서 올라감 · AnimatedRing: 진행 원이 차오름 · InteractiveDonut: 품목 원형 차트(그려짐 + 마우스 올리면 그 품목 강조)
 // '동작 줄이기'를 켜면 바로 최종 값으로 보인다.
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 function reducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -41,22 +41,29 @@ export function CountUp({ value, decimals = 0, duration = 800 }: { value: number
   return <>{shown.toLocaleString("ko-KR", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</>;
 }
 
-/** 진행 원(0~1)이 차오름. 가운데 글자는 children */
-export function AnimatedRing({ ratio, size = 72, stroke = 8, color = "#1c96cc", children }: { ratio: number; size?: number; stroke?: number; color?: string; children: React.ReactNode }) {
+/** 진행 원(0~1)이 차오름. 선은 하늘색→남색 그라데이션. 가운데 글자는 children */
+export function AnimatedRing({ ratio, size = 72, stroke = 8, children }: { ratio: number; size?: number; stroke?: number; children: React.ReactNode }) {
   const on = useMounted();
+  const id = `ring${useId().replace(/[^a-zA-Z0-9]/g, "")}`; // url(#…) 에 쓸 수 있는 글자만
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const len = (on ? Math.min(Math.max(ratio, 0), 1) : 0) * c;
   return (
     <div className="relative flex-none" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="-rotate-90">
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#38b6ee" />
+            <stop offset="100%" stopColor="#1f2a61" />
+          </linearGradient>
+        </defs>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#eef1f6" strokeWidth={stroke} />
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={color}
+          stroke={`url(#${id})`}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={`${len} ${c}`}

@@ -1,10 +1,10 @@
-// 홈 화면 공통 조각. 흰 카드 · 얇은 테두리 · 옅은 그림자. 색 칸을 줄이고 글자 크기와 가는 구분선으로 정리한다.
+// 홈 화면 공통 조각. 흰 카드 · 얇은 테두리 · 옅은 그림자 · 그라데이션 아이콘 칸. 색 칸을 줄이고 글자 크기와 가는 구분선으로 정리한다.
 
 import Link from "next/link";
 import { styles } from "./motion-classes";
 import { CountUp } from "./motion";
 
-export type IconName = "regulation" | "news" | "bid" | "delivery" | "fx" | "snow";
+export type IconName = "regulation" | "news" | "bid" | "delivery" | "fx";
 
 const ICON: Record<IconName, React.ReactNode> = {
   regulation: (
@@ -38,7 +38,6 @@ const ICON: Record<IconName, React.ReactNode> = {
       <circle cx="17" cy="17.5" r="1.8" />
     </>
   ),
-  snow: <path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3.6 10.2l3.3.9-.9 3.3M20.4 13.8l-3.3-.9.9-3.3M3.6 13.8l3.3-.9-.9-3.3M20.4 10.2l-3.3.9.9 3.3" />,
 };
 
 export function Icon({ name, size = 17, className = "" }: { name: IconName; size?: number; className?: string }) {
@@ -50,7 +49,16 @@ export function Icon({ name, size = 17, className = "" }: { name: IconName; size
 }
 
 export const SHELL =
-  "flex min-w-0 flex-col rounded-[18px] border border-line bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_10px_30px_-18px_rgba(16,24,64,0.18)]";
+  "flex min-w-0 flex-col rounded-[20px] border border-[#e6eaf2] bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_12px_32px_-20px_rgba(16,24,64,0.2)]";
+
+/** 카드 머리의 아이콘 칸(남색→하늘색 그라데이션) */
+function IconChip({ name }: { name: IconName }) {
+  return (
+    <span className="grid size-8 flex-none place-items-center rounded-[10px] bg-[linear-gradient(135deg,#1f2a61,#1c96cc)] text-white shadow-[0_6px_14px_-6px_rgba(28,150,204,0.7)] transition-transform duration-300 group-hover/card:-rotate-6 group-hover/card:scale-105">
+      <Icon name={name} size={15} />
+    </span>
+  );
+}
 
 /** 오른쪽 위 ↗ 바로가기 */
 export function OpenLink({ href, label, external = false, tone = "light" }: { href: string; label: string; external?: boolean; tone?: "light" | "dark" }) {
@@ -95,12 +103,12 @@ export function Card({
 }) {
   return (
     <section
-      className={`group/card ${SHELL} transition-[border-color,box-shadow] duration-200 hover:border-[#d3dbea] hover:shadow-[0_1px_2px_rgba(16,24,64,0.04),0_18px_40px_-20px_rgba(16,24,64,0.28)] ${styles.reveal} ${className}`}
+      className={`group/card ${SHELL} transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-0.5 hover:border-[#d3dcec] hover:shadow-[0_1px_2px_rgba(16,24,64,0.04),0_24px_48px_-24px_rgba(16,24,64,0.32)] motion-reduce:hover:translate-y-0 ${styles.reveal} ${className}`}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <header className="flex items-center gap-2 px-5 pt-4">
-        <Icon name={icon} size={16} className="text-brand-navy" />
-        <h2 className="text-[15px] font-bold tracking-[-0.02em] text-ink">{title}</h2>
+      <header className="flex items-center gap-2.5 px-5 pt-4">
+        <IconChip name={icon} />
+        <h2 className="text-[15.5px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
         {meta && <span className="min-w-0 truncate text-[12px] text-faint">{meta}</span>}
         <OpenLink href={href} label={linkLabel} external={external} />
       </header>
@@ -113,9 +121,9 @@ export function Card({
 export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; title: string; className?: string }) {
   return (
     <section className={`${SHELL} ${className}`} aria-busy="true">
-      <header className="flex items-center gap-2 px-5 pt-4">
-        <Icon name={icon} size={16} className="text-brand-navy" />
-        <h2 className="text-[15px] font-bold tracking-[-0.02em] text-ink">{title}</h2>
+      <header className="flex items-center gap-2.5 px-5 pt-4">
+        <IconChip name={icon} />
+        <h2 className="text-[15.5px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
       </header>
       <div className="grid gap-2.5 px-5 pt-3 pb-4">
         <div className="h-14 animate-pulse rounded-xl bg-[#f1f4f9]" />

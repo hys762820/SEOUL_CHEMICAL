@@ -76,3 +76,9 @@ export function relativeDay(iso: string | null | undefined, now: Date = new Date
 export function num(n: number): string {
   return n.toLocaleString("ko-KR");
 }
+
+/** 지금(서울) 시·분 */
+export function seoulHourMinute(now: Date = new Date()): { h: number; m: number } {
+  const p = parts(now.toISOString());
+  return { h: Number(p.hour), m: Number(p.minute) };
+}

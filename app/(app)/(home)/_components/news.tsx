@@ -2,7 +2,6 @@
 // 한 건 = 작은 줄(중요도 색 점: 긴급 빨강 · 주의 주황 · 일반 회색, 국내/해외 · 정부 · 언론사 · 오늘/어제/N일 전) + 제목(두 줄까지). 원문은 새 창.
 // 3건인 까닭: 뉴스의 public.ts(getNewsHomeSummary)가 최대 3건을 준다(뉴스 화면 '주요 소식'과 같은 규칙). 더 받으려면 뉴스 담당에게 요청(home.md).
 
-import Link from "next/link";
 import { getNewsHomeSummary, type NewsHomeItem } from "../../news/_lib/public";
 import { monthDayTime, relativeDay } from "../_lib/format";
 import { Card, Empty, LoadFailed } from "./card";
@@ -30,7 +29,7 @@ export async function NewsCard({ delay = 0 }: { delay?: number }) {
               const tone = IMPORTANCE[item.importance];
               return (
                 <li key={item.url} className="flex flex-1 items-center">
-                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="group -mx-2.5 flex w-[calc(100%+1.25rem)] items-center gap-3 rounded-xl px-2.5 py-3 transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky">
+                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="group -mx-2.5 flex w-[calc(100%+1.25rem)] items-center gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky">
                     <span className="min-w-0 flex-1">
                       {/* 중요도(색 점 + 글자) · 국내/해외 · 정부 · 언론사 · 날짜 */}
                       <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-faint">
@@ -61,9 +60,6 @@ export async function NewsCard({ delay = 0 }: { delay?: number }) {
               );
             })}
           </ul>
-          <Link href="/news" className="mt-1 self-end text-[12px] font-semibold text-muted hover:text-brand-navy hover:underline">
-            뉴스 화면에서 더 보기 →
-          </Link>
         </>
       )}
     </Card>

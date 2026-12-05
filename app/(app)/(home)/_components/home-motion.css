@@ -13,7 +13,7 @@
   }
 }
 .home-reveal {
-  animation: home-fadeUp 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: home-fadeUp 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; /* 끝난 뒤에는 원래 모양(마우스 올림 움직임이 먹도록) */
 }
 
 /* 마우스를 올리면 살짝 떠오름 */
@@ -75,7 +75,36 @@
   animation: home-pop 0.16s ease-out both;
 }
 
+/* 맨 위 남색 영역의 빛이 천천히 떠다님 */
+@keyframes home-drift {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(-90px, 40px) scale(1.15);
+  }
+}
+.home-drift {
+  animation: home-drift 14s ease-in-out infinite alternate;
+}
+.home-drift-slow {
+  animation: home-drift 22s ease-in-out -6s infinite alternate-reverse;
+}
+
+/* 시계의 쌍점이 1초마다 깜빡임 */
+@keyframes home-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.home-blink {
+  animation: home-blink 1s steps(1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .home-drift,
+  .home-drift-slow,
+  .home-blink,
   .home-reveal,
   .home-pulseSky,
   .home-pulseRed,
