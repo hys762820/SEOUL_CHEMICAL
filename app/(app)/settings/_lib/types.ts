@@ -17,14 +17,6 @@ export const KEYWORD_LABEL: Record<KeywordKind, string> = {
   hs_code: "HS코드",
 };
 
-/** 키워드 묶음 설명(펼친 칸의 제목 아래) */
-export const KEYWORD_HELP: Record<KeywordKind, string> = {
-  en_term: "예: sodium hydroxide. 모두 합쳐 100자까지",
-  ko_query: "제목에 이 말이 있는 국내 기사를 모은다",
-  ko_exclude: "제목에 이 말이 있으면 이 품목 뉴스에서 뺀다",
-  hs_code: "이 코드의 규제 변경을 알린다",
-};
-
 /** 주제마다 펼친 칸에 보일 키워드 묶음과, 환경설정에서 더할 수 있는지 */
 export const TOPIC_KINDS: Record<Topic, { kind: KeywordKind; addable: boolean }[]> = {
   news: [

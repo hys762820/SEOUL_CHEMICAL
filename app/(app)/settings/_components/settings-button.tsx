@@ -10,7 +10,6 @@ import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_componen
 import { GearIcon, Modal } from "../../quote/_components/modal";
 import { addBidItemAction, addKeywordAction, loadSettingsAction, removeAddedAction, searchBidAction, setToggleAction } from "../_lib/actions";
 import {
-  KEYWORD_HELP,
   KEYWORD_LABEL,
   TOPICS,
   TOPIC_KINDS,
@@ -133,10 +132,11 @@ export function SettingsButton() {
           </span>
         }
         description="주제별로 품목과 키워드를 켜고 끕니다."
-        bodyClassName="bg-[#f4f6fa] px-6 py-4 max-[480px]:px-4"
+        bodyClassName="bg-[#f4f6fa] px-6 pt-2.5 pb-4 max-[480px]:px-4"
       >
-        {/* 주제 탭: 규제 화면의 탭과 같은 밑줄 탭. 고른 탭은 바탕을 조금 진하게 해서 지금 어느 주제를 고치는지 보이게 한다. */}
-        <div role="tablist" aria-label="주제" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] max-[480px]:gap-0">
+        {/* 주제 탭 줄: 왼쪽 밑줄 탭(고른 탭은 바탕을 조금 진하게), 오른쪽 찾기 칸(입찰은 품목 추가 버튼도). 좁으면 찾기 칸이 아래로 내려간다. */}
+        <div className="flex flex-wrap items-end gap-x-3 border-b border-line">
+        <div role="tablist" aria-label="주제" className="flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] max-[480px]:gap-0">
           {TOPICS.map((t) => {
             const data = topics?.find((d) => d.topic === t.key);
             const on = data?.items.filter((i) => i.enabled).length ?? 0;
@@ -165,10 +165,13 @@ export function SettingsButton() {
             );
           })}
         </div>
-
-        <div id="settings-panel" role="tabpanel" aria-label={`${meta.label} 품목과 키워드`}>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <label className="relative w-[240px] max-w-full">
+          <div className="ml-auto flex items-center gap-1.5 pb-1.5 max-[640px]:w-full max-[640px]:pt-1">
+            {topic === "bid" && (
+              <button type="button" aria-expanded={adding} onClick={() => setAdding((v) => !v)} className={smallButtonClass}>
+                {adding ? "추가 닫기" : "+ 품목 추가"}
+              </button>
+            )}
+            <label className="relative w-[220px] max-w-full max-[640px]:flex-1">
               <SearchIcon />
               <input
                 type="search"
@@ -179,12 +182,10 @@ export function SettingsButton() {
                 className={`${smallInputClass} w-full pl-8`}
               />
             </label>
-            {topic === "bid" && (
-              <button type="button" aria-expanded={adding} onClick={() => setAdding((v) => !v)} className={`${smallButtonClass} ml-auto`}>
-                {adding ? "품목 추가 닫기" : "+ 품목 추가"}
-              </button>
-            )}
           </div>
+        </div>
+
+        <div id="settings-panel" role="tabpanel" aria-label={`${meta.label} 품목과 키워드`}>
 
           {topic === "bid" && adding && <BidAddPanel have={current?.items ?? []} onAdd={(name, no) => change(() => addBidItemAction(name, no))} />}
 
@@ -306,11 +307,12 @@ function ItemLine({
       </div>
       {error && <p className="mt-1 text-[12px] font-semibold text-red-700">{error}</p>}
       {open && (
-        <div className={`mt-2 mb-1.5 grid gap-2 ${kinds.length > 1 ? "min-[640px]:grid-cols-3" : ""}`}>
+        <div className={`mt-1.5 mb-1 grid gap-2 ${kinds.length > 1 ? "min-[640px]:grid-cols-3" : "pl-[46px]"}`}>
           {kinds.map(({ kind, addable }) => (
             <KeywordBox
               key={kind}
               kind={kind}
+              inline={kinds.length === 1 && !addable}
               words={item.keywords.filter((k) => k.kind === kind)}
               addable={addable}
               onToggle={(keyword, enabled) => onToggle(kind, keyword, enabled)}
@@ -324,9 +326,13 @@ function ItemLine({
   );
 }
 
-/** 키워드 묶음 하나(뉴스 품목 관리의 '해외 검색어'·'국내 검색어'·'국내 제외어' 칸과 같은 모양) */
+/**
+ * 키워드 묶음 하나. 뉴스는 '해외 검색어'·'국내 검색어'·'국내 제외어' 칸(입력 포함),
+ * 규제 HS코드처럼 묶음 하나에 입력이 없으면 inline 으로 '이름 + 칩' 한 줄만 보인다.
+ */
 function KeywordBox({
   kind,
+  inline,
   words,
   addable,
   onToggle,
@@ -334,6 +340,7 @@ function KeywordBox({
   onRemove,
 }: {
   kind: KeywordKind;
+  inline: boolean;
   words: ItemRow["keywords"];
   addable: boolean;
   onToggle: (keyword: string, enabled: boolean) => void;
@@ -355,10 +362,9 @@ function KeywordBox({
   }
 
   return (
-    <div className="min-w-0 rounded-lg border border-line bg-white px-3 py-2.5">
+    <div className={`min-w-0 ${inline ? "flex flex-wrap items-center gap-x-2 gap-y-1" : "flex flex-col rounded-lg border border-line bg-white px-3 py-2"}`}>
       <p className="text-[12.5px] font-bold text-ink">{KEYWORD_LABEL[kind]}</p>
-      <p className="mt-0.5 text-[11.5px] text-faint">{KEYWORD_HELP[kind]}</p>
-      <div className="mt-2 flex flex-wrap gap-1">
+      <div className={`flex flex-wrap gap-1 ${inline ? "" : "mt-1.5"}`}>
         {words.length === 0 && <span className="text-[12px] text-faint">없음</span>}
         {words.map((k) => (
           <span
@@ -392,7 +398,7 @@ function KeywordBox({
       </div>
       {addable && (
         <form
-          className="mt-2 flex gap-1.5"
+          className="mt-auto flex gap-1.5 pt-2"
           onSubmit={(e) => {
             e.preventDefault();
             add();
@@ -401,13 +407,13 @@ function KeywordBox({
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="더할 말"
-            aria-label={`${KEYWORD_LABEL[kind]} 더할 말`}
+            placeholder="키워드 입력"
+            aria-label={`${KEYWORD_LABEL[kind]} 입력`}
             maxLength={50}
             className={`${smallInputClass} flex-1`}
           />
           <button type="submit" disabled={saving || !text.trim()} className={smallPrimaryButtonClass}>
-            더하기
+            추가
           </button>
         </form>
       )}
@@ -445,7 +451,7 @@ function BidAddPanel({ have, onAdd }: { have: ItemRow[]; onAdd: (name: string, n
       const message = await onAdd(itemName, itemNo);
       if (message) setError(message);
       else {
-        setDone(`'${itemName}'을(를) 더했습니다.`);
+        setDone(`'${itemName}' 추가됨`);
         setName("");
         setNo("");
       }
@@ -453,23 +459,24 @@ function BidAddPanel({ have, onAdd }: { have: ItemRow[]; onAdd: (name: string, n
   }
 
   return (
-    <div className="mt-2 rounded-lg border border-line bg-[#fafbfd] px-3 py-3">
-      <p className="text-[12px] text-muted">세부품명번호(숫자 10자리)로 더합니다. 번호를 모르면 이름으로 찾아 고르세요. 지금까지 받은 공고에 나온 품목에서 찾습니다.</p>
+    <div className="mt-2 grid gap-2 rounded-lg border border-line bg-white px-3 py-2.5">
+      {/* 받은 공고에 나온 품목에서 이름으로 찾는다(두 글자 이상) */}
       <form
-        className="mt-2 flex flex-wrap gap-1.5"
+        className="flex flex-wrap items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           search();
         }}
       >
-        <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="품목 이름으로 찾기 (두 글자 이상)" aria-label="품목 이름으로 찾기" className={`${smallInputClass} w-[260px] max-w-full`} />
+        <span className="w-[64px] text-[12.5px] font-bold text-ink">품목 찾기</span>
+        <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="품목 이름" aria-label="품목 이름으로 찾기" className={`${smallInputClass} w-[220px] max-w-full`} />
         <button type="submit" disabled={busy || word.trim().length < 2} className={smallButtonClass}>
           찾기
         </button>
       </form>
       {found && (
-        <ul className="mt-2 max-h-[160px] overflow-y-auto rounded-md border border-line bg-white">
-          {found.length === 0 && <li className="px-3 py-2 text-[12.5px] text-faint">받은 공고에서 찾지 못했습니다. 아래에 직접 넣어 주세요.</li>}
+        <ul className="max-h-[160px] overflow-y-auto rounded-md border border-line bg-white">
+          {found.length === 0 && <li className="px-3 py-2 text-[12.5px] text-faint">찾는 품목이 없습니다. 직접 입력하세요.</li>}
           {found.map((c) => (
             <li key={c.no} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-[13px] last:border-b-0">
               <span className="min-w-0 truncate font-semibold text-ink">{c.name}</span>
@@ -479,37 +486,37 @@ function BidAddPanel({ have, onAdd }: { have: ItemRow[]; onAdd: (name: string, n
                 <span className="ml-auto text-[12px] font-semibold whitespace-nowrap text-faint">이미 있음</span>
               ) : (
                 <button type="button" disabled={busy} onClick={() => add(c.name, c.no)} className={`${smallButtonClass} ml-auto h-7`}>
-                  더하기
+                  추가
                 </button>
               )}
             </li>
           ))}
         </ul>
       )}
-      <p className="mt-3 text-[12px] font-semibold text-muted">번호를 알면 직접 넣기</p>
       <form
-        className="mt-1 flex flex-wrap gap-1.5"
+        className="flex flex-wrap items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           add(name.trim(), no);
         }}
       >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="품목 이름" aria-label="품목 이름" maxLength={50} className={`${smallInputClass} w-[180px] max-w-full`} />
+        <span className="w-[64px] text-[12.5px] font-bold text-ink">직접 입력</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="품목 이름" aria-label="품목 이름" maxLength={50} className={`${smallInputClass} w-[160px] max-w-full`} />
         <input
           value={no}
           onChange={(e) => setNo(e.target.value)}
-          placeholder="세부품명번호 10자리"
+          placeholder="세부품명번호"
           aria-label="세부품명번호"
           inputMode="numeric"
           maxLength={13}
-          className={`${smallInputClass} w-[180px] max-w-full`}
+          className={`${smallInputClass} w-[140px] max-w-full`}
         />
         <button type="submit" disabled={busy || !name.trim() || !no.trim()} className={smallPrimaryButtonClass}>
-          더하기
+          추가
         </button>
       </form>
-      {error && <p className="mt-1.5 text-[12px] font-semibold text-red-700">{error}</p>}
-      {done && <p className="mt-1.5 text-[12px] font-semibold text-[#2c6b3f]">{done}</p>}
+      {error && <p className="text-[12px] font-semibold text-red-700">{error}</p>}
+      {done && <p className="text-[12px] font-semibold text-[#2c6b3f]">{done}</p>}
     </div>
   );
 }
