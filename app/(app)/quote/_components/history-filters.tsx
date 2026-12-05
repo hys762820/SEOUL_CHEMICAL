@@ -166,7 +166,7 @@ export function HistoryFilters({
               }}
             >
               <span aria-hidden className="block h-1.5" style={{ background: count > 0 ? tone.color : tone.soft }} />
-              <span className="flex items-center gap-3 px-4 py-2.5">
+              <span className="flex items-center gap-3 px-4 py-3.5">
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="text-[15px] leading-tight font-extrabold text-ink">{stage.label}</span>
