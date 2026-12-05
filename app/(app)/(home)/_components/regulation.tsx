@@ -33,31 +33,36 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
         <LoadFailed>규제 요약을 불러오지 못했습니다.</LoadFailed>
       )}
 
-      <div className="mt-auto pt-4">
+      {/* 가장 가까운 기한: 가는 선 아래 작은 제목, 그 아래 한 줄(달력 쪽지 · 이름 · D-N). 숫자 칸과 왼쪽 끝을 맞춘다. */}
+      <div className="mt-auto border-t border-line-soft pt-3">
         {!deadlines.ok ? (
           <LoadFailed>다가오는 기한을 불러오지 못했습니다.</LoadFailed>
         ) : deadlines.value.length === 0 ? (
           <Empty>30일 안에 다가오는 기한이 없습니다.</Empty>
         ) : (
-          // 가장 가까운 기한: 왼쪽 하늘색 선으로만 강조
-          <Link
+          <>
+            <p className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-muted">
+              가장 가까운 기한
+              <span className="rounded-full bg-[#f0ecfd] px-2 text-[11px] leading-[18px] font-bold text-[#6a4ce2]">{deadlines.value[0].kind}</span>
+            </p>
+            <Link
               href={deadlines.value[0].href}
-              className="group flex items-center gap-3.5 rounded-xl bg-[#f7f5fe] p-3 transition-colors hover:bg-[#efebfd] focus-visible:outline-2 focus-visible:outline-brand-sky"
+              className="group -mx-2 flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-[#f7f5fe] focus-visible:outline-2 focus-visible:outline-brand-sky"
             >
-              {/* 달력 쪽지: 위 띠에 월, 아래 큰 날짜 */}
-              <span className="flex w-12 flex-none flex-col overflow-hidden rounded-lg bg-white text-center shadow-[0_1px_3px_rgba(106,76,226,0.18)] ring-1 ring-[#e2dcfb]" aria-hidden="true">
-                <span className="bg-[#6a4ce2] text-[10.5px] leading-[18px] font-bold text-white">{Number(deadlines.value[0].date.slice(5, 7))}월</span>
-                <span className="text-[20px] leading-[30px] font-extrabold text-ink tabular-nums">{Number(deadlines.value[0].date.slice(8, 10))}</span>
+              {/* 달력 쪽지: 위 보라 띠에 월, 아래 큰 날짜 */}
+              <span className="flex w-11 flex-none flex-col overflow-hidden rounded-lg bg-white text-center shadow-[0_1px_3px_rgba(106,76,226,0.18)] ring-1 ring-[#e2dcfb]" aria-hidden="true">
+                <span className="bg-[#6a4ce2] text-[10px] leading-[16px] font-bold text-white">{Number(deadlines.value[0].date.slice(5, 7))}월</span>
+                <span className="text-[18px] leading-[26px] font-extrabold text-ink tabular-nums">{Number(deadlines.value[0].date.slice(8, 10))}</span>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="text-[11.5px] font-semibold text-[#6a4ce2]">가장 가까운 기한 · {deadlines.value[0].kind}</span>
-                <span className="mt-0.5 block truncate text-[14px] font-semibold text-ink group-hover:text-brand-navy" title={deadlines.value[0].name}>
+                <span className="block truncate text-[14px] leading-snug font-semibold text-ink group-hover:text-brand-navy" title={deadlines.value[0].name}>
                   {deadlines.value[0].name}
                 </span>
-                <span className="block truncate text-[11.5px] text-faint">{deadlines.value[0].items}</span>
+                <span className="mt-0.5 block truncate text-[11.5px] text-faint">{deadlines.value[0].items}</span>
               </span>
-              <DDay days={deadlines.value[0].dDay} className="text-[13px]" />
+              <DDay days={deadlines.value[0].dDay} />
             </Link>
+          </>
         )}
       </div>
     </Card>

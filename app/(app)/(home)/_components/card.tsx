@@ -51,11 +51,11 @@ export function Icon({ name, size = 17, className = "" }: { name: IconName; size
 export const SHELL =
   "flex min-w-0 flex-col rounded-[20px] border border-[#e6eaf2] bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_12px_32px_-20px_rgba(16,24,64,0.2)]";
 
-/** 주제 색(옅은 바탕 · 진한 아이콘). 뉴스 주황 · 규제 보라 · 입찰 청록 · 배차 하늘 — 카드를 한눈에 구분한다(2026-12-05 담당자 요청). */
+/** 주제 색(옅은 바탕 · 진한 아이콘). 뉴스 주황 · 규제 보라 · 입찰 분홍 · 배차 하늘 — 카드를 한눈에 구분한다(2026-12-05 담당자 요청). */
 export const ACCENT: Record<IconName, { bg: string; fg: string }> = {
   news: { bg: "#fff2e0", fg: "#d9760a" },
   regulation: { bg: "#f0ecfd", fg: "#6a4ce2" },
-  bid: { bg: "#e1f5ef", fg: "#00936f" },
+  bid: { bg: "#fdebf1", fg: "#d63f72" },
   delivery: { bg: "#e5f3fb", fg: "#1c86bb" },
   fx: { bg: "#eef2f8", fg: "#1f2a61" },
 };
@@ -207,8 +207,9 @@ export function Stats({ children, className = "" }: { children: React.ReactNode;
   return <div className={`grid auto-cols-fr grid-flow-col divide-x divide-line-soft ${className}`}>{children}</div>;
 }
 
-/** 마감·기한 D-N. 7일 이내는 빨간 알약 + 물결, 그 밖은 회색 글자 */
+/** 마감·기한 D-N 알약. 7일 이내는 빨강 + 물결, 그 밖은 회색 */
 export function DDay({ days, className = "" }: { days: number; className?: string }) {
-  const tone = days <= 7 ? `rounded-full bg-[#fdecea] px-2 text-[#c0362c] ${styles.pulseRed}` : "px-2 text-muted";
-  return <span className={`flex-none text-[12px] leading-[22px] font-bold tabular-nums ${tone} ${className}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
+  // 모두 같은 알약 모양으로 줄을 맞춘다. 7일 이내는 빨강 + 물결, 그 밖은 회색
+  const tone = days <= 7 ? `bg-[#fdecea] text-[#c0362c] ${styles.pulseRed}` : "bg-[#f1f3f7] text-muted";
+  return <span className={`flex-none rounded-full px-2.5 text-[12px] leading-[22px] font-bold tabular-nums ${tone} ${className}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
 }

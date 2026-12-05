@@ -1,5 +1,5 @@
 // 관세환율(맨 위 띠 안): 미국 · 중국 · 인도 · 베트남의 수입 관세환율(관세청, 한 주에 한 번 바뀜)과 지난주 대비.
-// 시세판처럼 옅은 회색 판 하나를 가는 세로선으로 나눈다(2026-12-05 담당자 요청으로 다시 디자인). 칸마다 위: 국기 · 통화 · 나라, 가운데: 큰 환율, 아래: 지난주 대비.
+// 시세판처럼 흰 판 하나를 가는 세로선으로 나눈다(2026-12-05 담당자 요청으로 다시 디자인). 칸마다 위: 국기 · 통화 · 나라, 가운데: 큰 환율, 아래: 지난주 대비.
 // 넓으면 네 칸 한 줄, 중간 두 칸씩, 좁으면 한 칸씩.
 // 인증키(HOME_UNIPASS_FXRT_KEY)가 없으면 샘플 값을 '샘플' 표시와 함께 보여 준다.
 
@@ -13,10 +13,10 @@ import { CountUp } from "./motion";
 const CUSTOMS_URL = "https://unipass.customs.go.kr/csp/index.do?tgMenuId=MYC_MNU_00000339";
 
 /** 판 하나 + 칸 나눔(세로선). 두 칸·한 칸으로 줄면 가로선으로 나눈다. */
-const BOARD = "grid grid-cols-4 overflow-hidden rounded-xl bg-[#f7f9fc] ring-1 ring-[#e8edf4] max-[1280px]:grid-cols-2 max-[560px]:grid-cols-1";
+const BOARD = "grid grid-cols-4 overflow-hidden rounded-xl bg-white ring-1 ring-[#d4e7f4] shadow-[0_1px_2px_rgba(16,24,64,0.04)] max-[1280px]:grid-cols-2 max-[560px]:grid-cols-1";
 const CELL =
   "border-[#e6ebf3] [&:not(:first-child)]:border-l max-[1280px]:[&:nth-child(3)]:border-l-0 max-[1280px]:[&:nth-child(n+3)]:border-t max-[560px]:!border-l-0 max-[560px]:[&:nth-child(n+2)]:border-t";
-const GLASS = "rounded-xl bg-[#f7f9fc] ring-1 ring-[#e8edf4]";
+const GLASS = "rounded-xl bg-white ring-1 ring-[#d4e7f4]";
 
 function Label({ sub }: { sub?: string }) {
   return (
@@ -82,7 +82,7 @@ function RateCell({ r, delay }: { r: FxRate; delay: number }) {
   const tone = diff === null || diff === 0 ? "text-faint" : diff > 0 ? "text-[#d0352b]" : "text-[#1f5fbf]";
   return (
     <div
-      className={`home-reveal min-w-0 cursor-default px-5 py-2.5 transition-colors duration-200 hover:bg-white ${CELL}`}
+      className={`home-reveal min-w-0 cursor-default px-5 py-2.5 transition-colors duration-200 hover:bg-[#f6fafd] ${CELL}`}
       style={{ animationDelay: `${delay}ms` }}
       title={r.prevRate !== null ? `지난주 ${fmt(r.prevRate)}원` : undefined}
     >
