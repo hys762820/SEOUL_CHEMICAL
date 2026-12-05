@@ -211,13 +211,14 @@ export function SettingsButton() {
               <div className={columns.length > 1 ? "grid min-[640px]:grid-cols-2" : ""}>
                 {columns.map((column, ci) => (
                   <div key={ci} className={`min-w-0 ${ci === 1 ? "min-[640px]:border-l min-[640px]:border-line-soft" : ""}`}>
-                  {column.map((item) => (
+                  {column.map((item, i) => (
                     <ItemBlock
                       key={item.key}
                       meta={meta}
                       topic={topic}
                       item={item}
                       open={expanded.has(item.key)}
+                      nextOpen={expanded.has(item.key) && !!column[i + 1] && expanded.has(column[i + 1].key)}
                       onOpen={() =>
                         setExpanded((prev) => {
                           const next = new Set(prev);
@@ -273,6 +274,7 @@ function ItemBlock({
   topic,
   item,
   open,
+  nextOpen,
   onOpen,
   onToggle,
   onAddKeyword,
@@ -282,6 +284,8 @@ function ItemBlock({
   topic: Topic;
   item: ItemRow;
   open: boolean;
+  /** 이 품목과 바로 아래 품목이 둘 다 펼쳐짐(둘 사이 선을 조금 진하게) */
+  nextOpen: boolean;
   onOpen: () => void;
   onToggle: (kind: KeywordKind | "", keyword: string, enabled: boolean) => void;
   onAddKeyword: (kind: KeywordKind, keyword: string) => Promise<string>;
@@ -290,7 +294,7 @@ function ItemBlock({
   const hasKeywords = TOPIC_KINDS[topic].length > 0;
   const changed = !item.added && (item.enabled !== item.tabEnabled || item.keywords.some((k) => k.enabled !== k.tabEnabled));
   return (
-    <div className={`min-w-0 border-b border-line-soft transition-colors ${open ? "bg-[#f6f8fc]" : ""}`}>
+    <div className={`min-w-0 border-b transition-colors ${nextOpen ? "border-[#d6dde9]" : "border-line-soft"} ${open ? "bg-[#f6f8fc]" : ""}`}>
       <div className="flex items-center gap-3 px-4 py-1.5">
         <Switch label={`${item.name} 켜기`} checked={item.enabled} onChange={(value) => onToggle("", "", value)} />
         <button
