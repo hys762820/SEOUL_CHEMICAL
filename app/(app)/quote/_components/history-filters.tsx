@@ -215,9 +215,22 @@ export function HistoryFilters({
       >
         {/* 맨 왼쪽의 돋보기로 검색창임을 바로 알 수 있게 한다. */}
         <span className="relative flex min-w-0 flex-[1_1_200px]">
-          <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-[15px]">
-            🔍
-          </span>
+          {/* 회색 선 돋보기(이모지 대신, 2026-12-05 담당자 요청) */}
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
           <input
             type="search"
             aria-label="통합 검색"
