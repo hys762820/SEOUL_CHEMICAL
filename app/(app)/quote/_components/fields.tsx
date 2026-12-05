@@ -24,12 +24,14 @@ export const primaryButtonClass = `${buttonBase} border-brand-navy bg-brand-navy
 
 /**
  * 예외: 눈에 덜 띄어야 하는 곳만 쓰는 작은 버튼(높이 32px, 글자 12.5px). 2026-12-03 담당자 요청.
- * 쓰는 곳: 이력관리 목록 위 도구 줄('선택'과 고른 뒤의 동작), 견적서 기본값의 직인 버튼(이미지 고르기·지우기).
+ * 쓰는 곳: 이력관리 목록 위 도구 줄('선택'과 고른 뒤의 동작), 견적서 기본값의 직인 버튼(이미지 고르기·지우기),
+ *   이력관리 위 불러오기·내보내기, 접수 상세 위 엑셀·견적서 내려받기·수정·취소·수정 저장(2026-12-05 담당자 요청, '이력관리 목록' 버튼과 같은 크기).
  */
 const smallBase =
   "inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2.5 text-[12.5px] font-bold whitespace-nowrap focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";
 export const smallButtonClass = `${smallBase} border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy`;
 export const smallPrimaryButtonClass = `${smallBase} border-brand-navy bg-brand-navy text-white hover:bg-brand-navy-hover`;
+export const smallSecondaryButtonClass = `${smallBase} border-brand-navy bg-white text-brand-navy hover:bg-brand-sky-pale`;
 /** 이력관리 '선택'처럼 늘 보이지만 눈에 띄지 않아야 하는 버튼(높이 28px, 글자 12px) */
 export const tinyButtonClass =
   "inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-line bg-white px-2 text-[12px] font-bold whitespace-nowrap text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-50";

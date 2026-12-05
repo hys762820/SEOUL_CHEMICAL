@@ -177,11 +177,11 @@ export function PhoneSearch({
         <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-line bg-white shadow-lg">
           {lookingUp && (
             <p aria-live="polite" className="border-b border-line px-3 py-2 text-[12.5px] text-muted">
-              저장된 거래처에 없는 번호입니다. AI로 아파트명을 찾는 중 (최대 45초)
+              저장된 거래처에 없는 번호입니다. AI로 아파트명을 찾는 중
             </p>
           )}
           {lookup && lookup.candidates.length === 0 && (
-            <p aria-live="polite" className={`border-b border-line px-3 py-2 text-[12.5px] ${lookup.isSample ? "bg-[#fff7e0] font-bold text-[#7a5200]" : "text-muted"}`}>
+            <p aria-live="polite" className={`border-b border-line px-3 py-2 text-[12.5px] ${lookup.isSample ? "bg-[#fff7e0] font-bold text-[#7a5200]" : "bg-[#fdf1f0] font-semibold text-[#c0453b]"}`}>
               {lookup.isSample
                 ? "AI 미연결: 서버에 ANTHROPIC_API_KEY가 없어 검색하지 못했습니다."
                 : "AI 웹 검색에서도 이 번호를 쓰는 곳을 찾지 못했습니다. 직접 입력해 주세요."}

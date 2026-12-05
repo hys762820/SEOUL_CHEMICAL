@@ -501,7 +501,6 @@ export function ReceiptForm({ today }: { today: string }) {
               </Link>
             </div>
           )}
-          {result?.status === "invalid" && Object.keys(errors).length > 0 && <p className="text-red-700">표시한 칸을 확인하세요.</p>}
           {result?.status === "error" && <p className="text-red-700">{result.message}</p>}
           {result?.status === "duplicate" && (
             <div className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-3 py-2 text-[#7a5200]">
