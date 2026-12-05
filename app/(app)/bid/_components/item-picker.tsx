@@ -16,16 +16,14 @@ type Props = {
   includeClosed?: boolean;
   /** 품목별 건수. 주면 목록의 품목 이름 옆에 보여 준다. */
   counts?: Record<number, number>;
-  /** '전체 품목'이 없는 화면(단가 추세). 하나도 고르지 않으면 화면이 첫 품목을 고른다. */
-  required?: boolean;
 };
 
 /**
  * 품목 여러 개 고르기. 단추를 누르면 체크 상자 목록이 열리고, '적용'을 눌러야 화면이 바뀐다.
  * 고른 품목은 단추 글자("염화칼슘 외 1개")로만 보여 주고, 빼려면 목록에서 체크를 푼다.
- * 입찰의 네 화면(입찰 공고, 개찰 결과, 단가 추세, 업체 분석)이 같이 쓴다. 주소는 ?item=1,3 꼴이다.
+ * 입찰의 세 화면(입찰 공고, 개찰 결과, 업체 분석)이 같이 쓴다. 단가 추세는 품목을 하나만 본다. 주소는 ?item=1,3 꼴이다.
  */
-export function ItemPicker({ items, selected, baseQuery, path = "/bid", includeClosed, counts, required = false }: Props) {
+export function ItemPicker({ items, selected, baseQuery, path = "/bid", includeClosed, counts }: Props) {
   const router = useRouter();
   const withClosed = includeClosed !== undefined;
   const [open, setOpen] = useState(false);
@@ -66,8 +64,8 @@ export function ItemPicker({ items, selected, baseQuery, path = "/bid", includeC
   // 마감·취소된 공고까지 보는 중이면 단추 글자에 적어, 창을 열지 않아도 알 수 있게 한다.
   const label = includeClosed ? `${itemLabel} · 마감 포함` : itemLabel;
   // 품목을 꼭 하나는 골라야 하는 화면에서는 하나만 고른 것이 기본이라 강조하지 않는다.
-  const active = (required ? chosen.length > 1 : chosen.length > 0) || includeClosed === true;
-  const emptyNote = required ? "고르지 않으면 첫 품목" : "고르지 않으면 전체";
+  const active = chosen.length > 0 || includeClosed === true;
+  const emptyNote = "고르지 않으면 전체";
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -142,7 +140,7 @@ export function ItemPicker({ items, selected, baseQuery, path = "/bid", includeC
                 }}
                 className="h-8 rounded-md bg-brand-navy px-3 text-[13px] font-bold text-white hover:bg-brand-navy-hover"
               >
-                적용{draft.length > 0 ? ` (${draft.length}개)` : required ? " (첫 품목)" : " (전체)"}
+                적용{draft.length > 0 ? ` (${draft.length}개)` : " (전체)"}
               </button>
             </div>
           </div>
