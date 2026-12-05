@@ -123,9 +123,17 @@ export function SettingsButton() {
         open={open}
         onClose={() => setOpen(false)}
         size="lg"
-        title="환경설정"
+        title={
+          // 다른 화면의 팝업과 달리 톱니바퀴 표시와 옅은 회청색 바탕으로 환경설정임을 드러낸다.
+          <span className="flex items-center gap-2.5">
+            <span className="grid size-8 flex-none place-items-center rounded-lg bg-[#e6f4df] text-[#3d8a26]">
+              <GearIcon />
+            </span>
+            환경설정
+          </span>
+        }
         description="주제별로 품목과 키워드를 켜고 끕니다."
-        bodyClassName="px-6 py-4 max-[480px]:px-4"
+        bodyClassName="bg-[#f4f6fa] px-6 py-4 max-[480px]:px-4"
       >
         {/* 주제 탭: 규제 화면의 탭과 같은 밑줄 탭. 고른 탭은 바탕을 조금 진하게 해서 지금 어느 주제를 고치는지 보이게 한다. */}
         <div role="tablist" aria-label="주제" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none] max-[480px]:gap-0">
@@ -187,7 +195,7 @@ export function SettingsButton() {
           )}
 
           {/* 품목 목록: 넓으면 두 줄로 나란히, 좁으면 한 줄. 펼친 품목은 한 줄을 다 쓴다. */}
-          <div className="mt-2 h-[min(56vh,520px)] overflow-x-hidden overflow-y-auto rounded-lg border border-line">
+          <div className="mt-2 h-[min(56vh,520px)] overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-white">
             {!topics ? (
               <p className="py-10 text-center text-[13px] text-faint">{loading ? "불러오는 중" : ""}</p>
             ) : current?.error ? (
@@ -523,7 +531,7 @@ function Switch({ label, checked, onChange }: { label: string; checked: boolean;
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 flex-none cursor-pointer rounded-full transition-colors ${checked ? "bg-brand-navy" : "bg-[#c9d1de]"}`}
+      className={`relative h-5 w-9 flex-none cursor-pointer rounded-full transition-colors ${checked ? "bg-[#5fb63f]" : "bg-[#c9d1de]"}`}
     >
       <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${checked ? "left-[18px]" : "left-0.5"}`} />
     </button>
