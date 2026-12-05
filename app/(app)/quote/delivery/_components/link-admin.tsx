@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { changeLinkDriver, loadOffice, makeDriverLink, officePress, sendDayBeforeMessages, sendLinkToDriver } from "../link-actions";
-import { hhmm } from "../_lib/driver-core";
+import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
 import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, stopKeyOf, type NewLinkInput, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
 import { boardLine, type Dot } from "../_lib/driver-board";
 import { itemSummary, formatKg } from "../_lib/stops";
@@ -86,6 +86,7 @@ export function LinkAdmin({
   dateSlot,
   blockedOf,
   unsentRows,
+  changedOf,
 }: {
   date: string;
   dateLabel: string;
@@ -101,6 +102,8 @@ export function LinkAdmin({
   blockedOf?: (tripId: string) => string | null;
   /** 관리자 모드: 확정했지만 아직 안 보낸 노선 줄 (링크 목록을 받아 그린다) */
   unsentRows?: (links: OfficeLinkView[]) => React.ReactNode[];
+  /** 관리자 모드: 보낸 뒤 배차에서 바뀐 링크면 true */
+  changedOf?: (l: OfficeLinkView, links: OfficeLinkView[]) => boolean;
 }) {
   const [state, setState] = useState<OfficeState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -284,6 +287,18 @@ export function LinkAdmin({
     );
   }
 
+  /** [빼기]: 출발 뒤 일정이 바뀐 곳. 기사 화면에 '빠짐 · 안 가도 됩니다', 진행 기록은 그대로 */
+  function cancelStop(l: OfficeLinkView, seq: number, apt: string) {
+    if (!window.confirm(`${apt}을(를) 이 노선에서 뺄까요?
+
+기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.
+지금까지 진행 기록은 그대로 남습니다.`)) return;
+    void run(l.token, async () => {
+      const r = await officePress(l.token, "fail", seq, `${CANCEL_MARK}일정 변경 (사무실)`);
+      if (!r.ok) say(l.token, r.error);
+    });
+  }
+
   function press(l: OfficeLinkView, seq: number, type: "arrive" | "leave" | "fail", apt: string) {
     const label = { arrive: "도착", leave: "출발", fail: "못 내림" }[type];
     let reason: string | null = null;
@@ -313,7 +328,8 @@ export function LinkAdmin({
           <tbody>
             {l.stops.map((s) => {
               const open = s.status === "pending" || s.status === "arrived";
-              const st = STATUS[s.status];
+              const cancelled = s.status === "failed" && isCancelled(s.failReason);
+              const st = cancelled ? { label: "빠짐", cls: badge.neutral } : STATUS[s.status];
               return (
                 <tr key={s.seq} className={s.current ? "bg-[#f3f8ff]" : ""}>
                   <td className="border-b border-line-soft px-1.5 py-1.5 align-top">{s.seq}</td>
@@ -331,7 +347,7 @@ export function LinkAdmin({
                       {s.status === "arrived" && ` ${t(s.arrivedAt)}`}
                       {s.status === "done" && ` ${t(s.doneAt)}${s.doneAuto ? " (자동)" : ""}`}
                     </span>
-                    {s.failReason && <div className="text-[11.5px] text-muted">{s.failReason}</div>}
+                    {s.failReason && <div className="text-[11.5px] text-muted">{cancelled ? "일정 변경으로 뺌" : s.failReason}</div>}
                     {s.late && <div className="text-[11.5px] font-bold text-[#b42318]">{s.late}</div>}
                   </td>
                   <td className="border-b border-line-soft px-1.5 py-1.5 align-top whitespace-nowrap">
@@ -360,6 +376,9 @@ export function LinkAdmin({
                         <button type="button" className={btn.small} onClick={() => press(l, s.seq, "fail", s.apt)}>
                           못 내림
                         </button>
+                        <button type="button" className={btn.small} onClick={() => cancelStop(l, s.seq, s.apt)} title="일정이 바뀌어 이 곳은 안 감 (기사님 화면에 바로 표시)">
+                          빼기
+                        </button>
                       </span>
                     )}
                   </td>
@@ -387,6 +406,7 @@ export function LinkAdmin({
     const driverId = l ? (l.truckId ?? "") : (chosen[v!.id] ?? v!.truckId ?? "");
     const currentKey = v ? stopKeyOf(v.stops.map((s) => ({ quoteNos: (stopById[s.stopId]?.orders ?? []).map((o) => o.quoteNo).filter(Boolean) }))) : null;
     const changed = !!(l && currentKey != null && l.stopKey !== currentKey);
+    const changedAfter = !!(l && changedOf?.(l, links));
     const warnN = l ? warnOpen.filter((a) => a.token === l.token).length : 0;
     const line = l && state ? boardLine(l, state.now) : null;
     const dots: { kind: Dot; apt: string }[] = line?.dots ?? (v ? v.stops.map((s) => ({ kind: "left" as Dot, apt: stopById[s.stopId]?.apartment ?? "" })) : []);
@@ -420,7 +440,7 @@ export function LinkAdmin({
     );
     const stop = (e: React.SyntheticEvent) => e.stopPropagation();
     return (
-      <div key={key} className={`rounded-lg border ${warnN ? "border-[#f3b4b4] bg-[#fdecec]" : "border-line bg-white"}`}>
+      <div key={key} className={`rounded-lg border ${warnN || changedAfter ? "border-[#f3b4b4] bg-[#fdecec]" : "border-line bg-white"}`}>
         <div
           role="button"
           tabIndex={0}
@@ -459,6 +479,14 @@ export function LinkAdmin({
             </span>
           )}
           <span className="flex items-center justify-end gap-2 whitespace-nowrap">
+            {changedAfter && l && (
+              <span
+                className="text-[12px] font-bold text-[#b42318]"
+                title={l.departedAt ? "기사님이 이미 출발해 다시 보낼 수 없습니다. 아래 표에서 바뀐 곳만 [빼기] 하세요." : "배차 화면 진행 줄에서 [바뀐 노선 다시 보내기]를 누르세요."}
+              >
+                ⚠ 보낸 뒤 바뀜 · {l.departedAt ? "바뀐 곳만 [빼기]" : "다시 보내기 필요"}
+              </span>
+            )}
             {line ? (
               line.status.kind === "ok" ? (
                 <span className="flex items-center gap-1 text-[12px] font-semibold text-[#1e7a3c]">
@@ -652,6 +680,7 @@ function StopChip({ seq, kind, apt }: { seq: number; kind: Dot; apt: string }) {
     moving: { tag: "이동", cls: "border-[#1f7ae0] bg-white text-[#1f7ae0]" },
     left: { tag: "", cls: "border-line bg-line-soft text-muted" },
     failed: { tag: "못 내림", cls: "border-[#e03131] bg-[#fde8e8] text-[#b42318]" },
+    skipped: { tag: "빠짐", cls: "border-line bg-white text-faint line-through" },
   }[kind];
   return (
     <span title={apt} className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-px text-[11.5px] leading-[16px] font-bold whitespace-nowrap tabular-nums ${cls}`}>
