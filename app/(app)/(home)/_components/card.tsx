@@ -106,13 +106,13 @@ export function Card({
       className={`group/card ${SHELL} transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-0.5 hover:border-[#d3dcec] hover:shadow-[0_1px_2px_rgba(16,24,64,0.04),0_24px_48px_-24px_rgba(16,24,64,0.32)] motion-reduce:hover:translate-y-0 ${styles.reveal} ${className}`}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <header className="flex items-center gap-2.5 px-5 pt-4">
+      <header className="flex items-center gap-2.5 px-5 pt-3.5">
         <IconChip name={icon} />
         <h2 className="text-[15.5px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
         {meta && <span className="min-w-0 truncate text-[12px] text-faint">{meta}</span>}
         <OpenLink href={href} label={linkLabel} external={external} />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col px-5 pt-3 pb-4">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col px-5 pt-3 pb-3.5">{children}</div>
     </section>
   );
 }
@@ -121,7 +121,7 @@ export function Card({
 export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; title: string; className?: string }) {
   return (
     <section className={`${SHELL} ${className}`} aria-busy="true">
-      <header className="flex items-center gap-2.5 px-5 pt-4">
+      <header className="flex items-center gap-2.5 px-5 pt-3.5">
         <IconChip name={icon} />
         <h2 className="text-[15.5px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
       </header>

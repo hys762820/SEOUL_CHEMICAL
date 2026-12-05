@@ -90,6 +90,7 @@ export function InteractiveDonut({
   aside,
   size = 108,
   stroke = 11,
+  legendCols = 1,
 }: {
   slices: DonutSlice[];
   centerSub: string;
@@ -99,6 +100,8 @@ export function InteractiveDonut({
   aside?: React.ReactNode;
   size?: number;
   stroke?: number;
+  /** 범례 열 수(품목이 많을 때 2열로 높이를 줄인다) */
+  legendCols?: 1 | 2;
 }) {
   const on = useMounted();
   const [hover, setHover] = useState<number | null>(null);
@@ -149,7 +152,7 @@ export function InteractiveDonut({
       <div className="min-w-0 flex-1">
       {aside}
       {caption && slices.length > 0 && <p className="mt-3 mb-1 px-1.5 text-[11.5px] font-medium text-faint">{caption}</p>}
-      <ul className="grid gap-0.5">
+      <ul className={`grid gap-0.5 ${legendCols === 2 && slices.length > 2 ? "grid-cols-2 gap-x-3" : ""}`}>
         {slices.map((s, i) => (
           <li key={s.label}>
             <button

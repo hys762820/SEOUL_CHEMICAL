@@ -43,7 +43,7 @@ function DeliveryBody({ d }: { d: Delivery }) {
   }
   const ratio = d.stops > 0 ? d.done / d.stops : 0;
   return (
-    <div className="flex flex-1 flex-col justify-between gap-3">
+    <div className="flex flex-1 flex-col justify-evenly gap-3">
       <div className="flex items-center gap-6 max-[720px]:flex-col max-[720px]:items-stretch">
         <div className="flex flex-none items-center gap-4 border-line-soft pr-6 min-[721px]:border-r">
           <AnimatedRing ratio={ratio} size={68} stroke={7}>

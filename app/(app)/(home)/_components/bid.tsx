@@ -1,4 +1,4 @@
-// 나라장터 입찰 카드: 위 원형 차트(오늘·어제 신규 공고를 품목별로 색을 나눔: 파랑 → 보라 → 청록 → 주황) + 오늘·어제 건수(가는 세로선) + 범례, 아래 마감 가까운 공고 4건(D-N).
+// 나라장터 입찰 카드: 위 원형 차트(오늘·어제 신규 공고를 품목별로 색을 나눔: 파랑 → 보라 → 청록 → 주황) + 오늘·어제 건수(가는 세로선) + 범례, 아래 마감 가장 가까운 공고 1건(D-N). 자리를 적게 차지하게(담당자 요청).
 // 값은 입찰의 public.ts(getBidNewNotices)만 부른다. 건수는 notices 길이가 아니라 count 를 쓴다.
 
 import Link from "next/link";
@@ -10,7 +10,7 @@ import { Card, DDay, Empty, LoadFailed, Stat, Stats } from "./card";
 import { OTHER, SERIES, type Slice } from "./chart";
 import { InteractiveDonut } from "./motion";
 
-const LIST_LIMIT = 4;
+const LIST_LIMIT = 1;
 
 /** preview = 예시 화면(가짜 값, '예시' 표시) */
 export async function BidCard({ preview = false, delay = 0, className = "" }: { preview?: boolean; delay?: number; className?: string }) {
@@ -57,8 +57,9 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
       {bid.isSample && <p className="mb-3 rounded-lg bg-[#f6f8fb] px-2.5 py-1 text-[11.5px] font-medium text-muted">샘플 자료(조달청 인증키 없음)</p>}
       {/* 원형 차트의 색 = 품목. 조각이나 범례 줄에 마우스를 올리면 그 품목만 진하게, 가운데에 품목·건수 */}
       <InteractiveDonut
-        size={132}
-        stroke={13}
+        size={104}
+        stroke={11}
+        legendCols={2}
         slices={slices}
         centerSub="이틀 신규"
         caption={slices.length > 0 ? "품목별 공고 수" : undefined}
@@ -70,7 +71,7 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
         }
       />
 
-      <div className="mt-4 flex-1 border-t border-line-soft pt-1.5">
+      <div className="mt-auto border-t border-line-soft pt-1.5">
         {upcoming.length === 0 ? (
           <Empty>오늘·어제 올라온 신규 공고가 없습니다.</Empty>
         ) : (
@@ -81,9 +82,6 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
           </ul>
         )}
       </div>
-      <Link href="/bid" className="mt-3 self-end text-[12px] font-semibold text-muted transition-colors hover:text-brand-navy">
-        입찰 화면에서 공고 더 보기 →
-      </Link>
     </>
   );
 }
