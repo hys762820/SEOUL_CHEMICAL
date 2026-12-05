@@ -59,8 +59,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   await requireAllowedUser();
 
   const params = await searchParams;
-  const filters = readFilters(params);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  // 기간이 없으면 최근 1달(readFilters). 목록·카드가 같은 기간을 쓴다.
+  const filters = readFilters(params, today);
   const sizeParam = Math.trunc(Number(params.size));
   const size = (PAGE_SIZES as readonly number[]).includes(sizeParam) ? sizeParam : PAGE_SIZES[0];
 

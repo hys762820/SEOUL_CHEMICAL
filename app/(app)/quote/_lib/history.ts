@@ -104,6 +104,39 @@ export function stageOf(r: ReceiptRecord): (typeof STAGES)[number] {
   return r.is_ordered ? STAGES[2] : r.is_quoted ? STAGES[1] : STAGES[0];
 }
 
+/**
+ * 이력관리 기간 빠른 선택. 목록·단계 카드·'검색 결과 전체' 내보내기가 같은 기간을 쓴다(2026-12-05 담당자 요청).
+ * 주소에 기간도 날짜도 없으면 기본값(최근 1달). 이력이 수천 건이 되어도 카드가 지금 할 일만 세도록.
+ */
+export const PERIODS = [
+  { key: "1w", label: "1주", days: 7 },
+  { key: "1m", label: "1달", days: 30 },
+  { key: "3m", label: "3달", days: 90 },
+  { key: "1y", label: "1년", days: 365 },
+  { key: "all", label: "전체", days: 0 },
+] as const;
+export type PeriodKey = (typeof PERIODS)[number]["key"];
+export const DEFAULT_PERIOD: PeriodKey = "1m";
+
+/** 견적 대기가 접수일부터 이 날수를 넘으면 단계 카드에서 뺀다(사실상 끝난 옛 접수). 목록에는 그대로 남는다. */
+export const STALE_QUOTE_DAYS = 90;
+
+/** 서울 기준 오늘 YYYY-MM-DD */
+export function seoulToday(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+}
+
+/** YYYY-MM-DD 에서 n 일 전 */
+function daysBefore(date: string, n: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** 기간 빠른 선택 → 접수일 범위(오늘 포함 N일). '전체'는 범위 없음 */
+export function periodRange(key: PeriodKey, today: string): { from?: string; to?: string } {
+  const days = PERIODS.find((p) => p.key === key)?.days ?? 0;
+  return days > 0 ? { from: daysBefore(today, days - 1), to: today } : {};
+}
+
 /** 발주 대기가 이 날수 이상이면 다시 연락할 접수로 강조한다. 발송일을 따로 저장하지 않아 접수일부터 센다. */
 export const LONG_WAIT_DAYS = 7;
 
@@ -167,6 +200,8 @@ export type SortOrder = { key: ColumnKey; desc: boolean };
 
 export type Filters = {
   q?: string;
+  /** 기간 빠른 선택. 있으면 from/to 는 이 값에서 나온 것이고 주소에는 period 만 적는다. 없으면 직접 고른 날짜(from/to) */
+  period?: PeriodKey;
   from?: string;
   to?: string;
   /** 비어 있으면 샘플을 뺀 전체 */
@@ -187,11 +222,20 @@ function allOf(params: Params, key: string): string[] {
 }
 const oneOf = (params: Params, key: string) => allOf(params, key)[0] || undefined;
 
-export function readFilters(params: Params): Filters {
+export function readFilters(params: Params, today: string = seoulToday()): Filters {
   const filters: Filters = { columns: {} };
   for (const key of ["q", "from", "to"] as const) {
     const value = oneOf(params, key)?.slice(0, 100);
     if (value) filters[key] = value;
+  }
+  // 기간: period 가 있으면 그것, 직접 고른 날짜도 없으면 기본값(최근 1달)
+  const period = oneOf(params, "period");
+  if (PERIODS.some((p) => p.key === period)) filters.period = period as PeriodKey;
+  else if (!filters.from && !filters.to) filters.period = DEFAULT_PERIOD;
+  if (filters.period) {
+    const range = periodRange(filters.period, today);
+    filters.from = range.from;
+    filters.to = range.to;
   }
   const source = oneOf(params, "source");
   if (source && Object.hasOwn(SOURCE_LABEL, source)) filters.source = source as Filters["source"];
@@ -214,10 +258,13 @@ export function readFilters(params: Params): Filters {
 
 export function filtersToQuery(filters: Filters): URLSearchParams {
   const query = new URLSearchParams();
-  for (const key of ["q", "from", "to", "source"] as const) {
+  // 기간 빠른 선택이면 period 만(기본값이면 생략), 직접 고른 날짜면 from/to
+  const keys = filters.period ? (["q", "source"] as const) : (["q", "from", "to", "source"] as const);
+  for (const key of keys) {
     const value = filters[key];
     if (value) query.set(key, value);
   }
+  if (filters.period && filters.period !== DEFAULT_PERIOD) query.set("period", filters.period);
   if (filters.sort) query.set("sort", `${filters.sort.key}.${filters.sort.desc ? "desc" : "asc"}`);
   for (const key of COLUMN_KEYS) {
     const filter = filters.columns[key];
@@ -334,13 +381,21 @@ export function columnOptions(records: ReceiptRecord[], filters: Filters): Colum
   return options;
 }
 
-export type StageCounts = Record<StageKey, number> & { longWait: number };
+export type StageCounts = Record<StageKey, number> & { longWait: number; staleQuote: number };
 
-/** 진행 상태 열을 뺀 나머지 조건으로 거른 뒤 단계마다 센다. 단계 버튼을 눌러도 다른 단계의 건수가 보인다. */
+/**
+ * 진행 상태 열을 뺀 나머지 조건(기간 포함)으로 거른 뒤 단계마다 센다. 단계 버튼을 눌러도 다른 단계의 건수가 보인다.
+ * 접수일부터 STALE_QUOTE_DAYS 일 넘은 견적 대기는 카드에서 빼고 staleQuote 로 따로 센다(목록에는 남는다).
+ */
 export function stageCounts(records: ReceiptRecord[], filters: Filters, today: string): StageCounts {
-  const counts: StageCounts = { toQuote: 0, toOrder: 0, ordered: 0, longWait: 0 };
+  const counts: StageCounts = { toQuote: 0, toOrder: 0, ordered: 0, longWait: 0, staleQuote: 0 };
+  const staleBefore = daysBefore(today, STALE_QUOTE_DAYS);
   for (const r of filterReceipts(records, filters, "status")) {
     const stage = stageOf(r).key;
+    if (stage === "toQuote" && r.receipt_date < staleBefore) {
+      counts.staleQuote += 1;
+      continue;
+    }
     counts[stage] += 1;
     if (stage === "toOrder" && (waitingDays(r, today) ?? 0) >= LONG_WAIT_DAYS) counts.longWait += 1;
   }
