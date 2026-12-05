@@ -119,9 +119,10 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
         title="환경설정"
         aria-haspopup="dialog"
         onClick={show}
-        // 넓은 화면: 화면 왼쪽 아래 구석(왼쪽·아래 20px)에 지름 36px 동그라미로 고정. 개발 화면의 Next 'N' 표시와 같은 자리·크기다.
+        // 넓은 화면: 화면 왼쪽 아래 구석(왼쪽·아래 20px)에 36px 칸으로 고정. 개발 화면의 Next 'N' 표시와 같은 자리·크기다.
+        // 테두리·바탕·그림자 없이 톱니바퀴만 보인다(2026-12-05 담당자 요청). 마우스를 올리면 남색으로 살짝 돈다. 키보드로 오면 하늘색 테두리.
         // 좁은 화면: 메뉴 줄 오른쪽 끝에 그대로 둔다.
-        className={`grid size-9 cursor-pointer place-items-center rounded-full border border-line bg-white text-muted shadow-[0_2px_8px_rgba(16,32,64,0.12)] outline-none hover:bg-[#eef1f7] hover:text-brand-navy focus-visible:bg-[#e3e8f2] focus-visible:text-brand-navy min-[721px]:fixed min-[721px]:bottom-5 min-[721px]:z-40 min-[721px]:transition-[left] min-[721px]:duration-200 motion-reduce:transition-none ${compact ? "min-[721px]:left-2.5" : "min-[721px]:left-5"}`}
+        className={`grid size-9 cursor-pointer place-items-center rounded-lg text-muted outline-none transition-[left,color,rotate] duration-200 hover:rotate-[30deg] hover:text-brand-navy focus-visible:text-brand-navy focus-visible:ring-2 focus-visible:ring-brand-sky motion-reduce:transition-none min-[721px]:fixed min-[721px]:bottom-5 min-[721px]:z-40 ${compact ? "min-[721px]:left-2.5" : "min-[721px]:left-5"}`}
       >
         <GearIcon />
       </button>
