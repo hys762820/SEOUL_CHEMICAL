@@ -25,7 +25,8 @@ const CHIP_COLOR: Record<KeywordKind, string> = {
 type Result = { ok: true } | { ok: false; message: string };
 type Meta = (typeof TOPICS)[number];
 
-export function SettingsButton() {
+/** compact: 왼쪽 메뉴를 접었을 때(56px) 그 가운데에 놓는다(왼쪽 10px). 펼쳤을 때·홈은 왼쪽 20px. */
+export function SettingsButton({ compact = false }: { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [topics, setTopics] = useState<TopicData[] | null>(null);
   const [topic, setTopic] = useState<Topic>(TOPICS[0].key);
@@ -120,7 +121,7 @@ export function SettingsButton() {
         onClick={show}
         // 넓은 화면: 화면 왼쪽 아래 구석(왼쪽·아래 20px)에 지름 36px 동그라미로 고정. 개발 화면의 Next 'N' 표시와 같은 자리·크기다.
         // 좁은 화면: 메뉴 줄 오른쪽 끝에 그대로 둔다.
-        className="grid size-9 cursor-pointer place-items-center rounded-full border border-line bg-white text-muted shadow-[0_2px_8px_rgba(16,32,64,0.12)] outline-none hover:bg-[#eef1f7] hover:text-brand-navy focus-visible:bg-[#e3e8f2] focus-visible:text-brand-navy min-[721px]:fixed min-[721px]:bottom-5 min-[721px]:left-5 min-[721px]:z-40"
+        className={`grid size-9 cursor-pointer place-items-center rounded-full border border-line bg-white text-muted shadow-[0_2px_8px_rgba(16,32,64,0.12)] outline-none hover:bg-[#eef1f7] hover:text-brand-navy focus-visible:bg-[#e3e8f2] focus-visible:text-brand-navy min-[721px]:fixed min-[721px]:bottom-5 min-[721px]:z-40 min-[721px]:transition-[left] min-[721px]:duration-200 motion-reduce:transition-none ${compact ? "min-[721px]:left-2.5" : "min-[721px]:left-5"}`}
       >
         <GearIcon />
       </button>

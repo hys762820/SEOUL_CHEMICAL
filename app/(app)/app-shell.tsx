@@ -78,14 +78,14 @@ export function AppShell({
           // (overflow-x-clip 은 스크롤 상자를 만들지 않아 아래 sticky 가 그대로 동작한다).
           <aside
             className={`min-w-0 flex-none overflow-x-clip border-r border-line bg-white transition-[width] duration-200 ease-out motion-reduce:transition-none max-[720px]:w-auto max-[720px]:border-r-0 max-[720px]:border-b ${
-              collapsed ? "w-10" : "w-[200px]"
+              collapsed ? "w-14" : "w-[200px]"
             }`}
           >
             {/* 세로로만 내려 본다. 가로는 숨겨 여닫는 동안 가로 스크롤 막대가 생기지 않게 한다. */}
             <div className="sticky top-16 flex h-[calc(100vh-4rem)] flex-col overflow-x-hidden overflow-y-auto max-[720px]:static max-[720px]:h-auto max-[720px]:flex-row max-[720px]:items-center">
               {/* 여닫는 화살표. 좁은 화면에서는 메뉴를 늘 펼쳐 두므로 숨긴다. */}
-              {/* 화살표는 늘 오른쪽 끝에 둔다(접힌 40px 에서는 가운데쯤). 여닫는 동안 자리가 튀지 않는다. */}
-              <div className="flex justify-end pt-2.5 pr-1.5 max-[720px]:hidden">
+              {/* 펼치면 오른쪽 끝, 접으면(56px) 아이콘과 같은 가운데 줄에 둔다. */}
+              <div className={`flex pt-2.5 max-[720px]:hidden ${collapsed ? "justify-center" : "justify-end pr-1.5"}`}>
                 <button
                   type="button"
                   aria-controls="sub-menu"
@@ -104,10 +104,10 @@ export function AppShell({
               <nav
                 id="sub-menu"
                 aria-label={`${current.label} 메뉴`}
-                // 접을 때 바로 숨기지 않고 흐려지게 한다. 너비는 펼친 크기(200px)로 두어 줄어드는 동안 글자가 줄바꿈되지 않는다.
-                // 좁은 화면에서는 늘 보인다.
-                className={`grid w-[200px] gap-1 px-3 pt-1.5 pb-4 transition-[opacity,visibility] duration-200 ease-out motion-reduce:transition-none max-[720px]:flex max-[720px]:w-auto max-[720px]:min-w-0 max-[720px]:flex-1 max-[720px]:overflow-x-auto max-[720px]:px-4 max-[720px]:py-2 max-[720px]:visible max-[720px]:opacity-100 ${
-                  collapsed ? "invisible opacity-0" : "visible opacity-100"
+                // 접으면 아이콘만 가운데에 남긴다(이름은 마우스를 올리면 보이고, 화면 읽기 프로그램에는 그대로 읽힌다). 2026-12-05 담당자 요청.
+                // 좁은 화면에서는 늘 펼친 모양이다.
+                className={`grid gap-1 pt-1.5 pb-4 max-[720px]:flex max-[720px]:w-auto max-[720px]:min-w-0 max-[720px]:flex-1 max-[720px]:overflow-x-auto max-[720px]:px-4 max-[720px]:py-2 ${
+                  collapsed ? "w-14 px-2" : "w-[200px] px-3"
                 }`}
               >
                 {current.sub.map((item) => {
@@ -117,12 +117,13 @@ export function AppShell({
                       key={item.href}
                       href={item.href}
                       aria-current={active ? "page" : undefined}
-                      className={`flex items-center gap-2.5 rounded-[9px] px-3 py-2.5 font-semibold whitespace-nowrap focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky max-[720px]:px-2.5 max-[720px]:py-[7px] ${
-                        active ? "bg-brand-navy text-white" : "text-muted hover:bg-[#eef1f7]"
-                      }`}
+                      title={collapsed ? item.label : undefined}
+                      className={`flex items-center gap-2.5 rounded-[9px] py-2.5 font-semibold whitespace-nowrap focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky max-[720px]:px-2.5 max-[720px]:py-[7px] ${
+                        collapsed ? "justify-center px-0 max-[720px]:justify-start" : "px-3"
+                      } ${active ? "bg-brand-navy text-white" : "text-muted hover:bg-[#eef1f7] hover:text-brand-navy"}`}
                     >
                       <SubIcon name={item.icon} />
-                      {item.label}
+                      <span className={collapsed ? "min-[721px]:sr-only" : undefined}>{item.label}</span>
                     </Link>
                   );
                 })}
@@ -130,7 +131,8 @@ export function AppShell({
               {/* 환경설정(톱니바퀴): 넓으면 화면 왼쪽 아래 구석에 고정(버튼 쪽에서 정한다), 좁으면 메뉴 줄 오른쪽 끝.
                   팝업과 저장은 app/(app)/settings/ (2026-12-04 팀 합의, 접수및견적 담당). 지금은 각 탭에 영향 없음. */}
               <div className="flex-none max-[720px]:pr-2">
-                <SettingsButton />
+                {/* 접으면 톱니바퀴도 접힌 메뉴(56px) 가운데에 놓인다. */}
+                <SettingsButton compact={collapsed} />
               </div>
             </div>
           </aside>
