@@ -1,13 +1,14 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { CardLoading, HomeGrid } from "./_components/home-card";
-import { BidCard, DeliveryCard, NewsCard, RegulationCard } from "./_components/sections";
-import { WeatherHero } from "./_components/weather-hero";
+import { BidCard } from "./_components/bid-card";
+import { DeliveryCard } from "./_components/delivery-card";
+import { Hero } from "./_components/hero";
+import { MarketCard } from "./_components/market-card";
+import { CardSkeleton, Grid } from "./_components/ui";
 import { todayFullLabel } from "./_lib/format";
 
-// 홈(뼈대 디자인): 맨 위 날씨 영역(기상알림), 아래 분야 카드. 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md).
-// 카드 순서는 위쪽 메뉴 순서(시장동향 뉴스·규제 → 나라장터 입찰 → 배차). 넓으면 2열, 좁으면 1열.
-// 카드마다 따로 불러와서, 한 분야가 느리거나 실패해도 나머지 카드는 먼저 보인다.
+// 홈: 맨 위 날씨 줄(기상알림), 아래 카드 3개 — 시장동향(규제·뉴스) | 나라장터 입찰, 오늘 배차(한 줄 전체).
+// 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
 
 export default function Home() {
   return (
@@ -23,21 +24,18 @@ async function Screen() {
   return (
     <>
       {/* 기상알림이 홈 값을 내놓기 전이라 빈 틀로 보인다(forecast = null) */}
-      <WeatherHero today={todayFullLabel()} forecast={null} />
-      <HomeGrid>
-        <Suspense fallback={<CardLoading icon="news" title="알아둘 소식" />}>
-          <NewsCard />
+      <Hero today={todayFullLabel()} forecast={null} />
+      <Grid>
+        <Suspense fallback={<CardSkeleton icon="market" title="시장동향" />}>
+          <MarketCard />
         </Suspense>
-        <Suspense fallback={<CardLoading icon="regulation" title="규제" />}>
-          <RegulationCard />
-        </Suspense>
-        <Suspense fallback={<CardLoading icon="bid" title="나라장터 신규 공고" />}>
+        <Suspense fallback={<CardSkeleton icon="bid" title="나라장터 입찰" />}>
           <BidCard />
         </Suspense>
-        <Suspense fallback={<CardLoading icon="delivery" title="오늘 배차" />}>
+        <Suspense fallback={<CardSkeleton icon="delivery" title="오늘 배차" className="min-[1000px]:col-span-2" />}>
           <DeliveryCard />
         </Suspense>
-      </HomeGrid>
+      </Grid>
     </>
   );
 }
