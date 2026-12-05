@@ -26,7 +26,7 @@ export async function NewsCard() {
   const news = await getNewsHomeSummary(); // 오류를 던지지 않고 failed 로 알려 준다
   const at = monthDayTime(news.lastCollectedAt);
   return (
-    <HomeCard icon="news" title="알아둘 소식" meta={at ? `${at} 기준` : undefined} href="/news" linkLabel="뉴스">
+    <HomeCard icon="news" title="알아둘 소식" pill={news.failed ? undefined : `${news.items.length}건`} meta={at ? `${at} 기준` : undefined} href="/news" linkLabel="뉴스">
       {news.failed ? (
         <LoadFailed>뉴스를 불러오지 못했습니다.</LoadFailed>
       ) : news.items.length === 0 ? (
@@ -67,6 +67,8 @@ export async function NewsCard() {
 // ---------- 규제 ----------
 
 const DEADLINE_LIMIT = 5;
+/** 규제 숫자 칸 3개의 바탕색 */
+const STAT_TONES = ["sky", "lilac", "mint"] as const;
 
 export async function RegulationCard() {
   const [summary, deadlines] = await Promise.all([
@@ -83,8 +85,8 @@ export async function RegulationCard() {
             </p>
           )}
           <div className="grid grid-cols-3 gap-2 max-[420px]:grid-cols-1">
-            {summary.value.cards.map((c) => (
-              <Stat key={c.key} label={c.title} value={num(c.count)} unit="건" sub={c.basis} href={c.href} />
+            {summary.value.cards.map((c, i) => (
+              <Stat key={c.key} label={c.title} value={num(c.count)} unit="건" sub={c.basis} href={c.href} tone={STAT_TONES[i % STAT_TONES.length]} />
             ))}
           </div>
         </>
@@ -143,6 +145,7 @@ export async function BidCard() {
       title="나라장터 신규 공고"
       // 입찰은 '지금 수집'을 눌러야 공고가 들어오므로 건수와 마지막 수집 시각을 함께 보여 준다
       meta={bid.ok ? (at ? `마지막 수집 ${at}` : "아직 수집 전") : undefined}
+      pill={bid.ok ? `오늘 ${num(bid.value.today.count)}건` : undefined}
       href="/bid"
       linkLabel="입찰 공고"
     >
@@ -163,8 +166,8 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
     <>
       {bid.isSample && <p className="mb-3 rounded-lg bg-[#f1f3f7] px-3 py-1.5 text-[12px] font-semibold text-muted">샘플 자료입니다(조달청 인증키 없음).</p>}
       <div className="grid grid-cols-2 gap-2">
-        <Stat label="오늘 신규 공고" value={num(bid.today.count)} unit="건" sub={shortDate(bid.today.date)} />
-        <Stat label="어제 신규 공고" value={num(bid.yesterday.count)} unit="건" sub={shortDate(bid.yesterday.date)} />
+        <Stat label="오늘 신규 공고" value={num(bid.today.count)} unit="건" sub={shortDate(bid.today.date)} tone="sky" />
+        <Stat label="어제 신규 공고" value={num(bid.yesterday.count)} unit="건" sub={shortDate(bid.yesterday.date)} tone="lilac" />
       </div>
       {list.count === 0 ? (
         <Empty>오늘과 어제 올라온 신규 공고가 없습니다.</Empty>
@@ -213,7 +216,8 @@ export async function DeliveryCard() {
     <HomeCard
       icon="delivery"
       title="오늘 배차"
-      meta={delivery.ok ? shortDate(delivery.value.date) : undefined}
+      meta={delivery.ok ? `${shortDate(delivery.value.date)} 기준` : undefined}
+      pill={delivery.ok && delivery.value.planned ? `총 ${num(delivery.value.stops)}곳` : undefined}
       href={delivery.ok ? delivery.value.href : "/quote/delivery"}
       linkLabel="배차"
     >
@@ -227,24 +231,31 @@ function DeliveryBody({ d }: { d: DeliveryToday }) {
   const percent = d.stops > 0 ? Math.round((d.done / d.stops) * 100) : 0;
   return (
     <>
-      <p className="text-[14px] font-semibold text-ink">
-        오늘 배송 <b className="text-[18px] font-extrabold tabular-nums">{num(d.routes)}</b>노선 · <b className="text-[18px] font-extrabold tabular-nums">{num(d.stops)}</b>곳
-      </p>
-      <div className="mt-3">
+      <div className="grid grid-cols-2 gap-2">
+        <Stat label="오늘 배송 노선" value={num(d.routes)} unit="노선" tone="sky" />
+        <Stat label="배송할 곳" value={num(d.stops)} unit="곳" tone="lilac" />
+      </div>
+      <div className="mt-4">
         <div className="flex items-baseline justify-between text-[12.5px]">
-          <span className="font-semibold text-muted">배송 끝난 곳</span>
-          <span className="font-bold text-ink tabular-nums">
+          <span className="font-semibold text-[#4c5a80]">배송 끝난 곳</span>
+          <span className="font-bold text-brand-navy tabular-nums">
             {num(d.done)} / {num(d.stops)}곳
           </span>
         </div>
-        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#eef1f6]" role="progressbar" aria-valuemin={0} aria-valuemax={d.stops} aria-valuenow={d.done} aria-label="배송 끝난 곳">
-          <div className="h-full rounded-full bg-[#5fb63f]" style={{ width: `${percent}%` }} />
+        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#eef2f8]" role="progressbar" aria-valuemin={0} aria-valuemax={d.stops} aria-valuenow={d.done} aria-label="배송 끝난 곳">
+          <div className="h-full rounded-full bg-[linear-gradient(90deg,#7cc4e6,#1c96cc)]" style={{ width: `${percent}%` }} />
         </div>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <Stat label="배송 못 한 곳" value={num(d.failed)} unit="곳" tone={d.failed > 0 ? "bad" : "plain"} />
-        <Stat label="기사님께 안 보낸 노선" value={num(d.unsent)} unit="개" tone={d.unsent > 0 ? "warn" : "plain"} />
-      </div>
+      <ul className="mt-3 divide-y divide-line-soft text-[13px]">
+        <li className="flex items-center justify-between py-2">
+          <span className="text-[#4c5a80]">배송 못 한 곳</span>
+          <b className={`tabular-nums ${d.failed > 0 ? "text-[#c0362c]" : "text-brand-navy"}`}>{num(d.failed)}곳</b>
+        </li>
+        <li className="flex items-center justify-between py-2">
+          <span className="text-[#4c5a80]">기사님께 안 보낸 노선</span>
+          <b className={`tabular-nums ${d.unsent > 0 ? "text-[#b45d06]" : "text-brand-navy"}`}>{num(d.unsent)}개</b>
+        </li>
+      </ul>
     </>
   );
 }

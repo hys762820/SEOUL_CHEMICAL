@@ -34,9 +34,14 @@ export function shortDate(date: string): string {
   return `${date.slice(5, 7)}.${date.slice(8, 10)}`;
 }
 
-/** 오늘(서울) "12월 5일 (토)" */
-export function todayLabel(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("ko-KR", { timeZone: SEOUL, month: "long", day: "numeric", weekday: "short" }).format(now);
+/** 오늘(서울) "2026년 12월 5일 (토)" */
+export function todayFullLabel(now: Date = new Date()): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("ko-KR", { timeZone: SEOUL, year: "numeric", month: "numeric", day: "numeric", weekday: "short" })
+      .formatToParts(now)
+      .map((x) => [x.type, x.value]),
+  );
+  return `${p.year}년 ${p.month}월 ${p.day}일 (${p.weekday})`;
 }
 
 /** 숫자에 천 단위 쉼표 */
