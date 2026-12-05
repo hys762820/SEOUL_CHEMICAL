@@ -21,6 +21,7 @@ import { loadChemLists, loadLawItems } from "./law-items";
 import type { LawItems } from "./law-items";
 import { failureKeys } from "./failure-streak";
 import { parseLawVersionText } from "./change-words";
+import { isGazetteField } from "./gazette-view";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
 
@@ -188,41 +189,55 @@ function seoulDayOf(iso: string): string {
 }
 
 /**
- * 변경 내역 한 페이지. 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 못 해서 두 번 읽는다:
- *  1) 기간·거르기에 맞는 줄의 id·감지 시각·해당 여부만(긴 값 없음) 읽어 정렬하고 이 페이지 id를 고른다
- *  2) 그 id의 줄만 전부 읽는다(전·후 값 같은 긴 칸은 이 페이지 줄만)
+ * 목록 날짜 칸에 보이는 날짜(2026-12-05: 정렬 기준 = 날짜 칸 날짜). 화면 change-info.ts dateMain 과 같은 규칙:
+ * 법령은 시행일(관련 법령 표와 맞춘 값), 국회 본회의 가결은 의결일, 관보 공고는 발행일, 규제는 적용일. 없으면 null.
+ */
+export function listDateOf(r: Pick<ChangeRow, "source" | "field" | "revisedOn" | "effectiveOn">): string | null {
+  const law = r.source === "law";
+  const bill = law && r.field === "국회 본회의 가결";
+  return law && !bill && !isGazetteField(r.field) ? r.effectiveOn : r.revisedOn;
+}
+
+/**
+ * 변경 내역 정렬(2026-12-05): 날짜 칸 날짜(listDateOf) 최신 순(new) / 오래된 순(old). 날짜가 없는 줄은 방향과 상관없이 맨 뒤.
+ * 같으면 예전 순서(감지일 최신 → 해당 여부 순서 → 감지 시각 최신 → id 큰 것, compareForList "new").
+ */
+export function compareByListDate(a: ChangeRow, b: ChangeRow, sort: ListSort = "new"): number {
+  const da = listDateOf(a);
+  const db = listDateOf(b);
+  if (!da || !db) {
+    if (da) return -1;
+    if (db) return 1;
+  } else if (da !== db) {
+    return sort === "old" ? da.localeCompare(db) : db.localeCompare(da);
+  }
+  return compareForList(a, b, "new");
+}
+
+/**
+ * 변경 내역 한 페이지. 정렬 기준이 날짜 칸 날짜이고 법령 시행일은 관련 법령 표와 맞춘 값이라(withLawVersionDates),
+ * 기간·거르기에 맞는 줄을 모두 읽어 시행일을 맞추고 정렬한 뒤 이 페이지 줄만 돌려준다(쪽을 넘겨도 차례가 이어진다).
  */
 export async function loadChangesPage(
   db: SupabaseClient,
   opts: { query: ListQuery; range: PeriodRange; page: number; pageSize?: number },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
-  const index: { id: number; detectedAt: string; applies: Applies }[] = [];
+  const all: ChangeRow[] = [];
   const BATCH = 1000;
   for (let from = 0; ; from += BATCH) {
-    const { data, error } = await applyListFilter(
-      db.from("regulation_changes").select("id, detected_at, applies"),
-      opts.query,
-      opts.range,
-    )
+    const { data, error } = await applyListFilter(db.from("regulation_changes").select(CHANGE_COLUMNS), opts.query, opts.range)
       .order("id")
       .range(from, from + BATCH - 1);
     if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
-    for (const r of data ?? []) index.push({ id: Number(r.id), detectedAt: String(r.detected_at), applies: r.applies as Applies });
+    for (const r of data ?? []) all.push(toChangeRow(r));
     if (!data || data.length < BATCH) break;
   }
-  index.sort((a, b) => compareForList(a, b, opts.query.sort));
-  const total = index.length;
+  const rows = (await withLawVersionDates(db, all)).sort((a, b) => compareByListDate(a, b, opts.query.sort));
+  const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, opts.page), pageCount);
-  const ids = index.slice((page - 1) * size, page * size).map((r) => r.id);
-  if (ids.length === 0) return { rows: [], total, page, pageCount, pageSize: size };
-
-  const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).in("id", ids);
-  if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
-  const order = new Map(ids.map((id, i) => [id, i]));
-  const rows = (data ?? []).map(toChangeRow).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  return { rows: await withLawVersionDates(db, rows), total, page, pageCount, pageSize: size };
+  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size };
 }
 
 /**

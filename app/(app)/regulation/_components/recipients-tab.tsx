@@ -1,71 +1,78 @@
-import { Panel } from "@/app/(app)/page-frame";
 import { deleteRecipientAction, setRecipientEnabledAction } from "../_lib/actions";
 import type { Recipient } from "../_lib/recipients";
 import { AddRecipientForm } from "./add-recipient-form";
-import { seoulDay } from "./view";
+import { DateBoxes, DetailSection, DetailTags, DetailTitle, MasterDetail, MasterHead, type MasterRow } from "./master-detail";
+import { Pager } from "./pager";
+import { seoulDay, viewHref } from "./view";
+import type { ViewState } from "./view";
 
-// 알림 받는 사람 탭. 목록(주소, 이름·메모, 받기 켜기/끄기, 추가한 날짜, 삭제) + 추가 칸.
+// 알림 받는 사람 탭(2026-12-05 왼쪽 표 + 오른쪽 상세, master-detail.tsx). 추가 칸(add-recipient-form.tsx)은 표 위 그대로.
+// 왼쪽 표: 받는 사람(이름·메모 굵게, 없으면 메일 주소) + 작은 줄 메일 주소 | 받기 켜짐/꺼짐. 한 쪽 10줄.
+// 오른쪽: 고른 사람(?sel=번호, 없으면 첫 줄)의 받기 켜기/끄기, 이름·메모, 메일 주소, 추가한 날짜, 삭제(지금 있는 동작 그대로).
 
-export function RecipientsTab({ recipients }: { recipients: Recipient[] }) {
+export function RecipientsTab({ recipients, view }: { recipients: Recipient[]; view: ViewState }) {
+  const total = recipients.length;
+  const pageCount = Math.max(1, Math.ceil(total / view.size));
+  const page = Math.min(view.page, pageCount);
+  const pageRows = recipients.slice((page - 1) * view.size, page * view.size);
+  const sel = pageRows.find((r) => String(r.id) === view.sel) ?? pageRows[0] ?? null;
+  const rows: MasterRow[] = pageRows.map((r) => ({
+    key: String(r.id),
+    href: viewHref(view, { sel: String(r.id), page }),
+    item: null,
+    title: r.label || r.email,
+    sub: r.label ? r.email : undefined,
+    date: r.enabled ? "받기 켜짐" : "받기 꺼짐",
+  }));
+
   return (
-    <Panel>
-      <p className="mb-3 rounded-md bg-brand-sky-pale px-3 py-2 text-[12.5px] text-brand-navy">
-        메일 보내기는 준비 중입니다. 변경 내역은 화면에서 볼 수 있습니다.
-      </p>
-
+    <div>
+      <p className="mb-3 rounded-md bg-brand-sky-pale px-3 py-2 text-[12.5px] text-brand-navy">메일 보내기는 준비 중입니다. 변경 내역은 화면에서 볼 수 있습니다.</p>
       <AddRecipientForm />
+      <MasterDetail
+        size={view.size}
+        page={page}
+        noItem
+        label="알림 받는 사람 목록"
+        head={<MasterHead noItem title="받는 사람" date="받기" />}
+        rows={rows}
+        selectedKey={sel ? String(sel.id) : null}
+        mobileOpenKey={view.sel}
+        detail={sel ? <RecipientDetail r={sel} /> : null}
+        empty="등록된 받는 사람이 없습니다."
+        footer={total > 0 ? <Pager view={view} page={page} pageCount={pageCount} total={total} className="" /> : null}
+      />
+    </div>
+  );
+}
 
-      {recipients.length === 0 ? (
-        <p className="py-8 text-center text-ink">등록된 받는 사람이 없습니다.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[12px] text-ink">
-                <th className="py-1.5 pr-3 font-semibold">메일 주소</th>
-                <th className="py-1.5 pr-3 font-semibold">이름·메모</th>
-                <th className="py-1.5 pr-3 font-semibold">받기</th>
-                <th className="py-1.5 pr-3 font-semibold">추가한 날짜</th>
-                <th className="py-1.5 font-semibold" />
-              </tr>
-            </thead>
-            <tbody>
-              {recipients.map((r) => (
-                <tr key={r.id} className={`border-b border-line-soft ${r.enabled ? "" : "text-ink"}`}>
-                  <td className="py-2 pr-3 font-semibold">{r.email}</td>
-                  <td className="py-2 pr-3">{r.label || <span className="text-ink">-</span>}</td>
-                  <td className="py-2 pr-3">
-                    <form action={setRecipientEnabledAction.bind(null, r.id, !r.enabled)}>
-                      <button
-                        type="submit"
-                        role="switch"
-                        aria-checked={r.enabled}
-                        className="inline-flex items-center gap-1.5 text-[12.5px] text-ink"
-                      >
-                        <span className={`inline-block h-4 w-7 rounded-full p-0.5 ${r.enabled ? "bg-brand-sky" : "bg-line"}`}>
-                          <span className={`block h-3 w-3 rounded-full bg-white ${r.enabled ? "translate-x-3" : ""}`} />
-                        </span>
-                        {r.enabled ? "켜짐" : "꺼짐"}
-                      </button>
-                    </form>
-                  </td>
-                  <td className="py-2 pr-3 text-ink tabular-nums">{seoulDay(r.createdAt)}</td>
-                  <td className="py-2 text-right">
-                    <form action={deleteRecipientAction.bind(null, r.id)}>
-                      <button
-                        type="submit"
-                        className="rounded-md border border-line px-2 py-1 text-[12.5px] text-ink hover:border-brand-navy hover:text-brand-navy"
-                      >
-                        삭제
-                      </button>
-                    </form>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Panel>
+function RecipientDetail({ r }: { r: Recipient }) {
+  return (
+    <article className="text-[13.5px] text-ink">
+      <DetailTags kind="받는 사람" badges={<span className="text-[12.5px] font-semibold text-brand-navy">{r.enabled ? "받기 켜짐" : "받기 꺼짐"}</span>} />
+      <DetailTitle title={r.label || r.email} />
+      <DateBoxes boxes={[{ label: "추가한 날짜", value: seoulDay(r.createdAt) }]} />
+      <DetailSection title="받기">
+        <form action={setRecipientEnabledAction.bind(null, r.id, !r.enabled)}>
+          <button type="submit" role="switch" aria-checked={r.enabled} className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+            <span className={`inline-block h-4 w-7 rounded-full p-0.5 ${r.enabled ? "bg-brand-sky" : "bg-line"}`}>
+              <span className={`block h-3 w-3 rounded-full bg-white ${r.enabled ? "translate-x-3" : ""}`} />
+            </span>
+            {r.enabled ? "켜짐" : "꺼짐"}
+          </button>
+        </form>
+      </DetailSection>
+      <DetailSection title="이름·메모">
+        <p>{r.label || "-"}</p>
+      </DetailSection>
+      <DetailSection title="메일 주소">
+        <p className="break-all">{r.email}</p>
+      </DetailSection>
+      <form action={deleteRecipientAction.bind(null, r.id)} className="mt-2">
+        <button type="submit" className="rounded-md border border-line px-3 py-1 text-[13px] text-ink hover:border-brand-navy hover:text-brand-navy">
+          삭제
+        </button>
+      </form>
+    </article>
   );
 }

@@ -37,18 +37,37 @@ export type ViewState = {
   itemList: number[]; // ?item=19,15,4 (쉼표). 변경 내역 품목 거르기(하나라도 해당하면 보임). 예전 ?item=19 도 그대로. 숫자가 아닌 값은 무시
   itemsView: "list" | "grid"; // 품목 탭 보기: 목록+상세(기본) / 한눈에 보기(?view=grid)
   soon: boolean; // 관련 법령 탭: 곧 시행·시행 예정 묶음만(?soon=1)
+  lawSort: LawSort; // 관련 법령 탭 정렬(?lsort=eff|eff_old, 기본 name 이름 가나다순, 2026-12-05)
   q: string; // 품목 검색어
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
   countries: OverseasCountry[]; // 해외 규제 탭 나라 거르기(?country=US,JP, 여러 개). 비면 전체
   docKind: string | null; // 해외 규제 탭 문서 종류 거르기(?dtype=공고, 한국어 이름 · 이름 없는 종류는 원문 · 종류 없음은 "-"). 없으면 전체
   overseasSort: OverseasSort; // 해외 규제 탭 정렬(?sort=pub_old|eff|eff_old, 기본 pub 공포일 최신)
+  /**
+   * 고른 줄(?sel=, 2026-12-05 왼쪽 목록 + 오른쪽 상세). 변경 내역·예고·해외 규제·알림 받는 사람은 줄 번호, 관련 법령은 묶음 열쇠.
+   * 없거나 지금 목록에 없으면 첫 줄. viewHref 는 바꿀 값에 sel 을 줄 때만 남긴다(거르기·쪽을 바꾸면 지워져 첫 줄로).
+   */
+  sel: string | null;
+  /**
+   * 왼쪽 표 한 쪽 줄 수(?size=, 2026-12-05). 넓은 화면에서 상자 높이를 재서 화면(fit-frame.tsx)이 정한다. 5~50, 없으면 10.
+   * 주소에는 기본값(10)이 아닐 때만 남는다(메일·홈 링크는 기본 화면 값으로 만들어 들어가지 않는다).
+   */
+  size: number;
 };
+
+/** 한 쪽 줄 수 기본값·범위(?size=) */
+export const DEFAULT_SIZE = 10;
+export const MIN_SIZE = 5;
+export const MAX_SIZE = 50;
 
 /**
  * 해외 규제 탭 정렬: pub(기본) 공포일 최신 / pub_old 공포일 오래된 순 / eff 시행일 최신 / eff_old 시행일 오래된 순.
  * 값이 없는 줄("-")은 정렬 방향과 상관없이 늘 맨 뒤. 같으면 공포일 최신 → id.
  */
 export type OverseasSort = "pub" | "pub_old" | "eff" | "eff_old";
+
+/** 관련 법령 탭 정렬(2026-12-05): name 이름 순(기본) / eff 시행일 최신 / eff_old 시행일 오래된 순. 시행일이 없는 묶음은 늘 맨 뒤 */
+export type LawSort = "name" | "eff" | "eff_old";
 
 const OVERSEAS_SORTS: OverseasSort[] = ["pub", "pub_old", "eff", "eff_old"];
 
@@ -118,6 +137,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     itemList,
     itemsView: one("view") === "grid" ? "grid" : "list",
     soon: one("soon") === "1",
+    lawSort: one("lsort") === "eff" ? "eff" : one("lsort") === "eff_old" ? "eff_old" : "name",
     q: (one("q") ?? "").slice(0, 50),
     hsIssues: tab === "items" && one("hs") === "issues",
     countries:
@@ -126,6 +146,12 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
         : [],
     docKind: tab === "overseas" && one("dtype") ? (one("dtype") as string).slice(0, 80) : null,
     overseasSort: tab === "overseas" && OVERSEAS_SORTS.includes(one("sort") as OverseasSort) ? (one("sort") as OverseasSort) : "pub",
+    size: (() => {
+      const n = Number(one("size"));
+      return Number.isInteger(n) && n > 0 ? Math.min(MAX_SIZE, Math.max(MIN_SIZE, n)) : DEFAULT_SIZE;
+    })(),
+    // 줄 번호나 묶음 열쇠("law|화장품법"). 목록의 열쇠와 같은지만 비교하므로 길이만 자른다
+    sel: one("sel") ? (one("sel") as string).slice(0, 200) : null,
   };
 }
 
@@ -136,9 +162,9 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "soon"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "soon", "lawSort"];
 
-/** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. 예전 ?size= 는 읽지도 쓰지도 않는다. */
+/** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. ?size=(한 쪽 줄 수)는 기본값이 아닐 때 그대로 넘긴다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   const resetPage = PAGE_RESET_KEYS.some((k) => k in change) && !("page" in change);
   const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
@@ -164,8 +190,11 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab === "items" && v.q) p.set("q", v.q);
   if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
   if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
+  // 품목 탭 왼쪽 목록·알림 받는 사람도 10줄씩 쪽 넘김(2026-12-05)
+  if ((v.tab === "items" || v.tab === "recipients") && v.page > 1) p.set("page", String(v.page));
   if (v.tab === "laws") {
     if (v.soon) p.set("soon", "1");
+    if (v.lawSort !== "name") p.set("lsort", v.lawSort);
     if (v.page > 1) p.set("page", String(v.page));
   }
   if (v.tab === "overseas") {
@@ -179,6 +208,10 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
     } else if (v.period !== OVERSEAS_DEFAULT_PERIOD) p.set("period", String(v.period));
     if (v.page > 1) p.set("page", String(v.page));
   }
+  // 한 쪽 줄 수: 기본값이 아니면 목록 탭 주소에 남긴다(탭을 오가도 다시 재지 않게)
+  if (v.size !== DEFAULT_SIZE) p.set("size", String(v.size));
+  // 고른 줄: 바꿀 값에 sel 을 준 주소에만(거르기·쪽·탭을 바꾸면 지워져 첫 줄로)
+  if ("sel" in change && change.sel) p.set("sel", change.sel);
   const s = p.toString().replace(/%2C/g, ","); // ?item=19,15,4 는 쉼표 그대로 보이게
   return s ? `/regulation?${s}` : "/regulation";
 }

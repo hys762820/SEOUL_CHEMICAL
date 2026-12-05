@@ -40,9 +40,64 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} target="_blank" rel="noopener noreferrer" className="text-brand-sky hover:underline">{children}</a>;
 }
 
-export function SiteSources({ auAccessedOn, billCheckedOn = null }: { auAccessedOn: string; billCheckedOn?: string | null }) {
+/**
+ * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
+ * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
+ */
+type LicenseGroup = "cn" | "vn" | "jp" | "au" | "us" | "uk" | "at" | "se" | "in" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "jp", "au", "us", "uk", "at", "se", "in", "eu-cellar", "eu-a2m", "ca", "tw"];
+
+export function licenseGroup(source: string): LicenseGroup | null {
+  const map: Record<string, LicenseGroup> = {
+    "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
+    "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
+    "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra",
+  };
+  return map[source] ?? null;
+}
+
+/** 해외 규제 오른쪽 상세 맨 아래 출처 한 줄: 그 사이트의 출처·라이선스 문구 */
+export function OverseasLicense({ source, auAccessedOn }: { source: string; auAccessedOn: string }) {
+  const g = licenseGroup(source);
+  return g ? <LicenseText group={g} auAccessedOn={auAccessedOn} /> : null;
+}
+
+function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedOn: string }) {
   const [y, m, d] = auAccessedOn.split("-").map(Number);
   const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  switch (group) {
+    case "cn":
+      return <>중국: 来源：中国政府网、中华人民共和国应急管理部. 원자료의 출처와 원문 링크를 각 문서에 표시합니다. 본문에서 품목·규제 단어를 찾으며 첨부파일 내부는 검색하지 않습니다.</>;
+    case "vn":
+      return <>베트남: Nguồn: Cục Thông tin và Truyền thông Chính phủ (www.chinhphu.vn), vanban.chinhphu.vn.</>;
+    case "jp":
+      return <>일본: e-Gov 법령검색 자료를 가공(AI 번역)했습니다. <Link href="https://laws.e-gov.go.jp/terms">이용규약(PDL1.0)</Link>.</>;
+    case "au":
+      return <>호주: Based on content from the Federal Register of Legislation at {d} {months[m - 1]} {y}. For the latest information on Australian Government legislation please go to <Link href="https://www.legislation.gov.au">https://www.legislation.gov.au</Link>. <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link> · <Link href="https://www.legislation.gov.au/terms-of-use">이용조건</Link>.</>;
+    case "us":
+      return <>미국: Federal Register 자료를 선별·번역한 참고 정보입니다. 법적 확인은 원문과 공식 관보를 따릅니다.</>;
+    case "uk":
+      return <>영국: Contains public sector information licensed under the <Link href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</Link>.</>;
+    case "at":
+      return <>오스트리아: Datenquelle: Rechtsinformationssystem des Bundes (RIS). <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link> · <Link href="https://www.ris.bka.gv.at/RisInfo/OGD-FAQ.pdf">OGD 이용조건</Link>. 자료를 선별·번역했습니다.</>;
+    case "se":
+      return <>스웨덴: Källa: Sveriges riksdag. 시행일 출처: Regeringskansliet. <Link href="https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/">공개데이터 안내</Link>.</>;
+    case "in":
+      return <>인도: Department of Chemicals and Petrochemicals, Government of India. 공고 제목·날짜·링크를 선별했습니다. <Link href="https://chemicals.gov.in/website-policies">Website Policies</Link>.</>;
+    case "eu-cellar":
+      return <>EU 관보: 유럽연합 출판국 CELLAR, Commission Decision 2011/833/EU. 법적 효력은 EU 관보 정본에 있습니다. <Link href="https://eur-lex.europa.eu/content/legal-notice/legal-notice.html">EUR-Lex 이용조건</Link>.</>;
+    case "eu-a2m":
+      return <>EU 수입 조치: European Commission, Access2Markets. <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link> · <Link href="https://commission.europa.eu/legal-notice_en">이용조건</Link>. 일반 관세를 제외한 조치를 선별하여 원산지·회사별 세율을 묶고 한국어로 정리했습니다.</>;
+    case "ca":
+      return <>캐나다: Department of Justice Canada. <Link href="https://laws-lois.justice.gc.ca/eng/regulations/SI-97-5/FullText.html">Reproduction of Federal Law Order(SI/97-5)</Link>에 따라 옮긴 비공식 참고 정보입니다.</>;
+    case "tw":
+      return <>대만: 法務部 全國法規資料庫. <Link href="https://data.gov.tw/license/">政府資料開放授權條款 第1版</Link> · <Link href="https://law.moj.gov.tw/Service/Copyright.aspx">자료 개방 선언</Link>. 원자료를 선별·번역했습니다.</>;
+    case "kotra":
+      return <>KOTRA 동향: KOTRA 글로벌 이슈 모니터링(공공데이터포털). 공공데이터포털 데이터셋의 이용조건을 따릅니다.</>;
+  }
+}
+
+export function SiteSources({ auAccessedOn, billCheckedOn = null }: { auAccessedOn: string; billCheckedOn?: string | null }) {
   return (
     <SourceToggle credits={
       <div className="mb-2 space-y-1">
@@ -62,19 +117,11 @@ export function SiteSources({ auAccessedOn, billCheckedOn = null }: { auAccessed
         <p>행정예고 게시물별 조건: <Link href="https://www.mfds.go.kr/wpge/m_34/de010803l001.do">식약처</Link> · <Link href="https://www.rda.go.kr/datacprprot.do">농진청</Link> · <Link href="https://www.customs.go.kr/kcs/cm/cntnts/cntntsView.do?mi=7421&cntntsId=2610">관세청 저작권정책</Link>. 공공누리 유형 및 별도 권리 표시는 각 원문을 따릅니다.</p>
         <p>법제처 자료: <Link href="https://moleg.go.kr/menu.es?mid=a10205040000">저작권정책</Link>. 관보·법률안은 각 행의 발행기관·공포일·원문 링크를 함께 확인하세요.</p>
         <p className="font-semibold text-brand-navy">해외 이용조건</p>
-        <p>중국: 来源：中国政府网、中华人民共和国应急管理部. 원자료의 출처와 원문 링크를 각 문서에 표시합니다. 본문에서 품목·규제 단어를 찾으며 첨부파일 내부는 검색하지 않습니다.</p>
-        <p>베트남: Nguồn: Cục Thông tin và Truyền thông Chính phủ (www.chinhphu.vn), vanban.chinhphu.vn.</p>
-        <p>일본: e-Gov 법령검색 자료를 가공(AI 번역)했습니다. <Link href="https://laws.e-gov.go.jp/terms">이용규약(PDL1.0)</Link>.</p>
-        <p>호주: Based on content from the Federal Register of Legislation at {d} {months[m - 1]} {y}. For the latest information on Australian Government legislation please go to <Link href="https://www.legislation.gov.au">https://www.legislation.gov.au</Link>. <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link> · <Link href="https://www.legislation.gov.au/terms-of-use">이용조건</Link>.</p>
-        <p>미국: Federal Register 자료를 선별·번역한 참고 정보입니다. 법적 확인은 원문과 공식 관보를 따릅니다.</p>
-        <p>영국: Contains public sector information licensed under the <Link href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</Link>.</p>
-        <p>오스트리아: Datenquelle: Rechtsinformationssystem des Bundes (RIS). <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link> · <Link href="https://www.ris.bka.gv.at/RisInfo/OGD-FAQ.pdf">OGD 이용조건</Link>. 자료를 선별·번역했습니다.</p>
-        <p>스웨덴: Källa: Sveriges riksdag. 시행일 출처: Regeringskansliet. <Link href="https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/">공개데이터 안내</Link>.</p>
-        <p>인도: Department of Chemicals and Petrochemicals, Government of India. 공고 제목·날짜·링크를 선별했습니다. <Link href="https://chemicals.gov.in/website-policies">Website Policies</Link>.</p>
-        <p>EU 관보: 유럽연합 출판국 CELLAR, Commission Decision 2011/833/EU. 법적 효력은 EU 관보 정본에 있습니다. <Link href="https://eur-lex.europa.eu/content/legal-notice/legal-notice.html">EUR-Lex 이용조건</Link>.</p>
-        <p>EU 수입 조치: European Commission, Access2Markets. <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link> · <Link href="https://commission.europa.eu/legal-notice_en">이용조건</Link>. 일반 관세를 제외한 조치를 선별하여 원산지·회사별 세율을 묶고 한국어로 정리했습니다.</p>
-        <p>캐나다: Department of Justice Canada. <Link href="https://laws-lois.justice.gc.ca/eng/regulations/SI-97-5/FullText.html">Reproduction of Federal Law Order(SI/97-5)</Link>에 따라 옮긴 비공식 참고 정보입니다.</p>
-        <p>대만: 法務部 全國法規資料庫. <Link href="https://data.gov.tw/license/">政府資料開放授權條款 第1版</Link> · <Link href="https://law.moj.gov.tw/Service/Copyright.aspx">자료 개방 선언</Link>. 원자료를 선별·번역했습니다.</p>
+        {LICENSE_ORDER.map((g) => (
+          <p key={g}>
+            <LicenseText group={g} auAccessedOn={auAccessedOn} />
+          </p>
+        ))}
         <p>품목 외국어 이름: Wikidata 구조화 데이터, <Link href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</Link> · <Link href="https://www.wikidata.org/wiki/Wikidata:Licensing">라이선스 안내</Link>. 이름 후보를 품목 정보와 대조하여 사용합니다.</p>
         <p>시행일은 원문에 적힌 날짜이며 찾지 못하면 -로 표시합니다. 제3자 저작물·로고·별도 권리 표시는 각 원자료의 조건을 따릅니다.</p>
       </div>

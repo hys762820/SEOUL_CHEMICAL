@@ -1,0 +1,211 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { LIST_ANCHOR } from "./pager";
+import { FitFrame } from "./fit-frame";
+import { RowKeys } from "./row-keys";
+
+// 규제 화면 탭들이 같이 쓰는 "왼쪽 표 + 오른쪽 상세" 틀(2026-12-05). 서버에서 그린다(펼치기·화살표 키만 row-keys.tsx).
+// - 넓은 화면(md 이상): 왼쪽 표 약 40% | 사이 16px | 오른쪽 상세 약 60%. 두 상자는 같은 높이로 고정(창 아래 끝까지, 최소 640px, fit-frame.tsx).
+//   왼쪽은 안쪽 스크롤 없이 한 쪽 줄 수(?size=)를 상자 높이에 맞춰 꽉 채우고, 쪽 넘김("전체 N건" + ‹ 1 2 ›)은 왼쪽 상자 맨 아래.
+//   오른쪽 상세가 길면 오른쪽 상자 안에서만 스크롤(다른 줄을 고르면 맨 위). 머리줄 메뉴가 상자 밖으로 펼쳐져야 해서 왼쪽 상자는 넘침을 자르지 않는다.
+// - 좁은 화면: 높이 고정 없이 10줄, 오른쪽 상자 없이 한 줄씩 쌓고, 고른 줄(주소에 ?sel= 이 있을 때) 바로 아래에 상세.
+// - 상자: 흰 바탕, 1px 테두리 #dfe4ee, 모서리 6px. 머리줄: 옅은 회색 #f3f5f9, 13px 굵게, 아래 1px 선.
+//   줄: 위아래 11px · 좌우 16px, 줄 사이 1px 옅은 선, 세로 가운데. 마우스를 올리면 아주 옅은 바탕. 고른 줄은 옅은 하늘색 #e8f4fb 만(왼쪽 띠 없음).
+
+export const MD_BORDER = "border-[#dfe4ee]";
+export const MD_HEAD_BG = "bg-[#f3f5f9]";
+export const MD_SELECTED_BG = "bg-[#e8f4fb]";
+/** 넓은 화면 두 상자 높이(fit-frame.tsx 가 재서 --md-h 로 준다. 재기 전에는 600px) */
+export const MD_FIT_HEIGHT = "md:h-[var(--md-h,600px)]";
+/** 머리줄 거르기가 걸렸을 때 글자 색 */
+export const MD_FILTER_ON = "text-[#1c6f99]";
+
+/** 왼쪽 표 칸: 품목 | 이름 + 작은 줄 | 날짜(오른쪽). 넓은 화면만 칸으로 나누고 좁은 화면은 쌓는다 */
+export const MD_COLS = "grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-0.5 md:grid-cols-[88px_minmax(0,1fr)_auto] md:items-center";
+/** 품목 칸이 없는 표(알림 받는 사람): 이름 + 작은 줄 | 오른쪽 */
+export const MD_COLS_2 = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5";
+
+/** 한 줄의 모양(왼쪽 표) */
+export type MasterRow = {
+  key: string; // ?sel= 값
+  href: string; // 이 줄을 고르는 주소
+  item: ReactNode; // 품목 칸(글자, 링크 아님: 줄 전체가 링크)
+  title: string; // 이름(굵게, 한 줄로 자르고 전체는 title)
+  titleLang?: string;
+  sub?: ReactNode; // 이름 아래 작은 회색 한 줄
+  date?: ReactNode; // 오른쪽 날짜(한 줄)
+};
+
+export function MasterDetail({
+  head,
+  rows,
+  selectedKey,
+  mobileOpenKey,
+  detail,
+  empty,
+  footer,
+  label,
+  above,
+  noItem = false,
+  size,
+  page,
+}: {
+  head: ReactNode; // 머리줄(MasterHead)
+  rows: MasterRow[];
+  selectedKey: string | null; // 넓은 화면에서 고른 줄(없으면 첫 줄)
+  mobileOpenKey: string | null; // 좁은 화면에서 상세를 펼칠 줄(주소에 ?sel= 이 있을 때만)
+  detail: ReactNode; // 고른 줄 상세(오른쪽 상자 안, 좁은 화면은 그 줄 아래)
+  empty: ReactNode; // 줄이 없을 때 왼쪽 상자 안 글
+  footer?: ReactNode; // 쪽 넘김("전체 N건" 포함). 왼쪽 상자 맨 아래
+  label: string; // 화면 읽기 프로그램용 목록 이름
+  above?: ReactNode; // 왼쪽 상자 머리줄 위(조건 칩 등)
+  noItem?: boolean; // 품목 칸 없이 두 칸(알림 받는 사람)
+  size: number; // 지금 한 쪽 줄 수(?size=)
+  page: number; // 지금 쪽(줄 수가 바뀌면 보던 첫 줄이 든 쪽으로)
+}) {
+  return (
+    <FitFrame size={size} page={page} anchor={anchorOf(rows, mobileOpenKey, size, page)} className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <section
+        id={LIST_ANCHOR}
+        aria-label={label}
+        data-list-box
+        className={`flex min-w-0 scroll-mt-4 flex-col overflow-visible rounded-md border ${MD_BORDER} bg-white ${MD_FIT_HEIGHT}`}
+      >
+        {above && <div data-list-above>{above}</div>}
+        {head}
+        {rows.length === 0 ? (
+          <div className="flex-1 px-4 py-10 text-center text-[14px] text-ink">{empty}</div>
+        ) : (
+          <RowKeys className="flex-1">
+            <ul className="divide-y divide-line-soft">
+              {rows.map((r) => {
+                const on = r.key === selectedKey;
+                return (
+                  <li key={r.key}>
+                    <Link
+                      href={r.href}
+                      scroll={false}
+                      data-row
+                      aria-current={on ? "true" : undefined}
+                      className={`${noItem ? MD_COLS_2 : MD_COLS} px-4 py-[11px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                        on ? MD_SELECTED_BG : "hover:bg-canvas"
+                      }`}
+                    >
+                      {!noItem && <span className="min-w-0 truncate text-[13px] font-semibold text-brand-navy">{r.item}</span>}
+                      <span className="min-w-0">
+                        <span lang={r.titleLang} title={r.title} className="block truncate text-[14px] leading-snug font-bold text-ink">
+                          {r.title}
+                        </span>
+                        {r.sub && <span className="block truncate text-[12px] leading-snug text-muted">{r.sub}</span>}
+                      </span>
+                      {r.date ? <span className={`text-[12.5px] whitespace-nowrap text-ink tabular-nums ${noItem ? "text-right" : "md:text-right"}`}>{r.date}</span> : <span />}
+                    </Link>
+                    {/* 좁은 화면: 고른 줄 바로 아래 상세 */}
+                    {r.key === mobileOpenKey && <div className="border-t border-line-soft bg-white px-4 py-4 md:hidden">{detail}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          </RowKeys>
+        )}
+        {footer && (
+          <div data-list-foot className="border-t border-line-soft px-4 py-3">
+            {footer}
+          </div>
+        )}
+      </section>
+      {/* 고른 줄이 바뀌면 새로 그려 스크롤이 맨 위로(key) */}
+      <section
+        key={selectedKey ?? "none"}
+        aria-label="자세히"
+        className={`hidden min-w-0 rounded-md border ${MD_BORDER} bg-white px-6 py-5 md:block md:overflow-y-auto ${MD_FIT_HEIGHT}`}
+      >
+        {rows.length === 0 ? <p className="py-10 text-center text-[14px] text-ink">고를 줄이 없습니다.</p> : detail}
+      </section>
+    </FitFrame>
+  );
+}
+
+/** 줄 수가 바뀔 때 놓치지 않을 줄: 주소로 고른 줄(?sel=)이 이 쪽에 있으면 그 줄의 전체 순번, 없으면 undefined(지금 쪽 첫 줄) */
+function anchorOf(rows: MasterRow[], explicitKey: string | null, size: number, page: number): number | undefined {
+  const i = explicitKey == null ? -1 : rows.findIndex((r) => r.key === explicitKey);
+  return i < 0 ? undefined : (page - 1) * size + i;
+}
+
+/** 머리줄: 품목 | 이름 | 날짜 칸 이름(거르기 단추가 들어간다) */
+export function MasterHead({ item, title, date, noItem = false }: { item?: ReactNode; title: ReactNode; date?: ReactNode; noItem?: boolean }) {
+  return (
+    <div data-list-head className={`${noItem ? MD_COLS_2 : MD_COLS} rounded-t-md border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-[13px] font-bold text-ink`}>
+      {!noItem && <div className="min-w-0">{item}</div>}
+      <div className="min-w-0">{title}</div>
+      <div className={noItem ? "text-right" : "md:text-right"}>{date}</div>
+    </div>
+  );
+}
+
+// ---- 오른쪽 상세 조각(위에서 아래 순서: 태그 줄 → 제목 + 원문 링크 → 날짜 상자 → 적용 여부 → 관련 품목 → 원문 글 → 출처) ----
+
+/** 태그 줄: 구분(작은 남색 테두리) + 세부 글자 + 기한 배지 */
+export function DetailTags({ kind, detail, badges }: { kind: ReactNode; detail?: ReactNode; badges?: ReactNode }) {
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+      <span className="inline-block rounded border border-brand-navy px-1.5 py-px text-[11.5px] font-bold text-brand-navy">{kind}</span>
+      {detail && <span className="font-semibold text-brand-navy">{detail}</span>}
+      {badges}
+    </div>
+  );
+}
+
+/** 제목(20~21px 남색 굵게) + 바로 아래 원문 링크들 */
+export function DetailTitle({ title, lang, links = [], note }: { title: string; lang?: string; links?: { label: string; url: string }[]; note?: ReactNode }) {
+  return (
+    <div className="mb-4">
+      <h2 lang={lang} className="text-[20.5px] leading-snug font-extrabold tracking-[-0.02em] break-words text-brand-navy">
+        {title}
+      </h2>
+      {note}
+      {links.length > 0 && (
+        <p className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px]">
+          {links.map((l) => (
+            <a key={l.url + l.label} href={l.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-sky hover:underline">
+              {l.label} ↗<span className="sr-only"> (새 창에서 열림)</span>
+            </a>
+          ))}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** 날짜 상자(옅은 회색 작은 상자 가로로): 공포 / 시행(+ 배지) / 의결 등 */
+export function DateBoxes({ boxes }: { boxes: { label: string; value: ReactNode; badge?: ReactNode }[] }) {
+  if (boxes.length === 0) return null;
+  return (
+    <div className="mb-4 flex flex-wrap gap-2">
+      {boxes.map((b) => (
+        <div key={b.label} className="min-w-[120px] rounded-md bg-canvas px-3 py-2">
+          <p className="text-[11.5px] font-semibold text-muted">{b.label}</p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-ink tabular-nums">
+            {b.value}
+            {b.badge}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 상세 한 칸(작은 남색 제목 + 내용) */
+export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mb-4 text-[13.5px] text-ink">
+      <h3 className="mb-1 text-[12.5px] font-bold text-brand-navy">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+/** 맨 아래 가는 선 위 출처 한 줄 */
+export function DetailSource({ children }: { children: ReactNode }) {
+  return <p className="mt-5 border-t border-line-soft pt-3 text-[12.5px] text-muted">{children}</p>;
+}

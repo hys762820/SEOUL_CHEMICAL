@@ -10,8 +10,11 @@ import { loadNoticeContent } from "../_lib/notice-actions";
 import { noticeState, noticeStateText } from "../_lib/notice-view";
 import type { NoticeState, NoticeView } from "../_lib/notice-view";
 import { AppliesBadge } from "./applies-badge";
-import { DateCell, ItemCell, ItemLead, SourceLink } from "./list-parts";
-import { LIST_CELL, LIST_ROW_CHANGES, dotDate } from "./view";
+import { APPLIES_MEANING } from "../_lib/applicability";
+import { RelatedList } from "./change-item";
+import { SourceLink } from "./list-parts";
+import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from "./master-detail";
+import { dotDate } from "./view";
 import type { ViewState } from "./view";
 
 const PILL = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
@@ -135,59 +138,37 @@ export function NoticeOpenLine({ notices, today }: { notices: NoticeView[]; toda
   );
 }
 
-/** 변경 내역 탭 구분 "예고" 한 줄: › | 품목(그 법령 관련 품목) | 예고명 + 원문 ↗ | 구분 "예고 입법·행정" | 해당 여부 | 의견 마감 · 상태 · 공고 */
-export function NoticeItem({ n, related, today, view }: { n: NoticeView; related: LawItems | null; today: string; view: ViewState }) {
-  const [open, setOpen] = useState(false);
-  const leadItems = related && !related.all ? related.items : [];
-  const leadAll = Boolean(related?.all);
+/**
+ * 변경 내역 구분 "예고" 고른 줄의 오른쪽 상세(2026-12-05, 예전 NoticeItem 펼친 곳 그대로 + 제목·날짜·관련 품목을 위로):
+ * 태그 줄(예고 입법·행정 + 상태) → 예고명 + 예고 원문 ↗ → 날짜 상자(공고 / 의견 마감) → 적용 여부 → 관련 품목 → 법령 → 예고 기간·부처 → 예고 내용 → 출처.
+ */
+export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; related: LawItems | null; today: string; view: ViewState }) {
   return (
-    <li className="py-4">
-      <div onClick={() => setOpen((v) => !v)} className={`cursor-pointer ${LIST_ROW_CHANGES}`}>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={`${n.title} 자세히 보기`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setOpen((v) => !v);
-          }}
-          className="mt-px inline-block w-3 text-[14.5px] leading-snug font-bold text-ink transition-transform focus-visible:outline-2 focus-visible:outline-brand-sky"
-          style={{ transform: open ? "rotate(90deg)" : "none" }}
-        >
-          ›
-        </button>
-        <ItemCell>{leadAll || leadItems.length > 0 ? <ItemLead items={leadItems} all={leadAll} view={view} /> : "-"}</ItemCell>
-        <div className={`${LIST_CELL} flex flex-wrap items-baseline gap-x-2.5 gap-y-1 md:contents`}>
-          <p className="min-w-0 text-[14.5px] leading-snug text-ink">
-            <b title={n.title}>{n.title}</b>
-            <SourceLink href={n.url} label="예고 원문" />
-          </p>
-          <span>
-            <NoticeKindBadge kind={n.kind} agency={n.agency} />
-          </span>
-        </div>
-        <div className={LIST_CELL}>
-          <AppliesBadge applies={n.applies} />
-        </div>
-        <div className={LIST_CELL}>
-          <DateCell main={`의견 마감 ${dotDate(n.endsOn)}`} sub={`공고 ${dotDate(n.noticedOn)}`} />
-        </div>
-      </div>
-      {open && (
-        <div className="mt-2 ml-[26px] space-y-1.5 bg-canvas px-3 py-2.5 text-[12.5px] text-ink">
-          <NoticeStateBadge s={noticeState(n, today)} />
-          <p>
-            <span className="mr-1.5 font-semibold">법령</span>
-            {n.lawName}
-          </p>
-          <NoticeMeta n={n} />
-          <NoticeContent id={n.id} hasContent={n.hasContent} />
-          <p>
-            <span className="mr-1.5 font-semibold">출처</span>
-            {n.agency ? `${n.agency} 누리집 행정예고 게시판` : "법제처 국민참여입법센터"}
-          </p>
-        </div>
-      )}
-    </li>
+    <article className="text-[13.5px] text-ink">
+      <DetailTags kind="예고" detail={n.agency ? `행정예고 · ${n.agency}` : `${n.kind}예고`} badges={<NoticeStateBadge s={noticeState(n, today)} />} />
+      <DetailTitle title={n.title} links={[{ label: "예고 원문", url: n.url }]} />
+      <DateBoxes
+        boxes={[
+          { label: "공고", value: dotDate(n.noticedOn) },
+          { label: "의견 마감", value: dotDate(n.endsOn) },
+        ]}
+      />
+      <DetailSection title="적용 여부">
+        <p>
+          <AppliesBadge applies={n.applies} /> <span className="text-ink">{APPLIES_MEANING[n.applies]}</span>
+        </p>
+      </DetailSection>
+      <DetailSection title="관련 품목">
+        <RelatedList related={related} view={view} />
+      </DetailSection>
+      <DetailSection title="법령">
+        <p>{n.lawName}</p>
+        <NoticeMeta n={n} />
+      </DetailSection>
+      <DetailSection title="예고 내용">
+        <NoticeContent id={n.id} hasContent={n.hasContent} />
+      </DetailSection>
+      <DetailSource>출처 {n.agency ? `${n.agency} 누리집 행정예고 게시판` : "법제처 국민참여입법센터"}</DetailSource>
+    </article>
   );
 }

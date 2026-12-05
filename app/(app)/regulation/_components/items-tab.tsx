@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { Panel } from "@/app/(app)/page-frame";
+import { MD_BORDER, MD_FIT_HEIGHT, MD_HEAD_BG, MD_SELECTED_BG } from "./master-detail";
+import { FitFrame } from "./fit-frame";
+import { LIST_ANCHOR, Pager } from "./pager";
+import { RowKeys } from "./row-keys";
 import { InfoTip } from "./info-tip";
 import { UseQuestion } from "./use-question";
 import { isRealSendOn } from "../_adapters/email";
@@ -61,7 +64,12 @@ export function ItemsTab({
   adLines?: Map<number, string[]>; // 품목별 덤핑방지관세 한 줄(antidumping-screen.ts adItemLines, 2026-12-04). 걸린 규칙이 있는 품목만
   lawCounts: Map<number, number>; // 품목별 관련 법령 묶음 수(관련 법령 탭을 그 품목으로 걸렀을 때와 같음, law-items.ts lawGroupCountForItem)
 }) {
-  const selected = details.find((d) => d.item.no === view.item) ?? details[0] ?? null;
+  // 왼쪽 목록 10개씩 쪽 넘김(2026-12-05, 안쪽 스크롤 대신). 고른 품목(?item=)이 있는 쪽을 연다(쪽을 넘기면 그 쪽 첫 품목).
+  const pageCount = Math.max(1, Math.ceil(details.length / view.size));
+  const itemIndex = view.item == null ? -1 : details.findIndex((d) => d.item.no === view.item);
+  const page = view.page > 1 ? Math.min(view.page, pageCount) : itemIndex >= 0 ? Math.floor(itemIndex / view.size) + 1 : 1;
+  const pageItems = details.slice((page - 1) * view.size, page * view.size);
+  const selected = pageItems.find((d) => d.item.no === view.item) ?? pageItems[0] ?? null;
   const toggle = (grid: boolean, label: string) => {
     const on = (view.itemsView === "grid") === grid;
     return (
@@ -78,7 +86,7 @@ export function ItemsTab({
   };
 
   return (
-    <Panel>
+    <div>
       {/* 위 줄 */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <form method="get" action="/regulation" className="flex min-w-0 flex-wrap items-center gap-2">
@@ -125,7 +133,7 @@ export function ItemsTab({
       ) : view.itemsView === "grid" ? (
         <ItemsGrid details={details} view={view} recentCounts={recentCounts} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-[330px_minmax(0,1fr)]">
+        <FitFrame size={view.size} page={page} anchor={itemIndex >= 0 ? itemIndex : undefined} className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[330px_minmax(0,1fr)]">
           {/* 휴대폰 폭: 목록 대신 품목 선택 상자 */}
           <div className="md:hidden">
             <ItemSelect
@@ -137,55 +145,68 @@ export function ItemsTab({
               }))}
             />
           </div>
-          {/* 왼쪽 품목 목록: 높이는 오른쪽 상세(접힌 "조회 설정·기록" 상자까지)의 아래 끝에 맞춘다(같은 grid 줄로 늘어나는 겉 상자 + 안쪽 absolute).
-              상세가 짧아도 최소 480px. 목록은 그 높이 안에서만 스크롤 */}
-          <div className="relative hidden md:block md:min-h-[480px]">
-          <nav aria-label="품목 목록" className="absolute inset-0 overflow-y-auto rounded-xl border border-line">
-            <ul className="divide-y divide-line-soft">
-              {details.map((d) => {
-                const on = selected?.item.no === d.item.no;
-                return (
-                  <li key={d.item.no}>
-                    <Link
-                      href={viewHref(view, { item: d.item.no })}
-                      scroll={false}
-                      aria-current={on ? "true" : undefined}
-                      className={`flex items-start gap-2 border-l-4 px-3 py-2.5 hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand-sky ${
-                        on ? "border-brand-navy bg-brand-sky-pale" : "border-transparent"
-                      }`}
-                    >
-                      <span className="w-6 shrink-0 pt-0.5 text-right text-[12.5px] text-ink tabular-nums">{d.item.no}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] leading-snug font-semibold text-ink">{d.item.nameKo}</span>
-                        <span className="block text-[13px] text-ink tabular-nums">CAS {d.item.cas}</span>
-                        <span className="mt-0.5 flex flex-wrap gap-1">
-                          {d.item.custom && <SmallTag className="border border-brand-sky text-brand-sky">추가 품목</SmallTag>}
-                          {!d.alertsEnabled && <SmallTag className="bg-line-soft text-ink">알림 꺼짐</SmallTag>}
-                          {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
+          {/* 왼쪽 품목 목록(다른 탭 왼쪽 표와 같은 상자·머리줄·고른 색·높이, master-detail.tsx·fit-frame.tsx). 한 쪽 줄 수는 상자 높이에 맞춤(?size=) */}
+          <section
+            id={LIST_ANCHOR}
+            aria-label="품목 목록"
+            data-list-box
+            className={`hidden scroll-mt-4 flex-col rounded-md border ${MD_BORDER} bg-white md:flex ${MD_FIT_HEIGHT}`}
+          >
+            <div data-list-head className={`rounded-t-md border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-[13px] font-bold text-ink`}>품목</div>
+            <RowKeys className="flex-1">
+              <ul className="divide-y divide-line-soft">
+                {pageItems.map((d) => {
+                  const on = selected?.item.no === d.item.no;
+                  return (
+                    <li key={d.item.no}>
+                      <Link
+                        href={viewHref(view, { item: d.item.no, page })}
+                        scroll={false}
+                        data-row
+                        aria-current={on ? "true" : undefined}
+                        className={`flex items-center gap-2 px-4 py-[11px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                          on ? MD_SELECTED_BG : "hover:bg-canvas"
+                        }`}
+                      >
+                        <span className="w-6 shrink-0 text-right text-[12.5px] text-ink tabular-nums">{d.item.no}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[14px] leading-snug font-bold text-ink">{d.item.nameKo}</span>
+                          {/* CAS 와 표시(추가 품목·알림 꺼짐·HS 코드 확인 필요)를 한 줄에: 줄 높이를 모두 같게 해야 한 쪽 줄 수가 상자에 맞는다 */}
+                          <span className="flex min-w-0 items-center gap-1 overflow-hidden text-[12px] whitespace-nowrap text-muted tabular-nums">
+                            <span className="shrink-0">CAS {d.item.cas}</span>
+                            {d.item.custom && <SmallTag className="shrink-0 border border-brand-sky text-brand-sky">추가 품목</SmallTag>}
+                            {!d.alertsEnabled && <SmallTag className="shrink-0 bg-line-soft text-ink">알림 꺼짐</SmallTag>}
+                            {hsMissing(d) && <SmallTag className="shrink-0 border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
+                          </span>
                         </span>
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-          </div>
-          {/* 오른쪽 상세 */}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </RowKeys>
+            <div data-list-foot className="border-t border-line-soft px-4 py-3">
+              {/* 쪽 링크는 고른 품목을 빼고(그 쪽 첫 품목이 골라짐) */}
+              <Pager view={{ ...view, item: null, itemList: [] }} page={page} pageCount={pageCount} total={details.length} className="" />
+            </div>
+          </section>
+          {/* 오른쪽 상세(같은 상자 모양·높이). 길면 이 상자 안에서만 스크롤, 다른 품목을 고르면 맨 위(key) */}
           {selected && (
-            <ItemDetailView
-              d={selected}
-              view={view}
-              recent={recentCounts.get(selected.item.no) ?? 0}
-              laws={lawCounts.get(selected.item.no) ?? 0}
-              adLines={adLines.get(selected.item.no) ?? []}
-              adGazette={adGazette.get(selected.item.no) ?? null}
-              lawLines={lawLines.get(selected.item.no) ?? []}
-            />
+            <div key={selected.item.no} className={`min-w-0 rounded-md border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
+              <ItemDetailView
+                d={selected}
+                view={view}
+                recent={recentCounts.get(selected.item.no) ?? 0}
+                laws={lawCounts.get(selected.item.no) ?? 0}
+                adLines={adLines.get(selected.item.no) ?? []}
+                adGazette={adGazette.get(selected.item.no) ?? null}
+                lawLines={lawLines.get(selected.item.no) ?? []}
+              />
+            </div>
           )}
-        </div>
+        </FitFrame>
       )}
-    </Panel>
+    </div>
   );
 }
 
