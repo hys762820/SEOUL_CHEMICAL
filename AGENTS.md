@@ -53,8 +53,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
   | 뉴스 | `app/(app)/news/` | `gaeun` |
   | 동향 | `app/(app)/trends/` | `kimdohun` |
   | 규제 | `app/(app)/regulation/` | `minjeong` |
+  | 홈 | `app/(app)/(home)/` (주소는 `/`) | `minji` |
 
-- **분야 폴더 밖**: `supabase/migrations/`와 `supabase/seeds/`에 자기 파일을 추가하는 것만 한다. 공용 코드(`lib/supabase/`, `lib/auth/`, `lib/shared/`)와 공용 파일(`app/(app)/layout.tsx`, `app/(app)/page.tsx`, `proxy.ts`, `next.config.ts`, `scripts/`)은 고치지 않는다. 메뉴 등록, 예약 실행 경로(`app/api/cron/`)와 설정이 필요하면 고치지 말고 무엇이 필요한지 알린다.
+- **분야 사이 연결**: 분야 폴더가 다른 분야의 값을 쓸 때와 홈이 분야의 값을 쓸 때 적용한다. 내놓는 쪽은 자기 폴더의 `_lib/public.ts`에 함수로 내놓는다. 쓰는 쪽은 그 파일만 불러오고, 다른 분야의 표와 나머지 파일은 직접 읽지 않는다. 함수는 값만 돌려주고 화면 조각은 돌려주지 않는다. 로그인 확인은 부르는 화면이 한다. 내놓은 함수의 이름이나 값을 바꿀 때는 쓰는 쪽 담당에게 먼저 알린다. 홈에 보여 줄 값도 이렇게 내놓고, 배치와 디자인은 홈 담당이 정한다.
+  - 견적과 배차는 담당이 달라서 따로 내놓는다. 견적은 `app/(app)/quote/_lib/public.ts`, 배차는 `app/(app)/quote/delivery/_lib/public.ts`.
+  - 예외: 예약 실행 경로(`app/api/cron/`)와 기사 화면(`app/(driver)/`)은 자기 분야의 `_lib`, `_components` 파일을 직접 불러 쓴다.
+
+- **분야 폴더 밖**: `supabase/migrations/`와 `supabase/seeds/`에 자기 파일을 추가하는 것만 한다. 공용 코드(`lib/supabase/`, `lib/auth/`, `lib/shared/`)와 공용 파일(`app/(app)/layout.tsx`, `app/(app)/app-shell.tsx`, `app/(app)/page-frame.tsx`, `proxy.ts`, `next.config.ts`, `scripts/`)은 고치지 않는다. 메뉴 등록, 예약 실행 경로(`app/api/cron/`)와 설정이 필요하면 고치지 말고 무엇이 필요한지 알린다.
 - **외부 서비스**: `app/(app)/<분야>/_adapters/<서비스>/`에 인터페이스, 샘플 구현, 실제 구현으로 나눈다. API 키가 없으면 샘플 구현이 동작해야 한다. 두 분야 이상이 함께 쓰는 서비스(팩스, 메일 발송 등)는 `lib/adapters/<서비스>/`에 두고, 만들기 전에 병합 담당자에게 알린다.
 - **샘플 데이터**: `supabase/seeds/<분야>.sql`에 두고 `npm run db:apply`로 넣는다. 다시 실행해도 되게 쓴다.
 - **표 구조 변경**: `npx supabase migration new <이름>`으로 새 파일을 만들어 쓰고 `npm run db:apply`로 반영한다. 파일 이름의 번호를 직접 짓지 않는다. 이미 반영된 마이그레이션 파일은 고치지 않는다. 표 이름은 분야 폴더 이름으로 시작한다(예: `weather_`). 다른 사람이 만든 표와 공용 표는 고치지 않고, 필요하면 알린다. `supabase db push`, `migration up`, `migration repair`, `npm run db:reset`은 실행하지 않는다.

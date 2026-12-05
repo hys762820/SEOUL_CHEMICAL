@@ -588,3 +588,10 @@ export async function linksWithQuotes(fromDate: string, quoteNos: string[]): Pro
       for (const q of s.quoteNos ?? []) if (want.has(q)) out.push({ quoteNo: q, date: r.delivery_date, driver: r.driver_name, tripId: r.trip_id });
   return out;
 }
+
+/** 그 날짜 기사 링크를 모두 지운다 (진행·버튼·알림·문자 기록도 함께). 지운 링크 수 */
+export async function deleteLinksOn(date: string): Promise<number> {
+  const db = createSupabaseAdminClient();
+  const rows = must<{ token: string }[]>(await db.from("quote_delivery_driver_links").delete().eq("delivery_date", date).select("token"), "링크 지우기");
+  return rows.length;
+}

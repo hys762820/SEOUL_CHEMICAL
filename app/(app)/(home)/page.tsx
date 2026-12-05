@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { Panel } from "./page-frame";
+import { Panel } from "../page-frame";
 
 export default function Home() {
   return (

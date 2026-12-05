@@ -9,12 +9,6 @@ export function KindBadge({ kind }: { kind: string | null }) {
   return <span className={`${base} ${color}`}>{kind.replace("공고", "")}</span>;
 }
 
-/** 공고명에 '긴급'이 들어 있으면 표시한다. */
-export function UrgentBadge({ name }: { name: string }) {
-  if (!name.includes("긴급")) return null;
-  return <span className={`${base} bg-red-600 text-white`}>긴급</span>;
-}
-
 export function StatusBadge({ status }: { status: string }) {
   const color =
     status === "waiting" ? "bg-brand-sky-pale text-brand-navy" : status === "done" ? "bg-emerald-50 text-emerald-800" : status === "impossible" ? "bg-line-soft text-faint" : "bg-amber-50 text-amber-800";

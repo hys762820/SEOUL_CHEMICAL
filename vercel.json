@@ -17,6 +17,12 @@
       "timezone": "Asia/Seoul",
       "path": "/api/cron/regulation-overseas",
       "requestMethod": "GET"
+    },
+    "collect-news": {
+      "schedule": "0 7,13 * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/collect-news",
+      "requestMethod": "GET"
     }
   }
 }
