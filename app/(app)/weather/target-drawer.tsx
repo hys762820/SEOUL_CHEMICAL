@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { regionInfo, warnName } from "@/lib/weather/engine";
 import { fmt } from "@/lib/weather/forecast";
 import { sigunguChoices } from "@/lib/weather/recipient-import";
-import { defaultSigOn, hasContact, inBundle, issues, sigMatch } from "@/lib/weather/recipients";
+import { cityOfSig, defaultSigOn, hasContact, inBundle, issues, sigMatch } from "@/lib/weather/recipients";
 import { KIND_NAME, TYPE_LABEL, type Recipient, type RecipientKind, type RecipientType } from "@/lib/weather/types";
 import { useWeather, type DrawerFilter } from "./store";
 import { Pager } from "./pager";
@@ -31,8 +31,9 @@ export function TargetDrawer() {
     t = W.target(r.k, bundle);
   const [edit, setEdit] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  // 시·군·구 줄은 한 페이지에 3개씩 (스크롤이 길지 않게). 지역·탭·거르기·검색이 바뀌면 1페이지로
-  const PER_PAGE = 3;
+  // 시·군·구 줄은 한 페이지에 5개씩: 경기 기준으로 창 높이(1502×718 화면)를 빈 공간 없이 채우는 수. 모든 지역·탭이 같다.
+  // 지역·탭·거르기·검색이 바뀌면 1페이지로
+  const PER_PAGE = 5;
   const [page, setPage] = useState(1);
   const pageKey = `${dw.k}|${dw.kind}|${dw.f}|${dw.q}`;
   const [prevKey, setPrevKey] = useState(pageKey);
@@ -131,8 +132,8 @@ export function TargetDrawer() {
         >
           <span className="chev">›</span>
           <div className="dn">
-            <b>{title}</b>
-            <small>{sub}</small>
+            {/* 줄 이름 아래 설명('아파트 0곳 · 격자 … · 보낼 수신처 없음', '구 4곳 묶음' 등)은 팀 요청으로 모든 지역·탭에서 뺐다 (2026-12-05) */}
+            <b title={typeof sub === "string" ? sub : undefined}>{title}</b>
           </div>
           {right}
         </div>
@@ -157,10 +158,10 @@ export function TargetDrawer() {
   };
 
   // 경기도(2026-12-04): 구가 있는 시(수원시장안구 등)는 '수원시'처럼 시 한 줄로 묶고, 수신처가 없는 줄(발송 0/0)은 숨긴다
-  // 충북(2026-12-04): 청주시상당구·서원구·흥덕구·청원구도 '청주시' 한 줄로 묶는다 (0/0 줄 숨김은 경기만)
+  // 충북 청주시(2026-12-04), 충남 천안시·경북 포항시·경남 창원시·전북 전주시(2026-12-05)도 시 한 줄로 묶는다 (0/0 줄 숨김은 경기만)
   const GG = r.k === "gyeonggi";
-  const CITY_GROUP = GG || r.k === "chungbuk";
-  const cityOf = (name: string) => (CITY_GROUP ? (/^(.+?시)(.+구)$/.exec(name)?.[1] ?? null) : null);
+  // 시 한 줄로 묶는 규칙은 lib/weather/recipients.ts (CITY_GROUP_REGIONS) 한 곳에 둔다: 승인 창도 같은 규칙을 쓴다
+  const cityOf = (name: string) => cityOfSig(r.k, name);
   const seenCity = new Set<string>();
   const cityRow = (c: string) => {
     const gus = r.agg.sigs.filter((x) => cityOf(x.name) === c);
@@ -168,7 +169,8 @@ export function TargetDrawer() {
     if (GG && !us.length) return null; // 수신처 0곳 줄 숨김은 경기만. 다른 곳은 보이되 스위치를 끈 채 잠근다
     const empty = !us.length;
     const infs = gus.map((x) => regionInfo(x.cells, W.win, W.rules, x.warn));
-    const maxP = Math.max(0, ...infs.map((i) => i.maxP));
+    // 보이는 눈 강수확률은 지도 시점 값(지역 창과 같음). 보일지·보낼지는 지금처럼 기간 전체로 정한다
+    const pCity = Math.max(0, ...gus.map((x) => W.pNow(x.cells)));
     const lv = Math.max(0, ...infs.map((i) => i.max));
     // 눈 강수확률 60% 미만(대설 특보도 아님)인 곳은 보이지 않는다
     if (lv < 1) return null;
@@ -186,7 +188,7 @@ export function TargetDrawer() {
       </>,
       us,
       <>
-        <span className={`badge b${lv}`}>{warn ? warnName(warn) : maxP ? `눈 강수확률 ${maxP}%` : "눈 예보 없음"}</span>
+        <span className={`badge b${lv}`}>{warn ? warnName(warn) : pCity ? `눈 강수확률 ${pCity}%` : "눈 예보 없음"}</span>
         <span className="dcnt">
           발송 <b>{fmt(sendN)}</b>/{fmt(us.length)}
         </span>
@@ -245,7 +247,7 @@ export function TargetDrawer() {
         <>
           <span className={`badge b${inf.max}`}>
             {/* 단계 이름(발송 준비(70%) 등) 대신 눈 강수확률만. 대설 특보는 특보 이름 */}
-            {s.warn?.status === "on" ? warnName(s.warn) : inf.maxP ? `눈 강수확률 ${inf.maxP}%` : "눈 예보 없음"}
+            {s.warn?.status === "on" ? warnName(s.warn) : W.pNow(s.cells) ? `눈 강수확률 ${W.pNow(s.cells)}%` : "눈 예보 없음"}
             {s.warnEstimated && <span className="sig-est">추정</span>}
           </span>
           <span className="dcnt">
@@ -334,7 +336,7 @@ export function TargetDrawer() {
                     </option>
                   ))}
                 </select>
-                <span className={`badge b${r.info.max}`}>{r.warn?.status === "on" ? warnName(r.warn) : r.info.maxP ? `눈 강수확률 ${r.info.maxP}%` : "눈 예보 없음"}</span>
+                <span className={`badge b${r.info.max}`}>{r.warn?.status === "on" ? warnName(r.warn) : W.pNow(r.cells) ? `눈 강수확률 ${W.pNow(r.cells)}%` : "눈 예보 없음"}</span>
               </h3>
             </div>
             <button className="x" aria-label="닫기" onClick={W.closeDrawer}>
@@ -345,9 +347,15 @@ export function TargetDrawer() {
           </div>
           <div className="seg" style={{ alignSelf: "flex-start" }}>
             {TABS.map((k) => (
-              <button key={k} className={tab === k ? "on" : ""} onClick={() => W.setDrawer({ ...dw, kind: k, exp: new Set(), more: {} })}>
+              <button key={k} className={`dw-tab ${tab === k ? "on" : ""}`} onClick={() => W.setDrawer({ ...dw, kind: k, exp: new Set(), more: {} })}>
                 {/* 전체 수신처 수는 '알림 대상'과 헷갈려 뺐다 (팀 요청 2026-12-04) */}
                 {KIND_NAME[k]}
+                {/* 3안(2026-12-05): 보낼 알림 대상(지역 창 '알림 대상'의 유형별 수)이 있는 탭에만 오른쪽 위 빨간 숫자 점. 모든 지역 같음 */}
+                {W.remainOf(r.k, k) > 0 && (
+                  <i className="dw-tab-n" aria-label={`발송할 알림 대상 ${W.remainOf(r.k, k)}곳`}>
+                    {fmt(W.remainOf(r.k, k))}
+                  </i>
+                )}
               </button>
             ))}
           </div>

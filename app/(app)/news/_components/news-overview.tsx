@@ -24,7 +24,7 @@ import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, pickBrief, pickCommon } from
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge } from "./breaking-badge";
 import { NAVER_ENABLED } from "../_lib/keywords";
-import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime } from "../_lib/text";
+import { dedupeSimilar, shortSeoulDate, shortSeoulDateTime } from "../_lib/text";
 
 // ───────── 수집 상태 ─────────
 
@@ -36,32 +36,48 @@ const STATE_STYLE: Record<CollectionStatus["state"], { dot: string; text: string
   sample: { dot: "bg-faint", text: "text-muted", label: "키 없음 · 샘플" },
 };
 
-/** 출처별 마지막 수집 상태. 문제가 있으면 노란·빨간색으로 이유를 보여 준다. */
+/** 출처 여러 곳의 상태를 하나로 묶은 것: 하나라도 문제가 있으면 그 상태로 보인다 */
+export function overallState(status: CollectionStatus[]): CollectionStatus["state"] {
+  const real = status.filter((s) => s.state !== "sample" && s.state !== "never");
+  if (real.length === 0) return status.some((s) => s.state === "sample") ? "sample" : "never";
+  if (real.every((s) => s.state === "ok")) return "ok";
+  if (real.every((s) => s.state === "failed")) return "failed";
+  return "partial";
+}
+
+const OVERALL_LABEL: Record<CollectionStatus["state"], string> = {
+  ok: "수집 정상",
+  partial: "일부 출처 수집 실패",
+  failed: "수집 실패",
+  never: "아직 수집 전",
+  sample: "샘플 기사",
+};
+
 /**
- * 수집 상태 작은 한 줄: "수집 상태 ● 국내 ● 해외 ● KOTRA · 12-01 10:13"
- * 품목 버튼 옆(다른 탭에서는 목록 위 오른쪽)에 작게 둔다. 점 색으로 정상(초록)·일부 실패(노랑)·실패(빨강)를 보인다.
+ * 수집 상태 작은 한 줄: "● 수집 정상 · 12.05 11:17" (2026-12-05: 출처 이름 NewsData·finlight 는 직원에게 낯설어 한 줄로 묶음)
+ * 점 색으로 정상(초록)·일부 실패(노랑)·실패(빨강)를 보이고, 출처별 상태는 마우스를 올리면 보인다.
  */
 export function CollectionStatusInline({ status }: { status: CollectionStatus[] }) {
   const times = status.map((s) => s.at).filter((t): t is string => !!t).sort();
   const latest = times.at(-1);
+  const state = overallState(status);
+  const style = STATE_STYLE[state];
+  const detail = status
+    .map(
+      (s) =>
+        `${s.label}: ${STATE_STYLE[s.state].label}${s.message ? ` — ${s.message}` : ""}` +
+        `${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${shortSeoulDateTime(s.lastSuccessAt)})` : ""}`,
+    )
+    .join("\n");
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12.5px] text-faint">
-      <span className="font-semibold text-muted">수집 상태</span>
-      {status.map((s) => {
-        const style = STATE_STYLE[s.state];
-        return (
-          <span
-            key={s.source}
-            className="inline-flex items-center gap-1"
-            title={`${s.label}: ${style.label}${s.message ? ` — ${s.message}` : ""}${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${formatSeoulDateTime(s.lastSuccessAt)})` : ""}`}
-          >
-            <span className={`inline-block size-1.5 rounded-full ${style.dot}`} aria-hidden="true" />
-            {s.label.split(" ")[0]}
-            <span className="sr-only">{style.label}</span>
-          </span>
-        );
-      })}
-      {latest && <span>· {formatSeoulDateTime(latest)}</span>}
+    <span
+      className={`inline-flex cursor-help items-center gap-1.5 text-[12.5px] ${state === "ok" ? "text-faint" : `font-semibold ${style.text}`}`}
+      title={`출처별 수집 상태\n${detail}`}
+    >
+      <span className={`inline-block size-2 rounded-full ${style.dot}`} aria-hidden="true" />
+      {OVERALL_LABEL[state]}
+      {latest && <span className="text-faint">· {shortSeoulDateTime(latest)}</span>}
+      <span className="sr-only">. {detail}</span>
     </span>
   );
 }
@@ -90,8 +106,7 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
 
 /** 주요 소식 날짜: 최근 7일만 보이므로 연도를 빼고 "12.02"처럼 짧게 (좁은 창에서 제목 자리를 넓히려고, 2026-12-05) */
 function briefDate(iso: string): string {
-  const d = formatSeoulDate(iso);
-  return d ? d.slice(5).replace("-", ".") : "";
+  return shortSeoulDate(iso);
 }
 
 export function Briefing({

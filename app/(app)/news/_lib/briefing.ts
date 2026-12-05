@@ -134,3 +134,37 @@ export function pickCommon(domestic: NewsArticle[], overseas: NewsArticle[], pro
   const latest = (p: CommonPick) => (p.domestic.publishedAt > p.overseas.publishedAt ? p.domestic.publishedAt : p.overseas.publishedAt);
   return pairs.sort((a, b) => latest(b).localeCompare(latest(a))).slice(0, COMMON_PRODUCT_LIMIT);
 }
+
+/** 홈 화면에 보여 줄 주요 소식 수 (홈 "알아둘 소식" 줄) */
+export const HOME_TOP_LIMIT = 3;
+
+const IMPORTANCE_RANK: Record<NewsArticle["importance"], number> = { 긴급: 0, 주의: 1, 일반: 2 };
+
+/**
+ * 홈 화면용 주요 소식: 뉴스 화면 맨 위 "주요 소식"과 같은 규칙(pickBrief)으로 국내·해외 칸을 고른 뒤,
+ * 둘을 합쳐 긴급 → 주의 → 일반 순으로 3건까지 돌려준다. 같은 중요도는 최신순.
+ * 넘겨받는 기사는 이미 최근 7일·AI 관련 적음 제외로 거른 것이어야 한다(public.ts 가 거른다).
+ * keepOrder(네이버를 켰을 때)면 날짜로 다시 줄 세우지 않고 중요도로만 나눈다 (네이버가 준 순서를 지킨다).
+ */
+export function pickHomeTop(
+  domestic: NewsArticle[],
+  overseas: NewsArticle[],
+  productWords: string[],
+  options: { keepOrder?: boolean; limit?: number } = {},
+): NewsArticle[] {
+  const limit = options.limit ?? HOME_TOP_LIMIT;
+  const picked = [
+    ...pickBrief(domestic, productWords, { keepOrder: options.keepOrder, limit }).items,
+    ...pickBrief(overseas, productWords, { limit }).items,
+  ];
+  // 같은 소식이 국내·해외에 함께 오면 하나만 둔다. 해외 기사는 한국어 번역 제목으로 견주어야 국내 기사와 비교된다 (2026-12-05)
+  const kept = new Set(dedupeSimilar(picked.map((a, i) => ({ i, title: a.titleKo ?? a.title, summary: a.summary }))).map((x) => x.i));
+  const merged = picked.filter((_, i) => kept.has(i));
+  // Array.prototype.sort 는 같은 값이면 원래 순서를 지킨다(안정 정렬)
+  merged.sort(
+    (a, b) =>
+      IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance] ||
+      (options.keepOrder ? 0 : b.publishedAt.localeCompare(a.publishedAt)),
+  );
+  return merged.slice(0, limit);
+}

@@ -116,6 +116,10 @@ export function unloadMin(s: LinkStop, samples: Record<string, number[]>): { min
   return { min: DEFAULT_UNLOAD[s.place] + (s.tonbag ? TONBAG_EXTRA : 0), src: "기본값" };
 }
 
+/** 사무실 [빼기] (출발 뒤 일정이 바뀐 곳): 못 내림 기록에 이 표시를 붙여 '빠짐 · 안 가도 됩니다'로 보여 준다 */
+export const CANCEL_MARK = "[빠짐] ";
+export const isCancelled = (reason: string | null | undefined) => !!reason?.startsWith(CANCEL_MARK);
+
 export type StopStatus = "pending" | "arrived" | "done" | "failed";
 export type StopView = LinkStop & {
   status: StopStatus;
@@ -339,8 +343,9 @@ function handleInner(r: LinkRoute, type: EventType, seq: number | null, reason: 
   if (type === "fail") {
     if (s.failedAt != null || s.doneAt != null) return;
     s.failedAt = t;
-    s.failReason = reason?.trim() || "사유 없음";
-    alertOffice(ctx, `⚠ ${r.driver} · ${s.apt} 못 내림 (${s.failReason})`, "warn");
+    s.failReason = isCancelled(reason) ? reason! : reason?.trim() || "사유 없음";
+    if (isCancelled(reason)) alertOffice(ctx, `${r.driver} · ${s.apt} 빠짐 (일정 변경, 사무실)`);
+    else alertOffice(ctx, `⚠ ${r.driver} · ${s.apt} 못 내림 (${s.failReason})`, "warn");
   }
 }
 

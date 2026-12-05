@@ -819,7 +819,7 @@ section>.card.setm .set-body{min-height:0}
 .wx-main #chnote .chnote{white-space:nowrap}
 .wx-main #chnote .chnote span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .wx-main .composer .chtabs button{padding-top:6px;padding-bottom:6px}
-.wx-main .composer .card-h{padding-top:14px}
+.wx-main .composer .card-h{padding-top:15px}
 .wx-main .composer .card-b{padding-top:10px;padding-bottom:14px}
 .wx-main .composer .sendbar{margin-top:0;padding-top:10px}
 .prev-big-btn{position:absolute;right:12px;bottom:12px;z-index:2;display:inline-flex;align-items:center;gap:6px;background:#0E1A2B;color:#fff;border-radius:8px;padding:7px 12px;font:600 12px Pretendard,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.2);cursor:pointer}
@@ -926,4 +926,51 @@ section>.card.setm .set-body{min-height:0}
 .wpager.dw-pager{max-width:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 /* 팩스·문자·알림톡·메일 미리보기 글꼴 = 팀 공통 글꼴(app/globals.css --font-pretendard: Pretendard → 맑은 고딕) */
 :is(.fax,.phone,.talk,.mailwin),:is(.fax,.phone,.talk,.mailwin) *{font-family:var(--font-pretendard,Pretendard,"Malgun Gothic","맑은 고딕",system-ui,sans-serif)}
+/* 내부 알림 표: 확인 배지 위아래 여백을 줄여 줄 높이를 거래처 목록(48px)과 같게 */
+.al-card .hist td .badge{padding-top:0;padding-bottom:0;line-height:1.4}
+/* 거래처 목록: '수정' 버튼 + 작게 줄인 검색 (사이 여백 없이 오른쪽에 붙임) */
+.cus-tools{display:flex;align-items:center;gap:6px}
+.cus-edit{height:34px;padding:0 12px;font-size:13px;gap:5px}
+.cus-edit.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.search.cus-search{height:34px;width:240px;padding:0 10px;gap:6px;font-size:13px}
+.cus-editing tbody tr{cursor:pointer}
+.cus-editing tbody tr:hover td{background:#F0F5FD}
+/* 거래처 정보 수정 창 */
+.modal.ce-modal{max-width:560px}
+.ce-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;margin:14px 0 18px}
+.ce-f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:600}
+.ce-f input,.ce-f select{height:36px;border:1px solid var(--line);border-radius:9px;padding:0 10px;font:inherit;font-size:13.5px;color:var(--ink);background:#fff;font-weight:500;min-width:0}
+.ce-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ce-wide{grid-column:1/-1}
+/* 수신처 보기: 한 페이지 5줄이 창 안에 딱 맞게 아래 여백·페이지 버튼 위 여백을 줄임 (경기 기준, 모든 지역 같음) */
+.dw-body{padding-bottom:10px}
+.wpager.dw-pager{margin-top:8px;padding-top:10px}
+/* 지역별 강설 예보(7) · 묶음 발송(5) 카드: 위쪽 지도·미리보기 카드와 같은 열·같은 제목 높이 (card-h 여백 그대로) */
+.bd-card{display:flex;flex-direction:column}
+.bd-card>.bundle{border:0;border-radius:0;background:none;padding:0 20px 20px;flex:1;min-height:0}
+.bd-card>.bundle .bd-h{padding-top:18px}
+/* 수신처 보기 탭: 보낼 알림 대상 수 (3안 빨간 숫자 점, 보낼 곳이 있을 때만) */
+.seg button.dw-tab{position:relative}
+.dw-tab-n{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#E5484D;color:#fff;font-style:normal;font-size:11px;font-weight:800;line-height:19px;text-align:center;box-shadow:0 0 0 2px #fff;pointer-events:none}
+/* 발송 승인 창 C안: 창 양옆 둥근 화살표 + 제목 옆 점 (초록 = 승인 완료, 긴 점 = 지금) */
+.mnav{position:relative;width:100%;max-width:440px;justify-self:center;align-self:center}
+.mnav>.modal{max-width:none}
+.mnav-arr{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;background:#fff;border:0;box-shadow:0 6px 18px rgba(14,26,43,.25);font-size:24px;font-weight:800;color:var(--ink2);cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;z-index:2}
+.mnav-arr.prev{left:-58px}.mnav-arr.next{right:-58px}
+.mnav-arr:hover:not(:disabled){background:#F0F5FD}
+.mnav-arr:disabled{opacity:.35;cursor:default}
+.mnav-dots{display:inline-flex;gap:6px;align-items:center;margin-left:10px;vertical-align:middle}
+.mnav-dots i{width:7px;height:7px;border-radius:4px;background:#D5DCE5;transition:width .15s}
+.mnav-dots i.done{background:#3FA06B}
+.mnav-dots i.on{width:18px;background:var(--ink)}
+.mnav-dots i.on.done{background:#3FA06B}
+/* 알림 미리보기 2안: 채널 탭을 제목 줄 오른쪽으로 (승인 버튼 줄을 빼고 미리보기를 키움) */
+.composer .comp-head{gap:12px}
+.composer .comp-head .sec-title{white-space:nowrap}
+.composer .comp-head .chtabs{flex:1;min-width:0}
+.wx-main .composer .comp-head .chtabs button{padding-top:5px;padding-bottom:5px;font-size:12.5px}
+/* 2안: 버튼 줄이 빠져 커진 미리보기 상자(약 465×498)에 맞춰 팩스·문자·알림톡을 키움 (메일은 상자에 맞춰 자동) */
+.wx-main #preview .fax{zoom:1}
+.wx-main #preview .phone{zoom:1.35}
+.wx-main #preview .talk{zoom:1.28}
 }

@@ -1,6 +1,7 @@
 import type { RegionAgg } from "./aggregate";
 import { regionInfo } from "./engine";
 import type { Rules } from "./settings";
+import { normPhones } from "./recipient-import";
 import type { FilterRow, Recipient, RecipientKind, RecipientType } from "./types";
 
 // 발송 묶음(수신처 유형 × 시·도)의 대상 고르기.
@@ -19,6 +20,41 @@ export const splitBundle = (b: BundleKey) => {
  */
 export function defaultSigOn(region: RegionAgg, rules: Rules, win: number): Set<string> {
   return new Set(region.sigs.filter((s) => regionInfo(s.cells, win, rules, s.warn).ev).map((s) => s.name));
+}
+
+/**
+ * 구가 있는 시를 '수원시'처럼 시 한 줄로 묶어 보여 주는 시·도.
+ * 경기(수원·성남·안양·부천·안산·고양·용인·화성) · 충북 청주시 (2026-12-04), 충남 천안시 · 경북 포항시 · 경남 창원시 · 전북 전주시 (2026-12-05).
+ * 구가 있는 시는 이 13곳이 전부라, 이제 모든 시·도에서 구가 시 한 줄로 묶인다.
+ * 수신처 보기와 승인 창의 '포함한 시·군·구'가 이 규칙을 함께 쓴다.
+ */
+export const CITY_GROUP_REGIONS: ReadonlySet<string> = new Set(["gyeonggi", "chungbuk", "chungnam", "gyeongbuk", "gyeongnam", "jeonbuk"]);
+/** 묶는 시·도의 '○○시○○구'이면 '○○시', 아니면 null */
+export const cityOfSig = (regionKey: string, name: string) => (CITY_GROUP_REGIONS.has(regionKey) ? (/^(.+?시)(.+구)$/.exec(name)?.[1] ?? null) : null);
+
+/**
+ * 승인 창 '포함한 시·군·구': 수신처 보기에서 실제로 보낼 곳(발송 n/m 의 n)이 1곳 이상인 줄의 이름을, 수신처 보기와 같은 순서로.
+ * - 경기·충북은 구를 시 한 줄로 묶는다 · 시 단위로만 정한 수신처는 묶는 시·도면 그 시 줄, 아니면 '○○시 (구 미정)' 줄
+ * - 순서: 대설 특보 → 기간 중 눈 강수확률 높은 순(같으면 원래 순서), '(구 미정)' 줄은 뒤
+ */
+export function includedRowNames(region: RegionAgg, list: Pick<Recipient, "sigungu">[], rules: Rules, win: number): string[] {
+  const k = region.key;
+  const rankOf = (s: RegionAgg["sigs"][number]) => (s.warn?.status === "on" ? 1000 : 0) + regionInfo(s.cells, win, rules, s.warn).maxP;
+  const rowKey = new Map<string, { v: number; i: number }>();
+  region.sigs.forEach((s, i) => {
+    const name = cityOfSig(k, s.name) ?? s.name;
+    const v = rankOf(s);
+    const cur = rowKey.get(name);
+    if (!cur || v > cur.v || (v === cur.v && i < cur.i)) rowKey.set(name, { v, i });
+  });
+  const names = new Set<string>();
+  for (const u of list) {
+    if (!u.sigungu) continue;
+    const c = cityOfSig(k, u.sigungu);
+    names.add(c ?? (rowKey.has(u.sigungu) || CITY_GROUP_REGIONS.has(k) ? u.sigungu : `${u.sigungu} (구 미정)`));
+  }
+  const at = (n: string) => rowKey.get(n) ?? { v: -1, i: 1e9 };
+  return [...names].sort((a, b) => at(b).v - at(a).v || at(a).i - at(b).i || a.localeCompare(b, "ko"));
 }
 
 /** 직원이 끈 것을 뺀 포함 시·군·구. 켜기는 발송할 수 있는 시·군·구 안에서만(60~69%·그 아래는 켤 수 없음) */
@@ -42,6 +78,45 @@ export function sigMatch(sigungu: string, on: Set<string>): boolean {
   for (const n of on) if (n.length > sigungu.length && n.startsWith(sigungu)) return true;
   return false;
 }
+/** 휴대폰번호(010·011·016·017·018·019)인지. 사무실번호 칸에 적힌 휴대폰번호는 문자·알림톡 번호로 쓴다 */
+export const isMobileNo = (v: string | null | undefined) => !!v && /^01[016789]-?\d{3,4}-?\d{4}$/.test(v.trim());
+
+/** 번호 하나 정리 (가져오기·서버 저장과 같은 함수). 숫자가 없으면 null */
+const oneNumber = (v: string) => normPhones(v).nums[0] ?? null;
+/** 사무실번호 칸에 적힌 휴대폰번호 (서버 toRecipient 와 같은 규칙) */
+const officeMobileOf = (r: Pick<Recipient, "officeSelected" | "officeCandidates">) => [r.officeSelected, ...r.officeCandidates].find(isMobileNo) ?? null;
+
+/**
+ * 거래처 목록 '수정'을 저장한 직후, 서버에서 다시 받기 전에 화면의 수신처에 바로 반영한다.
+ * 수신처 보기·묶음 발송·지도·승인 창이 모두 같은 수신처 목록을 쓰므로 한 번에 바뀐다. (지역은 좌표가 필요해 서버에서 다시 받을 때 바뀐다)
+ */
+export function applyRecipientPatch(
+  r: Recipient,
+  p: { name?: string; kind?: RecipientType; fax?: string; office?: string; mobile?: string; detailAddress?: string },
+): Recipient {
+  const x = { ...r };
+  // 화면의 휴대폰번호 = DB 휴대폰번호, 없으면 사무실번호 칸의 휴대폰번호. 먼저 DB 값을 되찾는다
+  let dbMobile = r.mobile && r.mobile === officeMobileOf(r) ? null : r.mobile;
+  if (p.name !== undefined && p.name.trim()) x.name = p.name.replace(/\s+/g, " ").trim();
+  if (p.kind) x.kind = p.kind;
+  if (p.fax !== undefined) {
+    const n = oneNumber(p.fax);
+    x.fax = n;
+    x.faxSelected = n;
+    x.faxCandidates = n ? [n, ...r.faxCandidates.filter((c) => c !== n)] : [];
+  }
+  if (p.office !== undefined) {
+    const n = oneNumber(p.office);
+    x.office = n;
+    x.officeSelected = n;
+    x.officeCandidates = n ? [n, ...r.officeCandidates.filter((c) => c !== n)] : [];
+  }
+  if (p.mobile !== undefined) dbMobile = oneNumber(p.mobile);
+  x.mobile = dbMobile ?? officeMobileOf(x);
+  if (p.detailAddress !== undefined) x.detailAddress = p.detailAddress.trim() || null;
+  return x;
+}
+
 /**
  * 실제로 보낼 수 있는 연락처가 하나라도 있는지 (팩스=팩스번호, 문자·알림톡=휴대폰번호, 메일=메일 주소).
  * 사무실번호로 보내는 채널은 없으므로 사무실번호만 있는 곳은 '연락처 없음'이다.

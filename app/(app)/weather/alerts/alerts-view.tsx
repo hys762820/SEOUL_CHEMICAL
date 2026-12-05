@@ -10,7 +10,7 @@ import { Pager } from "../pager";
 
 type Tab = "all" | "todo" | "done";
 /** 한 페이지에 보이는 알림 수 (발송 이력과 같음) */
-const PER = 8;
+const PER = 10; // 거래처 목록과 같은 10줄 (상자 길이를 거래처 목록에 맞춤)
 const TABS: [Tab, string][] = [
   ["all", "전체"],
   ["done", "확인함"],
@@ -47,8 +47,8 @@ export function AlertsView({ rows, error }: { rows: AlertRow[]; error: string | 
           <SampleToggle />
         </div>
       </div>
-      <div className="card">
-        <div className="card-b">
+      <div className="card al-card">
+        <div className="card-b" style={{ paddingTop: 20 }}>
           {error && <div className="hint h-warn">알림 기록을 읽지 못했습니다: {error}</div>}
           <div className="htools">
             <div className="seg">
