@@ -48,8 +48,10 @@ export function ItemsTab({
   recentCounts,
   lawCounts,
   adLines = new Map(),
+  adGazette = new Map(),
   lawLines = new Map(),
 }: {
+  adGazette?: Map<number, { text: string; url: string }>; // 품목별 가장 최근 관보 무역위원회·덤핑 공고 한 줄(antidumping-screen.ts adGazetteLines, 2026-12-05)
   details: ItemDetail[];
   view: ViewState;
   uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
@@ -176,6 +178,7 @@ export function ItemsTab({
               recent={recentCounts.get(selected.item.no) ?? 0}
               laws={lawCounts.get(selected.item.no) ?? 0}
               adLines={adLines.get(selected.item.no) ?? []}
+              adGazette={adGazette.get(selected.item.no) ?? null}
               lawLines={lawLines.get(selected.item.no) ?? []}
             />
           )}
@@ -208,6 +211,7 @@ function ItemDetailView({
   recent,
   laws,
   adLines,
+  adGazette,
   lawLines,
 }: {
   d: ItemDetail;
@@ -215,6 +219,7 @@ function ItemDetailView({
   recent: number;
   laws: number;
   adLines: string[];
+  adGazette: { text: string; url: string } | null;
   lawLines: { text: string; url: string }[];
 }) {
   const { item } = d;
@@ -269,6 +274,16 @@ function ItemDetailView({
               </a>
             </p>
           ))}
+          {/* 관보 무역위원회·덤핑 공고(2026-12-05, 37단계): 반덤핑 줄 아래 가장 최근 공고 한 줄 "공청회 개최 2026-10-15 · 관보 ↗" */}
+          {adGazette && (
+            <p className="mt-1 text-[13px] text-ink">
+              {adGazette.text}
+              <span aria-hidden> · </span>
+              <a href={adGazette.url} target="_blank" rel="noopener noreferrer" className="text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                관보 ↗<span className="sr-only"> (새 창에서 열림)</span>
+              </a>
+            </p>
+          )}
           {/* 해외 법령(캐나다, 2026-12-04): 본문에 이 품목이 나온 법령. 괄호 안은 원문 조각 그대로 */}
           {lawLines.map((l) => (
             <p key={l.text} className="mt-1 text-[13.5px] text-ink">

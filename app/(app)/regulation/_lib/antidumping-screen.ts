@@ -5,8 +5,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lawPageUrl } from "../_adapters/law-go-kr";
 import { AD_TABLE, adCountriesShort, adEnded, adPeriod, adRateText } from "./antidumping-view";
 import type { AdMatch, AdRuleView } from "./antidumping-view";
+import { loadGazetteAdNotices } from "./gazette";
+import { gazetteShortLabel, type GazetteNoticeView } from "./gazette-view";
 
 export type AntidumpingView = {
+  /** 우리 품목에 걸린 무역위원회·덤핑 관보 공고(2026-12-05 37단계, gazette.ts), 최신 순. 묶음 "무역위원회 공고" 칸·품목 상세 한 줄 */
+  gazette: GazetteNoticeView[];
   rules: AdRuleView[]; // 지금 목록에 있는 규칙 전부(부령 + 잠정 고시)
   hits: AdRuleView[]; // 우리 품목에 걸리고 끝나지 않은 것
   endedHits: number; // 우리 품목에 걸렸지만 부과 기간이 끝난 고시
@@ -49,12 +53,24 @@ export async function loadAntidumpingView(db: SupabaseClient, today: string): Pr
   const matched = rules.filter((r) => r.matched.length > 0);
   const hits = matched.filter((r) => !adEnded(r, today)).sort((a, b) => (b.promulgatedOn ?? "").localeCompare(a.promulgatedOn ?? ""));
   return {
+    gazette: await loadGazetteAdNotices(db),
     rules,
     hits,
     endedHits: matched.length - hits.length,
     others: rules.length - matched.length,
     latestPromulgatedOn: rules.map((r) => r.promulgatedOn).filter((d): d is string => Boolean(d)).sort().at(-1) ?? null,
   };
+}
+
+/**
+ * 품목 상세: 그 품목에 걸린 가장 최근 관보 무역위원회·덤핑 공고 한 줄(2026-12-05 37단계). "공청회 개최 2026-10-15" + 관보 주소. 품목 번호 → 한 줄
+ */
+export function adGazetteLines(ad: AntidumpingView | null): Map<number, { text: string; url: string }> {
+  const out = new Map<number, { text: string; url: string }>();
+  for (const g of ad?.gazette ?? []) {
+    for (const no of g.itemNos) if (!out.has(no)) out.set(no, { text: `${gazetteShortLabel(g.title)} ${g.publishedOn}`, url: g.url });
+  }
+  return out;
 }
 
 /**

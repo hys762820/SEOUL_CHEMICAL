@@ -3,7 +3,7 @@
 // 관련 법령 탭 "덤핑방지관세 부과 규칙" 묶음 한 줄(2026-12-04, 28단계). 다른 법령 묶음(law-group-row.tsx)과 같은 칸 모양.
 //   접힌 줄: › | 걸린 품목(없으면 "해당 품목 없음") | 이름 + (i) + "규칙 34 · 잠정 고시 7" | 적용 여부 | (예고 중 한 줄) 최근 공포 / 부과 중 · D-N
 //   펼친 곳: 우리 품목에 걸린 규칙(물품 이름 원문 · 원문 ↗ / 공급국 · 관세율 · 부과 기간, 걸린 품목과 까닭) → 입법예고·행정예고 → "그 밖 N건(우리 품목 아님)"
-//   → "무역위원회 조사 진행 현황 ↗"(바깥 링크만, 35단계).
+//   → "무역위원회 공고"(관보에 실린 우리 품목 공고, 37단계) → "무역위원회 조사 진행 현황 ↗"(바깥 링크만, 35단계).
 // 원문 값 그대로: 물품 이름(예: "고체 수산화나트륨(…)"이라 액체가 아님이 보인다), 공급국, 관세율(못 읽으면 "원문 확인").
 // 부과 기간: 원문 끝 날짜 → D-N / "…부터 N년간" → 시행일 + N년(계산)과 원문 문장 / 없으면 "원문 확인"(D-N 없음). 색은 "시행 예정" 계열, 빨강 없음.
 
@@ -176,6 +176,25 @@ export function AntidumpingRow({
           <p className="text-[12.5px] text-ink">
             그 밖 {ad.others}건(우리 품목 아님){ad.endedHits > 0 ? ` · 부과 기간이 끝난 걸림 ${ad.endedHits}건` : ""}
           </p>
+          {/* 무역위원회 공고(2026-12-05, 37단계): 관보에 실린 우리 품목 무역위원회·덤핑 공고. 발행일 · 제목 원문 · 관보 ↗ */}
+          {ad.gazette.length > 0 && (
+            <div>
+              <p className="font-bold text-brand-navy">무역위원회 공고</p>
+              <ul className="mt-1 divide-y divide-line">
+                {ad.gazette.map((g) => (
+                  <li key={g.id} className="flex flex-col gap-0.5 py-1.5 md:flex-row md:items-baseline md:gap-3">
+                    <span className="shrink-0 text-[12.5px] whitespace-nowrap text-ink tabular-nums">{dotDate(g.publishedOn)}</span>
+                    <span className="min-w-0 break-words text-ink">
+                      {g.title}
+                      <a href={g.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                        관보 ↗<span className="sr-only"> (새 창에서 열림)</span>
+                      </a>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {/* 조사 단계(개시·판정)는 무역위원회 화면에서 직접 본다(바깥 링크만, 35단계) */}
           <p className="text-[12.5px]">
             <a href={KTC_INVEST_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-sky hover:underline">

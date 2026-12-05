@@ -10,6 +10,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
+import { GAZETTE_AD_FIELD, isGazetteField } from "../_lib/gazette-view";
 import { UseQuestion, type UseItem } from "./use-question";
 import { DateCell, ItemCell, ItemLead, KindBadge, SourceLink } from "./list-parts";
 import { LIST_CELL, LIST_ROW_CHANGES } from "./view";
@@ -136,8 +137,12 @@ export function ChangeItem({
       ? `${fieldHead} 수입요건`
       : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
   // 덤핑방지관세 종료(28단계): 법령 줄 중 "삭제"는 현행 목록에서 빠진 규칙(부과 기간 끝·폐지)
+  // 관보 공고(2026-12-05, 37단계): 이름 = 공고 제목 원문, 무엇 = "무역위원회·덤핑 공고(관보)"/"정정 공고(관보)" + 발행기관·편집구분
+  const isGazette = isLaw && isGazetteField(c.field);
   const what = prettyDates(
-    isLaw && c.changeType === "삭제"
+    isGazette
+      ? `${c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
+      : isLaw && c.changeType === "삭제"
       ? "부과 종료(현행 목록에서 빠짐)"
       : isBill
         ? "국회 본회의 가결"
@@ -210,6 +215,8 @@ export function ChangeItem({
         <div className={LIST_CELL}>
           {isBill ? (
             <DateCell main={`의결 ${dotDate(c.revisedOn)}`} sub="국회 본회의" />
+          ) : isGazette ? (
+            <DateCell main={`발행 ${dotDate(c.revisedOn)}`} sub="관보" />
           ) : isLaw ? (
             <DateCell
               main={`시행 ${dotDate(c.effectiveOn)}`}

@@ -38,7 +38,7 @@ import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 import { loadNoticeCheck, loadNotices, loadNoticesPage } from "./_lib/notice-screen";
-import { adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
+import { adGazetteLines, adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
 import { loadBillCheckedOn, loadBills } from "./_lib/bill-screen";
 import { AD_GROUP_NAME } from "./_lib/antidumping-view";
 
@@ -168,6 +168,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           )}
           lawCounts={new Map(items.map((it) => [it.no, lawGroupCountForItem(lawItems, it.no)]))}
           adLines={adItemLines(antidumping)}
+          adGazette={adGazetteLines(antidumping)}
           lawLines={await loadOverseasLawLines(db)}
         />
       )}

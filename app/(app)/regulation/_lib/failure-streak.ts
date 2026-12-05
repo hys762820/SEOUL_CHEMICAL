@@ -19,7 +19,7 @@ const seoulDate = (d: Date) => SEOUL_DAY.format(d);
 export const FAILURE_STREAK_ALERT = 3;
 
 /** 실행 기록 출처(collection_runs.source) 중 규제 매일 확인이 남기는 것 */
-export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs", "regulation-assembly", "regulation-agency-notices"] as const;
+export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs", "regulation-assembly", "regulation-agency-notices", "regulation-gazette"] as const;
 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
@@ -62,6 +62,9 @@ export function failureKeys(r: RunRecord): FailureKey[] {
     const ags = lines.map((l) => l.match(/^(식약처|농진청|관세청)/)?.[1]).filter((a): a is string => Boolean(a));
     if (ags.length === 0) add("기관 행정예고");
     for (const a of ags) add("기관 행정예고", a);
+  } else if (r.source === "regulation-gazette") {
+    // 전자관보(2026-12-05, 37단계): 출처 하나(품목 열쇠 없음). 키가 없어 샘플로 돈 날은 기록하지 않는다(run-check.ts)
+    add("관보(행정안전부 전자관보)");
   } else if (r.source === "regulation-assembly") {
     // 국회 법률안(2026-12-04, 30단계): 출처 하나(품목 열쇠 없음). 키가 없어 샘플로 돈 날은 기록하지 않는다(run-check.ts)
     add("국회 법률안(열린국회정보)");

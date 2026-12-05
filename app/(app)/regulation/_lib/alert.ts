@@ -9,7 +9,8 @@ import type { Applies } from "./applicability";
 import { CHANGE_WORD, LAW_CHANGE_WORD, SOURCE_INFO, parseLawVersionText, relatedItemsText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { LAW_WATCH } from "./law-watch";
-import { adLawKind } from "./antidumping-view";
+import { AD_GROUP_NAME, adLawKind } from "./antidumping-view";
+import { GAZETTE_AD_FIELD, isGazetteField } from "./gazette-view";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { billPageUrl } from "../_adapters/assembly";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
@@ -68,7 +69,15 @@ export function buildRegulationAlert(opts: {
   lawNotices?: AlertLawNotice[]; // 새 입법예고·행정예고(2026-12-04)
 }): EmailMessage | null {
   const { changes, failures, date, to } = opts;
-  const related = (c: Change) => (opts.lawItems ? relatedItemsText(opts.lawItems.get(c.name_ko ?? "")) : null);
+  const related = (c: Change) => {
+    if (!opts.lawItems) return null;
+    // 관보 무역위원회·덤핑 공고(37단계): 이름이 공고 제목이라 걸린 품목 번호로(덤핑방지관세 묶음의 품목 이름)
+    if (c.field === GAZETTE_AD_FIELD && c.item_no != null) {
+      const it = opts.lawItems.get(AD_GROUP_NAME)?.items.find((i) => i.no === c.item_no);
+      return `관련 품목: ${it ? `${it.no}. ${it.nameKo}` : `${c.item_no}번`}`;
+    }
+    return relatedItemsText(opts.lawItems.get(c.name_ko ?? ""));
+  };
   const notices = opts.notices ?? [];
   const lawNotices = opts.lawNotices ?? [];
   if (changes.length === 0 && lawNotices.length === 0) return null;
@@ -229,6 +238,8 @@ function lineText(c: Change): string {
 
 /** 법령 한 줄: 법령 이름 | 개정 | 해당 여부 | 전 판 → 지금 판 | 개정·시행 (시행 예정이면 표시) */
 function lawLineText(c: Change): string {
+  // 관보 공고(37단계): 제목 원문 | 무역위원회·덤핑 공고(관보) | 발행기관 · 편집구분 · 발행일
+  if (isGazetteField(c.field)) return `${c.name_ko ?? ""} | ${c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} | ${c.after_value ?? ""}`;
   const upcoming = (c.after_value ?? "").includes("(시행 예정)") ? " [시행 예정]" : "";
   // 덤핑방지관세(28단계): 신설은 "신설", 현행 목록에서 빠진 규칙은 "부과 종료"
   const word =
@@ -245,6 +256,7 @@ function lawLineText(c: Change): string {
 /** 법령 줄의 원문 링크(국가법령정보센터 공개 주소, OC 없음). 판 번호를 읽지 못하면 지금 판 주소. */
 function lawLink(c: Change): string {
   if (c.field === BILL_PASSED_FIELD) return billPageUrl(c.key); // 국회 법률안: 의안 상세
+  if (isGazetteField(c.field)) return c.key; // 관보 공고(37단계): 관보 PDF 화면
   const name = c.name_ko ?? "";
   const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? adLawKind(name); // 덤핑방지관세 규칙·고시(28단계)
   const p = parseLawVersionText(c.after_value);

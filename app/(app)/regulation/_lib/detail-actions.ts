@@ -11,6 +11,7 @@ import type { LawKind } from "../_adapters/law-go-kr";
 import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import { LAW_WATCH } from "./law-watch";
 import { BILL_PASSED_FIELD } from "./law-bills";
+import { isGazetteField } from "./gazette-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { appliesNoteText, loadChangeById, loadCommonAppliesItems } from "./screen-data";
 
@@ -66,6 +67,13 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
 
   if (row.source !== "law") {
     if (info.url) out.links.push({ label: `${info.short} 공개 조회 (${info.name})`, url: info.url });
+    return out;
+  }
+
+  // ---- 관보 공고(2026-12-05, 37단계): 출처 전자관보, 관보 PDF 화면(열쇠에 주소) ----
+  if (isGazetteField(row.field)) {
+    out.sourceName = "행정안전부 전자관보(관보 목록 정보, 공공데이터포털)";
+    out.links.push({ label: "관보 원문 (전자관보)", url: row.key });
     return out;
   }
 

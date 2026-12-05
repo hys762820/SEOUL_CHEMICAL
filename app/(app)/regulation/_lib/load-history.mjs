@@ -23,6 +23,9 @@
 //                    보여 준다(2026-12-04 31단계). --write 를 붙이면 rate_rows·rate_values 에 넣는다. 옛 HWP 뿐이면 "원문 확인"으로 둔다.
 //   --list-agency-notices  식약처·농진청·관세청 누리집 행정예고 중 --since(기본 2026-01-01) 이후 감시 고시에 걸린 것(식약처는 상세로 게시일·의견 마감)을
 //                    보여 준다(2026-12-04 31단계, DB 읽기만). --add-agency-notices 는 regulation_law_notices(kind '기관')에 넣는다(처음 본 날 = 게시일 09:00).
+//   --list-gazette   전자관보(관보 목록 정보) 중 --since(기본 2026-01-01) 이후 제목 검색 "덤핑"·"무역위원회"·"정정"에서 고른 공고(우리 품목 무역위원회·덤핑 공고,
+//                    감시 법령 정정 공고)를 보여 준다(2026-12-05 37단계, DB 읽기만). --add-gazette 는 regulation_gazette_notices 와 변경 내역에 넣는다
+//                    (처음 본 날·변경 내역 날 = 발행일 09:00, 메일 없음).
 //   --migrate-law-past-field, --backfill-past-dates  (한 번짜리 정리, 2026-12-01 실행함) 예전 줄의 field·개정일·시행일 고치기.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다. 알림 메일은 보내지 않고 지금 기준표(regulation_law_versions 등)는 건드리지 않는다.
 //
@@ -51,10 +54,12 @@ const addBills = args.has("--add-bills");
 const antidumpingRates = args.has("--antidumping-rates");
 const listAgency = args.has("--list-agency-notices");
 const addAgency = args.has("--add-agency-notices");
-const modes = [listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices, listAntidumping, addAntidumping, listBills, addBills, antidumpingRates, listAgency, addAgency];
+const listGazette = args.has("--list-gazette");
+const addGazette = args.has("--add-gazette");
+const modes = [listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices, listAntidumping, addAntidumping, listBills, addBills, antidumpingRates, listAgency, addAgency, listGazette, addGazette];
 if (modes.filter(Boolean).length !== 1) {
   console.error(
-    "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, --list-notices, --add-notices, --list-antidumping, --add-antidumping, --list-bills, --add-bills, --antidumping-rates, --list-agency-notices, --add-agency-notices, " +
+    "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, --list-notices, --add-notices, --list-antidumping, --add-antidumping, --list-bills, --add-bills, --antidumping-rates, --list-agency-notices, --add-agency-notices, --list-gazette, --add-gazette, " +
       "--migrate-law-past-field, --backfill-past-dates 중 하나를 붙여 실행하세요(--since=YYYY-MM-DD 는 같이 붙일 수 있음).",
   );
   process.exit(2);
@@ -141,6 +146,39 @@ if (listNotices || addNotices) {
     }
     throw e;
   }
+  process.exit(0);
+}
+
+// ---- 전자관보 공고 (2026-12-05 37단계) ----
+if (listGazette || addGazette) {
+  const { getGazetteAdapter } = await import("../_adapters/gazette/index.ts");
+  const { applyGazette, decideGazette, fetchGazetteHistory, planGazette } = await import("./gazette.ts");
+  const { loadItemList } = await import("./item-list.ts");
+  const { kotraItemNames } = await import("./kotra-match.ts");
+  const adapter = getGazetteAdapter();
+  if (adapter.source !== "real") {
+    console.error("REGULATION_DATA_GO_KR_KEY 가 없어 샘플만 나옵니다.");
+    process.exit(1);
+  }
+  const since = sinceArg ?? "2026-01-01";
+  const now = new Date();
+  const today = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+  const got = await fetchGazetteHistory(adapter, since, today);
+  const items = await loadItemList(db);
+  const plan = await planGazette(db, got, items);
+  console.log(`[관보] ${since} ~ ${today} 제목 검색으로 받은 관보 ${got.length}건(요청 ${adapter.calls()}번) → 고른 공고 ${plan.lines.length}건(새로 ${plan.changes.length})`);
+  console.log("  새로 | 종류 | 발행일 | 발행기관 | 제목 | 걸린 까닭 | 관보");
+  for (const l of plan.lines) {
+    const kind = l.decision.keep === "ad" ? "가 무역위원회·덤핑(메일)" : "나 정정(변경 내역만)";
+    console.log(`  ${l.isNew ? "새로" : "있음"} | ${kind} | ${l.item.publishedOn} | ${l.item.institution} | ${l.item.title} | ${l.decision.terms.join(", ")} | ${l.item.pdfUrl.slice(0, 60)}…`);
+  }
+  // 덤핑·무역위원회 공고 중 품목 이름이 없어 빠진 것(건수만)
+  const names = kotraItemNames(items);
+  const adOther = got.filter((g) => /덤핑|무역위원회/.test(g.title) && decideGazette(g, names).keep === null).length;
+  console.log(`  (덤핑·무역위원회 공고 중 우리 품목 이름이 없어 뺀 것 ${adOther}건)`);
+  if (listGazette) process.exit(0);
+  const r = await applyGazette(db, plan, now, true);
+  console.log(`\n저장: 새로 ${r.inserted} · 확인만 ${r.touched} · 변경 내역 ${plan.changes.length}줄`);
   process.exit(0);
 }
 

@@ -5,6 +5,7 @@ import { lawPageUrl } from "../_adapters/law-go-kr";
 import { SOURCE_INFO } from "../_lib/change-words";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { adLawKind } from "../_lib/antidumping-view";
+import { GAZETTE_AD_FIELD, GAZETTE_CORRECTION_FIELD, gazetteLawName, isGazetteField } from "../_lib/gazette-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { APPLIES_ORDER } from "../_lib/alert";
 import type { LawItems } from "../_lib/change-words";
@@ -73,6 +74,10 @@ export function ChangesTab({
   const { total, page, pageCount } = noticeMode ? notices : data;
   // 줄 3번째 줄 끝 원문 링크(도착지 이름): 법령은 그 법령 원문(법률·시행령·시행규칙·고시), MSDS·위험물은 그 출처 화면. 세관장확인·화학물질 정보는 자세히 보기 링크만
   const sourceLinkFor = (c: (typeof rows)[number]): { label: string; url: string } | null => {
+    if (c.source === "law" && isGazetteField(c.field)) {
+      // 관보 공고(2026-12-05, 37단계): 관보 PDF 화면(열쇠에 주소를 둔다)
+      return { label: "관보 원문", url: c.key };
+    }
     if (c.source === "law" && c.field === "국회 본회의 가결") {
       // 국회 법률안(2026-12-04): 의안 상세(의안정보시스템)
       return { label: "의안 원문", url: billPageUrl(c.key) };
@@ -89,6 +94,14 @@ export function ChangesTab({
   };
   // "용도에 따라" 줄의 질문에 쓸 품목: 규제 줄은 그 품목, 법령 줄은 관련 품목(모든 품목이면 없음)
   const itemByNo = new Map(items.map((it) => [it.no, it]));
+  // 법령 줄 관련 품목: 법령 이름으로(law-items.ts). 관보 공고(37단계)는 이름이 공고 제목이라 — 무역위원회·덤핑 공고는 걸린 품목, 정정 공고는 제목에 든 감시 법령의 관련 품목
+  const relatedFor = (c: (typeof rows)[number]): LawItems | null => {
+    if (c.field === GAZETTE_AD_FIELD && c.itemNo != null) {
+      return { all: false, reason: "", items: [{ no: c.itemNo, nameKo: itemByNo.get(c.itemNo)?.nameKo ?? "", reason: "" }] };
+    }
+    if (c.field === GAZETTE_CORRECTION_FIELD) return lawItems.get(gazetteLawName(c.nameKo ?? "") ?? "") ?? null;
+    return lawItems.get(c.nameKo ?? "") ?? null;
+  };
   const usesFor = (c: (typeof rows)[number]) => {
     const nos = c.source === "law" ? (lawItems.get(c.nameKo ?? "")?.all ? [] : (lawItems.get(c.nameKo ?? "")?.items ?? []).map((i) => i.no)) : c.itemNo != null ? [c.itemNo] : [];
     return nos.flatMap((no) => {
@@ -210,7 +223,7 @@ export function ChangesTab({
                 c={c}
                 alertsOff={c.itemNo != null && alertsOff.has(c.itemNo)}
                 today={today}
-                related={c.source === "law" ? (lawItems.get(c.nameKo ?? "") ?? null) : undefined}
+                related={c.source === "law" ? relatedFor(c) : undefined}
                 view={view}
                 uses={c.applies === "용도에 따라" ? usesFor(c) : []}
                 sourceLink={sourceLinkFor(c)}

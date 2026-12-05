@@ -50,6 +50,9 @@ import { BILL_RUN_SOURCE, DAILY_AFTER_LIMIT, applyBills, fetchBills, planBills }
 import { getAgencyNoticesAdapter } from "../_adapters/agency-notices";
 import { AGENCY_RUN_SOURCE, agencyDailySince, applyAgencyNotices, fetchAgencyDaily, planAgencyNotices } from "./agency-notices";
 import type { RunRecord } from "./failure-streak";
+import { getGazetteAdapter } from "../_adapters/gazette";
+import { applyGazette, fetchGazetteDaily, planGazette } from "./gazette";
+import { GAZETTE_RUN_SOURCE } from "./gazette-view";
 
 export type RunOptions = {
   dryRun?: boolean;
@@ -411,7 +414,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const ad = await runAntidumpingStep({ db, dryRun, startedAt, log, progress: opts.progress });
   // ---- 5-1-1-2. 국회 법률안(열린국회정보, 2026-12-04 30단계). 이름 11번 + 가결 안 이송·공포일 많아야 3번. 본회의 가결만 변경 내역 ----
   const bills = await runBillsStep({ db, dryRun, startedAt, log, progress: opts.progress });
-  const allChanges = [...changes, ...law.changes, ...ad.changes, ...bills.changes];
+  // ---- 5-1-1-3. 전자관보(2026-12-05 37단계). 전날~오늘 발행분 1번. 우리 품목 무역위원회·덤핑 공고는 메일, 감시 법령 정정 공고는 변경 내역만 ----
+  const gazette = await runGazetteStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
+  const allChanges = [...changes, ...law.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges];
 
   // ---- 5-1-2. 입법예고·행정예고 (국민참여입법센터, 2026-12-04). 실패해도 계속한다. 연속 실패 세기(5-2)에는 넣지 않는다 ----
   const noticeStep = await runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress });
@@ -529,6 +534,13 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`  regulation-law: ${lawNote} (저장하지 않음)`);
   }
   // 기관 행정예고: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts)
+  // 전자관보: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts). 샘플(키 없음)은 기록하지 않는다.
+  if (gazette.record) {
+    await recordCollectionRun({ source: GAZETTE_RUN_SOURCE, startedAt, success: gazette.success, error: gazette.errorText, itemCount: gazette.found, note: gazette.note });
+    log(`collection_runs에 ${GAZETTE_RUN_SOURCE} 1줄 기록했습니다.`);
+  } else if (db) {
+    log(`  ${GAZETTE_RUN_SOURCE}: ${gazette.note} (저장하지 않음)`);
+  }
   if (agency.record) {
     await recordCollectionRun({ source: AGENCY_RUN_SOURCE, startedAt, success: agency.success, error: agency.errorText, itemCount: agency.found, note: agency.note });
     log(`collection_runs에 ${AGENCY_RUN_SOURCE} 1줄 기록했습니다.`);
@@ -756,6 +768,60 @@ async function runLawStep(ctx: {
 type AgencyStepResult = { newNotices: AlertLawNotice[]; found: number; record: boolean; success: boolean; errorText?: string; note: string };
 
 /** 식약처·관세청 첫 쪽, 농진청 "행정예고" 검색 첫 쪽(agency-notices.ts). 기관 하나가 막혀도 나머지는 계속, 실패는 기록. 오류는 밖으로 던지지 않는다 */
+// ---- 전자관보 단계(2026-12-05, 37단계) ----
+
+type GazetteStepResult = { mailChanges: Change[]; found: number; record: boolean; success: boolean; errorText?: string; note: string };
+
+/**
+ * 전자관보 "관보 목록 정보" 전날~오늘 발행분 1번(gazette.ts). 고른 공고 중 새 줄만 표·변경 내역에 넣고(dry-run 이 아니면),
+ * 우리 품목 무역위원회·덤핑 공고(가)만 메일에 넣는다. 키가 없으면(샘플) 건너뛰고 기록하지 않는다. 오류는 밖으로 던지지 않는다.
+ */
+async function runGazetteStep(ctx: {
+  db: ReturnType<typeof createSupabaseAdminClient> | null;
+  dryRun: boolean;
+  startedAt: Date;
+  log: (line: string) => void;
+  items: { no: number; nameKo: string }[];
+  progress?: (text: string) => void;
+}): Promise<GazetteStepResult> {
+  const { db, dryRun, startedAt, log } = ctx;
+  const out: GazetteStepResult = { mailChanges: [], found: 0, record: false, success: true, note: "" };
+  const adapter = getGazetteAdapter();
+  log("");
+  log(`== 전자관보 (관보 목록 정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_DATA_GO_KR_KEY 없음"})`);
+  if (!db || adapter.source !== "real") {
+    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
+    out.note = "건너뜀(키 없음)";
+    return out;
+  }
+  const canWrite = !dryRun;
+  const t0 = Date.now();
+  try {
+    ctx.progress?.("전자관보 조회 중");
+    const got = await fetchGazetteDaily(adapter, seoulDate(startedAt));
+    const plan = await planGazette(db, got, ctx.items);
+    out.found = plan.lines.length;
+    out.note = `받은 관보 ${got.length} / 고른 공고 ${plan.lines.length} / 새로 ${plan.changes.length}(메일 ${plan.mailChanges.length}) / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초`;
+    log(out.note);
+    for (const l of plan.lines.filter((x) => x.isNew)) log(`  새 공고: ${l.item.publishedOn} | ${l.item.title} | ${l.decision.terms.join(", ")}`);
+    out.mailChanges = plan.mailChanges;
+    if (canWrite) {
+      out.record = true;
+      const r = await applyGazette(db, plan, startedAt);
+      log(`전자관보 공고를 저장했습니다(새로 ${r.inserted}, 확인만 ${r.touched}).`);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`전자관보 확인 실패(다른 확인은 계속): ${msg}`);
+    out.success = false;
+    out.errorText = msg.slice(0, 4000);
+    out.note = "전자관보 확인 실패";
+    out.mailChanges = [];
+    out.record = canWrite;
+  }
+  return out;
+}
+
 async function runAgencyNoticesStep(ctx: {
   db: ReturnType<typeof createSupabaseAdminClient> | null;
   dryRun: boolean;
