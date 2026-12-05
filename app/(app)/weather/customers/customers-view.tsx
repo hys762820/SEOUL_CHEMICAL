@@ -10,7 +10,7 @@ import { CustomerEdit } from "./customer-edit";
 /** 한 페이지에 보이는 거래처 수 */
 const PER = 10;
 
-/** 거래처 목록: 거래처 이름 · 팩스 번호 · 사무실 번호 · 휴대전화 번호 · 지역 · 주소. '수정'을 누르고 거래처 줄을 누르면 정보를 고친다 */
+/** 거래처 목록: 거래처 이름 · 팩스 번호 · 사무실 번호 · 휴대전화 번호 · 지역 · 주소 · 이메일. '수정'을 누르고 거래처 줄을 누르면 정보를 고친다 */
 export function CustomersView() {
   const W = useWeather();
   const [q, setQ] = useState("");
@@ -26,7 +26,7 @@ export function CustomersView() {
     .filter((r) => kind === "all" || r.kind === kind)
     .filter((r) => {
       if (!key) return true;
-      const text = [r.name, r.sido, r.sigungu, r.detailAddress ?? ""].join("").replace(/\s/g, "").toLowerCase();
+      const text = [r.name, r.sido, r.sigungu, r.detailAddress ?? "", r.email ?? ""].join("").replace(/\s/g, "").toLowerCase();
       const nums = [r.fax, r.office, r.mobile].map((x) => (x ?? "").replace(/\D/g, "")).join(" ");
       return text.includes(key) || (digits.length >= 3 && nums.includes(digits));
     })
@@ -105,6 +105,7 @@ export function CustomersView() {
                   <th style={{ width: 150 }}>휴대전화 번호</th>
                   <th style={{ width: 160 }}>지역</th>
                   <th>주소</th>
+                  <th style={{ width: 200 }}>이메일</th>
                 </tr>
               </thead>
               <tbody>
@@ -118,11 +119,12 @@ export function CustomersView() {
                     <td>{r.mobile ?? "—"}</td>
                     <td>{region(r.sido, r.sigungu)}</td>
                     <td>{r.detailAddress ?? "—"}</td>
+                    <td>{r.email ?? "—"}</td>
                   </tr>
                 ))}
                 {!view.length && (
                   <tr>
-                    <td colSpan={6} className="empty" style={{ textAlign: "center", padding: 28 }}>
+                    <td colSpan={7} className="empty" style={{ textAlign: "center", padding: 28 }}>
                       {q ? "찾는 거래처가 없습니다." : "거래처가 없습니다."}
                     </td>
                   </tr>

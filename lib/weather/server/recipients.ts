@@ -23,7 +23,12 @@ export type RecipientPatch = {
   office?: string;
   mobile?: string;
   detailAddress?: string;
+  /** 메일 주소 (메일 발송에 쓴다). 빈 값이면 지운다 */
+  email?: string;
 };
+
+/** 메일 주소 형식 확인 (빈 값은 '지움'이라 통과) */
+const emailOk = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
 
 /** 번호 칸 하나를 직접 고칠 때: 고친 번호를 후보 맨 앞에 두고 '고른 번호'로 정한다. 빈 값이면 번호를 모두 지운다 */
 const setNumber = (cur: Record<string, unknown>, field: "fax" | "office", v: string, up: Record<string, unknown>) => {
@@ -99,6 +104,15 @@ export async function updateRecipient(id: string, patch: RecipientPatch, user: s
       said.push(`휴대전화 ${n ?? "지움"}`);
     }
   }
+  if (patch.email !== undefined) {
+    const v = patch.email.trim();
+    if (!emailOk(v)) return { ok: false, msg: "이메일 주소를 확인해 주세요" };
+    if ((v || null) !== (cur.email ?? null)) {
+      up.email = v || null;
+      manual.add("email");
+      said.push(`이메일 ${v || "지움"}`);
+    }
+  }
   if (patch.detailAddress !== undefined) {
     const v = patch.detailAddress.trim() || null;
     if (v !== (cur.detail_address ?? null)) {
@@ -115,7 +129,7 @@ export async function updateRecipient(id: string, patch: RecipientPatch, user: s
   return { ok: true, msg: `${cur.name} — ${said.join(" · ")} 저장했습니다 (모든 직원 화면에 반영)` };
 }
 
-export type NewRecipient = { name: string; regionKey: string; sigungu: string; fax: string; office: string; detail: string };
+export type NewRecipient = { name: string; regionKey: string; sigungu: string; fax: string; office: string; detail: string; email?: string };
 
 /** 화면에서 새 수신처 추가: 가져오기와 같은 함수로 번호를 정리하고 자동 분류한다 */
 export async function addRecipient(input: NewRecipient, sampleMode: boolean, user: string): Promise<Result> {
@@ -124,6 +138,8 @@ export async function addRecipient(input: NewRecipient, sampleMode: boolean, use
   const region = input.regionKey && input.sigungu ? regionFromPick(input.regionKey, input.sigungu) : resolveRegion(null, input.detail);
   if (input.regionKey && input.sigungu && !region) return { ok: false, msg: "시·군·구를 찾지 못했습니다" };
   const reg = region!;
+  const email = (input.email ?? "").trim();
+  if (!emailOk(email)) return { ok: false, msg: "이메일 주소를 확인해 주세요" };
   const fax = normPhones(input.fax),
     office = normPhones(input.office);
   const cls = classifyRecipient(name, [reg.sido, reg.sigungu, input.detail].filter(Boolean).join(" "));
@@ -156,6 +172,7 @@ export async function addRecipient(input: NewRecipient, sampleMode: boolean, use
       fax: fax.nums[0] ?? null,
       fax_candidates: fax.nums,
       office_candidates: office.nums,
+      email: email || null,
       note: [fax.note && `팩스 칸: ${fax.note}`, office.note && `사무실번호 칸: ${office.note}`].filter(Boolean).join(" / ") || null,
       consent: true,
       created_at: now,

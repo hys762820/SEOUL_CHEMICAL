@@ -92,7 +92,7 @@ const officeMobileOf = (r: Pick<Recipient, "officeSelected" | "officeCandidates"
  */
 export function applyRecipientPatch(
   r: Recipient,
-  p: { name?: string; kind?: RecipientType; fax?: string; office?: string; mobile?: string; detailAddress?: string },
+  p: { name?: string; kind?: RecipientType; fax?: string; office?: string; mobile?: string; detailAddress?: string; email?: string },
 ): Recipient {
   const x = { ...r };
   // 화면의 휴대폰번호 = DB 휴대폰번호, 없으면 사무실번호 칸의 휴대폰번호. 먼저 DB 값을 되찾는다
@@ -114,6 +114,7 @@ export function applyRecipientPatch(
   if (p.mobile !== undefined) dbMobile = oneNumber(p.mobile);
   x.mobile = dbMobile ?? officeMobileOf(x);
   if (p.detailAddress !== undefined) x.detailAddress = p.detailAddress.trim() || null;
+  if (p.email !== undefined) x.email = p.email.trim() || null;
   return x;
 }
 
