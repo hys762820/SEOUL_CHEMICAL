@@ -108,9 +108,12 @@ export function Field({
   /** 안에 목록처럼 눌리는 것이 있으면 label 대신 div 를 쓴다. */
   group,
   hl,
+  strong,
   children,
 }: {
   label: string;
+  /** 필수는 아니지만 중요한 칸: 이름을 굵게(진한 글자) */
+  strong?: boolean;
   required?: boolean;
   error?: string;
   className?: string;
@@ -122,7 +125,7 @@ export function Field({
   const Wrapper = group ? "div" : "label";
   return (
     <Wrapper data-hl={hl} className={`block min-w-0 ${required ? requiredInputs : ""} ${className}`}>
-      <span className={`mb-1 block text-[12.5px] ${required ? "font-extrabold text-[#0b6f9f]" : "font-semibold text-muted"}`}>
+      <span className={`mb-1 block text-[12.5px] ${required ? "font-extrabold text-[#0b6f9f]" : strong ? "font-extrabold text-ink" : "font-semibold text-muted"}`}>
         {label}
         {required && (
           <span aria-hidden="true" className="ml-0.5 text-[14px] text-red-600">

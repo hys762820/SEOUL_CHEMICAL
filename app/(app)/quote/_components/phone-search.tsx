@@ -150,7 +150,7 @@ export function PhoneSearch({
 
   return (
     <div className="relative">
-      <Field label="전화번호로 거래처 찾기">
+      <Field label="전화번호로 거래처 찾기" strong>
         <input
           // 다른 입력 칸과 구분되게 연분홍 바탕으로 둔다(누르면 흰 바탕).
           className={inputClass.replace("bg-[#f1f3f7]", "bg-[#fdeef3]")}

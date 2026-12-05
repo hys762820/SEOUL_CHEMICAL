@@ -5,7 +5,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { smallButtonClass, smallPrimaryButtonClass, smallSecondaryButtonClass } from "./fields";
 import {
   DEFAULT_PERIOD,
   LONG_WAIT_DAYS,
@@ -16,12 +16,12 @@ import {
   filtersToQuery,
   periodRange,
   type Filters,
-  type PeriodKey,
   type StageCounts,
 } from "../_lib/history";
 
+// 검색 블록은 얇게(높이 32px, 화면이 1.1배라 실제로는 35px). 2026-12-05 담당자 요청.
 const controlClass =
-  "h-10 min-w-0 rounded-lg border px-2.5 text-[13px] focus-visible:outline-3 focus-visible:outline-brand-sky";
+  "h-8 min-w-0 rounded-lg border px-2.5 text-[13px] focus-visible:outline-3 focus-visible:outline-brand-sky";
 /** 조건이 걸린 칸은 눈에 띄게 한다. */
 export const stateClass = (active: boolean) =>
   active ? "border-brand-navy bg-brand-sky-pale font-bold text-brand-navy" : "border-line bg-white text-ink";
@@ -109,12 +109,6 @@ export function HistoryFilters({
     else change({ ...values, period: undefined, from: from || undefined, to: to || undefined });
   }
 
-  /** 기간 빠른 선택: 누르면 바로 반영한다. */
-  function pickPeriod(key: PeriodKey) {
-    const next = periodRange(key, today);
-    setRange({ from: next.from ?? "", to: next.to ?? "" });
-    change({ ...values, period: key, from: next.from, to: next.to });
-  }
 
   const rangeChanged = range.from !== (values.from ?? "") || range.to !== (values.to ?? "");
   const presetKey = years.find((y) => range.from === `${y}-01-01` && range.to === `${y}-12-31`) ?? "";
@@ -144,38 +138,6 @@ export function HistoryFilters({
     <>
       {/* 진행 단계 카드 세 장. 규제 화면의 요약 카드와 같은 모양(흰 카드 + 위쪽 색 띠)이고 단계마다 색만 다르다.
           높이는 규제 카드보다 낮게 한다. 누르면 그 단계만, 다시 누르면 전체를 본다. */}
-      {/* 단계 카드 위 줄: 왼쪽 '진행 현황'과 지금 기준 기간, 오른쪽 기간 빠른 선택(글자 탭). 카드와 한 묶음으로 보이게 바로 위에 둔다(2026-12-05 담당자 요청). */}
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-        <p className="text-[13px] font-bold text-ink">
-          진행 현황
-          <span className="ml-2 text-[12px] font-medium text-faint tabular-nums">
-            {values.period === "all"
-              ? "전체 접수"
-              : values.period
-                ? `최근 ${PERIODS.find((p) => p.key === values.period)?.label} 접수`
-                : `${values.from ?? "처음"} ~ ${values.to ?? "오늘"} 접수`}
-          </span>
-        </p>
-        <div role="group" aria-label="기간 빠르게 고르기" className="ml-auto flex items-center gap-0.5">
-          {PERIODS.map((p) => {
-            const on = values.period === p.key;
-            return (
-              <button
-                key={p.key}
-                type="button"
-                aria-pressed={on}
-                title={p.key === "all" ? "모든 접수를 봅니다" : `최근 ${p.label} 접수를 봅니다`}
-                className={`h-7 cursor-pointer rounded-full px-3 text-[12.5px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-sky ${
-                  on ? "bg-brand-navy font-bold text-white" : "font-semibold text-muted hover:bg-[#eaeef5] hover:text-brand-navy"
-                }`}
-                onClick={() => pickPeriod(p.key)}
-              >
-                {p.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
       <div role="group" aria-label="진행 단계" className="mb-3 grid grid-cols-1 gap-3 min-[560px]:grid-cols-3">
         {STAGES.map((stage) => {
           const active = !status?.text && status?.only?.length === 1 && status.only[0] === stage.label;
@@ -245,7 +207,7 @@ export function HistoryFilters({
       <form
         role="search"
         aria-busy={pending}
-        className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2"
+        className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           applyRange();
@@ -303,14 +265,14 @@ export function HistoryFilters({
         </select>
         <button
           type="submit"
-          className={rangeChanged ? primaryButtonClass : secondaryButtonClass}
+          className={rangeChanged ? smallPrimaryButtonClass : smallSecondaryButtonClass}
           title={rangeChanged ? "고른 기간으로 목록을 봅니다" : "지금 조건으로 다시 봅니다"}
         >
           {pending ? "조회 중" : "조회"}
         </button>
         <button
           type="button"
-          className={buttonClass}
+          className={smallButtonClass}
           disabled={empty}
           title="검색어, 머리글 필터, 정렬을 지우고 기간을 최근 1달로 되돌립니다"
           onClick={() => {
@@ -323,5 +285,38 @@ export function HistoryFilters({
         </button>
       </form>
     </>
+  );
+}
+
+/**
+ * 기간 빠른 선택(1주 · 1달 · 전체). '이력관리' 제목 바로 옆의 작은 알약 버튼 한 벌. 누르면 바로 목록·카드에 반영한다.
+ * 직접 고른 날짜(검색 블록의 달력)로 보고 있으면 아무것도 켜지지 않는다.
+ */
+export function PeriodSwitch({ filters, size, today }: { filters: Filters; size: number; today: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <div role="group" aria-label="접수일 기간" aria-busy={pending} className="inline-flex items-center rounded-full border border-line bg-white p-0.5">
+      {PERIODS.map((p) => {
+        const on = filters.period === p.key;
+        return (
+          <button
+            key={p.key}
+            type="button"
+            aria-pressed={on}
+            title={p.key === "all" ? "모든 접수를 봅니다" : `최근 ${p.label} 접수를 봅니다`}
+            className={`h-7 cursor-pointer rounded-full px-3 text-[12.5px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-sky ${
+              on ? "bg-brand-navy font-bold text-white" : "font-semibold text-muted hover:text-brand-navy"
+            }`}
+            onClick={() => {
+              const range = periodRange(p.key, today);
+              start(() => router.replace(historyHref({ ...filters, period: p.key, from: range.from, to: range.to }, size), { scroll: false }));
+            }}
+          >
+            {p.label}
+          </button>
+        );
+      })}
+    </div>
   );
 }
