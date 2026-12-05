@@ -18,7 +18,7 @@
 // AI 가 "업무 관련 적음"으로 본 기사에는 작은 회색 "관련 적음(AI)" 표시가 붙고 목록 맨 뒤로 간다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
 
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useMemo, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { BRIEF_DAYS, isRelated } from "../_lib/briefing";
 import { BreakingBadge, isBreaking } from "./breaking-badge";
 import { NewsChat } from "./news-chat";
@@ -754,7 +754,7 @@ function TradeView({
         sub={`KOTRA 소식 중 "통상·규제", "경제·무역" 기사만 모았습니다 (전체는 KOTRA 소식 탭) · 최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")}${savedNote(kotra)}`}
         mode={kotra.ok ? kotra.data.mode : undefined}
         count={kotra.ok ? kotraShown.length : undefined}
-        chips={<ChipRow chips={kotraChips} total={uniqueByUrl(kotraSearched).length} value={kotraType} onChange={setKotraType} />}
+        chips={<ChipRow oneLine chips={kotraChips} total={uniqueByUrl(kotraSearched).length} value={kotraType} onChange={setKotraType} />}
         footer="출처: KOTRA 해외시장뉴스"
       >
         {!kotra.ok ? (
@@ -790,7 +790,7 @@ function TradeView({
         sub={`최근 ${KOTRA_DAYS_LABEL}일 · ${[FOREIGN_GOV_TOPIC, ...OVERSEAS_TRADE_TOPICS.map((t) => t.label)].join(" · ")} · 한국어 번역 제목${savedNote(overseas)}`}
         mode={overseas.ok ? overseas.data.mode : undefined}
         count={overseas.ok ? overseasShown.length : undefined}
-        chips={<ChipRow chips={topicChips} total={uniqueByUrl(overseasSearched).length} value={topic} onChange={setTopic} />}
+        chips={<ChipRow oneLine chips={topicChips} total={uniqueByUrl(overseasSearched).length} value={topic} onChange={setTopic} />}
         footer={<NewsDataCredit />}
       >
         {!overseas.ok ? (
@@ -1142,7 +1142,7 @@ function NewsCard(props: {
   return (
     // 넓은 화면에서는 부모 칸의 줄을 그대로 쓴다(subgrid, 4줄: 머리 / 분류 버튼 / 목록 / 아래 안내). 나란한 두 칸의 줄 높이가 맞는다.
     // 부모가 줄을 정하지 않은 곳(칸 하나만 있는 탭)에서는 그냥 위에서 아래로 쌓인다.
-    <div className="flex min-w-0 flex-col rounded-xl border border-line lg:row-span-4 lg:grid lg:grid-rows-subgrid">
+    <div className="flex min-w-0 flex-col rounded-xl border border-line-soft lg:row-span-4 lg:grid lg:grid-rows-subgrid">
       <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 pt-2.5 pb-2">
         <h2 className="text-[17px] font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
         {props.mode === "sample" && (
@@ -1153,7 +1153,7 @@ function NewsCard(props: {
         {props.count !== undefined && <span className="ml-auto text-[13.5px] font-semibold text-muted">{props.count}건</span>}
       </div>
       {/* 분류 버튼이 없어도 자리(빈 줄)는 둔다: 줄 수가 같아야 옆 칸과 맞는다 */}
-      <div className={props.chips ? "px-4 pt-2" : ""}>{props.chips}</div>
+      <div className={props.chips ? "min-w-0 px-4 pt-2" : "min-w-0"}>{props.chips}</div>
       {/* 2026-12-04: 한 쪽 4건이라 칸 안 스크롤(최대 높이)을 없앴다. 세로로 쌓고, 쪽 번호(MoreList)는 맨 아래에 붙는다.
           넓은 칸의 두 줄 배치는 MoreList 안쪽 목록이 한다 (WideContext) */}
       <ul className="flex flex-1 flex-col px-3 py-0.5 sm:px-4">
@@ -1265,14 +1265,59 @@ function ChipRow({
   total,
   value,
   onChange,
+  oneLine = false,
 }: {
   chips: [string, number][];
   total: number;
   value: string;
   onChange: (v: string) => void;
+  /**
+   * 버튼을 한 줄로만 놓고, 넘치면 옆으로 밀어서 본다 (나란한 두 칸용).
+   * 2026-12-05: 해외 무역 이슈 버튼이 두 줄로 넘어가면 옆 KOTRA 칸에 같은 높이의 빈 줄이 생겼다.
+   * 넘칠 때만 오른쪽 끝을 흐리게 해서 "옆에 더 있다"는 것을 보인다.
+   */
+  oneLine?: boolean;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!oneLine || !el) return;
+    const check = () => {
+      setOverflow(el.scrollWidth > el.clientWidth + 1);
+      setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+    };
+    // 마우스 휠(위아래)로도 옆으로 밀리게: 넘칠 때만 가로로 바꾸고, 끝에 닿으면 화면이 원래대로 내려가게 둔다
+    const wheel = (e: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth + 1 || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const max = el.scrollWidth - el.clientWidth;
+      if ((e.deltaY > 0 && el.scrollLeft >= max - 1) || (e.deltaY < 0 && el.scrollLeft <= 0)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    el.addEventListener("scroll", check, { passive: true });
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", check);
+      el.removeEventListener("wheel", wheel);
+    };
+  }, [oneLine, chips.length]);
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div
+      ref={ref}
+      className={
+        oneLine
+          ? `flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+              overflow && !atEnd ? "[mask-image:linear-gradient(to_right,black_85%,transparent)]" : ""
+            }`
+          : "flex flex-wrap gap-1.5"
+      }
+    >
       {[[ALL, total] as [string, number], ...chips.filter(([label, n]) => n > 0 || label === value)].map(([label, n]) => {
         const active = value === label;
         return (
@@ -1282,7 +1327,7 @@ function ChipRow({
             title={CHIP_SHORT[label] ? label : undefined}
             aria-pressed={active}
             onClick={() => onChange(label)}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-[13.5px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
+            className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-[13.5px] font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
               active
                 ? "border-brand-navy bg-brand-navy text-white"
                 : n === 0
@@ -1353,10 +1398,10 @@ function ScrapButton({ article }: { article: NewsArticle }) {
         disabled={pending}
         aria-pressed={on}
         title={on ? "스크랩에서 빼기" : "스크랩 탭으로 옮기기 (뉴스 목록에서는 빠지고, 모든 직원이 스크랩 탭에서 봄)"}
-        className={`shrink-0 cursor-pointer rounded border px-1.5 py-0.5 text-[12px] font-semibold disabled:opacity-60 ${
+        className={`shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[12px] font-semibold disabled:opacity-60 ${
           on
-            ? "border-brand-sky bg-brand-sky-pale text-brand-sky"
-            : "border-line bg-white text-muted hover:border-brand-sky hover:text-brand-sky focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
+            ? "bg-brand-sky-pale text-brand-sky"
+            : "text-muted hover:bg-brand-sky-pale hover:text-brand-sky focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
         }`}
       >
         {pending ? "…" : on ? "★ 스크랩됨" : "☆ 스크랩"}
@@ -1492,7 +1537,7 @@ function HideButton({ href, title, source }: { href: string; title: string; sour
         type="button"
         onClick={() => setOpen(true)}
         title="이 기사 숨기기"
-        className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-[12px] font-semibold text-muted opacity-100 hover:border-[#c62828] hover:text-[#c62828] focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
+        className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[12px] font-semibold text-muted opacity-100 hover:bg-[#fdecec] hover:text-[#c62828] focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
       >
         숨기기
       </button>
@@ -1576,7 +1621,7 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
       aria-selected={active}
       onClick={onClick}
       className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-[14.5px] font-bold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
-        active ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:text-brand-navy"
+        active ? "border-brand-navy bg-brand-navy text-white" : "border-transparent bg-transparent text-muted hover:bg-canvas hover:text-brand-navy"
       }`}
     >
       {children}
@@ -1584,8 +1629,14 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
   );
 }
 
+/** 기사 꼬리표(나라·분류·품목). 2026-12-05 디자인 정리: 회색 상자 대신 진한 글자와 가운뎃점으로 언론사·날짜와 이어 쓴다 */
 function Tag({ children }: { children: React.ReactNode }) {
-  return <span className="rounded bg-canvas px-1.5 py-px text-[12px] font-semibold text-muted">{children}</span>;
+  return (
+    <span className="text-[13px] font-semibold text-muted">
+      {children}
+      <span aria-hidden className="ml-1.5 font-normal text-faint">·</span>
+    </span>
+  );
 }
 
 /** 정부 발표(국내 부처·미국·EU) 표시: 언론 기사보다 눈에 띄게 남색 바탕에 흰 글씨 */
