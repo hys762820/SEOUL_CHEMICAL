@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { progressOf, routeKey, sendStateOf, unsentLocks, type LinkLite } from "../send-progress";
+import { matchLocks, progressOf, routeKey, sendStateOf, unsentLocks, type LinkLite } from "../send-progress";
 import type { LockedTrip } from "../locks";
 import type { OrderRow, RoutedVehicle, Stop } from "../types";
 
@@ -52,5 +52,24 @@ describe("진행 줄", () => {
     const l1 = lock("1", [["Q-1"], ["Q-2", "Q-3"]]);
     const l2 = lock("2", [["Q-4"]]);
     expect(unsentLocks([l1, l2], [link(t1)])).toEqual([l2]);
+  });
+});
+
+describe("관리자 모드: 보낸 뒤 바뀐 노선", () => {
+  const lock = (truckId: string, keys: string[][]): LockedTrip => ({
+    truckId, driverName: `기사 ${truckId}`, capacityKg: 5000, tripNo: 1, regionId: "r", stops: keys.map((k) => ({ keys: k, pieceKg: 1000 })),
+  });
+  const sent: LinkLite = { token: "t1", tripId: "기사 1 · 1노선", truckId: "1", stopKey: "Q-1/Q-2+Q-3" };
+
+  it("같은 기사·겹치는 견적이 있는데 노선이 다르면 '바뀜', 안 보낸 노선으로 세지 않는다", () => {
+    const now = lock("1", [["Q-2", "Q-3"]]); // Q-1 이 빠짐
+    const m = matchLocks([now], [sent]);
+    expect(m.unsent).toEqual([]);
+    expect(m.changed.get("t1")).toBe(now);
+  });
+
+  it("겹치는 견적이 없으면 안 보낸 노선", () => {
+    const other = lock("1", [["Q-9"]]);
+    expect(matchLocks([other], [sent]).unsent).toEqual([other]);
   });
 });

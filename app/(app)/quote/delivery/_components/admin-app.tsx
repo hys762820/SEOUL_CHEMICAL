@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { loadDeliveryStore } from "../actions";
 import { loadLinkDates, removeLinksOn } from "../link-actions";
 import type { LockedTrip } from "../_lib/locks";
-import { unsentLocks } from "../_lib/send-progress";
+import { matchLocks, unsentLocks } from "../_lib/send-progress";
 import { btn } from "./ui";
 import { DateField } from "./date-field";
 import { hoverX } from "./ui";
@@ -89,6 +89,7 @@ export function AdminApp({ today }: { today: string }) {
       departOf={{}}
       departMin={8 * 60}
       fill
+      changedOf={(l, links) => matchLocks(locks[date] ?? [], links).changed.has(l.token)}
       unsentRows={(links) =>
         unsentLocks(locks[date] ?? [], links)
           .sort((a, b) => a.driverName.localeCompare(b.driverName) || a.tripNo - b.tripNo)

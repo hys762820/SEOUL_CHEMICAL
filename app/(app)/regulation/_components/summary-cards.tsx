@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
 import { MoreToggle } from "./more-toggle";
-import { viewHref } from "./view";
+import { SUMMARY_CARD_LINKS, viewHref } from "./view";
 import type { ListKind, OverseasCountry, ViewState } from "./view";
 
 // 요약 카드 3개(규제 변경 / 법령 변경 / 새 해외 문서, 2026-12-04 "바뀐 …"에서 바꿈). 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.
@@ -34,34 +34,37 @@ type Card = {
   tags: ReactNode[];
 };
 
+/** 카드 이름·누르면 갈 곳(view.ts SUMMARY_CARD_LINKS, 홈 화면 값 public.ts 와 같이 씀) */
+const cardLink = (key: CardKey) => SUMMARY_CARD_LINKS.find((c) => c.key === key)!;
+
 export function SummaryCards({ summary, overseas, view }: { summary: Summary; overseas: OverseasSummary; view: ViewState }) {
   const cards: Card[] = [
     {
       key: "regulation",
-      title: "규제 변경",
+      title: cardLink("regulation").title,
       count: summary.changedRegulations,
       emptyText: "변경 사항이 없습니다",
-      href: viewHref(view, { tab: "changes", kind: "regulation", period: 7, from: null, to: null, item: null }),
+      href: viewHref(view, cardLink("regulation").link),
       active: view.tab === "changes" && view.kind === "regulation",
       tagLabel: "해당 품목",
       tags: summary.regulationItems.map((t) => itemTag(t, "regulation", "규제 변경", view)),
     },
     {
       key: "law",
-      title: "법령 변경",
+      title: cardLink("law").title,
       count: summary.changedLaws,
       emptyText: "변경 사항이 없습니다",
-      href: viewHref(view, { tab: "changes", kind: "law", period: 7, from: null, to: null, item: null }),
+      href: viewHref(view, cardLink("law").link),
       active: view.tab === "changes" && view.kind === "law",
       tagLabel: "해당 품목",
       tags: summary.lawItems.map((t) => itemTag(t, "law", "법령 변경", view)),
     },
     {
       key: "overseas",
-      title: "새 해외 문서",
+      title: cardLink("overseas").title,
       count: overseas.count,
       emptyText: "새로 찾은 것이 없습니다",
-      href: viewHref(view, { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub" }),
+      href: viewHref(view, cardLink("overseas").link),
       active: view.tab === "overseas",
       tagLabel: "발행국",
       tags: overseas.countries.map((c) => (

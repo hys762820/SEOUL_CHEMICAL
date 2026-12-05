@@ -88,6 +88,12 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
 
 // ───────── 주요 소식 ─────────
 
+/** 주요 소식 날짜: 최근 7일만 보이므로 연도를 빼고 "12.02"처럼 짧게 (좁은 창에서 제목 자리를 넓히려고, 2026-12-05) */
+function briefDate(iso: string): string {
+  const d = formatSeoulDate(iso);
+  return d ? d.slice(5).replace("-", ".") : "";
+}
+
 export function Briefing({
   domestic,
   overseas,
@@ -129,14 +135,14 @@ export function Briefing({
   const domesticItem = (a: NewsArticle) =>
     NAVER_ENABLED ? (
       // 네이버 기사는 약관에 맞춰 제목·언론사·날짜·링크만 보인다
-      <BriefItem key={a.url} href={a.url} title={a.title} meta={`${a.press || "언론사 정보 없음"} · ${formatSeoulDate(a.publishedAt)}`} />
+      <BriefItem key={a.url} href={a.url} title={a.title} meta={`${a.press || "언론사 정보 없음"} · ${briefDate(a.publishedAt)}`} />
     ) : (
       <BriefItem
         key={a.url}
         href={a.url}
         title={a.title}
         gov={!isGov && a.source === "gov"}
-        meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
+        meta={`${a.press} · ${briefDate(a.publishedAt)}`}
       />
     );
   const overseasItem = (a: NewsArticle) => (
@@ -145,7 +151,7 @@ export function Briefing({
       href={a.url}
       title={a.titleKo ?? a.title}
       gov={!isGov && a.source === "gov"}
-      meta={`${a.press} · ${formatSeoulDate(a.publishedAt)}`}
+      meta={`${a.press} · ${briefDate(a.publishedAt)}`}
     />
   );
 
@@ -271,7 +277,8 @@ function BriefItem({
         target="_blank"
         rel="noopener noreferrer"
         title={title}
-        className="min-w-0 flex-1 truncate text-[15px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
+        // 넓은 화면(1280px 이상)은 한 줄, 좁은 창은 두 줄까지 (1024 창에서 제목이 너무 잘렸다, 2026-12-05)
+        className="line-clamp-2 min-w-0 flex-1 text-[15px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline xl:line-clamp-none xl:truncate"
       >
         {breaking && <BreakingBadge small />}
         {gov && (

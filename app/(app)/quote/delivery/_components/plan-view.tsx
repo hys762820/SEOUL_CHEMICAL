@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fromMinutes, toMinutes } from "../_lib/dispatch";
-import { AREA_GROUPS, tonLabel, type Driver } from "../_lib/fleet";
-import { driverWarnings, vehicleLine } from "../_lib/drivers";
+import { AREA_GROUPS, contractToCall, tonLabel, type Driver } from "../_lib/fleet";
+import { driverWarnings, EMPLOYMENT_LABEL, vehicleLine } from "../_lib/drivers";
 import type { Plan } from "../_lib/plan";
 import { REGION_BY_ID } from "../_lib/regions";
 import { formatKg } from "../_lib/stops";
@@ -33,6 +33,7 @@ export function PlanView({
   onDepartTime,
   drivers,
   onDriversChange,
+  onEmploymentChange,
   onAutoFit,
   autoFit,
   maxStops,
@@ -55,6 +56,8 @@ export function PlanView({
   onDepartTime: (t: string) => void;
   drivers: Driver[];
   onDriversChange: (d: Driver[]) => void;
+  /** 기사 구분(정직원·용달) 바꾸기. DB 기사 정보에 바로 저장 */
+  onEmploymentChange: (id: string, employment: Driver["employment"]) => void;
   /** 추천 인원에 다시 자동으로 맞추기 */
   onAutoFit: () => void;
   /** 지금 기사 수가 자동으로 맞춰지는 중인지 (담당자가 직접 바꾸면 false) */
@@ -79,7 +82,19 @@ export function PlanView({
   const tripById = Object.fromEntries(plan.trips.map((t) => [t.id, t]));
   const assignedKg = plan.trips.filter((t) => pv.byTrip[t.id]).reduce((s, t) => s + t.loadKg, 0);
   const leftStops = new Set(pv.unassigned.flatMap((u) => tripById[u.tripId]?.stops.map((s) => s.stopId) ?? []));
+  // 추천 인원보다 모자라면 연락해 볼 용달
+  const call = contractToCall(drivers, rec.drivers);
   const update = (id: string, patch: Partial<Driver>) => onDriversChange(drivers.map((d) => (d.id === id ? { ...d, ...patch } : d)));
+  // 이 줄의 기사를 다른 기사로 바꾼다: 두 기사의 자리와 '오늘' 켜짐을 맞바꾼다 (톤수·방면은 기사 것을 따라감)
+  const pick = (id: string, otherId: string) => {
+    const a = drivers.findIndex((d) => d.id === id);
+    const b = drivers.findIndex((d) => d.id === otherId);
+    if (a < 0 || b < 0 || a === b) return;
+    const next = [...drivers];
+    next[a] = { ...drivers[b], active: drivers[a].active };
+    next[b] = { ...drivers[a], active: drivers[b].active };
+    onDriversChange(next);
+  };
 
   // 못 가는 곳이 있으면 [이 계획으로 배차] 전에 경고창을 띄운다
   const [warnOpen, setWarnOpen] = useState(false);
@@ -170,6 +185,12 @@ export function PlanView({
           </button>
         </div>
 
+        {call.short > 0 && call.candidates.length > 0 && (
+          <p className="-mt-2 mb-4 rounded-lg border border-[#f5d48a] bg-[#fff8e6] px-4 py-2 text-[13px] text-[#8a5a00]">
+            <b>용달 {call.short}명 더 필요</b> · {call.candidates.map((d) => d.name).join(", ")}에게 연락해 보고, 된다고 하면 아래 [오늘]을 체크하세요.
+          </p>
+        )}
+
         <div className="mb-4 flex flex-wrap items-end gap-4">
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
             첫 노선 출발
@@ -240,6 +261,9 @@ export function PlanView({
           <thead>
             <tr className="bg-canvas text-left">
               <th className={`${th} w-[70px] text-center`}>오늘</th>
+              <th className={`${th} w-[104px]`} title="정직원은 추천 인원에 맞춰 저절로 켜지고, 용달은 연락해 본 뒤 직접 켭니다">
+                구분
+              </th>
               <th className={th}>기사 (이름 또는 물류사·지역)</th>
               <th className={`${th} w-[110px]`}>차 톤수</th>
               <th className={`${th} w-[230px]`}>주 방면</th>
@@ -262,9 +286,33 @@ export function PlanView({
                     />
                   </td>
                   <td className={td}>
-                    <input className={`${input} w-full`} value={d.name} onChange={(e) => update(d.id, { name: e.target.value })} aria-label="기사 이름" />
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11.5px] text-muted">
-                      {[d.vehicleNo, vehicleLine(d)].filter(Boolean).join(" · ")}
+                    <select
+                      className={`${input} w-full`}
+                      value={d.employment ?? ""}
+                      onChange={(e) => onEmploymentChange(d.id, (e.target.value || undefined) as Driver["employment"])}
+                      aria-label={`${d.name} 구분`}
+                    >
+                      <option value="">미정</option>
+                      <option value="direct">{EMPLOYMENT_LABEL.direct}</option>
+                      <option value="contract">{EMPLOYMENT_LABEL.contract}</option>
+                    </select>
+                  </td>
+                  <td className={td}>
+                    <select
+                      className={`${input} w-full`}
+                      value={d.id}
+                      onChange={(e) => pick(d.id, e.target.value)}
+                      title={[d.vehicleNo, vehicleLine(d)].filter(Boolean).join(" · ") || undefined}
+                      aria-label={`${d.name} 대신 나올 기사`}
+                    >
+                      {drivers.map((o) => (
+                        <option key={o.id} value={o.id} disabled={o.id !== d.id && o.active}>
+                          {o.name}
+                          {o.id !== d.id && o.active ? " (오늘 나옴)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11.5px] text-muted empty:hidden">
                       {d.active &&
                         driverWarnings(d).map((w) => (
                           <a key={w} href={DRIVER_ADMIN} target="_blank" rel="noopener" className={`${badge.differ} hover:underline`} title="기사 정보 수정 (새 탭)">
@@ -301,7 +349,9 @@ export function PlanView({
                   </td>
                   <td className={`${td} text-[12px]`}>
                     {!d.active
-                      ? "쉼"
+                      ? d.employment === "contract"
+                        ? "쉼 · 필요하면 연락"
+                        : "쉼"
                       : truck && truck.trips.length > 0
                         ? truck.trips
                             .map((id, i) => {

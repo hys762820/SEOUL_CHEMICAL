@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { driverCheckPin, driverLoad, driverPress, type DriverButton } from "@/app/(driver)/quote/delivery/d/[token]/actions";
-import { hhmm } from "../_lib/driver-core";
+import { hhmm, isCancelled } from "../_lib/driver-core";
 import type { DriverStopView, DriverView } from "../_lib/driver-view";
 
 type Coord = { lat: number; lng: number };
@@ -280,8 +280,18 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
 
         {view.stops.map((s, i) => {
           const open = s.status === "pending" || s.status === "arrived";
+          // 사무실이 뺀 곳 (출발 뒤 일정이 바뀜)
+          const cancelled = s.status === "failed" && isCancelled(s.failReason);
           const tag =
-            s.status === "pending" ? "대기" : s.status === "arrived" ? `도착 ${t(s.arrivedAt)}` : s.status === "done" ? `완료 ${t(s.doneAt)}${s.doneAuto ? " (자동)" : ""}` : "못 내림";
+            s.status === "pending"
+              ? "대기"
+              : s.status === "arrived"
+                ? `도착 ${t(s.arrivedAt)}`
+                : s.status === "done"
+                  ? `완료 ${t(s.doneAt)}${s.doneAuto ? " (자동)" : ""}`
+                  : cancelled
+                    ? "빠짐"
+                    : "못 내림";
           // 지금 곳에서 [도착]을 안 눌렀을 때만 (도착했으면 [출발 · 다음 곳 안내]를 쓴다)
           const isNext = !s.current && s.seq === nextOfCurrent?.seq && view.stops[cur]?.status === "pending";
           return (
@@ -292,7 +302,7 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
               <div className="flex items-center gap-2">
                 <div className="grid size-7 flex-none place-items-center rounded-full bg-[#0b2540] text-[15px] font-bold text-white">{s.seq}</div>
                 <div className="flex-1 text-[19px] font-bold">{s.apt}</div>
-                <span className={`rounded-full px-2 py-0.5 text-[13px] whitespace-nowrap ${TAG[s.status]}`}>{tag}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[13px] whitespace-nowrap ${cancelled ? "bg-[#e5e7eb] text-[#374151]" : TAG[s.status]}`}>{tag}</span>
               </div>
               {open ? (
                 <div className="mt-2 space-y-1 text-[15px] leading-normal">
@@ -325,7 +335,7 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
                   </div>
                 </div>
               ) : (
-                s.failReason && <div className="mt-2 text-[15px]">{s.failReason}</div>
+                s.failReason && <div className={`mt-2 text-[15px] ${cancelled ? "font-bold" : ""}`}>{cancelled ? "일정이 바뀌어 이 곳은 안 가도 됩니다." : s.failReason}</div>
               )}
 
               {s.current && (

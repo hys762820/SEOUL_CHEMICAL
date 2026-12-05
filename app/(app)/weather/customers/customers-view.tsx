@@ -5,16 +5,20 @@ import { KIND_NAME, KINDS, type RecipientKind } from "@/lib/weather/types";
 import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
 import { Pager } from "../pager";
+import { CustomerEdit } from "./customer-edit";
 
 /** 한 페이지에 보이는 거래처 수 */
 const PER = 10;
 
-/** 거래처 목록: 거래처 이름 · 팩스 번호 · 사무실 번호 · 휴대전화 번호 · 지역 · 주소 (읽기 전용. 고치기는 '수신처 보기'에서) */
+/** 거래처 목록: 거래처 이름 · 팩스 번호 · 사무실 번호 · 휴대전화 번호 · 지역 · 주소. '수정'을 누르고 거래처 줄을 누르면 정보를 고친다 */
 export function CustomersView() {
   const W = useWeather();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState<RecipientKind | "all">("all");
   const [page, setPage] = useState(1);
+  const [editMode, setEditMode] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
+  const editing = editId ? W.recipients.find((x) => x.id === editId) : undefined;
 
   const key = q.trim().replace(/\s/g, "").toLowerCase();
   const digits = q.replace(/\D/g, "");
@@ -60,7 +64,22 @@ export function CustomersView() {
                 </button>
               ))}
             </div>
-            <label className="search" style={{ flex: "0 1 360px" }}>
+            {/* '수정' 버튼과 작게 줄인 검색을 오른쪽에 붙여 둔다 */}
+            <div className="cus-tools">
+              <button
+                type="button"
+                className={`btn btn-ghost cus-edit ${editMode ? "on" : ""}`}
+                disabled={W.readOnly}
+                aria-pressed={editMode}
+                title={editMode ? "수정 끝내기" : "누른 뒤 고칠 거래처 줄을 누르세요"}
+                onClick={() => setEditMode((m) => !m)}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+                </svg>
+                수정
+              </button>
+              <label className="search cus-search">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#97A3B3" strokeWidth="2.2" strokeLinecap="round">
                 <circle cx="11" cy="11" r="7" />
                 <path d="M20 20l-3.5-3.5" />
@@ -71,11 +90,12 @@ export function CustomersView() {
                   setQ(e.target.value);
                   setPage(1);
                 }}
-                placeholder="거래처 이름, 지역, 주소 또는 번호 검색"
-              />
-            </label>
+                  placeholder="거래처 이름, 지역, 주소 또는 번호 검색"
+                />
+              </label>
+            </div>
           </div>
-          <div className="hist-wrap">
+          <div className={`hist-wrap ${editMode ? "cus-editing" : ""}`}>
             <table className="hist">
               <thead>
                 <tr>
@@ -89,7 +109,7 @@ export function CustomersView() {
               </thead>
               <tbody>
                 {view.map((r) => (
-                  <tr key={r.id}>
+                  <tr key={r.id} onClick={editMode ? () => setEditId(r.id) : undefined} title={editMode ? "눌러서 이 거래처 정보 수정" : undefined}>
                     <td>
                       <b>{r.name}</b>
                     </td>
@@ -111,6 +131,7 @@ export function CustomersView() {
             </table>
           </div>
           <Pager page={pg} pages={pages} onPage={setPage} />
+          {editing && <CustomerEdit key={editing.id} r={editing} onClose={() => setEditId(null)} />}
         </div>
       </div>
     </section>

@@ -6,7 +6,7 @@ import type { LockedTrip } from "./locks";
 import type { RoutedVehicle, Stop } from "./types";
 
 /** 링크 중 진행 줄에 필요한 것만 */
-export type LinkLite = { token: string; tripId: string; truckId: string | null; stopKey: string };
+export type LinkLite = { token: string; tripId: string; truckId: string | null; stopKey: string; departed?: boolean };
 
 /** none = 안 보냄 · sent = 보냄 · changed = 보낸 뒤 노선이 바뀜 (다시 보내야 함) */
 export type SendState = "none" | "sent" | "changed";
@@ -37,8 +37,28 @@ export function progressOf(routed: RoutedVehicle[], links: LinkLite[], stopById:
   };
 }
 
-/** 관리자 모드: 확정했지만 아직 기사에게 안 보낸 노선 */
-export function unsentLocks(locks: LockedTrip[], links: LinkLite[]): LockedTrip[] {
+const lockKey = (l: LockedTrip) => stopKeyOf(l.stops.map((s) => ({ quoteNos: s.keys.filter((k) => !k.startsWith("row-")) })));
+const quotesOfKey = (key: string) => new Set(key.split(/[/+]/).filter(Boolean));
+
+/**
+ * 관리자 모드: 확정 노선과 보낸 링크 맞춰 보기.
+ * unsent = 확정했지만 아직 안 보낸 노선, changed = 보낸 뒤 바뀐 링크(토큰 → 지금 확정 노선).
+ * 같은 기사이고 견적이 하나라도 겹치면 같은 노선이 바뀐 것으로 본다.
+ */
+export function matchLocks(locks: LockedTrip[], links: LinkLite[]): { unsent: LockedTrip[]; changed: Map<string, LockedTrip> } {
   const keys = new Set(links.map((l) => l.stopKey));
-  return locks.filter((l) => !keys.has(stopKeyOf(l.stops.map((s) => ({ quoteNos: s.keys.filter((k) => !k.startsWith("row-")) })))));
+  const unsent: LockedTrip[] = [];
+  const changed = new Map<string, LockedTrip>();
+  for (const lock of locks) {
+    const key = lockKey(lock);
+    if (keys.has(key)) continue;
+    const mine = quotesOfKey(key);
+    const old = links.find((l) => !changed.has(l.token) && l.truckId === lock.truckId && [...quotesOfKey(l.stopKey)].some((q) => mine.has(q)));
+    if (old) changed.set(old.token, lock);
+    else unsent.push(lock);
+  }
+  return { unsent, changed };
 }
+
+/** 관리자 모드: 확정했지만 아직 기사에게 안 보낸 노선 */
+export const unsentLocks = (locks: LockedTrip[], links: LinkLite[]): LockedTrip[] => matchLocks(locks, links).unsent;

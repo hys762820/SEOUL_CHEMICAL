@@ -239,7 +239,7 @@ const AI_SOURCES: AiSource[] = ["newsdata", "gov", "finlight"];
 export type UnjudgedRow = { id: number; title: string; link: string; section: string; category: string; topic: string; translated_title: string | null };
 
 /**
- * 아직 AI 판단(ai_relevant)이 없는 기사를 최근 저장 순으로 읽는다. 같은 주소가 여러 줄이면(분류가 둘) 한 번만 돌려준다.
+ * 아직 AI 판단(ai_relevant)이 없는 기사와, 번역 제목이 비어 있는 해외 기사를 최근 저장 순으로 읽는다. 같은 주소가 여러 줄이면(분류가 둘) 한 번만 돌려준다.
  * 최근 30일 기사만 본다 (오래된 기사는 화면 기본 기간 밖이라 비용을 쓰지 않는다).
  */
 export async function listUnjudged(source: AiSource, limit = 80): Promise<{ rows: UnjudgedRow[]; idsByLink: Map<string, number[]> }> {
@@ -254,9 +254,26 @@ export async function listUnjudged(source: AiSource, limit = 80): Promise<{ rows
     .order("fetched_at", { ascending: false })
     .limit(limit * 2);
   if (error) throw new Error(`AI 판단할 기사 읽기 실패: ${error.message}`);
+  // 판단은 끝났지만 번역 제목이 비어 있는 해외 기사도 다시 넣는다 (잘못된 번역을 지우면 다음 수집 때 다시 번역되게. 2026-12-04)
+  let retranslate: UnjudgedRow[] = [];
+  if (source === "newsdata" || source === "gov") {
+    const { data: more, error: moreError } = await createSupabaseAdminClient()
+      .from(TABLE)
+      .select("id, title, link, section, category, topic, translated_title")
+      .eq("source", source)
+      .eq("section", "해외")
+      .neq("topic", KO_TOPIC)
+      .is("translated_title", null)
+      .not("ai_relevant", "is", null)
+      .or(`published_at.gte.${since},published_at.is.null`)
+      .order("fetched_at", { ascending: false })
+      .limit(limit);
+    if (moreError) throw new Error(`다시 번역할 기사 읽기 실패: ${moreError.message}`);
+    retranslate = (more ?? []) as UnjudgedRow[];
+  }
   const idsByLink = new Map<string, number[]>();
   const rows: UnjudgedRow[] = [];
-  for (const r of (data ?? []) as UnjudgedRow[]) {
+  for (const r of [...((data ?? []) as UnjudgedRow[]), ...retranslate]) {
     const ids = idsByLink.get(r.link);
     if (ids) {
       ids.push(r.id);
