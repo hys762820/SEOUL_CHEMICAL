@@ -18,13 +18,13 @@ export type HeroForecast = {
 
 const EMPTY_TIMES = ["09:00", "12:00", "15:00", "18:00", "21:00", "00:00", "03:00"];
 
-export function Weather({ today, forecast }: { today: string; forecast: HeroForecast | null }) {
+export function Weather({ today, forecast, top }: { today: string; forecast: HeroForecast | null; top?: React.ReactNode }) {
   const timeline = forecast?.timeline ?? EMPTY_TIMES.map((time) => ({ time, label: "", now: false, main: false }));
   return (
     // 본문 여백(px-8, pt-6)만큼 밖으로 넓힌다. 넓은 화면에서는 배경 층(아래 absolute)이 화면 왼쪽 끝~오른쪽 끝을 채운다.
     // 좁은 화면(720px 이하)은 이 section 바탕으로 배경을 그린다.
     <section
-      className="-mx-8 -mt-6 bg-cover bg-[center_35%] max-[720px]:-mx-4 max-[720px]:-mt-3.5 min-[721px]:h-[232px] min-[721px]:bg-none"
+      className="-mx-8 -mt-6 bg-cover bg-[center_35%] max-[720px]:-mx-4 max-[720px]:-mt-3.5 min-[721px]:h-[280px] min-[721px]:bg-none"
       style={{ backgroundImage: `url(${heroBg.src})` }}
     >
       {/*
@@ -32,7 +32,7 @@ export function Weather({ today, forecast }: { today: string; forecast: HeroFore
         z-index 를 주지 않아 위쪽 메뉴(sticky, z-10) 밑으로 지나간다.
       */}
       <div
-        className="pointer-events-none absolute inset-x-0 h-[232px] bg-cover bg-[center_35%] max-[720px]:hidden"
+        className="pointer-events-none absolute inset-x-0 h-[280px] bg-cover bg-[center_35%] max-[720px]:hidden"
         style={{ backgroundImage: `url(${heroBg.src})` }}
         aria-hidden="true"
       >
@@ -40,7 +40,9 @@ export function Weather({ today, forecast }: { today: string; forecast: HeroFore
         <div className="absolute inset-x-0 bottom-0 h-16 bg-[linear-gradient(to_bottom,transparent,#f6f8fb)]" />
       </div>
 
-      <div className="relative z-[1] mx-auto max-w-[1480px] px-10 pt-6 pb-14 max-[720px]:px-5 max-[720px]:pb-10">
+      <div className="relative z-[1] mx-auto max-w-[1480px] px-10 pt-4 pb-14 max-[720px]:px-5 max-[720px]:pb-10">
+      {/* 맨 위 줄: 관세환율(홈 최상단) */}
+      {top}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-x-2.5 text-[13.5px] font-semibold text-[#2f3d66]">

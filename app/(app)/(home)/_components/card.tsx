@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-export type IconName = "regulation" | "news" | "bid" | "delivery";
+export type IconName = "regulation" | "news" | "bid" | "delivery" | "fx";
 
 const ICON: Record<IconName, React.ReactNode> = {
   regulation: (
@@ -21,6 +21,12 @@ const ICON: Record<IconName, React.ReactNode> = {
     <>
       <path d="m14 13-7.5 7.5a2.1 2.1 0 0 1-3-3L11 10" />
       <path d="m16 16 6-6M8 8l6-6M9 7l8 8M21 11l-8-8" />
+    </>
+  ),
+  fx: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M14.8 9.2A3 3 0 0 0 12 8c-1.7 0-3 .9-3 2s1.3 1.6 3 2 3 .9 3 2-1.3 2-3 2a3 3 0 0 1-2.8-1.2M12 6v2M12 16v2" />
     </>
   ),
   delivery: (
@@ -49,6 +55,7 @@ export function Card({
   meta,
   href,
   linkLabel,
+  external = false,
   className = "",
   children,
 }: {
@@ -57,6 +64,8 @@ export function Card({
   meta?: React.ReactNode;
   href: string;
   linkLabel: string;
+  /** 바깥 사이트(새 창) */
+  external?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -68,6 +77,7 @@ export function Card({
         {meta && <span className="min-w-0 truncate text-[11.5px] text-faint">{meta}</span>}
         <Link
           href={href}
+          {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           aria-label={`${linkLabel} 화면으로`}
           title={`${linkLabel} 화면으로`}
           className="ml-auto grid size-7 flex-none place-items-center rounded-lg text-faint hover:bg-[#eef2f8] hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
@@ -118,12 +128,3 @@ export function DDay({ days, className = "" }: { days: number; className?: strin
   const tone = days <= 7 ? "text-[#c0362c]" : "text-brand-sky";
   return <span className={`flex-none text-[12.5px] font-extrabold tabular-nums ${tone} ${className}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
 }
-
-/** 카드 배치: 넓으면 3열(뉴스 · 규제 · 입찰), 아래 배차는 한 줄 전체. 같은 줄 카드는 높이를 맞춘다 */
-export function Grid({ children }: { children: React.ReactNode }) {
-  // z-[1]: 날씨 배경 위로 올라오되, 위쪽 메뉴(z-10, 스크롤해도 붙어 있음)보다는 아래
-  return <div className="relative z-[1] -mt-10 grid gap-3 max-[720px]:-mt-6 min-[1100px]:grid-cols-3">{children}</div>;
-}
-
-/** 한 줄 전체를 쓰는 카드 */
-export const FULL_ROW = "min-[1100px]:col-span-3";

@@ -50,6 +50,11 @@ function seoulDay(d: Date): string {
   return `${p.year}-${p.month}-${p.day}`;
 }
 
+/** 오늘(서울) "YYYY-MM-DD" */
+export function seoulToday(now: Date = new Date()): string {
+  return seoulDay(now);
+}
+
 /** 오늘(서울)부터 그 시각의 날짜까지 며칠 남았는지(오늘 = 0). 시각이 없으면 null */
 export function daysLeft(iso: string | null | undefined, now: Date = new Date()): number | null {
   if (!iso || Number.isNaN(Date.parse(iso))) return null;
