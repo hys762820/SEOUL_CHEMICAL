@@ -1,4 +1,4 @@
-// 알아둘 소식(뉴스) 카드: 주요 소식(뉴스 함수가 주는 최대 3건)을 카드 높이에 고르게 나눠 보여 준다.
+﻿// 알아둘 소식(뉴스) 카드: 주요 소식(뉴스 함수가 주는 최대 3건)을 카드 높이에 고르게 나눠 보여 준다.
 // 첫 기사는 머리기사처럼 크게(두 줄까지), 나머지는 한 줄. 한 건 = 제목 + 아래 옅은 줄(중요도 작은 표: 긴급 빨강 · 주의 주황 · 일반 회색, 정부, 언론사 · 오늘/어제/N일 전). 원문은 새 창.
 // 3건인 까닭: 뉴스의 public.ts(getNewsHomeSummary)가 최대 3건을 준다(뉴스 화면 '주요 소식'과 같은 규칙). 더 받으려면 뉴스 담당에게 요청(home.md).
 
@@ -32,7 +32,7 @@ export async function NewsCard({ delay = 0 }: { delay?: number }) {
               const lead = index === 0;
               return (
                 <li key={item.url} className="flex flex-1 items-center">
-                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="group -mx-2.5 flex w-[calc(100%+1.25rem)] items-center gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky">
+                  <a href={item.url} target="_blank" rel="noopener noreferrer" className="group -mx-2.5 flex w-[calc(100%+1.25rem)] items-center gap-3 rounded-xl px-2.5 py-1.5 transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky">
                     <span className="min-w-0 flex-1">
                       {/* 제목을 먼저, 그 아래 옅은 한 줄: 중요도 작은 표 · 언론사 · 날짜(국내/해외는 마우스를 올리면) */}
                       <span

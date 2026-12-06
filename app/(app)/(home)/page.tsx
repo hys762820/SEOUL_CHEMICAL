@@ -37,7 +37,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 맨 아래 배차가 남는 높이를 가져간다.
           아래 여백(pb-7): 왼쪽 아래에 고정된 톱니바퀴가 배차 카드를 덮지 않게(2026-12-06) */}
-      <div className="flex flex-col gap-3.5 min-[721px]:pb-7 min-[1100px]:min-h-[calc(100dvh-112px)]">
+      <div className="flex flex-col gap-3 min-[721px]:pb-7 min-[1100px]:min-h-[calc(100dvh-112px)]">
         {preview && <PreviewNotice />}
         <Hero
           dateLabel={todayFullLabel()}
@@ -54,7 +54,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Suspense>
         </Hero>
 
-        <div className="grid gap-3.5 min-[1100px]:grid-cols-3">
+        <div className="grid gap-3 min-[1100px]:grid-cols-3">
           <Suspense fallback={<CardSkeleton icon="news" title="알아둘 소식" />}>
             <NewsCard delay={120} />
           </Suspense>

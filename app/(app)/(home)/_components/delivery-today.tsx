@@ -1,4 +1,4 @@
-// 오늘 배차 카드(오늘 운영 줄 오른쪽 2칸): 위 = 진행 원(끝난 비율, 차오름) · 배송 끝난 곳 · 숫자 4칸(가는 세로선으로 나눔), 아래 = 배송 시간대 줄(delivery-timeline.tsx).
+﻿// 오늘 배차 카드(오늘 운영 줄 오른쪽 2칸): 위 = 진행 원(끝난 비율, 차오름) · 배송 끝난 곳 · 숫자 4칸(가는 세로선으로 나눔), 아래 = 배송 시간대 줄(delivery-timeline.tsx).
 // 값은 배차의 public.ts(getDeliveryToday)만 부른다. 오늘 배차가 없으면 예시(가명) 값과 안내 줄을 보여 준다. 지금 배차 함수에는 곳별 시각이 없어 실제 화면에서는 점 없이 눈금·'지금'만 보인다.
 //   → 배차 담당에게 stops(시각·곳·상태) 추가를 요청했다(home.md). 예시 화면(?preview=1)은 가짜 값으로 점까지 보여 준다.
 
@@ -72,10 +72,11 @@ function DeliveryBody({ d }: { d: Delivery }) {
           </div>
         </div>
         <Stats className="min-w-0 flex-1 max-[560px]:!grid-flow-row max-[560px]:grid-cols-2 max-[560px]:gap-y-3 max-[560px]:divide-x-0 max-[560px]:[&>*]:!pl-0">
-          <Stat label="오늘 배송 노선" value={d.routes} unit="노선" />
+          {/* 배차 화면의 말에 맞춰 '노선' 대신 '회전'(2026-12-06 배차 담당 요청) */}
+          <Stat label="오늘 배송 회전" value={d.routes} unit="회전" />
           <Stat label="배송할 곳" value={d.stops} unit="곳" />
           <Stat label="배송 못 한 곳" value={d.failed} unit="곳" tone={d.failed > 0 ? "bad" : undefined} />
-          <Stat label="기사님께 안 보낸 노선" value={d.unsent} unit="개" tone={d.unsent > 0 ? "warn" : undefined} />
+          <Stat label="기사님께 안 보낸 회전" value={d.unsent} unit="회전" tone={d.unsent > 0 ? "warn" : undefined} />
         </Stats>
       </div>
       <DeliveryTimeline stops={d.stops_ ?? []} />

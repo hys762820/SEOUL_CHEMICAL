@@ -1,4 +1,4 @@
-// 나라장터 입찰 카드: 위 원형 차트(오늘·어제 신규 공고를 품목별로 색을 나눔: 파랑 → 분홍 → 보라 → 주황) + 오늘·어제 건수(가는 세로선) + 범례, 아래 마감 가장 가까운 공고 1건(D-N). 자리를 적게 차지하게(담당자 요청).
+﻿// 나라장터 입찰 카드: 위 원형 차트(오늘·어제 신규 공고를 품목별로 색을 나눔: 파랑 → 분홍 → 보라 → 주황) + 오늘·어제 건수(가는 세로선) + 범례, 아래 마감 가장 가까운 공고 1건(D-N). 자리를 적게 차지하게(담당자 요청).
 // 값은 입찰의 public.ts(getBidNewNotices)만 부른다. 건수는 notices 길이가 아니라 count 를 쓴다.
 
 import Link from "next/link";
@@ -57,7 +57,7 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
       {bid.isSample && <p className="mb-3 rounded-lg bg-[#f6f8fb] px-2.5 py-1 text-[11.5px] font-medium text-muted">샘플 자료(조달청 인증키 없음)</p>}
       {/* 원형 차트의 색 = 품목. 조각이나 범례 줄에 마우스를 올리면 그 품목만 진하게, 가운데에 품목·건수 */}
       <InteractiveDonut
-        size={96}
+        size={88}
         stroke={7}
         legendCols={2}
         slices={slices}
