@@ -1,4 +1,4 @@
-// 홈 화면의 날짜·시각 표시. 각 분야가 ISO 글자로 주는 시각을 서울 시간으로 바꿔 보여 준다.
+﻿// 홈 화면의 날짜·시각 표시. 각 분야가 ISO 글자로 주는 시각을 서울 시간으로 바꿔 보여 준다.
 
 const SEOUL = "Asia/Seoul";
 
@@ -34,14 +34,14 @@ export function shortDate(date: string): string {
   return `${date.slice(5, 7)}.${date.slice(8, 10)}`;
 }
 
-/** 오늘(서울) "2026년 12월 5일 (토)" */
+/** 오늘(서울) "2026년 12월 5일 토요일" */
 export function todayFullLabel(now: Date = new Date()): string {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat("ko-KR", { timeZone: SEOUL, year: "numeric", month: "numeric", day: "numeric", weekday: "short" })
+    new Intl.DateTimeFormat("ko-KR", { timeZone: SEOUL, year: "numeric", month: "numeric", day: "numeric", weekday: "long" })
       .formatToParts(now)
       .map((x) => [x.type, x.value]),
   );
-  return `${p.year}년 ${p.month}월 ${p.day}일 (${p.weekday})`;
+  return `${p.year}년 ${p.month}월 ${p.day}일 ${p.weekday}`;
 }
 
 /** 서울 날짜 "YYYY-MM-DD" */

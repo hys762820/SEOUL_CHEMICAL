@@ -1,10 +1,11 @@
-﻿import { Suspense } from "react";
+import Link from "next/link";
+import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { BidCard } from "./_components/bid";
 import { CardSkeleton } from "./_components/card";
+import { HeaderClock } from "./_components/clock";
 import { DeliveryTodayCard } from "./_components/delivery-today";
 import { FxStrip, FxStripLoading } from "./_components/fx-strip";
-import { Hero } from "./_components/hero";
 import { NewsCard } from "./_components/news";
 import { PreviewNotice } from "./_components/preview-notice";
 import { RegulationCard } from "./_components/regulation";
@@ -12,15 +13,17 @@ import { SettingsGear } from "./_components/settings-gear";
 import { Snow } from "./_components/snow";
 import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 
-// 홈(1600×900 한 화면에 다 보이게):
-//   맨 위: 청회색 띠 한 줄(큰 시계 · 날짜 | 관세환율 흰 시세판 네 칸). 눈 예보가 있으면 띠 위에 눈이 10초 내림
-//   가운데(넓은 화면 3열): [알아둘 소식] [규제] [나라장터 입찰]
-//   맨 아래: [오늘 배차 — 전체, 남는 높이를 채운다]
+// 홈(2026-12-06 담당자가 준 그림대로, 1600×900 한 화면에 다 보이게):
+//   맨 위: 제목 '오늘의 브리핑' · 서울 시각 | 날짜 · (눈 예보 알림) · 오른쪽 [+ 견적 접수] [배차 확인 →]
+//   그 아래: 관세환율 흰 카드 한 줄. 눈 예보가 있으면 제목 줄 · 환율 카드 위에 눈이 10초 내림
+//   가운데(넓은 화면): 왼쪽 2칸 = [알아둘 소식] 아래 [규제 동향][나라장터 입찰], 오른쪽 1칸 = [오늘 배차](세로로 길게)
 // 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
 // 주소 끝에 ?preview=1 을 붙이면 '예시 화면': 입찰·배차를 가짜 값(가명)으로 보여 준다.
 
-/** 블록 사이 간격: 화면이 높을수록 넓게(730px 높이 16px → 최대 24px). 스크롤 없이 한 화면에 들어오는 만큼만(2026-12-06 담당자 요청: 너무 촘촘함) */
+/** 블록 사이 간격: 화면이 높을수록 넓게(730px 높이 16px → 최대 24px) */
 const GAP = "gap-[clamp(16px,calc((100dvh_-_730px)/6_+_16px),24px)]";
+
+const BUTTON = "inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -38,41 +41,58 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const preview = (await searchParams).preview === "1";
   return (
     <>
-      {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 맨 아래 배차가 남는 높이를 가져간다.
-          아래 여백(pb-7): 왼쪽 아래에 고정된 톱니바퀴가 배차 카드를 덮지 않게(2026-12-06) */}
+      {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 가운데 카드 묶음이 남는 높이를 가져간다.
+          아래 여백(pb-7): 왼쪽 아래에 고정된 톱니바퀴가 카드를 덮지 않게(2026-12-06) */}
       <div className={`flex flex-col ${GAP} min-[721px]:pb-7 min-[1100px]:min-h-[calc(100dvh-112px)]`}>
         {preview && <PreviewNotice />}
-        <Hero
-          dateLabel={todayFullLabel()}
-          now={seoulHourMinute()}
-          // 눈 예보가 있을 때만 띠 위에 눈이 10초 내림. 예보를 읽는 동안에도 띠는 먼저 보인다
-          snow={
+
+        {/* 제목 줄 + 관세환율: 눈이 내리는 자리(relative) */}
+        <div className={`relative flex flex-col ${GAP}`}>
+          <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <h1 className="text-[24px] leading-tight font-extrabold tracking-[-0.035em] text-ink">오늘의 브리핑</h1>
+            <HeaderClock initial={seoulHourMinute()} dateLabel={todayFullLabel()} />
+            {/* 눈 예보가 있을 때만 알림 + 눈 10초. 예보를 읽는 동안에도 나머지는 먼저 보인다 */}
             <Suspense fallback={null}>
               <Snow preview={preview} />
             </Suspense>
-          }
-        >
+            <nav aria-label="바로가기" className="ml-auto flex gap-2">
+              <Link href="/quote" className={`${BUTTON} border border-line bg-white text-ink hover:bg-[#f4f7fb]`}>
+                <span aria-hidden="true" className="text-[15px] leading-none">+</span>
+                견적 접수
+              </Link>
+              <Link href="/quote/delivery" className={`${BUTTON} bg-brand-navy text-white hover:bg-brand-navy-hover`}>
+                배차 확인
+                <span aria-hidden="true">→</span>
+              </Link>
+            </nav>
+          </header>
+
           <Suspense fallback={<FxStripLoading />}>
             <FxStrip />
           </Suspense>
-        </Hero>
-
-        <div className={`grid ${GAP} min-[1100px]:grid-cols-3`}>
-          <Suspense fallback={<CardSkeleton icon="news" title="알아둘 소식" />}>
-            <NewsCard delay={120} />
-          </Suspense>
-          <Suspense fallback={<CardSkeleton icon="regulation" title="규제" />}>
-            <RegulationCard delay={200} />
-          </Suspense>
-          <Suspense fallback={<CardSkeleton icon="bid" title="나라장터 입찰" />}>
-            <BidCard preview={preview} delay={280} />
-          </Suspense>
         </div>
 
-        {/* 맨 아래: 오늘 배차(전체 너비, 남는 높이를 채운다) */}
-        <Suspense fallback={<CardSkeleton icon="delivery" title="오늘 배차" className="flex-1" />}>
-          <DeliveryTodayCard className="flex-1" preview={preview} delay={360} />
-        </Suspense>
+        <div className={`grid ${GAP} min-[1100px]:flex-1 min-[1100px]:grid-cols-3`}>
+          {/* 왼쪽 2칸: 소식(위) · 규제와 입찰(아래 나란히) */}
+          <div className={`flex min-w-0 flex-col ${GAP} min-[1100px]:col-span-2`}>
+            <Suspense fallback={<CardSkeleton icon="news" title="알아둘 소식" />}>
+              <NewsCard delay={120} />
+            </Suspense>
+            <div className={`grid flex-1 ${GAP} min-[721px]:grid-cols-2`}>
+              <Suspense fallback={<CardSkeleton icon="regulation" title="규제 동향" />}>
+                <RegulationCard delay={200} />
+              </Suspense>
+              <Suspense fallback={<CardSkeleton icon="bid" title="나라장터 입찰" />}>
+                <BidCard preview={preview} delay={280} />
+              </Suspense>
+            </div>
+          </div>
+
+          {/* 오른쪽 1칸: 오늘 배차(세로로 길게) */}
+          <Suspense fallback={<CardSkeleton icon="delivery" title="오늘 배차" />}>
+            <DeliveryTodayCard preview={preview} delay={360} />
+          </Suspense>
+        </div>
       </div>
       <SettingsGear />
     </>
