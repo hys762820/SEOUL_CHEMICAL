@@ -101,7 +101,27 @@
   animation: home-blink 1s steps(1) infinite;
 }
 
+/* 눈 내림(맨 위 띠, 눈 예보가 있을 때 10초만): 위에서 아래로 떨어지며 좌우로 살짝 흔들림. --sway · --fall 은 송이마다 다르게 준다 */
+@keyframes home-snow {
+  0% {
+    transform: translate3d(0, -12px, 0);
+  }
+  50% {
+    transform: translate3d(var(--sway, 8px), calc(var(--fall, 180px) / 2), 0);
+  }
+  100% {
+    transform: translate3d(0, var(--fall, 180px), 0);
+  }
+}
+.home-snow {
+  animation: home-snow linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .home-snow {
+    display: none;
+  }
   .home-drift,
   .home-drift-slow,
   .home-blink,

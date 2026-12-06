@@ -1,4 +1,4 @@
-// 홈 화면 공통 조각. 흰 카드 · 얇은 테두리 · 옅은 그림자 · 그라데이션 아이콘 칸. 색 칸을 줄이고 글자 크기와 가는 구분선으로 정리한다.
+﻿// 홈 화면 공통 조각. 흰 카드 · 얇은 테두리 · 옅은 그림자 · 그라데이션 아이콘 칸. 색 칸을 줄이고 글자 크기와 가는 구분선으로 정리한다.
 
 import Link from "next/link";
 import { styles } from "./motion-classes";
@@ -125,7 +125,7 @@ export function Card({
         {meta && <span className="min-w-0 truncate text-[12px] text-faint">{meta}</span>}
         <OpenLink href={href} label={linkLabel} external={external} />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col px-5 pt-3 pb-3.5">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col px-5 pt-2.5 pb-3.5">{children}</div>
     </section>
   );
 }
@@ -156,10 +156,24 @@ export function LoadFailed({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** 카드 안 "없음" */
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl bg-[#f6f8fb] px-3 py-3 text-center text-[12.5px] text-faint">{children}</p>;
+/** 카드 안 "없음": 회색 상자 없이 옅은 글자 한 줄(카드 안 면을 줄여 깔끔하게, 2026-12-06) */
+export function Empty({ children, className = "text-center" }: { children: React.ReactNode; className?: string }) {
+  return <p className={`py-1.5 text-[12.5px] text-faint ${className}`}>{children}</p>;
 }
+
+/** 카드 아래쪽 묶음(가는 선 위, 작은 제목). 규제 '가장 가까운 기한' · 입찰 '마감 가까운 공고'가 같은 모양을 쓴다. */
+export function Foot({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-auto border-t border-line-soft pt-2.5">
+      <p className="mb-1 text-[11.5px] font-semibold tracking-[-0.01em] text-faint">{title}</p>
+      {children}
+    </div>
+  );
+}
+
+/** 아래쪽 묶음의 한 줄(왼쪽 표시 · 이름 두 줄 · 오른쪽 D-N). 규제와 입찰이 같은 높이·간격을 쓴다. */
+export const FOOT_ROW =
+  "group -mx-2 flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky";
 
 /** 숫자 한 칸(가는 세로선으로 나눈 줄 안에서 쓴다, 가운데 정렬). tone: 빨강(문제) · 주황(확인 필요) · 하늘(강조) */
 export function Stat({

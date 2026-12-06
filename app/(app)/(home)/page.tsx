@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { BidCard } from "./_components/bid";
 import { CardSkeleton } from "./_components/card";
@@ -9,10 +9,11 @@ import { NewsCard } from "./_components/news";
 import { PreviewNotice } from "./_components/preview-notice";
 import { RegulationCard } from "./_components/regulation";
 import { SettingsGear } from "./_components/settings-gear";
+import { Snow } from "./_components/snow";
 import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 
 // 홈(1600×900 한 화면에 다 보이게):
-//   맨 위: 남색 띠 한 줄(날짜 · 인사말 · 지금 시각 | 관세환율 유리 칸 네 개)
+//   맨 위: 청회색 띠 한 줄(큰 시계 · 날짜 | 관세환율 흰 시세판 네 칸). 눈 예보가 있으면 띠 위에 눈이 10초 내림
 //   가운데(넓은 화면 3열): [알아둘 소식] [규제] [나라장터 입찰]
 //   맨 아래: [오늘 배차 — 전체, 남는 높이를 채운다]
 // 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
@@ -34,16 +35,26 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const preview = (await searchParams).preview === "1";
   return (
     <>
-      {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 맨 아래 배차가 남는 높이를 가져간다. */}
-      <div className="flex flex-col gap-4 min-[1100px]:min-h-[calc(100dvh-112px)]">
+      {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 맨 아래 배차가 남는 높이를 가져간다.
+          아래 여백(pb-7): 왼쪽 아래에 고정된 톱니바퀴가 배차 카드를 덮지 않게(2026-12-06) */}
+      <div className="flex flex-col gap-3.5 min-[721px]:pb-7 min-[1100px]:min-h-[calc(100dvh-112px)]">
         {preview && <PreviewNotice />}
-        <Hero dateLabel={todayFullLabel()} now={seoulHourMinute()}>
+        <Hero
+          dateLabel={todayFullLabel()}
+          now={seoulHourMinute()}
+          // 눈 예보가 있을 때만 띠 위에 눈이 10초 내림. 예보를 읽는 동안에도 띠는 먼저 보인다
+          snow={
+            <Suspense fallback={null}>
+              <Snow preview={preview} />
+            </Suspense>
+          }
+        >
           <Suspense fallback={<FxStripLoading />}>
             <FxStrip />
           </Suspense>
         </Hero>
 
-        <div className="grid gap-4 min-[1100px]:grid-cols-3">
+        <div className="grid gap-3.5 min-[1100px]:grid-cols-3">
           <Suspense fallback={<CardSkeleton icon="news" title="알아둘 소식" />}>
             <NewsCard delay={120} />
           </Suspense>

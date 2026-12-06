@@ -8,6 +8,7 @@ import { attempt } from "../_lib/attempt";
 import { seoulToday, shortDate } from "../_lib/format";
 import { previewDelivery, type DeliveryStop } from "../_lib/preview";
 import { Card, LoadFailed, Stat, Stats } from "./card";
+import { LEFT_COL } from "./delivery-layout";
 import { DeliveryTimeline } from "./delivery-timeline";
 import { AnimatedRing, CountUp } from "./motion";
 
@@ -57,7 +58,7 @@ function DeliveryBody({ d }: { d: Delivery }) {
   return (
     <div className="flex flex-1 flex-col justify-evenly gap-3">
       <div className="flex items-center gap-6 max-[720px]:flex-col max-[720px]:items-stretch">
-        <div className="flex flex-none items-center gap-4 border-line-soft pr-6 min-[721px]:border-r">
+        <div className={`flex items-center gap-4 ${LEFT_COL}`}>
           <AnimatedRing ratio={ratio} size={68} stroke={7}>
             <CountUp value={Math.round(ratio * 100)} />
             <span className="text-[11px] text-faint">%</span>

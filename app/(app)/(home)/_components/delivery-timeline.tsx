@@ -8,6 +8,7 @@
 
 import { useEffect, useState } from "react";
 import type { DeliveryStop } from "../_lib/preview";
+import { LEFT_COL } from "./delivery-layout";
 import { styles } from "./motion-classes";
 
 const toMin = (hhmm: string) => {
@@ -51,22 +52,28 @@ export function DeliveryTimeline({ stops }: { stops: DeliveryStop[] }) {
   const nextStop = next >= 0 ? stops[next] : null;
 
   return (
-    <div>
-      <div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-muted">
-        <span className="font-bold text-ink">배송 시간대</span>
-        <Key className="bg-brand-sky">끝남</Key>
-        <Key className="bg-[#e0453b]">못 함</Key>
-        <Key className="border-2 border-[#b9c4d6] bg-white">남음</Key>
+    // 왼쪽 칸(이름 · 다음 배송 · 범례)과 오른쪽 시간 줄. 왼쪽 칸 너비는 위 줄의 진행 원 칸(LEFT_COL)과 같아 세로로 줄이 맞는다(2026-12-06).
+    <div className="flex items-center gap-6 max-[720px]:flex-col max-[720px]:items-stretch">
+      <div className={`${LEFT_COL} text-[12px] text-muted`}>
+        <p className="text-[12.5px] font-bold text-ink">배송 시간대</p>
         {nextStop ? (
-          <span className="ml-auto font-semibold text-brand-navy">
-            다음 배송 <b className="tabular-nums">{nextStop.time}</b> · {nextStop.place}
-          </span>
+          <p className="mt-0.5 truncate font-semibold text-brand-navy" title={`${nextStop.time} ${nextStop.place}`}>
+            다음 <b className="tabular-nums">{nextStop.time}</b> · {nextStop.place}
+          </p>
         ) : (
-          stops.length === 0 && <span className="ml-auto text-[11.5px] text-faint">곳별 배송 시각은 배차 화면에서 확인할 수 있습니다.</span>
+          stops.length === 0 && <p className="mt-0.5 truncate text-[11.5px] text-faint">곳별 시각은 배차 화면에서</p>
+        )}
+        {/* 점이 있을 때만 범례를 보인다(점이 없으면 뜻 없는 범례가 남아 지저분함) */}
+        {stops.length > 0 && (
+          <p className="mt-1 flex gap-3 text-[11.5px]">
+            <Key className="bg-brand-sky">끝남</Key>
+            <Key className="bg-[#e0453b]">못 함</Key>
+            <Key className="border-2 border-[#b9c4d6] bg-white">남음</Key>
+          </p>
         )}
       </div>
 
-      <div className="relative z-10 mx-2 h-12">
+      <div className="relative z-10 mx-4 mt-2 h-12 min-w-0 flex-1">
         {/* 바탕 선 + 지금까지 지난 시간(하늘색으로 차오름) */}
         <span className="absolute inset-x-0 top-[18px] h-[3px] rounded-full bg-[#e4eaf3]" aria-hidden="true" />
         <span

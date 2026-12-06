@@ -6,7 +6,7 @@ import { getBidNewNotices, type BidNewNotice, type BidNewNotices } from "../../b
 import { attempt } from "../_lib/attempt";
 import { daysLeft, monthDayTime, seoulToday } from "../_lib/format";
 import { previewBid } from "../_lib/preview";
-import { Card, DDay, Empty, LoadFailed, Stat, Stats } from "./card";
+import { Card, DDay, Empty, Foot, FOOT_ROW, Icon, LoadFailed, Stat, Stats } from "./card";
 import { OTHER, SERIES, type Slice } from "./chart";
 import { InteractiveDonut } from "./motion";
 
@@ -57,7 +57,7 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
       {bid.isSample && <p className="mb-3 rounded-lg bg-[#f6f8fb] px-2.5 py-1 text-[11.5px] font-medium text-muted">샘플 자료(조달청 인증키 없음)</p>}
       {/* 원형 차트의 색 = 품목. 조각이나 범례 줄에 마우스를 올리면 그 품목만 진하게, 가운데에 품목·건수 */}
       <InteractiveDonut
-        size={104}
+        size={96}
         stroke={7}
         legendCols={2}
         slices={slices}
@@ -71,33 +71,32 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
         }
       />
 
-      <div className="mt-auto border-t border-line-soft pt-1.5">
+      {/* 아래: 규제 카드의 '가장 가까운 기한'과 같은 모양(작은 제목 · 한 줄 · D-N) */}
+      <Foot title="마감 가까운 공고">
         {upcoming.length === 0 ? (
-          <Empty>오늘·어제 올라온 신규 공고가 없습니다.</Empty>
+          <Empty className="text-left">오늘·어제 올라온 신규 공고가 없습니다.</Empty>
         ) : (
-          <ul className="divide-y divide-line-soft">
-            {upcoming.map(({ n, left }) => (
-              <NoticeLine key={n.id} notice={n} left={left} />
-            ))}
-          </ul>
+          upcoming.map(({ n, left }) => <NoticeLine key={n.id} notice={n} left={left} />)
         )}
-      </div>
+      </Foot>
     </>
   );
 }
 
 function NoticeLine({ notice, left }: { notice: BidNewNotice; left: number | null }) {
   return (
-    <li>
-      <Link href={notice.href} className="group -mx-2.5 flex items-center gap-2 rounded-lg px-2.5 py-2 transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand-navy" title={notice.noticeName}>
-            {notice.noticeName}
-          </span>
-          <span className="block truncate text-[11.5px] text-faint">{notice.demandInstName ?? "수요기관 없음"}</span>
+    <Link href={notice.href} className={FOOT_ROW}>
+      {/* 왼쪽 표시: 입찰 주제 색(분홍) 망치 아이콘 칸 — 규제의 달력 쪽지와 같은 자리·크기 */}
+      <span className="grid size-10 flex-none place-items-center rounded-lg bg-[#fdebf1] text-[#d63f72]" aria-hidden="true">
+        <Icon name="bid" size={17} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13.5px] leading-snug font-semibold text-ink group-hover:text-brand-navy" title={notice.noticeName}>
+          {notice.noticeName}
         </span>
-        {left !== null ? <DDay days={left} /> : <span className="text-[11.5px] text-faint">마감 —</span>}
-      </Link>
-    </li>
+        <span className="mt-0.5 block truncate text-[11.5px] text-faint">{notice.demandInstName ?? "수요기관 없음"}</span>
+      </span>
+      {left !== null ? <DDay days={left} /> : <span className="text-[11.5px] text-faint">마감 —</span>}
+    </Link>
   );
 }
