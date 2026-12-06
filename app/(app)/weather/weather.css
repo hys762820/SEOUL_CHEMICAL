@@ -1069,6 +1069,14 @@ section>.card.setm .set-body{min-height:0}
 #wx-map .km-map .km-tip::after{content:"";position:absolute;top:var(--ay,20px);width:14px;height:14px;background:var(--ink);border-radius:2px;transform:rotate(45deg)}
 #wx-map .km-map .km-tip.to-r::after{left:-6px}
 #wx-map .km-map .km-tip.to-l::after{right:-6px}
+/* 알림 설정 (창 · 페이지) (2026-12-06): 강설 예보 화면처럼 연한 회색 바탕 위에 흰 상자 두 개(왼쪽 입력 · 오른쪽 미리보기).
+   상자 모양은 강설 예보 화면 카드(#wx-map>.card)와 같다 */
+.setm .set-body{background:#F6F8FB;padding:16px;gap:16px}
+.setm .set-form,.setm .set-prev{background:#fff;border:1px solid #E1E6ED;border-radius:14px;box-shadow:0 1px 2px rgba(14,26,43,.04),0 6px 20px rgba(14,26,43,.05);min-height:0}
+@media (max-width:900px){.setm .set-prev{border-top:1px solid #E1E6ED}}
+/* 수신처 목록 맨 위 '묶음 발송으로 돌아가기' (target-drawer.tsx · 대상 조정으로 열었을 때만) */
+.dw-back{display:inline-flex;align-self:flex-start;align-items:center;gap:4px;margin:0 0 10px -6px;padding:6px 10px 6px 6px;border-radius:9px;background:#EEF3FA;color:var(--blue);font-size:13px;font-weight:700;cursor:pointer}
+.dw-back:hover{background:#E1EBFA}
 }
 /* 지도 눈 내리기 움직임 (.wx 밖에 둠: @keyframes 는 안쪽에 둘 수 없음) */
 @keyframes km-fall{0%{top:-12px;transform:translateX(0)}50%{transform:translateX(8px)}100%{top:104%;transform:translateX(-6px)}}

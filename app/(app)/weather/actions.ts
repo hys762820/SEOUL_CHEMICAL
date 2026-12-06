@@ -19,6 +19,7 @@ import {
   type Result,
 } from "@/lib/weather/server/jobs";
 import { addRecipient, updateRecipient, type NewRecipient, type RecipientPatch } from "@/lib/weather/server/recipients";
+import { mailEnv, sendMails } from "@/lib/adapters/sender/mail";
 
 // 기상알림 Server Action. 모두 로그인과 허용 목록을 먼저 확인한다(직접 POST로도 부를 수 있으므로).
 // 승인자·확인자는 로그인한 계정 이메일로 기록한다.
@@ -75,6 +76,24 @@ export async function saveFilterAction(f: { regionKey: string; kind: RecipientKi
 }
 export async function optoutAction(id: string, optout: boolean) {
   return run((u) => setOptout(id, optout, u));
+}
+
+/**
+ * 알림 설정의 '테스트 메일 보내기': 입력한 테스트 주소 한 곳에만 실제 메일 한 통 (거래처에는 보내지 않음).
+ * SMTP 설정(.env.local)이 있어야 한다. 거래처 발송은 이와 별개로 REAL_SEND_ENABLED=true 일 때만 실제로 나간다.
+ */
+export async function testMailAction(to: string, subject: string, html: string, text: string): Promise<Result> {
+  const user = await who();
+  if (!user) return DENIED;
+  const addr = to.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) return { ok: false, msg: "테스트 받는 주소를 바르게 넣으세요" };
+  if (!mailEnv()) return { ok: false, msg: "메일 발송 설정이 없습니다 (.env.local 의 SMTP_HOST·SMTP_USER·SMTP_PASS)" };
+  try {
+    const r = await sendMails([addr], subject, html, text);
+    return r.ok ? { ok: true, msg: `${addr} 로 테스트 메일을 보냈습니다` } : { ok: false, msg: `보내지 못했습니다: ${r.lastError ?? "알 수 없는 오류"}` };
+  } catch (e) {
+    return { ok: false, msg: `보내지 못했습니다: ${(e as Error).message}` };
+  }
 }
 
 /** '샘플로 보기' 켜기·끄기 (이 브라우저에만) */
