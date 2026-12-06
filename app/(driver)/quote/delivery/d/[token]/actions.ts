@@ -7,7 +7,7 @@
 
 import { after } from "next/server";
 import { handle, type Ctx, type EventType } from "@/app/(app)/quote/delivery/_lib/driver-core";
-import { checkPin, claimLeg, driverPhone, expiredGuard, loadLink, nextPendingSeq, refreshLeg, replacedLink, runOnLink, type Loaded } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
+import { CANCELED_MARK, checkPin, claimLeg, driverPhone, expiredGuard, loadLink, nextPendingSeq, refreshLeg, replacedLink, runOnLink, type Loaded } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
 import { driverView, last4, TOKEN_RE, type DriverView } from "@/app/(app)/quote/delivery/_lib/driver-view";
 
 export type DriverResult = { ok: true; view: DriverView } | { ok: false; error: string; expired?: boolean; pin?: boolean };
@@ -21,7 +21,8 @@ const viewOf = async (l: Loaded): Promise<DriverView> =>
 /** 링크가 없을 때: 사무실이 노선을 바꿔 다시 보낸 링크면 "새 문자를 열어 주세요" */
 async function missing(token: string): Promise<string> {
   const moved = await replacedLink(token).catch(() => null);
-  return moved ? `노선이 바뀌었습니다 (${moved.changes}). 새로 받은 문자를 열어 주세요.` : "없는 링크입니다";
+  if (moved?.changes === CANCELED_MARK) return "취소된 회전입니다. 사무실에 문의하세요.";
+  return moved ? `회전이 바뀌었습니다 (${moved.changes}). 새로 받은 문자를 열어 주세요.` : "없는 링크입니다";
 }
 
 /** 화면 새로 고침 (30초마다). 보기는 링크만 있으면 된다 */

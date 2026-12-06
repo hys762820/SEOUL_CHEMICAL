@@ -1,5 +1,5 @@
-// 배차 저장: 브라우저(localStorage)에 있던 것을 DB 로도 보낸다. 열쇠는 견적번호.
-// 화면은 지금처럼 상태를 바꾸고, 바뀐 것만 골라(diffStore) 서버로 보낸다. 브라우저 저장은 DB 가 안 될 때 쓰는 예비로 남긴다.
+// 배차 저장: DB 에만 저장한다 (브라우저에는 사본을 두지 않음). 열쇠는 견적번호.
+// 화면은 상태를 바꾸고, 바뀐 것만 골라(diffStore) 서버로 보낸다.
 // 견적번호가 없는 줄(엑셀 행 번호 "row-…"로 대신한 것)은 다시 올리면 번호가 바뀌므로 DB 에 저장하지 않는다.
 
 import type { Confirmations } from "./confirmations";
@@ -35,7 +35,14 @@ export function datesOf(c: Confirmations): Record<string, string> {
   return Object.fromEntries(Object.entries(c).filter(([k]) => isQuoteNo(k)).map(([k, v]) => [k, v.date]));
 }
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+// 약속 시간은 DB 에서 읽을 때 exact 가 false 면 빠지므로, 비교할 때 같은 모양으로 맞춘다 (안 그러면 늘 '바뀜'으로 보인다)
+const norm = (v: unknown): unknown =>
+  v && typeof v === "object" && "from" in v && "to" in v
+    ? (v as { exact?: boolean }).exact
+      ? { from: (v as { from: unknown }).from, to: (v as { to: unknown }).to, exact: true }
+      : { from: (v as { from: unknown }).from, to: (v as { to: unknown }).to }
+    : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 
 function diffMap<V>(prev: Record<string, V>, next: Record<string, V>) {
   const set = Object.keys(next).filter((k) => isQuoteNo(k) && !same(prev[k], next[k]));

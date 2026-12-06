@@ -1,0 +1,406 @@
+"use client";
+
+// 배차 화면 [확정 목록] 탭: 확정한 노선을 기사별로 보고, 카톡용 링크를 복사해 기사님께 보내고, 출고지시서를 출력한다.
+// 카톡 자동 발송은 아직 안 켜서 '링크 복사'만 한다: 링크가 없으면 만들고(기록만, 발송 안 함) 안내 문구째 복사 → 카톡에 붙여 넣기.
+// 기사 한 명에 링크 하나(하루 링크): 노선이 여러 개여도 한 번만 보낸다. 기사님 화면은 1노선이 끝나면 같은 링크에서 2노선으로 넘어간다.
+// 보낸 뒤 노선이 바뀌어도 하루 링크는 그대로라 [기사님 화면 업데이트]만 누르면 되고 다시 보낼 필요가 없다.
+// 다른 날짜는 위쪽 날짜 목록에서 고른다 (날짜마다 링크 복사 수가 보인다).
+// [확정 풀기]는 배차 결과 탭에만 둔다.
+// 출고지시서는 여기서만 뽑는다 (확정 노선만): 위 [출고지시서 출력](전부) · 기사 줄 [출력](그 기사 노선만). 노선마다 한 쪽.
+
+import { tripLabel } from "../_lib/trip-label";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { DEPOT } from "../_lib/regions";
+import { areaLabel } from "../_lib/address";
+import { KakaoMap } from "./kakao-map";
+import { mapVehiclesOf } from "./map-vehicles";
+import { driverLinkBase, driverPath, linkMessage, type OfficeLinkView } from "../_lib/driver-view";
+import { weekdayName } from "../_lib/notes";
+import { sendStateOf, type LinkLite } from "../_lib/send-progress";
+import { formatKg } from "../_lib/stops";
+import type { RoutedVehicle, Stop } from "../_lib/types";
+import { badge, btn, sectionTitle, rowToggle } from "./ui";
+
+/** 펼치기 ▼ · ▲ (지도 보기 · 회전 줄 같은 모양 · 같은 자리) */
+const chevron = "w-3 text-center text-[11px] font-normal text-faint";
+
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} (${weekdayName(d)})`;
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+export function SendView({
+  date,
+  today,
+  company,
+  routed,
+  building,
+  stopById,
+  links,
+  sending,
+  onLink,
+  onDayLink,
+  onSendDay,
+  realSend,
+  confirmedDates,
+  onPickDate,
+  onCancel,
+  unlocked,
+  blocked,
+  onPrint,
+  onGoResult,
+  adminHref,
+}: {
+  date: string;
+  today: string;
+  company: string;
+  /** 지금 날짜 배차 결과 (없으면 null) */
+  routed: RoutedVehicle[] | null;
+  /** 확정 노선으로 배차 결과를 다시 만드는 중 */
+  building: boolean;
+  stopById: Record<string, Stop>;
+  links: OfficeLinkView[];
+  sending: boolean;
+  /** 링크 토큰 (없거나 바뀌었으면 만든다). 못 만들면 null */
+  onLink: (v: RoutedVehicle) => Promise<string | null>;
+  /** 기사 하루 링크 (없으면 만든다). created: 이번에 새로 만듦 */
+  onDayLink: (truckId: string) => Promise<{ token: string; created: boolean } | null>;
+  /** 기사 한 명에게 하루 링크 카톡 보내기 (실제 발송이 꺼져 있으면 모의 발송) */
+  onSendDay: (truckId: string) => Promise<{ ok: boolean; mock: boolean; message: string }>;
+  /** REAL_SEND_ENABLED: 꺼져 있으면 '모의 발송' */
+  realSend: boolean;
+  /** 위 날짜 줄: 오늘부터 확정 노선이 있는 날짜 (노선 수 · 링크 보낸 수) */
+  confirmedDates: { date: string; trips: number; sent: number; total: number }[];
+  onPickDate: (date: string) => void;
+  /** 확정 취소 (truckId null = 이 날짜 전부, fromTrip = 그 회전부터 · 같은 기사의 뒤 회전도) */
+  onCancel: (truckId: string | null, label: string, fromTrip?: number) => void;
+  /** 아직 확정 안 한 노선 수 (여기엔 안 보임) */
+  unlocked: number;
+  /** 일정이 바뀌어 빨간 표시가 남은 곳 수 */
+  blocked: number;
+  onPrint: (vs: RoutedVehicle[]) => void;
+  onGoResult: () => void;
+  adminHref: string;
+}) {
+  const [said, setSaid] = useState<Record<string, string>>({});
+  // 노선 줄을 누르면 그 노선의 들르는 순서를 펼친다
+  const [openTrip, setOpenTrip] = useState<Record<string, boolean>>({});
+  const [bulk, setBulk] = useState(false);
+  const lite: LinkLite[] = links.map((l) => ({ token: l.token, tripId: l.tripId, truckId: l.truckId, stopKey: l.stopKey, departed: l.departedAt != null }));
+  const rows = (routed ?? []).filter((v) => v.locked).map((v) => ({ v, ...sendStateOf(v, lite, stopById) }));
+  const sentN = rows.filter((r) => r.state === "sent").length;
+  // 지도: 확정 회전 전부. 회전 줄을 펼치면 그 회전만 진하게. 색은 배차 결과와 같다
+  const [showMap, setShowMap] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const lockedList = rows.map((r) => r.v);
+  const lockedSig = lockedList.map((v) => v.id).join("|");
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 회전 목록이 바뀔 때만 다시 그린다
+  const mapVehicles = useMemo(() => mapVehiclesOf(routed ?? [], lockedList, stopById), [routed, lockedSig, stopById]);
+  const colorOf = Object.fromEntries(mapVehicles.map((m) => [m.id, m.color]));
+  // 기사별로 묶기 (1노선 · 2노선 …)
+  const byDriver: { key: string; name: string; truckId: string | undefined; list: typeof rows }[] = [];
+  for (const r of rows) {
+    const key = r.v.truckId ?? r.v.driverName ?? r.v.id;
+    const g = byDriver.find((x) => x.key === key);
+    if (g) g.list.push(r);
+    else byDriver.push({ key, name: r.v.driverName ?? tripLabel(r.v.id), truckId: r.v.truckId, list: [r] });
+  }
+  for (const g of byDriver) g.list.sort((a, b) => (a.v.tripNo ?? 0) - (b.v.tripNo ?? 0));
+
+  // 기사 한 명: 안 만든 노선·바뀐 노선 링크를 만들고(출발한 노선은 그대로) 하루 링크를 복사한다
+  async function copyDriver(g: (typeof byDriver)[number]) {
+    if (!g.truckId) {
+      setSaid((s) => ({ ...s, [g.key]: "기사가 없습니다 · 배차 결과에서 기사를 고르세요" }));
+      return;
+    }
+    const todo = g.list.filter((r) => r.state !== "sent" && !(r.state === "changed" && r.link?.departed));
+    for (const r of todo) if (!(await onLink(r.v))) return;
+    const day = await onDayLink(g.truckId);
+    if (!day) return;
+    const url = `${driverLinkBase(window.location.origin)}${driverPath(day.token)}`;
+    const ok = await copyText(linkMessage({ company, driver: g.name, url, deliveryDate: date, today }));
+    const msg = !ok ? "복사 실패 · 다시 눌러 주세요" : !day.created && todo.length > 0 ? "업데이트함 · 카톡 다시 안 보내도 됩니다" : "복사됨 · 카톡에 붙여 넣기";
+    setSaid((s) => ({ ...s, [g.key]: msg }));
+  }
+
+  // 아직 안 보냈거나 노선이 바뀐 기사 (출발한 노선만 바뀐 기사는 빼고)
+  const needOf = (g: (typeof byDriver)[number]) => g.list.some((r) => r.state !== "sent" && !(r.state === "changed" && r.link?.departed));
+  const toSend = byDriver.filter((g) => g.truckId && needOf(g));
+
+  // [모든 기사님께 카톡 보내기]: 기사마다 노선 링크를 만들고 하루 링크를 보낸다. 한 명이 막혀도 나머지는 보낸다.
+  async function sendAll() {
+    if (!toSend.length) return;
+    const how = realSend ? "카톡을 보냅니다" : "모의 발송입니다 (실제 카톡은 안 나가고 기록만 남습니다)";
+    if (!window.confirm(`기사님 ${toSend.length}명(${toSend.map((g) => g.name).join(", ")})께 링크를 보낼까요?
+
+${how}`)) return;
+    setBulk(true);
+    try {
+      for (const g of toSend) {
+        const todo = g.list.filter((r) => r.state !== "sent" && !(r.state === "changed" && r.link?.departed));
+        let made = true;
+        for (const r of todo) if (!(await onLink(r.v))) made = false;
+        if (!made) {
+          setSaid((s) => ({ ...s, [g.key]: "못 보냄 · 링크를 못 만든 회전이 있습니다" }));
+          continue;
+        }
+        const r = await onSendDay(g.truckId!);
+        setSaid((s) => ({ ...s, [g.key]: !r.ok ? `못 보냄 · ${r.message}` : r.mock ? "모의 발송함" : "카톡 보냄" }));
+      }
+    } finally {
+      setBulk(false);
+    }
+  }
+
+  return (
+    <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
+      {/* 확정된 날짜 (요일별). 다 확정된 날짜는 위쪽 날짜 목록에 안 나오고 여기서 고른다 */}
+      {confirmedDates.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-line-soft pb-3 text-[12.5px]">
+          <span className="mr-1 text-muted">확정된 날짜</span>
+          {confirmedDates.map((d) => {
+            const on = d.date === date;
+            const left = d.total - d.sent;
+            return (
+              <button
+                key={d.date}
+                type="button"
+                onClick={() => onPickDate(d.date)}
+                aria-pressed={on}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:border-brand-sky"}`}
+              >
+                {md(d.date)}{d.date === today ? " 오늘" : ""}
+                <span className={`font-normal ${on ? "text-white/80" : "text-muted"}`}>회전 {d.trips}</span>
+                {d.total > 0 && (left > 0 ? <span className={on ? "text-white/90" : "text-[#8a5a00]"}>링크 {d.sent}/{d.total}</span> : <span className={on ? "text-white/90" : "text-[#1e7a3c]"}>✓ 보냄</span>)}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <h2 className={sectionTitle}>
+        {md(date)} 확정 목록
+        {rows.length > 0 && (
+          <span className="text-[13px] font-semibold text-muted">
+            링크 복사 {sentN}/{rows.length}
+          </span>
+        )}
+        {rows.length > 0 && (
+          <span className="ml-auto flex items-center gap-2">
+            {toSend.length > 0 && !realSend && <span className="text-[12px] font-normal text-muted">모의 발송</span>}
+            {toSend.length > 0 && (
+              <button type="button" className={btn.primary} disabled={bulk || sending} onClick={() => void sendAll()}>
+                {bulk ? "보내는 중…" : `모든 기사님께 카톡 보내기 (${toSend.length}명)`}
+              </button>
+            )}
+            <button type="button" className={btn.secondary} onClick={() => onPrint(rows.map((r) => r.v))}>
+              출고지시서 출력 ({rows.length}회전)
+            </button>
+            <button type="button" className={`${btn.secondary} text-[#b42318]`} disabled={bulk || sending} onClick={() => onCancel(null, `${md(date)} 전체`)}>
+              전체 확정 취소
+            </button>
+            {sentN === rows.length && date === today && (
+              <Link href={adminHref} className={btn.secondary}>
+                관리자 모드 열기 →
+              </Link>
+            )}
+          </span>
+        )}
+      </h2>
+
+      {blocked > 0 && (
+        <p className="mb-3 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-2 text-[12.5px] text-[#8f1d1d]">
+          일정이 바뀐 곳 {blocked}곳이 있습니다.{" "}
+          <button type="button" className="cursor-pointer font-semibold underline underline-offset-2" onClick={onGoResult}>
+            배차 결과에서 정리하기
+          </button>
+        </p>
+      )}
+      {unlocked > 0 && (
+        <p className="mb-3 text-[12.5px] text-muted">
+          확정 안 한 회전 {unlocked}개는 여기 안 보입니다.{" "}
+          <button type="button" className="cursor-pointer font-semibold text-brand-navy underline underline-offset-2" onClick={onGoResult}>
+            배차 결과에서 확정 →
+          </button>
+        </p>
+      )}
+
+      {building && <p className="py-8 text-center text-[13px] font-semibold text-brand-navy">확정 회전으로 배차 결과 만드는 중…</p>}
+      {!building && rows.length === 0 && <p className="py-8 text-center text-[13px] text-muted">이 날짜는 확정한 회전이 없습니다.</p>}
+
+      {rows.length > 0 && (
+        <div className="mb-3">
+          {/* 처음엔 접어 둔다. 접힌 모양도 눌러서 지도를 여는 버튼으로 보이게 */}
+          {!showMap ? (
+            <button
+              type="button"
+              className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-2.5 text-left text-[13px] font-semibold text-brand-navy hover:border-brand-navy hover:bg-brand-sky-pale"
+              onClick={() => setShowMap(true)}
+            >
+              🗺️ 지도 보기
+              <span className={`ml-auto ${chevron}`} aria-hidden>
+                ▼
+              </span>
+            </button>
+          ) : (
+            <div className="overflow-hidden rounded-lg border border-line">
+              {/* 펼친 머리 줄: 아무 데나 누르면 접힌다 (접힌 줄과 같은 모양 · ▲ 같은 자리) */}
+              <div
+                className="flex cursor-pointer items-center gap-2 border-b border-line bg-canvas px-4 py-2.5 text-[12.5px] text-muted hover:bg-brand-sky-pale"
+                onClick={rowToggle(() => setShowMap(false))}
+              >
+                <button type="button" className="cursor-pointer text-[13px] font-semibold text-brand-navy" aria-expanded data-row-toggle>
+                  🗺️ 지도 보기
+                </button>
+                {focusId ? (
+                  <button type="button" className="cursor-pointer underline underline-offset-2 hover:text-brand-navy" onClick={() => setFocusId(null)}>
+                    전체 회전 보기
+                  </button>
+                ) : (
+                  <span>아래 회전 줄을 누르면 그 회전만 보입니다</span>
+                )}
+                <span className={`ml-auto ${chevron}`} aria-hidden>
+                  ▲
+                </span>
+              </div>
+              <div className="h-[360px]">
+                <KakaoMap depot={DEPOT.coord} vehicles={mapVehicles} focusId={focusId} onPickVehicle={(id) => setFocusId(id)} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {byDriver.map((g) => {
+          const need = needOf(g);
+          const anySent = g.list.some((r) => r.state !== "none");
+          return (
+            <div key={g.key} className="rounded-lg border border-line">
+              <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft bg-canvas px-4 py-2">
+                <b className="text-[13.5px] text-ink">{g.name}</b>
+                {/* 오늘 가는 동네 (주소의 구, 없으면 시·군. 많이 가는 순 2곳) */}
+                {(() => {
+                  const area = areaLabel(g.list.flatMap((r) => r.v.stops.map((s) => stopById[s.stopId]?.address ?? "")));
+                  return area ? <span className="-ml-1 text-[13px] text-muted">· {area}</span> : null;
+                })()}
+                {g.list.length > 1 && <span className="text-[12px] text-muted">회전 {g.list.length}개 · 링크 하나로 차례대로 보입니다</span>}
+                <span className="ml-auto flex items-center gap-2">
+                  {said[g.key] && <span className={`text-[12px] ${said[g.key].startsWith("못") ? "font-semibold text-[#b42318]" : "text-[#1e7a3c]"}`}>{said[g.key]}</span>}
+                  <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 회전만 출고지시서 출력 (회전마다 한 쪽)`}>
+                    출력
+                  </button>
+                  {/* 진한 버튼은 위 [모든 기사님께 카톡 보내기] 하나만. 복사가 끝난 기사는 ✓ 로 바꿔 아직 안 한 기사만 눈에 띄게 */}
+                  {need ? (
+                    <button
+                      type="button"
+                      className={`${btn.secondary} h-9 w-[156px] border-brand-navy px-0 py-0 text-[12.5px] font-bold`}
+                      disabled={sending || bulk}
+                      onClick={() => void copyDriver(g)}
+                    >
+                      {anySent ? "기사님 화면 업데이트" : "카톡용 링크 복사"}
+                    </button>
+                  ) : (
+                    <span className="flex h-9 w-[156px] items-center justify-center gap-2 text-[12.5px]">
+                      <b className="text-[#1e7a3c]">✓ 복사함</b>
+                      <button
+                        type="button"
+                        className="cursor-pointer text-[12px] text-muted underline underline-offset-2 hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-40"
+                        disabled={sending || bulk}
+                        onClick={() => void copyDriver(g)}
+                      >
+                        다시 복사
+                      </button>
+                    </span>
+                  )}
+                </span>
+              </div>
+              {g.list.map(({ v, state, link }) => (
+                <div key={v.id} className="border-t border-line-soft first:border-t-0">
+                <div className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-[13px] hover:bg-canvas/60" onClick={rowToggle(() => {
+                  setOpenTrip((o) => ({ ...o, [v.id]: !o[v.id] }));
+                  setFocusId(openTrip[v.id] ? null : v.id);
+                })}>
+                  <button
+                    type="button"
+                    className="flex cursor-pointer items-center gap-4 rounded-md hover:text-brand-navy"
+                    aria-expanded={!!openTrip[v.id]}
+                    data-row-toggle
+                    title="눌러서 들르는 순서 보기"
+                  >
+                    <b className="flex w-[64px] items-center gap-1.5 text-left text-ink">
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf[v.id] }} aria-hidden />
+                      {v.tripNo ?? "-"}회전
+                    </b>
+                    {/* 회전마다 가는 동네 (회전이 하나여도 칸을 둬서 곳·무게 · 상태 글자가 모든 줄에서 같은 자리에) */}
+                    <span className="w-[120px] truncate text-left text-muted">{areaLabel(v.stops.map((s) => stopById[s.stopId]?.address ?? "")) || "-"}</span>
+                    {/* 곳·무게 칸 너비를 고정해 상태 글자가 줄마다 같은 자리에 오게 */}
+                    <span className="w-[104px] text-left text-muted tabular-nums">
+                      {v.stops.length}곳 · {formatKg(v.loadKg)}
+                    </span>
+                  </button>
+                  {state === "sent" && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#1e7a3c]">✓ 링크에 들어감</span>}
+                  {state === "changed" && <span className={badge.differ}>{link?.departed ? "바뀜 · 이미 출발" : "회전 바뀜 · 반영 필요"}</span>}
+                  {/* ▼ 는 [지도 보기] 와 같이 줄 오른쪽 끝 */}
+                  <span className="ml-auto flex items-center gap-3">
+                    {g.truckId && v.tripNo != null && (
+                      <button
+                        type="button"
+                        className="cursor-pointer px-1 text-[12px] text-muted underline underline-offset-2 hover:text-[#b42318] disabled:cursor-not-allowed disabled:opacity-40"
+                        disabled={bulk || sending}
+                        onClick={() => onCancel(g.truckId!, `${md(date)} ${g.name} ${v.tripNo}회전`, v.tripNo!)}
+                      >
+                        확정 취소
+                      </button>
+                    )}
+                    {state === "changed" && link?.departed && (
+                      <Link href={adminHref} className="text-[12.5px] font-semibold text-brand-navy underline underline-offset-2">
+                        관리자 모드에서 고치기 →
+                      </Link>
+                    )}
+                    <span className={chevron} aria-hidden>
+                      {openTrip[v.id] ? "▲" : "▼"}
+                    </span>
+                  </span>
+                </div>
+                {openTrip[v.id] && (
+                  <ol className="mx-4 mb-3 space-y-1 rounded-lg bg-canvas px-4 py-2.5 text-[12.5px]">
+                    <li className="text-muted">창고 출발</li>
+                    {v.stops.map((x, i) => {
+                      const s = stopById[x.stopId];
+                      return (
+                        <li key={`${x.stopId}-${i}`} className="flex flex-wrap items-baseline gap-x-2">
+                          <b className="w-5 text-right text-brand-navy tabular-nums">{i + 1}</b>
+                          <span className="font-semibold text-ink">{s?.apartment ?? "(지워진 곳)"}</span>
+                          {s?.address && <span className="text-muted">{s.address}</span>}
+                          <span className="ml-auto text-muted tabular-nums">{formatKg(x.pieceKg)}</span>
+                        </li>
+                      );
+                    })}
+                    <li className="text-muted">창고 도착</li>
+                  </ol>
+                )}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+
+    </section>
+  );
+}

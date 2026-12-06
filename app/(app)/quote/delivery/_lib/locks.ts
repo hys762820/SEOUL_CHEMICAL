@@ -5,13 +5,11 @@
 // - 같은 기사의 노선은 앞 노선부터 확정된다. 2노선을 확정하면 1노선도 같이 확정한다
 //   (1노선이 바뀌면 2노선 출발 시각이 바뀌어 전화로 맞춘 시간이 틀어지기 때문).
 //   확정을 풀면 그 노선과 그 뒤 노선이 같이 풀린다.
-// - 저장: 이 브라우저(localStorage)에 날짜 → 확정 노선. 배송지는 견적번호로 저장한다 (엑셀을 다시 올려도 남게).
+// - 저장: DB(표 quote_delivery_locks, store.ts)에 날짜 → 확정 노선. 배송지는 견적번호로 저장한다 (엑셀을 다시 올려도 남게).
 //   경로(길·구간 시간)는 저장하지 않는다 (TMAP 약관: 24시간 넘게 저장 금지). 다시 배차할 때 같은 순서로 새로 받는다.
 
 import { stopKeys } from "./confirmations";
 import type { PlannedVehicle, Stop } from "./types";
-
-const STORAGE_KEY = "seoul-chemical:delivery-locks:v1";
 
 export type LockedTrip = {
   truckId: string;
@@ -20,29 +18,13 @@ export type LockedTrip = {
   tripNo: number;
   regionId: string;
   /** 방문 순서대로. keys = 그 배송지의 견적번호들 */
-  stops: { keys: string[]; pieceKg: number }[];
+  stops: { keys: string[]; pieceKg: number; /** 약속을 못 지키는 줄 알고 [이대로 확정]한 이유 */ lateOk?: string }[];
+  /** 확정할 때 고정한 출발 시각(분). 뒤에서 무엇을 고쳐도 안 바뀐다. 없으면(예전 확정) 화면이 계산 */
+  startMin?: number;
 };
 
 /** 날짜(YYYY-MM-DD) → 그날 확정한 노선 */
 export type Locks = Record<string, LockedTrip[]>;
-
-export function loadLocks(): Locks {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Locks) : {};
-  } catch {
-    return {};
-  }
-}
-
-export function saveLocks(l: Locks): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(l));
-  } catch {
-    // 저장이 막혀 있으면 이번 화면에서만 유지된다.
-  }
-}
 
 export const isLocked = (list: LockedTrip[], truckId?: string, tripNo?: number) =>
   !!truckId && tripNo != null && list.some((l) => l.truckId === truckId && l.tripNo === tripNo);
@@ -50,7 +32,15 @@ export const isLocked = (list: LockedTrip[], truckId?: string, tripNo?: number) 
 type AssignedTrip = PlannedVehicle & { truckId?: string; driverName?: string; capacityKg?: number; tripNo?: number };
 
 /** trip 과, 같은 기사의 앞 노선들을 확정한다. 이미 확정된 노선은 그대로 둔다. */
-export function lockTrip(list: LockedTrip[], all: AssignedTrip[], trip: AssignedTrip, stopById: Record<string, Stop>): LockedTrip[] {
+/** lateOk: 배송지 id → [이대로 확정]한 이유 (약속을 못 지키는 곳). startOf: 지금 계산한 출발 시각 → 그 값으로 고정 */
+export function lockTrip(
+  list: LockedTrip[],
+  all: AssignedTrip[],
+  trip: AssignedTrip,
+  stopById: Record<string, Stop>,
+  lateOk: Record<string, string> = {},
+  startOf?: (v: AssignedTrip) => number | undefined,
+): LockedTrip[] {
   if (!trip.truckId || trip.tripNo == null) return list;
   const add = all.filter((v) => v.truckId === trip.truckId && v.tripNo != null && v.tripNo <= trip.tripNo! && !isLocked(list, v.truckId, v.tripNo));
   const next = list.slice();
@@ -61,7 +51,8 @@ export function lockTrip(list: LockedTrip[], all: AssignedTrip[], trip: Assigned
       capacityKg: v.capacityKg ?? 5000,
       tripNo: v.tripNo!,
       regionId: v.regionId,
-      stops: v.stops.map((s) => ({ keys: stopById[s.stopId] ? stopKeys(stopById[s.stopId]) : [], pieceKg: s.pieceKg })),
+      stops: v.stops.map((s) => ({ keys: stopById[s.stopId] ? stopKeys(stopById[s.stopId]) : [], pieceKg: s.pieceKg, ...(lateOk[s.stopId] ? { lateOk: lateOk[s.stopId] } : {}) })),
+      ...(startOf?.(v) != null ? { startMin: Math.round(startOf(v)!) } : {}),
     });
   }
   return next.sort((a, b) => a.truckId.localeCompare(b.truckId) || a.tripNo - b.tripNo);
@@ -83,7 +74,16 @@ export function refreshLocks(list: LockedTrip[], trips: AssignedTrip[], stopById
   for (const l of list) if (!find(l)) next = unlockTrip(next, l.truckId, l.tripNo);
   return next.map((l) => {
     const v = find(l)!;
-    return { ...l, stops: v.stops.map((s) => ({ keys: stopById[s.stopId] ? stopKeys(stopById[s.stopId]) : [], pieceKg: s.pieceKg })) };
+    // 이미 받은 [이대로 확정] 이유는 같은 배송지면 그대로 둔다
+    const okOf = (keys: string[]) => l.stops.find((x) => x.lateOk && x.keys.some((k) => keys.includes(k)))?.lateOk;
+    return {
+      ...l,
+      stops: v.stops.map((s) => {
+        const keys = stopById[s.stopId] ? stopKeys(stopById[s.stopId]) : [];
+        const ok = okOf(keys);
+        return { keys, pieceKg: s.pieceKg, ...(ok ? { lateOk: ok } : {}) };
+      }),
+    };
   });
 }
 

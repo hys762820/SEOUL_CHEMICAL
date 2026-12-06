@@ -59,7 +59,7 @@ export function DriverAdmin() {
   }
 
   async function remove(r: Row) {
-    if (!window.confirm(`${r.name} 기사를 지울까요?\n\n이미 확정한 노선은 기사 이름을 따로 갖고 있어 그대로 남습니다.`)) return;
+    if (!window.confirm(`${r.name} 기사를 지울까요?\n\n이미 확정한 회전은 기사 이름을 따로 갖고 있어 그대로 남습니다.`)) return;
     if (r.isNew) return setRows((list) => list?.filter((x) => x.id !== r.id) ?? null);
     setBusy(r.id);
     const res = await removeDriver(r.id);
@@ -87,7 +87,7 @@ export function DriverAdmin() {
         </button>
       </h2>
       <p className="mb-3 text-[12.5px] text-muted">
-        한 번 등록하면 계속 씁니다. 배차 계획에서는 여기 있는 기사 중 <b>오늘 나올 사람만</b> 고릅니다. <b>휴대폰</b>은 노선 안내 문자, <b>차량번호</b>는 출고지시서, <b>차 높이·길이·총중량</b>은 TMAP
+        한 번 등록하면 계속 씁니다. 배차 계획에서는 여기 있는 기사 중 <b>오늘 나올 사람만</b> 고릅니다. <b>휴대폰</b>은 회전 안내 문자, <b>차량번호</b>는 출고지시서, <b>차 높이·길이·총중량</b>은 TMAP
         화물차 경로(높이·중량 제한 길 피하기)에 쓰입니다. 비워 두면 차 톤수 기본값(높이 3.5m)을 씁니다. 위치 동의 날짜가 없으면 기사 위치를 받지 않습니다.
       </p>
       {error && <p className="mb-2 rounded-md border border-[#f3b4b4] bg-[#fdecec] px-3 py-2 text-[13px] text-[#8f1d1d]">{error}</p>}
@@ -154,11 +154,11 @@ export function DriverAdmin() {
                     ))}
                   </select>
                 </Field>
-                <Field label="직영 / 용차">
+                <Field label="정직원 / 용달">
                   <select className={input} value={r.employment ?? ""} onChange={(e) => patch(r.id, { employment: (e.target.value || undefined) as Driver["employment"] })}>
                     <option value="">모름</option>
-                    <option value="direct">직영</option>
-                    <option value="contract">용차</option>
+                    <option value="direct">{EMPLOYMENT_LABEL.direct} (늘 나옴)</option>
+                    <option value="contract">{EMPLOYMENT_LABEL.contract} (필요할 때 부름)</option>
                   </select>
                 </Field>
                 <Field label="위치 수집 동의한 날">

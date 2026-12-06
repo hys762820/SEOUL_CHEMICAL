@@ -36,6 +36,16 @@ describe("기사·노선 배정", () => {
     expect(r.byTrip.x.name).toBe("기사 서울");
   });
 
+  it("회사가 오늘만 정한 방면은 다른 기사가 더 일찍 끝나도 그 기사에게 준다", () => {
+    // '지시' 기사는 확정 노선이 있어 10:00에야 비지만, 오늘만 서울로 정했으니 서울 노선은 그 기사에게
+    const opts = { ...base, taken: { 지시: { trips: 1, endMin: 600 } } };
+    const strong = assignTrips([trip("서울", 4000, "seoul-sw")], [driver("빈", 5000), { ...driver("지시", 5000, ["seoul-sw"]), areaToday: true }], rules(3), opts);
+    expect(strong.byTrip["서울"].name).toBe("기사 지시");
+    // 기사 정보 방면(우선)만으로는 1시간밖에 안 앞서서 더 일찍 비는 기사에게 간다
+    const plain = assignTrips([trip("서울", 4000, "seoul-sw")], [driver("빈", 5000), driver("지시", 5000, ["seoul-sw"])], rules(3), opts);
+    expect(plain.byTrip["서울"].name).toBe("기사 빈");
+  });
+
   it("마감 시각 안에 못 돌아오면 2노선을 주지 않는다", () => {
     const trips = ["a", "b"].map((x) => trip(x, 4000));
     const r = assignTrips(trips, [driver("1", 5000)], rules(3, 18 * 60), { ...base, durationOf: () => 300 });

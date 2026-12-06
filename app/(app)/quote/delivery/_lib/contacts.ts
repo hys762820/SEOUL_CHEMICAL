@@ -1,28 +1,9 @@
 // 배송지 담당자: 배차에서 직접 적은 이름 (견적번호 → 이름). 엑셀·이력관리 값보다 우선.
-// 이 브라우저에도 저장하고(DB 가 안 될 때), DB 는 store.ts 로 바뀐 것만 보낸다 (표 quote_delivery_contacts).
+// DB 에만 저장한다: store.ts 로 바뀐 것만 보낸다 (표 quote_delivery_contacts).
 
 import type { Stop } from "./types";
 
-const STORAGE_KEY = "seoul-chemical:delivery-contacts:v1";
 export type SavedContacts = Record<string, string>;
-
-export function loadContacts(): SavedContacts {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as SavedContacts) : {};
-  } catch {
-    return {};
-  }
-}
-
-export function saveContacts(c: SavedContacts): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(c));
-  } catch {
-    // 저장이 막혀 있으면 이번 화면에서만 유지된다.
-  }
-}
 
 const keysOf = (s: Stop) => s.orders.map((o) => o.quoteNo || `row-${o.row}`);
 
