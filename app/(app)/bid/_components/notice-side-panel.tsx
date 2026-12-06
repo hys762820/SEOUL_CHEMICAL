@@ -5,6 +5,7 @@ import { lotItem } from "../_lib/notice-items";
 import { getBasisKind, getNoticeTonPrice } from "../_lib/price";
 import { listNoticeItems, listNoticeVersions, listResultsForNotice, toPriceInput, type NoticeRow } from "../_lib/queries";
 import { getSummary } from "../_lib/summary";
+import { AttachmentList } from "./attachment-list";
 import { KindBadge, StatusBadge } from "./badges";
 import { ConditionsTable } from "./conditions-table";
 import { EstimatePanel } from "./estimate-panel";
@@ -181,6 +182,10 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
           ]}
         />
       </Section>
+
+      <Section title={`첨부파일${notice.files.length ? ` ${notice.files.length}개` : ""}`}>
+        <AttachmentList notice={notice} />
+      </Section>
     </>
   );
 }
@@ -285,26 +290,6 @@ async function LogTab({ notice }: { notice: NoticeRow }) {
                 </li>
               );
             })}
-          </ul>
-        )}
-      </Section>
-
-      <Section title="첨부파일">
-        {notice.files.length === 0 ? (
-          <p className="text-[13px] text-faint">첨부파일이 없습니다.</p>
-        ) : (
-          <ul className="space-y-1 text-[13.5px]">
-            {notice.files.map((file, index) => (
-              <li key={index} className="break-words">
-                {file.url ? (
-                  <a href={file.url} target="_blank" rel="noreferrer" className="font-semibold text-brand-navy hover:underline">
-                    {file.name}
-                  </a>
-                ) : (
-                  file.name
-                )}
-              </li>
-            ))}
           </ul>
         )}
       </Section>

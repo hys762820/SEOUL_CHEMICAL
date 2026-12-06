@@ -12,6 +12,7 @@ import { getBasisKind, getNoticeTonPrice } from "../_lib/price";
 import { lotItem } from "../_lib/notice-items";
 import { getNotice, listNoticeItems, listResultsForNotice, listNoticeVersions, toPriceInput } from "../_lib/queries";
 import { defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
+import { AttachmentList } from "../_components/attachment-list";
 import { ConditionsTable } from "../_components/conditions-table";
 import { buildConditions } from "../_lib/conditions";
 import { ConfirmTonsForm, SummarizeForm } from "../_components/summary-panel";
@@ -169,23 +170,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </Row>
               {notice.change_reason && <Row label="변경 사유">{notice.change_reason}</Row>}
               <Row label="첨부파일">
-                {notice.files.length === 0 ? (
-                  "-"
-                ) : (
-                  <ul className="flex flex-col gap-1">
-                    {notice.files.map((file, index) => (
-                      <li key={index}>
-                        {file.url ? (
-                          <a href={file.url} target="_blank" rel="noreferrer" className="text-brand-navy hover:underline">
-                            {file.name}
-                          </a>
-                        ) : (
-                          file.name
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <AttachmentList notice={notice} />
               </Row>
               <Row label="원문">
                 {notice.detail_url ? (

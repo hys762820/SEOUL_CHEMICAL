@@ -106,9 +106,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   // 거르기 줄. 좁은 화면에서는 목록 상자 윗줄에, 넓은 화면에서는 표 머리 안에 넣어 표 머리와 함께 위에 붙인다.
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
-      <StatusPicker key={`${filter.status ?? "all"}-${sort}-${itemText}-${includeClosed}`} options={statusOptions} />
-      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
       <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} includeClosed={includeClosed} baseQuery={href({ item: undefined, closed: undefined }).replace(/^\/bid\??/, "")} />
+      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+      <StatusPicker key={`${filter.status ?? "all"}-${sort}-${itemText}-${includeClosed}`} options={statusOptions} />
       <form action="/bid" className="flex items-center gap-2">
         {filter.status && <input type="hidden" name="status" value={filter.status} />}
         {includeClosed && <input type="hidden" name="closed" value="1" />}
