@@ -17,9 +17,12 @@ export type DeliveryChange = {
 };
 
 /** 바뀐 칸을 한 줄로: "상세주소 가상로 1 → 가상로 1 2동 · 품목 …" */
+/** 알림 꼬리표: 새로 발주 확정된 건은 '새로 추가' (배차 쪽에서 보면 새 주문이 들어온 것) */
+export const kindLabel = (c: DeliveryChange) => (c.kind === "ordered" ? "새로 추가" : c.kind_label);
+
 export function changeText(c: DeliveryChange): string {
   const list = c.changes ?? [];
-  if (!list.length) return c.kind_label;
+  if (!list.length) return c.kind === "ordered" ? "발주 확정 · 배차할 주문으로 새로 추가됨" : c.kind_label;
   return list.map((x) => `${x.label} ${x.before?.trim() || "(없음)"} → ${x.after?.trim() || "(없음)"}`).join(" · ");
 }
 

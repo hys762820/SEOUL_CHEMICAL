@@ -2,6 +2,7 @@
 // 이미 배차됨 = 지금 화면의 배차 결과에 있거나, 확정 노선(어느 날짜든)에 있음. 기사 링크는 서버에서 따로 찾는다 (driver-link-db.ts).
 // 날짜가 노선 날짜와 달라졌으면 노선에서 빼야 하는 건(dateMoved)이다. 희망 시간·담당자만 바뀐 건은 알리기만 한다.
 
+import { tripLabel } from "./trip-label";
 import { stopKeys } from "./confirmations";
 import type { LockedTrip, Locks } from "./locks";
 import type { OutsideChange, StoreSnapshot } from "./store";
@@ -47,7 +48,7 @@ export function findAffected(p: {
     for (const v of p.routed ?? []) {
       const i = v.stops.findIndex((x) => x.stopId === s.id);
       if (i >= 0) {
-        inRoute = { tripId: v.id, label: `${v.driverName ?? v.id} ${v.tripNo ?? 1}노선 ${i + 1}번째` };
+        inRoute = { tripId: v.id, label: `${v.driverName ?? tripLabel(v.id)} ${v.tripNo ?? 1}회전 ${i + 1}번째` };
         break;
       }
     }
@@ -55,7 +56,7 @@ export function findAffected(p: {
     for (const [date, list] of Object.entries(p.locks)) {
       const l: LockedTrip | undefined = list.find((x) => x.stops.some((y) => y.keys.includes(q)));
       if (l) {
-        inLock = { date, truckId: l.truckId, tripNo: l.tripNo, label: `${md(date)} ${l.driverName} ${l.tripNo}노선 (확정)` };
+        inLock = { date, truckId: l.truckId, tripNo: l.tripNo, label: `${md(date)} ${l.driverName} ${l.tripNo}회전 (확정)` };
         break;
       }
     }
@@ -67,6 +68,8 @@ export function findAffected(p: {
       const newDate = after.dates[q] ?? null;
       dateMoved = (!!inRoute && newDate !== p.routeDate) || (!!inLock && newDate !== inLock.date);
     }
+    // 날짜만 바뀌었고 그 날짜가 이미 든 노선 날짜와 같으면(지워졌다 되돌아온 것 등) 할 일이 없으니 알리지 않는다
+    if (!dateMoved && !change.windows.includes(q) && !change.contacts.includes(q)) continue;
     if (change.windows.includes(q)) parts.push("희망 시간 바뀜");
     if (change.contacts.includes(q)) parts.push("담당자 바뀜");
     out.push({ quoteNo: q, stopId: s.id, apt: s.apartment, what: parts.join(" · "), dateMoved, inRoute, inLock });

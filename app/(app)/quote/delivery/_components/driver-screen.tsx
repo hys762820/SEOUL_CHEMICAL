@@ -4,7 +4,7 @@
 // 버튼 흐름: [출발](창고) → [TMAP으로 안내] → [도착] → [출발 · 다음 곳 안내] … → [출발 · 창고로]
 // 위치는 수집하지 않는다. TMAP 에 넘기는 것은 아파트(목적지) 좌표뿐이다.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { driverCheckPin, driverLoad, driverPress, type DriverButton } from "@/app/(driver)/quote/delivery/d/[token]/actions";
 import { hhmm, isCancelled } from "../_lib/driver-core";
 import type { DriverStopView, DriverView } from "../_lib/driver-view";
@@ -72,12 +72,15 @@ const TAG: Record<DriverStopView["status"], string> = {
 const bigBtn = "cursor-pointer rounded-[10px] px-2 py-[15px] text-center font-bold disabled:opacity-50";
 const smallBtn = "flex-1 cursor-pointer rounded-[10px] bg-[#eef2f6] px-1.5 py-[11px] text-center text-[15px] font-bold";
 
-export function DriverScreen({ token, initial, coords, depot }: { token: string; initial: DriverView; coords: Record<number, Coord | null>; depot: Point }) {
+/** 하루 링크로 열었을 때: 하루 링크 토큰, 지금 몇 번째 노선인지 */
+export type DayTrip = { day: string; n: number; total: number; hasNext: boolean };
+
+export function DriverScreen({ token, initial, coords, depot, trip }: { token: string; initial: DriverView; coords: Record<number, Coord | null>; depot: Point; trip?: DayTrip }) {
   const [view, setView] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pin, setPin] = usePin(token);
+  const [pin, setPin] = usePin(trip?.day ?? token);
   const [pinOpen, setPinOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
@@ -97,6 +100,8 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
       const r = await driverLoad(token).catch(() => null);
       if (!r) return;
       if (r.ok) setView(r.view);
+      // 하루 링크: 노선이 바뀌어 새 노선 링크가 생겼으면 다시 열어 새 노선을 보여 준다
+      else if (trip) window.location.reload();
       else setError(r.error);
     };
     const id = setInterval(load, 30_000);
@@ -105,7 +110,15 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
       clearInterval(id);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [token]);
+  }, [token, trip]);
+
+  // 하루 링크: 이 노선이 끝나면 3초 뒤 다음 노선으로
+  const goNext = !!trip?.hasNext && view.allDone;
+  useEffect(() => {
+    if (!goNext) return;
+    const id = setTimeout(() => window.location.reload(), 3000);
+    return () => clearTimeout(id);
+  }, [goNext]);
 
   const needPin = view.pinRequired && !pin;
 
@@ -221,6 +234,7 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
       <header className="sticky top-0 z-[2] bg-[#0b2540] px-4 py-3.5 text-white">
         <h1 className="m-0 text-[19px] font-bold">
           {view.driver} 기사님 · {view.ton}톤
+          {trip && trip.total > 1 && <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-[14px]">{trip.n}/{trip.total}회전</span>}
         </h1>
         <p className="mt-1 text-[14px] opacity-80">
           {view.departedAt ? `출발 ${t(view.departedAt)}` : `배송지 ${view.stops.length}곳 · 출발 예정 ${t(view.plannedStart)}`} · 창고 복귀 예정 {t(view.returnAt)}
@@ -295,8 +309,8 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
           // 지금 곳에서 [도착]을 안 눌렀을 때만 (도착했으면 [출발 · 다음 곳 안내]를 쓴다)
           const isNext = !s.current && s.seq === nextOfCurrent?.seq && view.stops[cur]?.status === "pending";
           return (
+            <Fragment key={s.seq}>
             <div
-              key={s.seq}
               className={`mb-2.5 rounded-xl bg-white p-3.5 ${s.current ? "border-2 border-[#1f7ae0] shadow-[0_2px_10px_rgba(31,122,224,.15)]" : "border border-[#dde3ea]"} ${open ? "" : "opacity-55"}`}
             >
               <div className="flex items-center gap-2">
@@ -384,9 +398,25 @@ export function DriverScreen({ token, initial, coords, depot }: { token: string;
                 </div>
               )}
             </div>
+            {s.restAfter && (
+              <div className="mb-2.5 rounded-xl border border-dashed border-[#c9d3de] bg-[#f6f8fa] px-3.5 py-2.5 text-[15px] text-[#3d4b5c]">
+                <b>휴식</b> {t(s.restAfter.from)} ~ {t(s.restAfter.to)} <span className="text-[13px] text-[#5b6b7c]">(여기 하차 뒤 · 식사 포함)</span>
+              </div>
+            )}
+            </Fragment>
           );
         })}
-        {view.allDone && <div className="px-2.5 py-8 text-center font-bold text-[#166534]">오늘 배송 끝! 창고로 복귀하세요.</div>}
+        {view.allDone &&
+          (goNext && trip ? (
+            <div className="px-2.5 py-8 text-center font-bold text-[#166534]">
+              {trip.n}회전 끝! 잠시 뒤 {trip.n + 1}회전이 나옵니다.
+              <button type="button" className="mt-3 block w-full cursor-pointer rounded-[10px] bg-[#0b2540] px-4 py-3 text-white" onClick={() => window.location.reload()}>
+                {trip.n + 1}회전 보기
+              </button>
+            </div>
+          ) : (
+            <div className="px-2.5 py-8 text-center font-bold text-[#166534]">오늘 배송 끝! 창고로 복귀하세요.</div>
+          ))}
       </main>
       <footer className="px-4 pt-2 pb-8 text-center text-[12px] text-[#6b7a8a]">
         버튼 누른 시각만 기록합니다. 위치는 수집하지 않습니다.

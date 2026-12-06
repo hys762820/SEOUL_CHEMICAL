@@ -5,11 +5,14 @@ import { getGeocoder } from "./_adapters/geocode";
 import { kakaoPlaceSearch } from "./_adapters/geocode/kakao";
 import { pickPlace, placeQueries } from "./_lib/place";
 import { estimateRoute, getRouteProvider, getTmapKey, getTravelProvider, MANY_CHUNK, MANY_RADIUS_M } from "./_adapters/route";
-import { tmapTruckTrip, truckSpecOf } from "./_adapters/route/tmap";
+import { isTmapQuotaError, tmapPassTrip, tmapTruckTrip, truckSpecOf } from "./_adapters/route/tmap";
 import { distanceM } from "./_lib/dispatch";
 import { DEPOT } from "./_lib/regions";
 import { parseReceiptWorkbook, type ParsedSheet } from "./_lib/excel";
 import { readHistoryRows } from "./_lib/history-db";
+import { modeMismatch, readMode, switchMode, type DeliveryMode } from "./_lib/sample-mode";
+import { deleteDraft, listDrafts, readDraft, readLatestSettings, writeDraft, type Draft, type DraftInfo, type DraftResult, type DraftSettings } from "./_lib/draft-db";
+import { deleteMyExcel, myExcelStamp, readMyExcel, saveMyExcel, setMyExcelView, type ExcelView, type MyExcel } from "./_lib/excel-db";
 import { ackChanges, listChanges } from "./_lib/changes-db";
 import type { DeliveryChange } from "./_lib/changes";
 import { addressCandidates } from "./_lib/address";
@@ -17,26 +20,66 @@ import { incheonAlternatives, regionFromAdmin, regionFromText } from "./_lib/reg
 import type { LatLng, Leg } from "./_lib/types";
 import { checkAllServices } from "./_adapters/billing/health";
 import type { HealthSnapshot } from "./_lib/billing";
-import { deleteDriver, readDrivers, readStore, setDriverEmployment, upsertDriver, writeStore } from "./_lib/store-db";
+import { deleteDriver, readDrivers, readStore, upsertDriver, writeStore } from "./_lib/store-db";
 import type { Driver } from "./_lib/fleet";
 import type { TruckSize } from "./_lib/drivers";
 import type { StoreChanges, StoreSnapshot } from "./_lib/store";
 
-// 배차 화면이 부르는 서버 작업. 엑셀과 주소는 처리만 하고 어디에도 저장하지 않는다.
+// 배차 화면이 부르는 서버 작업. 주소는 처리만 하고 저장하지 않는다.
+// 올린 엑셀은 읽어 낸 내용만 계정별로 1개 기억한다 (quote_delivery_excel, [엑셀 지우기] 또는 30일 안 쓰면 지움).
 
 /** 서버 액션으로 보낼 수 있는 파일 크기는 기본 1MB 다. 접수내역 파일은 약 130KB. */
 const MAX_FILE_BYTES = 1024 * 1024;
 
-export async function parseUpload(form: FormData): Promise<ParsedSheet | { error: string }> {
-  await requireAllowedUser();
+/** 엑셀 읽기 + 내 계정에 기억 (다른 컴퓨터·새로고침에서 다시 올리지 않게). 기억 못 해도 읽은 내용은 돌려준다 */
+export async function parseUpload(form: FormData): Promise<(ParsedSheet & { savedAt: number | null; saveError?: string }) | { error: string }> {
+  const user = await requireAllowedUser();
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "파일을 골라 주세요." };
   if (!/\.xlsx$/i.test(file.name)) return { error: "엑셀(.xlsx) 파일만 올릴 수 있습니다. 구글 시트는 [파일 → 다운로드 → Microsoft Excel]로 받으세요." };
   if (file.size > MAX_FILE_BYTES) return { error: "파일이 1MB 를 넘습니다. 필요한 기간만 남겨 다시 올려 주세요." };
+  let sheet: ParsedSheet;
   try {
-    return await parseReceiptWorkbook(await file.arrayBuffer());
+    sheet = await parseReceiptWorkbook(await file.arrayBuffer());
   } catch (e) {
     return { error: e instanceof Error ? e.message : "엑셀을 읽지 못했습니다." };
+  }
+  const view: ExcelView = form.get("view") === "merged" ? "merged" : "excel";
+  try {
+    return { ...sheet, savedAt: await saveMyExcel(user.email, file.name, sheet, view) };
+  } catch (e) {
+    return { ...sheet, savedAt: null, saveError: e instanceof Error ? e.message : "저장 실패" };
+  }
+}
+
+/** 내가 마지막에 올린 엑셀 (없으면 null). 30일 넘게 안 쓴 엑셀은 이때 지운다 */
+export async function loadMyExcel(): Promise<{ ok: true; excel: MyExcel | null } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    return { ok: true, excel: await readMyExcel(user.email) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "엑셀을 읽지 못했습니다" };
+  }
+}
+
+/** 내 엑셀이 언제 올라갔는지 (다른 컴퓨터에서 바꾸거나 지웠는지 볼 때). 못 읽으면 undefined */
+export async function checkMyExcel(): Promise<number | null | undefined> {
+  const user = await requireAllowedUser();
+  return myExcelStamp(user.email).catch(() => undefined);
+}
+
+export async function saveMyExcelView(view: ExcelView): Promise<void> {
+  const user = await requireAllowedUser();
+  await setMyExcelView(user.email, view === "merged" ? "merged" : "excel").catch(() => undefined);
+}
+
+export async function clearMyExcel(): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    await deleteMyExcel(user.email);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "지우지 못했습니다" };
   }
 }
 
@@ -127,10 +170,35 @@ export async function findPlaceAddress(name: string, area: string): Promise<{ pl
   }
 }
 
+// 주소 → 위치 결과를 서버 메모리에 잠깐(12시간) 둔다. 새로고침할 때마다 같은 주소를 카카오에 다시 묻지 않게.
+// DB·파일에는 저장하지 않는다 (카카오 결과는 저장 금지). 서버가 다시 켜지면 비워진다.
+const GEO_TTL_MS = 12 * 60 * 60 * 1000;
+const GEO_MAX = 5000;
+const geoMemo = new Map<string, { at: number; item: GeocodeItem; service: string }>();
+
 export async function geocodeAddresses(addresses: string[]): Promise<GeocodeBatch> {
   await requireAllowedUser();
   const geocoder = getGeocoder();
-  const items = await pool(addresses.slice(0, 200), 4, async (address): Promise<GeocodeItem> => {
+  const now = Date.now();
+  const list = addresses.slice(0, 200);
+  const hit = new Map<string, GeocodeItem>();
+  for (const a of list) {
+    const m = geoMemo.get(a);
+    if (m && m.service === geocoder.name && now - m.at < GEO_TTL_MS) hit.set(a, m.item);
+  }
+  const fresh = await geocodeFresh(geocoder, list.filter((a) => !hit.has(a)));
+  for (const item of fresh) {
+    // 오류(시간 초과 등)는 두지 않는다. 못 찾음(null)은 둔다
+    if (item.error) continue;
+    if (geoMemo.size >= GEO_MAX) geoMemo.delete(geoMemo.keys().next().value!);
+    geoMemo.set(item.address, { at: now, item, service: geocoder.name });
+  }
+  const byAddr = new Map([...hit, ...fresh.map((x) => [x.address, x] as const)]);
+  return { service: geocoder.name, storable: geocoder.storable, items: list.map((a) => byAddr.get(a)!) };
+}
+
+async function geocodeFresh(geocoder: ReturnType<typeof getGeocoder>, addresses: string[]): Promise<GeocodeItem[]> {
+  return pool(addresses, 4, async (address): Promise<GeocodeItem> => {
     try {
       const queries = [...new Set(addressCandidates(address).flatMap((q) => [q, ...incheonAlternatives(q)]))];
       for (const q of queries) {
@@ -149,7 +217,6 @@ export async function geocodeAddresses(addresses: string[]): Promise<GeocodeBatc
       return { address, coord: null, regionId: null, matched: null, error: e instanceof Error ? e.message : String(e) };
     }
   });
-  return { service: geocoder.name, storable: geocoder.storable, items };
 }
 
 export type RouteRequest = {
@@ -171,10 +238,13 @@ export type RouteResponse = {
   id: string;
   legs: Leg[];
   path: [number, number][];
-  source: "tmap" | "estimate";
+  /** tmap: 화물차 길, car: 승용차 길 (TMAP 화물차 한도가 다 떨어졌을 때), estimate: 직선 어림 */
+  source: "tmap" | "car" | "estimate";
   /** TMAP 이 정한 방문 순서 (배송지 id) */
   order?: string[];
   error?: string;
+  /** TMAP 하루 사용량이 떨어져 다른 길찾기로 받음 */
+  quota?: boolean;
 };
 
 /**
@@ -189,17 +259,39 @@ export async function routeVehicles(requests: RouteRequest[]): Promise<{ service
     const routes = await pool(requests, 3, async (req): Promise<RouteResponse> => {
       const ids = req.stopIds ?? [];
       const mid = req.points.slice(1, -1);
-      try {
-        if (ids.length !== mid.length || mid.length === 0) throw new Error("배송지 정보 없음");
-        const r = await tmapTruckTrip(tmap, req.points[0], ids.map((id, i) => ({ id, coord: mid[i] })), !req.keepOrder, {
-          truck: truckSpecOf(req.capacityKg ?? 5000, req.truck),
-          startTime: req.startAt,
-        });
-        return { id: req.id, legs: r.legs, path: r.path, order: r.order, source: "tmap" };
-      } catch (e) {
+      if (ids.length !== mid.length || mid.length === 0) {
         const r = await estimateRoute.route(req.points);
-        return { id: req.id, ...r, source: "estimate", error: e instanceof Error ? e.message : String(e) };
+        return { id: req.id, ...r, source: "estimate", error: "배송지 정보 없음" };
       }
+      const truck = truckSpecOf(req.capacityKg ?? 5000, req.truck);
+      const stops = ids.map((id, i) => ({ id, coord: mid[i] }));
+      // TMAP 은 상품마다 하루 한도가 따로다. 한도가 떨어지면 다음 것으로:
+      // 순서 최적화(교통 예측) → 다중 경유지(순서 그대로 · 교통 예측) → 화물차 경로 안내 → 승용차 경로 안내 → 직선 어림
+      let quota = false;
+      let error = "";
+      const fail = (e: unknown) => {
+        quota ||= isTmapQuotaError(e);
+        error ||= e instanceof Error ? e.message : String(e);
+      };
+      const tries: [boolean, () => Promise<{ legs: Leg[]; path: [number, number][]; order?: string[] }>, "tmap" | "car"][] = [
+        [!req.keepOrder, () => tmapTruckTrip(tmap, req.points[0], stops, true, { truck, startTime: req.startAt }), "tmap"],
+        [true, () => tmapTruckTrip(tmap, req.points[0], stops, false, { truck, startTime: req.startAt }), "tmap"],
+        [true, () => tmapPassTrip(tmap, req.points, truck), "tmap"],
+        [true, () => tmapPassTrip(tmap, req.points), "car"],
+      ];
+      for (const [use, run, source] of tries) {
+        if (!use) continue;
+        try {
+          const r = await run();
+          return { id: req.id, legs: r.legs, path: r.path, order: r.order, source, ...(quota ? { quota, error } : {}) };
+        } catch (e) {
+          fail(e);
+          // 한도 말고 다른 실패(길 없음 등)는 다른 API 로 해도 같을 가능성이 커서 바로 어림으로
+          if (!isTmapQuotaError(e)) break;
+        }
+      }
+      const r = await estimateRoute.route(req.points);
+      return { id: req.id, ...r, source: "estimate", error, ...(quota ? { quota } : {}) };
     });
     return { service: "TMAP 화물차 경로", routes };
   }
@@ -281,21 +373,45 @@ export async function travelTimes(stops: { id: string; lat: number; lng: number 
 }
 
 /** 배차 저장(배송일·약속 시간·확정 노선·기사 목록) 읽기. DB 가 안 되면 오류 문구를 돌려주고 화면은 브라우저 저장을 쓴다 */
-export async function loadDeliveryStore(): Promise<{ ok: true; store: StoreSnapshot } | { ok: false; error: string }> {
+export async function loadDeliveryStore(): Promise<{ ok: true; store: StoreSnapshot; mode: DeliveryMode } | { ok: false; error: string }> {
   await requireAllowedUser();
   try {
-    return { ok: true, store: await readStore() };
+    const [store, mode] = await Promise.all([readStore(), readMode()]);
+    return { ok: true, store, mode };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "DB 를 읽지 못했습니다" };
   }
 }
 
+/**
+ * 안전장치: 확정 노선에 든 견적의 배송일은 지우지 않는다 (같은 저장에서 그 날짜 확정 노선도 바꾸는 경우만 따른다).
+ * 화면이 오래됐거나 잘못돼 배송일만 지우면 '확정한 노선에 들어 있던 곳이 없다'가 되므로 막는다.
+ * 막은 것은 서버 기록에 남기고, 화면은 다음 확인 때 DB 값(배송일 그대로)을 다시 받는다.
+ */
+async function keepLockedDates(changes: StoreChanges, who: string): Promise<{ changes: StoreChanges; kept: Record<string, string> }> {
+  if (!changes.dates.remove.length) return { changes, kept: {} };
+  const now = await readStore();
+  const locks = { ...now.locks, ...changes.locks };
+  const locked = new Set(Object.values(locks).flatMap((list) => list.flatMap((l) => l.stops.flatMap((s) => s.keys))));
+  const kept = changes.dates.remove.filter((k) => locked.has(k));
+  if (!kept.length) return { changes, kept: {} };
+  console.warn(`[배차] 확정 회전에 든 배송일 ${kept.length}건 지우기를 막음 (${who}): ${kept.slice(0, 10).join(", ")}`);
+  return {
+    changes: { ...changes, dates: { ...changes.dates, remove: changes.dates.remove.filter((k) => !locked.has(k)) } },
+    kept: Object.fromEntries(kept.filter((k) => now.dates[k]).map((k) => [k, now.dates[k]])),
+  };
+}
+
 /** 바뀐 것만 DB 에 쓴다 (견적번호 없는 줄은 쓰지 않음) */
-export async function saveDeliveryStore(changes: StoreChanges): Promise<{ ok: true } | { ok: false; error: string }> {
+/** kept: 확정 노선에 들어 있어 지우지 않고 남긴 배송일 (견적번호 → 날짜). 화면이 다시 넣는다 */
+export async function saveDeliveryStore(changes: StoreChanges, mode?: DeliveryMode): Promise<{ ok: true; kept: Record<string, string> } | { ok: false; error: string }> {
   const user = await requireAllowedUser();
   try {
-    await writeStore(changes, user.email);
-    return { ok: true };
+    const wrong = await modeMismatch(mode);
+    if (wrong) return { ok: false, error: wrong };
+    const safe = await keepLockedDates(changes, user.email);
+    await writeStore(safe.changes, user.email);
+    return { ok: true, kept: safe.kept };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "DB 에 저장하지 못했습니다" };
   }
@@ -336,18 +452,6 @@ export async function saveDriver(d: Driver): Promise<{ ok: true } | { ok: false;
   }
 }
 
-/** 배차 계획 표: 기사 구분(정직원·용달)만 저장 */
-export async function saveDriverEmployment(id: string, employment: "direct" | "contract" | null): Promise<{ ok: true } | { ok: false; error: string }> {
-  const user = await requireAllowedUser();
-  if (!id || (employment !== null && employment !== "direct" && employment !== "contract")) return { ok: false, error: "잘못된 입력입니다." };
-  try {
-    await setDriverEmployment(id, employment, user.email);
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "저장하지 못했습니다" };
-  }
-}
-
 export async function removeDriver(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireAllowedUser();
   try {
@@ -355,5 +459,65 @@ export async function removeDriver(id: string): Promise<{ ok: true } | { ok: fal
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "기사를 지우지 못했습니다" };
+  }
+}
+
+// ── 날짜별 하던 작업 (quote_delivery_drafts) ──
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 날짜별 작업 목록 (날짜 목록의 '작업 중' 표시용). 배송일이 7일 지난 작업은 이때 지운다 */
+export async function loadDraftList(today: string): Promise<{ ok: true; list: DraftInfo[] } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!DATE_RE.test(today)) return { ok: false, error: "날짜가 이상합니다" };
+  try {
+    return { ok: true, list: await listDrafts(today) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "작업 목록을 읽지 못했습니다" };
+  }
+}
+
+/** 그 날짜 작업. 작업이 없으면 lastSettings = 가장 최근에 쓴 설정 (새 날짜는 이 값으로 시작) */
+export async function loadDraft(date: string): Promise<{ ok: true; draft: Draft | null; lastSettings: DraftSettings | null } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!DATE_RE.test(date)) return { ok: false, error: "날짜가 이상합니다" };
+  try {
+    const draft = await readDraft(date);
+    return { ok: true, draft, lastSettings: draft ? null : await readLatestSettings() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "작업을 읽지 못했습니다" };
+  }
+}
+
+export async function saveDraft(date: string, tab: string, settings: DraftSettings, result: DraftResult | null, mode?: DeliveryMode): Promise<{ ok: true; at: number } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  if (!DATE_RE.test(date)) return { ok: false, error: "날짜가 이상합니다" };
+  try {
+    const wrong = await modeMismatch(mode);
+    if (wrong) return { ok: false, error: wrong };
+    return { ok: true, at: await writeDraft(date, tab, settings, result, user.email) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "작업을 저장하지 못했습니다" };
+  }
+}
+
+export async function clearDraft(date: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!DATE_RE.test(date)) return { ok: false, error: "날짜가 이상합니다" };
+  try {
+    await deleteDraft(date);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "지우지 못했습니다" };
+  }
+}
+
+/** 샘플 모드 켜기 · 끄기 (지금 쪽 기록은 따로 보관하고 다른 쪽을 되살린다). 바꾼 뒤 화면을 새로고침한다 */
+export async function setSampleMode(on: boolean): Promise<{ ok: true; mode: DeliveryMode } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    return { ok: true, mode: await switchMode(on ? "sample" : "real", user.email) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "모드를 바꾸지 못했습니다" };
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTmapMatrix, parseTmapRoute, tmapStartTime, truckSpecOf } from "../../_adapters/route/tmap";
+import { isTmapQuotaError, parseTmapMatrix, parseTmapPassRoute, parseTmapRoute, tmapStartTime, truckSpecOf } from "../../_adapters/route/tmap";
 
 // 실제 응답 모양 (2026-12-02 테스트로 확인한 구조, 값은 줄임)
 const ROUTE = {
@@ -58,5 +58,42 @@ describe("TMAP", () => {
   it("출발 시각: 서울 시간 yyyyMMddHHmm, 지난 시각은 지금", () => {
     expect(tmapStartTime("2099-12-03T08:00:00+09:00")).toBe("209912030800");
     expect(tmapStartTime("2000-01-01T00:00:00+09:00")).toMatch(/^20\d{10}$/);
+  });
+});
+
+// 경로 안내(passList) 응답 모양 (2026-12-06 시험 호출로 확인: 점은 S · N · B1… · E, 끝에 index 없는 B 점이 또 붙는다)
+const line = (index: number, distance: number, time: number) => ({ geometry: { type: "LineString", coordinates: [[127, 37], [127.001, 37.001]] }, properties: { index, distance, time } });
+const point = (index: number | undefined, pointType: string) => ({ geometry: { type: "Point", coordinates: [127, 37] }, properties: { index, pointType } });
+const PASS = {
+  features: [
+    point(0, "S"),
+    line(1, 1000, 120),
+    point(2, "N"),
+    line(3, 500, 60),
+    point(4, "B1"),
+    line(5, 2000, 300),
+    point(6, "E"),
+    point(undefined, "B1"),
+  ],
+};
+
+describe("parseTmapPassRoute", () => {
+  it("경유지 · 도착 점에서 구간을 끊는다", () => {
+    const r = parseTmapPassRoute(PASS, 1);
+    expect(r.legs).toEqual([
+      { distanceM: 1500, durationMin: 3 },
+      { distanceM: 2000, durationMin: 5 },
+    ]);
+    expect(r.path.length).toBe(6);
+  });
+  it("구간 수가 경유지 수와 안 맞으면 실패", () => {
+    expect(() => parseTmapPassRoute(PASS, 2)).toThrow();
+  });
+});
+
+describe("isTmapQuotaError", () => {
+  it("하루 사용량 부족만 골라낸다", () => {
+    expect(isTmapQuotaError(new Error("TMAP 실패 (429 QUOTA_EXCEEDED) Limit Exceeded"))).toBe(true);
+    expect(isTmapQuotaError(new Error("TMAP 실패 (400) 경로 없음"))).toBe(false);
   });
 });

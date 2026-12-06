@@ -216,17 +216,156 @@ export type Timeline = {
   totalDistanceM: number;
   /** 마지막 배송지 → 창고 */
   returnLeg: Leg;
+  /** 노선 안에서 쉰 때. afterStop = 이 배송지(0부터) 하차 뒤에 쉼 */
+  rest: { afterStop: number; from: number; to: number } | null;
 };
+
+/** 기사 휴식 (점심 포함, 하루 한 번) len분. from~to = 평소 점심때 (벗어나면 알림) */
+export type Rest = { from: number; to: number; len: number };
+/** 평소 점심때 11:00~14:00. 담당자는 휴식 길이만 정한다 */
+export const REST_RANGE = { from: 11 * 60, to: 14 * 60 } as const;
+/** 노선 안 휴식 자리: afterStop 번째(0부터) 배송지 하차를 마치고 바로 len분 */
+export type RestSpot = { afterStop: number; len: number };
+/** 하루 중 쉬는 자리. afterStop = null 이면 창고에서 (trip 번째 노선 출발 전, trip = 노선 수면 마지막 복귀 뒤) */
+export type DayRest = { trip: number; afterStop: number | null; from: number; to: number };
+/**
+ * 범위 밖에서 쉬게 된 이유 (약속이 먼저라 범위 밖 가장 가까운 자리로 옮김):
+ * - promise: 범위 안에서 쉬면 이 곳(노선·배송지 번호 0부터) 약속에 늦음
+ * - driving: 범위 안에 하차를 마치거나 창고에 오는 때가 없음 (계속 운전 중)
+ */
+export type RestIssue = { kind: "promise"; trip: number; stop: number } | { kind: "driving" };
+export type DayPlan = { starts: number[]; tls: Timeline[]; rest: DayRest | null; issue: RestIssue | null };
+
+/** 이만큼(분) 넘게 약속을 기다리게 되면 출발을 늦춘다 (planDay) */
+export const DELAY_MIN_WAIT = 30;
+
+/**
+ * 기사 한 명의 하루(노선 순서대로) 출발 시각과 쉬는 자리를 정한다.
+ * 쉴 수 있는 자리: 하차를 마친 때, 창고에 돌아온 때(다시 싣는 동안 같이 쉼). 범위(보통 11~14시)는 '평소 점심때'로, 그 안에 쉬기 시작하면 정상, 아니면 알린다.
+ * 고르는 법: 약속에 늦는 곳이 안 늘어나는 자리 중 12시에 가장 가까운 자리 (같으면 하루가 일찍 끝나는 자리). 점심때 전 자리는 다른 자리가 없을 때만.
+ * 그 자리가 범위 밖이면 이유(issue)를 남긴다 (약속 때문 / 계속 운전 중).
+ * 하루 일이 휴식 범위 전에 끝나거나, 범위가 끝날 무렵에야 출발하면 안 쉰다.
+ * prevBack: 첫 노선 전에 창고에 돌아온 시각 (확정 노선 뒤). rest = null 이면 안 쉼(또는 이미 쉼).
+ * 약속까지 30분 넘게 기다리게 되는 노선은 그만큼 늦게 출발한다 (복귀 · 약속은 그대로).
+ */
+export function planDay(o: {
+  count: number;
+  firstStart: number;
+  prevBack?: number | null;
+  reloadMin: number;
+  rest: Rest | null;
+  tl: (i: number, start: number, spot: RestSpot | null) => Timeline;
+  /** 출발 시각을 고정한 노선 (확정할 때 정한 값). 앞 노선이 늦게 오면 그보다 늦게 나간다 (화면이 알림) */
+  fixed?: (i: number) => number | null | undefined;
+}): DayPlan {
+  type Cand = { trip: number; afterStop: number | null; p: number };
+  const len = o.rest?.len ?? 0;
+  const lateOf = (t: Timeline) => t.late.reduce((a, b) => a + b, 0);
+  // 약속 시간 전에 한참(30분 넘게) 기다리게 되면 그만큼 늦게 출발한다. 창고 복귀 · 약속은 그대로라 다음 회전은 안 바뀐다.
+  // 앞 곳의 약속 끝을 넘으면 덜 미룬다. 출발 시각은 10분 단위
+  const later = (i: number, at: number, spot: RestSpot | null) => {
+    let t = o.tl(i, at, spot);
+    for (let n = 0; n < 10; n++) {
+      const w = t.wait.find((x) => x > 0) ?? 0;
+      if (w < DELAY_MIN_WAIT) break;
+      let moved = false;
+      for (let s = Math.floor(w / 10) * 10; s >= 10; s = Math.floor(s / 20) * 10) {
+        const nt = o.tl(i, at + s, spot);
+        if (lateOf(nt) <= lateOf(t) && nt.back <= t.back + 5) {
+          at += s;
+          t = nt;
+          moved = true;
+          break;
+        }
+      }
+      if (!moved) break;
+    }
+    return { at, t };
+  };
+  const run = (c: Cand | null) => {
+    const starts: number[] = [];
+    const tls: Timeline[] = [];
+    let at = o.firstStart;
+    if (c && c.trip === 0 && c.afterStop === null && o.prevBack != null) at = Math.max(at, c.p + len);
+    for (let i = 0; i < o.count; i++) {
+      const spot = c && c.trip === i && c.afterStop !== null ? { afterStop: c.afterStop, len } : null;
+      const pin = o.fixed?.(i);
+      const d = pin != null ? { at: Math.max(at, pin), t: o.tl(i, Math.max(at, pin), spot) } : later(i, at, spot);
+      const t = d.t;
+      starts.push(d.at);
+      tls.push(t);
+      at = t.back + o.reloadMin;
+      if (c && c.trip === i + 1 && c.afterStop === null) at = Math.max(at, t.back + len);
+    }
+    return { starts, tls };
+  };
+  const base = run(null);
+  const r = o.rest;
+  if (!r || len <= 0) return { ...base, rest: null, issue: null };
+  if (o.prevBack == null && o.firstStart >= r.to) return { ...base, rest: null, issue: null };
+  const cands: Cand[] = [];
+  for (let i = 0; i < o.count; i++) {
+    const t = base.tls[i];
+    if (i > 0) cands.push({ trip: i, afterStop: null, p: base.tls[i - 1].back });
+    else if (o.prevBack != null) cands.push({ trip: 0, afterStop: null, p: o.prevBack });
+    t.leave.forEach((p, j) => cands.push({ trip: i, afterStop: j, p }));
+  }
+  const lastBack = o.count > 0 ? base.tls[o.count - 1].back : o.prevBack;
+  if (lastBack != null) cands.push({ trip: o.count, afterStop: null, p: lastBack });
+  // 같은 때면 창고가 먼저 (마지막 배송지 하차 끝보다 창고 도착이 늦으므로 시각 순서면 저절로)
+  cands.sort((a, b) => a.p - b.p);
+  if (!cands.length || cands[cands.length - 1].p < r.from) return { ...base, rest: null, issue: null };
+  const lateSum = (x: { tls: Timeline[] }) => x.tls.reduce((n, t) => n + t.late.reduce((a, b) => a + b, 0), 0);
+  const endOf = (x: { tls: Timeline[] }) => (x.tls.length ? x.tls[x.tls.length - 1].back : 0);
+  const restOf = (c: Cand, x: { tls: Timeline[] }): DayRest => {
+    const t = c.afterStop !== null ? x.tls[c.trip]?.rest : null;
+    return t ? { trip: c.trip, afterStop: c.afterStop, from: t.from, to: t.to } : { trip: c.trip, afterStop: c.afterStop, from: c.p, to: c.p + len };
+  };
+  const l0 = lateSum(base);
+  // 점심때 안에 쉬기 시작하면 정상 (끝나는 시각은 넘어가도 됨)
+  const valid = cands.filter((c) => c.p >= r.from && c.p <= r.to);
+  // 약속에 늦는 곳이 안 늘어나는 자리 중 쉬기 시작하는 때가 aim(12시)에 가장 가까운 자리 (같으면 하루가 일찍 끝나는 자리).
+  // 하루 끝 창고는 늘 지장 없으므로 언젠가는 쉰다.
+  const aim = r.from <= 12 * 60 && 12 * 60 <= r.to ? 12 * 60 : (r.from + r.to) / 2;
+  type Pick = { c: Cand; x: ReturnType<typeof run>; late: number; end: number };
+  let ok: Pick | null = null;
+  for (const c of cands) {
+    const x = run(c);
+    const q = { c, x, late: lateSum(x), end: endOf(x) };
+    if (q.late > l0) continue;
+    // 점심때보다 이른 자리(10시 점심 등)는 늦은 자리가 하나도 없을 때만
+    const far = (p: number) => (p < r.from ? 10_000 + (r.from - p) : Math.abs(p - aim));
+    const d = far(c.p);
+    const od = ok ? far(ok.c.p) : Infinity;
+    if (d < od || (d === od && ok && q.end < ok.end)) ok = q;
+  }
+  if (!ok) return { ...base, rest: null, issue: null };
+  if (valid.includes(ok.c)) return { ...ok.x, rest: restOf(ok.c, ok.x), issue: null };
+  // 범위 밖으로 밀린 이유: 범위 안 자리가 있었으면 약속 때문(덜 늦는 자리에서 처음 늦는 곳), 없으면 계속 운전 중
+  let issue: RestIssue = { kind: "driving" };
+  let bad: Pick | null = null;
+  for (const c of valid) {
+    const x = run(c);
+    const q = { c, x, late: lateSum(x), end: endOf(x) };
+    if (!bad || q.late < bad.late) bad = q;
+  }
+  if (bad) {
+    const hit = bad.x.tls.flatMap((t, i) => t.late.map((m, j) => ({ trip: i, stop: j, more: m > (base.tls[i]?.late[j] ?? 0) }))).find((q) => q.more);
+    if (hit) issue = { kind: "promise", trip: hit.trip, stop: hit.stop };
+  }
+  return { ...ok.x, rest: restOf(ok.c, ok.x), issue };
+}
 
 /**
  * 출발 시각, 구간 이동, 배송지별 하차 시간으로 도착 예정 시각을 계산한다.
  * 약속 시간대(windows)가 있으면 시작 시각 전에 도착한 곳은 기다렸다가 하차하고, 끝 시각보다 늦으면 late 에 적는다.
  */
-export function timeline(departMin: number, legs: Leg[], unloadMins: number[], windows?: (TimeWindow | null | undefined)[]): Timeline {
+export function timeline(departMin: number, legs: Leg[], unloadMins: number[], windows?: (TimeWindow | null | undefined)[], spot?: RestSpot | null): Timeline {
   const arrive: number[] = [];
   const leave: number[] = [];
   const wait: number[] = [];
   const late: number[] = [];
+  let rest: Timeline["rest"] = null;
   let t = departMin;
   for (let i = 0; i < unloadMins.length; i++) {
     t += legs[i]?.durationMin ?? 0;
@@ -238,6 +377,11 @@ export function timeline(departMin: number, legs: Leg[], unloadMins: number[], w
     arrive.push(t);
     t += unloadMins[i];
     leave.push(t);
+    // 쉬는 자리면 하차를 마치고 바로 쉰다 (leave 는 하차 끝 시각 그대로)
+    if (spot && spot.afterStop === i) {
+      rest = { afterStop: i, from: t, to: t + spot.len };
+      t += spot.len;
+    }
   }
   const returnLeg = legs[unloadMins.length] ?? { distanceM: 0, durationMin: 0 };
   return {
@@ -248,6 +392,7 @@ export function timeline(departMin: number, legs: Leg[], unloadMins: number[], w
     back: t + returnLeg.durationMin,
     totalDistanceM: legs.reduce((s, l) => s + l.distanceM, 0),
     returnLeg,
+    rest,
   };
 }
 

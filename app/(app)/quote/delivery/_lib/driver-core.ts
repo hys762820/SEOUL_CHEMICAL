@@ -41,6 +41,8 @@ export type LinkStop = {
   mobile: string | null;
   /** 배송지 담당자 */
   contact: string | null;
+  /** 약속을 못 지키는 줄 알고 보낸 이유 (사무실이 [이대로 확정]) */
+  lateOk?: string | null;
   driveMin: number;
   driveKm: number | null;
   driveSrc: string;
@@ -63,6 +65,8 @@ export type LinkRoute = {
   departedAt: number | null;
   /** 마지막 곳 → 창고 운전 시간 */
   backDriveMin: number;
+  /** 쉬는 자리: afterSeq 번 배송지 하차 뒤 len분 (배차 때 약속에 지장 없는 자리로 정함). 없으면 이 노선에선 안 쉼 */
+  rest?: { afterSeq: number; len: number } | null;
   stops: LinkStop[];
 };
 
@@ -98,6 +102,10 @@ const minuteOfDay = (ms: number) => {
   const d = new Date(ms + KST);
   return d.getUTCHours() * 60 + d.getUTCMinutes();
 };
+/** 서울 기준 그날 0시 (ms) */
+export const dayStart = (ms: number) => ms - ((ms + KST) % 86_400_000);
+/** 그날(서울) 0시부터 분 */
+export const minOfDay = (ms: number) => Math.round((ms - dayStart(ms)) / 60_000);
 /** 서울 날짜 YYYY-MM-DD */
 export const kstDate = (ms: number) => new Date(ms + KST).toISOString().slice(0, 10);
 
@@ -132,6 +140,8 @@ export type StopView = LinkStop & {
   promiseLate: boolean;
   unload: number;
   unloadSrc: string;
+  /** 이 곳 하차 뒤 휴식 (ms). 아직 안 쉬었을 때만 */
+  restAfter: { from: number; to: number } | null;
 };
 export type RouteView = { stops: StopView[]; returnAt: number; allDone: boolean };
 
@@ -144,9 +154,17 @@ export function computeRoute(r: LinkRoute, now: number, samples: Record<string, 
   let t = r.departedAt ?? r.plannedStart;
   const started = r.departedAt != null;
   let currentFound = false;
+  // 휴식: 정해 둔 곳 하차 뒤에 쉰다. 다음 곳에 이미 도착·완료했으면 실제 시각을 따른다
+  const restLen = r.rest?.len ?? 0;
+  let prev: StopView | null = null;
   const stops = r.stops.map((s): StopView => {
     const u = unloadMin(s, samples);
-    const out: StopView = { ...s, status: "pending", eta: null, etd: null, late: null, lateMin: null, current: false, promiseLate: false, unload: u.min, unloadSrc: u.src };
+    const out: StopView = { ...s, status: "pending", eta: null, etd: null, late: null, lateMin: null, current: false, promiseLate: false, unload: u.min, unloadSrc: u.src, restAfter: null };
+    if (restLen && prev && prev.seq === r.rest!.afterSeq && s.arrivedAt == null && s.doneAt == null && s.failedAt == null) {
+      prev.restAfter = { from: t, to: t + restLen * 60000 };
+      t += restLen * 60000;
+    }
+    prev = out;
     if (s.doneAt != null || s.failedAt != null) {
       out.status = s.failedAt != null ? "failed" : "done";
       t = (s.doneAt ?? s.failedAt)!;
@@ -177,6 +195,12 @@ export function computeRoute(r: LinkRoute, now: number, samples: Record<string, 
     t = out.etd;
     return out;
   });
+  // 마지막 곳 하차 뒤에 쉬는 노선 (다 끝났으면 실제 시각대로)
+  const lastOut = stops[stops.length - 1];
+  if (restLen && lastOut && currentFound && lastOut.seq === r.rest!.afterSeq) {
+    lastOut.restAfter = { from: t, to: t + restLen * 60000 };
+    t += restLen * 60000;
+  }
   return { stops, returnAt: t + r.backDriveMin * 60000, allDone: !currentFound };
 }
 
@@ -269,6 +293,25 @@ function completeBefore(r: LinkRoute, idx: number, why: string, ctx: Ctx): void 
     alertOffice(ctx, `⚠ ${r.driver} · ${s.apt} 자동 완료 (버튼 없이 ${why})`, "warn");
     sendMsg(r, s, "done", ctx);
   }
+}
+
+/**
+ * 사무실 [다 끝남으로 처리]: 복귀 예정이 지났는데 버튼 기록이 없을 때 (기사님이 깜빡함).
+ * 남은 곳을 모두 완료로 바꾸고, 출발 기록이 없으면 출발 예정 시각을 출발로 둔다.
+ * 아파트 담당자 문자는 보내지 않는다 (이미 지난 일이라).
+ */
+export function finishAllByOffice(r: LinkRoute, ctx: Ctx): number {
+  const t = ctx.now;
+  let n = 0;
+  if (r.departedAt == null) r.departedAt = Math.min(t, r.plannedStart);
+  for (const s of r.stops) {
+    if (s.doneAt != null || s.failedAt != null) continue;
+    s.doneAt = t;
+    ctx.fx.events.push({ at: t, seq: s.seq, type: "done", actor: "office" });
+    n++;
+  }
+  if (n) alertOffice(ctx, `${r.driver} · 남은 ${n}곳 사무실에서 끝남으로 처리`);
+  return n;
 }
 
 const BTN: Record<EventType, string> = { depart: "출발", nav: "TMAP 안내", arrive: "도착", done: "출발", fail: "못 내림" };

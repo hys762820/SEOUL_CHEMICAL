@@ -1,7 +1,7 @@
 // 배송지별 약속 시간대. 담당자가 아파트에 전화해서 "몇 시에 오세요"를 정한 것.
 //
 // 어디서 오나 (앞에 있는 것이 우선)
-// 1. 담당자가 화면에서 직접 정한 시간대 (이 브라우저에 견적번호 → 시간대로 저장)
+// 1. 담당자가 화면에서 직접 정한 시간대 (DB 에 견적번호 → 시간대로 저장)
 // 2. 엑셀의 시간 칸 (배송시간, 도착시간, 약속시간 등)
 // 3. 엑셀 특이사항·비고 메모에서 읽은 시간 ("오후 2시", "늦어도 15시까지 도착")
 //
@@ -117,29 +117,10 @@ export function lateBy(arrive: number, w: TimeWindow | null | undefined): number
   return w?.to != null && arrive > w.to ? arrive - w.to : 0;
 }
 
-// ---- 담당자가 직접 정한 시간대 저장 (이 브라우저, 견적번호 → 시간대) ----
+// ---- 담당자가 직접 정한 시간대 (DB, 견적번호 → 시간대) ----
 // 아파트명·주소는 저장하지 않는다. 시간대를 "무관"으로 정하면 { from: null, to: null } 로 저장해 엑셀 값을 덮는다.
 
-const STORAGE_KEY = "seoul-chemical:delivery-time-windows:v1";
 export type SavedWindows = Record<string, TimeWindow>;
-
-export function loadWindows(): SavedWindows {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as SavedWindows) : {};
-  } catch {
-    return {};
-  }
-}
-
-export function saveWindows(w: SavedWindows): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(w));
-  } catch {
-    // 저장이 막혀 있으면 이번 화면에서만 유지된다.
-  }
-}
 
 const keysOf = (s: Stop) => s.orders.map((o) => o.quoteNo || `row-${o.row}`);
 
