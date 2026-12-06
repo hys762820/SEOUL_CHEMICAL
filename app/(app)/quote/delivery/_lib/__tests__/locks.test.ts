@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assignTrips } from "../fleet";
-import { isLocked, lockOfStop, lockTrip, remainingStops, resolveLocks, unlockTrip } from "../locks";
+import { isLocked, lockOfStop, lockTrip, refreshLocks, remainingStops, resolveLocks, unlockTrip } from "../locks";
 import type { OrderRow, PlannedVehicle, Stop } from "../types";
 
 // 가짜 견적·배송지·노선만 쓴다.
@@ -78,5 +78,15 @@ describe("확정 노선 고정", () => {
       departMin: 480, durationOf: () => 120, urgentCount: () => 0, taken: { "1": { trips: 2, endMin: 780 } },
     });
     expect(r.unassigned.map((u) => u.tripId)).toEqual(["new"]);
+  });
+});
+
+describe("[이대로 확정] 이유", () => {
+  it("약속을 못 지키는 곳의 이유를 확정 노선에 남기고, 손으로 고쳐도 같은 곳이면 유지", () => {
+    const l = lockTrip([], all, all[1], byId, { "A-2": "아파트에 늦는다고 알림" });
+    expect(l.find((x) => x.tripNo === 2)!.stops[0].lateOk).toBe("아파트에 늦는다고 알림");
+    expect(l.find((x) => x.tripNo === 1)!.stops[0].lateOk).toBeUndefined();
+    const r = refreshLocks(l, all, byId);
+    expect(r.find((x) => x.tripNo === 2)!.stops[0].lateOk).toBe("아파트에 늦는다고 알림");
   });
 });

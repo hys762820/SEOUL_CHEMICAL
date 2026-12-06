@@ -1,10 +1,10 @@
 "use client";
 
-// 기간 버튼 줄의 [기간 설정]. 누르면 작은 상자: 시작일·종료일(input type=date) + [적용]. 새 패키지 없음.
+// 기간 설정. 시작일·종료일(input type=date) + [적용]. 새 패키지 없음.
+// - RangeForm: 날짜 두 칸 + [적용] 상자(2026-12-05 떼어 냄).
+// - PeriodRange: 표 위 기간 버튼 묶음의 [기간 설정] 단추(list-toolbar.tsx PeriodButtons). 누르면 그 자리에서 RangeForm 상자.
 // 종료일을 비우면 오늘까지, 시작일을 비우면 처음부터(둘 다 비우면 전체 기간). 시작일이 종료일보다 늦으면 [적용]을 막고 한 줄 안내.
 // 적용하면 ?from=YYYY-MM-DD&to=YYYY-MM-DD 주소로 간다(다른 거르기·품목은 그대로, 1쪽으로). Esc 또는 바깥을 누르면 닫힌다.
-// 날짜가 걸리면 버튼이 눌린 상태가 되고 글자가 "11/01~11/30"으로 바뀐다. 버튼 옆 작은 ✕를 누르면 전체 기간(?period=all).
-// 기간 칩은 없다(기간은 이 버튼 줄에만 보인다).
 // 날짜 칸은 min 2000-01-01 · max 2099-12-31(연도 4자리를 치면 바로 월로 넘어간다). 범위 밖이면 [적용]을 막고 한 줄 안내(남색 글씨, 빨간색 없음).
 // 브라우저 기본 검사 말풍선 대신 이 안내를 쓰려고 form 에 noValidate.
 
@@ -18,17 +18,78 @@ export const DATE_MIN = "2000-01-01";
 export const DATE_MAX = "2099-12-31";
 const outOfRange = (d: string) => d !== "" && (d < DATE_MIN || d > DATE_MAX);
 
+/** 시작일·종료일 + [적용] 상자. 적용하면 그 기간 주소로 가고 onDone 을 부른다 */
+export function RangeForm({ view, onDone, className = "", id }: { view: ViewState; onDone?: () => void; className?: string; id?: string }) {
+  const router = useRouter();
+  const [from, setFrom] = useState(view.from ?? "");
+  const [to, setTo] = useState(view.to ?? "");
+  const badRange = outOfRange(from) || outOfRange(to);
+  const reversed = !badRange && from !== "" && to !== "" && from > to;
+
+  function apply(e: React.FormEvent) {
+    e.preventDefault();
+    if (badRange || reversed) return;
+    onDone?.();
+    router.push(viewHref(view, { period: "range", from: from || null, to: to || null }));
+  }
+
+  return (
+    <form id={id} role="group" aria-label="기간 설정" onSubmit={apply} noValidate className={`text-[12.5px] font-normal text-ink ${className}`}>
+      <label className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-ink">시작일</span>
+        <input
+          type="date"
+          value={from}
+          min={DATE_MIN}
+          max={DATE_MAX}
+          aria-invalid={outOfRange(from) || undefined}
+          onChange={(e) => setFrom(e.target.value)}
+          className="w-[150px] rounded-md border border-line px-2 py-1"
+        />
+      </label>
+      <label className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-ink">종료일</span>
+        <input
+          type="date"
+          value={to}
+          min={DATE_MIN}
+          max={DATE_MAX}
+          aria-invalid={outOfRange(to) || undefined}
+          onChange={(e) => setTo(e.target.value)}
+          className="w-[150px] rounded-md border border-line px-2 py-1"
+        />
+      </label>
+      <p className="mb-2 text-[11.5px] text-ink">종료일을 비우면 오늘까지, 시작일을 비우면 처음부터</p>
+      {badRange && (
+        <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
+          2000년부터 2099년 사이 날짜를 넣어 주세요.
+        </p>
+      )}
+      {reversed && (
+        <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
+          시작일이 종료일보다 늦습니다. 날짜를 고쳐 주세요.
+        </p>
+      )}
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={badRange || reversed}
+          className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          적용
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function PeriodRange({ view }: { view: ViewState }) {
   const router = useRouter();
   const active = view.period === "range";
   const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState(view.from ?? "");
-  const [to, setTo] = useState(view.to ?? "");
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const badRange = outOfRange(from) || outOfRange(to);
-  const reversed = !badRange && from !== "" && to !== "" && from > to;
 
   useEffect(() => {
     if (!open) return;
@@ -49,13 +110,6 @@ export function PeriodRange({ view }: { view: ViewState }) {
     };
   }, [open]);
 
-  function apply(e: React.FormEvent) {
-    e.preventDefault();
-    if (badRange || reversed) return;
-    setOpen(false);
-    router.push(viewHref(view, { period: "range", from: from || null, to: to || null }));
-  }
-
   return (
     <div ref={box} className="relative flex">
       <button
@@ -66,13 +120,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
         aria-controls={id}
         aria-pressed={active}
         title={active ? `기간 ${view.from ?? "처음"} ~ ${view.to ?? "오늘"} (누르면 고치기)` : undefined}
-        onClick={() => {
-          if (!open) {
-            setFrom(view.from ?? "");
-            setTo(view.to ?? "");
-          }
-          setOpen((v) => !v);
-        }}
+        onClick={() => setOpen((v) => !v)}
         className={`border-l border-line px-3 py-1 font-semibold tabular-nums ${active ? "bg-brand-navy text-white" : "rounded-r-md bg-white text-ink"}`}
       >
         {rangeButtonText(view)}
@@ -89,59 +137,9 @@ export function PeriodRange({ view }: { view: ViewState }) {
         </button>
       )}
       {open && (
-        <form
-          id={id}
-          role="dialog"
-          aria-label="기간 설정"
-          onSubmit={apply}
-          noValidate
-          className="absolute top-9 right-0 z-30 w-[260px] rounded-lg border border-line bg-white p-3 text-[12.5px] text-ink shadow-md"
-        >
-          <label className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-ink">시작일</span>
-            <input
-              type="date"
-              value={from}
-              min={DATE_MIN}
-              max={DATE_MAX}
-              aria-invalid={outOfRange(from) || undefined}
-              onChange={(e) => setFrom(e.target.value)}
-              className="w-[150px] rounded-md border border-line px-2 py-1"
-            />
-          </label>
-          <label className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-ink">종료일</span>
-            <input
-              type="date"
-              value={to}
-              min={DATE_MIN}
-              max={DATE_MAX}
-              aria-invalid={outOfRange(to) || undefined}
-              onChange={(e) => setTo(e.target.value)}
-              className="w-[150px] rounded-md border border-line px-2 py-1"
-            />
-          </label>
-          <p className="mb-2 text-[11.5px] text-ink">종료일을 비우면 오늘까지, 시작일을 비우면 처음부터</p>
-          {badRange && (
-            <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
-              2000년부터 2099년 사이 날짜를 넣어 주세요.
-            </p>
-          )}
-          {reversed && (
-            <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
-              시작일이 종료일보다 늦습니다. 날짜를 고쳐 주세요.
-            </p>
-          )}
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={badRange || reversed}
-              className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              적용
-            </button>
-          </div>
-        </form>
+        <div role="dialog" aria-label="기간 설정" className="absolute top-9 right-0 z-30 w-[260px] rounded-lg border border-line bg-white p-3 shadow-md">
+          <RangeForm id={id} view={view} onDone={() => setOpen(false)} />
+        </div>
       )}
     </div>
   );

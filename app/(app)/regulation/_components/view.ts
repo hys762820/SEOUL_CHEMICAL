@@ -37,18 +37,37 @@ export type ViewState = {
   itemList: number[]; // ?item=19,15,4 (쉼표). 변경 내역 품목 거르기(하나라도 해당하면 보임). 예전 ?item=19 도 그대로. 숫자가 아닌 값은 무시
   itemsView: "list" | "grid"; // 품목 탭 보기: 목록+상세(기본) / 한눈에 보기(?view=grid)
   soon: boolean; // 관련 법령 탭: 곧 시행·시행 예정 묶음만(?soon=1)
+  lawSort: LawSort; // 관련 법령 탭 정렬(?lsort=eff|eff_old, 기본 name 이름 가나다순, 2026-12-05)
   q: string; // 품목 검색어
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
   countries: OverseasCountry[]; // 해외 규제 탭 나라 거르기(?country=US,JP, 여러 개). 비면 전체
   docKind: string | null; // 해외 규제 탭 문서 종류 거르기(?dtype=공고, 한국어 이름 · 이름 없는 종류는 원문 · 종류 없음은 "-"). 없으면 전체
   overseasSort: OverseasSort; // 해외 규제 탭 정렬(?sort=pub_old|eff|eff_old, 기본 pub 공포일 최신)
+  /**
+   * 고른 줄(?sel=, 2026-12-05 왼쪽 목록 + 오른쪽 상세). 변경 내역·예고·해외 규제·알림 받는 사람은 줄 번호, 관련 법령은 묶음 열쇠.
+   * 없거나 지금 목록에 없으면 첫 줄. viewHref 는 바꿀 값에 sel 을 줄 때만 남긴다(거르기·쪽을 바꾸면 지워져 첫 줄로).
+   */
+  sel: string | null;
+  /**
+   * 왼쪽 표 한 쪽 줄 수(?size=, 2026-12-05). 넓은 화면에서 상자 높이를 재서 화면(fit-frame.tsx)이 정한다. 5~50, 없으면 10.
+   * 주소에는 기본값(10)이 아닐 때만 남는다(메일·홈 링크는 기본 화면 값으로 만들어 들어가지 않는다).
+   */
+  size: number;
 };
+
+/** 한 쪽 줄 수 기본값·범위(?size=) */
+export const DEFAULT_SIZE = 10;
+export const MIN_SIZE = 5;
+export const MAX_SIZE = 50;
 
 /**
  * 해외 규제 탭 정렬: pub(기본) 공포일 최신 / pub_old 공포일 오래된 순 / eff 시행일 최신 / eff_old 시행일 오래된 순.
  * 값이 없는 줄("-")은 정렬 방향과 상관없이 늘 맨 뒤. 같으면 공포일 최신 → id.
  */
 export type OverseasSort = "pub" | "pub_old" | "eff" | "eff_old";
+
+/** 관련 법령 탭 정렬(2026-12-05): name 이름 순(기본) / eff 시행일 최신 / eff_old 시행일 오래된 순. 시행일이 없는 묶음은 늘 맨 뒤 */
+export type LawSort = "name" | "eff" | "eff_old";
 
 const OVERSEAS_SORTS: OverseasSort[] = ["pub", "pub_old", "eff", "eff_old"];
 
@@ -118,6 +137,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     itemList,
     itemsView: one("view") === "grid" ? "grid" : "list",
     soon: one("soon") === "1",
+    lawSort: one("lsort") === "eff" ? "eff" : one("lsort") === "eff_old" ? "eff_old" : "name",
     q: (one("q") ?? "").slice(0, 50),
     hsIssues: tab === "items" && one("hs") === "issues",
     countries:
@@ -126,6 +146,12 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
         : [],
     docKind: tab === "overseas" && one("dtype") ? (one("dtype") as string).slice(0, 80) : null,
     overseasSort: tab === "overseas" && OVERSEAS_SORTS.includes(one("sort") as OverseasSort) ? (one("sort") as OverseasSort) : "pub",
+    size: (() => {
+      const n = Number(one("size"));
+      return Number.isInteger(n) && n > 0 ? Math.min(MAX_SIZE, Math.max(MIN_SIZE, n)) : DEFAULT_SIZE;
+    })(),
+    // 줄 번호나 묶음 열쇠("law|화장품법"). 목록의 열쇠와 같은지만 비교하므로 길이만 자른다
+    sel: one("sel") ? (one("sel") as string).slice(0, 200) : null,
   };
 }
 
@@ -136,9 +162,9 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "soon"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "soon", "lawSort"];
 
-/** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. 예전 ?size= 는 읽지도 쓰지도 않는다. */
+/** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. ?size=(한 쪽 줄 수)는 기본값이 아닐 때 그대로 넘긴다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   const resetPage = PAGE_RESET_KEYS.some((k) => k in change) && !("page" in change);
   const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
@@ -164,8 +190,11 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab === "items" && v.q) p.set("q", v.q);
   if (v.tab === "items" && v.hsIssues) p.set("hs", "issues");
   if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
+  // 품목 탭 왼쪽 목록·알림 받는 사람도 10줄씩 쪽 넘김(2026-12-05)
+  if ((v.tab === "items" || v.tab === "recipients") && v.page > 1) p.set("page", String(v.page));
   if (v.tab === "laws") {
     if (v.soon) p.set("soon", "1");
+    if (v.lawSort !== "name") p.set("lsort", v.lawSort);
     if (v.page > 1) p.set("page", String(v.page));
   }
   if (v.tab === "overseas") {
@@ -179,6 +208,10 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
     } else if (v.period !== OVERSEAS_DEFAULT_PERIOD) p.set("period", String(v.period));
     if (v.page > 1) p.set("page", String(v.page));
   }
+  // 한 쪽 줄 수: 기본값이 아니면 목록 탭 주소에 남긴다(탭을 오가도 다시 재지 않게)
+  if (v.size !== DEFAULT_SIZE) p.set("size", String(v.size));
+  // 고른 줄: 바꿀 값에 sel 을 준 주소에만(거르기·쪽·탭을 바꾸면 지워져 첫 줄로)
+  if ("sel" in change && change.sel) p.set("sel", change.sel);
   const s = p.toString().replace(/%2C/g, ","); // ?item=19,15,4 는 쉼표 그대로 보이게
   return s ? `/regulation?${s}` : "/regulation";
 }
@@ -264,27 +297,27 @@ export function prettyDates(text: string): string {
  * 한 건의 칸(2026-12-03 품목 칸 나누기): › | 품목 칸(150px) | 제목·정보 | 적용 여부 | 날짜 칸(168px). 칸 사이는 공백(선 없음).
  * 휴대폰 폭은 › 오른쪽에 품목(작은 글자 한 줄) → 제목·정보 → 적용 여부 → 날짜 칸이 세로로 쌓인다(LIST_CELL 을 ›를 뺀 칸에 붙인다).
  */
-export const LIST_ROW = "grid grid-cols-[14px_minmax(0,1fr)] gap-x-6 gap-y-1 md:grid-cols-[14px_150px_minmax(0,1fr)_136px_168px] md:items-start";
+export const LIST_ROW = "grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[14px_128px_minmax(0,1fr)_136px_240px] md:items-start";
 /** 변경 내역 한 건(2026-12-03 칸 순서 다시): › | 품목 150 | 이름(굵게 + 원문 링크) | 구분 56 | 적용 여부 136 | 날짜 168. 칸 사이 24px */
 export const LIST_ROW_CHANGES =
-  "grid grid-cols-[14px_minmax(0,1fr)] gap-x-6 gap-y-1 md:grid-cols-[14px_150px_minmax(0,1fr)_56px_136px_168px] md:items-start";
+  "grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[14px_128px_minmax(0,1fr)_56px_136px_240px] md:items-start";
 /**
  * 목록 위 메뉴 줄(2026-12-03, 머리줄 자리): 넓은 화면은 LIST_ROW 와 같은 칸에 맞춰 각 칸 바로 위에 거르기 메뉴(품목 · 제목 · 적용 여부 · 정렬), 아래 얇은 선 하나.
  * 휴대폰 폭은 메뉴를 한 줄로 모아 줄바꿈한다. 적용 여부 칸이 136px 고정이라 칸이 줄과 맞는다.
  */
 export const LIST_MENU_ROW =
-  "flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_150px_minmax(0,1fr)_136px_168px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_136px_240px] md:gap-y-0";
 /** 변경 내역 메뉴 줄: LIST_ROW_CHANGES 와 같은 칸(품목 · 규제·법령 글자, 구분 ▾, 적용 여부 ▾ (i), 정렬) */
 export const LIST_MENU_ROW_CHANGES =
-  "flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_150px_minmax(0,1fr)_56px_136px_168px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_56px_136px_240px] md:gap-y-0";
 /** › 를 뺀 칸: 휴대폰 폭에서 둘째 칸에 쌓이게 */
 export const LIST_CELL = "col-start-2 md:col-start-auto";
 /** 품목 칸이 없는 줄(관련 법령 펼친 줄의 법률·시행령·시행규칙): 제목·정보 | (빈칸) | 날짜 칸 */
-export const LIST_ROW_PLAIN = "grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-[minmax(0,1fr)_auto_168px] md:items-start";
+export const LIST_ROW_PLAIN = "grid grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-[minmax(0,1fr)_auto_240px] md:items-start";
 
 /** 해외 규제 한 건(2026-12-03): (› 자리) | 품목 150 | 발행국 80 | 제목(번역 제목 + 문서 종류 + [AI 번역] + 원문 링크, 남는 폭 전부) | 날짜 168. 칸 사이 24px */
 export const LIST_ROW_OVERSEAS =
-  "grid grid-cols-[14px_minmax(0,1fr)] gap-x-6 gap-y-1 md:grid-cols-[14px_150px_80px_minmax(0,1fr)_168px] md:items-start";
+  "grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:items-start";
 /** 해외 규제 메뉴 줄: LIST_ROW_OVERSEAS 와 같은 칸(품목 · 발행국 ▾ · "제목" + 문서 종류 ▾ · 정렬) */
 export const LIST_MENU_ROW_OVERSEAS =
-  "flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_150px_80px_minmax(0,1fr)_168px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:gap-y-0";

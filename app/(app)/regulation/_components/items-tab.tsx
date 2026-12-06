@@ -1,11 +1,15 @@
 import Link from "next/link";
-import { Panel } from "@/app/(app)/page-frame";
+import { MD_BORDER, MD_FIT_HEIGHT, MD_HEAD_BG, MD_SELECTED_BG } from "./master-detail";
+import { FitFrame } from "./fit-frame";
+import { LIST_ANCHOR, Pager } from "./pager";
+import { RowKeys } from "./row-keys";
 import { InfoTip } from "./info-tip";
 import { UseQuestion } from "./use-question";
 import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import { KTC_INVEST_LABEL, KTC_INVEST_URL } from "../_lib/antidumping-view";
 import { SOURCE_INFO } from "../_lib/change-words";
+import { ghsView, imdgLine } from "../_lib/chem-extra-view";
 import type { ItemDetail } from "../_lib/screen-data";
 import { AddItemForm } from "./add-item-form";
 import { AppliesBadge } from "./applies-badge";
@@ -48,8 +52,10 @@ export function ItemsTab({
   recentCounts,
   lawCounts,
   adLines = new Map(),
+  adGazette = new Map(),
   lawLines = new Map(),
 }: {
+  adGazette?: Map<number, { text: string; url: string }>; // 품목별 가장 최근 관보 무역위원회·덤핑 공고 한 줄(antidumping-screen.ts adGazetteLines, 2026-12-05)
   details: ItemDetail[];
   view: ViewState;
   uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
@@ -58,7 +64,12 @@ export function ItemsTab({
   adLines?: Map<number, string[]>; // 품목별 덤핑방지관세 한 줄(antidumping-screen.ts adItemLines, 2026-12-04). 걸린 규칙이 있는 품목만
   lawCounts: Map<number, number>; // 품목별 관련 법령 묶음 수(관련 법령 탭을 그 품목으로 걸렀을 때와 같음, law-items.ts lawGroupCountForItem)
 }) {
-  const selected = details.find((d) => d.item.no === view.item) ?? details[0] ?? null;
+  // 왼쪽 목록 10개씩 쪽 넘김(2026-12-05, 안쪽 스크롤 대신). 고른 품목(?item=)이 있는 쪽을 연다(쪽을 넘기면 그 쪽 첫 품목).
+  const pageCount = Math.max(1, Math.ceil(details.length / view.size));
+  const itemIndex = view.item == null ? -1 : details.findIndex((d) => d.item.no === view.item);
+  const page = view.page > 1 ? Math.min(view.page, pageCount) : itemIndex >= 0 ? Math.floor(itemIndex / view.size) + 1 : 1;
+  const pageItems = details.slice((page - 1) * view.size, page * view.size);
+  const selected = pageItems.find((d) => d.item.no === view.item) ?? pageItems[0] ?? null;
   const toggle = (grid: boolean, label: string) => {
     const on = (view.itemsView === "grid") === grid;
     return (
@@ -75,7 +86,7 @@ export function ItemsTab({
   };
 
   return (
-    <Panel>
+    <div>
       {/* 위 줄 */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <form method="get" action="/regulation" className="flex min-w-0 flex-wrap items-center gap-2">
@@ -122,7 +133,7 @@ export function ItemsTab({
       ) : view.itemsView === "grid" ? (
         <ItemsGrid details={details} view={view} recentCounts={recentCounts} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-[330px_minmax(0,1fr)]">
+        <FitFrame size={view.size} page={page} anchor={itemIndex >= 0 ? itemIndex : undefined} className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[330px_minmax(0,1fr)]">
           {/* 휴대폰 폭: 목록 대신 품목 선택 상자 */}
           <div className="md:hidden">
             <ItemSelect
@@ -134,54 +145,68 @@ export function ItemsTab({
               }))}
             />
           </div>
-          {/* 왼쪽 품목 목록: 높이는 오른쪽 상세(접힌 "조회 설정·기록" 상자까지)의 아래 끝에 맞춘다(같은 grid 줄로 늘어나는 겉 상자 + 안쪽 absolute).
-              상세가 짧아도 최소 480px. 목록은 그 높이 안에서만 스크롤 */}
-          <div className="relative hidden md:block md:min-h-[480px]">
-          <nav aria-label="품목 목록" className="absolute inset-0 overflow-y-auto rounded-xl border border-line">
-            <ul className="divide-y divide-line-soft">
-              {details.map((d) => {
-                const on = selected?.item.no === d.item.no;
-                return (
-                  <li key={d.item.no}>
-                    <Link
-                      href={viewHref(view, { item: d.item.no })}
-                      scroll={false}
-                      aria-current={on ? "true" : undefined}
-                      className={`flex items-start gap-2 border-l-4 px-3 py-2.5 hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand-sky ${
-                        on ? "border-brand-navy bg-brand-sky-pale" : "border-transparent"
-                      }`}
-                    >
-                      <span className="w-6 shrink-0 pt-0.5 text-right text-[12.5px] text-ink tabular-nums">{d.item.no}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] leading-snug font-bold text-ink">{d.item.nameKo}</span>
-                        <span className="block text-[13px] text-ink tabular-nums">CAS {d.item.cas}</span>
-                        <span className="mt-0.5 flex flex-wrap gap-1">
-                          {d.item.custom && <SmallTag className="border border-brand-sky text-brand-sky">추가 품목</SmallTag>}
-                          {!d.alertsEnabled && <SmallTag className="bg-line-soft text-ink">알림 꺼짐</SmallTag>}
-                          {hsMissing(d) && <SmallTag className="border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
+          {/* 왼쪽 품목 목록(다른 탭 왼쪽 표와 같은 상자·머리줄·고른 색·높이, master-detail.tsx·fit-frame.tsx). 한 쪽 줄 수는 상자 높이에 맞춤(?size=) */}
+          <section
+            id={LIST_ANCHOR}
+            aria-label="품목 목록"
+            data-list-box
+            className={`hidden scroll-mt-4 flex-col rounded-md border ${MD_BORDER} bg-white md:flex ${MD_FIT_HEIGHT}`}
+          >
+            <div data-list-head className={`rounded-t-md border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-[13px] font-bold text-ink`}>품목</div>
+            <RowKeys className="flex-1">
+              <ul className="divide-y divide-line-soft">
+                {pageItems.map((d) => {
+                  const on = selected?.item.no === d.item.no;
+                  return (
+                    <li key={d.item.no}>
+                      <Link
+                        href={viewHref(view, { item: d.item.no, page })}
+                        scroll={false}
+                        data-row
+                        aria-current={on ? "true" : undefined}
+                        className={`flex items-center gap-2 px-4 py-[11px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                          on ? MD_SELECTED_BG : "hover:bg-canvas"
+                        }`}
+                      >
+                        <span className="w-6 shrink-0 text-right text-[12.5px] text-ink tabular-nums">{d.item.no}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[14px] leading-snug font-bold text-ink">{d.item.nameKo}</span>
+                          {/* CAS 와 표시(추가 품목·알림 꺼짐·HS 코드 확인 필요)를 한 줄에: 줄 높이를 모두 같게 해야 한 쪽 줄 수가 상자에 맞는다 */}
+                          <span className="flex min-w-0 items-center gap-1 overflow-hidden text-[12px] whitespace-nowrap text-muted tabular-nums">
+                            <span className="shrink-0">CAS {d.item.cas}</span>
+                            {d.item.custom && <SmallTag className="shrink-0 border border-brand-sky text-brand-sky">추가 품목</SmallTag>}
+                            {!d.alertsEnabled && <SmallTag className="shrink-0 bg-line-soft text-ink">알림 꺼짐</SmallTag>}
+                            {hsMissing(d) && <SmallTag className="shrink-0 border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}
+                          </span>
                         </span>
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-          </div>
-          {/* 오른쪽 상세 */}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </RowKeys>
+            <div data-list-foot className="border-t border-line-soft px-4 py-3">
+              {/* 쪽 링크는 고른 품목을 빼고(그 쪽 첫 품목이 골라짐) */}
+              <Pager view={{ ...view, item: null, itemList: [] }} page={page} pageCount={pageCount} total={details.length} className="" />
+            </div>
+          </section>
+          {/* 오른쪽 상세(같은 상자 모양·높이). 길면 이 상자 안에서만 스크롤, 다른 품목을 고르면 맨 위(key) */}
           {selected && (
-            <ItemDetailView
-              d={selected}
-              view={view}
-              recent={recentCounts.get(selected.item.no) ?? 0}
-              laws={lawCounts.get(selected.item.no) ?? 0}
-              adLines={adLines.get(selected.item.no) ?? []}
-              lawLines={lawLines.get(selected.item.no) ?? []}
-            />
+            <div key={selected.item.no} className={`min-w-0 rounded-md border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
+              <ItemDetailView
+                d={selected}
+                view={view}
+                recent={recentCounts.get(selected.item.no) ?? 0}
+                laws={lawCounts.get(selected.item.no) ?? 0}
+                adLines={adLines.get(selected.item.no) ?? []}
+                adGazette={adGazette.get(selected.item.no) ?? null}
+                lawLines={lawLines.get(selected.item.no) ?? []}
+              />
+            </div>
           )}
-        </div>
+        </FitFrame>
       )}
-    </Panel>
+    </div>
   );
 }
 
@@ -194,7 +219,7 @@ function Box({ title, children, right }: { title: string; children: React.ReactN
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-white">
       <div className="flex items-center justify-between gap-2 bg-canvas px-4 py-2.5">
-        <h3 className="text-[14px] font-bold text-brand-navy">{title}</h3>
+        <h3 className="text-[14px] font-semibold text-brand-navy">{title}</h3>
         {right}
       </div>
       <div className="px-4 py-3 text-[14px]">{children}</div>
@@ -208,6 +233,7 @@ function ItemDetailView({
   recent,
   laws,
   adLines,
+  adGazette,
   lawLines,
 }: {
   d: ItemDetail;
@@ -215,6 +241,7 @@ function ItemDetailView({
   recent: number;
   laws: number;
   adLines: string[];
+  adGazette: { text: string; url: string } | null;
   lawLines: { text: string; url: string }[];
 }) {
   const { item } = d;
@@ -240,6 +267,8 @@ function ItemDetailView({
     (g) => g.rows.length > 0,
   );
   const rowsOf = (s: "A" | "B" | "C") => d.chem.filter((r) => r.source === s);
+  const ghs = ghsView(d.chem); // 유독물 GHS(D): 분류 있는 품목만
+  const imdg = imdgLine(d.chem); // 해상 위험물(E): UN 번호 있는 품목만
   const msds = rowsOf("B");
   const msdsShown = msds.filter((r) => r.value !== NOT_APPLICABLE);
   const msdsHidden = msds.filter((r) => r.value === NOT_APPLICABLE);
@@ -269,13 +298,26 @@ function ItemDetailView({
               </a>
             </p>
           ))}
-          {/* 해외 법령(캐나다, 2026-12-04): 본문에 이 품목이 나온 법령. 괄호 안은 원문 조각 그대로 */}
+          {/* 관보 무역위원회·덤핑 공고(2026-12-05, 37단계): 반덤핑 줄 아래 가장 최근 공고 한 줄 "공청회 개최 2026-10-15 · 관보 ↗" */}
+          {adGazette && (
+            <p className="mt-1 text-[13px] text-ink">
+              {adGazette.text}
+              <span aria-hidden> · </span>
+              <a href={adGazette.url} target="_blank" rel="noopener noreferrer" className="text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                관보 ↗<span className="sr-only"> (새 창에서 열림)</span>
+              </a>
+            </p>
+          )}
+          {/* 해외 법령(캐나다, 2026-12-04): 본문에 이 품목이 나온 법령. 괄호 안은 원문 조각 그대로.
+              EU 수입 조치(44단계): "EU: 반덤핑 53.2% (중국산, 2023-04-14~, 회사별 5.6~27.1%)" — 근거 규정이 확인된 것만 원문 링크 */}
           {lawLines.map((l) => (
             <p key={l.text} className="mt-1 text-[13.5px] text-ink">
               <span>{l.text}</span>
-              <a href={l.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
-                원문 ↗
-              </a>
+              {l.url && (
+                <a href={l.url} target="_blank" rel="noopener noreferrer" className="ml-2 text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                  원문 ↗
+                </a>
+              )}
             </p>
           ))}
           {/* 추가 품목의 해외 검색 이름(2026-12-04). 근거 글자(항목 번호)는 넘기지 않는다 */}
@@ -363,14 +405,14 @@ function ItemDetailView({
           <div className="space-y-3 md:hidden">
             {customsGroups.map((g) => (
               <section key={g.key}>
-                <h4 className="rounded bg-canvas px-2 py-1.5 text-[12.5px] font-bold text-brand-navy">
+                <h4 className="rounded bg-canvas px-2 py-1.5 text-[12.5px] font-semibold text-brand-navy">
                   {g.title} {g.rows.length}건
                 </h4>
                 <ul>
                   {g.rows.map((r, i) => (
                     <li key={i} className="border-b border-line-soft py-2.5 last:border-0">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="min-w-0 font-bold break-words text-ink">{r.lawName}</span>
+                        <span className="min-w-0 font-semibold break-words text-ink">{r.lawName}</span>
                         <span className="shrink-0">
                           <AppliesBadge applies={r.applies} />
                         </span>
@@ -415,14 +457,14 @@ function ItemDetailView({
               {customsGroups.map((g) => (
               <tbody key={g.key}>
                 <tr className="border-b border-line bg-canvas">
-                  <th colSpan={showHs ? 6 : 5} scope="colgroup" className="px-2 py-1.5 text-left text-[12.5px] font-bold text-brand-navy">
+                  <th colSpan={showHs ? 6 : 5} scope="colgroup" className="px-2 py-1.5 text-left text-[12.5px] font-semibold text-brand-navy">
                     {g.title} {g.rows.length}건
                   </th>
                 </tr>
                 {g.rows.map((r, i) => (
                   <tr key={i} className="border-b border-line-soft align-top last:border-0">
                     {showHs && <td className="py-2.5 pr-3 text-ink tabular-nums">{r.hsCode}</td>}
-                    <td className="py-2.5 pr-3 font-bold text-ink">
+                    <td className="py-2.5 pr-3 font-semibold text-ink">
                       {r.lawName}
                       {/* 용도에 따라: 법령마다 맞는 질문 + 등록된 용도(이미 이 품목 화면이라 링크 없음) */}
                       {r.applies === "용도에 따라" && (
@@ -447,13 +489,38 @@ function ItemDetailView({
         )}
       </Box>
 
-      {/* 화학물질 정보 · 위험물 나란히 */}
+      {/* 화학물질 정보 · 위험물 나란히. 아래에 유독물 GHS 2줄(분류 있는 품목만)·해상 운송 1줄(UN 번호 있는 품목만), 2026-12-05 42단계 */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Box title={SOURCE_INFO.A.label}>
           <Pairs rows={rowsOf("A")} />
+          {ghs && (
+            <div className="mt-3 border-t border-line-soft pt-2.5 text-[13.5px] text-ink">
+              <p>
+                <span className="mr-1.5 font-semibold">{SOURCE_INFO.D.label}</span>
+                {ghs.headline}
+              </p>
+              <details className="group mt-1">
+                <summary className="cursor-pointer list-none text-[13px] font-semibold text-brand-sky hover:underline">
+                  <span aria-hidden className="mr-1 inline-block transition-transform group-open:rotate-90">
+                    ›
+                  </span>
+                  공식 분류 {ghs.hazards.length}개
+                </summary>
+                <dl className="mt-1.5 grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                  {ghs.hazards.map(([name, value]) => (
+                    <div key={name} className="contents">
+                      <dt>{name}</dt>
+                      <dd className="font-semibold">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            </div>
+          )}
         </Box>
         <Box title={SOURCE_INFO.C.label}>
           <Pairs rows={rowsOf("C")} />
+          {imdg && <p className="mt-3 border-t border-line-soft pt-2.5 text-[13.5px] text-ink">{imdg}</p>}
         </Box>
       </div>
 
@@ -490,7 +557,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="bg-canvas px-4 py-2.5">
       <dt className="text-[12.5px] text-ink">{label}</dt>
-      <dd className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{children}</dd>
+      <dd className="mt-0.5 text-[15px] font-semibold text-ink tabular-nums">{children}</dd>
     </div>
   );
 }
@@ -502,7 +569,7 @@ function Info({ label, children }: { label: string; children: React.ReactNode })
 function Tile({ label, info, children, href }: { label: string; info?: string; children: React.ReactNode; href?: string }) {
   const body = (
     <>
-      <p className="flex items-center text-[13px] font-bold text-ink">
+      <p className="flex items-center text-[13px] font-semibold text-ink">
         {label}
         {info && <InfoTip label={label} text={info} />}
       </p>
@@ -539,7 +606,7 @@ function Pairs({ rows }: { rows: ItemDetail["chem"] }) {
       {rows.map((r, i) => (
         <div key={i} className="contents">
           <dt className="text-ink">{r.category || "-"}</dt>
-          <dd className="font-bold text-ink">
+          <dd className="font-semibold text-ink">
             {r.value}
             {r.noticeInfo && <span className="block text-[13px] font-normal text-ink">{r.noticeInfo}</span>}
           </dd>

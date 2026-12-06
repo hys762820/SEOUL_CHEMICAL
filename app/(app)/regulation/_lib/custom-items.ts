@@ -1,5 +1,5 @@
 // 관리 품목 추가·빼기(화면 "품목별 현재 규제" 탭). 서버에서만 쓴다. 부르는 쪽(item-actions.ts)이 로그인·허용 목록을 먼저 확인한다.
-// - 미리보기(previewNewItem): DB 쓰기 없음. CAS 형식·체크숫자·중복, HS 10자리(UNI-PASS, 안 되면 HS부호 파일),
+// - 미리보기(previewNewItem): DB 쓰기 없음. CAS 형식·체크숫자·중복, HS 10자리(관세청 HS부호 파일, 2026-12-05 UNI-PASS 대신),
 //   세관장확인 요건(코드 바꾸기 미리보기와 같은 방법), A·B·C(지금 기준 만들기와 같은 방법) 요약, 감시 목록에 없는 법령.
 // - 저장(saveNewItem): 다시 같은 확인을 하고, 조회가 하나라도 실패하면 아무것도 저장하지 않는다(일부만 저장하면 다음 매일 확인에서
 //   빠진 줄이 "신설"로 잡히므로). 품목 저장 → 그 품목의 세관장확인·A·B·C 지금 기준을 바로 넣는다(코드 바꾸기의 "기준 다시 저장"과 같은 규칙,
@@ -16,14 +16,16 @@ import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements
 import type { CustomsRequirement } from "../_adapters/customs-requirements";
 import { collectRetries } from "../_adapters/data-go-kr/common";
 import { getKecoChemicalsAdapter } from "../_adapters/keco-chemicals";
+import { getKecoGhsAdapter } from "../_adapters/keco-ghs";
+import { getMofImdgAdapter } from "../_adapters/mof-imdg";
 import { getKoshaMsdsAdapter } from "../_adapters/kosha-msds";
 import { getNfaHazmatAdapter } from "../_adapters/nfa-hazmat";
-import { getUnipassHsAdapter } from "../_adapters/unipass-hs";
+import { hsFileLookup, hsFileUnder, hsFindByName } from "./hs-files";
 import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
 import { buildChemBaseline } from "./chem-baseline";
 import { CHEM_SOURCES_SHORT, SOURCE_INFO } from "./change-words";
-import { codesUnder, hsIndex } from "./hs-codes";
+import { codesUnder } from "./hs-codes";
 import { activeCodes, loadItemSettings, writeLog } from "./item-settings";
 import { CUSTOM_ITEMS_TABLE, loadCustomItems, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
@@ -50,7 +52,7 @@ export type CodeCheck = {
   code: string;
   label: string;
   exists: boolean | null; // null: 확인하지 못함
-  checkedBy: "UNI-PASS" | "파일" | "확인 못 함";
+  checkedBy: "파일" | "확인 못 함"; // 2026-12-05(40단계): 관세청 HS부호 파일로만 확인
   hsName: string; // 한글 품명
   note: string; // 안내(예: 조회 실패로 파일로 확인함)
   requirements: RequirementLine[];
@@ -78,7 +80,13 @@ export type SaveNewItemResult =
   | { ok: true; message: string; itemNo: number; customsRows: number; chemRows: number; unwatchedLaws: string[] }
   | { ok: false; error: string; failedSources?: string[] };
 
-const SOURCE_NAME = { A: SOURCE_INFO.A.short, B: SOURCE_INFO.B.short, C: SOURCE_INFO.C.short } as const;
+const SOURCE_NAME = {
+  A: SOURCE_INFO.A.short,
+  B: SOURCE_INFO.B.short,
+  C: SOURCE_INFO.C.short,
+  D: SOURCE_INFO.D.short,
+  E: SOURCE_INFO.E.short,
+} as const;
 
 /** CAS 번호 형식(2~7자리-2자리-1자리)과 체크숫자. 맞으면 null, 틀리면 이유. */
 export function casProblem(cas: string): string | null {
@@ -163,43 +171,17 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
   }
   if (errors.length > 0) return out;
 
-  // HS 10자리: UNI-PASS(koenTp=1) → 안 되면 HS부호 파일
-  const unipass = getUnipassHsAdapter();
-  const file = hsIndex();
+  // HS 10자리: 관세청 HS부호 파일(hs-codes-all.json)로만 확인한다(2026-12-05 40단계, UNI-PASS 는 이용약관 때문에 쓰지 않음)
   const customs = getCustomsRequirementsAdapter();
   for (const [i, c] of input.codes.entries()) {
     if (i > 0) await new Promise((r) => setTimeout(r, 300));
     const check: CodeCheck = { ...c, exists: null, checkedBy: "확인 못 함", hsName: "", note: "", requirements: [], requirementsError: "" };
-    let apiDone = false;
-    if (unipass.source === "real") {
-      try {
-        const { result } = await collectRetries(() => unipass.searchByCode(c.code, "1"));
-        if (!result.notice) {
-          const row = result.rows.find((r) => r.hsSgn === c.code);
-          check.exists = Boolean(row);
-          check.hsName = row?.korePrnm ?? "";
-          check.checkedBy = "UNI-PASS";
-          apiDone = true;
-        } else {
-          check.note = `관세청 조회 안내: ${result.notice}`;
-        }
-      } catch {
-        check.note = "관세청 HS부호 조회에 실패했습니다.";
-      }
-    }
-    if (!apiDone) {
-      const f = file.get(c.code);
-      if (f) {
-        check.exists = true;
-        check.hsName = f.nameKo;
-        check.checkedBy = "파일";
-        check.note = check.note ? `${check.note} 파일로 확인함.` : "파일로 확인함.";
-      } else {
-        check.note = `${check.note} HS부호 파일에도 없어 확인하지 못했습니다.`.trim();
-      }
-    }
-    if (check.exists === false) errors.push(`없는 HS 번호입니다: ${c.code}`);
-    if (check.exists === null) errors.push(`HS 번호를 확인하지 못했습니다: ${c.code}`);
+    const f = await hsFileLookup(c.code);
+    check.exists = Boolean(f);
+    check.checkedBy = "파일";
+    check.hsName = f ? `${f.parent ? `${f.parent} › ` : ""}${f.nameKo}` : "";
+    check.note = f ? "파일로 확인함." : "관세청 HS부호 파일에 없는 번호입니다.";
+    if (check.exists === false) errors.push(`없는 HS 번호입니다(관세청 HS부호 파일에 없음): ${c.code}`);
     // 세관장확인 요건(코드 바꾸기 미리보기와 같은 방법)
     if (check.exists) {
       try {
@@ -230,7 +212,16 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
     note: input.note,
   };
   const { result: chem } = await collectRetries(() =>
-    buildChemBaseline({ adapters: { A: getKecoChemicalsAdapter(), B: getKoshaMsdsAdapter(), C: getNfaHazmatAdapter() }, items: [temp] }),
+    buildChemBaseline({
+      adapters: {
+        A: getKecoChemicalsAdapter(),
+        B: getKoshaMsdsAdapter(),
+        C: getNfaHazmatAdapter(),
+        D: getKecoGhsAdapter(), // 유독물 GHS(42단계): 저장 때 기준도 같이 넣는다
+        E: getMofImdgAdapter(), // 해상 위험물(42단계): 소방청 UN 번호가 있을 때만
+      },
+      items: [temp],
+    }),
   );
   const s = chem.summaries[0];
   out.chem = {
@@ -382,7 +373,7 @@ export type ItemCandidates = {
 export type HsCandidates = {
   hs6: string;
   note: string;
-  items: { code: string; nameKo: string; parent: string; checkedBy: "UNI-PASS" | "파일" }[]; // 최대 30
+  items: { code: string; nameKo: string; parent: string; checkedBy: "파일" }[]; // 최대 30
 };
 
 const HAS_HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
@@ -392,7 +383,7 @@ const HAS_HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
  * - CAS: 이름에 한글이 있으면 안전보건공단 MSDS API 국문명 검색(searchCnd=0), 아니면 한국환경공단 화학물질 정보 API 영문명 검색
  *   (공식 명세상 영문명·CAS·고유번호만, 대소문자에 따라 결과가 달라 입력 그대로와 첫 글자 대문자로 두 번 찾아 합친다).
  *   둘 다 이름이 정확히 같은 것을 맨 위에, 그다음 이름이 그 말로 시작하는 것, 짧은 이름 순. 최대 20개.
- * - HS: 관세청 UNI-PASS HS부호 물품명 검색(prnm, koenTp=1). 세종부호별로 여러 줄 오므로 HS 10자리별로 묶는다.
+ * - HS: 관세청 표준품명·HS부호 파일(hs-files.ts hsFindByName, 2026-12-05 40단계). HS 10자리별로 한 번.
  */
 export async function searchItemCandidates(raw: string): Promise<ItemCandidates> {
   const name = raw.trim().slice(0, 50);
@@ -451,28 +442,21 @@ export async function searchItemCandidates(raw: string): Promise<ItemCandidates>
     }
   }
 
-  // HS 후보
-  const unipass = getUnipassHsAdapter();
-  if (unipass.source !== "real") {
-    out.hs.note = "관세청 HS부호 조회 설정이 없어 찾지 않았습니다. HS 6자리로 찾거나 직접 입력하세요.";
-  } else {
-    try {
-      const { result } = await collectRetries(() => unipass.searchByName(name, "1"));
-      if (result.notice) out.hs.note = `관세청 조회 안내: ${result.notice}`;
-      const byCode = new Map<string, string>();
-      for (const r of result.rows) if (/^\d{10}$/.test(r.hsSgn) && !byCode.has(r.hsSgn)) byCode.set(r.hsSgn, r.korePrnm);
-      out.hs.items = [...byCode.entries()].slice(0, 30).map(([code, nameKo]) => ({ code, nameKo }));
-      out.hs.searched = !result.notice;
-    } catch {
-      out.hs.note = "관세청 HS부호 조회에 실패했습니다. 잠시 뒤 다시 찾거나 HS 6자리로 찾아 주세요.";
-    }
+  // HS 후보: 관세청 표준품명·HS부호 파일에서(hs-files.ts, 2026-12-05 40단계). 이름이 같은 것 → 앞이 같은 것 → 들어 있는 것, 최대 30
+  try {
+    const hits = await hsFindByName(name, 30);
+    out.hs.items = hits.map((h) => ({ code: h.code, nameKo: h.from === "표준품명" ? `${h.nameKo} (표준품명: ${h.matched})` : h.nameKo }));
+    out.hs.searched = true;
+    out.hs.note = "관세청 HS부호·표준품명 파일에서 찾았습니다(파일로 확인함).";
+  } catch {
+    out.hs.note = "HS부호 파일을 읽지 못했습니다. HS 6자리로 찾거나 직접 입력하세요.";
   }
   return out;
 }
 
 /**
- * HS 6자리 아래 10자리: HS부호 전체 목록(hs-codes-all.json, update-hs-list.mjs가 공개 파일에서 만든 것)에서 꺼내
- * 하나씩 UNI-PASS로 있는지 확인한다(없는 번호는 뺀다). UNI-PASS를 쓸 수 없으면 파일 목록을 "파일로 확인함"으로 보여 준다.
+ * HS 6자리 아래 10자리: 관세청 HS부호 전체 목록(hs-codes-all.json, update-hs-list.mjs가 공개 파일에서 만든 것)에서만 꺼낸다
+ * (2026-12-05 40단계, UNI-PASS 는 쓰지 않음). 모두 "파일로 확인함".
  */
 export async function searchHs6Candidates(raw: string): Promise<HsCandidates> {
   const hs6 = raw.replace(/[.\s-]/g, "").slice(0, 6);
@@ -481,34 +465,11 @@ export async function searchHs6Candidates(raw: string): Promise<HsCandidates> {
     out.note = "HS 6자리 숫자를 적어 주세요.";
     return out;
   }
-  const { default: all } = await import("./hs-codes-all.json", { with: { type: "json" } });
-  const rows = (all.rows as string[][])
-    .filter((r) => (r[0] ?? "").startsWith(hs6))
-    .slice(0, 30)
-    .map((r) => [r[0] ?? "", r[1] ?? "", r[2] ?? ""] as const);
+  const rows = await hsFileUnder(hs6, 30);
   if (rows.length === 0) {
     out.note = "HS부호 목록에 이 6자리 아래 번호가 없습니다.";
     return out;
   }
-  const unipass = getUnipassHsAdapter();
-  if (unipass.source !== "real") {
-    out.items = rows.map(([code, nameKo, parent]) => ({ code, nameKo, parent, checkedBy: "파일" as const }));
-    out.note = "관세청 HS부호 조회 설정이 없어 파일로 확인했습니다.";
-    return out;
-  }
-  let failed = 0;
-  for (const [i, [code, nameKo, parent]] of rows.entries()) {
-    if (i > 0) await new Promise((r) => setTimeout(r, 300));
-    try {
-      const { result } = await collectRetries(() => unipass.searchByCode(code, "1"));
-      const row = result.rows.find((x) => x.hsSgn === code);
-      if (row) out.items.push({ code, nameKo: row.korePrnm || nameKo, parent, checkedBy: "UNI-PASS" });
-    } catch {
-      failed++;
-      out.items.push({ code, nameKo, parent, checkedBy: "파일" });
-    }
-  }
-  if (failed) out.note = `관세청 조회에 실패한 ${failed}개는 파일로 확인했습니다.`;
-  if (out.items.length === 0) out.note = "이 6자리 아래에 지금 있는 번호가 없습니다.";
+  out.items = rows.map((r) => ({ code: r.code, nameKo: r.nameKo, parent: r.parent, checkedBy: "파일" as const }));
   return out;
 }

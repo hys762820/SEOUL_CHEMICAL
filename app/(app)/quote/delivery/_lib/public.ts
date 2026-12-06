@@ -45,7 +45,7 @@ export async function getDeliveryToday(): Promise<DeliveryToday> {
     db.from("quote_delivery_locks").select("truck_id, trip_no, driver_name, capacity_kg, region_id, stops").eq("delivery_date", date),
     db.from("quote_delivery_driver_links").select("token, trip_id, truck_id, route").eq("delivery_date", date),
   ]);
-  const locks: LockedTrip[] = must<LockRow[]>(lockRes, "확정 노선 읽기").map((r) => ({
+  const locks: LockedTrip[] = must<LockRow[]>(lockRes, "확정 회전 읽기").map((r) => ({
     truckId: r.truck_id,
     driverName: r.driver_name,
     capacityKg: r.capacity_kg,

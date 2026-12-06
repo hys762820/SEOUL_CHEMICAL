@@ -48,11 +48,23 @@ function Arrow({ view, page, label, text, disabled }: { view: ViewState; page: n
   );
 }
 
-export function Pager({ view, page, pageCount, total }: { view: ViewState; page: number; pageCount: number; total: number }) {
+export function Pager({
+  view,
+  page,
+  pageCount,
+  total,
+  className = "mt-4",
+}: {
+  view: ViewState;
+  page: number;
+  pageCount: number;
+  total: number;
+  className?: string; // 왼쪽 표 상자 맨 아래에 붙일 때는 바깥 여백 없이("")
+}) {
   return (
     <nav
       aria-label="쪽 넘김"
-      className="mt-4 flex flex-col items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-0"
+      className={`${className} flex flex-col items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-0`}
     >
       <span className="order-2 text-[13px] text-ink tabular-nums sm:order-none sm:justify-self-start">전체 {total}건</span>
       {pageCount > 1 ? (

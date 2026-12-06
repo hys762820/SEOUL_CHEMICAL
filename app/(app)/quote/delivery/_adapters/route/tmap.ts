@@ -56,7 +56,13 @@ export function tmapStartTime(iso?: string): string {
   return `${g("year")}${g("month")}${g("day")}${g("hour")}${g("minute")}`;
 }
 
+/** 오늘(서울) 하루 사용량이 떨어진 TMAP 상품 (주소 → 날짜). 이 서버가 켜져 있는 동안만 기억해 그날은 다시 부르지 않는다 */
+const quotaOut = new Map<string, string>();
+const seoulDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+const productOf = (path: string) => path.split("?")[0];
+
 async function post(appKey: string, path: string, body: unknown): Promise<unknown> {
+  if (quotaOut.get(productOf(path)) === seoulDay()) throw new Error("TMAP 실패 (429 QUOTA_EXCEEDED) 오늘 사용량 다 씀");
   const send = () =>
     fetch(`${BASE}${path}`, {
       method: "POST",
@@ -66,12 +72,13 @@ async function post(appKey: string, path: string, body: unknown): Promise<unknow
       signal: AbortSignal.timeout(40000),
     });
   let res = await send();
-  // 호출 수 제한이면 잠시 쉬었다가 다시
-  for (let attempt = 1; attempt < 4 && res.status === 429; attempt++) {
+  let text = await res.text();
+  // 초당 호출 수 제한이면 잠시 쉬었다가 다시. 하루 사용량이 다 떨어진 것(QUOTA_EXCEEDED)이면 다시 불러도 소용없다
+  for (let attempt = 1; attempt < 4 && res.status === 429 && !isQuotaText(text); attempt++) {
     await new Promise((r) => setTimeout(r, 1000 * attempt));
     res = await send();
+    text = await res.text();
   }
-  const text = await res.text();
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -79,11 +86,19 @@ async function post(appKey: string, path: string, body: unknown): Promise<unknow
     // 아래에서 처리
   }
   const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
+  if (res.status === 429 && isQuotaText(text)) quotaOut.set(productOf(path), seoulDay());
   if (!res.ok || err || data == null) {
     const msg = err?.message ?? text.slice(0, 120);
     throw new Error(`TMAP 실패 (${res.status}${err?.code ? ` ${err.code}` : ""}) ${msg}`);
   }
   return data;
+}
+
+const isQuotaText = (t: string) => /QUOTA_EXCEEDED/i.test(t);
+
+/** TMAP 오류가 하루 사용량 부족인지 (상품마다 한도가 따로다) */
+export function isTmapQuotaError(e: unknown): boolean {
+  return isQuotaText(e instanceof Error ? e.message : String(e));
 }
 
 type Feature = {
@@ -126,12 +141,78 @@ export async function tmapTruckTrip(appKey: string, depot: LatLng, stops: { id: 
   const ids = stops.map((_, i) => `p${i}`);
   const byId = new Map(ids.map((id, i) => [id, stops[i].id]));
   const body = { ...startEnd(depot, tmapStartTime(opts.startTime)), viaPoints: stops.map((s, i) => viaPoint(ids[i], s.coord)), carType: "4", ...truckFields(opts.truck) };
-  const useOptimize = optimize && stops.length >= 2 && stops.length <= TMAP_OPTIMIZE_MAX;
+  // 1곳이어도 순서 최적화 API 로 (다중 경유지 30 은 하루 한도가 작아 약속 시간 있는 노선에만 쓴다)
+  const useOptimize = optimize && stops.length >= 1 && stops.length <= TMAP_OPTIMIZE_MAX;
   const data = await post(appKey, useOptimize ? "/routes/routeOptimization10?version=1" : "/routes/routeSequential30?version=1", body);
   const r = parseTmapRoute(data);
   const order = r.order.map((id) => byId.get(id)).filter((x): x is string => !!x);
   // 순서가 빠지면 보낸 순서 그대로
   return { ...r, order: order.length === stops.length ? order : stops.map((s) => s.id) };
+}
+
+/** 경로 안내 passList 로 넣을 수 있는 경유지 수 */
+export const TMAP_PASS_MAX = 5;
+
+type PassFeature = {
+  geometry: { type: "Point" | "LineString"; coordinates: number[] | number[][] };
+  properties: { index?: number; pointType?: string; distance?: number; time?: number };
+};
+
+/**
+ * 경로 안내(경유지 passList) 응답 → 구간별 거리·시간 + 지도 선.
+ * 선을 차례로 더하다가 경유지(B1, B2 …)나 도착(E) 점을 만나면 한 구간을 끊는다.
+ */
+export function parseTmapPassRoute(data: unknown, viaCount: number): RouteResult {
+  const features = ((data as { features?: PassFeature[] })?.features ?? []).filter((f) => f.properties?.index != null);
+  features.sort((a, b) => Number(a.properties.index) - Number(b.properties.index));
+  const legs: Leg[] = [];
+  const path: [number, number][] = [];
+  let m = 0;
+  let sec = 0;
+  for (const f of features) {
+    if (f.geometry.type === "LineString") {
+      m += Number(f.properties.distance ?? 0);
+      sec += Number(f.properties.time ?? 0);
+      for (const c of f.geometry.coordinates as number[][]) path.push([c[0], c[1]]);
+    } else if (/^(B\d+|E)$/.test(f.properties.pointType ?? "")) {
+      legs.push({ distanceM: Math.round(m), durationMin: Math.round(sec / 60) });
+      m = 0;
+      sec = 0;
+    }
+  }
+  if (legs.length !== viaCount + 1) throw new Error("TMAP: 경로 구간 수가 맞지 않음");
+  return { legs, path };
+}
+
+/**
+ * 순서를 그대로 둔 경로 (경로 안내 API, 경유지 5곳씩 끊어 부른다).
+ * truck 이 있으면 화물차 경로 안내, 없으면 자동차(승용차) 경로 안내. 둘 다 출발 시각 교통 예측은 없다 (지금 교통).
+ * 경유지 순서 최적화 · 다중 경유지 한도가 떨어졌을 때 대신 쓴다 (상품마다 하루 한도가 따로다).
+ */
+export async function tmapPassTrip(appKey: string, points: LatLng[], truck?: TruckSpec): Promise<RouteResult> {
+  const legs: Leg[] = [];
+  const path: [number, number][] = [];
+  for (let i = 0; i < points.length - 1; i += TMAP_PASS_MAX + 1) {
+    const seg = points.slice(i, Math.min(i + TMAP_PASS_MAX + 2, points.length));
+    const a = seg[0];
+    const b = seg[seg.length - 1];
+    const via = seg.slice(1, -1);
+    const data = await post(appKey, truck ? "/truck/routes?version=1" : "/routes?version=1", {
+      startX: String(a.lng),
+      startY: String(a.lat),
+      endX: String(b.lng),
+      endY: String(b.lat),
+      ...(via.length ? { passList: via.map((p) => `${p.lng},${p.lat}`).join("_") } : {}),
+      reqCoordType: "WGS84GEO",
+      resCoordType: "WGS84GEO",
+      searchOption: "0",
+      ...(truck ? truckFields(truck) : {}),
+    });
+    const r = parseTmapPassRoute(data, via.length);
+    legs.push(...r.legs);
+    path.push(...r.path);
+  }
+  return { legs, path };
 }
 
 type MatrixOut = { matrixRoutes?: { originIndex: number; destinationIndex: number; duration: number; distance: number; status?: string }[] };

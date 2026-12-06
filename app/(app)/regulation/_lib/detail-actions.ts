@@ -9,8 +9,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getLawAdapter, lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
 import type { LawKind } from "../_adapters/law-go-kr";
 import { SOURCE_INFO, parseLawVersionText } from "./change-words";
-import { LAW_WATCH } from "./law-watch";
+import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
 import { BILL_PASSED_FIELD } from "./law-bills";
+import { isGazetteField } from "./gazette-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { appliesNoteText, loadChangeById, loadCommonAppliesItems } from "./screen-data";
 
@@ -22,6 +23,7 @@ export type ChangeDetail = {
   links: DetailLink[];
   appliesNote: string | null; // 공통 적용 법령 설명
   notice: string | null; // 세관장확인: 고시 이름·번호
+  hint: string | null; // 법령 줄 안내 한 줄(관세ㆍ통계통합품목분류표: HS부호 목록 갱신 안내, 2026-12-05 40단계)
   reason: { title: string; lines: string[] } | null; // 법령: 제개정 이유 원문 앞부분(최대 5줄). 없으면 null
   reasonFailed: boolean; // 원문을 불러오지 못함
 };
@@ -38,7 +40,7 @@ function toId(value: unknown): number {
 export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
   await requireAllowedUser();
   const db = createSupabaseAdminClient();
-  const empty: ChangeDetail = { ok: false, sourceName: "", links: [], appliesNote: null, notice: null, reason: null, reasonFailed: false };
+  const empty: ChangeDetail = { ok: false, sourceName: "", links: [], appliesNote: null, notice: null, hint: null, reason: null, reasonFailed: false };
   const row = await loadChangeById(db, toId(id)).catch(() => null);
   if (!row) return empty;
   const info = SOURCE_INFO[row.source];
@@ -69,6 +71,13 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
     return out;
   }
 
+  // ---- 관보 공고(2026-12-05, 37단계): 출처 전자관보, 관보 PDF 화면(열쇠에 주소) ----
+  if (isGazetteField(row.field)) {
+    out.sourceName = "행정안전부 전자관보(관보 목록 정보, 공공데이터포털)";
+    out.links.push({ label: "관보 원문 (전자관보)", url: row.key });
+    return out;
+  }
+
   // ---- 국회 법률안 본회의 가결(2026-12-04, 30단계): 출처 열린국회정보, 의안 상세와 그 법률 원문 ----
   if (row.field === BILL_PASSED_FIELD) {
     out.sourceName = "국회사무처 열린국회정보(법률안 심사 및 처리(의안검색))";
@@ -83,6 +92,7 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
   const name = row.nameKo ?? "";
   const parts = parseLawVersionText(row.afterValue);
   if (watch?.appliesNote) out.appliesNote = appliesNoteText(watch.appliesNote, await loadCommonAppliesItems(db));
+  if (name === HS_TABLE_RULE) out.hint = HS_TABLE_RULE_NOTICE;
   if (parts?.no && parts.promulgatedOn) {
     const u = lawVersionUrls(kind, name, parts.no, parts.promulgatedOn);
     out.links.push({ label: "이 판 원문 (국가법령정보센터)", url: u.page });

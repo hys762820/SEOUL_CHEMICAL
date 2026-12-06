@@ -110,7 +110,7 @@ export function AddItemForm({ uses, compact = false }: { uses: Use[]; compact?: 
               }))}
             />
             <CandidateList
-              title="HS 후보 (관세청 HS부호 물품명)"
+              title="HS 후보 (관세청 HS부호·표준품명 파일)"
               note={found.hs.note}
               empty={found.hs.searched && found.hs.items.length === 0}
               items={found.hs.items.map((h) => ({
@@ -309,7 +309,7 @@ function PreviewView({ p }: { p: NewItemPreview }) {
                 <b>{c.code}</b> {c.label && <span className="text-ink">({c.label})</span>} —{" "}
                 {c.exists === true ? `있는 번호 · ${c.hsName}` : c.exists === false ? "없는 번호" : "확인하지 못함"}
                 <span className="ml-1 rounded-full bg-line-soft px-1.5 text-[11px] text-ink">
-                  {c.checkedBy === "UNI-PASS" ? "관세청 HS부호 조회" : c.checkedBy === "파일" ? "파일로 확인함" : "확인 못 함"}
+                  {c.checkedBy === "파일" ? "파일로 확인함" : "확인 못 함"}
                 </span>
                 {c.note && c.checkedBy !== "파일" && <span className="ml-1 text-ink">{c.note}</span>}
               </li>

@@ -99,13 +99,18 @@ async function Screen() {
         <ExcludeWordsEditor extras={extras.value} />
       </Panel>
 
+      {/* 2026-12-06: 화면이 너무 길어(약 3,700px) 짧은 칸끼리 나란히 둔다 */}
+      <div className="grid items-start gap-x-4 lg:grid-cols-2">
       <div id="hidden" className="scroll-mt-20">
         <Panel>
           <SectionTitle title="숨긴 기사" note={`${hidden.value.length}건`} />
           <HiddenArticlesList hidden={hidden.value} />
         </Panel>
       </div>
+      <AiUsagePanel aiUsage={aiUsage} />
+      </div>
 
+      <div className="grid items-start gap-x-4 lg:grid-cols-2">
       <Panel>
         <SectionTitle
           // 직원이 보는 제목이라 서비스 이름(NewsData·finlight) 대신 쉬운 말로 (2026-12-04 직원 입장 점검). 출처 이름은 화면 맨 아래 "출처와 이용 조건"에 있다
@@ -113,7 +118,7 @@ async function Screen() {
           note={`최근 ${DOMESTIC_DAYS}일 · 보기 전용 · 눌러서 펼치기`}
         />
         {/* 규칙이 길어 주제마다 접어 둔다. 제목과 한 줄 설명만 보이고, 누르면 펼쳐진다 */}
-        <div className="grid gap-2">
+        <div className="grid gap-1.5">
           <RuleToggle title={GOV_CATEGORY} summary={`${GOV_FEEDS.map((f) => f.ministry).join("·")} 보도자료 중 무역 관련만 (공공누리 제1유형)`}>
             <Words label="출처" words={GOV_FEEDS.map((f) => `${f.ministry} 보도자료`)} />
             <Words label="제목에 있어야 할 말 (또는 사용 중인 품목 이름)" words={GOV_TRADE_WORDS} />
@@ -143,7 +148,7 @@ async function Screen() {
 
       <Panel>
         <SectionTitle title="해외 무역 이슈" note="보기 전용 · 눌러서 펼치기" />
-        <div className="grid gap-2">
+        <div className="grid gap-1.5">
           <RuleToggle title={FOREIGN_GOV_TOPIC} summary="미국 관보·USTR·EU 집행위원회 발표 중 무역·화학 관련만 (영어 제목은 한국어로 번역)">
             <Words label="출처" words={FOREIGN_GOV_FEEDS.map((f) => f.publisher)} />
             <Note>미국 관보는 화학·비료 원료 반덤핑·상계관세 공고만(철강·알루미늄 등 제외), USTR 은 보도자료만, EU 는 반덤핑·관세·탄소국경세(CBAM)·비료·화학 관련만 남깁니다.</Note>
@@ -177,31 +182,7 @@ async function Screen() {
           </RuleToggle>
         </div>
       </Panel>
-
-      <Panel>
-        <SectionTitle title="AI 기사 판단" note="이번 달 · 수집할 때 Claude 가 기사마다 업무 관련 여부를 보고, 영어·중국어 제목을 번역합니다" />
-        {aiUsage.failed || aiUsage.value === null ? (
-          <p className="text-[13.5px] text-muted">수집 기록을 읽지 못해 이번 달 사용량을 보여 줄 수 없습니다.</p>
-        ) : (
-          <>
-            <p className="text-[15px] text-ink">
-              판단 <b>{aiUsage.value.judged.toLocaleString("ko-KR")}건</b>
-              {aiUsage.value.judged > 0 && (
-                <>
-                  {" "}· 관련 적음 <b>{aiUsage.value.irrelevant.toLocaleString("ko-KR")}건</b>
-                  <span className="text-muted"> ({Math.round((aiUsage.value.irrelevant / aiUsage.value.judged) * 100)}%)</span>
-                </>
-              )}{" "}
-              · 비용 약 <b>{aiUsage.value.costKrw.toLocaleString("ko-KR")}원</b>
-            </p>
-            <p className="mt-1 text-[13px] text-faint">
-              지금 방식: {AI_FILTER_MODE === "hide" ? "관련 적은 기사는 화면에서 뺍니다" : "관련 적은 기사도 목록 맨 뒤에 두고 회색 “관련 적음(AI)” 표시를 붙입니다 (판단이 맞는지 확인하는 기간)"}.
-              같은 사건을 다룬 기사는 하나만 보입니다. 비용은 Claude API 정가로 어림한 값이며 실제 청구액은 Anthropic 콘솔에서 확인하세요.
-              Claude 충전 금액이 떨어지면 판단·번역만 멈추고 기사는 계속 모입니다.
-            </p>
-          </>
-        )}
-      </Panel>
+      </div>
 
       {NEWS_CHAT_ENABLED && (
       <Panel>
@@ -226,6 +207,50 @@ async function Screen() {
   );
 }
 
+/** AI 기사 판단: 이번 달 판단 건수·비용 (숨긴 기사 옆에 나란히 둔다) */
+function AiUsagePanel({ aiUsage }: { aiUsage: { value: Awaited<ReturnType<typeof monthAiUsage>> | null; failed: boolean } }) {
+  return (
+    <Panel>
+      <SectionTitle title="AI 기사 판단" note="이번 달" />
+      {aiUsage.failed || aiUsage.value === null ? (
+        <p className="text-[13.5px] text-muted">수집 기록을 읽지 못해 이번 달 사용량을 보여 줄 수 없습니다.</p>
+      ) : (
+        <>
+          <dl className="grid grid-cols-3 gap-2">
+            <div className="rounded-lg bg-canvas px-3 py-2.5">
+              <dt className="text-[12.5px] text-muted">판단한 기사</dt>
+              <dd className="text-[20px] font-bold text-ink">{aiUsage.value.judged.toLocaleString("ko-KR")}건</dd>
+            </div>
+            <div className="rounded-lg bg-canvas px-3 py-2.5">
+              <dt className="text-[12.5px] text-muted">관련 적음</dt>
+              <dd className="text-[20px] font-bold text-ink">
+                {aiUsage.value.irrelevant.toLocaleString("ko-KR")}건
+                {aiUsage.value.judged > 0 && (
+                  <span className="ml-1 text-[13px] font-semibold text-muted">
+                    {Math.round((aiUsage.value.irrelevant / aiUsage.value.judged) * 100)}%
+                  </span>
+                )}
+              </dd>
+            </div>
+            <div className="rounded-lg bg-canvas px-3 py-2.5">
+              <dt className="text-[12.5px] text-muted">비용 (어림)</dt>
+              <dd className="text-[20px] font-bold text-ink">약 {aiUsage.value.costKrw.toLocaleString("ko-KR")}원</dd>
+            </div>
+          </dl>
+          <p className="mt-2.5 text-[13px] leading-[1.65] text-muted">
+            수집할 때 Claude 가 기사 제목을 보고 업무 관련 여부를 판단하고, 영어·중국어 제목을 번역합니다.{" "}
+            {AI_FILTER_MODE === "hide" ? "관련 적은 기사는 화면에서 뺍니다." : "관련 적은 기사도 목록 맨 뒤에 두고 회색 “관련 적음(AI)” 표시를 붙입니다."}{" "}
+            같은 사건을 다룬 기사는 하나만 보입니다.
+          </p>
+          <p className="mt-1 text-[12.5px] leading-[1.6] text-faint">
+            비용은 Claude API 정가로 어림한 값이며 실제 청구액은 Anthropic 콘솔에서 확인하세요. Claude 충전 금액이 떨어지면 판단·번역만 멈추고 기사는 계속 모입니다.
+          </p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 function SectionTitle({ title, note }: { title: string; note?: string }) {
   return (
     <div className="mb-3 flex flex-wrap items-baseline gap-2">
@@ -239,7 +264,7 @@ function SectionTitle({ title, note }: { title: string; note?: string }) {
 function RuleToggle({ title, summary, children }: { title: string; summary: string; children: React.ReactNode }) {
   return (
     <details className="group rounded-lg border border-line-soft bg-white open:bg-canvas/40">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 select-none hover:bg-canvas [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 select-none hover:bg-canvas [&::-webkit-details-marker]:hidden">
         <span className="text-[11px] text-faint transition-transform group-open:rotate-90" aria-hidden="true">▶</span>
         <span className="font-bold text-ink">{title}</span>
         <span className="min-w-0 truncate text-[13px] text-muted">{summary}</span>

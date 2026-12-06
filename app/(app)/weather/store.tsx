@@ -11,7 +11,7 @@ import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, inBundl
 import type { Settings } from "@/lib/weather/settings";
 import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
 import type { NewRecipient, RecipientPatch } from "@/lib/weather/server/recipients";
-import { ackAction, approveAction, cancelAction, editAction, optoutAction, recipientAddAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
+import { ackAction, approveAction, cancelAction, editAction, optoutAction, recipientAddAction, recipientDeleteAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
 
 /* ───────── 상태 모양 ───────── */
 export type DrawerFilter = "all" | "check";
@@ -285,6 +285,16 @@ function useWeatherState(data: WeatherData) {
     }
     return r.ok;
   };
+  /** 수신처 삭제 (수신처 보기 '⋯' 메뉴): 저장되면 화면에서 바로 빼고, 묶음 발송·지도의 대상 수도 그 자리에서 다시 센다 */
+  const deleteRecipient = async (id: string) => {
+    if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용");
+    const r = await recipientDeleteAction(id);
+    toast(r.msg);
+    if (r.ok) {
+      setRecipients((R) => R.filter((x) => x.id !== id));
+      router.refresh();
+    }
+  };
   const addRecipient = async (input: NewRecipient) => {
     if (!data.db) {
       toast("저장소 연결 안 됨 · 읽기 전용");
@@ -522,6 +532,7 @@ function useWeatherState(data: WeatherData) {
     resetFilter,
     setOptout,
     editRecipient,
+    deleteRecipient,
     addRecipient,
     openApprove,
     openEdit,

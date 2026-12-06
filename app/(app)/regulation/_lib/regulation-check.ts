@@ -1,8 +1,8 @@
 // 규제 변경 확인: 새로 조회한 결과(4·5단계 로직)를 DB의 현재 상태와 비교해 바뀐 것만 골라낸다.
 //   - 세관장확인 → regulation_customs_requirements (같은 줄: hs_code + law_code + agency_code + document_name)
-//   - A·B·C      → regulation_chem_facts          (같은 줄: cas + source + category)
+//   - A·B·C·D·E  → regulation_chem_facts          (같은 줄: cas + source + category)
 //   - 변경 내역  → regulation_changes
-// 표가 비어 있으면(맨 처음) 기준 저장만 하고 변경 내역은 남기지 않는다.
+// 표가 비어 있으면(맨 처음) 기준 저장만 하고 변경 내역은 남기지 않는다. 표에 줄이 없던 출처(새로 붙인 출처)도 그 출처만 기준 저장만 한다.
 // 조회가 실패한 출처는 그 출처의 "삭제" 판단을 하지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -64,6 +64,8 @@ export type TablePlan = {
   deactivate: Fact[]; // 없어진 줄
   touch: number[]; // 그대로인 줄 (last_seen_at만 바꿈)
   skippedDeleteSources: ChangeSource[]; // 조회 실패로 삭제 판단을 건너뛴 출처
+  /** 표에 줄이 하나도 없던 출처(처음 붙인 출처, 예: 2026-12-05 42단계 D·E). 그 출처는 기준 저장만 하고 변경 내역을 남기지 않는다. */
+  baselineOnlySources: ChangeSource[];
 };
 
 export type CheckPlan = {
@@ -222,7 +224,11 @@ export function planTable(
     deactivate: [],
     touch: [],
     skippedDeleteSources: [],
+    baselineOnlySources: [],
   };
+  // 출처별 처음: 표에 그 출처 줄이 하나도 없으면(없어진 줄 포함) 그 출처의 변경 내역은 남기지 않는다.
+  const seenSources = new Set(existing.map((f) => f.source));
+  plan.baselineOnlySources = firstRun ? [] : [...new Set(fresh.map((f) => f.source))].filter((s) => !seenSources.has(s));
   const changes: Change[] = [];
   // 개정일: 세관장확인은 API의 적용 시작일(aplyStrtDt → start_date)이 있으면 그 날. A·B·C는 날짜 정보가 없어 비운다.
   // 시행일은 세관장확인·A·B·C 모두 비운다.
@@ -284,7 +290,7 @@ export function planTable(
   }
   plan.skippedDeleteSources = [...skipped];
 
-  return { plan, changes: firstRun ? [] : changes };
+  return { plan, changes: firstRun ? [] : changes.filter((c) => seenSources.has(c.source)) };
 }
 
 function summary(f: Fact): string {

@@ -22,6 +22,27 @@ export function Composer() {
   // 크게 보기 창을 그릴 곳(화면 맨 위층 .wx). 비어 있으면 닫힌 상태. 카드 안에 그리면 아래 카드가 창을 덮는다
   const [bigHost, setBigHost] = useState<HTMLElement | null>(null);
   const big = !!bigHost;
+  // 팩스 미리보기 'PDF 저장' (2026-12-06): 팩스 한 장만 A4 크기로 숨은 틀(iframe)에 그려 브라우저 인쇄 창을 연다.
+  // 인쇄 창에서 대상 'PDF로 저장'을 고르면 PDF 파일로 받는다 (추가 라이브러리·비용 없음). 파일 이름은 틀의 제목을 따른다
+  const savePdf = (title: string) => {
+    const fax = bigHost?.querySelector<HTMLElement>(".prev-big .fax");
+    if (!fax) return;
+    const styles = [...document.querySelectorAll("style, link[rel=stylesheet]")].map((e) => e.outerHTML).join("");
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument!;
+    doc.open();
+    doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${title.replace(/[<>&"]/g, "")}</title>${styles}<style>@page{size:A4;margin:12mm}html,body{margin:0;background:#fff}.wx .fax{zoom:1.95;max-width:360px;width:360px;box-shadow:none;margin:0 auto}</style></head><body><div class="wx">${fax.outerHTML}</div></body></html>`);
+    doc.close();
+    const go = () => {
+      const w = frame.contentWindow!;
+      w.focus();
+      w.print();
+      setTimeout(() => frame.remove(), 1000);
+    };
+    frame.onload = () => void (doc.fonts?.ready ?? Promise.resolve()).then(go);
+  };
   const setBig = (open: false) => open || setBigHost(null);
   useEffect(() => {
     if (!big) return;
@@ -126,6 +147,14 @@ export function Composer() {
           createPortal(
             <div className="scrim open" onClick={(e) => e.target === e.currentTarget && setBig(false)}>
               <div className="modal prev-big" role="dialog" aria-modal="true" aria-label={`${CH[W.ch]} 미리보기`}>
+                {W.ch === "fax" && (
+                  <button type="button" className="btn btn-ghost prev-pdf" title="팩스 한 장을 PDF로 저장 (인쇄 창에서 'PDF로 저장' 선택)" onClick={() => savePdf(`서울케미칼_팩스_${r.n}_${KIND_NAME[kd]}`)}>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+                    </svg>
+                    PDF 저장
+                  </button>
+                )}
                 <button type="button" className="x modal-x" aria-label="닫기" title="닫기 (Esc)" onClick={() => setBig(false)}>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
                     <path d="M6 6l12 12M18 6L6 18" />

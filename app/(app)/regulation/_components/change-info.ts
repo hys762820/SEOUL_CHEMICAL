@@ -1,0 +1,78 @@
+// 변경 내역 한 줄의 표시 글자(2026-12-05 왼쪽 목록 + 오른쪽 상세). 서버(changes-tab.tsx 목록 줄)와 상세(change-item.tsx)가 같이 쓴다.
+// "use client" 가 없는 파일이라 서버에서도 함수로 부를 수 있다. 우리가 요약하지 않는다: 저장된 값과 공식 자료의 글자만 고른다.
+
+import { adLawKind } from "../_lib/antidumping-view";
+import { GAZETTE_AD_FIELD, isGazetteField } from "../_lib/gazette-view";
+import { LAW_WATCH } from "../_lib/law-watch";
+import { versionStatus } from "../_lib/law-groups";
+import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
+import type { ChangeRow } from "../_lib/screen-data";
+import { dotDate, prettyDates } from "./view";
+
+/** 법령 이름 → 어느 것(고시·시행령·시행규칙·규칙·법률). 감시 목록(law-watch.ts)·덤핑방지관세 규칙(28단계)과 같은 규칙 */
+export function lawRole(name: string): string {
+  const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? adLawKind(name);
+  if (kind === "admrul") return "고시";
+  if (name.endsWith(" 시행령")) return "시행령";
+  if (name.endsWith(" 시행규칙")) return "시행규칙";
+  return /부과에 관한 규칙$/.test(name) ? "규칙" : "법률";
+}
+
+export type ChangeInfo = {
+  isLaw: boolean;
+  isBill: boolean; // 국회 본회의 가결 줄(30단계)
+  isGazette: boolean; // 관보 공고 줄(37단계)
+  name: string; // 이름: 법령 이름 / 규제는 "세관장확인 수입요건", "MSDS · 유해성·위험성 분류"
+  kind: string; // 구분: 법령 / 규제
+  role: string; // 세부: 시행령·시행규칙·법률·고시 / 관보 / 국회 법률안 / 규제는 출처 이름
+  what: string; // 무엇이 바뀌었나(예: "일부개정 공포", "신설")
+  promulgatedOn: string | null;
+  versionWord: string; // 공포 / 발령
+  status: ReturnType<typeof versionStatus>["status"] | null; // 법령 시행 상태
+  showStatus: boolean; // 시행 중이 아닐 때만 배지
+  dateMain: string; // 목록 날짜 칸 한 줄: 시행 YYYY.MM.DD / 의결 / 발행 / 적용
+};
+
+export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
+  const isLaw = c.source === "law";
+  const isBill = isLaw && c.field === "국회 본회의 가결";
+  const isGazette = isLaw && isGazetteField(c.field);
+  const version = parseLawVersionText(c.afterValue);
+  const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
+  const status = isLaw ? versionStatus(c.effectiveOn, c.effectiveDates, today).status : null;
+  const fieldHead = c.field.replace(HISTORY_PREFIX, "").split(" > ")[0];
+  const name = isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
+  const role = isBill ? "국회 법률안" : isGazette ? "관보" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  const what = prettyDates(
+    isGazette
+      ? `${c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
+      : isLaw && c.changeType === "삭제"
+        ? "부과 종료(현행 목록에서 빠짐)"
+        : isBill
+          ? "국회 본회의 가결"
+          : isLaw
+            ? lawWhatText(c.afterValue, c.effectiveOn, today)
+            : regulationWhatText(c.field, c.changeType),
+  );
+  const dateMain = isBill
+    ? `의결 ${dotDate(c.revisedOn)}`
+    : isGazette
+      ? `발행 ${dotDate(c.revisedOn)}`
+      : isLaw
+        ? `시행 ${dotDate(c.effectiveOn)}`
+        : `적용 ${dotDate(c.revisedOn)}`;
+  return {
+    isLaw,
+    isBill,
+    isGazette,
+    name,
+    kind: isLaw ? "법령" : "규제",
+    role,
+    what,
+    promulgatedOn,
+    versionWord: version?.word ?? "공포",
+    status,
+    showStatus: status != null && status.kind !== "inForce" && status.kind !== "unknown",
+    dateMain,
+  };
+}

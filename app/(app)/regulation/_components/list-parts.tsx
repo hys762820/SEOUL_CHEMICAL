@@ -16,14 +16,14 @@ import type { ViewState } from "./view";
 
 /** 품목 칸(2026-12-03: 번호 없이, 제목과 같은 크기로 굵게 — 줄에서 가장 먼저 눈에 들어오게). 바탕색 없음. 휴대폰 폭은 제목 위 한 줄 */
 export function ItemCell({ children }: { children: ReactNode }) {
-  return <div className={`${LIST_CELL} min-w-0 text-[14.5px] leading-snug font-bold break-words text-ink`}>{children}</div>;
+  return <div className={`${LIST_CELL} min-w-0 text-[15px] leading-snug font-bold break-words text-brand-navy`}>{children}</div>;
 }
 
-/** 제목 줄 앞 구분 배지(변경 내역 "법령"/"규제", 처음 표의 색 그대로): 법령 = 진한 남색 바탕 흰 글씨, 규제 = 옅은 하늘색 바탕 남색 글씨 */
+/** 법령·규제 구분은 배경 없이 보조 글자로 표시한다. */
 export function KindBadge({ law }: { law: boolean }) {
   return (
     <span
-      className={`mr-2.5 inline-block rounded px-1.5 py-px align-[1px] text-[11px] font-bold ${law ? "bg-brand-navy text-white" : "bg-brand-sky-pale text-brand-navy"}`}
+      className="mr-2 inline-block text-[12px] font-normal whitespace-nowrap text-muted"
     >
       {law ? "법령" : "규제"}
     </span>
@@ -38,7 +38,7 @@ export function SourceLink({ href, label }: { href: string; label: string }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
-      className="ml-4 align-baseline text-[12.5px] font-semibold whitespace-nowrap text-brand-sky hover:underline"
+      className="ml-3 align-baseline text-[12.5px] font-normal whitespace-nowrap text-brand-sky hover:underline"
     >
       {label} ↗
     </a>
@@ -146,8 +146,10 @@ function ItemMoreTip({ count, names }: { count: number; names: string[] }) {
 export function DateCell({ main, badge, sub }: { main: ReactNode; badge?: ReactNode; sub?: ReactNode }) {
   return (
     <div className="flex flex-col items-start gap-1 tabular-nums md:items-end md:text-right">
-      <span className="text-[14px] font-bold whitespace-nowrap text-ink">{main}</span>
-      {badge}
+      <div className="flex max-w-full items-center gap-x-2 md:justify-end">
+        {badge}
+        <span className="text-[14px] font-normal whitespace-nowrap text-ink">{main}</span>
+      </div>
       {sub && <span className="text-[12.5px] whitespace-nowrap text-ink">{sub}</span>}
     </div>
   );

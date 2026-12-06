@@ -1,0 +1,40 @@
+// 배차 결과 노선 → 기사 링크에 넣을 내용 (배차 화면 [확정 목록]에서 링크를 만들 때 쓴다)
+
+import { itemSummary, formatKg } from "./stops";
+import type { NewLinkInput } from "./driver-view";
+import type { RestSpot } from "./dispatch";
+import type { RoutedVehicle, Stop } from "./types";
+
+/** 배차 결과 노선 → 링크에 넣을 내용 */
+/** lateOkOf: 배송지 id → 약속을 못 지키는 줄 알고 확정한 이유 (확정 노선에 저장된 값) */
+export function linkInput(v: RoutedVehicle, stopById: Record<string, Stop>, date: string, departMin: number, driverId: string, lateOkOf?: (stopId: string) => string | undefined, spot?: RestSpot | null): NewLinkInput {
+  return {
+    deliveryDate: date,
+    tripId: v.id,
+    driverId,
+    plannedStartMin: departMin,
+    backDriveMin: v.legs[v.stops.length]?.durationMin ?? 0,
+    rest: spot ? { afterSeq: spot.afterStop + 1, len: spot.len } : null,
+    source: v.source,
+    stops: v.stops.map(({ stopId, pieceKg }, i) => {
+      const s = stopById[stopId];
+      const split = s && pieceKg < s.weightKg ? ` · 이번 ${formatKg(pieceKg)}` : "";
+      return {
+        quoteNos: (s?.orders ?? []).map((o) => o.quoteNo).filter(Boolean),
+        apt: s?.apartment ?? "",
+        addr: s?.address ?? "",
+        items: s ? `${itemSummary(s)}${split}` : "",
+        unloadPlace: s?.unloadPlace ?? "",
+        unloadMethod: s?.unloadMethod ?? "",
+        tonbag: (s?.orders ?? []).some((o) => /톤백/.test(`${o.unitRaw} ${o.item}`)),
+        window: s?.timeWindow ?? null,
+        driveMin: v.legs[i]?.durationMin ?? 0,
+        driveKm: v.legs[i] ? Math.round(v.legs[i].distanceM / 100) / 10 : null,
+        contactName: s?.contactName ?? "",
+        contactMobile: s?.contactMobile ?? "",
+        contactOffice: s?.contactOffice ?? "",
+        lateOk: lateOkOf?.(stopId),
+      };
+    }),
+  };
+}

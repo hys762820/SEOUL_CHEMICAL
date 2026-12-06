@@ -7,9 +7,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NOTICES_TABLE } from "./law-notices";
 import { LAW_WATCH, lawApplies } from "./law-watch";
-import { noticeRole } from "./notice-view";
+import { noticeRole, noticeState } from "./notice-view";
 import type { NoticeView } from "./notice-view";
 import { compareForList, PAGE_SIZE } from "./screen-data";
+import type { ListSort } from "../_components/view";
 import type { ListQuery, PeriodRange } from "./screen-data";
 
 export const NOTICE_RUN_SOURCE = "regulation-lawmaking";
@@ -62,19 +63,38 @@ export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
 
 export type NoticesPage = { rows: NoticeView[]; total: number; page: number; pageCount: number; pageSize: number };
 
+/**
+ * 예고 목록 정렬(2026-12-05: 정렬 기준 = 날짜 칸 "의견 마감"). new = 마감 가까운 순(기본), old = 마감 먼 순(예전 ?sort=old).
+ * 진행 중(마감이 오늘 이후)인 예고가 먼저, 마감이 지났거나 취소된 예고는 방향과 상관없이 그 뒤, 마감일이 없는 줄은 맨 뒤.
+ * 가까운 순은 진행 중은 마감 이른 것부터·지난 것은 최근에 마감된 것부터(오늘에서 가까운 것부터), 먼 순은 그 반대. 같으면 공고일 최신 → id.
+ */
+export function compareByDeadline(a: NoticeView, b: NoticeView, sort: ListSort, today: string): number {
+  const group = (n: NoticeView) => (!n.endsOn ? 2 : noticeState(n, today).kind === "open" ? 0 : 1);
+  const ga = group(a);
+  const gb = group(b);
+  if (ga !== gb) return ga - gb;
+  if (ga < 2 && a.endsOn !== b.endsOn) {
+    const asc = (a.endsOn ?? "").localeCompare(b.endsOn ?? "");
+    const near = ga === 0 ? asc : -asc; // 진행 중은 이른 마감이, 지난 것은 늦은 마감이 오늘에서 가깝다
+    return sort === "old" ? -near : near;
+  }
+  return compareForList({ ...a, detectedAt: a.firstSeenAt }, { ...b, detectedAt: b.firstSeenAt }, "new");
+}
+
 /** 변경 내역 탭 구분 "예고" 한 쪽. 변경 내용(type) 거르기는 예고에 없어서 쓰지 않는다. */
 export async function loadNoticesPage(
   db: SupabaseClient,
   opts: { query: Pick<ListQuery, "applies" | "sort" | "items" | "itemLawNames">; range: PeriodRange; page: number; pageSize?: number },
 ): Promise<NoticesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const laws = new Set(opts.query.itemLawNames);
   const rows = (await loadNotices(db))
     .filter((n) => !opts.range.since || n.firstSeenAt >= opts.range.since)
     .filter((n) => !opts.range.until || n.firstSeenAt < opts.range.until)
     .filter((n) => !opts.query.applies || n.applies === opts.query.applies)
     .filter((n) => opts.query.items.length === 0 || laws.has(n.lawName))
-    .sort((a, b) => compareForList({ ...a, detectedAt: a.firstSeenAt }, { ...b, detectedAt: b.firstSeenAt }, opts.query.sort));
+    .sort((a, b) => compareByDeadline(a, b, opts.query.sort, today));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, opts.page), pageCount);
