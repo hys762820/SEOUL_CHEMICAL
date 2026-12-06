@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { dateTxt, hm } from "@/lib/weather/forecast";
-import { CH, KIND_NAME, type Channel } from "@/lib/weather/types";
+import { CH, KIND_NAME, KINDS, type Channel } from "@/lib/weather/types";
 import { FaxPreview, Flake, MailPreview, SmsPreview, TalkPreview } from "./previews";
 import { useWeather } from "./store";
 
@@ -14,7 +14,8 @@ import { useWeather } from "./store";
 export function Composer() {
   const W = useWeather();
   const r = W.byKey[W.sel];
-  const kd = W.kind;
+  // 고른 유형(기본 아파트)에 보낼 곳이 없고 다른 유형(관공서·기타)에 있으면 그 유형의 안내문을 보여 준다 (2026-12-05)
+  const kd = W.sendable(r.k, W.kind) ? W.kind : (KINDS.find((x) => W.sendable(r.k, x)) ?? W.kind);
   const SL = W.stagesFor(r.k, kd);
   const can = W.active(r.k, kd);
   // 미리보기를 작게 보여 주고(한 화면에 들어오게), '크게 보기'로 원래 크기 창을 연다. ✕·바깥 클릭·Esc로 닫힘
@@ -29,6 +30,30 @@ export function Composer() {
     return () => window.removeEventListener("keydown", onKey);
   }, [big]);
 
+  // 문자·알림톡은 경기 기준 크기(문자 295px·알림톡 366px, 확대 전)로 고정하고,
+  // 특보 문장이 붙어 길어지면 스크롤 대신 안쪽(말풍선·카드) 글을 줄여 상자 안에 다 보이게 한다 (2026-12-05)
+  const pvRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = pvRef.current?.querySelector<HTMLElement>(":scope > .phone, :scope > .talk");
+      if (!el) return;
+      const isPhone = el.classList.contains("phone");
+      const inner = el.querySelector<HTMLElement>(isPhone ? ".bubble" : ".tcard");
+      if (!inner) return;
+      inner.style.zoom = "";
+      el.style.height = "auto";
+      const base = parseFloat(getComputedStyle(el).zoom) || 1;
+      const outerH = el.getBoundingClientRect().height,
+        innerH = inner.getBoundingClientRect().height;
+      el.style.height = "";
+      const avail = base * (isPhone ? 295 : 366) - (outerH - innerH);
+      if (avail > 0 && innerH > avail) inner.style.zoom = String(avail / innerH);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
+
   const chTabs = (
     <div className="chtabs" id="chtabs">
       {(Object.keys(CH) as Channel[]).map((c) => (
@@ -41,17 +66,17 @@ export function Composer() {
   // '수신처 유형(아파트/관공서)' 줄은 팀 요청으로 뺐다. 유형은 묶음 발송·알림에서 고른 대로(기본 아파트)
 
   let preview: React.ReactNode;
-  const m = can ? W.messageFor(r.k, kd, W.stage) : null;
+  // 수신처는 있어도 실제로 보낼 곳이 0곳이면(연락처 없음·발송 꺼짐) 안내문 대신 '보낼 곳이 없습니다'를 보여 준다 (2026-12-05)
+  const m = can && W.sendable(r.k, kd) ? W.messageFor(r.k, kd, W.stage) : null;
   if (!m) {
     // 이 지역에 이 유형 수신처가 없으면 빈 상자 (\'이 지역에는 … 수신처가 없습니다\' 문구는 팀 요청으로 뺐다)
-    preview = W.hasKind(r.k, kd) ? (
+    // 강설 예보가 없는 지역 → '보낼 안내가 없습니다', 70% 이상(또는 특보)인데 보낼 수신처가 없는 지역 → '보낼 곳이 없습니다' (2026-12-05)
+    preview = (
       <div className="empty" style={{ textAlign: "center", maxWidth: 260 }}>
         <Flake color="var(--faint)" size={28} style={{ margin: "0 auto 10px" }} />
-        선택한 지역은 발송 준비 단계의 눈 예보가 없어
-        <br />
-        보낼 안내가 없습니다.
+        {r.info.ev ? "선택한 지역에는 보낼 곳이 없습니다" : "선택한 지역에는 보낼 안내가 없습니다"}
       </div>
-    ) : null;
+    );
   } else {
     const st = SL.find((s) => s.id === W.stage);
     // 예약 발송이 없으므로 미리보기의 보낸 시각은 지금(승인하면 바로 보냄)
@@ -81,7 +106,7 @@ export function Composer() {
       </div>
       <div className="card-b">
         {/* 알림 단계는 ① 예비 하나라 화면에 따로 보이지 않는다 (안내문은 항상 ① 예비 안내) */}
-        <div className={`preview ${W.ch === "mail" && m ? "is-mail" : ""}`} id="preview">
+        <div ref={pvRef} className={`preview ${W.ch === "mail" && m ? "is-mail" : ""}`} id="preview">
           {preview}
           {m && (W.ch === "fax" || W.ch === "mail") && (
             <button

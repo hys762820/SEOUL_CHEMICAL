@@ -11,6 +11,16 @@ export const btn = {
 /** 마우스를 올리면 보이는 지우기 ✕ (부모에 group). 배차 화면 날짜 목록·관리자 모드 날짜 버튼에 같이 쓴다 */
 export const hoverX = `absolute -top-2 -right-2 z-[2] inline-flex size-5 cursor-pointer items-center justify-center rounded-full border border-[#f3b4b4] bg-white text-[10px] font-bold text-[#b42318] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-[#b42318] hover:text-white ${focus} focus-visible:opacity-100`;
 
+/**
+ * 줄 아무 데나 눌러도 펼치고 접는다 (줄 안의 다른 버튼·입력칸·링크를 누른 것은 빼고).
+ * 펼치기 버튼에는 onClick 대신 data-row-toggle 을 붙인다 (키보드 Enter 도 줄로 올라와 같이 동작).
+ */
+export const rowToggle = (fn: () => void) => (e: { target: EventTarget; currentTarget: EventTarget }) => {
+  const hit = (e.target as HTMLElement).closest("button, a, input, select, textarea, label, [role=button]");
+  if (hit && hit !== e.currentTarget && !hit.hasAttribute("data-row-toggle")) return;
+  fn();
+};
+
 export const input = `rounded-md border border-line bg-white px-2 py-1 text-[13px] text-ink ${focus}`;
 
 export const sectionTitle = "mb-3 flex flex-wrap items-center gap-2 text-[16px] font-extrabold text-ink";

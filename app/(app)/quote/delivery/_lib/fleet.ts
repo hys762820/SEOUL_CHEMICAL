@@ -11,6 +11,7 @@
 //   기사를 고를 때 약속에 늦는 기사·오래 기다려야 하는 기사는 뒤로 친다.
 // - 추천을 계산할 때는 기사를 필요한 만큼 늘려서, 몇 명이 필요한지 센다 (grow).
 
+import { planDay, type DayPlan, type Rest, type RestSpot, type Timeline } from "./dispatch";
 import type { PlannedVehicle } from "./types";
 
 export type Driver = {
@@ -23,6 +24,8 @@ export type Driver = {
   regions: string[];
   /** 오늘 배차에 나오는지 */
   active: boolean;
+  /** 회사가 오늘만 정한 방면 (배차 계획에서 바꾼 것, 기사 정보에는 저장 안 함). 이 방면 노선을 이 기사에게 먼저 준다 */
+  areaToday?: boolean;
 } & DriverDetails;
 
 /**
@@ -30,7 +33,7 @@ export type Driver = {
  * 배차 화면은 이 값을 읽기만 하고 DB 에 쓰지 않는다 (store-db.ts).
  */
 export type DriverDetails = {
-  /** 휴대폰 (개인정보: 이 브라우저 저장에는 남기지 않는다) */
+  /** 휴대폰 (개인정보: DB 에서만 읽는다) */
   phone?: string;
   vehicleNo?: string;
   /** 카고·윙바디·탑차 등 */
@@ -53,9 +56,11 @@ export type FleetRules = {
   reloadMin: number;
   /** 이 시각(분)까지 창고에 돌아와야 한다 */
   endMin?: number;
+  /** 기사 휴식 (하루 한 번, 범위 안에서 약속에 지장 없는 자리). 없으면 안 쉼. 쓰려면 opts.timelineOf 도 줘야 한다 */
+  rest?: Rest | null;
 };
 
-type Truck = { id: string; name: string; capacityKg: number; regions: string[]; trips: string[]; endMin: number };
+type Truck = { id: string; name: string; capacityKg: number; regions: string[]; areaToday?: boolean; trips: string[]; endMin: number; vs: PlannedVehicle[]; prevBack?: number; restDone?: boolean; day?: DayPlan };
 
 export type Assignment = {
   trucks: Truck[];
@@ -67,7 +72,7 @@ export const tonLabel = (kg: number) => `${Number((kg / 1000).toFixed(1))}톤`;
 
 export function assignTrips(
   trips: PlannedVehicle[],
-  drivers: Pick<Driver, "id" | "name" | "capacityKg" | "regions">[],
+  drivers: Pick<Driver, "id" | "name" | "capacityKg" | "regions" | "areaToday">[],
   rules: FleetRules,
   opts: {
     departMin: number;
@@ -84,13 +89,28 @@ export function assignTrips(
      * 이미 확정된 노선 (기사 id → 확정 노선 수, 마지막 확정 노선이 창고에 돌아오는 시각).
      * 그 기사에게는 확정 노선 다음 번호부터, 복귀·상차 뒤에 준다.
      */
-    taken?: Record<string, { trips: number; endMin: number }>;
+    taken?: Record<string, { trips: number; endMin: number; restDone?: boolean }>;
+    /** 쉬는 자리를 넣어 노선 시간을 계산 (rules.rest 가 있을 때 하루 전체로 쉬는 자리를 정한다) */
+    timelineOf?: (t: PlannedVehicle, startMin: number, spot: RestSpot | null) => Timeline;
   },
 ): Assignment {
   const trucks: Truck[] = drivers.map((d) => {
     const t = opts.taken?.[d.id];
-    return { ...d, trips: t ? Array.from({ length: t.trips }, (_, i) => `확정-${i + 1}`) : [], endMin: t ? t.endMin : opts.departMin };
+    return { ...d, trips: t ? Array.from({ length: t.trips }, (_, i) => `확정-${i + 1}`) : [], endMin: t ? t.endMin : opts.departMin, vs: [], prevBack: t?.endMin, restDone: t?.restDone };
   });
+  // 휴식이 있으면 노선을 하나 더 줬을 때 그 기사의 하루를 다시 짠다 (쉬는 자리가 앞 노선으로 옮겨질 수 있다)
+  const withRest = !!(rules.rest && opts.timelineOf);
+  const dayWith = (k: Truck, t: PlannedVehicle): DayPlan => {
+    const list = [...k.vs, t];
+    return planDay({
+      count: list.length,
+      firstStart: k.prevBack != null ? k.prevBack + rules.reloadMin : opts.departMin,
+      prevBack: k.prevBack ?? null,
+      reloadMin: rules.reloadMin,
+      rest: k.restDone ? null : (rules.rest ?? null),
+      tl: (i, start, spot) => opts.timelineOf!(list[i], start, spot),
+    });
+  };
   const noWin = { to: Infinity, from: 0 };
   const order = trips
     .map((t) => ({ t, urgent: opts.urgentCount(t), dur: opts.durationOf(t, opts.departMin), win: opts.windowOf?.(t) ?? noWin }))
@@ -99,8 +119,14 @@ export function assignTrips(
   const byTrip: Assignment["byTrip"] = {};
   const unassigned: Assignment["unassigned"] = [];
   for (const { t } of order) {
-    const start = (k: Truck) => k.endMin + (k.trips.length > 0 ? rules.reloadMin : 0);
-    const finish = (k: Truck) => start(k) + opts.durationOf(t, start(k));
+    const days = new Map<Truck, DayPlan>();
+    const dayOf = (k: Truck) => {
+      let d = days.get(k);
+      if (!d) days.set(k, (d = dayWith(k, t)));
+      return d;
+    };
+    const start = (k: Truck) => (withRest ? dayOf(k).starts[k.vs.length] : k.endMin + (k.trips.length > 0 ? rules.reloadMin : 0));
+    const finish = (k: Truck) => (withRest ? dayOf(k).tls[k.vs.length].back : start(k) + opts.durationOf(t, start(k)));
     // 첫 노선은 마감을 넘어도 준다 (안 그러면 먼 곳은 영영 못 간다). 2노선부터는 마감 안에 끝나야 한다.
     const inTime = (k: Truck) => k.trips.length === 0 || rules.endMin == null || finish(k) <= rules.endMin;
     const fits = (k: Truck) => k.capacityKg >= t.loadKg;
@@ -108,15 +134,23 @@ export function assignTrips(
     // 가장 일찍 끝나는 기사. 주 방면이 맞으면 1시간 앞선 것으로 치고, 큰 차를 작은 짐에 쓰면 조금 늦은 것으로 친다.
     // 약속 시간: 늦으면 1분에 3분, 기다리면 1분에 0.5분 늦게 끝나는 것으로 친다.
     const windowPenalty = (k: Truck) => {
+      if (withRest) {
+        // 하루 전체 (쉬는 자리 때문에 앞 노선이 늦어지는 것까지)
+        const d = dayOf(k);
+        const late = d.tls.reduce((n, x) => n + x.late.reduce((a, b) => a + b, 0), 0) - (k.day ? k.day.tls.reduce((n, x) => n + x.late.reduce((a, b) => a + b, 0), 0) : 0);
+        const wait = d.tls[k.vs.length].wait.reduce((a, b) => a + b, 0);
+        return late * 3 + wait * 0.5;
+      }
       if (!opts.windowCost) return 0;
       const c = opts.windowCost(t, start(k));
       return c.late * 3 + c.wait * 0.5;
     };
-    const score = (k: Truck) =>
-      k.endMin - (k.regions.length === 0 || k.regions.includes(t.regionId) ? 60 : 0) + (k.capacityKg - t.loadKg) / 100 + windowPenalty(k);
+    // 회사가 오늘만 정한 방면이 맞으면 10시간 앞선 것으로 친다 (그 기사가 되는 한 꼭 그 기사에게)
+    const areaBonus = (k: Truck) => (k.regions.length > 0 && k.regions.includes(t.regionId) ? (k.areaToday ? 600 : 60) : k.regions.length === 0 ? 60 : 0);
+    const score = (k: Truck) => k.endMin - areaBonus(k) + (k.capacityKg - t.loadKg) / 100 + windowPenalty(k);
     let pick: Truck | undefined = free.sort((x, y) => score(x) - score(y))[0];
     if (!pick && opts.grow && opts.grow.capacityKg >= t.loadKg) {
-      pick = { id: `추가-${trucks.length + 1}`, name: `추가 기사 ${trucks.length - drivers.length + 1}`, capacityKg: opts.grow.capacityKg, regions: [], trips: [], endMin: opts.departMin };
+      pick = { id: `추가-${trucks.length + 1}`, name: `추가 기사 ${trucks.length - drivers.length + 1}`, capacityKg: opts.grow.capacityKg, regions: [], trips: [], endMin: opts.departMin, vs: [] };
       trucks.push(pick);
     }
     if (!pick) {
@@ -129,6 +163,8 @@ export function assignTrips(
       continue;
     }
     const end = finish(pick);
+    if (withRest) pick.day = dayOf(pick);
+    pick.vs.push(t);
     pick.trips.push(t.id);
     pick.endMin = end;
     byTrip[t.id] = { truckId: pick.id, name: pick.name, capacityKg: pick.capacityKg, tripNo: pick.trips.length };
@@ -148,7 +184,7 @@ export function assignTripsUrgentIfShort(...args: Parameters<typeof assignTrips>
   return assignTrips(trips, drivers, rules, opts);
 }
 
-/** 노선마다 출발 시각: 같은 기사의 앞 노선이 창고에 돌아온 뒤 다시 싣는 시간만큼 지나서 */
+/** 노선마다 출발 시각: 같은 기사의 앞 노선이 창고에 돌아온 뒤 다시 싣는 시간만큼 지나서 (휴식은 daySchedule) */
 export function tripDepartures(
   trips: { id: string; truckId?: string; tripNo?: number }[],
   departMin: number,
@@ -168,6 +204,91 @@ export function tripDepartures(
     for (const t of list.sort((a, b) => a.tripNo - b.tripNo)) {
       out[t.id] = at;
       at = backOf(t.id, at) + reloadMin;
+    }
+  }
+  return out;
+}
+
+/** 노선 하나의 일정: 출발 시각, 쉬는 자리 (afterStop = null 이면 이 노선 출발 전 창고에서), 휴식이 애매한 이유 */
+export type TripSchedule = {
+  start: number;
+  /** 이 노선 안(하차 뒤) 휴식 */
+  spot: RestSpot | null;
+  /** 이 노선 출발 전 창고에서 실으면서 쉼 */
+  depotRest: { from: number; to: number } | null;
+  /** 점심이 범위 밖으로 밀린 이유 (그 기사 노선 모두에 같은 값). trip 은 tripIds 안 번호 */
+  issue: (NonNullable<DayPlan["issue"]> & { tripIds: string[] }) | null;
+  /** 그 기사가 실제로 쉬는 시각 (분) */
+  restFrom: number | null;
+  /** 확정할 때 고정한 출발 시각. start 가 이보다 늦으면 앞 회전이 늦게 와서 그 시각에 못 나감 */
+  pinned?: number;
+};
+
+/**
+ * 기사별 하루 일정: 같은 기사 노선을 순서대로 이어 출발 시각과 쉬는 자리를 정한다 (planDay).
+ * tl: 노선 id, 출발 시각, 쉬는 자리 → 노선 시간표
+ */
+export function daySchedule(
+  trips: { id: string; truckId?: string; tripNo?: number; locked?: boolean }[],
+  departMin: number,
+  reloadMin: number,
+  rest: Rest | null,
+  tl: (id: string, start: number, spot: RestSpot | null) => Timeline,
+  /** 출발 시각을 고정한 노선 (확정할 때 정한 값) */
+  fixedOf?: (id: string) => number | null | undefined,
+): Record<string, TripSchedule> {
+  const out: Record<string, TripSchedule> = {};
+  const byTruck = new Map<string, { id: string; tripNo: number; locked: boolean }[]>();
+  for (const t of trips) {
+    const k = t.truckId ?? t.id;
+    const list = byTruck.get(k) ?? [];
+    list.push({ id: t.id, tripNo: t.tripNo ?? 1, locked: !!t.locked });
+    byTruck.set(k, list);
+  }
+  for (const list of byTruck.values()) {
+    list.sort((a, b) => a.tripNo - b.tripNo);
+    // 확정 노선(앞쪽)은 확정 노선만으로 하루를 짠 값 그대로 둔다: 뒤 노선을 고쳐도 기사님이 받은 시간이 안 바뀌게.
+    // 확정 노선 안에서 쉬었으면 뒤 노선에선 안 쉬고, 아니면 뒤 노선에서만 쉬는 자리를 고른다.
+    let fixed = 0;
+    while (fixed < list.length && list[fixed].locked) fixed++;
+    const parts = [list.slice(0, fixed), list.slice(fixed)].filter((x) => x.length);
+    let firstStart = departMin;
+    let prevBack: number | null = null;
+    let restLeft = rest;
+    for (const part of parts) {
+      const d = planDay({
+        count: part.length,
+        firstStart,
+        prevBack,
+        reloadMin,
+        rest: restLeft,
+        tl: (i, start, spot) => tl(part[i].id, start, spot),
+        fixed: fixedOf ? (i) => fixedOf(part[i].id) : undefined,
+      });
+      // 확정 노선 다 돌고 창고에서 쉬는 것으로 나왔으면 아직 안 쉰 것 (뒤 노선 앞에서 다시 고른다)
+      const restIn = d.rest && d.rest.trip < part.length ? d.rest : null;
+      const issue = restIn || part === parts[parts.length - 1] ? d.issue : null;
+      const ids = list.map((x) => x.id);
+      part.forEach((x, i) => {
+        out[x.id] = {
+          start: d.starts[i],
+          spot: restIn && restIn.trip === i && restIn.afterStop !== null ? { afterStop: restIn.afterStop, len: restIn.to - restIn.from } : null,
+          depotRest: restIn && restIn.trip === i && restIn.afterStop === null ? { from: restIn.from, to: restIn.to } : null,
+          issue: issue ? { ...(issue.kind === "promise" ? { ...issue, trip: issue.trip + list.indexOf(part[0]) } : issue), tripIds: ids } : null,
+          restFrom: restIn ? restIn.from : null,
+          ...(fixedOf?.(x.id) != null ? { pinned: fixedOf(x.id)! } : {}),
+        };
+      });
+      if (restIn) restLeft = null;
+      prevBack = d.tls[part.length - 1].back;
+      firstStart = prevBack + reloadMin;
+    }
+    // 점심 시각과 밀린 이유는 같은 기사 노선 모두에 같은 값으로
+    const shared = list.map((x) => out[x.id].issue).find(Boolean) ?? null;
+    const restFrom = list.map((x) => out[x.id].restFrom).find((x) => x != null) ?? null;
+    for (const x of list) {
+      if (!out[x.id].issue) out[x.id].issue = shared;
+      out[x.id].restFrom = restFrom;
     }
   }
   return out;
@@ -298,23 +419,3 @@ export function contractToCall(drivers: Driver[], need: number): { short: number
   return { short, candidates: short ? drivers.filter((d) => !d.active && isContract(d)) : [] };
 }
 
-const DRIVERS_KEY = "seoul-chemical:delivery-drivers:v1";
-
-export function loadDrivers(): Driver[] {
-  if (typeof window === "undefined") return DEFAULT_DRIVERS;
-  try {
-    const raw = window.localStorage.getItem(DRIVERS_KEY);
-    return raw ? (JSON.parse(raw) as Driver[]) : DEFAULT_DRIVERS;
-  } catch {
-    return DEFAULT_DRIVERS;
-  }
-}
-
-export function saveDrivers(list: Driver[]): void {
-  try {
-    // 휴대폰은 개인정보라 브라우저에 남기지 않는다 (DB 에서만 읽는다)
-    window.localStorage.setItem(DRIVERS_KEY, JSON.stringify(list.map((d) => ({ ...d, phone: undefined }))));
-  } catch {
-    // 저장이 막혀 있으면 이번 화면에서만 유지된다.
-  }
-}

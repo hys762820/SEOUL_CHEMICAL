@@ -32,6 +32,7 @@ export function CustomerEdit({
     regionKey: r.regionKey,
     sigungu: r.sigungu,
     detailAddress: r.detailAddress ?? "",
+    email: r.email ?? "",
   });
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
@@ -49,6 +50,7 @@ export function CustomerEdit({
   if (f.mobile.trim() !== (r.mobile ?? "")) patch.mobile = f.mobile;
   if (f.detailAddress.trim() !== (r.detailAddress ?? ""))
     patch.detailAddress = f.detailAddress;
+  if (f.email.trim() !== (r.email ?? "")) patch.email = f.email;
   if (f.sigungu && (f.regionKey !== r.regionKey || f.sigungu !== r.sigungu))
     patch.region = { regionKey: f.regionKey, sigungu: f.sigungu };
   const changed = Object.keys(patch).length > 0;
@@ -63,7 +65,7 @@ export function CustomerEdit({
 
   const text = (
     label: string,
-    key: "name" | "fax" | "office" | "mobile" | "detailAddress",
+    key: "name" | "fax" | "office" | "mobile" | "detailAddress" | "email",
     ph = "",
   ) => (
     <label className="ce-f">
@@ -166,6 +168,7 @@ export function CustomerEdit({
             </span>
           </label>
           <div className="ce-wide">{text("주소", "detailAddress", "없음")}</div>
+          <div className="ce-wide">{text("이메일", "email", "없음")}</div>
         </div>
         <div className="btns">
           <button className="btn btn-ghost" onClick={onClose}>

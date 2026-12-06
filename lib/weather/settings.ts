@@ -44,7 +44,7 @@ export const SET_DEF: Settings = {
   optout: "080-XXX-XXXX",
   sender: "(주)서울케미칼 영업팀",
   company: "(주)서울케미칼",
-  mailSubject: "[(주)서울케미칼] {제목} · {지역} {기간}",
+  mailSubject: "[(주)서울케미칼] {제목}",
   rules: { pop1: 60, pop2: 70, t1: "10:00", t2: "16:00", t3: "07:00" },
 };
 

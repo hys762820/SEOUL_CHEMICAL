@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { deleteReceiptsAction } from "../_lib/history-actions";
-import { buttonClass, primaryButtonClass, smallButtonClass, smallPrimaryButtonClass, tinyButtonClass } from "./fields";
+import { buttonClass, smallButtonClass, smallPrimaryButtonClass, tinyButtonClass } from "./fields";
 import { clearStaged, saveStaged, stageProgress, stagedNames, useStaged } from "./progress-panel";
 
 const SELECTOR = "input[data-receipt-select]";
@@ -228,7 +228,7 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
 
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-haspopup="dialog" aria-expanded={open} className={primaryButtonClass} onClick={() => setOpen(!open)}>
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} className={smallPrimaryButtonClass} onClick={() => setOpen(!open)}>
         내보내기 <span aria-hidden>▾</span>
       </button>
       {open && (

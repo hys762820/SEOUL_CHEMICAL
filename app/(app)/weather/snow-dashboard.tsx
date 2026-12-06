@@ -52,7 +52,7 @@ export function SnowDashboard() {
         <div className="head-actions">
           <span className="sync">
             <i style={W.sample || F.error ? { background: "var(--amber)" } : undefined} />
-            기상청 단기·중기예보 · {F.issuedLabel} 발표 기준{W.sample ? " (샘플)" : ""}
+            {F.issuedLabel} 발표 기준{W.sample ? " (샘플)" : ""}
           </span>
           <div className="seg" id="winSeg">
             <button className={w72 ? "on" : ""} onClick={() => W.setWin(6)}>
@@ -81,14 +81,7 @@ export function SnowDashboard() {
 
         <RegionCard ref={bundleRef} pulse={pulse} />
       </div>
-
-      <div className="footnote">
-        <span>
-          {W.data.recipientSource === "sample" ? "※ 수신처는 가명 샘플입니다(아파트 A-0001 · 관공서 G-001 · 가짜 번호). " : ""}
-          {W.data.realSend && !W.sample ? "" : W.sample && W.data.realSend ? "샘플 예보로 승인한 건은 모의 발송입니다." : "모든 발송은 모의 발송입니다."}
-        </span>
-        <span>데이터 출처: 기상청 단기예보·중기예보·기상특보 조회서비스(공공데이터포털){W.sample ? " — 지금은 샘플 예보" : ""}</span>
-      </div>
+      {/* 맨 아래 안내 줄(모의 발송 · 데이터 출처)은 사용자 요청으로 뺐다 (2026-12-06). '모의 발송'은 승인 버튼 글자·발송 알림으로 표시한다 */}
     </section>
   );
 }

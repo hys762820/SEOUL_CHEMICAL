@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardLine, legPercent, whereText } from "../driver-board";
-import { handle, newEffects, type Ctx, type LinkRoute, type LinkStop } from "../driver-core";
-import { officeView } from "../driver-view";
+import { finishAllByOffice, handle, newEffects, type Ctx, type LinkRoute, type LinkStop } from "../driver-core";
+import { finishedRoute, officeView } from "../driver-view";
 
 // 가짜 자료만 (가명 A-1 …)
 const at = (h: number, m = 0) => Date.parse(`2026-12-10T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00+09:00`);
@@ -109,5 +109,63 @@ describe("상황판 한 줄", () => {
     expect(legPercent(at(9), at(8), 10)).toBe(95);
     expect(legPercent(at(8), at(8, 5), 10)).toBe(0);
     expect(legPercent(at(8), at(8), 0)).toBeNull();
+  });
+});
+
+describe("시간 지남 · 다 끝남으로 처리", () => {
+  it("복귀 예정 + 30분이 지났는데 버튼 기록이 없으면 '시간 지남'", () => {
+    const r = route();
+    const v0 = view(r, at(8, 10));
+    expect(boardLine(v0, at(8, 10)).status.kind).toBe("ok");
+    const late = at(14);
+    const b = boardLine(view(r, late), late);
+    expect(b.status).toEqual({ kind: "overdue", text: "⚠ 시간 지남" });
+    expect(b.where).toContain("버튼 기록 없음");
+  });
+
+  it("[다 끝남으로 처리]: 남은 곳 모두 완료, 문자는 안 보냄, 끝난 노선이 됨", () => {
+    const r = route();
+    const c = ctx(at(14));
+    expect(finishAllByOffice(r, c)).toBe(3);
+    expect(r.departedAt).toBe(at(8));
+    expect(r.stops.every((s) => s.doneAt != null && !s.doneAuto)).toBe(true);
+    expect(c.fx.messages).toHaveLength(0);
+    const v = view(r, at(14));
+    expect(v.allDone).toBe(true);
+    expect(boardLine(v, at(14)).status.kind).toBe("ok");
+  });
+});
+
+describe("확인 필요 (기록 없음)", () => {
+  it("출발 예정 + 30분이 지났는데 출발 기록이 없으면 '출발 기록 없음'", () => {
+    const r = route();
+    expect(boardLine(view(r, at(8, 20)), at(8, 20)).status.kind).toBe("ok");
+    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "check", text: "⚠ 확인 필요 · 출발 기록 없음" });
+  });
+
+  it("약속 끝이 지났는데 그곳 기록이 없으면 '약속 시간 지남', [이대로 확정]한 곳은 빼고", () => {
+    const r = route();
+    r.stops[1].window = { from: null, to: 9 * 60 };
+    handle(r, "depart", null, null, "driver", ctx(at(8)));
+    expect(boardLine(view(r, at(9, 5)), at(9, 5)).status.text).toBe("⚠ 확인 필요 · 약속 시간 지남 (A-2)");
+    r.stops[1].lateOk = "아파트에 늦는다고 알림";
+    expect(boardLine(view(r, at(9, 5)), at(9, 5)).status.kind).not.toBe("check");
+  });
+});
+
+describe("배송 완료 기록", () => {
+  it("다 끝나야 기록이 생기고, 못 내림·빠짐·이유가 남는다 (주소 없음)", () => {
+    const r = route();
+    expect(finishedRoute(r)).toBeNull();
+    const c = ctx(at(9));
+    handle(r, "done", 1, null, "driver", c);
+    handle(r, "fail", 2, "받는 사람 없음", "office", c);
+    handle(r, "fail", 3, "[빠짐] 일정 변경 (사무실)", "office", c);
+    const h = finishedRoute(r)!;
+    expect(h.finishedAt).toBe(at(9));
+    expect(h.stops.map((s) => s.result)).toEqual(["done", "failed", "skipped"]);
+    expect(h.stops[1].note).toBe("받는 사람 없음");
+    expect(h.stops[2].note).toBe("일정 변경 (사무실)");
+    expect(JSON.stringify(h)).not.toContain("가상시");
   });
 });

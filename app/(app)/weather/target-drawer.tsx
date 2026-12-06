@@ -315,6 +315,15 @@ export function TargetDrawer() {
       <div className={`dw-scrim ${dw.open ? "open" : ""}`} onClick={W.closeDrawer} />
       <aside className={`drawer ${dw.open ? "open" : ""}`} id="drawer" aria-label="발송 대상 상세" inert={!dw.open} onKeyDown={(e) => e.key === "Escape" && W.closeDrawer()}>
         <div className="dw-h">
+          {/* '대상 조정'으로 열었을 때만: 묶음 발송 창으로 바로 돌아가기 (2026-12-06) */}
+          {W.backModal && (
+            <button type="button" className="dw-back" onClick={W.backToModal}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+              묶음 발송으로 돌아가기
+            </button>
+          )}
           <div className="dw-top">
             <div>
               <h3>
@@ -547,6 +556,7 @@ function AddForm({ k, onDone }: { k: string; onDone: () => void }) {
     fax: "",
     office: "",
     detail: "",
+    email: "",
   });
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
@@ -588,6 +598,10 @@ function AddForm({ k, onDone }: { k: string; onDone: () => void }) {
       <label className="ue-f">
         <span>상세주소</span>
         <input value={f.detail} onChange={(e) => set({ detail: e.target.value })} />
+      </label>
+      <label className="ue-f">
+        <span>이메일</span>
+        <input type="email" value={f.email} onChange={(e) => set({ email: e.target.value })} placeholder="예) name@example.com" />
       </label>
       <div className="ue-row" style={{ justifyContent: "flex-end" }}>
         <button className="mini" onClick={onDone}>

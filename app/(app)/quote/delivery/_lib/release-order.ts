@@ -3,7 +3,7 @@
 // 새 창에 표를 띄우고 인쇄 창을 연다. 팩스·카톡 발송은 하지 않는다 (모의).
 
 import { DEPOT, REGION_BY_ID } from "./regions";
-import { fromMinutes, timeline } from "./dispatch";
+import { fromMinutes, timeline, type RestSpot } from "./dispatch";
 import { fieldMemo } from "./memo";
 import { formatKg, itemSummary } from "./stops";
 import { isFree, windowLabel } from "./time-window";
@@ -17,6 +17,8 @@ export function releaseOrderHtml(opts: {
   weekday: string;
   /** 노선별 출발 시각(분) */
   departOf: Record<string, number>;
+  /** 노선 안 쉬는 자리 (도착 예정 시각에 넣는다) */
+  spotOf?: (id: string) => RestSpot | null;
   vehicles: RoutedVehicle[];
   stopById: Record<string, Stop>;
   /** 기사 관리에 적어 둔 차량번호 */
@@ -25,7 +27,7 @@ export function releaseOrderHtml(opts: {
   const pages = opts.vehicles.map((v) => {
     const unload = v.stops.map((s) => opts.stopById[s.stopId]?.unloadMin ?? 30);
     const departMin = opts.departOf[v.id] ?? 480;
-    const t = timeline(departMin, v.legs, unload, v.stops.map((s) => opts.stopById[s.stopId]?.timeWindow));
+    const t = timeline(departMin, v.legs, unload, v.stops.map((s) => opts.stopById[s.stopId]?.timeWindow), opts.spotOf?.(v.id));
     const rows = v.stops
       .map((s, i) => {
         const st = opts.stopById[s.stopId];
@@ -51,9 +53,9 @@ export function releaseOrderHtml(opts: {
         <th>차량</th><td>${esc(v.type)} 차 · 적재 ${formatKg(v.loadKg)}</td>
         <th>권역</th><td>${esc(REGION_BY_ID[v.regionId]?.name ?? "")}</td>
       </tr><tr>
-        <th>출발</th><td>${esc(DEPOT.name)} ${fromMinutes(departMin)}${v.tripNo ? ` (${v.tripNo}노선)` : ""}</td>
+        <th>출발</th><td>${esc(DEPOT.name)} ${fromMinutes(departMin)}${v.tripNo ? ` (${v.tripNo}회전)` : ""}</td>
         <th>복귀 예정</th><td>${fromMinutes(t.back)}</td>
-        <th>총 거리</th><td>${(t.totalDistanceM / 1000).toFixed(1)}km ${v.source === "tmap" ? "(화물차 경로)" : "(추정)"}</td>
+        <th>총 거리</th><td>${(t.totalDistanceM / 1000).toFixed(1)}km ${v.source === "tmap" ? "(화물차 경로)" : v.source === "car" ? "(승용차 경로)" : "(추정)"}</td>
       </tr><tr>
         <th>기사</th><td>${esc(v.driverName ?? "")}</td><th>차량번호</th><td>${esc(opts.vehicleNoOf?.(v.truckId) ?? "")}</td><th>확인</th><td></td>
       </tr></table>

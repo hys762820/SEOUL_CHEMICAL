@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ColumnFilterButton } from "../_components/column-filter";
-import { secondaryButtonClass } from "../_components/fields";
-import { HistoryFilters } from "../_components/history-filters";
+import { smallSecondaryButtonClass } from "../_components/fields";
+import { HistoryFilters, PeriodSwitch } from "../_components/history-filters";
 import { BulkProgress, DeleteSelected, ExportMenu, SelectAll, SelectBox, SelectToggle } from "../_components/receipt-select";
 import { SavedProgress } from "../_components/progress-panel";
 import { TempBadge } from "../_components/temp-badge";
@@ -59,8 +59,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   await requireAllowedUser();
 
   const params = await searchParams;
-  const filters = readFilters(params);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  // 기간이 없으면 최근 1달(readFilters). 목록·카드가 같은 기간을 쓴다.
+  const filters = readFilters(params, today);
   const sizeParam = Math.trunc(Number(params.size));
   const size = (PAGE_SIZES as readonly number[]).includes(sizeParam) ? sizeParam : PAGE_SIZES[0];
 
@@ -115,11 +116,16 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   return (
     // '선택'을 누르면 이 상자에 data-selecting 이 붙어 체크 칸이 펼쳐진다.
-    <div id="receipt-list" className="group/list">
+    // 기본 크기를 브라우저 110% 로 본 것처럼 키운다(2026-12-05 담당자 요청: 글자가 작다). 위쪽 메뉴·왼쪽 메뉴는 그대로, 휴대폰(900px 아래)도 그대로.
+    <div id="receipt-list" className="group/list min-[900px]:[zoom:1.1]">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
-        <PageHead title="이력관리" />
+        {/* 제목 바로 옆에 기간 빠른 선택(1주 · 1달 · 전체, 기본 1달). 목록·카드·내보내기가 같은 기간을 쓴다. */}
+        <div className="flex flex-wrap items-center gap-3 [&>div:first-child]:mb-0">
+          <PageHead title="이력관리" />
+          <PeriodSwitch filters={filters} size={size} today={today} />
+        </div>
         <div className="ml-auto flex flex-wrap gap-2">
-          <Link href="/quote/import" className={secondaryButtonClass}>
+          <Link href="/quote/import" className={smallSecondaryButtonClass}>
             불러오기
           </Link>
           {/* 회사 접수내역 양식의 엑셀(.xlsx)로 받는다. 검색 결과 전체, 고른 이력, 기간 중에서 고른다. */}
@@ -262,8 +268,11 @@ function Pager({
         {arrow(page - 1, "‹", "이전 페이지")}
         {numbers.map((n, i) =>
           n === 0 ? (
-            <span key={`gap-${i}`} className={`${step} font-normal text-faint`} aria-hidden>
-              …
+            // 글자 '…'는 아래쪽에 붙어 보여서, 가운데에 작은 점 세 개를 그린다.
+            <span key={`gap-${i}`} className={`${step} gap-[3px] text-faint`} aria-hidden>
+              <span className="size-[3px] rounded-full bg-current" />
+              <span className="size-[3px] rounded-full bg-current" />
+              <span className="size-[3px] rounded-full bg-current" />
             </span>
           ) : n === page ? (
             <span key={n} aria-current="page" className={`${step} bg-brand-navy text-white`}>

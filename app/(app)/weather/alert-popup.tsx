@@ -41,18 +41,23 @@ export function AlertPopup() {
         aria-label={`내부 알림 ${rows.length}건${need ? `, 승인 필요 ${need}건` : ""} 펼치기`}
         title={`내부 알림 ${rows.length}건${need ? ` · 승인 필요 ${need}` : ""}`}
       >
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {/* 4안(2026-12-05): 노란 종 + 오른쪽 위 빨간 숫자(승인 필요, 0건이면 없음). 회색 전체 숫자는 뺐다 */}
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="#F5B301" stroke="#C98A00" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none" />
         </svg>
-        내부 알림 {rows.length}건{need ? <span className="apop-need">승인 필요 {need}</span> : null}
+        {need > 0 && <span className="apop-need">{need > 99 ? "99+" : need}</span>}
       </button>
     );
 
   return (
     <div className="apop" role="alertdialog" aria-label="내부 알림">
       <div className="apop-h">
-        <b>🔔 내부 알림 {rows.length}건</b>
+        {/* 발표 시각은 아래 줄에서 제목 오른쪽으로 옮겼다 (팀 요청 2026-12-05) */}
+        <div className="apop-t">
+          <b>🔔 내부 알림 {rows.length}건</b>
+          <span className="apop-iss">{W.F.issuedLabel} 발표</span>
+        </div>
         <div className="btns">
           <button className="mini" onClick={() => W.ack(rows.map((a) => a.id))}>
             모두 확인
@@ -83,10 +88,6 @@ export function AlertPopup() {
           </div>
         );
       })}
-      <div className="apop-f">
-        <span>확인하면 모든 직원 화면에서 사라집니다. 같은 발표 안에서는 다시 뜨지 않습니다.</span>
-        <span>{W.F.issuedLabel} 발표</span>
-      </div>
     </div>
   );
 }

@@ -267,3 +267,28 @@ describe("못 내림과 문구", () => {
     expect(() => handle(route(), "arrive", 9, null, "driver", ctxAt(at(8)))).toThrow("배송지 없음");
   });
 });
+
+describe("기사 휴식 (기사 화면 도착 예정)", () => {
+  it("정해 둔 곳 하차 뒤에 쉰다", () => {
+    const r = { ...route(), rest: { afterSeq: 2, len: 60 } };
+    const v = computeRoute(r, at(7), {});
+    expect(v.stops.map((s) => hhmm(s.eta!))).toEqual(["08:15", "09:02", "10:42"]);
+    expect(v.stops[1].restAfter && [hhmm(v.stops[1].restAfter.from), hhmm(v.stops[1].restAfter.to)]).toEqual(["09:32", "10:32"]);
+    expect(hhmm(v.returnAt)).toBe("11:22");
+  });
+  it("다음 곳에 이미 도착했으면 실제 시각대로 (휴식을 더하지 않음)", () => {
+    const r = { ...route(), rest: { afterSeq: 2, len: 60 }, departedAt: at(8) };
+    r.stops[0].doneAt = at(8, 50);
+    r.stops[1].doneAt = at(9, 30);
+    r.stops[2].arrivedAt = at(9, 40);
+    const v = computeRoute(r, at(9, 45), {});
+    expect(v.stops.every((s) => !s.restAfter)).toBe(true);
+    expect(hhmm(v.stops[2].eta!)).toBe("09:40");
+  });
+  it("마지막 곳 뒤에 쉬면 창고 복귀가 늦어진다", () => {
+    const r = { ...route(), rest: { afterSeq: 3, len: 60 } };
+    const v = computeRoute(r, at(7), {});
+    expect(v.stops[2].restAfter).not.toBeNull();
+    expect(hhmm(v.returnAt)).toBe("11:22");
+  });
+});
