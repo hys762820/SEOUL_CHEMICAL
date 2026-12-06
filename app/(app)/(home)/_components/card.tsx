@@ -131,61 +131,76 @@ export function Empty({ children, className = "text-center" }: { children: React
   return <p className={`py-1.5 text-[12.5px] text-faint ${className}`}>{children}</p>;
 }
 
-/** 숫자 한 칸(가는 세로선으로 나눈 줄 안에서 쓴다, 가운데 정렬). tone: 빨강(문제) · 주황(확인 필요) · 하늘(강조) */
-export function Stat({
+// ---------- 카드 안 공통 부품(2026-12-06 홈 전체 다시 디자인) ----------
+// 모든 카드가 같은 순서를 쓴다: 요약 한 줄(Metric) → 가는 선 + 작은 제목(Section) → 같은 높이의 목록 줄(ROW · LEAD).
+// 색은 뜻이 있을 때만 글자색으로 쓴다(긴급 · 마감 임박 · 실패 · 미전달). 알약 · 바탕 상자는 쓰지 않는다.
+
+export const TONE = {
+  bad: "text-[#d0352b]",
+  warn: "text-[#b86200]",
+  good: "text-[#1f8a4c]",
+  accent: "text-brand-sky",
+} as const;
+
+/** 요약 한 줄: 왼쪽 이름 · 아래 작은 설명, 오른쪽 큰 숫자 */
+export function Metric({
   label,
+  detail,
   value,
   unit,
-  tone,
-  href,
-  dot,
+  muted = false,
 }: {
   label: string;
+  detail?: React.ReactNode;
   value: number;
   unit: string;
-  tone?: "bad" | "warn" | "accent";
-  href?: string;
-  /** 이름 앞 작은 색 점 */
-  dot?: string;
+  /** 0 등 눈에 띌 필요 없는 값이면 숫자를 옅게 */
+  muted?: boolean;
 }) {
-  const color = tone === "bad" ? "text-[#d0352b]" : tone === "warn" ? "text-[#c26a00]" : tone === "accent" ? "text-brand-sky" : "text-ink";
-  const body = (
-    <>
-      <span className="flex items-center justify-center gap-1.5 truncate text-[12px] font-medium text-muted">
-        {dot && <span className="size-1.5 flex-none rounded-full" style={{ background: dot }} aria-hidden="true" />}
-        {(tone === "bad" || tone === "warn") && <span className={`size-1.5 flex-none rounded-full ${tone === "bad" ? "bg-[#e0453b]" : "bg-[#f0a91a]"}`} aria-hidden="true" />}
-        {label}
-      </span>
-      <span className={`mt-1.5 block text-center text-[22px] leading-none font-bold tracking-[-0.02em] tabular-nums ${color}`}>
+  return (
+    <div className="flex items-center gap-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-[13.5px] font-semibold tracking-[-0.01em] text-ink">{label}</p>
+        {detail && <p className="mt-0.5 truncate text-[12px] text-faint">{detail}</p>}
+      </div>
+      <p className={`flex-none text-[28px] leading-none font-bold tracking-[-0.03em] tabular-nums ${muted ? "text-[#b4bacb]" : "text-ink"}`}>
         <CountUp value={value} />
-        <span className="ml-1 text-[12px] font-semibold tracking-normal text-muted">{unit}</span>
-      </span>
-    </>
-  );
-  // 칸 안에서 이름·숫자를 가운데에 둔다(2026-12-06 담당자 요청: 왼쪽에 치우쳐 보임)
-  const box = "block min-w-0 px-2 text-center";
-  return href ? (
-    <Link href={href} className={`${box} rounded-md transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-brand-sky`}>
-      {body}
-    </Link>
-  ) : (
-    <div className={box}>{body}</div>
+        <span className="ml-1 text-[13px] font-semibold tracking-normal text-faint">{unit}</span>
+      </p>
+    </div>
   );
 }
 
-/** 숫자 칸 묶음(가는 세로선) */
-export function Stats({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <div className={`grid auto-cols-fr grid-flow-col divide-x divide-line-soft ${className}`}>{children}</div>;
+/** 가는 선 + 작은 제목(오른쪽에 옅은 보조 글자) */
+export function Section({ title, right, className = "", children }: { title: string; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={`mt-2.5 border-t border-line-soft pt-2.5 ${className}`}>
+      <p className="mb-0.5 flex items-center justify-between text-[12px] font-semibold text-faint">
+        {title}
+        {right !== undefined && <span className="font-normal tabular-nums">{right}</span>}
+      </p>
+      {children}
+    </div>
+  );
 }
 
-/** 카드 아래 목록 공통 줄(규제 '다가오는 기한' · 입찰 '마감 가까운 공고') */
-export const LIST_ROW =
-  "group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-[clamp(5px,calc((100dvh_-_750px)/20_+_5px),8px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky";
+/** 목록 한 줄(모든 카드 공통). 줄 높이는 화면 높이에 맞춘다 */
+export const ROW =
+  "group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[clamp(5px,calc((100dvh_-_750px)/20_+_5px),9px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky";
+/** 목록 줄 맨 왼쪽 칸(D-N · 중요도 · 시각 · 기사 등, 같은 너비) */
+export const LEAD = "w-12 flex-none text-[12px] font-bold tabular-nums";
+/** 목록 줄 가운데 이름 */
+export const ROW_TITLE = "min-w-0 flex-1 truncate text-[13.5px] font-semibold tracking-[-0.01em] text-ink group-hover:text-brand-navy";
+/** 목록 줄 오른쪽 옅은 글자 */
+export const ROW_SIDE = "flex-none max-w-[38%] truncate text-[12px] text-faint tabular-nums";
+
+/** 줄 사이 가는 선(첫 줄 위에는 없음). 줄을 숨겨도 마지막 줄 아래에 선이 남지 않게 divide-y 대신 쓴다 */
+export const LIST_ITEM = "border-line-soft [&:not(:first-child)]:border-t";
 /** 목록 줄 수를 화면 높이에 맞춘다(스크롤 없이 한 화면): 1000px 아래 2줄, 1060px 아래 3줄, 그 위 4줄 */
 export const LAST_ROW_SHORT = "[@media(max-height:1000px)]:nth-3:hidden [@media(max-height:1060px)]:nth-4:hidden";
 
-/** D-N 작은 표: 7일 이내 빨강 + 물결, 그 밖 남색 */
-export function DBadge({ days }: { days: number }) {
-  const tone = days <= 7 ? `bg-[#fdecea] text-[#c0362c] ${styles.pulseRed}` : "bg-[#eef2f8] text-brand-navy";
-  return <span className={`w-12 flex-none rounded-md text-center text-[11px] leading-[20px] font-bold tabular-nums ${tone}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
+/** D-N 글자: 7일 이내 빨강, 그 밖 남색 */
+export function Due({ days }: { days: number | null }) {
+  if (days === null) return <span className={`${LEAD} text-faint`}>—</span>;
+  return <span className={`${LEAD} ${days <= 7 ? TONE.bad : "text-brand-navy"}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
 }
