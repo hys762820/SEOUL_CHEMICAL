@@ -189,6 +189,26 @@ export function getBidTonPrice(amount: number | null, input: PriceInput, options
   return { withVat, withoutVat: withVat / ratio, isUnitBid };
 }
 
+/**
+ * 투찰·낙찰 금액이 단위당 단가인지. true 는 단가, false 는 총액, null 은 알 수 없음이다.
+ * 목록에서 총액과 단가가 한 칸에 섞여 보이지 않게 딱지를 달 때 쓴다. 톤당 단가 계산에는 쓰지 않는다.
+ * - 톤당 단가를 낼 수 있는 공고는 그 계산의 판별(getBidTonPrice)을 그대로 따른다.
+ * - 못 내는 공고('1식', 포 단위, 품목 여러 개)는 추정단가나 배정예산과 견준다.
+ *   수량이 1이면 단가와 총액이 같은 값이라 추정단가로는 가리지 않는다.
+ */
+export function isUnitAmount(amount: number | null, input: PriceInput): boolean | null {
+  if (amount === null || amount <= 0) return null;
+  if (!input.confirmedTons) {
+    const ton = getBidTonPrice(amount, input);
+    if (ton.withoutVat !== null) return ton.isUnitBid;
+  }
+  if (input.unitPrice && input.unitPrice > 0 && input.quantity && input.quantity > 1 && amount <= input.unitPrice * UNIT_BID_MAX_RATIO) return true;
+  // 예산이 수량보다 작으면(단위당 1원 미만) 예산 칸에 단가를 적은 공고라, 낙찰 금액도 단가다.
+  if (input.budgetAmount && input.quantity && input.budgetAmount < input.quantity) return true;
+  const kind = getBasisKind(amount, input.budgetAmount);
+  return kind === "unit" ? true : kind === "total" ? false : null;
+}
+
 export type BasisTonPrice = BidTonPrice & {
   /** contract: 계약(실제 공급 업체) 기준, award: 최종 낙찰자 기준 */
   basis: "contract" | "award";

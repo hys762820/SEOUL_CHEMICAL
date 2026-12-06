@@ -7,8 +7,9 @@ import { ItemPicker } from "../_components/item-picker";
 import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../_lib/format";
 import { parseItemIds } from "../_lib/item-param";
 import { bidPriceInput } from "../_lib/notice-items";
-import { getBidTonPrice } from "../_lib/price";
-import { countResultsByItem, currentSource, getLastRuns, listItems, listResults, RESULT_LIST_LIMIT, toPriceInput, type ResultWithNotice } from "../_lib/queries";
+import { ownBizNo } from "../_lib/own-company";
+import { getBidTonPrice, isUnitAmount } from "../_lib/price";
+import { countResultsByItem, currentSource, getLastRuns, listBidsOfCompany, listItems, listResults, recentResultIds, RESULT_LIST_LIMIT, toPriceInput, type RankRow, type ResultWithNotice } from "../_lib/queries";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -28,8 +29,8 @@ function one(value: string | string[] | undefined): string {
  * 품목을 여러 개 골랐으면 품목마다 읽어 한 목록으로 합친다. 하나 이하면 그대로 읽는다(0개는 전체).
  * 정렬은 listResults 와 같다(최근에 개찰한 순).
  */
-async function listResultsOfItems(itemIds: number[], keyword: string): Promise<{ rows: ResultWithNotice[]; keywordCut: boolean }> {
-  const base = { keyword: keyword || undefined };
+async function listResultsOfItems(itemIds: number[], keyword: string, resultIds?: number[]): Promise<{ rows: ResultWithNotice[]; keywordCut: boolean }> {
+  const base = { keyword: keyword || undefined, resultIds };
   if (itemIds.length <= 1) return listResults({ ...base, itemId: itemIds[0] });
   const lists = await Promise.all(itemIds.map((itemId) => listResults({ ...base, itemId })));
   const opened = (row: ResultWithNotice) => (row.result.opened_at ? Date.parse(row.result.opened_at) : -Infinity);
@@ -42,6 +43,11 @@ async function listResultsOfItems(itemIds: number[], keyword: string): Promise<{
   return { rows, keywordCut: lists.some((list) => list.keywordCut) };
 }
 
+/** 총액이 아니라 단가로 낸 금액에 다는 딱지 */
+function UnitTag() {
+  return <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted">단가 투찰</span>;
+}
+
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
   await requireAllowedUser();
   const params = await searchParams;
@@ -52,13 +58,25 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   );
   const itemText = itemIds.join(",");
   const keyword = one(params.q).slice(0, 40);
+  // 우리 회사를 지정했으면(BID_OWN_BIZ_NO) 우리 투찰을 줄마다 보여 주고, 참여한 개찰만 골라 볼 수 있다.
+  const own = ownBizNo();
+  const ownBids: Map<number, RankRow> = own ? await listBidsOfCompany(own) : new Map();
+  const mineOnly = own !== null && one(params.mine) === "1";
   const [{ rows, keywordCut }, runs, counts] = await Promise.all([
-    listResultsOfItems(itemIds, keyword),
+    listResultsOfItems(itemIds, keyword, mineOnly ? recentResultIds(ownBids.keys()) : undefined),
     getLastRuns(),
     countResultsByItem(items.map((item) => item.id)),
   ]);
 
-  const filtered = itemIds.length > 0 || keyword !== "";
+  const filtered = itemIds.length > 0 || keyword !== "" || mineOnly;
+  const query = (mine: boolean) => {
+    const next = new URLSearchParams();
+    if (itemText) next.set("item", itemText);
+    if (keyword) next.set("q", keyword);
+    if (mine) next.set("mine", "1");
+    const text = next.toString();
+    return text ? `/bid/result?${text}` : "/bid/result";
+  };
 
   return (
     <>
@@ -73,27 +91,39 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             items={items.map((item) => ({ id: item.id, name: item.name }))}
             selected={itemIds}
             counts={Object.fromEntries(counts.byItem)}
-            baseQuery={keyword ? new URLSearchParams({ q: keyword }).toString() : ""}
+            baseQuery={new URLSearchParams({ ...(keyword ? { q: keyword } : {}), ...(mineOnly ? { mine: "1" } : {}) }).toString()}
           />
           <form action="/bid/result" className="flex items-center gap-2">
             {itemText && <input type="hidden" name="item" value={itemText} />}
+            {mineOnly && <input type="hidden" name="mine" value="1" />}
             <input type="search" name="q" defaultValue={keyword} placeholder="공고명 또는 수요기관" aria-label="공고명 또는 수요기관" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
             <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
               찾기
             </button>
           </form>
+          {own && (
+            <Link
+              href={query(!mineOnly)}
+              aria-pressed={mineOnly}
+              className={`flex h-8 items-center rounded-md border px-3 text-[13px] font-bold ${mineOnly ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-brand-navy hover:bg-brand-sky-pale"}`}
+            >
+              우리 참여만{mineOnly ? " ✓" : ""}
+            </Link>
+          )}
           <span className="ml-auto text-[12.5px] text-faint">개찰 전체 {formatNumber(counts.total)}건</span>
         </div>
         <p className="mb-3 text-[12.5px] text-muted">
-          수집한 공고 중 개찰이 끝난 것입니다. 낙찰률은 예정가격 대비이고, 톤당 낙찰 단가는 부가세를 뺀 값입니다. 공고명을 누르면 전체 순위를 봅니다.
+          수집한 공고 중 개찰이 끝난 것입니다. 낙찰률은 예정가격 대비이고, 톤당 낙찰 단가는 부가세를 뺀 값입니다. 공고명을 누르면 전체 순위를 봅니다. &lsquo;단가 투찰&rsquo;
+          딱지가 붙은 금액은 총액이 아니라 단가로 낸 금액입니다.
+          {own && <> 우리 투찰은 지금까지 {formatNumber(ownBids.size)}건입니다.</>}
         </p>
         {rows.length === 0 ? (
           <p className="py-10 text-center text-muted">
-            {filtered ? "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 입찰 공고 화면에서 ‘지금 수집’을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다."}
+            {mineOnly && ownBids.size === 0 ? "우리 회사가 참여한 개찰이 없습니다." : filtered ? "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 입찰 공고 화면에서 ‘지금 수집’을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다."}
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] border-collapse text-[13.5px]">
+            <table className={`w-full ${own ? "min-w-[1100px]" : "min-w-[960px]"} border-collapse text-[13.5px]`}>
               <thead>
                 <tr className="border-b border-line text-left text-[12.5px] text-faint">
                   <th className="px-2 py-2 font-semibold">개찰일</th>
@@ -104,6 +134,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   <th className="px-2 py-2 text-right font-semibold">낙찰금액</th>
                   <th className="px-2 py-2 text-right font-semibold">낙찰률</th>
                   <th className="px-2 py-2 text-right font-semibold">톤당 낙찰 단가</th>
+                  {own && <th className="border-l border-line-soft px-2 py-2 text-right font-semibold">우리 투찰</th>}
                 </tr>
               </thead>
               <tbody>
@@ -112,6 +143,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   const lot = priced?.lot ?? null;
                   const ton = priced ? getBidTonPrice(result.winner_amount, priced.input) : null;
                   const empty = !result.bidder_count;
+                  const unitBid = priced ? isUnitAmount(result.winner_amount, priced.input) === true : false;
+                  const mine = ownBids.get(result.id) ?? null;
+                  const mineTon = mine && priced ? getBidTonPrice(mine.bid_amount, priced.input) : null;
+                  const mineUnit = mine && priced ? isUnitAmount(mine.bid_amount, priced.input) === true : false;
+                  const mineWon = !!mine && !!result.winner_biz_no && result.winner_biz_no === own;
+                  const mineInvalid = !!mine?.remark && mine.remark !== "정상";
                   return (
                     <tr key={result.id} className="border-b border-line-soft align-top">
                       <td className="px-2 py-2.5 whitespace-nowrap text-ink">{formatDate(result.opened_at)}</td>
@@ -135,12 +172,40 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         <>
                           <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">{formatNumber(result.bidder_count)}</td>
                           <td className="px-2 py-2.5 text-ink">{result.winner_name ?? <span className="text-faint">미정</span>}</td>
-                          <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">{formatWon(result.winner_amount)}</td>
+                          <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">
+                            {formatWon(result.winner_amount)}
+                            {unitBid && <UnitTag />}
+                          </td>
                           <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">{formatRate(result.winner_rate)}</td>
                           <td className="px-2 py-2.5 text-right whitespace-nowrap">
                             {ton?.withoutVat ? <span className="font-semibold text-ink">{formatWon(ton.withoutVat)}</span> : <span className="text-faint">-</span>}
                           </td>
                         </>
+                      )}
+                      {own && (
+                        <td className={`border-l border-line-soft px-2 py-2.5 text-right whitespace-nowrap ${mine ? "bg-brand-sky-pale/40" : ""}`}>
+                          {!mine ? (
+                            <span className="text-faint">-</span>
+                          ) : (
+                            <>
+                              <div className="font-semibold text-ink">
+                                {mineWon && <span className="mr-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11.5px] font-bold text-emerald-800">낙찰</span>}
+                                {mine.rank ? `${formatNumber(mine.rank)}위` : "순위 없음"}
+                              </div>
+                              <div className="text-[12.5px] text-muted">
+                                {mineTon?.withoutVat ? (
+                                  `톤당 ${formatWon(mineTon.withoutVat)}`
+                                ) : (
+                                  <>
+                                    {formatWon(mine.bid_amount)}
+                                    {mineUnit && <UnitTag />}
+                                  </>
+                                )}
+                              </div>
+                              {mineInvalid && <div className="text-[12px] text-amber-800">{mine.remark}</div>}
+                            </>
+                          )}
+                        </td>
                       )}
                     </tr>
                   );
@@ -148,6 +213,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </tbody>
             </table>
           </div>
+        )}
+        {mineOnly && ownBids.size > rows.length && itemIds.length === 0 && keyword === "" && rows.length > 0 && (
+          <p className="mt-2 text-[12.5px] text-faint">우리 투찰 {formatNumber(ownBids.size)}건 가운데 최근 {formatNumber(rows.length)}건을 보여 줍니다.</p>
         )}
         {rows.length >= RESULT_LIST_LIMIT && (
           <p className="mt-2 text-[12.5px] text-faint">최근 {RESULT_LIST_LIMIT}건만 보여 줍니다. 더 예전 것은 품목을 고르거나 공고명·수요기관으로 찾아 주세요.</p>
