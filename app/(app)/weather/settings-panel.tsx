@@ -1,11 +1,10 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { mailHTML, mailPlain, type Message } from "@/lib/weather/message";
-import { clone, plain, readTestTo, SET_DEF, subscribeTestTo, writeTestTo, type Settings } from "@/lib/weather/settings";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { Message } from "@/lib/weather/message";
+import { clone, SET_DEF, type Settings } from "@/lib/weather/settings";
 import type { StageId } from "@/lib/weather/types";
 import { FaxPreview, MailPreview, SmsPreview } from "./previews";
-import { testMailAction } from "./actions";
 import { useWeather, type SettingsTab } from "./store";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -18,17 +17,16 @@ function setP(o: Settings, p: string, v: unknown): Settings {
   (ks.reduce<unknown>((a, k) => (a as Record<string, unknown>)[k], n) as Record<string, unknown>)[last] = v;
   return n as unknown as Settings;
 }
-const validMail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 
 /**
- * 알림 설정: 안내 문구 · 발송 규칙 · 메일.
+ * 알림 설정: 안내 문구 · 발송 규칙 (메일 연동 탭은 사용자 요청으로 뺐다, 2026-12-06).
  * 저장하면 DB에 남아 모든 직원이 같은 설정을 쓴다(바꾼 사람·시각 기록). 대설 기준은 기상청 특보를 따르므로 설정 항목이 없다.
  */
 export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab; onClose?: () => void }) {
   const W = useWeather();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const stage: StageId = 1; // 알림 단계는 ① 예비 안내 하나
-  const [pc, setPc] = useState<"fax" | "sms" | "mail">(initialTab === "mail" ? "mail" : W.ch === "sms" ? "sms" : W.ch === "mail" ? "mail" : "fax");
+  const [pc, setPc] = useState<"fax" | "sms" | "mail">(W.ch === "sms" ? "sms" : W.ch === "mail" ? "mail" : "fax");
   const [D, setD] = useState<Settings>(() => clone(W.settings));
   // 미리보기는 강설 예보 화면의 '알림 미리보기'와 같은 모양(회색 판 + 팩스 한 장 통째로). 팩스가 판보다 크면 비율 그대로 줄여 한 장이 다 보이게 한다 (2026-12-06)
   const boxRef = useRef<HTMLDivElement>(null);
@@ -47,8 +45,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   });
-  // 테스트 받는 주소는 이 브라우저(localStorage)에만 둔다. 서버에서 그릴 때는 빈 값
-  const testTo = useSyncExternalStore(subscribeTestTo, readTestTo, () => "");
   const [saving, setSaving] = useState(false);
 
   // 미리보기: 선택 지역에 보낼 안내가 없으면 발송 준비 지역 중 첫 곳
@@ -85,22 +81,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
     else setD(clone(W.settings));
   };
 
-  /* 메일 테스트: 실제 발송 없이 내 메일 앱으로 확인한다 (.eml 내려받기는 사용자 요청으로 뺐다, 2026-12-06) */
-  const to = testTo.trim();
-  // 실제 메일 한 통을 테스트 주소로만 보낸다 (SMTP 설정 필요 · 로고 그림은 메일에서 깨지지 않게 뺌)
-  const [mailing, setMailing] = useState(false);
-  const sendTestMail = async () => {
-    if (!m) return;
-    if (!validMail(to)) return W.toast("테스트 받는 주소를 먼저 넣으세요");
-    setMailing(true);
-    const r = await testMailAction(to, plain(m.subject), mailHTML(m, ""), mailPlain(m));
-    setMailing(false);
-    W.toast(r.msg);
-  };
-  const openMailto = () => {
-    if (!m) return;
-    location.href = `mailto:${validMail(to) ? encodeURIComponent(to) : ""}?subject=${encodeURIComponent(plain(m.subject))}&body=${encodeURIComponent(mailPlain(m))}`;
-  };
   let form: React.ReactNode;
   if (tab === "tpl")
     form = (
@@ -148,7 +128,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
         </div>
       </>
     );
-  else if (tab === "rule")
+  else
     form = (
       <>
         <label className="sf">
@@ -168,39 +148,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
         {/* '단계별 기본 발송 시각' 칸은 예약 발송을 없애면서 뺐다 (승인하면 바로 보냄) */}
       </>
     );
-  else
-    form = (
-      <>
-        <label className="sf">
-          <span>메일 제목</span>
-          {field("mailSubject")}
-        </label>
-        {/* 메일 제목 아래 '넣기' 버튼 줄도 사용자 요청으로 뺐다 (2026-12-06) */}
-        <label className="sf">
-          <span>
-            테스트 받는 주소
-          </span>
-          <input
-            type="email"
-            placeholder="me@example.com"
-            value={testTo}
-            onChange={(e) => writeTestTo(e.target.value)}
-          />
-        </label>
-        <div className="sf-div">
-          테스트
-        </div>
-        <div className="st-test">
-          <button type="button" className="btn btn-ghost sm" onClick={sendTestMail} disabled={mailing || W.readOnly}>
-            {mailing ? "보내는 중…" : "테스트 메일 보내기"}
-          </button>
-          <button type="button" className="btn btn-ghost sm" onClick={openMailto}>
-            내 메일 앱으로 열기
-          </button>
-        </div>
-      </>
-    );
-
   return (
     <>
       {/* 제목·설명 줄은 창(지도 화면의 톱니 버튼)으로 열 때만. 설정 페이지에는 페이지 제목이 따로 있어 뺀다 */}
@@ -229,16 +176,12 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           [
             ["tpl", "안내 문구"],
             ["rule", "발송 규칙"],
-            ["mail", "메일 연동"],
           ] as const
         ).map(([k, l]) => (
           <button
             key={k}
             className={tab === k ? "on" : ""}
-            onClick={() => {
-              setTab(k);
-              if (k === "mail") setPc("mail");
-            }}
+            onClick={() => setTab(k)}
           >
             {l}
           </button>
