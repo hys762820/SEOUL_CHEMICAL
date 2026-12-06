@@ -6,12 +6,12 @@ import { aggregate, type RegionAgg } from "@/lib/weather/aggregate";
 import { regionInfo, type Cell, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
 import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, whenTxt, type Cal, type RegionMeta } from "@/lib/weather/forecast";
 import { stages as stagesOf, type Stage } from "@/lib/weather/history";
-import { message, type Message } from "@/lib/weather/message";
+import { mailHTML, message, type Message } from "@/lib/weather/message";
 import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, inBundle, sigOn, type BundleKey, type Target } from "@/lib/weather/recipients";
 import type { Settings } from "@/lib/weather/settings";
 import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
 import type { NewRecipient, RecipientPatch } from "@/lib/weather/server/recipients";
-import { ackAction, approveAction, cancelAction, editAction, optoutAction, recipientAddAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
+import { ackAction, approveAction, cancelAction, editAction, optoutAction, recipientAddAction, recipientDeleteAction, recipientEditAction, resendAction, saveFilterAction, saveSettingsAction, setSampleModeAction } from "./actions";
 
 /* ───────── 상태 모양 ───────── */
 export type DrawerFilter = "all" | "check";
@@ -222,11 +222,23 @@ function useWeatherState(data: WeatherData) {
     if (nx) setStage(nx);
   };
 
-  const openDrawer = (k: string, kd: RecipientType = kind) => {
+  // 묶음 발송 창의 '대상 조정'으로 수신처 목록을 열면 그 창(backModal)을 기억했다가 '묶음 발송으로 돌아가기'로 다시 연다 (2026-12-06)
+  const [backModal, setBackModal] = useState<ModalState | null>(null);
+  const openDrawer = (k: string, kd: RecipientType = kind, back: ModalState | null = null) => {
     setDrawer({ open: true, k, kind: kd, q: "", f: "all", exp: new Set(), more: {} });
+    setBackModal(back);
     if (sel !== k) setSel(k);
   };
-  const closeDrawer = () => setDrawer((d) => ({ ...d, open: false }));
+  const closeDrawer = () => {
+    setDrawer((d) => ({ ...d, open: false }));
+    setBackModal(null);
+  };
+  /** 수신처 목록을 닫고 기억해 둔 묶음 발송 창을 다시 연다 (고른 채널 등은 그대로, 대상 수는 바뀐 값으로 다시 센다) */
+  const backToModal = () => {
+    const m = backModal;
+    closeDrawer();
+    if (m) setModal(m);
+  };
 
   /* 대상 조정 저장 (화면에 먼저 반영하고 서버에 저장) */
   const updateFilter = (k: string, kd: RecipientKind, fn: (f: FilterRow) => FilterRow) => {
@@ -272,6 +284,16 @@ function useWeatherState(data: WeatherData) {
       router.refresh();
     }
     return r.ok;
+  };
+  /** 수신처 삭제 (수신처 보기 '⋯' 메뉴): 저장되면 화면에서 바로 빼고, 묶음 발송·지도의 대상 수도 그 자리에서 다시 센다 */
+  const deleteRecipient = async (id: string) => {
+    if (!data.db) return toast("저장소 연결 안 됨 · 읽기 전용");
+    const r = await recipientDeleteAction(id);
+    toast(r.msg);
+    if (r.ok) {
+      setRecipients((R) => R.filter((x) => x.id !== id));
+      router.refresh();
+    }
   };
   const addRecipient = async (input: NewRecipient) => {
     if (!data.db) {
@@ -365,7 +387,8 @@ function useWeatherState(data: WeatherData) {
       channels: [...m.ch],
       scheduledAt: when ? when.toISOString() : null,
       periodText: r.info.ev ? cal.periodText(r.info.ev) : null,
-      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [] },
+      // html: 실제 메일 본문 (알림 미리보기의 메일과 같은 모양 · 로고 그림은 메일에서 깨지지 않게 뺌)
+      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && m.ch.has("mail") ? mailHTML(msg, "") : undefined },
       alertId: alertFor(m.k)?.id ?? null,
       isSample: sample,
     });
@@ -501,12 +524,15 @@ function useWeatherState(data: WeatherData) {
     messageFor,
     openDrawer,
     closeDrawer,
+    backModal,
+    backToModal,
     toggleSig,
     toggleSigs,
     toggleUnit,
     resetFilter,
     setOptout,
     editRecipient,
+    deleteRecipient,
     addRecipient,
     openApprove,
     openEdit,

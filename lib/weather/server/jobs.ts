@@ -25,7 +25,7 @@ async function bundleRecipients(regionKey: string, kind: RecipientKind, sigungu:
   const isSample = await sampleRecipientsFlag(sampleMode);
   const out: Recipient[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db().from("weather_recipients").select("*").eq("is_sample", isSample).eq("region_key", regionKey).in("kind", [...BUNDLE_TYPES[kind]]).order("id").range(from, from + 999);
+    const { data, error } = await db().from("weather_recipients").select("*").eq("is_sample", isSample).is("deleted_at", null).eq("region_key", regionKey).in("kind", [...BUNDLE_TYPES[kind]]).order("id").range(from, from + 999);
     if (error) throw new Error(error.message);
     out.push(...(data as Row[]).map(toRecipient));
     if (data.length < 1000) break;
@@ -46,7 +46,8 @@ export type ApproveInput = {
   /** null 또는 지금보다 이른 시각이면 즉시 발송 */
   scheduledAt: string | null;
   periodText: string | null;
-  message: { subject: string; title: string; lines: string[] };
+  /** html: 메일로 보낼 본문 (알림 미리보기의 메일과 같은 모양) */
+  message: { subject: string; title: string; lines: string[]; html?: string };
   alertId: number | null;
   isSample: boolean;
 };
@@ -130,14 +131,14 @@ export async function dispatchJob(id: number): Promise<void> {
   }
   // 샘플 예보로 승인한 건은 실제 수신처라도 언제나 모의 발송 (시연 중 실수 방지)
   const sender = job.is_sample ? mockSender : getSender();
-  const msg = (job.message ?? {}) as { subject?: string; title?: string; lines?: string[] };
+  const msg = (job.message ?? {}) as { subject?: string; title?: string; lines?: string[]; html?: string };
   let anyOk = false;
   for (const ch of job.channels as Channel[]) {
     const to = recipients.map((r) => r[CONTACT[ch]]).filter((x): x is string => !!x);
     let ok = 0,
       fail = 0;
     try {
-      const r = await sender.send({ channel: ch as SendChannel, to, subject: msg.subject ?? "", body: [msg.title, ...(msg.lines ?? [])].join("\n") });
+      const r = await sender.send({ channel: ch as SendChannel, to, subject: msg.subject ?? "", body: [msg.title, ...(msg.lines ?? [])].join("\n"), html: ch === "mail" ? msg.html : undefined });
       ok = r.ok;
       fail = r.fail;
     } catch {

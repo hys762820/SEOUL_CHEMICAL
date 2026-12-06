@@ -18,6 +18,8 @@ export function HeaderMenu({
   align = "left",
   multi = false,
   sort = false,
+  head = false,
+  children,
 }: {
   label: string; // 칸 이름
   current: string | null; // 걸린 값(없으면 null)
@@ -25,6 +27,12 @@ export function HeaderMenu({
   align?: "left" | "right";
   multi?: boolean;
   sort?: boolean; // 정렬 메뉴("정렬: 최신 순 ▾", 목록 위 오른쪽). 화면 읽기 이름이 "바꾸기"
+  /**
+   * 왼쪽 표 머리줄 거르기(2026-12-05): 상자 없이 머리줄 글자 + 작은 ▼. 걸려 있으면 고른 값을 글자로("최근 30일 ▼"), 하늘색 #1c6f99.
+   * children: 선택 상자 맨 아래에 붙일 것(날짜 ▼ 의 "기간 설정…" 칸)
+   */
+  head?: boolean;
+  children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
@@ -61,14 +69,18 @@ export function HeaderMenu({
         aria-label={sort ? `${label} (정렬 바꾸기)` : `${label} 거르기${current ? ` (지금: ${current})` : ""}`}
         onClick={() => setOpen((v) => !v)}
         title={current ? `${label}: ${current}` : undefined}
-        className={`inline-flex items-center gap-0.5 rounded px-0.5 whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
-          current ? "font-extrabold text-brand-navy" : ""
-        }`}
+        className={
+          head
+            ? `inline-flex max-w-full items-center gap-1 rounded whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`
+            : `inline-flex items-center gap-0.5 rounded px-0.5 whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
+                current ? "font-extrabold text-brand-navy" : ""
+              }`
+        }
       >
-        {label}
-        {/* 고른 값은 표 위 조건 칩에 보인다(좁은 칸에서 줄이 깨지지 않게 여기서는 굵게만) */}
-        <span aria-hidden className="text-[10px]">
-          ▾
+        {head ? <span className="truncate">{current ?? label}</span> : label}
+        {/* 머리줄 거르기가 아니면 고른 값은 표 위 조건 칩에 보인다(좁은 칸에서 줄이 깨지지 않게 여기서는 굵게만) */}
+        <span aria-hidden className={head ? "text-[9px]" : "text-[10px]"}>
+          {head ? "▼" : "▾"}
         </span>
       </button>
       {open && (
@@ -95,6 +107,7 @@ export function HeaderMenu({
               {o.label}
             </Link>
           ))}
+          {children}
         </span>
       )}
     </span>

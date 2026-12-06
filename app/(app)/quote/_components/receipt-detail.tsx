@@ -16,7 +16,7 @@ import { PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unlo
 import { EstimateWorkspace } from "./estimate-editor";
 import { SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
-import { buttonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { headButtonClass, headPrimaryButtonClass, headSecondaryButtonClass } from "./fields";
 import { STAGE_TONE } from "./history-filters";
 import { SavedProgress } from "./progress-panel";
 import { timeWindowText, type DeliveryAlert, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
@@ -155,7 +155,9 @@ export function ReceiptDetail({
 
   return (
     <>
-      <section className="mb-1 rounded-xl border border-line bg-white px-4 pt-2.5 pb-3">
+      {/* 접수 내역 보기에서는 흰 카드가 화면 아래 끝까지 늘어난다(2026-12-05 담당자 요청).
+          위쪽 메뉴 64 + 본문 위 여백 24 + '← 이력관리 목록' 줄 40 + 아래 여백 24 + 카드 아래 4 = 156px 을 뺀 높이. */}
+      <section className={`mb-1 rounded-xl border border-line bg-white px-4 pt-2.5 pb-3 ${view === "sheet" ? "min-[900px]:min-h-[calc(100dvh-156px)]" : ""}`}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <h1 className="min-w-0 text-[20px] leading-tight font-extrabold tracking-[-0.03em] break-words">{draft.apartmentName || record.apartment_name}</h1>
           <span className="flex items-center gap-3">
@@ -167,11 +169,11 @@ export function ReceiptDetail({
             {/* 접수 내역에서는 이 접수를 회사 접수내역 양식 엑셀로(이력관리 내보내기와 같은 양식, 다시 불러오기 가능), 견적서에서는 견적서를 받는다. */}
             {view === "sheet" ? (
               dirty ? (
-                <button type="button" className={primaryButtonClass} disabled title="고친 내용을 먼저 저장하세요. 저장한 내용으로 내려받습니다.">
+                <button type="button" className={headPrimaryButtonClass} disabled title="고친 내용을 먼저 저장하세요. 저장한 내용으로 내려받습니다.">
                   엑셀 내려받기
                 </button>
               ) : (
-                <a href={`/quote/history/export?ids=${record.id}`} download className={primaryButtonClass}>
+                <a href={`/quote/history/export?ids=${record.id}`} download className={headPrimaryButtonClass}>
                   엑셀 내려받기
                 </a>
               )
@@ -180,17 +182,17 @@ export function ReceiptDetail({
             )}
             {editing ? (
               <>
-                <button type="button" className={buttonClass} disabled={saving} onClick={cancel}>
+                <button type="button" className={headButtonClass} disabled={saving} onClick={cancel}>
                   취소
                 </button>
-                <button type="button" className={primaryButtonClass} disabled={!dirty || saving} onClick={save}>
+                <button type="button" className={headPrimaryButtonClass} disabled={!dirty || saving} onClick={save}>
                   {saving ? "저장 중" : "수정 저장"}
                 </button>
               </>
             ) : (
               <button
                 type="button"
-                className={secondaryButtonClass}
+                className={headSecondaryButtonClass}
                 onClick={() => {
                   setMessage("");
                   setEditMode(true);
@@ -279,23 +281,41 @@ function StageBadge({ record }: { record: ReceiptRecord }) {
 
 /** '접수 내역 | 견적서' 붙은 단추 두 개. 고른 쪽이 남색으로 채워진다. */
 function ViewSwitch({ view, onChange }: { view: "sheet" | "estimate"; onChange: (view: "sheet" | "estimate") => void }) {
-  const item = (key: "sheet" | "estimate", name: string) => (
+  // 옅은 회색 판 위의 두 칸. 고른 칸은 남색으로 떠오르고, 칸마다 아이콘(표 / 문서)으로 무엇을 보는지 바로 알 수 있다(2026-12-05 담당자 요청).
+  const item = (key: "sheet" | "estimate", name: string, icon: React.ReactNode) => (
     <button
       type="button"
       role="tab"
       aria-selected={view === key}
-      className={`h-9 cursor-pointer px-4 text-[13px] font-bold focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
-        view === key ? "bg-brand-navy text-white" : "bg-white text-ink hover:bg-brand-sky-pale hover:text-brand-navy"
+      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-3.5 text-[12.5px] font-bold transition-colors focus-visible:outline-3 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+        view === key ? "bg-brand-navy text-white shadow-[0_2px_6px_rgba(31,42,97,0.25)]" : "text-muted hover:bg-white hover:text-brand-navy"
       }`}
       onClick={() => onChange(key)}
     >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {icon}
+      </svg>
       {name}
     </button>
   );
   return (
-    <span role="tablist" aria-label="보기" className="inline-flex overflow-hidden rounded-lg border border-line [&>button+button]:border-l [&>button+button]:border-line">
-      {item("sheet", "접수 내역")}
-      {item("estimate", "견적서")}
+    <span role="tablist" aria-label="보기" className="inline-flex gap-1 rounded-lg border border-line bg-[#eef1f6] p-[3px]">
+      {item(
+        "sheet",
+        "접수 내역",
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <path d="M3 10h18M3 15h18M9 4v16" />
+        </>,
+      )}
+      {item(
+        "estimate",
+        "견적서",
+        <>
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+          <path d="M14 3v5h5M9 13h6M9 17h4" />
+        </>,
+      )}
     </span>
   );
 }
@@ -550,6 +570,7 @@ function DetailDownload({ estimate, target }: { estimate: Estimate; target: Temp
     <>
       <SaveMenu
         label="견적서 내려받기"
+        small
         busy={pdf.busy}
         onPdf={() => void pdf.savePdf()}
         onPrint={printer.print}

@@ -3,8 +3,8 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ColumnFilterButton } from "../_components/column-filter";
-import { secondaryButtonClass } from "../_components/fields";
-import { HistoryFilters } from "../_components/history-filters";
+import { smallSecondaryButtonClass } from "../_components/fields";
+import { HistoryFilters, PeriodSwitch } from "../_components/history-filters";
 import { BulkProgress, DeleteSelected, ExportMenu, SelectAll, SelectBox, SelectToggle } from "../_components/receipt-select";
 import { SavedProgress } from "../_components/progress-panel";
 import { TempBadge } from "../_components/temp-badge";
@@ -59,8 +59,9 @@ async function Screen({ searchParams }: { searchParams: Search }) {
   await requireAllowedUser();
 
   const params = await searchParams;
-  const filters = readFilters(params);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  // 기간이 없으면 최근 1달(readFilters). 목록·카드가 같은 기간을 쓴다.
+  const filters = readFilters(params, today);
   const sizeParam = Math.trunc(Number(params.size));
   const size = (PAGE_SIZES as readonly number[]).includes(sizeParam) ? sizeParam : PAGE_SIZES[0];
 
@@ -115,11 +116,21 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 
   return (
     // '선택'을 누르면 이 상자에 data-selecting 이 붙어 체크 칸이 펼쳐진다.
-    <div id="receipt-list" className="group/list">
+    // 기본 크기를 브라우저 110% 로 본 것처럼 키운다(2026-12-05 담당자 요청: 글자가 작다). 위쪽 메뉴·왼쪽 메뉴는 그대로, 휴대폰(900px 아래)도 그대로.
+    // 목록 상자가 화면 아래까지 채운다(접수가 적거나 없어도 아래에 큰 빈 곳이 남지 않게, 2026-12-06 담당자 요청).
+    // 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이. 900px 이상은 1.1배로 그리므로 1.1로 나눈다.
+    <div
+      id="receipt-list"
+      className="group/list flex flex-col min-[721px]:min-h-[calc(100dvh-112px)] min-[900px]:min-h-[calc((100dvh-112px)/1.1)] min-[900px]:[zoom:1.1]"
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
-        <PageHead title="이력관리" />
+        {/* 제목 바로 옆에 기간 빠른 선택(1주 · 1달 · 전체, 기본 1달). 목록·카드·내보내기가 같은 기간을 쓴다. */}
+        <div className="flex flex-wrap items-center gap-3 [&>div:first-child]:mb-0">
+          <PageHead title="이력관리" />
+          <PeriodSwitch filters={filters} size={size} today={today} />
+        </div>
         <div className="ml-auto flex flex-wrap gap-2">
-          <Link href="/quote/import" className={secondaryButtonClass}>
+          <Link href="/quote/import" className={smallSecondaryButtonClass}>
             불러오기
           </Link>
           {/* 회사 접수내역 양식의 엑셀(.xlsx)로 받는다. 검색 결과 전체, 고른 이력, 기간 중에서 고른다. */}
@@ -128,7 +139,8 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       </div>
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
-      <Panel>
+      {/* 공용 Panel 과 같은 모양에 남는 높이를 채우는 상자(아래 여백 없음) */}
+      <section className="flex flex-1 flex-col rounded-xl border border-line bg-white px-5 py-[18px]">
         {/* 목록 상자 맨 위의 작은 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다.
             상자 위쪽 여백(18px)을 당겨 버튼 위·아래 빈 곳을 똑같이 10px 로 맞춘다. */}
         <div className="-mt-2 mb-2.5 flex flex-wrap items-center gap-1.5">
@@ -216,9 +228,12 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             ))}
           </ul>
         </div>
-        {rows.length === 0 && <p className="py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
-        <Pager page={page} pages={pages} size={size} total={found.length} href={listHref} />
-      </Panel>
+        {/* 없으면 안내를 남는 자리 가운데에, 페이지 줄은 상자 맨 아래에 */}
+        {rows.length === 0 && <p className="grid flex-1 place-items-center py-8 text-center text-muted">조건에 맞는 접수가 없습니다.</p>}
+        <div className="mt-auto">
+          <Pager page={page} pages={pages} size={size} total={found.length} href={listHref} />
+        </div>
+      </section>
     </div>
   );
 }
@@ -262,8 +277,11 @@ function Pager({
         {arrow(page - 1, "‹", "이전 페이지")}
         {numbers.map((n, i) =>
           n === 0 ? (
-            <span key={`gap-${i}`} className={`${step} font-normal text-faint`} aria-hidden>
-              …
+            // 글자 '…'는 아래쪽에 붙어 보여서, 가운데에 작은 점 세 개를 그린다.
+            <span key={`gap-${i}`} className={`${step} gap-[3px] text-faint`} aria-hidden>
+              <span className="size-[3px] rounded-full bg-current" />
+              <span className="size-[3px] rounded-full bg-current" />
+              <span className="size-[3px] rounded-full bg-current" />
             </span>
           ) : n === page ? (
             <span key={n} aria-current="page" className={`${step} bg-brand-navy text-white`}>

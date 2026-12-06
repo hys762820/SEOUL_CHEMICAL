@@ -52,8 +52,9 @@ export function rowsFromOrders(orders: OrderLine[]): OrderRow[] {
       quoteNo: t(r.quote_no),
       receivedAt: t(r.receipt_date).slice(0, 10),
       orderedAt: t(r.order_date).slice(0, 10),
-      // 납품요청일·희망 시간은 배차 저장(같은 표)에서 이미 읽으므로 여기서는 날짜만 넘긴다
-      deliveryDate: t(r.delivery_date).slice(0, 10),
+      // 납품요청일은 배차가 저장한 같은 표(quote_delivery_dates)라 배차 저장에서 이미 읽는다. 여기서 또 넘기면
+      // [✕ 날짜 비우기] 직후(지우기가 저장되기 전) 다시 불러올 때 지운 날짜가 '엑셀 확정 배송일'처럼 되살아난다 (2026-12-06)
+      deliveryDate: "",
       timeText: "",
       apartment: t(r.apartment_name),
       regionText: [t(r.sido), t(r.sigungu), t(r.district)].filter(Boolean).join(" "),

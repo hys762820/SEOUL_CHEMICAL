@@ -5,6 +5,7 @@ import { getAuFrlAdapter } from "./au-frl";
 import { getCaJusticeAdapter } from "./ca-justice";
 import { getCnGovAdapter } from "./cn-gov";
 import { getCnMemAdapter } from "./cn-mem";
+import { getEuA2mAdapter } from "./eu-a2m";
 import { getEuCellarAdapter } from "./eu-cellar";
 import { getInDcpcAdapter } from "./in-dcpc";
 import type { OverseasSiteAdapter, OverseasSource } from "./common";
@@ -35,6 +36,7 @@ const PICK: Record<OverseasSource, (useSample: boolean) => OverseasSiteAdapter> 
   "kr-kotra-cn": (useSample) => getKotraAdapter("kr-kotra-cn", useSample),
   "kr-kotra-jp": (useSample) => getKotraAdapter("kr-kotra-jp", useSample),
   "tw-moj": getTwMojAdapter,
+  "eu-a2m": getEuA2mAdapter, // EU 수입 조치(44단계)
 };
 
 export function getOverseasAdapter(source: OverseasSource, useSample = false): OverseasSiteAdapter {

@@ -33,5 +33,20 @@
 
 - 표와 샘플 데이터는 `supabase/migrations/`, `supabase/seeds/weather.sql`에 추가한다. 표 이름은 `weather_`로 시작한다.
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
+- 내부 알림 종 버튼(`_components/global-bell.tsx`)은 공용 화면 틀 `app/(app)/app-shell.tsx`에 한 줄로 들어가 기상알림 밖의 모든 탭에서도 보인다 (2026-12-05, PM 승인). 기상알림 안에서는 `alert-popup.tsx`의 종이 보인다.
+
+## 수신처 삭제 (2026-12-06)
+
+- 수신처 보기의 줄 오른쪽 '⋯' 메뉴: 정보 보기·고치기 / 수신거부 처리 / 수신처 삭제. 삭제는 한 번 더 눌러야 실행된다.
+- 행을 지우지 않고 `weather_recipients.deleted_at`·`deleted_by`만 적는다 (마이그레이션 `20261206084758_weather_recipient_soft_delete.sql`). 화면·묶음 발송·실제 발송 대상에서 빠지고, 지난 발송 이력은 남는다.
+- 엑셀을 다시 가져와도 삭제는 유지된다. 같은 이름·지역으로 '수신처 추가'를 하면 새로 만들지 않고 되살린다.
+
+## 메일 발송 (2026-12-06, 병합 담당 승인)
+
+- 공용 발송 어댑터 `lib/adapters/sender/`에 메일 실제 발송을 붙였다 (`mail.ts`, `real.ts`의 mail). 팩스·문자·알림톡은 아직 실제 발송이 없다.
+- 유료 서비스 없이 메일 계정의 SMTP로 보낸다. 패키지 `nodemailer`.
+- 환경 변수: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`(Gmail은 앱 비밀번호), `MAIL_FROM`. 개발 중에는 개인 Gmail, 회사로 넘길 때는 이 값만 회사 메일로 바꾼다.
+- 거래처 발송은 지금처럼 `REAL_SEND_ENABLED=true`일 때만 실제로 나간다. 샘플 예보로 승인한 건은 언제나 모의 발송.
+- 알림 설정 > 메일 연동의 '테스트 메일 보내기'는 테스트 받는 주소 한 곳에만 실제로 한 통 보낸다 (SMTP 설정 필요).
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.

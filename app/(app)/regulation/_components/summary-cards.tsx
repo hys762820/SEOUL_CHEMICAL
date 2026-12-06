@@ -3,11 +3,11 @@ import type { ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
 import { MoreToggle } from "./more-toggle";
-import { SUMMARY_CARD_LINKS, viewHref } from "./view";
+import { SUMMARY_CARD_LINKS, seoulDay, shortDateTime, viewHref } from "./view";
 import type { ListKind, OverseasCountry, ViewState } from "./view";
 
 // 요약 카드 3개(규제 변경 / 법령 변경 / 새 해외 문서, 2026-12-04 "바뀐 …"에서 바꿈). 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.
-// "최근 7일" 기준은 카드 바로 위 한 줄(check-line.tsx)에만 쓰고 카드마다 반복하지 않는다(2026-12-03).
+// "최근 7일" 기준과 확인 시각은 카드마다 제목 줄 오른쪽 작은 회색 글씨(2026-12-05, 카드 위 한 줄 check-line.tsx 는 없앰).
 // - 규제 변경·법령 변경 = 날짜(detected_at)가 최근 7일인 줄 수(확인 여부·불러온 개정 이력 여부와 상관없이, 알림 꺼진 품목은 바뀐 규제에서 뺌, screen-data.ts loadSummary).
 // - 새 해외 문서 = regulation_overseas_docs 에서 처음 본 날(first_seen_at)이 최근 7일인 켜진 줄 수 = 해외 규제 목록 [최근 7일] 전체 건수(overseas-screen.ts loadOverseasSummary).
 // 카드 왼쪽(제목·설명·숫자)을 누르면: 규제 변경 → 변경 내역(구분 규제, 최근 7일), 법령 변경 → 변경 내역(구분 법령, 최근 7일), 새 해외 문서 → 해외 규제(최근 7일).
@@ -37,7 +37,40 @@ type Card = {
 /** 카드 이름·누르면 갈 곳(view.ts SUMMARY_CARD_LINKS, 홈 화면 값 public.ts 와 같이 씀) */
 const cardLink = (key: CardKey) => SUMMARY_CARD_LINKS.find((c) => c.key === key)!;
 
-export function SummaryCards({ summary, overseas, view }: { summary: Summary; overseas: OverseasSummary; view: ViewState }) {
+/**
+ * 카드 제목 줄 오른쪽 작은 회색 글씨(2026-12-05, 카드 위 한 줄 check-line.tsx 를 없애고 옮김): "최근 7일 · 국내 14:16 확인".
+ * 시각은 collection_runs 의 마지막 성공 실행(screen-data.ts loadLastSuccessAt). 오늘이 아니면 뒤에 "(2일 전)"(하늘색, 빨간색 아님).
+ */
+export type CardChecks = {
+  domestic: string | null; // 국내 마지막 성공 확인(ISO)
+  overseas: string | null; // 해외 마지막 성공 확인(ISO)
+  noticesMissing: boolean; // 입법·행정예고 단계만 실패했거나 기록이 없음 → 법령 변경 카드 아래 한 줄
+  today: string; // 서울 YYYY-MM-DD
+};
+
+function daysAgo(iso: string, today: string): number {
+  return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${seoulDay(iso)}T00:00:00Z`)) / 86_400_000);
+}
+
+function CheckStamp({ label, at, today }: { label: string; at: string | null; today: string }) {
+  if (!at) return <span className="text-[12px] font-normal whitespace-nowrap text-muted">최근 7일 · {label} 확인 기록 없음</span>;
+  const ago = daysAgo(at, today);
+  const time = shortDateTime(at).slice(6); // "MM/DD HH:mm" → "HH:mm"
+  return (
+    <span className="text-[12px] font-normal whitespace-nowrap text-muted tabular-nums">
+      최근 7일 · {label} {time} 확인
+      {ago > 0 && <span className="ml-1 font-semibold text-brand-sky">({ago}일 전)</span>}
+    </span>
+  );
+}
+
+export function SummaryCards({ summary, overseas, view, checks }: { summary: Summary; overseas: OverseasSummary; view: ViewState; checks: CardChecks }) {
+  const stamp: Record<CardKey, ReactNode> = {
+    regulation: <CheckStamp label="국내" at={checks.domestic} today={checks.today} />,
+    law: <CheckStamp label="국내" at={checks.domestic} today={checks.today} />,
+    notice: null,
+    overseas: <CheckStamp label="해외" at={checks.overseas} today={checks.today} />,
+  };
   const cards: Card[] = [
     {
       key: "regulation",
@@ -100,13 +133,18 @@ export function SummaryCards({ summary, overseas, view }: { summary: Summary; ov
                 aria-current={c.active ? "true" : undefined}
                 className="block rounded focus-visible:outline-2 focus-visible:outline-brand-sky"
               >
-                <p className="text-[16px] leading-tight font-extrabold text-ink">{c.title}</p>
+                <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <span className="text-[16px] leading-tight font-extrabold text-ink">{c.title}</span>
+                  {stamp[c.key]}
+                </span>
                 <p className="mt-1.5 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink tabular-nums">
                   {c.count}
                   <span className="ml-1 text-[18px] font-bold tracking-normal">건</span>
                 </p>
                 {c.count === 0 && <p className="mt-0.5 text-[13px] font-medium text-ink">{c.emptyText}</p>}
               </Link>
+              {/* 입법·행정예고 단계만 실패했거나 기록이 없을 때만(국내 확인과 같은 작업이라 보통은 쓰지 않음) */}
+              {c.key === "law" && checks.noticesMissing && <p className="text-[12px] text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
               {c.tags.length > 0 && (
                 <div className="min-w-0">
                   <p className="mb-1 text-[12px] font-bold text-ink">{c.tagLabel}</p>

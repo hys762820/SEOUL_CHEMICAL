@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { findPlaceAddress, geocodeAddresses } from "../actions";
 import { REGION_BY_ID, REGIONS, regionFromAdmin } from "../_lib/regions";
 import { findIssues, formatKg, itemSummary } from "../_lib/stops";
-import { ISSUE_LABEL, type IssueCode, type Stop } from "../_lib/types";
+import { ISSUE_ACTION, ISSUE_HELP, ISSUE_LABEL, type IssueCode, type Stop } from "../_lib/types";
 import { AddressSearchButton } from "./address-search-button";
-import { badge, btn, input } from "./ui";
+import { badge, btn, input, rowToggle } from "./ui";
 
 /** 확인 필요 표의 입력 칸·버튼 높이 (모두 같게) */
 const cell = "h-9";
@@ -78,15 +78,16 @@ export function IssueTable({
             <tbody key={key}>
               <tr className="border-t-2 border-line bg-[#f3f6fb]">
                 <td colSpan={7} className="px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" className="flex cursor-pointer items-center gap-2 text-left" onClick={() => toggle(key)} aria-expanded={open}>
-                      <span className="w-3 text-[11px] text-muted">{open ? "▼" : "▶"}</span>
-                      <span className="size-2.5 rounded-full" style={{ background: region?.color ?? "#adb5bd" }} />
-                      <b className="text-[14px] text-ink">{region?.name ?? "권역 모름 (주소 없음·권역 밖)"}</b>
+                  {/* 한 줄 높이(24px)에 모두 가운데 맞춤 */}
+                  <div className="flex min-h-6 cursor-pointer flex-wrap items-center gap-2 leading-none" onClick={rowToggle(() => toggle(key))}>
+                    <button type="button" className="flex h-6 cursor-pointer items-center gap-2 text-left" data-row-toggle aria-expanded={open}>
+                      <span className="flex w-3 items-center justify-center text-[11px] text-muted">{open ? "▼" : "▶"}</span>
+                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: region?.color ?? "#adb5bd" }} />
+                      <b className="text-[14px] leading-none text-ink">{region?.name ?? "권역 모름 (주소 없음·권역 밖)"}</b>
                     </button>
-                    <span className="text-[12.5px] text-muted">{list.length}곳</span>
+                    <span className="text-[12.5px] leading-none text-muted">{list.length}곳</span>
                     {[...counts].map(([code, n]) => (
-                      <span key={code} className={badge.issue}>
+                      <span key={code} className={`${badge.issue} inline-flex h-6 items-center leading-none`}>
                         {ISSUE_LABEL[code]} {n}
                       </span>
                     ))}
@@ -125,6 +126,9 @@ function IssueRow({
   const [msg, setMsg] = useState<string | null>(null);
   // [검색]으로 고른 주소를 미리 확인한 결과. 해결되면 [반영]으로 배차에 넣는다.
   const [check, setCheck] = useState<{ state: "checking" } | { state: "ok"; matched: string | null } | { state: "fail"; issues: IssueCode[] } | null>(null);
+  // 고쳐야 할 칸에 빨간 테두리 (확인해서 해결되면 없앤다)
+  const left: IssueCode[] = check?.state === "ok" ? [] : check?.state === "fail" ? check.issues : stop.issues;
+  const need = (...codes: IssueCode[]) => (codes.some((c) => left.includes(c)) ? "!border-[#d92d20] ring-2 ring-[#d92d20]/20" : "");
 
   /** 고른 주소로 위치를 찾아 보고, 고친 값으로 문제가 남는지 미리 본다 (아직 반영하지 않음) */
   async function runCheck(addr: string, region: string) {
@@ -191,7 +195,7 @@ function IssueRow({
   }
 
   return (
-    <tr className="border-b border-line-soft align-top">
+    <tr className="border-b border-line-soft align-middle">
       <td className="py-2 pr-2">
         <div className="font-semibold">{stop.apartment}</div>
         <div className="text-[12px] text-faint">{stop.address || stop.regionText || "(주소 없음)"}</div>
@@ -205,8 +209,8 @@ function IssueRow({
             </span>
           )}
           {stop.issues.map((i) => (
-            <span key={i} className={`${badge.issue} whitespace-nowrap`}>
-              {ISSUE_LABEL[i]}
+            <span key={i} className={`${badge.issue} cursor-help whitespace-nowrap`} title={ISSUE_HELP[i]}>
+              {ISSUE_ACTION[i]}
             </span>
           ))}
         </div>
@@ -220,8 +224,8 @@ function IssueRow({
           <p className="mt-1 flex flex-wrap items-center gap-1 text-[12px] text-[#b42318]">
             아직 남음:
             {check.issues.map((i) => (
-              <span key={i} className={badge.issue}>
-                {ISSUE_LABEL[i]}
+              <span key={i} className={`${badge.issue} cursor-help`} title={ISSUE_HELP[i]}>
+                {ISSUE_ACTION[i]}
               </span>
             ))}
           </p>
@@ -236,7 +240,7 @@ function IssueRow({
       </td>
       <td className="py-2 pr-2">
         <div className="flex items-center gap-1">
-          <input className={`${input} ${cell} w-[260px]`} value={address} onChange={(e) => {
+          <input className={`${input} ${cell} w-[260px] ${need("no-address", "geocode-failed")}`} value={address} onChange={(e) => {
               setAddress(e.target.value);
               setCheck(null);
             }} placeholder="도로명주소" />
@@ -255,7 +259,7 @@ function IssueRow({
       </td>
       <td className="py-2 pr-2">
         <input
-          className={`${input} ${cell} w-[90px] text-right`}
+          className={`${input} ${cell} w-[90px] text-right ${need("unknown-weight")}`}
           value={weight}
           onChange={(e) => setWeight(e.target.value)}
           placeholder={stop.weightKg > 0 ? formatKg(stop.weightKg) : "kg"}
@@ -263,7 +267,7 @@ function IssueRow({
         />
       </td>
       <td className="py-2 pr-2">
-        <select className={`${input} ${cell} w-[150px]`} value={regionId} onChange={(e) => setRegionId(e.target.value)}>
+        <select className={`${input} ${cell} w-[150px] ${need("out-of-area")}`} value={regionId} onChange={(e) => setRegionId(e.target.value)}>
           <option value="">주소로 자동</option>
           {REGIONS.map((r) => (
             <option key={r.id} value={r.id}>
@@ -273,7 +277,7 @@ function IssueRow({
         </select>
       </td>
       <td className="py-2 pr-2">
-        <select className={`${input} ${cell} w-[96px]`} value={unloadMethod} onChange={(e) => setUnloadMethod(e.target.value)}>
+        <select className={`${input} ${cell} w-[96px] ${need("parcel")}`} value={unloadMethod} onChange={(e) => setUnloadMethod(e.target.value)}>
           {[...new Set([stop.unloadMethod, "수작업", "지게차", "택배"].filter(Boolean))].map((m) => (
             <option key={m} value={m}>
               {m}

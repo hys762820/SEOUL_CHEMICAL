@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { regionInfo, warnName } from "@/lib/weather/engine";
 import { fmt } from "@/lib/weather/forecast";
 import { sigunguChoices } from "@/lib/weather/recipient-import";
@@ -30,6 +30,36 @@ export function TargetDrawer() {
     unitOff = W.unitOffOf(r.k, bundle),
     t = W.target(r.k, bundle);
   const [edit, setEdit] = useState<string | null>(null);
+  // 줄 오른쪽 '⋯' 메뉴 (3안 · 2026-12-06): 정보 보기·고치기 / 수신거부 / 수신처 삭제. 삭제는 한 번 더 눌러야 실행
+  const [menu, setMenu] = useState<string | null>(null);
+  const [delAsk, setDelAsk] = useState<string | null>(null);
+  // 메뉴가 목록(스크롤 칸) 아래로 넘치면 위로 펼친다 (맨 아래 줄에서 잘리지 않게)
+  useLayoutEffect(() => {
+    if (!menu) return;
+    const m = document.querySelector<HTMLElement>("#drawer .umenu");
+    if (!m) return;
+    m.classList.remove("up");
+    let box: HTMLElement | null = m.parentElement;
+    while (box && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+    const limit = box ? box.getBoundingClientRect().bottom : window.innerHeight;
+    if (m.getBoundingClientRect().bottom > limit - 8) m.classList.add("up");
+  }, [menu, delAsk]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as Element | null)?.closest?.(".umenu-w")) {
+        setMenu(null);
+        setDelAsk(null);
+      }
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (setMenu(null), setDelAsk(null));
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menu]);
   const [adding, setAdding] = useState(false);
   // 시·군·구 줄은 한 페이지에 5개씩: 경기 기준으로 창 높이(1502×718 화면)를 빈 공간 없이 채우는 수. 모든 지역·탭이 같다.
   // 지역·탭·거르기·검색이 바뀌면 1페이지로
@@ -103,9 +133,63 @@ export function TargetDrawer() {
           </div>
           <span className="ufax">{u.fax ?? u.mobile ?? u.email ?? "—"}</span>
           <span className={`ulast ${u.optout ? "u-fail" : "u-ok"}`}>{u.optout ? "수신거부" : "수신 동의"}</span>
-          <button className="mini" onClick={() => setEdit(edit === u.id ? null : u.id)} title="번호·분류·지역 보기와 고치기">
-            {edit === u.id ? "닫기" : "정보"}
-          </button>
+          <span className="umenu-w">
+            <button
+              className={`mini umore ${menu === u.id ? "on" : ""}`}
+              aria-label={`${u.name} 더보기`}
+              aria-haspopup="menu"
+              aria-expanded={menu === u.id}
+              title="정보 · 수신거부 · 삭제"
+              onClick={() => {
+                setMenu(menu === u.id ? null : u.id);
+                setDelAsk(null);
+              }}
+            >
+              ⋯
+            </button>
+            {menu === u.id && (
+              <div className="umenu" role="menu">
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setEdit(edit === u.id ? null : u.id);
+                    setMenu(null);
+                  }}
+                >
+                  {edit === u.id ? "정보 닫기" : "정보 보기·고치기"}
+                </button>
+                <button
+                  role="menuitem"
+                  disabled={W.readOnly}
+                  onClick={() => {
+                    W.setOptout(u.id, !u.optout);
+                    setMenu(null);
+                  }}
+                >
+                  {u.optout ? "수신거부 해제" : "수신거부 처리"}
+                </button>
+                <i className="umenu-sep" />
+                <button
+                  role="menuitem"
+                  className={`umenu-del ${delAsk === u.id ? "ask" : ""}`}
+                  disabled={W.readOnly}
+                  onClick={async () => {
+                    if (delAsk !== u.id) return setDelAsk(u.id);
+                    setMenu(null);
+                    setDelAsk(null);
+                    if (edit === u.id) setEdit(null);
+                    await W.deleteRecipient(u.id);
+                  }}
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" />
+                  </svg>
+                  {delAsk === u.id ? "한 번 더 누르면 삭제" : "수신처 삭제"}
+                </button>
+                {delAsk === u.id && <small className="umenu-note">목록과 발송 대상에서 빠져요. 지난 발송 이력은 남아요</small>}
+              </div>
+            )}
+          </span>
         </div>
         {edit === u.id && <UnitEdit u={u} />}
       </div>
@@ -315,6 +399,15 @@ export function TargetDrawer() {
       <div className={`dw-scrim ${dw.open ? "open" : ""}`} onClick={W.closeDrawer} />
       <aside className={`drawer ${dw.open ? "open" : ""}`} id="drawer" aria-label="발송 대상 상세" inert={!dw.open} onKeyDown={(e) => e.key === "Escape" && W.closeDrawer()}>
         <div className="dw-h">
+          {/* '대상 조정'으로 열었을 때만: 묶음 발송 창으로 바로 돌아가기 (2026-12-06) */}
+          {W.backModal && (
+            <button type="button" className="dw-back" onClick={W.backToModal}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+              묶음 발송으로 돌아가기
+            </button>
+          )}
           <div className="dw-top">
             <div>
               <h3>

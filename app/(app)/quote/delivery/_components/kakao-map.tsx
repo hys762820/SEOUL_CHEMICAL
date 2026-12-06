@@ -98,7 +98,9 @@ export function KakaoMap({
 
     const focusBounds = new k.LatLngBounds();
     for (const v of vehicles) {
-      const dim = focusId !== null && focusId !== v.id;
+      // 노선 하나를 고르면 그 노선만 그린다
+      if (focusId !== null && focusId !== v.id) continue;
+      const dim = false;
       const line = new k.Polyline({
         path: v.path.map(([lng, lat]) => new k.LatLng(lat, lng)),
         strokeWeight: dim ? 3 : 5,

@@ -3,9 +3,9 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { alertsOffItemNos, hsCodeIssues, loadItemSettings } from "./_lib/item-settings";
+import { hsAllCodes } from "./_lib/hs-files";
 import { seoulDate } from "./_lib/alert";
 import {
-  PAGE_SIZE,
   loadChangesPage,
   loadItemDetails,
   loadLastFinishedAt,
@@ -26,23 +26,23 @@ import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
 import { LawsTab } from "./_components/laws-tab";
 import { OverseasTab } from "./_components/overseas-tab";
-import { loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { loadEuMeasureGroups, loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
 import { SiteSources } from "./_components/site-sources";
-import { CheckLine } from "./_components/check-line";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
 import { SummaryCards } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
-import { APPLIES_CODES, parseView, shortDateTime } from "./_components/view";
+import { APPLIES_CODES, parseView, seoulDay, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
 import { ITEM_USES } from "./_lib/custom-items";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 import { loadNoticeCheck, loadNotices, loadNoticesPage } from "./_lib/notice-screen";
-import { adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
+import { adGazetteLines, adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
 import { loadBillCheckedOn, loadBills } from "./_lib/bill-screen";
 import { AD_GROUP_NAME } from "./_lib/antidumping-view";
 
-// 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서, 제목 줄 오른쪽에 기준·확인 시각) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 탭 화면은 "왼쪽 표 + 오른쪽 상세"(2026-12-05, _components/master-detail.tsx). 고른 줄은 ?sel= 이고, 그 줄의 상세까지 여기(서버)서 그려 보낸다.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
 // 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
 // 변경 내역 거르기·정렬: ?kind=, ?type=, ?applies=, ?sort=, ?item= (view.ts). 품목·법령-품목 짝은 품목 목록과 DB에서 읽는다(law-items.ts).
@@ -95,7 +95,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   view.item = view.itemList[0] ?? null;
   const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
   const alertsOff = alertsOffItemNos(settings);
-  const hsIssues = hsCodeIssues(settings, items);
+  const hsIssues = hsCodeIssues(settings, items, undefined, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
   const listView = view.tab === "changes";
   const noticeList = listView && view.kind === "notice"; // 변경 내역 구분 "예고": 예고 표를 따로 읽는다(2026-12-04)
   const listQuery = {
@@ -111,12 +111,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const [summary, overseasSummary, changesPage, noticesPage] = await Promise.all([
     loadSummary(db, alertsOff, today, lawItems),
     loadOverseasSummary(db, today),
-    listView && !noticeList ? loadChangesPage(db, { query: listQuery, range: periodRange(view, today), page: view.page }) : null,
-    noticeList ? loadNoticesPage(db, { query: listQuery, range: periodRange(view, today), page: view.page }) : null,
+    listView && !noticeList ? loadChangesPage(db, { query: listQuery, range: periodRange(view, today), page: view.page, pageSize: view.size }) : null,
+    noticeList ? loadNoticesPage(db, { query: listQuery, range: periodRange(view, today), page: view.page, pageSize: view.size }) : null,
   ]);
   const banners = buildBanners({
     hsIssueCount: hsIssues.length,
     newHsFileModified: lastRun?.newHsFileModified ?? null,
+    newStdFileModified: lastRun?.newStdFileModified ?? null,
     now: new Date(),
     // "코드(번호. 품명)"에서 번호를 읽어 추가 품목인지 본다(안내 문구가 다르다).
     hsApiMissing: (lastRun?.hsApiMissing ?? []).map((text) => {
@@ -131,15 +132,25 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       {/* 제목 줄(공용 PageHead와 같은 모양) + 오른쪽 작은 글씨 마지막 확인 */}
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
-        {/* 확인 시각은 요약 카드 바로 위 한 줄(CheckLine, 국내·해외 같이)에 있다(2026-12-03) */}
+        {/* 확인 시각은 요약 카드마다 제목 줄 오른쪽에 있다(2026-12-05) */}
       </div>
       <NoticeBanners banners={banners} />
-      <CheckLine domestic={lastSuccess.domestic} overseas={lastSuccess.overseas} notices={noticeCheck.at} today={today} />
-      <SummaryCards summary={summary} overseas={overseasSummary} view={view} />
+      {/* 확인 시각은 카드마다 제목 줄 오른쪽(2026-12-05, 카드 위 한 줄은 없앰). 예고 단계만 못 받았으면 법령 변경 카드 아래 한 줄 */}
+      <SummaryCards
+        summary={summary}
+        overseas={overseasSummary}
+        view={view}
+        checks={{
+          domestic: lastSuccess.domestic,
+          overseas: lastSuccess.overseas,
+          noticesMissing: !noticeCheck.at || (lastSuccess.domestic != null && seoulDay(noticeCheck.at) < seoulDay(lastSuccess.domestic)),
+          today,
+        }}
+      />
       <Tabs view={view} />
       {view.tab === "changes" && (
         <ChangesTab
-          data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: PAGE_SIZE }}
+          data={changesPage ?? { rows: [], total: 0, page: 1, pageCount: 1, pageSize: view.size }}
           view={view}
           alertsOff={alertsOff}
           today={today}
@@ -168,7 +179,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           )}
           lawCounts={new Map(items.map((it) => [it.no, lawGroupCountForItem(lawItems, it.no)]))}
           adLines={adItemLines(antidumping)}
-          lawLines={await loadOverseasLawLines(db)}
+          adGazette={adGazetteLines(antidumping)}
+          lawLines={await loadOverseasLawLines(db, items)}
         />
       )}
       {view.tab === "laws" && <LawsTab {...await loadLawView(db)} notices={await loadNotices(db)} bills={await loadBills(db)} antidumping={antidumping ? { view: antidumping, related: lawItems.get(AD_GROUP_NAME) ?? null } : null} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
@@ -183,14 +195,17 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             from: view.from,
             to: view.to,
             page: view.page,
+            pageSize: view.size,
             today,
           })}
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
           today={today}
+          euMeasures={await loadEuMeasureGroups(db, items)}
+          auAccessedOn={overseasSummary.auAccessedOn ?? today}
         />
       )}
-      {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} />}
+      {view.tab === "recipients" && <RecipientsTab recipients={await loadRecipients(db)} view={view} />}
       <FailurePopup failures={popupFailures(streaks, items)} today={today} />
       {/* 맨 아래 출처(모든 탭 같은 한 줄 + 참고용 안내 + 펼치면 국내·해외 출처·라이선스, site-sources.tsx) */}
       <SiteSources auAccessedOn={overseasSummary.auAccessedOn ?? today} billCheckedOn={await loadBillCheckedOn(db)} />

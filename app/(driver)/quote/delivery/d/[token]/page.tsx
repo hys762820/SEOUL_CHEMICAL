@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { DriverScreen, DriverShell } from "@/app/(app)/quote/delivery/_components/driver-screen";
 import { coordsOf } from "@/app/(app)/quote/delivery/_lib/driver-geo";
+import { resolveDayLink } from "@/app/(app)/quote/delivery/_lib/day-link-db";
 import { driverInitial } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
 import { TOKEN_RE } from "@/app/(app)/quote/delivery/_lib/driver-view";
 import { DEPOT } from "@/app/(app)/quote/delivery/_lib/regions";
@@ -15,9 +16,9 @@ import { DEPOT } from "@/app/(app)/quote/delivery/_lib/regions";
 // 위치는 수집하지 않는다. 아파트 좌표는 TMAP 버튼에만 쓰고 저장하지 않는다 (driver-geo.ts).
 
 export const metadata: Metadata = {
-  title: "오늘 배송 노선",
+  title: "오늘 배송 회전",
   description: "여기를 눌러 링크를 확인하세요.",
-  openGraph: { title: "오늘 배송 노선", description: "여기를 눌러 링크를 확인하세요." },
+  openGraph: { title: "오늘 배송 회전", description: "여기를 눌러 링크를 확인하세요." },
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
@@ -34,13 +35,18 @@ async function Screen({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   await connection();
   if (!TOKEN_RE.test(token)) return <DriverShell message="없는 링크입니다." />;
-  const r = await driverInitial(token);
-  if ("error" in r) return <DriverShell message={r.error} />;
+  // 하루 링크면 그 기사의 그날 노선 중 아직 안 끝난 첫 노선을 연다
+  const day = await resolveDayLink(token).catch(() => null);
+  if (day && "error" in day) return <DriverShell message={day.error} />;
+  const tripToken = day ? day.tripToken : token;
+  const r = await driverInitial(tripToken);
+  if ("error" in r) return <DriverShell message={day ? "회전을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요." : r.error} />;
   // 주소 → 좌표: 열 때마다 다시 찾는다 (카카오 결과는 저장하지 않음)
   const coords = await coordsOf(r.addrs.map((s) => s.addr));
   return (
     <DriverScreen
-      token={token}
+      token={tripToken}
+      trip={day ? { day: token, n: day.n, total: day.total, hasNext: day.hasNext } : undefined}
       initial={r.view}
       coords={Object.fromEntries(r.addrs.map((s, i) => [s.seq, coords[i]]))}
       depot={{ name: DEPOT.name, ...DEPOT.coord }}

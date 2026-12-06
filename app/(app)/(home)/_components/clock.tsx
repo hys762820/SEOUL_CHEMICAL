@@ -1,46 +1,47 @@
 "use client";
 
-// 맨 위 남색 영역의 인사말과 시계(서울 시각, 1초마다). 처음 그림은 서버가 준 값으로 그려 화면이 어긋나지 않게 한다.
+// 제목 '오늘의 브리핑' 옆 한 줄 시계(서울): 시계 아이콘 · '서울 19:04' | 날짜(2026-12-06 담당자가 준 그림대로).
+// 처음 글자는 서버가 준 시·분으로 그리고(화면이 어긋나지 않게), 브라우저에서 1초마다 다시 읽어 분이 바뀌면 고친다.
 
 import { useEffect, useState } from "react";
 
 function seoulNow(): { h: number; m: number } {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]),
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
   );
   return { h: Number(p.hour), m: Number(p.minute) };
 }
 
-/** 시각에 맞는 인사말 */
-export function greetingOf(h: number): string {
-  if (h < 5) return "늦은 시간까지 수고 많으세요";
-  if (h < 11) return "좋은 아침이에요";
-  if (h < 14) return "점심 맛있게 드세요";
-  if (h < 18) return "좋은 오후예요";
-  return "오늘도 수고 많으셨어요";
-}
+const pad = (n: number) => String(n).padStart(2, "0");
 
-export function Greeting({ initialHour }: { initialHour: number }) {
-  const [h, setH] = useState(initialHour);
-  useEffect(() => {
-    const id = setInterval(() => setH(seoulNow().h), 60_000);
-    return () => clearInterval(id);
-  }, []);
-  return <>{greetingOf(h)}</>;
-}
-
-export function Clock({ initial }: { initial: { h: number; m: number } }) {
+export function HeaderClock({ initial, dateLabel }: { initial: { h: number; m: number }; dateLabel: string }) {
   const [t, setT] = useState(initial);
   useEffect(() => {
-    const id = setInterval(() => setT(seoulNow()), 1_000);
-    return () => clearInterval(id);
+    const tick = () => setT((prev) => {
+      const next = seoulNow();
+      return next.h === prev.h && next.m === prev.m ? prev : next;
+    });
+    const first = requestAnimationFrame(tick);
+    const id = setInterval(tick, 1_000);
+    return () => {
+      cancelAnimationFrame(first);
+      clearInterval(id);
+    };
   }, []);
-  const pad = (n: number) => String(n).padStart(2, "0");
   return (
-    <time className="tabular-nums" aria-label={`지금 ${pad(t.h)}시 ${pad(t.m)}분`}>
-      {pad(t.h)}
-      <span className="home-blink mx-0.5 inline-block -translate-y-[0.06em] text-white/60">:</span>
-      {pad(t.m)}
-    </time>
+    <p className="flex items-center gap-2.5 text-[13px] text-muted">
+      <span className="sr-only">{`지금 서울 ${pad(t.h)}시 ${pad(t.m)}분, ${dateLabel}`}</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-faint">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </svg>
+      <span aria-hidden="true">
+        서울 <b className="font-bold text-ink tabular-nums">{pad(t.h)}:{pad(t.m)}</b>
+      </span>
+      <span className="h-3 w-px bg-line" aria-hidden="true" />
+      <span aria-hidden="true" className="whitespace-nowrap">{dateLabel}</span>
+    </p>
   );
 }

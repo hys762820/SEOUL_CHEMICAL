@@ -1,3 +1,4 @@
+// 통관포털 이용약관 제15·16조: 회사 사용은 관세청 사전 승낙 필요 → 쓰지 않음(2026-12-05, 40단계). 지우지 않고 어디서도 부르지 않는다.
 // 실제 구현: 관세청 UNI-PASS OpenAPI HS부호 조회(API018) — MYC_OpenAPI 연계가이드 v4.2 기준.
 //   GET https://unipass.customs.go.kr:38010/ext/rest/hsSgnQry/searchHsSgn   (IP 말고 도메인, TLS 1.2 이상)
 //   crkyCn=인증키, hsSgn=HS 10자리(완전히 같아야 조회) 또는 prnm=물품명, koenTp=1(한글)/2(영문)

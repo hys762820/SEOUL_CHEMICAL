@@ -7,11 +7,11 @@ const base = { company: "회사", url: "https://example.test/d/abc", today: "202
 describe("기사 링크 문구", () => {
   it("오늘 배송이면 오늘", () => {
     expect(linkMessage({ ...base, driver: "김기사", deliveryDate: "2026-12-04" })).toBe(
-      "[회사] 김기사 기사님 오늘 배송 노선입니다.\nhttps://example.test/d/abc\n(오늘 밤 만료)",
+      "[회사] 김기사 기사님 오늘 배송 일정입니다.\nhttps://example.test/d/abc\n(오늘 밤 만료)",
     );
   });
   it("내일이면 내일, 그 뒤는 날짜와 요일", () => {
-    expect(linkMessage({ ...base, driver: "김기사", deliveryDate: "2026-12-05" })).toContain("내일 배송 노선입니다.");
+    expect(linkMessage({ ...base, driver: "김기사", deliveryDate: "2026-12-05" })).toContain("내일 배송 일정입니다.");
     expect(linkMessage({ ...base, driver: "김기사", deliveryDate: "2026-12-07" })).toContain("(12/7(월) 밤 만료)");
   });
   it("이름 뒤 괄호 메모는 뺀다", () => {

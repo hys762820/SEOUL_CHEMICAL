@@ -1,7 +1,7 @@
 // 기사 링크: 화면에 보낼 모양 (기사 화면 · 관리자 모드). 순수 함수라 화면에서도 import 해도 된다.
 // 기사 화면에는 필요한 칸만 보낸다 (다른 기사·문자 기록·학습표·기사 휴대폰 없음).
 
-import { computeRoute, type LinkRoute, type MsgKind, type Place, type StopStatus, type Window } from "./driver-core";
+import { CANCEL_MARK, computeRoute, dayStart, isCancelled, type LinkRoute, type MsgKind, type Place, type StopStatus, type Window } from "./driver-core";
 import { windowLabel } from "./time-window";
 
 export const TOKEN_RE = /^[0-9a-f]{32}$/;
@@ -28,8 +28,10 @@ export type NewLinkInput = {
   plannedStartMin: number;
   /** 마지막 곳 → 창고 운전 시간(분) */
   backDriveMin: number;
+  /** 쉬는 자리: afterSeq 번 배송지 하차 뒤 len분 (배차 때 정함). 없으면 이 노선에선 안 쉼 */
+  rest?: { afterSeq: number; len: number } | null;
   /** tmap: 배차 때 TMAP 화물차 경로, estimate: 직선 추정 */
-  source: "tmap" | "estimate";
+  source: "tmap" | "car" | "estimate";
   stops: {
     quoteNos: string[];
     apt: string;
@@ -47,6 +49,8 @@ export type NewLinkInput = {
     contactName?: string;
     contactMobile?: string;
     contactOffice?: string;
+    /** 약속을 못 지키는 줄 알고 [이대로 확정]한 이유 (예: 아파트에 알림) */
+    lateOk?: string;
   }[];
 };
 
@@ -66,8 +70,10 @@ export type SnapStop = {
   /** 문자 받는 휴대폰 · 배송지 담당자 (예전 링크에는 없음) */
   mobile?: string | null;
   contact?: string | null;
+  /** 약속을 못 지키는 줄 알고 보낸 이유 (예전 링크에는 없음) */
+  lateOk?: string | null;
 };
-export type RouteSnapshot = { v: 1; backDriveMin: number; stops: SnapStop[] };
+export type RouteSnapshot = { v: 1; backDriveMin: number; /** 쉬는 자리 (이 배송지 하차 뒤 len분). 옛 링크엔 없음 */ rest?: { afterSeq: number; len: number } | null; stops: SnapStop[] };
 
 /** 같은 노선인지 볼 때 쓰는 열쇠 (견적번호 순서) */
 export const stopKeyOf = (stops: { quoteNos: string[] }[]) => stops.map((s) => s.quoteNos.join("+")).join("/");
@@ -108,6 +114,8 @@ export type DriverStopView = {
   doneAt: number | null;
   doneAuto: boolean;
   failReason: string | null;
+  /** 이 곳 하차 뒤 휴식 예정 (ms) */
+  restAfter: { from: number; to: number } | null;
 };
 
 export type DriverView = {
@@ -159,6 +167,7 @@ export function driverView(
       doneAt: s.doneAt,
       doneAuto: s.doneAuto,
       failReason: s.failReason,
+      restAfter: s.restAfter,
     })),
   };
 }
@@ -173,6 +182,10 @@ export type OfficeStopView = DriverStopView & {
   late: string | null;
   lateMin: number | null;
   promiseLate: boolean;
+  /** 약속을 못 지키는 줄 알고 보낸 이유. 있으면 '넘김'을 빨갛게 하지 않는다 */
+  lateOk: string | null;
+  /** 약속 끝 시각 (ms). 없으면 null */
+  promiseTo: number | null;
   sent: MsgKind[];
   failedAt: number | null;
 };
@@ -191,12 +204,14 @@ export type OfficeLinkView = {
   stopKey: string;
   /** 고른 기사의 휴대폰이 기사 관리에 있는지 (없으면 버튼 확인 없이 열림) */
   hasPhone: boolean;
+  /** 기사 휴대폰 (사무실에서 전화로 확인할 때. 로그인한 담당자만 봄) */
+  driverPhone: string | null;
   stops: OfficeStopView[];
 };
 
 export function officeView(
   r: LinkRoute,
-  meta: { token: string; tripId: string; truckId: string | null; expiresAt: number; stopKey: string; hasPhone: boolean; deliveryDate: string },
+  meta: { token: string; tripId: string; truckId: string | null; expiresAt: number; stopKey: string; hasPhone: boolean; deliveryDate: string; driverPhone?: string | null },
   now: number,
   samples: Record<string, number[]>,
 ): OfficeLinkView {
@@ -215,6 +230,7 @@ export function officeView(
     expiresAt: meta.expiresAt,
     stopKey: meta.stopKey,
     hasPhone: meta.hasPhone,
+    driverPhone: meta.driverPhone ?? null,
     stops: c.stops.map((s, i) => ({
       ...d.stops[i],
       quoteNo: s.quoteNo,
@@ -226,6 +242,8 @@ export function officeView(
       late: s.late,
       lateMin: s.lateMin,
       promiseLate: s.promiseLate,
+      lateOk: s.lateOk ?? null,
+      promiseTo: s.window?.to != null ? dayStart(r.plannedStart) + s.window.to * 60000 : null,
       sent: (Object.keys(s.sent) as MsgKind[]).filter((k) => s.sent[k]),
       failedAt: s.failedAt,
     })),
@@ -266,7 +284,7 @@ export function linkMessage(opts: { company: string; driver: string; url: string
         : `${Number(opts.deliveryDate.slice(5, 7))}/${Number(opts.deliveryDate.slice(8, 10))}(${wd})`;
   // 기사 관리의 이름에 붙인 메모(예: "(평택 방면)")는 문자에 넣지 않는다
   const name = opts.driver.replace(/\s*\(.*?\)\s*/g, " ").trim() || opts.driver;
-  return `[${opts.company}] ${name} 기사님 ${day} 배송 노선입니다.
+  return `[${opts.company}] ${name} 기사님 ${day} 배송 일정입니다.
 ${opts.url}
 (${day} 밤 만료)`;
 }
@@ -283,3 +301,52 @@ export const last4 = (phone: string | null | undefined) => {
   const d = (phone ?? "").replace(/\D/g, "");
   return d.length >= 4 ? d.slice(-4) : null;
 };
+
+// ── 배송 완료 기록 (관리자 모드 [배송 완료], 표 quote_delivery_history) ──
+
+/** 기록에 남기는 곳 하나. 주소·전화는 넣지 않는다 */
+export type HistoryStop = {
+  seq: number;
+  apt: string;
+  quoteNo: string | null;
+  promise: string | null;
+  arrivedAt: number | null;
+  doneAt: number | null;
+  failedAt: number | null;
+  /** 완료 / 자동 완료 / 못 내림 / 빠짐 */
+  result: "done" | "auto" | "failed" | "skipped";
+  /** 못 내린 이유 · [이대로 확정] 이유 */
+  note: string | null;
+};
+export type HistoryRoute = {
+  token: string;
+  date: string;
+  tripId: string;
+  driver: string;
+  plannedStart: number | null;
+  departedAt: number | null;
+  finishedAt: number;
+  stops: HistoryStop[];
+};
+
+/** 모든 곳이 완료·못 내림·빠짐이면 기록할 곳 목록과 끝난 시각, 아니면 null. 주소·전화는 넣지 않는다 */
+export function finishedRoute(route: LinkRoute): { finishedAt: number; stops: HistoryStop[] } | null {
+  if (!route.stops.length || route.stops.some((s) => s.doneAt == null && s.failedAt == null)) return null;
+  return {
+    finishedAt: Math.max(...route.stops.map((s) => s.doneAt ?? s.failedAt ?? 0)),
+    stops: route.stops.map((s) => {
+      const cancelled = isCancelled(s.failReason);
+      return {
+        seq: s.seq,
+        apt: s.apt,
+        quoteNo: s.quoteNo,
+        promise: promiseOf(s.window),
+        arrivedAt: s.arrivedAt,
+        doneAt: s.doneAt,
+        failedAt: s.failedAt,
+        result: s.failedAt != null ? (cancelled ? "skipped" : "failed") : s.doneAuto ? "auto" : "done",
+        note: s.failedAt != null ? (cancelled ? s.failReason!.slice(CANCEL_MARK.length) : s.failReason) : s.lateOk ? `약속 넘김 · ${s.lateOk}` : null,
+      };
+    }),
+  };
+}

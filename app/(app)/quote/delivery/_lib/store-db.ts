@@ -12,6 +12,7 @@ type LockRow = {
   capacity_kg: number;
   region_id: string;
   stops: LockedTrip["stops"];
+  start_min: number | null;
 };
 
 type DriverRow = {
@@ -73,10 +74,10 @@ export async function readStore(): Promise<StoreSnapshot> {
     db.from("quote_delivery_dates").select("quote_no, delivery_date"),
     db.from("quote_delivery_windows").select("quote_no, from_min, to_min, exact"),
     db.from("quote_delivery_contacts").select("quote_no, contact_name"),
-    db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops"),
+    db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops, start_min"),
     db.from("quote_delivery_drivers").select(DRIVER_COLUMNS).order("sort"),
   ]);
-  const lockRows = must<LockRow[]>(locks, "확정 노선 읽기");
+  const lockRows = must<LockRow[]>(locks, "확정 회전 읽기");
   const byDate: StoreSnapshot["locks"] = {};
   for (const r of lockRows.sort((a, b) => a.truck_id.localeCompare(b.truck_id) || a.trip_no - b.trip_no)) {
     (byDate[r.delivery_date] ??= []).push({
@@ -86,6 +87,7 @@ export async function readStore(): Promise<StoreSnapshot> {
       tripNo: r.trip_no,
       regionId: r.region_id,
       stops: r.stops,
+      ...(r.start_min != null ? { startMin: r.start_min } : {}),
     });
   }
   return {
@@ -130,7 +132,7 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
 
   // 확정 노선: 바뀐 날짜는 통째로 바꾼다
   for (const [date, list] of Object.entries(c.locks)) {
-    must(await db.from("quote_delivery_locks").delete().eq("delivery_date", date), "확정 노선 지우기");
+    must(await db.from("quote_delivery_locks").delete().eq("delivery_date", date), "확정 회전 지우기");
     if (list.length)
       must(
         await db.from("quote_delivery_locks").insert(
@@ -141,12 +143,13 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
             driver_name: l.driverName,
             capacity_kg: l.capacityKg,
             region_id: l.regionId,
-            stops: l.stops.map((s) => ({ keys: s.keys.filter(isQuoteNo), pieceKg: s.pieceKg })),
+            stops: l.stops.map((s) => ({ keys: s.keys.filter(isQuoteNo), pieceKg: s.pieceKg, ...(s.lateOk ? { lateOk: String(s.lateOk).slice(0, 60) } : {}) })),
+            start_min: l.startMin != null && l.startMin >= 0 && l.startMin < 1440 ? Math.round(l.startMin) : null,
             updated_at: now,
             updated_by: by,
           })),
         ),
-        "확정 노선 저장",
+        "확정 회전 저장",
       );
   }
 
@@ -187,12 +190,6 @@ export async function upsertDriver(d: Driver, by: string): Promise<void> {
   }
   const last = must<{ sort: number }[]>(await db.from("quote_delivery_drivers").select("sort").order("sort", { ascending: false }).limit(1), "기사 순서 읽기");
   must(await db.from("quote_delivery_drivers").insert({ ...row, active: d.active, sort: (last[0]?.sort ?? -1) + 1 }), "기사 추가");
-}
-
-/** 배차 계획 표에서 구분(정직원·용달)만 바꾸기 (다른 기사 정보는 건드리지 않는다) */
-export async function setDriverEmployment(id: string, employment: "direct" | "contract" | null, by: string): Promise<void> {
-  const db = createSupabaseAdminClient();
-  must(await db.from("quote_delivery_drivers").update({ employment, updated_at: new Date().toISOString(), updated_by: by }).eq("id", id), "기사 구분 저장");
 }
 
 /** 기사 관리: 기사 지우기 (확정 노선은 기사 이름을 따로 갖고 있어 그대로 남는다) */
