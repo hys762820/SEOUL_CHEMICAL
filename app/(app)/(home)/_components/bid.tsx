@@ -47,7 +47,7 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
         <Stat label="어제 신규" value={bid.yesterday.count} unit="건" />
       </Stats>
 
-      <div className="mt-auto pt-4">
+      <div className="mt-auto pt-3">
         <Box>
           <p className="text-[12px] font-semibold text-muted">마감이 가까운 공고</p>
           {upcoming.length === 0 ? (

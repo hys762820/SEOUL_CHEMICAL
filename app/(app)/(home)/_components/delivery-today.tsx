@@ -56,9 +56,9 @@ function DeliveryBody({ d }: { d: Delivery }) {
   }
   const ratio = d.stops > 0 ? d.done / d.stops : 0;
   return (
-    <div className="flex flex-1 flex-col gap-4">
-      <div className="flex flex-1 flex-wrap items-center justify-center gap-x-7 gap-y-3 py-1">
-        <AnimatedRing ratio={ratio} size={120} stroke={11} labelClassName="text-[26px] tracking-[-0.03em] text-brand-navy">
+    <div className="flex flex-1 flex-col gap-3">
+      <div className="flex flex-1 flex-wrap items-center justify-center gap-x-7 gap-y-3">
+        <AnimatedRing ratio={ratio} size={108} stroke={10} labelClassName="text-[26px] tracking-[-0.03em] text-brand-navy">
           <CountUp value={Math.round(ratio * 100)} />
           <span className="text-[16px]">%</span>
         </AnimatedRing>
@@ -85,7 +85,7 @@ function DeliveryBody({ d }: { d: Delivery }) {
           )}
         </div>
       </div>
-      <Stats className="rounded-xl bg-[#f4f6f9] py-4 divide-[#e1e6ee]!">
+      <Stats className="rounded-xl bg-[#f4f6f9] py-3.5 divide-[#e1e6ee]!">
         <Stat label="오늘 배송" value={d.routes} unit="회전" />
         <Stat label="배송 예정" value={d.stops} unit="곳" />
         <Stat label="배송 실패" value={d.failed} unit="곳" tone={d.failed > 0 ? "bad" : undefined} />

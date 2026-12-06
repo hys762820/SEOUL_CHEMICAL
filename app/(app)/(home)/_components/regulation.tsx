@@ -32,7 +32,7 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
         <LoadFailed>규제 요약을 불러오지 못했습니다.</LoadFailed>
       )}
 
-      <div className="mt-auto pt-4">
+      <div className="mt-auto pt-3">
         {!deadlines.ok ? (
           <LoadFailed>다가오는 기한을 불러오지 못했습니다.</LoadFailed>
         ) : !first ? (

@@ -14,14 +14,15 @@ import { Snow } from "./_components/snow";
 import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 
 // 홈(2026-12-06 담당자가 준 그림대로, 1600×900 한 화면에 다 보이게):
-//   맨 위: 제목 '오늘의 브리핑' · 서울 시각 | 날짜 · (눈 예보 알림) · 오른쪽 [+ 견적 접수] [배차 확인 →]
+//   맨 위: 제목 '오늘의 브리핑' · 서울 시각 | 날짜 · (눈 예보 알림) · 오른쪽 [입찰 확인 →](남색) [배차 확인 →]
+//     입찰은 중요해서 홈 요약만 보고 넘기지 말고 꼭 입찰 화면에서 보게 버튼을 둔다(2026-12-06 담당자 요청, 견적 접수 버튼 대신)
 //   그 아래: 관세환율 흰 카드 한 줄. 눈 예보가 있으면 제목 줄 · 환율 카드 위에 눈이 10초 내림
-//   가운데(넓은 화면): 왼쪽 2칸 = [알아둘 소식] 아래 [규제 동향][나라장터 입찰], 오른쪽 1칸 = [오늘 배차](세로로 길게)
+//   가운데(넓은 화면): 왼쪽 2칸 = [업계 주요 뉴스] 아래 [규제 동향][나라장터 입찰], 오른쪽 1칸 = [오늘 배차](세로로 길게)
 // 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
-// 주소 끝에 ?preview=1 을 붙이면 '예시 화면': 입찰·배차를 가짜 값(가명)으로 보여 준다.
+// 주소 끝에 ?preview=1 을 붙이면 '예시 화면': 뉴스·입찰·배차를 가짜 값(가명)으로 보여 준다.
 
 /** 블록 사이 간격: 화면이 높을수록 넓게(730px 높이 16px → 최대 24px) */
-const GAP = "gap-[clamp(16px,calc((100dvh_-_730px)/6_+_16px),24px)]";
+const GAP = "gap-[clamp(16px,calc((100dvh_-_730px)/8_+_16px),24px)]";
 
 const BUTTON = "inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
 
@@ -56,11 +57,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               <Snow preview={preview} />
             </Suspense>
             <nav aria-label="바로가기" className="ml-auto flex gap-2">
-              <Link href="/quote" className={`${BUTTON} border border-line bg-white text-ink hover:bg-[#f4f7fb]`}>
-                <span aria-hidden="true" className="text-[15px] leading-none">+</span>
-                견적 접수
+              <Link href="/bid" className={`${BUTTON} bg-brand-navy text-white hover:bg-brand-navy-hover`}>
+                입찰 확인
+                <span aria-hidden="true">→</span>
               </Link>
-              <Link href="/quote/delivery" className={`${BUTTON} bg-brand-navy text-white hover:bg-brand-navy-hover`}>
+              <Link href="/quote/delivery" className={`${BUTTON} border border-line bg-white text-ink hover:bg-[#f4f7fb]`}>
                 배차 확인
                 <span aria-hidden="true">→</span>
               </Link>
@@ -73,10 +74,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </div>
 
         <div className={`grid ${GAP} min-[1100px]:flex-1 min-[1100px]:grid-cols-3`}>
-          {/* 왼쪽 2칸: 소식(위) · 규제와 입찰(아래 나란히) */}
+          {/* 왼쪽 2칸: 업계 주요 뉴스(위) · 규제와 입찰(아래 나란히) */}
           <div className={`flex min-w-0 flex-col ${GAP} min-[1100px]:col-span-2`}>
-            <Suspense fallback={<CardSkeleton icon="news" title="알아둘 소식" />}>
-              <NewsCard delay={120} />
+            <Suspense fallback={<CardSkeleton icon="news" title="업계 주요 뉴스" />}>
+              <NewsCard preview={preview} delay={120} />
             </Suspense>
             <div className={`grid flex-1 ${GAP} min-[721px]:grid-cols-2`}>
               <Suspense fallback={<CardSkeleton icon="regulation" title="규제 동향" />}>

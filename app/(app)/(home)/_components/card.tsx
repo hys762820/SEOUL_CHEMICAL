@@ -88,13 +88,14 @@ export function Card({
       className={`group/card ${SHELL} transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-0.5 hover:border-[#d3dcec] hover:shadow-[0_1px_2px_rgba(16,24,64,0.04),0_24px_48px_-24px_rgba(16,24,64,0.32)] motion-reduce:hover:translate-y-0 ${styles.reveal} ${className}`}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <header className="flex items-center gap-2 px-5 pt-4">
+      {/* 위아래 여백은 화면이 낮으면 조금 줄인다(730px 12px → 16px). 홈이 스크롤 없이 한 화면에 들어오게 */}
+      <header className="flex items-center gap-2 px-5 pt-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)]">
         <Icon name={icon} size={18} className="text-brand-navy" />
         <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
         <span className="ml-auto min-w-0 truncate text-[11.5px] text-faint">{meta}</span>
         <OpenLink href={href} label={linkLabel} external={external} />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col px-5 pt-3 pb-4">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col px-5 pt-2.5 pb-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)]">{children}</div>
     </section>
   );
 }
@@ -132,7 +133,7 @@ export function Empty({ children, className = "text-center" }: { children: React
 
 /** 카드 아래쪽 옅은 상자(규제 '가장 가까운 기한' · 입찰 '마감이 가까운 공고'). tone: 하늘(할 일 있음) · 회색(없음) */
 export function Box({ tone = "gray", className = "", children }: { tone?: "sky" | "gray"; className?: string; children: React.ReactNode }) {
-  return <div className={`mt-auto rounded-xl px-4 py-3 ${tone === "sky" ? "bg-[#eef5fc]" : "bg-[#f4f6f9]"} ${className}`}>{children}</div>;
+  return <div className={`mt-auto rounded-xl px-4 py-2.5 ${tone === "sky" ? "bg-[#eef5fc]" : "bg-[#f4f6f9]"} ${className}`}>{children}</div>;
 }
 
 /** 숫자 한 칸(가는 세로선으로 나눈 줄 안에서 쓴다, 가운데 정렬). tone: 빨강(문제) · 주황(확인 필요) · 하늘(강조) */

@@ -2,6 +2,7 @@
 // 거래처·기관 이름은 가명(A-1 등)이다. 화면에는 '예시' 표시가 붙는다. 실제 값과 섞지 않는다.
 
 import type { BidNewNotices } from "../../bid/_lib/public";
+import type { NewsHomeSummary } from "../../news/_lib/public";
 import type { DeliveryToday } from "../../quote/delivery/_lib/public";
 
 /** 배차 시간대 줄의 한 곳(배차 함수에 시각·상태가 생기면 같은 모양으로 받는다) */
@@ -64,5 +65,30 @@ export function previewDelivery(today: string): DeliveryToday & { stops_: Delive
     failed: stops_.filter((s) => s.status === "failed").length,
     unsent: 1,
     stops_,
+  };
+}
+
+/** 업계 주요 뉴스 5건(예시). 홈이 5건까지 보여 줄 수 있는지 확인용. 링크는 뉴스 화면 */
+export function previewNews(today: string): NewsHomeSummary {
+  const at = `${today}T09:00:00+09:00`;
+  const item = (n: number, title: string, importance: "긴급" | "주의" | "일반", isGov = false) => ({
+    title: `(예시) ${title}`,
+    url: `/news#preview-${n}`,
+    press: isGov ? "예시 부처" : "예시 언론",
+    publishedAt: at,
+    importance,
+    region: "국내" as const,
+    isGov,
+  });
+  return {
+    items: [
+      item(1, "제설제 원료 수입 일정 지연 우려", "긴급"),
+      item(2, "염화칼슘 국제 가격 전주 대비 상승", "주의"),
+      item(3, "겨울철 도로 제설 대책 발표", "주의", true),
+      item(4, "수처리 약품 수요 증가 전망", "일반"),
+      item(5, "주요 항만 물동량 회복세", "일반"),
+    ],
+    lastCollectedAt: at,
+    failed: false,
   };
 }
