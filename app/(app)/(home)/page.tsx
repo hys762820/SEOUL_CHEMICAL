@@ -43,20 +43,31 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 가운데 카드 묶음이 남는 높이를 가져간다.
-          아래 여백(pb-7): 왼쪽 아래에 고정된 톱니바퀴가 카드를 덮지 않게(2026-12-06) */}
-      <div className={`flex flex-col ${GAP} min-[721px]:pb-7 min-[1100px]:min-h-[calc(100dvh-112px)]`}>
-        {preview && <PreviewNotice />}
-
+          아래 여백(pb-2): 카드가 화면 아래 가까이까지 오게(2026-12-06 담당자 요청, 예전 pb-7) */}
+      <div className={`flex flex-col ${GAP} min-[721px]:pb-2 min-[1100px]:min-h-[calc(100dvh-112px)]`}>
         {/* 제목 줄 + 관세환율: 눈이 내리는 자리(relative) */}
         <div className={`relative flex flex-col ${GAP}`}>
           <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <h1 className="text-[24px] leading-tight font-extrabold tracking-[-0.035em] text-ink">오늘의 브리핑</h1>
             <HeaderClock initial={seoulHourMinute()} dateLabel={todayFullLabel()} />
+            {preview && <PreviewNotice />}
             {/* 눈 예보가 있을 때만 알림 + 눈 10초. 예보를 읽는 동안에도 나머지는 먼저 보인다 */}
             <Suspense fallback={null}>
               <Snow preview={preview} />
             </Suspense>
-            <nav aria-label="바로가기" className="ml-auto flex gap-2">
+            <nav aria-label="바로가기" className="ml-auto flex flex-wrap gap-2">
+              {/* 예시 화면 켜고 끄기(2026-12-06 담당자 요청). 켜져 있으면 노란 '예시 끄기'로 실제 화면에 돌아간다 */}
+              <Link
+                href={preview ? "/" : "/?preview=1"}
+                title={preview ? "실제 값으로 돌아가기" : "뉴스·입찰·배차를 가짜 값(가명)으로 채운 예시 화면 보기"}
+                className={`${BUTTON} px-3 ${preview ? "bg-[#fff4de] text-[#8a5300] hover:bg-[#ffecc4]" : "text-muted hover:bg-[#eef2f8] hover:text-brand-navy"}`}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                {preview ? "예시 끄기" : "예시 화면"}
+              </Link>
               <Link href="/bid" className={`${BUTTON} bg-brand-navy text-white hover:bg-brand-navy-hover`}>
                 입찰 확인
                 <span aria-hidden="true">→</span>

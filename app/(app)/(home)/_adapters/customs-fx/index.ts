@@ -10,4 +10,4 @@ export function customsFx(): CustomsFxAdapter {
   return key ? realCustomsFx(key) : sampleCustomsFx;
 }
 
-export { FX_CURRENCIES, type FxRate, type FxResult } from "./types";
+export { FX_CURRENCIES, type FxCode, type FxRate, type FxResult, type FxWeek } from "./types";

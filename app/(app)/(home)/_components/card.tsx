@@ -131,11 +131,6 @@ export function Empty({ children, className = "text-center" }: { children: React
   return <p className={`py-1.5 text-[12.5px] text-faint ${className}`}>{children}</p>;
 }
 
-/** 카드 아래쪽 옅은 상자(규제 '가장 가까운 기한' · 입찰 '마감이 가까운 공고'). tone: 하늘(할 일 있음) · 회색(없음) */
-export function Box({ tone = "gray", className = "", children }: { tone?: "sky" | "gray"; className?: string; children: React.ReactNode }) {
-  return <div className={`mt-auto rounded-xl px-4 py-2.5 ${tone === "sky" ? "bg-[#eef5fc]" : "bg-[#f4f6f9]"} ${className}`}>{children}</div>;
-}
-
 /** 숫자 한 칸(가는 세로선으로 나눈 줄 안에서 쓴다, 가운데 정렬). tone: 빨강(문제) · 주황(확인 필요) · 하늘(강조) */
 export function Stat({
   label,
@@ -183,9 +178,14 @@ export function Stats({ children, className = "" }: { children: React.ReactNode;
   return <div className={`grid auto-cols-fr grid-flow-col divide-x divide-line-soft ${className}`}>{children}</div>;
 }
 
-/** 마감·기한 D-N 알약. 7일 이내는 빨강 + 물결, 그 밖은 회색 */
-export function DDay({ days, className = "" }: { days: number; className?: string }) {
-  // 모두 같은 알약 모양으로 줄을 맞춘다. 7일 이내는 빨강 + 물결, 그 밖은 회색
-  const tone = days <= 7 ? `bg-[#fdecea] text-[#c0362c] ${styles.pulseRed}` : "bg-[#f1f3f7] text-muted";
-  return <span className={`flex-none rounded-full px-2.5 text-[12px] leading-[22px] font-bold tabular-nums ${tone} ${className}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
+/** 카드 아래 목록 공통 줄(규제 '다가오는 기한' · 입찰 '마감 가까운 공고') */
+export const LIST_ROW =
+  "group -mx-2 flex items-center gap-2.5 rounded-lg px-2 py-[clamp(5px,calc((100dvh_-_750px)/20_+_5px),8px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky";
+/** 목록 줄 수를 화면 높이에 맞춘다(스크롤 없이 한 화면): 1000px 아래 2줄, 1060px 아래 3줄, 그 위 4줄 */
+export const LAST_ROW_SHORT = "[@media(max-height:1000px)]:nth-3:hidden [@media(max-height:1060px)]:nth-4:hidden";
+
+/** D-N 작은 표: 7일 이내 빨강 + 물결, 그 밖 남색 */
+export function DBadge({ days }: { days: number }) {
+  const tone = days <= 7 ? `bg-[#fdecea] text-[#c0362c] ${styles.pulseRed}` : "bg-[#eef2f8] text-brand-navy";
+  return <span className={`w-12 flex-none rounded-md text-center text-[11px] leading-[20px] font-bold tabular-nums ${tone}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
 }

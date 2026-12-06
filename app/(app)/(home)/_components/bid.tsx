@@ -1,5 +1,5 @@
-﻿// 나라장터 입찰 카드: 숫자 3칸(이틀 합계 · 오늘 신규 · 어제 신규, 가는 세로선), 아래 옅은 회색 상자에 마감이 가장 가까운 공고 1건(D-N).
-// 2026-12-06 담당자가 준 그림대로 다시 배치(원형 차트는 뺐다).
+﻿// 나라장터 입찰 카드: 숫자 3칸(이틀 합계 · 오늘 신규 · 어제 신규, 가는 세로선), 아래 '마감 가까운 공고' 목록(가까운 순, 화면 높이에 따라 2~4건: D-N · 공고명 · 수요기관).
+// 2026-12-06 담당자 요청으로 규제 카드와 같은 모양의 목록으로(가운데 빈 곳을 줄임). 입찰은 꼭 입찰 화면에서 보도록 맨 위에 '입찰 확인' 버튼이 따로 있다.
 // 값은 입찰의 public.ts(getBidNewNotices)만 부른다. 건수는 notices 길이가 아니라 count 를 쓴다.
 
 import Link from "next/link";
@@ -7,9 +7,9 @@ import { getBidNewNotices, type BidNewNotice, type BidNewNotices } from "../../b
 import { attempt } from "../_lib/attempt";
 import { daysLeft, monthDayTime, seoulToday } from "../_lib/format";
 import { previewBid } from "../_lib/preview";
-import { Box, Card, DDay, LoadFailed, Stat, Stats } from "./card";
+import { Card, DBadge, LAST_ROW_SHORT, LIST_ROW, LoadFailed, Stat, Stats } from "./card";
 
-const LIST_LIMIT = 1;
+const LIST_LIMIT = 4;
 
 /** preview = 예시 화면(가짜 값, '예시' 표시) */
 export async function BidCard({ preview = false, delay = 0, className = "" }: { preview?: boolean; delay?: number; className?: string }) {
@@ -47,15 +47,22 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
         <Stat label="어제 신규" value={bid.yesterday.count} unit="건" />
       </Stats>
 
-      <div className="mt-auto pt-3">
-        <Box>
-          <p className="text-[12px] font-semibold text-muted">마감이 가까운 공고</p>
-          {upcoming.length === 0 ? (
-            <p className="mt-1 text-[12.5px] text-faint">오늘과 어제 등록된 신규 공고가 없습니다.</p>
-          ) : (
-            upcoming.map(({ n, left }) => <NoticeLine key={n.id} notice={n} left={left} />)
-          )}
-        </Box>
+      <div className="mt-3.5">
+        <p className="mb-1 flex items-center justify-between text-[12px] font-semibold text-muted">
+          마감 가까운 공고
+          <span className="text-[11px] font-normal text-faint">오늘·어제 신규</span>
+        </p>
+        {upcoming.length === 0 ? (
+          <p className="rounded-lg bg-[#f6f8fb] px-3 py-2 text-[12.5px] text-faint">오늘과 어제 등록된 신규 공고가 없습니다.</p>
+        ) : (
+          <ul className="divide-y divide-line-soft">
+            {upcoming.map(({ n, left }) => (
+              <li key={n.id} className={LAST_ROW_SHORT}>
+                <NoticeLine notice={n} left={left} />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </>
   );
@@ -63,14 +70,10 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
 
 function NoticeLine({ notice, left }: { notice: BidNewNotice; left: number | null }) {
   return (
-    <Link href={notice.href} className="group mt-1 flex items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-brand-sky">
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-bold tracking-[-0.01em] text-ink group-hover:text-brand-navy" title={notice.noticeName}>
-          {notice.noticeName}
-        </span>
-        <span className="block truncate text-[11.5px] text-faint">{notice.demandInstName ?? "수요기관 없음"}</span>
-      </span>
-      {left !== null ? <DDay days={left} /> : <span className="text-[11.5px] text-faint">마감 —</span>}
+    <Link href={notice.href} className={LIST_ROW} title={`${notice.noticeName} · ${notice.demandInstName ?? "수요기관 없음"}`}>
+      {left !== null ? <DBadge days={left} /> : <span className="w-12 flex-none text-center text-[11px] text-faint">마감 —</span>}
+      <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold tracking-[-0.01em] text-ink group-hover:text-brand-navy">{notice.noticeName}</span>
+      <span className="max-w-[35%] flex-none truncate text-[11.5px] text-faint">{notice.demandInstName ?? "수요기관 없음"}</span>
     </Link>
   );
 }
