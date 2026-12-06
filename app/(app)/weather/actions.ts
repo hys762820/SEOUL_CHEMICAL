@@ -18,7 +18,7 @@ import {
   type ApproveInput,
   type Result,
 } from "@/lib/weather/server/jobs";
-import { addRecipient, updateRecipient, type NewRecipient, type RecipientPatch } from "@/lib/weather/server/recipients";
+import { addRecipient, deleteRecipient, updateRecipient, type NewRecipient, type RecipientPatch } from "@/lib/weather/server/recipients";
 import { mailEnv, sendMails } from "@/lib/adapters/sender/mail";
 
 // 기상알림 Server Action. 모두 로그인과 허용 목록을 먼저 확인한다(직접 POST로도 부를 수 있으므로).
@@ -109,6 +109,10 @@ export async function setSampleModeAction(on: boolean) {
 /** 수신처: 번호 고르기 · 분류 바꾸기(수동) · 지역 지정(수동) */
 export async function recipientEditAction(id: string, patch: RecipientPatch) {
   return run((u) => updateRecipient(id, patch, u));
+}
+/** 수신처 삭제 ('삭제됨' 표시만 · 지난 발송 이력은 남음) */
+export async function recipientDeleteAction(id: string) {
+  return run((u) => deleteRecipient(id, u));
 }
 /** 수신처 추가 (자동 분류) */
 export async function recipientAddAction(input: NewRecipient) {
