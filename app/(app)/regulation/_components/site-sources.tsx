@@ -22,7 +22,9 @@ const sources = [
   ["일본 · e-Gov 법령검색", "https://laws.e-gov.go.jp/"],
   ["호주 · Federal Register of Legislation", "https://www.legislation.gov.au/"],
   ["미국 · Federal Register", "https://www.federalregister.gov/"],
+  ["미국 · USITC Investigations Database System", "https://ids.usitc.gov/"],
   ["영국 · legislation.gov.uk", "https://www.legislation.gov.uk/"],
+  ["영국 · GOV.UK", "https://www.gov.uk/"],
   ["오스트리아 · RIS", "https://www.ris.bka.gv.at/"],
   ["스웨덴 · Sveriges riksdag", "https://data.riksdagen.se/"],
   ["스웨덴 · Regeringskansliet(시행일)", "https://rkrattsbaser.gov.se/"],
@@ -44,14 +46,14 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
  * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
  * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
  */
-type LicenseGroup = "cn" | "vn" | "jp" | "au" | "us" | "uk" | "at" | "se" | "in" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
-const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "jp", "au", "us", "uk", "at", "se", "in", "eu-cellar", "eu-a2m", "ca", "tw"];
+type LicenseGroup = "cn" | "vn" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "eu-cellar", "eu-a2m", "ca", "tw"];
 
 export function licenseGroup(source: string): LicenseGroup | null {
   const map: Record<string, LicenseGroup> = {
     "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
     "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
-    "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra",
+    "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk",
   };
   return map[source] ?? null;
 }
@@ -76,6 +78,10 @@ function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedO
       return <>호주: Based on content from the Federal Register of Legislation at {d} {months[m - 1]} {y}. For the latest information on Australian Government legislation please go to <Link href="https://www.legislation.gov.au">https://www.legislation.gov.au</Link>. <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link> · <Link href="https://www.legislation.gov.au/terms-of-use">이용조건</Link>.</>;
     case "us":
       return <>미국: Federal Register 자료를 선별·번역한 참고 정보입니다. 법적 확인은 원문과 공식 관보를 따릅니다.</>;
+    case "us-itc":
+      return <>미국 조사 현황: U.S. International Trade Commission, Investigations Database System (<Link href="https://www.usa.gov/publicdomain/label/1.0/">공공 영역</Link>). 수입 피해 조사 중 우리 품목을 선별해 단계·상태를 한국어로 정리했습니다. 관세 부과 여부는 상무부 명령 원문을 확인하세요.</>;
+    case "uk-govuk":
+      return <>영국 정부 안내: GOV.UK, <Link href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</Link>. Contains public sector information licensed under the Open Government Licence v3.0. 문서를 선별·번역했습니다.</>;
     case "uk":
       return <>영국: Contains public sector information licensed under the <Link href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</Link>.</>;
     case "at":

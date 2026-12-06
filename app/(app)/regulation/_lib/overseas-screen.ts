@@ -25,6 +25,8 @@ import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
 import type { ListItem } from "./item-list";
+import { itcCaseUrl } from "../_adapters/overseas/us-itc";
+import { itcCaseKo, itcInProgress, itcLatestKey, itcLine, itcStatusKo, itcPhaseKo, itcMeasureKo, itcCountryKo } from "./us-itc-view";
 
 export const OVERSEAS_NEW_DAYS = 7;
 
@@ -354,6 +356,8 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
  * 품목 상세 줄(2026-12-04, 29단계): 해외 법령 묶음 감시(캐나다)에서 그 품목이 본문에 나온 법령.
  * "캐나다: Precursor Control Regulations (Potassium permanganate 50 kg)" — 괄호 안은 원문 조각 그대로. 품목 번호 → 줄들. 표가 없으면 빈 지도.
  * EU 수입 조치(44단계)도 한 줄씩: "EU: 반덤핑 53.2% (중국산, 2023-04-14~, 회사별 5.6~27.1%)". url 이 빈 글자면 링크 없음(CELEX 확인 안 됨).
+ * 미국 무역위원회 조사(46단계)도 사건마다 한 줄: "미국: 과망간산칼륨 중국산 반덤핑 6차 재검토 진행 중(2026-11-02~)".
+ * 진행 중이거나 최근 5년 안에 시작·결정된 사건만(5년 재검토 주기, 그보다 오래된 사건은 해외 규제 탭 묶음에서만 보인다).
  */
 export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, { text: string; url: string }[]>> {
   const out = new Map<number, { text: string; url: string }[]>();
@@ -369,7 +373,90 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   for (const g of await loadEuMeasureGroups(db, items)) {
     for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `EU: ${g.line}`, url: g.url ?? "" }]);
   }
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const fiveYearsAgo = `${Number(today.slice(0, 4)) - 5}${today.slice(4)}`;
+  for (const g of await loadItcCaseGroups(db, items)) {
+    if (!g.inProgress && g.latestOn < fiveYearsAgo) continue;
+    for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `미국: ${itcLine(g, g.itemNames, today)}`, url: g.url }]);
+  }
   return out;
+}
+
+/** 미국 무역위원회 조사(참고, 46단계) 한 묶음: 같은 사건(Case ID)의 최신 조사 하나 */
+export type ItcCaseGroup = {
+  caseId: number;
+  investigationId: number;
+  itemNos: number[];
+  items: string[]; // "15. 과망간산칼륨"
+  itemNames: string[]; // "과망간산칼륨"
+  invNo: string;
+  title: string; // 원문 제목
+  ko: string; // "과망간산칼륨 중국산 반덤핑 6차 재검토"
+  measureKo: string; // 반덤핑
+  phaseKo: string; // 6차 재검토
+  countriesKo: string; // 중국
+  phase: string;
+  status: string;
+  statusKo: string;
+  inProgress: boolean;
+  countries: string[];
+  startOn: string | null;
+  voteOn: string | null;
+  determinationOn: string | null;
+  latestOn: string; // 시작·표결·결정일 중 가장 늦은 날(없으면 빈 글자)
+  ordersSummary: string;
+  url: string; // IDS 조사 화면
+};
+
+const d10 = (v: unknown) => (v ? String(v).slice(0, 10) : null);
+
+/** 켜진 조사 줄을 사건마다 최신 하나로. 진행 중 먼저, 그다음 최근 날짜 순. 표가 없으면(적용 전) 빈 목록 */
+export async function loadItcCaseGroups(db: SupabaseClient, items: readonly ListItem[]): Promise<ItcCaseGroup[]> {
+  const { data, error } = await db
+    .from("regulation_overseas_cases")
+    .select("investigation_id, case_id, inv_no, title, countries, phase, status, start_on, vote_on, determination_on, orders_summary, item_nos")
+    .eq("source", "us-itc")
+    .eq("is_active", true);
+  if (error) return [];
+  const nameOf = new Map(items.map((i) => [i.no, i.nameKo]));
+  const best = new Map<number, { key: string; g: ItcCaseGroup }>();
+  for (const r of data ?? []) {
+    const itemNos = ((r.item_nos ?? []) as number[]).slice().sort((a, b) => a - b);
+    const c = {
+      investigationId: Number(r.investigation_id),
+      caseId: Number(r.case_id),
+      invNo: String(r.inv_no ?? ""),
+      title: String(r.title ?? ""),
+      countries: (r.countries ?? []) as string[],
+      phase: String(r.phase ?? ""),
+      status: String(r.status ?? ""),
+      startOn: d10(r.start_on),
+      voteOn: d10(r.vote_on),
+      determinationOn: d10(r.determination_on),
+    };
+    const itemNames = itemNos.map((n) => nameOf.get(n) ?? String(n));
+    const g: ItcCaseGroup = {
+      ...c,
+      itemNos,
+      items: itemNos.map((n) => `${n}. ${nameOf.get(n) ?? ""}`.trim()),
+      itemNames,
+      ko: itcCaseKo(c, itemNames),
+      measureKo: itcMeasureKo(c),
+      phaseKo: itcPhaseKo(c),
+      countriesKo: c.countries.map(itcCountryKo).join("·"),
+      statusKo: itcStatusKo(c.status),
+      inProgress: itcInProgress(c.status),
+      latestOn: [c.startOn, c.voteOn, c.determinationOn].filter((x): x is string => Boolean(x)).sort().pop() ?? "",
+      ordersSummary: String(r.orders_summary ?? ""),
+      url: itcCaseUrl(c.caseId, c.investigationId),
+    };
+    const key = itcLatestKey(c);
+    const cur = best.get(c.caseId);
+    if (!cur || key > cur.key) best.set(c.caseId, { key, g });
+  }
+  return [...best.values()]
+    .map((b) => b.g)
+    .sort((a, b) => Number(b.inProgress) - Number(a.inProgress) || b.latestOn.localeCompare(a.latestOn) || a.caseId - b.caseId);
 }
 
 /** EU 수입 조치(참고) 한 묶음: 같은 조치를 원산지만 다르게 받은 줄들을 하나로 */

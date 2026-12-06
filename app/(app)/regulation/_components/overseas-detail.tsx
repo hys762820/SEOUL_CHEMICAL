@@ -58,7 +58,7 @@ export function OverseasDetail({
 }) {
   // EU(2026-12-04): 시행일이 공포일보다 앞선 문서(소급 적용)는 "(소급)", 상태 배지 없음
   const retro = r.source === "eu-cellar" && Boolean(r.effectiveOn && r.publishedOn && r.effectiveOn < r.publishedOn);
-  const lang = r.titleKo || r.isKotra || r.source === "eu-a2m" ? "ko" : COUNTRY_LANG[r.country];
+  const lang = r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country];
   const kind = kindShort(r);
   const boxes = r.isKotra
     ? [{ label: "공개", value: dotDate(r.publishedOn) }]

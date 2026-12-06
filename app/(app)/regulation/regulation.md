@@ -1706,6 +1706,45 @@ User-Agent `regulation-monitor/1.0`, 한 번에 하나, 1.1초 간격. 시험 �
   "公告"·"預告"는 草案預告 전부(폐기물·대기·교육 등)에 들어 있어 잡음. 2026 "毒性化學物質"·"毒化物"·"列管" 줄은 모두 날짜가 화면 갱신일인 옛 공고.
 - tw-moj(법령 10개)와: 겹침 없음. 毒性及關注化學物質管理法·시행세칙 개정은 tw-moj 가 修正日期로 잡는다. 草案預告는 법령 개정 전 예고라 새로 알 수 있지만, 지금 16줄 중 화학물질 관련 0.
 
+### 미국 USITC 조사·영국 gov.uk 안내·EU EFSA 시험 (2026-12-06, 45단계, 시험·dry-run 만 — 코드·DB 쓰기 없음)
+
+User-Agent `regulation-monitor/1.0`, 한 번에 하나(USITC 10초 · gov.uk 1초 · EFSA 1초 간격). 스크립트·응답·자세한 표는 저장소 밖 `regulation-output/45/`(결과_45.md). 요청: USITC 2번(HEAD 1 + 파일 1), gov.uk 36번, EFSA 4번.
+
+| 출처 | 주소 | robots · 이용조건 | 응답 | 걸린 것 | 하루 요청 | 추천 |
+|---|---|---|---|---|---|---|
+| 미국 국제무역위원회 조사(USITC IDS) | `ids.usitc.gov/investigations.json` | robots 없음(오류 화면) · 미국 공공 영역 | HEAD: Last-Modified 있음, ETag 없음. 파일 37MB·4,456건, 35초, 읽기 2초 | Import Injury 만, 사건별 최신 단계: 11사건 · 진행 중 3(과망간산칼륨 중국 Review 6 2026-11-02 시작, MKP 중국 Review 3 표결 2026-12-08, 인산비료 모로코·러시아 재검토 결정 2027-05-26 → MAP·DAP) | HEAD 1, 바뀐 날만 파일 1 | 만든다(새 표 + 바뀐 줄은 해외 문서 `us-itc`) |
+| 영국 gov.uk 검색 API | `www.gov.uk/api/search.json?q="<이름>"&filter_public_timestamp=from:…` | /search/all*·/*/print 만 막음 · OGL v3.0 | 모두 200 | 307줄(문서 203) → 거르기 뒤 44줄(문서 17): Home Office 전구물질·독극물 안내, HMRC CBAM, FSA 첨가물 목록, UKHSA 가성소다 등 | 28~36 | 만든다(거르기 조건부, 해외 문서 `uk-govuk`) |
+| EU 식품안전청(OpenEFSA) | `open.efsa.europa.eu/api/question/…`, `/api/substance/…` | /swagger/ 등만 막음 · legal notice 못 읽음 | 화면이 모든 `/api/` 요청에 계산한 `x-security` 머리를 붙임 → 흉내 내지 않음. 머리 없는 1번은 작업 환경 권한 판단에서 거부되어 부르지 않음 | 없음 | - | 보류(담당자 결정) |
+
+- USITC 이름: overseas-names 영어 이름만으론 부족해 미국 제목용 이름을 따로 둔다(14 `sodium gluconate`, 25 `potassium phosphate salts`, 23·24 `phosphate fertilizers`, 26 `carboxymethylcellulose`). 빼는 규칙: Investigation Type `Import Injury` 만(337 특허 사건 4건 빠짐), urea 는 "Urea Ammonium Nitrate"(Solid Urea 아님) 뺌, glucose·salt 는 쓰지 않음.
+- USITC 파일에는 담당자 이름·이메일·전화, 참가자 이름이 있다. 저장·화면에 쓰지 않는다. Commerce Orders 의 계속·취소 날짜는 줄마다 다르게 채워져 "부과 중" 판단에 쓰지 않는다(참고만).
+- USITC 매일 비교: 조사 ID 기준 새 조사, 상태(Investigation Status), 표결일·결정일. Last-Modified 가 같으면 파일을 받지 않는다.
+- gov.uk 거르기: format(regulation · statutory_guidance · detailed_guide · guidance · notice · 의견수렴 3종 · ukhsa_chemical_hazard · policy_paper · document_collection · impact_assessment)만, 그리고 제목·요약에 품목 이름 또는 제목 주제어(precursor · poison · explosive · CBAM · E numbers/Food additives · tariff suspension/quota). 따옴표 검색이 본문까지 찾아서 2단계가 필요하다. `public_timestamp`는 마지막 갱신일.
+- uk-leg(개발 DB 17줄)와 겹치는 문서 없음. 같은 주제(북아일랜드 폭발물 전구물질, 기후변화부담금)는 법령 ↔ 기관 안내로 보완.
+- 표 초안: `regulation-output/45/migration-draft.sql`(새 표 `regulation_overseas_cases`, `regulation_overseas_docs.source`에 `us-itc`·`uk-govuk`). 반영하지 않음.
+- **EFSA 보류(2026-12-06 담당자 결정)**: 화면이 부르는 JSON 이 계산한 화면 보안 값(`x-security`)을 요구한다 → 자동 수집을 허용하지 않는 것으로 본다. 우리 품목의 식품첨가물 용도(E 번호)도 확인하지 않았다. 만들지 않는다.
+
+### 미국 무역위원회 조사·영국 정부 안내 만듦 (2026-12-06, 46단계)
+
+45단계 시험 결과대로 두 출처를 매일 06:30 해외 확인에 붙였다(사이트 목록 `SITES`에 넣어 실행 기록·3일 연속 실패 알림은 자동).
+
+**A. 미국 무역위원회 조사(`us-itc`, `_adapters/overseas/us-itc/`, `_lib/us-itc.ts`, `_lib/us-itc-view.ts`)**
+- 매일: HEAD 1번으로 파일(`ids.usitc.gov/investigations.json`)의 Last-Modified 를 지난 성공 실행 기록(note "ITC 갱신 …", "품목목록 …")과 비교 → 같으면 끝. 다르면 파일 1번(약 37MB, 10초 간격, 요청 하나 최대 150초).
+- 수입 피해 조사(Import Injury)만. 담당자(Staff, Case Manager)·참가자(Participants)·증인 칸은 JSON 을 읽을 때 바로 버린다(저장·화면에 없음).
+- 품목: 영어 이름(overseas-names) + 미국 제목용 이름(`ITC_TITLE_NAMES`: 14 sodium gluconate, 23·24 phosphate fertilizers, 25 potassium phosphate salts, 26 carboxymethylcellulose, 근거 제목 주석). 요소는 "Urea Ammonium Nitrate"(Solid Urea 아님) 제목 제외, 3 제설용소금·27 포도당은 쓰지 않음.
+- 새 표 `regulation_overseas_cases`(조사 하나 = 한 줄, `supabase/migrations/20261206122851_regulation_overseas_us_itc_govuk.sql`). 비교: 새 조사 / 상태·단계 바뀜 / 표결일·결정일 바뀜 → 해외 문서 한 줄(source `us-itc`, 종류 "미국 무역위원회 새 조사·상태 변경·일정 변경", 제목은 한국어로 만듦, 번역 안 함, 원문 링크 = IDS 조사 화면 `ids.usitc.gov/case/<Case ID>/investigation/<Investigation ID>`). 처음은 기준 저장만. 파일에서 사라지거나 품목이 빠진 조사는 끈다(문서 줄 없음).
+- 상무부 명령(Commerce Orders)은 번호·나라·발령일·취소일 글자만(`orders_summary`, 참고). "부과 중" 판단에 쓰지 않는다.
+- 화면: 해외 규제 탭 나라 "전체"·"미국"일 때 목록 위 "미국 무역위원회 조사(참고) · 사건 N건 (진행 중 N)" 묶음(`_components/itc-cases-box.tsx`). 사건(Case ID)마다 최신 조사 한 줄, 진행 중 먼저.
+  품목 상세: 진행 중이거나 최근 5년 안 사건만 "미국: 과망간산칼륨 중국산 반덤핑 6차 재검토 진행 중(2026-11-02~)" 한 줄(`overseas-screen.ts loadOverseasLawLines`).
+- 2026-12-06 dry-run: 호출 2번, 16.9초. 파일 4,456건 중 수입 피해 1,949건, 걸린 조사 35건(11사건) → 기준 저장 35. 진행 중 사건 3: 과망간산칼륨 중국 6차 재검토(2026-11-02~), MKP 중국 3차 재검토(표결 2026-12-08), MAP·DAP 모로코·러시아 재검토(결정 2027-05-26, 같은 사건의 2차 환송 재조사도 진행 중).
+
+**B. 영국 정부 안내(`uk-govuk`, `_adapters/overseas/uk-govuk/`)**
+- GOV.UK search API, 품목마다 기본 영어 이름 첫 번째 하나 + 영국식 이름(`overseas-names.ts UK_GOVUK_ALT`: caustic soda, ammonium sulphate, soda ash, sodium gluconate, monoammonium/diammonium phosphate)으로 따옴표 검색 1번씩(하루 32번, 1초 간격). 매일은 최근 30일.
+- 45단계 두 단계 거르기 그대로(`uk-govuk/real.ts`): 문서 종류(regulation · statutory_guidance · detailed_guide · guidance · notice · 의견 수렴 3종 · ukhsa_chemical_hazard · policy_paper · document_collection · impact_assessment) + (제목·요약에 품목 이름 또는 제목 주제어 precursor·poison·explosive·CBAM·E numbers/food additives·tariff suspension/quota).
+- 해외 문서 표에 source `uk-govuk` 만 더함. 문서 번호 = 주소 경로, 종류 = format(한국어 이름 `overseas-doc-kinds.ts`), 기관 = 약자, 공포일 칸 = public_timestamp(마지막 갱신일), 시행일 없음. 제목은 다른 해외 문서처럼 번역.
+- 올해 이력(2026-01-01~): dry-run 17건(45단계와 같음). 처음 본 날 = 게시일 09:00.
+- 출처 줄: "영국 정부 안내: GOV.UK, Open Government Licence v3.0", "미국 조사 현황: U.S. International Trade Commission, Investigations Database System (공공 영역)"(`site-sources.tsx`).
+
 ### 남은 일
 
 - **대만**: 36단계에서 법령 화면 방식으로 만듦(위 "대만 법령 묶음 감시"). 관련 품목은 附表 PDF 를 사람이 확인해 정할 일(지금 "확인 필요").

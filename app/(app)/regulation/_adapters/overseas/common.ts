@@ -20,7 +20,9 @@ export type OverseasSource =
   | "kr-kotra-cn"
   | "kr-kotra-jp"
   | "tw-moj"
-  | "eu-a2m";
+  | "eu-a2m"
+  | "us-itc"
+  | "uk-govuk";
 
 /** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
@@ -43,6 +45,8 @@ export type SiteInfo = {
    * 올해 이력 불러오기에서도 공포일이 since 전인 줄을 끄지 않는다(목록에서 사라진 줄만 끈다).
    */
   allYears?: boolean;
+  /** 요청 하나를 기다리는 최대 시간(기본 60초). 미국 무역위원회 조사 파일(약 37MB, 2026-12-06 35초)은 150초 */
+  timeoutMs?: number;
 };
 
 export const SITES: readonly SiteInfo[] = [
@@ -74,6 +78,11 @@ export const SITES: readonly SiteInfo[] = [
   // EU 수입 조치(2026-12-05, 44단계): 집행위 Access2Markets 화면이 부르는 JSON(공식 문서 API 아님, robots 허용 /access-to-markets/api/). 화면·/search? 는 부르지 않는다.
   // 매일 lastupdate 1번 → 지난번과 같으면 끝. 바뀌었으면 28 HS6 × 원산지 3(CN·IN·VN) = 84번 + CELEX 확인(EU 출판국 CELLAR) 1번. 1.1초 간격
   { source: "eu-a2m", country: "EU", countryKo: "EU", siteKo: "EU 수입 조치(Access2Markets)", lang: "en", kind: "list", gapMs: 1100, concurrency: 1, maxRequests: 100, home: "https://trade.ec.europa.eu/access-to-markets/en/home" },
+  // 미국 무역위원회 조사 현황(2026-12-06, 46단계): IDS 파일 investigations.json(미국 공공 영역, data.gov "Investigations Database System", daily).
+  // ids.usitc.gov 는 robots.txt 없음, www.usitc.gov robots Crawl-delay 10 → 10초 간격. 매일 HEAD 1번(Last-Modified) → 지난 성공 값과 같으면 끝, 다르면 파일 1번
+  { source: "us-itc", country: "US", countryKo: "미국", siteKo: "미국 무역위원회 조사(USITC)", lang: "en", kind: "list", gapMs: 10000, concurrency: 1, maxRequests: 6, home: "https://ids.usitc.gov/", timeoutMs: 150_000 },
+  // 영국 정부 안내(2026-12-06, 46단계): GOV.UK search API(robots 는 /search/all*·/*/print 만 막음, OGL v3.0). 품목 이름마다 1번(따옴표 검색), 1초 간격
+  { source: "uk-govuk", country: "GB", countryKo: "영국", siteKo: "영국 정부 안내(GOV.UK)", lang: "en", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 60, home: "https://www.gov.uk/" },
 ];
 
 export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(
@@ -138,6 +147,27 @@ export type EuMeasure = {
   startOn: string | null;
   endOn: string | null;
 };
+
+/**
+ * 미국 무역위원회 조사 하나(IDS, 46단계). 수입 피해 조사(Import Injury)만. 날짜는 YYYY-MM-DD.
+ * 담당자(Staff·Case Manager)·참가자(Participants)·증인 칸은 어댑터가 읽는 즉시 버린다(us-itc/real.ts).
+ */
+export type ItcCase = {
+  investigationId: number;
+  caseId: number;
+  invNo: string; // 조사 번호 원문(731-TA-125 등)
+  title: string; // Full Title 원문
+  countries: string[]; // 나라 이름 원문(China)
+  phase: string; // Preliminary, Final, Review …
+  status: string; // Active, Adequacy, Completed …
+  startOn: string | null;
+  voteOn: string | null;
+  determinationOn: string | null;
+  ordersSummary: string; // 상무부 명령 "A-570-001 China 발령 1984-01-31" (참고만)
+};
+
+/** 조사 파일 한 번 받은 결과: 파일 안 갱신 시각(date 칸)과 수입 피해 조사 전부, 파일 전체 건수 */
+export type ItcFile = { fileDate: string; total: number; cases: ItcCase[] };
 
 /**
  * CELEX 확인 결과(EU 수입 조치, 44단계 보강): found = 있음(자원 주소 2xx·3xx), missing = 없음(404),
@@ -206,7 +236,7 @@ export class PoliteClient {
         res = await fetch(url, {
           ...init,
           headers: { "User-Agent": OVERSEAS_USER_AGENT, ...(init.headers ?? {}) },
-          signal: AbortSignal.timeout(60_000),
+          signal: AbortSignal.timeout(this.site.timeoutMs ?? 60_000),
         });
       } catch (e) {
         lastError = e instanceof Error ? e.message : String(e);
@@ -303,6 +333,10 @@ export interface OverseasSiteAdapter {
   fetchMeasures?(client: PoliteClient, hs6: string, origin: string): Promise<EuMeasure[]>;
   /** EU 수입 조치(44단계): EU 출판국 CELLAR 에 있는 CELEX 번호만 돌려준다(요청 1번) */
   checkCelex?(client: PoliteClient, celexList: string[]): Promise<CelexCheck>;
+  /** 미국 무역위원회 조사(46단계): 파일의 Last-Modified(ISO 글자, HEAD 1번). 머리가 없으면 빈 글자 */
+  casesLastModified?(client: PoliteClient): Promise<string>;
+  /** 미국 무역위원회 조사(46단계): 파일 1번 받아 수입 피해 조사만 */
+  fetchCases?(client: PoliteClient): Promise<ItcFile>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }

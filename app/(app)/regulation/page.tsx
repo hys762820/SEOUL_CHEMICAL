@@ -26,7 +26,7 @@ import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
 import { LawsTab } from "./_components/laws-tab";
 import { OverseasTab } from "./_components/overseas-tab";
-import { loadEuMeasureGroups, loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { loadEuMeasureGroups, loadItcCaseGroups, loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
 import { SiteSources } from "./_components/site-sources";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
@@ -202,6 +202,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
           today={today}
           euMeasures={await loadEuMeasureGroups(db, items)}
+          itcCases={await loadItcCaseGroups(db, items)}
           auAccessedOn={overseasSummary.auAccessedOn ?? today}
         />
       )}

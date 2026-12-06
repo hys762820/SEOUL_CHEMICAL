@@ -14,6 +14,21 @@ import { isKotraSource } from "../_adapters/overseas/kotra/types";
 const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "jp-egov": { Act: "법률", CabinetOrder: "정령", MinisterialOrdinance: "성령", Rule: "규칙" },
   "us-fr": { Rule: "최종 규칙", "Proposed Rule": "규칙안", Notice: "공고", "Presidential Document": "대통령 문서" },
+  // 영국 정부 안내(GOV.UK format, 2026-12-06 46단계). 넣는 종류만(uk-govuk/real.ts GOVUK_KEEP_FORMATS)
+  "uk-govuk": {
+    guidance: "안내",
+    detailed_guide: "상세 안내",
+    statutory_guidance: "법정 안내",
+    regulation: "규정",
+    notice: "공지",
+    policy_paper: "정책 문서",
+    ukhsa_chemical_hazard: "화학 위험 정보",
+    open_consultation: "의견 수렴",
+    closed_consultation: "의견 수렴(마감)",
+    consultation_outcome: "의견 수렴 결과",
+    document_collection: "문서 모음",
+    impact_assessment: "영향 평가",
+  },
   "uk-leg": {
     UnitedKingdomStatutoryInstrument: "행정입법",
     UnitedKingdomPublicGeneralAct: "법률",
@@ -126,8 +141,8 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   } else if (source === "eu-cellar" && !raw && /^Corrigendum\b/i.test(title.trim())) {
     // 종류 칸이 빈 채로 저장된 EU 정정문(2026-12-04 이전 저장분)도 제목으로 "정정문"
     raw = "Corrigendum";
-  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || isKotraSource(source)) {
-    // 캐나다 법령 개정 줄 / KOTRA 동향 중국·일본(2026-12-04) / EU 수입 조치 신설·종료·변경(44단계): 원문 종류가 없어 한국어만 보인다
+  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || isKotraSource(source)) {
+    // 캐나다 법령 개정 줄 / KOTRA 동향 중국·일본(2026-12-04) / EU 수입 조치 신설·종료·변경(44단계) / 미국 무역위원회 새 조사·상태·일정 변경(46단계): 원문 종류가 없어 한국어만 보인다
     return { raw: t || null, ko: t || null, number: null, label: t || "종류 없음", key: t || DOC_KIND_NONE_KEY };
   }
   const ko = raw ? (KO_NAMES[source]?.[raw] ?? null) : null;

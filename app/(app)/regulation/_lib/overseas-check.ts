@@ -28,6 +28,10 @@
 // - KOTRA 동향(kr-kotra-cn 중국 32단계, kr-kotra-jp 일본 33단계, 2026-12-04): 목록형(공공데이터포털 API, 한 어댑터를 나라 값으로). 법령 원문이 아니라 무역관 이슈 글(참고 동향).
 //   제목+요약의 규제 단어·품목 한글 이름으로 고른다(kotra-match.ts). 품목 이름이 걸린 글만 "새 해외 문서" 카드에 센다(overseas-screen.ts).
 //   요약은 summary 칸에 원문 그대로. 제목 번역은 하지 않는다(한국어).
+// - 미국 무역위원회 조사(us-itc, 2026-12-06 46단계): 파일 하나(IDS)를 받아 수입 피해 조사 제목에서 품목을 찾는다(us-itc.ts). 조사 표
+//   regulation_overseas_cases 와 비교해 새 조사·상태·단계·결정일·표결일이 바뀌면 해외 문서 한 줄(제목 한국어). 올해 이력 없음.
+// - 영국 정부 안내(uk-govuk, 46단계): 검색형. GOV.UK search API 를 품목 이름마다(기본 영어 이름 하나 + 영국식 이름) 묻고
+//   문서 종류·제목 주제어 두 단계로 거른다(uk-govuk/real.ts). 매일은 최근 30일, 올해 이력은 --load-history.
 // - regulation_changes 에는 넣지 않는다. 원문 제목 그대로(번역은 title_ko 에 따로, overseas-translate.ts).
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
@@ -58,6 +62,8 @@ import { kotraItemNames, kotraMatch } from "./kotra-match";
 import { isKotraSource } from "../_adapters/overseas/kotra";
 import { collectEuMeasures, compareEuMeasures, loadMeasureState, measureNote, saveCelexOnly, type MeasureCollect, type MeasurePlan, type MeasureState } from "./eu-measures";
 import { ORIGIN_KO, measureKo } from "./eu-measures-view";
+import { collectItc, compareItc, itcNote, loadItcState, type ItcCollect, type ItcPlan, type ItcState } from "./us-itc";
+import { itcCaseKo, itcStatusKo } from "./us-itc-view";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -176,6 +182,12 @@ export type SiteRun = {
   measures: MeasureCollect | null;
   /** EU 수입 조치 비교 결과(비교 못 했거나 갱신 없음이면 null) */
   measurePlan: MeasurePlan | null;
+  /** 미국 무역위원회 조사(46단계, us-itc): 조회 결과. 다른 사이트는 null */
+  itc: ItcCollect | null;
+  /** 미국 무역위원회 조사 비교 결과(비교 못 했거나 갱신 없음이면 null) */
+  itcPlan: ItcPlan | null;
+  /** 미국 무역위원회 조사: 해외 문서 표에 넣을(넣은) 바뀜 줄(실행 출력용) */
+  itcDocs?: Record<string, unknown>[];
 };
 
 export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string };
@@ -223,7 +235,9 @@ function itemQueries(site: SiteInfo, items: ListItem[]): { queries: ItemQuery[];
   for (const it of items) {
     const nameOff = NAME_SEARCH_OFF[site.source]?.includes(it.no) ?? false; // 그 사이트에서는 이름 없이 CAS·HS만
     // 그 사이트에서만 더 쓰는 이름(인도 IN_ALT, 2026-12-04)은 기본 이름 뒤에(겹치면 빼고)
-    const base = !nameOff ? itemOverseasTerms(it, site.lang as OverseasLang) : []; // 한국어 출처(ko)는 이 함수를 부르지 않는다(collectSite)
+    const allBase = !nameOff ? itemOverseasTerms(it, site.lang as OverseasLang) : []; // 한국어 출처(ko)는 이 함수를 부르지 않는다(collectSite)
+    // 영국 정부 안내(46단계): 기본 영어 이름 첫 번째 하나 + 영국식 이름(UK_GOVUK_ALT)만(45단계 시험과 같은 조건, 하루 요청 32번)
+    const base = site.source === "uk-govuk" ? allBase.slice(0, 1) : allBase;
     const extra = siteExtraTerms(site.source, it.no).filter((t) => !base.some((b) => b.toLowerCase() === t.toLowerCase()));
     const terms = [...base, ...extra];
     const byCode = site.source === "us-fr" || site.source === "uk-leg";
@@ -270,11 +284,14 @@ async function collectSite(
   bodyMemory: Map<string, BodyCheckRow> | null,
   recheckBody: boolean,
   measureState: MeasureState | null,
+  itcState: ItcState | null,
 ): Promise<SiteRun> {
   const adapter = getOverseasAdapter(site.source, sample);
   const client = new PoliteClient(site);
-  // 한국어 출처(KOTRA)는 외국어 이름 대신 품목 한글 이름으로 맞춘다(kotra-match.ts). EU 수입 조치는 이름 없이 HS6 로 묻는다
-  const byName = site.lang !== "ko" && !adapter.fetchMeasures;
+  // 한국어 출처(KOTRA)는 외국어 이름 대신 품목 한글 이름으로 맞춘다(kotra-match.ts). EU 수입 조치는 이름 없이 HS6 로 묻는다.
+  // 미국 무역위원회 조사(46단계)는 파일 하나를 받아 제목을 맞춘다(us-itc.ts)
+  const byName = site.lang !== "ko" && !adapter.fetchMeasures && !adapter.fetchCases;
+  let itc: ItcCollect | null = null;
   const { queries, skipped } = byName ? itemQueries(site, items) : { queries: [] as ItemQuery[], skipped: [] as number[] };
   let measures: MeasureCollect | null = null;
   const refLog: SiteRun["refLog"] = [];
@@ -292,6 +309,14 @@ async function collectSite(
       measures = await collectEuMeasures(adapter, client, items, measureState);
       listSize = measures.measures.length;
       errors.push(...measures.failedCombos);
+    } catch (e) {
+      errors.push(errText(e));
+    }
+  } else if (adapter.fetchCases) {
+    // 미국 무역위원회 조사(46단계): Last-Modified 가 같으면 파일을 받지 않는다. 비교·저장은 us-itc.ts compareItc
+    try {
+      itc = await collectItc(adapter, client, items, itcState);
+      listSize = itc.skipped ? null : itc.injury;
     } catch (e) {
       errors.push(errText(e));
     }
@@ -484,6 +509,8 @@ async function collectSite(
     lawPlan: null,
     measures,
     measurePlan: null,
+    itc,
+    itcPlan: null,
   };
 }
 
@@ -832,6 +859,11 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
     `${run.seconds}초`,
     `품목 ${run.queriedItems}개${run.skippedItems.length ? `(이름 없어 건너뜀 ${run.skippedItems.length}개)` : ""}`,
   ];
+  if (run.itc) {
+    // 미국 무역위원회 조사(46단계): "ITC 갱신 …", "품목목록 …" 은 다음 실행이 읽는다
+    parts.push(itcNote(run.itc, run.itcPlan));
+    return parts.join(", ");
+  }
   if (run.measures) {
     // EU 수입 조치(44단계): "A2M 갱신 …", "HS목록 …" 은 다음 실행이 읽는다
     parts.push(measureNote(run.measures, run.measurePlan));
@@ -910,7 +942,13 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     sites.map((s) => [
       s.source,
       // EU 수입 조치(44단계)는 지금 걸린 조치만 보므로 올해 이력이 없다
-      loadHistory && s.source === "eu-a2m" ? "EU 수입 조치는 올해 이력이 없음(지금 걸린 조치만 봄)" : loadHistory && !opts.sample ? bulkWindowBlock(s.source) : null,
+      loadHistory && s.source === "eu-a2m"
+        ? "EU 수입 조치는 올해 이력이 없음(지금 걸린 조치만 봄)"
+        : loadHistory && s.source === "us-itc"
+          ? "미국 무역위원회 조사는 올해 이력이 없음(파일 전체를 기준으로 봄)"
+          : loadHistory && !opts.sample
+            ? bulkWindowBlock(s.source)
+            : null,
     ]),
   );
   for (const [s, why] of blocked) if (why) log(`건너뜀 [${s}] ${why}`);
@@ -943,9 +981,29 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     }
   }
 
+  // 미국 무역위원회 조사(46단계): 지난 성공 실행의 Last-Modified·품목 목록. 못 읽으면 파일을 받는다
+  let itcState: ItcState | null = null;
+  if (db && sites.some((s) => s.source === "us-itc") && !blocked.get("us-itc")) {
+    try {
+      itcState = await loadItcState(db);
+    } catch (e) {
+      log(`미국 무역위원회 지난 상태를 읽지 못해 파일을 받습니다: ${errText(e)}`);
+    }
+  }
+
   const runs = await Promise.all(
     sites.map((s) =>
-      collectSite(s, items, opts.sample, since, blocked.get(s.source) ?? "", memories.get(s.source) ?? null, Boolean(opts.recheckBody), s.source === "eu-a2m" ? measureState : null),
+      collectSite(
+        s,
+        items,
+        opts.sample,
+        since,
+        blocked.get(s.source) ?? "",
+        memories.get(s.source) ?? null,
+        Boolean(opts.recheckBody),
+        s.source === "eu-a2m" ? measureState : null,
+        s.source === "us-itc" ? itcState : null,
+      ),
     ),
   );
 
@@ -955,7 +1013,18 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     if (run.skippedReason) continue; // 요청하지 않았으니 비교·기록도 하지 않는다
     if (db) {
       try {
-        if (run.measures) {
+        if (run.itc) {
+          // 미국 무역위원회 조사: 갱신이 없으면 비교하지 않는다(표 그대로)
+          if (!run.itc.skipped) {
+            const r = await compareItc(db, run.itc, items, { dryRun: opts.dryRun, seenAt, today, partial: partialItems });
+            run.itcPlan = r.plan;
+            run.newDocs = [];
+            run.saved = !opts.dryRun;
+            run.itcDocs = r.docs;
+          }
+        } else if (run.adapter.fetchCases) {
+          // 조회가 통째로 실패: 비교하지 않는다(실패는 실행 기록에 남는다)
+        } else if (run.measures) {
           // EU 수입 조치: 갱신이 없으면 비교하지 않는다(표 그대로, 이번에 확인된 CELEX 만 적는다)
           if (run.measures.skipped) await saveCelexOnly(db, run.measures, opts.dryRun);
           else {
@@ -1011,6 +1080,18 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         `    조치[${m.change ?? "그대로"}] ${m.hs6} | ${ORIGIN_KO[m.origin] ?? m.origin} | ${measureKo(m.measureName)}(${m.measureType}) | ${m.rate || "-"} | 회사별 ${m.companyRates || "-"}(${m.companyCount}) | ` +
           `${m.startOn ?? ""}~${m.endOn ?? ""} | ${m.regulationId} → ${m.celex || "-"}${m.celexOk ? " ✓" : ""} | 품목 ${m.itemNos.join(",")} | ${m.goodsDesc.slice(0, 60)}${m.before ? ` | 전: ${m.before}` : ""}`,
       );
+    }
+    // 미국 무역위원회 조사(46단계): 조사마다 [기준|새 조사|상태|일정|그대로] 조사 번호 | 한국어 | 단계·상태 | 시작 | 표결 | 결정 | 품목 | 제목
+    {
+      const nameOf = new Map(items.map((i) => [i.no, i.nameKo]));
+      for (const c of run.itcPlan?.rows ?? []) {
+        log(
+          `    조사[${c.change ?? "그대로"}] ${c.invNo} | ${itcCaseKo(c, c.itemNos.map((n) => nameOf.get(n) ?? String(n)))} | ${c.phase} · ${itcStatusKo(c.status)} | ` +
+            `시작 ${c.startOn ?? "-"} | 표결 ${c.voteOn ?? "-"} | 결정 ${c.determinationOn ?? "-"} | 품목 ${c.itemNos.join(",")} | ${c.title.slice(0, 90)}${c.before ? ` | 전: ${c.before}` : ""}`,
+        );
+      }
+      for (const d of run.itcDocs ?? []) log(`    해외 문서 줄: ${String(d.doc_type)} | ${String(d.title)}`);
+      if (run.itcPlan?.off) log(`    끌 조사 ${run.itcPlan.off}건(파일에 없거나 품목이 빠짐)`);
     }
     // 제목 규제 단어 사이트(베트남): 새 문서마다 공포일 | 문서 번호 | 잡힌 이유 | 시행일 | 제목
     if ((TITLE_RULE_WORDS[run.site.source] || run.site.allYears) && run.newDocs && !run.laws) {
