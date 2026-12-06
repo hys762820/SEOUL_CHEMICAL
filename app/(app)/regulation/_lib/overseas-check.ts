@@ -56,6 +56,8 @@ import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { matchCnBody } from "./cn-body";
 import { kotraItemNames, kotraMatch } from "./kotra-match";
 import { isKotraSource } from "../_adapters/overseas/kotra";
+import { collectEuMeasures, compareEuMeasures, loadMeasureState, measureNote, saveCelexOnly, type MeasureCollect, type MeasurePlan, type MeasureState } from "./eu-measures";
+import { ORIGIN_KO, measureKo } from "./eu-measures-view";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -170,6 +172,10 @@ export type SiteRun = {
   laws: LawCheck[] | null;
   /** 법령 묶음 감시 비교 결과(기준 저장 수, 개정일이 바뀐 법령 수). 비교 못 했으면 null */
   lawPlan: { baseline: number; changed: number; history: number } | null;
+  /** EU 수입 조치(44단계, eu-a2m): 조회 결과. 다른 사이트는 null */
+  measures: MeasureCollect | null;
+  /** EU 수입 조치 비교 결과(비교 못 했거나 갱신 없음이면 null) */
+  measurePlan: MeasurePlan | null;
 };
 
 export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string };
@@ -263,11 +269,14 @@ async function collectSite(
   skippedReason: string,
   bodyMemory: Map<string, BodyCheckRow> | null,
   recheckBody: boolean,
+  measureState: MeasureState | null,
 ): Promise<SiteRun> {
   const adapter = getOverseasAdapter(site.source, sample);
   const client = new PoliteClient(site);
-  // 한국어 출처(KOTRA)는 외국어 이름 대신 품목 한글 이름으로 맞춘다(kotra-match.ts)
-  const { queries, skipped } = site.lang === "ko" ? { queries: [] as ItemQuery[], skipped: [] as number[] } : itemQueries(site, items);
+  // 한국어 출처(KOTRA)는 외국어 이름 대신 품목 한글 이름으로 맞춘다(kotra-match.ts). EU 수입 조치는 이름 없이 HS6 로 묻는다
+  const byName = site.lang !== "ko" && !adapter.fetchMeasures;
+  const { queries, skipped } = byName ? itemQueries(site, items) : { queries: [] as ItemQuery[], skipped: [] as number[] };
+  let measures: MeasureCollect | null = null;
   const refLog: SiteRun["refLog"] = [];
   const found = new Map<string, FoundDoc>();
   const errors: string[] = [];
@@ -277,6 +286,15 @@ async function collectSite(
   let laws: LawCheck[] | null = null;
   if (skippedReason) {
     // 현지 시간 때문에 건너뜀: 요청하지 않는다
+  } else if (adapter.fetchMeasures) {
+    // EU 수입 조치(44단계): 갱신 시각이 같으면 묻지 않는다. 비교·저장은 eu-measures.ts compareEuMeasures
+    try {
+      measures = await collectEuMeasures(adapter, client, items, measureState);
+      listSize = measures.measures.length;
+      errors.push(...measures.failedCombos);
+    } catch (e) {
+      errors.push(errText(e));
+    }
   } else if (adapter.watchLaws) {
     // 법령 묶음 감시(캐나다): 법령마다 본문에서 품목 이름과 원문 조각을 찾는다(비교·저장은 compareLaws)
     try {
@@ -440,7 +458,7 @@ async function collectSite(
     calls: client.calls,
     retries: client.retries,
     seconds: client.seconds(),
-    queriedItems: skippedReason ? 0 : site.lang === "ko" ? items.length : queries.length,
+    queriedItems: skippedReason ? 0 : !byName ? items.length : queries.length,
     skippedItems: skipped,
     listSize,
     found: [...found.values()],
@@ -464,6 +482,8 @@ async function collectSite(
     client,
     laws,
     lawPlan: null,
+    measures,
+    measurePlan: null,
   };
 }
 
@@ -812,6 +832,12 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
     `${run.seconds}초`,
     `품목 ${run.queriedItems}개${run.skippedItems.length ? `(이름 없어 건너뜀 ${run.skippedItems.length}개)` : ""}`,
   ];
+  if (run.measures) {
+    // EU 수입 조치(44단계): "A2M 갱신 …", "HS목록 …" 은 다음 실행이 읽는다
+    parts.push(measureNote(run.measures, run.measurePlan));
+    if (run.capNote) parts.push(run.capNote);
+    return parts.join(", ");
+  }
   if (run.laws) {
     parts.push(`법령 ${run.laws.length}개(걸린 품목 ${[...new Set(run.laws.flatMap((l) => l.hits.map((h) => h.no)))].join(",") || "없음"})`);
     if (run.lawPlan) parts.push(`기준 저장 ${run.lawPlan.baseline} · 개정일 바뀜 ${run.lawPlan.changed}${loadHistory ? ` · 올해 개정 줄 ${run.lawPlan.history}` : ""}`);
@@ -880,7 +906,13 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   if (firstSearch.size) log(`이름으로 처음 검색하는 추가 품목(지난 문서는 공포일 기준으로 저장): ${[...firstSearch].join(", ")}`);
   const partialItems = Boolean(opts.itemNos?.length);
   // 올해 이력(대량 요청): 오스트리아는 현지 밤에만, 호주는 현지 낮을 피한다. 안 되면 그 사이트만 건너뛰고 알린다.
-  const blocked = new Map(sites.map((s) => [s.source, loadHistory && !opts.sample ? bulkWindowBlock(s.source) : null]));
+  const blocked = new Map(
+    sites.map((s) => [
+      s.source,
+      // EU 수입 조치(44단계)는 지금 걸린 조치만 보므로 올해 이력이 없다
+      loadHistory && s.source === "eu-a2m" ? "EU 수입 조치는 올해 이력이 없음(지금 걸린 조치만 봄)" : loadHistory && !opts.sample ? bulkWindowBlock(s.source) : null,
+    ]),
+  );
   for (const [s, why] of blocked) if (why) log(`건너뜀 [${s}] ${why}`);
 
   // 본문 확인 기억(중국 2곳): 표에서 미리 읽는다. dry-run 에서 표가 아직 없으면(새 표 적용 전) 빈 기억으로 본다.
@@ -901,16 +933,40 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     }
   }
 
+  // EU 수입 조치(44단계): 지난 성공 실행의 갱신 시각·HS 목록과 확인된 CELEX. 못 읽으면(표 적용 전 등) 전부 묻는다
+  let measureState: MeasureState | null = null;
+  if (db && sites.some((s) => s.source === "eu-a2m") && !blocked.get("eu-a2m")) {
+    try {
+      measureState = await loadMeasureState(db);
+    } catch (e) {
+      log(`EU 수입 조치 지난 상태를 읽지 못해 전부 묻습니다: ${errText(e)}`);
+    }
+  }
+
   const runs = await Promise.all(
-    sites.map((s) => collectSite(s, items, opts.sample, since, blocked.get(s.source) ?? "", memories.get(s.source) ?? null, Boolean(opts.recheckBody))),
+    sites.map((s) =>
+      collectSite(s, items, opts.sample, since, blocked.get(s.source) ?? "", memories.get(s.source) ?? null, Boolean(opts.recheckBody), s.source === "eu-a2m" ? measureState : null),
+    ),
   );
 
   const seenAt = new Date().toISOString();
+  const today = seoulDaysAgo(0);
   for (const run of runs) {
     if (run.skippedReason) continue; // 요청하지 않았으니 비교·기록도 하지 않는다
     if (db) {
       try {
-        if (run.laws) await compareLaws(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt });
+        if (run.measures) {
+          // EU 수입 조치: 갱신이 없으면 비교하지 않는다(표 그대로, 이번에 확인된 CELEX 만 적는다)
+          if (run.measures.skipped) await saveCelexOnly(db, run.measures, opts.dryRun);
+          else {
+            const r = await compareEuMeasures(db, run.measures, items, { dryRun: opts.dryRun, seenAt, today, partial: partialItems });
+            run.measurePlan = r.plan;
+            run.newDocs = [];
+            run.saved = !opts.dryRun;
+          }
+        } else if (run.adapter.fetchMeasures) {
+          // EU 수입 조치 조회가 통째로 실패(갱신 시각부터 실패·사이트가 막음): 비교하지 않는다(실패는 실행 기록에 남는다)
+        } else if (run.laws) await compareLaws(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt });
         else await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt, firstSearch, partialItems });
       } catch (e) {
         run.errors.push(`DB: ${errText(e)}`);
@@ -949,6 +1005,13 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       log(`    법령: ${l.lawId} | ${l.title} | 마지막 개정 ${l.lastAmendedOn ?? "-"} | ${l.hits.map((h) => `${h.no}번 "${h.snippet}"`).join(" / ") || "걸린 품목 없음"}`);
     }
     if (run.laws && run.newDocs) for (const d of run.newDocs) log(`    새 문서(법령 개정): ${d.publishedOn} | ${d.title} | 품목 ${d.itemNos.join(",")} | ${d.url}`);
+    // EU 수입 조치(44단계): 조치마다 [기준|신설|종료|변경] HS | 원산지 | 조치 | 세율 | 회사별 | 시작~끝 | 근거 규정 → CELEX(확인됨이면 ✓) | 품목
+    for (const m of run.measurePlan?.rows ?? []) {
+      log(
+        `    조치[${m.change ?? "그대로"}] ${m.hs6} | ${ORIGIN_KO[m.origin] ?? m.origin} | ${measureKo(m.measureName)}(${m.measureType}) | ${m.rate || "-"} | 회사별 ${m.companyRates || "-"}(${m.companyCount}) | ` +
+          `${m.startOn ?? ""}~${m.endOn ?? ""} | ${m.regulationId} → ${m.celex || "-"}${m.celexOk ? " ✓" : ""} | 품목 ${m.itemNos.join(",")} | ${m.goodsDesc.slice(0, 60)}${m.before ? ` | 전: ${m.before}` : ""}`,
+      );
+    }
     // 제목 규제 단어 사이트(베트남): 새 문서마다 공포일 | 문서 번호 | 잡힌 이유 | 시행일 | 제목
     if ((TITLE_RULE_WORDS[run.site.source] || run.site.allYears) && run.newDocs && !run.laws) {
       for (const d of run.newDocs) {

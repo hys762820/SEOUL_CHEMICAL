@@ -1,15 +1,24 @@
-// CAS 번호로 A·B·C 세 API를 조회해 화학물질 규제 기준표를 만든다.
+// CAS 번호로 화학물질 API를 조회해 화학물질 규제 기준표를 만든다.
 //   A 한국환경공단_화학물질 정보: 화학물질관리법 등 물질 분류, 함량, 고시
 //   B 안전보건공단_MSDS: 15번 법적 규제현황, 2번 유해성·위험성 분류
 //   C 소방청_국가 위험물 정보: 위험물안전관리법 품명, UN 번호
+//   D 한국환경공단_유독물 GHS(2026-12-05, 42단계): 신호어, 그림문자, M계수, GHS 분류(항목별 등급·유해위험코드)
+//   E 해양수산부_위험물정보 IMDG(42단계): 같은 실행의 C UN 번호로 찾은 해상 운송 등급·포장등급·비상조치·적재방법
+//     UN 번호가 없는 품목은 부르지 않고 줄도 없다. C 조회가 실패한 품목은 E 도 실패로 둔다(지난 줄을 지우지 않게).
 // 품목은 items.ts만 쓰고, 조회는 각 어댑터만 쓴다.
 
 import type { KecoChemicalsAdapter, KecoLookup } from "../_adapters/keco-chemicals";
+import type { GhsLookup, KecoGhsAdapter } from "../_adapters/keco-ghs";
 import type { KoshaMsdsAdapter, MsdsItem, MsdsLookup } from "../_adapters/kosha-msds";
+import type { ImdgLookup, MofImdgAdapter } from "../_adapters/mof-imdg";
 import type { HazmatLookup, NfaHazmatAdapter } from "../_adapters/nfa-hazmat";
 import type { RegulationItem } from "./items";
 
-export type ChemSource = "A" | "B" | "C";
+export type ChemSource = "A" | "B" | "C" | "D" | "E";
+export const CHEM_SOURCE_LIST: readonly ChemSource[] = ["A", "B", "C", "D", "E"];
+
+/** D(GHS) 분류 줄의 category 앞부분. 예: "GHS 분류 > 피부 부식성/자극성" */
+export const GHS_HAZARD_PREFIX = "GHS 분류 > ";
 
 export const NOT_APPLICABLE = "해당 없음"; // 찾았는데 그 분류에 해당하지 않음
 export const NOT_FOUND = "검색 결과 없음"; // 그 CAS가 API에 아예 없음
@@ -39,6 +48,8 @@ export type ChemItemSummary = {
   A: string;
   B: string;
   C: string;
+  D: string;
+  E: string;
   /** 한국환경공단 영문명(A 조회 응답의 sbstnNmEng, 해외 검색 영어 다른 이름 근거, 2026-12-04). 없으면 빈 목록 */
   engNames: string[];
 };
@@ -47,13 +58,15 @@ export type ChemBaseline = {
   rows: ChemBaselineRow[];
   failures: ChemBaselineFailure[];
   summaries: ChemItemSummary[];
-  lookupCount: number; // 품목 × API 조회 수
+  lookupCount: number; // 실제로 부른 API 조회 수(E 는 UN 번호가 있는 품목만)
 };
 
 export type ChemAdapters = {
   A: KecoChemicalsAdapter;
   B: KoshaMsdsAdapter;
   C: NfaHazmatAdapter;
+  D: KecoGhsAdapter;
+  E: MofImdgAdapter;
 };
 
 type Options = {
@@ -72,26 +85,49 @@ export async function buildChemBaseline({
   const rows: ChemBaselineRow[] = [];
   const failures: ChemBaselineFailure[] = [];
   const summaries: ChemItemSummary[] = [];
-  const sources: ChemSource[] = ["A", "B", "C"];
-  const total = items.length * sources.length;
+  const total = items.length * CHEM_SOURCE_LIST.length; // 진행 표시용(E 는 건너뛸 수 있다)
   let index = 0;
+  let calls = 0;
+  const pause = async () => {
+    if (calls > 0 && delayMs > 0) await sleep(delayMs);
+    calls++;
+  };
 
   for (const item of items) {
-    const summary: ChemItemSummary = { no: item.no, nameKo: item.nameKo, cas: item.cas, A: "", B: "", C: "", engNames: [] };
-    for (const source of sources) {
-      if (index > 0 && delayMs > 0) await sleep(delayMs);
+    const summary: ChemItemSummary = { no: item.no, nameKo: item.nameKo, cas: item.cas, A: "", B: "", C: "", D: "", E: "", engNames: [] };
+    // C 결과의 UN 번호(E 조회용). undefined = C 조회 실패
+    let unNo: string | undefined;
+    for (const source of CHEM_SOURCE_LIST) {
+      const base = { no: item.no, nameKo: item.nameKo, cas: item.cas, source };
+      if (source === "E") {
+        if (unNo === undefined) {
+          failures.push({ ...base, error: "소방청 UN 번호를 확인하지 못해 해상 위험물(IMDG)을 찾지 않았습니다" });
+          summary.E = "실패";
+          index++;
+          continue;
+        }
+        if (!/^\d{4}$/.test(unNo)) {
+          summary.E = "UN 번호 없음";
+          index++;
+          continue;
+        }
+      }
+      await pause();
       onLookup?.(item, source, index, total);
       index++;
-      const base = { no: item.no, nameKo: item.nameKo, cas: item.cas, source };
       try {
         let result: { rows: Omit<ChemBaselineRow, keyof typeof base>[]; summary: string };
         if (source === "A") {
           const keco = await adapters.A.lookupByCas(item.cas);
           summary.engNames = [...new Set(keco.substances.map((x) => x.nameEng).filter(Boolean))];
           result = fromKeco(keco);
-        }
-        else if (source === "B") result = fromMsds(await adapters.B.lookupByCas(item.cas));
-        else result = fromHazmat(await adapters.C.lookupByCas(item.cas));
+        } else if (source === "B") result = fromMsds(await adapters.B.lookupByCas(item.cas));
+        else if (source === "C") {
+          const hz = await adapters.C.lookupByCas(item.cas);
+          unNo = hz.found && hz.material ? hz.material.unNo.trim() : "";
+          result = fromHazmat(hz);
+        } else if (source === "D") result = fromGhs(await adapters.D.lookupByCas(item.cas));
+        else result = fromImdg(await adapters.E.lookupByUn(unNo!), unNo!);
         rows.push(...result.rows.map((r) => ({ ...base, ...r })));
         summary[source] = result.summary;
       } catch (e) {
@@ -102,7 +138,7 @@ export async function buildChemBaseline({
     summaries.push(summary);
   }
 
-  return { rows, failures, summaries, lookupCount: total };
+  return { rows, failures, summaries, lookupCount: calls };
 }
 
 type PartialRow = { category: string; value: string; noticeInfo: string };
@@ -206,6 +242,52 @@ function fromHazmat(r: HazmatLookup): { rows: PartialRow[]; summary: string } {
     ],
     summary: isHazmat ? `${m.hazardClass}${m.unNo ? ` (UN ${m.unNo})` : ""}` : `비위험물${m.unNo ? ` (UN ${m.unNo})` : ""}`,
   };
+}
+
+// ---- D: 유독물 GHS(환경부 고시 분류) ----
+// 분류가 없는 물질도 1줄 오므로, 신호어·그림문자·M계수·분류가 모두 없으면 "GHS 분류: 해당 없음" 한 줄.
+// 한 CAS 에 물질이 여럿이면 같은 칸 값을 " / " 로 잇는다. API 물질 이름은 남기지 않는다(화면은 우리 품목 이름).
+function fromGhs(r: GhsLookup): { rows: PartialRow[]; summary: string } {
+  if (!r.found) return notFound();
+  const subs = r.substances;
+  const signal = unique(subs.map((s) => s.signalWord).filter(Boolean));
+  const pictos = unique(subs.flatMap((s) => s.pictograms));
+  const mFactor = unique(subs.map((s) => s.mFactor).filter(Boolean));
+  const hazards = new Map<string, string[]>();
+  for (const h of subs.flatMap((s) => s.hazards)) {
+    const v = `구분 ${h.grade || "-"}${h.hCode ? ` (${h.hCode})` : ""}`;
+    hazards.set(h.item, unique([...(hazards.get(h.item) ?? []), v]));
+  }
+  if (signal.length === 0 && pictos.length === 0 && mFactor.length === 0 && hazards.size === 0) {
+    return { rows: [{ category: "GHS 분류", value: NOT_APPLICABLE, noticeInfo: "" }], summary: NOT_APPLICABLE };
+  }
+  const rows: PartialRow[] = [];
+  if (signal.length) rows.push({ category: "신호어", value: signal.join(" / "), noticeInfo: "" });
+  if (pictos.length) rows.push({ category: "그림문자", value: pictos.join(", "), noticeInfo: "" });
+  if (mFactor.length) rows.push({ category: "M계수", value: mFactor.join(" / "), noticeInfo: "" });
+  for (const [item, values] of hazards) rows.push({ category: `${GHS_HAZARD_PREFIX}${item}`, value: values.join(" / "), noticeInfo: "" });
+  return { rows, summary: `${signal.join("/") || "신호어 없음"} · 분류 ${hazards.size}개` };
+}
+
+// ---- E: 해상 위험물(IMDG) ----
+// 포장등급별 여러 줄은 칸마다 서로 다른 값만 모아 잇는다. notice_info 에 찾은 UN 번호를 둔다(UN 이 바뀌면 그것도 바뀜으로 잡힌다).
+function fromImdg(r: ImdgLookup, unNo: string): { rows: PartialRow[]; summary: string } {
+  const noticeInfo = `UN ${unNo}`;
+  if (!r.found) return { rows: [{ category: "", value: NOT_FOUND, noticeInfo }], summary: NOT_FOUND };
+  const pick = (f: (x: ImdgLookup["rows"][number]) => string) => unique(r.rows.map(f).filter(Boolean));
+  const fields: [string, string[], string][] = [
+    // 등급은 imdgGradCd(예 "5.1"), 종류는 kndNm(5.1 도 "5 - 산화성 물질 및 유기과산화물(…)"처럼 묶음 이름으로 온다)
+    ["IMDG 등급", pick((x) => x.classCode), ", "],
+    ["종류", pick((x) => x.className.replace(/\s+/g, " ")), " / "],
+    ["부위험성", pick((x) => x.subsidiary), ", "],
+    ["포장등급", pick((x) => x.packingGroup), ", "],
+    ["비상조치(EmS)", pick((x) => x.ems), " / "],
+    ["적재방법", pick((x) => x.stowage), " / "],
+    ["특별규정", pick((x) => x.specialProvisions), " / "],
+    ["격리", pick((x) => x.segregation), " / "],
+  ];
+  const rows = fields.filter(([, v]) => v.length > 0).map(([category, v, sep]) => ({ category, value: v.join(sep), noticeInfo }));
+  return { rows, summary: `${pick((x) => x.classCode).join("/")}등급 · 포장등급 ${pick((x) => x.packingGroup).join(", ") || "-"}` };
 }
 
 // ---- 공통 ----

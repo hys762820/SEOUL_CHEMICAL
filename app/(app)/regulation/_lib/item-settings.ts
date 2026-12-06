@@ -125,20 +125,25 @@ export function alertsOffItemNos(settings: Map<number, ItemSetting>): Set<number
 
 /**
  * 지금 조회할 코드 중 HS 목록(hs-codes.json)에 없는 것. 알림 꺼진 품목도 포함한다.
- * 파일은 품목들의 앞 6자리 아래 코드만 담는다. 파일에 그 6자리가 하나도 없으면(파일을 만든 뒤 더한 품목) 파일로는 판단하지 않고
- * 매일 HS 점검(UNI-PASS, hs-check.ts)에 맡긴다. 기본 28종은 모두 파일에 있어 결과가 같다.
+ * 파일은 품목들의 앞 6자리 아래 코드만 담는다. 파일에 그 6자리가 하나도 없으면(파일을 만든 뒤 더한 품목)
+ * allCodes(HS부호 전체 목록 hs-codes-all.json 의 번호, hs-files.ts hsAllCodes)로 본다(2026-12-05 40단계: 전에는 UNI-PASS 매일 점검에 맡겼다).
+ * allCodes 를 넘기지 않으면 그런 코드는 건너뛴다. 기본 28종은 모두 hs-codes.json 에 있어 결과가 같다.
  */
 export function hsCodeIssues(
   settings: Map<number, ItemSetting>,
   items: readonly RegulationItem[],
   list?: HsList,
+  allCodes?: Set<string>,
 ): { itemNo: number; nameKo: string; code: string }[] {
   const index = hsIndex(list);
   const covered = new Set((list ?? HS_LIST).rows.map((r) => r.hs6));
   const out: { itemNo: number; nameKo: string; code: string }[] = [];
   for (const item of items) {
     for (const code of activeCodes(item, settings.get(item.no))) {
-      if (!covered.has(code.slice(0, 6))) continue;
+      if (!covered.has(code.slice(0, 6))) {
+        if (allCodes && !allCodes.has(code)) out.push({ itemNo: item.no, nameKo: item.nameKo, code });
+        continue;
+      }
       if (!index.has(code)) out.push({ itemNo: item.no, nameKo: item.nameKo, code });
     }
   }

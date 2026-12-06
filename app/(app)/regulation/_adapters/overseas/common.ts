@@ -19,7 +19,8 @@ export type OverseasSource =
   | "ca-justice"
   | "kr-kotra-cn"
   | "kr-kotra-jp"
-  | "tw-moj";
+  | "tw-moj"
+  | "eu-a2m";
 
 /** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
@@ -70,6 +71,9 @@ export const SITES: readonly SiteInfo[] = [
   // 대만(2026-12-05, 36단계): 法務部 全國法規資料庫 법령 화면(LawAll.aspx, robots 허용) 10개의 修正日期만 비교(법령 묶음 감시, watchLaws). 하루 10번, 1.1초 간격
   { source: "tw-moj", country: "TW", countryKo: "대만", siteKo: "대만 全國法規資料庫", lang: "zh", kind: "list", gapMs: 1100, concurrency: 1, maxRequests: 15, home: "https://law.moj.gov.tw/" },
   { source: "kr-kotra-jp", country: "JP", countryKo: "일본", siteKo: "KOTRA 일본 동향", lang: "ko", kind: "list", gapMs: 1000, concurrency: 1, maxRequests: 10, home: "https://www.data.go.kr/data/15178608/openapi.do" },
+  // EU 수입 조치(2026-12-05, 44단계): 집행위 Access2Markets 화면이 부르는 JSON(공식 문서 API 아님, robots 허용 /access-to-markets/api/). 화면·/search? 는 부르지 않는다.
+  // 매일 lastupdate 1번 → 지난번과 같으면 끝. 바뀌었으면 28 HS6 × 원산지 3(CN·IN·VN) = 84번 + CELEX 확인(EU 출판국 CELLAR) 1번. 1.1초 간격
+  { source: "eu-a2m", country: "EU", countryKo: "EU", siteKo: "EU 수입 조치(Access2Markets)", lang: "en", kind: "list", gapMs: 1100, concurrency: 1, maxRequests: 100, home: "https://trade.ec.europa.eu/access-to-markets/en/home" },
 ];
 
 export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(
@@ -115,6 +119,31 @@ export type WatchedLaw = { lawId: string; title: string; url: string; lastAmende
 
 /** 시행일 읽은 결과(fetchEffective 가 날짜만 돌려주면 multi=false, source=null 로 본다) */
 export type EffectiveInfo = { date: string | null; multi?: boolean; source?: string | null };
+
+/**
+ * EU 수입 조치(Access2Markets, 44단계) 한 줄: HS6 × 원산지의 일반 관세가 아닌 조치. 회사별 세율은 한 줄에 범위로 묶었다.
+ * 고르기·묶기는 어댑터(eu-a2m/real.ts)가 한다. 날짜는 YYYY-MM-DD(끝 없음 = null).
+ */
+export type EuMeasure = {
+  hs6: string;
+  origin: string; // 부른 원산지 ISO2
+  measureType: string; // 552 등
+  measureName: string; // 원문 type
+  measureOrigin: string; // 응답 origin 원문(China, ERGA OMNES)
+  goodsDesc: string; // 세분 품목 설명 원문
+  regulationId: string; // R2307520
+  rate: string; // 기본 세율(회사 지정 없음·Other). 없으면 빈 글자
+  companyRates: string; // 회사별 세율 범위 "5.60%~27.10%"(하나면 그 값). 없으면 빈 글자
+  companyCount: number;
+  startOn: string | null;
+  endOn: string | null;
+};
+
+/**
+ * CELEX 확인 결과(EU 수입 조치, 44단계 보강): found = 있음(자원 주소 2xx·3xx), missing = 없음(404),
+ * unknown = 확인 못 함(5xx·시간 초과·그 밖, "번호: 이유"). missing·unknown 은 표에 확인 안 됨으로 남아 다음 날 다시 본다.
+ */
+export type CelexCheck = { found: Set<string>; missing: string[]; unknown: string[] };
 
 /** 사이트가 사람 확인 화면·403·503 을 주면 그 사이트의 남은 요청을 멈춘다(오스트리아, 2026-12-03 담당자 결정). */
 export class SiteStopError extends Error {}
@@ -268,6 +297,12 @@ export interface OverseasSiteAdapter {
   fetchBody?(client: PoliteClient, doc: { url: string; title: string; publishedOn: string | null }): Promise<{ found: boolean; text: string; effective: EffectiveInfo }>;
   /** 법령 묶음 감시(캐나다): 정해 둔 법령마다 XML 1번. 기준(regulation_overseas_laws)과 비교는 overseas-check.ts 가 한다 */
   watchLaws?(client: PoliteClient): Promise<WatchedLaw[]>;
+  /** EU 수입 조치(44단계): 자료 마지막 갱신 시각(밀리초 글자). HS·원산지와 상관없이 같다(2026-12-05 3번 확인) */
+  measuresLastUpdate?(client: PoliteClient): Promise<string>;
+  /** EU 수입 조치(44단계): HS6 × 원산지 하나의 일반 관세가 아닌 조치(도착 DE, EU 공통) */
+  fetchMeasures?(client: PoliteClient, hs6: string, origin: string): Promise<EuMeasure[]>;
+  /** EU 수입 조치(44단계): EU 출판국 CELLAR 에 있는 CELEX 번호만 돌려준다(요청 1번) */
+  checkCelex?(client: PoliteClient, celexList: string[]): Promise<CelexCheck>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }

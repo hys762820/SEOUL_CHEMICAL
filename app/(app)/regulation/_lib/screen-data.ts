@@ -21,8 +21,11 @@ import { loadChemLists, loadLawItems } from "./law-items";
 import type { LawItems } from "./law-items";
 import { failureKeys } from "./failure-streak";
 import { parseLawVersionText } from "./change-words";
+import { isGazetteField } from "./gazette-view";
+import { CHEM_SOURCE_LIST } from "./chem-baseline";
+import type { ChemSource } from "./chem-baseline";
 
-export type ChangeSourceAll = "customs" | "A" | "B" | "C" | "law";
+export type ChangeSourceAll = "customs" | ChemSource | "law";
 
 export type ChangeRow = {
   id: number;
@@ -48,7 +51,8 @@ export type LastRun = {
   success: boolean;
   failedSources: string[]; // 예: ["세관장확인(관세청)", "위험물(소방청)"]. 화면에는 보이지 않는다(연속 실패만 팝업, failure-streak.ts)
   newHsFileModified: string | null; // 매일 실행이 찾은 "새 HS부호 파일" 수정일 (세관장확인 note에서 읽음)
-  hsApiMissing: string[]; // 매일 HS 점검(UNI-PASS)이 찾은 없는 번호 "코드(번호. 품명)" (regulation-hs note에서 읽음)
+  newStdFileModified: string | null; // 매일 실행이 찾은 "새 표준품명 파일" 수정일 (세관장확인 note에서 읽음, 2026-12-05 40단계)
+  hsApiMissing: string[]; // 늘 빈 목록(매일 HS 점검 UNI-PASS 를 2026-12-05 40단계에 없앰)
 };
 
 /** 요약 카드의 "해당 품목" 태그 하나. no가 null이면 "모든 품목"(누를 수 없음). */
@@ -86,10 +90,10 @@ export type ItemDetail = {
   log: SettingLogRow[];
   lastSeenAt: string | null; // 이 품목 기준 줄(세관장확인·화학물질 출처)을 매일 확인에서 마지막으로 본 시각(last_seen_at 가장 늦은 것)
   customs: { hsCode: string; lawName: string; agencyName: string; documentName: string; startDate: string; applies: Applies }[];
-  chem: { source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string }[];
+  chem: { source: ChemSource; category: string; value: string; noticeInfo: string }[];
 };
 
-const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", "A", "B", "C"];
+const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", ...CHEM_SOURCE_LIST];
 const CHANGE_COLUMNS =
   "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 
@@ -185,41 +189,55 @@ function seoulDayOf(iso: string): string {
 }
 
 /**
- * 변경 내역 한 페이지. 정렬에 해당 여부 순서가 들어가 DB 정렬만으로는 못 해서 두 번 읽는다:
- *  1) 기간·거르기에 맞는 줄의 id·감지 시각·해당 여부만(긴 값 없음) 읽어 정렬하고 이 페이지 id를 고른다
- *  2) 그 id의 줄만 전부 읽는다(전·후 값 같은 긴 칸은 이 페이지 줄만)
+ * 목록 날짜 칸에 보이는 날짜(2026-12-05: 정렬 기준 = 날짜 칸 날짜). 화면 change-info.ts dateMain 과 같은 규칙:
+ * 법령은 시행일(관련 법령 표와 맞춘 값), 국회 본회의 가결은 의결일, 관보 공고는 발행일, 규제는 적용일. 없으면 null.
+ */
+export function listDateOf(r: Pick<ChangeRow, "source" | "field" | "revisedOn" | "effectiveOn">): string | null {
+  const law = r.source === "law";
+  const bill = law && r.field === "국회 본회의 가결";
+  return law && !bill && !isGazetteField(r.field) ? r.effectiveOn : r.revisedOn;
+}
+
+/**
+ * 변경 내역 정렬(2026-12-05): 날짜 칸 날짜(listDateOf) 최신 순(new) / 오래된 순(old). 날짜가 없는 줄은 방향과 상관없이 맨 뒤.
+ * 같으면 예전 순서(감지일 최신 → 해당 여부 순서 → 감지 시각 최신 → id 큰 것, compareForList "new").
+ */
+export function compareByListDate(a: ChangeRow, b: ChangeRow, sort: ListSort = "new"): number {
+  const da = listDateOf(a);
+  const db = listDateOf(b);
+  if (!da || !db) {
+    if (da) return -1;
+    if (db) return 1;
+  } else if (da !== db) {
+    return sort === "old" ? da.localeCompare(db) : db.localeCompare(da);
+  }
+  return compareForList(a, b, "new");
+}
+
+/**
+ * 변경 내역 한 페이지. 정렬 기준이 날짜 칸 날짜이고 법령 시행일은 관련 법령 표와 맞춘 값이라(withLawVersionDates),
+ * 기간·거르기에 맞는 줄을 모두 읽어 시행일을 맞추고 정렬한 뒤 이 페이지 줄만 돌려준다(쪽을 넘겨도 차례가 이어진다).
  */
 export async function loadChangesPage(
   db: SupabaseClient,
   opts: { query: ListQuery; range: PeriodRange; page: number; pageSize?: number },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
-  const index: { id: number; detectedAt: string; applies: Applies }[] = [];
+  const all: ChangeRow[] = [];
   const BATCH = 1000;
   for (let from = 0; ; from += BATCH) {
-    const { data, error } = await applyListFilter(
-      db.from("regulation_changes").select("id, detected_at, applies"),
-      opts.query,
-      opts.range,
-    )
+    const { data, error } = await applyListFilter(db.from("regulation_changes").select(CHANGE_COLUMNS), opts.query, opts.range)
       .order("id")
       .range(from, from + BATCH - 1);
     if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
-    for (const r of data ?? []) index.push({ id: Number(r.id), detectedAt: String(r.detected_at), applies: r.applies as Applies });
+    for (const r of data ?? []) all.push(toChangeRow(r));
     if (!data || data.length < BATCH) break;
   }
-  index.sort((a, b) => compareForList(a, b, opts.query.sort));
-  const total = index.length;
+  const rows = (await withLawVersionDates(db, all)).sort((a, b) => compareByListDate(a, b, opts.query.sort));
+  const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, opts.page), pageCount);
-  const ids = index.slice((page - 1) * size, page * size).map((r) => r.id);
-  if (ids.length === 0) return { rows: [], total, page, pageCount, pageSize: size };
-
-  const { data, error } = await db.from("regulation_changes").select(CHANGE_COLUMNS).in("id", ids);
-  if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
-  const order = new Map(ids.map((id, i) => [id, i]));
-  const rows = (data ?? []).map(toChangeRow).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  return { rows: await withLawVersionDates(db, rows), total, page, pageCount, pageSize: size };
+  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size };
 }
 
 /**
@@ -291,7 +309,7 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   const { data, error } = await db
     .from("collection_runs")
     .select("source, started_at, success, error, note")
-    .in("source", ["regulation-customs", "regulation-chem", "regulation-law", "regulation-hs"])
+    .in("source", ["regulation-customs", "regulation-chem", "regulation-law"]) // regulation-hs 는 2026-12-05(40단계)부터 남기지 않음
     .order("started_at", { ascending: false })
     .limit(4);
   if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
@@ -309,14 +327,15 @@ export async function loadLastRun(db: SupabaseClient): Promise<LastRun | null> {
   // run-check.ts가 세관장확인 note에 "새 HS부호 파일(수정일 YYYY-MM-DD)"을 남긴다.
   const customsNote = String(rows.find((r) => r.source === "regulation-customs")?.note ?? "");
   const newHsFileModified = customsNote.match(/새 HS부호 파일\(수정일 (\d{4}-\d{2}-\d{2})\)/)?.[1] ?? null;
-  const hsNote = String(rows.find((r) => r.source === "regulation-hs")?.note ?? "");
-  const hsApiMissing = (hsNote.match(/없는 번호: (.+)$/)?.[1] ?? "").split(", ").filter(Boolean);
+  // 표준품명 파일(40단계): 같은 note 에 "새 표준품명 파일(수정일 YYYY-MM-DD)"
+  const newStdFileModified = customsNote.match(/새 표준품명 파일\(수정일 (\d{4}-\d{2}-\d{2})\)/)?.[1] ?? null;
   return {
     startedAt: latest,
     success: rows.every((r) => r.success),
     failedSources: [...failed],
     newHsFileModified,
-    hsApiMissing,
+    newStdFileModified,
+    hsApiMissing: [], // 매일 HS 점검(UNI-PASS)을 없앴다(2026-12-05 40단계). 안내 띠 "HS 코드 점검: 없는 번호"는 더 나오지 않는다
   };
 }
 
@@ -571,7 +590,7 @@ export async function loadItemDetails(
 }
 
 async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
-  const out: { cas: string; source: "A" | "B" | "C"; category: string; value: string; noticeInfo: string; lastSeenAt: string }[] = [];
+  const out: { cas: string; source: ChemSource; category: string; value: string; noticeInfo: string; lastSeenAt: string }[] = [];
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await db
@@ -586,7 +605,7 @@ async function loadAllChemFacts(db: SupabaseClient, casList: string[]) {
     for (const r of data ?? []) {
       out.push({
         cas: String(r.cas),
-        source: r.source as "A" | "B" | "C",
+        source: r.source as ChemSource,
         category: String(r.category),
         value: String(r.value),
         noticeInfo: String(r.notice_info ?? ""),

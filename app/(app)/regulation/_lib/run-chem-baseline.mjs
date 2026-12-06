@@ -1,4 +1,4 @@
-// 관리 품목 28종의 CAS로 A·B·C 세 API를 조회해 화학물질 규제 기준표를 저장한다.
+// 관리 품목 28종의 CAS로 A·B·C·D·E API를 조회해 화학물질 규제 기준표를 저장한다.
 // 실행 (한 줄, 프로젝트 폴더에서):
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-chem-baseline.mjs"
 // 저장 위치: 저장소 폴더 바로 위의 regulation-output/ (저장소 안에는 만들지 않는다)
@@ -19,6 +19,8 @@ const ITEMS = await loadItemList(
 const { getKecoChemicalsAdapter } = await import("../_adapters/keco-chemicals/index.ts");
 const { getKoshaMsdsAdapter } = await import("../_adapters/kosha-msds/index.ts");
 const { getNfaHazmatAdapter } = await import("../_adapters/nfa-hazmat/index.ts");
+const { getKecoGhsAdapter } = await import("../_adapters/keco-ghs/index.ts");
+const { getMofImdgAdapter } = await import("../_adapters/mof-imdg/index.ts");
 const { buildChemBaseline, toChemCsv } = await import("./chem-baseline.ts");
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -29,7 +31,13 @@ const ymd = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
 }).format(now).replaceAll("-", "");
 
-const adapters = { A: getKecoChemicalsAdapter(), B: getKoshaMsdsAdapter(), C: getNfaHazmatAdapter() };
+const adapters = {
+  A: getKecoChemicalsAdapter(),
+  B: getKoshaMsdsAdapter(),
+  C: getNfaHazmatAdapter(),
+  D: getKecoGhsAdapter(), // 유독물 GHS(42단계)
+  E: getMofImdgAdapter(), // 해상 위험물 IMDG(42단계)
+};
 console.log(adapters.A.source === "real" ? "[실제 API]" : "[샘플] REGULATION_DATA_GO_KR_KEY 없음");
 
 const baseline = await buildChemBaseline({

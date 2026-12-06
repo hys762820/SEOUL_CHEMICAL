@@ -15,10 +15,13 @@ export function ItemMultiSelect({
   view,
   items,
   align = "left",
+  head = false,
 }: {
   view: ViewState;
   items: { no: number; nameKo: string }[];
   align?: "left" | "right";
+  /** 왼쪽 표 머리줄(2026-12-05): "품목 ▼", 고르면 "글리세린 ▼"(하늘색 #1c6f99) */
+  head?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -87,13 +90,17 @@ export function ItemMultiSelect({
         }}
         aria-label={`품목 거르기${current ? ` (지금: ${current})` : ""}`}
         title={current ? `품목: ${current}` : undefined}
-        className={`inline-flex max-w-full items-center gap-0.5 rounded px-0.5 text-left whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
-          current ? "font-extrabold text-brand-navy" : ""
-        }`}
+        className={
+          head
+            ? `inline-flex max-w-full items-center gap-1 rounded text-left whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`
+            : `inline-flex max-w-full items-center gap-0.5 rounded px-0.5 text-left whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
+                current ? "font-extrabold text-brand-navy" : ""
+              }`
+        }
       >
-        <span className="truncate">{current ? `품목: ${current}` : "품목"}</span>
-        <span aria-hidden className="text-[10px]">
-          ▾
+        <span className="truncate">{head ? (current ?? "품목") : current ? `품목: ${current}` : "품목"}</span>
+        <span aria-hidden className={head ? "text-[9px]" : "text-[10px]"}>
+          {head ? "▼" : "▾"}
         </span>
       </button>
       {open && (

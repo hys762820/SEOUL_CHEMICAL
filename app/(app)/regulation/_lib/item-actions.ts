@@ -75,13 +75,13 @@ export async function removeItemAction(itemNo: number): Promise<SaveResult> {
   return result;
 }
 
-/** 품목 추가: 물질 이름으로 찾기(DB 쓰기 없음). CAS 후보(화학물질 정보, 영문명만)와 HS 후보(UNI-PASS 물품명). */
+/** 품목 추가: 물질 이름으로 찾기(DB 쓰기 없음). CAS 후보(화학물질 정보, 영문명만)와 HS 후보(관세청 HS부호·표준품명 파일, 2026-12-05 40단계). */
 export async function searchItemCandidatesAction(name: string): Promise<ItemCandidates> {
   await requireAllowedUser();
   return searchItemCandidates(String(name ?? ""));
 }
 
-/** 품목 추가: HS 6자리로 찾기(DB 쓰기 없음). 그 6자리 아래 10자리를 HS부호 전체 목록에서 꺼내 UNI-PASS로 확인. */
+/** 품목 추가: HS 6자리로 찾기(DB 쓰기 없음). 그 6자리 아래 10자리를 HS부호 전체 목록(파일)에서 꺼낸다. */
 export async function searchHs6Action(hs6: string): Promise<HsCandidates> {
   await requireAllowedUser();
   return searchHs6Candidates(String(hs6 ?? ""));

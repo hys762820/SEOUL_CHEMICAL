@@ -75,6 +75,86 @@ function parseCsv(text) {
 }
 
 const text = readFileSync(csvPath, "utf8").replace(/^﻿/, "");
+
+// ---- 0. 표준품명 목록(hs-std-names.json, 2026-12-05 40단계): --std-names ----
+// 공공데이터포털 "관세청_표준품명"(15049721)을 엑셀에서 "CSV UTF-8"로 저장한 것. 쓰는 열: HS부호, 표준품명_한글, 표준품명_영문, 만료일자.
+// HS 는 숫자만 남기고 10자리가 되게 앞에 0을 채운다(포털 안내: CSV 변환 때 HS부호의 앞 0이 빠질 수 있음). 만료된 줄은 뺀다.
+// 같은 HS·같은 이름은 한 줄. 저장: { source, sourceModified, savedAt, rows: [[HS 10자리, 한글 표준품명, 영문 표준품명], …] }
+// --dry-run 이면 열 이름·줄 수·만들 JSON 크기만 보여 주고 쓰지 않는다. 2MB 를 넘으면 쓰지 않는다.
+if (args.includes("--std-names")) {
+  const [h, ...body] = parseCsv(text);
+  console.log(`열 이름: ${h.map((x) => x.trim()).join(", ")}`);
+  console.log(`줄 수(머리 빼고): ${body.length}`);
+  const idx = (name) => {
+    const i = h.findIndex((x) => x.trim() === name);
+    if (i < 0) {
+      console.error(`CSV에 "${name}" 열이 없습니다.`);
+      process.exit(1);
+    }
+    return i;
+  };
+  const cCode = idx("HS부호");
+  const cKo = idx("표준품명_한글");
+  const cEn = idx("표준품명_영문");
+  const cEnd = h.findIndex((x) => x.trim() === "만료일자");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  let padded = 0;
+  let expired = 0;
+  const bad = [];
+  const seen = new Set();
+  const rows = [];
+  for (const r of body) {
+    const end = cEnd >= 0 ? (r[cEnd] ?? "").trim() : "";
+    if (end && end < today) {
+      expired++;
+      continue;
+    }
+    let code = (r[cCode] ?? "").replace(/\D/g, "");
+    if (code.length > 0 && code.length < 10) {
+      code = code.padStart(10, "0");
+      padded++;
+    }
+    if (code.length !== 10) {
+      bad.push((r[cCode] ?? "").trim());
+      continue;
+    }
+    const ko = (r[cKo] ?? "").trim();
+    const en = (r[cEn] ?? "").trim();
+    const key = `${code}|${ko}|${en}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push([code, ko, en]);
+  }
+  rows.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1], "ko"));
+  let sourceModified = sourceModifiedArg ?? null;
+  if (!sourceModified) {
+    try {
+      const { getCatalogAdapter, STD_NAME_DATASET_ID } = await import("../_adapters/data-go-kr-catalog/index.ts");
+      const info = await getCatalogAdapter().getDataset(STD_NAME_DATASET_ID);
+      sourceModified = info.modified;
+      console.log(`포털 "${info.name}" 수정일: ${info.modified} → 이 파일의 수정일로 저장 (다르면 --source-modified= 로 적어 주세요)`);
+    } catch (e) {
+      console.log(`주의: 포털 수정일을 읽지 못해 비워 둡니다 (${e instanceof Error ? e.message : e})`);
+    }
+  }
+  const json = JSON.stringify({ source: path.basename(csvPath), sourceModified, savedAt: new Date().toISOString(), rows }) + "\n";
+  const kb = Math.round(Buffer.byteLength(json, "utf8") / 1024);
+  console.log(`남길 줄: ${rows.length}(같은 HS·같은 이름 합침) / 만료로 뺀 줄 ${expired} / 앞에 0을 채운 줄 ${padded} / 10자리가 아닌 줄 ${bad.length}${bad.length ? ` (예: ${bad.slice(0, 5).join(", ")})` : ""}`);
+  console.log(`HS 10자리 수: ${new Set(rows.map((r) => r[0])).size} / 만들 JSON 크기: 약 ${kb}KB`);
+  if (args.includes("--dry-run")) {
+    console.log("보기만 했습니다(--dry-run, 파일을 쓰지 않음).");
+    process.exit(0);
+  }
+  if (kb > 2048) {
+    console.error("2MB 를 넘어 쓰지 않습니다. 줄이는 방법을 정한 뒤 다시 실행하세요.");
+    process.exit(1);
+  }
+  const OUT_STD = path.join(here, "hs-std-names.json");
+  writeFileSync(OUT_STD, json, "utf8");
+  console.log(`표준품명 목록 저장: ${rows.length}줄 → ${path.relative(process.cwd(), OUT_STD)}`);
+  process.exit(0);
+}
+
 const [header, ...data] = parseCsv(text);
 const col = (name) => {
   const i = header.findIndex((h) => h.trim() === name);
@@ -89,7 +169,7 @@ const C_NAME = col("한글품목명");
 const C_START = col("적용시작일자");
 const C_END = col("적용종료일자");
 
-// ---- 1-1. 전체 10자리 목록(hs-codes-all.json): 품목 추가의 "HS 6자리로 찾기"가 쓴다(그 6자리 아래 번호를 꺼내 UNI-PASS로 확인) ----
+// ---- 1-1. 전체 10자리 목록(hs-codes-all.json): 품목 추가의 "HS 6자리로 찾기"가 쓴다(그 6자리 아래 번호를 꺼낸다. 2026-12-05 40단계부터 UNI-PASS 확인 없이 파일만) ----
 // [번호, 한글품목명, 8자리 상위 이름] 배열. 적용이 끝난 코드는 뺀다. 공개 자료라 저장소에 둔다.
 {
   const todayAll = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
