@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { SettingsButton } from "./settings/_components/settings-button";
+import { GlobalBell } from "./weather/_components/global-bell";
 
 export type SubMenuIcon = "snow" | "clock" | "sliders" | "chart" | "news" | "list" | "award" | "doc" | "truck";
 
@@ -142,6 +143,8 @@ export function AppShell({
           <div className="mx-auto w-full max-w-[1480px]">{children}</div>
         </main>
       </div>
+      {/* 기상 내부 알림 종 버튼: 기상알림 밖의 모든 탭에서도 같은 자리(오른쪽 위)에 보인다. 기상알림 안에서는 기상 화면의 종이 보인다 (2026-12-05, 기상 담당) */}
+      <GlobalBell />
     </div>
   );
 }

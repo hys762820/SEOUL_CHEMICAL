@@ -2,7 +2,10 @@
 
 import { cookies } from "next/headers";
 import { getAllowedUser } from "@/lib/auth/session";
-import type { Channel, RecipientKind } from "@/lib/weather/types";
+import { issuedLabel } from "@/lib/weather/forecast";
+import type { Rules } from "@/lib/weather/settings";
+import { loadSettings, loadWeatherState } from "@/lib/weather/server/data";
+import type { AlertRow, Channel, RecipientKind } from "@/lib/weather/types";
 import {
   ackAlerts,
   approveJob,
@@ -49,6 +52,20 @@ export async function resendAction(ids: number[]) {
 }
 export async function ackAction(ids: number[]) {
   return run((u) => ackAlerts(ids, u));
+}
+/**
+ * 다른 탭(시장동향·입찰·견적·배차 등)의 종 버튼이 20초마다 부른다: 이번 발표의 내부 알림 · 발표 시각 · 알림 기준.
+ * 기상 화면과 같은 '샘플로 보기' 설정을 따른다. 로그인·허용 목록이 아니면 null.
+ */
+export async function bellAction(): Promise<{ alerts: AlertRow[]; issuedLabel: string; rules: Rules } | null> {
+  if (!(await who())) return null;
+  try {
+    const sample = (await cookies()).get("wx-sample")?.value === "1";
+    const [state, settings] = await Promise.all([loadWeatherState({ sample }), loadSettings()]);
+    return { alerts: state.alerts, issuedLabel: issuedLabel(state.issuedAt), rules: settings.rules };
+  } catch {
+    return null;
+  }
 }
 export async function saveSettingsAction(raw: unknown) {
   return run((u) => saveSettingsRow(raw, u));
