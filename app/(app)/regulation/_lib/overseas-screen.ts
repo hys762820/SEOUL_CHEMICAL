@@ -373,6 +373,20 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   for (const g of await loadEuMeasureGroups(db, items)) {
     for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `EU: ${g.line}`, url: g.url ?? "" }]);
   }
+  // 인도 관보(48단계): 품목 이름이 걸린 켜진 고시 한 줄씩 "인도 관보: <번역 제목> (2026.11.07, 관보 번호 …)"
+  const eg = await db
+    .from(OVERSEAS_TABLE)
+    .select("title, title_ko, published_on, doc_key, url, item_nos")
+    .eq("source", "in-egazette")
+    .eq("is_active", true)
+    .order("published_on", { ascending: false })
+    .limit(500);
+  if (!eg.error) {
+    for (const r of eg.data ?? []) {
+      const text = `인도 관보: ${r.title_ko ?? r.title} (${String(r.published_on ?? "").slice(0, 10).replaceAll("-", ".")}, 관보 번호 ${r.doc_key})`;
+      for (const no of (r.item_nos ?? []) as number[]) out.set(no, [...(out.get(no) ?? []), { text, url: String(r.url) }]);
+    }
+  }
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const fiveYearsAgo = `${Number(today.slice(0, 4)) - 5}${today.slice(4)}`;
   for (const g of await loadItcCaseGroups(db, items)) {

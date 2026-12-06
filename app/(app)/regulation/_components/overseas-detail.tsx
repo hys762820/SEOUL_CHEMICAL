@@ -112,9 +112,13 @@ export function OverseasDetail({
       <DetailSection title="발행 기관">
         <p>
           {r.issuer || r.siteKo}
-          {r.docNumber && <span className="ml-2 text-muted">{r.docNumber}</span>}
+          {r.docNumber && <span className="ml-2 text-muted">{r.source === "in-egazette" ? `관보 번호 ${r.docNumber}` : r.docNumber}</span>}
           {r.enactedOn && <span className="ml-2 text-muted">처음 제정 {dotDate(r.enactedOn)}</span>}
         </p>
+        {/* 인도 관보(48단계): 관보마다 고정 주소가 없어 원문 링크는 관보 첫 화면 */}
+        {r.source === "in-egazette" && r.docNumber && (
+          <p className="mt-1 text-[12.5px] text-muted">원문은 관보 화면의 Search Gazette → Search by Gazette ID 에 관보 번호를 넣어 찾을 수 있습니다.</p>
+        )}
       </DetailSection>
       <DateBoxes boxes={boxes} />
       <DetailSection title="관련 품목">

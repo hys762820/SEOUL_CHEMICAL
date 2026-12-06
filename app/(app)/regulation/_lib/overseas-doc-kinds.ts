@@ -14,6 +14,8 @@ import { isKotraSource } from "../_adapters/overseas/kotra/types";
 const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "jp-egov": { Act: "법률", CabinetOrder: "정령", MinisterialOrdinance: "성령", Rule: "규칙" },
   "us-fr": { Rule: "최종 규칙", "Proposed Rule": "규칙안", Notice: "공고", "Presidential Document": "대통령 문서" },
+  // 인도 관보(2026-12-06 48단계): 특별호만 쓴다
+  "in-egazette": { "Extra Ordinary": "관보 고시" },
   // 영국 정부 안내(GOV.UK format, 2026-12-06 46단계). 넣는 종류만(uk-govuk/real.ts GOVUK_KEEP_FORMATS)
   "uk-govuk": {
     guidance: "안내",
@@ -124,7 +126,8 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   const t = docType.trim();
   let raw: string | null = t || null;
   let number: string | null = null;
-  if (source === "at-ris") {
+  if (source === "at-ris" || source === "in-egazette") {
+    // 오스트리아 "BGBl. II Nr. 339/2025 · Verordnung" / 인도 관보(48단계) "CG-DL-E-05122026-278489 · Extra Ordinary"
     const [no, typ] = t.split(" · ");
     number = no?.trim() || null;
     raw = typ?.trim() || null;

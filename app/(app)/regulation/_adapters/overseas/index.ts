@@ -8,6 +8,7 @@ import { getCnMemAdapter } from "./cn-mem";
 import { getEuA2mAdapter } from "./eu-a2m";
 import { getEuCellarAdapter } from "./eu-cellar";
 import { getInDcpcAdapter } from "./in-dcpc";
+import { getInEgazetteAdapter } from "./in-egazette";
 import type { OverseasSiteAdapter, OverseasSource } from "./common";
 import { getJpEgovAdapter } from "./jp-egov";
 import { getKotraAdapter } from "./kotra";
@@ -41,6 +42,7 @@ const PICK: Record<OverseasSource, (useSample: boolean) => OverseasSiteAdapter> 
   "eu-a2m": getEuA2mAdapter, // EU 수입 조치(44단계)
   "us-itc": getUsItcAdapter, // 미국 무역위원회 조사(46단계)
   "uk-govuk": getUkGovukAdapter, // 영국 정부 안내(46단계)
+  "in-egazette": getInEgazetteAdapter, // 인도 관보(48단계)
 };
 
 export function getOverseasAdapter(source: OverseasSource, useSample = false): OverseasSiteAdapter {

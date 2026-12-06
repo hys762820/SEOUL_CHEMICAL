@@ -22,7 +22,8 @@ export type OverseasSource =
   | "tw-moj"
   | "eu-a2m"
   | "us-itc"
-  | "uk-govuk";
+  | "uk-govuk"
+  | "in-egazette";
 
 /** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
@@ -83,6 +84,10 @@ export const SITES: readonly SiteInfo[] = [
   { source: "us-itc", country: "US", countryKo: "미국", siteKo: "미국 무역위원회 조사(USITC)", lang: "en", kind: "list", gapMs: 10000, concurrency: 1, maxRequests: 6, home: "https://ids.usitc.gov/", timeoutMs: 150_000 },
   // 영국 정부 안내(2026-12-06, 46단계): GOV.UK search API(robots 는 /search/all*·/*/print 만 막음, OGL v3.0). 품목 이름마다 1번(따옴표 검색), 1초 간격
   { source: "uk-govuk", country: "GB", countryKo: "영국", siteKo: "영국 정부 안내(GOV.UK)", lang: "en", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 60, home: "https://www.gov.uk/" },
+  // 인도 관보(2026-12-06, 48단계): egazette.gov.in 특별호(Extra Ordinary) 목록(ASP.NET 화면, robots.txt 없음). 서버가 인증서 중간 사슬을 빠뜨려
+  // node:https 에 공개 중간 인증서 2개를 더해 확인한다(in-egazette/real.ts). 2.5초 간격. 매일 약 7번(첫 화면·postback·목록·쪽 넘김),
+  // 올해 이력은 4개 부처 × 달마다 검색(약 100번)이라 상한 150
+  { source: "in-egazette", country: "IN", countryKo: "인도", siteKo: "인도 관보(The Gazette of India)", lang: "en", kind: "list", gapMs: 2500, concurrency: 1, maxRequests: 150, home: "https://egazette.gov.in/" },
 ];
 
 export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(
@@ -253,6 +258,21 @@ export class PoliteClient {
     throw new Error(`3번 시도 모두 실패: ${lastError}`);
   }
 
+  /**
+   * fetch 대신 직접 요청하는 어댑터(인도 관보: 인증서 사슬을 채워야 해서 node:https)를 위한 자리 하나.
+   * 간격·동시 요청 수·요청 상한은 fetch 와 똑같이 센다. 다시 시도는 하지 않는다(부르는 쪽이 멈춤을 정한다).
+   */
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.capReached) throw new Error(`요청 상한 ${this.site.maxRequests}번에 닿음`);
+    await this.slot();
+    this.calls += 1;
+    try {
+      return await work();
+    } finally {
+      this.release();
+    }
+  }
+
   seconds(): number {
     return Math.round((Date.now() - this.startedAt) / 100) / 10;
   }
@@ -300,6 +320,12 @@ export function seoulDaysAgo(days: number, now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
+/** 목록형 어댑터에 넘기는 추가 조건(인도 관보, 48단계) */
+export type ListOptions = {
+  /** 최근 목록이 since 까지 닿지 않으면 검색으로 채운다(올해 이력·지난 확인 뒤 빠진 날). false 면 최근 목록만(처음 실행) */
+  fill?: boolean;
+};
+
 /**
  * 사이트 어댑터 하나의 모양. list 사이트는 listRecent, search 사이트는 search 를 쓴다.
  * since(YYYY-MM-DD, 서울 날짜): 이 날 이후 문서만 돌려준다(공포일·발행일 기준, 스웨덴만 부제의 개정 연도도 본다).
@@ -309,7 +335,7 @@ export interface OverseasSiteAdapter {
   readonly source: OverseasSource;
   readonly mode: "sample" | "real";
   /** 목록형: since 이후 목록(제목에서 품목 이름 찾기는 overseas-check.ts 가 한다) */
-  listRecent?(client: PoliteClient, since: string): Promise<OverseasDoc[]>;
+  listRecent?(client: PoliteClient, since: string, opts?: ListOptions): Promise<OverseasDoc[]>;
   /** 검색형: 한 품목의 since 이후 검색 결과 전부(쪽을 끝까지 넘긴다) */
   search?(client: PoliteClient, q: SearchQuery, since: string): Promise<OverseasDoc[]>;
   /**

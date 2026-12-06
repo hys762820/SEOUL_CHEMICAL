@@ -46,6 +46,7 @@ import {
   seoulDaysAgo,
   viTitleHas,
   type EffectiveInfo,
+  type ListOptions,
   type OverseasDoc,
   type OverseasSiteAdapter,
   type OverseasSource,
@@ -88,6 +89,20 @@ export const TITLE_RULE_WORDS: Readonly<Partial<Record<OverseasSource, readonly 
     { word: "explosives precursors", ko: "폭발물 전구물질" },
     { word: "food additives", ko: "식품첨가물" },
   ],
+  // 인도 관보(2026-12-06, 48단계, 47단계 시험 목록): 걸린 이유 표시용만(품목 이름·HS 코드가 걸린 줄에 덧붙임). 규제 단어만으로는 남기지 않는다
+  "in-egazette": [
+    { word: "import policy", ko: "수입 정책" },
+    { word: "export policy", ko: "수출 정책" },
+    { word: "ITC(HS)", ko: "인도 수출입 품목 분류(ITC(HS))" },
+    { word: "prohibited", ko: "금지 품목" },
+    { word: "restricted", ko: "제한 품목" },
+    { word: "safeguard", ko: "세이프가드" },
+    { word: "Quality Control Order", ko: "품질관리명령(QCO)" },
+    { word: "hazardous chemical", ko: "유해 화학물질" },
+    { word: "precursor", ko: "전구물질" },
+    { word: "minimum import price", ko: "최저 수입 가격(MIP)" },
+    { word: "Chapter 28/29/31", ko: "화학·비료 품목 장(제28·29·31장)" },
+  ],
 };
 
 /** 목록형 사이트의 제목 규제 단어 찾기(EU). word 는 TITLE_RULE_WORDS 의 word 와 같다 */
@@ -101,7 +116,46 @@ export const TITLE_RULE_PATTERNS: Readonly<Partial<Record<OverseasSource, readon
     { word: "explosives precursors", re: /explosives? precursors?/i },
     { word: "food additives", re: /food additives?|Regulation \(EC\) No 1333\/2008/i },
   ],
+  "in-egazette": [
+    { word: "import policy", re: /import policy/i },
+    { word: "export policy", re: /export policy/i },
+    // 아래 4줄의 \b 는 단어 경계
+    { word: "ITC(HS)", re: new RegExp(String.raw`\bITC\s*\(?HS\)?`, "i") },
+    { word: "Quality Control Order", re: new RegExp(String.raw`quality control (?:\w+ )*order|\bQCO\b`, "i") },
+    { word: "minimum import price", re: new RegExp(String.raw`minimum import price|\bMIP\b`, "i") },
+    { word: "Chapter 28/29/31", re: new RegExp(String.raw`\bChapter (?:28|29|31)\b`, "i") },
+    { word: "prohibited", re: /prohibit/i },
+    { word: "restricted", re: /restrict/i },
+    { word: "safeguard", re: /safeguard/i },
+    { word: "hazardous chemical", re: /hazardous (?:chemical|substance|waste)/i },
+    { word: "precursor", re: /precursor/i },
+  ],
 };
+
+/**
+ * 인도 관보(48단계, 2026-12-06 수정): 제목에 걸린 품목. 품목 목록은 부르는 쪽이 넘긴 지금 목록(DB, 추가 품목 포함).
+ * - 이름: itemOverseasTerms(item, "en") + 고정 품목의 IN_ALT(siteExtraTerms). 맞추기는 euTitleMatch 의 "name"(혼합물 구절은 아님).
+ * - HS 코드: 제목의 6자리 이상 숫자("31021010") 또는 띄어 쓴 코드("0713 60 00")가 품목 HS 6자리로 시작하면. 걸린 말은 "HS 31021010".
+ * 규제 단어만 걸린 줄은 남기지 않는다(반덤핑·세이프가드·QCO·수출입 정책 모두).
+ */
+export function egazetteItemHits(title: string, items: readonly ListItem[]): { no: number; terms: string[] }[] {
+  const codes = new Set<string>();
+  for (const m of title.matchAll(/(?<!\d)\d{6,10}(?!\d)/g)) codes.add(m[0]);
+  for (const m of title.matchAll(/(?<!\d)(\d{4})[ .](\d{2})(?:[ .](\d{2}))?(?![\d])/g)) codes.add(`${m[1]}${m[2]}${m[3] ?? ""}`);
+  const out: { no: number; terms: string[] }[] = [];
+  for (const it of items) {
+    const names = [...itemOverseasTerms(it, "en"), ...(it.custom ? [] : siteExtraTerms("in-egazette", it.no))];
+    const terms = names.filter((t, i) => names.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i && euTitleMatch(title, t) === "name");
+    if (/^\d{6}$/.test(it.hs6)) for (const c of codes) if (c.startsWith(it.hs6)) terms.push(`HS ${c}`);
+    if (terms.length) out.push({ no: it.no, terms });
+  }
+  return out;
+}
+
+/** 인도 관보 제목의 규제 단어(걸린 이유 표시용) */
+export function egazetteRuleWords(title: string): string[] {
+  return (TITLE_RULE_PATTERNS["in-egazette"] ?? []).filter((r) => r.re.test(title)).map((r) => r.word);
+}
 
 /** 혼합물로만 나온 품목 이름의 matched_terms 표시(EU): "urea (혼합물)" */
 export const MIXTURE_MARK = " (혼합물)";
@@ -285,6 +339,7 @@ async function collectSite(
   recheckBody: boolean,
   measureState: MeasureState | null,
   itcState: ItcState | null,
+  listOpts: ListOptions = {},
 ): Promise<SiteRun> {
   const adapter = getOverseasAdapter(site.source, sample);
   const client = new PoliteClient(site);
@@ -342,7 +397,7 @@ async function collectSite(
     }
   } else if (adapter.listRecent) {
     try {
-      const list = await adapter.listRecent(client, since);
+      const list = await adapter.listRecent(client, since, listOpts);
       listSize = list.length;
       const rulePatterns = TITLE_RULE_PATTERNS[site.source];
       // KOTRA 동향(중국 32단계·일본 33단계): 제목+요약의 규제 단어 또는 품목 한글 이름(kotra-match.ts). 품목이 없으면 관련 품목 없이(참고)
@@ -353,6 +408,11 @@ async function collectSite(
           const m = kotraMatch(kotraSource, doc.title, doc.summary ?? null, kotraNames);
           refLog.push({ date: doc.publishedOn, title: doc.title, kept: m.kept, why: m.why });
           if (m.kept) found.set(doc.docKey, { ...doc, itemNos: m.itemNos, matchedTerms: [...m.names, ...m.words] });
+          continue;
+        }
+        if (site.source === "in-egazette") {
+          // 인도 관보(48단계 수정): 품목 이름 또는 품목 HS 코드가 제목에 있을 때만 남긴다. 규제 단어는 걸린 이유 표시용
+          for (const h of egazetteItemHits(doc.title, items)) addFound(found, doc, h.no, [...h.terms, ...egazetteRuleWords(doc.title)]);
           continue;
         }
         if (rulePatterns) {
@@ -893,6 +953,20 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
   return parts.join(", ");
 }
 
+/** 그 사이트의 마지막 성공 실행 날(서울 YYYY-MM-DD). 없으면 null */
+async function lastSuccessDay(db: SupabaseClient, source: OverseasSource): Promise<string | null> {
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("started_at")
+    .eq("source", OVERSEAS_RUN_PREFIX + source)
+    .eq("success", true)
+    .order("started_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
+  const at = data?.[0]?.started_at;
+  return at ? seoulDaysAgo(0, new Date(String(at))) : null;
+}
+
 /** 본문 확인 기억 읽기(그 사이트 전부) */
 async function loadBodyMemory(db: SupabaseClient, source: OverseasSource): Promise<Map<string, BodyCheckRow>> {
   const out = new Map<string, BodyCheckRow>();
@@ -991,18 +1065,31 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     }
   }
 
+  // 인도 관보(48단계): 매일은 지난 성공 실행 날 하루 전부터(최근 목록이 거기까지 닿지 않으면 검색으로 채움).
+  // 지난 성공 실행이 없으면(처음) 최근 목록만. 올해 이력은 since 부터 검색으로 채운다.
+  const egazette = { since, fill: loadHistory };
+  if (!loadHistory && sites.some((s) => s.source === "in-egazette")) {
+    const last = db ? await lastSuccessDay(db, "in-egazette").catch(() => null) : null;
+    if (last) {
+      egazette.since = seoulDaysAgo(1, new Date(`${last}T12:00:00+09:00`));
+      egazette.fill = true;
+    }
+    log(`인도 관보: ${last ? `지난 성공 ${last} → ${egazette.since} 이후(빠진 날은 검색으로 채움)` : "지난 성공 실행 없음 → 최근 목록만"}`);
+  }
+
   const runs = await Promise.all(
     sites.map((s) =>
       collectSite(
         s,
         items,
         opts.sample,
-        since,
+        s.source === "in-egazette" ? egazette.since : since,
         blocked.get(s.source) ?? "",
         memories.get(s.source) ?? null,
         Boolean(opts.recheckBody),
         s.source === "eu-a2m" ? measureState : null,
         s.source === "us-itc" ? itcState : null,
+        s.source === "in-egazette" ? { fill: egazette.fill } : {},
       ),
     ),
   );

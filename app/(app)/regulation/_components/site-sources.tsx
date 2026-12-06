@@ -29,6 +29,7 @@ const sources = [
   ["스웨덴 · Sveriges riksdag", "https://data.riksdagen.se/"],
   ["스웨덴 · Regeringskansliet(시행일)", "https://rkrattsbaser.gov.se/"],
   ["인도 · Department of Chemicals and Petrochemicals, Government of India", "https://chemicals.gov.in/petrochemicals-bis-standard"],
+  ["인도 · The Gazette of India", "https://egazette.gov.in/"],
   ["EU · Publications Office(CELLAR)", "https://op.europa.eu/"],
   ["EU · European Commission, Access2Markets", "https://trade.ec.europa.eu/access-to-markets/en/home"],
   ["캐나다 · Department of Justice", "https://laws-lois.justice.gc.ca/"],
@@ -46,14 +47,14 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
  * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
  * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
  */
-type LicenseGroup = "cn" | "vn" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
-const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "eu-cellar", "eu-a2m", "ca", "tw"];
+type LicenseGroup = "cn" | "vn" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
 
 export function licenseGroup(source: string): LicenseGroup | null {
   const map: Record<string, LicenseGroup> = {
     "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
     "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
-    "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk",
+    "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk", "in-egazette": "in-egazette",
   };
   return map[source] ?? null;
 }
@@ -90,6 +91,8 @@ function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedO
       return <>스웨덴: Källa: Sveriges riksdag. 시행일 출처: Regeringskansliet. <Link href="https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/">공개데이터 안내</Link>.</>;
     case "in":
       return <>인도: Department of Chemicals and Petrochemicals, Government of India. 공고 제목·날짜·링크를 선별했습니다. <Link href="https://chemicals.gov.in/website-policies">Website Policies</Link>.</>;
+    case "in-egazette":
+      return <>인도 관보: The Gazette of India, Department of Publication, Government of India (제목·관보 번호만 표시, 원문은 관보 화면). 관보에 실린 것은 인도 저작권법 제52조(1)(q)(i)에 따라 다시 싣는 것이 허용됩니다(국회 법률 본문은 예외).</>;
     case "eu-cellar":
       return <>EU 관보: 유럽연합 출판국 CELLAR, Commission Decision 2011/833/EU. 법적 효력은 EU 관보 정본에 있습니다. <Link href="https://eur-lex.europa.eu/content/legal-notice/legal-notice.html">EUR-Lex 이용조건</Link>.</>;
     case "eu-a2m":

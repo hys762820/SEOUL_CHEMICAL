@@ -1745,6 +1745,54 @@ User-Agent `regulation-monitor/1.0`, 한 번에 하나(USITC 10초 · gov.uk 1�
 - 올해 이력(2026-01-01~): dry-run 17건(45단계와 같음). 처음 본 날 = 게시일 09:00.
 - 출처 줄: "영국 정부 안내: GOV.UK, Open Government Licence v3.0", "미국 조사 현황: U.S. International Trade Commission, Investigations Database System (공공 영역)"(`site-sources.tsx`).
 
+### 인도 관보 시험 (2026-12-06, 47단계, 시험·dry-run 만 — 코드·DB 쓰기 없음)
+
+User-Agent `regulation-monitor/1.0`, 한 번에 하나, 2.5초 간격. 스크립트·받은 화면·자세한 표는 저장소 밖 `regulation-output/47/`(결과_47.md). egazette 요청 22번(상한 40, GET 9·POST 12·HEAD 1), 막힘(403·412·429·503·사람 확인) 없음, PDF 받지 않음.
+
+| 항목 | 결과 |
+|---|---|
+| 연결 | 서버가 Let's Encrypt 중간 인증서(YR1)를 보내지 않아 Node 기본으로는 인증서 오류. 공식 주소(AIA)에서 YR1·Root YR(ISRG Root X1 교차 서명)을 받아 사슬을 채워 연결(확인은 켠 채). 만들면 어댑터가 `node:https`에 이 두 인증서를 `ca`로 넘겨야 함 |
+| 이용조건 | 인도 저작권법 제52조(1)(q) 원문 **못 찾음**(India Code robots.txt 403, 저작권청 인증서 오류). Disclaimer 에 재사용 조건 없음 |
+| 최근 특별호 | 첫 화면 → postback `lnk_Extra_All` → `RecentUploads.aspx?Category=6`(Referer 없으면 error.aspx) → `Page$2~5`. 100건 = Publish Date 2026-12-02~05 약 3.5일 치(하루 최대 43건). 매일 7번 약 20초 |
+| 이력 | `SearchMinistry.aspx`: 부처 + 월/연도(또는 날짜), 보안 문자 없음, 쪽마다 15줄. 2026-11 상공 23·재무 51·화학비료 7·환경 8. 올해 이력 약 90번·4분 |
+| 원문 링크 | Download 는 postback → 세션 화면 `ViewPDF.aspx`. 관보마다 고정 주소 없음(`WriteReadData/2026/<번호>.pdf` HEAD 404). 첫 화면 + 관보 번호 표시 안 |
+| 거르기 | 151건 중 4개 부처 69건 → 품목 이름·규제 단어 12건(DGFT 제29장 MIP·수입 정책 조건, DGTR 소다회 세이프가드 최종 판정, 반덤핑 5건, QCO 2건). 품목 이름으로 걸린 줄 0건("Soda Ash"는 이름 목록에 없음 → IN_ALT 추가 제안). 반덤핑을 품목 이름이 걸린 것만 남기면 7건 |
+| 추천 | 만든다(조건부): 이용조건 판단, 인증서 대비, 반덤핑은 품목 이름만. source `in-egazette` 만 더함(새 표 없음), 초안 `regulation-output/47/migration-draft.sql` |
+
+### 인도 관보 고시 감시 만듦 (2026-12-06, 48단계, `_adapters/overseas/in-egazette/`)
+
+**이용조건**
+- egazette Disclaimer 에는 재사용 조건이 없다.
+- 인도 저작권법(Copyright Act, 1957) 제52조(1)(q)(i): "the reproduction or publication of— (i) any matter which has been published in any Official Gazette except an Act of a Legislature" → 관보에 실린 것은 다시 싣는 것이 저작권 침해가 아님(국회 법률 본문은 예외).
+- 이 문장은 Indian Kanoon(민간 판례·법령 DB, indiankanoon.org/doc/648494)에서 읽었다(담당자 확인). 정부 India Code 는 robots 403 으로 열지 않았다.
+- 우리는 제목·부처·날짜·관보 번호(Gazette ID)만 저장하고, 원문 PDF 는 받지도 저장하지도 않는다(Download·ViewPDF.aspx 를 부르지 않음, PDF 응답이 오면 본문을 버림).
+
+**인증서**: 서버가 Let's Encrypt 중간 인증서를 보내지 않는다. 인증서의 공식 발급자 주소로 받은 공개 중간 인증서 2개를 `in-egazette/certs.ts`에 넣고, 이 연결(`node:https`)의 `ca`에만 `[...tls.rootCertificates, ...중간 인증서]`로 넘긴다. 검증은 켠 채, 전역 설정은 바꾸지 않는다.
+- YR1(Let's Encrypt) **만료 2028-09-02**, Root YR(ISRG Root X1 교차 서명) **만료 2032-09-02**. 만료되거나 서버가 다른 중간 인증서로 바꾸면 연결이 인증서 오류로 실패해 실행 기록에 남고 3일 연속이면 알림. 그때 `certs.ts`를 새 인증서로 바꾼다.
+
+**흐름(매일 06:30 해외 확인, source `in-egazette`, 2.5초 간격, 상한 150)**
+- 첫 화면 GET → postback `lnk_Extra_All`(302) → `RecentUploads.aspx?Category=6` GET(Referer) → 쪽 넘김 `Page$2~5`. 지난 성공 실행 날 하루 전보다 이른 Publish Date 가 나오면 멈춘다(평소 1~2쪽). 지난 성공 실행이 없으면 최근 목록만.
+- 최근 목록이 그날까지 닿지 않으면(며칠 실패 등) 부처 검색으로 채운다: `SearchMenu.aspx` → `btnMinistry` → `SearchMinistry.aspx?id=…` → 부처 × 달 검색(쪽마다 15줄).
+- 고르기: 상공부 전체(DGFT·DGTR·DPIIT 포함), 화학비료부, 재무부 세입국(Department of Revenue, CBIC), 환경부. 주간 관보(Weekly)·인사 고시(임명·발령 등) 뺌. 제목 끝 "( New Gazette, Impacted Rule … )"·"( , , , )" 꼬리말은 뗀다.
+- **거르기(2026-12-06 담당자 수정)**: 4개 부처 안에서 제목에 **품목 이름 또는 품목 HS 코드**가 든 줄만 남긴다(`overseas-check.ts egazetteItemHits`).
+  - 품목은 고정이 아니라 매일 DB 의 지금 목록(`loadItemList`, 추가 품목 포함)을 읽는다. 이름 = `itemOverseasTerms(item, "en")` + 고정 품목의 IN_ALT(8. "Soda Ash" 추가).
+  - HS 코드 = 제목의 6자리 이상 숫자("31021010") 또는 띄어 쓴 코드("0713 60 00")가 품목 HS 6자리로 시작하면. 걸린 말 "HS 31021010".
+  - 규제 단어(import/export policy, ITC(HS), prohibited, restricted, safeguard, Quality Control Order, hazardous chemical, precursor, minimum import price, Chapter 28/29/31)는 걸린 이유 표시용만. 규제 단어만 걸리고 품목이 없는 줄은 남기지 않는다(반덤핑·세이프가드·QCO·수출입 정책 모두). 매일·올해 이력이 같은 규칙.
+- 화면: 해외 규제 탭 인도 칸, 문서 종류 "관보 고시", 발행 기관 = 부처 · 부서 · Office, "관보 번호 CG-DL-E-…", 원문 링크 = 관보 첫 화면 + "Search by Gazette ID 에 관보 번호를 넣어 찾을 수 있습니다" 한 줄. 품목 이름이 걸린 줄은 품목 상세에 "인도 관보: …" 한 줄. 출처 줄 "인도 관보: The Gazette of India, Department of Publication, Government of India (제목·관보 번호만 표시, 원문은 관보 화면)".
+- 표: `regulation_overseas_docs.source`에 `in-egazette`(`supabase/migrations/20261206131952_regulation_overseas_india_gazette.sql`). 새 표 없음. `collection_runs`에는 source 제약이 없다.
+
+**dry-run(2026-12-06)**
+- 매일(지난 성공 없음 → 최근 목록만): 호출 7번, 17.2초, 4개 부처 16줄 → 3건(QCO 2, 원당 수입 정책 1).
+- 올해 이력(2026-01-01~): 호출 106번, 269초, 4개 부처 924줄 → 76건(DGFT 46, DPIIT 17, 화학석유화학부 9, DGTR 4). 품목 이름으로 걸린 줄 4건(8. 소다회 세이프가드 개시·최종 판정, 2. 요소 수입 정책 조건 2건). 규제 단어별: import policy 30, ITC(HS) 30, QCO 27, export policy 12, Chapter 28/29/31 5, MIP 5(예전 규칙 기준). 매일 3건은 모두 이력 76건 안.
+- **거르기 수정 뒤(2026-12-06)**: 남은 76건만으로는 924줄 전체를 다시 거를 수 없어(76건 → 4건) 올해 이력 dry-run 을 새 규칙으로 다시 돌렸다(담당자 승인).
+  호출 106번, 264초, 막힘 없음. 받은 줄 중 4개 부처 964줄(대상 924, 인사 고시로 뺀 40)을 `regulation-output/48/history-rows-all.json`에 남겼다.
+  결과 **4건** = 앞서 본 4건과 같음, HS 코드로만 더 걸린 줄 없음(HS 같은 숫자가 든 대상 줄 41줄 중 우리 품목 HS 로 시작하는 것은 요소 2건, 이름으로도 걸림).
+  → 올해 이력 저장(다시 106번, 267초): 8. 소다회 세이프가드 개시(2026-03-18, CG-DL-E-18032026-271033)·최종 판정(2026-11-07, CG-DL-E-07112026-277795),
+  2. 요소 수입 정책 조건(2026-04-04, CG-DL-E-04042026-271564 / 2026-04-08, CG-DL-E-08042026-271625, 이름 + HS 31021010). 처음 본 날 = 게시일 09:00 → "새 해외 문서" 카드 5 그대로.
+  매일 기준 3건(QCO 2, 원당)은 품목이 없어 새 규칙이면 0건. 제목 번역은 다음 매일 확인 끝에(올해 이력 불러오기는 번역하지 않음).
+- PC 시험용 환경 변수(예약 실행에서는 쓰지 않음): `REGULATION_EGAZETTE_DUMP=<파일>` 받은 4개 부처 줄 전부(뺀 까닭 포함)를 JSON 으로, `REGULATION_EGAZETTE_MAX=<수>` 이 사이트 요청 상한.
+- 해외 전체 시간: 사이트들은 동시에 돌고 가장 긴 곳은 영국 법령(약 140초). EU 수입 조치가 갱신된 날 약 100초, 미국 무역위원회 파일 받는 날 약 50초, 인도 관보 평소 약 10~20초(빠진 날 검색으로 채우는 날도 달마다 약 8번 = +20초). 번역까지 약 150~170초로 300초 안.
+
 ### 남은 일
 
 - **대만**: 36단계에서 법령 화면 방식으로 만듦(위 "대만 법령 묶음 감시"). 관련 품목은 附表 PDF 를 사람이 확인해 정할 일(지금 "확인 필요").
