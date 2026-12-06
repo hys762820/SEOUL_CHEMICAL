@@ -131,7 +131,10 @@ export async function listItems(): Promise<BidItem[]> {
 /** 취소 공고가 아닌 것. 공고 종류가 비어 있는 공고도 남긴다. */
 const NOT_CANCELLED = "notice_kind.is.null,notice_kind.neq.취소공고";
 
-export type NoticeFilter ={ status?: ReviewStatus; itemId?: number; keyword?: string; includeClosed?: boolean };
+/** 목록 정렬. close: 마감이 가까운 순(마감된 것도 볼 때는 늦은 순), posted: 최근에 게시된 순 */
+export type NoticeSort = "close" | "posted";
+
+export type NoticeFilter = { status?: ReviewStatus; itemId?: number; keyword?: string; includeClosed?: boolean; sort?: NoticeSort };
 
 export async function listNotices(filter: NoticeFilter, now: Date): Promise<NoticeRow[]> {
   const db = createSupabaseAdminClient();
@@ -140,7 +143,9 @@ export async function listNotices(filter: NoticeFilter, now: Date): Promise<Noti
   if (filter.itemId) query = query.eq("matched_item_id", filter.itemId);
   if (filter.keyword) query = query.ilike("notice_name", `%${filter.keyword.replace(/[%_,]/g, " ")}%`);
   if (!filter.includeClosed) query = query.gte("bid_close_at", now.toISOString()).or(NOT_CANCELLED);
-  const { data, error } = await query.order("bid_close_at", { ascending: !filter.includeClosed }).limit(300);
+  // 게시 시각이 비어 있는 공고는 맨 아래로 보낸다.
+  const ordered = filter.sort === "posted" ? query.order("notice_at", { ascending: false, nullsFirst: false }) : query.order("bid_close_at", { ascending: !filter.includeClosed });
+  const { data, error } = await ordered.limit(300);
   if (error) throw new Error(`공고 조회 실패: ${error.message}`);
   return (data ?? []) as NoticeRow[];
 }
@@ -238,7 +243,8 @@ export const RESULT_LIST_LIMIT = 200;
 /** 찾는 말에 맞는 공고를 이 수까지만 본다(주소 길이 때문에 더 넣지 않는다). */
 const RESULT_KEYWORD_NOTICES = 300;
 
-export type ResultFilter = { itemId?: number; keyword?: string };
+/** resultIds 를 주면 그 개찰만 본다(우리 회사가 참여한 개찰만 보기). */
+export type ResultFilter = { itemId?: number; keyword?: string; resultIds?: number[] };
 
 /**
  * 개찰 결과. 최근 개찰부터 RESULT_LIST_LIMIT 건.
@@ -250,6 +256,7 @@ export async function listResults(filter: ResultFilter = {}): Promise<{ rows: Re
   const db = createSupabaseAdminClient();
   const source = currentSource();
 
+  if (filter.resultIds?.length === 0) return { rows: [], keywordCut: false };
   let noticeNos: string[] | null = null;
   let keywordCut = false;
   if (filter.keyword) {
@@ -269,10 +276,43 @@ export async function listResults(filter: ResultFilter = {}): Promise<{ rows: Re
     : db.from("bid_results").select("*");
   query = query.eq("source", source);
   if (noticeNos) query = query.in("notice_no", noticeNos);
+  if (filter.resultIds) query = query.in("id", filter.resultIds);
   const { data, error } = await query.order("opened_at", { ascending: false }).order("id", { ascending: false }).limit(RESULT_LIST_LIMIT);
   if (error) throw new Error(`개찰 결과 조회 실패: ${error.message}`);
   // 품목으로 거를 때는 줄마다 gap 이 딸려 오지만 쓰지 않는다.
   return { rows: await attachNotices(db, (data ?? []) as unknown as ResultRow[]), keywordCut };
+}
+
+/** 우리 회사가 참여한 개찰에서 고르는 건수. 이보다 많으면 최근 개찰만 본다(주소 길이 때문). */
+const OWN_RESULTS_LIMIT = 400;
+
+/**
+ * 한 업체가 낸 투찰을 개찰 번호(result_id)별로 준다. 개찰 결과 목록에서 우리 회사 순위를 보여 줄 때 쓴다.
+ * 한 개찰에 같은 업체가 두 번 나오면 순위가 앞선 것을 쓴다.
+ */
+export async function listBidsOfCompany(bizNo: string): Promise<Map<number, RankRow>> {
+  const db = createSupabaseAdminClient();
+  const byResult = new Map<number, RankRow>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("bid_result_ranks")
+      .select("result_id, seq, rank, bidder_name, bidder_biz_no, bid_amount, bid_rate, remark")
+      .eq("bidder_biz_no", bizNo)
+      .order("id")
+      .range(from, from + 999);
+    if (error) throw new Error(`업체 투찰 조회 실패: ${error.message}`);
+    for (const row of (data ?? []) as Array<RankRow & { result_id: number }>) {
+      const before = byResult.get(row.result_id);
+      if (!before || (row.rank ?? Infinity) < (before.rank ?? Infinity)) byResult.set(row.result_id, row);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  return byResult;
+}
+
+/** 개찰 번호를 최근 것(번호가 큰 것)부터 OWN_RESULTS_LIMIT 개까지 고른다. */
+export function recentResultIds(ids: Iterable<number>): number[] {
+  return [...ids].sort((a, b) => b - a).slice(0, OWN_RESULTS_LIMIT);
 }
 
 /** 개찰 건수. 전체(total)와 품목별(집계해 둔 값 기준). */

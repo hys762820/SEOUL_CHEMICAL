@@ -1,4 +1,4 @@
-import type { G2bAward, G2bBasis, G2bClient, G2bContract, G2bLimits, G2bNotice, G2bNoticeItem, G2bOpening, NoticeQuery } from "./types";
+import type { G2bAward, G2bBasis, G2bCatalogItem, G2bClient, G2bContract, G2bLimits, G2bNotice, G2bNoticeItem, G2bOpening, NoticeQuery } from "./types";
 
 /**
  * 인증키가 없을 때 쓰는 샘플 구현. 기관명, 업체명, 금액은 모두 지어낸 값이다.
@@ -87,10 +87,27 @@ const SAMPLE_RANKS: Array<[number | null, string, number, number, string]> = [
   [null, "B-8 상사", 147_000_000, 79.245, "낙찰하한선 미달"],
 ];
 
+/** 샘플 물품 목록. 조달청이 공개한 세부품명번호 몇 개만 담았다. */
+const CATALOG: G2bCatalogItem[] = [
+  { no: "1235239101", name: "염화칼슘", description: "결빙 방지 등에 쓰는 염화칼슘", inUse: true },
+  { no: "1235230502", name: "가성소다", description: "수산화나트륨", inUse: true },
+  { no: "1110159801", name: "비식용소금", description: "식용이 아닌 모든 소금", inUse: true },
+  { no: "5017155102", name: "소금", description: "식품의 원료나 식용으로 쓰는 소금", inUse: true },
+];
+
 export function createSampleG2bClient(): G2bClient {
   return {
     mode: "sample",
     callCount: () => 0,
+
+    async findCatalogItem(no: string): Promise<G2bCatalogItem | null> {
+      return CATALOG.find((item) => item.no === no) ?? null;
+    },
+
+    async searchCatalogItems(keyword: string, limit: number): Promise<{ items: G2bCatalogItem[]; total: number }> {
+      const found = CATALOG.filter((item) => item.name.includes(keyword));
+      return { items: found.slice(0, limit), total: found.length };
+    },
 
     async listNotices(query: NoticeQuery): Promise<G2bNotice[]> {
       const now = Date.now();

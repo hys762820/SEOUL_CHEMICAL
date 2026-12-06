@@ -4,8 +4,10 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { SampleNotice } from "../../_components/badges";
 import { CompanyTabs } from "../../_components/company-tabs";
+import { ItemPicker } from "../../_components/item-picker";
 import { getAnalysisTime, loadGapCases, medianOf, seoulYear, type GapCase } from "../../_lib/company";
 import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { parseItemIds } from "../../_lib/item-param";
 import { currentSource, listItems } from "../../_lib/queries";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -53,8 +55,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   await requireAllowedUser();
   const params = await searchParams;
   const [items, allCases, analyzedAt] = await Promise.all([listItems(), loadGapCases(), getAnalysisTime()]);
-  const itemId = items.find((item) => item.id === Number(one(params.item)))?.id ?? 0;
-  const cases = itemId ? allCases.filter((row) => row.itemId === itemId) : allCases;
+  const itemIds = parseItemIds(
+    one(params.item),
+    items.map((item) => item.id),
+  );
+  const cases = itemIds.length > 0 ? allCases.filter((row) => row.itemId !== null && itemIds.includes(row.itemId)) : allCases;
 
   const changed = cases.filter((row) => !row.isFirst);
   const second = changed.filter((row) => row.winnerRank === 2).length;
@@ -74,8 +79,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     .sort((a, b) => b.changed / b.total - a.changed / a.total || b.changed - a.changed)
     .slice(0, 15);
 
-  const tab = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
 
   return (
     <>
@@ -85,14 +88,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Link href="/bid/company/gap" className={tab(itemId === 0)}>
-            전체 품목
-          </Link>
-          {items.map((item) => (
-            <Link key={item.id} href={`/bid/company/gap?item=${item.id}`} className={tab(item.id === itemId)}>
-              {item.name}
-            </Link>
-          ))}
+          <ItemPicker key={itemIds.join(",")} path="/bid/company/gap" items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} baseQuery="" />
         </div>
 
         <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,3 +1,4 @@
+import { downloadAttachment } from "./attachment";
 import { extractText, getDocumentProxy } from "unpdf";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSummarizer, type SummaryField } from "../_adapters/claude";
@@ -9,14 +10,12 @@ import type { NoticeRow } from "./queries";
  * - hwp·hwpx·zip 은 읽지 않는다.
  */
 
-/** 한 번에 읽는 PDF 수와 크기 */
+/** 한 번에 읽는 PDF 수. 파일 하나의 크기 한도는 attachment.ts 에 있다. */
 const MAX_FILES = 4;
-const MAX_BYTES = 15 * 1024 * 1024;
 /** 파일째로 보내는 PDF(스캔본)의 합계. Claude API가 한 번에 받는 크기와 쪽수 안쪽으로 둔다. */
 const MAX_SCANNED_BYTES = 20 * 1024 * 1024;
 const MAX_SCANNED_PAGES = 100;
 /** 첨부 주소가 다른 주소로 넘기는 것을 따라가는 횟수 */
-const MAX_REDIRECTS = 3;
 /** 이보다 긴 글은 보내지 않고 알린다(잘라서 보내면 조건이 빠질 수 있다). */
 const MAX_CHARS = 200_000;
 const MIN_HANGUL = 200;
@@ -71,37 +70,6 @@ export function pdfFilesOf(notice: Pick<NoticeRow, "files">): Array<{ name: stri
     .sort((a, b) => Number(/공고/.test(b.name)) - Number(/공고/.test(a.name)));
 }
 
-/** 첨부 주소는 나라장터 것만 받는다. */
-function isG2bUrl(raw: string): boolean {
-  try {
-    const url = new URL(raw);
-    return url.protocol === "https:" && (url.hostname === "g2b.go.kr" || url.hostname.endsWith(".g2b.go.kr"));
-  } catch {
-    return false;
-  }
-}
-
-async function download(url: string): Promise<Uint8Array> {
-  // 다른 주소로 넘겨질 때마다 나라장터 주소인지 다시 확인한다.
-  let current = url;
-  let res: Response | null = null;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (!isG2bUrl(current)) throw new Error("첨부 주소가 나라장터 주소가 아닙니다.");
-    const next = await fetch(current, { signal: AbortSignal.timeout(30_000), cache: "no-store", redirect: "manual" });
-    const location = next.status >= 300 && next.status < 400 ? next.headers.get("location") : null;
-    if (!location) {
-      res = next;
-      break;
-    }
-    current = new URL(location, current).toString();
-  }
-  if (!res) throw new Error("첨부 주소가 여러 번 다른 주소로 넘어가 받지 않았습니다.");
-  if (!res.ok) throw new Error(`첨부파일을 받지 못했습니다(HTTP ${res.status}).`);
-  const buffer = new Uint8Array(await res.arrayBuffer());
-  if (buffer.length > MAX_BYTES) throw new Error("첨부파일이 너무 큽니다(15MB 초과).");
-  return buffer;
-}
-
 const hangul = (text: string) => (text.match(/[가-힣]/g) ?? []).length;
 
 export async function summarizeNotice(notice: NoticeRow, model: string, userEmail: string): Promise<SummaryRow> {
@@ -120,7 +88,7 @@ export async function summarizeNotice(notice: NoticeRow, model: string, userEmai
     const docs: Array<{ name: string; text: string; isNotice: boolean }> = [];
     const scanned: Array<{ name: string; buffer: Uint8Array; pages: number }> = [];
     for (const file of files) {
-      const buffer = await download(file.url);
+      const buffer = await downloadAttachment(file.url);
       // unpdf 가 넘겨받은 버퍼를 비우는 경우가 있어 복사본을 준다.
       const pdf = await getDocumentProxy(buffer.slice());
       const extracted = (await extractText(pdf, { mergePages: true })).text;
