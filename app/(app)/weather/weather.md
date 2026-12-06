@@ -33,5 +33,6 @@
 
 - 표와 샘플 데이터는 `supabase/migrations/`, `supabase/seeds/weather.sql`에 추가한다. 표 이름은 `weather_`로 시작한다.
 - 메뉴 등록, 예약 실행, 공용 코드 변경은 고치지 말고 PR에 적는다.
+- 내부 알림 종 버튼(`_components/global-bell.tsx`)은 공용 화면 틀 `app/(app)/app-shell.tsx`에 한 줄로 들어가 기상알림 밖의 모든 탭에서도 보인다 (2026-12-05, PM 승인). 기상알림 안에서는 `alert-popup.tsx`의 종이 보인다.
 
 규칙 전체는 저장소 최상위의 `AGENTS.md`에 있다. 화면이나 외부 서비스가 바뀌면 이 파일을 고친다.
