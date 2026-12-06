@@ -212,8 +212,13 @@ export function pickTemplate(versions: TemplateVersion[], target?: TemplateTarge
   return chosen.template;
 }
 
+/** 공급자 상호 기본값. 기본값 탭에서 고칠 수 있지만, 저장한 값이 없거나 비어 있으면 늘 이 값(2026-12-06 담당자 요청) */
+export const DEFAULT_SUPPLIER_NAME = "(주) 서울케미칼";
+/** 예전 기본값. 사람이 고친 값이 아니므로 읽을 때 새 기본값으로 바꾼다 */
+const OLD_DEFAULT_SUPPLIER_NAMES = ["서울케미칼", "(주)서울케미칼"];
+
 export const DEFAULT_TEMPLATE: EstimateTemplate = {
-  supplier: { regNo: "", name: "서울케미칼", owner: "", address: "", phone: "", fax: "" },
+  supplier: { regNo: "", name: DEFAULT_SUPPLIER_NAME, owner: "", address: "", phone: "", fax: "" },
   seal: "",
   sealSize: 28,
   bank: { name: "", holder: "", account: "" },
@@ -239,6 +244,8 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
     const str = (value: unknown, fallback: string) => (typeof value === "string" ? value : fallback);
     const supplier = { ...DEFAULT_TEMPLATE.supplier };
     for (const key of Object.keys(supplier) as (keyof Supplier)[]) supplier[key] = str(saved.supplier?.[key], supplier[key]);
+    // 상호는 늘 있어야 한다: 비었거나 예전 기본값이면 기본 상호
+    if (!supplier.name.trim() || OLD_DEFAULT_SUPPLIER_NAMES.includes(supplier.name.trim())) supplier.name = DEFAULT_SUPPLIER_NAME;
     return {
       supplier,
       seal: str(saved.seal, "").startsWith("data:image/") ? str(saved.seal, "") : "",
