@@ -8,7 +8,7 @@
 // 바꾼 내용은 DB에 저장되고 다음 수집부터 적용된다.
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { DOMESTIC_COMMON_EXCLUDE, OVERSEAS_EXCLUDE_WORDS, PRODUCTS } from "../_lib/keywords";
 import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
 import {
@@ -126,10 +126,11 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
         />
       )}
       {q && shown.length === 0 && <p className="py-3 text-[14px] text-muted">찾는 품목이 없습니다.</p>}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] border-collapse text-[14px]">
-          <thead>
-            <tr className="border-b border-line text-left text-[13px] text-muted">
+      {/* 2026-12-06: 품목 28종이 화면 한 장을 넘어서, 표 안에서만 위아래로 넘긴다 (제목 줄은 위에 붙어 있음) */}
+      <div className="max-h-[min(480px,58vh)] overflow-auto rounded-lg border border-line-soft">
+        <table className="w-full min-w-[760px] border-collapse text-[14px] [&_tbody>tr>td:first-child]:pl-3">
+          <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--color-line)]">
+            <tr className="text-left text-[13px] text-muted [&>th:first-child]:pl-3">
               <th className="py-2 pr-3 font-semibold">품목</th>
               <th className="py-2 pr-3 font-semibold">사용 · 편집</th>
               <th className="py-2 pr-3 font-semibold">해외 검색어 (영어)</th>
@@ -476,13 +477,19 @@ function ExcludeBox(props: {
 
 export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
   const { pending, result, act } = useAction();
+  // 뉴스 화면의 "숨긴 기사 보기"(…/settings#hidden)로 오면 이 칸으로 내려간다.
+  // 화면이 늦게 채워져서(불러오는 중 화면 뒤) 브라우저가 스스로는 내려가지 못했다 (2026-12-06)
+  useEffect(() => {
+    if (window.location.hash === "#hidden") document.getElementById("hidden")?.scrollIntoView({ block: "start" });
+  }, []);
   return (
     <>
       <ResultNote result={result} />
       {hidden.length === 0 ? (
         <p className="py-4 text-center text-[14px] text-muted">숨긴 기사가 없습니다.</p>
       ) : (
-        <ul className="grid gap-1.5">
+        // 2026-12-06: 숨긴 기사가 늘어도 화면이 길어지지 않게 목록 안에서 넘긴다
+        <ul className="grid max-h-[340px] gap-1.5 overflow-y-auto pr-1">
           {hidden.map((h) => (
             <li key={h.link} className="flex items-start gap-2 rounded-lg border border-line-soft px-3 py-2">
               <div className="min-w-0 flex-1">
