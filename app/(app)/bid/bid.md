@@ -34,7 +34,7 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 검토 상태 고르기(`status-picker`), 품목 여러 개 고르기(`item-picker`, 입찰 공고·개찰 결과·업체 분석이 같이 씀), 품목 하나 고르기(`item-select`, 단가 추세·업체 상세), 정렬·기간 붙은 단추(`segmented`), 목록 옆 상세 패널(`notice-side-panel`)과 그 안의 일정 상자(`schedule-box`)·좁은 조건 표(`conditions-compact`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 상세 본문(`company-detail-view`)과 그 그래프(`company-compare-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
+| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 검토 상태 고르기(`status-picker`), 품목 여러 개 고르기(`item-picker`, 입찰 공고·개찰 결과·업체 분석이 같이 씀), 품목 하나 고르기(`item-select`, 단가 추세·업체 상세), 정렬·기간 붙은 단추(`segmented`), 목록 옆 상세 패널(`notice-side-panel`)과 그 안의 일정 상자(`schedule-box`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 상세 본문(`company-detail-view`)과 그 그래프(`company-compare-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
 | `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. 낙찰자가 미정이던 결과를 다시 확인하고, 품목이 여러 개인 공고의 품목별 수량을 받는다. `collection_runs`에 기록한다 |
 | `_lib/notice-items.ts` | 품목이 여러 개인 공고의 품목별 계산. 나눠 입찰한 공고는 입찰 분류의 품목 하나로 톤당 단가를 낸다 |
 | `_lib/backfill.ts` | 과거 자료 받기. 공고와 낙찰은 주 단위로 최근부터 거꾸로 받고, 받은 주는 `bid_backfill_weeks`에 적어 이어서 받는다. 계약은 그 뒤에 낙찰 공고마다 공고번호로 찾는다 |
@@ -44,7 +44,8 @@
 | `_lib/analysis.ts`, `company-actions.ts` | 업체 분석 집계. 바뀐 개찰만 다시 세기, 전체 다시 집계 |
 | `_lib/summary.ts` | 공고서 요약. PDF에서 글자를 뽑아 AI에 보내고 저장한다 |
 | `_lib/auto-summary.ts` | 수집할 때 마감 전 공고를 자동으로 요약한다 |
-| `_lib/conditions.ts` | 조건 표. 조달청이 준 값과 AI가 읽은 값을 칸별로 합친다. DB를 부르지 않는 함수만 둔다 |
+| `_lib/conditions.ts` | 조건 표. 조달청이 준 값과 AI가 읽은 값을 칸별로 합치고, 두 값이 같은지 판정한 결과를 붙인다. DB를 부르지 않는 함수만 둔다 |
+| `_lib/match.ts` | 조달청 값과 AI 값이 같은지 판정하는 규칙(같음 / 다름 / 판정하지 않음). 수량, 낙찰하한율, 공동수급, 지역, 납품 기한만 판정한다. 시험은 `match.test.ts` |
 | `_lib/public.ts` | 다른 분야와 홈에 내놓는 값. 밖에서는 이 파일만 불러 쓴다 |
 | `_lib/alerts.ts`, `_lib/items.ts`, `_lib/queries.ts` | 화면에서 읽는 자료 |
 | `_lib/actions.ts`, `_lib/*-actions.ts` | Server Action |
@@ -87,7 +88,8 @@
 - 마감 전 공고는 '지금 수집' 때 참가 가능 지역과 면허 제한(공고당 2회, 한 번에 15건), 기초금액(공고당 1회, 한 번에 15건)을 따로 받는다. 기초금액은 공개될 때까지 수집할 때마다 다시 묻는다. 지나간 공고는 받지 않는다.
 - 단가계약 공고는 기초금액이 총액이 아니라 단위당 단가로 온다. 배정예산과 견주어 2% 미만이면 '단위당 단가'라고 표시하고, 70~130%면 그대로 보여 주고, 그 사이면 '배정예산과 차이가 큽니다'라고 알린다(`_lib/price.ts`의 `getBasisKind`).
 - 면허 제한은 묶음 번호가 같으면 모두, 다르면 그중 하나를 갖추면 되는 것으로 보고 '+'와 '또는'으로 보여 준다.
-- 조건 요약은 세 묶음(참가 조건, 가격 조건, 그 밖)의 표다. 칸은 `_adapters/claude/types.ts`의 `SUMMARY_FIELDS`에 있다. 조달청이 준 값이 있으면 그것을 먼저 보여 주고 AI가 읽은 값은 아래에 적는다. 칸마다 출처(조달청 / AI)를 표시한다. 지역 제한과 인허가는 조달청에 등록된 제한이 없어도 '제한 없음'으로 적지 않고 공고서를 확인하라고 적는다(공고 140건 대조에서 조달청에는 비어 있는데 공고서에 제한이 적힌 공고가 지역 1건, 인허가 3건 있었다).
+- 조건 요약은 세 묶음(참가 조건, 가격 조건, 그 밖)의 표다. 칸은 `_adapters/claude/types.ts`의 `SUMMARY_FIELDS`에 있다. 지역 제한과 인허가는 조달청에 등록된 제한이 없어도 '제한 없음'으로 적지 않고 공고서를 확인하라고 적는다(공고 140건 대조에서 조달청에는 비어 있는데 공고서에 제한이 적힌 공고가 지역 1건, 인허가 3건 있었다).
+- 조건 요약은 공고 상세 전체 화면과 목록 옆 공고 상세가 같은 표(`_components/conditions-table.tsx`)를 쓰고, 한 조건을 한 줄로 보여 준다. 두 값이 같으면 한 번만 적고 표시(조달청, AI)를 둘 다 단다. 다르면 노란 줄에 둘 다 적고 공고서를 확인하라고 알린다. 판정하지 않는 조건은 한쪽을 크게, 다른 쪽을 작은 글씨로 적는다(수량·낙찰하한율은 조달청 값이 크게, 나머지는 AI 값이 크게). AI 표시를 누르면 공고서 문장이 열린다. 값이 없는 조건은 맨 아래 단추에 이름만 모은다. 애매하면 '같다'고 하지 않는다.
 - AI는 칸마다 짧은 값과 근거 문장을 낸다. 공고서에서 못 찾으면 비우고, '없음'은 공고서가 그렇게 적었을 때만 쓴다. 근거 문장 없는 '없음'은 저장할 때 비운다.
 - 마감 전 공고는 '지금 수집' 때 자동으로 요약한다(한 번에 10건, 기본 모델, 하루 상한 적용). 한 공고는 한 번만 시도하고, 실패하면 화면의 '요약 만들기'로 만든다. 정정 공고는 새로 요약한다.
 - 화면의 '요약 만들기'와 '다시 만들기'는 누를 때 AI를 부른다. PDF만 읽고 hwp·hwpx는 읽지 않는다. 글자가 안 뽑히는 PDF(스캔본)만 파일째로 보낸다(합쳐서 20MB, 100쪽까지). 첨부는 나라장터 주소에서만 받는다. AI는 참가 가능 여부를 판정하지 않는다.

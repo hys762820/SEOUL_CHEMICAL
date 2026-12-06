@@ -6,7 +6,7 @@ import { getBasisKind, getNoticeTonPrice } from "../_lib/price";
 import { listNoticeItems, listNoticeVersions, listResultsForNotice, toPriceInput, type NoticeRow } from "../_lib/queries";
 import { getSummary } from "../_lib/summary";
 import { KindBadge, StatusBadge } from "./badges";
-import { ConditionsCompact } from "./conditions-compact";
+import { ConditionsTable } from "./conditions-table";
 import { EstimatePanel } from "./estimate-panel";
 import { ReviewForm } from "./review-controls";
 import { ScheduleBox } from "./schedule-box";
@@ -140,7 +140,7 @@ function InfoTab({ notice, now, summary, price }: { notice: NoticeRow; now: Date
       </Section>
 
       <Section title="조건 요약">
-        <ConditionsCompact groups={conditions} emptyText={!hasFields ? "요약 전" : emptySummary ? "읽지 못함" : "공고서에 없음"} />
+        <ConditionsTable compact groups={conditions} emptyLabel={!hasFields ? "요약 전이라 비어 있는 항목" : emptySummary ? "AI가 읽지 못한 항목" : "공고서에 없는 항목"} />
         {hasFields && !!summary?.notes?.length && (
           <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[13px] text-ink">
             {summary.notes.map((note) => (
