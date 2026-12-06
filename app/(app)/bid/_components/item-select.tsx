@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-type Item = { id: number; name: string; href: string };
+type Item = { id: number; name: string; href: string; /** 주면 목록의 품목 이름 옆에 보여 준다. */ count?: number };
 
 /**
- * 품목 하나 고르기(단가 추세). 단추를 누르면 품목 목록이 열리고, 품목을 누르면 바로 바뀐다.
+ * 품목 하나 고르기(단가 추세, 업체 상세). 단추를 누르면 품목 목록이 열리고, 품목을 누르면 바로 바뀐다.
  * 단추 모양은 품목 여러 개 고르기(item-picker)와 같고, 체크 상자와 '적용'이 없다.
  * 주소는 화면(page.tsx)이 만들어 넘긴다.
  */
@@ -65,9 +65,10 @@ export function ItemSelect({ items, selectedId }: { items: Item[]; selectedId: n
                     prefetch={false}
                     aria-current={current ? "true" : undefined}
                     onClick={() => setOpen(false)}
-                    className={`block rounded-md px-2 py-1.5 text-[13.5px] ${current ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
+                    className={`flex items-center justify-between gap-3 rounded-md px-2 py-1.5 text-[13.5px] ${current ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
                   >
                     {item.name}
+                    {item.count !== undefined && <span className={`text-[12.5px] font-semibold ${current ? "text-brand-navy" : "text-faint"}`}>{item.count.toLocaleString("ko-KR")}</span>}
                   </Link>
                 </li>
               );

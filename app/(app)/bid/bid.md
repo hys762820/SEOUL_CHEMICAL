@@ -12,7 +12,7 @@
 | `/bid/result/detail?id=<번호>` | 개찰 순위표, 실제 공급 업체(계약 업체), 1순위가 아닌 업체가 낙찰받았으면 순위·금액·톤당 차이 | `result/detail/page.tsx` |
 | `/bid/trend` | 단가 추세. 최근 달 중앙값과 기간 첫 달 대비 변화, 품목 하나(`?item=1`, 드롭다운에서 누르면 바로 바뀜)의 기간별 톤당 단가 그래프(월 중앙값 선과 흐린 공고 점, 월별 표로 바꿔 보기, 겨울철 칠하기), 과거 자료 받기 | `trend/page.tsx` |
 | `/bid/company` | 업체 분석. 업체별 투찰·유효 투찰·낙찰 횟수, 품목 여러 개 고르기(고른 품목의 횟수를 더함), 정렬 고르기, 업체명·사업자번호 찾기, '지금 집계', '전체 다시 집계' | `company/page.tsx` |
-| `/bid/company/detail?biz=<사업자번호>` | 한 업체가 쓴 톤당 단가. 그래프, 연도별 표, 투찰 내역 | `company/detail/page.tsx` |
+| `/bid/company/detail?biz=<사업자번호>` | 한 업체가 품목 하나(`?item=`, 없으면 가장 많이 투찰한 품목. 드롭다운에서 누르면 바로 바뀌고 품목별 투찰 건수가 보임)에 쓴 톤당 단가. 그래프 단추 세 개(이 업체의 투찰 단가, 우리 회사의 투찰 단가, 품목 낙찰 단가. 모두 월 중앙값)를 따로 켜고 끄며 켠 것은 주소(`?show=them,us,mkt`)에 남는다. 우리 회사를 켜면 카드에 우리 회사 값이 나오고 연도별 표와 투찰 내역이 좌우로 나뉜다. 우리 회사를 지정하지 않았거나 우리 회사 자신의 화면이면 그 단추가 없다 | `company/detail/page.tsx` |
 | `/bid/company/gap` | 1순위와 최종 낙찰자의 차이. 품목 여러 개 고르기, 연도별, 수요기관별, 개찰 목록 | `company/gap/page.tsx` |
 | `/bid/items` | 품목 관리. 세부품명번호로 추가(조달청 물품 목록에서 번호를 확인하고 이름을 채운다), 이름으로 번호 찾기, '사용 안 함' | `items/page.tsx` |
 
@@ -34,11 +34,12 @@
 
 | 위치 | 내용 |
 | --- | --- |
-| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 검토 상태 고르기(`status-picker`), 품목 여러 개 고르기(`item-picker`, 입찰 공고·개찰 결과·업체 분석이 같이 씀), 품목 하나 고르기(`item-select`, 단가 추세), 정렬·기간 붙은 단추(`segmented`), 목록 옆 상세 패널(`notice-side-panel`)과 그 안의 일정 상자(`schedule-box`)·좁은 조건 표(`conditions-compact`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 그래프(`company-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
+| `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 검토 상태 고르기(`status-picker`), 품목 여러 개 고르기(`item-picker`, 입찰 공고·개찰 결과·업체 분석이 같이 씀), 품목 하나 고르기(`item-select`, 단가 추세·업체 상세), 정렬·기간 붙은 단추(`segmented`), 목록 옆 상세 패널(`notice-side-panel`)과 그 안의 일정 상자(`schedule-box`)·좁은 조건 표(`conditions-compact`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 상세 본문(`company-detail-view`)과 그 그래프(`company-compare-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
 | `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. 낙찰자가 미정이던 결과를 다시 확인하고, 품목이 여러 개인 공고의 품목별 수량을 받는다. `collection_runs`에 기록한다 |
 | `_lib/notice-items.ts` | 품목이 여러 개인 공고의 품목별 계산. 나눠 입찰한 공고는 입찰 분류의 품목 하나로 톤당 단가를 낸다 |
 | `_lib/backfill.ts` | 과거 자료 받기. 공고와 낙찰은 주 단위로 최근부터 거꾸로 받고, 받은 주는 `bid_backfill_weeks`에 적어 이어서 받는다. 계약은 그 뒤에 낙찰 공고마다 공고번호로 찾는다 |
 | `_lib/trend.ts` | 단가 추세 계산(공고별 톤당 단가, 월별 중앙값) |
+| `_lib/own-company.ts` | 우리 회사의 사업자번호(환경 변수 `BID_OWN_BIZ_NO`). 공개 저장소라 코드에 적지 않는다 |
 | `_lib/company.ts` | 업체 분석 조회. 업체별 횟수와 1순위·낙찰자 집계를 읽고, 업체의 투찰을 톤당 단가로 바꾼다 |
 | `_lib/analysis.ts`, `company-actions.ts` | 업체 분석 집계. 바뀐 개찰만 다시 세기, 전체 다시 집계 |
 | `_lib/summary.ts` | 공고서 요약. PDF에서 글자를 뽑아 AI에 보내고 저장한다 |
@@ -64,6 +65,7 @@
 | 공공데이터포털 조달청 API(입찰공고정보, 낙찰정보, 계약정보, 계약과정통합공개, 물품목록정보). 서비스마다 활용 신청을 따로 한다 | `DATA_GO_KR_SERVICE_KEY` | 샘플 구현이 동작하고 화면에 '샘플 자료'라고 표시한다 |
 | Claude API(참가자격 요약) | `ANTHROPIC_API_KEY`, `BID_SUMMARY_MODEL`(기본 모델, 없으면 Haiku), `BID_SUMMARY_DAILY_LIMIT`(하루 요약 횟수, 없으면 50) | 샘플 요약이 나오고 '샘플 요약'이라고 표시한다 |
 
+- `BID_OWN_BIZ_NO`는 우리 회사의 사업자등록번호(숫자 10자리)다. 업체 상세에서 다른 업체와 나란히 볼 때 쓴다. 없으면 비교 단추가 나오지 않고 그 업체만 보여 준다. 배포 환경에도 따로 넣어야 한다.
 - 조달청 API는 한 번에 7일(서울 날짜 기준)까지만 조회되고, 하루 호출 한도가 있다(운영 계정, 상세기능마다 100,000회). 지금 수집, 과거 자료 받기, 전체 순위 받기, 계약 찾기의 호출을 모두 합쳐 세고 하루 30,000회에서 멈춘다. 이 상한은 `_lib/usage.ts`의 `G2B_DAILY_LIMIT`이다. 과거 자료는 화면에서 그보다 낮은 상한을 정해 나눠 받는다. 받는 동안 단가 추세 화면을 열어 두어야 한다.
 - 하루 한도와 별개로 초당 요청 제한이 있다(HTTP 429, 코드 23). 걸리면 1.5초 쉬고 한 번만 다시 부르고, 그래도 막히면 '1분쯤 뒤에 다시'라고 알린다. 공공데이터포털이 거절한 응답(인증키 없음·미등록·기간 만료, 하루 한도, 없는 기능)은 `_adapters/g2b/real.ts`의 `gatewayError`가 상황별 문구로 바꾼다.
 - 공고 목록은 첫 품목의 수량과 단가만 준다. 품목이 여러 개인 공고는 '지금 수집' 때 품목별 수량을 따로 받는다(한 번에 30건, 공고당 1회 호출).
