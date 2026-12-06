@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { STAGE_NAMES } from "@/lib/weather/forecast";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { mailHTML, mailPlain, type Message } from "@/lib/weather/message";
 import { clone, plain, readTestTo, SET_DEF, subscribeTestTo, writeTestTo, type Settings } from "@/lib/weather/settings";
 import type { StageId } from "@/lib/weather/types";
-import { FaxPreview, LOGO_SRC, MailPreview, SmsPreview } from "./previews";
+import { FaxPreview, MailPreview, SmsPreview } from "./previews";
+import { testMailAction } from "./actions";
 import { useWeather, type SettingsTab } from "./store";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -19,7 +19,6 @@ function setP(o: Settings, p: string, v: unknown): Settings {
   return n as unknown as Settings;
 }
 const validMail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
-const b64 = (s: string) => btoa(unescape(encodeURIComponent(s)));
 
 /**
  * 알림 설정: 안내 문구 · 발송 규칙 · 메일.
@@ -31,18 +30,26 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
   const stage: StageId = 1; // 알림 단계는 ① 예비 안내 하나
   const [pc, setPc] = useState<"fax" | "sms" | "mail">(initialTab === "mail" ? "mail" : W.ch === "sms" ? "sms" : W.ch === "mail" ? "mail" : "fax");
   const [D, setD] = useState<Settings>(() => clone(W.settings));
-  // 알림 설정 페이지의 '크게 보기' 창 (Esc로 닫힘)
-  const [bigPrev, setBigPrev] = useState(false);
-  useEffect(() => {
-    if (!bigPrev) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBigPrev(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [bigPrev]);
+  // 미리보기는 강설 예보 화면의 '알림 미리보기'와 같은 모양(회색 판 + 팩스 한 장 통째로). 팩스가 판보다 크면 비율 그대로 줄여 한 장이 다 보이게 한다 (2026-12-06)
+  const boxRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const box = boxRef.current;
+      const fax = box?.querySelector<HTMLElement>(".fax");
+      if (!box || !fax) return;
+      fax.style.zoom = "";
+      const cs = getComputedStyle(box);
+      const availH = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const h = fax.offsetHeight;
+      if (h > availH && availH > 0) fax.style.zoom = String(availH / h);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
   // 테스트 받는 주소는 이 브라우저(localStorage)에만 둔다. 서버에서 그릴 때는 빈 값
   const testTo = useSyncExternalStore(subscribeTestTo, readTestTo, () => "");
   const [saving, setSaving] = useState(false);
-  const last = useRef<Field | null>(null);
 
   // 미리보기: 선택 지역에 보낼 안내가 없으면 발송 준비 지역 중 첫 곳
   const reg = W.active(W.sel, W.kind) ? W.byKey[W.sel] : (W.regions.find((x) => W.active(x.k, W.kind)) ?? W.byKey[W.sel]);
@@ -52,7 +59,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
     const val = getP(D, path);
     const common = {
       value: val === undefined || val === null ? "" : String(val),
-      onFocus: (e: React.FocusEvent<Field>) => (last.current = e.currentTarget),
       onChange: (e: React.ChangeEvent<Field>) => setD(setP(D, path, opts.num ? Number(e.target.value) || 0 : e.target.value)),
       "data-f": path,
       disabled: W.readOnly,
@@ -63,28 +69,6 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
       <input {...common} type={opts.type} placeholder={opts.placeholder} min={opts.min} max={opts.max} step={opts.step} />
     );
   };
-  const insertVar = (v: string) => {
-    const el = last.current;
-    if (!el?.dataset.f) return;
-    const path = el.dataset.f;
-    const a = el.selectionStart ?? el.value.length,
-      b = el.selectionEnd ?? a;
-    setD(setP(D, path, el.value.slice(0, a) + v + el.value.slice(b)));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.selectionStart = el.selectionEnd = a + v.length;
-    });
-  };
-  const vars = (title?: boolean) => (
-    <div className="vars">
-      <span>넣기</span>
-      {["지역", "기간", "시작", "확률", "적설", ...(title ? ["제목"] : [])].map((v) => (
-        <button type="button" key={v} onMouseDown={(e) => e.preventDefault()} onClick={() => insertVar(`{${v}}`)}>
-          {`{${v}}`}
-        </button>
-      ))}
-    </div>
-  );
 
   const save = async () => {
     setSaving(true);
@@ -101,46 +85,22 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
     else setD(clone(W.settings));
   };
 
-  /* 메일 테스트: 실제 발송 없이 내 메일 앱이나 .eml 파일로 확인한다 */
+  /* 메일 테스트: 실제 발송 없이 내 메일 앱으로 확인한다 (.eml 내려받기는 사용자 요청으로 뺐다, 2026-12-06) */
   const to = testTo.trim();
+  // 실제 메일 한 통을 테스트 주소로만 보낸다 (SMTP 설정 필요 · 로고 그림은 메일에서 깨지지 않게 뺌)
+  const [mailing, setMailing] = useState(false);
+  const sendTestMail = async () => {
+    if (!m) return;
+    if (!validMail(to)) return W.toast("테스트 받는 주소를 먼저 넣으세요");
+    setMailing(true);
+    const r = await testMailAction(to, plain(m.subject), mailHTML(m, ""), mailPlain(m));
+    setMailing(false);
+    W.toast(r.msg);
+  };
   const openMailto = () => {
     if (!m) return;
     location.href = `mailto:${validMail(to) ? encodeURIComponent(to) : ""}?subject=${encodeURIComponent(plain(m.subject))}&body=${encodeURIComponent(mailPlain(m))}`;
   };
-  const downloadEml = async () => {
-    if (!m) return;
-    const logo = await fetch(LOGO_SRC).then((r) => r.text());
-    const B = "----sc-" + Date.now(),
-      wrap = (s: string) => s.replace(/.{76}/g, "$&\r\n");
-    const eml = [
-      `To: ${validMail(to) ? to : ""}`,
-      `Subject: =?UTF-8?B?${b64(plain(m.subject))}?=`,
-      "X-Unsent: 1",
-      "MIME-Version: 1.0",
-      `Content-Type: multipart/related; boundary="${B}"; type="text/html"`,
-      "",
-      `--${B}`,
-      "Content-Type: text/html; charset=UTF-8",
-      "Content-Transfer-Encoding: base64",
-      "",
-      wrap(b64(`<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0">${mailHTML(m, "cid:sclogo")}</body></html>`)),
-      `--${B}`,
-      'Content-Type: image/svg+xml; name="seoulchemical.svg"',
-      "Content-Transfer-Encoding: base64",
-      "Content-ID: <sclogo>",
-      'Content-Disposition: inline; filename="seoulchemical.svg"',
-      "",
-      wrap(b64(logo)),
-      `--${B}--`,
-      "",
-    ].join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([eml], { type: "message/rfc822" }));
-    a.download = `서울케미칼_${m.regionName}_${plain(m.title)}.eml`;
-    a.click();
-    W.toast(".eml 파일을 열면 메일 프로그램에서 서식 그대로 볼 수 있습니다");
-  };
-
   let form: React.ReactNode;
   if (tab === "tpl")
     form = (
@@ -156,7 +116,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           </span>
           {field(`tpl.${stage}.b`, { area: true })}
         </label>
-        {vars()}
+        {/* 본문 아래 '넣기' 버튼 줄({지역}·{기간}…)은 사용자 요청으로 뺐다 (2026-12-06). 글자로 직접 적으면 그대로 바뀐다 */}
         <div className="sf-div">공통 문구</div>
         <label className="sf">
           <span>
@@ -215,7 +175,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           <span>메일 제목</span>
           {field("mailSubject")}
         </label>
-        {vars(true)}
+        {/* 메일 제목 아래 '넣기' 버튼 줄도 사용자 요청으로 뺐다 (2026-12-06) */}
         <label className="sf">
           <span>
             테스트 받는 주소
@@ -231,11 +191,11 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           테스트
         </div>
         <div className="st-test">
+          <button type="button" className="btn btn-ghost sm" onClick={sendTestMail} disabled={mailing || W.readOnly}>
+            {mailing ? "보내는 중…" : "테스트 메일 보내기"}
+          </button>
           <button type="button" className="btn btn-ghost sm" onClick={openMailto}>
             내 메일 앱으로 열기
-          </button>
-          <button type="button" className="btn btn-ghost sm" onClick={downloadEml}>
-            .eml 내려받기
           </button>
         </div>
       </>
@@ -248,7 +208,8 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
         <div className="set-h">
           <div>
             <h3 id="setTitle">알림 설정</h3>
-            <p>안내 문구·발송 규칙을 바꾸면 모든 직원의 미리보기와 일정에 반영됩니다.{W.readOnly ? " (저장소 연결 안 됨 · 읽기 전용)" : ""}</p>
+            {/* 안내 문장(모든 직원 반영)은 사용자 요청으로 뺐다 (2026-12-06). 읽기 전용 경고만 남긴다 */}
+            {W.readOnly && <p>저장소 연결 안 됨 · 읽기 전용</p>}
           </div>
           <button className="x" aria-label="닫기" onClick={onClose}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
@@ -304,10 +265,8 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           </div>
           {m ? (
             <>
-              <div className="set-prev-sub">
-                {reg.n} · {STAGE_NAMES[stage]} 기준 (지금 예보)
-              </div>
-              <div className={`set-prev-box ${!onClose ? "sp-fit" : ""} ${pc === "mail" ? "is-mail" : ""}`}>
+              {/* '경기 · 예비 안내 기준 (지금 예보)' 줄은 사용자 요청으로 뺐다 (2026-12-06) */}
+              <div ref={boxRef} className={`set-prev-box sp-same ${pc === "mail" ? "is-mail" : ""}`}>
                 {pc === "fax" ? (
                   <div className="sp-fax">
                     <FaxPreview m={m} dateStr={W.cal.days[0][0]} />
@@ -315,32 +274,9 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
                 ) : pc === "sms" ? (
                   <SmsPreview m={m} />
                 ) : (
-                  <MailPreview m={m} timeTxt={W.F.issuedLabel} fit={!onClose} />
-                )}
-                {/* 알림 설정 페이지에서는 미리보기를 작게 보여 주고(한 화면에 들어오게) 크게 보기로 원래 크기 창을 연다 */}
-                {!onClose && pc !== "sms" && (
-                  <button type="button" className="prev-big-btn" aria-label="크게 보기" onClick={() => setBigPrev(true)} title="미리보기를 원래 크기로 크게 보기">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-                    </svg>
-                  </button>
+                  <MailPreview m={m} timeTxt={W.F.issuedLabel} fit />
                 )}
               </div>
-              {bigPrev && (
-                <div className="scrim open" onClick={(e) => e.target === e.currentTarget && setBigPrev(false)}>
-                  <div className="modal prev-big" role="dialog" aria-modal="true" aria-label="미리보기 크게 보기">
-                    <button type="button" className="x modal-x" aria-label="닫기" title="닫기 (Esc)" onClick={() => setBigPrev(false)}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-                        <path d="M6 6l12 12M18 6L6 18" />
-                      </svg>
-                    </button>
-                    <h3 id="mTitle">미리보기</h3>
-                    <div className={`preview prev-big-box ${pc === "mail" ? "is-mail" : ""}`}>
-                      {pc === "fax" ? <FaxPreview m={m} dateStr={W.cal.days[0][0]} /> : pc === "sms" ? <SmsPreview m={m} /> : <MailPreview m={m} timeTxt={W.F.issuedLabel} fit />}
-                    </div>
-                  </div>
-                </div>
-              )}
             </>
           ) : (
             <div className="empty">지금은 발송 준비 단계의 예보가 없어 미리볼 안내문이 없습니다. ‘샘플로 보기’로 확인할 수 있습니다.</div>

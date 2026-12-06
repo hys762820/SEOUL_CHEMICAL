@@ -111,7 +111,7 @@ export function ScheduleModal() {
                 className="link"
                 onClick={() => {
                   W.setModal(null);
-                  W.openDrawer(M.k, M.kind);
+                  W.openDrawer(M.k, M.kind, M); // '묶음 발송으로 돌아가기'로 이 창을 다시 열 수 있게 넘긴다
                 }}
               >
                 대상 조정

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { slotLevel, tmLabel, warnName, type Level, type SnowWarn } from "@/lib/weather/engine";
 import { fmt, lvText } from "@/lib/weather/forecast";
 import { CODE, KOREA, LOFF } from "@/lib/weather/korea-map";
@@ -27,7 +27,8 @@ const ULL_FROM = { x: 545.2, y: 182.6 }; // 원래 울릉도 가운데
 const ISLE_BOX = { x: 310, y: 476, w: 132, h: 54 };
 const JEJU_FROM = { x: 172.9, y: 564.6 }; // 원래 제주 왼쪽 위
 const JEJU_MOVE = { dx: ISLE_BOX.x + 8 - JEJU_FROM.x, dy: ISLE_BOX.y + 9 - JEJU_FROM.y };
-const ISLE_AT = { x: 397, y: 498 }; // 옮겨 그릴 울릉도 가운데
+// 울릉도·독도는 점선 네모에서 빼서 실제 높이(울진 앞바다)에 두되, 한반도 동해안 바로 옆으로 당겨 그린다 (그림 위치만, 2026-12-05)
+const ISLE_AT = { x: 430, y: 177 }; // 옮겨 그릴 울릉도 가운데
 const ULL_MOVE = { dx: ISLE_AT.x - ULL_FROM.x, dy: ISLE_AT.y - ULL_FROM.y };
 const subBox = (p: string) => {
   const n = [...p.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((a) => [+a[1], +a[2]]);
@@ -45,7 +46,7 @@ const SHAPES = KOREA.f.map((f) => {
   return { ...f, d: keep.join(""), moved: moved.join("") };
 });
 const ULL_D = SHAPES.find((f) => f.c === "37")?.moved ?? "";
-const DOKDO = { x: ISLE_AT.x + 28, y: ISLE_AT.y + 4 };
+const DOKDO = { x: ISLE_AT.x + 16, y: ISLE_AT.y + 7 };
 /** 처음 화면에 다 들어와야 하는 범위: 육지(서쪽 먼 섬 뺌) + 섬 상자, 둘레 여백 10 */
 const CONTENT = { x: 125, y: 60, w: 330, h: 480 };
 const ZMAX = 6;
@@ -93,7 +94,8 @@ export function WarnBadge({ w }: { w: SnowWarn | null }) {
     );
   return (
     <span className={`wbadge ${w.level}`} title={`기상청 ${warnName(w)} · ${tmLabel(w.issuedAt)} 발표`}>
-      {warnName(w)}
+      {/* 1안(2026-12-05): 지도와 같은 이름 '대설특보' 뒤에 종류(주의보·경보)를 붙인다 */}
+      대설특보 · {warnName(w).replace(/^대설/, "")}
     </span>
   );
 }
@@ -122,6 +124,21 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   const [playing, setPlaying] = useState(false);
   const [timeline, setTimeline] = useState(false);
   const [tip, setTip] = useState<{ k: string; x: number; y: number; w: number; h: number } | null>(null);
+  // 마우스 정보(말풍선) 자리 (2026-12-06): 서쪽 지역(LEFT_SIDE)은 커서 오른쪽, 나머지는 커서 왼쪽 = 늘 지도 가운데 쪽.
+  // 알림창은 서쪽 지역이면 왼쪽, 나머지는 오른쪽에 열리므로 말풍선이 알림창에 가리지 않는다. 지도 밖으로는 나가지 않게 안쪽으로 당긴다
+  const tipRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el || !tip) return;
+    const w = el.offsetWidth,
+      h = el.offsetHeight,
+      toR = LEFT_SIDE.has(tip.k);
+    const left = Math.max(8, Math.min(tip.w - w - 8, toR ? tip.x + 22 : tip.x - w - 18));
+    const top = Math.max(8, Math.min(tip.h - h - 8, tip.y - h / 2));
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+    el.style.setProperty("--ay", `${Math.max(10, Math.min(h - 24, tip.y - top - 7))}px`);
+  }, [tip]);
   // 지역 알림창: 지도에서 지역을 누르면 지도를 흐리게 하고 가운데에 띄운다. ✕·바깥 클릭·Esc로 닫는다 (처음에는 닫힌 상태)
   const [detailOpen, setDetailOpen] = useState(false);
   const openRegion = (k: string) => {
@@ -133,8 +150,18 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   useEffect(() => {
     if (!detailOpen) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDetailOpen(false);
+    // 지도 빈 곳을 누르면 닫는다. 다른 지역을 누르면 닫지 않고 그 지역 알림창으로 바로 바뀐다 (2026-12-06)
+    const onClick = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t || !mapRef.current?.contains(t) || t.closest("#detail, .prov, .isle, .km-zoom")) return;
+      setDetailOpen(false);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("click", onClick);
+    };
   }, [detailOpen]);
 
   // ───── 지도 확대·축소·이동 (2026-12-05) ─────
@@ -409,8 +436,6 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
               }}
             >
               <g>
-                {/* 제주·울릉도·독도 점선 네모 (그림만) */}
-                <rect className="isle-box" x={ISLE_BOX.x} y={ISLE_BOX.y} width={ISLE_BOX.w} height={ISLE_BOX.h} rx="8" />
                 {/* 독도(경북 울릉군): 지도 자료에 없어 따로 그린다. 위치는 제주·울릉도 경계로 맞춘 같은 투영식으로 계산 (동도 131.87°E 37.24°N) */}
                 <circle
                   className={`isle ${W.sel === "gyeongbuk" ? "sel" : ""}`}
@@ -482,14 +507,14 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                           {byKey[k].n}
                         </tspan>
                         <tspan className="p" x={lx} dy={14 / view.z}>
-                          {l === 3 ? "특보" : c.p >= 60 ? c.p + "%" : ""}
+                          {l === 3 ? "대설특보" : c.p >= 60 ? c.p + "%" : ""}
                         </tspan>
                       </text>
                     </g>
                   );
                 })}
                 {/* 섬 이름: 울릉도는 경북 경계 자료 안에 있고, 독도는 위에서 따로 그린 점 */}
-                <text className="lbl isl" x={ULLEUNG.x} y={ULLEUNG.y + 17} textAnchor="middle">
+                <text className="lbl isl" x={ULLEUNG.x} y={ULLEUNG.y - 9} textAnchor="middle">
                   <tspan className="n">울릉도</tspan>
                 </text>
                 <text className="lbl isl" x={DOKDO.x} y={DOKDO.y + 16} textAnchor="middle">
@@ -497,16 +522,13 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 </text>
               </g>
             </svg>
-            {/* 확대·축소·전국 버튼 (지도 위 휠로도 확대·축소, 확대 중에는 끌어서 이동) */}
+            {/* 확대·축소 버튼 한 묶음 (지도 위 휠로도 확대·축소, 확대 중에는 끌어서 이동). 끝까지 축소하면 처음 전국 화면 */}
             <div className="km-zoom">
               <button type="button" aria-label="확대" title="확대" disabled={view.z >= ZMAX} onClick={() => setView((v) => zoomed(base, v, 1.5))}>
                 +
               </button>
               <button type="button" aria-label="축소" title="축소" disabled={view.z <= 1} onClick={() => setView((v) => zoomed(base, v, 1 / 1.5))}>
                 −
-              </button>
-              <button type="button" className="all" title="전국 보기" disabled={view.z <= 1} onClick={() => setView({ z: 1, cx: null, cy: null })}>
-                전국
               </button>
             </div>
             {snowing && hasSnow && (
@@ -523,15 +545,11 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
               </div>
             )}
             <div
-              className="km-tip"
+              ref={tipRef}
+              className={`km-tip ${tip && LEFT_SIDE.has(tip.k) ? "to-r" : "to-l"}`}
               id="kmTip"
-              // 말풍선 폭(약 230px)만큼 오른쪽 끝에서 안쪽으로 밀어 지도 밖으로 나가지 않게 한다
-              // 아래쪽 절반이면 말풍선을 마우스 위에 띄워 지도 아래로 잘리지 않게 한다 (제주 등)
-              style={
-                tip
-                  ? { opacity: 1, left: Math.max(8, Math.min(tip.x + 14, tip.w - 238)), ...(tip.y > tip.h / 2 ? { bottom: tip.h - tip.y + 14 } : { top: tip.y + 14 }) }
-                  : { opacity: 0 }
-              }
+              // 자리(left·top)와 꼬리 높이(--ay)는 위 useLayoutEffect 가 말풍선 크기를 재서 정한다
+              style={{ opacity: tip ? 1 : 0 }}
             >
               {tipReg && tipCell && (
                 <>
@@ -564,7 +582,6 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
             </div>
             {detailOpen && (
               <>
-                <div className="km-scrim" onClick={closeDetail} aria-hidden="true" />
                 <RegionDetail onClose={closeDetail} p={W.pNow(byKey[W.sel].cells)} when={moved ? slotTxt : `${win === 6 ? "3일" : "7일"} 중 가장 높은 값`} />
               </>
             )}
@@ -579,6 +596,9 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
  * 지역 창. 눈 강수확률은 지도에 칠한 칸과 같은 값을 쓴다 (p): 처음은 기간 중 가장 높은 값, 날짜를 옮기면 그 시간대 값.
  * (예전에는 강설 기간 최고값이라 지도 '70%', 창 '90%'처럼 달랐다 — 2026-12-05 수정)
  */
+/** 지역 알림창을 지도 왼쪽에 띄우는 서쪽 지역. 나머지(울릉도·독도가 속한 경북 포함)는 오른쪽 (2026-12-06) */
+const LEFT_SIDE = new Set(["seoul", "incheon", "gyeonggi", "sejong", "chungnam", "jeonbuk", "gwangju", "jeonnam", "jeju"]);
+
 function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; when: string }) {
   const W = useWeather();
   const r = W.byKey[W.sel],
@@ -596,25 +616,51 @@ function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; wh
   // 강설 예보가 아예 없는 지역(기간 내내 눈 강수확률 0%, 특보 없음): '강설 예보 없음'만 적는다
   const none = !inf.ev && inf.maxP === 0 && r.warn?.status !== "on";
   const ev = inf.ev;
+  // 말풍선 꼬리: 누른 지역(지도에 칠한 모양 중 가장 큰 것)의 가운데 높이를 가리킨다. 창 위아래 끝은 넘지 않는다
+  const boxRef = useRef<HTMLDivElement>(null);
+  const tailRef = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const box = boxRef.current,
+        tail = tailRef.current;
+      const shapes = [...(box?.parentElement?.querySelectorAll<SVGGraphicsElement>("svg .prov.sel") ?? [])].map((e) => e.getBoundingClientRect());
+      if (!box || !tail || !shapes.length) return;
+      const big = shapes.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
+      const br = box.getBoundingClientRect(),
+        k = br.height / box.offsetHeight || 1; // 창이 줄어 있으면(0.94배) 그만큼 되돌려 계산
+      const y = (big.top + big.height / 2 - br.top) / k - 11;
+      tail.style.top = `${Math.max(22, Math.min(box.offsetHeight - 44, y))}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  });
   return (
-    <div className="detail km-ov" id="detail" role="dialog" aria-label="지역 알림">
+    <div ref={boxRef} className={`detail km-ov ${LEFT_SIDE.has(r.k) ? "ov-l" : "ov-r"}`} id="detail" role="dialog" aria-label="지역 알림">
+      <svg ref={tailRef} className="km-ov-tail" width="12" height="22" aria-hidden="true">
+        <path d="M-1 0 L11 11 L-1 22 Z" fill="#fff" />
+        <path d="M-1 0 L11 11 L-1 22" fill="none" stroke="#DDE3EC" />
+      </svg>
       <button type="button" className="x km-ov-x" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>
       </button>
       <div className="dh">
-        <b>{r.n}</b>
+        {/* 특보 배지(대설주의보·대설경보·특보 해제)는 지역 이름 바로 옆에 둔다 */}
+        <span className="dh-l">
+          <b>{r.n}</b>
+          <WarnBadge w={r.warn} />
+        </span>
         {/* 배지는 하나만: 특보(대설주의보·대설경보)가 발령 중이면 그 배지만, 아니면 단계 배지 */}
-        {/* 단계 배지와 특보 배지를 한 묶음(dh-r)에 넣어 둘 사이 여백 없이 붙인다 */}
         <span className="dh-r">
-          {showsLv(inf.max) && r.warn?.status !== "on" && (
+          {/* '없음' 배지(강설 예보 없음 지역)는 보이지 않는다 (2026-12-05) */}
+          {showsLv(inf.max) && inf.max !== 0 && r.warn?.status !== "on" && (
             <span className={`badge b${inf.max}`}>
               {inf.max === 3 && <Flake color="#fff" size={11} />}
               {lvText(inf.max, W.rules)}
             </span>
           )}
-          <WarnBadge w={r.warn} />
         </span>
       </div>
       {none ? (

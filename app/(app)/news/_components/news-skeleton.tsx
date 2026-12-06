@@ -18,15 +18,21 @@ function Row({ wide = false }: { wide?: boolean }) {
   );
 }
 
-/** 주요 소식 한 칸 모양 */
+/**
+ * 주요 소식 한 칸 모양. 실제 칸(news-overview.tsx 의 BriefColumn)과 같게:
+ * 상자 없이 칸 이름 + 기사 3줄(한 줄 80px, 제목 아래 언론사·날짜). 2026-12-05 디자인 정리에 맞춰 다시 그림
+ */
 function BriefColumn() {
   return (
-    <span className="block rounded-lg border border-[#f0d0d0] bg-white px-3 py-2">
-      <Bar className="mb-2 h-4 w-20" />
+    <span className="block min-w-0 lg:px-5 lg:first:pl-0 lg:last:pr-0">
+      <span className="mb-0.5 flex items-center border-b border-line-soft pb-2">
+        <Bar className="h-5 w-20" />
+        <Bar className="ml-auto h-3 w-24" />
+      </span>
       {[0, 1, 2].map((i) => (
-        <span key={i} className="flex items-center gap-3 py-1.5">
-          <Bar className="h-4 flex-1" />
-          <Bar className="h-3 w-24 shrink-0" />
+        <span key={i} className="flex h-20 flex-col justify-center gap-2 border-b border-line-soft last:border-b-0">
+          <Bar className={`h-4 ${i % 2 === 0 ? "w-4/5" : "w-3/5"}`} />
+          <Bar className="h-3 w-28" />
         </span>
       ))}
     </span>
@@ -36,7 +42,7 @@ function BriefColumn() {
 /** 기사 칸 하나 모양 */
 function Card() {
   return (
-    <span className="block rounded-xl border border-line">
+    <span className="block rounded-xl border border-line-soft">
       <span className="flex items-center justify-between border-b border-line-soft px-4 py-3">
         <Bar className="h-4 w-32" />
         <Bar className="h-3 w-10" />
@@ -61,12 +67,14 @@ export function NewsSkeleton() {
     <div role="status" aria-live="polite" className="animate-pulse">
       <span className="sr-only">뉴스를 불러오는 중입니다…</span>
       {/* 주요 소식 상자 */}
-      <div aria-hidden="true" className="mb-3 rounded-xl border-2 border-[#e9a8a8] border-t-[5px] border-t-[#c62828] bg-[#fff8f8] px-3 py-2.5 sm:px-4">
-        <span className="mb-2 flex items-center gap-2">
+      {/* 실제 주요 소식과 같은 모양: 흰 바탕 + 얇은 빨간 윗줄, 두 칸은 세로줄로만 나눔 (2026-12-05) */}
+      <div aria-hidden="true" className="mb-3 rounded-xl border border-line border-t-[3px] border-t-[#c62828] bg-white px-4 py-3 shadow-sm sm:px-5">
+        <span className="mb-3 flex items-center gap-2">
           <span className="text-[19px] font-extrabold text-[#b71c1c]">주요 소식</span>
           <Bar className="h-3 w-12" />
+          <Bar className="ml-auto h-7 w-24 rounded-md" />
         </span>
-        <span className="grid gap-2.5 lg:grid-cols-2">
+        <span className="grid gap-4 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-line-soft">
           <BriefColumn />
           <BriefColumn />
         </span>
@@ -74,8 +82,9 @@ export function NewsSkeleton() {
       {/* 탭·검색·목록 */}
       <div aria-hidden="true" className="rounded-xl border border-line bg-white px-3 py-3 sm:px-5">
         <span className="mb-3 flex flex-wrap gap-1.5">
+          {/* 고른 탭 하나만 진하게, 나머지는 글자 탭처럼 옅게 (실제 탭과 같은 모양) */}
           {["w-28", "w-28", "w-24", "w-24", "w-28", "w-16"].map((w, i) => (
-            <Bar key={i} className={`h-9 rounded-lg ${w}`} />
+            <Bar key={i} className={`h-9 rounded-lg ${w} ${i === 0 ? "" : "opacity-50"}`} />
           ))}
         </span>
         <span className="mb-3 flex flex-wrap items-center gap-2">

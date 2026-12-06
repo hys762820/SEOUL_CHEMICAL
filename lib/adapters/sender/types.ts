@@ -8,6 +8,8 @@ export type SendRequest = {
   to: string[];
   subject: string;
   body: string;
+  /** 메일 본문 HTML (메일 채널만, 없으면 body 글자로 보냄) */
+  html?: string;
 };
 export type SendResult = { ok: number; fail: number };
 
