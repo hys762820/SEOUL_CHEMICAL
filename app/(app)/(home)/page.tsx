@@ -19,6 +19,9 @@ import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 // 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
 // 주소 끝에 ?preview=1 을 붙이면 '예시 화면': 입찰·배차를 가짜 값(가명)으로 보여 준다.
 
+/** 블록 사이 간격: 화면이 높을수록 넓게(730px 높이 16px → 최대 24px). 스크롤 없이 한 화면에 들어오는 만큼만(2026-12-06 담당자 요청: 너무 촘촘함) */
+const GAP = "gap-[clamp(16px,calc((100dvh_-_730px)/6_+_16px),24px)]";
+
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
 export default function Home({ searchParams }: { searchParams: SearchParams }) {
@@ -37,7 +40,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 맨 아래 배차가 남는 높이를 가져간다.
           아래 여백(pb-7): 왼쪽 아래에 고정된 톱니바퀴가 배차 카드를 덮지 않게(2026-12-06) */}
-      <div className="flex flex-col gap-3 min-[721px]:pb-7 min-[1100px]:min-h-[calc(100dvh-112px)]">
+      <div className={`flex flex-col ${GAP} min-[721px]:pb-7 min-[1100px]:min-h-[calc(100dvh-112px)]`}>
         {preview && <PreviewNotice />}
         <Hero
           dateLabel={todayFullLabel()}
@@ -54,7 +57,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Suspense>
         </Hero>
 
-        <div className="grid gap-3 min-[1100px]:grid-cols-3">
+        <div className={`grid ${GAP} min-[1100px]:grid-cols-3`}>
           <Suspense fallback={<CardSkeleton icon="news" title="알아둘 소식" />}>
             <NewsCard delay={120} />
           </Suspense>
