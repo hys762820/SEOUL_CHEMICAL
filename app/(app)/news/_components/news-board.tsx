@@ -240,7 +240,12 @@ export function NewsBoard({
   const custom = period === "custom";
   const q: Filter = custom
     ? { text: search.trim().toLowerCase(), since: seoulDayMs(customFrom), until: seoulDayMs(customTo, true) }
-    : { text: search.trim().toLowerCase(), since: days === null ? null : periodStart };
+    : {
+        text: search.trim().toLowerCase(),
+        // 2026-12-06: 버튼 옆에 보이는 시작 날짜의 0시부터 센다. (전에는 지금 시각에서 30일 전부터라,
+        // 같은 "11.06 ~ 12.06"인데 직접 설정보다 기사 수가 적게 나왔다)
+        since: days === null || periodStart === null ? null : seoulDayMs(formatSeoulDate(new Date(periodStart).toISOString())),
+      };
   // 지금 보이는 기간 (언제부터 언제까지인지 버튼 옆에 보인다)
   const rangeFrom = custom ? customFrom : formatSeoulDate(new Date(periodStart ?? now - DEFAULT_DAYS * DAY_MS).toISOString());
   const rangeTo = custom ? customTo : todayYmd;
@@ -531,19 +536,18 @@ function ProductsView({
 
   return (
     <>
-      <div className="mb-3 rounded-lg border border-line-soft bg-canvas px-3 py-2.5">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <p className="text-[13.5px] font-bold text-ink">
-            품목
-          </p>
+      {/* 2026-12-06: 이름·버튼·"기사가 없는 품목"을 한 줄에 둬서 화면 높이를 줄인다. 품목 목록은 누르면 위에 겹쳐 뜬다 */}
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line-soft bg-canvas px-3 py-2">
+        <p className="shrink-0 text-[13.5px] font-bold text-ink">품목</p>
+        <div className="min-w-0 flex-1">
+          <ChipRow chips={chips} total={total} value={product} onChange={setProduct} />
         </div>
-        <ChipRow chips={chips} total={total} value={product} onChange={setProduct} />
         {hiddenCount > 0 && (
-          <details className="mt-2 text-[13px] text-muted">
+          <details className="relative shrink-0 text-[13px] text-muted">
             <summary className="cursor-pointer select-none hover:text-brand-navy">
               기사가 없는 품목 {hiddenCount}개
             </summary>
-            <p className="mt-1 leading-[1.6]">
+            <p className="absolute right-0 z-20 mt-1.5 w-[min(440px,80vw)] rounded-lg border border-line bg-white p-3 leading-[1.6] text-ink shadow-lg">
               {productNames.filter((name) => !chips.some(([c]) => c === name)).join(", ")}
             </p>
           </details>
@@ -1281,12 +1285,14 @@ function ChipRow({
   const ref = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
+  const [atStart, setAtStart] = useState(true);
   useEffect(() => {
     const el = ref.current;
     if (!oneLine || !el) return;
     const check = () => {
       setOverflow(el.scrollWidth > el.clientWidth + 1);
       setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
+      setAtStart(el.scrollLeft <= 4);
     };
     // 마우스 휠(위아래)로도 옆으로 밀리게: 넘칠 때만 가로로 바꾸고, 끝에 닿으면 화면이 원래대로 내려가게 둔다
     const wheel = (e: WheelEvent) => {
@@ -1307,13 +1313,35 @@ function ChipRow({
       el.removeEventListener("wheel", wheel);
     };
   }, [oneLine, chips.length]);
+  // 2026-12-06: 오른쪽 끝이 흐리기만 하면 옆에 버튼이 더 있는 줄 모른다 → 넘칠 때 양 끝에 화살표 버튼을 둔다
+  const slide = (dir: 1 | -1) => {
+    if (ref.current) ref.current.scrollLeft += dir * 200; // 부드럽게 미는 방식(smooth)은 일부 브라우저에서 움직이지 않았다
+  };
+  const arrow = "absolute top-1/2 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-line bg-white text-[15px] leading-none text-muted shadow-sm hover:border-brand-navy hover:text-brand-navy";
   return (
+    <div className="relative">
+    {oneLine && overflow && !atStart && (
+      <button type="button" aria-label="앞의 분류 보기" onClick={() => slide(-1)} className={`${arrow} left-0 z-10`}>
+        ‹
+      </button>
+    )}
+    {oneLine && overflow && !atEnd && (
+      <button type="button" aria-label="뒤의 분류 더 보기" onClick={() => slide(1)} className={`${arrow} right-0 z-10`}>
+        ›
+      </button>
+    )}
     <div
       ref={ref}
       className={
         oneLine
           ? `flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-              overflow && !atEnd ? "[mask-image:linear-gradient(to_right,black_85%,transparent)]" : ""
+              overflow && !atEnd && !atStart
+                ? "[mask-image:linear-gradient(to_right,transparent,black_8%,black_85%,transparent)]"
+                : overflow && !atEnd
+                  ? "[mask-image:linear-gradient(to_right,black_85%,transparent)]"
+                  : overflow && !atStart
+                    ? "[mask-image:linear-gradient(to_right,transparent,black_8%)]"
+                    : ""
             }`
           : "flex flex-wrap gap-1.5"
       }
@@ -1339,6 +1367,7 @@ function ChipRow({
           </button>
         );
       })}
+    </div>
     </div>
   );
 }
@@ -1421,18 +1450,28 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
   const shown = section === ALL ? searched : searched.filter((s) => s.section === section);
   return (
     <div>
+      {/* 2026-12-06: 긴 한 줄 설명을 짧게. 스크랩이 없을 때는 "전체 0" 버튼 대신 쓰는 법을 가운데에 보인다 */}
       <p className="mb-2 text-[13.5px] text-muted">
-        기사 줄의 ‘☆ 스크랩’을 누르면 기사가 여기로 옮겨지고 뉴스 목록에서는 빠집니다 (컴퓨터에서는 기사에 마우스를 올리면 버튼이 보임). 모든 직원이 함께 보고, ‘스크랩 빼기’를 누를 때까지 따로 보관됩니다 (90일이 지나도 지워지지 않음).
+        모든 직원이 함께 보는 보관함입니다. ‘스크랩 빼기’를 누를 때까지 지워지지 않습니다.
       </p>
-      <ChipRow
-        chips={SCRAP_SECTIONS.map((s): [string, number] => [s, searched.filter((x) => x.section === s).length])}
-        total={searched.length}
-        value={section}
-        onChange={setSection}
-      />
-      {shown.length === 0 ? (
+      {scraps.length > 0 && (
+        <ChipRow
+          chips={SCRAP_SECTIONS.map((s): [string, number] => [s, searched.filter((x) => x.section === s).length])}
+          total={searched.length}
+          value={section}
+          onChange={setSection}
+        />
+      )}
+      {scraps.length === 0 ? (
+        <div className="py-12 text-center">
+          <p className="text-[15px] font-semibold text-ink">아직 스크랩한 기사가 없습니다</p>
+          <p className="mt-1.5 text-[13.5px] text-muted">
+            뉴스 목록에서 기사에 마우스를 올리고 <b className="font-semibold text-brand-sky">☆ 스크랩</b>을 누르면 여기로 옮겨집니다.
+          </p>
+        </div>
+      ) : shown.length === 0 ? (
         <ul>
-          <EmptyNote message={text ? undefined : "아직 스크랩한 기사가 없습니다."} />
+          <EmptyNote message={text ? undefined : "이 분류에 스크랩한 기사가 없습니다."} />
         </ul>
       ) : (
         <ul className="mt-2">
