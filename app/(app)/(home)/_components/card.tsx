@@ -1,4 +1,4 @@
-// 홈 화면 공통 조각. 흰 카드 · 얇은 테두리 · 옅은 그림자 · 그라데이션 아이콘 칸. 색 칸을 줄이고 글자 크기와 가는 구분선으로 정리한다.
+﻿// 홈 화면 공통 조각. 흰 카드 · 얇은 테두리 · 옅은 그림자. 카드 머리 = 남색 선 아이콘 · 제목 · 오른쪽 작은 기준 글자 · › (2026-12-06 담당자가 준 그림대로).
 
 import Link from "next/link";
 import { styles } from "./motion-classes";
@@ -19,18 +19,10 @@ const ICON: Record<IconName, React.ReactNode> = {
       <path d="M7 8h10M7 12h10M7 16h6" />
     </>
   ),
-  bid: (
-    <>
-      <path d="m14 13-7.5 7.5a2.1 2.1 0 0 1-3-3L11 10" />
-      <path d="m16 16 6-6M8 8l6-6M9 7l8 8M21 11l-8-8" />
-    </>
-  ),
-  fx: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M14.8 9.2A3 3 0 0 0 12 8c-1.7 0-3 .9-3 2s1.3 1.6 3 2 3 .9 3 2-1.3 2-3 2a3 3 0 0 1-2.8-1.2M12 6v2M12 16v2" />
-    </>
-  ),
+  // 관공서 건물(나라장터)
+  bid: <path d="M3 10h18L12 4zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" />,
+  // 주고받는 화살표(환율)
+  fx: <path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5" />,
   delivery: (
     <>
       <path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" />
@@ -49,36 +41,26 @@ export function Icon({ name, size = 17, className = "" }: { name: IconName; size
 }
 
 export const SHELL =
-  "flex min-w-0 flex-col rounded-[20px] border border-[#e6eaf2] bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_12px_32px_-20px_rgba(16,24,64,0.2)]";
+  "flex min-w-0 flex-col rounded-2xl border border-[#e4e8f0] bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_10px_28px_-22px_rgba(16,24,64,0.22)]";
 
-/** 카드 머리의 아이콘 칸(남색→하늘색 그라데이션) */
-function IconChip({ name }: { name: IconName }) {
-  return (
-    <span className="grid size-8 flex-none place-items-center rounded-[10px] bg-[linear-gradient(135deg,#1f2a61,#1c96cc)] text-white shadow-[0_6px_14px_-6px_rgba(28,150,204,0.7)] transition-transform duration-300 group-hover/card:-rotate-6 group-hover/card:scale-105">
-      <Icon name={name} size={15} />
-    </span>
-  );
-}
-
-/** 오른쪽 위 ↗ 바로가기 */
-export function OpenLink({ href, label, external = false, tone = "light" }: { href: string; label: string; external?: boolean; tone?: "light" | "dark" }) {
-  const color = tone === "dark" ? "text-white/60 hover:bg-white/10 hover:text-white" : "text-faint hover:bg-[#eef2f8] hover:text-brand-navy";
+/** 카드 머리 오른쪽 › 바로가기 */
+function OpenLink({ href, label, external = false }: { href: string; label: string; external?: boolean }) {
   return (
     <Link
       href={href}
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       aria-label={`${label} 화면으로`}
       title={`${label} 화면으로`}
-      className={`ml-auto grid size-7 flex-none place-items-center rounded-lg transition group-hover/card:translate-x-0.5 group-hover/card:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-brand-sky ${color}`}
+      className="-mr-1.5 grid size-7 flex-none place-items-center rounded-lg text-faint transition group-hover/card:translate-x-0.5 group-hover/card:text-brand-navy hover:bg-[#eef2f8] focus-visible:outline-2 focus-visible:outline-brand-sky"
     >
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M7 17 17 7M8 7h9v9" />
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m9 6 6 6-6 6" />
       </svg>
     </Link>
   );
 }
 
-/** 카드: 위 줄에 아이콘 · 제목 · 작은 글자(기준), 오른쪽 위 ↗ */
+/** 카드: 위 줄에 남색 아이콘 · 제목, 오른쪽에 작은 글자(기준) · › */
 export function Card({
   icon,
   title,
@@ -106,13 +88,13 @@ export function Card({
       className={`group/card ${SHELL} transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-0.5 hover:border-[#d3dcec] hover:shadow-[0_1px_2px_rgba(16,24,64,0.04),0_24px_48px_-24px_rgba(16,24,64,0.32)] motion-reduce:hover:translate-y-0 ${styles.reveal} ${className}`}
       style={{ animationDelay: `${delay}ms` }}
     >
-      <header className="flex items-center gap-2.5 px-5 pt-3.5">
-        <IconChip name={icon} />
-        <h2 className="text-[15.5px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
-        {meta && <span className="min-w-0 truncate text-[12px] text-faint">{meta}</span>}
+      <header className="flex items-center gap-2 px-5 pt-4">
+        <Icon name={icon} size={18} className="text-brand-navy" />
+        <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
+        <span className="ml-auto min-w-0 truncate text-[11.5px] text-faint">{meta}</span>
         <OpenLink href={href} label={linkLabel} external={external} />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col px-5 pt-3 pb-3.5">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col px-5 pt-3 pb-4">{children}</div>
     </section>
   );
 }
@@ -121,9 +103,9 @@ export function Card({
 export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; title: string; className?: string }) {
   return (
     <section className={`${SHELL} ${className}`} aria-busy="true">
-      <header className="flex items-center gap-2.5 px-5 pt-3.5">
-        <IconChip name={icon} />
-        <h2 className="text-[15.5px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
+      <header className="flex items-center gap-2 px-5 pt-4">
+        <Icon name={icon} size={18} className="text-brand-navy" />
+        <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
       </header>
       <div className="grid gap-2.5 px-5 pt-3 pb-4">
         <div className="h-14 animate-pulse rounded-xl bg-[#f1f4f9]" />
@@ -143,12 +125,17 @@ export function LoadFailed({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** 카드 안 "없음" */
-export function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl bg-[#f6f8fb] px-3 py-3 text-center text-[12.5px] text-faint">{children}</p>;
+/** 카드 안 "없음": 회색 상자 없이 옅은 글자 한 줄(카드 안 면을 줄여 깔끔하게, 2026-12-06) */
+export function Empty({ children, className = "text-center" }: { children: React.ReactNode; className?: string }) {
+  return <p className={`py-1.5 text-[12.5px] text-faint ${className}`}>{children}</p>;
 }
 
-/** 숫자 한 칸(가는 세로선으로 나눈 줄 안에서 쓴다). tone: 빨강(문제) · 주황(확인 필요) · 하늘(강조) */
+/** 카드 아래쪽 옅은 상자(규제 '가장 가까운 기한' · 입찰 '마감이 가까운 공고'). tone: 하늘(할 일 있음) · 회색(없음) */
+export function Box({ tone = "gray", className = "", children }: { tone?: "sky" | "gray"; className?: string; children: React.ReactNode }) {
+  return <div className={`mt-auto rounded-xl px-4 py-3 ${tone === "sky" ? "bg-[#eef5fc]" : "bg-[#f4f6f9]"} ${className}`}>{children}</div>;
+}
+
+/** 숫자 한 칸(가는 세로선으로 나눈 줄 안에서 쓴다, 가운데 정렬). tone: 빨강(문제) · 주황(확인 필요) · 하늘(강조) */
 export function Stat({
   label,
   value,
@@ -168,18 +155,19 @@ export function Stat({
   const color = tone === "bad" ? "text-[#d0352b]" : tone === "warn" ? "text-[#c26a00]" : tone === "accent" ? "text-brand-sky" : "text-ink";
   const body = (
     <>
-      <span className="flex items-center gap-1.5 truncate text-[12px] font-medium text-muted">
+      <span className="flex items-center justify-center gap-1.5 truncate text-[12px] font-medium text-muted">
         {dot && <span className="size-1.5 flex-none rounded-full" style={{ background: dot }} aria-hidden="true" />}
         {(tone === "bad" || tone === "warn") && <span className={`size-1.5 flex-none rounded-full ${tone === "bad" ? "bg-[#e0453b]" : "bg-[#f0a91a]"}`} aria-hidden="true" />}
         {label}
       </span>
-      <span className={`mt-1 block text-[24px] leading-none font-bold tracking-[-0.02em] tabular-nums ${color}`}>
+      <span className={`mt-1.5 block text-center text-[22px] leading-none font-bold tracking-[-0.02em] tabular-nums ${color}`}>
         <CountUp value={value} />
-        <span className="ml-1 text-[12px] font-semibold tracking-normal text-faint">{unit}</span>
+        <span className="ml-1 text-[12px] font-semibold tracking-normal text-muted">{unit}</span>
       </span>
     </>
   );
-  const box = "block min-w-0 px-4 first:pl-0 last:pr-0";
+  // 칸 안에서 이름·숫자를 가운데에 둔다(2026-12-06 담당자 요청: 왼쪽에 치우쳐 보임)
+  const box = "block min-w-0 px-2 text-center";
   return href ? (
     <Link href={href} className={`${box} rounded-md transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-brand-sky`}>
       {body}
@@ -194,8 +182,9 @@ export function Stats({ children, className = "" }: { children: React.ReactNode;
   return <div className={`grid auto-cols-fr grid-flow-col divide-x divide-line-soft ${className}`}>{children}</div>;
 }
 
-/** 마감·기한 D-N. 7일 이내는 빨간 알약 + 물결, 그 밖은 회색 글자 */
+/** 마감·기한 D-N 알약. 7일 이내는 빨강 + 물결, 그 밖은 회색 */
 export function DDay({ days, className = "" }: { days: number; className?: string }) {
-  const tone = days <= 7 ? `rounded-full bg-[#fdecea] px-2 text-[#c0362c] ${styles.pulseRed}` : "px-2 text-muted";
-  return <span className={`flex-none text-[12px] leading-[22px] font-bold tabular-nums ${tone} ${className}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
+  // 모두 같은 알약 모양으로 줄을 맞춘다. 7일 이내는 빨강 + 물결, 그 밖은 회색
+  const tone = days <= 7 ? `bg-[#fdecea] text-[#c0362c] ${styles.pulseRed}` : "bg-[#f1f3f7] text-muted";
+  return <span className={`flex-none rounded-full px-2.5 text-[12px] leading-[22px] font-bold tabular-nums ${tone} ${className}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
 }
