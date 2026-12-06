@@ -110,7 +110,7 @@ const toFilter = (r: Row): FilterRow => ({
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function sampleRecipientsFlag(_sampleMode: boolean): Promise<boolean> {
-  const { count, error } = await db().from("weather_recipients").select("id", { count: "exact", head: true }).eq("is_sample", false);
+  const { count, error } = await db().from("weather_recipients").select("id", { count: "exact", head: true }).eq("is_sample", false).is("deleted_at", null);
   if (error) throw new Error(error.message);
   return !count;
 }
@@ -123,7 +123,8 @@ export async function loadRecipients(isSample: boolean): Promise<Recipient[]> {
   const out: Recipient[] = [];
   // 한 번에 1,000줄까지만 오므로 나눠 읽는다
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db().from("weather_recipients").select("*").eq("is_sample", isSample).order("id").range(from, from + 999);
+    // 삭제한 수신처(deleted_at)는 빼고 읽는다. 바뀐 시각(recipientsUpdatedAt)은 삭제도 다른 직원 화면에 알리도록 삭제한 줄까지 본다
+    const { data, error } = await db().from("weather_recipients").select("*").eq("is_sample", isSample).is("deleted_at", null).order("id").range(from, from + 999);
     if (error) throw new Error(error.message);
     out.push(...(data as Row[]).map(toRecipient));
     if (!data || data.length < 1000) break;

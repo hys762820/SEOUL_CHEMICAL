@@ -146,8 +146,15 @@ export async function addRecipient(input: NewRecipient, sampleMode: boolean, use
   const isSample = await sampleRecipientsFlag(sampleMode);
   const mergeKey = (isSample ? "sample:" : "") + mergeKeyOf(name, reg);
   const id = importId(mergeKey);
-  const { data: dup } = await db().from("weather_recipients").select("id").eq("merge_key", mergeKey).maybeSingle();
-  if (dup) return { ok: false, msg: "같은 이름·지역의 수신처가 이미 있습니다" };
+  const { data: dup } = await db().from("weather_recipients").select("id, deleted_at").eq("merge_key", mergeKey).maybeSingle();
+  if (dup && !dup.deleted_at) return { ok: false, msg: "같은 이름·지역의 수신처가 이미 있습니다" };
+  if (dup) {
+    // 예전에 삭제한 같은 수신처: 새로 만들지 않고 되살린다 (지난 이력과 같은 번호를 쓰게)
+    const { error: e1 } = await db().from("weather_recipients").update({ deleted_at: null, deleted_by: null, updated_at: new Date().toISOString() }).eq("id", dup.id);
+    if (e1) return { ok: false, msg: e1.message };
+    await audit("recipient-restore", user, { id: dup.id });
+    return { ok: true, msg: `예전에 삭제한 같은 수신처(${dup.id})를 되살렸습니다. 연락처는 '정보'에서 확인하세요` };
+  }
   const now = new Date().toISOString();
   const { error } = await db()
     .from("weather_recipients")
@@ -182,4 +189,17 @@ export async function addRecipient(input: NewRecipient, sampleMode: boolean, use
   if (error) return { ok: false, msg: error.message };
   await audit("recipient-add", user, { id, kind: cls.type });
   return { ok: true, msg: `${name} 추가 — 자동 분류: ${TYPE_LABEL[cls.type]} (${cls.reason})` };
+}
+
+/**
+ * 수신처 삭제 (2026-12-06): 행은 남기고 '삭제됨'(deleted_at) 표시만 한다.
+ * 화면·묶음 발송·실제 발송 대상에서 빠지고, 지난 발송 이력은 그대로 남는다. 엑셀을 다시 가져와도 삭제는 유지된다.
+ */
+export async function deleteRecipient(id: string, user: string): Promise<Result> {
+  const now = new Date().toISOString();
+  const { data, error } = await db().from("weather_recipients").update({ deleted_at: now, deleted_by: user, updated_at: now }).eq("id", id).is("deleted_at", null).select("id, name");
+  if (error) return { ok: false, msg: error.message };
+  if (!data?.length) return { ok: false, msg: "이미 삭제했거나 없는 수신처입니다" };
+  await audit("recipient-delete", user, { id });
+  return { ok: true, msg: `${data[0].name} 수신처를 삭제했습니다` };
 }

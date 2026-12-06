@@ -25,7 +25,7 @@ async function bundleRecipients(regionKey: string, kind: RecipientKind, sigungu:
   const isSample = await sampleRecipientsFlag(sampleMode);
   const out: Recipient[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db().from("weather_recipients").select("*").eq("is_sample", isSample).eq("region_key", regionKey).in("kind", [...BUNDLE_TYPES[kind]]).order("id").range(from, from + 999);
+    const { data, error } = await db().from("weather_recipients").select("*").eq("is_sample", isSample).is("deleted_at", null).eq("region_key", regionKey).in("kind", [...BUNDLE_TYPES[kind]]).order("id").range(from, from + 999);
     if (error) throw new Error(error.message);
     out.push(...(data as Row[]).map(toRecipient));
     if (data.length < 1000) break;
