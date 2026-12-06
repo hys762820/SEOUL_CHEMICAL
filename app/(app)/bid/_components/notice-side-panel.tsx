@@ -18,6 +18,8 @@ export const SIDE_TABS = [
 ] as const;
 export type SideTab = (typeof SIDE_TABS)[number]["value"];
 
+type Summary = Awaited<ReturnType<typeof getSummary>>;
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-4 first:mt-3">
@@ -109,19 +111,15 @@ export async function NoticeSidePanel({
 
       {/* 공고나 탭이 바뀌면 key 가 달라져 이 칸의 스크롤이 맨 위로 돌아간다. */}
       <div key={`${notice.id}-${tab}`} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-xl px-[18px] pb-[18px] [scrollbar-gutter:stable]">
-        {tab === "info" && <InfoTab notice={notice} now={now} summary={summary} price={price} />}
-        {tab === "price" && (
-          <div className="pt-3">
-            <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} periodValue={periodValue} periodHref={periodHref} bare />
-          </div>
-        )}
+        {tab === "info" && <InfoTab notice={notice} now={now} summary={summary} />}
+        {tab === "price" && <PriceTab notice={notice} summary={summary} price={price} confirmedTons={confirmedTons} periodValue={periodValue} periodHref={periodHref} />}
         {tab === "log" && <LogTab notice={notice} />}
       </div>
     </aside>
   );
 }
 
-function InfoTab({ notice, now, summary, price }: { notice: NoticeRow; now: Date; summary: Awaited<ReturnType<typeof getSummary>>; price: ReturnType<typeof getNoticeTonPrice> }) {
+function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summary: Summary }) {
   const hasFields = !!summary?.fields?.length;
   const emptySummary = hasFields && summary!.fields!.every((field) => !field.value);
   const conditions = buildConditions(notice, summary?.fields ?? null);
@@ -151,44 +149,6 @@ function InfoTab({ notice, now, summary, price }: { notice: NoticeRow; now: Date
         <p className="mt-2 text-[12px] text-faint">
           출처의 &lsquo;조달청&rsquo;은 조달청이 준 값, &lsquo;AI&rsquo;는 AI가 공고서에서 읽은 값입니다. 참가 가능 여부는 판정하지 않습니다. 두 값이 다르면 공고서 원문을 확인하세요. 요약 만들기와 톤수 확인은 전체 화면에서 합니다.
         </p>
-      </Section>
-
-      <Section title="금액과 수량">
-        <InfoTable
-          rows={[
-            [
-              "배정예산",
-              <>
-                {formatWon(notice.budget_amount)} <span className="font-normal text-faint">부가세 포함</span>
-              </>,
-            ],
-            [
-              "추정가격",
-              <>
-                {formatWon(notice.estimated_price)} <span className="font-normal text-faint">부가세 제외</span>
-              </>,
-            ],
-            [
-              "수량",
-              <>
-                {formatNumber(notice.quantity, 2)} {notice.unit ?? ""}
-                {price.tons !== null && notice.unit !== "톤" && <span className="font-normal text-faint"> = {formatNumber(price.tons, 3)}톤</span>}
-                {notice.item_count > 1 && <span className="ml-1 text-amber-800">외 {notice.item_count - 1}개 품목</span>}
-              </>,
-            ],
-            [
-              "톤당 단가",
-              price.withoutVat === null ? (
-                <span className="font-normal text-faint">계산하지 못함</span>
-              ) : (
-                <>
-                  {formatWon(price.withoutVat)} <span className="font-normal text-faint">부가세 제외</span>
-                  {price.note && <div className="text-[12.5px] text-amber-800">{price.note}</div>}
-                </>
-              ),
-            ],
-          ]}
-        />
       </Section>
 
       <Section title="공고 정보">
@@ -221,6 +181,79 @@ function InfoTab({ notice, now, summary, price }: { notice: NoticeRow; now: Date
           ]}
         />
       </Section>
+    </>
+  );
+}
+
+/**
+ * 가격 분석 탭. 계산의 바탕인 금액과 수량을 먼저 보여 주고 그 아래에 예상 낙찰 단가와 이익을 둔다.
+ * 배정예산, 수량, 톤당 단가는 왼쪽 목록의 고른 줄에도 있어 공고 정보 탭에는 두지 않는다.
+ */
+function PriceTab({
+  notice,
+  summary,
+  price,
+  confirmedTons,
+  periodValue,
+  periodHref,
+}: {
+  notice: NoticeRow;
+  summary: Summary;
+  price: ReturnType<typeof getNoticeTonPrice>;
+  confirmedTons: number | null;
+  periodValue: string;
+  periodHref: (period: string) => string;
+}) {
+  // 조달청 수량과 공고서 수량이 다르면 조달청 수량으로 낸 톤당 단가가 틀릴 수 있다. 톤수를 확인한 공고는 그 톤수로 계산하므로 알리지 않는다.
+  const quantityCell = buildConditions(notice, summary?.fields ?? null)
+    .flatMap((group) => group.cells)
+    .find((cell) => cell.key === "quantity")!;
+  const quantityDiffers = quantityCell.verdict === "diff" && confirmedTons === null;
+
+  return (
+    <>
+      <Section title="금액과 수량">
+        <InfoTable
+          rows={[
+            [
+              "배정예산",
+              <>
+                {formatWon(notice.budget_amount)} <span className="font-normal text-faint">부가세 포함</span>
+              </>,
+            ],
+            [
+              "추정가격",
+              <>
+                {formatWon(notice.estimated_price)} <span className="font-normal text-faint">부가세 제외</span>
+              </>,
+            ],
+            [
+              "수량",
+              <>
+                {formatNumber(notice.quantity, 2)} {notice.unit ?? ""}
+                {price.tons !== null && notice.unit !== "톤" && <span className="font-normal text-faint"> = {formatNumber(price.tons, 3)}톤</span>}
+                {notice.item_count > 1 && <span className="ml-1 text-amber-800">외 {notice.item_count - 1}개 품목</span>}
+              </>,
+            ],
+            [
+              "톤당 단가",
+              price.withoutVat === null ? (
+                <span className="font-normal text-faint">계산하지 못함</span>
+              ) : (
+                <>
+                  {formatWon(price.withoutVat)} <span className="font-normal text-faint">부가세 제외</span>
+                  {price.note && <div className="text-[12.5px] text-amber-800">{price.note}</div>}
+                  {quantityDiffers && <div className="text-[12.5px] text-amber-800">조달청 수량과 공고서 수량({quantityCell.read})이 달라 이 단가가 맞지 않을 수 있습니다. 공고서를 확인하세요.</div>}
+                </>
+              ),
+            ],
+          ]}
+        />
+      </Section>
+
+      <div className="mt-4 border-t border-line-soft pt-3">
+        <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} periodValue={periodValue} periodHref={periodHref} bare />
+      </div>
     </>
   );
 }
