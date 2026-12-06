@@ -1,10 +1,11 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { mailPlain, type Message } from "@/lib/weather/message";
+import { mailHTML, mailPlain, type Message } from "@/lib/weather/message";
 import { clone, plain, readTestTo, SET_DEF, subscribeTestTo, writeTestTo, type Settings } from "@/lib/weather/settings";
 import type { StageId } from "@/lib/weather/types";
 import { FaxPreview, MailPreview, SmsPreview } from "./previews";
+import { testMailAction } from "./actions";
 import { useWeather, type SettingsTab } from "./store";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -86,6 +87,16 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
 
   /* 메일 테스트: 실제 발송 없이 내 메일 앱으로 확인한다 (.eml 내려받기는 사용자 요청으로 뺐다, 2026-12-06) */
   const to = testTo.trim();
+  // 실제 메일 한 통을 테스트 주소로만 보낸다 (SMTP 설정 필요 · 로고 그림은 메일에서 깨지지 않게 뺌)
+  const [mailing, setMailing] = useState(false);
+  const sendTestMail = async () => {
+    if (!m) return;
+    if (!validMail(to)) return W.toast("테스트 받는 주소를 먼저 넣으세요");
+    setMailing(true);
+    const r = await testMailAction(to, plain(m.subject), mailHTML(m, ""), mailPlain(m));
+    setMailing(false);
+    W.toast(r.msg);
+  };
   const openMailto = () => {
     if (!m) return;
     location.href = `mailto:${validMail(to) ? encodeURIComponent(to) : ""}?subject=${encodeURIComponent(plain(m.subject))}&body=${encodeURIComponent(mailPlain(m))}`;
@@ -180,6 +191,9 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           테스트
         </div>
         <div className="st-test">
+          <button type="button" className="btn btn-ghost sm" onClick={sendTestMail} disabled={mailing || W.readOnly}>
+            {mailing ? "보내는 중…" : "테스트 메일 보내기"}
+          </button>
           <button type="button" className="btn btn-ghost sm" onClick={openMailto}>
             내 메일 앱으로 열기
           </button>
