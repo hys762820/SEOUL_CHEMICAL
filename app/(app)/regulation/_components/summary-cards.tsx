@@ -107,7 +107,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
           </span>
           {summary.hazmat.upcoming > 0 && (
             <Link
-              href={viewHref(view, { tab: "changes", kind: "hazmat", lawWatch: false, period: "all", from: null, to: null, item: null })}
+              href={viewHref(view, { tab: "changes", kind: "hazmat", lawWatch: false, period: "all", from: null, to: null, item: null, soon: true })}
               className="text-[12.5px] font-semibold text-brand-sky hover:underline"
               title="시행일이 오늘 이후인 지정·해제(감지한 날과 상관없이) 보기"
             >

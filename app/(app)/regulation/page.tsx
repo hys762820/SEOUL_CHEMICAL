@@ -104,6 +104,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     sort: view.sort,
     items: view.itemList,
     itemLawNames: [...new Set(view.itemList.flatMap((no) => lawNamesForItem(lawItems, no)))],
+    // 54단계: 카드 "시행 예정 N건"(?kind=hazmat&soon=1) = 시행일이 오늘 이후인 지정·해제만(카드 숫자와 같은 기준)
+    upcomingFrom: view.soon && view.kind === "hazmat" ? today : null,
   };
   // 덤핑방지관세(2026-12-04, 28단계): 관련 법령 탭 묶음과 품목 상세 한 줄에만 읽는다
   // (51단계) 관련 법령 탭을 변경 내역 탭 안으로 옮겨, 변경 내역 탭에서도 읽는다(법령 줄 상세의 묶음·감시 중인 법령 보기)

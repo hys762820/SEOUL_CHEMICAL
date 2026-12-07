@@ -136,17 +136,36 @@ export function designationChange(n: DesignationNotice, v: LawVersion, d: Design
 
 /** 실행 기록 note 의 "판 <짧은 이름>=<일련번호>" */
 export async function loadDesignationState(db: SupabaseClient): Promise<Map<string, string>> {
+  // 54단계: 성공한 실행만이 아니라 실패한 실행의 note 도 읽는다. 고시 3개 중 하나만 실패한 날에도 note 에는
+  // 성공한 고시의 새 판과 실패한 고시의 예전 판이 적혀 있다(checkDesignations keys). 판이 적힌 가장 최근 실행부터, 고시마다 처음 나온 값.
   const { data, error } = await db
     .from("collection_runs")
     .select("note")
     .eq("source", DESIGNATION_RUN_SOURCE)
-    .eq("success", true)
     .order("started_at", { ascending: false })
-    .limit(1);
+    .limit(20);
   if (error) throw new Error(`지정 고시 실행 기록 읽기 실패: ${error.message}`);
   const out = new Map<string, string>();
-  for (const m of String(data?.[0]?.note ?? "").matchAll(/판 ([^=,]+)=(\d+)/g)) out.set(m[1].trim(), m[2]);
+  for (const r of data ?? []) {
+    for (const m of String(r.note ?? "").matchAll(/판 ([^=,]+)=(\d+)/g)) if (!out.has(m[1].trim())) out.set(m[1].trim(), m[2]);
+    if (out.size >= DESIGNATION_NOTICES.length) break;
+  }
   return out;
+}
+
+/**
+ * 54단계: 이미 있는 같은 줄(같은 고시·CAS·지정/해제·발령일, 이력 줄 포함)은 뺀다. 매일 확인과 이력 불러오기(--add-designation)가 같이 쓴다. DB 읽기만
+ */
+export async function newDesignationChanges(db: SupabaseClient, changes: Change[]): Promise<Change[]> {
+  if (changes.length === 0) return [];
+  const { data, error } = await db
+    .from("regulation_changes")
+    .select("key, name_ko, change_type, revised_on")
+    .eq("source", "law")
+    .like("field", "%유해화학물질 지정%");
+  if (error) throw new Error(`지정 고시 변경 내역 읽기 실패: ${error.message}`);
+  const had = new Set((data ?? []).map((e) => `${e.key}|${e.name_ko}|${e.change_type}|${String(e.revised_on ?? "").slice(0, 10)}`));
+  return changes.filter((c) => !had.has(`${c.key}|${c.name_ko}|${c.change_type}|${c.revised_on ?? ""}`));
 }
 
 export function designationNote(keys: Map<string, string>, extra: string[]): string {
@@ -175,14 +194,16 @@ export async function checkDesignations(
         out.lines.push(`${n.short}: 그대로(${versionText(v)})`);
         continue;
       }
-      out.keys.set(n.short, v.versionKey);
       if (!prevKey) {
+        out.keys.set(n.short, v.versionKey);
         out.lines.push(`${n.short}: 처음 → 기준(${versionText(v)})`);
         continue;
       }
       const [prev, next] = [await loadListing(adapter, n, prevKey), await loadListing(adapter, n, v.versionKey)];
       out.calls += 4;
       const diffs = diffListings(prev, next, items);
+      // 54단계: 두 목록을 다 읽고 비교한 뒤에만 판을 새로 적는다(목록 받기가 실패하면 다음 실행이 같은 판끼리 다시 비교)
+      out.keys.set(n.short, v.versionKey);
       out.lines.push(
         `${n.short}: 새 판 ${versionText(v)} — 목록 ${prev.rows}→${next.rows}줄${!prev.complete || !next.complete ? "(불완전한 목록이 있어 비교하지 않음, 기준만)" : ""}, 우리 품목 지정 ${diffs.filter((d) => d.kind === "지정").length} · 해제 ${diffs.filter((d) => d.kind === "해제").length}`,
       );

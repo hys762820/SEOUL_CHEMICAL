@@ -340,6 +340,7 @@ async function collectSite(
   measureState: MeasureState | null,
   itcState: ItcState | null,
   listOpts: ListOptions = {},
+  allItems: ListItem[] = items, // 54단계: --item 으로 품목을 줄여도 KOTRA 이름 목록은 품목 전체로
 ): Promise<SiteRun> {
   const adapter = getOverseasAdapter(site.source, sample);
   const client = new PoliteClient(site);
@@ -402,7 +403,8 @@ async function collectSite(
       const rulePatterns = TITLE_RULE_PATTERNS[site.source];
       // KOTRA 동향(중국 32단계·일본 33단계): 제목+요약의 규제 단어 또는 품목 한글 이름(kotra-match.ts). 품목이 없으면 관련 품목 없이(참고)
       const kotraSource = isKotraSource(site.source) ? site.source : null;
-      const kotraNames = kotraSource ? kotraItemNames(items) : null;
+      // 54단계: --item 으로 줄여도 이름 목록은 품목 전체(다른 품목 이름과 함께 걸린 글이 빠지지 않게)
+      const kotraNames = kotraSource ? kotraItemNames(allItems) : null;
       for (const doc of list) {
         if (kotraSource && kotraNames) {
           const m = kotraMatch(kotraSource, doc.title, doc.summary ?? null, kotraNames);
@@ -1100,6 +1102,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         s.source === "eu-a2m" ? measureState : null,
         s.source === "us-itc" ? itcState : null,
         s.source === "in-egazette" ? { fill: egazette.fill } : {},
+        opts.items,
       ),
     ),
   );

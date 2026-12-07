@@ -98,3 +98,16 @@ export function quotaChangeNotice(diff: { added: QuotaHit[]; removed: QuotaHit[]
   ].filter(Boolean);
   return `${quotaNotice(next, label)} — 앞 판과 달라짐(${parts.join(" · ")})`;
 }
+
+/** 실패 출처 목록에 보이는 이름(54단계): 실행 기록 오류 줄 "할당관세 규정 별표: …" → failure-streak.ts 가 법령 출처의 열쇠로 읽는다 */
+export const QUOTA_TABLE_LABEL = "할당관세 규정 별표";
+
+/**
+ * 개정 하나를 어떻게 할지(54단계): 앞 판·새 판 별표 모두 우리 품목 0건 = 별표를 읽지 못한 것으로 본다(형식이 바뀌었을 수 있음) → fail.
+ * 같으면 drop(줄·메일 없음, 판만 새로), 다르면 keep(줄 + 메일 안내).
+ */
+export function quotaRevisionDecision(before: QuotaHit[], after: QuotaHit[]): { action: "drop" | "keep" | "fail"; diff: ReturnType<typeof quotaDiff> } {
+  const diff = quotaDiff(before, after);
+  if (before.length === 0 && after.length === 0) return { action: "fail", diff };
+  return { action: diff.same ? "drop" : "keep", diff };
+}

@@ -366,7 +366,8 @@ export async function loadOverseasAlertDocs(
   sinceIso: string,
   items: readonly Pick<ListItem, "no" | "nameKo">[],
   max = 30,
-): Promise<{ docs: AlertOverseasDoc[]; total: number }> {
+  alertsOff: ReadonlySet<number> = new Set(), // 54단계: 알림 꺼진 품목만 걸린 문서는 뺀다(관련 품목 없는 문서는 그대로)
+): Promise<{ docs: AlertOverseasDoc[]; total: number; alertsOffSkipped: number }> {
   const { data, error } = await db
     .from(OVERSEAS_TABLE)
     .select("source, country, title, title_ko, doc_type, url, item_nos, first_seen_at")
@@ -376,15 +377,44 @@ export async function loadOverseasAlertDocs(
     .limit(1000);
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
   const name = new Map(items.map((it) => [it.no, `${it.no}. ${it.nameKo}`]));
-  const rows = (data ?? []).filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0));
+  const notRef = (data ?? []).filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0));
+  const offOnly = (r: { item_nos: unknown }) => {
+    const nos = (Array.isArray(r.item_nos) ? r.item_nos : []) as number[];
+    return nos.length > 0 && nos.every((no) => alertsOff.has(Number(no)));
+  };
+  const rows = notRef.filter((r) => !offOnly(r));
   const docs = rows.slice(0, max).map((r) => ({
-    country: SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.source)),
+    country: SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.country)),
     items: ((r.item_nos ?? []) as number[]).map((no) => name.get(no) ?? `${no}번`),
     title: String(r.title_ko || r.title || ""),
     kind: docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")).ko ?? "",
     url: String(r.url ?? ""),
   }));
-  return { docs, total: rows.length };
+  return { docs, total: rows.length, alertsOffSkipped: notRef.length - rows.length };
+}
+
+/** 메일에 넣는 새 해외 문서 기간의 최대 길이(54단계) */
+export const OVERSEAS_MAIL_MAX_HOURS = 72;
+
+/**
+ * 메일 "■ 새 해외 문서" 기간의 시작(54단계): 마지막으로 메일 단계를 마친 국내 확인 실행(collection_runs regulation-customs 의 note 에
+ * "알림 없음" / "알림 모의 발송" / "알림 실제 발송")의 시작 시각. 그런 실행이 최근 72시간 안에 없으면(국내 확인이 며칠 실패) 72시간 전.
+ * 메일 단계에서 오류가 나면 그 실행은 기록되지 않아 다음 메일이 그 기간까지 넣는다. 지금 실행은 아직 기록 전이라 겹치지 않는다. migration 없음
+ */
+export async function overseasMailSince(db: SupabaseClient, now: Date): Promise<{ since: string; basis: string }> {
+  const floor = new Date(now.getTime() - OVERSEAS_MAIL_MAX_HOURS * 3600_000).toISOString();
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("started_at, note")
+    .eq("source", "regulation-customs")
+    .gte("started_at", floor)
+    .lt("started_at", now.toISOString())
+    .or('note.like."*알림 없음*",note.like."*알림 모의 발송*",note.like."*알림 실제 발송*"')
+    .order("started_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
+  const last = data?.[0]?.started_at ? String(data[0].started_at) : null;
+  return last ? { since: last, basis: "지난 메일 실행 이후" } : { since: floor, basis: `지난 메일 실행이 ${OVERSEAS_MAIL_MAX_HOURS}시간 안에 없어 ${OVERSEAS_MAIL_MAX_HOURS}시간` };
 }
 
 /**
@@ -399,7 +429,8 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   const { data, error } = await db.from("regulation_overseas_laws").select("source, title, url, item_hits").order("law_id");
   if (!error) {
     for (const r of data ?? []) {
-      const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.source));
+      // 표에 나라 칸이 없어(source 만) 사이트 목록에 없는 출처면 "해외"(출처 코드를 화면에 내지 않음, 54단계)
+      const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? "해외";
       for (const h of (r.item_hits ?? []) as { no: number; snippet: string }[]) {
         out.set(h.no, [...(out.get(h.no) ?? []), { text: `${country}: ${r.title} (${h.snippet})`, url: String(r.url) }]);
       }

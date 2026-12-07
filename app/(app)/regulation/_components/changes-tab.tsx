@@ -257,12 +257,21 @@ export function ChangesTab({
         current={view.kind ? `구분: ${KIND_LABEL[view.kind]}` : null}
         options={kinds.map((k) => ({
           label: k ? KIND_LABEL[k] : "전체",
-          href: viewHref(view, { kind: k, ...(k === "notice" ? { type: null } : {}) }),
+          href: viewHref(view, { kind: k, soon: false, ...(k === "notice" ? { type: null } : {}) }),
           selected: view.kind === k,
         }))}
       />
+      {/* 54단계: "품목 분류 변경" 카드의 "시행 예정 N건"에서 온 보기(?kind=hazmat&soon=1) — 시행일이 오늘 이후인 지정·해제만 */}
+      {view.soon && view.kind === "hazmat" && (
+        <span className="text-[13px] font-semibold text-ink">
+          시행 예정만{" "}
+          <Link href={viewHref(view, { soon: false, sel: null })} className="text-brand-sky hover:underline">
+            모두 보기
+          </Link>
+        </span>
+      )}
       {laws && (
-        <Link href={viewHref(view, { lawWatch: true, kind: null, sel: null })} className="text-[13px] font-semibold text-brand-sky hover:underline">
+        <Link href={viewHref(view, { lawWatch: true, kind: null, sel: null, soon: false })} className="text-[13px] font-semibold text-brand-sky hover:underline">
           감시 중인 법령 {laws.rows.length}건
           {laws.antidumping ? ` · 덤핑방지관세 ${laws.antidumping.view.rules.length}건` : ""} 보기
         </Link>

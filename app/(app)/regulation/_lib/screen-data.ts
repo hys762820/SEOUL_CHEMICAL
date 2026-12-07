@@ -145,6 +145,8 @@ export type ListQuery = {
   sort: ListSort;
   items: number[]; // 고른 품목 번호들(?item=19,15). 비어 있으면 품목 거르기 없음
   itemLawNames: string[]; // 고른 품목 중 하나라도 관련 품목인 법령 이름(감시 이름, 모든 품목 법령 포함)
+  /** 시행일이 이 날(YYYY-MM-DD) 이후인 줄만(54단계: "품목 분류 변경" 카드 "시행 예정 N건" 링크, ?kind=hazmat&soon=1). 없으면 거르지 않음 */
+  upcomingFrom?: string | null;
 };
 
 /** PostgREST in(...) 안의 값: 큰따옴표로 감싼다(이름에 공백·괄호가 있어서). */
@@ -152,10 +154,10 @@ function quoteIn(v: string): string {
   return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
-/** 위험물·유해화학물질 지정 줄(PostgREST or): 위험물 여부 두 칸 + 지정 고시 줄(이력 앞머리 포함) */
 /** HS 코드 줄(PostgREST or): 품목분류표 고시 줄 + 53단계 HS 코드 변경 줄(우리 코드가 HS부호 파일에서 없어지거나 나뉨) */
 const HS_OR = `and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}"),field.eq."${HS_CODE_FIELD}"`;
 
+/** 위험물·유해화학물질 지정 줄(PostgREST or): 위험물 여부 두 칸 + 지정 고시 줄(이력 앞머리 포함) */
 const HAZMAT_OR = [
   `field.in.(${Object.values(HAZMAT_FIELD).map((f) => `"${f}"`).join(",")})`,
   `field.like."*${DESIGNATION_FIELD.add}*"`,
@@ -177,6 +179,7 @@ function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: an
   if (f.type === "modified") out = out.eq("change_type", "값 변경").in("source", REGULATION_SOURCES);
   if (f.type === "revised") out = out.eq("source", "law");
   if (f.applies) out = out.eq("applies", f.applies);
+  if (f.upcomingFrom) out = out.gte("effective_on", f.upcomingFrom);
   if (f.items.length > 0) {
     // 고른 품목 중 하나라도 해당하면 보인다: 그 품목들의 규제 줄 + 관련 품목에 그중 하나라도 있는 법령 줄
     const lawPart = f.itemLawNames.length ? `,and(source.eq.law,name_ko.in.(${f.itemLawNames.map(quoteIn).join(",")}))` : "";

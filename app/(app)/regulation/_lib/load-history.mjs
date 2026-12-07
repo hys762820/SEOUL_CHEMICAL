@@ -654,7 +654,15 @@ if (listLaw || addLaw) {
     console.error(`감시 목록에 없는 이름: ${unknown.join(", ")}`);
     process.exit(2);
   }
-  const watch = lawNames.length ? LAW_WATCH.filter((w) => lawNames.includes(w.name)) : LAW_WATCH;
+  // 할당관세 규정(54단계): 개정이 잦고 대부분 다른 품목이라, 매일 확인처럼 우리 품목 대상·세율이 바뀐 개정만 남긴다(run-check.ts).
+  // 이력 불러오기는 그 비교를 하지 않으므로 할당관세 규정은 건너뛴다(--list-law 도 넣을 줄로 보이지 않게).
+  const { TARIFF_QUOTA_LAW } = await import("./tariff-quota.ts");
+  const picked = lawNames.length ? LAW_WATCH.filter((w) => lawNames.includes(w.name)) : LAW_WATCH;
+  const watch = picked.filter((w) => w.name !== TARIFF_QUOTA_LAW);
+  if (watch.length < picked.length) {
+    console.log(`건너뜀: ${TARIFF_QUOTA_LAW} — 이력은 우리 품목(대상·세율)이 바뀐 판만 넣어야 해서 이 명령으로 넣지 않습니다. 매일 확인이 같은 규칙으로 남깁니다.`);
+  }
+  if (watch.length === 0) process.exit(0);
   if (lawNames.length) console.log(`대상: ${watch.map((w) => w.name).join(", ")} (--law)`);
   const { perWatch, failures } = await buildPastHistory(adapter, {
     from: since,

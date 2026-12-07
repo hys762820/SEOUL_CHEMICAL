@@ -373,7 +373,7 @@ function ItemDetailView({
             href={viewHref(view, { tab: "laws", itemList: [item.no], item: item.no })}
             className="font-semibold text-brand-sky underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
-            관련 법령 {laws}개 보기 ↗
+            감시 중인 법령 {laws}건 보기 ↗
           </Link>
         ) : (
           <span className="text-muted">관련 법령 없음</span>

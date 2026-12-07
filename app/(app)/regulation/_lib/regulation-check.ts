@@ -328,7 +328,8 @@ export function hazmatChanges(existing: DbFact[], fresh: Fact[], plan: TablePlan
     const a = hazmatStates(rows);
     for (const scope of ["C", "E"] as const) {
       const src = a[scope].source as ChangeSource;
-      if (plan.baselineOnlySources.includes(src) || failedCas.has(`${cas}|${src}`) || (scope === "E" && failedCas.has(`${cas}|C`))) continue;
+      // 54단계: 소방청(C) 조회가 실패한 품목은 국내 판단을 건너뛴다(그날 C 줄이 없어 MSDS(B) 판단으로 넘어가 거짓 지정·해제가 생기지 않게)
+      if (plan.baselineOnlySources.includes(src) || failedCas.has(`${cas}|${src}`) || failedCas.has(`${cas}|C`)) continue;
       if (!b[scope].known || !a[scope].known) continue;
       // 지정·해제, 또는 53단계: 앞뒤 모두 위험물이고 같은 출처의 종류·등급 값(detail)이 바뀜(국내 품명 / 해상 등급·용기등급)
       const flipped = b[scope].hazmat !== a[scope].hazmat;

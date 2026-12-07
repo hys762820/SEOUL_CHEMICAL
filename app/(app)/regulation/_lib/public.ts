@@ -45,7 +45,10 @@ export type RegulationSummary = {
   failingSources: string[];
 };
 
-/** 규제 화면 맨 위 요약 카드 3개와 같은 숫자(최근 7일, 서울 날짜) */
+/**
+ * 홈 화면용 카드 3개(규제 변경·법령 변경·새 해외 문서, 최근 7일, 서울 날짜). 규제 화면 맨 위 카드(국내 변경·품목 분류 변경·새 해외 문서,
+ * 2026-12-07 51단계)와 나누는 방식이 다르다: 국내 변경 = 여기 규제 변경 + 법령 변경, 새 해외 문서는 같은 숫자.
+ */
 export async function getRegulationSummary(): Promise<RegulationSummary> {
   const db = createSupabaseAdminClient();
   const today = seoulDate(new Date());
