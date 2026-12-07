@@ -183,3 +183,21 @@ describe("2026-12-07 2차 직원 입장 점검: 새로 들어온 엉뚱한 기�
   });
 });
 
+
+describe("직원 입장 점검 4차 (2026-12-07)", () => {
+  it("같은 기사(주소)는 탭이 달라도 같은 한국어 제목", async () => {
+    const { sameTitleKoPerUrl } = await import("../_lib/text");
+    const out = sameTitleKoPerUrl([
+      { url: "u1", titleKo: "요소 판매량, 57% 증가 전망", topic: "비료·원료 시장" },
+      { url: "u1", titleKo: "요소 판매, 57% 증가 전망", topic: undefined },
+      { url: "u2", titleKo: "다른 기사" },
+      { url: "u3" },
+    ]);
+    expect(out.map((a) => a.titleKo)).toEqual(["요소 판매량, 57% 증가 전망", "요소 판매량, 57% 증가 전망", "다른 기사", undefined]);
+  });
+  it("제설제 시장: 비행기·공항 제빙액 기사는 뺀다", async () => {
+    const { keepTradeArticle } = await import("../_lib/collect");
+    expect(keepTradeArticle("제설제 시장", "Signature Aviation Secures Long-Term Deicing Fluid Supply Amid Market Constraints")).toBe(false);
+    expect(keepTradeArticle("제설제 시장", "Kentucky lawmakers weigh road salt costs ahead of winter weather")).toBe(true);
+  });
+});
