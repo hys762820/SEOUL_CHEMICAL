@@ -25,6 +25,7 @@ import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
 import type { ListItem } from "./item-list";
+import type { AlertOverseasDoc } from "./alert";
 import { itcCaseUrl } from "../_adapters/overseas/us-itc";
 import { designationLines } from "./chem-designation";
 import { itcCaseKo, itcInProgress, itcLatestKey, itcLine, itcStatusKo, itcPhaseKo, itcMeasureKo, itcCountryKo } from "./us-itc-view";
@@ -354,6 +355,36 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
     .map(([code, count]) => ({ code, label: OVERSEAS_COUNTRIES[code as OverseasCountry] ?? code, count }))
     .sort((a, b) => b.count - a.count || order.indexOf(a.code) - order.indexOf(b.code));
   return { count: countries.reduce((n, c) => n + c.count, 0), countries, auAccessedOn: runs.auAccessedOn };
+}
+
+/**
+ * 메일 "■ 새 해외 문서"(53단계): 처음 본 시각이 sinceIso 이후인 켜진 문서(카드와 같은 규칙: KOTRA 참고 동향은 뺀다).
+ * 국내 확인(07:30) 메일이 그 전 24시간을 넣는다. 처음 본 순서(오래된 것 먼저). 많으면 앞 max 건만.
+ */
+export async function loadOverseasAlertDocs(
+  db: SupabaseClient,
+  sinceIso: string,
+  items: readonly Pick<ListItem, "no" | "nameKo">[],
+  max = 30,
+): Promise<{ docs: AlertOverseasDoc[]; total: number }> {
+  const { data, error } = await db
+    .from(OVERSEAS_TABLE)
+    .select("source, country, title, title_ko, doc_type, url, item_nos, first_seen_at")
+    .eq("is_active", true)
+    .gte("first_seen_at", sinceIso)
+    .order("first_seen_at")
+    .limit(1000);
+  if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
+  const name = new Map(items.map((it) => [it.no, `${it.no}. ${it.nameKo}`]));
+  const rows = (data ?? []).filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0));
+  const docs = rows.slice(0, max).map((r) => ({
+    country: SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.source)),
+    items: ((r.item_nos ?? []) as number[]).map((no) => name.get(no) ?? `${no}번`),
+    title: String(r.title_ko || r.title || ""),
+    kind: docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")).ko ?? "",
+    url: String(r.url ?? ""),
+  }));
+  return { docs, total: rows.length };
 }
 
 /**

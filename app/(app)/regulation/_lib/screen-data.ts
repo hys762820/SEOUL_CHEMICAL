@@ -25,6 +25,7 @@ import { isGazetteField } from "./gazette-view";
 import { HAZMAT_FIELD, isHazmatField } from "./hazmat-view";
 import { DESIGNATION_FIELD, isDesignationField } from "./designation-view";
 import { HS_TABLE_RULE } from "./law-watch";
+import { HS_CODE_FIELD } from "./hs-check";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
@@ -152,6 +153,9 @@ function quoteIn(v: string): string {
 }
 
 /** 위험물·유해화학물질 지정 줄(PostgREST or): 위험물 여부 두 칸 + 지정 고시 줄(이력 앞머리 포함) */
+/** HS 코드 줄(PostgREST or): 품목분류표 고시 줄 + 53단계 HS 코드 변경 줄(우리 코드가 HS부호 파일에서 없어지거나 나뉨) */
+const HS_OR = `and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}"),field.eq."${HS_CODE_FIELD}"`;
+
 const HAZMAT_OR = [
   `field.in.(${Object.values(HAZMAT_FIELD).map((f) => `"${f}"`).join(",")})`,
   `field.like."*${DESIGNATION_FIELD.add}*"`,
@@ -165,9 +169,9 @@ function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: an
   // 51단계: 국회 법률안 / 위험물·유해화학물질 지정 / HS 코드
   if (f.kind === "bill") out = out.eq("source", "law").eq("field", BILL_PASSED_FIELD);
   if (f.kind === "hazmat") out = out.or(HAZMAT_OR);
-  if (f.kind === "hs") out = out.eq("source", "law").eq("name_ko", HS_TABLE_RULE);
+  if (f.kind === "hs") out = out.or(HS_OR);
   // 품목 분류 변경 카드: 지정 줄 + HS 줄 함께
-  if (f.kind === "class") out = out.or(`${HAZMAT_OR},and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}")`);
+  if (f.kind === "class") out = out.or(`${HAZMAT_OR},${HS_OR}`);
   if (f.type === "added") out = out.eq("change_type", "추가").in("source", REGULATION_SOURCES);
   if (f.type === "removed") out = out.eq("change_type", "삭제").in("source", REGULATION_SOURCES);
   if (f.type === "modified") out = out.eq("change_type", "값 변경").in("source", REGULATION_SOURCES);
@@ -526,6 +530,8 @@ export async function loadSummary(
   const hzTags = new Map<number, CardItemTag>();
   let hzCount = 0;
   let hsCount = 0;
+  let hsCodeCount = 0; // HS 코드 변경 줄(53단계)
+  const hsTags = new Map<number, CardItemTag>();
   for (const row of tagRows) {
     const hz = isHazmatField(row.field) || (row.source === "law" && isDesignationField(row.field));
     if (hz && !(row.source !== "law" && row.item_no != null && alertsOff.has(Number(row.item_no)))) {
@@ -539,6 +545,16 @@ export async function loadSummary(
       }
     }
     if (row.source === "law" && row.name_ko === HS_TABLE_RULE) hsCount += 1;
+    // HS 코드 변경 줄(53단계): 품목 태그(알림 꺼진 품목은 뺀다)
+    if (row.field === HS_CODE_FIELD && !(row.item_no != null && alertsOff.has(Number(row.item_no)))) {
+      hsCodeCount += 1;
+      if (row.item_no != null) {
+        const no = Number(row.item_no);
+        const t = hsTags.get(no) ?? { no, label: String(row.name_ko ?? no), count: 0 };
+        t.count += 1;
+        hsTags.set(no, t);
+      }
+    }
   }
   const up = await db
     .from("regulation_changes")
@@ -554,7 +570,10 @@ export async function loadSummary(
     lawItems: sortTags(lawTags),
     domestic: { count: (r.count ?? 0) + (l.count ?? 0), items: sortTags([...merged.values()]) },
     hazmat: { count: hzCount, upcoming: up.count ?? 0, items: sortTags([...hzTags.values()]) },
-    hs: { count: hsCount, items: hsCount ? [{ no: null, label: "모든 품목", count: hsCount }] : [] },
+    hs: {
+      count: hsCount + hsCodeCount,
+      items: [...(hsCount ? [{ no: null, label: "모든 품목", count: hsCount }] : []), ...sortTags([...hsTags.values()])],
+    },
   };
 }
 

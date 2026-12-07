@@ -7,8 +7,9 @@
 // - 해상 운송(IMDG): 해양수산부 위험물정보(E) "IMDG 등급" 줄이 있으면 위험물.
 //   E 가 "검색 결과 없음"(그 UN 번호가 IMDG 목록에 없음)이거나 소방청 UN 번호가 "해당 없음"이면 위험물 아님.
 //   소방청에 없는 품목은 MSDS UN 번호로 찾은 E 줄(notice_info "(MSDS)"), MSDS 에도 UN 이 없으면 E "UN 번호 = 해당 없음" 줄(49단계). 그 밖은 모름.
-// 앞뒤 판단이 모두 있고 위험물 여부가 달라졌을 때만 "값 변경" 한 줄(field = HAZMAT_FIELD)을 더 남긴다(새 종류를 만들지 않아 표 구조는 그대로).
-// 품명·등급이 바뀌었지만 위험물 여부는 같은 경우는 원래 줄(값 변경)로만 보인다.
+// 앞뒤 판단이 모두 있고 위험물 여부가 달라졌을 때 "값 변경" 한 줄(field = HAZMAT_FIELD)을 더 남긴다(새 종류를 만들지 않아 표 구조는 그대로).
+// 53단계(2026-12-07): 앞뒤 모두 위험물인데 국내 품명(소방청 C끼리)이 바뀌면 "위험물 종류 변경", 해상 IMDG 등급·용기등급이 바뀌면
+// "해상 위험물 등급 변경"으로 같은 칸에 한 줄 더(hazmatKind). 지정수량은 소방청 자료에 칸이 없어 비교하지 않는다.
 
 export const HAZMAT_FIELD = {
   C: "위험물 여부(국내 위험물안전관리법)",
@@ -40,17 +41,44 @@ export function hazmatDirection(field: string, before: string | null, after: str
   return null;
 }
 
-/** "위험물 지정(국내)" 같은 짧은 이름. 위험물 여부 줄이 아니면 null */
-export function hazmatTitle(field: string, before: string | null, after: string | null): string | null {
+export type HazmatKind = "지정" | "해제" | "종류 변경" | "등급 변경";
+
+/**
+ * 위험물 여부 줄의 종류(53단계): 지정·해제, 그리고 앞뒤 모두 위험물인데 값이 바뀐 줄은
+ * 국내 = 종류 변경(품명, 예 제1류 → 제5류), 해상 = 등급 변경(IMDG 등급·용기등급). 위험물 여부 줄이 아니면 null
+ */
+export function hazmatKind(field: string, before: string | null, after: string | null): HazmatKind | null {
+  if (!isHazmatField(field)) return null;
   const d = hazmatDirection(field, before, after);
-  return d ? `위험물 ${d}(${hazmatScopeWord(field)})` : null;
+  if (d) return d;
+  if ((before ?? "").startsWith(HAZMAT_YES_PREFIX) && (after ?? "").startsWith(HAZMAT_YES_PREFIX) && before !== after) {
+    return field === HAZMAT_FIELD.E ? "등급 변경" : "종류 변경";
+  }
+  return null;
+}
+
+/** "위험물 지정(국내)", "위험물 종류 변경(국내)", "해상 위험물 등급 변경" 같은 짧은 이름. 위험물 여부 줄이 아니면 null */
+export function hazmatTitle(field: string, before: string | null, after: string | null): string | null {
+  const k = hazmatKind(field, before, after);
+  if (!k) return null;
+  if (k === "종류 변경") return "위험물 종류 변경(국내)";
+  if (k === "등급 변경") return "해상 위험물 등급 변경";
+  return `위험물 ${k}(${hazmatScopeWord(field)})`;
 }
 
 /** MSDS 15번(B) 의 위험물안전관리법 줄 이름(국내 판단 보완) */
 export const HAZMAT_B_CATEGORY = "위험물안전관리법에 의한 규제";
 
-/** 위험물 판단 하나: known=false 면 모름(비교하지 않음). source = 판단에 쓴 출처(C·B·E) */
-export type HazmatState = { known: boolean; hazmat: boolean; text: string; source: string };
+/**
+ * 위험물 판단 하나: known=false 면 모름(비교하지 않음). source = 판단에 쓴 출처(C·B·E).
+ * detail(53단계) = 종류·등급 비교 값: 국내 소방청(C) 품명, 해상 "IMDG 등급|용기등급". 그 밖(MSDS 판단·위험물 아님)은 빈 글자
+ */
+export type HazmatState = { known: boolean; hazmat: boolean; text: string; source: string; detail: string };
+
+/** IMDG 종류 원문 "8 - 부식성 물질(Corrosive substances)" → "부식성 물질" */
+function imdgKindName(v: string): string {
+  return v.split("(")[0].replace(/^\s*[\d.]+\s*-\s*/, "").trim();
+}
 
 const NA = "해당 없음";
 const NF = "검색 결과 없음";
@@ -62,26 +90,31 @@ export function hazmatStates(rows: readonly { source: string; category: string; 
   const cName = c.find((r) => r.category === "위험물안전관리법 품명");
   const cUn = c.find((r) => r.category === "UN 번호");
   const bLaw = rows.find((r) => r.source === "B" && r.category === HAZMAT_B_CATEGORY);
-  const unknown = (source: string): HazmatState => ({ known: false, hazmat: false, text: "", source });
+  const unknown = (source: string): HazmatState => ({ known: false, hazmat: false, text: "", source, detail: "" });
+  const none = (source: string): HazmatState => ({ known: true, hazmat: false, text: HAZMAT_NONE, source, detail: "" });
 
   const domestic: HazmatState = cName
     ? cName.value === NA
-      ? { known: true, hazmat: false, text: HAZMAT_NONE, source: "C" }
-      : { known: true, hazmat: true, text: `${HAZMAT_YES_PREFIX}${cName.value}`, source: "C" }
+      ? none("C")
+      : { known: true, hazmat: true, text: `${HAZMAT_YES_PREFIX}${cName.value}`, source: "C", detail: cName.value.trim() }
     : bLaw
       ? bLaw.value === NA
-        ? { known: true, hazmat: false, text: HAZMAT_NONE, source: "B" }
-        : { known: true, hazmat: true, text: `${HAZMAT_YES_PREFIX}${bLaw.value}`, source: "B" }
+        ? none("B")
+        : { known: true, hazmat: true, text: `${HAZMAT_YES_PREFIX}${bLaw.value}`, source: "B", detail: "" }
       : unknown("C");
 
   const grade = e.find((r) => r.category === "IMDG 등급");
   const kind = e.find((r) => r.category === "종류");
+  const pg = e.find((r) => r.category === "포장등급");
   let sea: HazmatState = unknown("E");
   if (grade) {
+    // "위험물: IMDG 8등급 부식성 물질 · 용기등급 II (UN 1823)" (53단계: 등급 숫자가 두 번 나오지 않게, 용기등급 함께)
     const un = (grade.notice_info ?? "").trim();
-    sea = { known: true, hazmat: true, text: `${HAZMAT_YES_PREFIX}IMDG ${grade.value}${kind ? ` ${kind.value.split("(")[0].trim()}` : ""}${un ? ` (${un})` : ""}`, source: "E" };
+    const name = kind ? imdgKindName(kind.value) : "";
+    const text = `${HAZMAT_YES_PREFIX}IMDG ${grade.value}등급${name ? ` ${name}` : ""}${pg ? ` · 용기등급 ${pg.value}` : ""}${un ? ` (${un})` : ""}`;
+    sea = { known: true, hazmat: true, text, source: "E", detail: `${grade.value.trim()}|${(pg?.value ?? "").trim()}` };
   } else if (e.some((r) => r.value === NF || (r.category === "UN 번호" && r.value === NA)) || (cUn && cUn.value === NA)) {
-    sea = { known: true, hazmat: false, text: HAZMAT_NONE, source: "E" };
+    sea = none("E");
   }
   return { C: domestic, E: sea };
 }

@@ -301,7 +301,8 @@ export function planTable(
 
 /**
  * 위험물 지정·해제(2026-12-07, 49단계, 판단은 hazmat-view.ts): 화학물질 표의 비교 계획과 같은 자료로, 품목마다 국내(C)·해상(E)
- * 위험물 여부가 지난번과 달라졌으면 "값 변경" 한 줄씩(field = HAZMAT_FIELD). 표가 처음이거나 그 출처를 처음 붙인 날,
+ * 위험물 여부가 지난번과 달라졌으면 "값 변경" 한 줄씩(field = HAZMAT_FIELD). 53단계: 위험물 그대로인데 국내 품명(종류)·해상 IMDG
+ * 등급·용기등급이 바뀌어도 같은 칸에 한 줄(hazmat-view.ts hazmatKind 가 "종류 변경"·"등급 변경"으로 읽는다). 표가 처음이거나 그 출처를 처음 붙인 날,
  * 그 품목의 그 출처 조회가 실패한 날은 남기지 않는다(failedCas: "CAS|출처").
  */
 export function hazmatChanges(existing: DbFact[], fresh: Fact[], plan: TablePlan, failedCas: Set<string>): Change[] {
@@ -328,7 +329,12 @@ export function hazmatChanges(existing: DbFact[], fresh: Fact[], plan: TablePlan
     for (const scope of ["C", "E"] as const) {
       const src = a[scope].source as ChangeSource;
       if (plan.baselineOnlySources.includes(src) || failedCas.has(`${cas}|${src}`) || (scope === "E" && failedCas.has(`${cas}|C`))) continue;
-      if (!b[scope].known || !a[scope].known || b[scope].hazmat === a[scope].hazmat) continue;
+      if (!b[scope].known || !a[scope].known) continue;
+      // 지정·해제, 또는 53단계: 앞뒤 모두 위험물이고 같은 출처의 종류·등급 값(detail)이 바뀜(국내 품명 / 해상 등급·용기등급)
+      const flipped = b[scope].hazmat !== a[scope].hazmat;
+      const regraded =
+        b[scope].hazmat && a[scope].hazmat && b[scope].source === a[scope].source && b[scope].detail !== "" && a[scope].detail !== "" && b[scope].detail !== a[scope].detail;
+      if (!flipped && !regraded) continue;
       out.push({
         source: src as ChangeSource,
         change_type: "값 변경",

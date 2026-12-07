@@ -12,7 +12,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
-import { hazmatDirection } from "../_lib/hazmat-view";
+import { hazmatKind } from "../_lib/hazmat-view";
 import { isDesignationField } from "../_lib/designation-view";
 import { UseQuestion, type UseItem } from "./use-question";
 import { StatusBadge } from "./law-group-row";
@@ -176,14 +176,14 @@ export function ChangeDetailBody({
         kind={info.kind}
         detail={`${info.role} · ${dotDates(info.what)}`}
         badges={
-          !info.isLaw && hazmatDirection(c.field, c.beforeValue, c.afterValue) ? (
-            // 위험물 지정·해제(49단계): 남색 바탕(지정) / 테두리(해제), 빨강 없음
+          !info.isLaw && hazmatKind(c.field, c.beforeValue, c.afterValue) ? (
+            // 위험물 지정·해제(49단계): 남색 바탕(지정) / 테두리(해제·종류 변경·등급 변경, 53단계), 빨강 없음
             <span
               className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${
-                hazmatDirection(c.field, c.beforeValue, c.afterValue) === "지정" ? "bg-brand-navy text-white" : "border border-brand-navy text-brand-navy"
+                hazmatKind(c.field, c.beforeValue, c.afterValue) === "지정" ? "bg-brand-navy text-white" : "border border-brand-navy text-brand-navy"
               }`}
             >
-              위험물 {hazmatDirection(c.field, c.beforeValue, c.afterValue)}
+              {hazmatKind(c.field, c.beforeValue, c.afterValue) === "등급 변경" ? "해상 위험물 등급 변경" : `위험물 ${hazmatKind(c.field, c.beforeValue, c.afterValue)}`}
             </span>
           ) : !info.isLaw && alertsOff ? (
             <span className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">

@@ -70,3 +70,31 @@ export async function loadQuotaHits(adapter: LawAdapter, versionKey: string, ite
   const body = await adapter.getBodyText("law", versionKey);
   return quotaItemHits(parseQuotaTable(body.tables), items);
 }
+
+// ---- 매일 확인: 우리 품목이 바뀐 개정만 남기기(2026-12-07, 53단계 담당자 결정) ----
+// 할당관세 규정은 해마다 여러 번 개정되지만 대부분 다른 품목이다. 앞 판과 새 판 별표의 우리 품목 대상(관세율표 번호·규격)·세율이
+// 같으면 변경 내역·메일에 남기지 않는다(법령 표의 판은 새 판으로 바꾼다). 한계수량은 비교하지 않는다(안내 글에만 보인다).
+
+/** 비교 열쇠: "2. 요소 | 310210 | 규격 | 세율 0" */
+export function quotaHitKey(h: QuotaHit): string {
+  const n = (s: string) => s.replace(/\s+/g, " ").trim();
+  return `${h.no}. ${h.nameKo} | ${h.code} | ${n(h.spec)} | 세율 ${n(h.rate)}`;
+}
+
+/** 앞 판 → 새 판 우리 품목 차이. same = 대상·세율이 모두 같음 */
+export function quotaDiff(prev: QuotaHit[], next: QuotaHit[]): { same: boolean; added: QuotaHit[]; removed: QuotaHit[] } {
+  const pk = new Set(prev.map(quotaHitKey));
+  const nk = new Set(next.map(quotaHitKey));
+  const added = next.filter((h) => !pk.has(quotaHitKey(h)));
+  const removed = prev.filter((h) => !nk.has(quotaHitKey(h)));
+  return { same: added.length === 0 && removed.length === 0, added, removed };
+}
+
+/** 메일 "확인할 것" 한 줄: 새 판 우리 품목 + 바뀐 것 */
+export function quotaChangeNotice(diff: { added: QuotaHit[]; removed: QuotaHit[] }, next: QuotaHit[], label: string): string {
+  const parts = [
+    diff.added.length ? `새로·바뀜: ${diff.added.map(quotaHitText).join(" / ")}` : "",
+    diff.removed.length ? `빠짐·바뀌기 전: ${diff.removed.map(quotaHitText).join(" / ")}` : "",
+  ].filter(Boolean);
+  return `${quotaNotice(next, label)} — 앞 판과 달라짐(${parts.join(" · ")})`;
+}

@@ -445,6 +445,7 @@ async function collectSite(
           let row = recheckBody ? undefined : bodyMemory.get(doc.docKey);
           if (row) body.fromMemory += 1;
           else {
+            if (client.stopped) continue; // 막혀서 멈춘 사이트(53단계): 남은 본문은 받지 않는다(기억 표 결과는 계속 쓴다)
             if (client.capReached) {
               capNote = `요청 상한 ${site.maxRequests}번에 닿아 본문을 다 보지 못함`;
               errors.push(capNote);
@@ -468,6 +469,7 @@ async function collectSite(
               };
               body.checks.push(row);
             } catch (e) {
+              if (e instanceof SiteStopError) client.stopped ??= e.message;
               errors.push(`본문 ${doc.docKey}: ${errText(e)}`); // 기억 표에 넣지 않고 다음 실행에서 다시
               continue;
             }
@@ -501,6 +503,11 @@ async function collectSite(
     // 품목을 하나씩 묻는다(동시 요청 없음, 간격·상한은 client 가 지킨다).
     for (let i = 0; i < queries.length; i++) {
       const q = queries[i];
+      // 막혀서 멈춘 사이트(53단계): 남은 품목은 묻지 않는다
+      if (client.stopped) {
+        errors.push(`멈춤(${client.stopped}): 품목 ${queries.length - i}개를 묻지 않음`);
+        break;
+      }
       if (client.capReached) {
         capNote = `요청 상한 ${site.maxRequests}번에 닿아 품목 ${queries.length - i}개를 묻지 못함`;
         errors.push(capNote);
@@ -514,12 +521,14 @@ async function collectSite(
         // 베트남: 그 문서 제목에 실제로 있는 이름만(어댑터가 이미 단어 단위로 거른 줄)
         for (const d of docs) addFound(found, d, q.no, site.lang === "vi" ? q.terms.filter((t) => viTitleHas(d.title, t)) : used);
       } catch (e) {
+        if (e instanceof SiteStopError) client.stopped ??= e.message;
         errors.push(`${q.no}: ${errText(e)}`);
       }
     }
     // 제목 규제 단어(베트남): 품목 이름으로 이미 잡힌 문서는 그대로 두고, 나머지는 관련 품목 없이 남긴다
     const ruleSince = since > TITLE_RULE_FROM ? since : TITLE_RULE_FROM;
     for (const { word } of TITLE_RULE_WORDS[site.source] ?? []) {
+      if (client.stopped) break; // 위에서 이미 "멈춤" 한 줄을 남겼다
       if (client.capReached) {
         capNote = `요청 상한 ${site.maxRequests}번에 닿아 규제 단어 "${word}"를 묻지 못함`;
         errors.push(capNote);
@@ -533,6 +542,7 @@ async function collectSite(
           else if (cur.itemNos.length === 0 && !cur.matchedTerms.includes(word)) cur.matchedTerms.push(word);
         }
       } catch (e) {
+        if (e instanceof SiteStopError) client.stopped ??= e.message;
         errors.push(`규제 단어 ${word}: ${errText(e)}`);
       }
     }

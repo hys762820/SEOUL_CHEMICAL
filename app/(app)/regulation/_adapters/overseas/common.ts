@@ -190,10 +190,29 @@ export type SearchQuery = {
   hs6: string; // HS 6자리(미국만 씀, "2905.45" 모양으로)
 };
 
-/** 한 번 실행 동안 사이트 하나의 요청을 맡는다: 간격, 동시 요청 수, 다시 시도 2번(간격 늘려서), 요청 상한. */
+/**
+ * 막힘으로 보는 응답(2026-12-07, 53단계): 403·412·429·503 이면 다시 시도하지 않고 그 사이트를 멈춘다.
+ * 어댑터가 acceptStatus 로 직접 받겠다고 한 번호는 어댑터가 판단한다(인도 관보 등).
+ */
+export const STOP_STATUS: readonly number[] = [403, 412, 429, 503];
+
+/**
+ * 사람 확인 화면(봇 확인·접근 거부 화면)으로 보는 글자. HTML 응답의 앞부분만 본다.
+ * 일반 화면에도 있을 수 있는 "captcha" 한 단어만으로는 멈추지 않는다(제목·확인 화면 표식으로만).
+ */
+const HUMAN_CHECK = /cf-chl-|challenge-platform|<title>[^<]{0,80}(just a moment|attention required|access denied|captcha|security check)|are you a robot|verify you are human/i;
+
+/** 사람 확인 화면이면 그 말, 아니면 null */
+export function humanCheckReason(html: string): string | null {
+  return HUMAN_CHECK.test(html.slice(0, 20_000)) ? "사람 확인 화면" : null;
+}
+
+/** 한 번 실행 동안 사이트 하나의 요청을 맡는다: 간격, 동시 요청 수, 다시 시도 2번(간격 늘려서), 요청 상한, 막히면 멈춤. */
 export class PoliteClient {
   calls = 0;
   retries = 0;
+  /** 막혀서 멈춘 까닭(53단계). 한 번 멈추면 이 실행 동안 그 사이트의 요청은 보내지 않고 SiteStopError 를 던진다 */
+  stopped: string | null = null;
   readonly startedAt = Date.now();
   private nextAt = 0;
   private active = 0;
@@ -226,12 +245,14 @@ export class PoliteClient {
   }
 
   /**
-   * 요청 하나. 네트워크 오류·429·5xx 는 2번까지 다시 시도(간격을 2배, 4배로, Retry-After 가 있으면 그만큼).
+   * 요청 하나. 네트워크 오류·5xx(503 제외)는 2번까지 다시 시도(간격을 2배, 4배로, Retry-After 가 있으면 그만큼).
+   * 403·412·429·503 또는 사람 확인 화면이면 다시 시도하지 않고 이 사이트를 멈춘다(SiteStopError, 53단계).
    * acceptStatus: 오류가 아니라 정상 응답으로 돌려줄 상태 번호(예: 일본 e-Gov 의 "0건" 404).
    */
   async fetch(url: string, init: RequestInit = {}, acceptStatus: number[] = []): Promise<Response> {
     let lastError = "";
     for (let attempt = 0; attempt < 3; attempt++) {
+      this.throwIfStopped();
       if (this.capReached) throw new Error(`요청 상한 ${this.site.maxRequests}번에 닿음`);
       await this.slot();
       this.calls += 1;
@@ -248,8 +269,17 @@ export class PoliteClient {
       } finally {
         this.release();
       }
-      if (res && (res.ok || acceptStatus.includes(res.status))) return res;
-      if (res && res.status !== 429 && res.status < 500) throw new Error(`HTTP ${res.status}`);
+      if (res && acceptStatus.includes(res.status)) return res;
+      if (res && STOP_STATUS.includes(res.status)) this.stop(`HTTP ${res.status}: 사이트가 요청을 막음, 이 사이트는 오늘 멈춤`);
+      if (res?.ok) {
+        // HTML 이면 앞부분만 보고 사람 확인 화면인지 본다(본문은 clone 으로 읽어 부르는 쪽이 그대로 쓴다)
+        if (/html/i.test(res.headers.get("content-type") ?? "")) {
+          const reason = humanCheckReason(await res.clone().text());
+          if (reason) this.stop(`${reason}: 이 사이트는 오늘 멈춤`);
+        }
+        return res;
+      }
+      if (res && res.status < 500) throw new Error(`HTTP ${res.status}`);
       if (res) lastError = `HTTP ${res.status}`;
       const retryAfter = Number(res?.headers.get("retry-after") ?? "");
       const backoff = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : this.site.gapMs * 2 ** (attempt + 1);
@@ -263,6 +293,7 @@ export class PoliteClient {
    * 간격·동시 요청 수·요청 상한은 fetch 와 똑같이 센다. 다시 시도는 하지 않는다(부르는 쪽이 멈춤을 정한다).
    */
   async run<T>(work: () => Promise<T>): Promise<T> {
+    this.throwIfStopped();
     if (this.capReached) throw new Error(`요청 상한 ${this.site.maxRequests}번에 닿음`);
     await this.slot();
     this.calls += 1;
@@ -275,6 +306,16 @@ export class PoliteClient {
 
   seconds(): number {
     return Math.round((Date.now() - this.startedAt) / 100) / 10;
+  }
+
+  /** 이 사이트를 멈춘다(남은 요청은 보내지 않는다). 어댑터가 막힘을 직접 알아챘을 때도 쓴다 */
+  stop(reason: string): never {
+    this.stopped ??= reason;
+    throw new SiteStopError(reason);
+  }
+
+  private throwIfStopped(): void {
+    if (this.stopped) throw new SiteStopError(this.stopped);
   }
 }
 

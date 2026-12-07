@@ -19,7 +19,9 @@ import { getMofImdgAdapter } from "../_adapters/mof-imdg";
 import { getNfaHazmatAdapter } from "../_adapters/nfa-hazmat";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { buildRegulationAlert, getAlertRecipients, seoulDate } from "./alert";
+import { buildRegulationAlert, getAlertRecipients, lawCauseKey, seoulDate } from "./alert";
+import { parseLawVersionText } from "./change-words";
+import type { AlertOverseasDoc } from "./alert";
 import { getAlertRecipientEmails } from "./recipients";
 import type { AlertFailure } from "./alert";
 import { buildChemBaseline, CHEM_SOURCE_LIST } from "./chem-baseline";
@@ -33,14 +35,16 @@ import { alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from
 import type { ItemSetting } from "./item-settings";
 import { baseItemList, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
-import { hsGoneAdvice } from "./hs-check";
+import { hsCodeChanges, hsGoneAdvice, newHsCodeChanges } from "./hs-check";
 import * as check from "./regulation-check";
 import type { Change, ChangeSource, CheckPlan, Fact, TableName } from "./regulation-check";
 import { getLawAdapter } from "../_adapters/law-go-kr";
-import { applyLawPlan, fetchLawVersions, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
+import { applyLawPlan, fetchLawVersions, findRevisionCause, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
+import type { RevisionCause } from "./law-check";
+import { loadOverseasAlertDocs } from "./overseas-screen";
 import type { DbLawRow } from "./law-check";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
-import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaNotice } from "./tariff-quota";
+import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaChangeNotice, quotaDiff } from "./tariff-quota";
 import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState } from "./chem-designation";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
@@ -404,6 +408,17 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(text);
     notices.push(`${text} (${hsGoneAdvice(hsIssues.map((i) => ({ custom: items.find((it) => it.no === i.itemNo)?.custom === true })))})`);
     noteParts.push(text);
+    // HS 코드 변경 줄(53단계): 없어지거나 나뉜 코드마다 변경 내역 한 줄(같은 줄이 이미 있으면 넣지 않음). 아래 저장(applyPlan)에서 함께 넣는다
+    try {
+      const fileCodes = new Set([...hsList.rows.map((r) => r.code), ...(await hsAllCodes())]);
+      const fresh = hsCodeChanges(hsIssues, fileCodes, sourceModified ?? null);
+      const hsLines = db ? await newHsCodeChanges(db, fresh) : fresh;
+      for (const c of hsLines) log(`  HS 코드 변경 줄: ${c.item_no}. ${c.name_ko} | ${c.before_value} → ${c.after_value}`);
+      if (fresh.length > hsLines.length) log(`  (이미 남긴 HS 코드 변경 줄 ${fresh.length - hsLines.length}건은 다시 넣지 않음)`);
+      plan.changes.push(...hsLines);
+    } catch (e) {
+      log(`HS 코드 변경 줄을 만들지 못했습니다(안내 띠는 그대로): ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
   // 매일 HS 점검은 HS부호 파일 점검(위)만 한다(2026-12-05 40단계). UNI-PASS 는 통관포털 이용약관 제15·16조(사전 승낙 없는
   // 영리 이용·정보 제공 금지) 때문에 부르지 않는다. HS부호가 바뀐 것은 「관세ㆍ통계통합품목분류표」 고시 개정(법령 확인)과 아래 포털 새 파일로 안다.
@@ -456,29 +471,19 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 
   // ---- 5-1. 법령 개정 확인 (국가법령정보). 실패해도 위 비교·저장과 알림은 계속한다 ----
-  const law = await runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log, progress: opts.progress });
+  const law = await runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log, progress: opts.progress, items });
   // 「관세ㆍ통계통합품목분류표」 고시가 바뀌었으면(40단계) 메일 "■ 확인할 것"에 HS부호 목록 갱신 안내
   if (law.changes.some((c) => c.name_ko === HS_TABLE_RULE)) {
     notices.push(HS_TABLE_RULE_NOTICE);
     noteParts.push("품목분류표 고시 개정");
     log(`안내: ${HS_TABLE_RULE_NOTICE}`);
   }
-  // 할당관세 규정이 바뀌었으면(50단계) 새 판 별표의 우리 품목을 메일 "■ 확인할 것"에(본문 1~2번 요청, 실패해도 계속)
-  if (law.changes.some((c) => c.name_ko === TARIFF_QUOTA_LAW)) {
-    try {
-      const adapter = getLawAdapter();
-      const vs = (await adapter.searchCurrent("law", TARIFF_QUOTA_LAW)).filter((v) => v.name === TARIFF_QUOTA_LAW);
-      const latest = vs.sort((a, b) => (b.effectiveOn ?? "").localeCompare(a.effectiveOn ?? ""))[0];
-      if (latest) {
-        const hits = await loadQuotaHits(adapter, latest.versionKey, items);
-        const text = quotaNotice(hits, `${latest.promulgatedOn ?? "-"} 공포, ${latest.effectiveOn ?? "-"} 시행`);
-        notices.push(text);
-        noteParts.push("할당관세 규정 개정");
-        log(`안내: ${text}`);
-      }
-    } catch (e) {
-      log(`할당관세 별표를 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
-    }
+  // 할당관세 규정(50단계, 53단계 고침): 우리 품목 대상·세율이 앞 판과 달라진 개정만 변경 내역에 남고(runLawStep),
+  // 그때만 메일 "■ 확인할 것"에 새 판 우리 품목과 바뀐 것을 한 줄
+  if (law.quotaNotice) {
+    notices.push(law.quotaNotice);
+    noteParts.push("할당관세 규정 개정(우리 품목 바뀜)");
+    log(`안내: ${law.quotaNotice}`);
   }
   // ---- 5-1-1. 덤핑방지관세(국가법령정보, 2026-12-04 28단계). 목록 2번 + 바뀐 규칙만 본문. 실패해도 계속, 연속 실패 세기에는 넣지 않는다 ----
   const ad = await runAntidumpingStep({ db, dryRun, startedAt, log, progress: opts.progress });
@@ -541,8 +546,28 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     // 알림 꺼진 품목의 변경 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
     const alertChanges = allChanges.filter((c) => c.item_no == null || !alertsOff.has(c.item_no));
     // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
+    const lawNotices = [...noticeStep.newNotices, ...agency.newNotices];
     const lawItems =
-      db && alertChanges.some((c) => c.source === "law") ? await loadLawItems(db).catch(() => undefined) : undefined;
+      db && (alertChanges.some((c) => c.source === "law") || lawNotices.length > 0) ? await loadLawItems(db).catch(() => undefined) : undefined;
+    // 타법개정 판(53단계): 바뀌게 한 법령을 찾는다(그런 줄마다 목록 1번). 실패하면 "다른 법 개정에 따라 바뀜"만
+    const revisionCauses = new Map<string, RevisionCause | null>();
+    for (const c of alertChanges) {
+      const p = c.source === "law" ? parseLawVersionText(c.after_value) : null;
+      if (!p || !/^타법/.test(p.revisionType ?? "") || !p.no || !p.promulgatedOn || getLawAdapter().source !== "real") continue;
+      revisionCauses.set(lawCauseKey(c), await findRevisionCause(getLawAdapter(), c.name_ko ?? "", p.no, p.promulgatedOn));
+    }
+    // 새 해외 문서(53단계): 해외 확인(06:30)은 메일을 보내지 않고, 이 메일(07:30)에 그 전 24시간 동안 처음 본 문서를 넣는다(하루 한 통)
+    let overseasDocs: AlertOverseasDoc[] = [];
+    if (db) {
+      try {
+        const since = new Date(startedAt.getTime() - 24 * 3600_000).toISOString();
+        const r = await loadOverseasAlertDocs(db, since, items);
+        overseasDocs = r.docs;
+        log(`새 해외 문서(지난 24시간): ${r.total}건${r.total > r.docs.length ? ` (메일에는 앞 ${r.docs.length}건)` : ""}`);
+      } catch (e) {
+        log(`새 해외 문서를 읽지 못했습니다(메일은 그 묶음 없이): ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     const message = buildRegulationAlert({
       changes: alertChanges,
       failures: alertFailures,
@@ -550,7 +575,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       to,
       notices,
       lawItems,
-      lawNotices: [...noticeStep.newNotices, ...agency.newNotices],
+      lawNotices,
+      overseasDocs,
+      revisionCauses,
     });
     log("");
     log("== 알림 메일");
@@ -700,6 +727,8 @@ type LawStepResult = {
   record: boolean; // collection_runs에 남길지(법령 표에 썼거나 쓰려다 실패)
   success: boolean;
   errorText?: string;
+  /** 할당관세 규정 개정에서 우리 품목이 바뀌었을 때 메일 안내 한 줄(53단계). 그대로면 없음 */
+  quotaNotice?: string;
 };
 
 /**
@@ -717,6 +746,7 @@ async function runLawStep(ctx: {
   startedAt: Date;
   log: (line: string) => void;
   progress?: (text: string) => void;
+  items: readonly { no: number; nameKo: string; hs6: string }[]; // 할당관세 별표 비교(53단계)
 }): Promise<LawStepResult> {
   const { db, dryRun, simulate, startedAt, log } = ctx;
   const adapter = getLawAdapter();
@@ -783,6 +813,28 @@ async function runLawStep(ctx: {
     }
 
     const plan = planLaws(existing, fetched, today);
+    // 할당관세 규정(53단계 담당자 결정): 개정돼도 앞 판·새 판 별표의 우리 품목 대상·세율이 같으면 변경 내역·메일에 남기지 않는다.
+    // 법령 표의 판은 새 판으로 바꾼다(plan.update 그대로). 별표를 읽지 못하면 줄을 남기고 원문을 확인하라고 알린다(본문 2번 요청)
+    const qi = plan.changes.findIndex((c) => c.name_ko === TARIFF_QUOTA_LAW);
+    const qu = plan.update.find((u) => u.version.name === TARIFF_QUOTA_LAW && u.changed);
+    const qOld = qu ? existing.find((r) => r.id === qu.id) : undefined;
+    if (qi >= 0 && qu && qOld) {
+      const label = `${qu.version.promulgatedOn ?? "-"} 공포, ${qu.version.effectiveOn ?? "-"} 시행`;
+      try {
+        const before = await loadQuotaHits(adapter, qOld.versionKey, ctx.items);
+        const after = await loadQuotaHits(adapter, qu.version.versionKey, ctx.items);
+        const diff = quotaDiff(before, after);
+        if (diff.same) {
+          plan.changes.splice(qi, 1);
+          log(`할당관세 규정 개정(${label}): 우리 품목 대상·세율이 그대로라 변경 내역·메일에 남기지 않습니다(판만 새로).`);
+        } else {
+          result.quotaNotice = quotaChangeNotice(diff, after, label);
+        }
+      } catch (e) {
+        result.quotaNotice = `할당관세 규정이 개정됐습니다(${label}). 별표를 읽지 못해 우리 품목 변화를 확인하지 못했습니다. 원문을 확인하세요.`;
+        log(`할당관세 별표를 읽지 못했습니다(개정 줄은 남김): ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     result.changes = plan.changes;
     if (plan.firstRun) {
       result.baselineSaved = plan.insert.length;
@@ -968,7 +1020,7 @@ async function runAgencyNoticesStep(ctx: {
     for (const e of errors) log(`  실패: ${e}`);
     out.newNotices = plan.lines
       .filter((l) => l.action === "새로")
-      .map((l) => ({ kind: "행정" as const, title: `${l.notice.title} (${l.notice.agency})`, endsOn: l.notice.endsOn, url: l.notice.url }));
+      .map((l) => ({ kind: "행정" as const, title: `${l.notice.title} (${l.notice.agency})`, endsOn: l.notice.endsOn, url: l.notice.url, lawName: l.law.name }));
     if (errors.length) {
       out.success = false;
       out.errorText = errors.join("\n").slice(0, 4000);
@@ -1170,7 +1222,7 @@ async function runNoticeStep(ctx: {
     }
     out.newNotices = plan.lines
       .filter((l) => l.action === "새로" && l.notice.status !== "취소")
-      .map((l) => ({ kind: l.notice.kind, title: l.notice.title, endsOn: l.notice.endsOn, url: noticePageUrl(l.notice.kind, l.notice.seq) }));
+      .map((l) => ({ kind: l.notice.kind, title: l.notice.title, endsOn: l.notice.endsOn, url: noticePageUrl(l.notice.kind, l.notice.seq), lawName: l.law.name }));
     out.note = `걸림 ${plan.lines.length}건 / 새로 ${n("새로")}건 / 고침 ${n("고침")}건`;
     if (canWrite) {
       out.record = true;

@@ -99,7 +99,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
       active: onChanges && (view.kind === "class" || view.kind === "hazmat" || view.kind === "hs"),
       tagLabel: "해당 품목",
       tags: mergeTags([...summary.hazmat.items, ...summary.hs.items]).map((t) => itemTag(t, "class", "품목 분류 변경", view)),
-      info: "위험물·유해화학물질 지정: 국내 위험물(위험물안전관리법)·해상 운송 위험물(IMDG) 여부가 바뀐 줄과, 인체급성·만성·생태유해성물질, 제한·금지물질, 사고대비물질 지정 고시에서 우리 품목이 지정·해제된 줄. HS 코드: 「관세ㆍ통계통합품목분류표」 고시(HS 10자리 번호·품명)가 바뀐 줄. 두 가지를 더한 수이고, 국내 변경에도 같이 세어집니다. 새 HS부호 파일이 올라온 것은 화면 위 안내로 알려 드립니다.",
+      info: "위험물·유해화학물질 지정: 국내 위험물(위험물안전관리법)·해상 운송 위험물(IMDG) 여부가 바뀐 줄, 국내 위험물 종류(품명)·해상 IMDG 등급·용기등급이 바뀐 줄과, 인체급성·만성·생태유해성물질, 제한·금지물질, 사고대비물질 지정 고시에서 우리 품목이 지정·해제된 줄. HS 코드: 「관세ㆍ통계통합품목분류표」 고시(HS 10자리 번호·품명)가 바뀐 줄과, 우리 품목 HS 코드가 HS부호 파일에서 없어지거나 나뉜 줄. 두 가지를 더한 수이고, 국내 변경에도 같이 세어집니다. 새 HS부호 파일이 올라온 것은 화면 위 안내로 알려 드립니다.",
       extra: (
         <>
           <span className="text-[12.5px] font-semibold text-ink tabular-nums">
