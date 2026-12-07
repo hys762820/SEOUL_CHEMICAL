@@ -10,7 +10,7 @@
 
 import type { NewsArticle } from "./collect";
 import { titleHas, withoutLookalikes } from "./importance";
-import { BRIEFING_GOV_TRADE_WORDS, BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS, TRADE_CHEMICAL_WORDS } from "./keywords";
+import { BRIEFING_GOV_TRADE_WORDS, BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS, GOV_IGNORE_WORDS, TRADE_CHEMICAL_WORDS } from "./keywords";
 import { dropSameEvent } from "./same-event";
 import { dedupeSimilar } from "./text";
 
@@ -138,16 +138,15 @@ export function pickCommon(domestic: NewsArticle[], overseas: NewsArticle[], pro
 
 /** 홈 화면에 보여 줄 주요 소식 수 (홈 "알아둘 소식" 줄. 2026-12-07 사용자 결정: 3 → 5건) */
 export const HOME_TOP_LIMIT = 5;
-/** 홈 5건 중 회사 품목 기사 자리 (나머지 2자리는 덤핑·화학 무역 소식. 2026-12-07 사용자 결정) */
-export const HOME_PRODUCT_SLOTS = 3;
 
 /**
  * 홈에서 맨 앞에 올리는 덤핑·반덤핑 말 ("반덤핑"은 "덤핑"에 걸린다).
  * 2026-12-07 사용자 결정: "화학 산업 + 무역과 관련된 진짜 중요한 소식, 특히 덤핑·반덤핑"
  */
 export const HOME_DUMPING_WORDS = ["덤핑", "dumping", "antidumping"];
-/** 덤핑 기사는 드물어서(60일에 2건꼴) 최근 7일이 아니라 이 기간까지 본다 */
-export const HOME_DUMPING_DAYS = 30;
+/** 덤핑 기사는 드물어서(60일에 2건꼴) 최근 7일이 아니라 이 기간까지 본다.
+ * 2026-12-07 사용자 결정: 30일 → 14일 (17일 전 덤핑 기사가 오늘 나온 공급 차질 기사보다 위에 있어 오래된 소식처럼 보였다) */
+export const HOME_DUMPING_DAYS = 14;
 /** 홈에서 덤핑 다음으로 올리는 무역 조치 말 (관세·수출입 규제 등) */
 export const HOME_TRADE_WORDS = [
   ...BRIEFING_GOV_TRADE_WORDS,
@@ -177,16 +176,50 @@ function titleHasAny(a: NewsArticle, words: string[]): boolean {
 }
 
 /**
+ * 무역 이슈 묶음에서 빼는 말: 회사와 먼 산업만 다룬 무역 기사, 무역 조치가 아닌 관세청 소식 (2026-12-07)
+ * (무역 이슈는 품목 제한 없이 받지만 "반도체 수출 통제", "관세 체납자 명단공개" 같은 기사는 업무와 멀다)
+ */
+export const HOME_TRADE_EXCLUDE = [
+  "반도체", "자동차", "중국차", "車", "전기차", "배터리", "철강", "스마트폰", "TSMC",
+  "체납", "마약", "밀수", "직구",
+  "chip", "semiconductor", "automaker", "electric vehicle", "steel", "smartphone", "tsmc",
+];
+
+/**
+ * 위험 신호(제재) 말: 반덤핑·상계관세·세이프가드, 수출 금지·통제·제한, 수입 금지·규제, 관세 부과·인상 등.
+ * 2026-12-07 회사 담당자 강조: "반덤핑, 수출·수입 제재 같은 부정적인 뉴스를 홈에서 확인하고 싶다"
+ */
+export const HOME_SANCTION_WORDS = [
+  "반덤핑", "덤핑", "상계관세", "세이프가드", "수출 통제", "수출통제", "수출 금지", "수출금지", "수출 제한", "수출 중단",
+  "수입 금지", "수입금지", "수입 규제", "수입 제한", "관세 부과", "관세 인상", "보복 관세", "추가 관세", "제재", "쿼터", "301조",
+  "anti-dumping", "antidumping", "dumping", "countervailing", "safeguard", "export ban", "export control", "export curb",
+  "export restriction", "export halt", "import ban", "sanction", "quota", "retaliat",
+];
+/** 좋은 소식(관세 인하·면제·혜택, 협상 재개 등)은 위험 신호로 보지 않는다. 뉴스 탭 목록에는 그대로 보인다 */
+/** 수출입 금지·제한 (말이 떨어져 있어도 함께 있으면 제재로 본다). "ban" 하나만은 Bangladesh 등에 걸려 쓰지 않는다 */
+export const HOME_BAN_WORDS = ["ban on", "bans", "banned", "banning", "curb", "restrict", "금지", "제한"];
+export const HOME_TRADE_FLOW_WORDS = ["export", "import", "수출", "수입"];
+export const HOME_POSITIVE_WORDS = ["인하", "면제", "철회", "완화", "낮춘다", "낮춰", "혜택", "협상 재개", "exemption", "exempt", "lifts", "lifted", "eases", "cut tariff", "tariff cut"];
+/** 회사 품목 공급 차질 말: 설비·생산 중단, 공급 부족, 공장 폐쇄·사고 */
+export const HOME_SUPPLY_WORDS = [
+  "가동 중단", "생산 중단", "공급 중단", "공급 부족", "부족", "폐쇄", "화재", "폭발", "불가항력",
+  "halt", "shutdown", "shut down", "shortage", "closure", "outage", "force majeure", "fire", "explosion",
+];
+
+/**
  * 주요 소식 고르기. 뉴스 화면 맨 위 "주요 소식"(국내·해외 칸)과 홈 화면 "알아둘 소식"이 같은 순서를 쓴다
  * (2026-12-07 사용자 결정: 홈 5건 = 주요 소식 맨 위 기사들. 두 곳 기준이 달라 헷갈려서 맞췄다).
- * 회사 품목 기사를 맨 앞에 두고(2026-12-07 회사 의견), 그 안팎에서 화학 산업 + 무역 소식을 먼저, 특히 덤핑·반덤핑.
- *   1) 화학 덤핑·반덤핑 기사: 최근 30일 (드물어서 7일보다 길게 본다)
- *   2) 회사 품목의 무역 조치 기사(관세·수출 금지·수출 통제 등): 최근 7일
- *   3) 회사 품목이 아닌 화학 산업의 무역 조치 기사: 최근 7일
- *   4) 남은 자리: 뉴스 화면 "주요 소식" 규칙(pickBrief) 중 화학·품목 기사. 최근 7일
- * 모든 묶음은 제목에 회사 품목이나 화학 말(HOME_CHEMICAL_WORDS)이 있어야 한다. 정부 발표도 같다. 의견 글은 뺀다.
- * 2)~4)는 AI 관련 적음 제외. 각 묶음 안에서는 회사 품목 기사 먼저, 그다음 긴급 → 주의 → 일반, 최신순.
- * 같은 기사·같은 소식(국내·해외)은 하나만 둔다.
+ *
+ * 2026-12-07 회사 담당자가 거듭 강조한 "반덤핑·수출입 제재 같은 부정적인 뉴스를 홈에서 먼저" + 수입 회사 입장의 중요도로 고른다.
+ * (같은 날 미팅 순서 "무역 이슈 > 화학 원료 > 품목"을 칸막이로 적용하자 한국 수출 쪽·일반 통상 기사가 홈을 채우고
+ *  "이란 석유화학 요소 설비 중단" 같은 품목 공급 차질이 밀려서 바꿨다)
+ *   1) 화학·품목 관련 제재: 제목에 위험 신호 말(HOME_SANCTION_WORDS) + 화학·품목 말
+ *   2) 회사 품목 공급 차질: 제목에 품목 이름 + 설비 중단·공급 부족 같은 말(HOME_SUPPLY_WORDS). 품목마다 1건
+ *   3) 한국을 겨냥한 제재: 위험 신호 말 + 국내 기사이거나 한국을 다룬 기사 (미국 관세, 한국 제품 반덤핑 등)
+ *   4) 그 밖의 제재 속보: 위험 신호 말만 (품목 제한 없음)
+ *   5) 그 뒤로 뉴스 화면 "주요 소식" 규칙(pickBrief)의 화학 원료 전반 → 회사 품목 기사 (주요 소식 칸을 채운다)
+ * 관세 인하·면제·혜택 같은 좋은 소식(HOME_POSITIVE_WORDS)은 1)~4)에서 뺀다. 회사와 먼 산업만 다룬 기사·관세청 체납 소식(HOME_TRADE_EXCLUDE)도 뺀다.
+ * 덤핑·반덤핑은 최근 14일(HOME_DUMPING_DAYS), 나머지는 7일. 각 묶음 안에서는 긴급 → 주의 → 일반, 최신순. 의견 글·AI 관련 적음은 뺀다. 같은 기사·같은 소식은 하나만.
  * now 를 주지 않으면 날짜로 거르지 않는다 (자동 테스트용).
  * keepOrder(네이버를 켰을 때)면 날짜로 다시 줄 세우지 않는다 (네이버가 준 순서를 지킨다).
  */
@@ -194,49 +227,86 @@ export function pickHeadlines(
   domestic: NewsArticle[],
   overseas: NewsArticle[],
   productWords: string[],
-  options: { keepOrder?: boolean; now?: number } = {},
+  options: { keepOrder?: boolean; now?: number; ranking?: string[] } = {},
 ): NewsArticle[] {
   const within = (a: NewsArticle, days: number) =>
     options.now === undefined || !a.publishedAt || new Date(a.publishedAt).getTime() >= options.now - days * DAY_MS;
   const recent = (a: NewsArticle) => within(a, BRIEF_DAYS) && !a.aiNote;
-  const all = [...domestic, ...overseas];
+  const all = [...domestic, ...overseas].filter((a) => !a.aiNote && !isOpinion(a));
   const isProduct = (a: NewsArticle) => titleHasAny(a, productWords);
-  const ok = (a: NewsArticle) => (isProduct(a) || titleHasAny(a, HOME_CHEMICAL_WORDS)) && !isOpinion(a);
-  const isTrade = (a: NewsArticle) => titleHasAny(a, HOME_TRADE_WORDS);
+  const isChemical = (a: NewsArticle) => isProduct(a) || titleHasAny(a, HOME_CHEMICAL_WORDS);
+  // "관세청"·"관세행정"의 "관세"는 무역 말로 치지 않는다 (관세청 행사·체납 소식이 걸리지 않게)
+  const tradeTitle = (a: NewsArticle): NewsArticle => {
+    const strip = (t: string) => GOV_IGNORE_WORDS.reduce((x, w) => x.replaceAll(w, " "), t);
+    return { ...a, title: strip(a.title), titleKo: a.titleKo ? strip(a.titleKo) : a.titleKo };
+  };
+  const domesticUrls = new Set(domestic.map((a) => a.url));
+  const aboutKorea = (a: NewsArticle) => domesticUrls.has(a.url) || titleHasAny(a, ["한국", "korea", "korean"]);
   const order = (list: NewsArticle[]) =>
     // Array.prototype.sort 는 같은 값이면 원래 순서를 지킨다(안정 정렬)
     [...list].sort(
       (a, b) =>
-        Number(isProduct(b)) - Number(isProduct(a)) ||
         IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance] ||
         (options.keepOrder ? 0 : b.publishedAt.localeCompare(a.publishedAt)),
     );
 
-  const dumping = order(all.filter((a) => within(a, HOME_DUMPING_DAYS) && titleHasAny(a, HOME_DUMPING_WORDS) && ok(a)));
-  const productTrade = order(all.filter((a) => recent(a) && isTrade(a) && isProduct(a) && ok(a)));
-  const chemicalTrade = order(all.filter((a) => recent(a) && isTrade(a) && !isProduct(a) && ok(a)));
-  const rest = order(
-    [
-      ...pickBrief(domestic.filter(recent), productWords, { keepOrder: options.keepOrder, limit: BRIEF_MORE_LIMIT }).items,
-      ...pickBrief(overseas.filter(recent), productWords, { limit: BRIEF_MORE_LIMIT }).items,
-    ].filter(ok),
-  );
+  const isSanction = (a: NewsArticle) => {
+    const t = tradeTitle(a);
+    // "six-month ban on mineral fertilizer exports", "수출 6개월 금지"처럼 말이 떨어져 있어도 수출입 금지·제한으로 본다
+    const banTrade = titleHasAny(t, HOME_BAN_WORDS) && titleHasAny(t, HOME_TRADE_FLOW_WORDS);
+    if (!(titleHasAny(t, HOME_SANCTION_WORDS) || banTrade) || titleHasAny(t, HOME_POSITIVE_WORDS) || titleHasAny(a, HOME_TRADE_EXCLUDE)) return false;
+    return within(a, titleHasAny(t, HOME_DUMPING_WORDS) ? HOME_DUMPING_DAYS : BRIEF_DAYS);
+  };
+  const sanctions = all.filter(isSanction);
+  const chemSanctions = order(sanctions.filter(isChemical));
+  const koreaSanctions = order(sanctions.filter((a) => !isChemical(a) && aboutKorea(a)));
+  const otherSanctions = order(sanctions.filter((a) => !isChemical(a) && !aboutKorea(a)));
+  // 품목 공급 차질은 품목마다 1건 (같은 광산 폐쇄 소식이 여러 건 오르지 않게)
+  // 제목에 걸린 품목 말이 하나라도 겹치면 같은 품목으로 본다
+  // ("제설용 소금"+"road salt" 기사와 "road salt" 기사는 같은 소금 부족 소식)
+  const productHits = (a: NewsArticle) => productWords.filter((w) => titleHasAny(a, [w]));
+  const isSupply = (a: NewsArticle) => isProduct(a) && titleHasAny(a, HOME_SUPPLY_WORDS);
+  const supplySeen = new Set<string>();
+  const sameSupply = (a: NewsArticle) => productHits(a).some((w) => supplySeen.has(w));
+  const supply = order(all.filter((a) => within(a, BRIEF_DAYS) && isSupply(a))).filter((a) => {
+    if (sameSupply(a)) return false;
+    productHits(a).forEach((w) => supplySeen.add(w));
+    return true;
+  });
+  const brief = [
+    ...pickBrief(domestic.filter(recent), productWords, { keepOrder: options.keepOrder, limit: BRIEF_MORE_LIMIT }).items,
+    ...pickBrief(overseas.filter(recent), productWords, { limit: BRIEF_MORE_LIMIT }).items,
+  ].filter((a) => isChemical(a) && !isOpinion(a));
+  const chemical = order(brief.filter((a) => !isProduct(a)));
+  // 같은 품목의 다른 공급 차질 기사는 뒤 묶음에서도 다시 올리지 않는다 (페인스빌 소금 부족 기사가 두 번 보였다)
+  const products = order(brief.filter((a) => isProduct(a) && !(isSupply(a) && !supply.includes(a) && sameSupply(a))));
 
   // 같은 기사(주소)는 한 번만, 같은 소식이 국내·해외에 함께 오면 하나만 둔다.
   // 해외 기사는 한국어 번역 제목으로 견주어야 국내 기사와 비교된다 (2026-12-05)
   const seen = new Set<string>();
-  const picked = [...dumping, ...productTrade, ...chemicalTrade, ...rest].filter((a) => (seen.has(a.url) ? false : (seen.add(a.url), true)));
+  const picked = [...chemSanctions, ...supply, ...koreaSanctions, ...otherSanctions, ...chemical, ...products].filter((a) =>
+    seen.has(a.url) ? false : (seen.add(a.url), true),
+  );
   const kept = new Set(dedupeSimilar(picked.map((a, i) => ({ i, title: a.titleKo ?? a.title, summary: a.summary }))).map((x) => x.i));
   // 제목이 달라도 같은 사건(같은 무역 조치·같은 나라 또는 같은 운하, 3일 안)은 하나만 (same-event.ts, 목록과 같은 규칙)
-  const merged = dropSameEvent(picked.filter((_, i) => kept.has(i)), [...productWords, ...HOME_CHEMICAL_WORDS]);
-  // 회사 품목 기사를 맨 앞에 3건, 그다음 덤핑·화학 무역 소식 2건 (2026-12-07 회사 의견 "홈 뉴스는 우리 품목이 먼저" + 사용자 결정).
-  // 품목 기사가 3건보다 적으면 덤핑·무역 소식이, 덤핑·무역 소식이 2건보다 적으면 품목 기사가 남은 자리를 채운다.
-  // 품목 기사끼리·나머지끼리는 위 순서(덤핑 → 무역 조치 → 그 밖의 주요 소식) 그대로
-  const products = merged.filter(isProduct);
-  const others = merged.filter((a) => !isProduct(a));
-  const head = products.slice(0, HOME_PRODUCT_SLOTS);
-  const otherSlots = HOME_TOP_LIMIT - head.length;
-  return [...head, ...others.slice(0, otherSlots), ...products.slice(HOME_PRODUCT_SLOTS), ...others.slice(otherSlots)];
+  const ruled = dropSameEvent(picked.filter((_, i) => kept.has(i)), [...productWords, ...HOME_CHEMICAL_WORDS]);
+  return applyRanking(ruled, options.ranking ?? []);
+}
+
+/** 수집할 때 AI 에게 순위를 맡기는 홈 후보 수 (규칙 순서의 맨 앞 15건) */
+export const HOME_AI_CANDIDATES = 15;
+
+/**
+ * AI 가 매긴 홈 순위(기사 주소, 1위부터)대로 다시 줄 세운다 (2026-12-07 사용자 결정).
+ * 순위에 있는 기사가 먼저(순위 차례), 순위에 없는 기사는 그 뒤에 규칙 순서 그대로.
+ * 순위에 있어도 지금 목록에 없는 기사(숨김·스크랩·기간 지남)는 건너뛰어 다음 기사가 자리를 채운다.
+ * 순위가 비어 있으면(AI 키 없음·실패·첫 수집 전) 규칙 순서 그대로.
+ */
+export function applyRanking(list: NewsArticle[], ranking: string[]): NewsArticle[] {
+  if (ranking.length === 0) return list;
+  const rankOf = new Map(ranking.map((url, i) => [url, i]));
+  const ranked = list.filter((a) => rankOf.has(a.url)).sort((a, b) => rankOf.get(a.url)! - rankOf.get(b.url)!);
+  return [...ranked, ...list.filter((a) => !rankOf.has(a.url))];
 }
 
 /** 홈 화면용 주요 소식: pickHeadlines 의 맨 앞 5건 (국내·해외를 합친 순서) */
@@ -244,7 +314,7 @@ export function pickHomeTop(
   domestic: NewsArticle[],
   overseas: NewsArticle[],
   productWords: string[],
-  options: { keepOrder?: boolean; limit?: number; now?: number } = {},
+  options: { keepOrder?: boolean; limit?: number; now?: number; ranking?: string[] } = {},
 ): NewsArticle[] {
   return pickHeadlines(domestic, overseas, productWords, options).slice(0, options.limit ?? HOME_TOP_LIMIT);
 }

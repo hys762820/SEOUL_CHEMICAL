@@ -10,7 +10,7 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { friendlyError } from "./messages";
 import { NAVER_ENABLED } from "./keywords";
-import { OVERSEAS_SKIP_HOURS, runNewsCollection } from "./run-collection";
+import { AI_SOURCE, HOME_RANK_SOURCE, OVERSEAS_SKIP_HOURS, runNewsCollection } from "./run-collection";
 
 const COOLDOWN_MINUTES = 10;
 
@@ -24,6 +24,7 @@ const LABEL: Record<string, string> = {
   "news-gov": "정부 보도자료",
   "news-finlight": "finlight(국내 경제지)",
   "news-ai": "같은 기사 찾기(AI)",
+  [HOME_RANK_SOURCE]: "홈 소식 순위(AI)",
 };
 
 /**
@@ -63,7 +64,9 @@ export async function collectNewsNow(): Promise<CollectNowResult> {
   // 해외(NewsData)는 최근 6시간 안에 받았으면 건너뛴다 (하루 무료 사용량 아끼기)
   const results = await runNewsCollection(`지금 수집 버튼 · ${user.email}`, { skipRecentOverseas: true });
   // 결과는 한 줄로 짧게 (2026-12-03 팀 의견: 출처별로 길게 늘어놓지 않기). 실패한 출처만 이유를 붙인다.
-  const saved = results.reduce((n, r) => n + r.saved, 0);
+  // 새 기사 수에는 기사를 받는 출처만 센다. AI 결과(같은 기사 찾기 건수·홈 순위 건수)는 새 기사가 아니다
+  // (2026-12-07 직원 입장 점검: 새 기사가 0건인데 홈 순위 15건이 더해져 "새 기사 15건"으로 보였다)
+  const saved = results.filter((r) => r.source !== AI_SOURCE && r.source !== HOME_RANK_SOURCE).reduce((n, r) => n + r.saved, 0);
   const translated = results.reduce((n, r) => n + (r.translated ?? 0), 0);
   const skipped = results.find((r) => r.skipped);
   const failed = results.filter((r) => r.error || r.translateError);

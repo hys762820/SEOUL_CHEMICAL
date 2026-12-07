@@ -17,12 +17,12 @@ function art(id: string, importance: NewsArticle["importance"], day: number, tit
 }
 
 describe("pickHomeTop", () => {
-  it("국내·해외를 합쳐 긴급 → 주의 → 일반, 같은 중요도는 최신순 (무역 조치 기사가 먼저)", () => {
+  it("국내·해외를 합쳐 제재 → 품목 공급 차질 → 나머지(긴급 → 주의 → 일반)", () => {
     const domestic = [art("d1", "주의", 4, "가성소다 수출 제한 A"), art("d2", "일반", 5, "요소 재고 B")];
     const overseas = [art("o1", "긴급", 1, "황산 공장 폭발 C"), art("o2", "주의", 3, "염화칼슘 관세 D")];
     const top = pickHomeTop(domestic, overseas, ["가성소다", "요소", "황산", "염화칼슘"]);
-    // d1·o2 는 무역 조치(수출 제한·관세) 기사라 먼저, 나머지는 긴급 → 일반
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["d1", "o2", "o1", "d2"]);
+    // d1 은 수출 제한(제재), o1 은 품목 공급 차질(폭발), 나머지는 주의 → 일반
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["d1", "o1", "o2", "d2"]);
   });
 
   it("최대 5건", () => {
@@ -32,44 +32,37 @@ describe("pickHomeTop", () => {
     expect(pickHomeTop(many, [], ["가성소다"])).toHaveLength(5);
   });
 
-  it("품목 기사 먼저, 그다음 덤핑·반덤핑 → 무역 조치 순. 덤핑 기사는 30일·AI 관련 적음도 넣는다", () => {
+  it("위험 신호 먼저: 화학 제재(덤핑은 14일까지) → 품목 공급 차질 → 일반 제재 → 화학 원료 전반 → 회사 품목", () => {
     const now = new Date("2026-12-07T00:00:00Z").getTime();
     const domestic = [
-      art("urgent", "긴급", 6, "가성소다 공장 화재로 생산 중단"),
-      art("tariff", "주의", 5, "요소 관세 인하"),
-      { ...art("dump", "일반", 1, "중국, 한국산 화학 소재 반덤핑 관세 연장"), publishedAt: "2026-11-15T00:00:00Z", aiNote: "관련 적음" },
+      art("prod", "긴급", 6, "가성소다 가격 강세"),
+      art("supply", "주의", 6, "가성소다 공장 화재로 생산 중단"),
+      art("chem", "주의", 6, "석유화학 업계 감산 확대"),
+      art("tariff", "주의", 5, "미국, 수입품 관세 인상 발표"),
+      { ...art("dump", "일반", 1, "중국산 PET 수지 반덤핑 관세 부과"), publishedAt: "2026-11-25T00:00:00Z" },
+      // 14일보다 오래된 덤핑 기사는 빠진다 (22일 전)
+      { ...art("olddump", "긴급", 1, "인도산 석유화학 수지 반덤핑 조사 개시"), publishedAt: "2026-11-15T00:00:00Z" },
     ];
-    const overseas = [art("ad", "일반", 3, "US anti-dumping duty on Chinese chemical imports")];
-    const top = pickHomeTop(domestic, overseas, ["가성소다", "요소"], { now });
-    // 회사 품목 기사(tariff·urgent)가 먼저, 그다음 덤핑 기사(ad·dump) (2026-12-07 품목 3 + 덤핑·무역 2)
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["tariff", "urgent", "ad", "dump"]);
+    const top = pickHomeTop(domestic, [], ["가성소다"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["dump", "supply", "tariff", "chem", "prod"]);
   });
 
-  it("화학·품목 말이 없는 무역 기사는 정부 발표여도 넣지 않는다. 오래된 기사도 뺀다", () => {
+  it("무역 이슈는 품목 제한 없이 받되, 회사와 먼 산업·관세청 체납 소식과 오래된 기사는 뺀다", () => {
     const now = new Date("2026-12-07T00:00:00Z").getTime();
     const gov = (id: string, title: string) => ({ ...art(id, "주의", 5, title), source: "gov" as const });
     const domestic = [
-      art("tax", "주의", 5, "법인세 더 걷지만 관세 줄어"),
-      gov("gov", "내년도 할당관세 추진"),
-      gov("gov301", "美 301조 과잉생산 관세 대응 TF 회의"),
-      { ...gov("govchem", "Choline Chloride From China: Preliminary Affirmative Countervailing Duty Determination"), titleKo: "중국산 콜린염 상계관세 예비 판정" },
+      art("rare", "주의", 5, "중국, 희토류 수출 통제 강화"),
+      gov("quota", "내년도 할당관세 추진"),
+      art("chip", "주의", 5, "미국, 반도체 수출 통제 확대"),
+      gov("arrears", "관세 고액·상습 체납자 명단공개"),
+      gov("kcs", "관세청, 세관 직원 교육"),
       { ...art("old", "긴급", 1, "가성소다 수입 금지"), publishedAt: "2026-11-20T00:00:00Z" },
-      art("steel", "주의", 5, "철강 반덤핑 관세 부과"),
-      art("ev", "주의", 5, "中, 한국산 전기차 소재에 반덤핑 관세 연장"),
     ];
     const top = pickHomeTop(domestic, [], ["가성소다"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["govchem"]);
+    // 할당관세(관세를 낮추는 제도)는 제재가 아니라서 홈 위험 신호에 들지 않는다
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["rare"]);
   });
 
-  it("무역 기사는 회사 품목 기사 먼저, 그다음 품목이 아닌 화학 산업 기사", () => {
-    const now = new Date("2026-12-07T00:00:00Z").getTime();
-    const domestic = [
-      art("chem", "긴급", 6, "석유화학 제품 수출 통제 강화"),
-      art("prod", "일반", 4, "요소 수입 관세 인하"),
-    ];
-    const top = pickHomeTop(domestic, [], ["요소"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["prod", "chem"]);
-  });
 
   it("기사가 없으면 빈 목록", () => {
     expect(pickHomeTop([], [], ["가성소다"])).toEqual([]);
@@ -130,20 +123,65 @@ describe("홈 주요 소식: 같은 무역 사건 합치기 (2026-12-07)", () =>
   });
 });
 
-describe("홈 주요 소식: 품목 3건 + 덤핑·무역 2건 (2026-12-07)", () => {
+describe("홈: 반덤핑·수출입 제재 같은 위험 신호 먼저 (2026-12-07 담당자 요청)", () => {
   const now = new Date("2026-12-07T00:00:00Z").getTime();
-  const p = (id: string, title: string) => art(id, "주의", 5, title);
-  it("품목 기사가 많아도 덤핑·무역 소식 2자리를 남긴다", () => {
-    const domestic = [p("p1", "요소 가격 급등"), p("p2", "가성소다 공장 가동 중단"), p("p3", "요소 재고 바닥"), p("p4", "가성소다 수급 비상"),
-      p("d1", "중국산 화학제품 반덤핑 관세 부과"), p("t1", "인도, 화학물질 수출 금지")];
-    const top = pickHomeTop(domestic, [], ["요소", "가성소다"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["p1", "p2", "p3", "d1", "t1"]);
+  it("화학 제재 → 한국 관련 제재 → 해외 일반 제재. 관세 인하 같은 좋은 소식은 위험 신호 뒤, 제재 말이 없는 일반 무역 기사는 빠진다", () => {
+    const domestic = [
+      art("kr", "주의", 3, "한국산 타이어에 반덤핑 관세 부과"),
+      art("good", "주의", 3, "정부, 수입 원자재 관세 부담 낮춘다"),
+    ];
+    const overseas = [
+      art("ca", "주의", 6, "Canada imposes sanctions on Russian banks"),
+      art("talk", "주의", 6, "Canada backs down in Trump tariff talks"),
+      art("chem", "주의", 2, "Thailand chemical export ban"),
+    ];
+    const top = pickHomeTop(domestic, overseas, ["요소"], { now });
+    // good(원자재 관세 인하)은 제재가 아니라 '화학 원료 전반' 묶음으로 맨 뒤
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["chem", "kr", "ca", "good"]);
   });
-  it("덤핑·무역 소식이 적으면 품목 기사가 남은 자리를 채운다", () => {
-    const domestic = [p("p1", "요소 가격 급등"), p("p2", "가성소다 공장 가동 중단"), p("p3", "요소 재고 바닥"), p("p4", "가성소다 수급 비상"),
-      p("d1", "중국산 화학제품 반덤핑 관세 부과")];
-    const top = pickHomeTop(domestic, [], ["요소", "가성소다"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["p1", "p2", "p3", "d1", "p4"]);
+
+  it("말이 떨어져 있어도 수출입 금지면 제재로 본다 (ban on ... exports)", () => {
+    const overseas = [art("fert", "주의", 5, "Ministry proposes six-month ban on mineral fertilizer exports")];
+    const top = pickHomeTop([], overseas, ["요소"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["fert"]);
+  });
+
+  it("같은 품목 공급 차질은 1건만 (제목에 걸린 품목 말이 하나라도 겹치면 같은 품목)", () => {
+    const overseas = [
+      art("s1", "긴급", 6, "Town gets a third of road salt after mine shutdown"),
+      { ...art("s2", "주의", 5, "Town faces road salt shortage"), titleKo: "제설용 소금 부족 직면" },
+    ];
+    const top = pickHomeTop([], overseas, ["제설용 소금", "road salt"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["s1"]);
   });
 });
 
+describe("홈: AI 순위대로 줄 세우기 (2026-12-07)", () => {
+  const now = new Date("2026-12-07T00:00:00Z").getTime();
+  const overseas = [
+    art("a", "주의", 5, "Thailand chemical export ban"),
+    art("b", "긴급", 6, "Iran plant halts urea units"),
+    art("c", "주의", 4, "China imposes anti-dumping duty on caustic soda"),
+  ];
+  it("순위가 있으면 그 순서, 순위에 없는 기사는 뒤에 규칙 순서로", async () => {
+    const rule = pickHomeTop([], overseas, ["urea", "caustic soda"], { now }).map((a) => a.url.split("/").pop());
+    const top = pickHomeTop([], overseas, ["urea", "caustic soda"], { now, ranking: ["https://example.com/b"] });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["b", ...rule.filter((x) => x !== "b")]);
+  });
+  it("순위에 있지만 숨긴 기사(목록에 없음)는 건너뛰고 다음 기사가 채운다", () => {
+    const top = pickHomeTop([], overseas.slice(1), ["urea", "caustic soda"], {
+      now,
+      ranking: ["https://example.com/a", "https://example.com/c", "https://example.com/b"],
+    });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["c", "b"]);
+  });
+  it("순위가 비어 있으면(AI 키 없음·실패) 규칙 순서 그대로", () => {
+    const rule = pickHomeTop([], overseas, ["urea", "caustic soda"], { now });
+    expect(pickHomeTop([], overseas, ["urea", "caustic soda"], { now, ranking: [] })).toEqual(rule);
+  });
+  it("AI 답에서 없는 번호·같은 번호 두 번은 뺀다", async () => {
+    const { validRanking } = await import("../_adapters/article-ai/pairs");
+    const out = validRanking([{ id: 2, reason: "가" }, { id: 9, reason: "없는 번호" }, { id: 2, reason: "두 번" }, { id: 1, reason: 3 }], [{ id: 1 }, { id: 2 }]);
+    expect(out).toEqual([{ id: 2, reason: "가" }, { id: 1, reason: "" }]);
+  });
+});

@@ -134,3 +134,52 @@ describe("거래국 무역 (2026-12-07, 중국·인도·베트남·미국)", () 
     expect(keepTradeArticle("거래국 무역", title as string)).toBe(keep);
   });
 });
+
+describe("2026-12-07 서울케미칼 미팅 반영", () => {
+  it("모든 기본 품목(꺼 둔 고체연료 빼고)에 HS 코드가 있다", async () => {
+    const { PRODUCTS, PRODUCT_HS } = await import("../_lib/keywords");
+    const missing = PRODUCTS.filter((p) => p.ko !== "고체연료" && !PRODUCT_HS[p.ko]?.length).map((p) => p.ko);
+    expect(missing).toEqual([]);
+  });
+
+  it("검색칸에 HS 코드를 넣으면 그 품목으로 거른다", async () => {
+    const { productsByHs } = await import("../_lib/product-filter");
+    const filters = [
+      { name: "가성소다", words: ["가성소다", "caustic soda"], hs: ["2815.11", "2815.12"] },
+      { name: "요소", words: ["요소수", "urea"], hs: ["3102.10"] },
+    ];
+    expect(productsByHs("2815", filters).map((p) => p.name)).toEqual(["가성소다"]);
+    expect(productsByHs("3102.10", filters).map((p) => p.name)).toEqual(["요소"]);
+    expect(productsByHs("관세", filters)).toEqual([]);
+    expect(productsByHs("12", filters)).toEqual([]); // 4자리보다 짧으면 HS 코드로 보지 않는다
+  });
+
+  it("품목 거르기는 한국어 이름과 영어 이름(번역 제목 포함)을 모두 본다", async () => {
+    const { hasProductWord } = await import("../_lib/product-filter");
+    const words = ["가성소다", "caustic soda"];
+    expect(hasProductWord(art("a", "China caustic soda export curbs", 5), words)).toBe(true);
+    expect(hasProductWord(art("b", "x", 5, "중국, 가성소다 수출 제한"), words)).toBe(true);
+    expect(hasProductWord(art("c", "Urea prices fall", 5), words)).toBe(false);
+  });
+
+  it("해외 '기초 화학 원료'·국내 '화학 원료 시장' 규칙", () => {
+    const cat = DOMESTIC_CATEGORIES.find((c) => c.key === "chemical-market")!;
+    expect(matchesDomesticCategory("[단독] '여수 1호' 석유화학 사업재편 실타래 풀렸다", cat, [])).toBe(true);
+    expect(matchesDomesticCategory("석유화학주 강세…목표가 상향", cat, [])).toBe(false);
+    expect(keepTradeArticle("기초 화학 원료", "Special Story: Fomepizole Injection Can Help Save Victims Of Methanol Poisoning")).toBe(false);
+  });
+});
+
+describe("2026-12-07 2차 직원 입장 점검: 새로 들어온 엉뚱한 기사", () => {
+  it.each([
+    ["알칼리·염소 시장", "Nay Pyi Taw increases chlorine levels in water supply to prevent diarrhoeal diseases"],
+    ["비료·원료 시장", "Punjab Reports 5,142 Fertilizer Inspections in Two-Week Crackdown on Black Marketing"],
+    ["비료·원료 시장", "Organic fertiliser from waste meets farmers' demand"],
+  ])("%s 에서 뺌: %s", (topic, title) => {
+    expect(keepTradeArticle(topic, title)).toBe(false);
+  });
+  it("비료 가격 기사는 남김", () => {
+    expect(keepTradeArticle("비료·원료 시장", "MFSPEA sets Dec fertilizer reference prices for Yangon")).toBe(true);
+  });
+});
+
