@@ -1,4 +1,7 @@
-// 처음 보는 전화번호의 아파트명(기관명)을 찾는 외부 서비스의 모양
+// 처음 보는 전화번호의 거래처명(아파트 · 기관 · 기업)을 찾는 외부 서비스의 모양
+
+/** 후보를 찾은 곳: 카카오맵 · 구글 지도 · AI 웹 검색 */
+export type CandidateSource = "kakao" | "google" | "ai";
 
 export type PhoneCandidate = {
   name: string;
@@ -7,6 +10,10 @@ export type PhoneCandidate = {
   addressDetail: string;
   /** 직원이 맞는지 확인할 수 있는 출처 주소. 없으면 빈 값 */
   sourceUrl: string;
+  /** 찾은 곳(없으면 AI 웹 검색) */
+  source?: CandidateSource;
+  /** 업종(지도 서비스가 주는 분류. 예: "화학제품 제조"). 없으면 빈 값 */
+  category?: string;
 };
 
 export type PhoneLookup = {

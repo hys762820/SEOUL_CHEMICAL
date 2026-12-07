@@ -24,7 +24,7 @@ import {
   type VatMode,
 } from "../_lib/estimate";
 import { jpegToPdf } from "../_lib/pdf";
-import { buttonClass, headPrimaryButtonClass, headSecondaryButtonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { buttonClass, headPrimaryButtonClass, primaryButtonClass } from "./fields";
 import { Modal } from "./modal";
 import { snapshot } from "./snapshot";
 
@@ -149,75 +149,6 @@ export function usePrintEstimate(estimate: Estimate, template: EstimateTemplate)
   return { print, portal };
 }
 
-/** 저장 버튼 하나. 누르면 PDF 파일, 인쇄 중 하나를 고른다(견적서 엑셀은 쓰지 않아 뺐다, 2026-12-04 담당자 요청). */
-export function SaveMenu({
-  onPdf,
-  onPrint,
-  disabled = false,
-  busy = false,
-  label = "내려받기",
-  small = true,
-  secondary = false,
-}: {
-  onPdf: () => void;
-  onPrint: () => void;
-  disabled?: boolean;
-  busy?: boolean;
-  /** 버튼 이름 */
-  label?: string;
-  /** 위쪽 버튼 크기(35px, 이력관리 위 버튼이 보이는 크기와 같음, 기본). 2026-12-05 담당자 요청 */
-  small?: boolean;
-  /** 옆에 더 중요한 버튼(FAX 보내기)이 있으면 테두리 버튼으로 */
-  secondary?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [open]);
-
-  const item = (label: string, run: () => void) => (
-    <button
-      type="button"
-      role="menuitem"
-      className="flex h-10 w-full cursor-pointer items-center rounded-md px-3 text-left text-[13.5px] font-bold text-ink hover:bg-brand-sky-pale focus-visible:outline-2 focus-visible:outline-brand-sky"
-      onClick={() => {
-        setOpen(false);
-        run();
-      }}
-    >
-      {label}
-    </button>
-  );
-
-  return (
-    <div ref={box} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled || busy} className={secondary ? (small ? headSecondaryButtonClass : secondaryButtonClass) : small ? headPrimaryButtonClass : primaryButtonClass} onClick={() => setOpen(!open)}>
-        {busy ? "만드는 중" : label} <span aria-hidden>▾</span>
-      </button>
-      {open && (
-        <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-44 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
-          {item("PDF 파일 (.pdf)", onPdf)}
-          {item("인쇄", onPrint)}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /**
  * FAX 보내기(2026-12-07 회사 피드백: 견적서를 클릭 몇 번으로 팩스로).
  * 지금은 회사 복합기의 PC-FAX(프린터처럼 설치된 FAX 드라이버)로 보낸다. 웹 화면이 그 프로그램을 직접 누를 수는 없어서:
@@ -225,8 +156,41 @@ export function SaveMenu({
  * 앱이 직접 보내지 않으므로 '모의 발송' 규칙 대상이 아니다(직원이 복합기로 보낸다).
  * 공용 팩스 발송(lib/adapters/sender, 기상 담당)에 PDF 첨부가 생기면, 이 버튼이 접수의 팩스번호로 바로 보내도록 바꾼다(quote.md).
  */
-export function FaxButton({ fax, onPrint, disabled = false, small = true }: { fax: string; onPrint: () => void; disabled?: boolean; small?: boolean }) {
+export function FaxButton({
+  fax,
+  onPrint,
+  onPdf,
+  pdfBusy = false,
+  disabled = false,
+  small = true,
+}: {
+  fax: string;
+  /** 인쇄 창 열기(FAX 프린터 · 일반 인쇄 모두) */
+  onPrint: () => void;
+  /** 있으면 버튼 오른쪽 ▾ 에 'PDF로 내려받기 · 인쇄'를 둔다(내려받기 버튼을 따로 두지 않게 합침, 2026-12-07 담당자 요청) */
+  onPdf?: () => void;
+  pdfBusy?: boolean;
+  disabled?: boolean;
+  small?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const down = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    document.addEventListener("mousedown", down);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [menu]);
   const [number, setNumber] = useState(fax);
   const [copied, setCopied] = useState(false);
   const digits = number.replace(/[^\d]/g, "");
@@ -241,20 +205,59 @@ export function FaxButton({ fax, onPrint, disabled = false, small = true }: { fa
     }
   }
 
+  const base = small ? headPrimaryButtonClass : primaryButtonClass;
+  const item = (label: string, run: () => void) => (
+    <button
+      type="button"
+      role="menuitem"
+      className="flex h-10 w-full cursor-pointer items-center rounded-md px-3 text-left text-[13.5px] font-bold text-ink hover:bg-brand-sky-pale focus-visible:outline-2 focus-visible:outline-brand-sky"
+      onClick={() => {
+        setMenu(false);
+        run();
+      }}
+    >
+      {label}
+    </button>
+  );
   return (
     <>
-      <button
-        type="button"
-        disabled={disabled}
-        className={small ? headPrimaryButtonClass : primaryButtonClass}
-        onClick={() => {
-          setNumber(fax);
-          setCopied(false);
-          setOpen(true);
-        }}
-      >
-        <FaxIcon /> FAX 보내기
-      </button>
+      {/* 한 덩어리 버튼: 왼쪽 FAX 보내기, 오른쪽 ▾ 내려받기 메뉴 */}
+      <div ref={box} className="relative inline-flex">
+        <button
+          type="button"
+          disabled={disabled || pdfBusy}
+          className={`${base} ${onPdf ? "rounded-r-none" : ""}`}
+          onClick={() => {
+            setNumber(fax);
+            setCopied(false);
+            setOpen(true);
+          }}
+        >
+          <FaxIcon /> {pdfBusy ? "만드는 중" : "FAX 보내기"}
+        </button>
+        {onPdf && (
+          <>
+            <button
+              type="button"
+              aria-label="내려받기 메뉴(PDF · 인쇄)"
+              title="PDF로 내려받기 · 인쇄"
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              disabled={disabled || pdfBusy}
+              className={`${base} -ml-px rounded-l-none border-l-white/30 !px-2`}
+              onClick={() => setMenu(!menu)}
+            >
+              <span aria-hidden>▾</span>
+            </button>
+            {menu && (
+              <div role="menu" className="absolute top-full right-0 z-30 mt-1 w-48 rounded-lg border border-line bg-white p-1 shadow-[0_8px_24px_rgba(20,40,80,0.16)]">
+                {item("PDF로 내려받기 (.pdf)", onPdf)}
+                {item("인쇄", onPrint)}
+              </div>
+            )}
+          </>
+        )}
+      </div>
       <Modal
         open={open}
         onClose={() => setOpen(false)}

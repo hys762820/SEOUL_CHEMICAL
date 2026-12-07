@@ -7,7 +7,7 @@
 import { useState, useTransition } from "react";
 import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
-import { AskSent, EstimateDocument, FaxButton, SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { AskSent, EstimateDocument, FaxButton, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { PresetPicker, usePresets, useTemplate } from "./estimate-template";
 import { FitPage } from "./fit-page";
 import { GearIcon } from "./modal";
@@ -92,16 +92,8 @@ export function EstimateWorkspace({
       {/* 도구 줄. 문서 위에 붙어 있어 내리지 않고 저장할 수 있다. */}
       <div className={`${hasTools ? "" : "hidden"} sticky top-16 z-[5] flex flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur`}>
         {!hideSave && (
-          <>
-            {/* FAX 보내기(회사 복합기 PC-FAX). 보낸 뒤 '견적서 발송'으로 기록할지 묻는다 */}
-            <FaxButton fax={estimate.recipient.fax} onPrint={() => void exported(printer.print)} />
-            <SaveMenu
-              secondary
-              busy={pdf.busy}
-              onPdf={() => exported(pdf.savePdf)}
-              onPrint={() => exported(printer.print)}
-            />
-          </>
+          // FAX 보내기(회사 복합기 PC-FAX) + ▾ PDF · 인쇄. 내보낸 뒤 '견적서 발송'으로 기록할지 묻는다
+          <FaxButton fax={estimate.recipient.fax} onPrint={() => void exported(printer.print)} onPdf={() => void exported(pdf.savePdf)} pdfBusy={pdf.busy} />
         )}
         {controlled === undefined && <GearButton editing={editing} onClick={() => setEditing(!editing)} />}
         {tools}

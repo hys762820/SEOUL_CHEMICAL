@@ -29,6 +29,7 @@ import {
   type UnloadMethod,
 } from "../_lib/receipt";
 import { useStored } from "../_lib/use-stored";
+import { BusinessCheck } from "./business-check";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
 import { assignNextPreset, useTemplateOwner } from "./estimate-template";
@@ -600,7 +601,7 @@ export function ReceiptForm({ today }: { today: string }) {
               </p>
               {sourceUrl && (
                 <a href={sourceUrl} target="_blank" rel="noreferrer" className={`${secondaryButtonClass} mt-1`}>
-                  고른 AI 후보의 출처 확인 <span aria-hidden>↗</span>
+                  고른 후보를 지도 · 출처에서 확인 <span aria-hidden>↗</span>
                 </a>
               )}
               {selected && !loading && <LoadedNote fields={selected.fields} />}
@@ -612,6 +613,8 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
               {text("apartmentName", "거래처명", { required: true })}
               </div>
+              {/* 새 거래처(기업)면 사업자번호로 영업 중인지 국세청에 확인(저장하지 않음). 저장된 거래처를 골랐으면 숨긴다 */}
+              {!selected && <BusinessCheck key={phoneQuery} />}
 
               {/* 넓으면 한 줄에 세 칸씩 놓아 상세주소까지 내리지 않고 보이게 한다. */}
               <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 min-[560px]:grid-cols-2 min-[720px]:grid-cols-3">
