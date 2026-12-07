@@ -50,7 +50,7 @@ import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
 import { scrappedLinks } from "./scrap-store";
-import { deleteOldNaverArticles, OTHER_RETENTION_DAYS, readArticles, type StoredArticles } from "./store";
+import { deleteOldNaverArticles, loadHomeRanking, OTHER_RETENTION_DAYS, readArticles, type StoredArticles } from "./store";
 
 /**
  * 화면으로 보내는 기사 기간: DB 에 보관하는 90일 전부. 화면은 기본으로 최근 30일만 보이고,
@@ -385,7 +385,7 @@ export async function loadNewsForScreen() {
   await deleteExpiredHiddenArticles().catch((e) =>
     console.warn("[news] 오래된 숨김 기록 지우기 실패:", e instanceof Error ? e.message : e),
   );
-  const [rules, hidden, scrapped] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks()]);
+  const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(), loadHomeRanking()]);
   // 숨긴 기사와 스크랩한 기사는 뉴스 탭·주요 소식에서 뺀다 (스크랩한 기사는 스크랩 탭에서만 본다. 2026-12-04 회사 의견)
   const excluded = new Set([...hidden, ...scrapped]);
   const domestic = await settle(() => loadDomestic(rules, excluded));
@@ -410,6 +410,7 @@ export async function loadNewsForScreen() {
     })),
     productWords: rules.productWords, // 브리핑에서 회사 품목 관련 기사인지 볼 때 쓴다
     hiddenCount: hidden.size,
+    homeRanking, // 홈·주요 소식 AI 순위 (기사 주소, 1위부터. 비어 있으면 규칙 순서, 2026-12-07)
     now: Date.now(), // 화면을 만든 시각. 기간 계산 기준 (서버·브라우저 화면이 같게)
   };
 }
@@ -420,7 +421,7 @@ export async function loadNewsForScreen() {
  * 지난 기사 지우기도 하지 않는다(뉴스 화면과 예약 실행이 한다). 국내·해외를 동시에 읽어 홈이 빨리 뜨게 한다.
  */
 export async function loadNewsForHome() {
-  const [rules, hidden, scrapped] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks()]);
+  const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(), loadHomeRanking()]);
   const excluded = new Set([...hidden, ...scrapped]);
   const [domestic, overseas] = await Promise.all([
     settle(() => loadDomestic(rules, excluded)),
@@ -430,5 +431,5 @@ export async function loadNewsForHome() {
     naver: domestic.ok ? domestic.data.mode : undefined,
     newsdata: overseas.ok ? overseas.data.mode : undefined,
   });
-  return { domestic, overseas, status, productWords: rules.productWords, now: Date.now() };
+  return { domestic, overseas, status, productWords: rules.productWords, activeProducts: rules.activeProducts.map((p) => p.ko), homeRanking, now: Date.now() };
 }

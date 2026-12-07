@@ -403,3 +403,30 @@ export async function saveSameStory(checkedIds: number[], same: { id: number; sa
     if (error) throw new Error(`같은 기사 찾기 표시 실패: ${error.message}`);
   }
 }
+
+// ───────── 홈 "알아둘 소식" AI 순위 (news_home_picks, 2026-12-07) ─────────
+
+const HOME_PICKS = "news_home_picks";
+
+/** 홈 순위를 통째로 새것으로 바꾼다. 빈 목록이면 지우기만 한다 (화면은 규칙 순서로 보인다) */
+export async function saveHomePicks(rows: { link: string; rank: number; reason: string }[]): Promise<void> {
+  const db = createSupabaseAdminClient();
+  const { error: delError } = await db.from(HOME_PICKS).delete().gte("rank", 1);
+  if (delError) throw new Error(`홈 순위 지우기 실패: ${delError.message}`);
+  if (rows.length === 0) return;
+  const pickedAt = new Date().toISOString();
+  const { error } = await db.from(HOME_PICKS).insert(rows.map((r) => ({ ...r, picked_at: pickedAt })));
+  if (error) throw new Error(`홈 순위 저장 실패: ${error.message}`);
+}
+
+/** 홈 순위의 기사 주소를 1위부터 차례로. 못 읽으면 빈 목록 (화면은 규칙 순서로 보인다) */
+export async function loadHomeRanking(): Promise<string[]> {
+  try {
+    const { data, error } = await createSupabaseAdminClient().from(HOME_PICKS).select("link, rank").order("rank").limit(50);
+    if (error) throw error;
+    return (data ?? []).map((r) => r.link as string);
+  } catch (e) {
+    console.warn("[news] 홈 순위 읽기 실패:", e instanceof Error ? e.message : e);
+    return [];
+  }
+}

@@ -114,12 +114,15 @@ export function Briefing({
   overseas,
   productWords,
   productNames,
+  ranking,
   since,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   productWords: string[];
   productNames: string[];
+  /** AI 순위 (기사 주소, 1위부터). 홈 "알아둘 소식"과 같은 순서로 보이게 한다 */
+  ranking: string[];
   /** 이 시각 이후 기사만 고른다 (최근 BRIEF_DAYS(7)일. 화면에는 90일치까지 와 있다) */
   since: number;
 }) {
@@ -134,11 +137,12 @@ export function Briefing({
   // 국내·해외 공통: 같은 품목을 국내·해외가 함께 다룬 소식 (2026-12-03 팀 의견으로 KOTRA 칸 대신 맨 앞에 둠. KOTRA 는 KOTRA 소식 탭)
   const common = pickCommon(domesticAll, overseasAll, productNames);
   // 국내·해외 칸: 홈 화면 "알아둘 소식"과 같은 순서 (pickHeadlines, 2026-12-07 사용자 결정)
-  //   화학 덤핑·반덤핑(30일) → 회사 품목 무역 조치 → 화학 산업 무역 조치 → 그 밖의 화학·품목 주요 소식(7일)
-  // 그래서 날짜·AI 거르기 전 기사를 넘긴다 (덤핑 기사는 30일, AI 관련 적음도 포함). 칸마다 3건 높이, 더 있으면 칸 안 스크롤로 10건까지
+  //   위험 신호 먼저: 화학·품목 제재(덤핑은 14일) → 품목 공급 차질 → 한국 관련 제재 → 그 밖의 제재 → 화학 원료 전반 → 회사 품목(7일)
+  //   수집할 때 AI 가 매긴 순위(회사에 영향이 큰 순서)가 있으면 그 순서로 (2026-12-07)
+  // 그래서 날짜·AI 거르기 전 기사를 넘긴다 (덤핑 기사는 14일까지 보므로). 칸마다 3건 높이, 더 있으면 칸 안 스크롤로 10건까지
   const domesticRaw = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles) : [];
   const overseasRaw = overseas.ok ? overseas.data.articles : [];
-  const headlines = pickHeadlines(domesticRaw, overseasRaw, productWords, { keepOrder: NAVER_ENABLED, now: since + BRIEF_DAYS * 24 * 60 * 60 * 1000 });
+  const headlines = pickHeadlines(domesticRaw, overseasRaw, productWords, { keepOrder: NAVER_ENABLED, now: since + BRIEF_DAYS * 24 * 60 * 60 * 1000, ranking });
   const domesticUrls = new Set(domesticRaw.map((a) => a.url));
   const picks = {
     domestic: headlines.filter((a) => domesticUrls.has(a.url)).slice(0, BRIEF_MORE_LIMIT),

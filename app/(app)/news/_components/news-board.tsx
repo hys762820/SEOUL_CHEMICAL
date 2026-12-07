@@ -101,6 +101,7 @@ type Props = {
   productWords: string[]; // 회사 품목 이름들 (한국어·영어). 브리핑에서 품목 관련 기사인지 볼 때 쓴다
   productFilters: ProductFilter[]; // 무역 이슈 탭 "품목" 거르기: 품목마다 제목에서 찾을 말과 HS 코드
   hiddenCount: number; // 숨긴 기사 수
+  homeRanking: string[]; // 주요 소식 AI 순위 (기사 주소, 1위부터. 홈 "알아둘 소식"과 같은 순서)
   now: number; // 서버가 화면을 만든 시각. 기간 계산에 쓴다 (서버·브라우저 화면이 같게)
   scraps: Scrap[]; // 스크랩한 기사 (최근 스크랩 순)
   scrapReady: boolean; // 스크랩 표가 준비됐는지 (마이그레이션 반영 전이면 false: 스크랩 버튼을 숨긴다)
@@ -259,6 +260,7 @@ export function NewsBoard({
   productWords,
   productFilters,
   hiddenCount,
+  homeRanking,
   now,
   scraps,
   scrapReady,
@@ -323,7 +325,7 @@ export function NewsBoard({
     <NowContext value={now}>
     <ScrapContext value={scrapLinks}>
     <CollectionStatusBar status={status} now={now} />
-    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} since={now - BRIEF_DAYS * DAY_MS} />
+    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} ranking={homeRanking} since={now - BRIEF_DAYS * DAY_MS} />
     <section className="rounded-xl border border-line bg-white px-3 py-3 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
       <div className="mb-3 flex flex-wrap items-center gap-3">

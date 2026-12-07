@@ -12,4 +12,8 @@ export const sampleArticleAi: ArticleAi = {
   async findSameStory() {
     return { pairs: [], usd: 0 };
   },
+  // 순위를 매기지 않는다. 화면은 규칙 순서(위험 신호 먼저) 그대로 보인다
+  async rankHome() {
+    return { ranking: [], usd: 0 };
+  },
 };
