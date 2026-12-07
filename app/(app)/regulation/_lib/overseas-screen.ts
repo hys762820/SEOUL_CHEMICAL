@@ -30,6 +30,9 @@ import { itcCaseKo, itcInProgress, itcLatestKey, itcLine, itcStatusKo, itcPhaseK
 
 export const OVERSEAS_NEW_DAYS = 7;
 
+/** 나라 코드 → 한국어 이름(2026-12-07: 모르는 출처의 줄도 "GB" 같은 코드 대신 "영국"). 표에 없으면 코드 그대로 */
+const countryKoOf = (code: string) => OVERSEAS_COUNTRIES[code as OverseasCountry] ?? code;
+
 export type OverseasRow = {
   id: number;
   source: OverseasSource;
@@ -235,7 +238,7 @@ export async function loadOverseasPage(
       id: Number(r.id),
       source,
       country: String(r.country),
-      countryKo: site?.countryKo ?? String(r.country),
+      countryKo: site?.countryKo ?? countryKoOf(String(r.country)),
       siteKo: site?.siteKo ?? source,
       title: String(r.title),
       titleKo: r.title_ko ? String(r.title_ko) : null,
@@ -364,7 +367,7 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   const { data, error } = await db.from("regulation_overseas_laws").select("source, title, url, item_hits").order("law_id");
   if (!error) {
     for (const r of data ?? []) {
-      const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? String(r.source);
+      const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.source));
       for (const h of (r.item_hits ?? []) as { no: number; snippet: string }[]) {
         out.set(h.no, [...(out.get(h.no) ?? []), { text: `${country}: ${r.title} (${h.snippet})`, url: String(r.url) }]);
       }

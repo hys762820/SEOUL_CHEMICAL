@@ -22,7 +22,8 @@ const INDIA_QCO_NOTE =
 
 /** 문서 종류 짧은 이름: "공고 (Notice)" → "공고". KOTRA "KOTRA 동향(참고)"는 자르지 않는다. 종류가 없으면 null */
 export function kindShort(r: Pick<OverseasRow, "kindLabel" | "isKotra">): string | null {
-  return r.kindLabel === "종류 없음" ? null : r.isKotra ? r.kindLabel : r.kindLabel.replace(/\s*\(.*\)\s*$/, "");
+  // 끝의 "(원문 종류)"만 뗀다(영문이 든 괄호). "의견수렴(마감)" 같은 한국어 괄호는 둔다(2026-12-07)
+  return r.kindLabel === "종류 없음" ? null : r.isKotra ? r.kindLabel : r.kindLabel.replace(/\s*\([^()]*[A-Za-z][^()]*\)\s*$/, "");
 }
 
 /** 시행 예정이면 D-N(관련 법령 탭과 같은 모양): 30일 안 채운 남색, 그 뒤 하늘색 테두리. 오늘이거나 지났으면 없음 */

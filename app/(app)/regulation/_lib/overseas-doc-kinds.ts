@@ -16,20 +16,23 @@ const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "us-fr": { Rule: "최종 규칙", "Proposed Rule": "규칙안", Notice: "공고", "Presidential Document": "대통령 문서" },
   // 인도 관보(2026-12-06 48단계): 특별호만 쓴다
   "in-egazette": { "Extra Ordinary": "관보 고시" },
-  // 영국 정부 안내(GOV.UK format, 2026-12-06 46단계). 넣는 종류만(uk-govuk/real.ts GOVUK_KEEP_FORMATS)
+  // 영국 정부 안내(GOV.UK format, 2026-12-06 46단계, 2026-12-07 담당자가 이름을 정함). 넣는 종류(uk-govuk/real.ts GOVUK_KEEP_FORMATS) + form.
+  // 2026-12-07 개발 DB 에 저장된 값: consultation_outcome, policy_paper, guidance, ukhsa_chemical_hazard, detailed_guide, closed_consultation, regulation.
+  // 이 표에 없는 값은 "정부 안내"(UK_GOVUK_OTHER)로 보인다.
   "uk-govuk": {
     guidance: "안내",
-    detailed_guide: "상세 안내",
+    detailed_guide: "자세한 안내",
     statutory_guidance: "법정 안내",
     regulation: "규정",
     notice: "공지",
     policy_paper: "정책 문서",
     ukhsa_chemical_hazard: "화학 위험 정보",
-    open_consultation: "의견 수렴",
-    closed_consultation: "의견 수렴(마감)",
-    consultation_outcome: "의견 수렴 결과",
+    open_consultation: "의견수렴",
+    closed_consultation: "의견수렴(마감)",
+    consultation_outcome: "의견수렴 결과",
     document_collection: "문서 모음",
     impact_assessment: "영향 평가",
+    form: "서식",
   },
   "uk-leg": {
     UnitedKingdomStatutoryInstrument: "행정입법",
@@ -148,10 +151,19 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
     // 캐나다 법령 개정 줄 / KOTRA 동향 중국·일본(2026-12-04) / EU 수입 조치 신설·종료·변경(44단계) / 미국 무역위원회 새 조사·상태·일정 변경(46단계): 원문 종류가 없어 한국어만 보인다
     return { raw: t || null, ko: t || null, number: null, label: t || "종류 없음", key: t || DOC_KIND_NONE_KEY };
   }
+  if (source === "uk-govuk") {
+    // 영국 정부 안내(2026-12-07): format 값(policy_paper 등)은 화면에 보이지 않게 한국어만. 표에 없는 값은 "정부 안내"
+    const ko = (raw && KO_NAMES["uk-govuk"][raw]) || UK_GOVUK_OTHER;
+    return { raw, ko, number: null, label: ko, key: ko };
+  }
   const ko = raw ? (KO_NAMES[source]?.[raw] ?? null) : null;
-  const label = !raw ? "종류 없음" : ko ? `${ko} (${raw})` : raw;
+  // 인도 관보(2026-12-07): "관보 고시"만(원문 "Extra Ordinary"는 보이지 않게). 관보 번호는 number 로 따로
+  const label = !raw ? "종류 없음" : ko ? (source === "in-egazette" ? ko : `${ko} (${raw})`) : raw;
   return { raw, ko, number, label, key: ko ?? raw ?? DOC_KIND_NONE_KEY };
 }
+
+/** 영국 정부 안내에서 이름 표에 없는 format 의 화면 이름 */
+export const UK_GOVUK_OTHER = "정부 안내";
 
 /** 이름 표에 없는 종류(사이트 · 원문). 실행 결과와 확인용 */
 export function unnamedKinds(docs: { source: string; docType: string; title: string }[]): string[] {
