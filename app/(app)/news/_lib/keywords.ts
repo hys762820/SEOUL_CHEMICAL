@@ -659,7 +659,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "shortage", "supply", "supplies", "price", "stock", "stockpile", "demand", "order", "contract", "tender",
       "budget", "import", "export", "cost", "plant", "production", "market", "inventory", "runs out", "running low",
     ],
-    titleExclude: ["recipe", "diy", "quiz", "lamp", "bath", "pool", "skin"],
+    // 비행기·공항 제빙액은 회사 제설제(염화칼슘·소금)와 다른 제품이라 뺀다 (2026-12-07 직원 입장 점검: "Signature Aviation … Deicing Fluid")
+    titleExclude: ["recipe", "diy", "quiz", "lamp", "bath", "pool", "skin", "aviation", "aircraft", "airport", "airline", "deicing fluid", "de-icing fluid"],
     needChemical: false,
     pages: 2,
   },
