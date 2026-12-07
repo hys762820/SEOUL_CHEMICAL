@@ -1,4 +1,4 @@
-// 실제 구현. Claude API 의 웹 검색 도구로 전화번호의 아파트·기관을 찾는다.
+// 실제 구현. Claude API 의 웹 검색 도구로 전화번호의 아파트 · 기관 · 기업(공장 · 사업장)을 찾는다.
 // 외부로 보내는 것은 전화번호뿐이다. AI 답은 틀릴 수 있으므로 직원이 출처를 보고 고른다.
 // 문서: https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool
 
@@ -15,9 +15,12 @@ const FALLBACK_MODELS = ["claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-
 
 function prompt(phone: string): string {
   return [
-    `대한민국 전화번호 또는 팩스번호 ${phone} 를 웹에서 검색해, 이 번호를 쓰는 아파트 단지(관리사무소)나 기관을 찾아 주세요.`,
+    `대한민국 전화번호 또는 팩스번호 ${phone} 를 웹에서 검색해, 이 번호를 쓰는 곳의 상호와 주소를 찾아 주세요.`,
+    "찾는 곳은 아파트 단지(관리사무소), 관공서 · 학교 등 기관, 또는 기업(회사 · 공장 · 사업장 · 대리점)입니다.",
+    "회사 홈페이지의 회사소개 · 오시는 길, 업체 목록, 공공기관 공고, 입찰 · 조달 자료처럼 번호와 상호가 함께 적힌 페이지를 찾으세요.",
     "검색한 페이지에 이 번호가 실제로 적혀 있는 곳만 알려 주세요. 추측하지 마세요. 없으면 빈 목록입니다.",
-    '설명 없이 JSON 만 답하세요: {"candidates":[{"name":"","sido":"","sigungu":"","addressDetail":"","sourceUrl":""}]}',
+    "name 은 정식 상호(예: ○○화학(주), △△아파트 관리사무소), sido 는 서울 · 경기처럼 짧게, sigungu 는 시/군/구, addressDetail 은 나머지 주소(도로명 우선), category 는 업종입니다.",
+    '설명 없이 JSON 만 답하세요: {"candidates":[{"name":"","sido":"","sigungu":"","addressDetail":"","category":"","sourceUrl":""}]}',
     "sourceUrl 에는 번호를 확인한 페이지 주소를 적습니다. 후보는 최대 5개입니다.",
   ].join("\n");
 }
@@ -44,6 +47,7 @@ export function readCandidates(text: string): PhoneCandidate[] {
       sigungu: value("sigungu"),
       addressDetail: value("addressDetail"),
       sourceUrl: value("sourceUrl"),
+      category: value("category").slice(0, 40) || undefined,
     };
     return candidate.name && /^https?:\/\//.test(candidate.sourceUrl) ? [candidate] : [];
   });

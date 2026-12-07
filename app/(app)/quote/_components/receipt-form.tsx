@@ -29,7 +29,6 @@ import {
   type UnloadMethod,
 } from "../_lib/receipt";
 import { useStored } from "../_lib/use-stored";
-import { BusinessCheck } from "./business-check";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
 import { assignNextPreset, useTemplateOwner } from "./estimate-template";
@@ -246,8 +245,13 @@ export function ReceiptForm({ today }: { today: string }) {
     setResult(null);
 
     const next = withoutFilled(input);
-    // 010 으로 시작하면 핸드폰, 아니면 사무실번호 칸에 넣는다.
-    const phoneKey = phoneDigits(phoneQuery).startsWith("010") ? "mobile" : "officePhone";
+    // 010 으로 시작하면 핸드폰, 고른 단지의 관리사무소 팩스와 같으면 팩스, 아니면 사무실번호 칸에 넣는다.
+    const queryDigits = phoneDigits(phoneQuery);
+    const phoneKey = queryDigits.startsWith("010")
+      ? "mobile"
+      : candidate?.fax && phoneDigits(candidate.fax) === queryDigits
+        ? "fax"
+        : "officePhone";
     if (phoneQuery && !next[phoneKey]) next[phoneKey] = phoneQuery;
 
     const filled: Partial<CustomerFields> = {};
@@ -256,6 +260,9 @@ export function ReceiptForm({ today }: { today: string }) {
       for (const key of ["sido", "sigungu", "addressDetail"] as const) {
         if (!next[key].trim() && candidate[key]) next[key] = filled[key] = candidate[key];
       }
+      // 공동주택 공공자료면 관리사무소 전화 · 팩스도 빈 칸에 채운다
+      if (candidate.tel && !next.officePhone.trim()) next.officePhone = filled.officePhone = candidate.tel;
+      if (candidate.fax && !next.fax.trim()) next.fax = filled.fax = candidate.fax;
     }
     setInput(next);
     setAutoFilled(filled);
@@ -613,8 +620,6 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
               {text("apartmentName", "거래처명", { required: true })}
               </div>
-              {/* 새 거래처(기업)면 사업자번호로 영업 중인지 국세청에 확인(저장하지 않음). 저장된 거래처를 골랐으면 숨긴다 */}
-              {!selected && <BusinessCheck key={phoneQuery} />}
 
               {/* 넓으면 한 줄에 세 칸씩 놓아 상세주소까지 내리지 않고 보이게 한다. */}
               <div className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 min-[560px]:grid-cols-2 min-[720px]:grid-cols-3">

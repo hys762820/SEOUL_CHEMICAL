@@ -11,7 +11,6 @@ import {
   type CustomerDetail,
   type CustomerMatch,
 } from "./db";
-import { getBusinessStatus, type BusinessStatus } from "../_adapters/business-status";
 import { phoneDigits } from "./format";
 import { validateReceipt, type FieldErrors, type ReceiptInput } from "./receipt";
 
@@ -29,25 +28,6 @@ export async function searchCustomersAction(
     return { ok: true, matches: await searchCustomersByPhone(digits) };
   } catch {
     return { ok: false, message: LOAD_ERROR };
-  }
-}
-
-/**
- * 사업자번호로 국세청에 지금 영업 중인지 묻는다(2026-12-07: 지도 · AI 로 찾은 기업 거래처가 실제 사업자인지 확인).
- * 외부로 보내는 것은 사업자번호 10자리뿐이다. 결과는 저장하지 않는다.
- */
-export async function checkBusinessAction(
-  input: string,
-): Promise<{ ok: true; status: BusinessStatus; isSample: boolean } | { ok: false; message: string }> {
-  await requireAllowedUser();
-  const bno = phoneDigits(input);
-  if (!/^\d{10}$/.test(bno)) return { ok: false, message: "사업자번호 10자리를 입력하세요." };
-  const service = getBusinessStatus();
-  try {
-    return { ok: true, status: await service.check(bno), isSample: service.isSample };
-  } catch (error) {
-    console.error("[quote] 국세청 상태조회 실패:", error instanceof Error ? error.message : error);
-    return { ok: false, message: "국세청 확인에 실패했습니다. 잠시 뒤 다시 눌러 주세요." };
   }
 }
 

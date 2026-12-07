@@ -2,7 +2,7 @@
 
 // 전화번호를 입력하면 아래에 거래처 후보를 보여 주는 칸. 방향키와 Enter 로 고른다.
 // 저장된 거래처에 없는 번호를 끝까지 입력하면 외부 서비스에서 찾은 후보를 보여 준다(2026-12-07: 아파트뿐 아니라 기업도).
-//   지도(카카오맵 · 구글 지도, 번호가 정확히 같은 곳) → 없으면 AI 웹 검색. 후보마다 찾은 곳을 표시하고, 직원이 골라야 채워진다.
+//   공동주택 공공자료(관리사무소 전화 · 팩스) → 지도(카카오맵 · 구글 지도, 번호가 정확히 같은 곳) → 없으면 AI 웹 검색. 후보마다 찾은 곳을 표시하고, 직원이 골라야 채워진다.
 
 import { useRef, useState } from "react";
 import type { CandidateSource, PhoneCandidate } from "../_adapters/phone-lookup/types";
@@ -14,10 +14,11 @@ import { Field, formatPhoneInput, inputClass } from "./fields";
 
 export const PHONE_TYPE_LABEL: Record<PhoneType, string> = { office: "사무실", mobile: "핸드폰", fax: "팩스" };
 
-type Lookup = { candidates: PhoneCandidate[]; isSample: boolean; sources?: { map: SourceState; ai: SourceState } };
+type Lookup = { candidates: PhoneCandidate[]; isSample: boolean; sources?: { apt?: SourceState; map: SourceState; ai: SourceState } };
 
 /** 후보를 찾은 곳 표시 */
 const SOURCE_TAG: Record<CandidateSource, { label: string; className: string }> = {
+  apt: { label: "공동주택 공공자료", className: "border-[#9fd6b4] bg-[#eafaf0] text-[#1d6b3a]" },
   kakao: { label: "카카오맵", className: "border-[#e5c800] bg-[#fff9cc] text-[#5c4b00]" },
   google: { label: "구글 지도", className: "border-[#bcd3f5] bg-[#eef4fd] text-[#1f4f9a]" },
   ai: { label: "AI 후보 · 확인 필요", className: "border-[#e0a100] bg-[#fff7e0] text-[#7a5200]" },
