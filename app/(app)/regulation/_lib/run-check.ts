@@ -40,6 +40,7 @@ import { getLawAdapter } from "../_adapters/law-go-kr";
 import { applyLawPlan, fetchLawVersions, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
 import type { DbLawRow } from "./law-check";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
+import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaNotice } from "./tariff-quota";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
 import { getLawmakingAdapter, LawmakingAccessError, noticePageUrl } from "../_adapters/lawmaking";
@@ -460,6 +461,23 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     notices.push(HS_TABLE_RULE_NOTICE);
     noteParts.push("품목분류표 고시 개정");
     log(`안내: ${HS_TABLE_RULE_NOTICE}`);
+  }
+  // 할당관세 규정이 바뀌었으면(50단계) 새 판 별표의 우리 품목을 메일 "■ 확인할 것"에(본문 1~2번 요청, 실패해도 계속)
+  if (law.changes.some((c) => c.name_ko === TARIFF_QUOTA_LAW)) {
+    try {
+      const adapter = getLawAdapter();
+      const vs = (await adapter.searchCurrent("law", TARIFF_QUOTA_LAW)).filter((v) => v.name === TARIFF_QUOTA_LAW);
+      const latest = vs.sort((a, b) => (b.effectiveOn ?? "").localeCompare(a.effectiveOn ?? ""))[0];
+      if (latest) {
+        const hits = await loadQuotaHits(adapter, latest.versionKey, items);
+        const text = quotaNotice(hits, `${latest.promulgatedOn ?? "-"} 공포, ${latest.effectiveOn ?? "-"} 시행`);
+        notices.push(text);
+        noteParts.push("할당관세 규정 개정");
+        log(`안내: ${text}`);
+      }
+    } catch (e) {
+      log(`할당관세 별표를 읽지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
   // ---- 5-1-1. 덤핑방지관세(국가법령정보, 2026-12-04 28단계). 목록 2번 + 바뀐 규칙만 본문. 실패해도 계속, 연속 실패 세기에는 넣지 않는다 ----
   const ad = await runAntidumpingStep({ db, dryRun, startedAt, log, progress: opts.progress });

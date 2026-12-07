@@ -10,6 +10,8 @@ import { getLawAdapter, lawPageUrl, lawVersionUrls } from "../_adapters/law-go-k
 import type { LawKind } from "../_adapters/law-go-kr";
 import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
+import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaNotice } from "./tariff-quota";
+import { loadItemList } from "./item-list";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { isGazetteField } from "./gazette-view";
 import { billPageUrl } from "../_adapters/assembly";
@@ -130,6 +132,10 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
     }
     const lines = (await adapter.getRevisionReason(kind, versionKey)).filter((l) => l.trim() !== "<법제처 제공>");
     if (lines.length > 0) out.reason = { title: "제개정 이유 (원문 앞부분)", lines: lines.slice(0, REASON_LINES) };
+    // 할당관세(50단계): 그 판 별표의 우리 품목(본문 1번 더)
+    if (name === TARIFF_QUOTA_LAW) {
+      out.hint = quotaNotice(await loadQuotaHits(adapter, versionKey, await loadItemList(db)), `${parts.promulgatedOn} 공포 판`);
+    }
   } catch {
     out.reasonFailed = true;
   }
