@@ -21,10 +21,10 @@ const LIST_ROWS = 1000;
 const CONCURRENCY = 1;
 /**
  * 한 곳에 쓰는 최소 시간(기본값). 부르는 쪽이 gapMs 로 바꾼다: 막히면 늘리고, 잘 되면 줄인다.
- * 2026-12-07 실측: 쉬지 않고 부르면 절반이 오류, 0.25초 간격 20번은 성공했지만 오래 이어 부르면 그 속도에서도 막혔다.
+ * 2026-12-07 실측: 1초 간격으로 400번 이어서 모두 성공. 초당 3번 이상은 수십 번 만에 막혔고, 막히면 약 4분 반 동안 모든 호출이 안 된다.
  */
-export const DEFAULT_GAP_MS = 500;
-export const MIN_GAP_MS = 250;
+export const DEFAULT_GAP_MS = 1000;
+export const MIN_GAP_MS = 800;
 export const MAX_GAP_MS = 3000;
 /** 잠깐 생긴 오류면 다시 부르는 횟수 */
 const RETRIES = 3;
@@ -49,7 +49,7 @@ export type SyncResult = ApartmentProgress & {
   done: number;
   /** 아직 받을 것이 남았으면 true(다시 부르면 이어 받는다) */
   more: boolean;
-  /** 포털이 잠시 막아 멈췄으면 true. 1분쯤 뒤에 다시 부르면 이어 받는다 */
+  /** 포털이 잠시 막아 멈췄으면 true. 5분쯤 뒤에 다시 부르면 이어 받는다 */
   blocked: boolean;
   message: string;
 };
@@ -105,17 +105,20 @@ async function refreshList(db: Db): Promise<number> {
   return saved;
 }
 
-/** 기본 정보를 받을 단지(안 받은 것 먼저, 그다음 오래된 것) */
+/** 먼저 받는 지역(회사가 경기 시흥이라 수도권부터, 2026-12-07 담당자) */
+const FIRST_SIDO = ["경기도", "서울특별시", "인천광역시"];
+
+/** 기본 정보를 받을 단지: 수도권 먼저, 그 안에서 안 받은 것 → 오래된 것 */
 async function nextCodes(db: Db, now: number, limit: number): Promise<{ kapt_code: string; name: string }[]> {
   const old = new Date(now - REFRESH_AFTER_MS).toISOString();
-  const { data, error } = await db
-    .from("quote_apartments")
-    .select("kapt_code, name")
-    .or(`info_fetched_at.is.null,info_fetched_at.lt.${old}`)
-    .order("info_fetched_at", { ascending: true, nullsFirst: true })
-    .limit(limit);
-  if (error) fail("받을 단지 찾기", error.message);
-  return (data ?? []) as { kapt_code: string; name: string }[];
+  for (const first of [true, false]) {
+    let query = db.from("quote_apartments").select("kapt_code, name").or(`info_fetched_at.is.null,info_fetched_at.lt.${old}`);
+    if (first) query = query.in("sido", FIRST_SIDO);
+    const { data, error } = await query.order("info_fetched_at", { ascending: true, nullsFirst: true }).limit(limit);
+    if (error) fail("받을 단지 찾기", error.message);
+    if (data && data.length > 0) return data as { kapt_code: string; name: string }[];
+  }
+  return [];
 }
 
 /**
@@ -194,11 +197,11 @@ export async function syncApartments(gapMs = DEFAULT_GAP_MS, budgetMs = DEFAULT_
     ...base,
     ok: !error,
     done,
-    // 막힘이면 1분 뒤 이어 받는다. 다른 오류(하루 한도 · 키)면 자동으로 이어 받지 않는다
+    // 막힘이면 5분 뒤 이어 받는다. 다른 오류(하루 한도 · 키)면 자동으로 이어 받지 않는다
     more: (!error || blocked) && remaining > 0,
     blocked,
     message: blocked
-      ? `${done.toLocaleString()}곳 받음. 공공데이터포털이 잠시 막아 1분 뒤 이어 받습니다(${remaining.toLocaleString()}곳 남음)`
+      ? `${done.toLocaleString()}곳 받음. 공공데이터포털이 잠시 막아 5분 뒤 이어 받습니다(${remaining.toLocaleString()}곳 남음)`
       : error
       ? `${done.toLocaleString()}곳 받고 멈췄습니다: ${error}`
       : remaining > 0
@@ -212,7 +215,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** 다시 부르면 안 되는 오류: 하루 한도 초과, 키 문제. 나머지(초당 한도, HTTP_ERROR, 연결 · 시간 초과)는 쉬었다 다시 부른다 */
 const FATAL = /SERVICE_KEY|NOT_REGISTERED|UNREGISTERED|DEADLINE_HAS_EXPIRED|REQUESTS_EXCEEDS_ERROR(?!.*PER_SECOND)|NO_OPENAPI_SERVICE/;
 
-/** 막힘(초당 한도 · 포털 일시 차단). 이번 실행을 멈추고 1분쯤 뒤에 이어 받는다 */
+/** 막힘(초당 한도 · 포털 일시 차단). 이번 실행을 멈추고 5분쯤 뒤에 이어 받는다 */
 export class BlockedError extends Error {}
 
 /** 정상인 걸 아는 단지(포털 안내의 예시 단지코드). 오류가 단지 탓인지 포털이 막은 탓인지 가린다 */
@@ -220,7 +223,7 @@ const HEALTH_CODE = "A10027875";
 
 /**
  * 잠깐 생긴 오류면 조금 쉬었다가 다시 부른다. 그래도 안 되면 예시 단지를 불러 본다:
- *   예시 단지도 안 되면 포털이 막은 것(BlockedError, 1분 뒤 이어 받기), 예시 단지는 되면 그 단지만 문제라 "skip"(30일 뒤 다시).
+ *   예시 단지도 안 되면 포털이 막은 것(BlockedError, 5분 뒤 이어 받기), 예시 단지는 되면 그 단지만 문제라 "skip"(30일 뒤 다시).
  * 하루 한도 · 키 문제는 그대로 던진다.
  */
 async function infoWithRetry(source: ReturnType<typeof getApartmentSource>, kaptCode: string): Promise<AptInfo | null | "skip"> {

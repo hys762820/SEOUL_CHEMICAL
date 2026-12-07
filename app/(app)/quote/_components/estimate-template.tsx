@@ -33,6 +33,7 @@ import {
 } from "../_lib/estimate";
 import { readStored, removeStored, useStored, writeStored } from "../_lib/use-stored";
 import { buttonClass, smallButtonClass } from "./fields";
+import { TemplateSelect } from "./template-select";
 
 const VERSIONS_KEY = "seoul-chemical:quote-template-versions";
 /** 판을 쌓기 전에 한 벌만 저장하던 곳. 판이 없으면 이것을 모든 견적서에 쓰는 판으로 본다. */
@@ -269,22 +270,17 @@ export function PresetPicker({ target, className = "" }: { target?: TemplateTarg
   const exists = presets.some((p) => p.id === chosen);
   if (!owner || presets.length === 0) return null;
   return (
-    <label className={`flex min-w-0 items-center gap-2 ${className}`} title="이 견적서에 쓸 양식(공급자 상호 · 직인 · 계좌 · 문구 · 모양). 양식은 왼쪽 메뉴 '견적서'에서 이름을 붙여 저장합니다.">
+    <div className={`flex min-w-0 items-center gap-2 ${className}`} title="이 견적서에 적용할 양식(공급자 상호 · 직인 · 계좌 · 문구 · 모양). 양식은 왼쪽 메뉴 '견적서'에서 저장합니다.">
       <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">양식</span>
-      <select
-        aria-label="견적서 양식"
-        className="h-[35px] min-w-0 max-w-[220px] cursor-pointer truncate rounded-[9px] border border-line bg-white px-2 text-[13px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+      <TemplateSelect
+        size="sm"
+        className="w-[220px] max-w-full"
+        label="견적서 양식"
         value={exists ? chosen : ""}
-        onChange={(e) => choosePreset(owner, target ?? null, e.target.value)}
-      >
-        <option value="">기본 양식</option>
-        {presets.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </label>
+        options={presets}
+        onChange={(id) => choosePreset(owner, target ?? null, id)}
+      />
+    </div>
   );
 }
 
