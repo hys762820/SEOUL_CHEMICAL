@@ -354,6 +354,31 @@ export async function getResult(id: number): Promise<(ResultWithNotice & { ranks
   return { ...withNotice, ranks: (ranks ?? []) as RankRow[] };
 }
 
+const RANK_COLUMNS = "seq, rank, bidder_name, bidder_biz_no, bid_amount, bid_rate, remark";
+
+/**
+ * 한 개찰에서 한 업체가 낸 투찰. 개찰 결과 상세에서 우리 투찰을 찾을 때 쓴다.
+ * 같은 업체가 두 번 나오면 순위가 앞선 것을 쓴다(목록의 listBidsOfCompany 와 같다).
+ */
+export async function getBidOfCompany(resultId: number, bizNo: string): Promise<RankRow | null> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.from("bid_result_ranks").select(RANK_COLUMNS).eq("result_id", resultId).eq("bidder_biz_no", bizNo).order("seq");
+  if (error) throw new Error(`업체 투찰 조회 실패: ${error.message}`);
+  let best: RankRow | null = null;
+  for (const row of (data ?? []) as RankRow[]) {
+    if (!best || (row.rank ?? Infinity) < (best.rank ?? Infinity)) best = row;
+  }
+  return best;
+}
+
+/** 한 개찰에서 그 순위의 투찰. 없으면 null */
+export async function getBidAtRank(resultId: number, rank: number): Promise<RankRow | null> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db.from("bid_result_ranks").select(RANK_COLUMNS).eq("result_id", resultId).eq("rank", rank).order("seq").limit(1);
+  if (error) throw new Error(`순위 투찰 조회 실패: ${error.message}`);
+  return ((data ?? []) as RankRow[])[0] ?? null;
+}
+
 /** 공고번호에 연결된 계약(변경 계약 포함) */
 export async function listContractsForNotice(source: string, noticeNo: string): Promise<ContractRow[]> {
   const db = createSupabaseAdminClient();
