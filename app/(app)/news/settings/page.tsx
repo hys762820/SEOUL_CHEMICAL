@@ -11,7 +11,7 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { ExcludeWordsEditor, HiddenArticlesList, ProductsEditor } from "../_components/settings-editor";
+import { AiExcludedList, ExcludeWordsEditor, HiddenArticlesList, ProductsEditor } from "../_components/settings-editor";
 import {
   DOMESTIC_CATEGORIES,
   DOMESTIC_DAYS,
@@ -35,6 +35,7 @@ import { monthChatCost } from "../_lib/chat-store";
 import { monthAiUsage } from "../_lib/ai-usage";
 import { AI_FILTER_MODE } from "../_lib/keywords";
 import { listHiddenArticles, loadExtraExcludes, loadOverrides, loadRules, type HiddenArticle } from "../_lib/settings-store";
+import { listAiExcluded, type AiExcludedArticle } from "../_lib/store";
 
 /** 비용을 원으로 어림할 때 쓰는 환율 (어림값이라 대략만 맞으면 된다) */
 const KRW_PER_USD = 1400;
@@ -68,13 +69,14 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<{ value: T;
 
 async function Screen() {
   await requireAllowedUser();
-  const [overrides, extras, hidden, rules, chatCost, aiUsage] = await Promise.all([
+  const [overrides, extras, hidden, rules, chatCost, aiUsage, aiExcluded] = await Promise.all([
     safe<ProductOverride[]>(loadOverrides, []),
     safe<ExtraExcludeWord[]>(loadExtraExcludes, []),
     safe<HiddenArticle[]>(listHiddenArticles, []),
     loadRules(),
     NEWS_CHAT_ENABLED ? safe(() => monthChatCost(), null) : { value: null, failed: false },
     safe(() => monthAiUsage(), null),
+    safe<AiExcludedArticle[]>(() => listAiExcluded(), []),
   ]);
   const settingsBroken = overrides.failed || extras.failed || hidden.failed;
 
@@ -99,7 +101,8 @@ async function Screen() {
         <ExcludeWordsEditor extras={extras.value} />
       </Panel>
 
-      {/* 2026-12-06: 화면이 너무 길어(약 3,700px) 짧은 칸끼리 나란히 둔다 */}
+      {/* 2026-12-06: 화면이 너무 길어(약 3,700px) 짧은 칸끼리 나란히 둔다.
+          2026-12-07: 되돌리기가 있는 두 목록(숨긴 기사·AI가 뺀 기사)을 나란히, AI 사용량은 그 아래 */}
       <div className="grid items-start gap-x-4 lg:grid-cols-2">
       <div id="hidden" className="scroll-mt-20">
         <Panel>
@@ -107,8 +110,24 @@ async function Screen() {
           <HiddenArticlesList hidden={hidden.value} />
         </Panel>
       </div>
-      <AiUsagePanel aiUsage={aiUsage} />
+      {/* AI 가 뺀 기사는 뉴스 화면에 안 보여서, 필요한 기사가 잘못 빠졌는지 여기서 확인하고 되돌린다 */}
+      <div id="ai-excluded" className="scroll-mt-20">
+        <Panel>
+          <SectionTitle title="AI가 뺀 기사" note={aiExcluded.failed ? "읽지 못함" : `최근 30일 · ${aiExcluded.value.length}건`} />
+          <p className="mb-3 text-[13px] leading-[1.65] text-muted">
+            AI가 업무와 관련이 적다고 봐서 뉴스 화면에서 뺀 기사입니다. 필요한 기사가 잘못 빠졌으면 “되돌리기”를 누르세요.
+            모든 직원의 뉴스 화면에 다시 보이고, 다음 수집 때 AI가 다시 빼지 않습니다.
+          </p>
+          {aiExcluded.failed ? (
+            <p className="text-[13.5px] text-muted">기사 표를 읽지 못해 목록을 보여 줄 수 없습니다.</p>
+          ) : (
+            <AiExcludedList items={aiExcluded.value} />
+          )}
+        </Panel>
       </div>
+      </div>
+
+      <AiUsagePanel aiUsage={aiUsage} />
 
       <div className="grid items-start gap-x-4 lg:grid-cols-2">
       <Panel>
@@ -126,11 +145,12 @@ async function Screen() {
             <Note>{`"관세청"·"관세행정"의 "관세"는 무역 말로 치지 않습니다.`}</Note>
           </RuleToggle>
           {DOMESTIC_CATEGORIES.map((c) => (
-            <RuleToggle key={c.key} title={c.label} summary={`제목에 ${c.mustInclude.slice(0, 3).join("·")} 등${
+            <RuleToggle key={c.key} title={c.label} summary={c.summary ?? `제목에 ${c.mustInclude.slice(0, 3).join("·")} 등${
                 !c.alsoInclude ? "" : c.alsoInclude.includes("화학") && c.alsoInclude.includes("원료") ? " + 화학·원료 관련 말" : " + 법·규제 같은 제도 관련 말"
               }`}>
-              <Words label="NewsData 검색어" words={c.queries} />
-              <Words label="제목에 있어야 할 말" words={c.mustInclude} />
+              {/* queries 는 네이버용 검색어다. 네이버를 끈 지금은 "제목에 있어야 할 말"로 NewsData 를 검색한다 (2026-12-07 표시 바로잡음) */}
+              {NAVER_ENABLED && <Words label="네이버 검색어" words={c.queries} />}
+              <Words label={NAVER_ENABLED ? "제목에 있어야 할 말" : "제목에 있어야 할 말 (이 말로 검색함)"} words={c.mustInclude} />
               {c.alsoInclude && <Words label="함께 있어야 할 말" words={c.alsoInclude} />}
               {c.exclude.length > 0 && <Words label="제외어" words={c.exclude} />}
             </RuleToggle>
@@ -141,7 +161,7 @@ async function Screen() {
         </div>
         {!NAVER_ENABLED && (
           <Note>
-            수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관 규칙은 NewsData 한국어 기사(제목 검색)와 finlight 경제지 기사(최근 기사 전체를 받아 거름)에 똑같이 적용됩니다.
+            {DOMESTIC_CATEGORIES.map((c) => c.label).join(" / ")} 규칙은 NewsData 한국어 기사(제목 검색)와 finlight 경제지 기사(최근 기사 전체를 받아 거름)에 똑같이 적용됩니다.
           </Note>
         )}
       </Panel>
@@ -166,15 +186,20 @@ async function Screen() {
               key={t.label}
               title={`해외 뉴스 · ${t.label}`}
               summary={
-                t.needChemical
+                t.summary ??
+                (t.needChemical
                   ? "화학·비료 관련 기사만"
                   : t.label === "해상 물류"
                     ? "세계 운임·주요 항로 소식이나 화학·비료 화물 기사만"
-                    : "제목에 생산·가격·수출입 같은 업계 말이 함께 있는 기사만"
+                    : "제목에 생산·가격·수출입 같은 업계 말이 함께 있는 기사만")
               }
             >
               <p className="text-[12.5px] font-semibold text-muted">NewsData 검색어{t.inTitle ? " (제목에서 찾음)" : ""}</p>
               <p className="mt-0.5 rounded bg-canvas px-2 py-1 font-mono text-[12.5px] break-words text-ink">{t.query}</p>
+              {/* 2026-12-07: 검색어만 보여서 실제로 어떤 기사를 남기고 빼는지 알 수 없었다 */}
+              <Words label="제목에 있어야 할 말" words={t.titleWords} />
+              {t.titleAlso && <Words label="함께 있어야 할 말" words={t.titleAlso} />}
+              {t.titleExclude && t.titleExclude.length > 0 && <Words label="제외어" words={t.titleExclude} />}
             </RuleToggle>
           ))}
           <RuleToggle title="해외 기사에서 빼는 것" summary="학술지 논문, 주식 자동 기사, 쇼핑 글, 보도자료(광고) 사이트">

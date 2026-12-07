@@ -12,7 +12,8 @@ import { UsageMeter } from "../news-chat/usage";
 import { validPairs } from "./pairs";
 import type { ArticleAi, JudgeInput, JudgeOutput, StoryItem } from "./types";
 
-const MODEL = "claude-opus-5-5";
+// 2026-12-06 팀 결정: Opus 5.5 → Haiku 5.5 (비용 약 40분의 1). 실제 기사로 Opus 결과와 비교한 뒤 바꿨다 (news.md "AI 기사 판단")
+export const MODEL = "claude-haiku-5-5";
 const CONCURRENCY = 8;
 /** 같은 기사 찾기 한 번에 넣는 새 기사 수 (너무 많으면 답이 길어져 끊길 수 있다) */
 const STORY_BATCH = 60;
@@ -80,14 +81,28 @@ function readJson<T>(response: Anthropic.Beta.BetaMessage): T | null {
   return JSON.parse(text.text) as T;
 }
 
-export function createRealArticleAi(apiKey: string): ArticleAi {
+/**
+ * 안전 검사로 거절되면 서버가 다른 모델로 한 번 더 시도하게 하는 설정.
+ * Haiku 5.5 는 이 기능(서버 쪽 대체 모델)이 없어서 Opus 같은 모델일 때만 붙인다.
+ */
+function fallbackOptions(model: string) {
+  return model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
+}
+
+/** 생각 정도(effort). Haiku 는 "low"에서 숫자 단위 번역이 틀려(2026-12-06 비교) 판단·같은 기사 찾기 모두 "medium" */
+function effortFor(model: string): "low" | "medium" {
+  return model.startsWith("claude-haiku") ? "medium" : "low";
+}
+
+/** model 은 비교 시험용으로만 바꾼다 (평소에는 MODEL) */
+export function createRealArticleAi(apiKey: string, model: string = MODEL): ArticleAi {
   const client = new Anthropic({ apiKey });
 
   return {
     mode: "real",
 
     async judge(items: JudgeInput[], products: string[]) {
-      const meter = new UsageMeter(MODEL);
+      const meter = new UsageMeter(model);
       const results: (JudgeOutput | null)[] = new Array(items.length).fill(null);
       const errors: string[] = [];
       // 안내문: 번역 규칙 + 판단 기준 + 회사 품목. 한 수집 안에서 늘 같으므로 캐시한다
@@ -95,13 +110,13 @@ export function createRealArticleAi(apiKey: string): ArticleAi {
 
       async function judgeOne(item: JudgeInput): Promise<JudgeOutput | null> {
         const response = await client.beta.messages.create({
-          model: MODEL,
+          model,
           max_tokens: 4000,
-          // 안전 검사로 거절되면 서버가 다른 모델로 한 번 더 시도한다.
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          // 제목 하나 판단은 단순한 일이라 생각을 적게 하도록 한다 (비용·시간 절약)
-          output_config: { effort: "low", format: { type: "json_schema", schema: JUDGE_SCHEMA } },
+          // 안전 검사로 거절되면 서버가 다른 모델로 한 번 더 시도한다 (지원하는 모델만)
+          ...fallbackOptions(model),
+          // 제목 하나 판단은 단순한 일이라 생각을 적게 한다 (비용·시간 절약).
+          // 단 Haiku 는 "low"면 "Rs 16,649 crore"를 "1조 6,649억 루피"로 잘못 옮기고(10배) 판단도 Opus 와 덜 맞아서 "medium" (2026-12-06 비교)
+          output_config: { effort: effortFor(model), format: { type: "json_schema", schema: JUDGE_SCHEMA } },
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           messages: [{ role: "user", content: `칸: ${item.kind}\n번역: ${item.translate ? "필요" : "필요 없음"}\n제목: ${item.title}` }],
         });
@@ -148,7 +163,7 @@ export function createRealArticleAi(apiKey: string): ArticleAi {
     },
 
     async findSameStory(fresh: StoryItem[], known: StoryItem[]) {
-      const meter = new UsageMeter(MODEL);
+      const meter = new UsageMeter(model);
       const pairs: { id: number; same_as: number }[] = [];
       const line = (s: StoryItem) => `${s.id}. ${s.title.replace(/\s+/g, " ").trim()}`;
 
@@ -157,11 +172,10 @@ export function createRealArticleAi(apiKey: string): ArticleAi {
         // 앞 묶음의 새 기사도 다음 묶음에서는 "기존 기사"로 본다
         const before = [...known, ...fresh.slice(0, i)];
         const response = await client.beta.messages.create({
-          model: MODEL,
+          model,
           max_tokens: 8000,
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          output_config: { effort: "low", format: { type: "json_schema", schema: STORY_SCHEMA } },
+          ...fallbackOptions(model),
+          output_config: { effort: effortFor(model), format: { type: "json_schema", schema: STORY_SCHEMA } },
           system: STORY_RULES,
           messages: [
             {

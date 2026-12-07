@@ -31,6 +31,7 @@ import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import {
+  DATE_ONLY_PRESS,
   KOTRA_COUNTRIES,
   KOTRA_DAYS as KOTRA_DAYS_LABEL,
   KOTRA_ENABLED,
@@ -114,6 +115,14 @@ type Filter = {
   since: number | null; // 이 시각 이후 기사만 (null 이면 받은 기사 전체)
   until?: number | null; // 이 시각 이전 기사만 (직접 설정한 끝 날짜, 그날 끝까지)
 };
+
+/**
+ * 기사 목록에 보이는 날짜. 정부 발표와 시각이 틀리게 오는 언론사(DATE_ONLY_PRESS)는 날짜만 보인다.
+ * (2026-12-07: NewsData 가 SMM 기사의 오후 시각을 오전으로 줘서 "16:56" 기사가 "04:56"으로 보였다. 날짜는 맞다)
+ */
+function articleWhen(a: NewsArticle): string {
+  return a.source === "gov" || DATE_ONLY_PRESS.includes(a.press) ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt);
+}
 
 /** 기간 버튼: 전체 / 최근 7일 / 최근 3일 / 직접 설정 (2026-12-03 팀 의견: 기간을 직접 고르고, 언제부터 언제까지인지 보이게) */
 const PERIODS = [
@@ -388,6 +397,7 @@ export function NewsBoard({
           q={q}
           days={domesticDays}
           productNames={productNames}
+          onShowIssues={() => setTab("issues")}
         />
       )}
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
@@ -501,12 +511,15 @@ function ProductsView({
   q,
   days,
   productNames,
+  onShowIssues,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   q: Filter;
   days: number;
   productNames: string[];
+  /** "국내 무역 이슈" 탭으로 옮기기 (국내 품목 기사가 적을 때 안내 버튼) */
+  onShowIssues: () => void;
 }) {
   const [product, setProduct] = useState(ALL);
 
@@ -533,6 +546,9 @@ function ProductsView({
   const overseasShown =
     uniqueByUrl(product === ALL ? overseasSearched : overseasSearched.filter((a) => a.product === product));
   const suffix = product === ALL ? "" : ` · ${product}`;
+  // 국내 품목 기사가 한 쪽(4건)보다 적으면 칸 아래 빈 곳에 안내와 "국내 무역 이슈" 바로가기를 둔다
+  // (검색 중에는 숫자가 검색 결과라 안내 대신 "검색 결과 없음"만 보인다)
+  const fewDomestic = domestic.ok && !q.text && domesticShown.length < PAGE_SIZE;
 
   return (
     <>
@@ -553,7 +569,11 @@ function ProductsView({
           </details>
         )}
       </div>
-      {/* 나란한 두 칸은 머리·분류 버튼·목록·아래 안내를 같은 줄(subgrid)에 놓는다: 분류 버튼이 한쪽만 두 줄이어도 기사 줄 높이가 맞는다 (2026-12-04) */}
+      {/* 국내·해외를 나란히 둔다 (주요 소식·해외 무역 이슈와 같은 좌우 배치).
+          2026-12-06: 제목에 품목 이름이 든 국내 기사는 30일에 몇 건뿐이라 국내 칸 아래가 하얗게 비었다.
+          → 품목 뉴스 칸에는 품목 기사만 둔다(다른 국내 기사로 채우지 않음, 사용자 의견). 대신 빈 곳 가운데에
+            "국내 품목 기사는 몇 건뿐" 안내와 "국내 무역 이슈 보기" 버튼을 둔다(DomesticFewNote).
+          나란한 두 칸은 머리·분류 버튼·목록·아래 안내를 같은 줄(subgrid)에 놓는다 (2026-12-04) */}
       <div className="grid items-stretch gap-4 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr_auto] lg:gap-y-0">
         <NewsCard
           tag="국내"
@@ -564,15 +584,20 @@ function ProductsView({
           mode={domestic.ok ? domestic.data.mode : undefined}
           count={domestic.ok ? domesticShown.length : undefined}
           footer={domesticFooter}
-          bottomNote={domestic.ok && domesticShown.length < DOMESTIC_FEW ? <DomesticFewNote /> : undefined}
         >
           {!domestic.ok ? (
             <ErrorNote message={domestic.error} />
-          ) : domesticShown.length === 0 ? (
-            <EmptyNote text={q.text} what={`국내 ${product === ALL ? "품목" : product} 기사가`} hint="국내 언론은 회사 품목 기사를 드물게 씁니다." />
           ) : (
             <>
-              <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
+              {domesticShown.length === 0 && !fewDomestic ? (
+                <li className="py-3 text-center text-[14px] text-muted">
+                  {q.text ? `‘${q.text}’ 국내 품목 기사가 없습니다.` : `선택한 기간에 국내 ${product === ALL ? "품목" : product} 기사가 없습니다.`}
+                </li>
+              ) : domesticShown.length > 0 ? (
+                <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
+              ) : null}
+              {/* 남는 빈 곳 가운데에 안내 (칸 목록 영역이 flex-1 이라 이 줄이 남은 높이를 차지한다) */}
+              {fewDomestic && <DomesticFewNote count={domesticShown.length} days={days} product={product === ALL ? null : product} onShowIssues={onShowIssues} />}
             </>
           )}
         </NewsCard>
@@ -609,7 +634,7 @@ function ProductsView({
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
-                meta={`${a.press} · ${shortSeoulDateTime(a.publishedAt)}`}
+                meta={`${a.press} · ${articleWhen(a)}`}
               />
             )} />
           )}
@@ -642,7 +667,7 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
         ) : null
       }
       // 정부 보도자료는 날짜만 보인다 (산업통상부는 시각 없이 날짜만 준다)
-      meta={`${a.press || "언론사 정보 없음"} · ${a.source === "gov" ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt)}`}
+      meta={`${a.press || "언론사 정보 없음"} · ${articleWhen(a)}`}
     />
   );
 }
@@ -707,9 +732,17 @@ function isKotraTrade(a: NewsArticle): boolean {
 /** KOTRA 무역 이슈 중 해외 무역 이슈 칸에 남길 무역 조치 말 */
 const KOTRA_TRADE_MEASURE_WORDS = ["관세", "반덤핑", "덤핑", "수출통제", "수출 통제", "수입규제", "수입 규제", "통관", "물류비", "운송비", "화물", "세이프가드"];
 
-/** 해외 무역 이슈의 KOTRA 칸에 보일 기사인지: 회사 품목·화학 관련이거나 무역 조치 기사 */
+/**
+ * 무역 조치 기사라도 회사와 먼 산업만 다루면 KOTRA 칸에 올리지 않는다 (거래국 무역 규칙과 같은 기준, 2026-12-07).
+ * 예: "미 첨단 반도체 수출통제 강화", "美 자동차부품 수출 관세 리스크". 회사 품목·화학 관련 말이 있으면 남긴다.
+ */
+const KOTRA_TRADE_OTHER_INDUSTRY = ["반도체", "자동차", "드론", "AI ", "인공지능", "배터리", "전기차", "철강", "스마트폰"];
+
+/** 해외 무역 이슈의 KOTRA 칸에 보일 기사인지: 회사 품목·화학 관련이거나, 다른 산업만 다루지 않는 무역 조치 기사 */
 function isKotraTradeRelevant(a: NewsArticle, productWords: string[]): boolean {
-  return isRelated(a, productWords) || KOTRA_TRADE_MEASURE_WORDS.some((w) => a.title.includes(w));
+  if (isRelated(a, productWords)) return true;
+  if (KOTRA_TRADE_OTHER_INDUSTRY.some((w) => a.title.includes(w))) return false;
+  return KOTRA_TRADE_MEASURE_WORDS.some((w) => a.title.includes(w));
 }
 
 function TradeView({
@@ -821,7 +854,7 @@ function TradeView({
                   )}
                 </>
               }
-              meta={`${a.press} · ${a.source === "gov" ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt)}`}
+              meta={`${a.press} · ${articleWhen(a)}`}
             />
           )} />
         )}
@@ -883,7 +916,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
-            meta={`${a.press} · ${shortSeoulDateTime(a.publishedAt)}`}
+            meta={`${a.press} · ${articleWhen(a)}`}
           />
         )} />
       )}
@@ -1262,6 +1295,7 @@ const CHIP_SHORT: Record<string, string> = {
   "비료·원료 시장": "비료·원료",
   "알칼리·염소 시장": "알칼리·염소",
   "제설제 시장": "제설제",
+  "거래국 무역": "거래국",
 };
 
 function ChipRow({
@@ -1466,7 +1500,7 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
         <div className="py-12 text-center">
           <p className="text-[15px] font-semibold text-ink">아직 스크랩한 기사가 없습니다</p>
           <p className="mt-1.5 text-[13.5px] text-muted">
-            뉴스 목록에서 기사에 마우스를 올리고 <b className="font-semibold text-brand-sky">☆ 스크랩</b>을 누르면 여기로 옮겨집니다.
+            뉴스 목록에서 기사 줄 오른쪽의 <b className="font-semibold text-brand-sky">☆ 스크랩</b>을 누르면 여기로 옮겨집니다.
           </p>
         </div>
       ) : shown.length === 0 ? (
@@ -1702,21 +1736,28 @@ function EmptyNote({ message, text, what, hint }: { message?: string; text?: str
   return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{body}</li>;
 }
 
-/** 국내 품목 기사가 이보다 적으면 칸 맨 아래에 DomesticFewNote 를 보인다 */
-const DOMESTIC_FEW = 5;
-
 /**
- * 국내 품목 기사가 적을 때의 안내 (2026-12-03 직원 입장 점검: 빈 칸만 보이면 고장으로 오해한다).
- * 2026-12-03 확인: 구글 뉴스 최근 30일 국내 기사 중 제목에 품목 이름이 있는 기사는 가성소다 1건·소다회 1건(둘 다 시장 보고서 광고)이고,
- * 제설제·염화칼슘(지자체 제설 준비) 말고는 거의 없었다. 수집이 덜 된 것이 아니라 국내 언론이 이 품목 기사를 드물게 쓴다.
+ * 국내 품목 기사가 적을 때 국내 칸 빈 곳 가운데에 두는 안내 (2026-12-06).
+ * 확인: 최근 30일 국내 기사 40건 중 제목에 품목 이름이 든 것은 2건(제설제)뿐이다. 수집이 덜 된 것이 아니다.
+ * 국내 기사 전체가 적은 것처럼 읽히지 않게 "품목 이름이 든 기사"라고 쓰고, 국내 소식을 더 볼 곳으로 보낸다.
  */
-function DomesticFewNote() {
+function DomesticFewNote({ count, days, product, onShowIssues }: { count: number; days: number; product: string | null; onShowIssues: () => void }) {
   return (
-    // 칸 맨 아래에 붙인다 (2026-12-04: 두 칸 높이를 맞추면 기사 2건 아래가 하얗게 비어 보여서, 안내를 바닥으로 내림)
-    <p className="mx-3 mt-2 mb-3 rounded-md bg-canvas px-3 py-2.5 text-[13px] leading-[1.6] text-muted sm:mx-4">
-      국내 언론은 회사 품목 기사를 드물게 씁니다(제설제·염화칼슘 제외). 품목 시황은 옆 <b className="font-semibold">해외 뉴스</b>와 맨 위{" "}
-      <b className="font-semibold">주요 소식</b>에서 더 많이 볼 수 있습니다.
-    </p>
+    <li className="flex min-h-32 flex-1 flex-col items-center justify-center gap-2 px-4 py-4 text-center">
+      <p className="text-[13.5px] leading-[1.6] text-muted">
+        {product ? `최근 ${days}일 동안 국내 ${product} 기사는 ` : `최근 ${days}일 동안 제목에 품목 이름이 들어간 국내 기사는 `}
+        <b className="font-semibold text-ink">{count}건</b>입니다.
+        <br />
+        수입 규제·관세·공급 차질 같은 국내 소식은 국내 무역 이슈에서 볼 수 있습니다.
+      </p>
+      <button
+        type="button"
+        onClick={onShowIssues}
+        className="cursor-pointer rounded-full border border-line bg-white px-3.5 py-1.5 text-[13.5px] font-semibold text-brand-navy hover:border-brand-navy hover:bg-brand-sky-pale"
+      >
+        국내 무역 이슈 보기 →
+      </button>
+    </li>
   );
 }
 
