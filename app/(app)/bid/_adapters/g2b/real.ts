@@ -1,4 +1,4 @@
-import type { G2bAward, G2bBasis, G2bClient, G2bContract, G2bLimits, G2bNotice, G2bNoticeItem, G2bOpening, G2bRank, NoticeQuery } from "./types";
+import type { G2bAward, G2bBasis, G2bCatalogItem, G2bClient, G2bContract, G2bLimits, G2bNotice, G2bNoticeItem, G2bOpening, G2bRank, NoticeQuery } from "./types";
 
 /**
  * 조달청 공공데이터 API(공공데이터포털)로 나라장터 자료를 받아 온다.
@@ -11,6 +11,8 @@ const NOTICE = "ad/BidPublicInfoService02";
 const AWARD = "as/ScsbidInfoService";
 const CONTRACT = "ao/CntrctInfoService";
 const PROCESS = "ao/CntrctProcssIntgOpenService";
+/** 물품목록정보서비스. 세부품명번호와 세부품명을 찾는다. */
+const CATALOG = "ao/ThngListInfoService02";
 const PAGE_SIZE = 999;
 const MAX_PAGES = 10;
 const TIMEOUT_MS = 20_000;
@@ -218,9 +220,26 @@ export function createRealG2bClient(serviceKey: string): G2bClient {
     };
   }
 
+  function toCatalogItem(row: Row): G2bCatalogItem | null {
+    const no = text(row.dtilPrdctClsfcNo);
+    const name = text(row.dtilPrdctClsfcNoNm);
+    if (!no || !name) return null;
+    return { no, name, description: text(row.dtilPrdctClsfcNoNmDscrpt), inUse: text(row.useYn) !== "N" };
+  }
+
   return {
     mode: "real",
     callCount: () => made,
+
+    async findCatalogItem(no: string): Promise<G2bCatalogItem | null> {
+      const { rows } = await call(`${CATALOG}/getPrdctClsfcNoUnit10Info02`, { pageNo: "1", numOfRows: "10", dtilPrdctClsfcNoBgnNo: no, dtilPrdctClsfcNoEndNo: no });
+      return rows.map(toCatalogItem).find((item) => item?.no === no) ?? null;
+    },
+
+    async searchCatalogItems(keyword: string, limit: number): Promise<{ items: G2bCatalogItem[]; total: number }> {
+      const { rows, total } = await call(`${CATALOG}/getPrdctClsfcNoUnit10Info02`, { pageNo: "1", numOfRows: String(limit), dtilPrdctClsfcNoNm: keyword });
+      return { items: rows.map(toCatalogItem).filter((item): item is G2bCatalogItem => item !== null), total };
+    },
 
     async listNotices(query: NoticeQuery): Promise<G2bNotice[]> {
       const params: Record<string, string> = {

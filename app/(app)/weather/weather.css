@@ -1077,6 +1077,108 @@ section>.card.setm .set-body{min-height:0}
 /* 수신처 목록 맨 위 '묶음 발송으로 돌아가기' (target-drawer.tsx · 대상 조정으로 열었을 때만) */
 .dw-back{display:inline-flex;align-self:flex-start;align-items:center;gap:4px;margin:0 0 10px -6px;padding:6px 10px 6px 6px;border-radius:9px;background:#EEF3FA;color:var(--blue);font-size:13px;font-weight:700;cursor:pointer}
 .dw-back:hover{background:#E1EBFA}
+/* 팩스 크게 보기 창의 'PDF 저장' 버튼: 닫기(✕) 왼쪽 (composer.tsx) */
+.prev-big .prev-pdf{position:absolute;top:14px;right:58px;height:32px;padding:0 12px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+/* 수신처 줄 '⋯' 메뉴 (target-drawer.tsx · 3안): 정보 보기·고치기 / 수신거부 / 수신처 삭제(빨강, 두 번 눌러야 삭제) */
+.umenu-w{position:relative;display:flex;justify-content:flex-end}
+.unit .umore{font-size:17px;line-height:1;letter-spacing:1px}
+.unit .umore.on{background:#EEF3FA;border-color:var(--lv2)}
+.umenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;width:200px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px rgba(10,20,35,.18);padding:6px;display:flex;flex-direction:column}
+.umenu button{display:flex;align-items:center;gap:6px;text-align:left;padding:9px 10px;border-radius:8px;font-size:13.5px;color:var(--ink);cursor:pointer}
+.umenu button:hover:not(:disabled){background:var(--line2)}
+.umenu button:disabled{opacity:.45;cursor:default}
+.umenu-sep{height:1px;background:var(--line2);margin:4px 0}
+.umenu .umenu-del{color:#D93D3D;font-weight:700}
+.umenu .umenu-del:hover:not(:disabled){background:#FFF5F5}
+.umenu .umenu-del.ask{background:#D93D3D;color:#fff}
+.umenu .umenu-del.ask:hover{background:#C53030}
+.umenu-note{font-size:11.5px;color:var(--muted);padding:6px 10px 4px;line-height:1.45}
+.umenu.up{top:auto;bottom:calc(100% + 6px)}
+/* 메뉴가 열린 동안은 시·군·구 상자(.dist의 overflow:hidden)가 메뉴를 자르지 않게 */
+.dist:has(.umenu){overflow:visible}
+.unit:has(.umenu){position:relative;z-index:21}
+/* 시·군·구별 안내문 (2026-12-07): 미리보기 기준 시·군·구 고르기 · 승인 창 줄마다 값 */
+.comp-head .unit-pick{display:inline-flex;align-items:center;gap:6px;margin-top:6px;height:36px;box-sizing:border-box;padding:0 6px 0 8px;border:1px solid #BFD3F2;background:#EAF1FC;border-radius:999px;font-size:12.5px;font-weight:700;color:#2463C8;white-space:nowrap}
+.comp-head .unit-pick select{border:0;background:transparent;font:inherit;font-weight:800;color:#0E1A2B;padding:2px 4px;cursor:pointer;outline:none;max-width:180px}
+/* 미리보기 머리줄 높이 통일 (2026-12-07): 시·군·구 칸 · 채널 탭 · 설정 버튼 모두 36px */
+.composer .comp-head .chtabs{height:36px;box-sizing:border-box;align-items:stretch}
+.wx-main .composer .comp-head .chtabs button{padding-top:0;padding-bottom:0;height:28px}
+.modal .sigs-box.sigs-vals{display:flex;flex-direction:column;gap:8px;max-height:200px}
+.modal .sigs-vals .sv-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.modal .sigs-vals .sv-gname{flex-basis:100%;font-size:12px;font-weight:700;color:var(--muted)}
+.modal .sigs-vals .sv-gname.cur{color:#0E1A2B}
+.modal .sigs-vals .sv{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid var(--line);background:#fff;border-radius:8px;font:inherit;font-size:12.5px;cursor:pointer}
+.modal .sigs-vals .sv:hover:not(:disabled){border-color:#80AEE8}
+.modal .sigs-vals .sv.on{border-color:#2463C8;background:#EAF1FC;box-shadow:0 0 0 1px #2463C8 inset}
+.modal .sigs-vals .sv:disabled{cursor:default}
+.modal .sigs-vals .sv b{color:#0E1A2B}
+.modal .sigs-vals .sv em{font-style:normal;font-weight:700;color:#2463C8}
+.modal .sigs-vals .sv em.sv-sd{color:var(--muted);font-weight:600}
+.modal .sigs-vals .sv i{font-style:normal;color:#fff;background:#D93D3D;border-radius:5px;padding:0 5px;font-size:11px;font-weight:700}
+/* 묶음 발송 승인 창 — 채널별 단계 승인 (2026-12-07, approve-flow.tsx) */
+.modal.af .af-flow{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 16px;border-bottom:1px solid #DCE2EA}
+.modal.af .af-flow span{text-align:center;padding:8px 0 9px;font-size:13px;font-weight:600;color:#8A97A8;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.modal.af .af-flow span.on{font-weight:800;color:#2463C8;border-bottom-color:#2463C8}
+.modal.af .af-flow span.done{color:#1E8A4C}
+.modal.af .af-sub{font-weight:600;color:#6B7A8D;font-size:12px;margin-left:6px}
+.modal.af .af-stepno{font-size:12.5px;font-weight:700;color:#2463C8;margin-left:8px}
+.modal.af .sigs-box.sigs-vals{max-height:none}
+.modal.af .sigs-vals .sv.plain{cursor:default}
+.modal.af .af-chs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.modal.af .af-ch{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;text-align:left;display:flex;flex-direction:column;gap:3px;font:inherit;cursor:pointer}
+.modal.af .af-ch b{font-size:15px;color:#0E1A2B}
+.modal.af .af-ch small{font-size:12px;color:#6B7A8D;font-weight:600}
+.modal.af .af-ch .st{font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 6px;align-self:flex-start}
+.modal.af .af-ch .st.wait{background:#F1F4F8;color:#6B7A8D}
+.modal.af .af-ch .st.next{background:#EAF1FC;color:#2463C8}
+.modal.af .af-ch .st.done{background:#E6F6EC;color:#1E8A4C}
+.modal.af .af-ch .st.none{background:#F6F6F6;color:#A0A8B4}
+.modal.af .af-ch.next{border-color:#2463C8;box-shadow:0 0 0 1px #2463C8 inset}
+.modal.af .af-ch.done{background:#F6FBF8;cursor:default}
+.modal.af .af-ch.none{opacity:.5;cursor:default}
+.modal.af .af-ch:hover:not(:disabled){border-color:#80AEE8}
+.modal.af .af-list{max-height:340px;overflow:auto;border:1px solid #E9EDF2;border-radius:12px}
+.modal.af .af-g{padding:8px 14px;background:#F6F8FA;font-size:12.5px;font-weight:800;color:#0E1A2B;display:flex;justify-content:space-between;border-top:1px solid #E9EDF2}
+.modal.af .af-list>div:first-child .af-g{border-top:0}
+.modal.af .af-g small{font-weight:600;color:#6B7A8D}
+.modal.af .af-r{display:grid;grid-template-columns:1fr 150px 100px;gap:8px;align-items:center;padding:9px 14px;border-top:1px solid #F0F2F5;font-size:13px}
+.modal.af .af-r .nm{color:#0E1A2B;font-weight:600;min-width:0}
+.modal.af .af-r .nm small{display:block;color:#8A97A8;font-weight:500;font-size:11.5px}
+.modal.af .af-r .no{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#0E1A2B;overflow-wrap:anywhere}
+.modal.af .af-r .ok{color:#1E8A4C;font-weight:700;font-size:12px}
+.modal.af .af-r .fix{color:#D93D3D;font-weight:700;font-size:12px;background:none;border:0;padding:0;text-align:left;cursor:pointer;font-family:inherit}
+.modal.af .af-r.off{background:#FFF8F8}
+.modal.af .af-r.off .no{color:#D93D3D}
+.modal.af .af-r.warn{background:#FFFBEF}
+.modal.af .af-sum{margin-top:10px;font-size:12.5px;color:#34445A;background:#F6F8FA;border-radius:10px;padding:9px 12px}
+.modal.af .af-sum b{color:#0E1A2B}
+.modal.af .af-sum b.red{color:#D93D3D}
+.modal.af .af-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.modal.af .af-tabs button{padding:5px 10px;border-radius:8px;border:1px solid var(--line);font:inherit;font-size:12.5px;font-weight:700;color:#34445A;background:#fff;cursor:pointer}
+.modal.af .af-tabs button.on{border-color:#2463C8;background:#EAF1FC;color:#2463C8}
+.modal.af .af-tabs button small{font-weight:600;color:#8A97A8;margin-left:4px}
+.modal.af .af-tabs button.ck::after{content:" ✓";color:#1E8A4C}
+.modal.af .af-tabs button{display:inline-flex;align-items:center;gap:6px;padding:7px 11px}
+.modal.af .af-tabs button .eye{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:#EAF1FC;color:#2463C8;font-size:10px}
+/* 시·군·구 안내문 팝업 (2026-12-07) */
+.af-pop-scrim{position:fixed;inset:0;background:rgba(14,26,43,.45);z-index:9000;display:grid;place-items:center}
+.af-pop{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(10,20,35,.35);display:flex;flex-direction:column;overflow:hidden}
+.af-pop-h{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.af-pop-h b{font-size:17px;color:#0E1A2B}
+.af-pop-h small{font-size:12.5px;color:#6B7A8D;font-weight:600}
+.af-pop-h .x{margin-left:auto;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#6B7A8D;border:1px solid var(--line);background:#fff}
+.af-pop-b{flex:1;min-height:0;overflow:auto;background:#E9EDF2;padding:16px;display:grid;place-items:center}
+.af-pop-b .fax{zoom:1.12;box-shadow:0 6px 18px rgba(14,26,43,.12)}
+.af-pop-b.is-mail{place-items:stretch}
+.af-pop-f{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+.af-pop-n{font-size:13px;font-weight:700;color:#34445A}
+.af-pop-f .af-pop-ok{margin-left:auto}
+.modal.af .af-arrow{margin-top:12px;padding:10px 12px;border-radius:10px;background:#EAF1FC;color:#2463C8;font-size:12.5px;font-weight:700}
+.modal.af .af-arrow b{color:#0E1A2B;margin:0 2px}
+.modal.af .btns{align-items:center}
+.modal.af .af-skip{margin-right:auto;font-size:12.5px;color:#6B7A8D;text-decoration:underline;background:none;border:0;cursor:pointer;font-family:inherit}
+/* 지도 이름표 앞 날짜 '화 오후 75%' (2026-12-07) */
+.km-map svg text.lbl tspan.pw{font-size:.78em;font-weight:700}
 }
 /* 지도 눈 내리기 움직임 (.wx 밖에 둠: @keyframes 는 안쪽에 둘 수 없음) */
 @keyframes km-fall{0%{top:-12px;transform:translateX(0)}50%{transform:translateX(8px)}100%{top:104%;transform:translateX(-6px)}}

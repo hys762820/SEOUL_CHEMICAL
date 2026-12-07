@@ -7,6 +7,7 @@ import { CollectPanel } from "./_components/collect-panel";
 import { ItemPicker } from "./_components/item-picker";
 import { NoticeSidePanel, SIDE_TABS, type SideTab } from "./_components/notice-side-panel";
 import { ReviewSelect } from "./_components/review-controls";
+import { StatusPicker } from "./_components/status-picker";
 import { listUnreadAlerts } from "./_lib/alerts";
 import { daysUntil, formatDate, formatDateTime, formatDday, formatNumber, formatWon, isReviewStatus, REVIEW_STATUSES } from "./_lib/format";
 import { getNoticeTonPrice } from "./_lib/price";
@@ -19,15 +20,29 @@ const MAX_ITEMS = 20;
 const LIST_LIMIT = 300;
 
 /**
- * 품목을 여러 개 골랐으면 품목마다 읽어 마감 순서로 합친다. 하나 이하면 그대로 읽는다.
- * 정렬은 listNotices 와 같다(마감 전만 볼 때는 마감이 가까운 순, 마감된 것도 볼 때는 늦은 순).
+ * 품목을 여러 개 골랐으면 품목마다 읽어 한 목록으로 합친다. 하나 이하면 그대로 읽는다.
+ * 정렬은 listNotices 와 같다(마감순: 마감 전만 볼 때는 가까운 순, 마감된 것도 볼 때는 늦은 순 / 게시순: 최근에 게시된 순).
  */
 async function listNoticesOfItems(filter: Omit<NoticeFilter, "itemId">, itemIds: number[], now: Date): Promise<NoticeRow[]> {
   if (itemIds.length <= 1) return listNotices({ ...filter, itemId: itemIds[0] }, now);
   const lists = await Promise.all(itemIds.map((itemId) => listNotices({ ...filter, itemId }, now)));
+  if (filter.sort === "posted") {
+    const posted = (row: NoticeRow) => (row.notice_at ? Date.parse(row.notice_at) : -Infinity);
+    return lists
+      .flat()
+      .sort((a, b) => posted(b) - posted(a))
+      .slice(0, LIST_LIMIT);
+  }
   const time = (row: NoticeRow) => (row.bid_close_at ? Date.parse(row.bid_close_at) : Infinity);
   const rows = lists.flat().sort((a, b) => time(a) - time(b));
   return (filter.includeClosed ? rows.reverse() : rows).slice(0, LIST_LIMIT);
+}
+
+/** "3시간 전", "2일 전". 게시순으로 볼 때 게시 시각 옆에 붙인다. */
+function ago(at: string, now: Date): string {
+  const hours = Math.max(0, Math.round((now.getTime() - Date.parse(at)) / 3_600_000));
+  if (hours < 1) return "방금";
+  return hours < 24 ? `${hours}시간 전` : `${Math.round(hours / 24)}일 전`;
 }
 
 export default function BidPage({ searchParams }: { searchParams: SearchParams }) {
@@ -53,7 +68,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const itemText = itemIds.join(",");
   const keyword = one(params.q);
   const includeClosed = one(params.closed) === "1";
-  const filter = { status: isReviewStatus(status) ? status : undefined, keyword: keyword || undefined, includeClosed };
+  const sort = one(params.sort) === "posted" ? ("posted" as const) : ("close" as const);
+  const filter = { status: isReviewStatus(status) ? status : undefined, keyword: keyword || undefined, includeClosed, sort };
   const sideTab: SideTab = SIDE_TABS.find((t) => t.value === one(params.tab))?.value ?? "info";
   const periodValue = one(params.period);
 
@@ -70,6 +86,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       item: itemText || undefined,
       q: keyword || undefined,
       closed: includeClosed ? "1" : undefined,
+      sort: sort === "posted" ? sort : undefined,
       sel: selected ? String(selected.id) : undefined,
       tab: sideTab === "info" ? undefined : sideTab,
       period: periodValue || undefined,
@@ -79,31 +96,40 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     const query = next.toString();
     return query ? `/bid?${query}` : "/bid";
   };
-  const tab = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
+  const sortTab = (active: boolean) => `flex h-full items-center px-2.5 text-[12.5px] whitespace-nowrap ${active ? "bg-brand-sky-pale font-bold text-brand-navy" : "bg-white font-semibold text-muted hover:text-brand-navy"}`;
+  // 마감·취소된 공고까지 볼 때는 건수를 세지 않으므로 보여 주지 않는다.
+  const statusOptions = [
+    { label: "전체", count: includeClosed ? null : total, href: href({ status: undefined }), active: !filter.status },
+    ...REVIEW_STATUSES.map((s) => ({ label: s.label, count: includeClosed ? null : (counts[s.value] ?? 0), href: href({ status: s.value }), active: filter.status === s.value })),
+  ];
 
   // 거르기 줄. 좁은 화면에서는 목록 상자 윗줄에, 넓은 화면에서는 표 머리 안에 넣어 표 머리와 함께 위에 붙인다.
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
-      <Link href={href({ status: undefined })} className={tab(!filter.status)}>
-        전체 {includeClosed ? "" : total}
-      </Link>
-      {REVIEW_STATUSES.map((s) => (
-        <Link key={s.value} href={href({ status: s.value })} className={tab(filter.status === s.value)}>
-          {s.label} {includeClosed ? "" : (counts[s.value] ?? 0)}
-        </Link>
-      ))}
-      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
       <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} includeClosed={includeClosed} baseQuery={href({ item: undefined, closed: undefined }).replace(/^\/bid\??/, "")} />
+      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+      <StatusPicker key={`${filter.status ?? "all"}-${sort}-${itemText}-${includeClosed}`} options={statusOptions} />
       <form action="/bid" className="flex items-center gap-2">
         {filter.status && <input type="hidden" name="status" value={filter.status} />}
         {includeClosed && <input type="hidden" name="closed" value="1" />}
         {itemText && <input type="hidden" name="item" value={itemText} />}
+        {sort === "posted" && <input type="hidden" name="sort" value="posted" />}
         <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-44 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
         <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
           찾기
         </button>
       </form>
+      <div className="ml-auto flex items-center gap-2">
+        <span className="text-[12.5px] font-semibold text-faint">정렬</span>
+        <div role="group" aria-label="정렬" className="flex h-8 divide-x divide-line overflow-hidden rounded-md border border-line">
+          <Link href={href({ sort: undefined })} scroll={false} prefetch={false} aria-current={sort === "close" ? "true" : undefined} className={sortTab(sort === "close")}>
+            마감 임박순
+          </Link>
+          <Link href={href({ sort: "posted" })} scroll={false} prefetch={false} aria-current={sort === "posted" ? "true" : undefined} className={sortTab(sort === "posted")}>
+            최근 게시순
+          </Link>
+        </div>
+      </div>
     </div>
   );
 
@@ -113,10 +139,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <small className="text-[12.5px] text-faint">{runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"}</small>
-          <CollectPanel compact hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`} />
-        </div>
+        <CollectPanel
+          compact
+          lead={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"}
+          hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`}
+        />
         {runs.last && !runs.last.success && <p className="w-full text-[13px] font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
       </div>
       {currentSource() === "sample" && <SampleNotice />}
@@ -143,8 +170,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   </th>
                 </tr>
                 <tr className="text-left text-[12.5px] text-faint [&>th]:bg-white [&>th]:shadow-[inset_0_-1px_0_var(--color-line)]">
-                  <th className="px-2 py-2 font-semibold">마감</th>
-                  <th className="px-2 py-2 font-semibold">공고명</th>
+                  {/* 지금 정렬 기준인 열에 화살표를 붙인다. */}
+                  <th className="px-2 py-2 font-semibold whitespace-nowrap" aria-sort={sort === "close" ? (includeClosed ? "descending" : "ascending") : undefined}>
+                    마감{sort === "close" && <span className="ml-1 font-extrabold text-brand-navy">{includeClosed ? "▼" : "▲"}</span>}
+                  </th>
+                  <th className="px-2 py-2 font-semibold">
+                    공고명{sort === "posted" && <span className="ml-1.5 font-extrabold text-brand-navy">게시 ▼</span>}
+                  </th>
                   <th className="px-2 py-2 font-semibold">수요기관</th>
                   <th className="px-2 py-2 text-right font-semibold">수량</th>
                   <th className="px-2 py-2 text-right font-semibold">배정예산</th>
@@ -168,7 +200,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         <div className="text-[12px] text-faint">{formatDate(notice.bid_close_at)}</div>
                       </td>
                       <td className="px-2 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        {/* 표시(변경, 취소 등)는 제목과 같은 줄에 붙이고, 제목이 길면 표시 옆에서부터 줄이 넘어간다. */}
+                        <div className="[&>span]:mr-1.5 [&>span]:align-[1px]">
                           <KindBadge kind={notice.notice_kind} />
                           {/* 넓은 화면에서는 옆 패널에 띄우고, 좁은 화면에서는 상세 화면으로 간다. */}
                           <Link href={href({ sel: String(notice.id) })} scroll={false} prefetch={false} aria-current={notice.id === selected?.id ? "true" : undefined} className="hidden font-semibold text-brand-navy hover:underline min-[1500px]:inline">
@@ -180,11 +213,21 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         </div>
                         <div className="mt-0.5 text-[12px] text-faint">
                           {notice.notice_no}-{notice.notice_ord} · {notice.item_name ?? "품목 없음"} · {notice.contract_method ?? "-"}
+                          {/* 게시순으로 볼 때만 게시 시각을 붙이고, 24시간 안에 올라온 공고는 진하게 보여 준다. */}
+                          {sort === "posted" && notice.notice_at && (
+                            <>
+                              {" · "}
+                              <span className={now.getTime() - Date.parse(notice.notice_at) < 86_400_000 ? "font-bold text-brand-navy" : undefined}>
+                                게시 {formatDateTime(notice.notice_at)} ({ago(notice.notice_at, now)})
+                              </span>
+                            </>
+                          )}
                         </div>
                       </td>
                       <td className="px-2 py-2.5 text-muted">{notice.demand_inst_name ?? "-"}</td>
-                      <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">
-                        {formatNumber(notice.quantity, 2)} {notice.unit ?? ""}
+                      {/* 단위가 "1,000kg/포대(시방서 참조)"처럼 길면 단위만 줄을 바꿔, 이 칸이 다른 칸을 밀어내지 않게 한다. 짧은 단위는 숫자와 한 줄에 둔다. */}
+                      <td className={`px-2 py-2.5 text-right text-ink ${(notice.unit ?? "").length <= 8 ? "whitespace-nowrap" : ""}`}>
+                        <span className="whitespace-nowrap">{formatNumber(notice.quantity, 2)}</span> <span className="inline-block max-w-[120px] align-top break-words">{notice.unit ?? ""}</span>
                       </td>
                       <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">{formatWon(notice.budget_amount)}</td>
                       <td className="px-2 py-2.5 text-right whitespace-nowrap">
