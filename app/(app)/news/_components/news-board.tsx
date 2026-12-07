@@ -273,6 +273,10 @@ export function NewsBoard({
   // 첫 화면은 해외 무역 이슈 (2026-12-03: 기사가 가장 많고 수입 업무에 직접 영향. 품목 뉴스는 국내 기사가 적어 비어 보여 3번째로)
   const [tab, setTab] = useState<Tab>("trade");
   const [search, setSearch] = useState("");
+  // 무역 이슈 탭(해외·국내)이 함께 쓰는 품목 거르기. 탭을 옮겨도 고른 품목이 유지되고, 탭 옆 숫자에도 반영된다 (2026-12-07)
+  const [tradeProduct, setTradeProduct] = useState(ALL);
+  const tradeProductWords = productFilters.find((p) => p.name === tradeProduct)?.words;
+  const byTradeProduct = (a: NewsArticle) => !tradeProductWords || hasProductWord(a, tradeProductWords);
   const [period, setPeriod] = useState<PeriodKey>("30");
   const days = PERIODS.find((p) => p.key === period)?.days ?? null;
   // 기간 기준 시각은 버튼을 누를 때마다 다시 잡는다. (화면을 오래 열어 둬도 크게 어긋나지 않음)
@@ -304,11 +308,11 @@ export function NewsBoard({
 
   // 탭 옆 숫자는 지금 검색어·기간으로 거른 건수 (거르면 숫자도 함께 줄어든다)
   const match = (a: NewsArticle) => matchesSearch(a, q);
-  const issueCount = domestic.ok ? uniqueByUrl(domestic.data.issues.flatMap((g) => g.articles).filter(match)).length : 0;
+  const issueCount = domestic.ok ? uniqueByUrl(domestic.data.issues.flatMap((g) => g.articles).filter((a) => match(a) && byTradeProduct(a))).length : 0;
   const kotraCount = kotra.ok ? uniqueByUrl(kotra.data.articles.filter(match)).length : 0;
   const tradeCount =
-    (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && match(a))).length : 0) +
-    (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isTradeTopic(a) && match(a))).length : 0);
+    (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && match(a) && byTradeProduct(a))).length : 0) +
+    (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isTradeTopic(a) && match(a) && byTradeProduct(a))).length : 0);
   const chinaCount = overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isChinese(a) && match(a))).length : 0;
   // 품목 뉴스: 탭 안의 "전체" 버튼 숫자와 같은 수 (국내 품목 기사 + 해외 품목 기사)
   const productCount =
@@ -449,8 +453,10 @@ export function NewsBoard({
           onShowIssues={() => setTab("issues")}
         />
       )}
-      {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} productFilters={productFilters} />}
-      {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} productWords={productWords} productFilters={productFilters} />}
+      {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} productFilters={productFilters} product={tradeProduct} onProduct={setTradeProduct} />}
+      {tab === "trade" && (
+        <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} productWords={productWords} productFilters={productFilters} product={tradeProduct} onProduct={setTradeProduct} />
+      )}
       {tab === "china" && <ChinaCard result={overseas} q={q} productNames={productNames} />}
       {KOTRA_ENABLED && tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} productWords={productWords} />}
       {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} />}
@@ -723,9 +729,22 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
 
 // ───────── 국내 무역 이슈 (NewsData 한국어 기사 + 정부 보도자료) ─────────
 
-function IssuesCard({ result, q, days, productFilters }: { result: Outcome<DomesticResult>; q: Filter; days: number; productFilters: ProductFilter[] }) {
+function IssuesCard({
+  result,
+  q,
+  days,
+  productFilters,
+  product,
+  onProduct: setProduct,
+}: {
+  result: Outcome<DomesticResult>;
+  q: Filter;
+  days: number;
+  productFilters: ProductFilter[];
+  product: string;
+  onProduct: (v: string) => void;
+}) {
   const [category, setCategory] = useState(ALL);
-  const [product, setProduct] = useState(ALL);
   const productWordsOf = productFilters.find((p) => p.name === product)?.words;
 
   const all = useMemo(() => (result.ok ? result.data.issues.flatMap((g) => g.articles) : []), [result]);
@@ -811,6 +830,8 @@ function TradeView({
   days,
   productWords,
   productFilters,
+  product,
+  onProduct: setProduct,
 }: {
   kotra: Outcome<ArticleListResult>;
   overseas: Outcome<ArticleListResult>;
@@ -818,11 +839,12 @@ function TradeView({
   days: number;
   productWords: string[];
   productFilters: ProductFilter[];
+  product: string;
+  onProduct: (v: string) => void;
 }) {
   const [kotraType, setKotraType] = useState(ALL);
   const [topic, setTopic] = useState(ALL);
   // 품목 거르기 (2026-12-07 서울케미칼 미팅: 해외 무역 이슈를 회사 품목·HS 코드로 걸러 보고 싶다)
-  const [product, setProduct] = useState(ALL);
   const productWordsOf = productFilters.find((p) => p.name === product)?.words;
   const byProduct = (a: NewsArticle) => !productWordsOf || hasProductWord(a, productWordsOf);
 
