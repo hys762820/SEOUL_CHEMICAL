@@ -971,14 +971,20 @@ function TradeView({
  * 중국 언론의 중국어 원문 기사. 품목 중국어 이름(尿素·烧碱·纯碱 등)이 제목에 있는 기사만 모은다.
  * 한국어 번역 제목을 크게 위에, 중국어 원문 제목을 아래에 보여 준다. 품목 버튼으로 거른다.
  */
+/** 중국 원문 뉴스에서 품목이 정해지지 않은 업계 기사 묶음 이름 */
+const CHINA_GENERAL = "업계 일반";
+
 function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListResult>; q: Filter; productNames: string[] }) {
   const [product, setProduct] = useState(ALL);
   const searched = result.ok ? result.data.articles.filter((a) => isChinese(a) && matchesSearch(a, q)) : [];
-  // 품목 버튼: 기사가 있는 품목만 (품목·키워드 화면의 순서대로). 비료 일반 기사는 "전체"에만 보인다
-  const chips: [string, number][] = productNames
-    .map((name): [string, number] => [name, uniqueByUrl(searched.filter((a) => a.product === name)).length])
+  // 품목 버튼: 기사가 있는 품목만 (품목·키워드 화면의 순서대로).
+  // 품목이 정해지지 않은 업계 기사(인광석·복합비료 시장 등)는 맨 뒤 "업계 일반"으로 모은다
+  // (2026-12-07 직원 입장 점검: 버튼 숫자를 더해도 "전체"와 맞지 않아 몇 건이 어디 있는지 몰랐다)
+  const ofChip = (a: NewsArticle, name: string) => (name === CHINA_GENERAL ? !a.product || !productNames.includes(a.product) : a.product === name);
+  const chips: [string, number][] = [...productNames, CHINA_GENERAL]
+    .map((name): [string, number] => [name, uniqueByUrl(searched.filter((a) => ofChip(a, name))).length])
     .filter(([name, n]) => n > 0 || name === product);
-  const shown = uniqueByUrl(product === ALL ? searched : searched.filter((a) => a.product === product));
+  const shown = uniqueByUrl(product === ALL ? searched : searched.filter((a) => ofChip(a, product)));
 
   return (
     <NewsCard

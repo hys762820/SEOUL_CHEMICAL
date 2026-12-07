@@ -243,6 +243,8 @@ async function judgeArticles(source: AiSource, rules: NewsRules): Promise<AiJudg
 
 /** 같은 기사 찾기 기록 이름 */
 export const AI_SOURCE = "news-ai";
+/** 홈 순위 결과 이름 ("지금 수집" 안내용. collection_runs 에는 AI_SOURCE 로 적는다) */
+export const HOME_RANK_SOURCE = "news-ai-home";
 
 /**
  * 최근 14일 기사 가운데 같은 사건을 다룬 기사를 AI 로 찾아 적는다 (해외·중국·국내 칸을 따로 본다).
@@ -319,7 +321,8 @@ async function findSameStories(): Promise<SourceRunResult> {
  */
 export async function rankHomeNews(rules: NewsRules): Promise<SourceRunResult> {
   const ai = getArticleAi();
-  const result: SourceRunResult = { source: AI_SOURCE, mode: ai.mode, fetched: 0, saved: 0 };
+  // 결과 이름은 "지금 수집" 안내에서 같은 기사 찾기와 구분하려고 따로 둔다 (기록은 "news-ai" 로 남긴다)
+  const result: SourceRunResult = { source: HOME_RANK_SOURCE, mode: ai.mode, fetched: 0, saved: 0 };
   if (ai.mode === "sample") return result;
   const startedAt = new Date();
   try {
