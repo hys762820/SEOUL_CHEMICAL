@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
-import { EstimateDocument, SaveMenu, usePdfEstimate, usePrintEstimate } from "./estimate-output";
+import { EstimateDocument, FaxButton, SaveMenu, usePdfEstimate, usePrintEstimate } from "./estimate-output";
 import { PresetPicker, useTemplate } from "./estimate-template";
 import { headButtonClass } from "./fields";
 import { FitPage } from "./fit-page";
@@ -80,7 +80,9 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
           <button type="button" className={`${headButtonClass} w-[35px] !px-0`} aria-label="견적서 크게 보기" title="크게 보기" onClick={() => setLarge(true)}>
             <MagnifyIcon />
           </button>
-          <SaveMenu disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onPrint={print} />
+          {/* FAX 보내기(회사 피드백). 내려받기(PDF · 인쇄)는 옆 테두리 버튼으로 남긴다 */}
+          <SaveMenu secondary disabled={empty} busy={pdf.busy} onPdf={() => void pdf.savePdf()} onPrint={print} />
+          <FaxButton fax={estimate.recipient.fax} disabled={empty} onPrint={print} />
         </span>
         {/* 부가세는 세 가지 중 하나를 누른다. */}
         <div

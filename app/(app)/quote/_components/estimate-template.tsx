@@ -261,13 +261,13 @@ export function useTemplate(target?: TemplateTarget): EstimateTemplate {
   return preset ? preset.template : pickTemplate(versions, target);
 }
 
-/** 견적서 위 '양식' 고르기(기본 양식 / 이름 붙인 양식). 이름 붙인 양식이 없으면 '견적서' 메뉴로 안내한다. */
+/** 견적서 위 '양식' 고르기(기본 양식 / 이름 붙인 양식). 저장한 양식이 없으면 그리지 않는다(고를 것이 없어 자리만 차지함). */
 export function PresetPicker({ target, className = "" }: { target?: TemplateTarget; className?: string }) {
   const owner = useTemplateOwner();
   const presets = usePresets();
   const chosen = useChosenPresetId(target);
   const exists = presets.some((p) => p.id === chosen);
-  if (!owner) return null;
+  if (!owner || presets.length === 0) return null;
   return (
     <label className={`flex min-w-0 items-center gap-2 ${className}`} title="이 견적서에 쓸 양식(공급자 상호 · 직인 · 계좌 · 문구 · 모양). 양식은 왼쪽 메뉴 '견적서'에서 이름을 붙여 저장합니다.">
       <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">양식</span>
@@ -283,11 +283,6 @@ export function PresetPicker({ target, className = "" }: { target?: TemplateTarg
             {p.name}
           </option>
         ))}
-        {presets.length === 0 && (
-          <option value="" disabled>
-            (저장한 양식 없음 · &apos;견적서&apos; 메뉴에서 저장)
-          </option>
-        )}
       </select>
     </label>
   );

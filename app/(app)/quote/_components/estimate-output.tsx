@@ -24,7 +24,8 @@ import {
   type VatMode,
 } from "../_lib/estimate";
 import { jpegToPdf } from "../_lib/pdf";
-import { buttonClass, headPrimaryButtonClass, primaryButtonClass } from "./fields";
+import { buttonClass, headPrimaryButtonClass, headSecondaryButtonClass, primaryButtonClass, secondaryButtonClass } from "./fields";
+import { Modal } from "./modal";
 import { snapshot } from "./snapshot";
 
 export const won = (value: number) => value.toLocaleString("ko-KR");
@@ -156,6 +157,7 @@ export function SaveMenu({
   busy = false,
   label = "내려받기",
   small = true,
+  secondary = false,
 }: {
   onPdf: () => void;
   onPrint: () => void;
@@ -165,6 +167,8 @@ export function SaveMenu({
   label?: string;
   /** 위쪽 버튼 크기(35px, 이력관리 위 버튼이 보이는 크기와 같음, 기본). 2026-12-05 담당자 요청 */
   small?: boolean;
+  /** 옆에 더 중요한 버튼(FAX 보내기)이 있으면 테두리 버튼으로 */
+  secondary?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -201,7 +205,7 @@ export function SaveMenu({
 
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled || busy} className={small ? headPrimaryButtonClass : primaryButtonClass} onClick={() => setOpen(!open)}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled || busy} className={secondary ? (small ? headSecondaryButtonClass : secondaryButtonClass) : small ? headPrimaryButtonClass : primaryButtonClass} onClick={() => setOpen(!open)}>
         {busy ? "만드는 중" : label} <span aria-hidden>▾</span>
       </button>
       {open && (
@@ -211,6 +215,114 @@ export function SaveMenu({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * FAX 보내기(2026-12-07 회사 피드백: 견적서를 클릭 몇 번으로 팩스로).
+ * 지금은 회사 복합기의 PC-FAX(프린터처럼 설치된 FAX 드라이버)로 보낸다. 웹 화면이 그 프로그램을 직접 누를 수는 없어서:
+ *   버튼 → 받는 팩스번호 확인(고칠 수 있음) → [인쇄 창 열기 · 번호 복사] → 인쇄 창에서 FAX 프린터를 고르고 번호를 붙여 넣어 보낸다.
+ * 앱이 직접 보내지 않으므로 '모의 발송' 규칙 대상이 아니다(직원이 복합기로 보낸다).
+ * 공용 팩스 발송(lib/adapters/sender, 기상 담당)에 PDF 첨부가 생기면, 이 버튼이 접수의 팩스번호로 바로 보내도록 바꾼다(quote.md).
+ */
+export function FaxButton({ fax, onPrint, disabled = false, small = true }: { fax: string; onPrint: () => void; disabled?: boolean; small?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [number, setNumber] = useState(fax);
+  const [copied, setCopied] = useState(false);
+  const digits = number.replace(/[^\d]/g, "");
+
+  async function copy(): Promise<boolean> {
+    try {
+      await navigator.clipboard.writeText(number.trim());
+      setCopied(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={disabled}
+        className={small ? headPrimaryButtonClass : primaryButtonClass}
+        onClick={() => {
+          setNumber(fax);
+          setCopied(false);
+          setOpen(true);
+        }}
+      >
+        <FaxIcon /> FAX 보내기
+      </button>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="FAX 보내기"
+        description="회사 복합기의 PC-FAX로 보냅니다. 인쇄 창에서 FAX 프린터를 고르면 됩니다."
+        footer={
+          <>
+            <button type="button" className={buttonClass} onClick={() => setOpen(false)}>
+              취소
+            </button>
+            <button
+              type="button"
+              className={primaryButtonClass}
+              onClick={async () => {
+                if (digits.length >= 7) await copy();
+                setOpen(false);
+                // 창이 닫힌 뒤 인쇄 창을 연다(창이 인쇄에 같이 찍히지 않게).
+                setTimeout(onPrint, 50);
+              }}
+            >
+              {digits.length >= 7 ? "번호 복사하고 인쇄 창 열기" : "인쇄 창 열기"}
+            </button>
+          </>
+        }
+      >
+        <label className="block">
+          <span className="mb-1 block text-[12.5px] font-semibold text-muted">받는 곳 팩스번호</span>
+          <span className="flex gap-2">
+            <input
+              className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-3 text-[18px] font-bold tracking-[0.02em] text-ink tabular-nums focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky"
+              inputMode="tel"
+              value={number}
+              placeholder="예: 02-000-0000"
+              onChange={(e) => {
+                setNumber(e.target.value);
+                setCopied(false);
+              }}
+            />
+            <button type="button" className={buttonClass} disabled={digits.length < 7} onClick={() => void copy()}>
+              {copied ? "복사함" : "번호 복사"}
+            </button>
+          </span>
+        </label>
+        {digits.length < 7 && <p className="mt-1.5 text-[12.5px] font-semibold text-red-700">팩스번호가 없습니다. 접수의 팩스 칸을 채우거나 여기에 적어 주세요.</p>}
+        <ol className="mt-4 grid gap-1.5 rounded-lg bg-[#f6f8fb] px-4 py-3 text-[13px] text-ink">
+          <li>
+            <b className="text-brand-navy">1.</b> 아래 버튼을 누르면 팩스번호가 복사되고 인쇄 창이 열립니다.
+          </li>
+          <li>
+            <b className="text-brand-navy">2.</b> 인쇄 창 <b>대상(프린터)</b>에서 복합기 <b>FAX</b> 프린터를 고릅니다. 크롬은 한 번 고르면 다음부터 기억합니다.
+          </li>
+          <li>
+            <b className="text-brand-navy">3.</b> 인쇄(보내기)를 누르면 뜨는 팩스 창의 받는 번호 칸에 <b>붙여 넣기(Ctrl+V)</b> 하고 보냅니다.
+          </li>
+        </ol>
+        <p className="mt-2 text-[12px] text-faint">FAX 프린터가 목록에 없으면 복합기 PC-FAX 드라이버가 이 컴퓨터에 설치되어 있는지 확인해 주세요.</p>
+      </Modal>
+    </>
+  );
+}
+
+function FaxIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 9V3h9l3 3v3" />
+      <rect x="3" y="9" width="18" height="9" rx="2" />
+      <path d="M7 18v3h10v-3M7 13h4" />
+    </svg>
   );
 }
 

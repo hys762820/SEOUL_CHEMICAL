@@ -14,7 +14,7 @@ import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
 import { PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
-import { SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { FaxButton, SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { headButtonClass, headPrimaryButtonClass, headSecondaryButtonClass } from "./fields";
 import { STAGE_TONE } from "./history-filters";
@@ -568,9 +568,12 @@ function DetailDownload({ estimate, target }: { estimate: Estimate; target: Temp
   const pdf = usePdfEstimate(estimate, template);
   return (
     <>
+      {/* FAX 보내기(회사 복합기 PC-FAX). 진행 상태 체크가 바로 옆에 있어 보낸 뒤 따로 묻지 않는다 */}
+      <FaxButton fax={estimate.recipient.fax} onPrint={printer.print} />
       <SaveMenu
         label="견적서 내려받기"
         small
+        secondary
         busy={pdf.busy}
         onPdf={() => void pdf.savePdf()}
         onPrint={printer.print}
