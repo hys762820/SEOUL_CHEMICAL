@@ -1367,7 +1367,7 @@ function ArticleItem({
           <span>{meta}</span>
         </span>
         {href && article && <ScrapButton article={article} />}
-        {href && <HideButton href={href} title={original ?? title} source={source} />}
+        {href && <HideButton href={href} title={original ?? title} titleKo={original ? title : undefined} source={source} />}
       </div>
     </li>
   );
@@ -1674,7 +1674,12 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
   );
 }
 
-function HideButton({ href, title, source }: { href: string; title: string; source: NewsArticle["source"] }) {
+/**
+ * 기사 숨기기 버튼과 확인 창.
+ * title 은 원문 제목(제외어는 원문 말로 적어야 해서), titleKo 는 목록에 보이던 한국어 번역 제목이다.
+ * 2026-12-07 직원 입장 점검: 목록에는 한국어 제목인데 창에는 영어만 보여 같은 기사인지 헷갈렸다 → 한국어 제목을 위에, 원문을 아래에
+ */
+function HideButton({ href, title, titleKo, source }: { href: string; title: string; titleKo?: string; source: NewsArticle["source"] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
@@ -1725,7 +1730,10 @@ function HideButton({ href, title, source }: { href: string; title: string; sour
         >
           <div className="w-full max-w-[460px] min-w-0 rounded-xl bg-white px-5 py-4 shadow-xl">
             <p className="text-[16px] font-bold text-ink">이 기사를 숨길까요?</p>
-            <p className="mt-1 mb-3 rounded bg-canvas px-2 py-1.5 text-[14px] break-words text-ink">{title}</p>
+            <div className="mt-1 mb-3 rounded bg-canvas px-2 py-1.5 text-[14px] break-words text-ink">
+              {titleKo ?? title}
+              {titleKo && <p className="mt-0.5 text-[12.5px] text-muted">원문: {title}</p>}
+            </div>
 
             {scope && (
               <div className="mb-3">

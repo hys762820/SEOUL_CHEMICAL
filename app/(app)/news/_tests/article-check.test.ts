@@ -169,3 +169,17 @@ describe("2026-12-07 서울케미칼 미팅 반영", () => {
     expect(keepTradeArticle("기초 화학 원료", "Special Story: Fomepizole Injection Can Help Save Victims Of Methanol Poisoning")).toBe(false);
   });
 });
+
+describe("2026-12-07 2차 직원 입장 점검: 새로 들어온 엉뚱한 기사", () => {
+  it.each([
+    ["알칼리·염소 시장", "Nay Pyi Taw increases chlorine levels in water supply to prevent diarrhoeal diseases"],
+    ["비료·원료 시장", "Punjab Reports 5,142 Fertilizer Inspections in Two-Week Crackdown on Black Marketing"],
+    ["비료·원료 시장", "Organic fertiliser from waste meets farmers' demand"],
+  ])("%s 에서 뺌: %s", (topic, title) => {
+    expect(keepTradeArticle(topic, title)).toBe(false);
+  });
+  it("비료 가격 기사는 남김", () => {
+    expect(keepTradeArticle("비료·원료 시장", "MFSPEA sets Dec fertilizer reference prices for Yangon")).toBe(true);
+  });
+});
+

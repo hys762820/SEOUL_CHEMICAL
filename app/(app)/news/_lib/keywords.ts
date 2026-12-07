@@ -605,7 +605,9 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     // 2026-12-07: 농가·판매점·보조금 유용 같은 농민 지역 소식, 하수처리장, 일자리, 과수원 광고, 기고 글은 비료 시장 소식이 아니다
     titleExclude: ["arrest", "police", "drug", "stocks to", "stock to", "leak", "spill", "water supply",
       "sugarcane", "wheat", "orchard", "citrus", "sewage", "wastewater", "jobs", "misuse", "diversion", "handouts",
-      "app to", "best farmer", "commercial farmers", "bulletin", "opinion"],
+      "app to", "best farmer", "commercial farmers", "bulletin", "opinion",
+      // 2026-12-07 2차 점검: "Punjab … Crackdown on Black Marketing"(지역 단속), "Organic fertiliser from waste"(회사는 화학 비료)
+      "crackdown", "black market", "hoarding", "organic fertili"],
     needChemical: false,
     // 48시간에 70건 넘게 나오는 주제라(2026-12-01 확인: 76건) 쪽을 늘려 놓치지 않게 한다
     pages: 5,
@@ -626,7 +628,7 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "halt", "outage", "invest", "project",
     ],
     // 학술 논문·의료 기사: "Charge Transfer from Ammonia Neutralizes Propylene Oxide Cations", "Methanol Poisoning"
-    titleExclude: ["stocks to", "stock to", "leak", "spill", "recipe", "pool", "poisoning", "cations", "astrochem"],
+    titleExclude: ["stocks to", "stock to", "leak", "spill", "recipe", "pool", "poisoning", "cations", "astrochem", "water supply", "tap water", "disease"],
     needChemical: false,
     pages: 2,
     summary: "황산·염산·메탄올·에틸렌·석유화학 등 기초 화학 원료의 가격·수급·생산 기사 (회사 품목이 아니어도 됨)",
@@ -642,7 +644,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "plant", "capacity", "tonne", "tons", "trade", "industry", "facility", "acquire", "invest", "expansion",
       "manufactur", "factory", "sales", "tariff", "duty",
     ],
-    titleExclude: ["pool", "stocks to", "stock to", "drinking water", "recipe"],
+    // "water supply"·질병: 2026-12-07 "Nay Pyi Taw increases chlorine levels in water supply to prevent diarrhoeal diseases"(수돗물 소독)
+    titleExclude: ["pool", "stocks to", "stock to", "drinking water", "recipe", "water supply", "tap water", "diarrh", "disease", "outbreak"],
     needChemical: false,
     pages: 2,
   },
