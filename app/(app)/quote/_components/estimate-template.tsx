@@ -12,7 +12,9 @@ import {
   DEFAULT_TEMPLATE,
   FONT_LABEL,
   INFO_ROWS,
+  MAX_STAMPS,
   OPTIONAL_COLUMNS,
+  STAMP_SIZE,
   SUPPLIER_LABEL,
   pickTemplate,
   SEAL_SIZE,
@@ -23,6 +25,7 @@ import {
   type EstimateTemplate,
   type ExtraCell,
   type FontKey,
+  type Stamp,
   type Supplier,
   type TemplateScope,
   type TemplateTarget,
@@ -124,12 +127,170 @@ export function useVersions(): TemplateVersion[] {
   );
 }
 
+// ---------- 이름 붙인 양식(2026-12-07 회사 피드백: 계열사마다 상호·양식이 달라 여러 개 저장해 두고 골라 쓴다) ----------
+// 위의 '판'(기본 양식)과 따로 둔다. 기본 양식은 접수에 저절로 적용되고, 이름 붙인 양식은 견적서마다 골라야 적용된다.
+// 직인이 들어 있으므로 판과 똑같이 이 컴퓨터의 브라우저에만, 사람별로 저장한다.
+
+const PRESETS_KEY = "seoul-chemical:quote-template-presets";
+/** 접수(견적서)마다 고른 양식: { 접수 id: 양식 id } */
+const ASSIGN_KEY = "seoul-chemical:quote-template-assign";
+/** 접수 화면에서 새로 받는 접수에 쓸 양식 id(저장하면 그 접수에 이어 붙는다) */
+const NEXT_KEY = "seoul-chemical:quote-template-next";
+/** 저장해 둘 수 있는 양식 수(직인 이미지가 들어 있어 브라우저 저장 공간을 넘지 않게) */
+export const MAX_PRESETS = 20;
+
+export type TemplatePreset = { id: string; name: string; savedAt: string; template: EstimateTemplate };
+
+const presetKeyOf = (owner: string) => `${PRESETS_KEY}:${owner}`;
+const assignKeyOf = (owner: string) => `${ASSIGN_KEY}:${owner}`;
+const nextKeyOf = (owner: string) => `${NEXT_KEY}:${owner}`;
+
+function presetsOf(text: string): TemplatePreset[] {
+  try {
+    const list = JSON.parse(text || "[]") as Record<string, unknown>[];
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((p): TemplatePreset[] =>
+      typeof p.id === "string" && typeof p.name === "string" && p.name.trim()
+        ? [{ id: p.id, name: p.name.trim(), savedAt: typeof p.savedAt === "string" ? p.savedAt : BEGINNING, template: readTemplate(JSON.stringify(p.template ?? {})) }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+function assignOf(text: string): Record<string, string> {
+  try {
+    const map = JSON.parse(text || "{}") as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(map).filter((e): e is [string, string] => typeof e[1] === "string"));
+  } catch {
+    return {};
+  }
+}
+
+/** 이 사람이 저장한 이름 붙인 양식(이름 가나다순) */
+export function usePresets(): TemplatePreset[] {
+  const owner = useTemplateOwner();
+  const text = useStored(owner ? presetKeyOf(owner) : "");
+  return useMemo(() => presetsOf(owner ? text : "").sort((a, b) => a.name.localeCompare(b.name, "ko")), [owner, text]);
+}
+
+/**
+ * 이름 붙인 양식을 저장한다. id 를 주면 그 양식을 덮어쓰고, 없으면 새로 만든다.
+ * 같은 이름이 이미 있으면 'name'(이름을 바꿔 달라), 너무 많으면 'full', 저장 공간이 모자라면 'quota'.
+ */
+export function savePreset(owner: string, name: string, template: EstimateTemplate, id?: string): { status: "ok"; id: string } | { status: "name" | "full" | "quota" } {
+  const list = presetsOf(readStored(presetKeyOf(owner)));
+  const clean = name.trim();
+  if (!clean || list.some((p) => p.name === clean && p.id !== id)) return { status: "name" };
+  const savedAt = new Date().toISOString();
+  let next: TemplatePreset[];
+  let newId = id;
+  if (id && list.some((p) => p.id === id)) {
+    next = list.map((p) => (p.id === id ? { id, name: clean, savedAt, template } : p));
+  } else {
+    if (list.length >= MAX_PRESETS) return { status: "full" };
+    newId = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    next = [...list, { id: newId, name: clean, savedAt, template }];
+  }
+  return writeStored(presetKeyOf(owner), JSON.stringify(next)) ? { status: "ok", id: newId! } : { status: "quota" };
+}
+
+/** 이름만 바꾼다. 같은 이름이 있으면 false */
+export function renamePreset(owner: string, id: string, name: string): boolean {
+  const list = presetsOf(readStored(presetKeyOf(owner)));
+  const clean = name.trim();
+  if (!clean || list.some((p) => p.name === clean && p.id !== id)) return false;
+  return writeStored(presetKeyOf(owner), JSON.stringify(list.map((p) => (p.id === id ? { ...p, name: clean } : p))));
+}
+
+/** 양식을 지운다. 그 양식을 고른 견적서는 기본 양식으로 돌아간다. */
+export function deletePreset(owner: string, id: string): void {
+  const list = presetsOf(readStored(presetKeyOf(owner)));
+  writeStored(presetKeyOf(owner), JSON.stringify(list.filter((p) => p.id !== id)));
+  const map = assignOf(readStored(assignKeyOf(owner)));
+  writeStored(assignKeyOf(owner), JSON.stringify(Object.fromEntries(Object.entries(map).filter(([, v]) => v !== id))));
+  if (readStored(nextKeyOf(owner)) === id) removeStored(nextKeyOf(owner));
+}
+
+/** 견적서(접수)에 고른 양식 id. 고르지 않았으면 ""(기본 양식) */
+function useChosenPresetId(target?: TemplateTarget): string {
+  const owner = useTemplateOwner();
+  const assign = useStored(owner ? assignKeyOf(owner) : "");
+  const next = useStored(owner ? nextKeyOf(owner) : "");
+  if (!owner) return "";
+  if (target) return assignOf(assign)[String(target.id)] ?? "";
+  return next;
+}
+
+/**
+ * 견적서에 쓸 양식을 고른다. presetId 가 ""면 기본 양식.
+ * target 이 없으면(접수 화면의 새 접수) 앞으로 받는 접수에 쓸 양식으로 기억하고, 저장할 때 assignPreset 으로 그 접수에 붙인다.
+ */
+export function choosePreset(owner: string, target: TemplateTarget, presetId: string): void {
+  if (!owner) return;
+  if (!target) {
+    if (presetId) writeStored(nextKeyOf(owner), presetId);
+    else removeStored(nextKeyOf(owner));
+    return;
+  }
+  const map = assignOf(readStored(assignKeyOf(owner)));
+  if (presetId) map[String(target.id)] = presetId;
+  else delete map[String(target.id)];
+  writeStored(assignKeyOf(owner), JSON.stringify(map));
+}
+
+/** 접수 화면에서 저장한 새 접수에, 그때 고른 양식을 이어 붙인다(고른 것이 없으면 아무것도 하지 않음). */
+export function assignNextPreset(owner: string, receiptId: number): void {
+  const next = owner ? readStored(nextKeyOf(owner)) : "";
+  if (!next) return;
+  const map = assignOf(readStored(assignKeyOf(owner)));
+  map[String(receiptId)] = next;
+  writeStored(assignKeyOf(owner), JSON.stringify(map));
+}
+
 /**
  * target 견적서에 쓰는 양식·기본값. target 이 없으면 아직 저장하지 않은 새 접수(앞으로 받는 접수).
- * 판이 하나도 없으면 회사 정보가 빈 기본값이다.
+ * 그 견적서에 이름 붙인 양식을 골랐으면 그 양식, 아니면 기본 양식(판). 판이 하나도 없으면 처음 값이다.
  */
 export function useTemplate(target?: TemplateTarget): EstimateTemplate {
-  return pickTemplate(useVersions(), target);
+  const versions = useVersions();
+  const presets = usePresets();
+  const chosen = useChosenPresetId(target);
+  const preset = chosen ? presets.find((p) => p.id === chosen) : undefined;
+  return preset ? preset.template : pickTemplate(versions, target);
+}
+
+/** 견적서 위 '양식' 고르기(기본 양식 / 이름 붙인 양식). 이름 붙인 양식이 없으면 '견적서' 메뉴로 안내한다. */
+export function PresetPicker({ target, className = "" }: { target?: TemplateTarget; className?: string }) {
+  const owner = useTemplateOwner();
+  const presets = usePresets();
+  const chosen = useChosenPresetId(target);
+  const exists = presets.some((p) => p.id === chosen);
+  if (!owner) return null;
+  return (
+    <label className={`flex min-w-0 items-center gap-2 ${className}`} title="이 견적서에 쓸 양식(공급자 상호 · 직인 · 계좌 · 문구 · 모양). 양식은 왼쪽 메뉴 '견적서'에서 이름을 붙여 저장합니다.">
+      <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">양식</span>
+      <select
+        aria-label="견적서 양식"
+        className="h-[35px] min-w-0 max-w-[220px] cursor-pointer truncate rounded-[9px] border border-line bg-white px-2 text-[13px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+        value={exists ? chosen : ""}
+        onChange={(e) => choosePreset(owner, target ?? null, e.target.value)}
+      >
+        <option value="">기본 양식</option>
+        {presets.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+        {presets.length === 0 && (
+          <option value="" disabled>
+            (저장한 양식 없음 · &apos;견적서&apos; 메뉴에서 저장)
+          </option>
+        )}
+      </select>
+    </label>
+  );
 }
 
 /**
@@ -245,11 +406,16 @@ export function TemplateFields({
   draft,
   setDraft,
   onMessage,
+  activeStamp,
+  onActiveStamp,
 }: {
   tab: TemplateTab;
   draft: EstimateTemplate;
   setDraft: (update: (prev: EstimateTemplate) => EstimateTemplate) => void;
   onMessage: (message: string) => void;
+  /** 고른 추가 직인(미리보기에 테두리) */
+  activeStamp?: string;
+  onActiveStamp?: (id: string) => void;
 }) {
   const setLayout = (patch: Partial<EstimateLayout>) => setDraft((prev) => ({ ...prev, layout: { ...prev.layout, ...patch } }));
   const setSupplier = (key: keyof Supplier, value: string) => setDraft((prev) => ({ ...prev, supplier: { ...prev.supplier, [key]: value } }));
@@ -317,6 +483,30 @@ export function TemplateFields({
     try {
       const seal = await shrinkImage(file);
       setDraft((prev) => ({ ...prev, seal }));
+    } catch {
+      onMessage("이미지를 읽지 못했습니다. PNG나 JPG 파일을 골라 주세요.");
+    }
+  }
+
+  const setStamp = (id: string, patch: Partial<Stamp>) =>
+    setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+
+  async function addStamp(file: File | undefined) {
+    if (!file) return;
+    if (!/\.(png|jpe?g)$/i.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) {
+      onMessage("PNG나 JPG 이미지 파일을 골라 주세요.");
+      return;
+    }
+    try {
+      const image = await shrinkImage(file);
+      const id = `s${Date.now().toString(36)}`;
+      // 처음 자리: '위와 같이 발주함' 서명 칸 근처. 미리보기에서 끌어 옮긴다.
+      setDraft((prev) => ({
+        ...prev,
+        stamps: [...prev.stamps, { id, name: prev.stamps.length === 0 ? "거래처 직인" : `직인 ${prev.stamps.length + 1}`, image, x: 72, y: 62, size: STAMP_SIZE.initial }].slice(0, MAX_STAMPS),
+      }));
+      onActiveStamp?.(id);
+      onMessage("직인을 넣었습니다. 오른쪽 미리보기에서 직인을 끌어 원하는 자리로 옮기세요(방향키로 세밀하게).");
     } catch {
       onMessage("이미지를 읽지 못했습니다. PNG나 JPG 파일을 골라 주세요.");
     }
@@ -467,6 +657,70 @@ export function TemplateFields({
               )}
             </span>
           </span>
+        </div>
+        {/* 원하는 자리에 찍는 직인(거래처 직인 등, 2026-12-07 회사 피드백). 오른쪽 미리보기에서 끌어 옮긴다 */}
+        <div className="mt-3 rounded-lg border border-line-soft bg-[#fafbfd] px-3 py-2.5">
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-[13px] font-bold text-ink">원하는 위치 직인</span>
+            <span className="text-[11.5px] text-faint">거래처 직인 등 · 오른쪽 미리보기에서 끌어 옮김 · 최대 {MAX_STAMPS}개</span>
+          </p>
+          {draft.stamps.length > 0 && (
+            <ul className="mt-2 grid gap-1.5">
+              {draft.stamps.map((stamp) => (
+                <li
+                  key={stamp.id}
+                  className={`flex flex-wrap items-center gap-2 rounded-md border bg-white px-2 py-1.5 ${stamp.id === activeStamp ? "border-brand-sky" : "border-line-soft"}`}
+                  onFocusCapture={() => onActiveStamp?.(stamp.id)}
+                  onPointerDown={() => onActiveStamp?.(stamp.id)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={stamp.image} alt="" className="size-9 flex-none rounded border border-dashed border-line object-contain" />
+                  <input
+                    aria-label="직인 이름"
+                    className="h-8 min-w-0 flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    value={stamp.name}
+                    maxLength={30}
+                    placeholder="이름(예: 거래처 직인)"
+                    onChange={(e) => setStamp(stamp.id, { name: e.target.value })}
+                  />
+                  <span className="flex min-w-[140px] flex-1 items-center gap-2">
+                    <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
+                    <input
+                      type="range"
+                      aria-label={`${stamp.name || "직인"} 크기`}
+                      min={STAMP_SIZE.min}
+                      max={STAMP_SIZE.max}
+                      step={STAMP_SIZE.step}
+                      value={stamp.size}
+                      className="h-1 min-w-0 flex-1 cursor-pointer accent-brand-navy"
+                      onChange={(e) => setStamp(stamp.id, { size: Number(e.target.value) })}
+                    />
+                  </span>
+                  <button
+                    type="button"
+                    className={smallButtonClass}
+                    onClick={() => setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== stamp.id) }))}
+                  >
+                    지우기
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {draft.stamps.length < MAX_STAMPS && (
+            <label className={`${smallButtonClass} mt-2 w-fit`}>
+              + 직인 추가
+              <input
+                type="file"
+                accept=".png,.jpg,.jpeg"
+                className="sr-only"
+                onChange={(e) => {
+                  void addStamp(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+          )}
         </div>
       </section>
       <section>

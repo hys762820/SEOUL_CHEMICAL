@@ -77,7 +77,54 @@ export type EstimateTemplate = {
   remarkNotes: string;
   /** 견적서 양식(글꼴, 크기, 굵기, 칸) */
   layout: EstimateLayout;
+  /** 원하는 위치에 찍는 직인들(거래처 직인 등, 2026-12-07 회사 피드백). 대표자 직인(seal)과 따로 둔다 */
+  stamps: Stamp[];
 };
+
+/**
+ * 견적서 위 원하는 자리에 찍는 직인 하나. 위치는 견적서 한 장 기준 백분율(가운데 점)이라
+ * 화면 · 미리보기 · PDF · 인쇄에서 크기가 달라도 같은 자리에 찍힌다.
+ */
+export type Stamp = {
+  id: string;
+  /** 알아보기 위한 이름. 예: "거래처 직인" */
+  name: string;
+  /** 이미지(data URL, 흰 바탕을 투명하게 다듬은 PNG) */
+  image: string;
+  /** 가운데 점의 가로 위치(견적서 너비의 %, 0~100) */
+  x: number;
+  /** 가운데 점의 세로 위치(견적서 높이의 %, 0~100) */
+  y: number;
+  /** 크기(견적서 실제 크기 기준 px, STAMP_SIZE 범위) */
+  size: number;
+};
+
+/** 추가 직인 수와 크기 범위 */
+export const MAX_STAMPS = 6;
+export const STAMP_SIZE = { min: 24, max: 120, step: 2, initial: 56 } as const;
+
+function readStamps(value: unknown): Stamp[] {
+  if (!Array.isArray(value)) return [];
+  const num = (v: unknown, min: number, max: number, fallback: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+  return value
+    .flatMap((v): Stamp[] => {
+      if (!v || typeof v !== "object") return [];
+      const s = v as Record<string, unknown>;
+      if (typeof s.image !== "string" || !s.image.startsWith("data:image/")) return [];
+      return [
+        {
+          id: typeof s.id === "string" && s.id ? s.id : `s${Math.random().toString(36).slice(2, 8)}`,
+          name: typeof s.name === "string" ? s.name.slice(0, 30) : "",
+          image: s.image,
+          x: num(s.x, 0, 100, 50),
+          y: num(s.y, 0, 100, 50),
+          size: Math.round(num(s.size, STAMP_SIZE.min, STAMP_SIZE.max, STAMP_SIZE.initial)),
+        },
+      ];
+    })
+    .slice(0, MAX_STAMPS);
+}
 
 // ---------- 견적서 양식 ----------
 
@@ -227,6 +274,7 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
   conditionNotes: "",
   remarkNotes: "",
   layout: DEFAULT_LAYOUT,
+  stamps: [],
 };
 
 /** 직인 크기 범위(화면 px). 표 한 줄 높이는 36px 이다. */
@@ -260,6 +308,7 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
       conditionNotes: str(saved.conditionNotes, DEFAULT_TEMPLATE.conditionNotes),
       remarkNotes: str(saved.remarkNotes, DEFAULT_TEMPLATE.remarkNotes),
       layout: readLayout(saved.layout),
+      stamps: readStamps(saved.stamps),
     };
   } catch {
     return DEFAULT_TEMPLATE;

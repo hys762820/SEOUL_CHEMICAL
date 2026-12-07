@@ -20,6 +20,7 @@ import {
   type Estimate,
   type EstimateLine,
   type EstimateTemplate,
+  type Stamp,
   type VatMode,
 } from "../_lib/estimate";
 import { jpegToPdf } from "../_lib/pdf";
@@ -333,13 +334,20 @@ export function EstimateDocument({
   edit,
   blank = false,
   highlight,
+  onMoveStamp,
+  activeStamp,
 }: {
   estimate: Estimate;
   template: EstimateTemplate;
   edit?: EstimateEdit;
   blank?: boolean;
   highlight?: ReadonlySet<string>;
+  /** 주면 추가 직인을 끌어 옮길 수 있다('견적서' 메뉴 미리보기). 위치는 견적서 한 장 기준 %다 */
+  onMoveStamp?: (id: string, x: number, y: number) => void;
+  /** 고르고 있는 직인(테두리로 표시) */
+  activeStamp?: string;
 }) {
+  const page = useRef<HTMLElement>(null);
   const hl = (...keys: string[]) =>
     highlight ? `${FILL} ${keys.some((key) => highlight.has(key)) ? "hl-on bg-[length:100%_100%]" : "bg-[length:100%_0%]"}` : "";
   const layout = template.layout;
@@ -379,7 +387,8 @@ export function EstimateDocument({
 
   return (
     <article
-      className="mx-auto max-w-[780px] leading-[1.5] text-ink tabular-nums"
+      ref={page}
+      className="relative mx-auto max-w-[780px] leading-[1.5] text-ink tabular-nums"
       style={{ fontFamily: FONT_CSS[layout.font], fontSize: `${layout.fontSize}px`, fontWeight: layout.bodyBold ? 600 : 400 }}
     >
       {/* 머리: 맨 위에 견적번호. 그 아래 왼쪽은 제목·받는 곳, 오른쪽은 공급자(제목 줄부터 시작) */}
@@ -726,6 +735,65 @@ export function EstimateDocument({
           </tr>
         </tbody>
       </table>
+      {/* 원하는 자리에 찍는 직인(2026-12-07 회사 피드백). 견적서 위에 겹쳐 그려 화면 · PDF · 인쇄에 같은 자리로 나온다 */}
+      {template.stamps.map((stamp) => (
+        <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} />
+      ))}
     </article>
+  );
+}
+
+/** 추가 직인 하나. onMove 가 있으면 끌어 옮긴다(마우스 · 터치, 방향키로 1%씩) */
+function StampMark({
+  stamp,
+  page,
+  active,
+  onMove,
+}: {
+  stamp: Stamp;
+  page: React.RefObject<HTMLElement | null>;
+  active: boolean;
+  onMove?: (id: string, x: number, y: number) => void;
+}) {
+  const clamp = (v: number) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
+  const moveTo = (clientX: number, clientY: number) => {
+    const box = page.current?.getBoundingClientRect();
+    if (!box || !onMove || box.width === 0 || box.height === 0) return;
+    onMove(stamp.id, clamp(((clientX - box.left) / box.width) * 100), clamp(((clientY - box.top) / box.height) * 100));
+  };
+  const style: React.CSSProperties = { left: `${stamp.x}%`, top: `${stamp.y}%`, width: stamp.size, height: stamp.size };
+  if (!onMove) {
+    // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={stamp.image} alt="" aria-hidden className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 object-contain" style={style} />;
+  }
+  return (
+    <button
+      type="button"
+      aria-label={`${stamp.name || "직인"} 위치 옮기기 (끌거나 방향키)`}
+      title={`${stamp.name || "직인"} · 끌어서 옮깁니다`}
+      className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-move touch-none rounded-md p-0 outline-none ${
+        active ? "ring-2 ring-brand-sky ring-offset-1" : "hover:ring-2 hover:ring-brand-sky/50"
+      } focus-visible:ring-2 focus-visible:ring-brand-sky`}
+      style={style}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.focus();
+      }}
+      onPointerMove={(e) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) moveTo(e.clientX, e.clientY);
+      }}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 5 : 1;
+        const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+        if (!d || !onMove) return;
+        e.preventDefault();
+        onMove(stamp.id, clamp(stamp.x + d[0]), clamp(stamp.y + d[1]));
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={stamp.image} alt="" draggable={false} className="pointer-events-none size-full object-contain" />
+    </button>
   );
 }

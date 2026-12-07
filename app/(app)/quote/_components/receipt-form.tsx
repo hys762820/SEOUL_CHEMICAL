@@ -31,6 +31,7 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
+import { assignNextPreset, useTemplateOwner } from "./estimate-template";
 import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, secondaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
@@ -93,6 +94,8 @@ function LoadedNote({ fields }: { fields: CustomerFields }) {
 }
 
 export function ReceiptForm({ today }: { today: string }) {
+  /** 로그인한 사람(이 사람의 브라우저에 저장한 견적서 양식을 쓴다) */
+  const owner = useTemplateOwner();
   const [input, setInput] = useState<ReceiptInput>(() => emptyReceipt(today));
   const [phoneQuery, setPhoneQuery] = useState("");
   const [selected, setSelected] = useState<CustomerDetail | null>(null);
@@ -334,6 +337,8 @@ export function ReceiptForm({ today }: { today: string }) {
         saved = { status: "error", message: "저장 요청에 실패했습니다. 입력한 내용은 그대로 있습니다." };
       }
       if (saved.status === "saved") {
+        // 미리보기에서 고른 양식(있으면)을 이 접수에 이어 붙인다
+        assignNextPreset(owner, saved.receiptId);
         if (draftId.current) removeDraft(draftId.current);
         reset();
         setSavedOpen(true);

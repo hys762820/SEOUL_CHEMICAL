@@ -105,12 +105,13 @@ export function stageOf(r: ReceiptRecord): (typeof STAGES)[number] {
 }
 
 /**
- * 이력관리 기간 빠른 선택(1주·1달·전체. 여러 개면 지저분해 셋만, 2026-12-05 담당자 요청). 목록·단계 카드·'검색 결과 전체' 내보내기가 같은 기간을 쓴다(2026-12-05 담당자 요청).
+ * 이력관리 기간 빠른 선택(1주·1달·1년·전체. 2026-12-05 담당자 요청으로 셋만 두었다가, 2026-12-07 회사 피드백으로 1년을 더했다). 목록·단계 카드·'검색 결과 전체' 내보내기가 같은 기간을 쓴다(2026-12-05 담당자 요청).
  * 주소에 기간도 날짜도 없으면 기본값(최근 1달). 이력이 수천 건이 되어도 카드가 지금 할 일만 세도록.
  */
 export const PERIODS = [
   { key: "1w", label: "1주", days: 7 },
   { key: "1m", label: "1달", days: 30 },
+  { key: "1y", label: "1년", days: 365 },
   { key: "all", label: "전체", days: 0 },
 ] as const;
 export type PeriodKey = (typeof PERIODS)[number]["key"];

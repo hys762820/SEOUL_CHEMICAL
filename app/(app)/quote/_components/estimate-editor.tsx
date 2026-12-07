@@ -8,7 +8,7 @@ import { useState, useTransition } from "react";
 import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
 import { AskSent, EstimateDocument, SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
-import { useTemplate } from "./estimate-template";
+import { PresetPicker, useTemplate } from "./estimate-template";
 import { FitPage } from "./fit-page";
 import { GearIcon } from "./modal";
 
@@ -82,7 +82,7 @@ export function EstimateWorkspace({
   }
 
   // 도구 줄에 놓을 것이 없으면(접수 상세에서 읽기만 할 때) 줄을 그리지 않는다.
-  const hasTools = !hideSave || controlled === undefined || Boolean(tools) || editing || Boolean(sentMessage) || asking;
+  const hasTools = !hideSave || controlled === undefined || Boolean(tools) || Boolean(target) || editing || Boolean(sentMessage) || asking;
 
   return (
     <div className="rounded-xl border border-line bg-white">
@@ -97,6 +97,8 @@ export function EstimateWorkspace({
         )}
         {controlled === undefined && <GearButton editing={editing} onClick={() => setEditing(!editing)} />}
         {tools}
+        {/* 이 견적서에 쓸 양식(2026-12-07 회사 피드백). 고른 양식은 이 접수에 기억된다 */}
+        {target && <PresetPicker target={target} className={editing ? "" : "ml-auto"} />}
         {editing && <p className="ml-auto text-[12px] font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
         {sentMessage && (
           <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">

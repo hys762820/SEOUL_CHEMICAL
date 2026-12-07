@@ -3,21 +3,29 @@
 // 왼쪽 메뉴 '견적서' 화면. 견적서 기본값과 양식을 고치고, 저장할 때 어느 견적서에 적용할지 고른다.
 // - 앞으로 받는 접수에만(기본) / 모든 견적서 / 기간·진행 상태·검색어로 고른 견적서
 // 값은 이 컴퓨터의 브라우저에만, 로그인한 사람별로 저장한다(estimate-template.tsx). 다른 사람의 기본값에 영향이 없다.
+// 맨 위 '양식 보관함'(2026-12-07 회사 피드백): 계열사마다 다른 상호·양식을 이름을 붙여 여러 개 저장해 두고, 접수·견적서 화면에서 골라 쓴다.
+//   - '기본 양식'을 고치면 지금처럼 적용 범위를 골라 저장한다(접수에 저절로 적용).
+//   - 이름 붙인 양식을 고르면 그 양식을 고치고 '양식 저장'으로 덮어쓴다(견적서마다 골라야 적용).
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
 import { DEFAULT_TEMPLATE, pickTemplate, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
 import { FitPage } from "./fit-page";
 import {
+  MAX_PRESETS,
   SAMPLE_ESTIMATE,
   TemplateFields,
+  deletePreset,
+  renamePreset,
+  savePreset,
   saveVersion,
+  usePresets,
   useTemplateOwner,
   useVersions,
   type TemplateTab,
 } from "./estimate-template";
-import { buttonClass, headPrimaryButtonClass, headSecondaryButtonClass, primaryButtonClass } from "./fields";
+import { buttonClass, headPrimaryButtonClass, headSecondaryButtonClass, primaryButtonClass, smallButtonClass } from "./fields";
 import { Modal } from "./modal";
 
 /** 적용할 견적서를 고를 때 쓰는 접수 요약 */
@@ -35,11 +43,45 @@ const STAGE_NAMES = ["견적 대기", "발주 대기", "발주 확정"];
 export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief[]; loadError: string }) {
   const owner = useTemplateOwner();
   const versions = useVersions();
-  const current = pickTemplate(versions);
+  const presets = usePresets();
+  /** 고치는 양식: ""이면 기본 양식, 아니면 이름 붙인 양식 id */
+  const [presetId, setPresetId] = useState("");
+  const preset = presets.find((p) => p.id === presetId);
+  const current = preset ? preset.template : pickTemplate(versions);
   /** 고치는 중인 값. null 이면 고친 것이 없다(지금 쓰는 값을 보여 준다). */
   const [draft, setDraftState] = useState<EstimateTemplate | null>(null);
   const shown = draft ?? current;
   const setDraft = (update: (prev: EstimateTemplate) => EstimateTemplate) => setDraftState((prev) => update(prev ?? current));
+  /** 고른 추가 직인(미리보기에서 끌어 옮기는 것) */
+  const [activeStamp, setActiveStamp] = useState("");
+  /** 이름을 묻는 창: 새로 저장 / 이름 바꾸기 */
+  const [naming, setNaming] = useState<"new" | "rename" | null>(null);
+
+  /** 다른 양식으로 바꾼다. 고치던 내용이 있으면 먼저 묻는다. */
+  function switchTo(id: string) {
+    if (id === presetId) return;
+    if (draft && !window.confirm("고치던 내용을 저장하지 않고 다른 양식으로 바꿀까요?")) return;
+    setPresetId(id);
+    setDraftState(null);
+    setMessage("");
+  }
+
+  /** 이름 붙인 양식으로 저장한다(new: 새로, 아니면 지금 양식을 덮어씀) */
+  function storePreset(name: string, asNew: boolean) {
+    const result = savePreset(owner, name, shown, asNew ? undefined : presetId);
+    if (result.status === "ok") {
+      setPresetId(result.id);
+      setDraftState(null);
+      setNaming(null);
+      setMessage(`'${name.trim()}' 양식을 저장했습니다. 접수·견적서 화면의 '양식'에서 고를 수 있습니다.`);
+      return "";
+    }
+    return result.status === "name"
+      ? "이름을 적어 주세요. 같은 이름의 양식이 이미 있으면 다른 이름을 써 주세요."
+      : result.status === "full"
+        ? `양식은 ${MAX_PRESETS}개까지 저장할 수 있습니다. 쓰지 않는 양식을 지워 주세요.`
+        : "저장하지 못했습니다. 직인 이미지를 더 작은 파일로 바꿔 보세요.";
+  }
   const [tab, setTab] = useState<TemplateTab>("values");
   const [message, setMessage] = useState("");
   const [applying, setApplying] = useState(false);
@@ -99,8 +141,18 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
           <button type="button" className={headSecondaryButtonClass} disabled={!draft} onClick={() => setDraftState(null)}>
             되돌리기
           </button>
-          <button type="button" className={headPrimaryButtonClass} disabled={!draft} onClick={() => setApplying(true)}>
-            저장
+          {/* 기본 양식은 적용 범위를 골라 저장, 이름 붙인 양식은 그 양식에 덮어쓴다 */}
+          <button
+            type="button"
+            className={headPrimaryButtonClass}
+            disabled={!draft}
+            onClick={() => {
+              if (!preset) return setApplying(true);
+              const problem = storePreset(preset.name, false);
+              if (problem) setMessage(problem);
+            }}
+          >
+            {preset ? "양식 저장" : "저장"}
           </button>
         </div>
       </div>
@@ -114,8 +166,58 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,460px)_minmax(0,1fr)] @min-[1200px]:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]">
         {/* 왼쪽: 고치는 칸. 두 상자는 넉넉한 높이(최소 900px)로 두어 상자 안에서 길게 내리지 않는다(대신 화면이 조금 내려간다). */}
         <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
-          {/* 탭은 고정하고 아래만 내린다. 내린 글이 탭에 바로 붙어 잘려 보이지 않게 구분선을 두고, 경계에서 글이 서서히 사라지게 한다. */}
+          {/* 양식 보관함: 고칠 양식을 고르고, 이름을 붙여 저장 · 이름 바꾸기 · 지우기 */}
           <div className="border-b border-line-soft px-5 pt-[18px] pb-3">
+            <label className="flex items-center gap-2">
+              <span className="text-[13px] font-extrabold whitespace-nowrap text-brand-navy">고치는 양식</span>
+              <select
+                aria-label="고치는 양식"
+                className="h-10 min-w-0 flex-1 cursor-pointer rounded-lg border border-line bg-white px-2.5 text-[13.5px] font-semibold text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+                value={preset ? presetId : ""}
+                onChange={(e) => switchTo(e.target.value)}
+              >
+                <option value="">기본 양식 (접수에 저절로 적용)</option>
+                {presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <button type="button" className={smallButtonClass} onClick={() => setNaming("new")} disabled={presets.length >= MAX_PRESETS}>
+                다른 이름으로 저장
+              </button>
+              {preset && (
+                <>
+                  <button type="button" className={smallButtonClass} onClick={() => setNaming("rename")}>
+                    이름 바꾸기
+                  </button>
+                  <button
+                    type="button"
+                    className={smallButtonClass}
+                    onClick={() => {
+                      if (!window.confirm(`'${preset.name}' 양식을 지울까요? 이 양식을 고른 견적서는 기본 양식으로 돌아갑니다.`)) return;
+                      deletePreset(owner, preset.id);
+                      setPresetId("");
+                      setDraftState(null);
+                      setMessage(`'${preset.name}' 양식을 지웠습니다.`);
+                    }}
+                  >
+                    지우기
+                  </button>
+                  <button type="button" className={smallButtonClass} onClick={() => setApplying(true)} title="이 양식을 기본 양식으로 저장해 접수에 저절로 적용합니다">
+                    기본 양식으로 쓰기
+                  </button>
+                </>
+              )}
+              <span className="ml-auto text-[11.5px] text-faint tabular-nums">
+                저장한 양식 {presets.length}/{MAX_PRESETS}
+              </span>
+            </div>
+          </div>
+          {/* 탭은 고정하고 아래만 내린다. 내린 글이 탭에 바로 붙어 잘려 보이지 않게 구분선을 두고, 경계에서 글이 서서히 사라지게 한다. */}
+          <div className="border-b border-line-soft px-5 pt-3 pb-3">
             <div role="tablist" className="flex gap-1 rounded-xl bg-[#f1f3f7] p-1">
               {tabButton("values", "기본값")}
               {tabButton("layout", "양식")}
@@ -123,7 +225,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
           </div>
           <div className="relative min-h-0 flex-1">
             <div className="h-full overflow-y-auto px-5 pt-5 pb-6">
-              <TemplateFields tab={tab} draft={shown} setDraft={setDraft} onMessage={setMessage} />
+              <TemplateFields tab={tab} draft={shown} setDraft={setDraft} onMessage={setMessage} activeStamp={activeStamp} onActiveStamp={setActiveStamp} />
             </div>
             {/* 위·아래 경계에서 글이 서서히 사라지게 덮는 흰 띠(스크롤 막대는 가리지 않는다) */}
             <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 mr-3 h-5 bg-gradient-to-b from-white to-transparent" />
@@ -133,16 +235,49 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
 
         {/* 오른쪽: 고친 값을 바로 보여 주는 샘플 견적서 */}
         <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
-          <h2 className="mb-3 font-extrabold">미리보기 (샘플 견적서)</h2>
+          <h2 className="mb-3 font-extrabold">
+            미리보기 (샘플 견적서)
+            <span className="ml-2 text-[13px] font-semibold text-muted">{preset ? preset.name : "기본 양식"}</span>
+          </h2>
           {/* 견적서 한 장을 상자에 통째로 맞춰 내리지 않고 본다. */}
           <FitPage className="flex-1 rounded-lg border border-line bg-[#f6f8fb] p-3">
-            <EstimateDocument estimate={SAMPLE_ESTIMATE} template={shown} blank />
+            <EstimateDocument
+              estimate={SAMPLE_ESTIMATE}
+              template={shown}
+              blank
+              activeStamp={activeStamp}
+              onMoveStamp={(id, x, y) => {
+                setActiveStamp(id);
+                setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, x, y } : s)) }));
+              }}
+            />
           </FitPage>
         </section>
       </div>
 
 
       <ApplyDialog open={applying} receipts={receipts} loadError={loadError} onClose={() => setApplying(false)} onApply={apply} />
+      <NameDialog
+        key={naming ?? "closed"}
+        open={naming !== null}
+        title={naming === "rename" ? "양식 이름 바꾸기" : "다른 이름으로 저장"}
+        description={
+          naming === "rename"
+            ? "접수·견적서 화면의 '양식'에 보이는 이름입니다."
+            : "지금 보이는 값(고친 내용 포함)을 새 양식으로 저장합니다. 예: 계열사 이름, 거래처별 양식"
+        }
+        initial={naming === "rename" ? (preset?.name ?? "") : ""}
+        onClose={() => setNaming(null)}
+        onSubmit={(name) => {
+          if (naming === "rename" && preset) {
+            if (!renamePreset(owner, preset.id, name)) return "이름을 적어 주세요. 같은 이름의 양식이 이미 있으면 다른 이름을 써 주세요.";
+            setNaming(null);
+            setMessage(`양식 이름을 '${name.trim()}'(으)로 바꿨습니다.`);
+            return "";
+          }
+          return storePreset(name, true);
+        }}
+      />
     </div>
   );
 }
@@ -302,6 +437,70 @@ function ApplyDialog({
               </div>
             ))}
         </div>
+    </Modal>
+  );
+}
+
+/** 양식 이름을 묻는 창. onSubmit 이 문제 글을 돌려주면 창에 보여 준다(빈 글이면 성공). */
+function NameDialog({
+  open,
+  title,
+  description,
+  initial,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  initial: string;
+  onClose: () => void;
+  onSubmit: (name: string) => string;
+}) {
+  const [name, setName] = useState(initial);
+  const [problem, setProblem] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const submit = () => setProblem(onSubmit(name));
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      description={description}
+      footer={
+        <>
+          <button type="button" className={buttonClass} onClick={onClose}>
+            취소
+          </button>
+          <button type="button" className={primaryButtonClass} disabled={!name.trim()} onClick={submit}>
+            저장
+          </button>
+        </>
+      }
+    >
+      <label className="block">
+        <span className="mb-1 block text-[12.5px] font-semibold text-muted">양식 이름</span>
+        <input
+          ref={input}
+          autoFocus
+          maxLength={40}
+          className="h-11 w-full rounded-lg border border-line bg-white px-3 text-[14px] text-ink focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky"
+          placeholder="예: (주) 서울케미칼 · 계열사 A"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setProblem("");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && name.trim()) submit();
+          }}
+        />
+      </label>
+      {problem && (
+        <p role="alert" className="mt-2 text-[12.5px] font-semibold text-red-700">
+          {problem}
+        </p>
+      )}
     </Modal>
   );
 }

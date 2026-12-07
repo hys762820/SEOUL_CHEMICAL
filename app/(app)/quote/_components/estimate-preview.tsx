@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
 import { EstimateDocument, SaveMenu, usePdfEstimate, usePrintEstimate } from "./estimate-output";
-import { useTemplate } from "./estimate-template";
+import { PresetPicker, useTemplate } from "./estimate-template";
 import { headButtonClass } from "./fields";
 import { FitPage } from "./fit-page";
 import { Modal } from "./modal";
@@ -74,7 +74,9 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
     <section className="mb-4 flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-white @min-[900px]:absolute @min-[900px]:inset-x-0 @min-[900px]:top-0 @min-[900px]:bottom-0 @min-[900px]:mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-5 py-3">
         <h2 className="font-extrabold">견적서 미리보기</h2>
-        <span className="ml-auto flex gap-2">
+        <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">
+          {/* 이 접수의 견적서에 쓸 양식(계열사마다 다른 상호·양식, 2026-12-07 회사 피드백). 저장하면 그 접수에 이어 붙는다 */}
+          <PresetPicker />
           <button type="button" className={`${headButtonClass} w-[35px] !px-0`} aria-label="견적서 크게 보기" title="크게 보기" onClick={() => setLarge(true)}>
             <MagnifyIcon />
           </button>
