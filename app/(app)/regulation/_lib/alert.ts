@@ -16,6 +16,7 @@ import { billPageUrl } from "../_adapters/assembly";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { diffLines, isLong, shorten } from "./line-diff";
 import { hazmatDirection, hazmatTitle } from "./hazmat-view";
+import { designationVersionOf, isDesignationField } from "./designation-view";
 import type { Change, ChangeSource } from "./regulation-check";
 
 /** 과거 이력 줄의 field 앞 표시(customs-history.ts·screen-data.ts 와 같다) */
@@ -259,6 +260,11 @@ function lineText(c: Change): string {
 
 /** 법령 한 줄: 법령 이름 | 개정 | 해당 여부 | 전 판 → 지금 판 | 개정·시행 (시행 예정이면 표시) */
 function lawLineText(c: Change): string {
+  // 유해화학물질 지정 고시(50단계 3): 고시 이름 | 지정·해제 | 품목 — 내용 · 판
+  if (isDesignationField(c.field)) {
+    const upcoming = c.effective_on && c.effective_on > seoulDate(new Date()) ? " [시행 예정]" : "";
+    return `${c.name_ko ?? ""}${upcoming} | 우리 품목 ${c.change_type === "추가" ? "지정" : "지정 해제"} | ${c.after_value ?? c.before_value ?? ""}`;
+  }
   // 관보 공고(37단계): 제목 원문 | 무역위원회·덤핑 공고(관보) | 발행기관 · 편집구분 · 발행일
   if (isGazetteField(c.field)) return `${c.name_ko ?? ""} | ${c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} | ${c.after_value ?? ""}`;
   const upcoming = (c.after_value ?? "").includes("(시행 예정)") ? " [시행 예정]" : "";
@@ -278,6 +284,11 @@ function lawLineText(c: Change): string {
 function lawLink(c: Change): string {
   if (c.field === BILL_PASSED_FIELD) return billPageUrl(c.key); // 국회 법률안: 의안 상세
   if (isGazetteField(c.field)) return c.key; // 관보 공고(37단계): 관보 PDF 화면
+  if (isDesignationField(c.field)) {
+    // 지정 고시(50단계 3): 그 판의 행정규칙 화면
+    const v = designationVersionOf(c.after_value ?? c.before_value);
+    return v ? lawVersionUrls("admrul", c.name_ko ?? "", v.no, v.promulgatedOn).page : lawPageUrl("admrul", c.name_ko ?? "");
+  }
   const name = c.name_ko ?? "";
   const kind = LAW_WATCH.find((w) => w.name === name)?.kind ?? adLawKind(name); // 덤핑방지관세 규칙·고시(28단계)
   const p = parseLawVersionText(c.after_value);

@@ -41,6 +41,7 @@ import { applyLawPlan, fetchLawVersions, LAW_TABLE, loadLawRows, planLaws } from
 import type { DbLawRow } from "./law-check";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
 import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaNotice } from "./tariff-quota";
+import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState } from "./chem-designation";
 import { loadLawItems } from "./law-items";
 import { FAILURE_STREAK_ALERT, alertingStreaks, loadRecentRuns } from "./failure-streak";
 import { getLawmakingAdapter, LawmakingAccessError, noticePageUrl } from "../_adapters/lawmaking";
@@ -485,7 +486,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const bills = await runBillsStep({ db, dryRun, startedAt, log, progress: opts.progress });
   // ---- 5-1-1-3. 전자관보(2026-12-05 37단계). 전날~오늘 발행분 1번. 우리 품목 무역위원회·덤핑 공고는 메일, 감시 법령 정정 공고는 변경 내역만 ----
   const gazette = await runGazetteStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
-  const allChanges = [...changes, ...law.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges];
+  // ---- 5-1-1-4. 유해화학물질 지정 고시(국가법령정보, 2026-12-07 50단계 3). 판 검색 3번, 바뀐 날만 목록 파일. 우리 품목 지정·해제만 변경 내역·메일 ----
+  const designation = await runDesignationStep({ db, dryRun, startedAt, log, items });
+  const allChanges = [...changes, ...law.changes, ...designation.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges];
 
   // ---- 5-1-2. 입법예고·행정예고 (국민참여입법센터, 2026-12-04). 실패해도 계속한다. 연속 실패 세기(5-2)에는 넣지 않는다 ----
   const noticeStep = await runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress });
@@ -601,6 +604,12 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
   // 기관 행정예고: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts)
   // 전자관보: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts). 샘플(키 없음)은 기록하지 않는다.
+  if (designation.record) {
+    await recordCollectionRun({ source: DESIGNATION_RUN_SOURCE, startedAt, success: designation.success, error: designation.errorText, itemCount: designation.changes.length, note: designation.note });
+    log(`collection_runs에 ${DESIGNATION_RUN_SOURCE} 1줄 기록했습니다.`);
+  } else if (db) {
+    log(`  ${DESIGNATION_RUN_SOURCE}: ${designation.note} (저장하지 않음)`);
+  }
   if (gazette.record) {
     await recordCollectionRun({ source: GAZETTE_RUN_SOURCE, startedAt, success: gazette.success, error: gazette.errorText, itemCount: gazette.found, note: gazette.note });
     log(`collection_runs에 ${GAZETTE_RUN_SOURCE} 1줄 기록했습니다.`);
@@ -871,6 +880,59 @@ async function runGazetteStep(ctx: {
     out.note = "전자관보 확인 실패";
     out.mailChanges = [];
     out.record = canWrite;
+  }
+  return out;
+}
+
+type DesignationStepResult = { changes: Change[]; record: boolean; success: boolean; errorText?: string; note: string };
+
+/**
+ * 유해화학물질 지정 고시 3개(chem-designation.ts). 판이 바뀐 날만 새 판·앞 판 목록을 받아 지금 품목 목록 CAS 의 지정·해제를 변경 내역에 넣고
+ * (dry-run 이 아니면) 메일에 넣는다. 지난 판은 실행 기록 note. 키가 없으면(샘플) 건너뛰고 기록하지 않는다. 오류는 밖으로 던지지 않는다.
+ */
+async function runDesignationStep(ctx: {
+  db: ReturnType<typeof createSupabaseAdminClient> | null;
+  dryRun: boolean;
+  startedAt: Date;
+  log: (line: string) => void;
+  items: { no: number; nameKo: string; cas: string }[];
+}): Promise<DesignationStepResult> {
+  const { db, dryRun, startedAt, log } = ctx;
+  const out: DesignationStepResult = { changes: [], record: false, success: true, note: "" };
+  const adapter = getLawAdapter();
+  log("");
+  log("== 유해화학물질 지정 고시 (국가법령정보)");
+  if (!db || adapter.source !== "real") {
+    log("실제 키가 없어 건너뜁니다(표에 쓰지 않음).");
+    out.note = "건너뜀(키 없음)";
+    return out;
+  }
+  try {
+    const state = await loadDesignationState(db);
+    const r = await checkDesignations(adapter, ctx.items, state);
+    for (const l of r.lines) log(`  ${l}`);
+    for (const c of r.changes) log(`  [${c.change_type === "추가" ? "지정" : "해제"}] ${c.item_no}. | ${c.name_ko} | ${c.after_value ?? c.before_value} | 시행 ${c.effective_on ?? "-"}`);
+    for (const e of r.errors) log(`  실패: ${e}`);
+    out.changes = r.changes;
+    out.success = r.errors.length === 0;
+    out.errorText = r.errors.length ? r.errors.join("\n").slice(0, 4000) : undefined;
+    out.note = designationNote(r.keys, [`요청 ${r.calls}번`, `지정·해제 ${r.changes.length}건`]);
+    if (!dryRun) {
+      out.record = true;
+      if (r.changes.length) {
+        const { error } = await db.from("regulation_changes").insert(r.changes.map((c) => ({ ...c, detected_at: startedAt.toISOString() })));
+        if (error) throw new Error(`지정 고시 변경 내역 저장 실패: ${error.message}`);
+        log(`지정 고시 변경 내역 ${r.changes.length}줄을 저장했습니다.`);
+      }
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`유해화학물질 지정 고시 확인 실패(다른 확인은 계속): ${msg}`);
+    out.success = false;
+    out.errorText = msg.slice(0, 4000);
+    out.note = "지정 고시 확인 실패";
+    out.changes = [];
+    out.record = !dryRun;
   }
   return out;
 }

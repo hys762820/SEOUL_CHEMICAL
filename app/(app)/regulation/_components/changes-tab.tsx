@@ -3,6 +3,7 @@ import { Suspense, cache } from "react";
 import { Pager } from "./pager";
 import { lawPageUrl } from "../_adapters/law-go-kr";
 import { SOURCE_INFO } from "../_lib/change-words";
+import { isDesignationField } from "../_lib/designation-view";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { adLawKind } from "../_lib/antidumping-view";
 import {
@@ -317,7 +318,7 @@ export function ChangesTab({
     return {
       key: String(c.id),
       href: viewHref(view, { sel: String(c.id) }),
-      item: info.isLaw
+      item: info.isLaw && !isDesignationField(c.field)
         ? itemText(relatedFor(c), null)
         : itemText(null, c.itemNo),
       title: info.name,

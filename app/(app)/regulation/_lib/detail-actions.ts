@@ -11,6 +11,7 @@ import type { LawKind } from "../_adapters/law-go-kr";
 import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
 import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaNotice } from "./tariff-quota";
+import { designationVersionOf, isDesignationField } from "./designation-view";
 import { loadItemList } from "./item-list";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { isGazetteField } from "./gazette-view";
@@ -77,6 +78,16 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
   if (isGazetteField(row.field)) {
     out.sourceName = "행정안전부 전자관보(관보 목록 정보, 공공데이터포털)";
     out.links.push({ label: "관보 원문 (전자관보)", url: row.key });
+    return out;
+  }
+
+  // ---- 유해화학물질 지정 고시(2026-12-07, 50단계 3): 그 판의 행정규칙 화면 ----
+  if (isDesignationField(row.field)) {
+    out.sourceName = "국가법령정보 행정규칙(환경부·화학물질안전원 지정 고시)";
+    const v = designationVersionOf(row.afterValue ?? row.beforeValue);
+    const name = row.nameKo ?? "";
+    out.links.push({ label: "이 판 고시 원문 (국가법령정보센터)", url: v ? lawVersionUrls("admrul", name, v.no, v.promulgatedOn).page : lawPageUrl("admrul", name) });
+    out.hint = "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다. 함량 기준은 원문 별표를 확인하세요.";
     return out;
   }
 

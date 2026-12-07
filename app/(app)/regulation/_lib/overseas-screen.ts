@@ -26,6 +26,7 @@ import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
 import type { ListItem } from "./item-list";
 import { itcCaseUrl } from "../_adapters/overseas/us-itc";
+import { designationLines } from "./chem-designation";
 import { itcCaseKo, itcInProgress, itcLatestKey, itcLine, itcStatusKo, itcPhaseKo, itcMeasureKo, itcCountryKo } from "./us-itc-view";
 
 export const OVERSEAS_NEW_DAYS = 7;
@@ -375,6 +376,18 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   }
   for (const g of await loadEuMeasureGroups(db, items)) {
     for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `EU: ${g.line}`, url: g.url ?? "" }]);
+  }
+  // 유해화학물질 지정 고시(50단계 3): 해제되지 않은 마지막 지정 한 줄씩 "국내 지정 고시(인체등유해성물질): 인체급성유해성 25% … · 제2026-16호, …"
+  const dz = await db
+    .from("regulation_changes")
+    .select("item_no, field, change_type, name_ko, key, after_value, detected_at")
+    .eq("source", "law")
+    .like("field", "%유해화학물질 지정%")
+    .limit(1000);
+  if (!dz.error) {
+    for (const [no, lines] of designationLines((dz.data ?? []).map((r) => ({ ...r, detected_at: String(r.detected_at) })))) {
+      for (const text of lines) out.set(no, [...(out.get(no) ?? []), { text, url: "" }]);
+    }
   }
   // 인도 관보(48단계): 품목 이름이 걸린 켜진 고시 한 줄씩 "인도 관보: <번역 제목> (2026.11.07, 관보 번호 …)"
   const eg = await db

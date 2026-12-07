@@ -9,6 +9,7 @@ import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulati
 import type { ChangeRow } from "../_lib/screen-data";
 import { dotDate, prettyDates } from "./view";
 import { hazmatTitle } from "../_lib/hazmat-view";
+import { designationShort, isDesignationField } from "../_lib/designation-view";
 
 /** 법령 이름 → 어느 것(고시·시행령·시행규칙·규칙·법률). 감시 목록(law-watch.ts)·덤핑방지관세 규칙(28단계)과 같은 규칙 */
 export function lawRole(name: string): string {
@@ -44,13 +45,19 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const fieldHead = c.field.replace(HISTORY_PREFIX, "").split(" > ")[0];
   // 위험물 지정·해제(49단계): 이름 "위험물 지정(국내)", 무엇 = 지금 값(예 "위험물: 제1류 산화성고체 질산염류")
   const hz = isLaw ? null : hazmatTitle(c.field, c.beforeValue, c.afterValue);
-  const name = hz
+  // 유해화학물질 지정 고시(50단계 3): 이름 "유해화학물질 지정(인체등유해성물질)", 무엇 = "4. 인산 — 인체급성유해성 25% … · 제2026-16호, …"
+  const desig = isLaw && isDesignationField(c.field);
+  const name = desig
+    ? `유해화학물질 ${c.changeType === "삭제" ? "지정 해제" : "지정"}(${designationShort(c.nameKo)})`
+    : hz
     ? hz
     : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const role = isBill ? "국회 법률안" : isGazette ? "관보" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  const role = isBill ? "국회 법률안" : isGazette ? "관보" : desig ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
   const what = prettyDates(
     isGazette
       ? `${c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
+      : desig
+        ? (c.afterValue ?? c.beforeValue ?? "")
       : isLaw && c.changeType === "삭제"
         ? "부과 종료(현행 목록에서 빠짐)"
         : isBill

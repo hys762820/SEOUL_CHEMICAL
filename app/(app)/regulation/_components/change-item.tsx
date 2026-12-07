@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
 import { hazmatDirection } from "../_lib/hazmat-view";
+import { isDesignationField } from "../_lib/designation-view";
 import { UseQuestion, type UseItem } from "./use-question";
 import { StatusBadge } from "./law-group-row";
 import type { LawItems } from "../_lib/change-words";
@@ -154,8 +155,10 @@ export function ChangeDetailBody({
     (l, i, all) => all.findIndex((x) => x.url === l.url) === i,
   );
   // 규제 줄의 관련 품목 = 그 품목 하나
+  // 유해화학물질 지정 고시 줄(50단계 3)은 법령 줄이지만 품목 하나에 걸린다
+  const desig = isDesignationField(c.field);
   const itemRelated: LawItems | null =
-    !info.isLaw && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: c.nameKo ?? "", reason: "" }] } : null;
+    (!info.isLaw || desig) && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: c.nameKo ?? "", reason: "" }] } : null;
   const boxes = info.isBill
     ? [{ label: "의결", value: dotDate(c.revisedOn) }]
     : info.isGazette
@@ -207,7 +210,7 @@ export function ChangeDetailBody({
       </DetailSection>
 
       <DetailSection title="관련 품목">
-        <RelatedList related={info.isLaw ? related : itemRelated} view={view} />
+        <RelatedList related={info.isLaw && !desig ? related : itemRelated} view={view} />
       </DetailSection>
 
       {pending && <p className="mb-4 text-ink">원문을 불러오는 중…</p>}
