@@ -203,6 +203,20 @@ export function isRelevantOverseas(title: string, description: string, terms: st
  * (예: "stain" 은 "sustainability" 에서, "hair" 는 "chairman" 에서 찾지 않는다)
  * stem 이면 낱말의 앞부분만 맞으면 된다. (예: "manufactur" → manufacturer, manufacturing)
  */
+/**
+ * 이미 저장된 해외 품목 기사를 화면에 보일지 다시 본다 (요약은 저장하지 않아 제목만 본다. 2026-12-07)
+ *   - 생활·소비자 기사(러닝화·미용 등)는 뺀다
+ *   - 제목에 품목 영어 이름이 있으면 남긴다
+ *   - 없으면(요약에만 있던 기사) 제목에 가격·수급·생산 같은 시장 말(OVERSEAS_CONTEXT_WORDS)이 있어야 남긴다
+ * 규칙을 고치기 전에 저장된 기사(예: 수출 통제 기사가 황산암모늄 기사로)도 바로 빠지게 한다.
+ */
+export function keepStoredProductArticle(title: string, enTerms: string[]): boolean {
+  const t = title.toLowerCase();
+  if (OVERSEAS_CONSUMER_WORDS.some((w) => hasWord(t, w))) return false;
+  if (enTerms.some((term) => hasWord(t, term.toLowerCase()))) return true;
+  return OVERSEAS_CONTEXT_WORDS.some((w) => hasWord(t, w, true));
+}
+
 function hasWord(text: string, word: string, stem = false): boolean {
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^a-z])${escaped}${stem ? "" : "($|[^a-z])"}`).test(text);

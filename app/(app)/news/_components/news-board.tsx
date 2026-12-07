@@ -388,6 +388,7 @@ export function NewsBoard({
           q={q}
           days={domesticDays}
           productNames={productNames}
+          onShowIssues={() => setTab("issues")}
         />
       )}
       {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
@@ -501,12 +502,15 @@ function ProductsView({
   q,
   days,
   productNames,
+  onShowIssues,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   q: Filter;
   days: number;
   productNames: string[];
+  /** "국내 무역 이슈" 탭으로 옮기기 (국내 품목 기사가 적을 때 안내 버튼) */
+  onShowIssues: () => void;
 }) {
   const [product, setProduct] = useState(ALL);
 
@@ -533,6 +537,9 @@ function ProductsView({
   const overseasShown =
     uniqueByUrl(product === ALL ? overseasSearched : overseasSearched.filter((a) => a.product === product));
   const suffix = product === ALL ? "" : ` · ${product}`;
+  // 국내 품목 기사가 한 쪽(4건)보다 적으면 칸 아래 빈 곳에 안내와 "국내 무역 이슈" 바로가기를 둔다
+  // (검색 중에는 숫자가 검색 결과라 안내 대신 "검색 결과 없음"만 보인다)
+  const fewDomestic = domestic.ok && !q.text && domesticShown.length < PAGE_SIZE;
 
   return (
     <>
@@ -553,7 +560,11 @@ function ProductsView({
           </details>
         )}
       </div>
-      {/* 나란한 두 칸은 머리·분류 버튼·목록·아래 안내를 같은 줄(subgrid)에 놓는다: 분류 버튼이 한쪽만 두 줄이어도 기사 줄 높이가 맞는다 (2026-12-04) */}
+      {/* 국내·해외를 나란히 둔다 (주요 소식·해외 무역 이슈와 같은 좌우 배치).
+          2026-12-06: 제목에 품목 이름이 든 국내 기사는 30일에 몇 건뿐이라 국내 칸 아래가 하얗게 비었다.
+          → 품목 뉴스 칸에는 품목 기사만 둔다(다른 국내 기사로 채우지 않음, 사용자 의견). 대신 빈 곳 가운데에
+            "국내 품목 기사는 몇 건뿐" 안내와 "국내 무역 이슈 보기" 버튼을 둔다(DomesticFewNote).
+          나란한 두 칸은 머리·분류 버튼·목록·아래 안내를 같은 줄(subgrid)에 놓는다 (2026-12-04) */}
       <div className="grid items-stretch gap-4 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr_auto] lg:gap-y-0">
         <NewsCard
           tag="국내"
@@ -564,15 +575,20 @@ function ProductsView({
           mode={domestic.ok ? domestic.data.mode : undefined}
           count={domestic.ok ? domesticShown.length : undefined}
           footer={domesticFooter}
-          bottomNote={domestic.ok && domesticShown.length < DOMESTIC_FEW ? <DomesticFewNote /> : undefined}
         >
           {!domestic.ok ? (
             <ErrorNote message={domestic.error} />
-          ) : domesticShown.length === 0 ? (
-            <EmptyNote text={q.text} what={`국내 ${product === ALL ? "품목" : product} 기사가`} hint="국내 언론은 회사 품목 기사를 드물게 씁니다." />
           ) : (
             <>
-              <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
+              {domesticShown.length === 0 && !fewDomestic ? (
+                <li className="py-3 text-center text-[14px] text-muted">
+                  {q.text ? `‘${q.text}’ 국내 품목 기사가 없습니다.` : `선택한 기간에 국내 ${product === ALL ? "품목" : product} 기사가 없습니다.`}
+                </li>
+              ) : domesticShown.length > 0 ? (
+                <MoreList items={domesticShown} render={(a) => <NaverItem key={a.url} a={a} showTag={product === ALL} />} />
+              ) : null}
+              {/* 남는 빈 곳 가운데에 안내 (칸 목록 영역이 flex-1 이라 이 줄이 남은 높이를 차지한다) */}
+              {fewDomestic && <DomesticFewNote count={domesticShown.length} days={days} product={product === ALL ? null : product} onShowIssues={onShowIssues} />}
             </>
           )}
         </NewsCard>
@@ -1262,6 +1278,7 @@ const CHIP_SHORT: Record<string, string> = {
   "비료·원료 시장": "비료·원료",
   "알칼리·염소 시장": "알칼리·염소",
   "제설제 시장": "제설제",
+  "거래국 무역": "거래국",
 };
 
 function ChipRow({
@@ -1702,21 +1719,28 @@ function EmptyNote({ message, text, what, hint }: { message?: string; text?: str
   return <li className="py-10 text-center text-[14.5px] text-muted col-span-full">{body}</li>;
 }
 
-/** 국내 품목 기사가 이보다 적으면 칸 맨 아래에 DomesticFewNote 를 보인다 */
-const DOMESTIC_FEW = 5;
-
 /**
- * 국내 품목 기사가 적을 때의 안내 (2026-12-03 직원 입장 점검: 빈 칸만 보이면 고장으로 오해한다).
- * 2026-12-03 확인: 구글 뉴스 최근 30일 국내 기사 중 제목에 품목 이름이 있는 기사는 가성소다 1건·소다회 1건(둘 다 시장 보고서 광고)이고,
- * 제설제·염화칼슘(지자체 제설 준비) 말고는 거의 없었다. 수집이 덜 된 것이 아니라 국내 언론이 이 품목 기사를 드물게 쓴다.
+ * 국내 품목 기사가 적을 때 국내 칸 빈 곳 가운데에 두는 안내 (2026-12-06).
+ * 확인: 최근 30일 국내 기사 40건 중 제목에 품목 이름이 든 것은 2건(제설제)뿐이다. 수집이 덜 된 것이 아니다.
+ * 국내 기사 전체가 적은 것처럼 읽히지 않게 "품목 이름이 든 기사"라고 쓰고, 국내 소식을 더 볼 곳으로 보낸다.
  */
-function DomesticFewNote() {
+function DomesticFewNote({ count, days, product, onShowIssues }: { count: number; days: number; product: string | null; onShowIssues: () => void }) {
   return (
-    // 칸 맨 아래에 붙인다 (2026-12-04: 두 칸 높이를 맞추면 기사 2건 아래가 하얗게 비어 보여서, 안내를 바닥으로 내림)
-    <p className="mx-3 mt-2 mb-3 rounded-md bg-canvas px-3 py-2.5 text-[13px] leading-[1.6] text-muted sm:mx-4">
-      국내 언론은 회사 품목 기사를 드물게 씁니다(제설제·염화칼슘 제외). 품목 시황은 옆 <b className="font-semibold">해외 뉴스</b>와 맨 위{" "}
-      <b className="font-semibold">주요 소식</b>에서 더 많이 볼 수 있습니다.
-    </p>
+    <li className="flex min-h-32 flex-1 flex-col items-center justify-center gap-2 px-4 py-4 text-center">
+      <p className="text-[13.5px] leading-[1.6] text-muted">
+        {product ? `최근 ${days}일 동안 국내 ${product} 기사는 ` : `최근 ${days}일 동안 제목에 품목 이름이 들어간 국내 기사는 `}
+        <b className="font-semibold text-ink">{count}건</b>입니다.
+        <br />
+        수입 규제·관세·공급 차질 같은 국내 소식은 국내 무역 이슈에서 볼 수 있습니다.
+      </p>
+      <button
+        type="button"
+        onClick={onShowIssues}
+        className="cursor-pointer rounded-full border border-line bg-white px-3.5 py-1.5 text-[13.5px] font-semibold text-brand-navy hover:border-brand-navy hover:bg-brand-sky-pale"
+      >
+        국내 무역 이슈 보기 →
+      </button>
+    </li>
   );
 }
 

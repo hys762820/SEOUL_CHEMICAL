@@ -10,6 +10,8 @@ import type { ChatUsage } from "./types";
  */
 const PRICES: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }> = {
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
+  // 2026-12-06: AI 기사 판단을 Haiku 5.5 로 바꿈. 정가(100만 토큰당 달러, 안내문 10만 토큰 이하): 읽기 0.1, 쓰기 0.5. 캐시 읽기 0.1배·저장 1.25배
+  "claude-haiku-5-5": { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
 const WEB_SEARCH_USD = 10 / 1000;
 

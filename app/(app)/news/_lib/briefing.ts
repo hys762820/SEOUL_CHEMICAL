@@ -10,7 +10,8 @@
 
 import type { NewsArticle } from "./collect";
 import { titleHas, withoutLookalikes } from "./importance";
-import { BRIEFING_GOV_TRADE_WORDS, BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS } from "./keywords";
+import { BRIEFING_GOV_TRADE_WORDS, BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS, TRADE_CHEMICAL_WORDS } from "./keywords";
+import { dropSameEvent } from "./same-event";
 import { dedupeSimilar } from "./text";
 
 /** 칸마다 보여 줄 꼭 볼 기사 수 */
@@ -135,36 +136,105 @@ export function pickCommon(domestic: NewsArticle[], overseas: NewsArticle[], pro
   return pairs.sort((a, b) => latest(b).localeCompare(latest(a))).slice(0, COMMON_PRODUCT_LIMIT);
 }
 
-/** 홈 화면에 보여 줄 주요 소식 수 (홈 "알아둘 소식" 줄) */
-export const HOME_TOP_LIMIT = 3;
-
-const IMPORTANCE_RANK: Record<NewsArticle["importance"], number> = { 긴급: 0, 주의: 1, 일반: 2 };
+/** 홈 화면에 보여 줄 주요 소식 수 (홈 "알아둘 소식" 줄. 2026-12-07 사용자 결정: 3 → 5건) */
+export const HOME_TOP_LIMIT = 5;
 
 /**
- * 홈 화면용 주요 소식: 뉴스 화면 맨 위 "주요 소식"과 같은 규칙(pickBrief)으로 국내·해외 칸을 고른 뒤,
- * 둘을 합쳐 긴급 → 주의 → 일반 순으로 3건까지 돌려준다. 같은 중요도는 최신순.
- * 넘겨받는 기사는 이미 최근 7일·AI 관련 적음 제외로 거른 것이어야 한다(public.ts 가 거른다).
- * keepOrder(네이버를 켰을 때)면 날짜로 다시 줄 세우지 않고 중요도로만 나눈다 (네이버가 준 순서를 지킨다).
+ * 홈에서 맨 앞에 올리는 덤핑·반덤핑 말 ("반덤핑"은 "덤핑"에 걸린다).
+ * 2026-12-07 사용자 결정: "화학 산업 + 무역과 관련된 진짜 중요한 소식, 특히 덤핑·반덤핑"
  */
+export const HOME_DUMPING_WORDS = ["덤핑", "dumping", "antidumping"];
+/** 덤핑 기사는 드물어서(60일에 2건꼴) 최근 7일이 아니라 이 기간까지 본다 */
+export const HOME_DUMPING_DAYS = 30;
+/** 홈에서 덤핑 다음으로 올리는 무역 조치 말 (관세·수출입 규제 등) */
+export const HOME_TRADE_WORDS = [
+  ...BRIEFING_GOV_TRADE_WORDS,
+  "수출 제한", "수입 금지", "수출입 규제", "export ban", "import ban", "safeguard",
+];
+
+/**
+ * 홈에서 "화학 산업 기사"로 보는 말 (회사 품목이 아니어도 된다. 2026-12-07 사용자 결정).
+ * 정부 발표도 이 말이나 회사 품목 이름이 제목(해외는 번역 제목 포함)에 있어야 홈에 오른다
+ * (예: "내년도 할당관세 추진", "美 301조 과잉생산 관세 TF"처럼 화학 말이 없는 발표는 뺀다).
+ */
+// "소재"는 뺀다: 전기차·배터리·반도체 소재 기사까지 걸려서 (2026-12-07 사용자 의견 "전기차면 화학 산업이 아니지 않아?")
+export const HOME_CHEMICAL_WORDS = [
+  ...BRIEFING_RELATED_WORDS.filter((w) => w !== "소재"),
+  ...TRADE_CHEMICAL_WORDS,
+  "화학물질", "화학제품", "산염", "나트륨", "칼륨", "칼슘", "황산", "질산", "인산", "염산", "구연산", "수산화",
+  "수지", "플라스틱", "폴리", "프로필렌", "벤젠", "메탄올", "소다회", "가성소다",
+  "acid", "sodium", "potassium", "calcium", "resin", "polymer", "plastic", "polyethylene", "polypropylene", "methanol", "benzene", "nitrite",
+];
+
+const IMPORTANCE_RANK: Record<NewsArticle["importance"], number> = { 긴급: 0, 주의: 1, 일반: 2 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function titleHasAny(a: NewsArticle, words: string[]): boolean {
+  const titles = [a.title, a.titleKo ?? ""].map((t) => withoutLookalikes(t.toLowerCase()));
+  return words.some((w) => titles.some((t) => titleHas(t, w)));
+}
+
+/**
+ * 주요 소식 고르기. 뉴스 화면 맨 위 "주요 소식"(국내·해외 칸)과 홈 화면 "알아둘 소식"이 같은 순서를 쓴다
+ * (2026-12-07 사용자 결정: 홈 5건 = 주요 소식 맨 위 기사들. 두 곳 기준이 달라 헷갈려서 맞췄다).
+ * 화학 산업 + 무역 소식을 먼저, 특히 덤핑·반덤핑.
+ *   1) 화학 덤핑·반덤핑 기사: 최근 30일 (드물어서 7일보다 길게 본다)
+ *   2) 회사 품목의 무역 조치 기사(관세·수출 금지·수출 통제 등): 최근 7일
+ *   3) 회사 품목이 아닌 화학 산업의 무역 조치 기사: 최근 7일
+ *   4) 남은 자리: 뉴스 화면 "주요 소식" 규칙(pickBrief) 중 화학·품목 기사. 최근 7일
+ * 모든 묶음은 제목에 회사 품목이나 화학 말(HOME_CHEMICAL_WORDS)이 있어야 한다. 정부 발표도 같다. 의견 글은 뺀다.
+ * 2)~4)는 AI 관련 적음 제외. 각 묶음 안에서는 회사 품목 기사 먼저, 그다음 긴급 → 주의 → 일반, 최신순.
+ * 같은 기사·같은 소식(국내·해외)은 하나만 둔다.
+ * now 를 주지 않으면 날짜로 거르지 않는다 (자동 테스트용).
+ * keepOrder(네이버를 켰을 때)면 날짜로 다시 줄 세우지 않는다 (네이버가 준 순서를 지킨다).
+ */
+export function pickHeadlines(
+  domestic: NewsArticle[],
+  overseas: NewsArticle[],
+  productWords: string[],
+  options: { keepOrder?: boolean; now?: number } = {},
+): NewsArticle[] {
+  const within = (a: NewsArticle, days: number) =>
+    options.now === undefined || !a.publishedAt || new Date(a.publishedAt).getTime() >= options.now - days * DAY_MS;
+  const recent = (a: NewsArticle) => within(a, BRIEF_DAYS) && !a.aiNote;
+  const all = [...domestic, ...overseas];
+  const isProduct = (a: NewsArticle) => titleHasAny(a, productWords);
+  const ok = (a: NewsArticle) => (isProduct(a) || titleHasAny(a, HOME_CHEMICAL_WORDS)) && !isOpinion(a);
+  const isTrade = (a: NewsArticle) => titleHasAny(a, HOME_TRADE_WORDS);
+  const order = (list: NewsArticle[]) =>
+    // Array.prototype.sort 는 같은 값이면 원래 순서를 지킨다(안정 정렬)
+    [...list].sort(
+      (a, b) =>
+        Number(isProduct(b)) - Number(isProduct(a)) ||
+        IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance] ||
+        (options.keepOrder ? 0 : b.publishedAt.localeCompare(a.publishedAt)),
+    );
+
+  const dumping = order(all.filter((a) => within(a, HOME_DUMPING_DAYS) && titleHasAny(a, HOME_DUMPING_WORDS) && ok(a)));
+  const productTrade = order(all.filter((a) => recent(a) && isTrade(a) && isProduct(a) && ok(a)));
+  const chemicalTrade = order(all.filter((a) => recent(a) && isTrade(a) && !isProduct(a) && ok(a)));
+  const rest = order(
+    [
+      ...pickBrief(domestic.filter(recent), productWords, { keepOrder: options.keepOrder, limit: BRIEF_MORE_LIMIT }).items,
+      ...pickBrief(overseas.filter(recent), productWords, { limit: BRIEF_MORE_LIMIT }).items,
+    ].filter(ok),
+  );
+
+  // 같은 기사(주소)는 한 번만, 같은 소식이 국내·해외에 함께 오면 하나만 둔다.
+  // 해외 기사는 한국어 번역 제목으로 견주어야 국내 기사와 비교된다 (2026-12-05)
+  const seen = new Set<string>();
+  const picked = [...dumping, ...productTrade, ...chemicalTrade, ...rest].filter((a) => (seen.has(a.url) ? false : (seen.add(a.url), true)));
+  const kept = new Set(dedupeSimilar(picked.map((a, i) => ({ i, title: a.titleKo ?? a.title, summary: a.summary }))).map((x) => x.i));
+  // 제목이 달라도 같은 사건(같은 무역 조치·같은 나라 또는 같은 운하, 3일 안)은 하나만 (same-event.ts, 목록과 같은 규칙)
+  return dropSameEvent(picked.filter((_, i) => kept.has(i)), [...productWords, ...HOME_CHEMICAL_WORDS]);
+}
+
+/** 홈 화면용 주요 소식: pickHeadlines 의 맨 앞 5건 (국내·해외를 합친 순서) */
 export function pickHomeTop(
   domestic: NewsArticle[],
   overseas: NewsArticle[],
   productWords: string[],
-  options: { keepOrder?: boolean; limit?: number } = {},
+  options: { keepOrder?: boolean; limit?: number; now?: number } = {},
 ): NewsArticle[] {
-  const limit = options.limit ?? HOME_TOP_LIMIT;
-  const picked = [
-    ...pickBrief(domestic, productWords, { keepOrder: options.keepOrder, limit }).items,
-    ...pickBrief(overseas, productWords, { limit }).items,
-  ];
-  // 같은 소식이 국내·해외에 함께 오면 하나만 둔다. 해외 기사는 한국어 번역 제목으로 견주어야 국내 기사와 비교된다 (2026-12-05)
-  const kept = new Set(dedupeSimilar(picked.map((a, i) => ({ i, title: a.titleKo ?? a.title, summary: a.summary }))).map((x) => x.i));
-  const merged = picked.filter((_, i) => kept.has(i));
-  // Array.prototype.sort 는 같은 값이면 원래 순서를 지킨다(안정 정렬)
-  merged.sort(
-    (a, b) =>
-      IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance] ||
-      (options.keepOrder ? 0 : b.publishedAt.localeCompare(a.publishedAt)),
-  );
-  return merged.slice(0, limit);
+  return pickHeadlines(domestic, overseas, productWords, options).slice(0, options.limit ?? HOME_TOP_LIMIT);
 }

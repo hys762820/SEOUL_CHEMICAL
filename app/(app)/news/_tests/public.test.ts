@@ -17,12 +17,57 @@ function art(id: string, importance: NewsArticle["importance"], day: number, tit
 }
 
 describe("pickHomeTop", () => {
-  it("국내·해외를 합쳐 긴급 → 주의 → 일반, 같은 중요도는 최신순으로 3건까지", () => {
+  it("국내·해외를 합쳐 긴급 → 주의 → 일반, 같은 중요도는 최신순 (무역 조치 기사가 먼저)", () => {
     const domestic = [art("d1", "주의", 4, "가성소다 수출 제한 A"), art("d2", "일반", 5, "요소 재고 B")];
     const overseas = [art("o1", "긴급", 1, "황산 공장 폭발 C"), art("o2", "주의", 3, "염화칼슘 관세 D")];
     const top = pickHomeTop(domestic, overseas, ["가성소다", "요소", "황산", "염화칼슘"]);
-    expect(top).toHaveLength(HOME_TOP_LIMIT);
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["o1", "d1", "o2"]);
+    // d1·o2 는 무역 조치(수출 제한·관세) 기사라 먼저, 나머지는 긴급 → 일반
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["d1", "o2", "o1", "d2"]);
+  });
+
+  it("최대 5건", () => {
+    const titles = ["가성소다 울산 공장 정전", "가성소다 수요 급증 전망", "가성소다 가격 인상 예고", "가성소다 물류 파업 영향", "가성소다 신규 설비 착공", "가성소다 재고 바닥", "가성소다 품질 기준 개정"];
+    const many = titles.map((t, i) => art(`m${i}`, "주의", 4, t));
+    expect(HOME_TOP_LIMIT).toBe(5);
+    expect(pickHomeTop(many, [], ["가성소다"])).toHaveLength(5);
+  });
+
+  it("덤핑·반덤핑 → 무역 조치 → 그 밖의 주요 소식 순. 덤핑 기사는 30일·AI 관련 적음도 넣는다", () => {
+    const now = new Date("2026-12-07T00:00:00Z").getTime();
+    const domestic = [
+      art("urgent", "긴급", 6, "가성소다 공장 화재로 생산 중단"),
+      art("tariff", "주의", 5, "요소 관세 인하"),
+      { ...art("dump", "일반", 1, "중국, 한국산 화학 소재 반덤핑 관세 연장"), publishedAt: "2026-11-15T00:00:00Z", aiNote: "관련 적음" },
+    ];
+    const overseas = [art("ad", "일반", 3, "US anti-dumping duty on Chinese chemical imports")];
+    const top = pickHomeTop(domestic, overseas, ["가성소다", "요소"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["ad", "dump", "tariff", "urgent"]);
+  });
+
+  it("화학·품목 말이 없는 무역 기사는 정부 발표여도 넣지 않는다. 오래된 기사도 뺀다", () => {
+    const now = new Date("2026-12-07T00:00:00Z").getTime();
+    const gov = (id: string, title: string) => ({ ...art(id, "주의", 5, title), source: "gov" as const });
+    const domestic = [
+      art("tax", "주의", 5, "법인세 더 걷지만 관세 줄어"),
+      gov("gov", "내년도 할당관세 추진"),
+      gov("gov301", "美 301조 과잉생산 관세 대응 TF 회의"),
+      { ...gov("govchem", "Choline Chloride From China: Preliminary Affirmative Countervailing Duty Determination"), titleKo: "중국산 콜린염 상계관세 예비 판정" },
+      { ...art("old", "긴급", 1, "가성소다 수입 금지"), publishedAt: "2026-11-20T00:00:00Z" },
+      art("steel", "주의", 5, "철강 반덤핑 관세 부과"),
+      art("ev", "주의", 5, "中, 한국산 전기차 소재에 반덤핑 관세 연장"),
+    ];
+    const top = pickHomeTop(domestic, [], ["가성소다"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["govchem"]);
+  });
+
+  it("무역 기사는 회사 품목 기사 먼저, 그다음 품목이 아닌 화학 산업 기사", () => {
+    const now = new Date("2026-12-07T00:00:00Z").getTime();
+    const domestic = [
+      art("chem", "긴급", 6, "석유화학 제품 수출 통제 강화"),
+      art("prod", "일반", 4, "요소 수입 관세 인하"),
+    ];
+    const top = pickHomeTop(domestic, [], ["요소"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["prod", "chem"]);
   });
 
   it("기사가 없으면 빈 목록", () => {
@@ -60,5 +105,26 @@ describe("홈 주요 소식: 국내·해외 같은 소식 합치기", () => {
     const overseas = [{ ...art("o", "긴급", 4, "China halts all urea exports"), titleKo: "중국, 요소 수출 전면 중단" }];
     const top = pickHomeTop(domestic, overseas, ["요소", "urea"]);
     expect(top).toHaveLength(1);
+  });
+});
+
+describe("중국 원문 뉴스 출처 (2026-12-07)", () => {
+  it("바이두 백가호 글은 언론사 기사가 아니라서 뺀다", async () => {
+    const { isNotNews } = await import("../_lib/collect");
+    expect(isNotNews("山东荣成 环保融雪剂生产忙", "百度新闻")).toBe(true);
+    expect(isNotNews("烧碱 价格 下调", "上海有色网")).toBe(false);
+  });
+});
+
+describe("홈 주요 소식: 같은 무역 사건 합치기 (2026-12-07)", () => {
+  it("같은 무역 조치 말 + 같은 화학 말을 3일 안에 다룬 기사는 하나만", () => {
+    const now = new Date("2026-12-07T00:00:00Z").getTime();
+    const overseas = [
+      art("a", "주의", 1, "태국, 월요일부터 광산용 화학물질 수출 금지"),
+      art("b", "주의", 1, "미얀마 군정 언론이 하천 오염 과장… 태국은 화학물질 수출 금지 추진"),
+      art("c", "주의", 1, "인도, 화학물질 관세 인상"),
+    ];
+    const top = pickHomeTop([], overseas, ["요소"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["a", "c"]);
   });
 });
