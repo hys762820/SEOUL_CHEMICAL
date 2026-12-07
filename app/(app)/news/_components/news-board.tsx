@@ -86,6 +86,7 @@ function SourcesFooter() {
     </footer>
   );
 }
+import { hasProductWord, productsByHs, type ProductFilter } from "../_lib/product-filter";
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, shortSeoulDate, shortSeoulDateTime, similarGroupIds } from "../_lib/text";
 import { pageWindow } from "../_lib/paging";
 
@@ -98,6 +99,7 @@ type Props = {
   status: CollectionStatus[];
   productNames: string[]; // 사용 중인 품목 이름 (품목·키워드 화면 설정이 반영된 것)
   productWords: string[]; // 회사 품목 이름들 (한국어·영어). 브리핑에서 품목 관련 기사인지 볼 때 쓴다
+  productFilters: ProductFilter[]; // 무역 이슈 탭 "품목" 거르기: 품목마다 제목에서 찾을 말과 HS 코드
   hiddenCount: number; // 숨긴 기사 수
   now: number; // 서버가 화면을 만든 시각. 기간 계산에 쓴다 (서버·브라우저 화면이 같게)
   scraps: Scrap[]; // 스크랩한 기사 (최근 스크랩 순)
@@ -112,6 +114,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** 화면 위쪽 검색칸과 기간 버튼으로 정한 거르기 조건 */
 type Filter = {
   text: string; // 제목 검색어 (소문자)
+  words?: string[]; // (있으면) 제목에 이 말 중 하나가 있어야 한다. 검색칸에 HS 코드를 넣었을 때 그 품목의 이름들
   since: number | null; // 이 시각 이후 기사만 (null 이면 받은 기사 전체)
   until?: number | null; // 이 시각 이전 기사만 (직접 설정한 끝 날짜, 그날 끝까지)
 };
@@ -152,7 +155,40 @@ function matchesSearch(a: NewsArticle, f: Filter): boolean {
     if (Number.isFinite(t) && f.since !== null && t < f.since) return false;
     if (Number.isFinite(t) && f.until && t > f.until) return false;
   }
+  if (f.words?.length && !hasProductWord(a, f.words)) return false;
   return !f.text || a.title.toLowerCase().includes(f.text) || (a.titleKo?.toLowerCase().includes(f.text) ?? false);
+}
+
+/** 무역 이슈 탭(해외·국내) 위쪽의 품목 거르기 줄. 두 탭이 같은 자리·같은 모양 */
+function ProductBar({ filters, value, onChange }: { filters: ProductFilter[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-3">
+      <ProductSelect filters={filters} value={value} onChange={onChange} />
+      {value !== ALL && <span className="text-[13px] text-muted">제목에 {value} 이름(한국어·영어)이 들어간 무역 이슈만 보입니다</span>}
+    </div>
+  );
+}
+
+/** 품목 고르기 (무역 이슈 탭). 품목 이름 옆에 HS 코드를 보인다 */
+function ProductSelect({ filters, value, onChange }: { filters: ProductFilter[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-muted">
+      품목
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="cursor-pointer rounded-lg border border-line bg-white px-2.5 py-1.5 text-[13.5px] font-semibold text-ink outline-none focus:border-brand-sky"
+      >
+        <option value={ALL}>전체 품목</option>
+        {filters.map((p) => (
+          <option key={p.name} value={p.name}>
+            {p.name}
+            {p.hs.length ? ` (HS ${p.hs.join("·")})` : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 /** 검색어나 기간으로 거르고 있는지 (빈 목록 안내 문구를 고를 때 쓴다) */
@@ -221,6 +257,7 @@ export function NewsBoard({
   status,
   productNames,
   productWords,
+  productFilters,
   hiddenCount,
   now,
   scraps,
@@ -255,6 +292,12 @@ export function NewsBoard({
         // 같은 "11.06 ~ 12.06"인데 직접 설정보다 기사 수가 적게 나왔다)
         since: days === null || periodStart === null ? null : seoulDayMs(formatSeoulDate(new Date(periodStart).toISOString())),
       };
+  // 검색칸에 HS 코드를 넣으면 그 품목 이름으로 거른다 (2026-12-07 서울케미칼 미팅)
+  const hsHits = productsByHs(search.trim(), productFilters);
+  if (hsHits.length) {
+    q.text = "";
+    q.words = hsHits.flatMap((p) => p.words);
+  }
   // 지금 보이는 기간 (언제부터 언제까지인지 버튼 옆에 보인다)
   const rangeFrom = custom ? customFrom : formatSeoulDate(new Date(periodStart ?? now - DEFAULT_DAYS * DAY_MS).toISOString());
   const rangeTo = custom ? customTo : todayYmd;
@@ -330,10 +373,16 @@ export function NewsBoard({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="제목 검색 (예: 요소, 관세)"
+            placeholder="제목 검색 (예: 요소, 관세, HS 2815)"
             className="w-full rounded-lg border border-line bg-canvas py-2 pr-3 pl-9 text-[14.5px] outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
           />
         </label>
+        {/* HS 코드로 찾을 때 어느 품목으로 거르는지 보인다 (2026-12-07 직원 입장 점검) */}
+        {hsHits.length > 0 && (
+          <span className="text-[13px] font-semibold text-brand-sky">
+            HS {search.trim()} = {hsHits.map((p) => p.name).join(", ")} 기사
+          </span>
+        )}
         {/* 스크랩은 기간과 상관없이 모아 두는 곳이라 기간 버튼을 두지 않는다 (제목 검색만) */}
         {tab !== "scrap" && (
         <div role="group" aria-label="기간" className="flex flex-wrap items-center gap-1">
@@ -400,8 +449,8 @@ export function NewsBoard({
           onShowIssues={() => setTab("issues")}
         />
       )}
-      {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} />}
-      {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} productWords={productWords} />}
+      {tab === "issues" && <IssuesCard result={domestic} q={q} days={domesticDays} productFilters={productFilters} />}
+      {tab === "trade" && <TradeView kotra={kotra} overseas={overseas} q={q} days={kotraDays} productWords={productWords} productFilters={productFilters} />}
       {tab === "china" && <ChinaCard result={overseas} q={q} productNames={productNames} />}
       {KOTRA_ENABLED && tab === "kotra" && <KotraCard result={kotra} q={q} days={kotraDays} productWords={productWords} />}
       {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} />}
@@ -674,22 +723,27 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
 
 // ───────── 국내 무역 이슈 (NewsData 한국어 기사 + 정부 보도자료) ─────────
 
-function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: Filter; days: number }) {
+function IssuesCard({ result, q, days, productFilters }: { result: Outcome<DomesticResult>; q: Filter; days: number; productFilters: ProductFilter[] }) {
   const [category, setCategory] = useState(ALL);
+  const [product, setProduct] = useState(ALL);
+  const productWordsOf = productFilters.find((p) => p.name === product)?.words;
 
   const all = useMemo(() => (result.ok ? result.data.issues.flatMap((g) => g.articles) : []), [result]);
-  const searched = all.filter((a) => matchesSearch(a, q));
+  const searched = all.filter((a) => matchesSearch(a, q) && (!productWordsOf || hasProductWord(a, productWordsOf)));
   const chips: [string, number][] = result.ok
     ? result.data.issues.map((g) => [g.label, uniqueByUrl(searched.filter((a) => a.category === g.label)).length])
     : [];
   const shown = uniqueByUrl(category === ALL ? searched : searched.filter((a) => a.category === category));
 
   return (
+    <>
+    {/* 품목 거르기는 해외 무역 이슈 탭과 같은 자리(칸 위)에 둔다 */}
+    <ProductBar filters={productFilters} value={product} onChange={setProduct} />
     <NewsCard
       tag="국내"
       tagClass="bg-brand-sky-pale text-brand-sky"
       title="국내 무역 이슈"
-      sub={`최근 ${days}일 · 정부 발표 / 수입 규제·관세 / 공급 차질 / 화학물질 규제 / 물류·통관${savedNote(result)}`}
+      sub={`최근 ${days}일 · ${result.ok ? result.data.issues.map((g) => g.label).join(" / ") : ""}${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
       count={result.ok ? shown.length : undefined}
       chips={<ChipRow chips={chips} total={uniqueByUrl(searched).length} value={category} onChange={setCategory} />}
@@ -699,11 +753,16 @@ function IssuesCard({ result, q, days }: { result: Outcome<DomesticResult>; q: F
       {!result.ok ? (
         <ErrorNote message={result.error} />
       ) : shown.length === 0 ? (
-        <EmptyNote text={q.text} what={`${category === ALL ? "국내 무역 이슈" : category} 기사가`} />
+        <EmptyNote
+          text={q.text}
+          what={`${product === ALL ? "" : `${product} 관련 `}${category === ALL ? "국내 무역 이슈" : category} 기사가`}
+          hint={product === ALL ? undefined : "위 '품목'을 '전체 품목'으로 바꾸면 다른 소식도 볼 수 있습니다."}
+        />
       ) : (
         <MoreList items={shown} pageSize={WIDE_PAGE_SIZE} render={(a) => <NaverItem key={a.url} a={a} showTag={category === ALL} />} />
       )}
     </NewsCard>
+    </>
   );
 }
 
@@ -751,19 +810,25 @@ function TradeView({
   q,
   days,
   productWords,
+  productFilters,
 }: {
   kotra: Outcome<ArticleListResult>;
   overseas: Outcome<ArticleListResult>;
   q: Filter;
   days: number;
   productWords: string[];
+  productFilters: ProductFilter[];
 }) {
   const [kotraType, setKotraType] = useState(ALL);
   const [topic, setTopic] = useState(ALL);
+  // 품목 거르기 (2026-12-07 서울케미칼 미팅: 해외 무역 이슈를 회사 품목·HS 코드로 걸러 보고 싶다)
+  const [product, setProduct] = useState(ALL);
+  const productWordsOf = productFilters.find((p) => p.name === product)?.words;
+  const byProduct = (a: NewsArticle) => !productWordsOf || hasProductWord(a, productWordsOf);
 
   // KOTRA 칸은 화학·품목 관련이거나 관세·수출 통제·통관 같은 무역 조치 기사만 (2026-12-03: 치약·완구 기준 등은 KOTRA 소식 탭에서 본다)
   const kotraSearched = kotra.ok
-    ? kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && matchesSearch(a, q))
+    ? kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && matchesSearch(a, q) && byProduct(a))
     : [];
   const kotraChips: [string, number][] = KOTRA_TRADE_INFO_TYPES.map((t) => [
     t,
@@ -771,7 +836,7 @@ function TradeView({
   ]);
   const kotraShown = uniqueByUrl(kotraType === ALL ? kotraSearched : kotraSearched.filter((a) => a.topic === kotraType));
 
-  const overseasSearched = overseas.ok ? overseas.data.articles.filter((a) => isTradeTopic(a) && matchesSearch(a, q)) : [];
+  const overseasSearched = overseas.ok ? overseas.data.articles.filter((a) => isTradeTopic(a) && matchesSearch(a, q) && byProduct(a)) : [];
   // 맨 앞에 "해외 정부 발표"(미국 관보·USTR·EU), 그 뒤에 해외 뉴스 주제
   const topicChips: [string, number][] = [FOREIGN_GOV_TOPIC, ...OVERSEAS_TRADE_TOPICS.map((t) => t.label)].map((label) => [
     label,
@@ -780,7 +845,9 @@ function TradeView({
   const overseasShown = uniqueByUrl(topic === ALL ? overseasSearched : overseasSearched.filter((a) => a.topic === topic));
 
   return (
-    // KOTRA 를 꺼 두면 해외 뉴스 칸 하나만 넓게 보인다
+    <>
+    <ProductBar filters={productFilters} value={product} onChange={setProduct} />
+    {/* KOTRA 를 꺼 두면 해외 뉴스 칸 하나만 넓게 보인다 */}
     <div className={`grid items-stretch gap-4 ${KOTRA_ENABLED ? "lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr_auto] lg:gap-y-0" : ""}`}>
       {KOTRA_ENABLED && (
       <NewsCard
@@ -797,7 +864,11 @@ function TradeView({
         {!kotra.ok ? (
           <ErrorNote message={kotra.error} />
         ) : kotraShown.length === 0 ? (
-          <EmptyNote text={q.text} what={`KOTRA ${kotraType === ALL ? "통상·규제" : kotraType} 소식이`} />
+          <EmptyNote
+            text={q.text}
+            what={`${product === ALL ? "" : `${product} 관련 `}KOTRA ${kotraType === ALL ? "통상·규제" : kotraType} 소식이`}
+            hint={product === ALL ? undefined : "위 '품목'을 '전체 품목'으로 바꾸면 다른 소식도 볼 수 있습니다."}
+          />
         ) : (
           <MoreList items={kotraShown} render={(a) => (
             <ArticleItem
@@ -833,7 +904,11 @@ function TradeView({
         {!overseas.ok ? (
           <ErrorNote message={overseas.error} />
         ) : overseasShown.length === 0 ? (
-          <EmptyNote text={q.text} what={`${topic === ALL ? "해외 무역 이슈" : CHIP_SHORT[topic] ?? topic} 기사가`} />
+          <EmptyNote
+            text={q.text}
+            what={`${product === ALL ? "" : `${product} 관련 `}${topic === ALL ? "해외 무역 이슈" : CHIP_SHORT[topic] ?? topic} 기사가`}
+            hint={product === ALL ? undefined : "위 '품목'을 '전체 품목'으로 바꾸면 다른 소식도 볼 수 있습니다."}
+          />
         ) : (
           <MoreList items={overseasShown} render={(a) => (
             <ArticleItem
@@ -860,6 +935,7 @@ function TradeView({
         )}
       </NewsCard>
     </div>
+    </>
   );
 }
 
@@ -1296,6 +1372,8 @@ const CHIP_SHORT: Record<string, string> = {
   "알칼리·염소 시장": "알칼리·염소",
   "제설제 시장": "제설제",
   "거래국 무역": "거래국",
+  "기초 화학 원료": "기초 화학",
+  "화학 원료 시장": "화학 원료",
 };
 
 function ChipRow({

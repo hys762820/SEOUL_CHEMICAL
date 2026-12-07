@@ -32,44 +32,33 @@ describe("pickHomeTop", () => {
     expect(pickHomeTop(many, [], ["가성소다"])).toHaveLength(5);
   });
 
-  it("품목 기사 먼저, 그다음 덤핑·반덤핑 → 무역 조치 순. 덤핑 기사는 30일·AI 관련 적음도 넣는다", () => {
+  it("회의록 순서: 무역 이슈(덤핑 먼저) → 화학 원료 전반 → 회사 품목. 덤핑 기사는 30일까지", () => {
     const now = new Date("2026-12-07T00:00:00Z").getTime();
     const domestic = [
-      art("urgent", "긴급", 6, "가성소다 공장 화재로 생산 중단"),
-      art("tariff", "주의", 5, "요소 관세 인하"),
-      { ...art("dump", "일반", 1, "중국, 한국산 화학 소재 반덤핑 관세 연장"), publishedAt: "2026-11-15T00:00:00Z", aiNote: "관련 적음" },
+      art("prod", "긴급", 6, "가성소다 공장 화재로 생산 중단"),
+      art("chem", "주의", 6, "석유화학 업계 감산 확대"),
+      art("tariff", "주의", 5, "미국, 수입품 관세 인상 발표"),
+      { ...art("dump", "일반", 1, "중국산 PET 수지 반덤핑 관세 부과"), publishedAt: "2026-11-15T00:00:00Z" },
     ];
-    const overseas = [art("ad", "일반", 3, "US anti-dumping duty on Chinese chemical imports")];
-    const top = pickHomeTop(domestic, overseas, ["가성소다", "요소"], { now });
-    // 회사 품목 기사(tariff·urgent)가 먼저, 그다음 덤핑 기사(ad·dump) (2026-12-07 품목 3 + 덤핑·무역 2)
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["tariff", "urgent", "ad", "dump"]);
+    const top = pickHomeTop(domestic, [], ["가성소다"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["dump", "tariff", "chem", "prod"]);
   });
 
-  it("화학·품목 말이 없는 무역 기사는 정부 발표여도 넣지 않는다. 오래된 기사도 뺀다", () => {
+  it("무역 이슈는 품목 제한 없이 받되, 회사와 먼 산업·관세청 체납 소식과 오래된 기사는 뺀다", () => {
     const now = new Date("2026-12-07T00:00:00Z").getTime();
     const gov = (id: string, title: string) => ({ ...art(id, "주의", 5, title), source: "gov" as const });
     const domestic = [
-      art("tax", "주의", 5, "법인세 더 걷지만 관세 줄어"),
-      gov("gov", "내년도 할당관세 추진"),
-      gov("gov301", "美 301조 과잉생산 관세 대응 TF 회의"),
-      { ...gov("govchem", "Choline Chloride From China: Preliminary Affirmative Countervailing Duty Determination"), titleKo: "중국산 콜린염 상계관세 예비 판정" },
+      art("rare", "주의", 5, "중국, 희토류 수출 통제 강화"),
+      gov("quota", "내년도 할당관세 추진"),
+      art("chip", "주의", 5, "미국, 반도체 수출 통제 확대"),
+      gov("arrears", "관세 고액·상습 체납자 명단공개"),
+      gov("kcs", "관세청, 세관 직원 교육"),
       { ...art("old", "긴급", 1, "가성소다 수입 금지"), publishedAt: "2026-11-20T00:00:00Z" },
-      art("steel", "주의", 5, "철강 반덤핑 관세 부과"),
-      art("ev", "주의", 5, "中, 한국산 전기차 소재에 반덤핑 관세 연장"),
     ];
     const top = pickHomeTop(domestic, [], ["가성소다"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["govchem"]);
+    expect(top.map((a) => a.url.split("/").pop()).sort()).toEqual(["quota", "rare"]);
   });
 
-  it("무역 기사는 회사 품목 기사 먼저, 그다음 품목이 아닌 화학 산업 기사", () => {
-    const now = new Date("2026-12-07T00:00:00Z").getTime();
-    const domestic = [
-      art("chem", "긴급", 6, "석유화학 제품 수출 통제 강화"),
-      art("prod", "일반", 4, "요소 수입 관세 인하"),
-    ];
-    const top = pickHomeTop(domestic, [], ["요소"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["prod", "chem"]);
-  });
 
   it("기사가 없으면 빈 목록", () => {
     expect(pickHomeTop([], [], ["가성소다"])).toEqual([]);
@@ -130,20 +119,15 @@ describe("홈 주요 소식: 같은 무역 사건 합치기 (2026-12-07)", () =>
   });
 });
 
-describe("홈 주요 소식: 품목 3건 + 덤핑·무역 2건 (2026-12-07)", () => {
-  const now = new Date("2026-12-07T00:00:00Z").getTime();
-  const p = (id: string, title: string) => art(id, "주의", 5, title);
-  it("품목 기사가 많아도 덤핑·무역 소식 2자리를 남긴다", () => {
-    const domestic = [p("p1", "요소 가격 급등"), p("p2", "가성소다 공장 가동 중단"), p("p3", "요소 재고 바닥"), p("p4", "가성소다 수급 비상"),
-      p("d1", "중국산 화학제품 반덤핑 관세 부과"), p("t1", "인도, 화학물질 수출 금지")];
-    const top = pickHomeTop(domestic, [], ["요소", "가성소다"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["p1", "p2", "p3", "d1", "t1"]);
-  });
-  it("덤핑·무역 소식이 적으면 품목 기사가 남은 자리를 채운다", () => {
-    const domestic = [p("p1", "요소 가격 급등"), p("p2", "가성소다 공장 가동 중단"), p("p3", "요소 재고 바닥"), p("p4", "가성소다 수급 비상"),
-      p("d1", "중국산 화학제품 반덤핑 관세 부과")];
-    const top = pickHomeTop(domestic, [], ["요소", "가성소다"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["p1", "p2", "p3", "d1", "p4"]);
+describe("홈 무역 이슈: 우리 회사에 가까운 기사 먼저 (2026-12-07 직원 입장 점검)", () => {
+  it("국내 기사·화학 기사가 해외 일반 무역 기사보다 앞", () => {
+    const now = new Date("2026-12-07T00:00:00Z").getTime();
+    const domestic = [art("kr", "주의", 3, "정부, 수입 원자재 관세 부담 낮춘다")];
+    const overseas = [
+      art("ca", "주의", 6, "Canada backs down in Trump tariff talks"),
+      art("chem", "주의", 2, "Thailand chemical export ban"),
+    ];
+    const top = pickHomeTop(domestic, overseas, ["요소"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["kr", "chem", "ca"]);
   });
 });
-

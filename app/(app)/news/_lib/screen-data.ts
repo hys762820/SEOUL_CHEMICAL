@@ -45,7 +45,7 @@ import { judgeImportance, titleHas } from "./importance";
 import { applyAiJudgment, cleanPress } from "./text";
 import { HOME_CHEMICAL_WORDS } from "./briefing";
 import { dropSameEvent, dropSameEventByGroup } from "./same-event";
-import { AI_FILTER_MODE, DOMESTIC_CATEGORIES, GOV_CATEGORY, KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
+import { AI_FILTER_MODE, PRODUCT_HS, DOMESTIC_CATEGORIES, GOV_CATEGORY, KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
@@ -402,6 +402,12 @@ export async function loadNewsForScreen() {
     kotra,
     status,
     productNames: rules.activeProducts.map((p) => p.ko),
+    // 무역 이슈 탭의 "품목" 거르기: 품목마다 제목에서 찾을 말(한국어·영어 이름)과 HS 코드 (2026-12-07)
+    productFilters: rules.activeProducts.map((p) => ({
+      name: p.ko,
+      words: [...new Set([p.ko, ...p.koTitleWords, ...p.enTerms])],
+      hs: PRODUCT_HS[p.ko] ?? [],
+    })),
     productWords: rules.productWords, // 브리핑에서 회사 품목 관련 기사인지 볼 때 쓴다
     hiddenCount: hidden.size,
     now: Date.now(), // 화면을 만든 시각. 기간 계산 기준 (서버·브라우저 화면이 같게)
