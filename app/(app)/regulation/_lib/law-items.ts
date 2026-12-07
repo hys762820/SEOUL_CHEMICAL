@@ -41,7 +41,7 @@ export async function loadChemLists(
   db: SupabaseClient,
   items: readonly RegulationItem[], // 지금 품목 목록(item-list.ts)
 ): Promise<Record<AppliesNoteList, ChemListItem[]>> {
-  const pick = async (source: "A" | "C", category: string, ok: (v: string) => boolean) => {
+  const pick = async (source: "A" | "C" | "E", category: string, ok: (v: string) => boolean) => {
     const { data, error } = await db
       .from("regulation_chem_facts")
       .select("cas, value")
@@ -52,11 +52,12 @@ export async function loadChemLists(
     const byCas = new Map((data ?? []).filter((r) => ok(String(r.value))).map((r) => [String(r.cas), String(r.value)]));
     return items.filter((it) => byCas.has(it.cas)).map((it) => ({ no: it.no, nameKo: it.nameKo, value: byCas.get(it.cas)! }));
   };
-  const [hazmat, kreach] = await Promise.all([
+  const [hazmat, kreach, imdg] = await Promise.all([
     pick("C", "위험물안전관리법 품명", (v) => /^제\d+류/.test(v)),
     pick("A", "등록대상기존화학물질", (v) => v.startsWith("해당")),
+    pick("E", "IMDG 등급", (v) => v.trim() !== ""), // 해상 운송 위험물(49단계)
   ]);
-  return { hazmat, kreach };
+  return { hazmat, kreach, imdg };
 }
 
 /**
@@ -131,6 +132,7 @@ export function ruleItemNames(): Map<number, string[]> {
 const LIST_REASON: Record<AppliesNoteList, (v: string) => string> = {
   hazmat: (v) => `위험물 · ${v}`,
   kreach: (v) => `화평법 등록대상기존화학물질 · ${v}`,
+  imdg: (v) => `해상 운송 위험물 · IMDG ${v}등급`,
 };
 
 /**

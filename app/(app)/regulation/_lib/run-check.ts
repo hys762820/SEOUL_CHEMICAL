@@ -206,7 +206,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   for (const s of CHEM_SOURCES) {
     const n = chemFacts.filter((f) => f.source === s).length;
     const fail = chem.failures.filter((f) => f.source === s).length;
-    const asked = s === "E" ? `UN 번호 있는 품목 ${chem.summaries.filter((x) => x.E !== "UN 번호 없음" && x.E !== "실패").length}개` : `품목 ${items.length}개`;
+    const asked = s === "E" ? `UN 번호 있는 품목 ${chem.summaries.filter((x) => x.E !== "UN 번호 없음" && x.E !== "UN 번호 없음(MSDS)" && x.E !== "실패").length}개` : `품목 ${items.length}개`;
     log(`${s}: ${asked} 조회, ${n}줄, 실패 ${fail}개`);
   }
   log(`화학물질 API 요청: ${chem.lookupCount}번`);
@@ -310,12 +310,35 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       );
       log(`긴 값 바꾼 줄: ${target.source} ${target.keyValue} ${target.label} (${oldValue.length}자 → ${newValue.length}자)`);
     }
+
+    // 위험물 지정·해제(49단계): 위험물인 품목 하나는 "해당 없음"으로(해제), 위험물이 아닌 품목 하나는 시험용 품명으로(지정)
+    const hzIdx = chemFacts.findIndex((f) => f.source === "C" && f.label === "위험물안전관리법 품명" && f.compare.value !== "해당 없음");
+    const nhIdx = chemFacts.findIndex((f) => f.source === "C" && f.label === "위험물안전관리법 품명" && f.compare.value === "해당 없음");
+    const setValue = (i: number, v: string) => {
+      chemFacts = chemFacts.map((f, j) => (j === i ? { ...f, compare: { ...f.compare, value: v }, row: { ...f.row, value: v } } : f));
+    };
+    if (hzIdx >= 0) {
+      log(`위험물 해제 시험: ${chemFacts[hzIdx].keyValue} ${chemFacts[hzIdx].compare.value} → 해당 없음`);
+      setValue(hzIdx, "해당 없음");
+    }
+    if (nhIdx >= 0) {
+      log(`위험물 지정 시험: ${chemFacts[nhIdx].keyValue} 해당 없음 → 제1류 산화성고체 (시험용)`);
+      setValue(nhIdx, "제1류 산화성고체 (시험용)");
+    }
   }
 
   // ---- 4. 비교 ----
   const c1 = check.planTable("regulation_customs_requirements", existingCustoms, customsFacts, failedSources);
   const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, failedSources);
-  plan = { tables: [c1.plan, c2.plan], changes: [...c1.changes, ...c2.changes] };
+  // 위험물 지정·해제(49단계): 품목의 국내·해상 위험물 여부가 바뀌면 한 줄 더(hazmat-view.ts). 맨 앞에 둔다
+  const failedCas = new Set(chem.failures.map((f) => `${f.cas}|${f.source}`));
+  const hz = check.hazmatChanges(existingChem, chemFacts, c2.plan, failedCas);
+  plan = { tables: [c1.plan, c2.plan], changes: [...hz, ...c1.changes, ...c2.changes] };
+  if (hz.length) {
+    log("");
+    log(`== 위험물 지정·해제 ${hz.length}건`);
+    for (const c of hz) log(`  ${c.item_no}. ${c.name_ko} | ${c.field}: ${c.before_value} → ${c.after_value}`);
+  }
   const changes = plan.changes;
 
   log("");
@@ -335,6 +358,12 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     );
     for (const s of t.baselineOnlySources) {
       log(`  ${s}: 처음 붙인 출처 → 기준 저장 ${t.insert.filter((f) => f.source === s).length}줄 (변경 내역은 남기지 않음)`);
+    }
+    // 49단계: MSDS UN 번호로 찾은 해상 위험물 줄(처음 한 번은 기준 저장만)
+    const msdsE = t.insert.filter((f) => f.source === "E" && (f.compare.notice_info ?? "").includes("MSDS"));
+    if (msdsE.length && !changes.some((c) => c.source === "E" && c.change_type === "추가")) {
+      log(`  E: MSDS UN 번호로 찾은 해상 위험물 줄 → 기준 저장 ${msdsE.length}줄 (변경 내역은 남기지 않음)`);
+      for (const f of msdsE) log(`    ${f.itemNo}. ${f.nameKo} | ${f.label || "검색 결과"} = ${f.compare.value} | ${f.compare.notice_info}`);
     }
   }
 

@@ -12,8 +12,11 @@ import type { LawKind } from "../_adapters/law-go-kr";
 import { ALWAYS, USE_DEPENDENT_LAWS, USE_DEPENDENT_RULES } from "./applicability";
 import type { Applies } from "./applicability";
 
-/** 공통 적용 설명에 붙일 품목 목록: hazmat = 위험물로 분류된 품목(C), kreach = 화평법 등록 대상 화학물질(A). */
-export type AppliesNoteList = "hazmat" | "kreach";
+/**
+ * 공통 적용 설명에 붙일 품목 목록: hazmat = 위험물로 분류된 품목(C), kreach = 화평법 등록 대상 화학물질(A),
+ * imdg = 해상 운송 위험물(E, IMDG 등급이 있는 품목, 2026-12-07 49단계).
+ */
+export type AppliesNoteList = "hazmat" | "kreach" | "imdg";
 export type AppliesNote = { text: string; list?: AppliesNoteList };
 
 export type LawWatch = {
@@ -34,6 +37,9 @@ const COMMON: Record<string, AppliesNote> = {
   위험물안전관리법: { text: "위험물로 분류된 품목에 적용", list: "hazmat" },
   산업안전보건법: { text: "화학물질 취급 전반(MSDS 근거 법)에 적용" },
   "화학물질의 등록 및 평가 등에 관한 법률": { text: "등록 대상 화학물질에 적용", list: "kreach" },
+  // 2026-12-07(49단계): 해상 운송 위험물(IMDG) 법령. 관련 품목 = IMDG 등급이 있는 품목
+  "위험물 선박운송 및 저장규칙": { text: "해상 운송 위험물(IMDG)로 분류된 품목을 배로 운송·저장할 때 적용", list: "imdg" },
+  "위험물 선박운송 기준": { text: "해상 운송 위험물(IMDG)로 분류된 품목을 배로 운송할 때 적용", list: "imdg" },
 };
 
 /**
@@ -59,6 +65,8 @@ const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
   { name: "위험물안전관리법", decree: true, rule: true, why: "위험물 출처(위험물 품명)" },
   { name: "산업안전보건법", decree: true, rule: true, why: "MSDS 출처(법적 규제)" },
   { name: "화학물질의 등록 및 평가 등에 관한 법률", decree: true, rule: true, why: "화학물질 정보·MSDS 출처" },
+  // 2026-12-07(49단계): 해양수산부령(시행령·시행규칙 없음). 국가법령정보 현행 2022-02-17 공포, 2022-05-18 시행
+  { name: "위험물 선박운송 및 저장규칙", decree: false, rule: false, why: "해상 위험물(IMDG) 운송·저장 기준(해양수산부령)" },
 ];
 
 /**
@@ -80,6 +88,9 @@ const ADMIN_RULES: { name: string; query: string; why: string }[] = [
   { name: "식품첨가물의 기준 및 규격", query: "식품첨가물의 기준 및 규격", why: "식품첨가물로 쓰는 품목의 기준·규격" },
   // 2026-12-05(40단계): UNI-PASS 대신 HS부호 변경을 이 고시 개정으로 안다. 가운데 점은 "ㆍ"(U+318D), 국가법령정보 이름 그대로
   { name: "관세ㆍ통계통합품목분류표", query: "통합품목분류표", why: "HS 10자리 번호·품명 자체" },
+  // 2026-12-07(49단계): IMDG 코드 국내 적용 기준(해양수산부고시 제2026-67호, 발령·시행 2026-06-21). "위험물 선박운송"으로 찾으면
+  // 「산적액체위험물 운송선박의 시설, 구조, 설비, 재료 및 부속품에 관한 기준」도 오지만 이름이 달라 고르지 않는다
+  { name: "위험물 선박운송 기준", query: "위험물 선박운송 기준", why: "해상 위험물(IMDG) 분류·포장·표시 기준(해양수산부고시)" },
 ];
 
 /** HS부호 목록 고시(40단계). 이 고시가 바뀌면 변경 내역·메일에 HS부호 목록 갱신 안내를 붙인다 */

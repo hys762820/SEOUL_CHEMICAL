@@ -10,6 +10,7 @@ import { customsApplies, CHEM_APPLIES } from "./applicability";
 import type { Applies } from "./applicability";
 import type { ChemBaseline, ChemSource } from "./chem-baseline";
 import { NO_REQUIREMENT } from "./customs-baseline";
+import { HAZMAT_B_CATEGORY, HAZMAT_FIELD, hazmatStates } from "./hazmat-view";
 import type { CustomsBaseline } from "./customs-baseline";
 
 // regulation_changes.source 값. "law"(국가법령정보)는 law-check.ts가 쓴다.
@@ -230,6 +231,9 @@ export function planTable(
   const seenSources = new Set(existing.map((f) => f.source));
   plan.baselineOnlySources = firstRun ? [] : [...new Set(fresh.map((f) => f.source))].filter((s) => !seenSources.has(s));
   const changes: Change[] = [];
+  // MSDS UN 번호로 찾은 해상 위험물 줄(49단계, notice_info 에 "MSDS"): 표에 하나도 없던 첫날은 기준 저장만(변경 내역 없음)
+  const isMsdsE = (f: Fact) => f.source === "E" && (f.compare.notice_info ?? "").includes("MSDS");
+  const msdsSeen = existing.some(isMsdsE);
   // 개정일: 세관장확인은 API의 적용 시작일(aplyStrtDt → start_date)이 있으면 그 날. A·B·C는 날짜 정보가 없어 비운다.
   // 시행일은 세관장확인·A·B·C 모두 비운다.
   const base = (f: Fact) => ({
@@ -244,7 +248,9 @@ export function planTable(
 
   for (const f of fresh) {
     const old = byKey.get(f.key);
-    if (!old) {
+    if (!old && !msdsSeen && isMsdsE(f)) {
+      plan.insert.push(f);
+    } else if (!old) {
       plan.insert.push(f);
       changes.push({ ...base(f), change_type: "추가", field: f.label, before_value: null, after_value: summary(f) });
     } else if (!old.isActive) {
@@ -291,6 +297,54 @@ export function planTable(
   plan.skippedDeleteSources = [...skipped];
 
   return { plan, changes: firstRun ? [] : changes.filter((c) => seenSources.has(c.source)) };
+}
+
+/**
+ * 위험물 지정·해제(2026-12-07, 49단계, 판단은 hazmat-view.ts): 화학물질 표의 비교 계획과 같은 자료로, 품목마다 국내(C)·해상(E)
+ * 위험물 여부가 지난번과 달라졌으면 "값 변경" 한 줄씩(field = HAZMAT_FIELD). 표가 처음이거나 그 출처를 처음 붙인 날,
+ * 그 품목의 그 출처 조회가 실패한 날은 남기지 않는다(failedCas: "CAS|출처").
+ */
+export function hazmatChanges(existing: DbFact[], fresh: Fact[], plan: TablePlan, failedCas: Set<string>): Change[] {
+  if (plan.firstRun) return [];
+  const rowsOf = (facts: Fact[]) => {
+    const m = new Map<string, { source: string; category: string; value: string; notice_info: string }[]>();
+    for (const f of facts) {
+      // C·E 전부와 B 의 "위험물안전관리법에 의한 규제"(국내 판단 보완, 49단계)
+      if (f.source !== "C" && f.source !== "E" && !(f.source === "B" && f.row.category === HAZMAT_B_CATEGORY)) continue;
+      const list = m.get(f.keyValue) ?? [];
+      list.push({ source: f.source, category: f.row.category ?? "", value: f.compare.value ?? "", notice_info: f.compare.notice_info ?? "" });
+      m.set(f.keyValue, list);
+    }
+    return m;
+  };
+  const before = rowsOf(existing.filter((f) => f.isActive));
+  const after = rowsOf(fresh);
+  const info = new Map(fresh.map((f) => [f.keyValue, f]));
+  const out: Change[] = [];
+  for (const [cas, rows] of after) {
+    const f = info.get(cas)!;
+    const b = hazmatStates(before.get(cas) ?? []);
+    const a = hazmatStates(rows);
+    for (const scope of ["C", "E"] as const) {
+      const src = a[scope].source as ChangeSource;
+      if (plan.baselineOnlySources.includes(src) || failedCas.has(`${cas}|${src}`) || (scope === "E" && failedCas.has(`${cas}|C`))) continue;
+      if (!b[scope].known || !a[scope].known || b[scope].hazmat === a[scope].hazmat) continue;
+      out.push({
+        source: src as ChangeSource,
+        change_type: "값 변경",
+        item_no: f.itemNo,
+        name_ko: f.nameKo,
+        key: cas,
+        field: HAZMAT_FIELD[scope],
+        before_value: b[scope].text,
+        after_value: a[scope].text,
+        applies: CHEM_APPLIES,
+        revised_on: null,
+        effective_on: null,
+      });
+    }
+  }
+  return out;
 }
 
 function summary(f: Fact): string {

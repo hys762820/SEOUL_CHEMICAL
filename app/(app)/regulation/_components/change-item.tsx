@@ -12,6 +12,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
+import { hazmatDirection } from "../_lib/hazmat-view";
 import { UseQuestion, type UseItem } from "./use-question";
 import { StatusBadge } from "./law-group-row";
 import type { LawItems } from "../_lib/change-words";
@@ -172,7 +173,16 @@ export function ChangeDetailBody({
         kind={info.kind}
         detail={`${info.role} · ${dotDates(info.what)}`}
         badges={
-          !info.isLaw && alertsOff ? (
+          !info.isLaw && hazmatDirection(c.field, c.beforeValue, c.afterValue) ? (
+            // 위험물 지정·해제(49단계): 남색 바탕(지정) / 테두리(해제), 빨강 없음
+            <span
+              className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${
+                hazmatDirection(c.field, c.beforeValue, c.afterValue) === "지정" ? "bg-brand-navy text-white" : "border border-brand-navy text-brand-navy"
+              }`}
+            >
+              위험물 {hazmatDirection(c.field, c.beforeValue, c.afterValue)}
+            </span>
+          ) : !info.isLaw && alertsOff ? (
             <span className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
               알림 꺼짐
             </span>

@@ -643,7 +643,7 @@ export async function loadCommonAppliesItems(db: SupabaseClient): Promise<Record
   // 고르는 규칙은 law-items.ts loadChemLists 하나(관련 품목과 같은 목록).
   const lists = await loadChemLists(db, await loadItemList(db));
   const names = (l: { no: number; nameKo: string }[]) => l.map((it) => `${it.no}. ${it.nameKo}`);
-  return { hazmat: names(lists.hazmat), kreach: names(lists.kreach) };
+  return { hazmat: names(lists.hazmat), kreach: names(lists.kreach), imdg: names(lists.imdg) };
 }
 
 /** 해당 여부 설명 한 줄. list가 있으면 품목 목록을 붙인다. */

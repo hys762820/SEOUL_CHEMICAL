@@ -15,6 +15,7 @@ import { BILL_PASSED_FIELD } from "./law-bills";
 import { billPageUrl } from "../_adapters/assembly";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { diffLines, isLong, shorten } from "./line-diff";
+import { hazmatDirection, hazmatTitle } from "./hazmat-view";
 import type { Change, ChangeSource } from "./regulation-check";
 
 /** 과거 이력 줄의 field 앞 표시(customs-history.ts·screen-data.ts 와 같다) */
@@ -91,8 +92,15 @@ export function buildRegulationAlert(opts: {
   const count = (a: Applies) => changes.filter((c) => c.applies === a).length;
   const needCheck = count("확인 필요");
   const referenceOnly = changes.length > 0 && lawNotices.length === 0 && changes.every((c) => c.applies === "해당 없음(다른 물질)");
+  // 위험물 지정·해제(49단계): 제목 앞과 본문 맨 위 "■ 위험물 지정·해제" 묶음. 아래 품목 묶음에는 다시 넣지 않는다
+  const hazmat = changes.filter((c) => c.source !== "law" && hazmatDirection(c.field, c.before_value, c.after_value));
+  const hzCount = (d: "지정" | "해제") => hazmat.filter((c) => hazmatDirection(c.field, c.before_value, c.after_value) === d).length;
+  const hzWords = [hzCount("지정") ? `위험물 지정 ${hzCount("지정")}건` : "", hzCount("해제") ? `위험물 해제 ${hzCount("해제")}건` : ""].filter(Boolean).join(" · ");
+  const hzLine = (c: Change) =>
+    `${c.item_no != null ? `${c.item_no}. ${c.name_ko ?? ""}` : c.key} | ${hazmatTitle(c.field, c.before_value, c.after_value)} | ${c.before_value ?? ""} → ${c.after_value ?? ""}`;
   const subject =
     `[규제 알림] ${date} ` +
+    (hzWords ? `${hzWords} · ` : "") +
     [changes.length ? `변경 ${changes.length}건` : "", lawNotices.length ? `입법·행정예고 ${lawNotices.length}건` : ""].filter(Boolean).join(" · ") +
     (needCheck > 0 ? ` (확인 필요 ${needCheck})` : "") +
     (referenceOnly ? " (참고)" : "");
@@ -102,7 +110,7 @@ export function buildRegulationAlert(opts: {
   const lawGroups = APPLIES_ORDER.map((a) => ({ applies: a, list: lawChanges.filter((c) => c.applies === a) })).filter(
     (g) => g.list.length > 0,
   );
-  const itemChanges = changes.filter((c) => c.source !== "law");
+  const itemChanges = changes.filter((c) => c.source !== "law" && !hazmat.includes(c));
   const groups = APPLIES_ORDER.map((a) => ({ applies: a, list: itemChanges.filter((c) => c.applies === a) })).filter(
     (g) => g.list.length > 0,
   );
@@ -119,6 +127,11 @@ export function buildRegulationAlert(opts: {
   }
   if (lawNotices.length > 0) text.push(`새 입법·행정예고 ${lawNotices.length}건(아직 확정되지 않은 개정안, 의견 제출 기간 안내)`);
   if (referenceOnly) text.push("우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.");
+  if (hazmat.length > 0) {
+    text.push("");
+    text.push(`■ 위험물 지정·해제 (${hazmat.length}건)`);
+    for (const c of hazmat) text.push(`- ${hzLine(c)}`);
+  }
   for (const g of groups) {
     text.push("");
     text.push(`■ ${g.applies} (${g.list.length}건)`);
@@ -167,6 +180,12 @@ export function buildRegulationAlert(opts: {
   }
   if (lawNotices.length > 0) html.push(`<p>새 입법·행정예고 ${lawNotices.length}건(아직 확정되지 않은 개정안, 의견 제출 기간 안내)</p>`);
   if (referenceOnly) html.push("<p>우리 물질과 다른 물질에 대한 변경만 있어 참고로 보냅니다.</p>");
+  if (hazmat.length > 0) {
+    html.push(`<h3>위험물 지정·해제 (${hazmat.length}건)</h3>`);
+    html.push("<ul>");
+    for (const c of hazmat) html.push(`<li><strong>${esc(hzLine(c))}</strong></li>`);
+    html.push("</ul>");
+  }
   for (const g of groups) {
     html.push(`<h3>${esc(g.applies)} (${g.list.length}건)</h3>`);
     html.push("<ul>");
