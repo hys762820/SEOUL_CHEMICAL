@@ -139,7 +139,7 @@ export function validateReceipt(
   const receiptDate = parseDateInput(input.receiptDate);
   if (!receiptDate) errors.receiptDate = "접수일을 확인하세요. 예: 2026-11-26";
 
-  if (!input.apartmentName.trim()) errors.apartmentName = "아파트명을 입력하세요.";
+  if (!input.apartmentName.trim()) errors.apartmentName = "거래처명을 입력하세요.";
   const orderDate = input.orderDate?.trim() ? parseDateInput(input.orderDate) : null;
   if (input.orderDate?.trim() && !orderDate) errors.orderDate = "발주일을 확인하세요. 예: 2026-12-04";
   const unloadMethod = unloadValue(input.unloadMethod.trim());

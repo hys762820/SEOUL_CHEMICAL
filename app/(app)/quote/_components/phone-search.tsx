@@ -116,7 +116,7 @@ export function PhoneSearch({
             setLookup(found);
             setActive(0);
           } catch {
-            if (request === latest.current) setMessage("아파트명을 찾지 못했습니다. 직접 입력해 주세요.");
+            if (request === latest.current) setMessage("거래처명을 찾지 못했습니다. 직접 입력해 주세요.");
           } finally {
             if (request === latest.current) setLookingUp(false);
           }
@@ -177,7 +177,7 @@ export function PhoneSearch({
         <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-line bg-white shadow-lg">
           {lookingUp && (
             <p aria-live="polite" className="border-b border-line px-3 py-2 text-[12.5px] text-muted">
-              저장된 거래처에 없는 번호입니다. AI로 아파트명을 찾는 중
+              저장된 거래처에 없는 번호입니다. AI로 거래처명을 찾는 중
             </p>
           )}
           {lookup && lookup.candidates.length === 0 && (

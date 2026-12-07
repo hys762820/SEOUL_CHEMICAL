@@ -434,7 +434,7 @@ function ReceiptSheet({
           <span className="flex h-[38px] items-center px-3 text-[14.5px] font-bold text-ink">{quoteNo}</span>
         </Pair>
         {text("receiptDate", "접수일 *", "", { type: "date" })}
-        {text("apartmentName", "아파트명 *")}
+        {text("apartmentName", "거래처명 *")}
         {text("contactName", "견적 담당자")}
         {text("mobile", "핸드폰", "", { type: "tel" })}
         {text("officePhone", "사무실번호", "", { type: "tel" })}

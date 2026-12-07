@@ -402,7 +402,7 @@ function ApplyDialog({
                       </option>
                     ))}
                   </select>
-                  <input aria-label="검색어" placeholder="견적번호, 아파트명, 품목" className={field} value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <input aria-label="검색어" placeholder="견적번호, 거래처명, 품목" className={field} value={query} onChange={(e) => setQuery(e.target.value)} />
                 </div>
                 <div className="rounded-lg border border-line">
                   <label className="flex cursor-pointer items-center gap-2 border-b border-line bg-[#f6f8fb] px-3 py-2 text-[13px] font-bold">

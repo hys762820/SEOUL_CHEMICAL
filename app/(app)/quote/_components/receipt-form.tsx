@@ -581,7 +581,7 @@ export function ReceiptForm({ today }: { today: string }) {
 
             <div className="-mx-5 min-h-0 flex-1 px-5 @min-[900px]:overflow-y-auto">
             <div {...panelProps(0)}>
-              {/* 전화번호 찾기와 아파트명은 넓으면 한 줄에 나란히 둔다. */}
+              {/* 전화번호 찾기와 거래처명은 넓으면 한 줄에 나란히 둔다. 아파트뿐 아니라 기업(B2B) 거래처도 받으므로 '거래처명'(2026-12-07 회사 피드백). */}
               <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
               <div className="min-w-0">
               <PhoneSearch
@@ -610,7 +610,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 </p>
               )}
               </div>
-              {text("apartmentName", "아파트명", { required: true })}
+              {text("apartmentName", "거래처명", { required: true })}
               </div>
 
               {/* 넓으면 한 줄에 세 칸씩 놓아 상세주소까지 내리지 않고 보이게 한다. */}
@@ -891,7 +891,7 @@ function DraftsMenu({ drafts, onResume, onRemove }: { drafts: Draft[]; onResume:
                       onResume(draft);
                     }}
                   >
-                    <span className="block truncate text-[13.5px] font-bold text-ink">{draft.input.apartmentName || draft.phoneQuery || "아파트명 미입력"}</span>
+                    <span className="block truncate text-[13.5px] font-bold text-ink">{draft.input.apartmentName || draft.phoneQuery || "거래처명 미입력"}</span>
                     <span className="block truncate text-[12px] text-faint">
                       {when(draft.savedAt)}
                       {products.length > 0 && ` · ${products.join(", ")}`}

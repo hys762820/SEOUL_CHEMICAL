@@ -20,6 +20,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ candidates, isSample: lookup.isSample });
   } catch (error) {
     console.error("[quote] 번호 조회 실패:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: "아파트명을 찾지 못했습니다." }, { status: 502 });
+    return NextResponse.json({ error: "거래처명을 찾지 못했습니다." }, { status: 502 });
   }
 }

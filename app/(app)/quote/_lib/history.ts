@@ -154,7 +154,7 @@ export const COLUMNS = [
   { key: "status", label: "진행 상태" },
   { key: "no", label: "견적번호" },
   { key: "date", label: "접수일" },
-  { key: "name", label: "아파트명" },
+  { key: "name", label: "거래처명" },
   { key: "product", label: "품목" },
   { key: "spec", label: "규격" },
   { key: "qty", label: "수량" },
