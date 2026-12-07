@@ -476,6 +476,7 @@ export const OVERSEAS_CONSUMER_WORDS = [
  * - titleExclude: (있으면) 제목에 이 말이 있으면 뺀다 (사건·사고 기사 등)
  * - needChemical: true 면 제목이나 요약에 화학·비료 관련 말(TRADE_CHEMICAL_WORDS 와 품목 영어 이름)이 있어야 남긴다
  * - pages: 한 번 수집할 때 받는 쪽 수 (한 쪽 10건, 쪽마다 NewsData 하루 사용량 1회)
+ * - summary: (있으면) 품목·키워드 화면에 보이는 한 줄 설명. 없으면 화면이 needChemical 등으로 짐작해 만든다
  *
  * 2026-12-01 검색어를 화학·비료로 좁혔고, 품목 기사가 드문 가성소다·소다회·염화칼슘은 업계 말(클로르알칼리, 제설제)로 넓은 주제를 더했다.
  * 예전처럼 넓게 찾으면("export controls" 등) 첫 10건이
@@ -490,6 +491,7 @@ export type TradeTopic = {
   titleExclude?: string[];
   needChemical: boolean;
   pages?: number;
+  summary?: string;
 };
 
 export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
@@ -529,6 +531,7 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     ],
     needChemical: false,
     pages: 2,
+    summary: "중국·인도·베트남·미국의 관세·수출 통제·무역 협상 기사 (반도체·자동차·철강 등 다른 산업만 다룬 기사 제외)",
   },
   {
     // 수입 회사에 가장 급한 소식: 불가항력 선언, 공장 가동 중단, 화재·폭발. 화학·비료 쪽만 남긴다
@@ -676,6 +679,12 @@ export const ZH_GENERAL_TERMS = ["化肥", "钾肥", "磷肥", "复合肥"];
 export const ZH_LOOKALIKE_WORDS = ["磷酸铁锂", "磷酸铁", "磷酸锰铁锂"];
 
 /** 제목에 있으면 빼는 말 (건강·생활 기사, 주식 시세 기사 등) */
+/**
+ * 기사 시각이 틀리게 오는 언론사. 화면에 날짜만 보인다 (2026-12-07 확인).
+ * 上海有色网(SMM): NewsData 가 SMM 의 오후 시각을 오전으로(20:50 → 08:50), 중국 시각을 한국 시각으로 읽어 준다. 날짜는 맞다.
+ */
+export const DATE_ONLY_PRESS = ["上海有色网"];
+
 export const ZH_EXCLUDE_WORDS = [
   "减肥", "減肥", "肥胖", "护肤", "洗面奶", "早餐",
   // 펀드(ETF) 홍보 기사: "化工ETF…标的指数红盘向上" 같은 글 (2026-12-02 확인)
@@ -807,6 +816,7 @@ export const DOMESTIC_PRODUCT_COMMON_EXCLUDE = ["제약", "의약품", "제네�
  * - mustInclude: 제목에 이 중 하나가 꼭 있어야 한다
  * - alsoInclude: (있으면) 제목에 이 중 하나도 함께 있어야 한다
  * - exclude: 제목에 이 중 하나라도 있으면 뺀다 (공통 제외어는 따로 더해진다)
+ * - summary: (있으면) 품목·키워드 화면에 보이는 한 줄 설명. 없으면 화면이 alsoInclude 로 짐작해 만든다
  */
 export type DomesticCategory = {
   key: string;
@@ -815,6 +825,7 @@ export type DomesticCategory = {
   mustInclude: string[];
   alsoInclude?: string[];
   exclude: string[];
+  summary?: string;
 };
 
 export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
@@ -840,6 +851,7 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     // 2026-12-07 시험 검색: TSMC(반도체 회사), 여러 소식을 모은 종합 기사
     exclude: ["반도체", "자동차", "車", "전기차", "배터리", "철강", "특수강", "스마트폰", "관세청", "법인세", "세수", "증시", "코스피", "주가",
       "농산물", "축산물", "쌀", "소고기", "영화", "게임", "TSMC", "종합]"],
+    summary: "제목에 관세·수출 통제·반덤핑 등 + 중국·미국·인도·베트남 (반도체·자동차·철강 등 제외)",
   },
   {
     key: "supply-disruption",

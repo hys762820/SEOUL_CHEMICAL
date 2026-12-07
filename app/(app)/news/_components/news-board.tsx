@@ -31,6 +31,7 @@ import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import {
+  DATE_ONLY_PRESS,
   KOTRA_COUNTRIES,
   KOTRA_DAYS as KOTRA_DAYS_LABEL,
   KOTRA_ENABLED,
@@ -114,6 +115,14 @@ type Filter = {
   since: number | null; // 이 시각 이후 기사만 (null 이면 받은 기사 전체)
   until?: number | null; // 이 시각 이전 기사만 (직접 설정한 끝 날짜, 그날 끝까지)
 };
+
+/**
+ * 기사 목록에 보이는 날짜. 정부 발표와 시각이 틀리게 오는 언론사(DATE_ONLY_PRESS)는 날짜만 보인다.
+ * (2026-12-07: NewsData 가 SMM 기사의 오후 시각을 오전으로 줘서 "16:56" 기사가 "04:56"으로 보였다. 날짜는 맞다)
+ */
+function articleWhen(a: NewsArticle): string {
+  return a.source === "gov" || DATE_ONLY_PRESS.includes(a.press) ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt);
+}
 
 /** 기간 버튼: 전체 / 최근 7일 / 최근 3일 / 직접 설정 (2026-12-03 팀 의견: 기간을 직접 고르고, 언제부터 언제까지인지 보이게) */
 const PERIODS = [
@@ -625,7 +634,7 @@ function ProductsView({
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
-                meta={`${a.press} · ${shortSeoulDateTime(a.publishedAt)}`}
+                meta={`${a.press} · ${articleWhen(a)}`}
               />
             )} />
           )}
@@ -658,7 +667,7 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
         ) : null
       }
       // 정부 보도자료는 날짜만 보인다 (산업통상부는 시각 없이 날짜만 준다)
-      meta={`${a.press || "언론사 정보 없음"} · ${a.source === "gov" ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt)}`}
+      meta={`${a.press || "언론사 정보 없음"} · ${articleWhen(a)}`}
     />
   );
 }
@@ -723,9 +732,17 @@ function isKotraTrade(a: NewsArticle): boolean {
 /** KOTRA 무역 이슈 중 해외 무역 이슈 칸에 남길 무역 조치 말 */
 const KOTRA_TRADE_MEASURE_WORDS = ["관세", "반덤핑", "덤핑", "수출통제", "수출 통제", "수입규제", "수입 규제", "통관", "물류비", "운송비", "화물", "세이프가드"];
 
-/** 해외 무역 이슈의 KOTRA 칸에 보일 기사인지: 회사 품목·화학 관련이거나 무역 조치 기사 */
+/**
+ * 무역 조치 기사라도 회사와 먼 산업만 다루면 KOTRA 칸에 올리지 않는다 (거래국 무역 규칙과 같은 기준, 2026-12-07).
+ * 예: "미 첨단 반도체 수출통제 강화", "美 자동차부품 수출 관세 리스크". 회사 품목·화학 관련 말이 있으면 남긴다.
+ */
+const KOTRA_TRADE_OTHER_INDUSTRY = ["반도체", "자동차", "드론", "AI ", "인공지능", "배터리", "전기차", "철강", "스마트폰"];
+
+/** 해외 무역 이슈의 KOTRA 칸에 보일 기사인지: 회사 품목·화학 관련이거나, 다른 산업만 다루지 않는 무역 조치 기사 */
 function isKotraTradeRelevant(a: NewsArticle, productWords: string[]): boolean {
-  return isRelated(a, productWords) || KOTRA_TRADE_MEASURE_WORDS.some((w) => a.title.includes(w));
+  if (isRelated(a, productWords)) return true;
+  if (KOTRA_TRADE_OTHER_INDUSTRY.some((w) => a.title.includes(w))) return false;
+  return KOTRA_TRADE_MEASURE_WORDS.some((w) => a.title.includes(w));
 }
 
 function TradeView({
@@ -837,7 +854,7 @@ function TradeView({
                   )}
                 </>
               }
-              meta={`${a.press} · ${a.source === "gov" ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt)}`}
+              meta={`${a.press} · ${articleWhen(a)}`}
             />
           )} />
         )}
@@ -899,7 +916,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
-            meta={`${a.press} · ${shortSeoulDateTime(a.publishedAt)}`}
+            meta={`${a.press} · ${articleWhen(a)}`}
           />
         )} />
       )}
@@ -1483,7 +1500,7 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
         <div className="py-12 text-center">
           <p className="text-[15px] font-semibold text-ink">아직 스크랩한 기사가 없습니다</p>
           <p className="mt-1.5 text-[13.5px] text-muted">
-            뉴스 목록에서 기사에 마우스를 올리고 <b className="font-semibold text-brand-sky">☆ 스크랩</b>을 누르면 여기로 옮겨집니다.
+            뉴스 목록에서 기사 줄 오른쪽의 <b className="font-semibold text-brand-sky">☆ 스크랩</b>을 누르면 여기로 옮겨집니다.
           </p>
         </div>
       ) : shown.length === 0 ? (

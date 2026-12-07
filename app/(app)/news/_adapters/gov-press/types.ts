@@ -56,9 +56,58 @@ export function parseGovRss(xml: string, ministry: string): GovPressItem[] {
   return blocks
     .map((b) => ({
       title: cleanTitle(tagText(b, "title")),
-      link: tagText(b, "link").replace(/&amp;/g, "&"),
+      // http:// 는 https:// 로 (2026-12-07: 재정경제부 http 주소는 https 로 넘어가면서 기사 경로를 잃고 첫 화면으로 간다)
+      link: tagText(b, "link").replace(/&amp;/g, "&").replace(/^http:\/\//i, "https://"),
       ministry,
       publishedAt: govDateToIso(tagText(b, "pubDate")),
     }))
     .filter((it) => it.title && /^https?:\/\//.test(it.link));
 }
+
+// ───────── 관세청 보도자료 주소 고치기 (2026-12-07) ─────────
+// 관세청 RSS 가 주는 주소(selectNttInfo.do?mi=2891&nttSn=…)는 열면 "유효하지 않은 요청입니다."가 뜬다.
+// 관세청 사이트가 게시물을 열 때 게시판 번호(bbsId)와 게시물마다 다른 확인 값(nttSnUrl)을 요구하게 바뀌었기 때문이다.
+// 확인 값은 보도자료 목록 화면에만 있어서, 수집할 때 목록 1~3쪽(30건, RSS 20건보다 넉넉히)을 읽어 짝지어 붙인다.
+
+/** 관세청 보도자료 게시판 */
+export const CUSTOMS_MI = "2891";
+export const CUSTOMS_BBS_ID = "1362";
+/** 확인 값을 찾으러 읽는 목록 쪽 수 (한 쪽 10건) */
+export const CUSTOMS_LIST_PAGES = 3;
+
+/** 관세청 보도자료 목록 화면의 주소 (currPage: 쪽 번호) */
+export function customsListUrl(page = 1): string {
+  return `https://www.customs.go.kr/kcs/na/ntt/selectNttList.do?mi=${CUSTOMS_MI}&bbsId=${CUSTOMS_BBS_ID}&currPage=${page}`;
+}
+
+/** 목록 화면 HTML 에서 게시물 번호 → 확인 값 짝을 읽는다 */
+export function parseCustomsTokens(html: string): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const m of html.matchAll(/data-mi="(\d+)"\s+data-bbs="(\d+)"\s+data-id="(\d+)"\s+data-url="([0-9a-f]+)"/g)) {
+    if (m[2] === CUSTOMS_BBS_ID) map.set(m[3], m[4]);
+  }
+  return map;
+}
+
+/** RSS 주소에서 게시물 번호(nttSn)를 꺼낸다 (관세청 주소가 아니면 null) */
+export function customsNttSn(link: string): string | null {
+  if (!/customs\.go\.kr/.test(link)) return null;
+  return link.match(/[?&]nttSn=(\d+)/)?.[1] ?? null;
+}
+
+/** 실제로 열리는 관세청 보도자료 주소 */
+export function customsViewUrl(nttSn: string, token: string): string {
+  return `https://www.customs.go.kr/kcs/na/ntt/selectNttInfo.do?mi=${CUSTOMS_MI}&bbsId=${CUSTOMS_BBS_ID}&nttSn=${nttSn}&nttSnUrl=${token}`;
+}
+
+/**
+ * 관세청 보도자료 주소를 열리는 주소로 바꾼다. 확인 값을 못 찾으면 보도자료 목록 화면 주소로 둔다
+ * (열리지 않는 주소보다 목록에서 제목으로 찾는 편이 낫다).
+ */
+export function fixCustomsLink(link: string, tokens: Map<string, string>): string {
+  const sn = customsNttSn(link);
+  if (!sn) return link;
+  const token = tokens.get(sn);
+  return token ? customsViewUrl(sn, token) : customsListUrl(1);
+}
+

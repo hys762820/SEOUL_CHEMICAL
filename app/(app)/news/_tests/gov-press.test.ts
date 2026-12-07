@@ -137,3 +137,27 @@ describe("해외 정부 발표에서 기관별로 빼는 제목 (2026-12-03 USTR
     expect(isDroppedForeignGov("Commission welcomes political agreement on the strengthening of the Carbon Border Adjustment Mechanism", "EU 집행위원회")).toBe(false);
   });
 });
+
+describe("관세청 보도자료 주소 고치기 (2026-12-07)", () => {
+  it("목록 화면에서 확인 값을 읽어 열리는 주소로 바꾼다", async () => {
+    const { parseCustomsTokens, fixCustomsLink } = await import("../_adapters/gov-press/types");
+    const html = `<a href="javascript:" data-mi="2891" data-bbs="1362" data-id="10185707" data-url="6350b16461c5dd0a7ed73277d3265080" class="nttInfoBtn">`;
+    const tokens = parseCustomsTokens(html);
+    expect(fixCustomsLink("http://www.customs.go.kr/kcs/na/ntt/selectNttInfo.do?mi=2891&nttSn=10185707", tokens)).toBe(
+      "https://www.customs.go.kr/kcs/na/ntt/selectNttInfo.do?mi=2891&bbsId=1362&nttSn=10185707&nttSnUrl=6350b16461c5dd0a7ed73277d3265080",
+    );
+  });
+  it("확인 값을 못 찾으면 보도자료 목록 화면으로, 다른 부처 주소는 그대로", async () => {
+    const { fixCustomsLink } = await import("../_adapters/gov-press/types");
+    expect(fixCustomsLink("http://www.customs.go.kr/kcs/na/ntt/selectNttInfo.do?mi=2891&nttSn=1", new Map())).toContain("selectNttList.do");
+    expect(fixCustomsLink("https://www.motir.go.kr/kor/article/x", new Map())).toBe("https://www.motir.go.kr/kor/article/x");
+  });
+});
+
+describe("정부 보도자료 주소 https (2026-12-07)", () => {
+  it("http 주소는 https 로 바꾼다 (재정경제부 http 주소는 첫 화면으로 가서)", async () => {
+    const { parseGovRss } = await import("../_adapters/gov-press/types");
+    const xml = `<rss><channel><item><title>내년도 할당관세 추진</title><link><![CDATA[http://mofe.go.kr/nw/nes/detailNesDtaView.do?searchBbsId=A&amp;searchNttId=B]]></link><pubDate>Mon, 01 Dec 2026 09:00:00 +0900</pubDate></item></channel></rss>`;
+    expect(parseGovRss(xml, "재정경제부")[0].link).toBe("https://mofe.go.kr/nw/nes/detailNesDtaView.do?searchBbsId=A&searchNttId=B");
+  });
+});

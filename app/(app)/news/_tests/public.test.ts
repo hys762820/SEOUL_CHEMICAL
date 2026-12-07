@@ -32,7 +32,7 @@ describe("pickHomeTop", () => {
     expect(pickHomeTop(many, [], ["가성소다"])).toHaveLength(5);
   });
 
-  it("덤핑·반덤핑 → 무역 조치 → 그 밖의 주요 소식 순. 덤핑 기사는 30일·AI 관련 적음도 넣는다", () => {
+  it("품목 기사 먼저, 그다음 덤핑·반덤핑 → 무역 조치 순. 덤핑 기사는 30일·AI 관련 적음도 넣는다", () => {
     const now = new Date("2026-12-07T00:00:00Z").getTime();
     const domestic = [
       art("urgent", "긴급", 6, "가성소다 공장 화재로 생산 중단"),
@@ -41,7 +41,8 @@ describe("pickHomeTop", () => {
     ];
     const overseas = [art("ad", "일반", 3, "US anti-dumping duty on Chinese chemical imports")];
     const top = pickHomeTop(domestic, overseas, ["가성소다", "요소"], { now });
-    expect(top.map((a) => a.url.split("/").pop())).toEqual(["ad", "dump", "tariff", "urgent"]);
+    // 회사 품목 기사(tariff·urgent)가 먼저, 그다음 덤핑 기사(ad·dump) (2026-12-07 품목 3 + 덤핑·무역 2)
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["tariff", "urgent", "ad", "dump"]);
   });
 
   it("화학·품목 말이 없는 무역 기사는 정부 발표여도 넣지 않는다. 오래된 기사도 뺀다", () => {
@@ -128,3 +129,21 @@ describe("홈 주요 소식: 같은 무역 사건 합치기 (2026-12-07)", () =>
     expect(top.map((a) => a.url.split("/").pop())).toEqual(["a", "c"]);
   });
 });
+
+describe("홈 주요 소식: 품목 3건 + 덤핑·무역 2건 (2026-12-07)", () => {
+  const now = new Date("2026-12-07T00:00:00Z").getTime();
+  const p = (id: string, title: string) => art(id, "주의", 5, title);
+  it("품목 기사가 많아도 덤핑·무역 소식 2자리를 남긴다", () => {
+    const domestic = [p("p1", "요소 가격 급등"), p("p2", "가성소다 공장 가동 중단"), p("p3", "요소 재고 바닥"), p("p4", "가성소다 수급 비상"),
+      p("d1", "중국산 화학제품 반덤핑 관세 부과"), p("t1", "인도, 화학물질 수출 금지")];
+    const top = pickHomeTop(domestic, [], ["요소", "가성소다"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["p1", "p2", "p3", "d1", "t1"]);
+  });
+  it("덤핑·무역 소식이 적으면 품목 기사가 남은 자리를 채운다", () => {
+    const domestic = [p("p1", "요소 가격 급등"), p("p2", "가성소다 공장 가동 중단"), p("p3", "요소 재고 바닥"), p("p4", "가성소다 수급 비상"),
+      p("d1", "중국산 화학제품 반덤핑 관세 부과")];
+    const top = pickHomeTop(domestic, [], ["요소", "가성소다"], { now });
+    expect(top.map((a) => a.url.split("/").pop())).toEqual(["p1", "p2", "p3", "d1", "p4"]);
+  });
+});
+

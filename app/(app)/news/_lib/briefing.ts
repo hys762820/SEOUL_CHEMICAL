@@ -138,6 +138,8 @@ export function pickCommon(domestic: NewsArticle[], overseas: NewsArticle[], pro
 
 /** 홈 화면에 보여 줄 주요 소식 수 (홈 "알아둘 소식" 줄. 2026-12-07 사용자 결정: 3 → 5건) */
 export const HOME_TOP_LIMIT = 5;
+/** 홈 5건 중 회사 품목 기사 자리 (나머지 2자리는 덤핑·화학 무역 소식. 2026-12-07 사용자 결정) */
+export const HOME_PRODUCT_SLOTS = 3;
 
 /**
  * 홈에서 맨 앞에 올리는 덤핑·반덤핑 말 ("반덤핑"은 "덤핑"에 걸린다).
@@ -177,7 +179,7 @@ function titleHasAny(a: NewsArticle, words: string[]): boolean {
 /**
  * 주요 소식 고르기. 뉴스 화면 맨 위 "주요 소식"(국내·해외 칸)과 홈 화면 "알아둘 소식"이 같은 순서를 쓴다
  * (2026-12-07 사용자 결정: 홈 5건 = 주요 소식 맨 위 기사들. 두 곳 기준이 달라 헷갈려서 맞췄다).
- * 화학 산업 + 무역 소식을 먼저, 특히 덤핑·반덤핑.
+ * 회사 품목 기사를 맨 앞에 두고(2026-12-07 회사 의견), 그 안팎에서 화학 산업 + 무역 소식을 먼저, 특히 덤핑·반덤핑.
  *   1) 화학 덤핑·반덤핑 기사: 최근 30일 (드물어서 7일보다 길게 본다)
  *   2) 회사 품목의 무역 조치 기사(관세·수출 금지·수출 통제 등): 최근 7일
  *   3) 회사 품목이 아닌 화학 산업의 무역 조치 기사: 최근 7일
@@ -226,7 +228,15 @@ export function pickHeadlines(
   const picked = [...dumping, ...productTrade, ...chemicalTrade, ...rest].filter((a) => (seen.has(a.url) ? false : (seen.add(a.url), true)));
   const kept = new Set(dedupeSimilar(picked.map((a, i) => ({ i, title: a.titleKo ?? a.title, summary: a.summary }))).map((x) => x.i));
   // 제목이 달라도 같은 사건(같은 무역 조치·같은 나라 또는 같은 운하, 3일 안)은 하나만 (same-event.ts, 목록과 같은 규칙)
-  return dropSameEvent(picked.filter((_, i) => kept.has(i)), [...productWords, ...HOME_CHEMICAL_WORDS]);
+  const merged = dropSameEvent(picked.filter((_, i) => kept.has(i)), [...productWords, ...HOME_CHEMICAL_WORDS]);
+  // 회사 품목 기사를 맨 앞에 3건, 그다음 덤핑·화학 무역 소식 2건 (2026-12-07 회사 의견 "홈 뉴스는 우리 품목이 먼저" + 사용자 결정).
+  // 품목 기사가 3건보다 적으면 덤핑·무역 소식이, 덤핑·무역 소식이 2건보다 적으면 품목 기사가 남은 자리를 채운다.
+  // 품목 기사끼리·나머지끼리는 위 순서(덤핑 → 무역 조치 → 그 밖의 주요 소식) 그대로
+  const products = merged.filter(isProduct);
+  const others = merged.filter((a) => !isProduct(a));
+  const head = products.slice(0, HOME_PRODUCT_SLOTS);
+  const otherSlots = HOME_TOP_LIMIT - head.length;
+  return [...head, ...others.slice(0, otherSlots), ...products.slice(HOME_PRODUCT_SLOTS), ...others.slice(otherSlots)];
 }
 
 /** 홈 화면용 주요 소식: pickHeadlines 의 맨 앞 5건 (국내·해외를 합친 순서) */
