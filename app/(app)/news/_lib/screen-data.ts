@@ -31,6 +31,7 @@ import {
   fetchDomesticFromNewsData,
   fetchForeignGovPress,
   isDroppedForeignGov,
+  keepStoredProductArticle,
   fetchGovPress,
   fetchKotra,
   fetchOverseas,
@@ -42,12 +43,14 @@ import {
 } from "./collect";
 import { judgeImportance, titleHas } from "./importance";
 import { applyAiJudgment, cleanPress } from "./text";
-import { AI_FILTER_MODE, DOMESTIC_CATEGORIES, GOV_CATEGORY, KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
+import { HOME_CHEMICAL_WORDS } from "./briefing";
+import { dropSameEvent, dropSameEventByGroup } from "./same-event";
+import { AI_FILTER_MODE, PRODUCT_HS, DOMESTIC_CATEGORIES, GOV_CATEGORY, KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
 import { scrappedLinks } from "./scrap-store";
-import { deleteOldNaverArticles, OTHER_RETENTION_DAYS, readArticles, type StoredArticles } from "./store";
+import { deleteOldNaverArticles, loadHomeRanking, OTHER_RETENTION_DAYS, readArticles, type StoredArticles } from "./store";
 
 /**
  * 화면으로 보내는 기사 기간: DB 에 보관하는 90일 전부. 화면은 기본으로 최근 30일만 보이고,
@@ -204,7 +207,11 @@ async function loadDomestic(rules: NewsRules, hidden: Set<string>): Promise<Dome
   const result = await loadDomesticNews(rules, hidden);
   // 국내 뉴스가 샘플일 때만 샘플 보도자료를 섞는다 (실제 기사 사이에 가짜 보도자료가 끼지 않게)
   const govArticles = gov.mode === "sample" && result.mode !== "sample" ? [] : gov.articles;
-  return { ...result, ...withGov(result, govArticles) };
+  const grouped = withGov(result, govArticles);
+  // 제목은 달라도 같은 사건(같은 무역 조치·같은 나라·3일 안)은 분류마다 하나만 (2026-12-07)
+  const chem = [...rules.productWords, ...HOME_CHEMICAL_WORDS];
+  const oneEach = (g: DomesticGroup) => ({ ...g, articles: dropSameEvent(g.articles, chem) });
+  return { ...result, issues: grouped.issues.map(oneEach), products: grouped.products.map(oneEach) };
 }
 
 async function loadDomesticNews(rules: NewsRules, hidden: Set<string>): Promise<DomesticResult> {
@@ -264,6 +271,7 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
   const stored = await readOrEmpty("newsdata");
   if (await shouldShowStored("newsdata", stored)) {
     const active = new Set(rules.activeProducts.map((p) => p.ko));
+    const enTermsOf = (ko: string) => rules.activeProducts.find((p) => p.ko === ko)?.enTerms ?? [];
     // 예전에 저장된 학술지·주식 자동 기사 같은 "뉴스가 아닌 것"과, 꺼 둔 품목의 기사는 보여 주지 않는다.
     const articles = prepare(stored.articles.filter((a) => a.topic !== KO_TOPIC), rules, hidden) // 국내(한국어) 기사는 국내 칸에
       .filter((a) => !isNotNews(a.title, a.press))
@@ -271,8 +279,12 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
       // 중국 원문 뉴스의 빼는 말(건강·펀드 홍보 등): 규칙이 생기기 전에 저장된 기사도 거른다
       .filter((a) => a.topic !== ZH_TOPIC || !ZH_EXCLUDE_WORDS.some((w) => a.title.includes(w)))
       .filter((a) => !a.product || active.has(a.product))
+      // 품목 기사(주제 없음)는 제목에 품목 이름이나 시장 말이 있어야 한다 (요약에만 품목이 나온 수출 통제·투자 기사 빼기, 2026-12-07)
+      .filter((a) => !a.product || !!a.topic || keepStoredProductArticle(a.title, enTermsOf(a.product)))
       .sort(byNewest);
-    return { mode: "db", articles, savedAt: stored.savedAt };
+    // 제목은 달라도 같은 사건(같은 무역 조치·같은 나라 또는 같은 운하, 3일 안)은 주제·품목마다 하나만 (2026-12-07)
+    const oneEach = dropSameEventByGroup(articles, [...rules.productWords, ...HOME_CHEMICAL_WORDS], (a) => `${a.topic ?? ""}|${a.product ?? ""}`);
+    return { mode: "db", articles: oneEach, savedAt: stored.savedAt };
   }
   // 샘플 해외 기사에는 미리 적어 둔 샘플 번역을 붙인다.
   const articles = await fetchOverseas(sampleNewsData, undefined, rules);
@@ -373,7 +385,7 @@ export async function loadNewsForScreen() {
   await deleteExpiredHiddenArticles().catch((e) =>
     console.warn("[news] 오래된 숨김 기록 지우기 실패:", e instanceof Error ? e.message : e),
   );
-  const [rules, hidden, scrapped] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks()]);
+  const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(), loadHomeRanking()]);
   // 숨긴 기사와 스크랩한 기사는 뉴스 탭·주요 소식에서 뺀다 (스크랩한 기사는 스크랩 탭에서만 본다. 2026-12-04 회사 의견)
   const excluded = new Set([...hidden, ...scrapped]);
   const domestic = await settle(() => loadDomestic(rules, excluded));
@@ -390,8 +402,15 @@ export async function loadNewsForScreen() {
     kotra,
     status,
     productNames: rules.activeProducts.map((p) => p.ko),
+    // 무역 이슈 탭의 "품목" 거르기: 품목마다 제목에서 찾을 말(한국어·영어 이름)과 HS 코드 (2026-12-07)
+    productFilters: rules.activeProducts.map((p) => ({
+      name: p.ko,
+      words: [...new Set([p.ko, ...p.koTitleWords, ...p.enTerms])],
+      hs: PRODUCT_HS[p.ko] ?? [],
+    })),
     productWords: rules.productWords, // 브리핑에서 회사 품목 관련 기사인지 볼 때 쓴다
     hiddenCount: hidden.size,
+    homeRanking, // 홈·주요 소식 AI 순위 (기사 주소, 1위부터. 비어 있으면 규칙 순서, 2026-12-07)
     now: Date.now(), // 화면을 만든 시각. 기간 계산 기준 (서버·브라우저 화면이 같게)
   };
 }
@@ -402,7 +421,7 @@ export async function loadNewsForScreen() {
  * 지난 기사 지우기도 하지 않는다(뉴스 화면과 예약 실행이 한다). 국내·해외를 동시에 읽어 홈이 빨리 뜨게 한다.
  */
 export async function loadNewsForHome() {
-  const [rules, hidden, scrapped] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks()]);
+  const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(), loadHomeRanking()]);
   const excluded = new Set([...hidden, ...scrapped]);
   const [domestic, overseas] = await Promise.all([
     settle(() => loadDomestic(rules, excluded)),
@@ -412,5 +431,5 @@ export async function loadNewsForHome() {
     naver: domestic.ok ? domestic.data.mode : undefined,
     newsdata: overseas.ok ? overseas.data.mode : undefined,
   });
-  return { domestic, overseas, status, productWords: rules.productWords, now: Date.now() };
+  return { domestic, overseas, status, productWords: rules.productWords, activeProducts: rules.activeProducts.map((p) => p.ko), homeRanking, now: Date.now() };
 }

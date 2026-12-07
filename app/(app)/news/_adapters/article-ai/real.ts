@@ -9,10 +9,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { SYSTEM_PROMPT as TRANSLATE_RULES } from "../translator/real";
 import { UsageMeter } from "../news-chat/usage";
-import { validPairs } from "./pairs";
-import type { ArticleAi, JudgeInput, JudgeOutput, StoryItem } from "./types";
+import { validPairs, validRanking } from "./pairs";
+import type { ArticleAi, JudgeInput, JudgeOutput, RankInput, StoryItem } from "./types";
 
-const MODEL = "claude-opus-5-5";
+// 2026-12-06 팀 결정: Opus 5.5 → Haiku 5.5 (비용 약 40분의 1). 실제 기사로 Opus 결과와 비교한 뒤 바꿨다 (news.md "AI 기사 판단")
+export const MODEL = "claude-haiku-5-5";
 const CONCURRENCY = 8;
 /** 같은 기사 찾기 한 번에 넣는 새 기사 수 (너무 많으면 답이 길어져 끊길 수 있다) */
 const STORY_BATCH = 60;
@@ -72,6 +73,42 @@ const STORY_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+/**
+ * 홈 "알아둘 소식" 순위 기준 (2026-12-07 사용자 결정: 규칙으로 고른 후보를 AI 가 회사 입장에서 다시 줄 세운다).
+ * 회사 담당자가 거듭 강조한 "반덤핑·수출입 제재 같은 부정적인 소식"을 가장 먼저 본다.
+ */
+export const RANK_RULES = `너는 한국의 화학 원료 수입·유통 회사 직원이 아침에 홈 화면에서 가장 먼저 볼 뉴스 5건을 고르는 일을 한다.
+회사는 중국·베트남·인도·미국 등에서 화학 원료와 비료 원료를 수입해 국내에 판다. 회사 담당자는 반덤핑, 수출·수입 제재 같은 부정적인 소식을 홈에서 가장 먼저 보고 싶어 한다.
+후보 기사를 "이 회사의 수입·판매에 실제로 영향이 큰 순서"로 줄 세운다. 기준:
+1. 회사 품목이나 그 원료에 직접 걸린 무역 제재·규제(반덤핑, 상계관세, 수출 금지·통제, 수입 규제, 관세 인상)와 공급 차질(주요 생산국 설비 중단, 수출 중단, 공급 부족)이 가장 위
+2. 회사가 수입하는 나라(중국, 베트남, 인도, 미국)나 한국의 수입에 걸린 조치가 다른 나라끼리의 조치보다 위
+3. 화학·비료 산업 전반의 큰 제재·공급 차질, 한국 무역 전반의 관세·반덤핑 압박
+4. 가격·수급 소식, 정부의 대응·지원책
+아래 기사는 뒤로 보낸다:
+- 한 지역(도시·마을)에만 영향이 있는 소식, 규모가 작은 나라의 제안 단계 소식
+- 실제 조치가 아닌 비판·여론·전망 기사, 행사·회의 소식
+- 회사 품목·화학과 거리가 먼 산업 소식
+- 관세 인하·면제 같은 좋은 소식은 알아둘 만하지만 위험 신호보다 뒤
+같은 사건을 다룬 기사가 여럿이면 가장 구체적인 하나만 앞에 두고 나머지는 맨 뒤로 보낸다.
+후보 기사의 번호를 모두 한 번씩, 중요한 순서대로 ranking 에 담는다. reason 에는 그 자리에 둔 이유를 한국어 한 문장(30자 안팎)으로 쓴다.`;
+
+const RANK_SCHEMA = {
+  type: "object",
+  properties: {
+    ranking: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { id: { type: "integer" }, reason: { type: "string" } },
+        required: ["id", "reason"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["ranking"],
+  additionalProperties: false,
+} as const;
+
 /** 응답에서 JSON 답을 꺼낸다. 끝까지 답하지 못했으면 null */
 function readJson<T>(response: Anthropic.Beta.BetaMessage): T | null {
   if (response.stop_reason !== "end_turn") return null; // 거절되거나 중간에 끊긴 답은 쓰지 않는다
@@ -80,14 +117,28 @@ function readJson<T>(response: Anthropic.Beta.BetaMessage): T | null {
   return JSON.parse(text.text) as T;
 }
 
-export function createRealArticleAi(apiKey: string): ArticleAi {
+/**
+ * 안전 검사로 거절되면 서버가 다른 모델로 한 번 더 시도하게 하는 설정.
+ * Haiku 5.5 는 이 기능(서버 쪽 대체 모델)이 없어서 Opus 같은 모델일 때만 붙인다.
+ */
+function fallbackOptions(model: string) {
+  return model.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
+}
+
+/** 생각 정도(effort). Haiku 는 "low"에서 숫자 단위 번역이 틀려(2026-12-06 비교) 판단·같은 기사 찾기 모두 "medium" */
+function effortFor(model: string): "low" | "medium" {
+  return model.startsWith("claude-haiku") ? "medium" : "low";
+}
+
+/** model 은 비교 시험용으로만 바꾼다 (평소에는 MODEL) */
+export function createRealArticleAi(apiKey: string, model: string = MODEL): ArticleAi {
   const client = new Anthropic({ apiKey });
 
   return {
     mode: "real",
 
     async judge(items: JudgeInput[], products: string[]) {
-      const meter = new UsageMeter(MODEL);
+      const meter = new UsageMeter(model);
       const results: (JudgeOutput | null)[] = new Array(items.length).fill(null);
       const errors: string[] = [];
       // 안내문: 번역 규칙 + 판단 기준 + 회사 품목. 한 수집 안에서 늘 같으므로 캐시한다
@@ -95,13 +146,13 @@ export function createRealArticleAi(apiKey: string): ArticleAi {
 
       async function judgeOne(item: JudgeInput): Promise<JudgeOutput | null> {
         const response = await client.beta.messages.create({
-          model: MODEL,
+          model,
           max_tokens: 4000,
-          // 안전 검사로 거절되면 서버가 다른 모델로 한 번 더 시도한다.
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          // 제목 하나 판단은 단순한 일이라 생각을 적게 하도록 한다 (비용·시간 절약)
-          output_config: { effort: "low", format: { type: "json_schema", schema: JUDGE_SCHEMA } },
+          // 안전 검사로 거절되면 서버가 다른 모델로 한 번 더 시도한다 (지원하는 모델만)
+          ...fallbackOptions(model),
+          // 제목 하나 판단은 단순한 일이라 생각을 적게 한다 (비용·시간 절약).
+          // 단 Haiku 는 "low"면 "Rs 16,649 crore"를 "1조 6,649억 루피"로 잘못 옮기고(10배) 판단도 Opus 와 덜 맞아서 "medium" (2026-12-06 비교)
+          output_config: { effort: effortFor(model), format: { type: "json_schema", schema: JUDGE_SCHEMA } },
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           messages: [{ role: "user", content: `칸: ${item.kind}\n번역: ${item.translate ? "필요" : "필요 없음"}\n제목: ${item.title}` }],
         });
@@ -148,7 +199,7 @@ export function createRealArticleAi(apiKey: string): ArticleAi {
     },
 
     async findSameStory(fresh: StoryItem[], known: StoryItem[]) {
-      const meter = new UsageMeter(MODEL);
+      const meter = new UsageMeter(model);
       const pairs: { id: number; same_as: number }[] = [];
       const line = (s: StoryItem) => `${s.id}. ${s.title.replace(/\s+/g, " ").trim()}`;
 
@@ -157,11 +208,10 @@ export function createRealArticleAi(apiKey: string): ArticleAi {
         // 앞 묶음의 새 기사도 다음 묶음에서는 "기존 기사"로 본다
         const before = [...known, ...fresh.slice(0, i)];
         const response = await client.beta.messages.create({
-          model: MODEL,
+          model,
           max_tokens: 8000,
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
-          output_config: { effort: "low", format: { type: "json_schema", schema: STORY_SCHEMA } },
+          ...fallbackOptions(model),
+          output_config: { effort: effortFor(model), format: { type: "json_schema", schema: STORY_SCHEMA } },
           system: STORY_RULES,
           messages: [
             {
@@ -176,6 +226,23 @@ export function createRealArticleAi(apiKey: string): ArticleAi {
         pairs.push(...(parsed.pairs ?? []));
       }
       return { pairs: validPairs(pairs, fresh, known), usd: meter.result().costUsd };
+    },
+
+    async rankHome(items: RankInput[], products: string[]) {
+      if (items.length === 0) return { ranking: [], usd: 0 };
+      const meter = new UsageMeter(model);
+      const response = await client.beta.messages.create({
+        model,
+        max_tokens: 8000,
+        ...fallbackOptions(model),
+        output_config: { effort: effortFor(model), format: { type: "json_schema", schema: RANK_SCHEMA } },
+        system: `${RANK_RULES}\n회사 품목: ${products.join(", ")}`,
+        messages: [{ role: "user", content: `후보 기사:\n${items.map((i) => `${i.id}. ${i.title} [${i.meta}]`).join("\n")}` }],
+      });
+      meter.add(response.usage);
+      const parsed = readJson<{ ranking?: { id: number; reason?: unknown }[] }>(response);
+      if (!parsed) throw new Error("홈 순위 답이 끊겼습니다");
+      return { ranking: validRanking(parsed.ranking ?? [], items), usd: meter.result().costUsd };
     },
   };
 }
