@@ -243,11 +243,15 @@ export const RESULT_LIST_LIMIT = 200;
 /** 찾는 말에 맞는 공고를 이 수까지만 본다(주소 길이 때문에 더 넣지 않는다). */
 const RESULT_KEYWORD_NOTICES = 300;
 
-/** resultIds 를 주면 그 개찰만 본다(우리 회사가 참여한 개찰만 보기). */
-export type ResultFilter = { itemId?: number; keyword?: string; resultIds?: number[] };
+/**
+ * resultIds 를 주면 그 개찰만 본다(우리 회사가 참여한 개찰만 보기).
+ * awardedOnly 는 낙찰자가 정해진 개찰만 본다(유찰과 낙찰자 미정을 뺀다).
+ * offset, limit 은 쪽을 넘길 때 쓴다. 안 주면 처음부터 RESULT_LIST_LIMIT 건이다.
+ */
+export type ResultFilter = { itemId?: number; keyword?: string; resultIds?: number[]; awardedOnly?: boolean; offset?: number; limit?: number };
 
 /**
- * 개찰 결과. 최근 개찰부터 RESULT_LIST_LIMIT 건.
+ * 개찰 결과. 최근 개찰부터 RESULT_LIST_LIMIT 건(offset, limit 을 주면 그만큼).
  * - 품목은 집계해 둔 값(bid_result_gaps.item_id)으로 거른다. 나눠 입찰한 공고는 입찰 분류의 품목이다.
  *   아직 집계하지 않은 개찰은 품목을 골랐을 때 나오지 않는다.
  * - 찾는 말은 공고명과 수요기관에서 찾는다.
@@ -277,7 +281,12 @@ export async function listResults(filter: ResultFilter = {}): Promise<{ rows: Re
   query = query.eq("source", source);
   if (noticeNos) query = query.in("notice_no", noticeNos);
   if (filter.resultIds) query = query.in("id", filter.resultIds);
-  const { data, error } = await query.order("opened_at", { ascending: false }).order("id", { ascending: false }).limit(RESULT_LIST_LIMIT);
+  if (filter.awardedOnly) query = query.not("winner_name", "is", null);
+  const offset = filter.offset ?? 0;
+  const { data, error } = await query
+    .order("opened_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(offset, offset + (filter.limit ?? RESULT_LIST_LIMIT) - 1);
   if (error) throw new Error(`개찰 결과 조회 실패: ${error.message}`);
   // 품목으로 거를 때는 줄마다 gap 이 딸려 오지만 쓰지 않는다.
   return { rows: await attachNotices(db, (data ?? []) as unknown as ResultRow[]), keywordCut };
@@ -315,17 +324,18 @@ export function recentResultIds(ids: Iterable<number>): number[] {
   return [...ids].sort((a, b) => b - a).slice(0, OWN_RESULTS_LIMIT);
 }
 
-/** 개찰 건수. 전체(total)와 품목별(집계해 둔 값 기준). */
-export async function countResultsByItem(itemIds: number[]): Promise<{ total: number; byItem: Map<number, number> }> {
+/** 개찰 건수. 전체(total), 낙찰자가 정해진 것(awarded), 품목별(집계해 둔 값 기준). */
+export async function countResultsByItem(itemIds: number[]): Promise<{ total: number; awarded: number; byItem: Map<number, number> }> {
   const db = createSupabaseAdminClient();
   const source = currentSource();
-  const [all, ...each] = await Promise.all([
+  const [all, awarded, ...each] = await Promise.all([
     db.from("bid_results").select("id", { count: "exact", head: true }).eq("source", source),
+    db.from("bid_results").select("id", { count: "exact", head: true }).eq("source", source).not("winner_name", "is", null),
     ...itemIds.map((id) => db.from("bid_results").select("id, gap:bid_result_gaps!inner(item_id)", { count: "exact", head: true }).eq("source", source).eq("gap.item_id", id)),
   ]);
-  const failed = [all, ...each].find((res) => res.error);
+  const failed = [all, awarded, ...each].find((res) => res.error);
   if (failed?.error) throw new Error(`개찰 건수 조회 실패: ${failed.error.message}`);
-  return { total: all.count ?? 0, byItem: new Map(itemIds.map((id, index) => [id, each[index].count ?? 0])) };
+  return { total: all.count ?? 0, awarded: awarded.count ?? 0, byItem: new Map(itemIds.map((id, index) => [id, each[index].count ?? 0])) };
 }
 
 export async function getResult(id: number): Promise<(ResultWithNotice & { ranks: RankRow[] }) | null> {

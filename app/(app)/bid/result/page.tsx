@@ -25,22 +25,36 @@ function one(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 }
 
+/** 넘겨 볼 수 있는 쪽 수. 품목을 여러 개 고르면 품목마다 앞에서부터 읽어 합치므로 더 적다(한 번에 1,000줄까지 읽는다). */
+const MAX_PAGE = 50;
+const MAX_PAGE_MULTI = 4;
+
 /**
  * 품목을 여러 개 골랐으면 품목마다 읽어 한 목록으로 합친다. 하나 이하면 그대로 읽는다(0개는 전체).
- * 정렬은 listResults 와 같다(최근에 개찰한 순).
+ * 정렬은 listResults 와 같다(최근에 개찰한 순). page 는 1부터 세고, more 는 다음 쪽이 있는지다.
  */
-async function listResultsOfItems(itemIds: number[], keyword: string, resultIds?: number[]): Promise<{ rows: ResultWithNotice[]; keywordCut: boolean }> {
-  const base = { keyword: keyword || undefined, resultIds };
-  if (itemIds.length <= 1) return listResults({ ...base, itemId: itemIds[0] });
-  const lists = await Promise.all(itemIds.map((itemId) => listResults({ ...base, itemId })));
+async function listResultsOfItems(
+  itemIds: number[],
+  keyword: string,
+  awardedOnly: boolean,
+  page: number,
+  resultIds?: number[],
+): Promise<{ rows: ResultWithNotice[]; keywordCut: boolean; more: boolean }> {
+  const base = { keyword: keyword || undefined, resultIds, awardedOnly };
+  const start = (page - 1) * RESULT_LIST_LIMIT;
+  if (itemIds.length <= 1) {
+    // 다음 쪽이 있는지 보려고 한 줄 더 읽는다.
+    const { rows, keywordCut } = await listResults({ ...base, itemId: itemIds[0], offset: start, limit: RESULT_LIST_LIMIT + 1 });
+    return { rows: rows.slice(0, RESULT_LIST_LIMIT), keywordCut, more: rows.length > RESULT_LIST_LIMIT };
+  }
+  const lists = await Promise.all(itemIds.map((itemId) => listResults({ ...base, itemId, limit: start + RESULT_LIST_LIMIT + 1 })));
   const opened = (row: ResultWithNotice) => (row.result.opened_at ? Date.parse(row.result.opened_at) : -Infinity);
   const seen = new Set<number>();
-  const rows = lists
+  const merged = lists
     .flatMap((list) => list.rows)
     .filter((row) => (seen.has(row.result.id) ? false : (seen.add(row.result.id), true)))
-    .sort((a, b) => opened(b) - opened(a) || b.result.id - a.result.id)
-    .slice(0, RESULT_LIST_LIMIT);
-  return { rows, keywordCut: lists.some((list) => list.keywordCut) };
+    .sort((a, b) => opened(b) - opened(a) || b.result.id - a.result.id);
+  return { rows: merged.slice(start, start + RESULT_LIST_LIMIT), keywordCut: lists.some((list) => list.keywordCut), more: merged.length > start + RESULT_LIST_LIMIT };
 }
 
 /** 총액이 아니라 단가로 낸 금액에 다는 딱지 */
@@ -62,18 +76,25 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const own = ownBizNo();
   const ownBids: Map<number, RankRow> = own ? await listBidsOfCompany(own) : new Map();
   const mineOnly = own !== null && one(params.mine) === "1";
-  const [{ rows, keywordCut }, runs, counts] = await Promise.all([
-    listResultsOfItems(itemIds, keyword, mineOnly ? recentResultIds(ownBids.keys()) : undefined),
+  // 낙찰자가 정해진 개찰만 본다(유찰과 낙찰자 미정을 뺀다).
+  const awardedOnly = one(params.won) === "1";
+  const maxPage = itemIds.length > 1 ? MAX_PAGE_MULTI : MAX_PAGE;
+  const page = Math.min(Math.max(Math.floor(Number(one(params.p))) || 1, 1), maxPage);
+  const [{ rows, keywordCut, more }, runs, counts] = await Promise.all([
+    listResultsOfItems(itemIds, keyword, awardedOnly, page, mineOnly ? recentResultIds(ownBids.keys()) : undefined),
     getLastRuns(),
     countResultsByItem(items.map((item) => item.id)),
   ]);
 
-  const filtered = itemIds.length > 0 || keyword !== "" || mineOnly;
-  const query = (mine: boolean) => {
+  const filtered = itemIds.length > 0 || keyword !== "" || mineOnly || awardedOnly;
+  // 거르는 조건을 바꾸면 첫 쪽으로 돌아간다.
+  const query = (mine: boolean, won: boolean, toPage = 1) => {
     const next = new URLSearchParams();
     if (itemText) next.set("item", itemText);
     if (keyword) next.set("q", keyword);
     if (mine) next.set("mine", "1");
+    if (won) next.set("won", "1");
+    if (toPage > 1) next.set("p", String(toPage));
     const text = next.toString();
     return text ? `/bid/result?${text}` : "/bid/result";
   };
@@ -91,26 +112,34 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             items={items.map((item) => ({ id: item.id, name: item.name }))}
             selected={itemIds}
             counts={Object.fromEntries(counts.byItem)}
-            baseQuery={new URLSearchParams({ ...(keyword ? { q: keyword } : {}), ...(mineOnly ? { mine: "1" } : {}) }).toString()}
+            baseQuery={new URLSearchParams({ ...(keyword ? { q: keyword } : {}), ...(mineOnly ? { mine: "1" } : {}), ...(awardedOnly ? { won: "1" } : {}) }).toString()}
           />
           <form action="/bid/result" className="flex items-center gap-2">
             {itemText && <input type="hidden" name="item" value={itemText} />}
             {mineOnly && <input type="hidden" name="mine" value="1" />}
+            {awardedOnly && <input type="hidden" name="won" value="1" />}
             <input type="search" name="q" defaultValue={keyword} placeholder="공고명 또는 수요기관" aria-label="공고명 또는 수요기관" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
             <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
               찾기
             </button>
           </form>
+          <Link
+            href={query(mineOnly, !awardedOnly)}
+            aria-pressed={awardedOnly}
+            className={`flex h-8 items-center rounded-md border px-3 text-[13px] font-bold ${awardedOnly ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-brand-navy hover:bg-brand-sky-pale"}`}
+          >
+            낙찰된 것만{awardedOnly ? " ✓" : ""}
+          </Link>
           {own && (
             <Link
-              href={query(!mineOnly)}
+              href={query(!mineOnly, awardedOnly)}
               aria-pressed={mineOnly}
               className={`flex h-8 items-center rounded-md border px-3 text-[13px] font-bold ${mineOnly ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-brand-navy hover:bg-brand-sky-pale"}`}
             >
               우리 참여만{mineOnly ? " ✓" : ""}
             </Link>
           )}
-          <span className="ml-auto text-[12.5px] text-faint">개찰 전체 {formatNumber(counts.total)}건</span>
+          <span className="ml-auto text-[12.5px] text-faint">개찰 전체 {formatNumber(counts.total)}건 · 낙찰 {formatNumber(counts.awarded)}건</span>
         </div>
         <p className="mb-3 text-[12.5px] text-muted">
           수집한 공고 중 개찰이 끝난 것입니다. 낙찰률은 예정가격 대비이고, 톤당 낙찰 단가는 부가세를 뺀 값입니다. 공고명을 누르면 전체 순위를 봅니다. &lsquo;단가 투찰&rsquo;
@@ -119,7 +148,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </p>
         {rows.length === 0 ? (
           <p className="py-10 text-center text-muted">
-            {mineOnly && ownBids.size === 0 ? "우리 회사가 참여한 개찰이 없습니다." : filtered ? "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 입찰 공고 화면에서 ‘지금 수집’을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다."}
+            {mineOnly && ownBids.size === 0 ? "우리 회사가 참여한 개찰이 없습니다." : filtered ? page > 1 ? "이 쪽에는 개찰 결과가 없습니다." : "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 입찰 공고 화면에서 ‘지금 수집’을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다."}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -217,8 +246,25 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         {mineOnly && ownBids.size > rows.length && itemIds.length === 0 && keyword === "" && rows.length > 0 && (
           <p className="mt-2 text-[12.5px] text-faint">우리 투찰 {formatNumber(ownBids.size)}건 가운데 최근 {formatNumber(rows.length)}건을 보여 줍니다.</p>
         )}
-        {rows.length >= RESULT_LIST_LIMIT && (
-          <p className="mt-2 text-[12.5px] text-faint">최근 {RESULT_LIST_LIMIT}건만 보여 줍니다. 더 예전 것은 품목을 고르거나 공고명·수요기관으로 찾아 주세요.</p>
+        {(page > 1 || more) && (
+          <nav aria-label="쪽 넘기기" className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
+            {page > 1 && (
+              <Link href={query(mineOnly, awardedOnly, page - 1)} className="flex h-8 items-center rounded-md border border-line bg-white px-3 font-bold text-brand-navy hover:bg-brand-sky-pale">
+                ← 최근 쪽
+              </Link>
+            )}
+            {rows.length > 0 && (
+              <span className="text-muted">
+                {formatNumber((page - 1) * RESULT_LIST_LIMIT + 1)}~{formatNumber((page - 1) * RESULT_LIST_LIMIT + rows.length)}번째 (최근 개찰 순)
+              </span>
+            )}
+            {more && page < maxPage && (
+              <Link href={query(mineOnly, awardedOnly, page + 1)} className="flex h-8 items-center rounded-md border border-line bg-white px-3 font-bold text-brand-navy hover:bg-brand-sky-pale">
+                예전 쪽 →
+              </Link>
+            )}
+            {more && page >= maxPage && <span className="text-faint">더 예전 것은 품목을 하나만 고르거나 공고명·수요기관으로 찾아 주세요.</span>}
+          </nav>
         )}
         {keywordCut && <p className="mt-2 text-[12.5px] text-faint">찾는 말에 맞는 공고가 많아 최근 공고부터 일부만 봤습니다. 더 구체적으로 적어 주세요.</p>}
         {itemIds.length > 0 && <p className="mt-2 text-[12.5px] text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰이 안 보이면 업체 분석 화면에서 &lsquo;지금 집계&rsquo;를 눌러 주세요.</p>}
