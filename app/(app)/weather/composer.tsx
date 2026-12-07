@@ -13,14 +13,23 @@ import { useWeather } from "./store";
  */
 export function Composer() {
   const W = useWeather();
-  const r = W.byKey[W.sel];
+  // 승인 창이 열려 있으면 그 묶음의 안내문을 보여 준다 (승인 창의 시·군·구 버튼과 연동, 2026-12-07)
+  // 승인 창의 시·군·구 버튼으로 같은 승인 창에 담긴 다른 묶음의 줄을 골랐으면 그 묶음을 보여 준다
+  const MA = W.modal?.mode === "approve" ? W.modal : null;
+  const PS = W.previewSel;
+  const MB = MA && PS && W.queueItems.some((q) => q.k === PS.k && q.kind === PS.kind) ? { k: PS.k, kind: PS.kind } : MA;
+  const r = W.byKey[MB ? MB.k : W.sel];
   // 고른 유형(기본 아파트)에 보낼 곳이 없고 다른 유형(관공서·기타)에 있으면 그 유형의 안내문을 보여 준다 (2026-12-05)
-  const kd = W.sendable(r.k, W.kind) ? W.kind : (KINDS.find((x) => W.sendable(r.k, x)) ?? W.kind);
+  const kd = MB ? MB.kind : W.sendable(r.k, W.kind) ? W.kind : (KINDS.find((x) => W.sendable(r.k, x)) ?? W.kind);
   const SL = W.stagesFor(r.k, kd);
   const can = W.active(r.k, kd);
   // 미리보기를 작게 보여 주고(한 화면에 들어오게), '크게 보기'로 원래 크기 창을 연다. ✕·바깥 클릭·Esc로 닫힘
   // 크게 보기 창을 그릴 곳(화면 맨 위층 .wx). 비어 있으면 닫힌 상태. 카드 안에 그리면 아래 카드가 창을 덮는다
   const [bigHost, setBigHost] = useState<HTMLElement | null>(null);
+  // 미리보기 시·군·구 (2026-12-07): 고객은 자기 시·군·구 값으로 안내문을 받으므로, 같은 묶음 안에서 줄을 골라 본다. 처음은 맨 위 줄(특보·높은 값 순).
+  // 승인 창의 시·군·구 버튼도 같은 값을 바꾼다 (W.previewSel)
+  const unitPick = PS && PS.k === r.k && PS.kind === kd ? PS.name : null;
+  const setUnitPick = (name: string) => W.setPreviewSel({ k: r.k, kind: kd, name });
   const big = !!bigHost;
   // 팩스 미리보기 'PDF 저장' (2026-12-06): 팩스 한 장만 A4 크기로 숨은 틀(iframe)에 그려 브라우저 인쇄 창을 연다.
   // 인쇄 창에서 대상 'PDF로 저장'을 고르면 PDF 파일로 받는다 (추가 라이브러리·비용 없음). 파일 이름은 틀의 제목을 따른다
@@ -88,7 +97,9 @@ export function Composer() {
 
   let preview: React.ReactNode;
   // 수신처는 있어도 실제로 보낼 곳이 0곳이면(연락처 없음·발송 꺼짐) 안내문 대신 '보낼 곳이 없습니다'를 보여 준다 (2026-12-05)
-  const m = can && W.sendable(r.k, kd) ? W.messageFor(r.k, kd, W.stage) : null;
+  const units = can && W.sendable(r.k, kd) ? W.unitRows(r.k, kd).filter((u) => u.unit) : [];
+  const unit = units.find((u) => u.name === unitPick)?.name ?? units[0]?.name ?? null;
+  const m = can && W.sendable(r.k, kd) ? W.messageFor(r.k, kd, W.stage, undefined, unit) : null;
   if (!m) {
     // 이 지역에 이 유형 수신처가 없으면 빈 상자 (\'이 지역에는 … 수신처가 없습니다\' 문구는 팀 요청으로 뺐다)
     // 강설 예보가 없는 지역 → '보낼 안내가 없습니다', 70% 이상(또는 특보)인데 보낼 수신처가 없는 지역 → '보낼 곳이 없습니다' (2026-12-05)
@@ -115,6 +126,17 @@ export function Composer() {
         <div>
           {/* 부제('아파트 · 경기 · 예비 안내', '경북 · 보낼 안내 없음')는 팀 요청으로 뺐다 */}
           <h2 className="sec-title">알림 미리보기</h2>
+          {m && units.length > 0 && (
+            <label className="unit-pick" title="고객은 자기 시·군·구의 강수확률·기간으로 안내문을 받습니다">
+              <select aria-label="미리볼 시·군·구" value={unit ?? ""} onChange={(e) => setUnitPick(e.target.value)}>
+                {units.map((u) => (
+                  <option key={u.name} value={u.name}>
+                    {u.name} · {u.warn ? "대설 특보" : `${u.peak}%`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         {/* 2안: 채널 탭을 제목 오른쪽으로 올려 한 줄을 아낀다 */}
         {chTabs}

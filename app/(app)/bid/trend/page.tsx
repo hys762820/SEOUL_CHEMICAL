@@ -4,9 +4,12 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { BackfillPanel } from "../_components/backfill-panel";
 import { SampleNotice } from "../_components/badges";
+import { ItemSelect } from "../_components/item-select";
+import { Segmented } from "../_components/segmented";
 import { TrendChart } from "../_components/trend-chart";
 import { DEFAULT_DAILY_CAP, getBackfillState } from "../_lib/backfill";
 import { formatDate, formatNumber, formatWon } from "../_lib/format";
+import { parseItemIds } from "../_lib/item-param";
 import { currentSource, listItems } from "../_lib/queries";
 import { PERIODS, periodSince, pickPoints, priceStats } from "../_lib/estimate";
 import { loadTrend, monthlyMedians } from "../_lib/trend";
@@ -44,25 +47,29 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const [items, trend, backfill] = await Promise.all([listItems(), loadTrend(), source === "g2b" ? getBackfillState(now) : Promise.resolve(null)]);
 
-  const itemId = Number(one(params.item)) || items[0]?.id;
+  const itemIds = parseItemIds(
+    one(params.item),
+    items.map((item) => item.id),
+  );
+  // 이 화면은 품목을 하나만 본다. 단가 수준이 품목마다 달라 겹쳐 보거나 섞어 계산하지 않는다. 고르지 않았으면 첫 품목이다.
+  const item = items.find((one) => one.id === itemIds[0]) ?? items[0];
   const period = PERIODS.find((p) => p.value === one(params.period)) ?? PERIODS[4];
+  const since = periodSince(period, now);
   // 공고 상세의 예상 낙찰 단가와 같은 함수로 계산한다.
-  const points = pickPoints(trend.points, { itemId, since: periodSince(period, now) });
+  const points = pickPoints(trend.points, { itemId: item?.id, since });
   const stats = priceStats(points);
   const medians = monthlyMedians(points);
   // 화면 위 큰 숫자: 가장 최근 달의 중앙값과, 기간 첫 달에서 얼마나 달라졌는지.
   const lastMonth = medians.at(-1) ?? null;
   const firstMonth = medians.length > 1 ? medians[0] : null;
   const change = lastMonth && firstMonth ? ((lastMonth.median - firstMonth.median) / firstMonth.median) * 100 : null;
+  const recent = [...points].reverse();
   const highMonth = medians.length ? medians.reduce((a, b) => (b.median > a.median ? b : a)) : null;
   const lowMonth = medians.length ? medians.reduce((a, b) => (b.median < a.median ? b : a)) : null;
-  const itemName = items.find((item) => item.id === itemId)?.name ?? "이 품목";
+  const itemName = item?.name ?? "이 품목";
   const periodText = period.months ? `최근 ${period.label}` : "받은 자료 전체";
   const toChart = (basis: "contract" | "award") =>
     points.filter((point) => point.basis === basis).map((point) => ({ t: new Date(point.openedAt).getTime(), price: point.tonPrice, label: point.noticeName }));
-  const href = (change: { item?: number; period?: string }) => `/bid/trend?item=${change.item ?? itemId ?? ""}&period=${change.period ?? period.value}`;
-  const tab = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
 
   return (
     <>
@@ -71,17 +78,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          {items.map((item) => (
-            <Link key={item.id} href={href({ item: item.id })} className={tab(item.id === itemId)}>
-              {item.name}
-            </Link>
-          ))}
-          <span className="mx-1 text-line">|</span>
-          {PERIODS.map((p) => (
-            <Link key={p.value} href={href({ period: p.value })} className={tab(p.value === period.value)}>
-              {p.label}
-            </Link>
-          ))}
+          <ItemSelect items={items.map((one) => ({ id: one.id, name: one.name, href: `/bid/trend?item=${one.id}&period=${period.value}` }))} selectedId={item?.id} />
+          <Segmented label="기간" options={PERIODS.map((p) => ({ label: p.label, href: `/bid/trend?${item ? `item=${item.id}&` : ""}period=${p.value}`, active: p.value === period.value }))} />
         </div>
 
         {lastMonth && (
@@ -112,7 +110,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <Stat label="가장 낮은 달" value={lowMonth ? formatWon(lowMonth.median) : "-"} sub={lowMonth ? `${lowMonth.month} · 공고 ${formatNumber(lowMonth.count)}건` : undefined} />
         </div>
 
-        {points.length === 0 ? (
+        {recent.length === 0 ? (
           <p className="py-12 text-center text-muted">이 기간에 단가를 계산할 수 있는 낙찰이 없습니다. 기간을 넓히거나 아래에서 과거 자료를 받아 보세요.</p>
         ) : (
           <TrendChart contractPoints={toChart("contract")} awardPoints={toChart("award")} medians={medians} />
@@ -124,7 +122,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <p className="mt-1 text-[12px] text-faint">출처: 조달청 나라장터 개찰 결과와 계약 정보 · 톤당 단가, 부가세 제외 · {formatDate(now.toISOString())} 기준</p>
       </Panel>
 
-      {points.length > 0 && (
+      {recent.length > 0 && (
         <Panel>
           <h2 className="mb-2 text-[15px] font-extrabold text-ink">최근 낙찰</h2>
           <div className="overflow-x-auto">
@@ -140,10 +138,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 </tr>
               </thead>
               <tbody>
-                {[...points]
-                  .reverse()
-                  .slice(0, 50)
-                  .map((point) => (
+                {recent.slice(0, 50).map((point) => (
                     <tr key={point.resultId} className="border-b border-line-soft align-top">
                       <td className="px-2 py-2 whitespace-nowrap text-ink">{formatDate(point.openedAt)}</td>
                       <td className="px-2 py-2">
@@ -163,7 +158,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </tbody>
             </table>
           </div>
-          {points.length > 50 && <p className="mt-2 text-[12.5px] text-faint">최근 50건만 보여 줍니다.</p>}
+          {recent.length > 50 && <p className="mt-2 text-[12.5px] text-faint">최근 50건만 보여 줍니다.</p>}
         </Panel>
       )}
 

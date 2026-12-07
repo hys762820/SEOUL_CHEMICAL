@@ -66,6 +66,29 @@ export async function listCompanies(filter: { itemId: number; keyword: string; s
   return (data ?? []) as CompanyStat[];
 }
 
+/**
+ * 품목을 여러 개 고른 업체 목록. 품목별로 모아 둔 횟수를 업체(사업자번호)마다 더한다.
+ * 하나 이하면 listCompanies 와 같다(0개는 전체). 더하기와 정렬은 DB 함수(bid_company_stats_sum)가 한다.
+ * 줄을 모두 읽어 와서 더하면 느리다. 이름은 가장 최근에 투찰한 품목의 것이다.
+ */
+export async function listCompaniesOfItems(filter: { itemIds: number[]; keyword: string; sort: CompanySort; limit: number }): Promise<CompanyStat[]> {
+  if (filter.itemIds.length <= 1) return listCompanies({ itemId: filter.itemIds[0] ?? 0, keyword: filter.keyword, sort: filter.sort, limit: filter.limit });
+  const db = createSupabaseAdminClient();
+  const keyword = filter.keyword.replace(/[%_\\]/g, "").trim();
+  const digits = keyword.replace(/[-\s]/g, "");
+  const byNumber = /^\d{3,10}$/.test(digits);
+  const { data, error } = await db.rpc("bid_company_stats_sum", {
+    p_source: currentSource(),
+    p_items: filter.itemIds,
+    p_keyword: !byNumber && keyword ? keyword : null,
+    p_digits: byNumber ? digits : null,
+    p_sort: filter.sort,
+    p_limit: filter.limit,
+  });
+  if (error) throw new Error(`업체 조회 실패: ${error.message}`);
+  return (data ?? []) as CompanyStat[];
+}
+
 /** 한 업체의 전체·품목별 횟수 */
 export async function getCompanyStats(bizNo: string): Promise<CompanyStat[]> {
   const db = createSupabaseAdminClient();

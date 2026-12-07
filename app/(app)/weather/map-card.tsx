@@ -244,6 +244,21 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   /** 지금 칠하는 단계·예보 칸: 처음은 기간 중 가장 높은 것, 날짜를 옮기면 그 시간대 */
   const lvNow = (k: string): Level => (moved ? lvAt(k, slot) : (Math.max(0, ...span.map((i) => lvAt(k, i))) as Level));
   const cellNow = (k: string) => (moved ? byKey[k].cells[slot] : span.map((i) => byKey[k].cells[i]).reduce((a, c) => (c.p > a.p ? c : a)));
+  /**
+   * 이름표 앞 날짜 (2026-12-07): 처음 화면(기간 중 가장 높은 값)에서는 그 값이 나오는 반나절을 '화 오후 75%'처럼 붙인다.
+   * 대설 특보는 발효(없으면 발표) 날의 요일을 '월 대설특보'처럼 붙인다 (이미 발효 중이면 오늘). 날짜를 옮기면 그 반나절 값이라 붙이지 않는다
+   */
+  const peakWhen = (k: string) => {
+    const cs = byKey[k].cells;
+    const i = span.reduce((a, j) => ((cs[j]?.p ?? 0) > (cs[a]?.p ?? 0) ? j : a), 0);
+    return W.cal.halfShort(i);
+  };
+  const warnDay = (k: string) => {
+    const w = byKey[k].warn;
+    const ymd = (w?.effectiveAt ?? w?.issuedAt ?? "").slice(0, 8);
+    const d = W.cal.days.findIndex((x) => x[3] === ymd);
+    return W.cal.days[d > 0 ? d : 0][1];
+  };
   // 지도 칸의 값 = W.pNow (지역 창·수신처 보기와 같은 함수). cellNow 는 말풍선의 강수 종류·시점에 쓴다
   const shadeOf = (k: string) => shade(lvNow(k));
   const counts = Array.from({ length: 14 }, (_, i) => regions.filter((r) => lvAt(r.k, i) >= 2).length);
@@ -507,6 +522,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                           {byKey[k].n}
                         </tspan>
                         <tspan className="p" x={lx} dy={14 / view.z}>
+                          {!moved && (l === 3 || c.p >= 60) && <tspan className="pw">{l === 3 ? warnDay(k) : peakWhen(k)} </tspan>}
                           {l === 3 ? "대설특보" : c.p >= 60 ? c.p + "%" : ""}
                         </tspan>
                       </text>
@@ -678,12 +694,17 @@ function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; wh
           <dt>기상청 신적설</dt>
           <dd title={ev?.mid ? "권역 예보(중기예보) 포함" : undefined}>{ev?.sno ?? "—"}</dd>
           <dt>알림 대상</dt>
-          <dd
-            style={{ color: "var(--blue)" }}
-            title={`아직 승인 안 한 보낼 곳 · 아파트 ${fmt(ra)} · 관공서 ${fmt(rg)} · 기타 ${fmt(re)}${dn ? ` · 승인 완료 ${fmt(dn)}곳` : ""}`}
-          >
-            {fmt(ra + rg + re)}곳
-          </dd>
+          {/* 보이는 눈 강수확률이 발송 준비 기준(기본 70%) 미만이면 '—' (60~69%는 내부 알림만 · 대설 특보 지역은 그대로 곳 수) — 2026-12-07 */}
+          {p < W.rules.pop2 && r.warn?.status !== "on" ? (
+            <dd>—</dd>
+          ) : (
+            <dd
+              style={{ color: "var(--blue)" }}
+              title={`아직 승인 안 한 보낼 곳 · 아파트 ${fmt(ra)} · 관공서 ${fmt(rg)} · 기타 ${fmt(re)}${dn ? ` · 승인 완료 ${fmt(dn)}곳` : ""}`}
+            >
+              {fmt(ra + rg + re)}곳
+            </dd>
+          )}
         </dl>
       )}
       {drill}
