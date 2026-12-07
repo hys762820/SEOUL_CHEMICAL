@@ -25,6 +25,14 @@ import { ConditionChips } from "./condition-chips";
 import type { Chip } from "./condition-chips";
 import { ItemMultiSelect } from "./item-multi-select";
 import { MasterDetail, MasterHead, type MasterRow } from "./master-detail";
+import { LawsTab } from "./laws-tab";
+import { LawGroupDetail } from "./law-group-row";
+import { AntidumpingDetail } from "./antidumping-row";
+import { groupLaws } from "../_lib/law-groups";
+import type { LawRowView } from "../_lib/screen-data";
+import type { BillView } from "../_lib/bill-view";
+import type { AntidumpingView } from "../_lib/antidumping-screen";
+import { AD_GROUP_NAME } from "../_lib/antidumping-view";
 import { HeaderMenu } from "./header-menu";
 import { ListToolbar, PeriodButtons } from "./list-toolbar";
 import {
@@ -35,7 +43,7 @@ import {
   dotDate,
   viewHref,
 } from "./view";
-import type { AppliesCode, ViewState } from "./view";
+import type { AppliesCode, ListKind, ViewState } from "./view";
 
 // 변경 내역 탭(2026-12-05 왼쪽 표 + 오른쪽 상세, master-detail.tsx).
 // 왼쪽 표: 품목 | 규제·법령 이름 + 작은 줄("법령 · 시행령") | 날짜(시행 / 의결 / 발행 / 적용 중 하나). 한 쪽 10줄, 쪽 넘김은 표 맨 아래.
@@ -46,6 +54,11 @@ import type { AppliesCode, ViewState } from "./view";
 // 오른쪽 상세: 고른 줄(?sel=줄 번호, 없으면 첫 줄)의 예전 펼친 내용(change-item.tsx ChangeDetailBody). 원문 글은 여기(서버)서 고른 줄만 읽는다.
 // 구분 "예고"(?kind=notice): 입법예고·행정예고 표를 따로 읽어 같은 틀(이름 + "입법예고 · 기관" | "의견 마감"), 상세는 notice-parts.tsx NoticeDetailBody.
 // 상태는 주소에 담고, 거르기는 서버에서 DB 조회로 한다(screen-data.ts loadChangesPage, notice-screen.ts loadNoticesPage).
+// (2026-12-07, 51단계) 관련 법령 탭을 합쳤다:
+// - 표 위 왼쪽 "구분 ▾"(전체 / 규제 / 법령 / 입법·행정예고 / 국회 법률안 / 위험물·유해화학물질 지정 / HS 코드, ?kind=) + "감시 중인 법령 N건" 링크.
+// - 법령 줄 상세 아래에 그 법령 묶음(법률·시행령·시행규칙)의 지금 판·시행일·예고·국회 법률안(law-group-row.tsx LawGroupDetail),
+//   덤핑방지관세 규칙·무역위원회 공고 줄은 덤핑방지관세 묶음(antidumping-row.tsx AntidumpingDetail).
+// - "감시 중인 법령"(?watch=1, 옛 ?tab=laws): 예전 관련 법령 목록 그대로(laws-tab.tsx, 곧 시행 거르기·정렬·묶음 상세) + "← 변경 내역" 링크.
 
 const APPLIES_KEYS = Object.keys(APPLIES_CODES) as AppliesCode[];
 
@@ -67,6 +80,7 @@ export function ChangesTab({
   lawItems,
   checkedText,
   notices = null,
+  laws = null,
 }: {
   data: ChangesPage;
   notices?: NoticesPage | null; // 구분 "예고"일 때만(page.tsx). 그때는 data 대신 이것을 그린다
@@ -76,6 +90,14 @@ export function ChangesTab({
   items: { no: number; nameKo: string; use?: string }[]; // 지금 품목 목록(품목 거르기, "용도에 따라" 질문의 등록된 용도)
   lawItems: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts)
   checkedText: string | null; // 마지막 확인 "12/01 07:30"(빈 목록 문구 끝에 붙인다). 기록 없으면 null
+  /** 감시 중인 법령(51단계): 법령 줄 상세의 묶음 내용·"감시 중인 법령" 보기. 읽지 못했으면 null */
+  laws?: {
+    rows: LawRowView[];
+    lastCheckedAt: string | null;
+    notices: NoticeView[];
+    bills: BillView[];
+    antidumping: { view: AntidumpingView; related: LawItems | null } | null;
+  } | null;
 }) {
   const noticeMode = view.kind === "notice" && notices != null;
   const { total, page, pageCount } = noticeMode ? notices : data;
@@ -154,12 +176,6 @@ export function ChangesTab({
   const appliesShort = (c: AppliesCode) =>
     c === "none" ? "해당 없음" : APPLIES_CODES[c];
   const chips: Chip[] = [];
-  if (view.kind)
-    chips.push({
-      label: "구분",
-      value: KIND_LABEL[view.kind],
-      clearHref: viewHref(view, { kind: null }),
-    });
   if (view.type && !noticeMode)
     chips.push({
       label: "변경 내용",
@@ -172,9 +188,7 @@ export function ChangesTab({
       value: appliesShort(view.applies),
       clearHref: viewHref(view, { applies: null }),
     });
-  const filtered =
-    chips.some((c) => !(noticeMode && c.label === "구분")) ||
-    view.itemList.length > 0; // 기간 말고 걸린 조건(빈 목록 안내 글)
+  const filtered = chips.length > 0 || view.kind != null || view.itemList.length > 0; // 기간 말고 걸린 조건(빈 목록 안내 글)
 
   // 정렬 이름: 변경 내역은 날짜 칸(시행·의결·발행·적용) 기준 최신 순·오래된 순, 예고는 의견 마감 기준
   const sortText = noticeMode ? { new: "마감 가까운 순", old: "마감 먼 순" } : SORT_LABEL;
@@ -233,36 +247,56 @@ export function ChangesTab({
       </div>
     ) : null;
 
-  // 왼쪽 표 상자 바로 위 왼쪽 글자 버튼 "변경 내역 | 입법·행정예고"(2026-12-05): ?kind=notice 를 켜고 끈다.
-  // 품목·날짜 거르기는 그대로, ?sel= 과 쪽은 처음으로(viewHref 가 kind 를 바꾸면 1쪽, sel 은 주지 않으면 지운다). 예고에는 변경 내용 거르기가 없어 type 은 푼다.
-  const modeLink = (label: string, on: boolean, change: Partial<ViewState>) => (
-    <Link
-      href={viewHref(view, change)}
-      aria-current={on ? "page" : undefined}
-      className={
-        on
-          ? "font-bold text-brand-navy underline decoration-2 underline-offset-4"
-          : "font-normal text-muted hover:text-ink"
-      }
-    >
-      {label}
-    </Link>
-  );
+  // 표 위 왼쪽(51단계): "구분 ▾" 메뉴 + "감시 중인 법령 N건" 링크. 구분을 바꾸면 ?sel= 과 쪽은 처음으로. 예고에는 변경 내용 거르기가 없어 type 은 푼다
+  const kinds: (ListKind | null)[] = [null, "regulation", "law", "notice", "bill", "hazmat", "hs"];
+  const groupsAll = laws ? groupLaws(laws.rows, today, laws.notices, laws.bills) : [];
   const modeNav = (
-    <nav
-      aria-label="목록 고르기"
-      className="flex items-center gap-2 text-[14px]"
-    >
-      {modeLink("변경 내역", !noticeMode, { kind: null })}
-      <span aria-hidden className="text-line">
-        |
-      </span>
-      {modeLink("입법·행정예고", noticeMode, { kind: "notice", type: null })}
-    </nav>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
+      <HeaderMenu
+        label="구분: 전체"
+        current={view.kind ? `구분: ${KIND_LABEL[view.kind]}` : null}
+        options={kinds.map((k) => ({
+          label: k ? KIND_LABEL[k] : "전체",
+          href: viewHref(view, { kind: k, ...(k === "notice" ? { type: null } : {}) }),
+          selected: view.kind === k,
+        }))}
+      />
+      {laws && (
+        <Link href={viewHref(view, { lawWatch: true, kind: null, sel: null })} className="text-[13px] font-semibold text-brand-sky hover:underline">
+          감시 중인 법령 {laws.rows.length}건
+          {laws.antidumping ? ` · 덤핑방지관세 ${laws.antidumping.view.rules.length}건` : ""} 보기
+        </Link>
+      )}
+    </div>
   );
 
   // 표 위 한 줄: 왼쪽 목록 고르기, 오른쪽 기간 버튼
   const toolbar = <ListToolbar left={modeNav} right={<PeriodButtons view={view} />} />;
+
+  // 감시 중인 법령(51단계, 옛 관련 법령 탭): 예전 목록 그대로 + 돌아가는 링크
+  if (view.lawWatch && laws) {
+    return (
+      <div>
+        <p className="mb-2 text-[13px]">
+          <Link href={viewHref(view, { lawWatch: false, sel: null, soon: false })} className="font-semibold text-brand-sky hover:underline">
+            ← 변경 내역
+          </Link>
+          <span className="ml-2 font-bold text-ink">감시 중인 법령</span>
+        </p>
+        <LawsTab
+          rows={laws.rows}
+          lastCheckedAt={laws.lastCheckedAt}
+          headerCheckedAt={null}
+          notices={laws.notices}
+          bills={laws.bills}
+          antidumping={laws.antidumping}
+          today={today}
+          view={view}
+          items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+        />
+      </div>
+    );
+  }
 
   if (noticeMode) {
     const list = notices.rows;
@@ -326,6 +360,34 @@ export function ChangesTab({
       date: info.dateMain,
     };
   });
+  // 법령 줄의 묶음(51단계): 이름이 묶음 이름이거나 묶음 안 법령 이름인 것. 정정 공고는 제목에 든 감시 법령. 지정 고시·국회 법률안 줄 말고
+  const groupOf = (c: ChangeRow) => {
+    if (c.source !== "law" || isDesignationField(c.field)) return null;
+    const name = c.field === GAZETTE_CORRECTION_FIELD ? gazetteLawName(c.nameKo ?? "") : c.nameKo;
+    return name ? (groupsAll.find((g) => g.name === name || g.members.some((m) => m.name === name)) ?? null) : null;
+  };
+  const isAd = (c: ChangeRow) =>
+    c.source === "law" &&
+    (c.field === GAZETTE_AD_FIELD || c.field.startsWith("덤핑방지관세") || Boolean(laws?.antidumping?.view.rules.some((r) => r.name === c.nameKo)));
+  const selGroup = sel ? groupOf(sel) : null;
+  const lawExtra =
+    sel && selGroup ? (
+      <section className="mt-6 border-t border-line pt-4">
+        <p className="mb-2 text-[12px] font-bold text-ink">감시 중인 법령 묶음 · 지금 판</p>
+        <LawGroupDetail g={selGroup} today={today} />
+      </section>
+    ) : sel && laws?.antidumping && isAd(sel) ? (
+      <section className="mt-6 border-t border-line pt-4">
+        <p className="mb-2 text-[12px] font-bold text-ink">{AD_GROUP_NAME} 묶음</p>
+        <AntidumpingDetail
+          ad={laws.antidumping.view}
+          notices={laws.notices.filter((n) => n.lawName === AD_GROUP_NAME)}
+          related={laws.antidumping.related}
+          today={today}
+          view={view}
+        />
+      </section>
+    ) : null;
   const detailProps = sel
     ? {
         c: sel,
@@ -351,13 +413,16 @@ export function ChangesTab({
         mobileOpenKey={view.sel}
         detail={
           detailProps ? (
-            <Suspense
-              fallback={
-                <ChangeDetailBody {...detailProps} detail={null} pending />
-              }
-            >
-              <LoadedChangeDetail {...detailProps} />
-            </Suspense>
+            <>
+              <Suspense
+                fallback={
+                  <ChangeDetailBody {...detailProps} detail={null} pending />
+                }
+              >
+                <LoadedChangeDetail {...detailProps} />
+              </Suspense>
+              {lawExtra}
+            </>
           ) : null
         }
         empty={

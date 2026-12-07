@@ -7,8 +7,12 @@ export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
  * 기간 설정은 from·to 중 하나만 있어도 된다(to 없으면 오늘까지, from 없으면 처음부터).
  */
 export type Period = 7 | 30 | "all" | "range";
-/** 구분: 법령 / 규제 / 예고(입법예고·행정예고, 2026-12-04. regulation_law_notices 를 읽는다) */
-export type ListKind = "law" | "regulation" | "notice";
+/**
+ * 구분: 법령 / 규제 / 예고(입법예고·행정예고, 2026-12-04. regulation_law_notices 를 읽는다)
+ * + (2026-12-07, 51단계) 국회 법률안(법령 줄 중 본회의 가결) / 위험물·유해화학물질 지정(49단계 위험물 여부 줄 + 50단계 3 지정 고시 줄) / HS 코드(품목분류표 고시 줄)
+ * + class = 품목 분류 변경(지정 + HS 줄 함께, "품목 분류 변경" 카드를 누를 때. 구분 메뉴에는 없다)
+ */
+export type ListKind = "law" | "regulation" | "notice" | "bill" | "hazmat" | "hs" | "class";
 /** 변경 내용: 신설 / 삭제 / 변경(규제) / 개정(법령) */
 export type ListType = "added" | "removed" | "modified" | "revised";
 /** 일자: 최신 순(기본) / 오래된 순 */
@@ -36,7 +40,9 @@ export type ViewState = {
   item: number | null; // 첫 품목 번호(itemList[0]). 품목 탭은 이것 하나를 고른 것으로 본다
   itemList: number[]; // ?item=19,15,4 (쉼표). 변경 내역 품목 거르기(하나라도 해당하면 보임). 예전 ?item=19 도 그대로. 숫자가 아닌 값은 무시
   itemsView: "list" | "grid"; // 품목 탭 보기: 목록+상세(기본) / 한눈에 보기(?view=grid)
-  soon: boolean; // 관련 법령 탭: 곧 시행·시행 예정 묶음만(?soon=1)
+  soon: boolean; // 감시 중인 법령: 곧 시행·시행 예정 묶음만(?soon=1)
+  /** 변경 내역 탭 안 "감시 중인 법령" 보기(?watch=1, 2026-12-07 51단계에 관련 법령 탭을 옮김). 옛 주소 ?tab=laws 도 이 보기로 */
+  lawWatch: boolean;
   lawSort: LawSort; // 관련 법령 탭 정렬(?lsort=eff|eff_old, 기본 name 이름 가나다순, 2026-12-05)
   q: string; // 품목 검색어
   hsIssues: boolean; // 품목 탭에서 "HS 코드 확인 필요" 품목만 (?hs=issues)
@@ -94,7 +100,7 @@ const COUNTRY_ORDER = Object.keys(OVERSEAS_COUNTRIES);
 export const OVERSEAS_DEFAULT_PERIOD = 30;
 
 const TABS: Tab[] = ["changes", "items", "laws", "overseas", "recipients"];
-const KINDS: ListKind[] = ["law", "regulation", "notice"];
+const KINDS: ListKind[] = ["law", "regulation", "notice", "bill", "hazmat", "hs", "class"];
 const TYPES: ListType[] = ["added", "removed", "modified", "revised"];
 
 export function parseView(sp: Record<string, string | string[] | undefined>): ViewState {
@@ -102,7 +108,10 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     const v = sp[k];
     return Array.isArray(v) ? v[0] : v;
   };
-  const tab = TABS.includes(one("tab") as Tab) ? (one("tab") as Tab) : "changes";
+  // 관련 법령 탭은 변경 내역 탭의 "감시 중인 법령" 보기로 옮겼다(51단계). 옛 주소 ?tab=laws 는 그 보기로
+  const rawTab = TABS.includes(one("tab") as Tab) ? (one("tab") as Tab) : "changes";
+  const lawWatch = rawTab === "laws" || (rawTab === "changes" && one("watch") === "1");
+  const tab: Tab = rawTab === "laws" ? "changes" : rawTab;
   const legacy = one("filter"); // 예전 카드 주소 ?filter=law|regulation
   const kindRaw = one("kind") ?? legacy;
   const p = one("period");
@@ -137,6 +146,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
     itemList,
     itemsView: one("view") === "grid" ? "grid" : "list",
     soon: one("soon") === "1",
+    lawWatch,
     lawSort: one("lsort") === "eff" ? "eff" : one("lsort") === "eff_old" ? "eff_old" : "name",
     q: (one("q") ?? "").slice(0, 50),
     hsIssues: tab === "items" && one("hs") === "issues",
@@ -162,12 +172,18 @@ export function validDay(v: string | undefined | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
-const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "soon", "lawSort"];
+const PAGE_RESET_KEYS: (keyof ViewState)[] = ["period", "from", "to", "tab", "kind", "type", "applies", "sort", "item", "itemList", "countries", "docKind", "overseasSort", "soon", "lawSort", "lawWatch"];
 
 /** 지금 상태에서 일부만 바꾼 주소. 거르기·정렬·기간·탭을 바꾸면(page를 따로 주지 않으면) 1페이지로 돌아간다. ?size=(한 쪽 줄 수)는 기본값이 아닐 때 그대로 넘긴다. */
 export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   const resetPage = PAGE_RESET_KEYS.some((k) => k in change) && !("page" in change);
   const v = { ...base, ...change, ...(resetPage ? { page: 1 } : {}) };
+  // 관련 법령 탭(예전 ?tab=laws)을 바꿀 값으로 주면 변경 내역 탭의 감시 중인 법령 보기(51단계)
+  if (v.tab === "laws") {
+    v.tab = "changes";
+    v.lawWatch = true;
+  }
+  if (v.tab !== "changes") v.lawWatch = false;
   // 품목: itemList를 주면 그것, item만 주면 그 하나(태그·[이 품목 변경 내역]은 그 품목 하나로 바꾼다), 둘 다 없으면 지금 것
   const itemList =
     "itemList" in change ? (change.itemList ?? []) : "item" in change ? (change.item == null ? [] : [change.item]) : base.itemList;
@@ -175,7 +191,12 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab !== "changes") p.set("tab", v.tab);
   // 고른 품목은 어느 탭 주소에나 남긴다(변경 내역 → 품목 탭이면 그 품목이 골라짐). 탭 버튼으로 변경 내역에 갈 때만 tabs.tsx가 item을 뺀다.
   if (itemList.length > 0) p.set("item", itemList.join(","));
-  if (v.tab === "changes") {
+  if (v.tab === "changes" && v.lawWatch) {
+    p.set("watch", "1");
+    if (v.soon) p.set("soon", "1");
+    if (v.lawSort !== "name") p.set("lsort", v.lawSort);
+    if (v.page > 1) p.set("page", String(v.page));
+  } else if (v.tab === "changes") {
     if (v.kind) p.set("kind", v.kind);
     if (v.type) p.set("type", v.type);
     if (v.applies) p.set("applies", v.applies);
@@ -192,11 +213,6 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab === "items" && v.itemsView === "grid") p.set("view", "grid");
   // 품목 탭 왼쪽 목록·알림 받는 사람도 10줄씩 쪽 넘김(2026-12-05)
   if ((v.tab === "items" || v.tab === "recipients") && v.page > 1) p.set("page", String(v.page));
-  if (v.tab === "laws") {
-    if (v.soon) p.set("soon", "1");
-    if (v.lawSort !== "name") p.set("lsort", v.lawSort);
-    if (v.page > 1) p.set("page", String(v.page));
-  }
   if (v.tab === "overseas") {
     if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
     if (v.docKind) p.set("dtype", v.docKind);
@@ -221,6 +237,7 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
  * link 는 viewHref 에 넘기는 바꿀 값(기간은 카드 기준과 같은 최근 7일).
  */
 export const SUMMARY_CARD_LINKS: readonly { key: "regulation" | "law" | "overseas"; title: string; link: Partial<ViewState> }[] = [
+  // 홈 화면 값(public.ts)이 쓰는 카드 3개. 규제 화면 카드는 SCREEN_CARD_LINKS(51단계)
   { key: "regulation", title: "규제 변경", link: { tab: "changes", kind: "regulation", period: 7, from: null, to: null, item: null } },
   { key: "law", title: "법령 변경", link: { tab: "changes", kind: "law", period: 7, from: null, to: null, item: null } },
   {
@@ -230,7 +247,29 @@ export const SUMMARY_CARD_LINKS: readonly { key: "regulation" | "law" | "oversea
   },
 ];
 
-export const KIND_LABEL: Record<ListKind, string> ={ law: "법령", regulation: "규제", notice: "예고" };
+export const KIND_LABEL: Record<ListKind, string> = {
+  regulation: "규제",
+  law: "법령",
+  notice: "입법·행정예고",
+  bill: "국회 법률안",
+  hazmat: "위험물·유해화학물질 지정",
+  hs: "HS 코드",
+  class: "품목 분류 변경(지정·HS 코드)",
+};
+
+/**
+ * 규제 화면 맨 위 카드 3개(2026-12-07, 51단계 뒤 고침). 홈 화면 값(public.ts)은 SUMMARY_CARD_LINKS(규제 변경·법령 변경·새 해외 문서) 그대로 둔다.
+ * 국내 변경 = 규제 + 법령 전체, 품목 분류 변경(위험물·유해화학물질 지정 + HS 코드)은 그 안의 일부(같은 줄이 두 카드에 같이 세어진다).
+ */
+export const SCREEN_CARD_LINKS: readonly { key: "domestic" | "class" | "overseas"; title: string; link: Partial<ViewState> }[] = [
+  { key: "domestic", title: "국내 변경", link: { tab: "changes", kind: null, lawWatch: false, period: 7, from: null, to: null, item: null } },
+  { key: "class", title: "품목 분류 변경", link: { tab: "changes", kind: "class", lawWatch: false, period: 7, from: null, to: null, item: null } },
+  {
+    key: "overseas",
+    title: "새 해외 문서",
+    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub" },
+  },
+];
 export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };
 export const SORT_LABEL: Record<ListSort, string> = { new: "최신 순", old: "오래된 순" };
 
