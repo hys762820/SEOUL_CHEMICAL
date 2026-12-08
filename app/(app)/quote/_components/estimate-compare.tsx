@@ -21,8 +21,8 @@ import {
 } from "../_lib/estimate";
 import { Inline, amountOf, won, type EstimateEdit } from "./estimate-output";
 
-/** 품목 줄 + 빈 줄의 수. 회사 양식보다 6줄 줄였다(2026-12-08 담당자 요청). 남는 자리는 아래 조건 칸이 채운다 */
-const TABLE_ROWS: Record<Exclude<DesignKey, "standard">, number> = { c1: 11, c2: 10, c3: 9, c4: 9, c5: 8 };
+/** 품목 줄 + 빈 줄의 수. 회사 양식보다 6줄 줄였고, c1 · c2 는 머리를 넓힌 만큼 2줄 더 줄였다(2026-12-08 담당자 요청) */
+const TABLE_ROWS: Record<Exclude<DesignKey, "standard">, number> = { c1: 9, c2: 8, c3: 9, c4: 9, c5: 8 };
 
 const line = "border border-[#3c3c3c]";
 const cell = `${line} px-1.5 py-[5px]`;
@@ -202,7 +202,8 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
           {/* 머리(2026-12-08 담당자 요청으로 정리): 두 칸을 같은 높이로 맞춘다.
               왼쪽: 제목(칸 가운데) — 아래 끝에 받는 곳 귀하 줄. 오른쪽: 회사명 — 주소 · 등록번호 · TEL · FAX(회사명과 왼쪽 끝을 맞춤).
               제목과 회사명은 위 끝을, 귀하 줄과 TEL · FAX 줄은 아래 끝을 맞춘다. */}
-          <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-stretch gap-8 px-3">
+          {/* 머리 영역은 위 여백 · 높이 · '下記와…' 위아래를 넉넉히 둔다(2026-12-08 담당자 요청, 대신 품목 표 빈 줄 2줄을 뺐다) */}
+          <div className="mt-8 grid min-h-[128px] grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-stretch gap-8 px-3">
             <div className="flex flex-col justify-between gap-8">
               <h2
                 className="pl-[0.9em] text-center leading-none font-extrabold tracking-[0.9em] whitespace-nowrap"
@@ -213,9 +214,9 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               <div className="px-4 pb-[3px]">{recipientLine(true)}</div>
             </div>
             {/* 공급자: 값은 기본값 탭. 직인 · 로고 이미지는 위에 얹는다 */}
-            <div className="pl-6 text-[1.02em]">
+            <div className="flex flex-col justify-between pl-6 text-[1.02em]">
               <p className="min-h-[1.5em] text-[1.45em] leading-[1.2] font-extrabold break-words">{supplier.name}</p>
-              <div className="mt-3 leading-[2]">
+              <div className="mt-3 leading-[2] [&>p:last-child]:leading-[1.5]">
                 {!hidden("address") && <p className="break-words">주소 : {supplier.address}</p>}
                 {!hidden("regNo") && <p>등록번호 : {supplier.regNo}</p>}
                 <p className="flex flex-wrap gap-x-8">
@@ -230,7 +231,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               </div>
             </div>
           </div>
-          <p className="mt-8 mb-4 text-center font-semibold">下記와 如히 見積드립니다.</p>
+          <p className="mt-[52px] mb-6 text-center font-semibold">下記와 如히 見積드립니다.</p>
         </>
       ) : (
         <div className="mb-7 grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-stretch gap-6">
