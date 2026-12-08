@@ -972,7 +972,7 @@ section>.card.setm .set-body{min-height:0}
 /* 2안: 버튼 줄이 빠져 커진 미리보기 상자(약 465×498)에 맞춰 팩스·문자·알림톡을 키움 (메일은 상자에 맞춰 자동) */
 .wx-main #preview .fax{zoom:1}
 .wx-main #preview .phone{zoom:1.35}
-.wx-main #preview .talk{zoom:1.28}
+.wx-main #preview .talk{zoom:1.35} /* 알림톡 상자 = 문자 상자와 같은 크기 (2026-12-07) */
 /* 내부 알림 창: 발표 시각을 제목 오른쪽에 (글자 모양은 예전 아래 줄과 같게) */
 .apop-t{display:flex;align-items:baseline;gap:8px;min-width:0}
 .apop-iss{font-size:11.5px;color:var(--muted);white-space:nowrap}
@@ -1019,7 +1019,7 @@ section>.card.setm .set-body{min-height:0}
 .rc-card .rc-tiles .tile{padding-top:7px;padding-bottom:7px}
 /* 문자·알림톡 미리보기 크기를 경기 기준으로 고정. 특보 문장이 붙어 길어진 지역은 스크롤 없이 안쪽 글을 줄여 다 보이게 한다 (composer.tsx) */
 .wx-main #preview .phone{box-sizing:border-box;height:295px;display:flex;flex-direction:column}
-.wx-main #preview .talk{box-sizing:border-box;height:366px;display:flex;flex-direction:column}
+.wx-main #preview .talk{box-sizing:border-box;height:295px;display:flex;flex-direction:column}
 .wx-main #preview .phone .bubble,.wx-main #preview .talk .tcard{flex:none}
 /* 지역 창: 특보 배지를 지역 이름 바로 옆에 */
 .detail .dh-l{display:inline-flex;align-items:center;gap:8px;min-width:0}
@@ -1066,7 +1066,7 @@ section>.card.setm .set-body{min-height:0}
 .set-prev-h .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(14,26,43,.1)}
 /* 지도 마우스 정보(말풍선) (2026-12-06): 서쪽 지역은 커서 오른쪽(.to-r), 나머지는 커서 왼쪽(.to-l). 커서 쪽 가장자리에 꼬리 (map-card.tsx) */
 #wx-map .km-map .km-tip{z-index:4}
-#wx-map .km-map .km-tip::after{content:"";position:absolute;top:var(--ay,20px);width:14px;height:14px;background:var(--ink);border-radius:2px;transform:rotate(45deg)}
+#wx-map .km-map .km-tip::after{display:var(--tail,block);content:"";position:absolute;top:var(--ay,20px);width:14px;height:14px;background:var(--ink);border-radius:2px;transform:rotate(45deg)}
 #wx-map .km-map .km-tip.to-r::after{left:-6px}
 #wx-map .km-map .km-tip.to-l::after{right:-6px}
 /* 알림 설정 (창 · 페이지) (2026-12-06): 강설 예보 화면처럼 연한 회색 바탕 위에 흰 상자 두 개(왼쪽 입력 · 오른쪽 미리보기).
@@ -1183,3 +1183,91 @@ section>.card.setm .set-body{min-height:0}
 /* 지도 눈 내리기 움직임 (.wx 밖에 둠: @keyframes 는 안쪽에 둘 수 없음) */
 @keyframes km-fall{0%{top:-12px;transform:translateX(0)}50%{transform:translateX(8px)}100%{top:104%;transform:translateX(-6px)}}
 @keyframes km-snow-out{0%,85%{opacity:1}100%{opacity:0}}
+/* 알림 설정 창: 탭(안내 문구·발송 규칙)·미리보기(팩스·문자·메일)를 바꿔도 창 크기가 움직이지 않게 한 크기로 고정 (팩스일 때 크기 기준, 2026-12-07) */
+.modal.setm{height:min(774px,calc(100vh - 32px))}
+/* 알림 미리보기 머리줄: 채널 버튼·설정 버튼을 시·군·구 고르기 칸과 같은 줄(아래 끝)에 맞춘다 (2026-12-07) */
+.composer .comp-head{align-items:flex-end}
+/* 알림 설정 창 4안 (2026-12-08): 창 제목 = 사이드 탭과 같은 아이콘(남색 네모) + '기상알림 › 알림 설정' */
+.set-h .set-title{display:inline-flex;align-items:center;gap:8px;margin:0}
+.set-h .set-title .st-ic{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--color-brand-navy,#1f2a61);color:#fff;flex:none}
+.set-h .set-title .st-path{font-size:13px;font-weight:600;color:#8A97A8}
+.set-h .set-title b{font-size:20px;font-weight:800;color:var(--ink)}
+/* 창이 열려 있는 동안 사이드 탭 '강설 예보'의 선택 표시를 끈다 ('알림 설정'은 overlays.tsx 가 선택된 모양으로 덧그림) */
+body.wx-set-open aside a[href="/weather"][aria-current="page"],body.wx-set-open a[href="/weather"][aria-current="page"][class*="rounded-"]{background:transparent;color:var(--color-muted,#5f6783)}
+/* 알림톡 마무리 문구 (2026-12-08) */
+.talk .tclose{margin-top:10px;font-size:13px;line-height:1.6;color:#34445A}
+/* 알림 설정 미리보기 버튼 4개(팩스·문자·알림톡·메일)를 한 줄로 (2026-12-08) */
+.set-prev .set-prev-h{gap:12px}
+.set-prev .set-prev-h .seg{flex:0 1 328px;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr));height:36px;box-sizing:border-box;align-items:stretch}
+.set-prev .set-prev-h .seg button{height:28px;padding-top:0;padding-bottom:0}
+/* 수신처 서랍 검색 드롭다운 (2026-12-08): 검색칸을 누르면 수신처 목록이 시·군·구별로 펼쳐지고, 글자를 치면 걸러진다 */
+#drawer .search-w{position:relative}
+#drawer .search.dd-on{border-color:#2463C8;box-shadow:0 0 0 3px rgba(36,99,200,.15)}
+#drawer .search .dd-caret{font-size:11px;color:#6B7A8D;pointer-events:none}
+#drawer .dd-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;background:#fff;border:1px solid #DCE2EA;border-radius:12px;box-shadow:0 12px 32px rgba(14,26,43,.18);max-height:min(420px,55vh);overflow:auto;padding:4px 0}
+#drawer .dd-cap{padding:6px 14px 8px;font-size:12px;color:#6B7A8D;font-weight:600}
+#drawer .dd-grp{padding:6px 14px 4px;font-size:12px;font-weight:800;color:#2463C8;background:#F4F7FB;border-top:1px solid #EEF1F5}
+#drawer .dd-it{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px 8px 22px;font-size:13.5px;color:#0E1A2B;cursor:pointer}
+#drawer .dd-it.on{background:#EAF1FC}
+#drawer .dd-it small{font-size:12px;color:#8A97A8;font-variant-numeric:tabular-nums;flex:none}
+#drawer .dd-it mark{background:#FFF1A8;color:inherit;border-radius:3px;padding:0 1px}
+#drawer .dd-more{padding:9px 14px;font-size:12px;color:#8A97A8;border-top:1px solid #EEF1F5}
+/* 드롭다운에서 고른 수신처 줄 강조 */
+#drawer .unit.picked{background:#EAF1FC;box-shadow:inset 3px 0 0 #2463C8}
+#drawer .dd-grp em{font-style:normal;color:#8A97A8;font-weight:600;margin-left:2px}
+/* 수신처 서랍 탭 숫자 A안 (2026-12-08): 숫자를 글자 오른쪽 안쪽에 나란히 (아파트 104). 배지가 탭 칸 밖으로 나가지 않아 글자·옆 탭을 덮지 않는다 */
+#drawer .dw-h .seg{gap:4px}
+#drawer .seg button.dw-tab{display:inline-flex;align-items:center;gap:6px;padding:6px 12px}
+#drawer .dw-tab-n{position:static;box-shadow:none;height:18px;line-height:18px;min-width:18px;font-size:10.5px;padding:0 6px}
+/* 제외된 수신처 줄(.unit.off)의 '⋯' 메뉴가 줄과 함께 반투명해져 글자가 안 보이던 문제 (2026-12-08):
+   줄 전체 대신 줄 안의 칸들만 흐리게 하고, 펼친 메뉴는 또렷하게 둔다 */
+#drawer .unit.off{opacity:1}
+#drawer .unit.off>*:not(.umenu-w),#drawer .unit.off .umenu-w>.umore{opacity:.5}
+/* 발송 이력 내보내기 메뉴 (2026-12-08) */
+.hexp .umenu{width:150px}
+.hexp .umenu small{margin-left:auto;font-size:11.5px;color:var(--muted)}
+/* 발송 이력 '필터' 버튼 (2026-12-08): 유형·지역·단계·채널 고르기를 버튼 하나의 작은 창으로 */
+section .htools .hfilters{position:relative;display:flex;justify-content:flex-end}
+.hfilters .hf-btn{display:inline-flex;align-items:center;gap:6px}
+.hfilters .hf-btn.on{border-color:#2463C8;color:#2463C8}
+.hfilters .hf-n{font-style:normal;min-width:18px;height:18px;line-height:18px;padding:0 6px;border-radius:9px;background:#2463C8;color:#fff;font-size:11px;font-weight:800;text-align:center}
+.hfilters .hf-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:300px;background:#fff;border:1px solid #DCE2EA;border-radius:12px;box-shadow:0 12px 32px rgba(14,26,43,.18);padding:14px}
+.hfilters .hf-t{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:10px}
+.hfilters .hf-pop label{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:8px;margin-bottom:8px;font-size:12.5px;color:#6B7A8D;font-weight:700}
+.hfilters .hf-pop select{width:100%}
+.hfilters .hf-f{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #EEF1F5}
+.hfilters .hf-f .btn{height:32px;font-size:12.5px}
+/* 지역별 강설 예보 막대표: 특보를 '대설경보 / 대설주의보'로 적으면서 값 칸을 넓힘 (2026-12-08) */
+.rc-card .rk-row,#tiles~* .rk-row,.wx-main .rk-row{grid-template-columns:16px 38px minmax(60px,1fr) 78px 50px 20px}
+.wx-main .rk-row.l3 .rb-v{font-size:12.5px}
+.wx-main .rk-row .rb-v svg{flex:none}
+/* 지역별 강설 예보: 막대형(A)·타일형(B)을 바꿔도 상자 크기·범례 자리가 그대로이게 목록 칸 높이를 232px로 고정 (2026-12-08) */
+.wx-main .rc-card .rk-list,.wx-main .rc-card .rc-tiles{box-sizing:border-box;height:232px;min-height:232px;max-height:232px;align-content:start}
+/* 승인 창 3단계 개별 발송 · 일괄 발송 (2026-12-08): 버튼마다 왼쪽에 인쇄 버튼을 붙인 한 덩어리 */
+.modal.af .af-split{display:inline-flex;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #C9D3E0}
+.modal.af .af-split.primary{box-shadow:0 0 0 1px #2463C8}
+.modal.af .af-split>.btn{border:0;border-radius:0}
+.modal.af .af-split>.af-print{padding:0 11px;border-right:1px solid #DCE2EA}
+.modal.af .af-split.primary>.af-print{border-right:1px solid rgba(255,255,255,.35)}
+.modal.af .af-each{border:1px solid #E1E6ED;border-radius:12px;overflow:hidden;max-height:300px;overflow-y:auto}
+.modal.af .af-each-r{display:grid;grid-template-columns:1fr auto auto 72px;gap:8px;align-items:center;padding:9px 12px}
+.modal.af .af-each-r+.af-each-r{border-top:1px solid #EEF1F5}
+.modal.af .af-each-r.sent{background:#F4FBF6}
+.modal.af .af-each-r .nm{font-weight:700;font-size:14px;color:var(--ink)}
+.modal.af .af-each-r .nm small{margin-left:6px;font-weight:600;font-size:12px;color:#8A97A8}
+.modal.af .af-each-r .btn{height:32px}
+.modal.af .af-each-r .af-print{padding:0 9px}
+.modal.af .af-sent{height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:#E6F6EC;color:#1E8A4C;font-weight:800;font-size:12.5px}
+.modal.af .af-each-r .btn-primary{justify-content:center;width:100%}
+/* 버튼 하나 안에 인쇄 아이콘 + 이름 (🖨 개별 발송 · 🖨 일괄 발송, 2026-12-08) */
+.modal.af .btn.af-ico{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.modal.af .af-each-r{grid-template-columns:1fr auto 84px}
+/* 인쇄 창을 닫은 뒤 발송 확인 (2026-12-08): 인쇄 창의 취소를 브라우저가 알려 주지 않아 한 번 더 묻는다 */
+.modal.af .af-ask{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 12px;padding:12px 14px;border-radius:12px;background:#FFF8E6;border:1px solid #F2D58A;font-size:13.5px;color:var(--ink)}
+.modal.af .af-ask-b{display:inline-flex;gap:8px;flex:none}
+.modal.af .af-ask-b .btn{height:34px}
+/* 3 최종 확인 및 발송 (2026-12-08): 보낼 지역 목록 (누를 수 없음, 미리보기 없음) */
+.modal.af .af-final{display:flex;flex-wrap:wrap;gap:8px}
+.modal.af .af-final>span{display:inline-flex;align-items:baseline;gap:6px;padding:8px 12px;border-radius:10px;background:#F4F7FB;border:1px solid #E1E6ED;font-weight:700;font-size:14px;color:var(--ink)}
+.modal.af .af-final small{font-weight:600;font-size:12px;color:#8A97A8}
+.modal.af .af-each-r{grid-template-columns:1fr 84px}

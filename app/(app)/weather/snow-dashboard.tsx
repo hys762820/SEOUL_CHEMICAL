@@ -1,7 +1,8 @@
 "use client";
 
 import { KINDS, type RecipientKind } from "@/lib/weather/types";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { warnName } from "@/lib/weather/engine";
 import { fmt } from "@/lib/weather/forecast";
 import { Composer } from "./composer";
@@ -15,6 +16,16 @@ export function SnowDashboard() {
   const bundleRef = useRef<HTMLDivElement>(null);
   const [pulse] = useState(0); // 지도 위 '오늘 승인 대기' 칩을 빼면서 묶음 발송 강조는 쓰지 않음
   const { regions, F } = W;
+  // 사이드 탭 '알림 설정'(/weather/settings → /weather?settings=tpl)으로 들어오면 설정 창을 띄우고 주소의 ?settings 는 지운다 (2026-12-07)
+  const params = useSearchParams();
+  const router = useRouter();
+  const openSet = params.get("settings");
+  const { setSettingsOpen } = W;
+  useEffect(() => {
+    if (openSet !== "tpl" && openSet !== "rule") return;
+    setSettingsOpen(openSet);
+    router.replace("/weather", { scroll: false });
+  }, [openSet, setSettingsOpen, router]);
 
   const evRegs = regions.filter((r) => r.info.ev);
   const warnRegs = regions.filter((r) => r.warn?.status === "on");

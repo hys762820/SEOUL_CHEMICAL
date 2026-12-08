@@ -1,10 +1,9 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { SettingsPanel } from "../settings-panel";
-import { SampleToggle } from "../status-bar";
-import { WeatherReady } from "../store";
 
-// 기상알림 › 알림 설정 (강설 예보 화면의 ⚙ 설정 창과 같은 내용)
+// 기상알림 › 알림 설정 (2026-12-07): 따로 된 화면은 없앴다. 사이드 탭 '알림 설정'을 누르면
+// 강설 예보 화면으로 가서 예전 톱니바퀴가 열던 설정 창을 띄운다 (?settings=tpl → snow-dashboard.tsx)
 export default function WeatherSettingsPage() {
   return (
     <Suspense>
@@ -13,25 +12,7 @@ export default function WeatherSettingsPage() {
   );
 }
 
-async function Screen() {
+async function Screen(): Promise<null> {
   await requireAllowedUser();
-  return (
-    <section className="wx-set">
-      <div className="pagehead">
-        <div>
-          <h1>알림 설정</h1>
-        </div>
-        <div className="head-actions">
-          <WeatherReady>
-            <SampleToggle />
-          </WeatherReady>
-        </div>
-      </div>
-      <div className="card setm" style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}>
-        <WeatherReady>
-          <SettingsPanel initialTab="tpl" />
-        </WeatherReady>
-      </div>
-    </section>
-  );
+  redirect("/weather?settings=tpl");
 }

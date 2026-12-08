@@ -94,8 +94,8 @@ export function WarnBadge({ w }: { w: SnowWarn | null }) {
     );
   return (
     <span className={`wbadge ${w.level}`} title={`기상청 ${warnName(w)} · ${tmLabel(w.issuedAt)} 발표`}>
-      {/* 1안(2026-12-05): 지도와 같은 이름 '대설특보' 뒤에 종류(주의보·경보)를 붙인다 */}
-      대설특보 · {warnName(w).replace(/^대설/, "")}
+      {/* 대설경보는 대설경보, 대설주의보는 대설주의보로 (2026-12-08, 지도 이름표와 같은 이름) */}
+      {warnName(w)}
     </span>
   );
 }
@@ -124,23 +124,30 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   const [playing, setPlaying] = useState(false);
   const [timeline, setTimeline] = useState(false);
   const [tip, setTip] = useState<{ k: string; x: number; y: number; w: number; h: number } | null>(null);
+  // 지역 알림창: 지도에서 지역을 누르면 지도를 흐리게 하고 가운데에 띄운다. ✕·바깥 클릭·Esc로 닫는다 (처음에는 닫힌 상태)
+  const [detailOpen, setDetailOpen] = useState(false);
   // 마우스 정보(말풍선) 자리 (2026-12-06): 서쪽 지역(LEFT_SIDE)은 커서 오른쪽, 나머지는 커서 왼쪽 = 늘 지도 가운데 쪽.
-  // 알림창은 서쪽 지역이면 왼쪽, 나머지는 오른쪽에 열리므로 말풍선이 알림창에 가리지 않는다. 지도 밖으로는 나가지 않게 안쪽으로 당긴다
+  // 알림창이 열려 있으면 (2026-12-07) 알림창 반대쪽: 왼쪽 알림창(서쪽 지역)이면 커서 오른쪽, 오른쪽 알림창이면 커서 왼쪽.
+  // 그쪽에 말풍선이 다 들어갈 자리가 없으면 커서를 덮지 않게 커서 아래(아래도 모자라면 위)로 비켜 띄우고 꼬리는 숨긴다
+  const tipToR = (k: string) => (detailOpen ? LEFT_SIDE.has(W.sel) : LEFT_SIDE.has(k));
   const tipRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = tipRef.current;
     if (!el || !tip) return;
     const w = el.offsetWidth,
       h = el.offsetHeight,
-      toR = LEFT_SIDE.has(tip.k);
-    const left = Math.max(8, Math.min(tip.w - w - 8, toR ? tip.x + 22 : tip.x - w - 18));
-    const top = Math.max(8, Math.min(tip.h - h - 8, tip.y - h / 2));
+      toR = detailOpen ? LEFT_SIDE.has(W.sel) : LEFT_SIDE.has(tip.k);
+    const want = toR ? tip.x + 22 : tip.x - w - 18;
+    const fits = want >= 8 && want <= tip.w - w - 8;
+    const left = Math.max(8, Math.min(tip.w - w - 8, want));
+    const top = fits
+      ? Math.max(8, Math.min(tip.h - h - 8, tip.y - h / 2))
+      : Math.max(8, tip.y + 26 + h <= tip.h - 8 ? tip.y + 26 : tip.y - h - 20);
     el.style.left = `${left}px`;
     el.style.top = `${top}px`;
     el.style.setProperty("--ay", `${Math.max(10, Math.min(h - 24, tip.y - top - 7))}px`);
-  }, [tip]);
-  // 지역 알림창: 지도에서 지역을 누르면 지도를 흐리게 하고 가운데에 띄운다. ✕·바깥 클릭·Esc로 닫는다 (처음에는 닫힌 상태)
-  const [detailOpen, setDetailOpen] = useState(false);
+    el.style.setProperty("--tail", fits ? "block" : "none");
+  }, [tip, detailOpen, W.sel]);
   const openRegion = (k: string) => {
     W.select(k);
     setTip(null);
@@ -523,7 +530,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                         </tspan>
                         <tspan className="p" x={lx} dy={14 / view.z}>
                           {!moved && (l === 3 || c.p >= 60) && <tspan className="pw">{l === 3 ? warnDay(k) : peakWhen(k)} </tspan>}
-                          {l === 3 ? "대설특보" : c.p >= 60 ? c.p + "%" : ""}
+                          {l === 3 ? (byKey[k].warn ? warnName(byKey[k].warn) : "대설특보") : c.p >= 60 ? c.p + "%" : ""}
                         </tspan>
                       </text>
                     </g>
@@ -562,7 +569,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
             )}
             <div
               ref={tipRef}
-              className={`km-tip ${tip && LEFT_SIDE.has(tip.k) ? "to-r" : "to-l"}`}
+              className={`km-tip ${tip && tipToR(tip.k) ? "to-r" : "to-l"}`}
               id="kmTip"
               // 자리(left·top)와 꼬리 높이(--ay)는 위 useLayoutEffect 가 말풍선 크기를 재서 정한다
               style={{ opacity: tip ? 1 : 0 }}

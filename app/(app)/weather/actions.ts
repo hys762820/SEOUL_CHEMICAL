@@ -96,6 +96,33 @@ export async function testMailAction(to: string, subject: string, html: string, 
   }
 }
 
+/**
+ * 발송 이력 '내보내기 › 엑셀' (2026-12-08): 화면에서 거른 표(머리줄 포함)를 받아 .xlsx 파일을 base64로 돌려준다.
+ * exceljs 는 브라우저로 보내지 않으려고 서버에서만 쓴다.
+ */
+export async function historyXlsxAction(rows: (string | number)[][]): Promise<{ ok: true; b64: string } | Result> {
+  const user = await who();
+  if (!user) return DENIED;
+  if (!Array.isArray(rows) || !rows.length || rows.length > 20001) return { ok: false, msg: "내보낼 줄이 없거나 너무 많습니다" };
+  try {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("발송 이력");
+    for (const r of rows) ws.addRow((Array.isArray(r) ? r : []).map((c) => (typeof c === "number" ? c : String(c ?? ""))));
+    ws.getRow(1).font = { bold: true };
+    ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEF1F5" } };
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    ws.columns.forEach((col, i) => {
+      const w = Math.max(...rows.map((r) => [...String(r[i] ?? "")].reduce((a, ch) => a + (ch.charCodeAt(0) > 127 ? 2 : 1), 0)));
+      col.width = Math.min(40, Math.max(8, w + 2));
+    });
+    const buf = await wb.xlsx.writeBuffer();
+    return { ok: true, b64: Buffer.from(buf as ArrayBuffer).toString("base64") };
+  } catch (e) {
+    return { ok: false, msg: `엑셀 파일을 만들지 못했습니다: ${(e as Error).message}` };
+  }
+}
+
 /** '샘플로 보기' 켜기·끄기 (이 브라우저에만) */
 export async function setSampleModeAction(on: boolean) {
   const user = await who();
