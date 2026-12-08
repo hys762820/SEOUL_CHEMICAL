@@ -1,12 +1,12 @@
 "use client";
 
 // 비교견적용 견적서 디자인 5종(2026-12-08 회사 피드백, layout.design = c1~c5). 기본 견적서는 estimate-output.tsx 의 EstimateDocument.
-// - 공급자 값은 '견적서' 메뉴 기본값 탭 값(기본 상호는 서울케미칼)이다. B 의 상호 칸과 c4 의 로고 자리는 비워 두고 이미지를 얹는다.
+// - 공급자 값은 '견적서' 메뉴 기본값 탭 값(기본 상호는 서울케미칼)이다. c4 의 로고 자리는 비워 두고 이미지를 얹는다(다른 자리에도 이미지를 얹을 수 있다).
 // - 모양 두 갈래:
 //   A(c1 · c2): 큰 '見 積 書' 제목, 오른쪽에 회사명 · 주소 · 등록번호 · TEL · FAX(늘 같은 자리, 2026-12-08), '下記와 如히 見積드립니다.', 合計 金額 줄, 아래 조건 칸(왼쪽 절반).
 //      c1 은 받는 곳 귀하 줄이 '下記와…' 줄 왼쪽, c2 는 제목 아래.
 //   B(c3 · c4 · c5): '견 적 서'(c4 는 로고 자리) · 받는 곳 귀하, 오른쪽에 세로 '공급자' 표, 견적명 띠, 아래 조건 칸(전체 너비).
-// - 종이 한 장(A4 비율)을 테두리로 두르고 빈 줄로 채워, 화면 · PDF · 인쇄에서 같은 모양이다.
+// - 테두리로 두르고, 화면 · PDF · 인쇄에서 같은 모양이다.
 
 import {
   conditionLines,
@@ -159,8 +159,8 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               </th>
               <td className={`${cell} text-center break-words`}>
                 {r.key === "name" ? (
-                  // 상호는 글자로 넣지 않는다. 이 칸에 이미지를 얹는다.
-                  ""
+                  // 상호: 기본값 탭의 상호(2026-12-08 담당자 요청). 로고 등 이미지는 위에 얹을 수 있다
+                  <span className="font-bold">{r.value}</span>
                 ) : r.owner && template.seal ? (
                   <span className="relative mx-auto block w-fit whitespace-nowrap" style={{ paddingRight: r.value ? template.sealSize + 4 : template.sealSize }}>
                     {r.value || "​"}
@@ -185,7 +185,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
 
   const notes = compareNotes({ ...estimate, conditions: edit ? "" : estimate.conditions }, template, familyA);
   const notesBox = (
-    <div className="min-h-[150px] flex-1 px-3 py-3 leading-[1.9]">
+    <div className="w-full px-3 py-3 leading-[1.9]">
       {edit && <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />}
       {notes.map((l, i) => (
         <p key={i} className={`text-[0.92em] ${edit ? "text-muted" : ""}`}>
@@ -196,7 +196,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
   );
 
   return (
-    <div className="flex min-h-[1090px] flex-col border-2 border-[#222] px-[22px] pt-12 pb-[22px]">
+    <div className="flex flex-col border-2 border-[#222] px-[22px] pt-12 pb-[22px]">
       {familyA ? (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
@@ -222,11 +222,9 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               ))}
             </div>
           </div>
-          {/* c1: 받는 곳 귀하 줄을 '下記와 如히 見積드립니다.' 줄 왼쪽에(2026-12-08 담당자 요청) */}
-          <div className="mt-9 mb-4 flex items-end gap-6">
-            {design === "c1" && <div className="w-[260px] flex-none pl-2">{recipientLine(true)}</div>}
-            <p className={`flex-1 font-semibold ${design === "c1" ? "pr-[130px] text-center" : "text-center"}`}>下記와 如히 見積드립니다.</p>
-          </div>
+          {/* c1: 받는 곳 귀하 줄, 그 한 줄 아래 가운데에 '下記와 如히 見積드립니다.'(2026-12-08 담당자 요청) */}
+          {design === "c1" && <div className="mt-7 w-[300px] pl-5">{recipientLine(true)}</div>}
+          <p className={`${design === "c1" ? "mt-6" : "mt-9"} mb-4 text-center font-semibold`}>下記와 如히 見積드립니다.</p>
         </>
       ) : (
         <div className="mb-7 grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-stretch gap-6">
@@ -316,8 +314,9 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
         </tfoot>
       </table>
 
-      {/* 조건 칸: 종이 아래 끝까지. A 는 왼쪽 절반에 글, 오른쪽 절반은 빈 칸 */}
-      <div className={`-mt-px flex flex-1 ${line}`}>
+      {/* 조건 칸: 기본 높이 218px(예전 종이 끝까지 채우던 높이의 절반, 2026-12-08 담당자 요청). 글이 많으면 아래로 늘어난다.
+          A 는 왼쪽 절반에 글, 오른쪽 절반은 빈 칸 */}
+      <div className={`-mt-px flex min-h-[218px] ${line}`}>
         {familyA ? (
           <>
             <div className="flex w-1/2 flex-col border-r border-[#3c3c3c]">{notesBox}</div>
