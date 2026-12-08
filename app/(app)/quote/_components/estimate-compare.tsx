@@ -211,17 +211,20 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
             {/* 오른쪽으로 조금 옮기고 줄 간격을 넓혀 받는 곳 줄 높이까지 채운다(2026-12-08 담당자 요청) */}
             <div className="pt-1 pl-9 text-[1.05em] leading-[2.3]">
               <p className="min-h-[1.6em] text-[1.3em] font-extrabold break-words">{supplier.name}</p>
-              {!hidden("address") && <p className="break-words">주소 : {supplier.address}</p>}
-              {!hidden("regNo") && <p>등록번호 : {supplier.regNo}</p>}
-              <p className="flex flex-wrap gap-x-6">
-                {!hidden("phone") && <span>TEL : {supplier.phone}</span>}
-                {!hidden("fax") && <span>FAX : {supplier.fax}</span>}
-              </p>
-              {layout.extraSupplier.map((c, i) => (
-                <p key={i}>
-                  {c.label} : {c.value}
+              {/* 주소 · 등록번호 · TEL · FAX 는 회사명보다 안쪽(오른쪽)으로(2026-12-08 담당자 요청) */}
+              <div className="pl-[44px]">
+                {!hidden("address") && <p className="break-words">주소 : {supplier.address}</p>}
+                {!hidden("regNo") && <p>등록번호 : {supplier.regNo}</p>}
+                <p className="flex flex-wrap gap-x-6">
+                  {!hidden("phone") && <span>TEL : {supplier.phone}</span>}
+                  {!hidden("fax") && <span>FAX : {supplier.fax}</span>}
                 </p>
-              ))}
+                {layout.extraSupplier.map((c, i) => (
+                  <p key={i}>
+                    {c.label} : {c.value}
+                  </p>
+                ))}
+              </div>
             </div>
           </div>
           {/* c1: 받는 곳 귀하 줄, 그 한 줄 아래 가운데에 '下記와 如히 見積드립니다.'(2026-12-08 담당자 요청) */}
@@ -235,7 +238,8 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               // 로고 자리(글자 없음). 이미지를 얹는다
               <div className="h-[64px]" aria-hidden />
             ) : (
-              <h2 className="font-extrabold tracking-[0.4em] whitespace-nowrap" style={{ fontSize: `${Math.round(layout.titleSize * 1.15)}px` }}>
+              // 제목은 왼쪽 칸 가운데(2026-12-08 담당자 요청). 자간 뒤 빈 자리만큼 왼쪽을 채워 글자가 정확히 가운데에 온다
+              <h2 className="pl-[0.4em] text-center font-extrabold tracking-[0.4em] whitespace-nowrap" style={{ fontSize: `${Math.round(layout.titleSize * 1.15)}px` }}>
                 견 적 서
               </h2>
             )}

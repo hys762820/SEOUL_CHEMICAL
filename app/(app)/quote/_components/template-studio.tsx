@@ -188,21 +188,25 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
           <div className="border-b border-line-soft px-5 pt-[18px] pb-3">
             {/* 양식이 많아도 목록이 길게 늘어지지 않게 높이를 고정한 목록(template-select.tsx) */}
             {/* 자사 견적 · 비교견적을 먼저 고르면 아래 목록에 그 묶음의 양식만 나온다(2026-12-08 담당자 요청) */}
-            <div role="group" aria-label="견적서 종류" className="mb-2.5 flex gap-1 rounded-xl bg-[#f1f3f7] p-1">
-              {(["own", "compare"] as const).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={group === key}
-                  className={`h-9 flex-1 cursor-pointer rounded-lg text-[13px] font-bold ${group === key ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"}`}
-                  onClick={() => pickGroup(key)}
-                >
-                  {GROUP_LABEL[key]}
-                </button>
-              ))}
+            {/* 줄마다 왼쪽에 같은 너비의 이름(종류 · 편집할 양식 · 디자인)을 두고, 종류는 아래 '기본값 | 양식' 탭과 다른 작은 칩으로 만든다(2026-12-08 담당자 요청) */}
+            <div className="mb-2.5 flex items-center gap-2">
+              <span className="w-[72px] flex-none text-[13px] font-extrabold text-brand-navy">종류</span>
+              <div role="group" aria-label="견적서 종류" className="flex gap-1.5">
+                {(["own", "compare"] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={group === key}
+                    className={`h-8 cursor-pointer rounded-full border px-3.5 text-[12.5px] font-bold ${group === key ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
+                    onClick={() => pickGroup(key)}
+                  >
+                    {GROUP_LABEL[key]}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[13px] font-extrabold whitespace-nowrap text-brand-navy">편집할 양식</span>
+              <span className="w-[72px] flex-none text-[13px] font-extrabold text-brand-navy">편집할 양식</span>
               <TemplateSelect
                 className="flex-1"
                 label="편집할 양식"
@@ -214,8 +218,8 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
               />
             </div>
             {group === "compare" && (
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className="text-[12px] font-semibold text-muted">디자인</span>
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <span className="w-[72px] flex-none text-[13px] font-extrabold text-brand-navy">디자인</span>
                 {(Object.keys(ESTIMATE_DESIGNS) as DesignKey[])
                   .filter((key) => key !== "standard")
                   .map((key, i) => (
@@ -224,7 +228,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                       type="button"
                       aria-pressed={shown.layout.design === key}
                       title={ESTIMATE_DESIGNS[key]}
-                      className={`h-8 min-w-8 cursor-pointer rounded-md border px-2 text-[12.5px] font-bold ${shown.layout.design === key ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
+                      className={`h-8 min-w-8 cursor-pointer rounded-full border px-2 text-[12.5px] font-bold ${shown.layout.design === key ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
                       onClick={() => setDesign(key)}
                     >
                       {i + 1}
@@ -232,7 +236,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                   ))}
               </div>
             )}
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <button type="button" className={smallButtonClass} onClick={() => setNaming("new")} disabled={presets.length >= MAX_PRESETS}>
                 새 양식으로 저장
               </button>
