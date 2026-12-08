@@ -198,6 +198,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
               />
               {group === "compare" && (
                 <Segment
+                  tone="sky"
                   label="비교견적 디자인"
                   value={shown.layout.design}
                   options={(Object.keys(ESTIMATE_DESIGNS) as DesignKey[]).filter((key) => key !== "standard").map((key) => [key, DESIGN_SHORT[key].replace(" 견적서", "")])}
@@ -556,12 +557,15 @@ function NameDialog({
 
 /** 작은 토글(고른 것은 남색). 종류 · 디자인 고르기에 쓴다 */
 function Segment({
+  tone = "navy",
   label,
   value,
   options,
   titles,
   onChange,
 }: {
+  /** 고른 칸 색: 종류는 남색, 디자인은 하늘색(2026-12-08 담당자 요청: 두 토글을 색으로 구분) */
+  tone?: "navy" | "sky";
   label: string;
   value: string;
   options: [string, string][];
@@ -576,7 +580,7 @@ function Segment({
           type="button"
           aria-pressed={value === key}
           title={titles?.[key]}
-          className={`h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-bold whitespace-nowrap ${value === key ? "bg-brand-navy text-white shadow-sm" : "text-muted hover:bg-white hover:text-brand-navy"}`}
+          className={`h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-bold whitespace-nowrap ${value === key ? `${tone === "sky" ? "bg-brand-sky" : "bg-brand-navy"} text-white shadow-sm` : "text-muted hover:bg-white hover:text-brand-navy"}`}
           onClick={() => onChange(key)}
         >
           {name}

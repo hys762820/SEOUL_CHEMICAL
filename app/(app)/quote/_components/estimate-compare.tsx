@@ -28,6 +28,10 @@ import { Inline, amountOf, won, type EstimateEdit } from "./estimate-output";
 /** 품목 줄 + 빈 줄의 수. 회사 양식보다 6줄 줄였고, c1 은 머리를 넓힌 만큼 2줄 더 줄였다(2026-12-08 담당자 요청) */
 const TABLE_ROWS: Record<Exclude<DesignKey, "standard">, number> = { c1: 9, c4: 9, c5: 8 };
 
+/** 한자가 있는 글꼴(윈도우 기본 글꼴 우선). 본문 글꼴 프리텐다드에는 한자가 없다 */
+const HANJA_SERIF = '"Batang", "바탕", "Noto Serif CJK KR", "Noto Serif KR", "Nanum Myeongjo", serif';
+const HANJA_SANS = '"Malgun Gothic", "맑은 고딕", "Noto Sans CJK KR", "Noto Sans KR", sans-serif';
+
 const line = "border border-[#3c3c3c]";
 const cell = `${line} px-1.5 py-[5px]`;
 const head = `${line} bg-[#ececec] px-1.5 py-[5px] text-center font-semibold`;
@@ -257,8 +261,9 @@ export function ComparisonBody({
             <div className="flex flex-col justify-between gap-8">
               <h2
                 // 바탕체는 굵은 글꼴이 없어 얇은 테두리(0.6px)를 더해 조금 굵게 보이게 한다(2026-12-08 담당자 요청: 조금 크고 굵게)
-                className="pl-[0.9em] text-center leading-none font-extrabold tracking-[0.9em] whitespace-nowrap [-webkit-text-stroke:0.6px_currentColor]"
-                style={{ fontSize: `${Math.round(layout.titleSize * 1.36)}px`, fontFamily: 'Batang, "바탕", serif' }}
+                // 한자가 있는 명조 글꼴로. 글자 테두리로 굵게 하던 것은 획이 뭉개져(깨져 보임) 뺐다(2026-12-08 담당자 요청)
+                className="pl-[0.9em] text-center leading-none font-bold tracking-[0.9em] whitespace-nowrap"
+                style={{ fontSize: `${Math.round(layout.titleSize * 1.36)}px`, fontFamily: HANJA_SERIF }}
               >
                 見積書
               </h2>
@@ -294,7 +299,10 @@ export function ComparisonBody({
               </div>
             </div>
           </div>
-          <p className="mt-[52px] mb-6 text-center font-semibold">下記와 如히 見積드립니다.</p>
+          {/* 본문 글꼴(프리텐다드)에는 한자가 없어 한자만 다른 글꼴로 섞여 보였다. 한자가 있는 글꼴로 한 줄을 통째로 쓴다 */}
+          <p className="mt-[52px] mb-6 text-center font-semibold" style={{ fontFamily: HANJA_SANS }}>
+            下記와 如히 見積드립니다.
+          </p>
         </>
       ) : (
         <div className="mb-7 grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-stretch gap-6">
@@ -323,7 +331,7 @@ export function ComparisonBody({
         <thead>
           {familyA ? (
             <tr className="h-[32px]">
-              <th scope="row" className={head}>
+              <th scope="row" className={head} style={{ fontFamily: HANJA_SANS }}>
                 合計 金額
               </th>
               <td colSpan={span - 1} className={`${cell} bg-[#ececec] text-center font-bold ${hl("grand", "money")}`}>
