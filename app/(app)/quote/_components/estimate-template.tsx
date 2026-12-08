@@ -12,6 +12,7 @@ import {
   DEFAULT_TEMPLATE,
   ESTIMATE_DESIGNS,
   FONT_LABEL,
+  SEAL_STAMP_ID,
   IMAGE_SIZE,
   INFO_ROWS,
   MAX_STAMPS,
@@ -405,6 +406,14 @@ export const SAMPLE_ESTIMATE: Estimate = {
   remarks: "",
 };
 
+/** 대표자 직인을 '원하는 위치'로 바꿀 때 처음 놓는 자리(디자인마다, 미리보기에서 옮긴다) */
+const SEAL_SLOT: Record<DesignKey, { x: number; y: number }> = {
+  standard: { x: 86, y: 20 },
+  c1: { x: 84, y: 12 },
+  c4: { x: 90, y: 11 },
+  c5: { x: 90, y: 11 },
+};
+
 /** 직인 · 이미지 줄의 작은 그림(없으면 '없음') */
 function Thumb({ src }: { src: string }) {
   return (
@@ -695,12 +704,31 @@ export function TemplateFields({
             <span className="text-[11.5px] text-faint">PNG·JPG, 흰 바탕 자동 정리 · 미리보기에서 끌어 옮김</span>
           </p>
           <ul className="mt-2 grid gap-1.5">
-            {/* 대표자 직인: 공급자 표의 대표자 이름 옆에 찍힌다(옮기지 않음) */}
-            <li className="flex flex-wrap items-center gap-2 rounded-md border border-line-soft bg-white px-2 py-1.5">
+            {/* 대표자 직인: 기본은 대표자 이름 옆(비교견적 1 은 회사명 옆). [자리]를 '원하는 위치'로 바꾸면 미리보기에서 끌어 옮긴다(2026-12-08 담당자 요청) */}
+            <li
+              className={`flex flex-wrap items-center gap-2 rounded-md border bg-white px-2 py-1.5 ${activeStamp === SEAL_STAMP_ID ? "border-brand-sky" : "border-line-soft"}`}
+              onPointerDown={() => draft.sealAt && onActiveStamp?.(SEAL_STAMP_ID)}
+            >
               <Thumb src={draft.seal} />
-              <span className="min-w-0 flex-1 text-[12.5px] font-semibold text-ink">
-                대표자 직인 <span className="font-normal text-faint">· 대표자 이름 옆</span>
-              </span>
+              <span className="flex-none text-[12.5px] font-semibold whitespace-nowrap text-ink">대표자 직인</span>
+              {draft.seal && (
+                <select
+                  aria-label="대표자 직인 자리"
+                  className="h-8 rounded-md border border-line bg-white px-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+                  value={draft.sealAt ? "free" : "inline"}
+                  onChange={(e) => {
+                    const free = e.target.value === "free";
+                    setDraft((prev) => ({ ...prev, sealAt: free ? SEAL_SLOT[prev.layout.design] : null }));
+                    if (free) {
+                      onActiveStamp?.(SEAL_STAMP_ID);
+                      setStampNote("대표자 직인을 원하는 위치로 바꿨습니다. 오른쪽 미리보기에서 끌어 옮기세요.");
+                    }
+                  }}
+                >
+                  <option value="inline">{draft.layout.design === "c1" ? "회사명 옆" : "대표자 이름 옆"}</option>
+                  <option value="free">원하는 위치</option>
+                </select>
+              )}
               {draft.seal && (
                 <SizeRange
                   label="대표자 직인 크기"

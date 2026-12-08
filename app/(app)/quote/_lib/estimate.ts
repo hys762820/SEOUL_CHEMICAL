@@ -66,6 +66,11 @@ export type EstimateTemplate = {
   seal: string;
   /** 견적서에 찍히는 직인 크기(화면 px, SEAL_SIZE 범위) */
   sealSize: number;
+  /**
+   * 대표자 직인을 원하는 자리에 찍을 때의 위치(견적서 한 장 기준 %, 가운데 점). null 이면 대표자 이름 옆
+   * (비교견적 1 은 회사명 옆)에 찍는다(2026-12-08 담당자 요청: 양식마다 직인 자리가 달라 옮길 수 있어야 함).
+   */
+  sealAt: { x: number; y: number } | null;
   bank: { name: string; holder: string; account: string };
   /** 견적 유효기간. 예: "견적일로부터 5일까지" */
   validity: string;
@@ -298,6 +303,7 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
   supplier: { regNo: "", name: DEFAULT_SUPPLIER_NAME, owner: "", address: "", phone: "", fax: "" },
   seal: "",
   sealSize: 28,
+  sealAt: null,
   bank: { name: "", holder: "", account: "" },
   validity: "견적일로부터 5일까지",
   orderNotice: "발주 진행 시 아래에 서명 또는 직인 날인하시어 해당 견적서와 함께 사업자등록증을 1부 팩스 회신바랍니다.",
@@ -306,6 +312,30 @@ export const DEFAULT_TEMPLATE: EstimateTemplate = {
   layout: DEFAULT_LAYOUT,
   stamps: [],
 };
+
+/** 위치 값(%)을 읽는다. 모양이 다르면 null */
+function readPoint(value: unknown): { x: number; y: number } | null {
+  const v = value as { x?: unknown; y?: unknown } | null;
+  if (!v || typeof v.x !== "number" || typeof v.y !== "number" || !Number.isFinite(v.x) || !Number.isFinite(v.y)) return null;
+  return { x: Math.min(100, Math.max(0, v.x)), y: Math.min(100, Math.max(0, v.y)) };
+}
+
+/** 원하는 자리에 찍는 대표자 직인을 직인 목록과 같은 모양으로 다룰 때의 id */
+export const SEAL_STAMP_ID = "__seal";
+/** 원하는 자리에 찍을 때 대표자 직인 크기 = 이름 옆 크기의 1.6배(이름 옆은 표 한 줄 높이에 맞춰 작다) */
+const FREE_SEAL_SCALE = 1.6;
+
+/** 견적서 위에 얹는 것 전부: 원하는 자리의 대표자 직인(있으면) + 직인 · 이미지 */
+export function placedStamps(template: EstimateTemplate): Stamp[] {
+  const seal: Stamp[] =
+    template.seal && template.sealAt
+      ? [{ id: SEAL_STAMP_ID, name: "대표자 직인", image: template.seal, ...template.sealAt, size: Math.round(template.sealSize * FREE_SEAL_SCALE), kind: "stamp" }]
+      : [];
+  return [...seal, ...template.stamps];
+}
+
+/** 대표자 직인을 이름 옆에 찍는가(원하는 자리로 옮기지 않았을 때) */
+export const sealInline = (template: EstimateTemplate) => Boolean(template.seal) && !template.sealAt;
 
 /** 직인 크기 범위(화면 px). 표 한 줄 높이는 36px 이다. */
 export const SEAL_SIZE = { min: 20, max: 48, step: 2 } as const;
@@ -328,6 +358,7 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
       supplier,
       seal: str(saved.seal, "").startsWith("data:image/") ? str(saved.seal, "") : "",
       sealSize: readSealSize(saved.sealSize),
+      sealAt: readPoint(saved.sealAt),
       bank: {
         name: str(saved.bank?.name, ""),
         holder: str(saved.bank?.holder, ""),

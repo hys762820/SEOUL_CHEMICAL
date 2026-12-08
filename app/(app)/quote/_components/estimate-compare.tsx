@@ -14,6 +14,7 @@ import {
   estimateRows,
   estimateTotals,
   remarkLines,
+  sealInline,
   supplierRows,
   type DesignKey,
   type Estimate,
@@ -148,7 +149,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
                 {r.key === "name" ? (
                   // 상호: 기본값 탭의 상호(2026-12-08 담당자 요청). 로고 등 이미지는 위에 얹을 수 있다
                   <span className="font-bold">{r.value}</span>
-                ) : r.owner && template.seal ? (
+                ) : r.owner && sealInline(template) ? (
                   <span className="relative mx-auto block w-fit whitespace-nowrap" style={{ paddingRight: r.value ? template.sealSize + 4 : template.sealSize }}>
                     {r.value || "​"}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -203,7 +204,19 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
             </div>
             {/* 공급자: 값은 기본값 탭. 직인 · 로고 이미지는 위에 얹는다 */}
             <div className="flex flex-col justify-between pl-6 text-[1.02em]">
-              <p className="min-h-[1.5em] text-[1.45em] leading-[1.2] font-extrabold break-words">{supplier.name}</p>
+              {/* 회사명은 조금 아래로(2026-12-08 담당자 요청). 대표자 직인은 원하는 자리로 옮기지 않았으면 회사명 오른쪽에 찍는다 */}
+              <p className="mt-[18px] min-h-[1.5em] text-[1.45em] leading-[1.2] font-extrabold break-words">
+                {supplier.name}
+                {sealInline(template) && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={template.seal}
+                    alt="직인"
+                    className="pointer-events-none -my-4 ml-2 inline-block max-w-none object-contain align-middle mix-blend-multiply"
+                    style={{ width: Math.round(template.sealSize * 1.6), height: Math.round(template.sealSize * 1.6) }}
+                  />
+                )}
+              </p>
               <div className="mt-3 leading-[2] [&>p:last-child]:leading-[1.5]">
                 {!hidden("address") && <p className="break-words">주소 : {supplier.address}</p>}
                 {!hidden("regNo") && <p>등록번호 : {supplier.regNo}</p>}

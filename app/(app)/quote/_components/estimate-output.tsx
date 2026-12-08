@@ -16,6 +16,8 @@ import {
   koreanDate,
   bankRows,
   remarkLines,
+  placedStamps,
+  sealInline,
   supplierRows,
   type Estimate,
   type EstimateLine,
@@ -506,7 +508,7 @@ export function EstimateDocument({
         style={{ fontFamily: FONT_CSS[layout.font], fontSize: `${layout.fontSize}px`, fontWeight: layout.bodyBold ? 600 : 400 }}
       >
         <ComparisonBody estimate={estimate} template={template} edit={edit} blank={blank} />
-        {template.stamps.map((stamp) => (
+        {placedStamps(template).map((stamp) => (
           <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} onRemove={onRemoveStamp} />
         ))}
       </article>
@@ -592,7 +594,7 @@ export function EstimateDocument({
                   {row.label}
                 </th>
                 <td className={`${box} h-[36px] py-1 text-center break-words`}>
-                  {row.owner && template.seal ? (
+                  {row.owner && sealInline(template) ? (
                     // 직인은 자리를 차지하지 않게 띄워 얹는다. 그래서 직인을 넣거나 크기를 바꿔도 칸 높이가 그대로다.
                     // 글자 줄(높이 고정)의 오른쪽에 직인 너비와 틈(4px)만큼 빈 자리를 두어, 이름과 직인이 겹치지 않고
                     // 한 덩어리로 칸 가운데에 온다. 덩어리는 다른 칸 글자와 같은 한 줄 높이다(이름이 없으면 보이지 않는 글자 하나로 줄을 만든다).
@@ -871,7 +873,7 @@ export function EstimateDocument({
         </tbody>
       </table>
       {/* 원하는 자리에 찍는 직인(2026-12-07 회사 피드백). 견적서 위에 겹쳐 그려 화면 · PDF · 인쇄에 같은 자리로 나온다 */}
-      {template.stamps.map((stamp) => (
+      {placedStamps(template).map((stamp) => (
         <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} onRemove={onRemoveStamp} />
       ))}
     </article>

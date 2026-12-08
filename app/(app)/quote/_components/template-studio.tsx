@@ -9,7 +9,7 @@
 
 import { useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
-import { DEFAULT_TEMPLATE, ESTIMATE_DESIGNS, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
+import { DEFAULT_TEMPLATE, ESTIMATE_DESIGNS, SEAL_STAMP_ID, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
 import { FitPage } from "./fit-page";
 import {
@@ -300,11 +300,14 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
               activeStamp={activeStamp}
               onMoveStamp={(id, x, y) => {
                 setActiveStamp(id);
-                setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, x, y } : s)) }));
+                // 원하는 자리의 대표자 직인은 sealAt 에 둔다
+                if (id === SEAL_STAMP_ID) setDraft((prev) => ({ ...prev, sealAt: { x, y } }));
+                else setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, x, y } : s)) }));
               }}
               onRemoveStamp={(id) => {
-                const gone = shown.stamps.find((s) => s.id === id);
-                setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== id) }));
+                const gone = id === SEAL_STAMP_ID ? { name: "대표자 직인" } : shown.stamps.find((s) => s.id === id);
+                if (id === SEAL_STAMP_ID) setDraft((prev) => ({ ...prev, seal: "", sealAt: null }));
+                else setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== id) }));
                 setActiveStamp("");
                 setMessage(`지웠습니다: ${gone?.name || "이미지"}. 저장하기 전에는 '되돌리기'로 되살릴 수 있습니다.`);
               }}
