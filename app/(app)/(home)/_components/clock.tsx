@@ -73,7 +73,7 @@ export function ClockCard({ initial, dateLabel }: { initial: { h: number; m: num
       className="home-reveal grid min-w-0 grid-cols-2 overflow-hidden rounded-2xl border border-[#e4e8f0] bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_10px_28px_-22px_rgba(16,24,64,0.22)]"
     >
       <div className={cell} aria-hidden="true">
-        <CellIcon>
+        <CellIcon tone="sky">
           <circle cx="12" cy="12" r="8.5" />
           <path d="M12 7.5V12l3 2" />
         </CellIcon>
@@ -85,8 +85,9 @@ export function ClockCard({ initial, dateLabel }: { initial: { h: number; m: num
           {pad(t.h)}:{pad(t.m)}
         </span>
       </div>
-      <div className={`${cell} border-l border-line-soft`} aria-hidden="true">
-        <CellIcon>
+      {/* 날짜 칸은 연한 바탕과 진한 세로선으로 시계 칸과 확실히 나눈다(2026-12-08 담당자 요청) */}
+      <div className={`${cell} border-l border-[#dfe5ee] bg-[#f7f9fc]`} aria-hidden="true">
+        <CellIcon tone="navy">
           <rect x="4" y="5.5" width="16" height="14" rx="1.5" />
           <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
         </CellIcon>
@@ -108,11 +109,11 @@ export function ClockCard({ initial, dateLabel }: { initial: { h: number; m: num
   );
 }
 
-/** 칸 왼쪽 작은 그림(환율 칸의 국기 자리, 남색 선 그림) */
-function CellIcon({ children }: { children: React.ReactNode }) {
+/** 칸 왼쪽 작은 그림: 바탕 없이 얇은 선 그림만(2026-12-08 담당자 요청: 동그란 바탕은 세련되지 않음). 시계 하늘 · 달력 남색 */
+function CellIcon({ tone, children }: { tone: "sky" | "navy"; children: React.ReactNode }) {
   return (
-    <span className="flex h-[23px] w-[34px] flex-none items-center justify-center text-brand-navy">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <span className={`flex h-[23px] w-[34px] flex-none items-center justify-center ${tone === "sky" ? "text-brand-sky" : "text-brand-navy"}`}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         {children}
       </svg>
     </span>

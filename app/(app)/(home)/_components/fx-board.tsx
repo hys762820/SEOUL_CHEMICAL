@@ -82,12 +82,21 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
                   <span className="hidden font-semibold text-brand-navy group-hover:inline">추이 보기 ›</span>
                 </span>
               </span>
-              <span className="ml-auto flex-none text-right">
-                <span className="block text-[20px] leading-none font-bold tracking-[-0.025em] whitespace-nowrap text-ink tabular-nums">
+              {/* 칸에는 오름 · 내림 표시와 환율만(2026-12-08 담당자 요청: 변동 폭 · % 는 눌러서 보는 자세히 보기에) */}
+              <span className="ml-auto flex flex-none items-center gap-1.5 whitespace-nowrap">
+                {diff !== null && diff !== 0 && (
+                  <span
+                    className={`text-[11px] leading-none ${diff > 0 ? "text-[#d0352b]" : "text-[#2f6fd0]"}`}
+                    aria-label={`지난주보다 ${diff > 0 ? "오름" : "내림"}${pct !== null ? ` ${Math.abs(pct).toFixed(1)}%` : ""}`}
+                    title={`지난주보다 ${fmt(Math.abs(diff), r.rate ?? 0)}원 ${diff > 0 ? "오름" : "내림"}`}
+                  >
+                    {diff > 0 ? "▲" : "▼"}
+                  </span>
+                )}
+                <span className="text-[20px] leading-none font-bold tracking-[-0.025em] text-ink tabular-nums">
                   {r.rate !== null ? <CountUp value={r.rate} decimals={r.rate < 1 ? 4 : 2} /> : "—"}
                   <span className="ml-0.5 text-[11.5px] font-semibold tracking-normal text-faint">원</span>
                 </span>
-                <Change diff={diff} pct={pct} base={r.rate ?? 0} className="mt-1.5 block text-[11.5px] font-semibold whitespace-nowrap tabular-nums" />
               </span>
             </button>
           );

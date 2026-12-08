@@ -1,6 +1,6 @@
 // 업계 주요 뉴스 카드: 주요 소식 최대 5건을 같은 높이의 두 줄 목록으로(2026-12-08 담당자 요청으로 4 → 5건).
 // 한 건 = 왼쪽 중요도 글자(긴급 빨강 · 주의 주황 · 일반 회색), 가운데 제목(위) · 언론사 · 날짜 · 국내/해외 · 정부(아래 옅게). 원문은 새 창.
-// 기사 칸 두께는 화면 높이로 정한다(5건이 한 화면에 들어오게 위아래 여백 최대 8px).
+// 기사 칸 두께는 화면 높이로 정한다(5건이 한 화면에 들어오게 위아래 여백 최대 6px).
 // 뉴스의 public.ts(getNewsHomeSummary)가 최대 5건을 준다. 예시 화면(?preview=1)은 가짜 5건.
 
 import { getNewsHomeSummary, type NewsHomeItem } from "../../news/_lib/public";
@@ -39,7 +39,7 @@ export async function NewsCard({ preview = false, delay = 0, className = "" }: {
                   target="_blank"
                   rel="noopener noreferrer"
                   title={item.title}
-                  className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[clamp(2px,calc((100dvh_-_760px)/26_+_2px),8px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky"
+                  className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[clamp(2px,calc((100dvh_-_780px)/30_+_2px),6px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky"
                 >
                   <span className={`${LEAD} ${IMPORTANCE[item.importance]}`}>{item.importance}</span>
                   <span className="min-w-0 flex-1">

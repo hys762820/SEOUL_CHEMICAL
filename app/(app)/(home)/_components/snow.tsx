@@ -33,50 +33,48 @@ export async function Snow({ preview = false }: { preview?: boolean }) {
 
 /**
  * 작은 눈사람(눈 예보가 있을 때만 제목 옆, 2026-12-08 담당자 요청). 아래 몸통이 머리보다 큰 정석 모양.
- * 처음 몇 초 동안 둘레로 눈이 조금 내리다가 사라지고, 눈사람은 천천히 살짝 흔들린다(움직임 줄이기 설정이면 둘 다 멈춤).
+ * 둘레로 눈송이 3개가 천천히 계속 내린다(눈사람은 흔들리지 않음, 움직임 줄이기 설정이면 눈송이도 멈춤).
  */
 function Snowman() {
+  // 눈송이 3개가 둘레로 천천히 계속 내린다(2026-12-08 담당자 요청: 흔들림 대신)
   const flakes = [
-    { left: "2px", delay: "0s", size: 3 },
-    { left: "30px", delay: "0.6s", size: 2.5 },
-    { left: "14px", delay: "1.1s", size: 2 },
-    { left: "36px", delay: "1.7s", size: 3 },
-    { left: "8px", delay: "2.2s", size: 2.5 },
-    { left: "24px", delay: "2.8s", size: 2 },
+    { left: "1px", delay: "0s", size: 4 },
+    { left: "33px", delay: "1.2s", size: 3.5 },
+    { left: "17px", delay: "2.4s", size: 3 },
   ];
   return (
-    <span title="눈 예보가 있어요" className="relative -ml-3 inline-flex h-[40px] w-[40px] items-end justify-center">
-      {/* 둘레에 내리는 눈(세 번 내리고 멈춤) */}
+    <span title="눈 예보가 있어요" className="relative -ml-3 inline-flex h-[36px] w-[40px] items-end justify-center">
+      {/* 둘레에 내리는 눈송이 3개 */}
       {flakes.map((f, i) => (
         <span
           key={i}
           aria-hidden="true"
-          className="home-snowman-flake absolute top-0 rounded-full bg-[#9fd3ef]"
+          className="home-snowman-flake absolute top-0 rounded-full bg-[#8ccbeb] shadow-[0_0_2px_rgba(28,150,204,0.5)]"
           style={{ left: f.left, width: f.size, height: f.size, animationDelay: f.delay }}
         />
       ))}
-      <svg width="28" height="36" viewBox="0 0 28 36" role="img" aria-label="눈사람(눈 예보)" className="home-snowman relative">
-        {/* 몸통(크게) · 머리(작게) */}
-        <circle cx="14" cy="26.5" r="8.8" fill="#fff" stroke="#c9d6e8" strokeWidth="1.2" />
-        <circle cx="14" cy="13" r="5.6" fill="#fff" stroke="#c9d6e8" strokeWidth="1.2" />
-        {/* 나뭇가지 팔 */}
-        <path d="M6.2 23.5 2 20.5M3.4 21.4l-1.6-.3M21.8 23.5l4.2-3M24.6 21.4l1.6-.3" stroke="#8a5a2b" strokeWidth="1.1" strokeLinecap="round" />
-        {/* 모자 */}
-        <rect x="9.6" y="2" width="8.8" height="5.4" rx="1" fill="#1f2a61" />
-        <rect x="7.4" y="7" width="13.2" height="1.9" rx="0.9" fill="#1f2a61" />
-        <rect x="9.6" y="5.6" width="8.8" height="1.2" fill="#e0453b" />
-        {/* 눈 · 코 · 입 */}
-        <circle cx="12" cy="12.2" r="0.85" fill="#1b2140" />
-        <circle cx="16" cy="12.2" r="0.85" fill="#1b2140" />
-        <path d="M14 13.4l3.4 1-3.4.6z" fill="#f08a24" />
-        <path d="M11.8 15.6q2.2 1.2 4.4 0" stroke="#1b2140" strokeWidth="0.7" fill="none" strokeLinecap="round" />
+      {/* 통통하고 키 작은 눈사람(2026-12-08 담당자 요청: 너무 길어 더 귀엽게): 털모자 · 볼터치 · 웃는 입 · 목도리. 몸통이 머리보다 크다 */}
+      <svg width="30" height="30" viewBox="0 0 30 30" role="img" aria-label="눈사람(눈 예보)" className="relative">
+        {/* 몸통 · 머리 */}
+        <ellipse cx="15" cy="22.2" rx="9.6" ry="7.3" fill="#fff" stroke="#c9d6e8" strokeWidth="1.1" />
+        <circle cx="15" cy="11.6" r="7" fill="#fff" stroke="#c9d6e8" strokeWidth="1.1" />
+        {/* 털모자(방울) */}
+        <path d="M8.4 9.6a6.6 6.6 0 0 1 13.2 0z" fill="#1f2a61" />
+        <rect x="7.8" y="8.6" width="14.4" height="2.3" rx="1.15" fill="#3d5bb5" />
+        <circle cx="15" cy="2.9" r="1.7" fill="#e0453b" />
+        {/* 눈 · 볼 · 코 · 입 */}
+        <circle cx="12.4" cy="13" r="0.95" fill="#1b2140" />
+        <circle cx="17.6" cy="13" r="0.95" fill="#1b2140" />
+        <ellipse cx="10.6" cy="15.1" rx="1.2" ry="0.8" fill="#f7a8b8" />
+        <ellipse cx="19.4" cy="15.1" rx="1.2" ry="0.8" fill="#f7a8b8" />
+        <path d="M15 14.1l2.6.7-2.6.6z" fill="#f08a24" />
+        <path d="M13.6 16.3q1.4.9 2.8 0" stroke="#1b2140" strokeWidth="0.7" fill="none" strokeLinecap="round" />
         {/* 목도리 */}
-        <path d="M8.8 18.6h10.4" stroke="#e0453b" strokeWidth="2.2" strokeLinecap="round" />
-        <path d="M17.6 19.2v3.4" stroke="#e0453b" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M9.4 18.3q5.6 2 11.2 0" stroke="#e0453b" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        <path d="M18.6 19v3.2" stroke="#e0453b" strokeWidth="1.8" strokeLinecap="round" />
         {/* 단추 */}
-        <circle cx="14" cy="23.6" r="0.95" fill="#1c96cc" />
-        <circle cx="14" cy="27" r="0.95" fill="#1c96cc" />
-        <circle cx="14" cy="30.4" r="0.95" fill="#1c96cc" />
+        <circle cx="15" cy="22.6" r="0.9" fill="#1c96cc" />
+        <circle cx="15" cy="25.6" r="0.9" fill="#1c96cc" />
       </svg>
     </span>
   );

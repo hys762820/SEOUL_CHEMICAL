@@ -147,7 +147,7 @@
   transform-origin: 50% 100%;
   animation: home-snowman-sway 3s ease-in-out infinite;
 }
-/* 눈사람 둘레에 내리는 눈: 세 번 내리고 사라짐 */
+/* 눈사람 둘레에 내리는 눈송이(계속 천천히) */
 @keyframes home-snowman-flake {
   0% { transform: translateY(-2px); opacity: 0; }
   15% { opacity: 1; }
@@ -155,7 +155,7 @@
 }
 .home-snowman-flake {
   opacity: 0;
-  animation: home-snowman-flake 2.2s linear 3 both;
+  animation: home-snowman-flake 3.6s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .home-snowman { animation: none; }

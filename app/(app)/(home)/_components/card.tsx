@@ -158,15 +158,16 @@ export function Metric({
   /** 0 등 눈에 띌 필요 없는 값이면 숫자를 옅게 */
   muted?: boolean;
 }) {
+  // 연한 하늘 바탕 칸 안에서 숫자를 크게 · 남색으로(2026-12-08 담당자 요청: 9건 · 2건이 잘 보이게, 오늘 배차 요약 칸과 같은 바탕)
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-4 rounded-xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]">
       <div className="min-w-0 flex-1">
-        <p className="text-[13.5px] font-semibold tracking-[-0.01em] text-ink">{label}</p>
-        {detail && <p className="mt-0.5 truncate text-[12px] text-faint">{detail}</p>}
+        <p className="text-[13.5px] font-bold tracking-[-0.01em] text-ink">{label}</p>
+        {detail && <p className="mt-0.5 truncate text-[12px] text-muted">{detail}</p>}
       </div>
-      <p className={`flex-none text-[28px] leading-none font-bold tracking-[-0.03em] tabular-nums ${muted ? "text-[#b4bacb]" : "text-ink"}`}>
+      <p className={`flex-none text-[32px] leading-none font-extrabold tracking-[-0.03em] tabular-nums ${muted ? "text-[#b4bacb]" : "text-brand-navy"}`}>
         <CountUp value={value} />
-        <span className="ml-1 text-[13px] font-semibold tracking-normal text-faint">{unit}</span>
+        <span className="ml-1 text-[14px] font-bold tracking-normal text-muted">{unit}</span>
       </p>
     </div>
   );
@@ -175,8 +176,8 @@ export function Metric({
 /** 가는 선 + 작은 제목(오른쪽에 옅은 보조 글자) */
 export function Section({ title, right, className = "", children }: { title?: string; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <div className={`mt-2.5 border-t border-line-soft pt-2.5 ${className}`}>
-      {/* 작은 제목이 없으면(규제 · 입찰 목록) 선만 긋는다 */}
+    <div className={`border-t border-line-soft ${title || right !== undefined ? "mt-2.5 pt-2.5" : "mt-2 pt-1"} ${className}`}>
+      {/* 작은 제목이 없으면(규제 · 입찰 목록) 선만 긋고 여백도 조금 줄인다 */}
       {(title || right !== undefined) && (
         <p className="mb-0.5 flex items-center justify-between text-[12px] font-semibold text-faint">
           {title}
