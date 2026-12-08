@@ -55,11 +55,12 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
       />
 
       {/* '마감 가까운 공고 · 오늘·어제 신규' 작은 제목은 뺐다(2026-12-08 담당자 요청) */}
-      <Section>
+      <Section className="flex flex-1 flex-col">
         {upcoming.length === 0 ? (
           <Empty className="text-left">오늘과 어제 등록된 신규 공고가 없습니다.</Empty>
         ) : (
-          <ul>
+          // 남는 높이에 줄을 고르게 펼친다(규제 카드와 같게)
+          <ul className="flex flex-1 flex-col justify-around">
             {upcoming.map(({ n, left }) => (
               <li key={n.id} className={`${LIST_ITEM} ${LAST_ROW_SHORT}`}>
                 <NoticeLine notice={n} left={left} />

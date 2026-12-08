@@ -35,13 +35,14 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
       )}
 
       {/* '다가오는 기한 · 30일 안' 작은 제목은 뺐다(2026-12-08 담당자 요청) */}
-      <Section>
+      <Section className="flex flex-1 flex-col">
         {!deadlines.ok ? (
           <LoadFailed>다가오는 기한을 불러오지 못했습니다.</LoadFailed>
         ) : deadlines.value.length === 0 ? (
           <Empty className="text-left">30일 안에 다가오는 기한이 없습니다.</Empty>
         ) : (
-          <ul>
+          // 남는 높이에 줄을 고르게 펼친다(2026-12-08 담당자 요청: 아래 공백)
+          <ul className="flex flex-1 flex-col justify-around">
             {deadlines.value.slice(0, DEADLINE_LIMIT).map((d) => (
               <li key={`${d.kind}-${d.name}-${d.date}`} className={`${LIST_ITEM} ${LAST_ROW_SHORT}`}>
                 <Link href={d.href} className={ROW} title={`${d.name} · ${d.items}`}>
@@ -60,10 +61,17 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
   );
 }
 
+/** 규제 종류별 표시 색 */
+const KIND_COLOR: Record<string, { chip: string; dot: string }> = {
+  regulation: { chip: "border-[#f1c4c0] bg-[#fdf1f0] text-[#b42b22]", dot: "bg-[#e0453b]" },
+  law: { chip: "border-[#c9d4ee] bg-[#eef2fb] text-[#2c4f80]", dot: "bg-[#3d5bb5]" },
+  overseas: { chip: "border-[#bfe0f0] bg-[#eef8fd] text-[#17739c]", dot: "bg-brand-sky" },
+  default: { chip: "border-[#c9d4ee] bg-[#eef2fb] text-[#2c4f80]", dot: "bg-[#3d5bb5]" },
+};
+
 /** 요약 한 줄: 최근 7일 바뀐 규제 건수 */
 function Changes({ summary }: { summary: RegulationSummary }) {
   const total = summary.cards.reduce((n, c) => n + c.count, 0);
-  const changed = summary.cards.filter((c) => c.count > 0);
   return (
     <Metric
       label="최근 7일 바뀐 규제"
@@ -74,14 +82,25 @@ function Changes({ summary }: { summary: RegulationSummary }) {
         total === 0 ? (
           <span className={`font-semibold ${TONE.good}`}>✓ 바뀐 규제가 없습니다</span>
         ) : (
-          changed.map((c, i) => (
-            <span key={c.key}>
-              {i > 0 && " · "}
-              <Link href={c.href} className="font-semibold text-muted hover:text-brand-navy hover:underline">
-                {c.title} {c.count}
-              </Link>
-            </span>
-          ))
+          // 바뀐 종류를 색 표시로(2026-12-08 담당자 요청: 더 잘 보이게). 누르면 그 탭
+          <span className="inline-flex flex-wrap gap-1.5">
+            {summary.cards.map((c) => {
+              const color = KIND_COLOR[c.key] ?? KIND_COLOR.default;
+              return (
+                <Link
+                  key={c.key}
+                  href={c.href}
+                  className={`inline-flex h-[22px] items-center gap-1.5 rounded-full border px-2 text-[11.5px] font-semibold transition-colors ${
+                    c.count > 0 ? `${color.chip} hover:brightness-95` : "border-line bg-white text-faint"
+                  }`}
+                >
+                  <span className={`size-1.5 rounded-full ${c.count > 0 ? color.dot : "bg-[#cfd5df]"}`} aria-hidden />
+                  {c.title}
+                  <b className="font-extrabold tabular-nums">{c.count}</b>
+                </Link>
+              );
+            })}
+          </span>
         )
       }
     />
