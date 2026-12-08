@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { getAllowedUser } from "@/lib/auth/session";
 import { DriverScreen, DriverShell } from "@/app/(app)/quote/delivery/_components/driver-screen";
 import { coordsOf } from "@/app/(app)/quote/delivery/_lib/driver-geo";
 import { resolveDayLink } from "@/app/(app)/quote/delivery/_lib/day-link-db";
@@ -41,6 +42,8 @@ async function Screen({ params }: { params: Promise<{ token: string }> }) {
   const tripToken = day ? day.tripToken : token;
   const r = await driverInitial(tripToken);
   if ("error" in r) return <DriverShell message={day ? "운행을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요." : r.error} />;
+  // 사무실 사람(로그인)이 관리자 모드에서 볼 때는 휴대폰 뒷자리를 묻지 않는다 (🎲 샘플 시험 기사는 그대로 묻는다)
+  if (r.view.pinRequired && r.truckId !== "preview-sample-driver" && (await getAllowedUser().catch(() => null))) r.view.pinRequired = false;
   // 주소 → 좌표: 열 때마다 다시 찾는다 (카카오 결과는 저장하지 않음)
   const coords = await coordsOf(r.addrs.map((s) => s.addr));
   // 싣는 창고 (출발지 여러 곳). 옛 링크거나 못 찾으면 기본 창고

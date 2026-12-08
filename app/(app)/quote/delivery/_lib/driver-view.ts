@@ -109,6 +109,10 @@ export function routeChanges(before: { apt: string; quoteNos: string[] }[], afte
 }
 
 export type DriverStopView = {
+  /** 찍어 올린 사진 수 */
+  photos: number;
+  /** 사진을 못 찍은 이유 (버튼으로 고름) */
+  noPhotoReason: string | null;
   seq: number;
   apt: string;
   addr: string;
@@ -190,6 +194,8 @@ export function driverView(
       failReason: s.failReason,
       restAfter: s.restAfter,
       promiseLate: s.promiseLate,
+      photos: s.photos ?? 0,
+      noPhotoReason: s.noPhotoReason ?? null,
     })),
   };
 }
@@ -339,6 +345,8 @@ export type HistoryStop = {
   result: "done" | "auto" | "failed" | "skipped";
   /** 못 내린 이유 · [이대로 확정] 이유 */
   note: string | null;
+  /** 품목 · 수량 (예: '염화칼슘 25kg×60포'). 2026-12-08 전 기록엔 없음 */
+  items?: string;
 };
 export type HistoryRoute = {
   token: string;
@@ -349,6 +357,10 @@ export type HistoryRoute = {
   departedAt: number | null;
   finishedAt: number;
   stops: HistoryStop[];
+  /** 배송지 번호 → 사진 수 (읽을 때 채움) */
+  photos?: Record<number, number>;
+  /** 이 운행 짐을 실은 창고 이름 (없으면 기본 창고) */
+  depotName?: string | null;
 };
 
 /** 모든 곳이 완료·못 내림·빠짐이면 기록할 곳 목록과 끝난 시각, 아니면 null. 주소·전화는 넣지 않는다 */
@@ -362,6 +374,7 @@ export function finishedRoute(route: LinkRoute): { finishedAt: number; stops: Hi
         seq: s.seq,
         apt: s.apt,
         quoteNo: s.quoteNo,
+        items: s.items,
         promise: promiseOf(s.window),
         arrivedAt: s.arrivedAt,
         doneAt: s.doneAt,
