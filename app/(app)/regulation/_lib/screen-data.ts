@@ -2,6 +2,7 @@
 // 서버 컴포넌트(page.tsx)와 서버 동작(actions.ts)만 이 파일을 부른다. 'use client' 파일에서 부르지 않는다.
 // regulation_customs_requirements, regulation_chem_facts는 읽기만 한다.
 
+import { BROAD_CHANGE_FIELDS, isBroadChangeField } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
@@ -154,6 +155,10 @@ function quoteIn(v: string): string {
   return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
+/** 화학 전반 줄의 field 값(이력 앞머리 포함, 58단계) */
+const BROAD_FIELDS_ALL = BROAD_CHANGE_FIELDS.flatMap((f) => [f, `[과거 이력] ${f}`]);
+const BROAD_FIELDS_IN = `(${BROAD_FIELDS_ALL.map(quoteIn).join(",")})`;
+
 /** HS 코드 줄(PostgREST or): 품목분류표 고시 줄 + 53단계 HS 코드 변경 줄(우리 코드가 HS부호 파일에서 없어지거나 나뉨) */
 const HS_OR = `and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}"),field.eq."${HS_CODE_FIELD}"`;
 
@@ -164,7 +169,7 @@ const HAZMAT_OR = [
 ].join(",");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- supabase 질의 빌더 타입이 길어 여기서만 any
-function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: any }>(q: Q, f: ListQuery, range: PeriodRange): Q {
+function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: any; not: any }>(q: Q, f: ListQuery, range: PeriodRange): Q {
   let out = q;
   if (f.kind === "regulation") out = out.in("source", REGULATION_SOURCES);
   if (f.kind === "law") out = out.eq("source", "law");
@@ -180,6 +185,8 @@ function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: an
   if (f.type === "revised") out = out.eq("source", "law");
   if (f.applies) out = out.eq("applies", f.applies);
   if (f.upcomingFrom) out = out.gte("effective_on", f.upcomingFrom);
+  // 58단계: 화학 전반 줄(관보 화학 원료 공고·지정 고시 새 판 요약)은 DB 에만 두고 화면에 보이지 않는다
+  out = out.not("field", "in", BROAD_FIELDS_IN);
   if (f.items.length > 0) {
     // 고른 품목 중 하나라도 해당하면 보인다: 그 품목들의 규제 줄 + 관련 품목에 그중 하나라도 있는 법령 줄
     const lawPart = f.itemLawNames.length ? `,and(source.eq.law,name_ko.in.(${f.itemLawNames.map(quoteIn).join(",")}))` : "";
@@ -474,7 +481,8 @@ export async function loadSummary(
     db
       .from("regulation_changes")
       .select("id", { count: "exact", head: true })
-      .gte("detected_at", since);
+      .gte("detected_at", since)
+      .not("field", "in", BROAD_FIELDS_IN); // 58단계: 화학 전반 줄은 DB 에만(카드·화면에 넣지 않음)
   let reg = base().in("source", REGULATION_SOURCES);
   // item_no가 null인 줄은 not in에서 빠지므로 null도 함께 센다.
   if (alertsOff.size > 0) reg = reg.or(`item_no.is.null,item_no.not.in.(${[...alertsOff].join(",")})`);
@@ -499,6 +507,7 @@ export async function loadSummary(
   const lawTagMap = new Map<number, CardItemTag>();
   let allItemsLaws = 0;
   for (const row of tagRows) {
+    if (isBroadChangeField(row.field)) continue; // 화학 전반 줄은 카드 태그에 넣지 않는다(58단계)
     if (row.source === "law") {
       const li = lawItems.get(row.name_ko ?? "");
       if (!li) continue;

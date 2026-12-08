@@ -12,6 +12,7 @@
 //   단 KOTRA 중국 동향 중 품목 이름이 걸리지 않은 참고 동향은 카드·"새 문서" 표시에 넣지 않는다(목록에는 보인다, 2026-12-04 32단계).
 //   처음 본 날: 매일 실행에서 찾은 시각, 올해 이력 불러오기는 공포일 09:00(서울)(overseas-check.ts).
 
+import { BROAD_TERMS_CS } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
 import { isKotraSource } from "../_adapters/overseas/kotra/types";
@@ -144,7 +145,9 @@ export async function loadOverseasPage(
 ): Promise<OverseasPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
   const range = periodRange(opts, opts.today);
-  let q = db.from(OVERSEAS_TABLE).select("id, source, country, title, first_seen_at, published_on, effective_on, doc_type, item_nos").eq("is_active", true);
+  let q = db.from(OVERSEAS_TABLE).select("id, source, country, title, first_seen_at, published_on, effective_on, doc_type, item_nos")
+    .eq("is_active", true)
+    .not("matched_terms", "cs", BROAD_TERMS_CS); // 58단계: 화학 전반 줄은 DB 에만
   if (range.since) q = q.gte("first_seen_at", range.since);
   if (range.until) q = q.lt("first_seen_at", range.until);
   const [runs, keysRes] = await Promise.all([loadOverseasRuns(db), q.limit(10_000)]);
@@ -341,7 +344,7 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
   const [runs, res] = await Promise.all([
     loadOverseasRuns(db),
-    db.from(OVERSEAS_TABLE).select("country, source, item_nos").eq("is_active", true).gte("first_seen_at", since).limit(10_000),
+    db.from(OVERSEAS_TABLE).select("country, source, item_nos").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
   ]);
   if (res.error) throw new Error(`해외 문서 읽기 실패: ${res.error.message}`);
   const by = new Map<string, number>();
@@ -373,6 +376,7 @@ export async function loadOverseasAlertDocs(
     .select("source, country, title, title_ko, doc_type, url, item_nos, first_seen_at")
     .eq("is_active", true)
     .gte("first_seen_at", sinceIso)
+    .not("matched_terms", "cs", BROAD_TERMS_CS) // 58단계: 화학 전반 줄은 메일에 넣지 않는다
     .order("first_seen_at")
     .limit(1000);
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
@@ -508,7 +512,8 @@ export async function loadItcCaseGroups(db: SupabaseClient, items: readonly List
     .from("regulation_overseas_cases")
     .select("investigation_id, case_id, inv_no, title, countries, phase, status, start_on, vote_on, determination_on, orders_summary, item_nos")
     .eq("source", "us-itc")
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .not("matched_terms", "cs", BROAD_TERMS_CS); // 58단계: 화학 전반 조사는 DB 에만
   if (error) return [];
   const nameOf = new Map(items.map((i) => [i.no, i.nameKo]));
   const best = new Map<number, { key: string; g: ItcCaseGroup }>();

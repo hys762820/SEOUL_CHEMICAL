@@ -8,6 +8,7 @@
 //   처음(표에 줄이 없을 때)은 기준 저장만(문서 줄 없음). 파일에서 사라지거나 품목이 빠진 줄은 끈다(문서 줄 없음).
 // - 담당자·참가자 칸은 어댑터가 읽을 때 버린다. 상무부 명령 날짜는 "부과 중" 판단에 쓰지 않는다(orders_summary 참고 글자만).
 
+import { BROAD_LABEL, broadKeepItcChemical } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SiteStopError, type ItcCase, type OverseasSiteAdapter, type PoliteClient } from "../_adapters/overseas";
 import { itcCaseUrl } from "../_adapters/overseas/us-itc";
@@ -39,7 +40,8 @@ export function itcTerms(items: ListItem[]): { no: number; nameKo: string; terms
 /** 품목 목록 열쇠(짧은 해시). 품목·이름이 바뀌면 파일이 같아도 다시 받는다 */
 export function itemKeyOf(list: { no: number; terms: string[] }[]): string {
   let h = 5381;
-  for (const ch of list.map((l) => `${l.no}:${l.terms.join("/")}`).join(",")) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  // "broad1": 58단계 화학 전반 규칙을 붙인 표시(규칙이 바뀌면 파일이 같아도 한 번 다시 받는다)
+  for (const ch of ["broad1", ...list.map((l) => `${l.no}:${l.terms.join("/")}`)].join(",")) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
   return h.toString(36);
 }
 
@@ -58,6 +60,8 @@ export function matchCases(cases: ItcCase[], items: ListItem[]): MatchedCase[] {
       if (!matched.includes(hit)) matched.push(hit);
     }
     if (itemNos.length) out.push({ ...c, itemNos, matchedTerms: matched });
+    // 화학 전반(58단계): 우리 품목이 없어도 품목군 CH(화학·의약) 조사는 남긴다. 의약·비화학·플라스틱 제품은 뺀다(chem-broad.ts)
+    else if (c.productGroup === "CH" && broadKeepItcChemical(c.title).keep) out.push({ ...c, itemNos: [], matchedTerms: [BROAD_LABEL] });
   }
   return out;
 }
@@ -146,6 +150,8 @@ export async function compareItc(
   if (error && !opts.dryRun) throw new Error(`미국 무역위원회 조사 표 읽기 실패: ${error.message}`);
   const existing = (error ? [] : (data ?? [])) as DbRow[];
   const firstRun = existing.length === 0;
+  // 화학 전반(58단계): 표에 관련 품목 없는 조사가 하나도 없으면, 이번에 처음 붙는 화학 전반 조사는 기준만(해외 문서 줄 없음)
+  const broadFirst = !existing.some((r) => !((r.item_nos as number[] | null) ?? []).length);
   const byId = new Map(existing.map((r) => [Number(r.investigation_id), r]));
   const nameOf = new Map(items.map((i) => [i.no, i.nameKo]));
   const plan: ItcPlan = { firstRun, baseline: 0, added: 0, changed: 0, same: 0, off: 0, rows: [] };
@@ -197,7 +203,7 @@ export async function compareItc(
     if (!old || !old.is_active) {
       if (old) updates.push({ id: old.id, cols });
       else inserts.push({ ...cols, source: "us-itc", investigation_id: c.investigationId, first_seen_at: opts.seenAt });
-      if (firstRun) {
+      if (firstRun || (broadFirst && c.itemNos.length === 0)) {
         row.change = "기준";
         plan.baseline += 1;
       } else {

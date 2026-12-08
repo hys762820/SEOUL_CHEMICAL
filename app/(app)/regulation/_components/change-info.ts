@@ -1,6 +1,7 @@
 // 변경 내역 한 줄의 표시 글자(2026-12-05 왼쪽 목록 + 오른쪽 상세). 서버(changes-tab.tsx 목록 줄)와 상세(change-item.tsx)가 같이 쓴다.
 // "use client" 가 없는 파일이라 서버에서도 함수로 부를 수 있다. 우리가 요약하지 않는다: 저장된 값과 공식 자료의 글자만 고른다.
 
+import { GAZETTE_BROAD_FIELD, isBroadChangeField } from "../_lib/chem-broad";
 import { adLawKind } from "../_lib/antidumping-view";
 import { GAZETTE_AD_FIELD, isGazetteField } from "../_lib/gazette-view";
 import { LAW_WATCH } from "../_lib/law-watch";
@@ -50,6 +51,9 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const desig = isLaw && isDesignationField(c.field);
   // HS 코드 변경(53단계): 이름 "HS 코드 변경(2841610000)", 무엇 = "나뉨 → … (HS부호 파일 …)"
   const hsc = c.field === HS_CODE_FIELD;
+  // 화학 전반(58단계): 관보 화학 원료 공고 / 지정 고시 새 판 요약
+  const gzBroad = c.field === GAZETTE_BROAD_FIELD;
+  const dzBroad = isBroadChangeField(c.field) && !gzBroad;
   const name = hsc
     ? `HS 코드 변경(${c.beforeValue ?? c.key})`
     : desig
@@ -57,12 +61,12 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     : hz
     ? hz
     : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : desig ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
   const what = prettyDates(
-    hsc
+    hsc || dzBroad
       ? (c.afterValue ?? "")
       : isGazette
-      ? `${c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
+      ? `${c.field === GAZETTE_AD_FIELD || gzBroad ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
       : desig
         ? (c.afterValue ?? c.beforeValue ?? "")
       : isLaw && c.changeType === "삭제"

@@ -40,7 +40,7 @@ export type ViewState = {
   item: number | null; // 첫 품목 번호(itemList[0]). 품목 탭은 이것 하나를 고른 것으로 본다
   itemList: number[]; // ?item=19,15,4 (쉼표). 변경 내역 품목 거르기(하나라도 해당하면 보임). 예전 ?item=19 도 그대로. 숫자가 아닌 값은 무시
   itemsView: "list" | "grid"; // 품목 탭 보기: 목록+상세(기본) / 한눈에 보기(?view=grid)
-  soon: boolean; // 감시 중인 법령: 곧 시행·시행 예정 묶음만(?soon=1)
+  soon: boolean; // 감시 중인 법령: 곧 시행·시행 예정 묶음만(?soon=1). 변경 내역 ?kind=hazmat&soon=1: 시행일이 오늘 이후인 지정 줄만(54단계)
   /** 변경 내역 탭 안 "감시 중인 법령" 보기(?watch=1, 2026-12-07 51단계에 관련 법령 탭을 옮김). 옛 주소 ?tab=laws 도 이 보기로 */
   lawWatch: boolean;
   lawSort: LawSort; // 관련 법령 탭 정렬(?lsort=eff|eff_old, 기본 name 이름 가나다순, 2026-12-05)
@@ -201,6 +201,8 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
     if (v.type) p.set("type", v.type);
     if (v.applies) p.set("applies", v.applies);
     if (v.sort !== "new") p.set("sort", v.sort);
+    // 54단계 버그 고침(58단계): "시행 예정 N건" 링크의 soon 이 감시 중인 법령 보기에서만 주소에 남던 것
+    if (v.soon && v.kind === "hazmat") p.set("soon", "1");
     if (v.period === "range") {
       if (v.from) p.set("from", v.from);
       if (v.to) p.set("to", v.to);

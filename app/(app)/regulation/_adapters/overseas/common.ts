@@ -169,6 +169,7 @@ export type ItcCase = {
   voteOn: string | null;
   determinationOn: string | null;
   ordersSummary: string; // 상무부 명령 "A-570-001 China 발령 1984-01-31" (참고만)
+  productGroup?: string; // 품목군 코드(CH 화학·의약 등, 58단계). 없으면 빈 글자
 };
 
 /** 조사 파일 한 번 받은 결과: 파일 안 갱신 시각(date 칸)과 수입 피해 조사 전부, 파일 전체 건수 */

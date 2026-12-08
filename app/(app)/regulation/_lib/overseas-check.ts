@@ -35,6 +35,7 @@
 // - regulation_changes 에는 넣지 않는다. 원문 제목 그대로(번역은 title_ko 에 따로, overseas-translate.ts).
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
+import { BROAD_LABEL, broadJudge, broadKeepIndiaChemList } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import {
@@ -415,6 +416,11 @@ async function collectSite(
         if (site.source === "in-egazette") {
           // 인도 관보(48단계 수정): 품목 이름 또는 품목 HS 코드가 제목에 있을 때만 남긴다. 규제 단어는 걸린 이유 표시용
           for (const h of egazetteItemHits(doc.title, items)) addFound(found, doc, h.no, [...h.terms, ...egazetteRuleWords(doc.title)]);
+          // 화학 전반(58단계): 우리 품목이 없어도 반덤핑·세이프가드·위험물 등 화학 제품 고시는 관련 품목 없이 남긴다(chem-broad.ts)
+          if (!found.has(doc.docKey)) {
+            const b = broadJudge(doc.title);
+            if (b.keep) found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL, ...b.words] });
+          }
           continue;
         }
         if (rulePatterns) {
@@ -438,6 +444,10 @@ async function collectSite(
         for (const q of queries) {
           const hit = q.terms.filter((t) => titleHas(doc.title, t, site.lang));
           if (hit.length) addFound(found, doc, q.no, hit);
+        }
+        // 화학 전반(58단계): 인도 화학석유화학부 QCO 목록은 목록이 화학이라 우리 품목이 없어도 남긴다(포대·실·섬유 같은 비화학 제품은 뺌)
+        if (site.source === "in-dcpc" && !found.has(doc.docKey) && broadKeepIndiaChemList(doc.title).keep) {
+          found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL] });
         }
       }
       // 중국 2곳: 본문에서 품목 이름·규제 단어·시행일(cn-body.ts). 이미 본 문서는 기억 표 결과를 다시 쓴다.
