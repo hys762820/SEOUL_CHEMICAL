@@ -206,7 +206,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   let customsFacts = check.factsFromCustoms(customs, itemLookup);
   let chemFacts = check.factsFromChem(chem, casLookup);
   // F. 식품첨가물공전(60단계): 일주일에 한 번 전체를 받아 우리 품목 기준을 화학물질 표 F 줄로 더한다. 받지 않는 날·실패한 날은
-  // F 를 "오늘 보지 않음"으로 두어 지난 기준을 지우지 않는다(failedSources). 처음 받는 날은 기준만(planTable baselineOnlySources)
+  // F 를 "오늘 보지 않음"으로 두어 지난 기준을 지우지 않는다(unseenSources). 처음 받는 날은 기준만(planTable baselineOnlySources)
   opts.progress?.("식품첨가물공전 확인 중");
   const food = await runFoodStep({
     adapter: getFoodAdditiveAdapter(),
@@ -218,11 +218,14 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     force: opts.forceFood,
   });
   if (food.ran && !food.error) chemFacts = [...chemFacts, ...food.facts];
+  // 실패한 출처(실행 결과·종료 코드). F 는 받다가 실패했을 때만 실패다: 받지 않는 날·키가 없어 건너뛴 날은 실패가 아니다(2026-12-08)
   const failedSources = new Set<ChangeSource>([
-    ...(!food.ran || food.error ? (["F"] as const) : []),
+    ...(food.ran && food.error ? (["F"] as const) : []),
     ...(customs.failures.length > 0 ? (["customs"] as const) : []),
     ...chem.failures.map((f) => f.source),
   ]);
+  // 오늘 보지 않은 출처(비교에서 지난 줄을 지우지 않음): 실패한 출처 + 받지 않은·건너뛴 F
+  const unseenSources = new Set<ChangeSource>([...failedSources, ...(!food.ran ? (["F"] as const) : [])]);
 
   log("");
   log("== 조회 건수");
@@ -353,8 +356,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 
   // ---- 4. 비교 ----
-  const c1 = check.planTable("regulation_customs_requirements", existingCustoms, customsFacts, failedSources);
-  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, failedSources);
+  const c1 = check.planTable("regulation_customs_requirements", existingCustoms, customsFacts, unseenSources);
+  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, unseenSources);
   // 위험물 지정·해제(49단계): 품목의 국내·해상 위험물 여부가 바뀌면 한 줄 더(hazmat-view.ts). 맨 앞에 둔다
   const failedCas = new Set(chem.failures.map((f) => `${f.cas}|${f.source}`));
   const hz = check.hazmatChanges(existingChem, chemFacts, c2.plan, failedCas);
@@ -379,7 +382,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       changes.filter((c) => isCustoms === (c.source === "customs") && c.change_type === type).length;
     log(
       `${name}: 추가 ${n("추가")} / 삭제 ${n("삭제")} / 값 변경 ${n("값 변경")} / 그대로 ${t.touch.length}줄` +
-        (t.skippedDeleteSources.length ? ` (조회 실패로 삭제 판단 건너뜀: ${t.skippedDeleteSources.join(", ")})` : ""),
+        (t.skippedDeleteSources.length ? ` (조회 실패·오늘 보지 않음으로 삭제 판단 건너뜀: ${t.skippedDeleteSources.join(", ")})` : ""),
     );
     for (const s of t.baselineOnlySources) {
       log(`  ${s}: 처음 붙인 출처 → 기준 저장 ${t.insert.filter((f) => f.source === s).length}줄 (변경 내역은 남기지 않음)`);

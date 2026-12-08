@@ -147,6 +147,11 @@ export async function runFoodStep(opts: {
   today: string;
   force?: boolean;
 }): Promise<FoodStep> {
+  // 키(REGULATION_FOODSAFETY_KEY)가 없어 샘플 구현이면 받지 않고 건너뛴다(2026-12-08): "(샘플)" 줄이 품목 기준으로 저장되거나
+  // 지난 실제 기준이 지워지지 않게. 받지 않는 날과 같이 F 는 "오늘 보지 않음"(run-check.ts failedSources)이고, 실행 기록·실패 알림도 만들지 않는다(키 없음은 실패가 아님)
+  if (opts.adapter.source === "sample") {
+    return { ran: false, facts: [], rows: 0, matched: 0, calls: 0, error: null, note: "키(REGULATION_FOODSAFETY_KEY)가 없어 받지 않고 건너뜀" };
+  }
   const due = opts.force ? { due: true, lastSuccess: null } : await foodDueToday(opts.db, opts.now);
   if (!due.due) {
     return { ran: false, facts: [], rows: 0, matched: 0, calls: 0, error: null, note: `오늘은 받지 않음(지난 받기 ${due.lastSuccess?.slice(0, 10) ?? "-"}, ${FOOD_FULL_EVERY_DAYS}일마다)` };
