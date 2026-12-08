@@ -43,9 +43,10 @@ function Change({ diff, pct, base, className = "" }: { diff: number | null; pct:
   );
 }
 
+/** 국기: 둥근 모서리 직사각형으로 국기 전체가 보이게(2026-12-08 담당자 요청: 동그라미 안에서 잘려 보임). size 는 너비(높이는 2:3 비율) */
 function RoundFlag({ code, size }: { code: FxCode; size: string }) {
   return (
-    <span className={`flex ${size} flex-none items-center justify-center overflow-hidden rounded-full shadow-[0_0_0_1px_rgba(31,42,97,0.1),0_1px_3px_rgba(31,42,97,0.12)] [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-none [&>svg]:rounded-none [&>svg]:shadow-none`}>
+    <span className={`flex ${size} flex-none overflow-hidden rounded-[5px] shadow-[0_0_0_1px_rgba(31,42,97,0.12),0_1px_3px_rgba(31,42,97,0.12)] [&>svg]:h-auto [&>svg]:w-full [&>svg]:rounded-none [&>svg]:shadow-none`}>
       <Flag code={code} />
     </span>
   );
@@ -70,7 +71,7 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
               className={`group home-reveal flex min-w-0 cursor-pointer items-center gap-2.5 px-4 py-[clamp(12px,calc((100dvh_-_730px)/16_+_12px),17px)] text-left transition-colors duration-200 hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${FX_CELL}`}
               style={{ animationDelay: `${120 + i * 70}ms` }}
             >
-              <RoundFlag code={r.code} size="size-8" />
+              <RoundFlag code={r.code} size="w-[34px]" />
               <span className="min-w-0">
                 <span className="flex items-center gap-1.5 text-[14px] leading-tight font-bold tracking-[0.02em] text-ink">
                   {r.code}
@@ -130,7 +131,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
       <div className="px-6 pt-5 pb-6 max-[560px]:px-4">
         {/* 머리: 국기 · 통화 · 이름 · 닫기 */}
         <div className="flex items-center gap-3">
-          <RoundFlag code={rate.code} size="size-10" />
+          <RoundFlag code={rate.code} size="w-[44px]" />
           <div className="min-w-0">
             <h2 id="fx-dialog-title" className="text-[18px] leading-tight font-bold tracking-[-0.02em]">
               {rate.code} <span className="font-semibold text-muted">{CURRENCY[rate.code]}</span>

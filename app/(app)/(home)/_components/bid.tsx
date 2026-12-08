@@ -54,7 +54,8 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
         }
       />
 
-      <Section title="마감 가까운 공고" right="오늘·어제 신규">
+      {/* '마감 가까운 공고 · 오늘·어제 신규' 작은 제목은 뺐다(2026-12-08 담당자 요청) */}
+      <Section>
         {upcoming.length === 0 ? (
           <Empty className="text-left">오늘과 어제 등록된 신규 공고가 없습니다.</Empty>
         ) : (

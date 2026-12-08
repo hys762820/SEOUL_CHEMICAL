@@ -89,7 +89,8 @@ export function Card({
       style={{ animationDelay: `${delay}ms` }}
     >
       {/* 위아래 여백은 화면이 낮으면 조금 줄인다(730px 12px → 16px). 홈이 스크롤 없이 한 화면에 들어오게 */}
-      <header className="flex items-center gap-2 px-5 pt-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)]">
+      {/* 머리 밑에 구분선(2026-12-08 담당자 요청: 모든 카드 같게) */}
+      <header className="mx-5 flex items-center gap-2 border-b border-[#eef1f6] pt-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)] pb-3">
         <Icon name={icon} size={18} className="text-brand-navy" />
         <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
         <span className="ml-auto min-w-0 truncate text-[11.5px] text-faint">{meta}</span>
@@ -104,7 +105,7 @@ export function Card({
 export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; title: string; className?: string }) {
   return (
     <section className={`${SHELL} ${className}`} aria-busy="true">
-      <header className="flex items-center gap-2 px-5 pt-4">
+      <header className="mx-5 flex items-center gap-2 border-b border-[#eef1f6] pt-4 pb-3">
         <Icon name={icon} size={18} className="text-brand-navy" />
         <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
       </header>
@@ -172,13 +173,16 @@ export function Metric({
 }
 
 /** 가는 선 + 작은 제목(오른쪽에 옅은 보조 글자) */
-export function Section({ title, right, className = "", children }: { title: string; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
+export function Section({ title, right, className = "", children }: { title?: string; right?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
     <div className={`mt-2.5 border-t border-line-soft pt-2.5 ${className}`}>
-      <p className="mb-0.5 flex items-center justify-between text-[12px] font-semibold text-faint">
-        {title}
-        {right !== undefined && <span className="font-normal tabular-nums">{right}</span>}
-      </p>
+      {/* 작은 제목이 없으면(규제 · 입찰 목록) 선만 긋는다 */}
+      {(title || right !== undefined) && (
+        <p className="mb-0.5 flex items-center justify-between text-[12px] font-semibold text-faint">
+          {title}
+          {right !== undefined && <span className="font-normal tabular-nums">{right}</span>}
+        </p>
+      )}
       {children}
     </div>
   );

@@ -71,7 +71,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
           {/* 관세환율(왼쪽 2칸, 아래 뉴스 카드와 오른쪽 끝을 맞춤) · 시계와 날짜(오른쪽 1칸, 오늘 배차 위). 2026-12-08 담당자 요청 */}
           <div className={`grid ${GAP} min-[1100px]:grid-cols-3`}>
-            <div className="min-w-0 min-[1100px]:col-span-2">
+            {/* 환율 카드는 시계 카드와 높이를 맞춘다(같은 줄에서 늘어남) */}
+            <div className="min-w-0 min-[1100px]:col-span-2 [&>section]:h-full">
               <Suspense fallback={<FxStripLoading />}>
                 <FxStrip />
               </Suspense>

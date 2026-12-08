@@ -137,3 +137,27 @@
     transform: none;
   }
 }
+
+/* 눈 예보 눈사람: 바닥을 축으로 좌우로 살짝 흔들림(2026-12-08) */
+@keyframes home-snowman-sway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+.home-snowman {
+  transform-origin: 50% 100%;
+  animation: home-snowman-sway 3s ease-in-out infinite;
+}
+/* 눈사람 둘레에 내리는 눈: 세 번 내리고 사라짐 */
+@keyframes home-snowman-flake {
+  0% { transform: translateY(-2px); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(34px); opacity: 0; }
+}
+.home-snowman-flake {
+  opacity: 0;
+  animation: home-snowman-flake 2.2s linear 3 both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-snowman { animation: none; }
+  .home-snowman-flake { animation: none; display: none; }
+}

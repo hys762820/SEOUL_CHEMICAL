@@ -34,7 +34,8 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
         <LoadFailed>규제 요약을 불러오지 못했습니다.</LoadFailed>
       )}
 
-      <Section title="다가오는 기한" right="30일 안">
+      {/* '다가오는 기한 · 30일 안' 작은 제목은 뺐다(2026-12-08 담당자 요청) */}
+      <Section>
         {!deadlines.ok ? (
           <LoadFailed>다가오는 기한을 불러오지 못했습니다.</LoadFailed>
         ) : deadlines.value.length === 0 ? (
