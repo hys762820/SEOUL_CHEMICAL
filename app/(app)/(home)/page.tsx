@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { BidCard } from "./_components/bid";
 import { CardSkeleton } from "./_components/card";
-import { HeaderClock } from "./_components/clock";
+import { ClockCard } from "./_components/clock";
 import { DeliveryTodayCard } from "./_components/delivery-today";
 import { FxStrip, FxStripLoading } from "./_components/fx-strip";
 import { NewsCard } from "./_components/news";
@@ -48,7 +48,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <div className={`relative flex flex-col ${GAP}`}>
           <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <h1 className="text-[24px] leading-tight font-extrabold tracking-[-0.035em] text-ink">오늘의 브리핑</h1>
-            <HeaderClock initial={seoulHourMinute()} dateLabel={todayFullLabel()} />
             {/* 눈 예보가 있을 때만 알림 + 눈 10초. 예보를 읽는 동안에도 나머지는 먼저 보인다 */}
             <Suspense fallback={null}>
               <Snow preview={preview} />
@@ -70,9 +69,15 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </nav>
           </header>
 
-          <Suspense fallback={<FxStripLoading />}>
-            <FxStrip />
-          </Suspense>
+          {/* 관세환율(왼쪽 2칸, 아래 뉴스 카드와 오른쪽 끝을 맞춤) · 시계와 날짜(오른쪽 1칸, 오늘 배차 위). 2026-12-08 담당자 요청 */}
+          <div className={`grid ${GAP} min-[1100px]:grid-cols-3`}>
+            <div className="min-w-0 min-[1100px]:col-span-2">
+              <Suspense fallback={<FxStripLoading />}>
+                <FxStrip />
+              </Suspense>
+            </div>
+            <ClockCard initial={seoulHourMinute()} dateLabel={todayFullLabel()} />
+          </div>
         </div>
 
         <div className={`grid ${GAP} min-[1100px]:flex-1 min-[1100px]:grid-cols-3`}>

@@ -67,7 +67,7 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
               onClick={() => setOpen(r.code)}
               aria-haspopup="dialog"
               aria-label={`${CURRENCY[r.code]} 관세환율 자세히 보기`}
-              className={`group home-reveal flex min-w-0 cursor-pointer items-center gap-3 px-5 py-[clamp(12px,calc((100dvh_-_730px)/16_+_12px),17px)] text-left transition-colors duration-200 hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${FX_CELL}`}
+              className={`group home-reveal flex min-w-0 cursor-pointer items-center gap-2.5 px-4 py-[clamp(12px,calc((100dvh_-_730px)/16_+_12px),17px)] text-left transition-colors duration-200 hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${FX_CELL}`}
               style={{ animationDelay: `${120 + i * 70}ms` }}
             >
               <RoundFlag code={r.code} size="size-8" />
@@ -82,7 +82,7 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
                 </span>
               </span>
               <span className="ml-auto flex-none text-right">
-                <span className="block text-[21px] leading-none font-bold tracking-[-0.025em] text-ink tabular-nums">
+                <span className="block text-[20px] leading-none font-bold tracking-[-0.025em] whitespace-nowrap text-ink tabular-nums">
                   {r.rate !== null ? <CountUp value={r.rate} decimals={r.rate < 1 ? 4 : 2} /> : "—"}
                   <span className="ml-0.5 text-[11.5px] font-semibold tracking-normal text-faint">원</span>
                 </span>

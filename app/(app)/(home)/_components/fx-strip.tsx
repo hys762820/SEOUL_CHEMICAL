@@ -13,7 +13,7 @@ import { FX_BOARD, FX_CELL } from "./fx-layout";
 /** 팝업 추이 그림에 쓰는 주 수 */
 const HISTORY_WEEKS = 12;
 
-const FRAME = `${SHELL} home-reveal overflow-hidden`;
+const FRAME = `${SHELL} home-reveal overflow-hidden @container`;
 
 export async function FxStrip() {
   const today = seoulToday();
