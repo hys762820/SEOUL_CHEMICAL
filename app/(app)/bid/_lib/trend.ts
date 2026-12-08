@@ -20,6 +20,8 @@ export type TrendPoint = {
   noticeNo: string;
   noticeName: string;
   instName: string | null;
+  /** 공고의 계약방법(수의계약, 제한경쟁, 일반경쟁 등) */
+  contractMethod: string | null;
   itemId: number | null;
   /** 개찰 일시(ISO) */
   openedAt: string;
@@ -53,6 +55,7 @@ type NoticeLite = {
   is_latest: boolean;
   notice_name: string;
   demand_inst_name: string | null;
+  contract_method: string | null;
   budget_amount: number | null;
   estimated_price: number | null;
   vat_amount: number | null;
@@ -100,7 +103,7 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
       (from, to) =>
         db
           .from("bid_notices")
-          .select("id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id")
+          .select("id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, contract_method, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id")
           .eq("source", source)
           .order("id")
           .range(from, to),
@@ -177,6 +180,7 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
       noticeNo: result.notice_no,
       noticeName: notice.notice_name,
       instName: notice.demand_inst_name,
+      contractMethod: notice.contract_method,
       itemId: lot ? lot.matched_item_id : notice.matched_item_id,
       openedAt: result.opened_at,
       tonPrice: Math.round(price.withoutVat),

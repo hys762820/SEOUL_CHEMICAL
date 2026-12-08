@@ -7,6 +7,7 @@ import { SampleNotice } from "../_components/badges";
 import { ItemSelect } from "../_components/item-select";
 import { Segmented } from "../_components/segmented";
 import { TrendChart } from "../_components/trend-chart";
+import { METHOD_GROUPS, parseMethodGroup, pickByMethod } from "../_lib/contract-method";
 import { DEFAULT_DAILY_CAP, getBackfillState } from "../_lib/backfill";
 import { formatDate, formatNumber, formatWon } from "../_lib/format";
 import { parseItemIds } from "../_lib/item-param";
@@ -56,7 +57,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const period = PERIODS.find((p) => p.value === one(params.period)) ?? PERIODS[4];
   const since = periodSince(period, now);
   // 공고 상세의 예상 낙찰 단가와 같은 함수로 계산한다.
-  const points = pickPoints(trend.points, { itemId: item?.id, since });
+  const periodPoints = pickPoints(trend.points, { itemId: item?.id, since });
+  // 수의계약과 경쟁입찰은 단가 수준이 달라 갈라 볼 수 있게 한다. 계약방법이 빈 공고는 '전체'에서만 보인다.
+  const method = parseMethodGroup(one(params.method));
+  const points = pickByMethod(periodPoints, method.value);
+  const methodCount = (value: "private" | "open") => pickByMethod(periodPoints, value).length;
+  const href = (next: { item?: number; period?: string; method?: string }) => {
+    const query = new URLSearchParams();
+    const itemId = next.item ?? item?.id;
+    if (itemId) query.set("item", String(itemId));
+    query.set("period", next.period ?? period.value);
+    const methodValue = next.method ?? method.value;
+    if (methodValue !== "all") query.set("method", methodValue);
+    return `/bid/trend?${query}`;
+  };
   const stats = priceStats(points);
   const medians = monthlyMedians(points);
   // 화면 위 큰 숫자: 가장 최근 달의 중앙값과, 기간 첫 달에서 얼마나 달라졌는지.
@@ -68,6 +82,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const lowMonth = medians.length ? medians.reduce((a, b) => (b.median < a.median ? b : a)) : null;
   const itemName = item?.name ?? "이 품목";
   const periodText = period.months ? `최근 ${period.label}` : "받은 자료 전체";
+  const methodText = method.value === "all" ? "" : ` ${method.label}`;
   const toChart = (basis: "contract" | "award") =>
     points.filter((point) => point.basis === basis).map((point) => ({ t: new Date(point.openedAt).getTime(), price: point.tonPrice, label: point.noticeName }));
 
@@ -78,14 +93,15 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <ItemSelect items={items.map((one) => ({ id: one.id, name: one.name, href: `/bid/trend?item=${one.id}&period=${period.value}` }))} selectedId={item?.id} />
-          <Segmented label="기간" options={PERIODS.map((p) => ({ label: p.label, href: `/bid/trend?${item ? `item=${item.id}&` : ""}period=${p.value}`, active: p.value === period.value }))} />
+          <ItemSelect items={items.map((one) => ({ id: one.id, name: one.name, href: href({ item: one.id }) }))} selectedId={item?.id} />
+          <Segmented label="계약방법" options={METHOD_GROUPS.map((group) => ({ label: group.label, href: href({ method: group.value }), active: group.value === method.value }))} />
+          <Segmented label="기간" options={PERIODS.map((p) => ({ label: p.label, href: href({ period: p.value }), active: p.value === period.value }))} />
         </div>
 
         {lastMonth && (
           <div className="mb-4">
             <p className="text-[14px] text-ink">
-              {itemName}의 {periodText} 낙찰 단가는 {lastMonth.month} 중앙값이 <b>{formatWon(lastMonth.median)}</b>
+              {itemName}의 {periodText}{methodText} 낙찰 단가는 {lastMonth.month} 중앙값이 <b>{formatWon(lastMonth.median)}</b>
               {change === null ? "입니다." : Math.abs(change) < 0.05 ? `이고, 기간 첫 달(${firstMonth!.month})과 같습니다.` : `이고, 기간 첫 달(${firstMonth!.month})보다 ${Math.abs(change).toFixed(1)}% ${change > 0 ? "올랐습니다" : "내렸습니다"}.`}
             </p>
             <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -111,13 +127,16 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </div>
 
         {recent.length === 0 ? (
-          <p className="py-12 text-center text-muted">이 기간에 단가를 계산할 수 있는 낙찰이 없습니다. 기간을 넓히거나 아래에서 과거 자료를 받아 보세요.</p>
+          <p className="py-12 text-center text-muted">이 기간에 단가를 계산할 수 있는{methodText} 낙찰이 없습니다. 기간을 넓히거나 아래에서 과거 자료를 받아 보세요.</p>
         ) : (
           <TrendChart contractPoints={toChart("contract")} awardPoints={toChart("award")} medians={medians} />
         )}
         <p className="mt-3 text-[12.5px] text-muted">
           선은 달마다의 중앙값이고, 흐린 점 하나가 공고 하나입니다. 선 위 숫자는 가장 높은 달, 가장 낮은 달, 마지막 달의 값입니다. 계약정보가 있으면 계약 업체의 단가를, 없으면 최종 낙찰자의 단가를 씁니다. 톤수를 알 수 없는 공고(품목 여러 개, &lsquo;1식&rsquo; 등)는 뺐습니다:
           전체 품목 합쳐 {formatNumber(trend.excluded)}건 제외, {formatNumber(trend.points.length)}건 사용.
+        </p>
+        <p className="mt-1 text-[12.5px] text-muted">
+          이 품목, 이 기간의 공고 {formatNumber(periodPoints.length)}건 가운데 수의계약 {formatNumber(methodCount("private"))}건, 경쟁입찰(제한·일반·지명경쟁) {formatNumber(methodCount("open"))}건입니다. 수의계약은 대체로 물량이 작아 두 쪽의 단가를 그대로 견주기는 어렵습니다.
         </p>
         <p className="mt-1 text-[12px] text-faint">출처: 조달청 나라장터 개찰 결과와 계약 정보 · 톤당 단가, 부가세 제외 · {formatDate(now.toISOString())} 기준</p>
       </Panel>
@@ -126,12 +145,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <Panel>
           <h2 className="mb-2 text-[15px] font-extrabold text-ink">최근 낙찰</h2>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-[13.5px]">
+            <table className="w-full min-w-[900px] border-collapse text-[13.5px]">
               <thead>
                 <tr className="border-b border-line text-left text-[12.5px] text-faint">
                   <th className="px-2 py-2 font-semibold">개찰일</th>
                   <th className="px-2 py-2 font-semibold">공고명</th>
                   <th className="px-2 py-2 font-semibold">수요기관</th>
+                  <th className="px-2 py-2 font-semibold">계약방법</th>
                   <th className="px-2 py-2 font-semibold">실제 공급 업체</th>
                   <th className="px-2 py-2 text-right font-semibold">톤수</th>
                   <th className="px-2 py-2 text-right font-semibold">톤당 단가</th>
@@ -147,6 +167,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         </Link>
                       </td>
                       <td className="px-2 py-2 text-muted">{point.instName ?? "-"}</td>
+                      <td className="px-2 py-2 whitespace-nowrap text-muted">{point.contractMethod ?? "-"}</td>
                       <td className="px-2 py-2 text-ink">
                         {point.suppliers.join(", ") || "-"}
                         {point.basis === "award" && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-faint">계약 전</span>}
