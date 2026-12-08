@@ -210,9 +210,10 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
             {/* 공급자: 회사명 · 주소 · 등록번호 · TEL · FAX 를 늘 같은 자리에(값은 기본값 탭, 2026-12-08 담당자 요청). 직인 · 로고 이미지는 위에 얹는다 */}
             {/* 오른쪽으로 조금 옮기고 줄 간격을 넓혀 받는 곳 줄 높이까지 채운다(2026-12-08 담당자 요청) */}
             <div className="pt-1 pl-9 text-[1.05em] leading-[2.3]">
-              <p className="min-h-[1.6em] text-[1.3em] font-extrabold break-words">{supplier.name}</p>
-              {/* 주소 · 등록번호 · TEL · FAX 는 회사명보다 안쪽(오른쪽)으로(2026-12-08 담당자 요청) */}
-              <div className="pl-[44px]">
+              {/* 회사명은 조금 크게, 오른쪽 아래로(2026-12-08 담당자 요청) */}
+              <p className="mt-6 min-h-[1.6em] pl-[66px] text-[1.5em] leading-[1.6] font-extrabold break-words">{supplier.name}</p>
+              {/* 주소 · 등록번호 · TEL · FAX 는 회사명보다 조금 안쪽 · 아래로(2026-12-08 담당자 요청) */}
+              <div className="mt-4 pl-[80px]">
                 {!hidden("address") && <p className="break-words">주소 : {supplier.address}</p>}
                 {!hidden("regNo") && <p>등록번호 : {supplier.regNo}</p>}
                 <p className="flex flex-wrap gap-x-6">
