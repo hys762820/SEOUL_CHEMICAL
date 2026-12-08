@@ -2,16 +2,16 @@
 
 // 공동주택(아파트) 공공자료 받기. 받아 두면 접수에서 관리사무소 전화 · 팩스번호로 단지명과 주소가 바로 나온다.
 // [받기]를 누르면 남은 것이 없을 때까지 이어서 받는다(한 번에 약 40초씩, 1초에 1곳쯤, 처음 전국은 약 6시간). 수도권부터 받는다.
-// 포털이 막으면 5분 쉬고 더 천천히 이어 받는다.
+// 포털이 막으면 1분마다 다시 시도하고, 풀리면 조금 더 천천히 이어 받는다.
 // 창을 닫으면 멈추고, 다시 누르면 이어 받는다.
 
 import { useRef, useState } from "react";
 import type { ApartmentProgress, SyncResult } from "../_lib/apartments";
 
 /** 단지 하나에 쓰는 시간(밀리초). 막히면 늘리고, 막힘 없이 끝난 묶음 뒤에는 조금 줄인다(_lib/apartments.ts 의 범위와 같게) */
-const GAP = { start: 1000, min: 800, max: 3000 };
-/** 포털이 막으면 쉬는 시간(실측: 약 4분 반 동안 막힌다) */
-const BLOCK_WAIT_MS = 300_000;
+const GAP = { start: 1000, min: 1000, max: 3000 };
+/** 포털이 막으면 쉬었다 다시 시도하는 간격(실측: 막힘은 1분~4분 반) */
+const BLOCK_WAIT_MS = 60_000;
 import { buttonClass, primaryButtonClass } from "./fields";
 
 function when(iso: string | null): string {
@@ -40,7 +40,7 @@ export function ApartmentSync({ initial }: { initial: ApartmentProgress }) {
         if (!result.more || stop.current) break;
         // 포털이 잠시 막았으면 1분 쉬고 이어 받는다
         if (result.blocked) {
-          gap = Math.min(GAP.max, Math.round(gap * 1.5));
+          gap = Math.min(GAP.max, Math.round(gap * 1.2));
           await new Promise((resolve) => setTimeout(resolve, BLOCK_WAIT_MS));
         } else {
           gap = Math.max(GAP.min, Math.round(gap * 0.97));

@@ -21,10 +21,10 @@ const LIST_ROWS = 1000;
 const CONCURRENCY = 1;
 /**
  * 한 곳에 쓰는 최소 시간(기본값). 부르는 쪽이 gapMs 로 바꾼다: 막히면 늘리고, 잘 되면 줄인다.
- * 2026-12-07 실측: 1초 간격으로 400번 이어서 모두 성공. 초당 3번 이상은 수십 번 만에 막혔고, 막히면 약 4분 반 동안 모든 호출이 안 된다.
+ * 2026-12-07 실측: 1초 간격으로 400번 이어서 모두 성공, 0.8초 간격은 몇 분 만에 막힘. 초당 3번 이상은 수십 번 만에 막혔고, 막히면 약 4분 반 동안 모든 호출이 안 된다.
  */
 export const DEFAULT_GAP_MS = 1000;
-export const MIN_GAP_MS = 800;
+export const MIN_GAP_MS = 1000;
 export const MAX_GAP_MS = 3000;
 /** 잠깐 생긴 오류면 다시 부르는 횟수 */
 const RETRIES = 3;
@@ -197,11 +197,11 @@ export async function syncApartments(gapMs = DEFAULT_GAP_MS, budgetMs = DEFAULT_
     ...base,
     ok: !error,
     done,
-    // 막힘이면 5분 뒤 이어 받는다. 다른 오류(하루 한도 · 키)면 자동으로 이어 받지 않는다
+    // 막힘이면 1분마다 다시 시도해 풀리면 이어 받는다. 다른 오류(하루 한도 · 키)면 자동으로 이어 받지 않는다
     more: (!error || blocked) && remaining > 0,
     blocked,
     message: blocked
-      ? `${done.toLocaleString()}곳 받음. 공공데이터포털이 잠시 막아 5분 뒤 이어 받습니다(${remaining.toLocaleString()}곳 남음)`
+      ? `${done.toLocaleString()}곳 받음. 공공데이터포털이 잠시 막아 1분 뒤 다시 시도합니다(${remaining.toLocaleString()}곳 남음, ${error.replace(/^.*\((.*)\)$/, "$1")})`
       : error
       ? `${done.toLocaleString()}곳 받고 멈췄습니다: ${error}`
       : remaining > 0
