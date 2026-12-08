@@ -4,6 +4,19 @@
 
 ## 화면
 
+- **2026-12-08(68단계) EU CLP 부속서 VI 개정 감시**(eu-cellar 안, migration 없음, 담당자 승인)
+  - 까닭: EU 조화 분류는 CLP(Regulation (EC) No 1272/2008) 부속서 VI 표에 있고, 바꾸는 위임규정(ATP) 제목에는 물질 이름이 없어 제목 거르기로는 놓친다.
+  - 매일(해외 확인 06:30): CLP 를 고치는 법령 목록 SPARQL 1번(관계 amends 32008R1272, 2020-01-01 이후, `eu-cellar/real.ts clpAmendments`).
+    지난 성공 실행 기록 note "CLP 본 …"(`_lib/eu-clp.ts`)에 없는 CELEX 만 새 개정 → 그날만 본문 HTML 1번(`fetchActLines`, publications.europa.eu/resource/celex/…).
+    첫날(기록 없음)은 지금 목록을 모두 "이미 본 것"으로 채우고 본문은 열지 않는다(2026-12-08 dry-run: 17건). 본문 받기가 실패한 CELEX 는 "본 것"에 넣지 않아 다음 날 다시 연다.
+  - 맞추기(`clpAnnexHits`): 표 행만. CAS 그대로, 또는 칸을 ";"·"," 로 나눈 조각이 품목 영어 이름과 통째로 같을 때(foramsulfuron 이름 속 "…urea" 는 아님).
+    걸리면 해외 규제 목록 EU 줄(걸린 말 "부속서 VI 과망간산칼륨(7722-64-7) 분류 변경"), 안 걸리면 화학 전반(DB 에만, 제목 "CLP" 단어로 잡힌 줄이어도 숨김).
+  - "품목 분류 변경" 카드에는 넣지 않는다. 메일은 새 해외 문서 묶음으로. 통합본(약 28MB)은 받지 않는다. 올해 이력(--load-history)에서는 하지 않는다(2026 개정은 32026R2382 하나, 우리 품목 없음).
+  - 표 밖 문장(삭제·정정 문장 등)에 우리 CAS 만 나오면 EU 줄에 "부속서 VI ○○(CAS) 언급 — 본문 확인 필요"(문장 뜻은 읽지 않으므로 사람이 확인). 표 행에서 걸린 품목은 겹쳐 넣지 않는다.
+    표 밖 문장은 CAS 만 본다(이름은 보지 않음).
+  - 2026-12-08 시험(../regulation-output/68-clp/): 2020~ CLP 개정 17건, 부속서 VI 를 고치는 11건 본문에 우리 품목 0건. 통합본 02008R1272-20270101 기준 우리 품목 7종 등재
+    (염화칼슘 Eye Irrit. 2, 인산 Skin Corr. 1B, 가성소다 Skin Corr. 1A, 염화암모늄 Acute Tox. 4*·Eye Irrit. 2, 소다회 Eye Irrit. 2, 중아황산소다 Acute Tox. 4*, 과망간산칼륨 Ox. Sol. 2·Repr. 2·Acute Tox. 4*·Aquatic 1).
+
 - **2026-12-08(65단계) 베트남 전자관보 수출 문서 부속표**(담당자 승인: 수출 쪽만, migration 없음)
   - 매일: 그날 RSS 새 문서 중 제목(성조 무시)에 xuất khẩu·thuế xuất khẩu·biểu thuế xuất khẩu·hạn ngạch xuất khẩu·cấm xuất khẩu·tạm ngừng xuất khẩu 가 있고
     제목에 품목이 없는 문서만 상세 1번 + 첨부 DOCX 1번(10MB 이하, `vn-congbao/real.ts fetchAnnexLines`). "nhập khẩu"(수입)만 있는 문서는 열지 않는다(회사는 베트남에서 사 오는 쪽).

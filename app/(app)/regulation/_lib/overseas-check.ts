@@ -38,6 +38,7 @@
 import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList } from "./chem-broad";
 import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoExportTitle, loadCongbaoLastId, loadVanbanNumbers } from "./vn-congbao";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
+import { clpAnnexHits, clpSeenNote, loadClpSeen } from "./eu-clp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import {
@@ -251,6 +252,12 @@ export type SiteRun = {
   annexOpened?: number;
   /** 베트남 전자관보(65단계): 다음 매일 실행에 넘길 마지막 문서 번호(실행 기록 note). 부속표 받기가 실패하면 올리지 않는다 */
   congbaoLastId?: number;
+  /** EU CLP 부속서 VI 감시(68단계, eu-cellar): 다음 실행에 넘길 이미 본 CLP 개정 CELEX(실행 기록 note). 감시하지 않은 실행은 없음 */
+  clpSeen?: string[];
+  /** EU CLP: 새 개정 수 / 본문을 연 수 / 첫날 "이미 본 것"으로 채움 */
+  clpNew?: number;
+  clpOpened?: number;
+  clpBaseline?: boolean;
 };
 
 export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string };
@@ -365,6 +372,10 @@ async function collectSite(
   let annexOpened = 0; // 베트남 전자관보 부속표를 연 문서 수(65단계)
   let annexFailed = false;
   let congbaoLastId: number | undefined;
+  let clpSeenOut: string[] | undefined; // EU CLP(68단계)
+  let clpNew = 0;
+  let clpOpened = 0;
+  let clpBaseline = false;
   let capNote = "";
   let listSize: number | null = null;
   const body = { fetches: 0, fromMemory: 0, notFound: 0, checks: [] as BodyCheckRow[], hits: [] as SiteRun["bodyHits"] };
@@ -488,6 +499,47 @@ async function collectSite(
         // 화학 전반(58단계): 인도 화학석유화학부 QCO 목록은 목록이 화학이라 우리 품목이 없어도 남긴다(포대·실·섬유 같은 비화학 제품은 뺌)
         if (site.source === "in-dcpc" && !found.has(doc.docKey) && broadKeepIndiaChemList(doc.title).keep) {
           found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL] });
+        }
+      }
+      // EU CLP 부속서 VI(68단계): CLP 를 고치는 법령 목록 1번 → 이미 본 CELEX 가 아닌 새 개정만 본문 1번 → 표 행에서 우리 CAS·영어 이름.
+      // 첫날(기록 없음)은 목록을 모두 "이미 본 것"으로 채우고 본문은 열지 않는다. 올해 이력(fill)·감시 옵션이 없으면 하지 않는다.
+      if (site.source === "eu-cellar" && listOpts.clpSeen !== undefined && adapter.clpAmendments && !client.stopped) {
+        try {
+          const amendments = await adapter.clpAmendments(client);
+          const before = new Set(listOpts.clpSeen ?? []);
+          clpBaseline = listOpts.clpSeen === null;
+          const fresh = clpBaseline ? [] : amendments.filter((a) => !before.has(a.docKey));
+          clpNew = fresh.length;
+          const failed = new Set<string>();
+          for (const a of fresh) {
+            if (client.stopped) {
+              failed.add(a.docKey);
+              continue;
+            }
+            try {
+              const lines = adapter.fetchActLines ? await adapter.fetchActLines(client, a.docKey) : null;
+              clpOpened += 1;
+              const hits = lines ? clpAnnexHits(lines, items) : [];
+              if (hits.length) {
+                const cur = found.get(a.docKey);
+                if (cur) found.set(a.docKey, { ...cur, matchedTerms: cur.matchedTerms.filter((t) => t !== BROAD_LABEL) });
+                for (const h of hits) addFound(found, a, h.no, h.terms);
+              } else {
+                // 우리 품목이 없는 개정: 제목 "CLP" 단어로 잡혔어도 화학 전반(DB 에만, 화면에 안 보임)
+                const cur = found.get(a.docKey);
+                if (!cur || cur.itemNos.length === 0) found.set(a.docKey, { ...(cur ?? a), itemNos: [], matchedTerms: [BROAD_LABEL, "CLP 부속서 개정"] });
+              }
+            } catch (e) {
+              failed.add(a.docKey); // 다음 날 다시 연다
+              if (e instanceof SiteStopError) client.stopped ??= e.message;
+              errors.push(`CLP ${a.docKey}: ${errText(e)}`);
+            }
+          }
+          clpSeenOut = [...new Set([...before, ...amendments.map((a) => a.docKey).filter((c) => !failed.has(c))])];
+        } catch (e) {
+          if (e instanceof SiteStopError) client.stopped ??= e.message;
+          errors.push(`CLP 개정 목록: ${errText(e)}`);
+          clpSeenOut = listOpts.clpSeen ?? undefined; // 지난 값 그대로
         }
       }
       // 베트남 전자관보(65단계): 다음 매일 실행이 새 문서로 볼 기준 번호. 부속표 받기가 실패했으면 지난 값 그대로(다음 날 다시 연다)
@@ -628,6 +680,7 @@ async function collectSite(
     bodyHits: body.hits,
     refLog,
     ...(site.source === "vn-congbao" ? { annexOpened, congbaoLastId } : {}),
+    ...(site.source === "eu-cellar" && clpSeenOut ? { clpSeen: clpSeenOut, clpNew, clpOpened, clpBaseline } : {}),
     skippedReason,
     saved: false,
     effectiveFetches: 0,
@@ -1017,6 +1070,10 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
   if (run.dupSkipped) parts.push(`베트남 법령문서와 같은 번호라 뺌 ${run.dupSkipped}건`);
   if (run.annexOpened) parts.push(`부속표 연 수출 문서 ${run.annexOpened}건`);
   if (run.congbaoLastId) parts.push(`${CONGBAO_LAST_ID_NOTE} ${run.congbaoLastId}`);
+  if (run.clpSeen) {
+    parts.push(run.clpBaseline ? `CLP 개정 첫 기준 ${run.clpSeen.length}건(본문 열지 않음)` : `CLP 새 개정 ${run.clpNew ?? 0}건(본문 ${run.clpOpened ?? 0}번)`);
+    parts.push(clpSeenNote(run.clpSeen));
+  }
   const h = run.history;
   if (h) {
     parts.push(`기존 줄 고침 ${h.refreshed}건(공포일 ${h.publishedChanged}, 품목 ${h.itemsChanged})`);
@@ -1156,6 +1213,16 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   }
 
   // 베트남 전자관보(65단계): 매일은 지난 성공 실행의 마지막 문서 번호보다 큰 문서만 새 문서로 보고 부속표를 연다(기록이 없으면 그날 RSS 의 수출 문서 모두)
+  // EU CLP 부속서 VI(68단계): 매일만. 지난 성공 실행의 이미 본 CLP 개정(없으면 null = 첫날 기준만). 읽지 못하면 감시를 건너뛴다(undefined)
+  let clpSeen: string[] | null | undefined;
+  if (!loadHistory && db && sites.some((s) => s.source === "eu-cellar")) {
+    try {
+      clpSeen = await loadClpSeen(db);
+      log(`EU CLP: ${clpSeen ? `이미 본 개정 ${clpSeen.length}건` : "기록 없음 → 오늘 목록을 기준으로만 채움"}`);
+    } catch (e) {
+      log(`EU CLP: 실행 기록을 읽지 못해 오늘은 건너뜀(${errText(e)})`);
+    }
+  }
   const congbaoAfterId =
     !loadHistory && db && sites.some((s) => s.source === "vn-congbao") ? await loadCongbaoLastId(db).catch(() => null) : null;
   if (congbaoAfterId != null) log(`베트남 전자관보: 지난 성공 실행의 마지막 문서 번호 ${congbaoAfterId} 보다 큰 수출 문서만 부속표를 연다`);
@@ -1177,7 +1244,9 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
           ? { fill: egazette.fill }
           : s.source === "vn-congbao"
             ? { fill: loadHistory, ...(congbaoAfterId != null ? { afterId: congbaoAfterId } : {}) }
-            : {},
+            : s.source === "eu-cellar" && !loadHistory
+              ? { clpSeen: clpSeen }
+              : {},
         opts.items,
       ),
     ),

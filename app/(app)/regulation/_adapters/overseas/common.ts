@@ -373,6 +373,11 @@ export type ListOptions = {
   fill?: boolean;
   /** 베트남 전자관보(65단계): 이 문서 번호(id)보다 큰 문서만 새 문서로 보고 부속표를 연다(지난 성공 실행 기록의 "전자관보 마지막 id"). 없으면 모두 */
   afterId?: number;
+  /**
+   * EU CLP 부속서 VI 감시(eu-cellar, 2026-12-08 68단계): 지난 성공 실행 기록에 남긴 "이미 본" CLP 개정 CELEX.
+   * null(기록 없음, 첫날) = 지금 목록을 모두 "이미 본 것"으로 채우고 본문은 열지 않는다. 없으면(undefined) CLP 감시를 하지 않는다
+   */
+  clpSeen?: string[] | null;
 };
 
 /**
@@ -417,6 +422,10 @@ export interface OverseasSiteAdapter {
    * 저장하지 않고 HS·품목 찾기에만 쓴다. DOCX 가 없거나 너무 크면 null
    */
   fetchAnnexLines?(client: PoliteClient, doc: { url: string }): Promise<string[] | null>;
+  /** EU CLP(68단계): 2020-01-01 이후 Regulation (EC) No 1272/2008 을 고치는 법령(CELLAR 관계 amends, SPARQL 1번) */
+  clpAmendments?(client: PoliteClient): Promise<OverseasDoc[]>;
+  /** EU CLP(68단계): 법령 하나의 영어 본문 HTML(CELLAR 자원 주소, 1번) → 글자 줄(표는 행마다 칸을 " | "). 본문은 저장하지 않는다. HTML 이 아니면 null */
+  fetchActLines?(client: PoliteClient, celex: string): Promise<string[] | null>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }
