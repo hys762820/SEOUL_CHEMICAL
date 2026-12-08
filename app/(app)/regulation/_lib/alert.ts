@@ -3,6 +3,7 @@
 // 메일에는 변경 내역과 오래 불러오지 못한 출처(출처·품목 이름·처음 실패한 날)만 넣는다. 요청 주소, 키, DB 주소, 오류 원문은 넣지 않는다.
 // 조회 실패는 매일 확인에서 FAILURE_STREAK_ALERT(3)번 이상 이어진 것만 넣는다(failure-streak.ts). 하루 이틀 실패는 넣지 않는다.
 
+import { DESIGNATION_BROAD_FIELD, GAZETTE_BROAD_FIELD, isBroadChangeField } from "./chem-broad";
 import type { EmailMessage } from "../_adapters/email";
 import { lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
 import type { Applies } from "./applicability";
@@ -57,6 +58,7 @@ const SOURCE_LABEL: Record<ChangeSource, string> = {
   C: SOURCE_INFO.C.label,
   D: SOURCE_INFO.D.label,
   E: SOURCE_INFO.E.label,
+  F: SOURCE_INFO.F.label,
   law: SOURCE_INFO.law.short,
 };
 
@@ -90,7 +92,9 @@ export function buildRegulationAlert(opts: {
   /** 타법개정 판을 바뀌게 한 법령(53단계). 열쇠 = lawCauseKey(c). 없으면 "다른 법 개정에 따라 바뀜"만 */
   revisionCauses?: Map<string, RevisionCause | null>;
 }): EmailMessage | null {
-  const { changes, failures, date, to } = opts;
+  const { failures, date, to } = opts;
+  // 58단계: 화학 전반 줄(관보 화학 원료 공고·지정 고시 새 판 요약)은 DB 에만 두고 메일에 넣지 않는다
+  const changes = opts.changes.filter((c) => !isBroadChangeField(c.field));
   const related = (c: Change) => {
     if (!opts.lawItems) return null;
     // 관보 무역위원회·덤핑 공고(37단계): 이름이 공고 제목이라 걸린 품목 번호로(덤핑방지관세 묶음의 품목 이름)
@@ -349,7 +353,9 @@ function lawLineText(c: Change): string {
     return `${c.name_ko ?? ""}${upcoming} | 우리 품목 ${c.change_type === "추가" ? "지정" : "지정 해제"} | ${c.after_value ?? c.before_value ?? ""}`;
   }
   // 관보 공고(37단계): 제목 원문 | 무역위원회·덤핑 공고(관보) | 발행기관 · 편집구분 · 발행일
-  if (isGazetteField(c.field)) return `${c.name_ko ?? ""} | ${c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} | ${c.after_value ?? ""}`;
+  // 지정 고시 새 판 요약(58단계 화학 전반): 고시 이름 | 다른 물질 지정·해제 | "다른 물질 새로 지정 N종 · 해제 N종 · 판"
+  if (c.field.endsWith(DESIGNATION_BROAD_FIELD)) return `${c.name_ko ?? ""} | 다른 물질 지정·해제 | ${c.after_value ?? ""}`;
+  if (isGazetteField(c.field)) return `${c.name_ko ?? ""} | ${c.field === GAZETTE_AD_FIELD || c.field === GAZETTE_BROAD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} | ${c.after_value ?? ""}`;
   const upcoming = (c.after_value ?? "").includes("(시행 예정)") ? " [시행 예정]" : "";
   // 덤핑방지관세(28단계): 신설은 "신설", 현행 목록에서 빠진 규칙은 "부과 종료"
   const word =
@@ -367,8 +373,8 @@ function lawLineText(c: Change): string {
 function lawLink(c: Change): string {
   if (c.field === BILL_PASSED_FIELD) return billPageUrl(c.key); // 국회 법률안: 의안 상세
   if (isGazetteField(c.field)) return c.key; // 관보 공고(37단계): 관보 PDF 화면
-  if (isDesignationField(c.field)) {
-    // 지정 고시(50단계 3): 그 판의 행정규칙 화면
+  if (isDesignationField(c.field) || c.field.endsWith(DESIGNATION_BROAD_FIELD)) {
+    // 지정 고시(50단계 3, 58단계 화학 전반 요약 줄 포함): 그 판의 행정규칙 화면
     const v = designationVersionOf(c.after_value ?? c.before_value);
     return v ? lawVersionUrls("admrul", c.name_ko ?? "", v.no, v.promulgatedOn).page : lawPageUrl("admrul", c.name_ko ?? "");
   }

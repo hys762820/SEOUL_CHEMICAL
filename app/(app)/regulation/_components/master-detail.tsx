@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { LIST_ANCHOR } from "./pager";
 import { FitFrame } from "./fit-frame";
 import { RowKeys } from "./row-keys";
+import { Marked, markNode } from "./marked";
 
 // 규제 화면 탭들이 같이 쓰는 "왼쪽 표 + 오른쪽 상세" 틀(2026-12-05). 서버에서 그린다(펼치기·화살표 키만 row-keys.tsx).
 // - 넓은 화면(md 이상): 왼쪽 표 약 40% | 사이 16px | 오른쪽 상세 약 60%. 두 상자는 같은 높이로 고정(창 아래 끝까지, 최소 640px, fit-frame.tsx).
@@ -49,7 +50,9 @@ export function MasterDetail({
   noItem = false,
   size,
   page,
+  highlight = [],
 }: {
+  highlight?: readonly string[]; // 검색 단어(61단계, list-search.ts searchTerms): 품목·이름·작은 줄에서 걸린 글자를 굵게
   head: ReactNode; // 머리줄(MasterHead)
   rows: MasterRow[];
   selectedKey: string | null; // 넓은 화면에서 고른 줄(없으면 첫 줄)
@@ -91,12 +94,12 @@ export function MasterDetail({
                         on ? MD_SELECTED_BG : "hover:bg-canvas"
                       }`}
                     >
-                      {!noItem && <span className="min-w-0 truncate text-[13px] font-semibold text-brand-navy">{r.item}</span>}
+                      {!noItem && <span className="min-w-0 truncate text-[13px] font-semibold text-brand-navy">{markNode(r.item, highlight)}</span>}
                       <span className="min-w-0">
                         <span lang={r.titleLang} title={r.title} className="block truncate text-[14px] leading-snug font-bold text-ink">
-                          {r.title}
+                          <Marked text={r.title} terms={highlight} />
                         </span>
-                        {r.sub && <span className="block truncate text-[12px] leading-snug text-muted">{r.sub}</span>}
+                        {r.sub && <span className="block truncate text-[12px] leading-snug text-muted">{markNode(r.sub, highlight)}</span>}
                       </span>
                       {r.date ? <span className={`text-[12.5px] whitespace-nowrap text-ink tabular-nums ${noItem ? "text-right" : "md:text-right"}`}>{r.date}</span> : <span />}
                     </Link>

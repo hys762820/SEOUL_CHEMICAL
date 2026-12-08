@@ -8,6 +8,7 @@
 //   해외 확인 실행(regulation-overseas-*)과 이름을 나눠, 연속 실패 팝업·해외 "마지막 확인" 시각에 섞이지 않게 했다.
 // 매일 해외 확인(run-overseas-check, overseas-check.ts runOverseasCheck)이 끝날 때와 run-overseas-check.mjs --translate-titles 가 쓴다.
 
+import { BROAD_TERMS_CS } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
@@ -67,6 +68,7 @@ export async function translateOverseasTitles(opts: {
     .is("title_ko", null)
     .eq("is_active", true)
     .not("source", "in", `(${[...KOTRA_SOURCES, "eu-a2m", "us-itc"].join(",")})`)
+    .not("matched_terms", "cs", BROAD_TERMS_CS) // 58단계: 화학 전반 줄은 화면에 없으므로 번역하지 않는다(품목을 더해 재매칭되면 그때 번역)
     .order("id");
   if (e2) throw new Error(`표 읽기 실패: ${e2.message}`);
   const pending = pendingRows ?? [];

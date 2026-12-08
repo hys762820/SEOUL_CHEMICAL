@@ -20,7 +20,7 @@ export const FAILURE_STREAK_ALERT = 3;
 
 /** 실행 기록 출처(collection_runs.source) 중 규제 매일 확인이 남기는 것 */
 // regulation-hs(매일 HS 점검 UNI-PASS)는 2026-12-05(40단계)부터 남기지 않아 뺀다(지난 실패 기록으로 알림이 남지 않게).
-export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-agency-notices", "regulation-gazette", "regulation-designation"] as const;
+export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-agency-notices", "regulation-gazette", "regulation-designation", "regulation-food-additive"] as const;
 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
@@ -75,6 +75,9 @@ export function failureKeys(r: RunRecord): FailureKey[] {
     const ns = lines.map((l) => l.match(/^(인체등유해성물질|제한물질·금지물질|사고대비물질):/)?.[1]).filter((n): n is string => Boolean(n));
     if (ns.length === 0) add("유해화학물질 지정 고시(국가법령정보)");
     for (const n of ns) add("유해화학물질 지정 고시(국가법령정보)", n);
+  } else if (r.source === "regulation-food-additive") {
+    // 식품첨가물공전(2026-12-08, 60단계): 출처 하나(품목 열쇠 없음). 일주일에 한 번 받는 날만 기록된다
+    add("식품첨가물공전(식품안전나라)");
   } else if (r.source === "regulation-gazette") {
     // 전자관보(2026-12-05, 37단계): 출처 하나(품목 열쇠 없음). 키가 없어 샘플로 돈 날은 기록하지 않는다(run-check.ts)
     add("관보(행정안전부 전자관보)");

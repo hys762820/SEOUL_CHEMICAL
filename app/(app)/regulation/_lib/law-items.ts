@@ -70,6 +70,9 @@ export async function loadChemLists(
  * - note: 확인하지 못한 부분 안내(화면 관련 품목 아래 한 줄).
  * 고시가 개정되면 사람이 본문을 다시 확인해 고친다(자동 찾기는 regulation.md "남은 일").
  */
+/** 품목을 정해 두지 않고 모든 품목에 "용도에 따라"로 보이는 감시 고시(2026-12-08, 60단계: 회사가 품목을 여러 용도로 판다) */
+const ALL_ITEMS_BY_USE: readonly string[] = ["식품의 기준 및 규격", "기구 및 용기·포장의 기준 및 규격"];
+
 const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string }[]; note?: string }>> = {
   // 할당관세(2026-12-07, 50단계): 별표(시행 2026-07-01 판)를 tariff-quota.ts 로 읽어 세율이 있는 항목 중 우리 품목 HS 와 맞은 것.
   // 규정이 개정되면 메일 "확인할 것"과 변경 내역 상세에 새 판의 대상 품목이 자동으로 나온다. 이 표는 그때 사람이 고친다.
@@ -215,6 +218,11 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
         all = true;
         reason = w.appliesNote?.text ?? "모든 품목에 적용";
       }
+    }
+    // 식품 기준 고시 2개(60단계): 품목을 정해 두지 않고 모든 품목(용도에 따라). 식품첨가물 고시처럼 품목 표를 두지 않는다
+    if (ALL_ITEMS_BY_USE.includes(w.name)) {
+      all = true;
+      reason = w.appliesNote?.text ?? "모든 품목에 대해 용도에 따라 확인";
     }
     // 감시 고시: 사람이 본문에서 확인한 표(RULE_ITEMS). 지금 품목 목록에 있는 품목만(빼기한 품목은 안 보임)
     const rule = RULE_ITEMS[w.name];

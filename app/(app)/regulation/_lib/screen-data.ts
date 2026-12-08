@@ -2,6 +2,7 @@
 // 서버 컴포넌트(page.tsx)와 서버 동작(actions.ts)만 이 파일을 부른다. 'use client' 파일에서 부르지 않는다.
 // regulation_customs_requirements, regulation_chem_facts는 읽기만 한다.
 
+import { BROAD_CHANGE_FIELDS, isBroadChangeField } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
@@ -29,6 +30,7 @@ import { HS_CODE_FIELD } from "./hs-check";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
+import { haystackOf, itemSearchWords, matchesAll, searchTerms } from "./list-search";
 
 export type ChangeSourceAll = "customs" | ChemSource | "law";
 
@@ -82,6 +84,8 @@ export type ChangesPage = {
   page: number; // 1부터
   pageCount: number;
   pageSize: number;
+  /** 검색(?q=)이 있을 때만: 검색에는 걸리지만 기간 밖이라 빠진 줄 수(61단계) */
+  outside?: number;
 };
 
 export type SlotView = {
@@ -104,7 +108,8 @@ export type ItemDetail = {
   chem: { source: ChemSource; category: string; value: string; noticeInfo: string }[];
 };
 
-const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", ...CHEM_SOURCE_LIST];
+// F 식품첨가물공전(60단계)은 품목마다 묻는 목록(CHEM_SOURCE_LIST)에 없어 따로 더한다
+const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", ...CHEM_SOURCE_LIST, "F"];
 const CHANGE_COLUMNS =
   "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 
@@ -132,6 +137,12 @@ export function periodRange(p: { period: Period; from: string | null; to: string
   return { since: p.from ? new Date(`${p.from}T00:00:00+09:00`).toISOString() : null, until };
 }
 
+/** 시각(ISO, DB 글자 "+00:00" 이든 "Z" 든)이 기간 안인지. 글자가 아니라 시각 값으로 비교한다(검색의 "기간 밖 N건", 61단계) */
+export function inPeriod(iso: string, range: PeriodRange): boolean {
+  const t = Date.parse(iso);
+  return (!range.since || t >= Date.parse(range.since)) && (!range.until || t < Date.parse(range.until));
+}
+
 /**
  * 변경 내역 목록 거르기(주소 ?kind=&type=&applies=&sort=&item=). 모두 DB 질의로 건다.
  *   kind  구분: law(법령) / regulation(규제: 세관장확인·A·B·C)
@@ -154,6 +165,10 @@ function quoteIn(v: string): string {
   return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
+/** 화학 전반 줄의 field 값(이력 앞머리 포함, 58단계) */
+const BROAD_FIELDS_ALL = BROAD_CHANGE_FIELDS.flatMap((f) => [f, `[과거 이력] ${f}`]);
+const BROAD_FIELDS_IN = `(${BROAD_FIELDS_ALL.map(quoteIn).join(",")})`;
+
 /** HS 코드 줄(PostgREST or): 품목분류표 고시 줄 + 53단계 HS 코드 변경 줄(우리 코드가 HS부호 파일에서 없어지거나 나뉨) */
 const HS_OR = `and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}"),field.eq."${HS_CODE_FIELD}"`;
 
@@ -164,7 +179,7 @@ const HAZMAT_OR = [
 ].join(",");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- supabase 질의 빌더 타입이 길어 여기서만 any
-function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: any }>(q: Q, f: ListQuery, range: PeriodRange): Q {
+function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: any; not: any }>(q: Q, f: ListQuery, range: PeriodRange): Q {
   let out = q;
   if (f.kind === "regulation") out = out.in("source", REGULATION_SOURCES);
   if (f.kind === "law") out = out.eq("source", "law");
@@ -180,6 +195,8 @@ function applyListFilter<Q extends { in: any; eq: any; gte: any; lt: any; or: an
   if (f.type === "revised") out = out.eq("source", "law");
   if (f.applies) out = out.eq("applies", f.applies);
   if (f.upcomingFrom) out = out.gte("effective_on", f.upcomingFrom);
+  // 58단계: 화학 전반 줄(관보 화학 원료 공고·지정 고시 새 판 요약)은 DB 에만 두고 화면에 보이지 않는다
+  out = out.not("field", "in", BROAD_FIELDS_IN);
   if (f.items.length > 0) {
     // 고른 품목 중 하나라도 해당하면 보인다: 그 품목들의 규제 줄 + 관련 품목에 그중 하나라도 있는 법령 줄
     const lawPart = f.itemLawNames.length ? `,and(source.eq.law,name_ko.in.(${f.itemLawNames.map(quoteIn).join(",")}))` : "";
@@ -249,24 +266,48 @@ export function compareByListDate(a: ChangeRow, b: ChangeRow, sort: ListSort = "
  */
 export async function loadChangesPage(
   db: SupabaseClient,
-  opts: { query: ListQuery; range: PeriodRange; page: number; pageSize?: number },
+  opts: {
+    query: ListQuery;
+    range: PeriodRange;
+    page: number;
+    pageSize?: number;
+    /**
+     * 검색창(61단계, ?q=): 이 함수가 true 인 줄만. 줄 글자는 화면과 같은 곳에서 모은다(_components/search-text.ts).
+     * 검색이 있으면 기간을 빼고 한 번 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 DB 거르기에서 이미 빠진다.
+     */
+    match?: (r: ChangeRow) => boolean;
+  },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
+  const searching = opts.match != null;
+  const noRange = !opts.range.since && !opts.range.until;
   const all: ChangeRow[] = [];
   const BATCH = 1000;
   for (let from = 0; ; from += BATCH) {
-    const { data, error } = await applyListFilter(db.from("regulation_changes").select(CHANGE_COLUMNS), opts.query, opts.range)
+    const { data, error } = await applyListFilter(
+      db.from("regulation_changes").select(CHANGE_COLUMNS),
+      opts.query,
+      searching ? { since: null, until: null } : opts.range,
+    )
       .order("id")
       .range(from, from + BATCH - 1);
     if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
     for (const r of data ?? []) all.push(toChangeRow(r));
     if (!data || data.length < BATCH) break;
   }
-  const rows = (await withLawVersionDates(db, all)).sort((a, b) => compareByListDate(a, b, opts.query.sort));
+  const inRange = (r: ChangeRow) => inPeriod(r.detectedAt, opts.range);
+  let rows = await withLawVersionDates(db, all);
+  let outside: number | undefined;
+  if (opts.match) {
+    const hit = rows.filter(opts.match);
+    rows = noRange ? hit : hit.filter(inRange);
+    outside = hit.length - rows.length;
+  }
+  rows.sort((a, b) => compareByListDate(a, b, opts.query.sort));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, opts.page), pageCount);
-  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size };
+  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size, ...(outside == null ? {} : { outside }) };
 }
 
 /**
@@ -474,7 +515,8 @@ export async function loadSummary(
     db
       .from("regulation_changes")
       .select("id", { count: "exact", head: true })
-      .gte("detected_at", since);
+      .gte("detected_at", since)
+      .not("field", "in", BROAD_FIELDS_IN); // 58단계: 화학 전반 줄은 DB 에만(카드·화면에 넣지 않음)
   let reg = base().in("source", REGULATION_SOURCES);
   // item_no가 null인 줄은 not in에서 빠지므로 null도 함께 센다.
   if (alertsOff.size > 0) reg = reg.or(`item_no.is.null,item_no.not.in.(${[...alertsOff].join(",")})`);
@@ -499,6 +541,7 @@ export async function loadSummary(
   const lawTagMap = new Map<number, CardItemTag>();
   let allItemsLaws = 0;
   for (const row of tagRows) {
+    if (isBroadChangeField(row.field)) continue; // 화학 전반 줄은 카드 태그에 넣지 않는다(58단계)
     if (row.source === "law") {
       const li = lawItems.get(row.name_ko ?? "");
       if (!li) continue;
@@ -593,17 +636,12 @@ export async function loadItemDetails(
   onlyItems: Set<number> | undefined,
   list: readonly ListItem[], // 지금 품목 목록(item-list.ts)
 ): Promise<ItemDetail[]> {
-  const needle = q.trim().toLowerCase().replace(/\./g, "");
+  // 검색창(61단계): 규제 화면 공통 규칙(list-search.ts) — 단어가 모두 든 품목만. 품명·다른 이름(고시 이름·해외 이름)·CAS·HS(기본 후보와 지금 코드)
+  const terms = searchTerms(q);
   const items = list.filter((it) => {
     if (onlyItems && !onlyItems.has(it.no)) return false;
-    if (!needle) return true;
-    const codes = [...it.hsk10.map((h) => h.code), ...activeCodes(it, settings.get(it.no))];
-    return (
-      it.nameKo.toLowerCase().includes(needle) ||
-      it.cas.includes(needle) ||
-      it.hs6.includes(needle) ||
-      codes.some((c) => c.includes(needle))
-    );
+    if (terms.length === 0) return true;
+    return matchesAll(haystackOf(itemSearchWords(it, activeCodes(it, settings.get(it.no)))), terms);
   });
   if (items.length === 0) return [];
 

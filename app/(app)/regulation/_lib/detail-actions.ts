@@ -4,6 +4,7 @@
 // 국가법령정보 OC는 서버에서만 쓰고, 돌려주는 것은 원문 글 몇 줄과 OC 없는 공개 주소뿐이다(오류 원문도 돌려주지 않는다).
 // Next.js 16 Server Action: 브라우저에서 startTransition 안에서 부른다(app/02-guides/server-actions.md).
 
+import { DESIGNATION_BROAD_FIELD } from "./chem-broad";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getLawAdapter, lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
@@ -93,12 +94,14 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
   }
 
   // ---- 유해화학물질 지정 고시(2026-12-07, 50단계 3): 그 판의 행정규칙 화면 ----
-  if (isDesignationField(row.field)) {
+  if (isDesignationField(row.field) || row.field.endsWith(DESIGNATION_BROAD_FIELD)) {
     out.sourceName = "국가법령정보 행정규칙(환경부·화학물질안전원 지정 고시)";
     const v = designationVersionOf(row.afterValue ?? row.beforeValue);
     const name = row.nameKo ?? "";
     out.links.push({ label: "이 판 고시 원문 (국가법령정보센터)", url: v ? lawVersionUrls("admrul", name, v.no, v.promulgatedOn).page : lawPageUrl("admrul", name) });
-    out.hint = "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다. 함량 기준은 원문 별표를 확인하세요.";
+    out.hint = row.field.endsWith(DESIGNATION_BROAD_FIELD)
+      ? "우리 품목이 아닌 물질이 이 판에서 새로 지정되거나 해제된 수입니다(화학 전반). 물질 목록은 원문 별표를 확인하세요."
+      : "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다. 함량 기준은 원문 별표를 확인하세요.";
     return out;
   }
 

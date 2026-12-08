@@ -4,7 +4,8 @@
 //
 // doc_type 칸 모양(어댑터가 저장한 것):
 //   일본·미국·영국·호주 = 사이트가 준 종류 그대로 / 오스트리아 "BGBl. II Nr. 339/2025 · Verordnung"(관보 번호 · Typ)
-//   스웨덴 "SFS 2008:245"(법령집 번호, 종류는 제목 첫 단어의 끝으로 본다, swedishKind) / 베트남 문서 번호(종류 없음) / 중국 2곳 빈 글자(종류 없음)
+//   스웨덴 "SFS 2008:245"(법령집 번호, 종류는 제목 첫 단어의 끝으로 본다, swedishKind) / 베트남 법령문서 문서 번호(종류 없음) / 중국 2곳 빈 글자(종류 없음)
+//   베트남 전자관보 "417/2026/NĐ-CP · Nghị định"(번호 · 종류, 63단계)
 //   EU 영어 제목 앞부분("Commission Implementing Regulation" 등, eu-cellar/real.ts euKind) / 캐나다 "법령 개정"(법령 묶음 감시의 개정 줄, 한국어 그대로)
 //   KOTRA 동향 중국·일본 "KOTRA 동향(참고)"(한국어 그대로, 2026-12-04)
 
@@ -16,6 +17,25 @@ const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "us-fr": { Rule: "최종 규칙", "Proposed Rule": "규칙안", Notice: "공고", "Presidential Document": "대통령 문서" },
   // 인도 관보(2026-12-06 48단계): 특별호만 쓴다
   "in-egazette": { "Extra Ordinary": "관보 고시" },
+  // 베트남 정부 전자관보(2026-12-08 63단계): 종류는 링크 주소 이름에서 읽은 베트남어(vn-congbao/parse.ts). 의정·시행규칙은 담당자가 정함, 나머지는 63단계 제안
+  "vn-congbao": {
+    "Nghị định": "의정",
+    "Thông tư": "시행규칙",
+    "Thông tư liên tịch": "합동 시행규칙",
+    "Quyết định": "결정",
+    "Nghị quyết": "결의",
+    "Nghị quyết liên tịch": "합동 결의",
+    Luật: "법률",
+    "Pháp lệnh": "법령(국회 상임위)",
+    Lệnh: "공포령",
+    "Chỉ thị": "지시",
+    "Văn bản hợp nhất": "통합 문서",
+    "Công điện": "긴급 지시",
+    "Hiến pháp": "헌법",
+    "Thông báo": "공지",
+    "Công văn": "공문",
+    "Hướng dẫn": "지침",
+  },
   // 영국 정부 안내(GOV.UK format, 2026-12-06 46단계, 2026-12-07 담당자가 이름을 정함). 넣는 종류(uk-govuk/real.ts GOVUK_KEEP_FORMATS) + form.
   // 2026-12-07 개발 DB 에 저장된 값: consultation_outcome, policy_paper, guidance, ukhsa_chemical_hazard, detailed_guide, closed_consultation, regulation.
   // 이 표에 없는 값은 "정부 안내"(UK_GOVUK_OTHER)로 보인다.
@@ -129,8 +149,9 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   const t = docType.trim();
   let raw: string | null = t || null;
   let number: string | null = null;
-  if (source === "at-ris" || source === "in-egazette") {
+  if (source === "at-ris" || source === "in-egazette" || source === "vn-congbao") {
     // 오스트리아 "BGBl. II Nr. 339/2025 · Verordnung" / 인도 관보(48단계) "CG-DL-E-05122026-278489 · Extra Ordinary"
+    // 베트남 전자관보(63단계) "417/2026/NĐ-CP · Nghị định"
     const [no, typ] = t.split(" · ");
     number = no?.trim() || null;
     raw = typ?.trim() || null;

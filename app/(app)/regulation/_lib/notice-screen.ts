@@ -9,7 +9,7 @@ import { NOTICES_TABLE } from "./law-notices";
 import { LAW_WATCH, lawApplies } from "./law-watch";
 import { noticeRole, noticeState } from "./notice-view";
 import type { NoticeView } from "./notice-view";
-import { compareForList, PAGE_SIZE } from "./screen-data";
+import { compareForList, inPeriod, PAGE_SIZE } from "./screen-data";
 import type { ListSort } from "../_components/view";
 import type { ListQuery, PeriodRange } from "./screen-data";
 
@@ -61,7 +61,8 @@ export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
   return out;
 }
 
-export type NoticesPage = { rows: NoticeView[]; total: number; page: number; pageCount: number; pageSize: number };
+/** outside = 검색(?q=)이 있을 때만: 검색에는 걸리지만 기간 밖이라 빠진 예고 수(61단계) */
+export type NoticesPage = { rows: NoticeView[]; total: number; page: number; pageCount: number; pageSize: number; outside?: number };
 
 /**
  * 예고 목록 정렬(2026-12-05: 정렬 기준 = 날짜 칸 "의견 마감"). new = 마감 가까운 순(기본), old = 마감 먼 순(예전 ?sort=old).
@@ -84,21 +85,34 @@ export function compareByDeadline(a: NoticeView, b: NoticeView, sort: ListSort, 
 /** 변경 내역 탭 구분 "예고" 한 쪽. 변경 내용(type) 거르기는 예고에 없어서 쓰지 않는다. */
 export async function loadNoticesPage(
   db: SupabaseClient,
-  opts: { query: Pick<ListQuery, "applies" | "sort" | "items" | "itemLawNames">; range: PeriodRange; page: number; pageSize?: number },
+  opts: {
+    query: Pick<ListQuery, "applies" | "sort" | "items" | "itemLawNames">;
+    range: PeriodRange;
+    page: number;
+    pageSize?: number;
+    match?: (n: NoticeView) => boolean; // 검색창(61단계, ?q=): true 인 예고만
+  },
 ): Promise<NoticesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const laws = new Set(opts.query.itemLawNames);
-  const rows = (await loadNotices(db))
-    .filter((n) => !opts.range.since || n.firstSeenAt >= opts.range.since)
-    .filter((n) => !opts.range.until || n.firstSeenAt < opts.range.until)
+  const hits = (await loadNotices(db))
     .filter((n) => !opts.query.applies || n.applies === opts.query.applies)
     .filter((n) => opts.query.items.length === 0 || laws.has(n.lawName))
-    .sort((a, b) => compareByDeadline(a, b, opts.query.sort, today));
+    .filter((n) => !opts.match || opts.match(n));
+  // 기간은 시각 값으로 비교한다(DB 글자 "+00:00" 과 기간 글자 "Z" 가 달라서, 61단계에 고침)
+  const rows = hits.filter((n) => inPeriod(n.firstSeenAt, opts.range)).sort((a, b) => compareByDeadline(a, b, opts.query.sort, today));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, opts.page), pageCount);
-  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size };
+  return {
+    rows: rows.slice((page - 1) * size, page * size),
+    total,
+    page,
+    pageCount,
+    pageSize: size,
+    ...(opts.match ? { outside: hits.length - rows.length } : {}),
+  };
 }
 
 /**

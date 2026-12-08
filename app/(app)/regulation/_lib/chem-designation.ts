@@ -9,6 +9,7 @@
 //   revised_on = 그 판 발령일, effective_on = 시행일(시행 전이면 화면 "시행 예정"·홈 다가오는 기한), applies "항상".
 // 2026-12-07 시험(50단계 3): 인체등유해성물질 지정고시 제2026-5호 → 제2026-16호(2026-12-19 시행)에서 4. 인산 지정(인체급성 25%).
 
+import { DESIGNATION_BROAD_FIELD } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LawAdapter, LawVersion } from "../_adapters/law-go-kr";
 import type { Change } from "./regulation-check";
@@ -114,6 +115,15 @@ export function diffListings(prev: Listing, next: Listing, items: readonly { no:
   return out;
 }
 
+/** 화학 전반(58단계): 두 판 사이 우리 품목이 아닌 물질의 새로 지정·해제 수(CAS 기준). 어느 한쪽이 불완전하면 null */
+export function broadDesignationCounts(prev: Listing, next: Listing, items: readonly { cas: string }[]): { add: number; remove: number } | null {
+  if (!prev.complete || !next.complete) return null;
+  const ours = new Set(items.map((i) => i.cas));
+  const add = [...next.byCas.keys()].filter((c) => !prev.byCas.has(c) && !ours.has(c)).length;
+  const remove = [...prev.byCas.keys()].filter((c) => !next.byCas.has(c) && !ours.has(c)).length;
+  return { add, remove };
+}
+
 const versionText = (v: LawVersion) => `제${v.promulgationNo}호, ${v.promulgatedOn} 발령${v.effectiveOn ? `, ${v.effectiveOn} 시행` : ""}`;
 
 /** 지정·해제 하나 → 변경 내역 줄 */
@@ -129,6 +139,24 @@ export function designationChange(n: DesignationNotice, v: LawVersion, d: Design
     before_value: d.kind === "해제" ? value : null,
     after_value: d.kind === "지정" ? value : null,
     applies: "항상",
+    revised_on: v.promulgatedOn ?? null,
+    effective_on: v.effectiveOn ?? null,
+  };
+}
+
+/** 화학 전반(58단계): 판이 바뀔 때 "다른 물질 새로 지정 N종 · 해제 N종" 한 줄(우리 품목 줄은 designationChange 로 따로). 둘 다 0이면 null */
+export function designationBroadChange(n: DesignationNotice, v: LawVersion, c: { add: number; remove: number } | null, history: boolean): Change | null {
+  if (!c || (c.add === 0 && c.remove === 0)) return null;
+  return {
+    source: "law",
+    change_type: "값 변경",
+    item_no: null,
+    name_ko: n.name,
+    key: `${n.short}@${v.versionKey}`,
+    field: `${history ? HISTORY_PREFIX : ""}${DESIGNATION_BROAD_FIELD}`,
+    before_value: null,
+    after_value: `다른 물질 새로 지정 ${c.add}종 · 해제 ${c.remove}종 · ${versionText(v)}`,
+    applies: "해당 없음(다른 물질)",
     revised_on: v.promulgatedOn ?? null,
     effective_on: v.effectiveOn ?? null,
   };
@@ -162,7 +190,7 @@ export async function newDesignationChanges(db: SupabaseClient, changes: Change[
     .from("regulation_changes")
     .select("key, name_ko, change_type, revised_on")
     .eq("source", "law")
-    .like("field", "%유해화학물질 지정%");
+    .or(`field.like.*유해화학물질 지정*,field.like.*${DESIGNATION_BROAD_FIELD}*`);
   if (error) throw new Error(`지정 고시 변경 내역 읽기 실패: ${error.message}`);
   const had = new Set((data ?? []).map((e) => `${e.key}|${e.name_ko}|${e.change_type}|${String(e.revised_on ?? "").slice(0, 10)}`));
   return changes.filter((c) => !had.has(`${c.key}|${c.name_ko}|${c.change_type}|${c.revised_on ?? ""}`));
@@ -208,6 +236,8 @@ export async function checkDesignations(
         `${n.short}: 새 판 ${versionText(v)} — 목록 ${prev.rows}→${next.rows}줄${!prev.complete || !next.complete ? "(불완전한 목록이 있어 비교하지 않음, 기준만)" : ""}, 우리 품목 지정 ${diffs.filter((d) => d.kind === "지정").length} · 해제 ${diffs.filter((d) => d.kind === "해제").length}`,
       );
       for (const d of diffs) out.changes.push(designationChange(n, v, d, false));
+      const broad = designationBroadChange(n, v, broadDesignationCounts(prev, next, items), false);
+      if (broad) out.changes.push(broad);
     } catch (e) {
       out.errors.push(`${n.short}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
     }
@@ -215,7 +245,14 @@ export async function checkDesignations(
   return out;
 }
 
-export type DesignationHistoryRow = { notice: string; version: LawVersion; prev: LawVersion | null; diffs: DesignationDiff[]; note: string };
+export type DesignationHistoryRow = {
+  notice: string;
+  version: LawVersion;
+  prev: LawVersion | null;
+  diffs: DesignationDiff[];
+  note: string;
+  broad: { add: number; remove: number } | null; // 58단계: 우리 품목이 아닌 물질 새로 지정·해제 수
+};
 
 /** 올해 이력: since 이후 공포된 판마다 바로 앞 판과 비교. 마지막 판의 일련번호를 keys 에 */
 export async function designationHistory(
@@ -255,7 +292,7 @@ export async function designationHistory(
         : !prev.complete || !next.complete
           ? `목록 불완전(앞 판 ${prev.rows}줄 ${prev.file} / 새 판 ${next.rows}줄) → 비교하지 않음, 기준만`
           : `목록 ${prev.rows}→${next.rows}줄`;
-      rows.push({ notice: n.name, version: v, prev: p, diffs, note });
+      rows.push({ notice: n.name, version: v, prev: p, diffs, note, broad: prev ? broadDesignationCounts(prev, next, items) : null });
     }
   }
   return { rows, keys, calls };
