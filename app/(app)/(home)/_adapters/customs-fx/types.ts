@@ -21,7 +21,12 @@ export type FxResult = {
   isSample: boolean;
 };
 
+/** 한 주의 수입 관세환율(적용 시작일 = 그 주 일요일) */
+export type FxWeek = { appliedFrom: string; rates: Partial<Record<FxCode, number>> };
+
 export interface CustomsFxAdapter {
   /** today: 서울 날짜 YYYY-MM-DD. 이번 주와 지난주(7일 전) 수입 관세환율 */
   getRates(today: string): Promise<FxResult>;
+  /** 이번 주까지 최근 weeks 주의 수입 관세환율(오래된 주 → 이번 주). 못 받은 주는 빠진다. 팝업의 추이 그림에 쓴다 */
+  getHistory(today: string, weeks: number): Promise<FxWeek[]>;
 }

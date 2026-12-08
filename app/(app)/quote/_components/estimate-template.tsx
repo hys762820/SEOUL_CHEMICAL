@@ -7,22 +7,31 @@
 // 견적서는 자기에게 해당하는 판 중 가장 나중에 저장한 판으로 그리므로, 고른 범위 밖의 견적서는 바뀌지 않는다.
 // 고치는 화면은 왼쪽 메뉴의 '견적서'(template-studio.tsx)다.
 
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_TEMPLATE,
+  DESIGN_SHORT,
+  ESTIMATE_DESIGNS,
   FONT_LABEL,
+  SEAL_STAMP_ID,
+  stampsOfDesign,
+  IMAGE_SIZE,
   INFO_ROWS,
+  MAX_STAMPS,
   OPTIONAL_COLUMNS,
+  STAMP_SIZE,
   SUPPLIER_LABEL,
   pickTemplate,
   SEAL_SIZE,
   readSealSize,
   readTemplate,
+  type DesignKey,
   type Estimate,
   type EstimateLayout,
   type EstimateTemplate,
   type ExtraCell,
   type FontKey,
+  type Stamp,
   type Supplier,
   type TemplateScope,
   type TemplateTarget,
@@ -30,6 +39,7 @@ import {
 } from "../_lib/estimate";
 import { readStored, removeStored, useStored, writeStored } from "../_lib/use-stored";
 import { buttonClass, smallButtonClass } from "./fields";
+import { TemplateSelect, type TemplateGroup, type TemplateOption } from "./template-select";
 
 const VERSIONS_KEY = "seoul-chemical:quote-template-versions";
 /** 판을 쌓기 전에 한 벌만 저장하던 곳. 판이 없으면 이것을 모든 견적서에 쓰는 판으로 본다. */
@@ -124,12 +134,168 @@ export function useVersions(): TemplateVersion[] {
   );
 }
 
+// ---------- 이름 붙인 양식(2026-12-07 회사 피드백: 계열사마다 상호·양식이 달라 여러 개 저장해 두고 골라 쓴다) ----------
+// 위의 '판'(기본 양식)과 따로 둔다. 기본 양식은 접수에 저절로 적용되고, 이름 붙인 양식은 견적서마다 골라야 적용된다.
+// 직인이 들어 있으므로 판과 똑같이 이 컴퓨터의 브라우저에만, 사람별로 저장한다.
+
+const PRESETS_KEY = "seoul-chemical:quote-template-presets";
+/** 접수(견적서)마다 고른 양식: { 접수 id: 양식 id } */
+const ASSIGN_KEY = "seoul-chemical:quote-template-assign";
+/** 접수 화면에서 새로 받는 접수에 쓸 양식 id(저장하면 그 접수에 이어 붙는다) */
+const NEXT_KEY = "seoul-chemical:quote-template-next";
+/** 저장해 둘 수 있는 양식 수(직인 이미지가 들어 있어 브라우저 저장 공간을 넘지 않게) */
+export const MAX_PRESETS = 20;
+
+export type TemplatePreset = { id: string; name: string; savedAt: string; template: EstimateTemplate };
+
+/** 자사 견적 · 비교견적 묶음(디자인으로 정한다, 2026-12-08) */
+export const groupOf = (template: EstimateTemplate): TemplateGroup => (template.layout.design === "standard" ? "own" : "compare");
+/** 양식 고르기 목록의 칸 */
+export const presetOptions = (presets: TemplatePreset[]): TemplateOption[] =>
+  presets.map((p) => ({ id: p.id, name: p.name, group: groupOf(p.template), tag: p.template.layout.design === "standard" ? undefined : DESIGN_SHORT[p.template.layout.design] }));
+
+const presetKeyOf = (owner: string) => `${PRESETS_KEY}:${owner}`;
+const assignKeyOf = (owner: string) => `${ASSIGN_KEY}:${owner}`;
+const nextKeyOf = (owner: string) => `${NEXT_KEY}:${owner}`;
+
+function presetsOf(text: string): TemplatePreset[] {
+  try {
+    const list = JSON.parse(text || "[]") as Record<string, unknown>[];
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((p): TemplatePreset[] =>
+      typeof p.id === "string" && typeof p.name === "string" && p.name.trim()
+        ? [{ id: p.id, name: p.name.trim(), savedAt: typeof p.savedAt === "string" ? p.savedAt : BEGINNING, template: readTemplate(JSON.stringify(p.template ?? {})) }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+function assignOf(text: string): Record<string, string> {
+  try {
+    const map = JSON.parse(text || "{}") as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(map).filter((e): e is [string, string] => typeof e[1] === "string"));
+  } catch {
+    return {};
+  }
+}
+
+/** 이 사람이 저장한 이름 붙인 양식(이름 가나다순) */
+export function usePresets(): TemplatePreset[] {
+  const owner = useTemplateOwner();
+  const text = useStored(owner ? presetKeyOf(owner) : "");
+  return useMemo(() => presetsOf(owner ? text : "").sort((a, b) => a.name.localeCompare(b.name, "ko")), [owner, text]);
+}
+
+/**
+ * 이름 붙인 양식을 저장한다. id 를 주면 그 양식을 덮어쓰고, 없으면 새로 만든다.
+ * 같은 이름이 이미 있으면 'name'(이름을 바꿔 달라), 너무 많으면 'full', 저장 공간이 모자라면 'quota'.
+ */
+export function savePreset(owner: string, name: string, template: EstimateTemplate, id?: string): { status: "ok"; id: string } | { status: "name" | "full" | "quota" } {
+  const list = presetsOf(readStored(presetKeyOf(owner)));
+  const clean = name.trim();
+  if (!clean || list.some((p) => p.name === clean && p.id !== id)) return { status: "name" };
+  const savedAt = new Date().toISOString();
+  let next: TemplatePreset[];
+  let newId = id;
+  if (id && list.some((p) => p.id === id)) {
+    next = list.map((p) => (p.id === id ? { id, name: clean, savedAt, template } : p));
+  } else {
+    if (list.length >= MAX_PRESETS) return { status: "full" };
+    newId = `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    next = [...list, { id: newId, name: clean, savedAt, template }];
+  }
+  return writeStored(presetKeyOf(owner), JSON.stringify(next)) ? { status: "ok", id: newId! } : { status: "quota" };
+}
+
+/** 이름만 바꾼다. 같은 이름이 있으면 false */
+export function renamePreset(owner: string, id: string, name: string): boolean {
+  const list = presetsOf(readStored(presetKeyOf(owner)));
+  const clean = name.trim();
+  if (!clean || list.some((p) => p.name === clean && p.id !== id)) return false;
+  return writeStored(presetKeyOf(owner), JSON.stringify(list.map((p) => (p.id === id ? { ...p, name: clean } : p))));
+}
+
+/** 양식을 지운다. 그 양식을 고른 견적서는 기본 양식으로 돌아간다. */
+export function deletePreset(owner: string, id: string): void {
+  const list = presetsOf(readStored(presetKeyOf(owner)));
+  writeStored(presetKeyOf(owner), JSON.stringify(list.filter((p) => p.id !== id)));
+  const map = assignOf(readStored(assignKeyOf(owner)));
+  writeStored(assignKeyOf(owner), JSON.stringify(Object.fromEntries(Object.entries(map).filter(([, v]) => v !== id))));
+  if (readStored(nextKeyOf(owner)) === id) removeStored(nextKeyOf(owner));
+}
+
+/** 견적서(접수)에 고른 양식 id. 고르지 않았으면 ""(기본 양식) */
+function useChosenPresetId(target?: TemplateTarget): string {
+  const owner = useTemplateOwner();
+  const assign = useStored(owner ? assignKeyOf(owner) : "");
+  const next = useStored(owner ? nextKeyOf(owner) : "");
+  if (!owner) return "";
+  if (target) return assignOf(assign)[String(target.id)] ?? "";
+  return next;
+}
+
+/**
+ * 견적서에 쓸 양식을 고른다. presetId 가 ""면 기본 양식.
+ * target 이 없으면(접수 화면의 새 접수) 앞으로 받는 접수에 쓸 양식으로 기억하고, 저장할 때 assignPreset 으로 그 접수에 붙인다.
+ */
+export function choosePreset(owner: string, target: TemplateTarget, presetId: string): void {
+  if (!owner) return;
+  if (!target) {
+    if (presetId) writeStored(nextKeyOf(owner), presetId);
+    else removeStored(nextKeyOf(owner));
+    return;
+  }
+  const map = assignOf(readStored(assignKeyOf(owner)));
+  if (presetId) map[String(target.id)] = presetId;
+  else delete map[String(target.id)];
+  writeStored(assignKeyOf(owner), JSON.stringify(map));
+}
+
+/** 접수 화면에서 저장한 새 접수에, 그때 고른 양식을 이어 붙인다(고른 것이 없으면 아무것도 하지 않음). */
+export function assignNextPreset(owner: string, receiptId: number): void {
+  const next = owner ? readStored(nextKeyOf(owner)) : "";
+  if (!next) return;
+  const map = assignOf(readStored(assignKeyOf(owner)));
+  map[String(receiptId)] = next;
+  writeStored(assignKeyOf(owner), JSON.stringify(map));
+}
+
 /**
  * target 견적서에 쓰는 양식·기본값. target 이 없으면 아직 저장하지 않은 새 접수(앞으로 받는 접수).
- * 판이 하나도 없으면 회사 정보가 빈 기본값이다.
+ * 그 견적서에 이름 붙인 양식을 골랐으면 그 양식, 아니면 기본 양식(판). 판이 하나도 없으면 처음 값이다.
  */
 export function useTemplate(target?: TemplateTarget): EstimateTemplate {
-  return pickTemplate(useVersions(), target);
+  const versions = useVersions();
+  const presets = usePresets();
+  const chosen = useChosenPresetId(target);
+  const preset = chosen ? presets.find((p) => p.id === chosen) : undefined;
+  return preset ? preset.template : pickTemplate(versions, target);
+}
+
+/** 견적서 위 '양식' 고르기(기본 양식 / 이름 붙인 양식). 저장한 양식이 없으면 그리지 않는다(고를 것이 없어 자리만 차지함). */
+export function PresetPicker({ target, className = "" }: { target?: TemplateTarget; className?: string }) {
+  const owner = useTemplateOwner();
+  const presets = usePresets();
+  const versions = useVersions();
+  const chosen = useChosenPresetId(target);
+  const exists = presets.some((p) => p.id === chosen);
+  if (!owner || presets.length === 0) return null;
+  return (
+    <div className={`flex min-w-0 items-center gap-2 ${className}`} title="이 견적서에 적용할 양식(공급자 상호 · 직인 · 계좌 · 문구 · 모양). 양식은 왼쪽 메뉴 '견적서'에서 저장합니다.">
+      <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">양식</span>
+      <TemplateSelect
+        size="sm"
+        className="w-[220px] max-w-full"
+        label="견적서 양식"
+        value={exists ? chosen : ""}
+        options={presetOptions(presets)}
+        defaultGroup={groupOf(pickTemplate(versions, target))}
+        onChange={(id) => choosePreset(owner, target ?? null, id)}
+      />
+    </div>
+  );
 }
 
 /**
@@ -157,8 +323,9 @@ export function saveVersion(owner: string, template: EstimateTemplate, scope: Te
  * 직인 사진을 견적서에 찍기 좋게 다듬는다.
  * 흰 바탕은 투명하게 바꾸고, 도장 둘레의 빈 곳을 잘라 낸 뒤 정사각형 가운데에 놓는다(가로세로 240px 안).
  * 사진마다 여백이 달라 도장이 한쪽으로 쏠리거나 크기가 들쭉날쭉해 보이지 않게 한다.
+ * square 가 false 면(상호 · 로고 이미지) 빈 곳만 잘라 내고 가로세로 비율을 그대로 둔다(긴 쪽 960px 안).
  */
-function shrinkImage(file: File): Promise<string> {
+function shrinkImage(file: File, square = true): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const image = new Image();
@@ -197,6 +364,14 @@ function shrinkImage(file: File): Promise<string> {
 
       const width = right - left + 1;
       const height = bottom - top + 1;
+      if (!square) {
+        const ratio = Math.min(1, 960 / Math.max(width, height));
+        const out = document.createElement("canvas");
+        out.width = Math.max(1, Math.round(width * ratio));
+        out.height = Math.max(1, Math.round(height * ratio));
+        out.getContext("2d")?.drawImage(work, left, top, width, height, 0, 0, out.width, out.height);
+        return resolve(out.toDataURL("image/png"));
+      }
       const side = Math.max(width, height);
       const size = Math.min(240, Math.round(side * 1.06));
       const scale = size / (side * 1.06);
@@ -234,6 +409,93 @@ export const SAMPLE_ESTIMATE: Estimate = {
   remarks: "",
 };
 
+/** 대표자 직인을 '원하는 위치'로 바꿀 때 처음 놓는 자리(디자인마다, 미리보기에서 옮긴다) */
+const SEAL_SLOT: Record<DesignKey, { x: number; y: number }> = {
+  standard: { x: 86, y: 20 },
+  c1: { x: 84, y: 12 },
+  c4: { x: 90, y: 11 },
+  c5: { x: 90, y: 11 },
+};
+
+/** 직인 · 이미지 한 줄: [그림 | 이름 | 크기(짧은 막대) | 자리 | ×](2026-12-08 담당자 요청: 막대가 길 필요 없음) */
+const ROW = "flex min-w-0 items-center gap-1.5 rounded-md border bg-white px-2 py-1.5";
+
+/** 줄 끝의 작은 지우기 버튼 */
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`${label} 지우기`}
+      title="지우기"
+      className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-md border border-line text-[15px] leading-none text-muted hover:border-[#e8b4b4] hover:bg-[#fdf2f2] hover:text-red-700"
+      onClick={onClick}
+    >
+      ×
+    </button>
+  );
+}
+
+/** 직인 · 이미지 줄의 [자리] 고르기 */
+function PlaceSelect({ value, inlineLabel, onChange }: { value: "inline" | "free"; inlineLabel: string; onChange: (v: "inline" | "free") => void }) {
+  return (
+    // 짧은 이름으로 좁게(2026-12-08 담당자 요청: 줄 끝이 스크롤 막대에 가려짐). 마우스를 올리면 뜻이 나온다
+    <select
+      aria-label="자리"
+      title={value === "inline" ? `${inlineLabel}에 찍습니다` : "미리보기에서 끌어 원하는 자리로 옮깁니다"}
+      className="h-7 w-[76px] flex-none rounded-md border border-line bg-white px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+      value={value}
+      onChange={(e) => onChange(e.target.value as "inline" | "free")}
+    >
+      <option value="inline">{inlineLabel}</option>
+      <option value="free">원하는 곳</option>
+    </select>
+  );
+}
+
+/** 직인 · 이미지 줄의 작은 그림(없으면 '없음') */
+function Thumb({ src }: { src: string }) {
+  return (
+    <span className="flex size-9 flex-none items-center justify-center rounded border border-dashed border-line bg-white">
+      {src ? (
+        // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" className="size-8 object-contain" />
+      ) : (
+        <span className="text-[10.5px] text-faint">없음</span>
+      )}
+    </span>
+  );
+}
+
+/** 얇은 크기 막대(4px, 동그라미 10px). 고른 곳까지 남색. 방향키로도 움직인다 */
+function SizeRange({ label, min, max, step, value, onChange, shown }: { label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; shown?: string }) {
+  return (
+    <span className="flex flex-none items-center gap-1.5">
+      <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
+      <input
+        type="range"
+        aria-label={label}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        className="h-1 w-[56px] cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
+        style={{ background: `linear-gradient(to right, var(--color-brand-navy) ${((value - min) / (max - min)) * 100}%, var(--color-line) 0)` }}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      {shown && <span className="w-[36px] text-right text-[12px] font-bold text-ink tabular-nums">{shown}</span>}
+    </span>
+  );
+}
+
+/** 디자인마다 상호 · 로고 이미지를 처음 놓는 자리(견적서 한 장 기준 %, 미리보기에서 옮긴다) */
+const IMAGE_SLOT: Record<DesignKey, { x: number; y: number }> = {
+  standard: { x: 30, y: 6 },
+  c1: { x: 68, y: 8 },
+  c4: { x: 24, y: 7.5 },
+  c5: { x: 79, y: 10 },
+};
+
 const inputClass =
   "h-10 w-full min-w-0 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky";
 
@@ -245,11 +507,16 @@ export function TemplateFields({
   draft,
   setDraft,
   onMessage,
+  activeStamp,
+  onActiveStamp,
 }: {
   tab: TemplateTab;
   draft: EstimateTemplate;
   setDraft: (update: (prev: EstimateTemplate) => EstimateTemplate) => void;
   onMessage: (message: string) => void;
+  /** 고른 추가 직인(미리보기에 테두리) */
+  activeStamp?: string;
+  onActiveStamp?: (id: string) => void;
 }) {
   const setLayout = (patch: Partial<EstimateLayout>) => setDraft((prev) => ({ ...prev, layout: { ...prev.layout, ...patch } }));
   const setSupplier = (key: keyof Supplier, value: string) => setDraft((prev) => ({ ...prev, supplier: { ...prev.supplier, [key]: value } }));
@@ -308,23 +575,106 @@ export function TemplateFields({
 
   const setSealSize = (size: number) => setDraft((prev) => ({ ...prev, sealSize: readSealSize(size) }));
 
-  async function pickSeal(file: File | undefined) {
+
+  // 파일 창은 숨긴 입력을 버튼이 직접 연다(라벨로 감싸면 일부 브라우저 · 확대 화면에서 창이 안 뜰 때가 있다, 2026-12-08)
+  const imageInput = useRef<HTMLInputElement>(null);
+  const [dropping, setDropping] = useState(false);
+  // 결과 안내는 칸 안에 글로 남기지 않고 화면 아래 작은 알림으로(2026-12-08 담당자 요청: 글이 쌓여 화면이 어지러움)
+  const setStampNote = onMessage;
+
+  const inlineLabel = draft.layout.design === "c1" ? "회사명 옆" : "이름 옆";
+  /** 이 디자인에 찍는 직인 · 이미지만 목록에 보인다(디자인마다 따로, 2026-12-08 담당자 요청) */
+  const shownStamps = stampsOfDesign(draft);
+
+  /** 대표자 직인을 원하는 위치의 이미지로 바꾼다(처음 자리는 디자인마다 정한 곳) */
+  function sealToFree() {
+    if (shownStamps.length >= MAX_STAMPS) {
+      setStampNote(`${MAX_STAMPS}개를 다 넣어 옮길 수 없습니다. 하나를 지우고 다시 해 주세요.`);
+      return;
+    }
+    const id = `s${Date.now().toString(36)}`;
+    setDraft((prev) => ({
+      ...prev,
+      seal: "",
+      sealAt: null,
+      stamps: [
+        ...prev.stamps,
+        { id, name: "대표자 직인", image: prev.seal, ...SEAL_SLOT[prev.layout.design], size: Math.min(IMAGE_SIZE.max, Math.max(IMAGE_SIZE.min, Math.round(prev.sealSize * 1.6))), kind: "image", design: prev.layout.design },
+      ],
+    }));
+    onActiveStamp?.(id);
+    setStampNote("대표자 직인을 '원하는 곳'으로 바꿨습니다. 오른쪽 미리보기에서 끌어 옮기세요.");
+  }
+
+  /** 이 직인 · 이미지를 대표자 직인(이름 옆)으로. 원래 대표자 직인은 원하는 위치로 옮긴다 */
+  function stampToSeal(stamp: Stamp) {
+    setDraft((prev) => {
+      const rest = prev.stamps.filter((s) => s.id !== stamp.id);
+      const old: Stamp[] = prev.seal
+        ? [{ id: `s${Date.now().toString(36)}`, name: "예전 대표자 직인", image: prev.seal, ...SEAL_SLOT[prev.layout.design], size: Math.round(prev.sealSize * 1.6), kind: "image", design: prev.layout.design }]
+        : [];
+      return { ...prev, seal: stamp.image, sealAt: null, sealSize: readSealSize(Math.round(stamp.size / 1.6)), stamps: [...rest, ...old] };
+    });
+    setStampNote(`'${stamp.name || "이미지"}'를 대표자 직인(${inlineLabel})으로 바꿨습니다.`);
+  }
+
+  const setStamp = (id: string, patch: Partial<Stamp>) =>
+    setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+
+  async function addStamp(file: File | undefined, kind: Stamp["kind"] = "stamp") {
     if (!file) return;
     if (!/\.(png|jpe?g)$/i.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) {
       onMessage("PNG나 JPG 이미지 파일을 골라 주세요.");
+      setStampNote("PNG나 JPG 이미지 파일을 골라 주세요.");
       return;
     }
     try {
-      const seal = await shrinkImage(file);
-      setDraft((prev) => ({ ...prev, seal }));
+      setStampNote("이미지를 다듬는 중…");
+      // 대표자 직인이 아직 없으면 처음 넣는 것을 대표자 직인(이름 옆)으로 둔다
+      if (!draft.seal) {
+        const seal = await shrinkImage(file);
+        setDraft((prev) => ({ ...prev, seal, sealAt: null }));
+        const done = `대표자 직인으로 넣었습니다(${file.name}). 다른 자리에 찍으려면 [자리]를 '원하는 곳'으로 바꾸세요.`;
+        onMessage(done);
+        setStampNote(done);
+        return;
+      }
+      const image = await shrinkImage(file, kind === "stamp");
+      const id = `s${Date.now().toString(36)}`;
+      // 처음 자리: 직인은 '위와 같이 발주함' 서명 칸 근처, 이미지는 고른 디자인의 상호 · 로고 자리. 미리보기에서 끌어 옮긴다.
+      const at = kind === "image" ? IMAGE_SLOT[draft.layout.design] : { x: 72, y: 62 };
+      setDraft((prev) => {
+        const count = stampsOfDesign(prev).filter((st) => st.kind === kind).length;
+        const name = kind === "image" ? `이미지 ${count + 1}` : count === 0 ? "거래처 직인" : `직인 ${count + 1}`;
+        const size = kind === "image" ? IMAGE_SIZE.initial : STAMP_SIZE.initial;
+        // 지금 디자인에만 찍는다. 개수 제한도 디자인마다
+        if (stampsOfDesign(prev).length >= MAX_STAMPS) return prev;
+        return { ...prev, stamps: [...prev.stamps, { id, name, image, ...at, size, kind, design: prev.layout.design }] };
+      });
+      onActiveStamp?.(id);
+      const done = `${kind === "image" ? "이미지" : "직인"}를 넣었습니다(${file.name}). 오른쪽 미리보기에서 끌어 원하는 자리로 옮기고, 크기 막대로 크기를 맞추세요(방향키로 세밀하게).`;
+      onMessage(done);
+      setStampNote(done);
     } catch {
       onMessage("이미지를 읽지 못했습니다. PNG나 JPG 파일을 골라 주세요.");
+      setStampNote("이미지를 읽지 못했습니다. PNG나 JPG 파일을 골라 주세요.");
     }
   }
 
   if (tab === "layout") {
     return (
       <div className="grid gap-5">
+        <section className="grid gap-3">
+          <h3 className="text-[14px] font-extrabold text-brand-navy">디자인</h3>
+          {select("견적서 디자인", layout.design, Object.entries(ESTIMATE_DESIGNS), (v) => setLayout({ design: v as DesignKey }))}
+          {layout.design === "c1" && check("아래 칸을 나눠 비고는 오른쪽 칸에", layout.remarksRight, (v) => setLayout({ remarksRight: v }))}
+          {layout.design !== "standard" && (
+            <p className="-mt-1 rounded-md bg-[#fff7e0] px-3 py-2 text-[12px] leading-[1.6] text-[#7a5200]">
+              공급자 값(회사명 · 주소 · 등록번호 · 전화 · 팩스)은 &lsquo;기본값&rsquo; 탭 값이 나옵니다. 자유 견적서의 로고 자리는 비어 있으니 &lsquo;기본값&rsquo; 탭의 <b>+ 직인 · 이미지 추가</b>로 이미지를 넣고, 오른쪽 미리보기에서 끌어 위치를, 크기 막대로 크기를 맞추세요.
+              다른 회사의 상호 · 로고 · 직인은 넣지 마세요.
+            </p>
+          )}
+        </section>
         <section className="grid gap-3">
           <h3 className="text-[14px] font-extrabold text-brand-navy">글자</h3>
           <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
@@ -405,68 +755,91 @@ export function TemplateFields({
             <div key={key}>{text(SUPPLIER_LABEL[key], draft.supplier[key], (v) => setSupplier(key, v), key === "owner" ? "대표자 이름" : "")}</div>
           ))}
         </div>
-        {/* 직인: 왼쪽 작은 정사각형 칸에 미리보기, 오른쪽 위에 이름·안내, 아래 한 줄에 버튼과 크기 막대 */}
-        <div className="mt-3 flex items-center gap-3 rounded-lg border border-line-soft bg-[#fafbfd] px-3 py-2.5">
-          <span className="flex size-[52px] flex-none items-center justify-center rounded-md border border-dashed border-line bg-white">
-            {draft.seal ? (
-              // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.seal} alt="직인 미리보기" className="size-[44px] object-contain" />
-            ) : (
-              <span className="text-[11px] text-faint">없음</span>
+        {/* 직인 · 이미지 한 칸(2026-12-08 담당자 요청: 대표자 직인 칸과 원하는 위치 칸을 합쳐 자리를 줄임).
+            줄마다 [그림 | 이름 | 크기 막대 | 버튼] 한 줄. 첫 줄은 대표자 직인(대표자 이름 옆 고정), 아래는 미리보기에서 끌어 옮기는 직인 · 이미지.
+            추가 버튼은 하나: 가로세로 비율을 그대로 두고 다듬는다(직인 · 상호 · 로고 모두). 칸에 파일을 끌어다 놓아도 된다. */}
+        <div
+          className={`mt-3 rounded-lg border px-3 py-2.5 ${dropping ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft bg-[#fafbfd]"}`}
+          onDragOver={(e) => {
+            if (shownStamps.length >= MAX_STAMPS || !e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            setDropping(true);
+          }}
+          onDragLeave={() => setDropping(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDropping(false);
+            if (shownStamps.length < MAX_STAMPS) void addStamp(e.dataTransfer.files?.[0], "image");
+          }}
+        >
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-[13px] font-bold text-ink">직인 · 이미지</span>
+            <span className="text-[11.5px] text-faint">PNG·JPG, 흰 바탕 자동 정리 · 미리보기에서 끌어 옮김</span>
+          </p>
+          <ul className="mt-2 grid gap-1.5">
+            {/* 직인 · 이미지를 한 목록으로(2026-12-08 담당자 요청: 대표자 직인과 추가가 겹쳐 하나로 통일).
+                줄마다 [자리]: 대표자 이름 옆(비교견적 1 은 회사명 옆, 한 개만) 또는 원하는 위치(미리보기에서 끌어 옮김) */}
+            {draft.seal && (
+              <li
+                className={`${ROW} ${activeStamp === SEAL_STAMP_ID ? "border-brand-sky" : "border-line-soft"}`}
+                onPointerDown={() => draft.sealAt && onActiveStamp?.(SEAL_STAMP_ID)}
+              >
+                <Thumb src={draft.seal} />
+                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">대표자 직인</span>
+                <SizeRange label="대표자 직인 크기" min={SEAL_SIZE.min} max={SEAL_SIZE.max} step={SEAL_SIZE.step} value={draft.sealSize} onChange={setSealSize} />
+                <PlaceSelect value={draft.sealAt ? "free" : "inline"} inlineLabel={inlineLabel} onChange={(v) => (v === "free" ? sealToFree() : setDraft((prev) => ({ ...prev, sealAt: null })))} />
+                <RemoveButton label="대표자 직인" onClick={() => setDraft((prev) => ({ ...prev, seal: "", sealAt: null }))} />
+              </li>
             )}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-[13px] font-bold text-ink">대표자 직인·날인</span>
-              <span className="text-[11.5px] text-faint">PNG·JPG, 흰 바탕·여백 자동 정리</span>
-            </span>
-            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="flex gap-1.5">
-                <label className={smallButtonClass}>
-                  {draft.seal ? "다른 이미지" : "이미지 고르기"}
+            {shownStamps.map((stamp) => {
+              const range = stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE;
+              return (
+                <li
+                  key={stamp.id}
+                  className={`${ROW} ${stamp.id === activeStamp ? "border-brand-sky" : "border-line-soft"}`}
+                  onFocusCapture={() => onActiveStamp?.(stamp.id)}
+                  onPointerDown={() => onActiveStamp?.(stamp.id)}
+                >
+                  <Thumb src={stamp.image} />
                   <input
-                    type="file"
-                    // 확장자로 적는다. 형식 이름(MIME)만 적으면 일부 Windows 창에서 파일이 보이지 않는다.
-                    accept=".png,.jpg,.jpeg"
-                    className="sr-only"
-                    onChange={(e) => {
-                      void pickSeal(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
+                    aria-label="이름"
+                    className="h-7 min-w-[60px] flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    value={stamp.name}
+                    maxLength={30}
+                    placeholder="이름"
+                    onChange={(e) => setStamp(stamp.id, { name: e.target.value })}
                   />
-                </label>
-                {draft.seal && (
-                  <button type="button" className={smallButtonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
-                    지우기
-                  </button>
-                )}
-              </span>
-              {draft.seal && (
-                // 견적서에 찍히는 크기. 오른쪽 미리보기에 바로 보인다. 막대는 방향키로도 움직인다.
-                <span className="flex min-w-[150px] flex-1 items-center gap-2">
-                  <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
-                  <input
-                    type="range"
-                    aria-label="직인 크기"
-                    min={SEAL_SIZE.min}
-                    max={SEAL_SIZE.max}
-                    step={SEAL_SIZE.step}
-                    value={draft.sealSize}
-                    // 얇은 막대(4px)와 작은 동그라미(10px). 고른 곳까지는 남색으로 채운다.
-                    className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
-                    style={{
-                      background: `linear-gradient(to right, var(--color-brand-navy) ${((draft.sealSize - SEAL_SIZE.min) / (SEAL_SIZE.max - SEAL_SIZE.min)) * 100}%, var(--color-line) 0)`,
-                    }}
-                    onChange={(e) => setSealSize(Number(e.target.value))}
-                  />
-                  <span className="w-[36px] text-right text-[12px] font-bold text-ink tabular-nums">
-                    {Math.round((draft.sealSize / DEFAULT_TEMPLATE.sealSize) * 100)}%
-                  </span>
-                </span>
-              )}
-            </span>
+                  <SizeRange label={`${stamp.name || "이미지"} 크기`} min={range.min} max={range.max} step={range.step} value={stamp.size} onChange={(size) => setStamp(stamp.id, { size })} />
+                  <PlaceSelect value="free" inlineLabel={inlineLabel} onChange={(v) => v === "inline" && stampToSeal(stamp)} />
+                  <RemoveButton label={stamp.name || "이미지"} onClick={() => setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== stamp.id) }))} />
+                </li>
+              );
+            })}
+            {!draft.seal && shownStamps.length === 0 && <li className="px-1 text-[12px] text-faint">아직 없습니다. 처음 넣는 것은 대표자 직인(대표자 이름 옆)이 됩니다.</li>}
+          </ul>
+          <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            {shownStamps.length < MAX_STAMPS ? (
+              <>
+                <button type="button" className={smallButtonClass} onClick={() => imageInput.current?.click()}>
+                  + 직인 · 이미지 추가
+                </button>
+                <span className="text-[11.5px] text-faint">끌어다 놓아도 됩니다 · {MAX_STAMPS}개까지</span>
+              </>
+            ) : (
+              <span className="text-[11.5px] text-faint">{MAX_STAMPS}개를 다 넣었습니다. 더 넣으려면 하나를 지우세요.</span>
+            )}
+            <input
+              ref={imageInput}
+              type="file"
+              accept=".png,.jpg,.jpeg"
+              hidden
+              onChange={(e) => {
+                void addStamp(e.target.files?.[0], "image");
+                e.target.value = "";
+              }}
+            />
           </span>
+          <p className="mt-1.5 text-[11.5px] text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사 것은 넣으면 안 됩니다.</p>
         </div>
       </section>
       <section>
