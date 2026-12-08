@@ -8,7 +8,7 @@ import { useState, useTransition } from "react";
 import type { Estimate, TemplateTarget } from "../_lib/estimate";
 import { markQuotedAction } from "../_lib/history-actions";
 import { AskSent, EstimateDocument, FaxButton, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
-import { PresetPicker, usePresets, useTemplate } from "./estimate-template";
+import { FavoritePresets, PresetPicker, usePresets, useTemplate } from "./estimate-template";
 import { FitPage } from "./fit-page";
 import { GearIcon } from "./modal";
 
@@ -99,6 +99,7 @@ export function EstimateWorkspace({
         {tools}
         {/* 이 견적서에 쓸 양식(2026-12-07 회사 피드백). 고른 양식은 이 접수에 기억된다 */}
         {target && <PresetPicker target={target} className={editing ? "" : "ml-auto"} />}
+        {target && <FavoritePresets target={target} className="w-full justify-end" />}
         {editing && <p className="ml-auto text-[12px] font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
         {sentMessage && (
           <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">

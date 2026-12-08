@@ -20,6 +20,8 @@ import {
   groupOf,
   presetOptions,
   renamePreset,
+  toggleFavorite,
+  useFavorites,
   savePreset,
   saveVersion,
   usePresets,
@@ -47,6 +49,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
   const owner = useTemplateOwner();
   const versions = useVersions();
   const presets = usePresets();
+  const favorites = useFavorites();
   /** 고치는 양식: ""이면 기본 양식, 아니면 이름 붙인 양식 id */
   const [presetId, setPresetId] = useState("");
   const preset = presets.find((p) => p.id === presetId);
@@ -238,10 +241,11 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
               size="xs"
               label="편집할 양식"
               value={preset ? presetId : ""}
-              options={presetOptions(presets)}
+              options={presetOptions(presets, favorites)}
               group={group}
               defaultGroup={defaultGroup}
               onChange={switchTo}
+              onToggleFavorite={(id) => toggleFavorite(owner, id)}
             />
             {/* 고른 양식의 이름 변경 · 삭제는 목록 바로 옆에서(2026-12-08 담당자 요청) */}
             {preset && (

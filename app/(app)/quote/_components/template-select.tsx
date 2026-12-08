@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 export type TemplateGroup = "own" | "compare";
 /** tag: 목록에 붙는 작은 표시(비교견적 디자인 이름 등). 같은 tag 끼리 모아 보여 준다 */
-export type TemplateOption = { id: string; name: string; group?: TemplateGroup; tag?: string };
+export type TemplateOption = { id: string; name: string; group?: TemplateGroup; tag?: string; favorite?: boolean };
 export const GROUP_LABEL: Record<TemplateGroup, string> = { own: "자사 견적", compare: "비교견적" };
 
 /** 검색 칸을 보여 주는 양식 수(기본 양식 제외) */
@@ -28,6 +28,7 @@ export function TemplateSelect({
   className = "",
   group,
   defaultGroup = "own",
+  onToggleFavorite,
 }: {
   /** 고른 양식 id. ""이면 기본 양식 */
   value: string;
@@ -42,6 +43,8 @@ export function TemplateSelect({
   group?: TemplateGroup;
   /** 기본 양식이 어느 묶음인지(기본 양식의 디자인) */
   defaultGroup?: TemplateGroup;
+  /** 주면 줄마다 별(즐겨찾기) 단추가 생긴다. 즐겨찾기한 양식은 목록 위쪽에 모인다 */
+  onToggleFavorite?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -55,7 +58,9 @@ export function TemplateSelect({
 
   const [tab, setTab] = useState<TemplateGroup | "all">("all");
   // 저장 양식이 많아도 찾기 쉽게: 디자인(tag)별로 모으고 그 안에서 이름 순(2026-12-08 담당자 요청)
-  const sorted = [...options].sort((a, b) => (a.tag ?? "").localeCompare(b.tag ?? "", "ko") || a.name.localeCompare(b.name, "ko"));
+  const sorted = [...options].sort(
+    (a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || (a.tag ?? "").localeCompare(b.tag ?? "", "ko") || a.name.localeCompare(b.name, "ko"),
+  );
   const all: TemplateOption[] = [{ id: "", name: "기본 양식", group: defaultGroup }, ...sorted];
   const q = query.trim().toLowerCase();
   const filter = group ?? tab;
@@ -205,6 +210,22 @@ export function TemplateSelect({
                   </span>
                   <span className="min-w-0 flex-1 truncate">{option.name}</span>
                   {/* 디자인 이름 표시는 뺐다(2026-12-08 담당자 요청). 정렬 · 검색에는 그대로 쓴다 */}
+                  {onToggleFavorite && option.id && (
+                    <button
+                      type="button"
+                      aria-label={option.favorite ? `${option.name} 즐겨찾기 빼기` : `${option.name} 즐겨찾기`}
+                      aria-pressed={Boolean(option.favorite)}
+                      title={option.favorite ? "즐겨찾기 빼기" : "즐겨찾기(자주 쓰는 양식)"}
+                      className={`flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-[15px] leading-none ${option.favorite ? "text-[#e0a100]" : "text-[#c5cbd6] hover:text-[#e0a100]"}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(option.id);
+                      }}
+                    >
+                      {option.favorite ? "★" : "☆"}
+                    </button>
+                  )}
                   {option.id === "" && <AutoBadge />}
                 </li>
               );

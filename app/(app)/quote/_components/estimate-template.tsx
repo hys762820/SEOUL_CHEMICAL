@@ -143,6 +143,8 @@ const PRESETS_KEY = "seoul-chemical:quote-template-presets";
 const ASSIGN_KEY = "seoul-chemical:quote-template-assign";
 /** 접수 화면에서 새로 받는 접수에 쓸 양식 id(저장하면 그 접수에 이어 붙는다) */
 const NEXT_KEY = "seoul-chemical:quote-template-next";
+/** 즐겨찾기(자주 쓰는 양식) id 목록(2026-12-08 담당자 요청). 사람별 · 이 브라우저에만 */
+const FAV_KEY = "seoul-chemical:quote-template-favorites";
 /** 저장해 둘 수 있는 양식 수(직인 이미지가 들어 있어 브라우저 저장 공간을 넘지 않게) */
 export const MAX_PRESETS = 20;
 
@@ -151,12 +153,42 @@ export type TemplatePreset = { id: string; name: string; savedAt: string; templa
 /** 자사 견적 · 비교견적 묶음(디자인으로 정한다, 2026-12-08) */
 export const groupOf = (template: EstimateTemplate): TemplateGroup => (template.layout.design === "standard" ? "own" : "compare");
 /** 양식 고르기 목록의 칸 */
-export const presetOptions = (presets: TemplatePreset[]): TemplateOption[] =>
-  presets.map((p) => ({ id: p.id, name: p.name, group: groupOf(p.template), tag: p.template.layout.design === "standard" ? undefined : DESIGN_SHORT[p.template.layout.design] }));
+export const presetOptions = (presets: TemplatePreset[], favorites: string[] = []): TemplateOption[] =>
+  presets.map((p) => ({
+    id: p.id,
+    name: p.name,
+    group: groupOf(p.template),
+    tag: p.template.layout.design === "standard" ? undefined : DESIGN_SHORT[p.template.layout.design],
+    favorite: favorites.includes(p.id),
+  }));
 
 const presetKeyOf = (owner: string) => `${PRESETS_KEY}:${owner}`;
 const assignKeyOf = (owner: string) => `${ASSIGN_KEY}:${owner}`;
 const nextKeyOf = (owner: string) => `${NEXT_KEY}:${owner}`;
+const favKeyOf = (owner: string) => `${FAV_KEY}:${owner}`;
+
+function idsOf(text: string): string[] {
+  try {
+    const v = JSON.parse(text || "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 즐겨찾기한 양식 id */
+export function useFavorites(): string[] {
+  const owner = useTemplateOwner();
+  const text = useStored(owner ? favKeyOf(owner) : "");
+  return useMemo(() => idsOf(owner ? text : ""), [owner, text]);
+}
+
+/** 즐겨찾기를 켜고 끈다 */
+export function toggleFavorite(owner: string, id: string): void {
+  if (!owner || !id) return;
+  const list = idsOf(readStored(favKeyOf(owner)));
+  writeStored(favKeyOf(owner), JSON.stringify(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+}
 
 function presetsOf(text: string): TemplatePreset[] {
   try {
@@ -224,6 +256,7 @@ export function deletePreset(owner: string, id: string): void {
   const map = assignOf(readStored(assignKeyOf(owner)));
   writeStored(assignKeyOf(owner), JSON.stringify(Object.fromEntries(Object.entries(map).filter(([, v]) => v !== id))));
   if (readStored(nextKeyOf(owner)) === id) removeStored(nextKeyOf(owner));
+  writeStored(favKeyOf(owner), JSON.stringify(idsOf(readStored(favKeyOf(owner))).filter((x) => x !== id)));
 }
 
 /** 견적서(접수)에 고른 양식 id. 고르지 않았으면 ""(기본 양식) */
@@ -280,6 +313,7 @@ export function PresetPicker({ target, className = "" }: { target?: TemplateTarg
   const presets = usePresets();
   const versions = useVersions();
   const chosen = useChosenPresetId(target);
+  const favorites = useFavorites();
   const exists = presets.some((p) => p.id === chosen);
   if (!owner || presets.length === 0) return null;
   return (
@@ -290,10 +324,41 @@ export function PresetPicker({ target, className = "" }: { target?: TemplateTarg
         className="w-[220px] max-w-full"
         label="견적서 양식"
         value={exists ? chosen : ""}
-        options={presetOptions(presets)}
+        options={presetOptions(presets, favorites)}
         defaultGroup={groupOf(pickTemplate(versions, target))}
         onChange={(id) => choosePreset(owner, target ?? null, id)}
+        onToggleFavorite={(id) => toggleFavorite(owner, id)}
       />
+    </div>
+  );
+}
+
+/**
+ * 즐겨찾기한 양식을 바로 고르는 단추 줄(2026-12-08 담당자 요청: 자주 쓰는 견적서 북마크).
+ * 즐겨찾기는 양식 목록의 별(☆)로 켜고 끈다. 즐겨찾기가 없으면 그리지 않는다. 부르는 곳에서 한 줄을 통째로 차지하게 둔다.
+ */
+export function FavoritePresets({ target, className = "" }: { target?: TemplateTarget; className?: string }) {
+  const owner = useTemplateOwner();
+  const presets = usePresets();
+  const favorites = useFavorites();
+  const chosen = useChosenPresetId(target);
+  const favs = presets.filter((p) => favorites.includes(p.id));
+  if (!owner || favs.length === 0) return null;
+  return (
+    <div className={`flex flex-wrap items-center gap-1.5 ${className}`} aria-label="즐겨찾는 양식">
+      <span className="text-[12px] font-bold whitespace-nowrap text-[#c88a00]">★ 즐겨찾기</span>
+      {favs.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          aria-pressed={chosen === p.id}
+          title={`${p.name} 양식으로 바꾸기`}
+          className={`h-7 max-w-[200px] cursor-pointer truncate rounded-full border px-2.5 text-[12px] font-semibold ${chosen === p.id ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:bg-brand-sky-pale"}`}
+          onClick={() => choosePreset(owner, target ?? null, p.id)}
+        >
+          {p.name}
+        </button>
+      ))}
     </div>
   );
 }
