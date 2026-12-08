@@ -22,7 +22,8 @@ const INDIA_QCO_NOTE =
 
 /** 문서 종류 짧은 이름: "공고 (Notice)" → "공고". KOTRA "KOTRA 동향(참고)"는 자르지 않는다. 종류가 없으면 null */
 export function kindShort(r: Pick<OverseasRow, "kindLabel" | "isKotra">): string | null {
-  return r.kindLabel === "종류 없음" ? null : r.isKotra ? r.kindLabel : r.kindLabel.replace(/\s*\(.*\)\s*$/, "");
+  // 끝의 "(원문 종류)"만 뗀다(영문이 든 괄호). "의견수렴(마감)" 같은 한국어 괄호는 둔다(2026-12-07)
+  return r.kindLabel === "종류 없음" ? null : r.isKotra ? r.kindLabel : r.kindLabel.replace(/\s*\([^()]*[A-Za-z][^()]*\)\s*$/, "");
 }
 
 /** 시행 예정이면 D-N(관련 법령 탭과 같은 모양): 30일 안 채운 남색, 그 뒤 하늘색 테두리. 오늘이거나 지났으면 없음 */
@@ -58,7 +59,7 @@ export function OverseasDetail({
 }) {
   // EU(2026-12-04): 시행일이 공포일보다 앞선 문서(소급 적용)는 "(소급)", 상태 배지 없음
   const retro = r.source === "eu-cellar" && Boolean(r.effectiveOn && r.publishedOn && r.effectiveOn < r.publishedOn);
-  const lang = r.titleKo || r.isKotra || r.source === "eu-a2m" ? "ko" : COUNTRY_LANG[r.country];
+  const lang = r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country];
   const kind = kindShort(r);
   const boxes = r.isKotra
     ? [{ label: "공개", value: dotDate(r.publishedOn) }]
@@ -112,9 +113,13 @@ export function OverseasDetail({
       <DetailSection title="발행 기관">
         <p>
           {r.issuer || r.siteKo}
-          {r.docNumber && <span className="ml-2 text-muted">{r.docNumber}</span>}
+          {r.docNumber && <span className="ml-2 text-muted">{r.source === "in-egazette" ? `관보 번호 ${r.docNumber}` : r.docNumber}</span>}
           {r.enactedOn && <span className="ml-2 text-muted">처음 제정 {dotDate(r.enactedOn)}</span>}
         </p>
+        {/* 인도 관보(48단계): 관보마다 고정 주소가 없어 원문 링크는 관보 첫 화면 */}
+        {r.source === "in-egazette" && r.docNumber && (
+          <p className="mt-1 text-[12.5px] text-muted">원문은 관보 화면의 Search Gazette → Search by Gazette ID 에 관보 번호를 넣어 찾을 수 있습니다.</p>
+        )}
       </DetailSection>
       <DateBoxes boxes={boxes} />
       <DetailSection title="관련 품목">

@@ -74,6 +74,8 @@ export function imdgLine(chem: ChemRow[]): string | null {
     val("포장등급") && `포장등급 ${val("포장등급")}`,
     val("비상조치(EmS)") && `비상조치 ${val("비상조치(EmS)")}`,
     sub.includes("P") && "해양오염물질",
+    // 49단계: 소방청 자료에 없는 품목은 MSDS UN 번호로 찾았다(notice_info "UN 2693 (MSDS)")
+    rows.some((r) => r.category === "IMDG 등급" && (r.noticeInfo ?? "").includes("MSDS")) && "UN 번호는 MSDS 기준",
   ].filter(Boolean);
   return parts.length ? `해상 운송(IMDG): ${parts.join(" · ")}` : null;
 }

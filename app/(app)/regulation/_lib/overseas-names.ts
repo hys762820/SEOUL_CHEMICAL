@@ -225,7 +225,7 @@ export const VI_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
 };
 
 /**
- * 인도(in-dcpc) 목록에서만 함께 쓰는 영어 이름(2026-12-04, 25단계). 인도 QCO 목록은 업계 이름을 써서 Wikidata·한국환경공단 이름으로 안 걸리는 것만 넣는다.
+ * 인도(in-dcpc 화학부 QCO 목록, 48단계부터 in-egazette 인도 관보도)에서만 함께 쓰는 영어 이름(2026-12-04, 25단계). 인도 QCO 목록은 업계 이름을 써서 Wikidata·한국환경공단 이름으로 안 걸리는 것만 넣는다.
  * 지어내지 않고 그 목록 제목에 실제로 나온 말만, 근거(제목·게시일)와 함께. 다른 영어 사이트(미국·영국·호주) 검색에는 쓰지 않는다.
  * - 5. 가성소다 "Caustic Soda": "This Order may be called the Bureau of Indian Standard (Caustic Soda) Order, 2018." (게시 19-03-2021, 같은 제목 2줄)
  * 넣지 않은 것: 13. STPP "Sodium Tripolyphosphate"(Wikidata 영어 이름 "sodium tripolyphosphate"로 이미 걸림),
@@ -233,11 +233,31 @@ export const VI_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
  */
 export const IN_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
   5: ["Caustic Soda"],
+  // 8. 소다회 "Soda Ash"(2026-12-06 48단계): 인도 관보 "Final Finding of Soda Ash SGQR"(2026-11-07, CG-DL-E-07112026-277795)에서 확인
+  8: ["Soda Ash"],
 };
 
-/** 그 사이트에서만 더 쓰는 검색어(지금은 인도 IN_ALT 뿐) */
+/**
+ * 영국 정부 안내(uk-govuk, 2026-12-06 46단계)에서만 함께 쓰는 영국식 철자·흔한 이름. 45단계 시험(2026-01-01 이후, 따옴표 검색)에서
+ * 기본 이름은 0건이거나 적고 이 이름으로 실제 문서가 나온 것만: 7 "ammonium sulphate" 3건(기본 "ammonium sulfate" 0건),
+ * 14 "sodium gluconate" 1건(기본 "sodium D-gluconate" 0건), 23 "monoammonium phosphate" 2건·24 "diammonium phosphate" 3건(기본 0건),
+ * 5 "caustic soda" 10건, 8 "soda ash" 5건. 0건이라 넣지 않은 것: 25 "monopotassium phosphate", 11 "sodium bisulphite".
+ * gov.uk 은 품목마다 기본 영어 이름 첫 번째 하나 + 이 이름으로만 묻는다(overseas-check.ts itemQueries, 45단계 시험과 같은 조건).
+ */
+export const UK_GOVUK_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
+  5: ["caustic soda"],
+  7: ["ammonium sulphate"],
+  8: ["soda ash"],
+  14: ["sodium gluconate"],
+  23: ["monoammonium phosphate"],
+  24: ["diammonium phosphate"],
+};
+
+/** 그 사이트에서만 더 쓰는 검색어(인도 IN_ALT: 화학부 QCO 목록·인도 관보, 영국 정부 안내 UK_GOVUK_ALT) */
 export function siteExtraTerms(source: string, itemNo: number): readonly string[] {
-  return source === "in-dcpc" ? (IN_ALT[itemNo] ?? []) : [];
+  if (source === "in-dcpc" || source === "in-egazette") return IN_ALT[itemNo] ?? [];
+  if (source === "uk-govuk") return UK_GOVUK_ALT[itemNo] ?? [];
+  return [];
 }
 
 /** 품목 번호의 그 언어 이름. 없거나 빈 글자면 null(그 사이트에서 건너뜀). */

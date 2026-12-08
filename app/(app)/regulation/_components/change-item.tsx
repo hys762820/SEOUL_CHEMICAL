@@ -12,6 +12,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
+import { hazmatKind } from "../_lib/hazmat-view";
+import { isDesignationField } from "../_lib/designation-view";
 import { UseQuestion, type UseItem } from "./use-question";
 import { StatusBadge } from "./law-group-row";
 import type { LawItems } from "../_lib/change-words";
@@ -153,8 +155,10 @@ export function ChangeDetailBody({
     (l, i, all) => all.findIndex((x) => x.url === l.url) === i,
   );
   // 규제 줄의 관련 품목 = 그 품목 하나
+  // 유해화학물질 지정 고시 줄(50단계 3)은 법령 줄이지만 품목 하나에 걸린다
+  const desig = isDesignationField(c.field);
   const itemRelated: LawItems | null =
-    !info.isLaw && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: c.nameKo ?? "", reason: "" }] } : null;
+    (!info.isLaw || desig) && c.itemNo != null ? { all: false, reason: "", items: [{ no: c.itemNo, nameKo: c.nameKo ?? "", reason: "" }] } : null;
   const boxes = info.isBill
     ? [{ label: "의결", value: dotDate(c.revisedOn) }]
     : info.isGazette
@@ -172,7 +176,16 @@ export function ChangeDetailBody({
         kind={info.kind}
         detail={`${info.role} · ${dotDates(info.what)}`}
         badges={
-          !info.isLaw && alertsOff ? (
+          !info.isLaw && hazmatKind(c.field, c.beforeValue, c.afterValue) ? (
+            // 위험물 지정·해제(49단계): 남색 바탕(지정) / 테두리(해제·종류 변경·등급 변경, 53단계), 빨강 없음
+            <span
+              className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${
+                hazmatKind(c.field, c.beforeValue, c.afterValue) === "지정" ? "bg-brand-navy text-white" : "border border-brand-navy text-brand-navy"
+              }`}
+            >
+              {hazmatKind(c.field, c.beforeValue, c.afterValue) === "등급 변경" ? "해상 위험물 등급 변경" : `위험물 ${hazmatKind(c.field, c.beforeValue, c.afterValue)}`}
+            </span>
+          ) : !info.isLaw && alertsOff ? (
             <span className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
               알림 꺼짐
             </span>
@@ -197,7 +210,7 @@ export function ChangeDetailBody({
       </DetailSection>
 
       <DetailSection title="관련 품목">
-        <RelatedList related={info.isLaw ? related : itemRelated} view={view} />
+        <RelatedList related={info.isLaw && !desig ? related : itemRelated} view={view} />
       </DetailSection>
 
       {pending && <p className="mb-4 text-ink">원문을 불러오는 중…</p>}

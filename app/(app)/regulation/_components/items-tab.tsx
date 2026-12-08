@@ -21,7 +21,7 @@ import { OverseasNameLine } from "./overseas-name-line";
 import { prettyDates, seoulDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
 
-// 품목별 현재 규제 탭. 화면만 그린다(자료는 screen-data.ts loadItemDetails, 바꾸지 않음).
+// 현재 적용 규제 탭. 화면만 그린다(자료는 screen-data.ts loadItemDetails, 바꾸지 않음).
 // 위 줄: 검색 칸(품명·CAS·HS 코드) + [찾기], 보기 전환 [목록] [한눈에 보기](?view=grid), 오른쪽 끝 [+ 품목 추가](add-item-form.tsx, 동작 그대로).
 // 목록 보기: 왼쪽 품목 목록(링크, 키보드로 고름, 높이는 오른쪽 상세 아래 끝에 맞춤(최소 480px), 그 안에서만 스크롤) + 오른쪽 상세. 고른 품목은 주소 ?item=번호(없거나 검색 결과에 없으면 첫 품목,
 //   검색 결과가 1개면 그 품목). 변경 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
@@ -373,7 +373,7 @@ function ItemDetailView({
             href={viewHref(view, { tab: "laws", itemList: [item.no], item: item.no })}
             className="font-semibold text-brand-sky underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
-            관련 법령 {laws}개 보기 ↗
+            감시 중인 법령 {laws}건 보기 ↗
           </Link>
         ) : (
           <span className="text-muted">관련 법령 없음</span>

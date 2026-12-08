@@ -8,6 +8,9 @@ import { versionStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
 import type { ChangeRow } from "../_lib/screen-data";
 import { dotDate, prettyDates } from "./view";
+import { hazmatTitle } from "../_lib/hazmat-view";
+import { HS_CODE_FIELD } from "../_lib/hs-check";
+import { designationShort, isDesignationField } from "../_lib/designation-view";
 
 /** 법령 이름 → 어느 것(고시·시행령·시행규칙·규칙·법률). 감시 목록(law-watch.ts)·덤핑방지관세 규칙(28단계)과 같은 규칙 */
 export function lawRole(name: string): string {
@@ -41,18 +44,36 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
   const status = isLaw ? versionStatus(c.effectiveOn, c.effectiveDates, today).status : null;
   const fieldHead = c.field.replace(HISTORY_PREFIX, "").split(" > ")[0];
-  const name = isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const role = isBill ? "국회 법률안" : isGazette ? "관보" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  // 위험물 지정·해제(49단계): 이름 "위험물 지정(국내)", 무엇 = 지금 값(예 "위험물: 제1류 산화성고체 질산염류")
+  const hz = isLaw ? null : hazmatTitle(c.field, c.beforeValue, c.afterValue);
+  // 유해화학물질 지정 고시(50단계 3): 이름 "유해화학물질 지정(인체등유해성물질)", 무엇 = "4. 인산 — 인체급성유해성 25% … · 제2026-16호, …"
+  const desig = isLaw && isDesignationField(c.field);
+  // HS 코드 변경(53단계): 이름 "HS 코드 변경(2841610000)", 무엇 = "나뉨 → … (HS부호 파일 …)"
+  const hsc = c.field === HS_CODE_FIELD;
+  const name = hsc
+    ? `HS 코드 변경(${c.beforeValue ?? c.key})`
+    : desig
+    ? `유해화학물질 ${c.changeType === "삭제" ? "지정 해제" : "지정"}(${designationShort(c.nameKo)})`
+    : hz
+    ? hz
+    : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
+  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : desig ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
   const what = prettyDates(
-    isGazette
+    hsc
+      ? (c.afterValue ?? "")
+      : isGazette
       ? `${c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
+      : desig
+        ? (c.afterValue ?? c.beforeValue ?? "")
       : isLaw && c.changeType === "삭제"
         ? "부과 종료(현행 목록에서 빠짐)"
         : isBill
           ? "국회 본회의 가결"
           : isLaw
             ? lawWhatText(c.afterValue, c.effectiveOn, today)
-            : regulationWhatText(c.field, c.changeType),
+            : hz
+              ? (c.afterValue ?? "")
+              : regulationWhatText(c.field, c.changeType),
   );
   const dateMain = isBill
     ? `의결 ${dotDate(c.revisedOn)}`

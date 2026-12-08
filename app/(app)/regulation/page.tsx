@@ -24,9 +24,8 @@ import { FailurePopup } from "./_components/failure-popup";
 import type { PopupFailure } from "./_components/failure-popup";
 import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
-import { LawsTab } from "./_components/laws-tab";
 import { OverseasTab } from "./_components/overseas-tab";
-import { loadEuMeasureGroups, loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { loadEuMeasureGroups, loadItcCaseGroups, loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
 import { SiteSources } from "./_components/site-sources";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
@@ -41,7 +40,7 @@ import { adGazetteLines, adItemLines, loadAntidumpingView } from "./_lib/antidum
 import { loadBillCheckedOn, loadBills } from "./_lib/bill-screen";
 import { AD_GROUP_NAME } from "./_lib/antidumping-view";
 
-// 규제 화면: 안내 띠 → 요약 카드 3개(바뀐 규제·바뀐 법령·새 해외 문서, 제목 줄 오른쪽에 기준·확인 시각) → 탭(변경 내역 / 품목별 현재 규제 / 관련 법령 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
+// 규제 화면: 안내 띠 → 요약 카드 3개(국내 변경·품목 분류 변경·새 해외 문서, 제목 줄 오른쪽에 기준·확인 시각, 2026-12-07) → 탭(변경 내역 / 현재 적용 규제 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 탭 화면은 "왼쪽 표 + 오른쪽 상세"(2026-12-05, _components/master-detail.tsx). 고른 줄은 ?sel= 이고, 그 줄의 상세까지 여기(서버)서 그려 보낸다.
 // 해외 규제 탭: ?tab=overseas&country=&item=&period=(또는 &from=&to=)&page= (기간 기본 30일, overseas-screen.ts).
 // 하위 주소 대신 ?tab=, ?period=(또는 ?from=&to=), ?page= 로 나눈다(예전 ?filter=failed 는 무시). DB는 서버에서만 secret 키로 읽는다.
@@ -96,7 +95,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
   const alertsOff = alertsOffItemNos(settings);
   const hsIssues = hsCodeIssues(settings, items, undefined, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
-  const listView = view.tab === "changes";
+  const listView = view.tab === "changes" && !view.lawWatch;
   const noticeList = listView && view.kind === "notice"; // 변경 내역 구분 "예고": 예고 표를 따로 읽는다(2026-12-04)
   const listQuery = {
     kind: view.kind,
@@ -105,9 +104,25 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     sort: view.sort,
     items: view.itemList,
     itemLawNames: [...new Set(view.itemList.flatMap((no) => lawNamesForItem(lawItems, no)))],
+    // 54단계: 카드 "시행 예정 N건"(?kind=hazmat&soon=1) = 시행일이 오늘 이후인 지정·해제만(카드 숫자와 같은 기준)
+    upcomingFrom: view.soon && view.kind === "hazmat" ? today : null,
   };
   // 덤핑방지관세(2026-12-04, 28단계): 관련 법령 탭 묶음과 품목 상세 한 줄에만 읽는다
-  const antidumping = view.tab === "laws" || view.tab === "items" ? await loadAntidumpingView(db, today) : null;
+  // (51단계) 관련 법령 탭을 변경 내역 탭 안으로 옮겨, 변경 내역 탭에서도 읽는다(법령 줄 상세의 묶음·감시 중인 법령 보기)
+  const antidumping = view.tab === "changes" || view.tab === "items" ? await loadAntidumpingView(db, today) : null;
+  const lawData =
+    view.tab === "changes"
+      ? await (async () => {
+          const [lawView, lawNotices, lawBills] = await Promise.all([loadLawView(db), loadNotices(db), loadBills(db)]);
+          return {
+            rows: lawView.rows,
+            lastCheckedAt: lawView.lastCheckedAt,
+            notices: lawNotices,
+            bills: lawBills,
+            antidumping: antidumping ? { view: antidumping, related: lawItems.get(AD_GROUP_NAME) ?? null } : null,
+          };
+        })()
+      : null;
   const [summary, overseasSummary, changesPage, noticesPage] = await Promise.all([
     loadSummary(db, alertsOff, today, lawItems),
     loadOverseasSummary(db, today),
@@ -158,6 +173,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           lawItems={lawItems}
           checkedText={checkedText}
           notices={noticesPage}
+          laws={lawData}
         />
       )}
       {view.tab === "items" && (
@@ -183,7 +199,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           lawLines={await loadOverseasLawLines(db, items)}
         />
       )}
-      {view.tab === "laws" && <LawsTab {...await loadLawView(db)} notices={await loadNotices(db)} bills={await loadBills(db)} antidumping={antidumping ? { view: antidumping, related: lawItems.get(AD_GROUP_NAME) ?? null } : null} headerCheckedAt={lastFinishedAt} today={today} view={view} items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))} />}
+      {/* 관련 법령 탭은 변경 내역 탭의 "감시 중인 법령" 보기로 옮겼다(51단계, changes-tab.tsx) */}
       {view.tab === "overseas" && (
         <OverseasTab
           data={await loadOverseasPage(db, {
@@ -202,6 +218,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
           today={today}
           euMeasures={await loadEuMeasureGroups(db, items)}
+          itcCases={await loadItcCaseGroups(db, items)}
           auAccessedOn={overseasSummary.auAccessedOn ?? today}
         />
       )}
