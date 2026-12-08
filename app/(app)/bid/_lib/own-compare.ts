@@ -66,7 +66,7 @@ export function compareOwnBid(args: {
 }): OwnComparison {
   const { mine, hasWinner, won, other, input } = args;
   if (!hasWinner) return { kind: "none", reason: "낙찰자가 없어 비교하지 않습니다." };
-  if (!other) return { kind: "none", reason: won ? "다음 순위 업체가 없어 비교하지 않습니다." : "낙찰 업체의 투찰금액을 받지 못해 비교하지 않습니다." };
+  if (!other) return { kind: "none", reason: won ? "다음 순위 업체가 없어 비교하지 않습니다." : "최종 낙찰자의 투찰금액을 받지 못해 비교하지 않습니다." };
   const mineValue = bidValue(mine.amount, input);
   const otherValue = bidValue(other.amount, input);
   if (!mineValue || !otherValue || mine.amount === null || other.amount === null) return { kind: "none", reason: "투찰금액이 없어 비교하지 않습니다." };

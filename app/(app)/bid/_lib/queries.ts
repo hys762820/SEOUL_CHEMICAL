@@ -2,6 +2,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getG2bMode } from "../_adapters/g2b";
 import { BID_SOURCE } from "./collect";
 import type { ReviewStatus } from "./format";
+import { WITHDRAWN_REMARK } from "./lowest-bid";
 import { NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
 import type { PriceInput } from "./price";
 
@@ -377,6 +378,25 @@ export async function getBidAtRank(resultId: number, rank: number): Promise<Rank
   const { data, error } = await db.from("bid_result_ranks").select(RANK_COLUMNS).eq("result_id", resultId).eq("rank", rank).order("seq").limit(1);
   if (error) throw new Error(`순위 투찰 조회 실패: ${error.message}`);
   return ((data ?? []) as RankRow[])[0] ?? null;
+}
+
+/**
+ * 한 개찰에서 금액이 낮은 투찰 몇 줄. 순위표가 1,000줄을 넘어 화면에 다 읽지 못한 개찰에서 가장 낮게 쓴 업체를 찾을 때 쓴다.
+ * 스스로 물린 투찰은 뺀다. 고르는 일은 pickLowestBid 가 한다.
+ */
+export async function listLowestBids(resultId: number): Promise<RankRow[]> {
+  const db = createSupabaseAdminClient();
+  const { data, error } = await db
+    .from("bid_result_ranks")
+    .select(RANK_COLUMNS)
+    .eq("result_id", resultId)
+    .gt("bid_amount", 0)
+    .or(`remark.is.null,remark.neq.${WITHDRAWN_REMARK}`)
+    .order("bid_amount")
+    .order("seq")
+    .limit(20);
+  if (error) throw new Error(`가장 낮은 투찰 조회 실패: ${error.message}`);
+  return (data ?? []) as RankRow[];
 }
 
 /** 공고번호에 연결된 계약(변경 계약 포함) */
