@@ -1,7 +1,5 @@
 import Link from "next/link";
-import type { EuMeasureGroup, ItcCaseGroup, OverseasPage } from "../_lib/overseas-screen";
-import { EuMeasuresBox } from "./eu-measures-box";
-import { ItcCasesBox } from "./itc-cases-box";
+import type { OverseasPage } from "../_lib/overseas-screen";
 import { Pager } from "./pager";
 import { ConditionChips, type Chip } from "./condition-chips";
 import { HeaderMenu, type MenuOption } from "./header-menu";
@@ -19,8 +17,9 @@ import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 // 표 위 한 줄 오른쪽: 기간 버튼 [최근 7일][최근 30일][최근 90일(기본, 62단계)][기간 설정(전체 기간·직접 지정)](처음 본 날 기준, list-toolbar.tsx).
 // 머리줄: 품목 ▼ · 제목 · 나라 ▼(?country=, 여러 나라) · 날짜 칸 ▼ = 정렬(공포일 최신 기본 / 공포일 오래된 순 / 시행일 최신 / 시행일 오래된 순, ?sort=).
 // 위쪽 나라 버튼 줄·문서 종류 ▾ 는 없앴다. 예전 주소(?dtype=)로 오면 그대로 걸리고 조건 칩 + [조건 지우기]로 보인다.
-// 오른쪽: 고른 문서(?sel=줄 번호, 없으면 첫 줄)의 상세(overseas-detail.tsx). 나라 "전체"·"EU"일 때 위에 EU 수입 조치(참고) 묶음(eu-measures-box.tsx),
-// 나라 "전체"·"미국"일 때 미국 무역위원회 조사(참고) 묶음(itc-cases-box.tsx, 46단계).
+// 오른쪽: 고른 문서(?sel=줄 번호, 없으면 첫 줄)의 상세(overseas-detail.tsx).
+// (2026-12-08) 목록 위 "EU 수입 조치(참고)"·"미국 무역위원회 조사(참고)" 접힌 묶음은 뺐다(회사가 이미 적용 중인 내역이라 보지 않아도 됨).
+//   수집·기준 표는 그대로이고, 바뀐 것만 이 목록에 한 줄로 나온다(eu-measures.ts compareEuMeasures 신설·종료·변경, us-itc.ts compareItc 새 조사·상태·일정 변경).
 // 번역은 저장된 값(title_ko)만 읽는다. 화면을 열 때 API 를 부르지 않는다(overseas-translate.ts).
 // (2026-12-08, 61단계) 검색창(?q=): 표 위 줄 바로 위. 제목(원문·번역)·나라·사이트·문서 종류·발행 기관·걸린 말·품목으로 서버에서 거른다
 //   (overseas-screen.ts loadOverseasPage match). 나라 메뉴 건수도 검색 결과 안에서 센다. 걸린 글자는 굵게.
@@ -32,16 +31,12 @@ export function OverseasTab({
   view,
   items,
   today,
-  euMeasures = [],
-  itcCases = [],
   auAccessedOn,
 }: {
   data: OverseasPage;
   view: ViewState;
   items: { no: number; nameKo: string }[];
   today: string;
-  euMeasures?: EuMeasureGroup[]; // EU 수입 조치(참고, 44단계)
-  itcCases?: ItcCaseGroup[]; // 미국 무역위원회 조사(참고, 46단계)
   auAccessedOn: string; // 호주 CC BY 표기 날짜(상세 맨 아래 출처)
 }) {
   const { rows, total, page, pageCount } = data;
@@ -77,10 +72,6 @@ export function OverseasTab({
 
   return (
     <div>
-      {/* EU 수입 조치(참고, 44단계): 나라 "전체"나 "EU"를 골랐을 때만, 접어 둔 묶음 */}
-      {(view.countries.length === 0 || view.countries.includes("EU")) && <EuMeasuresBox groups={euMeasures} />}
-      {/* 미국 무역위원회 조사(참고, 46단계): 나라 "전체"나 "미국"을 골랐을 때만 */}
-      {(view.countries.length === 0 || view.countries.includes("US")) && <ItcCasesBox groups={itcCases} />}
       <SearchRow view={view} />
       <ListToolbar right={<PeriodButtons view={view} />} />
       <MasterDetail

@@ -4,6 +4,14 @@
 
 ## 화면
 
+- **2026-12-08 해외 규제 탭 "EU 수입 조치(참고)"·"미국 무역위원회 조사(참고)" 접힌 묶음 뺌**(회사: 이미 적용 중인 내역은 보지 않아도 됨)
+  - `overseas-tab.tsx`·`page.tsx` 에서 묶음과 그 읽기만 뺐다. 수집(eu-a2m, us-itc)·기준 표(regulation_overseas_measures·regulation_overseas_cases)는 그대로.
+    `eu-measures-box.tsx`·`itc-cases-box.tsx` 는 쓰이지 않는 채로 남겨 둠.
+  - 바뀐 것만 해외 규제 목록에 한 줄: EU 는 `eu-measures.ts compareEuMeasures`(우리 품목 HS6 조치의 신설·종료·세율·회사별 세율·시작일·끝일 변경 → "EU 수입 조치 신설/종료/변경"),
+    미국은 `us-itc.ts compareItc`(우리 품목 조사의 새 조사·상태·단계 바뀜 → "새 조사/상태 변경", 결정일·표결일 바뀜 → "일정 변경"). 처음은 기준만.
+    2026-12-08 바뀜 줄 0(기준: EU 조치 1줄, 미국 조사 339줄). 그 줄은 "새 해외 문서" 카드·메일에도 들어간다.
+  - 남은 곳: 품목 상세 해외 법령 칸(`overseas-screen.ts loadOverseasLawLines`)이 "EU: …", "미국: …" 줄을 계속 보여 준다(빼지 않음, 담당자 확인 대기).
+
 - **2026-12-08(63단계) 베트남 정부 전자관보(vn-congbao)**(vn-vanban 이 12/7부터 403이라 대체 출처, 담당자 승인. KOTRA 단신속보뉴스는 2026 베트남 글 0건이라 만들지 않음)
   - 사이트 congbao.chinhphu.vn(robots "Allow: /"). 저장은 제목·번호·종류·기관·발행일·링크만(본문·PDF 받지 않음). 출처 줄 "베트남 정부 전자관보(congbao.chinhphu.vn)"(`site-sources.tsx`).
   - 매일(해외 확인 06:30): RSS `/cac-van-ban-moi-ban-hanh.rss` 1번(최근 게재 문서 50건, 약 3주). 번호·종류·기관은 링크 주소 이름에서 읽는다(`_adapters/overseas/vn-congbao/parse.ts`).
