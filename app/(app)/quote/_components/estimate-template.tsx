@@ -417,8 +417,8 @@ const SEAL_SLOT: Record<DesignKey, { x: number; y: number }> = {
   c5: { x: 90, y: 11 },
 };
 
-/** 직인 · 이미지 한 줄: 왼쪽 그림(두 줄 높이), 오른쪽 위 [이름 | 자리 | ×], 아래 크기 막대(2026-12-08 담당자 요청: 버튼이 줄을 넘어가 정리) */
-const ROW = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 rounded-md border bg-white px-2 py-1.5 [&>*:first-child]:row-span-2";
+/** 직인 · 이미지 한 줄: [그림 | 이름 | 크기(짧은 막대) | 자리 | ×](2026-12-08 담당자 요청: 막대가 길 필요 없음) */
+const ROW = "flex items-center gap-2 rounded-md border bg-white px-2 py-1.5";
 
 /** 줄 끝의 작은 지우기 버튼 */
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -468,7 +468,7 @@ function Thumb({ src }: { src: string }) {
 /** 얇은 크기 막대(4px, 동그라미 10px). 고른 곳까지 남색. 방향키로도 움직인다 */
 function SizeRange({ label, min, max, step, value, onChange, shown }: { label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; shown?: string }) {
   return (
-    <span className="flex min-w-0 items-center gap-2">
+    <span className="flex flex-none items-center gap-1.5">
       <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
       <input
         type="range"
@@ -477,7 +477,7 @@ function SizeRange({ label, min, max, step, value, onChange, shown }: { label: s
         max={max}
         step={step}
         value={value}
-        className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
+        className="h-1 w-[72px] cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
         style={{ background: `linear-gradient(to right, var(--color-brand-navy) ${((value - min) / (max - min)) * 100}%, var(--color-line) 0)` }}
         onChange={(e) => onChange(Number(e.target.value))}
       />
@@ -577,7 +577,8 @@ export function TemplateFields({
   // 파일 창은 숨긴 입력을 버튼이 직접 연다(라벨로 감싸면 일부 브라우저 · 확대 화면에서 창이 안 뜰 때가 있다, 2026-12-08)
   const imageInput = useRef<HTMLInputElement>(null);
   const [dropping, setDropping] = useState(false);
-  const [stampNote, setStampNote] = useState("");
+  // 결과 안내는 칸 안에 글로 남기지 않고 화면 아래 작은 알림으로(2026-12-08 담당자 요청: 글이 쌓여 화면이 어지러움)
+  const setStampNote = onMessage;
 
   const inlineLabel = draft.layout.design === "c1" ? "회사명 옆" : "대표자 이름 옆";
   /** 이 디자인에 찍는 직인 · 이미지만 목록에 보인다(디자인마다 따로, 2026-12-08 담당자 요청) */
@@ -782,12 +783,10 @@ export function TemplateFields({
                 onPointerDown={() => draft.sealAt && onActiveStamp?.(SEAL_STAMP_ID)}
               >
                 <Thumb src={draft.seal} />
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">대표자 직인</span>
-                  <PlaceSelect value={draft.sealAt ? "free" : "inline"} inlineLabel={inlineLabel} onChange={(v) => (v === "free" ? sealToFree() : setDraft((prev) => ({ ...prev, sealAt: null })))} />
-                  <RemoveButton label="대표자 직인" onClick={() => setDraft((prev) => ({ ...prev, seal: "", sealAt: null }))} />
-                </span>
+                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">대표자 직인</span>
                 <SizeRange label="대표자 직인 크기" min={SEAL_SIZE.min} max={SEAL_SIZE.max} step={SEAL_SIZE.step} value={draft.sealSize} onChange={setSealSize} />
+                <PlaceSelect value={draft.sealAt ? "free" : "inline"} inlineLabel={inlineLabel} onChange={(v) => (v === "free" ? sealToFree() : setDraft((prev) => ({ ...prev, sealAt: null })))} />
+                <RemoveButton label="대표자 직인" onClick={() => setDraft((prev) => ({ ...prev, seal: "", sealAt: null }))} />
               </li>
             )}
             {shownStamps.map((stamp) => {
@@ -800,19 +799,17 @@ export function TemplateFields({
                   onPointerDown={() => onActiveStamp?.(stamp.id)}
                 >
                   <Thumb src={stamp.image} />
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <input
-                      aria-label="이름"
-                      className="h-7 min-w-0 flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
-                      value={stamp.name}
-                      maxLength={30}
-                      placeholder="이름(예: 회사 로고)"
-                      onChange={(e) => setStamp(stamp.id, { name: e.target.value })}
-                    />
-                    <PlaceSelect value="free" inlineLabel={inlineLabel} onChange={(v) => v === "inline" && stampToSeal(stamp)} />
-                    <RemoveButton label={stamp.name || "이미지"} onClick={() => setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== stamp.id) }))} />
-                  </span>
+                  <input
+                    aria-label="이름"
+                    className="h-7 min-w-[60px] flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    value={stamp.name}
+                    maxLength={30}
+                    placeholder="이름"
+                    onChange={(e) => setStamp(stamp.id, { name: e.target.value })}
+                  />
                   <SizeRange label={`${stamp.name || "이미지"} 크기`} min={range.min} max={range.max} step={range.step} value={stamp.size} onChange={(size) => setStamp(stamp.id, { size })} />
+                  <PlaceSelect value="free" inlineLabel={inlineLabel} onChange={(v) => v === "inline" && stampToSeal(stamp)} />
+                  <RemoveButton label={stamp.name || "이미지"} onClick={() => setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== stamp.id) }))} />
                 </li>
               );
             })}
@@ -841,11 +838,6 @@ export function TemplateFields({
             />
           </span>
           <p className="mt-1.5 text-[11.5px] text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사 것은 넣으면 안 됩니다.</p>
-          {stampNote && (
-            <p aria-live="polite" className="mt-1 text-[12px] font-semibold text-brand-navy">
-              {stampNote}
-            </p>
-          )}
         </div>
       </section>
       <section>

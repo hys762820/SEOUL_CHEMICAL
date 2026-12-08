@@ -204,8 +204,7 @@ export function TemplateSelect({
                     {selected ? "✓" : ""}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{option.name}</span>
-                  {option.tag && <span className="shrink-0 rounded border border-[#bfe0f0] bg-[#f3fafe] px-1.5 text-[10.5px] font-semibold text-[#17739c]">{option.tag}</span>}
-                  {filter === "all" && option.group === "compare" && !option.tag && <span className="shrink-0 rounded border border-line px-1 text-[10.5px] text-muted">비교</span>}
+                  {/* 디자인 이름 표시는 뺐다(2026-12-08 담당자 요청). 정렬 · 검색에는 그대로 쓴다 */}
                   {option.id === "" && <AutoBadge />}
                 </li>
               );

@@ -7,7 +7,7 @@
 //   - '기본 양식'을 고치면 지금처럼 적용 범위를 골라 저장한다(새 접수에 자동 적용).
 //   - 이름 붙인 양식을 고르면 그 양식을 고치고 위쪽 '고친 내용 저장'으로 덮어쓴다(견적서마다 골라야 적용).
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
 import { DEFAULT_TEMPLATE, DESIGN_SHORT, ESTIMATE_DESIGNS, SEAL_STAMP_ID, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
@@ -67,7 +67,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
     if (groupOf(shown) === next) return;
     const first = defaultGroup === next ? "" : presets.find((p) => groupOf(p.template) === next)?.id;
     if (first !== undefined) switchTo(first);
-    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 아래 디자인(한자 · 한글 · 자유 견적서) 중 하나를 누르고 [저장한 양식 ▾] → '새 양식으로 저장'으로 이름을 붙여 저장하세요.");
+    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 한자 · 한글 · 자유 중 하나를 고르고 [저장] → '새 양식으로 저장'을 누르세요.");
   }
   /** 비교견적 디자인 바로 고르기 */
   const setDesign = (design: DesignKey) => setDraft((prev) => ({ ...prev, layout: { ...prev.layout, design } }));
@@ -103,6 +103,14 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
   const [tab, setTab] = useState<TemplateTab>("values");
   const [message, setMessage] = useState("");
   const [applying, setApplying] = useState(false);
+  /** 고른 양식을 지운다(묻고 나서) */
+  function deleteCurrent() {
+    if (!preset || !window.confirm(`'${preset.name}' 양식을 삭제할까요? 이 양식을 쓰던 견적서는 기본 양식으로 바뀝니다.`)) return;
+    deletePreset(owner, preset.id);
+    setPresetId("");
+    setDraftState(null);
+    setMessage(`'${preset.name}' 양식을 삭제했습니다.`);
+  }
   /** [저장]을 눌러 저장 방법을 고르는 창 */
   const [choosing, setChoosing] = useState(false);
 
@@ -164,11 +172,8 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
           </button>
         </div>
       </div>
-      {message && (
-        <p aria-live="polite" className="mb-3 text-[13px] font-semibold text-brand-navy">
-          {message}
-        </p>
-      )}
+      {/* 결과 알림: 화면 아래 가운데에 작게 떴다가 몇 초 뒤 저절로 사라진다. [확인]을 누르면 바로 닫힌다(2026-12-08 담당자 요청) */}
+      <Toast message={message} onClose={() => setMessage("")} />
 
       {/* 왼쪽 칸 너비: 보통 460px. 옆 메뉴를 접어 넓어지면(1200px 이상) 왼쪽:오른쪽 = 3:5 로 왼쪽도 넓힌다(2026-12-04 담당자 요청). */}
       <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,460px)_minmax(0,1fr)] @min-[1200px]:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]">
@@ -227,7 +232,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
             <h2 className="font-extrabold whitespace-nowrap">미리보기</h2>
             {/* 저장한 양식 고르기(작게, 2026-12-08 담당자 요청) */}
             <TemplateSelect
-              className="w-[240px] max-w-full"
+              className="w-[420px] max-w-full"
               size="xs"
               label="편집할 양식"
               value={preset ? presetId : ""}
@@ -236,6 +241,20 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
               defaultGroup={defaultGroup}
               onChange={switchTo}
             />
+            {/* 고른 양식의 이름 변경 · 삭제는 목록 바로 옆에서(2026-12-08 담당자 요청) */}
+            {preset && (
+              <span className="flex gap-1">
+                <IconButton label="이 양식 이름 변경" onClick={() => setNaming("rename")}>
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+                </IconButton>
+                <IconButton label="이 양식 삭제" danger onClick={deleteCurrent}>
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4h8v2" />
+                  <path d="M19 6l-1 14H6L5 6" />
+                </IconButton>
+              </span>
+            )}
           </div>
           {/* 견적서 한 장을 상자에 통째로 맞춰 내리지 않고 본다. */}
           <FitPage className="flex-1 rounded-lg border border-line bg-[#f6f8fb] p-3">
@@ -283,18 +302,6 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         onNew={() => {
           setChoosing(false);
           setNaming("new");
-        }}
-        onRename={() => {
-          setChoosing(false);
-          setNaming("rename");
-        }}
-        onDelete={() => {
-          if (!preset || !window.confirm(`'${preset.name}' 양식을 삭제할까요? 이 양식을 쓰던 견적서는 기본 양식으로 바뀝니다.`)) return;
-          setChoosing(false);
-          deletePreset(owner, preset.id);
-          setPresetId("");
-          setDraftState(null);
-          setMessage(`'${preset.name}' 양식을 삭제했습니다.`);
         }}
       />
       <ApplyDialog open={applying} receipts={receipts} loadError={loadError} onClose={() => setApplying(false)} onApply={apply} />
@@ -583,7 +590,7 @@ function Segment({
  * [저장]을 누르면 뜨는 창: 어떻게 저장할지 고른다(2026-12-08 담당자 요청).
  * - 기본 양식(새 접수에 자동 적용)으로 저장 → 적용 범위(앞으로 받는 접수 / 모든 견적서 / 고른 견적서)를 고르는 창
  * - 이름 붙인 양식을 고치는 중이면 그 양식에 덮어쓰기
- * - 새 양식으로 저장(이름 입력), 이름 변경, 삭제
+ * - 새 양식으로 저장(이름 입력). 이름 변경 · 삭제는 미리보기 옆 양식 목록 바로 옆 버튼(2026-12-08 담당자 요청)
  */
 function SaveChoice({
   open,
@@ -595,8 +602,6 @@ function SaveChoice({
   onOverwrite,
   onDefault,
   onNew,
-  onRename,
-  onDelete,
 }: {
   open: boolean;
   /** 고치는 중인 이름 붙인 양식. 기본 양식이면 "" */
@@ -609,8 +614,6 @@ function SaveChoice({
   onOverwrite: () => void;
   onDefault: () => void;
   onNew: () => void;
-  onRename: () => void;
-  onDelete: () => void;
 }) {
   const option = (title: string, detail: string, onClick: () => void, opts: { disabled?: boolean; primary?: boolean } = {}) => (
     <button
@@ -637,13 +640,51 @@ function SaveChoice({
           { disabled: !presetName && !changed, primary: !presetName },
         )}
         {option("새 양식으로 저장", full ? "양식은 20개까지 저장합니다. 쓰지 않는 양식을 지워 주세요." : `지금 화면의 설정을 이름을 붙여 새로 저장합니다(저장한 양식 ${count}/20).`, onNew, { disabled: full })}
-        {presetName && option("이름 변경", "접수 · 견적서 화면의 양식 목록에 보이는 이름을 바꿉니다.", onRename)}
       </div>
-      {presetName && (
-        <button type="button" className="mt-4 cursor-pointer text-[12.5px] font-semibold text-red-700 hover:underline" onClick={onDelete}>
-          이 양식 삭제
-        </button>
-      )}
     </Modal>
+  );
+}
+
+/** 작은 알림. 글 길이에 따라 3~7초 뒤 사라진다 */
+function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  // 화면이 다시 그려져도 시간이 처음부터 다시 세어지지 않게 닫는 함수는 ref 로 둔다
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    if (!message || message.endsWith("…")) return;
+    const timer = window.setTimeout(() => close.current(), Math.min(7000, 2500 + message.length * 45));
+    return () => window.clearTimeout(timer);
+  }, [message]);
+  if (!message) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-6 left-1/2 z-50 flex max-w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-lg bg-brand-navy px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg"
+    >
+      <span className="min-w-0">{message}</span>
+      <button type="button" className="flex-none cursor-pointer rounded-md bg-white/15 px-2.5 py-1 text-[12px] font-bold hover:bg-white/25" onClick={onClose}>
+        확인
+      </button>
+    </div>
+  );
+}
+
+/** 작은 그림 버튼(이름 변경 · 삭제) */
+function IconButton({ label, danger = false, onClick, children }: { label: string; danger?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={`flex size-8 cursor-pointer items-center justify-center rounded-md border border-line bg-white text-muted ${danger ? "hover:border-[#e8b4b4] hover:bg-[#fdf2f2] hover:text-red-700" : "hover:bg-brand-sky-pale hover:text-brand-navy"}`}
+      onClick={onClick}
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {children}
+      </svg>
+    </button>
   );
 }
