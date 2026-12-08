@@ -312,8 +312,8 @@ const OLD_DEFAULT_SUPPLIER_NAMES = ["서울케미칼", "(주)서울케미칼"];
 export const DEFAULT_TEMPLATE: EstimateTemplate = {
   supplier: { regNo: "", name: DEFAULT_SUPPLIER_NAME, owner: "", address: "", phone: "", fax: "" },
   seal: "",
-  // 대표자 직인 기본 크기(2026-12-08 담당자 요청으로 28 → 26)
-  sealSize: 26,
+  // 대표자 직인 기본 크기: 크기 막대(20~48)의 한가운데 34px(2026-12-08 담당자 요청: 막대가 가운데일 때 표 한 칸에 알맞게 꽉 찬 크기)
+  sealSize: 34,
   sealAt: null,
   bank: { name: "", holder: "", account: "" },
   validity: "견적일로부터 5일까지",

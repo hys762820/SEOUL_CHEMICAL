@@ -762,7 +762,7 @@ export function TemplateFields({
                 onPointerDown={() => draft.sealAt && onActiveStamp?.(SEAL_STAMP_ID)}
               >
                 <Thumb src={draft.seal} />
-                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">대표자 직인</span>
+                <span className="min-w-0 flex-1 text-[12.5px] font-semibold whitespace-nowrap text-ink">대표자 직인</span>
                 <PlaceSelect value={draft.sealAt ? "free" : "inline"} inlineLabel={inlineLabel} onChange={(v) => (v === "free" ? sealToFree() : setDraft((prev) => ({ ...prev, sealAt: null })))} />
                 <SizeRange label="대표자 직인 크기" min={SEAL_SIZE.min} max={SEAL_SIZE.max} step={SEAL_SIZE.step} value={draft.sealSize} onChange={setSealSize} />
                 <button type="button" className={smallButtonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "", sealAt: null }))}>
