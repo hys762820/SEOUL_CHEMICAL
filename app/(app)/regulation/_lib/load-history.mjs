@@ -26,6 +26,11 @@
 //   --list-gazette   전자관보(관보 목록 정보) 중 --since(기본 2026-01-01) 이후 제목 검색 "덤핑"·"무역위원회"·"정정"에서 고른 공고(우리 품목 무역위원회·덤핑 공고,
 //                    감시 법령 정정 공고)를 보여 준다(2026-12-05 37단계, DB 읽기만). --add-gazette 는 regulation_gazette_notices 와 변경 내역에 넣는다
 //                    (처음 본 날·변경 내역 날 = 발행일 09:00, 메일 없음).
+//   --list-designation  유해화학물질 지정 고시 3개(인체등유해성물질·제한물질·금지물질·사고대비물질, 2026-12-07 50단계 3)의 --since(기본 2026-01-01)
+//                    이후 공포된 판마다 바로 앞 판과 목록 파일을 비교해, 지금 품목 목록 CAS 의 지정·해제 표만 보여 준다(DB 읽기만).
+//                    목록이 불완전한 판(물질 줄이 적거나 첨부가 개정고시안뿐)은 비교하지 않고 기준으로만 둔다.
+//   --add-designation 그 지정·해제를 변경 내역에 넣는다(source 'law', field '[과거 이력] 유해화학물질 지정…', 감지일 = 공포일 09:00, 메일 없음,
+//                    같은 CAS·고시·발령일·종류 줄이 있으면 넣지 않음). 실행 기록 regulation-designation 에 지금 판을 적어 매일 확인이 거기서 이어간다.
 //   --migrate-law-past-field, --backfill-past-dates  (한 번짜리 정리, 2026-12-01 실행함) 예전 줄의 field·개정일·시행일 고치기.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다. 알림 메일은 보내지 않고 지금 기준표(regulation_law_versions 등)는 건드리지 않는다.
 //
@@ -56,7 +61,9 @@ const listAgency = args.has("--list-agency-notices");
 const addAgency = args.has("--add-agency-notices");
 const listGazette = args.has("--list-gazette");
 const addGazette = args.has("--add-gazette");
-const modes = [listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices, listAntidumping, addAntidumping, listBills, addBills, antidumpingRates, listAgency, addAgency, listGazette, addGazette];
+const listDesignation = args.has("--list-designation");
+const addDesignation = args.has("--add-designation");
+const modes = [listDesignation, addDesignation, listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices, listAntidumping, addAntidumping, listBills, addBills, antidumpingRates, listAgency, addAgency, listGazette, addGazette];
 if (modes.filter(Boolean).length !== 1) {
   console.error(
     "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, --list-notices, --add-notices, --list-antidumping, --add-antidumping, --list-bills, --add-bills, --antidumping-rates, --list-agency-notices, --add-agency-notices, --list-gazette, --add-gazette, " +
@@ -78,6 +85,54 @@ const lawNames = (argv.find((a) => a.startsWith("--law="))?.slice("--law=".lengt
 
 const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
 const db = createSupabaseAdminClient();
+
+// ---- 유해화학물질 지정 고시 올해 이력(2026-12-07, 50단계 3) ----
+if (listDesignation || addDesignation) {
+  const { getLawAdapter } = await import("../_adapters/law-go-kr/index.ts");
+  const D = await import("./chem-designation.ts");
+  const { loadItemList } = await import("./item-list.ts");
+  const { recordCollectionRun } = await import("@/lib/shared/collection-runs");
+  const adapter = getLawAdapter();
+  if (adapter.source !== "real") {
+    console.error("REGULATION_LAW_OC 가 없어 샘플만 나옵니다. 이력은 실제 키로 넣으세요.");
+    process.exit(1);
+  }
+  const items = await loadItemList(db);
+  const dSince = sinceArg ?? "2026-01-01";
+  const startedAt = new Date();
+  const r = await D.designationHistory(adapter, items, dSince, (l) => console.log(`  ${l}`));
+  const { data: existing } = await db.from("regulation_changes").select("key, field, name_ko, revised_on, change_type").eq("source", "law").like("field", "%유해화학물질 지정%");
+  const has = (c) => (existing ?? []).some((e) => e.key === c.key && e.name_ko === c.name_ko && e.change_type === c.change_type && String(e.revised_on ?? "").slice(0, 10) === c.revised_on);
+  const toInsert = [];
+  console.log(`\n[지정 고시 이력] ${dSince} 이후 공포된 판, 품목 ${items.length}개(CAS), 요청 약 ${r.calls}번`);
+  console.log("고시 | 판(번호·발령·시행) | 품목 | 지정·해제 | 시행일 | 저장 여부");
+  for (const row of r.rows) {
+    const n = D.DESIGNATION_NOTICES.find((x) => x.name === row.notice);
+    const ver = `제${row.version.promulgationNo}호 ${row.version.promulgatedOn} 발령 / ${row.version.effectiveOn ?? "-"} 시행`;
+    if (!row.diffs.length) {
+      console.log(`${n.short} | ${ver} | - | 없음(${row.note}) | - | -`);
+      continue;
+    }
+    for (const d of row.diffs) {
+      const c = D.designationChange(n, row.version, d, true);
+      const dup = has(c);
+      if (!dup) toInsert.push({ ...c, detected_at: `${row.version.promulgatedOn}T09:00:00+09:00` });
+      console.log(`${n.short} | ${ver} | ${d.no}. ${d.nameKo} | ${d.kind}: ${d.text} | ${row.version.effectiveOn ?? "-"} | ${dup ? "이미 있음" : addDesignation ? "넣음" : "넣을 줄"}`);
+    }
+  }
+  console.log(`지금 판(매일 확인이 이어갈 판): ${[...r.keys].map(([k, v]) => `${k}=${v}`).join(", ")}`);
+  if (!addDesignation) {
+    console.log(`\n--list-designation: DB에 쓰지 않았습니다(넣을 줄 ${toInsert.length}).`);
+    process.exit(0);
+  }
+  if (toInsert.length) {
+    const { error } = await db.from("regulation_changes").insert(toInsert);
+    if (error) throw new Error(`지정 고시 이력 저장 실패: ${error.message}`);
+  }
+  await recordCollectionRun({ source: D.DESIGNATION_RUN_SOURCE, startedAt, success: true, itemCount: toInsert.length, note: D.designationNote(r.keys, ["올해 이력", `넣음 ${toInsert.length}`]) });
+  console.log(`\n변경 내역 ${toInsert.length}줄을 넣고 collection_runs ${D.DESIGNATION_RUN_SOURCE} 1줄을 기록했습니다(메일 없음).`);
+  process.exit(0);
+}
 
 // ---- 입법예고·행정예고 이력 (regulation_law_notices, 2026-12-04 27단계) ----
 // --since 이후 공고된 예고 중 감시 법령에 걸린 것. --list-notices 는 넣을 줄과 첫 화면 카드·최근 7일 숫자에 주는 영향만 보여 준다
@@ -599,7 +654,15 @@ if (listLaw || addLaw) {
     console.error(`감시 목록에 없는 이름: ${unknown.join(", ")}`);
     process.exit(2);
   }
-  const watch = lawNames.length ? LAW_WATCH.filter((w) => lawNames.includes(w.name)) : LAW_WATCH;
+  // 할당관세 규정(54단계): 개정이 잦고 대부분 다른 품목이라, 매일 확인처럼 우리 품목 대상·세율이 바뀐 개정만 남긴다(run-check.ts).
+  // 이력 불러오기는 그 비교를 하지 않으므로 할당관세 규정은 건너뛴다(--list-law 도 넣을 줄로 보이지 않게).
+  const { TARIFF_QUOTA_LAW } = await import("./tariff-quota.ts");
+  const picked = lawNames.length ? LAW_WATCH.filter((w) => lawNames.includes(w.name)) : LAW_WATCH;
+  const watch = picked.filter((w) => w.name !== TARIFF_QUOTA_LAW);
+  if (watch.length < picked.length) {
+    console.log(`건너뜀: ${TARIFF_QUOTA_LAW} — 이력은 우리 품목(대상·세율)이 바뀐 판만 넣어야 해서 이 명령으로 넣지 않습니다. 매일 확인이 같은 규칙으로 남깁니다.`);
+  }
+  if (watch.length === 0) process.exit(0);
   if (lawNames.length) console.log(`대상: ${watch.map((w) => w.name).join(", ")} (--law)`);
   const { perWatch, failures } = await buildPastHistory(adapter, {
     from: since,

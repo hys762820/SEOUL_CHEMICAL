@@ -2,11 +2,10 @@ import Link from "next/link";
 import { OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
 import type { Tab, ViewState } from "./view";
 
-// 탭 5개. 하위 주소 대신 ?tab=... 으로 나눈다.
+// 탭 4개. 하위 주소 대신 ?tab=... 으로 나눈다. 관련 법령 탭은 2026-12-07(51단계) 변경 내역 탭 안 "감시 중인 법령" 보기로 옮겼다(옛 ?tab=laws 도 그리로).
 const TABS: { tab: Tab; label: string }[] = [
   { tab: "changes", label: "변경 내역" },
-  { tab: "items", label: "품목별 현재 규제" },
-  { tab: "laws", label: "관련 법령" },
+  { tab: "items", label: "현재 적용 규제" },
   { tab: "overseas", label: "해외 규제" },
   { tab: "recipients", label: "알림 받는 사람" },
 ];
@@ -42,6 +41,6 @@ function tabChange(view: ViewState, tab: Tab): Partial<ViewState> {
   const period: Partial<ViewState> = crossesOverseas ? { period: tab === "overseas" ? OVERSEAS_DEFAULT_PERIOD : 7, from: null, to: null } : {};
   // 해외 규제 탭 버튼은 머리줄 조건(나라·문서 종류·정렬)도 기본값으로 돌린다(다른 탭에서 오면 주소에 없어 이미 기본값)
   if (tab === "overseas") return { tab, q: "", item: null, countries: [], docKind: null, overseasSort: "pub", ...period };
-  if (tab === "changes") return { tab, q: "", item: null, ...period };
+  if (tab === "changes") return { tab, q: "", item: null, lawWatch: false, ...period };
   return { tab, q: "", ...period };
 }

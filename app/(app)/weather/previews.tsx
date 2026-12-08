@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useLayoutEffect, useRef } from "react";
-import { bytes, mailHTML, smsText, type Message } from "@/lib/weather/message";
+import { bytes, mailHTML, peakText, smsText, type Message } from "@/lib/weather/message";
 import { plain } from "@/lib/weather/settings";
 import { KIND_NAME } from "@/lib/weather/types";
 
@@ -61,7 +61,7 @@ export function FaxPreview({ m, dateStr }: { m: Message; dateStr: string }) {
         </div>
         <div>
           <span>강수확률</span>
-          <span>{m.peak !== null ? `최대 ${m.peak}%` : "—"}</span>
+          <span>{peakText(m)}</span>
         </div>
         <div>
           <span>예상 신적설</span>
@@ -121,7 +121,7 @@ export function TalkPreview({ m }: { m: Message }) {
             </div>
             <div>
               <span>강수확률</span>
-              <span>{m.peak !== null ? `최대 ${m.peak}%` : "—"}</span>
+              <span>{peakText(m)}</span>
             </div>
           </div>
           <div style={{ fontSize: 11, color: "#778", marginTop: 8 }}>{m.source}</div>

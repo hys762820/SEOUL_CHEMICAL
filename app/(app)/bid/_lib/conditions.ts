@@ -1,5 +1,6 @@
 import { SUMMARY_FIELDS, SUMMARY_GROUPS, type SummaryField, type SummaryFieldKey, type SummaryGroupKey } from "../_adapters/claude";
 import { formatNumber } from "./format";
+import { matchDeadline, matchFloorRate, matchJoint, matchQuantity, matchRegion, type Verdict } from "./match";
 import type { NoticeRow } from "./queries";
 
 /**
@@ -25,6 +26,11 @@ export type ConditionCell = {
   /** AI가 공고서에서 읽은 값. 없으면 null */
   read: string | null;
   quote: string | null;
+  /**
+   * 조달청 값과 AI 값이 같은지. 둘 다 있을 때만 판정하고, 판정하지 않는 조건과 애매한 경우는 unknown 이다.
+   * 규칙은 match.ts 에 있다.
+   */
+  verdict: Verdict;
 };
 
 export type ConditionGroup = { key: SummaryGroupKey; label: string; note: string; cells: ConditionCell[] };
@@ -87,19 +93,40 @@ function officialEmpty(key: SummaryFieldKey, notice: ConditionNotice): boolean {
   return false;
 }
 
+/** 조달청 값과 AI 값이 같은지. 화면에 보이는 조달청 값(officialValue)이 있을 때만 부른다. */
+function verdictOf(key: SummaryFieldKey, notice: ConditionNotice, read: string): Verdict {
+  switch (key) {
+    case "region":
+      return matchRegion(notice.regions ?? [], read);
+    case "quantity":
+      return matchQuantity(notice.quantity!, notice.unit!, read);
+    case "floor_rate":
+      return matchFloorRate(Number(notice.award_floor_rate), read);
+    case "joint":
+      return matchJoint(notice.joint_method!, read);
+    case "delivery_deadline":
+      return matchDeadline(Number(notice.delivery_days), read);
+    default:
+      return "unknown";
+  }
+}
+
 export function buildConditions(notice: ConditionNotice, fields: SummaryField[] | null): ConditionGroup[] {
   const byKey = new Map((fields ?? []).map((field) => [field.key, field]));
   return SUMMARY_GROUPS.map((group) => ({
     ...group,
     cells: SUMMARY_FIELDS.filter((field) => field.group === group.key).map((field) => {
       const read = byKey.get(field.key);
+      const official = officialValue(field.key, notice);
+      const readValue = read?.value || null;
       return {
         key: field.key,
         label: field.label,
-        official: officialValue(field.key, notice),
+        official,
         officialEmpty: officialEmpty(field.key, notice),
-        read: read?.value || null,
+        read: readValue,
         quote: read?.quote || null,
+        verdict: official && readValue ? verdictOf(field.key, notice, readValue) : "unknown",
       };
     }),
   }));

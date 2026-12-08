@@ -1,6 +1,6 @@
 "use server";
 
-// "품목별 현재 규제" 탭의 서버 동작: 알림 받기, 품목 추가(이름으로 찾기·미리보기·저장)·빼기.
+// "현재 적용 규제" 탭의 서버 동작: 알림 받기, 품목 추가(이름으로 찾기·미리보기·저장)·빼기.
 // HS 10자리 바꾸기·켜기/끄기·원래대로(previewCodeAction, saveCodeAction, toggleCodeAction, resetItemCodesAction)는 없앴다(팀 결정).
 // 모두 requireAllowedUser()로 로그인과 허용 목록을 먼저 확인한다. DB는 서버에서만 secret 키로 읽고 쓴다.
 

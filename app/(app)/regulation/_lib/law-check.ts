@@ -16,6 +16,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { LawAdapter, LawKind, LawVersion } from "../_adapters/law-go-kr";
+import { lawVersionUrls } from "../_adapters/law-go-kr";
 import { uniqueVersions } from "./law-history";
 import { LAW_WATCH } from "./law-watch";
 import type { LawWatch } from "./law-watch";
@@ -278,4 +279,26 @@ export async function applyLawPlan(db: SupabaseClient, plan: LawPlan, now: Date)
     const { error } = await db.from("regulation_changes").insert(plan.changes.map((c) => ({ ...c, detected_at: ts })));
     if (error) throw new Error(`regulation_changes 저장 실패: ${error.message}`);
   }
+}
+
+/** 타법개정·타법폐지 판을 만든 다른 법령(53단계): 이름·제개정 구분·원문 주소 */
+export type RevisionCause = { name: string; revisionType: string; url: string };
+
+/**
+ * 타법개정 판(공포번호·공포일)을 바뀌게 한 법령을 찾는다: 같은 날 같은 공포번호로 공포된 법령 중 "타법…"이 아닌 판(목록 1번).
+ * 못 찾거나 조회가 실패하면 null(부르는 쪽은 "다른 법 개정에 따라 바뀜"만 보여 준다).
+ */
+export async function findRevisionCause(adapter: LawAdapter, name: string, no: string, promulgatedOn: string): Promise<RevisionCause | null> {
+  try {
+    const same = await adapter.searchHistory("law", "", { from: promulgatedOn, to: promulgatedOn, promulgationNo: no, maxPages: 1 });
+    const v = same.find((x) => x.promulgationNo === no && !/^타법/.test(x.revisionType) && x.name !== name);
+    return v ? { name: v.name, revisionType: v.revisionType, url: lawVersionUrls("law", v.name, v.promulgationNo, promulgatedOn).page } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "다른 법 개정에 따라 바뀜(노동감독관 직무집행법 시행령 제정)" */
+export function revisionCauseText(cause: RevisionCause | null): string {
+  return cause ? `다른 법 개정에 따라 바뀜(${cause.name} ${cause.revisionType})` : "다른 법 개정에 따라 바뀜";
 }

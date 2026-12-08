@@ -177,9 +177,14 @@ const NON_NEWS_SOURCE_KEYS = NON_NEWS_SOURCES.map((s) => s.replace(/\s+/g, ""));
  * 뉴스가 아닌 것(학술지 논문, 주식 매매 자동 기사, 쇼핑 할인 글)인지 본다.
  * 수집할 때 빼고, 이미 저장된 것도 화면에 보여 줄 때 뺀다.
  */
-export function isNotNews(title: string, sourceName: string): boolean {
+/** 의견·칼럼·사설 칸 주소 (/opinion/, /columns/, /editorial/ 등) */
+export const OPINION_URL = /\/(opinions?|editorials?|columns?|columnists?|op-ed)\//i;
+
+export function isNotNews(title: string, sourceName: string, link?: string): boolean {
   const s = sourceName.toLowerCase().replace(/\s+/g, "");
   if (s && NON_NEWS_SOURCE_KEYS.some((k) => s.includes(k))) return true;
+  // 주소에 의견·칼럼 칸이 있으면 기사가 아니라 의견 글 (2026-12-08: 인도 일간지 칼럼 "The country's soil pays the price for cheap urea")
+  if (link && OPINION_URL.test(link)) return true;
   return NON_NEWS_REGEXES.some((r) => r.test(title));
 }
 
@@ -203,6 +208,20 @@ export function isRelevantOverseas(title: string, description: string, terms: st
  * (예: "stain" 은 "sustainability" 에서, "hair" 는 "chairman" 에서 찾지 않는다)
  * stem 이면 낱말의 앞부분만 맞으면 된다. (예: "manufactur" → manufacturer, manufacturing)
  */
+/**
+ * 이미 저장된 해외 품목 기사를 화면에 보일지 다시 본다 (요약은 저장하지 않아 제목만 본다. 2026-12-07)
+ *   - 생활·소비자 기사(러닝화·미용 등)는 뺀다
+ *   - 제목에 품목 영어 이름이 있으면 남긴다
+ *   - 없으면(요약에만 있던 기사) 제목에 가격·수급·생산 같은 시장 말(OVERSEAS_CONTEXT_WORDS)이 있어야 남긴다
+ * 규칙을 고치기 전에 저장된 기사(예: 수출 통제 기사가 황산암모늄 기사로)도 바로 빠지게 한다.
+ */
+export function keepStoredProductArticle(title: string, enTerms: string[]): boolean {
+  const t = title.toLowerCase();
+  if (OVERSEAS_CONSUMER_WORDS.some((w) => hasWord(t, w))) return false;
+  if (enTerms.some((term) => hasWord(t, term.toLowerCase()))) return true;
+  return OVERSEAS_CONTEXT_WORDS.some((w) => hasWord(t, w, true));
+}
+
 function hasWord(text: string, word: string, stem = false): boolean {
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^a-z])${escaped}${stem ? "" : "($|[^a-z])"}`).test(text);
@@ -475,7 +494,7 @@ export async function fetchDomesticFromNewsData(
       page = result.nextPage;
       if (!page) break;
     }
-    return items.filter((it) => it.title && !isDomesticNotNews(it.title, it.sourceName) && !isNotNews(it.title, it.sourceName));
+    return items.filter((it) => it.title && !isDomesticNotNews(it.title, it.sourceName) && !isNotNews(it.title, it.sourceName, it.link));
   };
 
   const issues: DomesticGroup[] = DOMESTIC_CATEGORIES.map((cat) => ({ key: cat.key, label: cat.label, articles: [] }));
@@ -725,7 +744,7 @@ export async function fetchChineseNews(
         break queries;
       }
       for (const it of result.items) {
-        if (!it.title || isNotNews(it.title, it.sourceName)) continue;
+        if (!it.title || isNotNews(it.title, it.sourceName, it.link)) continue;
         const product = productOf(it.title, it.description);
         if (product === null) continue;
         found.push({

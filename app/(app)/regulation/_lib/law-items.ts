@@ -41,7 +41,7 @@ export async function loadChemLists(
   db: SupabaseClient,
   items: readonly RegulationItem[], // 지금 품목 목록(item-list.ts)
 ): Promise<Record<AppliesNoteList, ChemListItem[]>> {
-  const pick = async (source: "A" | "C", category: string, ok: (v: string) => boolean) => {
+  const pick = async (source: "A" | "C" | "E", category: string, ok: (v: string) => boolean) => {
     const { data, error } = await db
       .from("regulation_chem_facts")
       .select("cas, value")
@@ -52,11 +52,12 @@ export async function loadChemLists(
     const byCas = new Map((data ?? []).filter((r) => ok(String(r.value))).map((r) => [String(r.cas), String(r.value)]));
     return items.filter((it) => byCas.has(it.cas)).map((it) => ({ no: it.no, nameKo: it.nameKo, value: byCas.get(it.cas)! }));
   };
-  const [hazmat, kreach] = await Promise.all([
+  const [hazmat, kreach, imdg] = await Promise.all([
     pick("C", "위험물안전관리법 품명", (v) => /^제\d+류/.test(v)),
     pick("A", "등록대상기존화학물질", (v) => v.startsWith("해당")),
+    pick("E", "IMDG 등급", (v) => v.trim() !== ""), // 해상 운송 위험물(49단계)
   ]);
-  return { hazmat, kreach };
+  return { hazmat, kreach, imdg };
 }
 
 /**
@@ -70,6 +71,15 @@ export async function loadChemLists(
  * 고시가 개정되면 사람이 본문을 다시 확인해 고친다(자동 찾기는 regulation.md "남은 일").
  */
 const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string }[]; note?: string }>> = {
+  // 할당관세(2026-12-07, 50단계): 별표(시행 2026-07-01 판)를 tariff-quota.ts 로 읽어 세율이 있는 항목 중 우리 품목 HS 와 맞은 것.
+  // 규정이 개정되면 메일 "확인할 것"과 변경 내역 상세에 새 판의 대상 품목이 자동으로 나온다. 이 표는 그때 사람이 고친다.
+  "관세법 제71조에 따른 할당관세의 적용에 관한 규정": {
+    items: [
+      { no: 2, reason: "별표 3102.10 요소(비료나 비료제조용·기타): 세율 0%, 한계수량 수입 전량" },
+      { no: 24, reason: "별표 3105.30 오르토인산수소이암모늄(인산이암모늄), 비료 제조용: 세율 0%, 한계수량 수입 전량" },
+    ],
+    note: "시행 2026-07-01 판 별표 기준(2026-12-07 확인). 규정이 개정되면 변경 내역 상세에 새 판의 대상 품목이 나옵니다.",
+  },
   전략물자수출입고시: {
     items: [{ no: 18, reason: "고시 별표 '군용물자목록': Potassium nitrate (CAS 7757-79-1)" }],
   },
@@ -131,6 +141,7 @@ export function ruleItemNames(): Map<number, string[]> {
 const LIST_REASON: Record<AppliesNoteList, (v: string) => string> = {
   hazmat: (v) => `위험물 · ${v}`,
   kreach: (v) => `화평법 등록대상기존화학물질 · ${v}`,
+  imdg: (v) => `해상 운송 위험물 · IMDG ${v}등급`,
 };
 
 /**

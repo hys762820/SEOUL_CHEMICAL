@@ -60,13 +60,13 @@ export async function translateOverseasTitles(opts: {
   const todayStart = new Date(`${SEOUL_DAY.format(startedAt)}T00:00:00+09:00`).toISOString();
   const { count: doneToday, error: e1 } = await db.from(TABLE).select("id", { count: "exact", head: true }).gte("title_ko_at", todayStart);
   if (e1) throw new Error(`표 읽기 실패: ${e1.message}`);
-  // 한국어 출처(KOTRA 동향 중국·일본, 2026-12-04)와 EU 수입 조치 변경 줄(제목을 한국어로 만든다, 44단계)은 번역하지 않는다
+  // 한국어 출처(KOTRA 동향 중국·일본, 2026-12-04)와 EU 수입 조치 변경 줄(44단계)·미국 무역위원회 조사 바뀜 줄(46단계)은 제목을 한국어로 만들어 번역하지 않는다
   const { data: pendingRows, error: e2 } = await db
     .from(TABLE)
     .select("id, source, title")
     .is("title_ko", null)
     .eq("is_active", true)
-    .not("source", "in", `(${[...KOTRA_SOURCES, "eu-a2m"].join(",")})`)
+    .not("source", "in", `(${[...KOTRA_SOURCES, "eu-a2m", "us-itc"].join(",")})`)
     .order("id");
   if (e2) throw new Error(`표 읽기 실패: ${e2.message}`);
   const pending = pendingRows ?? [];

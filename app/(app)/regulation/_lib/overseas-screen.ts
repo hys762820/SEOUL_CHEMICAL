@@ -25,8 +25,15 @@ import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
 import type { ListItem } from "./item-list";
+import type { AlertOverseasDoc } from "./alert";
+import { itcCaseUrl } from "../_adapters/overseas/us-itc";
+import { designationLines } from "./chem-designation";
+import { itcCaseKo, itcInProgress, itcLatestKey, itcLine, itcStatusKo, itcPhaseKo, itcMeasureKo, itcCountryKo } from "./us-itc-view";
 
 export const OVERSEAS_NEW_DAYS = 7;
+
+/** 나라 코드 → 한국어 이름(2026-12-07: 모르는 출처의 줄도 "GB" 같은 코드 대신 "영국"). 표에 없으면 코드 그대로 */
+const countryKoOf = (code: string) => OVERSEAS_COUNTRIES[code as OverseasCountry] ?? code;
 
 export type OverseasRow = {
   id: number;
@@ -233,7 +240,7 @@ export async function loadOverseasPage(
       id: Number(r.id),
       source,
       country: String(r.country),
-      countryKo: site?.countryKo ?? String(r.country),
+      countryKo: site?.countryKo ?? countryKoOf(String(r.country)),
       siteKo: site?.siteKo ?? source,
       title: String(r.title),
       titleKo: r.title_ko ? String(r.title_ko) : null,
@@ -351,16 +358,79 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
 }
 
 /**
+ * 메일 "■ 새 해외 문서"(53단계): 처음 본 시각이 sinceIso 이후인 켜진 문서(카드와 같은 규칙: KOTRA 참고 동향은 뺀다).
+ * 국내 확인(07:30) 메일이 그 전 24시간을 넣는다. 처음 본 순서(오래된 것 먼저). 많으면 앞 max 건만.
+ */
+export async function loadOverseasAlertDocs(
+  db: SupabaseClient,
+  sinceIso: string,
+  items: readonly Pick<ListItem, "no" | "nameKo">[],
+  max = 30,
+  alertsOff: ReadonlySet<number> = new Set(), // 54단계: 알림 꺼진 품목만 걸린 문서는 뺀다(관련 품목 없는 문서는 그대로)
+): Promise<{ docs: AlertOverseasDoc[]; total: number; alertsOffSkipped: number }> {
+  const { data, error } = await db
+    .from(OVERSEAS_TABLE)
+    .select("source, country, title, title_ko, doc_type, url, item_nos, first_seen_at")
+    .eq("is_active", true)
+    .gte("first_seen_at", sinceIso)
+    .order("first_seen_at")
+    .limit(1000);
+  if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
+  const name = new Map(items.map((it) => [it.no, `${it.no}. ${it.nameKo}`]));
+  const notRef = (data ?? []).filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0));
+  const offOnly = (r: { item_nos: unknown }) => {
+    const nos = (Array.isArray(r.item_nos) ? r.item_nos : []) as number[];
+    return nos.length > 0 && nos.every((no) => alertsOff.has(Number(no)));
+  };
+  const rows = notRef.filter((r) => !offOnly(r));
+  const docs = rows.slice(0, max).map((r) => ({
+    country: SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.country)),
+    items: ((r.item_nos ?? []) as number[]).map((no) => name.get(no) ?? `${no}번`),
+    title: String(r.title_ko || r.title || ""),
+    kind: docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")).ko ?? "",
+    url: String(r.url ?? ""),
+  }));
+  return { docs, total: rows.length, alertsOffSkipped: notRef.length - rows.length };
+}
+
+/** 메일에 넣는 새 해외 문서 기간의 최대 길이(54단계) */
+export const OVERSEAS_MAIL_MAX_HOURS = 72;
+
+/**
+ * 메일 "■ 새 해외 문서" 기간의 시작(54단계): 마지막으로 메일 단계를 마친 국내 확인 실행(collection_runs regulation-customs 의 note 에
+ * "알림 없음" / "알림 모의 발송" / "알림 실제 발송")의 시작 시각. 그런 실행이 최근 72시간 안에 없으면(국내 확인이 며칠 실패) 72시간 전.
+ * 메일 단계에서 오류가 나면 그 실행은 기록되지 않아 다음 메일이 그 기간까지 넣는다. 지금 실행은 아직 기록 전이라 겹치지 않는다. migration 없음
+ */
+export async function overseasMailSince(db: SupabaseClient, now: Date): Promise<{ since: string; basis: string }> {
+  const floor = new Date(now.getTime() - OVERSEAS_MAIL_MAX_HOURS * 3600_000).toISOString();
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("started_at, note")
+    .eq("source", "regulation-customs")
+    .gte("started_at", floor)
+    .lt("started_at", now.toISOString())
+    .or('note.like."*알림 없음*",note.like."*알림 모의 발송*",note.like."*알림 실제 발송*"')
+    .order("started_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
+  const last = data?.[0]?.started_at ? String(data[0].started_at) : null;
+  return last ? { since: last, basis: "지난 메일 실행 이후" } : { since: floor, basis: `지난 메일 실행이 ${OVERSEAS_MAIL_MAX_HOURS}시간 안에 없어 ${OVERSEAS_MAIL_MAX_HOURS}시간` };
+}
+
+/**
  * 품목 상세 줄(2026-12-04, 29단계): 해외 법령 묶음 감시(캐나다)에서 그 품목이 본문에 나온 법령.
  * "캐나다: Precursor Control Regulations (Potassium permanganate 50 kg)" — 괄호 안은 원문 조각 그대로. 품목 번호 → 줄들. 표가 없으면 빈 지도.
  * EU 수입 조치(44단계)도 한 줄씩: "EU: 반덤핑 53.2% (중국산, 2023-04-14~, 회사별 5.6~27.1%)". url 이 빈 글자면 링크 없음(CELEX 확인 안 됨).
+ * 미국 무역위원회 조사(46단계)도 사건마다 한 줄: "미국: 과망간산칼륨 중국산 반덤핑 6차 재검토 진행 중(2026-11-02~)".
+ * 진행 중이거나 최근 5년 안에 시작·결정된 사건만(5년 재검토 주기, 그보다 오래된 사건은 해외 규제 탭 묶음에서만 보인다).
  */
 export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, { text: string; url: string }[]>> {
   const out = new Map<number, { text: string; url: string }[]>();
   const { data, error } = await db.from("regulation_overseas_laws").select("source, title, url, item_hits").order("law_id");
   if (!error) {
     for (const r of data ?? []) {
-      const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? String(r.source);
+      // 표에 나라 칸이 없어(source 만) 사이트 목록에 없는 출처면 "해외"(출처 코드를 화면에 내지 않음, 54단계)
+      const country = SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? "해외";
       for (const h of (r.item_hits ?? []) as { no: number; snippet: string }[]) {
         out.set(h.no, [...(out.get(h.no) ?? []), { text: `${country}: ${r.title} (${h.snippet})`, url: String(r.url) }]);
       }
@@ -369,7 +439,116 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   for (const g of await loadEuMeasureGroups(db, items)) {
     for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `EU: ${g.line}`, url: g.url ?? "" }]);
   }
+  // 유해화학물질 지정 고시(50단계 3): 해제되지 않은 마지막 지정 한 줄씩 "국내 지정 고시(인체등유해성물질): 인체급성유해성 25% … · 제2026-16호, …"
+  const dz = await db
+    .from("regulation_changes")
+    .select("item_no, field, change_type, name_ko, key, after_value, detected_at")
+    .eq("source", "law")
+    .like("field", "%유해화학물질 지정%")
+    .limit(1000);
+  if (!dz.error) {
+    for (const [no, lines] of designationLines((dz.data ?? []).map((r) => ({ ...r, detected_at: String(r.detected_at) })))) {
+      for (const text of lines) out.set(no, [...(out.get(no) ?? []), { text, url: "" }]);
+    }
+  }
+  // 인도 관보(48단계): 품목 이름이 걸린 켜진 고시 한 줄씩 "인도 관보: <번역 제목> (2026.11.07, 관보 번호 …)"
+  const eg = await db
+    .from(OVERSEAS_TABLE)
+    .select("title, title_ko, published_on, doc_key, url, item_nos")
+    .eq("source", "in-egazette")
+    .eq("is_active", true)
+    .order("published_on", { ascending: false })
+    .limit(500);
+  if (!eg.error) {
+    for (const r of eg.data ?? []) {
+      const text = `인도 관보: ${r.title_ko ?? r.title} (${String(r.published_on ?? "").slice(0, 10).replaceAll("-", ".")}, 관보 번호 ${r.doc_key})`;
+      for (const no of (r.item_nos ?? []) as number[]) out.set(no, [...(out.get(no) ?? []), { text, url: String(r.url) }]);
+    }
+  }
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const fiveYearsAgo = `${Number(today.slice(0, 4)) - 5}${today.slice(4)}`;
+  for (const g of await loadItcCaseGroups(db, items)) {
+    if (!g.inProgress && g.latestOn < fiveYearsAgo) continue;
+    for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `미국: ${itcLine(g, g.itemNames, today)}`, url: g.url }]);
+  }
   return out;
+}
+
+/** 미국 무역위원회 조사(참고, 46단계) 한 묶음: 같은 사건(Case ID)의 최신 조사 하나 */
+export type ItcCaseGroup = {
+  caseId: number;
+  investigationId: number;
+  itemNos: number[];
+  items: string[]; // "15. 과망간산칼륨"
+  itemNames: string[]; // "과망간산칼륨"
+  invNo: string;
+  title: string; // 원문 제목
+  ko: string; // "과망간산칼륨 중국산 반덤핑 6차 재검토"
+  measureKo: string; // 반덤핑
+  phaseKo: string; // 6차 재검토
+  countriesKo: string; // 중국
+  phase: string;
+  status: string;
+  statusKo: string;
+  inProgress: boolean;
+  countries: string[];
+  startOn: string | null;
+  voteOn: string | null;
+  determinationOn: string | null;
+  latestOn: string; // 시작·표결·결정일 중 가장 늦은 날(없으면 빈 글자)
+  ordersSummary: string;
+  url: string; // IDS 조사 화면
+};
+
+const d10 = (v: unknown) => (v ? String(v).slice(0, 10) : null);
+
+/** 켜진 조사 줄을 사건마다 최신 하나로. 진행 중 먼저, 그다음 최근 날짜 순. 표가 없으면(적용 전) 빈 목록 */
+export async function loadItcCaseGroups(db: SupabaseClient, items: readonly ListItem[]): Promise<ItcCaseGroup[]> {
+  const { data, error } = await db
+    .from("regulation_overseas_cases")
+    .select("investigation_id, case_id, inv_no, title, countries, phase, status, start_on, vote_on, determination_on, orders_summary, item_nos")
+    .eq("source", "us-itc")
+    .eq("is_active", true);
+  if (error) return [];
+  const nameOf = new Map(items.map((i) => [i.no, i.nameKo]));
+  const best = new Map<number, { key: string; g: ItcCaseGroup }>();
+  for (const r of data ?? []) {
+    const itemNos = ((r.item_nos ?? []) as number[]).slice().sort((a, b) => a - b);
+    const c = {
+      investigationId: Number(r.investigation_id),
+      caseId: Number(r.case_id),
+      invNo: String(r.inv_no ?? ""),
+      title: String(r.title ?? ""),
+      countries: (r.countries ?? []) as string[],
+      phase: String(r.phase ?? ""),
+      status: String(r.status ?? ""),
+      startOn: d10(r.start_on),
+      voteOn: d10(r.vote_on),
+      determinationOn: d10(r.determination_on),
+    };
+    const itemNames = itemNos.map((n) => nameOf.get(n) ?? String(n));
+    const g: ItcCaseGroup = {
+      ...c,
+      itemNos,
+      items: itemNos.map((n) => `${n}. ${nameOf.get(n) ?? ""}`.trim()),
+      itemNames,
+      ko: itcCaseKo(c, itemNames),
+      measureKo: itcMeasureKo(c),
+      phaseKo: itcPhaseKo(c),
+      countriesKo: c.countries.map(itcCountryKo).join("·"),
+      statusKo: itcStatusKo(c.status),
+      inProgress: itcInProgress(c.status),
+      latestOn: [c.startOn, c.voteOn, c.determinationOn].filter((x): x is string => Boolean(x)).sort().pop() ?? "",
+      ordersSummary: String(r.orders_summary ?? ""),
+      url: itcCaseUrl(c.caseId, c.investigationId),
+    };
+    const key = itcLatestKey(c);
+    const cur = best.get(c.caseId);
+    if (!cur || key > cur.key) best.set(c.caseId, { key, g });
+  }
+  return [...best.values()]
+    .map((b) => b.g)
+    .sort((a, b) => Number(b.inProgress) - Number(a.inProgress) || b.latestOn.localeCompare(a.latestOn) || a.caseId - b.caseId);
 }
 
 /** EU 수입 조치(참고) 한 묶음: 같은 조치를 원산지만 다르게 받은 줄들을 하나로 */

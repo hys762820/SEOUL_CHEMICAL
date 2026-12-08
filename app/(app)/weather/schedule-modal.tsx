@@ -3,6 +3,7 @@
 import { fmt, isoDate, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
 import { includedRowNames } from "@/lib/weather/recipients";
 import { CH, KIND_NAME, type Channel } from "@/lib/weather/types";
+import { ApproveFlow } from "./approve-flow";
 import { useWeather, type ModalState } from "./store";
 
 /** 발송 승인 · 예약 편집 창. 묶음(유형·시·도) 하나씩 승인한다 */
@@ -10,6 +11,8 @@ export function ScheduleModal() {
   const W = useWeather();
   const M = W.modal;
   if (!M) return <div className="scrim" id="scrim" />;
+  // 묶음 발송 승인은 채널별 단계 승인 창 (2026-12-07). 아래는 지난 예약을 고치는 '예약 수정' 창
+  if (M.mode === "approve") return <ApproveFlow M={M} />;
 
   const set = (p: Partial<ModalState>) => W.setModal({ ...M, ...p });
   const r = W.byKey[M.k];
@@ -17,6 +20,7 @@ export function ScheduleModal() {
   // '포함한 시·군·구' = 수신처 보기에서 실제로 보낼 곳이 있는 줄 (경기·충북은 시 단위로 묶음, 같은 순서). 지난 예약 수정 창은 저장된 목록
   const sigs = M.job ? M.job.sigungu : includedRowNames(r.agg, t.list, W.rules, W.win);
   const n = M.job ? M.job.targetCount : t.list.length;
+  const shownN = n;
   const now = new Date();
 
   const hints: [string, string][] = [];
@@ -44,10 +48,6 @@ export function ScheduleModal() {
     hints.push(["err", "채널을 하나 이상 고르세요."]);
     err = true;
   }
-  if (M.mode === "approve" && !n) {
-    hints.push(["err", "보낼 대상이 없습니다 (시·군·구·수신거부 확인)."]);
-    err = true;
-  }
   // 채널별 '연락처가 있는 n곳에만 갑니다' 안내는 팀 요청으로 뺐다 (연락처 없는 곳은 수신처 보기 목록에서도 빠진다)
   // '알림톡은 채널 개설·템플릿 심사가 필요합니다.' 안내는 팀 요청으로 뺐다
   // '모의 발송입니다 …' 안내 상자는 팀 요청으로 뺐다. 팀 규칙(AGENTS.md: 화면에 '모의 발송' 표시)은 승인 버튼 글자로 지킨다
@@ -57,7 +57,7 @@ export function ScheduleModal() {
   const title = M.mode === "edit" ? "예약 수정" : M.title || "발송 승인";
   const close = W.cancelModal;
   // C안: 묶음이 2개 이상이면 창 양옆 화살표로 앞뒤 묶음을 오가고, 제목 옆 점으로 위치를 보여 준다 (초록 = 승인 완료, 긴 점 = 지금)
-  const nav = M.mode === "approve" && W.queueN > 1;
+  const nav = false; // 묶음 발송 승인은 approve-flow.tsx (채널별 단계 승인)로 옮겼다. 예약 수정 창에는 앞뒤 이동이 없다
   const doneHere = nav && W.queueDone.has(W.queueIdx);
 
   return (
@@ -104,19 +104,8 @@ export function ScheduleModal() {
             <b>{STAGE_NAMES[M.stage]}</b>
           </span>
           <span>
-            <small>대상{t.optout && M.mode === "approve" ? ` (수신거부 ${t.optout} 제외)` : ""}</small>
-            <b>{fmt(n)}곳</b>{" "}
-            {M.mode === "approve" && (
-              <button
-                className="link"
-                onClick={() => {
-                  W.setModal(null);
-                  W.openDrawer(M.k, M.kind, M); // '묶음 발송으로 돌아가기'로 이 창을 다시 열 수 있게 넘긴다
-                }}
-              >
-                대상 조정
-              </button>
-            )}
+            <small>대상</small>
+            <b>{fmt(shownN)}곳</b>{" "}
           </span>
         </div>
         <div className="field">

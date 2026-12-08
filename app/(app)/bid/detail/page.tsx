@@ -12,6 +12,7 @@ import { getBasisKind, getNoticeTonPrice } from "../_lib/price";
 import { lotItem } from "../_lib/notice-items";
 import { getNotice, listNoticeItems, listResultsForNotice, listNoticeVersions, toPriceInput } from "../_lib/queries";
 import { defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
+import { AttachmentList } from "../_components/attachment-list";
 import { ConditionsTable } from "../_components/conditions-table";
 import { buildConditions } from "../_lib/conditions";
 import { ConfirmTonsForm, SummarizeForm } from "../_components/summary-panel";
@@ -169,23 +170,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </Row>
               {notice.change_reason && <Row label="변경 사유">{notice.change_reason}</Row>}
               <Row label="첨부파일">
-                {notice.files.length === 0 ? (
-                  "-"
-                ) : (
-                  <ul className="flex flex-col gap-1">
-                    {notice.files.map((file, index) => (
-                      <li key={index}>
-                        {file.url ? (
-                          <a href={file.url} target="_blank" rel="noreferrer" className="text-brand-navy hover:underline">
-                            {file.name}
-                          </a>
-                        ) : (
-                          file.name
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <AttachmentList notice={notice} />
               </Row>
               <Row label="원문">
                 {notice.detail_url ? (
@@ -209,7 +194,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               ) : (
                 <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">AI 키(ANTHROPIC_API_KEY)가 없어 요약을 새로 만들 수 없습니다. 이미 만든 요약은 그대로 보입니다.</p>
               ))}
-            <ConditionsTable groups={conditions} emptyText={!hasFields ? "요약 전" : emptySummary ? "읽지 못함" : "공고서에 없음"} />
+            <ConditionsTable groups={conditions} emptyLabel={!hasFields ? "요약 전이라 비어 있는 항목" : emptySummary ? "AI가 읽지 못한 항목" : "공고서에 없는 항목"} />
             {emptySummary && (
               <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
                 AI가 읽은 PDF({summary?.source_file ?? "첨부파일"})에서 조건을 찾지 못했습니다. 공고서가 아닌 파일일 수 있습니다. 공고문이 hwp로만 올라온 공고라면 첨부파일을 직접 확인해 주세요.

@@ -1,5 +1,5 @@
 import type { RegionAgg } from "./aggregate";
-import { regionInfo } from "./engine";
+import { maxCells, regionInfo, strongerWarn, type Cell, type SnowWarn } from "./engine";
 import type { Rules } from "./settings";
 import { normPhones } from "./recipient-import";
 import type { FilterRow, Recipient, RecipientKind, RecipientType } from "./types";
@@ -56,6 +56,27 @@ export function includedRowNames(region: RegionAgg, list: Pick<Recipient, "sigun
   const at = (n: string) => rowKey.get(n) ?? { v: -1, i: 1e9 };
   return [...names].sort((a, b) => at(b).v - at(a).v || at(a).i - at(b).i || a.localeCompare(b, "ko"));
 }
+
+/**
+ * 고객 안내문 단위 (2026-12-07): 승인 창 '포함한 시·군·구' 한 줄 = 안내문 한 장.
+ * 고객에게 나가는 강수확률·예보 기간·신적설·대설 특보 문장은 시·도 최고값이 아니라 그 고객이 있는 줄의 값이다.
+ * 구가 있는 시를 묶는 시·도(CITY_GROUP_REGIONS)는 시 한 줄(켜진 구 중 칸마다 가장 높은 값), 나머지는 시·군·구 그대로.
+ */
+export type SigUnit = { name: string; cells: Cell[]; warn: SnowWarn | null };
+export function sigUnits(region: RegionAgg, on: Set<string>): Map<string, SigUnit> {
+  const groups = new Map<string, RegionAgg["sigs"]>();
+  for (const s of region.sigs) {
+    if (!on.has(s.name)) continue;
+    const n = cityOfSig(region.key, s.name) ?? s.name;
+    groups.set(n, [...(groups.get(n) ?? []), s]);
+  }
+  const out = new Map<string, SigUnit>();
+  for (const [name, list] of groups)
+    out.set(name, { name, cells: maxCells(list.map((s) => s.cells)), warn: list.reduce<SnowWarn | null>((w, s) => strongerWarn(w, s.warn), null) });
+  return out;
+}
+/** 수신처가 받을 안내문 줄 이름. 맞는 줄이 없으면(시·군·구 미정 등) null → 시·도 안내문 (서버 발송도 같은 함수를 쓴다) */
+export const unitNameOf = (regionKey: string, sigungu: string | null | undefined) => (sigungu ? (cityOfSig(regionKey, sigungu) ?? sigungu) : null);
 
 /** 직원이 끈 것을 뺀 포함 시·군·구. 켜기는 발송할 수 있는 시·군·구 안에서만(60~69%·그 아래는 켤 수 없음) */
 export function sigOn(region: RegionAgg, filter: FilterRow | undefined, rules: Rules, win: number): Set<string> {

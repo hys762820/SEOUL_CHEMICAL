@@ -6,10 +6,13 @@ import { ActionButton } from "../_components/action-button";
 import { SampleNotice } from "../_components/badges";
 import { AnalysisRebuild } from "../_components/analysis-rebuild";
 import { CompanyTabs } from "../_components/company-tabs";
+import { ItemPicker } from "../_components/item-picker";
+import { Segmented } from "../_components/segmented";
 import { REBUILD_STEPS } from "../_lib/analysis";
-import { getAnalysisTime, getPendingCount, listCompanies, type CompanySort } from "../_lib/company";
+import { getAnalysisTime, getPendingCount, listCompaniesOfItems, type CompanySort } from "../_lib/company";
 import { refreshAnalysisAction } from "../_lib/company-actions";
 import { formatDate, formatDateTime, formatNumber } from "../_lib/format";
+import { parseItemIds } from "../_lib/item-param";
 import { currentSource, listItems } from "../_lib/queries";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -33,22 +36,28 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const source = currentSource();
   const items = await listItems();
-  const itemId = items.find((item) => item.id === Number(one(params.item)))?.id ?? 0;
+  const itemIds = parseItemIds(
+    one(params.item),
+    items.map((item) => item.id),
+  );
+  const itemText = itemIds.join(",");
   const keyword = one(params.q).slice(0, 40);
   const sort: CompanySort = one(params.sort) === "valid" ? "valid" : "win";
-  const [companies, analyzedAt, pending] = await Promise.all([listCompanies({ itemId, keyword, sort, limit: LIMIT }), getAnalysisTime(), getPendingCount()]);
+  const [companies, analyzedAt, pending] = await Promise.all([listCompaniesOfItems({ itemIds, keyword, sort, limit: LIMIT }), getAnalysisTime(), getPendingCount()]);
 
-  const href = (change: { item?: number; sort?: CompanySort }) => {
+  // 품목을 뺀 나머지 조건의 주소 뒷부분. 품목 고르기와 정렬 단추가 같이 쓴다.
+  const rest = (nextSort: CompanySort) => {
     const query = new URLSearchParams();
-    const nextItem = change.item ?? itemId;
-    if (nextItem) query.set("item", String(nextItem));
-    if ((change.sort ?? sort) === "valid") query.set("sort", "valid");
+    if (nextSort === "valid") query.set("sort", "valid");
     if (keyword) query.set("q", keyword);
+    return query;
+  };
+  const sortHref = (nextSort: CompanySort) => {
+    const query = rest(nextSort);
+    if (itemText) query.set("item", itemText);
     const text = query.toString();
     return text ? `/bid/company?${text}` : "/bid/company";
   };
-  const tab = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-[13px] ${active ? "border-brand-navy bg-brand-navy font-bold text-white" : "border-line bg-white font-semibold text-muted hover:text-brand-navy"}`;
 
   return (
     <>
@@ -58,35 +67,28 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Link href={href({ item: 0 })} className={tab(itemId === 0)}>
-            전체 품목
-          </Link>
-          {items.map((item) => (
-            <Link key={item.id} href={href({ item: item.id })} className={tab(item.id === itemId)}>
-              {item.name}
-            </Link>
-          ))}
-          <span className="mx-1 text-line">|</span>
-          <Link href={href({ sort: "win" })} className={tab(sort === "win")}>
-            낙찰 많은 순
-          </Link>
-          <Link href={href({ sort: "valid" })} className={tab(sort === "valid")}>
-            투찰 많은 순
-          </Link>
+          <ItemPicker key={itemText} path="/bid/company" items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} baseQuery={rest(sort).toString()} />
+          <form action="/bid/company" className="flex items-center gap-2">
+            {itemText && <input type="hidden" name="item" value={itemText} />}
+            {sort === "valid" && <input type="hidden" name="sort" value="valid" />}
+            <input type="search" name="q" defaultValue={keyword} placeholder="업체명 또는 사업자번호" aria-label="업체명 또는 사업자번호" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
+            <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+              찾기
+            </button>
+          </form>
+          <Segmented
+            label="정렬"
+            options={[
+              { label: "낙찰 많은 순", href: sortHref("win"), active: sort === "win" },
+              { label: "투찰 많은 순", href: sortHref("valid"), active: sort === "valid" },
+            ]}
+          />
         </div>
-
-        <form action="/bid/company" className="mb-3 flex flex-wrap items-center gap-2">
-          {itemId > 0 && <input type="hidden" name="item" value={itemId} />}
-          {sort === "valid" && <input type="hidden" name="sort" value="valid" />}
-          <input type="search" name="q" defaultValue={keyword} placeholder="업체명 또는 사업자번호" aria-label="업체명 또는 사업자번호" className="h-8 w-64 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
-          <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
-            찾기
-          </button>
-        </form>
 
         <p className="mb-3 text-[12.5px] text-muted">
           개찰 순위표에 나온 업체입니다. 업체는 사업자번호로 묶습니다(이름이 같은 다른 업체가 있습니다). &lsquo;유효 투찰&rsquo;은 낙찰하한선 미달 등으로 무효가 된 투찰을 뺀 수입니다. 업체명을 누르면 그 업체가 쓴
           톤당 단가를 봅니다.
+          {itemIds.length > 1 && " 품목을 여러 개 골라 횟수는 고른 품목을 더한 값입니다."}
         </p>
 
         {companies.length === 0 ? (
@@ -109,7 +111,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 {companies.map((company) => (
                   <tr key={company.biz_no} className="border-b border-line-soft">
                     <td className="px-2 py-2">
-                      <Link href={`/bid/company/detail?biz=${company.biz_no}${itemId ? `&item=${itemId}` : ""}`} className="font-semibold text-brand-navy hover:underline">
+                      <Link href={`/bid/company/detail?biz=${company.biz_no}${itemIds.length === 1 ? `&item=${itemIds[0]}` : ""}`} className="font-semibold text-brand-navy hover:underline">
                         {company.name ?? "(이름 없음)"}
                       </Link>
                     </td>
