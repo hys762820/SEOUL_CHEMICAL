@@ -74,8 +74,15 @@ export function OverseasTab({
 
   return (
     <div>
-      <SearchRow view={view} />
-      <ListToolbar right={<PeriodButtons view={view} />} />
+      {/* 검색창은 기간 버튼 바로 왼쪽(2026-12-08) */}
+      <ListToolbar
+        right={
+          <>
+            <SearchRow view={view} />
+            <PeriodButtons view={view} />
+          </>
+        }
+      />
       <MasterDetail
         size={view.size}
         page={page}

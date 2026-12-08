@@ -15,7 +15,8 @@ import { DateBoxes, DetailSection, DetailTags, DetailTitle } from "./master-deta
 import { LIST_ROW_PLAIN } from "./view";
 import { dotDate, dotDates } from "./view";
 
-export function LawGroupDetail({ g, today }: { g: LawGroup; today: string }) {
+/** showHistory: "2026년 개정 이력" 묶음을 보일지. 변경 내역 탭 상세에서는 뺀다(2026-12-08), 감시 중인 법령 보기는 그대로 */
+export function LawGroupDetail({ g, today, showHistory = true }: { g: LawGroup; today: string; showHistory?: boolean }) {
   const srcLabel = g.latest ? `개정 ${g.latest.role} 원문` : `${g.members[0]?.role ?? "법률"} 원문`;
   return (
     <article className="space-y-3 text-[13.5px] text-ink">
@@ -112,21 +113,23 @@ export function LawGroupDetail({ g, today }: { g: LawGroup; today: string }) {
       <NoticeList notices={g.notices} today={today} />
       {/* 국회 법률안(2026-12-04, 30단계): 법률이 있는 묶음만(고시 묶음은 국회 의안이 아님) */}
       {g.members.some((m) => m.role === "법률") && <BillList bills={g.bills} />}
-      <div>
-        <p className="font-semibold text-brand-navy">2026년 개정 이력</p>
-        {g.history.length === 0 ? (
-          <p className="text-ink">불러온 개정 없음</p>
-        ) : (
-          <ul className="mt-1 divide-y divide-line">
-            {g.history.map((h, i) => (
-              <li key={i} className="py-1.5 tabular-nums">
-                <b className="mr-1.5 text-ink">{h.role}</b>
-                <span className="text-ink">{dotDates(h.text)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {showHistory && (
+        <div>
+          <p className="font-semibold text-brand-navy">2026년 개정 이력</p>
+          {g.history.length === 0 ? (
+            <p className="text-ink">불러온 개정 없음</p>
+          ) : (
+            <ul className="mt-1 divide-y divide-line">
+              {g.history.map((h, i) => (
+                <li key={i} className="py-1.5 tabular-nums">
+                  <b className="mr-1.5 text-ink">{h.role}</b>
+                  <span className="text-ink">{dotDates(h.text)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </article>
   );
 }

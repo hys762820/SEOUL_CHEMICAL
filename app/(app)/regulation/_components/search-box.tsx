@@ -53,7 +53,7 @@ export function SearchBox({ value, baseHref }: { value: string; baseHref: string
   };
 
   return (
-    <div className="relative w-[320px] max-w-full">
+    <div className="relative w-full">
       <input
         type="search"
         value={text}

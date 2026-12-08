@@ -93,15 +93,16 @@ export function ItemsTab({
   const terms = searchTerms(view.q);
   return (
     <div>
-      {/* 검색창(61단계): 다른 탭과 같은 자리·모양 */}
-      <SearchRow view={view} />
-      {/* 위 줄 */}
+      {/* 위 줄: 왼쪽 보기 버튼, 오른쪽 검색창(2026-12-08 이 줄로 옮김, 다른 탭과 같은 모양) + 품목 추가 */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-md border border-line" role="group" aria-label="보기">
+        <div className="inline-flex shrink-0 rounded-md border border-line" role="group" aria-label="보기">
           {toggle(false, "목록")}
           {toggle(true, "한눈에 보기")}
         </div>
-        <div className="ml-auto max-w-full has-[[role=region]]:w-full">
+        <div className="ml-auto flex min-w-0">
+          <SearchRow view={view} />
+        </div>
+        <div className="max-w-full has-[[role=region]]:w-full">
           <AddItemForm uses={uses} compact />
         </div>
       </div>

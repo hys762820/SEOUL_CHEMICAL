@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { groupLaws, hasUpcoming } from "../_lib/law-groups";
 import type { LawRowView } from "../_lib/screen-data";
 import type { NoticeView } from "../_lib/notice-view";
@@ -42,8 +43,10 @@ export function LawsTab({
   antidumping = null,
   bills = [],
   searchCtx = null,
+  search = null,
 }: {
   searchCtx?: SearchContext | null; // 검색창(61단계). 검색어가 없으면 null
+  search?: ReactNode; // 검색창 칸(2026-12-08): 표 위 줄 오른쪽, 버튼 묶음 바로 왼쪽
   rows: LawRowView[];
   notices?: NoticeView[]; // 입법예고·행정예고(notice-screen.ts loadNotices, 2026-12-04). 묶음마다 붙인다
   /** 덤핑방지관세 묶음(2026-12-04, 28단계). 표가 없으면 null → 묶음 없음. related = law-items.ts 의 묶음 관련 품목 */
@@ -128,6 +131,8 @@ export function LawsTab({
           </p>
         }
         right={
+          <>
+          {search}
           <ButtonGroup
             label="시행"
             buttons={[
@@ -135,6 +140,7 @@ export function LawsTab({
               { text: `곧 시행·시행 예정 ${soonCount}`, href: viewHref(view, { soon: true }), active: view.soon },
             ]}
           />
+          </>
         }
       />
       <MasterDetail
