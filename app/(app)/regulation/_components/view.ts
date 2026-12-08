@@ -315,11 +315,14 @@ export function seoulDateTime(iso: string): string {
   return `${SEOUL_DATE.format(d)} ${SEOUL_TIME.format(d)}`;
 }
 
-/** 서울 시간 "MM/DD HH:mm"(화면 제목 줄 "마지막 확인" 같은 조용한 표시) */
+/**
+ * 서울 시간 "M/D HH:mm"(앞 0 없이, 예 "12/8 07:30", 2026-12-08). 요약 카드 확인 시각·변경 내역 빈 목록 "마지막 확인"·감시 중인 법령 "마지막 확인"이 같이 쓴다.
+ * 오늘이어도 날짜를 붙인다.
+ */
 export function shortDateTime(iso: string): string {
   const d = new Date(iso);
   const day = SEOUL_DATE.format(d); // YYYY-MM-DD
-  return `${day.slice(5, 7)}/${day.slice(8, 10)} ${SEOUL_TIME.format(d)}`;
+  return `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))} ${SEOUL_TIME.format(d)}`;
 }
 
 

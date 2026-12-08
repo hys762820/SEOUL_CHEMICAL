@@ -2,13 +2,12 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
-import { InfoTip } from "./info-tip";
 import { MoreToggle } from "./more-toggle";
 import { SCREEN_CARD_LINKS, seoulDay, shortDateTime, viewHref } from "./view";
 import type { ListKind, OverseasCountry, ViewState } from "./view";
 
 // 요약 카드 3개(2026-12-07, 51단계 뒤 고침): 국내 변경(규제 + 법령) / 품목 분류 변경(위험물·유해화학물질 지정 + HS 코드) / 새 해외 문서.
-// 품목 분류 변경은 국내 변경 안의 일부라 두 카드에 같이 세어진다(카드 아래 "세는 기준 (i)"). 숫자 아래 작게 "지정 N · HS N",
+// 품목 분류 변경은 국내 변경 안의 일부라 두 카드에 같이 세어진다(2026-12-08 카드 아래 "세는 기준 (i)"는 뺐다). 숫자 아래 작게 "지정 N · HS N",
 // 시행일이 오늘 이후인 지정 줄이 있으면 "시행 예정 N"(누르면 지정 줄 전체 기간).
 // 홈 화면 값(public.ts)은 예전 카드 3개(규제 변경·법령 변경·새 해외 문서) 그대로다.
 // (아래는 예전 설명: 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.)
@@ -37,7 +36,6 @@ type Card = {
   active: boolean;
   tagLabel: string; // "해당 품목" / "발행국"(문서를 낸 나라, 2026-12-03 "나라"에서 바꿈)
   tags: ReactNode[];
-  info?: string; // 제목 옆 (i) 설명
   extra?: ReactNode; // 숫자 아래 작은 줄(지정 카드 "시행 예정 N")
 };
 
@@ -45,7 +43,7 @@ type Card = {
 const cardLink = (key: CardKey) => SCREEN_CARD_LINKS.find((c) => c.key === key)!;
 
 /**
- * 카드 제목 줄 오른쪽 작은 회색 글씨(2026-12-05, 카드 위 한 줄 check-line.tsx 를 없애고 옮김): "최근 7일 · 국내 14:16 확인".
+ * 카드 제목 줄 오른쪽 작은 회색 글씨(2026-12-05, 카드 위 한 줄 check-line.tsx 를 없애고 옮김): "최근 7일 · 국내 12/8 14:16 확인"(2026-12-08: 오늘이어도 월/일).
  * 시각은 collection_runs 의 마지막 성공 실행(screen-data.ts loadLastSuccessAt). 오늘이 아니면 뒤에 "(2일 전)"(하늘색, 빨간색 아님).
  */
 export type CardChecks = {
@@ -62,7 +60,7 @@ function daysAgo(iso: string, today: string): number {
 function CheckStamp({ label, at, today }: { label: string; at: string | null; today: string }) {
   if (!at) return <span className="text-[12px] font-normal whitespace-nowrap text-muted">최근 7일 · {label} 확인 기록 없음</span>;
   const ago = daysAgo(at, today);
-  const time = shortDateTime(at).slice(6); // "MM/DD HH:mm" → "HH:mm"
+  const time = shortDateTime(at); // "M/D HH:mm"(서울)
   return (
     <span className="text-[12px] font-normal whitespace-nowrap text-muted tabular-nums">
       최근 7일 · {label} {time} 확인
@@ -88,7 +86,6 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
       active: onChanges && view.kind == null,
       tagLabel: "해당 품목",
       tags: summary.domestic.items.map((t) => itemTag(t, null, "국내 변경", view)),
-      info: "규제(세관장확인 수입 요건·화학물질 정보·MSDS·위험물)와 법령(개정·관보 공고·국회 법률안·지정 고시) 변경 전체입니다. 옆의 위험물·유해화학물질 지정, HS 코드 변경 줄도 여기에 같이 세어집니다.",
     },
     {
       key: "class",
@@ -99,7 +96,6 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
       active: onChanges && (view.kind === "class" || view.kind === "hazmat" || view.kind === "hs"),
       tagLabel: "해당 품목",
       tags: mergeTags([...summary.hazmat.items, ...summary.hs.items]).map((t) => itemTag(t, "class", "품목 분류 변경", view)),
-      info: "위험물·유해화학물질 지정: 국내 위험물(위험물안전관리법)·해상 운송 위험물(IMDG) 여부가 바뀐 줄, 국내 위험물 종류(품명)·해상 IMDG 등급·용기등급이 바뀐 줄과, 인체급성·만성·생태유해성물질, 제한·금지물질, 사고대비물질 지정 고시에서 우리 품목이 지정·해제된 줄. HS 코드: 「관세ㆍ통계통합품목분류표」 고시(HS 10자리 번호·품명)가 바뀐 줄과, 우리 품목 HS 코드가 HS부호 파일에서 없어지거나 나뉜 줄. 두 가지를 더한 수이고, 국내 변경에도 같이 세어집니다. 새 HS부호 파일이 올라온 것은 화면 위 안내로 알려 드립니다.",
       extra: (
         <>
           <span className="text-[12.5px] font-semibold text-ink tabular-nums">
@@ -168,18 +164,8 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
                 </p>
                 {c.count === 0 && <p className="mt-0.5 text-[13px] font-medium text-ink">{c.emptyText}</p>}
               </Link>
-              {/* (i) 는 링크 밖(누르면 설명만). 지정 카드는 시행 예정 줄 */}
-              {(c.info || c.extra) && (
-                <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  {c.extra}
-                  {c.info && (
-                    <span className="inline-flex items-center text-[12px] text-muted">
-                      세는 기준
-                      <InfoTip label={`${c.title} 세는 기준`} text={c.info} />
-                    </span>
-                  )}
-                </div>
-              )}
+              {/* 지정 카드의 "지정 N · HS N"·"시행 예정 N건"(링크 밖). "세는 기준 (i)"는 2026-12-08 뺐다 */}
+              {c.extra && <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">{c.extra}</div>}
               {/* 입법·행정예고 단계만 실패했거나 기록이 없을 때만(국내 확인과 같은 작업이라 보통은 쓰지 않음) */}
               {c.key === "domestic" && checks.noticesMissing && <p className="text-[12px] text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
               {c.tags.length > 0 && (
