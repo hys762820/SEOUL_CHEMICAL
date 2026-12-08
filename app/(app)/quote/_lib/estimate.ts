@@ -108,7 +108,7 @@ export type Stamp = {
 export const MAX_STAMPS = 6;
 export const STAMP_SIZE = { min: 24, max: 120, step: 2, initial: 56 } as const;
 /** 상호 · 로고 이미지의 가로 너비 범위(견적서 너비 780px 기준) */
-export const IMAGE_SIZE = { min: 40, max: 480, step: 4, initial: 200 } as const;
+export const IMAGE_SIZE = { min: 40, max: 480, step: 4, initial: 120 } as const;
 
 function readStamps(value: unknown): Stamp[] {
   if (!Array.isArray(value)) return [];

@@ -405,6 +405,42 @@ export const SAMPLE_ESTIMATE: Estimate = {
   remarks: "",
 };
 
+/** 직인 · 이미지 줄의 작은 그림(없으면 '없음') */
+function Thumb({ src }: { src: string }) {
+  return (
+    <span className="flex size-9 flex-none items-center justify-center rounded border border-dashed border-line bg-white">
+      {src ? (
+        // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" className="size-8 object-contain" />
+      ) : (
+        <span className="text-[10.5px] text-faint">없음</span>
+      )}
+    </span>
+  );
+}
+
+/** 얇은 크기 막대(4px, 동그라미 10px). 고른 곳까지 남색. 방향키로도 움직인다 */
+function SizeRange({ label, min, max, step, value, onChange, shown }: { label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; shown?: string }) {
+  return (
+    <span className="flex min-w-[130px] flex-1 items-center gap-2">
+      <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
+      <input
+        type="range"
+        aria-label={label}
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
+        style={{ background: `linear-gradient(to right, var(--color-brand-navy) ${((value - min) / (max - min)) * 100}%, var(--color-line) 0)` }}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      {shown && <span className="w-[36px] text-right text-[12px] font-bold text-ink tabular-nums">{shown}</span>}
+    </span>
+  );
+}
+
 /** 디자인마다 상호 · 로고 이미지를 처음 놓는 자리(견적서 한 장 기준 %, 미리보기에서 옮긴다) */
 const IMAGE_SLOT: Record<DesignKey, { x: number; y: number }> = {
   standard: { x: 30, y: 6 },
@@ -507,7 +543,7 @@ export function TemplateFields({
   }
 
   // 파일 창은 숨긴 입력을 버튼이 직접 연다(라벨로 감싸면 일부 브라우저 · 확대 화면에서 창이 안 뜰 때가 있다, 2026-12-08)
-  const stampInput = useRef<HTMLInputElement>(null);
+  const sealInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const [dropping, setDropping] = useState(false);
   const [stampNote, setStampNote] = useState("");
@@ -530,7 +566,7 @@ export function TemplateFields({
       const at = kind === "image" ? IMAGE_SLOT[draft.layout.design] : { x: 72, y: 62 };
       setDraft((prev) => {
         const count = prev.stamps.filter((st) => st.kind === kind).length;
-        const name = kind === "image" ? (count === 0 ? "상호 · 로고" : `이미지 ${count + 1}`) : count === 0 ? "거래처 직인" : `직인 ${count + 1}`;
+        const name = kind === "image" ? `이미지 ${count + 1}` : count === 0 ? "거래처 직인" : `직인 ${count + 1}`;
         const size = kind === "image" ? IMAGE_SIZE.initial : STAMP_SIZE.initial;
         return { ...prev, stamps: [...prev.stamps, { id, name, image, ...at, size, kind }].slice(0, MAX_STAMPS) };
       });
@@ -637,73 +673,11 @@ export function TemplateFields({
             <div key={key}>{text(SUPPLIER_LABEL[key], draft.supplier[key], (v) => setSupplier(key, v), key === "owner" ? "대표자 이름" : "")}</div>
           ))}
         </div>
-        {/* 직인: 왼쪽 작은 정사각형 칸에 미리보기, 오른쪽 위에 이름·안내, 아래 한 줄에 버튼과 크기 막대 */}
-        <div className="mt-3 flex items-center gap-3 rounded-lg border border-line-soft bg-[#fafbfd] px-3 py-2.5">
-          <span className="flex size-[52px] flex-none items-center justify-center rounded-md border border-dashed border-line bg-white">
-            {draft.seal ? (
-              // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={draft.seal} alt="직인 미리보기" className="size-[44px] object-contain" />
-            ) : (
-              <span className="text-[11px] text-faint">없음</span>
-            )}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-[13px] font-bold text-ink">대표자 직인·날인</span>
-              <span className="text-[11.5px] text-faint">PNG·JPG, 흰 바탕·여백 자동 정리</span>
-            </span>
-            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="flex gap-1.5">
-                <label className={smallButtonClass}>
-                  {draft.seal ? "다른 이미지" : "이미지 고르기"}
-                  <input
-                    type="file"
-                    // 확장자로 적는다. 형식 이름(MIME)만 적으면 일부 Windows 창에서 파일이 보이지 않는다.
-                    accept=".png,.jpg,.jpeg"
-                    className="sr-only"
-                    onChange={(e) => {
-                      void pickSeal(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {draft.seal && (
-                  <button type="button" className={smallButtonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
-                    지우기
-                  </button>
-                )}
-              </span>
-              {draft.seal && (
-                // 견적서에 찍히는 크기. 오른쪽 미리보기에 바로 보인다. 막대는 방향키로도 움직인다.
-                <span className="flex min-w-[150px] flex-1 items-center gap-2">
-                  <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
-                  <input
-                    type="range"
-                    aria-label="직인 크기"
-                    min={SEAL_SIZE.min}
-                    max={SEAL_SIZE.max}
-                    step={SEAL_SIZE.step}
-                    value={draft.sealSize}
-                    // 얇은 막대(4px)와 작은 동그라미(10px). 고른 곳까지는 남색으로 채운다.
-                    className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
-                    style={{
-                      background: `linear-gradient(to right, var(--color-brand-navy) ${((draft.sealSize - SEAL_SIZE.min) / (SEAL_SIZE.max - SEAL_SIZE.min)) * 100}%, var(--color-line) 0)`,
-                    }}
-                    onChange={(e) => setSealSize(Number(e.target.value))}
-                  />
-                  <span className="w-[36px] text-right text-[12px] font-bold text-ink tabular-nums">
-                    {Math.round((draft.sealSize / DEFAULT_TEMPLATE.sealSize) * 100)}%
-                  </span>
-                </span>
-              )}
-            </span>
-          </span>
-        </div>
-        {/* 원하는 자리에 찍는 직인(거래처 직인 등, 2026-12-07 회사 피드백). 오른쪽 미리보기에서 끌어 옮긴다 */}
+        {/* 직인 · 이미지 한 칸(2026-12-08 담당자 요청: 대표자 직인 칸과 원하는 위치 칸을 합쳐 자리를 줄임).
+            줄마다 [그림 | 이름 | 크기 막대 | 버튼] 한 줄. 첫 줄은 대표자 직인(대표자 이름 옆 고정), 아래는 미리보기에서 끌어 옮기는 직인 · 이미지.
+            추가 버튼은 하나: 가로세로 비율을 그대로 두고 다듬는다(직인 · 상호 · 로고 모두). 칸에 파일을 끌어다 놓아도 된다. */}
         <div
           className={`mt-3 rounded-lg border px-3 py-2.5 ${dropping ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft bg-[#fafbfd]"}`}
-          // 파일을 끌어다 놓아도 이미지(상호 · 로고)로 넣는다
           onDragOver={(e) => {
             if (draft.stamps.length >= MAX_STAMPS || !e.dataTransfer.types.includes("Files")) return;
             e.preventDefault();
@@ -717,42 +691,75 @@ export function TemplateFields({
           }}
         >
           <p className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[13px] font-bold text-ink">원하는 위치 직인 · 이미지</span>
-            <span className="text-[11.5px] text-faint">직인(정사각형) · 상호 · 로고 이미지(비율 그대로) · 오른쪽 미리보기에서 끌어 옮김 · 합쳐 최대 {MAX_STAMPS}개</span>
+            <span className="text-[13px] font-bold text-ink">직인 · 이미지</span>
+            <span className="text-[11.5px] text-faint">PNG·JPG, 흰 바탕 자동 정리 · 미리보기에서 끌어 옮김</span>
           </p>
-          <p className="mt-1 text-[11.5px] text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사의 상호 · 로고 · 직인을 넣어 견적서를 만들면 안 됩니다.</p>
-          {draft.stamps.length > 0 && (
-            <ul className="mt-2 grid gap-1.5">
-              {draft.stamps.map((stamp) => (
+          <ul className="mt-2 grid gap-1.5">
+            {/* 대표자 직인: 공급자 표의 대표자 이름 옆에 찍힌다(옮기지 않음) */}
+            <li className="flex flex-wrap items-center gap-2 rounded-md border border-line-soft bg-white px-2 py-1.5">
+              <Thumb src={draft.seal} />
+              <span className="min-w-0 flex-1 text-[12.5px] font-semibold text-ink">
+                대표자 직인 <span className="font-normal text-faint">· 대표자 이름 옆</span>
+              </span>
+              {draft.seal && (
+                <SizeRange
+                  label="대표자 직인 크기"
+                  min={SEAL_SIZE.min}
+                  max={SEAL_SIZE.max}
+                  step={SEAL_SIZE.step}
+                  value={draft.sealSize}
+                  onChange={setSealSize}
+                  shown={`${Math.round((draft.sealSize / DEFAULT_TEMPLATE.sealSize) * 100)}%`}
+                />
+              )}
+              <span className="flex gap-1.5">
+                <button type="button" className={smallButtonClass} onClick={() => sealInput.current?.click()}>
+                  {draft.seal ? "바꾸기" : "넣기"}
+                </button>
+                {draft.seal && (
+                  <button type="button" className={smallButtonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
+                    지우기
+                  </button>
+                )}
+              </span>
+              <input
+                ref={sealInput}
+                type="file"
+                // 확장자로 적는다. 형식 이름(MIME)만 적으면 일부 Windows 창에서 파일이 보이지 않는다.
+                accept=".png,.jpg,.jpeg"
+                hidden
+                onChange={(e) => {
+                  void pickSeal(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </li>
+            {draft.stamps.map((stamp) => {
+              const range = stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE;
+              return (
                 <li
                   key={stamp.id}
                   className={`flex flex-wrap items-center gap-2 rounded-md border bg-white px-2 py-1.5 ${stamp.id === activeStamp ? "border-brand-sky" : "border-line-soft"}`}
                   onFocusCapture={() => onActiveStamp?.(stamp.id)}
                   onPointerDown={() => onActiveStamp?.(stamp.id)}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={stamp.image} alt="" className="size-9 flex-none rounded border border-dashed border-line object-contain" />
+                  <Thumb src={stamp.image} />
                   <input
-                    aria-label="직인 이름"
+                    aria-label="이름"
                     className="h-8 min-w-0 flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
                     value={stamp.name}
                     maxLength={30}
-                    placeholder="이름(예: 거래처 직인)"
+                    placeholder="이름(예: 회사 로고)"
                     onChange={(e) => setStamp(stamp.id, { name: e.target.value })}
                   />
-                  <span className="flex min-w-[140px] flex-1 items-center gap-2">
-                    <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
-                    <input
-                      type="range"
-                      aria-label={`${stamp.name || "직인"} 크기`}
-                      min={(stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE).min}
-                      max={(stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE).max}
-                      step={(stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE).step}
-                      value={stamp.size}
-                      className="h-1 min-w-0 flex-1 cursor-pointer accent-brand-navy"
-                      onChange={(e) => setStamp(stamp.id, { size: Number(e.target.value) })}
-                    />
-                  </span>
+                  <SizeRange
+                    label={`${stamp.name || "이미지"} 크기`}
+                    min={range.min}
+                    max={range.max}
+                    step={range.step}
+                    value={stamp.size}
+                    onChange={(size) => setStamp(stamp.id, { size })}
+                  />
                   <button
                     type="button"
                     className={smallButtonClass}
@@ -761,44 +768,34 @@ export function TemplateFields({
                     지우기
                   </button>
                 </li>
-              ))}
-            </ul>
-          )}
-          {draft.stamps.length < MAX_STAMPS ? (
-            <span className="mt-2 flex flex-wrap items-center gap-1.5">
-              <button type="button" className={smallButtonClass} onClick={() => stampInput.current?.click()}>
-                + 직인 추가
-              </button>
-              <button type="button" className={smallButtonClass} onClick={() => imageInput.current?.click()}>
-                + 이미지 추가 (상호 · 로고)
-              </button>
-              <span className="text-[11.5px] text-faint">또는 이 칸에 이미지 파일을 끌어다 놓기</span>
-              <input
-                ref={stampInput}
-                type="file"
-                accept=".png,.jpg,.jpeg"
-                hidden
-                onChange={(e) => {
-                  void addStamp(e.target.files?.[0], "stamp");
-                  e.target.value = "";
-                }}
-              />
-              <input
-                ref={imageInput}
-                type="file"
-                accept=".png,.jpg,.jpeg"
-                hidden
-                onChange={(e) => {
-                  void addStamp(e.target.files?.[0], "image");
-                  e.target.value = "";
-                }}
-              />
-            </span>
-          ) : (
-            <p className="mt-2 text-[11.5px] text-faint">{MAX_STAMPS}개를 다 넣었습니다. 더 넣으려면 하나를 지우세요.</p>
-          )}
+              );
+            })}
+          </ul>
+          <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            {draft.stamps.length < MAX_STAMPS ? (
+              <>
+                <button type="button" className={smallButtonClass} onClick={() => imageInput.current?.click()}>
+                  + 직인 · 이미지 추가
+                </button>
+                <span className="text-[11.5px] text-faint">끌어다 놓아도 됩니다 · {MAX_STAMPS}개까지</span>
+              </>
+            ) : (
+              <span className="text-[11.5px] text-faint">{MAX_STAMPS}개를 다 넣었습니다. 더 넣으려면 하나를 지우세요.</span>
+            )}
+            <input
+              ref={imageInput}
+              type="file"
+              accept=".png,.jpg,.jpeg"
+              hidden
+              onChange={(e) => {
+                void addStamp(e.target.files?.[0], "image");
+                e.target.value = "";
+              }}
+            />
+          </span>
+          <p className="mt-1.5 text-[11.5px] text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사 것은 넣으면 안 됩니다.</p>
           {stampNote && (
-            <p aria-live="polite" className="mt-1.5 text-[12px] font-semibold text-brand-navy">
+            <p aria-live="polite" className="mt-1 text-[12px] font-semibold text-brand-navy">
               {stampNote}
             </p>
           )}
