@@ -19,6 +19,7 @@ const sources = [
   ["중국 국무원 · 中国政府网", "https://www.gov.cn/zhengce/zuixin/"],
   ["중국 응급관리부 · 应急管理部", "https://www.mem.gov.cn/gk/tzgg/"],
   ["베트남 · Cục Thông tin và Truyền thông Chính phủ", "https://vanban.chinhphu.vn/"],
+  ["베트남 정부 전자관보(congbao.chinhphu.vn)", "https://congbao.chinhphu.vn/"],
   ["일본 · e-Gov 법령검색", "https://laws.e-gov.go.jp/"],
   ["호주 · Federal Register of Legislation", "https://www.legislation.gov.au/"],
   ["미국 · Federal Register", "https://www.federalregister.gov/"],
@@ -47,14 +48,15 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
  * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
  * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
  */
-type LicenseGroup = "cn" | "vn" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
-const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
+type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
 
 export function licenseGroup(source: string): LicenseGroup | null {
   const map: Record<string, LicenseGroup> = {
     "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
     "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
     "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk", "in-egazette": "in-egazette",
+    "vn-congbao": "vn-congbao",
   };
   return map[source] ?? null;
 }
@@ -73,6 +75,8 @@ function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedO
       return <>중국: 来源：中国政府网、中华人民共和国应急管理部. 원자료의 출처와 원문 링크를 각 문서에 표시합니다. 본문에서 품목·규제 단어를 찾으며 첨부파일 내부는 검색하지 않습니다.</>;
     case "vn":
       return <>베트남: Nguồn: Cục Thông tin và Truyền thông Chính phủ (www.chinhphu.vn), vanban.chinhphu.vn.</>;
+    case "vn-congbao":
+      return <>베트남 정부 전자관보(congbao.chinhphu.vn): Nguồn: Công báo điện tử Chính phủ (congbao.chinhphu.vn). 제목·문서 번호·발행일·링크만 표시하며, 본문과 PDF 는 원문 화면에서 확인하세요.</>;
     case "jp":
       return <>일본: e-Gov 법령검색 자료를 가공(AI 번역)했습니다. <Link href="https://laws.e-gov.go.jp/terms">이용규약(PDL1.0)</Link>.</>;
     case "au":

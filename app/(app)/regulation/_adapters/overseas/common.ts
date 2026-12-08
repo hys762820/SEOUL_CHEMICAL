@@ -23,7 +23,8 @@ export type OverseasSource =
   | "eu-a2m"
   | "us-itc"
   | "uk-govuk"
-  | "in-egazette";
+  | "in-egazette"
+  | "vn-congbao";
 
 /** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
@@ -87,6 +88,9 @@ export const SITES: readonly SiteInfo[] = [
   // 인도 관보(2026-12-06, 48단계): egazette.gov.in 특별호(Extra Ordinary) 목록(ASP.NET 화면, robots.txt 없음). 서버가 인증서 중간 사슬을 빠뜨려
   // node:https 에 공개 중간 인증서 2개를 더해 확인한다(in-egazette/real.ts). 2.5초 간격. 매일 약 7번(첫 화면·postback·목록·쪽 넘김),
   // 올해 이력은 4개 부처 × 달마다 검색(약 100번)이라 상한 150
+  // 베트남 정부 전자관보(2026-12-08, 63단계): congbao.chinhphu.vn(robots "Allow: /"). 매일 RSS(최근 게재 문서 50건, 약 3주) 1번,
+  // 올해 이력은 게재 문서 목록 /van-ban-dang-cong-bao/trang-{N}.htm(10건씩, 2026-01-01 까지 약 245쪽)을 2초 간격으로. 문서 상세·PDF 는 열지 않는다
+  { source: "vn-congbao", country: "VN", countryKo: "베트남", siteKo: "베트남 전자관보", lang: "vi", kind: "list", gapMs: 2000, concurrency: 1, maxRequests: 260, home: "https://congbao.chinhphu.vn/" },
   { source: "in-egazette", country: "IN", countryKo: "인도", siteKo: "인도 관보(The Gazette of India)", lang: "en", kind: "list", gapMs: 2500, concurrency: 1, maxRequests: 150, home: "https://egazette.gov.in/" },
 ];
 

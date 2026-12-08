@@ -13,6 +13,8 @@
 // 출처별 기존 규제 단어(eu-cellar TITLE_RULE_PATTERNS, 인도 관보 egazetteRuleWords, 중국 본문 단어, KOTRA 단어)는 그대로 두고,
 // 이 파일은 "우리 품목이 없을 때 남길지"만 정한다.
 
+import { viTitleHas } from "../_adapters/overseas/common";
+
 /** 화면·메일 딱지 */
 export const BROAD_LABEL = "화학 전반";
 
@@ -94,6 +96,31 @@ export function broadJudgeKo(title: string): BroadJudge {
   if (KO_RAW39.test(title)) return { keep: true, why: "39류 원료", words: [] };
   if (KO_CHEM.test(title)) return { keep: true, why: "화학 품목", words: [] };
   return { keep: false, why: "품목 판단 불가", words: [] };
+}
+
+/**
+ * 베트남어 제목(2026-12-08, 63단계 베트남 정부 전자관보 vn-congbao): 화학 전반 단어 작은 묶음(담당자 승인 목록).
+ * 성조·표시를 무시하고 단어 단위로 본다(viTitleHas: "urê" 는 "Sinosure" 에 걸리지 않음). 의약(dược phẩm 등)은 뺀다(58단계 규칙 2).
+ * 우리 품목 이름·HS 가 걸린 문서는 품목 줄이라 이 판단을 쓰지 않는다(vn-congbao.ts).
+ */
+export const BROAD_VI_WORDS: readonly [string, string][] = [
+  ["hóa chất", "화학물질"],
+  ["tiền chất", "전구물질"],
+  ["phân bón", "비료"],
+  ["chất độc", "독성물질"],
+  ["axit", "산"],
+  ["natri", "나트륨"],
+  ["kali", "칼륨"],
+  ["amoni", "암모늄"],
+  ["phốt phát", "인산염"],
+  ["urê", "요소"],
+];
+const VI_PHARMA = ["dược phẩm", "thuốc chữa bệnh", "thuốc thú y", "vắc xin"];
+
+export function broadJudgeVi(title: string): BroadJudge {
+  if (VI_PHARMA.some((w) => viTitleHas(title, w))) return { keep: false, why: "의약", words: [] };
+  const words = BROAD_VI_WORDS.filter(([w]) => viTitleHas(title, w)).map(([w]) => w);
+  return words.length ? { keep: true, why: "베트남어 화학 단어", words } : { keep: false, why: "품목 판단 불가", words: [] };
 }
 
 /** 품목군·목록 자체가 화학인 출처(미국 무역위원회 품목군 CH, 인도 화학석유화학부 QCO 목록): 이 까닭이면 뺀다 */

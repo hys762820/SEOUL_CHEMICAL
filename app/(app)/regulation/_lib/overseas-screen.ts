@@ -24,6 +24,8 @@ import { gazetteDateOf } from "../_adapters/overseas/in-dcpc/real";
 import { CN_RULE_KO } from "./cn-body";
 import { PAGE_SIZE, inPeriod, periodRange, periodStart } from "./screen-data";
 import type { OverseasSearchDoc } from "../_components/search-text";
+import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
+import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
 import type { ListItem } from "./item-list";
@@ -162,9 +164,12 @@ export async function loadOverseasPage(
     if (range.since) q = q.gte("first_seen_at", range.since);
     if (range.until) q = q.lt("first_seen_at", range.until);
   }
-  const [runs, keysRes] = await Promise.all([loadOverseasRuns(db), q.limit(10_000)]);
+  // 베트남 전자관보(63단계): vn-vanban 에 같은 문서 번호가 켜진 줄로 있으면 전자관보 줄은 숨긴다(한 줄로 보이게)
+  const [runs, keysRes, vanbanNos] = await Promise.all([loadOverseasRuns(db), q.limit(10_000), loadVanbanNumbers(db)]);
   if (keysRes.error) throw new Error(`해외 문서 읽기 실패: ${keysRes.error.message}`);
-  const allKeys = (keysRes.data ?? []).map((r) => {
+  const allKeys = (keysRes.data ?? [])
+    .filter((r) => !(r.source === "vn-congbao" && vanbanNos.has(normDocNo(congbaoNumberOf(String(r.doc_type ?? ""))))))
+    .map((r) => {
     const source = String(r.source) as OverseasSource;
     const kindInfo = docKindInfo(source, String(r.doc_type ?? ""), String(r.title ?? ""));
     const items = Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [];

@@ -35,7 +35,9 @@
 // - regulation_changes 에는 넣지 않는다. 원문 제목 그대로(번역은 title_ko 에 따로, overseas-translate.ts).
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
-import { BROAD_LABEL, broadJudge, broadKeepIndiaChemList } from "./chem-broad";
+import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList } from "./chem-broad";
+import { congbaoItemHits, congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
+import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import {
@@ -243,6 +245,8 @@ export type SiteRun = {
   itcPlan: ItcPlan | null;
   /** 미국 무역위원회 조사: 해외 문서 표에 넣을(넣은) 바뀜 줄(실행 출력용) */
   itcDocs?: Record<string, unknown>[];
+  /** 베트남 전자관보(63단계): vn-vanban 에 같은 문서 번호가 있어 넣지 않은 문서 수(한 줄로 보이게) */
+  dupSkipped?: number;
 };
 
 export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string };
@@ -419,6 +423,16 @@ async function collectSite(
           // 화학 전반(58단계): 우리 품목이 없어도 반덤핑·세이프가드·위험물 등 화학 제품 고시는 관련 품목 없이 남긴다(chem-broad.ts)
           if (!found.has(doc.docKey)) {
             const b = broadJudge(doc.title);
+            if (b.keep) found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL, ...b.words] });
+          }
+          continue;
+        }
+        if (site.source === "vn-congbao") {
+          // 베트남 정부 전자관보(63단계): 제목(+번호)의 베트남어·영어 이름·HS 가 걸린 문서만 품목 줄(vn-congbao.ts)
+          for (const h of congbaoItemHits(doc.title, congbaoNumberOf(doc.docType), items)) addFound(found, doc, h.no, h.terms);
+          // 화학 전반(58단계와 같음): 우리 품목이 없어도 베트남어 화학 단어가 있으면 관련 품목 없이 DB 에만(화면 숨김, 품목 추가 때 재매칭)
+          if (!found.has(doc.docKey)) {
+            const b = broadJudgeVi(doc.title);
             if (b.keep) found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL, ...b.words] });
           }
           continue;
@@ -796,6 +810,13 @@ async function compareAndSave(
     for (const r of data ?? []) existing.set(String(r.doc_key), r as ExistingRow);
     if ((data ?? []).length < 1000) break;
   }
+  // 베트남 정부 전자관보(63단계): vn-vanban 에 같은 문서 번호가 켜진 줄로 있으면 넣지 않는다(한 줄로 보이게, 화면도 같은 번호면 숨김)
+  if (source === "vn-congbao") {
+    const vanban = await loadVanbanNumbers(db);
+    const before = run.found.length;
+    run.found = run.found.filter((d) => !vanban.has(normDocNo(congbaoNumberOf(d.docType))));
+    run.dupSkipped = before - run.found.length;
+  }
   run.newDocs = run.found.filter((d) => !existing.has(d.docKey));
   const back = loadHistory ? [] : run.found.filter((d) => existing.get(d.docKey)?.is_active === false); // 꺼져 있다가 다시 걸린 줄
   // 새 개정(매일): 켜진 줄인데 개정 표시(스웨덴 부제)가 바뀐 줄
@@ -961,6 +982,7 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
   if (run.reactivated) parts.push(`다시 켠 줄 ${run.reactivated}건`);
   if (run.revised) parts.push(`새 개정 ${run.revised}건`);
   if (run.redated) parts.push(`공포일 바뀜 ${run.redated}건`);
+  if (run.dupSkipped) parts.push(`베트남 법령문서와 같은 번호라 뺌 ${run.dupSkipped}건`);
   const h = run.history;
   if (h) {
     parts.push(`기존 줄 고침 ${h.refreshed}건(공포일 ${h.publishedChanged}, 품목 ${h.itemsChanged})`);
@@ -1111,7 +1133,8 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         Boolean(opts.recheckBody),
         s.source === "eu-a2m" ? measureState : null,
         s.source === "us-itc" ? itcState : null,
-        s.source === "in-egazette" ? { fill: egazette.fill } : {},
+        // 베트남 전자관보(63단계): 매일은 RSS 1번, 올해 이력은 게재 문서 목록을 since 까지 쪽 넘김
+        s.source === "in-egazette" ? { fill: egazette.fill } : s.source === "vn-congbao" ? { fill: loadHistory } : {},
         opts.items,
       ),
     ),

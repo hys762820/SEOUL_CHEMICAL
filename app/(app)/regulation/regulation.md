@@ -4,6 +4,27 @@
 
 ## 화면
 
+- **2026-12-08(63단계) 베트남 정부 전자관보(vn-congbao)**(vn-vanban 이 12/7부터 403이라 대체 출처, 담당자 승인. KOTRA 단신속보뉴스는 2026 베트남 글 0건이라 만들지 않음)
+  - 사이트 congbao.chinhphu.vn(robots "Allow: /"). 저장은 제목·번호·종류·기관·발행일·링크만(본문·PDF 받지 않음). 출처 줄 "베트남 정부 전자관보(congbao.chinhphu.vn)"(`site-sources.tsx`).
+  - 매일(해외 확인 06:30): RSS `/cac-van-ban-moi-ban-hanh.rss` 1번(최근 게재 문서 50건, 약 3주). 번호·종류·기관은 링크 주소 이름에서 읽는다(`_adapters/overseas/vn-congbao/parse.ts`).
+  - 올해 이력: `run-overseas-check.mjs --load-history --since=2026-01-01 --source=vn-congbao` — 게재 문서 목록 `/van-ban-dang-cong-bao/trang-{N}.htm`(10건씩, 2초 간격).
+    목록은 발행일(Ban hành) 최신 순이라 두 쪽 연달아 그 쪽 가장 늦은 발행일이 since 보다 앞이면 멈춘다(2026-12-08: 224쪽). 발행일 칸이 없는 줄은 게재 관보 날짜로 채운다.
+  - 품목(`_lib/vn-congbao.ts congbaoItemHits`): 제목(+번호)에 품목 베트남어 이름·다른 표기(VI_ALT), 영어 이름·다른 이름, HS 6·8자리(점 있는/없는), 4자리는 앞에 HS·mã·nhóm 이 있을 때만.
+  - 화학 전반(`chem-broad.ts BROAD_VI_WORDS·broadJudgeVi`): hóa chất·tiền chất·phân bón·chất độc·axit·natri·kali·amoni·phốt phát·urê(의약 dược phẩm 등은 뺌).
+    품목이 없을 때만, 58단계와 같이 DB 에만(화면 숨김), 품목 추가 때 재매칭(`broad-rematch.ts`). vn-vanban 은 hóa chất·tiền chất 줄을 "확인 필요"로 보여 주는 점이 다르다.
+  - 통합 문서(Văn bản hợp nhất, 번호에 VBHN: 이미 나온 개정을 합친 정리본)는 저장하지 않는다(어댑터가 돌려주지 않음, vn-vanban 과 같은 `isConsolidated`).
+    품목이 걸려도 화면·카드·메일·DB 어디에도 없다(2026-12-08 담당자 결정, DB 에만 두는 것보다 간단한 쪽).
+  - vn-vanban 이 다시 열리면: 매일 확인은 품목 이름·규제 단어 검색의 첫 쪽에서 발행일이 30일 전(DAILY_LOOKBACK_DAYS) 이후인 문서만 본다("마지막 성공 이후"가 아님).
+    막힌 기간이 30일을 넘으면 그보다 오래된 문서는 매일 확인으로는 잡히지 않아 `--load-history --since=… --source=vn-vanban` 이 필요하다.
+  - vn-vanban 과 겹침: 같은 문서 번호(대소문자·Đ/D·기호 무시)가 vn-vanban 켜진 줄에 있으면 저장하지 않고(`overseas-check.ts`), 화면에서도 숨긴다(`overseas-screen.ts`). vn-vanban 은 그대로.
+  - 화면: 해외 규제 탭 베트남 줄과 같은 모양, 사이트 "베트남 전자관보", 종류 "의정 (Nghị định)"·"시행규칙 (Thông tư)" 등(`overseas-doc-kinds.ts`, 의정·시행규칙 밖 이름은 63단계 제안), 발행 기관 "산업무역부(BCT)". 시행일은 "-". 번역은 지금 방식(title_ko).
+  - 표: source 제약에 vn-congbao(`supabase/migrations/20261208060515_regulation_overseas_vn_congbao.sql`, 2026-12-08 반영. 머리 주석의 "18곳"은 실제 19곳, 반영된 파일이라 고치지 않음).
+  - 2026-12-08 dry-run(저장 안 함): 매일 RSS 1번 50줄·찾은 문서 0. 올해 이력 목록 224쪽(첫 시험 255쪽, 막힘 없음, 약 8.6분) · 2026 발행 2,218건
+    (통합 문서 611건 빼면 1,607건) · 품목 1건(가성소다 natri hydroxit 38/2026/TT-BCT 2026-06-30, vn-vanban 에 있어 저장 안 함) · 화학 전반 10건 · vn-vanban 과 같은 번호 11건.
+    결과 `../regulation-output/63/`.
+  - **올해 이력 저장(2026-12-08, 메일 없음)**: 목록 224번(448초, 막힘 없음) · 2026 발행 1,607건(통합 문서 뺌) · 찾은 11건(품목 1 + 화학 전반 10)이 모두 vn-vanban 에
+    같은 번호로 있어(vn-vanban 이 hóa chất·tiền chất 검색으로 이미 잡음) 저장 0줄. collection_runs `regulation-overseas-vn-congbao` 1줄. 카드 숫자 그대로.
+
 - **2026-12-08(62단계) 목록 기본 기간 90일**(12/7 회사 미팅 요청, 아래 설명의 "기본 7일·30일"보다 우선)
   - 변경 내역(규제·법령)·입법·행정예고·해외 규제 모두 주소에 ?period= 가 없으면 최근 90일(`view.ts LIST_DEFAULT_PERIOD`, 해외 `OVERSEAS_DEFAULT_PERIOD` 도 같은 값).
   - 기간 버튼: [최근 7일][최근 30일][최근 90일][기간 설정], 모든 탭 같은 자리·모양(`list-toolbar.tsx`), 고른 버튼은 남색.
