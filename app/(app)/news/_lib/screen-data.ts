@@ -274,7 +274,7 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
     const enTermsOf = (ko: string) => rules.activeProducts.find((p) => p.ko === ko)?.enTerms ?? [];
     // 예전에 저장된 학술지·주식 자동 기사 같은 "뉴스가 아닌 것"과, 꺼 둔 품목의 기사는 보여 주지 않는다.
     const articles = prepare(stored.articles.filter((a) => a.topic !== KO_TOPIC), rules, hidden) // 국내(한국어) 기사는 국내 칸에
-      .filter((a) => !isNotNews(a.title, a.press))
+      .filter((a) => !isNotNews(a.title, a.press, a.url))
       .filter((a) => keepTradeArticle(a.topic, a.title, rules)) // 해상 물류 규칙이 생기기 전에 저장된 기사도 거른다
       // 중국 원문 뉴스의 빼는 말(건강·펀드 홍보 등): 규칙이 생기기 전에 저장된 기사도 거른다
       .filter((a) => a.topic !== ZH_TOPIC || !ZH_EXCLUDE_WORDS.some((w) => a.title.includes(w)))

@@ -197,3 +197,11 @@ describe("홈: AI 순위대로 줄 세우기 (2026-12-07)", () => {
     expect(out[0].reason).toBe("[5] 공급 차질");
   });
 });
+
+describe("홈 보이는 순서: 긴급 → 주의 → 일반 (2026-12-08)", () => {
+  it("고른 5건 안에서 표시 순으로, 같은 표시끼리는 원래 순서", async () => {
+    const { orderByImportance } = await import("../_lib/briefing");
+    const items = [art("a", "주의", 6), art("b", "긴급", 5), art("c", "일반", 4), art("d", "주의", 3), art("e", "긴급", 2)];
+    expect(orderByImportance(items).map((x) => x.url.split("/").pop())).toEqual(["b", "e", "a", "d", "c"]);
+  });
+});

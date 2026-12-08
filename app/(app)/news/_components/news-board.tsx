@@ -311,7 +311,12 @@ export function NewsBoard({
   // 탭 옆 숫자는 지금 검색어·기간으로 거른 건수 (거르면 숫자도 함께 줄어든다)
   const match = (a: NewsArticle) => matchesSearch(a, q);
   const issueCount = domestic.ok ? uniqueByUrl(domestic.data.issues.flatMap((g) => g.articles).filter((a) => match(a) && byTradeProduct(a))).length : 0;
-  const kotraCount = kotra.ok ? uniqueByUrl(kotra.data.articles.filter(match)).length : 0;
+  // KOTRA 탭 숫자는 회사 관련 기사 수 (2026-12-08 사용자 결정: 30일 104건 중 업무에 도움 되는 기사는 5~8건뿐인데
+  // 탭 숫자가 104로 가장 커서, 실제로 읽을 양보다 부풀어 보였다). 접힌 기사는 탭 안 "더 보기"로 그대로 본다.
+  // 제목 검색 중에는 접지 않고 다 보여 주므로 검색 결과 전체 수를 센다 (KotraCard 의 canFold 와 같은 기준)
+  const kotraAll = kotra.ok ? uniqueByUrl(kotra.data.articles.filter(match)) : [];
+  const kotraRelated = kotraAll.filter((a) => isKotraCompanyRelated(a, productWords));
+  const kotraCount = q.text || kotraRelated.length === 0 ? kotraAll.length : kotraRelated.length;
   const tradeCount =
     (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && match(a) && byTradeProduct(a))).length : 0) +
     (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isTradeTopic(a) && match(a) && byTradeProduct(a))).length : 0);
@@ -1030,6 +1035,11 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
   );
 }
 
+/** KOTRA 소식에서 "회사 관련"으로 위에 보여 줄 기사: 제목에 회사 품목·관련 말이 있거나 KOTRA 산업 분류가 화학. 탭 숫자도 이 기준 */
+function isKotraCompanyRelated(a: NewsArticle, productWords: string[]): boolean {
+  return isRelated(a, productWords) || (a.industry?.includes("화학") ?? false);
+}
+
 /** KOTRA 소식의 4개 나라 밖 기사 묶음 이름 */
 const OTHER_COUNTRIES = "그 밖의 나라";
 
@@ -1055,14 +1065,19 @@ function KotraCard({
   // 품목 이름 검색으로 들어온 다른 나라 기사(예: 알제리 요소비료)는 "그 밖의 나라"로 묶는다.
   const isOther = (a: NewsArticle) => !KOTRA_COUNTRIES.includes(a.country ?? "");
   const inCountry = (a: NewsArticle) => (country === OTHER_COUNTRIES ? isOther(a) : a.country === country);
+  // 회사 품목·화학 관련 기사를 위로 올린다. 같은 무리 안에서는 원래 순서(최신순)를 지킨다.
+  const related = (a: NewsArticle) => isKotraCompanyRelated(a, productWords);
+  // 버튼 숫자는 지금 보이는 기사 기준 (2026-12-08 사용자 의견: 탭은 "5"인데 버튼은 "전체 104·중국 45"라 이상했다).
+  // 관련이 적은 기사가 접혀 있으면 회사 관련 기사만 세고, "더 보기"로 펼치면 전체를 센다. 접는 조건은 아래 canFold 와 같다
+  const folded = !showUnrelated && !q.text && !chemicalOnly && searched.some(related) && searched.some((a) => !related(a));
+  const pool = folded ? searched.filter(related) : searched;
   // 버튼 숫자는 목록과 같게 같은 기사를 하나로 센다
   const otherCount = uniqueByUrl(searched.filter(isOther)).length;
+  const otherShown = uniqueByUrl(pool.filter(isOther)).length;
   const chips: [string, number][] = [
-    ...KOTRA_COUNTRIES.map((c): [string, number] => [c, uniqueByUrl(searched.filter((a) => a.country === c)).length]),
-    ...(otherCount > 0 ? [[OTHER_COUNTRIES, otherCount] as [string, number]] : []),
+    ...KOTRA_COUNTRIES.map((c): [string, number] => [c, uniqueByUrl(pool.filter((a) => a.country === c)).length]),
+    ...(otherShown > 0 ? [[OTHER_COUNTRIES, otherShown] as [string, number]] : []),
   ];
-  // 회사 품목·화학 관련 기사를 위로 올린다. 같은 무리 안에서는 원래 순서(최신순)를 지킨다.
-  const related = (a: NewsArticle) => isRelated(a, productWords) || (a.industry?.includes("화학") ?? false);
   // "그 밖의 나라"를 고른 뒤 새 수집으로 그 기사가 없어지면 버튼이 사라지므로 전체로 돌린다
   const selected = country === OTHER_COUNTRIES && otherCount === 0 ? ALL : country;
   // 순서: 초록 "회사 관련"(제목에 회사 품목) → 산업 분류만 화학 → 나머지 (2026-12-05: 회사 관련 기사가 화학 일반 기사 아래 묻히지 않게)
@@ -1084,10 +1099,11 @@ function KotraCard({
       title="KOTRA 소식"
       sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 회사 품목·화학 관련 기사를 먼저 보여 줌${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
-      count={result.ok ? shown.length : undefined}
+      // 칸 숫자도 탭 숫자처럼 지금 보이는 기사 수 (접혀 있으면 회사 관련 기사만, 펼치면 전체)
+      count={result.ok ? visible.length : undefined}
       chips={
         <div className="flex flex-wrap items-center gap-1.5">
-          <ChipRow chips={chips} total={uniqueByUrl(searched).length} value={selected} onChange={setCountry} />
+          <ChipRow chips={chips} total={uniqueByUrl(pool).length} value={selected} onChange={setCountry} />
           <button
             type="button"
             aria-pressed={chemicalOnly}
