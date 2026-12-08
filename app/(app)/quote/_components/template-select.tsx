@@ -174,18 +174,34 @@ export function TemplateSelect({
             </div>
           )}
           {showSearch && (
-            <div className="border-b border-line-soft p-2">
+            <div className="relative border-b border-line-soft p-2">
+              {/* 검색 칸: 안내 글 대신 이력관리 검색 칸과 같은 돋보기 그림(2026-12-08 담당자 요청) */}
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-faint"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
               <input
                 ref={search}
+                type="search"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setActive(0);
                 }}
-                placeholder="양식 이름 · 디자인 검색"
-                aria-label="양식 이름 검색"
+                aria-label="양식 검색(이름 · 디자인)"
                 aria-controls={`${id}-list`}
-                className="h-8 w-full rounded-md border border-line bg-[#f6f8fb] px-2.5 text-[13px] outline-none focus:border-brand-sky focus:bg-white"
+                className="h-8 w-full rounded-md border border-line bg-[#f6f8fb] pr-2.5 pl-8 text-[13px] outline-none focus:border-brand-sky focus:bg-white"
               />
             </div>
           )}
