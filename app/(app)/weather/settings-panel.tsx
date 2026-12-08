@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Message } from "@/lib/weather/message";
 import { clone, SET_DEF, type Settings } from "@/lib/weather/settings";
 import type { StageId } from "@/lib/weather/types";
-import { FaxPreview, MailPreview, SmsPreview } from "./previews";
+import { FaxPreview, MailPreview, SmsPreview, TalkPreview } from "./previews";
 import { useWeather, type SettingsTab } from "./store";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
@@ -26,20 +26,34 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
   const W = useWeather();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const stage: StageId = 1; // 알림 단계는 ① 예비 안내 하나
-  const [pc, setPc] = useState<"fax" | "sms" | "mail">(W.ch === "sms" ? "sms" : W.ch === "mail" ? "mail" : "fax");
+  const [pc, setPc] = useState<"fax" | "sms" | "talk" | "mail">(W.ch === "sms" ? "sms" : W.ch === "talk" ? "talk" : W.ch === "mail" ? "mail" : "fax");
   const [D, setD] = useState<Settings>(() => clone(W.settings));
   // 미리보기는 강설 예보 화면의 '알림 미리보기'와 같은 모양(회색 판 + 팩스 한 장 통째로). 팩스가 판보다 크면 비율 그대로 줄여 한 장이 다 보이게 한다 (2026-12-06)
   const boxRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const fit = () => {
       const box = boxRef.current;
-      const fax = box?.querySelector<HTMLElement>(".fax");
-      if (!box || !fax) return;
-      fax.style.zoom = "";
+      if (!box) return;
       const cs = getComputedStyle(box);
       const availH = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-      const h = fax.offsetHeight;
-      if (h > availH && availH > 0) fax.style.zoom = String(availH / h);
+      // 문자(.phone)·메일(.mailwin)도 팩스처럼 통째로 줄여 한 화면에 다 보이게 한다 (2026-12-07)
+      const mail = box.querySelector<HTMLElement>(":scope > .mailwin");
+      if (mail) {
+        mail.style.zoom = "";
+        mail.style.height = "auto";
+        // 줄이면 글 폭이 넓어져 줄바꿈이 줄어드므로 두 번 맞춘다
+        for (let i = 0; i < 2; i++) {
+          const h = mail.getBoundingClientRect().height;
+          const z = (parseFloat(mail.style.zoom) || 1) * (availH / h);
+          mail.style.zoom = h > availH && availH > 0 ? String(Math.min(1, Math.floor(z * 1000) / 1000)) : mail.style.zoom;
+        }
+        return;
+      }
+      const el = box.querySelector<HTMLElement>(".fax, :scope > .phone, :scope > .talk");
+      if (!el) return;
+      el.style.zoom = "";
+      const h = el.offsetHeight + (el.classList.contains("phone") ? parseFloat(getComputedStyle(el).marginTop) || 0 : 0);
+      if (h > availH && availH > 0) el.style.zoom = String(availH / h);
     };
     fit();
     window.addEventListener("resize", fit);
@@ -94,13 +108,13 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
           <span>
             본문 <small>줄바꿈 = 문단 나눔</small>
           </span>
-          {field(`tpl.${stage}.b`, { area: true })}
+          {field(`tpl.${stage}.b`, { area: true, rows: 2 })}
         </label>
         {/* 본문 아래 '넣기' 버튼 줄({지역}·{기간}…)은 사용자 요청으로 뺐다 (2026-12-06). 글자로 직접 적으면 그대로 바뀐다 */}
         <div className="sf-div">공통 문구</div>
         <label className="sf">
           <span>
-            마무리 문구 <small>팩스·메일</small>
+            마무리 문구 <small>팩스·문자·알림톡·메일</small>
           </span>
           {field("closing")}
         </label>
@@ -154,7 +168,10 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
       {onClose ? (
         <div className="set-h">
           <div>
-            <h3 id="setTitle">알림 설정</h3>
+            {/* 4안 (2026-12-08): 굵은 '알림 설정' (아이콘·'기상알림 ›'은 사용자 요청으로 뺐다) */}
+            <h3 id="setTitle" className="set-title">
+              <b>알림 설정</b>
+            </h3>
             {/* 안내 문장(모든 직원 반영)은 사용자 요청으로 뺐다 (2026-12-06). 읽기 전용 경고만 남긴다 */}
             {W.readOnly && <p>저장소 연결 안 됨 · 읽기 전용</p>}
           </div>
@@ -197,6 +214,7 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
                 [
                   ["fax", "팩스"],
                   ["sms", "문자"],
+                  ["talk", "알림톡"],
                   ["mail", "메일"],
                 ] as const
               ).map(([k, l]) => (
@@ -216,8 +234,10 @@ export function SettingsPanel({ initialTab, onClose }: { initialTab: SettingsTab
                   </div>
                 ) : pc === "sms" ? (
                   <SmsPreview m={m} />
+                ) : pc === "talk" ? (
+                  <TalkPreview m={m} />
                 ) : (
-                  <MailPreview m={m} timeTxt={W.F.issuedLabel} fit />
+                  <MailPreview m={m} timeTxt={W.F.issuedLabel} />
                 )}
               </div>
             </>

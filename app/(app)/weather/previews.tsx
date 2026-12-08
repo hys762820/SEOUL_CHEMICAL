@@ -99,7 +99,8 @@ export function SmsPreview({ m, head }: { m: Message; head?: string }) {
 export function TalkPreview({ m }: { m: Message }) {
   return (
     <div className="talk">
-      <div className="from">(주)서울케미칼</div>
+      {/* 맨 위 보낸 곳 = 알림 설정의 '발신 표기' (2026-12-08) */}
+      <div className="from">{m.set.sender}</div>
       <div className="tcard">
         <div className="th">알림톡 도착</div>
         <div className="tb">
@@ -124,6 +125,8 @@ export function TalkPreview({ m }: { m: Message }) {
               <span>{peakText(m)}</span>
             </div>
           </div>
+          {/* 마무리 문구: 항목 표 다음, 자료 줄 앞 (팩스·문자와 같은 자리, 2026-12-08) */}
+          {m.set.closing && <div className="tclose">{plain(m.set.closing)}</div>}
           <div style={{ fontSize: 11, color: "#778", marginTop: 8 }}>{m.source}</div>
         </div>
         <div className="tbtn">재고·주문 문의하기</div>

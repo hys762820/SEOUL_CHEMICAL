@@ -67,6 +67,23 @@ export async function approveJob(input: ApproveInput, user: string): Promise<Res
   const optout = recs.filter((r) => r.optout).length;
   if (!target) return { ok: false, msg: "보낼 대상이 없습니다 (수신거부·제외 확인)" };
 
+  // 시·군·구별 개별 발송 (2026-12-08): 같은 묶음·채널에서 이미 보낸 시·군·구와 겹치면 막는다 (두 번 보내지 않게)
+  const { data: dup } = await db()
+    .from("weather_send_jobs")
+    .select("approved_by")
+    .eq("kind", input.kind)
+    .eq("region_key", input.regionKey)
+    .eq("stage", input.stage)
+    .eq("issued_at", input.issuedAt)
+    .eq("is_sample", input.isSample)
+    .neq("status", "canceled")
+    .is("retry_of", null)
+    .eq("channels", `{${input.channels.join(",")}}`)
+    .overlaps("sigungu", input.sigungu)
+    .limit(1)
+    .maybeSingle();
+  if (dup) return { ok: false, msg: `이미 ${dup.approved_by ?? "다른 직원"}님이 보낸 시·군·구가 들어 있습니다` };
+
   // 예약 발송은 없앴다: 화면이 시각을 보내더라도 승인하면 바로 보낸다
   const when: string | null = null;
   const { data, error } = await db()
