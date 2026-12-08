@@ -69,7 +69,7 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
         {open ? "예고 내용 접기" : "자세히 보기"}
       </button>
       {open && (
-        <div className="mt-1 max-h-[420px] overflow-y-auto rounded-md border border-line-soft bg-white px-2.5 py-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink">
+        <div className="relative mt-1 max-h-[420px] overflow-y-auto rounded-md border border-line-soft bg-white px-2.5 py-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink">
           {pending ? "불러오는 중…" : failed ? "예고 내용을 불러오지 못했습니다. 원문 링크에서 보세요." : text}
         </div>
       )}

@@ -190,7 +190,7 @@ export function ItemsTab({
           </section>
           {/* 오른쪽 상세(같은 상자 모양·높이). 길면 이 상자 안에서만 스크롤, 다른 품목을 고르면 맨 위(key) */}
           {selected && (
-            <div key={selected.item.no} className={`min-w-0 rounded-md border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
+            <div key={selected.item.no} className={`relative min-w-0 rounded-md border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
               <ItemDetailView
                 d={selected}
                 view={view}
