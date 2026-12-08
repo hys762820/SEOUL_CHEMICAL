@@ -200,15 +200,17 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
       {familyA ? (
         <>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
-            <div className="flex flex-col gap-10 pt-2 pl-5">
-              <h2 className="font-extrabold tracking-[0.9em] whitespace-nowrap" style={{ fontSize: `${Math.round(layout.titleSize * 1.25)}px`, fontFamily: 'Batang, "바탕", serif' }}>
+            <div className="flex flex-col gap-10 pt-5 pl-5">
+              {/* 제목은 왼쪽 칸 가운데쯤(2026-12-08 담당자 요청) */}
+              <h2 className="pl-[64px] font-extrabold tracking-[0.9em] whitespace-nowrap" style={{ fontSize: `${Math.round(layout.titleSize * 1.25)}px`, fontFamily: 'Batang, "바탕", serif' }}>
                 見積書
               </h2>
               {design === "c2" && <div className="max-w-[300px]">{recipientLine(true)}</div>}
             </div>
             {/* 공급자: 회사명 · 주소 · 등록번호 · TEL · FAX 를 늘 같은 자리에(값은 기본값 탭, 2026-12-08 담당자 요청). 직인 · 로고 이미지는 위에 얹는다 */}
-            <div className="pt-1 text-[0.86em] leading-[1.8]">
-              <p className="mb-1 min-h-[1.6em] text-[1.45em] font-extrabold break-words">{supplier.name}</p>
+            {/* 오른쪽으로 조금 옮기고 줄 간격을 넓혀 받는 곳 줄 높이까지 채운다(2026-12-08 담당자 요청) */}
+            <div className="pt-1 pl-9 text-[1.05em] leading-[2.3]">
+              <p className="min-h-[1.6em] text-[1.3em] font-extrabold break-words">{supplier.name}</p>
               {!hidden("address") && <p className="break-words">주소 : {supplier.address}</p>}
               {!hidden("regNo") && <p>등록번호 : {supplier.regNo}</p>}
               <p className="flex flex-wrap gap-x-6">
