@@ -417,12 +417,30 @@ const SEAL_SLOT: Record<DesignKey, { x: number; y: number }> = {
   c5: { x: 90, y: 11 },
 };
 
+/** 직인 · 이미지 한 줄: 왼쪽 그림(두 줄 높이), 오른쪽 위 [이름 | 자리 | ×], 아래 크기 막대(2026-12-08 담당자 요청: 버튼이 줄을 넘어가 정리) */
+const ROW = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 gap-y-1 rounded-md border bg-white px-2 py-1.5 [&>*:first-child]:row-span-2";
+
+/** 줄 끝의 작은 지우기 버튼 */
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`${label} 지우기`}
+      title="지우기"
+      className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-md border border-line text-[15px] leading-none text-muted hover:border-[#e8b4b4] hover:bg-[#fdf2f2] hover:text-red-700"
+      onClick={onClick}
+    >
+      ×
+    </button>
+  );
+}
+
 /** 직인 · 이미지 줄의 [자리] 고르기 */
 function PlaceSelect({ value, inlineLabel, onChange }: { value: "inline" | "free"; inlineLabel: string; onChange: (v: "inline" | "free") => void }) {
   return (
     <select
       aria-label="자리"
-      className="h-8 flex-none rounded-md border border-line bg-white px-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+      className="h-7 flex-none rounded-md border border-line bg-white px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
       value={value}
       onChange={(e) => onChange(e.target.value as "inline" | "free")}
     >
@@ -450,7 +468,7 @@ function Thumb({ src }: { src: string }) {
 /** 얇은 크기 막대(4px, 동그라미 10px). 고른 곳까지 남색. 방향키로도 움직인다 */
 function SizeRange({ label, min, max, step, value, onChange, shown }: { label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; shown?: string }) {
   return (
-    <span className="flex min-w-[130px] flex-1 items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2">
       <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
       <input
         type="range"
@@ -760,17 +778,16 @@ export function TemplateFields({
                 줄마다 [자리]: 대표자 이름 옆(비교견적 1 은 회사명 옆, 한 개만) 또는 원하는 위치(미리보기에서 끌어 옮김) */}
             {draft.seal && (
               <li
-                className={`flex flex-wrap items-center gap-2 rounded-md border bg-white px-2 py-1.5 ${activeStamp === SEAL_STAMP_ID ? "border-brand-sky" : "border-line-soft"}`}
+                className={`${ROW} ${activeStamp === SEAL_STAMP_ID ? "border-brand-sky" : "border-line-soft"}`}
                 onPointerDown={() => draft.sealAt && onActiveStamp?.(SEAL_STAMP_ID)}
               >
                 <Thumb src={draft.seal} />
-                <span className="flex-none text-[12.5px] font-semibold whitespace-nowrap text-ink">대표자 직인</span>
-                <span className="min-w-0 flex-1" aria-hidden />
-                <PlaceSelect value={draft.sealAt ? "free" : "inline"} inlineLabel={inlineLabel} onChange={(v) => (v === "free" ? sealToFree() : setDraft((prev) => ({ ...prev, sealAt: null })))} />
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">대표자 직인</span>
+                  <PlaceSelect value={draft.sealAt ? "free" : "inline"} inlineLabel={inlineLabel} onChange={(v) => (v === "free" ? sealToFree() : setDraft((prev) => ({ ...prev, sealAt: null })))} />
+                  <RemoveButton label="대표자 직인" onClick={() => setDraft((prev) => ({ ...prev, seal: "", sealAt: null }))} />
+                </span>
                 <SizeRange label="대표자 직인 크기" min={SEAL_SIZE.min} max={SEAL_SIZE.max} step={SEAL_SIZE.step} value={draft.sealSize} onChange={setSealSize} />
-                <button type="button" className={smallButtonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "", sealAt: null }))}>
-                  지우기
-                </button>
               </li>
             )}
             {shownStamps.map((stamp) => {
@@ -778,28 +795,24 @@ export function TemplateFields({
               return (
                 <li
                   key={stamp.id}
-                  className={`flex flex-wrap items-center gap-2 rounded-md border bg-white px-2 py-1.5 ${stamp.id === activeStamp ? "border-brand-sky" : "border-line-soft"}`}
+                  className={`${ROW} ${stamp.id === activeStamp ? "border-brand-sky" : "border-line-soft"}`}
                   onFocusCapture={() => onActiveStamp?.(stamp.id)}
                   onPointerDown={() => onActiveStamp?.(stamp.id)}
                 >
                   <Thumb src={stamp.image} />
-                  <input
-                    aria-label="이름"
-                    className="h-8 min-w-[90px] flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
-                    value={stamp.name}
-                    maxLength={30}
-                    placeholder="이름(예: 회사 로고)"
-                    onChange={(e) => setStamp(stamp.id, { name: e.target.value })}
-                  />
-                  <PlaceSelect value="free" inlineLabel={inlineLabel} onChange={(v) => v === "inline" && stampToSeal(stamp)} />
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <input
+                      aria-label="이름"
+                      className="h-7 min-w-0 flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+                      value={stamp.name}
+                      maxLength={30}
+                      placeholder="이름(예: 회사 로고)"
+                      onChange={(e) => setStamp(stamp.id, { name: e.target.value })}
+                    />
+                    <PlaceSelect value="free" inlineLabel={inlineLabel} onChange={(v) => v === "inline" && stampToSeal(stamp)} />
+                    <RemoveButton label={stamp.name || "이미지"} onClick={() => setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== stamp.id) }))} />
+                  </span>
                   <SizeRange label={`${stamp.name || "이미지"} 크기`} min={range.min} max={range.max} step={range.step} value={stamp.size} onChange={(size) => setStamp(stamp.id, { size })} />
-                  <button
-                    type="button"
-                    className={smallButtonClass}
-                    onClick={() => setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== stamp.id) }))}
-                  >
-                    지우기
-                  </button>
                 </li>
               );
             })}

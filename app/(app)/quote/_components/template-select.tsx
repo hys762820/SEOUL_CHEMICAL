@@ -36,7 +36,7 @@ export function TemplateSelect({
   onChange: (id: string) => void;
   /** 화면 읽기 프로그램용 이름 */
   label: string;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
   className?: string;
   /** 이 묶음만 보여 준다(부르는 쪽이 정함). 없으면 목록 위 버튼으로 고른다 */
   group?: TemplateGroup;
@@ -126,7 +126,7 @@ export function TemplateSelect({
     }
   }
 
-  const height = size === "sm" ? "h-[35px] rounded-[9px] text-[13px]" : "h-10 rounded-lg text-[13.5px]";
+  const height = size === "xs" ? "h-8 rounded-md text-[12.5px]" : size === "sm" ? "h-[35px] rounded-[9px] text-[13px]" : "h-10 rounded-lg text-[13.5px]";
 
   return (
     <div ref={box} className={`relative min-w-0 ${className}`} onKeyDown={onKeyDown}>
