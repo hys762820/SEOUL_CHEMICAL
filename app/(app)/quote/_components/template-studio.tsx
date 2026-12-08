@@ -189,28 +189,20 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
           <div className="border-b border-line-soft px-5 pt-[18px] pb-3">
             {/* 양식이 많아도 목록이 길게 늘어지지 않게 높이를 고정한 목록(template-select.tsx) */}
             {/* 자사 견적 · 비교견적을 먼저 고르면 아래 목록에 그 묶음의 양식만 나온다(2026-12-08 담당자 요청) */}
-            {/* 줄마다 왼쪽에 같은 너비의 이름(종류 · 편집할 양식 · 디자인)을 두고, 종류는 아래 '기본값 | 양식' 탭과 다른 작은 칩으로 만든다(2026-12-08 담당자 요청) */}
-            <div className="mb-2.5 flex items-center gap-2">
-              <span className="w-[72px] flex-none text-[13px] font-extrabold text-brand-navy">종류</span>
-              <div role="group" aria-label="견적서 종류" className="flex gap-1.5">
-                {(["own", "compare"] as const).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={group === key}
-                    // 종류는 하늘색 칩(아래 '기본값 | 양식' 탭 · 남색 버튼과 구분, 2026-12-08 담당자 요청)
-                    className={`h-8 cursor-pointer rounded-full border px-3.5 text-[12.5px] font-bold ${group === key ? "border-brand-sky bg-brand-sky text-white" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
-                    onClick={() => pickGroup(key)}
-                  >
-                    {GROUP_LABEL[key]}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {/* 두 줄로 줄임(2026-12-08 담당자 요청: 자리를 넓게 차지함).
+                1줄: [자사 | 비교] 작은 토글 + 편집할 양식 목록. 2줄: (비교견적이면) [한자 | 한글 | 자유] 토글 + [양식 관리 ▾] + 저장 양식 수.
+                색은 보라 계열(남색 저장 버튼 · 회색 '기본값 | 양식' 탭과 구분, 2026-12-08 담당자 요청) */}
             <div className="flex items-center gap-2">
-              <span className="w-[72px] flex-none text-[13px] font-extrabold text-brand-navy">편집할 양식</span>
+              <Segment
+                label="견적서 종류"
+                value={group}
+                options={(["own", "compare"] as const).map((key) => [key, key === "own" ? "자사" : "비교"])}
+                titles={GROUP_LABEL}
+                onChange={(key) => pickGroup(key as TemplateGroup)}
+              />
               <TemplateSelect
-                className="flex-1"
+                className="min-w-0 flex-1"
+                size="sm"
                 label="편집할 양식"
                 value={preset ? presetId : ""}
                 options={presetOptions(presets)}
@@ -219,28 +211,16 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                 onChange={switchTo}
               />
             </div>
-            {group === "compare" && (
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <span className="w-[72px] flex-none text-[13px] font-extrabold text-brand-navy">디자인</span>
-                {(Object.keys(ESTIMATE_DESIGNS) as DesignKey[])
-                  .filter((key) => key !== "standard")
-                  .map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      aria-pressed={shown.layout.design === key}
-                      title={ESTIMATE_DESIGNS[key]}
-                      // 디자인은 테두리 칩(고르면 하늘색 테두리 · 연한 바탕)이라 위 종류 칩과도 구분된다
-                      className={`h-8 cursor-pointer rounded-full border px-3 text-[12.5px] font-bold ${shown.layout.design === key ? "border-brand-sky bg-brand-sky-pale text-[#0f6d96]" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
-                      onClick={() => setDesign(key)}
-                    >
-                      {DESIGN_SHORT[key]}
-                    </button>
-                  ))}
-              </div>
-            )}
-            {/* 새 양식으로 저장 · 이름 변경 · 기본 양식으로 지정 · 삭제를 [양식 관리 ▾] 한 버튼의 메뉴로(2026-12-08 담당자 요청: 버튼 네 개가 지저분함) */}
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {group === "compare" && (
+                <Segment
+                  label="비교견적 디자인"
+                  value={shown.layout.design}
+                  options={(Object.keys(ESTIMATE_DESIGNS) as DesignKey[]).filter((key) => key !== "standard").map((key) => [key, DESIGN_SHORT[key].replace(" 견적서", "")])}
+                  titles={ESTIMATE_DESIGNS}
+                  onChange={(key) => setDesign(key as DesignKey)}
+                />
+              )}
               <PresetMenu
                 full={presets.length >= MAX_PRESETS}
                 named={Boolean(preset)}
@@ -618,6 +598,38 @@ function PresetMenu({
           {named && item("삭제", onDelete, { danger: true })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** 작은 토글(보라 계열). 종류 · 디자인 고르기에 쓴다 */
+function Segment({
+  label,
+  value,
+  options,
+  titles,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: [string, string][];
+  titles?: Record<string, string>;
+  onChange: (key: string) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-none rounded-lg border border-[#d9d4f5] bg-[#f6f4fe] p-0.5">
+      {options.map(([key, name]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={value === key}
+          title={titles?.[key]}
+          className={`h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-bold whitespace-nowrap ${value === key ? "bg-[#5b4fcf] text-white shadow-sm" : "text-[#5f5a85] hover:bg-white"}`}
+          onClick={() => onChange(key)}
+        >
+          {name}
+        </button>
+      ))}
     </div>
   );
 }
