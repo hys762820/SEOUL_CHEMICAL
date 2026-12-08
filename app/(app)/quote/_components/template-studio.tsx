@@ -67,7 +67,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
     if (groupOf(shown) === next) return;
     const first = defaultGroup === next ? "" : presets.find((p) => groupOf(p.template) === next)?.id;
     if (first !== undefined) switchTo(first);
-    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 아래 디자인(한자 · 한글 · 자유 견적서) 중 하나를 누르고 [양식 관리 ▾] → '새 양식으로 저장'으로 이름을 붙여 저장하세요.");
+    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 아래 디자인(한자 · 한글 · 자유 견적서) 중 하나를 누르고 [저장한 양식 ▾] → '새 양식으로 저장'으로 이름을 붙여 저장하세요.");
   }
   /** 비교견적 디자인 바로 고르기 */
   const setDesign = (design: DesignKey) => setDraft((prev) => ({ ...prev, layout: { ...prev.layout, design } }));
@@ -144,12 +144,12 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
         <PageHead title="견적서" />
         <div className="ml-auto flex flex-wrap gap-2">
-          {/* 내용 · 모양을 한꺼번에 처음 값으로 바꾼다. 저장을 눌러야 적용된다. ('되돌리기'는 2026-12-08 담당자 요청으로 뺐다) */}
+          {/* 기본값 · 양식을 한꺼번에 처음 값으로 바꾼다. 저장을 눌러야 적용된다. ('되돌리기'는 2026-12-08 담당자 요청으로 뺐다) */}
           <button
             type="button"
             className={headSecondaryButtonClass}
             onClick={() => {
-              if (!window.confirm("내용과 모양을 모두 처음 값으로 바꿀까요? 직인도 지워집니다. 저장을 누르기 전에는 적용되지 않습니다.")) return;
+              if (!window.confirm("기본값과 양식을 모두 처음 값으로 바꿀까요? 직인도 지워집니다. 저장을 누르기 전에는 적용되지 않습니다.")) return;
               setDraftState(DEFAULT_TEMPLATE);
               setMessage("모두 처음 값으로 바꿨습니다. 확인한 뒤 '저장'을 누르세요.");
             }}
@@ -209,6 +209,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                 />
               )}
               <PresetMenu
+                count={presets.length}
                 full={presets.length >= MAX_PRESETS}
                 named={Boolean(preset)}
                 onNew={() => setNaming("new")}
@@ -222,17 +223,14 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                   setMessage(`'${preset.name}' 양식을 삭제했습니다.`);
                 }}
               />
-              <span className="ml-auto text-[11.5px] text-faint tabular-nums">
-                저장 양식 {presets.length}/{MAX_PRESETS}
-              </span>
+
             </div>
           </div>
           {/* 탭은 고정하고 아래만 내린다. 내린 글이 탭에 바로 붙어 잘려 보이지 않게 구분선을 두고, 경계에서 글이 서서히 사라지게 한다. */}
           <div className="border-b border-line-soft px-5 py-2.5">
             <div role="tablist" className="flex gap-1 rounded-xl bg-[#f1f3f7] p-1">
-              {/* 탭 이름: '양식 관리'(저장한 양식 목록)와 헷갈리지 않게 '내용 | 모양'(2026-12-08 담당자 요청) */}
-              {tabButton("values", "내용 (공급자 · 직인 · 문구)")}
-              {tabButton("layout", "모양 (디자인 · 글꼴 · 칸)")}
+              {tabButton("values", "기본값")}
+              {tabButton("layout", "양식")}
             </div>
           </div>
           <div className="relative min-h-0 flex-1">
@@ -392,7 +390,7 @@ function ApplyDialog({
       open={open}
       onClose={onClose}
       title="어느 견적서에 적용할까요?"
-      description="바꾼 내용 · 모양을 저장할 범위를 고릅니다. 이 컴퓨터의 브라우저에만 저장됩니다."
+      description="바꾼 기본값 · 양식을 저장할 범위를 고릅니다. 이 컴퓨터의 브라우저에만 저장됩니다."
       footer={
         <>
           <button type="button" className={buttonClass} onClick={onClose}>
@@ -536,8 +534,9 @@ function NameDialog({
   );
 }
 
-/** [양식 관리 ▾] 메뉴: 새 양식으로 저장 · (이름 붙인 양식이면) 이름 변경 · 기본 양식으로 지정 · 삭제 */
+/** [저장한 양식 ▾] 메뉴: 새 양식으로 저장 · (이름 붙인 양식이면) 이름 변경 · 기본 양식으로 지정 · 삭제 */
 function PresetMenu({
+  count,
   full,
   named,
   onNew,
@@ -545,6 +544,8 @@ function PresetMenu({
   onDefault,
   onDelete,
 }: {
+  /** 저장한 양식 수 */
+  count: number;
   full: boolean;
   named: boolean;
   onNew: () => void;
@@ -584,8 +585,14 @@ function PresetMenu({
   );
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-haspopup="menu" aria-expanded={open} className={smallButtonClass} onClick={() => setOpen((v) => !v)}>
-        양식 관리 <span aria-hidden className="ml-0.5 text-[10px]">▾</span>
+      {/* 저장한 견적서 양식을 다루는 버튼임이 한눈에 보이게: 폴더 그림 + '저장한 양식' + 개수(2026-12-08 담당자 요청) */}
+      <button type="button" aria-haspopup="menu" aria-expanded={open} className={`${smallButtonClass} gap-1.5`} onClick={() => setOpen((v) => !v)} title="저장한 견적서 양식: 새로 저장 · 이름 변경 · 기본 양식으로 지정 · 삭제">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </svg>
+        저장한 양식
+        <span className="rounded-full bg-[#eef1f6] px-1.5 text-[11px] font-bold text-brand-navy tabular-nums">{count}/{MAX_PRESETS}</span>
+        <span aria-hidden className="text-[10px]">▾</span>
       </button>
       {open && (
         <div role="menu" className="absolute top-full left-0 z-30 mt-1 min-w-[180px] overflow-hidden rounded-lg border border-line bg-white py-1 shadow-lg">

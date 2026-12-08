@@ -649,7 +649,7 @@ export function TemplateFields({
           {layout.design === "c1" && check("아래 칸을 나눠 비고는 오른쪽 칸에", layout.remarksRight, (v) => setLayout({ remarksRight: v }))}
           {layout.design !== "standard" && (
             <p className="-mt-1 rounded-md bg-[#fff7e0] px-3 py-2 text-[12px] leading-[1.6] text-[#7a5200]">
-              공급자 값(회사명 · 주소 · 등록번호 · 전화 · 팩스)은 &lsquo;내용&rsquo; 탭 값이 나옵니다. 자유 견적서의 로고 자리는 비어 있으니 &lsquo;내용&rsquo; 탭의 <b>+ 직인 · 이미지 추가</b>로 이미지를 넣고, 오른쪽 미리보기에서 끌어 위치를, 크기 막대로 크기를 맞추세요.
+              공급자 값(회사명 · 주소 · 등록번호 · 전화 · 팩스)은 &lsquo;기본값&rsquo; 탭 값이 나옵니다. 자유 견적서의 로고 자리는 비어 있으니 &lsquo;기본값&rsquo; 탭의 <b>+ 직인 · 이미지 추가</b>로 이미지를 넣고, 오른쪽 미리보기에서 끌어 위치를, 크기 막대로 크기를 맞추세요.
               다른 회사의 상호 · 로고 · 직인은 넣지 마세요.
             </p>
           )}
