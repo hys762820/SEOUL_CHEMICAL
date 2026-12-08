@@ -306,7 +306,8 @@ const OLD_DEFAULT_SUPPLIER_NAMES = ["서울케미칼", "(주)서울케미칼"];
 export const DEFAULT_TEMPLATE: EstimateTemplate = {
   supplier: { regNo: "", name: DEFAULT_SUPPLIER_NAME, owner: "", address: "", phone: "", fax: "" },
   seal: "",
-  sealSize: 28,
+  // 대표자 직인 기본 크기(2026-12-08 담당자 요청으로 28 → 26)
+  sealSize: 26,
   sealAt: null,
   bank: { name: "", holder: "", account: "" },
   validity: "견적일로부터 5일까지",
@@ -408,12 +409,14 @@ export function conditionLines(estimate: Estimate, template: EstimateTemplate): 
 // ---------- 접수에서 견적서 만들기 ----------
 
 /** 견적조건 기본 문구. 비어 있는 항목은 빼고 번호를 매긴다. */
-export function makeConditions(source: { region: string; floor: string; unload: string; payment: string }): string {
+export function makeConditions(source: { region: string; floor: string; unload: string; payment: string; special?: string }): string {
   const items = [
     source.region && `${source.region} 도착도가`,
     source.floor && `하차지 : ${source.floor}`,
     source.unload && `작업방법 : ${source.unload}`,
     source.payment && `결제일 : ${source.payment}`,
+    // 접수의 특이사항도 견적조건에 적는다(2026-12-08 담당자 요청). 여러 줄이면 한 줄로 잇는다
+    source.special?.trim() && `특이사항 : ${source.special.trim().split(/\s*[\r\n]+\s*/).join(", ")}`,
     "납품일은 협의 가능",
   ].filter(Boolean);
   return items.map((item, index) => `${index + 1}) ${item}`).join("\n");
@@ -458,6 +461,7 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
       floor: latest.floor_info ?? "",
       unload: unloadLabel(latest.unload_method),
       payment: latest.payment_terms ?? "",
+      special: latest.special_note ?? "",
     }),
     // 접수의 비고를 견적서 비고에 넣는다. 여러 접수면 같은 글은 한 번만, 접수 순서대로.
     remarks: [...new Set(sorted.map((r) => r.memo?.trim() ?? "").filter(Boolean))].join("\n"),
@@ -503,6 +507,7 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
       floor: input.floorInfo.trim(),
       unload: unloadLabel(input.unloadMethod),
       payment: input.paymentTerms.trim(),
+      special: input.specialNote,
     }),
     // 접수의 비고는 견적서 비고에 그대로 나온다(접수 상세와 같다).
     remarks: input.memo.trim(),

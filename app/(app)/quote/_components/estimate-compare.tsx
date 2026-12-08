@@ -48,7 +48,23 @@ export function compareNoteGroups(estimate: Estimate, template: EstimateTemplate
   };
 }
 
-export function ComparisonBody({ estimate, template, edit, blank }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit; blank: boolean }) {
+/**
+ * hl: 접수에서 입력 중인 칸이 견적서 어디에 들어가는지 연노랑으로 칠하는 함수(EstimateDocument 의 것, 칸 이름도 같다).
+ * 비교견적 양식에서도 받는 곳 · 견적명 · 품목 · 합계 · 견적조건 · 비고 자리를 칠한다(2026-12-08 담당자 요청).
+ */
+export function ComparisonBody({
+  estimate,
+  template,
+  edit,
+  blank,
+  hl = () => "",
+}: {
+  estimate: Estimate;
+  template: EstimateTemplate;
+  edit?: EstimateEdit;
+  blank: boolean;
+  hl?: (...keys: string[]) => string;
+}) {
   const design = template.layout.design as Exclude<DesignKey, "standard">;
   const familyA = design === "c1";
   const layout = template.layout;
@@ -104,10 +120,12 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
       total: ["text-center", fee ? won(row.total) : money(row.total)],
       note: ["text-center text-[0.92em]", editable ? input("비고", lineAt.note ?? "", (v) => setLine({ note: v })) : row.note ?? (row.isTemp ? <span className="font-bold text-red-700">임의단가</span> : "")],
     };
+    const prefix = row.fee ? `fee:${row.fee}` : `row:${index}`;
+    const isMoney = (key: string) => key === "supply" || key === "vat" || key === "total";
     return (
       <tr key={index} className="h-[29px]">
         {columns.map((c) => (
-          <td key={c.key} className={`${cell} ${values[c.key][0]}`}>
+          <td key={c.key} className={`${cell} ${values[c.key][0]} ${hl(prefix, `${prefix}:${c.key}`, isMoney(c.key) ? "money" : "")}`}>
             {values[c.key][1]}
           </td>
         ))}
@@ -125,7 +143,9 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
       </div>
     ) : (
       <p className="flex items-end gap-3">
-        <span className="min-w-0 flex-1 border-b border-ink pb-0.5 text-center break-words">{to.name || " "}</span>
+        <span className="min-w-0 flex-1 border-b border-ink pb-0.5 text-center break-words">
+          <span className={`rounded-sm ${hl("to.name")}`}>{to.name || " "}</span>
+        </span>
         {withHonorific && <span className="flex-none pb-0.5">귀하</span>}
       </p>
     );
@@ -202,7 +222,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
     </p>
   );
   const notesBox = (
-    <div className="flex w-full flex-col px-3 py-3 leading-[1.9]">
+    <div className={`flex w-full flex-1 flex-col px-3 py-3 leading-[1.9] ${split ? hl("conditions") : hl("conditions", "remarks")}`}>
       {edit && <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />}
       {noteLines(leftNotes)}
       {bankLine}
@@ -290,13 +310,13 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               <th scope="row" className={head}>
                 合計 金額
               </th>
-              <td colSpan={span - 1} className={`${cell} bg-[#ececec] text-center font-bold`}>
+              <td colSpan={span - 1} className={`${cell} bg-[#ececec] text-center font-bold ${hl("grand", "money")}`}>
                 {!blank && `₩${won(totals.total)}`}
               </td>
             </tr>
           ) : (
             <tr className="h-[32px]">
-              <td colSpan={span} className={`${cell} bg-[#ececec] text-center font-semibold`}>
+              <td colSpan={span} className={`${cell} bg-[#ececec] text-center font-semibold ${hl("title")}`}>
                 {edit ? <Inline label="견적명" className="text-center" value={estimate.title} onChange={(v) => edit.set("title", v)} /> : estimate.title || " "}
               </td>
             </tr>
@@ -333,7 +353,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               합계
             </th>
             {columns.slice(sumAt).map((c) => (
-              <td key={c.key} className={`${cell} bg-[#ececec] text-center`}>
+              <td key={c.key} className={`${cell} bg-[#ececec] text-center ${c.key === "note" ? "" : hl("totals", "money")}`}>
                 {blank
                   ? ""
                   : c.key === "supply"
@@ -357,7 +377,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
             <div className="flex flex-none flex-col border-r border-[#3c3c3c]" style={{ width: `${leftPct}%` }}>
               {notesBox}
             </div>
-            <div className="min-w-0 flex-1 px-3 py-3 leading-[1.9]">{noteLines(rightNotes)}</div>
+            <div className={`min-w-0 flex-1 px-3 py-3 leading-[1.9] ${split ? hl("remarks") : ""}`}>{noteLines(rightNotes)}</div>
           </>
         ) : (
           notesBox

@@ -507,7 +507,7 @@ export function EstimateDocument({
         className="relative mx-auto max-w-[780px] leading-[1.5] text-ink tabular-nums"
         style={{ fontFamily: FONT_CSS[layout.font], fontSize: `${layout.fontSize}px`, fontWeight: layout.bodyBold ? 600 : 400 }}
       >
-        <ComparisonBody estimate={estimate} template={template} edit={edit} blank={blank} />
+        <ComparisonBody estimate={estimate} template={template} edit={edit} blank={blank} hl={hl} />
         {placedStamps(template).map((stamp) => (
           <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} onRemove={onRemoveStamp} />
         ))}

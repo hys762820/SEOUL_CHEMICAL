@@ -7,7 +7,7 @@
 //   - '기본 양식'을 고치면 지금처럼 적용 범위를 골라 저장한다(새 접수에 자동 적용).
 //   - 이름 붙인 양식을 고르면 그 양식을 고치고 '양식 저장'으로 덮어쓴다(견적서마다 골라야 적용).
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
 import { DEFAULT_TEMPLATE, ESTIMATE_DESIGNS, SEAL_STAMP_ID, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
@@ -236,33 +236,22 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                   ))}
               </div>
             )}
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <button type="button" className={smallButtonClass} onClick={() => setNaming("new")} disabled={presets.length >= MAX_PRESETS}>
-                새 양식으로 저장
-              </button>
-              {preset && (
-                <>
-                  <button type="button" className={smallButtonClass} onClick={() => setNaming("rename")}>
-                    이름 변경
-                  </button>
-                  <button
-                    type="button"
-                    className={smallButtonClass}
-                    onClick={() => {
-                      if (!window.confirm(`'${preset.name}' 양식을 삭제할까요? 이 양식을 쓰던 견적서는 기본 양식으로 바뀝니다.`)) return;
-                      deletePreset(owner, preset.id);
-                      setPresetId("");
-                      setDraftState(null);
-                      setMessage(`'${preset.name}' 양식을 삭제했습니다.`);
-                    }}
-                  >
-                    삭제
-                  </button>
-                  <button type="button" className={smallButtonClass} onClick={() => setApplying(true)} title="이 양식을 기본 양식으로 지정해 새 접수에 자동 적용합니다">
-                    기본 양식으로 지정
-                  </button>
-                </>
-              )}
+            {/* 양식 저장 · 이름 변경 · 기본 양식으로 지정 · 삭제를 [양식 저장 ▾] 한 버튼의 메뉴로(2026-12-08 담당자 요청: 버튼 네 개가 지저분함) */}
+            <div className="mt-3 flex items-center gap-2">
+              <PresetMenu
+                full={presets.length >= MAX_PRESETS}
+                named={Boolean(preset)}
+                onNew={() => setNaming("new")}
+                onRename={() => setNaming("rename")}
+                onDefault={() => setApplying(true)}
+                onDelete={() => {
+                  if (!preset || !window.confirm(`'${preset.name}' 양식을 삭제할까요? 이 양식을 쓰던 견적서는 기본 양식으로 바뀝니다.`)) return;
+                  deletePreset(owner, preset.id);
+                  setPresetId("");
+                  setDraftState(null);
+                  setMessage(`'${preset.name}' 양식을 삭제했습니다.`);
+                }}
+              />
               <span className="ml-auto text-[11.5px] text-faint tabular-nums">
                 저장 양식 {presets.length}/{MAX_PRESETS}
               </span>
@@ -563,5 +552,69 @@ function NameDialog({
         </p>
       )}
     </Modal>
+  );
+}
+
+/** [양식 저장 ▾] 메뉴: 새 양식으로 저장 · (이름 붙인 양식이면) 이름 변경 · 기본 양식으로 지정 · 삭제 */
+function PresetMenu({
+  full,
+  named,
+  onNew,
+  onRename,
+  onDefault,
+  onDelete,
+}: {
+  full: boolean;
+  named: boolean;
+  onNew: () => void;
+  onRename: () => void;
+  onDefault: () => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const item = (label: string, onClick: () => void, opts: { disabled?: boolean; danger?: boolean; hint?: string } = {}) => (
+    <button
+      type="button"
+      role="menuitem"
+      disabled={opts.disabled}
+      title={opts.hint}
+      className={`block w-full cursor-pointer px-3 py-2 text-left text-[12.5px] font-semibold hover:bg-brand-sky-pale disabled:cursor-not-allowed disabled:text-faint ${opts.danger ? "text-red-700" : "text-ink"}`}
+      onClick={() => {
+        setOpen(false);
+        onClick();
+      }}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} className={smallButtonClass} onClick={() => setOpen((v) => !v)}>
+        양식 저장 <span aria-hidden className="ml-0.5 text-[10px]">▾</span>
+      </button>
+      {open && (
+        <div role="menu" className="absolute top-full left-0 z-30 mt-1 min-w-[180px] overflow-hidden rounded-lg border border-line bg-white py-1 shadow-lg">
+          {item("새 양식으로 저장", onNew, { disabled: full, hint: full ? "양식은 20개까지 저장합니다" : "지금 보이는 값을 이름을 붙여 새 양식으로 저장" })}
+          {named && item("이름 변경", onRename)}
+          {named && item("기본 양식으로 지정", onDefault, { hint: "이 양식을 기본 양식으로 지정해 새 접수에 자동 적용합니다" })}
+          {named && <div className="my-1 border-t border-line-soft" />}
+          {named && item("삭제", onDelete, { danger: true })}
+        </div>
+      )}
+    </div>
   );
 }

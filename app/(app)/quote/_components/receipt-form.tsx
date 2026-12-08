@@ -784,7 +784,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
-                  <Field label="특이사항">
+                  <Field label="특이사항" hl="conditions">
                     <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
                   </Field>
                 </div>
