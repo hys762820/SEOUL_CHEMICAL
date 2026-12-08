@@ -4,10 +4,14 @@
 // - 목록 높이를 6줄쯤으로 고정하고 그 안에서 내린다. 양식이 7개 이상이면 맨 위에 '양식 이름 검색' 칸.
 // - 아래 공간이 모자라면 위로 펼친다. 방향키 · Enter · Esc 로 고르고, 바깥을 누르면 닫힌다.
 // - 맨 위 '기본 양식'에는 '자동 적용' 표시(새 접수에 저절로 쓰는 양식).
+// - 자사 견적 · 비교견적(2026-12-08): 양식마다 group 이 있으면 목록 위에 [전체 · 자사 견적 · 비교견적] 으로 거른다.
+//   부르는 쪽이 group 을 정해 주면(‘견적서’ 메뉴 위 버튼) 그 묶음만 보이고 목록 위 버튼은 없다.
 
 import { useEffect, useId, useRef, useState } from "react";
 
-export type TemplateOption = { id: string; name: string };
+export type TemplateGroup = "own" | "compare";
+export type TemplateOption = { id: string; name: string; group?: TemplateGroup };
+export const GROUP_LABEL: Record<TemplateGroup, string> = { own: "자사 견적", compare: "비교견적" };
 
 /** 검색 칸을 보여 주는 양식 수(기본 양식 제외) */
 const SEARCH_FROM = 7;
@@ -21,6 +25,8 @@ export function TemplateSelect({
   label,
   size = "md",
   className = "",
+  group,
+  defaultGroup = "own",
 }: {
   /** 고른 양식 id. ""이면 기본 양식 */
   value: string;
@@ -31,6 +37,10 @@ export function TemplateSelect({
   label: string;
   size?: "sm" | "md";
   className?: string;
+  /** 이 묶음만 보여 준다(부르는 쪽이 정함). 없으면 목록 위 버튼으로 고른다 */
+  group?: TemplateGroup;
+  /** 기본 양식이 어느 묶음인지(기본 양식의 디자인) */
+  defaultGroup?: TemplateGroup;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -42,9 +52,14 @@ export function TemplateSelect({
   const list = useRef<HTMLUListElement>(null);
   const id = useId();
 
-  const all: TemplateOption[] = [{ id: "", name: "기본 양식" }, ...options];
+  const [tab, setTab] = useState<TemplateGroup | "all">("all");
+  const all: TemplateOption[] = [{ id: "", name: "기본 양식", group: defaultGroup }, ...options];
   const q = query.trim().toLowerCase();
-  const shown = q ? all.filter((o) => o.name.toLowerCase().includes(q)) : all;
+  const filter = group ?? tab;
+  const grouped = filter === "all" ? all : all.filter((o) => (o.group ?? "own") === filter);
+  const shown = q ? grouped.filter((o) => o.name.toLowerCase().includes(q)) : grouped;
+  // 묶음 버튼: 부르는 쪽이 묶음을 정하지 않았고, 비교견적 양식이 하나라도 있을 때
+  const showTabs = !group && all.some((o) => o.group === "compare");
   const current = all.find((o) => o.id === value) ?? all[0];
   const showSearch = options.length >= SEARCH_FROM;
 
@@ -70,7 +85,7 @@ export function TemplateSelect({
     const need = LIST_MAX + (showSearch ? 52 : 0) + 16;
     setUpward(Boolean(rect && window.innerHeight - rect.bottom < need && rect.top > need));
     setQuery("");
-    setActive(Math.max(0, all.findIndex((o) => o.id === value)));
+    setActive(Math.max(0, grouped.findIndex((o) => o.id === value)));
     setOpen(true);
     // 검색 칸이 있으면 바로 입력할 수 있게
     if (showSearch) requestAnimationFrame(() => search.current?.focus());
@@ -131,6 +146,25 @@ export function TemplateSelect({
 
       {open && (
         <div className={`absolute inset-x-0 z-30 min-w-[220px] overflow-hidden rounded-lg border border-line bg-white shadow-lg ${upward ? "bottom-full mb-1" : "top-full mt-1"}`}>
+          {showTabs && (
+            <div className="flex gap-1 border-b border-line-soft p-1.5" role="group" aria-label="양식 묶음">
+              {(["all", "own", "compare"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={tab === key}
+                  className={`h-7 flex-1 cursor-pointer rounded-md text-[12px] font-bold ${tab === key ? "bg-brand-navy text-white" : "text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setTab(key);
+                    setActive(0);
+                  }}
+                >
+                  {key === "all" ? "전체" : GROUP_LABEL[key]}
+                </button>
+              ))}
+            </div>
+          )}
           {showSearch && (
             <div className="border-b border-line-soft p-2">
               <input
@@ -148,7 +182,7 @@ export function TemplateSelect({
             </div>
           )}
           <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label} className="overflow-y-auto py-1" style={{ maxHeight: LIST_MAX }}>
-            {shown.length === 0 && <li className="px-3 py-2 text-[12.5px] text-faint">맞는 양식이 없습니다</li>}
+            {shown.length === 0 && <li className="px-3 py-2 text-[12.5px] text-faint">{q ? "맞는 양식이 없습니다" : "이 묶음에 저장한 양식이 없습니다"}</li>}
             {shown.map((option, index) => {
               const selected = option.id === value;
               return (
@@ -167,6 +201,7 @@ export function TemplateSelect({
                     {selected ? "✓" : ""}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{option.name}</span>
+                  {filter === "all" && option.group === "compare" && <span className="shrink-0 rounded border border-line px-1 text-[10.5px] text-muted">비교</span>}
                   {option.id === "" && <AutoBadge />}
                 </li>
               );

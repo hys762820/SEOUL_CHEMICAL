@@ -9,7 +9,7 @@
 
 import { useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
-import { DEFAULT_TEMPLATE, pickTemplate, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
+import { DEFAULT_TEMPLATE, ESTIMATE_DESIGNS, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
 import { FitPage } from "./fit-page";
 import {
@@ -17,6 +17,8 @@ import {
   SAMPLE_ESTIMATE,
   TemplateFields,
   deletePreset,
+  groupOf,
+  presetOptions,
   renamePreset,
   savePreset,
   saveVersion,
@@ -27,7 +29,7 @@ import {
 } from "./estimate-template";
 import { buttonClass, headPrimaryButtonClass, headSecondaryButtonClass, primaryButtonClass, smallButtonClass } from "./fields";
 import { Modal } from "./modal";
-import { TemplateSelect } from "./template-select";
+import { GROUP_LABEL, TemplateSelect, type TemplateGroup } from "./template-select";
 
 /** 적용할 견적서를 고를 때 쓰는 접수 요약 */
 export type ReceiptBrief = {
@@ -55,6 +57,21 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
   const setDraft = (update: (prev: EstimateTemplate) => EstimateTemplate) => setDraftState((prev) => update(prev ?? current));
   /** 고른 추가 직인(미리보기에서 끌어 옮기는 것) */
   const [activeStamp, setActiveStamp] = useState("");
+  /** 위 [자사 견적 | 비교견적] 버튼으로 고른 묶음. null 이면 고치는 양식의 묶음 */
+  const [groupPick, setGroupPick] = useState<TemplateGroup | null>(null);
+  const group = groupPick ?? groupOf(shown);
+  const defaultGroup = groupOf(pickTemplate(versions));
+  /** 묶음을 바꾼다. 고치는 양식이 다른 묶음이면 그 묶음의 첫 양식으로 바꾼다(없으면 그대로 두고 아래 디자인 버튼으로 시작) */
+  function pickGroup(next: TemplateGroup) {
+    setGroupPick(next);
+    if (groupOf(shown) === next) return;
+    const first = defaultGroup === next ? "" : presets.find((p) => groupOf(p.template) === next)?.id;
+    if (first !== undefined) switchTo(first);
+    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 아래 디자인 1~5 중 하나를 누르고 '새 양식으로 저장'으로 이름을 붙여 저장하세요.");
+  }
+  /** 비교견적 디자인 바로 고르기 */
+  const setDesign = (design: DesignKey) => setDraft((prev) => ({ ...prev, layout: { ...prev.layout, design } }));
+
   /** 이름을 묻는 창: 새로 저장 / 이름 바꾸기 */
   const [naming, setNaming] = useState<"new" | "rename" | null>(null);
 
@@ -170,10 +187,51 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
           {/* 양식 보관함: 고칠 양식을 고르고, 이름을 붙여 저장 · 이름 바꾸기 · 지우기 */}
           <div className="border-b border-line-soft px-5 pt-[18px] pb-3">
             {/* 양식이 많아도 목록이 길게 늘어지지 않게 높이를 고정한 목록(template-select.tsx) */}
+            {/* 자사 견적 · 비교견적을 먼저 고르면 아래 목록에 그 묶음의 양식만 나온다(2026-12-08 담당자 요청) */}
+            <div role="group" aria-label="견적서 종류" className="mb-2.5 flex gap-1 rounded-xl bg-[#f1f3f7] p-1">
+              {(["own", "compare"] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={group === key}
+                  className={`h-9 flex-1 cursor-pointer rounded-lg text-[13px] font-bold ${group === key ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"}`}
+                  onClick={() => pickGroup(key)}
+                >
+                  {GROUP_LABEL[key]}
+                </button>
+              ))}
+            </div>
             <div className="flex items-center gap-2">
               <span className="text-[13px] font-extrabold whitespace-nowrap text-brand-navy">편집할 양식</span>
-              <TemplateSelect className="flex-1" label="편집할 양식" value={preset ? presetId : ""} options={presets} onChange={switchTo} />
+              <TemplateSelect
+                className="flex-1"
+                label="편집할 양식"
+                value={preset ? presetId : ""}
+                options={presetOptions(presets)}
+                group={group}
+                defaultGroup={defaultGroup}
+                onChange={switchTo}
+              />
             </div>
+            {group === "compare" && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[12px] font-semibold text-muted">디자인</span>
+                {(Object.keys(ESTIMATE_DESIGNS) as DesignKey[])
+                  .filter((key) => key !== "standard")
+                  .map((key, i) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={shown.layout.design === key}
+                      title={ESTIMATE_DESIGNS[key]}
+                      className={`h-8 min-w-8 cursor-pointer rounded-md border px-2 text-[12.5px] font-bold ${shown.layout.design === key ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
+                      onClick={() => setDesign(key)}
+                    >
+                      {i + 1}
+                    </button>
+                  ))}
+              </div>
+            )}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <button type="button" className={smallButtonClass} onClick={() => setNaming("new")} disabled={presets.length >= MAX_PRESETS}>
                 새 양식으로 저장

@@ -1,10 +1,11 @@
 "use client";
 
 // 비교견적용 견적서 디자인 5종(2026-12-08 회사 피드백, layout.design = c1~c5). 기본 견적서는 estimate-output.tsx 의 EstimateDocument.
-// - 상호는 글자로 넣지 않는다(담당자 결정). 상호 · 로고 자리는 비워 두고, '원하는 위치 직인 · 이미지'로 이미지를 얹는다.
+// - 공급자 값은 '견적서' 메뉴 기본값 탭 값(기본 상호는 서울케미칼)이다. B 의 상호 칸과 c4 의 로고 자리는 비워 두고 이미지를 얹는다.
 // - 모양 두 갈래:
-//   A(c1 · c2): 큰 '見 積 書' 제목, 오른쪽에 공급자 글(주소 · 등록번호 · TEL/FAX), '下記와 如히 見積드립니다.', 合計 金額 줄, 아래 조건 칸(왼쪽 절반).
-//   B(c3 · c4 · c5): '견 적 서'(c4 는 로고 자리) · 받는 곳, 오른쪽에 세로 '공급자' 표, 견적명 띠, 아래 조건 칸(전체 너비).
+//   A(c1 · c2): 큰 '見 積 書' 제목, 오른쪽에 회사명 · 주소 · 등록번호 · TEL · FAX(늘 같은 자리, 2026-12-08), '下記와 如히 見積드립니다.', 合計 金額 줄, 아래 조건 칸(왼쪽 절반).
+//      c1 은 받는 곳 귀하 줄이 '下記와…' 줄 왼쪽, c2 는 제목 아래.
+//   B(c3 · c4 · c5): '견 적 서'(c4 는 로고 자리) · 받는 곳 귀하, 오른쪽에 세로 '공급자' 표, 견적명 띠, 아래 조건 칸(전체 너비).
 // - 종이 한 장(A4 비율)을 테두리로 두르고 빈 줄로 채워, 화면 · PDF · 인쇄에서 같은 모양이다.
 
 import {
@@ -20,8 +21,8 @@ import {
 } from "../_lib/estimate";
 import { Inline, amountOf, won, type EstimateEdit } from "./estimate-output";
 
-/** 품목 줄 + 빈 줄의 수(종이 아래까지 표가 차게, 회사 양식과 비슷하게) */
-const TABLE_ROWS: Record<Exclude<DesignKey, "standard">, number> = { c1: 17, c2: 16, c3: 15, c4: 15, c5: 14 };
+/** 품목 줄 + 빈 줄의 수. 회사 양식보다 6줄 줄였다(2026-12-08 담당자 요청). 남는 자리는 아래 조건 칸이 채운다 */
+const TABLE_ROWS: Record<Exclude<DesignKey, "standard">, number> = { c1: 11, c2: 10, c3: 9, c4: 9, c5: 8 };
 
 const line = "border border-[#3c3c3c]";
 const cell = `${line} px-1.5 py-[5px]`;
@@ -205,17 +206,15 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               </h2>
               {design === "c2" && <div className="max-w-[300px]">{recipientLine(true)}</div>}
             </div>
+            {/* 공급자: 회사명 · 주소 · 등록번호 · TEL · FAX 를 늘 같은 자리에(값은 기본값 탭, 2026-12-08 담당자 요청). 직인 · 로고 이미지는 위에 얹는다 */}
             <div className="pt-1 text-[0.86em] leading-[1.8]">
-              {/* 상호 자리(글자 없음). 이미지를 얹는다 */}
-              <div className="h-[44px]" aria-hidden />
-              {!hidden("address") && supplier.address && <p className="break-words">{supplier.address}</p>}
-              {!hidden("regNo") && supplier.regNo && <p>등록번호 : {supplier.regNo}</p>}
-              {(!hidden("phone") && supplier.phone) || (!hidden("fax") && supplier.fax) ? (
-                <p className="flex flex-wrap gap-x-5">
-                  {!hidden("phone") && supplier.phone && <span>TEL : {supplier.phone}</span>}
-                  {!hidden("fax") && supplier.fax && <span>FAX : {supplier.fax}</span>}
-                </p>
-              ) : null}
+              <p className="mb-1 min-h-[1.6em] text-[1.45em] font-extrabold break-words">{supplier.name}</p>
+              {!hidden("address") && <p className="break-words">주소 : {supplier.address}</p>}
+              {!hidden("regNo") && <p>등록번호 : {supplier.regNo}</p>}
+              <p className="flex flex-wrap gap-x-6">
+                {!hidden("phone") && <span>TEL : {supplier.phone}</span>}
+                {!hidden("fax") && <span>FAX : {supplier.fax}</span>}
+              </p>
               {layout.extraSupplier.map((c, i) => (
                 <p key={i}>
                   {c.label} : {c.value}
@@ -223,7 +222,11 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               ))}
             </div>
           </div>
-          <p className="mt-9 mb-4 text-center font-semibold">下記와 如히 見積드립니다.</p>
+          {/* c1: 받는 곳 귀하 줄을 '下記와 如히 見積드립니다.' 줄 왼쪽에(2026-12-08 담당자 요청) */}
+          <div className="mt-9 mb-4 flex items-end gap-6">
+            {design === "c1" && <div className="w-[260px] flex-none pl-2">{recipientLine(true)}</div>}
+            <p className={`flex-1 font-semibold ${design === "c1" ? "pr-[130px] text-center" : "text-center"}`}>下記와 如히 見積드립니다.</p>
+          </div>
         </>
       ) : (
         <div className="mb-7 grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-stretch gap-6">
@@ -236,7 +239,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
                 견 적 서
               </h2>
             )}
-            <div className="pb-1">{recipientLine(design !== "c4")}</div>
+            <div className="pb-1">{recipientLine(true)}</div>
           </div>
           {supplierTable()}
         </div>
@@ -324,7 +327,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
           notesBox
         )}
       </div>
-      {edit && <p className="mt-2 text-[12px] text-muted">비교견적 양식은 상호를 글자로 넣지 않습니다. 상호 · 로고 자리에는 서울케미칼의 이미지만 얹습니다.</p>}
+      {edit && <p className="mt-2 text-[12px] text-muted">공급자 값은 &lsquo;견적서&rsquo; 메뉴 기본값 탭에서 고칩니다. 상호 · 로고 자리에는 서울케미칼의 이미지만 얹습니다.</p>}
     </div>
   );
 }

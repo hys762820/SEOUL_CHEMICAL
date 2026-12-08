@@ -7,7 +7,7 @@
 // 견적서는 자기에게 해당하는 판 중 가장 나중에 저장한 판으로 그리므로, 고른 범위 밖의 견적서는 바뀌지 않는다.
 // 고치는 화면은 왼쪽 메뉴의 '견적서'(template-studio.tsx)다.
 
-import { createContext, useContext, useEffect, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_TEMPLATE,
   ESTIMATE_DESIGNS,
@@ -36,7 +36,7 @@ import {
 } from "../_lib/estimate";
 import { readStored, removeStored, useStored, writeStored } from "../_lib/use-stored";
 import { buttonClass, smallButtonClass } from "./fields";
-import { TemplateSelect } from "./template-select";
+import { TemplateSelect, type TemplateGroup, type TemplateOption } from "./template-select";
 
 const VERSIONS_KEY = "seoul-chemical:quote-template-versions";
 /** 판을 쌓기 전에 한 벌만 저장하던 곳. 판이 없으면 이것을 모든 견적서에 쓰는 판으로 본다. */
@@ -144,6 +144,11 @@ const NEXT_KEY = "seoul-chemical:quote-template-next";
 export const MAX_PRESETS = 20;
 
 export type TemplatePreset = { id: string; name: string; savedAt: string; template: EstimateTemplate };
+
+/** 자사 견적 · 비교견적 묶음(디자인으로 정한다, 2026-12-08) */
+export const groupOf = (template: EstimateTemplate): TemplateGroup => (template.layout.design === "standard" ? "own" : "compare");
+/** 양식 고르기 목록의 칸 */
+export const presetOptions = (presets: TemplatePreset[]): TemplateOption[] => presets.map((p) => ({ id: p.id, name: p.name, group: groupOf(p.template) }));
 
 const presetKeyOf = (owner: string) => `${PRESETS_KEY}:${owner}`;
 const assignKeyOf = (owner: string) => `${ASSIGN_KEY}:${owner}`;
@@ -269,6 +274,7 @@ export function useTemplate(target?: TemplateTarget): EstimateTemplate {
 export function PresetPicker({ target, className = "" }: { target?: TemplateTarget; className?: string }) {
   const owner = useTemplateOwner();
   const presets = usePresets();
+  const versions = useVersions();
   const chosen = useChosenPresetId(target);
   const exists = presets.some((p) => p.id === chosen);
   if (!owner || presets.length === 0) return null;
@@ -280,7 +286,8 @@ export function PresetPicker({ target, className = "" }: { target?: TemplateTarg
         className="w-[220px] max-w-full"
         label="견적서 양식"
         value={exists ? chosen : ""}
-        options={presets}
+        options={presetOptions(presets)}
+        defaultGroup={groupOf(pickTemplate(versions, target))}
         onChange={(id) => choosePreset(owner, target ?? null, id)}
       />
     </div>
@@ -501,6 +508,12 @@ export function TemplateFields({
     }
   }
 
+  // 파일 창은 숨긴 입력을 버튼이 직접 연다(라벨로 감싸면 일부 브라우저 · 확대 화면에서 창이 안 뜰 때가 있다, 2026-12-08)
+  const stampInput = useRef<HTMLInputElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const [dropping, setDropping] = useState(false);
+  const [stampNote, setStampNote] = useState("");
+
   const setStamp = (id: string, patch: Partial<Stamp>) =>
     setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
 
@@ -508,9 +521,11 @@ export function TemplateFields({
     if (!file) return;
     if (!/\.(png|jpe?g)$/i.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) {
       onMessage("PNG나 JPG 이미지 파일을 골라 주세요.");
+      setStampNote("PNG나 JPG 이미지 파일을 골라 주세요.");
       return;
     }
     try {
+      setStampNote("이미지를 다듬는 중…");
       const image = await shrinkImage(file, kind === "stamp");
       const id = `s${Date.now().toString(36)}`;
       // 처음 자리: 직인은 '위와 같이 발주함' 서명 칸 근처, 이미지는 고른 디자인의 상호 · 로고 자리. 미리보기에서 끌어 옮긴다.
@@ -522,9 +537,12 @@ export function TemplateFields({
         return { ...prev, stamps: [...prev.stamps, { id, name, image, ...at, size, kind }].slice(0, MAX_STAMPS) };
       });
       onActiveStamp?.(id);
-      onMessage(`${kind === "image" ? "이미지" : "직인"}를 넣었습니다. 오른쪽 미리보기에서 끌어 원하는 자리로 옮기고, 크기 막대로 크기를 맞추세요(방향키로 세밀하게).`);
+      const done = `${kind === "image" ? "이미지" : "직인"}를 넣었습니다(${file.name}). 오른쪽 미리보기에서 끌어 원하는 자리로 옮기고, 크기 막대로 크기를 맞추세요(방향키로 세밀하게).`;
+      onMessage(done);
+      setStampNote(done);
     } catch {
       onMessage("이미지를 읽지 못했습니다. PNG나 JPG 파일을 골라 주세요.");
+      setStampNote("이미지를 읽지 못했습니다. PNG나 JPG 파일을 골라 주세요.");
     }
   }
 
@@ -536,7 +554,7 @@ export function TemplateFields({
           {select("견적서 디자인", layout.design, Object.entries(ESTIMATE_DESIGNS), (v) => setLayout({ design: v as DesignKey }))}
           {layout.design !== "standard" && (
             <p className="-mt-1 rounded-md bg-[#fff7e0] px-3 py-2 text-[12px] leading-[1.6] text-[#7a5200]">
-              비교견적 양식은 상호를 글자로 넣지 않습니다. 상호 · 로고 자리는 비어 있으니 &lsquo;기본값&rsquo; 탭의 <b>+ 이미지 추가</b>로 이미지를 넣고, 오른쪽 미리보기에서 끌어 위치를, 크기 막대로 크기를 맞추세요.
+              공급자 값(회사명 · 주소 · 등록번호 · 전화 · 팩스)은 &lsquo;기본값&rsquo; 탭 값이 나옵니다. 공급자 표의 상호 칸과 4번의 로고 자리는 비어 있으니 &lsquo;기본값&rsquo; 탭의 <b>+ 이미지 추가</b>로 이미지를 넣고, 오른쪽 미리보기에서 끌어 위치를, 크기 막대로 크기를 맞추세요.
               다른 회사의 상호 · 로고 · 직인은 넣지 마세요.
             </p>
           )}
@@ -685,7 +703,21 @@ export function TemplateFields({
           </span>
         </div>
         {/* 원하는 자리에 찍는 직인(거래처 직인 등, 2026-12-07 회사 피드백). 오른쪽 미리보기에서 끌어 옮긴다 */}
-        <div className="mt-3 rounded-lg border border-line-soft bg-[#fafbfd] px-3 py-2.5">
+        <div
+          className={`mt-3 rounded-lg border px-3 py-2.5 ${dropping ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft bg-[#fafbfd]"}`}
+          // 파일을 끌어다 놓아도 이미지(상호 · 로고)로 넣는다
+          onDragOver={(e) => {
+            if (draft.stamps.length >= MAX_STAMPS || !e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            setDropping(true);
+          }}
+          onDragLeave={() => setDropping(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDropping(false);
+            if (draft.stamps.length < MAX_STAMPS) void addStamp(e.dataTransfer.files?.[0], "image");
+          }}
+        >
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-[13px] font-bold text-ink">원하는 위치 직인 · 이미지</span>
             <span className="text-[11.5px] text-faint">직인(정사각형) · 상호 · 로고 이미지(비율 그대로) · 오른쪽 미리보기에서 끌어 옮김 · 합쳐 최대 {MAX_STAMPS}개</span>
@@ -734,33 +766,43 @@ export function TemplateFields({
               ))}
             </ul>
           )}
-          {draft.stamps.length < MAX_STAMPS && (
-            <span className="mt-2 flex flex-wrap gap-1.5">
-              <label className={`${smallButtonClass} w-fit`}>
+          {draft.stamps.length < MAX_STAMPS ? (
+            <span className="mt-2 flex flex-wrap items-center gap-1.5">
+              <button type="button" className={smallButtonClass} onClick={() => stampInput.current?.click()}>
                 + 직인 추가
-                <input
-                  type="file"
-                  accept=".png,.jpg,.jpeg"
-                  className="sr-only"
-                  onChange={(e) => {
-                    void addStamp(e.target.files?.[0], "stamp");
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-              <label className={`${smallButtonClass} w-fit`}>
+              </button>
+              <button type="button" className={smallButtonClass} onClick={() => imageInput.current?.click()}>
                 + 이미지 추가 (상호 · 로고)
-                <input
-                  type="file"
-                  accept=".png,.jpg,.jpeg"
-                  className="sr-only"
-                  onChange={(e) => {
-                    void addStamp(e.target.files?.[0], "image");
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+              </button>
+              <span className="text-[11.5px] text-faint">또는 이 칸에 이미지 파일을 끌어다 놓기</span>
+              <input
+                ref={stampInput}
+                type="file"
+                accept=".png,.jpg,.jpeg"
+                hidden
+                onChange={(e) => {
+                  void addStamp(e.target.files?.[0], "stamp");
+                  e.target.value = "";
+                }}
+              />
+              <input
+                ref={imageInput}
+                type="file"
+                accept=".png,.jpg,.jpeg"
+                hidden
+                onChange={(e) => {
+                  void addStamp(e.target.files?.[0], "image");
+                  e.target.value = "";
+                }}
+              />
             </span>
+          ) : (
+            <p className="mt-2 text-[11.5px] text-faint">{MAX_STAMPS}개를 다 넣었습니다. 더 넣으려면 하나를 지우세요.</p>
+          )}
+          {stampNote && (
+            <p aria-live="polite" className="mt-1.5 text-[12px] font-semibold text-brand-navy">
+              {stampNote}
+            </p>
           )}
         </div>
       </section>
