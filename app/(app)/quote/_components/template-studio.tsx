@@ -144,20 +144,17 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 [&>div:first-child]:mb-0">
         <PageHead title="견적서" />
         <div className="ml-auto flex flex-wrap gap-2">
-          {/* 기본값·양식을 한꺼번에 처음 값으로 바꾼다. '저장'을 눌러야 적용되고, 그 전에는 '되돌리기'로 취소한다. */}
+          {/* 내용 · 모양을 한꺼번에 처음 값으로 바꾼다. 저장을 눌러야 적용된다. ('되돌리기'는 2026-12-08 담당자 요청으로 뺐다) */}
           <button
             type="button"
             className={headSecondaryButtonClass}
             onClick={() => {
-              if (!window.confirm("기본값과 양식을 모두 처음 값으로 바꿀까요? 직인도 지워집니다. '저장'을 누르기 전에는 '되돌리기'로 취소할 수 있습니다.")) return;
+              if (!window.confirm("내용과 모양을 모두 처음 값으로 바꿀까요? 직인도 지워집니다. 저장을 누르기 전에는 적용되지 않습니다.")) return;
               setDraftState(DEFAULT_TEMPLATE);
               setMessage("모두 처음 값으로 바꿨습니다. 확인한 뒤 '저장'을 누르세요.");
             }}
           >
             초기화
-          </button>
-          <button type="button" className={headSecondaryButtonClass} disabled={!draft} onClick={() => setDraftState(null)}>
-            되돌리기
           </button>
           {/* 기본 양식은 적용 범위를 골라 저장, 이름 붙인 양식은 그 양식에 덮어쓴다 */}
           <button
@@ -170,8 +167,8 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
               if (problem) setMessage(problem);
             }}
           >
-            {/* 위쪽은 '고친 내용 저장'(지금 양식에 덮어쓰기), 왼쪽 [양식 관리 ▾]는 새로 저장 · 이름 변경 · 삭제(2026-12-08 담당자 요청: 이름이 같아 헷갈림) */}
-            {preset ? "고친 내용 저장" : "저장"}
+            {/* 위쪽은 '변경 사항 저장'(지금 양식에 덮어쓰기), 왼쪽 [양식 관리 ▾]는 새로 저장 · 이름 변경 · 삭제(2026-12-08 담당자 요청: 이름이 같아 헷갈림) */}
+            {preset ? "변경 사항 저장" : "저장"}
           </button>
         </div>
       </div>
@@ -186,13 +183,15 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         {/* 왼쪽: 고치는 칸. 두 상자는 넉넉한 높이(최소 900px)로 두어 상자 안에서 길게 내리지 않는다(대신 화면이 조금 내려간다). */}
         <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
           {/* 양식 보관함: 고칠 양식을 고르고, 이름을 붙여 저장 · 이름 바꾸기 · 지우기 */}
-          <div className="border-b border-line-soft px-5 pt-[18px] pb-3">
+          <div className="border-b border-line-soft px-5 py-2">
             {/* 양식이 많아도 목록이 길게 늘어지지 않게 높이를 고정한 목록(template-select.tsx) */}
             {/* 자사 견적 · 비교견적을 먼저 고르면 아래 목록에 그 묶음의 양식만 나온다(2026-12-08 담당자 요청) */}
             {/* 두 줄로 줄임(2026-12-08 담당자 요청: 자리를 넓게 차지함).
                 1줄: [자사 | 비교] 작은 토글 + 편집할 양식 목록. 2줄: (비교견적이면) [한자 | 한글 | 자유] 토글 + [양식 관리 ▾] + 저장 양식 수.
-                색은 보라 계열(남색 저장 버튼 · 회색 '기본값 | 양식' 탭과 구분, 2026-12-08 담당자 요청) */}
-            <div className="flex items-center gap-2">
+                고른 칸은 남색(2026-12-08 담당자 요청으로 보라 → 남색) */}
+            {/* 한 줄: [자사 | 비교] + (비교견적이면) [한자 | 한글 | 자유] + [양식 관리 ▾] + 저장 양식 수.
+                편집할 양식 목록은 오른쪽 미리보기 제목 줄로 옮겼다(2026-12-08 담당자 요청) */}
+            <div className="flex flex-wrap items-center gap-2">
               <Segment
                 label="견적서 종류"
                 value={group}
@@ -200,18 +199,6 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                 titles={GROUP_LABEL}
                 onChange={(key) => pickGroup(key as TemplateGroup)}
               />
-              <TemplateSelect
-                className="min-w-0 flex-1"
-                size="sm"
-                label="편집할 양식"
-                value={preset ? presetId : ""}
-                options={presetOptions(presets)}
-                group={group}
-                defaultGroup={defaultGroup}
-                onChange={switchTo}
-              />
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
               {group === "compare" && (
                 <Segment
                   label="비교견적 디자인"
@@ -241,10 +228,11 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
             </div>
           </div>
           {/* 탭은 고정하고 아래만 내린다. 내린 글이 탭에 바로 붙어 잘려 보이지 않게 구분선을 두고, 경계에서 글이 서서히 사라지게 한다. */}
-          <div className="border-b border-line-soft px-5 pt-3 pb-3">
+          <div className="border-b border-line-soft px-5 py-2.5">
             <div role="tablist" className="flex gap-1 rounded-xl bg-[#f1f3f7] p-1">
-              {tabButton("values", "기본값")}
-              {tabButton("layout", "양식")}
+              {/* 탭 이름: '양식 관리'(저장한 양식 목록)와 헷갈리지 않게 '내용 | 모양'(2026-12-08 담당자 요청) */}
+              {tabButton("values", "내용 (공급자 · 직인 · 문구)")}
+              {tabButton("layout", "모양 (디자인 · 글꼴 · 칸)")}
             </div>
           </div>
           <div className="relative min-h-0 flex-1">
@@ -259,10 +247,20 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
 
         {/* 오른쪽: 고친 값을 바로 보여 주는 샘플 견적서 */}
         <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
-          <h2 className="mb-3 font-extrabold">
-            미리보기 (샘플 견적서)
-            <span className="ml-2 text-[13px] font-semibold text-muted">{preset ? preset.name : "기본 양식"}</span>
-          </h2>
+          {/* 제목 옆에서 편집할 양식을 고른다(2026-12-08 담당자 요청: 저장한 양식 고르기를 미리보기 제목 자리로) */}
+          <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="font-extrabold whitespace-nowrap">미리보기</h2>
+            <TemplateSelect
+              className="w-[320px] max-w-full"
+              size="sm"
+              label="편집할 양식"
+              value={preset ? presetId : ""}
+              options={presetOptions(presets)}
+              group={group}
+              defaultGroup={defaultGroup}
+              onChange={switchTo}
+            />
+          </div>
           {/* 견적서 한 장을 상자에 통째로 맞춰 내리지 않고 본다. */}
           <FitPage className="flex-1 rounded-lg border border-line bg-[#f6f8fb] p-3">
             <EstimateDocument
@@ -281,7 +279,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                 if (id === SEAL_STAMP_ID) setDraft((prev) => ({ ...prev, seal: "", sealAt: null }));
                 else setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== id) }));
                 setActiveStamp("");
-                setMessage(`지웠습니다: ${gone?.name || "이미지"}. 저장하기 전에는 '되돌리기'로 되살릴 수 있습니다.`);
+                setMessage(`지웠습니다: ${gone?.name || "이미지"}. 저장해야 적용됩니다.`);
               }}
             />
           </FitPage>
@@ -394,7 +392,7 @@ function ApplyDialog({
       open={open}
       onClose={onClose}
       title="어느 견적서에 적용할까요?"
-      description="고친 기본값·양식을 저장할 범위를 고릅니다. 이 컴퓨터의 브라우저에만 저장됩니다."
+      description="바꾼 내용 · 모양을 저장할 범위를 고릅니다. 이 컴퓨터의 브라우저에만 저장됩니다."
       footer={
         <>
           <button type="button" className={buttonClass} onClick={onClose}>
@@ -602,7 +600,7 @@ function PresetMenu({
   );
 }
 
-/** 작은 토글(보라 계열). 종류 · 디자인 고르기에 쓴다 */
+/** 작은 토글(고른 것은 남색). 종류 · 디자인 고르기에 쓴다 */
 function Segment({
   label,
   value,
@@ -617,14 +615,14 @@ function Segment({
   onChange: (key: string) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-none rounded-lg border border-[#d9d4f5] bg-[#f6f4fe] p-0.5">
+    <div role="group" aria-label={label} className="flex flex-none rounded-lg border border-line bg-[#f1f3f7] p-0.5">
       {options.map(([key, name]) => (
         <button
           key={key}
           type="button"
           aria-pressed={value === key}
           title={titles?.[key]}
-          className={`h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-bold whitespace-nowrap ${value === key ? "bg-[#5b4fcf] text-white shadow-sm" : "text-[#5f5a85] hover:bg-white"}`}
+          className={`h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-bold whitespace-nowrap ${value === key ? "bg-brand-navy text-white shadow-sm" : "text-muted hover:bg-white hover:text-brand-navy"}`}
           onClick={() => onChange(key)}
         >
           {name}
