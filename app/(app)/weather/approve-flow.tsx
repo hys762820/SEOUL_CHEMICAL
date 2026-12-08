@@ -6,7 +6,7 @@ import { warnName } from "@/lib/weather/engine";
 import { dateTxt, fmt, hm, STAGE_NAMES } from "@/lib/weather/forecast";
 import { unitNameOf } from "@/lib/weather/recipients";
 import { CH, KIND_NAME, type Channel, type Recipient } from "@/lib/weather/types";
-import { FaxPreview, MailPreview, SmsPreview } from "./previews";
+import { FaxPreview, MailPreview, SmsPreview, TalkPreview } from "./previews";
 import { contactOf, useWeather, type ModalState } from "./store";
 
 /**
@@ -40,7 +40,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
   const flow = (
     <div className="af-flow">
       {/* 세 칸 밑줄 탭 (2026-12-07): 지금 단계에 파란 밑줄 · 끝난 단계는 ✓ */}
-      {["채널 고르기", "번호 확인", "미리보기·발송"].map((t, i) => (
+      {["채널 고르기", "번호 확인", "최종 확인 및 발송"].map((t, i) => (
         <span key={t} className={i === flowIdx ? "on" : i < flowIdx ? "done" : ""}>
           {i < flowIdx ? `✓ ${t}` : `${i + 1}. ${t}`}
         </span>
@@ -128,7 +128,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
         </div>
         <div className="field">
           <label>
-            채널 <span className="af-sub">누르면 번호 확인 → 미리보기 승인 → 발송</span>
+            채널
           </label>
           <div className="af-chs">
             {ORDER.map((c) => {
@@ -162,7 +162,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
             취소
           </button>
           <button className="btn btn-primary" id="mOk" disabled={!next || !!M.busy || W.readOnly} onClick={() => W.startChan(next, true)}>
-            승인 후 발송
+            다음
           </button>
         </div>
       </>
@@ -170,7 +170,6 @@ export function ApproveFlow({ M }: { M: ModalState }) {
   } else if (step === "check" && ch) {
     const gs = sigGroups(ch);
     const okN = gs.reduce((a, g) => a + g.has.length, 0);
-    const missN = gs.reduce((a, g) => a + g.list.length - g.has.length, 0);
     body = (
       <>
         <h3 id="mTitle">
@@ -180,7 +179,7 @@ export function ApproveFlow({ M }: { M: ModalState }) {
         <div className="field">
           <label>
             {CH[ch]}
-            {ch === "mail" ? "을" : "를"} 받을 거래처 (대상 {fmt(total)}곳 중, 시·군·구별)
+            {ch === "mail" ? "을" : "를"} 받을 거래처 ({fmt(total)}곳)
           </label>
           <div className="af-list">
             {gs.map((g) => (
@@ -216,25 +215,14 @@ export function ApproveFlow({ M }: { M: ModalState }) {
               </div>
             ))}
           </div>
-          <div className="af-sum">
-            {CH[ch]} 보낼 곳 <b>{fmt(okN)}곳</b>
-            {missN > 0 && (
-              <>
-                {" "}
-                · 번호 없음 <b className="red">{fmt(missN)}곳</b> (빠짐)
-              </>
-            )}
-          </div>
         </div>
         <div className="btns">
-          <button type="button" className="af-skip" onClick={W.skipChan}>
-            이 채널 보내지 않기
-          </button>
+          {/* '이 채널 보내지 않기'는 뺐다 (2026-12-08). 보내지 않을 채널은 첫 화면에서 고르지 않으면 된다 */}
           <button className="btn btn-ghost" onClick={W.backStep}>
-            처음으로
+            이전
           </button>
           <button className="btn btn-primary" disabled={!okN} onClick={W.toApproveStep}>
-            다음: {CH[ch]} 미리보기 확인 ›
+            다음
           </button>
         </div>
       </>
@@ -275,24 +263,7 @@ function ApproveStep({
   const W = useWeather();
   const tabs = sigGroups(ch).filter((g) => g.has.length && g.row?.unit);
   const PS = W.previewSel;
-  const cur = tabs.find((g) => PS && g.it.k === PS.k && g.it.kind === PS.kind && g.name === PS.name) ?? tabs[0];
   const key = (g: (typeof tabs)[number]) => `${g.it.k}|${g.it.kind}|${g.name}`;
-  const [seen, setSeen] = useState<Set<string>>(() => new Set());
-  // 팝업: 보고 있는 지역 순번과 그릴 곳(화면 맨 위층 .wx)
-  const [pop, setPop] = useState<{ i: number; host: HTMLElement } | null>(null);
-  const openPop = (i: number, host: HTMLElement) => {
-    const g = tabs[i];
-    if (!g) return;
-    setSeen((x) => new Set(x).add(key(g)));
-    W.setPreviewSel({ k: g.it.k, kind: g.it.kind, name: g.name });
-    setPop({ i, host });
-  };
-  useEffect(() => {
-    if (!pop) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), setPop(null));
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [pop]);
   // 처음 들어오면 첫 줄을 미리보기에 띄운다
   const first = tabs[0];
   useEffect(() => {
@@ -301,120 +272,182 @@ function ApproveStep({
   }, []);
   const many = items.length > 1;
   const n = tabs.reduce((a, g) => a + g.has.length, 0) + sigGroups(ch).filter((g) => g.has.length && !g.row?.unit).reduce((a, g) => a + g.has.length, 0);
+  // 개별 발송 (2026-12-08): 시·군·구 줄마다 [미리보기] [인쇄] [발송]. 보낸 줄은 '✓ 보냄'
+  const each = !!M.each;
+  const sentKey = (g: (typeof tabs)[number]) => `${ch}|${g.it.k}|${g.it.kind}|${g.name}`;
+  const isSent = (g: (typeof tabs)[number]) => !!M.sentUnits?.includes(sentKey(g));
+  const sentN = tabs.filter(isSent).length;
+  const left = tabs.filter((g) => !isSent(g)).reduce((a, g) => a + g.has.length, 0);
+  // 발송하면서 인쇄 (2026-12-08 가안): 보낼 안내문을 숨은 틀에 그려 브라우저 인쇄 창을 먼저 열고('PDF로 저장'도 됨),
+  // 인쇄 창을 닫으면 이어서 발송한다 (then)
+  const [printing, setPrinting] = useState<{ gs: typeof tabs; label: string; then: () => void } | null>(null);
+  // 브라우저는 인쇄 창에서 '인쇄'와 '취소' 중 무엇을 눌렀는지 알려 주지 않는다. 그래서 창이 닫히면 발송할지 한 번 더 묻는다 (2026-12-08)
+  const [ask, setAsk] = useState<{ label: string; then: () => void } | null>(null);
+  useEffect(() => {
+    if (!printing) return;
+    const src = document.getElementById("afPrintSrc");
+    if (!src) return;
+    const styles = [...document.querySelectorAll("style, link[rel=stylesheet]")].map((e) => e.outerHTML).join("");
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument!;
+    doc.open();
+    doc.write(
+      `<!doctype html><html><head><meta charset="utf-8"><title>서울케미칼_${CH[ch]}_안내문</title>${styles}<style>@page{size:A4;margin:12mm}html,body{margin:0;background:#fff}.wx .pg{page-break-after:always;break-after:page;display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:4mm}.wx .pg:last-child{page-break-after:auto;break-after:auto}.wx .pg-h{font:700 13px Pretendard,sans-serif;color:#34445A}.wx .pg .fax{zoom:1.8;max-width:360px;width:360px;box-shadow:none}.wx .pg .phone,.wx .pg .talk{zoom:1.3;box-shadow:none}.wx .pg .mailwin{width:640px;box-shadow:none}</style></head><body><div class="wx">${src.innerHTML}</div></body></html>`,
+    );
+    doc.close();
+    const done = () => {
+      setTimeout(() => frame.remove(), 1000);
+      const { label, then } = printing;
+      setPrinting(null);
+      setAsk({ label, then });
+    };
+    frame.onload = () =>
+      void (doc.fonts?.ready ?? Promise.resolve()).then(() => {
+        frame.contentWindow!.focus();
+        frame.contentWindow!.print();
+        done();
+      });
+  }, [printing, ch]);
+  const nowD = new Date(W.data.now);
+  const whenTxt = `${dateTxt(nowD)} ${hm(nowD)}`;
+  const PrIcon = (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 9V3h12v6" />
+      <rect x="3" y="9" width="18" height="8" rx="2" />
+      <path d="M6 14h12v7H6z" />
+    </svg>
+  );
+  /** 인쇄 창을 열고, 닫으면 발송 (인쇄할 줄이 없으면 바로 발송) */
+  const printThenSend = (gs: typeof tabs, label: string, send: () => void) => (gs.length ? setPrinting({ gs, label, then: send }) : setAsk({ label, then: send }));
+  const busy = !!M.busy || !!printing || !!ask;
+  const pv = (g: (typeof tabs)[number]) => {
+    const m = W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name);
+    if (!m) return null;
+    return ch === "fax" ? <FaxPreview m={m} dateStr={W.cal.days[0][0]} /> : ch === "mail" ? <MailPreview m={m} timeTxt={whenTxt} /> : ch === "talk" ? <TalkPreview m={m} /> : <SmsPreview m={m} head={whenTxt} />;
+  };
   return (
     <>
       <h3 id="mTitle">
-        {CH[ch]} 보내기 <span className="af-stepno">3 미리보기·발송</span>
+        {CH[ch]} 보내기 <span className="af-stepno">3 최종 확인 및 발송</span>
       </h3>
       {flow}
       <div className="field">
-        <label>
-          시·군·구별 {CH[ch]} 미리보기 — 누르면 팝업창으로 크게 봅니다 (본 곳은 ✓)
-        </label>
-        <div className="af-tabs">
-          {tabs.map((g, i) => (
+        <label>{each ? "최종 발송 지역 — 한 곳씩 보냅니다" : "최종 발송 지역"}</label>
+        {each ? (
+          <div className="af-each">
+            {tabs.map((g) => (
+              <div key={key(g)} className={`af-each-r ${isSent(g) ? "sent" : ""}`}>
+                <span className="nm">
+                  {g.name}
+                  <small>
+                    {many ? `${KIND_NAME[g.it.kind]} · ` : ""}
+                    {g.has.length}곳
+                  </small>
+                </span>
+                {isSent(g) ? (
+                  <span className="af-sent">✓ 보냄</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary sm af-ico"
+                    title="인쇄 창을 연 뒤 이 시·군·구에 발송"
+                    disabled={busy || W.readOnly}
+                    onClick={() => printThenSend([g], `${g.name} ${CH[ch]}`, () => void W.sendChan({ k: g.it.k, kind: g.it.kind, name: g.name }))}
+                  >
+                    {PrIcon}
+                    발송
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          // 최종 확인 및 발송 (2026-12-08): 미리보기 없이 보낼 지역 목록만 (누를 수 없음)
+          <div className="af-final">
+            {tabs.map((g) => (
+              <span key={key(g)}>
+                {g.name}
+                <small>
+                  {many ? `${KIND_NAME[g.it.kind]} · ` : ""}
+                  {g.has.length}곳
+                </small>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      {ask && (
+        <div className="af-ask" role="alertdialog" aria-label="발송 확인">
+          <span>
+            인쇄 창을 닫았습니다. <b>{ask.label}</b> — 지금 발송할까요?
+          </span>
+          <span className="af-ask-b">
+            <button type="button" className="btn btn-ghost" onClick={() => setAsk(null)}>
+              취소
+            </button>
             <button
               type="button"
-              key={key(g)}
-              className={`${cur && key(cur) === key(g) ? "on" : ""} ${seen.has(key(g)) && !(cur && key(cur) === key(g)) ? "ck" : ""}`}
-              onClick={(e) => openPop(i, (e.currentTarget.closest(".wx") as HTMLElement | null) ?? document.body)}
+              className="btn btn-primary"
+              onClick={() => {
+                const go = ask.then;
+                setAsk(null);
+                go();
+              }}
             >
-              <span className="eye">▶</span>
-              {g.name}
-              <small>
-                {many ? `${KIND_NAME[g.it.kind]} · ` : ""}
-                {g.has.length}곳
-              </small>
+              발송
             </button>
-          ))}
-        </div>
-        <div className="af-sum">
-          {CH[ch]} <b>{fmt(n)}곳</b>에 보냅니다 · 시·군·구마다 그 지역 값으로 들어갑니다
-        </div>
-      </div>
-      <div className="btns">
-        <button type="button" className="af-skip" onClick={W.skipChan} disabled={!!M.busy}>
-          이 채널 보내지 않기
-        </button>
-        <button className="btn btn-ghost" onClick={W.backStep} disabled={!!M.busy}>
-          ‹ 이전
-        </button>
-        <button className="btn btn-primary" disabled={!!M.busy || !n || W.readOnly} onClick={W.sendChan}>
-          {M.busy ? "보내는 중…" : `${CH[ch]} 승인하고 발송`}
-        </button>
-      </div>
-      {pop && tabs[pop.i] && createPortal(<PreviewPopup ch={ch} stage={M.stage} g={tabs[pop.i]} i={pop.i} n={tabs.length} many={many} onGo={(j) => openPop(j, pop.host)} onClose={() => setPop(null)} />, pop.host)}
-    </>
-  );
-}
-
-/** 시·군·구 안내문 팝업: 그 지역 수신처가 받을 안내문 한 장 (팩스·문자·메일) */
-function PreviewPopup({
-  ch,
-  stage,
-  g,
-  i,
-  n,
-  many,
-  onGo,
-  onClose,
-}: {
-  ch: Channel;
-  stage: ModalState["stage"];
-  g: { it: { k: string; kind: ModalState["kind"] }; name: string; has: Recipient[] };
-  i: number;
-  n: number;
-  many: boolean;
-  onGo: (j: number) => void;
-  onClose: () => void;
-}) {
-  const W = useWeather();
-  const m = W.messageFor(g.it.k, g.it.kind, stage, undefined, g.name);
-  const nowD = new Date(W.data.now);
-  const when = `${dateTxt(nowD)} ${hm(nowD)}`;
-  return (
-    <div className="af-pop-scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="af-pop" role="dialog" aria-modal="true" aria-label={`${g.name} ${CH[ch]} 미리보기`}>
-        <div className="af-pop-h">
-          <b>
-            {g.name} · {CH[ch]} 미리보기
-          </b>
-          <small>
-            {many ? `${KIND_NAME[g.it.kind]} · ` : ""}
-            {g.has.length}곳
-          </small>
-          <button type="button" className="x" aria-label="닫기" onClick={onClose}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        </div>
-        <div className={`af-pop-b ${ch === "mail" ? "is-mail" : ""}`}>
-          {!m ? (
-            <div className="empty">미리볼 안내문이 없습니다</div>
-          ) : ch === "fax" ? (
-            <FaxPreview m={m} dateStr={W.cal.days[0][0]} />
-          ) : ch === "mail" ? (
-            <MailPreview m={m} timeTxt={when} />
-          ) : (
-            <SmsPreview m={m} head={when} />
-          )}
-        </div>
-        <div className="af-pop-f">
-          <button type="button" className="btn btn-ghost sm" disabled={i === 0} onClick={() => onGo(i - 1)}>
-            ‹ 이전 지역
-          </button>
-          <span className="af-pop-n">
-            {i + 1} / {n}
           </span>
-          <button type="button" className="btn btn-ghost sm" disabled={i >= n - 1} onClick={() => onGo(i + 1)}>
-            다음 지역 ›
-          </button>
-          <button type="button" className="btn btn-primary sm af-pop-ok" onClick={onClose}>
-            확인했어요 ✓
-          </button>
         </div>
+      )}
+      <div className="btns">
+        {each ? (
+          <>
+            <button className="btn btn-ghost" onClick={() => W.setModal({ ...M, each: false })} disabled={!!M.busy}>
+              ‹ 이전
+            </button>
+            {sentN > 0 && left > 0 && (
+              <button className="btn btn-ghost af-ico" disabled={busy || W.readOnly} onClick={() => printThenSend(tabs.filter((g) => !isSent(g)), `남은 ${fmt(left)}곳 ${CH[ch]}`, () => void W.sendChan())}>
+                {PrIcon}
+                {M.busy ? "보내는 중…" : `남은 ${fmt(left)}곳 일괄 발송`}
+              </button>
+            )}
+            <button className="btn btn-primary" disabled={busy} onClick={W.finishChan}>
+              완료
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="btn btn-ghost" onClick={W.backStep} disabled={busy}>
+              ‹ 이전
+            </button>
+            {/* 🖨 개별 발송: 시·군·구 목록을 연다 (줄마다 [발송] = 인쇄 창 → 발송) · 🖨 일괄 발송: 전체 인쇄 창 → 발송 */}
+            <button className="btn btn-ghost af-ico" disabled={busy || !tabs.length || W.readOnly} onClick={() => W.setModal({ ...M, each: true })}>
+              {PrIcon}
+              개별 발송
+            </button>
+            <button className="btn btn-primary af-ico" disabled={busy || !n || W.readOnly} onClick={() => printThenSend(tabs, `${CH[ch]} 전체 (${fmt(n)}곳)`, () => void W.sendChan())}>
+              {PrIcon}
+              {M.busy ? "보내는 중…" : "일괄 발송"}
+            </button>
+          </>
+        )}
       </div>
-    </div>
+      {printing &&
+        createPortal(
+          <div id="afPrintSrc" aria-hidden="true" style={{ position: "fixed", left: -10000, top: 0, width: 900 }}>
+            {printing.gs.map((g) => (
+              <div key={key(g)} className="pg">
+                <div className="pg-h">
+                  {g.name} · {KIND_NAME[g.it.kind]} · {CH[ch]} 안내문 ({g.has.length}곳)
+                </div>
+                {pv(g)}
+              </div>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }

@@ -60,11 +60,22 @@ export function Composer() {
     return () => window.removeEventListener("keydown", onKey);
   }, [big]);
 
-  // 문자·알림톡은 경기 기준 크기(문자 295px·알림톡 366px, 확대 전)로 고정하고,
+  // 문자·알림톡은 경기 기준 크기(문자·알림톡 모두 295px, 확대 전)로 고정하고,
   // 특보 문장이 붙어 길어지면 스크롤 대신 안쪽(말풍선·카드) 글을 줄여 상자 안에 다 보이게 한다 (2026-12-05)
   const pvRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const fit = () => {
+      // 팩스: 스크롤 없이 한 장이 상자 안에 다 보이게 상자 높이에 맞춰 줄인다 (2026-12-07)
+      const box = pvRef.current;
+      const fax = box?.querySelector<HTMLElement>(":scope > .fax");
+      if (box && fax) {
+        fax.style.zoom = "1";
+        const cs = getComputedStyle(box);
+        const avail = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+        const h = fax.getBoundingClientRect().height;
+        fax.style.zoom = avail > 0 && h > avail ? String(Math.floor((avail / h) * 1000) / 1000) : "1";
+        return;
+      }
       const el = pvRef.current?.querySelector<HTMLElement>(":scope > .phone, :scope > .talk");
       if (!el) return;
       const isPhone = el.classList.contains("phone");
@@ -76,7 +87,7 @@ export function Composer() {
       const outerH = el.getBoundingClientRect().height,
         innerH = inner.getBoundingClientRect().height;
       el.style.height = "";
-      const avail = base * (isPhone ? 295 : 366) - (outerH - innerH);
+      const avail = base * 295 - (outerH - innerH); // 알림톡도 문자와 같은 높이 (2026-12-07)
       if (avail > 0 && innerH > avail) inner.style.zoom = String(avail / innerH);
     };
     fit();
@@ -140,12 +151,6 @@ export function Composer() {
         </div>
         {/* 2안: 채널 탭을 제목 오른쪽으로 올려 한 줄을 아낀다 */}
         {chTabs}
-        <button className="gear" id="btnSet" title="알림 설정 (문구·발송 규칙·메일)" aria-label="알림 설정" onClick={() => W.setSettingsOpen("tpl")}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-        </button>
       </div>
       <div className="card-b">
         {/* 알림 단계는 ① 예비 하나라 화면에 따로 보이지 않는다 (안내문은 항상 ① 예비 안내) */}

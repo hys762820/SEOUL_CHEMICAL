@@ -35,7 +35,10 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
   // B(타일)의 아래 줄: 시작 시각 · 확률 (특보면 '특보')
   const subOf = (r: RegionView) => {
     const f = r.info;
-    if (r.warn?.status === "on") return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · 특보` : "대설 특보";
+    if (r.warn?.status === "on") {
+      const wn = r.warn.level === "warning" ? "대설경보" : "대설주의보";
+      return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · ${wn}` : wn;
+    }
     return f.ev ? `${W.cal.halfShort(f.ev.start)} 시작 · ${f.ev.peak}%` : f.max === 1 ? `강설 확률 ${f.maxP}%` : "—";
   };
 
@@ -136,14 +139,16 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
             </div>
           )}
           {mode === "A" && (
-          <div className="rk-list" id="tiles">
+          // 세로 순서 (2026-12-08): 왼쪽 열을 위→아래로 먼저 채우고 이어서 오른쪽 열 (1~6 / 7~12)
+          <div className="rk-list" id="tiles" style={{ gridAutoFlow: "column", gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, auto)` }}>
             {shown.map((r, i) => {
               const l = r.info.max,
                 bs = bundlesOf(r.k),
                 pk = bs.length > 0 && pickedIn(r.k);
               const w = l === 3 ? 100 : r.info.maxP;
-              const val = l === 3 ? "특보" : `${r.info.maxP}%`;
               const warnName = r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules);
+              // 특보는 종류 그대로 (대설경보 / 대설주의보, 2026-12-08)
+              const val = l === 3 ? (r.warn ? warnName : "특보") : `${r.info.maxP}%`;
               return (
                 <div
                   key={r.k}
