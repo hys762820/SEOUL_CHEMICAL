@@ -42,11 +42,33 @@ async function lastSuccessAt(): Promise<string | null> {
     return null;
   }
 }
-async function saveRun(service: "vilage" | "mid" | "wrn", issuedAt: string, ok: boolean, payload: unknown, error?: string) {
+async function saveRun(service: "vilage" | "mid" | "wrn", issuedAt: string, ok: boolean, payload: unknown, error?: string, refresh = false) {
   try {
     // 같은 서비스+발표 시각이 이미 있으면 그대로 둔다(동시에 두 번 불러도 한 줄)
-    await db().from("weather_forecast_runs").upsert({ service, issued_at: issuedAt, success: ok, payload: ok ? payload : null, error: error ?? null }, { onConflict: "service,issued_at", ignoreDuplicates: ok });
+    // refresh: 같은 발표분을 다시 받았으면 내용과 받은 때(fetched_at)를 새로 적는다.
+    //   중기예보는 받은 때로 3시간을 재므로, 이것을 안 하면 3시간 뒤부터 화면을 새로 읽을 때마다 다시 부른다 (2026-12-08 하루 한도 초과 원인)
+    const row = { service, issued_at: issuedAt, success: ok, payload: ok ? payload : null, error: error ?? null, ...(refresh ? { fetched_at: new Date().toISOString() } : {}) };
+    await db().from("weather_forecast_runs").upsert(row, { onConflict: "service,issued_at", ignoreDuplicates: ok && !refresh });
   } catch {}
+}
+
+/** 기상청 하루 요청 한도 초과(공공데이터포털 코드 22, HTTP 429) */
+const isQuotaError = (msg: string) => /오류 22\b|요청제한|HTTP 429/.test(msg);
+const RETRY_AFTER_FAIL = 30 * 60e3;
+/**
+ * 바로 전 시도가 실패였으면 쉬는 중인지. 실패 뒤 30분은 다시 부르지 않고, 하루 한도 초과면 그날 자정(서울)까지 부르지 않는다.
+ * 쉬지 않으면 화면이 몇 초마다 상태를 새로 읽을 때마다 기상청을 다시 부른다.
+ */
+async function resting(source: "kma-mid" | "kma-wrn", now: Date): Promise<boolean> {
+  try {
+    const { data } = await db().from("collection_runs").select("started_at, success, error").eq("source", source).order("started_at", { ascending: false }).limit(1).maybeSingle();
+    if (!data || data.success) return false;
+    const at = new Date(data.started_at as string);
+    if (isQuotaError(String(data.error ?? ""))) return kst(at).ymd === kst(now).ymd;
+    return now.getTime() - at.getTime() < RETRY_AFTER_FAIL;
+  } catch {
+    return false;
+  }
 }
 const ZONE = new Map(WRN_ZONES.map((z) => [z.code, z]));
 async function saveWarnings(part: WrnPart) {
@@ -107,12 +129,12 @@ async function loadReal(allowFetch: boolean, now: Date): Promise<Forecast> {
 
   /* 중기예보 */
   let m = await latestRun<MidPart>("mid").catch(() => null);
-  if ((!m || now.getTime() - new Date(m.fetched_at).getTime() > MID_TTL) && allowFetch) {
+  if ((!m || now.getTime() - new Date(m.fetched_at).getTime() > MID_TTL) && allowFetch && !(await resting("kma-mid", now))) {
     const started = new Date();
     try {
       const part = await adapter.fetchMid(req);
       if (part) {
-        await saveRun("mid", part.tmFc, true, part);
+        await saveRun("mid", part.tmFc, true, part, undefined, true);
         m = { issued_at: part.tmFc, fetched_at: new Date().toISOString(), payload: part };
       }
       await record({ source: "kma-mid", startedAt: started, success: true, itemCount: part ? Object.keys(part.items).length : 0, note: part ? undefined : "중기예보 자료 없음" });
@@ -123,7 +145,7 @@ async function loadReal(allowFetch: boolean, now: Date): Promise<Forecast> {
 
   /* 기상특보 */
   let w = await latestRun<WrnPart>("wrn").catch(() => null);
-  if ((!w || now.getTime() - new Date(w.fetched_at).getTime() > WRN_TTL) && allowFetch) {
+  if ((!w || now.getTime() - new Date(w.fetched_at).getTime() > WRN_TTL) && allowFetch && !(await resting("kma-wrn", now))) {
     const started = new Date();
     try {
       const part = await adapter.fetchWarnings(req);

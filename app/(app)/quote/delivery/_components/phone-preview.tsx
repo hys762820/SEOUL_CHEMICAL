@@ -34,7 +34,10 @@ function openPhoneWindow(date: string, token?: string) {
 }
 
 /** 관리자 모드 위쪽 버튼 두 개: [📱 기사님 화면 보기] (그 날짜) · [🎲 샘플] (새 샘플을 만들고 그 창에) */
-export function PhonePreviewButton({ date }: { date: string; dateLabel?: string }) {
+const menuBtn = "block w-full cursor-pointer rounded-md px-3 py-2 text-left text-[13.5px] font-semibold text-ink hover:bg-canvas disabled:cursor-wait disabled:opacity-60";
+
+export function PhonePreviewButton({ date, menu = false }: { date: string; dateLabel?: string; /** 펼침 메뉴 안의 줄로 */ menu?: boolean }) {
+  const btn = menu ? menuBtn : tempBtn;
   const [making, setMaking] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   async function sample() {
@@ -47,13 +50,13 @@ export function PhonePreviewButton({ date }: { date: string; dateLabel?: string 
   }
   return (
     <>
-      <button type="button" onClick={() => openPhoneWindow(date)} className={tempBtn} title="임시 버튼: 카톡을 켜지 않고 기사님 화면을 휴대폰 크기 창으로 봅니다 (다른 화면으로 가도 창은 그대로)">
+      <button type="button" onClick={() => openPhoneWindow(date)} className={btn} title="임시 버튼: 카톡을 켜지 않고 기사님 화면을 휴대폰 크기 창으로 봅니다 (다른 화면으로 가도 창은 그대로)">
         📱 기사님 화면 보기
       </button>
-      <button type="button" onClick={() => void sample()} disabled={making} className={tempBtn} title="임시 버튼: 가짜 운행을 매번 랜덤으로 새로 만들어 카톡 보내기(모의)까지 하고 휴대폰 창으로 봅니다">
+      <button type="button" onClick={() => void sample()} disabled={making} className={btn} title="임시 버튼: 가짜 운행을 매번 랜덤으로 새로 만들어 카톡 보내기(모의)까지 하고 휴대폰 창으로 봅니다">
         {making ? "만드는 중…" : "🎲 샘플"}
       </button>
-      {err && <span className="text-[12.5px] font-semibold text-[#b42318]">{err}</span>}
+      {err && <span className={`text-[12.5px] font-semibold text-[#b42318] ${menu ? "block px-3 py-1" : ""}`}>{err}</span>}
     </>
   );
 }

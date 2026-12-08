@@ -100,7 +100,8 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
               {shown.map((r) => {
                 const l = r.info.max,
                   bs = bundlesOf(r.k),
-                  pk = bs.length > 0 && pickedIn(r.k);
+                  pk = bs.length > 0 && pickedIn(r.k),
+                  tn = W.remainOf(r.k);
                 return (
                   <div
                     key={r.k}
@@ -124,7 +125,19 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
                       />
                     )}
                     <span className="t-top">
-                      <span className="t-name">{r.n}</span>
+                      <span className="t-name">
+                        {r.n}
+                        {/* 알림 대상 수 = 막대형 (n)·지역 창과 같은 값. 0곳이면 붙이지 않는다 (2026-12-09, 봉투 + 숫자 알약) */}
+                        {tn > 0 && (
+                          <span className="t-cnt" title={`알림 대상 ${fmt(tn)}곳`}>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" aria-hidden="true">
+                              <rect x="3" y="5" width="18" height="14" rx="2" />
+                              <path d="M3 7l9 6 9-6" />
+                            </svg>
+                            {fmt(tn)}
+                          </span>
+                        )}
+                      </span>
                       {l === 3 && <span className="t-state">{r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules)}</span>}
                     </span>
                     <span className="t-sub">{subOf(r)}</span>
@@ -140,11 +153,17 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
           )}
           {mode === "A" && (
           // 세로 순서 (2026-12-08): 왼쪽 열을 위→아래로 먼저 채우고 이어서 오른쪽 열 (1~6 / 7~12)
-          <div className="rk-list" id="tiles" style={{ gridAutoFlow: "column", gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, auto)` }}>
+          // 지역 이름 옆 빨간 (n) = 지역 창의 '알림 대상'과 같은 값(아직 승인 안 한 보낼 곳). 0곳이면 붙이지 않는다 (2026-12-09)
+          <div
+            className={`rk-list ${shown.some((r) => W.remainOf(r.k) > 0) ? "has-n" : ""}`}
+            id="tiles"
+            style={{ gridAutoFlow: "column", gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, auto)` }}
+          >
             {shown.map((r, i) => {
               const l = r.info.max,
                 bs = bundlesOf(r.k),
-                pk = bs.length > 0 && pickedIn(r.k);
+                pk = bs.length > 0 && pickedIn(r.k),
+                tn = W.remainOf(r.k);
               const w = l === 3 ? 100 : r.info.maxP;
               const warnName = r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules);
               // 특보는 종류 그대로 (대설경보 / 대설주의보, 2026-12-08)
@@ -160,7 +179,14 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
                 >
                   <span className="rb-rk">{i + 1}</span>
-                  <b className="rb-n">{r.n}</b>
+                  <b className="rb-n">
+                    {r.n}
+                    {tn > 0 && (
+                      <span className="rb-cnt" title={`알림 대상 ${fmt(tn)}곳`}>
+                        ({fmt(tn)})
+                      </span>
+                    )}
+                  </b>
                   <span className="rb-tr">
                     <i style={{ width: `${w}%` }} />
                   </span>
