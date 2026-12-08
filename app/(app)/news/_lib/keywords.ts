@@ -564,6 +564,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "stocks to", "stock market", "sensex", "nifty", "wall street", "bitcoin",
       // 2026-12-07 시험 검색: 반도체 회사, 인도-파키스탄 분쟁 발언("tariff threat ended conflict"), 위스키
       "tsmc", "conflict", "ceasefire", "military", "takes credit", "whisky", "whiskey", "liquor",
+      // 2026-12-08: 관세 협상 중 사교 행사 기사("Eric Trump … golf gala")
+      "golf", "gala",
     ],
     needChemical: false,
     pages: 2,
@@ -755,6 +757,8 @@ export const ZH_EXCLUDE_WORDS = [
   "董事会", "监事会", "股东大会", "决议公告", "逾期担保", "立案调查", "回购", "减持", "增持", "问询函", "股价",
   // 배터리 소재 기사: "【锂电: …磷酸盐正极材料】"가 磷酸(인산)으로 걸렸다 (2026-12-03 확인). 定增 = 유상증자 공시
   "锂电", "正极材料", "定增",
+  // 2026-12-08: 배터리 소재(리튬 광산·수출세, 인산피로인산철나트륨 배터리 원료)는 회사 품목과 다른 산업
+  "锂", "铁钠", "钠电",
   // 의약품: "尿素[¹⁴C]胶囊"(위 검사용 요소 캡슐)이 요소 기사로 (2026-12-07). 胶囊/膠囊 = 캡슐, 一致性评价 = 복제약 평가
   "胶囊", "膠囊", "一致性评价", "一致性評價",
   // 주식 시황 기사: "化肥农药板块走强 红太阳等多股涨停", "券商晨会精华 | …" (2026-12-04 확인)

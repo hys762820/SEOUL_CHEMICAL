@@ -201,3 +201,22 @@ describe("직원 입장 점검 4차 (2026-12-07)", () => {
     expect(keepTradeArticle("제설제 시장", "Kentucky lawmakers weigh road salt costs ahead of winter weather")).toBe(true);
   });
 });
+
+describe("직원 입장 점검 5차 (2026-12-08 새 수집 기사)", () => {
+  it("주소에 의견·칼럼 칸이 있으면 기사가 아니다", async () => {
+    const { isNotNews } = await import("../_lib/collect");
+    expect(isNotNews("The country's soil pays the price for cheap urea", "The Indian Express", "https://indianexpress.com/article/opinion/columns/india-soil-health-x/")).toBe(true);
+    expect(isNotNews("Urea sales likely to rise 57pc MoM", "Business Recorder", "https://www.brecorder.com/news/40393/urea-sales")).toBe(false);
+  });
+  it("중국 원문: 리튬·나트륨 배터리 소재 기사는 뺀다", async () => {
+    const { ZH_EXCLUDE_WORDS } = await import("../_lib/keywords");
+    for (const t of ["【SMM锂矿快讯】津巴布韦修改锂精矿出口税", "年产3万吨！磷酸焦磷酸铁钠项目落户云南"]) {
+      expect(ZH_EXCLUDE_WORDS.some((w) => t.includes(w))).toBe(true);
+    }
+    expect(ZH_EXCLUDE_WORDS.some((w) => "印尼10月硫磺硫酸进出口".includes(w))).toBe(false);
+  });
+  it("거래국 무역: 관세 협상 중 골프 행사 기사는 뺀다", async () => {
+    const { keepTradeArticle } = await import("../_lib/collect");
+    expect(keepTradeArticle("거래국 무역", "Eric Trump is set to meet Vietnam's leader at golf gala amid tariff talks and real estate deals")).toBe(false);
+  });
+});

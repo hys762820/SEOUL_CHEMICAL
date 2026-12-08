@@ -177,9 +177,14 @@ const NON_NEWS_SOURCE_KEYS = NON_NEWS_SOURCES.map((s) => s.replace(/\s+/g, ""));
  * 뉴스가 아닌 것(학술지 논문, 주식 매매 자동 기사, 쇼핑 할인 글)인지 본다.
  * 수집할 때 빼고, 이미 저장된 것도 화면에 보여 줄 때 뺀다.
  */
-export function isNotNews(title: string, sourceName: string): boolean {
+/** 의견·칼럼·사설 칸 주소 (/opinion/, /columns/, /editorial/ 등) */
+export const OPINION_URL = /\/(opinions?|editorials?|columns?|columnists?|op-ed)\//i;
+
+export function isNotNews(title: string, sourceName: string, link?: string): boolean {
   const s = sourceName.toLowerCase().replace(/\s+/g, "");
   if (s && NON_NEWS_SOURCE_KEYS.some((k) => s.includes(k))) return true;
+  // 주소에 의견·칼럼 칸이 있으면 기사가 아니라 의견 글 (2026-12-08: 인도 일간지 칼럼 "The country's soil pays the price for cheap urea")
+  if (link && OPINION_URL.test(link)) return true;
   return NON_NEWS_REGEXES.some((r) => r.test(title));
 }
 
@@ -489,7 +494,7 @@ export async function fetchDomesticFromNewsData(
       page = result.nextPage;
       if (!page) break;
     }
-    return items.filter((it) => it.title && !isDomesticNotNews(it.title, it.sourceName) && !isNotNews(it.title, it.sourceName));
+    return items.filter((it) => it.title && !isDomesticNotNews(it.title, it.sourceName) && !isNotNews(it.title, it.sourceName, it.link));
   };
 
   const issues: DomesticGroup[] = DOMESTIC_CATEGORIES.map((cat) => ({ key: cat.key, label: cat.label, articles: [] }));
@@ -739,7 +744,7 @@ export async function fetchChineseNews(
         break queries;
       }
       for (const it of result.items) {
-        if (!it.title || isNotNews(it.title, it.sourceName)) continue;
+        if (!it.title || isNotNews(it.title, it.sourceName, it.link)) continue;
         const product = productOf(it.title, it.description);
         if (product === null) continue;
         found.push({
