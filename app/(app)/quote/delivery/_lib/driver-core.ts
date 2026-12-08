@@ -59,6 +59,10 @@ export type LinkStop = {
   lateAlerted: boolean;
   unloadExpected: number | null;
   sent: Partial<Record<MsgKind, number>>;
+  /** 사진을 못 찍은 이유 (기사님이 버튼으로 고름). 없으면 null */
+  noPhotoReason?: string | null;
+  /** 찍어 올린 사진 수 (읽을 때만 채움, 저장 안 함) */
+  photos?: number;
 };
 
 export type LinkRoute = {
@@ -428,6 +432,18 @@ function handleInner(r: LinkRoute, type: EventType, seq: number | null, reason: 
     if (isCancelled(reason)) alertOffice(ctx, `${r.driver} · ${s.apt} 빠짐 (일정 변경, 사무실)`);
     else alertOffice(ctx, `⚠ ${r.driver} · ${s.apt} 못 내림 (${s.failReason})`, "warn");
   }
+}
+
+/** 사진을 못 찍은 이유 (기사 화면 버튼). 이 밖의 글자는 받지 않는다 */
+export const NO_PHOTO_REASONS = ["카메라가 안 켜져요", "사진 찍으면 안 되는 곳이에요", "휴대폰 문제", "기타"] as const;
+
+/** 사진 없이 진행: 이유를 남기고 사무실에 주황 알림 ('○○ 기사님 · △△ 사진 없음 (카메라가 안 켜져요)') */
+export function markNoPhoto(r: LinkRoute, seq: number, reason: string, ctx: Ctx): void {
+  const s = r.stops.find((x) => x.seq === seq);
+  if (!s) throw new Error("배송지 없음");
+  if (!(NO_PHOTO_REASONS as readonly string[]).includes(reason)) throw new Error("이유를 골라 주세요");
+  s.noPhotoReason = reason;
+  alertOffice(ctx, `${r.driver} 기사님 · ${s.apt} 사진 없음 (${reason})`, "warn");
 }
 
 /** ' (08:45 도착 예정)' — 지금 계산한 도착 예정 */

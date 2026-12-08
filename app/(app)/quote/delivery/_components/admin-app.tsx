@@ -9,19 +9,23 @@ import type { OfficeLinkView } from "../_lib/driver-view";
 import { weekdayName } from "../_lib/notes";
 import { matchLocks, unsentLocks } from "../_lib/send-progress";
 import { HistoryView } from "./history-view";
+import { DayCalendar, type DayMark } from "./day-calendar";
 import { PhonePreviewButton } from "./phone-preview";
 import { TodayBoard } from "./today-board";
+
+type View = "today" | "tomorrow" | "other" | "sample" | "sampleDone" | "done";
 
 const dayLabel = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} (${weekdayName(d)})`;
 
 /**
- * 관리자 모드 화면: 오늘 · 내일 배송만 본다 ([오늘 배송] · [내일 배송] · [배송 완료] 세 탭).
+ * 관리자 모드 화면: 오늘 · 내일 배송만 본다 ([오늘 배송] · [내일 배송] · [배차 이력] 세 탭).
  * 다른 날짜 링크 보내기·확정 풀기는 배차 화면(날짜 목록 · [확정 목록])에서 한다.
  */
 export function AdminApp({ today, sampleMode }: { today: string; sampleMode: boolean }) {
   const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  const [view, setView] = useState<"today" | "tomorrow" | "other" | "sample" | "done">("today");
-  // [다른 날짜 ▾]: 누르면 확정·링크가 있는 날짜 목록이 뜨고, 고르면 그 날짜 운행을 본다
+  // 다른 날짜 탭은 뺐다(2026-12-08): 지난 날은 [배차 이력], 안 끝난 지난 날짜는 배차 화면 날짜 목록에서 본다
+  const [view, setView] = useState<View>("today");
+  // [📅 다른 날짜]에서 고른 날
   const [otherDate, setOtherDate] = useState("");
   const date = view === "tomorrow" ? tomorrow : view === "other" && otherDate ? otherDate : today;
   const dayWord = view === "tomorrow" ? "내일" : view === "other" ? dayLabel(date) : view === "sample" ? "샘플" : "오늘";
@@ -56,7 +60,6 @@ export function AdminApp({ today, sampleMode }: { today: string; sampleMode: boo
           [
             { v: "today", label: `오늘 배송 · ${dayLabel(today)}` },
             { v: "tomorrow", label: `내일 배송 · ${dayLabel(tomorrow)}` },
-            { v: "done", label: "배송 완료" },
           ] as const
         ).map((o) => (
           <button
@@ -70,24 +73,27 @@ export function AdminApp({ today, sampleMode }: { today: string; sampleMode: boo
             {o.label}
           </button>
         ))}
-        <OtherDates today={today} tomorrow={tomorrow} picked={view === "other" ? otherDate : ""} onPick={(d) => (setOtherDate(d), setView("other"))} />
-        {/* [임시 · 나중에 지움] 🎲 샘플로 만든 시험 운행만 보는 칸 (오늘 날짜, 실제 운행과 섞이지 않게) */}
+        {/* 오늘 · 내일 말고 다른 날: 달력 (확정 · 보냄 · 끝남 · 지난 날짜 남음을 색으로) */}
+        <OtherDay
+          today={today}
+          picked={view === "other" ? otherDate : ""}
+          onPick={(d) => (d === today ? setView("today") : d === tomorrow ? setView("tomorrow") : (setOtherDate(d), setView("other")))}
+        />
         <button
           type="button"
           role="tab"
-          aria-selected={view === "sample"}
-          onClick={() => setView("sample")}
-          className={`cursor-pointer rounded-md border border-dashed px-3 py-1 ${view === "sample" ? "border-[#c9a227] bg-[#fff4d6] text-[#8a5a00] shadow-sm" : "border-transparent text-muted hover:text-ink"}`}
-          title="🎲 샘플로 만든 시험 운행 (실제 운행과 따로)"
+          aria-selected={view === "done"}
+          onClick={() => setView("done")}
+          className={`cursor-pointer rounded-md px-3 py-1 ${view === "done" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
         >
-          샘플 날짜
+          배차 이력
         </button>
       </span>
-      {/* [임시 · 나중에 지움] 카톡 안 켜고 기사님 화면 보기 (phone-preview.tsx) */}
-      <PhonePreviewButton date={date} dateLabel={dayLabel(date)} />
+      {/* [임시 · 나중에 지움] 샘플 날짜 · 샘플 배차 이력 · 기사님 화면 보기 · 🎲 샘플을 펼침 메뉴 하나로 */}
+      <TestMenu view={view} date={date} onView={setView} />
     </span>
   );
-  if (view === "done") return <HistoryView tabs={tabs} />;
+  if (view === "done" || view === "sampleDone") return <HistoryView key={view} tabs={tabs} sample={view === "sampleDone"} />;
 
   return (
     <TodayBoard
@@ -103,29 +109,40 @@ export function AdminApp({ today, sampleMode }: { today: string; sampleMode: boo
   );
 }
 
-/** [다른 날짜 ▾]: 오늘·내일 말고 확정·링크가 있는 날짜. 누를 때 목록을 읽는다 */
-function OtherDates({ today, tomorrow, picked, onPick }: { today: string; tomorrow: string; picked: string; onPick: (date: string) => void }) {
+/** 펼침 상자: 바깥을 누르면 닫힌다 */
+function usePopover(attr: string) {
   const [open, setOpen] = useState(false);
-  const [list, setList] = useState<{ date: string; sent: number; toSend: number; done: number; ended: boolean }[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  function toggle() {
-    const next = !open;
-    setOpen(next);
-    if (!next) return;
-    setList(null);
-    setError(null);
-    loadLinkDates()
-      .then((r) => (r.ok ? setList(r.dates.filter((d) => d.date !== today && d.date !== tomorrow)) : setError(r.error)))
-      .catch(() => setError("날짜를 읽지 못했습니다"));
-  }
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => !(e.target as HTMLElement).closest("[data-other-dates]") && setOpen(false);
+    const close = (e: MouseEvent) => !(e.target as HTMLElement).closest(`[${attr}]`) && setOpen(false);
     window.addEventListener("mousedown", close);
     return () => window.removeEventListener("mousedown", close);
-  }, [open]);
+  }, [open, attr]);
+  return [open, setOpen] as const;
+}
+
+/** [📅 다른 날짜]: 달력에서 고른다. 확정·링크가 있는 날은 색으로 */
+function OtherDay({ today, picked, onPick }: { today: string; picked: string; onPick: (date: string) => void }) {
+  const [open, setOpen] = usePopover("data-other-day");
+  const [marks, setMarks] = useState<Record<string, DayMark>>({});
+  const [error, setError] = useState<string | null>(null);
+  function toggle() {
+    setOpen(!open);
+    if (open) return;
+    setError(null);
+    loadLinkDates()
+      .then((r) => {
+        if (!r.ok) return setError(r.error);
+        setMarks(
+          Object.fromEntries(
+            r.dates.map((d) => [d.date, d.ended ? "ended" : d.date < today ? "late" : "locked"] as const),
+          ),
+        );
+      })
+      .catch(() => setError("날짜를 읽지 못했습니다"));
+  }
   return (
-    <span className="relative" data-other-dates>
+    <span className="relative" data-other-day>
       <button
         type="button"
         role="tab"
@@ -134,34 +151,48 @@ function OtherDates({ today, tomorrow, picked, onPick }: { today: string; tomorr
         onClick={toggle}
         className={`cursor-pointer rounded-md px-3 py-1 ${picked ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
       >
-        {picked ? `다른 날짜 · ${dayLabel(picked)}` : "다른 날짜"} ▾
+        📅 {picked ? dayLabel(picked) : "다른 날짜"} ▾
       </button>
       {open && (
-        <div className="absolute top-full left-0 z-20 mt-1 min-w-[230px] rounded-lg border border-line bg-white p-1 text-[13px] shadow-lg">
-          {error ? (
-            <p className="px-3 py-2 text-[#b42318]">{error}</p>
-          ) : !list ? (
-            <p className="px-3 py-2 text-muted">불러오는 중…</p>
-          ) : !list.length ? (
-            <p className="px-3 py-2 text-muted">다른 날짜에 확정한 운행이 없습니다.</p>
-          ) : (
-            list.map((d) => (
-              <button
-                key={d.date}
-                type="button"
-                onClick={() => (onPick(d.date), setOpen(false))}
-                className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-md px-3 py-1.5 text-left hover:bg-canvas ${d.date === picked ? "font-bold text-brand-navy" : "text-ink"}`}
-              >
-                <span>
-                  {dayLabel(d.date)}
-                  {d.date < today && <span className="ml-1 text-[12px] font-normal text-muted">지난 날짜</span>}
-                </span>
-                <span className="text-[12px] font-normal text-muted">
-                  {d.ended ? "✓ 끝" : [d.sent ? `보냄 ${d.sent}` : "", d.toSend ? `안 보냄 ${d.toSend}` : ""].filter(Boolean).join(" · ") || "확정만"}
-                </span>
-              </button>
-            ))
-          )}
+        <div className="absolute top-full left-0 z-30 mt-1.5 rounded-xl border border-line bg-white p-3 font-normal shadow-lg">
+          {error && <p className="mb-2 text-[12.5px] font-semibold text-[#b42318]">{error}</p>}
+          <DayCalendar today={today} value={picked} marks={marks} onPick={(d) => (onPick(d), setOpen(false))} />
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** [임시 · 나중에 지움] 🧪 시험 ▾ : 샘플 날짜 · 샘플 배차 이력 · 기사님 화면 보기 · 🎲 샘플 */
+function TestMenu({ view, date, onView }: { view: View; date: string; onView: (v: View) => void }) {
+  const [open, setOpen] = usePopover("data-test-menu");
+  const now = view === "sample" ? "샘플 날짜" : view === "sampleDone" ? "샘플 배차 이력" : "";
+  const item = (v: View, label: string) => (
+    <button
+      type="button"
+      onClick={() => (onView(v), setOpen(false))}
+      className={`block w-full cursor-pointer rounded-md px-3 py-2 text-left text-[13.5px] font-semibold hover:bg-canvas ${view === v ? "bg-[#fff4d6] text-[#8a5a00]" : "text-ink"}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <span className="relative" data-test-menu>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={`cursor-pointer rounded-md border border-dashed px-3 py-1 text-[13px] font-semibold ${now ? "border-[#c9a227] bg-[#fff4d6] text-[#8a5a00]" : "border-line text-muted hover:text-ink"}`}
+        title="임시: 시험용 기능 (나중에 지움)"
+      >
+        🧪 시험{now && ` · ${now}`} ▾
+      </button>
+      {open && (
+        <div className="absolute top-full left-0 z-30 mt-1.5 w-[210px] rounded-xl border border-line bg-white p-1.5 shadow-lg">
+          {item("sample", "샘플 날짜")}
+          {item("sampleDone", "샘플 배차 이력")}
+          <div className="my-1 border-t border-line-soft" />
+          <PhonePreviewButton date={date} menu />
         </div>
       )}
     </span>

@@ -5,14 +5,54 @@
 // 위치는 수집하지 않는다. TMAP 에 넘기는 것은 아파트(목적지) 좌표뿐이다.
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { driverCheckPin, driverLoad, driverPress, type DriverButton, type LateStop } from "@/app/(driver)/quote/delivery/d/[token]/actions";
-import { hhmm, isCancelled } from "../_lib/driver-core";
+import { driverCheckPin, driverLoad, driverNoPhoto, driverPhoto, driverPress, driverStopPhotos, type DriverButton, type LateStop } from "@/app/(driver)/quote/delivery/d/[token]/actions";
+import { hhmm, isCancelled, NO_PHOTO_REASONS } from "../_lib/driver-core";
 import type { DriverStopView, DriverView } from "../_lib/driver-view";
 
 type Coord = { lat: number; lng: number };
 type Point = Coord & { name: string };
 
 const t = (ms: number | null) => (ms == null ? "-" : hhmm(ms));
+/**
+ * 사진을 휴대폰에서 줄인다 (긴 변 1280px · JPEG, 서버로 보내는 크기를 1MB 안으로).
+ * 아래에 어디서 · 언제 찍었는지 글자 띠를 넣는다 (아파트 · 주소 · 날짜 시각 · 기사님). GPS 위치는 받지 않는다
+ */
+async function shrinkPhoto(file: File, stamp: string[]): Promise<Blob> {
+  try {
+    const img = await createImageBitmap(file);
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k);
+    c.height = Math.round(img.height * k);
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0, c.width, c.height);
+    // 글자 띠 (반투명 검정 · 흰 글자). 첫 줄은 굵게
+    const lines = stamp.filter(Boolean);
+    if (lines.length) {
+      const size = Math.max(16, Math.round(c.width * 0.034));
+      const pad = Math.round(size * 0.6);
+      const band = pad * 2 + lines.length * size * 1.35;
+      g.fillStyle = "rgba(0,0,0,0.55)";
+      g.fillRect(0, c.height - band, c.width, band);
+      g.fillStyle = "#fff";
+      g.textBaseline = "top";
+      lines.forEach((t, i) => {
+        g.font = `${i === 0 ? "bold " : ""}${size}px sans-serif`;
+        let s = t;
+        while (s.length > 4 && g.measureText(s).width > c.width - pad * 2) s = s.slice(0, -2);
+        g.fillText(s === t ? t : `${s}…`, pad, c.height - band + pad + i * size * 1.35);
+      });
+    }
+    const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/jpeg", 0.72));
+    return blob ?? file;
+  } catch {
+    return file;
+  }
+}
+
+/** 못 내린 이유 (버튼). 회사가 자주 쓰는 말로 바꾸면 된다 */
+const FAIL_REASONS = ["관리소에 사람이 없어요", "차가 못 들어가요", "내릴 곳이 없어요", "받는 분이 거절했어요", "기타"] as const;
+
 /** 늦는 시간 글자: 75 → '1시간 15분', 40 → '40분' */
 const lateText = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}시간${min % 60 ? ` ${min % 60}분` : ""}` : `${Math.max(1, Math.round(min))}분`);
 
@@ -37,12 +77,12 @@ export function DriverShell({ message, children }: { message?: string; children?
   );
 }
 
-// 휴대폰 뒷자리: 이 휴대폰에 한 번 기억 (날짜·운행 링크가 바뀌어도 다시 안 물음). 예전에 토큰별로 기억한 값도 읽는다.
-// 틀리면(다른 기사 번호 등) 서버가 막고 다시 묻는다.
+// 휴대폰 뒷자리: 이 휴대폰에 **기사마다** 한 번 기억 (날짜·운행 링크가 바뀌어도 그 기사는 다시 안 물음, 다른 기사 링크는 물음).
+// 화면을 열 때 기억한 값이 맞는지 한 번 확인하고, 틀리면(번호가 바뀜 등) 다시 묻는다.
 const PIN_KEY = "delivery-driver-pin";
-const pinKey = (token: string) => `${PIN_KEY}:${token}`;
+const pinKey = (driver: string) => `${PIN_KEY}@${driver}`;
 const PIN_EVENT = "delivery-driver-pin";
-function usePin(token: string): [string | null, (v: string | null) => void] {
+function usePin(driver: string): [string | null, (v: string | null) => void] {
   const pin = useSyncExternalStore(
     (cb) => {
       window.addEventListener("storage", cb);
@@ -52,15 +92,12 @@ function usePin(token: string): [string | null, (v: string | null) => void] {
         window.removeEventListener(PIN_EVENT, cb);
       };
     },
-    () => window.localStorage.getItem(PIN_KEY) ?? window.localStorage.getItem(pinKey(token)),
+    () => window.localStorage.getItem(pinKey(driver)),
     () => null,
   );
   const set = (v: string | null) => {
-    if (v) window.localStorage.setItem(PIN_KEY, v);
-    else {
-      window.localStorage.removeItem(PIN_KEY);
-      window.localStorage.removeItem(pinKey(token));
-    }
+    if (v) window.localStorage.setItem(pinKey(driver), v);
+    else window.localStorage.removeItem(pinKey(driver));
     window.dispatchEvent(new Event(PIN_EVENT));
   };
   return [pin, set];
@@ -100,10 +137,21 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [pin, setPin] = usePin(trip?.day ?? token);
+  const [pin, setPin] = usePin(initial.driver);
+  // 기억해 둔 뒷자리가 아직 맞는지 열 때 한 번 확인 (틀리면 다시 묻는다)
+  const pinChecked = useRef(false);
+  useEffect(() => {
+    if (pinChecked.current || !initial.pinRequired || !pin) return;
+    pinChecked.current = true;
+    void driverCheckPin(token, pin)
+      .then((r) => !r.ok && setPin(null))
+      .catch(() => {});
+  });
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
   // 순서를 바꾸면 약속에 늦는 곳이 생길 때: 늦는 곳 · 예상 시각, [원하는 대로 가기]를 누르면 다시 (force)
+  // [못 내림]: 이유를 버튼으로 고른다 (타자 없음)
+  const [askFail, setAskFail] = useState<{ seq: number; apt: string } | null>(null);
   const [askLate, setAskLate] = useState<{ items: LateStop[]; go: () => void } | null>(null);
   const inKakao = useInKakao();
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -143,6 +191,98 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
 
   const needPin = view.pinRequired && !pin;
 
+  // 도착지 사진 (피드백 6-4): [📷 도착]을 누르면 카메라. 사진을 올려야 도착. 안 찍고 닫거나 사진 없이 다음 곳으로 가면 askPhoto 창
+  const photoInput = useRef<HTMLInputElement>(null);
+  const photoFor = useRef<{ seq: number; arrive: boolean; after?: () => void } | null>(null);
+  const [askPhoto, setAskPhoto] = useState<{ seq: number; apt: string; arrive: boolean; after?: () => void } | null>(null);
+  // 방금 올린 사진 (곳마다 · 이 화면에서 바로 보이게, 휴대폰 안 미리 보기) · 크게 보기
+  const [thumbs, setThumbs] = useState<Record<number, string[]>>({});
+  const [bigPhotos, setBigPhotos] = useState<{ urls: string[]; i: number } | null>(null);
+  /** 그 곳 사진 크게 보기: 이 화면에서 올린 것이 있으면 그것, 없으면 서버에서 */
+  async function showPhotos(seq: number) {
+    const mine = thumbs[seq];
+    if (mine?.length) return setBigPhotos({ urls: mine, i: mine.length - 1 });
+    const r = await driverStopPhotos(token, seq).catch(() => null);
+    if (r?.ok && r.urls.length) setBigPhotos({ urls: r.urls, i: r.urls.length - 1 });
+    else say(r && !r.ok ? r.error : "사진을 읽지 못했습니다");
+  }
+  /** 카메라 열기. arrive = 찍으면 도착으로 기록, after = 다 되면 이어서 할 일 (다음 곳 안내 등) */
+  function takePhoto(seq: number, arrive: boolean, after?: () => void) {
+    if (needPin || busy) return;
+    photoFor.current = { seq, arrive, after };
+    const el = photoInput.current;
+    if (!el) return;
+    el.value = "";
+    el.click();
+  }
+  async function onPhoto(file: File | undefined) {
+    const f = photoFor.current;
+    if (!f) return;
+    const apt = view.stops.find((s) => s.seq === f.seq)?.apt ?? "";
+    if (!file) {
+      // 카메라를 그냥 닫음: 도착하려던 거면 사진 없이 갈지 묻는다
+      if (f.arrive || f.after) setAskPhoto({ seq: f.seq, apt, arrive: f.arrive, after: f.after });
+      return;
+    }
+    setBusy(true);
+    say("사진 올리는 중…", 10000);
+    try {
+      const st = view.stops.find((s) => s.seq === f.seq);
+      const now = new Date();
+      const when = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const small = await shrinkPhoto(file, [st?.apt ?? "", st?.addr ?? "", `${when} · ${view.driver} 기사님`]);
+      const form = new FormData();
+      form.set("file", new File([small], "photo.jpg", { type: "image/jpeg" }));
+      const r = await driverPhoto(token, f.seq, form, pin, f.arrive);
+      if (!r.ok) {
+        if (r.pin) {
+          setPin(null);
+          setPinError(r.error);
+        } else say(r.error, 4000);
+        return;
+      }
+      setView(r.view);
+      // 올린 사진을 그 자리에서 바로 보여 준다
+      const url = URL.createObjectURL(small);
+      setThumbs((t) => ({ ...t, [f.seq]: [...(t[f.seq] ?? []), url] }));
+      say(f.arrive ? "📷 사진 올림 · 도착" : "📷 사진 올림", 2500);
+      photoFor.current = null;
+      if (f.after) setTimeout(f.after, 0);
+    } catch {
+      say("인터넷 연결을 확인하세요");
+    } finally {
+      setBusy(false);
+    }
+  }
+  // 카메라를 그냥 닫으면 'cancel' (지원하는 휴대폰 브라우저)
+  useEffect(() => {
+    const el = photoInput.current;
+    if (!el) return;
+    const onCancel = () => void onPhoto(undefined);
+    el.addEventListener("cancel", onCancel);
+    return () => el.removeEventListener("cancel", onCancel);
+  });
+  /** 사진 없이 진행 (이유 버튼) */
+  async function noPhoto(reason: string) {
+    const a = askPhoto;
+    if (!a) return;
+    setAskPhoto(null);
+    setBusy(true);
+    try {
+      const r = await driverNoPhoto(token, a.seq, reason, pin, a.arrive);
+      if (!r.ok) return say(r.error, 4000);
+      setView(r.view);
+      if (a.after) setTimeout(a.after, 0);
+    } catch {
+      say("인터넷 연결을 확인하세요");
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** 도착한 곳인데 사진도 이유도 없으면 다음으로 가기 전에 묻는다 */
+  const needPhoto = (s: DriverStopView | undefined) => !!s && s.arrivedAt != null && s.photos === 0 && !s.noPhotoReason;
+
+
   async function press(button: DriverButton, seq: number | null, reason?: string): Promise<boolean> {
     // 뒷자리를 아직 안 넣었으면 화면 전체 입력 창이 떠 있다
     if (needPin) return false;
@@ -173,15 +313,19 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
     }
   }
 
-  async function submitPin() {
-    const v = pinInput.replace(/\D/g, "");
+  /** typed: 4자리를 다 넣는 순간 바로 확인할 때 그 값 */
+  async function submitPin(typed?: string) {
+    const v = (typed ?? pinInput).replace(/\D/g, "");
     if (v.length !== 4) {
       setPinError("4자리를 입력하세요");
       return;
     }
+    setPinError("확인 중…");
     const r = await driverCheckPin(token, v).catch(() => ({ ok: false as const, error: "인터넷 연결을 확인하세요" }));
     if (!r.ok) {
-      setPinError(r.error);
+      // 틀리면 칸을 비워 바로 다시 누를 수 있게
+      setPinInput("");
+      setPinError(`${r.error} · 다시 눌러 주세요`);
       return;
     }
     setPin(v);
@@ -222,6 +366,9 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
       // 뒷자리 입력 창이 화면 전체에 떠 있다
       return;
     }
+    // 하차 중인 곳에서 사진 없이 다른 곳으로 가려 하면 먼저 사진 (또는 이유)
+    const here = view.stops.find((x) => x.status === "arrived" && x.seq !== s.seq);
+    if (needPhoto(here)) return setAskPhoto({ seq: here!.seq, apt: here!.apt, arrive: false, after: () => nav(s, search) });
     // [출발] 버튼은 없다: 첫 [TMAP으로 안내]가 출발 (서버가 출발로 기록 · 사무실 알림 · 아파트 출발 안내)
     const first = !view.departedAt;
     void press("nav", s.seq).then((ok) => ok && first && say("오늘도 안전 운전하세요!", 3000));
@@ -234,6 +381,7 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
       // 뒷자리 입력 창이 화면 전체에 떠 있다
       return;
     }
+    if (needPhoto(s)) return setAskPhoto({ seq: s.seq, apt: s.apt, arrive: false, after: () => leave(s, next) });
     void press("leave", s.seq);
     const from = pointOf(s);
     if (next) openTmap(pointOf(next), next.apt, from);
@@ -254,8 +402,7 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
       // 뒷자리 입력 창이 화면 전체에 떠 있다
       return;
     }
-    const reason = window.prompt("못 내린 이유 (예: 관리소 부재, 진입 불가, 하차 장소 없음)");
-    if (reason !== null) void press("fail", s.seq, reason);
+    setAskFail({ seq: s.seq, apt: s.apt });
   }
 
   if (error) return <DriverShell message={error} />;
@@ -278,6 +425,97 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
         {view.depotName && !view.departedAt && <p className="mt-1.5 inline-block rounded-md bg-white/15 px-2 py-0.5 text-[15px] font-bold">📦 {view.depotName}에서 싣기</p>}
       </header>
       <main className="p-3">
+        {/* 못 내린 이유: 버튼으로 고른다 (어르신이 타자 안 치게) */}
+        {askFail && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" role="dialog" aria-modal="true" aria-labelledby="fail-title">
+            <div className="w-full max-w-[340px] rounded-2xl bg-white p-5 shadow-xl">
+              <h2 id="fail-title" className="m-0 text-[22px] font-extrabold text-[#b91c1c]">
+                ❌ 못 내린 이유를 골라 주세요
+              </h2>
+              <p className="mt-1 text-[16px] text-[#5b6b7c]">{askFail.apt}</p>
+              <div className="mt-4 space-y-2">
+                {FAIL_REASONS.map((x) => (
+                  <button
+                    key={x}
+                    type="button"
+                    disabled={busy}
+                    className={`${bigBtn} w-full bg-[#eef2f6] py-3.5 text-[18px]`}
+                    onClick={() => {
+                      const a = askFail;
+                      setAskFail(null);
+                      void press("fail", a.seq, x);
+                    }}
+                  >
+                    {x}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className={`${bigBtn} mt-3 w-full border border-[#c8d2dd] bg-white py-3 text-[17px] text-[#374151]`} onClick={() => setAskFail(null)}>
+                취소
+              </button>
+            </div>
+          </div>
+        )}
+        {/* 사진 크게 보기 (누르면 닫힘) */}
+        {bigPhotos && (
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-3" onClick={() => setBigPhotos(null)} role="dialog" aria-modal="true" aria-label="사진 보기">
+            {/* eslint-disable-next-line @next/next/no-img-element -- 휴대폰 안 미리 보기 · 1시간 쓰는 비공개 주소 */}
+            <img src={bigPhotos.urls[bigPhotos.i]} alt="올린 사진" className="max-h-[78vh] max-w-full rounded-lg object-contain" />
+            <div className="mt-3 flex items-center gap-3 text-[17px] font-bold text-white" onClick={(e) => e.stopPropagation()}>
+              {bigPhotos.urls.length > 1 && (
+                <>
+                  <button type="button" disabled={bigPhotos.i === 0} className="cursor-pointer rounded-lg bg-white/20 px-4 py-2 disabled:opacity-30" onClick={() => setBigPhotos({ ...bigPhotos, i: bigPhotos.i - 1 })}>
+                    ‹ 앞
+                  </button>
+                  <span>
+                    {bigPhotos.i + 1} / {bigPhotos.urls.length}
+                  </span>
+                  <button type="button" disabled={bigPhotos.i === bigPhotos.urls.length - 1} className="cursor-pointer rounded-lg bg-white/20 px-4 py-2 disabled:opacity-30" onClick={() => setBigPhotos({ ...bigPhotos, i: bigPhotos.i + 1 })}>
+                    다음 ›
+                  </button>
+                </>
+              )}
+              <button type="button" className="cursor-pointer rounded-lg bg-white px-5 py-2 text-[#0b2540]" onClick={() => setBigPhotos(null)}>
+                닫기
+              </button>
+            </div>
+          </div>
+        )}
+        {/* 사진 찍기 (숨긴 파일 칸 · 휴대폰에서는 바로 카메라) */}
+        <input ref={photoInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void onPhoto(e.target.files?.[0])} />
+        {/* 사진을 안 찍었을 때: 다시 찍기 · 못 찍는 이유 (버튼만, 타자 없음) */}
+        {askPhoto && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" role="dialog" aria-modal="true" aria-labelledby="photo-title">
+            <div className="w-full max-w-[340px] rounded-2xl bg-white p-5 shadow-xl">
+              <h2 id="photo-title" className="m-0 text-[22px] font-extrabold">
+                📷 사진을 안 찍으셨어요
+              </h2>
+              <p className="mt-1 text-[16px] text-[#5b6b7c]">{askPhoto.apt}</p>
+              <button
+                type="button"
+                className={`${bigBtn} mt-4 w-full bg-[#1f7ae0] py-5 text-[20px] text-white`}
+                onClick={() => {
+                  const a = askPhoto;
+                  setAskPhoto(null);
+                  takePhoto(a.seq, a.arrive, a.after);
+                }}
+              >
+                📷 사진 찍기
+              </button>
+              <p className="mt-4 mb-2 text-[16px] font-semibold">못 찍는 이유를 골라 주세요</p>
+              <div className="space-y-2">
+                {NO_PHOTO_REASONS.map((x) => (
+                  <button key={x} type="button" className={`${bigBtn} w-full bg-[#eef2f6] py-3 text-[17px]`} onClick={() => void noPhoto(x)}>
+                    {x}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="mt-3 w-full cursor-pointer py-2 text-[15px] text-[#5b6b7c] underline" onClick={() => setAskPhoto(null)}>
+                닫기
+              </button>
+            </div>
+          </div>
+        )}
         {/* 순서를 바꾸면 약속에 늦는 곳이 생길 때: 기사님이 고른다 (바꾸면 기사님 판단으로 기록 · 사무실 알림) */}
         {askLate && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" role="dialog" aria-modal="true" aria-labelledby="late-title">
@@ -323,38 +561,55 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
         )}
         {/* 휴대폰 뒷자리: 링크를 열면 먼저 화면 전체에 (이 휴대폰에서 처음 한 번만, 맞으면 기억) */}
         {needPin && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b2540]/90 p-5" role="dialog" aria-modal="true" aria-labelledby="pin-title">
-            <form
-              className="w-full max-w-[340px] rounded-2xl bg-white p-6 text-center shadow-xl"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void submitPin();
-              }}
-            >
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b2540]/90 p-4" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+            {/* 화면 안 숫자판 (휴대폰 자판을 안 띄움 · 아이폰도 바로 누름). 4자리를 다 누르면 바로 확인 */}
+            <div className="w-full max-w-[340px] rounded-2xl bg-white p-5 text-center shadow-xl">
               <h2 id="pin-title" className="m-0 text-[22px] font-bold">
                 {view.driver} 기사님 확인
               </h2>
-              <p className="mt-2 text-[16px] leading-snug text-[#374151]">
-                기사님 <b>휴대폰 뒷자리 4자리</b>를 넣어 주세요.
+              <p className="mt-1.5 text-[16px] leading-snug text-[#374151]">
+                기사님 <b>휴대폰 뒷자리 4자리</b>를 눌러 주세요.
                 <br />
                 <span className="text-[14px] text-[#6b7280]">처음 한 번만 넣으면 됩니다.</span>
               </p>
-              <input
-                id="pin"
-                autoFocus
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={4}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
-                aria-label="휴대폰 뒷자리 4자리"
-                className="mt-4 w-full rounded-xl border-2 border-[#c8d2dd] px-2 py-3 text-center text-[30px] font-bold tracking-[12px] focus:border-[#1f7ae0] focus:outline-none"
-              />
+              {/* 넣은 숫자 4칸 */}
+              <div className="mt-4 flex justify-center gap-2.5" aria-label={`휴대폰 뒷자리 ${pinInput.length}자리 넣음`}>
+                {[0, 1, 2, 3].map((i) => (
+                  <span
+                    key={i}
+                    className={`grid size-14 place-items-center rounded-xl border-2 text-[30px] font-bold ${i === pinInput.length ? "border-[#1f7ae0]" : "border-[#c8d2dd]"}`}
+                  >
+                    {pinInput[i] ?? ""}
+                  </span>
+                ))}
+              </div>
               {pinError && <p className="mt-2 text-[15px] font-semibold text-[#b91c1c]">{pinError}</p>}
-              <button type="submit" className={`${bigBtn} mt-4 w-full bg-[#0b2540] py-4 text-[20px] text-white`}>
-                확인
-              </button>
-            </form>
+              {/* 숫자판 */}
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                {["1", "2", "3", "4", "5", "6", "7", "8", "9", "지우기", "0", "확인"].map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (k === "지우기") return setPinInput(pinInput.slice(0, -1));
+                      if (k === "확인") return void submitPin();
+                      if (pinInput.length >= 4) return;
+                      const v = pinInput + k;
+                      setPinInput(v);
+                      setPinError(null);
+                      // 4자리를 다 누르면 [확인]을 안 눌러도 바로
+                      if (v.length === 4) void submitPin(v);
+                    }}
+                    className={`cursor-pointer rounded-xl py-3.5 font-bold active:scale-95 disabled:opacity-50 ${
+                      k === "확인" ? "bg-[#0b2540] text-[18px] text-white" : k === "지우기" ? "bg-[#eef2f6] text-[16px] text-[#374151]" : "bg-[#f1f4f8] text-[26px] text-ink"
+                    }`}
+                  >
+                    {k}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         )}
         {inKakao && (
@@ -468,14 +723,34 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
                       <button type="button" className={`${bigBtn} col-span-2 bg-[#1f7ae0] text-[18px] text-white`} onClick={() => nav(s)}>
                         TMAP으로 안내
                       </button>
-                      <button type="button" disabled={busy} className={`${bigBtn} col-span-2 bg-[#e0ecff] text-[#1d4ed8]`} onClick={() => void press("arrive", s.seq)}>
-                        도착
+                      <button type="button" disabled={busy} className={`${bigBtn} col-span-2 bg-[#e0ecff] text-[19px] text-[#1d4ed8]`} onClick={() => takePhoto(s.seq, true)}>
+                        📷 도착 <small className="font-semibold">(사진 찍기)</small>
                       </button>
                     </>
                   ) : (
+                    <>
+                    {/* 도착한 곳: 사진 몇 장 · 더 찍기 */}
+                    <div className="col-span-2 flex items-center gap-2">
+                      {s.photos ? (
+                        <button type="button" className="flex flex-1 cursor-pointer items-center gap-1.5 text-left" onClick={() => void showPhotos(s.seq)}>
+                          {/* 방금 올린 사진은 작은 사진으로 */}
+                          {(thumbs[s.seq] ?? []).slice(-3).map((u) => (
+                            // eslint-disable-next-line @next/next/no-img-element -- 휴대폰 안 미리 보기 (blob 주소)
+                            <img key={u} src={u} alt="올린 사진" className="size-11 rounded-md border border-[#9fd8b4] object-cover" />
+                          ))}
+                          <span className="text-[15px] font-bold text-[#166534]">📷 {s.photos}장 · 보기</span>
+                        </button>
+                      ) : (
+                        <span className="flex-1 text-[15px] font-bold text-[#b91c1c]">{s.noPhotoReason ? `사진 없음 · ${s.noPhotoReason}` : "📷 사진 없음"}</span>
+                      )}
+                      <button type="button" disabled={busy} className={`${smallBtn} flex-none px-4`} onClick={() => takePhoto(s.seq, false)}>
+                        📷 사진 더 찍기
+                      </button>
+                    </div>
                     <button type="button" disabled={busy} className={`${bigBtn} col-span-2 bg-[#16a34a] text-[18px] text-white`} onClick={() => leave(s, pendingAfter(i))}>
                       {pendingAfter(i) ? "출발 · 다음 곳 안내" : "출발 · 창고로"}
                     </button>
+                    </>
                   )}
                   {s.status === "pending" && (
                     <div className="col-span-2 flex gap-2">

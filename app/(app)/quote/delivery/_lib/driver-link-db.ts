@@ -9,6 +9,7 @@ import { getTmapKey } from "../_adapters/route";
 import { tmapTruckLeg, truckSpecOf } from "../_adapters/route/tmap";
 import { coordOf } from "./driver-geo";
 import { estimateLeg } from "./dispatch";
+import { deleteOldPhotos, deletePhotosOf, photoCounts } from "./photo-db";
 import { truckSizeOf } from "./drivers";
 import { DEPOT } from "./regions";
 import type { LockedTrip } from "./locks";
@@ -68,6 +69,7 @@ type StatusRow = {
   late_alerted: boolean;
   unload_expected: number | null;
   sent: Partial<Record<MsgKind, number>> | null;
+  no_photo_reason?: string | null;
 };
 
 export type Loaded = { link: LinkRow; route: LinkRoute; samples: Record<string, number[]> };
@@ -94,7 +96,7 @@ const makeCtx = (now: number, samples: Record<string, number[]>): Ctx => ({
   fx: newEffects(),
 });
 
-function toRoute(link: LinkRow, rows: StatusRow[]): LinkRoute {
+function toRoute(link: LinkRow, rows: StatusRow[], photos?: Map<string, number>): LinkRoute {
   const bySeq = new Map(rows.map((r) => [r.seq, r]));
   const stops: LinkStop[] = link.route.stops.map((s) => {
     const r = bySeq.get(s.seq);
@@ -126,6 +128,8 @@ function toRoute(link: LinkRow, rows: StatusRow[]): LinkRoute {
       lateAlerted: r?.late_alerted ?? false,
       unloadExpected: r?.unload_expected ?? null,
       sent: r?.sent ?? {},
+      noPhotoReason: r?.no_photo_reason ?? null,
+      photos: photos?.get(`${link.token}|${s.seq}`) ?? 0,
     };
   });
   // 기사님이 바꾼 순서 (빠진 seq 는 원래 자리 순서대로 뒤에)
@@ -165,6 +169,7 @@ const statusRow = (token: string, s: LinkStop): StatusRow => ({
   late_alerted: s.lateAlerted,
   unload_expected: s.unloadExpected,
   sent: s.sent,
+  no_photo_reason: s.noPhotoReason ?? null,
 });
 
 /** 저장할 상태가 바뀌었는지 비교하는 글자 */
@@ -196,7 +201,8 @@ async function loadMany(db: Db, links: LinkRow[]): Promise<Loaded[]> {
   if (!links.length) return [];
   const rows = must<StatusRow[]>(await db.from("quote_delivery_stop_status").select("*").in("token", links.map((l) => l.token)), "진행 읽기");
   const samples = await loadSamples(db, links.flatMap((l) => l.route.stops));
-  return links.map((link) => ({ link, route: toRoute(link, rows.filter((r) => r.token === link.token)), samples: structuredClone(samples) }));
+  const photos = await photoCounts(links.map((l) => l.token)).catch(() => new Map<string, number>());
+  return links.map((link) => ({ link, route: toRoute(link, rows.filter((r) => r.token === link.token), photos), samples: structuredClone(samples) }));
 }
 
 export async function loadLink(token: string): Promise<Loaded | null> {
@@ -248,6 +254,8 @@ type HistoryRow = {
   departed_at: string | null;
   finished_at: string;
   stops: HistoryStop[];
+  /** 이 운행 짐을 실은 창고 (출발지 여러 곳). 예전 기록 · 기본 창고면 null 일 수 있음 */
+  depot_name?: string | null;
 };
 
 /** 모든 곳이 완료·못 내림·빠짐이면 기록 한 줄, 아니면 null */
@@ -264,6 +272,7 @@ function historyRowOf(link: LinkRow, route: LinkRoute): HistoryRow | null {
     departed_at: iso(route.departedAt),
     finished_at: iso(h.finishedAt)!,
     stops: h.stops,
+    depot_name: link.route.depot?.name ?? null,
   };
 }
 
@@ -289,17 +298,23 @@ function monthsBefore(date: string, n: number): string {
 }
 
 /** [배송 완료]: 보관 기한이 지난 기록을 지우고, 남은 기록과 기한을 돌려준다 */
-export async function historyState(): Promise<{ keepMonths: number; routes: HistoryRoute[] }> {
+export async function historyState(sample = false): Promise<{ keepMonths: number; routes: HistoryRoute[] }> {
   const db = createSupabaseAdminClient();
   const keep = await keepMonths(db);
   must(await db.from("quote_delivery_history").delete().lt("delivery_date", monthsBefore(kstDate(Date.now()), keep)), "지난 기록 지우기");
-  const rows = must<HistoryRow[]>(
-    await db.from("quote_delivery_history").select("token, delivery_date, trip_id, truck_id, driver_name, planned_start, departed_at, finished_at, stops").order("delivery_date", { ascending: false }).order("finished_at"),
+  // 사진도 같은 기한으로 지운다
+  await deleteOldPhotos(monthsBefore(kstDate(Date.now()), keep)).catch(() => {});
+  // [임시] 🎲 샘플 기사 기록은 [샘플 배차 이력]에서만 (sample = true)
+  const rows = must<(HistoryRow & { truck_id: string | null })[]>(
+    await db.from("quote_delivery_history").select("token, delivery_date, trip_id, truck_id, driver_name, planned_start, departed_at, finished_at, stops, depot_name").order("delivery_date", { ascending: false }).order("finished_at"),
     "배송 완료 기록 읽기",
-  );
+  ).filter((r) => (r.truck_id === "preview-sample-driver") === sample);
+  // 배송지마다 사진 수 (배송 완료 화면 '📷 n장')
+  const counts = await photoCounts(rows.map((r) => r.token)).catch(() => new Map<string, number>());
   return {
     keepMonths: keep,
     routes: rows.map((r) => ({
+      photos: Object.fromEntries([...counts].filter(([k]) => k.startsWith(`${r.token}|`)).map(([k, n]) => [Number(k.split("|")[1]), n])),
       token: r.token,
       date: r.delivery_date,
       tripId: r.trip_id,
@@ -308,6 +323,7 @@ export async function historyState(): Promise<{ keepMonths: number; routes: Hist
       departedAt: ms(r.departed_at),
       finishedAt: Date.parse(r.finished_at),
       stops: r.stops ?? [],
+      depotName: r.depot_name ?? null,
     })),
   };
 }
@@ -423,7 +439,7 @@ export const expiredGuard = (l: Loaded) => (Date.now() > Date.parse(l.link.expir
 /** 기사 화면 처음 열 때 (읽기만) */
 export async function driverInitial(
   token: string,
-): Promise<{ error: string } | { view: ReturnType<typeof driverView>; addrs: { seq: number; addr: string }[]; depot: { name: string; addr: string } | null }> {
+): Promise<{ error: string } | { view: ReturnType<typeof driverView>; addrs: { seq: number; addr: string }[]; depot: { name: string; addr: string } | null; truckId: string | null }> {
   const l = await loadLink(token).catch(() => null);
   if (!l) {
     const moved = await replacedLink(token).catch(() => null);
@@ -433,7 +449,7 @@ export async function driverInitial(
   const expired = expiredGuard(l);
   if (expired) return { error: expired };
   const view = driverView(l.route, { deliveryDate: l.link.delivery_date, pinRequired: !!last4(await driverPhone(l.link.truck_id)) }, Date.now(), l.samples);
-  return { view, addrs: l.route.stops.map((s) => ({ seq: s.seq, addr: s.addr })), depot: l.link.route.depot ?? null };
+  return { view, addrs: l.route.stops.map((s) => ({ seq: s.seq, addr: s.addr })), depot: l.link.route.depot ?? null, truckId: l.link.truck_id };
 }
 
 // ── 구간 재조회 ([TMAP 안내] 때 그 구간만 1번) ──
@@ -874,6 +890,8 @@ export async function resetDriverDay(date: string, truckId: string): Promise<num
   must(await db.from("quote_delivery_alerts").delete().in("token", tokens), "알림 지우기");
   must(await db.from("quote_delivery_messages").delete().in("token", tokens).neq("kind", "link"), "문자 기록 지우기");
   must(await db.from("quote_delivery_history").delete().in("token", tokens), "배송 완료 기록 지우기");
+  await deletePhotosOf(tokens);
+  must(await db.from("quote_delivery_stop_status").update({ no_photo_reason: null }).in("token", tokens), "사진 없음 이유 지우기");
   return tokens.length;
 }
 

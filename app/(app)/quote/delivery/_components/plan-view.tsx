@@ -623,8 +623,8 @@ export function PlanView({
                         )}
                         {dayOf(truck).parts.map((p, i) => (
                           <Fragment key={i}>
-                            {p.solo && <span className={`${badge.solo} mr-1`}>독차</span>}
                             <span className="font-semibold text-ink">{p.name}</span>
+                            {p.solo && <span className={`${badge.solo} ml-1`}>독차</span>}
                             {p.restIn && <span className="text-[11.5px] text-muted">(휴식)</span>}
                             {p.gap && <span className="mx-1 text-[11.5px] text-muted">→{p.gap}→</span>}
                           </Fragment>
