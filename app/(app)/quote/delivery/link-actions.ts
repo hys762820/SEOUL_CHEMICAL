@@ -4,10 +4,11 @@
 
 import { headers } from "next/headers";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { dayTripTokens, ensureDayLink } from "./_lib/day-link-db";
+import { dayTripTokens, ensureDayLink, listDayLinks } from "./_lib/day-link-db";
+import { makePreviewSample } from "./_lib/preview-sample";
 import { modeMismatch, type DeliveryMode } from "./_lib/sample-mode";
 import { finishAllByOffice, handle, kstDate, sendDayBefore } from "./_lib/driver-core";
-import { cancelRoutes, company, createLink, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
+import { cancelRoutes, company, createLink, resetDriverDay, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type HistoryRoute, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
 type Done = { ok: true } | { ok: false; error: string };
@@ -15,10 +16,48 @@ const fail = (e: unknown): { ok: false; error: string } => ({ ok: false, error: 
 
 /** 그 날짜 링크·진행·알림·문자 기록. 30분 전 문자·늦음 경고도 여기서 확인한다 (크론 대신, 20초마다) */
 /** 관리자 모드: 처리할 날짜 (보낸 노선이 있는 오늘 이후 날짜 + 확정했지만 안 보낸 노선이 남은 날짜) */
-export async function loadLinkDates(): Promise<{ ok: true; dates: { date: string; sent: number; toSend: number }[] } | { ok: false; error: string }> {
+export async function loadLinkDates(): Promise<{ ok: true; dates: { date: string; sent: number; toSend: number; done: number; ended: boolean }[] } | { ok: false; error: string }> {
   await requireAllowedUser();
   try {
     return { ok: true, dates: await attentionDates(kstDate(Date.now())) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** [임시 · 나중에 지움] 관리자 모드 '기사님 화면 보기': 그 날짜에 보낸 기사 하루 링크 */
+export async function previewDayLinks(date: string): Promise<{ ok: true; links: { truckId: string; driverName: string; token: string }[] } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "잘못된 날짜입니다." };
+  try {
+    return { ok: true, links: await listDayLinks(date) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * [임시 · 나중에 지움] 관리자 모드 '🎲 샘플': 시험 기사에게 랜덤 운행(1~2운행 · 2~4곳)을 새로 만들고 하루 링크를 카톡 보내기와 같은 길로 보낸다 (모의 발송).
+ * 매번 예전 샘플은 지우고 새로 만든다.
+ */
+export async function previewSampleRun(): Promise<{ ok: true; date: string; token: string; trips: number[]; sent: string } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    const s = await makePreviewSample(user.email);
+    const text = linkMessage({ company: company().name, driver: "샘플", url: `${driverLinkBase(await origin())}${driverPath(s.dayToken)}`, deliveryDate: s.date, today: s.date });
+    const sent = await sendLink(s.firstToken, text);
+    return { ok: true, date: s.date, token: s.dayToken, trips: s.trips, sent: sent.message };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** [임시 · 나중에 지움] '기사님 화면 보기' [리셋]: 그 기사의 그날 운행을 출발 전 상태로 */
+export async function previewReset(date: string, truckId: string): Promise<{ ok: true; trips: number } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof truckId !== "string" || !truckId || truckId.length > 80) return { ok: false, error: "잘못된 입력입니다." };
+  try {
+    return { ok: true, trips: await resetDriverDay(date, truckId) };
   } catch (e) {
     return fail(e);
   }
@@ -67,11 +106,12 @@ export async function saveHistoryKeep(months: number): Promise<Done> {
   }
 }
 
-export async function loadOffice(date: string): Promise<{ ok: true; state: OfficeState } | { ok: false; error: string }> {
+export async function loadOffice(date: string, sample = false): Promise<{ ok: true; state: OfficeState } | { ok: false; error: string }> {
   await requireAllowedUser();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "날짜가 올바르지 않습니다." };
   try {
-    return { ok: true, state: await officeState(date) };
+    // sample: [임시] 관리자 모드 [샘플] 칸 (🎲 샘플 시험 기사만)
+    return { ok: true, state: await officeState(date, sample === true) };
   } catch (e) {
     return fail(e);
   }
@@ -111,7 +151,7 @@ export async function sendDayLink(date: string, truckId: string, mode?: Delivery
     const wrong = await modeMismatch(mode);
     if (wrong) return { ok: false, mock: false, message: wrong };
     const tokens = await dayTripTokens(date, truckId);
-    if (!tokens.length) return { ok: false, mock: false, message: "보낼 회전 링크가 없습니다." };
+    if (!tokens.length) return { ok: false, mock: false, message: "보낼 운행 링크가 없습니다." };
     const day = await ensureDayLink(date, truckId, user.email);
     const first = await loadLink(tokens[0]);
     if (!first) return { ok: false, mock: false, message: "없는 링크입니다." };
@@ -133,7 +173,7 @@ export async function cancelConfirmed(
   date: string,
   truckId: string | null,
   mode?: DeliveryMode,
-  /** 이 회전부터 (같은 기사의 뒤 회전도 같이). 없으면 그 기사 전부 */
+  /** 이 운행부터 (같은 기사의 뒤 운행도 같이). 없으면 그 기사 전부 */
   fromTrip?: number,
 ): Promise<{ ok: true; canceled: number; kept: string[] } | { ok: false; error: string }> {
   await requireAllowedUser();

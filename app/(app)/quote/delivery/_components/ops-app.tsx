@@ -6,6 +6,7 @@ import { opsAlerts, SERVICES, type BillingSetting, type HealthResult, type Healt
 import { loadBilling, loadHealth, saveBilling, saveHealth } from "../_lib/ops-store";
 import { badge, btn, input, sectionTitle } from "./ui";
 import { DriverAdmin } from "./driver-admin";
+import { DepotAdmin } from "./depot-admin";
 
 const STATUS: Record<HealthResult["status"], { label: string; cls: string }> = {
   ok: { label: "정상", cls: badge.ok },
@@ -27,9 +28,10 @@ const BILLING_CLS: Record<Service["billing"], string> = {
 
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-type OpsTab = "drivers" | "api";
+type OpsTab = "drivers" | "depots" | "api";
 const OPS_TABS: { id: OpsTab; label: string }[] = [
   { id: "drivers", label: "기사 관리" },
+  { id: "depots", label: "창고" },
   { id: "api", label: "API 관리" },
 ];
 
@@ -37,7 +39,7 @@ export function OpsApp({ today }: { today: string }) {
   // 주소 끝(#drivers, #api)으로 탭을 고른다. 다른 화면에서 바로 그 탭으로 들어올 수 있게.
   const [tab, setTab] = useState<OpsTab>("drivers");
   useEffect(() => {
-    const fromHash = () => setTab(window.location.hash === "#api" ? "api" : "drivers");
+    const fromHash = () => setTab(window.location.hash === "#api" ? "api" : window.location.hash === "#depots" ? "depots" : "drivers");
     fromHash();
     window.addEventListener("hashchange", fromHash);
     return () => window.removeEventListener("hashchange", fromHash);
@@ -93,6 +95,7 @@ export function OpsApp({ today }: { today: string }) {
       </div>
 
       {tab === "drivers" && <DriverAdmin />}
+      {tab === "depots" && <DepotAdmin />}
 
       {tab === "api" && (
       <>

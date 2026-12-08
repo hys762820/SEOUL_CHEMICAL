@@ -47,6 +47,8 @@ type Group = {
   cur: OfficeLinkView;
   curIndex: number;
   line: BoardLine;
+  /** 운행마다 (trips 와 같은 순서) */
+  lines: BoardLine[];
   level: Level;
   warn: number;
   changed: boolean;
@@ -76,7 +78,10 @@ export function TodayBoard({
   topNote,
   changedOf,
   onShowDone,
+  sample = false,
 }: {
+  /** [임시] 관리자 모드 [샘플] 칸: 🎲 샘플 시험 기사만 */
+  sample?: boolean;
   date: string;
   /** "오늘" / "내일" */
   dayWord: string;
@@ -102,7 +107,8 @@ export function TodayBoard({
     }
   });
   const [notiOn, setNotiOn] = useState(false);
-  const [openKeys, setOpenKeys] = useState<string[]>([]);
+  // 기사마다 가야 할 곳을 처음부터 다 펼쳐 둔다. 접은 기사만 기억
+  const [closedKeys, setClosedKeys] = useState<string[]>([]);
   const [msgsOpen, setMsgsOpen] = useState(false);
   const [alertWho, setAlertWho] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
@@ -122,7 +128,7 @@ export function TodayBoard({
   };
 
   const reload = useCallback(async () => {
-    const r = await loadOffice(date).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "읽지 못했습니다" }));
+    const r = await loadOffice(date, sample).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "읽지 못했습니다" }));
     if (!r.ok) {
       setError(r.error);
       return;
@@ -142,7 +148,7 @@ export function TodayBoard({
       if ("Notification" in window && Notification.permission === "granted")
         new Notification("확인 필요", { body: `${t(a.at)}  ${a.text}`, tag: `a${a.id}`, requireInteraction: true });
     }
-  }, [date]);
+  }, [date, sample]);
 
   useEffect(() => {
     lastSeen.current = null;
@@ -194,6 +200,7 @@ export function TodayBoard({
     g.curIndex = i < 0 ? g.trips.length - 1 : i;
     g.cur = g.trips[g.curIndex];
     g.line = boardLine(g.cur, now);
+    g.lines = g.trips.map((l) => (l === g.cur ? g.line : boardLine(l, now)));
     const tokens = new Set(g.trips.map((l) => l.token));
     g.warn = warnOpen.filter((a) => tokens.has(a.token)).length;
     g.changed = g.trips.some((l) => changedOf?.(l, links));
@@ -212,8 +219,16 @@ export function TodayBoard({
   // 먼저 출발하는(한) 노선부터
   const startOf = (g: Group) => g.cur.departedAt ?? g.cur.plannedStart;
   const groups = all.filter((g) => g.level !== "done").sort((a, b) => startOf(a) - startOf(b) || a.name.localeCompare(b.name));
-  const doneTrips = all.flatMap((g) => g.trips.flatMap((l, i) => (l.allDone ? [`${g.name} ${i + 1}회전`] : [])));
+  const doneTrips = all.flatMap((g) => g.trips.flatMap((l, i) => (l.allDone ? [`${g.name} ${i + 1}번째 운행`] : [])));
   const count = (lv: Level) => groups.filter((g) => g.level === lv).length;
+
+  // 기사님이 순서를 바꾼 알림 ('○○ 기사님 배차가 수정됐습니다'): 위에 따로 띠로, [확인]까지 남는다
+  const changedByDriver = warnOpen.filter((a) => a.text.includes("배차가 수정됐습니다"));
+  const ackIds = (ids: number[]) => {
+    const next = [...acked, ...ids].slice(-300);
+    setAcked(next);
+    window.localStorage.setItem(ACK_KEY, JSON.stringify(next));
+  };
 
   const ack = (g: Group) => {
     const tokens = new Set(g.trips.map((l) => l.token));
@@ -238,7 +253,7 @@ export function TodayBoard({
 
   /** [빼기]: 일정이 바뀐 곳. 기사 화면에 '빠짐 · 안 가도 됩니다', 진행 기록은 그대로 */
   function cancelStop(l: OfficeLinkView, seq: number, apt: string) {
-    if (!window.confirm(`${apt}을(를) 이 회전에서 뺄까요?\n\n기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.\n지금까지 진행 기록은 그대로 남습니다.`)) return;
+    if (!window.confirm(`${apt}을(를) 이 운행에서 뺄까요?\n\n기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.\n지금까지 진행 기록은 그대로 남습니다.`)) return;
     void run(async () => {
       const r = await officePress(l.token, "fail", seq, `${CANCEL_MARK}일정 변경 (사무실)`);
       if (!r.ok) setNotice(r.error);
@@ -248,7 +263,7 @@ export function TodayBoard({
   /** 시간이 지났는데 기록이 없는 노선: 남은 곳을 모두 끝남으로 */
   function finishAll(l: OfficeLinkView) {
     const left = l.stops.filter((s) => s.status !== "done" && s.status !== "failed").length;
-    if (!window.confirm(`${l.driver} 회전의 남은 ${left}곳을 모두 끝남으로 처리할까요?\n\n기사님이 버튼을 깜빡한 경우에 씁니다. 아파트 담당자 문자는 보내지 않습니다.`)) return;
+    if (!window.confirm(`${l.driver} 운행의 남은 ${left}곳을 모두 끝남으로 처리할까요?\n\n기사님이 버튼을 깜빡한 경우에 씁니다. 아파트 담당자 문자는 보내지 않습니다.`)) return;
     void run(async () => {
       const r = await officeFinishAll(l.token);
       setNotice(r.ok ? "끝남으로 처리함" : r.error);
@@ -266,11 +281,10 @@ export function TodayBoard({
   }
 
   const toggle = (key: string) => {
-    setOpenKeys((x) => (x.includes(key) ? x.filter((k) => k !== key) : [...x, key]));
+    setClosedKeys((x) => (x.includes(key) ? x.filter((k) => k !== key) : [...x, key]));
     setNotice(null);
   };
-  // 기사가 한 명이면 펼쳐 둔다
-  const isOpen = (key: string) => openKeys.includes(key) || groups.length === 1;
+  const isOpen = (key: string) => !closedKeys.includes(key);
   const warnCount = count("red") + count("yellow");
 
   return (
@@ -304,18 +318,36 @@ export function TodayBoard({
               <span className="text-[12px]">{c.unit}</span>
             </div>
           ))}
-          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 회전은 [배송 완료] 탭에 있습니다">
-            <span className="text-[13px] font-semibold">끝난 회전 →</span>
+          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 운행은 [배송 완료] 탭에 있습니다">
+            <span className="text-[13px] font-semibold">끝난 운행 →</span>
             <b className="ml-auto text-[22px] tabular-nums">{doneTrips.length}</b>
             <span className="text-[12px]">개</span>
           </button>
         </div>
       )}
       {error && <p className="mb-3 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {changedByDriver.length > 0 && (
+        <div className="mb-3 rounded-lg border-2 border-[#f5b48a] bg-[#fff4ed] px-4 py-2.5 text-[13.5px]" role="alert">
+          {changedByDriver.map((a) => (
+            <p key={a.id} className="m-0 flex flex-wrap items-center gap-2 py-0.5">
+              <b className="text-[#9a3412]">🔔 {t(a.at)}</b>
+              <span className={a.text.includes("약속 놓칠 수 있음") ? "font-bold text-[#b42318]" : "font-semibold text-ink"}>{a.text}</span>
+              <button type="button" className={`${btn.small} ml-auto`} onClick={() => ackIds([a.id])}>
+                확인
+              </button>
+            </p>
+          ))}
+        </div>
+      )}
       {state && topNote?.(links)}
 
       {!state && !error && <p className="py-10 text-center text-[13px] text-muted">불러오는 중…</p>}
-      {state && !all.length && <p className="py-10 text-center text-[14px] text-muted">{dayWord} 기사님께 보낸 회전이 없습니다.</p>}
+      {state && !all.length && (
+        <div className="py-14 text-center">
+          <p className="text-[20px] font-extrabold text-ink">배차 없음</p>
+          <p className="mt-1 text-[13px] text-muted">{dayWord} 기사님께 보낸 운행이 없습니다.</p>
+        </div>
+      )}
 
       {state && all.length > 0 && (
         <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[minmax(0,1fr)]">
@@ -337,10 +369,10 @@ export function TodayBoard({
                 onPreview={() => setPreview(driverPath(g.cur.token))}
               />
             ))}
-            {!groups.length && <p className="py-10 text-center text-[14px] font-semibold text-[#1e7a3c]">{dayWord} 회전이 모두 끝났습니다.</p>}
+            {!groups.length && <p className="py-10 text-center text-[14px] font-semibold text-[#1e7a3c]">{dayWord} 운행이 모두 끝났습니다.</p>}
             {doneTrips.length > 0 && (
               <p className="m-0 flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-[12.5px] text-muted">
-                ✓ 끝난 회전 {doneTrips.length}개 ({doneTrips.join(" · ")})
+                ✓ 끝난 운행 {doneTrips.length}개 ({doneTrips.join(" · ")})
                 <button type="button" className={`${btn.small} ml-auto`} onClick={onShowDone}>
                   배송 완료에서 보기
                 </button>
@@ -449,7 +481,7 @@ function DriverRow({
   const st = LEVEL_STYLE[g.level];
   const multi = g.trips.length > 1;
   const next = g.trips[g.curIndex + 1];
-  const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "⚠ 보낸 뒤 회전 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `⚠ 알림 ${g.warn}건`) : null;
+  const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "⚠ 보낸 뒤 운행 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `⚠ 알림 ${g.warn}건`) : null;
   return (
     <div className={`rounded-lg border ${st.card}`}>
       <div
@@ -476,23 +508,24 @@ function DriverRow({
           </span>
         </span>
 
-        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-          {g.curIndex > 0 && <span className="text-[12px] text-[#1e7a3c]">{g.curIndex === 1 ? "1회전 ✓" : `1~${g.curIndex}회전 ✓`}</span>}
-          <span className="text-[12.5px] font-bold text-brand-navy">
-            {multi ? `${g.curIndex + 1}회전 ` : ""}
+        {/* 한 줄로: 곳이 많으면 아파트 칸이 줄어든다 (전체 이름은 마우스를 올리면) */}
+        <span className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden">
+          {g.curIndex > 0 && <span className="shrink-0 text-[12px] text-[#1e7a3c]">{g.curIndex === 1 ? "1번째 운행 ✓" : `1~${g.curIndex}번째 운행 ✓`}</span>}
+          <span className="shrink-0 text-[12.5px] font-bold whitespace-nowrap text-brand-navy">
+            {multi ? `${g.curIndex + 1}번째 운행 ` : ""}
             {hhmm(g.cur.departedAt ?? g.cur.plannedStart)}
             {g.cur.departedAt ? " 출발" : " 출발 예정"}
           </span>
           {g.line.dots.map((d, i) => (
-            <span key={i} title={d.apt} className={`inline-flex max-w-[150px] items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-semibold ${CHIP[d.kind]}`}>
-              <span className="tabular-nums">{i + 1}</span>
+            <span key={i} title={d.apt} className={`inline-flex max-w-[200px] min-w-[64px] shrink items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap ${CHIP[d.kind]}`}>
+              <span className="shrink-0 tabular-nums">{i + 1}</span>
               <span className="truncate">{d.apt}</span>
               {CHIP_TAG[d.kind] && <span className="shrink-0 text-[11px]">{CHIP_TAG[d.kind]}</span>}
             </span>
           ))}
           {next && (
-            <span className="text-[12px] text-muted">
-              → 다음 {g.curIndex + 2}회전 {hhmm(next.plannedStart)} ({next.stops.length}곳)
+            <span className="shrink-0 text-[12px] whitespace-nowrap text-muted">
+              → 다음 {g.curIndex + 2}번째 운행 {hhmm(next.plannedStart)} ({next.stops.length}곳)
             </span>
           )}
         </span>
@@ -512,7 +545,7 @@ function DriverRow({
             {!g.cur.hasPhone && <span className="text-[12.5px] text-[#8a5a00]">휴대폰 없음 · 확인 없이 열리는 링크</span>}
             {g.changed && (
               <span className="font-semibold text-[#b42318]">
-                보낸 뒤 회전이 바뀜 · {g.cur.departedAt ? "바뀐 곳만 아래 [빼기]" : "배차 화면 [확정 목록]에서 [기사님 화면 업데이트]"}
+                보낸 뒤 운행이 바뀜 · {g.cur.departedAt ? "바뀐 곳만 아래 [빼기]" : "배차 화면 [확정 목록]에서 [기사님 화면 업데이트]"}
               </span>
             )}
             {notice && <span className="font-semibold text-brand-navy">{notice}</span>}
@@ -535,7 +568,19 @@ function DriverRow({
               </button>
             </span>
           </div>
-          <StopsTable title={multi ? `${g.curIndex + 1}회전` : null} l={g.cur} line={g.line} busy={busy} onPress={onPress} onCancel={onCancel} />
+          {/* 그 기사의 그날 운행을 모두 (끝난 운행은 흐리게) */}
+          {g.trips.map((l, i) => (
+            <div key={l.token} className={l.allDone ? "opacity-60" : ""}>
+              <StopsTable
+                title={multi ? `${i + 1}번째 운행${l.allDone ? " ✓ 끝" : i === g.curIndex ? " · 지금" : ""}` : null}
+                l={l}
+                line={g.lines[i]}
+                busy={busy}
+                onPress={onPress}
+                onCancel={onCancel}
+              />
+            </div>
+          ))}
         </div>
       )}
     </div>

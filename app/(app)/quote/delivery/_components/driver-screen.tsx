@@ -1,11 +1,11 @@
 "use client";
 
 // 기사 화면 (휴대폰). 앱 틀(메뉴) 위를 화면 전체로 덮는다.
-// 버튼 흐름: [출발](창고) → [TMAP으로 안내] → [도착] → [출발 · 다음 곳 안내] … → [출발 · 창고로]
+// 버튼 흐름: [TMAP으로 안내](첫 곳이면 이때 출발로 기록) → [도착] → [출발 · 다음 곳 안내] … → [출발 · 창고로]. [출발] 버튼은 없음 (2026-12-08)
 // 위치는 수집하지 않는다. TMAP 에 넘기는 것은 아파트(목적지) 좌표뿐이다.
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { driverCheckPin, driverLoad, driverPress, type DriverButton } from "@/app/(driver)/quote/delivery/d/[token]/actions";
+import { driverCheckPin, driverLoad, driverPress, type DriverButton, type LateStop } from "@/app/(driver)/quote/delivery/d/[token]/actions";
 import { hhmm, isCancelled } from "../_lib/driver-core";
 import type { DriverStopView, DriverView } from "../_lib/driver-view";
 
@@ -13,6 +13,21 @@ type Coord = { lat: number; lng: number };
 type Point = Coord & { name: string };
 
 const t = (ms: number | null) => (ms == null ? "-" : hhmm(ms));
+/** 늦는 시간 글자: 75 → '1시간 15분', 40 → '40분' */
+const lateText = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}시간${min % 60 ? ` ${min % 60}분` : ""}` : `${Math.max(1, Math.round(min))}분`);
+
+/** 대략 어디인지만: 시도는 빼고 시·구·길 이름까지 (번지·괄호 뺌). 예: "경기도 용인시 기흥구 구갈로 12" → "용인시 기흥구 구갈로" */
+function shortAddr(addr: string): string {
+  const words = addr.replace(/\([^)]*\)/g, " ").trim().split(/\s+/).filter(Boolean);
+  if (/^(서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주)/.test(words[0] ?? "")) words.shift();
+  const out: string[] = [];
+  for (const w of words) {
+    if (/^\d/.test(w)) break;
+    out.push(w);
+    if (/(로|길)$/.test(w) || out.length >= 3) break;
+  }
+  return out.join(" ");
+}
 
 export function DriverShell({ message, children }: { message?: string; children?: React.ReactNode }) {
   return (
@@ -22,8 +37,10 @@ export function DriverShell({ message, children }: { message?: string; children?
   );
 }
 
-// 휴대폰 뒷자리: 이 브라우저에 토큰별로 기억
-const pinKey = (token: string) => `delivery-driver-pin:${token}`;
+// 휴대폰 뒷자리: 이 휴대폰에 한 번 기억 (날짜·운행 링크가 바뀌어도 다시 안 물음). 예전에 토큰별로 기억한 값도 읽는다.
+// 틀리면(다른 기사 번호 등) 서버가 막고 다시 묻는다.
+const PIN_KEY = "delivery-driver-pin";
+const pinKey = (token: string) => `${PIN_KEY}:${token}`;
 const PIN_EVENT = "delivery-driver-pin";
 function usePin(token: string): [string | null, (v: string | null) => void] {
   const pin = useSyncExternalStore(
@@ -35,12 +52,15 @@ function usePin(token: string): [string | null, (v: string | null) => void] {
         window.removeEventListener(PIN_EVENT, cb);
       };
     },
-    () => window.localStorage.getItem(pinKey(token)),
+    () => window.localStorage.getItem(PIN_KEY) ?? window.localStorage.getItem(pinKey(token)),
     () => null,
   );
   const set = (v: string | null) => {
-    if (v) window.localStorage.setItem(pinKey(token), v);
-    else window.localStorage.removeItem(pinKey(token));
+    if (v) window.localStorage.setItem(PIN_KEY, v);
+    else {
+      window.localStorage.removeItem(PIN_KEY);
+      window.localStorage.removeItem(pinKey(token));
+    }
     window.dispatchEvent(new Event(PIN_EVENT));
   };
   return [pin, set];
@@ -81,16 +101,17 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pin, setPin] = usePin(trip?.day ?? token);
-  const [pinOpen, setPinOpen] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinError, setPinError] = useState<string | null>(null);
+  // 순서를 바꾸면 약속에 늦는 곳이 생길 때: 늦는 곳 · 예상 시각, [원하는 대로 가기]를 누르면 다시 (force)
+  const [askLate, setAskLate] = useState<{ items: LateStop[]; go: () => void } | null>(null);
   const inKakao = useInKakao();
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const say = (msg: string) => {
+  const say = (msg: string, ms = 2500) => {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2500);
+    toastTimer.current = setTimeout(() => setToast(null), ms);
   };
 
   // 30초마다, 화면으로 돌아올 때마다 새로 고침
@@ -123,21 +144,24 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
   const needPin = view.pinRequired && !pin;
 
   async function press(button: DriverButton, seq: number | null, reason?: string): Promise<boolean> {
-    if (needPin) {
-      setPinOpen(true);
-      return false;
-    }
+    // 뒷자리를 아직 안 넣었으면 화면 전체 입력 창이 떠 있다
+    if (needPin) return false;
     setBusy(true);
     try {
       const r = await driverPress(token, button, seq, reason ?? null, pin);
       if (r.ok) {
         setView(r.view);
+        // 출발이 눌렸다는 걸 알 수 있게 (운행마다 출발할 때)
+        if (button === "depart") say("오늘도 안전 운전하세요!", 3000);
         return true;
+      }
+      if (r.confirm && seq != null) {
+        setAskLate({ items: r.confirm, go: () => void press(button, seq, "force").then((ok) => ok && say("순서를 바꿨어요 · 사무실에 알렸어요", 3000)) });
+        return false;
       }
       if (r.pin) {
         setPin(null);
         setPinError(r.error);
-        setPinOpen(true);
       } else if (r.expired) setError(r.error);
       else say(r.error);
       return false;
@@ -161,10 +185,9 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
       return;
     }
     setPin(v);
-    setPinOpen(false);
     setPinInput("");
     setPinError(null);
-    say("확인됐습니다. 버튼을 다시 눌러 주세요");
+    say("확인됐습니다");
   }
 
   const pointOf = (s: DriverStopView): Point | null => {
@@ -184,19 +207,31 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
     }, 2000);
   }
 
+
+  /** 접힌 카드를 누름: 그곳을 다음 곳으로 (순서 바꿈). 지금 곳에서 하차 중이면 그 다음으로 */
+  async function pick(s: DriverStopView) {
+    if (busy) return;
+    if (await press("pick", s.seq)) {
+      say(`다음 곳: ${s.apt}`, 3000);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
   function nav(s: DriverStopView, search = false) {
     if (needPin) {
-      setPinOpen(true);
+      // 뒷자리 입력 창이 화면 전체에 떠 있다
       return;
     }
-    void press("nav", s.seq);
+    // [출발] 버튼은 없다: 첫 [TMAP으로 안내]가 출발 (서버가 출발로 기록 · 사무실 알림 · 아파트 출발 안내)
+    const first = !view.departedAt;
+    void press("nav", s.seq).then((ok) => ok && first && say("오늘도 안전 운전하세요!", 3000));
     if (search) go(tmapSearchUrl(s.apt));
     else openTmap(pointOf(s), s.apt, startOf(s));
   }
 
   function leave(s: DriverStopView, next: DriverStopView | undefined) {
     if (needPin) {
-      setPinOpen(true);
+      // 뒷자리 입력 창이 화면 전체에 떠 있다
       return;
     }
     void press("leave", s.seq);
@@ -216,7 +251,7 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
 
   function fail(s: DriverStopView) {
     if (needPin) {
-      setPinOpen(true);
+      // 뒷자리 입력 창이 화면 전체에 떠 있다
       return;
     }
     const reason = window.prompt("못 내린 이유 (예: 관리소 부재, 진입 불가, 하차 장소 없음)");
@@ -234,49 +269,93 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
       <header className="sticky top-0 z-[2] bg-[#0b2540] px-4 py-3.5 text-white">
         <h1 className="m-0 text-[19px] font-bold">
           {view.driver} 기사님 · {view.ton}톤
-          {trip && trip.total > 1 && <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-[14px]">{trip.n}/{trip.total}회전</span>}
+          {trip && trip.total > 1 && <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-[14px]">운행 {trip.n}/{trip.total}</span>}
         </h1>
         <p className="mt-1 text-[14px] opacity-80">
           {view.departedAt ? `출발 ${t(view.departedAt)}` : `배송지 ${view.stops.length}곳 · 출발 예정 ${t(view.plannedStart)}`} · 창고 복귀 예정 {t(view.returnAt)}
         </p>
+        {/* 출발지 여러 곳: 이 운행은 어느 창고에서 싣는지 */}
+        {view.depotName && !view.departedAt && <p className="mt-1.5 inline-block rounded-md bg-white/15 px-2 py-0.5 text-[15px] font-bold">📦 {view.depotName}에서 싣기</p>}
       </header>
       <main className="p-3">
-        {needPin && (
-          <div className="mb-3 rounded-[10px] border border-[#f0c75e] bg-[#fff4d6] px-3 py-2.5 text-[14px]">
-            버튼을 누르려면 기사님 휴대폰 뒷자리 4자리를 한 번 입력하세요.
-            {!pinOpen && (
-              <button type="button" className="ml-2 cursor-pointer font-bold text-[#0b5cad] underline" onClick={() => setPinOpen(true)}>
-                입력
-              </button>
-            )}
+        {/* 순서를 바꾸면 약속에 늦는 곳이 생길 때: 기사님이 고른다 (바꾸면 기사님 판단으로 기록 · 사무실 알림) */}
+        {askLate && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" role="dialog" aria-modal="true" aria-labelledby="late-title">
+            <div className="w-full max-w-[340px] rounded-2xl bg-white p-5 shadow-xl">
+              <h2 id="late-title" className="m-0 text-[22px] font-extrabold text-[#b91c1c]">
+                ⚠ 약속 시간에 늦어요
+              </h2>
+              <ul className="mt-3 mb-0 list-none space-y-2 p-0">
+                {askLate.items.slice(0, 2).map((x) => (
+                  <li key={x.apt} className="rounded-xl bg-[#fff1f0] px-3.5 py-2.5">
+                    <b className="block text-[19px] leading-snug">{x.apt}</b>
+                    <span className="mt-1 grid grid-cols-[3em_1fr] gap-y-0.5 text-[17px]">
+                      <span className="text-[#5b6b7c]">약속</span>
+                      <b>{x.promise}</b>
+                      <span className="text-[#5b6b7c]">예상</span>
+                      <span>
+                        <b>{x.eta}</b> <b className="ml-1 text-[#b91c1c]">{lateText(x.lateMin)} 늦음</b>
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {askLate.items.length > 2 && <p className="mt-2 text-[16px] font-bold text-[#5b6b7c]">외 {askLate.items.length - 2}곳 더</p>}
+              <p className="mt-3 text-[17px] font-semibold">이 순서로 가면 늦어요. 그래도 갈까요?</p>
+              <div className="mt-4 flex gap-2">
+                <button type="button" className={`${bigBtn} flex-1 bg-[#eef2f6] text-[18px]`} onClick={() => setAskLate(null)}>
+                  원래대로
+                </button>
+                <button
+                  type="button"
+                  className={`${bigBtn} flex-1 bg-[#c2410c] text-[18px] text-white`}
+                  onClick={() => {
+                    const go = askLate.go;
+                    setAskLate(null);
+                    go();
+                  }}
+                >
+                  그래도 가기
+                </button>
+              </div>
+            </div>
           </div>
         )}
-        {pinOpen && needPin && (
-          <form
-            className="mb-3 flex flex-wrap items-center gap-2 rounded-[10px] border border-[#dde3ea] bg-white p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitPin();
-            }}
-          >
-            <label className="text-[15px] font-semibold" htmlFor="pin">
-              휴대폰 뒷자리
-            </label>
-            <input
-              id="pin"
-              autoFocus
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={4}
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
-              className="w-24 rounded-md border border-[#c8d2dd] px-2 py-2 text-center text-[20px] tracking-[6px]"
-            />
-            <button type="submit" className="cursor-pointer rounded-md bg-[#0b2540] px-4 py-2 font-bold text-white">
-              확인
-            </button>
-            {pinError && <p className="w-full text-[14px] font-semibold text-[#b91c1c]">{pinError}</p>}
-          </form>
+        {/* 휴대폰 뒷자리: 링크를 열면 먼저 화면 전체에 (이 휴대폰에서 처음 한 번만, 맞으면 기억) */}
+        {needPin && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0b2540]/90 p-5" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+            <form
+              className="w-full max-w-[340px] rounded-2xl bg-white p-6 text-center shadow-xl"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submitPin();
+              }}
+            >
+              <h2 id="pin-title" className="m-0 text-[22px] font-bold">
+                {view.driver} 기사님 확인
+              </h2>
+              <p className="mt-2 text-[16px] leading-snug text-[#374151]">
+                기사님 <b>휴대폰 뒷자리 4자리</b>를 넣어 주세요.
+                <br />
+                <span className="text-[14px] text-[#6b7280]">처음 한 번만 넣으면 됩니다.</span>
+              </p>
+              <input
+                id="pin"
+                autoFocus
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={4}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
+                aria-label="휴대폰 뒷자리 4자리"
+                className="mt-4 w-full rounded-xl border-2 border-[#c8d2dd] px-2 py-3 text-center text-[30px] font-bold tracking-[12px] focus:border-[#1f7ae0] focus:outline-none"
+              />
+              {pinError && <p className="mt-2 text-[15px] font-semibold text-[#b91c1c]">{pinError}</p>}
+              <button type="submit" className={`${bigBtn} mt-4 w-full bg-[#0b2540] py-4 text-[20px] text-white`}>
+                확인
+              </button>
+            </form>
+          </div>
         )}
         {inKakao && (
           <div className="mb-3 rounded-[10px] border border-[#f0c75e] bg-[#fff4d6] px-3 py-2.5 text-[14px]">
@@ -286,10 +365,11 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
             </a>
           </div>
         )}
+        {/* [출발] 버튼 대신: 첫 곳 [TMAP으로 안내]를 누르면 출발로 기록된다 */}
         {!view.departedAt && (
-          <button type="button" disabled={busy} className={`${bigBtn} mb-3 w-full bg-[#0b2540] py-[18px] text-[20px] text-white`} onClick={() => void press("depart", null)}>
-            출발
-          </button>
+          <p className="mb-3 rounded-[10px] bg-[#e8f1fd] px-3 py-2.5 text-center text-[15px] font-semibold text-[#0b2540]">
+            출발할 때 첫 곳 <b>[TMAP으로 안내]</b>를 누르세요
+          </p>
         )}
 
         {view.stops.map((s, i) => {
@@ -308,17 +388,46 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
                     : "못 내림";
           // 지금 곳에서 [도착]을 안 눌렀을 때만 (도착했으면 [출발 · 다음 곳 안내]를 쓴다)
           const isNext = !s.current && s.seq === nextOfCurrent?.seq && view.stops[cur]?.status === "pending";
+          // 아직 안 간 뒤 곳은 접어 두고, 누르면 그곳이 다음 곳이 된다 (순서 바꿈)
+          const folded = s.status === "pending" && !s.current;
           return (
             <Fragment key={s.seq}>
             <div
-              className={`mb-2.5 rounded-xl bg-white p-3.5 ${s.current ? "border-2 border-[#1f7ae0] shadow-[0_2px_10px_rgba(31,122,224,.15)]" : "border border-[#dde3ea]"} ${open ? "" : "opacity-55"}`}
+              className={`mb-2.5 rounded-xl bg-white p-3.5 ${s.current ? "border-2 border-[#1f7ae0] shadow-[0_2px_10px_rgba(31,122,224,.15)]" : "border border-[#dde3ea]"} ${open ? "" : "opacity-55"} ${folded ? "cursor-pointer active:bg-[#eef4ff]" : ""}`}
+              {...(folded
+                ? {
+                    role: "button",
+                    tabIndex: 0,
+                    "aria-label": `${s.apt} 먼저 가기`,
+                    onClick: () => void pick(s),
+                    onKeyDown: (e: React.KeyboardEvent) => (e.key === "Enter" || e.key === " ") && void pick(s),
+                  }
+                : {})}
             >
               <div className="flex items-center gap-2">
-                <div className="grid size-7 flex-none place-items-center rounded-full bg-[#0b2540] text-[15px] font-bold text-white">{s.seq}</div>
+                <div className="grid size-7 flex-none place-items-center rounded-full bg-[#0b2540] text-[15px] font-bold text-white">{i + 1}</div>
                 <div className="flex-1 text-[19px] font-bold">{s.apt}</div>
                 <span className={`rounded-full px-2 py-0.5 text-[13px] whitespace-nowrap ${cancelled ? "bg-[#e5e7eb] text-[#374151]" : TAG[s.status]}`}>{tag}</span>
               </div>
-              {open ? (
+              {/* 지하 하차: 잘 보이게 띠로 (혼자 가는 운행) */}
+              {open && s.place === "지하" && (
+                <div className="mt-2 rounded-lg bg-[#c2410c] px-3 py-2 text-[16px] font-bold text-white">⚠️ 지하 하차 · 혼자 가는 운행</div>
+              )}
+              {folded ? (
+                <div className="mt-1.5 flex items-center justify-between gap-2 text-[15px] text-[#5b6b7c]">
+                  {/* 접힌 곳은 대략 위치와 약속 시간만 (어림 도착 시각은 지금 갈 곳 카드에만) */}
+                  <span className="min-w-0">
+                    <span className="block truncate">{shortAddr(s.addr)}</span>
+                    {s.promise && (
+                      <span className={`font-bold ${s.promiseLate ? "text-[#b91c1c]" : "text-[#b45309]"}`}>
+                        약속 {s.promise}
+                        {s.promiseLate && " · ⚠ 늦을 수 있음"}
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 font-bold text-[#1f7ae0]">눌러서 먼저 가기 ›</span>
+                </div>
+              ) : open ? (
                 <div className="mt-2 space-y-1 text-[15px] leading-normal">
                   <div>
                     <b className="inline-block min-w-16 font-medium text-[#5b6b7c]">주소</b>
@@ -392,7 +501,14 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
               )}
               {isNext && (
                 <div className="mt-3">
-                  <button type="button" className={`${bigBtn} w-full bg-[#5b8fd6] text-white`} onClick={() => nav(s)}>
+                  <button
+                    type="button"
+                    className={`${bigBtn} w-full bg-[#5b8fd6] text-white`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      nav(s);
+                    }}
+                  >
                     다음 곳 TMAP 안내 <small className="font-normal">(앞 배송지는 완료 처리)</small>
                   </button>
                 </div>
@@ -409,9 +525,9 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
         {view.allDone &&
           (goNext && trip ? (
             <div className="px-2.5 py-8 text-center font-bold text-[#166534]">
-              {trip.n}회전 끝! 잠시 뒤 {trip.n + 1}회전이 나옵니다.
+              {trip.n}번째 운행 끝! 잠시 뒤 {trip.n + 1}번째 운행이 나옵니다.
               <button type="button" className="mt-3 block w-full cursor-pointer rounded-[10px] bg-[#0b2540] px-4 py-3 text-white" onClick={() => window.location.reload()}>
-                {trip.n + 1}회전 보기
+                {trip.n + 1}번째 운행 보기
               </button>
             </div>
           ) : (

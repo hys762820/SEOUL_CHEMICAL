@@ -31,7 +31,8 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, secondaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
+import { assignNextPreset, useTemplateOwner } from "./estimate-template";
+import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
 
@@ -93,6 +94,8 @@ function LoadedNote({ fields }: { fields: CustomerFields }) {
 }
 
 export function ReceiptForm({ today }: { today: string }) {
+  /** 로그인한 사람(이 사람의 브라우저에 저장한 견적서 양식을 쓴다) */
+  const owner = useTemplateOwner();
   const [input, setInput] = useState<ReceiptInput>(() => emptyReceipt(today));
   const [phoneQuery, setPhoneQuery] = useState("");
   const [selected, setSelected] = useState<CustomerDetail | null>(null);
@@ -242,8 +245,13 @@ export function ReceiptForm({ today }: { today: string }) {
     setResult(null);
 
     const next = withoutFilled(input);
-    // 010 으로 시작하면 핸드폰, 아니면 사무실번호 칸에 넣는다.
-    const phoneKey = phoneDigits(phoneQuery).startsWith("010") ? "mobile" : "officePhone";
+    // 010 으로 시작하면 핸드폰, 고른 단지의 관리사무소 팩스와 같으면 팩스, 아니면 사무실번호 칸에 넣는다.
+    const queryDigits = phoneDigits(phoneQuery);
+    const phoneKey = queryDigits.startsWith("010")
+      ? "mobile"
+      : candidate?.fax && phoneDigits(candidate.fax) === queryDigits
+        ? "fax"
+        : "officePhone";
     if (phoneQuery && !next[phoneKey]) next[phoneKey] = phoneQuery;
 
     const filled: Partial<CustomerFields> = {};
@@ -252,6 +260,9 @@ export function ReceiptForm({ today }: { today: string }) {
       for (const key of ["sido", "sigungu", "addressDetail"] as const) {
         if (!next[key].trim() && candidate[key]) next[key] = filled[key] = candidate[key];
       }
+      // 공동주택 공공자료면 관리사무소 전화 · 팩스도 빈 칸에 채운다
+      if (candidate.tel && !next.officePhone.trim()) next.officePhone = filled.officePhone = candidate.tel;
+      if (candidate.fax && !next.fax.trim()) next.fax = filled.fax = candidate.fax;
     }
     setInput(next);
     setAutoFilled(filled);
@@ -334,6 +345,8 @@ export function ReceiptForm({ today }: { today: string }) {
         saved = { status: "error", message: "저장 요청에 실패했습니다. 입력한 내용은 그대로 있습니다." };
       }
       if (saved.status === "saved") {
+        // 미리보기에서 고른 양식(있으면)을 이 접수에 이어 붙인다
+        assignNextPreset(owner, saved.receiptId);
         if (draftId.current) removeDraft(draftId.current);
         reset();
         setSavedOpen(true);
@@ -576,7 +589,7 @@ export function ReceiptForm({ today }: { today: string }) {
 
             <div className="-mx-5 min-h-0 flex-1 px-5 @min-[900px]:overflow-y-auto">
             <div {...panelProps(0)}>
-              {/* 전화번호 찾기와 아파트명은 넓으면 한 줄에 나란히 둔다. */}
+              {/* 전화번호 찾기와 거래처명은 넓으면 한 줄에 나란히 둔다. 아파트뿐 아니라 기업(B2B) 거래처도 받으므로 '거래처명'(2026-12-07 회사 피드백). */}
               <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-2">
               <div className="min-w-0">
               <PhoneSearch
@@ -593,11 +606,7 @@ export function ReceiptForm({ today }: { today: string }) {
                   </button>
                 )}
               </p>
-              {sourceUrl && (
-                <a href={sourceUrl} target="_blank" rel="noreferrer" className={`${secondaryButtonClass} mt-1`}>
-                  고른 AI 후보의 출처 확인 <span aria-hidden>↗</span>
-                </a>
-              )}
+              {/* '고른 후보를 지도 · 출처에서 확인' 링크는 뺐다(2026-12-08 담당자 요청). 후보 목록의 출처 표시는 그대로 */}
               {selected && !loading && <LoadedNote fields={selected.fields} />}
               {loadMessage && (
                 <p role="alert" className="mt-1 text-[12px] text-red-700">
@@ -605,7 +614,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 </p>
               )}
               </div>
-              {text("apartmentName", "아파트명", { required: true })}
+              {text("apartmentName", "거래처명", { required: true })}
               </div>
 
               {/* 넓으면 한 줄에 세 칸씩 놓아 상세주소까지 내리지 않고 보이게 한다. */}
@@ -775,7 +784,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
-                  <Field label="특이사항">
+                  <Field label="특이사항" hl="conditions">
                     <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
                   </Field>
                 </div>
@@ -886,7 +895,7 @@ function DraftsMenu({ drafts, onResume, onRemove }: { drafts: Draft[]; onResume:
                       onResume(draft);
                     }}
                   >
-                    <span className="block truncate text-[13.5px] font-bold text-ink">{draft.input.apartmentName || draft.phoneQuery || "아파트명 미입력"}</span>
+                    <span className="block truncate text-[13.5px] font-bold text-ink">{draft.input.apartmentName || draft.phoneQuery || "거래처명 미입력"}</span>
                     <span className="block truncate text-[12px] text-faint">
                       {when(draft.savedAt)}
                       {products.length > 0 && ` · ${products.join(", ")}`}

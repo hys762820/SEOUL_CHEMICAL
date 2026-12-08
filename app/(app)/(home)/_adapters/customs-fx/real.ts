@@ -9,7 +9,7 @@
 // (UNI-PASS 직접 주소 unipass.customs.go.kr:38010/ext/rest/trifFxrtInfoQry 는 UNI-PASS 전용 키가 따로 있어야 한다. 이 키로는 "존재하지 않는 인증키")
 
 import { cacheLife } from "next/cache";
-import { FX_CURRENCIES, type CustomsFxAdapter, type FxResult } from "./types";
+import { FX_CURRENCIES, type CustomsFxAdapter, type FxCode, type FxResult, type FxWeek } from "./types";
 
 const ENDPOINT = "https://apis.data.go.kr/1220000/retrieveTrifFxrtInfo/getRetrieveTrifFxrtInfo";
 const TIMEOUT_MS = 8000;
@@ -61,6 +61,20 @@ export function realCustomsFx(key: string): CustomsFxAdapter {
         isSample: false,
         rates: FX_CURRENCIES.map((c) => ({ code: c.code, country: c.country, rate: now.rates[c.code] ?? null, prevRate: prev?.rates[c.code] ?? null })),
       };
+    },
+    async getHistory(today, weeks): Promise<FxWeek[]> {
+      // 주마다 한 번씩(같은 주는 저장해 둔 값을 다시 쓴다). 한 주를 못 받아도 나머지는 보인다
+      const base = Date.parse(`${today}T00:00:00Z`);
+      const days = Array.from({ length: weeks }, (_, i) => new Date(base - i * 7 * 86_400_000).toISOString().slice(0, 10).replace(/-/g, ""));
+      const got = await Promise.all(days.map((d) => fetchWeek(key, d).catch(() => null)));
+      const byStart = new Map<string, FxWeek>();
+      for (const w of got) {
+        if (!w?.appliedFrom || byStart.has(w.appliedFrom)) continue;
+        const rates: FxWeek["rates"] = {};
+        for (const c of FX_CURRENCIES) if (w.rates[c.code] !== undefined) rates[c.code as FxCode] = w.rates[c.code];
+        byStart.set(w.appliedFrom, { appliedFrom: w.appliedFrom, rates });
+      }
+      return [...byStart.values()].sort((a, b) => a.appliedFrom.localeCompare(b.appliedFrom));
     },
   };
 }

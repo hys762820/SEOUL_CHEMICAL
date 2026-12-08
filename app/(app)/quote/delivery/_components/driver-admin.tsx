@@ -7,16 +7,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { loadDriverList, removeDriver, saveDriver } from "../actions";
 import { driverWarnings, EMPLOYMENT_LABEL, formatPhone, VEHICLE_TYPES } from "../_lib/drivers";
-import { AREA_GROUPS, tonLabel, type Driver } from "../_lib/fleet";
+import { tonLabel, type Driver } from "../_lib/fleet";
 import { DateField } from "./date-field";
 import { badge, btn, input, sectionTitle } from "./ui";
 
 type Row = Driver & { dirty?: boolean; isNew?: boolean };
-
-function areaOf(d: Driver): string {
-  const key = [...d.regions].sort().join(",");
-  return AREA_GROUPS.find((g) => [...g.regions].sort().join(",") === key)?.id ?? "all";
-}
 
 /** cm·kg 값 ↔ 화면의 m·톤 글자 */
 const toText = (v: number | undefined, div: number) => (v == null ? "" : String(Number((v / div).toFixed(2))));
@@ -59,7 +54,7 @@ export function DriverAdmin() {
   }
 
   async function remove(r: Row) {
-    if (!window.confirm(`${r.name} 기사를 지울까요?\n\n이미 확정한 회전은 기사 이름을 따로 갖고 있어 그대로 남습니다.`)) return;
+    if (!window.confirm(`${r.name} 기사를 지울까요?\n\n이미 확정한 운행은 기사 이름을 따로 갖고 있어 그대로 남습니다.`)) return;
     if (r.isNew) return setRows((list) => list?.filter((x) => x.id !== r.id) ?? null);
     setBusy(r.id);
     const res = await removeDriver(r.id);
@@ -87,7 +82,7 @@ export function DriverAdmin() {
         </button>
       </h2>
       <p className="mb-3 text-[12.5px] text-muted">
-        한 번 등록하면 계속 씁니다. 배차 계획에서는 여기 있는 기사 중 <b>오늘 나올 사람만</b> 고릅니다. <b>휴대폰</b>은 회전 안내 문자, <b>차량번호</b>는 출고지시서, <b>차 높이·길이·총중량</b>은 TMAP
+        한 번 등록하면 계속 씁니다. 배차 계획에서는 여기 있는 기사 중 <b>오늘 나올 사람만</b> 고릅니다. <b>휴대폰</b>은 운행 안내 문자, <b>차량번호</b>는 출고지시서, <b>차 높이·길이·총중량</b>은 TMAP
         화물차 경로(높이·중량 제한 길 피하기)에 쓰입니다. 비워 두면 차 톤수 기본값(높이 3.5m)을 씁니다. 위치 동의 날짜가 없으면 기사 위치를 받지 않습니다.
       </p>
       {error && <p className="mb-2 rounded-md border border-[#f3b4b4] bg-[#fdecec] px-3 py-2 text-[13px] text-[#8f1d1d]">{error}</p>}
@@ -144,15 +139,6 @@ export function DriverAdmin() {
                 </Field>
                 <Field label="총중량 (톤, 차+짐)">
                   <NumText value={toText(r.totalKg, 1000)} placeholder="11.5" onCommit={(t) => patch(r.id, { totalKg: fromText(t, 1000) })} />
-                </Field>
-                <Field label="주 방면">
-                  <select className={input} value={areaOf(r)} onChange={(e) => patch(r.id, { regions: AREA_GROUPS.find((g) => g.id === e.target.value)?.regions ?? [] })}>
-                    {AREA_GROUPS.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                  </select>
                 </Field>
                 <Field label="정직원 / 용달">
                   <select className={input} value={r.employment ?? ""} onChange={(e) => patch(r.id, { employment: (e.target.value || undefined) as Driver["employment"] })}>
