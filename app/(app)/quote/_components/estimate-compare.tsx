@@ -206,8 +206,9 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
           <div className="mt-8 grid min-h-[128px] grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-stretch gap-8 px-3">
             <div className="flex flex-col justify-between gap-8">
               <h2
-                className="pl-[0.9em] text-center leading-none font-extrabold tracking-[0.9em] whitespace-nowrap"
-                style={{ fontSize: `${Math.round(layout.titleSize * 1.25)}px`, fontFamily: 'Batang, "바탕", serif' }}
+                // 바탕체는 굵은 글꼴이 없어 얇은 테두리(0.6px)를 더해 조금 굵게 보이게 한다(2026-12-08 담당자 요청: 조금 크고 굵게)
+                className="pl-[0.9em] text-center leading-none font-extrabold tracking-[0.9em] whitespace-nowrap [-webkit-text-stroke:0.6px_currentColor]"
+                style={{ fontSize: `${Math.round(layout.titleSize * 1.36)}px`, fontFamily: 'Batang, "바탕", serif' }}
               >
                 見積書
               </h2>
