@@ -6,6 +6,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NOTICES_TABLE } from "./law-notices";
+import { noticeMentionNote } from "./item-mention";
+import { loadItemList } from "./item-list";
 import { LAW_WATCH, lawApplies } from "./law-watch";
 import { noticeRole, noticeState } from "./notice-view";
 import type { NoticeView } from "./notice-view";
@@ -46,16 +48,25 @@ function toView(r: Record<string, unknown>): NoticeView {
   };
 }
 
-/** 예고 전부(예고 내용 원문 빼고). 표가 아직 없으면 빈 목록(화면은 예고 칸 없이 그린다). */
+/**
+ * 예고 전부(예고 내용 원문은 화면에 넘기지 않는다). 표가 아직 없으면 빈 목록(화면은 예고 칸 없이 그린다).
+ * 70단계: 저장된 예고 내용(content_text)에서 우리 품목을 찾아 mentionNote("품목 언급: ○○" / "품목 언급 없음")만 붙인다(요청 없음).
+ */
 export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
   const out: NoticeView[] = [];
+  const items = await loadItemList(db);
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from(NOTICES_TABLE).select(COLUMNS).order("id").range(from, from + 999);
+    const { data, error } = await db.from(NOTICES_TABLE).select(`${COLUMNS}, content_text`).order("id").range(from, from + 999);
     if (error) {
       if (error.code === "PGRST205" || error.code === "42P01") return [];
       throw new Error(`예고 읽기 실패: ${error.message}`);
     }
-    out.push(...(data ?? []).map(toView));
+    out.push(
+      ...(data ?? []).map((r) => ({
+        ...toView(r),
+        mentionNote: noticeMentionNote(r.content_text == null ? null : String(r.content_text), String(r.title), items),
+      })),
+    );
     if (!data || data.length < 1000) break;
   }
   return out;

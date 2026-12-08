@@ -5,6 +5,7 @@
 import { BROAD_CHANGE_FIELDS, isBroadChangeField } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { customsApplies } from "./applicability";
+import { splitLawNote } from "./law-note";
 import type { Applies } from "./applicability";
 import { APPLIES_ORDER } from "./alert";
 import { HS_LIST, hsIndex } from "./hs-codes";
@@ -45,6 +46,8 @@ export type ChangeRow = {
   field: string;
   beforeValue: string | null;
   afterValue: string | null;
+  /** 법령 개정 줄(70단계): "품목 직접 관련: 가성소다" / "법령 전체 개정". 개정 이유를 못 본 줄은 null */
+  lawNote: string | null;
   applies: Applies;
   reviewed: boolean;
   revisedOn: string | null; // 개정일 YYYY-MM-DD (법령 공포·발령일, 세관장확인 적용 시작일)
@@ -361,7 +364,9 @@ function toChangeRow(r: any): ChangeRow {
     key: String(r.key),
     field: String(r.field),
     beforeValue: r.before_value == null ? null : String(r.before_value),
-    afterValue: r.after_value == null ? null : String(r.after_value),
+    // 법령 개정 줄의 품목 표시(70단계)는 after_value 둘째 줄 → lawNote 로 떼어 화면 글자는 예전과 같게
+    afterValue: r.after_value == null ? null : r.source === "law" ? splitLawNote(String(r.after_value)).text : String(r.after_value),
+    lawNote: r.source === "law" ? splitLawNote(r.after_value == null ? null : String(r.after_value)).note : null,
     applies: r.applies as Applies,
     reviewed: r.reviewed === true,
     revisedOn: r.revised_on == null ? null : String(r.revised_on).slice(0, 10),

@@ -8,7 +8,8 @@
 // - 원문 링크 = https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:<번호> (사람이 브라우저로 여는 주소. 우리 프로그램은 eur-lex 를 부르지 않는다:
 //   2026-12-04 robots.txt 부터 HTTP 202 빈 응답 = 자동 요청 확인 화면으로 보여 멈춤).
 // - 이용 조건: Commission Decision 2011/833/EU(상업·비상업 재사용 허용, 무료, 출처 표시·원뜻 왜곡 금지), 정본은 관보 전자판(Regulation (EU) No 216/2013).
-// - 품목 찾기(제목만, 본문 검색 없음)는 overseas-check.ts(euTitleMatch, 규제 단어 TITLE_RULE_PATTERNS)가 한다.
+// - 품목 찾기는 overseas-check.ts(제목: euTitleMatch, 규제 단어 TITLE_RULE_PATTERNS)가 한다. 70단계부터 규제 단어로만 걸린 새 문서는
+//   fetchActLines 로 본문 1번(하루 10건까지, readEuBodies·body-read.ts).
 // - 403·429·503 이거나 JSON 이 아닌 응답(사람 확인 화면일 수 있음)이면 SiteStopError 로 이 사이트만 멈춘다.
 // - CLP 부속서 VI 감시(2026-12-08, 68단계): clpAmendments = 2020 이후 CLP(32008R1272)를 고치는 법령(관계 amends, SPARQL 1번),
 //   fetchActLines = 새 개정만 영어 본문 HTML 1번(publications.europa.eu/resource/celex/…, robots 허용). 맞추기·이미 본 CELEX 는 _lib/eu-clp.ts.

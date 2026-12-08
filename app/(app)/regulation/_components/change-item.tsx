@@ -185,6 +185,11 @@ export function ChangeDetailBody({
             >
               {hazmatKind(c.field, c.beforeValue, c.afterValue) === "등급 변경" ? "해상 위험물 등급 변경" : `위험물 ${hazmatKind(c.field, c.beforeValue, c.afterValue)}`}
             </span>
+          ) : info.isLaw && c.lawNote ? (
+            // 70단계: 개정 이유에 우리 품목이 나오면 "품목 직접 관련: ○○", 아니면 "법령 전체 개정"
+            <span className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${c.lawNote === "법령 전체 개정" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
+              {c.lawNote}
+            </span>
           ) : !info.isLaw && alertsOff ? (
             <span className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
               알림 꺼짐

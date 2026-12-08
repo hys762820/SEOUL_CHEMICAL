@@ -42,6 +42,8 @@ import * as check from "./regulation-check";
 import type { Change, ChangeSource, CheckPlan, Fact, TableName } from "./regulation-check";
 import { getLawAdapter } from "../_adapters/law-go-kr";
 import { applyLawPlan, fetchLawVersions, findRevisionCause, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
+import { koItemMentions, lawRevisionNote } from "./item-mention";
+import { withLawNote } from "./law-note";
 import type { RevisionCause } from "./law-check";
 import { loadOverseasAlertDocs, overseasMailSince } from "./overseas-screen";
 import type { DbLawRow } from "./law-check";
@@ -785,7 +787,7 @@ async function runLawStep(ctx: {
   startedAt: Date;
   log: (line: string) => void;
   progress?: (text: string) => void;
-  items: readonly { no: number; nameKo: string; hs6: string }[]; // 할당관세 별표 비교(53단계)
+  items: readonly { no: number; nameKo: string; hs6: string; cas: string }[]; // 할당관세 별표 비교(53단계), 개정 이유 품목 표시(70단계)
 }): Promise<LawStepResult> {
   const { db, dryRun, simulate, startedAt, log } = ctx;
   const adapter = getLawAdapter();
@@ -878,6 +880,21 @@ async function runLawStep(ctx: {
         } else result.quotaNotice = quotaChangeNotice(d.diff, after, label);
       } catch (e) {
         fail(`별표 본문을 받지 못함(${(e instanceof Error ? e.message : String(e)).slice(0, 120)})`);
+      }
+    }
+    // 70단계: 개정이 나온 날 새 판의 제·개정 이유 1번 → 우리 품목 이름·CAS·HS 가 있으면 "품목 직접 관련: ○○", 없으면 "법령 전체 개정"
+    // (변경 내역 after_value 둘째 줄, law-note.ts). 못 받으면 표시 없이 그대로(개정 기록은 남긴다)
+    if (adapter.source === "real") {
+      for (const c of plan.changes) {
+        const u = plan.update.find((x) => x.changed && x.version.lawKey === c.key && x.version.name === c.name_ko);
+        if (!u || (u.version.kind === "admrul" && !/^\d+$/.test(u.version.versionKey))) continue;
+        try {
+          const reason = (await adapter.getRevisionReason(u.version.kind, u.version.versionKey)).filter((l) => l.trim() !== "<법제처 제공>").join("\n");
+          if (!reason.trim()) continue;
+          c.after_value = withLawNote(String(c.after_value ?? ""), lawRevisionNote(koItemMentions(reason, ctx.items)));
+        } catch (e) {
+          log(`개정 이유를 받지 못해 품목 표시 없이 둡니다(${c.name_ko}): ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`);
+        }
       }
     }
     result.changes = plan.changes;

@@ -52,6 +52,8 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     en: "urea", zh: "尿素", ja: "尿素", vi: "urê", de: "Harnstoff", sv: "urea",
     source: "Wikidata Q48318 (CAS 57-13-6, 2026-12-02), 중국어는 zh 별칭(aliases) '尿素'(2026-12-02 별칭 1번 조회). 이름표 '脲'은 한 글자라 다른 물질 제목에도 걸려 쓰지 않음",
     enCheck: "같음: 한국환경공단 \"Urea\"",
+    // 70단계(2026-12-08 담당자 결정): HS 표준품명 영어 "Urea Solution"(69단계 별칭 후보). "urea" 를 단어로 품고 있어 검색 요청은 늘리지 않는다(itemQueries)
+    enAlt: ["urea solution"], enAltSource: "HS 표준품명 영어(Urea Solution), 2026-12-08 70단계",
   },
   3: { // 제설용소금
     en: "sodium chloride", zh: "氯化钠", ja: "塩化ナトリウム", vi: "natri chloride", de: "Natriumchlorid", sv: "natriumklorid",
