@@ -14,7 +14,8 @@ import { useState } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
 import { hazmatKind } from "../_lib/hazmat-view";
 import { isDesignationField } from "../_lib/designation-view";
-import { UseQuestion, type UseItem } from "./use-question";
+/** "용도에 따라" 줄의 해당 품목(태그로 보여 주고 누르면 품목 상세). use 는 예전 질문 줄에 쓰던 값(지금 화면에는 안 씀) */
+type UseItem = { no: number; nameKo: string; use: string };
 import { StatusBadge } from "./law-group-row";
 import type { LawItems } from "../_lib/change-words";
 import type { ChangeDetail } from "../_lib/detail-actions";
@@ -209,8 +210,24 @@ export function ChangeDetailBody({
           <AppliesBadge applies={c.applies} />{" "}
           {c.applies === "용도에 따라" && uses.length > 0 ? null : <span className="text-ink">{APPLIES_MEANING[c.applies]}</span>}
         </p>
-        {/* 용도에 따라: 공통 설명 대신 법령마다 맞는 질문(품목마다), 등록된 용도, 품목 수입요건 보기 */}
-        {c.applies === "용도에 따라" && <UseQuestion lawName={info.isLaw ? (c.nameKo ?? c.key) : c.field} items={uses} />}
+        {/* 용도에 따라(71단계 보완): 품목마다 질문·등록된 용도 줄 대신 한 줄 + 해당 품목 태그(누르면 품목 상세) */}
+        {c.applies === "용도에 따라" && uses.length > 0 && (
+          <div className="mt-1 text-[13px] text-ink">
+            <p>이 법령은 용도에 따라 적용돼요(식품·의약품 원료 등)</p>
+            <p className="mt-1 flex flex-wrap gap-1">
+              {uses.map((u) => (
+                <Link
+                  key={u.no}
+                  href={viewHref(view, { tab: "items", item: u.no, itemsView: "list", page: 1, q: "" })}
+                  className="rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                  title={`${u.nameKo} 품목 상세 보기`}
+                >
+                  {u.no}. {u.nameKo}
+                </Link>
+              ))}
+            </p>
+          </div>
+        )}
         {detail?.appliesNote && <p className="mt-0.5 text-ink">{detail.appliesNote}</p>}
       </DetailSection>
 
