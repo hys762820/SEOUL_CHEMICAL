@@ -414,6 +414,21 @@ const SEAL_SLOT: Record<DesignKey, { x: number; y: number }> = {
   c5: { x: 90, y: 11 },
 };
 
+/** 직인 · 이미지 줄의 [자리] 고르기 */
+function PlaceSelect({ value, inlineLabel, onChange }: { value: "inline" | "free"; inlineLabel: string; onChange: (v: "inline" | "free") => void }) {
+  return (
+    <select
+      aria-label="자리"
+      className="h-8 flex-none rounded-md border border-line bg-white px-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+      value={value}
+      onChange={(e) => onChange(e.target.value as "inline" | "free")}
+    >
+      <option value="inline">{inlineLabel}</option>
+      <option value="free">원하는 위치</option>
+    </select>
+  );
+}
+
 /** 직인 · 이미지 줄의 작은 그림(없으면 '없음') */
 function Thumb({ src }: { src: string }) {
   return (
@@ -537,25 +552,45 @@ export function TemplateFields({
 
   const setSealSize = (size: number) => setDraft((prev) => ({ ...prev, sealSize: readSealSize(size) }));
 
-  async function pickSeal(file: File | undefined) {
-    if (!file) return;
-    if (!/\.(png|jpe?g)$/i.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) {
-      onMessage("PNG나 JPG 이미지 파일을 골라 주세요.");
-      return;
-    }
-    try {
-      const seal = await shrinkImage(file);
-      setDraft((prev) => ({ ...prev, seal }));
-    } catch {
-      onMessage("이미지를 읽지 못했습니다. PNG나 JPG 파일을 골라 주세요.");
-    }
-  }
 
   // 파일 창은 숨긴 입력을 버튼이 직접 연다(라벨로 감싸면 일부 브라우저 · 확대 화면에서 창이 안 뜰 때가 있다, 2026-12-08)
-  const sealInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const [dropping, setDropping] = useState(false);
   const [stampNote, setStampNote] = useState("");
+
+  const inlineLabel = draft.layout.design === "c1" ? "회사명 옆" : "대표자 이름 옆";
+
+  /** 대표자 직인을 원하는 위치의 이미지로 바꾼다(처음 자리는 디자인마다 정한 곳) */
+  function sealToFree() {
+    if (draft.stamps.length >= MAX_STAMPS) {
+      setStampNote(`${MAX_STAMPS}개를 다 넣어 옮길 수 없습니다. 하나를 지우고 다시 해 주세요.`);
+      return;
+    }
+    const id = `s${Date.now().toString(36)}`;
+    setDraft((prev) => ({
+      ...prev,
+      seal: "",
+      sealAt: null,
+      stamps: [
+        ...prev.stamps,
+        { id, name: "대표자 직인", image: prev.seal, ...SEAL_SLOT[prev.layout.design], size: Math.min(IMAGE_SIZE.max, Math.max(IMAGE_SIZE.min, Math.round(prev.sealSize * 1.6))), kind: "image" },
+      ],
+    }));
+    onActiveStamp?.(id);
+    setStampNote("대표자 직인을 원하는 위치로 바꿨습니다. 오른쪽 미리보기에서 끌어 옮기세요.");
+  }
+
+  /** 이 직인 · 이미지를 대표자 직인(이름 옆)으로. 원래 대표자 직인은 원하는 위치로 옮긴다 */
+  function stampToSeal(stamp: Stamp) {
+    setDraft((prev) => {
+      const rest = prev.stamps.filter((s) => s.id !== stamp.id);
+      const old: Stamp[] = prev.seal
+        ? [{ id: `s${Date.now().toString(36)}`, name: "예전 대표자 직인", image: prev.seal, ...SEAL_SLOT[prev.layout.design], size: Math.round(prev.sealSize * 1.6), kind: "image" }]
+        : [];
+      return { ...prev, seal: stamp.image, sealAt: null, sealSize: readSealSize(Math.round(stamp.size / 1.6)), stamps: [...rest, ...old] };
+    });
+    setStampNote(`'${stamp.name || "이미지"}'를 대표자 직인(${inlineLabel})으로 바꿨습니다.`);
+  }
 
   const setStamp = (id: string, patch: Partial<Stamp>) =>
     setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
@@ -569,6 +604,15 @@ export function TemplateFields({
     }
     try {
       setStampNote("이미지를 다듬는 중…");
+      // 대표자 직인이 아직 없으면 처음 넣는 것을 대표자 직인(이름 옆)으로 둔다
+      if (!draft.seal) {
+        const seal = await shrinkImage(file);
+        setDraft((prev) => ({ ...prev, seal, sealAt: null }));
+        const done = `대표자 직인으로 넣었습니다(${file.name}). 다른 자리에 찍으려면 [자리]를 '원하는 위치'로 바꾸세요.`;
+        onMessage(done);
+        setStampNote(done);
+        return;
+      }
       const image = await shrinkImage(file, kind === "stamp");
       const id = `s${Date.now().toString(36)}`;
       // 처음 자리: 직인은 '위와 같이 발주함' 서명 칸 근처, 이미지는 고른 디자인의 상호 · 로고 자리. 미리보기에서 끌어 옮긴다.
@@ -595,6 +639,7 @@ export function TemplateFields({
         <section className="grid gap-3">
           <h3 className="text-[14px] font-extrabold text-brand-navy">디자인</h3>
           {select("견적서 디자인", layout.design, Object.entries(ESTIMATE_DESIGNS), (v) => setLayout({ design: v as DesignKey }))}
+          {layout.design === "c1" && check("아래 칸을 나눠 비고는 오른쪽 칸에", layout.remarksRight, (v) => setLayout({ remarksRight: v }))}
           {layout.design !== "standard" && (
             <p className="-mt-1 rounded-md bg-[#fff7e0] px-3 py-2 text-[12px] leading-[1.6] text-[#7a5200]">
               공급자 값(회사명 · 주소 · 등록번호 · 전화 · 팩스)은 &lsquo;기본값&rsquo; 탭 값이 나옵니다. 공급자 표의 상호 칸과 4번의 로고 자리는 비어 있으니 &lsquo;기본값&rsquo; 탭의 <b>+ 이미지 추가</b>로 이미지를 넣고, 오른쪽 미리보기에서 끌어 위치를, 크기 막대로 크기를 맞추세요.
@@ -704,64 +749,22 @@ export function TemplateFields({
             <span className="text-[11.5px] text-faint">PNG·JPG, 흰 바탕 자동 정리 · 미리보기에서 끌어 옮김</span>
           </p>
           <ul className="mt-2 grid gap-1.5">
-            {/* 대표자 직인: 기본은 대표자 이름 옆(비교견적 1 은 회사명 옆). [자리]를 '원하는 위치'로 바꾸면 미리보기에서 끌어 옮긴다(2026-12-08 담당자 요청) */}
-            <li
-              className={`flex flex-wrap items-center gap-2 rounded-md border bg-white px-2 py-1.5 ${activeStamp === SEAL_STAMP_ID ? "border-brand-sky" : "border-line-soft"}`}
-              onPointerDown={() => draft.sealAt && onActiveStamp?.(SEAL_STAMP_ID)}
-            >
-              <Thumb src={draft.seal} />
-              <span className="flex-none text-[12.5px] font-semibold whitespace-nowrap text-ink">대표자 직인</span>
-              {draft.seal && (
-                <select
-                  aria-label="대표자 직인 자리"
-                  className="h-8 rounded-md border border-line bg-white px-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
-                  value={draft.sealAt ? "free" : "inline"}
-                  onChange={(e) => {
-                    const free = e.target.value === "free";
-                    setDraft((prev) => ({ ...prev, sealAt: free ? SEAL_SLOT[prev.layout.design] : null }));
-                    if (free) {
-                      onActiveStamp?.(SEAL_STAMP_ID);
-                      setStampNote("대표자 직인을 원하는 위치로 바꿨습니다. 오른쪽 미리보기에서 끌어 옮기세요.");
-                    }
-                  }}
-                >
-                  <option value="inline">{draft.layout.design === "c1" ? "회사명 옆" : "대표자 이름 옆"}</option>
-                  <option value="free">원하는 위치</option>
-                </select>
-              )}
-              {draft.seal && (
-                <SizeRange
-                  label="대표자 직인 크기"
-                  min={SEAL_SIZE.min}
-                  max={SEAL_SIZE.max}
-                  step={SEAL_SIZE.step}
-                  value={draft.sealSize}
-                  onChange={setSealSize}
-                  shown={`${Math.round((draft.sealSize / DEFAULT_TEMPLATE.sealSize) * 100)}%`}
-                />
-              )}
-              <span className="flex gap-1.5">
-                <button type="button" className={smallButtonClass} onClick={() => sealInput.current?.click()}>
-                  {draft.seal ? "바꾸기" : "넣기"}
+            {/* 직인 · 이미지를 한 목록으로(2026-12-08 담당자 요청: 대표자 직인과 추가가 겹쳐 하나로 통일).
+                줄마다 [자리]: 대표자 이름 옆(비교견적 1 은 회사명 옆, 한 개만) 또는 원하는 위치(미리보기에서 끌어 옮김) */}
+            {draft.seal && (
+              <li
+                className={`flex flex-wrap items-center gap-2 rounded-md border bg-white px-2 py-1.5 ${activeStamp === SEAL_STAMP_ID ? "border-brand-sky" : "border-line-soft"}`}
+                onPointerDown={() => draft.sealAt && onActiveStamp?.(SEAL_STAMP_ID)}
+              >
+                <Thumb src={draft.seal} />
+                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">대표자 직인</span>
+                <PlaceSelect value={draft.sealAt ? "free" : "inline"} inlineLabel={inlineLabel} onChange={(v) => (v === "free" ? sealToFree() : setDraft((prev) => ({ ...prev, sealAt: null })))} />
+                <SizeRange label="대표자 직인 크기" min={SEAL_SIZE.min} max={SEAL_SIZE.max} step={SEAL_SIZE.step} value={draft.sealSize} onChange={setSealSize} />
+                <button type="button" className={smallButtonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "", sealAt: null }))}>
+                  지우기
                 </button>
-                {draft.seal && (
-                  <button type="button" className={smallButtonClass} onClick={() => setDraft((prev) => ({ ...prev, seal: "" }))}>
-                    지우기
-                  </button>
-                )}
-              </span>
-              <input
-                ref={sealInput}
-                type="file"
-                // 확장자로 적는다. 형식 이름(MIME)만 적으면 일부 Windows 창에서 파일이 보이지 않는다.
-                accept=".png,.jpg,.jpeg"
-                hidden
-                onChange={(e) => {
-                  void pickSeal(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </li>
+              </li>
+            )}
             {draft.stamps.map((stamp) => {
               const range = stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE;
               return (
@@ -774,20 +777,14 @@ export function TemplateFields({
                   <Thumb src={stamp.image} />
                   <input
                     aria-label="이름"
-                    className="h-8 min-w-0 flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    className="h-8 min-w-[90px] flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
                     value={stamp.name}
                     maxLength={30}
                     placeholder="이름(예: 회사 로고)"
                     onChange={(e) => setStamp(stamp.id, { name: e.target.value })}
                   />
-                  <SizeRange
-                    label={`${stamp.name || "이미지"} 크기`}
-                    min={range.min}
-                    max={range.max}
-                    step={range.step}
-                    value={stamp.size}
-                    onChange={(size) => setStamp(stamp.id, { size })}
-                  />
+                  <PlaceSelect value="free" inlineLabel={inlineLabel} onChange={(v) => v === "inline" && stampToSeal(stamp)} />
+                  <SizeRange label={`${stamp.name || "이미지"} 크기`} min={range.min} max={range.max} step={range.step} value={stamp.size} onChange={(size) => setStamp(stamp.id, { size })} />
                   <button
                     type="button"
                     className={smallButtonClass}
@@ -798,6 +795,7 @@ export function TemplateFields({
                 </li>
               );
             })}
+            {!draft.seal && draft.stamps.length === 0 && <li className="px-1 text-[12px] text-faint">아직 없습니다. 처음 넣는 것은 대표자 직인(대표자 이름 옆)이 됩니다.</li>}
           </ul>
           <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
             {draft.stamps.length < MAX_STAMPS ? (

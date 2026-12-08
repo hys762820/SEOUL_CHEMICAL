@@ -181,6 +181,8 @@ const OLD_DESIGNS: Record<string, DesignKey> = { c2: "c1", c3: "c5" };
 export type EstimateLayout = {
   /** 견적서 디자인(기본 · 비교견적 1~3) */
   design: DesignKey;
+  /** 비교견적 1: 아래 칸을 나눠 견적조건은 왼쪽, 비고는 오른쪽에 적는다(2026-12-08 담당자 요청). false 면 모두 왼쪽 */
+  remarksRight: boolean;
   font: FontKey;
   /** 본문 글자 크기(px) */
   fontSize: number;
@@ -206,6 +208,7 @@ export type EstimateLayout = {
 
 export const DEFAULT_LAYOUT: EstimateLayout = {
   design: "standard",
+  remarksRight: false,
   font: "pretendard",
   fontSize: 12.5,
   titleSize: 28,
@@ -235,6 +238,7 @@ function readLayout(value: unknown): EstimateLayout {
   }
   return {
     design: saved.design && Object.hasOwn(ESTIMATE_DESIGNS, saved.design) ? saved.design : (OLD_DESIGNS[saved.design ?? ""] ?? DEFAULT_LAYOUT.design),
+    remarksRight: typeof saved.remarksRight === "boolean" ? saved.remarksRight : DEFAULT_LAYOUT.remarksRight,
     font: saved.font && Object.hasOwn(FONT_LABEL, saved.font) ? saved.font : DEFAULT_LAYOUT.font,
     fontSize: num(saved.fontSize, 10, 16, DEFAULT_LAYOUT.fontSize),
     titleSize: num(saved.titleSize, 18, 40, DEFAULT_LAYOUT.titleSize),

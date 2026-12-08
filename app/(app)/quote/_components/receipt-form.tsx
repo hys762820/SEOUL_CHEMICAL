@@ -32,7 +32,7 @@ import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
 import { assignNextPreset, useTemplateOwner } from "./estimate-template";
-import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, secondaryButtonClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
+import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PhoneSearch } from "./phone-search";
 
@@ -606,11 +606,7 @@ export function ReceiptForm({ today }: { today: string }) {
                   </button>
                 )}
               </p>
-              {sourceUrl && (
-                <a href={sourceUrl} target="_blank" rel="noreferrer" className={`${secondaryButtonClass} mt-1`}>
-                  고른 후보를 지도 · 출처에서 확인 <span aria-hidden>↗</span>
-                </a>
-              )}
+              {/* '고른 후보를 지도 · 출처에서 확인' 링크는 뺐다(2026-12-08 담당자 요청). 후보 목록의 출처 표시는 그대로 */}
               {selected && !loading && <LoadedNote fields={selected.fields} />}
               {loadMessage && (
                 <p role="alert" className="mt-1 text-[12px] text-red-700">

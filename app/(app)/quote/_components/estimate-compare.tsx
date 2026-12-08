@@ -10,6 +10,7 @@
 // - 테두리로 두르고, 화면 · PDF · 인쇄에서 같은 모양이다.
 
 import {
+  bankRows,
   conditionLines,
   estimateRows,
   estimateTotals,
@@ -30,17 +31,21 @@ const line = "border border-[#3c3c3c]";
 const cell = `${line} px-1.5 py-[5px]`;
 const head = `${line} bg-[#ececec] px-1.5 py-[5px] text-center font-semibold`;
 
+const cleanNote = (l: string) => l.replace(/^\s*(◈|※|-|\d+[).]|\(\d+\))\s*/, "").trim();
+const numbered = (lines: string[]) => lines.map(cleanNote).filter(Boolean).map((l, i) => `${i + 1}) ${l}`);
+
 /** 조건 칸의 줄: 앞의 기호(◈) · 번호를 떼고 '1) ' 처럼 다시 번호를 붙인다 */
 export function compareNotes(estimate: Estimate, template: EstimateTemplate, withValidity: boolean): string[] {
-  const clean = (l: string) => l.replace(/^\s*(◈|※|-|\d+[).]|\(\d+\))\s*/, "").trim();
-  const lines = [
-    ...(withValidity && template.validity.trim() ? [`유효기간 : ${template.validity.trim()}`] : []),
-    ...conditionLines(estimate, template),
-    ...remarkLines(estimate, template),
-  ]
-    .map(clean)
-    .filter(Boolean);
-  return lines.map((l, i) => `${i + 1}) ${l}`);
+  const g = compareNoteGroups(estimate, template, withValidity);
+  return numbered([...g.conditions, ...g.remarks]);
+}
+
+/** 견적조건(유효기간 포함)과 비고를 나눈 줄(번호 없음) */
+export function compareNoteGroups(estimate: Estimate, template: EstimateTemplate, withValidity: boolean): { conditions: string[]; remarks: string[] } {
+  return {
+    conditions: [...(withValidity && template.validity.trim() ? [`유효기간 : ${template.validity.trim()}`] : []), ...conditionLines(estimate, template)],
+    remarks: remarkLines(estimate, template),
+  };
 }
 
 export function ComparisonBody({ estimate, template, edit, blank }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit; blank: boolean }) {
@@ -67,6 +72,8 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
     ...(layout.columns.note ? [{ key: "note", name: "비고", width: "" }] : []),
   ];
   const span = columns.length;
+  // 아래 칸 가운데 선 자리: '공급가액' 앞 열들의 너비 합(%)
+  const leftPct = columns.slice(0, columns.findIndex((c) => c.key === "supply")).reduce((sum, c) => sum + (Number(c.width.match(/(\d+)%/)?.[1]) || 0), 0);
   const sumAt = columns.findIndex((c) => c.key === "supply");
   const withEmptyNote = design === "c4";
   const fill = Math.max(layout.blankRows, TABLE_ROWS[design] - rows.length - (withEmptyNote ? 1 : 0));
@@ -171,15 +178,34 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
     );
   };
 
-  const notes = compareNotes({ ...estimate, conditions: edit ? "" : estimate.conditions }, template, familyA);
-  const notesBox = (
-    <div className="w-full px-3 py-3 leading-[1.9]">
-      {edit && <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />}
-      {notes.map((l, i) => (
-        <p key={i} className={`text-[0.92em] ${edit ? "text-muted" : ""}`}>
-          {l}
-        </p>
+  // 아래 칸 글: 비교견적 1 에서 '비고는 오른쪽'을 켜면 견적조건(왼쪽) · 비고(오른쪽)로 나눈다
+  const groups = compareNoteGroups({ ...estimate, conditions: edit ? "" : estimate.conditions }, template, familyA);
+  const split = familyA && layout.remarksRight;
+  const leftNotes = split ? numbered(groups.conditions) : numbered([...groups.conditions, ...groups.remarks]);
+  const rightNotes = split ? numbered(groups.remarks) : [];
+  const noteLines = (lines: string[]) =>
+    lines.map((l, i) => (
+      <p key={i} className={`text-[0.92em] ${edit ? "text-muted" : ""}`}>
+        {l}
+      </p>
+    ));
+  // 입금계좌: 공급자 표 양식(2 · 3)은 아래 칸 맨 아래에 적는다(2026-12-08 담당자 요청)
+  const bank = bankRows(template);
+  const bankLine = !familyA && bank.length > 0 && (
+    <p className="mt-auto pt-3 text-[0.92em]">
+      {bank.map(([name, value], i) => (
+        <span key={name} className={i > 0 ? "ml-4" : ""}>
+          {i === 0 ? "◈ " : ""}
+          {name} : {value}
+        </span>
       ))}
+    </p>
+  );
+  const notesBox = (
+    <div className="flex w-full flex-col px-3 py-3 leading-[1.9]">
+      {edit && <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />}
+      {noteLines(leftNotes)}
+      {bankLine}
     </div>
   );
 
@@ -324,12 +350,14 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
       </table>
 
       {/* 조건 칸: 기본 높이 218px(예전 종이 끝까지 채우던 높이의 절반, 2026-12-08 담당자 요청). 글이 많으면 아래로 늘어난다.
-          A 는 왼쪽 절반에 글, 오른쪽 절반은 빈 칸 */}
+          A 는 두 칸으로 나누고, 가운데 선을 위 품목 표의 '공급가액' 열 왼쪽 선에 맞춘다(2026-12-08 담당자 요청). */}
       <div className={`-mt-px flex min-h-[218px] ${line}`}>
         {familyA ? (
           <>
-            <div className="flex w-1/2 flex-col border-r border-[#3c3c3c]">{notesBox}</div>
-            <div className="w-1/2" />
+            <div className="flex flex-none flex-col border-r border-[#3c3c3c]" style={{ width: `${leftPct}%` }}>
+              {notesBox}
+            </div>
+            <div className="min-w-0 flex-1 px-3 py-3 leading-[1.9]">{noteLines(rightNotes)}</div>
           </>
         ) : (
           notesBox
