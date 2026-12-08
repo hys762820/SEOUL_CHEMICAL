@@ -600,8 +600,10 @@ table.hist{width:100%;border-collapse:collapse;font-size:13px}
 .link{color:var(--blue);font-size:12px;font-weight:600;margin-left:6px;text-decoration:underline;text-underline-offset:3px}
 .dw-scrim{position:fixed;inset:0;background:rgba(10,20,35,.38);opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}
 .dw-scrim.open{opacity:1;pointer-events:auto}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:#fff;z-index:55;transform:translateX(102%);transition:transform .26s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(10,20,35,.18)}
-.drawer.open{transform:none}
+/* 수신처 보기: 화면 가운데 창 (2026-12-08, 전에는 오른쪽에 붙은 서랍). 높이는 내용만큼, 넘치면 .dw-body 안에서 스크롤 */
+.drawer{position:fixed;top:50%;left:50%;width:min(720px,calc(100% - 48px));max-height:calc(100% - 48px);background:#fff;z-index:55;border-radius:16px;overflow:hidden;transform:translate(-50%,-50%) scale(.96);opacity:0;visibility:hidden;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility 0s linear .2s;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(10,20,35,.35)}
+.drawer.open{transform:translate(-50%,-50%);opacity:1;visibility:visible;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility 0s}
+.drawer .dw-body{min-height:0}
 .dw-h{padding:20px 22px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
 .dw-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .dw-top h3{margin:2px 0 0;font-size:19px;letter-spacing:-.4px;display:flex;align-items:center;gap:8px}
@@ -1239,6 +1241,12 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .hfilters .hf-f .btn{height:32px;font-size:12.5px}
 /* 지역별 강설 예보 막대표: 특보를 '대설경보 / 대설주의보'로 적으면서 값 칸을 넓힘 (2026-12-08) */
 .rc-card .rk-row,#tiles~* .rk-row,.wx-main .rk-row{grid-template-columns:16px 38px minmax(60px,1fr) 78px 50px 20px}
+/* 지역 이름 옆 빨간 (알림 대상 수) (2026-12-09). 한 곳이라도 있으면 이름 칸을 넓힌다(경기(108)까지 한 줄) */
+.rb-cnt{color:#D92D20;font-weight:750;font-size:13px;margin-left:1px}
+/* 타일형: 이름 옆 빨간 알약(봉투 + 알림 대상 수) (2026-12-09) */
+.tile .t-cnt{display:inline-flex;align-items:center;gap:3px;margin-left:6px;vertical-align:2px;background:#E5372B;color:#fff;border-radius:999px;padding:1px 7px 1px 5px;font-size:11.5px;font-weight:800}
+.tile .t-cnt svg{width:12px;height:12px;flex:none}
+.rc-card .rk-list.has-n .rk-row,.wx-main .rk-list.has-n .rk-row{grid-template-columns:16px 80px minmax(50px,1fr) 78px 50px 20px}
 .wx-main .rk-row.l3 .rb-v{font-size:12.5px}
 .wx-main .rk-row .rb-v svg{flex:none}
 /* 지역별 강설 예보: 막대형(A)·타일형(B)을 바꿔도 상자 크기·범례 자리가 그대로이게 목록 칸 높이를 232px로 고정 (2026-12-08) */
