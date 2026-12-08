@@ -100,6 +100,8 @@ export function LawsTab({
     if (!r || r.items.length === 0) return r?.note ? "확인 필요" : noneText;
     return r.items.length > 1 ? `${r.items[0].nameKo} 외 ${r.items.length - 1}` : r.items[0].nameKo;
   };
+  // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames)
+  const itemNamesOf = (r: LawItems | null | undefined) => (r && !r.all && r.items.length > 1 ? r.items.map((i) => i.nameKo) : undefined);
 
   const rowsView: MasterRow[] = pageRows.map((e) =>
     e.g
@@ -107,6 +109,7 @@ export function LawsTab({
           key: e.key,
           href: viewHref(view, { sel: e.key, page }),
           item: itemText(e.g.related, "-"),
+          itemNames: itemNamesOf(e.g.related),
           title: e.g.name,
           sub: e.g.latest ? `${e.g.latest.role} · ${e.g.latest.revisionType}` : "아직 확인 전",
           date: `시행 ${dotDate(e.g.shownEffective)}`,
@@ -115,6 +118,7 @@ export function LawsTab({
           key: e.key,
           href: viewHref(view, { sel: e.key, page }),
           item: itemText(antidumping!.related, "해당 품목 없음"),
+          itemNames: itemNamesOf(antidumping!.related),
           title: AD_GROUP_NAME,
           sub: `규칙 ${antidumping!.view.rules.filter((r) => r.kind === "부령").length} · 잠정 고시 ${antidumping!.view.rules.filter((r) => r.kind !== "부령").length}`,
           date: `최근 공포 ${dotDate(antidumping!.view.latestPromulgatedOn)}`,

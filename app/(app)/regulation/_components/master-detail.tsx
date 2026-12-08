@@ -32,6 +32,11 @@ export type MasterRow = {
   key: string; // ?sel= 값
   href: string; // 이 줄을 고르는 주소
   item: ReactNode; // 품목 칸(글자, 링크 아님: 줄 전체가 링크)
+  /**
+   * 품목이 여러 개일 때 전체 이름(2026-12-08). 있으면 품목 칸을 두 줄로: 첫 품목 이름(칸보다 길 때만 "…") / 아래 작은 회색 "외 N개".
+   * 마우스를 올리면 전체 이름("글루콘산소다, 인산, …")이 뜬다. 없거나 하나면 item 글자 그대로 한 줄
+   */
+  itemNames?: string[];
   title: string; // 이름(굵게, 한 줄로 자르고 전체는 title)
   titleLang?: string;
   sub?: ReactNode; // 이름 아래 작은 회색 한 줄
@@ -95,7 +100,15 @@ export function MasterDetail({
                         on ? MD_SELECTED_BG : "hover:bg-canvas"
                       }`}
                     >
-                      {!noItem && <span className="min-w-0 truncate text-[13px] font-semibold text-brand-navy">{markNode(r.item, highlight)}</span>}
+                      {!noItem &&
+                        (r.itemNames && r.itemNames.length > 1 ? (
+                          <span className="min-w-0" title={r.itemNames.join(", ")}>
+                            <span className="block truncate text-[13px] leading-snug font-semibold text-brand-navy">{markNode(r.itemNames[0], highlight)}</span>
+                            <span className="block text-[11.5px] leading-snug text-muted">외 {r.itemNames.length - 1}개</span>
+                          </span>
+                        ) : (
+                          <span className="min-w-0 truncate text-[13px] font-semibold text-brand-navy">{markNode(r.item, highlight)}</span>
+                        ))}
                       <span className="min-w-0">
                         <span lang={r.titleLang} title={r.title} className="block truncate text-[14px] leading-snug font-bold text-ink">
                           <Marked text={r.title} terms={highlight} />

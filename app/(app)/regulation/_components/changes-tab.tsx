@@ -181,6 +181,9 @@ export function ChangesTab({
     const first = itemByNo.get(nos[0])?.nameKo ?? String(nos[0]);
     return nos.length > 1 ? `${first} 외 ${nos.length - 1}` : first;
   };
+  // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames). 모든 품목·하나뿐이면 undefined
+  const itemNamesOf = (related: LawItems | null | undefined): string[] | undefined =>
+    related && !related.all && related.items.length > 1 ? related.items.map((i) => itemByNo.get(i.no)?.nameKo ?? i.nameKo) : undefined;
 
   // 걸린 조건 칩: 화면에서 뺀 거르기(구분·변경 내용·적용 여부)가 예전 주소로 걸려 왔을 때만. ✕ 는 그 조건만 푼다
   const appliesShort = (c: AppliesCode) =>
@@ -340,6 +343,7 @@ export function ChangesTab({
       key: String(n.id),
       href: viewHref(view, { sel: String(n.id) }),
       item: itemText(lawItems.get(n.lawName) ?? null, null),
+      itemNames: itemNamesOf(lawItems.get(n.lawName)),
       title: n.title,
       sub: `${n.agency ? "행정예고" : `${n.kind}예고`} · ${n.agency ?? n.ministry ?? ""}`.replace(
         / · $/,
@@ -391,6 +395,7 @@ export function ChangesTab({
       item: info.isLaw && !isDesignationField(c.field)
         ? itemText(relatedFor(c), null)
         : itemText(null, c.itemNo),
+      itemNames: info.isLaw && !isDesignationField(c.field) ? itemNamesOf(relatedFor(c)) : undefined,
       title: info.name,
       sub: `${info.kind} · ${info.role}`,
       date: info.dateMain,

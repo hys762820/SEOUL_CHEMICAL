@@ -56,6 +56,8 @@ export function OverseasTab({
     key: String(r.id),
     href: viewHref(view, { sel: String(r.id) }),
     // 70단계: HS 6자리로만 걸린 줄은 품목이 있어도 "확인 필요"
+    // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames)
+    itemNames: !isHs6Only(r.matchedTerms) && r.itemNos.length > 1 ? r.itemNos.map((n) => nameOf.get(n) ?? String(n)) : undefined,
     item: isHs6Only(r.matchedTerms) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
     title: r.titleKo ?? r.title,
     titleLang: r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country],
