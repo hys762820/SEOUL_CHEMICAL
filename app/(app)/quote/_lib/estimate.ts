@@ -176,11 +176,13 @@ export type ExtraCell = { label: string; value: string };
  */
 export const ESTIMATE_DESIGNS = {
   standard: "기본 견적서 (서울케미칼)",
-  c1: "비교견적 1 · 한자 제목 (見積書)",
-  c5: "비교견적 2 · 한글 제목 (견 적 서)",
-  c4: "비교견적 3 · 제목 없음 (로고 자리)",
+  c1: "한자 견적서 (見積書)",
+  c5: "한글 견적서 (견 적 서)",
+  c4: "자유 견적서 (제목 없이 로고 자리)",
 } as const;
 export type DesignKey = keyof typeof ESTIMATE_DESIGNS;
+/** 버튼 · 목록에 쓰는 짧은 이름(2026-12-08 담당자 요청: 숫자 대신 이름으로) */
+export const DESIGN_SHORT: Record<DesignKey, string> = { standard: "기본 견적서", c1: "한자 견적서", c5: "한글 견적서", c4: "자유 견적서" };
 /** 지운 디자인 → 남긴 디자인 */
 const OLD_DESIGNS: Record<string, DesignKey> = { c2: "c1", c3: "c5" };
 

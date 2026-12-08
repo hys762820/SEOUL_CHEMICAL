@@ -5,11 +5,11 @@
 // 값은 이 컴퓨터의 브라우저에만, 로그인한 사람별로 저장한다(estimate-template.tsx). 다른 사람의 기본값에 영향이 없다.
 // 맨 위 '양식 보관함'(2026-12-07 회사 피드백): 계열사마다 다른 상호·양식을 이름을 붙여 여러 개 저장해 두고, 접수·견적서 화면에서 골라 쓴다.
 //   - '기본 양식'을 고치면 지금처럼 적용 범위를 골라 저장한다(새 접수에 자동 적용).
-//   - 이름 붙인 양식을 고르면 그 양식을 고치고 '양식 저장'으로 덮어쓴다(견적서마다 골라야 적용).
+//   - 이름 붙인 양식을 고르면 그 양식을 고치고 위쪽 '고친 내용 저장'으로 덮어쓴다(견적서마다 골라야 적용).
 
 import { useEffect, useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
-import { DEFAULT_TEMPLATE, ESTIMATE_DESIGNS, SEAL_STAMP_ID, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
+import { DEFAULT_TEMPLATE, DESIGN_SHORT, ESTIMATE_DESIGNS, SEAL_STAMP_ID, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
 import { FitPage } from "./fit-page";
 import {
@@ -67,7 +67,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
     if (groupOf(shown) === next) return;
     const first = defaultGroup === next ? "" : presets.find((p) => groupOf(p.template) === next)?.id;
     if (first !== undefined) switchTo(first);
-    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 아래 디자인 1~3 중 하나를 누르고 '새 양식으로 저장'으로 이름을 붙여 저장하세요.");
+    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 아래 디자인(한자 · 한글 · 자유 견적서) 중 하나를 누르고 [양식 관리 ▾] → '새 양식으로 저장'으로 이름을 붙여 저장하세요.");
   }
   /** 비교견적 디자인 바로 고르기 */
   const setDesign = (design: DesignKey) => setDraft((prev) => ({ ...prev, layout: { ...prev.layout, design } }));
@@ -170,7 +170,8 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
               if (problem) setMessage(problem);
             }}
           >
-            {preset ? "양식 저장" : "저장"}
+            {/* 위쪽은 '고친 내용 저장'(지금 양식에 덮어쓰기), 왼쪽 [양식 관리 ▾]는 새로 저장 · 이름 변경 · 삭제(2026-12-08 담당자 요청: 이름이 같아 헷갈림) */}
+            {preset ? "고친 내용 저장" : "저장"}
           </button>
         </div>
       </div>
@@ -197,7 +198,8 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                     key={key}
                     type="button"
                     aria-pressed={group === key}
-                    className={`h-8 cursor-pointer rounded-full border px-3.5 text-[12.5px] font-bold ${group === key ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
+                    // 종류는 하늘색 칩(아래 '기본값 | 양식' 탭 · 남색 버튼과 구분, 2026-12-08 담당자 요청)
+                    className={`h-8 cursor-pointer rounded-full border px-3.5 text-[12.5px] font-bold ${group === key ? "border-brand-sky bg-brand-sky text-white" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
                     onClick={() => pickGroup(key)}
                   >
                     {GROUP_LABEL[key]}
@@ -222,21 +224,22 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                 <span className="w-[72px] flex-none text-[13px] font-extrabold text-brand-navy">디자인</span>
                 {(Object.keys(ESTIMATE_DESIGNS) as DesignKey[])
                   .filter((key) => key !== "standard")
-                  .map((key, i) => (
+                  .map((key) => (
                     <button
                       key={key}
                       type="button"
                       aria-pressed={shown.layout.design === key}
                       title={ESTIMATE_DESIGNS[key]}
-                      className={`h-8 min-w-8 cursor-pointer rounded-full border px-2 text-[12.5px] font-bold ${shown.layout.design === key ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
+                      // 디자인은 테두리 칩(고르면 하늘색 테두리 · 연한 바탕)이라 위 종류 칩과도 구분된다
+                      className={`h-8 cursor-pointer rounded-full border px-3 text-[12.5px] font-bold ${shown.layout.design === key ? "border-brand-sky bg-brand-sky-pale text-[#0f6d96]" : "border-line bg-white text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
                       onClick={() => setDesign(key)}
                     >
-                      {i + 1}
+                      {DESIGN_SHORT[key]}
                     </button>
                   ))}
               </div>
             )}
-            {/* 양식 저장 · 이름 변경 · 기본 양식으로 지정 · 삭제를 [양식 저장 ▾] 한 버튼의 메뉴로(2026-12-08 담당자 요청: 버튼 네 개가 지저분함) */}
+            {/* 새 양식으로 저장 · 이름 변경 · 기본 양식으로 지정 · 삭제를 [양식 관리 ▾] 한 버튼의 메뉴로(2026-12-08 담당자 요청: 버튼 네 개가 지저분함) */}
             <div className="mt-3 flex items-center gap-2">
               <PresetMenu
                 full={presets.length >= MAX_PRESETS}
@@ -555,7 +558,7 @@ function NameDialog({
   );
 }
 
-/** [양식 저장 ▾] 메뉴: 새 양식으로 저장 · (이름 붙인 양식이면) 이름 변경 · 기본 양식으로 지정 · 삭제 */
+/** [양식 관리 ▾] 메뉴: 새 양식으로 저장 · (이름 붙인 양식이면) 이름 변경 · 기본 양식으로 지정 · 삭제 */
 function PresetMenu({
   full,
   named,
@@ -604,7 +607,7 @@ function PresetMenu({
   return (
     <div ref={box} className="relative">
       <button type="button" aria-haspopup="menu" aria-expanded={open} className={smallButtonClass} onClick={() => setOpen((v) => !v)}>
-        양식 저장 <span aria-hidden className="ml-0.5 text-[10px]">▾</span>
+        양식 관리 <span aria-hidden className="ml-0.5 text-[10px]">▾</span>
       </button>
       {open && (
         <div role="menu" className="absolute top-full left-0 z-30 mt-1 min-w-[180px] overflow-hidden rounded-lg border border-line bg-white py-1 shadow-lg">

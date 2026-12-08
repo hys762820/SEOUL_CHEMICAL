@@ -10,6 +10,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   DEFAULT_TEMPLATE,
+  DESIGN_SHORT,
   ESTIMATE_DESIGNS,
   FONT_LABEL,
   SEAL_STAMP_ID,
@@ -150,7 +151,8 @@ export type TemplatePreset = { id: string; name: string; savedAt: string; templa
 /** 자사 견적 · 비교견적 묶음(디자인으로 정한다, 2026-12-08) */
 export const groupOf = (template: EstimateTemplate): TemplateGroup => (template.layout.design === "standard" ? "own" : "compare");
 /** 양식 고르기 목록의 칸 */
-export const presetOptions = (presets: TemplatePreset[]): TemplateOption[] => presets.map((p) => ({ id: p.id, name: p.name, group: groupOf(p.template) }));
+export const presetOptions = (presets: TemplatePreset[]): TemplateOption[] =>
+  presets.map((p) => ({ id: p.id, name: p.name, group: groupOf(p.template), tag: p.template.layout.design === "standard" ? undefined : DESIGN_SHORT[p.template.layout.design] }));
 
 const presetKeyOf = (owner: string) => `${PRESETS_KEY}:${owner}`;
 const assignKeyOf = (owner: string) => `${ASSIGN_KEY}:${owner}`;

@@ -10,11 +10,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 export type TemplateGroup = "own" | "compare";
-export type TemplateOption = { id: string; name: string; group?: TemplateGroup };
+/** tag: 목록에 붙는 작은 표시(비교견적 디자인 이름 등). 같은 tag 끼리 모아 보여 준다 */
+export type TemplateOption = { id: string; name: string; group?: TemplateGroup; tag?: string };
 export const GROUP_LABEL: Record<TemplateGroup, string> = { own: "자사 견적", compare: "비교견적" };
 
 /** 검색 칸을 보여 주는 양식 수(기본 양식 제외) */
-const SEARCH_FROM = 7;
+const SEARCH_FROM = 5;
 /** 목록 최대 높이(px). 6줄쯤 */
 const LIST_MAX = 252;
 
@@ -53,11 +54,13 @@ export function TemplateSelect({
   const id = useId();
 
   const [tab, setTab] = useState<TemplateGroup | "all">("all");
-  const all: TemplateOption[] = [{ id: "", name: "기본 양식", group: defaultGroup }, ...options];
+  // 저장 양식이 많아도 찾기 쉽게: 디자인(tag)별로 모으고 그 안에서 이름 순(2026-12-08 담당자 요청)
+  const sorted = [...options].sort((a, b) => (a.tag ?? "").localeCompare(b.tag ?? "", "ko") || a.name.localeCompare(b.name, "ko"));
+  const all: TemplateOption[] = [{ id: "", name: "기본 양식", group: defaultGroup }, ...sorted];
   const q = query.trim().toLowerCase();
   const filter = group ?? tab;
   const grouped = filter === "all" ? all : all.filter((o) => (o.group ?? "own") === filter);
-  const shown = q ? grouped.filter((o) => o.name.toLowerCase().includes(q)) : grouped;
+  const shown = q ? grouped.filter((o) => `${o.name} ${o.tag ?? ""}`.toLowerCase().includes(q)) : grouped;
   // 묶음 버튼: 부르는 쪽이 묶음을 정하지 않았고, 비교견적 양식이 하나라도 있을 때
   const showTabs = !group && all.some((o) => o.group === "compare");
   const current = all.find((o) => o.id === value) ?? all[0];
@@ -174,7 +177,7 @@ export function TemplateSelect({
                   setQuery(e.target.value);
                   setActive(0);
                 }}
-                placeholder="양식 이름 검색"
+                placeholder="양식 이름 · 디자인 검색"
                 aria-label="양식 이름 검색"
                 aria-controls={`${id}-list`}
                 className="h-8 w-full rounded-md border border-line bg-[#f6f8fb] px-2.5 text-[13px] outline-none focus:border-brand-sky focus:bg-white"
@@ -201,7 +204,8 @@ export function TemplateSelect({
                     {selected ? "✓" : ""}
                   </span>
                   <span className="min-w-0 flex-1 truncate">{option.name}</span>
-                  {filter === "all" && option.group === "compare" && <span className="shrink-0 rounded border border-line px-1 text-[10.5px] text-muted">비교</span>}
+                  {option.tag && <span className="shrink-0 rounded border border-[#bfe0f0] bg-[#f3fafe] px-1.5 text-[10.5px] font-semibold text-[#17739c]">{option.tag}</span>}
+                  {filter === "all" && option.group === "compare" && !option.tag && <span className="shrink-0 rounded border border-line px-1 text-[10.5px] text-muted">비교</span>}
                   {option.id === "" && <AutoBadge />}
                 </li>
               );
