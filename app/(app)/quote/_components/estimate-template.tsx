@@ -418,7 +418,7 @@ const SEAL_SLOT: Record<DesignKey, { x: number; y: number }> = {
 };
 
 /** 직인 · 이미지 한 줄: [그림 | 이름 | 크기(짧은 막대) | 자리 | ×](2026-12-08 담당자 요청: 막대가 길 필요 없음) */
-const ROW = "flex items-center gap-2 rounded-md border bg-white px-2 py-1.5";
+const ROW = "flex min-w-0 items-center gap-1.5 rounded-md border bg-white px-2 py-1.5";
 
 /** 줄 끝의 작은 지우기 버튼 */
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -438,14 +438,16 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
 /** 직인 · 이미지 줄의 [자리] 고르기 */
 function PlaceSelect({ value, inlineLabel, onChange }: { value: "inline" | "free"; inlineLabel: string; onChange: (v: "inline" | "free") => void }) {
   return (
+    // 짧은 이름으로 좁게(2026-12-08 담당자 요청: 줄 끝이 스크롤 막대에 가려짐). 마우스를 올리면 뜻이 나온다
     <select
       aria-label="자리"
-      className="h-7 flex-none rounded-md border border-line bg-white px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+      title={value === "inline" ? `${inlineLabel}에 찍습니다` : "미리보기에서 끌어 원하는 자리로 옮깁니다"}
+      className="h-7 w-[76px] flex-none rounded-md border border-line bg-white px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
       value={value}
       onChange={(e) => onChange(e.target.value as "inline" | "free")}
     >
       <option value="inline">{inlineLabel}</option>
-      <option value="free">원하는 위치</option>
+      <option value="free">원하는 곳</option>
     </select>
   );
 }
@@ -477,7 +479,7 @@ function SizeRange({ label, min, max, step, value, onChange, shown }: { label: s
         max={max}
         step={step}
         value={value}
-        className="h-1 w-[72px] cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
+        className="h-1 w-[56px] cursor-pointer appearance-none rounded-full outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-sky [&::-moz-range-thumb]:size-2.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-brand-navy [&::-webkit-slider-thumb]:size-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-brand-navy"
         style={{ background: `linear-gradient(to right, var(--color-brand-navy) ${((value - min) / (max - min)) * 100}%, var(--color-line) 0)` }}
         onChange={(e) => onChange(Number(e.target.value))}
       />
@@ -580,7 +582,7 @@ export function TemplateFields({
   // 결과 안내는 칸 안에 글로 남기지 않고 화면 아래 작은 알림으로(2026-12-08 담당자 요청: 글이 쌓여 화면이 어지러움)
   const setStampNote = onMessage;
 
-  const inlineLabel = draft.layout.design === "c1" ? "회사명 옆" : "대표자 이름 옆";
+  const inlineLabel = draft.layout.design === "c1" ? "회사명 옆" : "이름 옆";
   /** 이 디자인에 찍는 직인 · 이미지만 목록에 보인다(디자인마다 따로, 2026-12-08 담당자 요청) */
   const shownStamps = stampsOfDesign(draft);
 
@@ -601,7 +603,7 @@ export function TemplateFields({
       ],
     }));
     onActiveStamp?.(id);
-    setStampNote("대표자 직인을 원하는 위치로 바꿨습니다. 오른쪽 미리보기에서 끌어 옮기세요.");
+    setStampNote("대표자 직인을 '원하는 곳'으로 바꿨습니다. 오른쪽 미리보기에서 끌어 옮기세요.");
   }
 
   /** 이 직인 · 이미지를 대표자 직인(이름 옆)으로. 원래 대표자 직인은 원하는 위치로 옮긴다 */
@@ -632,7 +634,7 @@ export function TemplateFields({
       if (!draft.seal) {
         const seal = await shrinkImage(file);
         setDraft((prev) => ({ ...prev, seal, sealAt: null }));
-        const done = `대표자 직인으로 넣었습니다(${file.name}). 다른 자리에 찍으려면 [자리]를 '원하는 위치'로 바꾸세요.`;
+        const done = `대표자 직인으로 넣었습니다(${file.name}). 다른 자리에 찍으려면 [자리]를 '원하는 곳'으로 바꾸세요.`;
         onMessage(done);
         setStampNote(done);
         return;

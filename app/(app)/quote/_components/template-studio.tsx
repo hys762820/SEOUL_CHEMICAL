@@ -217,7 +217,8 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
             </div>
           </div>
           <div className="relative min-h-0 flex-1">
-            <div className="h-full overflow-y-auto px-5 pt-5 pb-6">
+            {/* 오른쪽은 스크롤 막대 자리만큼 더 비운다(줄 끝 버튼이 막대에 가리지 않게) */}
+            <div className="h-full overflow-y-auto pt-5 pr-6 pb-6 pl-5 [scrollbar-gutter:stable]">
               <TemplateFields tab={tab} draft={shown} setDraft={setDraft} onMessage={setMessage} activeStamp={activeStamp} onActiveStamp={setActiveStamp} />
             </div>
             {/* 위·아래 경계에서 글이 서서히 사라지게 덮는 흰 띠(스크롤 막대는 가리지 않는다) */}
