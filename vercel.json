@@ -1,0 +1,28 @@
+{
+  "schedules": {
+    "weather-collect": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/weather-collect",
+      "requestMethod": "GET"
+    },
+    "regulation-check": {
+      "schedule": "30 7 * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/regulation-check",
+      "requestMethod": "GET"
+    },
+    "regulation-overseas": {
+      "schedule": "30 6 * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/regulation-overseas",
+      "requestMethod": "GET"
+    },
+    "collect-news": {
+      "schedule": "0 7,13 * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/collect-news",
+      "requestMethod": "GET"
+    }
+  }
+}

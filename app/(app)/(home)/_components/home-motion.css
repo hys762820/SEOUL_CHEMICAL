@@ -1,0 +1,139 @@
+/* 홈 화면 움직임(홈 폴더 안에서만 쓴다. 공용 globals.css 는 건드리지 않는다). 다른 화면과 겹치지 않게 이름은 모두 home- 으로 시작한다.
+   운영체제의 '동작 줄이기'를 켜면 모든 움직임을 끈다. */
+
+/* 카드가 아래에서 살짝 떠오르며 나타남 */
+@keyframes home-fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.home-reveal {
+  animation: home-fadeUp 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; /* 끝난 뒤에는 원래 모양(마우스 올림 움직임이 먹도록) */
+}
+
+/* 마우스를 올리면 살짝 떠오름 */
+.home-lift {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.home-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(31, 42, 97, 0.1);
+}
+
+/* 다음 배송·지금 표시: 하늘색 물결 */
+@keyframes home-pulseSky {
+  0% {
+    box-shadow: 0 0 0 0 rgba(28, 150, 204, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(28, 150, 204, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(28, 150, 204, 0);
+  }
+}
+.home-pulseSky {
+  animation: home-pulseSky 2s ease-out infinite;
+}
+
+/* 7일 이내 기한: 빨간 물결 */
+@keyframes home-pulseRed {
+  0% {
+    box-shadow: 0 0 0 0 rgba(224, 59, 47, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(224, 59, 47, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(224, 59, 47, 0);
+  }
+}
+.home-pulseRed {
+  animation: home-pulseRed 2.2s ease-out infinite;
+}
+
+/* 말풍선이 살짝 커지며 나타남 */
+@keyframes home-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+.home-pop {
+  animation: home-pop 0.16s ease-out both;
+}
+
+/* 맨 위 남색 영역의 빛이 천천히 떠다님 */
+@keyframes home-drift {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(-90px, 40px) scale(1.15);
+  }
+}
+.home-drift {
+  animation: home-drift 14s ease-in-out infinite alternate;
+}
+.home-drift-slow {
+  animation: home-drift 22s ease-in-out -6s infinite alternate-reverse;
+}
+
+/* 시계의 쌍점이 1초마다 깜빡임 */
+@keyframes home-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+.home-blink {
+  animation: home-blink 1s steps(1) infinite;
+}
+
+/* 눈 내림(맨 위 띠, 눈 예보가 있을 때 10초만): 위에서 아래로 떨어지며 좌우로 살짝 흔들림. --sway · --fall 은 송이마다 다르게 준다 */
+@keyframes home-snow {
+  0% {
+    transform: translate3d(0, -12px, 0);
+  }
+  50% {
+    transform: translate3d(var(--sway, 8px), calc(var(--fall, 180px) / 2), 0);
+  }
+  100% {
+    transform: translate3d(0, var(--fall, 180px), 0);
+  }
+}
+.home-snow {
+  animation: home-snow linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-snow {
+    display: none;
+  }
+  .home-drift,
+  .home-drift-slow,
+  .home-blink,
+  .home-reveal,
+  .home-pulseSky,
+  .home-pulseRed,
+  .home-pop {
+    animation: none;
+  }
+  .home-lift,
+  .home-lift:hover {
+    transition: none;
+    transform: none;
+  }
+}

@@ -1,0 +1,420 @@
+"use client";
+
+import { tripLabel } from "../_lib/trip-label";
+import { useMemo, useState } from "react";
+import { fromMinutes, timeline, type Rest } from "../_lib/dispatch";
+import { restNote } from "../_lib/rest-note";
+import { DEPOT } from "../_lib/regions";
+import { formatKg } from "../_lib/stops";
+import { windowLabel, type TimeWindow } from "../_lib/time-window";
+import { tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
+import { driverWarnings, vehicleLine } from "../_lib/drivers";
+import type { RoutedVehicle, Stop } from "../_lib/types";
+import { KakaoMap, type MapVehicle } from "./kakao-map";
+import { mapVehiclesOf } from "./map-vehicles";
+import { TimeWindowPicker } from "./time-window-picker";
+
+/** 70 → "1시간 10분" */
+function durLabel(m: number): string {
+  const h = Math.floor(m / 60);
+  const r = Math.round(m % 60);
+  return h ? (r ? `${h}시간 ${r}분` : `${h}시간`) : `${r}분`;
+}
+import { badge, btn, VEHICLE_COLORS, rowToggle } from "./ui";
+
+/** 기사 이름에 마우스를 올리면: 차량번호 · 차 크기 · 전화 (기사 관리에 적어 둔 것) */
+function driverTip(driver?: Driver): string {
+  if (!driver) return "기사 관리에 없는 기사";
+  return [driver.vehicleNo, vehicleLine(driver), driver.phone?.trim() && `☎ ${driver.phone}`].filter(Boolean).join(" · ") || "차량 정보 없음";
+}
+
+/** 이보다 오래 기다릴 때만 '⏳ N분 대기'를 보인다 */
+const WAIT_SHOW_MIN = 30;
+const ICON = "inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-[11px] text-muted hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-30";
+
+const km = (m: number) => `${(m / 1000).toFixed(1)}km`;
+const dur = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min}분`);
+
+export function ResultView({
+  vehicles,
+  stopById,
+  departOf,
+  sched,
+  restRule,
+  urgentOf,
+  focusId,
+  onFocus,
+  onExclude,
+  onToggleLock,
+  onReorder,
+  onMove,
+  onReassign,
+  onAddStop,
+  candidatesFor,
+  drivers,
+  onlyLocked,
+  sentIds,
+  editing,
+  approved: approvedAll,
+  endMin,
+  onWindowChange,
+  onReplanTrip,
+  flagOf,
+  onPullOut,
+  onKeepFlag,
+}: {
+  vehicles: RoutedVehicle[];
+  stopById: Record<string, Stop>;
+  /** 노선별 출발 시각(분) */
+  departOf: Record<string, number>;
+  /** 노선별 일정 (출발·쉬는 자리). 노선 안에서 쉬면 그 배송지 아래, 창고에서 쉬면 노선 머리에 적는다 */
+  sched: Record<string, TripSchedule>;
+  /** 휴식 설정 (점심이 범위 밖으로 밀린 이유를 적을 때) */
+  restRule: Rest | null;
+  urgentOf: (stopId: string) => boolean;
+  focusId: string | null;
+  onFocus: (id: string | null) => void;
+  onExclude: (stopId: string) => void;
+  /** [확정] / [확정 풀기] */
+  onToggleLock: (v: RoutedVehicle) => void;
+  /** 노선 안에서 i 번째 곳을 위(-1)·아래(+1)로 */
+  onReorder: (tripId: string, i: number, dir: -1 | 1) => void;
+  /** 노선 from 의 i 번째 곳을 노선 to 로 */
+  onMove: (fromId: string, i: number, toId: string) => void;
+  /** 노선을 다른 기사에게 */
+  onReassign: (tripId: string, driverId: string) => void;
+  /** 대기 목록의 아파트를 노선에 넣기 */
+  onAddStop: (tripId: string, stopId: string) => void;
+  /** 노선에 넣을 수 있는 대기 목록 아파트 */
+  candidatesFor: (v: RoutedVehicle) => Stop[];
+  drivers: Driver[];
+  /** 확정 노선만 보기 (지도는 전체) */
+  onlyLocked: boolean;
+  /** 기사님께 보낸 회전: 보이기만 하고 못 고친다 (잠금). 고치려면 [확정 목록]에서 확정 취소 */
+  sentIds?: Set<string>;
+  /** 고친 노선의 길을 받는 중 */
+  editing: boolean;
+  approved: boolean;
+  /** 복귀 마감 (분) */
+  endMin: number;
+  /** 약속 시간 정하기·고치기 (다시 배차하지 않는다) */
+  onWindowChange: (stopId: string, w: TimeWindow | null) => void;
+  /** 약속 시간에 맞춰 이 노선 순서만 다시 짜기 */
+  onReplanTrip: (tripId: string) => void;
+  /** 다른 곳에서 일정이 바뀐 곳이면 무엇이 바뀌었는지 (빨간 표시) */
+  flagOf?: (stopId: string) => string | undefined;
+  /** 빨간 표시: [노선에서 빼기] */
+  onPullOut?: (stopId: string) => void;
+  /** 빨간 표시: [그대로 두기] */
+  onKeepFlag?: (stopId: string) => void;
+}) {
+  // 곳을 누르면 아래에 하차·이동 거리 (노선:순서)
+  const [openRows, setOpenRows] = useState<Set<string>>(new Set());
+  const toggleRow = (k: string) =>
+    setOpenRows((prev) => {
+      const n = new Set(prev);
+      if (n.has(k)) n.delete(k);
+      else n.add(k);
+      return n;
+    });
+  const colorOf = useMemo(() => Object.fromEntries(vehicles.map((v, i) => [v.id, VEHICLE_COLORS[i % VEHICLE_COLORS.length]])), [vehicles]);
+
+  const mapVehicles: MapVehicle[] = useMemo(() => mapVehiclesOf(vehicles, vehicles, stopById), [vehicles, stopById]);
+
+  return (
+    // 큰 화면: 결과 상자를 화면 한 장에 맞춘다. 지도는 고정, 노선 목록만 안에서 굴러가고
+    // 목록 끝에 닿아도 페이지는 안 움직인다 (overscroll-contain). 결과 탭을 열면 이 상자가 화면 맨 위로 온다 (dispatch-app)
+    <div className="grid gap-4 lg:h-[calc(100vh-10rem)] lg:min-h-[480px] lg:grid-cols-[minmax(0,1fr)_440px]">
+      <div className="h-[640px] lg:h-full">
+        <KakaoMap depot={DEPOT.coord} vehicles={mapVehicles} focusId={focusId} onPickVehicle={(id) => onFocus(id)} />
+      </div>
+      <div className="flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
+        {focusId && (
+          <button type="button" className={`${btn.small} sticky top-0 z-[2] self-start shadow-sm`} onClick={() => onFocus(null)}>
+            전체 차량 보기
+          </button>
+        )}
+        {editing && <p className="rounded bg-brand-sky-pale px-3 py-1.5 text-[12.5px] text-brand-navy">고친 회전의 길을 다시 받는 중…</p>}
+        {vehicles.filter((v) => !onlyLocked || v.locked).map((v) => {
+          // 보낸 회전은 잠금: 순서 · 기사 · 약속 시간 · 아파트 넣기 · 다시 짜기 · 확정 풀기를 못 한다
+          const sent = !!sentIds?.has(v.id);
+          const approved = approvedAll || sent;
+          const unload = v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30);
+          const departMin = departOf[v.id] ?? 480;
+          const t = timeline(departMin, v.legs, unload, v.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[v.id]?.spot);
+          // 2노선부터: 앞 노선이 창고에 돌아온 시각 · 다시 싣는 시간 (쉴 때가 됐으면 실으면서 쉼)
+          const prev = v.tripNo && v.tripNo > 1 ? vehicles.find((x) => x.truckId === v.truckId && x.tripNo === v.tripNo! - 1) : undefined;
+          const prevStart = prev ? (departOf[prev.id] ?? 480) : 0;
+          const prevT = prev
+            ? timeline(prevStart, prev.legs, prev.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30), prev.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[prev.id]?.spot)
+            : null;
+          const restAtDepot = !!sched[v.id]?.depotRest;
+          // 이 노선에서 쉬는데 점심이 범위 밖으로 밀렸으면 언제·왜 (주황)
+          const sc = sched[v.id];
+          const note =
+            sc && (sc.spot || sc.depotRest)
+              ? restNote(sc.restFrom, sc.issue, restRule, (trip, stop) => {
+                  const o = vehicles.find((x) => x.id === sc.issue?.tripIds[trip]);
+                  const st = stopById[o?.stops[stop]?.stopId ?? ""];
+                  return st && { apt: st.apartment, window: st.timeWindow };
+                })
+              : null;
+          const lateCount = t.late.filter((x) => x > 0).length;
+          const late = t.back > endMin;
+          const cap = v.capacityKg ?? (v.type === "5톤" ? 5000 : 4500);
+          const pct = Math.round((v.loadKg / cap) * 100); // 배정된 차 기준
+          const active = focusId === v.id;
+          const driver = v.truckId ? drivers.find((d) => d.id === v.truckId) : undefined;
+          return (
+            <article
+              key={v.id}
+              onClick={(e) => {
+                // 카드 빈 곳을 누르면 지도에 이 노선만 (다시 누르면 전체). 버튼·고르기 칸을 누른 건 빼고
+                if ((e.target as HTMLElement).closest("button,select,a,details,input,label")) return;
+                onFocus(active ? null : v.id);
+              }}
+              title={active ? "누르면 전체 회전 보기" : "누르면 지도에 이 회전만"}
+              className={`cursor-pointer rounded-lg border p-3 ${v.locked ? "bg-[#f3fbf6]" : "bg-white"} ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : v.locked ? "border-[#9fd8b4]" : "border-line"}`}
+            >
+              {/* 머리줄: ● 기사(누르면 바꾸기) · N노선 · 표시 | [확정]. 차량번호·차 크기·전화는 마우스를 올리면 */}
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="size-3 shrink-0 cursor-pointer rounded-full" style={{ background: colorOf[v.id] }} onClick={() => onFocus(active ? null : v.id)} aria-label={`${v.id} 지도에서 보기`} />
+                <span className={`relative inline-flex items-center gap-1 text-[15px] font-bold text-ink ${v.truckId && !approved ? "cursor-pointer rounded px-1 hover:bg-canvas" : ""}`} title={driverTip(driver)}>
+                  {v.driverName ?? tripLabel(v.id)}
+                  {v.tripNo && <span>· {v.tripNo}회전</span>}
+                  {v.truckId && !approved && (
+                    <>
+                      <span className="text-[10px] text-faint">▾</span>
+                      <select
+                        className="absolute inset-0 cursor-pointer opacity-0"
+                        value={v.truckId}
+                        disabled={editing}
+                        onChange={(e) => e.target.value !== v.truckId && onReassign(v.id, e.target.value)}
+                        aria-label={`${tripLabel(v.id)} 기사 바꾸기`}
+                      >
+                        {!driver && <option value={v.truckId}>{v.driverName ?? tripLabel(v.id)}</option>}
+                        {drivers.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name} ({tonLabel(d.capacityKg)}){d.active || d.id === v.truckId ? "" : " · 오늘 쉼"}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                </span>
+                {v.locked && <span className={badge.ok}>확정</span>}
+                {v.edited && <span className={badge.differ}>수정함</span>}
+                {lateCount > 0 && <span className={badge.blocked}>약속 늦음 {lateCount}곳</span>}
+                {v.truckDetourPct != null && (
+                  <span className={badge.differ} title="화물차가 못 가는 길을 피해 승용차 기준 예상보다 많이 돌아갑니다. 이 회전 묶음을 한번 확인하세요.">
+                    트럭 우회 +{v.truckDetourPct}%
+                  </span>
+                )}
+                {v.source === "car" && (
+                  <span className={badge.differ} title="TMAP 화물차 길찾기 오늘 사용량이 다 떨어져 승용차 길로 계산했습니다. 트럭이 못 가는 길이 섞였을 수 있어요.">
+                    승용차 길
+                  </span>
+                )}
+                {v.source === "estimate" && (
+                  <span className={badge.neutral} title={v.error}>
+                    {v.quota ? "직선 추정 (TMAP 사용량 부족)" : v.error ? "추정 (길찾기 실패)" : "직선 추정"}
+                  </span>
+                )}
+                <span className="ml-auto flex items-center gap-1.5">
+                  {!approved && lateCount > 0 && (
+                    <button type="button" className={btn.small} disabled={editing} onClick={() => onReplanTrip(v.id)} title="약속 시간에 맞춰 이 회전 순서만 다시 짭니다">
+                      다시 짜기
+                    </button>
+                  )}
+                  {sent && (
+                    <span className="inline-flex items-center gap-1 rounded bg-[#e4e7ec] px-1.5 py-0.5 text-[11.5px] font-bold text-[#475467]" title="기사님께 보낸 회전이라 여기서는 못 고쳐요. 고치려면 [확정 목록]에서 [확정 취소]">
+                      🔒 기사님께 보냄
+                    </span>
+                  )}
+                  {v.truckId && !sent && (
+                    <button
+                      type="button"
+                      className={v.locked ? btn.small : `${btn.primary} px-3 py-1 text-[12.5px]`}
+                      onClick={() => onToggleLock(v)}
+                      title={v.locked ? "이 회전과 이 기사의 뒤 회전 확정을 풉니다" : "이 회전과 이 기사의 앞 회전을 확정합니다"}
+                    >
+                      {v.locked ? "확정 풀기" : "확정"}
+                    </button>
+                  )}
+                </span>
+              </div>
+              {v.truckId && !driver && <div className="mt-1 text-[12px] text-[#b42318]">기사 관리에 없는 기사입니다. 실제 기사를 정하세요.</div>}
+              {driver && driverWarnings(driver).length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {driverWarnings(driver).map((w) => (
+                    <span key={w} className={badge.differ}>
+                      {w}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {/* 요약: 실은 무게 / 차 톤수 (%) · 출발 → 복귀 · 총 거리 */}
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[12.5px] text-muted tabular-nums">
+                <span>
+                  <b className="text-ink">{formatKg(v.loadKg)}</b> / {formatKg(cap)} ({pct}%)
+                </span>
+                <span>
+                  {fromMinutes(departMin)} → <b className={late ? "text-[#b42318]" : "text-ink"}>{fromMinutes(t.back)}</b>
+                  {late && <span className="ml-1 text-[#b42318]">마감 {fromMinutes(endMin)} 넘음</span>}
+                </span>
+                <span>총 {km(t.totalDistanceM)}</span>
+              </div>
+              {prevT && (
+                <div className="mt-1.5 rounded bg-canvas px-2 py-1 text-[12px] text-muted tabular-nums">
+                  앞 회전 창고 도착 {fromMinutes(prevT.back)} · <b className="text-ink">{restAtDepot ? "상차·휴식" : "상차"}</b> {durLabel(departMin - prevT.back)} → {fromMinutes(departMin)} 출발
+                  {restAtDepot && note && <span className="ml-1 font-semibold text-[#b54708]">· {note}</span>}
+                </div>
+              )}
+              <ol className="mt-2 flex flex-col text-[12.5px]">
+                {v.stops.map((s, i) => {
+                  const st = stopById[s.stopId];
+                  if (!st) return null;
+                  const flag = flagOf?.(s.stopId);
+                  const key = `${v.id}:${i}`;
+                  const isOpen = openRows.has(key);
+                  return (
+                    <li key={`${s.stopId}-${i}`} className={`border-t border-line-soft px-1 py-1.5 first:border-t-0 ${flag ? "rounded border-2 border-[#d92d20] bg-[#fdecec]" : ""}`}>
+                      {/* 1줄: 순서 · 아파트 | 무게 · ▲ ▼ ⋯ / 2줄: 도착 · 희망 시간 · 대기 */}
+                      <div className="flex cursor-pointer items-center gap-2" onClick={rowToggle(() => toggleRow(key))}>
+                        <span className="w-5 shrink-0 text-center font-bold" style={{ color: colorOf[v.id] }}>
+                          {i + 1}
+                        </span>
+                        <button type="button" className="min-w-0 flex-1 cursor-pointer truncate text-left font-semibold text-ink hover:text-brand-navy" data-row-toggle aria-expanded={isOpen} title={`${st.apartment} · 누르면 하차·이동 거리`}>
+                          {urgentOf(s.stopId) && <span className={`${badge.blocked} mr-1`}>긴급</span>}
+                          {st.apartment}
+                        </button>
+                        <span className="w-[44px] shrink-0 text-right font-semibold text-ink tabular-nums">{formatKg(s.pieceKg)}</span>
+                        {!approved && (
+                          <span className="flex shrink-0 items-center gap-0.5">
+                            <button type="button" className={ICON} disabled={editing || i === 0} onClick={() => onReorder(v.id, i, -1)} aria-label={`${st.apartment} 앞으로`} title="한 칸 앞으로">
+                              ▲
+                            </button>
+                            <button type="button" className={ICON} disabled={editing || i === v.stops.length - 1} onClick={() => onReorder(v.id, i, 1)} aria-label={`${st.apartment} 뒤로`} title="한 칸 뒤로">
+                              ▼
+                            </button>
+                            <details className="relative">
+                              <summary className={`${ICON} list-none`} aria-label={`${st.apartment} 더 보기`} title="제외 · 다른 회전으로 옮기기">
+                                ⋯
+                              </summary>
+                              <div className="absolute right-0 z-20 mt-1 flex w-[200px] flex-col rounded-lg border border-line bg-white p-1 text-[12.5px] shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
+                                <button
+                                  type="button"
+                                  className="cursor-pointer rounded px-2 py-1.5 text-left text-[#b42318] hover:bg-[#fdecec]"
+                                  disabled={editing}
+                                  onClick={(e) => {
+                                    e.currentTarget.closest("details")?.removeAttribute("open");
+                                    onExclude(s.stopId);
+                                  }}
+                                >
+                                  제외 (빼고 다시 배차)
+                                </button>
+                                {vehicles
+                                  .filter((o) => o.id !== v.id)
+                                  .map((o) => (
+                                    <button
+                                      key={o.id}
+                                      type="button"
+                                      className="cursor-pointer truncate rounded px-2 py-1.5 text-left hover:bg-canvas"
+                                      disabled={editing}
+                                      onClick={(e) => {
+                                        e.currentTarget.closest("details")?.removeAttribute("open");
+                                        onMove(v.id, i, o.id);
+                                      }}
+                                    >
+                                      → {tripLabel(o.id)} ({formatKg(o.loadKg)})
+                                    </button>
+                                  ))}
+                              </div>
+                            </details>
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 pl-7">
+                        <span className="text-[11.5px] text-muted tabular-nums">{fromMinutes(t.arrive[i])} 도착</span>
+                        <span className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                          {approved ? (
+                            st.timeWindow && (st.timeWindow.from != null || st.timeWindow.to != null) && (
+                              <span className={t.late[i] > 0 ? badge.blocked : badge.info}>
+                                희망 {windowLabel(st.timeWindow)}
+                                {t.late[i] > 0 && ` · ${t.late[i]}분 늦음`}
+                              </span>
+                            )
+                          ) : (
+                            <TimeWindowPicker
+                              name={st.apartment}
+                              value={st.timeWindow}
+                              source={st.windowSource}
+                              sheetValue={st.sheetWindow}
+                              onChange={(w) => onWindowChange(s.stopId, w)}
+                              freeLabel="+ 희망 시간"
+                              lateMin={t.late[i]}
+                            />
+                          )}
+                          {t.wait[i] > WAIT_SHOW_MIN && <span className="ml-1 text-[#8a5a00]">⏳{t.wait[i]}분 대기</span>}
+                        </span>
+                      </div>
+                      {t.rest?.afterStop === i && (
+                        <div className="mt-1 ml-7 rounded bg-canvas px-2 py-0.5 text-[11.5px] text-muted tabular-nums">
+                          <b className="text-ink">휴식</b> {fromMinutes(t.rest.from)}~{fromMinutes(t.rest.to)} ({durLabel(t.rest.to - t.rest.from)}) · 여기 하차 뒤
+                          {note && <span className="ml-1 font-semibold text-[#b54708]">· {note}</span>}
+                        </div>
+                      )}
+                      {flag && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-7">
+                          <span className={badge.blocked}>일정 바뀜 · {flag}</span>
+                          <button type="button" className={btn.small} disabled={editing} onClick={() => onPullOut?.(s.stopId)}>
+                            회전에서 빼기
+                          </button>
+                          <button type="button" className={btn.small} onClick={() => onKeepFlag?.(s.stopId)}>
+                            그대로 두기
+                          </button>
+                        </div>
+                      )}
+                      {isOpen && (
+                        <div className="mt-0.5 pl-7 text-[11.5px] text-faint">
+                          하차 {st.unloadMin}분 · {st.unloadMethod || "하차 방식 미정"}
+                          {s.pieceKg < st.weightKg && ` · 전체 ${formatKg(st.weightKg)} 중 나눠 실음`}
+                          {" · "}앞에서 {km(v.legs[i]?.distanceM ?? 0)} {dur(v.legs[i]?.durationMin ?? 0)}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+                {!approved && (() => {
+                  const cands = candidatesFor(v);
+                  return cands.length > 0 ? (
+                    <li className="border-t border-line-soft px-1 pt-1.5">
+                      <select
+                        className="w-full cursor-pointer rounded border border-transparent bg-transparent px-1 py-1 text-[12px] font-semibold text-brand-navy hover:border-line"
+                        value=""
+                        disabled={editing}
+                        onChange={(e) => e.target.value && onAddStop(v.id, e.target.value)}
+                        aria-label={`${tripLabel(v.id)}에 대기 목록 아파트 넣기`}
+                      >
+                        <option value="">+ 아파트 넣기</option>
+                        {cands.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.apartment} · {formatKg(s.weightKg)}
+                          </option>
+                        ))}
+                      </select>
+                    </li>
+                  ) : null;
+                })()}
+                <li className="flex items-center gap-2 border-t border-line-soft px-1 pt-1.5 text-[12px] text-muted">
+                  <span className="w-5 text-center">↩</span>
+                  창고 복귀 {fromMinutes(t.back)}
+                </li>
+              </ol>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

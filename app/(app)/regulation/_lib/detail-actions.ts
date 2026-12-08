@@ -1,0 +1,173 @@
+"use server";
+
+// 변경 내역 한 줄을 펼칠 때 서버에서 부르는 동작(읽기만). requireAllowedUser()를 먼저 한다.
+// 국가법령정보 OC는 서버에서만 쓰고, 돌려주는 것은 원문 글 몇 줄과 OC 없는 공개 주소뿐이다(오류 원문도 돌려주지 않는다).
+// Next.js 16 Server Action: 브라우저에서 startTransition 안에서 부른다(app/02-guides/server-actions.md).
+
+import { requireAllowedUser } from "@/lib/auth/session";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getLawAdapter, lawPageUrl, lawVersionUrls } from "../_adapters/law-go-kr";
+import type { LawKind } from "../_adapters/law-go-kr";
+import { SOURCE_INFO, parseLawVersionText } from "./change-words";
+import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
+import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaNotice } from "./tariff-quota";
+import { designationVersionOf, isDesignationField } from "./designation-view";
+import { loadItemList } from "./item-list";
+import { findRevisionCause, revisionCauseText } from "./law-check";
+import { BILL_PASSED_FIELD } from "./law-bills";
+import { isGazetteField } from "./gazette-view";
+import { billPageUrl } from "../_adapters/assembly";
+import { HS_CODE_DATASET_ID } from "../_adapters/data-go-kr-catalog";
+import { HS_CODE_FIELD } from "./hs-check";
+import { appliesNoteText, loadChangeById, loadCommonAppliesItems } from "./screen-data";
+
+export type DetailLink = { label: string; url: string };
+
+export type ChangeDetail = {
+  ok: boolean; // false: 줄을 못 읽음
+  sourceName: string;
+  links: DetailLink[];
+  appliesNote: string | null; // 공통 적용 법령 설명
+  notice: string | null; // 세관장확인: 고시 이름·번호
+  hint: string | null; // 법령 줄 안내 한 줄(관세ㆍ통계통합품목분류표: HS부호 목록 갱신 안내, 2026-12-05 40단계)
+  reason: { title: string; lines: string[] } | null; // 법령: 제개정 이유 원문 앞부분(최대 5줄). 없으면 null
+  reasonFailed: boolean; // 원문을 불러오지 못함
+};
+
+const REASON_LINES = 5;
+const ADMRUL_WATCH = LAW_WATCH.find((w) => w.kind === "admrul")!;
+
+function toId(value: unknown): number {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) throw new Error("잘못된 요청입니다.");
+  return id;
+}
+
+export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
+  await requireAllowedUser();
+  const db = createSupabaseAdminClient();
+  const empty: ChangeDetail = { ok: false, sourceName: "", links: [], appliesNote: null, notice: null, hint: null, reason: null, reasonFailed: false };
+  const row = await loadChangeById(db, toId(id)).catch(() => null);
+  if (!row) return empty;
+  const info = SOURCE_INFO[row.source];
+  const out: ChangeDetail = { ...empty, ok: true, sourceName: info.name };
+
+  // ---- HS 코드 변경(53단계): 출처 공공데이터포털 관세청 HS부호 파일 ----
+  if (row.field === HS_CODE_FIELD) {
+    out.sourceName = "관세청 HS부호(공공데이터포털 파일)";
+    out.links.push({ label: "HS부호 파일 (공공데이터포털)", url: `https://www.data.go.kr/data/${HS_CODE_DATASET_ID}/fileData.do` });
+    out.hint = "우리 품목이 지금 조회하는 HS 코드가 새 HS부호 파일에서 없어지거나 나뉘었습니다. 관세사·회사 담당자와 새 번호를 확인한 뒤 품목 설정의 HS 코드를 바꿔 주세요.";
+    return out;
+  }
+
+  if (row.source === "customs") {
+    // 세관장확인 고시: 지금 판(regulation_law_versions)의 이름·번호와 그 판 공개 주소.
+    const { data } = await db
+      .from("regulation_law_versions")
+      .select("name, promulgation_no, promulgated_on")
+      .eq("kind", "admrul")
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle();
+    const name = data?.name ? String(data.name) : ADMRUL_WATCH.name;
+    const no = data?.promulgation_no ? String(data.promulgation_no) : "";
+    const on = data?.promulgated_on ? String(data.promulgated_on).slice(0, 10) : "";
+    out.notice = no ? `${name} (고시 제${no}호, ${on} 발령)` : name;
+    out.links.push({
+      label: "세관장확인 고시 원문 (국가법령정보센터)",
+      url: no && on ? lawVersionUrls("admrul", name, no, on).page : lawPageUrl("admrul", name),
+    });
+    return out;
+  }
+
+  if (row.source !== "law") {
+    if (info.url) out.links.push({ label: `${info.short} 공개 조회 (${info.name})`, url: info.url });
+    return out;
+  }
+
+  // ---- 관보 공고(2026-12-05, 37단계): 출처 전자관보, 관보 PDF 화면(열쇠에 주소) ----
+  if (isGazetteField(row.field)) {
+    out.sourceName = "행정안전부 전자관보(관보 목록 정보, 공공데이터포털)";
+    out.links.push({ label: "관보 원문 (전자관보)", url: row.key });
+    return out;
+  }
+
+  // ---- 유해화학물질 지정 고시(2026-12-07, 50단계 3): 그 판의 행정규칙 화면 ----
+  if (isDesignationField(row.field)) {
+    out.sourceName = "국가법령정보 행정규칙(환경부·화학물질안전원 지정 고시)";
+    const v = designationVersionOf(row.afterValue ?? row.beforeValue);
+    const name = row.nameKo ?? "";
+    out.links.push({ label: "이 판 고시 원문 (국가법령정보센터)", url: v ? lawVersionUrls("admrul", name, v.no, v.promulgatedOn).page : lawPageUrl("admrul", name) });
+    out.hint = "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다. 함량 기준은 원문 별표를 확인하세요.";
+    return out;
+  }
+
+  // ---- 국회 법률안 본회의 가결(2026-12-04, 30단계): 출처 열린국회정보, 의안 상세와 그 법률 원문 ----
+  if (row.field === BILL_PASSED_FIELD) {
+    out.sourceName = "국회사무처 열린국회정보(법률안 심사 및 처리(의안검색))";
+    out.links.push({ label: "의안 상세 (의안정보시스템)", url: billPageUrl(row.key) });
+    if (row.nameKo) out.links.push({ label: "지금 법률 원문 (국가법령정보센터)", url: lawPageUrl("law", row.nameKo) });
+    return out;
+  }
+
+  // ---- 법령 ----
+  const watch = LAW_WATCH.find((w) => w.name === row.nameKo);
+  const kind: LawKind = watch?.kind ?? "law";
+  const name = row.nameKo ?? "";
+  const parts = parseLawVersionText(row.afterValue);
+  if (watch?.appliesNote) out.appliesNote = appliesNoteText(watch.appliesNote, await loadCommonAppliesItems(db));
+  if (name === HS_TABLE_RULE) out.hint = HS_TABLE_RULE_NOTICE;
+  if (parts?.no && parts.promulgatedOn) {
+    const u = lawVersionUrls(kind, name, parts.no, parts.promulgatedOn);
+    out.links.push({ label: "이 판 원문 (국가법령정보센터)", url: u.page });
+    if (u.compare) out.links.push({ label: "신구법 비교", url: u.compare });
+  } else {
+    out.links.push({ label: "원문 (국가법령정보센터)", url: lawPageUrl(kind, name) });
+  }
+
+  // 제개정 이유: 그 판의 일련번호를 찾아 본문 조회. 키가 없으면(샘플) 보여주지 않는다.
+  const adapter = getLawAdapter();
+  if (adapter.source !== "real" || !parts?.no || !parts.promulgatedOn) return out;
+  // 타법개정·타법폐지 판(53단계): 다른 법의 제정·개정 이유를 그대로 붙이지 않고 "다른 법 개정에 따라 바뀜(○○법 제정)" 한 줄 + 그 법 원문.
+  // 같은 날 같은 공포번호로 공포된 법령 중 타법… 이 아닌 판이 바뀌게 한 법이다(목록 1번).
+  if (kind === "law" && /^타법/.test(parts.revisionType ?? "")) {
+    const cause = await findRevisionCause(adapter, name, parts.no, parts.promulgatedOn);
+    out.reason = { title: "제개정 이유", lines: [revisionCauseText(cause)] };
+    if (cause) out.links.push({ label: `바뀌게 한 법령 원문: ${cause.name}`, url: cause.url });
+    return out;
+  }
+  try {
+    let versionKey: string | null = null;
+    const { data } = await db
+      .from("regulation_law_versions")
+      .select("version_key")
+      .eq("kind", kind)
+      .eq("law_key", row.key)
+      .eq("promulgation_no", parts.no)
+      .eq("promulgated_on", parts.promulgatedOn)
+      .maybeSingle();
+    if (data?.version_key) versionKey = String(data.version_key);
+    if (!versionKey && watch) {
+      // 지금 판이 아니면 그 공포일의 지난 판 목록에서 찾는다.
+      const list = await adapter.searchHistory(kind, kind === "law" ? name : watch.query, {
+        from: parts.promulgatedOn,
+        to: parts.promulgatedOn,
+        maxPages: 1,
+      });
+      versionKey = list.find((v) => v.name === name && v.promulgationNo === parts.no)?.versionKey ?? null;
+    }
+    if (!versionKey) {
+      out.reasonFailed = true;
+      return out;
+    }
+    const lines = (await adapter.getRevisionReason(kind, versionKey)).filter((l) => l.trim() !== "<법제처 제공>");
+    if (lines.length > 0) out.reason = { title: "제개정 이유 (원문 앞부분)", lines: lines.slice(0, REASON_LINES) };
+    // 할당관세(50단계): 그 판 별표의 우리 품목(본문 1번 더)
+    if (name === TARIFF_QUOTA_LAW) {
+      out.hint = quotaNotice(await loadQuotaHits(adapter, versionKey, await loadItemList(db)), `${parts.promulgatedOn} 공포 판`);
+    }
+  } catch {
+    out.reasonFailed = true;
+  }
+  return out;
+}

@@ -1,0 +1,668 @@
+"use client";
+
+// 관리자 모드 [오늘 배송] · [내일 배송]: 기사님들이 어디쯤인지 지켜보는 화면 (배송 당일 사무실에 띄워 둔다). 내일은 보낸 노선·출발 예정을 미리 본다.
+// 위 = 확인 필요 · 배송 중 · 출발 전 (명) · 끝난 노선 (개, 누르면 [배송 완료]). 가운데 = 기사 한 명에 한 줄 (먼저 출발하는 노선부터):
+// 이름·상태 | 지금 노선(안 끝난 첫 노선)의 아파트 칸 → 다음 노선 | 지금 위치. 노선이 끝나면 [배송 완료]로 가고 다음 노선이 나온다.
+// 줄을 누르면 아래에 곳마다 표 · 대신 입력. 오른쪽 = 기사님 알림 (보낸 문자는 접힘).
+// 링크 만들기·카톡 복사·기사 바꾸기는 배차 화면 [확정 목록]에서만 한다. 여기는 지켜보기와 대신 입력만.
+// 20초마다 새로 읽는다 (그때 30분 전 문자 · 늦음 경고도 서버에서 확인).
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
+import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
+import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
+import { boardLine, type BoardLine, type Dot } from "../_lib/driver-board";
+import { badge, btn } from "./ui";
+
+const POLL_MS = 20_000;
+const t = (ms: number | null | undefined) => (ms == null ? "-" : hhmm(ms));
+const ACK_KEY = "delivery-alert-ack";
+
+/** red 늦음·못 내림·⚠ 알림·보낸 뒤 바뀜 · yellow 확인 필요·시간 지남·자동 완료 · moving 배송 중 · before 출발 전 · done 끝남 */
+type Level = "red" | "yellow" | "moving" | "before" | "done";
+const LEVEL_STYLE: Record<Level, { card: string; bar: string; tag: string; tagCls: string }> = {
+  red: { card: "border-[#f3b4b4] bg-[#fdecec]", bar: "bg-[#e03131]", tag: "문제", tagCls: "bg-[#e03131] text-white" },
+  yellow: { card: "border-[#f5d48a] bg-[#fff8e6]", bar: "bg-[#e0a100]", tag: "확인 필요", tagCls: "bg-[#f5d48a] text-[#5c3d00]" },
+  moving: { card: "border-line bg-white", bar: "bg-[#1f7ae0]", tag: "배송 중", tagCls: "bg-[#e7f0fd] text-[#1f5fbf]" },
+  before: { card: "border-line bg-white", bar: "bg-[#c5ccd6]", tag: "출발 전", tagCls: "bg-line-soft text-muted" },
+  done: { card: "border-line bg-canvas", bar: "bg-[#2f9e44]", tag: "끝남", tagCls: "bg-[#e6f6ec] text-[#1e7a3c]" },
+};
+
+const STATUS: Record<OfficeLinkView["stops"][number]["status"], { label: string; cls: string }> = {
+  pending: { label: "대기", cls: badge.neutral },
+  arrived: { label: "도착", cls: badge.info },
+  done: { label: "완료", cls: badge.ok },
+  failed: { label: "못 내림", cls: badge.blocked },
+};
+
+type Group = {
+  key: string;
+  truckId: string | null;
+  name: string;
+  ton: number;
+  phone: string | null;
+  /** 그날 노선 (출발 예정 순) */
+  trips: OfficeLinkView[];
+  /** 지금 노선: 안 끝난 첫 노선, 다 끝났으면 마지막 */
+  cur: OfficeLinkView;
+  curIndex: number;
+  line: BoardLine;
+  level: Level;
+  warn: number;
+  changed: boolean;
+};
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+export function TodayBoard({
+  date,
+  dayWord,
+  title,
+  topNote,
+  changedOf,
+  onShowDone,
+}: {
+  date: string;
+  /** "오늘" / "내일" */
+  dayWord: string;
+  /** 제목 자리 (관리자 모드 · 탭) */
+  title: React.ReactNode;
+  /** 맨 위 안내 (확정했는데 아직 링크 안 만든 노선). 링크 목록을 받아 그린다 */
+  topNote?: (links: OfficeLinkView[]) => React.ReactNode;
+  /** 보낸 뒤 배차에서 바뀐 링크면 true */
+  changedOf?: (l: OfficeLinkView, links: OfficeLinkView[]) => boolean;
+  /** 끝난 노선은 [배송 완료] 탭에서 본다 */
+  onShowDone: () => void;
+}) {
+  const [state, setState] = useState<OfficeState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [acked, setAcked] = useState<number[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(window.localStorage.getItem(ACK_KEY) ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [notiOn, setNotiOn] = useState(false);
+  const [openKeys, setOpenKeys] = useState<string[]>([]);
+  const [msgsOpen, setMsgsOpen] = useState(false);
+  const [alertWho, setAlertWho] = useState("");
+  const [preview, setPreview] = useState<string | null>(null);
+  const lastSeen = useRef<number | null>(null);
+  const audio = useRef<AudioContext | null>(null);
+
+  const beep = (warn: boolean) => {
+    const a = audio.current;
+    if (!a) return;
+    const o = a.createOscillator();
+    const g = a.createGain();
+    o.frequency.value = warn ? 880 : 660;
+    g.gain.value = 0.08;
+    o.connect(g).connect(a.destination);
+    o.start();
+    o.stop(a.currentTime + (warn ? 0.35 : 0.15));
+  };
+
+  const reload = useCallback(async () => {
+    const r = await loadOffice(date).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "읽지 못했습니다" }));
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    setError(null);
+    setState(r.state);
+    // 새 ⚠ 알림만 PC 알림창 + 소리 (처음 읽을 때는 안 울림)
+    const maxId = r.state.alerts.reduce((m, a) => Math.max(m, a.id), 0);
+    if (lastSeen.current == null || maxId < lastSeen.current) {
+      lastSeen.current = maxId;
+      return;
+    }
+    const fresh = r.state.alerts.filter((a) => a.id > lastSeen.current!).reverse();
+    lastSeen.current = maxId;
+    for (const a of fresh.filter((x) => x.level === "warn").slice(-3)) {
+      beep(true);
+      if ("Notification" in window && Notification.permission === "granted")
+        new Notification("확인 필요", { body: `${t(a.at)}  ${a.text}`, tag: `a${a.id}`, requireInteraction: true });
+    }
+  }, [date]);
+
+  useEffect(() => {
+    lastSeen.current = null;
+    const tickLoad = () => {
+      if (document.visibilityState === "visible") void reload();
+    };
+    tickLoad();
+    const id = setInterval(tickLoad, POLL_MS);
+    document.addEventListener("visibilitychange", tickLoad);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", tickLoad);
+    };
+  }, [reload]);
+
+  async function enableNoti() {
+    if ("Notification" in window) await Notification.requestPermission();
+    audio.current ??= new AudioContext();
+    await audio.current.resume();
+    beep(false);
+    setNotiOn("Notification" in window && Notification.permission === "granted");
+  }
+
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      setBusy(false);
+      await reload();
+    }
+  }
+
+  const links = state?.links ?? [];
+  const now = state?.now ?? 0;
+  const warnOpen = (state?.alerts ?? []).filter((a) => a.level === "warn" && !acked.includes(a.id));
+
+  // 기사 한 명에 한 줄. 지금 노선(안 끝난 첫 노선)만 보이고, 끝난 노선은 [배송 완료]로 간다
+  const all: Group[] = [];
+  for (const l of links) {
+    const key = l.truckId ?? l.driver;
+    const g = all.find((x) => x.key === key);
+    if (g) g.trips.push(l);
+    else all.push({ key, truckId: l.truckId, name: l.driver, ton: l.ton, phone: l.driverPhone, trips: [l] } as Group);
+  }
+  for (const g of all) {
+    g.trips.sort((a, b) => a.plannedStart - b.plannedStart);
+    const i = g.trips.findIndex((l) => !l.allDone);
+    g.curIndex = i < 0 ? g.trips.length - 1 : i;
+    g.cur = g.trips[g.curIndex];
+    g.line = boardLine(g.cur, now);
+    const tokens = new Set(g.trips.map((l) => l.token));
+    g.warn = warnOpen.filter((a) => tokens.has(a.token)).length;
+    g.changed = g.trips.some((l) => changedOf?.(l, links));
+    const k = g.line.status.kind;
+    g.level =
+      i < 0
+        ? "done"
+        : g.warn > 0 || g.changed || k === "late" || k === "fail"
+          ? "red"
+          : k === "check" || k === "overdue" || k === "auto"
+            ? "yellow"
+            : g.cur.departedAt != null
+              ? "moving"
+              : "before";
+  }
+  // 먼저 출발하는(한) 노선부터
+  const startOf = (g: Group) => g.cur.departedAt ?? g.cur.plannedStart;
+  const groups = all.filter((g) => g.level !== "done").sort((a, b) => startOf(a) - startOf(b) || a.name.localeCompare(b.name));
+  const doneTrips = all.flatMap((g) => g.trips.flatMap((l, i) => (l.allDone ? [`${g.name} ${i + 1}회전`] : [])));
+  const count = (lv: Level) => groups.filter((g) => g.level === lv).length;
+
+  const ack = (g: Group) => {
+    const tokens = new Set(g.trips.map((l) => l.token));
+    const ids = warnOpen.filter((a) => tokens.has(a.token)).map((a) => a.id);
+    const next = [...acked, ...ids].slice(-300);
+    setAcked(next);
+    window.localStorage.setItem(ACK_KEY, JSON.stringify(next));
+  };
+
+  function press(l: OfficeLinkView, seq: number, type: "arrive" | "leave" | "fail", apt: string) {
+    const label = { arrive: "도착", leave: "출발", fail: "못 내림" }[type];
+    let reason: string | null = null;
+    if (type === "fail") {
+      reason = window.prompt(`${apt} 못 내린 이유`);
+      if (reason === null) return;
+    } else if (!window.confirm(`${apt}: 전화로 확인한 대로 [${label}] 처리할까요?`)) return;
+    void run(async () => {
+      const r = await officePress(l.token, type, seq, reason);
+      if (!r.ok) setNotice(r.error);
+    });
+  }
+
+  /** [빼기]: 일정이 바뀐 곳. 기사 화면에 '빠짐 · 안 가도 됩니다', 진행 기록은 그대로 */
+  function cancelStop(l: OfficeLinkView, seq: number, apt: string) {
+    if (!window.confirm(`${apt}을(를) 이 회전에서 뺄까요?\n\n기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.\n지금까지 진행 기록은 그대로 남습니다.`)) return;
+    void run(async () => {
+      const r = await officePress(l.token, "fail", seq, `${CANCEL_MARK}일정 변경 (사무실)`);
+      if (!r.ok) setNotice(r.error);
+    });
+  }
+
+  /** 시간이 지났는데 기록이 없는 노선: 남은 곳을 모두 끝남으로 */
+  function finishAll(l: OfficeLinkView) {
+    const left = l.stops.filter((s) => s.status !== "done" && s.status !== "failed").length;
+    if (!window.confirm(`${l.driver} 회전의 남은 ${left}곳을 모두 끝남으로 처리할까요?\n\n기사님이 버튼을 깜빡한 경우에 씁니다. 아파트 담당자 문자는 보내지 않습니다.`)) return;
+    void run(async () => {
+      const r = await officeFinishAll(l.token);
+      setNotice(r.ok ? "끝남으로 처리함" : r.error);
+    });
+  }
+
+  /** 기사 하루 링크 다시 복사 (잃어버렸다고 할 때) */
+  async function copyDayLink(g: Group) {
+    if (!g.truckId) return setNotice("기사 정보가 없습니다");
+    const r = await makeDayLink(date, g.truckId);
+    if (!r.ok) return setNotice(r.error);
+    const url = `${driverLinkBase(window.location.origin)}${driverPath(r.token)}`;
+    const ok = await copyText(linkMessage({ company: state?.company ?? "", driver: g.name, url, deliveryDate: date, today: state?.today ?? date }));
+    setNotice(ok ? "링크 복사됨 · 카톡에 붙여 넣기" : "복사 실패");
+  }
+
+  const toggle = (key: string) => {
+    setOpenKeys((x) => (x.includes(key) ? x.filter((k) => k !== key) : [...x, key]));
+    setNotice(null);
+  };
+  // 기사가 한 명이면 펼쳐 둔다
+  const isOpen = (key: string) => openKeys.includes(key) || groups.length === 1;
+  const warnCount = count("red") + count("yellow");
+
+  return (
+    <section className="flex h-[calc(100dvh-112px)] min-h-[480px] flex-col overflow-hidden rounded-xl border border-line bg-white px-5 py-[18px]">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="m-0 text-[16px] font-bold text-ink">{title}</h2>
+        <span className="ml-auto flex items-center gap-2">
+          {state && !state.realSend && <span className={badge.differ}>모의 발송</span>}
+          {state && <span className="text-[12px] text-muted">{t(state.now)} 기준</span>}
+          <button type="button" className={btn.secondary} onClick={() => void enableNoti()}>
+            {notiOn ? "PC 알림 켜짐" : "PC 알림 켜기"}
+          </button>
+          <button type="button" className={btn.secondary} onClick={() => void reload()}>
+            새로 고침
+          </button>
+        </span>
+      </div>
+
+      {state && all.length > 0 && (
+        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {(
+            [
+              { label: "확인 필요", n: warnCount, unit: "명", cls: warnCount ? "border-[#f3b4b4] bg-[#fdecec] text-[#b42318]" : "border-line bg-canvas text-muted" },
+              { label: "배송 중", n: groups.filter((g) => g.cur.departedAt != null).length, unit: "명", cls: "border-line bg-canvas text-[#1f5fbf]" },
+              { label: "출발 전", n: groups.filter((g) => g.cur.departedAt == null).length, unit: "명", cls: "border-line bg-canvas text-ink" },
+            ] as const
+          ).map((c) => (
+            <div key={c.label} className={`flex items-baseline gap-2 rounded-lg border px-4 py-2 ${c.cls}`}>
+              <span className="text-[13px] font-semibold">{c.label}</span>
+              <b className="ml-auto text-[22px] tabular-nums">{c.n}</b>
+              <span className="text-[12px]">{c.unit}</span>
+            </div>
+          ))}
+          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 회전은 [배송 완료] 탭에 있습니다">
+            <span className="text-[13px] font-semibold">끝난 회전 →</span>
+            <b className="ml-auto text-[22px] tabular-nums">{doneTrips.length}</b>
+            <span className="text-[12px]">개</span>
+          </button>
+        </div>
+      )}
+      {error && <p className="mb-3 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {state && topNote?.(links)}
+
+      {!state && !error && <p className="py-10 text-center text-[13px] text-muted">불러오는 중…</p>}
+      {state && !all.length && <p className="py-10 text-center text-[14px] text-muted">{dayWord} 기사님께 보낸 회전이 없습니다.</p>}
+
+      {state && all.length > 0 && (
+        <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[minmax(0,1fr)]">
+          {/* 기사 한 명에 한 줄 (누르면 아래로 펼침) */}
+          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pr-1">
+            {groups.map((g) => (
+              <DriverRow
+                key={g.key}
+                g={g}
+                open={isOpen(g.key)}
+                busy={busy}
+                notice={isOpen(g.key) ? notice : null}
+                onToggle={() => toggle(g.key)}
+                onAck={() => ack(g)}
+                onPress={press}
+                onCancel={cancelStop}
+                onFinishAll={finishAll}
+                onCopyLink={() => void copyDayLink(g)}
+                onPreview={() => setPreview(driverPath(g.cur.token))}
+              />
+            ))}
+            {!groups.length && <p className="py-10 text-center text-[14px] font-semibold text-[#1e7a3c]">{dayWord} 회전이 모두 끝났습니다.</p>}
+            {doneTrips.length > 0 && (
+              <p className="m-0 flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-[12.5px] text-muted">
+                ✓ 끝난 회전 {doneTrips.length}개 ({doneTrips.join(" · ")})
+                <button type="button" className={`${btn.small} ml-auto`} onClick={onShowDone}>
+                  배송 완료에서 보기
+                </button>
+              </p>
+            )}
+          </div>
+
+          {/* 알림 (늘 보임) · 보낸 문자 (접힘) */}
+          <div className="flex min-h-0 flex-col gap-3">
+            <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-line p-3">
+              <h3 className="m-0 mb-2 flex items-center gap-2 text-[14px] font-bold text-ink">
+                기사님 알림
+                {warnOpen.length > 0 && <span className={badge.blocked}>⚠ {warnOpen.length}</span>}
+                {all.length > 1 && (
+                  <select className="ml-auto max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-[12px] font-normal" value={alertWho} onChange={(e) => setAlertWho(e.target.value)} aria-label="기사별">
+                    <option value="">모든 기사</option>
+                    {all.map((g) => (
+                      <option key={g.key} value={g.key}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </h3>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {state.alerts.filter((a) => !alertWho || all.find((g) => g.key === alertWho)?.trips.some((l) => l.token === a.token)).map((a) => {
+                  const on = a.level === "warn" && !acked.includes(a.id);
+                  const who = links.find((l) => l.token === a.token)?.driver;
+                  return (
+                    <div key={a.id} className={`border-b border-dashed border-line-soft py-1.5 text-[12.5px] ${on ? "font-semibold text-[#b42318]" : "text-ink"}`}>
+                      <b className="mr-1.5 tabular-nums text-brand-navy">{t(a.at)}</b>
+                      {who && <span className="mr-1 text-muted">{who}</span>}
+                      {a.text}
+                    </div>
+                  );
+                })}
+                {!state.alerts.length && <p className="py-4 text-center text-[12.5px] text-muted">아직 알림이 없습니다. 기사님이 출발·도착·완료를 누르면 여기에 뜹니다.</p>}
+              </div>
+            </div>
+            <div className={`flex flex-col rounded-lg border border-line px-3 py-2 ${msgsOpen ? "max-h-[45%] min-h-0" : ""}`}>
+              <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left text-[13px] font-bold text-ink" onClick={() => setMsgsOpen(!msgsOpen)} aria-expanded={msgsOpen}>
+                <span className="text-faint">{msgsOpen ? "▾" : "▸"}</span>
+                보낸 문자
+                <span className={badge.neutral}>{state.messages.length}건</span>
+              </button>
+              {msgsOpen && (
+                <div className="mt-1.5 min-h-0 flex-1 overflow-y-auto">
+                  {state.messages.map((m) => (
+                    <div key={m.id} className="border-t border-dashed border-line-soft py-1.5 text-[12px]">
+                      <span className="text-muted tabular-nums">{t(m.at)}</span> <span className={badge.neutral}>{MSG_KIND_LABEL[m.kind]}</span>{" "}
+                      {m.channel === "mock" ? <span className={badge.differ}>모의</span> : m.ok ? <span className={badge.ok}>보냄</span> : <span className={badge.blocked}>실패</span>}{" "}
+                      <span className="text-muted">
+                        {links.find((l) => l.token === m.token)?.driver} → {m.toLabel}
+                      </span>
+                      <div className="mt-0.5 whitespace-pre-line text-ink">{m.text}</div>
+                    </div>
+                  ))}
+                  {!state.messages.length && <p className="py-3 text-center text-[12.5px] text-muted">없음</p>}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {preview && <PhonePreview path={preview} onClose={() => setPreview(null)} />}
+    </section>
+  );
+}
+
+const CHIP: Record<Dot, string> = {
+  done: "border-[#b7e4c7] bg-[#e6f6ec] text-[#1e7a3c]",
+  here: "border-[#1f7ae0] bg-[#1f7ae0] text-white",
+  moving: "border-[#1f7ae0] bg-white text-[#1f7ae0] ring-2 ring-[#1f7ae0]/25",
+  left: "border-line bg-white text-ink",
+  failed: "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]",
+  skipped: "border-line bg-canvas text-faint line-through",
+};
+const CHIP_TAG: Record<Dot, string> = { done: "✓", here: "도착", moving: "가는 중", left: "", failed: "못 내림", skipped: "빠짐" };
+
+/** 기사 한 줄: 이름·상태 | 1노선 아파트 칸 → 창고 → 2노선 … | 지금 위치. 누르면 아래에 곳마다 표 */
+function DriverRow({
+  g,
+  open,
+  busy,
+  notice,
+  onToggle,
+  onAck,
+  onPress,
+  onCancel,
+  onFinishAll,
+  onCopyLink,
+  onPreview,
+}: {
+  g: Group;
+  open: boolean;
+  busy: boolean;
+  notice: string | null;
+  onToggle: () => void;
+  onAck: () => void;
+  onPress: (l: OfficeLinkView, seq: number, type: "arrive" | "leave" | "fail", apt: string) => void;
+  onCancel: (l: OfficeLinkView, seq: number, apt: string) => void;
+  onFinishAll: (l: OfficeLinkView) => void;
+  onCopyLink: () => void;
+  onPreview: () => void;
+}) {
+  const st = LEVEL_STYLE[g.level];
+  const multi = g.trips.length > 1;
+  const next = g.trips[g.curIndex + 1];
+  const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "⚠ 보낸 뒤 회전 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `⚠ 알림 ${g.warn}건`) : null;
+  return (
+    <div className={`rounded-lg border ${st.card}`}>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={onToggle}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onToggle();
+          }
+        }}
+        className="grid cursor-pointer grid-cols-[200px_minmax(0,1fr)_240px] items-center gap-4 px-4 py-3 hover:bg-black/[.02]"
+      >
+        <span className="min-w-0">
+          <span className="flex items-center gap-2">
+            <span className="text-faint">{open ? "▾" : "▸"}</span>
+            <b className="truncate text-[15px] text-ink">{g.name}</b>
+          </span>
+          <span className="mt-1 flex items-center gap-2 pl-5 text-[12px] text-muted">
+            <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-bold ${st.tagCls}`}>{st.tag}</span>
+            {g.ton}톤 · {g.line.done}/{g.line.total}곳
+          </span>
+        </span>
+
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {g.curIndex > 0 && <span className="text-[12px] text-[#1e7a3c]">{g.curIndex === 1 ? "1회전 ✓" : `1~${g.curIndex}회전 ✓`}</span>}
+          <span className="text-[12.5px] font-bold text-brand-navy">
+            {multi ? `${g.curIndex + 1}회전 ` : ""}
+            {hhmm(g.cur.departedAt ?? g.cur.plannedStart)}
+            {g.cur.departedAt ? " 출발" : " 출발 예정"}
+          </span>
+          {g.line.dots.map((d, i) => (
+            <span key={i} title={d.apt} className={`inline-flex max-w-[150px] items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-semibold ${CHIP[d.kind]}`}>
+              <span className="tabular-nums">{i + 1}</span>
+              <span className="truncate">{d.apt}</span>
+              {CHIP_TAG[d.kind] && <span className="shrink-0 text-[11px]">{CHIP_TAG[d.kind]}</span>}
+            </span>
+          ))}
+          {next && (
+            <span className="text-[12px] text-muted">
+              → 다음 {g.curIndex + 2}회전 {hhmm(next.plannedStart)} ({next.stops.length}곳)
+            </span>
+          )}
+        </span>
+
+        <span className="min-w-0 text-right">
+          <span className="block truncate text-[13px] text-ink" title={g.line.where}>
+            {g.line.where}
+          </span>
+          {problem && <span className="mt-0.5 block truncate text-[12.5px] font-bold text-[#b42318]">{problem}</span>}
+        </span>
+      </div>
+
+      {open && (
+        <div className="border-t border-line-soft bg-white px-4 py-3">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-[13px]">
+            {g.phone && <span className="font-semibold text-ink tabular-nums">☎ {g.phone}</span>}
+            {!g.cur.hasPhone && <span className="text-[12.5px] text-[#8a5a00]">휴대폰 없음 · 확인 없이 열리는 링크</span>}
+            {g.changed && (
+              <span className="font-semibold text-[#b42318]">
+                보낸 뒤 회전이 바뀜 · {g.cur.departedAt ? "바뀐 곳만 아래 [빼기]" : "배차 화면 [확정 목록]에서 [기사님 화면 업데이트]"}
+              </span>
+            )}
+            {notice && <span className="font-semibold text-brand-navy">{notice}</span>}
+            <span className="ml-auto flex items-center gap-1.5">
+              {g.warn > 0 && (
+                <button type="button" className={btn.small} onClick={onAck}>
+                  알림 확인함
+                </button>
+              )}
+              {g.line.status.kind === "overdue" && (
+                <button type="button" className={btn.small} disabled={busy} onClick={() => onFinishAll(g.cur)}>
+                  다 끝남으로 처리
+                </button>
+              )}
+              <button type="button" className={btn.small} onClick={onCopyLink}>
+                링크 다시 복사
+              </button>
+              <button type="button" className={btn.small} onClick={onPreview}>
+                기사 화면 보기
+              </button>
+            </span>
+          </div>
+          <StopsTable title={multi ? `${g.curIndex + 1}회전` : null} l={g.cur} line={g.line} busy={busy} onPress={onPress} onCancel={onCancel} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StopsTable({
+  title,
+  l,
+  line,
+  busy,
+  onPress,
+  onCancel,
+}: {
+  title: string | null;
+  l: OfficeLinkView;
+  line: BoardLine;
+  busy: boolean;
+  onPress: (l: OfficeLinkView, seq: number, type: "arrive" | "leave" | "fail", apt: string) => void;
+  onCancel: (l: OfficeLinkView, seq: number, apt: string) => void;
+}) {
+  return (
+    <div className="mb-3 last:mb-0">
+      <p className="m-0 mb-1 text-[12.5px] text-muted">
+        {title && <b className="mr-2 text-ink">{title}</b>}
+        {l.departedAt ? `출발 ${t(l.departedAt)}` : `출발 예정 ${t(l.plannedStart)}`} · 창고 복귀 예정 {t(l.returnAt)}
+      </p>
+      <table className="w-full border-collapse text-[13px]">
+        <thead>
+          <tr className="text-left text-[11.5px] text-muted">
+            <th className="w-8 border-b border-line px-1.5 py-1 font-semibold">#</th>
+            <th className="border-b border-line px-1.5 py-1 font-semibold">아파트</th>
+            <th className="w-[150px] border-b border-line px-1.5 py-1 font-semibold">상태</th>
+            <th className="w-[130px] border-b border-line px-1.5 py-1 font-semibold">도착 예정</th>
+            <th className="w-[240px] border-b border-line px-1.5 py-1 font-semibold" title="기사님이 버튼을 깜빡했을 때 전화로 확인하고 대신 누르세요">
+              대신 입력
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {l.stops.map((s, i) => {
+            const open = s.status === "pending" || s.status === "arrived";
+            const cancelled = s.status === "failed" && isCancelled(s.failReason);
+            const st = cancelled ? { label: "빠짐", cls: badge.neutral } : STATUS[s.status];
+            const dot = line.dots[i]?.kind ?? "left";
+            return (
+              <tr key={s.seq} className={dot === "here" || dot === "moving" ? "bg-[#f3f8ff]" : ""}>
+                <td className="border-b border-line-soft px-1.5 py-2 align-top tabular-nums">{s.seq}</td>
+                <td className="border-b border-line-soft px-1.5 py-2 align-top">
+                  <b>{s.apt}</b>
+                  <span className="ml-2 text-[12px] text-muted">
+                    {s.items}
+                    {s.place ? ` · ${s.place}` : ""}
+                  </span>
+                </td>
+                <td className="border-b border-line-soft px-1.5 py-2 align-top whitespace-nowrap">
+                  <span className={st.cls}>
+                    {dot === "moving" ? "가는 중" : st.label}
+                    {s.status === "arrived" && ` ${t(s.arrivedAt)}`}
+                    {s.status === "done" && ` ${t(s.doneAt)}${s.doneAuto ? " (자동)" : ""}`}
+                  </span>
+                  {s.failReason && <div className="text-[11.5px] text-muted">{cancelled ? "일정 변경으로 뺌" : s.failReason}</div>}
+                  {s.late && <div className="text-[11.5px] font-bold text-[#b42318]">{s.late}</div>}
+                </td>
+                <td className="border-b border-line-soft px-1.5 py-2 align-top whitespace-nowrap">
+                  {open ? t(s.eta) : "-"}
+                  {s.promise && (
+                    <div className={`text-[11.5px] ${s.promiseLate && open && !s.lateOk ? "font-bold text-[#b42318]" : "text-muted"}`}>
+                      약속 {s.promise}
+                      {s.lateOk ? ` 넘김 · ${s.lateOk}` : s.promiseLate && open ? " 넘김" : ""}
+                    </div>
+                  )}
+                </td>
+                <td className="border-b border-line-soft px-1.5 py-2 align-top whitespace-nowrap">
+                  {open && (
+                    <span className="flex gap-1">
+                      {s.status === "pending" && (
+                        <button type="button" className={btn.small} disabled={busy} onClick={() => onPress(l, s.seq, "arrive", s.apt)}>
+                          도착
+                        </button>
+                      )}
+                      <button type="button" className={btn.small} disabled={busy} onClick={() => onPress(l, s.seq, "leave", s.apt)}>
+                        출발
+                      </button>
+                      <button type="button" className={btn.small} disabled={busy} onClick={() => onPress(l, s.seq, "fail", s.apt)}>
+                        못 내림
+                      </button>
+                      <button type="button" className={btn.small} disabled={busy} onClick={() => onCancel(l, s.seq, s.apt)} title="일정이 바뀌어 이 곳은 안 감 (기사님 화면에 바로 표시)">
+                        빼기
+                      </button>
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** [기사 화면 보기]: 휴대폰 크기(390×844) 틀 안에 기사 화면을 띄운다 */
+function PhonePreview({ path, onClose }: { path: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div className="flex max-h-full flex-col items-center gap-2" onClick={(e) => e.stopPropagation()}>
+        <div className="flex w-[390px] items-center justify-between text-[12.5px] text-white">
+          <span>휴대폰 화면 (390 × 844)</span>
+          <span className="flex gap-2">
+            <a href={path} target="_blank" rel="noreferrer" className="underline">
+              새 탭
+            </a>
+            <button type="button" className="cursor-pointer underline" onClick={onClose}>
+              닫기
+            </button>
+          </span>
+        </div>
+        <div className="overflow-hidden rounded-[36px] border-[10px] border-[#1d1d1f] bg-white shadow-2xl">
+          <iframe src={path} title="기사 화면 미리보기" className="block h-[844px] max-h-[calc(100vh-80px)] w-[390px]" />
+        </div>
+      </div>
+    </div>
+  );
+}
