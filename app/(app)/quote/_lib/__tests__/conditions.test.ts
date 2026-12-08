@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeConditions } from "../estimate";
+import { DEFAULT_TEMPLATE, conditionLines, makeConditions, remarkLines, type Estimate } from "../estimate";
 
 describe("견적조건", () => {
   it("접수의 특이사항을 견적조건에 적고, 여러 줄은 한 줄로 잇는다", () => {
@@ -9,5 +9,12 @@ describe("견적조건", () => {
 
   it("특이사항이 비면 줄을 만들지 않는다", () => {
     expect(makeConditions({ region: "", floor: "", unload: "", payment: "", special: "  " })).toBe("1) 납품일은 협의 가능");
+  });
+
+  it("접수에서 적은 견적조건 · 비고가 먼저, 양식의 고정문구는 그 아래", () => {
+    const estimate = { conditions: "1) 가나시 도착도가", remarks: "접수 비고" } as Estimate;
+    const template = { ...DEFAULT_TEMPLATE, conditionNotes: "양식 조건", remarkNotes: "양식 비고" };
+    expect(conditionLines(estimate, template)).toEqual(["1) 가나시 도착도가", "양식 조건"]);
+    expect(remarkLines(estimate, template)).toEqual(["접수 비고", "◈ 양식 비고"]);
   });
 });

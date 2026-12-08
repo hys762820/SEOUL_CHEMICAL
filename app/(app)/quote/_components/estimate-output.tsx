@@ -817,6 +817,17 @@ export function EstimateDocument({
               ))}
             </td>
             <td className={`${box} px-3 ${hl("remarks")}`}>
+              {/* 순서: 접수에서 적은 비고가 맨 위, 그 아래 양식의 입금계좌 · 고정문구(2026-12-08 담당자 요청) */}
+              {edit ? (
+                <div className="mb-1">
+                  <BulletArea label="이 견적서의 비고" placeholder="비고 (선택)" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
+                </div>
+              ) : (
+                estimate.remarks
+                  .split("\n")
+                  .filter((l) => l.trim())
+                  .map((l, i) => <p key={`own-${i}`}>{l}</p>)
+              )}
               {/* 입금계좌: '◈' 뒤에 이름을 같은 너비(네 글자)로 고르게 벌려 세우고 ':'를 한 줄로 맞춘다.
                   ◈ 입금계좌 : 기업은행
                     예 금 주 : 홍길동
@@ -846,16 +857,6 @@ export function EstimateDocument({
                   {l}
                 </p>
               ))}
-              {edit ? (
-                <div className="mt-1">
-                  <BulletArea label="이 견적서의 비고" placeholder="비고 (선택)" value={estimate.remarks} onChange={(v) => edit.set("remarks", v)} />
-                </div>
-              ) : (
-                estimate.remarks
-                  .split("\n")
-                  .filter((l) => l.trim())
-                  .map((l, i) => <p key={`own-${i}`}>{l}</p>)
-              )}
             </td>
           </tr>
           <tr>

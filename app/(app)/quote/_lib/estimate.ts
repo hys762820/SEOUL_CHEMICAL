@@ -406,11 +406,11 @@ export function bankRows(template: EstimateTemplate): [label: string, value: str
   ).filter(([, value]) => value);
 }
 
-/** 비고 칸에 들어갈 줄(입금계좌 다음): 고정 문구, 이 견적서의 비고 */
+/** 비고 칸에 들어갈 줄: 이 견적서(접수)의 비고가 먼저, 양식의 고정 문구는 그 아래(2026-12-08 담당자 요청) */
 export function remarkLines(estimate: Estimate, template: EstimateTemplate): string[] {
   const lines = [
-    ...template.remarkNotes.split("\n").map((line) => line.trim() && `◈ ${line.trim().replace(/^◈\s*/, "")}`),
     ...estimate.remarks.split("\n").map((line) => line.trim()),
+    ...template.remarkNotes.split("\n").map((line) => line.trim() && `◈ ${line.trim().replace(/^◈\s*/, "")}`),
   ];
   return lines.filter((line): line is string => Boolean(line));
 }

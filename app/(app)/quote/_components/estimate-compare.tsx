@@ -44,7 +44,12 @@ export function compareNotes(estimate: Estimate, template: EstimateTemplate, wit
 /** 견적조건(유효기간 포함)과 비고를 나눈 줄(번호 없음) */
 export function compareNoteGroups(estimate: Estimate, template: EstimateTemplate, withValidity: boolean): { conditions: string[]; remarks: string[] } {
   return {
-    conditions: [...(withValidity && template.validity.trim() ? [`유효기간 : ${template.validity.trim()}`] : []), ...conditionLines(estimate, template)],
+    // 접수에서 들어온 견적조건이 먼저, 양식의 유효기간 · 고정문구는 그 아래(2026-12-08 담당자 요청)
+    conditions: [
+      ...conditionLines(estimate, { ...template, conditionNotes: "" }),
+      ...(withValidity && template.validity.trim() ? [`유효기간 : ${template.validity.trim()}`] : []),
+      ...conditionLines({ ...estimate, conditions: "" }, template),
+    ],
     remarks: remarkLines(estimate, template),
   };
 }
