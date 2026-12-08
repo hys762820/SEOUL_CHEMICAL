@@ -1,7 +1,7 @@
-// 업계 주요 뉴스 카드: 주요 소식 최대 4건을 같은 높이의 두 줄 목록으로(2026-12-06 홈 전체 다시 디자인).
+// 업계 주요 뉴스 카드: 주요 소식 최대 5건을 같은 높이의 두 줄 목록으로(2026-12-08 담당자 요청으로 4 → 5건).
 // 한 건 = 왼쪽 중요도 글자(긴급 빨강 · 주의 주황 · 일반 회색), 가운데 제목(위) · 언론사 · 날짜 · 국내/해외 · 정부(아래 옅게). 원문은 새 창.
-// 기사 칸 두께는 화면 높이로 정한다(750px 이하 약 46px → 905px 약 70px → 최대 약 75px, 2026-12-06 담당자 요청: 두껍게, 그래서 4건).
-// 지금은 뉴스의 public.ts(getNewsHomeSummary)가 최대 3건을 준다. 4건을 주도록 뉴스 담당에게 요청했다(home.md). 예시 화면(?preview=1)은 가짜 4건.
+// 기사 칸 두께는 화면 높이로 정한다(5건이 한 화면에 들어오게 위아래 여백 최대 8px).
+// 뉴스의 public.ts(getNewsHomeSummary)가 최대 5건을 준다. 예시 화면(?preview=1)은 가짜 5건.
 
 import { getNewsHomeSummary, type NewsHomeItem } from "../../news/_lib/public";
 import { monthDayTime, relativeDay, seoulToday } from "../_lib/format";
@@ -16,7 +16,8 @@ const IMPORTANCE: Record<NewsHomeItem["importance"], string> = {
 };
 
 /** 홈에 보여 줄 최대 건수 */
-const NEWS_LIMIT = 4;
+/** 홈에 보이는 기사 수(2026-12-08 담당자 요청으로 4 → 5. 뉴스 public.ts 도 5건을 준다) */
+const NEWS_LIMIT = 5;
 
 export async function NewsCard({ preview = false, delay = 0, className = "" }: { preview?: boolean; delay?: number; className?: string }) {
   const news = preview ? previewNews(seoulToday()) : await getNewsHomeSummary();
@@ -38,7 +39,7 @@ export async function NewsCard({ preview = false, delay = 0, className = "" }: {
                   target="_blank"
                   rel="noopener noreferrer"
                   title={item.title}
-                  className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[clamp(2px,calc((100dvh_-_750px)/13_+_2px),16px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky"
+                  className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[clamp(2px,calc((100dvh_-_760px)/26_+_2px),8px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky"
                 >
                   <span className={`${LEAD} ${IMPORTANCE[item.importance]}`}>{item.importance}</span>
                   <span className="min-w-0 flex-1">

@@ -43,10 +43,10 @@ function Change({ diff, pct, base, className = "" }: { diff: number | null; pct:
   );
 }
 
-/** 국기: 둥근 모서리 직사각형으로 국기 전체가 보이게(2026-12-08 담당자 요청: 동그라미 안에서 잘려 보임). size 는 너비(높이는 2:3 비율) */
+/** 국기: 각진 직사각형으로 국기 전체가 보이게(2026-12-08 담당자 요청: 동그라미 안에서 잘려 보임 → 모서리도 각지게). size 는 너비(높이는 2:3 비율) */
 function RoundFlag({ code, size }: { code: FxCode; size: string }) {
   return (
-    <span className={`flex ${size} flex-none overflow-hidden rounded-[5px] shadow-[0_0_0_1px_rgba(31,42,97,0.12),0_1px_3px_rgba(31,42,97,0.12)] [&>svg]:h-auto [&>svg]:w-full [&>svg]:rounded-none [&>svg]:shadow-none`}>
+    <span className={`flex ${size} flex-none overflow-hidden rounded-none shadow-[0_0_0_1px_rgba(31,42,97,0.12),0_1px_3px_rgba(31,42,97,0.12)] [&>svg]:h-auto [&>svg]:w-full [&>svg]:rounded-none [&>svg]:shadow-none`}>
       <Flag code={code} />
     </span>
   );

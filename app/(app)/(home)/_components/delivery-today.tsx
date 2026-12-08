@@ -13,7 +13,7 @@ import { getDeliveryToday, type DeliveryToday } from "../../quote/delivery/_lib/
 import { attempt } from "../_lib/attempt";
 import { seoulToday, shortDate } from "../_lib/format";
 import { previewDelivery, type DeliveryStop, type DeliveryTrip } from "../_lib/preview";
-import { Card, LEAD, LoadFailed, ROW, ROW_TITLE, Section, TONE } from "./card";
+import { Card, LoadFailed, ROW_TITLE, Section, TONE } from "./card";
 import { DeliveryTimeline } from "./delivery-timeline";
 
 type Delivery = DeliveryToday & { stops_?: DeliveryStop[]; trips_?: DeliveryTrip[] };
@@ -65,10 +65,10 @@ function DeliveryBody({ d }: { d: Delivery }) {
       {/* 기사별 값이 없을 때(실제 화면)는 원형을 크게 카드 가운데에 두어 빈 곳 없이 채운다 */}
       <div
         className={`rounded-2xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
-          d.trips_ ? "flex items-center gap-4 px-4 py-3.5" : "flex flex-1 flex-col items-center justify-center gap-3 px-4 py-5 text-center"
+          d.trips_ ? "flex items-center gap-4 px-4 py-2.5" : "flex flex-1 flex-col items-center justify-center gap-3 px-4 py-5 text-center"
         }`}
       >
-        <Ring done={d.done} failed={d.failed} total={d.stops} size={d.trips_ ? 68 : 128} />
+        <Ring done={d.done} failed={d.failed} total={d.stops} size={d.trips_ ? 60 : 128} />
         <div className={d.trips_ ? "min-w-0 flex-1" : ""}>
           <p className="text-[12px] font-semibold text-muted">배송 완료</p>
           <p className="mt-0.5 leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums">
@@ -92,22 +92,24 @@ function DeliveryBody({ d }: { d: Delivery }) {
 
       {d.trips_ ? (
         <>
+          {/* 기사별 진행(2026-12-08 다시 디자인): 기사마다 둥근 이름표 · 차 · 회전 · 상태 표시, 한 줄 진행 막대, 다음 배송 */}
           <Section title="기사별 진행" right={`${d.trips_.length}명`}>
-            <ul className="divide-y divide-line-soft">
+            <ul className="mt-1 grid gap-1">
               {d.trips_.map((t) => (
                 <TripRow key={`${t.driver}-${t.trip}`} t={t} href={d.href} />
               ))}
             </ul>
           </Section>
           {pending.length > 0 && (
-            // 다음 배송: 자리가 넉넉할 때(화면 높이 820px 이상)만
-            <Section title="다음 배송" right={`남은 ${pending.length}곳`} className="[@media(max-height:820px)]:hidden">
-              <ul className="divide-y divide-line-soft">
-                {pending.slice(0, 3).map((s) => (
+            // 다음 배송: 시각 표시 · 장소(자리가 넉넉할 때, 화면 높이 960px 이상. 기사별 줄에도 다음 배송이 있어 낮은 화면에서는 뺀다)
+            <Section title="다음 배송" right={`남은 ${pending.length}곳`} className="[@media(max-height:960px)]:hidden">
+              <ul className="mt-1 grid gap-1">
+                {pending.slice(0, 2).map((s, i) => (
                   <li key={`${s.time}-${s.place}`}>
-                    <Link href={d.href} className={ROW}>
-                      <span className={`${LEAD} text-brand-navy`}>{s.time}</span>
+                    <Link href={d.href} className="group flex items-center gap-2.5 rounded-lg px-1.5 py-1 hover:bg-[#f6f8fc]">
+                      <span className={`w-[52px] flex-none rounded-md py-0.5 text-center text-[12px] font-bold tabular-nums ${i === 0 ? "bg-brand-sky text-white" : "bg-[#eef4fb] text-brand-navy"}`}>{s.time}</span>
                       <span className={ROW_TITLE}>{s.place}</span>
+                      {i === 0 && <span className="flex-none text-[11px] font-bold text-brand-sky">다음</span>}
                     </Link>
                   </li>
                 ))}
@@ -168,9 +170,10 @@ function Ring({ done, failed, total, size = 68 }: { done: number; failed: number
 }
 
 /** 요약 아래 작은 상태 표시 */
-function Chip({ tone, children }: { tone: "neutral" | "good" | "warn" | "bad"; children: React.ReactNode }) {
+function Chip({ tone, children }: { tone: "neutral" | "good" | "warn" | "bad" | "sky"; children: React.ReactNode }) {
   const cls = {
     neutral: "border-line bg-white text-muted",
+    sky: "border-[#bfe0f0] bg-[#eef8fd] text-[#17739c]",
     good: "border-[#bfe3cc] bg-[#effaf3] text-[#1f8a4c]",
     warn: "border-[#f3d3a6] bg-[#fff6e8] text-[#b86200]",
     bad: "border-[#f1c4c0] bg-[#fdf1f0] text-[#d0352b]",
@@ -178,40 +181,52 @@ function Chip({ tone, children }: { tone: "neutral" | "good" | "warn" | "bad"; c
   return <span className={`inline-flex h-6 items-center rounded-full border px-2 text-[11.5px] font-bold whitespace-nowrap ${cls}`}>{children}</span>;
 }
 
-/** 상태 글자 */
-const STATUS: Record<DeliveryTrip["status"], { label: string; tone: string }> = {
-  ready: { label: "출발 전", tone: "text-faint" },
-  driving: { label: "배송 중", tone: TONE.accent },
-  finished: { label: "배송 끝", tone: TONE.good },
+/** 상태 표시(배송 중 하늘 · 배송 끝 초록 · 출발 전 회색 · 미전달 주황) */
+const STATUS: Record<DeliveryTrip["status"], { label: string; tone: "neutral" | "good" | "warn" | "bad" | "sky" }> = {
+  ready: { label: "출발 전", tone: "neutral" },
+  driving: { label: "배송 중", tone: "sky" },
+  finished: { label: "배송 끝", tone: "good" },
 };
 
-/** 기사 한 명의 회전: 기사 · 진행 막대 · 끝난 곳/전체, 아래 차 · 회전 · 다음 배송, 오른쪽 상태 */
+/**
+ * 기사 한 명의 회전(2026-12-08 다시 디자인): 왼쪽 둥근 이름표, 위 줄 기사 · 차 · 회전 · 상태 표시,
+ * 가운데 한 줄 진행 막대(끝남 하늘 · 못 함 빨강) · 끝난 곳/전체, 아래 다음 배송.
+ */
 function TripRow({ t, href }: { t: DeliveryTrip; href: string }) {
-  const st = t.sent ? STATUS[t.status] : { label: "미전달", tone: TONE.warn };
-  const cells = Array.from({ length: t.stops }, (_, i) => (i < t.done ? "done" : i < t.done + t.failed ? "failed" : "pending"));
-  const next = t.next ? `${t.status === "ready" ? "첫 배송" : "다음"} ${t.next.time} ${t.next.place}` : "배송을 모두 마침";
+  const st = t.sent ? STATUS[t.status] : { label: "미전달", tone: "warn" as const };
+  const next = t.next ? `${t.status === "ready" ? "첫 배송" : "다음"} ${t.next.time} · ${t.next.place}` : "배송을 모두 마침";
+  const pct = (n: number) => `${t.stops > 0 ? (n / t.stops) * 100 : 0}%`;
+  const short = t.driver.replace(/^기사\s*/, "").slice(0, 2) || t.driver.slice(0, 1);
   return (
     <li>
-      <Link href={href} className={ROW}>
-        <span className={`${LEAD} truncate text-ink`}>{t.driver}</span>
+      <Link href={href} className="group flex items-center gap-2.5 rounded-xl border border-line-soft bg-white px-2.5 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),8px)] transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd]">
+        <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-[12.5px] font-extrabold text-brand-navy" aria-hidden="true">
+          {short}
+        </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            {/* 곳마다 한 칸: 끝남 하늘 · 못 함 빨강 · 남음 회색 */}
-            <span className="flex h-1.5 flex-1 gap-[2px]" aria-hidden="true">
-              {cells.map((c, i) => (
-                <span key={i} className={`flex-1 rounded-full ${c === "done" ? "bg-brand-sky" : c === "failed" ? "bg-[#e0453b]" : "bg-[#e4eaf3]"}`} />
-              ))}
+            <span className="truncate text-[13.5px] font-bold text-ink group-hover:text-brand-navy">{t.driver}</span>
+            <span className="flex-none text-[11.5px] text-faint">
+              {t.vehicle} · {t.trip}회전
             </span>
-            <span className="flex-none text-[12px] font-semibold text-muted tabular-nums">
+            <span className="ml-auto flex-none">
+              <Chip tone={st.tone}>{st.label}</Chip>
+            </span>
+          </span>
+          <span className="mt-1 flex items-center gap-2">
+            <span className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-[#e6ebf3]" aria-hidden="true">
+              <span className="bg-brand-sky" style={{ width: pct(t.done) }} />
+              <span className="bg-[#e0453b]" style={{ width: pct(t.failed) }} />
+            </span>
+            <span className="flex-none text-[11.5px] font-bold text-muted tabular-nums">
               {t.done}/{t.stops}
             </span>
           </span>
-          <span className="mt-1 block truncate text-[12px] text-faint tabular-nums">
-            {t.vehicle} · {t.trip}회전 · {next}
+          <span className="mt-0.5 block truncate text-[11.5px] text-faint tabular-nums">
+            {next}
             {t.failed > 0 && <span className={`font-semibold ${TONE.bad}`}> · 못 한 곳 {t.failed}</span>}
           </span>
         </span>
-        <span className={`w-12 flex-none text-right text-[12px] font-bold ${st.tone}`}>{st.label}</span>
       </Link>
     </li>
   );

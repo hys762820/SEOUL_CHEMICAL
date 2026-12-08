@@ -111,6 +111,7 @@ export function previewNews(today: string): NewsHomeSummary {
       item(2, "염화칼슘 국제 가격 전주 대비 상승", "주의"),
       item(3, "겨울철 도로 제설 대책 발표", "주의", true),
       item(4, "수처리 약품 수요 증가 전망", "일반"),
+      item(5, "화학 원료 해상 운임 안정세", "일반"),
     ],
     lastCollectedAt: at,
     failed: false,
