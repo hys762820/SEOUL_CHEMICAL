@@ -14,6 +14,7 @@ import {
   conditionLines,
   estimateRows,
   estimateTotals,
+  koreanDate,
   remarkLines,
   sealInline,
   supplierRows,
@@ -199,7 +200,17 @@ export function ComparisonBody({
   };
 
   // 아래 칸 글: 비교견적 1 에서 '비고는 오른쪽'을 켜면 견적조건(왼쪽) · 비고(오른쪽)로 나눈다
-  const groups = compareNoteGroups({ ...estimate, conditions: edit ? "" : estimate.conditions }, template, familyA);
+  const base = compareNoteGroups({ ...estimate, conditions: edit ? "" : estimate.conditions }, template, true);
+  // 비교견적 양식에 따로 자리가 없는 접수 항목(견적일 · 연락처 · 팩스 · 견적 담당자 · 더한 칸)은 비고 쪽에 적는다(2026-12-08 담당자 요청)
+  const infoLines = [
+    estimate.date && `견적일 : ${koreanDate(estimate.date)}`,
+    !layout.hiddenInfo.includes("phone") && to.phone && `연락처 : ${to.phone}`,
+    !layout.hiddenInfo.includes("fax") && to.fax && `팩스 : ${to.fax}`,
+    to.contact && `견적 담당자 : ${to.contact}`,
+    ...layout.extraInfo.map((c) => c.label.trim() && c.value.trim() && `${c.label.trim()} : ${c.value.trim()}`),
+  ].filter((l): l is string => Boolean(l));
+  const groups = { conditions: base.conditions, remarks: [...infoLines, ...base.remarks] };
+  const remarkKeys = ["remarks", "info.date", "info.phone", "info.fax", "manager", ...layout.extraInfo.map((_, i) => `info.extra-${i}`)];
   const split = familyA && layout.remarksRight;
   const leftNotes = split ? numbered(groups.conditions) : numbered([...groups.conditions, ...groups.remarks]);
   const rightNotes = split ? numbered(groups.remarks) : [];
@@ -222,7 +233,7 @@ export function ComparisonBody({
     </p>
   );
   const notesBox = (
-    <div className={`flex w-full flex-1 flex-col px-3 py-3 leading-[1.9] ${split ? hl("conditions") : hl("conditions", "remarks")}`}>
+    <div className={`flex w-full flex-1 flex-col px-3 py-3 leading-[1.9] ${split ? hl("conditions") : hl("conditions", ...remarkKeys)}`}>
       {edit && <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />}
       {noteLines(leftNotes)}
       {bankLine}
@@ -377,7 +388,7 @@ export function ComparisonBody({
             <div className="flex flex-none flex-col border-r border-[#3c3c3c]" style={{ width: `${leftPct}%` }}>
               {notesBox}
             </div>
-            <div className={`min-w-0 flex-1 px-3 py-3 leading-[1.9] ${split ? hl("remarks") : ""}`}>{noteLines(rightNotes)}</div>
+            <div className={`min-w-0 flex-1 px-3 py-3 leading-[1.9] ${split ? hl(...remarkKeys) : ""}`}>{noteLines(rightNotes)}</div>
           </>
         ) : (
           notesBox

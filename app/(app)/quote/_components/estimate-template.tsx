@@ -13,6 +13,7 @@ import {
   ESTIMATE_DESIGNS,
   FONT_LABEL,
   SEAL_STAMP_ID,
+  stampsOfDesign,
   IMAGE_SIZE,
   INFO_ROWS,
   MAX_STAMPS,
@@ -559,10 +560,12 @@ export function TemplateFields({
   const [stampNote, setStampNote] = useState("");
 
   const inlineLabel = draft.layout.design === "c1" ? "회사명 옆" : "대표자 이름 옆";
+  /** 이 디자인에 찍는 직인 · 이미지만 목록에 보인다(디자인마다 따로, 2026-12-08 담당자 요청) */
+  const shownStamps = stampsOfDesign(draft);
 
   /** 대표자 직인을 원하는 위치의 이미지로 바꾼다(처음 자리는 디자인마다 정한 곳) */
   function sealToFree() {
-    if (draft.stamps.length >= MAX_STAMPS) {
+    if (shownStamps.length >= MAX_STAMPS) {
       setStampNote(`${MAX_STAMPS}개를 다 넣어 옮길 수 없습니다. 하나를 지우고 다시 해 주세요.`);
       return;
     }
@@ -573,7 +576,7 @@ export function TemplateFields({
       sealAt: null,
       stamps: [
         ...prev.stamps,
-        { id, name: "대표자 직인", image: prev.seal, ...SEAL_SLOT[prev.layout.design], size: Math.min(IMAGE_SIZE.max, Math.max(IMAGE_SIZE.min, Math.round(prev.sealSize * 1.6))), kind: "image" },
+        { id, name: "대표자 직인", image: prev.seal, ...SEAL_SLOT[prev.layout.design], size: Math.min(IMAGE_SIZE.max, Math.max(IMAGE_SIZE.min, Math.round(prev.sealSize * 1.6))), kind: "image", design: prev.layout.design },
       ],
     }));
     onActiveStamp?.(id);
@@ -585,7 +588,7 @@ export function TemplateFields({
     setDraft((prev) => {
       const rest = prev.stamps.filter((s) => s.id !== stamp.id);
       const old: Stamp[] = prev.seal
-        ? [{ id: `s${Date.now().toString(36)}`, name: "예전 대표자 직인", image: prev.seal, ...SEAL_SLOT[prev.layout.design], size: Math.round(prev.sealSize * 1.6), kind: "image" }]
+        ? [{ id: `s${Date.now().toString(36)}`, name: "예전 대표자 직인", image: prev.seal, ...SEAL_SLOT[prev.layout.design], size: Math.round(prev.sealSize * 1.6), kind: "image", design: prev.layout.design }]
         : [];
       return { ...prev, seal: stamp.image, sealAt: null, sealSize: readSealSize(Math.round(stamp.size / 1.6)), stamps: [...rest, ...old] };
     });
@@ -618,10 +621,12 @@ export function TemplateFields({
       // 처음 자리: 직인은 '위와 같이 발주함' 서명 칸 근처, 이미지는 고른 디자인의 상호 · 로고 자리. 미리보기에서 끌어 옮긴다.
       const at = kind === "image" ? IMAGE_SLOT[draft.layout.design] : { x: 72, y: 62 };
       setDraft((prev) => {
-        const count = prev.stamps.filter((st) => st.kind === kind).length;
+        const count = stampsOfDesign(prev).filter((st) => st.kind === kind).length;
         const name = kind === "image" ? `이미지 ${count + 1}` : count === 0 ? "거래처 직인" : `직인 ${count + 1}`;
         const size = kind === "image" ? IMAGE_SIZE.initial : STAMP_SIZE.initial;
-        return { ...prev, stamps: [...prev.stamps, { id, name, image, ...at, size, kind }].slice(0, MAX_STAMPS) };
+        // 지금 디자인에만 찍는다. 개수 제한도 디자인마다
+        if (stampsOfDesign(prev).length >= MAX_STAMPS) return prev;
+        return { ...prev, stamps: [...prev.stamps, { id, name, image, ...at, size, kind, design: prev.layout.design }] };
       });
       onActiveStamp?.(id);
       const done = `${kind === "image" ? "이미지" : "직인"}를 넣었습니다(${file.name}). 오른쪽 미리보기에서 끌어 원하는 자리로 옮기고, 크기 막대로 크기를 맞추세요(방향키로 세밀하게).`;
@@ -733,7 +738,7 @@ export function TemplateFields({
         <div
           className={`mt-3 rounded-lg border px-3 py-2.5 ${dropping ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft bg-[#fafbfd]"}`}
           onDragOver={(e) => {
-            if (draft.stamps.length >= MAX_STAMPS || !e.dataTransfer.types.includes("Files")) return;
+            if (shownStamps.length >= MAX_STAMPS || !e.dataTransfer.types.includes("Files")) return;
             e.preventDefault();
             setDropping(true);
           }}
@@ -741,7 +746,7 @@ export function TemplateFields({
           onDrop={(e) => {
             e.preventDefault();
             setDropping(false);
-            if (draft.stamps.length < MAX_STAMPS) void addStamp(e.dataTransfer.files?.[0], "image");
+            if (shownStamps.length < MAX_STAMPS) void addStamp(e.dataTransfer.files?.[0], "image");
           }}
         >
           <p className="flex flex-wrap items-baseline gap-x-2">
@@ -765,7 +770,7 @@ export function TemplateFields({
                 </button>
               </li>
             )}
-            {draft.stamps.map((stamp) => {
+            {shownStamps.map((stamp) => {
               const range = stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE;
               return (
                 <li
@@ -795,10 +800,10 @@ export function TemplateFields({
                 </li>
               );
             })}
-            {!draft.seal && draft.stamps.length === 0 && <li className="px-1 text-[12px] text-faint">아직 없습니다. 처음 넣는 것은 대표자 직인(대표자 이름 옆)이 됩니다.</li>}
+            {!draft.seal && shownStamps.length === 0 && <li className="px-1 text-[12px] text-faint">아직 없습니다. 처음 넣는 것은 대표자 직인(대표자 이름 옆)이 됩니다.</li>}
           </ul>
           <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-            {draft.stamps.length < MAX_STAMPS ? (
+            {shownStamps.length < MAX_STAMPS ? (
               <>
                 <button type="button" className={smallButtonClass} onClick={() => imageInput.current?.click()}>
                   + 직인 · 이미지 추가

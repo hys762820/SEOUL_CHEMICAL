@@ -107,6 +107,11 @@ export type Stamp = {
    * 예전에 저장한 값에는 없어서 stamp 로 읽는다.
    */
   kind: "stamp" | "image";
+  /**
+   * 이 직인 · 이미지를 찍는 디자인(2026-12-08 담당자 요청: 디자인을 바꿔도 다른 디자인에 넣은 이미지가 따라오지 않게).
+   * 이 값이 생기기 전에 넣은 것은 읽을 때 그 양식의 디자인으로 정한다(readTemplate).
+   */
+  design?: DesignKey;
 };
 
 /** 추가 직인 수와 크기 범위 */
@@ -135,6 +140,7 @@ function readStamps(value: unknown): Stamp[] {
           y: num(s.y, 0, 100, 50),
           size: Math.round(num(s.size, range.min, range.max, range.initial)),
           kind,
+          ...(typeof s.design === "string" && Object.hasOwn(ESTIMATE_DESIGNS, s.design) ? { design: s.design as DesignKey } : {}),
         },
       ];
     })
@@ -330,13 +336,18 @@ export const SEAL_STAMP_ID = "__seal";
 /** 원하는 자리에 찍을 때 대표자 직인 크기 = 이름 옆 크기의 1.6배(이름 옆은 표 한 줄 높이에 맞춰 작다) */
 const FREE_SEAL_SCALE = 1.6;
 
-/** 견적서 위에 얹는 것 전부: 원하는 자리의 대표자 직인(있으면) + 직인 · 이미지 */
+/** 지금 디자인에 찍는 직인 · 이미지(디자인을 정하지 않은 예전 것 포함) */
+export function stampsOfDesign(template: EstimateTemplate): Stamp[] {
+  return template.stamps.filter((s) => !s.design || s.design === template.layout.design);
+}
+
+/** 견적서 위에 얹는 것 전부: 원하는 자리의 대표자 직인(있으면) + 지금 디자인의 직인 · 이미지 */
 export function placedStamps(template: EstimateTemplate): Stamp[] {
   const seal: Stamp[] =
     template.seal && template.sealAt
       ? [{ id: SEAL_STAMP_ID, name: "대표자 직인", image: template.seal, ...template.sealAt, size: Math.round(template.sealSize * FREE_SEAL_SCALE), kind: "stamp" }]
       : [];
-  return [...seal, ...template.stamps];
+  return [...seal, ...stampsOfDesign(template)];
 }
 
 /** 대표자 직인을 이름 옆에 찍는가(원하는 자리로 옮기지 않았을 때) */
@@ -359,6 +370,7 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
     for (const key of Object.keys(supplier) as (keyof Supplier)[]) supplier[key] = str(saved.supplier?.[key], supplier[key]);
     // 상호는 늘 있어야 한다: 비었거나 예전 기본값이면 기본 상호
     if (!supplier.name.trim() || OLD_DEFAULT_SUPPLIER_NAMES.includes(supplier.name.trim())) supplier.name = DEFAULT_SUPPLIER_NAME;
+    const layout = readLayout(saved.layout);
     return {
       supplier,
       seal: str(saved.seal, "").startsWith("data:image/") ? str(saved.seal, "") : "",
@@ -373,8 +385,9 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
       orderNotice: str(saved.orderNotice, DEFAULT_TEMPLATE.orderNotice),
       conditionNotes: str(saved.conditionNotes, DEFAULT_TEMPLATE.conditionNotes),
       remarkNotes: str(saved.remarkNotes, DEFAULT_TEMPLATE.remarkNotes),
-      layout: readLayout(saved.layout),
-      stamps: readStamps(saved.stamps),
+      layout,
+      // 디자인을 정하지 않은 예전 직인 · 이미지는 저장할 때의 디자인에 찍은 것으로 본다
+      stamps: readStamps(saved.stamps).map((st) => (st.design ? st : { ...st, design: layout.design })),
     };
   } catch {
     return DEFAULT_TEMPLATE;
