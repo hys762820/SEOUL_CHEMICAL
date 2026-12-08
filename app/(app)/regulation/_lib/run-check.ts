@@ -8,6 +8,8 @@
 // - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
 // 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
 
+import { getFoodAdditiveAdapter } from "../_adapters/food-additive";
+import { FOOD_LABEL, FOOD_RUN_SOURCE, runFoodStep } from "./food-additive";
 import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements";
 import { collectRetries } from "../_adapters/data-go-kr/common";
 import type { RetryEvent } from "../_adapters/data-go-kr/common";
@@ -67,6 +69,8 @@ export type RunOptions = {
   dryRun?: boolean;
   simulate?: boolean;
   notify?: boolean;
+  /** 식품첨가물공전을 일주일 간격과 상관없이 오늘 받는다(60단계, --food-now) */
+  forceFood?: boolean;
   /** 시험(dryRun만): HS 목록에서 이 코드를 메모리 안에서만 뺀 것처럼 점검한다. 파일은 바꾸지 않는다. */
   testHsMissing?: string;
   /** 시험(dryRun만): 목록을 만든 파일의 수정일을 메모리 안에서만 이 날짜로 본다. */
@@ -201,7 +205,21 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
 
   let customsFacts = check.factsFromCustoms(customs, itemLookup);
   let chemFacts = check.factsFromChem(chem, casLookup);
+  // F. 식품첨가물공전(60단계): 일주일에 한 번 전체를 받아 우리 품목 기준을 화학물질 표 F 줄로 더한다. 받지 않는 날·실패한 날은
+  // F 를 "오늘 보지 않음"으로 두어 지난 기준을 지우지 않는다(failedSources). 처음 받는 날은 기준만(planTable baselineOnlySources)
+  opts.progress?.("식품첨가물공전 확인 중");
+  const food = await runFoodStep({
+    adapter: getFoodAdditiveAdapter(),
+    db,
+    items: lookupItems.map((it) => ({ no: it.no, nameKo: it.nameKo, cas: it.cas })),
+    casLookup,
+    now: startedAt,
+    today: seoulDate(startedAt),
+    force: opts.forceFood,
+  });
+  if (food.ran && !food.error) chemFacts = [...chemFacts, ...food.facts];
   const failedSources = new Set<ChangeSource>([
+    ...(!food.ran || food.error ? (["F"] as const) : []),
     ...(customs.failures.length > 0 ? (["customs"] as const) : []),
     ...chem.failures.map((f) => f.source),
   ]);
@@ -216,6 +234,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`${s}: ${asked} 조회, ${n}줄, 실패 ${fail}개`);
   }
   log(`화학물질 API 요청: ${chem.lookupCount}번`);
+  log(`F(${FOOD_LABEL}): ${food.note}`);
   log(`다시 시도: ${retries.length}회`);
   for (const r of retries) log(`  다시 시도 ${r.attempt}번째: ${r.reason}`);
   for (const f of customs.failures) log(`  실패 세관장확인 ${f.hsCode}: ${f.error}`);
@@ -639,6 +658,13 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
   // 기관 행정예고: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts)
   // 전자관보: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts). 샘플(키 없음)은 기록하지 않는다.
+  // 식품첨가물공전(60단계): 받은 날만 기록(성공·실패). 받지 않는 날은 기록하지 않는다(일주일 간격 판단이 지난 성공 기록을 본다)
+  if (isReal && !dryRun && food.ran && getFoodAdditiveAdapter().source === "real") {
+    await recordCollectionRun({ source: FOOD_RUN_SOURCE, startedAt, success: !food.error, error: food.error ?? undefined, itemCount: food.facts.length, note: food.note });
+    log(`collection_runs에 ${FOOD_RUN_SOURCE} 1줄 기록했습니다.`);
+  } else if (db) {
+    log(`  ${FOOD_RUN_SOURCE}: ${food.note} (저장하지 않음)`);
+  }
   if (designation.record) {
     await recordCollectionRun({ source: DESIGNATION_RUN_SOURCE, startedAt, success: designation.success, error: designation.errorText, itemCount: designation.changes.length, note: designation.note });
     log(`collection_runs에 ${DESIGNATION_RUN_SOURCE} 1줄 기록했습니다.`);
@@ -1305,7 +1331,7 @@ function runNotes(r: { plan: CheckPlan | null; retries: RetryEvent[]; notifyNote
     customs: [summarize("regulation_customs_requirements", ["customs"]), `다시 시도 ${retriesOf(true)}회`, r.notifyNote, r.extraNote]
       .filter(Boolean)
       .join(" / "),
-    chem: [summarize("regulation_chem_facts", [...CHEM_SOURCE_LIST]), `다시 시도 ${retriesOf(false)}회`, r.notifyNote]
+    chem: [summarize("regulation_chem_facts", [...CHEM_SOURCE_LIST, "F"]), `다시 시도 ${retriesOf(false)}회`, r.notifyNote]
       .filter(Boolean)
       .join(" / "),
   };

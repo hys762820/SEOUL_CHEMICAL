@@ -105,7 +105,8 @@ export type ItemDetail = {
   chem: { source: ChemSource; category: string; value: string; noticeInfo: string }[];
 };
 
-const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", ...CHEM_SOURCE_LIST];
+// F 식품첨가물공전(60단계)은 품목마다 묻는 목록(CHEM_SOURCE_LIST)에 없어 따로 더한다
+const REGULATION_SOURCES: ChangeSourceAll[] = ["customs", ...CHEM_SOURCE_LIST, "F"];
 const CHANGE_COLUMNS =
   "id, detected_at, source, change_type, item_no, name_ko, key, field, before_value, after_value, applies, reviewed, revised_on, effective_on";
 

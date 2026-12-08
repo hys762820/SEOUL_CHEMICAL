@@ -9,7 +9,7 @@ import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import { KTC_INVEST_LABEL, KTC_INVEST_URL } from "../_lib/antidumping-view";
 import { SOURCE_INFO } from "../_lib/change-words";
-import { ghsView, imdgLine } from "../_lib/chem-extra-view";
+import { foodSpecView, ghsView, imdgLine } from "../_lib/chem-extra-view";
 import type { ItemDetail } from "../_lib/screen-data";
 import { AddItemForm } from "./add-item-form";
 import { AppliesBadge } from "./applies-badge";
@@ -269,6 +269,7 @@ function ItemDetailView({
   const rowsOf = (s: "A" | "B" | "C") => d.chem.filter((r) => r.source === s);
   const ghs = ghsView(d.chem); // 유독물 GHS(D): 분류 있는 품목만
   const imdg = imdgLine(d.chem); // 해상 위험물(E): UN 번호 있는 품목만
+  const food = foodSpecView(d.chem); // 식품첨가물 기준(F, 60단계): 식품첨가물공전에 있는 품목만
   const msds = rowsOf("B");
   const msdsShown = msds.filter((r) => r.value !== NOT_APPLICABLE);
   const msdsHidden = msds.filter((r) => r.value === NOT_APPLICABLE);
@@ -523,6 +524,40 @@ function ItemDetailView({
           {imdg && <p className="mt-3 border-t border-line-soft pt-2.5 text-[13.5px] text-ink">{imdg}</p>}
         </Box>
       </div>
+
+      {/* 식품첨가물 기준(60단계): 식품첨가물로 쓸 때의 기준규격. 처음 6줄, 나머지는 펼침. 공전에 없는 품목은 칸 없음 */}
+      {food && (
+        <Box title="식품첨가물 기준">
+          <p className="mb-2 text-[13px] text-muted">식품첨가물로 쓸 때의 기준입니다(공전 이름: {food.names}).</p>
+          <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-[13.5px] text-ink sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            {food.rows.slice(0, 6).map(([name, value]) => (
+              <div key={name} className="contents">
+                <dt>{name}</dt>
+                <dd className="font-semibold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {food.rows.length > 6 && (
+            <details className="group mt-1">
+              <summary className="cursor-pointer list-none text-[13px] font-semibold text-brand-sky hover:underline">
+                <span aria-hidden className="mr-1 inline-block transition-transform group-open:rotate-90">
+                  ›
+                </span>
+                기준 {food.rows.length - 6}개 더 보기
+              </summary>
+              <dl className="mt-1.5 grid grid-cols-1 gap-x-4 gap-y-1 text-[13.5px] text-ink sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                {food.rows.slice(6).map(([name, value]) => (
+                  <div key={name} className="contents">
+                    <dt>{name}</dt>
+                    <dd className="font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
+          <p className="mt-2 text-[12px] text-muted">출처: {SOURCE_INFO.F.name}</p>
+        </Box>
+      )}
 
       {/* MSDS 법적 규제: 해당하는 것만, 해당 없음은 누르면 펼침 */}
       <Box title={`${SOURCE_INFO.B.short} 법적 규제 (안전보건공단)`}>

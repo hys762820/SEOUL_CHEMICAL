@@ -58,6 +58,7 @@ const SOURCE_LABEL: Record<ChangeSource, string> = {
   C: SOURCE_INFO.C.label,
   D: SOURCE_INFO.D.label,
   E: SOURCE_INFO.E.label,
+  F: SOURCE_INFO.F.label,
   law: SOURCE_INFO.law.short,
 };
 

@@ -86,6 +86,7 @@ const SOURCE_NAME = {
   C: SOURCE_INFO.C.short,
   D: SOURCE_INFO.D.short,
   E: SOURCE_INFO.E.short,
+  F: SOURCE_INFO.F.short,
 } as const;
 
 /** CAS 번호 형식(2~7자리-2자리-1자리)과 체크숫자. 맞으면 null, 틀리면 이유. */

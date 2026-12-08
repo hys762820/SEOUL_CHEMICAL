@@ -44,7 +44,9 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
   const status = isLaw ? versionStatus(c.effectiveOn, c.effectiveDates, today).status : null;
-  const fieldHead = c.field.replace(HISTORY_PREFIX, "").split(" > ")[0];
+  // 식품첨가물 기준(F, 60단계)은 field 가 "식품첨가물 기준 > 납 > 값" 이라 둘째 칸(시험 항목)을 이름으로
+  const fieldParts = c.field.replace(HISTORY_PREFIX, "").split(" > ");
+  const fieldHead = c.source === "F" ? (fieldParts[1] ?? fieldParts[0]) : fieldParts[0];
   // 위험물 지정·해제(49단계): 이름 "위험물 지정(국내)", 무엇 = 지금 값(예 "위험물: 제1류 산화성고체 질산염류")
   const hz = isLaw ? null : hazmatTitle(c.field, c.beforeValue, c.afterValue);
   // 유해화학물질 지정 고시(50단계 3): 이름 "유해화학물질 지정(인체등유해성물질)", 무엇 = "4. 인산 — 인체급성유해성 25% … · 제2026-16호, …"
