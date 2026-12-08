@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
 import { hazmatKind } from "../_lib/hazmat-view";
-import { isDesignationField } from "../_lib/designation-view";
+import { designationBasisText, isDesignationBasisField, isDesignationField } from "../_lib/designation-view";
 /** "용도에 따라" 줄의 해당 품목(태그로 보여 주고 누르면 품목 상세). use 는 예전 질문 줄에 쓰던 값(지금 화면에는 안 씀) */
 type UseItem = { no: number; nameKo: string; use: string };
 import { StatusBadge } from "./law-group-row";
@@ -201,9 +201,23 @@ export function ChangeDetailBody({
       <DetailTitle title={info.name} links={links} />
       <DateBoxes boxes={boxes} />
 
-      <DetailSection title="변경 전 → 변경 후">
-        <BeforeAfter c={c} />
-      </DetailSection>
+      {isDesignationBasisField(c.field) ? (
+        // 73단계: 유해화학물질 기준(농도) 변경 — 앞 기준 / 새 기준 / 판(번호·발령일·시행일). 시행 전이면 위 날짜 칸에 "시행 예정"
+        <DetailSection title="기준 변경">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-muted">앞 기준</dt>
+            <dd>{designationBasisText(c.beforeValue)}</dd>
+            <dt className="text-muted">새 기준</dt>
+            <dd className="font-semibold">{designationBasisText(c.afterValue)}</dd>
+            <dt className="text-muted">판</dt>
+            <dd>{prettyDates((c.afterValue ?? "").match(/· (제[\d-]+호, .*)$/)?.[1] ?? "-")}</dd>
+          </dl>
+        </DetailSection>
+      ) : (
+        <DetailSection title="변경 전 → 변경 후">
+          <BeforeAfter c={c} />
+        </DetailSection>
+      )}
 
       <DetailSection title="적용 여부">
         <p>

@@ -32,6 +32,7 @@ import type { ListItem } from "./item-list";
 import type { AlertOverseasDoc } from "./alert";
 import { itcCaseUrl } from "../_adapters/overseas/us-itc";
 import { designationLines } from "./chem-designation";
+import { DESIGNATION_OR } from "./designation-view";
 import { itcCaseKo, itcInProgress, itcLatestKey, itcLine, itcStatusKo, itcPhaseKo, itcMeasureKo, itcCountryKo } from "./us-itc-view";
 
 export const OVERSEAS_NEW_DAYS = 7;
@@ -488,7 +489,7 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
     .from("regulation_changes")
     .select("item_no, field, change_type, name_ko, key, after_value, detected_at")
     .eq("source", "law")
-    .like("field", "%유해화학물질 지정%")
+    .or(DESIGNATION_OR) // 73단계: 기준 변경 줄도(가장 최근 판의 기준을 보여 준다)
     .limit(1000);
   if (!dz.error) {
     for (const [no, lines] of designationLines((dz.data ?? []).map((r) => ({ ...r, detected_at: String(r.detected_at) })))) {

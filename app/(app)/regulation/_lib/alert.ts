@@ -18,7 +18,7 @@ import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { diffLines, isLong, shorten } from "./line-diff";
 import { hazmatKind, hazmatTitle } from "./hazmat-view";
 import { revisionCauseText, type RevisionCause } from "./law-check";
-import { designationVersionOf, isDesignationField } from "./designation-view";
+import { designationBasisPair, designationVersionOf, isDesignationBasisField, isDesignationField } from "./designation-view";
 import { HS_CODE_FIELD } from "./hs-check";
 import type { Change, ChangeSource } from "./regulation-check";
 
@@ -350,6 +350,12 @@ function lawLineText(c: Change): string {
   // 유해화학물질 지정 고시(50단계 3): 고시 이름 | 지정·해제 | 품목 — 내용 · 판
   if (isDesignationField(c.field)) {
     const upcoming = c.effective_on && c.effective_on > seoulDate(new Date()) ? " [시행 예정]" : "";
+    // 73단계 기준(농도) 변경: 같은 묶음에 "품목 — 기준 변경: 인체급성유해성 25% → 10% · 판"
+    if (isDesignationBasisField(c.field)) {
+      const item = (c.after_value ?? "").match(/^(\d+\.\s*[^—]+?)\s*—/)?.[1] ?? "";
+      const ver = (c.after_value ?? "").match(/· (제[\d-]+호, .*)$/)?.[1] ?? "";
+      return `${c.name_ko ?? ""}${upcoming} | 우리 품목 기준 변경 | ${item} — 기준 변경: ${designationBasisPair(c.before_value, c.after_value)}${ver ? ` · ${ver}` : ""}`;
+    }
     return `${c.name_ko ?? ""}${upcoming} | 우리 품목 ${c.change_type === "추가" ? "지정" : "지정 해제"} | ${c.after_value ?? c.before_value ?? ""}`;
   }
   // 관보 공고(37단계): 제목 원문 | 무역위원회·덤핑 공고(관보) | 발행기관 · 편집구분 · 발행일

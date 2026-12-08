@@ -179,6 +179,7 @@ const HS_OR = `and(source.eq.law,name_ko.eq."${HS_TABLE_RULE}"),field.eq."${HS_C
 const HAZMAT_OR = [
   `field.in.(${Object.values(HAZMAT_FIELD).map((f) => `"${f}"`).join(",")})`,
   `field.like."*${DESIGNATION_FIELD.add}*"`,
+  `field.like."*${DESIGNATION_FIELD.basis}*"`, // 73단계: 기준(농도) 변경 줄
 ].join(",");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- supabase 질의 빌더 타입이 길어 여기서만 any
