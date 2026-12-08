@@ -74,3 +74,76 @@ export async function loadVanbanNumbers(db: SupabaseClient): Promise<Set<string>
   }
   return out;
 }
+
+// ---- 65단계(2026-12-08): 제목에 품목이 없는 수출 문서의 부속표(첨부 DOCX 표)에서 우리 HS·베트남어 이름 찾기 ----
+// 회사는 베트남에서 사 오는 쪽이라 수출(xuất khẩu) 쪽만 연다. "nhập khẩu"(수입)만 있는 문서는 열지 않는다.
+
+/** 부속표를 여는 제목 단어(성조 무시). 모두 "xuất khẩu" 를 품고 있어 사실상 그 말이 있으면 연다(담당자가 정한 목록 그대로 둔다) */
+export const CONGBAO_EXPORT_WORDS: readonly string[] = [
+  "xuất khẩu",
+  "thuế xuất khẩu",
+  "biểu thuế xuất khẩu",
+  "hạn ngạch xuất khẩu",
+  "cấm xuất khẩu",
+  "tạm ngừng xuất khẩu",
+];
+
+export function isCongbaoExportTitle(title: string): boolean {
+  return CONGBAO_EXPORT_WORDS.some((w) => viTitleHas(title, w));
+}
+
+/** 표 행의 HS 칸(첫 번째로 숫자 코드만 있는 칸) → 앞 4자리. 없으면 null */
+function rowHeading(cells: string[]): string | null {
+  for (const c of cells) {
+    const t = c.trim();
+    if (/^\d{2}\.?\d{2}(?:\.\d{2}){0,2}$/.test(t) || /^\d{4,8}$/.test(t)) return t.replace(/\D/g, "").slice(0, 4);
+  }
+  return null;
+}
+
+/**
+ * 부속표 글자 줄(docxLines) → 걸린 품목과 걸린 말("부속표 HS 2834.21.00", "부속표 kali nitrat"). 품목마다 걸린 말은 3개까지.
+ * - HS 8·6자리(점 있는/없는): 줄 안 어디든(앞뒤가 숫자가 아니어야). 4자리는 칸 하나가 4자리 숫자뿐일 때만("2501"). "1702.11.00" 의 앞부분 1702 는 아니다.
+ * - 베트남어 이름(VI_ALT 포함): 그 행의 HS 칸 앞 4자리가 품목 HS 와 같거나, 행에 HS 칸이 없을 때만(다른 품목 설명 속 이름은 뺀다, 예: 종이 코팅 설명 속 glyxerin).
+ */
+export function congbaoAnnexHits(lines: readonly string[], items: readonly ListItem[]): { no: number; terms: string[] }[] {
+  const out: { no: number; terms: string[] }[] = [];
+  for (const it of items) {
+    const { forms } = hsForms(it);
+    const long = [...forms].sort((a, b) => b.length - a.length);
+    const heading = String(it.hs6 ?? "").replace(/\D/g, "").slice(0, 4);
+    const vi = itemOverseasTerms(it, "vi");
+    const terms = new Set<string>();
+    for (const line of lines) {
+      if (terms.size >= 3) break;
+      const cells = line.split(" | ");
+      const hs = long.find((f) => new RegExp(`(?<![0-9.])${esc(f)}(?![0-9])`).test(line));
+      if (hs) terms.add(`부속표 HS ${hs}`);
+      else if (/^\d{4}$/.test(heading) && cells.some((c) => c.trim() === heading)) terms.add(`부속표 HS ${heading}`);
+      const code = rowHeading(cells);
+      if (code === null || code === heading) for (const v of vi) if (viTitleHas(line, v)) terms.add(`부속표 ${v}`);
+    }
+    if (terms.size) out.push({ no: it.no, terms: [...terms].slice(0, 3) });
+  }
+  return out;
+}
+
+/** 실행 기록(collection_runs note)에 남기는 마지막 문서 번호 글자. 다음 매일 실행은 이보다 큰 문서만 새 문서로 보고 부속표를 연다 */
+export const CONGBAO_LAST_ID_NOTE = "전자관보 마지막 id";
+
+/** 지난 성공 실행(vn-congbao)의 마지막 문서 번호. 기록이 없으면 null(그날 RSS 의 수출 문서를 모두 연다) */
+export async function loadCongbaoLastId(db: SupabaseClient): Promise<number | null> {
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("note")
+    .eq("source", "regulation-overseas-vn-congbao")
+    .eq("success", true)
+    .order("started_at", { ascending: false })
+    .limit(5);
+  if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
+  for (const r of data ?? []) {
+    const m = String(r.note ?? "").match(new RegExp(`${CONGBAO_LAST_ID_NOTE} (\d+)`));
+    if (m) return Number(m[1]);
+  }
+  return null;
+}

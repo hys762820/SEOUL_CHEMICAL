@@ -4,6 +4,16 @@
 
 ## 화면
 
+- **2026-12-08(65단계) 베트남 전자관보 수출 문서 부속표**(담당자 승인: 수출 쪽만, migration 없음)
+  - 매일: 그날 RSS 새 문서 중 제목(성조 무시)에 xuất khẩu·thuế xuất khẩu·biểu thuế xuất khẩu·hạn ngạch xuất khẩu·cấm xuất khẩu·tạm ngừng xuất khẩu 가 있고
+    제목에 품목이 없는 문서만 상세 1번 + 첨부 DOCX 1번(10MB 이하, `vn-congbao/real.ts fetchAnnexLines`). "nhập khẩu"(수입)만 있는 문서는 열지 않는다(회사는 베트남에서 사 오는 쪽).
+    "새 문서" = 지난 성공 실행 기록(note)의 "전자관보 마지막 id N" 보다 큰 문서 번호(부속표 받기가 실패하면 그 값을 올리지 않아 다음 날 다시 연다). 올해 이력은 모두 연다.
+  - DOCX 는 새 패키지 없이 메모리에서 zip → word/document.xml(경로가 역슬래시 "word\document.xml" 인 파일도 있음) → 표는 행마다 칸을 " | " 로(`parse.ts docxLines`). 저장·임시 파일 없음.
+  - 맞추기(`_lib/vn-congbao.ts congbaoAnnexHits`): HS 8·6자리(점 있는/없는), 4자리는 칸이 4자리 숫자뿐일 때만. 베트남어 이름은 그 행 HS 칸 앞 4자리가 품목 HS 와 같거나 HS 칸이 없을 때만
+    (다른 품목 설명 속 이름은 뺌). 걸리면 지금 베트남 줄로 저장, 걸린 말 "부속표 HS 2834.21.00"·"부속표 kali nitrat"(품목마다 3개까지), 품목이 많아도 문서 한 줄.
+  - 2026-12-08 올해 이력 dry-run: 2026 문서 1,607건 중 수출 제목 14건 부속표 모두 읽음(요청 29번, 62초) · 우리 품목 걸림 0건 · 저장할 새 줄 0
+    (65단계 시험에서 걸린 4건 31/2026/QĐ-TTg·28/2026/TT-BCT·143/2026/NĐ-CP·03/2026/TT-BCT 는 모두 수입 쪽이라 이번 규칙에서는 열지 않음). 결과 `../regulation-output/65b/`.
+
 - **2026-12-08 해외 규제 탭 "EU 수입 조치(참고)"·"미국 무역위원회 조사(참고)" 접힌 묶음 뺌**(회사: 이미 적용 중인 내역은 보지 않아도 됨)
   - `overseas-tab.tsx`·`page.tsx` 에서 묶음과 그 읽기만 뺐다. 수집(eu-a2m, us-itc)·기준 표(regulation_overseas_measures·regulation_overseas_cases)는 그대로.
     `eu-measures-box.tsx`·`itc-cases-box.tsx` 는 쓰이지 않는 채로 남겨 둠.

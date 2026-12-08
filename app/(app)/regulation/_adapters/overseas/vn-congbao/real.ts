@@ -7,14 +7,19 @@
 // - 403·412·429·503·사람 확인 화면이면 PoliteClient 가 SiteStopError 로 이 사이트만 멈춘다(우회하지 않는다).
 // - 통합 문서(Văn bản hợp nhất, 번호에 VBHN: 이미 나온 개정을 합친 정리본)는 돌려주지 않는다(저장 안 함, 2026-12-08 담당자 결정.
 //   vn-vanban 과 같은 규칙 isConsolidated). 품목이 걸려도 화면·카드·메일·DB 어디에도 넣지 않는다.
+// - 부속표(65단계): 제목에 수출 단어가 있는 새 문서만 overseas-check.ts 가 fetchAnnexLines 로 상세 화면 1번 + 첨부 DOCX 1번(10MB 이하).
+//   상세 화면에는 조문 본문이 없고(2026-12-08 시험 45건 모두) 첨부가 서명 PDF·PDF·DOCX 세 가지라 DOCX 만 받아 메모리에서 읽는다(저장·임시 파일 없음).
 // 제목에서 품목 찾기·화학 전반 판단은 overseas-check.ts 가 한다(_lib/vn-congbao.ts).
 
 import type { ListOptions, PoliteClient } from "../common";
 import { isConsolidated } from "../vn-vanban/real";
-import { CONGBAO_RSS, congbaoListPage, parseCongbaoList, parseCongbaoRss } from "./parse";
+import { CONGBAO_RSS, congbaoDocxUrl, congbaoListPage, docxDocumentXml, docxLines, parseCongbaoList, parseCongbaoRss } from "./parse";
 import type { OverseasDoc, OverseasSiteAdapter } from "./types";
 
-/** 올해 이력 쪽 넘김 상한(요청 상한 SiteInfo.maxRequests 260 안) */
+/** 첨부 DOCX 크기 상한 */
+const MAX_DOCX_BYTES = 10 * 1024 * 1024;
+
+/** 올해 이력 쪽 넘김 상한(요청 상한 SiteInfo.maxRequests 300 안) */
 const MAX_PAGES = 255;
 
 export function createVnCongbaoReal(): OverseasSiteAdapter {
@@ -39,6 +44,21 @@ export function createVnCongbaoReal(): OverseasSiteAdapter {
         if (olderPages >= 2) break;
       }
       return [...out.values()];
+    },
+    async fetchAnnexLines(client: PoliteClient, doc: { url: string }): Promise<string[] | null> {
+      const page = await client.fetch(doc.url);
+      const docx = congbaoDocxUrl(await page.text());
+      if (!docx) return null;
+      const res = await client.fetch(docx);
+      const len = Number(res.headers.get("content-length") ?? "0");
+      if (len > MAX_DOCX_BYTES) {
+        await res.body?.cancel();
+        return null;
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > MAX_DOCX_BYTES) return null;
+      const xml = docxDocumentXml(buf);
+      return xml ? docxLines(xml) : null;
     },
   };
 }

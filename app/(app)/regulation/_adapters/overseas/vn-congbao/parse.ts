@@ -6,6 +6,7 @@
 //   제목 앞 "<종류> số <번호> " 는 떼어 RSS 제목과 같은 모양으로 둔다(같은 문서가 매일·올해 이력에서 같은 제목).
 // 저장하는 것은 제목·번호·종류·기관·발행일·링크뿐이다(본문·PDF 를 받지 않는다).
 
+import { inflateRawSync } from "node:zlib";
 import { decodeHtml } from "../common";
 import type { OverseasDoc } from "../common";
 
@@ -178,4 +179,68 @@ export function parseCongbaoList(html: string): { docs: OverseasDoc[]; newestIss
     if (doc) docs.push(doc);
   }
   return { docs, newestIssueDay: newest, newestIssuedOn: newestIssued };
+}
+
+// ---- 65단계: 상세 화면의 첨부 DOCX(본문·부속표) 읽기. 새 패키지 없이 zip 중앙 디렉터리에서 word/document.xml 만 풀어 읽는다 ----
+
+/** 상세 화면 HTML → 첨부 DOCX 주소(g7.cdnchinhphu.vn/api/download/stream?…&file_name=….docx). 없으면 null */
+export function congbaoDocxUrl(detailHtml: string): string | null {
+  for (const m of detailHtml.matchAll(/https?:\/\/[^"'\s<>]+/g)) {
+    const url = decodeHtml(m[0]);
+    if (!/cdnchinhphu\.vn\/api\/download/.test(url)) continue;
+    const name = url.match(/file_name=([^&]+)/)?.[1] ?? "";
+    let decoded = name;
+    try {
+      decoded = decodeURIComponent(name);
+    } catch {
+      /* 이름이 잘못 적혀도 확장자만 본다 */
+    }
+    if (/\.docx$/i.test(decoded)) return url;
+  }
+  return null;
+}
+
+/** DOCX(zip) → word/document.xml 글자. zip 이 아니거나 그 파일이 없으면 null */
+export function docxDocumentXml(buf: Buffer): string | null {
+  const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  if (eocd < 0) return null;
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  for (let i = 0; i < count; i++) {
+    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) return null;
+    const method = buf.readUInt16LE(p + 10);
+    const csize = buf.readUInt32LE(p + 20);
+    const nlen = buf.readUInt16LE(p + 28);
+    const xlen = buf.readUInt16LE(p + 30);
+    const clen = buf.readUInt16LE(p + 32);
+    const local = buf.readUInt32LE(p + 42);
+    // 전자관보 DOCX 는 zip 안 경로를 "word\document.xml" 처럼 역슬래시로 적은 것이 있다(2026-12-08 201/2026/NĐ-CP 확인)
+    if (buf.toString("utf8", p + 46, p + 46 + nlen).replace(/\\/g, "/") === "word/document.xml") {
+      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      const data = buf.subarray(start, start + csize);
+      return (method === 0 ? data : inflateRawSync(data)).toString("utf8");
+    }
+    p += 46 + nlen + xlen + clen;
+  }
+  return null;
+}
+
+/** document.xml → 글자 줄. 표는 행마다 칸을 " | " 로 이어 한 줄(첫 칸이 HS 코드인지 볼 수 있게), 표 밖 문단은 한 줄씩 */
+export function docxLines(xml: string): string[] {
+  const body = xml.slice(Math.max(0, xml.indexOf("<w:body")));
+  const ptext = (p: string) => decodeHtml([...p.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(""));
+  const lines: string[] = [];
+  for (const m of body.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p[ >][\s\S]*?<\/w:p>/g)) {
+    const blk = m[0];
+    if (blk.startsWith("<w:tbl>")) {
+      for (const tr of blk.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g) ?? []) {
+        const cells = (tr.match(/<w:tc>[\s\S]*?<\/w:tc>/g) ?? []).map((tc) => (tc.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).map(ptext).join(" ").trim());
+        lines.push(cells.join(" | "));
+      }
+    } else {
+      const t = ptext(blk).trim();
+      if (t) lines.push(t);
+    }
+  }
+  return lines;
 }

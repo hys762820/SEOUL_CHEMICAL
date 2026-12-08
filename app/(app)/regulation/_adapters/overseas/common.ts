@@ -90,7 +90,8 @@ export const SITES: readonly SiteInfo[] = [
   // 올해 이력은 4개 부처 × 달마다 검색(약 100번)이라 상한 150
   // 베트남 정부 전자관보(2026-12-08, 63단계): congbao.chinhphu.vn(robots "Allow: /"). 매일 RSS(최근 게재 문서 50건, 약 3주) 1번,
   // 올해 이력은 게재 문서 목록 /van-ban-dang-cong-bao/trang-{N}.htm(10건씩, 2026-01-01 까지 약 245쪽)을 2초 간격으로. 문서 상세·PDF 는 열지 않는다
-  { source: "vn-congbao", country: "VN", countryKo: "베트남", siteKo: "베트남 전자관보", lang: "vi", kind: "list", gapMs: 2000, concurrency: 1, maxRequests: 260, home: "https://congbao.chinhphu.vn/" },
+  // 65단계: 제목에 수출 단어가 있는 새 문서만 상세 1번 + DOCX 1번(부속표 HS). 올해 이력 상한은 목록 약 224쪽 + 수출 문서 × 2
+  { source: "vn-congbao", country: "VN", countryKo: "베트남", siteKo: "베트남 전자관보", lang: "vi", kind: "list", gapMs: 2000, concurrency: 1, maxRequests: 300, home: "https://congbao.chinhphu.vn/" },
   { source: "in-egazette", country: "IN", countryKo: "인도", siteKo: "인도 관보(The Gazette of India)", lang: "en", kind: "list", gapMs: 2500, concurrency: 1, maxRequests: 150, home: "https://egazette.gov.in/" },
 ];
 
@@ -370,6 +371,8 @@ export function seoulDaysAgo(days: number, now = new Date()): string {
 export type ListOptions = {
   /** 최근 목록이 since 까지 닿지 않으면 검색으로 채운다(올해 이력·지난 확인 뒤 빠진 날). false 면 최근 목록만(처음 실행) */
   fill?: boolean;
+  /** 베트남 전자관보(65단계): 이 문서 번호(id)보다 큰 문서만 새 문서로 보고 부속표를 연다(지난 성공 실행 기록의 "전자관보 마지막 id"). 없으면 모두 */
+  afterId?: number;
 };
 
 /**
@@ -409,6 +412,11 @@ export interface OverseasSiteAdapter {
   casesLastModified?(client: PoliteClient): Promise<string>;
   /** 미국 무역위원회 조사(46단계): 파일 1번 받아 수입 피해 조사만 */
   fetchCases?(client: PoliteClient): Promise<ItcFile>;
+  /**
+   * 베트남 전자관보(65단계): 문서 상세 화면 1번 + 첨부 DOCX 1번(10MB 이하)을 받아 본문·부속표 글자 줄을 돌려준다(표는 행마다 칸을 " | " 로).
+   * 저장하지 않고 HS·품목 찾기에만 쓴다. DOCX 가 없거나 너무 크면 null
+   */
+  fetchAnnexLines?(client: PoliteClient, doc: { url: string }): Promise<string[] | null>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }

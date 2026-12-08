@@ -36,7 +36,7 @@
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
 import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList } from "./chem-broad";
-import { congbaoItemHits, congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
+import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoExportTitle, loadCongbaoLastId, loadVanbanNumbers } from "./vn-congbao";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
@@ -247,6 +247,10 @@ export type SiteRun = {
   itcDocs?: Record<string, unknown>[];
   /** 베트남 전자관보(63단계): vn-vanban 에 같은 문서 번호가 있어 넣지 않은 문서 수(한 줄로 보이게) */
   dupSkipped?: number;
+  /** 베트남 전자관보(65단계): 부속표(상세 + DOCX)를 연 수출 문서 수 */
+  annexOpened?: number;
+  /** 베트남 전자관보(65단계): 다음 매일 실행에 넘길 마지막 문서 번호(실행 기록 note). 부속표 받기가 실패하면 올리지 않는다 */
+  congbaoLastId?: number;
 };
 
 export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string };
@@ -358,6 +362,9 @@ async function collectSite(
   const refLog: SiteRun["refLog"] = [];
   const found = new Map<string, FoundDoc>();
   const errors: string[] = [];
+  let annexOpened = 0; // 베트남 전자관보 부속표를 연 문서 수(65단계)
+  let annexFailed = false;
+  let congbaoLastId: number | undefined;
   let capNote = "";
   let listSize: number | null = null;
   const body = { fetches: 0, fromMemory: 0, notFound: 0, checks: [] as BodyCheckRow[], hits: [] as SiteRun["bodyHits"] };
@@ -430,6 +437,25 @@ async function collectSite(
         if (site.source === "vn-congbao") {
           // 베트남 정부 전자관보(63단계): 제목(+번호)의 베트남어·영어 이름·HS 가 걸린 문서만 품목 줄(vn-congbao.ts)
           for (const h of congbaoItemHits(doc.title, congbaoNumberOf(doc.docType), items)) addFound(found, doc, h.no, h.terms);
+          // 부속표(65단계): 제목에 품목이 없는 수출 문서(xuất khẩu 등)만, 새 문서(지난 실행의 마지막 번호보다 큰 번호, 올해 이력은 모두)면
+          // 상세 1번 + DOCX 1번. 표에서 우리 HS·베트남어 이름이 걸리면 품목 줄(걸린 말 "부속표 HS …"). 본문·첨부는 저장하지 않는다
+          if (
+            !found.has(doc.docKey) &&
+            adapter.fetchAnnexLines &&
+            isCongbaoExportTitle(doc.title) &&
+            (listOpts.fill || Number(doc.docKey) > (listOpts.afterId ?? 0)) &&
+            !client.stopped
+          ) {
+            try {
+              const lines = await adapter.fetchAnnexLines(client, doc);
+              annexOpened += 1;
+              if (lines) for (const h of congbaoAnnexHits(lines, items)) addFound(found, doc, h.no, h.terms);
+            } catch (e) {
+              annexFailed = true;
+              if (e instanceof SiteStopError) client.stopped ??= e.message;
+              errors.push(`부속표 ${congbaoNumberOf(doc.docType)}: ${errText(e)}`);
+            }
+          }
           // 화학 전반(58단계와 같음): 우리 품목이 없어도 베트남어 화학 단어가 있으면 관련 품목 없이 DB 에만(화면 숨김, 품목 추가 때 재매칭)
           if (!found.has(doc.docKey)) {
             const b = broadJudgeVi(doc.title);
@@ -463,6 +489,11 @@ async function collectSite(
         if (site.source === "in-dcpc" && !found.has(doc.docKey) && broadKeepIndiaChemList(doc.title).keep) {
           found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL] });
         }
+      }
+      // 베트남 전자관보(65단계): 다음 매일 실행이 새 문서로 볼 기준 번호. 부속표 받기가 실패했으면 지난 값 그대로(다음 날 다시 연다)
+      if (site.source === "vn-congbao") {
+        const ids = list.map((d) => Number(d.docKey)).filter((n) => Number.isFinite(n));
+        congbaoLastId = annexFailed ? listOpts.afterId : Math.max(listOpts.afterId ?? 0, ...ids);
       }
       // 중국 2곳: 본문에서 품목 이름·규제 단어·시행일(cn-body.ts). 이미 본 문서는 기억 표 결과를 다시 쓴다.
       if (adapter.fetchBody && bodyMemory) {
@@ -596,6 +627,7 @@ async function collectSite(
     bodyChecks: body.checks,
     bodyHits: body.hits,
     refLog,
+    ...(site.source === "vn-congbao" ? { annexOpened, congbaoLastId } : {}),
     skippedReason,
     saved: false,
     effectiveFetches: 0,
@@ -983,6 +1015,8 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
   if (run.revised) parts.push(`새 개정 ${run.revised}건`);
   if (run.redated) parts.push(`공포일 바뀜 ${run.redated}건`);
   if (run.dupSkipped) parts.push(`베트남 법령문서와 같은 번호라 뺌 ${run.dupSkipped}건`);
+  if (run.annexOpened) parts.push(`부속표 연 수출 문서 ${run.annexOpened}건`);
+  if (run.congbaoLastId) parts.push(`${CONGBAO_LAST_ID_NOTE} ${run.congbaoLastId}`);
   const h = run.history;
   if (h) {
     parts.push(`기존 줄 고침 ${h.refreshed}건(공포일 ${h.publishedChanged}, 품목 ${h.itemsChanged})`);
@@ -1121,6 +1155,11 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     log(`인도 관보: ${last ? `지난 성공 ${last} → ${egazette.since} 이후(빠진 날은 검색으로 채움)` : "지난 성공 실행 없음 → 최근 목록만"}`);
   }
 
+  // 베트남 전자관보(65단계): 매일은 지난 성공 실행의 마지막 문서 번호보다 큰 문서만 새 문서로 보고 부속표를 연다(기록이 없으면 그날 RSS 의 수출 문서 모두)
+  const congbaoAfterId =
+    !loadHistory && db && sites.some((s) => s.source === "vn-congbao") ? await loadCongbaoLastId(db).catch(() => null) : null;
+  if (congbaoAfterId != null) log(`베트남 전자관보: 지난 성공 실행의 마지막 문서 번호 ${congbaoAfterId} 보다 큰 수출 문서만 부속표를 연다`);
+
   const runs = await Promise.all(
     sites.map((s) =>
       collectSite(
@@ -1134,7 +1173,11 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         s.source === "eu-a2m" ? measureState : null,
         s.source === "us-itc" ? itcState : null,
         // 베트남 전자관보(63단계): 매일은 RSS 1번, 올해 이력은 게재 문서 목록을 since 까지 쪽 넘김
-        s.source === "in-egazette" ? { fill: egazette.fill } : s.source === "vn-congbao" ? { fill: loadHistory } : {},
+        s.source === "in-egazette"
+          ? { fill: egazette.fill }
+          : s.source === "vn-congbao"
+            ? { fill: loadHistory, ...(congbaoAfterId != null ? { afterId: congbaoAfterId } : {}) }
+            : {},
         opts.items,
       ),
     ),
