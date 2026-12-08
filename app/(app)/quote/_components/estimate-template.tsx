@@ -774,7 +774,6 @@ export function TemplateFields({
         >
           <p className="flex flex-wrap items-baseline gap-x-2">
             <span className="text-[13px] font-bold text-ink">직인 · 이미지</span>
-            <span className="text-[11.5px] text-faint">PNG·JPG, 흰 바탕 자동 정리 · 미리보기에서 끌어 옮김</span>
           </p>
           <ul className="mt-2 grid gap-1.5">
             {/* 직인 · 이미지를 한 목록으로(2026-12-08 담당자 요청: 대표자 직인과 추가가 겹쳐 하나로 통일).
@@ -823,7 +822,6 @@ export function TemplateFields({
                 <button type="button" className={smallButtonClass} onClick={() => imageInput.current?.click()}>
                   + 직인 · 이미지 추가
                 </button>
-                <span className="text-[11.5px] text-faint">끌어다 놓아도 됩니다 · {MAX_STAMPS}개까지</span>
               </>
             ) : (
               <span className="text-[11.5px] text-faint">{MAX_STAMPS}개를 다 넣었습니다. 더 넣으려면 하나를 지우세요.</span>
