@@ -3,9 +3,10 @@ import { viewHref } from "./view";
 import type { ViewState } from "./view";
 
 // 규제 화면의 쪽으로 나뉘는 목록(변경 내역·해외 규제·관련 법령)이 같이 쓰는 쪽 넘김(2026-12-03 정리). 한 쪽 10줄 고정.
-// 한 줄: 왼쪽 "전체 123건", 가운데 ‹ 쪽 번호 ›. 세로 가운데 맞춤. 목록 표와 사이에 선 없이 여백만.
+// 한 줄: 왼쪽 "전체 123건", 가운데 « ‹ 쪽 번호 › ». 세로 가운데 맞춤. 목록 표와 사이에 선 없이 여백만.
 // - 화살표와 숫자는 같은 크기·굵기·너비(정사각 32px), 같은 간격. 지금 쪽만 남색 바탕 흰 글씨(둥근 모서리), 나머지는 글자만(마우스를 올리면 옅은 바탕).
-// - 첫 쪽의 ‹, 마지막 쪽의 ›는 자리를 두고 누를 수 없음(aria-disabled, 글자는 읽을 수 있는 색).
+// - «(첫 쪽)·»(끝 쪽)는 ‹·›와 같은 모양(2026-12-08). 마우스를 올리면 "첫 쪽"·"이전 쪽"·"다음 쪽"·"끝 쪽" 안내.
+// - 첫 쪽의 «·‹, 마지막 쪽의 ›·»는 자리를 두고 옅게, 누를 수 없음(aria-disabled).
 // - 쪽이 5개보다 많으면 "1 2 3 4 5 … 13" / "1 … 5 6 7 … 13" / "1 … 9 10 11 12 13".
 // - 쪽 링크는 목록 표 맨 위(#list, 각 탭의 목록 상자 id)로 간다. 화면 맨 위로 튀지 않는다.
 // - 1쪽뿐이면 쪽 번호·화살표 없이 "전체 N건"만. 목록이 비면 부르는 쪽에서 숨긴다.
@@ -37,12 +38,13 @@ const BOX = "inline-flex h-8 w-8 items-center justify-center rounded-md text-[14
 const href = (view: ViewState, page: number) => `${viewHref(view, { page })}#${LIST_ANCHOR}`;
 
 function Arrow({ view, page, label, text, disabled }: { view: ViewState; page: number; label: string; text: string; disabled: boolean }) {
+  // 마우스를 올리면 안내(title). 누를 수 없을 때는 옅게(2026-12-08)
   return disabled ? (
-    <span aria-disabled="true" aria-label={label} className={`${BOX} cursor-default text-ink`}>
+    <span aria-disabled="true" aria-label={label} title={label} className={`${BOX} cursor-default text-ink opacity-30`}>
       {text}
     </span>
   ) : (
-    <Link href={href(view, page)} aria-label={label} className={`${BOX} text-ink hover:bg-canvas`}>
+    <Link href={href(view, page)} aria-label={label} title={label} className={`${BOX} text-ink hover:bg-canvas`}>
       {text}
     </Link>
   );
@@ -69,6 +71,7 @@ export function Pager({
       <span className="order-2 text-[13px] text-ink tabular-nums sm:order-none sm:justify-self-start">전체 {total}건</span>
       {pageCount > 1 ? (
         <div className="order-1 flex items-center gap-1 sm:order-none">
+          <Arrow view={view} page={1} label="첫 쪽" text="«" disabled={page <= 1} />
           <Arrow view={view} page={page - 1} label="이전 쪽" text="‹" disabled={page <= 1} />
           {pageItems(page, pageCount).map((n, i) =>
             n === null ? (
@@ -86,6 +89,7 @@ export function Pager({
             ),
           )}
           <Arrow view={view} page={page + 1} label="다음 쪽" text="›" disabled={page >= pageCount} />
+          <Arrow view={view} page={pageCount} label="끝 쪽" text="»" disabled={page >= pageCount} />
         </div>
       ) : (
         <span className="hidden sm:block" />
