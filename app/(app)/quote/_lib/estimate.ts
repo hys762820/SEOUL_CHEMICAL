@@ -158,21 +158,23 @@ export type InfoRow = keyof typeof INFO_ROWS;
 export type ExtraCell = { label: string; value: string };
 
 /**
- * 견적서 디자인(2026-12-08 회사 피드백). standard 는 서울케미칼 견적서, c1~c5 는 거래처에 함께 주는 '비교견적'용 양식이다.
- * 공급자 값은 기본값 탭 값(기본 상호 서울케미칼). 공급자 표의 상호 칸 · c4 로고 자리는 비워 '원하는 위치 직인 · 이미지'로 이미지를 얹는다.
+ * 견적서 디자인(2026-12-08 회사 피드백). standard 는 서울케미칼 견적서, 나머지는 거래처에 함께 주는 '비교견적'용 양식이다.
+ * 처음 5종을 만들었다가 모양이 비슷해 제목만 다른 3종으로 줄였다(2026-12-08 담당자 요청): 한자 제목 c1 · 한글 제목 c5 · 제목 없음(로고 자리) c4.
+ * 키는 예전 이름을 그대로 쓰고, 지운 c2 · c3 으로 저장한 양식은 읽을 때 c1 · c5 로 바꾼다(OLD_DESIGNS).
+ * 공급자 값은 기본값 탭 값(기본 상호 서울케미칼). c4 로고 자리는 비워 '원하는 위치 직인 · 이미지'로 이미지를 얹는다.
  */
 export const ESTIMATE_DESIGNS = {
   standard: "기본 견적서 (서울케미칼)",
-  c1: "비교견적 1 · 見積書 (받는 곳 없음)",
-  c2: "비교견적 2 · 見積書 (받는 곳 귀하)",
-  c3: "비교견적 3 · 공급자 표 · 단가(VAT포함)",
-  c4: "비교견적 4 · 공급자 표 · 로고 자리",
-  c5: "비교견적 5 · 공급자 표",
+  c1: "비교견적 1 · 한자 제목 (見積書)",
+  c5: "비교견적 2 · 한글 제목 (견 적 서)",
+  c4: "비교견적 3 · 제목 없음 (로고 자리)",
 } as const;
 export type DesignKey = keyof typeof ESTIMATE_DESIGNS;
+/** 지운 디자인 → 남긴 디자인 */
+const OLD_DESIGNS: Record<string, DesignKey> = { c2: "c1", c3: "c5" };
 
 export type EstimateLayout = {
-  /** 견적서 디자인(기본 · 비교견적 1~5) */
+  /** 견적서 디자인(기본 · 비교견적 1~3) */
   design: DesignKey;
   font: FontKey;
   /** 본문 글자 크기(px) */
@@ -227,7 +229,7 @@ function readLayout(value: unknown): EstimateLayout {
     if (typeof saved.columns?.[key] === "boolean") columns[key] = saved.columns[key];
   }
   return {
-    design: saved.design && Object.hasOwn(ESTIMATE_DESIGNS, saved.design) ? saved.design : DEFAULT_LAYOUT.design,
+    design: saved.design && Object.hasOwn(ESTIMATE_DESIGNS, saved.design) ? saved.design : (OLD_DESIGNS[saved.design ?? ""] ?? DEFAULT_LAYOUT.design),
     font: saved.font && Object.hasOwn(FONT_LABEL, saved.font) ? saved.font : DEFAULT_LAYOUT.font,
     fontSize: num(saved.fontSize, 10, 16, DEFAULT_LAYOUT.fontSize),
     titleSize: num(saved.titleSize, 18, 40, DEFAULT_LAYOUT.titleSize),

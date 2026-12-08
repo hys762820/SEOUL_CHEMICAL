@@ -408,9 +408,7 @@ export const SAMPLE_ESTIMATE: Estimate = {
 /** 디자인마다 상호 · 로고 이미지를 처음 놓는 자리(견적서 한 장 기준 %, 미리보기에서 옮긴다) */
 const IMAGE_SLOT: Record<DesignKey, { x: number; y: number }> = {
   standard: { x: 30, y: 6 },
-  c1: { x: 68, y: 7.5 },
-  c2: { x: 68, y: 7.5 },
-  c3: { x: 79, y: 10 },
+  c1: { x: 68, y: 8 },
   c4: { x: 24, y: 7.5 },
   c5: { x: 79, y: 10 },
 };

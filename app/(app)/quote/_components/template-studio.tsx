@@ -67,7 +67,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
     if (groupOf(shown) === next) return;
     const first = defaultGroup === next ? "" : presets.find((p) => groupOf(p.template) === next)?.id;
     if (first !== undefined) switchTo(first);
-    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 아래 디자인 1~5 중 하나를 누르고 '새 양식으로 저장'으로 이름을 붙여 저장하세요.");
+    else if (next === "compare") setMessage("저장한 비교견적 양식이 없습니다. 아래 디자인 1~3 중 하나를 누르고 '새 양식으로 저장'으로 이름을 붙여 저장하세요.");
   }
   /** 비교견적 디자인 바로 고르기 */
   const setDesign = (design: DesignKey) => setDraft((prev) => ({ ...prev, layout: { ...prev.layout, design } }));

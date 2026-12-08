@@ -3,9 +3,10 @@
 // 비교견적용 견적서 디자인 5종(2026-12-08 회사 피드백, layout.design = c1~c5). 기본 견적서는 estimate-output.tsx 의 EstimateDocument.
 // - 공급자 값은 '견적서' 메뉴 기본값 탭 값(기본 상호는 서울케미칼)이다. c4 의 로고 자리는 비워 두고 이미지를 얹는다(다른 자리에도 이미지를 얹을 수 있다).
 // - 모양 두 갈래:
-//   A(c1 · c2): 큰 '見 積 書' 제목, 오른쪽에 회사명 · 주소 · 등록번호 · TEL · FAX(늘 같은 자리, 2026-12-08), '下記와 如히 見積드립니다.', 合計 金額 줄, 아래 조건 칸(왼쪽 절반).
-//      받는 곳 귀하 줄은 제목 아래(왼쪽 칸 아래 끝). c1 과 c2 는 품목 표의 '규격' 열 이름만 다르다.
-//   B(c3 · c4 · c5): '견 적 서'(c4 는 로고 자리) · 받는 곳 귀하, 오른쪽에 세로 '공급자' 표, 견적명 띠, 아래 조건 칸(전체 너비).
+//   A(c1, 한자 제목): 큰 '見 積 書' 제목, 오른쪽에 회사명 · 주소 · 등록번호 · TEL · FAX(늘 같은 자리, 2026-12-08), '下記와 如히 見積드립니다.', 合計 金額 줄, 아래 조건 칸(왼쪽 절반).
+//      받는 곳 귀하 줄은 제목 아래(왼쪽 칸 아래 끝).
+//   B(c5 한글 제목 '견 적 서' · c4 제목 없이 로고 자리): 받는 곳 귀하, 오른쪽에 세로 '공급자' 표, 견적명 띠, 아래 조건 칸(전체 너비).
+//   (처음 5종에서 3종으로 줄임, 2026-12-08 담당자 요청. 키 이름은 예전 것을 그대로 쓴다)
 // - 테두리로 두르고, 화면 · PDF · 인쇄에서 같은 모양이다.
 
 import {
@@ -21,8 +22,8 @@ import {
 } from "../_lib/estimate";
 import { Inline, amountOf, won, type EstimateEdit } from "./estimate-output";
 
-/** 품목 줄 + 빈 줄의 수. 회사 양식보다 6줄 줄였고, c1 · c2 는 머리를 넓힌 만큼 2줄 더 줄였다(2026-12-08 담당자 요청) */
-const TABLE_ROWS: Record<Exclude<DesignKey, "standard">, number> = { c1: 9, c2: 8, c3: 9, c4: 9, c5: 8 };
+/** 품목 줄 + 빈 줄의 수. 회사 양식보다 6줄 줄였고, c1 은 머리를 넓힌 만큼 2줄 더 줄였다(2026-12-08 담당자 요청) */
+const TABLE_ROWS: Record<Exclude<DesignKey, "standard">, number> = { c1: 9, c4: 9, c5: 8 };
 
 const line = "border border-[#3c3c3c]";
 const cell = `${line} px-1.5 py-[5px]`;
@@ -43,8 +44,7 @@ export function compareNotes(estimate: Estimate, template: EstimateTemplate, wit
 
 export function ComparisonBody({ estimate, template, edit, blank }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit; blank: boolean }) {
   const design = template.layout.design as Exclude<DesignKey, "standard">;
-  const familyA = design === "c1" || design === "c2";
-  const vatIncluded = design === "c3";
+  const familyA = design === "c1";
   const layout = template.layout;
   const rows = estimateRows(estimate);
   const totals = estimateTotals(estimate);
@@ -57,27 +57,17 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
   type Column = { key: string; name: React.ReactNode; width: string };
   const columns: Column[] = [
     { key: "product", name: "품명", width: "w-[17%]" },
-    ...(layout.columns.spec ? [{ key: "spec", name: design === "c1" || design === "c4" ? "규격" : "규격(kg)", width: "w-[10%]" }] : []),
+    ...(layout.columns.spec ? [{ key: "spec", name: design === "c5" ? "규격(kg)" : "규격", width: "w-[10%]" }] : []),
     ...(layout.columns.qty ? [{ key: "qty", name: "수량(bag)", width: "w-[10%]" }] : []),
-    ...(layout.columns.unitPrice
-      ? [{ key: "unitPrice", name: vatIncluded ? <>단가<br />(VAT포함)</> : "단가", width: "w-[11%]" }]
-      : []),
-    ...(vatIncluded
-      ? [
-          { key: "total", name: "총 액", width: "w-[14%]" },
-          { key: "note1", name: "비고1", width: "w-[10%]" },
-          { key: "note2", name: "비고2", width: "w-[10%]" },
-        ]
-      : [
-          { key: "supply", name: "공급가액", width: "w-[13%]" },
-          ...(layout.columns.vat ? [{ key: "vat", name: "세액", width: "w-[10%]" }] : []),
-          { key: "total", name: "합계", width: "w-[11%]" },
-        ]),
+    ...(layout.columns.unitPrice ? [{ key: "unitPrice", name: "단가", width: "w-[11%]" }] : []),
+    { key: "supply", name: "공급가액", width: "w-[13%]" },
+    ...(layout.columns.vat ? [{ key: "vat", name: "세액", width: "w-[10%]" }] : []),
+    { key: "total", name: "합계", width: "w-[11%]" },
     ...(layout.columns.note ? [{ key: "note", name: "비고", width: "" }] : []),
   ];
   const span = columns.length;
-  const sumAt = columns.findIndex((c) => c.key === (vatIncluded ? "total" : "supply"));
-  const withEmptyNote = design === "c3" || design === "c4";
+  const sumAt = columns.findIndex((c) => c.key === "supply");
+  const withEmptyNote = design === "c4";
   const fill = Math.max(layout.blankRows, TABLE_ROWS[design] - rows.length - (withEmptyNote ? 1 : 0));
 
   const itemRow = (row: (typeof rows)[number], index: number) => {
@@ -89,24 +79,21 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
     );
     // 배송료 · 지하독차 줄은 회사 양식처럼 규격 '없음', 수량 0, 금액 0 으로 적는다
     const fee = Boolean(row.fee);
-    const unit = vatIncluded ? (row.qty ? Math.round(row.total / row.qty) : 0) : row.unitPrice;
     const values: Record<string, [string, React.ReactNode]> = {
       product: ["text-center", editable ? input("품명", lineAt.product, (v) => setLine({ product: v })) : row.product],
       spec: ["text-center", editable ? input("규격", lineAt.spec.replace(/kg$/, ""), (v) => setLine({ spec: /^\d+(\.\d+)?$/.test(v.trim()) ? `${v.trim()}kg` : v })) : fee ? "없음" : row.spec.replace(/kg$/, "")],
       qty: ["text-center", editable ? input("수량", lineAt.qty ? won(lineAt.qty) : "", (v) => setLine({ qty: amountOf(v) })) : fee ? won(row.qty) : money(row.qty)],
       unitPrice: [
         "text-center",
-        edit && (editable || fee) && !vatIncluded
+        edit && (editable || fee)
           ? input(row.fee ? "금액" : "단가", row.unitPrice ? won(row.unitPrice) : "", (v) => (row.fee ? edit.set(row.fee, amountOf(v)) : setLine({ unitPrice: amountOf(v), isTemp: false })))
           : fee
             ? ""
-            : money(unit),
+            : money(row.unitPrice),
       ],
       supply: ["text-center", fee ? won(row.supply) : money(row.supply)],
       vat: ["text-center", fee ? won(row.vat) : money(row.vat)],
-      total: ["text-center", fee ? (vatIncluded ? "" : won(row.total)) : money(row.total)],
-      note1: ["text-center", ""],
-      note2: ["text-center", ""],
+      total: ["text-center", fee ? won(row.total) : money(row.total)],
       note: ["text-center text-[0.92em]", editable ? input("비고", lineAt.note ?? "", (v) => setLine({ note: v })) : row.note ?? (row.isTemp ? <span className="font-bold text-red-700">임의단가</span> : "")],
     };
     return (
