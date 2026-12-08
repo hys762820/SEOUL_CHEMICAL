@@ -4,7 +4,7 @@
 // - 공급자 값은 '견적서' 메뉴 기본값 탭 값(기본 상호는 서울케미칼)이다. c4 의 로고 자리는 비워 두고 이미지를 얹는다(다른 자리에도 이미지를 얹을 수 있다).
 // - 모양 두 갈래:
 //   A(c1 · c2): 큰 '見 積 書' 제목, 오른쪽에 회사명 · 주소 · 등록번호 · TEL · FAX(늘 같은 자리, 2026-12-08), '下記와 如히 見積드립니다.', 合計 金額 줄, 아래 조건 칸(왼쪽 절반).
-//      c1 은 받는 곳 귀하 줄이 '下記와…' 줄 왼쪽, c2 는 제목 아래.
+//      받는 곳 귀하 줄은 제목 아래(왼쪽 칸 아래 끝). c1 과 c2 는 품목 표의 '규격' 열 이름만 다르다.
 //   B(c3 · c4 · c5): '견 적 서'(c4 는 로고 자리) · 받는 곳 귀하, 오른쪽에 세로 '공급자' 표, 견적명 띠, 아래 조건 칸(전체 너비).
 // - 테두리로 두르고, 화면 · PDF · 인쇄에서 같은 모양이다.
 
@@ -196,27 +196,29 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
   );
 
   return (
-    <div className="flex flex-col border-2 border-[#222] px-[22px] pt-12 pb-[22px]">
+    <div className="flex flex-col border-2 border-[#222] px-[22px] pt-10 pb-[22px]">
       {familyA ? (
         <>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
-            <div className="flex flex-col gap-10 pt-5 pl-5">
-              {/* 제목은 왼쪽 칸 가운데쯤(2026-12-08 담당자 요청) */}
-              <h2 className="pl-[64px] font-extrabold tracking-[0.9em] whitespace-nowrap" style={{ fontSize: `${Math.round(layout.titleSize * 1.25)}px`, fontFamily: 'Batang, "바탕", serif' }}>
+          {/* 머리(2026-12-08 담당자 요청으로 정리): 두 칸을 같은 높이로 맞춘다.
+              왼쪽: 제목(칸 가운데) — 아래 끝에 받는 곳 귀하 줄. 오른쪽: 회사명 — 주소 · 등록번호 · TEL · FAX(회사명과 왼쪽 끝을 맞춤).
+              제목과 회사명은 위 끝을, 귀하 줄과 TEL · FAX 줄은 아래 끝을 맞춘다. */}
+          <div className="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-stretch gap-8 px-3">
+            <div className="flex flex-col justify-between gap-8">
+              <h2
+                className="pl-[0.9em] text-center leading-none font-extrabold tracking-[0.9em] whitespace-nowrap"
+                style={{ fontSize: `${Math.round(layout.titleSize * 1.25)}px`, fontFamily: 'Batang, "바탕", serif' }}
+              >
                 見積書
               </h2>
-              {design === "c2" && <div className="max-w-[300px]">{recipientLine(true)}</div>}
+              <div className="px-4 pb-[3px]">{recipientLine(true)}</div>
             </div>
-            {/* 공급자: 회사명 · 주소 · 등록번호 · TEL · FAX 를 늘 같은 자리에(값은 기본값 탭, 2026-12-08 담당자 요청). 직인 · 로고 이미지는 위에 얹는다 */}
-            {/* 오른쪽으로 조금 옮기고 줄 간격을 넓혀 받는 곳 줄 높이까지 채운다(2026-12-08 담당자 요청) */}
-            <div className="pt-1 pl-9 text-[1.05em] leading-[2.3]">
-              {/* 회사명은 조금 크게, 오른쪽 아래로(2026-12-08 담당자 요청) */}
-              <p className="mt-6 min-h-[1.6em] pl-[66px] text-[1.5em] leading-[1.6] font-extrabold break-words">{supplier.name}</p>
-              {/* 주소 · 등록번호 · TEL · FAX 는 회사명보다 조금 안쪽 · 아래로(2026-12-08 담당자 요청) */}
-              <div className="mt-4 pl-[80px]">
+            {/* 공급자: 값은 기본값 탭. 직인 · 로고 이미지는 위에 얹는다 */}
+            <div className="pl-6 text-[1.02em]">
+              <p className="min-h-[1.5em] text-[1.45em] leading-[1.2] font-extrabold break-words">{supplier.name}</p>
+              <div className="mt-3 leading-[2]">
                 {!hidden("address") && <p className="break-words">주소 : {supplier.address}</p>}
                 {!hidden("regNo") && <p>등록번호 : {supplier.regNo}</p>}
-                <p className="flex flex-wrap gap-x-6">
+                <p className="flex flex-wrap gap-x-8">
                   {!hidden("phone") && <span>TEL : {supplier.phone}</span>}
                   {!hidden("fax") && <span>FAX : {supplier.fax}</span>}
                 </p>
@@ -228,9 +230,7 @@ export function ComparisonBody({ estimate, template, edit, blank }: { estimate: 
               </div>
             </div>
           </div>
-          {/* c1: 받는 곳 귀하 줄, 그 한 줄 아래 가운데에 '下記와 如히 見積드립니다.'(2026-12-08 담당자 요청) */}
-          {design === "c1" && <div className="mt-7 w-[300px] pl-5">{recipientLine(true)}</div>}
-          <p className={`${design === "c1" ? "mt-6" : "mt-9"} mb-4 text-center font-semibold`}>下記와 如히 見積드립니다.</p>
+          <p className="mt-8 mb-4 text-center font-semibold">下記와 如히 見積드립니다.</p>
         </>
       ) : (
         <div className="mb-7 grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-stretch gap-6">
