@@ -24,6 +24,7 @@ import {
   type VatMode,
 } from "../_lib/estimate";
 import { jpegToPdf } from "../_lib/pdf";
+import { ComparisonBody } from "./estimate-compare";
 import { buttonClass, headPrimaryButtonClass, primaryButtonClass } from "./fields";
 import { Modal } from "./modal";
 import { snapshot } from "./snapshot";
@@ -357,13 +358,13 @@ export type EstimateEdit = {
   set: <K extends keyof Estimate>(key: K, value: Estimate[K]) => void;
 };
 
-const amountOf = (text: string) => {
+export const amountOf = (text: string) => {
   const n = Number(text.replace(/[^\d]/g, ""));
   return Number.isFinite(n) && n <= 2_000_000_000 ? n : 0;
 };
 
 /** 문서 속 글처럼 보이는 입력 칸. 마우스를 올리거나 누르면 테두리가 보여 고칠 수 있는 곳임을 알린다. */
-function Inline({
+export function Inline({
   value,
   onChange,
   label,
@@ -492,6 +493,22 @@ export function EstimateDocument({
   ];
   const span = columns.length;
   const supplyAt = columns.findIndex((c) => c.key === "supply");
+
+  // 비교견적 양식(c1~c5)은 따로 그린다. 직인 · 이미지는 같은 방식으로 위에 얹는다
+  if (layout.design !== "standard") {
+    return (
+      <article
+        ref={page}
+        className="relative mx-auto max-w-[780px] leading-[1.5] text-ink tabular-nums"
+        style={{ fontFamily: FONT_CSS[layout.font], fontSize: `${layout.fontSize}px`, fontWeight: layout.bodyBold ? 600 : 400 }}
+      >
+        <ComparisonBody estimate={estimate} template={template} edit={edit} blank={blank} />
+        {template.stamps.map((stamp) => (
+          <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} />
+        ))}
+      </article>
+    );
+  }
 
   const infoRows: { key: string; name: string; value: string; onChange?: (v: string) => void; type?: string }[] = [
     { key: "date", name: "날 짜", value: estimate.date, onChange: (v) => edit?.set("date", v), type: "date" },
@@ -876,7 +893,8 @@ function StampMark({
     if (!box || !onMove || box.width === 0 || box.height === 0) return;
     onMove(stamp.id, clamp(((clientX - box.left) / box.width) * 100), clamp(((clientY - box.top) / box.height) * 100));
   };
-  const style: React.CSSProperties = { left: `${stamp.x}%`, top: `${stamp.y}%`, width: stamp.size, height: stamp.size };
+  // 상호 · 로고 이미지는 가로 너비만 정하고 높이는 비율대로
+  const style: React.CSSProperties = { left: `${stamp.x}%`, top: `${stamp.y}%`, width: stamp.size, height: stamp.kind === "image" ? "auto" : stamp.size };
   if (!onMove) {
     // 사용자가 올린 data URL 이라 next/image 를 쓰지 않는다.
     // eslint-disable-next-line @next/next/no-img-element
@@ -908,7 +926,7 @@ function StampMark({
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={stamp.image} alt="" draggable={false} className="pointer-events-none size-full object-contain" />
+      <img src={stamp.image} alt="" draggable={false} className={`pointer-events-none block w-full object-contain ${stamp.kind === "image" ? "h-auto" : "h-full"}`} />
     </button>
   );
 }

@@ -1,0 +1,330 @@
+"use client";
+
+// 비교견적용 견적서 디자인 5종(2026-12-08 회사 피드백, layout.design = c1~c5). 기본 견적서는 estimate-output.tsx 의 EstimateDocument.
+// - 상호는 글자로 넣지 않는다(담당자 결정). 상호 · 로고 자리는 비워 두고, '원하는 위치 직인 · 이미지'로 이미지를 얹는다.
+// - 모양 두 갈래:
+//   A(c1 · c2): 큰 '見 積 書' 제목, 오른쪽에 공급자 글(주소 · 등록번호 · TEL/FAX), '下記와 如히 見積드립니다.', 合計 金額 줄, 아래 조건 칸(왼쪽 절반).
+//   B(c3 · c4 · c5): '견 적 서'(c4 는 로고 자리) · 받는 곳, 오른쪽에 세로 '공급자' 표, 견적명 띠, 아래 조건 칸(전체 너비).
+// - 종이 한 장(A4 비율)을 테두리로 두르고 빈 줄로 채워, 화면 · PDF · 인쇄에서 같은 모양이다.
+
+import {
+  conditionLines,
+  estimateRows,
+  estimateTotals,
+  remarkLines,
+  supplierRows,
+  type DesignKey,
+  type Estimate,
+  type EstimateLine,
+  type EstimateTemplate,
+} from "../_lib/estimate";
+import { Inline, amountOf, won, type EstimateEdit } from "./estimate-output";
+
+/** 품목 줄 + 빈 줄의 수(종이 아래까지 표가 차게, 회사 양식과 비슷하게) */
+const TABLE_ROWS: Record<Exclude<DesignKey, "standard">, number> = { c1: 17, c2: 16, c3: 15, c4: 15, c5: 14 };
+
+const line = "border border-[#3c3c3c]";
+const cell = `${line} px-1.5 py-[5px]`;
+const head = `${line} bg-[#ececec] px-1.5 py-[5px] text-center font-semibold`;
+
+/** 조건 칸의 줄: 앞의 기호(◈) · 번호를 떼고 '1) ' 처럼 다시 번호를 붙인다 */
+export function compareNotes(estimate: Estimate, template: EstimateTemplate, withValidity: boolean): string[] {
+  const clean = (l: string) => l.replace(/^\s*(◈|※|-|\d+[).]|\(\d+\))\s*/, "").trim();
+  const lines = [
+    ...(withValidity && template.validity.trim() ? [`유효기간 : ${template.validity.trim()}`] : []),
+    ...conditionLines(estimate, template),
+    ...remarkLines(estimate, template),
+  ]
+    .map(clean)
+    .filter(Boolean);
+  return lines.map((l, i) => `${i + 1}) ${l}`);
+}
+
+export function ComparisonBody({ estimate, template, edit, blank }: { estimate: Estimate; template: EstimateTemplate; edit?: EstimateEdit; blank: boolean }) {
+  const design = template.layout.design as Exclude<DesignKey, "standard">;
+  const familyA = design === "c1" || design === "c2";
+  const vatIncluded = design === "c3";
+  const layout = template.layout;
+  const rows = estimateRows(estimate);
+  const totals = estimateTotals(estimate);
+  const to = estimate.recipient;
+  const setTo = (key: keyof Estimate["recipient"], value: string) => edit?.set("recipient", { ...to, [key]: value });
+  const money = (value: number) => (value ? won(value) : "");
+  const supplier = template.supplier;
+  const hidden = (key: keyof typeof supplier) => layout.hiddenSupplier.includes(key);
+
+  type Column = { key: string; name: React.ReactNode; width: string };
+  const columns: Column[] = [
+    { key: "product", name: "품명", width: "w-[17%]" },
+    ...(layout.columns.spec ? [{ key: "spec", name: design === "c1" || design === "c4" ? "규격" : "규격(kg)", width: "w-[10%]" }] : []),
+    ...(layout.columns.qty ? [{ key: "qty", name: "수량(bag)", width: "w-[10%]" }] : []),
+    ...(layout.columns.unitPrice
+      ? [{ key: "unitPrice", name: vatIncluded ? <>단가<br />(VAT포함)</> : "단가", width: "w-[11%]" }]
+      : []),
+    ...(vatIncluded
+      ? [
+          { key: "total", name: "총 액", width: "w-[14%]" },
+          { key: "note1", name: "비고1", width: "w-[10%]" },
+          { key: "note2", name: "비고2", width: "w-[10%]" },
+        ]
+      : [
+          { key: "supply", name: "공급가액", width: "w-[13%]" },
+          ...(layout.columns.vat ? [{ key: "vat", name: "세액", width: "w-[10%]" }] : []),
+          { key: "total", name: "합계", width: "w-[11%]" },
+        ]),
+    ...(layout.columns.note ? [{ key: "note", name: "비고", width: "" }] : []),
+  ];
+  const span = columns.length;
+  const sumAt = columns.findIndex((c) => c.key === (vatIncluded ? "total" : "supply"));
+  const withEmptyNote = design === "c3" || design === "c4";
+  const fill = Math.max(layout.blankRows, TABLE_ROWS[design] - rows.length - (withEmptyNote ? 1 : 0));
+
+  const itemRow = (row: (typeof rows)[number], index: number) => {
+    const lineAt = estimate.lines[index];
+    const editable = Boolean(edit && lineAt && !row.fee);
+    const setLine = (patch: Partial<EstimateLine>) => edit?.set("lines", estimate.lines.map((l, i) => (i === index ? { ...l, ...patch } : l)));
+    const input = (name: string, value: string, onChange: (v: string) => void, align = "text-center") => (
+      <Inline label={`${row.product || `${index + 1}번`} ${name}`} className={align} value={value} onChange={onChange} />
+    );
+    // 배송료 · 지하독차 줄은 회사 양식처럼 규격 '없음', 수량 0, 금액 0 으로 적는다
+    const fee = Boolean(row.fee);
+    const unit = vatIncluded ? (row.qty ? Math.round(row.total / row.qty) : 0) : row.unitPrice;
+    const values: Record<string, [string, React.ReactNode]> = {
+      product: ["text-center", editable ? input("품명", lineAt.product, (v) => setLine({ product: v })) : row.product],
+      spec: ["text-center", editable ? input("규격", lineAt.spec.replace(/kg$/, ""), (v) => setLine({ spec: /^\d+(\.\d+)?$/.test(v.trim()) ? `${v.trim()}kg` : v })) : fee ? "없음" : row.spec.replace(/kg$/, "")],
+      qty: ["text-center", editable ? input("수량", lineAt.qty ? won(lineAt.qty) : "", (v) => setLine({ qty: amountOf(v) })) : fee ? won(row.qty) : money(row.qty)],
+      unitPrice: [
+        "text-center",
+        edit && (editable || fee) && !vatIncluded
+          ? input(row.fee ? "금액" : "단가", row.unitPrice ? won(row.unitPrice) : "", (v) => (row.fee ? edit.set(row.fee, amountOf(v)) : setLine({ unitPrice: amountOf(v), isTemp: false })))
+          : fee
+            ? ""
+            : money(unit),
+      ],
+      supply: ["text-center", fee ? won(row.supply) : money(row.supply)],
+      vat: ["text-center", fee ? won(row.vat) : money(row.vat)],
+      total: ["text-center", fee ? (vatIncluded ? "" : won(row.total)) : money(row.total)],
+      note1: ["text-center", ""],
+      note2: ["text-center", ""],
+      note: ["text-center text-[0.92em]", editable ? input("비고", lineAt.note ?? "", (v) => setLine({ note: v })) : row.note ?? (row.isTemp ? <span className="font-bold text-red-700">임의단가</span> : "")],
+    };
+    return (
+      <tr key={index} className="h-[29px]">
+        {columns.map((c) => (
+          <td key={c.key} className={`${cell} ${values[c.key][0]}`}>
+            {values[c.key][1]}
+          </td>
+        ))}
+      </tr>
+    );
+  };
+
+  const recipientLine = (withHonorific: boolean) =>
+    edit ? (
+      <div className="flex items-end gap-1.5 border-b border-ink pb-0.5">
+        <span className="min-w-0 flex-1">
+          <Inline label="받는 곳" className="text-center" value={to.name} onChange={(v) => setTo("name", v)} />
+        </span>
+        {withHonorific && <span className="flex-none">귀하</span>}
+      </div>
+    ) : (
+      <p className="flex items-end gap-3">
+        <span className="min-w-0 flex-1 border-b border-ink pb-0.5 text-center break-words">{to.name || " "}</span>
+        {withHonorific && <span className="flex-none pb-0.5">귀하</span>}
+      </p>
+    );
+
+  // 공급자 표(B): 사업자번호 · 상호(글자 없음, 이미지 자리) · 대표자(직인) · 소재지 · 대표전화 · 업태/종목. 팩스는 회사 양식에 없어 뺀다.
+  const supplierTable = () => {
+    const base = supplierRows(template).filter((r) => r.key !== "fax");
+    const list = base.some((r) => r.label.includes("업태")) ? base : [...base, { key: "biz", label: "업태/종목", value: "", owner: false }];
+    return (
+      <table className="w-full table-fixed border-collapse text-[0.92em]">
+        <colgroup>
+          <col className="w-[30px]" />
+          <col className="w-[84px]" />
+          <col />
+        </colgroup>
+        <tbody>
+          {list.map((r, i) => (
+            <tr key={r.key} className="h-[27px]">
+              {i === 0 && (
+                <th scope="rowgroup" rowSpan={list.length} className={`${line} px-1 text-center text-[1.15em] font-semibold [writing-mode:vertical-rl]`}>
+                  공 급 자
+                </th>
+              )}
+              <th scope="row" className={`${line} px-1 text-center font-normal`}>
+                {r.label}
+              </th>
+              <td className={`${cell} text-center break-words`}>
+                {r.key === "name" ? (
+                  // 상호는 글자로 넣지 않는다. 이 칸에 이미지를 얹는다.
+                  ""
+                ) : r.owner && template.seal ? (
+                  <span className="relative mx-auto block w-fit whitespace-nowrap" style={{ paddingRight: r.value ? template.sealSize + 4 : template.sealSize }}>
+                    {r.value || "​"}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={template.seal}
+                      alt="직인"
+                      className="pointer-events-none absolute top-1/2 right-0 max-w-none -translate-y-1/2 object-contain mix-blend-multiply"
+                      style={{ width: template.sealSize, height: template.sealSize }}
+                    />
+                  </span>
+                ) : (
+                  r.value
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  };
+
+  const notes = compareNotes({ ...estimate, conditions: edit ? "" : estimate.conditions }, template, familyA);
+  const notesBox = (
+    <div className="min-h-[150px] flex-1 px-3 py-3 leading-[1.9]">
+      {edit && <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />}
+      {notes.map((l, i) => (
+        <p key={i} className={`text-[0.92em] ${edit ? "text-muted" : ""}`}>
+          {l}
+        </p>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-[1090px] flex-col border-2 border-[#222] px-[22px] pt-12 pb-[22px]">
+      {familyA ? (
+        <>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6">
+            <div className="flex flex-col gap-10 pt-2 pl-5">
+              <h2 className="font-extrabold tracking-[0.9em] whitespace-nowrap" style={{ fontSize: `${Math.round(layout.titleSize * 1.25)}px`, fontFamily: 'Batang, "바탕", serif' }}>
+                見積書
+              </h2>
+              {design === "c2" && <div className="max-w-[300px]">{recipientLine(true)}</div>}
+            </div>
+            <div className="pt-1 text-[0.86em] leading-[1.8]">
+              {/* 상호 자리(글자 없음). 이미지를 얹는다 */}
+              <div className="h-[44px]" aria-hidden />
+              {!hidden("address") && supplier.address && <p className="break-words">{supplier.address}</p>}
+              {!hidden("regNo") && supplier.regNo && <p>등록번호 : {supplier.regNo}</p>}
+              {(!hidden("phone") && supplier.phone) || (!hidden("fax") && supplier.fax) ? (
+                <p className="flex flex-wrap gap-x-5">
+                  {!hidden("phone") && supplier.phone && <span>TEL : {supplier.phone}</span>}
+                  {!hidden("fax") && supplier.fax && <span>FAX : {supplier.fax}</span>}
+                </p>
+              ) : null}
+              {layout.extraSupplier.map((c, i) => (
+                <p key={i}>
+                  {c.label} : {c.value}
+                </p>
+              ))}
+            </div>
+          </div>
+          <p className="mt-9 mb-4 text-center font-semibold">下記와 如히 見積드립니다.</p>
+        </>
+      ) : (
+        <div className="mb-7 grid grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-stretch gap-6">
+          <div className="flex flex-col justify-between gap-6 pt-4 pl-2">
+            {design === "c4" ? (
+              // 로고 자리(글자 없음). 이미지를 얹는다
+              <div className="h-[64px]" aria-hidden />
+            ) : (
+              <h2 className="font-extrabold tracking-[0.4em] whitespace-nowrap" style={{ fontSize: `${Math.round(layout.titleSize * 1.15)}px` }}>
+                견 적 서
+              </h2>
+            )}
+            <div className="pb-1">{recipientLine(design !== "c4")}</div>
+          </div>
+          {supplierTable()}
+        </div>
+      )}
+
+      <table className="w-full table-fixed border-collapse">
+        <colgroup>
+          {columns.map((c) => (
+            <col key={c.key} className={c.width} />
+          ))}
+        </colgroup>
+        <thead>
+          {familyA ? (
+            <tr className="h-[32px]">
+              <th scope="row" className={head}>
+                合計 金額
+              </th>
+              <td colSpan={span - 1} className={`${cell} bg-[#ececec] text-center font-bold`}>
+                {!blank && `₩${won(totals.total)}`}
+              </td>
+            </tr>
+          ) : (
+            <tr className="h-[32px]">
+              <td colSpan={span} className={`${cell} bg-[#ececec] text-center font-semibold`}>
+                {edit ? <Inline label="견적명" className="text-center" value={estimate.title} onChange={(v) => edit.set("title", v)} /> : estimate.title || " "}
+              </td>
+            </tr>
+          )}
+          <tr>
+            {columns.map((c) => (
+              <th key={c.key} scope="col" className={`${head} leading-tight`}>
+                {c.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(itemRow)}
+          {withEmptyNote && (
+            <tr className="h-[29px]">
+              <td className={`${cell} text-center`}>이하여백</td>
+              {columns.slice(1).map((c) => (
+                <td key={c.key} className={cell} />
+              ))}
+            </tr>
+          )}
+          {Array.from({ length: fill }, (_, i) => (
+            <tr key={`blank-${i}`} className="h-[29px]">
+              {columns.map((c) => (
+                <td key={c.key} className={cell} />
+              ))}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="h-[34px] font-bold">
+            <th scope="row" colSpan={sumAt} className={head}>
+              합계
+            </th>
+            {columns.slice(sumAt).map((c) => (
+              <td key={c.key} className={`${cell} bg-[#ececec] text-center`}>
+                {blank
+                  ? ""
+                  : c.key === "supply"
+                    ? won(totals.supply)
+                    : c.key === "vat"
+                      ? won(totals.vat)
+                      : c.key === "total"
+                        ? won(totals.total)
+                        : ""}
+              </td>
+            ))}
+          </tr>
+        </tfoot>
+      </table>
+
+      {/* 조건 칸: 종이 아래 끝까지. A 는 왼쪽 절반에 글, 오른쪽 절반은 빈 칸 */}
+      <div className={`-mt-px flex flex-1 ${line}`}>
+        {familyA ? (
+          <>
+            <div className="flex w-1/2 flex-col border-r border-[#3c3c3c]">{notesBox}</div>
+            <div className="w-1/2" />
+          </>
+        ) : (
+          notesBox
+        )}
+      </div>
+      {edit && <p className="mt-2 text-[12px] text-muted">비교견적 양식은 상호를 글자로 넣지 않습니다. 상호 · 로고 자리에는 서울케미칼의 이미지만 얹습니다.</p>}
+    </div>
+  );
+}

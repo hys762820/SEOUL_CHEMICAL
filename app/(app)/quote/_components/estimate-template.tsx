@@ -10,7 +10,9 @@
 import { createContext, useContext, useEffect, useMemo } from "react";
 import {
   DEFAULT_TEMPLATE,
+  ESTIMATE_DESIGNS,
   FONT_LABEL,
+  IMAGE_SIZE,
   INFO_ROWS,
   MAX_STAMPS,
   OPTIONAL_COLUMNS,
@@ -20,6 +22,7 @@ import {
   SEAL_SIZE,
   readSealSize,
   readTemplate,
+  type DesignKey,
   type Estimate,
   type EstimateLayout,
   type EstimateTemplate,
@@ -309,8 +312,9 @@ export function saveVersion(owner: string, template: EstimateTemplate, scope: Te
  * 직인 사진을 견적서에 찍기 좋게 다듬는다.
  * 흰 바탕은 투명하게 바꾸고, 도장 둘레의 빈 곳을 잘라 낸 뒤 정사각형 가운데에 놓는다(가로세로 240px 안).
  * 사진마다 여백이 달라 도장이 한쪽으로 쏠리거나 크기가 들쭉날쭉해 보이지 않게 한다.
+ * square 가 false 면(상호 · 로고 이미지) 빈 곳만 잘라 내고 가로세로 비율을 그대로 둔다(긴 쪽 960px 안).
  */
-function shrinkImage(file: File): Promise<string> {
+function shrinkImage(file: File, square = true): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const image = new Image();
@@ -349,6 +353,14 @@ function shrinkImage(file: File): Promise<string> {
 
       const width = right - left + 1;
       const height = bottom - top + 1;
+      if (!square) {
+        const ratio = Math.min(1, 960 / Math.max(width, height));
+        const out = document.createElement("canvas");
+        out.width = Math.max(1, Math.round(width * ratio));
+        out.height = Math.max(1, Math.round(height * ratio));
+        out.getContext("2d")?.drawImage(work, left, top, width, height, 0, 0, out.width, out.height);
+        return resolve(out.toDataURL("image/png"));
+      }
       const side = Math.max(width, height);
       const size = Math.min(240, Math.round(side * 1.06));
       const scale = size / (side * 1.06);
@@ -384,6 +396,16 @@ export const SAMPLE_ESTIMATE: Estimate = {
   vatMode: "excluded",
   conditions: "",
   remarks: "",
+};
+
+/** 디자인마다 상호 · 로고 이미지를 처음 놓는 자리(견적서 한 장 기준 %, 미리보기에서 옮긴다) */
+const IMAGE_SLOT: Record<DesignKey, { x: number; y: number }> = {
+  standard: { x: 30, y: 6 },
+  c1: { x: 68, y: 7.5 },
+  c2: { x: 68, y: 7.5 },
+  c3: { x: 79, y: 10 },
+  c4: { x: 24, y: 7.5 },
+  c5: { x: 79, y: 10 },
 };
 
 const inputClass =
@@ -482,22 +504,25 @@ export function TemplateFields({
   const setStamp = (id: string, patch: Partial<Stamp>) =>
     setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
 
-  async function addStamp(file: File | undefined) {
+  async function addStamp(file: File | undefined, kind: Stamp["kind"] = "stamp") {
     if (!file) return;
     if (!/\.(png|jpe?g)$/i.test(file.name) && !/^image\/(png|jpeg)$/.test(file.type)) {
       onMessage("PNG나 JPG 이미지 파일을 골라 주세요.");
       return;
     }
     try {
-      const image = await shrinkImage(file);
+      const image = await shrinkImage(file, kind === "stamp");
       const id = `s${Date.now().toString(36)}`;
-      // 처음 자리: '위와 같이 발주함' 서명 칸 근처. 미리보기에서 끌어 옮긴다.
-      setDraft((prev) => ({
-        ...prev,
-        stamps: [...prev.stamps, { id, name: prev.stamps.length === 0 ? "거래처 직인" : `직인 ${prev.stamps.length + 1}`, image, x: 72, y: 62, size: STAMP_SIZE.initial }].slice(0, MAX_STAMPS),
-      }));
+      // 처음 자리: 직인은 '위와 같이 발주함' 서명 칸 근처, 이미지는 고른 디자인의 상호 · 로고 자리. 미리보기에서 끌어 옮긴다.
+      const at = kind === "image" ? IMAGE_SLOT[draft.layout.design] : { x: 72, y: 62 };
+      setDraft((prev) => {
+        const count = prev.stamps.filter((st) => st.kind === kind).length;
+        const name = kind === "image" ? (count === 0 ? "상호 · 로고" : `이미지 ${count + 1}`) : count === 0 ? "거래처 직인" : `직인 ${count + 1}`;
+        const size = kind === "image" ? IMAGE_SIZE.initial : STAMP_SIZE.initial;
+        return { ...prev, stamps: [...prev.stamps, { id, name, image, ...at, size, kind }].slice(0, MAX_STAMPS) };
+      });
       onActiveStamp?.(id);
-      onMessage("직인을 넣었습니다. 오른쪽 미리보기에서 직인을 끌어 원하는 자리로 옮기세요(방향키로 세밀하게).");
+      onMessage(`${kind === "image" ? "이미지" : "직인"}를 넣었습니다. 오른쪽 미리보기에서 끌어 원하는 자리로 옮기고, 크기 막대로 크기를 맞추세요(방향키로 세밀하게).`);
     } catch {
       onMessage("이미지를 읽지 못했습니다. PNG나 JPG 파일을 골라 주세요.");
     }
@@ -506,6 +531,16 @@ export function TemplateFields({
   if (tab === "layout") {
     return (
       <div className="grid gap-5">
+        <section className="grid gap-3">
+          <h3 className="text-[14px] font-extrabold text-brand-navy">디자인</h3>
+          {select("견적서 디자인", layout.design, Object.entries(ESTIMATE_DESIGNS), (v) => setLayout({ design: v as DesignKey }))}
+          {layout.design !== "standard" && (
+            <p className="-mt-1 rounded-md bg-[#fff7e0] px-3 py-2 text-[12px] leading-[1.6] text-[#7a5200]">
+              비교견적 양식은 상호를 글자로 넣지 않습니다. 상호 · 로고 자리는 비어 있으니 &lsquo;기본값&rsquo; 탭의 <b>+ 이미지 추가</b>로 이미지를 넣고, 오른쪽 미리보기에서 끌어 위치를, 크기 막대로 크기를 맞추세요.
+              다른 회사의 상호 · 로고 · 직인은 넣지 마세요.
+            </p>
+          )}
+        </section>
         <section className="grid gap-3">
           <h3 className="text-[14px] font-extrabold text-brand-navy">글자</h3>
           <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
@@ -652,9 +687,10 @@ export function TemplateFields({
         {/* 원하는 자리에 찍는 직인(거래처 직인 등, 2026-12-07 회사 피드백). 오른쪽 미리보기에서 끌어 옮긴다 */}
         <div className="mt-3 rounded-lg border border-line-soft bg-[#fafbfd] px-3 py-2.5">
           <p className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[13px] font-bold text-ink">원하는 위치 직인</span>
-            <span className="text-[11.5px] text-faint">거래처 직인 등 · 오른쪽 미리보기에서 끌어 옮김 · 최대 {MAX_STAMPS}개</span>
+            <span className="text-[13px] font-bold text-ink">원하는 위치 직인 · 이미지</span>
+            <span className="text-[11.5px] text-faint">직인(정사각형) · 상호 · 로고 이미지(비율 그대로) · 오른쪽 미리보기에서 끌어 옮김 · 합쳐 최대 {MAX_STAMPS}개</span>
           </p>
+          <p className="mt-1 text-[11.5px] text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사의 상호 · 로고 · 직인을 넣어 견적서를 만들면 안 됩니다.</p>
           {draft.stamps.length > 0 && (
             <ul className="mt-2 grid gap-1.5">
               {draft.stamps.map((stamp) => (
@@ -679,9 +715,9 @@ export function TemplateFields({
                     <input
                       type="range"
                       aria-label={`${stamp.name || "직인"} 크기`}
-                      min={STAMP_SIZE.min}
-                      max={STAMP_SIZE.max}
-                      step={STAMP_SIZE.step}
+                      min={(stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE).min}
+                      max={(stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE).max}
+                      step={(stamp.kind === "image" ? IMAGE_SIZE : STAMP_SIZE).step}
                       value={stamp.size}
                       className="h-1 min-w-0 flex-1 cursor-pointer accent-brand-navy"
                       onChange={(e) => setStamp(stamp.id, { size: Number(e.target.value) })}
@@ -699,18 +735,32 @@ export function TemplateFields({
             </ul>
           )}
           {draft.stamps.length < MAX_STAMPS && (
-            <label className={`${smallButtonClass} mt-2 w-fit`}>
-              + 직인 추가
-              <input
-                type="file"
-                accept=".png,.jpg,.jpeg"
-                className="sr-only"
-                onChange={(e) => {
-                  void addStamp(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
+            <span className="mt-2 flex flex-wrap gap-1.5">
+              <label className={`${smallButtonClass} w-fit`}>
+                + 직인 추가
+                <input
+                  type="file"
+                  accept=".png,.jpg,.jpeg"
+                  className="sr-only"
+                  onChange={(e) => {
+                    void addStamp(e.target.files?.[0], "stamp");
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <label className={`${smallButtonClass} w-fit`}>
+                + 이미지 추가 (상호 · 로고)
+                <input
+                  type="file"
+                  accept=".png,.jpg,.jpeg"
+                  className="sr-only"
+                  onChange={(e) => {
+                    void addStamp(e.target.files?.[0], "image");
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </span>
           )}
         </div>
       </section>

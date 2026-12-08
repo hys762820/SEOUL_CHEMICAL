@@ -95,13 +95,20 @@ export type Stamp = {
   x: number;
   /** 가운데 점의 세로 위치(견적서 높이의 %, 0~100) */
   y: number;
-  /** 크기(견적서 실제 크기 기준 px, STAMP_SIZE 범위) */
+  /** 크기(견적서 실제 크기 기준 px). 직인은 한 변(STAMP_SIZE), 이미지는 가로 너비(IMAGE_SIZE) */
   size: number;
+  /**
+   * stamp: 직인(정사각형으로 다듬음). image: 상호 · 로고 이미지(가로세로 비율 그대로, 2026-12-08 비교견적 양식).
+   * 예전에 저장한 값에는 없어서 stamp 로 읽는다.
+   */
+  kind: "stamp" | "image";
 };
 
 /** 추가 직인 수와 크기 범위 */
 export const MAX_STAMPS = 6;
 export const STAMP_SIZE = { min: 24, max: 120, step: 2, initial: 56 } as const;
+/** 상호 · 로고 이미지의 가로 너비 범위(견적서 너비 780px 기준) */
+export const IMAGE_SIZE = { min: 40, max: 480, step: 4, initial: 200 } as const;
 
 function readStamps(value: unknown): Stamp[] {
   if (!Array.isArray(value)) return [];
@@ -112,6 +119,8 @@ function readStamps(value: unknown): Stamp[] {
       if (!v || typeof v !== "object") return [];
       const s = v as Record<string, unknown>;
       if (typeof s.image !== "string" || !s.image.startsWith("data:image/")) return [];
+      const kind = s.kind === "image" ? "image" : "stamp";
+      const range = kind === "image" ? IMAGE_SIZE : STAMP_SIZE;
       return [
         {
           id: typeof s.id === "string" && s.id ? s.id : `s${Math.random().toString(36).slice(2, 8)}`,
@@ -119,7 +128,8 @@ function readStamps(value: unknown): Stamp[] {
           image: s.image,
           x: num(s.x, 0, 100, 50),
           y: num(s.y, 0, 100, 50),
-          size: Math.round(num(s.size, STAMP_SIZE.min, STAMP_SIZE.max, STAMP_SIZE.initial)),
+          size: Math.round(num(s.size, range.min, range.max, range.initial)),
+          kind,
         },
       ];
     })
@@ -147,7 +157,23 @@ export type InfoRow = keyof typeof INFO_ROWS;
 
 export type ExtraCell = { label: string; value: string };
 
+/**
+ * 견적서 디자인(2026-12-08 회사 피드백). standard 는 서울케미칼 견적서, c1~c5 는 거래처에 함께 주는 '비교견적'용 양식이다.
+ * 비교견적 양식에는 상호를 글자로 넣지 않는다(담당자 결정). 상호 · 로고 자리는 '원하는 위치 직인 · 이미지'로 이미지를 얹는다.
+ */
+export const ESTIMATE_DESIGNS = {
+  standard: "기본 견적서 (서울케미칼)",
+  c1: "비교견적 1 · 見積書 (받는 곳 없음)",
+  c2: "비교견적 2 · 見積書 (받는 곳 귀하)",
+  c3: "비교견적 3 · 공급자 표 · 단가(VAT포함)",
+  c4: "비교견적 4 · 공급자 표 · 로고 자리",
+  c5: "비교견적 5 · 공급자 표",
+} as const;
+export type DesignKey = keyof typeof ESTIMATE_DESIGNS;
+
 export type EstimateLayout = {
+  /** 견적서 디자인(기본 · 비교견적 1~5) */
+  design: DesignKey;
   font: FontKey;
   /** 본문 글자 크기(px) */
   fontSize: number;
@@ -172,6 +198,7 @@ export type EstimateLayout = {
 };
 
 export const DEFAULT_LAYOUT: EstimateLayout = {
+  design: "standard",
   font: "pretendard",
   fontSize: 12.5,
   titleSize: 28,
@@ -200,6 +227,7 @@ function readLayout(value: unknown): EstimateLayout {
     if (typeof saved.columns?.[key] === "boolean") columns[key] = saved.columns[key];
   }
   return {
+    design: saved.design && Object.hasOwn(ESTIMATE_DESIGNS, saved.design) ? saved.design : DEFAULT_LAYOUT.design,
     font: saved.font && Object.hasOwn(FONT_LABEL, saved.font) ? saved.font : DEFAULT_LAYOUT.font,
     fontSize: num(saved.fontSize, 10, 16, DEFAULT_LAYOUT.fontSize),
     titleSize: num(saved.titleSize, 18, 40, DEFAULT_LAYOUT.titleSize),
