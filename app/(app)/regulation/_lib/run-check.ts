@@ -4,7 +4,8 @@
 //
 // - dryRun: 비교만 하고 DB에 아무것도 쓰지 않는다(collection_runs도 쓰지 않는다).
 // - simulate: dryRun과 같이만 쓴다. 메모리 안에서 줄 하나를 빼고, 하나의 값을 바꾸고, 가짜 줄 하나를 더한다.
-// - notify: 변경 내역이 있으면 알림 메일을 보낸다(지금은 모의 발송만 있다).
+// - notify: 변경 내역이 있으면 알림 메일을 보낸다. 기본은 모의 발송, REAL_SEND_ENABLED='true'이고 공용 SMTP 값이 있으면 실제 발송
+//   (_adapters/email, 72단계). dryRun 이면 늘 모의 발송.
 // - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
 // 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
 
@@ -623,13 +624,20 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       notifyNote = "알림 없음(변경 내역 없음)";
       log("변경 내역이 없어 메일을 보내지 않습니다.");
     } else {
-      const sent = await getEmailAdapter(log).send(message);
-      notification.sent = true;
+      // 72단계: dry-run 은 REAL_SEND_ENABLED·SMTP 값과 상관없이 늘 모의 발송(실제 메일이 나가지 않게)
+      const sent = await getEmailAdapter(log, { forceMock: dryRun }).send(message);
+      // 실제 발송인데 한 통도 못 보냈으면(보낸 0, 실패 1 이상) 보낸 것으로 치지 않는다. 수집 자체는 실패로 바꾸지 않는다(메일만 실패)
+      const allFailed = sent.mode === "real" && (sent.sent ?? 0) === 0 && (sent.failed ?? 0) > 0;
+      notification.sent = !allFailed;
       notification.mode = sent.mode;
       notification.recipients = to.length;
       if (sent.warning) notification.warning = sent.warning;
-      // note에는 주소 대신 건수만 남긴다.
-      notifyNote = `알림 ${sent.mode === "mock" ? "모의 발송" : "실제 발송"} ${alertChanges.length}건(받는 사람 ${to.length}명)`;
+      if (allFailed) log("메일을 한 통도 보내지 못했습니다.");
+      // note에는 주소 대신 건수만 남긴다. "알림 실제 발송" 글자는 overseas-screen.ts 가 찾으니 바꾸지 않는다
+      notifyNote =
+        sent.mode === "mock"
+          ? `알림 모의 발송 ${alertChanges.length}건(받는 사람 ${to.length}명)`
+          : `알림 실제 발송 ${alertChanges.length}건(받는 사람 ${to.length}명${sent.failed ? `, 실패 ${sent.failed}통` : ""})`;
     }
   }
 

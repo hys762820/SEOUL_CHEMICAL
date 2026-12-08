@@ -4,6 +4,14 @@
 
 ## 화면
 
+- **2026-12-09(72단계) 알림 메일 실제 발송 연결**(`_adapters/email/real.ts`, 공용 `lib/adapters/sender/mail.ts`의 `mailEnv`·`sendMails`를 가져다 씀, migration 없음)
+  - 실제 발송은 REAL_SEND_ENABLED=true와 SMTP_HOST·SMTP_PORT·SMTP_USER·SMTP_PASS·MAIL_FROM(공용 값, 기상·견적과 같음)이 있을 때만.
+    둘 중 하나라도 없으면 모의 발송(REAL_SEND_ENABLED=true인데 SMTP 값이 없으면 "메일 설정(SMTP)이 없어 모의 발송" 경고).
+  - 받는 사람마다 한 통씩(다른 주소가 서로 보이지 않음). 실패는 "메일 N통 실패"만 경고·기록에 남기고, 실패 원문은 터미널에만.
+  - 기록 note: "알림 실제 발송 N건(받는 사람 M명, 실패 K통)"(실패 0이면 "실패" 없음). 모두 실패하면 보낸 것으로 치지 않지만 수집 기록은 성공 그대로.
+  - dry-run(`--dry-run`)은 설정과 상관없이 늘 모의 발송(`run-check.ts` `getEmailAdapter(log, { forceMock: dryRun })`).
+  - 실제 발송이 켜지면 품목 상세 알림 단추의 "현재 모의 발송" 글자가 저절로 사라진다(`isRealSendOn`).
+
 - **2026-12-08(71단계) "현재 적용 규제" 탭 품목 상세 다시 그림**(화면만, DB 무변경. `_components/item-detail.tsx`·`item-glance.ts`)
   - 이름 줄(다른 이름 · CAS · HS 10자리) + 오른쪽 "최근 7일 변경 N건 ›" · 관련 법령 N개 보기 · 전체 변경 내역. 예전 정보 4칸 없앰(마지막 확인은 맨 아래 출처 줄, 용도 칸 뺌).
   - 지금 진행 중 띠(덤핑방지관세 · 관보 공고 · 해외 수입 조치·법령 줄, 있을 때만) → 한눈에 칸 5개(수입할 때 꼭 · 용도에 따라 · 유해화학물질 · 해상 운송 · 소방 위험물, 누르면 아래 묶음으로)
