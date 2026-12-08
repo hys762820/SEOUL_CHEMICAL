@@ -16,7 +16,7 @@ import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
 // 해외 규제 탭(2026-12-05 왼쪽 표 + 오른쪽 상세, master-detail.tsx): 해외 공식 사이트에서 찾은, 우리 품목과 관련된 규제·법령 문서.
 // 왼쪽 표: 품목 | 번역 제목(없으면 원문 제목) + 작은 줄 "나라 · 문서 종류" | 공포일(없으면 시행일, 둘 다 없으면 "-"). 한 쪽 10줄.
-// 표 위 한 줄 오른쪽: 기간 버튼 [최근 7일][최근 30일(기본)][전체 기간][기간 설정](처음 본 날 기준, list-toolbar.tsx).
+// 표 위 한 줄 오른쪽: 기간 버튼 [최근 7일][최근 30일][최근 90일(기본, 62단계)][기간 설정(전체 기간·직접 지정)](처음 본 날 기준, list-toolbar.tsx).
 // 머리줄: 품목 ▼ · 제목 · 나라 ▼(?country=, 여러 나라) · 날짜 칸 ▼ = 정렬(공포일 최신 기본 / 공포일 오래된 순 / 시행일 최신 / 시행일 오래된 순, ?sort=).
 // 위쪽 나라 버튼 줄·문서 종류 ▾ 는 없앴다. 예전 주소(?dtype=)로 오면 그대로 걸리고 조건 칩 + [조건 지우기]로 보인다.
 // 오른쪽: 고른 문서(?sel=줄 번호, 없으면 첫 줄)의 상세(overseas-detail.tsx). 나라 "전체"·"EU"일 때 위에 EU 수입 조치(참고) 묶음(eu-measures-box.tsx),
@@ -140,7 +140,7 @@ export function OverseasTab({
             <SearchEmpty view={view} outside={data.outside} />
           ) : // 나라 "인도"만 고르고 기간이 기본(30일)이면: 인도 자료는 옛 공고라(처음 본 날 = 공포일) 기간 "전체"에서 보인다고 알린다(2026-12-04)
           view.countries.length === 1 && view.countries[0] === "IN" && view.period === OVERSEAS_DEFAULT_PERIOD ? (
-            "인도 자료는 오래된 공고라 날짜를 '전체 기간'으로 바꾸면 보입니다."
+            "인도 자료는 오래된 공고라 [기간 설정]에서 '전체 기간'을 고르면 보입니다."
           ) : filtered(view) ? (
             <>
               <p>조건에 맞는 문서가 없습니다.</p>

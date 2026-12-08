@@ -6,7 +6,7 @@ export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
  * 변경 내역 기간: 최근 7일(기본, 주소에 기간 값이 없을 때) / 30일 / 전체(?period=all, 기간 없음) / 기간 설정(?from=&to=).
  * 기간 설정은 from·to 중 하나만 있어도 된다(to 없으면 오늘까지, from 없으면 처음부터).
  */
-export type Period = 7 | 30 | "all" | "range";
+export type Period = 7 | 30 | 90 | "all" | "range";
 /**
  * 구분: 법령 / 규제 / 예고(입법예고·행정예고, 2026-12-04. regulation_law_notices 를 읽는다)
  * + (2026-12-07, 51단계) 국회 법률안(법령 줄 중 본회의 가결) / 위험물·유해화학물질 지정(49단계 위험물 여부 줄 + 50단계 3 지정 고시 줄) / HS 코드(품목분류표 고시 줄)
@@ -29,7 +29,7 @@ export type AppliesCode = keyof typeof APPLIES_CODES;
 
 export type ViewState = {
   tab: Tab;
-  period: Period; // ?period=7|30|all, ?from=&to= 이면 "range" (기본 7)
+  period: Period; // ?period=7|30|90|all, ?from=&to= 이면 "range" (기본 90, 62단계)
   from: string | null; // 기간 설정 시작일 YYYY-MM-DD (period가 "range"일 때만)
   to: string | null; // 기간 설정 종료일 YYYY-MM-DD (period가 "range"일 때만)
   page: number; // ?page=2 (기본 1). 변경 내역·해외 규제·관련 법령 목록(한 쪽 10줄 고정, 2026-12-03 줄 수 선택 없앰)
@@ -96,8 +96,13 @@ export type OverseasCountry = keyof typeof OVERSEAS_COUNTRIES;
 
 const COUNTRY_ORDER = Object.keys(OVERSEAS_COUNTRIES);
 
-/** 해외 규제 탭의 기본 기간(처음 본 날 기준 최근 30일). 변경 내역 탭은 7일. */
-export const OVERSEAS_DEFAULT_PERIOD = 30;
+/**
+ * 목록 기본 기간(2026-12-08, 62단계 회사 요청): 변경 내역(규제·법령)·입법·행정예고·해외 규제 모두 최근 90일(주소에 ?period= 가 없을 때만).
+ * 예전에는 변경 내역 7일, 해외 규제 30일. 요약 카드 숫자·카드 링크(최근 7일)·메일·홈·매일 확인 기준은 그대로.
+ */
+export const LIST_DEFAULT_PERIOD = 90;
+/** 해외 규제 탭의 기본 기간(처음 본 날 기준). 62단계부터 다른 목록과 같은 90일 */
+export const OVERSEAS_DEFAULT_PERIOD = LIST_DEFAULT_PERIOD;
 
 const TABS: Tab[] = ["changes", "items", "laws", "overseas", "recipients"];
 const KINDS: ListKind[] = ["law", "regulation", "notice", "bill", "hazmat", "hs", "class"];
@@ -118,9 +123,9 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
   let from = validDay(one("from"));
   let to = validDay(one("to"));
   if (from && to && from > to) [from, to] = [to, from]; // 주소를 손으로 고쳐 거꾸로 들어오면 바꿔 읽는다
-  // 기간 값이 없으면 변경 내역은 7일, 해외 규제는 30일
+  // 기간 값이 없으면 모든 목록 90일(62단계)
   const period: Period =
-    from || to ? "range" : p === "30" ? 30 : p === "7" ? 7 : p === "all" ? "all" : tab === "overseas" ? OVERSEAS_DEFAULT_PERIOD : 7;
+    from || to ? "range" : p === "7" ? 7 : p === "30" ? 30 : p === "90" ? 90 : p === "all" ? "all" : LIST_DEFAULT_PERIOD;
   const pageNo = Number(one("page"));
   // ?item=19,15,4: 숫자인 것만, 겹치면 한 번, 적은 순서 그대로(없는 번호는 page.tsx가 지금 품목 목록으로 다시 거른다)
   const itemList = [
@@ -191,6 +196,12 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if (v.tab !== "changes") p.set("tab", v.tab);
   // 고른 품목은 어느 탭 주소에나 남긴다(변경 내역 → 품목 탭이면 그 품목이 골라짐). 탭 버튼으로 변경 내역에 갈 때만 tabs.tsx가 item을 뺀다.
   if (itemList.length > 0) p.set("item", itemList.join(","));
+  // 기간(62단계): 기본(90일)이 아니면 어느 탭 주소에나 남긴다(탭을 오가도 그대로). 직접 지정은 ?from=&to=, 둘 다 비면 전체 기간
+  if (v.period === "range") {
+    if (v.from) p.set("from", v.from);
+    if (v.to) p.set("to", v.to);
+    if (!v.from && !v.to) p.set("period", "all");
+  } else if (v.period !== LIST_DEFAULT_PERIOD) p.set("period", String(v.period));
   if (v.tab === "changes" && v.lawWatch) {
     p.set("watch", "1");
     if (v.soon) p.set("soon", "1");
@@ -203,11 +214,6 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
     if (v.sort !== "new") p.set("sort", v.sort);
     // 54단계 버그 고침(58단계): "시행 예정 N건" 링크의 soon 이 감시 중인 법령 보기에서만 주소에 남던 것
     if (v.soon && v.kind === "hazmat") p.set("soon", "1");
-    if (v.period === "range") {
-      if (v.from) p.set("from", v.from);
-      if (v.to) p.set("to", v.to);
-      if (!v.from && !v.to) p.set("period", "all"); // 둘 다 비면 기간 없음
-    } else if (v.period !== 7) p.set("period", String(v.period));
     if (v.page > 1) p.set("page", String(v.page));
   }
   // 검색어(61단계): 어느 탭 주소에나 남긴다(쪽 넘김·탭 이동·새로고침 뒤에도 그대로, 링크로 나눌 수 있게)
@@ -220,11 +226,6 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
     if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
     if (v.docKind) p.set("dtype", v.docKind);
     if (v.overseasSort !== "pub") p.set("sort", v.overseasSort);
-    if (v.period === "range") {
-      if (v.from) p.set("from", v.from);
-      if (v.to) p.set("to", v.to);
-      if (!v.from && !v.to) p.set("period", "all");
-    } else if (v.period !== OVERSEAS_DEFAULT_PERIOD) p.set("period", String(v.period));
     if (v.page > 1) p.set("page", String(v.page));
   }
   // 한 쪽 줄 수: 기본값이 아니면 목록 탭 주소에 남긴다(탭을 오가도 다시 재지 않게)
@@ -276,13 +277,15 @@ export const SCREEN_CARD_LINKS: readonly { key: "domestic" | "class" | "overseas
 export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };
 export const SORT_LABEL: Record<ListSort, string> = { new: "최신 순", old: "오래된 순" };
 
-export const PERIOD_LABEL: Record<string, string> = { "7": "최근 7일", "30": "최근 30일", all: "전체 기간" };
+export const PERIOD_LABEL: Record<string, string> = { "7": "최근 7일", "30": "최근 30일", "90": "최근 90일", all: "전체 기간" };
 
 /** [기간 설정] 버튼 글자: 날짜를 정했으면 "11/01~11/30"(시작 없으면 "처음~11/30", 끝 없으면 "11/01~오늘"), 아니면 "기간 설정" */
 export function rangeButtonText(v: Pick<ViewState, "period" | "from" | "to">): string {
+  // 62단계 뒤(2026-12-08): 전체 기간도 [기간 설정] 상자 안으로 옮겨, 골라져 있으면 버튼 글자가 "전체 기간"
+  if (v.period === "all") return "전체 기간";
   if (v.period !== "range") return "기간 설정";
-  const md = (d: string | null, none: string) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}` : none);
-  return `${md(v.from, "처음")}~${md(v.to, "오늘")}`;
+  const ymd = (d: string | null, none: string) => (d ? `${d.slice(2, 4)}.${d.slice(5, 7)}.${d.slice(8, 10)}` : none);
+  return `${ymd(v.from, "처음")}~${ymd(v.to, "오늘")}`;
 }
 
 /** 변경 내역 목록 최대 너비(넓은 화면에서 가운데가 휑하지 않게). 2026-12-03 칸 나눈 표를 두세 줄 목록으로 바꿔 칸 정의(LIST_COLS_MD 등)는 없앴다 */

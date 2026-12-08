@@ -6,7 +6,8 @@ import type { Period, ViewState } from "./view";
 
 // 왼쪽 표 상자 바로 위 한 줄(2026-12-05): 왼쪽에 글자(변경 내역 | 입법·행정예고, 감시 건수 등), 오른쪽 끝에 붙어 있는 버튼 묶음.
 // 휴대폰 폭에서 넘치면 줄바꿈한다.
-// - PeriodButtons: [최근 7일][최근 30일][전체 기간][기간 설정](period-range.tsx 를 그 자리에서 연다). 주소 ?period=7|30|all, ?from=&to= 그대로.
+// - PeriodButtons: [최근 7일][최근 30일][최근 90일][기간 설정](period-range.tsx 를 그 자리에서 연다). [전체 기간]은 기간 설정 상자 맨 위로 옮겼다(2026-12-08).
+//   주소 ?period=7|30|90|all, ?from=&to= 그대로.
 // - ButtonGroup: 붙어 있는 링크 버튼 묶음(관련 법령 [전체][곧 시행·시행 예정]).
 // 고른 버튼은 남색 바탕 흰 글자, 나머지는 흰 바탕.
 
@@ -40,9 +41,9 @@ export function ButtonGroup({ label, buttons }: { label: string; buttons: { text
   );
 }
 
-/** 기간 버튼 묶음: [최근 7일][최근 30일][전체 기간][기간 설정]. 기본값은 탭마다(변경 내역 7일, 해외 규제 30일) — 주소에는 기본값이 아닐 때만 남는다(view.ts) */
+/** 기간 버튼 묶음: [최근 7일][최근 30일][최근 90일][기간 설정(전체 기간·직접 지정)]. 기본값은 모든 목록 90일(62단계) — 주소에는 기본값이 아닐 때만 남는다(view.ts) */
 export function PeriodButtons({ view }: { view: ViewState }) {
-  const quick: Period[] = [7, 30, "all"];
+  const quick: Period[] = [7, 30, 90];
   return (
     <div className="inline-flex rounded-md border border-line text-[13px]" role="group" aria-label="기간">
       {quick.map((p, i) => {
@@ -58,7 +59,7 @@ export function PeriodButtons({ view }: { view: ViewState }) {
           </Link>
         );
       })}
-      {/* [기간 설정]: 누르면 그 자리에서 시작일·종료일 상자(period-range.tsx). 날짜를 정하면 "11/01~11/30"과 ✕ */}
+      {/* [기간 설정]: 누르면 그 자리에서 상자(period-range.tsx): 맨 위 "전체 기간", 아래 시작일·종료일. 골라져 있으면 남색 + "전체 기간" 또는 "26.01.01~26.12.08"과 ✕ */}
       <PeriodRange key={`${view.from}~${view.to}`} view={view} />
     </div>
   );

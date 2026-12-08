@@ -50,7 +50,7 @@ import type { AppliesCode, ListKind, ViewState } from "./view";
 
 // 변경 내역 탭(2026-12-05 왼쪽 표 + 오른쪽 상세, master-detail.tsx).
 // 왼쪽 표: 품목 | 규제·법령 이름 + 작은 줄("법령 · 시행령") | 날짜(시행 / 의결 / 발행 / 적용 중 하나). 한 쪽 10줄, 쪽 넘김은 표 맨 아래.
-// 표 위 한 줄: 왼쪽 "변경 내역 | 입법·행정예고"(?kind=notice), 오른쪽 기간 버튼 [최근 7일(기본)][최근 30일][전체 기간][기간 설정](list-toolbar.tsx).
+// 표 위 한 줄: 왼쪽 "변경 내역 | 입법·행정예고"(?kind=notice), 오른쪽 기간 버튼 [최근 7일][최근 30일][최근 90일(기본, 62단계)][기간 설정(전체 기간·직접 지정)](list-toolbar.tsx).
 // 머리줄: 품목 ▼(거르기) · 날짜 칸 ▼ = 정렬(?sort=new|old). 정렬 기준 = 날짜 칸 날짜(screen-data.ts compareByListDate: 시행·의결·발행·적용, 없으면 맨 뒤).
 //   예고는 날짜 칸이 의견 마감이라 마감 가까운 순(기본) / 마감 먼 순(notice-screen.ts compareByDeadline).
 // 구분·변경 내용·적용 여부는 화면에서 뺐다. 예전 주소(?kind=&type=&applies=)로 오면 그대로 걸리고 표 위 조건 칩 + [조건 지우기]로 보인다.

@@ -2,7 +2,9 @@
 
 // 기간 설정. 시작일·종료일(input type=date) + [적용]. 새 패키지 없음.
 // - RangeForm: 날짜 두 칸 + [적용] 상자(2026-12-05 떼어 냄).
-// - PeriodRange: 표 위 기간 버튼 묶음의 [기간 설정] 단추(list-toolbar.tsx PeriodButtons). 누르면 그 자리에서 RangeForm 상자.
+// - PeriodRange: 표 위 기간 버튼 묶음의 [기간 설정] 단추(list-toolbar.tsx PeriodButtons). 누르면 그 자리에서 상자:
+//   맨 위 "전체 기간" 글자 버튼(누르면 바로 ?period=all, 상자 닫힘) + 그 아래 RangeForm(2026-12-08, 바깥 [전체 기간] 버튼을 옮김).
+//   전체 기간이나 직접 지정 기간이 골라져 있으면 단추가 남색이고 글자가 "전체 기간" / "26.01.01~26.12.08". 옆 ✕ 는 기본 기간(최근 90일)으로 되돌림.
 // 종료일을 비우면 오늘까지, 시작일을 비우면 처음부터(둘 다 비우면 전체 기간). 시작일이 종료일보다 늦으면 [적용]을 막고 한 줄 안내.
 // 적용하면 ?from=YYYY-MM-DD&to=YYYY-MM-DD 주소로 간다(다른 거르기·품목은 그대로, 1쪽으로). Esc 또는 바깥을 누르면 닫힌다.
 // 날짜 칸은 min 2000-01-01 · max 2099-12-31(연도 4자리를 치면 바로 월로 넘어간다). 범위 밖이면 [적용]을 막고 한 줄 안내(남색 글씨, 빨간색 없음).
@@ -10,7 +12,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { rangeButtonText, viewHref } from "./view";
+import { LIST_DEFAULT_PERIOD, rangeButtonText, viewHref } from "./view";
 import type { ViewState } from "./view";
 
 /** 날짜 칸 범위(연도 4자리) */
@@ -85,7 +87,8 @@ export function RangeForm({ view, onDone, className = "", id }: { view: ViewStat
 
 export function PeriodRange({ view }: { view: ViewState }) {
   const router = useRouter();
-  const active = view.period === "range";
+  const active = view.period === "range" || view.period === "all";
+  const isAll = view.period === "all";
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -119,7 +122,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
         aria-expanded={open}
         aria-controls={id}
         aria-pressed={active}
-        title={active ? `기간 ${view.from ?? "처음"} ~ ${view.to ?? "오늘"} (누르면 고치기)` : undefined}
+        title={isAll ? "전체 기간 (누르면 고치기)" : active ? `기간 ${view.from ?? "처음"} ~ ${view.to ?? "오늘"} (누르면 고치기)` : undefined}
         onClick={() => setOpen((v) => !v)}
         className={`border-l border-line px-3 py-1 font-semibold tabular-nums ${active ? "bg-brand-navy text-white" : "rounded-r-md bg-white text-ink"}`}
       >
@@ -128,9 +131,9 @@ export function PeriodRange({ view }: { view: ViewState }) {
       {active && (
         <button
           type="button"
-          aria-label="기간 풀기(전체 기간)"
-          title="기간 풀기(전체 기간)"
-          onClick={() => router.push(viewHref(view, { period: "all", from: null, to: null }))}
+          aria-label={`기간 풀기(최근 ${LIST_DEFAULT_PERIOD}일)`}
+          title={`기간 풀기(최근 ${LIST_DEFAULT_PERIOD}일)`}
+          onClick={() => router.push(viewHref(view, { period: LIST_DEFAULT_PERIOD, from: null, to: null }))}
           className="rounded-r-md border-l border-white/30 bg-brand-navy px-1.5 py-1 text-[11px] text-white hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-sky"
         >
           ✕
@@ -138,6 +141,19 @@ export function PeriodRange({ view }: { view: ViewState }) {
       )}
       {open && (
         <div role="dialog" aria-label="기간 설정" className="absolute top-9 right-0 z-30 w-[260px] rounded-lg border border-line bg-white p-3 shadow-md">
+          {/* 전체 기간(2026-12-08): 누르면 바로 적용·상자 닫힘. 골라져 있으면 굵게 + 앞에 ✓ */}
+          <button
+            type="button"
+            aria-pressed={isAll}
+            onClick={() => {
+              setOpen(false);
+              router.push(viewHref(view, { period: "all", from: null, to: null }));
+            }}
+            className={`mb-3 block w-full rounded-md px-2 py-1.5 text-left text-[13px] text-ink hover:bg-canvas ${isAll ? "font-bold" : "font-semibold"}`}
+          >
+            {isAll ? "✓ " : ""}전체 기간
+          </button>
+          <div className="mb-3 border-t border-line-soft" />
           <RangeForm id={id} view={view} onDone={() => setOpen(false)} />
         </div>
       )}
