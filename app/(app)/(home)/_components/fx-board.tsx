@@ -77,10 +77,7 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
                   {r.code}
                   {isSample && <span className="rounded bg-[#f1f3f7] px-1 text-[10px] font-semibold tracking-normal text-faint">샘플</span>}
                 </span>
-                <span className="mt-0.5 block truncate text-[11.5px] text-faint">
-                  <span className="group-hover:hidden">{CURRENCY[r.code]}</span>
-                  <span className="hidden font-semibold text-brand-navy group-hover:inline">추이 보기 ›</span>
-                </span>
+                {/* 통화 이름 작은 글씨는 뺐다(2026-12-08 담당자 요청). 이름은 버튼 설명(aria-label)과 팝업에 있다 */}
               </span>
               {/* 칸에는 오름 · 내림 표시와 환율만(2026-12-08 담당자 요청: 변동 폭 · % 는 눌러서 보는 자세히 보기에) */}
               <span className="ml-auto flex flex-none items-center gap-1.5 whitespace-nowrap">
