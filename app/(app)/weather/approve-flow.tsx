@@ -278,11 +278,12 @@ function ApproveStep({
   const isSent = (g: (typeof tabs)[number]) => !!M.sentUnits?.includes(sentKey(g));
   const sentN = tabs.filter(isSent).length;
   const left = tabs.filter((g) => !isSent(g)).reduce((a, g) => a + g.has.length, 0);
-  // 발송하면서 인쇄 (2026-12-08 가안): 보낼 안내문을 숨은 틀에 그려 브라우저 인쇄 창을 먼저 열고('PDF로 저장'도 됨),
-  // 인쇄 창을 닫으면 이어서 발송한다 (then)
-  const [printing, setPrinting] = useState<{ gs: typeof tabs; label: string; then: () => void } | null>(null);
-  // 브라우저는 인쇄 창에서 '인쇄'와 '취소' 중 무엇을 눌렀는지 알려 주지 않는다. 그래서 창이 닫히면 발송할지 한 번 더 묻는다 (2026-12-08)
-  const [ask, setAsk] = useState<{ label: string; then: () => void } | null>(null);
+  // 인쇄 먼저, 발송은 따로 (2026-12-08 A안): [🖨] 버튼은 보낼 안내문을 숨은 틀에 그려 브라우저 인쇄 창만 연다('PDF로 저장'도 됨).
+  // 브라우저는 인쇄 창의 '인쇄'와 '취소'를 구별해 알려 주지 않으므로, 창이 닫히면(인쇄·취소 모두) 이 화면 그대로 돌아오고 아무것도 보내지 않는다.
+  // 인쇄 창을 한 번 연 줄(또는 일괄)은 버튼이 '발송'으로 바뀌고, 그 버튼을 눌러야 보낸다
+  const [printing, setPrinting] = useState<{ gs: typeof tabs; after: () => void } | null>(null);
+  const [printed, setPrinted] = useState<Set<string>>(() => new Set());
+  const markPrinted = (k: string) => setPrinted((x) => new Set(x).add(k));
   useEffect(() => {
     if (!printing) return;
     const src = document.getElementById("afPrintSrc");
@@ -299,9 +300,9 @@ function ApproveStep({
     doc.close();
     const done = () => {
       setTimeout(() => frame.remove(), 1000);
-      const { label, then } = printing;
+      const { after } = printing;
       setPrinting(null);
-      setAsk({ label, then });
+      after();
     };
     frame.onload = () =>
       void (doc.fonts?.ready ?? Promise.resolve()).then(() => {
@@ -319,9 +320,11 @@ function ApproveStep({
       <path d="M6 14h12v7H6z" />
     </svg>
   );
-  /** 인쇄 창을 열고, 닫으면 발송 (인쇄할 줄이 없으면 바로 발송) */
-  const printThenSend = (gs: typeof tabs, label: string, send: () => void) => (gs.length ? setPrinting({ gs, label, then: send }) : setAsk({ label, then: send }));
-  const busy = !!M.busy || !!printing || !!ask;
+  /** 인쇄 창만 연다. 창이 닫히면 printKey 를 '인쇄함'으로 표시 (발송은 하지 않음) */
+  const printOnly = (gs: typeof tabs, printKey: string) => (gs.length ? setPrinting({ gs, after: () => markPrinted(printKey) }) : markPrinted(printKey));
+  const busy = !!M.busy || !!printing;
+  const ALL = "__all__";
+  const LEFT = "__left__";
   const pv = (g: (typeof tabs)[number]) => {
     const m = W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name);
     if (!m) return null;
@@ -348,16 +351,14 @@ function ApproveStep({
                 </span>
                 {isSent(g) ? (
                   <span className="af-sent">✓ 보냄</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn btn-primary sm af-ico"
-                    title="인쇄 창을 연 뒤 이 시·군·구에 발송"
-                    disabled={busy || W.readOnly}
-                    onClick={() => printThenSend([g], `${g.name} ${CH[ch]}`, () => void W.sendChan({ k: g.it.k, kind: g.it.kind, name: g.name }))}
-                  >
-                    {PrIcon}
+                ) : printed.has(key(g)) ? (
+                  <button type="button" className="btn btn-primary sm" title="이 시·군·구에 발송" disabled={busy || W.readOnly} onClick={() => void W.sendChan({ k: g.it.k, kind: g.it.kind, name: g.name })}>
                     발송
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn-ghost sm af-ico" title="이 시·군·구 안내문 인쇄 (닫으면 이 화면으로 돌아옴)" disabled={busy} onClick={() => printOnly([g], key(g))}>
+                    {PrIcon}
+                    인쇄
                   </button>
                 )}
               </div>
@@ -378,29 +379,6 @@ function ApproveStep({
           </div>
         )}
       </div>
-      {ask && (
-        <div className="af-ask" role="alertdialog" aria-label="발송 확인">
-          <span>
-            인쇄 창을 닫았습니다. <b>{ask.label}</b> — 지금 발송할까요?
-          </span>
-          <span className="af-ask-b">
-            <button type="button" className="btn btn-ghost" onClick={() => setAsk(null)}>
-              취소
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                const go = ask.then;
-                setAsk(null);
-                go();
-              }}
-            >
-              발송
-            </button>
-          </span>
-        </div>
-      )}
       <div className="btns">
         {each ? (
           <>
@@ -408,10 +386,16 @@ function ApproveStep({
               ‹ 이전
             </button>
             {sentN > 0 && left > 0 && (
-              <button className="btn btn-ghost af-ico" disabled={busy || W.readOnly} onClick={() => printThenSend(tabs.filter((g) => !isSent(g)), `남은 ${fmt(left)}곳 ${CH[ch]}`, () => void W.sendChan())}>
-                {PrIcon}
-                {M.busy ? "보내는 중…" : `남은 ${fmt(left)}곳 일괄 발송`}
-              </button>
+              printed.has(LEFT) ? (
+                <button className="btn btn-ghost" disabled={busy || W.readOnly} onClick={() => void W.sendChan()}>
+                  {M.busy ? "보내는 중…" : `남은 ${fmt(left)}곳 일괄 발송`}
+                </button>
+              ) : (
+                <button className="btn btn-ghost af-ico" disabled={busy} onClick={() => printOnly(tabs.filter((g) => !isSent(g)), LEFT)}>
+                  {PrIcon}
+                  남은 {fmt(left)}곳 인쇄
+                </button>
+              )
             )}
             <button className="btn btn-primary" disabled={busy} onClick={W.finishChan}>
               완료
@@ -422,15 +406,21 @@ function ApproveStep({
             <button className="btn btn-ghost" onClick={W.backStep} disabled={busy}>
               ‹ 이전
             </button>
-            {/* 🖨 개별 발송: 시·군·구 목록을 연다 (줄마다 [발송] = 인쇄 창 → 발송) · 🖨 일괄 발송: 전체 인쇄 창 → 발송 */}
+            {/* 🖨 개별 발송: 시·군·구 목록을 연다 (줄마다 [🖨 인쇄] → 창을 닫으면 [발송]) · 🖨 일괄 발송: 전체 인쇄 창 → 창을 닫으면 버튼이 '일괄 발송'(발송) */}
             <button className="btn btn-ghost af-ico" disabled={busy || !tabs.length || W.readOnly} onClick={() => W.setModal({ ...M, each: true })}>
               {PrIcon}
               개별 발송
             </button>
-            <button className="btn btn-primary af-ico" disabled={busy || !n || W.readOnly} onClick={() => printThenSend(tabs, `${CH[ch]} 전체 (${fmt(n)}곳)`, () => void W.sendChan())}>
-              {PrIcon}
-              {M.busy ? "보내는 중…" : "일괄 발송"}
-            </button>
+            {printed.has(ALL) ? (
+              <button className="btn btn-primary" disabled={busy || !n || W.readOnly} onClick={() => void W.sendChan()}>
+                {M.busy ? "보내는 중…" : "일괄 발송"}
+              </button>
+            ) : (
+              <button className="btn btn-primary af-ico" title="전체 안내문 인쇄 (닫으면 이 화면으로 돌아옴)" disabled={busy || !n} onClick={() => printOnly(tabs, ALL)}>
+                {PrIcon}
+                일괄 발송
+              </button>
+            )}
           </>
         )}
       </div>
