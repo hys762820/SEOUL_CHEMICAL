@@ -498,6 +498,8 @@ export function EstimateDocument({
   ];
   const span = columns.length;
   const supplyAt = columns.findIndex((c) => c.key === "supply");
+  // 아래 '견적조건 | 비고' 표의 가운데 선을 품목 표 '공급가액' 열 왼쪽 선(= 합계 칸 오른쪽 끝)에 맞춘다(2026-12-08 담당자 요청)
+  const leftPct = columns.slice(0, supplyAt).reduce((sum, c) => sum + (Number(c.width.match(/(\d+)%/)?.[1]) || 0), 0);
 
   // 비교견적 양식(c1~c5)은 따로 그린다. 직인 · 이미지는 같은 방식으로 위에 얹는다
   if (layout.design !== "standard") {
@@ -791,7 +793,7 @@ export function EstimateDocument({
       <table className="mt-5 w-full table-fixed border-collapse leading-[1.7]">
         <thead>
           <tr>
-            <th scope="col" className={`${label} w-1/2`}>
+            <th scope="col" className={label} style={{ width: `${leftPct}%` }}>
               견적조건
             </th>
             <th scope="col" className={label}>
