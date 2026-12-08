@@ -837,7 +837,7 @@ export function TemplateFields({
               }}
             />
           </span>
-          <p className="mt-1.5 text-[11.5px] text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사 것은 넣으면 안 됩니다.</p>
+          <p className="mt-1.5 text-center text-[11.5px] text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사 것은 넣으면 안 됩니다.</p>
         </div>
       </section>
       <section>
