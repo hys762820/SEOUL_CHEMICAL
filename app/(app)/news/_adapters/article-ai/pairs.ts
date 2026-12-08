@@ -21,17 +21,19 @@ export function validPairs(raw: { id: number; same_as: number }[], fresh: StoryI
 }
 
 /**
- * AI 가 돌려준 홈 순위에서 믿을 수 있는 것만 남긴다 (2026-12-07).
- * 없는 번호·같은 번호 두 번은 뺀다. 이유는 한 문장(120자)까지.
+ * AI 가 매긴 등급(1~5)으로 홈 후보를 줄 세운다 (2026-12-07).
+ * 등급이 높은 기사 먼저, 같은 등급은 후보 번호(규칙 순서) 순. 없는 번호·같은 번호 두 번·범위 밖 등급은 뺀다.
+ * 순서를 통째로 맡기면 같은 후보로도 매번 크게 흔들려서(301조 TF 회의 14위 → 5위) 등급만 받는다.
  */
-export function validRanking(raw: { id: number; reason?: unknown }[], items: { id: number }[]): RankOutput[] {
+export function rankByGrade(raw: { id: number; grade?: unknown; reason?: unknown }[], items: { id: number }[]): RankOutput[] {
   const ids = new Set(items.map((i) => i.id));
   const seen = new Set<number>();
-  const out: RankOutput[] = [];
+  const graded: { id: number; grade: number; reason: string }[] = [];
   for (const r of raw) {
-    if (!Number.isInteger(r.id) || !ids.has(r.id) || seen.has(r.id)) continue;
+    const grade = typeof r.grade === "number" ? Math.round(r.grade) : NaN;
+    if (!Number.isInteger(r.id) || !ids.has(r.id) || seen.has(r.id) || !(grade >= 1 && grade <= 5)) continue;
     seen.add(r.id);
-    out.push({ id: r.id, reason: typeof r.reason === "string" ? r.reason.trim().slice(0, 120) : "" });
+    graded.push({ id: r.id, grade, reason: typeof r.reason === "string" ? r.reason.trim().slice(0, 120) : "" });
   }
-  return out;
+  return graded.sort((a, b) => b.grade - a.grade || a.id - b.id).map(({ id, grade, reason }) => ({ id, reason: `[${grade}] ${reason}` }));
 }

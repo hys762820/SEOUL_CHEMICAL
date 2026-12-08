@@ -179,9 +179,29 @@ describe("홈: AI 순위대로 줄 세우기 (2026-12-07)", () => {
     const rule = pickHomeTop([], overseas, ["urea", "caustic soda"], { now });
     expect(pickHomeTop([], overseas, ["urea", "caustic soda"], { now, ranking: [] })).toEqual(rule);
   });
-  it("AI 답에서 없는 번호·같은 번호 두 번은 뺀다", async () => {
-    const { validRanking } = await import("../_adapters/article-ai/pairs");
-    const out = validRanking([{ id: 2, reason: "가" }, { id: 9, reason: "없는 번호" }, { id: 2, reason: "두 번" }, { id: 1, reason: 3 }], [{ id: 1 }, { id: 2 }]);
-    expect(out).toEqual([{ id: 2, reason: "가" }, { id: 1, reason: "" }]);
+  it("AI 등급: 높은 등급 먼저, 같은 등급은 규칙 순서. 없는 번호·두 번·범위 밖 등급은 뺀다", async () => {
+    const { rankByGrade } = await import("../_adapters/article-ai/pairs");
+    const out = rankByGrade(
+      [
+        { id: 3, grade: 2, reason: "회의" },
+        { id: 1, grade: 4, reason: "제재" },
+        { id: 2, grade: 4, reason: "제재2" },
+        { id: 9, grade: 5, reason: "없는 번호" },
+        { id: 1, grade: 1, reason: "두 번" },
+        { id: 4, grade: 7, reason: "범위 밖" },
+        { id: 5, grade: 5, reason: "공급 차질" },
+      ],
+      [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }],
+    );
+    expect(out.map((r) => r.id)).toEqual([5, 1, 2, 3]);
+    expect(out[0].reason).toBe("[5] 공급 차질");
+  });
+});
+
+describe("홈 보이는 순서: 긴급 → 주의 → 일반 (2026-12-08)", () => {
+  it("고른 5건 안에서 표시 순으로, 같은 표시끼리는 원래 순서", async () => {
+    const { orderByImportance } = await import("../_lib/briefing");
+    const items = [art("a", "주의", 6), art("b", "긴급", 5), art("c", "일반", 4), art("d", "주의", 3), art("e", "긴급", 2)];
+    expect(orderByImportance(items).map((x) => x.url.split("/").pop())).toEqual(["b", "e", "a", "d", "c"]);
   });
 });

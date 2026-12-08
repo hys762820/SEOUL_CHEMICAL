@@ -2,6 +2,7 @@
 // Claude API(Anthropic 공식 패키지 @anthropic-ai/sdk)로 기사 제목을 판단한다.
 //   - judge: 제목 하나당 요청 하나(동시에 8개까지). 업무 관련 여부·이유와, 필요하면 한국어 번역 제목을 함께 받는다.
 //     번역 규칙은 translator/real.ts 의 SYSTEM_PROMPT 를 그대로 쓴다 (번역 결과가 예전과 같게).
+//   - rankHome: 홈 후보 기사마다 1~5 등급을 받아, 높은 등급 먼저·같은 등급은 규칙 순서로 줄 세운다.
 //   - findSameStory: 새 기사 목록과 기존 기사 목록을 한 번에 보내 같은 사건을 다룬 쌍을 받는다.
 // 긴 안내문(번역 규칙·판단 기준)은 캐시해 두어, 같은 수집에서 두 번째 요청부터는 안내문 값이 거의 들지 않는다.
 // 네이버 기사는 절대 넣지 않는다. 키는 서버에서만 읽는다.
@@ -9,7 +10,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { SYSTEM_PROMPT as TRANSLATE_RULES } from "../translator/real";
 import { UsageMeter } from "../news-chat/usage";
-import { validPairs, validRanking } from "./pairs";
+import { rankByGrade, validPairs } from "./pairs";
 import type { ArticleAi, JudgeInput, JudgeOutput, RankInput, StoryItem } from "./types";
 
 // 2026-12-06 팀 결정: Opus 5.5 → Haiku 5.5 (비용 약 40분의 1). 실제 기사로 Opus 결과와 비교한 뒤 바꿨다 (news.md "AI 기사 판단")
@@ -77,35 +78,32 @@ const STORY_SCHEMA = {
  * 홈 "알아둘 소식" 순위 기준 (2026-12-07 사용자 결정: 규칙으로 고른 후보를 AI 가 회사 입장에서 다시 줄 세운다).
  * 회사 담당자가 거듭 강조한 "반덤핑·수출입 제재 같은 부정적인 소식"을 가장 먼저 본다.
  */
-export const RANK_RULES = `너는 한국의 화학 원료 수입·유통 회사 직원이 아침에 홈 화면에서 가장 먼저 볼 뉴스 5건을 고르는 일을 한다.
+export const RANK_RULES = `너는 한국의 화학 원료 수입·유통 회사 직원이 아침에 홈 화면에서 가장 먼저 볼 뉴스를 고르는 일을 한다.
 회사는 중국·베트남·인도·미국 등에서 화학 원료와 비료 원료를 수입해 국내에 판다. 회사 담당자는 반덤핑, 수출·수입 제재 같은 부정적인 소식을 홈에서 가장 먼저 보고 싶어 한다.
-후보 기사를 "이 회사의 수입·판매에 실제로 영향이 큰 순서"로 줄 세운다. 기준:
-1. 회사 품목이나 그 원료에 직접 걸린 무역 제재·규제(반덤핑, 상계관세, 수출 금지·통제, 수입 규제, 관세 인상)와 공급 차질(주요 생산국 설비 중단, 수출 중단, 공급 부족)이 가장 위
-2. 회사가 수입하는 나라(중국, 베트남, 인도, 미국)나 한국의 수입에 걸린 조치가 다른 나라끼리의 조치보다 위
-3. 화학·비료 산업 전반의 큰 제재·공급 차질, 한국 무역 전반의 관세·반덤핑 압박
-4. 가격·수급 소식, 정부의 대응·지원책
-아래 기사는 뒤로 보낸다:
-- 한 지역(도시·마을)에만 영향이 있는 소식, 규모가 작은 나라의 제안 단계 소식
-- 실제 조치가 아닌 비판·여론·전망 기사, 행사·회의 소식
-- 회사 품목·화학과 거리가 먼 산업 소식
-- 관세 인하·면제 같은 좋은 소식은 알아둘 만하지만 위험 신호보다 뒤
-같은 사건을 다룬 기사가 여럿이면 가장 구체적인 하나만 앞에 두고 나머지는 맨 뒤로 보낸다.
-후보 기사의 번호를 모두 한 번씩, 중요한 순서대로 ranking 에 담는다. reason 에는 그 자리에 둔 이유를 한국어 한 문장(30자 안팎)으로 쓴다.`;
+후보 기사마다 "이 회사의 수입·판매에 주는 영향"을 아래 등급표로 매긴다. 순서는 정하지 않는다(같은 등급 안의 순서는 프로그램이 정한다).
+5: 회사 품목이나 그 원료에 직접 걸린 무역 제재·규제(반덤핑, 상계관세, 수출 금지·통제, 수입 규제, 관세 인상) 또는 공급 차질(주요 생산국의 설비 중단, 수출 중단, 공급 부족, 감산)
+4: 회사가 수입하는 나라(중국, 베트남, 인도, 미국)나 한국의 수입에 걸린 화학·비료 제재·규제, 화학·비료 산업 전반의 큰 제재·공급 차질
+3: 회사 품목의 가격·수급 변화(가격 급등락, 판매량 급변), 한국 무역 전반에 걸린 관세·반덤핑·쿼터 압박
+2: 정부의 대응·회의·지원책, 공장 증설·투자 계획, 관세 인하·면제 같은 좋은 소식, 국내 화학물질 제도 안내
+1: 한 지역(도시·마을)에만 영향이 있는 소식, 규모가 작은 나라의 제안 단계 소식, 실제 조치가 아닌 비판·여론·전망 기사, 행사 소식, 회사 품목·화학과 거리가 먼 산업 소식
+- 회의·TF·간담회 개최 소식은 다루는 주제가 커도 2를 넘지 않는다.
+- 같은 사건을 다룬 기사가 여럿이면 가장 구체적인 하나만 원래 등급, 나머지는 1.
+후보 기사마다 한 번씩 grades 에 담는다. reason 에는 그 등급을 준 이유를 한국어 한 문장(30자 안팎)으로 쓴다.`;
 
 const RANK_SCHEMA = {
   type: "object",
   properties: {
-    ranking: {
+    grades: {
       type: "array",
       items: {
         type: "object",
-        properties: { id: { type: "integer" }, reason: { type: "string" } },
-        required: ["id", "reason"],
+        properties: { id: { type: "integer" }, grade: { type: "integer" }, reason: { type: "string" } },
+        required: ["id", "grade", "reason"],
         additionalProperties: false,
       },
     },
   },
-  required: ["ranking"],
+  required: ["grades"],
   additionalProperties: false,
 } as const;
 
@@ -240,9 +238,10 @@ export function createRealArticleAi(apiKey: string, model: string = MODEL): Arti
         messages: [{ role: "user", content: `후보 기사:\n${items.map((i) => `${i.id}. ${i.title} [${i.meta}]`).join("\n")}` }],
       });
       meter.add(response.usage);
-      const parsed = readJson<{ ranking?: { id: number; reason?: unknown }[] }>(response);
+      const parsed = readJson<{ grades?: { id: number; grade?: unknown; reason?: unknown }[] }>(response);
       if (!parsed) throw new Error("홈 순위 답이 끊겼습니다");
-      return { ranking: validRanking(parsed.ranking ?? [], items), usd: meter.result().costUsd };
+      // 등급이 높은 기사 먼저, 같은 등급은 받은 순서(규칙 순서) 그대로 (2026-12-07: 순서를 통째로 맡기니 매번 크게 흔들렸다)
+      return { ranking: rankByGrade(parsed.grades ?? [], items), usd: meter.result().costUsd };
     },
   };
 }

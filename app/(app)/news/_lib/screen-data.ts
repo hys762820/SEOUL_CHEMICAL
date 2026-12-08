@@ -42,7 +42,7 @@ import {
   type Outcome,
 } from "./collect";
 import { judgeImportance, titleHas } from "./importance";
-import { applyAiJudgment, cleanPress } from "./text";
+import { applyAiJudgment, cleanPress, sameTitleKoPerUrl } from "./text";
 import { HOME_CHEMICAL_WORDS } from "./briefing";
 import { dropSameEvent, dropSameEventByGroup } from "./same-event";
 import { AI_FILTER_MODE, PRODUCT_HS, DOMESTIC_CATEGORIES, GOV_CATEGORY, KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
@@ -274,7 +274,7 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
     const enTermsOf = (ko: string) => rules.activeProducts.find((p) => p.ko === ko)?.enTerms ?? [];
     // 예전에 저장된 학술지·주식 자동 기사 같은 "뉴스가 아닌 것"과, 꺼 둔 품목의 기사는 보여 주지 않는다.
     const articles = prepare(stored.articles.filter((a) => a.topic !== KO_TOPIC), rules, hidden) // 국내(한국어) 기사는 국내 칸에
-      .filter((a) => !isNotNews(a.title, a.press))
+      .filter((a) => !isNotNews(a.title, a.press, a.url))
       .filter((a) => keepTradeArticle(a.topic, a.title, rules)) // 해상 물류 규칙이 생기기 전에 저장된 기사도 거른다
       // 중국 원문 뉴스의 빼는 말(건강·펀드 홍보 등): 규칙이 생기기 전에 저장된 기사도 거른다
       .filter((a) => a.topic !== ZH_TOPIC || !ZH_EXCLUDE_WORDS.some((w) => a.title.includes(w)))
@@ -284,7 +284,8 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
       .sort(byNewest);
     // 제목은 달라도 같은 사건(같은 무역 조치·같은 나라 또는 같은 운하, 3일 안)은 주제·품목마다 하나만 (2026-12-07)
     const oneEach = dropSameEventByGroup(articles, [...rules.productWords, ...HOME_CHEMICAL_WORDS], (a) => `${a.topic ?? ""}|${a.product ?? ""}`);
-    return { mode: "db", articles: oneEach, savedAt: stored.savedAt };
+    // 같은 기사가 두 분류로 저장돼 번역이 조금씩 다르면 하나로 맞춘다 (탭마다 제목이 달라 보이지 않게)
+    return { mode: "db", articles: sameTitleKoPerUrl(oneEach), savedAt: stored.savedAt };
   }
   // 샘플 해외 기사에는 미리 적어 둔 샘플 번역을 붙인다.
   const articles = await fetchOverseas(sampleNewsData, undefined, rules);

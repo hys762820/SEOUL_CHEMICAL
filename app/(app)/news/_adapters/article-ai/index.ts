@@ -6,7 +6,7 @@ import { sampleArticleAi } from "./sample";
 import type { ArticleAi } from "./types";
 
 export type { ArticleAi, JudgeInput, JudgeOutput, RankInput, RankOutput, SamePair, StoryItem } from "./types";
-export { validRanking } from "./pairs";
+export { rankByGrade } from "./pairs";
 export { validPairs } from "./pairs";
 
 export function getArticleAi(): ArticleAi {

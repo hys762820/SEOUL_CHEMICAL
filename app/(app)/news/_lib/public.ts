@@ -8,7 +8,7 @@
 // 서버에서만 부른다(Supabase secret 키를 쓰는 함수를 거친다).
 
 import { NAVER_ENABLED } from "./keywords";
-import { HOME_TOP_LIMIT, pickHomeTop } from "./briefing";
+import { HOME_TOP_LIMIT, orderByImportance, pickHomeTop } from "./briefing";
 import { loadNewsForHome } from "./screen-data";
 
 /** 홈에 보여 줄 기사 한 건 */
@@ -72,7 +72,10 @@ async function buildSummary(): Promise<NewsHomeSummary> {
   const domesticUrls = new Set(domestic.map((a) => a.url));
 
   // AI 순위(수집할 때 매김)가 있으면 그 순서로, 없으면 규칙 순서(위험 신호 먼저) (2026-12-07)
-  const top = pickHomeTop(domestic, overseas, data.productWords, { keepOrder: NAVER_ENABLED, limit: HOME_TOP_LIMIT, now: data.now, ranking: data.homeRanking });
+  // 보여 줄 때는 긴급 → 주의 → 일반 순 (같은 표시끼리는 AI 순서 그대로, 2026-12-08 사용자 결정)
+  const top = orderByImportance(
+    pickHomeTop(domestic, overseas, data.productWords, { keepOrder: NAVER_ENABLED, limit: HOME_TOP_LIMIT, now: data.now, ranking: data.homeRanking }),
+  );
   const items: NewsHomeItem[] = top.map((a) => ({
     title: a.titleKo ?? a.title,
     url: a.url,

@@ -309,6 +309,15 @@ export function applyRanking(list: NewsArticle[], ranking: string[]): NewsArticl
   return [...ranked, ...list.filter((a) => !rankOf.has(a.url))];
 }
 
+/**
+ * 홈 화면에 보이는 순서: 긴급 → 주의 → 일반 (2026-12-08 사용자 결정).
+ * 홈 카드는 기사마다 긴급·주의·일반 표시가 붙어서, 표시와 순서가 어긋나면("일반" 기사가 "주의" 위) 중요한 순서가 아닌 것처럼 보였다.
+ * 어떤 5건을 고를지는 그대로(위험 신호 규칙 + AI 등급)이고, 고른 5건 안에서만 다시 줄 세운다. 같은 표시끼리는 원래 순서(AI 등급 순).
+ */
+export function orderByImportance(items: NewsArticle[]): NewsArticle[] {
+  return [...items].sort((a, b) => IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance]);
+}
+
 /** 홈 화면용 주요 소식: pickHeadlines 의 맨 앞 5건 (국내·해외를 합친 순서) */
 export function pickHomeTop(
   domestic: NewsArticle[],
