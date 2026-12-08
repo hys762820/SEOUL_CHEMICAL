@@ -1,7 +1,7 @@
 // 처음 보는 전화번호의 거래처명(아파트 · 기관 · 기업)을 찾는 외부 서비스의 모양
 
-/** 후보를 찾은 곳: 공동주택 공공자료(K-apt) · 카카오맵 · 구글 지도 · AI 웹 검색 */
-export type CandidateSource = "apt" | "kakao" | "google" | "ai";
+/** 후보를 찾은 곳: 공동주택 공공자료(K-apt) · 기업 공시(DART) · 카카오맵 · 구글 지도 · AI 웹 검색 */
+export type CandidateSource = "apt" | "dart" | "kakao" | "google" | "ai";
 
 export type PhoneCandidate = {
   name: string;

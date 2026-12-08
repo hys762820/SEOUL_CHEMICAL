@@ -4,8 +4,10 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead } from "@/app/(app)/page-frame";
 import { headButtonClass, headSecondaryButtonClass } from "../_components/fields";
 import { ApartmentSync } from "../_components/apartment-sync";
+import { CompanySync } from "../_components/company-sync";
 import { ImportForm } from "../_components/import-form";
 import { getApartmentProgress } from "../_lib/apartments";
+import { getCompanyProgress } from "../_lib/companies";
 
 
 export default function ImportPage() {
@@ -18,7 +20,7 @@ export default function ImportPage() {
 
 async function Screen() {
   await requireAllowedUser();
-  const apartments = await getApartmentProgress().catch(() => null);
+  const [apartments, companies] = await Promise.all([getApartmentProgress().catch(() => null), getCompanyProgress().catch(() => null)]);
   return (
     <>
       <PageHead title="접수이력 불러오기" />
@@ -33,6 +35,8 @@ async function Screen() {
       <ImportForm />
       {/* 아파트 공공자료(K-apt) 받기. 표가 아직 반영되지 않았으면 숨긴다 */}
       {apartments && <ApartmentSync initial={apartments} />}
+      {/* 기업 공시 정보(DART) 받기. 표가 아직 반영되지 않았으면 숨긴다 */}
+      {companies && <CompanySync initial={companies} />}
     </>
   );
 }

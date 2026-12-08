@@ -14,11 +14,12 @@ import { Field, formatPhoneInput, inputClass } from "./fields";
 
 export const PHONE_TYPE_LABEL: Record<PhoneType, string> = { office: "사무실", mobile: "핸드폰", fax: "팩스" };
 
-type Lookup = { candidates: PhoneCandidate[]; isSample: boolean; sources?: { apt?: SourceState; map: SourceState; ai: SourceState } };
+type Lookup = { candidates: PhoneCandidate[]; isSample: boolean; sources?: { apt?: SourceState; dart?: SourceState; map: SourceState; ai: SourceState } };
 
 /** 후보를 찾은 곳 표시 */
 const SOURCE_TAG: Record<CandidateSource, { label: string; className: string }> = {
   apt: { label: "공동주택 공공자료", className: "border-[#9fd6b4] bg-[#eafaf0] text-[#1d6b3a]" },
+  dart: { label: "기업 공시(DART)", className: "border-[#c7c2f0] bg-[#f1effd] text-[#4433a0]" },
   kakao: { label: "카카오맵", className: "border-[#e5c800] bg-[#fff9cc] text-[#5c4b00]" },
   google: { label: "구글 지도", className: "border-[#bcd3f5] bg-[#eef4fd] text-[#1f4f9a]" },
   ai: { label: "AI 후보 · 확인 필요", className: "border-[#e0a100] bg-[#fff7e0] text-[#7a5200]" },
