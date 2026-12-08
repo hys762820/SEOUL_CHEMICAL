@@ -38,9 +38,10 @@ describe("기사 하루에서 쉬는 자리 고르기 (11:00~14:00 사이 1시�
     expect(d.starts).toEqual([600, 810]);
   });
   it("범위 안에서 쉬면 약속에 늦으면, 약속이 먼저: 범위 밖 가장 가까운 자리에서 쉬고 이유를 남긴다", () => {
-    // 점심때 11:00~12:40. 그 안 자리는 첫 곳 뒤(11:30)뿐인데 거기서 쉬면 둘째 곳 희망 ~12:40 넘음 → 둘째 곳 뒤(13:00)에 쉼
+    // 점심때 11:00~12:40. 그 안 자리는 첫 곳 뒤(11:30)뿐인데 거기서 쉬면 둘째 곳 희망 ~12:40 넘음
+    // → 마지막 곳 뒤는 안 쉬므로 창고 복귀(14:00)에 쉼
     const d = day([{ legs: legs(60, 60, 60), unload: [30, 30], win: [null, { from: null, to: 760 }] }], 600, { from: 660, to: 760, len: 60 });
-    expect(d.rest).toMatchObject({ trip: 0, afterStop: 1, from: 780 });
+    expect(d.rest).toEqual({ trip: 1, afterStop: null, from: 840, to: 900 });
     expect(d.issue).toEqual({ kind: "promise", trip: 0, stop: 1 });
     expect(d.tls[0].late.every((x) => x === 0)).toBe(true);
   });
@@ -50,10 +51,22 @@ describe("기사 하루에서 쉬는 자리 고르기 (11:00~14:00 사이 1시�
     expect(d.issue).toEqual({ kind: "driving" });
     expect(d.rest).toEqual({ trip: 1, afterStop: null, from: 900, to: 960 });
   });
-  it("점심때 안에 쉬기 시작하면 끝나는 시각이 넘어가도 정상 (13:30~14:30)", () => {
+  it("점심때 안에 쉬기 시작하면 끝나는 시각이 넘어가도 정상 (창고 14:00~15:00)", () => {
     const d = day([{ legs: legs(30, 30), unload: [30] }], 750);
-    expect(d.rest).toMatchObject({ from: 810 });
+    expect(d.rest).toEqual({ trip: 1, afterStop: null, from: 840, to: 900 });
     expect(d.issue).toBeNull();
+  });
+  it("노선의 마지막 곳 하차 뒤에는 안 쉬고 창고에 와서 쉰다 (하루가 같거나 일찍 끝남)", () => {
+    // 1노선 10:54 복귀 → 2노선 12:07 도착 · 12:37 하차 끝 · 13:15 복귀. 예전엔 12:37 현장에서 쉬고 14:15 복귀
+    const d = day([{ legs: legs(60, 60), unload: [30] }, { legs: legs(43, 38), unload: [30] }], 480);
+    expect(d.rest?.afterStop).toBeNull();
+    expect(d.rest?.trip).toBe(2);
+    expect(d.tls[1].rest).toBeNull();
+    expect(d.tls[1].back).toBe(d.starts[1] + 43 + 30 + 38);
+  });
+  it("운행 중간 곳 하차 뒤는 그대로 거기서 쉰다", () => {
+    const d = day([{ legs: legs(60, 60, 60, 30), unload: [30, 30, 30] }], 600);
+    expect(d.rest).toMatchObject({ trip: 0, afterStop: 0 });
   });
   it("휴식 범위 전에 하루가 끝나면 안 쉰다", () => {
     const d = day([{ legs: legs(30, 30), unload: [30] }], 480);
@@ -96,6 +109,14 @@ describe("약속까지 오래 기다리면 늦게 출발", () => {
   it("30분 안쪽 기다림은 그대로", () => {
     const d = day([{ legs: legs(60, 60), unload: [30], win: [{ from: 560, to: 600 }] }], 480, NO_REST);
     expect(d.starts).toEqual([480]);
+  });
+  it("앞 곳 대기가 짧아도 뒤 곳에서 오래 기다리면 미룬다", () => {
+    // 1번 10~14시(출발 9:10이면 5분 대기), 2번 12:30~ (109분 대기) → 앞 곳 대기 5분만 보고 멈추면 안 됨
+    const d = day([{ legs: legs(45, 11, 40), unload: [30, 30], win: [{ from: 600, to: 840 }, { from: 750, to: 840 }] }], 550, NO_REST);
+    expect(d.starts[0]).toBeGreaterThan(550);
+    expect(Math.max(...d.tls[0].wait)).toBeLessThan(30);
+    expect(d.tls[0].late).toEqual([0, 0]);
+    expect(d.tls[0].back).toBe(820);
   });
 });
 

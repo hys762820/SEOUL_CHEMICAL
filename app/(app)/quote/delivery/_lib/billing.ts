@@ -57,7 +57,7 @@ export const SERVICES: Service[] = [
   {
     id: "tmap",
     name: "TMAP (SK open API)",
-    role: "배송지 사이 도로 거리표 + 회전 방문 순서·경로·도착 예정(화물차)",
+    role: "배송지 사이 도로 거리표 + 운행 방문 순서·경로·도착 예정(화물차)",
     scope: "배차",
     billing: "후불 종량제",
     price: "경로 매트릭스 33원/건 · 경유지 순서 최적화(화물차) 44원/건 · 다중 경유지 22원/건",
@@ -84,7 +84,7 @@ export const SERVICES: Service[] = [
   {
     id: "kakao-map",
     name: "카카오 지도",
-    role: "배차 결과를 회전별 색깔로 지도에 그림",
+    role: "배차 결과를 운행별 색깔로 지도에 그림",
     scope: "배차",
     billing: "무료 한도",
     price: "하루 30만 건 무료, 넘으면 0.1원/건 (비즈월렛)",

@@ -17,8 +17,11 @@ import type { ImdgLookup, MofImdgAdapter } from "../_adapters/mof-imdg";
 import type { HazmatLookup, NfaHazmatAdapter } from "../_adapters/nfa-hazmat";
 import type { RegulationItem } from "./items";
 
-export type ChemSource = "A" | "B" | "C" | "D" | "E";
-export const CHEM_SOURCE_LIST: readonly ChemSource[] = ["A", "B", "C", "D", "E"];
+// F = 식품첨가물공전(60단계): 품목마다 묻지 않고 목록 전체를 일주일에 한 번 받는다(food-additive.ts). 그래서 CHEM_SOURCE_LIST 에는 없다
+export type ChemSource = "A" | "B" | "C" | "D" | "E" | "F";
+/** 품목마다 묻는 출처(F 식품첨가물공전은 목록 전체를 따로 받는다) */
+export type LookupChemSource = Exclude<ChemSource, "F">;
+export const CHEM_SOURCE_LIST: readonly LookupChemSource[] = ["A", "B", "C", "D", "E"];
 
 /** D(GHS) 분류 줄의 category 앞부분. 예: "GHS 분류 > 피부 부식성/자극성" */
 export const GHS_HAZARD_PREFIX = "GHS 분류 > ";
@@ -79,7 +82,7 @@ type Options = {
   adapters: ChemAdapters;
   items: readonly RegulationItem[];
   delayMs?: number; // 호출 사이 쉬는 시간
-  onLookup?: (item: RegulationItem, source: ChemSource, index: number, total: number) => void;
+  onLookup?: (item: RegulationItem, source: LookupChemSource, index: number, total: number) => void;
 };
 
 export async function buildChemBaseline({

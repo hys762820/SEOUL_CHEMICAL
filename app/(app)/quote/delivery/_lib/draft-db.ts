@@ -12,6 +12,12 @@ export type DraftSettings = {
   maxStops?: number;
   maxSpanKm?: number;
   tripsPerTruck?: number;
+  /** 그날만 기사마다 따로 정한 하루 최대 운행 (기사 id → 1~5) */
+  tripsOf?: Record<string, number>;
+  /** 운행 번호별 출발지 (창고 id, 0번 = 1번째 운행). 빈 칸이면 앞 번째 (_lib/depots.ts) */
+  depotIds?: string[];
+  /** 정직원 마지막 복귀 장소 (창고 id). 비면 1번째 출발지 */
+  homeId?: string;
   reloadMin?: number;
   /** 기사 휴식 범위 시작(분, 하루 기준). null = 안 함 */
   restFrom?: number | null;
@@ -80,6 +86,16 @@ export async function writeDraft(date: string, tab: string, settings: DraftSetti
       .filter(([k, v]) => typeof v === "string" && k.length <= 80 && v.length <= 40)
       .slice(0, 50);
     settings = { ...settings, areaToday: Object.fromEntries(clean) as Record<string, string> };
+  }
+  // 출발지: 창고 id 글자만, 5개까지
+  if (settings.depotIds) settings = { ...settings, depotIds: (settings.depotIds as unknown[]).filter((x): x is string => typeof x === "string" && x.length <= 60).slice(0, 5) };
+  if (settings.homeId != null && (typeof settings.homeId !== "string" || settings.homeId.length > 60)) settings = { ...settings, homeId: "" };
+  // 기사별 오늘 최대: 1~5 숫자만, 50명까지
+  if (settings.tripsOf) {
+    const clean = Object.entries(settings.tripsOf as Record<string, unknown>)
+      .filter(([k, v]) => k.length <= 80 && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5)
+      .slice(0, 50);
+    settings = { ...settings, tripsOf: Object.fromEntries(clean) as Record<string, number> };
   }
   const now = new Date();
   const db = createSupabaseAdminClient();

@@ -18,11 +18,13 @@ import { kotraItemNames, kotraNameHit, type KotraName } from "./kotra-match";
 import { LAW_WATCH } from "./law-watch";
 import type { Change } from "./regulation-check";
 import { GAZETTE_AD_FIELD, GAZETTE_CORRECTION_FIELD, GAZETTE_TABLE, gazetteLawName, type GazetteNoticeView } from "./gazette-view";
+import { BROAD_LABEL, GAZETTE_BROAD_FIELD, broadJudgeKo } from "./chem-broad";
 
 const PROCESS_WORDS = /과태료|위반|처분/;
 
 export type GazetteDecision =
   | { keep: "ad"; itemNos: number[]; terms: string[] }
+  | { keep: "broad"; terms: string[] } // 58단계: 우리 품목이 아닌 화학 원료 무역위원회·덤핑 공고(화학 전반)
   | { keep: "correction"; lawName: string; terms: string[] }
   | { keep: null; why: string };
 
@@ -35,6 +37,8 @@ export function decideGazette(g: Pick<GazetteItem, "title" | "isCorrection" | "e
       const words = ["덤핑", "무역위원회"].filter((w) => g.title.includes(w));
       return { keep: "ad", itemNos: [...new Set(hit.map((h) => h.no))].sort((a, b) => a - b), terms: [...new Set(hit.map((h) => h.name)), ...words] };
     }
+    // 화학 전반(58단계): 품목 이름은 없지만 화학 원료(초산에틸·PVC 수지 등) 공고. 강재·섬유·필름 같은 제품은 뺀다(chem-broad.ts)
+    if (broadJudgeKo(g.title.replace(/^[^(]*\(/, "")).keep) return { keep: "broad", terms: [BROAD_LABEL, ...["덤핑", "무역위원회"].filter((w) => g.title.includes(w))] };
   }
   if (g.isCorrection || /정정/.test(g.title)) {
     const lawName = gazetteLawName(g.title);
@@ -49,16 +53,17 @@ export type GazettePlan = { lines: GazettePlanLine[]; received: number; changes:
 function changeOf(l: GazettePlanLine): Change {
   const g = l.item;
   const ad = l.decision.keep === "ad";
+  const broad = l.decision.keep === "broad";
   return {
     source: "law",
     change_type: "추가",
     item_no: l.decision.keep === "ad" ? l.decision.itemNos[0] : null,
     name_ko: g.title, // 관보 제목 원문
     key: g.pdfUrl, // 원문 링크(관보 PDF 화면)
-    field: ad ? GAZETTE_AD_FIELD : GAZETTE_CORRECTION_FIELD,
+    field: ad ? GAZETTE_AD_FIELD : broad ? GAZETTE_BROAD_FIELD : GAZETTE_CORRECTION_FIELD,
     before_value: null,
     after_value: `${g.institution} · ${g.editKind} · 발행 ${g.publishedOn}`,
-    applies: ad ? "확인 필요" : (LAW_WATCH.find((w) => w.name === (l.decision as { lawName: string }).lawName)?.applies ?? "확인 필요"),
+    applies: ad ? "확인 필요" : broad ? "해당 없음(다른 물질)" : (LAW_WATCH.find((w) => w.name === (l.decision as { lawName: string }).lawName)?.applies ?? "확인 필요"),
     revised_on: g.publishedOn,
     effective_on: null,
   };
@@ -83,6 +88,7 @@ export async function planGazette(db: SupabaseClient, items: GazetteItem[], list
   }
   const lines = [...picked.values()].sort((a, b) => b.item.publishedOn.localeCompare(a.item.publishedOn));
   const changes = lines.filter((l) => l.isNew).map(changeOf);
+  // 메일: 우리 품목 공고만(58단계: 화학 전반 공고는 DB 에만)
   return { lines, received: items.length, changes, mailChanges: changes.filter((c) => c.field === GAZETTE_AD_FIELD) };
 }
 

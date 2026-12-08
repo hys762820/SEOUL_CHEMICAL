@@ -19,6 +19,7 @@ import { getUkLegAdapter } from "./uk-leg";
 import { getUsFrAdapter } from "./us-fr";
 import { getUsItcAdapter } from "./us-itc";
 import { getVnVanbanAdapter } from "./vn-vanban";
+import { getVnCongbaoAdapter } from "./vn-congbao";
 
 export * from "./common";
 
@@ -43,6 +44,7 @@ const PICK: Record<OverseasSource, (useSample: boolean) => OverseasSiteAdapter> 
   "us-itc": getUsItcAdapter, // 미국 무역위원회 조사(46단계)
   "uk-govuk": getUkGovukAdapter, // 영국 정부 안내(46단계)
   "in-egazette": getInEgazetteAdapter, // 인도 관보(48단계)
+  "vn-congbao": getVnCongbaoAdapter, // 베트남 정부 전자관보(63단계)
 };
 
 export function getOverseasAdapter(source: OverseasSource, useSample = false): OverseasSiteAdapter {

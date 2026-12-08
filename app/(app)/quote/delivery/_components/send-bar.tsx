@@ -24,7 +24,7 @@ export function SendAction({
   if (locked < total) {
     return (
       <button type="button" className={btn.primary} onClick={onLockAll}>
-        남은 회전 확정하기 ({total - locked}개)
+        남은 운행 확정하기 ({total - locked}개)
       </button>
     );
   }

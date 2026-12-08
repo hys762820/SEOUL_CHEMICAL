@@ -16,6 +16,8 @@ export function linkInput(v: RoutedVehicle, stopById: Record<string, Stop>, date
     backDriveMin: v.legs[v.stops.length]?.durationMin ?? 0,
     rest: spot ? { afterSeq: spot.afterStop + 1, len: spot.len } : null,
     source: v.source,
+    depot: v.depot ? { name: v.depot.name, addr: v.depot.address } : null,
+    end: v.end ? { name: v.end.name, addr: v.end.address } : null,
     stops: v.stops.map(({ stopId, pieceKg }, i) => {
       const s = stopById[stopId];
       const split = s && pieceKg < s.weightKg ? ` · 이번 ${formatKg(pieceKg)}` : "";

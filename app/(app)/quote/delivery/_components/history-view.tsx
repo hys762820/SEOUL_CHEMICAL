@@ -112,7 +112,7 @@ export function HistoryView({ tabs }: { tabs: React.ReactNode }) {
         )}
         {routes && !days.length && (
           <p className="py-10 text-center text-[13px] text-muted">
-            아직 끝난 회전이 없습니다. 회전이 다 끝나면 여기에 날짜별로
+            아직 끝난 운행이 없습니다. 운행이 다 끝나면 여기에 날짜별로
             남습니다.
           </p>
         )}
@@ -134,7 +134,7 @@ export function HistoryView({ tabs }: { tabs: React.ReactNode }) {
                   {md(date)} ({weekdayName(date)})
                 </b>
                 <span className="text-muted">
-                  기사 {byDriver(list).length}명 · 회전 {list.length}개
+                  기사 {byDriver(list).length}명 · 운행 {list.length}개
                 </span>
                 <span className="text-ink">완료 {n("done") + n("auto")}곳</span>
                 {n("failed") > 0 && (
@@ -158,7 +158,7 @@ export function HistoryView({ tabs }: { tabs: React.ReactNode }) {
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-[#f3f6fa] px-4 py-2.5">
                           <b className="text-[15px] text-ink">{g.name}</b>
                           <span className="text-[12.5px] text-muted">
-                            회전 {g.trips.length}개 · {st.length}곳
+                            운행 {g.trips.length}개 · {st.length}곳
                           </span>
                           <span className="ml-auto text-[12.5px] tabular-nums text-muted">
                             {t(g.trips[0].departedAt)} 출발 →{" "}
@@ -257,7 +257,7 @@ function TripRows({
             colSpan={7}
             className="border-b border-line-soft bg-[#fafbfc] px-4 py-1.5 text-[12.5px] text-muted"
           >
-            <b className="mr-2 text-ink">{n}회전</b>
+            <b className="mr-2 text-ink">{n}번째 운행</b>
             <span className="tabular-nums">
               출발 {t(r.departedAt)} → 끝 {t(r.finishedAt)}
             </span>

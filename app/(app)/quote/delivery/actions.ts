@@ -13,6 +13,10 @@ import { readHistoryRows } from "./_lib/history-db";
 import { modeMismatch, readMode, switchMode, type DeliveryMode } from "./_lib/sample-mode";
 import { deleteDraft, listDrafts, readDraft, readLatestSettings, writeDraft, type Draft, type DraftInfo, type DraftResult, type DraftSettings } from "./_lib/draft-db";
 import { deleteMyExcel, myExcelStamp, readMyExcel, saveMyExcel, setMyExcelView, type ExcelView, type MyExcel } from "./_lib/excel-db";
+import { readLockRows, writeLockRows } from "./_lib/lock-rows-db";
+import { readDepots, removeDepotRow, writeDepot } from "./_lib/depot-db";
+import type { Depot } from "./_lib/depots";
+import type { LockRows } from "./_lib/lock-rows";
 import { ackChanges, listChanges } from "./_lib/changes-db";
 import type { DeliveryChange } from "./_lib/changes";
 import { addressCandidates } from "./_lib/address";
@@ -59,6 +63,29 @@ export async function loadMyExcel(): Promise<{ ok: true; excel: MyExcel | null }
     return { ok: true, excel: await readMyExcel(user.email) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "엑셀을 읽지 못했습니다" };
+  }
+}
+
+/** 엑셀로 확정한 곳의 엑셀 줄 (다른 보기에서도 확정 운행을 보여 주려고, `_lib/lock-rows.ts`) */
+export async function loadLockRows(): Promise<{ ok: true; rows: LockRows } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, rows: await readLockRows() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "확정 엑셀 줄을 읽지 못했습니다" };
+  }
+}
+
+/** 확정 운행에 든 엑셀 줄 남기기 (바뀐 것만 보냄) */
+export async function saveLockRows(rows: LockRows, mode?: DeliveryMode): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    const wrong = await modeMismatch(mode);
+    if (wrong) return { ok: false, error: wrong };
+    await writeLockRows(rows, user.email);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "확정 엑셀 줄을 저장하지 못했습니다" };
   }
 }
 
@@ -311,24 +338,24 @@ export async function routeVehicles(requests: RouteRequest[]): Promise<{ service
 export type TravelPair = [from: string, to: string, sec: number, m: number];
 export type TravelResponse = { live: boolean; service: string; pairs: TravelPair[]; failed: number; error?: string };
 
-/** 한 번에 받을 수 있는 배송지 수 (한 권역씩 부른다) */
-const MAX_TRAVEL_STOPS = 60;
-
 /**
- * 배차 계획용 도로 거리표 (한 권역씩).
+ * 배차 계획용 도로 거리표 (그날 고른 곳 전체를 한 번에. 권역으로 나누지 않고 가까운 곳끼리 묶으므로
+ * 다른 권역 사이 거리도 필요하다). TMAP 은 30곳씩 나눠 모든 묶음 쌍을 부른다 (n곳이면 ceil((n+1)/30)² 번).
  * - 창고 ↔ 배송지: 자동차 길찾기로 한 곳씩 (창고 → 배송지 시간을 돌아오는 시간으로도 쓴다)
  * - 배송지 ↔ 배송지: 다중 목적지 길찾기로 한 곳에서 반경 10km 안의 다른 곳들을 한 번에
  * 못 받은 쌍은 화면에서 직선 거리로 어림한다. id "depot" 은 창고.
  */
-export async function travelTimes(stops: { id: string; lat: number; lng: number }[]): Promise<TravelResponse> {
+export async function travelTimes(stops: { id: string; lat: number; lng: number }[], depotAt?: LatLng): Promise<TravelResponse> {
   await requireAllowedUser();
+  // 기준 출발지 (1번째 출발지). 이상한 값이면 기본 창고
+  const depot = depotAt && Number.isFinite(depotAt.lat) && Number.isFinite(depotAt.lng) && Math.abs(depotAt.lat) <= 90 && Math.abs(depotAt.lng) <= 180 ? { lat: depotAt.lat, lng: depotAt.lng } : DEPOT.coord;
   const provider = getTravelProvider();
   if (!provider) return { live: false, service: "직선 거리 어림", pairs: [], failed: 0 };
-  const list = stops.slice(0, MAX_TRAVEL_STOPS);
+  const list = stops;
   // TMAP: 창고 + 배송지를 한 번에 (30곳씩)
   if (provider.matrix) {
     try {
-      const r = await provider.matrix([{ id: "depot", ...DEPOT.coord }, ...list]);
+      const r = await provider.matrix([{ id: "depot", ...depot }, ...list]);
       return { live: true, service: provider.name, pairs: r.pairs, failed: r.failed };
     } catch (e) {
       return { live: true, service: provider.name, pairs: [], failed: list.length, error: e instanceof Error ? e.message : String(e) };
@@ -345,7 +372,7 @@ export async function travelTimes(stops: { id: string; lat: number; lng: number 
   // 창고 → 배송지
   await pool(list, 4, async (s) => {
     try {
-      const r = await provider.oneToOne(DEPOT.coord, s);
+      const r = await provider.oneToOne(depot, s);
       if (r) pairs.push(["depot", s.id, r.sec, r.m], [s.id, "depot", r.sec, r.m]);
       else failed++;
     } catch (e) {
@@ -395,7 +422,7 @@ async function keepLockedDates(changes: StoreChanges, who: string): Promise<{ ch
   const locked = new Set(Object.values(locks).flatMap((list) => list.flatMap((l) => l.stops.flatMap((s) => s.keys))));
   const kept = changes.dates.remove.filter((k) => locked.has(k));
   if (!kept.length) return { changes, kept: {} };
-  console.warn(`[배차] 확정 회전에 든 배송일 ${kept.length}건 지우기를 막음 (${who}): ${kept.slice(0, 10).join(", ")}`);
+  console.warn(`[배차] 확정 운행에 든 배송일 ${kept.length}건 지우기를 막음 (${who}): ${kept.slice(0, 10).join(", ")}`);
   return {
     changes: { ...changes, dates: { ...changes.dates, remove: changes.dates.remove.filter((k) => !locked.has(k)) } },
     kept: Object.fromEntries(kept.filter((k) => now.dates[k]).map((k) => [k, now.dates[k]])),
@@ -459,6 +486,45 @@ export async function removeDriver(id: string): Promise<{ ok: true } | { ok: fal
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "기사를 지우지 못했습니다" };
+  }
+}
+
+// ── 출발지(창고) 목록 (quote_delivery_depots, 운영 관리 → 창고) ──
+
+
+export async function loadDepots(): Promise<{ ok: true; depots: Depot[] } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, depots: await readDepots() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "창고를 읽지 못했습니다" };
+  }
+}
+
+export async function saveDepot(d: Depot): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  if (!d || typeof d.id !== "string" || !/^[\w-]{1,60}$/.test(d.id)) return { ok: false, error: "잘못된 창고입니다." };
+  const name = String(d.name ?? "").trim();
+  const address = String(d.address ?? "").trim();
+  if (!name || name.length > 40) return { ok: false, error: "창고 이름을 40자 안으로 적어 주세요." };
+  if (!address || address.length > 200) return { ok: false, error: "주소를 적어 주세요." };
+  if (!/\d/.test(address)) return { ok: false, error: "주소에 번지(건물 번호)까지 적어 주세요." };
+  try {
+    await writeDepot({ id: d.id, name, address, isDefault: !!d.isDefault }, user.email);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "창고를 저장하지 못했습니다" };
+  }
+}
+
+export async function removeDepot(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (typeof id !== "string" || !id || id.length > 60) return { ok: false, error: "잘못된 창고입니다." };
+  try {
+    await removeDepotRow(id);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "창고를 지우지 못했습니다" };
   }
 }
 

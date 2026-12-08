@@ -25,7 +25,7 @@ import type { PopupFailure } from "./_components/failure-popup";
 import { ChangesTab } from "./_components/changes-tab";
 import { ItemsTab } from "./_components/items-tab";
 import { OverseasTab } from "./_components/overseas-tab";
-import { loadEuMeasureGroups, loadItcCaseGroups, loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
+import { loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_lib/overseas-screen";
 import { SiteSources } from "./_components/site-sources";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
@@ -39,6 +39,9 @@ import { loadNoticeCheck, loadNotices, loadNoticesPage } from "./_lib/notice-scr
 import { adGazetteLines, adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
 import { loadBillCheckedOn, loadBills } from "./_lib/bill-screen";
 import { AD_GROUP_NAME } from "./_lib/antidumping-view";
+import { itemWordsMap, searchTerms } from "./_lib/list-search";
+import { changeHaystack, matcher, noticeHaystack, overseasHaystack } from "./_components/search-text";
+import type { SearchContext } from "./_components/search-text";
 
 // 규제 화면: 안내 띠 → 요약 카드 3개(국내 변경·품목 분류 변경·새 해외 문서, 제목 줄 오른쪽에 기준·확인 시각, 2026-12-07) → 탭(변경 내역 / 현재 적용 규제 / 해외 규제 / 알림 받는 사람) → 출처·안내 두 줄.
 // 탭 화면은 "왼쪽 표 + 오른쪽 상세"(2026-12-05, _components/master-detail.tsx). 고른 줄은 ?sel= 이고, 그 줄의 상세까지 여기(서버)서 그려 보낸다.
@@ -48,6 +51,7 @@ import { AD_GROUP_NAME } from "./_lib/antidumping-view";
 // 제목 줄 오른쪽에 "국내 마지막 확인 12/01 07:30"(진한 색, 국내 규제 매일 실행 기록 중 가장 최근에 끝난 시각, 성공·실패 말 없음. 기록 없으면 안 그림).
 // 조회 실패는 평소에 보이지 않고, 3일 연속 실패만 오른쪽 아래 팝업(failure-popup.tsx, failure-streak.ts).
 // searchParams와 로그인 확인은 요청마다 달라지므로 Suspense 안에서 읽는다(Cache Components).
+// 검색창(2026-12-08, 61단계, ?q=): 단어가 모두 든 줄만(_lib/list-search.ts). 줄 글자 모으기는 _components/search-text.ts, 거르기는 목록 읽기 함수 안(서버).
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -95,6 +99,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
   const alertsOff = alertsOffItemNos(settings);
   const hsIssues = hsCodeIssues(settings, items, undefined, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
+  // 검색창(61단계): 검색어가 있을 때만 거르는 함수를 만든다(없으면 undefined = 예전과 같음)
+  const terms = searchTerms(view.q);
+  const searchCtx: SearchContext | null = terms.length ? { terms, today, itemWords: itemWordsMap(items), lawItems } : null;
   const listView = view.tab === "changes" && !view.lawWatch;
   const noticeList = listView && view.kind === "notice"; // 변경 내역 구분 "예고": 예고 표를 따로 읽는다(2026-12-04)
   const listQuery = {
@@ -126,8 +133,24 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const [summary, overseasSummary, changesPage, noticesPage] = await Promise.all([
     loadSummary(db, alertsOff, today, lawItems),
     loadOverseasSummary(db, today),
-    listView && !noticeList ? loadChangesPage(db, { query: listQuery, range: periodRange(view, today), page: view.page, pageSize: view.size }) : null,
-    noticeList ? loadNoticesPage(db, { query: listQuery, range: periodRange(view, today), page: view.page, pageSize: view.size }) : null,
+    listView && !noticeList
+      ? loadChangesPage(db, {
+          query: listQuery,
+          range: periodRange(view, today),
+          page: view.page,
+          pageSize: view.size,
+          match: searchCtx ? matcher(searchCtx, changeHaystack) : undefined,
+        })
+      : null,
+    noticeList
+      ? loadNoticesPage(db, {
+          query: listQuery,
+          range: periodRange(view, today),
+          page: view.page,
+          pageSize: view.size,
+          match: searchCtx ? matcher(searchCtx, noticeHaystack) : undefined,
+        })
+      : null,
   ]);
   const banners = buildBanners({
     hsIssueCount: hsIssues.length,
@@ -174,6 +197,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           checkedText={checkedText}
           notices={noticesPage}
           laws={lawData}
+          searchCtx={searchCtx}
         />
       )}
       {view.tab === "items" && (
@@ -213,12 +237,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             page: view.page,
             pageSize: view.size,
             today,
+            match: searchCtx ? matcher(searchCtx, overseasHaystack) : undefined,
           })}
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
           today={today}
-          euMeasures={await loadEuMeasureGroups(db, items)}
-          itcCases={await loadItcCaseGroups(db, items)}
           auAccessedOn={overseasSummary.auAccessedOn ?? today}
         />
       )}

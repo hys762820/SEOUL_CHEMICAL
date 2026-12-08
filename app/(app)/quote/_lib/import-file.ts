@@ -70,9 +70,10 @@ export function parseReceiptTable(table: string[][], priceIsTemp: boolean): Pars
   const head = table.slice(0, 30).findIndex((r) => r.some((c) => squash(c) === "견적번호"));
   if (head < 0) throw new Error("'견적번호' 열이 있는 머리글 줄을 찾지 못했습니다.");
 
-  const names = table[head].map(squash);
+  // 회사 접수내역 양식은 '아파트명' 열이다. B2B 거래처를 받으면서 화면 이름을 '거래처명'으로 바꿔(2026-12-07), 그 이름의 열도 같은 칸으로 읽는다.
+  const names = table[head].map(squash).map((name) => (name === "거래처명" ? "아파트명" : name));
   for (const required of ["견적번호", "접수일", "아파트명"]) {
-    if (!names.includes(required)) throw new Error(`'${required}' 열이 없습니다.`);
+    if (!names.includes(required)) throw new Error(`'${required === "아파트명" ? "아파트명(거래처명)" : required}' 열이 없습니다.`);
   }
 
   const result: ParsedFile = { rows: [], skipped: [], incompleteRows: [], duplicateRows: [] };
@@ -91,7 +92,7 @@ export function parseReceiptTable(table: string[][], priceIsTemp: boolean): Pars
     const nth = originalNo ? (seen.get(originalNo) ?? 0) + 1 : 0;
     if (originalNo) seen.set(originalNo, nth);
 
-    const missing = [!originalNo && "견적번호", !receiptDate && "접수일", !apartment && "아파트명"].filter(Boolean);
+    const missing = [!originalNo && "견적번호", !receiptDate && "접수일", !apartment && "거래처명"].filter(Boolean);
     if (!originalNo || !receiptDate || !apartment) {
       result.skipped.push({ row, reason: `${missing.join(", ")} 없음` });
       return;

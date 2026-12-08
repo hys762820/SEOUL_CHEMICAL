@@ -10,9 +10,10 @@
 
 import { tripLabel } from "../_lib/trip-label";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DEPOT } from "../_lib/regions";
 import { areaLabel } from "../_lib/address";
+import { soloOfTrip } from "../_lib/dispatch";
 import { KakaoMap } from "./kakao-map";
 import { mapVehiclesOf } from "./map-vehicles";
 import { driverLinkBase, driverPath, linkMessage, type OfficeLinkView } from "../_lib/driver-view";
@@ -22,7 +23,7 @@ import { formatKg } from "../_lib/stops";
 import type { RoutedVehicle, Stop } from "../_lib/types";
 import { badge, btn, sectionTitle, rowToggle } from "./ui";
 
-/** 펼치기 ▼ · ▲ (지도 보기 · 회전 줄 같은 모양 · 같은 자리) */
+/** 펼치기 ▼ · ▲ (지도 보기 · 운행 줄 같은 모양 · 같은 자리) */
 const chevron = "w-3 text-center text-[11px] font-normal text-faint";
 
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} (${weekdayName(d)})`;
@@ -60,6 +61,7 @@ export function SendView({
   confirmedDates,
   onPickDate,
   onCancel,
+  onFinish,
   unlocked,
   blocked,
   onPrint,
@@ -85,10 +87,12 @@ export function SendView({
   /** REAL_SEND_ENABLED: 꺼져 있으면 '모의 발송' */
   realSend: boolean;
   /** 위 날짜 줄: 오늘부터 확정 노선이 있는 날짜 (노선 수 · 링크 보낸 수) */
-  confirmedDates: { date: string; trips: number; sent: number; total: number }[];
+  confirmedDates: { date: string; trips: number; sent: number; total: number; done: boolean }[];
   onPickDate: (date: string) => void;
-  /** 확정 취소 (truckId null = 이 날짜 전부, fromTrip = 그 회전부터 · 같은 기사의 뒤 회전도) */
+  /** 확정 취소 (truckId null = 이 날짜 전부, fromTrip = 그 운행부터 · 같은 기사의 뒤 운행도) */
   onCancel: (truckId: string | null, label: string, fromTrip?: number) => void;
+  /** [배송 끝]: 기사님이 마지막 버튼을 안 눌렀을 때 사무실에서 그 운행을 끝냄 */
+  onFinish: (token: string, label: string) => void;
   /** 아직 확정 안 한 노선 수 (여기엔 안 보임) */
   unlocked: number;
   /** 일정이 바뀌어 빨간 표시가 남은 곳 수 */
@@ -104,12 +108,30 @@ export function SendView({
   const lite: LinkLite[] = links.map((l) => ({ token: l.token, tripId: l.tripId, truckId: l.truckId, stopKey: l.stopKey, departed: l.departedAt != null }));
   const rows = (routed ?? []).filter((v) => v.locked).map((v) => ({ v, ...sendStateOf(v, lite, stopById) }));
   const sentN = rows.filter((r) => r.state === "sent").length;
-  // 지도: 확정 회전 전부. 회전 줄을 펼치면 그 회전만 진하게. 색은 배차 결과와 같다
+  // 다 끝난 운행 (기사님 마지막 버튼 · 사무실 [배송 끝]): 흐리게, 확정 취소 없음
+  const doneTok = new Set(links.filter((l) => l.allDone).map((l) => l.token));
+  const isDone = (r: (typeof rows)[number]) => r.state === "sent" && !!r.link && doneTok.has(r.link.token);
+  // 지도: 확정 운행 전부. 운행 줄을 펼치면 그 운행만 진하게. 색은 배차 결과와 같다
   const [showMap, setShowMap] = useState(false);
+  // 지도를 펼치면 지도가 다 보이게 화면을 내린다 (이미 다 보이면 안 움직임)
+  const mapBox = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!showMap) return;
+    // 지도를 그린 뒤에 잰다. 페이지(창)가 스크롤되므로 'n일 확정 목록' 제목 줄이 고정된 맨 위 메뉴(4rem) 바로 밑에 오게 창을 내린다
+    // (제목 · 지도 · 아래 운행 줄이 한 화면에). 이미 그보다 아래로 내려가 있으면 안 움직인다
+    const id = window.setTimeout(() => {
+      const el = titleRef.current;
+      if (!el) return;
+      const by = el.getBoundingClientRect().top - 64 - 12;
+      if (by > 0) window.scrollBy({ top: by, behavior: "smooth" });
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [showMap]);
   const [focusId, setFocusId] = useState<string | null>(null);
   const lockedList = rows.map((r) => r.v);
   const lockedSig = lockedList.map((v) => v.id).join("|");
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- 회전 목록이 바뀔 때만 다시 그린다
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 운행 목록이 바뀔 때만 다시 그린다
   const mapVehicles = useMemo(() => mapVehiclesOf(routed ?? [], lockedList, stopById), [routed, lockedSig, stopById]);
   const colorOf = Object.fromEntries(mapVehicles.map((m) => [m.id, m.color]));
   // 기사별로 묶기 (1노선 · 2노선 …)
@@ -122,12 +144,22 @@ export function SendView({
   }
   for (const g of byDriver) g.list.sort((a, b) => (a.v.tripNo ?? 0) - (b.v.tripNo ?? 0));
 
+  // 도로 거리·길을 못 받아 임시로 짠 운행: 보내기 전에 한 번 더 묻는다
+  const tempOf = (list: typeof rows) => list.filter((r) => r.v.source === "estimate").length;
+  const okTemp = (n: number) =>
+    n === 0 ||
+    window.confirm(`임시로 짠 운행이 ${n}개 있어요 (도로 거리·길을 못 받음).
+배차 결과에서 [다시 받기]를 먼저 해 보세요.
+
+그래도 보낼까요?`);
+
   // 기사 한 명: 안 만든 노선·바뀐 노선 링크를 만들고(출발한 노선은 그대로) 하루 링크를 복사한다
   async function copyDriver(g: (typeof byDriver)[number]) {
     if (!g.truckId) {
       setSaid((s) => ({ ...s, [g.key]: "기사가 없습니다 · 배차 결과에서 기사를 고르세요" }));
       return;
     }
+    if (!okTemp(tempOf(g.list))) return;
     const todo = g.list.filter((r) => r.state !== "sent" && !(r.state === "changed" && r.link?.departed));
     for (const r of todo) if (!(await onLink(r.v))) return;
     const day = await onDayLink(g.truckId);
@@ -145,6 +177,7 @@ export function SendView({
   // [모든 기사님께 카톡 보내기]: 기사마다 노선 링크를 만들고 하루 링크를 보낸다. 한 명이 막혀도 나머지는 보낸다.
   async function sendAll() {
     if (!toSend.length) return;
+    if (!okTemp(tempOf(toSend.flatMap((g) => g.list)))) return;
     const how = realSend ? "카톡을 보냅니다" : "모의 발송입니다 (실제 카톡은 안 나가고 기록만 남습니다)";
     if (!window.confirm(`기사님 ${toSend.length}명(${toSend.map((g) => g.name).join(", ")})께 링크를 보낼까요?
 
@@ -156,7 +189,7 @@ ${how}`)) return;
         let made = true;
         for (const r of todo) if (!(await onLink(r.v))) made = false;
         if (!made) {
-          setSaid((s) => ({ ...s, [g.key]: "못 보냄 · 링크를 못 만든 회전이 있습니다" }));
+          setSaid((s) => ({ ...s, [g.key]: "못 보냄 · 링크를 못 만든 운행이 있습니다" }));
           continue;
         }
         const r = await onSendDay(g.truckId!);
@@ -185,14 +218,18 @@ ${how}`)) return;
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:border-brand-sky"}`}
               >
                 {md(d.date)}{d.date === today ? " 오늘" : ""}
-                <span className={`font-normal ${on ? "text-white/80" : "text-muted"}`}>회전 {d.trips}</span>
-                {d.total > 0 && (left > 0 ? <span className={on ? "text-white/90" : "text-[#8a5a00]"}>링크 {d.sent}/{d.total}</span> : <span className={on ? "text-white/90" : "text-[#1e7a3c]"}>✓ 보냄</span>)}
+                <span className={`font-normal ${on ? "text-white/80" : "text-muted"}`}>운행 {d.trips}</span>
+                {d.done ? (
+                  <span className={on ? "text-white/90" : "text-muted"}>✓ 끝</span>
+                ) : (
+                  d.total > 0 && (left > 0 ? <span className={on ? "text-white/90" : "text-[#8a5a00]"}>링크 {d.sent}/{d.total}</span> : <span className={on ? "text-white/90" : "text-[#1e7a3c]"}>✓ 보냄</span>)
+                )}
               </button>
             );
           })}
         </div>
       )}
-      <h2 className={sectionTitle}>
+      <h2 ref={titleRef} className={sectionTitle}>
         {md(date)} 확정 목록
         {rows.length > 0 && (
           <span className="text-[13px] font-semibold text-muted">
@@ -208,7 +245,7 @@ ${how}`)) return;
               </button>
             )}
             <button type="button" className={btn.secondary} onClick={() => onPrint(rows.map((r) => r.v))}>
-              출고지시서 출력 ({rows.length}회전)
+              출고지시서 출력 (운행 {rows.length}개)
             </button>
             <button type="button" className={`${btn.secondary} text-[#b42318]`} disabled={bulk || sending} onClick={() => onCancel(null, `${md(date)} 전체`)}>
               전체 확정 취소
@@ -232,15 +269,15 @@ ${how}`)) return;
       )}
       {unlocked > 0 && (
         <p className="mb-3 text-[12.5px] text-muted">
-          확정 안 한 회전 {unlocked}개는 여기 안 보입니다.{" "}
+          확정 안 한 운행 {unlocked}개는 여기 안 보입니다.{" "}
           <button type="button" className="cursor-pointer font-semibold text-brand-navy underline underline-offset-2" onClick={onGoResult}>
             배차 결과에서 확정 →
           </button>
         </p>
       )}
 
-      {building && <p className="py-8 text-center text-[13px] font-semibold text-brand-navy">확정 회전으로 배차 결과 만드는 중…</p>}
-      {!building && rows.length === 0 && <p className="py-8 text-center text-[13px] text-muted">이 날짜는 확정한 회전이 없습니다.</p>}
+      {building && <p className="py-8 text-center text-[13px] font-semibold text-brand-navy">확정 운행으로 배차 결과 만드는 중…</p>}
+      {!building && rows.length === 0 && <p className="py-8 text-center text-[13px] text-muted">이 날짜는 확정한 운행이 없습니다.</p>}
 
       {rows.length > 0 && (
         <div className="mb-3">
@@ -257,7 +294,7 @@ ${how}`)) return;
               </span>
             </button>
           ) : (
-            <div className="overflow-hidden rounded-lg border border-line">
+            <div ref={mapBox} className="scroll-mt-4 scroll-mb-4 overflow-hidden rounded-lg border border-line">
               {/* 펼친 머리 줄: 아무 데나 누르면 접힌다 (접힌 줄과 같은 모양 · ▲ 같은 자리) */}
               <div
                 className="flex cursor-pointer items-center gap-2 border-b border-line bg-canvas px-4 py-2.5 text-[12.5px] text-muted hover:bg-brand-sky-pale"
@@ -268,10 +305,10 @@ ${how}`)) return;
                 </button>
                 {focusId ? (
                   <button type="button" className="cursor-pointer underline underline-offset-2 hover:text-brand-navy" onClick={() => setFocusId(null)}>
-                    전체 회전 보기
+                    전체 운행 보기
                   </button>
                 ) : (
-                  <span>아래 회전 줄을 누르면 그 회전만 보입니다</span>
+                  <span>아래 운행 줄을 누르면 그 운행만 보입니다</span>
                 )}
                 <span className={`ml-auto ${chevron}`} aria-hidden>
                   ▲
@@ -289,6 +326,7 @@ ${how}`)) return;
         {byDriver.map((g) => {
           const need = needOf(g);
           const anySent = g.list.some((r) => r.state !== "none");
+          const allDone = g.list.every(isDone);
           return (
             <div key={g.key} className="rounded-lg border border-line">
               <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft bg-canvas px-4 py-2">
@@ -298,14 +336,16 @@ ${how}`)) return;
                   const area = areaLabel(g.list.flatMap((r) => r.v.stops.map((s) => stopById[s.stopId]?.address ?? "")));
                   return area ? <span className="-ml-1 text-[13px] text-muted">· {area}</span> : null;
                 })()}
-                {g.list.length > 1 && <span className="text-[12px] text-muted">회전 {g.list.length}개 · 링크 하나로 차례대로 보입니다</span>}
+                {g.list.length > 1 && <span className="text-[12px] text-muted">운행 {g.list.length}개 · 링크 하나로 차례대로 보입니다</span>}
                 <span className="ml-auto flex items-center gap-2">
                   {said[g.key] && <span className={`text-[12px] ${said[g.key].startsWith("못") ? "font-semibold text-[#b42318]" : "text-[#1e7a3c]"}`}>{said[g.key]}</span>}
-                  <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 회전만 출고지시서 출력 (회전마다 한 쪽)`}>
+                  <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 운행만 출고지시서 출력 (운행마다 한 쪽)`}>
                     출력
                   </button>
                   {/* 진한 버튼은 위 [모든 기사님께 카톡 보내기] 하나만. 복사가 끝난 기사는 ✓ 로 바꿔 아직 안 한 기사만 눈에 띄게 */}
-                  {need ? (
+                  {allDone ? (
+                    <span className="flex h-9 w-[156px] items-center justify-center text-[12.5px] font-semibold text-muted">✓ 배송 끝</span>
+                  ) : need ? (
                     <button
                       type="button"
                       className={`${btn.secondary} h-9 w-[156px] border-brand-navy px-0 py-0 text-[12.5px] font-bold`}
@@ -329,8 +369,11 @@ ${how}`)) return;
                   )}
                 </span>
               </div>
-              {g.list.map(({ v, state, link }) => (
-                <div key={v.id} className="border-t border-line-soft first:border-t-0">
+              {g.list.map((row) => {
+                const { v, state, link } = row;
+                const done = isDone(row);
+                return (
+                <div key={v.id} className={`border-t border-line-soft first:border-t-0 ${done ? "bg-canvas/40 text-muted" : ""}`}>
                 <div className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-[13px] hover:bg-canvas/60" onClick={rowToggle(() => {
                   setOpenTrip((o) => ({ ...o, [v.id]: !o[v.id] }));
                   setFocusId(openTrip[v.id] ? null : v.id);
@@ -342,27 +385,42 @@ ${how}`)) return;
                     data-row-toggle
                     title="눌러서 들르는 순서 보기"
                   >
-                    <b className="flex w-[64px] items-center gap-1.5 text-left text-ink">
-                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: colorOf[v.id] }} aria-hidden />
-                      {v.tripNo ?? "-"}회전
+                    <b className={`flex w-[100px] shrink-0 items-center gap-1.5 whitespace-nowrap text-left ${done ? "text-muted" : "text-ink"}`}>
+                      <span className={`size-2.5 shrink-0 rounded-full ${done ? "opacity-40" : ""}`} style={{ background: colorOf[v.id] }} aria-hidden />
+                      {v.tripNo ?? "-"}번째 운행
                     </b>
-                    {/* 회전마다 가는 동네 (회전이 하나여도 칸을 둬서 곳·무게 · 상태 글자가 모든 줄에서 같은 자리에) */}
-                    <span className="w-[120px] truncate text-left text-muted">{areaLabel(v.stops.map((s) => stopById[s.stopId]?.address ?? "")) || "-"}</span>
+                    {/* 운행마다 가는 동네 (운행이 하나여도 칸을 둬서 곳·무게 · 상태 글자가 모든 줄에서 같은 자리에) */}
+                    <span className="flex w-[120px] items-center gap-1 truncate text-left text-muted">
+                      {soloOfTrip(v, stopById) && <span className={`${badge.solo} shrink-0`}>독차</span>}
+                      <span className="truncate">{areaLabel(v.stops.map((s) => stopById[s.stopId]?.address ?? "")) || "-"}</span>
+                    </span>
                     {/* 곳·무게 칸 너비를 고정해 상태 글자가 줄마다 같은 자리에 오게 */}
                     <span className="w-[104px] text-left text-muted tabular-nums">
                       {v.stops.length}곳 · {formatKg(v.loadKg)}
                     </span>
                   </button>
-                  {state === "sent" && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#1e7a3c]">✓ 링크에 들어감</span>}
-                  {state === "changed" && <span className={badge.differ}>{link?.departed ? "바뀜 · 이미 출발" : "회전 바뀜 · 반영 필요"}</span>}
+                  {done && <span className="whitespace-nowrap text-[12.5px] font-semibold text-muted">✓ 배송 끝</span>}
+                  {state === "sent" && !done && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#1e7a3c]">✓ 링크에 들어감</span>}
+                  {state === "changed" && <span className={badge.differ}>{link?.departed ? "바뀜 · 이미 출발" : "운행 바뀜 · 반영 필요"}</span>}
                   {/* ▼ 는 [지도 보기] 와 같이 줄 오른쪽 끝 */}
                   <span className="ml-auto flex items-center gap-3">
-                    {g.truckId && v.tripNo != null && (
+                    {state === "sent" && !done && link && date <= today && (
+                      <button
+                        type="button"
+                        className="cursor-pointer px-1 text-[12px] text-muted underline underline-offset-2 hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-40"
+                        disabled={bulk || sending}
+                        title="기사님이 마지막 버튼을 안 눌렀을 때 사무실에서 끝냄"
+                        onClick={() => onFinish(link.token, `${md(date)} ${g.name} ${v.tripNo ?? ""}번째 운행`)}
+                      >
+                        배송 끝
+                      </button>
+                    )}
+                    {!done && g.truckId && v.tripNo != null && (
                       <button
                         type="button"
                         className="cursor-pointer px-1 text-[12px] text-muted underline underline-offset-2 hover:text-[#b42318] disabled:cursor-not-allowed disabled:opacity-40"
                         disabled={bulk || sending}
-                        onClick={() => onCancel(g.truckId!, `${md(date)} ${g.name} ${v.tripNo}회전`, v.tripNo!)}
+                        onClick={() => onCancel(g.truckId!, `${md(date)} ${g.name} ${v.tripNo}번째 운행`, v.tripNo!)}
                       >
                         확정 취소
                       </button>
@@ -395,7 +453,8 @@ ${how}`)) return;
                   </ol>
                 )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           );
         })}

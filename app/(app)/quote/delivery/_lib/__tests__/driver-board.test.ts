@@ -49,8 +49,10 @@ const view = (r: LinkRoute, now: number) =>
 
 describe("상황판 한 줄", () => {
   it("출발 전", () => {
-    const b = boardLine(view(route(), at(7)), at(7));
-    expect(b.where).toBe("출발 전 · 08:00 출발 예정");
+    const v = view(route(), at(7));
+    const b = boardLine(v, at(7));
+    expect(b.where).toMatch(/^창고 대기 · \d\d:\d\d 복귀 예정$/);
+    expect(b.where).not.toContain("출발 예정");
     expect(b.dots.map((d) => d.kind)).toEqual(["left", "left", "left"]);
     expect([b.done, b.total]).toEqual([0, 3]);
     expect(b.status).toEqual({ kind: "ok", text: "정상" });

@@ -4,6 +4,7 @@
 // HS 10자리 바꾸기·켜기/끄기·원래대로(previewCodeAction, saveCodeAction, toggleCodeAction, resetItemCodesAction)는 없앴다(팀 결정).
 // 모두 requireAllowedUser()로 로그인과 허용 목록을 먼저 확인한다. DB는 서버에서만 secret 키로 읽고 쓴다.
 
+import { applyBroadRematch, planBroadRematch } from "./broad-rematch";
 import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -60,8 +61,22 @@ export async function previewNewItemAction(input: NewItemInput): Promise<NewItem
 /** 품목 추가 저장: 다시 확인하고 품목 + 세관장확인·A·B·C 지금 기준 + 기록. */
 export async function saveNewItemAction(input: NewItemInput): Promise<SaveNewItemResult> {
   const user = await requireAllowedUser();
-  const result = await saveNewItem(createSupabaseAdminClient(), input, user.email);
-  if (result.ok) refresh();
+  const db = createSupabaseAdminClient();
+  const result = await saveNewItem(db, input, user.email);
+  if (result.ok) {
+    // 58단계: 화학 전반 줄(관련 품목 없이 남겨 둔 해외 문서·미국 조사·관보 화학 원료 공고)을 새 품목 이름·HS 로 다시 맞춘다(요청 없음).
+    // 실패해도 품목 저장은 그대로 두고 안내만 붙인다.
+    try {
+      const item = (await loadItemList(db)).find((it) => it.no === result.itemNo);
+      if (item) {
+        const n = await applyBroadRematch(db, item, await planBroadRematch(db, item));
+        if (n > 0) result.message += ` 화학 전반으로 남겨 둔 ${n}건에 이 품목을 관련 품목으로 채웠습니다.`;
+      }
+    } catch {
+      result.message += " (화학 전반 줄 다시 맞추기는 하지 못했습니다. 다음 매일 확인부터 새로 맞춥니다.)";
+    }
+    refresh();
+  }
   return result;
 }
 

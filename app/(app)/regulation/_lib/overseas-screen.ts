@@ -12,6 +12,7 @@
 //   단 KOTRA 중국 동향 중 품목 이름이 걸리지 않은 참고 동향은 카드·"새 문서" 표시에 넣지 않는다(목록에는 보인다, 2026-12-04 32단계).
 //   처음 본 날: 매일 실행에서 찾은 시각, 올해 이력 불러오기는 공포일 09:00(서울)(overseas-check.ts).
 
+import { BROAD_TERMS_CS } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
 import { isKotraSource } from "../_adapters/overseas/kotra/types";
@@ -21,7 +22,10 @@ import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import { BODY_CHECKS_TABLE, MIXTURE_MARK, OVERSEAS_TABLE, TITLE_RULE_WORDS } from "./overseas-check";
 import { gazetteDateOf } from "../_adapters/overseas/in-dcpc/real";
 import { CN_RULE_KO } from "./cn-body";
-import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
+import { PAGE_SIZE, inPeriod, periodRange, periodStart } from "./screen-data";
+import type { OverseasSearchDoc } from "../_components/search-text";
+import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
+import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
 import type { ListItem } from "./item-list";
@@ -99,6 +103,8 @@ export type OverseasPage = {
   itemCounts: Record<number, number>; // 품목 번호 → 줄 수(나라·종류·기간 조건)
   lastCheckedAt: string | null; // 해외 실행이 가장 최근에 끝난 시각
   auAccessedOn: string | null; // 호주 자료를 마지막으로 받은 날(서울 날짜, CC BY 표기용)
+  /** 검색(?q=)이 있을 때만: 검색에는 걸리지만 기간 밖이라 빠진 문서 수(61단계) */
+  outside?: number;
 };
 
 const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -140,24 +146,59 @@ export async function loadOverseasPage(
     page: number;
     pageSize?: number; // 한 쪽 줄 수(기본 PAGE_SIZE 10, 화면은 늘 10)
     today: string;
+    /**
+     * 검색창(61단계, ?q=): true 인 문서만(나라·종류·품목 건수도 검색 결과 안에서 센다).
+     * 검색이 있으면 기간을 빼고 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 아래 DB 거르기에서 이미 빠진다.
+     */
+    match?: (d: OverseasSearchDoc) => boolean;
   },
 ): Promise<OverseasPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
   const range = periodRange(opts, opts.today);
-  let q = db.from(OVERSEAS_TABLE).select("id, source, country, title, first_seen_at, published_on, effective_on, doc_type, item_nos").eq("is_active", true);
-  if (range.since) q = q.gte("first_seen_at", range.since);
-  if (range.until) q = q.lt("first_seen_at", range.until);
-  const [runs, keysRes] = await Promise.all([loadOverseasRuns(db), q.limit(10_000)]);
+  let q = db
+    .from(OVERSEAS_TABLE)
+    .select("id, source, country, title, title_ko, issuer, matched_terms, first_seen_at, published_on, effective_on, doc_type, item_nos")
+    .eq("is_active", true)
+    .not("matched_terms", "cs", BROAD_TERMS_CS); // 58단계: 화학 전반 줄은 DB 에만
+  if (!opts.match) {
+    if (range.since) q = q.gte("first_seen_at", range.since);
+    if (range.until) q = q.lt("first_seen_at", range.until);
+  }
+  // 베트남 전자관보(63단계): vn-vanban 에 같은 문서 번호가 켜진 줄로 있으면 전자관보 줄은 숨긴다(한 줄로 보이게)
+  const [runs, keysRes, vanbanNos] = await Promise.all([loadOverseasRuns(db), q.limit(10_000), loadVanbanNumbers(db)]);
   if (keysRes.error) throw new Error(`해외 문서 읽기 실패: ${keysRes.error.message}`);
-  const keys = (keysRes.data ?? []).map((r) => ({
-    id: Number(r.id),
-    country: String(r.country),
-    kindInfo: docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")),
-    items: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
-    day: SEOUL_DAY.format(new Date(String(r.first_seen_at))),
-    published: r.published_on ? String(r.published_on) : "",
-    effective: r.effective_on ? String(r.effective_on) : "",
-  }));
+  const allKeys = (keysRes.data ?? [])
+    .filter((r) => !(r.source === "vn-congbao" && vanbanNos.has(normDocNo(congbaoNumberOf(String(r.doc_type ?? ""))))))
+    .map((r) => {
+    const source = String(r.source) as OverseasSource;
+    const kindInfo = docKindInfo(source, String(r.doc_type ?? ""), String(r.title ?? ""));
+    const items = Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [];
+    return {
+      id: Number(r.id),
+      country: String(r.country),
+      kindInfo,
+      items,
+      firstSeenAt: String(r.first_seen_at),
+      day: SEOUL_DAY.format(new Date(String(r.first_seen_at))),
+      published: r.published_on ? String(r.published_on) : "",
+      effective: r.effective_on ? String(r.effective_on) : "",
+      // 검색 글자(61단계): 목록에 보이는 제목(번역·원문)·나라·사이트·문서 종류·발행 기관·걸린 말·품목
+      search: {
+        title: String(r.title ?? ""),
+        titleKo: r.title_ko ? String(r.title_ko) : null,
+        countryKo: SITE_BY_SOURCE[source]?.countryKo ?? countryKoOf(String(r.country)),
+        siteKo: SITE_BY_SOURCE[source]?.siteKo ?? source,
+        docType: String(r.doc_type ?? ""),
+        kindLabel: kindInfo.label,
+        issuer: String(r.issuer ?? ""),
+        itemNos: items,
+        matchedTerms: Array.isArray(r.matched_terms) ? (r.matched_terms as unknown[]).map(String) : [],
+      } satisfies OverseasSearchDoc,
+    };
+  });
+  // 검색이 있으면: 검색에 걸린 문서 중 기간 안만 목록에, 기간 밖은 수만(outside)
+  const searched = opts.match ? allKeys.filter((k) => opts.match!(k.search)) : allKeys;
+  const keys = opts.match ? searched.filter((k) => inPeriod(k.firstSeenAt, range)) : searched;
   type Key = (typeof keys)[number];
   const kindOf = (k: Key) => k.kindInfo.key;
   const byCountry = (k: Key) => opts.countries.length === 0 || opts.countries.includes(k.country as OverseasCountry);
@@ -209,6 +250,7 @@ export async function loadOverseasPage(
     eff_old: (a, b) => dateCmp(a.effective, b.effective, false) || dateCmp(a.published, b.published, true) || b.id - a.id,
   };
   const listed = keys.filter((k) => byCountry(k) && byKind(k) && byItem(k)).sort(cmp[opts.sort]);
+  const outside = opts.match ? searched.filter((k) => byCountry(k) && byKind(k) && byItem(k)).length - listed.length : undefined;
   const total = listed.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(opts.page, pageCount);
@@ -279,6 +321,7 @@ export async function loadOverseasPage(
     itemCounts,
     lastCheckedAt: runs.lastCheckedAt,
     auAccessedOn: runs.auAccessedOn,
+    ...(outside == null ? {} : { outside }),
   };
 }
 
@@ -341,7 +384,7 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
   const [runs, res] = await Promise.all([
     loadOverseasRuns(db),
-    db.from(OVERSEAS_TABLE).select("country, source, item_nos").eq("is_active", true).gte("first_seen_at", since).limit(10_000),
+    db.from(OVERSEAS_TABLE).select("country, source, item_nos").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
   ]);
   if (res.error) throw new Error(`해외 문서 읽기 실패: ${res.error.message}`);
   const by = new Map<string, number>();
@@ -373,6 +416,7 @@ export async function loadOverseasAlertDocs(
     .select("source, country, title, title_ko, doc_type, url, item_nos, first_seen_at")
     .eq("is_active", true)
     .gte("first_seen_at", sinceIso)
+    .not("matched_terms", "cs", BROAD_TERMS_CS) // 58단계: 화학 전반 줄은 메일에 넣지 않는다
     .order("first_seen_at")
     .limit(1000);
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
@@ -508,7 +552,8 @@ export async function loadItcCaseGroups(db: SupabaseClient, items: readonly List
     .from("regulation_overseas_cases")
     .select("investigation_id, case_id, inv_no, title, countries, phase, status, start_on, vote_on, determination_on, orders_summary, item_nos")
     .eq("source", "us-itc")
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .not("matched_terms", "cs", BROAD_TERMS_CS); // 58단계: 화학 전반 조사는 DB 에만
   if (error) return [];
   const nameOf = new Map(items.map((i) => [i.no, i.nameKo]));
   const best = new Map<number, { key: string; g: ItcCaseGroup }>();

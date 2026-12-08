@@ -45,6 +45,8 @@ export type OrderRow = {
   contactOffice?: string;
   /** 이력관리와 합쳐 볼 때 엑셀에서 더한 줄 (`merge-sheets.ts`) */
   fromExcel?: boolean;
+  /** 확정 운행에 든 곳인데 지금 보기에 없어 다른 쪽에서 가져온 줄 (`lock-rows.ts`): excel = 엑셀에서 가져옴, history = 이력관리에서 가져옴 */
+  borrowed?: "excel" | "history";
 };
 
 export type IssueCode =
@@ -129,7 +131,12 @@ export type Leg = {
 
 export type PlannedVehicle = {
   id: string;
+  /** 대표 권역 (가장 많이 싣는 곳). 저장·호환용. 묶는 기준이 아니고, 화면에는 들어간 지역을 다 적는다 */
   regionId: string;
+  /** 근교 거리로 이어진 덩어리 (planVehicles). 톤수 한도를 덩어리마다 고를 때 쓴다 */
+  groupId?: string;
+  /** 독차: 혼자 가는 노선 (지하 / 메모에 독차). 다른 곳을 넣지 못한다 */
+  solo?: "지하" | "독차";
   /** 실은 양 기준 필요한 차 (4.5톤 넘게 실으면 5톤) */
   type: VehicleType;
   /** 배정된 기사 id */
@@ -161,4 +168,12 @@ export type RoutedVehicle = PlannedVehicle & {
   locked?: boolean;
   /** 담당자가 손으로 고친 노선 (순서 바꾸기·옮기기, `edit.ts`) */
   edited?: boolean;
+  /** 출발지(싣는 창고). 운행 번호로 정해지고(배차 계획 1번째·2번째 출발지), 배차 결과에서 이 운행만 바꿀 수 있다 (`depots.ts` applyDepots) */
+  depot?: { id: string; name: string; address: string };
+  /** 이 운행 뒤 가는 곳: 다음 운행의 출발지, 마지막이면 복귀 장소 */
+  end?: { id: string; name: string; address: string };
+  /** 배차 결과에서 담당자가 고른 이 운행의 출발지 (없으면 운행 번호대로) */
+  depotPick?: string;
+  /** 기준 출발지(1번째)로 받은 첫·마지막 구간 (출발지를 다시 기준으로 돌릴 때 쓴다). key = 첫 곳|마지막 곳 */
+  depotBase?: { key: string; first: Leg; last: Leg };
 };

@@ -1,0 +1,320 @@
+"use client";
+
+// 관세환율 네 칸 + 칸을 누르면 뜨는 팝업(2026-12-06 담당자 요청).
+//   칸: 둥근 국기 · 통화 · 통화 이름, 오른쪽 큰 환율 · 지난주 대비(▲ 빨강 / ▼ 파랑, 원 · %). 마우스를 올리면 '추이 보기 ›'.
+//   팝업: 이번 주 환율 · 적용 기간 · 지난주 대비, 최근 12주 추이 선 그림(점에 마우스를 올리면 그 주 값), 12주 최고 · 최저 · 평균,
+//         '주별 값 보기'(표), 관세청 화면 바로가기. Esc · 바깥 · 닫기 버튼으로 닫는다.
+// 값은 서버(fx-strip.tsx)가 넘겨준 것만 쓴다.
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FxCode, FxRate, FxWeek } from "../_adapters/customs-fx/types";
+import { Flag } from "./flags";
+import { FX_BOARD, FX_CELL } from "./fx-layout";
+import { CountUp } from "./motion";
+
+/** 관세청 주간환율 화면(새 창) */
+const CUSTOMS_URL = "https://unipass.customs.go.kr/csp/index.do?tgMenuId=MYC_MNU_00000339";
+
+/** 통화 이름 */
+const CURRENCY: Record<FxCode, string> = { USD: "미국 달러", CNY: "중국 위안", INR: "인도 루피", VND: "베트남 동" };
+
+const UP = "text-[#d0352b]";
+const DOWN = "text-[#1f5fbf]";
+
+/** 1 통화당 원. 1원 아래(베트남 동 등)는 소수 넷째 자리까지. base = 자릿수를 정하는 값 */
+function fmt(value: number, base: number = value): string {
+  const digits = base < 1 ? 4 : 2;
+  return value.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+/** "2026-11-29" → "11.29" */
+const md = (d: string) => `${d.slice(5, 7)}.${d.slice(8, 10)}`;
+/** 적용 시작일(일) → 그 주 토요일 */
+const weekEnd = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
+
+function Change({ diff, pct, base, className = "" }: { diff: number | null; pct: number | null; base: number; className?: string }) {
+  if (diff === null) return <span className={`text-faint ${className}`}>지난주 값 없음</span>;
+  if (diff === 0) return <span className={`text-faint ${className}`}>변동 없음</span>;
+  return (
+    <span className={`${diff > 0 ? UP : DOWN} ${className}`}>
+      {diff > 0 ? "▲" : "▼"} {fmt(Math.abs(diff), base)}
+      <span className="ml-1 font-medium opacity-80">({Math.abs(pct ?? 0).toFixed(1)}%)</span>
+    </span>
+  );
+}
+
+function RoundFlag({ code, size }: { code: FxCode; size: string }) {
+  return (
+    <span className={`flex ${size} flex-none items-center justify-center overflow-hidden rounded-full shadow-[0_0_0_1px_rgba(31,42,97,0.1),0_1px_3px_rgba(31,42,97,0.12)] [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-none [&>svg]:rounded-none [&>svg]:shadow-none`}>
+      <Flag code={code} />
+    </span>
+  );
+}
+
+export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRate[]; appliedFrom: string | null; isSample: boolean; history: FxWeek[] | null }) {
+  const [open, setOpen] = useState<FxCode | null>(null);
+  const current = rates.find((r) => r.code === open) ?? null;
+  return (
+    <>
+      <div className={FX_BOARD}>
+        {rates.map((r, i) => {
+          const diff = r.rate !== null && r.prevRate !== null ? r.rate - r.prevRate : null;
+          const pct = diff !== null && r.prevRate ? (diff / r.prevRate) * 100 : null;
+          return (
+            <button
+              key={r.code}
+              type="button"
+              onClick={() => setOpen(r.code)}
+              aria-haspopup="dialog"
+              aria-label={`${CURRENCY[r.code]} 관세환율 자세히 보기`}
+              className={`group home-reveal flex min-w-0 cursor-pointer items-center gap-3 px-5 py-[clamp(12px,calc((100dvh_-_730px)/16_+_12px),17px)] text-left transition-colors duration-200 hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${FX_CELL}`}
+              style={{ animationDelay: `${120 + i * 70}ms` }}
+            >
+              <RoundFlag code={r.code} size="size-8" />
+              <span className="min-w-0">
+                <span className="flex items-center gap-1.5 text-[14px] leading-tight font-bold tracking-[0.02em] text-ink">
+                  {r.code}
+                  {isSample && <span className="rounded bg-[#f1f3f7] px-1 text-[10px] font-semibold tracking-normal text-faint">샘플</span>}
+                </span>
+                <span className="mt-0.5 block truncate text-[11.5px] text-faint">
+                  <span className="group-hover:hidden">{CURRENCY[r.code]}</span>
+                  <span className="hidden font-semibold text-brand-navy group-hover:inline">추이 보기 ›</span>
+                </span>
+              </span>
+              <span className="ml-auto flex-none text-right">
+                <span className="block text-[21px] leading-none font-bold tracking-[-0.025em] text-ink tabular-nums">
+                  {r.rate !== null ? <CountUp value={r.rate} decimals={r.rate < 1 ? 4 : 2} /> : "—"}
+                  <span className="ml-0.5 text-[11.5px] font-semibold tracking-normal text-faint">원</span>
+                </span>
+                <Change diff={diff} pct={pct} base={r.rate ?? 0} className="mt-1.5 block text-[11.5px] font-semibold whitespace-nowrap tabular-nums" />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {current && <FxDialog rate={current} appliedFrom={appliedFrom} isSample={isSample} history={history} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxRate; appliedFrom: string | null; isSample: boolean; history: FxWeek[] | null; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  const series = useMemo(
+    () => (history ?? []).flatMap((w) => (w.rates[rate.code] !== undefined ? [{ date: w.appliedFrom, value: w.rates[rate.code]! }] : [])),
+    [history, rate.code],
+  );
+  const diff = rate.rate !== null && rate.prevRate !== null ? rate.rate - rate.prevRate : null;
+  const pct = diff !== null && rate.prevRate ? (diff / rate.prevRate) * 100 : null;
+  const base = rate.rate ?? series.at(-1)?.value ?? 1;
+  const values = series.map((p) => p.value);
+  const hi = series.length ? series.reduce((a, b) => (b.value > a.value ? b : a)) : null;
+  const lo = series.length ? series.reduce((a, b) => (b.value < a.value ? b : a)) : null;
+  const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
+      aria-labelledby="fx-dialog-title"
+      className="m-auto w-[min(600px,calc(100vw-24px))] rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px]"
+    >
+      <div className="px-6 pt-5 pb-6 max-[560px]:px-4">
+        {/* 머리: 국기 · 통화 · 이름 · 닫기 */}
+        <div className="flex items-center gap-3">
+          <RoundFlag code={rate.code} size="size-10" />
+          <div className="min-w-0">
+            <h2 id="fx-dialog-title" className="text-[18px] leading-tight font-bold tracking-[-0.02em]">
+              {rate.code} <span className="font-semibold text-muted">{CURRENCY[rate.code]}</span>
+            </h2>
+            <p className="mt-0.5 text-[12px] text-faint">
+              수입 관세환율 · 1 {rate.code}당 원{isSample && " · 샘플 값(인증키 없음)"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => ref.current?.close()}
+            aria-label="닫기"
+            className="ml-auto grid size-9 flex-none cursor-pointer place-items-center rounded-lg text-faint transition-colors hover:bg-[#f1f4f9] hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+
+        {/* 이번 주 값 */}
+        <div className="mt-5 flex flex-wrap items-end gap-x-4 gap-y-1">
+          <p className="text-[34px] leading-none font-bold tracking-[-0.03em] tabular-nums">
+            {rate.rate !== null ? fmt(rate.rate) : "—"}
+            <span className="ml-1 text-[15px] font-semibold tracking-normal text-faint">원</span>
+          </p>
+          <Change diff={diff} pct={pct} base={base} className="pb-1 text-[13.5px] font-bold tabular-nums" />
+          <p className="w-full text-[12px] text-faint tabular-nums">
+            {appliedFrom ? `${md(appliedFrom)}(일) ~ ${md(weekEnd(appliedFrom))}(토) 적용` : "이번 주 적용"}
+            {rate.prevRate !== null && ` · 지난주 ${fmt(rate.prevRate)}원`}
+          </p>
+        </div>
+
+        {/* 추이 */}
+        <div className="mt-5 rounded-xl border border-line-soft px-3 pt-3 pb-2">
+          <p className="px-1 text-[12.5px] font-bold text-muted">최근 {series.length || 12}주 추이</p>
+          {series.length >= 2 ? (
+            <TrendChart series={series} base={base} />
+          ) : (
+            <p className="py-10 text-center text-[12.5px] text-faint">{history === null ? "추이를 불러오지 못했습니다." : "추이를 그릴 값이 아직 부족합니다."}</p>
+          )}
+        </div>
+
+        {/* 12주 최고 · 최저 · 평균 */}
+        {hi && lo && avg !== null && (
+          <dl className="mt-3 grid grid-cols-3 divide-x divide-line-soft rounded-xl bg-[#f6f8fb] py-3 text-center tabular-nums">
+            {[
+              { label: "최고", value: fmt(hi.value, base), sub: `${md(hi.date)} 주` },
+              { label: "최저", value: fmt(lo.value, base), sub: `${md(lo.date)} 주` },
+              { label: "평균", value: fmt(avg, base), sub: `${series.length}주` },
+            ].map((s) => (
+              <div key={s.label} className="min-w-0 px-2">
+                <dt className="text-[11.5px] font-medium text-muted">{s.label}</dt>
+                <dd className="mt-1 text-[15px] font-bold">{s.value}</dd>
+                <dd className="text-[11px] text-faint">{s.sub}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+
+        {/* 주별 값(표) */}
+        {series.length > 0 && (
+          <details className="group/table mt-3">
+            <summary className="flex cursor-pointer list-none items-center gap-1 text-[12.5px] font-semibold text-brand-navy select-none">
+              주별 값 보기
+              <span className="transition-transform group-open/table:rotate-90" aria-hidden="true">
+                ›
+              </span>
+            </summary>
+            <div className="mt-2 max-h-[180px] overflow-y-auto rounded-lg border border-line-soft">
+              <table className="w-full text-[12.5px] tabular-nums">
+                <thead className="sticky top-0 bg-[#f6f8fb] text-muted">
+                  <tr>
+                    <th className="px-3 py-1.5 text-left font-semibold">적용 주</th>
+                    <th className="px-3 py-1.5 text-right font-semibold">환율(원)</th>
+                    <th className="px-3 py-1.5 text-right font-semibold">전주 대비</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...series].reverse().map((p, i, arr) => {
+                    const prev = arr[i + 1]?.value;
+                    const d = prev !== undefined ? p.value - prev : null;
+                    return (
+                      <tr key={p.date} className="border-t border-line-soft">
+                        <td className="px-3 py-1.5">
+                          {md(p.date)} ~ {md(weekEnd(p.date))}
+                        </td>
+                        <td className="px-3 py-1.5 text-right font-semibold">{fmt(p.value, base)}</td>
+                        <td className="px-3 py-1.5 text-right">
+                          <Change diff={d} pct={d !== null && prev ? (d / prev) * 100 : null} base={base} className="text-[12px] font-semibold" />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line-soft pt-3 text-[11.5px] text-faint">
+          <span className="min-w-0 flex-1">관세환율: 수입신고 때 과세가격을 원화로 바꾸는 환율. 매주 일요일~토요일 적용.</span>
+          <a href={CUSTOMS_URL} target="_blank" rel="noopener noreferrer" className="font-semibold whitespace-nowrap text-brand-navy hover:underline">
+            관세청 주간환율 ↗
+          </a>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** 최근 주 추이 선 그림(한 줄, 축 하나). 점에 마우스를 올리면(또는 키보드로) 그 주 값 */
+function TrendChart({ series, base }: { series: { date: string; value: number }[]; base: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 560;
+  const H = 200;
+  // 위쪽 여백은 말풍선 자리(선을 가리지 않게)
+  const PAD = { l: 58, r: 14, t: 46, b: 26 };
+  const values = series.map((p) => p.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || Math.abs(max) * 0.01 || 1;
+  const lo = min - span * 0.2;
+  const hi = max + span * 0.2;
+  const round = (v: number) => Math.round(v * 100) / 100;
+  const x = (i: number) => round(PAD.l + (i * (W - PAD.l - PAD.r)) / (series.length - 1));
+  const y = (v: number) => round(PAD.t + ((hi - v) * (H - PAD.t - PAD.b)) / (hi - lo));
+  const ticks = [0, 1, 2, 3].map((k) => lo + ((hi - lo) * k) / 3);
+  const line = series.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p.value)}`).join(" ");
+  const area = `${line} L${x(series.length - 1)},${H - PAD.b} L${x(0)},${H - PAD.b} Z`;
+  const last = series.length - 1;
+  const shown = hover ?? last;
+  const step = series.length > 8 ? 2 : 1;
+  return (
+    <div className="relative">
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`최근 ${series.length}주 관세환율 추이, ${fmt(values[0], base)}원에서 ${fmt(values[last], base)}원`}>
+        <defs>
+          <linearGradient id="fx-area" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#1c96cc" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="#1c96cc" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {/* 가로 눈금(옅게) */}
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="#eef1f6" strokeWidth="1" />
+            <text x={PAD.l - 8} y={y(t) + 3.5} textAnchor="end" fontSize="10.5" fill="#8a90a6">
+              {fmt(t, base)}
+            </text>
+          </g>
+        ))}
+        {/* 주 날짜 */}
+        {series.map((p, i) =>
+          i % step === (last % step) ? (
+            <text key={p.date} x={x(i)} y={H - 8} textAnchor="middle" fontSize="10.5" fill="#8a90a6">
+              {md(p.date)}
+            </text>
+          ) : null,
+        )}
+        <path d={area} fill="url(#fx-area)" />
+        <path d={line} fill="none" stroke="#1f2a61" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+        {/* 마우스를 올린 주 세로선 */}
+        <line x1={x(shown)} x2={x(shown)} y1={PAD.t} y2={H - PAD.b} stroke="#c9d3e3" strokeWidth="1" strokeDasharray="3 3" />
+        {series.map((p, i) => (
+          <circle key={p.date} cx={x(i)} cy={y(p.value)} r={i === shown ? 5 : 3} fill={i === shown ? "#1c96cc" : "#ffffff"} stroke={i === shown ? "#ffffff" : "#1f2a61"} strokeWidth="2" />
+        ))}
+        {/* 마우스 받는 칸(점보다 넓게) */}
+        {series.map((p, i) => (
+          <rect
+            key={`hit-${p.date}`}
+            x={x(i) - (W - PAD.l - PAD.r) / (series.length - 1) / 2}
+            y={0}
+            width={(W - PAD.l - PAD.r) / (series.length - 1)}
+            height={H}
+            fill="transparent"
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+          />
+        ))}
+      </svg>
+      {/* 말풍선: 고른 주(기본은 이번 주) */}
+      <div
+        className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg border border-line bg-white px-2.5 py-1 text-center whitespace-nowrap shadow-[0_6px_18px_rgba(31,42,97,0.14)] tabular-nums"
+        style={{ left: `${Math.min(Math.max((x(shown) / W) * 100, 12), 88)}%` }}
+      >
+        <span className="text-[11px] font-semibold text-faint">{md(series[shown].date)} 주{shown === last ? " · 이번 주" : ""}</span>
+        <span className="ml-1.5 text-[13px] font-bold text-ink">{fmt(series[shown].value, base)}원</span>
+      </div>
+    </div>
+  );
+}

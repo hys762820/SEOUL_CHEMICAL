@@ -74,6 +74,7 @@ export function parseItcFile(text: string): ItcFile {
       voteOn: itcDate(r["Vote Date"]),
       determinationOn: itcDate(r["Determination Date"]) ?? itcDate(r["Final Determination Date"]),
       ordersSummary: ordersSummary(r["Commerce Orders"]),
+      productGroup: name(r["Product Group Code"]), // 품목군(CH = Chemicals and pharmaceuticals, 58단계 화학 전반)
     });
   }
   return { fileDate: String(body.date ?? ""), total: data.length, cases };
