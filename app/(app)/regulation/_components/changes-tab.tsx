@@ -35,6 +35,9 @@ import type { AntidumpingView } from "../_lib/antidumping-screen";
 import { AD_GROUP_NAME } from "../_lib/antidumping-view";
 import { HeaderMenu } from "./header-menu";
 import { ListToolbar, PeriodButtons } from "./list-toolbar";
+import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
+import { searchTerms } from "../_lib/list-search";
+import type { SearchContext } from "./search-text";
 import {
   APPLIES_CODES,
   KIND_LABEL,
@@ -59,6 +62,8 @@ import type { AppliesCode, ListKind, ViewState } from "./view";
 // - 법령 줄 상세 아래에 그 법령 묶음(법률·시행령·시행규칙)의 지금 판·시행일·예고·국회 법률안(law-group-row.tsx LawGroupDetail),
 //   덤핑방지관세 규칙·무역위원회 공고 줄은 덤핑방지관세 묶음(antidumping-row.tsx AntidumpingDetail).
 // - "감시 중인 법령"(?watch=1, 옛 ?tab=laws): 예전 관련 법령 목록 그대로(laws-tab.tsx, 곧 시행 거르기·정렬·묶음 상세) + "← 변경 내역" 링크.
+// (2026-12-08, 61단계) 검색창: 표 위 줄 바로 위(search-row.tsx). 거르기는 서버(page.tsx 가 목록 읽기에 search-text.ts 함수를 넘김).
+//   표 상자 맨 위 "‘단어’ 검색 결과 N건 ×"·"기간 밖에 N건 더 있어요", 걸린 글자는 굵게(master-detail.tsx highlight).
 
 const APPLIES_KEYS = Object.keys(APPLIES_CODES) as AppliesCode[];
 
@@ -81,7 +86,10 @@ export function ChangesTab({
   checkedText,
   notices = null,
   laws = null,
+  searchCtx = null,
 }: {
+  /** 검색창(61단계): 감시 중인 법령 보기의 묶음 거르기에 쓴다(page.tsx). 검색어가 없으면 null */
+  searchCtx?: SearchContext | null;
   data: ChangesPage;
   notices?: NoticesPage | null; // 구분 "예고"일 때만(page.tsx). 그때는 data 대신 이것을 그린다
   view: ViewState;
@@ -101,6 +109,8 @@ export function ChangesTab({
 }) {
   const noticeMode = view.kind === "notice" && notices != null;
   const { total, page, pageCount } = noticeMode ? notices : data;
+  const outside = noticeMode ? notices.outside : data.outside;
+  const terms = searchTerms(view.q);
   const itemByNo = new Map(items.map((it) => [it.no, it]));
 
   // 원문 링크(도착지 이름): 법령은 그 법령 원문(법률·시행령·시행규칙·고시), MSDS·위험물은 그 출처 화면. 세관장확인·화학물질 정보는 상세 링크만
@@ -230,7 +240,7 @@ export function ChangesTab({
         className=""
       />
     ) : null;
-  const above =
+  const chipLine =
     chips.length > 0 ? (
       <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
         <ConditionChips chips={chips} />
@@ -246,6 +256,15 @@ export function ChangesTab({
         </Link>
       </div>
     ) : null;
+  // 표 상자 맨 위: 검색 결과 줄(61단계) + 조건 칩
+  const above =
+    view.q.trim() || chipLine ? (
+      <>
+        <SearchResult view={view} total={total} outside={outside} />
+        {chipLine}
+      </>
+    ) : null;
+  const searchEmpty = view.q.trim() ? <SearchEmpty view={view} outside={outside} /> : null;
 
   // 표 위 왼쪽(51단계): "구분 ▾" 메뉴 + "감시 중인 법령 N건" 링크. 구분을 바꾸면 ?sel= 과 쪽은 처음으로. 예고에는 변경 내용 거르기가 없어 type 은 푼다
   const kinds: (ListKind | null)[] = [null, "regulation", "law", "notice", "bill", "hazmat", "hs"];
@@ -280,12 +299,18 @@ export function ChangesTab({
   );
 
   // 표 위 한 줄: 왼쪽 목록 고르기, 오른쪽 기간 버튼
-  const toolbar = <ListToolbar left={modeNav} right={<PeriodButtons view={view} />} />;
+  const toolbar = (
+    <>
+      <SearchRow view={view} />
+      <ListToolbar left={modeNav} right={<PeriodButtons view={view} />} />
+    </>
+  );
 
   // 감시 중인 법령(51단계, 옛 관련 법령 탭): 예전 목록 그대로 + 돌아가는 링크
   if (view.lawWatch && laws) {
     return (
       <div>
+        <SearchRow view={view} />
         <p className="mb-2 text-[13px]">
           <Link href={viewHref(view, { lawWatch: false, sel: null, soon: false })} className="font-semibold text-brand-sky hover:underline">
             ← 변경 내역
@@ -302,6 +327,7 @@ export function ChangesTab({
           today={today}
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
+          searchCtx={searchCtx}
         />
       </div>
     );
@@ -328,6 +354,7 @@ export function ChangesTab({
         size={view.size}
         page={page}
           label="입법예고·행정예고 목록"
+          highlight={terms}
           above={above}
           head={head}
           rows={rows}
@@ -344,9 +371,9 @@ export function ChangesTab({
             ) : null
           }
           empty={
-            filtered
+            searchEmpty ?? (filtered
               ? "걸린 조건에 맞는 예고가 없습니다."
-              : `${periodWords(view)} 공고된 입법예고·행정예고가 없습니다. 기간을 넓혀 보세요.`
+              : `${periodWords(view)} 공고된 입법예고·행정예고가 없습니다. 기간을 넓혀 보세요.`)
           }
           footer={footer}
         />
@@ -415,6 +442,7 @@ export function ChangesTab({
         size={view.size}
         page={page}
         label="규제·법령 변경 내역"
+        highlight={terms}
         above={above}
         head={head}
         rows={rows}
@@ -435,9 +463,10 @@ export function ChangesTab({
           ) : null
         }
         empty={
-          filtered
+          searchEmpty ??
+          (filtered
             ? "걸린 조건에 맞는 변경 내역이 없습니다."
-            : emptyText(view, checkedText)
+            : emptyText(view, checkedText))
         }
         footer={footer}
       />

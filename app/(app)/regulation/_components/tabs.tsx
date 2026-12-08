@@ -35,12 +35,12 @@ export function Tabs({ view }: { view: ViewState }) {
   );
 }
 
-/** 탭 버튼 주소에서 바꿀 것. 변경 내역·해외 규제로 갈 때는 품목을 넘기지 않고, 해외 규제를 오갈 때는 기간을 그 탭 기본으로. */
+/** 탭 버튼 주소에서 바꿀 것. 변경 내역·해외 규제로 갈 때는 품목을 넘기지 않고, 해외 규제를 오갈 때는 기간을 그 탭 기본으로. 검색어(?q=)는 그대로 넘긴다(61단계). */
 function tabChange(view: ViewState, tab: Tab): Partial<ViewState> {
   const crossesOverseas = (view.tab === "overseas") !== (tab === "overseas");
   const period: Partial<ViewState> = crossesOverseas ? { period: tab === "overseas" ? OVERSEAS_DEFAULT_PERIOD : 7, from: null, to: null } : {};
   // 해외 규제 탭 버튼은 머리줄 조건(나라·문서 종류·정렬)도 기본값으로 돌린다(다른 탭에서 오면 주소에 없어 이미 기본값)
-  if (tab === "overseas") return { tab, q: "", item: null, countries: [], docKind: null, overseasSort: "pub", ...period };
-  if (tab === "changes") return { tab, q: "", item: null, lawWatch: false, ...period };
-  return { tab, q: "", ...period };
+  if (tab === "overseas") return { tab, item: null, countries: [], docKind: null, overseasSort: "pub", ...period };
+  if (tab === "changes") return { tab, item: null, lawWatch: false, ...period };
+  return { tab, ...period };
 }

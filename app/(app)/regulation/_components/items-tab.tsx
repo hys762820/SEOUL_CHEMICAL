@@ -20,9 +20,14 @@ import { RemoveItemButton } from "./remove-item-button";
 import { OverseasNameLine } from "./overseas-name-line";
 import { prettyDates, seoulDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
+import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
+import { Marked } from "./marked";
+import { searchTerms } from "../_lib/list-search";
 
 // 현재 적용 규제 탭. 화면만 그린다(자료는 screen-data.ts loadItemDetails, 바꾸지 않음).
-// 위 줄: 검색 칸(품명·CAS·HS 코드) + [찾기], 보기 전환 [목록] [한눈에 보기](?view=grid), 오른쪽 끝 [+ 품목 추가](add-item-form.tsx, 동작 그대로).
+// 맨 위: 규제 화면 공통 검색창(2026-12-08, 61단계, search-row.tsx). 품명·다른 이름·CAS·HS 코드로 거른다(screen-data.ts loadItemDetails).
+//   목록 상자 맨 위 "‘단어’ 검색 결과 N건 ×", 걸린 글자는 굵게. 예전 검색 칸 + [찾기]는 이 검색창으로 바꿨다.
+// 위 줄: 보기 전환 [목록] [한눈에 보기](?view=grid), 오른쪽 끝 [+ 품목 추가](add-item-form.tsx, 동작 그대로).
 // 목록 보기: 왼쪽 품목 목록(링크, 키보드로 고름, 높이는 오른쪽 상세 아래 끝에 맞춤(최소 480px), 그 안에서만 스크롤) + 오른쪽 상세. 고른 품목은 주소 ?item=번호(없거나 검색 결과에 없으면 첫 품목,
 //   검색 결과가 1개면 그 품목). 변경 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
 // 한눈에 보기: 품목 × 법령 표(items-grid.tsx).
@@ -85,29 +90,13 @@ export function ItemsTab({
     );
   };
 
+  const terms = searchTerms(view.q);
   return (
     <div>
+      {/* 검색창(61단계): 다른 탭과 같은 자리·모양 */}
+      <SearchRow view={view} />
       {/* 위 줄 */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <form method="get" action="/regulation" className="flex min-w-0 flex-wrap items-center gap-2">
-          <input type="hidden" name="tab" value="items" />
-          {view.itemsView === "grid" && <input type="hidden" name="view" value="grid" />}
-          <input
-            name="q"
-            defaultValue={view.q}
-            placeholder="품명, CAS, HS 코드로 찾기"
-            aria-label="품명, CAS, HS 코드로 찾기"
-            className="w-[240px] max-w-full rounded-md border border-line px-3 py-1.5 text-[14px] outline-none focus:border-brand-sky"
-          />
-          <button type="submit" className="rounded-md bg-brand-navy px-3 py-1.5 text-[14px] font-semibold text-white hover:bg-brand-navy-hover">
-            찾기
-          </button>
-          {view.q && (
-            <Link href={viewHref(view, { q: "" })} className="text-[13px] text-brand-sky hover:underline">
-              검색 지우기
-            </Link>
-          )}
-        </form>
         <div className="inline-flex rounded-md border border-line" role="group" aria-label="보기">
           {toggle(false, "목록")}
           {toggle(true, "한눈에 보기")}
@@ -127,9 +116,9 @@ export function ItemsTab({
       )}
 
       {details.length === 0 ? (
-        <p className="py-10 text-center text-[14px] text-ink">
-          {view.hsIssues ? "HS 코드 확인이 필요한 품목이 없습니다." : <>&ldquo;{view.q}&rdquo;에 맞는 품목이 없습니다.</>}
-        </p>
+        <div className="py-10 text-center text-[14px] text-ink">
+          {view.hsIssues ? "HS 코드 확인이 필요한 품목이 없습니다." : view.q.trim() ? <SearchEmpty view={view} /> : "품목이 없습니다."}
+        </div>
       ) : view.itemsView === "grid" ? (
         <ItemsGrid details={details} view={view} recentCounts={recentCounts} />
       ) : (
@@ -152,7 +141,12 @@ export function ItemsTab({
             data-list-box
             className={`hidden scroll-mt-4 flex-col rounded-md border ${MD_BORDER} bg-white md:flex ${MD_FIT_HEIGHT}`}
           >
-            <div data-list-head className={`rounded-t-md border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-[13px] font-bold text-ink`}>품목</div>
+            {view.q.trim() && (
+              <div data-list-above>
+                <SearchResult view={view} total={details.length} />
+              </div>
+            )}
+            <div data-list-head className={`border-b ${view.q.trim() ? "" : "rounded-t-md"} ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-[13px] font-bold text-ink`}>품목</div>
             <RowKeys className="flex-1">
               <ul className="divide-y divide-line-soft">
                 {pageItems.map((d) => {
@@ -170,10 +164,14 @@ export function ItemsTab({
                       >
                         <span className="w-6 shrink-0 text-right text-[12.5px] text-ink tabular-nums">{d.item.no}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[14px] leading-snug font-bold text-ink">{d.item.nameKo}</span>
+                          <span className="block truncate text-[14px] leading-snug font-bold text-ink">
+                            <Marked text={d.item.nameKo} terms={terms} />
+                          </span>
                           {/* CAS 와 표시(추가 품목·알림 꺼짐·HS 코드 확인 필요)를 한 줄에: 줄 높이를 모두 같게 해야 한 쪽 줄 수가 상자에 맞는다 */}
                           <span className="flex min-w-0 items-center gap-1 overflow-hidden text-[12px] whitespace-nowrap text-muted tabular-nums">
-                            <span className="shrink-0">CAS {d.item.cas}</span>
+                            <span className="shrink-0">
+                              CAS <Marked text={d.item.cas} terms={terms} />
+                            </span>
                             {d.item.custom && <SmallTag className="shrink-0 border border-brand-sky text-brand-sky">추가 품목</SmallTag>}
                             {!d.alertsEnabled && <SmallTag className="shrink-0 bg-line-soft text-ink">알림 꺼짐</SmallTag>}
                             {hsMissing(d) && <SmallTag className="shrink-0 border border-brand-navy text-brand-navy">HS 코드 확인 필요</SmallTag>}

@@ -30,6 +30,7 @@ import { HS_CODE_FIELD } from "./hs-check";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
+import { haystackOf, itemSearchWords, matchesAll, searchTerms } from "./list-search";
 
 export type ChangeSourceAll = "customs" | ChemSource | "law";
 
@@ -83,6 +84,8 @@ export type ChangesPage = {
   page: number; // 1부터
   pageCount: number;
   pageSize: number;
+  /** 검색(?q=)이 있을 때만: 검색에는 걸리지만 기간 밖이라 빠진 줄 수(61단계) */
+  outside?: number;
 };
 
 export type SlotView = {
@@ -132,6 +135,12 @@ export function periodRange(p: { period: Period; from: string | null; to: string
     until = d.toISOString();
   }
   return { since: p.from ? new Date(`${p.from}T00:00:00+09:00`).toISOString() : null, until };
+}
+
+/** 시각(ISO, DB 글자 "+00:00" 이든 "Z" 든)이 기간 안인지. 글자가 아니라 시각 값으로 비교한다(검색의 "기간 밖 N건", 61단계) */
+export function inPeriod(iso: string, range: PeriodRange): boolean {
+  const t = Date.parse(iso);
+  return (!range.since || t >= Date.parse(range.since)) && (!range.until || t < Date.parse(range.until));
 }
 
 /**
@@ -257,24 +266,48 @@ export function compareByListDate(a: ChangeRow, b: ChangeRow, sort: ListSort = "
  */
 export async function loadChangesPage(
   db: SupabaseClient,
-  opts: { query: ListQuery; range: PeriodRange; page: number; pageSize?: number },
+  opts: {
+    query: ListQuery;
+    range: PeriodRange;
+    page: number;
+    pageSize?: number;
+    /**
+     * 검색창(61단계, ?q=): 이 함수가 true 인 줄만. 줄 글자는 화면과 같은 곳에서 모은다(_components/search-text.ts).
+     * 검색이 있으면 기간을 빼고 한 번 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 DB 거르기에서 이미 빠진다.
+     */
+    match?: (r: ChangeRow) => boolean;
+  },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
+  const searching = opts.match != null;
+  const noRange = !opts.range.since && !opts.range.until;
   const all: ChangeRow[] = [];
   const BATCH = 1000;
   for (let from = 0; ; from += BATCH) {
-    const { data, error } = await applyListFilter(db.from("regulation_changes").select(CHANGE_COLUMNS), opts.query, opts.range)
+    const { data, error } = await applyListFilter(
+      db.from("regulation_changes").select(CHANGE_COLUMNS),
+      opts.query,
+      searching ? { since: null, until: null } : opts.range,
+    )
       .order("id")
       .range(from, from + BATCH - 1);
     if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
     for (const r of data ?? []) all.push(toChangeRow(r));
     if (!data || data.length < BATCH) break;
   }
-  const rows = (await withLawVersionDates(db, all)).sort((a, b) => compareByListDate(a, b, opts.query.sort));
+  const inRange = (r: ChangeRow) => inPeriod(r.detectedAt, opts.range);
+  let rows = await withLawVersionDates(db, all);
+  let outside: number | undefined;
+  if (opts.match) {
+    const hit = rows.filter(opts.match);
+    rows = noRange ? hit : hit.filter(inRange);
+    outside = hit.length - rows.length;
+  }
+  rows.sort((a, b) => compareByListDate(a, b, opts.query.sort));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(Math.max(1, opts.page), pageCount);
-  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size };
+  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size, ...(outside == null ? {} : { outside }) };
 }
 
 /**
@@ -603,17 +636,12 @@ export async function loadItemDetails(
   onlyItems: Set<number> | undefined,
   list: readonly ListItem[], // 지금 품목 목록(item-list.ts)
 ): Promise<ItemDetail[]> {
-  const needle = q.trim().toLowerCase().replace(/\./g, "");
+  // 검색창(61단계): 규제 화면 공통 규칙(list-search.ts) — 단어가 모두 든 품목만. 품명·다른 이름(고시 이름·해외 이름)·CAS·HS(기본 후보와 지금 코드)
+  const terms = searchTerms(q);
   const items = list.filter((it) => {
     if (onlyItems && !onlyItems.has(it.no)) return false;
-    if (!needle) return true;
-    const codes = [...it.hsk10.map((h) => h.code), ...activeCodes(it, settings.get(it.no))];
-    return (
-      it.nameKo.toLowerCase().includes(needle) ||
-      it.cas.includes(needle) ||
-      it.hs6.includes(needle) ||
-      codes.some((c) => c.includes(needle))
-    );
+    if (terms.length === 0) return true;
+    return matchesAll(haystackOf(itemSearchWords(it, activeCodes(it, settings.get(it.no)))), terms);
   });
   if (items.length === 0) return [];
 

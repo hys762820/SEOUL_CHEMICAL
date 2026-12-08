@@ -22,7 +22,8 @@ import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import { BODY_CHECKS_TABLE, MIXTURE_MARK, OVERSEAS_TABLE, TITLE_RULE_WORDS } from "./overseas-check";
 import { gazetteDateOf } from "../_adapters/overseas/in-dcpc/real";
 import { CN_RULE_KO } from "./cn-body";
-import { PAGE_SIZE, periodRange, periodStart } from "./screen-data";
+import { PAGE_SIZE, inPeriod, periodRange, periodStart } from "./screen-data";
+import type { OverseasSearchDoc } from "../_components/search-text";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
 import type { ListItem } from "./item-list";
@@ -100,6 +101,8 @@ export type OverseasPage = {
   itemCounts: Record<number, number>; // 품목 번호 → 줄 수(나라·종류·기간 조건)
   lastCheckedAt: string | null; // 해외 실행이 가장 최근에 끝난 시각
   auAccessedOn: string | null; // 호주 자료를 마지막으로 받은 날(서울 날짜, CC BY 표기용)
+  /** 검색(?q=)이 있을 때만: 검색에는 걸리지만 기간 밖이라 빠진 문서 수(61단계) */
+  outside?: number;
 };
 
 const SEOUL_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -141,26 +144,56 @@ export async function loadOverseasPage(
     page: number;
     pageSize?: number; // 한 쪽 줄 수(기본 PAGE_SIZE 10, 화면은 늘 10)
     today: string;
+    /**
+     * 검색창(61단계, ?q=): true 인 문서만(나라·종류·품목 건수도 검색 결과 안에서 센다).
+     * 검색이 있으면 기간을 빼고 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 아래 DB 거르기에서 이미 빠진다.
+     */
+    match?: (d: OverseasSearchDoc) => boolean;
   },
 ): Promise<OverseasPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
   const range = periodRange(opts, opts.today);
-  let q = db.from(OVERSEAS_TABLE).select("id, source, country, title, first_seen_at, published_on, effective_on, doc_type, item_nos")
+  let q = db
+    .from(OVERSEAS_TABLE)
+    .select("id, source, country, title, title_ko, issuer, matched_terms, first_seen_at, published_on, effective_on, doc_type, item_nos")
     .eq("is_active", true)
     .not("matched_terms", "cs", BROAD_TERMS_CS); // 58단계: 화학 전반 줄은 DB 에만
-  if (range.since) q = q.gte("first_seen_at", range.since);
-  if (range.until) q = q.lt("first_seen_at", range.until);
+  if (!opts.match) {
+    if (range.since) q = q.gte("first_seen_at", range.since);
+    if (range.until) q = q.lt("first_seen_at", range.until);
+  }
   const [runs, keysRes] = await Promise.all([loadOverseasRuns(db), q.limit(10_000)]);
   if (keysRes.error) throw new Error(`해외 문서 읽기 실패: ${keysRes.error.message}`);
-  const keys = (keysRes.data ?? []).map((r) => ({
-    id: Number(r.id),
-    country: String(r.country),
-    kindInfo: docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")),
-    items: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
-    day: SEOUL_DAY.format(new Date(String(r.first_seen_at))),
-    published: r.published_on ? String(r.published_on) : "",
-    effective: r.effective_on ? String(r.effective_on) : "",
-  }));
+  const allKeys = (keysRes.data ?? []).map((r) => {
+    const source = String(r.source) as OverseasSource;
+    const kindInfo = docKindInfo(source, String(r.doc_type ?? ""), String(r.title ?? ""));
+    const items = Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [];
+    return {
+      id: Number(r.id),
+      country: String(r.country),
+      kindInfo,
+      items,
+      firstSeenAt: String(r.first_seen_at),
+      day: SEOUL_DAY.format(new Date(String(r.first_seen_at))),
+      published: r.published_on ? String(r.published_on) : "",
+      effective: r.effective_on ? String(r.effective_on) : "",
+      // 검색 글자(61단계): 목록에 보이는 제목(번역·원문)·나라·사이트·문서 종류·발행 기관·걸린 말·품목
+      search: {
+        title: String(r.title ?? ""),
+        titleKo: r.title_ko ? String(r.title_ko) : null,
+        countryKo: SITE_BY_SOURCE[source]?.countryKo ?? countryKoOf(String(r.country)),
+        siteKo: SITE_BY_SOURCE[source]?.siteKo ?? source,
+        docType: String(r.doc_type ?? ""),
+        kindLabel: kindInfo.label,
+        issuer: String(r.issuer ?? ""),
+        itemNos: items,
+        matchedTerms: Array.isArray(r.matched_terms) ? (r.matched_terms as unknown[]).map(String) : [],
+      } satisfies OverseasSearchDoc,
+    };
+  });
+  // 검색이 있으면: 검색에 걸린 문서 중 기간 안만 목록에, 기간 밖은 수만(outside)
+  const searched = opts.match ? allKeys.filter((k) => opts.match!(k.search)) : allKeys;
+  const keys = opts.match ? searched.filter((k) => inPeriod(k.firstSeenAt, range)) : searched;
   type Key = (typeof keys)[number];
   const kindOf = (k: Key) => k.kindInfo.key;
   const byCountry = (k: Key) => opts.countries.length === 0 || opts.countries.includes(k.country as OverseasCountry);
@@ -212,6 +245,7 @@ export async function loadOverseasPage(
     eff_old: (a, b) => dateCmp(a.effective, b.effective, false) || dateCmp(a.published, b.published, true) || b.id - a.id,
   };
   const listed = keys.filter((k) => byCountry(k) && byKind(k) && byItem(k)).sort(cmp[opts.sort]);
+  const outside = opts.match ? searched.filter((k) => byCountry(k) && byKind(k) && byItem(k)).length - listed.length : undefined;
   const total = listed.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = Math.min(opts.page, pageCount);
@@ -282,6 +316,7 @@ export async function loadOverseasPage(
     itemCounts,
     lastCheckedAt: runs.lastCheckedAt,
     auAccessedOn: runs.auAccessedOn,
+    ...(outside == null ? {} : { outside }),
   };
 }
 
