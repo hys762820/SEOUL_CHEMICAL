@@ -16,9 +16,9 @@ import { DEPOT } from "@/app/(app)/quote/delivery/_lib/regions";
 // 위치는 수집하지 않는다. 아파트 좌표는 TMAP 버튼에만 쓰고 저장하지 않는다 (driver-geo.ts).
 
 export const metadata: Metadata = {
-  title: "오늘 배송 회전",
+  title: "오늘 배송 운행",
   description: "여기를 눌러 링크를 확인하세요.",
-  openGraph: { title: "오늘 배송 회전", description: "여기를 눌러 링크를 확인하세요." },
+  openGraph: { title: "오늘 배송 운행", description: "여기를 눌러 링크를 확인하세요." },
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
@@ -40,16 +40,18 @@ async function Screen({ params }: { params: Promise<{ token: string }> }) {
   if (day && "error" in day) return <DriverShell message={day.error} />;
   const tripToken = day ? day.tripToken : token;
   const r = await driverInitial(tripToken);
-  if ("error" in r) return <DriverShell message={day ? "회전을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요." : r.error} />;
+  if ("error" in r) return <DriverShell message={day ? "운행을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요." : r.error} />;
   // 주소 → 좌표: 열 때마다 다시 찾는다 (카카오 결과는 저장하지 않음)
   const coords = await coordsOf(r.addrs.map((s) => s.addr));
+  // 싣는 창고 (출발지 여러 곳). 옛 링크거나 못 찾으면 기본 창고
+  const depotCoord = r.depot ? (await coordsOf([r.depot.addr]))[0] : null;
   return (
     <DriverScreen
       token={tripToken}
       trip={day ? { day: token, n: day.n, total: day.total, hasNext: day.hasNext } : undefined}
       initial={r.view}
       coords={Object.fromEntries(r.addrs.map((s, i) => [s.seq, coords[i]]))}
-      depot={{ name: DEPOT.name, ...DEPOT.coord }}
+      depot={r.depot && depotCoord ? { name: r.depot.name, ...depotCoord } : { name: DEPOT.name, ...DEPOT.coord }}
     />
   );
 }

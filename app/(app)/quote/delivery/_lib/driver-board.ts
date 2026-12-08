@@ -40,7 +40,8 @@ export function legPercent(now: number, leftAt: number, driveMin: number): numbe
 /** 추정 위치 한 줄 */
 export function whereText(l: LinkLike, now: number): string {
   if (isOverdue(l, now)) return `복귀 예정 ${hhmm(l.returnAt)} 지남 · ${l.departedAt == null ? "버튼 기록 없음" : "남은 곳 기록 없음"}`;
-  if (l.departedAt == null) return `출발 전 · ${hhmm(l.plannedStart)} 출발 예정`;
+  // 출발 예정 시각은 가운데 칸에 있으므로 여기서는 복귀 예정만 (같은 값을 두 번 안 보임)
+  if (l.departedAt == null) return `창고 대기 · ${hhmm(l.returnAt)} 복귀 예정`;
   if (l.allDone) return now < l.returnAt ? `창고로 복귀 중 · ${hhmm(l.returnAt)} 예정` : "완료";
   const i = l.stops.findIndex((s) => s.current);
   const s = l.stops[i];

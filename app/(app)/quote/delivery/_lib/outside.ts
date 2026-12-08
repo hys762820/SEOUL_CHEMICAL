@@ -48,7 +48,7 @@ export function findAffected(p: {
     for (const v of p.routed ?? []) {
       const i = v.stops.findIndex((x) => x.stopId === s.id);
       if (i >= 0) {
-        inRoute = { tripId: v.id, label: `${v.driverName ?? tripLabel(v.id)} ${v.tripNo ?? 1}회전 ${i + 1}번째` };
+        inRoute = { tripId: v.id, label: `${v.driverName ?? tripLabel(v.id)} ${v.tripNo ?? 1}번째 운행의 ${i + 1}번째 곳` };
         break;
       }
     }
@@ -56,7 +56,7 @@ export function findAffected(p: {
     for (const [date, list] of Object.entries(p.locks)) {
       const l: LockedTrip | undefined = list.find((x) => x.stops.some((y) => y.keys.includes(q)));
       if (l) {
-        inLock = { date, truckId: l.truckId, tripNo: l.tripNo, label: `${md(date)} ${l.driverName} ${l.tripNo}회전 (확정)` };
+        inLock = { date, truckId: l.truckId, tripNo: l.tripNo, label: `${md(date)} ${l.driverName} ${l.tripNo}번째 운행 (확정)` };
         break;
       }
     }
