@@ -32,7 +32,7 @@
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` | 필수 | 로그인, 접수 저장, 거래처 검색, 이력관리를 쓸 수 없다 |
 | `ANTHROPIC_API_KEY` | 선택. AI 기능을 시연하려면 필요(입찰·뉴스와 같은 키) | 화면은 동작한다. 새 번호는 검색하지 않고 'AI 미연결' 안내만 나온다 |
-| `QUOTE_LOOKUP_MODEL` | 선택 | 기본 모델 `claude-opus-5-5`를 쓴다. 비용을 줄이려면 `claude-sonnet-5-5`, `claude-haiku-5-5` 등으로 바꾼다 |
+| `QUOTE_LOOKUP_MODEL` | 선택 | 기본 모델 `claude-haiku-5-5`를 쓴다(2026-12-08 PM 권장, 비용이 낮음). 정확도가 더 필요하면 `claude-sonnet-5-5`, `claude-opus-5-5` 등으로 바꾼다 |
 | `KAKAO_REST_KEY` | 선택. 번호로 거래처(기업 포함) 찾기 — 카카오 로컬(배차와 같은 키) | 카카오맵 조회를 건너뛴다 |
 | `QUOTE_APT_KEY` | 선택. 아파트 공공자료 — 공공데이터포털 일반 인증키(Decoding). '국토교통부_공동주택 단지 목록제공 서비스'와 '공동주택 기본 정보제공 서비스' 활용신청(운영계정, 일 100,000회) | 가짜 단지 2곳(가명)만 받는다 |
 | `QUOTE_DART_KEY` | 선택. 기업 공시 정보 — OpenDART 인증키(opendart.fss.or.kr, 무료, 하루 약 2만 번) | 가짜 회사 2곳(가명)만 받는다 |
