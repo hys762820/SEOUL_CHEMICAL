@@ -13,8 +13,8 @@ import { Snow } from "./_components/snow";
 import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 
 // 홈(2026-12-06 담당자가 준 그림대로, 1600×900 한 화면에 다 보이게):
-//   맨 위: 제목 '오늘의 브리핑' · 서울 시각 | 날짜 · (눈 예보 알림) · 오른쪽 [입찰 확인 →](남색) [배차 확인 →]
-//     입찰은 중요해서 홈 요약만 보고 넘기지 말고 꼭 입찰 화면에서 보게 버튼을 둔다(2026-12-06 담당자 요청, 견적 접수 버튼 대신)
+//   맨 위: 제목 '오늘의 브리핑' · 서울 시각 | 날짜 · (눈 예보 알림) · 오른쪽 [예시 화면]
+//     ('입찰 확인' · '배차 확인' 버튼은 2026-12-08 담당자 요청으로 뺐다. 카드 머리의 › 로 들어간다)
 //   그 아래: 관세환율 흰 카드 한 줄. 눈 예보가 있으면 제목 줄 · 환율 카드 위에 눈이 10초 내림
 //   가운데(넓은 화면): 왼쪽 2칸 = [업계 주요 뉴스] 아래 [규제 동향][나라장터 입찰], 오른쪽 1칸 = [오늘 배차](세로로 길게)
 // 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
@@ -66,14 +66,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 </svg>
                 {preview ? "예시 화면 켜짐 · 끄기" : "예시 화면"}
               </Link>
-              <Link href="/bid" className={`${BUTTON} bg-brand-navy text-white hover:bg-brand-navy-hover`}>
-                입찰 확인
-                <span aria-hidden="true">→</span>
-              </Link>
-              <Link href="/quote/delivery" className={`${BUTTON} border border-line bg-white text-ink hover:bg-[#f4f7fb]`}>
-                배차 확인
-                <span aria-hidden="true">→</span>
-              </Link>
+              {/* '입찰 확인' · '배차 확인' 버튼은 뺐다(2026-12-08 담당자 요청). 각 카드 머리의 › 로 들어간다 */}
             </nav>
           </header>
 

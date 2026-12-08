@@ -3,7 +3,7 @@
 // 관세환율 네 칸 + 칸을 누르면 뜨는 팝업(2026-12-06 담당자 요청).
 //   칸: 둥근 국기 · 통화 · 통화 이름, 오른쪽 큰 환율 · 지난주 대비(▲ 빨강 / ▼ 파랑, 원 · %). 마우스를 올리면 '추이 보기 ›'.
 //   팝업: 이번 주 환율 · 적용 기간 · 지난주 대비, 최근 12주 추이 선 그림(점에 마우스를 올리면 그 주 값), 12주 최고 · 최저 · 평균,
-//         '주별 값 보기'(표), 관세청 화면 바로가기. Esc · 바깥 · 닫기 버튼으로 닫는다.
+//         '주별 값 보기'(누르면 팝업이 옆으로 넓어지며 오른쪽에 표), 관세청 화면 바로가기. Esc · 바깥 · 닫기 버튼으로 닫는다.
 // 값은 서버(fx-strip.tsx)가 넘겨준 것만 쓴다.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -114,6 +114,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
   const hi = series.length ? series.reduce((a, b) => (b.value > a.value ? b : a)) : null;
   const lo = series.length ? series.reduce((a, b) => (b.value < a.value ? b : a)) : null;
   const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  const [showTable, setShowTable] = useState(false);
 
   return (
     <dialog
@@ -121,8 +122,11 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
       aria-labelledby="fx-dialog-title"
-      className="m-auto w-[min(600px,calc(100vw-24px))] rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px]"
+      className={`m-auto rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] transition-[width] duration-200 backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px] ${
+        showTable ? "w-[min(1000px,calc(100vw-24px))]" : "w-[min(600px,calc(100vw-24px))]"
+      }`}
     >
+      <div className={showTable ? "grid min-[860px]:grid-cols-[600px_minmax(0,1fr)]" : ""}>
       <div className="px-6 pt-5 pb-6 max-[560px]:px-4">
         {/* 머리: 국기 · 통화 · 이름 · 닫기 */}
         <div className="flex items-center gap-3">
@@ -187,44 +191,19 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
           </dl>
         )}
 
-        {/* 주별 값(표) */}
+        {/* 주별 값: 누르면 팝업이 옆으로 넓어지며 오른쪽에 표가 나온다(2026-12-08 담당자 요청: 아래로 길어지지 않게) */}
         {series.length > 0 && (
-          <details className="group/table mt-3">
-            <summary className="flex cursor-pointer list-none items-center gap-1 text-[12.5px] font-semibold text-brand-navy select-none">
-              주별 값 보기
-              <span className="transition-transform group-open/table:rotate-90" aria-hidden="true">
-                ›
-              </span>
-            </summary>
-            <div className="mt-2 max-h-[180px] overflow-y-auto rounded-lg border border-line-soft">
-              <table className="w-full text-[12.5px] tabular-nums">
-                <thead className="sticky top-0 bg-[#f6f8fb] text-muted">
-                  <tr>
-                    <th className="px-3 py-1.5 text-left font-semibold">적용 주</th>
-                    <th className="px-3 py-1.5 text-right font-semibold">환율(원)</th>
-                    <th className="px-3 py-1.5 text-right font-semibold">전주 대비</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...series].reverse().map((p, i, arr) => {
-                    const prev = arr[i + 1]?.value;
-                    const d = prev !== undefined ? p.value - prev : null;
-                    return (
-                      <tr key={p.date} className="border-t border-line-soft">
-                        <td className="px-3 py-1.5">
-                          {md(p.date)} ~ {md(weekEnd(p.date))}
-                        </td>
-                        <td className="px-3 py-1.5 text-right font-semibold">{fmt(p.value, base)}</td>
-                        <td className="px-3 py-1.5 text-right">
-                          <Change diff={d} pct={d !== null && prev ? (d / prev) * 100 : null} base={base} className="text-[12px] font-semibold" />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </details>
+          <button
+            type="button"
+            aria-expanded={showTable}
+            className="mt-3 flex cursor-pointer items-center gap-1 text-[12.5px] font-semibold text-brand-navy select-none hover:underline"
+            onClick={() => setShowTable((v) => !v)}
+          >
+            {showTable ? "주별 값 닫기" : "주별 값 보기"}
+            <span className={`transition-transform ${showTable ? "rotate-180" : ""}`} aria-hidden="true">
+              ›
+            </span>
+          </button>
         )}
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line-soft pt-3 text-[11.5px] text-faint">
@@ -233,6 +212,42 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
             관세청 주간환율 ↗
           </a>
         </div>
+      </div>
+      {/* 오른쪽: 주별 값 표(왼쪽과 같은 높이, 넘치면 표 안에서 내림). 좁은 화면에서는 아래에 */}
+      {showTable && series.length > 0 && (
+        // 넓은 화면에서는 높이를 왼쪽에 맞춘다(h-0 + min-h-full: 표가 길어도 팝업 높이를 늘리지 않는다)
+        <div className="flex min-h-0 flex-col border-line-soft px-5 pt-5 pb-6 min-[860px]:h-0 min-[860px]:min-h-full min-[860px]:border-l max-[859px]:border-t">
+          <p className="text-[13px] font-bold text-muted">주별 값</p>
+          <div className="mt-2 min-h-0 flex-1 overflow-y-auto rounded-lg border border-line-soft max-[859px]:max-h-[260px]">
+            <table className="w-full text-[12.5px] tabular-nums">
+              <thead className="sticky top-0 bg-[#f6f8fb] text-muted">
+                <tr>
+                  <th className="px-3 py-2 text-left font-semibold">적용 주</th>
+                  <th className="px-3 py-2 text-right font-semibold">환율(원)</th>
+                  <th className="px-3 py-2 text-right font-semibold">전주 대비</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...series].reverse().map((p, i, arr) => {
+                  const prev = arr[i + 1]?.value;
+                  const d = prev !== undefined ? p.value - prev : null;
+                  return (
+                    <tr key={p.date} className="border-t border-line-soft">
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {md(p.date)} ~ {md(weekEnd(p.date))}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold">{fmt(p.value, base)}</td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        <Change diff={d} pct={d !== null && prev ? (d / prev) * 100 : null} base={base} className="text-[12px] font-semibold" />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
       </div>
     </dialog>
   );
