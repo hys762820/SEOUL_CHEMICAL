@@ -4,6 +4,10 @@ import type { Driver, DriverDetails } from "./fleet";
 import type { LockedTrip } from "./locks";
 import { isQuoteNo, type StoreChanges, type StoreSnapshot } from "./store";
 
+/** [임시] 관리자 모드 '🎲 샘플'의 숨은 시험 기사 (preview-sample.ts). 기사 목록에서 뺀다 */
+const PREVIEW_DRIVER_ID = "preview-sample-driver";
+const notPreview = (r: { id: string }) => r.id !== PREVIEW_DRIVER_ID;
+
 type LockRow = {
   delivery_date: string;
   truck_id: string;
@@ -77,7 +81,7 @@ export async function readStore(): Promise<StoreSnapshot> {
     db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops, start_min"),
     db.from("quote_delivery_drivers").select(DRIVER_COLUMNS).order("sort"),
   ]);
-  const lockRows = must<LockRow[]>(locks, "확정 회전 읽기");
+  const lockRows = must<LockRow[]>(locks, "확정 운행 읽기");
   const byDate: StoreSnapshot["locks"] = {};
   for (const r of lockRows.sort((a, b) => a.truck_id.localeCompare(b.truck_id) || a.trip_no - b.trip_no)) {
     (byDate[r.delivery_date] ??= []).push({
@@ -100,7 +104,7 @@ export async function readStore(): Promise<StoreSnapshot> {
     ),
     contacts: Object.fromEntries(must<{ quote_no: string; contact_name: string }[]>(contacts, "배송지 담당자 읽기").map((r) => [r.quote_no, r.contact_name])),
     locks: byDate,
-    drivers: must<DriverRow[]>(drivers, "기사 목록 읽기").map(fromDriverRow),
+    drivers: must<DriverRow[]>(drivers, "기사 목록 읽기").filter(notPreview).map(fromDriverRow),
   };
 }
 
@@ -132,7 +136,7 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
 
   // 확정 노선: 바뀐 날짜는 통째로 바꾼다
   for (const [date, list] of Object.entries(c.locks)) {
-    must(await db.from("quote_delivery_locks").delete().eq("delivery_date", date), "확정 회전 지우기");
+    must(await db.from("quote_delivery_locks").delete().eq("delivery_date", date), "확정 운행 지우기");
     if (list.length)
       must(
         await db.from("quote_delivery_locks").insert(
@@ -149,7 +153,7 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
             updated_by: by,
           })),
         ),
-        "확정 회전 저장",
+        "확정 운행 저장",
       );
   }
 
@@ -168,7 +172,7 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
 /** 기사 관리: 기사 목록 (순서대로) */
 export async function readDrivers(): Promise<Driver[]> {
   const db = createSupabaseAdminClient();
-  return must<DriverRow[]>(await db.from("quote_delivery_drivers").select(DRIVER_COLUMNS).order("sort"), "기사 목록 읽기").map(fromDriverRow);
+  return must<DriverRow[]>(await db.from("quote_delivery_drivers").select(DRIVER_COLUMNS).order("sort"), "기사 목록 읽기").filter(notPreview).map(fromDriverRow);
 }
 
 /** 기사 관리: 기사 한 명 저장 (새 기사면 맨 뒤 순서) */

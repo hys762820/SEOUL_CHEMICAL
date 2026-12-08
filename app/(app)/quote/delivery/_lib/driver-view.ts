@@ -32,6 +32,9 @@ export type NewLinkInput = {
   rest?: { afterSeq: number; len: number } | null;
   /** tmap: 배차 때 TMAP 화물차 경로, estimate: 직선 추정 */
   source: "tmap" | "car" | "estimate";
+  /** 싣는 창고 · 이 운행 뒤 가는 곳 (출발지 여러 곳, depots.ts). 없으면 기본 창고 */
+  depot?: { name: string; addr: string } | null;
+  end?: { name: string; addr: string } | null;
   stops: {
     quoteNos: string[];
     apt: string;
@@ -73,7 +76,17 @@ export type SnapStop = {
   /** 약속을 못 지키는 줄 알고 보낸 이유 (예전 링크에는 없음) */
   lateOk?: string | null;
 };
-export type RouteSnapshot = { v: 1; backDriveMin: number; /** 쉬는 자리 (이 배송지 하차 뒤 len분). 옛 링크엔 없음 */ rest?: { afterSeq: number; len: number } | null; stops: SnapStop[] };
+export type RouteSnapshot = {
+  v: 1;
+  backDriveMin: number;
+  /** 쉬는 자리 (이 배송지 하차 뒤 len분). 옛 링크엔 없음 */
+  rest?: { afterSeq: number; len: number } | null;
+  stops: SnapStop[];
+  /** 싣는 창고 (출발지). 옛 링크엔 없음 = 기본 창고 */
+  depot?: { name: string; addr: string } | null;
+  /** 이 운행 뒤 가는 곳 (다음 운행 출발지 또는 복귀 장소). 옛 링크엔 없음 = 기본 창고 */
+  end?: { name: string; addr: string } | null;
+};
 
 /** 같은 노선인지 볼 때 쓰는 열쇠 (견적번호 순서) */
 export const stopKeyOf = (stops: { quoteNos: string[] }[]) => stops.map((s) => s.quoteNos.join("+")).join("/");
@@ -116,6 +129,8 @@ export type DriverStopView = {
   failReason: string | null;
   /** 이 곳 하차 뒤 휴식 예정 (ms) */
   restAfter: { from: number; to: number } | null;
+  /** 지금 순서대로 가면 약속(끝)보다 늦게 도착 (기사 화면 '⚠ 늦을 수 있음') */
+  promiseLate?: boolean;
 };
 
 export type DriverView = {
@@ -129,13 +144,17 @@ export type DriverView = {
   /** 버튼을 누르려면 기사 휴대폰 뒷자리 4자리 확인이 필요한지 */
   pinRequired: boolean;
   stops: DriverStopView[];
+  /** 사무실이 정한 원래 순서 (seq) */
+  plannedOrder: number[];
+  /** 싣는 창고 이름 (기사 화면 맨 위 'A창고에서 싣기'). 없으면 기본 창고 */
+  depotName: string | null;
 };
 
 const promiseOf = (w: Window | null) => (w && (w.from != null || w.to != null) ? windowLabel(w) : null);
 
 export function driverView(
   r: LinkRoute,
-  meta: { deliveryDate: string; pinRequired: boolean },
+  meta: { deliveryDate: string; pinRequired: boolean; depotName?: string | null },
   now: number,
   samples: Record<string, number[]>,
 ): DriverView {
@@ -144,11 +163,13 @@ export function driverView(
     driver: r.driver,
     ton: r.ton,
     deliveryDate: meta.deliveryDate,
+    depotName: r.depotName ?? meta.depotName ?? null,
     plannedStart: r.plannedStart,
     departedAt: r.departedAt,
     returnAt: c.returnAt,
     allDone: c.allDone,
     pinRequired: meta.pinRequired,
+    plannedOrder: r.plannedOrder ?? r.stops.map((s) => s.seq),
     stops: c.stops.map((s) => ({
       seq: s.seq,
       apt: s.apt,
@@ -168,6 +189,7 @@ export function driverView(
       doneAuto: s.doneAuto,
       failReason: s.failReason,
       restAfter: s.restAfter,
+      promiseLate: s.promiseLate,
     })),
   };
 }

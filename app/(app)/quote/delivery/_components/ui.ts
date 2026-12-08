@@ -32,6 +32,8 @@ export const badge = {
   neutral: "rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-muted",
   issue: "rounded bg-[#fde8e8] px-1.5 py-0.5 text-[11.5px] font-bold text-[#b42318]",
   info: "rounded bg-brand-sky-pale px-1.5 py-0.5 text-[11.5px] font-bold text-brand-navy",
+  /** 지하·독차 (혼자 가는 운행): 진한 주황, 다른 표시와 안 겹치게 */
+  solo: "rounded bg-[#c2410c] px-1.5 py-0.5 text-[11.5px] font-bold text-white",
 };
 
 export const VEHICLE_COLORS = [

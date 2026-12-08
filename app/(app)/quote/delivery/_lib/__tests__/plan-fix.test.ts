@@ -21,12 +21,30 @@ describe("buildPlan fix (누구를 켜면 다 가는지)", () => {
 
   it("켤 기사가 없으면 더 필요한 5톤 기사 수를 알려 준다", () => {
     const plan = buildPlan({ ...base, stops: [stop("A-1", 5000), stop("A-2", 5000)], drivers: [drv("갑", 5000, true), drv("을", 4500, false)] });
-    expect(plan.fix).toEqual({ turnOn: [], short: 1 });
+    expect(plan.fix).toEqual({ turnOn: [], short: 1, late: 0, stillLate: 0 });
   });
 
   it("다 가면 fix 는 없다", () => {
     const plan = buildPlan({ ...base, stops: [stop("A-1", 1000)], drivers: [drv("갑", 5000, true)] });
     expect(plan.fix).toBeNull();
+  });
+});
+
+describe("buildPlan fewer (적은 기사로도 되는지)", () => {
+  const stops = ["A-1", "A-2", "A-3", "A-4", "A-5"].map((x) => stop(x, 1000));
+  const three = [drv("갑", 5000, true), drv("을", 5000, true), drv("병", 5000, true)];
+  const base = { maxStops: 1, departMin: 480, isUrgent: () => false };
+
+  it("하루 3번이면 운행 5개를 2명으로도 돈다 → 2명", () => {
+    const plan = buildPlan({ ...base, rules: { tripsPerTruck: 3, reloadMin: 30, endMin: 18 * 60 }, stops, drivers: three });
+    expect(plan.fewer).toBe(2);
+  });
+
+  it("기사마다 오늘 최대 2번으로 줄였으면 2명으로는 4개뿐이라 버튼이 안 나온다", () => {
+    const tripsOf = { 갑: 2, 을: 2, 병: 2 };
+    const plan = buildPlan({ ...base, rules: { tripsPerTruck: 3, tripsOf, reloadMin: 30, endMin: 18 * 60 }, stops, drivers: three });
+    expect(plan.recommend.drivers).toBe(2);
+    expect(plan.fewer).toBeNull();
   });
 });
 
