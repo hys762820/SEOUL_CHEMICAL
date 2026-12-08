@@ -302,6 +302,12 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
                 setActiveStamp(id);
                 setDraft((prev) => ({ ...prev, stamps: prev.stamps.map((s) => (s.id === id ? { ...s, x, y } : s)) }));
               }}
+              onRemoveStamp={(id) => {
+                const gone = shown.stamps.find((s) => s.id === id);
+                setDraft((prev) => ({ ...prev, stamps: prev.stamps.filter((s) => s.id !== id) }));
+                setActiveStamp("");
+                setMessage(`지웠습니다: ${gone?.name || "이미지"}. 저장하기 전에는 '되돌리기'로 되살릴 수 있습니다.`);
+              }}
             />
           </FitPage>
         </section>

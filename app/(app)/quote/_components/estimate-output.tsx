@@ -451,6 +451,7 @@ export function EstimateDocument({
   blank = false,
   highlight,
   onMoveStamp,
+  onRemoveStamp,
   activeStamp,
 }: {
   estimate: Estimate;
@@ -460,6 +461,8 @@ export function EstimateDocument({
   highlight?: ReadonlySet<string>;
   /** 주면 추가 직인을 끌어 옮길 수 있다('견적서' 메뉴 미리보기). 위치는 견적서 한 장 기준 %다 */
   onMoveStamp?: (id: string, x: number, y: number) => void;
+  /** 주면 고른 직인 · 이미지 오른쪽 위에 [×] 가 나와 지운다 */
+  onRemoveStamp?: (id: string) => void;
   /** 고르고 있는 직인(테두리로 표시) */
   activeStamp?: string;
 }) {
@@ -504,7 +507,7 @@ export function EstimateDocument({
       >
         <ComparisonBody estimate={estimate} template={template} edit={edit} blank={blank} />
         {template.stamps.map((stamp) => (
-          <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} />
+          <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} onRemove={onRemoveStamp} />
         ))}
       </article>
     );
@@ -869,23 +872,28 @@ export function EstimateDocument({
       </table>
       {/* 원하는 자리에 찍는 직인(2026-12-07 회사 피드백). 견적서 위에 겹쳐 그려 화면 · PDF · 인쇄에 같은 자리로 나온다 */}
       {template.stamps.map((stamp) => (
-        <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} />
+        <StampMark key={stamp.id} stamp={stamp} page={page} active={stamp.id === activeStamp} onMove={onMoveStamp} onRemove={onRemoveStamp} />
       ))}
     </article>
   );
 }
 
-/** 추가 직인 하나. onMove 가 있으면 끌어 옮긴다(마우스 · 터치, 방향키로 1%씩) */
+/**
+ * 추가 직인 · 이미지 하나. onMove 가 있으면 끌어 옮긴다(마우스 · 터치, 방향키로 1%씩).
+ * onRemove 가 있으면 고르거나 마우스를 올렸을 때 오른쪽 위에 [×] 가 나와 바로 지운다(Delete · Backspace 키도, 2026-12-08 담당자 요청).
+ */
 function StampMark({
   stamp,
   page,
   active,
   onMove,
+  onRemove,
 }: {
   stamp: Stamp;
   page: React.RefObject<HTMLElement | null>;
   active: boolean;
   onMove?: (id: string, x: number, y: number) => void;
+  onRemove?: (id: string) => void;
 }) {
   const clamp = (v: number) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
   const moveTo = (clientX: number, clientY: number) => {
@@ -900,33 +908,53 @@ function StampMark({
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={stamp.image} alt="" aria-hidden className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 object-contain" style={style} />;
   }
+  const label = stamp.name || (stamp.kind === "image" ? "이미지" : "직인");
   return (
-    <button
-      type="button"
-      aria-label={`${stamp.name || "직인"} 위치 옮기기 (끌거나 방향키)`}
-      title={`${stamp.name || "직인"} · 끌어서 옮깁니다`}
-      className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-move touch-none rounded-md p-0 outline-none ${
-        active ? "ring-2 ring-brand-sky ring-offset-1" : "hover:ring-2 hover:ring-brand-sky/50"
-      } focus-visible:ring-2 focus-visible:ring-brand-sky`}
-      style={style}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        e.currentTarget.focus();
-      }}
-      onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) moveTo(e.clientX, e.clientY);
-      }}
-      onKeyDown={(e) => {
-        const step = e.shiftKey ? 5 : 1;
-        const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
-        if (!d || !onMove) return;
-        e.preventDefault();
-        onMove(stamp.id, clamp(stamp.x + d[0]), clamp(stamp.y + d[1]));
-      }}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={stamp.image} alt="" draggable={false} className={`pointer-events-none block w-full object-contain ${stamp.kind === "image" ? "h-auto" : "h-full"}`} />
-    </button>
+    <div className="group absolute -translate-x-1/2 -translate-y-1/2" style={style}>
+      <button
+        type="button"
+        aria-label={`${label} 위치 옮기기 (끌거나 방향키${onRemove ? ", Delete 키로 지우기" : ""})`}
+        title={`${label} · 끌어서 옮깁니다`}
+        className={`block size-full cursor-move touch-none rounded-md p-0 outline-none ${
+          active ? "ring-2 ring-brand-sky ring-offset-1" : "hover:ring-2 hover:ring-brand-sky/50"
+        } focus-visible:ring-2 focus-visible:ring-brand-sky`}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          e.currentTarget.focus();
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) moveTo(e.clientX, e.clientY);
+        }}
+        onKeyDown={(e) => {
+          if ((e.key === "Delete" || e.key === "Backspace") && onRemove) {
+            e.preventDefault();
+            onRemove(stamp.id);
+            return;
+          }
+          const step = e.shiftKey ? 5 : 1;
+          const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+          if (!d || !onMove) return;
+          e.preventDefault();
+          onMove(stamp.id, clamp(stamp.x + d[0]), clamp(stamp.y + d[1]));
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={stamp.image} alt="" draggable={false} className={`pointer-events-none block w-full object-contain ${stamp.kind === "image" ? "h-auto" : "h-full"}`} />
+      </button>
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={`${label} 지우기`}
+          title={`${label} 지우기`}
+          className={`absolute -top-2.5 -right-2.5 flex size-5 cursor-pointer items-center justify-center rounded-full border border-white bg-[#d93b3b] text-[13px] leading-none font-bold text-white shadow focus-visible:opacity-100 ${
+            active ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+          }`}
+          onClick={() => onRemove(stamp.id)}
+        >
+          ×
+        </button>
+      )}
+    </div>
   );
 }
