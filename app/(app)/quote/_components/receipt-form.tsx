@@ -639,9 +639,30 @@ export function ReceiptForm({ today }: { today: string }) {
                 {/* 주소: [주소 검색]으로 고르면 주소와 도/광역시 · 시/군/구 · 구가 정해진 꼴로 채워지고, 상세주소에 건물명 · 동 · 호수를 덧붙인다.
                     저장은 상세주소 칸 하나에 '주소 + 상세주소'를 합쳐서(배차 · 이력이 그대로 읽음). 2026-12-09 담당자 요청 배치 */}
                 <AddressFields value={input.addressDetail} onChange={(v) => set("addressDetail", v)} onRegion={applyRegion} error={errors.addressDetail} hl={FIELD_HL.addressDetail}>
-                  {text("sido", "도/광역시")}
-                  {text("sigungu", "시/군/구")}
-                  {text("district", "구 (시 아래)")}
+                  {/* 도/광역시 · 시/군/구 · 구(시 아래)를 한 칸에 나란히(검색으로 채워짐, 직접 고쳐도 됨) */}
+                  <Field group label="지역 (시·도 · 시/군/구 · 구)" hl={FIELD_HL.sido}>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          ["sido", "시·도"],
+                          ["sigungu", "시/군/구"],
+                          ["district", "구"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <input
+                          key={key}
+                          className={`${inputClass} min-w-0 px-2.5`}
+                          type="text"
+                          autoComplete="off"
+                          placeholder={label}
+                          aria-label={label}
+                          aria-invalid={Boolean(errors[key])}
+                          value={input[key]}
+                          onChange={(e) => set(key, e.target.value)}
+                        />
+                      ))}
+                    </div>
+                  </Field>
                 </AddressFields>
               </div>
 

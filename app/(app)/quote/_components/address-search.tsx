@@ -138,8 +138,7 @@ const joinAddress = (base: string, extra: string) => [base.trim(), extra.trim()]
 /**
  * 접수 주소 칸 묶음(2026-12-09 담당자 요청 배치):
  *   [주소 * (검색 결과: 도로명 + 번호, 건물 이름) | 🔍 주소 검색]
- *   [도/광역시] [시/군/구] [구]   ← children(검색으로 채워짐)
- *   [상세주소: 건물명 · 동 · 호수 등]
+ *   [지역: 도/광역시 · 시/군/구 · 구 ← children(검색으로 채워짐)] [상세주소: 건물명 · 동 · 호수 등(2칸)]
  * 저장은 지금처럼 상세주소 칸 하나(value)에 '주소 + 상세주소'를 합쳐서 한다(배차 · 이력이 그대로 읽게).
  * 거래처 불러오기 · 임시저장 · 이전 접수 복사로 값이 바깥에서 바뀌면 나눌 수 없어 전부 주소 칸에 넣는다.
  */
@@ -196,7 +195,8 @@ export function AddressFields({
         </div>
       </Field>
       {children}
-      <Field label="상세주소" className={wide} hl={hl}>
+      {/* 지역(1칸) 옆에 상세주소(2칸): 한 줄로 합쳐 접수 칸이 스크롤 없이 들어오게(2026-12-09 담당자 요청) */}
+      <Field label="상세주소" className="min-[720px]:col-span-2" hl={hl}>
         <input
           className={inputClass}
           type="text"
