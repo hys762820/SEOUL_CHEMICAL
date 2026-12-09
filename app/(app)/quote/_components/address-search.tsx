@@ -7,7 +7,7 @@
 import { useRef, useState, useTransition } from "react";
 import type { AddressHit } from "../_adapters/address-search/types";
 import { searchAddressAction } from "../_lib/actions";
-import { buttonClass, inputClass, primaryButtonClass, smallSecondaryButtonClass } from "./fields";
+import { buttonClass, inputClass, primaryButtonClass } from "./fields";
 import { Modal } from "./modal";
 
 export function AddressSearchButton({ onPick }: { onPick: (hit: AddressHit) => void }) {
@@ -46,15 +46,16 @@ export function AddressSearchButton({ onPick }: { onPick: (hit: AddressHit) => v
 
   return (
     <>
+      {/* 상세주소 칸 바로 오른쪽의 남색 주요 버튼(2026-12-09 담당자 요청: 잘 보이게, 큰 막대 모양은 별로라 흔한 '주소 검색' 버튼 배치로) */}
       <button
         type="button"
-        className={smallSecondaryButtonClass}
         onClick={() => {
           setOpen(true);
           setTimeout(() => inputRef.current?.focus(), 50);
         }}
+        className={`${primaryButtonClass} h-11 flex-none px-4`}
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>

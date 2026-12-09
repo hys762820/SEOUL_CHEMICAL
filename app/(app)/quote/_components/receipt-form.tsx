@@ -642,16 +642,24 @@ export function ReceiptForm({ today }: { today: string }) {
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
                 {text("fax", "팩스", { type: "tel", required: true })}
-                {/* 주소: [주소 검색]으로 고르면 아래 4칸이 정해진 꼴로 채워진다(2026-12-09 팀원 제안). 직접 쳐도 된다 */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-[560px]:col-span-2 min-[720px]:col-span-3">
-                  <span className="text-[13.5px] font-bold text-ink">주소</span>
-                  <AddressSearchButton onPick={applyAddress} />
-                  <span className="text-[12px] text-faint">아파트 이름 · 동네로 찾아 고르면 아래 칸이 채워집니다. 동 · 호수 등은 상세주소 뒤에 덧붙이세요.</span>
-                </div>
+                {/* 주소: 상세주소 옆 [주소 검색]으로 고르면 4칸이 정해진 꼴로 채워진다(2026-12-09 팀원 제안). 직접 쳐도 된다 */}
                 {text("sido", "도/광역시")}
                 {text("sigungu", "시/군/구")}
                 {text("district", "구 (시 아래)")}
-                {text("addressDetail", "상세주소", { required: true, className: "min-[560px]:col-span-2 min-[720px]:col-span-3" })}
+                <Field label="상세주소" required error={errors.addressDetail} className="min-[560px]:col-span-2 min-[720px]:col-span-3" hl={FIELD_HL.addressDetail}>
+                  <div className="flex gap-2">
+                    <input
+                      className={`${inputClass} min-w-0 flex-1`}
+                      type="text"
+                      autoComplete="off"
+                      placeholder="[주소 검색]으로 찾거나 직접 입력 · 동 · 호수는 뒤에 덧붙이기"
+                      aria-invalid={Boolean(errors.addressDetail)}
+                      value={input.addressDetail}
+                      onChange={(e) => set("addressDetail", e.target.value)}
+                    />
+                    <AddressSearchButton onPick={applyAddress} />
+                  </div>
+                </Field>
               </div>
 
               {conflicts.length > 0 && selected && (
