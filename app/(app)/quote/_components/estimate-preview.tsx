@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { VAT_LABEL, type Estimate, type VatMode } from "../_lib/estimate";
 import { EstimateDocument, FaxButton, usePdfEstimate, usePrintEstimate } from "./estimate-output";
-import { PresetPicker, useTemplate } from "./estimate-template";
+import { FavoritePresets, PresetPicker, useTemplate } from "./estimate-template";
 import { headButtonClass } from "./fields";
 import { FitPage } from "./fit-page";
 import { Modal } from "./modal";
@@ -83,6 +83,8 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
           {/* FAX 보내기(회사 피드백). 내려받기(PDF · 인쇄)는 같은 버튼 오른쪽 ▾ 에 */}
           <FaxButton fax={estimate.recipient.fax} disabled={empty} onPrint={print} onPdf={() => void pdf.savePdf()} pdfBusy={pdf.busy} />
         </span>
+        {/* 즐겨찾는 양식을 바로 고르는 줄(있을 때만) */}
+        <FavoritePresets className="w-full justify-end" />
         {/* 부가세는 세 가지 중 하나를 누른다. */}
         <div
           role="radiogroup"

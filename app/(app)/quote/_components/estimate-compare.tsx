@@ -11,7 +11,8 @@
 
 import {
   bankRows,
-  conditionLines,
+  ownConditionLines,
+  templateConditionLines,
   estimateRows,
   estimateTotals,
   koreanDate,
@@ -50,9 +51,10 @@ export function compareNoteGroups(estimate: Estimate, template: EstimateTemplate
   return {
     // 접수에서 들어온 견적조건이 먼저, 양식의 유효기간 · 고정문구는 그 아래(2026-12-08 담당자 요청)
     conditions: [
-      ...conditionLines(estimate, { ...template, conditionNotes: "" }),
+      ...ownConditionLines(estimate),
       ...(withValidity && template.validity.trim() ? [`유효기간 : ${template.validity.trim()}`] : []),
-      ...conditionLines({ ...estimate, conditions: "" }, template),
+      // 양식 문구 번호는 위 견적조건 다음부터 이어 매긴다
+      ...templateConditionLines(estimate, template),
     ],
     remarks: remarkLines(estimate, template),
   };

@@ -10,7 +10,8 @@ import {
   FONT_CSS,
   TEMP_NOTICE,
   VAT_LABEL,
-  conditionLines,
+  ownConditionLines,
+  templateConditionLines,
   estimateRows,
   estimateTotals,
   koreanDate,
@@ -477,7 +478,8 @@ export function EstimateDocument({
   const to = estimate.recipient;
   const setTo = (key: keyof Estimate["recipient"], value: string) => edit?.set("recipient", { ...to, [key]: value });
   const money = (value: number) => (value ? won(value) : "");
-  const conditions = conditionLines({ ...estimate, conditions: "" }, template);
+  // 양식 문구는 접수에서 온 견적조건 번호 다음부터 이어 매긴다(내용 없는 번호 줄은 뺌)
+  const conditions = templateConditionLines(estimate, template);
   const remarks = remarkLines({ ...estimate, remarks: "" }, template);
   const bank = bankRows(template);
   // 머리글 칸(품명, 상호 등)의 굵기는 양식에서 정한다.
@@ -807,10 +809,7 @@ export function EstimateDocument({
               {edit ? (
                 <Inline label="견적조건" multiline value={estimate.conditions} onChange={(v) => edit.set("conditions", v)} />
               ) : (
-                estimate.conditions
-                  .split("\n")
-                  .filter((l) => l.trim())
-                  .map((l, i) => <p key={i}>{l}</p>)
+                ownConditionLines(estimate).map((l, i) => <p key={i}>{l}</p>)
               )}
               {conditions.map((l, i) => (
                 <p key={`fixed-${i}`} className={edit ? "text-muted" : ""}>

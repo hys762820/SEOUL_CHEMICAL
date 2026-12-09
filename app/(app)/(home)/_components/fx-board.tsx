@@ -3,7 +3,7 @@
 // 관세환율 네 칸 + 칸을 누르면 뜨는 팝업(2026-12-06 담당자 요청).
 //   칸: 둥근 국기 · 통화 · 통화 이름, 오른쪽 큰 환율 · 지난주 대비(▲ 빨강 / ▼ 파랑, 원 · %). 마우스를 올리면 '추이 보기 ›'.
 //   팝업: 이번 주 환율 · 적용 기간 · 지난주 대비, 최근 12주 추이 선 그림(점에 마우스를 올리면 그 주 값), 12주 최고 · 최저 · 평균,
-//         '주별 값 보기'(표), 관세청 화면 바로가기. Esc · 바깥 · 닫기 버튼으로 닫는다.
+//         '주별 값 보기'(누르면 팝업이 옆으로 넓어지며 오른쪽에 표), 관세청 화면 바로가기. Esc · 바깥 · 닫기 버튼으로 닫는다.
 // 값은 서버(fx-strip.tsx)가 넘겨준 것만 쓴다.
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -43,9 +43,10 @@ function Change({ diff, pct, base, className = "" }: { diff: number | null; pct:
   );
 }
 
+/** 국기: 각진 직사각형으로 국기 전체가 보이게(2026-12-08 담당자 요청: 동그라미 안에서 잘려 보임 → 모서리도 각지게). size 는 너비(높이는 2:3 비율) */
 function RoundFlag({ code, size }: { code: FxCode; size: string }) {
   return (
-    <span className={`flex ${size} flex-none items-center justify-center overflow-hidden rounded-full shadow-[0_0_0_1px_rgba(31,42,97,0.1),0_1px_3px_rgba(31,42,97,0.12)] [&>svg]:h-full [&>svg]:w-auto [&>svg]:max-w-none [&>svg]:rounded-none [&>svg]:shadow-none`}>
+    <span className={`flex ${size} flex-none overflow-hidden rounded-none shadow-[0_0_0_1px_rgba(31,42,97,0.12),0_1px_3px_rgba(31,42,97,0.12)] [&>svg]:h-auto [&>svg]:w-full [&>svg]:rounded-none [&>svg]:shadow-none`}>
       <Flag code={code} />
     </span>
   );
@@ -67,26 +68,32 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
               onClick={() => setOpen(r.code)}
               aria-haspopup="dialog"
               aria-label={`${CURRENCY[r.code]} 관세환율 자세히 보기`}
-              className={`group home-reveal flex min-w-0 cursor-pointer items-center gap-3 px-5 py-[clamp(12px,calc((100dvh_-_730px)/16_+_12px),17px)] text-left transition-colors duration-200 hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${FX_CELL}`}
+              className={`group home-reveal flex min-w-0 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-1.5 text-left transition-colors duration-200 hover:bg-white hover:shadow-[0_1px_3px_rgba(16,24,64,0.08)] focus-visible:outline-2 focus-visible:outline-brand-sky ${FX_CELL}`}
               style={{ animationDelay: `${120 + i * 70}ms` }}
             >
-              <RoundFlag code={r.code} size="size-8" />
+              <RoundFlag code={r.code} size="w-[24px]" />
               <span className="min-w-0">
-                <span className="flex items-center gap-1.5 text-[14px] leading-tight font-bold tracking-[0.02em] text-ink">
+                <span className="flex items-center gap-1.5 text-[12.5px] leading-tight font-medium tracking-[0.06em] text-muted">
                   {r.code}
                   {isSample && <span className="rounded bg-[#f1f3f7] px-1 text-[10px] font-semibold tracking-normal text-faint">샘플</span>}
                 </span>
-                <span className="mt-0.5 block truncate text-[11.5px] text-faint">
-                  <span className="group-hover:hidden">{CURRENCY[r.code]}</span>
-                  <span className="hidden font-semibold text-brand-navy group-hover:inline">추이 보기 ›</span>
-                </span>
+                {/* 통화 이름 작은 글씨는 뺐다(2026-12-08 담당자 요청). 이름은 버튼 설명(aria-label)과 팝업에 있다 */}
               </span>
-              <span className="ml-auto flex-none text-right">
-                <span className="block text-[21px] leading-none font-bold tracking-[-0.025em] text-ink tabular-nums">
+              {/* 칸에는 오름 · 내림 표시와 환율만(2026-12-08 담당자 요청: 변동 폭 · % 는 눌러서 보는 자세히 보기에) */}
+              <span className="flex flex-none items-center gap-1 whitespace-nowrap">
+                {diff !== null && diff !== 0 && (
+                  <span
+                    className={`text-[8.5px] leading-none ${diff > 0 ? "text-[#d0352b]" : "text-[#2f6fd0]"}`}
+                    aria-label={`지난주보다 ${diff > 0 ? "오름" : "내림"}${pct !== null ? ` ${Math.abs(pct).toFixed(1)}%` : ""}`}
+                    title={`지난주보다 ${fmt(Math.abs(diff), r.rate ?? 0)}원 ${diff > 0 ? "오름" : "내림"}`}
+                  >
+                    {diff > 0 ? "▲" : "▼"}
+                  </span>
+                )}
+                <span className="text-[16.5px] leading-none font-semibold tracking-[-0.02em] text-ink tabular-nums">
                   {r.rate !== null ? <CountUp value={r.rate} decimals={r.rate < 1 ? 4 : 2} /> : "—"}
-                  <span className="ml-0.5 text-[11.5px] font-semibold tracking-normal text-faint">원</span>
+                  <span className="ml-0.5 text-[11.5px] font-normal tracking-normal text-faint">원</span>
                 </span>
-                <Change diff={diff} pct={pct} base={r.rate ?? 0} className="mt-1.5 block text-[11.5px] font-semibold whitespace-nowrap tabular-nums" />
               </span>
             </button>
           );
@@ -114,6 +121,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
   const hi = series.length ? series.reduce((a, b) => (b.value > a.value ? b : a)) : null;
   const lo = series.length ? series.reduce((a, b) => (b.value < a.value ? b : a)) : null;
   const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  const [showTable, setShowTable] = useState(false);
 
   return (
     <dialog
@@ -121,12 +129,15 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
       aria-labelledby="fx-dialog-title"
-      className="m-auto w-[min(600px,calc(100vw-24px))] rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px]"
+      className={`m-auto rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] transition-[width] duration-200 backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px] ${
+        showTable ? "w-[min(1000px,calc(100vw-24px))]" : "w-[min(600px,calc(100vw-24px))]"
+      }`}
     >
+      <div className={showTable ? "grid min-[860px]:grid-cols-[600px_minmax(0,1fr)]" : ""}>
       <div className="px-6 pt-5 pb-6 max-[560px]:px-4">
         {/* 머리: 국기 · 통화 · 이름 · 닫기 */}
         <div className="flex items-center gap-3">
-          <RoundFlag code={rate.code} size="size-10" />
+          <RoundFlag code={rate.code} size="w-[44px]" />
           <div className="min-w-0">
             <h2 id="fx-dialog-title" className="text-[18px] leading-tight font-bold tracking-[-0.02em]">
               {rate.code} <span className="font-semibold text-muted">{CURRENCY[rate.code]}</span>
@@ -187,44 +198,26 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
           </dl>
         )}
 
-        {/* 주별 값(표) */}
+        {/* 주별 값: 누르면 팝업이 옆으로 넓어지며 오른쪽에 표가 나온다(2026-12-08 담당자 요청: 아래로 길어지지 않게) */}
         {series.length > 0 && (
-          <details className="group/table mt-3">
-            <summary className="flex cursor-pointer list-none items-center gap-1 text-[12.5px] font-semibold text-brand-navy select-none">
-              주별 값 보기
-              <span className="transition-transform group-open/table:rotate-90" aria-hidden="true">
-                ›
-              </span>
-            </summary>
-            <div className="mt-2 max-h-[180px] overflow-y-auto rounded-lg border border-line-soft">
-              <table className="w-full text-[12.5px] tabular-nums">
-                <thead className="sticky top-0 bg-[#f6f8fb] text-muted">
-                  <tr>
-                    <th className="px-3 py-1.5 text-left font-semibold">적용 주</th>
-                    <th className="px-3 py-1.5 text-right font-semibold">환율(원)</th>
-                    <th className="px-3 py-1.5 text-right font-semibold">전주 대비</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...series].reverse().map((p, i, arr) => {
-                    const prev = arr[i + 1]?.value;
-                    const d = prev !== undefined ? p.value - prev : null;
-                    return (
-                      <tr key={p.date} className="border-t border-line-soft">
-                        <td className="px-3 py-1.5">
-                          {md(p.date)} ~ {md(weekEnd(p.date))}
-                        </td>
-                        <td className="px-3 py-1.5 text-right font-semibold">{fmt(p.value, base)}</td>
-                        <td className="px-3 py-1.5 text-right">
-                          <Change diff={d} pct={d !== null && prev ? (d / prev) * 100 : null} base={base} className="text-[12px] font-semibold" />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </details>
+          <button
+            type="button"
+            aria-expanded={showTable}
+            // 2026-12-09 담당자 요청: 더 눈에 띄게 · 더 깔끔한 말로('주별 값 보기' → '주간 내역')
+            className={`mt-3 inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3.5 text-[13px] font-bold transition-colors select-none focus-visible:outline-2 focus-visible:outline-brand-sky ${
+              showTable ? "border-brand-navy bg-brand-navy text-white hover:bg-[#2a3775]" : "border-[#cfd8e6] bg-white text-brand-navy hover:border-brand-navy hover:bg-[#f2f6fc]"
+            }`}
+            onClick={() => setShowTable((v) => !v)}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3.5" y="4.5" width="17" height="16" rx="2" />
+              <path d="M3.5 9.5h17M8 3v3M16 3v3M7.5 13.5h3M13.5 13.5h3M7.5 17h3" />
+            </svg>
+            {showTable ? "주간 내역 닫기" : "주간 내역"}
+            <span className={`text-[15px] leading-none transition-transform ${showTable ? "rotate-180" : ""}`} aria-hidden="true">
+              ›
+            </span>
+          </button>
         )}
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line-soft pt-3 text-[11.5px] text-faint">
@@ -233,6 +226,56 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
             관세청 주간환율 ↗
           </a>
         </div>
+      </div>
+      {/* 오른쪽: 주별 값 표(왼쪽과 같은 높이, 넘치면 표 안에서 내림). 좁은 화면에서는 아래에 */}
+      {showTable && series.length > 0 && (
+        // 넓은 화면에서는 높이를 왼쪽에 맞춘다(h-0 + min-h-full: 표가 길어도 팝업 높이를 늘리지 않는다)
+        <div className="flex min-h-0 flex-col border-line-soft px-5 pt-5 pb-6 min-[860px]:h-0 min-[860px]:min-h-full min-[860px]:border-l max-[859px]:border-t">
+          <p className="flex items-baseline justify-between text-[13px] font-bold text-muted">
+            주간 내역<span className="text-[11.5px] font-medium text-faint">최근 {series.length}주 · 위가 최신</span>
+          </p>
+          {/* 2026-12-09 담당자 요청: 보기 좋게. 이번 주 줄 강조, 전주 대비는 색 배지(▲ 빨강 · ▼ 파랑) + 옅은 %, 줄마다 환율 크기 막대 */}
+          <div className="mt-2 min-h-0 flex-1 overflow-y-auto max-[859px]:max-h-[260px]">
+            <ul className="grid gap-1">
+              {[...series].reverse().map((p, i, arr) => {
+                const prev = arr[i + 1]?.value;
+                const d = prev !== undefined ? p.value - prev : null;
+                const pct = d !== null && prev ? (d / prev) * 100 : null;
+                const cur = i === 0;
+                const span = hi && lo && hi.value !== lo.value ? (p.value - lo.value) / (hi.value - lo.value) : 0.5;
+                return (
+                  <li key={p.date} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-3 py-2 tabular-nums ${cur ? "bg-[#eaf4fb] ring-1 ring-[#cfe6f5]" : "hover:bg-[#f6f8fb]"}`}>
+                    <span className="w-[92px] text-[12px] text-muted">
+                      {md(p.date)} ~ {md(weekEnd(p.date))}
+                      {cur && <span className="ml-1.5 rounded bg-brand-sky px-1 text-[10px] font-bold text-white">이번 주</span>}
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <span className="h-1 flex-1 overflow-hidden rounded-full bg-[#e8edf4]" aria-hidden="true">
+                        <span className={`block h-full rounded-full ${cur ? "bg-brand-sky" : "bg-[#b7c6db]"}`} style={{ width: `${20 + span * 80}%` }} />
+                      </span>
+                      <b className="w-[64px] text-right text-[13px] font-bold text-ink">{fmt(p.value, base)}</b>
+                    </span>
+                    <span className="flex w-[96px] items-center justify-end gap-1">
+                      {d === null ? (
+                        <span className="text-[11.5px] text-faint">—</span>
+                      ) : d === 0 ? (
+                        <span className="text-[11.5px] text-faint">변동 없음</span>
+                      ) : (
+                        <>
+                          <span className={`rounded px-1.5 py-px text-[11.5px] font-bold ${d > 0 ? "bg-[#fdeeee] text-[#d0352b]" : "bg-[#eaf1fc] text-[#2f6fd0]"}`}>
+                            {d > 0 ? "▲" : "▼"} {fmt(Math.abs(d), base)}
+                          </span>
+                          {pct !== null && <span className="text-[10.5px] text-faint">{Math.abs(pct).toFixed(1)}%</span>}
+                        </>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
       </div>
     </dialog>
   );

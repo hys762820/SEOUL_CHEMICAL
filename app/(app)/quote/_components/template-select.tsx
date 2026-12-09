@@ -3,7 +3,7 @@
 // 견적서 양식 고르기(2026-12-07 담당자 요청: 양식이 많아져도 목록이 아래로 길게 늘어져 화면을 가리지 않게).
 // - 목록 높이를 6줄쯤으로 고정하고 그 안에서 내린다. 양식이 7개 이상이면 맨 위에 '양식 이름 검색' 칸.
 // - 아래 공간이 모자라면 위로 펼친다. 방향키 · Enter · Esc 로 고르고, 바깥을 누르면 닫힌다.
-// - 맨 위 '기본 양식'에는 '자동 적용' 표시(새 접수에 저절로 쓰는 양식).
+// - 맨 위 '기본 양식'(새 접수에 저절로 쓰는 양식). '자동 적용' 표시는 2026-12-09 담당자 요청으로 뺐다.
 // - 자사 견적 · 비교견적(2026-12-08): 양식마다 group 이 있으면 목록 위에 [전체 · 자사 견적 · 비교견적] 으로 거른다.
 //   부르는 쪽이 group 을 정해 주면(‘견적서’ 메뉴 위 버튼) 그 묶음만 보이고 목록 위 버튼은 없다.
 
@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 export type TemplateGroup = "own" | "compare";
 /** tag: 목록에 붙는 작은 표시(비교견적 디자인 이름 등). 같은 tag 끼리 모아 보여 준다 */
-export type TemplateOption = { id: string; name: string; group?: TemplateGroup; tag?: string };
+export type TemplateOption = { id: string; name: string; group?: TemplateGroup; tag?: string; favorite?: boolean };
 export const GROUP_LABEL: Record<TemplateGroup, string> = { own: "자사 견적", compare: "비교견적" };
 
 /** 검색 칸을 보여 주는 양식 수(기본 양식 제외) */
@@ -28,6 +28,7 @@ export function TemplateSelect({
   className = "",
   group,
   defaultGroup = "own",
+  onToggleFavorite,
 }: {
   /** 고른 양식 id. ""이면 기본 양식 */
   value: string;
@@ -42,6 +43,8 @@ export function TemplateSelect({
   group?: TemplateGroup;
   /** 기본 양식이 어느 묶음인지(기본 양식의 디자인) */
   defaultGroup?: TemplateGroup;
+  /** 주면 줄마다 별(즐겨찾기) 단추가 생긴다. 즐겨찾기한 양식은 목록 위쪽에 모인다 */
+  onToggleFavorite?: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -55,7 +58,9 @@ export function TemplateSelect({
 
   const [tab, setTab] = useState<TemplateGroup | "all">("all");
   // 저장 양식이 많아도 찾기 쉽게: 디자인(tag)별로 모으고 그 안에서 이름 순(2026-12-08 담당자 요청)
-  const sorted = [...options].sort((a, b) => (a.tag ?? "").localeCompare(b.tag ?? "", "ko") || a.name.localeCompare(b.name, "ko"));
+  const sorted = [...options].sort(
+    (a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || (a.tag ?? "").localeCompare(b.tag ?? "", "ko") || a.name.localeCompare(b.name, "ko"),
+  );
   const all: TemplateOption[] = [{ id: "", name: "기본 양식", group: defaultGroup }, ...sorted];
   const q = query.trim().toLowerCase();
   const filter = group ?? tab;
@@ -141,7 +146,6 @@ export function TemplateSelect({
         onClick={toggle}
       >
         <span className="min-w-0 flex-1 truncate text-left">{current.name}</span>
-        {current.id === "" && <AutoBadge />}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}>
           <path d="m6 9 6 6 6-6" />
         </svg>
@@ -169,18 +173,34 @@ export function TemplateSelect({
             </div>
           )}
           {showSearch && (
-            <div className="border-b border-line-soft p-2">
+            <div className="relative border-b border-line-soft p-2">
+              {/* 검색 칸: 안내 글 대신 이력관리 검색 칸과 같은 돋보기 그림(2026-12-08 담당자 요청) */}
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-4.5 -translate-y-1/2 text-faint"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
               <input
                 ref={search}
+                type="search"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setActive(0);
                 }}
-                placeholder="양식 이름 · 디자인 검색"
-                aria-label="양식 이름 검색"
+                aria-label="양식 검색(이름 · 디자인)"
                 aria-controls={`${id}-list`}
-                className="h-8 w-full rounded-md border border-line bg-[#f6f8fb] px-2.5 text-[13px] outline-none focus:border-brand-sky focus:bg-white"
+                className="h-8 w-full rounded-md border border-line bg-[#f6f8fb] pr-2.5 pl-8 text-[13px] outline-none focus:border-brand-sky focus:bg-white"
               />
             </div>
           )}
@@ -205,7 +225,22 @@ export function TemplateSelect({
                   </span>
                   <span className="min-w-0 flex-1 truncate">{option.name}</span>
                   {/* 디자인 이름 표시는 뺐다(2026-12-08 담당자 요청). 정렬 · 검색에는 그대로 쓴다 */}
-                  {option.id === "" && <AutoBadge />}
+                  {onToggleFavorite && option.id && (
+                    <button
+                      type="button"
+                      aria-label={option.favorite ? `${option.name} 즐겨찾기 빼기` : `${option.name} 즐겨찾기`}
+                      aria-pressed={Boolean(option.favorite)}
+                      title={option.favorite ? "즐겨찾기 빼기" : "즐겨찾기(자주 쓰는 양식)"}
+                      className={`flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-[15px] leading-none ${option.favorite ? "text-[#e0a100]" : "text-[#c5cbd6] hover:text-[#e0a100]"}`}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleFavorite(option.id);
+                      }}
+                    >
+                      {option.favorite ? "★" : "☆"}
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -216,13 +251,5 @@ export function TemplateSelect({
         </div>
       )}
     </div>
-  );
-}
-
-function AutoBadge() {
-  return (
-    <span className="shrink-0 rounded border border-[#bfe0f0] bg-[#eef8fd] px-1.5 py-px text-[10.5px] font-bold text-[#17739c]" title="새 접수의 견적서에 자동으로 적용되는 양식">
-      자동 적용
-    </span>
   );
 }

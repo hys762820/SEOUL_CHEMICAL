@@ -20,6 +20,8 @@ import {
   groupOf,
   presetOptions,
   renamePreset,
+  toggleFavorite,
+  useFavorites,
   savePreset,
   saveVersion,
   usePresets,
@@ -47,6 +49,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
   const owner = useTemplateOwner();
   const versions = useVersions();
   const presets = usePresets();
+  const favorites = useFavorites();
   /** 고치는 양식: ""이면 기본 양식, 아니면 이름 붙인 양식 id */
   const [presetId, setPresetId] = useState("");
   const preset = presets.find((p) => p.id === presetId);
@@ -238,10 +241,11 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
               size="xs"
               label="편집할 양식"
               value={preset ? presetId : ""}
-              options={presetOptions(presets)}
+              options={presetOptions(presets, favorites)}
               group={group}
               defaultGroup={defaultGroup}
               onChange={switchTo}
+              onToggleFavorite={(id) => toggleFavorite(owner, id)}
             />
             {/* 고른 양식의 이름 변경 · 삭제는 목록 바로 옆에서(2026-12-08 담당자 요청) */}
             {preset && (
@@ -621,16 +625,17 @@ function SaveChoice({
   onNew: () => void;
 }) {
   const option = (title: string, detail: string, onClick: () => void, opts: { disabled?: boolean; primary?: boolean } = {}) => (
+    // 설명 글은 화면에 쓰지 않고 마우스를 올렸을 때만 보인다(2026-12-08 담당자 요청: 작은 글씨 없애기)
     <button
       type="button"
       disabled={opts.disabled}
+      title={detail}
       className={`flex w-full cursor-pointer flex-col items-start gap-0.5 rounded-lg border px-4 py-3 text-left disabled:cursor-not-allowed disabled:opacity-50 ${
         opts.primary ? "border-brand-navy bg-[#f3f5fb] hover:bg-[#e9edf8]" : "border-line bg-white hover:bg-brand-sky-pale"
       }`}
       onClick={onClick}
     >
       <span className="text-[14px] font-bold text-ink">{title}</span>
-      <span className="text-[12.5px] text-muted">{detail}</span>
     </button>
   );
   return (
