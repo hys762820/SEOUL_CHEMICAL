@@ -9,6 +9,7 @@ import { dotDate } from "./view";
 import { bodyMentions, isHs6Only } from "../_lib/match-labels";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { isVisibleRuleOnly, ruleNotesOf } from "../_lib/india-rules";
+import { DRAFT_LABEL } from "../_lib/vn-drafts";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -24,6 +25,22 @@ const INDIA_QCO_NOTE =
   "인도에서 팔리는 제품에 인도 표준(BIS) 인증을 의무로 거는 명령입니다. 한국으로 수입하는 물건에 바로 적용되는 규제는 아닙니다.";
 
 /** 철회된 인도 표준국 명령(86단계): 회색 "철회됨 (YYYY-MM-DD)". 84단계 "적용 끝남"과 같은 모양 */
+/** 법령 초안 의견수렴 구분(11단계): 포털 목록 구분 우선. 의견수렴 중이면 마감일까지 D-N(마감 시각은 추정하지 않음) */
+export function DraftStatusBadge({ status, to, today }: { status: "open" | "closed" | null; to: string | null; today: string }) {
+  const base = "inline-block w-fit rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+  if (status === "closed") return <span className={`${base} bg-line-soft text-muted`}>마감</span>;
+  if (status !== "open") return null;
+  const d = to ? Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null;
+  return <span className={`${base} bg-brand-navy text-white`}>의견수렴 중{d != null && d >= 0 ? ` D-${d}` : ""}</span>;
+}
+
+/** 법령 초안 관련 품목 칸 (i) */
+function draftItemNote(terms: readonly string[]): string {
+  if (terms.includes(DRAFT_LABEL.baseline)) return "처음 기준으로 등록한 초안이라 알림에 넣지 않았습니다. 마감일이 바뀌고 우리 품목·화학 규제와 관련 있으면 알립니다.";
+  if (terms.includes(DRAFT_LABEL.chem)) return "제목에 화학 규제 단어가 있어 관련 초안으로 봅니다. 우리 품목 이름은 제목에 없습니다.";
+  return "제목에서 우리 품목·화학 규제와의 관련을 찾지 못해 알림에 넣지 않는 초안입니다(목록에는 보입니다).";
+}
+
 export function WithdrawnBadge({ on }: { on: string }) {
   return <span className="inline-block rounded-full bg-line-soft px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-muted">철회됨 ({on})</span>;
 }
@@ -103,7 +120,7 @@ export function EffectiveBadge({ day, today }: { day: string; today: string }) {
  */
 export function overseasDate(r: OverseasRow, sort: OverseasSort): { label: string; value: string } {
   if (sort === "eff" || sort === "eff_old") return { label: "시행", value: dotDate(r.effectiveOn) };
-  return { label: r.isKotra ? "공개" : r.dateBasis === "개정일" ? "개정" : "공포", value: dotDate(r.publishedOn) };
+  return { label: r.isKotra ? "공개" : r.dateBasis === "개정일" ? "개정" : r.dateBasis === "게시일" ? "게시" : "공포", value: dotDate(r.publishedOn) };
 }
 
 export function OverseasDetail({
@@ -123,7 +140,33 @@ export function OverseasDetail({
   const retro = r.source === "eu-cellar" && Boolean(r.effectiveOn && r.publishedOn && r.effectiveOn < r.publishedOn);
   const lang = r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country];
   const kind = kindShort(r);
-  const boxes = r.isKotra
+  // 11단계: 베트남 정부 포털 법령 초안은 게시일 + 의견수렴 기간(시행일 상자 없음, 확정 법령과 헷갈리지 않게)
+  const draftBoxes = r.draft
+    ? [
+        {
+          label: "게시",
+          value: (
+            <span className="inline-flex items-center">
+              {dotDate(r.publishedOn)}
+              {r.dateNote && <InfoTip label="게시일" text={r.dateNote} />}
+            </span>
+          ),
+        },
+        {
+          label: "의견수렴",
+          value: (
+            <span className="inline-flex items-center">
+              {r.draft.commentFrom ? dotDate(r.draft.commentFrom) : "시작일 없음"} ~ {dotDate(r.draft.commentTo)}
+              <InfoTip label="의견수렴 기간" text="포털 목록의 시작일·마감일 그대로입니다(시각·시간대 표시 없음). 마감 여부는 포털의 목록 구분을 따릅니다." />
+            </span>
+          ),
+          badge: <DraftStatusBadge status={r.draft.status} to={r.draft.commentTo} today={today} />,
+        },
+      ]
+    : null;
+  const boxes = draftBoxes
+    ? draftBoxes
+    : r.isKotra
     ? [{ label: "공개", value: dotDate(r.publishedOn) }]
     : [
         {
@@ -181,7 +224,7 @@ export function OverseasDetail({
       />
       <DetailSection title="발행 기관">
         <p>
-          {r.issuer || r.siteKo}
+          {r.issuer || (r.draft ? "부처 미확인" : r.siteKo)}
           {r.docNumber && <span className="ml-2 text-muted">{r.source === "in-egazette" ? `관보 번호 ${r.docNumber}` : r.docNumber}</span>}
           {r.enactedOn && <span className="ml-2 text-muted">처음 제정 {dotDate(r.enactedOn)}</span>}
         </p>
@@ -191,6 +234,24 @@ export function OverseasDetail({
         )}
       </DetailSection>
       <DateBoxes boxes={boxes} />
+      {/* 11단계: 법령 초안 첨부(공식 파일 이름·링크만, 받지 않음) */}
+      {r.draft && (
+        <DetailSection title={`첨부 파일 ${r.draft.attachments.length}개`}>
+          {r.draft.attachments.length === 0 ? (
+            <p className="text-muted">없음</p>
+          ) : (
+            <ul className="space-y-0.5">
+              {r.draft.attachments.map((a) => (
+                <li key={a.url} className="break-all">
+                  <a href={a.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                    {a.name} ↗
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </DetailSection>
+      )}
       {/* 인도 표준국(86단계): IS 번호·제품 이름·QCO 이름·S.O. 번호·날짜(표 화면 그대로) */}
       {/* 시행 예정 줄이 보이는 줄이면 명령 이름·S.O. 는 합친 명령 줄의 것 */}
       {r.source === "in-bis" && (
@@ -257,6 +318,12 @@ export function OverseasDetail({
           <p className="inline-flex items-center">
             확인 필요
             <InfoTip label="대만 법령" text="관련 품목은 법령의 附表(첨부 PDF)를 직접 확인해야 알 수 있습니다." />
+          </p>
+        ) : r.draft && r.itemNos.length === 0 ? (
+          // 11단계: 법령 초안. 품목이 없으면 화학 규제 단어로 걸렸는지, 알림에 넣지 않는 까닭
+          <p className="inline-flex items-center">
+            {r.matchedTerms.includes(DRAFT_LABEL.chem) ? "화학 전반" : "-"}
+            <InfoTip label="법령 초안" text={draftItemNote(r.matchedTerms)} />
           </p>
         ) : r.isReference ? (
           <p className="inline-flex items-center">

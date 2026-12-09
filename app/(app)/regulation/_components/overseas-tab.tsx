@@ -12,6 +12,7 @@ import { searchTerms } from "../_lib/list-search";
 import { isHs6Only } from "../_lib/match-labels";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { isVisibleRuleOnly } from "../_lib/india-rules";
+import { DRAFT_LABEL } from "../_lib/vn-drafts";
 import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
@@ -62,7 +63,8 @@ export function OverseasTab({
     itemNames: !isHs6Only(r.matchedTerms) && r.itemNos.length > 1 ? r.itemNos.map((n) => nameOf.get(n) ?? String(n)) : undefined,
     // 86단계: 인도 IN_ALT 이름 중 용도가 다른 것(사료용 Common salt)으로 걸린 줄도 "확인 필요"
     // 87단계: 인도 관보 MSIHC 규칙 이름으로만 걸린 줄(품목 미확인)은 "화학 전반"
-    item: isVisibleRuleOnly(r.itemNos, r.matchedTerms) ? "화학 전반" : isHs6Only(r.matchedTerms) || inAltNotesOf(r.matchedTerms).some((n) => n.check) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
+    // 11단계: 법령 초안 중 품목 없이 화학 규제 단어로 걸린 줄도 "화학 전반"
+    item: isVisibleRuleOnly(r.itemNos, r.matchedTerms) || (r.draft && r.itemNos.length === 0 && r.matchedTerms.includes(DRAFT_LABEL.chem)) ? "화학 전반" : isHs6Only(r.matchedTerms) || inAltNotesOf(r.matchedTerms).some((n) => n.check) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
     title: r.titleKo ?? r.title,
     titleLang: r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country],
     // 86단계: 철회된 인도 표준국 명령은 회색 "철회됨 (날짜)"(지금 효력이 있는 명령처럼 보이지 않게)
