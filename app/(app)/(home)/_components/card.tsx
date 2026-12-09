@@ -65,6 +65,7 @@ export function Card({
   icon,
   title,
   meta,
+  action,
   href,
   linkLabel,
   external = false,
@@ -75,6 +76,8 @@ export function Card({
   icon: IconName;
   title: string;
   meta?: React.ReactNode;
+  /** 머리 오른쪽, › 앞에 두는 작은 버튼(예: 배차 카드의 '예시 화면') */
+  action?: React.ReactNode;
   href: string;
   linkLabel: string;
   external?: boolean;
@@ -94,6 +97,7 @@ export function Card({
         <Icon name={icon} size={18} className="text-brand-navy" />
         <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
         <span className="ml-auto min-w-0 truncate text-[11.5px] text-faint">{meta}</span>
+        {action}
         <OpenLink href={href} label={linkLabel} external={external} />
       </header>
       <div className="flex min-h-0 flex-1 flex-col px-5 pt-2.5 pb-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)]">{children}</div>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { BidCard } from "./_components/bid";
@@ -13,17 +12,14 @@ import { Snow } from "./_components/snow";
 import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 
 // 홈(2026-12-06 담당자가 준 그림대로, 1600×900 한 화면에 다 보이게):
-//   맨 위: 제목 '오늘의 브리핑' · 서울 시각 | 날짜 · (눈 예보 알림) · 오른쪽 [예시 화면]
+//   맨 위: 날짜 · 시각 · (예시 화면에서만 눈사람 · 눈 예보 알림) · 오른쪽 끝 관세환율. [예시 화면] 버튼은 '오늘 배차' 카드 머리
 //     ('입찰 확인' · '배차 확인' 버튼은 2026-12-08 담당자 요청으로 뺐다. 카드 머리의 › 로 들어간다)
-//   그 아래: 관세환율 흰 카드 한 줄. 눈 예보가 있으면 제목 줄 · 환율 카드 위에 눈이 10초 내림
 //   가운데(넓은 화면): 왼쪽 2칸 = [업계 주요 뉴스] 아래 [규제 동향][나라장터 입찰], 오른쪽 1칸 = [오늘 배차](세로로 길게)
 // 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
 // 주소 끝에 ?preview=1 을 붙이면 '예시 화면': 뉴스·입찰·배차를 가짜 값(가명)으로 보여 준다.
 
 /** 블록 사이 간격: 화면이 높을수록 넓게(730px 높이 16px → 최대 24px) */
 const GAP = "gap-[clamp(16px,calc((100dvh_-_730px)/8_+_16px),24px)]";
-
-const BUTTON = "inline-flex h-9 items-center gap-1.5 rounded-lg px-4 text-[13px] font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -50,31 +46,17 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             {/* 제목 자리에 날짜와 시각(2026-12-09 담당자 요청). 제목 '오늘의 브리핑'은 화면 읽기용으로만 */}
             <h1 className="sr-only">오늘의 브리핑</h1>
             <HeaderDateTime initial={seoulHourMinute()} dateLabel={todayFullLabel()} />
-            {/* 눈 예보가 있을 때만 알림 + 눈 10초. 예보를 읽는 동안에도 나머지는 먼저 보인다 */}
+            {/* 눈사람 · 눈 예보 알림은 예시 화면에서만 은은하게 나타나 그 자리에 머문다(2026-12-09 담당자 요청) */}
             <Suspense fallback={null}>
               <Snow preview={preview} />
             </Suspense>
-            {/* 관세환율: 흰 카드 없이 배경 위에 국기 · 코드 · 오름/내림 · 환율을 나란히(2026-12-09 담당자 요청) */}
-            <div className="flex min-w-0 flex-1 justify-center max-[1099px]:order-last max-[1099px]:basis-full max-[1099px]:justify-start">
+            {/* 관세환율: 흰 카드 없이 배경 위에 국기 · 코드 · 오름/내림 · 환율을 나란히, 오른쪽 끝에 맞춤(2026-12-09 담당자 요청) */}
+            <div className="flex min-w-0 flex-1 justify-end max-[1099px]:order-last max-[1099px]:basis-full max-[1099px]:justify-start">
               <Suspense fallback={<FxStripLoading />}>
                 <FxStrip />
               </Suspense>
             </div>
-            <nav aria-label="바로가기" className="flex flex-wrap gap-2">
-              {/* 예시 화면 켜고 끄기(2026-12-06 담당자 요청). 켜져 있으면 노란 '예시 화면 켜짐 · 끄기'(따로 안내 표는 두지 않는다) */}
-              <Link
-                href={preview ? "/" : "/?preview=1"}
-                title={preview ? "지금은 뉴스·입찰·배차가 가짜 값(가명)입니다. 누르면 실제 값으로" : "뉴스·입찰·배차를 가짜 값(가명)으로 채운 예시 화면 보기"}
-                className={`${BUTTON} px-3 ${preview ? "bg-[#fff4de] text-[#8a5300] hover:bg-[#ffecc4]" : "text-muted hover:bg-[#eef2f8] hover:text-brand-navy"}`}
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-                {preview ? "예시 화면 켜짐 · 끄기" : "예시 화면"}
-              </Link>
-              {/* '입찰 확인' · '배차 확인' 버튼은 뺐다(2026-12-08 담당자 요청). 각 카드 머리의 › 로 들어간다 */}
-            </nav>
+            {/* '예시 화면' 버튼은 '오늘 배차' 카드 머리로 옮겼다(2026-12-09 담당자 요청, preview-toggle.tsx) */}
           </header>
 
         </div>

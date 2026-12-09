@@ -1,58 +1,37 @@
-﻿// 눈 예보 표시: 강설 예보에 해당 지역(눈 강수확률 70% 이상 또는 대설특보)이 있을 때만
-//   - 제목 '오늘의 브리핑' 옆에 작은 눈사람(둘레로 눈이 잠깐 내리다 멈춤, 살짝 흔들림)과 알림 '눈 예보 · 강원 90% 외 N곳'(누르면 강설 예보 화면).
-//   - 화면 위로 눈이 내리던 효과(snow-fall.tsx)는 2026-12-08 담당자 요청으로 뺐다.
-// 값은 기상의 public.ts(getWeatherHomeSummary)만 부른다. 샘플(기상청 인증키 없음)·실패면 아무것도 그리지 않는다(진짜 예보로 오해하지 않게).
-// 예시 화면(?preview=1)에서는 모습을 볼 수 있게 가명 지역으로 늘 보여 준다.
+﻿// 눈사람 · 눈 예보 알림(2026-12-09 담당자 요청): 평소에는 보이지 않고, '예시 화면'을 켰을 때만
+//   날짜 · 시각 옆에 은은하게 나타나(약 1.2초, 살짝 떠오름) 그 자리에 머문다. 둘레에 내리던 눈송이는 뺐다.
+//   (2026-12-08까지는 강설 예보에 해당 지역이 있으면 실제 값으로도 보였다. 기상 public.ts 의 getWeatherHomeSummary)
+// 알림을 누르면 강설 예보 화면.
 
 import Link from "next/link";
-import { getWeatherHomeSummary } from "../../weather/_lib/public";
 
-export async function Snow({ preview = false }: { preview?: boolean }) {
-  const w = preview ? null : await getWeatherHomeSummary();
-  const regions = preview ? [{ name: "예시 지역", maxP: 80, warn: null }] : w && !w.failed && !w.isSample ? w.regions : [];
-  if (regions.length === 0) return null;
-  const top = regions[0];
-  const label = `${top.name} ${top.warn ?? `${top.maxP}%`}${regions.length > 1 ? ` 외 ${regions.length - 1}곳` : ""}`;
+export function Snow({ preview = false }: { preview?: boolean }) {
+  if (!preview) return null;
   return (
-    <>
+    <span className="home-snow-in flex items-center gap-x-6">
       <Snowman />
       <Link
         href="/weather"
-        title={`강설 예보 화면으로${w?.issuedLabel ? ` (발표 ${w.issuedLabel})` : ""}`}
+        title="강설 예보 화면으로"
         className="relative flex items-center gap-1.5 rounded-full bg-white px-2.5 text-[11.5px] leading-[22px] font-bold text-brand-navy shadow-[0_1px_2px_rgba(31,42,97,0.08)] ring-1 ring-[#d6deea] transition-colors hover:bg-[#f4f7fb] max-[720px]:hidden"
       >
         <span className="text-brand-sky" aria-hidden="true">
           ❄
         </span>
-        눈 예보 · {label}
-        {preview && <span className="font-medium text-faint">(예시)</span>}
+        눈 예보 · 예시 지역 80%
+        <span className="font-medium text-faint">(예시)</span>
       </Link>
-    </>
+    </span>
   );
 }
 
 /**
- * 작은 눈사람(눈 예보가 있을 때만 제목 옆, 2026-12-08 담당자 요청). 아래 몸통이 머리보다 큰 정석 모양.
- * 둘레로 눈송이 3개가 천천히 계속 내린다(눈사람은 흔들리지 않음, 움직임 줄이기 설정이면 눈송이도 멈춤).
+ * 작은 눈사람(2026-12-08 담당자 요청). 아래 몸통이 머리보다 큰 정석 모양.
+ * 예시 화면에서만 나온다. 움직이지 않는다.
  */
 function Snowman() {
-  // 눈송이 3개가 둘레로 천천히 계속 내린다(2026-12-08 담당자 요청: 흔들림 대신)
-  const flakes = [
-    { left: "1px", delay: "0s", size: 4 },
-    { left: "33px", delay: "1.2s", size: 3.5 },
-    { left: "17px", delay: "2.4s", size: 3 },
-  ];
   return (
     <span title="눈 예보가 있어요" className="relative -ml-3 inline-flex h-[36px] w-[40px] items-end justify-center">
-      {/* 둘레에 내리는 눈송이 3개 */}
-      {flakes.map((f, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className="home-snowman-flake absolute top-0 rounded-full bg-[#8ccbeb] shadow-[0_0_2px_rgba(28,150,204,0.5)]"
-          style={{ left: f.left, width: f.size, height: f.size, animationDelay: f.delay }}
-        />
-      ))}
       {/* 통통하고 키 작은 눈사람(2026-12-08 담당자 요청: 너무 길어 더 귀엽게): 털모자 · 볼터치 · 웃는 입 · 목도리. 몸통이 머리보다 크다 */}
       <svg width="30" height="30" viewBox="0 0 30 30" role="img" aria-label="눈사람(눈 예보)" className="relative">
         {/* 몸통 · 머리 */}

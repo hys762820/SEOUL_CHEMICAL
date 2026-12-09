@@ -14,6 +14,7 @@ import { attempt } from "../_lib/attempt";
 import { seoulToday, shortDate } from "../_lib/format";
 import { previewDelivery, type DeliveryStop, type DeliveryTrip } from "../_lib/preview";
 import { Card, LoadFailed, ROW_TITLE, Section, TONE } from "./card";
+import { PreviewToggle } from "./preview-toggle";
 import { DeliveryTimeline } from "./delivery-timeline";
 
 type Delivery = DeliveryToday & { stops_?: DeliveryStop[]; trips_?: DeliveryTrip[] };
@@ -29,6 +30,7 @@ export async function DeliveryTodayCard({ className = "", preview = false, delay
       icon="delivery"
       title="오늘 배차"
       meta={sample ? "예시" : delivery.ok ? `${shortDate(delivery.value.date)} 기준` : undefined}
+      action={<PreviewToggle preview={preview} />}
       href={delivery.ok ? delivery.value.href : "/quote/delivery"}
       linkLabel="배차"
       className={className}

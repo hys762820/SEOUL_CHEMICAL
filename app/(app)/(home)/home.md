@@ -90,7 +90,8 @@
 | `_adapters/customs-fx/` | 관세청 관세환율 연결(`getRates` 이번 주·지난주, `getHistory` 최근 N주): `types.ts`(인터페이스), `sample.ts`(샘플), `real.ts`(실제: 공공데이터포털 `apis.data.go.kr/1220000/retrieveTrifFxrtInfo/getRetrieveTrifFxrtInfo`, `serviceKey`·`aplyBgnDt`·`weekFxrtTpcd=2`, `use cache` 몇 시간), `index.ts`(키 있으면 실제) |
 | `_components/motion.tsx` | 움직이는 조각(브라우저): 올라가는 숫자(`CountUp`), 차오르는 진행 원(`AnimatedRing`) |
 | `_components/delivery-timeline.tsx` | 배송 시간대 줄(브라우저): 지금 표시·차오르는 선·점 말풍선 |
-| `_components/snow.tsx` | 눈 예보 표시(서버, 기상 `getWeatherHomeSummary`): 해당 지역이 있을 때만 제목 줄·환율 카드 위 눈 10초 + 제목 줄 시계 옆 '눈 예보 · 지역 N% 외 N곳' 알림. 샘플·실패면 그리지 않음, 예시 화면은 늘 보임 |
+| `_components/snow.tsx` | 눈사람 · 눈 예보 알림(예시 화면에서만, 은은하게 나타나 머묾) |
+| `_components/preview-toggle.tsx` | '예시 화면' 켜고 끄기 버튼('오늘 배차' 카드 머리) |
 | `_components/home-motion.css`, `motion-classes.ts` | 움직임 CSS(`home-` 이름)와 클래스 이름 |
 | `_components/card.tsx` | 카드 틀(`Card`, `SHELL`, › 바로가기), 아래쪽 옅은 상자(`Box`), 불러오는 중(`CardSkeleton`), 숫자 칸(`Stat`·`Stats`), 실패·없음·D-N 표시, 아이콘 |
 | `_lib/attempt.ts` | 다른 분야 함수 오류를 잡아 그 카드만 "불러오지 못함"으로(`attempt`) |
@@ -137,3 +138,5 @@
 - 관세환율 팝업 '주별 값': 표 대신 줄 목록. 이번 주 줄은 하늘 바탕 + '이번 주' 표시, 줄마다 값 크기 막대 · 환율 · 전주 대비(▲ 빨강 / ▼ 파랑 바탕 표시) · 옅은 %.
 - 화면을 내리면 눈 예보 알림이 위 메뉴 줄 위로 올라오던 문제: 알림의 `z-10`을 뺐다.
 - 규제 종류별 색을 바꿈: 규제 변경 주황 · 법령 변경 보라 · 새 해외 문서 청록(0건은 회색).
+- '예시 화면' 버튼은 제목 줄에서 빼고 '오늘 배차' 카드 머리(기준 글자와 › 사이)에 작게 둔다(`preview-toggle.tsx`, `Card` 의 `action`). 관세환율은 제목 줄 오른쪽 끝에 맞춘다.
+- 눈사람 · 눈 예보 알림은 평소에는 보이지 않고 '예시 화면'을 켰을 때만 은은하게(약 1.2초, 흐림에서 또렷하게 · 살짝 떠오름) 나타나 그 자리에 머문다(`home-snow-in`). 둘레에 내리던 눈송이는 뺐다. 실제 강설 예보로는 더 이상 나오지 않는다(기상 `getWeatherHomeSummary` 를 부르지 않음).
