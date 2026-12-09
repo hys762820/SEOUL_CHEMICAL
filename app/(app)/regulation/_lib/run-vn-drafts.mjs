@@ -8,6 +8,7 @@
 //   --history --since=2026-01-01 [--max-pages=40]   이력: 마감 표를 since 까지 쪽 넘김(postback, 2.5초 간격). 처음 기준 등록(알림 없음).
 //   --no-details         상세를 묻지 않는다(부처·게시일 비움, "상세 미확인").
 //   --sample-dir=<폴더>   사이트 대신 받아 둔 화면으로(list1.html, pb-p2.html …, d<ID>.html). 요청 0번.
+//   --save-dir=<폴더>     실제 사이트에서 받은 화면을 그 폴더에 저장(같은 이름 규칙, 다음에는 --sample-dir 로 요청 0번). 저장소 밖 폴더를 쓴다.
 //   --write              표에 쓰고 collection_runs 에 기록(migration 과 별도 승인 뒤에만. 지금은 쓰지 않는다).
 
 import "./ts-hooks.mjs";
@@ -39,7 +40,12 @@ if (sampleDir) {
   const pages = ["list1.html", ...fs.readdirSync(sampleDir).filter((f) => /^pb-p\d+\.html$/.test(f)).sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]))].map(read);
   const details = Object.fromEntries(fs.readdirSync(sampleDir).filter((f) => /^d\d+\.html$/.test(f)).map((f) => [f.match(/\d+/)[0], read(f)]));
   adapter = createDraftSample({ pages, details });
-} else adapter = createDraftReal();
+} else {
+  // --save-dir=<폴더>: 받은 화면을 저장해 두고(저장소 밖 폴더), 다음 dry-run 은 --sample-dir 로 요청 없이
+  const saveDir = valueOf("--save-dir");
+  if (saveDir) fs.mkdirSync(saveDir, { recursive: true });
+  adapter = createDraftReal(saveDir ? { onPage: (name, html) => fs.writeFileSync(path.join(saveDir, name), html) } : {});
+}
 
 const startedAt = new Date();
 const now = startedAt.toISOString();

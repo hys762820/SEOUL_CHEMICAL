@@ -73,6 +73,8 @@ import { collectEuMeasures, compareEuMeasures, loadMeasureState, measureNote, sa
 import { ORIGIN_KO, measureKo } from "./eu-measures-view";
 import { collectItc, compareItc, itcNote, loadItcState, type ItcCollect, type ItcPlan, type ItcState } from "./us-itc";
 import { itcCaseKo, itcStatusKo } from "./us-itc-view";
+import { VBPL_RUN_SOURCE, runVbplCheck, type VbplRunResult } from "./vn-vbpl";
+import { createVbplReal } from "../_adapters/overseas/vn-vbpl";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -302,7 +304,7 @@ export type SiteRun = {
   bodyItems?: ListItem[];
 };
 
-export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string };
+export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -1435,6 +1437,22 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     !loadHistory && db && sites.some((s) => s.source === "vn-congbao") ? await loadCongbaoLastId(db).catch(() => null) : null;
   if (congbaoAfterId != null) log(`베트남 전자관보: 지난 성공 실행의 마지막 문서 번호 ${congbaoAfterId} 보다 큰 수출 문서만 부속표를 연다`);
 
+  // 베트남 국가 법률 DB(vbpl.vn, 12단계): 이미 저장한 베트남 문서의 효력 상태·시행일 보조 확인. 사이트들과 동시에 돈다(매일 약 10~15초, 일요일 전체 확인 약 45초).
+  // 매일 실행(사이트·품목을 줄이지 않은 실제 실행)에서만. 짝 표가 없으면(migration 전) 실제 실행은 요청 없이 건너뛴다(vn-vbpl.ts).
+  const vbplTask: Promise<VbplRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runVbplCheck({
+          db,
+          adapter: createVbplReal(),
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: VBPL_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`베트남 국가 법률 DB 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
   const runs = await Promise.all(
     sites.map((s) =>
       collectSite(
@@ -1560,6 +1578,8 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     }
   }
 
+  // 12단계: vbpl 확인이 끝나기를 기다린다(결과 줄은 runVbplCheck 가 이미 남김)
+  const vbpl = vbplTask ? await vbplTask : null;
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
   const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
   log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
@@ -1600,7 +1620,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       log(errText(e));
     }
   }
-  return { runs, seconds, startedAt, since };
+  return { runs, seconds, startedAt, since, vbpl };
 }
 
 /**

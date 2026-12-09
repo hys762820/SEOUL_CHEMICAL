@@ -10,6 +10,7 @@ import { bodyMentions, isHs6Only } from "../_lib/match-labels";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { isVisibleRuleOnly, ruleNotesOf } from "../_lib/india-rules";
 import { DRAFT_LABEL, DRAFT_PHARMACOPOEIA_WORD, draftItemWord } from "../_lib/vn-drafts";
+import { VBPL_SOURCE_LINE, vbplStatusText } from "../_lib/vn-vbpl-view";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -241,6 +242,37 @@ export function OverseasDetail({
         )}
       </DetailSection>
       <DateBoxes boxes={boxes} />
+      {/* 12단계: 베트남 문서의 효력 상태(베트남 국가 법률 DB 기준). 짝을 지은 문서만, 통합본이 있으면 링크도 */}
+      {r.vbpl && (
+        <DetailSection title="효력 상태(베트남 국가 법률 DB 기준)">
+          {r.vbpl.url ? (
+            <>
+              <p>
+                {vbplStatusText(r.vbpl.status)}
+                {r.vbpl.effFrom && <span className="ml-2 text-muted">시행일 {dotDate(r.vbpl.effFrom)}</span>}
+              </p>
+              <p className="mt-1 text-[12.5px] text-muted">
+                {r.vbpl.checkedAt && <>{dotDate(r.vbpl.checkedAt)} 확인 · </>}
+                <a href={r.vbpl.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                  vbpl.vn 에서 보기 ↗
+                </a>
+              </p>
+            </>
+          ) : (
+            <p className="text-muted">vbpl.vn 에서 이 문서를 아직 찾지 못했습니다.</p>
+          )}
+          {r.vbpl.vbhnUrl && (
+            <p className="mt-1 text-[12.5px]">
+              통합본{" "}
+              <a href={r.vbpl.vbhnUrl} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                {r.vbpl.vbhnNo ?? "보기"} ↗
+              </a>
+              <span className="ml-1 text-muted">(개정됐을 수 있음, 원문 확인)</span>
+            </p>
+          )}
+          <p className="mt-1 text-[12px] text-muted">{VBPL_SOURCE_LINE}</p>
+        </DetailSection>
+      )}
       {/* 11단계: 법령 초안 첨부(공식 파일 이름·링크만, 받지 않음) */}
       {r.draft && (
         <DetailSection title={`첨부 파일 ${r.draft.attachments.length}개`}>

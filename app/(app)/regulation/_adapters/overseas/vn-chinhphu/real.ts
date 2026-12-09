@@ -13,7 +13,8 @@ const STOP = [403, 412, 429, 503];
 
 export class DraftStopError extends Error {}
 
-export function createDraftReal(): DraftAdapter {
+/** onPage: 받은 화면 글자를 돌려준다(시험용으로 받아 두기, run-vn-drafts.mjs --save-dir). 이름은 샘플 구현과 같은 규칙(list1.html, pb-pN.html, d<ID>.html) */
+export function createDraftReal(opts: { onPage?: (name: string, html: string) => void } = {}): DraftAdapter {
   let calls = 0;
   let nextAt = 0;
   let stopped: string | null = null;
@@ -52,20 +53,25 @@ export function createDraftReal(): DraftAdapter {
       return calls;
     },
     async firstPage() {
-      return page(await request(CHINHPHU_DRAFT_LIST));
+      const html = await request(CHINHPHU_DRAFT_LIST);
+      opts.onPage?.("list1.html", html);
+      return page(html);
     },
     async nextClosedPage(prev) {
-      const body = new URLSearchParams({ ...prev.formFields, __EVENTTARGET: CHINHPHU_CLOSED_GRID, __EVENTARGUMENT: `Page$${(prev.currentPage ?? 1) + 1}` });
-      return page(
-        await request(CHINHPHU_DRAFT_LIST, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded", Referer: CHINHPHU_DRAFT_LIST },
-          body,
-        }),
-      );
+      const n = (prev.currentPage ?? 1) + 1;
+      const body = new URLSearchParams({ ...prev.formFields, __EVENTTARGET: CHINHPHU_CLOSED_GRID, __EVENTARGUMENT: `Page$${n}` });
+      const html = await request(CHINHPHU_DRAFT_LIST, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Referer: CHINHPHU_DRAFT_LIST },
+        body,
+      });
+      opts.onPage?.(`pb-p${n}.html`, html);
+      return page(html);
     },
     async detail(id, url) {
-      return parseDraftDetail(await request(url), id);
+      const html = await request(url);
+      opts.onPage?.(`d${id}.html`, html);
+      return parseDraftDetail(html, id);
     },
   };
 }

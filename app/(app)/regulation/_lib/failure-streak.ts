@@ -24,7 +24,9 @@ export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", 
 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
-export const OVERSEAS_RUN_SOURCES: readonly string[] = SITES.map((s) => OVERSEAS_RUN_PREFIX + s.source);
+/** 06:30 해외 확인 안에서 돌지만 SITES 밖인 출처(12단계 베트남 국가 법률 DB 보조 확인, vn-vbpl.ts VBPL_RUN_SOURCE)와 화면 이름 */
+const OVERSEAS_EXTRA_RUNS: Readonly<Record<string, string>> = { "vn-vbpl": "베트남 국가 법률 DB(vbpl.vn)" };
+export const OVERSEAS_RUN_SOURCES: readonly string[] = [...SITES.map((s) => s.source), ...Object.keys(OVERSEAS_EXTRA_RUNS)].map((s) => OVERSEAS_RUN_PREFIX + s);
 
 export type RunRecord = { source: string; startedAt: string; success: boolean; error: string | null };
 
@@ -63,8 +65,9 @@ export function failureKeys(r: RunRecord): FailureKey[] {
     for (const c of codes) add(label, c);
   } else if (r.source.startsWith(OVERSEAS_RUN_PREFIX)) {
     // 해외 규제: 사이트 하나가 출처다(품목 열쇠 없음). 화면·메일 이름 "해외 규제 · <사이트 이름>".
-    const site = SITE_BY_SOURCE[r.source.slice(OVERSEAS_RUN_PREFIX.length) as OverseasSource];
-    add(`해외 규제 · ${site?.siteKo ?? r.source.slice(OVERSEAS_RUN_PREFIX.length)}`);
+    const src = r.source.slice(OVERSEAS_RUN_PREFIX.length);
+    const site = SITE_BY_SOURCE[src as OverseasSource];
+    add(`해외 규제 · ${site?.siteKo ?? OVERSEAS_EXTRA_RUNS[src] ?? src}`);
   } else if (r.source === "regulation-agency-notices") {
     // 기관 누리집 행정예고(2026-12-04, 31단계): 오류 줄 앞의 기관 이름(식약처·농진청·관세청)이 열쇠
     const ags = lines.map((l) => l.match(/^(식약처|농진청|관세청)/)?.[1]).filter((a): a is string => Boolean(a));

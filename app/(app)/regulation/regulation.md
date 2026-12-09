@@ -265,6 +265,53 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-10(12단계) 베트남 국가 법률 DB(vbpl.vn) 보조 확인: 저장한 베트남 문서의 효력 상태·시행일** — 코드·화면·06:30 연결·dry-run 까지. migration 은 2026-12-10 개발 DB 반영, 첫 기준 저장은 허락 뒤.
+  - 이용 근거: 시행령 52/2015/NĐ-CP(국가 법률 데이터베이스, 2023 개정, 유효) 제18조 2항 "기관·조직·개인은 이 DB 의 문서를 무료로 활용·사용할 권리가 있다". 상업 이용 금지 문구 없음.
+    사이트 안 약관 화면은 없다. 2026년 법무부가 대체 시행령을 만드는 중 → 나오면 다시 확인. 앞선 시험 구현은 이용조건 확인 전이라 지웠고, 12/10 근거 확인 뒤 다시 넣음.
+  - robots.txt(2026-12-10, UA regulation-monitor/1.0): `Allow: /` · `Disallow: /api/` · `Disallow: /Pages/` · Sitemap https://vbpl.vn/sitemap.xml.
+    **/api/·/Pages/ 는 어떤 이유로도 부르지 않는다**(어댑터 isBlockedVbplPath 가 막고, 다른 주소로 보내도 따라가지 않음). 사이트맵과 상세 화면(/van-ban/chi-tiet/…) HTML 만.
+  - 코드: `_adapters/overseas/vn-vbpl/`(parse·real·sample), `_lib/vn-vbpl.ts`(고르기·계획·저장·실행), `_lib/vn-vbpl-view.ts`(화면 글자), 실행 `_lib/run-vn-vbpl.mjs`(기본 dry-run),
+    시험 `_lib/vn-vbpl.test.ts`(14개). 06:30 해외 확인(`overseas-check.ts runOverseasCheck`)이 사이트들과 동시에 부른다(매일 실제 실행만, 시험·이력 실행은 안 부름).
+  - 범위: 새 문서의 기준은 그대로 전자관보(vn-congbao). vbpl 은 이미 저장한 켜진 vn-vanban·vn-congbao 줄만(같은 번호면 vn-vanban). 지방 사이트맵(3·4)은 안 씀.
+  - 사이트맵: 색인의 "Trung ương"(1·2)만. 파일마다 5,000줄·약 4MB, lastmod 가 최근인 순서 = 최근에 고친 중앙 문서 1만 건(2026-12-10 lastmod 04-16 ~ 12-09).
+    lastmod = 상세 updatedDate(베트남 시간)의 UTC 날짜(9건 모두 같음). 시행되며 효력 상태가 자동으로 바뀔 때 lastmod 도 바뀐 예(14/2026 시행일 00:00:02).
+  - 짝짓기: 우리 번호 ↔ slug 가 "<종류>-(so-)<번호>-" 로 시작하는 주소(번호가 slug 안에만 있으면 아님: 428·128/2026, 통합본 제목 속 번호). 상세 docNum 이 같아야 짝.
+    짝지은 주소는 기억(regulation_vbpl_links) → 사이트맵에서 빠져도 주 1회 연다. 못 짝지은 문서는 매일 사이트맵과 다시 맞추고, 나타나면 그때 짝.
+  - 상세에서 읽는 값(initialDoc): docNum·effFrom·effStatus{name,code}·updatedDate. 효력 종료일 칸 없음, documentRelatedList 는 부록 파일(APPENDIX)뿐,
+    개정·대체·효력 이력·통합본 관계는 /api/ 로만 → "효력 끝남 예정"·"고치는 문서 생김"은 만들지 않음(PM 12-10).
+  - 알림(해외 문서 줄, source vn-vbpl, 종류 "효력 상태 바뀜"·"통합본 생김", 제목 "<번호> <우리 제목>", 품목은 우리 줄 그대로):
+    효력 상태가 Hết hiệu lực toàn bộ/một phần·Ngưng hiệu lực(một phần)·Không còn phù hợp 로 바뀔 때만. 빈칸→Còn hiệu lực, Chưa có hiệu lực→Còn hiệu lực 등은 짝 표 status_log 에 기록만.
+    우리 제목과 같은 통합본(VBHN, slug: 종류 같고 제목 부분이 같음)이 새로 나타나면 "통합본 생김(개정됐을 수 있음, 원문 확인)" 한 번.
+    시행일: 우리 시행일이 비고 vbpl 에 있으면 조용히 채움(기존 값 덮어쓰지 않음). vbpl 시행일이 바뀌면 기록만.
+    첫 실행(짝 표 비어 있음)·처음 보는 문서·처음 상세 읽는 날은 기준만(알림 없음).
+  - 화면: 베트남 문서 상세 "효력 상태(베트남 국가 법률 DB 기준)" = 상태(한국어 + 원문, 비면 "효력 상태 미표시(vbpl)")·시행일·확인 날·vbpl 링크·통합본 링크 + 출처 줄
+    "베트남 국가 법률 데이터베이스 vbpl.vn(법무부), 시행령 52/2015/NĐ-CP 제18조에 따라 무료 이용. 효력 상태·날짜·링크만 표시." 짝 표가 없으면(migration 전) 이 칸 없음.
+  - 실행 기록: collection_runs source `regulation-overseas-vn-vbpl`, 3일 연속 실패면 "해외 규제 · 베트남 국가 법률 DB(vbpl.vn)" 팝업·메일(failure-streak.ts).
+    짝 표가 없으면(migration 전) 06:30 은 요청 없이 건너뛰고 기록도 남기지 않음.
+  - 요청 수: 매일 = 색인 1 + 중앙 2 + 상세(새 짝·lastmod 바뀜·처음 확인, 보통 0~1) ≈ 3~4번, 약 10~15초. 주 1회(서울 일요일) = 사이트맵 3 + 짝지은 문서 전체(지금 9) ≈ 12번, 약 31초
+    (2026-12-10 실제 dry-run 12번 31.3초, 24/2026 상세 5.4MB). 사이트들과 동시에 돌아 해외 전체(가장 긴 영국 약 140~170초) 300초 안.
+    일요일 이유: 해외 출처는 모두 매일 돌지만 서울 일요일 06:30 앞 24시간은 베트남·인도·EU 토요일, 미국 금요일 밤~토요일이라 관보·법령 게시가 가장 적어
+    새 문서 상세·부속표·제목 번역 요청이 가장 적다(실행 기록은 12/2~12/9 손 실행뿐이라 요일별 숫자로는 정하지 못함).
+  - dry-run(2026-12-10, 받아 둔 화면 요청 0번 / 실제 사이트 요청 12번 같은 결과): 우리 문서 13 → 짝 표 기준 13줄(짝 9·못 짝지음 4: 01·02/2026/TT-BCT, 09/2026/TT-BQP, 60/2026/TT-BYT),
+    효력 상태 Còn hiệu lực 8·미표시 1(275/2026), 시행일 9건 모두 우리 값과 같음 → 처음 채울 시행일 0, 통합본 기준 2(01/2026 ↔ 32/VBHN-BCT, 02/2026 ↔ 33/VBHN-BCT), 알림 0.
+  - 저장 구조: `supabase/migrations/20261209180340_regulation_overseas_vbpl_links.sql` = regulation_overseas_docs.source 에 'vn-vbpl' + 새 표 regulation_vbpl_links(doc_source+doc_key 하나에 한 줄).
+  - **2026-12-10 개발 DB 반영**: 미반영이던 내 migration 3개를 시간 순서대로 이 파일 하나씩 `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기), 샘플 데이터 없이:
+    20261209145912(in-bis) → 20261209165405(베트남 초안 칸) → 20261209180340(vbpl). 반영 뒤 source 제약에 in-bis·vn-chinhphu-draft·vn-vbpl, 초안 칸 4개, 짝 표 있음. 폴더의 미반영 파일 0.
+    저장(BIS 기준 13줄·in-dcpc id 305 요소 재분류·초안 기준 2줄·vbpl 짝 표 13줄)은 dry-run 만, 허락 대기.
+  - **2026-12-10 저장(허락 뒤)**: ① in-bis 기준 13줄(`run-overseas-check.mjs --source=in-bis`, 요청 2번, 처음 본 날 = 관보 날짜, 끝의 제목 번역 13건 API 1번 — 다른 번역 대기 0건이었음),
+    ② in-dcpc id 305 한 줄만 품목 없음·"화학 전반" → 2 요소·"AUS 32"(조건부 고침, 공포일·처음 본 날 2024-02-29 그대로, 나머지 137줄 안 건드림),
+    ④ vbpl 짝 표 13줄(`run-vn-vbpl.mjs --write`, 요청 12번 34초, 알림 0·시행일 채움 0·통합본 기준 2). 같은 값으로 다시 돌리면 요청 3번(사이트맵)·상세 0·변경 0.
+  - 정부 포털 초안 이력 dry-run(2026-01-01~, 저장 안 함): 목록 25쪽 + 관련 초안 상세 11 = 36번(2.5초 간격). 255줄 → 저장 후보 11, 제외(종합본) 14, 빠짐 230.
+    후보 중 7717(의견수렴 2025-12-18 시작)은 마지막 쪽에 섞인 since 앞 줄 → 이력 실행은 시작일(없으면 마감일)이 since 앞인 마감 줄을 빼게 고침(`collectDraftList`). 범위 안 후보 10.
+  - **2026-12-10 PM: "xuất khẩu"·"nhập khẩu" 는 혼자 걸지 않음** — 같이 나오는 말(thuế·biểu thuế·danh mục hàng hóa·cấm·hạn chế·hạn ngạch·tạm ngừng·giấy phép·kiểm tra chuyên ngành)이
+    제목에 있을 때만(DRAFT_TRADE_PAIRED·DRAFT_TRADE_COMPANIONS, 걸린 이유 "nhập khẩu + thuế"). 같이 나오는 말은 성조까지 그대로 비교(viExactHas: 성조를 지우면 "cấm"→"cam kết", "thuế"→"thuê" 에도 걸림).
+    품목 이름·HS·화학 단어·기존 관세 단어(thuế xuất/nhập khẩu, biểu thuế …)는 그대로.
+    이력 dry-run 다시(받은 화면 저장 `--save-dir`, 실제 요청 32번 = 목록 25 + 관련 상세 7, 같은 화면으로 다시 돌리면 요청 0번·같은 결과): 248줄(2026-01-01 앞 7줄 빠짐) → 저장 후보 7
+    (7971 약전, 7958 AHTN 2028, 7949 농약 목록, 7849 수출입 물품 세무 관리, 7804 농약 목록 통지 개정, 7792 수입 우대세율 시행령 기한 연장, 7730 수출세율 개정), 제외 12, 빠짐 229.
+    새로 빠진 줄: 7924(수입 식물 흙 동반·재배지역 코드 시행령 38/2026 개정), 7812(중국 국경 스마트 관문 세관 감독), 7762(세관 창고·집하장 시행령).
+  - **2026-12-10 저장(허락 뒤)**: `run-vn-drafts.mjs --history --since=2026-01-01 --write`(요청 32번) → 개발 DB vn-chinhphu-draft 7줄, 모두 "기준 등록"(처음 본 날 = 게시일),
+    알림 대상(카드·메일·새 문서) 0, collection_runs regulation-vn-drafts 1줄. 같은 화면으로 다시 돌리면 새 줄 0·고칠 줄 0.
+    정부 포털 초안은 아직 06:30 에 붙이지 않음(실행은 run-vn-drafts.mjs, 정기 수집 연결은 별도 승인).
 - **2026-12-10(11단계) 베트남 정부 포털 법령 초안 의견수렴(www.chinhphu.vn)** — 코드·화면·dry-run 까지. DB 반영(migration)·정기 수집(06:30·예약 경로)은 별도 승인 뒤.
   - 코드: `_adapters/overseas/vn-chinhphu/`(parse·real·sample, 06:30 SITES 와 별개), `_lib/vn-drafts.ts`(판단·저장 계획), 실행 `_lib/run-vn-drafts.mjs`(기본 dry-run), 시험 `_lib/vn-drafts.test.ts`(8개, 요청 없음).
   - 사이트(2026-12-10, 요청 10번): 목록 `https://chinhphu.vn/du-thao-vbqppl`(ASP.NET, robots "Allow: /"). 한 화면에 의견수렴 중 표(쪽 넘김 없음)·마감 표(10건씩, postback Page$N, 708쪽·2011년까지).
@@ -287,7 +334,7 @@
     2026 이력 = 마감 표 약 16~17쪽(쪽마다 10건, 약 3주) + 상세 약 120~160번(종합본 제외) → 약 180번 × 2.5초 ≈ 7~8분(PC 명령). 이번에는 전수 상세를 돌리지 않음.
   - dry-run 표본(2026-12-10, 받아 둔 목록 1·2쪽 + 상세 5건, 사이트 요청 0번): 25줄 → 새 줄 22(부처: 재무부 2·보건부·법무부·내무부 각 1, 상세 미확인 17), 제외 3(종합본),
     확인 대상 3(7970 날짜, 7969 종합본+초안 파일, 7954 비초안 제목), 관련 초안 0 → 알림 후보 0(기준 등록이라 어차피 0).
-  - 저장 구조: `supabase/migrations/20261209165405_regulation_overseas_vn_chinhphu_draft.sql`(2026-12-10 파일만 생성, 개발 DB 미반영).
+  - 저장 구조: `supabase/migrations/20261209165405_regulation_overseas_vn_chinhphu_draft.sql`(2026-12-10 생성, 같은 날 개발 DB 반영 — 아래 12단계 "개발 DB 반영").
     source 제약에 vn-chinhphu-draft(기존 21곳 + 1) + regulation_overseas_docs 에 comment_from date, comment_to date, comment_status text(null|open|closed), attachments jsonb(기본 [], 배열만).
     날짜는 원문 그대로 저장하므로 시작일 ≤ 마감일 제약은 두지 않음(7970 같은 줄).
   - 7958(AHTN 2028 품목분류표 초안, 재무부, 의견수렴 2026-11-03 ~ 11-13 마감) "알림 대상 아님" 사유(받아 둔 화면 + 판정 코드로 확인, 요청 0번):

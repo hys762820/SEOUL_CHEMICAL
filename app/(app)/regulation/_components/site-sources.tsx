@@ -1,5 +1,6 @@
 import { SourceToggle } from "./source-toggle";
 import type { ReactNode } from "react";
+import { VBPL_SOURCE_LINE } from "../_lib/vn-vbpl-view";
 
 const sources = [
   ["관세청 · HS부호(2026)", "https://www.data.go.kr/data/15049722/fileData.do"],
@@ -20,6 +21,7 @@ const sources = [
   ["중국 응급관리부 · 应急管理部", "https://www.mem.gov.cn/gk/tzgg/"],
   ["베트남 · Cục Thông tin và Truyền thông Chính phủ", "https://vanban.chinhphu.vn/"],
   ["베트남 정부 전자관보(congbao.chinhphu.vn)", "https://congbao.chinhphu.vn/"],
+  ["베트남 국가 법률 데이터베이스 vbpl.vn(법무부)", "https://vbpl.vn/"],
   ["일본 · e-Gov 법령검색", "https://laws.e-gov.go.jp/"],
   ["호주 · Federal Register of Legislation", "https://www.legislation.gov.au/"],
   ["미국 · Federal Register", "https://www.federalregister.gov/"],
@@ -48,15 +50,15 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
  * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
  * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
  */
-type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra" | "vn-draft";
-const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "vn-draft", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
+type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra" | "vn-draft" | "vn-vbpl";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "vn-draft", "vn-vbpl", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
 
 export function licenseGroup(source: string): LicenseGroup | null {
   const map: Record<string, LicenseGroup> = {
     "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
     "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
     "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk", "in-egazette": "in-egazette",
-    "vn-congbao": "vn-congbao", "in-bis": "in-bis", "vn-chinhphu-draft": "vn-draft",
+    "vn-congbao": "vn-congbao", "in-bis": "in-bis", "vn-chinhphu-draft": "vn-draft", "vn-vbpl": "vn-vbpl",
   };
   return map[source] ?? null;
 }
@@ -80,6 +82,9 @@ function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedO
     case "vn-draft":
       // 11단계(2026-12-10): 정부 포털 화면 아래 "Ghi rõ nguồn 'Cục Thông tin và Truyền thông Chính phủ' hoặc 'www.chinhphu.vn' khi phát hành lại …"
       return <>베트남 법령 초안: Nguồn: www.chinhphu.vn (Cục Thông tin và Truyền thông Chính phủ). 포털에 게시된 초안의 제목·의견수렴 기간·담당 부처·첨부 링크만 표시합니다(각 부처 자체 사이트에만 올린 초안은 포함되지 않을 수 있음). 첨부는 원문 화면에서 확인하세요.</>;
+    case "vn-vbpl":
+      // 12단계(2026-12-10): 시행령 52/2015/NĐ-CP(2023 개정) 제18조 2항 무료 활용·사용. robots 가 막은 /api/·/Pages/ 는 쓰지 않음
+      return <>{VBPL_SOURCE_LINE}</>;
     case "jp":
       return <>일본: e-Gov 법령검색 자료를 가공(AI 번역)했습니다. <Link href="https://laws.e-gov.go.jp/terms">이용규약(PDL1.0)</Link>.</>;
     case "au":

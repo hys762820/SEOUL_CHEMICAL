@@ -48,10 +48,29 @@ export const DRAFT_LABEL = {
  */
 export const DRAFT_PHARMACOPOEIA_WORD = "dược điển";
 export const DRAFT_CHEM_WORDS: readonly string[] = ["phụ gia thực phẩm", "thuốc bảo vệ thực vật", DRAFT_PHARMACOPOEIA_WORD];
-/** c) 수출입·관세·무역구제 단어(초안에만 씀, 전자관보 판단은 바꾸지 않음). "thuế" 하나만으로는 세금 일반이 걸려 쓰지 않는다(2026-12-10 PM) */
+/**
+ * c) 수출입·관세·무역구제 단어(초안에만 씀, 전자관보 판단은 바꾸지 않음). "thuế" 하나만으로는 세금 일반이 걸려 쓰지 않는다(2026-12-10 PM).
+ * "xuất khẩu"·"nhập khẩu" 는 혼자서는 걸지 않고 DRAFT_TRADE_COMPANIONS 와 같이 나올 때만(DRAFT_TRADE_PAIRED, 2026-12-10 PM: 세관·절차 초안이 많이 걸려서).
+ */
+export const DRAFT_TRADE_PAIRED: readonly string[] = ["xuất khẩu", "nhập khẩu"];
+export const DRAFT_TRADE_COMPANIONS: readonly string[] = [
+  "thuế",
+  "biểu thuế",
+  "danh mục hàng hóa",
+  "cấm",
+  "hạn chế",
+  "hạn ngạch",
+  "tạm ngừng",
+  "giấy phép",
+  "kiểm tra chuyên ngành",
+];
+/** 성조·글자를 그대로(대소문자만 무시) 단어 단위로 찾는다 */
+export function viExactHas(title: string, word: string): boolean {
+  const t = title.normalize("NFC").toLowerCase();
+  const w = word.normalize("NFC").toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return new RegExp(`(?<![\\p{L}\\p{N}])${w}(?![\\p{L}\\p{N}])`, "u").test(t);
+}
 export const DRAFT_TRADE_WORDS: readonly string[] = [
-  "xuất khẩu",
-  "nhập khẩu",
   "thuế xuất khẩu",
   "thuế nhập khẩu",
   "biểu thuế",
@@ -160,7 +179,12 @@ export function draftRelevance(title: string, items: readonly ListItem[]): Draft
   const b = broadJudgeVi(title);
   const chemWords = [...(b.keep ? b.words : []), ...DRAFT_CHEM_WORDS.filter((w) => viTitleHas(title, w))];
   if (chemWords.length) terms.push(DRAFT_LABEL.chem, ...chemWords);
-  const tradeWords = DRAFT_TRADE_WORDS.filter((w) => viTitleHas(title, w));
+  // 같이 나오는 말은 성조까지 그대로(성조를 지우면 "cấm"→"cam kết"(약속), "thuế"→"thuê"(임대)에도 걸린다)
+  const companions = DRAFT_TRADE_COMPANIONS.filter((w) => viExactHas(title, w));
+  const paired = companions.length ? DRAFT_TRADE_PAIRED.filter((w) => viTitleHas(title, w)) : [];
+  const tradeWords = [
+    ...new Set([...DRAFT_TRADE_WORDS.filter((w) => viTitleHas(title, w)), ...(paired.length ? [...paired.map((w) => `${w} + ${companions.join("·")}`)] : [])]),
+  ];
   if (tradeWords.length) terms.push(DRAFT_LABEL.trade, ...tradeWords);
   if (DRAFT_ITEM_CHECK_WORDS.some((w) => viTitleHas(title, w))) terms.push(DRAFT_LABEL.itemCheck);
   return {
@@ -325,6 +349,8 @@ export async function collectDraftList(adapter: DraftAdapter, opts: { history: b
       pages += 1;
       list.push(...page.closed);
     }
+    // 마지막 쪽에는 since 앞 줄이 섞인다(쪽 단위로 받으므로): 시작일(없으면 마감일)이 since 앞인 마감 줄은 뺀다(2026-12-10, 7717 2025-12-18 시작)
+    return { list: list.filter((x) => x.status === "open" || (x.commentFrom ?? x.commentTo ?? since) >= since), pages, stopReason };
   }
   return { list, pages, stopReason };
 }

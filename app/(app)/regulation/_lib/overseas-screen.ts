@@ -27,6 +27,7 @@ import type { OverseasSearchDoc } from "../_components/search-text";
 import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
 import { loadIndiaView, type BisMate, type BisTwin } from "./india-bis";
 import { DRAFT_LABEL, DRAFT_SOURCE, draftAlertable } from "./vn-drafts";
+import { VBPL_LINKS_TABLE, VBPL_SITE_KO, VBPL_SOURCE } from "./vn-vbpl";
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -96,6 +97,8 @@ export type OverseasRow = {
   bisMate: BisMate | null;
   /** 베트남 정부 포털 법령 초안(11단계): 의견수렴 기간·포털 구분·첨부. 다른 출처·새 칸이 아직 없으면(migration 전) null */
   draft: { commentFrom: string | null; commentTo: string | null; status: "open" | "closed" | null; attachments: DraftAttachment[] } | null;
+  /** 베트남 문서(vn-vanban·vn-congbao)의 베트남 국가 법률 DB 짝(12단계). 짝을 못 지었거나 짝 표가 없으면(migration 전) null */
+  vbpl: { url: string; status: string | null; effFrom: string | null; checkedAt: string | null; vbhnNo: string | null; vbhnUrl: string | null } | null;
 };
 
 /**
@@ -110,6 +113,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
 /** 06:30 해외 확인(SITES) 밖 출처의 화면 이름(11단계: 정기 수집 연결 전이라 SITES 에 넣지 않음) */
 const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string }>> = {
   [DRAFT_SOURCE]: { countryKo: "베트남", siteKo: "베트남 정부 포털 법령 초안(www.chinhphu.vn)" },
+  // 12단계: 저장한 베트남 문서의 효력 상태 바뀜·통합본 생김 줄
+  [VBPL_SOURCE]: { countryKo: "베트남", siteKo: VBPL_SITE_KO },
 };
 
 export type OverseasPage = {
@@ -312,6 +317,26 @@ export async function loadOverseasPage(
           attachments: Array.isArray(d.attachments) ? (d.attachments as DraftAttachment[]) : [],
         });
   }
+  // 12단계: 베트남 문서 줄의 베트남 국가 법률 DB 짝(효력 상태·시행일·링크). 짝 표가 없으면(migration 전) 읽기 오류를 무시하고 null
+  const vbplByKey = new Map<string, NonNullable<OverseasRow["vbpl"]>>();
+  const vnKeys = (rawRows ?? []).filter((r) => r.source === "vn-vanban" || r.source === "vn-congbao").map((r) => String(r.doc_key));
+  if (vnKeys.length) {
+    const { data: lk, error: e4 } = await db
+      .from(VBPL_LINKS_TABLE)
+      .select("doc_source, doc_key, vbpl_url, eff_status, eff_from, detail_checked_at, vbhn_no, vbhn_url")
+      .in("doc_key", vnKeys);
+    if (!e4)
+      for (const l of lk ?? [])
+        if (l.vbpl_url || l.vbhn_url)
+          vbplByKey.set(`${l.doc_source}|${l.doc_key}`, {
+            url: l.vbpl_url ? String(l.vbpl_url) : "",
+            status: l.eff_status ? String(l.eff_status) : null,
+            effFrom: l.eff_from ? String(l.eff_from) : null,
+            checkedAt: l.detail_checked_at ? SEOUL_DAY.format(new Date(String(l.detail_checked_at))) : null, // 서울 날짜
+            vbhnNo: l.vbhn_no ? String(l.vbhn_no) : null,
+            vbhnUrl: l.vbhn_url ? String(l.vbhn_url) : null,
+          });
+  }
   const data = [...(rawRows ?? [])].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
   const newSince = new Date(periodStart(OVERSEAS_NEW_DAYS, opts.today)).getTime();
   const rows: OverseasRow[] = data.map((r) => {
@@ -353,6 +378,7 @@ export async function loadOverseasPage(
       withdrawnOn: india.withdrawnOf.get(Number(r.id)) ?? india.twinOfDcpc.get(Number(r.id))?.withdrawnOn ?? null,
       bisMate: india.mateOf.get(Number(r.id)) ?? null,
       draft: source === DRAFT_SOURCE ? (draftById.get(Number(r.id)) ?? { commentFrom: null, commentTo: null, status: null, attachments: [] }) : null,
+      vbpl: vbplByKey.get(`${source}|${r.doc_key}`) ?? null,
     };
   });
   return {

@@ -7,6 +7,7 @@ import type { ListItem } from "./item-list";
 import {
   DRAFT_LABEL,
   collectDraftDetails,
+  collectDraftList,
   draftAlertable,
   draftItemWord,
   draftKindOf,
@@ -120,6 +121,32 @@ describe("관련 초안만 저장(제목만 판단)", () => {
   });
 });
 
+describe("수출입 단어는 같이 나오는 말과 함께만(2026-12-10 PM)", () => {
+  it("'xuất khẩu'·'nhập khẩu' 혼자는 안 걸리고, 세금·금지·제한·허가 등과 같이 나오면 걸림(성조 그대로)", () => {
+    expect(draftRelevance("Dự thảo Nghị định quy định thực hiện thủ tục hành chính đối với hàng hóa xuất khẩu, nhập khẩu", ITEMS).relevant).toBe(false);
+    expect(draftRelevance("Dự thảo Thông tư quy định về kiểm tra, giám sát hải quan đối với hàng hóa xuất khẩu", ITEMS).relevant).toBe(false);
+    const tax = draftRelevance("Dự thảo Thông tư quy định về quản lý thuế đối với hàng hóa xuất khẩu, nhập khẩu", ITEMS);
+    expect(tax.reasons.words).toEqual(["xuất khẩu + thuế", "nhập khẩu + thuế"]);
+    for (const w of ["cấm", "hạn chế", "hạn ngạch", "tạm ngừng", "giấy phép", "kiểm tra chuyên ngành"])
+      expect(draftRelevance(`Dự thảo quy định ${w} nhập khẩu hàng hóa`, ITEMS).relevant).toBe(true);
+    // 성조가 다른 말은 아님: "cam kết"(약속)·"cho thuê"(임대)
+    expect(draftRelevance("Dự thảo về cam kết quốc tế đối với hàng hóa xuất khẩu", ITEMS).relevant).toBe(false);
+    expect(draftRelevance("Dự thảo về cho thuê kho hàng nhập khẩu", ITEMS).relevant).toBe(false);
+    // 품목·화학 단어로 걸린 것은 그대로
+    expect(draftRelevance("Dự thảo về xuất khẩu hóa chất", ITEMS).relevant).toBe(true);
+  });
+});
+
+describe("이력 범위", () => {
+  it("마지막 쪽에 섞인 since 앞 마감 줄은 뺀다(의견수렴 중 줄은 그대로)", async () => {
+    const p1 = parseDraftList(listHtml(row("9001", "Dự thảo A", "05/01/2026", "15/01/2026"), row("9002", "Dự thảo B", "18/12/2025", "28/12/2025"), 1))!;
+    const p2 = { ...p1, closed: [], hasNextPage: false };
+    const adapter = { mode: "sample", calls: 0, firstPage: async () => p1, nextClosedPage: async () => p2, detail: async () => null } as unknown as DraftAdapter;
+    const r = await collectDraftList(adapter, { history: true, since: "2026-01-01" });
+    expect(r.list.map((x) => x.id)).toEqual(["9001"]);
+  });
+});
+
 describe("담당 부처", () => {
   it("소개 문장: 정해진 동사 말고 '<부처> đã có …'(7969)도", () => {
     expect(agencyOfIntro("Bộ Y tế đã có Bản tổng hợp ý kiến của các đơn vị góp ý dự thảo hồ sơ Thông tư")).toBe("Bộ Y tế");
@@ -153,7 +180,7 @@ describe("저장 계획", () => {
     expect(plan.excluded.map((x) => x.id)).toEqual(["7967"]);
     expect(plan.inserts.map((x) => x.doc_key)).toEqual(["7973", "205", "7954"]);
     expect(plan.skipped.map((x) => x.id)).toEqual(["7970", "7969"]);
-    expect(plan.saved.find((x) => x.id === "205")!.reasons.words).toEqual(["xuất khẩu", "thuế xuất khẩu"]);
+    expect(plan.saved.find((x) => x.id === "205")!.reasons.words).toEqual(["thuế xuất khẩu", "xuất khẩu + thuế"]);
     const a = plan.inserts[0];
     expect(a).toMatchObject({ issuer: "Bộ Tài chính", published_on: "2026-12-07", effective_on: null, comment_from: "2026-12-07", comment_to: "2026-12-17", doc_type: "의견수렴 초안" });
     expect(a.matched_terms).toContain(DRAFT_LABEL.baseline);
