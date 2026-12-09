@@ -8,20 +8,19 @@ import Link from "next/link";
 export function Snow({ preview = false }: { preview?: boolean }) {
   if (!preview) return null;
   return (
-    <span className="home-snow-in flex items-center gap-x-5">
+    <span className="home-snow-in flex items-center gap-x-2">
       <Snowman />
-      {/* 눈 예보 알림(2026-12-09 다시 디자인: 더 깔끔하게): 테두리 없는 옅은 하늘 알약 · 눈송이 · '눈 예보' · 지역 확률. '예시' 표시는 뺐다(예시 화면에서만 나온다) */}
+      {/* 눈 예보 알림(2026-12-09 다시 디자인: 타원 바탕 없이 글자만): 눈송이 · '눈 예보'(하늘) · 지역 확률(검정). 마우스를 올리면 밑줄 */}
       <Link
         href="/weather"
         title="강설 예보 화면으로(예시)"
-        className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#eaf5fc] px-3 text-[12.5px] transition-colors hover:bg-[#ddeffa] max-[720px]:hidden"
+        className="group inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap max-[720px]:hidden"
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#1c96cc" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1c96cc" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M12 2v20M4.2 6.5l15.6 11M19.8 6.5 4.2 17.5M9.5 3.8 12 6l2.5-2.2M9.5 20.2 12 18l2.5 2.2" />
         </svg>
-        <b className="font-bold text-brand-navy">눈 예보</b>
-        <span className="text-[#5d93b8]">·</span>
-        <span className="font-semibold text-[#1d7fb3] tabular-nums">예시 지역 80%</span>
+        <b className="font-bold text-brand-sky">눈 예보</b>
+        <span className="font-semibold text-ink tabular-nums underline-offset-2 group-hover:underline">예시 지역 80%</span>
       </Link>
     </span>
   );

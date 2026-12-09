@@ -58,12 +58,7 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
                     {/* 톤수는 잘 보이게 작은 남색 표시로(2026-12-09 담당자 요청) */}
                     <span className="rounded bg-[#eef1f8] px-1 text-[11px] font-bold text-brand-navy">{t.vehicle}</span>
                     <span className="text-faint"> {t.trip}회전</span>
-                    {t.next && (
-                      <>
-                        <span className="text-faint"> · </span>
-                        {t.status === "ready" ? "첫 배송" : "다음"} <b className="font-bold text-ink">{t.next.time}</b> {t.next.place}
-                      </>
-                    )}
+                    {/* 다음 배송 시각 · 곳은 줄에서 뺐다(2026-12-09 담당자 요청: 빼곡함). 누르면 팝업의 오늘 일정에 있다 */}
                   </span>
                   <span className="ml-auto">
                     <Tag tag={tripTag(t)} />
