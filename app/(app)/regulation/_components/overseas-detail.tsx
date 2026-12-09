@@ -8,6 +8,7 @@ import { OverseasLicense } from "./site-sources";
 import { dotDate } from "./view";
 import { bodyMentions, isHs6Only } from "../_lib/match-labels";
 import { inAltNotesOf } from "../_lib/overseas-names";
+import { isVisibleRuleOnly, ruleNotesOf } from "../_lib/india-rules";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -213,7 +214,15 @@ export function OverseasDetail({
         </DetailSection>
       )}
       <DetailSection title="관련 품목">
-        {inAltNotesOf(r.matchedTerms).some((n) => n.check) ? (
+        {isVisibleRuleOnly(r.itemNos, r.matchedTerms) ? (
+          // 87단계: 인도 관보 MSIHC·화학사고 규칙 개정(규칙 이름으로만 걸림, 다루는 품목 미확인). MSIHC 2000 개정 목록 등재는 (i)의 참고 근거
+          <p className="inline-flex items-center">
+            화학 전반
+            {ruleNotesOf(r.matchedTerms).map((n) => (
+              <InfoTip key={n.label} label={n.label} text={n.note} />
+            ))}
+          </p>
+        ) : inAltNotesOf(r.matchedTerms).some((n) => n.check) ? (
           // 86단계: 인도 IN_ALT 이름 중 용도가 다른 것(사료용 Common salt)으로 걸린 줄
           <div className="flex flex-wrap items-center gap-1">
             <span className="inline-flex items-center">
@@ -259,6 +268,10 @@ export function OverseasDetail({
             <RelatedList related={related} view={view} />
             {r.bodyMatch?.kind === "name" && <BodyMatchInfo kind="name" hits={r.bodyMatch.hits} />}
             {(r.source === "in-dcpc" || r.source === "in-bis") && <InfoTip label="인도 품질관리명령" text={INDIA_QCO_NOTE} />}
+            {/* 87단계: 인도 관보 MSIHC·화학사고 규칙 개정(품목 이름과 함께 걸림) */}
+            {ruleNotesOf(r.matchedTerms).map((n) => (
+              <InfoTip key={n.label} label={n.label} text={n.note} />
+            ))}
             {/* 86단계: IN_ALT 이름 설명(AUS 32 = 요소수) */}
             {inAltNotesOf(r.matchedTerms)
               .filter((n) => !n.check)

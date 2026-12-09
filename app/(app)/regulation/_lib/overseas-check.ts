@@ -40,6 +40,7 @@ import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberO
 import { HS6_ONLY_LABEL, bodyNoneTerms, enWordIn, euBodyHits, isHsTerm } from "./body-read";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import { isBisUpcomingKey, markEnforcementChange } from "../_adapters/overseas/in-bis/real";
+import { indiaRuleHits } from "./india-rules";
 import { clpAnnexHits, clpSeenNote, loadClpSeen } from "./eu-clp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
@@ -157,6 +158,32 @@ export function egazetteItemHits(title: string, items: readonly ListItem[]): { n
     if (terms.length) out.push({ no: it.no, terms });
   }
   return out;
+}
+
+/**
+ * 인도 관보 문서 하나를 남길지(남기면 품목·걸린 말). collectSite 와 시험이 같이 쓴다.
+ * - 48단계: 품목 이름 또는 품목 HS 코드가 제목에 있으면 품목 줄. 규제 단어는 걸린 이유 표시용. 70단계: HS 로만 걸렸으면 "HS 6자리만 일치".
+ * - 87단계: 환경부 화학물질 규칙 이름(MSIHC·화학사고 규칙, india-rules.ts). 규칙 이름만으로는 품목을 정하지 않는다(2026-12-10 담당자 결정).
+ *   제목에 우리 품목 이름·HS 가 있으면 그 품목 줄이고 규칙 이름은 걸린 말에 더한다.
+ *   품목이 없고 화면에 보이는 규칙(MSIHC·화학사고 규칙)이면 관련 품목 없이 보이는 줄(숨김 딱지 없음, 화면 관련 품목 "화학 전반") → 목록·카드·메일.
+ * - 58단계 화학 전반: 품목이 없어도 반덤핑·세이프가드·위험물 등 화학 제품 고시는 관련 품목 없이 남긴다(chem-broad.ts, DB 에만).
+ *   보이지 않는 규칙(visible=false, 지금은 없음)만 걸린 줄은 화학 전반으로 남긴다(제목 단어 판단과 상관없이).
+ * 같은 관보가 여러 말로 걸려도 결과는 문서 하나(docKey = 관보 번호).
+ */
+export function egazetteDocMatch(doc: OverseasDoc, items: readonly ListItem[]): FoundDoc | null {
+  const found = new Map<string, FoundDoc>();
+  const gzHits = egazetteItemHits(doc.title, items);
+  for (const h of gzHits) addFound(found, doc, h.no, [...h.terms, ...egazetteRuleWords(doc.title)]);
+  markHsOnly(found.get(doc.docKey), gzHits.flatMap((h) => h.terms));
+  const rules = indiaRuleHits(doc.title);
+  const cur = found.get(doc.docKey);
+  if (cur) {
+    for (const r of rules) if (!cur.matchedTerms.includes(r.label)) cur.matchedTerms.push(r.label);
+    return cur;
+  }
+  const b = broadJudge(doc.title);
+  if (rules.some((r) => r.visible)) return { ...doc, itemNos: [], matchedTerms: [...rules.map((r) => r.label), ...b.words] };
+  return b.keep || rules.length ? { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL, ...rules.map((r) => r.label), ...b.words] } : null;
 }
 
 /** 인도 관보 제목의 규제 단어(걸린 이유 표시용) */
@@ -458,15 +485,8 @@ async function collectSite(
           continue;
         }
         if (site.source === "in-egazette") {
-          // 인도 관보(48단계 수정): 품목 이름 또는 품목 HS 코드가 제목에 있을 때만 남긴다. 규제 단어는 걸린 이유 표시용
-          const gzHits = egazetteItemHits(doc.title, items);
-          for (const h of gzHits) addFound(found, doc, h.no, [...h.terms, ...egazetteRuleWords(doc.title)]);
-          markHsOnly(found.get(doc.docKey), gzHits.flatMap((h) => h.terms)); // 70단계: HS 로만 걸렸으면 "HS 6자리만 일치"
-          // 화학 전반(58단계): 우리 품목이 없어도 반덤핑·세이프가드·위험물 등 화학 제품 고시는 관련 품목 없이 남긴다(chem-broad.ts)
-          if (!found.has(doc.docKey)) {
-            const b = broadJudge(doc.title);
-            if (b.keep) found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL, ...b.words] });
-          }
+          const m = egazetteDocMatch(doc, items);
+          if (m) found.set(doc.docKey, m);
           continue;
         }
         if (site.source === "vn-congbao") {

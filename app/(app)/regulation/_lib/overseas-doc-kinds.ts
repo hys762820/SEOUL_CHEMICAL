@@ -10,13 +10,15 @@
 //   KOTRA 동향 중국·일본 "KOTRA 동향(참고)"(한국어 그대로, 2026-12-04)
 
 import { isKotraSource } from "../_adapters/overseas/kotra/types";
+import { isDraftGazetteTitle } from "./india-rules";
 
 /** 사이트별 원문 종류 → 한국어 이름(2026-12-02 담당자가 정한 표) */
 const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "jp-egov": { Act: "법률", CabinetOrder: "정령", MinisterialOrdinance: "성령", Rule: "규칙" },
   "us-fr": { Rule: "최종 규칙", "Proposed Rule": "규칙안", Notice: "공고", "Presidential Document": "대통령 문서" },
   // 인도 관보(2026-12-06 48단계): 특별호만 쓴다
-  "in-egazette": { "Extra Ordinary": "관보 고시" },
+  // 87단계: 제목에 Draft 가 있으면 "개정안(의견수렴)"(영국 정부 안내의 의견수렴 분류와 같은 뜻, 확정 고시와 나눔)
+  "in-egazette": { "Extra Ordinary": "관보 고시", Draft: "개정안(의견수렴)" },
   // 베트남 정부 전자관보(2026-12-08 63단계): 종류는 링크 주소 이름에서 읽은 베트남어(vn-congbao/parse.ts). 의정·시행규칙은 담당자가 정함, 나머지는 63단계 제안
   "vn-congbao": {
     "Nghị định": "의정",
@@ -164,6 +166,8 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
     const [no, typ] = t.split(" · ");
     number = no?.trim() && no.trim() !== "-" ? no.trim() : null;
     raw = typ?.trim() || null;
+    // 87단계: 인도 관보 개정안·의견수렴 공고(제목에 Draft)는 종류를 나눈다(doc_type 칸은 그대로, 화면에서만)
+    if (source === "in-egazette" && raw === "Extra Ordinary" && isDraftGazetteTitle(title)) raw = "Draft";
   } else if (source === "se-riksdag") {
     number = t || null;
     raw = swedishKind(title);

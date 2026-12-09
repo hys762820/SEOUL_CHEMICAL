@@ -2177,6 +2177,44 @@ User-Agent `regulation-monitor/1.0`, 한 번에 하나, 2.5초 간격. 스크립
 - 화학부(in-dcpc) 전체 다시 맞추기: 138줄 중 id 305(2024-02-29) 1줄만 품목 없음 → 요소(걸린 말 "화학 전반" → "AUS 32"), 137줄·공포일·처음 본 날 그대로, 꺼질 줄 0.
 - 해외 전체 시간: 사이트들은 동시에 돌고 가장 긴 곳은 영국 법령(약 140초, 2026-12-03 예상) + 26·27 검색 약 +10초, 번역까지 약 160~180초로 300초 안(예상, 전체 실행은 재지 않음).
 
+### 인도 MSIHC 규칙 대조와 규칙 이름 감시 (2026-12-10, 87단계, `_lib/india-rules.ts`)
+
+**공식 자료(2026-12-10 확인, UA regulation-monitor/1.0)**
+- 원래 규칙: S.O. 966(E) 1989-11-27 관보 스캔(환경부 서버 https://moef.gov.in/uploads/pdf-uploads/pdf_68400de7d331b2.34904030.pdf, PDF 51쪽, 같은 파일이 PARIVESH 에도 있음). 스캔 그림은 JBIG2 라 패키지 없이 볼 수 없어 스캔에 든 글자 층(OCR)으로 읽었다.
+- 개정: S.O. 115(E) 1990-02-05, GSR 584 1990-06-09, S.O. 2882 1994-10-03(본문 미확보), **S.O. 57(E) 2000-01-19** = Manufacture, Storage and Import of Hazardous Chemical (Amendment) Rules, 2000.
+  2000 개정 본문은 FAOLEX 사본(PDF https://faolex.fao.org/docs/pdf/ind72611.pdf, Word https://faolex.fao.org/docs/texts/ind72611.doc, 환경부 고시 글자판)으로 읽었다. 인도 정부 사본(ppcb.punjab.gov.in·clip.cpcb.gov.in 연결 시간 초과, hspcb.org.in·environmentclearance.nic.in 인증서 사슬 오류(검증은 끄지 않음), India Code 는 robots 403 이라 열지 않음)은 받지 못함.
+- 2000 뒤 개정: 웹 검색, 환경부 서버, 2026 인도 관보(환경부 95줄, 48단계에 받은 목록)에서 못 찾음. 환경부 2016-08-08 공문(F.No. L-4/6/2016-HSMD)은 개정 의견 요청일 뿐. 2001~2025 관보 전수는 보지 않았다 → **"2000 개정 기준"으로만 적고 최신본이라고 하지 않는다.**
+
+**적용 조문(원문 대조)**
+- 1989 원문(관보 PDF 23쪽) rule 2(e) "hazardous chemical" = (i) Part I 기준을 충족하고 Part II 에 등재 / (ii) Schedule 2 등재 / (iii) Schedule 3 등재. 24쪽 rule 4(1)(a) 같은 문구, 26쪽 rule 17(1)(정보 수집·배포)·rule 18(1)(수입) 도 "satisfies … Part I … and is listed in … Part II".
+- **2000 개정 2항(i)·3항(i)·7항·8항이 "and is listed" 를 "or listed" 로 바꿨다** → 2000 개정 기준: Part I 기준(급성독성·인화성·폭발성)을 충족하거나 Part II 에 등재된 물질이 hazardous chemical. 수입 정보 제출(rule 18: 수입 때 또는 30일 안에 받는 사람·입항지·운송 수단·수량 등을 Schedule 5 기관에)도 같은 조건.
+  (87단계 첫 보고의 "둘 다 충족해야 함"은 1989 원문 문구였고 틀림, 2026-12-10 고침.)
+- 수량 기준: rule 2(n) threshold quantity = Schedule 2 의 양(분리 저장), Schedule 3 Part I 의 양(이름이 적힌 물질), Schedule 3 Part II 분류의 합계(인화성).
+  rule 4(1)(b)(2000 개정) Schedule 2 물질의 분리 저장이 기준량 이상이면 일반 의무. rule 6 → rule 7~15(사업장 신고·안전 보고서·비상계획 등)는 Schedule 3·2 의 양 이상일 때. rule 2(ja)(2000 신설) MAH 시설 = Schedule 2·3 기준량 이상.
+- 결론: 인산·가성소다는 "2000 개정 Part II 목록에 등재"가 확인됐고, 2000 개정 문구로는 hazardous chemical·rule 18 수입 정보 제출 대상이다. 수량 의무(rule 5, 7~15)는 Schedule 2·3 등재·기준량 문제로, 두 품목은 Schedule 2·3 에 없다. 2000 뒤 개정을 확인하지 못해 지금 실제로 적용되는지는 단정하지 않는다.
+
+**28종 대조(CAS 우선: Schedule 3 은 CAS 로, Schedule 1 Part II·Schedule 2 는 CAS 칸이 없어 이름·동의어로. 염·수화물·혼합물은 같은 물질로 보지 않음)**
+- 직접 등재(2000 개정 목록): 4 인산 = Part II 497 "Phosphoric acid"(1989 원문은 "Phosphoric Acid and Esters"), 5 가성소다 = Part II 571 "Sodium hydroxide". `MSIHC_LISTED`(참고 근거).
+- 직접 등재 미확인: 나머지 26종(Schedule 1 Part II·Schedule 2·Schedule 3 이름·CAS 모두 없음). 비슷한 이름이지만 다른 물질: Calcium arsenate·carbide·cyanide, Thiourea 계열, Ammonium nitrate·sulfamate, Magnesium powder, Hydrogen peroxide(과탄산소다와 다름), Nitroglycerine, Methyl·Isopropyl formate, Cellulose nitrate·Nitrocellulose, Zinc phosphate 등.
+  2000 개정 기준으로는 목록에 없어도 Part I 기준을 충족하면 hazardous chemical 이 될 수 있다 → 품목별 SDS 수치가 필요해 판단하지 않음.
+- Schedule 2·3 은 1989 원문 기준(Schedule 3 Part I 에 CAS 147개). 1990·1994 개정 본문은 보지 못했다.
+- 684종 번호: FAOLEX PDF 글자 추출은 679개. Word 판과 맞추니 189 Dieldrin·345 Leptophos·603 Tetra methyl lead 는 앞 항목과 한 줄로 붙어 있었고(있음),
+  282~285(292~295 로 적힘)·288(289 중복)·332(331 중복)·680(780 으로 적힘)은 번호 오타. **두 사본 모두에 글자가 없는 번호 256·297 은 미확인**
+  (앞뒤 255 Ethyl mercaptan·257 Ethyl methacrylate, 296 Heptachlor·298 Hexachlorobenzene. 목록이 알파벳 순이라 우리 28종 이름이 올 자리가 아님 → 대조 영향 없음).
+- 기존 MSIHC 판정 데이터: 저장소·DB 에 없음 → 바뀌는 품목 없음, DB 저장할 변경 없음.
+
+**인도 관보 규칙 이름 감시(06:30 해외 확인의 인도 관보 목록 재사용, 요청 수 그대로)**
+- 인도 관보(in-egazette)는 이미 환경부 포함 4개 부처 특별호를 매일 받는다. 제목에서 규칙 이름만 더 찾는다(`overseas-check.ts egazetteDocMatch`, `india-rules.ts INDIA_RULES`).
+  - MSIHC: "Manufacture, Storage and/& Import of Hazardous Chemical(s)" 또는 "MSIHC". 규칙 이름만으로는 품목을 정하지 않는다(2026-12-10 담당자 결정).
+    제목에 품목 이름·HS 가 없으면 관련 품목 없이 **보이는 줄**(숨김 딱지 없음, 목록·상세 관련 품목 "화학 전반", 카드·메일에 들어감, 메일 문장은 "우리 품목 없이 규제 단어로 걸린 문서").
+    제목에 품목 이름이 있으면 그 품목 줄 + 걸린 말 "MSIHC 규칙". 상세 (i) `MSIHC_NOTE` 에 2000 개정 목록 등재(인산·가성소다)를 참고로.
+  - 화학사고 규칙: "Chemical Accident(s) (Emergency Planning, Preparedness and/& Response)" 또는 "CAEPPR" → MSIHC 와 같이 관련 품목 없이 **보이는 줄**(관련 품목 "화학 전반", 목록·카드·메일, 상세 (i) `CAEPPR_NOTE`, 2026-12-10 담당자 결정. 처음에는 기존 화학 전반 숨김이었음).
+  - 규칙 이름이 아닌 일반 "화학 전반"(반덤핑·위험물·chemical 단어 등, BROAD_LABEL)은 그대로 해외 규제 목록·카드·품목 건수·메일·제목 번역에서 빠지고 DB 에만(품목을 더하면 재매칭).
+  - 근거: 환경부 HSM Division 공문 2016-08-08(https://moef.gov.in/uploads/2017/06/Amendment-of-Chemical-Accident-Rules.pdf). 폐기물·오존층·PCB 규칙은 넣지 않음.
+- 같은 관보는 docKey(관보 번호) 하나라 여러 말로 걸려도 문서 한 줄·알림 한 건. 제목에 Draft 가 있으면 종류 "개정안(의견수렴)"(doc_type 칸은 그대로, 화면에서만).
+- 시험(2026-12-10, 시험용 제목): 규칙 이름만 있는 개정 → 보이는 줄·화학 전반 / 품목 이름 명시 개정 → 그 품목 줄 + MSIHC 규칙 / 개정안 → 종류 개정안(의견수렴) / 같은 관보 번호 2번 → 1건 / CAEPPR 개정·개정안 → 보이는 줄·화학 전반 / 관련 없는 환경부 공고 → 버림 / 일반 화학 전반(폐기물 규칙 등) → 숨김 그대로.
+  실제 관보: 2026 4개 부처 924줄(인사 고시 뺌)에서 규칙 이름으로 걸린 줄 0, 판단이 바뀐 줄 0. DB 인도 관보 97줄도 바뀌는 줄 0. 실제 환경부 사례: Hazardous and Other Wastes Amendment Rules 2026(CG-DL-E-20072026-274613)은 지금처럼 화학 전반(숨김), Solid·Plastic·Bio Medical Waste 규칙은 버림.
+
 ### 중국 수출 통제·수출 제한 공고 시험 (2026-12-07, 50단계 2, 시험만 — 코드·DB 쓰기 없음)
 
 User-Agent `regulation-monitor/1.0`, 2.5초 간격, 요청 6번(상한 30). 받은 화면은 저장소 밖 `regulation-output/50-2/`.
