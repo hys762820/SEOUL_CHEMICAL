@@ -27,9 +27,9 @@
 //                    감시 법령 정정 공고)를 보여 준다(2026-12-05 37단계, DB 읽기만). --add-gazette 는 regulation_gazette_notices 와 변경 내역에 넣는다
 //                    (처음 본 날·변경 내역 날 = 발행일 09:00, 메일 없음).
 //   --list-designation  유해화학물질 지정 고시 3개(인체등유해성물질·제한물질·금지물질·사고대비물질, 2026-12-07 50단계 3)의 --since(기본 2026-01-01)
-//                    이후 공포된 판마다 바로 앞 판과 목록 파일을 비교해, 지금 품목 목록 CAS 의 지정·해제 표만 보여 준다(DB 읽기만).
+//                    이후 공포된 판마다 바로 앞 판과 목록 파일을 비교해, 지금 품목 목록 CAS 의 지정·해제·기준(농도) 변경(73단계) 표와 고시별 합계를 보여 준다(DB 읽기만).
 //                    목록이 불완전한 판(물질 줄이 적거나 첨부가 개정고시안뿐)은 비교하지 않고 기준으로만 둔다.
-//   --add-designation 그 지정·해제를 변경 내역에 넣는다(source 'law', field '[과거 이력] 유해화학물질 지정…', 감지일 = 공포일 09:00, 메일 없음,
+//   --add-designation 그 지정·해제·기준 변경을 변경 내역에 넣는다(source 'law', field '[과거 이력] 유해화학물질 지정…', 감지일 = 공포일 09:00, 메일 없음,
 //                    같은 CAS·고시·발령일·종류 줄이 있으면 넣지 않음). 실행 기록 regulation-designation 에 지금 판을 적어 매일 확인이 거기서 이어간다.
 //   --migrate-law-past-field, --backfill-past-dates  (한 번짜리 정리, 2026-12-01 실행함) 예전 줄의 field·개정일·시행일 고치기.
 // 실행 전에 무엇을 넣고 지우는지 먼저 보여 준다. 알림 메일은 보내지 않고 지금 기준표(regulation_law_versions 등)는 건드리지 않는다.
@@ -102,18 +102,34 @@ if (listDesignation || addDesignation) {
   const startedAt = new Date();
   const r = await D.designationHistory(adapter, items, dSince, (l) => console.log(`  ${l}`));
   const { DESIGNATION_BROAD_FIELD } = await import("./chem-broad.ts");
-  const { data: existing } = await db
+  const { DESIGNATION_OR, fieldLike } = await import("./designation-view.ts");
+  const { data: existing, error: existingError } = await db
     .from("regulation_changes")
     .select("key, field, name_ko, revised_on, change_type")
     .eq("source", "law")
-    .or(`field.like.*유해화학물질 지정*,field.like.*${DESIGNATION_BROAD_FIELD}*`);
-  const has = (c) => (existing ?? []).some((e) => e.key === c.key && e.name_ko === c.name_ko && e.change_type === c.change_type && String(e.revised_on ?? "").slice(0, 10) === c.revised_on);
+    .or(`${DESIGNATION_OR},${fieldLike(DESIGNATION_BROAD_FIELD)}`); // 73단계: 괄호가 든 값이라 큰따옴표(감싸지 않으면 오류로 빈 결과였다)
+  // 73단계: 읽기가 실패하면 멈춘다(빈 결과로 보고 같은 줄을 또 넣지 않게)
+  if (existingError) throw new Error(`지정 고시 변경 내역 읽기 실패: ${existingError.message}`);
+  // 73단계: 같은 줄 열쇠에 줄 종류(이력 앞머리 뺀 field)도
+  const kindOf = (f) => String(f ?? "").replace("[과거 이력] ", "");
+  const has = (c) =>
+    (existing ?? []).some(
+      (e) => e.key === c.key && e.name_ko === c.name_ko && e.change_type === c.change_type && kindOf(e.field) === kindOf(c.field) && String(e.revised_on ?? "").slice(0, 10) === c.revised_on,
+    );
+  const sum = new Map(); // 고시마다 우리 품목 지정·해제·기준 변경 수와 다른 물질 기준 변경 수(73단계)
   const toInsert = [];
   console.log(`\n[지정 고시 이력] ${dSince} 이후 공포된 판, 품목 ${items.length}개(CAS), 요청 약 ${r.calls}번`);
   console.log("고시 | 판(번호·발령·시행) | 품목 | 지정·해제 | 시행일 | 저장 여부");
   for (const row of r.rows) {
     const n = D.DESIGNATION_NOTICES.find((x) => x.name === row.notice);
     const ver = `제${row.version.promulgationNo}호 ${row.version.promulgatedOn} 발령 / ${row.version.effectiveOn ?? "-"} 시행`;
+    const s = sum.get(n.short) ?? { versions: 0, compared: 0, add: 0, remove: 0, basis: 0, otherBasis: 0 };
+    s.versions++;
+    if (row.otherBasis != null) s.compared++;
+    s.otherBasis += row.otherBasis ?? 0;
+    for (const d of row.diffs) s[d.kind === "지정" ? "add" : d.kind === "해제" ? "remove" : "basis"]++;
+    sum.set(n.short, s);
+    if (row.otherBasis) console.log(`${n.short} | ${ver} | (다른 물질) | 기준 변경 ${row.otherBasis}종(보기용, 저장하지 않음) | - | -`);
     // 화학 전반(58단계): 다른 물질 새로 지정·해제 수 한 줄
     const broad = D.designationBroadChange(n, row.version, row.broad, true);
     if (broad) {
@@ -129,9 +145,12 @@ if (listDesignation || addDesignation) {
       const c = D.designationChange(n, row.version, d, true);
       const dup = has(c);
       if (!dup) toInsert.push({ ...c, detected_at: `${row.version.promulgatedOn}T09:00:00+09:00` });
-      console.log(`${n.short} | ${ver} | ${d.no}. ${d.nameKo} | ${d.kind}: ${d.text} | ${row.version.effectiveOn ?? "-"} | ${dup ? "이미 있음" : addDesignation ? "넣음" : "넣을 줄"}`);
+      const what = d.kind === "기준 변경" ? `기준 변경: ${d.prevText} → ${d.text}` : `${d.kind}: ${d.text}`;
+      console.log(`${n.short} | ${ver} | ${d.no}. ${d.nameKo} | ${what} | ${row.version.effectiveOn ?? "-"} | ${dup ? "이미 있음" : addDesignation ? "넣음" : "넣을 줄"}`);
     }
   }
+  console.log("\n고시별 합계(73단계): 판 수 / 비교한 판 / 우리 품목 지정·해제·기준 변경 / 다른 물질 기준 변경");
+  for (const [k, s] of sum) console.log(`  ${k}: 판 ${s.versions} / 비교 ${s.compared} / 지정 ${s.add} · 해제 ${s.remove} · 기준 변경 ${s.basis} / 다른 물질 기준 변경 ${s.otherBasis}종`);
   console.log(`지금 판(매일 확인이 이어갈 판): ${[...r.keys].map(([k, v]) => `${k}=${v}`).join(", ")}`);
   if (!addDesignation) {
     console.log(`\n--list-designation: DB에 쓰지 않았습니다(넣을 줄 ${toInsert.length}).`);

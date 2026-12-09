@@ -59,7 +59,7 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const name = hsc
     ? `HS 코드 변경(${c.beforeValue ?? c.key})`
     : desig
-    ? `유해화학물질 ${c.changeType === "삭제" ? "지정 해제" : "지정"}(${designationShort(c.nameKo)})`
+    ? `유해화학물질 ${c.changeType === "삭제" ? "지정 해제" : c.changeType === "값 변경" ? "기준 변경" : "지정"}(${designationShort(c.nameKo)})`
     : hz
     ? hz
     : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;

@@ -9,6 +9,9 @@
 //   두 글자 이하 이름("요소", "인산")은 앞이나 뒤에 다른 한글이 바로 붙으면 아니다("불안요소", "기술 요소로"). 단 SHORT_NAME_KEEP
 //   ("요소수", "요소비료")처럼 품목을 뜻하는 말은 남긴다(33단계). 영문 약자(MAP·DAP·CMC 등)는 앞뒤가 영문·숫자가 아닐 때만.
 //   품목 이름은 공백을 지우지 않은 글자에서 찾는다(띄어 쓴 "불안 요소"가 붙지 않게).
+//   세 글자 이상 이름은 이름 안 띄어쓰기는 무시하되, 바로 앞에 한글이 붙으면 아니다(70단계, "니트로글리세린" 속 "글리세린").
+//   단 앞에 붙어도 품목을 뜻하는 꾸밈말(NAME_PREFIX_KEEP: 고체·액체·액상·정제·공업용·식품용·농업용)이면 건다("고체수산화나트륨").
+//   이 꾸밈말 규칙은 두 글자 이하 이름에도 같이 쓴다("공업용요소").
 // - 품목 이름만 걸려도 넣는다. 품목이 없으면 관련 품목 "-"(참고, 카드·메일에 넣지 않음).
 // - (2026-12-07, 50단계 2 담당자 결정) 중국: 새 단어 수출제한·수출중단·수출검사·수출쿼터(KOTRA_ITEM_ONLY_WORDS)는
 //   우리 품목 이름(지금 품목 목록 전체)이 같은 글에 있을 때만 남긴다. 이 단어들로만 걸리고 품목이 없는 글은 남기지 않는다.
@@ -60,15 +63,22 @@ export function kotraItemNames(items: Pick<ListItem, "no" | "nameKo">[]): KotraN
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** 품목 이름 앞에 바로 붙어도 품목을 뜻하는 꾸밈말(70단계): "고체수산화나트륨", "공업용요소" */
+const NAME_PREFIX_KEEP: readonly string[] = ["고체", "액체", "액상", "정제", "공업용", "식품용", "농업용"];
+/** 이름 바로 앞: 한글이 아니거나, 꾸밈말로 끝남 */
+const BEFORE_OK = `(?:(?<![가-힣])|(?<=${NAME_PREFIX_KEEP.map(esc).join("|")}))`;
+
 /** 품목 이름이 글에 있는지(위 규칙) */
 export function kotraNameHit(text: string, name: string): boolean {
   if (/^[A-Za-z0-9-]+$/.test(name)) return new RegExp(`(?<![A-Za-z0-9])${esc(name)}(?![A-Za-z0-9])`).test(text);
   if ([...name].length <= 2) {
     const keep = (SHORT_NAME_KEEP[name] ?? []).map(esc).join("|");
     const after = keep ? `(?:(?![가-힣])|(?=${keep}))` : "(?![가-힣])";
-    return new RegExp(`(?<![가-힣])${esc(name)}${after}`).test(text);
+    return new RegExp(`${BEFORE_OK}${esc(name)}${after}`).test(text);
   }
-  return text.replace(/\s+/g, "").includes(name.replace(/\s+/g, ""));
+  // 세 글자 이상(2026-12-08, 70단계): 이름 안 띄어쓰기는 무시하되, 앞에 한글이 바로 붙으면 다른 말의 일부("니트로글리세린" 속 "글리세린")
+  const flexible = [...name.replace(/\s+/g, "")].map(esc).join("\\s*");
+  return new RegExp(`${BEFORE_OK}${flexible}`).test(text);
 }
 
 export type KotraDecision = { kept: boolean; itemNos: number[]; words: string[]; names: string[]; why: string };

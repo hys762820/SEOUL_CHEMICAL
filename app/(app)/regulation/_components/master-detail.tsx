@@ -9,6 +9,7 @@ import { Marked, markNode } from "./marked";
 // - 넓은 화면(md 이상): 왼쪽 표 약 40% | 사이 16px | 오른쪽 상세 약 60%. 두 상자는 같은 높이로 고정(창 아래 끝까지, 최소 640px, fit-frame.tsx).
 //   왼쪽은 안쪽 스크롤 없이 한 쪽 줄 수(?size=)를 상자 높이에 맞춰 꽉 채우고, 쪽 넘김("전체 N건" + ‹ 1 2 ›)은 왼쪽 상자 맨 아래.
 //   오른쪽 상세가 길면 오른쪽 상자 안에서만 스크롤(다른 줄을 고르면 맨 위). 머리줄 메뉴가 상자 밖으로 펼쳐져야 해서 왼쪽 상자는 넘침을 자르지 않는다.
+//   (2026-12-08) 오른쪽 상자는 relative: 안쪽 링크의 sr-only(absolute) 글자가 상자 밖 페이지 기준으로 놓여 바깥 페이지가 빈 공간만큼 더 스크롤되던 것을 막는다.
 // - 좁은 화면: 높이 고정 없이 10줄, 오른쪽 상자 없이 한 줄씩 쌓고, 고른 줄(주소에 ?sel= 이 있을 때) 바로 아래에 상세.
 // - 상자: 흰 바탕, 1px 테두리 #dfe4ee, 모서리 6px. 머리줄: 옅은 회색 #f3f5f9, 13px 굵게, 아래 1px 선.
 //   줄: 위아래 11px · 좌우 16px, 줄 사이 1px 옅은 선, 세로 가운데. 마우스를 올리면 아주 옅은 바탕. 고른 줄은 옅은 하늘색 #e8f4fb 만(왼쪽 띠 없음).
@@ -31,6 +32,11 @@ export type MasterRow = {
   key: string; // ?sel= 값
   href: string; // 이 줄을 고르는 주소
   item: ReactNode; // 품목 칸(글자, 링크 아님: 줄 전체가 링크)
+  /**
+   * 품목이 여러 개일 때 전체 이름(2026-12-08). 있으면 품목 칸을 두 줄로: 첫 품목 이름(칸보다 길 때만 "…") / 아래 작은 회색 "외 N개".
+   * 마우스를 올리면 전체 이름("글루콘산소다, 인산, …")이 뜬다. 없거나 하나면 item 글자 그대로 한 줄
+   */
+  itemNames?: string[];
   title: string; // 이름(굵게, 한 줄로 자르고 전체는 title)
   titleLang?: string;
   sub?: ReactNode; // 이름 아래 작은 회색 한 줄
@@ -94,7 +100,15 @@ export function MasterDetail({
                         on ? MD_SELECTED_BG : "hover:bg-canvas"
                       }`}
                     >
-                      {!noItem && <span className="min-w-0 truncate text-[13px] font-semibold text-brand-navy">{markNode(r.item, highlight)}</span>}
+                      {!noItem &&
+                        (r.itemNames && r.itemNames.length > 1 ? (
+                          <span className="min-w-0" title={r.itemNames.join(", ")}>
+                            <span className="block truncate text-[13px] leading-snug font-semibold text-brand-navy">{markNode(r.itemNames[0], highlight)}</span>
+                            <span className="block text-[11.5px] leading-snug text-muted">외 {r.itemNames.length - 1}개</span>
+                          </span>
+                        ) : (
+                          <span className="min-w-0 truncate text-[13px] font-semibold text-brand-navy">{markNode(r.item, highlight)}</span>
+                        ))}
                       <span className="min-w-0">
                         <span lang={r.titleLang} title={r.title} className="block truncate text-[14px] leading-snug font-bold text-ink">
                           <Marked text={r.title} terms={highlight} />
@@ -121,7 +135,7 @@ export function MasterDetail({
       <section
         key={selectedKey ?? "none"}
         aria-label="자세히"
-        className={`hidden min-w-0 rounded-md border ${MD_BORDER} bg-white px-6 py-5 md:block md:overflow-y-auto ${MD_FIT_HEIGHT}`}
+        className={`relative hidden min-w-0 rounded-md border ${MD_BORDER} bg-white px-6 py-5 md:block md:overflow-y-auto ${MD_FIT_HEIGHT}`}
       >
         {rows.length === 0 ? <p className="py-10 text-center text-[14px] text-ink">고를 줄이 없습니다.</p> : detail}
       </section>

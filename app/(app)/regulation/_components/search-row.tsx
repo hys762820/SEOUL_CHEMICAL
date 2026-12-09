@@ -4,13 +4,14 @@ import { viewHref } from "./view";
 import type { ViewState } from "./view";
 
 // 규제 화면 검색창 줄과 검색 결과 글(2026-12-08, 61단계). 서버에서 그린다.
-// - SearchRow: 목록이 있는 탭마다 표 위 한 줄(기간·구분 버튼 줄) 바로 위, 왼쪽에 같은 크기 검색창.
+// - SearchRow: 검색창 칸(2026-12-08 자리 옮김). 따로 한 줄을 쓰지 않고 표 위 줄 오른쪽, 기간 버튼(또는 그 탭의 버튼 묶음) 바로 왼쪽에 끼운다.
+//   폭은 260px, 줄 폭이 모자라면 120px 까지 줄어든다(ListToolbar 오른쪽 칸이 줄바꿈하지 않고 줄인다, 휴대폰 폭은 줄바꿈).
 // - SearchResult: 왼쪽 표 상자 맨 위 한 줄 "‘단어’ 검색 결과 N건 ×" (+ 기간 밖 결과가 있으면 "기간 밖에 N건 더 있어요 · 전체 기간에서 찾기").
 // - SearchEmpty: 0건일 때 표 상자 안 글 "찾는 내용이 없어요. 다른 단어로 찾아보세요."(+ 기간 밖 링크).
 
 export function SearchRow({ view }: { view: ViewState }) {
   return (
-    <div className="mb-2">
+    <div className="w-[260px] max-w-full min-w-[120px] shrink">
       {/* key 를 주지 않는다: 주소가 바뀔 때마다 새로 그리면 치는 중에 글자 칸을 놓친다(바깥 변경은 search-box.tsx 가 맞춘다) */}
       <SearchBox value={view.q} baseHref={viewHref(view, { q: "" })} />
     </div>

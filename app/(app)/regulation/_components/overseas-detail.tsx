@@ -6,6 +6,7 @@ import { InfoTip } from "./info-tip";
 import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from "./master-detail";
 import { OverseasLicense } from "./site-sources";
 import { dotDate } from "./view";
+import { bodyMentions, isHs6Only } from "../_lib/match-labels";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -123,7 +124,19 @@ export function OverseasDetail({
       </DetailSection>
       <DateBoxes boxes={boxes} />
       <DetailSection title="관련 품목">
-        {r.itemNos.length === 0 && r.bodyMatch?.kind === "rule" ? (
+        {isHs6Only(r.matchedTerms) ? (
+          // 70단계: 이름·CAS 없이 HS 코드로만 걸린 줄
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="inline-flex items-center">
+              확인 필요
+              <InfoTip
+                label="HS 코드로만 걸림"
+                text="이름이나 CAS 번호는 없고 HS 코드 앞 6자리만 우리 품목과 같습니다. 같은 6자리에 다른 물질도 들어 있을 수 있어 원문에서 품목을 확인해야 합니다. 아래는 HS 코드가 같은 우리 품목입니다."
+              />
+            </span>
+            <RelatedList related={related} view={view} />
+          </div>
+        ) : r.itemNos.length === 0 && r.bodyMatch?.kind === "rule" ? (
           <p className="inline-flex items-center">
             확인 필요
             <BodyMatchInfo kind="rule" hits={r.bodyMatch.hits} lang={r.bodyMatch.lang} titleOnly={r.bodyMatch.titleOnly} />
@@ -144,6 +157,10 @@ export function OverseasDetail({
             <RelatedList related={related} view={view} />
             {r.bodyMatch?.kind === "name" && <BodyMatchInfo kind="name" hits={r.bodyMatch.hits} />}
             {r.source === "in-dcpc" && <InfoTip label="인도 품질관리명령" text={INDIA_QCO_NOTE} />}
+            {/* 70단계: 제목에는 없고 본문에서 찾은 품목 이름(EU) */}
+            {bodyMentions(r.matchedTerms).length > 0 && (
+              <p className="basis-full text-[12.5px] text-muted">제목에는 없고 본문에서 찾음: {bodyMentions(r.matchedTerms).join(", ")}</p>
+            )}
           </div>
         )}
       </DetailSection>

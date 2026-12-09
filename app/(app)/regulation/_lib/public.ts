@@ -25,7 +25,7 @@ import { noticeState } from "./notice-view";
 import type { NoticeView } from "./notice-view";
 import { OVERSEAS_NEW_DAYS, loadOverseasSummary } from "./overseas-screen";
 import { SUMMARY_DAYS, loadLawView, loadSummary } from "./screen-data";
-import { designationShort } from "./designation-view";
+import { DESIGNATION_OR, designationShort } from "./designation-view";
 
 // ---------- 1. 요약 카드 ----------
 
@@ -152,7 +152,7 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
     .from("regulation_changes")
     .select("item_no, field, change_type, name_ko, effective_on")
     .eq("source", "law")
-    .like("field", "%유해화학물질 지정%")
+    .or(DESIGNATION_OR) // 73단계: 기준 변경 줄도 시행 예정에(값 모양은 그대로)
     .gte("effective_on", today)
     .limit(200);
   for (const r of dz.data ?? []) {
@@ -162,7 +162,7 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
     const dDay = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
     out.push({
       kind: "시행 예정",
-      name: `${designationShort(r.name_ko)} ${r.change_type === "삭제" ? "지정 해제" : "지정"}(${r.name_ko ?? ""})`,
+      name: `${designationShort(r.name_ko)} ${r.change_type === "삭제" ? "지정 해제" : r.change_type === "값 변경" ? "기준 변경" : "지정"}(${r.name_ko ?? ""})`,
       items: itemsText(li),
       date,
       dDay,

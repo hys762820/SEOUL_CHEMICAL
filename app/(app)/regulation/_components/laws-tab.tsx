@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { groupLaws, hasUpcoming } from "../_lib/law-groups";
 import type { LawRowView } from "../_lib/screen-data";
 import type { NoticeView } from "../_lib/notice-view";
@@ -42,8 +43,10 @@ export function LawsTab({
   antidumping = null,
   bills = [],
   searchCtx = null,
+  search = null,
 }: {
   searchCtx?: SearchContext | null; // 검색창(61단계). 검색어가 없으면 null
+  search?: ReactNode; // 검색창 칸(2026-12-08): 표 위 줄 오른쪽, 버튼 묶음 바로 왼쪽
   rows: LawRowView[];
   notices?: NoticeView[]; // 입법예고·행정예고(notice-screen.ts loadNotices, 2026-12-04). 묶음마다 붙인다
   /** 덤핑방지관세 묶음(2026-12-04, 28단계). 표가 없으면 null → 묶음 없음. related = law-items.ts 의 묶음 관련 품목 */
@@ -97,6 +100,8 @@ export function LawsTab({
     if (!r || r.items.length === 0) return r?.note ? "확인 필요" : noneText;
     return r.items.length > 1 ? `${r.items[0].nameKo} 외 ${r.items.length - 1}` : r.items[0].nameKo;
   };
+  // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames)
+  const itemNamesOf = (r: LawItems | null | undefined) => (r && !r.all && r.items.length > 1 ? r.items.map((i) => i.nameKo) : undefined);
 
   const rowsView: MasterRow[] = pageRows.map((e) =>
     e.g
@@ -104,6 +109,7 @@ export function LawsTab({
           key: e.key,
           href: viewHref(view, { sel: e.key, page }),
           item: itemText(e.g.related, "-"),
+          itemNames: itemNamesOf(e.g.related),
           title: e.g.name,
           sub: e.g.latest ? `${e.g.latest.role} · ${e.g.latest.revisionType}` : "아직 확인 전",
           date: `시행 ${dotDate(e.g.shownEffective)}`,
@@ -112,6 +118,7 @@ export function LawsTab({
           key: e.key,
           href: viewHref(view, { sel: e.key, page }),
           item: itemText(antidumping!.related, "해당 품목 없음"),
+          itemNames: itemNamesOf(antidumping!.related),
           title: AD_GROUP_NAME,
           sub: `규칙 ${antidumping!.view.rules.filter((r) => r.kind === "부령").length} · 잠정 고시 ${antidumping!.view.rules.filter((r) => r.kind !== "부령").length}`,
           date: `최근 공포 ${dotDate(antidumping!.view.latestPromulgatedOn)}`,
@@ -128,6 +135,8 @@ export function LawsTab({
           </p>
         }
         right={
+          <>
+          {search}
           <ButtonGroup
             label="시행"
             buttons={[
@@ -135,6 +144,7 @@ export function LawsTab({
               { text: `곧 시행·시행 예정 ${soonCount}`, href: viewHref(view, { soon: true }), active: view.soon },
             ]}
           />
+          </>
         }
       />
       <MasterDetail

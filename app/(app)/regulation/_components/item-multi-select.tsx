@@ -118,7 +118,7 @@ export function ItemMultiSelect({
             aria-label="품목 찾기"
             className="mb-2 w-full rounded-md border border-line px-2 py-1 outline-none focus:border-brand-sky"
           />
-          <ul className="max-h-[280px] space-y-0.5 overflow-y-auto">
+          <ul className="relative max-h-[280px] space-y-0.5 overflow-y-auto">
             {/* 맨 위 "전체 품목": 고르면 바로 품목 거르기를 푼다(2026-12-03) */}
             <li>
               <button

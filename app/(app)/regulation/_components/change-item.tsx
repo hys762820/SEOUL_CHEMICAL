@@ -13,8 +13,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { APPLIES_MEANING } from "../_lib/applicability";
 import { hazmatKind } from "../_lib/hazmat-view";
-import { isDesignationField } from "../_lib/designation-view";
-import { UseQuestion, type UseItem } from "./use-question";
+import { designationBasisText, isDesignationBasisField, isDesignationField } from "../_lib/designation-view";
+/** "용도에 따라" 줄의 해당 품목(태그로 보여 주고 누르면 품목 상세). use 는 예전 질문 줄에 쓰던 값(지금 화면에는 안 씀) */
+type UseItem = { no: number; nameKo: string; use: string };
 import { StatusBadge } from "./law-group-row";
 import type { LawItems } from "../_lib/change-words";
 import type { ChangeDetail } from "../_lib/detail-actions";
@@ -185,6 +186,11 @@ export function ChangeDetailBody({
             >
               {hazmatKind(c.field, c.beforeValue, c.afterValue) === "등급 변경" ? "해상 위험물 등급 변경" : `위험물 ${hazmatKind(c.field, c.beforeValue, c.afterValue)}`}
             </span>
+          ) : info.isLaw && c.lawNote ? (
+            // 70단계: 개정 이유에 우리 품목이 나오면 "품목 직접 관련: ○○", 아니면 "법령 전체 개정"
+            <span className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${c.lawNote === "법령 전체 개정" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
+              {c.lawNote}
+            </span>
           ) : !info.isLaw && alertsOff ? (
             <span className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
               알림 꺼짐
@@ -195,17 +201,47 @@ export function ChangeDetailBody({
       <DetailTitle title={info.name} links={links} />
       <DateBoxes boxes={boxes} />
 
-      <DetailSection title="변경 전 → 변경 후">
-        <BeforeAfter c={c} />
-      </DetailSection>
+      {isDesignationBasisField(c.field) ? (
+        // 73단계: 유해화학물질 기준(농도) 변경 — 앞 기준 / 새 기준 / 판(번호·발령일·시행일). 시행 전이면 위 날짜 칸에 "시행 예정"
+        <DetailSection title="기준 변경">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-muted">앞 기준</dt>
+            <dd>{designationBasisText(c.beforeValue)}</dd>
+            <dt className="text-muted">새 기준</dt>
+            <dd className="font-semibold">{designationBasisText(c.afterValue)}</dd>
+            <dt className="text-muted">판</dt>
+            <dd>{prettyDates((c.afterValue ?? "").match(/· (제[\d-]+호, .*)$/)?.[1] ?? "-")}</dd>
+          </dl>
+        </DetailSection>
+      ) : (
+        <DetailSection title="변경 전 → 변경 후">
+          <BeforeAfter c={c} />
+        </DetailSection>
+      )}
 
       <DetailSection title="적용 여부">
         <p>
           <AppliesBadge applies={c.applies} />{" "}
           {c.applies === "용도에 따라" && uses.length > 0 ? null : <span className="text-ink">{APPLIES_MEANING[c.applies]}</span>}
         </p>
-        {/* 용도에 따라: 공통 설명 대신 법령마다 맞는 질문(품목마다), 등록된 용도, 품목 수입요건 보기 */}
-        {c.applies === "용도에 따라" && <UseQuestion lawName={info.isLaw ? (c.nameKo ?? c.key) : c.field} items={uses} />}
+        {/* 용도에 따라(71단계 보완): 품목마다 질문·등록된 용도 줄 대신 한 줄 + 해당 품목 태그(누르면 품목 상세) */}
+        {c.applies === "용도에 따라" && uses.length > 0 && (
+          <div className="mt-1 text-[13px] text-ink">
+            <p>이 법령은 용도에 따라 적용돼요(식품·의약품 원료 등)</p>
+            <p className="mt-1 flex flex-wrap gap-1">
+              {uses.map((u) => (
+                <Link
+                  key={u.no}
+                  href={viewHref(view, { tab: "items", item: u.no, itemsView: "list", page: 1, q: "" })}
+                  className="rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                  title={`${u.nameKo} 품목 상세 보기`}
+                >
+                  {u.no}. {u.nameKo}
+                </Link>
+              ))}
+            </p>
+          </div>
+        )}
         {detail?.appliesNote && <p className="mt-0.5 text-ink">{detail.appliesNote}</p>}
       </DetailSection>
 
