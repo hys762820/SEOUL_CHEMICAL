@@ -1,5 +1,7 @@
 "use client";
 
+import { LineDepotsTable } from "./line-depots-table";
+import type { LineDepots } from "../_lib/line-depots";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { fromMinutes, MAX_SPAN_KM, MIN_SPAN_KM, REST_RANGE, toMinutes, type Rest } from "../_lib/dispatch";
 import { tonLabel, workEndOf, type Driver } from "../_lib/fleet";
@@ -52,8 +54,12 @@ export function PlanView({
   tripsOf,
   onTripsOf,
   depots,
-  depotIds,
-  onDepotIds,
+  depotStops,
+  lineDepots,
+  depotLocked,
+  depotMissing,
+  onLineDepots,
+  onDepotsChanged,
   reloadMin,
   onReloadMin,
   rest,
@@ -91,11 +97,20 @@ export function PlanView({
   tripsOf: Record<string, number>;
   /** null = 기본(설정 줄 값)으로 */
   onTripsOf: (id: string, n: number | null) => void;
-  /** 출발지(창고) 목록 (운영 관리 → 창고). 비어 있으면 출발지 칸을 안 보인다 */
+  /** 출발지(창고) 목록. 비어 있으면 출발지 칸에 기본 창고 · 창고 추가만 */
   depots: { id: string; name: string; isDefault: boolean }[];
   /** 운행 번호별 출발지 (0번 = 1번째 운행) */
-  depotIds: string[];
-  onDepotIds: (ids: string[]) => void;
+  /** 오늘 배달할 곳 (출고 창고 표) */
+  depotStops: Stop[];
+  /** 품목별 출고 창고 */
+  lineDepots: LineDepots;
+  /** 확정한 운행에 든 곳 (창고를 못 바꿈) */
+  depotLocked: (stopId: string) => boolean;
+  /** 창고를 안 고른 품목이 있는 곳 수 (0 이어야 배차를 짠다) */
+  depotMissing: number;
+  onLineDepots: (lines: { stopId: string; row: number }[], depotId: string | null) => void;
+  /** 창고를 추가 · 고치거나 지웠을 때 (창고 목록 다시 읽기) */
+  onDepotsChanged: () => void;
   reloadMin: number;
   onReloadMin: (n: number) => void;
   /** 기사 휴식 (점심 포함, 하루 한 번). null = 안 함 */
@@ -234,22 +249,31 @@ export function PlanView({
     return { reason: u.reason, region: t ? areaOfTrip(t) : "", kg: t?.loadKg ?? 0, names: t ? t.stops.map((x) => stopById[x.stopId]?.apartment ?? x.stopId) : [] };
   });
   const runOrWarn = () => (pv.unassigned.length > 0 ? setWarnOpen(true) : onRun());
+  // 출고 창고를 다 골라야 배차를 짠다 (기본 창고 없음)
+  const depotBlock = !depots.length ? "창고를 먼저 등록하세요 (출고 창고 → 창고 관리)" : depotMissing > 0 ? `출고 창고를 안 고른 곳 ${depotMissing}곳` : null;
+  const depotTable = <LineDepotsTable stops={depotStops} depots={depots} map={lineDepots} locked={depotLocked} onPick={onLineDepots} onDepotsChanged={onDepotsChanged} />;
 
   // ① 오늘 나오는 기사님을 먼저 고른다. 고르기 전에는 이것만 보인다
   if (!driversPicked) {
     return (
-      <PickDrivers
-        drivers={drivers}
-        locked={(id) => !!lockedOf(id)}
-        fromLast={pickedFromLast}
-        dateLabel={dateLabel}
-        onConfirm={onConfirmPick}
-      />
+      <div className="flex flex-col gap-4">
+        {depotTable}
+        <PickDrivers
+          drivers={drivers}
+          locked={(id) => !!lockedOf(id)}
+          fromLast={pickedFromLast}
+          dateLabel={dateLabel}
+          blocked={depotBlock}
+          onConfirm={onConfirmPick}
+        />
+      </div>
     );
   }
 
   return (
     <div className="flex flex-col gap-4">
+      {/* ① 출고 창고: 품목마다 창고 (다 골라야 배차) */}
+      {depotTable}
       {/* ③ 배송 합계: 총 배송지 · 총 무게를 가장 크게, 옆에 운행 수 · 지하·독차, 아래 권역(보기용, 묶는 건 가까운 곳끼리) 한 줄 */}
       <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
         <h2 className={sectionTitle}>
@@ -290,23 +314,29 @@ export function PlanView({
             <span className="text-[15px]">
               {leftStops.size > 0 ? (
                 <>
-                  <b>{leftStops.size}곳 못 가요</b>
-                  <span className="ml-2 text-[13px]">{[...leftStops].map((id) => stopById[id]?.apartment ?? id).join(", ")}</span>
+                  <b>{[...leftStops].map((id) => stopById[id]?.apartment ?? id).join(", ")}</b>
+                  {leftStops.size > 1 && ` ${leftStops.size}곳`}에 갈 기사님이 없어요
                 </>
               ) : (
-                <b>약속에 늦는 운행 {fix.late}개</b>
+                <b>약속 시간에 늦는 운행이 {fix.late}개 있어요</b>
               )}
             </span>
-            {whyLeft && <span className="text-[12.5px]">{whyLeft}</span>}
+            <span className="text-[12.5px]">
+              {whyLeft ||
+                (leftStops.size > 0
+                  ? `지금 켠 기사님 ${active.length}명이 정한 운행 횟수대로 돌면 차에 다 못 실어요.`
+                  : `지금 켠 기사님 ${active.length}명으로는 약속 시간까지 다 못 돌아요.`)}
+            </span>
             {fix.twice.length > 0 && (
               <span>
-                ① <b>{fix.twice.map(driverLabel).join(", ")}</b> 2번 돌기{fix.short === 0 && " → 다 가요"}
+                ① <b>{fix.twice.map(driverLabel).join(", ")}</b>이 오늘 <b>2번</b> 돌면 (배달 끝나고 창고로 돌아와 다시 싣고 한 번 더)
+                {fix.short === 0 ? " 다 갈 수 있어요. 오른쪽 [해결하기]를 누르면 바로 바뀌어요." : " 조금 나아져요. [해결하기]를 누르면 바로 바뀌어요."}
               </span>
             )}
             {fix.short > 0 && (
               <span>
                 {fix.twice.length > 0 ? "② 그래도 모자라면 " : "① "}
-                <b>용달 {fix.short}명</b> 부르기 → 아래 표에서 켜기
+                <b>용달 {fix.short}대</b>를 더 불러야 해요. 사무실에서 용달을 부르고, 아래 기사 표에서 용달을 켜 주세요.
               </span>
             )}
             {fix.stillLate > 0 && (
@@ -399,29 +429,6 @@ export function PlanView({
               label="기사님 하루 운행 횟수"
             />
           </label>
-          {/* 출발지 여러 곳: 운행 번호마다 싣는 창고 (운영 관리 → 창고). 마지막 운행 뒤에는 모두 퇴근이라 복귀 장소는 고르지 않는다 */}
-          {depots.length > 0 &&
-            Array.from({ length: Math.min(3, Math.max(1, tripsPerTruck)) }, (_, i) => (
-              <label key={i} className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
-                {i + 1}번째 출발지
-                <select
-                  className={`${input} w-full min-w-0`}
-                  value={depotIds[i] ?? ""}
-                  onChange={(e) => {
-                    const next = depotIds.slice();
-                    next[i] = e.target.value;
-                    onDepotIds(next.map((x) => x ?? ""));
-                  }}
-                >
-                  <option value="">{i === 0 ? `기본 (${(depots.find((d) => d.isDefault) ?? depots[0]).name})` : "앞과 같음"}</option>
-                  {depots.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
             운행 사이 상차
             <ChoiceInput
@@ -490,6 +497,8 @@ export function PlanView({
             <ChoiceInput value={endTime} options={END_OPTIONS.map((x) => ({ value: x, label: x }))} time onChange={onEndTime} label="배송 마감" />
           </label>
         </div>
+
+
 
         {lockedN > 0 && (
           <p className="mb-3 text-[12.5px] text-muted" title={LOCK_TIP}>
@@ -725,7 +734,8 @@ export function PlanView({
         </div>
 
         <div className="mt-4 flex items-center gap-3">
-          <button type="button" className={`${btn.primary} ml-auto`} disabled={plan.trips.length === 0 || active.length === 0 || !!running} onClick={runOrWarn}>
+          {depotBlock && <span className="ml-auto text-[13px] font-semibold text-[#b54708]">{depotBlock}</span>}
+          <button type="button" className={`${btn.primary} ${depotBlock ? "" : "ml-auto"}`} disabled={plan.trips.length === 0 || active.length === 0 || !!running || !!depotBlock} onClick={runOrWarn}>
             {running ?? `이 계획으로 배차 (기사 ${active.length}명 · 운행 ${plan.trips.length - pv.unassigned.length}개)`}
           </button>
         </div>
@@ -789,12 +799,15 @@ function PickDrivers({
   locked,
   fromLast,
   dateLabel,
+  blocked,
   onConfirm,
 }: {
   drivers: Driver[];
   locked: (id: string) => boolean;
   fromLast: boolean;
   dateLabel: string;
+  /** 배차를 짤 수 없는 까닭 (출고 창고 안 고름 등) */
+  blocked: string | null;
   onConfirm: (next: Driver[], tons: Record<string, number>) => void;
 }) {
   // 용달은 여기서 고르지 않는다 (목록에 없음). 켜져 있어도 여기 체크에는 넣지 않는다
@@ -915,10 +928,11 @@ function PickDrivers({
           </a>
         </li>
       </ul>
+      {blocked && <p className="mb-2 text-[13px] font-semibold text-[#b54708]">{blocked} — 위 🏭 출고 창고에서 먼저 골라 주세요.</p>}
       <button
         type="button"
         className={btn.primary}
-        disabled={list.every((d) => !on.has(d.id) && !locked(d.id)) || list.some((d) => !tonOk(d.id))}
+        disabled={!!blocked || list.every((d) => !on.has(d.id) && !locked(d.id)) || list.some((d) => !tonOk(d.id))}
         onClick={() => onConfirm(drivers.map((d) => ({ ...d, active: locked(d.id) || (!isContract(d) && on.has(d.id)) })), tons)}
       >
         이 기사님들로 배차 짜기

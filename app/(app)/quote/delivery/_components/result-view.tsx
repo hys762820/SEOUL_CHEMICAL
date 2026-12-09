@@ -4,12 +4,12 @@ import { tripLabel } from "../_lib/trip-label";
 import { useMemo, useState } from "react";
 import { canCarry, fromMinutes, soloOfTrip, timeline, type Rest } from "../_lib/dispatch";
 import { restNote } from "../_lib/rest-note";
-import { DEPOT } from "../_lib/regions";
 import { formatKg } from "../_lib/stops";
 import { windowLabel, type TimeWindow } from "../_lib/time-window";
 import { tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
 import { driverLabel, driverWarnings, vehicleLine } from "../_lib/drivers";
 import type { RoutedVehicle, Stop } from "../_lib/types";
+import type { DepotNote, DepotStep } from "../_lib/depots";
 import { KakaoMap, type MapVehicle } from "./kakao-map";
 import { mapVehiclesOf } from "./map-vehicles";
 import { TimeWindowPicker } from "./time-window-picker";
@@ -33,6 +33,8 @@ const WAIT_SHOW_MIN = 30;
 const ICON = "inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-[11px] text-muted hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-30";
 
 const km = (m: number) => `${(m / 1000).toFixed(1)}km`;
+/** 배달지 번호 → ①②… (20 넘으면 (21)) */
+const circled = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
 const dur = (min: number) => (min >= 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min}분`);
 
 export function ResultView({
@@ -41,6 +43,8 @@ export function ResultView({
   departOf,
   sched,
   restRule,
+  depotNotes,
+  depotLoads,
   depots,
   onDepotPick,
   urgentOf,
@@ -73,8 +77,12 @@ export function ResultView({
   sched: Record<string, TripSchedule>;
   /** 휴식 설정 (점심이 범위 밖으로 밀린 이유를 적을 때) */
   restRule: Rest | null;
+  /** 운행마다 창고 상차 시간 알림 (열기 전 · 점심 대기, 마감 지남) */
+  depotNotes: Record<string, { wait: number; startWait: number; notes: DepotNote[]; steps: DepotStep[] }>;
+  /** 운행마다 창고에서 싣는 배달지 번호 (창고 id → 1부터) */
+  depotLoads: Record<string, Record<string, number[]>>;
   /** 출발지(창고) 목록. 2곳 이상이면 운행 카드에서 이 운행의 출발지를 바꾼다 */
-  depots: { id: string; name: string }[];
+  depots: { id: string; name: string; coord: { lat: number; lng: number } }[];
   /** 이 운행만 출발지 바꾸기 (빈 값 = 운행 번호대로) */
   onDepotPick: (tripId: string, depotId: string) => void;
   urgentOf: (stopId: string) => boolean;
@@ -132,7 +140,7 @@ export function ResultView({
     // 목록 끝에 닿아도 페이지는 안 움직인다 (overscroll-contain). 결과 탭을 열면 이 상자가 화면 맨 위로 온다 (dispatch-app)
     <div className="grid gap-4 lg:h-[calc(100vh-10rem)] lg:min-h-[480px] lg:grid-cols-[minmax(0,1fr)_440px]">
       <div className="h-[640px] lg:h-full">
-        <KakaoMap depot={DEPOT.coord} vehicles={mapVehicles} focusId={focusId} onPickVehicle={(id) => onFocus(id)} />
+        <KakaoMap depots={depots} vehicles={mapVehicles} focusId={focusId} onPickVehicle={(id) => onFocus(id)} />
       </div>
       <div className="flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
         {focusId && (
@@ -147,6 +155,8 @@ export function ResultView({
           const approved = approvedAll || sent;
           const unload = v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30);
           const departMin = departOf[v.id] ?? 480;
+          // 출발 창고를 떠나는 시각: 들르는 창고에서 기다린 시간은 출발이 늦은 게 아니다 (departOf 는 기다림까지 더한 값)
+          const leaveMin = departMin - ((depotNotes[v.id]?.wait ?? 0) - (depotNotes[v.id]?.startWait ?? 0));
           const t = timeline(departMin, v.legs, unload, v.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[v.id]?.spot);
           // 2노선부터: 앞 노선이 창고에 돌아온 시각 · 다시 싣는 시간 (쉴 때가 됐으면 실으면서 쉼)
           const prev = v.tripNo && v.tripNo > 1 ? vehicles.find((x) => x.truckId === v.truckId && x.tripNo === v.tripNo! - 1) : undefined;
@@ -276,31 +286,6 @@ export function ResultView({
                   ))}
                 </div>
               )}
-              {/* 출발지(창고): 2곳 이상이면 이 운행만 바꾸기. 바뀐 첫 · 마지막 구간은 직선 어림 */}
-              {(depots.length > 1 || (v.depot && v.end && v.depot.id !== v.end.id)) && (
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted">
-                  출발
-                  {depots.length > 1 ? (
-                    <select
-                      className="rounded border border-line bg-white px-1 py-0.5 text-[12.5px] font-semibold text-ink disabled:opacity-60"
-                      value={v.depotPick ?? ""}
-                      disabled={editing || sent}
-                      onChange={(e) => onDepotPick(v.id, e.target.value)}
-                      aria-label={`${tripLabel(v.id)} 출발지`}
-                    >
-                      <option value="">{v.depotPick ? "운행 번호대로" : (v.depot?.name ?? "기본")}</option>
-                      {depots.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <b className="text-ink">{v.depot?.name}</b>
-                  )}
-                  {v.end && <span>→ 끝나고 {v.end.name}</span>}
-                </div>
-              )}
               {/* 요약: 실은 무게 / 차 톤수 (%) · 출발 → 복귀 · 총 거리 */}
               <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[12.5px] text-muted tabular-nums">
                 <span>
@@ -319,19 +304,76 @@ export function ResultView({
                     ))}
                 </span>
                 <span>
-                  {fromMinutes(departMin)} → {home && "배송 끝 "}<b className={late ? "text-[#b42318]" : "text-ink"}>{fromMinutes(endAt)}</b>
+                  {fromMinutes(leaveMin)} → {home && "배송 끝 "}<b className={late ? "text-[#b42318]" : "text-ink"}>{fromMinutes(endAt)}</b>
                   {home && <span className="ml-1">· 퇴근</span>}
                   {late && <span className="ml-1 text-[#b42318]">마감 {fromMinutes(endMin)} 넘음</span>}
                 </span>
                 <span>총 {km(t.totalDistanceM)}</span>
               </div>
-              {prevT && (
-                <div className="mt-1.5 rounded bg-canvas px-2 py-1 text-[12px] text-muted tabular-nums">
-                  앞 운행 {v.depot?.name ?? "창고"} 도착 {fromMinutes(prevT.back)} · <b className="text-ink">{restAtDepot ? "상차·휴식" : "상차"}</b> {durLabel(departMin - prevT.back)} → {fromMinutes(departMin)} 출발
-                  {restAtDepot && note && <span className="ml-1 font-semibold text-[#b54708]">· {note}</span>}
-                </div>
-              )}
+              {/* 하루 흐름: 시각 | 표시 | 내용. 앞 운행 뒤 상차·휴식 → 창고(들르는 순서대로, 몇 번 짐을 싣는지) → 배달지 → 복귀 */}
               <ol className="mt-2 flex flex-col text-[12.5px]">
+                {prevT && (
+                  <li className="flex items-center gap-2 rounded bg-canvas px-1 py-1 text-[12px] text-muted tabular-nums">
+                    <span className="w-[38px] shrink-0">{fromMinutes(prevT.back)}</span>
+                    <span className="w-5 shrink-0 text-center" aria-hidden>
+                      ☕
+                    </span>
+                    <span>
+                      창고에서 <b className="text-ink">{restAtDepot ? "상차·휴식" : "상차"}</b> {durLabel(leaveMin - prevT.back)}
+                      {restAtDepot && note && <span className="ml-1 font-semibold text-[#b54708]">· {note}</span>}
+                    </span>
+                  </li>
+                )}
+                {[...(v.depot ? [v.depot] : []), ...(v.pickups ?? [])].map((d, i) => {
+                  const at = i === 0 ? leaveMin : depotNotes[v.id]?.steps.find((x) => x.id === d.id)?.min;
+                  const seqs = depotLoads[v.id]?.[d.id] ?? [];
+                  const notes = (depotNotes[v.id]?.notes ?? []).filter((n) => n.id === d.id);
+                  return (
+                    <li key={`depot-${d.id}`} className="flex items-center gap-2 rounded bg-canvas px-1 py-1 tabular-nums">
+                      <span className="w-[38px] shrink-0 text-muted">{at != null ? fromMinutes(at) : ""}</span>
+                      <span className="w-5 shrink-0 text-center" aria-hidden>
+                        🏭
+                      </span>
+                      {i === 0 && depots.length > 1 ? (
+                        <select
+                          className="min-w-0 rounded border border-line bg-white px-1 py-0.5 text-[12.5px] font-semibold text-ink disabled:opacity-60"
+                          value={v.depotPick ?? ""}
+                          disabled={editing || sent}
+                          onChange={(e) => onDepotPick(v.id, e.target.value)}
+                          aria-label={`${tripLabel(v.id)} 먼저 들를 창고`}
+                          title="먼저 들를 창고를 바꿀 수 있어요"
+                        >
+                          <option value="">{v.depotPick ? "앱이 정한 순서" : d.name}</option>
+                          {depots.map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <b className="min-w-0 truncate text-ink">{d.name}</b>
+                      )}
+                      <span className="ml-auto flex shrink-0 items-center gap-1.5 text-[12px]">
+                        {seqs.length > 0 && (
+                          <span className="font-semibold text-brand-navy" title={`${seqs.map((n) => `${n}번`).join(", ")} 배달지 짐을 여기서 싣기`}>
+                            {seqs.map(circled).join("")} 싣기
+                          </span>
+                        )}
+                        {notes.map((n, k) =>
+                          n.kind === "closed" ? (
+                            <b key={k} className="text-[#b42318]" title={`${fromMinutes(n.until)} 상차 마감 지남 (${fromMinutes(n.at)} 도착 예정, ${n.min}분 늦음)`}>
+                              ⚠ 마감
+                            </b>
+                          ) : (
+                            <span key={k} className="text-[#b54708]" title={`${fromMinutes(n.until)}부터 상차라 ${n.min}분 기다려요`}>
+                              ⏳{n.min}분
+                            </span>
+                          ),
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
                 {v.stops.map((s, i) => {
                   const st = stopById[s.stopId];
                   if (!st) return null;
@@ -342,6 +384,9 @@ export function ResultView({
                     <li key={`${s.stopId}-${i}`} className={`border-t border-line-soft px-1 py-1.5 first:border-t-0 ${flag ? "rounded border-2 border-[#d92d20] bg-[#fdecec]" : ""}`}>
                       {/* 1줄: 순서 · 아파트 | 무게 · ▲ ▼ ⋯ / 2줄: 도착 · 희망 시간 · 대기 */}
                       <div className="flex cursor-pointer items-center gap-2" onClick={rowToggle(() => toggleRow(key))}>
+                        <span className="w-[38px] shrink-0 text-muted tabular-nums" title="도착 예정">
+                          {fromMinutes(t.arrive[i])}
+                        </span>
                         <span className="w-5 shrink-0 text-center font-bold" style={{ color: colorOf[v.id] }}>
                           {i + 1}
                         </span>
@@ -395,8 +440,7 @@ export function ResultView({
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-2 pl-7">
-                        <span className="text-[11.5px] text-muted tabular-nums">{fromMinutes(t.arrive[i])} 도착</span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-2 pl-[74px]">
                         <span className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
                           {approved ? (
                             st.timeWindow && (st.timeWindow.from != null || st.timeWindow.to != null) && (
@@ -420,13 +464,13 @@ export function ResultView({
                         </span>
                       </div>
                       {t.rest?.afterStop === i && (
-                        <div className="mt-1 ml-7 rounded bg-canvas px-2 py-0.5 text-[11.5px] text-muted tabular-nums">
+                        <div className="mt-1 ml-[74px] rounded bg-canvas px-2 py-0.5 text-[11.5px] text-muted tabular-nums">
                           <b className="text-ink">휴식</b> {fromMinutes(t.rest.from)}~{fromMinutes(t.rest.to)} ({durLabel(t.rest.to - t.rest.from)}) · 여기 하차 뒤
                           {note && <span className="ml-1 font-semibold text-[#b54708]">· {note}</span>}
                         </div>
                       )}
                       {flag && (
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-7">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-[74px]">
                           <span className={badge.blocked}>일정 바뀜 · {flag}</span>
                           <button type="button" className={btn.small} disabled={editing} onClick={() => onPullOut?.(s.stopId)}>
                             운행에서 빼기
@@ -437,7 +481,7 @@ export function ResultView({
                         </div>
                       )}
                       {isOpen && (
-                        <div className="mt-0.5 pl-7 text-[11.5px] text-faint">
+                        <div className="mt-0.5 pl-[74px] text-[11.5px] text-faint">
                           하차 {st.unloadMin}분 · {st.unloadMethod || "하차 방식 미정"}
                           {s.pieceKg < st.weightKg && ` · 전체 ${formatKg(st.weightKg)} 중 나눠 실음`}
                           {" · "}앞에서 {km(v.legs[i]?.distanceM ?? 0)} {dur(v.legs[i]?.durationMin ?? 0)}
@@ -467,9 +511,10 @@ export function ResultView({
                     </li>
                   ) : null;
                 })()}
-                <li className="flex items-center gap-2 border-t border-line-soft px-1 pt-1.5 text-[12px] text-muted">
-                  <span className="w-5 text-center">↩</span>
-                  {home ? `배송 끝 ${fromMinutes(endAt)} · 퇴근` : `${v.end?.name ?? "창고"} ${v.end && v.depot && v.end.id !== v.depot.id ? "도착" : "복귀"} ${fromMinutes(t.back)}`}
+                <li className="flex items-center gap-2 border-t border-line-soft px-1 pt-1.5 text-[12px] text-muted tabular-nums">
+                  <span className="w-[38px] shrink-0">{fromMinutes(home ? endAt : t.back)}</span>
+                  <span className="w-5 shrink-0 text-center">{home ? "🏠" : "↩"}</span>
+                  {home ? "배송 끝 · 퇴근" : `${v.end?.name ?? "창고"} ${v.end && v.depot && v.end.id !== v.depot.id ? "도착" : "복귀"}`}
                   {sc?.afterRest && !home && (
                     <span>
                       · <b className="text-ink">휴식</b> {fromMinutes(sc.afterRest.from)}~{fromMinutes(sc.afterRest.to)} (창고)

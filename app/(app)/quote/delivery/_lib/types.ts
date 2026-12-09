@@ -168,6 +168,10 @@ export type RoutedVehicle = PlannedVehicle & {
   depot?: { id: string; name: string; address: string };
   /** 이 운행 뒤 가는 곳: 다음 운행의 출발지, 마지막이면 복귀 장소 */
   end?: { id: string; name: string; address: string };
+  /** 출발지에서 싣고 나서 더 들러 싣는 창고 (들르는 순서대로). 이 운행에 다른 창고 곳이 있을 때만 */
+  pickups?: { id: string; name: string; address: string }[];
+  /** 들르는 창고와 앞 곳에서 오는 운전 시간 (상차 시간 확인, depots.ts depotTimes) */
+  depotVisits?: { id: string; driveMin: number }[];
   /** 배차 결과에서 담당자가 고른 이 운행의 출발지 (없으면 운행 번호대로) */
   depotPick?: string;
   /** 기준 출발지(1번째)로 받은 첫·마지막 구간 (출발지를 다시 기준으로 돌릴 때 쓴다). key = 첫 곳|마지막 곳 */

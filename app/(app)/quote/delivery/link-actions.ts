@@ -10,6 +10,10 @@ import { photosOf } from "./_lib/photo-db";
 import { modeMismatch, type DeliveryMode } from "./_lib/sample-mode";
 import { finishAllByOffice, handle, kstDate, sendDayBefore } from "./_lib/driver-core";
 import { ackPlaceAlert } from "./_lib/place-check-db";
+import { dispatchStatusRows, STATUS_HEADER, STATUS_NUMBER_COLS } from "./_lib/dispatch-status";
+import { readOrderLines } from "./_lib/history-db";
+import type { OrderLine } from "./_lib/history";
+import { readDrivers } from "./_lib/store-db";
 import { cancelRoutes, company, createLink, resetDriverDay, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type HistoryRoute, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
@@ -79,6 +83,35 @@ export async function historyExcel(rows: (string | number)[][], header: string[]
     ws.columns.forEach((c, i) => (c.width = [12, 12, 24, 10, 6, 14, 28, 10, 8, 8, 30, 16, 12][i] ?? 14));
     // 금액 칸 (운반비): 천 단위 쉼표
     header.forEach((h, i) => String(h).includes("운반비") && (ws.getColumn(i + 1).numFmt = "#,##0"));
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    const buf = await wb.xlsx.writeBuffer();
+    return { ok: true, base64: Buffer.from(buf as ArrayBuffer).toString("base64") };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 관리자 모드 [배차 이력] [배차 현황 엑셀]: 회사 배차 현황 양식 칸으로 (keys = 화면에 보이는 줄 'token|seq') */
+export async function dispatchStatusExcel(keys: string[], sample = false): Promise<{ ok: true; base64: string } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!Array.isArray(keys) || keys.length > 20000 || keys.some((k) => typeof k !== "string" || k.length > 120)) return { ok: false, error: "잘못된 입력입니다." };
+  try {
+    const want = new Set(keys);
+    const [{ routes }, orders, drivers] = await Promise.all([historyState(sample === true), readOrderLines().catch(() => [] as OrderLine[]), readDrivers()]);
+    const picked = routes
+      .map((r) => ({ ...r, stops: r.stops.filter((s) => want.has(`${r.token}|${s.seq}`)) }))
+      .filter((r) => r.stops.length);
+    const byQuote = new Map(orders.map((o) => [String(o.quote_no).trim(), o]));
+    const plate = new Map(drivers.map((d) => [d.id, d.vehicleNo ?? ""]));
+    const rows = dispatchStatusRows(picked, (q) => byQuote.get(q.trim()), (id) => plate.get(id));
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("배차 현황");
+    ws.addRow([...STATUS_HEADER]);
+    ws.getRow(1).font = { bold: true };
+    for (const r of rows) ws.addRow(r);
+    ws.columns.forEach((c, i) => (c.width = [12, 11, 28, 14, 34, 12, 10, 8, 12, 18, 6, 6, 8, 12, 10, 11, 12, 12, 10][i] ?? 12));
+    STATUS_HEADER.forEach((h, i) => STATUS_NUMBER_COLS.includes(h) && (ws.getColumn(i + 1).numFmt = "#,##0"));
     ws.views = [{ state: "frozen", ySplit: 1 }];
     const buf = await wb.xlsx.writeBuffer();
     return { ok: true, base64: Buffer.from(buf as ArrayBuffer).toString("base64") };

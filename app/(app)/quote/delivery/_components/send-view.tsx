@@ -11,7 +11,6 @@
 import { tripLabel } from "../_lib/trip-label";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DEPOT } from "../_lib/regions";
 import { areaLabel } from "../_lib/address";
 import { soloOfTrip } from "../_lib/dispatch";
 import { KakaoMap } from "./kakao-map";
@@ -48,6 +47,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function SendView({
+  depots,
   date,
   today,
   company,
@@ -70,6 +70,8 @@ export function SendView({
   onGoResult,
   adminHref,
 }: {
+  /** 지도에 보일 창고 */
+  depots: { name: string; coord: { lat: number; lng: number } }[];
   date: string;
   today: string;
   company: string;
@@ -351,7 +353,7 @@ ${how}`)) return;
                 </span>
               </div>
               <div className="h-[360px]">
-                <KakaoMap depot={DEPOT.coord} vehicles={mapVehicles} focusId={focusId} onPickVehicle={(id) => setFocusId(id)} />
+                <KakaoMap depots={depots} vehicles={mapVehicles} focusId={focusId} onPickVehicle={(id) => setFocusId(id)} />
               </div>
             </div>
           )}

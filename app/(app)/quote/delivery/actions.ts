@@ -11,11 +11,13 @@ import { distanceM } from "./_lib/dispatch";
 import { DEPOT } from "./_lib/regions";
 import { parseReceiptWorkbook, type ParsedSheet } from "./_lib/excel";
 import { readHistoryRows } from "./_lib/history-db";
-import { modeMismatch, readMode, switchMode, type DeliveryMode } from "./_lib/sample-mode";
+import { modeMismatch, readMode, type DeliveryMode } from "./_lib/sample-mode";
 import { deleteDraft, listDrafts, readDraft, readLatestSettings, writeDraft, type Draft, type DraftInfo, type DraftResult, type DraftSettings } from "./_lib/draft-db";
 import { deleteMyExcel, myExcelStamp, readMyExcel, saveMyExcel, setMyExcelView, type ExcelView, type MyExcel } from "./_lib/excel-db";
 import { readLockRows, writeLockRows } from "./_lib/lock-rows-db";
 import { readFreight, writeFreight } from "./_lib/freight-db";
+import { readLineDepots, writeLineDepots } from "./_lib/line-depots-db";
+import type { LineDepotChange, LineDepots } from "./_lib/line-depots";
 import { readPlaceSetting, writePlaceSetting } from "./_lib/place-check-db";
 import type { PlaceSetting } from "./_lib/place-check";
 import { readDepots, removeDepotRow, writeDepot } from "./_lib/depot-db";
@@ -518,6 +520,31 @@ export async function saveFreight(date: string, truckId: string, amount: number 
   }
 }
 
+/** 배차 계획 '출고 창고': 품목별 창고 전부 */
+export async function loadLineDepots(): Promise<{ ok: true; map: LineDepots } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, map: await readLineDepots() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "출고 창고를 읽지 못했습니다" };
+  }
+}
+
+/** 배차 계획 '출고 창고': 바뀐 줄 저장 */
+export async function saveLineDepots(changes: LineDepotChange[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    if (!Array.isArray(changes)) throw new Error("값이 올바르지 않습니다");
+    await writeLineDepots(
+      changes.map((c) => ({ quoteNo: String(c.quoteNo ?? ""), lineKey: String(c.lineKey ?? ""), depotId: c.depotId ? String(c.depotId) : null })),
+      user.email ?? "",
+    );
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "출고 창고를 저장하지 못했습니다" };
+  }
+}
+
 /** 결제·충전이 필요한 서비스 자동 점검 (키 값은 돌려주지 않는다) */
 export async function checkServices(): Promise<HealthSnapshot> {
   await requireAllowedUser();
@@ -584,7 +611,18 @@ export async function saveDepot(d: Depot): Promise<{ ok: true } | { ok: false; e
   if (!address || address.length > 200) return { ok: false, error: "주소를 적어 주세요." };
   if (!/\d/.test(address)) return { ok: false, error: "주소에 번지(건물 번호)까지 적어 주세요." };
   try {
-    await writeDepot({ id: d.id, name, address, isDefault: !!d.isDefault }, user.email);
+    // 상차 시간: 둘 다 있고 앞이 빨라야 함. 없으면 시간 제한 없음
+    const range = (r: unknown) => {
+      const x = r as { from?: unknown; to?: unknown } | null | undefined;
+      const from = Number(x?.from);
+      const to = Number(x?.to);
+      return x && Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= 1440 && from < to ? { from, to } : null;
+    };
+    if (d.hours && !range(d.hours)) return { ok: false, error: "상차 시간의 끝이 시작보다 늦어야 합니다." };
+    if (d.lunch && !range(d.lunch)) return { ok: false, error: "점심 시간의 끝이 시작보다 늦어야 합니다." };
+    const load = d.loadMin == null || d.loadMin === ("" as unknown) ? null : Number(d.loadMin);
+    if (load != null && (!Number.isInteger(load) || load < 0 || load > 240)) return { ok: false, error: "상차 걸리는 시간은 0~240분으로 적어 주세요." };
+    await writeDepot({ id: d.id, name, address, isDefault: false, hours: range(d.hours), lunch: range(d.lunch), loadMin: load }, user.email);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "창고를 저장하지 못했습니다" };
@@ -652,12 +690,3 @@ export async function clearDraft(date: string): Promise<{ ok: true } | { ok: fal
   }
 }
 
-/** 샘플 모드 켜기 · 끄기 (지금 쪽 기록은 따로 보관하고 다른 쪽을 되살린다). 바꾼 뒤 화면을 새로고침한다 */
-export async function setSampleMode(on: boolean): Promise<{ ok: true; mode: DeliveryMode } | { ok: false; error: string }> {
-  const user = await requireAllowedUser();
-  try {
-    return { ok: true, mode: await switchMode(on ? "sample" : "real", user.email) };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "모드를 바꾸지 못했습니다" };
-  }
-}

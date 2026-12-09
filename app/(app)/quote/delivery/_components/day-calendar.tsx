@@ -18,7 +18,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * 한 달 달력. 표시가 있는 날짜는 색으로 칠한다 (아래 설명 줄).
  * 날짜 문자열은 YYYY-MM-DD (서울 날짜).
  */
-export function DayCalendar({ today, value, marks, onPick }: { today: string; value: string; marks: Record<string, DayMark>; onPick: (date: string) => void }) {
+export function DayCalendar({ today, value, marks, onPick, minDate }: { today: string; value: string; marks: Record<string, DayMark>; onPick: (date: string) => void; /** 이보다 앞 날짜는 못 고름 (배차 화면: 오늘부터) */ minDate?: string }) {
   const start = value || today;
   const [ym, setYm] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) });
   const first = new Date(Date.UTC(ym.y, ym.m - 1, 1));
@@ -53,13 +53,15 @@ export function DayCalendar({ today, value, marks, onPick }: { today: string; va
           const date = `${ym.y}-${pad(ym.m)}-${pad(i + 1)}`;
           const mark = marks[date];
           const picked = date === value;
+          const off = !!minDate && date < minDate;
           return (
             <button
               key={date}
               type="button"
+              disabled={off}
               onClick={() => onPick(date)}
               title={mark ? DAY_MARKS[mark].label : undefined}
-              className={`h-9 cursor-pointer rounded-md text-[13.5px] tabular-nums hover:ring-2 hover:ring-[#1f3a5f]/30 ${mark ? DAY_MARKS[mark].cell : "text-ink"} ${
+              className={`h-9 cursor-pointer rounded-md text-[13.5px] tabular-nums disabled:cursor-default disabled:opacity-35 disabled:hover:ring-0 hover:ring-2 hover:ring-[#1f3a5f]/30 ${mark ? DAY_MARKS[mark].cell : "text-ink"} ${
                 picked ? "ring-2 ring-[#1f3a5f]" : date === today ? "ring-1 ring-[#1f3a5f]/50" : ""
               }`}
             >

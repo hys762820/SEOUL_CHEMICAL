@@ -33,8 +33,10 @@ export type NewLinkInput = {
   rest?: { afterSeq: number; len: number } | null;
   /** tmap: 배차 때 TMAP 화물차 경로, estimate: 직선 추정 */
   source: "tmap" | "car" | "estimate";
-  /** 싣는 창고 · 이 운행 뒤 가는 곳 (출발지 여러 곳, depots.ts). 없으면 기본 창고 */
-  depot?: { name: string; addr: string } | null;
+  /** 싣는 창고 · 이 운행 뒤 가는 곳 (출발지 여러 곳, depots.ts). 없으면 기본 창고. seqs: 여기서 싣는 배송지 번호(1부터) */
+  depot?: LoadPlace | null;
+  /** 출발 창고 다음에 들러 더 싣는 창고 (배차 계획 '다른 창고에서 싣는 곳') */
+  pickups?: LoadPlace[];
   end?: { name: string; addr: string } | null;
   stops: {
     quoteNos: string[];
@@ -57,6 +59,33 @@ export type NewLinkInput = {
     lateOk?: string;
   }[];
 };
+
+/** 싣는 창고. seqs: 이 창고에서 싣는 배송지 번호 (1부터, 사무실이 정한 순서. 옛 링크엔 없음). items: 여기서 실을 품목 글 (2026-12-09 전 링크엔 없음) */
+export type LoadPlace = { name: string; addr: string; seqs?: number[]; items?: string[] };
+
+/** 기사 화면 '오늘 일정': 하루 운행 하나 (시각은 ms) */
+export type DayPlanTrip = {
+  n: number;
+  start: number;
+  /** 싣는 창고 (들르는 순서). nums: 이 창고에서 싣는 배송지의 지금 순번 (1부터). items: 실을 품목 글 */
+  loads: { name: string; nums: number[]; items: string[] }[];
+  stops: { apt: string; eta: number | null; restAfter: { from: number; to: number } | null; done: boolean }[];
+  back: number;
+  done: boolean;
+};
+
+/** 운행 화면 값 → 오늘 일정 한 줄 묶음. 창고의 배송지 번호(seq)는 지금 순서의 순번으로 바꾼다 */
+export function dayPlanTrip(n: number, view: DriverView, loads: LoadPlace[]): DayPlanTrip {
+  const pos = new Map(view.stops.map((s, i) => [s.seq, i + 1]));
+  return {
+    n,
+    start: view.departedAt ?? view.plannedStart,
+    loads: loads.map((l) => ({ name: l.name, nums: (l.seqs ?? []).map((q) => pos.get(q)).filter((x): x is number => x != null).sort((a, b) => a - b), items: l.items ?? [] })),
+    stops: view.stops.map((s) => ({ apt: s.apt, eta: s.doneAt ?? s.arrivedAt ?? s.eta, restAfter: s.restAfter, done: s.status !== "pending" && s.status !== "arrived" })),
+    back: view.returnAt,
+    done: view.allDone,
+  };
+}
 
 /** 노선 내용 칸(route jsonb)에 넣는 배송지 */
 export type SnapStop = {
@@ -84,7 +113,9 @@ export type RouteSnapshot = {
   rest?: { afterSeq: number; len: number } | null;
   stops: SnapStop[];
   /** 싣는 창고 (출발지). 옛 링크엔 없음 = 기본 창고 */
-  depot?: { name: string; addr: string } | null;
+  depot?: LoadPlace | null;
+  /** 출발 창고 다음에 들러 더 싣는 창고. 옛 링크엔 없음 */
+  pickups?: LoadPlace[];
   /** 이 운행 뒤 가는 곳 (다음 운행 출발지 또는 복귀 장소). 옛 링크엔 없음 = 기본 창고 */
   end?: { name: string; addr: string } | null;
 };
@@ -235,6 +266,8 @@ export type OfficeLinkView = {
   hasPhone: boolean;
   /** 기사 휴대폰 (사무실에서 전화로 확인할 때. 로그인한 담당자만 봄) */
   driverPhone: string | null;
+  /** 싣는 창고 (들르는 순서). nums: 여기서 싣는 배송지의 지금 순번 (1부터) */
+  loads: { name: string; nums: number[] }[];
   stops: OfficeStopView[];
 };
 
@@ -260,6 +293,13 @@ export function officeView(
     stopKey: meta.stopKey,
     hasPhone: meta.hasPhone,
     driverPhone: meta.driverPhone ?? null,
+    loads: (r.loads ?? []).map((l) => ({
+      name: l.name,
+      nums: (l.seqs ?? [])
+        .map((q) => d.stops.findIndex((x) => x.seq === q) + 1)
+        .filter((n) => n > 0)
+        .sort((a, b) => a - b),
+    })),
     stops: c.stops.map((s, i) => ({
       ...d.stops[i],
       quoteNo: s.quoteNo,
@@ -358,6 +398,8 @@ export type HistoryRoute = {
   date: string;
   tripId: string;
   driver: string;
+  /** 기사 관리의 기사 id (배차 현황 차량번호). 샘플·예전 기록엔 없을 수 있음 */
+  truckId?: string | null;
   plannedStart: number | null;
   departedAt: number | null;
   finishedAt: number;
