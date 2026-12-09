@@ -64,10 +64,10 @@ function DeliveryBody({ d }: { d: Delivery }) {
   return (
     <div className="flex flex-1 flex-col">
       {/* 요약(2026-12-08 다시 디자인): 왼쪽 원형 진행(끝남 하늘 · 못 함 빨강), 오른쪽 '배송 완료 N / 전체곳'과 상태 표시 */}
-      {/* 기사별 값이 없을 때(실제 화면)는 원형을 크게 카드 가운데에 두어 빈 곳 없이 채운다 */}
+      {/* 기사별 값이 없을 때(실제 화면)는 원형을 크게. 하늘 바탕은 상태 표시 바로 아래까지만(2026-12-09 담당자 요청: 남는 높이로 늘리지 않음) */}
       <div
         className={`rounded-2xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
-          d.trips_ ? "flex items-center gap-4 px-4 py-2.5" : "flex flex-1 flex-col items-center justify-center gap-3 px-4 py-5 text-center"
+          d.trips_ ? "flex items-center gap-4 px-4 py-2.5" : "flex flex-col items-center justify-center gap-3 px-4 pt-5 pb-4 text-center"
         }`}
       >
         <Ring done={d.done} failed={d.failed} total={d.stops} size={d.trips_ ? 60 : 128} />

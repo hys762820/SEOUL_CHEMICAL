@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { getRegulationDeadlines, getRegulationSummary, type RegulationDeadline, type RegulationSummary } from "../../regulation/_lib/public";
 import { attempt } from "../_lib/attempt";
-import { Card, Due, Empty, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
+import { Card, Due, Empty, KindChip, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
 
 /** 기한 목록 최대 건수(화면이 낮으면 card.tsx LAST_ROW_SHORT 로 줄인다) */
 const DEADLINE_LIMIT = 4;
@@ -62,12 +62,13 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
 }
 
 /** 규제 종류별 표시 색 */
-// 2026-12-09 담당자 요청으로 색을 바꿈: 규제 변경 주황 · 법령 변경 보라 · 새 해외 문서 청록(빨강 · 남색 · 하늘은 다른 표시와 겹쳐서)
+// 2026-12-09 담당자 요청: 규제 변경 주황 · 법령 변경 분홍(환경설정 '사용 중' 표시와 같은 색) · 새 해외 문서 청록.
+//   글자는 검정(text-ink)으로 두고 바탕색 · 점으로만 종류를 나눈다.
 const KIND_COLOR: Record<string, { chip: string; dot: string }> = {
-  regulation: { chip: "border-[#f6d2b0] bg-[#fff5ec] text-[#b4530f]", dot: "bg-[#ec7a1c]" },
-  law: { chip: "border-[#dcd2f7] bg-[#f5f1fe] text-[#5a3fc0]", dot: "bg-[#7a5cd0]" },
-  overseas: { chip: "border-[#bfe6dc] bg-[#eefaf6] text-[#137a63]", dot: "bg-[#1fa085]" },
-  default: { chip: "border-[#dcd2f7] bg-[#f5f1fe] text-[#5a3fc0]", dot: "bg-[#7a5cd0]" },
+  regulation: { chip: "border-[#f6d2b0] bg-[#fff5ec]", dot: "bg-[#ec7a1c]" },
+  law: { chip: "border-[#f7c6d7] bg-[#fde8ef]", dot: "bg-[#e0457b]" },
+  overseas: { chip: "border-[#bfe6dc] bg-[#eefaf6]", dot: "bg-[#1fa085]" },
+  default: { chip: "border-[#f7c6d7] bg-[#fde8ef]", dot: "bg-[#e0457b]" },
 };
 
 /** 요약 한 줄: 최근 7일 바뀐 규제 건수 */
@@ -87,19 +88,7 @@ function Changes({ summary }: { summary: RegulationSummary }) {
           <span className="inline-flex flex-wrap gap-1.5">
             {summary.cards.map((c) => {
               const color = KIND_COLOR[c.key] ?? KIND_COLOR.default;
-              return (
-                <Link
-                  key={c.key}
-                  href={c.href}
-                  className={`inline-flex h-[22px] items-center gap-1.5 rounded-full border px-2 text-[11.5px] font-semibold transition-colors ${
-                    c.count > 0 ? `${color.chip} hover:brightness-95` : "border-line bg-white text-faint"
-                  }`}
-                >
-                  <span className={`size-1.5 rounded-full ${c.count > 0 ? color.dot : "bg-[#cfd5df]"}`} aria-hidden />
-                  {c.title}
-                  <b className="font-extrabold tabular-nums">{c.count}</b>
-                </Link>
-              );
+              return <KindChip key={c.key} label={c.title} count={c.count} chip={color.chip} dot={color.dot} href={c.href} />;
             })}
           </span>
         )

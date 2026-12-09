@@ -16,7 +16,7 @@ import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 //     ('입찰 확인' · '배차 확인' 버튼은 2026-12-08 담당자 요청으로 뺐다. 카드 머리의 › 로 들어간다)
 //   가운데(넓은 화면): 왼쪽 2칸 = [업계 주요 뉴스] 아래 [규제 동향][나라장터 입찰], 오른쪽 1칸 = [오늘 배차](세로로 길게)
 // 각 분야가 _lib/public.ts 로 내놓은 값만 쓴다(home.md). 카드마다 따로 불러와서 한 분야가 느리거나 실패해도 나머지는 보인다.
-// 주소 끝에 ?preview=1 을 붙이면 '예시 화면': 뉴스·입찰·배차를 가짜 값(가명)으로 보여 준다.
+// 주소 끝에 ?preview=1 을 붙이면 '예시 화면': 눈 예보(눈사람)와 배차만 가짜 값(가명)으로 보여 준다. 뉴스 · 규제 · 입찰 · 환율은 늘 실제 값(2026-12-09 담당자 요청).
 
 /** 블록 사이 간격: 화면이 높을수록 넓게(730px 높이 16px → 최대 24px) */
 const GAP = "gap-[clamp(16px,calc((100dvh_-_730px)/8_+_16px),24px)]";
@@ -65,14 +65,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           {/* 왼쪽 2칸: 업계 주요 뉴스(위) · 규제와 입찰(아래 나란히) */}
           <div className={`flex min-w-0 flex-col ${GAP} min-[1100px]:col-span-2`}>
             <Suspense fallback={<CardSkeleton icon="news" title="업계 주요 뉴스" />}>
-              <NewsCard preview={preview} delay={120} />
+              <NewsCard delay={120} />
             </Suspense>
             <div className={`grid flex-1 ${GAP} min-[721px]:grid-cols-2`}>
               <Suspense fallback={<CardSkeleton icon="regulation" title="규제 동향" />}>
                 <RegulationCard delay={200} />
               </Suspense>
               <Suspense fallback={<CardSkeleton icon="bid" title="나라장터 입찰" />}>
-                <BidCard preview={preview} delay={280} />
+                <BidCard delay={280} />
               </Suspense>
             </div>
           </div>

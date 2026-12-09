@@ -60,6 +60,46 @@ function OpenLink({ href, label, external = false }: { href: string; label: stri
   );
 }
 
+/** 종류별 색 표시(규제 종류 · 입찰 오늘/어제): 글자는 검정, 바탕색 · 점으로 종류를 나눈다(2026-12-09 담당자 요청). 0건은 회색 바탕 */
+export function KindChip({ label, count, chip, dot, href }: { label: string; count: number; chip: string; dot: string; href?: string }) {
+  const className = `inline-flex h-[22px] items-center gap-1.5 rounded-full border px-2 text-[11.5px] font-semibold text-ink transition-colors ${href ? "hover:brightness-95" : ""} ${
+    count > 0 ? chip : "border-[#e3e7ee] bg-[#f3f5f8]"
+  }`;
+  const body = (
+    <>
+      <span className={`size-1.5 rounded-full ${count > 0 ? dot : "bg-[#cfd5df]"}`} aria-hidden />
+      {label}
+      <b className="font-extrabold tabular-nums">{count}</b>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={className}>
+      {body}
+    </Link>
+  ) : (
+    <span className={className}>{body}</span>
+  );
+}
+
+/** 카드 머리의 날짜 · 시각 글자: '12.09 · 10:42 수집'처럼 날짜와 시각 사이를 띄운다(2026-12-09 담당자 요청: 붙어 있어 보기 불편) */
+export function MetaStamp({ at, suffix }: { at: string; suffix: string }) {
+  const [day, time] = at.split(" ");
+  return (
+    <span className="inline-flex items-center gap-1.5 tabular-nums">
+      <span>{day}</span>
+      {time && (
+        <>
+          <span aria-hidden="true" className="text-[#cfd5df]">·</span>
+          <span>
+            {time} {suffix}
+          </span>
+        </>
+      )}
+      {!time && <span>{suffix}</span>}
+    </span>
+  );
+}
+
 /** 카드: 위 줄에 남색 아이콘 · 제목, 오른쪽에 작은 글자(기준) · › */
 export function Card({
   icon,
