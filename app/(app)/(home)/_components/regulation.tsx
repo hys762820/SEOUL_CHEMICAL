@@ -35,14 +35,14 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
       )}
 
       {/* '다가오는 기한 · 30일 안' 작은 제목은 뺐다(2026-12-08 담당자 요청) */}
-      <Section className="flex flex-1 flex-col">
+      <Section>
         {!deadlines.ok ? (
           <LoadFailed>다가오는 기한을 불러오지 못했습니다.</LoadFailed>
         ) : deadlines.value.length === 0 ? (
           <Empty className="text-left">30일 안에 다가오는 기한이 없습니다.</Empty>
         ) : (
-          // 남는 높이에 줄을 고르게 펼친다(2026-12-08 담당자 요청: 아래 공백)
-          <ul className="flex flex-1 flex-col justify-around">
+          // 목록은 좁게(남는 높이는 위 요약 칸이 채운다, 2026-12-09 담당자 요청)
+          <ul>
             {deadlines.value.slice(0, DEADLINE_LIMIT).map((d) => (
               <li key={`${d.kind}-${d.name}-${d.date}`} className={`${LIST_ITEM} ${LAST_ROW_SHORT}`}>
                 <Link href={d.href} className={ROW} title={`${d.name} · ${d.items}`}>
@@ -76,6 +76,7 @@ function Changes({ summary }: { summary: RegulationSummary }) {
   const total = summary.cards.reduce((n, c) => n + c.count, 0);
   return (
     <Metric
+      grow
       label="최근 7일 바뀐 규제"
       value={total}
       unit="건"

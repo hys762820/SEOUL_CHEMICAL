@@ -39,7 +39,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 가운데 카드 묶음이 남는 높이를 가져간다.
           아래 여백(pb-2): 카드가 화면 아래 가까이까지 오게(2026-12-06 담당자 요청, 예전 pb-7) */}
-      <div className={`flex flex-col ${GAP} min-[721px]:pb-2 min-[1100px]:min-h-[calc(100dvh-112px)]`}>
+      <div className={`flex flex-col ${GAP} min-[721px]:pb-2 min-[1100px]:[zoom:1.1] min-[1100px]:w-[calc(min(100vw-64px,1628px)/1.1)] min-[1100px]:ml-[calc(50%-min(100vw-64px,1628px)/2.2)] min-[1100px]:min-h-[calc((100dvh-112px)/1.1)]`}>
         {/* 제목 줄 + 관세환율: 눈이 내리는 자리(relative) */}
         <div className={`relative flex flex-col ${GAP}`}>
           <header className="flex flex-wrap items-center gap-x-6 gap-y-3">

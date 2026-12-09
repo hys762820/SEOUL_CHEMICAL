@@ -39,6 +39,7 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
   return (
     <>
       <Metric
+      grow
         label="신규 공고"
         value={total}
         unit="건"
@@ -56,12 +57,12 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
       />
 
       {/* '마감 가까운 공고 · 오늘·어제 신규' 작은 제목은 뺐다(2026-12-08 담당자 요청) */}
-      <Section className="flex flex-1 flex-col">
+      <Section>
         {upcoming.length === 0 ? (
           <Empty className="text-left">오늘과 어제 등록된 신규 공고가 없습니다.</Empty>
         ) : (
-          // 남는 높이에 줄을 고르게 펼친다(규제 카드와 같게)
-          <ul className="flex flex-1 flex-col justify-around">
+          // 목록은 좁게(남는 높이는 위 요약 칸이 채운다, 2026-12-09 담당자 요청)
+          <ul>
             {upcoming.map(({ n, left }) => (
               <li key={n.id} className={`${LIST_ITEM} ${LAST_ROW_SHORT}`}>
                 <NoticeLine notice={n} left={left} />

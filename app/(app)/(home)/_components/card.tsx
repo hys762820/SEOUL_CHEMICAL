@@ -216,6 +216,7 @@ export function Metric({
   value,
   unit,
   muted = false,
+  grow = false,
 }: {
   label: string;
   detail?: React.ReactNode;
@@ -223,17 +224,27 @@ export function Metric({
   unit: string;
   /** 0 등 눈에 띌 필요 없는 값이면 숫자를 옅게 */
   muted?: boolean;
+  /** 남는 높이를 채우며 크게(규제 · 입찰 요약, 2026-12-09 담당자 요청: 요약은 크게, 아래 목록은 좁게) */
+  grow?: boolean;
 }) {
   // 연한 하늘 바탕 칸 안에서 숫자를 크게 · 남색으로(2026-12-08 담당자 요청: 9건 · 2건이 잘 보이게, 오늘 배차 요약 칸과 같은 바탕)
   return (
-    <div className="flex items-center gap-4 rounded-xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]">
+    <div
+      className={`flex items-center gap-4 rounded-xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
+        grow ? "max-h-[200px] min-h-[84px] flex-1 px-5 py-4" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
+      }`}
+    >
       <div className="min-w-0 flex-1">
-        <p className="text-[13.5px] font-bold tracking-[-0.01em] text-ink">{label}</p>
-        {detail && <p className="mt-0.5 truncate text-[12px] text-muted">{detail}</p>}
+        <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-[15.5px]" : "text-[13.5px]"}`}>{label}</p>
+        {detail && <p className={`truncate text-muted ${grow ? "mt-2 text-[12.5px]" : "mt-0.5 text-[12px]"}`}>{detail}</p>}
       </div>
-      <p className={`flex-none text-[32px] leading-none font-extrabold tracking-[-0.03em] tabular-nums ${muted ? "text-[#b4bacb]" : "text-brand-navy"}`}>
+      <p
+        className={`flex-none leading-none font-extrabold tracking-[-0.03em] tabular-nums ${grow ? "text-[44px]" : "text-[32px]"} ${
+          muted ? "text-[#b4bacb]" : "text-brand-navy"
+        }`}
+      >
         <CountUp value={value} />
-        <span className="ml-1 text-[14px] font-bold tracking-normal text-muted">{unit}</span>
+        <span className={`ml-1 font-bold tracking-normal text-muted ${grow ? "text-[16px]" : "text-[14px]"}`}>{unit}</span>
       </p>
     </div>
   );
@@ -273,5 +284,10 @@ export const LAST_ROW_SHORT = "[@media(max-height:1000px)]:nth-3:hidden [@media(
 /** D-N 글자: 7일 이내 빨강, 그 밖 남색 */
 export function Due({ days }: { days: number | null }) {
   if (days === null) return <span className={`${LEAD} text-faint`}>—</span>;
-  return <span className={`${LEAD} ${days <= 7 ? TONE.bad : "text-brand-navy"}`}>{days <= 0 ? "D-day" : `D-${days}`}</span>;
+  // 2026-12-09 담당자 요청: 조금 더 굵고 크게(12 → 13px, 가장 굵게, 숫자 폭 고정)
+  return (
+    <span className={`w-12 flex-none text-[13px] font-extrabold tracking-[-0.01em] tabular-nums ${days <= 7 ? TONE.bad : "text-brand-navy"}`}>
+      {days <= 0 ? "D-day" : `D-${days}`}
+    </span>
+  );
 }

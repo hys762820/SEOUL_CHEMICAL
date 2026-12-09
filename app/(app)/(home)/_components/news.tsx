@@ -17,6 +17,7 @@ const IMPORTANCE: Record<NewsHomeItem["importance"], string> = {
 /** 홈에 보여 줄 최대 건수 */
 /** 홈에 보이는 기사 수(2026-12-08 담당자 요청으로 4 → 5. 뉴스 public.ts 도 5건을 준다) */
 const NEWS_LIMIT = 5;
+/* 기사 줄이 위로 몰리지 않게 남는 높이를 줄마다 고르게 나눈다(2026-12-09 담당자 요청: li 마다 flex-1) */
 
 export async function NewsCard({ delay = 0, className = "" }: { delay?: number; className?: string }) {
   const news = await getNewsHomeSummary();
@@ -28,11 +29,11 @@ export async function NewsCard({ delay = 0, className = "" }: { delay?: number; 
       ) : news.items.length === 0 ? (
         <Empty>최근 7일 주요 소식이 없습니다.</Empty>
       ) : (
-        <ul className="divide-y divide-line-soft">
+        <ul className="flex flex-1 flex-col divide-y divide-line-soft">
           {news.items.slice(0, NEWS_LIMIT).map((item) => {
             const when = relativeDay(item.publishedAt);
             return (
-              <li key={item.url}>
+              <li key={item.url} className="flex flex-1 flex-col justify-center">
                 <a
                   href={item.url}
                   target="_blank"

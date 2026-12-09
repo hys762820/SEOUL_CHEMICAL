@@ -203,11 +203,18 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
           <button
             type="button"
             aria-expanded={showTable}
-            className="mt-3 flex cursor-pointer items-center gap-1 text-[12.5px] font-semibold text-brand-navy select-none hover:underline"
+            // 2026-12-09 담당자 요청: 더 눈에 띄게 · 더 깔끔한 말로('주별 값 보기' → '주간 내역')
+            className={`mt-3 inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3.5 text-[13px] font-bold transition-colors select-none focus-visible:outline-2 focus-visible:outline-brand-sky ${
+              showTable ? "border-brand-navy bg-brand-navy text-white hover:bg-[#2a3775]" : "border-[#cfd8e6] bg-white text-brand-navy hover:border-brand-navy hover:bg-[#f2f6fc]"
+            }`}
             onClick={() => setShowTable((v) => !v)}
           >
-            {showTable ? "주별 값 닫기" : "주별 값 보기"}
-            <span className={`transition-transform ${showTable ? "rotate-180" : ""}`} aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3.5" y="4.5" width="17" height="16" rx="2" />
+              <path d="M3.5 9.5h17M8 3v3M16 3v3M7.5 13.5h3M13.5 13.5h3M7.5 17h3" />
+            </svg>
+            {showTable ? "주간 내역 닫기" : "주간 내역"}
+            <span className={`text-[15px] leading-none transition-transform ${showTable ? "rotate-180" : ""}`} aria-hidden="true">
               ›
             </span>
           </button>
@@ -225,7 +232,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
         // 넓은 화면에서는 높이를 왼쪽에 맞춘다(h-0 + min-h-full: 표가 길어도 팝업 높이를 늘리지 않는다)
         <div className="flex min-h-0 flex-col border-line-soft px-5 pt-5 pb-6 min-[860px]:h-0 min-[860px]:min-h-full min-[860px]:border-l max-[859px]:border-t">
           <p className="flex items-baseline justify-between text-[13px] font-bold text-muted">
-            주별 값<span className="text-[11.5px] font-medium text-faint">최근 {series.length}주 · 위가 최신</span>
+            주간 내역<span className="text-[11.5px] font-medium text-faint">최근 {series.length}주 · 위가 최신</span>
           </p>
           {/* 2026-12-09 담당자 요청: 보기 좋게. 이번 주 줄 강조, 전주 대비는 색 배지(▲ 빨강 · ▼ 파랑) + 옅은 %, 줄마다 환율 크기 막대 */}
           <div className="mt-2 min-h-0 flex-1 overflow-y-auto max-[859px]:max-h-[260px]">

@@ -1,6 +1,6 @@
 "use client";
 
-// 제목 '오늘의 브리핑' 옆 한 줄 시계(서울): 시계 아이콘 · '서울 19:04' | 날짜(2026-12-06 담당자가 준 그림대로).
+// 제목 줄 날짜 · 시각(서울): '12월 9일 수요일 | 15:37'(2026-12-09 다시 디자인). 예전 한 줄 시계(HeaderClock)도 아래에 남아 있다.
 // 처음 글자는 서버가 준 시·분으로 그리고(화면이 어긋나지 않게), 브라우저에서 1초마다 다시 읽어 분이 바뀌면 고친다.
 
 import { useEffect, useState } from "react";
@@ -66,17 +66,16 @@ export function HeaderDateTime({ initial, dateLabel }: { initial: { h: number; m
   }, []);
   // "2026년 12월 9일 수요일" → 월 · 일 · 요일
   const [, month = "", day = "", weekday = ""] = dateLabel.split(" ");
+  // 2026-12-09 담당자 요청: 더 깔끔하게. 시계 그림 · '오전/오후'(24시 표기와 겹침)를 빼고 [월 일 요일 | 시:분] 한 줄로
   return (
-    <p className="flex items-baseline gap-3 whitespace-nowrap" aria-label={`${dateLabel}, 서울 ${pad(t.h)}시 ${pad(t.m)}분`}>
-      <span className="text-[24px] leading-tight font-extrabold tracking-[-0.035em] text-ink" aria-hidden="true">
-        {month} {day} <span className="text-brand-navy">{weekday}</span>
+    <p className="flex items-center gap-3.5 whitespace-nowrap" aria-label={`${dateLabel}, 서울 ${pad(t.h)}시 ${pad(t.m)}분`}>
+      <span className="text-[26px] leading-none font-extrabold tracking-[-0.04em] text-ink" aria-hidden="true">
+        {month} {day}
+        <span className="ml-2 text-brand-navy">{weekday}</span>
       </span>
-      <span className="flex items-center gap-1.5 text-[15px] font-semibold text-muted tabular-nums" aria-hidden="true">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="self-center text-faint">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7v5l3 2" />
-        </svg>
-        {t.h < 12 ? "오전" : "오후"} <b className="font-bold text-ink">{pad(t.h)}:{pad(t.m)}</b>
+      <span className="h-[22px] w-px bg-[#d3dae5]" aria-hidden="true" />
+      <span className="text-[24px] leading-none font-bold tracking-[-0.03em] text-[#3a4466] tabular-nums" aria-hidden="true">
+        {pad(t.h)}:{pad(t.m)}
       </span>
     </p>
   );
