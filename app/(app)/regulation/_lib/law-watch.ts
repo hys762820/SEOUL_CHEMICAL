@@ -16,7 +16,8 @@ import type { Applies } from "./applicability";
  * 공통 적용 설명에 붙일 품목 목록: hazmat = 위험물로 분류된 품목(C), kreach = 화평법 등록 대상 화학물질(A),
  * imdg = 해상 운송 위험물(E, IMDG 등급이 있는 품목, 2026-12-07 49단계).
  */
-export type AppliesNoteList = "hazmat" | "kreach" | "imdg";
+/** roadHazard = 위험물(C) 또는 유해화학물질(A 유독·사고대비·인체등유해성·제한·금지·허가물질 "해당") 품목(2026-12-09 81단계, 물류정책기본법) */
+export type AppliesNoteList = "hazmat" | "kreach" | "imdg" | "roadHazard";
 export type AppliesNote = { text: string; list?: AppliesNoteList };
 
 export type LawWatch = {
@@ -58,6 +59,9 @@ const NOTES: Record<string, AppliesNote> = {
   "기구 및 용기·포장의 기준 및 규격": {
     text: "식품용 기구나 용기·포장(재료 포함)에 쓰는 경우에 적용됩니다. 품목을 정해 두지 않고 모든 품목에 대해 용도에 따라 확인합니다.",
   },
+  // 2026-12-09(81단계): 시행규칙 제2조의2 — 위험물 10,000L·유해화학물질(허가·제한·금지물질 포함) 5,000kg 이상 등 운송차량은 단말장치 장착·운송계획 입력.
+  // 관련 품목 = 위험물(C) 또는 유해화학물질(A)로 이미 나온 품목(law-items.ts loadChemLists roadHazard). 시행령·시행규칙도 같다
+  물류정책기본법: { text: "위험물·유해화학물질 품목을 일정량 이상 도로 운송할 때 적용", list: "roadHazard" },
   전략물자수출입고시: {
     text: "수출입 통제 품목 목록입니다. 2026-11-26 확인 당시 우리 28종은 해당 없음, 질산칼륨만 조건(농도·용도)에 따라 해당될 수 있음.",
   },
@@ -86,6 +90,10 @@ const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
   // 2026-12-09(74단계): 수출입공고·통합공고의 근거법. 국가법령정보 현행: 법률 2026-04-21 공포(제21568호)·2026-10-22 시행,
   //   시행령 2026-10-20 공포(제36776호)·2026-10-22 시행. 시행규칙은 없다
   { name: "대외무역법", decree: true, rule: false, why: "수출입 제한·승인 품목(수출입공고·통합공고)의 근거법" },
+  // 2026-12-09(81단계): 국가법령정보 확인 — 법률(ID 000092) 현행 2025-10-01 공포·시행(제21065호, 2027-03-23·2027-09-23 시행 예정 판 있음),
+  //   시행령(ID 005666) 2026-09-15 공포·시행(제36684호), 시행규칙(ID 008739) 2026-04-02 공포·시행(제01575호, 제2조의2 감시 대상 위험물질 범위).
+  //   회사가 배차(도로 운송)도 하므로 위험물질 운송차량 기준이 바뀌면 안다
+  { name: "물류정책기본법", decree: true, rule: true, why: "위험물질 운송차량 단말장치 장착·운송계획 입력 대상(시행규칙 제2조의2)" },
 ];
 
 /**
@@ -137,7 +145,7 @@ export function lawApplies(lawName: string): Applies {
 export const LAW_WATCH: readonly LawWatch[] = [
   ...LAWS.flatMap((l) => {
     const applies = lawApplies(l.name);
-    const appliesNote = COMMON[l.name] ?? null;
+    const appliesNote = COMMON[l.name] ?? NOTES[l.name] ?? null;
     const base = { kind: "law" as const, query: l.name, applies, appliesNote };
     return [
       { ...base, name: l.name, why: l.why },

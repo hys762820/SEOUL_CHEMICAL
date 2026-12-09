@@ -52,13 +52,28 @@ export async function loadChemLists(
     const byCas = new Map((data ?? []).filter((r) => ok(String(r.value))).map((r) => [String(r.cas), String(r.value)]));
     return items.filter((it) => byCas.has(it.cas)).map((it) => ({ no: it.no, nameKo: it.nameKo, value: byCas.get(it.cas)! }));
   };
-  const [hazmat, kreach, imdg] = await Promise.all([
+  const [hazmat, kreach, imdg, ...haz] = await Promise.all([
     pick("C", "위험물안전관리법 품명", (v) => /^제\d+류/.test(v)),
     pick("A", "등록대상기존화학물질", (v) => v.startsWith("해당")),
     pick("E", "IMDG 등급", (v) => v.trim() !== ""), // 해상 운송 위험물(49단계)
+    // 81단계: 유해화학물질(품목 상세 "유해화학물질 지정"과 같은 항목·같은 "해당" 판정, item-glance.ts hazKinds)
+    ...HAZ_CHEM_CATEGORIES.map((cat) => pick("A", cat, (v) => /^해당(?!\s*없음)/.test(v))),
   ]);
-  return { hazmat, kreach, imdg };
+  // 81단계 roadHazard(물류정책기본법): 위험물 또는 유해화학물질. 값 = "위험물 제N류 … / 유해화학물질 사고대비물질, …"
+  const road = new Map<number, { nameKo: string; parts: string[] }>();
+  const add = (no: number, nameKo: string, part: string) => road.set(no, { nameKo, parts: [...(road.get(no)?.parts ?? []), part] });
+  for (const x of hazmat) add(x.no, x.nameKo, `위험물 ${x.value}`);
+  const chemKinds = new Map<number, { nameKo: string; kinds: string[] }>();
+  haz.forEach((list, i) => {
+    for (const x of list) chemKinds.set(x.no, { nameKo: x.nameKo, kinds: [...(chemKinds.get(x.no)?.kinds ?? []), HAZ_CHEM_CATEGORIES[i]] });
+  });
+  for (const [no, v] of chemKinds) add(no, v.nameKo, `유해화학물질 ${v.kinds.join(", ")}`);
+  const roadHazard = [...road].map(([no, v]) => ({ no, nameKo: v.nameKo, value: v.parts.join(" / ") })).sort((a, b) => a.no - b.no);
+  return { hazmat, kreach, imdg, roadHazard };
 }
+
+/** 유해화학물질 지정 항목(화학물질 정보 A, item-glance.ts HAZ_CATEGORIES 와 같음) */
+const HAZ_CHEM_CATEGORIES = ["유독물질", "사고대비물질", "인체등유해성물질", "제한물질", "금지물질", "허가물질"] as const;
 
 /**
  * 감시 고시의 관련 품목(2026-12-04, 26단계 담당자 결정 "A: 확인한 표"). 국가법령정보 행정규칙 본문 조회(API)로 받은 조문·별표 글자에서
@@ -175,6 +190,7 @@ const LIST_REASON: Record<AppliesNoteList, (v: string) => string> = {
   hazmat: (v) => `위험물 · ${v}`,
   kreach: (v) => `화평법 등록대상기존화학물질 · ${v}`,
   imdg: (v) => `해상 운송 위험물 · IMDG ${v}등급`,
+  roadHazard: (v) => `도로 운송 위험물질 · ${v}`,
 };
 
 /**
@@ -236,18 +252,17 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
     for (const [no, e] of byLaw.get(baseLawName(w)) ?? []) items.set(no, { no, nameKo: e.nameKo, reason: [...e.reasons].join(" / ") });
     let all = false;
     let reason = "";
-    if (w.applies === "공통 적용") {
-      const list = w.appliesNote?.list;
-      if (list) {
-        for (const x of lists[list]) {
-          const prev = items.get(x.no);
-          const why = LIST_REASON[list](x.value);
-          items.set(x.no, { no: x.no, nameKo: x.nameKo, reason: prev ? `${prev.reason} / ${why}` : why });
-        }
-      } else {
-        all = true;
-        reason = w.appliesNote?.text ?? "모든 품목에 적용";
+    // 목록이 붙은 해당 여부 설명(공통 적용 + 81단계 "용도에 따라"인 물류정책기본법): 그 목록의 품목. 목록 없는 공통 적용은 모든 품목
+    const noteList = w.appliesNote?.list;
+    if (noteList) {
+      for (const x of lists[noteList]) {
+        const prev = items.get(x.no);
+        const why = LIST_REASON[noteList](x.value);
+        items.set(x.no, { no: x.no, nameKo: x.nameKo, reason: prev ? `${prev.reason} / ${why}` : why });
       }
+    } else if (w.applies === "공통 적용") {
+      all = true;
+      reason = w.appliesNote?.text ?? "모든 품목에 적용";
     }
     // 식품 기준 고시 2개(60단계): 품목을 정해 두지 않고 모든 품목(용도에 따라). 식품첨가물 고시처럼 품목 표를 두지 않는다
     if (ALL_ITEMS_BY_USE.includes(w.name)) {
