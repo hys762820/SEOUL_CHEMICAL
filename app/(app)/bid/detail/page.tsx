@@ -189,7 +189,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Panel>
 
           <Panel>
-            <h2 className="mb-2 text-[15px] font-extrabold text-ink">조건 요약</h2>
+            <h2 className="mb-2 text-[15px] font-extrabold text-ink">AI 조건 요약</h2>
             {sampleSummary &&
               (notice.source === "sample" ? (
                 <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">

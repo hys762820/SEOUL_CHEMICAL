@@ -63,9 +63,6 @@ async function Body({ notice, heading }: { notice: Notice; heading: Level }) {
       <>
         <Header heading={heading} href={pdfLink(notice.id, result.fileIndex, result.page)} />
         <PdfPagePreview src={pdfLink(notice.id, result.fileIndex)} pages={pages} fileName={result.fileName} />
-        <p className="mt-1.5 text-[12px] text-faint">
-          {result.fileName}에서 참가자격이 있는 {result.page === last ? `${result.page}쪽` : `${result.page}~${last}쪽`}입니다. 그림을 누르면 크게 봅니다.
-        </p>
       </>
     );
   }

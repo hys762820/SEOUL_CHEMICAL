@@ -15,6 +15,7 @@ import { ScheduleBox } from "./schedule-box";
 
 export const SIDE_TABS = [
   { value: "info", label: "공고 정보" },
+  { value: "conditions", label: "AI 조건 요약" },
   { value: "price", label: "가격 분석" },
   { value: "log", label: "메모와 결과" },
 ] as const;
@@ -52,7 +53,7 @@ function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
 }
 
 /**
- * 입찰 공고 화면의 오른쪽 칸. 목록에서 고른 공고 한 건을 탭 세 개로 보여 준다.
+ * 입찰 공고 화면의 오른쪽 칸. 목록에서 고른 공고 한 건을 탭 네 개로 보여 준다.
  * 위 메뉴(4rem) 아래 창에 붙어 있어 목록을 스크롤해도 제자리에 있다.
  * 공고명, 단추, 탭은 위에 고정이고(검토 상태는 왼쪽 목록에서 바꾼다) 탭 내용만 따로 스크롤된다.
  * 공고 상세 화면과 같은 자료를 읽는다. AI 요약 만들기와 톤수 확인은 상세 화면에만 있다.
@@ -91,7 +92,7 @@ export async function NoticeSidePanel({
           </div>
         </div>
         <h2 className="text-[16.5px] leading-snug font-extrabold tracking-[-0.01em] text-ink">{notice.notice_name}</h2>
-        <nav aria-label="공고 내용" className="mt-2 grid grid-cols-3 border-b border-line">
+        <nav aria-label="공고 내용" className="mt-2 grid grid-cols-4 border-b border-line">
           {SIDE_TABS.map((t) => (
             <Link
               key={t.value}
@@ -109,7 +110,8 @@ export async function NoticeSidePanel({
 
       {/* 공고나 탭이 바뀌면 key 가 달라져 이 칸의 스크롤이 맨 위로 돌아간다. */}
       <div key={`${notice.id}-${tab}`} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-xl px-[18px] pb-[18px] [scrollbar-gutter:stable]">
-        {tab === "info" && <InfoTab notice={notice} now={now} summary={summary} />}
+        {tab === "info" && <InfoTab notice={notice} now={now} />}
+        {tab === "conditions" && <ConditionsTab notice={notice} summary={summary} />}
         {tab === "price" && <PriceTab notice={notice} summary={summary} price={price} confirmedTons={confirmedTons} />}
         {tab === "log" && <LogTab notice={notice} />}
       </div>
@@ -117,11 +119,7 @@ export async function NoticeSidePanel({
   );
 }
 
-function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summary: Summary }) {
-  const hasFields = !!summary?.fields?.length;
-  const emptySummary = hasFields && summary!.fields!.every((field) => !field.value);
-  const conditions = buildConditions(notice, summary?.fields ?? null);
-
+function InfoTab({ notice, now }: { notice: NoticeRow; now: Date }) {
   return (
     <>
       {!notice.is_latest && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-[12.5px] font-semibold text-red-700">이 차수 뒤에 정정된 공고가 있습니다.</p>}
@@ -138,20 +136,6 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
       <section className="mt-4 first:mt-3">
         <EligibilityText notice={notice} heading="h3" />
       </section>
-
-      <Section title="조건 요약">
-        <ConditionsTable compact groups={conditions} emptyLabel={!hasFields ? "요약 전이라 비어 있는 항목" : emptySummary ? "AI가 읽지 못한 항목" : "공고서에 없는 항목"} />
-        {hasFields && !!summary?.notes?.length && (
-          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[13px] text-ink">
-            {summary.notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-2 text-[12px] text-faint">
-          출처의 &lsquo;조달청&rsquo;은 조달청이 준 값, &lsquo;AI&rsquo;는 AI가 공고서에서 읽은 값입니다. 참가 가능 여부는 판정하지 않습니다. 두 값이 다르면 공고서 원문을 확인하세요. 요약 만들기와 톤수 확인은 전체 화면에서 합니다.
-        </p>
-      </Section>
 
       <Section title="공고 정보">
         <InfoTable
@@ -188,6 +172,27 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
         <AttachmentList notice={notice} />
       </Section>
     </>
+  );
+}
+
+/** AI 조건 요약 탭. AI가 공고서에서 읽은 조건을 조달청 값과 함께 보여 준다. 요약 만들기는 전체 화면에서 한다. */
+function ConditionsTab({ notice, summary }: { notice: NoticeRow; summary: Summary }) {
+  const hasFields = !!summary?.fields?.length;
+  const emptySummary = hasFields && summary!.fields!.every((field) => !field.value);
+  const conditions = buildConditions(notice, summary?.fields ?? null);
+
+  return (
+    <div className="mt-3">
+      <ConditionsTable compact groups={conditions} emptyLabel={!hasFields ? "요약 전이라 비어 있는 항목" : emptySummary ? "AI가 읽지 못한 항목" : "공고서에 없는 항목"} />
+      {hasFields && !!summary?.notes?.length && (
+        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[13px] text-ink">
+          {summary.notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-[12px] text-faint">참가 가능 여부는 판정하지 않습니다. 두 값이 다르면 공고서 원문을 확인하세요. 요약 만들기와 톤수 확인은 전체 화면에서 합니다.</p>
+    </div>
   );
 }
 
