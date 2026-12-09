@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { KindBadge, SampleNotice } from "../_components/badges";
-import { EstimatePanel } from "../_components/estimate-panel";
 import { NoticeItemsTable } from "../_components/notice-items-table";
 import { ReviewForm } from "../_components/review-controls";
 import { daysUntil, formatDateTime, formatDday, formatNumber, formatWon } from "../_lib/format";
@@ -16,7 +15,7 @@ import { AttachmentList } from "../_components/attachment-list";
 import { ConditionsTable } from "../_components/conditions-table";
 import { EligibilityText } from "../_components/eligibility-text";
 import { buildConditions } from "../_lib/conditions";
-import { ConfirmTonsForm, SummarizeForm } from "../_components/summary-panel";
+import { SummarizeForm } from "../_components/summary-panel";
 import { getSummary, pdfFilesOf } from "../_lib/summary";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -126,8 +125,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             )}
           </Panel>
 
-          <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} vatRatio={price.vatRatio} />
-
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">공고 정보</h2>
             <dl>
@@ -210,41 +207,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 AI가 읽은 PDF({summary?.source_file ?? "첨부파일"})에서 조건을 찾지 못했습니다. 공고서가 아닌 파일일 수 있습니다. 공고문이 hwp로만 올라온 공고라면 첨부파일을 직접 확인해 주세요.
               </p>
             )}
-            {hasFields && !!summary?.notes?.length && (
-              <div className="mt-3">
-                <h3 className="mb-1 text-[13.5px] font-extrabold text-ink">특이사항</h3>
-                <ul className="list-disc space-y-0.5 pl-5 text-[13.5px] text-ink">
-                  {summary.notes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
             {summary && !hasFields && (
-              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">이 공고의 요약은 예전 형식(문장)으로 만든 것이라 표에 나오지 않습니다. &lsquo;다시 만들기&rsquo;를 눌러 주세요.</p>
+              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">이 공고의 요약은 예전 형식(문장)으로 만든 것이라 표에 나오지 않습니다. 아래 &lsquo;다시 만들기&rsquo;를 눌러 주세요.</p>
             )}
             {summary ? (
               <>
-                <dl className="mt-3">
-                  <Row label="읽은 톤수">
-                    {summary.tons ? (
-                      <>
-                        <b>{formatNumber(summary.tons, 3)}톤</b>{" "}
-                        {summary.tons_confirmed_at ? (
-                          <span className="text-[12.5px] font-semibold text-emerald-800">확인됨 · {summary.tons_confirmed_by} · {formatDateTime(summary.tons_confirmed_at)}</span>
-                        ) : (
-                          <span className="text-[12.5px] font-semibold text-amber-800">확인 전이라 단가 계산에 쓰지 않습니다</span>
-                        )}
-                        {summary.tons_quote && <div className="mt-1 border-l-2 border-line pl-2 text-[12.5px] text-muted">{summary.tons_quote}</div>}
-                      </>
-                    ) : (
-                      <span className="text-faint">공고서에서 톤수를 찾지 못했습니다. 아는 값이 있으면 직접 넣어 확인하세요.</span>
-                    )}
-                    <div className="mt-2">
-                      <ConfirmTonsForm key={`${summary.created_at}-${summary.tons_confirmed_at}`} noticeId={notice.id} tons={summary.tons} confirmed={!!summary.tons_confirmed_at} />
-                    </div>
-                  </Row>
-                </dl>
                 <p className="mt-3 text-[12.5px] text-faint">
                   &lsquo;조달청&rsquo;은 조달청이 정해진 값으로 준 것이고, &lsquo;AI&rsquo;는 AI가 {summary.source_file ?? "공고서"}에서 읽은 것입니다({summary.model}, {formatDateTime(summary.created_at)}
                   {summary.created_by ? `, ${summary.created_by}` : ""}). 참가 가능 여부는 판정하지 않습니다. 두 값이 다르면 공고서 원문을 확인하세요.
@@ -257,7 +224,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   : "이 공고에는 PDF 공고서가 없어 AI가 읽을 수 없습니다. 조달청이 준 값만 보입니다. 첨부파일을 직접 확인해 주세요."}
               </p>
             )}
-            {canSummarize && (
+            {/* 요약이 없거나 예전 형식일 때만 만들 수 있다. 이미 표로 만든 요약은 다시 만들지 않는다. */}
+            {canSummarize && (!summary || !hasFields) && (
               <div className="mt-3">
                 <SummarizeForm noticeId={notice.id} models={[...SUMMARY_MODELS]} defaultModel={defaultSummaryModel()} exists={!!summary} sample={sampleSummary} />
               </div>
