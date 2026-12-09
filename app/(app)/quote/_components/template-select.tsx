@@ -3,7 +3,7 @@
 // 견적서 양식 고르기(2026-12-07 담당자 요청: 양식이 많아져도 목록이 아래로 길게 늘어져 화면을 가리지 않게).
 // - 목록 높이를 6줄쯤으로 고정하고 그 안에서 내린다. 양식이 7개 이상이면 맨 위에 '양식 이름 검색' 칸.
 // - 아래 공간이 모자라면 위로 펼친다. 방향키 · Enter · Esc 로 고르고, 바깥을 누르면 닫힌다.
-// - 맨 위 '기본 양식'에는 '자동 적용' 표시(새 접수에 저절로 쓰는 양식).
+// - 맨 위 '기본 양식'(새 접수에 저절로 쓰는 양식). '자동 적용' 표시는 2026-12-09 담당자 요청으로 뺐다.
 // - 자사 견적 · 비교견적(2026-12-08): 양식마다 group 이 있으면 목록 위에 [전체 · 자사 견적 · 비교견적] 으로 거른다.
 //   부르는 쪽이 group 을 정해 주면(‘견적서’ 메뉴 위 버튼) 그 묶음만 보이고 목록 위 버튼은 없다.
 
@@ -146,7 +146,6 @@ export function TemplateSelect({
         onClick={toggle}
       >
         <span className="min-w-0 flex-1 truncate text-left">{current.name}</span>
-        {current.id === "" && <AutoBadge />}
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`}>
           <path d="m6 9 6 6 6-6" />
         </svg>
@@ -242,7 +241,6 @@ export function TemplateSelect({
                       {option.favorite ? "★" : "☆"}
                     </button>
                   )}
-                  {option.id === "" && <AutoBadge />}
                 </li>
               );
             })}
@@ -253,13 +251,5 @@ export function TemplateSelect({
         </div>
       )}
     </div>
-  );
-}
-
-function AutoBadge() {
-  return (
-    <span className="shrink-0 rounded border border-[#bfe0f0] bg-[#eef8fd] px-1.5 py-px text-[10.5px] font-bold text-[#17739c]" title="새 접수의 견적서에 자동으로 적용되는 양식">
-      자동 적용
-    </span>
   );
 }
