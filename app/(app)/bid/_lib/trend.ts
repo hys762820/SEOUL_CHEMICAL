@@ -247,15 +247,3 @@ export function median(values: number[]): number | null {
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
-
-/** 서울 날짜 기준 월별 중앙값 */
-export function monthlyMedians(points: TrendPoint[]): Array<{ month: string; t: number; median: number; count: number }> {
-  const byMonth = new Map<string, number[]>();
-  for (const point of points) {
-    const month = new Date(new Date(point.openedAt).getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 7);
-    byMonth.set(month, [...(byMonth.get(month) ?? []), point.tonPrice]);
-  }
-  return [...byMonth.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([month, values]) => ({ month, t: new Date(`${month}-15T00:00:00+09:00`).getTime(), median: median(values) as number, count: values.length }));
-}

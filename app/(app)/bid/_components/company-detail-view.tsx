@@ -5,8 +5,10 @@ import { useState } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import type { YearRow } from "../_lib/company";
 import { formatDate, formatNumber, formatRate, formatWon } from "../_lib/format";
-import { CHART_GREEN, CompanyCompareChart, type BidPoint, type ChartShow, type MonthMedian } from "./company-compare-chart";
+import { PERIODS } from "../_lib/estimate";
+import { CHART_GREEN, CompanyCompareChart, type BidPoint, type ChartShow, type MarketPoint } from "./company-compare-chart";
 import { ItemSelect } from "./item-select";
+import { Segmented } from "./segmented";
 import { CHART_BLUE, CHART_ORANGE } from "./trend-chart";
 
 export type BidRow = {
@@ -21,6 +23,8 @@ export type BidRow = {
   winnerTonPrice: number | null;
   won: boolean;
   remark: string | null;
+  /** 묶음 공고(여러 물건을 한 금액으로 산 공고)면 그 이유. 톤당 값이 이 품목의 단가가 아니다. */
+  bundle: string | null;
 };
 
 /** 한 업체의 한 품목 자료. 화면(page.tsx)이 계산해서 넘긴다. */
@@ -30,12 +34,12 @@ export type CompanySide = {
   bidCount: number;
   validCount: number;
   winCount: number;
+  /** 아래 셋은 고른 기간 안의 값. 묶음 공고는 뺀다. */
   pricedCount: number;
   median: number | null;
   winMedian: number | null;
   years: YearRow[];
   points: BidPoint[];
-  medians: MonthMedian[];
   /** 최근 투찰. 많으면 앞의 일부만 */
   rows: BidRow[];
 };
@@ -206,6 +210,11 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
                   {bid.noticeName}
                 </Link>
                 {shared?.has(bid.resultId) && <span className="ml-1.5 rounded bg-line-soft px-1 py-px text-[11px] font-bold whitespace-nowrap text-muted">함께</span>}
+                {bid.bundle && (
+                  <span title={bid.bundle} className="ml-1.5 rounded border border-amber-300 bg-amber-50 px-1 py-px text-[11px] font-bold whitespace-nowrap text-amber-800">
+                    묶음
+                  </span>
+                )}
               </td>
               {full && <td className="px-2 py-2 text-muted">{bid.instName ?? "-"}</td>}
               <td className="px-2 py-2 text-right whitespace-nowrap">
@@ -231,12 +240,35 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
  * us 가 null 이면(우리 회사를 지정하지 않았거나 우리 회사 자신의 화면) 그 단추가 없다.
  * 켠 단추는 주소(?show=them,us,mkt)에 남겨 품목을 바꿔도 유지한다.
  */
-export function CompanyDetailView({ bizNo, items, item, them: themFull, us: usFull, market, initialShow, rowLimit }: { bizNo: string; items: Item[]; item: Item; them: CompanySide; us: CompanySide | null; market: MonthMedian[]; initialShow: ChartShow; rowLimit: number }) {
+export function CompanyDetailView({
+  bizNo,
+  items,
+  item,
+  them: themFull,
+  us: usFull,
+  market,
+  initialShow,
+  rowLimit,
+  periodValue,
+}: {
+  bizNo: string;
+  items: Item[];
+  item: Item;
+  them: CompanySide;
+  us: CompanySide | null;
+  market: MarketPoint[];
+  initialShow: ChartShow;
+  rowLimit: number;
+  /** 카드의 단가 중앙값을 낼 기간(PERIODS 의 value) */
+  periodValue: string;
+}) {
   const them = { ...themFull, name: shortName(themFull.name) };
   const us = usFull ? { ...usFull, name: shortName(usFull.name) } : null;
   const [show, setShow] = useState<ChartShow>(initialShow);
   const withUs = us !== null && show.us;
-  const href = (itemId: number, next: ChartShow) => `/bid/company/detail?biz=${bizNo}&item=${itemId}&show=${showText(next) || "none"}`;
+  const period = PERIODS.find((one) => one.value === periodValue) ?? PERIODS[3];
+  const periodText = period.months ? `최근 ${period.label}` : "전체 기간";
+  const href = (itemId: number, next: ChartShow, nextPeriod = period.value) => `/bid/company/detail?biz=${bizNo}&item=${itemId}&show=${showText(next) || "none"}&period=${nextPeriod}`;
   const flip = (key: keyof ChartShow) => {
     const next = { ...show, [key]: !show[key] };
     setShow(next);
@@ -275,6 +307,9 @@ export function CompanyDetailView({ bizNo, items, item, them: themFull, us: usFu
           </div>
         </div>
 
+        <div className="mb-2 flex justify-end">
+          <Segmented label="단가 중앙값 기간" options={PERIODS.map((one) => ({ label: one.label, href: href(item.id, show, one.value), active: one.value === period.value }))} />
+        </div>
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat
             label="투찰"
@@ -286,16 +321,16 @@ export function CompanyDetailView({ bizNo, items, item, them: themFull, us: usFu
           <Stat
             label="투찰 단가 중앙값(톤당)"
             value={them.median !== null ? formatWon(them.median) : "-"}
-            sub={`단가를 계산한 유효 투찰 ${formatNumber(them.pricedCount)}건`}
+            sub={`${periodText} 유효 투찰 ${formatNumber(them.pricedCount)}건`}
             other={us ? other(us.median !== null ? formatWon(us.median) : "-") : undefined}
           />
-          <Stat label="낙찰받은 단가 중앙값(톤당)" value={them.winMedian !== null ? formatWon(them.winMedian) : "-"} other={us ? other(us.winMedian !== null ? formatWon(us.winMedian) : "-") : undefined} />
+          <Stat label="낙찰받은 단가 중앙값(톤당)" value={them.winMedian !== null ? formatWon(them.winMedian) : "-"} sub={periodText} other={us ? other(us.winMedian !== null ? formatWon(us.winMedian) : "-") : undefined} />
         </div>
 
         <CompanyCompareChart them={them} us={us} market={market} marketName={item.name} show={show} />
         <p className="mt-3 text-[12.5px] text-muted">
-          선은 모두 월 중앙값입니다. 업체의 선은 그 업체가 쓴 톤당 투찰 단가이고, 주황 선은 {item.name}의 모든 개찰에서 나온 낙찰 단가로 단가 추세 화면의 선과 같습니다. 주황 선과의 간격은 시장 수준보다 얼마나 높게 썼는지이고, 같은 개찰의 낙찰가와 견준 값은 아래
-          연도별 표의 &lsquo;낙찰 단가 대비&rsquo;에 있습니다. 무효 투찰(낙찰하한선 미달 등)과 톤수를 알 수 없는 공고는 뺐습니다.
+          점 하나가 투찰 하나입니다(톤당, 부가세 제외). 주황 선은 {item.name}의 모든 개찰에서 나온 낙찰 단가를 각 개찰까지 최근 몇 건씩 묶은 중앙값으로, 단가 추세 화면의 &lsquo;전체&rsquo; 선과 같습니다. 점이 주황 선보다 위에 있으면 시장 수준보다 높게 쓴
+          것이고, 같은 개찰의 낙찰가와 견준 값은 아래 연도별 표의 &lsquo;낙찰 단가 대비&rsquo;에 있습니다. 무효 투찰(낙찰하한선 미달 등), 톤수를 알 수 없는 공고, 묶음 공고는 그래프와 카드의 단가에서 뺐습니다(투찰 내역에는 &lsquo;묶음&rsquo;으로 남깁니다).
         </p>
       </Panel>
 
