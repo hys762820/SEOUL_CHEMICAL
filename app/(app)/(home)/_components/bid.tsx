@@ -5,24 +5,21 @@
 import Link from "next/link";
 import { getBidNewNotices, type BidNewNotice, type BidNewNotices } from "../../bid/_lib/public";
 import { attempt } from "../_lib/attempt";
-import { daysLeft, monthDayTime, seoulToday } from "../_lib/format";
-import { previewBid } from "../_lib/preview";
-import { Card, Due, Empty, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section } from "./card";
+import { daysLeft, monthDayTime } from "../_lib/format";
+import { Card, CHIP_ROW, Due, Empty, KindChip, MetaStamp, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section } from "./card";
 
 const LIST_LIMIT = 4;
 
-/** preview = 예시 화면(가짜 값, '예시' 표시) */
-export async function BidCard({ preview = false, delay = 0, className = "" }: { preview?: boolean; delay?: number; className?: string }) {
-  const today = seoulToday();
-  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  const bid = preview ? { ok: true as const, value: previewBid(today, yesterday) } : await attempt<BidNewNotices>("입찰 신규 공고", () => getBidNewNotices());
+/** 예시 화면(?preview=1)이어도 실제 값을 쓴다(2026-12-09 담당자 요청: 예시 값은 기상 · 배차에만) */
+export async function BidCard({ delay = 0, className = "" }: { delay?: number; className?: string }) {
+  const bid = await attempt<BidNewNotices>("입찰 신규 공고", () => getBidNewNotices());
   const at = bid.ok ? monthDayTime(bid.value.lastCollectedAt) : null;
   return (
     <Card
       icon="bid"
       title="나라장터 입찰"
       // 입찰은 '지금 수집'을 눌러야 공고가 들어오므로 건수와 마지막 수집 시각을 함께 보여 준다
-      meta={preview ? "예시" : bid.ok ? (at ? `${at} 수집` : "아직 수집 전") : undefined}
+      meta={bid.ok ? (at ? <MetaStamp at={at} suffix="수집" /> : "아직 수집 전") : undefined}
       href="/bid"
       linkLabel="입찰 공고"
       delay={delay}
@@ -42,22 +39,29 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
   return (
     <>
       <Metric
+      grow
         label="신규 공고"
         value={total}
         unit="건"
         muted={total === 0}
         detail={
           <>
-            오늘 <b className="font-semibold text-muted">{bid.today.count}</b> · 어제 <b className="font-semibold text-muted">{bid.yesterday.count}</b>
-            {bid.isSample && " · 샘플 자료(조달청 인증키 없음)"}
+            {/* 오늘 · 어제를 규제 카드처럼 색 표시로(2026-12-09 담당자 요청): 오늘 연두 · 어제 노랑, 글자는 검정(2026-12-09 담당자 요청: 보라 빼기) */}
+            <span className={CHIP_ROW}>
+              <KindChip label="오늘" count={bid.today.count} dot="bg-[#7cbf2f]" href="/bid" />
+              <KindChip label="어제" count={bid.yesterday.count} dot="bg-[#e6bb12]" href="/bid" />
+              {bid.isSample && <span className="text-faint">샘플 자료(조달청 인증키 없음)</span>}
+            </span>
           </>
         }
       />
 
-      <Section title="마감 가까운 공고" right="오늘·어제 신규">
+      {/* '마감 가까운 공고 · 오늘·어제 신규' 작은 제목은 뺐다(2026-12-08 담당자 요청) */}
+      <Section>
         {upcoming.length === 0 ? (
           <Empty className="text-left">오늘과 어제 등록된 신규 공고가 없습니다.</Empty>
         ) : (
+          // 목록은 좁게(남는 높이는 위 요약 칸이 채운다, 2026-12-09 담당자 요청)
           <ul>
             {upcoming.map(({ n, left }) => (
               <li key={n.id} className={`${LIST_ITEM} ${LAST_ROW_SHORT}`}>

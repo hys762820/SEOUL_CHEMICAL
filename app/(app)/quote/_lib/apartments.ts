@@ -181,7 +181,8 @@ export async function syncApartments(gapMs = DEFAULT_GAP_MS, budgetMs = DEFAULT_
     error ||= e instanceof Error ? e.message : String(e);
   }
 
-  const progress = await getApartmentProgress().catch(() => null);
+  // 현황을 못 읽으면 한 번 더. 그래도 못 읽으면 '다 받음'으로 보지 않는다(기업 자료에서 생긴 일, 2026-12-08)
+  const progress = await getApartmentProgress().catch(() => getApartmentProgress().catch(() => null));
   const remaining = progress ? progress.total - progress.fetched : 0;
   await recordCollectionRun({
     source: APARTMENT_SOURCE,
@@ -198,12 +199,14 @@ export async function syncApartments(gapMs = DEFAULT_GAP_MS, budgetMs = DEFAULT_
     ok: !error,
     done,
     // 막힘이면 1분마다 다시 시도해 풀리면 이어 받는다. 다른 오류(하루 한도 · 키)면 자동으로 이어 받지 않는다
-    more: (!error || blocked) && remaining > 0,
+    more: (!error || blocked) && (remaining > 0 || !progress),
     blocked,
     message: blocked
       ? `${done.toLocaleString()}곳 받음. 공공데이터포털이 잠시 막아 1분 뒤 다시 시도합니다(${remaining.toLocaleString()}곳 남음, ${error.replace(/^.*\((.*)\)$/, "$1")})`
       : error
       ? `${done.toLocaleString()}곳 받고 멈췄습니다: ${error}`
+      : !progress
+        ? `${done.toLocaleString()}곳 받음. 현황을 읽지 못해 다음 번에 다시 확인합니다`
       : remaining > 0
         ? `${done.toLocaleString()}곳 받음${skipped ? `(오류로 건너뜀 ${skipped}곳)` : ""}, ${remaining.toLocaleString()}곳 남음`
         : `모두 받았습니다(${base.total.toLocaleString()}곳)`,

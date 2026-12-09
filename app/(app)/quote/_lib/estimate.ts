@@ -417,18 +417,55 @@ export function remarkLines(estimate: Estimate, template: EstimateTemplate): str
   return lines.filter((line): line is string => Boolean(line));
 }
 
+/** "1) …", "2. …" 같은 번호 머리 */
+const NUMBERED = /^\s*\d{1,2}\s*(?:\)|\.(?=\s|$))\s*/; // "1.5톤" 같은 숫자는 번호로 보지 않는다
+
+/**
+ * 견적조건 줄 번호를 이어서 다시 매긴다(2026-12-09 담당자 요청: '2)' 아래에 다시 '1)'이 나오던 문제).
+ * 번호가 붙은 줄만 start 다음 번호부터 1씩 늘리고, 번호만 있고 내용이 없는 줄('1)')과 빈 줄은 뺀다. 번호 없는 줄(※ …)은 그대로.
+ */
+export function renumberLines(lines: string[], start = 0): string[] {
+  let n = start;
+  const out: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (NUMBERED.test(line)) {
+      const body = line.replace(NUMBERED, "").trim();
+      if (body) out.push(`${++n}) ${body}`);
+    } else {
+      out.push(line);
+    }
+  }
+  return out;
+}
+
+const numberedCount = (lines: string[]) => lines.filter((line) => NUMBERED.test(line)).length;
+
+/** 이 견적서의 견적조건(접수에서 온 것) 줄. 번호를 다시 매긴다 */
+export function ownConditionLines(estimate: Estimate): string[] {
+  return renumberLines(estimate.conditions.split("\n"));
+}
+
+/** 양식의 '견적조건 아래 문구' 줄. 번호는 이 견적서의 견적조건 번호 다음부터 이어 매긴다 */
+export function templateConditionLines(estimate: Estimate, template: EstimateTemplate): string[] {
+  return renumberLines(template.conditionNotes.split("\n"), numberedCount(ownConditionLines(estimate)));
+}
+
 export function conditionLines(estimate: Estimate, template: EstimateTemplate): string[] {
-  return [...estimate.conditions.split("\n"), ...template.conditionNotes.split("\n")].map((line) => line.trim()).filter(Boolean);
+  return [...ownConditionLines(estimate), ...templateConditionLines(estimate, template)];
 }
 
 // ---------- 접수에서 견적서 만들기 ----------
 
 /** 견적조건 기본 문구. 비어 있는 항목은 빼고 번호를 매긴다. */
-export function makeConditions(source: { region: string; floor: string; unload: string; payment: string; special?: string }): string {
+export function makeConditions(source: { region: string; floor: string; unload: string; payment: string; method?: string; special?: string }): string {
   const items = [
     source.region && `${source.region} 도착도가`,
     source.floor && `하차지 : ${source.floor}`,
     source.unload && `작업방법 : ${source.unload}`,
+    // 결제방식(2026-12-09 담당자 요청: 접수에서 고른 결제방식이 견적서에도 나오게)
+    source.method?.trim() && `결제방식 : ${source.method.trim()}`,
     source.payment && `결제일 : ${source.payment}`,
     // 접수의 특이사항도 견적조건에 적는다(2026-12-08 담당자 요청). 여러 줄이면 한 줄로 잇는다
     source.special?.trim() && `특이사항 : ${source.special.trim().split(/\s*[\r\n]+\s*/).join(", ")}`,
@@ -476,6 +513,7 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
       floor: latest.floor_info ?? "",
       unload: unloadLabel(latest.unload_method),
       payment: latest.payment_terms ?? "",
+      method: latest.payment_method ?? "",
       special: latest.special_note ?? "",
     }),
     // 접수의 비고를 견적서 비고에 넣는다. 여러 접수면 같은 글은 한 번만, 접수 순서대로.
@@ -522,6 +560,7 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
       floor: input.floorInfo.trim(),
       unload: unloadLabel(input.unloadMethod),
       payment: input.paymentTerms.trim(),
+      method: input.paymentMethod ?? "",
       special: input.specialNote,
     }),
     // 접수의 비고는 견적서 비고에 그대로 나온다(접수 상세와 같다).

@@ -17,4 +17,8 @@ describe("견적조건", () => {
     expect(conditionLines(estimate, template)).toEqual(["1) 가나시 도착도가", "양식 조건"]);
     expect(remarkLines(estimate, template)).toEqual(["접수 비고", "◈ 양식 비고"]);
   });
+  it("결제방식은 결제일 앞 줄에", () => {
+    const text = makeConditions({ region: "", floor: "", unload: "", payment: "말일", method: "카드 결제" });
+    expect(text.split("\n")).toEqual(["1) 결제방식 : 카드 결제", "2) 결제일 : 말일", "3) 납품일은 협의 가능"]);
+  });
 });

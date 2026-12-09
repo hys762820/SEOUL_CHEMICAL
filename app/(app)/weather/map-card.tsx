@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { slotLevel, tmLabel, warnName, type Level, type SnowWarn } from "@/lib/weather/engine";
+import { createPortal } from "react-dom";
+import { maxCells, regionInfo, slotLevel, strongerWarn, tmLabel, warnName, type Cell, type Level, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
 import { fmt, lvText } from "@/lib/weather/forecast";
 import { CODE, KOREA, LOFF } from "@/lib/weather/korea-map";
+import { sigMatch } from "@/lib/weather/recipients";
+import { SIGUNGU } from "@/lib/weather/sigungu-map";
+import { KINDS, type RecipientKind } from "@/lib/weather/types";
+import { GROUP_OF, SGG_Z, SIG_GROUPS, pickLabels } from "./sigungu-layer";
 import { Flake } from "./previews";
 import { useWeather } from "./store";
 
-const LVC = ["#F3F5F8", "#B9D3F4", "#4A86DC", "#0B2A66"]; // weather.css의 --lv0~3과 같은 값 (지역 타일 등)
+const LVC = ["#F3F5F8", "#B9D3F4", "#4A86DC", "#1F2A5C"]; // weather.css의 --lv0~3과 같은 값 (지역 타일 등)
 /**
  * 지도 색 (팀 기준 2026-12-04): 눈 강수확률 60~69% 옅은 파랑 → 70% 이상 진한 파랑 → 대설 특보 남색. 60% 미만은 색 없음.
  * 단계(0~3)는 알림 설정의 기준(내부 알림 60% · 발송 준비 70%)을 따른다. 지역 타일과 같은 색(LVC)
@@ -101,8 +106,12 @@ export function WarnBadge({ w }: { w: SnowWarn | null }) {
 }
 
 /** 강설 예보 지도 카드: 시간대 이동 · 재생 · 7일 타임라인 · 지도 · 선택 지역 상세 */
-/** summary: 지도 카드 위쪽에 놓는 숫자 칩 줄 (강설 예보 알림 화면이 넘겨줌) */
-export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
+/**
+ * summary: 지도 카드 위쪽에 놓는 숫자 칩 줄 (강설 예보 알림 화면이 넘겨줌)
+ * timeSlot: ‹ 보는 시간 ›을 그릴 자리(페이지 제목 줄 가운데). 넘기지 않으면 지도 카드 제목 줄에 그린다. null이면 자리가 생길 때까지 기다린다
+ * stamp: 지도 왼쪽 아래에 놓는 '발표 기준' 글자 (2026-12-09)
+ */
+export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNode; timeSlot?: HTMLElement | null; stamp?: React.ReactNode } = {}) {
   const W = useWeather();
   const { regions, byKey, rules, cal, win } = W;
   // 처음 보는 시간대는 오늘(지금이 오후면 오늘 오후). ‹ ›·날짜 달력·재생·7일 보기로 바꾼다
@@ -123,9 +132,12 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   };
   const [playing, setPlaying] = useState(false);
   const [timeline, setTimeline] = useState(false);
-  const [tip, setTip] = useState<{ k: string; x: number; y: number; w: number; h: number } | null>(null);
+  // g: 시·군·구 보기(2배 이상 확대)에서 마우스를 올린 시·군·구 묶음 키
+  const [tip, setTip] = useState<{ k: string; g?: string; x: number; y: number; w: number; h: number } | null>(null);
   // 지역 알림창: 지도에서 지역을 누르면 지도를 흐리게 하고 가운데에 띄운다. ✕·바깥 클릭·Esc로 닫는다 (처음에는 닫힌 상태)
   const [detailOpen, setDetailOpen] = useState(false);
+  // 시·군·구 보기에서 누른 시·군·구 묶음 키 (null = 시·도 알림창)
+  const [selSig, setSelSig] = useState<string | null>(null);
   // 마우스 정보(말풍선) 자리 (2026-12-06): 서쪽 지역(LEFT_SIDE)은 커서 오른쪽, 나머지는 커서 왼쪽 = 늘 지도 가운데 쪽.
   // 알림창이 열려 있으면 (2026-12-07) 알림창 반대쪽: 왼쪽 알림창(서쪽 지역)이면 커서 오른쪽, 오른쪽 알림창이면 커서 왼쪽.
   // 그쪽에 말풍선이 다 들어갈 자리가 없으면 커서를 덮지 않게 커서 아래(아래도 모자라면 위)로 비켜 띄우고 꼬리는 숨긴다
@@ -150,6 +162,14 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
   }, [tip, detailOpen, W.sel]);
   const openRegion = (k: string) => {
     W.select(k);
+    setSelSig(null);
+    setTip(null);
+    setDetailOpen(true);
+  };
+  /** 시·군·구 보기에서 시·군·구를 누르면 그 시·군·구 알림창 (2026-12-09) */
+  const openSig = (k: string, gk: string) => {
+    W.select(k);
+    setSelSig(gk);
     setTip(null);
     setDetailOpen(true);
   };
@@ -160,7 +180,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
     // 지도 빈 곳을 누르면 닫는다. 다른 지역을 누르면 닫지 않고 그 지역 알림창으로 바로 바뀐다 (2026-12-06)
     const onClick = (e: MouseEvent) => {
       const t = e.target as Element | null;
-      if (!t || !mapRef.current?.contains(t) || t.closest("#detail, .prov, .isle, .km-zoom")) return;
+      if (!t || !mapRef.current?.contains(t) || t.closest("#detail, .prov, .sgg, .isle, .km-zoom")) return;
       setDetailOpen(false);
     };
     window.addEventListener("keydown", onKey);
@@ -255,19 +275,74 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
    * 이름표 앞 날짜 (2026-12-07): 처음 화면(기간 중 가장 높은 값)에서는 그 값이 나오는 반나절을 '화 오후 75%'처럼 붙인다.
    * 대설 특보는 발효(없으면 발표) 날의 요일을 '월 대설특보'처럼 붙인다 (이미 발효 중이면 오늘). 날짜를 옮기면 그 반나절 값이라 붙이지 않는다
    */
-  const peakWhen = (k: string) => {
-    const cs = byKey[k].cells;
+  const peakWhenC = (cs: Cell[]) => {
     const i = span.reduce((a, j) => ((cs[j]?.p ?? 0) > (cs[a]?.p ?? 0) ? j : a), 0);
     return W.cal.halfShort(i);
   };
-  const warnDay = (k: string) => {
-    const w = byKey[k].warn;
+  const peakWhen = (k: string) => peakWhenC(byKey[k].cells);
+  const warnDay = (k: string) => warnDayW(byKey[k].warn);
+  const warnDayW = (w: SnowWarn | null) => {
     const ymd = (w?.effectiveAt ?? w?.issuedAt ?? "").slice(0, 8);
     const d = W.cal.days.findIndex((x) => x[3] === ymd);
     return W.cal.days[d > 0 ? d : 0][1];
   };
   // 지도 칸의 값 = W.pNow (지역 창·수신처 보기와 같은 함수). cellNow 는 말풍선의 강수 종류·시점에 쓴다
   const shadeOf = (k: string) => shade(lvNow(k));
+
+  // ───── 시·군·구 보기 (2배 이상 확대, 2026-12-09) ─────
+  // 시·군·구마다 자기 예보로 칠한다(구가 있는 시는 구마다). 이름표·알림창·말풍선은 시 하나로 묶는다(수원시 = 구 4개)
+  const sggMode = view.z >= SGG_Z;
+  const sigOf = (k: string, n: string) => W.agg[k]?.sigs.find((x) => x.name === n);
+  const lvOfCells = (cells: Cell[], warn: SnowWarn | null): Level =>
+    moved ? slotLevel(cells[slot], rules, warn) : (Math.max(0, ...span.map((i) => slotLevel(cells[i], rules, warn))) as Level);
+  // 알림 대상 = 지역 알림창과 같은 기준(아직 승인 안 한 보낼 곳)을 시·군·구로 나눈 값
+  const sendLists = new Map<string, ReturnType<typeof W.target>["list"]>();
+  const sendList = (k: string, kd: RecipientKind) => {
+    const key = `${k}|${kd}`;
+    let l = sendLists.get(key);
+    if (!l) {
+      l = W.sendable(k, kd) && !W.isDone(k, kd, W.bstage) ? W.target(k, kd).list : [];
+      sendLists.set(key, l);
+    }
+    return l;
+  };
+  const sigViews: SigView[] = sggMode
+    ? SIG_GROUPS.flatMap((g) => {
+        const ss = g.members.map((m) => sigOf(g.k, m.n)).filter((x) => !!x);
+        if (!ss.length) return [];
+        const cells = maxCells(ss.map((x) => x.cells));
+        const warn = ss.reduce<SnowWarn | null>((w, x) => strongerWarn(w, x.warn), null);
+        const names = new Set(ss.map((x) => x.name));
+        const remain = Object.fromEntries(KINDS.map((kd) => [kd, sendList(g.k, kd).filter((r) => sigMatch(r.sigungu, names)).length])) as Record<RecipientKind, number>;
+        const mv = g.k === "jeju" ? JEJU_MOVE : g.name === "울릉군" ? ULL_MOVE : { dx: 0, dy: 0 };
+        return [{ gk: g.gk, k: g.k, label: g.dup ? `${byKey[g.k].n} ${g.name}` : g.name, cells, warn, info: regionInfo(cells, win, rules, warn), lv: lvOfCells(cells, warn), p: W.pNow(cells), remain, x: g.x + mv.dx, y: g.y + mv.dy, a: g.a }];
+      })
+    : [];
+  const sigByKey = new Map(sigViews.map((v) => [v.gk, v]));
+  const selG = sggMode && selSig ? (sigByKey.get(selSig) ?? null) : null;
+  const sumRemain = (v: SigView) => v.remain.apt + v.remain.gov + v.remain.etc;
+  /** 이름표 두 번째 줄: 시·도 이름표와 같은 규칙 (처음 화면은 '목 오후 75%' · '수 대설주의보', 날짜를 옮기면 값만) */
+  const sigLine2 = (v: SigView) =>
+    v.lv === 3 && v.warn
+      ? { when: moved ? "" : warnDayW(v.warn), text: warnName(v.warn) }
+      : v.p >= rules.pop1
+        ? { when: moved ? "" : peakWhenC(v.cells), text: `${v.p}%` }
+        : { when: "", text: "" };
+  // 이름표는 60% 이상·대설 특보 시·군·구만. 겹치면 누른 곳 → 거래처(알림 대상) 있는 곳 → 특보 → 넓은 곳 순으로 자리를 잡고 나머지는 숨긴다
+  const sigLabels = sggMode
+    ? pickLabels(
+        sigViews
+          .filter((v) => v.lv >= 1)
+          .sort((a, b) => Number(b.gk === selSig) - Number(a.gk === selSig) || Number(sumRemain(b) > 0) - Number(sumRemain(a) > 0) || Number(b.lv === 3) - Number(a.lv === 3) || b.a - a.a)
+          .map((v) => {
+            const l2 = sigLine2(v);
+            return { gk: v.gk, x: v.x, y: v.y, l1: v.label, l2: `${l2.when} ${l2.text}`.trim() };
+          }),
+        view.z,
+      )
+    : new Set<string>();
+  // 누른 시·군·구(구가 있는 시는 구 전부)를 맨 위에 그려 굵은 테두리가 가려지지 않게 한다
+  const sigShapes = sggMode ? [...SIGUNGU].sort((a, b) => Number(GROUP_OF.get(`${a.k}|${a.n}`) === selG?.gk) - Number(GROUP_OF.get(`${b.k}|${b.n}`) === selG?.gk)) : [];
   const counts = Array.from({ length: 14 }, (_, i) => regions.filter((r) => lvAt(r.k, i) >= 2).length);
   const mx = Math.max(1, ...counts);
   const midSlot = regions.some((r) => r.cells[slot].src === "mid");
@@ -275,57 +350,68 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
 
   // 선택 지역을 맨 위에 그려 테두리가 가려지지 않게 한다.
   const shapes = [...SHAPES].sort((a, b) => Number(CODE[a.c] === W.sel) - Number(CODE[b.c] === W.sel));
-  const tipReg = tip ? byKey[tip.k] : null;
-  const tipCell = tipReg ? cellNow(tipReg.k) : undefined;
+  // 말풍선: 시·군·구 보기에서는 그 시·군·구 묶음 값, 아니면 시·도 값
+  const tipSig = tip?.g ? sigByKey.get(tip.g) : undefined;
+  const tipReg = tip ? (tipSig ? { k: tip.k, n: tipSig.label, cells: tipSig.cells, warn: tipSig.warn, info: tipSig.info } : byKey[tip.k]) : null;
+  const tipLv: Level = tipSig ? tipSig.lv : tip ? lvNow(tip.k) : 0;
+  const tipCell = tipSig ? (moved ? tipSig.cells[slot] : span.map((i) => tipSig.cells[i]).reduce((a, c) => (c.p > a.p ? c : a))) : tipReg ? cellNow(tipReg.k) : undefined;
+  const tipRemain = tipSig ? sumRemain(tipSig) : tip ? W.remainOf(tip.k) : 0;
+
+  // ‹ 보는 시간 › (날짜를 누르면 달력). 강설 예보 알림 화면에서는 페이지 제목 줄 가운데에 그린다 (2026-12-09)
+  const kmTime = (
+    <div className="km-time">
+      <button className="km-rnd" aria-label="이전 시간대" disabled={slot === 0} onClick={() => step(-1)}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15 6l-6 6 6 6" />
+        </svg>
+      </button>
+      {/* 날짜를 누르면 달력이 열려 7일 안에서 날짜를 고른다 */}
+      <button
+        type="button"
+        className="km-date"
+        id="slotLbl"
+        title="날짜를 눌러 달력에서 고르기"
+        onClick={() => {
+          const el = dateRef.current;
+          if (!el) return;
+          try {
+            el.showPicker();
+          } catch {
+            el.focus();
+          }
+        }}
+      >
+        {slotTxt}
+      </button>
+      <input
+        ref={dateRef}
+        type="date"
+        className="km-date-in"
+        aria-label="날짜 고르기"
+        tabIndex={-1}
+        min={ymdIso(cal.days[0][3])}
+        max={ymdIso(cal.days[cal.days.length - 1][3])}
+        value={ymdIso(cal.days[slot >> 1][3])}
+        onChange={(e) => pickDate(e.target.value)}
+      />
+      <button className="km-rnd" aria-label="다음 시간대" disabled={slot === 13} onClick={() => step(1)}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </button>
+    </div>
+  );
 
   return (
     <div className="card">
-      {/* 제목 줄: 왼쪽 '강설 예보 지도'(가장 크게) · 가운데 ‹ 보는 시간 › · 오른쪽 7일 재생 / 7일 보기 */}
+      {/* 제목 줄: 왼쪽 '강설 예보 지도'(가장 크게) · (timeSlot이 없을 때만) 가운데 ‹ 보는 시간 › · 오른쪽 7일 재생 / 7일 보기 */}
       <div className="card-h km-head">
         <div className="km-title">
-          <h2>강설 예보 지도</h2>
+          <h2>
+            <span className="wx-no">1</span>강설 예보 지도
+          </h2>
         </div>
-        <div className="km-time">
-          <button className="km-rnd" aria-label="이전 시간대" disabled={slot === 0} onClick={() => step(-1)}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M15 6l-6 6 6 6" />
-            </svg>
-          </button>
-          {/* 날짜를 누르면 달력이 열려 7일 안에서 날짜를 고른다 */}
-          <button
-            type="button"
-            className="km-date"
-            id="slotLbl"
-            title="날짜를 눌러 달력에서 고르기"
-            onClick={() => {
-              const el = dateRef.current;
-              if (!el) return;
-              try {
-                el.showPicker();
-              } catch {
-                el.focus();
-              }
-            }}
-          >
-            {slotTxt}
-          </button>
-          <input
-            ref={dateRef}
-            type="date"
-            className="km-date-in"
-            aria-label="날짜 고르기"
-            tabIndex={-1}
-            min={ymdIso(cal.days[0][3])}
-            max={ymdIso(cal.days[cal.days.length - 1][3])}
-            value={ymdIso(cal.days[slot >> 1][3])}
-            onChange={(e) => pickDate(e.target.value)}
-          />
-          <button className="km-rnd" aria-label="다음 시간대" disabled={slot === 13} onClick={() => step(1)}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 6l6 6-6 6" />
-            </svg>
-          </button>
-        </div>
+        {timeSlot === undefined ? kmTime : timeSlot && createPortal(kmTime, timeSlot)}
         <div className="km-ctrl">
           {/* 7일 재생은 '7일 보기'를 펼쳤을 때만 보인다 */}
           {timeline && (
@@ -368,19 +454,32 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
       </div>
       <div className="km-sum">
         {summary}
-        {/* 지도 색 설명 (래퍼런스 e4_legend: 칩 줄 끝에 색 네모 + 짧은 글자). 자세한 뜻은 마우스를 올리면 보인다 */}
-        <span className="km-legend">
-          {/* 눈 강수확률 60~69% → 70% 이상 → 대설 특보 (옅은 파랑 → 진한 파랑 → 남색) */}
+        {/* 지도 색 설명 (2026-12-09 범례_02안): 116 아래 옅은 선 밑에 한 줄. '눈 강수확률' 묶음 | '특보' 묶음(남색 칸 + 경보·주의보 점). 자세한 뜻은 마우스를 올리면 보인다 */}
+        <span className="km-legend km-legend-row">
+          <span className="g">눈 강수확률</span>
           {[
             [LVC[1], `${rules.pop1}~${rules.pop2 - 1}%`, `내부 알림: 눈 강수확률 ${rules.pop1}~${rules.pop2 - 1}%`],
             [LVC[2], `${rules.pop2}% 이상`, `발송 준비: 눈 강수확률 ${rules.pop2}% 이상`],
-            [LVC[3], "대설 특보", "대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)"],
           ].map(([bg, label, t]) => (
             <span key={label} title={t}>
               <i style={{ background: bg }} />
               {label}
             </span>
           ))}
+          <span className="sep" />
+          <span className="g">특보</span>
+          <span title="대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)">
+            <i style={{ background: LVC[3] }} />
+            대설 특보
+          </span>
+          <span title="대설경보 지역 (지도 이름표·목록의 분홍 점)">
+            <b className="wdot w" />
+            대설경보
+          </span>
+          <span title="대설주의보 지역 (지도 이름표·목록의 노랑 점)">
+            <b className="wdot a" />
+            대설주의보
+          </span>
         </span>
       </div>
 
@@ -506,8 +605,53 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                   );
                 })}
               </g>
+              {sggMode && (
+                <>
+                  {/* 시·군·구 보기: 시·군·구마다 자기 예보로 칠한다 (시·도 색 위에 덮음) */}
+                  <g>
+                    {sigShapes.map((sh) => {
+                      const sig = sigOf(sh.k, sh.n);
+                      const gk = GROUP_OF.get(`${sh.k}|${sh.n}`) ?? "";
+                      const l = sig ? lvOfCells(sig.cells, sig.warn) : 0;
+                      const mv = sh.k === "jeju" ? JEJU_MOVE : sh.n === "울릉군" ? ULL_MOVE : null;
+                      return (
+                        <path
+                          key={`${sh.k}|${sh.n}`}
+                          className={`sgg ${l === 3 ? "w" : ""}`}
+                          d={sh.d}
+                          transform={mv ? `translate(${mv.dx} ${mv.dy})` : undefined}
+                          fill={shade(l).fill}
+                          onClick={() => openSig(sh.k, gk)}
+                          onMouseMove={(ev) => {
+                            const box = (ev.currentTarget.ownerSVGElement?.parentElement ?? ev.currentTarget).getBoundingClientRect();
+                            setTip({ k: sh.k, g: gk, x: ev.clientX - box.left, y: ev.clientY - box.top, w: box.width, h: box.height });
+                          }}
+                          onMouseLeave={() => setTip(null)}
+                        />
+                      );
+                    })}
+                  </g>
+                  {/* 시·도 경계는 굵게 덮어 어느 시·도인지 보이게 한다 */}
+                  <g className="prov-ol" aria-hidden="true">
+                    {shapes.map((f) => (
+                      <path key={f.c} d={f.d} transform={f.c === "39" ? `translate(${JEJU_MOVE.dx} ${JEJU_MOVE.dy})` : undefined} />
+                    ))}
+                    <path d={ULL_D} transform={`translate(${ULL_MOVE.dx} ${ULL_MOVE.dy})`} />
+                  </g>
+                  {/* 누른 시·군·구 굵은 테두리 (구가 있는 시는 구 전부) */}
+                  <g className="sgg-sel" aria-hidden="true">
+                    {selG &&
+                      sigShapes
+                        .filter((sh) => GROUP_OF.get(`${sh.k}|${sh.n}`) === selG.gk)
+                        .map((sh) => {
+                          const mv = sh.k === "jeju" ? JEJU_MOVE : sh.n === "울릉군" ? ULL_MOVE : null;
+                          return <path key={sh.n} className="sgg sel" d={sh.d} transform={mv ? `translate(${mv.dx} ${mv.dy})` : undefined} />;
+                        })}
+                  </g>
+                </>
+              )}
               <g>
-                {KOREA.f.map((f) => {
+                {!sggMode && KOREA.f.map((f) => {
                   const k = CODE[f.c],
                     o = LOFF[k] || [0, 0],
                     mv = f.c === "39" ? JEJU_MOVE : { dx: 0, dy: 0 },
@@ -529,6 +673,8 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                           {byKey[k].n}
                         </tspan>
                         <tspan className="p" x={lx} dy={14 / view.z}>
+                          {/* 경보·주의보 색 점 (2026-12-09): 막대형 목록과 같은 표시. 경보 분홍 · 주의보 노랑 */}
+                          {l === 3 && byKey[k].warn && <tspan className={`wdot ${byKey[k].warn!.level === "warning" ? "w" : "a"}`}>● </tspan>}
                           {!moved && (l === 3 || c.p >= 60) && <tspan className="pw">{l === 3 ? warnDay(k) : peakWhen(k)} </tspan>}
                           {l === 3 ? (byKey[k].warn ? warnName(byKey[k].warn) : "대설특보") : c.p >= 60 ? c.p + "%" : ""}
                         </tspan>
@@ -536,6 +682,25 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                     </g>
                   );
                 })}
+                {/* 시·군·구 이름표: 60% 이상·대설 특보만, 겹치는 것은 숨김 (더 확대하면 보임) */}
+                {sggMode &&
+                  sigViews
+                    .filter((v) => sigLabels.has(v.gk))
+                    .map((v) => {
+                      const l2 = sigLine2(v);
+                      return (
+                        <text key={v.gk} className={`lbl ${v.lv === 3 ? "inv" : ""}`} x={v.x} y={v.y} textAnchor="middle">
+                          <tspan className="n" x={v.x}>
+                            {v.label}
+                          </tspan>
+                          <tspan className="p" x={v.x} dy={13 / view.z}>
+                            {v.lv === 3 && v.warn && <tspan className={`wdot ${v.warn.level === "warning" ? "w" : "a"}`}>● </tspan>}
+                            {l2.when && <tspan className="pw">{l2.when} </tspan>}
+                            {l2.text}
+                          </tspan>
+                        </text>
+                      );
+                    })}
                 {/* 섬 이름: 울릉도는 경북 경계 자료 안에 있고, 독도는 위에서 따로 그린 점 */}
                 <text className="lbl isl" x={ULLEUNG.x} y={ULLEUNG.y - 9} textAnchor="middle">
                   <tspan className="n">울릉도</tspan>
@@ -545,6 +710,12 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 </text>
               </g>
             </svg>
+            {sggMode && (
+              <div className="km-mode">
+                <b>시·군·구 보기</b> · {view.z.toFixed(1)}배 확대 <span>(축소하면 시·도로 돌아감)</span>
+              </div>
+            )}
+            {stamp && <div className="km-stamp">{stamp}</div>}
             {/* 확대·축소 버튼 한 묶음 (지도 위 휠로도 확대·축소, 확대 중에는 끌어서 이동). 끝까지 축소하면 처음 전국 화면 */}
             <div className="km-zoom">
               <button type="button" aria-label="확대" title="확대" disabled={view.z >= ZMAX} onClick={() => setView((v) => zoomed(base, v, 1.5))}>
@@ -578,7 +749,7 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                 <>
                   <b>{tipReg.n}</b>
                   {/* 내부 알림(60%)·발송 준비(70%) 문구는 빼고 없음·대설 특보만 */}
-                  {!showsLv(lvNow(tipReg.k)) ? "" : ` · ${lvText(lvNow(tipReg.k), rules)}`}
+                  {!showsLv(tipLv) ? "" : ` · ${lvText(tipLv, rules)}`}
                   <br />
                   {moved ? slotTxt : cal.slotLabel(Math.max(0, tipReg.cells.indexOf(tipCell)))}{" "}
                   {tipCell.p ? `눈 강수확률 ${tipCell.p}%` : tipCell.pAll ? `강수확률 ${tipCell.pAll}% (눈 아님)` : "강수 없음"}
@@ -599,13 +770,19 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
                   )}
                   <br />
                   {/* 실제로 보낼 곳 수(켜진 시·군·구 · 연락처 있음 · 수신거부 제외) = 지역 알림창의 '알림 대상'과 같은 값 */}
-                  알림 대상 {fmt(W.remainOf(tipReg.k))}곳
+                  알림 대상 {fmt(tipRemain)}곳
                 </>
               )}
             </div>
             {detailOpen && (
               <>
-                <RegionDetail onClose={closeDetail} p={W.pNow(byKey[W.sel].cells)} when={moved ? slotTxt : `${win === 6 ? "3일" : "7일"} 중 가장 높은 값`} />
+                <RegionDetail
+                  onClose={closeDetail}
+                  p={selG ? selG.p : W.pNow(byKey[W.sel].cells)}
+                  when={moved ? slotTxt : `${win === 6 ? "3일" : "7일"} 중 가장 높은 값`}
+                  sig={selG}
+                  onBack={() => setSelSig(null)}
+                />
               </>
             )}
           </div>
@@ -620,24 +797,47 @@ export function MapCard({ summary }: { summary?: React.ReactNode } = {}) {
  * (예전에는 강설 기간 최고값이라 지도 '70%', 창 '90%'처럼 달랐다 — 2026-12-05 수정)
  */
 /** 지역 알림창을 지도 왼쪽에 띄우는 서쪽 지역. 나머지(울릉도·독도가 속한 경북 포함)는 오른쪽 (2026-12-06) */
+/** 시·군·구 보기의 시·군·구 묶음 값 (구가 있는 시는 구를 합친 값) */
+type SigView = {
+  gk: string;
+  k: string;
+  label: string;
+  cells: Cell[];
+  warn: SnowWarn | null;
+  info: RegionInfo;
+  lv: Level;
+  p: number;
+  remain: Record<RecipientKind, number>;
+  x: number;
+  y: number;
+  a: number;
+};
 const LEFT_SIDE = new Set(["seoul", "incheon", "gyeonggi", "sejong", "chungnam", "jeonbuk", "gwangju", "jeonnam", "jeju"]);
 
-function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; when: string }) {
+/** sig: 시·군·구 보기에서 누른 시·군·구 (있으면 그 값으로 보이고, 맨 아래 '← 시·도 전체 보기'로 시·도 알림창으로 돌아간다) */
+function RegionDetail({ onClose, p, when, sig = null, onBack }: { onClose: () => void; p: number; when: string; sig?: SigView | null; onBack?: () => void }) {
   const W = useWeather();
   const r = W.byKey[W.sel],
-    inf = r.info;
+    inf = sig ? sig.info : r.info,
+    warn = sig ? sig.warn : r.warn;
   // 알림 대상 = 아직 승인 안 한 보낼 곳 (묶음 발송의 '알림 대상'과 같은 값). 이미 승인한 곳은 '승인 완료'로 따로 보인다
-  const ra = W.remainOf(r.k, "apt"),
-    rg = W.remainOf(r.k, "gov"),
-    re = W.remainOf(r.k, "etc"),
-    dn = W.doneOf(r.k);
-  const drill = (
-    <button className="btn btn-ghost drill" onClick={() => W.openDrawer(r.k)}>
-      수신처 보기
-    </button>
-  );
+  const ra = sig ? sig.remain.apt : W.remainOf(r.k, "apt"),
+    rg = sig ? sig.remain.gov : W.remainOf(r.k, "gov"),
+    re = sig ? sig.remain.etc : W.remainOf(r.k, "etc"),
+    dn = sig ? 0 : W.doneOf(r.k);
+  // 시·군·구에 보낼 곳이 없으면 누를 수 없게 '수신처 없음' (수신처 보기는 시·도 전체 목록을 연다)
+  const drill =
+    sig && ra + rg + re === 0 ? (
+      <button className="btn btn-ghost drill" disabled>
+        수신처 없음
+      </button>
+    ) : (
+      <button className="btn btn-ghost drill" onClick={() => W.openDrawer(r.k)}>
+        수신처 보기
+      </button>
+    );
   // 강설 예보가 아예 없는 지역(기간 내내 눈 강수확률 0%, 특보 없음): '강설 예보 없음'만 적는다
-  const none = !inf.ev && inf.maxP === 0 && r.warn?.status !== "on";
+  const none = !inf.ev && inf.maxP === 0 && warn?.status !== "on";
   const ev = inf.ev;
   // 말풍선 꼬리: 누른 지역(지도에 칠한 모양 중 가장 큰 것)의 가운데 높이를 가리킨다. 창 위아래 끝은 넘지 않는다
   const boxRef = useRef<HTMLDivElement>(null);
@@ -646,7 +846,7 @@ function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; wh
     const place = () => {
       const box = boxRef.current,
         tail = tailRef.current;
-      const shapes = [...(box?.parentElement?.querySelectorAll<SVGGraphicsElement>("svg .prov.sel") ?? [])].map((e) => e.getBoundingClientRect());
+      const shapes = [...(box?.parentElement?.querySelectorAll<SVGGraphicsElement>(sig ? "svg .sgg.sel" : "svg .prov.sel") ?? [])].map((e) => e.getBoundingClientRect());
       if (!box || !tail || !shapes.length) return;
       const big = shapes.reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
       const br = box.getBoundingClientRect(),
@@ -672,13 +872,14 @@ function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; wh
       <div className="dh">
         {/* 특보 배지(대설주의보·대설경보·특보 해제)는 지역 이름 바로 옆에 둔다 */}
         <span className="dh-l">
-          <b>{r.n}</b>
-          <WarnBadge w={r.warn} />
+          <b>{sig ? sig.label : r.n}</b>
+          {sig && !sig.label.startsWith(`${r.n} `) && <span className="dh-sido">{r.n}</span>}
+          <WarnBadge w={warn} />
         </span>
         {/* 배지는 하나만: 특보(대설주의보·대설경보)가 발령 중이면 그 배지만, 아니면 단계 배지 */}
         <span className="dh-r">
           {/* '없음' 배지(강설 예보 없음 지역)는 보이지 않는다 (2026-12-05) */}
-          {showsLv(inf.max) && inf.max !== 0 && r.warn?.status !== "on" && (
+          {showsLv(inf.max) && inf.max !== 0 && warn?.status !== "on" && (
             <span className={`badge b${inf.max}`}>
               {inf.max === 3 && <Flake color="#fff" size={11} />}
               {lvText(inf.max, W.rules)}
@@ -702,7 +903,7 @@ function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; wh
           <dd title={ev?.mid ? "권역 예보(중기예보) 포함" : undefined}>{ev?.sno ?? "—"}</dd>
           <dt>알림 대상</dt>
           {/* 보이는 눈 강수확률이 발송 준비 기준(기본 70%) 미만이면 '—' (60~69%는 내부 알림만 · 대설 특보 지역은 그대로 곳 수) — 2026-12-07 */}
-          {p < W.rules.pop2 && r.warn?.status !== "on" ? (
+          {p < W.rules.pop2 && warn?.status !== "on" ? (
             <dd>—</dd>
           ) : (
             <dd
@@ -715,6 +916,11 @@ function RegionDetail({ onClose, p, when }: { onClose: () => void; p: number; wh
         </dl>
       )}
       {drill}
+      {sig && onBack && (
+        <button type="button" className="btn btn-ghost km-ov-back" onClick={onBack}>
+          ← {r.n} 전체 보기
+        </button>
+      )}
     </div>
   );
 }

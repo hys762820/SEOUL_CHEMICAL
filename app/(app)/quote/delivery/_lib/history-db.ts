@@ -8,11 +8,16 @@ import type { OrderRow } from "./types";
 /** 한 번에 불러오는 최대 접수 수 */
 const LIMIT = 2000;
 
-/** 발주 확정된 건만 */
-export async function readHistoryRows(): Promise<{ rows: OrderRow[]; receipts: number }> {
+/** 발주 확정된 접수 그대로 (배차 현황 엑셀) */
+export async function readOrderLines(): Promise<OrderLine[]> {
   const db = createSupabaseAdminClient();
   const res = await db.rpc("quote_delivery_orders", { payload: { ordered: true, limit: LIMIT } });
   if (res.error) throw new Error(`이력관리 읽기 실패: ${res.error.message}`);
-  const orders = (Array.isArray(res.data) ? res.data : []) as OrderLine[];
+  return (Array.isArray(res.data) ? res.data : []) as OrderLine[];
+}
+
+/** 발주 확정된 건만 */
+export async function readHistoryRows(): Promise<{ rows: OrderRow[]; receipts: number }> {
+  const orders = await readOrderLines();
   return { rows: rowsFromOrders(orders), receipts: orders.length };
 }

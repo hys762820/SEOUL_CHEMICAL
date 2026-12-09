@@ -4,7 +4,7 @@
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export const SAMPLE_FEATURE = true;
+export const SAMPLE_FEATURE = false;
 export type DeliveryMode = "real" | "sample";
 
 export async function readMode(): Promise<DeliveryMode> {

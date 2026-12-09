@@ -90,3 +90,14 @@ describe("[이대로 확정] 이유", () => {
     expect(r.find((x) => x.tripNo === 2)!.stops[0].lateOk).toBe("아파트에 늦는다고 알림");
   });
 });
+
+describe("확정 운행의 손으로 고른 출발 창고", () => {
+  it("확정할 때 남기고, 다시 읽으면 운행에 붙는다", () => {
+    const picked = all.map((v, i) => (i === 0 ? { ...v, depotPick: "depot-b" } : v));
+    const l = lockTrip([], picked, picked[1], byId);
+    expect(l.find((x) => x.tripNo === 1)?.depotPick).toBe("depot-b");
+    expect(l.find((x) => x.tripNo === 2)?.depotPick).toBeUndefined();
+    const r = resolveLocks(l, [A, B, C]);
+    expect(r.trips.find((t) => t.tripNo === 1)?.depotPick).toBe("depot-b");
+  });
+});

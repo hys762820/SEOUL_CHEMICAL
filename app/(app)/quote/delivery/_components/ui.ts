@@ -41,9 +41,9 @@ export const VEHICLE_COLORS = [
   "#5c940d", "#e8590c", "#3b5bdb", "#862e9c", "#087f5b", "#d6336c", "#495057",
 ];
 
-/** 05:00 ~ 18:00, 10분 단위 */
-export const DEPART_OPTIONS = Array.from({ length: (18 - 5) * 6 + 1 }, (_, i) => {
-  const t = 5 * 60 + i * 10;
+/** 첫 운행 출발 05:00 ~ 12:00, 30분 단위 (그 밖은 직접 입력) */
+export const DEPART_OPTIONS = Array.from({ length: (12 - 5) * 2 + 1 }, (_, i) => {
+  const t = 5 * 60 + i * 30;
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 });
 

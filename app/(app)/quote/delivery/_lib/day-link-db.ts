@@ -75,3 +75,10 @@ export async function resolveDayLink(token: string): Promise<{ tripToken: string
   const at = i < 0 ? links.length - 1 : i;
   return { tripToken: links[at].token, n: at + 1, total: links.length, hasNext: at < links.length - 1 };
 }
+
+/** 하루 링크 → 그날 노선 링크 토큰 (출발 순). 하루 링크가 아니면 null (기사 화면 '오늘 일정') */
+export async function dayLinkTokens(token: string): Promise<string[] | null> {
+  const db = createSupabaseAdminClient();
+  const day = must<{ delivery_date: string; truck_id: string }[]>(await db.from(TABLE).select("delivery_date, truck_id").eq("token", token), "하루 링크 읽기")[0];
+  return day ? dayTripTokens(day.delivery_date, day.truck_id) : null;
+}

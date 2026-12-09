@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { LatLng } from "../_lib/types";
+import { DEPOT } from "../_lib/regions";
 
 // 카카오맵에 창고, 배송지 번호, 차량별 노선을 그린다.
 // 키: NEXT_PUBLIC_KAKAO_MAP_KEY (카카오 디벨로퍼스 JavaScript 키). JavaScript SDK 도메인에 이 사이트 주소가 등록돼 있어야 한다.
@@ -41,12 +42,13 @@ function loadKakao(): Promise<void> {
 }
 
 export function KakaoMap({
-  depot,
+  depots,
   vehicles,
   focusId,
   onPickVehicle,
 }: {
-  depot: LatLng;
+  /** 창고 (이름 표시). 비면 표시 없이 코드의 창고 자리를 처음 가운데로 */
+  depots: { name: string; coord: LatLng }[];
   vehicles: MapVehicle[];
   focusId: string | null;
   onPickVehicle?: (id: string) => void;
@@ -61,6 +63,7 @@ export function KakaoMap({
     pick.current = onPickVehicle;
   });
 
+  const center = depots[0]?.coord ?? DEPOT.coord;
   useEffect(() => {
     if (!KEY) return;
     let cancelled = false;
@@ -68,7 +71,7 @@ export function KakaoMap({
       .then(() => {
         if (cancelled || !box.current) return;
         const k = window.kakao.maps;
-        map.current = new k.Map(box.current, { center: new k.LatLng(depot.lat, depot.lng), level: 9 });
+        map.current = new k.Map(box.current, { center: new k.LatLng(center.lat, center.lng), level: 9 });
         map.current.addControl(new k.ZoomControl(), k.ControlPosition.RIGHT);
         setReady(true);
       })
@@ -76,7 +79,8 @@ export function KakaoMap({
     return () => {
       cancelled = true;
     };
-  }, [depot.lat, depot.lng]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 처음 가운데만 (창고가 바뀌어도 지도를 다시 만들지 않는다)
+  }, []);
 
   useEffect(() => {
     if (!ready || !map.current) return;
@@ -84,17 +88,17 @@ export function KakaoMap({
     drawn.current.forEach((o) => o.setMap(null));
     drawn.current = [];
     const bounds = new k.LatLngBounds();
-    const depotPos = new k.LatLng(depot.lat, depot.lng);
-    bounds.extend(depotPos);
-
-    const depotOverlay = new k.CustomOverlay({
-      position: depotPos,
-      content:
-        '<div style="background:#1b2140;color:#fff;font:700 12px sans-serif;padding:4px 8px;border-radius:6px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)">창고</div>',
-      zIndex: 10,
+    // 창고마다 이름표 (등록한 창고 자리)
+    const depotPos = depots.map((d) => new k.LatLng(d.coord.lat, d.coord.lng));
+    depots.forEach((d, i) => {
+      bounds.extend(depotPos[i]);
+      const el = document.createElement("div");
+      el.textContent = `🏭 ${d.name}`;
+      el.style.cssText = "background:#1b2140;color:#fff;font:700 12px sans-serif;padding:4px 8px;border-radius:6px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);white-space:nowrap";
+      const o = new k.CustomOverlay({ position: depotPos[i], content: el, zIndex: 10 });
+      o.setMap(map.current);
+      drawn.current.push(o);
     });
-    depotOverlay.setMap(map.current);
-    drawn.current.push(depotOverlay);
 
     const focusBounds = new k.LatLngBounds();
     for (const v of vehicles) {
@@ -126,12 +130,12 @@ export function KakaoMap({
       }
     }
     if (focusId && !focusBounds.isEmpty()) {
-      focusBounds.extend(depotPos);
+      depotPos.forEach((p) => focusBounds.extend(p));
       map.current.setBounds(focusBounds);
     } else if (vehicles.length) {
       map.current.setBounds(bounds);
     }
-  }, [ready, vehicles, focusId, depot.lat, depot.lng]);
+  }, [ready, vehicles, focusId, depots]);
 
   return (
     <div className="relative h-full min-h-[480px] w-full overflow-hidden rounded-lg border border-line bg-canvas">

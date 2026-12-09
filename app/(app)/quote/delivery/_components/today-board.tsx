@@ -8,12 +8,14 @@
 // 20초마다 새로 읽는다 (그때 30분 전 문자 · 늦음 경고도 서버에서 확인).
 
 import { createClient } from "@supabase/supabase-js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { OFFICE_CHANNEL, OFFICE_EVENT } from "../_lib/office-channel";
-import { loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
+import { ackPlaceCheck, loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
+import { distText } from "../_lib/place-check";
 import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
 import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
+
 import { boardLine, type BoardLine, type Dot } from "../_lib/driver-board";
 import { PhotoButton } from "./photo-viewer";
 import { badge, btn } from "./ui";
@@ -22,6 +24,8 @@ import { badge, btn } from "./ui";
 const DRIVER_COLORS = ["#1971c2", "#2f9e44", "#7048e8", "#0c8599", "#f08c00", "#5c940d", "#3b5bdb", "#862e9c"];
 
 const POLL_MS = 20_000;
+/** 순번 → ①②… */
+const circled = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
 const t = (ms: number | null | undefined) => (ms == null ? "-" : hhmm(ms));
 const ACK_KEY = "delivery-alert-ack";
 
@@ -368,6 +372,44 @@ export function TodayBoard({
         </div>
       )}
       {error && <p className="mb-3 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {/* 도착 위치가 주소와 먼 곳: 화면 가운데 빨간 알림. [확인]을 눌러야 사라진다 (DB 에 남아 다른 컴퓨터에서도 같음) */}
+      {(state?.placeAlerts.length ?? 0) > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="alertdialog" aria-modal="true" aria-labelledby="place-title">
+          <div className="w-full max-w-[520px] rounded-2xl border-4 border-[#e03131] bg-white p-6 shadow-2xl">
+            <h2 id="place-title" className="m-0 flex items-center gap-2 text-[20px] font-extrabold text-[#b42318]">
+              ⚠ 도착 위치가 주소와 다릅니다
+            </h2>
+            <ul className="mt-4 mb-0 max-h-[50vh] list-none space-y-2 overflow-auto p-0">
+              {state!.placeAlerts.map((a) => (
+                <li key={a.id} className="flex items-center gap-3 rounded-xl bg-[#fdecec] px-4 py-3">
+                  <div className="min-w-0 flex-1 text-[14px] text-[#7f1d1d]">
+                    <p className="m-0">
+                      <b className="text-[15.5px]">{a.driver}</b> 기사님 · <b>{a.apt}</b>
+                    </p>
+                    <p className="m-0 mt-0.5">
+                      {t(a.at)} 도착 누름 · 주소와 <b>{distText(a.distM)}</b> 떨어짐 <span className="text-[12.5px] opacity-80">(기준 {distText(a.limitM).replace("약 ", "")})</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`${btn.primary} shrink-0`}
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const r = await ackPlaceCheck(a.id);
+                        if (!r.ok) setNotice(r.error);
+                      })
+                    }
+                  >
+                    확인
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 mb-0 text-[12.5px] text-muted">기사님께 전화로 실제 위치를 확인하세요. 주소가 틀렸으면 이력관리에서 고쳐 주세요.</p>
+          </div>
+        </div>
+      )}
       {changedByDriver.length > 0 && (
         <div className="mb-3 rounded-lg border-2 border-[#f5b48a] bg-[#fff4ed] px-4 py-2.5 text-[13.5px]" role="alert">
           {changedByDriver.map((a) => (
@@ -626,7 +668,7 @@ function DriverRow({
           {g.trips.map((l, i) => (allTrips || i === g.curIndex) && (
             <div key={l.token} className={l.allDone ? "opacity-60" : ""}>
               <StopsTable
-                title={`${multi ? `${i + 1}번째 운행` : "운행"}${l.allDone ? " ✓ 끝" : i === g.curIndex ? " · 지금" : ""}`}
+                title={`${multi ? `${i + 1}번째 운행` : "운행"}${l.allDone ? " ✓ 끝" : i === g.curIndex ? (l.departedAt ? " · 운행 중" : "") : ""}`}
                 now={i === g.curIndex && !l.allDone}
                 color={color}
                 l={l}
@@ -723,6 +765,23 @@ function StopsTable({
           {now && <span className="size-2 rounded-full" style={{ background: color }} aria-hidden />}
           {title}
         </b>
+        {/* '○○ 창고에서 출발' (여러 곳이면 'A ① → B ②에서 싣고 출발', 창고마다 싣는 배달지 번호) */}
+        {l.loads.length > 0 && (
+          <span className="text-[14px] tabular-nums">
+            🏭{" "}
+            {l.loads.map((p, i) => (
+              <Fragment key={i}>
+                {i > 0 && " → "}
+                <b className="text-ink">{p.name}</b>
+                {l.loads.length > 1 && p.nums.length > 0 && ` ${p.nums.map(circled).join("")}`}
+              </Fragment>
+            ))}
+            {l.loads.length > 1 ? "에서 싣고 " : "에서 "}
+            {/* 지금 운행의 출발 시각은 기사 머리줄에 있으니 다른 운행만 적는다 */}
+            {!now && `${t(l.departedAt ?? l.plannedStart)} `}
+            출발{l.departedAt ? "함" : ""}
+          </span>
+        )}
       </p>
       <table className="w-full table-fixed border-collapse text-[15px]">
         <colgroup>

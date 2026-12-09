@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { PageHead } from "@/app/(app)/page-frame";
+import type { AddressHit } from "../_adapters/address-search/types";
 import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
@@ -17,6 +18,8 @@ import { phoneDigits, withCommas } from "../_lib/format";
 import {
   EMPTY_ITEM,
   PAYMENT_SUGGESTIONS,
+  mergeDistrict,
+  mergeSpecialIntoMemo,
   PRODUCTS,
   SPECS,
   UNLOAD_METHODS,
@@ -31,9 +34,11 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
+import { AddressFields } from "./address-search";
 import { assignNextPreset, useTemplateOwner } from "./estimate-template";
 import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
+import { PaymentMethodField } from "./payment-method";
 import { PhoneSearch } from "./phone-search";
 
 const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
@@ -168,6 +173,13 @@ export function ReceiptForm({ today }: { today: string }) {
     setInput((prev) => ({ ...prev, [key]: value }));
   };
 
+  /** 주소 검색에서 고른 주소로 도/광역시 · 시/군/구 · 구를 채운다(주소 · 상세주소는 AddressFields 가 채움) */
+  const applyRegion = (hit: AddressHit) => {
+    setDraftMessage("");
+    clearErrors(["sido", "sigungu", "district"]);
+    setInput((prev) => ({ ...prev, sido: hit.sido, sigungu: [hit.sigungu, hit.district].filter(Boolean).join(" "), district: "" }));
+  };
+
   const setItem = (index: number, patch: Partial<ItemInput>) => {
     setDraftMessage("");
     clearErrors(Object.keys(patch).map((key) => `items.${index}.${key}`));
@@ -205,7 +217,7 @@ export function ReceiptForm({ today }: { today: string }) {
       if (request !== latestPick.current) return;
       if (!loaded.ok) return setLoadMessage(loaded.message);
 
-      const fields = { ...loaded.customer.fields };
+      const fields = mergeDistrict({ ...loaded.customer.fields });
       // 검색에 맞은 번호가 있으면 그 번호를 채운다.
       if (match) {
         const key = ({ mobile: "mobile", office: "officePhone", fax: "fax" } as const)[match.phoneType];
@@ -297,7 +309,7 @@ export function ReceiptForm({ today }: { today: string }) {
   function resume(draft: Draft) {
     latestPick.current += 1;
     draftId.current = draft.id;
-    const restored = { ...emptyReceipt(today), ...draft.input, items: draft.input.items.map(upgradeItem) };
+    const restored = mergeDistrict(mergeSpecialIntoMemo({ ...emptyReceipt(today), ...draft.input, items: draft.input.items.map(upgradeItem) }));
     setVatMode(draft.vatMode ?? "excluded");
     setChecked([]);
     setInput(restored);
@@ -367,8 +379,7 @@ export function ReceiptForm({ today }: { today: string }) {
       ...(receipt.addressDetail
         ? {
             sido: receipt.sido,
-            sigungu: receipt.sigungu,
-            district: receipt.district,
+            ...mergeDistrict({ sigungu: receipt.sigungu, district: receipt.district }),
             addressDetail: receipt.addressDetail,
           }
         : {}),
@@ -627,10 +638,33 @@ export function ReceiptForm({ today }: { today: string }) {
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
                 {text("fax", "팩스", { type: "tel", required: true })}
-                {text("sido", "도/광역시")}
-                {text("sigungu", "시/군/구")}
-                {text("district", "구 (시 아래)")}
-                {text("addressDetail", "상세주소", { required: true, className: "min-[560px]:col-span-2 min-[720px]:col-span-3" })}
+                {/* 주소: [주소 검색]으로 고르면 주소와 도/광역시 · 시/군/구 · 구가 정해진 꼴로 채워지고, 상세주소에 건물명 · 동 · 호수를 덧붙인다.
+                    저장은 상세주소 칸 하나에 '주소 + 상세주소'를 합쳐서(배차 · 이력이 그대로 읽음). 2026-12-09 담당자 요청 배치 */}
+                <AddressFields value={input.addressDetail} onChange={(v) => set("addressDetail", v)} onRegion={applyRegion} error={errors.addressDetail} hl={FIELD_HL.addressDetail}>
+                  {/* 시·도 · 시/군/구를 한 칸에 나란히(구는 시/군/구에 합침: '성남시 분당구'. 검색으로 채워짐, 직접 고쳐도 됨) */}
+                  <Field group label="지역" hl={FIELD_HL.sido}>
+                    <div className="grid grid-cols-[2fr_3fr] gap-1.5">
+                      {(
+                        [
+                          ["sido", "시·도"],
+                          ["sigungu", "시/군/구"],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <input
+                          key={key}
+                          className={`${inputClass} min-w-0 px-2.5`}
+                          type="text"
+                          autoComplete="off"
+                          placeholder={label}
+                          aria-label={label}
+                          aria-invalid={Boolean(errors[key])}
+                          value={input[key]}
+                          onChange={(e) => set(key, e.target.value)}
+                        />
+                      ))}
+                    </div>
+                  </Field>
+                </AddressFields>
               </div>
 
               {conflicts.length > 0 && selected && (
@@ -702,7 +736,7 @@ export function ReceiptForm({ today }: { today: string }) {
                     />
                     전체 선택
                   </label>
-                  <button type="button" className={buttonClass} disabled={checked.length === 0} onClick={removeChecked}>
+                  <button type="button" className={smallButtonClass} disabled={checked.length === 0} onClick={removeChecked}>
                     선택한 품목 삭제{checked.length > 0 && ` (${checked.length})`}
                   </button>
                 </div>
@@ -784,14 +818,17 @@ export function ReceiptForm({ today }: { today: string }) {
                 <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
-                  <Field label="특이사항" hl="conditions">
-                    <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
+                  {/* 특이사항 칸은 없앴다(2026-12-09 담당자 요청): 특이사항도 비고에 쓴다 */}
+                  <Field label="비고" hl="remarks">
+                    <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                   </Field>
                 </div>
               </div>
 
               {/* 결제 구역. 배송조건과 구분선으로만 나눈다. */}
-              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2 @min-[900px]:mt-10 @min-[900px]:pt-9">
+              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2 @min-[900px]:mt-8 @min-[900px]:pt-5">
+                {/* 결제방식(2026-12-09 담당자 요청): 계산서 발행(계좌이체)이 기본, 가끔 카드 결제, 그 밖은 직접 입력 */}
+                <PaymentMethodField value={input.paymentMethod ?? ""} onChange={(v) => set("paymentMethod", v)} />
                 <Field label="결제일" hl="conditions">
                   <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
                   <datalist id="quote-payment-terms">
@@ -799,9 +836,6 @@ export function ReceiptForm({ today }: { today: string }) {
                       <option key={option} value={option} />
                     ))}
                   </datalist>
-                </Field>
-                <Field label="비고" hl="remarks">
-                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                 </Field>
               </div>
             </div>

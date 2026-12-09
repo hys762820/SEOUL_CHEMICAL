@@ -5,6 +5,7 @@ import { PageHead } from "@/app/(app)/page-frame";
 import { headButtonClass, headSecondaryButtonClass } from "../_components/fields";
 import { ApartmentSync } from "../_components/apartment-sync";
 import { CompanySync } from "../_components/company-sync";
+import { DownloadButton } from "../_components/download-link";
 import { ImportForm } from "../_components/import-form";
 import { getApartmentProgress } from "../_lib/apartments";
 import { getCompanyProgress } from "../_lib/companies";
@@ -28,9 +29,9 @@ async function Screen() {
         <Link href="/quote/history" className={headButtonClass}>
           ← 이력관리
         </Link>
-        <a href="/quote/history/export" download className={headSecondaryButtonClass}>
+        <DownloadButton href="/quote/history/export" fallbackName="접수내역_전체.xlsx" className={headSecondaryButtonClass}>
           전체 내보내기
-        </a>
+        </DownloadButton>
       </div>
       <ImportForm />
       {/* 아파트 공공자료(K-apt) 받기. 표가 아직 반영되지 않았으면 숨긴다 */}
