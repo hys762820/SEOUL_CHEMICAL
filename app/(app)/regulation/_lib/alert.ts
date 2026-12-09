@@ -15,7 +15,7 @@ import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { HS_TABLE_RULE } from "./law-watch";
 import { GAZETTE_AD_FIELD, isGazetteField } from "./gazette-view";
-import { MFDS_ORG, isMfdsField, mfdsBoardWord } from "./mfds-view";
+import { IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } from "./mfds-view";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { isLong, shorten } from "./line-diff";
@@ -207,14 +207,19 @@ export function buildRegulationAlert(opts: {
       });
       continue;
     }
-    // 1. 식약처 공지·공고(77단계): 우리 품목이 나온 글. 제목 원문 그대로
+    // 1. 식약처 공지·공고(77단계)·수입식품정보마루(78단계): 우리 품목이 나온 글. 제목 원문 그대로
     if (c.source === "law" && isMfdsField(c.field)) {
       const item = c.item_no != null ? `${c.item_no}번 품목` : "관련 품목 없음";
+      const impfood = isImpfoodField(c.field);
+      // 78단계: 저장한 한 줄의 "제조국 … · 제조회사 … · 위반 …" 부분(앞의 게시판·날짜는 빼고)
+      const extra = impfood ? (c.after_value ?? "").split(" · ").filter((p) => /^(제조국|제조회사|위반) /.test(p)).join(", ") : "";
       lines.push({
         section: 1,
-        text: `${MFDS_ORG} ${mfdsBoardWord(c.field)} "${c.name_ko ?? ""}"에 '${item}'이 나옵니다.${c.revised_on ? ` 게시 ${c.revised_on}.` : ""}`,
+        text: impfood
+          ? `${IMPFOOD_SITE} ${mfdsBoardWord(c.field)} "${c.name_ko ?? ""}"에 '${item}'이 나옵니다.${extra ? ` ${extra}.` : ""}${c.revised_on ? ` 등록 ${c.revised_on}.` : ""}`
+          : `${MFDS_ORG} ${mfdsBoardWord(c.field)} "${c.name_ko ?? ""}"에 '${item}'이 나옵니다.${c.revised_on ? ` 게시 ${c.revised_on}.` : ""}`,
         href: changeLink("changes", "law", ref),
-        short: `식약처 ${mfdsBoardWord(c.field)} ${c.name_ko ?? ""}`,
+        short: impfood ? `${mfdsBoardWord(c.field)} ${c.name_ko ?? ""}` : `식약처 ${mfdsBoardWord(c.field)} ${c.name_ko ?? ""}`,
         rank: 1,
       });
       continue;

@@ -16,7 +16,7 @@ import type { MfdsBoard, MfdsBoardAdapter, MfdsPost } from "../_adapters/mfds-bo
 import { koItemMentions } from "./item-mention";
 import type { ListItem } from "./item-list";
 import type { Change } from "./regulation-check";
-import { MFDS_ANNOUNCE_FIELD, MFDS_NOTICE_FIELD, MFDS_ORG, isMfdsField } from "./mfds-view";
+import { MFDS_ANNOUNCE_FIELD, MFDS_NOTICE_FIELD, MFDS_ORG, isMfdsBoardField, isMfdsField } from "./mfds-view";
 
 export const MFDS_BOARDS: readonly MfdsBoard[] = ["ntc0003", "ntc0004", "food0001"];
 export const MFDS_SAVE_BOARDS: readonly MfdsBoard[] = ["ntc0003", "ntc0004"];
@@ -27,7 +27,7 @@ export const MFDS_DAILY_DAYS = 7;
 const SAME_DAYS = 3;
 
 export type MfdsItem = Pick<ListItem, "no" | "nameKo" | "hs6"> & { cas?: string; addedOn?: string | null };
-export type MfdsHit = { no: number; nameKo: string; terms: string[]; where: ("제목" | "요약")[] };
+export type MfdsHit = { no: number; nameKo: string; terms: string[]; where: string[] };
 export type MfdsLine = {
   post: MfdsPost;
   hits: MfdsHit[];
@@ -43,7 +43,7 @@ export type MfdsPlan = { received: Record<MfdsBoard, number>; lines: MfdsLine[];
 const nospace = (s: string) => s.replace(/\s+/g, "");
 const dayOf = (v: unknown) => (v == null ? null : String(v).slice(0, 10));
 const dayDiff = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
-const seoulDay = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+export const seoulDay = (d: Date) => new Date(d.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
 
 export function mfdsDailySince(now: Date = new Date()): string {
   return seoulDay(new Date(now.getTime() - MFDS_DAILY_DAYS * 86_400_000));
@@ -57,14 +57,25 @@ export function mfdsItems(items: readonly ListItem[], added: readonly { itemNo: 
 
 /** 한 글에 걸린 품목(제목·요약 따로 맞춰 어디서 걸렸는지 남김) */
 export function mfdsHits(post: Pick<MfdsPost, "title" | "summary" | "postedOn">, items: readonly MfdsItem[]): { hits: MfdsHit[]; tooEarly: string[] } {
-  const inTitle = koItemMentions(post.title, items);
-  const inSummary = post.summary ? koItemMentions(post.summary, items) : [];
+  return itemHitsIn(
+    [
+      { where: "제목", text: post.title },
+      { where: "요약", text: post.summary ?? "" },
+    ],
+    items,
+    post.postedOn,
+  );
+}
+
+/**
+ * 정해 둔 칸들(제목·요약·대상 줄·제품명 등)에서만 품목을 맞춘다(78단계 수입식품정보마루도 같이 씀).
+ * 추가 품목은 추가한 날(서울)보다 앞선 글이면 tooEarly 로 뺀다.
+ */
+export function itemHitsIn(parts: readonly { where: string; text: string }[], items: readonly MfdsItem[], postedOn: string): { hits: MfdsHit[]; tooEarly: string[] } {
   const byNo = new Map<number, MfdsHit>();
-  for (const [list, where] of [
-    [inTitle, "제목"],
-    [inSummary, "요약"],
-  ] as const) {
-    for (const m of list) {
+  for (const { where, text } of parts) {
+    if (!text.trim()) continue;
+    for (const m of koItemMentions(text, items)) {
       const h = byNo.get(m.no) ?? { no: m.no, nameKo: m.nameKo, terms: [], where: [] };
       h.terms = [...new Set([...h.terms, ...m.terms])];
       if (!h.where.includes(where)) h.where.push(where);
@@ -75,16 +86,25 @@ export function mfdsHits(post: Pick<MfdsPost, "title" | "summary" | "postedOn">,
   const tooEarly: string[] = [];
   for (const h of [...byNo.values()].sort((a, b) => a.no - b.no)) {
     const added = items.find((it) => it.no === h.no)?.addedOn;
-    if (added && post.postedOn < added) tooEarly.push(`${h.no}. ${h.nameKo}(추가 ${added})`);
+    if (added && postedOn < added) tooEarly.push(`${h.no}. ${h.nameKo}(추가 ${added})`);
     else hits.push(h);
   }
   return { hits, tooEarly };
 }
 
-type Known = { title: string; day: string; what: string };
+export type Known = { title: string; day: string; what: string };
 
-/** 겹침을 볼 기존 글: 법령 감시·식품첨가물공전 변경 내역 줄, 입법/행정예고 */
-async function loadKnown(db: SupabaseClient, since: string): Promise<Known[]> {
+/** 띄어쓰기 없이 같은 제목이고 날짜가 3일 안인 기존 글 */
+export function findKnown(known: readonly Known[], title: string, day: string): Known | null {
+  const t = nospace(title);
+  return known.find((x) => nospace(x.title) === t && dayDiff(x.day, day) <= SAME_DAYS) ?? null;
+}
+
+/**
+ * 겹침을 볼 기존 글: 법령 감시·식품첨가물공전 변경 내역 줄, 입법/행정예고.
+ * isOwnField 가 참인 줄(자기 출처 줄)은 뺀다. 78단계는 77단계 식약처 공지·공고 줄도 기존 글로 본다.
+ */
+export async function loadKnown(db: SupabaseClient, since: string, isOwnField: (field: string) => boolean = isMfdsField): Promise<Known[]> {
   const from = seoulDay(new Date(Date.parse(`${since}T00:00:00Z`) - SAME_DAYS * 86_400_000));
   const out: Known[] = [];
   for (let page = 0; ; page++) {
@@ -97,8 +117,8 @@ async function loadKnown(db: SupabaseClient, since: string): Promise<Known[]> {
       .range(page * 1000, page * 1000 + 999);
     if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
     for (const r of data ?? []) {
-      if (isMfdsField(String(r.field)) || !r.name_ko) continue;
-      out.push({ title: String(r.name_ko), day: dayOf(r.revised_on) ?? dayOf(r.detected_at)!, what: r.source === "F" ? "식품첨가물공전" : "법령 감시" });
+      if (isOwnField(String(r.field)) || !r.name_ko) continue;
+      out.push({ title: String(r.name_ko), day: dayOf(r.revised_on) ?? dayOf(r.detected_at)!, what: r.source === "F" ? "식품첨가물공전" : isMfdsField(String(r.field)) ? "식약처 공지·공고" : "법령 감시" });
     }
     if ((data ?? []).length < 1000) break;
   }
@@ -137,10 +157,9 @@ export async function planMfds(db: SupabaseClient, posts: readonly MfdsPost[], i
   }
   const withHits = picked.filter((l) => l.hits.length);
   if (withHits.length) {
-    const known = await loadKnown(db, since);
+    const known = await loadKnown(db, since, isMfdsBoardField);
     for (const l of withHits) {
-      const t = nospace(l.post.title);
-      const k = known.find((x) => nospace(x.title) === t && dayDiff(x.day, l.post.postedOn) <= SAME_DAYS);
+      const k = findKnown(known, l.post.title, l.post.postedOn);
       if (k) l.duplicateOf = `${k.what} · ${k.title} (${k.day})`;
     }
     const urls = [...new Set(withHits.map((l) => l.post.url))];
@@ -148,7 +167,7 @@ export async function planMfds(db: SupabaseClient, posts: readonly MfdsPost[], i
       const { data, error } = await db.from("regulation_changes").select("key, item_no, field").eq("source", "law").in("key", urls.slice(i, i + 200));
       if (error) throw new Error(`변경 내역 읽기 실패: ${error.message}`);
       for (const r of data ?? []) {
-        if (!isMfdsField(String(r.field))) continue;
+        if (!isMfdsBoardField(String(r.field))) continue;
         for (const l of withHits) if (l.post.url === r.key && r.item_no != null) l.savedNos.push(Number(r.item_no));
       }
     }

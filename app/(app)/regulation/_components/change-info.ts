@@ -4,7 +4,7 @@
 import { GAZETTE_BROAD_FIELD, isBroadChangeField } from "../_lib/chem-broad";
 import { adLawKind } from "../_lib/antidumping-view";
 import { GAZETTE_AD_FIELD, isGazetteField } from "../_lib/gazette-view";
-import { MFDS_ORG, isMfdsField } from "../_lib/mfds-view";
+import { isImpfoodField, isMfdsField, mfdsSourceName } from "../_lib/mfds-view";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { versionStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
@@ -42,7 +42,8 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const isLaw = c.source === "law";
   const isBill = isLaw && c.field === "국회 본회의 가결";
   const isGazette = isLaw && isGazetteField(c.field);
-  // 식약처 공지·공고(77단계): 이름 = 글 제목, 세부 = 식품의약품안전처, 무엇 = "식품의약품안전처 공고 · 게시 …", 날짜 = 게시일
+  // 식약처 공지·공고(77단계)·수입식품정보마루(78단계): 이름 = 글 제목(부적합은 제품명), 세부 = 출처 이름,
+  // 무엇 = 저장한 한 줄(78단계는 제조국·제조회사·위반내역까지 보임), 날짜 = 게시·등록일
   const isMfds = isLaw && isMfdsField(c.field);
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
@@ -66,7 +67,7 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     : hz
     ? hz
     : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : isMfds ? MFDS_ORG : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : isMfds ? mfdsSourceName(c.field) : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
   const what = prettyDates(
     hsc || dzBroad || isMfds
       ? (c.afterValue ?? "")
@@ -89,7 +90,7 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     : isGazette
       ? `발행 ${dotDate(c.revisedOn)}`
       : isMfds
-      ? `게시 ${dotDate(c.revisedOn)}`
+      ? `${isImpfoodField(c.field) ? "등록" : "게시"} ${dotDate(c.revisedOn)}`
       : isLaw
         ? `시행 ${dotDate(c.effectiveOn)}`
         : `적용 ${dotDate(c.revisedOn)}`;

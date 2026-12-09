@@ -20,7 +20,7 @@ export const FAILURE_STREAK_ALERT = 3;
 
 /** 실행 기록 출처(collection_runs.source) 중 규제 매일 확인이 남기는 것 */
 // regulation-hs(매일 HS 점검 UNI-PASS)는 2026-12-05(40단계)부터 남기지 않아 뺀다(지난 실패 기록으로 알림이 남지 않게).
-export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-agency-notices", "regulation-gazette", "regulation-designation", "regulation-food-additive", "regulation-mfds"] as const;
+export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", "regulation-law", "regulation-assembly", "regulation-agency-notices", "regulation-gazette", "regulation-designation", "regulation-food-additive", "regulation-mfds", "regulation-impfood"] as const;
 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
@@ -83,6 +83,11 @@ export function failureKeys(r: RunRecord): FailureKey[] {
     const bs = lines.map((l) => l.match(/^(공지|공고|국외법령):/)?.[1]).filter((b): b is string => Boolean(b));
     if (bs.length === 0) add("식약처 공지·공고(식품의약품안전처)");
     for (const b of bs) add("식약처 공지·공고(식품의약품안전처)", b);
+  } else if (r.source === "regulation-impfood") {
+    // 수입식품정보마루(2026-12-09, 78단계): 오류 줄 앞의 목록 이름이 열쇠
+    const bs = lines.map((l) => l.match(/^(통관단계 검사지시|수입금지제품|수입식품 부적합)/)?.[1]).filter((b): b is string => Boolean(b));
+    if (bs.length === 0) add("수입식품정보마루(식품의약품안전처)");
+    for (const b of bs) add("수입식품정보마루(식품의약품안전처)", b);
   } else if (r.source === "regulation-gazette") {
     // 전자관보(2026-12-05, 37단계): 출처 하나(품목 열쇠 없음). 키가 없어 샘플로 돈 날은 기록하지 않는다(run-check.ts)
     add("관보(행정안전부 전자관보)");

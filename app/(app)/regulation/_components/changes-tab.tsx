@@ -12,7 +12,7 @@ import {
   gazetteLawName,
   isGazetteField,
 } from "../_lib/gazette-view";
-import { isMfdsField } from "../_lib/mfds-view";
+import { isMfdsField, mfdsLinkLabel } from "../_lib/mfds-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { loadChangeDetail } from "../_lib/detail-actions";
 import type { LawItems } from "../_lib/change-words";
@@ -121,7 +121,7 @@ export function ChangesTab({
     if (c.source === "law" && isGazetteField(c.field))
       return { label: "관보 원문", url: c.key }; // 관보 공고(37단계): 열쇠에 주소
     if (c.source === "law" && isMfdsField(c.field))
-      return { label: "식약처 원문", url: c.key }; // 식약처 공지·공고(77단계): 열쇠에 주소
+      return { label: mfdsLinkLabel(c.field), url: c.key }; // 식약처 공지·공고(77단계)·수입식품정보마루(78단계): 열쇠에 주소
     if (c.source === "law" && c.field === "국회 본회의 가결")
       return { label: "의안 원문", url: billPageUrl(c.key) }; // 국회 법률안(30단계)
     if (c.source === "law") {

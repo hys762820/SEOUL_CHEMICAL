@@ -73,7 +73,9 @@ import { applyGazette, fetchGazetteDaily, planGazette } from "./gazette";
 import { GAZETTE_RUN_SOURCE } from "./gazette-view";
 import { getMfdsBoardAdapter } from "../_adapters/mfds-board";
 import { applyMfds, fetchMfdsRss, mfdsDailySince, mfdsItems, planMfds } from "./mfds-posts";
-import { MFDS_RUN_SOURCE } from "./mfds-view";
+import { IMPFOOD_RUN_SOURCE, MFDS_RUN_SOURCE } from "./mfds-view";
+import { getImpfoodAdapter } from "../_adapters/impfood";
+import { applyImpfood, fetchImpfoodDaily, impfoodDailySince, lastSeenNote, loadLastSeen, planImpfood } from "./impfood";
 
 export type RunOptions = {
   dryRun?: boolean;
@@ -540,7 +542,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const designation = await runDesignationStep({ db, dryRun, startedAt, log, items });
   // ---- 5-1-1-5. 식약처 공지·공고·국외법령 RSS(2026-12-09 77단계). RSS 3번. 우리 품목이 제목·요약에 나온 공지·공고만 변경 내역·메일 ----
   const mfds = await runMfdsStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
-  const allChanges = [...changes, ...law.changes, ...designation.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges, ...mfds.changes];
+  // ---- 5-1-1-6. 수입식품정보마루(2026-12-09 78단계). 목록 4번 + 새 글 상세. 우리 품목이 제목·대상 줄·제품명에 든 글만 변경 내역·메일 ----
+  const impfood = await runImpfoodStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
+  const allChanges = [...changes, ...law.changes, ...designation.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges, ...mfds.changes, ...impfood.changes];
 
   // ---- 5-1-2. 입법예고·행정예고 (국민참여입법센터, 2026-12-04). 실패해도 계속한다. 연속 실패 세기(5-2)에는 넣지 않는다 ----
   const noticeStep = await runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress });
@@ -722,6 +726,12 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`collection_runs에 ${GAZETTE_RUN_SOURCE} 1줄 기록했습니다.`);
   } else if (db) {
     log(`  ${GAZETTE_RUN_SOURCE}: ${gazette.note} (저장하지 않음)`);
+  }
+  if (impfood.record) {
+    await recordCollectionRun({ source: IMPFOOD_RUN_SOURCE, startedAt, success: impfood.success, error: impfood.errorText, itemCount: impfood.found, note: impfood.note });
+    log(`collection_runs에 ${IMPFOOD_RUN_SOURCE} 1줄 기록했습니다.`);
+  } else if (db) {
+    log(`  ${IMPFOOD_RUN_SOURCE}: ${impfood.note} (저장하지 않음)`);
   }
   if (mfds.record) {
     await recordCollectionRun({ source: MFDS_RUN_SOURCE, startedAt, success: mfds.success, error: mfds.errorText, itemCount: mfds.found, note: mfds.note });
@@ -1214,6 +1224,68 @@ async function runMfdsStep(ctx: {
     out.success = false;
     out.errorText = msg.slice(0, 4000);
     out.note = "식약처 확인 실패";
+    out.changes = [];
+    out.record = canWrite;
+  }
+  return out;
+}
+
+// ---- 수입식품정보마루 단계(2026-12-09, 78단계) ----
+
+/**
+ * 통관단계 검사지시 2쪽·수입금지제품 1쪽·수입식품 부적합(식품첨가물) 1쪽 + 새 글 상세(impfood.ts). 우리 품목이 제목·대상 줄(부적합은 제품명·품목명)에
+ * 든 글만 변경 내역·메일에 넣는다. 실행 기록 note 에 마지막 글 번호를 남겨 다음 실행이 새 글만 상세를 연다. 오류는 밖으로 던지지 않는다.
+ */
+async function runImpfoodStep(ctx: {
+  db: ReturnType<typeof createSupabaseAdminClient> | null;
+  dryRun: boolean;
+  startedAt: Date;
+  log: (line: string) => void;
+  items: ListItem[];
+  progress?: (text: string) => void;
+}): Promise<MfdsStepResult> {
+  const { db, dryRun, startedAt, log } = ctx;
+  const out: MfdsStepResult = { changes: [], found: 0, record: false, success: true, note: "" };
+  log("");
+  log("== 수입식품정보마루 (통관단계 검사지시·수입금지제품·수입식품 부적합)");
+  if (!db) {
+    log("DB 없이 실행해서 건너뜁니다.");
+    out.note = "건너뜀(DB 없음)";
+    return out;
+  }
+  const canWrite = !dryRun;
+  const t0 = Date.now();
+  const adapter = getImpfoodAdapter();
+  try {
+    ctx.progress?.("수입식품정보마루 조회 중");
+    const lastSeen = await loadLastSeen(db);
+    const f = await fetchImpfoodDaily(adapter, lastSeen, startedAt);
+    const items = mfdsItems(ctx.items, await loadCustomItems(db));
+    const plan = await planImpfood(db, f.posts, items, impfoodDailySince(startedAt));
+    out.found = plan.lines.filter((l) => l.hits.length).length;
+    const opened = f.posts.filter((p) => p.detailRead).length;
+    out.note =
+      `받은 글 ${f.listed.length}(상세 ${opened}) / 품목 걸림 ${out.found} / 겹침 ${plan.duplicates.length} / 새로 ${plan.changes.length}` +
+      ` / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초 / ${lastSeenNote(f.listed, lastSeen)}`;
+    log(out.note);
+    for (const e of f.errors) log(`  실패: ${e}`);
+    for (const l of plan.lines.filter((x) => x.hits.length)) log(`  ${l.post.postedOn} | ${l.post.title} | ${l.hits.map((h) => h.nameKo).join(", ")}${l.duplicateOf ? " (겹침)" : ""}`);
+    out.changes = plan.changes;
+    if (f.errors.length) {
+      out.success = false;
+      out.errorText = f.errors.join("\n").slice(0, 4000);
+    }
+    if (canWrite) {
+      out.record = true;
+      const n = await applyImpfood(db, plan, startedAt);
+      log(`수입식품정보마루 글을 변경 내역에 저장했습니다(새로 ${n}줄).`);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`수입식품정보마루 확인 실패(다른 확인은 계속): ${msg}`);
+    out.success = false;
+    out.errorText = msg.slice(0, 4000);
+    out.note = "수입식품정보마루 확인 실패";
     out.changes = [];
     out.record = canWrite;
   }

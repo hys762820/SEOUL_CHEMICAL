@@ -4,6 +4,20 @@
 
 ## 화면
 
+- **2026-12-09(78단계) 수입식품정보마루 3개 목록**(migration 없음, 새 source 값 없음 — 77단계와 같이 변경 내역 'law' 줄, field "통관단계 검사지시"·"수입식품 부적합"·"수입금지제품")
+  - 목록(`_adapters/impfood/`): 검사지시 `/CFCII02F01/getCntntsList`, 수입금지 `/CFCII03F01/getCntntsList`(page·limit·cntntsView=list·searchCondition·searchInpText),
+    부적합 `/CFCEE01F01`(srchClassCd=5 식품첨가물). 상세 `/CFCII02F02|CFCII03F02/getCntntsDetail?cntntsSn=`. 부적합은 상세 없이 카드 칸(제품명·품목명·제조국가·제조/수출회사·위반내역·부적합일자).
+    robots.txt 없음(404), 공식 API 없음. 2026-12-09: 검사지시 1,429건(올해 181), 수입금지 56건(가장 최근 2022-01-10), 부적합 식품첨가물 4건.
+  - 보는 칸만: 검사지시·수입금지 = 제목 + 상세의 "품목·대상제품·대상품목·검사대상·대상" 줄(본문 전체는 안 봄: 시험 방법 속 "황산" 등이 가짜로 걸림),
+    부적합 = 제품명·품목명. 맞추기·추가한 날·겹침(77단계 공지·공고 포함)은 77단계 함수(`mfds-posts.ts itemHitsIn·loadKnown`).
+  - 상세는 새 글만: 지난 성공 실행 기록(`regulation-impfood`) note 의 "마지막 번호 order=… ban=…"보다 큰 번호. 기록이 없으면 최근 7일 글. 부적합은 최근 60일.
+  - 저장 한 줄(after_value): "통관단계 검사지시 · 등록 2024-03-19 · 제조국 프랑스 · 제조회사 NOVACARB"(부적합은 " · 위반 …"). 화면 무엇 칸·메일 1번 칸에 제조국·회사가 보인다.
+    출처 표시 "식품의약품안전처 수입식품정보마루", 날짜 "등록".
+  - 매일: 국내 확인(07:30, `run-check.ts runImpfoodStep`) 목록 4번 + 새 글 상세. 3일 연속 실패 알림.
+  - 검증(`run-impfood-check.mjs --verify`, 2026-12-09): 품목 이름 41개로 검사지시 전체 기간 제목 검색 → 7건 중 2건 걸림(2024-03-19 프랑스산 탄산나트륨 → 8. 소다회,
+    2021-03-25 중국산 염화칼슘 → 1. 염화칼슘), 스페인산 4건 빠짐. "독일산 제일인산칼슘"은 품목 목록에 제일인산칼슘이 없어 빠짐(4. 인산은 다른 물질 이름 속이라 안 걸림).
+  - dry-run(2026-12-09): 매일 범위 요청 5번, 걸림 0. 올해 이력(`--year --details`, 요청 187번 520초): 검사지시 181건(상세 모두) · 수입금지 0 · 부적합 4, 걸림 0.
+
 - **2026-12-09(77단계) 식약처 공지·공고·국외법령 RSS**(migration 없음, 새 source 값 없음 — 관보 공고와 같이 변경 내역 'law' 줄)
   - RSS: 공지 ntc0003 · 공고 ntc0004 · 국외법령 food0001(`_adapters/mfds-board/`). ntc0056·ntc0063 은 서비스 중단 화면이라 뺌. robots.txt 전체 허용(2026-12-09 확인).
     2026-12-09: 공지·공고 각 29건(약 2달 반·1달 반 치), 칸 title·link·content:encoded(본문 앞부분 39~876자)·pubDate·guid, description 칸 없음. 국외법령은 2020-05-18 베트남 법령집 글 2건뿐.
@@ -584,6 +598,7 @@
 | `law-go-kr/` | 법제처 국가법령정보 OPEN API (키 `REGULATION_LAW_OC`, 없으면 샘플). 시행예정+현행 법령·행정규칙 목록, 지난 판(연혁) |
 | `lawmaking/` | 법제처 국민참여입법센터 정보공개 API (키 `REGULATION_LAWMAKING_OC`, 없으면 샘플, 신청한 IP 에서만). 입법예고·행정예고 목록·상세(2026-12-04) |
 | `agency-notices/` | 식약처·농진청·관세청 누리집 행정예고 게시판 (키 없음, 2026-12-04 31단계). 목록 한 쪽 + 식약처 상세(게시일·의견 마감). 403·429·503·사람 확인 화면이면 그 기관만 멈춤(`AgencyStopError`). 작성자(사람 이름)는 읽지 않음 |
+| `impfood/` | 식약처 수입식품정보마루 통관단계 검사지시·수입금지제품·수입식품 부적합 목록·상세 화면(키·공식 API 없음, 2026-12-09 78단계). 요청 사이 2.2초, 403·412·429·503·사람 확인 화면이면 멈춤(`ImpfoodStopError`) |
 | `mfds-board/` | 식약처 누리집 공지·공고·국외법령 RSS + 게시판 목록 화면(키 없음, 2026-12-09 77단계). 403·412·429·503·사람 확인 화면이면 멈춤(`MfdsStopError`) |
 | `unipass-hs/` | 관세청 UNI-PASS HS부호 조회 API018 (키 `REGULATION_UNIPASS_HS_KEY`, 없으면 샘플). 시험 중이라 `try-unipass-hs.mjs`만 쓴다 |
 | `overseas/` | 해외 9곳(키 없음). `common.ts`(사이트 목록·간격·요청 상한·다시 시도, 문서 모양), 사이트마다 `<사이트>/`(types·sample·real·index), `index.ts`(고르기). 아래 "해외 규제" |
@@ -665,6 +680,7 @@
 | `law-notices.ts`, `notice-screen.ts`, `notice-view.ts`, `notice-actions.ts` | 입법예고·행정예고: 받기·법령 맞추기·저장(매일 확인, `load-history.mjs --add-notices`), 화면 읽기, 상태 계산, [자세히 보기] 서버 동작 |
 | `antidumping.ts`, `antidumping-screen.ts`, `antidumping-view.ts` | 덤핑방지관세: 목록·본문 읽기·우리 품목 맞추기·저장(매일 확인, `load-history.mjs --add-antidumping`), 화면 읽기, 기간·관세율 글자 |
 | `agency-notices.ts` | 기관 누리집 행정예고: 감시 고시에 맞추기·저장(`regulation_law_notices` kind '기관', 매일 확인, `load-history.mjs --add-agency-notices`) |
+| `impfood.ts` · `run-impfood-check.mjs` | 수입식품정보마루(78단계): 새 글 판정·상세 대상 줄·품목 맞추기·저장 / 따로 돌리기(dry-run·검증용 과거 시험·올해 이력) |
 | `mfds-posts.ts` · `mfds-view.ts` · `run-mfds-check.mjs` | 식약처 공지·공고(77단계): 품목 맞추기·겹침·변경 내역 저장 / 화면·메일 이름 / 따로 돌리기(dry-run·시험 이름·올해 이력) |
 | `gazette.ts`, `gazette-view.ts` | 전자관보 공고 고르기·저장(매일 확인, `load-history.mjs --add-gazette`), 화면·메일 이름과 글자(37단계) |
 | `public.ts` | 홈 화면에 내보내는 값(`getRegulationSummary`, `getRegulationDeadlines`, 38단계). 아래 "홈 화면에 내보내는 값(public.ts)" |
