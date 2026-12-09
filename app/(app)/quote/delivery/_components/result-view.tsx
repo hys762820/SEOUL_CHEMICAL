@@ -2,13 +2,13 @@
 
 import { tripLabel } from "../_lib/trip-label";
 import { useMemo, useState } from "react";
-import { fromMinutes, soloOfTrip, timeline, type Rest } from "../_lib/dispatch";
+import { canCarry, fromMinutes, soloOfTrip, timeline, type Rest } from "../_lib/dispatch";
 import { restNote } from "../_lib/rest-note";
 import { DEPOT } from "../_lib/regions";
 import { formatKg } from "../_lib/stops";
 import { windowLabel, type TimeWindow } from "../_lib/time-window";
-import { goesHome, tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
-import { driverWarnings, vehicleLine } from "../_lib/drivers";
+import { tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
+import { driverLabel, driverWarnings, vehicleLine } from "../_lib/drivers";
 import type { RoutedVehicle, Stop } from "../_lib/types";
 import { KakaoMap, type MapVehicle } from "./kakao-map";
 import { mapVehiclesOf } from "./map-vehicles";
@@ -167,9 +167,9 @@ export function ResultView({
               : null;
           const lateCount = t.late.filter((x) => x > 0).length;
           const driver = v.truckId ? drivers.find((d) => d.id === v.truckId) : undefined;
-          // 용달의 마지막 운행은 창고에 오지 않고 귀가: 마지막 하차 끝으로 마감을 본다
+          // 마지막 운행은 창고에 오지 않고 퇴근 (기사님·용달 모두): 마지막 하차 끝으로 마감을 본다
           const lastTrip = !vehicles.some((x) => x.truckId && x.truckId === v.truckId && (x.tripNo ?? 1) > (v.tripNo ?? 1));
-          const home = !!driver && goesHome(driver) && lastTrip && t.leave.length > 0;
+          const home = !!v.truckId && lastTrip && t.leave.length > 0;
           const endAt = home ? t.leave[t.leave.length - 1] : t.back;
           const late = endAt > endMin;
           const cap = v.capacityKg ?? (v.type === "5톤" ? 5000 : 4500);
@@ -191,7 +191,7 @@ export function ResultView({
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className="size-3 shrink-0 cursor-pointer rounded-full" style={{ background: colorOf[v.id] }} onClick={() => onFocus(active ? null : v.id)} aria-label={`${v.id} 지도에서 보기`} />
                 <span className={`relative inline-flex items-center gap-1 text-[15px] font-bold text-ink ${v.truckId && !approved ? "cursor-pointer rounded px-1 hover:bg-canvas" : ""}`} title={driverTip(driver)}>
-                  {v.driverName ?? tripLabel(v.id)}
+                  {driver ? driverLabel(driver) : (v.driverName ?? tripLabel(v.id))}
                   {v.tripNo && <span>· {v.tripNo}번째 운행</span>}
                   {v.truckId && !approved && (
                     <>
@@ -206,7 +206,7 @@ export function ResultView({
                         {!driver && <option value={v.truckId}>{v.driverName ?? tripLabel(v.id)}</option>}
                         {drivers.map((d) => (
                           <option key={d.id} value={d.id}>
-                            {d.name} ({tonLabel(d.capacityKg)}){d.active || d.id === v.truckId ? "" : " · 오늘 쉼"}
+                            {driverLabel(d)} ({tonLabel(d.capacityKg)}){d.active || d.id === v.truckId ? "" : " · 오늘 쉼"}
                           </option>
                         ))}
                       </select>
@@ -233,11 +233,6 @@ export function ResultView({
                   ) : null;
                 })}
                 {lateCount > 0 && <span className={badge.blocked}>약속 늦음 {lateCount}곳</span>}
-                {v.truckDetourPct != null && (
-                  <span className={badge.differ} title="화물차가 못 가는 길을 피해 승용차 기준 예상보다 많이 돌아갑니다. 이 운행 묶음을 한번 확인하세요.">
-                    트럭 우회 +{v.truckDetourPct}%
-                  </span>
-                )}
                 {v.source === "car" && (
                   <span className={badge.differ} title="TMAP 화물차 길찾기 오늘 사용량이 다 떨어져 승용차 길로 계산했습니다. 트럭이 못 가는 길이 섞였을 수 있어요.">
                     승용차 길
@@ -310,10 +305,22 @@ export function ResultView({
               <div className="mt-1 flex flex-wrap items-center gap-x-3 text-[12.5px] text-muted tabular-nums">
                 <span>
                   <b className="text-ink">{formatKg(v.loadKg)}</b> / {formatKg(cap)} ({pct}%)
+                  {/* 한 곳이 차 톤수를 조금 넘으면 나누지 않고 싣는다 (dispatch.ts OVERLOAD_OK).
+                      도로교통법 시행령 제22조: 화물차 적재중량은 110% 이내면 된다. 넘으면(직접 옮긴 경우 등) 빨간 경고 */}
+                  {v.loadKg > cap + 1e-6 &&
+                    (canCarry(cap, v.loadKg, true) ? (
+                      <span className="ml-1.5" title="도로교통법 시행령 제22조: 화물차는 차 톤수의 110%까지 실을 수 있어요">
+                        · 허용 범위 안 (110%까지)
+                      </span>
+                    ) : (
+                      <b className="ml-1.5 text-[#b42318]" title="차 톤수의 110%를 넘으면 과적이에요. 다른 차로 나누세요">
+                        ⚠ 과적 {formatKg(v.loadKg - cap)} 초과
+                      </b>
+                    ))}
                 </span>
                 <span>
                   {fromMinutes(departMin)} → {home && "배송 끝 "}<b className={late ? "text-[#b42318]" : "text-ink"}>{fromMinutes(endAt)}</b>
-                  {home && <span className="ml-1">· 귀가</span>}
+                  {home && <span className="ml-1">· 퇴근</span>}
                   {late && <span className="ml-1 text-[#b42318]">마감 {fromMinutes(endMin)} 넘음</span>}
                 </span>
                 <span>총 {km(t.totalDistanceM)}</span>
@@ -462,7 +469,7 @@ export function ResultView({
                 })()}
                 <li className="flex items-center gap-2 border-t border-line-soft px-1 pt-1.5 text-[12px] text-muted">
                   <span className="w-5 text-center">↩</span>
-                  {home ? `배송 끝 ${fromMinutes(endAt)} · 귀가` : `${v.end?.name ?? "창고"} ${v.end && v.depot && v.end.id !== v.depot.id ? "도착" : "복귀"} ${fromMinutes(t.back)}`}
+                  {home ? `배송 끝 ${fromMinutes(endAt)} · 퇴근` : `${v.end?.name ?? "창고"} ${v.end && v.depot && v.end.id !== v.depot.id ? "도착" : "복귀"} ${fromMinutes(t.back)}`}
                   {sc?.afterRest && !home && (
                     <span>
                       · <b className="text-ink">휴식</b> {fromMinutes(sc.afterRest.from)}~{fromMinutes(sc.afterRest.to)} (창고)

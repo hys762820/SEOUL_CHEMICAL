@@ -22,6 +22,8 @@ import { sendStateOf, type LinkLite } from "../_lib/send-progress";
 import { formatKg } from "../_lib/stops";
 import type { RoutedVehicle, Stop } from "../_lib/types";
 import { badge, btn, sectionTitle, rowToggle } from "./ui";
+import { parseWon, splitFreight, won } from "../_lib/freight";
+import { loadFreight, saveFreight } from "../actions";
 
 /** 펼치기 ▼ · ▲ (지도 보기 · 운행 줄 같은 모양 · 같은 자리) */
 const chevron = "w-3 text-center text-[11px] font-normal text-faint";
@@ -144,6 +146,38 @@ export function SendView({
   }
   for (const g of byDriver) g.list.sort((a, b) => (a.v.tripNo ?? 0) - (b.v.tripNo ?? 0));
 
+  // 운반비: 기사님 하루 총액 (운행이 몇 번이든 한 금액). 날짜를 바꾸면 그 날짜 것을 읽는다
+  const [freightOf, setFreightOf] = useState<{ date: string; amounts: Record<string, number>; error?: string } | null>(null);
+  useEffect(() => {
+    let off = false;
+    void loadFreight(date).then((r) => {
+      if (!off) setFreightOf(r.ok ? { date, amounts: r.amounts } : { date, amounts: {}, error: r.error });
+    });
+    return () => {
+      off = true;
+    };
+  }, [date]);
+  const freight = freightOf?.date === date ? freightOf.amounts : null;
+  const noFreight = freight ? byDriver.filter((g) => g.truckId && freight[g.truckId] == null).length : 0;
+  async function putFreight(truckId: string, amount: number | null): Promise<string | null> {
+    const r = await saveFreight(date, truckId, amount);
+    if (!r.ok) return r.error;
+    setFreightOf((f) => {
+      if (!f || f.date !== date) return f;
+      const amounts = { ...f.amounts };
+      if (amount == null) delete amounts[truckId];
+      else amounts[truckId] = amount;
+      return { ...f, amounts };
+    });
+    return null;
+  }
+  // 몫 미리 보기: 그 기사님 확정 운행의 실은 무게 비율 (배송 못 한 곳은 배차 이력에서 빼고 다시 나눈다)
+  const shareOf = (g: (typeof byDriver)[number]) => {
+    const amount = g.truckId && freight ? freight[g.truckId] : undefined;
+    if (amount == null) return null;
+    return splitFreight(amount, g.list.flatMap((r) => r.v.stops.map((x, i) => ({ key: `${r.v.id}|${i}`, kg: x.pieceKg }))));
+  };
+
   // 도로 거리·길을 못 받아 임시로 짠 운행: 보내기 전에 한 번 더 묻는다
   const tempOf = (list: typeof rows) => list.filter((r) => r.v.source === "estimate").length;
   const okTemp = (n: number) =>
@@ -236,6 +270,8 @@ ${how}`)) return;
             링크 복사 {sentN}/{rows.length}
           </span>
         )}
+        {rows.length > 0 && noFreight > 0 && <span className="text-[12px] font-normal text-[#b45309]">운반비 미입력 {noFreight}명</span>}
+        {freightOf?.error && <span className="text-[12px] font-normal text-[#b42318]">운반비를 못 읽었어요</span>}
         {rows.length > 0 && (
           <span className="ml-auto flex items-center gap-2">
             {toSend.length > 0 && !realSend && <span className="text-[12px] font-normal text-muted">모의 발송</span>}
@@ -245,7 +281,7 @@ ${how}`)) return;
               </button>
             )}
             <button type="button" className={btn.secondary} onClick={() => onPrint(rows.map((r) => r.v))}>
-              출고지시서 출력 (운행 {rows.length}개)
+              출고지시서 보내기 (운행 {rows.length}개)
             </button>
             <button type="button" className={`${btn.secondary} text-[#b42318]`} disabled={bulk || sending} onClick={() => onCancel(null, `${md(date)} 전체`)}>
               전체 확정 취소
@@ -338,9 +374,12 @@ ${how}`)) return;
                 })()}
                 {g.list.length > 1 && <span className="text-[12px] text-muted">운행 {g.list.length}개 · 링크 하나로 차례대로 보입니다</span>}
                 <span className="ml-auto flex items-center gap-2">
+                  {g.truckId && freight && (
+                    <FreightInput key={`${date}|${g.truckId}|${freight[g.truckId] ?? ""}`} name={g.name} value={freight[g.truckId] ?? null} onSave={(n) => putFreight(g.truckId!, n)} />
+                  )}
                   {said[g.key] && <span className={`text-[12px] ${said[g.key].startsWith("못") ? "font-semibold text-[#b42318]" : "text-[#1e7a3c]"}`}>{said[g.key]}</span>}
-                  <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 운행만 출고지시서 출력 (운행마다 한 쪽)`}>
-                    출력
+                  <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 운행만 출고지시서 인쇄·팩스·이메일 (운행마다 한 쪽)`}>
+                    출고지시서
                   </button>
                   {/* 진한 버튼은 위 [모든 기사님께 카톡 보내기] 하나만. 복사가 끝난 기사는 ✓ 로 바꿔 아직 안 한 기사만 눈에 띄게 */}
                   {allDone ? (
@@ -440,12 +479,14 @@ ${how}`)) return;
                     <li className="text-muted">창고 출발</li>
                     {v.stops.map((x, i) => {
                       const s = stopById[x.stopId];
+                      const share = shareOf(g)?.get(`${v.id}|${i}`);
                       return (
                         <li key={`${x.stopId}-${i}`} className="flex flex-wrap items-baseline gap-x-2">
                           <b className="w-5 text-right text-brand-navy tabular-nums">{i + 1}</b>
                           <span className="font-semibold text-ink">{s?.apartment ?? "(지워진 곳)"}</span>
                           {s?.address && <span className="text-muted">{s.address}</span>}
                           <span className="ml-auto text-muted tabular-nums">{formatKg(x.pieceKg)}</span>
+                          {share != null && <span className="w-[92px] text-right text-muted tabular-nums" title="운반비 몫 (실은 무게 비율 · 배송 못 한 곳은 배차 이력에서 빼고 다시 나눔)">{won(share)}</span>}
                         </li>
                       );
                     })}
@@ -461,5 +502,52 @@ ${how}`)) return;
       </div>
 
     </section>
+  );
+}
+
+/** 기사님 줄 운반비 칸: 그날 준 총액. 칸을 벗어나거나 Enter 를 누르면 저장, 비우면 지움 */
+function FreightInput({ name, value, onSave }: { name: string; value: number | null; onSave: (n: number | null) => Promise<string | null> }) {
+  const [text, setText] = useState(value == null ? "" : value.toLocaleString("ko-KR"));
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function commit() {
+    const n = parseWon(text);
+    if (n === undefined) {
+      setMsg("숫자만");
+      return;
+    }
+    if (n === value) {
+      setText(n == null ? "" : n.toLocaleString("ko-KR"));
+      setMsg(null);
+      return;
+    }
+    setBusy(true);
+    const err = await onSave(n);
+    setBusy(false);
+    setMsg(err ? "저장 못 함" : null);
+    if (err) setText(value == null ? "" : value.toLocaleString("ko-KR"));
+  }
+  return (
+    <label className="flex items-center gap-1.5 text-[12.5px] text-muted" title={`${name} 기사님께 이날 준 운반비 (운행 합). 실은 무게 비율로 나눠 배차 이력에 보여요`}>
+      운반비
+      <input
+        className={`h-9 w-[112px] rounded-md border px-2.5 text-right text-[13px] tabular-nums text-ink outline-none focus:border-brand-navy ${value == null ? "border-[#f5b400] bg-[#fffbeb]" : "border-line bg-white"}`}
+        inputMode="numeric"
+        placeholder="금액"
+        value={text}
+        disabled={busy}
+        aria-label={`${name} 운반비`}
+        onChange={(e) => {
+          setText(e.target.value);
+          setMsg(null);
+        }}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+        }}
+      />
+      원
+      {msg && <span className="font-semibold text-[#b42318]">{msg}</span>}
+    </label>
   );
 }

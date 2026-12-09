@@ -26,6 +26,10 @@ export type DraftSettings = {
   /** 기사 휴식 길이(분) */
   restLen?: number;
   endTime?: string;
+  /** 그 날짜에 담당자가 고른 오늘 나오는 기사 (기사 id). 없으면 아직 안 고름 (배차 계획 ① 기사님 고르기) */
+  driverIds?: string[];
+  /** 그날만 바꾼 차 톤수 (기사 id → kg). 기사 관리 톤수는 그대로 */
+  tonsOf?: Record<string, number>;
   /** 회사가 그 날짜에만 정한 기사 방면 (기사 id → 방면 묶음 id). 기사 정보는 안 바뀜 */
   areaToday?: Record<string, string>;
 };
@@ -90,6 +94,15 @@ export async function writeDraft(date: string, tab: string, settings: DraftSetti
   // 출발지: 창고 id 글자만, 5개까지
   if (settings.depotIds) settings = { ...settings, depotIds: (settings.depotIds as unknown[]).filter((x): x is string => typeof x === "string" && x.length <= 60).slice(0, 5) };
   if (settings.homeId != null && (typeof settings.homeId !== "string" || settings.homeId.length > 60)) settings = { ...settings, homeId: "" };
+  // 오늘 나오는 기사: id 글자만, 50명까지
+  if (settings.driverIds) settings = { ...settings, driverIds: (settings.driverIds as unknown[]).filter((x): x is string => typeof x === "string" && x.length <= 80).slice(0, 50) };
+  // 그날 톤수: 1~30톤(kg) 숫자만, 50명까지
+  if (settings.tonsOf) {
+    const clean = Object.entries(settings.tonsOf as Record<string, unknown>)
+      .filter(([k, v]) => k.length <= 80 && typeof v === "number" && Number.isFinite(v) && v >= 1000 && v <= 30000)
+      .slice(0, 50);
+    settings = { ...settings, tonsOf: Object.fromEntries(clean) as Record<string, number> };
+  }
   // 기사별 오늘 최대: 1~5 숫자만, 50명까지
   if (settings.tripsOf) {
     const clean = Object.entries(settings.tripsOf as Record<string, unknown>)

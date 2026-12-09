@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { getAllowedUser } from "@/lib/auth/session";
 import { DriverScreen, DriverShell } from "@/app/(app)/quote/delivery/_components/driver-screen";
 import { coordsOf } from "@/app/(app)/quote/delivery/_lib/driver-geo";
+import { driverPlaceState } from "@/app/(app)/quote/delivery/_lib/place-check-db";
 import { resolveDayLink } from "@/app/(app)/quote/delivery/_lib/day-link-db";
 import { driverInitial } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
 import { TOKEN_RE } from "@/app/(app)/quote/delivery/_lib/driver-view";
@@ -48,11 +49,15 @@ async function Screen({ params }: { params: Promise<{ token: string }> }) {
   const coords = await coordsOf(r.addrs.map((s) => s.addr));
   // 싣는 창고 (출발지 여러 곳). 옛 링크거나 못 찾으면 기본 창고
   const depotCoord = r.depot ? (await coordsOf([r.depot.addr]))[0] : null;
+  // 도착 위치 확인 (기사 관리에서 기사님마다 켬 + 동의). 못 읽으면 꺼진 것으로
+  const place = await driverPlaceState(r.truckId).catch(() => ({ check: false, ask: false }));
   return (
     <DriverScreen
       token={tripToken}
       trip={day ? { day: token, n: day.n, total: day.total, hasNext: day.hasNext } : undefined}
       initial={r.view}
+      checkPlace={place.check}
+      askConsent={place.ask}
       coords={Object.fromEntries(r.addrs.map((s, i) => [s.seq, coords[i]]))}
       depot={r.depot && depotCoord ? { name: r.depot.name, ...depotCoord } : { name: DEPOT.name, ...DEPOT.coord }}
     />

@@ -53,15 +53,13 @@ export type IssueCode =
   | "no-address" // 상세주소 없음
   | "unknown-weight" // 규격이 kg 숫자가 아님 (톤백, 17리터 등) 또는 수량 없음
   | "parcel" // 하차 방식이 택배
-  | "geocode-failed" // 주소로 좌표를 못 찾음
-  | "out-of-area"; // 배차 권역 밖 (제주, 경북 등)
+  | "geocode-failed"; // 주소로 좌표를 못 찾음
 
 export const ISSUE_LABEL: Record<IssueCode, string> = {
   "no-address": "주소 없음",
   "unknown-weight": "무게 확인",
   parcel: "택배",
   "geocode-failed": "좌표 못 찾음",
-  "out-of-area": "권역 밖",
 };
 
 /** 주소 확인 필요 표의 줄마다: 할 일(짧게)과 마우스를 올리면 보이는 설명 */
@@ -70,14 +68,12 @@ export const ISSUE_ACTION: Record<IssueCode, string> = {
   "unknown-weight": "무게 넣기",
   parcel: "택배 · 하차 바꾸거나 ✕",
   "geocode-failed": "주소 고쳐서 검색",
-  "out-of-area": "권역 고르기",
 };
 export const ISSUE_HELP: Record<IssueCode, string> = {
   "no-address": "주소가 비어 있어요. 주소를 넣고 [검색]으로 확인한 뒤 [반영]을 누르세요.",
   "unknown-weight": "규격이 kg 숫자가 아니라 무게를 몰라요 (톤백·리터 등). 무게(kg)를 넣고 [반영]을 누르세요.",
   parcel: "하차 방식이 택배라 배차에서 뺐어요. 트럭으로 갈 거면 하차를 바꾸고 [반영], 아니면 [✕]로 빼세요.",
   "geocode-failed": "지도에서 이 주소의 위치를 못 찾았어요. 번지보다 도로명 주소가 잘 찾아져요. [검색]으로 고른 뒤 [반영]을 누르세요.",
-  "out-of-area": "배송 권역 밖 주소예요. 직접 갈 거면 권역을 고르고 [반영]을 누르세요.",
 };
 
 /** 배송지 하나. 같은 아파트의 여러 견적을 합친 것. */

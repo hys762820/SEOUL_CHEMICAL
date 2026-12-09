@@ -3,19 +3,19 @@
 // 회사는 지정된 기사님들에게 배차한다 (2차 미팅: 회사가 지정한 기사, 4.7톤·5톤).
 // - 기사마다 차 톤수(4.5 / 4.7 / 5톤)가 있다. 노선에 실은 양이 차 톤수보다 많으면 그 기사에게 줄 수 없다.
 //   기사별 담당 지역은 없다 (3차 미팅: 사무실이 배치). 예전 '주 방면' 값은 읽기만 하고 쓰지 않는다.
-// - 기사 1명은 하루 K노선까지 돈다 (1노선 → 창고 복귀 → 다시 싣고 2노선 …).
-// - 2노선부터는 복귀 마감 안에 돌아올 수 있어야 준다.
-//   용달은 마지막 운행 뒤 창고에 오지 않고 귀가하므로, 그 운행의 마지막 하차가 마감 안에 끝나면 된다.
+// - 기사 1명은 하루 K노선까지 돈다 (보통 1노선. 2노선이면 창고 복귀 → 다시 싣고 2노선). 마지막 노선 뒤에는 퇴근.
+// - 2노선부터는 마감 안에 마지막 하차를 끝낼 수 있어야 준다.
+//   마지막 운행 뒤 창고에 오지 않고 퇴근하므로, 그 운행의 마지막 하차가 마감 안에 끝나면 된다.
 // - 긴급은 기사가 모자랄 때만 본다 (assignTripsUrgentIfShort). 다 보낼 수 있으면 긴급을 따지지 않고
 //   효율대로 배정하고(그날 가는 건 같으니 시간은 전화로 맞춘다), 못 보내는 노선이 생기면 긴급이 없는 노선부터 남긴다.
 // - 같은 우선순위 안에서는 오래 걸리는 노선부터 준다. 기사는 이 순서로 고른다:
 //   1) 약속 시간에 안 늦는 기사 (그런 기사가 있으면 그중에서만. 모두 늦으면 가장 덜 늦는 기사)
-//   2) 그중 정직원 (구분 미정 포함). 용달은 정직원이 못 할 때만 (용달비)
+//   2) 그중 기사님 (시즌 고정, 구분 미정 포함). 용달은 기사님이 못 할 때만 (회당 운임)
 //   3) 그중 가장 일찍 끝나는 기사 (큰 차를 작은 짐에 쓰거나 오래 기다리면 조금 늦은 것으로 친다)
 // - 약속 시간대가 있으면: 마감이 이른 노선부터 주고, 늦게 받는 곳(오후 등)이 있는 노선은 뒤로 미룬다.
 // - 추천을 계산할 때는 기사를 필요한 만큼 늘려서, 몇 명이 필요한지 센다 (grow).
 
-import { planDay, type DayPlan, type Rest, type RestSpot, type Timeline } from "./dispatch";
+import { canCarry, planDay, type DayPlan, type Rest, type RestSpot, type Timeline } from "./dispatch";
 import type { PlannedVehicle } from "./types";
 
 export type Driver = {
@@ -46,8 +46,10 @@ export type DriverDetails = {
   totalKg?: number;
   /** 직영 / 용차 */
   employment?: "direct" | "contract";
-  /** 위치 수집 동의한 날 (YYYY-MM-DD) */
+  /** 위치 수집 동의한 날 (YYYY-MM-DD). 기사님이 기사 화면에서 [동의합니다]를 누르면 자동으로 들어간다 */
   locationConsentOn?: string;
+  /** 도착 위치 확인 켜짐 (동의한 날이 있어야 위치를 읽음 · place-check.ts) */
+  arriveCheck?: boolean;
   memo?: string;
 };
 
@@ -84,10 +86,13 @@ type Truck = {
   day?: DayPlan;
 };
 
-/** 마지막 운행 뒤 창고에 오지 않고 귀가하는 기사 (용달). 구분 미정은 정직원처럼 복귀로 본다 */
-export const goesHome = (d: { employment?: Driver["employment"] }) => d.employment === "contract";
-/** 그날 일이 끝나는 시각: 용달은 마지막 하차 끝(귀가), 나머지는 창고 도착 */
-export const workEndOf = (k: { employment?: Driver["employment"]; endMin: number; doneMin?: number }) => (goesHome(k) && k.doneMin != null ? k.doneMin : k.endMin);
+/** 용달 (그때그때 불러 회당 운임). 기사님(시즌 고정 · 월 정산)보다 뒤에 배정한다 */
+export const isContract = (d: { employment?: Driver["employment"] }) => d.employment === "contract";
+/**
+ * 그날 일이 끝나는 시각 = 마지막 운행의 마지막 하차 끝.
+ * 기사님·용달 모두 마지막 운행 뒤 창고에 오지 않고 퇴근한다 (회사 답변 2026-12-09: 보통 1회 납품 뒤 퇴근)
+ */
+export const workEndOf = (k: { endMin: number; doneMin?: number }) => k.doneMin ?? k.endMin;
 
 export type Assignment = {
   trucks: Truck[];
@@ -163,10 +168,15 @@ export function assignTrips(
       return leave?.length ? leave[leave.length - 1] : finish(k);
     };
     // 첫 노선은 마감을 넘어도 준다 (안 그러면 먼 곳은 영영 못 간다). 2노선부터는 마감 안에 끝나야 한다.
-    // 정직원·구분 미정: 창고 도착이 마감 안. 용달: 이 운행이 마지막이 되므로 마지막 하차 끝이 마감 안 (귀가)
-    const inTime = (k: Truck) => k.trips.length === 0 || rules.endMin == null || (goesHome(k) ? lastDone(k) : finish(k)) <= rules.endMin;
-    const fits = (k: Truck) => k.capacityKg >= t.loadKg;
-    const free = trucks.filter((k) => fits(k) && k.trips.length < maxTripsOf(rules, k.id) && inTime(k));
+    // 이 운행이 마지막이 되고 마지막 하차 뒤 퇴근하므로, 마지막 하차 끝이 마감 안이면 된다
+    const inTime = (k: Truck) => k.trips.length === 0 || rules.endMin == null || lastDone(k) <= rules.endMin;
+    // 실을 수 있는 기사: 톤수 안이 먼저, 없으면 한 곳만 싣는 운행은 10%까지 넘는 기사도 (경고는 화면에서)
+    const oneStop = t.stops.length === 1;
+    const fitsStrict = (k: Truck) => canCarry(k.capacityKg, t.loadKg);
+    const fits = (k: Truck) => canCarry(k.capacityKg, t.loadKg, oneStop);
+    const open = (k: Truck) => k.trips.length < maxTripsOf(rules, k.id) && inTime(k);
+    const strict = trucks.filter((k) => fitsStrict(k) && open(k));
+    const free = strict.length ? strict : trucks.filter((k) => fits(k) && open(k));
     // 약속 시간: 이 기사에게 주면 늦는 시간·기다리는 시간 (분)
     const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
     const windowOf = (k: Truck) => {
@@ -183,14 +193,14 @@ export function assignTrips(
       const w = windowOf(k);
       return k.endMin + (k.capacityKg - t.loadKg) / 100 + w.late * 3 + w.wait * 0.5;
     };
-    // 1) 약속에 안 늦는 기사 (모두 늦으면 가장 덜 늦는 기사) → 2) 정직원 → 3) 가장 일찍 끝나는 기사
+    // 1) 약속에 안 늦는 기사 (모두 늦으면 가장 덜 늦는 기사) → 2) 기사님 (용달은 뒤) → 3) 가장 일찍 끝나는 기사
     const leastLate = Math.min(...free.map((k) => windowOf(k).late));
     const pool1 = free.filter((k) => windowOf(k).late === leastLate);
-    const staff = pool1.filter((k) => !goesHome(k));
+    const staff = pool1.filter((k) => !isContract(k));
     const pool = staff.length ? staff : pool1;
     let pick: Truck | undefined = pool.sort((x, y) => score(x) - score(y))[0];
     // 추천 계산: 줄 기사가 없거나, 있어도 약속에 늦으면 새 기사(5톤)를 더해 본다
-    if (opts.grow && opts.grow.capacityKg >= t.loadKg && (!pick || windowOf(pick).late > 0)) {
+    if (opts.grow && canCarry(opts.grow.capacityKg, t.loadKg, oneStop) && (!pick || windowOf(pick).late > 0)) {
       const fresh: Truck = { id: `추가-${trucks.length + 1}`, name: `추가 기사 ${trucks.length - drivers.length + 1}`, capacityKg: opts.grow.capacityKg, regions: [], trips: [], endMin: opts.departMin, vs: [] };
       if (!pick || windowOf(fresh).late < windowOf(pick).late) {
         pick = fresh;
@@ -399,7 +409,7 @@ export function chooseRegionPlans(
   return { vehicles: current().map((v, i) => ({ ...v, id: `t${i + 1}` })), capOf: choice };
 }
 
-/** 기본 기사 3명 (3차 미팅: 정직원 3명, 기사별 담당 지역 없음). 회사 기사 정보를 받으면 화면에서 바꾼다. */
+/** 기본 기사 3명 (3차 미팅: 기사 3명, 기사별 담당 지역 없음). 회사 기사 정보를 받으면 화면에서 바꾼다. */
 export const DEFAULT_DRIVERS: Driver[] = [
   { id: "d1", name: "기사 1", capacityKg: 5000, regions: [], active: true },
   { id: "d2", name: "기사 2", capacityKg: 5000, regions: [], active: true },
@@ -408,7 +418,7 @@ export const DEFAULT_DRIVERS: Driver[] = [
 
 /**
  * 오늘 켤 기사 수를 need 명에 맞춘다.
- *  - 모자라면: 꺼진 정직원(·구분 미정) 기사를 켠다. 용달은 연락해 봐야 하므로 저절로 켜지 않는다.
+ *  - 모자라면: 꺼진 기사님(·구분 미정)를 켠다. 용달은 연락해 봐야 하므로 저절로 켜지 않는다.
  *    그래도 모자라면: 꺼진 용달이 있으면 그대로 두고(화면에 '용달 N명 더 필요'), 없으면 새 기사(5톤)를 더한다
  *  - 남으면: 용달부터, 그다음 뒤 순서부터 끈다
  * 기사 목록(이름·톤수)은 그대로 두고 '오늘' 켜짐만 바꾼다.
@@ -428,7 +438,7 @@ export function fitDrivers(drivers: Driver[], need: number): Driver[] {
     return next;
   }
   let count = on.length;
-  // 꺼진 기사 중 정직원 → 구분 미정 순, 같으면 앞 순서부터 켠다 (용달은 켜지 않음)
+  // 꺼진 기사 중 기사님 → 구분 미정 순, 같으면 앞 순서부터 켠다 (용달은 켜지 않음)
   const rank = (d: Driver) => (d.employment === "direct" ? 0 : 1);
   const off = next
     .map((d, i) => ({ d, i }))
@@ -450,7 +460,6 @@ export function fitDrivers(drivers: Driver[], need: number): Driver[] {
   return next;
 }
 
-const isContract = (d: Driver) => d.employment === "contract";
 
 /** 추천 인원보다 모자랄 때 연락해 볼 용달 기사 (꺼진 용달) */
 export function contractToCall(drivers: Driver[], need: number): { short: number; candidates: Driver[] } {

@@ -20,4 +20,18 @@ describe("출고 지시서", () => {
     const html = releaseOrderHtml({ deliveryDate: "2026-12-09", weekday: "수", departOf: {}, vehicles: [trip(["u"])], stopById: { u: stop("u", "경기 시흥시 가상로 3", "지하") } });
     expect(html).toContain("(지하 · 독차)");
   });
+
+  it("제목은 'n번째 운행', 다음 운행이 있으면 창고 복귀 · 마지막이면 배송 끝 · 퇴근", () => {
+    const byId = { a: stop("a", "경기 시흥시 가상로 1"), b: stop("b", "경기 시흥시 가상로 2") };
+    const one = { ...trip(["a"]), id: "기사A · 1노선", truckId: "t1", tripNo: 1, driverName: "기사A" } as RoutedVehicle;
+    const two = { ...trip(["b"]), id: "기사A · 2노선", truckId: "t1", tripNo: 2, driverName: "기사A" } as RoutedVehicle;
+    const html = releaseOrderHtml({ deliveryDate: "2026-12-09", weekday: "수", departOf: {}, vehicles: [one, two], stopById: byId });
+    expect(html).toContain("<small>기사A · 1번째 운행</small>");
+    expect(html).not.toContain("노선</small>");
+    const [p1, p2] = html.split("<section>").slice(1);
+    expect(p1).toContain("<th>창고 복귀</th>");
+    expect(p2).toContain("<th>배송 끝</th>");
+    expect(p2).toContain(" · 퇴근");
+    expect(html).not.toContain("복귀 예정");
+  });
 });

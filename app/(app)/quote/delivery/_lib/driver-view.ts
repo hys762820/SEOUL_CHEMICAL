@@ -2,6 +2,7 @@
 // 기사 화면에는 필요한 칸만 보낸다 (다른 기사·문자 기록·학습표·기사 휴대폰 없음).
 
 import { CANCEL_MARK, computeRoute, dayStart, isCancelled, type LinkRoute, type MsgKind, type Place, type StopStatus, type Window } from "./driver-core";
+import type { PlaceAlert } from "./place-check";
 import { windowLabel } from "./time-window";
 
 export const TOKEN_RE = /^[0-9a-f]{32}$/;
@@ -286,6 +287,8 @@ export type OfficeState = {
   now: number;
   links: OfficeLinkView[];
   alerts: OfficeAlert[];
+  /** 도착 위치가 주소와 먼 곳 ([확인] 전). 화면 가운데 빨간 알림 */
+  placeAlerts: PlaceAlert[];
   messages: OfficeMessage[];
   drivers: OfficeDriver[];
   tmapKey: boolean;
@@ -347,6 +350,8 @@ export type HistoryStop = {
   note: string | null;
   /** 품목 · 수량 (예: '염화칼슘 25kg×60포'). 2026-12-08 전 기록엔 없음 */
   items?: string;
+  /** 이곳 운반비 몫 (원). 읽을 때 계산 (freight.ts). 그날 운반비를 안 넣었으면 없음 */
+  freight?: number;
 };
 export type HistoryRoute = {
   token: string;
@@ -361,6 +366,8 @@ export type HistoryRoute = {
   photos?: Record<number, number>;
   /** 이 운행 짐을 실은 창고 이름 (없으면 기본 창고) */
   depotName?: string | null;
+  /** 그날 이 기사님 운반비 총액 (원, 운행 합). 안 넣었으면 없음 */
+  freightTotal?: number;
 };
 
 /** 모든 곳이 완료·못 내림·빠짐이면 기록할 곳 목록과 끝난 시각, 아니면 null. 주소·전화는 넣지 않는다 */

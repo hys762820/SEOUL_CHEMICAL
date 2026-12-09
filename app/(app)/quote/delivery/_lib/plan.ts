@@ -7,7 +7,7 @@
 
 import { DEPOT, REGIONS } from "./regions";
 import { estimateLeg, orderForWindows, planVehicles, planDay, roadMinutes, timeline, TRUCK_MAX_KG, type Rest, type RestSpot, type Timeline } from "./dispatch";
-import { assignTripsUrgentIfShort, chooseRegionPlans, daySchedule, fitDrivers, type Assignment, type Driver, type FleetRules, type TripSchedule } from "./fleet";
+import { assignTripsUrgentIfShort, chooseRegionPlans, daySchedule, fitDrivers, isContract, maxTripsOf, type Assignment, type Driver, type FleetRules, type TripSchedule } from "./fleet";
 import type { LatLng, Leg, PlannedVehicle, Stop } from "./types";
 
 /** 계획 단계 주행 시간 여유 배수 */
@@ -68,12 +68,12 @@ export type Plan = {
   /** 실제 경로를 받아야 하는 노선 (오늘 기사용 + 추천용, 중복 포함 가능) */
   routeTrips: PlannedVehicle[];
   /**
-   * 지금 켠 기사로 다 못 가거나 약속에 늦는 운행이 있을 때 고치는 법 (없으면 null).
-   * turnOn: 꺼진 기사 중 켜면 되는 기사 (정직원 먼저, 톤수·마감·약속까지 보고 한 명씩 더해 본 것).
-   * short: 그 기사를 다 켜도 모자라 더 필요한 5톤 기사 수 (용달 부르기).
+   * 오늘 나오는 기사로 다 못 가거나 약속에 늦는 운행이 있을 때 고치는 법 (없으면 null).
+   * twice: 2번 돌면 되는 기사님 (톤수·마감·약속까지 보고 한 명씩 늘려 본 것).
+   * short: 그래도 모자라 더 필요한 5톤 기사 수 (용달 부르기).
    * late: 지금 약속에 늦는 운행 수 / stillLate: 기사를 늘려도 늦는 운행 수 (담당자가 보낼지 고른다)
    */
-  fix: { turnOn: Driver[]; short: number; late: number; stillLate: number } | null;
+  fix: { twice: Driver[]; short: number; late: number; stillLate: number } | null;
   /**
    * 지금보다 적은 기사로도 다 되면 그 수 (없으면 null). 기사별 '오늘 최대'·톤수·마감·약속까지 보고
    * fitDrivers 로 줄여 본 기사로 실제 배정해 본다. [n명으로도 됨 · 맞추기] 버튼이 이 수로 맞춘다.
@@ -232,34 +232,36 @@ export function buildPlan(input: PlanInput): Plan {
   const rec = assignTripsUrgentIfShort(plan5, [], rules, { departMin, durationOf, urgentCount, ...windowOpts, grow: { capacityKg: TRUCK_MAX_KG } });
   const used = rec.trucks.filter((k) => k.trips.length > 0);
 
-  // 지금 켠 기사로 다 못 가거나 약속에 늦으면: 꺼진 기사(정직원 먼저)를 한 명씩 더해 보며 가장 많이 나아지는 기사를 고른다.
+  // 오늘 나오는 기사(담당자가 먼저 고름)로 다 못 가거나 약속에 늦으면 이 순서로 해결을 찾는다:
+  //  1) 기사님 2번 돌기 (보통 하루 1번. 가장 많이 나아지는 기사님부터 하나씩)  2) 그래도 남으면 용달 몇 명 (회당 운임이라 마지막)
+  // 고르지 않은 기사는 그날 못 나오는 분이라 켜라고 하지 않는다
   // 못 가는 운행 1개를 늦는 운행보다 훨씬 크게 친다
   const badOf = (a: Assignment) => a.unassigned.length * 1000 + a.late.length;
   let fix: Plan["fix"] = null;
   if (badOf(preview) > 0) {
     const asgOpts = { departMin, durationOf, urgentCount, ...windowOpts, taken };
-    const left = (list: Driver[]) => badOf(assignTripsUrgentIfShort(trips, list, rules, asgOpts));
-    const rank = (d: Driver) => (d.employment === "contract" ? 1 : 0);
-    const off = input.drivers.filter((d) => !d.active).sort((a, b) => rank(a) - rank(b) || b.capacityKg - a.capacityKg);
+    let tripsOf = { ...rules.tripsOf };
+    const left = (list: Driver[], t = tripsOf) => badOf(assignTripsUrgentIfShort(trips, list, { ...rules, tripsOf: t }, asgOpts));
     const on = [...active];
-    const turnOn: Driver[] = [];
     let now = badOf(preview);
+    // 켠 기사님 중 오늘 1번인 분을 2번으로 늘려 본다
+    const twice: Driver[] = [];
     while (now > 0) {
       let best: { d: Driver; n: number } | null = null;
-      for (const d of off) {
-        if (turnOn.includes(d)) continue;
-        const n = left([...on, d]);
+      for (const d of on) {
+        if (isContract(d) || maxTripsOf({ ...rules, tripsOf }, d.id) >= 2) continue;
+        const n = left(on, { ...tripsOf, [d.id]: 2 });
         if (n < now && (!best || n < best.n)) best = { d, n };
       }
       if (!best) break;
-      turnOn.push(best.d);
-      on.push(best.d);
+      twice.push(best.d);
+      tripsOf = { ...tripsOf, [best.d.id]: 2 };
       now = best.n;
     }
     // 그래도 남으면 새 5톤 기사(용달)를 더해 본다. 새 기사로도 늦는 운행은 누가 가도 늦는 것
-    const grown = now > 0 ? assignTripsUrgentIfShort(trips, on, rules, { ...asgOpts, grow: { capacityKg: TRUCK_MAX_KG } }) : null;
+    const grown = now > 0 ? assignTripsUrgentIfShort(trips, on, { ...rules, tripsOf }, { ...asgOpts, grow: { capacityKg: TRUCK_MAX_KG } }) : null;
     const short = grown ? grown.trucks.filter((k) => k.id.startsWith("추가-") && k.trips.length > 0).length : 0;
-    fix = { turnOn, short, late: preview.late.length, stillLate: grown ? grown.late.length : now };
+    fix = { twice, short, late: preview.late.length, stillLate: grown ? grown.late.length : now };
   }
   // 지금보다 적은 기사로도 다 되는지: 추천 수부터 한 명씩 늘려 보며, 줄인 기사로 못 가는·늦는 운행이 없는 가장 작은 수
   // (추천은 설정 줄 하루 최대로 센다. 기사별 '오늘 최대'로 줄였으면 추천 수로는 모자랄 수 있다)
@@ -293,7 +295,7 @@ export function buildPlan(input: PlanInput): Plan {
       urgent: list.filter((s) => input.isUrgent(s.id)).length,
     };
   };
-  const rows: RegionRow[] = [...REGIONS.map((r) => rowOf(r.id, r.name, r.color)), rowOf("", "권역 모름", "#98a2b3")].filter((x) => x.count > 0);
+  const rows: RegionRow[] = [...REGIONS.map((r) => rowOf(r.id, r.name, r.color)), rowOf("", "권역 없음", "#98a2b3")].filter((x) => x.count > 0);
 
   return {
     rows,
