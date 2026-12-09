@@ -174,7 +174,13 @@ function ConditionsTab({ notice, summary }: { notice: NoticeRow; summary: Summar
 
   return (
     <div className="mt-3">
-      <ConditionsTable compact groups={conditions} emptyLabel={!hasFields ? "요약 전이라 비어 있는 항목" : emptySummary ? "AI가 읽지 못한 항목" : "공고서에 없는 항목"} />
+      {/* 빈 칸이 '찾지 못함'인지 '아직 안 읽음'인지 알 수 있게, 요약이 없거나 하나도 못 읽었을 때만 알린다. */}
+      {(!hasFields || emptySummary) && (
+        <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+          {!hasFields ? "아직 AI 요약이 없어 조달청 값만 나옵니다. 요약은 전체 화면에서 만듭니다." : "AI가 PDF에서 조건을 하나도 찾지 못했습니다. 첨부파일을 직접 확인해 주세요."}
+        </p>
+      )}
+      <ConditionsTable compact groups={conditions} />
     </div>
   );
 }
