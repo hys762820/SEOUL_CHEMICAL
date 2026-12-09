@@ -470,7 +470,7 @@ function ReceiptSheet({
         {text("floorInfo", "지상/지하", "", { list: "sheet-floors" })}
         {amount("undergroundTruckFee", "지하독차(원)")}
         {amount("deliveryFee", "배송료(원)")}
-        {text("specialNote", "특이사항")}
+        {/* 특이사항은 비고에 합쳤다(2026-12-09 담당자 요청, mergeSpecialIntoMemo) */}
         {/* 발주일: 배차 쪽 값이라 옆 세 칸과 같은 옅은 회색. 넣고 '수정 저장'하면 '발주 확정'이 자동으로 체크된다. 옆 세 칸은 배차 탭에서 정하는 값이라 여기서는 보기만 한다. */}
         <Pair label="발주일" tone="grey" error={errors.orderDate} title="발주일을 넣고 저장하면 '발주 확정'이 자동으로 체크됩니다.">
           {readOnly ? (
@@ -498,7 +498,7 @@ function ReceiptSheet({
             <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{value}</span>
           </Pair>
         ))}
-        {text("memo", "비고", "min-[900px]:col-span-5")}
+        {text("memo", "비고", "min-[900px]:col-span-7")}
       </div>
 
       <div className="overflow-x-auto">

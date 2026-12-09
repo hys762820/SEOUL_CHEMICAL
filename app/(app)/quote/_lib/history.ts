@@ -1,7 +1,7 @@
 // 이력관리 화면과 내보내기가 함께 쓰는 검색 조건과 표시 값
 
 import { parseDateInput, phoneDigits, withCommas } from "./format";
-import { unloadLabel, type ReceiptInput } from "./receipt";
+import { mergeSpecialIntoMemo, unloadLabel, type ReceiptInput } from "./receipt";
 import type { Cell, Sheet } from "./xlsx";
 
 /** 한 페이지에 보여 줄 접수 수. 화면을 내리지 않고 볼 수 있게 기본은 10건이다. */
@@ -461,6 +461,10 @@ export function receiptsSheet(records: ReceiptRecord[]): Sheet {
 
 /** 저장된 접수를 입력 칸 모양(글자)으로 바꾼다. 접수 상세에서 고칠 때 쓴다. */
 export function inputFromRecord(r: ReceiptRecord): ReceiptInput {
+  return mergeSpecialIntoMemo(inputFromRecordRaw(r));
+}
+
+function inputFromRecordRaw(r: ReceiptRecord): ReceiptInput {
   const text = (value: string | null) => value ?? "";
   const number = (value: number | null) => (value === null ? "" : withCommas(String(value)));
   return {

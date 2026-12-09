@@ -78,6 +78,20 @@ export type ReceiptInput = CustomerFields & {
   items: ItemInput[];
 };
 
+/**
+ * 특이사항을 비고로 합친다(2026-12-09 담당자 요청: 특이사항 칸을 없애고 비고에 쓴다).
+ * 예전 접수 · 임시저장에 특이사항이 있으면 비고 앞에 " / "로 붙인다(비고의 다른 메모 · 임의단가 메모와 같은 구분).
+ * 접수 상세에서 저장하면 특이사항 열은 비고, 비고 열에 합친 글자가 들어간다.
+ */
+export function mergeSpecialIntoMemo<T extends { specialNote?: string; memo: string }>(input: T): T {
+  const special = (input.specialNote ?? "").trim();
+  if (!special) return input;
+  const memo = input.memo.trim();
+  // 비고에 같은 말이 이미 있으면(예: 둘 다 '없음') 한 번만
+  if (memo.split(" / ").some((part) => part.trim() === special)) return { ...input, specialNote: "", memo };
+  return { ...input, specialNote: "", memo: [special, memo].filter(Boolean).join(" / ") };
+}
+
 export const EMPTY_ITEM: ItemInput = {
   product: "",
   spec: "",

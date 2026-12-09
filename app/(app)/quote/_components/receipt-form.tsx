@@ -18,6 +18,7 @@ import { phoneDigits, withCommas } from "../_lib/format";
 import {
   EMPTY_ITEM,
   PAYMENT_SUGGESTIONS,
+  mergeSpecialIntoMemo,
   PRODUCTS,
   SPECS,
   UNLOAD_METHODS,
@@ -307,7 +308,7 @@ export function ReceiptForm({ today }: { today: string }) {
   function resume(draft: Draft) {
     latestPick.current += 1;
     draftId.current = draft.id;
-    const restored = { ...emptyReceipt(today), ...draft.input, items: draft.input.items.map(upgradeItem) };
+    const restored = mergeSpecialIntoMemo({ ...emptyReceipt(today), ...draft.input, items: draft.input.items.map(upgradeItem) });
     setVatMode(draft.vatMode ?? "excluded");
     setChecked([]);
     setInput(restored);
@@ -818,8 +819,9 @@ export function ReceiptForm({ today }: { today: string }) {
                 <div className="grid grid-cols-1 items-start gap-4 min-[720px]:grid-cols-3">
                   {money("undergroundTruckFee", "지하독차 비용(원)")}
                   {money("deliveryFee", "배송료(원)")}
-                  <Field label="특이사항" hl="conditions">
-                    <GrowingTextarea value={input.specialNote} onChange={(v) => set("specialNote", v)} />
+                  {/* 특이사항 칸은 없앴다(2026-12-09 담당자 요청): 특이사항도 비고에 쓴다 */}
+                  <Field label="비고" hl="remarks">
+                    <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                   </Field>
                 </div>
               </div>
@@ -835,9 +837,6 @@ export function ReceiptForm({ today }: { today: string }) {
                       <option key={option} value={option} />
                     ))}
                   </datalist>
-                </Field>
-                <Field label="비고" hl="remarks">
-                  <GrowingTextarea value={input.memo} onChange={(v) => set("memo", v)} />
                 </Field>
               </div>
             </div>
