@@ -44,7 +44,7 @@ export async function NewsCard({ delay = 0, className = "" }: { delay?: number; 
                   <span className={`${LEAD} ${IMPORTANCE[item.importance]}`}>{item.importance}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] leading-snug font-semibold tracking-[-0.015em] text-ink group-hover:text-brand-navy">{item.title}</span>
-                    <span className="block truncate text-[11.5px] text-faint">
+                    <span className="block truncate text-[10.5px] font-light text-faint">
                       {[item.press, when, item.region, item.isGov ? "정부 발표" : null].filter(Boolean).join(" · ")}
                     </span>
                   </span>

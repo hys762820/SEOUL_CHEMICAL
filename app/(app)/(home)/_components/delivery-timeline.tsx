@@ -2,8 +2,8 @@
 
 // 배송 시간대(오늘 배차 카드). 2026-12-09 담당자 요청으로 다시 디자인: 깔끔하게.
 //   - 위 줄: '배송 시간대' · 범례(완료 · 실패 · 다음 · 남음) · '배송지별 시간 보기 ›'
-//   - 아래: 2px 선 위에 곳마다 작은 점(완료 하늘 · 실패 분홍 · 남음 옅은 회색, 다음 배송 연두), 선 아래 2시간마다 시각 눈금.
-//   - 지금: 얇은 남색 세로선과 그 위 작은 시각(1분마다 움직임). 지난 시간만큼 선이 옅은 하늘색으로 차오른다.
+//   - 아래: 2px 선 위에 곳마다 작은 점(완료 남색 · 실패 분홍 · 남음 옅은 회색, 다음 배송 연두), 선 아래 2시간마다 시각 눈금.
+//   - 지금: 얇은 남색 세로선과 그 위 작은 시각(1분마다 움직임). 지난 시간만큼 선이 옅은 남색으로 차오른다.
 //   - 점에 마우스를 올리면(또는 키보드로 가면) 말풍선: 시각 · 곳 · 상태.
 // '지금'은 브라우저에서 계산한다(서버와 시각이 달라 화면이 어긋나지 않게).
 
@@ -26,7 +26,7 @@ function seoulNowMin(): number {
   return Number(p.hour) * 60 + Number(p.minute);
 }
 
-/** 점 색(카드의 원형 진행과 같은 색): 완료 하늘 · 실패 분홍 · 남음 옅은 회색 작은 점(흰 동그라미 없음). 다음 배송은 연두 */
+/** 점 색(카드의 원형 진행과 같은 색): 완료 남색 · 실패 분홍 · 남음 옅은 회색 작은 점(흰 동그라미 없음). 다음 배송은 연두 */
 const STATUS = {
   done: { label: "배송완료", color: C.done, tag: TAG.done },
   failed: { label: "배송실패", color: C.failed, tag: TAG.failed },
@@ -82,7 +82,7 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
       <div className="relative mx-1 mt-1 h-[40px]">
         <span className="absolute inset-x-0 top-[19px] h-[2px] rounded-full" style={{ background: C.track }} aria-hidden="true" />
         <span
-          className="absolute left-0 top-[19px] h-[2px] rounded-full bg-[#bfe2f4]"
+          className="absolute left-0 top-[19px] h-[2px] rounded-full bg-[#cdd5e6]"
           style={{ width: now === null ? "0%" : `${pct(now)}%`, transition: "width 1.2s cubic-bezier(0.2,0.7,0.2,1)" }}
           aria-hidden="true"
         />

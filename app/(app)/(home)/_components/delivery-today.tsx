@@ -163,8 +163,8 @@ function TripRow({ t, href }: { t: DeliveryTrip; href: string }) {
               <Chip tone={st.tone}>{st.label}</Chip>
             </span>
           </span>
-          <span className="mt-1.5 flex items-center gap-2.5">
-            <span className="flex h-2 flex-1 gap-px overflow-hidden rounded-full" style={{ background: C.track }} aria-hidden="true">
+          <span className="mt-2 flex items-center gap-2.5">
+            <span className="flex h-1 flex-1 gap-px overflow-hidden rounded-full" style={{ background: C.track }} aria-hidden="true">
               <span className="rounded-full" style={{ width: pct(t.done), background: C.done }} />
               <span className="rounded-full" style={{ width: pct(t.failed), background: C.failed }} />
             </span>

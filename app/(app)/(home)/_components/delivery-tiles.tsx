@@ -7,7 +7,7 @@
 //   - 배송실패: 실패한 곳
 //   - 미전달: 기사님께 아직 안 보낸 회전
 //   곳별 · 기사별 값이 아직 없으면(실제 화면, 배차 public.ts 에 목록이 없음) 건수와 '배차 화면에서 보기'만.
-// 상태 문구 · 색: 배송완료(하늘) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송실패(분홍) · 배송 전(회색). Esc · 바깥 · 닫기로 닫는다.
+// 상태 문구 · 색: 배송완료(남색) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송실패(분홍) · 배송 전(회색). Esc · 바깥 · 닫기로 닫는다.
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -102,7 +102,7 @@ function Line({ dot, label, value, valueClass = "text-ink", onClick }: { dot: st
   );
 }
 
-/** 원형 진행: 완료(하늘) · 실패(분홍) · 남음(옅은 회청색), 가운데 완료 비율. 가는 선 */
+/** 원형 진행: 완료(남색) · 실패(분홍) · 남음(옅은 회청색), 가운데 완료 비율. 가는 선 */
 function Ring({ done, failed, total, size = 86 }: { done: number; failed: number; total: number; size?: number }) {
   const R = 28;
   const W = 3.6;

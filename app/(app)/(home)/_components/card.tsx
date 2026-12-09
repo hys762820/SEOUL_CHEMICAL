@@ -66,14 +66,18 @@ export const CHIP_ROW =
   "inline-flex flex-wrap items-center gap-x-[21px] gap-y-1 [&>*]:relative [&>*:not(:first-child)]:before:absolute [&>*:not(:first-child)]:before:top-1/2 [&>*:not(:first-child)]:before:-left-[11.5px] [&>*:not(:first-child)]:before:h-3.5 [&>*:not(:first-child)]:before:w-[1.5px] [&>*:not(:first-child)]:before:-translate-y-1/2 [&>*:not(:first-child)]:before:rounded-full [&>*:not(:first-child)]:before:bg-[#cdd5e1]";
 
 /** 종류별 표시(규제 종류 · 입찰 오늘/어제): 색 점 · 이름 · 건수. 글자는 검정, 바탕 없음(2026-12-09 담당자 요청). 0건은 회색 */
-export function KindChip({ label, count, dot, href }: { label: string; count: number; dot: string; href?: string }) {
-  // 색 바탕 · 테두리는 뺐다(2026-12-09 담당자 요청). 점 색으로만 종류를 나누고, 0건은 회색 점 · 옅은 글자
-  const className = `inline-flex h-[22px] items-center gap-1.5 text-[12px] font-semibold transition-colors ${count > 0 ? "text-ink" : "text-faint"} ${
-    href ? "hover:text-brand-navy hover:underline underline-offset-2" : ""
-  }`;
+export function KindChip({ label, count, dot, href, chip }: { label: string; count: number; dot: string; href?: string; chip?: string }) {
+  // chip(타원 바탕색)을 주면 둥근 알약 모양(규제, 2026-12-09 담당자 요청으로 다시), 없으면 바탕 없이 점 · 글자만(입찰). 0건은 회색
+  const className = chip
+    ? `inline-flex h-[22px] items-center gap-1.5 rounded-full border px-2 text-[11.5px] font-semibold transition-colors ${count > 0 ? `text-ink ${chip}` : "border-[#e3e7ee] bg-[#f3f5f8] text-faint"} ${
+        href ? "hover:brightness-95" : ""
+      }`
+    : `inline-flex h-[22px] items-center gap-1.5 text-[12px] font-semibold transition-colors ${count > 0 ? "text-ink" : "text-faint"} ${
+        href ? "hover:text-brand-navy hover:underline underline-offset-2" : ""
+      }`;
   const body = (
     <>
-      <span className={`size-2 rounded-full ${count > 0 ? dot : "bg-[#cfd5df]"}`} aria-hidden />
+      <span className={`${chip ? "size-1.5" : "size-2"} rounded-full ${count > 0 ? dot : "bg-[#cfd5df]"}`} aria-hidden />
       {label}
       <b className="font-extrabold tabular-nums">{count}</b>
     </>
