@@ -64,9 +64,9 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
 /** 규제 종류별 표시 색 */
 // 2026-12-09 담당자 요청: 규제 변경 주황 · 법령 변경 분홍(환경설정 '사용 중' 표시와 같은 색) · 새 해외 문서 청록.
 //   글자는 검정(text-ink), 바탕 없이 점 색으로만 종류를 나눈다(사이는 세로선).
-// 점 색: 규제 변경 주황 · 법령 변경 분홍 · 새 해외 문서 연두(2026-12-09 담당자 요청: 짙은 녹색 → 연두). 바탕 없이 한 줄
+// 점 색: 규제 변경 노랑 · 법령 변경 분홍 · 새 해외 문서 연두(2026-12-09 담당자 요청: 짙은 녹색 → 연두). 바탕 없이 한 줄
 const KIND_COLOR: Record<string, { dot: string }> = {
-  regulation: { dot: "bg-[#ec7a1c]" },
+  regulation: { dot: "bg-[#e6bb12]" }, // 입찰 '어제'와 같은 노랑(2026-12-09 담당자 요청)
   law: { dot: "bg-[#e0457b]" },
   overseas: { dot: "bg-[#7cbf2f]" },
   default: { dot: "bg-[#e0457b]" },

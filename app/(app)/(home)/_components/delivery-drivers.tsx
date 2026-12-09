@@ -19,7 +19,7 @@ const tripTag = (t: DeliveryTrip) => (t.sent ? TRIP_TAG[t.status] : { label: "�
 const initials = (name: string) => name.replace(/^기사\s*/, "").slice(0, 2) || name.slice(0, 1);
 
 function Tag({ tag }: { tag: { label: string; cls: string } }) {
-  return <span className={`inline-flex h-[22px] flex-none items-center rounded-full px-2 text-[11.5px] font-bold whitespace-nowrap ${tag.cls}`}>{tag.label}</span>;
+  return <span className={`inline-flex h-5 flex-none items-center rounded-full px-1.5 text-[10.5px] font-bold whitespace-nowrap ${tag.cls}`}>{tag.label}</span>;
 }
 
 /** 진행 막대(완료 남색 · 실패 분홍 · 남음 옅은 회청색) */
@@ -38,7 +38,7 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
   const current = open === null ? null : trips[open];
   return (
     <>
-      <ul className="grid content-start gap-1">
+      <ul className="grid content-start gap-2">
         {trips.map((t, i) => (
           <li key={`${t.driver}-${t.trip}`}>
             <button
@@ -73,7 +73,6 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
                   <span className="flex-none text-[12px] font-bold text-ink tabular-nums">
                     {t.done}
                     <span className="font-semibold text-faint">/{t.stops}</span>
-                    {t.failed > 0 && <span className="ml-1.5 text-[#c2346a]">실패 {t.failed}</span>}
                   </span>
                 </span>
               </span>
