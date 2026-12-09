@@ -26,6 +26,7 @@ import {
 } from "./_lib/screen-data";
 import { BROAD_TERMS_CS } from "./_lib/chem-broad";
 import { OVERSEAS_TABLE } from "./_lib/overseas-check";
+import { loadHiddenBisIds } from "./_lib/india-bis";
 import type { ListItem } from "./_lib/item-list";
 import { alertingStreaks, loadRecentRuns } from "./_lib/failure-streak";
 import type { FailureStreak, RunRecord } from "./_lib/failure-streak";
@@ -315,13 +316,17 @@ async function loadOverseasItemCounts(db: ReturnType<typeof createSupabaseAdminC
   const out = new Map<number, number>();
   const { data, error } = await db
     .from(OVERSEAS_TABLE)
-    .select("item_nos")
+    .select("id, item_nos")
     .eq("is_active", true)
     .gte("first_seen_at", periodStart(90, today))
     .not("matched_terms", "cs", BROAD_TERMS_CS)
     .limit(10_000);
   if (error) return out; // 못 읽으면 칸을 그리지 않는다
-  for (const r of data ?? []) for (const no of (r.item_nos as number[] | null) ?? []) out.set(no, (out.get(no) ?? 0) + 1);
+  const hiddenBis = await loadHiddenBisIds(db).catch(() => new Set<number>()); // 86단계: 화학부 줄과 같은 명령인 인도 표준국 줄은 목록처럼 뺀다
+  for (const r of data ?? []) {
+    if (hiddenBis.has(Number(r.id))) continue;
+    for (const no of (r.item_nos as number[] | null) ?? []) out.set(no, (out.get(no) ?? 0) + 1);
+  }
   return out;
 }
 

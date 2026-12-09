@@ -7,6 +7,7 @@ import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from 
 import { OverseasLicense } from "./site-sources";
 import { dotDate } from "./view";
 import { bodyMentions, isHs6Only } from "../_lib/match-labels";
+import { inAltNotesOf } from "../_lib/overseas-names";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -20,6 +21,65 @@ export const COUNTRY_LANG: Record<string, string> = { CN: "zh", VN: "vi", JP: "j
 /** 인도 QCO 줄의 관련 품목 (i)(2026-12-04). 예외 조항은 PDF 를 봐야 해서 단정하지 않는다 */
 const INDIA_QCO_NOTE =
   "인도에서 팔리는 제품에 인도 표준(BIS) 인증을 의무로 거는 명령입니다. 한국으로 수입하는 물건에 바로 적용되는 규제는 아닙니다.";
+
+/** 철회된 인도 표준국 명령(86단계): 회색 "철회됨 (YYYY-MM-DD)". 84단계 "적용 끝남"과 같은 모양 */
+export function WithdrawnBadge({ on }: { on: string }) {
+  return <span className="inline-block rounded-full bg-line-soft px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-muted">철회됨 ({on})</span>;
+}
+
+/**
+ * 같은 QCO 의 Scheme-I 명령 줄과 시행 예정 줄을 한 줄로 합쳤을 때(86단계, india-bis.ts mergeUpcoming): 두 표의 사실과 링크.
+ * 시행일이 바뀌었으면 이전 시행일과 종류(늦춰지면 시행일 연기, 앞당겨지면 시행일 변경)
+ */
+function BisMateSection({ m }: { m: NonNullable<OverseasRow["bisMate"]> }) {
+  const link = (url: string, label: string) => (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+      {label} ↗
+    </a>
+  );
+  const changed = m.upcoming.kind && m.upcoming.kind !== "시행 예정";
+  return (
+    <DetailSection title="같은 품질관리명령의 두 표">
+      <ul className="space-y-1">
+        <li>
+          <span className="mr-1.5 text-[12.5px] text-muted">의무 인증 제품 표</span>
+          <span lang="en">{m.qco.title}</span>
+          {" · "}
+          {[m.qco.soNo, m.qco.date ? `공포 ${dotDate(m.qco.date)}` : null].filter(Boolean).join(" · ")} {link(m.qco.url, "표 화면")}
+        </li>
+        <li>
+          <span className="mr-1.5 text-[12.5px] text-muted">시행 예정 QCO 표</span>
+          시행 {dotDate(m.upcoming.effectiveOn)}
+          {changed && m.upcoming.previous ? ` (${m.upcoming.kind}, 이전 ${dotDate(m.upcoming.previous)})` : changed ? ` (${m.upcoming.kind})` : ""} {link(m.upcoming.url, "표 화면")}
+        </li>
+      </ul>
+    </DetailSection>
+  );
+}
+
+/** 인도 표준국 표 한 줄의 사실(86단계): IS 번호 · 제품 / QCO 이름 / S.O. 번호 · 날짜. isProduct = summary "IS 6100:1984 · 제품" */
+function BisFacts({ isProduct, qco, soNo, date, bare = false }: { isProduct: string | null; qco: string; soNo: string | null; date: string | null; bare?: boolean }) {
+  const [isNo, ...rest] = (isProduct ?? "").split(" · ");
+  const lines: [string, string][] = [
+    ["IS 번호", isNo || "-"],
+    ["제품", rest.join(" · ") || "-"],
+    ["QCO 이름", qco || "-"],
+    ["S.O. 번호·날짜", [soNo, date ? dotDate(date) : null].filter(Boolean).join(" · ") || "-"],
+  ];
+  const body = (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+      {lines.map(([k, v]) => (
+        <div key={k} className="contents">
+          <dt className="text-[12.5px] text-muted">{k}</dt>
+          <dd lang={k === "IS 번호" || k === "S.O. 번호·날짜" ? undefined : "en"} className="break-words">
+            {v}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+  return bare ? body : <DetailSection title="인도 표준국(BIS) 표">{body}</DetailSection>;
+}
 
 /** 문서 종류 짧은 이름: "공고 (Notice)" → "공고". KOTRA "KOTRA 동향(참고)"는 자르지 않는다. 종류가 없으면 null */
 export function kindShort(r: Pick<OverseasRow, "kindLabel" | "isKotra">): string | null {
@@ -93,12 +153,19 @@ export function OverseasDetail({
       <DetailTags
         kind={r.countryKo}
         detail={kind ? <span title={r.kindLabel}>{kind}</span> : undefined}
-        badges={r.isNew ? <span className="rounded bg-brand-navy px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-white">새 문서</span> : null}
+        badges={
+          r.isNew || r.withdrawnOn ? (
+            <>
+              {r.isNew && <span className="rounded bg-brand-navy px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-white">새 문서</span>}
+              {r.withdrawnOn && <WithdrawnBadge on={r.withdrawnOn} />}
+            </>
+          ) : null
+        }
       />
       <DetailTitle
         title={r.titleKo ?? r.title}
         lang={lang}
-        links={[{ label: r.isKotra ? "첨부 보고서" : `${r.siteKo} 원문`, url: r.url }]}
+        links={[{ label: r.isKotra ? "첨부 보고서" : r.source === "in-bis" ? "인도 표준국(BIS) 표 화면" : `${r.siteKo} 원문`, url: r.url }]}
         note={
           r.titleKo ? (
             <div className="mt-1 space-y-0.5">
@@ -123,8 +190,43 @@ export function OverseasDetail({
         )}
       </DetailSection>
       <DateBoxes boxes={boxes} />
+      {/* 인도 표준국(86단계): IS 번호·제품 이름·QCO 이름·S.O. 번호·날짜(표 화면 그대로) */}
+      {/* 시행 예정 줄이 보이는 줄이면 명령 이름·S.O. 는 합친 명령 줄의 것 */}
+      {r.source === "in-bis" && (
+        <BisFacts
+          isProduct={r.summary}
+          qco={r.bisMate?.qco.title ?? r.title}
+          soNo={r.bisMate ? r.bisMate.qco.soNo : r.docNumber}
+          date={r.bisMate ? r.bisMate.qco.date : r.publishedOn}
+        />
+      )}
+      {r.bisMate && <BisMateSection m={r.bisMate} />}
+      {/* 인도 화학부 줄과 같은 명령인 BIS 줄(86단계, india-bis.ts): 출처 두 곳을 같이 */}
+      {r.bisTwin && (
+        <DetailSection title="인도 표준국(BIS) 표에도 있음">
+          <BisFacts isProduct={r.bisTwin.isProduct} qco={r.bisTwin.title} soNo={r.bisTwin.soNo} date={r.bisTwin.date} bare />
+          <p className="mt-1">
+            <a href={r.bisTwin.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+              인도 표준국(BIS) 표 화면 ↗
+            </a>
+          </p>
+        </DetailSection>
+      )}
       <DetailSection title="관련 품목">
-        {isHs6Only(r.matchedTerms) ? (
+        {inAltNotesOf(r.matchedTerms).some((n) => n.check) ? (
+          // 86단계: 인도 IN_ALT 이름 중 용도가 다른 것(사료용 Common salt)으로 걸린 줄
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="inline-flex items-center">
+              확인 필요
+              {inAltNotesOf(r.matchedTerms)
+                .filter((n) => n.check)
+                .map((n) => (
+                  <InfoTip key={n.term} label={n.term} text={n.note} />
+                ))}
+            </span>
+            <RelatedList related={related} view={view} />
+          </div>
+        ) : isHs6Only(r.matchedTerms) ? (
           // 70단계: 이름·CAS 없이 HS 코드로만 걸린 줄
           <div className="flex flex-wrap items-center gap-1">
             <span className="inline-flex items-center">
@@ -156,7 +258,13 @@ export function OverseasDetail({
           <div className="flex flex-wrap items-start gap-1">
             <RelatedList related={related} view={view} />
             {r.bodyMatch?.kind === "name" && <BodyMatchInfo kind="name" hits={r.bodyMatch.hits} />}
-            {r.source === "in-dcpc" && <InfoTip label="인도 품질관리명령" text={INDIA_QCO_NOTE} />}
+            {(r.source === "in-dcpc" || r.source === "in-bis") && <InfoTip label="인도 품질관리명령" text={INDIA_QCO_NOTE} />}
+            {/* 86단계: IN_ALT 이름 설명(AUS 32 = 요소수) */}
+            {inAltNotesOf(r.matchedTerms)
+              .filter((n) => !n.check)
+              .map((n) => (
+                <InfoTip key={n.term} label={n.term} text={n.note} />
+              ))}
             {/* 70단계: 제목에는 없고 본문에서 찾은 품목 이름(EU) */}
             {bodyMentions(r.matchedTerms).length > 0 && (
               <p className="basis-full text-[12.5px] text-muted">제목에는 없고 본문에서 찾음: {bodyMentions(r.matchedTerms).join(", ")}</p>

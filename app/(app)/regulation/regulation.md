@@ -2133,6 +2133,50 @@ User-Agent `regulation-monitor/1.0`, 한 번에 하나, 2.5초 간격. 스크립
 - PC 시험용 환경 변수(예약 실행에서는 쓰지 않음): `REGULATION_EGAZETTE_DUMP=<파일>` 받은 4개 부처 줄 전부(뺀 까닭 포함)를 JSON 으로, `REGULATION_EGAZETTE_MAX=<수>` 이 사이트 요청 상한.
 - 해외 전체 시간: 사이트들은 동시에 돌고 가장 긴 곳은 영국 법령(약 140초). EU 수입 조치가 갱신된 날 약 100초, 미국 무역위원회 파일 받는 날 약 50초, 인도 관보 평소 약 10~20초(빠진 날 검색으로 채우는 날도 달마다 약 8번 = +20초). 번역까지 약 150~170초로 300초 안.
 
+### 인도 표준국(BIS) QCO 표 만듦 (2026-12-09, 86단계, `_adapters/overseas/in-bis/`, 화면 규칙 `_lib/india-bis.ts`)
+
+**이용조건·robots(2026-12-09 우리 UA로 확인)**
+- Copyright Policy(`/copyright-policy/?lang=en`) 원문: "Material featured on the BIS website may be reproduced free of cost. However, the material has to be reproduced accurately and should not be used in a derogatory manner or in a misleading context. Wherever the material is being published or issued to others, the source must be prominently acknowledged. However, the permission to reproduce this material shall not extend to any material which is identified as being copyright of a third party. Authorization to reproduce such material must be obtained from the departments/copyright holders concerned."
+- Terms & Conditions: "should not be construed as a statement of law or used for any legal purposes" → 출처 줄에 "법 해석 자료가 아님(BIS 약관)".
+- robots.txt: `Disallow: /wp-admin/` 만. 두 표 주소는 허용. `?lang=en` 을 붙인다(없으면 `?lang=hi` 로 302). S.O. 원문 PDF 는 받지 않는다.
+- 출처 줄: "인도: Bureau of Indian Standards (bis.gov.in) 의무 인증 제품 표·시행 예정 QCO 표. 제목·번호·날짜·링크만 정확히 옮겼습니다. 법 해석 자료가 아닙니다(BIS 약관). Copyright Policy".
+
+**흐름(매일 06:30 해외 확인, source `in-bis`, 2.5초 간격, 상한 6, 하루 2번)**
+- Scheme-I 의무 인증 제품 표(약 1.7MB) + Upcoming QCOs 표(약 0.46MB). 쪽 넘김 없음. 잰 시간: 2번 24.9초·7.3초(2026-12-09 dry-run 두 번).
+- Scheme-I 은 화면에 표가 3개(PC 2·휴대폰 1)이고 내용이 조금 달라(2026-12-09: 둘째 표에만 2026-10 사료 QCO 5줄) 모두 읽어 합친다. 알림 칸은 rowspan 으로 여러 제품 줄을 묶고, 안에 "명령 이름" 문단과 "S.O. 번호·날짜" 문단이 번갈아 나온다(개정·철회·시행일 칸은 따로 없음). 묶음 제목 줄은 제품과 맞게 이어지지 않아 쓰지 않는다.
+- Upcoming 표: 번호 칸 `<th>`, 제품 칸 `colspan="2"`, IS 번호에 "IS " 가 없는 줄 9개(예: "4003 (Part 1):1978") → 끝의 4칸을 읽고 숫자로 시작하면 "IS " 를 붙인다.
+- 문서 하나 = 명령 하나: docKey `scheme1|IS6100|SO5309E`(S.O. 번호, 없으면 날짜, 없으면 이름) / `upcoming|IS920|<제품>`. doc_type "S.O. 5309(E) · Withdrawal"(번호 · 종류), summary "IS 6100:1984 · 제품 이름"(상세 칸·품목 맞추기), url = 그 표 화면. 시행 예정 줄 제목은 "제품 (IS 번호)"(날짜를 넣지 않음).
+- 종류(`in-bis/parse.ts bisOrderKind`, 25단계 이름 그대로): rescind·withdraw → 철회 / extension → 시행일 연기 / amend·corrigendum → 개정 / 같은 제품 줄에 같은 명령 이름이 앞에 이미 있으면 개정(추정, 예: STPP S.O. 534(E) 2023-02-02 는 원문에 Amendment 말이 없음) / 처음 나온 명령 → 품질관리명령. Upcoming 줄 → 시행 예정.
+- 공포일 = S.O. 날짜. Upcoming 줄은 같은 IS 번호의 가장 늦은 품질관리명령 날짜. 시행일: Upcoming 줄 = Enforcement date(그 IS 번호의 가장 늦은 품질관리명령에도 저장할 때 같은 값).
+- 새 QCO·개정·철회·시행 예정 = 처음 보는 docKey(명령 단위). 우리 품목에 안 걸리는 줄은 저장하지 않는다. 연도와 상관없이 표 전부를 기준으로(SiteInfo.allYears, 화학부 목록과 같음): 처음 본 날 = 공포일 09:00 → 기준 등록은 카드·메일에 들어가지 않는다.
+- **시행일 변경(2026-12-09)**: Upcoming 줄 version_label "시행 YYYY-MM-DD" 가 바뀌면(매일 "새 개정") 늦춰졌으면 종류 "시행일 연기", 앞당겨졌거나 비교할 날짜가 없으면 "시행일 변경"(연기라고 하지 않음), effective_source "이전 시행일 YYYY-MM-DD", 처음 본 날 = 바뀐 것을 찾은 시각(`overseas-check.ts compareAndSave`, `in-bis/real.ts markEnforcementChange`). 같은 날짜로 다시 돌면 바뀐 것이 아니라 그대로.
+- 품목 맞추기: 명령 이름 + 제품 이름에서 `itemOverseasTerms(번호,"en")` + `IN_ALT`(단어 단위, 대소문자 무시). 품목 목록은 매일 DB 의 지금 목록(추가 품목 포함). 품목을 새로 더하면 다음 매일 확인이 이미 받는 표 2개로 다시 맞춘다(따로 부르지 않음, 처음 본 날 = 공포일이라 새 문서로 몰리지 않음).
+
+**화면 규칙(`_lib/india-bis.ts`, 읽을 때 계산, 새 칸 없음)**
+- 화학부 목록(in-dcpc)과 같은 명령이면 한 줄: ① 같은 종류 + 관련 품목 하나 이상 같음 + 화학부 공포일이 BIS 관보 날짜보다 0~21일 뒤, 날짜 차이가 작은 것부터 1:1. ② ①에서 남은 품질관리명령끼리 BIS 명령 이름(연도 있는 것)이 화학부 제목 안에 그대로 있으면 1:1(그 화학부 줄 날짜가 같은 품목의 다른 BIS 명령과 0~21일 안이면 묶지 않음). 시행 예정 줄은 짝 없음. 짝이 된 BIS 줄은 숨기고 화학부 줄 상세에 "인도 표준국(BIS) 표에도 있음".
+  - 2026-12-09 확인 짝 3쌍: STPP 철회(BIS 2025-11-20 ↔ 화학부 2025-11-21), 가성소다 Order 2018(BIS 2018-04-03 ↔ 화학부 2021-03-19, 이름), AUS 32(BIS 2024-02-26 ↔ 화학부 2024-02-29, id 305 가 요소 줄이 된 뒤).
+  - 같은 명령인지 확인되지 않아 따로 두는 STPP 6쌍(담당자 결정): BIS 개정 ↔ 화학부 시행일 연기 2022-08-11↔08-30, 2023-02-02↔02-03, 2023-07-21↔07-21, 2024-03-05↔03-07 / BIS 개정 ↔ 화학부 품질관리명령 2022-03-11↔03-14, 2025-03-11↔03-11(화학부 제목에 관보 날짜 11.03.2025, S.O. 번호는 미확인). 화학부 제목·PDF 파일 이름에 S.O. 번호 없음.
+- 철회: 같은 IS 번호 + 같은 명령 이름 바탕(orderBase, 종류 말 뺌·연도 포함)의 철회 줄이 있으면 그 앞 날짜의 줄에 회색 "철회됨 (YYYY-MM-DD)"(목록 이름 아래 줄·상세 태그). IS 번호만으로는 정하지 않는다. 화학부 대표 줄은 짝 BIS 명령의 철회 날을 따른다. 철회 문단이 없는 명령(가성소다 Order 2018)은 아무것도 붙이지 않는다(효력 미확인, "시행 중"이라고 하지 않음).
+- 같은 QCO 의 Scheme-I 명령 줄과 시행 예정 줄(같은 IS 번호 + 명령 줄이 품질관리명령 + 공포일 같음)은 한 줄: 처음 본 날이 늦은 줄이 보인다(같으면 명령 줄). 시행일이 바뀌면 시행 예정 줄이 보이는 줄이 되어 카드·메일에 한 번. 숨긴 줄도 DB 에 두고 매일 비교한다. 상세 "같은 품질관리명령의 두 표"(명령 이름·S.O.·공포일·표 링크 / 지금 시행일·이전 시행일·표 링크). 명령 줄이 보일 때 시행일은 시행 예정 줄의 지금 값.
+- 숨긴 줄은 해외 규제 목록·"새 해외 문서" 카드·품목 상세 해외 건수·메일에서 모두 뺀다. 메일은 짝 중 한 줄이 이미 지난 메일 기간 앞에 보였으면 다른 줄을 넣지 않는다.
+
+**IN_ALT 추가(2026-12-09 담당자 결정, `overseas-names.ts`, 인도 3곳 in-dcpc·in-egazette·in-bis 공통)**
+- 2. 요소 "AUS 32": Scheme-I IS 17042 (Part-1):2018 "Diesel Engines – NOx Reduction Agent AUS 32", "114. Diesel Engines – NOx Reduction Agent AUS 32 (Quality Control) Order, 2024" S.O. 922(E) 2024-02-26. 관련 품목 (i) "요소수(요소 32.5% 수용액)".
+- 3. 제설용소금 "Common salt": Scheme-I·Upcoming IS 920 "Common salt and cattle licks for animal consumption", Animal Feeds and Feed Ingredients (Quality Control) Order, 2026, S.O. 5576(E) 2026-10-12, 시행 2027-04-01. 관련 품목 칸 "확인 필요" + (i) "사료용 소금 품질관리명령, 제설용과 용도가 다름"(`IN_ALT_NOTES`).
+- 황산암모늄·중아황산소다·티오황산나트륨: 인도식 철자(sulphate·sulphite)로도 BIS 표에 제품 줄 없음 → 넣지 않음.
+
+**CMC·포도당 영어 이름과 미국·영국 맞추기(2026-12-09 담당자 결정)**
+- 26 "sodium carboxymethyl cellulose"·"carboxymethyl cellulose", 27 "glucose"·"dextrose"(영어만, 다른 언어는 비움).
+- 미국 연방관보·영국 법령(본문까지 찾는 곳)은 두 품목만 `TITLE_NAME_OR_CAS`: CAS(items.ts 9004-32-4·50-99-7)로 1번 → 본문에 있으면 남김, 이름으로 1번 → 제목에 이름이 있을 때만 남김. HS 검색(미국 "1702.30")은 쓰지 않음. 품목 하나 요청 1 → 2번(두 사이트 합 +4번, 영국 5초 간격이라 약 +10초).
+- 까닭: 2026 올해 이력 22건(미국 19·영국 3)이 모두 원료·제외 문구·생리 설명 등 단순 언급(영유아 조제식 1건은 확인 필요). 새 규칙으로 2026 올해 이력 0건(22건 모두 빠짐). 2015년부터로 넓히면 미국 31건(제목 29: 혈당 측정기·포도당 주사제 FDA 공고 등, CAS 2: CMC 1·포도당 1), 영국 0건.
+- 다른 출처는 원래 제목으로만 맞추거나(인도 3곳·EU 관보·호주 목록) 26·27 이름이 없는 언어라 그대로. 이 22건은 저장하지 않음.
+
+**dry-run(2026-12-09, 저장 안 함)**
+- in-bis 기준(연도 상관없음, 품목 28): 저장 후보 13줄 = 5 가성소다 QCO 1, 13 STPP QCO 1·개정 7·철회 1, 2 요소 AUS 32 QCO 1, 3 제설용소금 Common salt QCO 1·시행 예정 1. 올해(2026-01-01~) 공포 2줄(Common salt). 화면 표시 9줄(화학부 줄과 합쳐 숨김 3, 같은 QCO 시행 예정 줄 숨김 1). STPP 8줄 "철회됨 (2025-11-20)".
+- 카드·메일 후보(시뮬레이션, 발송 없음): 기준 등록 0·0 / 시행일 늦춤 다음 날 1·1(시행일 연기) / 앞당김 다음 날 1·1(시행일 변경) / 같은 날짜로 다시 0·0(카드는 7일 동안 그 한 줄이 남음).
+- 화학부(in-dcpc) 전체 다시 맞추기: 138줄 중 id 305(2024-02-29) 1줄만 품목 없음 → 요소(걸린 말 "화학 전반" → "AUS 32"), 137줄·공포일·처음 본 날 그대로, 꺼질 줄 0.
+- 해외 전체 시간: 사이트들은 동시에 돌고 가장 긴 곳은 영국 법령(약 140초, 2026-12-03 예상) + 26·27 검색 약 +10초, 번역까지 약 160~180초로 300초 안(예상, 전체 실행은 재지 않음).
+
 ### 중국 수출 통제·수출 제한 공고 시험 (2026-12-07, 50단계 2, 시험만 — 코드·DB 쓰기 없음)
 
 User-Agent `regulation-monitor/1.0`, 2.5초 간격, 요청 6번(상한 30). 받은 화면은 저장소 밖 `regulation-output/50-2/`.

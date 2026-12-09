@@ -18,6 +18,7 @@
 //                      us-itc(미국 무역위원회 조사, 46단계): HEAD 1번 → Last-Modified 가 같으면 끝, 다르면 파일 1번(약 37MB, 10초 간격). 올해 이력 없음
 //                      uk-govuk(영국 정부 안내, 46단계): 품목 이름마다 1번(하루 약 32번, 1초 간격). 올해 이력: --load-history --since=2026-01-01 --source=uk-govuk
 //                      in-egazette(인도 관보, 48단계): 매일 최근 특별호 목록(약 7번, 2.5초 간격, 지난 성공 날 하루 전부터). 올해 이력: --load-history --since=2026-01-01 --source=in-egazette(4개 부처 × 달 검색, 약 100번)
+//                      in-bis(인도 표준국, 86단계): 매일 Scheme-I 표 1번(약 1.7MB) + Upcoming QCO 표 1번. 연도와 상관없이 표 전부를 기준으로(화학부 목록과 같음), 화학부 줄과 같은 명령이면 한 줄(india-bis.ts)
 //                      vn-congbao(베트남 정부 전자관보, 63단계): 매일 RSS 1번(최근 50건). 올해 이력: --load-history --since=2026-01-01 --source=vn-congbao(목록 약 245쪽, 2초 간격)
 //                      KOTRA 동향(kr-kotra-cn 중국 32단계, kr-kotra-jp 일본 33단계) 지난 글 전부: --load-history --since=2021-01-01 --source=kr-kotra-jp
 //   --item=19,2        이 품목만(--dry-run 과 같이, 또는 --load-history 와 같이).

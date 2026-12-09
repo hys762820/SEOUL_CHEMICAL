@@ -5,6 +5,7 @@
 //   Wikimedia 규칙: User-Agent "regulation-monitor/1.0 (<팀 저장소 주소>)", 모든 요청에 maxlag=5, 한 번에 하나씩 1초 간격,
 //   maxlag·429 오류면 Retry-After 만큼 기다렸다 다시. 실행 때 자동으로 찾지 않는다.
 //   - 같은 CAS에 Wikidata 항목이 여러 개면 모든 언어를 비운다(26. CMC, 27. 포도당).
+//     2026-12-09(86단계): 두 품목의 영어만 담당자가 정한 이름으로 채웠다(CMC "sodium carboxymethyl cellulose"·"carboxymethyl cellulose", 포도당 "glucose"·"dextrose").
 //   - 그 언어 이름표가 없으면 빈 글자. 빈 글자인 언어의 사이트에서는 그 품목을 건너뛴다.
 //   - 중국어는 간체(zh-hans) → zh-cn → zh 순으로 있는 것.
 //   - 영어는 한국환경공단 화학물질 정보 API 영문명(sbstnNmEng)과 맞춰 본 결과를 enCheck 에 적는다(이름은 Wikidata 그대로).
@@ -40,6 +41,17 @@ export const OVERSEAS_NAMES_CHECKED_ON = "2026-12-02";
  */
 export const NAME_SEARCH_OFF: Readonly<Partial<Record<string, readonly number[]>>> = {
   "us-fr": [2, 3],
+};
+
+/**
+ * 본문까지 찾는 사이트에서 "제목의 이름 또는 본문의 CAS"로만 맞추는 품목(2026-12-09 86단계 담당자 결정).
+ * 26. CMC·27. 포도당의 영어 이름("carboxymethyl cellulose", "glucose"·"dextrose")은 본문에서 원료·제외 문구·생리 설명으로 흔히 나와
+ * (2026 올해 이력 22건 중 직접 관련 0) 이 두 사이트에서는 요청을 둘로 나눈다: CAS(items.ts, 9004-32-4·50-99-7) 하나로 1번 → 본문에 있으면 남김,
+ * 이름으로 1번 → 제목에 그 이름이 있을 때만 남김. HS 코드 검색(미국 "1702.30")은 이 품목들에는 쓰지 않는다. 다른 품목·다른 사이트는 그대로.
+ */
+export const TITLE_NAME_OR_CAS: Readonly<Partial<Record<string, readonly number[]>>> = {
+  "us-fr": [26, 27],
+  "uk-leg": [26, 27],
 };
 
 export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
@@ -176,14 +188,18 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     enAlt: ["Phosphoric acid monopotassium salt","Potassium dihydrogen orthophosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
   },
   26: { // CMC
-    en: "", zh: "", ja: "", vi: "", de: "", sv: "",
-    source: "비움: Wikidata 항목 2개(Q21012207, Q72515598) (CAS 9004-32-4, 2026-12-02)",
+    // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 다른 언어는 비워 둔다)
+    en: "sodium carboxymethyl cellulose", zh: "", ja: "", vi: "", de: "", sv: "",
+    source: "비움: Wikidata 항목 2개(Q21012207, Q72515598) (CAS 9004-32-4, 2026-12-02). 영어는 2026-12-09 담당자 결정",
     enCheck: "한국환경공단 \"Cellulose, carboxymethyl ether, sodium salt\"",
+    enAlt: ["carboxymethyl cellulose"], enAltSource: "2026-12-09 담당자 결정(86단계)",
   },
   27: { // 포도당
-    en: "", zh: "", ja: "", vi: "", de: "", sv: "",
-    source: "비움: Wikidata 항목 2개(Q37525, Q21036645) (CAS 50-99-7, 2026-12-02)",
+    // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 다른 언어는 비워 둔다)
+    en: "glucose", zh: "", ja: "", vi: "", de: "", sv: "",
+    source: "비움: Wikidata 항목 2개(Q37525, Q21036645) (CAS 50-99-7, 2026-12-02). 영어는 2026-12-09 담당자 결정",
     enCheck: "한국환경공단 \"D-Glucose; dextrose, glucolin, glucose\"",
+    enAlt: ["dextrose"], enAltSource: "2026-12-09 담당자 결정(86단계, 한국환경공단 영문명에도 있음)",
   },
   28: { // HPMC
     en: "hypromellose", zh: "羟丙甲纤维素", ja: "ヒプロメロース", vi: "", de: "Hydroxypropylmethylcellulose", sv: "hydroxipropylmetylcellulosa",
@@ -234,6 +250,12 @@ export const VI_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
  *   4. 인산 "Ortho Phosphoric Acid"("phosphoric acid"가 단어 단위로 이미 걸림. "Polyphosphoric Acid"는 단어가 붙어 있어 걸리지 않음).
  */
 export const IN_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
+  // 2. 요소 "AUS 32"(2026-12-09 86단계): 인도 표준국 Scheme-I 표 IS 17042 (Part-1):2018 "Diesel Engines – NOx Reduction Agent AUS 32",
+  //    "114. Diesel Engines – NOx Reduction Agent AUS 32 (Quality Control) Order, 2024" S.O. 922(E) 2024-02-26. 요소수(요소 32.5% 수용액)
+  2: ["AUS 32"],
+  // 3. 제설용소금 "Common salt"(2026-12-09 86단계): Scheme-I·Upcoming 표 IS 920 "Common salt and cattle licks for animal consumption",
+  //    Animal Feeds and Feed Ingredients (Quality Control) Order, 2026, S.O. 5576(E) 2026-10-12, 시행 2027-04-01. 사료용이라 관련 품목은 "확인 필요"(IN_ALT_NOTES)
+  3: ["Common salt"],
   5: ["Caustic Soda"],
   // 8. 소다회 "Soda Ash"(2026-12-06 48단계): 인도 관보 "Final Finding of Soda Ash SGQR"(2026-11-07, CG-DL-E-07112026-277795)에서 확인
   8: ["Soda Ash"],
@@ -255,9 +277,27 @@ export const UK_GOVUK_ALT: Readonly<Partial<Record<number, readonly string[]>>> 
   24: ["diammonium phosphate"],
 };
 
-/** 그 사이트에서만 더 쓰는 검색어(인도 IN_ALT: 화학부 QCO 목록·인도 관보, 영국 정부 안내 UK_GOVUK_ALT) */
+/**
+ * IN_ALT 이름으로 걸린 줄의 관련 품목 (i) 설명(2026-12-09 86단계 담당자 결정). check = 관련 품목 칸을 "확인 필요"로(용도가 다름).
+ * 걸린 말(matched_terms)에 이 이름이 있으면 인도 출처 어디서나 같이 쓴다.
+ */
+export const IN_ALT_NOTES: Readonly<Record<string, { check: boolean; note: string }>> = {
+  "AUS 32": { check: false, note: "요소수(요소 32.5% 수용액)" },
+  "Common salt": { check: true, note: "사료용 소금 품질관리명령, 제설용과 용도가 다름" },
+};
+
+/** 걸린 말 중 IN_ALT_NOTES 에 있는 것(대소문자 무시) */
+export function inAltNotesOf(terms: readonly string[] | null | undefined): { term: string; check: boolean; note: string }[] {
+  const keys = Object.keys(IN_ALT_NOTES);
+  return (terms ?? []).flatMap((t) => {
+    const k = keys.find((x) => x.toLowerCase() === t.toLowerCase());
+    return k ? [{ term: k, ...IN_ALT_NOTES[k] }] : [];
+  });
+}
+
+/** 그 사이트에서만 더 쓰는 검색어(인도 IN_ALT: 화학부 QCO 목록·인도 관보·인도 표준국 표, 영국 정부 안내 UK_GOVUK_ALT) */
 export function siteExtraTerms(source: string, itemNo: number): readonly string[] {
-  if (source === "in-dcpc" || source === "in-egazette") return IN_ALT[itemNo] ?? [];
+  if (source === "in-dcpc" || source === "in-egazette" || source === "in-bis") return IN_ALT[itemNo] ?? [];
   if (source === "uk-govuk") return UK_GOVUK_ALT[itemNo] ?? [];
   return [];
 }

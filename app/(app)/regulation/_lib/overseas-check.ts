@@ -39,6 +39,7 @@ import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList, isBroadT
 import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanPatchFromAnnex } from "./vn-congbao";
 import { HS6_ONLY_LABEL, bodyNoneTerms, enWordIn, euBodyHits, isHsTerm } from "./body-read";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
+import { isBisUpcomingKey, markEnforcementChange } from "../_adapters/overseas/in-bis/real";
 import { clpAnnexHits, clpSeenNote, loadClpSeen } from "./eu-clp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
@@ -61,7 +62,7 @@ import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import type { ListItem } from "./item-list";
 import { docKindInfo, unnamedKinds } from "./overseas-doc-kinds";
 import { translateOverseasTitles } from "./overseas-translate";
-import { NAME_SEARCH_OFF, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
+import { NAME_SEARCH_OFF, TITLE_NAME_OR_CAS, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
 import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { applyBroadRematch, planBroadRematch } from "./broad-rematch";
 import { matchCnBody } from "./cn-body";
@@ -262,6 +263,8 @@ export type SiteRun = {
   clpBaseline?: boolean;
   /** 베트남 전자관보(70단계): 부속표 결과로 고친(dry-run 은 고칠) 같은 번호 vn-vanban 줄 수 */
   vanbanPatched?: number;
+  /** 인도 표준국 시행 예정 줄 중 시행일이 바뀐 줄(86단계, "docKey 이전 시행일 → 새 시행일 (종류)") */
+  bisEnforcementChanges?: string[];
   /** EU(70단계): 규제 단어로만 걸린 새 문서 본문 읽기 결과(연 수 / 품목 줄로 / 숨김 / 못 읽음 / 상한으로 안 엶) */
   euBody?: { opened: number; items: number; none: number; failed: number; skipped: number };
   /** EU(70단계): 본문 맞추기에 쓸 품목 목록(collectSite 가 받은 것) */
@@ -508,6 +511,15 @@ async function collectSite(
           markHsOnly(found.get(doc.docKey), itemTerms);
           continue;
         }
+        if (site.source === "in-bis") {
+          // 인도 표준국(86단계): 명령 이름 + 제품 이름(summary "IS 번호 · 제품")에서 영어 이름·IN_ALT(단어 단위). 안 걸리면 저장하지 않는다
+          const text = `${doc.title} ${doc.summary ?? ""}`;
+          for (const q of queries) {
+            const hit = q.terms.filter((t) => titleHas(text, t, "en"));
+            if (hit.length) addFound(found, doc, q.no, hit);
+          }
+          continue;
+        }
         if (rulePatterns) {
           // EU: 이름은 euTitleMatch(혼합물은 관련 품목 없이), 이름이 없으면 좁은 규제 단어
           const mixtures: string[] = [];
@@ -655,6 +667,23 @@ async function collectSite(
         capNote = `요청 상한 ${site.maxRequests}번에 닿아 품목 ${queries.length - i}개를 묻지 못함`;
         errors.push(capNote);
         break;
+      }
+      if (TITLE_NAME_OR_CAS[site.source]?.includes(q.no)) {
+        // 86단계: CMC·포도당(미국 연방관보·영국 법령)은 CAS 로 1번(본문에 있으면 남김) + 이름으로 1번(제목에 이름이 있을 때만 남김). HS 는 쓰지 않는다
+        try {
+          if (q.cas) for (const d of await adapter.search(client, { terms: [], cas: q.cas, hs6: "" }, since)) addFound(found, d, q.no, [q.cas]);
+          const names = searchTermsOf(q.terms);
+          if (names.length && !client.stopped) {
+            for (const d of await adapter.search(client, { terms: names, cas: "", hs6: "" }, since)) {
+              const inTitle = q.terms.filter((t) => titleHas(d.title, t, "en"));
+              if (inTitle.length) addFound(found, d, q.no, inTitle);
+            }
+          }
+        } catch (e) {
+          if (e instanceof SiteStopError) client.stopped ??= e.message;
+          errors.push(`${q.no}: ${errText(e)}`);
+        }
+        continue;
       }
       try {
         // 70단계: 같은 품목의 다른 이름을 단어로 품은 이름("urea solution" ⊃ "urea")은 검색에 쓰지 않는다(그 검색 결과에 이미 들어 있어 요청만 늘어남)
@@ -1010,6 +1039,13 @@ async function compareAndSave(
     : [];
   run.reactivated = back.length;
   run.revised = revised.length;
+  // 86단계: 인도 표준국 시행 예정 줄의 시행일이 바뀜 → 종류(늦춰지면 시행일 연기, 당겨지면 시행일 변경)·이전 시행일을 적고,
+  // 처음 본 날은 바뀐 것을 찾은 시각(공포일이 아니라)이라 카드·메일에 한 번 들어간다. 같은 날짜로 다시 돌면 revised 가 아니라 그대로
+  const bisChanged = new Set<string>();
+  if (source === "in-bis") {
+    for (const d of revised) if (isBisUpcomingKey(d.docKey) && markEnforcementChange(d, existing.get(d.docKey)?.version_label ?? null)) bisChanged.add(d.docKey);
+    run.bisEnforcementChanges = revised.filter((d) => bisChanged.has(d.docKey)).map((d) => `${d.docKey} ${d.effectiveSource ?? "-"} → ${d.effectiveOn ?? "-"} (${d.docType})`);
+  }
   run.redated = redated.length;
   // 시행일을 따로 묻는 사이트: 새 문서·다시 걸린 줄·새 개정·(베트남) 공포일이 바뀐 줄만(dry-run 에서도 물어 보여 준다)
   await fillNewEffective(run, [...run.newDocs, ...back, ...revised, ...redated]);
@@ -1113,12 +1149,14 @@ async function compareAndSave(
       const row = existing.get(d.docKey)!;
       const patch: Record<string, unknown> = {
         is_active: true,
-        first_seen_at: firstSeenFor(d, Boolean(run.site.allYears), seenAt),
+        // 86단계: 인도 표준국 시행일 변경은 찾은 시각(카드·메일 한 번)
+        first_seen_at: bisChanged.has(d.docKey) ? seenAt : firstSeenFor(d, Boolean(run.site.allYears), seenAt),
         last_seen_at: seenAt,
         item_nos: [...d.itemNos].sort((a, b) => a - b),
         matched_terms: d.matchedTerms,
         ...dateCols(d),
         ...(d.effectiveOn !== undefined ? effectiveCols(d) : {}),
+        ...(bisChanged.has(d.docKey) ? { doc_type: d.docType } : {}),
       };
       const { error } = await db.from(OVERSEAS_TABLE).update(patch).eq("id", row.id);
       if (error) throw new Error(`다시 걸린 줄·새 개정 고치기 실패: ${error.message}`);
@@ -1161,6 +1199,7 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
   if (run.newDocs) parts.push(`새 문서 ${run.newDocs.length}건`);
   if (run.reactivated) parts.push(`다시 켠 줄 ${run.reactivated}건`);
   if (run.revised) parts.push(`새 개정 ${run.revised}건`);
+  if (run.bisEnforcementChanges?.length) parts.push(`시행일 바뀜 ${run.bisEnforcementChanges.length}건(${run.bisEnforcementChanges.join("; ")})`);
   if (run.redated) parts.push(`공포일 바뀜 ${run.redated}건`);
   if (run.dupSkipped) parts.push(`베트남 법령문서와 같은 번호라 뺌 ${run.dupSkipped}건`);
   if (run.annexOpened) parts.push(`부속표 연 문서 ${run.annexOpened}건`);

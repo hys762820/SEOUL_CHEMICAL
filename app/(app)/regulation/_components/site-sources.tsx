@@ -48,15 +48,15 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
  * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
  * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
  */
-type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
-const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
+type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "jp", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
 
 export function licenseGroup(source: string): LicenseGroup | null {
   const map: Record<string, LicenseGroup> = {
     "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
     "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
     "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk", "in-egazette": "in-egazette",
-    "vn-congbao": "vn-congbao",
+    "vn-congbao": "vn-congbao", "in-bis": "in-bis",
   };
   return map[source] ?? null;
 }
@@ -95,6 +95,9 @@ function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedO
       return <>스웨덴: Källa: Sveriges riksdag. 시행일 출처: Regeringskansliet. <Link href="https://www.riksdagen.se/sv/dokument-och-lagar/riksdagens-oppna-data/">공개데이터 안내</Link>.</>;
     case "in":
       return <>인도: Department of Chemicals and Petrochemicals, Government of India. 공고 제목·날짜·링크를 선별했습니다. <Link href="https://chemicals.gov.in/website-policies">Website Policies</Link>.</>;
+    case "in-bis":
+      // 86단계(2026-12-09): BIS Copyright Policy "정확히 옮기고 출처를 눈에 띄게 밝히면 무료로 다시 실을 수 있음", Terms & Conditions "법 해석 자료가 아님"
+      return <>인도: Bureau of Indian Standards (bis.gov.in) 의무 인증 제품 표·시행 예정 QCO 표. 제목·번호·날짜·링크만 정확히 옮겼습니다. 법 해석 자료가 아닙니다(BIS 약관). <Link href="https://www.bis.gov.in/copyright-policy/?lang=en">Copyright Policy</Link>.</>;
     case "in-egazette":
       return <>인도 관보: The Gazette of India, Department of Publication, Government of India (제목·관보 번호만 표시, 원문은 관보 화면). 관보에 실린 것은 인도 저작권법 제52조(1)(q)(i)에 따라 다시 싣는 것이 허용됩니다(국회 법률 본문은 예외).</>;
     case "eu-cellar":

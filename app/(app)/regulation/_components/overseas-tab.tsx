@@ -5,11 +5,12 @@ import { ConditionChips, type Chip } from "./condition-chips";
 import { HeaderMenu, type MenuOption } from "./header-menu";
 import { ItemMultiSelect } from "./item-multi-select";
 import { MasterDetail, MasterHead, type MasterRow } from "./master-detail";
-import { COUNTRY_LANG, OverseasDetail, kindShort, overseasDate } from "./overseas-detail";
+import { COUNTRY_LANG, OverseasDetail, WithdrawnBadge, kindShort, overseasDate } from "./overseas-detail";
 import { ListToolbar, PeriodButtons } from "./list-toolbar";
 import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { searchTerms } from "../_lib/list-search";
 import { isHs6Only } from "../_lib/match-labels";
+import { inAltNotesOf } from "../_lib/overseas-names";
 import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
@@ -58,10 +59,18 @@ export function OverseasTab({
     // 70단계: HS 6자리로만 걸린 줄은 품목이 있어도 "확인 필요"
     // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames)
     itemNames: !isHs6Only(r.matchedTerms) && r.itemNos.length > 1 ? r.itemNos.map((n) => nameOf.get(n) ?? String(n)) : undefined,
-    item: isHs6Only(r.matchedTerms) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
+    // 86단계: 인도 IN_ALT 이름 중 용도가 다른 것(사료용 Common salt)으로 걸린 줄도 "확인 필요"
+    item: isHs6Only(r.matchedTerms) || inAltNotesOf(r.matchedTerms).some((n) => n.check) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
     title: r.titleKo ?? r.title,
     titleLang: r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country],
-    sub: [r.countryKo, kindShort(r)].filter(Boolean).join(" · "),
+    // 86단계: 철회된 인도 표준국 명령은 회색 "철회됨 (날짜)"(지금 효력이 있는 명령처럼 보이지 않게)
+    sub: r.withdrawnOn ? (
+      <>
+        {[r.countryKo, kindShort(r)].filter(Boolean).join(" · ")} <WithdrawnBadge on={r.withdrawnOn} />
+      </>
+    ) : (
+      [r.countryKo, kindShort(r)].filter(Boolean).join(" · ")
+    ),
     date: (() => {
       // 날짜 칸 = 정렬 기준 날짜(공포일 정렬이면 공포일, 시행일 정렬이면 시행일). 앞에 작은 글자로 어떤 날짜인지
       const d = overseasDate(r, view.overseasSort);

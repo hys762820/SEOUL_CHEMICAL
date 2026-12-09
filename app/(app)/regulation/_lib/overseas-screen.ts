@@ -25,6 +25,7 @@ import { CN_RULE_KO } from "./cn-body";
 import { PAGE_SIZE, inPeriod, pageForSel, periodRange, periodStart } from "./screen-data";
 import type { OverseasSearchDoc } from "../_components/search-text";
 import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
+import { loadIndiaView, type BisMate, type BisTwin } from "./india-bis";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
@@ -85,6 +86,12 @@ export type OverseasRow = {
   isReference: boolean;
   /** 걸린 말(KOTRA: 품목 이름·규제 단어) */
   matchedTerms: string[];
+  /** 인도 화학부 줄과 같은 명령인 인도 표준국 줄(86단계, india-bis.ts). 상세에 출처 두 곳을 같이 보인다. 없으면 null */
+  bisTwin: BisTwin | null;
+  /** 인도 표준국 명령이 철회된 날(같은 명령의 철회 줄이 있을 때, 86단계). 화학부 대표 줄이면 짝 BIS 명령의 철회 날. 없으면 null */
+  withdrawnOn: string | null;
+  /** 인도 표준국 시행 예정 줄과 같은 QCO 의 명령 줄을 한 줄로 합쳤을 때 다른 줄의 정보(86단계). 없으면 null */
+  bisMate: BisMate | null;
 };
 
 /** 참고 동향(카드·"새 문서"에 세지 않음): KOTRA 동향(중국·일본) 중 품목 이름이 걸리지 않은 글(2026-12-04, 32·33단계) */
@@ -168,10 +175,13 @@ export async function loadOverseasPage(
     if (range.until) q = q.lt("first_seen_at", range.until);
   }
   // 베트남 전자관보(63단계): vn-vanban 에 같은 문서 번호가 켜진 줄로 있으면 전자관보 줄은 숨긴다(한 줄로 보이게)
-  const [runs, keysRes, vanbanNos] = await Promise.all([loadOverseasRuns(db), q.limit(10_000), loadVanbanNumbers(db)]);
+  // 인도 표준국(86단계): 화학부 줄과 같은 명령이면 BIS 줄은 숨기고 화학부 줄 상세에 같이 보인다(india-bis.ts)
+  const [runs, keysRes, vanbanNos, india] = await Promise.all([loadOverseasRuns(db), q.limit(10_000), loadVanbanNumbers(db), loadIndiaView(db)]);
   if (keysRes.error) throw new Error(`해외 문서 읽기 실패: ${keysRes.error.message}`);
+  const hiddenBis = india.hidden;
   const allKeys = (keysRes.data ?? [])
     .filter((r) => !(r.source === "vn-congbao" && vanbanNos.has(normDocNo(congbaoNumberOf(String(r.doc_type ?? ""))))))
+    .filter((r) => !hiddenBis.has(Number(r.id)))
     .map((r) => {
     const source = String(r.source) as OverseasSource;
     const kindInfo = docKindInfo(source, String(r.doc_type ?? ""), String(r.title ?? ""));
@@ -295,7 +305,8 @@ export async function loadOverseasPage(
       kindLabel: kind.label,
       issuer: String(r.issuer ?? ""),
       publishedOn: r.published_on ? String(r.published_on) : null,
-      effectiveOn: r.effective_on ? String(r.effective_on) : null,
+      // 86단계: 시행 예정 줄과 합친 명령 줄은 시행 예정 줄의 지금 시행일(명령 줄의 시행일은 저장한 날 값이라 바뀌지 않는다)
+      effectiveOn: india.mateOf.get(Number(r.id))?.upcoming.effectiveOn ?? (r.effective_on ? String(r.effective_on) : null),
       effectiveMulti: Boolean(r.effective_on && r.effective_on_multi),
       effectiveSource: r.effective_source ? String(r.effective_source) : null,
       enactedOn: r.enacted_on ? String(r.enacted_on) : null,
@@ -311,6 +322,9 @@ export async function loadOverseasPage(
       isKotra: isKotraSource(source),
       isReference: isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0),
       matchedTerms: Array.isArray(r.matched_terms) ? (r.matched_terms as unknown[]).map(String) : [],
+      bisTwin: india.twinOfDcpc.get(Number(r.id)) ?? null,
+      withdrawnOn: india.withdrawnOf.get(Number(r.id)) ?? india.twinOfDcpc.get(Number(r.id))?.withdrawnOn ?? null,
+      bisMate: india.mateOf.get(Number(r.id)) ?? null,
     };
   });
   return {
@@ -353,6 +367,9 @@ function dateBasisOf(source: OverseasSource, title: string, stored: string | nul
     const g = gazetteDateOf(title) != null;
     return { dateBasis: g ? "관보 게재일" : "인도 화학부 게시일", dateNote: g ? "공포일은 제목에 적힌 인도 관보 게재일입니다." : "공포일은 인도 화학부 누리집에 올라온 날(게시일)입니다." };
   }
+  if (source === "in-bis") {
+    return { dateBasis: "관보 게재일", dateNote: "공포일은 인도 표준국 표에 적힌 관보(S.O.) 날짜입니다. 시행 예정 줄은 같은 IS 번호의 품질관리명령 날짜입니다." };
+  }
   if (source === "eu-cellar" && stored) {
     return { dateBasis: stored, dateNote: stored === "관보 게재일" ? "공포일은 EU 관보 게재일입니다." : "공포일은 문서일입니다(관보 게재일 정보가 없음)." };
   }
@@ -386,13 +403,16 @@ export type OverseasSummary = {
 
 export async function loadOverseasSummary(db: SupabaseClient, today: string): Promise<OverseasSummary> {
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
-  const [runs, res] = await Promise.all([
+  const [runs, res, india] = await Promise.all([
     loadOverseasRuns(db),
-    db.from(OVERSEAS_TABLE).select("country, source, item_nos").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
+    db.from(OVERSEAS_TABLE).select("id, country, source, item_nos").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
+    loadIndiaView(db),
   ]);
   if (res.error) throw new Error(`해외 문서 읽기 실패: ${res.error.message}`);
+  const hiddenBis = india.hidden; // 86단계: 화학부 줄과 같은 명령·같은 QCO 의 시행 예정 줄은 한 줄로 센다
   const by = new Map<string, number>();
   for (const r of res.data ?? []) {
+    if (hiddenBis.has(Number(r.id))) continue;
     // 참고 동향(KOTRA 글 중 품목 이름이 걸리지 않은 글)은 세지 않는다(2026-12-04, 32단계)
     if (isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0)) continue;
     by.set(String(r.country), (by.get(String(r.country)) ?? 0) + 1);
@@ -425,7 +445,14 @@ export async function loadOverseasAlertDocs(
     .limit(1000);
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
   const name = new Map(items.map((it) => [it.no, `${it.no}. ${it.nameKo}`]));
-  const notRef = (data ?? []).filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0));
+  // 86단계: 인도 표준국 줄과 화학부 줄이 같은 명령이면 메일은 한 번만(화학부 줄로). 짝의 다른 줄이 이번 기간 앞에 처음 보였으면 이미 메일에 나간 것으로 본다
+  // 같은 QCO 의 명령·시행 예정 줄은 보이는 줄(처음 본 날이 늦은 줄)만: 시행일이 바뀌면 그 시각에 한 번(india-bis.ts mergeUpcoming)
+  const india = await loadIndiaView(db);
+  const skipIndia = new Set<number>(india.hidden);
+  for (const p of india.pairs) if (Date.parse(p.bis.first_seen_at) < Date.parse(sinceIso)) skipIndia.add(p.dcpc.id);
+  const notRef = (data ?? [])
+    .filter((r) => !skipIndia.has(Number(r.id)))
+    .filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0));
   const offOnly = (r: { item_nos: unknown }) => {
     const nos = (Array.isArray(r.item_nos) ? r.item_nos : []) as number[];
     return nos.length > 0 && nos.every((no) => alertsOff.has(Number(no)));
