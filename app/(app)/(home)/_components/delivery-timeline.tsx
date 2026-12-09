@@ -60,18 +60,30 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
     <div className="text-[11.5px] text-faint tabular-nums">
       <div className="flex items-center gap-3">
         <span className="text-[12.5px] font-bold text-ink">배송 시간대</span>
-        <span className="flex items-center gap-2.5 text-[11px]" aria-hidden="true">
-          {[
-            ["완료", C.done],
-            ["실패", C.failed],
-            ["다음", C.driving],
-            ["남음", C.pending],
-          ].map(([label, color]) => (
-            <span key={label} className="flex items-center gap-1">
-              <span className="size-1.5 rounded-full" style={{ background: color }} />
-              {label}
-            </span>
-          ))}
+        {/* 점 색 설명: 늘 보이면 거슬려서(2026-12-09 담당자 요청) 작은 ⓘ 에 마우스를 올리거나 누를 때만 */}
+        <span className="group/legend relative flex items-center">
+          <button type="button" aria-label="점 색 설명" className="grid size-5 cursor-help place-items-center rounded-full text-[#a3adbf] hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5M12 8h.01" />
+            </svg>
+          </button>
+          <span
+            role="tooltip"
+            className="pointer-events-none invisible absolute top-6 left-1/2 z-20 flex -translate-x-1/2 gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11px] whitespace-nowrap text-muted opacity-0 shadow-[0_8px_24px_rgba(31,42,97,0.14)] transition-opacity group-focus-within/legend:visible group-focus-within/legend:opacity-100 group-hover/legend:visible group-hover/legend:opacity-100"
+          >
+            {[
+              ["완료", C.done],
+              ["실패", C.failed],
+              ["다음", C.driving],
+              ["남음", C.pending],
+            ].map(([label, color]) => (
+              <span key={label} className="flex items-center gap-1">
+                <span className="size-1.5 rounded-full" style={{ background: color }} />
+                {label}
+              </span>
+            ))}
+          </span>
         </span>
         <Link href={href} className="ml-auto font-semibold whitespace-nowrap text-brand-navy hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky">
           배송지별 시간 보기 ›

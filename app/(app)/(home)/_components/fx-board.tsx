@@ -73,7 +73,7 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
             >
               <RoundFlag code={r.code} size="w-[24px]" />
               <span className="min-w-0">
-                <span className="flex items-center gap-1.5 text-[12.5px] leading-tight font-bold tracking-[0.04em] text-muted">
+                <span className="flex items-center gap-1.5 text-[12.5px] leading-tight font-medium tracking-[0.06em] text-muted">
                   {r.code}
                   {isSample && <span className="rounded bg-[#f1f3f7] px-1 text-[10px] font-semibold tracking-normal text-faint">샘플</span>}
                 </span>
@@ -90,9 +90,9 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
                     {diff > 0 ? "▲" : "▼"}
                   </span>
                 )}
-                <span className="text-[16.5px] leading-none font-bold tracking-[-0.02em] text-ink tabular-nums">
+                <span className="text-[16.5px] leading-none font-semibold tracking-[-0.02em] text-ink tabular-nums">
                   {r.rate !== null ? <CountUp value={r.rate} decimals={r.rate < 1 ? 4 : 2} /> : "—"}
-                  <span className="ml-0.5 text-[11.5px] font-semibold tracking-normal text-faint">원</span>
+                  <span className="ml-0.5 text-[11.5px] font-normal tracking-normal text-faint">원</span>
                 </span>
               </span>
             </button>
