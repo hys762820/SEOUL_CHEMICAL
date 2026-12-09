@@ -152,3 +152,5 @@
 - **배차 담당(kimdohun)에게 요청할 것**: 실제 화면에서 기사별 진행과 오늘 현황 팝업 목록을 보이려면 `getDeliveryToday()` 가 아래 두 값을 더 돌려줘야 한다(지금은 건수만). 홈은 이 모양을 그대로 쓴다(`_lib/preview.ts` 의 `DeliveryTrip` · `DeliveryStop`).
   - `trips`: 기사 회전마다 `driver, vehicle, trip, stops, done, failed, status(ready|driving|finished), sent, next{time, place}|null`
   - `stopsList`: 곳마다 `time(HH:MM), place, status(done|failed|pending), driver`
+- 규제 종류 · 입찰 오늘/어제 색 표시 사이를 짧은 회색 세로선으로 나눈다(`card.tsx` `CHIP_ROW`).
+- 그 색 표시의 바탕 · 테두리(블록)는 뺐다: 색 점 · 이름 · 건수만(0건은 회색), 사이는 세로선.

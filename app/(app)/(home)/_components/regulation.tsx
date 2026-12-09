@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { getRegulationDeadlines, getRegulationSummary, type RegulationDeadline, type RegulationSummary } from "../../regulation/_lib/public";
 import { attempt } from "../_lib/attempt";
-import { Card, Due, Empty, KindChip, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
+import { Card, CHIP_ROW, Due, Empty, KindChip, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
 
 /** 기한 목록 최대 건수(화면이 낮으면 card.tsx LAST_ROW_SHORT 로 줄인다) */
 const DEADLINE_LIMIT = 4;
@@ -63,12 +63,12 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
 
 /** 규제 종류별 표시 색 */
 // 2026-12-09 담당자 요청: 규제 변경 주황 · 법령 변경 분홍(환경설정 '사용 중' 표시와 같은 색) · 새 해외 문서 청록.
-//   글자는 검정(text-ink)으로 두고 바탕색 · 점으로만 종류를 나눈다.
-const KIND_COLOR: Record<string, { chip: string; dot: string }> = {
-  regulation: { chip: "border-[#f6d2b0] bg-[#fff5ec]", dot: "bg-[#ec7a1c]" },
-  law: { chip: "border-[#f7c6d7] bg-[#fde8ef]", dot: "bg-[#e0457b]" },
-  overseas: { chip: "border-[#bfe6dc] bg-[#eefaf6]", dot: "bg-[#1fa085]" },
-  default: { chip: "border-[#f7c6d7] bg-[#fde8ef]", dot: "bg-[#e0457b]" },
+//   글자는 검정(text-ink), 바탕 없이 점 색으로만 종류를 나눈다(사이는 세로선).
+const KIND_COLOR: Record<string, { dot: string }> = {
+  regulation: { dot: "bg-[#ec7a1c]" },
+  law: { dot: "bg-[#e0457b]" },
+  overseas: { dot: "bg-[#1fa085]" },
+  default: { dot: "bg-[#e0457b]" },
 };
 
 /** 요약 한 줄: 최근 7일 바뀐 규제 건수 */
@@ -85,10 +85,10 @@ function Changes({ summary }: { summary: RegulationSummary }) {
           <span className={`font-semibold ${TONE.good}`}>✓ 바뀐 규제가 없습니다</span>
         ) : (
           // 바뀐 종류를 색 표시로(2026-12-08 담당자 요청: 더 잘 보이게). 누르면 그 탭
-          <span className="inline-flex flex-wrap gap-1.5">
+          <span className={CHIP_ROW}>
             {summary.cards.map((c) => {
               const color = KIND_COLOR[c.key] ?? KIND_COLOR.default;
-              return <KindChip key={c.key} label={c.title} count={c.count} chip={color.chip} dot={color.dot} href={c.href} />;
+              return <KindChip key={c.key} label={c.title} count={c.count} dot={color.dot} href={c.href} />;
             })}
           </span>
         )

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { getBidNewNotices, type BidNewNotice, type BidNewNotices } from "../../bid/_lib/public";
 import { attempt } from "../_lib/attempt";
 import { daysLeft, monthDayTime } from "../_lib/format";
-import { Card, Due, Empty, KindChip, MetaStamp, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section } from "./card";
+import { Card, CHIP_ROW, Due, Empty, KindChip, MetaStamp, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section } from "./card";
 
 const LIST_LIMIT = 4;
 
@@ -46,9 +46,9 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
         detail={
           <>
             {/* 오늘 · 어제를 규제 카드처럼 색 표시로(2026-12-09 담당자 요청): 오늘 연두 · 어제 노랑, 글자는 검정(2026-12-09 담당자 요청: 보라 빼기) */}
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              <KindChip label="오늘" count={bid.today.count} chip="border-[#cfe6a8] bg-[#f2f9e6]" dot="bg-[#7cbf2f]" href="/bid" />
-              <KindChip label="어제" count={bid.yesterday.count} chip="border-[#f0dc85] bg-[#fdf7d9]" dot="bg-[#e6bb12]" href="/bid" />
+            <span className={CHIP_ROW}>
+              <KindChip label="오늘" count={bid.today.count} dot="bg-[#7cbf2f]" href="/bid" />
+              <KindChip label="어제" count={bid.yesterday.count} dot="bg-[#e6bb12]" href="/bid" />
               {bid.isSample && <span className="text-faint">샘플 자료(조달청 인증키 없음)</span>}
             </span>
           </>

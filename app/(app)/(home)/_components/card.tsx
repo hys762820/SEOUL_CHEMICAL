@@ -60,14 +60,20 @@ function OpenLink({ href, label, external = false }: { href: string; label: stri
   );
 }
 
-/** 종류별 색 표시(규제 종류 · 입찰 오늘/어제): 글자는 검정, 바탕색 · 점으로 종류를 나눈다(2026-12-09 담당자 요청). 0건은 회색 바탕 */
-export function KindChip({ label, count, chip, dot, href }: { label: string; count: number; chip: string; dot: string; href?: string }) {
-  const className = `inline-flex h-[22px] items-center gap-1.5 rounded-full border px-2 text-[11.5px] font-semibold text-ink transition-colors ${href ? "hover:brightness-95" : ""} ${
-    count > 0 ? chip : "border-[#e3e7ee] bg-[#f3f5f8]"
+/** 종류별 색 표시를 늘어놓는 줄: 표시 사이를 짧은 세로선으로 나눈다(2026-12-09 담당자 요청) */
+// (Tailwind 가 글자 그대로 찾아야 해서 줄여 쓰지 않는다)
+export const CHIP_ROW =
+  "inline-flex flex-wrap items-center gap-x-[21px] gap-y-1 [&>*]:relative [&>*:not(:first-child)]:before:absolute [&>*:not(:first-child)]:before:top-1/2 [&>*:not(:first-child)]:before:-left-[11.5px] [&>*:not(:first-child)]:before:h-3.5 [&>*:not(:first-child)]:before:w-[1.5px] [&>*:not(:first-child)]:before:-translate-y-1/2 [&>*:not(:first-child)]:before:rounded-full [&>*:not(:first-child)]:before:bg-[#cdd5e1]";
+
+/** 종류별 표시(규제 종류 · 입찰 오늘/어제): 색 점 · 이름 · 건수. 글자는 검정, 바탕 없음(2026-12-09 담당자 요청). 0건은 회색 */
+export function KindChip({ label, count, dot, href }: { label: string; count: number; dot: string; href?: string }) {
+  // 색 바탕 · 테두리는 뺐다(2026-12-09 담당자 요청). 점 색으로만 종류를 나누고, 0건은 회색 점 · 옅은 글자
+  const className = `inline-flex h-[22px] items-center gap-1.5 text-[12px] font-semibold transition-colors ${count > 0 ? "text-ink" : "text-faint"} ${
+    href ? "hover:text-brand-navy hover:underline underline-offset-2" : ""
   }`;
   const body = (
     <>
-      <span className={`size-1.5 rounded-full ${count > 0 ? dot : "bg-[#cfd5df]"}`} aria-hidden />
+      <span className={`size-2 rounded-full ${count > 0 ? dot : "bg-[#cfd5df]"}`} aria-hidden />
       {label}
       <b className="font-extrabold tabular-nums">{count}</b>
     </>
