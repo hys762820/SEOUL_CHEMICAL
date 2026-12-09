@@ -642,7 +642,7 @@ export function ReceiptForm({ today }: { today: string }) {
                     저장은 상세주소 칸 하나에 '주소 + 상세주소'를 합쳐서(배차 · 이력이 그대로 읽음). 2026-12-09 담당자 요청 배치 */}
                 <AddressFields value={input.addressDetail} onChange={(v) => set("addressDetail", v)} onRegion={applyRegion} error={errors.addressDetail} hl={FIELD_HL.addressDetail}>
                   {/* 시·도 · 시/군/구를 한 칸에 나란히(구는 시/군/구에 합침: '성남시 분당구'. 검색으로 채워짐, 직접 고쳐도 됨) */}
-                  <Field group label="지역 (시·도 · 시/군/구)" hl={FIELD_HL.sido}>
+                  <Field group label="지역" hl={FIELD_HL.sido}>
                     <div className="grid grid-cols-[2fr_3fr] gap-1.5">
                       {(
                         [
@@ -826,7 +826,7 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
 
               {/* 결제 구역. 배송조건과 구분선으로만 나눈다. */}
-              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-3 @min-[900px]:mt-8 @min-[900px]:pt-5">
+              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2 @min-[900px]:mt-8 @min-[900px]:pt-5">
                 {/* 결제방식(2026-12-09 담당자 요청): 계산서 발행(계좌이체)이 기본, 가끔 카드 결제, 그 밖은 직접 입력 */}
                 <PaymentMethodField value={input.paymentMethod ?? ""} onChange={(v) => set("paymentMethod", v)} />
                 <Field label="결제일" hl="conditions">

@@ -8,6 +8,7 @@
 // 견적명·견적일·부가세 방식·견적조건 글, 줄의 공급가액·세액·합계 덮어쓰기와 비고는 견적서에만 쓰는 값이라 저장하지 않는다.
 
 import { useState, useTransition } from "react";
+import { DownloadButton } from "./download-link";
 import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, type TemplateTarget, type VatMode } from "../_lib/estimate";
 import { withCommas } from "../_lib/format";
 import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
@@ -173,9 +174,9 @@ export function ReceiptDetail({
                   엑셀 내려받기
                 </button>
               ) : (
-                <a href={`/quote/history/export?ids=${record.id}`} download className={headPrimaryButtonClass}>
+                <DownloadButton href={`/quote/history/export?ids=${record.id}`} fallbackName={`접수내역_${record.quote_no}.xlsx`} className={headPrimaryButtonClass}>
                   엑셀 내려받기
-                </a>
+                </DownloadButton>
               )
             ) : (
               <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />

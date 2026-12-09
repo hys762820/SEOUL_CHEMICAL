@@ -2,7 +2,7 @@
 
 // 바로 입력할 수도 있고 목록에서 고를 수도 있는 칸. 칸을 누르면 전체 목록이 보인다.
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { inputClass } from "./fields";
 
 export function Combo({
@@ -12,7 +12,7 @@ export function Combo({
   onChange,
   placeholder,
   invalid,
-  up = false,
+  floating = false,
 }: {
   /** 화면 낭독기에 읽어 주는 이름 */
   label: string;
@@ -21,17 +21,38 @@ export function Combo({
   onChange: (value: string) => void;
   placeholder?: string;
   invalid?: boolean;
-  /** 목록을 칸 위로 연다(칸이 화면 · 상자 아래쪽에 있어 아래 목록이 잘릴 때) */
-  up?: boolean;
+  /**
+   * 목록을 화면 기준(fixed)으로 칸 바로 아래에 띄운다. 칸이 스크롤 상자의 아래쪽에 있어 상자 안 목록이 잘릴 때
+   * (예: 접수 03의 결제방식. 2026-12-09 담당자 요청: 위로 열면 위 칸을 가려서 아래로, 잘리지 않게)
+   */
+  floating?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   /** 직접 친 뒤에만 목록을 걸러 낸다. 칸을 누르면 전체를 보여 준다. */
   const [typed, setTyped] = useState(false);
   const [active, setActive] = useState(-1);
   const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
 
   const shown = typed && value.trim() ? options.filter((o) => o.includes(value.trim())) : [...options];
   const visible = open && shown.length > 0;
+
+  // floating: 목록을 띄우는 동안 칸 위치를 따라간다(스크롤 · 창 크기 변경)
+  useEffect(() => {
+    if (!floating || !visible) return;
+    const place = () => {
+      const r = box.current?.getBoundingClientRect();
+      if (r) setPos({ top: r.bottom + 4, left: r.left, width: r.width });
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [floating, visible]);
 
   function show() {
     setOpen(true);
@@ -45,7 +66,7 @@ export function Combo({
   }
 
   return (
-    <div className="relative">
+    <div ref={box} className="relative">
       <input
         className={`${inputClass} pr-9`}
         value={value}
@@ -88,7 +109,12 @@ export function Combo({
         ▾
       </span>
       {visible && (
-        <ul id={id} role="listbox" className={`absolute z-20 max-h-60 w-full overflow-y-auto rounded-lg border border-line bg-white shadow-lg ${up ? "bottom-full mb-1" : "mt-1"}`}>
+        <ul
+          id={id}
+          role="listbox"
+          className={`z-30 max-h-60 overflow-y-auto rounded-lg border border-line bg-white shadow-lg ${floating ? "fixed" : "absolute mt-1 w-full"}`}
+          style={floating && pos ? { top: pos.top, left: pos.left, width: pos.width } : floating ? { visibility: "hidden" } : undefined}
+        >
           {shown.map((option, index) => (
             <li
               key={option}
