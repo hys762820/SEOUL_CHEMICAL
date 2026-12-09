@@ -8,11 +8,14 @@ describe("규격 → kg", () => {
   it("숫자·kg 는 그대로, 톤백은 1톤, 톤 수가 붙으면 그 톤", () => {
     expect(unitKgOf("25")).toBe(25);
     expect(unitKgOf("20kg")).toBe(20);
+    // 리터는 1리터 = 1kg
+    expect(unitKgOf("17리터")).toBe(17);
+    expect(unitKgOf("18L")).toBe(18);
     expect(unitKgOf("톤백")).toBe(1000);
     expect(unitKgOf("0.5톤백")).toBe(500);
     expect(unitKgOf("1.2톤 톤백")).toBe(1200);
     expect(unitKgOf("500kg 톤백")).toBe(500);
-    expect(unitKgOf("17리터")).toBeNull();
+    expect(unitKgOf("한 박스")).toBeNull();
   });
   it("30톤 넘는 곳은 수량 확인 기준", () => {
     expect(HEAVY_CHECK_KG).toBe(30000);

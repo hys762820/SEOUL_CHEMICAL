@@ -1,6 +1,7 @@
 "use server";
 
 import { requireAllowedUser } from "@/lib/auth/session";
+import { getSender } from "@/lib/adapters/sender";
 import { getGeocoder } from "./_adapters/geocode";
 import { kakaoPlaceSearch } from "./_adapters/geocode/kakao";
 import { pickPlace, placeQueries } from "./_lib/place";
@@ -14,6 +15,9 @@ import { modeMismatch, readMode, switchMode, type DeliveryMode } from "./_lib/sa
 import { deleteDraft, listDrafts, readDraft, readLatestSettings, writeDraft, type Draft, type DraftInfo, type DraftResult, type DraftSettings } from "./_lib/draft-db";
 import { deleteMyExcel, myExcelStamp, readMyExcel, saveMyExcel, setMyExcelView, type ExcelView, type MyExcel } from "./_lib/excel-db";
 import { readLockRows, writeLockRows } from "./_lib/lock-rows-db";
+import { readFreight, writeFreight } from "./_lib/freight-db";
+import { readPlaceSetting, writePlaceSetting } from "./_lib/place-check-db";
+import type { PlaceSetting } from "./_lib/place-check";
 import { readDepots, removeDepotRow, writeDepot } from "./_lib/depot-db";
 import type { Depot } from "./_lib/depots";
 import type { LockRows } from "./_lib/lock-rows";
@@ -441,6 +445,76 @@ export async function saveDeliveryStore(changes: StoreChanges, mode?: DeliveryMo
     return { ok: true, kept: safe.kept };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "DB 에 저장하지 못했습니다" };
+  }
+}
+
+/**
+ * 출고지시서를 메일로 보낸다 (공용 발송 어댑터). REAL_SEND_ENABLED=true 가 아니면 모의 발송.
+ * 본문 HTML은 화면에서 만든 출고지시서 표 그대로.
+ */
+export async function mailReleaseOrder(to: string, subject: string, html: string): Promise<{ ok: true; simulated: boolean } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  return mailHtml(to, subject, html, "출고지시서");
+}
+
+/** 배차 이력 보고서를 메일로 (관리자 모드 [배차 이력] · 인쇄 · 보내기). REAL_SEND_ENABLED=true 가 아니면 모의 발송 */
+export async function mailHistoryReport(to: string, subject: string, html: string): Promise<{ ok: true; simulated: boolean } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  return mailHtml(to, subject, html, "배차 이력");
+}
+
+async function mailHtml(to: string, subject: string, html: string, what: string): Promise<{ ok: true; simulated: boolean } | { ok: false; error: string }> {
+  const addr = String(to ?? "").trim();
+  if (addr.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) return { ok: false, error: "이메일 주소를 확인해 주세요." };
+  if (!html || typeof html !== "string" || html.length > 3_000_000) return { ok: false, error: `보낼 ${what}가 없거나 너무 큽니다.` };
+  const sender = getSender();
+  try {
+    const r = await sender.send({ channel: "mail", to: [addr], subject: String(subject ?? "").slice(0, 200), body: `${what}를 보냅니다. 본문의 표를 확인해 주세요.`, html });
+    if (r.ok < 1) return { ok: false, error: "메일을 보내지 못했습니다. 주소를 확인하고 다시 보내 주세요." };
+    return { ok: true, simulated: sender.simulated };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "메일을 보내지 못했습니다" };
+  }
+}
+
+/** 운영 관리 → 기사 관리: 도착 위치 확인 기준 거리 (켜고 끄기는 기사님마다 · saveDriver) */
+export async function loadPlaceSetting(): Promise<{ ok: true; setting: PlaceSetting } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, setting: await readPlaceSetting() };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "설정을 읽지 못했습니다" };
+  }
+}
+
+export async function savePlaceSetting(s: PlaceSetting): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    await writePlaceSetting({ km: Number(s?.km) }, user.email ?? "");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "설정을 저장하지 못했습니다" };
+  }
+}
+
+/** 확정 목록: 그날 기사님별 운반비 총액 (truckId → 원) */
+export async function loadFreight(date: string): Promise<{ ok: true; amounts: Record<string, number> } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, amounts: await readFreight(String(date)) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "운반비를 읽지 못했습니다" };
+  }
+}
+
+/** 확정 목록: 기사님 하루 운반비 저장 (null = 지움) */
+export async function saveFreight(date: string, truckId: string, amount: number | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireAllowedUser();
+  try {
+    await writeFreight(String(date), String(truckId), amount == null ? null : Number(amount), user.email ?? "");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "운반비를 저장하지 못했습니다" };
   }
 }
 

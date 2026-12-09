@@ -10,6 +10,9 @@ import { tmapTruckLeg, truckSpecOf } from "../_adapters/route/tmap";
 import { coordOf } from "./driver-geo";
 import { estimateLeg } from "./dispatch";
 import { deleteOldPhotos, deletePhotosOf, photoCounts } from "./photo-db";
+import { freightOfHistory } from "./freight-db";
+import { openPlaceAlerts } from "./place-check-db";
+import { shareKey } from "./freight";
 import { truckSizeOf } from "./drivers";
 import { DEPOT } from "./regions";
 import type { LockedTrip } from "./locks";
@@ -311,6 +314,11 @@ export async function historyState(sample = false): Promise<{ keepMonths: number
   ).filter((r) => (r.truck_id === "preview-sample-driver") === sample);
   // 배송지마다 사진 수 (배송 완료 화면 '📷 n장')
   const counts = await photoCounts(rows.map((r) => r.token)).catch(() => new Map<string, number>());
+  // 운반비 몫 (못 읽어도 기록은 보여 준다)
+  const freight = await freightOfHistory(rows.map((r) => ({ token: r.token, date: r.delivery_date, truckId: r.truck_id, stops: r.stops ?? [] }))).catch((e) => {
+    console.warn("[배차] 운반비 계산 실패", e);
+    return null;
+  });
   return {
     keepMonths: keep,
     routes: rows.map((r) => ({
@@ -322,8 +330,12 @@ export async function historyState(sample = false): Promise<{ keepMonths: number
       plannedStart: ms(r.planned_start),
       departedAt: ms(r.departed_at),
       finishedAt: Date.parse(r.finished_at),
-      stops: r.stops ?? [],
+      stops: (r.stops ?? []).map((s) => {
+        const f = freight?.share.get(shareKey(r.token, s.seq));
+        return f == null ? s : { ...s, freight: f };
+      }),
       depotName: r.depot_name ?? null,
+      ...(freight?.total.has(r.token) ? { freightTotal: freight.total.get(r.token) } : {}),
     })),
   };
 }
@@ -743,6 +755,7 @@ export async function officeState(date: string, sample = false): Promise<OfficeS
     "기사 목록 읽기",
   );
   const phoneOf = new Map(drivers.map((d) => [d.id, d.phone]));
+  const placeAlerts = await openPlaceAlerts(tokens).catch(() => []);
   const [alerts, messages] = tokens.length
     ? await Promise.all([
         db.from("quote_delivery_alerts").select("id, at, token, text, level").in("token", tokens).order("id", { ascending: false }).limit(80),
@@ -771,6 +784,7 @@ export async function officeState(date: string, sample = false): Promise<OfficeS
       ),
     ),
     alerts: must<AlertRow[]>(alerts, "알림 읽기").map((a): OfficeAlert => ({ id: a.id, at: Date.parse(a.at), token: a.token, text: a.text, level: a.level })),
+    placeAlerts,
     messages: must<MsgRow[]>(messages, "문자 기록 읽기").map(
       (m): OfficeMessage => ({ id: m.id, at: Date.parse(m.at), token: m.token, seq: m.seq, kind: m.kind, toLabel: m.to_label, text: m.text, channel: m.channel, ok: m.ok, result: m.result }),
     ),

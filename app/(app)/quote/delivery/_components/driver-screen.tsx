@@ -5,9 +5,10 @@
 // 위치는 수집하지 않는다. TMAP 에 넘기는 것은 아파트(목적지) 좌표뿐이다.
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { driverCheckPin, driverLoad, driverNoPhoto, driverPhoto, driverPress, driverStopPhotos, type DriverButton, type LateStop } from "@/app/(driver)/quote/delivery/d/[token]/actions";
+import { driverCheckPin, driverConsent, driverLoad, driverNoPhoto, driverPhoto, driverPress, driverStopPhotos, type DriverButton, type LateStop } from "@/app/(driver)/quote/delivery/d/[token]/actions";
 import { hhmm, isCancelled, NO_PHOTO_REASONS } from "../_lib/driver-core";
 import type { DriverStopView, DriverView } from "../_lib/driver-view";
+import type { Here } from "../_lib/place-check";
 
 type Coord = { lat: number; lng: number };
 type Point = Coord & { name: string };
@@ -132,7 +133,25 @@ const smallBtn = "flex-1 cursor-pointer rounded-[10px] bg-[#eef2f6] px-1.5 py-[1
 /** 하루 링크로 열었을 때: 하루 링크 토큰, 지금 몇 번째 노선인지 */
 export type DayTrip = { day: string; n: number; total: number; hasNext: boolean };
 
-export function DriverScreen({ token, initial, coords, depot, trip }: { token: string; initial: DriverView; coords: Record<number, Coord | null>; depot: Point; trip?: DayTrip }) {
+export function DriverScreen({
+  token,
+  initial,
+  coords,
+  depot,
+  trip,
+  checkPlace = false,
+  askConsent = false,
+}: {
+  token: string;
+  initial: DriverView;
+  coords: Record<number, Coord | null>;
+  depot: Point;
+  trip?: DayTrip;
+  /** 도착 위치 확인 켜짐 + 동의함: [도착] 누를 때 폰 위치를 한 번 받아 보낸다 (place-check.ts) */
+  checkPlace?: boolean;
+  /** 도착 위치 확인 켜짐인데 아직 동의 안 함: 위치정보 수집 동의 확인 화면 */
+  askConsent?: boolean;
+}) {
   const [view, setView] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -153,6 +172,36 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
   // [못 내림]: 이유를 버튼으로 고른다 (타자 없음)
   const [askFail, setAskFail] = useState<{ seq: number; apt: string } | null>(null);
   const [askLate, setAskLate] = useState<{ items: LateStop[]; go: () => void } | null>(null);
+  // 도착 위치가 주소와 멂 (서버가 알려 준 글). [확인]으로 닫음
+  const [away, setAway] = useState<string | null>(null);
+  // 위치정보 수집 동의: [동의합니다] → 이때부터 위치 확인, [나중에] → 그날은 다시 안 묻고 위치도 안 읽음
+  const [placeOn, setPlaceOn] = useState(checkPlace);
+  const [consent, setConsent] = useState<"ask" | "done" | "later">(askConsent ? "ask" : "done");
+  const LATER_KEY = "delivery.consentLater";
+  useEffect(() => {
+    // 오늘 [나중에]를 눌렀으면 다시 안 묻는다 (localStorage 는 브라우저에서만 읽힘)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (askConsent && window.localStorage.getItem(LATER_KEY) === initial.deliveryDate) setConsent("later");
+  }, [askConsent, initial.deliveryDate]);
+  const [consentBusy, setConsentBusy] = useState(false);
+  async function agree() {
+    setConsentBusy(true);
+    try {
+      const r = await driverConsent(token, pin);
+      if (r.ok) {
+        setConsent("done");
+        setPlaceOn(true);
+        say("동의했어요", 2500);
+      } else if (r.pin) {
+        setPin(null);
+        setPinError(r.error);
+      } else say(r.error, 4000);
+    } catch {
+      say("인터넷 연결을 확인하세요");
+    } finally {
+      setConsentBusy(false);
+    }
+  }
   const inKakao = useInKakao();
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -206,9 +255,29 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
     if (r?.ok && r.urls.length) setBigPhotos({ urls: r.urls, i: r.urls.length - 1 });
     else say(r && !r.ok ? r.error : "사진을 읽지 못했습니다");
   }
+  // 도착 위치 확인: [도착]을 누른 순간 위치를 한 번 받기 시작한다 (사진 찍는 동안 받아 둠). 못 받으면 null
+  const hereRef = useRef<Promise<Here | null> | null>(null);
+  function grabHere(): Promise<Here | null> {
+    if (!placeOn || typeof navigator === "undefined" || !navigator.geolocation) return Promise.resolve(null);
+    return new Promise((done) =>
+      navigator.geolocation.getCurrentPosition(
+        (p) => done({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+        () => done(null),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+      ),
+    );
+  }
+  /** 받아 둔 위치 (아직이면 몇 초만 더 기다림) */
+  async function hereNow(): Promise<Here | null> {
+    if (!placeOn) return null;
+    const p = hereRef.current ?? grabHere();
+    hereRef.current = null;
+    return Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), 5000))]);
+  }
   /** 카메라 열기. arrive = 찍으면 도착으로 기록, after = 다 되면 이어서 할 일 (다음 곳 안내 등) */
   function takePhoto(seq: number, arrive: boolean, after?: () => void) {
     if (needPin || busy) return;
+    if (arrive) hereRef.current = grabHere();
     photoFor.current = { seq, arrive, after };
     const el = photoInput.current;
     if (!el) return;
@@ -233,7 +302,7 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
       const small = await shrinkPhoto(file, [st?.apt ?? "", st?.addr ?? "", `${when} · ${view.driver} 기사님`]);
       const form = new FormData();
       form.set("file", new File([small], "photo.jpg", { type: "image/jpeg" }));
-      const r = await driverPhoto(token, f.seq, form, pin, f.arrive);
+      const r = await driverPhoto(token, f.seq, form, pin, f.arrive, f.arrive ? await hereNow() : null);
       if (!r.ok) {
         if (r.pin) {
           setPin(null);
@@ -242,6 +311,7 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
         return;
       }
       setView(r.view);
+      if (r.away) setAway(r.away);
       // 올린 사진을 그 자리에서 바로 보여 준다
       const url = URL.createObjectURL(small);
       setThumbs((t) => ({ ...t, [f.seq]: [...(t[f.seq] ?? []), url] }));
@@ -269,9 +339,10 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
     setAskPhoto(null);
     setBusy(true);
     try {
-      const r = await driverNoPhoto(token, a.seq, reason, pin, a.arrive);
+      const r = await driverNoPhoto(token, a.seq, reason, pin, a.arrive, a.arrive ? await hereNow() : null);
       if (!r.ok) return say(r.error, 4000);
       setView(r.view);
+      if (r.away) setAway(r.away);
       if (a.after) setTimeout(a.after, 0);
     } catch {
       say("인터넷 연결을 확인하세요");
@@ -419,7 +490,9 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
           {trip && trip.total > 1 && <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-[14px]">운행 {trip.n}/{trip.total}</span>}
         </h1>
         <p className="mt-1 text-[14px] opacity-80">
-          {view.departedAt ? `출발 ${t(view.departedAt)}` : `배송지 ${view.stops.length}곳 · 출발 예정 ${t(view.plannedStart)}`} · 창고 복귀 예정 {t(view.returnAt)}
+          {view.departedAt ? `출발 ${t(view.departedAt)}` : `배송지 ${view.stops.length}곳 · 출발 예정 ${t(view.plannedStart)}`}
+          {/* 다음 운행이 있을 때만 창고 복귀 (마지막 운행 뒤에는 바로 퇴근) */}
+          {trip && trip.n < trip.total && ` · 창고 복귀 예정 ${t(view.returnAt)}`}
         </p>
         {/* 출발지 여러 곳: 이 운행은 어느 창고에서 싣는지 */}
         {view.depotName && !view.departedAt && <p className="mt-1.5 inline-block rounded-md bg-white/15 px-2 py-0.5 text-[15px] font-bold">📦 {view.depotName}에서 싣기</p>}
@@ -517,6 +590,49 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
           </div>
         )}
         {/* 순서를 바꾸면 약속에 늦는 곳이 생길 때: 기사님이 고른다 (바꾸면 기사님 판단으로 기록 · 사무실 알림) */}
+        {consent === "ask" && !needPin && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+            <div className="w-full max-w-[340px] rounded-2xl bg-white p-5 shadow-xl">
+              <h2 id="consent-title" className="m-0 text-[22px] font-extrabold text-[#1f3a5f]">
+                위치정보 수집 동의
+              </h2>
+              <p className="mt-3 text-[18px] leading-snug font-bold">회사에서 받은 「위치정보 수집 동의서」 내용에 동의합니다.</p>
+              <ul className="mt-3 mb-0 list-none space-y-1 p-0 text-[16px] text-[#5b6b7c]">
+                <li>· [도착]을 누를 때만 위치를 확인해요</li>
+                <li>· 위치는 저장하지 않아요</li>
+                <li>· 동의하지 않아도 배송은 그대로 해요</li>
+              </ul>
+              <button type="button" className={`${bigBtn} mt-4 w-full bg-[#1f3a5f] text-[18px] text-white`} disabled={consentBusy} onClick={() => void agree()}>
+                {consentBusy ? "기록하는 중…" : "동의합니다"}
+              </button>
+              <button
+                type="button"
+                className={`${bigBtn} mt-2 w-full bg-[#eef2f6] text-[17px]`}
+                disabled={consentBusy}
+                onClick={() => {
+                  window.localStorage.setItem(LATER_KEY, initial.deliveryDate);
+                  setConsent("later");
+                }}
+              >
+                나중에
+              </button>
+            </div>
+          </div>
+        )}
+        {away && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" role="alertdialog" aria-modal="true" aria-labelledby="away-title">
+            <div className="w-full max-w-[340px] rounded-2xl bg-white p-5 shadow-xl">
+              <h2 id="away-title" className="m-0 text-[22px] font-extrabold text-[#b91c1c]">
+                ⚠ 위치 확인
+              </h2>
+              <p className="mt-3 rounded-xl bg-[#fff1f0] px-3.5 py-3 text-[18px] leading-snug font-bold text-[#7f1d1d]">{away}</p>
+              <p className="mt-3 text-[16px] text-[#5b6b7c]">도착은 기록했고 사무실에 알렸어요. 주소가 맞는지 확인해 주세요.</p>
+              <button type="button" className={`${bigBtn} mt-4 w-full bg-[#1f3a5f] text-[18px] text-white`} onClick={() => setAway(null)}>
+                확인
+              </button>
+            </div>
+          </div>
+        )}
         {askLate && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" role="dialog" aria-modal="true" aria-labelledby="late-title">
             <div className="w-full max-w-[340px] rounded-2xl bg-white p-5 shadow-xl">
@@ -806,7 +922,7 @@ export function DriverScreen({ token, initial, coords, depot, trip }: { token: s
               </button>
             </div>
           ) : (
-            <div className="px-2.5 py-8 text-center font-bold text-[#166534]">오늘 배송 끝! 창고로 복귀하세요.</div>
+            <div className="px-2.5 py-8 text-center font-bold text-[#166534]">오늘 배송 끝! 수고하셨습니다.</div>
           ))}
       </main>
       <footer className="px-4 pt-2 pb-8 text-center text-[12px] text-[#6b7a8a]">

@@ -9,6 +9,7 @@ import { makePreviewSample } from "./_lib/preview-sample";
 import { photosOf } from "./_lib/photo-db";
 import { modeMismatch, type DeliveryMode } from "./_lib/sample-mode";
 import { finishAllByOffice, handle, kstDate, sendDayBefore } from "./_lib/driver-core";
+import { ackPlaceAlert } from "./_lib/place-check-db";
 import { cancelRoutes, company, createLink, resetDriverDay, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type HistoryRoute, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
@@ -75,7 +76,9 @@ export async function historyExcel(rows: (string | number)[][], header: string[]
     ws.addRow(header.map((h) => String(h).slice(0, 40)));
     ws.getRow(1).font = { bold: true };
     for (const r of rows) ws.addRow(r.map((c) => (typeof c === "number" ? c : String(c ?? "").slice(0, 300))));
-    ws.columns.forEach((c, i) => (c.width = [12, 12, 24, 10, 6, 14, 28, 10, 8, 8, 10, 30][i] ?? 14));
+    ws.columns.forEach((c, i) => (c.width = [12, 12, 24, 10, 6, 14, 28, 10, 8, 8, 30, 16, 12][i] ?? 14));
+    // 금액 칸 (운반비): 천 단위 쉼표
+    header.forEach((h, i) => String(h).includes("운반비") && (ws.getColumn(i + 1).numFmt = "#,##0"));
     ws.views = [{ state: "frozen", ySplit: 1 }];
     const buf = await wb.xlsx.writeBuffer();
     return { ok: true, base64: Buffer.from(buf as ArrayBuffer).toString("base64") };
@@ -114,6 +117,17 @@ export async function findLinkedQuotes(quoteNos: string[]): Promise<{ quoteNo: s
     return await linksWithQuotes(kstDate(Date.now()), list);
   } catch {
     return [];
+  }
+}
+
+/** 관리자 모드: 도착 위치가 주소와 먼 빨간 알림 [확인] */
+export async function ackPlaceCheck(id: number): Promise<Done> {
+  const user = await requireAllowedUser();
+  try {
+    await ackPlaceAlert(Number(id), user.email ?? "");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
   }
 }
 

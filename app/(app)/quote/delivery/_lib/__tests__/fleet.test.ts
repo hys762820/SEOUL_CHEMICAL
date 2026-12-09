@@ -30,9 +30,15 @@ describe("기사·노선 배정", () => {
     expect(two.unassigned).toHaveLength(0);
   });
 
-  it("실은 양이 차 톤수보다 많으면 그 기사에게 주지 않는다 (4.7톤 차에 4.9톤 X)", () => {
-    const r = assignTrips([trip("big", 4900)], [driver("1", 4700), driver("2", 4500)], rules(3), base);
+  it("실은 양이 차 톤수보다 많으면 그 기사에게 주지 않는다 (여러 곳 4.9톤은 4.7톤 차 X, 한 곳은 10%까지 봐줌)", () => {
+    const two: PlannedVehicle = { id: "big", regionId: "r", type: "", loadKg: 4900, stops: [{ stopId: "a", pieceKg: 2450 }, { stopId: "b", pieceKg: 2450 }] };
+    const r = assignTrips([two], [driver("1", 4700), driver("2", 4500)], rules(3), base);
     expect(r.unassigned[0]).toMatchObject({ tripId: "big", reason: expect.stringContaining("실을 차 없음") });
+    // 한 곳 4.9톤: 4.7톤 차의 10%(5.17톤) 안이라 싣는다 / 5.3톤은 못 싣는다
+    expect(assignTrips([trip("one", 4900)], [driver("1", 4700)], rules(3), base).byTrip.one).toBeDefined();
+    expect(assignTrips([trip("one", 5300)], [driver("1", 4700)], rules(3), base).unassigned).toHaveLength(1);
+    // 톤수 안인 기사가 있으면 그 기사 먼저
+    expect(assignTrips([trip("one", 4900)], [driver("1", 4700), driver("2", 5000)], rules(3), base).byTrip.one.truckId).toBe("2");
     const ok = assignTrips([trip("mid", 4650)], [driver("1", 4700)], rules(3), base);
     expect(ok.byTrip.mid.capacityKg).toBe(4700);
   });
@@ -78,7 +84,7 @@ describe("기사·노선 배정", () => {
     expect(r.unassigned[0].reason).toContain("마감");
   });
 
-  describe("마지막 운행 뒤: 정직원은 창고 복귀, 용달은 귀가", () => {
+  describe("마지막 운행 뒤에는 모두 퇴근 (창고 복귀 없음)", () => {
     // 앞 운행이 13:00에 창고 도착 → 상차 30분 → 13:30 출발.
     // 이 운행은 마지막 하차가 17:50에 끝나고 창고 도착은 18:20. 마감 18:00
     const opts = {
@@ -89,10 +95,9 @@ describe("기사·노선 배정", () => {
         ({ arrive: [start + 230], wait: [0], late: [0], leave: [start + 260], back: start + 290, totalDistanceM: 0, returnLeg: { distanceM: 0, durationMin: 30 }, rest: null }) as Timeline,
     };
 
-    it("정직원은 창고 도착(18:20)이 마감을 넘으면 이 운행을 못 받는다", () => {
+    it("기사님도 마지막 하차(17:50)가 마감 안이면 이 운행을 받는다 (창고 도착 18:20은 안 봄)", () => {
       const r = assignTrips([trip("a", 4000)], [{ ...driver("1", 5000), employment: "direct" as const }], rules(3, 18 * 60), opts);
-      expect(r.byTrip.a).toBeUndefined();
-      expect(r.unassigned[0].reason).toContain("마감");
+      expect(r.byTrip.a).toMatchObject({ truckId: "1", tripNo: 2 });
     });
 
     it("용달은 마지막 하차(17:50)가 마감 안이면 이 운행을 받는다", () => {

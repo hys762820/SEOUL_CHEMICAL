@@ -11,7 +11,8 @@ import { createClient } from "@supabase/supabase-js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { OFFICE_CHANNEL, OFFICE_EVENT } from "../_lib/office-channel";
-import { loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
+import { ackPlaceCheck, loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
+import { distText } from "../_lib/place-check";
 import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
 import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
 import { boardLine, type BoardLine, type Dot } from "../_lib/driver-board";
@@ -368,6 +369,44 @@ export function TodayBoard({
         </div>
       )}
       {error && <p className="mb-3 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {/* 도착 위치가 주소와 먼 곳: 화면 가운데 빨간 알림. [확인]을 눌러야 사라진다 (DB 에 남아 다른 컴퓨터에서도 같음) */}
+      {(state?.placeAlerts.length ?? 0) > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="alertdialog" aria-modal="true" aria-labelledby="place-title">
+          <div className="w-full max-w-[520px] rounded-2xl border-4 border-[#e03131] bg-white p-6 shadow-2xl">
+            <h2 id="place-title" className="m-0 flex items-center gap-2 text-[20px] font-extrabold text-[#b42318]">
+              ⚠ 도착 위치가 주소와 다릅니다
+            </h2>
+            <ul className="mt-4 mb-0 max-h-[50vh] list-none space-y-2 overflow-auto p-0">
+              {state!.placeAlerts.map((a) => (
+                <li key={a.id} className="flex items-center gap-3 rounded-xl bg-[#fdecec] px-4 py-3">
+                  <div className="min-w-0 flex-1 text-[14px] text-[#7f1d1d]">
+                    <p className="m-0">
+                      <b className="text-[15.5px]">{a.driver}</b> 기사님 · <b>{a.apt}</b>
+                    </p>
+                    <p className="m-0 mt-0.5">
+                      {t(a.at)} 도착 누름 · 주소와 <b>{distText(a.distM)}</b> 떨어짐 <span className="text-[12.5px] opacity-80">(기준 {distText(a.limitM).replace("약 ", "")})</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`${btn.primary} shrink-0`}
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const r = await ackPlaceCheck(a.id);
+                        if (!r.ok) setNotice(r.error);
+                      })
+                    }
+                  >
+                    확인
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 mb-0 text-[12.5px] text-muted">기사님께 전화로 실제 위치를 확인하세요. 주소가 틀렸으면 이력관리에서 고쳐 주세요.</p>
+          </div>
+        </div>
+      )}
       {changedByDriver.length > 0 && (
         <div className="mb-3 rounded-lg border-2 border-[#f5b48a] bg-[#fff4ed] px-4 py-2.5 text-[13.5px]" role="alert">
           {changedByDriver.map((a) => (
