@@ -38,21 +38,21 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
   const current = open === null ? null : trips[open];
   return (
     <>
-      <ul className="grid content-start gap-1.5">
+      <ul className="grid content-start gap-1">
         {trips.map((t, i) => (
           <li key={`${t.driver}-${t.trip}`}>
             <button
               type="button"
               onClick={() => setOpen(i)}
               aria-haspopup="dialog"
-              className="group flex w-full cursor-pointer items-center gap-3 rounded-xl border border-line-soft bg-white px-3 py-2 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
+              className="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-line-soft bg-white px-2.5 py-1.5 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
             >
-              <span className="flex size-9 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-[13px] font-extrabold text-brand-navy" aria-hidden="true">
+              <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-[12.5px] font-extrabold text-brand-navy" aria-hidden="true">
                 {initials(t.driver)}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
-                  <span className="flex-none text-[14px] font-bold text-ink group-hover:text-brand-navy">{t.driver}</span>
+                  <span className="flex-none text-[13.5px] font-bold text-ink group-hover:text-brand-navy">{t.driver}</span>
                   <span className="min-w-0 truncate text-[12px] text-muted tabular-nums">
                     <span className="text-faint">
                       {t.vehicle} · {t.trip}회전
@@ -68,7 +68,7 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
                     <Tag tag={tripTag(t)} />
                   </span>
                 </span>
-                <span className="mt-2 flex items-center gap-2.5">
+                <span className="mt-1 flex items-center gap-2.5">
                   <Bar t={t} className="h-1" />
                   <span className="flex-none text-[12px] font-bold text-ink tabular-nums">
                     {t.done}

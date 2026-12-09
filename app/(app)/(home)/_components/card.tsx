@@ -231,7 +231,7 @@ export function Metric({
   return (
     <div
       className={`flex items-center gap-4 rounded-xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
-        grow ? "max-h-[92px] min-h-[68px] flex-1 px-5 py-2.5" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
+        grow ? "max-h-[92px] min-h-[68px] flex-1 py-2.5 pr-9 pl-5" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
       }`}
     >
       <div className="min-w-0 flex-1">
