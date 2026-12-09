@@ -46,7 +46,7 @@ function Header({ heading: Tag, href }: { heading: Level; href?: string }) {
           rel="noreferrer"
           className="ml-auto flex-none rounded border border-brand-navy/30 bg-white px-1.5 py-px text-[12px] font-bold whitespace-nowrap text-brand-navy hover:bg-brand-sky-pale"
         >
-          PDF 원문 미리보기 ↗
+          PDF 원문 전체 미리보기 ↗
         </a>
       )}
     </div>

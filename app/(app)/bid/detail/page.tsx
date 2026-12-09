@@ -66,6 +66,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   // AI가 칸을 하나도 채우지 못한 요약. 읽은 PDF가 공고서가 아니었을 때 생긴다.
   const emptySummary = hasFields && summary!.fields!.every((field) => !field.value);
   const conditions = buildConditions(notice, summary?.fields ?? null);
+  // 조달청 수량과 공고서 수량이 다르면 조달청 수량으로 낸 톤당 단가가 틀릴 수 있다. 톤수를 확인한 공고는 그 톤수로 계산하므로 알리지 않는다.
+  const quantityCell = conditions.flatMap((group) => group.cells).find((cell) => cell.key === "quantity")!;
+  const quantityDiffers = quantityCell.verdict === "diff" && confirmedTons === null;
 
   return (
     <>
@@ -111,6 +114,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   </>
                 )}
                 {price.note && <div className="mt-0.5 text-[12.5px] font-semibold text-amber-800">{price.note}</div>}
+                {price.withoutVat !== null && quantityDiffers && (
+                  <div className="mt-0.5 text-[12.5px] font-semibold text-amber-800">조달청 수량과 공고서 수량({quantityCell.read})이 달라 이 단가가 맞지 않을 수 있습니다. 공고서를 확인하세요.</div>
+                )}
               </Row>
             </dl>
             {noticeItems.length > 0 ? (
