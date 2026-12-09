@@ -130,7 +130,7 @@ export function NewsChat() {
         <br />
         <span className="text-[13px] text-faint">
           AI 가 쓴 답이라 틀릴 수 있습니다. 중요한 내용은 답 아래 출처 기사를 꼭
-          열어 확인하세요. 국내(네이버) 기사는 AI 에 넣지 않습니다.
+          열어 확인하세요.
         </span>
       </div>
       )}
