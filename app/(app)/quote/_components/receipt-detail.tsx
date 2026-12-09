@@ -449,8 +449,9 @@ function ReceiptSheet({
         {text("sigungu", "시/군/구")}
         {text("district", "구")}
         {text("paymentMethod", "결제방식", "", { list: "sheet-payment-methods" })}
-        {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
+        {/* 결제방식이 늘어 한 줄(4쌍)이 맞게: 상세주소 옆에 결제일, 비고는 배송지 담당자 옆으로(2026-12-09) */}
         {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
+        {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
         {/* 하차방식: 고칠 때는 다른 칸처럼 직접 적을 수 있고, 수작업·지게차·직상·택배를 제안한다. 평소에는 글자만 보인다. */}
         <Pair label="하차방식" error={errors.unloadMethod}>
           {readOnly ? (
@@ -497,7 +498,7 @@ function ReceiptSheet({
             <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{value}</span>
           </Pair>
         ))}
-        {text("memo", "비고", "min-[900px]:col-span-7")}
+        {text("memo", "비고", "min-[900px]:col-span-5")}
       </div>
 
       <div className="overflow-x-auto">

@@ -12,6 +12,7 @@ export function Combo({
   onChange,
   placeholder,
   invalid,
+  up = false,
 }: {
   /** 화면 낭독기에 읽어 주는 이름 */
   label: string;
@@ -20,6 +21,8 @@ export function Combo({
   onChange: (value: string) => void;
   placeholder?: string;
   invalid?: boolean;
+  /** 목록을 칸 위로 연다(칸이 화면 · 상자 아래쪽에 있어 아래 목록이 잘릴 때) */
+  up?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   /** 직접 친 뒤에만 목록을 걸러 낸다. 칸을 누르면 전체를 보여 준다. */
@@ -85,7 +88,7 @@ export function Combo({
         ▾
       </span>
       {visible && (
-        <ul id={id} role="listbox" className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-line bg-white shadow-lg">
+        <ul id={id} role="listbox" className={`absolute z-20 max-h-60 w-full overflow-y-auto rounded-lg border border-line bg-white shadow-lg ${up ? "bottom-full mb-1" : "mt-1"}`}>
           {shown.map((option, index) => (
             <li
               key={option}
