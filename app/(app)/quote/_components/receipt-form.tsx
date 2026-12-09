@@ -18,6 +18,7 @@ import { phoneDigits, withCommas } from "../_lib/format";
 import {
   EMPTY_ITEM,
   PAYMENT_SUGGESTIONS,
+  mergeDistrict,
   mergeSpecialIntoMemo,
   PRODUCTS,
   SPECS,
@@ -176,7 +177,7 @@ export function ReceiptForm({ today }: { today: string }) {
   const applyRegion = (hit: AddressHit) => {
     setDraftMessage("");
     clearErrors(["sido", "sigungu", "district"]);
-    setInput((prev) => ({ ...prev, sido: hit.sido, sigungu: hit.sigungu, district: hit.district }));
+    setInput((prev) => ({ ...prev, sido: hit.sido, sigungu: [hit.sigungu, hit.district].filter(Boolean).join(" "), district: "" }));
   };
 
   const setItem = (index: number, patch: Partial<ItemInput>) => {
@@ -216,7 +217,7 @@ export function ReceiptForm({ today }: { today: string }) {
       if (request !== latestPick.current) return;
       if (!loaded.ok) return setLoadMessage(loaded.message);
 
-      const fields = { ...loaded.customer.fields };
+      const fields = mergeDistrict({ ...loaded.customer.fields });
       // 검색에 맞은 번호가 있으면 그 번호를 채운다.
       if (match) {
         const key = ({ mobile: "mobile", office: "officePhone", fax: "fax" } as const)[match.phoneType];
@@ -308,7 +309,7 @@ export function ReceiptForm({ today }: { today: string }) {
   function resume(draft: Draft) {
     latestPick.current += 1;
     draftId.current = draft.id;
-    const restored = mergeSpecialIntoMemo({ ...emptyReceipt(today), ...draft.input, items: draft.input.items.map(upgradeItem) });
+    const restored = mergeDistrict(mergeSpecialIntoMemo({ ...emptyReceipt(today), ...draft.input, items: draft.input.items.map(upgradeItem) }));
     setVatMode(draft.vatMode ?? "excluded");
     setChecked([]);
     setInput(restored);
@@ -378,8 +379,7 @@ export function ReceiptForm({ today }: { today: string }) {
       ...(receipt.addressDetail
         ? {
             sido: receipt.sido,
-            sigungu: receipt.sigungu,
-            district: receipt.district,
+            ...mergeDistrict({ sigungu: receipt.sigungu, district: receipt.district }),
             addressDetail: receipt.addressDetail,
           }
         : {}),
@@ -641,14 +641,13 @@ export function ReceiptForm({ today }: { today: string }) {
                 {/* 주소: [주소 검색]으로 고르면 주소와 도/광역시 · 시/군/구 · 구가 정해진 꼴로 채워지고, 상세주소에 건물명 · 동 · 호수를 덧붙인다.
                     저장은 상세주소 칸 하나에 '주소 + 상세주소'를 합쳐서(배차 · 이력이 그대로 읽음). 2026-12-09 담당자 요청 배치 */}
                 <AddressFields value={input.addressDetail} onChange={(v) => set("addressDetail", v)} onRegion={applyRegion} error={errors.addressDetail} hl={FIELD_HL.addressDetail}>
-                  {/* 도/광역시 · 시/군/구 · 구(시 아래)를 한 칸에 나란히(검색으로 채워짐, 직접 고쳐도 됨) */}
-                  <Field group label="지역 (시·도 · 시/군/구 · 구)" hl={FIELD_HL.sido}>
-                    <div className="grid grid-cols-3 gap-1.5">
+                  {/* 시·도 · 시/군/구를 한 칸에 나란히(구는 시/군/구에 합침: '성남시 분당구'. 검색으로 채워짐, 직접 고쳐도 됨) */}
+                  <Field group label="지역 (시·도 · 시/군/구)" hl={FIELD_HL.sido}>
+                    <div className="grid grid-cols-[2fr_3fr] gap-1.5">
                       {(
                         [
                           ["sido", "시·도"],
                           ["sigungu", "시/군/구"],
-                          ["district", "구"],
                         ] as const
                       ).map(([key, label]) => (
                         <input

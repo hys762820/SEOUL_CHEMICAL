@@ -79,6 +79,17 @@ export type ReceiptInput = CustomerFields & {
 };
 
 /**
+ * 구(시 아래)를 시/군/구 칸에 합친다(2026-12-09 담당자 요청: 화면에서 '구' 칸을 없앰). "성남시" + "분당구" → "성남시 분당구".
+ * 예전 접수 · 거래처 · 임시저장을 불러올 때 쓴다. 저장할 때 구 열은 빈 글자로 보내 거래처의 예전 구 값도 지운다(두 번 붙지 않게).
+ */
+export function mergeDistrict<T extends { sigungu: string; district: string }>(fields: T): T {
+  const district = (fields.district ?? "").trim();
+  if (!district) return fields;
+  const sigungu = fields.sigungu.trim();
+  return { ...fields, sigungu: sigungu.endsWith(district) ? sigungu : [sigungu, district].filter(Boolean).join(" "), district: "" };
+}
+
+/**
  * 특이사항을 비고로 합친다(2026-12-09 담당자 요청: 특이사항 칸을 없애고 비고에 쓴다).
  * 예전 접수 · 임시저장에 특이사항이 있으면 비고 앞에 " / "로 붙인다(비고의 다른 메모 · 임의단가 메모와 같은 구분).
  * 접수 상세에서 저장하면 특이사항 열은 비고, 비고 열에 합친 글자가 들어간다.
@@ -230,7 +241,8 @@ export function validateReceipt(
         email: text(input.email),
         sido: text(input.sido),
         sigungu: text(input.sigungu),
-        district: text(input.district),
+        // 구는 시/군/구에 합쳐 쓴다. 빈 글자로 보내 거래처의 예전 구 값을 지운다(null 이면 저장된 값이 남음)
+        district: text(input.district) ?? "",
         address_detail: text(input.addressDetail),
         is_quoted: input.isQuoted === true,
         // 발송하지 않은 접수는 발주 확정으로 저장하지 않는다.

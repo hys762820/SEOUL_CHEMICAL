@@ -445,13 +445,12 @@ function ReceiptSheet({
         {text("officePhone", "사무실번호", "", { type: "tel" })}
         {text("fax", "팩스", "", { type: "tel" })}
         {text("email", "이메일", "", { type: "email" })}
+        {/* 구는 시/군/구에 합쳤다('성남시 분당구', 2026-12-09 담당자 요청). 한 줄 4쌍: 도 · 시군구 · 결제방식 · 결제일, 다음 줄 상세주소 */}
         {text("sido", "도/광역시")}
         {text("sigungu", "시/군/구")}
-        {text("district", "구")}
         {text("paymentMethod", "결제방식", "", { list: "sheet-payment-methods" })}
-        {/* 결제방식이 늘어 한 줄(4쌍)이 맞게: 상세주소 옆에 결제일, 비고는 배송지 담당자 옆으로(2026-12-09) */}
-        {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
         {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
+        {text("addressDetail", "상세주소", "min-[900px]:col-span-7")}
         {/* 하차방식: 고칠 때는 다른 칸처럼 직접 적을 수 있고, 수작업·지게차·직상·택배를 제안한다. 평소에는 글자만 보인다. */}
         <Pair label="하차방식" error={errors.unloadMethod}>
           {readOnly ? (
