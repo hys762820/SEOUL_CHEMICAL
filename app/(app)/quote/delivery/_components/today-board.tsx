@@ -8,13 +8,14 @@
 // 20초마다 새로 읽는다 (그때 30분 전 문자 · 늦음 경고도 서버에서 확인).
 
 import { createClient } from "@supabase/supabase-js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { OFFICE_CHANNEL, OFFICE_EVENT } from "../_lib/office-channel";
 import { ackPlaceCheck, loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
 import { distText } from "../_lib/place-check";
 import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
 import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
+
 import { boardLine, type BoardLine, type Dot } from "../_lib/driver-board";
 import { PhotoButton } from "./photo-viewer";
 import { badge, btn } from "./ui";
@@ -23,6 +24,8 @@ import { badge, btn } from "./ui";
 const DRIVER_COLORS = ["#1971c2", "#2f9e44", "#7048e8", "#0c8599", "#f08c00", "#5c940d", "#3b5bdb", "#862e9c"];
 
 const POLL_MS = 20_000;
+/** 순번 → ①②… */
+const circled = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
 const t = (ms: number | null | undefined) => (ms == null ? "-" : hhmm(ms));
 const ACK_KEY = "delivery-alert-ack";
 
@@ -665,7 +668,7 @@ function DriverRow({
           {g.trips.map((l, i) => (allTrips || i === g.curIndex) && (
             <div key={l.token} className={l.allDone ? "opacity-60" : ""}>
               <StopsTable
-                title={`${multi ? `${i + 1}번째 운행` : "운행"}${l.allDone ? " ✓ 끝" : i === g.curIndex ? " · 지금" : ""}`}
+                title={`${multi ? `${i + 1}번째 운행` : "운행"}${l.allDone ? " ✓ 끝" : i === g.curIndex ? (l.departedAt ? " · 운행 중" : "") : ""}`}
                 now={i === g.curIndex && !l.allDone}
                 color={color}
                 l={l}
@@ -762,6 +765,23 @@ function StopsTable({
           {now && <span className="size-2 rounded-full" style={{ background: color }} aria-hidden />}
           {title}
         </b>
+        {/* '○○ 창고에서 출발' (여러 곳이면 'A ① → B ②에서 싣고 출발', 창고마다 싣는 배달지 번호) */}
+        {l.loads.length > 0 && (
+          <span className="text-[14px] tabular-nums">
+            🏭{" "}
+            {l.loads.map((p, i) => (
+              <Fragment key={i}>
+                {i > 0 && " → "}
+                <b className="text-ink">{p.name}</b>
+                {l.loads.length > 1 && p.nums.length > 0 && ` ${p.nums.map(circled).join("")}`}
+              </Fragment>
+            ))}
+            {l.loads.length > 1 ? "에서 싣고 " : "에서 "}
+            {/* 지금 운행의 출발 시각은 기사 머리줄에 있으니 다른 운행만 적는다 */}
+            {!now && `${t(l.departedAt ?? l.plannedStart)} `}
+            출발{l.departedAt ? "함" : ""}
+          </span>
+        )}
       </p>
       <table className="w-full table-fixed border-collapse text-[15px]">
         <colgroup>

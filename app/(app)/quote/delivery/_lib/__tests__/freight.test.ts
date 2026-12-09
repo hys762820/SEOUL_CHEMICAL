@@ -26,6 +26,13 @@ describe("splitFreight", () => {
     expect(sum(m)).toBe(100000);
   });
 
+  it("원 단위 반올림: 반올림으로 넘친 돈은 큰 곳에서 뺀다", () => {
+    const m = splitFreight(101, [{ key: "a", kg: 1 }, { key: "b", kg: 1 }]);
+    expect(m.get("a")).toBe(50);
+    expect(m.get("b")).toBe(51);
+    expect(sum(m)).toBe(101);
+  });
+
   it("10원 단위로 자르면 몫은 10원 단위, 나머지는 큰 곳", () => {
     const m = splitFreight(100000, [{ key: "a", kg: 1 }, { key: "b", kg: 1 }, { key: "c", kg: 1 }], { basis: "weight", unit: 10, remainder: "largest" });
     expect(m.get("b")).toBe(33330);

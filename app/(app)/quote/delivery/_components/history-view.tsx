@@ -6,7 +6,7 @@
 // 회사 이력 양식이 오면 칸만 맞춘다. 기록 보관 기한은 여기서 고른다 (기본 1년, 지난 기록 · 사진은 열 때 지움).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { historyExcel, loadDeliveryHistory, saveHistoryKeep } from "../link-actions";
+import { dispatchStatusExcel, historyExcel, loadDeliveryHistory, saveHistoryKeep } from "../link-actions";
 import { won } from "../_lib/freight";
 import { historyReportHtml } from "../_lib/history-report";
 import { mailHistoryReport } from "../actions";
@@ -323,6 +323,24 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
     w.document.close();
   }
 
+  function saveXlsx(base64: string, name: string) {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  /** 회사 배차 현황 양식 칸 (견적번호 · 발주일 · … · 배송료 · 납품요청일 · 납품희망). 지금 보이는 줄만 */
+  async function downloadStatus() {
+    setSaving(true);
+    const r = await dispatchStatusExcel(rows.map((x) => x.key), sample).catch(() => ({ ok: false as const, error: "엑셀을 만들지 못했습니다" }));
+    setSaving(false);
+    if (!r.ok) return setError(r.error);
+    saveXlsx(r.base64, `배차현황_${from === "2000-01-01" ? "전체" : `${from}_${to}`}.xlsx`);
+  }
+
   async function download() {
     setSaving(true);
     const r = await historyExcel(
@@ -331,12 +349,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
     ).catch(() => ({ ok: false as const, error: "엑셀을 만들지 못했습니다" }));
     setSaving(false);
     if (!r.ok) return setError(r.error);
-    const bytes = Uint8Array.from(atob(r.base64), (c) => c.charCodeAt(0));
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-    a.download = `배차이력_${from === "2000-01-01" ? "전체" : `${from}_${to}`}.xlsx`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    saveXlsx(r.base64, `배차이력_${from === "2000-01-01" ? "전체" : `${from}_${to}`}.xlsx`);
   }
 
   return (
@@ -384,6 +397,15 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         </button>
         <button type="button" className={btn.secondary} disabled={saving || !rows.length} onClick={() => void download()}>
           {saving ? "만드는 중…" : "엑셀 내려받기"}
+        </button>
+        <button
+          type="button"
+          className={btn.primary}
+          disabled={saving || !rows.length}
+          onClick={() => void downloadStatus()}
+          title="회사 배차 현황 양식 칸으로 (견적번호 · 발주일 · 아파트명 · … · 배송료 · 납품요청일). 배송료 = 그날 운반비를 무게 비율로 나눈 몫"
+        >
+          배차 현황 엑셀
         </button>
       </div>
 

@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { AdminApp } from "../_components/admin-app";
-import { readMode } from "../_lib/sample-mode";
 import { realSendEnabled } from "@/lib/adapters/sender";
 import { mailEnv } from "@/lib/adapters/sender/mail";
 
@@ -19,10 +18,9 @@ const todayInSeoul = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Se
 
 async function Screen() {
   await requireAllowedUser();
-  const mode = await readMode().catch(() => "real" as const);
   return (
     <>
-      <AdminApp today={todayInSeoul()} sampleMode={mode === "sample"} realSend={realSendEnabled()} mailFrom={mailEnv()?.user.replace(/^<|>$/g, "") ?? null} />
+      <AdminApp today={todayInSeoul()} realSend={realSendEnabled()} mailFrom={mailEnv()?.user.replace(/^<|>$/g, "") ?? null} />
     </>
   );
 }

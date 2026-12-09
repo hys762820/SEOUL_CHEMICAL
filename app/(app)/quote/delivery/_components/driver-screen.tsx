@@ -1,19 +1,21 @@
 "use client";
 
 // 기사 화면 (휴대폰). 앱 틀(메뉴) 위를 화면 전체로 덮는다.
-// 버튼 흐름: [TMAP으로 안내](첫 곳이면 이때 출발로 기록) → [도착] → [출발 · 다음 곳 안내] … → [출발 · 창고로]. [출발] 버튼은 없음 (2026-12-08)
-// 위치는 수집하지 않는다. TMAP 에 넘기는 것은 아파트(목적지) 좌표뿐이다.
+// 버튼 흐름: (오늘 일정 → [시작하기]) → 창고 [🧭 안내](출발 기록 안 함) → 첫 곳 [TMAP으로 안내](이때 출발로 기록) → [도착] → [출발 · 다음 곳 안내] … → [출발 · 창고로]. [출발] 버튼은 없음 (2026-12-08)
+// 위치는 수집하지 않는다. TMAP 에는 목적지 좌표만 넘긴다 (출발지는 TMAP 이 지금 폰 위치로 잡는다).
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { driverCheckPin, driverConsent, driverLoad, driverNoPhoto, driverPhoto, driverPress, driverStopPhotos, type DriverButton, type LateStop } from "@/app/(driver)/quote/delivery/d/[token]/actions";
 import { hhmm, isCancelled, NO_PHOTO_REASONS } from "../_lib/driver-core";
-import type { DriverStopView, DriverView } from "../_lib/driver-view";
+import type { DayPlanTrip, DriverStopView, DriverView } from "../_lib/driver-view";
 import type { Here } from "../_lib/place-check";
 
 type Coord = { lat: number; lng: number };
 type Point = Coord & { name: string };
 
 const t = (ms: number | null) => (ms == null ? "-" : hhmm(ms));
+/** 순번 → ①②… */
+const circled = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
 /**
  * 사진을 휴대폰에서 줄인다 (긴 변 1280px · JPEG, 서버로 보내는 크기를 1MB 안으로).
  * 아래에 어디서 · 언제 찍었는지 글자 띠를 넣는다 (아파트 · 주소 · 날짜 시각 · 기사님). GPS 위치는 받지 않는다
@@ -107,15 +109,10 @@ function usePin(driver: string): [string | null, (v: string | null) => void] {
 const noop = () => () => {};
 const useInKakao = () => useSyncExternalStore(noop, () => /KAKAOTALK/i.test(navigator.userAgent), () => false);
 
-/** TMAP 길안내 (설계서 5-4): 새 형식 + 옛 형식을 같이. 출발지 = 앞 배송지(첫 곳은 창고) */
-function tmapUrl(goal: Point, start: Point | null): string {
+/** TMAP 길안내 (설계서 5-4): 새 형식 + 옛 형식을 같이. 목적지만 넘긴다 → 출발지는 TMAP 이 지금 폰 위치로 (집 · 창고 어디서 눌러도 맞다) */
+function tmapUrl(goal: Point): string {
   const n = encodeURIComponent(goal.name);
-  let u = `tmap://route?goalname=${n}&goalx=${goal.lng}&goaly=${goal.lat}&rGoName=${n}&rGoX=${goal.lng}&rGoY=${goal.lat}`;
-  if (start) {
-    const s = encodeURIComponent(start.name);
-    u += `&startname=${s}&startx=${start.lng}&starty=${start.lat}&rStName=${s}&rStX=${start.lng}&rStY=${start.lat}`;
-  }
-  return u;
+  return `tmap://route?goalname=${n}&goalx=${goal.lng}&goaly=${goal.lat}&rGoName=${n}&rGoX=${goal.lng}&rGoY=${goal.lat}`;
 }
 const tmapSearchUrl = (name: string) => `tmap://search?name=${encodeURIComponent(name)}`;
 const go = (url: string) => window.location.assign(url);
@@ -138,6 +135,8 @@ export function DriverScreen({
   initial,
   coords,
   depot,
+  loads = [],
+  dayPlan = [],
   trip,
   checkPlace = false,
   askConsent = false,
@@ -146,6 +145,10 @@ export function DriverScreen({
   initial: DriverView;
   coords: Record<number, Coord | null>;
   depot: Point;
+  /** 싣는 창고 (들르는 순서: 출발 창고 → 들러 싣는 창고). items: 여기서 실을 품목 글. coord 가 없으면 이름으로 TMAP 검색 */
+  loads?: { name: string; coord: Coord | null; seqs: number[]; items?: string[] }[];
+  /** 오늘 일정 (하루 운행 전부). 출발 전이면 처음에 보여 준다 */
+  dayPlan?: DayPlanTrip[];
   trip?: DayTrip;
   /** 도착 위치 확인 켜짐 + 동의함: [도착] 누를 때 폰 위치를 한 번 받아 보낸다 (place-check.ts) */
   checkPlace?: boolean;
@@ -177,6 +180,8 @@ export function DriverScreen({
   // 위치정보 수집 동의: [동의합니다] → 이때부터 위치 확인, [나중에] → 그날은 다시 안 묻고 위치도 안 읽음
   const [placeOn, setPlaceOn] = useState(checkPlace);
   const [consent, setConsent] = useState<"ask" | "done" | "later">(askConsent ? "ask" : "done");
+  // 오늘 일정: 출발 전에 열면 먼저 보여 주고 [시작하기]로 닫는다. 위 [📋 오늘 일정]으로 다시 본다
+  const [showDay, setShowDay] = useState(!initial.departedAt && dayPlan.length > 0);
   const LATER_KEY = "delivery.consentLater";
   useEffect(() => {
     // 오늘 [나중에]를 눌렀으면 다시 안 묻는다 (localStorage 는 브라우저에서만 읽힘)
@@ -409,14 +414,16 @@ export function DriverScreen({
     const c = coords[s.seq];
     return c ? { name: s.apt, ...c } : null;
   };
-  const startOf = (s: DriverStopView): Point | null => {
-    const i = view.stops.findIndex((x) => x.seq === s.seq);
-    return i > 0 ? pointOf(view.stops[i - 1]) : depot;
-  };
+  /** 창고로 안내: 길만 알려 주고 출발로 기록하지 않는다 (다 싣고 첫 곳 [TMAP으로 안내]가 출발) */
+  function navLoad(i: number) {
+    if (needPin) return;
+    const p = loads[i];
+    openTmap(p.coord ? { name: p.name, ...p.coord } : null, p.name);
+  }
 
   /** 기록은 보내 두고(기다리지 않음) TMAP 을 바로 연다 */
-  function openTmap(goal: Point | null, name: string, start: Point | null) {
-    go(goal ? tmapUrl(goal, start) : tmapSearchUrl(name));
+  function openTmap(goal: Point | null, name: string) {
+    go(goal ? tmapUrl(goal) : tmapSearchUrl(name));
     setTimeout(() => {
       if (document.visibilityState === "visible") say("TMAP이 안 열리면 [주소 복사] 후 TMAP에 붙여 넣으세요");
     }, 2000);
@@ -444,7 +451,7 @@ export function DriverScreen({
     const first = !view.departedAt;
     void press("nav", s.seq).then((ok) => ok && first && say("오늘도 안전 운전하세요!", 3000));
     if (search) go(tmapSearchUrl(s.apt));
-    else openTmap(pointOf(s), s.apt, startOf(s));
+    else openTmap(pointOf(s), s.apt);
   }
 
   function leave(s: DriverStopView, next: DriverStopView | undefined) {
@@ -454,9 +461,8 @@ export function DriverScreen({
     }
     if (needPhoto(s)) return setAskPhoto({ seq: s.seq, apt: s.apt, arrive: false, after: () => leave(s, next) });
     void press("leave", s.seq);
-    const from = pointOf(s);
-    if (next) openTmap(pointOf(next), next.apt, from);
-    else openTmap(depot, depot.name, from);
+    if (next) openTmap(pointOf(next), next.apt);
+    else openTmap(depot, depot.name);
   }
 
   async function copyAddr(s: DriverStopView) {
@@ -494,8 +500,11 @@ export function DriverScreen({
           {/* 다음 운행이 있을 때만 창고 복귀 (마지막 운행 뒤에는 바로 퇴근) */}
           {trip && trip.n < trip.total && ` · 창고 복귀 예정 ${t(view.returnAt)}`}
         </p>
-        {/* 출발지 여러 곳: 이 운행은 어느 창고에서 싣는지 */}
-        {view.depotName && !view.departedAt && <p className="mt-1.5 inline-block rounded-md bg-white/15 px-2 py-0.5 text-[15px] font-bold">📦 {view.depotName}에서 싣기</p>}
+        {dayPlan.length > 0 && (
+          <button type="button" className="mt-1.5 cursor-pointer rounded-md bg-white/15 px-2.5 py-1 text-[15px] font-bold" onClick={() => setShowDay(true)}>
+            📋 오늘 일정
+          </button>
+        )}
       </header>
       <main className="p-3">
         {/* 못 내린 이유: 버튼으로 고른다 (어르신이 타자 안 치게) */}
@@ -590,6 +599,7 @@ export function DriverScreen({
           </div>
         )}
         {/* 순서를 바꾸면 약속에 늦는 곳이 생길 때: 기사님이 고른다 (바꾸면 기사님 판단으로 기록 · 사무실 알림) */}
+        {showDay && !needPin && consent !== "ask" && <DayPlanSheet plan={dayPlan} driver={view.driver} nowTrip={trip?.n ?? 1} onClose={() => setShowDay(false)} />}
         {consent === "ask" && !needPin && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-5" role="dialog" aria-modal="true" aria-labelledby="consent-title">
             <div className="w-full max-w-[340px] rounded-2xl bg-white p-5 shadow-xl">
@@ -736,10 +746,36 @@ export function DriverScreen({
             </a>
           </div>
         )}
+        {/* 출발 전: 창고부터. 왼쪽 숫자 = 들르는 순서, 아래 = 여기서 실을 품목 · 수량 (배송지 번호는 헷갈려서 안 씀). 창고 안내는 출발로 안 친다 */}
+        {!view.departedAt && loads.length > 0 && (
+          <section className="mb-3 rounded-xl border border-[#dde3ea] bg-white p-3.5">
+            <h2 className="m-0 text-[17px] font-bold">먼저 창고에서 싣기</h2>
+            {loads.map((l, i) => {
+              return (
+                <div key={i} className="mt-2.5 flex items-start gap-2.5">
+                  {loads.length > 1 && (
+                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0b2540] text-[15px] font-bold text-white">{i + 1}</span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[18px] font-bold">🏭 {l.name}</div>
+                    {(l.items ?? []).map((it, k) => (
+                      <div key={k} className="text-[16px] text-[#33414f]">
+                        {it}
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" className="cursor-pointer rounded-[10px] bg-[#eef2f6] px-3 py-2.5 text-[15px] font-bold" onClick={() => navLoad(i)}>
+                    🧭 안내
+                  </button>
+                </div>
+              );
+            })}
+          </section>
+        )}
         {/* [출발] 버튼 대신: 첫 곳 [TMAP으로 안내]를 누르면 출발로 기록된다 */}
         {!view.departedAt && (
           <p className="mb-3 rounded-[10px] bg-[#e8f1fd] px-3 py-2.5 text-center text-[15px] font-semibold text-[#0b2540]">
-            출발할 때 첫 곳 <b>[TMAP으로 안내]</b>를 누르세요
+            {loads.length > 0 ? "다 실으면" : "출발할 때"} 첫 곳 <b>[TMAP으로 안내]</b>를 누르세요 (이때 출발 알림이 가요)
           </p>
         )}
 
@@ -934,5 +970,83 @@ export function DriverScreen({
         <div className="fixed bottom-5 left-1/2 z-[5] -translate-x-1/2 rounded-full bg-[#14202e] px-4 py-2.5 text-[14px] whitespace-nowrap text-white">{toast}</div>
       )}
     </DriverShell>
+  );
+}
+
+/** 오늘 일정 한 장: 운행마다 창고 → 배송지 → 복귀/퇴근, 사이 쉬는 시간. 시각은 예상 */
+function DayPlanSheet({ plan, driver, nowTrip, onClose }: { plan: DayPlanTrip[]; driver: string; nowTrip: number; onClose: () => void }) {
+  const row = "flex items-start gap-2.5 py-1.5";
+  const time = "w-[52px] flex-none text-[16px] text-[#5b6b7c] tabular-nums";
+  return (
+    <div className="fixed inset-0 z-40 overflow-y-auto bg-[#f1f4f8]" role="dialog" aria-modal="true" aria-labelledby="day-title">
+      <div className="mx-auto max-w-[520px] p-4 pb-28">
+        <h2 id="day-title" className="m-0 text-[22px] font-extrabold text-[#0b2540]">
+          오늘 일정
+        </h2>
+        <p className="mt-1 text-[15px] text-[#5b6b7c]">
+          {driver} 기사님 · 운행 {plan.length}번 · 시각은 예상이에요
+        </p>
+        {plan.map((tr, ti) => {
+          const prev = plan[ti - 1];
+          const last = ti === plan.length - 1;
+          return (
+            <section key={tr.n} className={`mt-3 rounded-xl border bg-white p-3.5 ${tr.n === nowTrip ? "border-2 border-[#1f7ae0]" : "border-[#dde3ea]"} ${tr.done ? "opacity-55" : ""}`}>
+              <h3 className="m-0 text-[17px] font-bold">
+                {tr.n}번째 운행{tr.n === nowTrip && !tr.done && <span className="ml-2 rounded-full bg-[#1f7ae0] px-2 py-0.5 text-[13px] text-white">지금</span>}
+                {tr.done && <span className="ml-2 text-[14px] text-[#5b6b7c]">끝남</span>}
+              </h3>
+              {prev && tr.start > prev.back && (
+                <div className={`${row} text-[16px]`}>
+                  <span className={time}>{t(prev.back)}</span>
+                  <span>☕ 창고에서 싣고 쉬기 ~{t(tr.start)}</span>
+                </div>
+              )}
+              {tr.loads.length === 0 ? (
+                <div className={`${row} text-[17px]`}>
+                  <span className={time}>{t(tr.start)}</span>
+                  <span>🏭 창고에서 싣고 출발</span>
+                </div>
+              ) : (
+                tr.loads.map((l, i) => (
+                  <div key={i} className={`${row} text-[17px]`}>
+                    <span className={time}>{i === 0 ? t(tr.start) : ""}</span>
+                    <span>
+                      🏭 <b>{l.name}</b>
+                      {l.items.length > 0 && <span className="block text-[15px] text-[#5b6b7c]">{l.items.join(", ")}</span>}
+                    </span>
+                  </div>
+                ))
+              )}
+              {tr.stops.map((s, i) => (
+                <Fragment key={i}>
+                  <div className={`${row} text-[17px]`}>
+                    <span className={time}>{t(s.eta)}</span>
+                    <span>
+                      <b className="mr-1">{circled(i + 1)}</b>
+                      {s.apt}
+                    </span>
+                  </div>
+                  {s.restAfter && (
+                    <div className={`${row} text-[16px]`}>
+                      <span className={time}>{t(s.restAfter.from)}</span>
+                      <span>☕ 쉬기 ~{t(s.restAfter.to)}</span>
+                    </div>
+                  )}
+                </Fragment>
+              ))}
+              <div className={`${row} text-[16px] text-[#5b6b7c]`}>
+                <span className={time}>{last ? "" : t(tr.back)}</span>
+                <span>{last ? "🏠 배송 끝나면 퇴근" : "↩ 창고 도착"}</span>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      <div className="fixed inset-x-0 bottom-0 bg-white/95 p-3 shadow-[0_-2px_10px_rgba(0,0,0,.08)]">
+        <button type="button" className={`${bigBtn} mx-auto block w-full max-w-[520px] bg-[#1f7ae0] text-[19px] text-white`} onClick={onClose}>
+          시작하기
+        </button>
+      </div>
+    </div>
   );
 }

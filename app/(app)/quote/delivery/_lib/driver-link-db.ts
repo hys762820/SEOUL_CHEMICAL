@@ -32,7 +32,7 @@ import {
   type LinkStop,
   type MsgKind,
 } from "./driver-core";
-import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type NewLinkInput, type OfficeAlert, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
+import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -151,7 +151,8 @@ function toRoute(link: LinkRow, rows: StatusRow[], photos?: Map<string, number>)
     rest: link.route.rest ?? null,
     stops,
     plannedOrder: link.route.stops.map((s) => s.seq),
-    depotName: link.route.depot?.name ?? null,
+    depotName: link.route.depot ? [link.route.depot.name, ...(link.route.pickups ?? []).map((p) => p.name)].join(" → ") : null,
+    loads: link.route.depot ? [link.route.depot, ...(link.route.pickups ?? [])].map((p) => ({ name: p.name, seqs: p.seqs })) : [],
   };
 }
 
@@ -327,6 +328,7 @@ export async function historyState(sample = false): Promise<{ keepMonths: number
       date: r.delivery_date,
       tripId: r.trip_id,
       driver: r.driver_name,
+      truckId: r.truck_id,
       plannedStart: ms(r.planned_start),
       departedAt: ms(r.departed_at),
       finishedAt: Date.parse(r.finished_at),
@@ -451,7 +453,10 @@ export const expiredGuard = (l: Loaded) => (Date.now() > Date.parse(l.link.expir
 /** 기사 화면 처음 열 때 (읽기만) */
 export async function driverInitial(
   token: string,
-): Promise<{ error: string } | { view: ReturnType<typeof driverView>; addrs: { seq: number; addr: string }[]; depot: { name: string; addr: string } | null; truckId: string | null }> {
+): Promise<
+  | { error: string }
+  | { view: ReturnType<typeof driverView>; addrs: { seq: number; addr: string }[]; depot: LoadPlace | null; pickups: LoadPlace[]; truckId: string | null }
+> {
   const l = await loadLink(token).catch(() => null);
   if (!l) {
     const moved = await replacedLink(token).catch(() => null);
@@ -461,7 +466,7 @@ export async function driverInitial(
   const expired = expiredGuard(l);
   if (expired) return { error: expired };
   const view = driverView(l.route, { deliveryDate: l.link.delivery_date, pinRequired: !!last4(await driverPhone(l.link.truck_id)) }, Date.now(), l.samples);
-  return { view, addrs: l.route.stops.map((s) => ({ seq: s.seq, addr: s.addr })), depot: l.link.route.depot ?? null, truckId: l.link.truck_id };
+  return { view, addrs: l.route.stops.map((s) => ({ seq: s.seq, addr: s.addr })), depot: l.link.route.depot ?? null, pickups: l.link.route.pickups ?? [], truckId: l.link.truck_id };
 }
 
 // ── 구간 재조회 ([TMAP 안내] 때 그 구간만 1번) ──
@@ -587,6 +592,9 @@ const phoneText = (v: unknown): string | null => {
   const n = s.replace(/\D/g, "").length;
   return n >= 8 && n <= 12 ? s : null;
 };
+/** 창고에서 싣는 배송지 번호: 1..n 정수만 */
+const itemsOk = (xs: unknown): string[] => (Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 20).map((x) => clip(x, 80)) : []);
+const seqsOk = (xs: unknown, n: number): number[] => (Array.isArray(xs) ? [...new Set(xs.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= n))].slice(0, 30) : []);
 const minOk = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
 /** 링크 만들기. 같은 날 같은 노선 링크가 있으면 replace 일 때만 지우고 새로 만든다 */
@@ -626,7 +634,11 @@ export async function createLink(input: NewLinkInput, by: string, replace: boole
     v: 1,
     backDriveMin: Math.round(input.backDriveMin),
     rest: input.rest && minOk(input.rest.afterSeq, 1, input.stops.length) && minOk(input.rest.len, 1, 180) ? { afterSeq: Math.round(input.rest.afterSeq), len: Math.round(input.rest.len) } : null,
-    depot: input.depot?.name && input.depot.addr ? { name: clip(input.depot.name, 40), addr: clip(input.depot.addr, 200) } : null,
+    depot: input.depot?.name && input.depot.addr ? { name: clip(input.depot.name, 40), addr: clip(input.depot.addr, 200), seqs: seqsOk(input.depot.seqs, input.stops.length), items: itemsOk(input.depot.items) } : null,
+    pickups: (input.pickups ?? [])
+      .filter((p) => p.name && p.addr)
+      .slice(0, 5)
+      .map((p) => ({ name: clip(p.name, 40), addr: clip(p.addr, 200), seqs: seqsOk(p.seqs, input.stops.length), items: itemsOk(p.items) })),
     end: input.end?.name && input.end.addr ? { name: clip(input.end.name, 40), addr: clip(input.end.addr, 200) } : null,
     stops: input.stops.map((s, i) => ({
       seq: i + 1,

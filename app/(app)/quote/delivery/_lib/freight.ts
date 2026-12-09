@@ -3,17 +3,17 @@
 // 그날 그 기사님이 실제로 내려 준 곳끼리 실은 무게 비율로 나눈다. 품목은 따지지 않는다.
 // - 못 내림·빠짐은 빼고 나눈다 (배차 이력에서 자동).
 // - 덜 실은 날(5톤 차에 3톤)도 총액을 실은 곳끼리 다 나눈다.
-// - 원 단위로 자르고 남는 돈은 가장 많이 실은 곳에 붙인다.
+// - 원 단위로 반올림하고, 반올림으로 생긴 차이(몇 원)는 가장 많이 실은 곳에서 맞춘다 (회사 답 2026-12-09: 무게 비율 · 원 단위 반올림).
 // 저장: 표 quote_delivery_freight (날짜·차 → 총액). 아파트별 몫은 저장하지 않고 볼 때마다 계산한다.
 //
-// 아래 규칙은 회사 답을 받으면 바꾼다 (톤 / 포대 개수, 자르는 단위, 남는 돈 붙이는 곳).
+// 배차 현황 엑셀의 '배송료' 칸이 이 몫이다 (dispatch-status.ts).
 
 export const FREIGHT_RULE = {
   /** weight = 실은 무게(kg) 비율, bags = 포대 개수 비율 (포대 수를 모르면 무게로) */
   basis: "weight" as "weight" | "bags",
-  /** 몫을 이 단위(원)로 내림해서 자른다 (1 = 원 단위, 10 = 10원 단위) */
+  /** 몫을 이 단위(원)로 반올림한다 (1 = 원 단위, 10 = 10원 단위) */
   unit: 1,
-  /** 자르고 남은 돈을 붙이는 곳: largest = 가장 많이 실은 곳 */
+  /** 반올림 차이를 맞추는 곳: largest = 가장 많이 실은 곳 */
   remainder: "largest" as const,
 };
 
@@ -37,11 +37,11 @@ export function splitFreight(total: number, parts: FreightPart[], rule = FREIGHT
   const sum = sizes.reduce((a, b) => a + b, 0);
   let given = 0;
   parts.forEach((p, i) => {
-    const share = Math.floor((amt * sizes[i]) / sum / unit) * unit;
+    const share = Math.round((amt * sizes[i]) / sum / unit) * unit;
     out.set(p.key, share);
     given += share;
   });
-  // 남은 돈 → 가장 많이 실은 곳 (같으면 앞쪽)
+  // 반올림 차이(+/-) → 가장 많이 실은 곳 (같으면 앞쪽)
   let big = 0;
   sizes.forEach((v, i) => {
     if (v > sizes[big]) big = i;

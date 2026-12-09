@@ -17,6 +17,7 @@ type LockRow = {
   region_id: string;
   stops: LockedTrip["stops"];
   start_min: number | null;
+  depot_pick: string | null;
 };
 
 type DriverRow = {
@@ -82,7 +83,7 @@ export async function readStore(): Promise<StoreSnapshot> {
     db.from("quote_delivery_windows").select("quote_no, from_min, to_min, exact"),
     db.from("quote_delivery_contacts").select("quote_no, contact_name"),
     db.from("quote_delivery_fixes").select("quote_no, address, weight_kg, unload_method"),
-    db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops, start_min"),
+    db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops, start_min, depot_pick"),
     db.from("quote_delivery_drivers").select(DRIVER_COLUMNS).order("sort"),
   ]);
   const lockRows = must<LockRow[]>(locks, "확정 운행 읽기");
@@ -96,6 +97,7 @@ export async function readStore(): Promise<StoreSnapshot> {
       regionId: r.region_id,
       stops: r.stops,
       ...(r.start_min != null ? { startMin: r.start_min } : {}),
+      ...(r.depot_pick ? { depotPick: r.depot_pick } : {}),
     });
   }
   return {
@@ -184,6 +186,7 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
             region_id: l.regionId,
             stops: l.stops.map((s) => ({ keys: s.keys.filter(isQuoteNo), pieceKg: s.pieceKg, ...(s.lateOk ? { lateOk: String(s.lateOk).slice(0, 60) } : {}) })),
             start_min: l.startMin != null && l.startMin >= 0 && l.startMin < 1440 ? Math.round(l.startMin) : null,
+            depot_pick: typeof l.depotPick === "string" && l.depotPick.trim() ? l.depotPick.trim().slice(0, 100) : null,
             updated_at: now,
             updated_by: by,
           })),

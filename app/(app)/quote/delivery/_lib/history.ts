@@ -37,7 +37,7 @@ const UNLOAD: Record<string, string> = { manual: "수작업", forklift: "지게�
 const t = (v: string | null | undefined) => (v ?? "").trim();
 
 /** 상세주소에 시·군·구가 빠져 있으면 앞에 붙인다 (위치 찾기가 되게) */
-function fullAddress(r: OrderLine): string {
+export function fullAddress(r: Pick<OrderLine, "address_detail" | "sido" | "sigungu">): string {
   const detail = t(r.address_detail);
   const sgg = t(r.sigungu);
   if (!detail || !sgg || detail.includes(sgg)) return detail;
