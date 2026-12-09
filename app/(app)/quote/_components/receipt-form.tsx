@@ -36,6 +36,7 @@ import { AddressFields } from "./address-search";
 import { assignNextPreset, useTemplateOwner } from "./estimate-template";
 import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
+import { PaymentMethodField } from "./payment-method";
 import { PhoneSearch } from "./phone-search";
 
 const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
@@ -824,7 +825,9 @@ export function ReceiptForm({ today }: { today: string }) {
               </div>
 
               {/* 결제 구역. 배송조건과 구분선으로만 나눈다. */}
-              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-2 @min-[900px]:mt-10 @min-[900px]:pt-9">
+              <div className="mt-5 grid grid-cols-1 items-start gap-4 border-t border-line-soft pt-4 min-[720px]:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] @min-[900px]:mt-10 @min-[900px]:pt-9">
+                {/* 결제방식(2026-12-09 담당자 요청): 계산서 발행(계좌이체)이 기본, 가끔 카드 결제, 그 밖은 직접 입력 */}
+                <PaymentMethodField value={input.paymentMethod ?? ""} onChange={(v) => set("paymentMethod", v)} />
                 <Field label="결제일" hl="conditions">
                   <input className={inputClass} list="quote-payment-terms" placeholder="예: 10일, 25일" value={input.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} />
                   <datalist id="quote-payment-terms">

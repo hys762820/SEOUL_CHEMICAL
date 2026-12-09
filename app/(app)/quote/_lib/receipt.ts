@@ -24,6 +24,11 @@ export function unloadValue(text: string): string {
 export function unloadLabel(value: string | null | undefined): string {
   return value ? (UNLOAD_METHODS[value as UnloadMethod] ?? value) : "";
 }
+/**
+ * 결제방식(2026-12-09 담당자 요청). 주로 계산서 발행(발주 → 케미칼이 계산서 발행 → 아파트에 청구 → 아파트가 케미칼 통장으로 계좌이체),
+ * 가끔 카드 결제(네이버 등). 다른 말도 직접 적을 수 있다. 새 접수는 계산서 발행이 기본.
+ */
+export const PAYMENT_METHODS = ["계산서 발행(계좌이체)", "카드 결제"] as const;
 /** 결제일 칸에서 제안하는 값. 다른 말도 직접 적을 수 있다. */
 export const PAYMENT_SUGGESTIONS = ["말일", "10일", "25일", "10일, 25일", "10일, 말일", "선결제", "납품후 바로 입금"];
 /** 정수 칸에 넣을 수 있는 가장 큰 값 */
@@ -63,6 +68,8 @@ export type ReceiptInput = CustomerFields & {
   floorInfo: string;
   undergroundTruckFee: string;
   deliveryFee: string;
+  /** 결제방식: PAYMENT_METHODS 중 하나 또는 직접 적은 말 */
+  paymentMethod: string;
   paymentTerms: string;
   specialNote: string;
   memo: string;
@@ -97,6 +104,7 @@ export function emptyReceipt(today: string): ReceiptInput {
     floorInfo: "",
     undergroundTruckFee: "",
     deliveryFee: "",
+    paymentMethod: PAYMENT_METHODS[0],
     paymentTerms: "",
     specialNote: "",
     memo: "",
@@ -217,6 +225,7 @@ export function validateReceipt(
         floor_info: text(input.floorInfo),
         underground_truck_fee: truckFee,
         delivery_fee: deliveryFee,
+        payment_method: text(input.paymentMethod ?? ""),
         payment_terms: text(input.paymentTerms),
         special_note: text(input.specialNote),
         memo: text(input.memo),

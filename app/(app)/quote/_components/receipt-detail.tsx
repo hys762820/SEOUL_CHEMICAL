@@ -12,7 +12,7 @@ import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, typ
 import { withCommas } from "../_lib/format";
 import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
-import { PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
+import { PAYMENT_METHODS, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
 import { FaxButton, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
@@ -413,6 +413,11 @@ function ReceiptSheet({
           <option key={p} value={p} />
         ))}
       </datalist>
+      <datalist id="sheet-payment-methods">
+        {PAYMENT_METHODS.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
       <datalist id="sheet-payments">
         {PAYMENT_SUGGESTIONS.map((p) => (
           <option key={p} value={p} />
@@ -443,6 +448,7 @@ function ReceiptSheet({
         {text("sido", "도/광역시")}
         {text("sigungu", "시/군/구")}
         {text("district", "구")}
+        {text("paymentMethod", "결제방식", "", { list: "sheet-payment-methods" })}
         {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
         {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
         {/* 하차방식: 고칠 때는 다른 칸처럼 직접 적을 수 있고, 수작업·지게차·직상·택배를 제안한다. 평소에는 글자만 보인다. */}

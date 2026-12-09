@@ -30,6 +30,8 @@ export type ReceiptRecord = {
   floor_info: string | null;
   underground_truck_fee: number | null;
   delivery_fee: number | null;
+  /** 결제방식(2026-12-09 추가). 예: 계산서 발행(계좌이체), 카드 결제 */
+  payment_method?: string | null;
   payment_terms: string | null;
   special_note: string | null;
   memo: string | null;
@@ -302,6 +304,7 @@ function searchText(r: ReceiptRecord): string {
     r.contact_name,
     ...phones,
     r.email,
+    r.payment_method ?? null,
     r.payment_terms,
     r.special_note,
     r.memo,
@@ -479,6 +482,7 @@ export function inputFromRecord(r: ReceiptRecord): ReceiptInput {
     floorInfo: text(r.floor_info),
     undergroundTruckFee: number(r.underground_truck_fee),
     deliveryFee: number(r.delivery_fee),
+    paymentMethod: text(r.payment_method ?? null),
     paymentTerms: text(r.payment_terms),
     specialNote: text(r.special_note),
     memo: text(r.memo),

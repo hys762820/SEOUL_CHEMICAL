@@ -181,7 +181,7 @@ export function AddressFields({
             className={`${inputClass} min-w-0 flex-1`}
             type="text"
             autoComplete="off"
-            placeholder="주소를 검색해 주세요 (직접 입력도 됩니다)"
+            placeholder="주소를 검색해 주세요"
             aria-invalid={Boolean(error)}
             value={parts.base}
             onChange={(e) => update({ ...parts, base: e.target.value })}
