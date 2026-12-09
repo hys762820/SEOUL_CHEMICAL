@@ -11,7 +11,7 @@ import { loadItemList } from "./item-list";
 import { LAW_WATCH, lawApplies } from "./law-watch";
 import { noticeRole, noticeState } from "./notice-view";
 import type { NoticeView } from "./notice-view";
-import { compareForList, inPeriod, PAGE_SIZE } from "./screen-data";
+import { compareForList, inPeriod, PAGE_SIZE, pageForSel } from "./screen-data";
 import type { ListSort } from "../_components/view";
 import type { ListQuery, PeriodRange } from "./screen-data";
 
@@ -102,6 +102,7 @@ export async function loadNoticesPage(
     page: number;
     pageSize?: number;
     match?: (n: NoticeView) => boolean; // 검색창(61단계, ?q=): true 인 예고만
+    sel?: string | null; // 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽
   },
 ): Promise<NoticesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
@@ -115,7 +116,8 @@ export async function loadNoticesPage(
   const rows = hits.filter((n) => inPeriod(n.firstSeenAt, opts.range)).sort((a, b) => compareByDeadline(a, b, opts.query.sort, today));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
-  const page = Math.min(Math.max(1, opts.page), pageCount);
+  // 75단계: 고른 줄(?sel=)이 있으면 그 줄이 있는 쪽(메일 [자세히 보기])
+  const page = pageForSel(rows.map((n) => String(n.id)), opts.sel, size) ?? Math.min(Math.max(1, opts.page), pageCount);
   return {
     rows: rows.slice((page - 1) * size, page * size),
     total,

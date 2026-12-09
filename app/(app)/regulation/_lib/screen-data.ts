@@ -280,6 +280,8 @@ export async function loadChangesPage(
      * 검색이 있으면 기간을 빼고 한 번 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 DB 거르기에서 이미 빠진다.
      */
     match?: (r: ChangeRow) => boolean;
+    /** 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽을 연다 */
+    sel?: string | null;
   },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
@@ -310,8 +312,18 @@ export async function loadChangesPage(
   rows.sort((a, b) => compareByListDate(a, b, opts.query.sort));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
-  const page = Math.min(Math.max(1, opts.page), pageCount);
+  const page = pageForSel(rows.map((r) => String(r.id)), opts.sel, size) ?? Math.min(Math.max(1, opts.page), pageCount);
   return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size, ...(outside == null ? {} : { outside }) };
+}
+
+/**
+ * 고른 줄(?sel=)이 있는 쪽(2026-12-09, 75단계: 메일 [자세히 보기]가 그 줄을 열게). 정렬·거르기를 마친 줄 열쇠 목록에서 찾는다.
+ * sel 이 없거나 목록에 없으면 null(주소의 쪽 그대로). 변경 내역·예고·해외 규제 목록이 같이 쓴다
+ */
+export function pageForSel(keys: readonly string[], sel: string | null | undefined, size: number): number | null {
+  if (!sel) return null;
+  const i = keys.indexOf(sel);
+  return i < 0 ? null : Math.floor(i / size) + 1;
 }
 
 /**

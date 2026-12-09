@@ -143,6 +143,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           page: view.page,
           pageSize: view.size,
           match: searchCtx ? matcher(searchCtx, changeHaystack) : undefined,
+          sel: view.sel, // 75단계: 고른 줄이 있는 쪽을 연다
         })
       : null,
     noticeList
@@ -152,6 +153,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           page: view.page,
           pageSize: view.size,
           match: searchCtx ? matcher(searchCtx, noticeHaystack) : undefined,
+          sel: view.sel,
         })
       : null,
   ]);
@@ -242,6 +244,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             pageSize: view.size,
             today,
             match: searchCtx ? matcher(searchCtx, overseasHaystack) : undefined,
+            sel: view.sel,
           })}
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
