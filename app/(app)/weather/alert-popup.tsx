@@ -30,7 +30,7 @@ export function AlertPopup() {
     if (prepare) W.selectBundle(a.regionKey, "apt");
     else W.select(a.regionKey);
     if (path !== "/weather") router.push("/weather");
-    requestAnimationFrame(() => document.getElementById(prepare ? "wx-composer" : "wx-map")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => document.getElementById(prepare ? "bundle" : "wx-map")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
 
   if (folded)

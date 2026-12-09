@@ -265,9 +265,11 @@ export const KIND_LABEL: Record<ListKind, string> = {
  * 규제 화면 맨 위 카드 3개(2026-12-07, 51단계 뒤 고침). 홈 화면 값(public.ts)은 SUMMARY_CARD_LINKS(규제 변경·법령 변경·새 해외 문서) 그대로 둔다.
  * 국내 변경 = 규제 + 법령 전체, 품목 분류 변경(위험물·유해화학물질 지정 + HS 코드)은 그 안의 일부(같은 줄이 두 카드에 같이 세어진다).
  */
-export const SCREEN_CARD_LINKS: readonly { key: "domestic" | "class" | "overseas"; title: string; link: Partial<ViewState> }[] = [
+export const SCREEN_CARD_LINKS: readonly { key: "domestic" | "hazmat" | "hs" | "overseas"; title: string; link: Partial<ViewState> }[] = [
   { key: "domestic", title: "국내 변경", link: { tab: "changes", kind: null, lawWatch: false, period: 7, from: null, to: null, item: null, q: "" } },
-  { key: "class", title: "품목 분류 변경", link: { tab: "changes", kind: "class", lawWatch: false, period: 7, from: null, to: null, item: null, q: "" } },
+  // 2026-12-08: "품목 분류 변경" 카드를 둘로 나눴다(구분 ?kind=class 주소는 그대로 열린다)
+  { key: "hazmat", title: "위험물·유해화학물질 지정", link: { tab: "changes", kind: "hazmat", lawWatch: false, soon: false, period: 7, from: null, to: null, item: null, q: "" } },
+  { key: "hs", title: "HS 코드 변경", link: { tab: "changes", kind: "hs", lawWatch: false, period: 7, from: null, to: null, item: null, q: "" } },
   {
     key: "overseas",
     title: "새 해외 문서",
@@ -315,11 +317,14 @@ export function seoulDateTime(iso: string): string {
   return `${SEOUL_DATE.format(d)} ${SEOUL_TIME.format(d)}`;
 }
 
-/** 서울 시간 "MM/DD HH:mm"(화면 제목 줄 "마지막 확인" 같은 조용한 표시) */
+/**
+ * 서울 시간 "M/D HH:mm"(앞 0 없이, 예 "12/8 07:30", 2026-12-08). 요약 카드 확인 시각·변경 내역 빈 목록 "마지막 확인"·감시 중인 법령 "마지막 확인"이 같이 쓴다.
+ * 오늘이어도 날짜를 붙인다.
+ */
 export function shortDateTime(iso: string): string {
   const d = new Date(iso);
   const day = SEOUL_DATE.format(d); // YYYY-MM-DD
-  return `${day.slice(5, 7)}/${day.slice(8, 10)} ${SEOUL_TIME.format(d)}`;
+  return `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))} ${SEOUL_TIME.format(d)}`;
 }
 
 

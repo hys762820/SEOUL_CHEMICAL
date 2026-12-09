@@ -17,6 +17,7 @@ type LockRow = {
   region_id: string;
   stops: LockedTrip["stops"];
   start_min: number | null;
+  depot_pick: string | null;
 };
 
 type DriverRow = {
@@ -33,9 +34,10 @@ type DriverRow = {
   total_kg: number | null;
   employment: "direct" | "contract" | null;
   location_consent_on: string | null;
+  arrive_check: boolean | null;
   memo: string | null;
 };
-const DRIVER_COLUMNS = "id, name, capacity_kg, regions, active, phone, vehicle_no, vehicle_type, height_cm, length_cm, total_kg, employment, location_consent_on, memo";
+const DRIVER_COLUMNS = "id, name, capacity_kg, regions, active, phone, vehicle_no, vehicle_type, height_cm, length_cm, total_kg, employment, location_consent_on, arrive_check, memo";
 
 const nn = <T,>(v: T | null) => (v == null ? undefined : v);
 const fromDriverRow = (r: DriverRow): Driver => ({
@@ -52,6 +54,7 @@ const fromDriverRow = (r: DriverRow): Driver => ({
   totalKg: nn(r.total_kg),
   employment: nn(r.employment),
   locationConsentOn: nn(r.location_consent_on),
+  arriveCheck: r.arrive_check === true,
   memo: nn(r.memo),
 });
 const blank = (v?: string) => (v && v.trim() ? v.trim() : null);
@@ -64,6 +67,7 @@ const detailColumns = (d: DriverDetails) => ({
   total_kg: d.totalKg ?? null,
   employment: d.employment ?? null,
   location_consent_on: d.locationConsentOn || null,
+  arrive_check: d.arriveCheck === true,
   memo: blank(d.memo),
 });
 
@@ -74,11 +78,12 @@ function must<T>(res: { data: T | null; error: { message: string } | null }, wha
 
 export async function readStore(): Promise<StoreSnapshot> {
   const db = createSupabaseAdminClient();
-  const [dates, windows, contacts, locks, drivers] = await Promise.all([
+  const [dates, windows, contacts, fixes, locks, drivers] = await Promise.all([
     db.from("quote_delivery_dates").select("quote_no, delivery_date"),
     db.from("quote_delivery_windows").select("quote_no, from_min, to_min, exact"),
     db.from("quote_delivery_contacts").select("quote_no, contact_name"),
-    db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops, start_min"),
+    db.from("quote_delivery_fixes").select("quote_no, address, weight_kg, unload_method"),
+    db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops, start_min, depot_pick"),
     db.from("quote_delivery_drivers").select(DRIVER_COLUMNS).order("sort"),
   ]);
   const lockRows = must<LockRow[]>(locks, "확정 운행 읽기");
@@ -92,6 +97,7 @@ export async function readStore(): Promise<StoreSnapshot> {
       regionId: r.region_id,
       stops: r.stops,
       ...(r.start_min != null ? { startMin: r.start_min } : {}),
+      ...(r.depot_pick ? { depotPick: r.depot_pick } : {}),
     });
   }
   return {
@@ -103,6 +109,16 @@ export async function readStore(): Promise<StoreSnapshot> {
       ]),
     ),
     contacts: Object.fromEntries(must<{ quote_no: string; contact_name: string }[]>(contacts, "배송지 담당자 읽기").map((r) => [r.quote_no, r.contact_name])),
+    fixes: Object.fromEntries(
+      must<{ quote_no: string; address: string | null; weight_kg: number | string | null; unload_method: string | null }[]>(fixes, "고친 주소 읽기").map((r) => [
+        r.quote_no,
+        {
+          ...(r.address ? { address: r.address } : {}),
+          ...(r.weight_kg != null ? { weightKg: Number(r.weight_kg) } : {}),
+          ...(r.unload_method ? { unloadMethod: r.unload_method } : {}),
+        },
+      ]),
+    ),
     locks: byDate,
     drivers: must<DriverRow[]>(drivers, "기사 목록 읽기").filter(notPreview).map(fromDriverRow),
   };
@@ -134,6 +150,27 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
     );
   if (c.contacts?.remove.length) must(await db.from("quote_delivery_contacts").delete().in("quote_no", c.contacts.remove), "배송지 담당자 지우기");
 
+  // [주소 확인 필요]에서 고친 값: 빈 칸은 null (원래 값을 씀)
+  const fxSet = (c.fixes?.set ?? []).filter((x) => isQuoteNo(x.quoteNo) && x.fix);
+  if (fxSet.length)
+    must(
+      await db.from("quote_delivery_fixes").upsert(
+        fxSet.map((x) => {
+          const w = Number(x.fix.weightKg);
+          return {
+            quote_no: x.quoteNo,
+            address: x.fix.address?.trim().slice(0, 300) || null,
+            weight_kg: Number.isFinite(w) && w > 0 && w <= 100000 ? w : null,
+            unload_method: x.fix.unloadMethod?.trim().slice(0, 40) || null,
+            updated_at: now,
+            updated_by: by,
+          };
+        }),
+      ),
+      "고친 주소 저장",
+    );
+  if (c.fixes?.remove.length) must(await db.from("quote_delivery_fixes").delete().in("quote_no", c.fixes.remove), "고친 주소 지우기");
+
   // 확정 노선: 바뀐 날짜는 통째로 바꾼다
   for (const [date, list] of Object.entries(c.locks)) {
     must(await db.from("quote_delivery_locks").delete().eq("delivery_date", date), "확정 운행 지우기");
@@ -149,6 +186,7 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
             region_id: l.regionId,
             stops: l.stops.map((s) => ({ keys: s.keys.filter(isQuoteNo), pieceKg: s.pieceKg, ...(s.lateOk ? { lateOk: String(s.lateOk).slice(0, 60) } : {}) })),
             start_min: l.startMin != null && l.startMin >= 0 && l.startMin < 1440 ? Math.round(l.startMin) : null,
+            depot_pick: typeof l.depotPick === "string" && l.depotPick.trim() ? l.depotPick.trim().slice(0, 100) : null,
             updated_at: now,
             updated_by: by,
           })),

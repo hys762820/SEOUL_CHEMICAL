@@ -35,9 +35,11 @@
 // - regulation_changes 에는 넣지 않는다. 원문 제목 그대로(번역은 title_ko 에 따로, overseas-translate.ts).
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
-import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList } from "./chem-broad";
-import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoExportTitle, loadCongbaoLastId, loadVanbanNumbers } from "./vn-congbao";
+import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList, isBroadTerms } from "./chem-broad";
+import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanPatchFromAnnex } from "./vn-congbao";
+import { HS6_ONLY_LABEL, bodyNoneTerms, enWordIn, euBodyHits, isHsTerm } from "./body-read";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
+import { clpAnnexHits, clpSeenNote, loadClpSeen } from "./eu-clp";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import {
@@ -61,6 +63,7 @@ import { docKindInfo, unnamedKinds } from "./overseas-doc-kinds";
 import { translateOverseasTitles } from "./overseas-translate";
 import { NAME_SEARCH_OFF, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
 import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
+import { applyBroadRematch, planBroadRematch } from "./broad-rematch";
 import { matchCnBody } from "./cn-body";
 import { kotraItemNames, kotraMatch } from "./kotra-match";
 import { isKotraSource } from "../_adapters/overseas/kotra";
@@ -251,6 +254,18 @@ export type SiteRun = {
   annexOpened?: number;
   /** 베트남 전자관보(65단계): 다음 매일 실행에 넘길 마지막 문서 번호(실행 기록 note). 부속표 받기가 실패하면 올리지 않는다 */
   congbaoLastId?: number;
+  /** EU CLP 부속서 VI 감시(68단계, eu-cellar): 다음 실행에 넘길 이미 본 CLP 개정 CELEX(실행 기록 note). 감시하지 않은 실행은 없음 */
+  clpSeen?: string[];
+  /** EU CLP: 새 개정 수 / 본문을 연 수 / 첫날 "이미 본 것"으로 채움 */
+  clpNew?: number;
+  clpOpened?: number;
+  clpBaseline?: boolean;
+  /** 베트남 전자관보(70단계): 부속표 결과로 고친(dry-run 은 고칠) 같은 번호 vn-vanban 줄 수 */
+  vanbanPatched?: number;
+  /** EU(70단계): 규제 단어로만 걸린 새 문서 본문 읽기 결과(연 수 / 품목 줄로 / 숨김 / 못 읽음 / 상한으로 안 엶) */
+  euBody?: { opened: number; items: number; none: number; failed: number; skipped: number };
+  /** EU(70단계): 본문 맞추기에 쓸 품목 목록(collectSite 가 받은 것) */
+  bodyItems?: ListItem[];
 };
 
 export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string };
@@ -313,6 +328,17 @@ function itemQueries(site: SiteInfo, items: ListItem[]): { queries: ItemQuery[];
   return { queries, skipped };
 }
 
+/** 검색에 보낼 이름: 같은 품목의 다른 이름을 단어로 품은 이름은 뺀다(70단계, "urea solution" 은 "urea" 검색에 이미 들어 있음) */
+export function searchTermsOf(terms: readonly string[]): string[] {
+  return terms.filter((t) => !terms.some((o) => o !== t && o.length < t.length && enWordIn(t, o)));
+}
+
+/** 70단계: 품목으로 걸린 말이 모두 HS 코드이면(이름·CAS 없음) 걸린 말에 "HS 6자리만 일치"를 더한다(화면 관련 품목 "확인 필요") */
+function markHsOnly(doc: FoundDoc | undefined, itemTerms: readonly string[]): void {
+  if (!doc || doc.itemNos.length === 0 || itemTerms.length === 0 || !itemTerms.every(isHsTerm)) return;
+  if (!doc.matchedTerms.includes(HS6_ONLY_LABEL)) doc.matchedTerms.push(HS6_ONLY_LABEL);
+}
+
 function addFound(map: Map<string, FoundDoc>, doc: OverseasDoc, itemNo: number, terms: string[]): void {
   const cur = map.get(doc.docKey) ?? { ...doc, itemNos: [], matchedTerms: [] };
   if (!cur.itemNos.includes(itemNo)) cur.itemNos.push(itemNo);
@@ -365,6 +391,10 @@ async function collectSite(
   let annexOpened = 0; // 베트남 전자관보 부속표를 연 문서 수(65단계)
   let annexFailed = false;
   let congbaoLastId: number | undefined;
+  let clpSeenOut: string[] | undefined; // EU CLP(68단계)
+  let clpNew = 0;
+  let clpOpened = 0;
+  let clpBaseline = false;
   let capNote = "";
   let listSize: number | null = null;
   const body = { fetches: 0, fromMemory: 0, notFound: 0, checks: [] as BodyCheckRow[], hits: [] as SiteRun["bodyHits"] };
@@ -426,7 +456,9 @@ async function collectSite(
         }
         if (site.source === "in-egazette") {
           // 인도 관보(48단계 수정): 품목 이름 또는 품목 HS 코드가 제목에 있을 때만 남긴다. 규제 단어는 걸린 이유 표시용
-          for (const h of egazetteItemHits(doc.title, items)) addFound(found, doc, h.no, [...h.terms, ...egazetteRuleWords(doc.title)]);
+          const gzHits = egazetteItemHits(doc.title, items);
+          for (const h of gzHits) addFound(found, doc, h.no, [...h.terms, ...egazetteRuleWords(doc.title)]);
+          markHsOnly(found.get(doc.docKey), gzHits.flatMap((h) => h.terms)); // 70단계: HS 로만 걸렸으면 "HS 6자리만 일치"
           // 화학 전반(58단계): 우리 품목이 없어도 반덤핑·세이프가드·위험물 등 화학 제품 고시는 관련 품목 없이 남긴다(chem-broad.ts)
           if (!found.has(doc.docKey)) {
             const b = broadJudge(doc.title);
@@ -436,20 +468,31 @@ async function collectSite(
         }
         if (site.source === "vn-congbao") {
           // 베트남 정부 전자관보(63단계): 제목(+번호)의 베트남어·영어 이름·HS 가 걸린 문서만 품목 줄(vn-congbao.ts)
-          for (const h of congbaoItemHits(doc.title, congbaoNumberOf(doc.docType), items)) addFound(found, doc, h.no, h.terms);
-          // 부속표(65단계): 제목에 품목이 없는 수출 문서(xuất khẩu 등)만, 새 문서(지난 실행의 마지막 번호보다 큰 번호, 올해 이력은 모두)면
-          // 상세 1번 + DOCX 1번. 표에서 우리 HS·베트남어 이름이 걸리면 품목 줄(걸린 말 "부속표 HS …"). 본문·첨부는 저장하지 않는다
+          const itemTerms: string[] = []; // 품목으로 걸린 말(HS 만인지 보려고, 70단계)
+          for (const h of congbaoItemHits(doc.title, congbaoNumberOf(doc.docType), items)) {
+            addFound(found, doc, h.no, h.terms);
+            itemTerms.push(...h.terms);
+          }
+          // 부속표(65단계): 제목에 품목이 없는 수출 문서(xuất khẩu 등), 70단계부터 hóa chất·tiền chất 문서도. 새 문서(지난 실행의 마지막 번호보다
+          // 큰 번호, 올해 이력은 모두)면 상세 1번 + DOCX 1번. 표에서 우리 HS·베트남어 이름·CAS 가 걸리면 품목 줄(걸린 말 "부속표 HS …").
+          // 읽었는데 품목이 없으면 숨김(화학 전반 + "본문 확인: 품목 없음"). 못 읽었으면(DOCX 없음·오류) 예전처럼. 본문·첨부는 저장하지 않는다
+          let annexNone = false;
           if (
             !found.has(doc.docKey) &&
             adapter.fetchAnnexLines &&
-            isCongbaoExportTitle(doc.title) &&
+            isCongbaoBodyTitle(doc.title) &&
             (listOpts.fill || Number(doc.docKey) > (listOpts.afterId ?? 0)) &&
             !client.stopped
           ) {
             try {
               const lines = await adapter.fetchAnnexLines(client, doc);
               annexOpened += 1;
-              if (lines) for (const h of congbaoAnnexHits(lines, items)) addFound(found, doc, h.no, h.terms);
+              const hits = lines ? congbaoAnnexHits(lines, items) : [];
+              for (const h of hits) {
+                addFound(found, doc, h.no, h.terms);
+                itemTerms.push(...h.terms);
+              }
+              annexNone = Boolean(lines) && hits.length === 0;
             } catch (e) {
               annexFailed = true;
               if (e instanceof SiteStopError) client.stopped ??= e.message;
@@ -459,8 +502,10 @@ async function collectSite(
           // 화학 전반(58단계와 같음): 우리 품목이 없어도 베트남어 화학 단어가 있으면 관련 품목 없이 DB 에만(화면 숨김, 품목 추가 때 재매칭)
           if (!found.has(doc.docKey)) {
             const b = broadJudgeVi(doc.title);
-            if (b.keep) found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL, ...b.words] });
+            if (annexNone) found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: bodyNoneTerms(b.words) });
+            else if (b.keep) found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL, ...b.words] });
           }
+          markHsOnly(found.get(doc.docKey), itemTerms);
           continue;
         }
         if (rulePatterns) {
@@ -488,6 +533,47 @@ async function collectSite(
         // 화학 전반(58단계): 인도 화학석유화학부 QCO 목록은 목록이 화학이라 우리 품목이 없어도 남긴다(포대·실·섬유 같은 비화학 제품은 뺌)
         if (site.source === "in-dcpc" && !found.has(doc.docKey) && broadKeepIndiaChemList(doc.title).keep) {
           found.set(doc.docKey, { ...doc, itemNos: [], matchedTerms: [BROAD_LABEL] });
+        }
+      }
+      // EU CLP 부속서 VI(68단계): CLP 를 고치는 법령 목록 1번 → 이미 본 CELEX 가 아닌 새 개정만 본문 1번 → 표 행에서 우리 CAS·영어 이름.
+      // 첫날(기록 없음)은 목록을 모두 "이미 본 것"으로 채우고 본문은 열지 않는다. 올해 이력(fill)·감시 옵션이 없으면 하지 않는다.
+      if (site.source === "eu-cellar" && listOpts.clpSeen !== undefined && adapter.clpAmendments && !client.stopped) {
+        try {
+          const amendments = await adapter.clpAmendments(client);
+          const before = new Set(listOpts.clpSeen ?? []);
+          clpBaseline = listOpts.clpSeen === null;
+          const fresh = clpBaseline ? [] : amendments.filter((a) => !before.has(a.docKey));
+          clpNew = fresh.length;
+          const failed = new Set<string>();
+          for (const a of fresh) {
+            if (client.stopped) {
+              failed.add(a.docKey);
+              continue;
+            }
+            try {
+              const lines = adapter.fetchActLines ? await adapter.fetchActLines(client, a.docKey) : null;
+              clpOpened += 1;
+              const hits = lines ? clpAnnexHits(lines, items) : [];
+              if (hits.length) {
+                const cur = found.get(a.docKey);
+                if (cur) found.set(a.docKey, { ...cur, matchedTerms: cur.matchedTerms.filter((t) => t !== BROAD_LABEL) });
+                for (const h of hits) addFound(found, a, h.no, h.terms);
+              } else {
+                // 우리 품목이 없는 개정: 제목 "CLP" 단어로 잡혔어도 화학 전반(DB 에만, 화면에 안 보임)
+                const cur = found.get(a.docKey);
+                if (!cur || cur.itemNos.length === 0) found.set(a.docKey, { ...(cur ?? a), itemNos: [], matchedTerms: [BROAD_LABEL, "CLP 부속서 개정"] });
+              }
+            } catch (e) {
+              failed.add(a.docKey); // 다음 날 다시 연다
+              if (e instanceof SiteStopError) client.stopped ??= e.message;
+              errors.push(`CLP ${a.docKey}: ${errText(e)}`);
+            }
+          }
+          clpSeenOut = [...new Set([...before, ...amendments.map((a) => a.docKey).filter((c) => !failed.has(c))])];
+        } catch (e) {
+          if (e instanceof SiteStopError) client.stopped ??= e.message;
+          errors.push(`CLP 개정 목록: ${errText(e)}`);
+          clpSeenOut = listOpts.clpSeen ?? undefined; // 지난 값 그대로
         }
       }
       // 베트남 전자관보(65단계): 다음 매일 실행이 새 문서로 볼 기준 번호. 부속표 받기가 실패했으면 지난 값 그대로(다음 날 다시 연다)
@@ -571,8 +657,9 @@ async function collectSite(
         break;
       }
       try {
-        const docs = await adapter.search(client, { terms: q.terms, cas: q.cas, hs6: q.hs6 }, since);
-        const used = [...q.terms];
+        // 70단계: 같은 품목의 다른 이름을 단어로 품은 이름("urea solution" ⊃ "urea")은 검색에 쓰지 않는다(그 검색 결과에 이미 들어 있어 요청만 늘어남)
+        const docs = await adapter.search(client, { terms: searchTermsOf(q.terms), cas: q.cas, hs6: q.hs6 }, since);
+        const used = searchTermsOf(q.terms);
         if (q.cas) used.push(q.cas);
         if (q.hs6) used.push(`HS ${q.hs6.slice(0, 4)}.${q.hs6.slice(4)}`);
         // 베트남: 그 문서 제목에 실제로 있는 이름만(어댑터가 이미 단어 단위로 거른 줄)
@@ -628,6 +715,8 @@ async function collectSite(
     bodyHits: body.hits,
     refLog,
     ...(site.source === "vn-congbao" ? { annexOpened, congbaoLastId } : {}),
+    ...(site.source === "eu-cellar" && clpSeenOut ? { clpSeen: clpSeenOut, clpNew, clpOpened, clpBaseline } : {}),
+    ...(site.source === "eu-cellar" ? { bodyItems: items } : {}),
     skippedReason,
     saved: false,
     effectiveFetches: 0,
@@ -667,6 +756,47 @@ const effectiveCols = (d: OverseasDoc) => ({
  * 같은 사이트 client 를 써서 간격·요청 상한을 지킨다. 실패한 문서는 시행일 없이(null) 두고 실패 줄로 남긴다.
  * 사이트가 멈춤 신호(SiteStopError: 오스트리아 403·503·사람 확인 화면)를 주면 그 사이트의 남은 시행일 요청을 하지 않는다.
  */
+/** EU 본문 읽기(70단계) 하루 상한. 넘친 문서는 열지 않고 그대로 둔다(숨기지 않음) */
+export const EU_BODY_MAX = 10;
+
+/**
+ * EU 새 문서 중 품목 없이 규제 단어로만 걸린 것(숨김 줄 아님)만 CELLAR 영어 본문 1번(eu-cellar fetchActLines, 같은 주소·간격·멈춤 규칙).
+ * 품목이 있으면 관련 품목과 "본문에 ○○ 언급", 없으면 숨김(화학 전반 + "본문 확인: 품목 없음"). 못 읽으면 그대로. 고친 값은 docs 에 바로 쓴다.
+ * CLP 부속서 VI(68단계)로 이미 품목이 붙었거나 숨김이 된 문서는 대상이 아니다(겹치면 CLP 쪽 하나만).
+ */
+async function readEuBodies(run: SiteRun, docs: FoundDoc[]): Promise<NonNullable<SiteRun["euBody"]>> {
+  const out = { opened: 0, items: 0, none: 0, failed: 0, skipped: 0 };
+  const targets = docs.filter((d) => d.itemNos.length === 0 && !isBroadTerms(d.matchedTerms));
+  for (const d of targets) {
+    if (out.opened >= EU_BODY_MAX || run.client.stopped || !run.adapter.fetchActLines) {
+      out.skipped += 1;
+      continue;
+    }
+    try {
+      out.opened += 1;
+      const lines = await run.adapter.fetchActLines(run.client, d.docKey);
+      if (!lines || lines.length === 0) {
+        out.failed += 1;
+        continue;
+      }
+      const hits = euBodyHits(lines, run.bodyItems ?? []);
+      if (hits.length) {
+        d.itemNos = hits.map((h) => h.no).sort((a, b) => a - b);
+        d.matchedTerms = [...new Set([...hits.flatMap((h) => h.terms), ...d.matchedTerms])];
+        out.items += 1;
+      } else {
+        d.matchedTerms = bodyNoneTerms(d.matchedTerms);
+        out.none += 1;
+      }
+    } catch (e) {
+      // 본문 하나를 못 받아도 사이트 실행은 실패로 세지 않는다(그 문서는 그대로 화면에 남는다). 막힘이면 남은 본문은 열지 않는다
+      out.failed += 1;
+      if (e instanceof SiteStopError || /HTTP (403|412|429|503)/.test(errText(e))) run.client.stopped ??= errText(e);
+    }
+  }
+  return out;
+}
+
 async function fillNewEffective(run: SiteRun, docs: FoundDoc[]): Promise<void> {
   const fetchEffective = run.adapter.fetchEffective;
   if (!fetchEffective) return;
@@ -843,11 +973,24 @@ async function compareAndSave(
     if ((data ?? []).length < 1000) break;
   }
   // 베트남 정부 전자관보(63단계): vn-vanban 에 같은 문서 번호가 켜진 줄로 있으면 넣지 않는다(한 줄로 보이게, 화면도 같은 번호면 숨김)
+  // 70단계: 같은 번호 문서를 부속표까지 읽었으면 그 결과로 vn-vanban 줄(단어로만 걸린 줄)을 고친다(vanbanPatchFromAnnex)
+  const vanbanPatches: { id: number; patch: { item_nos: number[]; matched_terms: string[] } }[] = [];
   if (source === "vn-congbao") {
-    const vanban = await loadVanbanNumbers(db);
+    const vanban = await loadVanbanRows(db);
     const before = run.found.length;
-    run.found = run.found.filter((d) => !vanban.has(normDocNo(congbaoNumberOf(d.docType))));
+    run.found = run.found.filter((d) => {
+      const row = vanban.get(normDocNo(congbaoNumberOf(d.docType)));
+      if (!row) return true;
+      const patch = vanbanPatchFromAnnex(row, d);
+      if (patch) vanbanPatches.push({ id: row.id, patch });
+      return false;
+    });
     run.dupSkipped = before - run.found.length;
+    run.vanbanPatched = vanbanPatches.length;
+  }
+  // 70단계: EU 새 문서 중 규제 단어로만 걸린 것은 본문을 1번 읽어 품목 줄로 바꾸거나 숨긴다(dry-run 에서도 읽어 보여 준다)
+  if (source === "eu-cellar" && !loadHistory) {
+    run.euBody = await readEuBodies(run, run.found.filter((d) => !existing.has(d.docKey)));
   }
   run.newDocs = run.found.filter((d) => !existing.has(d.docKey));
   const back = loadHistory ? [] : run.found.filter((d) => existing.get(d.docKey)?.is_active === false); // 꺼져 있다가 다시 걸린 줄
@@ -901,6 +1044,11 @@ async function compareAndSave(
     if (!canTurnOff) off.length = 0; // 실패가 있으면 끄지 않는다(못 찾은 것이 실패 때문일 수 있다)
   }
   if (dryRun) return;
+
+  for (const { id, patch } of vanbanPatches) {
+    const { error } = await db.from(OVERSEAS_TABLE).update(patch).eq("id", id);
+    if (error) throw new Error(`베트남 법령문서 줄 고치기 실패: ${error.message}`);
+  }
 
   const rows = run.newDocs.map((d) => ({
     source,
@@ -1015,8 +1163,17 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
   if (run.revised) parts.push(`새 개정 ${run.revised}건`);
   if (run.redated) parts.push(`공포일 바뀜 ${run.redated}건`);
   if (run.dupSkipped) parts.push(`베트남 법령문서와 같은 번호라 뺌 ${run.dupSkipped}건`);
-  if (run.annexOpened) parts.push(`부속표 연 수출 문서 ${run.annexOpened}건`);
+  if (run.annexOpened) parts.push(`부속표 연 문서 ${run.annexOpened}건`);
+  if (run.vanbanPatched) parts.push(`같은 번호 법령문서 줄 ${run.vanbanPatched}건 부속표 결과로 고침`);
+  if (run.euBody && (run.euBody.opened || run.euBody.skipped)) {
+    const b = run.euBody;
+    parts.push(`본문 읽기 ${b.opened}건(품목 ${b.items} · 품목 없음 ${b.none} · 못 읽음 ${b.failed}${b.skipped ? ` · 상한으로 안 엶 ${b.skipped}` : ""})`);
+  }
   if (run.congbaoLastId) parts.push(`${CONGBAO_LAST_ID_NOTE} ${run.congbaoLastId}`);
+  if (run.clpSeen) {
+    parts.push(run.clpBaseline ? `CLP 개정 첫 기준 ${run.clpSeen.length}건(본문 열지 않음)` : `CLP 새 개정 ${run.clpNew ?? 0}건(본문 ${run.clpOpened ?? 0}번)`);
+    parts.push(clpSeenNote(run.clpSeen));
+  }
   const h = run.history;
   if (h) {
     parts.push(`기존 줄 고침 ${h.refreshed}건(공포일 ${h.publishedChanged}, 품목 ${h.itemsChanged})`);
@@ -1078,7 +1235,18 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   // 추가 품목 해외 검색 이름: "조회 실패"·"조회 전"만 하루 5품목까지 다시 찾는다(dry-run 이면 찾기만, 표에 쓰지 않음)
   if (db) {
     try {
-      await refreshPendingNames({ db, items, dryRun: opts.dryRun, sample: opts.sample, log });
+      const r = await refreshPendingNames({ db, items, dryRun: opts.dryRun, sample: opts.sample, log });
+      // 70단계: 이름·다른 이름이 바뀐 품목은 화학 전반으로 남겨 둔 줄을 새 이름으로 다시 맞춘다(품목 추가 때와 같은 broad-rematch, 요청 없음)
+      for (const no of r.changedNos) {
+        const item = items.find((i) => i.no === no);
+        if (!item || opts.dryRun) continue;
+        try {
+          const n = await applyBroadRematch(db, item, await planBroadRematch(db, item));
+          if (n) log(`  ${no}. ${item.nameKo}: 화학 전반 줄 ${n}건에 관련 품목을 채움`);
+        } catch (e) {
+          log(`  ${no}. ${item.nameKo}: 화학 전반 줄 다시 맞추기 실패(${errText(e)})`);
+        }
+      }
     } catch (e) {
       log(`해외 검색 이름 다시 찾기 실패: ${errText(e)}`);
     }
@@ -1156,6 +1324,16 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   }
 
   // 베트남 전자관보(65단계): 매일은 지난 성공 실행의 마지막 문서 번호보다 큰 문서만 새 문서로 보고 부속표를 연다(기록이 없으면 그날 RSS 의 수출 문서 모두)
+  // EU CLP 부속서 VI(68단계): 매일만. 지난 성공 실행의 이미 본 CLP 개정(없으면 null = 첫날 기준만). 읽지 못하면 감시를 건너뛴다(undefined)
+  let clpSeen: string[] | null | undefined;
+  if (!loadHistory && db && sites.some((s) => s.source === "eu-cellar")) {
+    try {
+      clpSeen = await loadClpSeen(db);
+      log(`EU CLP: ${clpSeen ? `이미 본 개정 ${clpSeen.length}건` : "기록 없음 → 오늘 목록을 기준으로만 채움"}`);
+    } catch (e) {
+      log(`EU CLP: 실행 기록을 읽지 못해 오늘은 건너뜀(${errText(e)})`);
+    }
+  }
   const congbaoAfterId =
     !loadHistory && db && sites.some((s) => s.source === "vn-congbao") ? await loadCongbaoLastId(db).catch(() => null) : null;
   if (congbaoAfterId != null) log(`베트남 전자관보: 지난 성공 실행의 마지막 문서 번호 ${congbaoAfterId} 보다 큰 수출 문서만 부속표를 연다`);
@@ -1177,7 +1355,9 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
           ? { fill: egazette.fill }
           : s.source === "vn-congbao"
             ? { fill: loadHistory, ...(congbaoAfterId != null ? { afterId: congbaoAfterId } : {}) }
-            : {},
+            : s.source === "eu-cellar" && !loadHistory
+              ? { clpSeen: clpSeen }
+              : {},
         opts.items,
       ),
     ),

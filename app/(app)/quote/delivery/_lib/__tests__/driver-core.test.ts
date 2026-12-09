@@ -234,7 +234,7 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     handle(r, "arrive", 3, null, "driver", c);
     c = ctxAt(at(10, 10), samples);
     handle(r, "done", 3, null, "driver", c);
-    expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-3단지 출발 → 마지막, 창고 복귀 10:30 예정"]);
+    expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-3단지 출발 → 이 운행 마지막 곳"]);
     expect(computeRoute(r, c.now, samples).allDone).toBe(true);
   });
 

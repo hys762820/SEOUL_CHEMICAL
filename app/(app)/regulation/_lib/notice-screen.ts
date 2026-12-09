@@ -6,10 +6,12 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NOTICES_TABLE } from "./law-notices";
+import { noticeMentionNote } from "./item-mention";
+import { loadItemList } from "./item-list";
 import { LAW_WATCH, lawApplies } from "./law-watch";
 import { noticeRole, noticeState } from "./notice-view";
 import type { NoticeView } from "./notice-view";
-import { compareForList, inPeriod, PAGE_SIZE } from "./screen-data";
+import { compareForList, inPeriod, PAGE_SIZE, pageForSel } from "./screen-data";
 import type { ListSort } from "../_components/view";
 import type { ListQuery, PeriodRange } from "./screen-data";
 
@@ -46,16 +48,25 @@ function toView(r: Record<string, unknown>): NoticeView {
   };
 }
 
-/** 예고 전부(예고 내용 원문 빼고). 표가 아직 없으면 빈 목록(화면은 예고 칸 없이 그린다). */
+/**
+ * 예고 전부(예고 내용 원문은 화면에 넘기지 않는다). 표가 아직 없으면 빈 목록(화면은 예고 칸 없이 그린다).
+ * 70단계: 저장된 예고 내용(content_text)에서 우리 품목을 찾아 mentionNote("품목 언급: ○○" / "품목 언급 없음")만 붙인다(요청 없음).
+ */
 export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
   const out: NoticeView[] = [];
+  const items = await loadItemList(db);
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from(NOTICES_TABLE).select(COLUMNS).order("id").range(from, from + 999);
+    const { data, error } = await db.from(NOTICES_TABLE).select(`${COLUMNS}, content_text`).order("id").range(from, from + 999);
     if (error) {
       if (error.code === "PGRST205" || error.code === "42P01") return [];
       throw new Error(`예고 읽기 실패: ${error.message}`);
     }
-    out.push(...(data ?? []).map(toView));
+    out.push(
+      ...(data ?? []).map((r) => ({
+        ...toView(r),
+        mentionNote: noticeMentionNote(r.content_text == null ? null : String(r.content_text), String(r.title), items),
+      })),
+    );
     if (!data || data.length < 1000) break;
   }
   return out;
@@ -91,6 +102,7 @@ export async function loadNoticesPage(
     page: number;
     pageSize?: number;
     match?: (n: NoticeView) => boolean; // 검색창(61단계, ?q=): true 인 예고만
+    sel?: string | null; // 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽
   },
 ): Promise<NoticesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
@@ -104,7 +116,8 @@ export async function loadNoticesPage(
   const rows = hits.filter((n) => inPeriod(n.firstSeenAt, opts.range)).sort((a, b) => compareByDeadline(a, b, opts.query.sort, today));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
-  const page = Math.min(Math.max(1, opts.page), pageCount);
+  // 75단계: 고른 줄(?sel=)이 있으면 그 줄이 있는 쪽(메일 [자세히 보기])
+  const page = pageForSel(rows.map((n) => String(n.id)), opts.sel, size) ?? Math.min(Math.max(1, opts.page), pageCount);
   return {
     rows: rows.slice((page - 1) * size, page * size),
     total,

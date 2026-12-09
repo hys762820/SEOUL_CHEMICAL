@@ -416,7 +416,7 @@ function CandidateList({
       {note && <p className="text-ink">{note}</p>}
       {empty && <p className="text-ink">찾은 것이 없습니다. 직접 입력하세요.</p>}
       {items.length > 0 && (
-        <ul className="max-h-[220px] space-y-0.5 overflow-y-auto pr-1" aria-label={title}>
+        <ul className="relative max-h-[220px] space-y-0.5 overflow-y-auto pr-1" aria-label={title}>
           {items.map((it) => (
             <li key={it.key}>
               <button

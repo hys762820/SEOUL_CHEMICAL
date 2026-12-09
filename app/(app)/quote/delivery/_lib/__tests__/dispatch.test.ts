@@ -36,6 +36,13 @@ describe("배차", () => {
 
   // 위도 1도 ≈ 111.2km (직선). 근교 묶기 15km
   const KM = 1 / 111.195;
+  it("한 곳이 5톤을 조금(10% 안) 넘으면 나누지 않고 한 대, 많이 넘으면 5톤씩 나눈다", () => {
+    const one = planVehicles([stop("a", 5100, 36.1, 128.4)], { depot: DEPOT.coord });
+    expect(one.vehicles.map((v) => v.loadKg)).toEqual([5100]);
+    const two = planVehicles([stop("a", 5600, 36.1, 128.4)], { depot: DEPOT.coord });
+    expect(two.vehicles.map((v) => v.loadKg).sort((x, y) => y - x)).toEqual([5000, 600]);
+  });
+
   it("권역이 달라도 14km 안이면 한 차에 싣는다", () => {
     const stops = [stop("a", 1000, 37.5, 126.9, "seoul-sw"), stop("b", 1000, 37.5 + 14 * KM, 126.9, "incheon-s")];
     const { vehicles } = planVehicles(stops, { depot: DEPOT.coord, maxSpanKm: 15 });

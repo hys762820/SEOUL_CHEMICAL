@@ -4,7 +4,8 @@
 //
 // - dryRun: 비교만 하고 DB에 아무것도 쓰지 않는다(collection_runs도 쓰지 않는다).
 // - simulate: dryRun과 같이만 쓴다. 메모리 안에서 줄 하나를 빼고, 하나의 값을 바꾸고, 가짜 줄 하나를 더한다.
-// - notify: 변경 내역이 있으면 알림 메일을 보낸다(지금은 모의 발송만 있다).
+// - notify: 변경 내역이 있으면 알림 메일을 보낸다. 기본은 모의 발송, REAL_SEND_ENABLED='true'이고 공용 SMTP 값이 있으면 실제 발송
+//   (_adapters/email, 72단계). dryRun 이면 늘 모의 발송.
 // - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
 // 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
 
@@ -21,7 +22,10 @@ import { getMofImdgAdapter } from "../_adapters/mof-imdg";
 import { getNfaHazmatAdapter } from "../_adapters/nfa-hazmat";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { buildRegulationAlert, getAlertRecipients, lawCauseKey, seoulDate } from "./alert";
+import { alertSiteUrl, buildRegulationAlert, getAlertRecipients, lawCauseKey, seoulDate } from "./alert";
+import type { ChangeRef } from "./alert";
+import { NOTICES_TABLE } from "./law-notices";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseLawVersionText } from "./change-words";
 import type { AlertOverseasDoc } from "./alert";
 import { getAlertRecipientEmails } from "./recipients";
@@ -42,6 +46,8 @@ import * as check from "./regulation-check";
 import type { Change, ChangeSource, CheckPlan, Fact, TableName } from "./regulation-check";
 import { getLawAdapter } from "../_adapters/law-go-kr";
 import { applyLawPlan, fetchLawVersions, findRevisionCause, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
+import { koItemMentions, lawRevisionNote } from "./item-mention";
+import { withLawNote } from "./law-note";
 import type { RevisionCause } from "./law-check";
 import { loadOverseasAlertDocs, overseasMailSince } from "./overseas-screen";
 import type { DbLawRow } from "./law-check";
@@ -154,6 +160,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
 
   // ---- 0. 지금 품목 목록(기본 28종 + 추가 품목)과 품목 설정(지금 조회할 코드, 알림 꺼진 품목) ----
   const db = isReal ? createSupabaseAdminClient() : null;
+  // 75단계: 이번 실행이 넣는 변경 내역 줄을 메일 링크에서 찾으려고, 시작할 때의 가장 큰 줄 번호를 적어 둔다(저장하는 실행만)
+  const changeIdFloor = db && !dryRun ? await maxChangeId(db).catch(() => null) : null;
   let settings = new Map<number, ItemSetting>();
   let items: ListItem[] = baseItemList();
   if (db) {
@@ -588,7 +596,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     if (db) {
       try {
         const w = await overseasMailSince(db, startedAt);
-        const r = await loadOverseasAlertDocs(db, w.since, items, 30, alertsOff);
+        // 75단계: 메일은 칸마다 앞 10줄만 적고 나머지는 "외 N건"이라 전부 읽는다(많아야 수십 건)
+        const r = await loadOverseasAlertDocs(db, w.since, items, 500, alertsOff);
         overseasDocs = r.docs;
         log(
           `새 해외 문서(${w.basis}, ${w.since} 이후): ${r.total}건${r.total > r.docs.length ? ` (메일에는 앞 ${r.docs.length}건)` : ""}` +
@@ -598,6 +607,18 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
         log(`새 해외 문서를 읽지 못했습니다(메일은 그 묶음 없이): ${e instanceof Error ? e.message : String(e)}`);
       }
     }
+    // 75단계: [자세히 보기]가 그 줄을 열게 줄 번호(이번 실행에서 넣은 줄)와 예고 번호를 읽는다(DB 읽기만). dry-run 은 저장하지 않아 번호 없음
+    const siteUrl = alertSiteUrl(log);
+    let changeRefs: Map<Change, ChangeRef> | undefined;
+    let mailNotices = lawNotices;
+    if (db && !dryRun && changeIdFloor != null) {
+      try {
+        changeRefs = await loadChangeRefs(db, changeIdFloor, alertChanges);
+        mailNotices = await withNoticeRefs(db, lawNotices);
+      } catch (e) {
+        log(`메일 링크용 줄 번호를 읽지 못했습니다(링크는 그 구분 목록으로): ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     const message = buildRegulationAlert({
       changes: alertChanges,
       failures: alertFailures,
@@ -605,9 +626,11 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       to,
       notices,
       lawItems,
-      lawNotices,
+      lawNotices: mailNotices,
       overseasDocs,
       revisionCauses,
+      siteUrl,
+      changeRefs,
     });
     log("");
     log("== 알림 메일");
@@ -621,13 +644,20 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
       notifyNote = "알림 없음(변경 내역 없음)";
       log("변경 내역이 없어 메일을 보내지 않습니다.");
     } else {
-      const sent = await getEmailAdapter(log).send(message);
-      notification.sent = true;
+      // 72단계: dry-run 은 REAL_SEND_ENABLED·SMTP 값과 상관없이 늘 모의 발송(실제 메일이 나가지 않게)
+      const sent = await getEmailAdapter(log, { forceMock: dryRun }).send(message);
+      // 실제 발송인데 한 통도 못 보냈으면(보낸 0, 실패 1 이상) 보낸 것으로 치지 않는다. 수집 자체는 실패로 바꾸지 않는다(메일만 실패)
+      const allFailed = sent.mode === "real" && (sent.sent ?? 0) === 0 && (sent.failed ?? 0) > 0;
+      notification.sent = !allFailed;
       notification.mode = sent.mode;
       notification.recipients = to.length;
       if (sent.warning) notification.warning = sent.warning;
-      // note에는 주소 대신 건수만 남긴다.
-      notifyNote = `알림 ${sent.mode === "mock" ? "모의 발송" : "실제 발송"} ${alertChanges.length}건(받는 사람 ${to.length}명)`;
+      if (allFailed) log("메일을 한 통도 보내지 못했습니다.");
+      // note에는 주소 대신 건수만 남긴다. "알림 실제 발송" 글자는 overseas-screen.ts 가 찾으니 바꾸지 않는다
+      notifyNote =
+        sent.mode === "mock"
+          ? `알림 모의 발송 ${alertChanges.length}건(받는 사람 ${to.length}명)`
+          : `알림 실제 발송 ${alertChanges.length}건(받는 사람 ${to.length}명${sent.failed ? `, 실패 ${sent.failed}통` : ""})`;
     }
   }
 
@@ -785,7 +815,7 @@ async function runLawStep(ctx: {
   startedAt: Date;
   log: (line: string) => void;
   progress?: (text: string) => void;
-  items: readonly { no: number; nameKo: string; hs6: string }[]; // 할당관세 별표 비교(53단계)
+  items: readonly { no: number; nameKo: string; hs6: string; cas: string }[]; // 할당관세 별표 비교(53단계), 개정 이유 품목 표시(70단계)
 }): Promise<LawStepResult> {
   const { db, dryRun, simulate, startedAt, log } = ctx;
   const adapter = getLawAdapter();
@@ -878,6 +908,21 @@ async function runLawStep(ctx: {
         } else result.quotaNotice = quotaChangeNotice(d.diff, after, label);
       } catch (e) {
         fail(`별표 본문을 받지 못함(${(e instanceof Error ? e.message : String(e)).slice(0, 120)})`);
+      }
+    }
+    // 70단계: 개정이 나온 날 새 판의 제·개정 이유 1번 → 우리 품목 이름·CAS·HS 가 있으면 "품목 직접 관련: ○○", 없으면 "법령 전체 개정"
+    // (변경 내역 after_value 둘째 줄, law-note.ts). 못 받으면 표시 없이 그대로(개정 기록은 남긴다)
+    if (adapter.source === "real") {
+      for (const c of plan.changes) {
+        const u = plan.update.find((x) => x.changed && x.version.lawKey === c.key && x.version.name === c.name_ko);
+        if (!u || (u.version.kind === "admrul" && !/^\d+$/.test(u.version.versionKey))) continue;
+        try {
+          const reason = (await adapter.getRevisionReason(u.version.kind, u.version.versionKey)).filter((l) => l.trim() !== "<법제처 제공>").join("\n");
+          if (!reason.trim()) continue;
+          c.after_value = withLawNote(String(c.after_value ?? ""), lawRevisionNote(koItemMentions(reason, ctx.items)));
+        } catch (e) {
+          log(`개정 이유를 받지 못해 품목 표시 없이 둡니다(${c.name_ko}): ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`);
+        }
       }
     }
     result.changes = plan.changes;
@@ -1382,5 +1427,52 @@ async function recordRuns(r: {
     error: errorText(chemErrors),
     itemCount: r.chemFacts.length,
     note: notes.chem,
+  });
+}
+
+// ---- 75단계: 메일 [자세히 보기] 링크용 줄 번호(DB 읽기만) ----
+
+/** 지금 변경 내역 표의 가장 큰 줄 번호(없으면 0) */
+async function maxChangeId(db: SupabaseClient): Promise<number> {
+  const { data, error } = await db.from("regulation_changes").select("id").order("id", { ascending: false }).limit(1);
+  if (error) throw new Error(`변경 내역 번호 읽기 실패: ${error.message}`);
+  return Number(data?.[0]?.id ?? 0);
+}
+
+/**
+ * 이번 실행에서 넣은 줄(번호가 floor 보다 큰 줄)을 메일 줄에 맞춘다: 출처·열쇠·field·종류·품목이 같은 줄, 먼저 넣은 것부터 하나씩.
+ * day = 감지한 날(서울). 규제 화면은 그날 하루·그 구분으로 좁혀 그 줄을 고른다.
+ */
+async function loadChangeRefs(db: SupabaseClient, floor: number, changes: Change[]): Promise<Map<Change, ChangeRef>> {
+  const out = new Map<Change, ChangeRef>();
+  if (changes.length === 0) return out;
+  const { data, error } = await db
+    .from("regulation_changes")
+    .select("id, source, key, field, change_type, item_no, detected_at")
+    .gt("id", floor)
+    .order("id")
+    .limit(5000);
+  if (error) throw new Error(`이번 실행 변경 내역 읽기 실패: ${error.message}`);
+  const left = [...(data ?? [])];
+  for (const c of changes) {
+    const i = left.findIndex(
+      (r) => r.source === c.source && r.key === c.key && r.field === c.field && r.change_type === c.change_type && (r.item_no ?? null) === (c.item_no ?? null),
+    );
+    if (i < 0) continue;
+    const r = left.splice(i, 1)[0];
+    out.set(c, { id: Number(r.id), day: seoulDate(new Date(String(r.detected_at))) });
+  }
+  return out;
+}
+
+/** 새 예고에 규제 화면 예고 줄 번호와 처음 본 날을 붙인다(원문 주소로 찾음). 못 찾으면 그대로 */
+async function withNoticeRefs(db: SupabaseClient, notices: AlertLawNotice[]): Promise<AlertLawNotice[]> {
+  if (notices.length === 0) return notices;
+  const { data, error } = await db.from(NOTICES_TABLE).select("id, url, first_seen_at").in("url", [...new Set(notices.map((n) => n.url))]);
+  if (error) throw new Error(`예고 번호 읽기 실패: ${error.message}`);
+  const byUrl = new Map((data ?? []).map((r) => [String(r.url), r]));
+  return notices.map((n) => {
+    const r = byUrl.get(n.url);
+    return r ? { ...n, id: Number(r.id), day: seoulDate(new Date(String(r.first_seen_at))) } : n;
   });
 }

@@ -21,7 +21,7 @@ const dayLabel = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10
  * 관리자 모드 화면: 오늘 · 내일 배송만 본다 ([오늘 배송] · [내일 배송] · [배차 이력] 세 탭).
  * 다른 날짜 링크 보내기·확정 풀기는 배차 화면(날짜 목록 · [확정 목록])에서 한다.
  */
-export function AdminApp({ today, sampleMode }: { today: string; sampleMode: boolean }) {
+export function AdminApp({ today, realSend = false, mailFrom = null }: { today: string; /** REAL_SEND_ENABLED (배차 이력 메일 '모의 발송') */ realSend?: boolean; /** 메일 보내는 계정 */ mailFrom?: string | null }) {
   const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
   // 다른 날짜 탭은 뺐다(2026-12-08): 지난 날은 [배차 이력], 안 끝난 지난 날짜는 배차 화면 날짜 목록에서 본다
   const [view, setView] = useState<View>("today");
@@ -50,11 +50,6 @@ export function AdminApp({ today, sampleMode }: { today: string; sampleMode: boo
   const tabs = (
     <span className="flex items-center gap-3">
       관리자 모드
-      {sampleMode && (
-        <span className="rounded-md bg-[#fff4d6] px-2 py-0.5 text-[12.5px] font-semibold text-[#8a5a00]" title="배차 화면에서 샘플 모드를 켜 둔 상태입니다. 여기 보이는 것은 샘플(가짜) 기록입니다">
-          샘플 모드
-        </span>
-      )}
       <span className="inline-flex rounded-lg bg-canvas p-0.5 text-[13px] font-semibold" role="tablist" aria-label="보기">
         {(
           [
@@ -93,7 +88,7 @@ export function AdminApp({ today, sampleMode }: { today: string; sampleMode: boo
       <TestMenu view={view} date={date} onView={setView} />
     </span>
   );
-  if (view === "done" || view === "sampleDone") return <HistoryView key={view} tabs={tabs} sample={view === "sampleDone"} />;
+  if (view === "done" || view === "sampleDone") return <HistoryView key={view} tabs={tabs} sample={view === "sampleDone"} realSend={realSend} mailFrom={mailFrom} />;
 
   return (
     <TodayBoard

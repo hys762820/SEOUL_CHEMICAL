@@ -79,6 +79,8 @@ export type LinkRoute = {
   plannedOrder?: number[];
   /** 싣는 창고 이름 (출발지 여러 곳). 없으면 기본 창고 */
   depotName?: string | null;
+  /** 싣는 창고 (들르는 순서). seqs: 여기서 싣는 배송지 (옛 링크엔 없음) */
+  loads?: { name: string; seqs?: number[] }[];
 };
 
 export type Effects = {
@@ -327,11 +329,11 @@ export function finishAllByOffice(r: LinkRoute, ctx: Ctx): number {
 
 const BTN: Record<EventType, string> = { depart: "출발", nav: "TMAP 안내", arrive: "도착", done: "출발", fail: "못 내림", pick: "순서 바꿈" };
 
-/** 배송지 출발 알림: 다음 곳 도착 예정 또는 창고 복귀 예정 */
+/** 배송지 출발 알림: 다음 곳 도착 예정, 없으면 이 운행 끝 (다음 운행이 없으면 바로 퇴근) */
 function doneAlert(r: LinkRoute, s: LinkStop, ctx: Ctx): void {
   const c = computeRoute(r, ctx.now, ctx.samples);
   const next = c.stops.find((x) => x.status === "pending");
-  const nx = next ? ` → 다음 ${next.apt} ${hhmm(next.eta!)} 도착 예정` : ` → 마지막, 창고 복귀 ${hhmm(c.returnAt)} 예정`;
+  const nx = next ? ` → 다음 ${next.apt} ${hhmm(next.eta!)} 도착 예정` : " → 이 운행 마지막 곳";
   alertOffice(ctx, `${r.driver} · ${s.apt} 출발${nx}`);
 }
 

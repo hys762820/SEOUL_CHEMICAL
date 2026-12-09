@@ -15,7 +15,8 @@ export function ListToolbar({ left, right }: { left?: ReactNode; right?: ReactNo
   return (
     <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div className="min-w-0">{left}</div>
-      <div className="flex flex-wrap justify-end">{right}</div>
+      {/* 오른쪽: 검색창 + 기간 버튼 등(2026-12-08). 넓은 화면에서는 줄바꿈 대신 검색창 폭을 줄인다 */}
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:flex-nowrap">{right}</div>
     </div>
   );
 }
@@ -26,7 +27,7 @@ const on = (active: boolean) => (active ? "bg-brand-navy text-white" : "bg-white
 /** 붙어 있는 링크 버튼 묶음 */
 export function ButtonGroup({ label, buttons }: { label: string; buttons: { text: string; href: string; active: boolean }[] }) {
   return (
-    <div className="inline-flex flex-wrap rounded-md border border-line" role="group" aria-label={label}>
+    <div className="inline-flex shrink-0 flex-wrap rounded-md border border-line" role="group" aria-label={label}>
       {buttons.map((b, i) => (
         <Link
           key={b.text}
@@ -45,7 +46,7 @@ export function ButtonGroup({ label, buttons }: { label: string; buttons: { text
 export function PeriodButtons({ view }: { view: ViewState }) {
   const quick: Period[] = [7, 30, 90];
   return (
-    <div className="inline-flex rounded-md border border-line text-[13px]" role="group" aria-label="기간">
+    <div className="inline-flex shrink-0 rounded-md border border-line text-[13px]" role="group" aria-label="기간">
       {quick.map((p, i) => {
         const active = view.period === p;
         return (

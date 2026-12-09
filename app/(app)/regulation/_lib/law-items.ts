@@ -126,12 +126,22 @@ const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string 
   },
 };
 
+/** 법률 이름 → 관련 품목 표를 같이 쓰는 감시 고시 이름(2026-12-09, 74단계: 표를 두 번 적지 않는다). 시행령·시행규칙도 같다 */
+const RULE_ITEMS_SAME_AS: Readonly<Record<string, string>> = { 비료관리법: "비료 공정규격 설정" };
+
+/**
+ * 품목 한글 이름에 더하는 다른 이름(2026-12-08, 70단계 담당자 결정). KOTRA·관보·덤핑방지관세·국내 개정 이유·예고 맞추기에 함께 쓴다.
+ * - 2. 요소 "요소수"(HS 표준품명 한글). - 5. 가성소다 "수산화나트륨액"(식품첨가물공전 이름, 그 공전 밖 출처에도).
+ * 제설용소금의 소금 종류 이름, 초산칼륨처럼 HS 가 같은 다른 물질 이름은 넣지 않는다.
+ */
+const KO_EXTRA_NAMES: Readonly<Record<number, readonly string[]>> = { 2: ["요소수"], 5: ["수산화나트륨액"] };
+
 /**
  * 감시 고시 본문에서 사람이 확인한 품목 한글 이름(RULE_ITEMS 이유 "고시 첨부 PDF: 수산화나트륨(Sodium Hydroxide) …"의 한글 이름).
  * 덤핑방지관세 규칙·예고를 품목 이름으로 맞출 때 쓴다(antidumping.ts, 2026-12-04 28단계). 품목 번호 → 이름들.
  */
 export function ruleItemNames(): Map<number, string[]> {
-  const out = new Map<number, string[]>();
+  const out = new Map<number, string[]>(Object.entries(KO_EXTRA_NAMES).map(([no, names]) => [Number(no), [...names]]));
   for (const v of Object.values(RULE_ITEMS)) {
     for (const it of v.items) {
       const name = it.reason.match(/:\s*([가-힣]+)\(/)?.[1];
@@ -225,7 +235,8 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
       reason = w.appliesNote?.text ?? "모든 품목에 대해 용도에 따라 확인";
     }
     // 감시 고시: 사람이 본문에서 확인한 표(RULE_ITEMS). 지금 품목 목록에 있는 품목만(빼기한 품목은 안 보임)
-    const rule = RULE_ITEMS[w.name];
+    // 74단계: 근거법(비료관리법과 시행령·시행규칙)은 그 고시의 표를 같이 쓴다(RULE_ITEMS_SAME_AS)
+    const rule = RULE_ITEMS[w.name] ?? RULE_ITEMS[RULE_ITEMS_SAME_AS[baseLawName(w)] ?? ""];
     for (const r of rule?.items ?? []) {
       const it = list.find((x) => x.no === r.no);
       if (it) items.set(r.no, { no: r.no, nameKo: it.nameKo, reason: r.reason });

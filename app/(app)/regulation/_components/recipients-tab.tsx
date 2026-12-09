@@ -1,3 +1,4 @@
+import { isRealSendOn } from "../_adapters/email";
 import { deleteRecipientAction, setRecipientEnabledAction } from "../_lib/actions";
 import type { Recipient } from "../_lib/recipients";
 import { AddRecipientForm } from "./add-recipient-form";
@@ -27,7 +28,12 @@ export function RecipientsTab({ recipients, view }: { recipients: Recipient[]; v
 
   return (
     <div>
-      <p className="mb-3 rounded-md bg-brand-sky-pale px-3 py-2 text-[12.5px] text-brand-navy">메일 보내기는 준비 중입니다. 변경 내역은 화면에서 볼 수 있습니다.</p>
+      {/* 72단계(2026-12-09): 실제 발송이 켜졌는지(isRealSendOn)에 따라 안내 글을 나눈다. 설정 이름 같은 개발자용 글자는 쓰지 않는다 */}
+      <p className="mb-3 rounded-md bg-brand-sky-pale px-3 py-2 text-[12.5px] text-brand-navy">
+        {isRealSendOn()
+          ? "변경 내역이 있는 날 아침 국내 확인(07:30)이 끝나면 아래 주소로 알림 메일을 보냅니다."
+          : "지금은 시험 단계라 알림 메일이 실제로 나가지 않습니다."}
+      </p>
       <AddRecipientForm />
       <MasterDetail
         size={view.size}

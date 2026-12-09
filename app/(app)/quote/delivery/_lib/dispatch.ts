@@ -19,9 +19,17 @@ export const TRUCK_MAX_KG = 5000;
 export const SMALL_TRUCK_MAX_KG = 4500;
 /** 한 노선 최대 방문 수 기본값. 0 = 제한 없음 (무게·복귀 마감으로만 막는다). 회사가 원하면 화면에서 숫자를 고른다 */
 export const DEFAULT_MAX_STOPS = 0;
-/** 기사 1명 하루 최대 운행 기본값 (3차 미팅: 보통 하루 1번, 2번까지 가능). 3번은 담당자가 직접 고른다 */
-export const DEFAULT_TRIPS_PER_TRUCK = 2;
+/** 기사 1명 하루 최대 운행 기본값 (회사 답변 2026-12-09: 보통 1회 납품 뒤 퇴근). 모자라면 배차 계획이 '2번 돌면 해결'을 알려 준다 */
+export const DEFAULT_TRIPS_PER_TRUCK = 1;
 export const DEFAULT_UNLOAD_MIN = 30;
+
+/**
+ * 차 톤수보다 이만큼(비율)까지는 한 곳을 나누지 않고 한 차에 싣는다 (경고만). 예: 5톤 차에 5.1톤 한 곳.
+ * 조금 넘는다고 나누면 남은 100kg 때문에 차 한 대가 먼 곳까지 따로 간다. 10%는 도로교통법 시행령 제22조(화물차 적재중량 110% 이내) 기준
+ */
+export const OVERLOAD_OK = 0.1;
+/** 이 차가 이 무게를 실을 수 있나. 한 곳만 싣는 운행은 OVERLOAD_OK 까지 봐준다 */
+export const canCarry = (capacityKg: number, loadKg: number, oneStop = false) => loadKg <= capacityKg * (oneStop ? 1 + OVERLOAD_OK : 1) + 1e-6;
 
 export function vehicleTypeFor(loadKg: number): VehicleType {
   return loadKg > SMALL_TRUCK_MAX_KG ? "5톤" : "4.5톤";
@@ -212,7 +220,8 @@ export function planVehicles(stops: Stop[], opts: PlanOptions): PlanResult {
       let left = s.weightKg;
       // 가장 큰 차 톤수가 넘으면 그만큼씩 따로 한 대 (독차는 나눈 차 모두 독차)
       while (left > splitKg + 1e-6 || (solo && left > 1e-6)) {
-        const kg = Math.min(left, splitKg);
+        // 조금만 넘으면(OVERLOAD_OK 안) 나누지 않고 통째로 한 대
+        const kg = canCarry(splitKg, left, true) ? left : Math.min(left, splitKg);
         vehicles.push({ id: "", regionId: s.regionId ?? "", groupId: g.id, type: vehicleTypeFor(kg), loadKg: kg, stops: [{ stopId: s.id, pieceKg: kg }], ...(solo ? { solo } : {}) });
         left -= kg;
         totalLength += dist(opts.depot, s.coord) + dist(s.coord, opts.depot);

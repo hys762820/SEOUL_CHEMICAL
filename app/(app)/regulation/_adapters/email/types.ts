@@ -9,7 +9,9 @@ export type EmailMessage = {
 
 export type SendResult = {
   mode: "mock" | "real"; // 모의 발송인지 실제 발송인지
-  warning?: string; // 예: 실제 메일 서비스가 아직 없음
+  warning?: string; // 예: 메일 설정(SMTP)이 없어 모의 발송, 메일 N통 실패
+  sent?: number; // 실제 발송: 보낸 통 수(모의 발송은 비움)
+  failed?: number; // 실제 발송: 실패한 통 수(모의 발송은 비움)
 };
 
 export interface EmailAdapter {

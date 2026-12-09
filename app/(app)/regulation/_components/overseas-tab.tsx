@@ -9,6 +9,7 @@ import { COUNTRY_LANG, OverseasDetail, kindShort, overseasDate } from "./oversea
 import { ListToolbar, PeriodButtons } from "./list-toolbar";
 import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { searchTerms } from "../_lib/list-search";
+import { isHs6Only } from "../_lib/match-labels";
 import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
@@ -54,7 +55,10 @@ export function OverseasTab({
   const masterRows: MasterRow[] = rows.map((r) => ({
     key: String(r.id),
     href: viewHref(view, { sel: String(r.id) }),
-    item: itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
+    // 70단계: HS 6자리로만 걸린 줄은 품목이 있어도 "확인 필요"
+    // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames)
+    itemNames: !isHs6Only(r.matchedTerms) && r.itemNos.length > 1 ? r.itemNos.map((n) => nameOf.get(n) ?? String(n)) : undefined,
+    item: isHs6Only(r.matchedTerms) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
     title: r.titleKo ?? r.title,
     titleLang: r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country],
     sub: [r.countryKo, kindShort(r)].filter(Boolean).join(" · "),
@@ -72,8 +76,15 @@ export function OverseasTab({
 
   return (
     <div>
-      <SearchRow view={view} />
-      <ListToolbar right={<PeriodButtons view={view} />} />
+      {/* 검색창은 기간 버튼 바로 왼쪽(2026-12-08) */}
+      <ListToolbar
+        right={
+          <>
+            <SearchRow view={view} />
+            <PeriodButtons view={view} />
+          </>
+        }
+      />
       <MasterDetail
         size={view.size}
         page={page}

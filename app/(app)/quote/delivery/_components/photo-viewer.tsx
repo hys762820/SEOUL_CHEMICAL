@@ -110,14 +110,17 @@ function PhotoViewer({ token, seq, apt, start = 0, onClose }: { token: string; s
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label={`${apt} 사진`}>
       <div className="flex max-h-full w-full max-w-[900px] flex-col gap-2" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-3 text-white">
-          <b className="text-[18px]">{apt}</b>
-          {p && (
-            <span className="text-[14px] opacity-80">
-              {k + 1} / {n} · {hhmm(p.at)} {p.kind === "arrive" ? "도착 사진" : "추가 사진"}
-            </span>
-          )}
-          <button type="button" onClick={onClose} className="ml-auto cursor-pointer rounded-md bg-white/15 px-3 py-1 text-[14px] font-semibold hover:bg-white/25">
+        {/* 제목은 사진 바로 위 가운데, 닫기는 오른쪽 */}
+        <div className="relative flex min-h-[32px] items-center justify-center px-20 text-center text-white">
+          <p className="m-0">
+            <b className="text-[18px]">{apt}</b>
+            {p && (
+              <span className="ml-2 text-[14px] opacity-80">
+                {k + 1} / {n} · {hhmm(p.at)} {p.kind === "arrive" ? "도착 사진" : "추가 사진"}
+              </span>
+            )}
+          </p>
+          <button type="button" onClick={onClose} className="absolute right-0 cursor-pointer rounded-md bg-white/15 px-3 py-1 text-[14px] font-semibold hover:bg-white/25">
             닫기
           </button>
         </div>

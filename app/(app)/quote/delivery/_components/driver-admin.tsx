@@ -9,6 +9,7 @@ import { loadDriverList, removeDriver, saveDriver } from "../actions";
 import { driverWarnings, EMPLOYMENT_LABEL, formatPhone, VEHICLE_TYPES } from "../_lib/drivers";
 import { tonLabel, type Driver } from "../_lib/fleet";
 import { DateField } from "./date-field";
+import { PlaceSettingRow } from "./place-setting";
 import { badge, btn, input, sectionTitle } from "./ui";
 
 type Row = Driver & { dirty?: boolean; isNew?: boolean };
@@ -81,10 +82,7 @@ export function DriverAdmin() {
           + 기사 추가
         </button>
       </h2>
-      <p className="mb-3 text-[12.5px] text-muted">
-        한 번 등록하면 계속 씁니다. 배차 계획에서는 여기 있는 기사 중 <b>오늘 나올 사람만</b> 고릅니다. <b>휴대폰</b>은 운행 안내 문자, <b>차량번호</b>는 출고지시서, <b>차 높이·길이·총중량</b>은 TMAP
-        화물차 경로(높이·중량 제한 길 피하기)에 쓰입니다. 비워 두면 차 톤수 기본값(높이 3.5m)을 씁니다. 위치 동의 날짜가 없으면 기사 위치를 받지 않습니다.
-      </p>
+      <PlaceSettingRow />
       {error && <p className="mb-2 rounded-md border border-[#f3b4b4] bg-[#fdecec] px-3 py-2 text-[13px] text-[#8f1d1d]">{error}</p>}
       {!rows && !error && <p className="text-[13px] text-muted">기사 목록을 불러오는 중…</p>}
       {rows?.length === 0 && <p className="text-[13px] text-muted">아직 등록한 기사가 없습니다. [+ 기사 추가]를 누르세요.</p>}
@@ -137,14 +135,25 @@ export function DriverAdmin() {
                 <Field label="차 길이 (m)">
                   <NumText value={toText(r.lengthCm, 100)} placeholder="8.2" onCommit={(t) => patch(r.id, { lengthCm: fromText(t, 100) })} />
                 </Field>
-                <Field label="총중량 (톤, 차+짐)">
+                <Field label="총중량 (톤, 등록증 차량총중량)">
                   <NumText value={toText(r.totalKg, 1000)} placeholder="11.5" onCommit={(t) => patch(r.id, { totalKg: fromText(t, 1000) })} />
                 </Field>
-                <Field label="정직원 / 용달">
+                <Field label="기사님 / 용달">
                   <select className={input} value={r.employment ?? ""} onChange={(e) => patch(r.id, { employment: (e.target.value || undefined) as Driver["employment"] })}>
                     <option value="">모름</option>
-                    <option value="direct">{EMPLOYMENT_LABEL.direct} (늘 나옴)</option>
+                    <option value="direct">{EMPLOYMENT_LABEL.direct} (시즌 고정)</option>
                     <option value="contract">{EMPLOYMENT_LABEL.contract} (필요할 때 부름)</option>
+                  </select>
+                </Field>
+                <Field label="도착 위치 확인">
+                  <select
+                    className={input}
+                    value={r.arriveCheck ? "on" : ""}
+                    onChange={(e) => patch(r.id, { arriveCheck: e.target.value === "on" })}
+                    title="켜면 [도착] 누를 때 위치를 확인해요. 동의한 날이 없으면 기사님 화면에 동의 확인이 떠요"
+                  >
+                    <option value="">꺼짐</option>
+                    <option value="on">{r.locationConsentOn ? "켜짐" : "켜짐 (동의 기다리는 중)"}</option>
                   </select>
                 </Field>
                 <Field label="위치 수집 동의한 날">

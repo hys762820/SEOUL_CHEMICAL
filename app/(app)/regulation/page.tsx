@@ -16,7 +16,10 @@ import {
   loadRecipients,
   loadSummary,
   periodRange,
+  periodStart,
 } from "./_lib/screen-data";
+import { BROAD_TERMS_CS } from "./_lib/chem-broad";
+import { OVERSEAS_TABLE } from "./_lib/overseas-check";
 import type { ListItem } from "./_lib/item-list";
 import { alertingStreaks, loadRecentRuns } from "./_lib/failure-streak";
 import type { FailureStreak, RunRecord } from "./_lib/failure-streak";
@@ -140,6 +143,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           page: view.page,
           pageSize: view.size,
           match: searchCtx ? matcher(searchCtx, changeHaystack) : undefined,
+          sel: view.sel, // 75단계: 고른 줄이 있는 쪽을 연다
         })
       : null,
     noticeList
@@ -149,6 +153,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           page: view.page,
           pageSize: view.size,
           match: searchCtx ? matcher(searchCtx, noticeHaystack) : undefined,
+          sel: view.sel,
         })
       : null,
   ]);
@@ -221,6 +226,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           adLines={adItemLines(antidumping)}
           adGazette={adGazetteLines(antidumping)}
           lawLines={await loadOverseasLawLines(db, items)}
+          overseasCounts={await loadOverseasItemCounts(db, today)}
         />
       )}
       {/* 관련 법령 탭은 변경 내역 탭의 "감시 중인 법령" 보기로 옮겼다(51단계, changes-tab.tsx) */}
@@ -238,6 +244,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             pageSize: view.size,
             today,
             match: searchCtx ? matcher(searchCtx, overseasHaystack) : undefined,
+            sel: view.sel,
           })}
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
@@ -279,4 +286,22 @@ function withDemoFailures(runs: RunRecord[], on: boolean, today: string): RunRec
     demo.push({ source: "regulation-chem", startedAt, success: false, error: "B 7647-14-5: 시험" });
   }
   return [...runs, ...demo];
+}
+
+/**
+ * 품목 상세 "해외 규제 탭에 이 품목 문서 N건 (최근 90일)"(2026-12-08, 71단계). 읽기만.
+ * 해외 규제 목록 [최근 90일]과 같은 조건: 켜진 줄, 처음 본 날(first_seen_at) 최근 90일, 화학 전반(숨김) 줄 빼고, 관련 품목에 그 품목.
+ */
+async function loadOverseasItemCounts(db: ReturnType<typeof createSupabaseAdminClient>, today: string): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  const { data, error } = await db
+    .from(OVERSEAS_TABLE)
+    .select("item_nos")
+    .eq("is_active", true)
+    .gte("first_seen_at", periodStart(90, today))
+    .not("matched_terms", "cs", BROAD_TERMS_CS)
+    .limit(10_000);
+  if (error) return out; // 못 읽으면 칸을 그리지 않는다
+  for (const r of data ?? []) for (const no of (r.item_nos as number[] | null) ?? []) out.set(no, (out.get(no) ?? 0) + 1);
+  return out;
 }

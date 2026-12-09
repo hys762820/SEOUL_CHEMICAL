@@ -69,7 +69,7 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
         {open ? "예고 내용 접기" : "자세히 보기"}
       </button>
       {open && (
-        <div className="mt-1 max-h-[420px] overflow-y-auto rounded-md border border-line-soft bg-white px-2.5 py-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink">
+        <div className="relative mt-1 max-h-[420px] overflow-y-auto rounded-md border border-line-soft bg-white px-2.5 py-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink">
           {pending ? "불러오는 중…" : failed ? "예고 내용을 불러오지 못했습니다. 원문 링크에서 보세요." : text}
         </div>
       )}
@@ -145,7 +145,17 @@ export function NoticeOpenLine({ notices, today }: { notices: NoticeView[]; toda
 export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; related: LawItems | null; today: string; view: ViewState }) {
   return (
     <article className="text-[13.5px] text-ink">
-      <DetailTags kind="예고" detail={n.agency ? `행정예고 · ${n.agency}` : `${n.kind}예고`} badges={<NoticeStateBadge s={noticeState(n, today)} />} />
+      <DetailTags kind="예고" detail={n.agency ? `행정예고 · ${n.agency}` : `${n.kind}예고`} badges={
+          <>
+            <NoticeStateBadge s={noticeState(n, today)} />
+            {/* 70단계: 저장된 예고 내용에 우리 품목이 나오는지 */}
+            {n.mentionNote && (
+              <span className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${n.mentionNote === "품목 언급 없음" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
+                {n.mentionNote}
+              </span>
+            )}
+          </>
+        } />
       <DetailTitle title={n.title} links={[{ label: "예고 원문", url: n.url }]} />
       <DateBoxes
         boxes={[

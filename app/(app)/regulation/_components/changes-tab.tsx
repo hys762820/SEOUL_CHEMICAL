@@ -181,6 +181,9 @@ export function ChangesTab({
     const first = itemByNo.get(nos[0])?.nameKo ?? String(nos[0]);
     return nos.length > 1 ? `${first} 외 ${nos.length - 1}` : first;
   };
+  // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames). 모든 품목·하나뿐이면 undefined
+  const itemNamesOf = (related: LawItems | null | undefined): string[] | undefined =>
+    related && !related.all && related.items.length > 1 ? related.items.map((i) => itemByNo.get(i.no)?.nameKo ?? i.nameKo) : undefined;
 
   // 걸린 조건 칩: 화면에서 뺀 거르기(구분·변경 내용·적용 여부)가 예전 주소로 걸려 왔을 때만. ✕ 는 그 조건만 푼다
   const appliesShort = (c: AppliesCode) =>
@@ -266,7 +269,7 @@ export function ChangesTab({
     ) : null;
   const searchEmpty = view.q.trim() ? <SearchEmpty view={view} outside={outside} /> : null;
 
-  // 표 위 왼쪽(51단계): "구분 ▾" 메뉴 + "감시 중인 법령 N건" 링크. 구분을 바꾸면 ?sel= 과 쪽은 처음으로. 예고에는 변경 내용 거르기가 없어 type 은 푼다
+  // 표 위 왼쪽(51단계): "구분 ▾" 메뉴(감시 중인 법령 링크는 2026-12-08 뺌). 구분을 바꾸면 ?sel= 과 쪽은 처음으로. 예고에는 변경 내용 거르기가 없어 type 은 푼다
   const kinds: (ListKind | null)[] = [null, "regulation", "law", "notice", "bill", "hazmat", "hs"];
   const groupsAll = laws ? groupLaws(laws.rows, today, laws.notices, laws.bills) : [];
   const modeNav = (
@@ -289,28 +292,27 @@ export function ChangesTab({
           </Link>
         </span>
       )}
-      {laws && (
-        <Link href={viewHref(view, { lawWatch: true, kind: null, sel: null, soon: false })} className="text-[13px] font-semibold text-brand-sky hover:underline">
-          감시 중인 법령 {laws.rows.length}건
-          {laws.antidumping ? ` · 덤핑방지관세 ${laws.antidumping.view.rules.length}건` : ""} 보기
-        </Link>
-      )}
+      {/* "감시 중인 법령 N건 · 덤핑방지관세 N건 보기" 링크는 2026-12-08 화면에서 뺐다. 그 보기(?watch=1, 옛 ?tab=laws)는 주소로 그대로 열린다 */}
     </div>
   );
 
-  // 표 위 한 줄: 왼쪽 목록 고르기, 오른쪽 기간 버튼
+  // 표 위 한 줄: 왼쪽 목록 고르기, 오른쪽 검색창 + 기간 버튼(2026-12-08 검색창을 이 줄로 옮김)
   const toolbar = (
-    <>
-      <SearchRow view={view} />
-      <ListToolbar left={modeNav} right={<PeriodButtons view={view} />} />
-    </>
+    <ListToolbar
+      left={modeNav}
+      right={
+        <>
+          <SearchRow view={view} />
+          <PeriodButtons view={view} />
+        </>
+      }
+    />
   );
 
   // 감시 중인 법령(51단계, 옛 관련 법령 탭): 예전 목록 그대로 + 돌아가는 링크
   if (view.lawWatch && laws) {
     return (
       <div>
-        <SearchRow view={view} />
         <p className="mb-2 text-[13px]">
           <Link href={viewHref(view, { lawWatch: false, sel: null, soon: false })} className="font-semibold text-brand-sky hover:underline">
             ← 변경 내역
@@ -328,6 +330,7 @@ export function ChangesTab({
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}
           searchCtx={searchCtx}
+          search={<SearchRow view={view} />}
         />
       </div>
     );
@@ -340,6 +343,7 @@ export function ChangesTab({
       key: String(n.id),
       href: viewHref(view, { sel: String(n.id) }),
       item: itemText(lawItems.get(n.lawName) ?? null, null),
+      itemNames: itemNamesOf(lawItems.get(n.lawName)),
       title: n.title,
       sub: `${n.agency ? "행정예고" : `${n.kind}예고`} · ${n.agency ?? n.ministry ?? ""}`.replace(
         / · $/,
@@ -391,6 +395,7 @@ export function ChangesTab({
       item: info.isLaw && !isDesignationField(c.field)
         ? itemText(relatedFor(c), null)
         : itemText(null, c.itemNo),
+      itemNames: info.isLaw && !isDesignationField(c.field) ? itemNamesOf(relatedFor(c)) : undefined,
       title: info.name,
       sub: `${info.kind} · ${info.role}`,
       date: info.dateMain,
@@ -410,7 +415,7 @@ export function ChangesTab({
     sel && selGroup ? (
       <section className="mt-6 border-t border-line pt-4">
         <p className="mb-2 text-[12px] font-bold text-ink">감시 중인 법령 묶음 · 지금 판</p>
-        <LawGroupDetail g={selGroup} today={today} />
+        <LawGroupDetail g={selGroup} today={today} showHistory={false} />
       </section>
     ) : sel && laws?.antidumping && isAd(sel) ? (
       <section className="mt-6 border-t border-line pt-4">

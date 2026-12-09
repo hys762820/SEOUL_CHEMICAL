@@ -22,7 +22,7 @@ import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import { BODY_CHECKS_TABLE, MIXTURE_MARK, OVERSEAS_TABLE, TITLE_RULE_WORDS } from "./overseas-check";
 import { gazetteDateOf } from "../_adapters/overseas/in-dcpc/real";
 import { CN_RULE_KO } from "./cn-body";
-import { PAGE_SIZE, inPeriod, periodRange, periodStart } from "./screen-data";
+import { PAGE_SIZE, inPeriod, pageForSel, periodRange, periodStart } from "./screen-data";
 import type { OverseasSearchDoc } from "../_components/search-text";
 import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
@@ -32,6 +32,7 @@ import type { ListItem } from "./item-list";
 import type { AlertOverseasDoc } from "./alert";
 import { itcCaseUrl } from "../_adapters/overseas/us-itc";
 import { designationLines } from "./chem-designation";
+import { DESIGNATION_OR } from "./designation-view";
 import { itcCaseKo, itcInProgress, itcLatestKey, itcLine, itcStatusKo, itcPhaseKo, itcMeasureKo, itcCountryKo } from "./us-itc-view";
 
 export const OVERSEAS_NEW_DAYS = 7;
@@ -151,6 +152,8 @@ export async function loadOverseasPage(
      * 검색이 있으면 기간을 빼고 읽어 "기간 밖에 N건"(outside)도 센다. 화학 전반 줄은 아래 DB 거르기에서 이미 빠진다.
      */
     match?: (d: OverseasSearchDoc) => boolean;
+    /** 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽을 연다 */
+    sel?: string | null;
   },
 ): Promise<OverseasPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
@@ -253,7 +256,8 @@ export async function loadOverseasPage(
   const outside = opts.match ? searched.filter((k) => byCountry(k) && byKind(k) && byItem(k)).length - listed.length : undefined;
   const total = listed.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
-  const page = Math.min(opts.page, pageCount);
+  // 75단계: 고른 줄(?sel=)이 있으면 그 줄이 있는 쪽(메일 [자세히 보기])
+  const page = pageForSel(listed.map((k) => String(k.id)), opts.sel, size) ?? Math.min(opts.page, pageCount);
   const pageIds = listed.slice((page - 1) * size, page * size).map((k) => k.id);
   const order = new Map(pageIds.map((id, i) => [id, i]));
   const { data: rawRows, error } = pageIds.length
@@ -413,7 +417,7 @@ export async function loadOverseasAlertDocs(
 ): Promise<{ docs: AlertOverseasDoc[]; total: number; alertsOffSkipped: number }> {
   const { data, error } = await db
     .from(OVERSEAS_TABLE)
-    .select("source, country, title, title_ko, doc_type, url, item_nos, first_seen_at")
+    .select("id, source, country, title, title_ko, doc_type, url, item_nos, first_seen_at")
     .eq("is_active", true)
     .gte("first_seen_at", sinceIso)
     .not("matched_terms", "cs", BROAD_TERMS_CS) // 58단계: 화학 전반 줄은 메일에 넣지 않는다
@@ -433,6 +437,9 @@ export async function loadOverseasAlertDocs(
     title: String(r.title_ko || r.title || ""),
     kind: docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")).ko ?? "",
     url: String(r.url ?? ""),
+    // 75단계: 메일 [자세히 보기]가 해외 규제 탭의 그 줄(그날 하루로 좁혀 ?sel=)을 열게
+    id: Number(r.id),
+    day: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(String(r.first_seen_at))),
   }));
   return { docs, total: rows.length, alertsOffSkipped: notRef.length - rows.length };
 }
@@ -488,7 +495,7 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
     .from("regulation_changes")
     .select("item_no, field, change_type, name_ko, key, after_value, detected_at")
     .eq("source", "law")
-    .like("field", "%유해화학물질 지정%")
+    .or(DESIGNATION_OR) // 73단계: 기준 변경 줄도(가장 최근 판의 기준을 보여 준다)
     .limit(1000);
   if (!dz.error) {
     for (const [no, lines] of designationLines((dz.data ?? []).map((r) => ({ ...r, detected_at: String(r.detected_at) })))) {

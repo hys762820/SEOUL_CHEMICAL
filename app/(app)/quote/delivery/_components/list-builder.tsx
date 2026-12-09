@@ -5,7 +5,7 @@ import { soloOf } from "../_lib/dispatch";
 import type { NoteCheck } from "../_lib/notes";
 import { REGION_BY_ID, REGIONS } from "../_lib/regions";
 import { sortMemo } from "../_lib/memo";
-import { formatKg, itemSummary } from "../_lib/stops";
+import { formatKg, itemSummary, newAreaLabel } from "../_lib/stops";
 import { windowLabel, type TimeWindow } from "../_lib/time-window";
 import { ISSUE_LABEL, type Stop } from "../_lib/types";
 import type { Urgency } from "../_lib/urgency";
@@ -20,11 +20,13 @@ const STATUS = {
 } as const;
 
 type Group = { regionId: string; name: string; color: string; list: Stop[] };
+/** 권역 칸의 [권역별로 보기] (권역 하나로 거르지 않고 권역마다 묶어서) */
+const GROUP_ALL = "__group";
 
 function groupByRegion(list: Stop[]): Group[] {
   const known = REGIONS.map((r) => ({ regionId: r.id, name: r.name, color: r.color, list: list.filter((s) => s.regionId === r.id) }));
-  // 주소가 없거나 권역 밖이라 권역을 모르는 곳 (확인 필요)
-  const unknown = { regionId: "none", name: "권역 모름", color: "#adb5bd", list: list.filter((s) => !s.regionId || !REGION_BY_ID[s.regionId]) };
+  // 주소가 없거나 새 지역(경북 등)이라 권역이 없는 곳
+  const unknown = { regionId: "none", name: "권역 없음", color: "#adb5bd", list: list.filter((s) => !s.regionId || !REGION_BY_ID[s.regionId]) };
   return [...known, unknown].filter((g) => g.list.length > 0);
 }
 
@@ -163,7 +165,7 @@ export function ListBuilder({
   const filtered = useMemo(() => {
     const q = query.trim();
     return [...waiting, ...picked]
-      .filter((s) => !region || s.regionId === region)
+      .filter((s) => !region || region === GROUP_ALL || s.regionId === region)
       .filter((s) => !q || s.apartment.includes(q) || s.address.includes(q))
       .filter((s) => !urgentOnly || urgency[s.id]?.urgent)
       .filter((s) => {
@@ -183,9 +185,11 @@ export function ListBuilder({
   const pickedGroups = groupByRegion(picked);
   const pickedOrder = new Map(pickedGroups.flatMap((g) => g.list).map((x, i) => [x.id, i]));
   const pickedTop = filtered.filter((s) => pickedIds.has(s.id)).sort((a, b) => (pickedOrder.get(a.id) ?? 0) - (pickedOrder.get(b.id) ?? 0));
-  const groups: (Group & { isPicked?: boolean })[] = [
+  // 기본은 권역으로 안 나누고 한 목록. [권역별로 보기]나 권역 하나를 고를 때만 권역 묶음
+  const rest = filtered.filter((s) => !pickedIds.has(s.id));
+  const groups: (Group & { isPicked?: boolean; flat?: boolean })[] = [
     ...(pickedTop.length ? [{ regionId: "__picked", name: `✓ ${dateLabel}에 넣은 곳`, color: "#1e7a3c", list: pickedTop, isPicked: true }] : []),
-    ...groupByRegion(filtered.filter((s) => !pickedIds.has(s.id))),
+    ...(region ? groupByRegion(rest) : rest.length ? [{ regionId: "__all", name: "", color: "", list: rest, flat: true }] : []),
   ];
   const regionsInWaiting = groupByRegion(waiting);
   const toggle = (id: string) =>
@@ -213,7 +217,8 @@ export function ListBuilder({
         <div className="relative flex items-center gap-2 border-b border-line px-4 py-2.5">
           <input className={`${input} h-8 min-w-0 flex-1`} placeholder="🔍 아파트·주소 검색" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="아파트·주소 검색" />
           <select className={`${input} h-8 w-[130px] ${region ? "border-brand-navy font-semibold text-brand-navy" : ""}`} value={region} onChange={(e) => setRegion(e.target.value)} aria-label="권역">
-            <option value="">권역 전체</option>
+            <option value="">전체 보기</option>
+            <option value={GROUP_ALL}>권역별로 보기</option>
             {regionsInWaiting.map((g) => (
               <option key={g.regionId} value={g.regionId}>
                 {g.name} ({g.list.length})
@@ -274,9 +279,10 @@ export function ListBuilder({
             groups.length === 0 && <p className="py-10 text-center text-[13px] text-muted">조건에 맞는 대기 건이 없습니다.</p>
           )}
           {groups.map((g) => {
-            const open = !closed.has(g.regionId);
+            const open = g.flat || !closed.has(g.regionId);
             return (
               <div key={g.regionId} className="border-b border-line-soft last:border-b-0">
+                {!g.flat && (
                 <div className={`sticky top-0 z-[1] xl:top-16 flex cursor-pointer items-center gap-2 px-4 py-1.5 ${g.isPicked ? "bg-[#e6f6ec]" : "bg-[#f3f6fb]"}`} onClick={rowToggle(() => toggle(g.regionId))}>
                   <button type="button" className="flex cursor-pointer items-center gap-2" data-row-toggle aria-expanded={open}>
                     <span className="w-3 text-[10px] text-muted">{open ? "▼" : "▶"}</span>
@@ -293,6 +299,7 @@ export function ListBuilder({
                     </button>
                   )}
                 </div>
+                )}
                 {open &&
                   g.list.map((s, idx) => {
                     const c = checks[s.id];
@@ -306,6 +313,7 @@ export function ListBuilder({
                           <OrderDate u={u} />
                           {u?.urgent && <span className={badge.blocked}>긴급 {u.days}일</span>}
                           <SoloTag stop={s} />
+                          <NewAreaTag stop={s} />
                           <IssueBadge stop={s} />
                           <ExcelTag stop={s} />
                           <BorrowTag stop={s} />
@@ -412,6 +420,7 @@ export function ListBuilder({
                         </b>
                         {urgency[s.id]?.urgent && <span className={badge.blocked}>긴급</span>}
                         <SoloTag stop={s} />
+                        <NewAreaTag stop={s} />
                         {s.timeWindow && !open && <span className="shrink-0 text-[12px] font-semibold text-brand-navy">🕒 {windowLabel(s.timeWindow)}</span>}
                         <ExcelTag stop={s} />
                         <BorrowTag stop={s} />
@@ -637,6 +646,17 @@ function ContactInput({ stop, onChange, plain }: { stop: Stop; onChange: (name: 
       aria-label={`${stop.apartment} 현장 담당자`}
       title={stop.contactSource === "manual" ? "직접 적은 현장 담당자(받는 분)" : "현장 담당자(받는 분)"}
     />
+  );
+}
+
+/** 권역 목록에 없는 곳 (경북 등). 막지 않고 주소만 맞으면 배차에 들어간다 */
+function NewAreaTag({ stop }: { stop: Stop }) {
+  const label = newAreaLabel(stop);
+  if (!label) return null;
+  return (
+    <span className={`${badge.info} shrink-0 cursor-help whitespace-nowrap`} title="평소 권역에 없는 곳이에요. 주소만 맞으면 그대로 배차돼요.">
+      {label}
+    </span>
   );
 }
 
