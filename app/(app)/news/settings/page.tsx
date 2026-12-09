@@ -84,7 +84,7 @@ async function Screen() {
     <>
       {settingsBroken && (
         <p className="mb-4 rounded-md border border-[#f0b4b4] bg-[#fdeeee] px-3 py-2 text-[14px] text-[#8a1f1f]">
-          설정 표를 읽지 못했습니다. 기본 규칙으로 수집하고, 화면에서 바꾼 내용은 저장되지 않을 수 있습니다. 병합 담당자에게 DB 반영을 확인해 주세요.
+          설정을 불러오지 못했습니다. 지금은 기본 규칙으로 수집하며, 화면에서 바꾼 내용이 저장되지 않을 수 있습니다. 잠시 뒤 다시 열어 보고, 계속되면 사이트 관리자에게 알려 주세요.
         </p>
       )}
 
@@ -265,7 +265,7 @@ function AiUsagePanel({ aiUsage }: { aiUsage: { value: Awaited<ReturnType<typeof
           <p className="mt-2.5 text-[13px] leading-[1.65] text-muted">
             수집할 때 Claude 가 기사 제목을 보고 업무 관련 여부를 판단하고, 영어·중국어 제목을 번역합니다.{" "}
             {AI_FILTER_MODE === "hide" ? "관련 적은 기사는 화면에서 뺍니다." : "관련 적은 기사도 목록 맨 뒤에 두고 회색 “관련 적음(AI)” 표시를 붙입니다."}{" "}
-            같은 사건을 다룬 기사는 하나만 보입니다. 홈 “알아둘 소식”과 뉴스 화면 “주요 소식”은 회사 수입·판매에 영향이 큰 순서로 AI 가 줄 세웁니다.
+            같은 사건을 다룬 기사는 하나만 보입니다. 홈 “알아둘 소식”과 뉴스 화면 “주요 소식”은 AI 가 회사 수입·판매에 미치는 영향을 1~5등급으로 매기고, 등급이 높은 기사부터 보입니다.
           </p>
           <p className="mt-1 text-[12.5px] leading-[1.6] text-faint">
             비용은 Claude API 정가로 어림한 값이며 실제 청구액은 Anthropic 콘솔에서 확인하세요. Claude 충전 금액이 떨어지면 판단·번역·순위만 멈추고(주요 소식은 규칙 순서로 보임) 기사는 계속 모입니다.

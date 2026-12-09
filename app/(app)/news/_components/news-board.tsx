@@ -316,7 +316,8 @@ export function NewsBoard({
   // 제목 검색 중에는 접지 않고 다 보여 주므로 검색 결과 전체 수를 센다 (KotraCard 의 canFold 와 같은 기준)
   const kotraAll = kotra.ok ? uniqueByUrl(kotra.data.articles.filter(match)) : [];
   const kotraRelated = kotraAll.filter((a) => isKotraCompanyRelated(a, productWords));
-  const kotraCount = q.text || kotraRelated.length === 0 ? kotraAll.length : kotraRelated.length;
+  // 회사 관련 기사가 0건이어도 접어 두므로 0으로 센다 (2026-12-08: 3일로 좁히면 관련 0건이라 전부 펼쳐져 숫자가 오히려 7로 늘었다)
+  const kotraCount = q.text ? kotraAll.length : kotraRelated.length;
   const tradeCount =
     (kotra.ok ? uniqueByUrl(kotra.data.articles.filter((a) => isKotraTrade(a) && isKotraTradeRelevant(a, productWords) && match(a) && byTradeProduct(a))).length : 0) +
     (overseas.ok ? uniqueByUrl(overseas.data.articles.filter((a) => isTradeTopic(a) && match(a) && byTradeProduct(a))).length : 0);
@@ -1069,7 +1070,7 @@ function KotraCard({
   const related = (a: NewsArticle) => isKotraCompanyRelated(a, productWords);
   // 버튼 숫자는 지금 보이는 기사 기준 (2026-12-08 사용자 의견: 탭은 "5"인데 버튼은 "전체 104·중국 45"라 이상했다).
   // 관련이 적은 기사가 접혀 있으면 회사 관련 기사만 세고, "더 보기"로 펼치면 전체를 센다. 접는 조건은 아래 canFold 와 같다
-  const folded = !showUnrelated && !q.text && !chemicalOnly && searched.some(related) && searched.some((a) => !related(a));
+  const folded = !showUnrelated && !q.text && !chemicalOnly && searched.some((a) => !related(a));
   const pool = folded ? searched.filter(related) : searched;
   // 버튼 숫자는 목록과 같게 같은 기사를 하나로 센다
   const otherCount = uniqueByUrl(searched.filter(isOther)).length;
@@ -1089,7 +1090,8 @@ function KotraCard({
   const unrelatedCount = shown.length - relatedCount;
   // 제목 검색 중일 때만 접지 않는다. (2026-12-04 고침: 예전엔 기간 버튼(최근 30일 등)도 "거르는 중"으로 쳐서,
   // 기간이 늘 정해져 있는 화면에서는 한 번도 접히지 않고 관련 없는 기사까지 91건이 다 보였다)
-  const canFold = relatedCount > 0 && unrelatedCount > 0 && !q.text && !chemicalOnly;
+  // 회사 관련 기사가 하나도 없어도 접는다. 그때는 "회사 관련 기사가 없습니다" 안내와 "더 보기"만 보인다 (2026-12-08)
+  const canFold = unrelatedCount > 0 && !q.text && !chemicalOnly;
   const visible = canFold && !showUnrelated ? shown.filter(related) : shown;
 
   return (
@@ -1125,6 +1127,27 @@ function KotraCard({
         <EmptyNote message={isFiltering(q) || chemicalOnly ? undefined : `최근 ${days}일 동안 수집된 ${KOTRA_COUNTRIES.join("·")} 소식이 없습니다.`} />
       ) : (
         <>
+        {visible.length === 0 ? (
+          // 회사 관련 기사가 없는 기간(예: 최근 3일): 안내와 "더 보기"만 보인다
+          <ul>
+            <li className="py-6 text-center text-[14px] text-muted">
+              {/* 기간 버튼(7일·3일 등)으로 좁힌 기간일 수 있어 날짜 수는 적지 않는다 */}
+              {selected === ALL ? "이 기간에 회사 관련 KOTRA 기사가 없습니다." : `이 기간에 ${selected} 회사 관련 KOTRA 기사가 없습니다.`}
+            </li>
+            <li className="mt-2">
+            <button
+              type="button"
+              aria-expanded={showUnrelated}
+              onClick={() => setShowUnrelated((v) => !v)}
+              className="w-full cursor-pointer rounded-lg border border-line bg-canvas py-2.5 text-[14px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+            >
+              {showUnrelated
+                ? `회사와 관련이 적은 기사 ${unrelatedCount}건 접기 ▲`
+                : `회사와 관련이 적은 기사 ${unrelatedCount}건 더 보기 ▼`}
+            </button>
+          </li>
+          </ul>
+        ) : (
         <MoreList items={visible} pageSize={WIDE_PAGE_SIZE} render={(a) => (
           <ArticleItem
             key={a.url}
@@ -1165,7 +1188,7 @@ function KotraCard({
             )
           }
         />
-
+        )}
         </>
       )}
     </NewsCard>

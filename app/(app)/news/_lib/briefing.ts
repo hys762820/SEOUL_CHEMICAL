@@ -180,9 +180,10 @@ function titleHasAny(a: NewsArticle, words: string[]): boolean {
  * (무역 이슈는 품목 제한 없이 받지만 "반도체 수출 통제", "관세 체납자 명단공개" 같은 기사는 업무와 멀다)
  */
 export const HOME_TRADE_EXCLUDE = [
-  "반도체", "자동차", "중국차", "車", "전기차", "배터리", "철강", "스마트폰", "TSMC",
+  // "타이어"·"tire": 2026-12-09 사용자 결정 ("EU, 중국산 타이어에 추가 관세…K타이어 3사도 '불똥'"이 홈·주요 소식에 올라왔다)
+  "반도체", "자동차", "중국차", "車", "전기차", "배터리", "철강", "스마트폰", "TSMC", "타이어",
   "체납", "마약", "밀수", "직구",
-  "chip", "semiconductor", "automaker", "electric vehicle", "steel", "smartphone", "tsmc",
+  "chip", "semiconductor", "automaker", "electric vehicle", "steel", "smartphone", "tsmc", "tire", "tyre",
 ];
 
 /**
