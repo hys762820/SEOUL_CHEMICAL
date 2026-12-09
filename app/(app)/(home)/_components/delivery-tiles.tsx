@@ -5,7 +5,7 @@
 //   - 배송 완료 N / 전체: 오늘 배송할 곳 전체(시각 · 곳 · 기사 · 상태)
 //   - 회전: 기사 회전 목록(기사 · 차 · 회전 · 상태)
 //   - 배송실패: 실패한 곳
-//   - 미전달: 기사님께 아직 안 보낸 회전
+//   - 미전달: 기사님께 경로를 아직 안 보낸 회전
 //   곳별 · 기사별 값이 아직 없으면(실제 화면, 배차 public.ts 에 목록이 없음) 건수와 [배차 화면 열기] 버튼만.
 // 상태 문구 · 색: 배송완료(남색) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송실패(분홍) · 배송 전(회색). Esc · 바깥 · 닫기로 닫는다.
 
@@ -180,7 +180,7 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-bold">{t.driver}</span>
                       <span className="block text-[11.5px] text-faint">
-                        {t.vehicle} · {t.trip}회전 · {t.done}/{t.stops}
+                        <span className="font-bold text-brand-navy">{t.vehicle}</span> · {t.trip}회전 · {t.done}/{t.stops}
                         {t.next ? ` · ${t.status === "ready" ? "첫 배송" : "다음"} ${t.next.time}` : ""}
                       </span>
                     </span>

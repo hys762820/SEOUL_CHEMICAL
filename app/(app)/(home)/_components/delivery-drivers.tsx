@@ -55,9 +55,9 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
                 <span className="flex items-center gap-2">
                   <span className="flex-none text-[13.5px] font-bold text-ink group-hover:text-brand-navy">{t.driver}</span>
                   <span className="min-w-0 truncate text-[12px] text-muted tabular-nums">
-                    <span className="text-faint">
-                      {t.vehicle} · {t.trip}회전
-                    </span>
+                    {/* 톤수는 잘 보이게 작은 남색 표시로(2026-12-09 담당자 요청) */}
+                    <span className="rounded bg-[#eef1f8] px-1 text-[11px] font-bold text-brand-navy">{t.vehicle}</span>
+                    <span className="text-faint"> {t.trip}회전</span>
                     {t.next && (
                       <>
                         <span className="text-faint"> · </span>
@@ -122,8 +122,10 @@ function DriverDialog({ t, stops, href, onClose }: { t: DeliveryTrip; stops?: De
               {t.driver}
               <Tag tag={tripTag(t)} />
             </h2>
-            <p className="mt-0.5 text-[12px] text-faint">
-              {t.vehicle} · 오늘 {t.trip}회전 · {t.sent ? "기사님께 보냄" : "아직 기사님께 안 보냄"}
+            <p className="mt-1 text-[12px] text-faint">
+              {/* 톤수 표시 · n회전 · 경로 전달 여부(2026-12-09 담당자 요청: '기사님께 보냄' 대신 더 분명한 말) */}
+              <span className="rounded bg-[#eef1f8] px-1.5 text-[11.5px] font-bold text-brand-navy">{t.vehicle}</span> {t.trip}회전 ·{" "}
+              {t.sent ? <span className="font-semibold text-[#4c8a1c]">경로 전달 완료</span> : <span className="font-semibold text-[#a86200]">경로 미전달</span>}
             </p>
           </div>
           <button

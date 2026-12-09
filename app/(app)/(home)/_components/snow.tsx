@@ -10,21 +10,18 @@ export function Snow({ preview = false }: { preview?: boolean }) {
   return (
     <span className="home-snow-in flex items-center gap-x-5">
       <Snowman />
-      {/* 눈 예보 알림(2026-12-09 다시 디자인): 옅은 하늘 그라데이션 알약 · 흰 원 안 눈송이 · '눈 예보' | 지역 · 확률 · 예시 */}
+      {/* 눈 예보 알림(2026-12-09 다시 디자인: 더 깔끔하게): 테두리 없는 옅은 하늘 알약 · 눈송이 · '눈 예보' · 지역 확률. '예시' 표시는 뺐다(예시 화면에서만 나온다) */}
       <Link
         href="/weather"
-        title="강설 예보 화면으로"
-        className="inline-flex h-8 items-center gap-2 rounded-full bg-gradient-to-r from-[#e6f3fc] to-[#f2f8fe] pr-3 pl-1 text-[12px] shadow-[0_1px_2px_rgba(28,150,204,0.12)] ring-1 ring-[#cde4f4] transition-[filter] hover:brightness-[0.98] max-[720px]:hidden"
+        title="강설 예보 화면으로(예시)"
+        className="inline-flex h-7 items-center gap-1.5 rounded-full bg-[#eaf5fc] px-3 text-[12.5px] transition-colors hover:bg-[#ddeffa] max-[720px]:hidden"
       >
-        <span className="grid size-6 place-items-center rounded-full bg-white text-brand-sky shadow-[0_1px_2px_rgba(28,150,204,0.2)]" aria-hidden="true">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M12 2v20M4.2 6.5l15.6 11M19.8 6.5 4.2 17.5M9.5 3.8 12 6l2.5-2.2M9.5 20.2 12 18l2.5 2.2" />
-          </svg>
-        </span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#1c96cc" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+          <path d="M12 2v20M4.2 6.5l15.6 11M19.8 6.5 4.2 17.5M9.5 3.8 12 6l2.5-2.2M9.5 20.2 12 18l2.5 2.2" />
+        </svg>
         <b className="font-bold text-brand-navy">눈 예보</b>
-        <span className="h-3 w-px bg-[#bcd8ec]" aria-hidden="true" />
-        <span className="font-semibold text-[#2a6f98] tabular-nums">예시 지역 80%</span>
-        <span className="rounded-full bg-white/80 px-1.5 text-[10.5px] leading-[16px] font-semibold text-faint">예시</span>
+        <span className="text-[#5d93b8]">·</span>
+        <span className="font-semibold text-[#1d7fb3] tabular-nums">예시 지역 80%</span>
       </Link>
     </span>
   );

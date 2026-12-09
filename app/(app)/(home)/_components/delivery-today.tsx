@@ -31,7 +31,8 @@ export async function DeliveryTodayCard({ className = "", preview = false, delay
     <Card
       icon="delivery"
       title="오늘 배차"
-      meta={sample ? "예시" : d ? `${shortDate(d.date)} 기준` : undefined}
+      // 예시 화면이면 '예시 끄기' 버튼이 있어 '예시' 글자는 뺀다(겹침). 배차가 없어 예시를 보일 때만 '예시'
+      meta={preview ? undefined : sample ? "예시" : d ? `${shortDate(d.date)} 기준` : undefined}
       action={<PreviewToggle preview={preview} />}
       href={d ? d.href : "/quote/delivery"}
       linkLabel="배차"
