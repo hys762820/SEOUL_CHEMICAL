@@ -1,31 +1,34 @@
 "use client";
 
-// 오늘 배차 카드의 '오늘 현황' 네 칸(배송 예정 · 배송 완료 · 배송 실패 · 미전달).
-// 2026-12-09 담당자 요청: 칸을 누르면 배차 화면으로 바로 넘어가지 않고, 그 칸에 해당하는 곳 · 회전을 팝업으로 바로 보여 준다.
-//   - 예정 · 완료 · 실패: 곳 목록(시각 · 곳 · 기사 · 상태: 배송완료 · 배송실패 · 배송중 · 배송 전)
-//   - 미전달: 기사님께 아직 안 보낸 회전(기사 · 차 · 회전)
+// 오늘 배차 요약 칸(하늘 바탕). 2026-12-09 담당자 요청: 같은 값(예정 · 완료 · 실패 · 미전달)이 요약과 네 칸에 두 번 나오지 않게 한 곳에만.
+//   [원형 진행] | [배송 완료 N / 전체] | [오늘 회전 · 배송실패 · 미전달] 세 칸. 숫자를 누르면 그 내용이 팝업으로 바로 보인다.
+//   - 배송 완료 N / 전체: 오늘 배송할 곳 전체(시각 · 곳 · 기사 · 상태)
+//   - 오늘 회전: 기사 회전 목록(기사 · 차 · 회전 · 상태)
+//   - 배송실패: 실패한 곳
+//   - 미전달: 기사님께 아직 안 보낸 회전
 //   곳별 · 기사별 값이 아직 없으면(실제 화면, 배차 public.ts 에 목록이 없음) 건수와 '배차 화면에서 보기'만.
-// Esc · 바깥 · 닫기로 닫는다.
+// 상태 문구 · 색: 배송완료(하늘) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송실패(분홍) · 배송 전(회색). Esc · 바깥 · 닫기로 닫는다.
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { DeliveryStop, DeliveryTrip } from "../_lib/preview";
+import { DELIVERY_COLOR as C, DELIVERY_TAG as TAG } from "./delivery-colors";
 
-type TileKey = "planned" | "done" | "failed" | "unsent";
+type Key = "all" | "routes" | "failed" | "unsent";
 
-const TILES: { key: TileKey; label: string; unit: string; dot: string; tone?: string }[] = [
-  { key: "planned", label: "배송 예정", unit: "", dot: "bg-[#9aa6bb]" },
-  { key: "done", label: "배송 완료", unit: "", dot: "bg-brand-navy" },
-  { key: "failed", label: "배송 실패", unit: "", dot: "bg-[#e0453b]", tone: "text-[#d0352b]" },
-  { key: "unsent", label: "미전달", unit: "회전", dot: "bg-[#e8a33d]", tone: "text-[#b86200]" },
-];
+const TITLE: Record<Key, string> = { all: "오늘 배송", routes: "오늘 회전", failed: "배송실패", unsent: "미전달" };
+const UNIT: Record<Key, string> = { all: "", routes: "회전", failed: "", unsent: "회전" };
 
-// 2026-12-09 담당자 요청 문구 · 색: 배송완료(파랑) · 배송실패(붉은색, 진짜 실패한 곳) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송 전(회색)
 const STOP_TAG = {
-  done: { label: "배송완료", cls: "bg-[#eef1f8] text-brand-navy" },
-  failed: { label: "배송실패", cls: "bg-[#fdecea] text-[#c0362c]" },
-  driving: { label: "배송중", cls: "bg-[#f2f9e6] text-[#4d8a12]" },
-  pending: { label: "배송 전", cls: "bg-[#f1f3f7] text-muted" },
+  done: { label: "배송완료", cls: TAG.done },
+  failed: { label: "배송실패", cls: TAG.failed },
+  driving: { label: "배송중", cls: TAG.driving },
+  pending: { label: "배송 전", cls: TAG.pending },
+} as const;
+const TRIP_TAG = {
+  finished: { label: "배송완료", cls: TAG.done },
+  driving: { label: "배송중", cls: TAG.driving },
+  ready: { label: "출발 전", cls: TAG.pending },
 } as const;
 
 /** 곳의 표시 상태: 남은 곳이라도 맡은 기사가 지금 배송 중이면 '배송중' */
@@ -34,93 +37,119 @@ function stopTag(s: DeliveryStop, driving: Set<string>) {
   return STOP_TAG[s.status];
 }
 
-export function DeliveryTiles({
-  counts,
+export function DeliverySummary({
+  done,
+  failed,
+  total,
+  routes,
+  unsent,
   stops,
   trips,
   href,
 }: {
-  counts: Record<TileKey, number>;
+  done: number;
+  failed: number;
+  total: number;
+  routes: number;
+  unsent: number;
   stops?: DeliveryStop[];
   trips?: DeliveryTrip[];
   href: string;
 }) {
-  const [open, setOpen] = useState<TileKey | null>(null);
-  const tile = TILES.find((t) => t.key === open) ?? null;
+  const [open, setOpen] = useState<Key | null>(null);
+  const count: Record<Key, number> = { all: total, routes, failed, unsent };
   return (
     <>
-      <div className="grid grid-cols-4 gap-1.5 max-[420px]:grid-cols-2">
-        {TILES.map((t) => {
-          const n = counts[t.key];
-          return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setOpen(t.key)}
-              aria-haspopup="dialog"
-              className="flex min-w-0 cursor-pointer items-center justify-between gap-1 rounded-lg border border-line-soft bg-white px-2 py-1 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
-            >
-              <span className="flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold text-muted">
-                <span className={`size-1.5 flex-none rounded-full ${t.dot}`} aria-hidden />
-                {t.label}
-              </span>
-              <span className={`flex-none text-[16px] leading-none font-extrabold tracking-[-0.02em] whitespace-nowrap tabular-nums ${n > 0 && t.tone ? t.tone : "text-ink"}`}>
-                {n}
-                <span className="ml-0.5 text-[10.5px] font-semibold text-faint">{t.unit}</span>
-              </span>
-            </button>
-          );
-        })}
+      <div className="grid flex-1 grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3">
+        <div className="flex justify-center">
+          <Ring done={done} failed={failed} total={total} />
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpen("all")}
+          aria-haspopup="dialog"
+          className="group flex cursor-pointer flex-col items-center justify-center self-stretch border-x border-[#dde4ef] px-2 outline-none focus-visible:ring-2 focus-visible:ring-brand-sky"
+        >
+          <span className="text-[12.5px] font-semibold text-muted">배송 완료</span>
+          <span className="mt-1.5 leading-none font-extrabold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
+            <span className="text-[38px]">{done}</span>
+            <span className="ml-1 text-[16px] font-bold text-faint">/ {total}</span>
+          </span>
+        </button>
+        <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-4 gap-y-1 text-[12.5px]">
+          <Line dot="#9aa6bb" label="오늘 회전" value={`${routes}회전`} onClick={() => setOpen("routes")} />
+          <Line dot={C.failed} label="배송실패" value={`${failed}`} valueClass={failed > 0 ? "text-[#c2346a]" : "text-faint"} onClick={() => setOpen("failed")} />
+          <Line dot="#f0a43a" label="미전달" value={`${unsent}회전`} valueClass={unsent > 0 ? "text-[#a86200]" : "text-faint"} onClick={() => setOpen("unsent")} />
+        </dl>
       </div>
-      {tile && <TileDialog tile={tile} count={counts[tile.key]} stops={stops} trips={trips} href={href} onClose={() => setOpen(null)} />}
+      {open && <ListDialog k={open} count={count[open]} stops={stops} trips={trips} href={href} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-function TileDialog({
-  tile,
-  count,
-  stops,
-  trips,
-  href,
-  onClose,
-}: {
-  tile: (typeof TILES)[number];
-  count: number;
-  stops?: DeliveryStop[];
-  trips?: DeliveryTrip[];
-  href: string;
-  onClose: () => void;
-}) {
+/** 상태 한 줄(누르면 팝업): 점 · 이름 | 값 */
+function Line({ dot, label, value, valueClass = "text-ink", onClick }: { dot: string; label: string; value: string; valueClass?: string; onClick: () => void }) {
+  return (
+    <>
+      <dt>
+        <button type="button" onClick={onClick} aria-haspopup="dialog" className="flex cursor-pointer items-center gap-1.5 font-semibold text-muted hover:text-brand-navy">
+          <span className="size-1.5 rounded-full" style={{ background: dot }} aria-hidden />
+          {label}
+        </button>
+      </dt>
+      <dd className={`text-right font-extrabold tabular-nums ${valueClass}`}>{value}</dd>
+    </>
+  );
+}
+
+/** 원형 진행: 완료(하늘) · 실패(분홍) · 남음(옅은 회청색), 가운데 완료 비율. 가는 선 */
+function Ring({ done, failed, total, size = 86 }: { done: number; failed: number; total: number; size?: number }) {
+  const R = 28;
+  const W = 3.6;
+  const CIRC = 2 * Math.PI * R;
+  const part = (n: number) => (total > 0 ? (n / total) * CIRC : 0);
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  return (
+    <svg width={size} height={size} viewBox="0 0 68 68" role="img" aria-label={`${total}곳 중 완료 ${done}, 실패 ${failed}`} className="flex-none -rotate-90">
+      <circle cx="34" cy="34" r={R} fill="none" stroke={C.track} strokeWidth={W} />
+      {done > 0 && <circle cx="34" cy="34" r={R} fill="none" stroke={C.done} strokeWidth={W} strokeLinecap="round" strokeDasharray={`${part(done)} ${CIRC}`} />}
+      {failed > 0 && (
+        <circle cx="34" cy="34" r={R} fill="none" stroke={C.failed} strokeWidth={W} strokeLinecap="round" strokeDasharray={`${Math.max(part(failed) - 2, 0.1)} ${CIRC}`} strokeDashoffset={-(part(done) + 1)} />
+      )}
+      <text x="34" y="34" transform="rotate(90 34 34)" textAnchor="middle" dominantBaseline="central" className="fill-brand-navy text-[15px] font-extrabold tracking-[-0.03em]">
+        {pct}%
+      </text>
+    </svg>
+  );
+}
+
+function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: number; stops?: DeliveryStop[]; trips?: DeliveryTrip[]; href: string; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
   }, []);
-
   const driving = new Set((trips ?? []).filter((t) => t.status === "driving").map((t) => t.driver));
-  const list =
-    tile.key === "unsent"
-      ? trips && trips.filter((t) => !t.sent)
-      : stops && (tile.key === "planned" ? stops : stops.filter((s) => s.status === tile.key));
+  const tripList = k === "routes" ? trips : k === "unsent" ? trips?.filter((t) => !t.sent) : undefined;
+  const stopList = k === "all" ? stops : k === "failed" ? stops?.filter((s) => s.status === "failed") : undefined;
+  const list = k === "routes" || k === "unsent" ? tripList : stopList;
 
   return (
     <dialog
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
-      aria-labelledby="delivery-tile-title"
+      aria-labelledby="delivery-list-title"
       className="m-auto w-[min(440px,calc(100vw-24px))] rounded-2xl border border-line bg-white p-0 text-ink shadow-[0_24px_64px_-16px_rgba(16,24,64,0.35)] backdrop:bg-[#1b2140]/30 backdrop:backdrop-blur-[2px]"
     >
       <div className="px-5 pt-4 pb-5">
         <div className="flex items-center gap-2">
-          <span className={`size-2 rounded-full ${tile.dot}`} aria-hidden />
-          <h2 id="delivery-tile-title" className="text-[16px] font-bold tracking-[-0.02em]">
-            오늘 {tile.label}
+          <h2 id="delivery-list-title" className="text-[16px] font-bold tracking-[-0.02em]">
+            {TITLE[k]}
           </h2>
-          <span className={`text-[16px] font-extrabold tabular-nums ${count > 0 && tile.tone ? tile.tone : "text-ink"}`}>
+          <span className="text-[16px] font-extrabold text-brand-navy tabular-nums">
             {count}
-            <span className="ml-0.5 text-[12px] font-semibold text-faint">{tile.unit}</span>
+            {UNIT[k] && <span className="ml-0.5 text-[12px] font-semibold text-faint">{UNIT[k]}</span>}
           </span>
           <button
             type="button"
@@ -136,39 +165,45 @@ function TileDialog({
 
         <div className="mt-3 max-h-[min(360px,60vh)] overflow-y-auto">
           {list === undefined ? (
-            // 곳별 · 기사별 값이 아직 홈에 오지 않는 경우(실제 화면)
-            <p className="rounded-xl bg-[#f6f8fb] px-4 py-4 text-[13px] text-muted">곳별 목록은 배차 화면에서 볼 수 있습니다.</p>
+            <p className="rounded-xl bg-[#f6f8fb] px-4 py-4 text-[13px] text-muted">자세한 목록은 배차 화면에서 볼 수 있습니다.</p>
           ) : list.length === 0 ? (
-            <p className="rounded-xl bg-[#f6f8fb] px-4 py-4 text-[13px] text-muted">해당하는 {tile.key === "unsent" ? "회전" : "곳"}이 없습니다.</p>
-          ) : tile.key === "unsent" ? (
+            <p className="rounded-xl bg-[#f6f8fb] px-4 py-4 text-[13px] text-muted">해당하는 내용이 없습니다.</p>
+          ) : k === "routes" || k === "unsent" ? (
             <ul className="divide-y divide-line-soft">
-              {(list as DeliveryTrip[]).map((t) => (
-                <li key={`${t.driver}-${t.trip}`} className="flex items-center gap-2.5 py-2.5">
-                  <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#fff4de] text-[12px] font-extrabold text-[#8a5300]" aria-hidden>
-                    {t.driver.replace(/^기사\s*/, "").slice(0, 2)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] font-bold">{t.driver}</span>
-                    <span className="block text-[11.5px] text-faint">
-                      {t.vehicle} · {t.trip}회전 · {t.stops}곳{t.next ? ` · 첫 배송 ${t.next.time}` : ""}
+              {(list as DeliveryTrip[]).map((t) => {
+                const tag = t.sent ? TRIP_TAG[t.status] : { label: "미전달", cls: TAG.unsent };
+                return (
+                  <li key={`${t.driver}-${t.trip}`} className="flex items-center gap-2.5 py-2.5">
+                    <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-[12px] font-extrabold text-brand-navy" aria-hidden>
+                      {t.driver.replace(/^기사\s*/, "").slice(0, 2)}
                     </span>
-                  </span>
-                  <span className="flex-none rounded px-1.5 text-[11px] leading-[19px] font-bold text-[#b86200] ring-1 ring-[#f3d3a6]">기사님께 안 보냄</span>
-                </li>
-              ))}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-bold">{t.driver}</span>
+                      <span className="block text-[11.5px] text-faint">
+                        {t.vehicle} · {t.trip}회전 · {t.done}/{t.stops}
+                        {t.next ? ` · ${t.status === "ready" ? "첫 배송" : "다음"} ${t.next.time}` : ""}
+                      </span>
+                    </span>
+                    <span className={`flex-none rounded px-1.5 text-[11px] leading-[19px] font-bold ${tag.cls}`}>{tag.label}</span>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <ul className="divide-y divide-line-soft">
-              {(list as DeliveryStop[]).map((s) => (
-                <li key={`${s.time}-${s.place}`} className="flex items-center gap-2.5 py-2">
-                  <span className="w-[50px] flex-none rounded-md bg-[#eef4fb] py-0.5 text-center text-[12px] font-bold text-brand-navy tabular-nums">{s.time}</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13.5px] font-bold">{s.place}</span>
-                    {s.driver && <span className="block text-[11.5px] text-faint">{s.driver}</span>}
-                  </span>
-                  <span className={`flex-none rounded px-1.5 text-[11px] leading-[19px] font-bold ${stopTag(s, driving).cls}`}>{stopTag(s, driving).label}</span>
-                </li>
-              ))}
+              {(list as DeliveryStop[]).map((s) => {
+                const tag = stopTag(s, driving);
+                return (
+                  <li key={`${s.time}-${s.place}`} className="flex items-center gap-2.5 py-2">
+                    <span className="w-[50px] flex-none rounded-md bg-[#eef4fb] py-0.5 text-center text-[12px] font-bold text-brand-navy tabular-nums">{s.time}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-bold">{s.place}</span>
+                      {s.driver && <span className="block text-[11.5px] text-faint">{s.driver}</span>}
+                    </span>
+                    <span className={`flex-none rounded px-1.5 text-[11px] leading-[19px] font-bold ${tag.cls}`}>{tag.label}</span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
