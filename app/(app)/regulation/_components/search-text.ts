@@ -6,6 +6,7 @@ import { SOURCE_INFO } from "../_lib/change-words";
 import type { LawItems } from "../_lib/change-words";
 import { GAZETTE_AD_FIELD, GAZETTE_CORRECTION_FIELD, gazetteLawName } from "../_lib/gazette-view";
 import { isDesignationField } from "../_lib/designation-view";
+import { isMfdsField } from "../_lib/mfds-view";
 import { haystackOf, matchesAll } from "../_lib/list-search";
 import type { SearchHaystack } from "../_lib/list-search";
 import type { ChangeRow } from "../_lib/screen-data";
@@ -33,7 +34,7 @@ export function changeHaystack(c: ChangeRow, ctx: SearchContext): SearchHaystack
   const src = SOURCE_INFO[c.source];
   let items: string[];
   if (c.source === "law" && !isDesignationField(c.field)) {
-    if (c.field === GAZETTE_AD_FIELD && c.itemNo != null) items = ctx.itemWords.get(c.itemNo) ?? [];
+    if ((c.field === GAZETTE_AD_FIELD || isMfdsField(c.field)) && c.itemNo != null) items = ctx.itemWords.get(c.itemNo) ?? [];
     else if (c.field === GAZETTE_CORRECTION_FIELD) items = relatedWords(ctx.lawItems.get(gazetteLawName(c.nameKo ?? "") ?? ""), ctx);
     else items = relatedWords(ctx.lawItems.get(c.nameKo ?? ""), ctx);
   } else {

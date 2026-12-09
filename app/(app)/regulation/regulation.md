@@ -4,6 +4,17 @@
 
 ## 화면
 
+- **2026-12-09(77단계) 식약처 공지·공고·국외법령 RSS**(migration 없음, 새 source 값 없음 — 관보 공고와 같이 변경 내역 'law' 줄)
+  - RSS: 공지 ntc0003 · 공고 ntc0004 · 국외법령 food0001(`_adapters/mfds-board/`). ntc0056·ntc0063 은 서비스 중단 화면이라 뺌. robots.txt 전체 허용(2026-12-09 확인).
+    2026-12-09: 공지·공고 각 29건(약 2달 반·1달 반 치), 칸 title·link·content:encoded(본문 앞부분 39~876자)·pubDate·guid, description 칸 없음. 국외법령은 2020-05-18 베트남 법령집 글 2건뿐.
+  - 고르기(`mfds-posts.ts`): 지금 품목 목록의 한글 이름(다른 이름 포함)·CAS·HS 6자리가 제목 또는 요약(content:encoded)에 든 글만(`item-mention.ts koItemMentions`, 70단계 규칙).
+    규제 단어만 걸린 글은 안 가져옴. 추가 품목은 추가한 날 이후 글만. 법령 감시·입법/행정예고·식품첨가물공전과 제목(띄어쓰기 없이)이 같고 날짜 3일 안이면 넣지 않음.
+  - 저장: 변경 내역 줄(글 하나·품목 하나마다, `mfds-view.ts`): field "식약처 공지"/"식약처 공고", name_ko 제목, key 원문 주소, revised_on 게시일, applies "확인 필요". 본문은 저장하지 않음.
+    화면: 국내 변경 목록, 세부 "식품의약품안전처", 날짜 "게시", 원문 링크. 메일: 1번 칸(국내 변경). 국외법령은 탭을 정하기 전이라 고르기만(저장 안 함).
+  - 매일: 국내 확인(07:30, `run-check.ts runMfdsStep`) RSS 3번, 게시일 최근 7일 글만. 실행 기록 `regulation-mfds`(3일 연속 실패 알림).
+  - 따로 돌리기: `run-mfds-check.mjs`(기본 보기만, `--test-name=에탄올` 메모리 시험, `--history --since=2026-01-01` 공고 게시판 목록, `--write` 저장은 담당자 승인 뒤).
+  - dry-run(2026-12-09): 공지 29 · 공고 29 · 국외법령 2, 품목 걸림 0, 겹침 0. 올해 공고 236건(요청 25번) 중 걸림 0.
+
 - **2026-12-09(76-2b단계) HS 목록 파일 올리기 화면**(현재 적용 규제 탭 "HS 목록 파일" 접힌 칸, `_components/hs-upload-panel.tsx`)
   - 닫힘: 지금 판 한 줄(파일 수정일·줄 수·올린 날·올린 사람 이메일 앞부분 "홍길동@…", 처음 넣기 판은 올린 사람 없이). 관리자(`REGULATION_ADMIN_EMAILS`, 쉼표로 여러 주소)에게만 [새 파일 올리기]. 규칙은 `_lib/hs-admin.ts`
     (배포에서 로그인을 끈 동안 `AUTH_BYPASS_DEPLOY`은 누구도 못 올림, 로컬 `AUTH_BYPASS_DEV`는 시험용으로 허용).
@@ -573,6 +584,7 @@
 | `law-go-kr/` | 법제처 국가법령정보 OPEN API (키 `REGULATION_LAW_OC`, 없으면 샘플). 시행예정+현행 법령·행정규칙 목록, 지난 판(연혁) |
 | `lawmaking/` | 법제처 국민참여입법센터 정보공개 API (키 `REGULATION_LAWMAKING_OC`, 없으면 샘플, 신청한 IP 에서만). 입법예고·행정예고 목록·상세(2026-12-04) |
 | `agency-notices/` | 식약처·농진청·관세청 누리집 행정예고 게시판 (키 없음, 2026-12-04 31단계). 목록 한 쪽 + 식약처 상세(게시일·의견 마감). 403·429·503·사람 확인 화면이면 그 기관만 멈춤(`AgencyStopError`). 작성자(사람 이름)는 읽지 않음 |
+| `mfds-board/` | 식약처 누리집 공지·공고·국외법령 RSS + 게시판 목록 화면(키 없음, 2026-12-09 77단계). 403·412·429·503·사람 확인 화면이면 멈춤(`MfdsStopError`) |
 | `unipass-hs/` | 관세청 UNI-PASS HS부호 조회 API018 (키 `REGULATION_UNIPASS_HS_KEY`, 없으면 샘플). 시험 중이라 `try-unipass-hs.mjs`만 쓴다 |
 | `overseas/` | 해외 9곳(키 없음). `common.ts`(사이트 목록·간격·요청 상한·다시 시도, 문서 모양), 사이트마다 `<사이트>/`(types·sample·real·index), `index.ts`(고르기). 아래 "해외 규제" |
 | `overseas/tw-moj/` | 대만 法務部 全國法規資料庫 법령 화면(`LawAll.aspx`, 키 없음, 36단계). 법령 10개의 修正日期만 비교(법령 묶음 감시, 캐나다와 같음). 아래 "대만 법령 묶음 감시" |
@@ -653,6 +665,7 @@
 | `law-notices.ts`, `notice-screen.ts`, `notice-view.ts`, `notice-actions.ts` | 입법예고·행정예고: 받기·법령 맞추기·저장(매일 확인, `load-history.mjs --add-notices`), 화면 읽기, 상태 계산, [자세히 보기] 서버 동작 |
 | `antidumping.ts`, `antidumping-screen.ts`, `antidumping-view.ts` | 덤핑방지관세: 목록·본문 읽기·우리 품목 맞추기·저장(매일 확인, `load-history.mjs --add-antidumping`), 화면 읽기, 기간·관세율 글자 |
 | `agency-notices.ts` | 기관 누리집 행정예고: 감시 고시에 맞추기·저장(`regulation_law_notices` kind '기관', 매일 확인, `load-history.mjs --add-agency-notices`) |
+| `mfds-posts.ts` · `mfds-view.ts` · `run-mfds-check.mjs` | 식약처 공지·공고(77단계): 품목 맞추기·겹침·변경 내역 저장 / 화면·메일 이름 / 따로 돌리기(dry-run·시험 이름·올해 이력) |
 | `gazette.ts`, `gazette-view.ts` | 전자관보 공고 고르기·저장(매일 확인, `load-history.mjs --add-gazette`), 화면·메일 이름과 글자(37단계) |
 | `public.ts` | 홈 화면에 내보내는 값(`getRegulationSummary`, `getRegulationDeadlines`, 38단계). 아래 "홈 화면에 내보내는 값(public.ts)" |
 | `kotra-match.ts` | KOTRA 동향(중국·일본) 고르기 규칙(규제 단어 + 나라별 단어·미국 관세 빼기·품목 한글 이름, 32·33단계) |

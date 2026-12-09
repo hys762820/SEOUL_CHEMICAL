@@ -15,6 +15,7 @@ import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { HS_TABLE_RULE } from "./law-watch";
 import { GAZETTE_AD_FIELD, isGazetteField } from "./gazette-view";
+import { MFDS_ORG, isMfdsField, mfdsBoardWord } from "./mfds-view";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { isLong, shorten } from "./line-diff";
@@ -203,6 +204,18 @@ export function buildRegulationAlert(opts: {
         href: changeLink("changes", "hs", ref),
         short: `${itemNameOnly(c)} HS 코드 변경`,
         rank: 2,
+      });
+      continue;
+    }
+    // 1. 식약처 공지·공고(77단계): 우리 품목이 나온 글. 제목 원문 그대로
+    if (c.source === "law" && isMfdsField(c.field)) {
+      const item = c.item_no != null ? `${c.item_no}번 품목` : "관련 품목 없음";
+      lines.push({
+        section: 1,
+        text: `${MFDS_ORG} ${mfdsBoardWord(c.field)} "${c.name_ko ?? ""}"에 '${item}'이 나옵니다.${c.revised_on ? ` 게시 ${c.revised_on}.` : ""}`,
+        href: changeLink("changes", "law", ref),
+        short: `식약처 ${mfdsBoardWord(c.field)} ${c.name_ko ?? ""}`,
+        rank: 1,
       });
       continue;
     }

@@ -40,7 +40,7 @@ import { isNewer, loadHsList } from "./hs-codes";
 import { HS_UPLOAD_HINT } from "../_components/banner-rules";
 import { activeCodes, alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
 import type { ItemSetting } from "./item-settings";
-import { baseItemList, loadItemList } from "./item-list";
+import { baseItemList, loadCustomItems, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
 import { hsCodeChanges, hsGoneAdvice, newHsCodeChanges } from "./hs-check";
 import * as check from "./regulation-check";
@@ -71,6 +71,9 @@ import type { RunRecord } from "./failure-streak";
 import { getGazetteAdapter } from "../_adapters/gazette";
 import { applyGazette, fetchGazetteDaily, planGazette } from "./gazette";
 import { GAZETTE_RUN_SOURCE } from "./gazette-view";
+import { getMfdsBoardAdapter } from "../_adapters/mfds-board";
+import { applyMfds, fetchMfdsRss, mfdsDailySince, mfdsItems, planMfds } from "./mfds-posts";
+import { MFDS_RUN_SOURCE } from "./mfds-view";
 
 export type RunOptions = {
   dryRun?: boolean;
@@ -535,7 +538,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const gazette = await runGazetteStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
   // ---- 5-1-1-4. 유해화학물질 지정 고시(국가법령정보, 2026-12-07 50단계 3). 판 검색 3번, 바뀐 날만 목록 파일. 우리 품목 지정·해제만 변경 내역·메일 ----
   const designation = await runDesignationStep({ db, dryRun, startedAt, log, items });
-  const allChanges = [...changes, ...law.changes, ...designation.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges];
+  // ---- 5-1-1-5. 식약처 공지·공고·국외법령 RSS(2026-12-09 77단계). RSS 3번. 우리 품목이 제목·요약에 나온 공지·공고만 변경 내역·메일 ----
+  const mfds = await runMfdsStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
+  const allChanges = [...changes, ...law.changes, ...designation.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges, ...mfds.changes];
 
   // ---- 5-1-2. 입법예고·행정예고 (국민참여입법센터, 2026-12-04). 실패해도 계속한다. 연속 실패 세기(5-2)에는 넣지 않는다 ----
   const noticeStep = await runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress });
@@ -717,6 +722,12 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`collection_runs에 ${GAZETTE_RUN_SOURCE} 1줄 기록했습니다.`);
   } else if (db) {
     log(`  ${GAZETTE_RUN_SOURCE}: ${gazette.note} (저장하지 않음)`);
+  }
+  if (mfds.record) {
+    await recordCollectionRun({ source: MFDS_RUN_SOURCE, startedAt, success: mfds.success, error: mfds.errorText, itemCount: mfds.found, note: mfds.note });
+    log(`collection_runs에 ${MFDS_RUN_SOURCE} 1줄 기록했습니다.`);
+  } else if (db) {
+    log(`  ${MFDS_RUN_SOURCE}: ${mfds.note} (저장하지 않음)`);
   }
   if (agency.record) {
     await recordCollectionRun({ source: AGENCY_RUN_SOURCE, startedAt, success: agency.success, error: agency.errorText, itemCount: agency.found, note: agency.note });
@@ -1142,6 +1153,68 @@ async function runAgencyNoticesStep(ctx: {
     out.errorText = msg.slice(0, 4000);
     out.note = "기관 행정예고 확인 실패";
     out.newNotices = [];
+    out.record = canWrite;
+  }
+  return out;
+}
+
+// ---- 식약처 공지·공고·국외법령 단계(2026-12-09, 77단계) ----
+
+type MfdsStepResult = { changes: Change[]; found: number; record: boolean; success: boolean; errorText?: string; note: string };
+
+/**
+ * 식약처 RSS 3개(mfds-posts.ts). 최근 MFDS_DAILY_DAYS 일 글 중 우리 품목 이름·CAS·HS 가 제목·요약에 든 글만 변경 내역(공지·공고)·메일에 넣는다.
+ * 국외법령은 고르기만(저장 안 함). 한 게시판이 실패해도 나머지는 계속, 실패는 기록. 오류는 밖으로 던지지 않는다.
+ */
+async function runMfdsStep(ctx: {
+  db: ReturnType<typeof createSupabaseAdminClient> | null;
+  dryRun: boolean;
+  startedAt: Date;
+  log: (line: string) => void;
+  items: ListItem[];
+  progress?: (text: string) => void;
+}): Promise<MfdsStepResult> {
+  const { db, dryRun, startedAt, log } = ctx;
+  const out: MfdsStepResult = { changes: [], found: 0, record: false, success: true, note: "" };
+  log("");
+  log("== 식약처 공지·공고·국외법령 (누리집 RSS)");
+  if (!db) {
+    log("DB 없이 실행해서 건너뜁니다.");
+    out.note = "건너뜀(DB 없음)";
+    return out;
+  }
+  const canWrite = !dryRun;
+  const t0 = Date.now();
+  const adapter = getMfdsBoardAdapter();
+  try {
+    ctx.progress?.("식약처 공지·공고 조회 중");
+    const f = await fetchMfdsRss(adapter);
+    const items = mfdsItems(ctx.items, await loadCustomItems(db));
+    const plan = await planMfds(db, f.posts, items, mfdsDailySince(startedAt));
+    out.found = plan.lines.filter((l) => l.hits.length).length;
+    out.note =
+      `받은 글 공지 ${plan.received.ntc0003} · 공고 ${plan.received.ntc0004} · 국외법령 ${plan.received.food0001} / 품목 걸림 ${out.found} / 겹침 ${plan.duplicates.length}` +
+      ` / 새로 ${plan.changes.length} / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초`;
+    log(out.note);
+    for (const e of f.errors) log(`  실패: ${e}`);
+    for (const l of plan.lines.filter((x) => x.hits.length)) log(`  ${l.post.postedOn} | ${l.post.title} | ${l.hits.map((h) => h.nameKo).join(", ")}${l.duplicateOf ? " (겹침)" : ""}`);
+    out.changes = plan.changes;
+    if (f.errors.length) {
+      out.success = false;
+      out.errorText = f.errors.join("\n").slice(0, 4000);
+    }
+    if (canWrite) {
+      out.record = true;
+      const n = await applyMfds(db, plan, startedAt);
+      log(`식약처 글을 변경 내역에 저장했습니다(새로 ${n}줄).`);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`식약처 확인 실패(다른 확인은 계속): ${msg}`);
+    out.success = false;
+    out.errorText = msg.slice(0, 4000);
+    out.note = "식약처 확인 실패";
+    out.changes = [];
     out.record = canWrite;
   }
   return out;

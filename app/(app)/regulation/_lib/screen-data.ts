@@ -24,6 +24,7 @@ import type { LawItems } from "./law-items";
 import { failureKeys } from "./failure-streak";
 import { parseLawVersionText } from "./change-words";
 import { isGazetteField } from "./gazette-view";
+import { isMfdsField } from "./mfds-view";
 import { HAZMAT_FIELD, isHazmatField } from "./hazmat-view";
 import { DESIGNATION_FIELD, isDesignationField } from "./designation-view";
 import { HS_TABLE_RULE } from "./law-watch";
@@ -245,7 +246,7 @@ function seoulDayOf(iso: string): string {
 export function listDateOf(r: Pick<ChangeRow, "source" | "field" | "revisedOn" | "effectiveOn">): string | null {
   const law = r.source === "law";
   const bill = law && r.field === "국회 본회의 가결";
-  return law && !bill && !isGazetteField(r.field) ? r.effectiveOn : r.revisedOn;
+  return law && !bill && !isGazetteField(r.field) && !isMfdsField(r.field) ? r.effectiveOn : r.revisedOn;
 }
 
 /**

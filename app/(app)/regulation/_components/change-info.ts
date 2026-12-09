@@ -4,6 +4,7 @@
 import { GAZETTE_BROAD_FIELD, isBroadChangeField } from "../_lib/chem-broad";
 import { adLawKind } from "../_lib/antidumping-view";
 import { GAZETTE_AD_FIELD, isGazetteField } from "../_lib/gazette-view";
+import { MFDS_ORG, isMfdsField } from "../_lib/mfds-view";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { versionStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
@@ -41,6 +42,8 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const isLaw = c.source === "law";
   const isBill = isLaw && c.field === "국회 본회의 가결";
   const isGazette = isLaw && isGazetteField(c.field);
+  // 식약처 공지·공고(77단계): 이름 = 글 제목, 세부 = 식품의약품안전처, 무엇 = "식품의약품안전처 공고 · 게시 …", 날짜 = 게시일
+  const isMfds = isLaw && isMfdsField(c.field);
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
   const status = isLaw ? versionStatus(c.effectiveOn, c.effectiveDates, today).status : null;
@@ -63,9 +66,9 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     : hz
     ? hz
     : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : isMfds ? MFDS_ORG : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
   const what = prettyDates(
-    hsc || dzBroad
+    hsc || dzBroad || isMfds
       ? (c.afterValue ?? "")
       : isGazette
       ? `${c.field === GAZETTE_AD_FIELD || gzBroad ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
@@ -85,6 +88,8 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     ? `의결 ${dotDate(c.revisedOn)}`
     : isGazette
       ? `발행 ${dotDate(c.revisedOn)}`
+      : isMfds
+      ? `게시 ${dotDate(c.revisedOn)}`
       : isLaw
         ? `시행 ${dotDate(c.effectiveOn)}`
         : `적용 ${dotDate(c.revisedOn)}`;

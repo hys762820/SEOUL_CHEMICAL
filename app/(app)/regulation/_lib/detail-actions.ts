@@ -17,6 +17,7 @@ import { loadItemList } from "./item-list";
 import { findRevisionCause, revisionCauseText } from "./law-check";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { isGazetteField } from "./gazette-view";
+import { MFDS_ORG, isMfdsField, mfdsBoardWord } from "./mfds-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { HS_CODE_DATASET_ID } from "../_adapters/data-go-kr-catalog";
 import { HS_CODE_FIELD } from "./hs-check";
@@ -90,6 +91,14 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
   if (isGazetteField(row.field)) {
     out.sourceName = "행정안전부 전자관보(관보 목록 정보, 공공데이터포털)";
     out.links.push({ label: "관보 원문 (전자관보)", url: row.key });
+    return out;
+  }
+
+  // ---- 식약처 공지·공고(2026-12-09, 77단계): 출처 식품의약품안전처, 글 화면(열쇠에 주소) ----
+  if (isMfdsField(row.field)) {
+    out.sourceName = `${MFDS_ORG} 누리집 ${mfdsBoardWord(row.field)} 게시판`;
+    out.links.push({ label: `${mfdsBoardWord(row.field)} 원문 (${MFDS_ORG})`, url: row.key });
+    out.hint = "제목·요약에 이 품목 이름(또는 CAS·HS)이 나온 글입니다. 내용은 원문을 확인하세요.";
     return out;
   }
 
