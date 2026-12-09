@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { BidCard } from "./_components/bid";
 import { CardSkeleton } from "./_components/card";
-import { ClockCard } from "./_components/clock";
+import { HeaderDateTime } from "./_components/clock";
 import { DeliveryTodayCard } from "./_components/delivery-today";
 import { FxStrip, FxStripLoading } from "./_components/fx-strip";
 import { NewsCard } from "./_components/news";
@@ -47,12 +47,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         {/* 제목 줄 + 관세환율: 눈이 내리는 자리(relative) */}
         <div className={`relative flex flex-col ${GAP}`}>
           <header className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            <h1 className="text-[24px] leading-tight font-extrabold tracking-[-0.035em] text-ink">오늘의 브리핑</h1>
+            {/* 제목 자리에 날짜와 시각(2026-12-09 담당자 요청). 제목 '오늘의 브리핑'은 화면 읽기용으로만 */}
+            <h1 className="sr-only">오늘의 브리핑</h1>
+            <HeaderDateTime initial={seoulHourMinute()} dateLabel={todayFullLabel()} />
             {/* 눈 예보가 있을 때만 알림 + 눈 10초. 예보를 읽는 동안에도 나머지는 먼저 보인다 */}
             <Suspense fallback={null}>
               <Snow preview={preview} />
             </Suspense>
-            <nav aria-label="바로가기" className="ml-auto flex flex-wrap gap-2">
+            {/* 관세환율: 흰 카드 없이 배경 위에 국기 · 코드 · 오름/내림 · 환율을 나란히(2026-12-09 담당자 요청) */}
+            <div className="flex min-w-0 flex-1 justify-center max-[1099px]:order-last max-[1099px]:basis-full max-[1099px]:justify-start">
+              <Suspense fallback={<FxStripLoading />}>
+                <FxStrip />
+              </Suspense>
+            </div>
+            <nav aria-label="바로가기" className="flex flex-wrap gap-2">
               {/* 예시 화면 켜고 끄기(2026-12-06 담당자 요청). 켜져 있으면 노란 '예시 화면 켜짐 · 끄기'(따로 안내 표는 두지 않는다) */}
               <Link
                 href={preview ? "/" : "/?preview=1"}
@@ -69,16 +77,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </nav>
           </header>
 
-          {/* 관세환율(왼쪽 2칸, 아래 뉴스 카드와 오른쪽 끝을 맞춤) · 시계와 날짜(오른쪽 1칸, 오늘 배차 위). 2026-12-08 담당자 요청 */}
-          <div className={`grid ${GAP} min-[1100px]:grid-cols-3`}>
-            {/* 환율 카드는 시계 카드와 높이를 맞춘다(같은 줄에서 늘어남) */}
-            <div className="min-w-0 min-[1100px]:col-span-2 [&>section]:h-full">
-              <Suspense fallback={<FxStripLoading />}>
-                <FxStrip />
-              </Suspense>
-            </div>
-            <ClockCard initial={seoulHourMinute()} dateLabel={todayFullLabel()} />
-          </div>
         </div>
 
         <div className={`grid ${GAP} min-[1100px]:flex-1 min-[1100px]:grid-cols-3`}>

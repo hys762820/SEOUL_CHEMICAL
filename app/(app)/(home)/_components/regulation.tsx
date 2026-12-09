@@ -62,11 +62,12 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
 }
 
 /** 규제 종류별 표시 색 */
+// 2026-12-09 담당자 요청으로 색을 바꿈: 규제 변경 주황 · 법령 변경 보라 · 새 해외 문서 청록(빨강 · 남색 · 하늘은 다른 표시와 겹쳐서)
 const KIND_COLOR: Record<string, { chip: string; dot: string }> = {
-  regulation: { chip: "border-[#f1c4c0] bg-[#fdf1f0] text-[#b42b22]", dot: "bg-[#e0453b]" },
-  law: { chip: "border-[#c9d4ee] bg-[#eef2fb] text-[#2c4f80]", dot: "bg-[#3d5bb5]" },
-  overseas: { chip: "border-[#bfe0f0] bg-[#eef8fd] text-[#17739c]", dot: "bg-brand-sky" },
-  default: { chip: "border-[#c9d4ee] bg-[#eef2fb] text-[#2c4f80]", dot: "bg-[#3d5bb5]" },
+  regulation: { chip: "border-[#f6d2b0] bg-[#fff5ec] text-[#b4530f]", dot: "bg-[#ec7a1c]" },
+  law: { chip: "border-[#dcd2f7] bg-[#f5f1fe] text-[#5a3fc0]", dot: "bg-[#7a5cd0]" },
+  overseas: { chip: "border-[#bfe6dc] bg-[#eefaf6] text-[#137a63]", dot: "bg-[#1fa085]" },
+  default: { chip: "border-[#dcd2f7] bg-[#f5f1fe] text-[#5a3fc0]", dot: "bg-[#7a5cd0]" },
 };
 
 /** 요약 한 줄: 최근 7일 바뀐 규제 건수 */

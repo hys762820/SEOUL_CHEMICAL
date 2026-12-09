@@ -6,14 +6,14 @@
 import { customsFx, type FxResult, type FxWeek } from "../_adapters/customs-fx";
 import { attempt } from "../_lib/attempt";
 import { seoulToday } from "../_lib/format";
-import { SHELL } from "./card";
 import { FxBoard } from "./fx-board";
 import { FX_BOARD, FX_CELL } from "./fx-layout";
 
 /** 팝업 추이 그림에 쓰는 주 수 */
 const HISTORY_WEEKS = 12;
 
-const FRAME = `${SHELL} home-reveal overflow-hidden @container`;
+// 흰 카드 없이 제목 줄 가운데에 바로(2026-12-09 담당자 요청)
+const FRAME = "home-reveal min-w-0";
 
 export async function FxStrip() {
   const today = seoulToday();
@@ -45,7 +45,7 @@ export function FxStripLoading() {
     <section aria-busy="true" className={FRAME}>
       <div className={FX_BOARD}>
         {[0, 1, 2, 3].map((i) => (
-          <span key={i} className={`${FX_CELL} h-[68px] animate-pulse bg-[#f6f8fb]`} />
+          <span key={i} className={`${FX_CELL} h-[34px] w-[150px] animate-pulse rounded-md bg-[#eef1f6]`} />
         ))}
       </div>
     </section>

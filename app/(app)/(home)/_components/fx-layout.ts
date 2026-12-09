@@ -2,7 +2,6 @@
 // 카드 너비로 나눈다(2026-12-08: 환율 카드가 화면 2/3 너비가 되어 화면 폭 대신 카드 폭 기준, 카드에 @container).
 // 넓으면 네 칸 한 줄(세로선), 중간 두 칸씩, 좁으면 한 칸씩(가로선).
 
-// flex-1: 카드가 옆 시계 카드 높이로 늘어나도 칸이 같이 늘어나 글자가 세로 가운데에 온다(2026-12-08 담당자 요청: 아래 공백)
-export const FX_BOARD = "grid flex-1 grid-cols-4 @max-[820px]:grid-cols-2 @max-[420px]:grid-cols-1";
-export const FX_CELL =
-  "border-line-soft [&:not(:first-child)]:border-l @max-[820px]:[&:nth-child(odd)]:border-l-0 @max-[820px]:[&:nth-child(n+3)]:border-t @max-[420px]:!border-l-0 @max-[420px]:[&:nth-child(n+2)]:border-t";
+// 2026-12-09: 흰 카드 없이 제목 줄에 한 줄로 나란히(사이에 짧은 세로선). 좁으면 줄을 바꾼다.
+export const FX_BOARD = "flex flex-wrap items-center gap-y-1";
+export const FX_CELL = "relative [&:not(:first-child)]:before:absolute [&:not(:first-child)]:before:left-0 [&:not(:first-child)]:before:top-1/2 [&:not(:first-child)]:before:h-4 [&:not(:first-child)]:before:w-px [&:not(:first-child)]:before:-translate-y-1/2 [&:not(:first-child)]:before:bg-[#d6dde8]";

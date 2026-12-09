@@ -19,7 +19,7 @@ export async function Snow({ preview = false }: { preview?: boolean }) {
       <Link
         href="/weather"
         title={`강설 예보 화면으로${w?.issuedLabel ? ` (발표 ${w.issuedLabel})` : ""}`}
-        className="relative z-10 flex items-center gap-1.5 rounded-full bg-white px-2.5 text-[11.5px] leading-[22px] font-bold text-brand-navy shadow-[0_1px_2px_rgba(31,42,97,0.08)] ring-1 ring-[#d6deea] transition-colors hover:bg-[#f4f7fb] max-[720px]:hidden"
+        className="relative flex items-center gap-1.5 rounded-full bg-white px-2.5 text-[11.5px] leading-[22px] font-bold text-brand-navy shadow-[0_1px_2px_rgba(31,42,97,0.08)] ring-1 ring-[#d6deea] transition-colors hover:bg-[#f4f7fb] max-[720px]:hidden"
       >
         <span className="text-brand-sky" aria-hidden="true">
           ❄

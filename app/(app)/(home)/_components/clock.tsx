@@ -47,10 +47,10 @@ export function HeaderClock({ initial, dateLabel }: { initial: { h: number; m: n
 }
 
 /**
- * 시계 · 날짜 블록(2026-12-08 담당자 요청: 대시보드에 어울리게). 관세환율 칸과 같은 모양 · 같은 글자로 두 칸:
- *   [시계 그림 · '서울 시각' / 오전·오후 | 큰 시:분]  [달력 그림 · '오늘' / 요일 | 큰 월 · 일, 아래 연도]
+ * 제목 줄의 날짜 · 시각(2026-12-09 담당자 요청: '오늘의 브리핑' 자리에). 큰 글씨로 '12월 9일 수요일', 옆에 시계 그림 · '오전 10:40'.
+ * 처음 글자는 서버가 준 시 · 분으로 그리고, 브라우저에서 1초마다 다시 읽어 분이 바뀌면 고친다.
  */
-export function ClockCard({ initial, dateLabel }: { initial: { h: number; m: number }; dateLabel: string }) {
+export function HeaderDateTime({ initial, dateLabel }: { initial: { h: number; m: number }; dateLabel: string }) {
   const [t, setT] = useState(initial);
   useEffect(() => {
     const tick = () => setT((prev) => {
@@ -64,58 +64,20 @@ export function ClockCard({ initial, dateLabel }: { initial: { h: number; m: num
       clearInterval(id);
     };
   }, []);
-  // "2026년 12월 8일 화요일" → 연도 · 월 · 일 · 요일
-  const [year = "", month = "", day = "", weekday = ""] = dateLabel.split(" ");
-  const cell = "flex min-w-0 items-center gap-2.5 px-4 py-[clamp(12px,calc((100dvh_-_730px)/16_+_12px),17px)]";
+  // "2026년 12월 9일 수요일" → 월 · 일 · 요일
+  const [, month = "", day = "", weekday = ""] = dateLabel.split(" ");
   return (
-    <section
-      aria-label={`지금 서울 ${pad(t.h)}시 ${pad(t.m)}분, ${dateLabel}`}
-      className="home-reveal grid min-w-0 grid-cols-2 overflow-hidden rounded-2xl border border-[#e4e8f0] bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_10px_28px_-22px_rgba(16,24,64,0.22)]"
-    >
-      <div className={cell} aria-hidden="true">
-        <CellIcon tone="sky">
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M12 7.5V12l3 2" />
-        </CellIcon>
-        <span className="min-w-0">
-          <span className="block text-[14px] leading-tight font-bold text-ink">서울 시각</span>
-          <span className="mt-0.5 block text-[11.5px] text-faint">{t.h < 12 ? "오전" : "오후"}</span>
-        </span>
-        <span className="ml-auto text-[20px] leading-none font-bold tracking-[-0.025em] text-ink tabular-nums">
-          {pad(t.h)}:{pad(t.m)}
-        </span>
-      </div>
-      {/* 날짜 칸은 연한 바탕과 진한 세로선으로 시계 칸과 확실히 나눈다(2026-12-08 담당자 요청) */}
-      <div className={`${cell} border-l border-[#dfe5ee] bg-[#f7f9fc]`} aria-hidden="true">
-        <CellIcon tone="navy">
-          <rect x="4" y="5.5" width="16" height="14" rx="1.5" />
-          <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
-        </CellIcon>
-        <span className="min-w-0">
-          <span className="block text-[14px] leading-tight font-bold text-ink">오늘</span>
-          <span className="mt-0.5 block text-[11.5px] text-faint">{weekday}</span>
-        </span>
-        <span className="ml-auto text-right">
-          <span className="block text-[20px] leading-none font-bold tracking-[-0.025em] whitespace-nowrap text-ink tabular-nums">
-            {month.replace("월", "")}
-            <span className="mx-0.5 text-[11.5px] font-semibold text-faint">월</span>
-            {day.replace("일", "")}
-            <span className="ml-0.5 text-[11.5px] font-semibold text-faint">일</span>
-          </span>
-          <span className="mt-1.5 block text-[11.5px] font-semibold text-faint tabular-nums">{year}</span>
-        </span>
-      </div>
-    </section>
-  );
-}
-
-/** 칸 왼쪽 작은 그림: 바탕 없이 얇은 선 그림만(2026-12-08 담당자 요청: 동그란 바탕은 세련되지 않음). 시계 하늘 · 달력 남색 */
-function CellIcon({ tone, children }: { tone: "sky" | "navy"; children: React.ReactNode }) {
-  return (
-    <span className={`flex h-[23px] w-[34px] flex-none items-center justify-center ${tone === "sky" ? "text-brand-sky" : "text-brand-navy"}`}>
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-        {children}
-      </svg>
-    </span>
+    <p className="flex items-baseline gap-3 whitespace-nowrap" aria-label={`${dateLabel}, 서울 ${pad(t.h)}시 ${pad(t.m)}분`}>
+      <span className="text-[24px] leading-tight font-extrabold tracking-[-0.035em] text-ink" aria-hidden="true">
+        {month} {day} <span className="text-brand-navy">{weekday}</span>
+      </span>
+      <span className="flex items-center gap-1.5 text-[15px] font-semibold text-muted tabular-nums" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="self-center text-faint">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        {t.h < 12 ? "오전" : "오후"} <b className="font-bold text-ink">{pad(t.h)}:{pad(t.m)}</b>
+      </span>
+    </p>
   );
 }
