@@ -417,8 +417,43 @@ export function remarkLines(estimate: Estimate, template: EstimateTemplate): str
   return lines.filter((line): line is string => Boolean(line));
 }
 
+/** "1) …", "2. …" 같은 번호 머리 */
+const NUMBERED = /^\s*\d{1,2}\s*(?:\)|\.(?=\s|$))\s*/; // "1.5톤" 같은 숫자는 번호로 보지 않는다
+
+/**
+ * 견적조건 줄 번호를 이어서 다시 매긴다(2026-12-09 담당자 요청: '2)' 아래에 다시 '1)'이 나오던 문제).
+ * 번호가 붙은 줄만 start 다음 번호부터 1씩 늘리고, 번호만 있고 내용이 없는 줄('1)')과 빈 줄은 뺀다. 번호 없는 줄(※ …)은 그대로.
+ */
+export function renumberLines(lines: string[], start = 0): string[] {
+  let n = start;
+  const out: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (NUMBERED.test(line)) {
+      const body = line.replace(NUMBERED, "").trim();
+      if (body) out.push(`${++n}) ${body}`);
+    } else {
+      out.push(line);
+    }
+  }
+  return out;
+}
+
+const numberedCount = (lines: string[]) => lines.filter((line) => NUMBERED.test(line)).length;
+
+/** 이 견적서의 견적조건(접수에서 온 것) 줄. 번호를 다시 매긴다 */
+export function ownConditionLines(estimate: Estimate): string[] {
+  return renumberLines(estimate.conditions.split("\n"));
+}
+
+/** 양식의 '견적조건 아래 문구' 줄. 번호는 이 견적서의 견적조건 번호 다음부터 이어 매긴다 */
+export function templateConditionLines(estimate: Estimate, template: EstimateTemplate): string[] {
+  return renumberLines(template.conditionNotes.split("\n"), numberedCount(ownConditionLines(estimate)));
+}
+
 export function conditionLines(estimate: Estimate, template: EstimateTemplate): string[] {
-  return [...estimate.conditions.split("\n"), ...template.conditionNotes.split("\n")].map((line) => line.trim()).filter(Boolean);
+  return [...ownConditionLines(estimate), ...templateConditionLines(estimate, template)];
 }
 
 // ---------- 접수에서 견적서 만들기 ----------
