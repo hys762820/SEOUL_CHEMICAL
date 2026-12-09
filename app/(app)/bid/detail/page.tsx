@@ -99,7 +99,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 {price.tons !== null && notice.unit !== "톤" && <span className="text-faint"> = {formatNumber(price.tons, 3)}톤</span>}
               </Row>
               <Row label="추정단가">{notice.unit_price ? `${formatWon(notice.unit_price)} / ${notice.unit ?? "단위"} (부가세 포함)` : "-"}</Row>
-              <Row label="톤당 단가">
+              <Row label="추정 톤당 단가">
                 {price.withoutVat === null ? (
                   <span className="text-faint">계산하지 못함</span>
                 ) : (

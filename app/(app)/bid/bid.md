@@ -59,6 +59,7 @@
 | `_lib/sample-guard.ts` | 샘플 자료가 실제 자료와 섞이지 않게 막는다 |
 | `_lib/usage.ts` | 조달청 API 호출 수와 요약 횟수를 세고 하루 상한에서 멈춘다 |
 | `_lib/price.ts` | 톤당 단가와 부가세 계산 |
+| `_lib/bundle.ts` | 묶음 공고(여러 물건을 한 금액으로 산 공고)와 값을 믿기 어려운 점을 공고명·수량으로 가린다. 단가 추세와 예상 낙찰 단가의 근거에서 빠진다 |
 | `_lib/format.ts` | 금액·날짜 표시, 검토 상태 이름 |
 | `_adapters/g2b/` | 나라장터(공공데이터포털 조달청 API). `types.ts` 인터페이스, `sample.ts` 샘플 구현, `real.ts` 실제 구현 |
 | `_adapters/claude/` | 참가자격 요약에 쓰는 Claude API. 구성은 위와 같다 |

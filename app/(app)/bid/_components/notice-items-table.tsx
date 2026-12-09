@@ -22,7 +22,7 @@ export function NoticeItemsTable({ items, base }: { items: NoticeItemRow[]; base
               <th className="px-2 py-1.5 font-semibold">규격</th>
               <th className="px-2 py-1.5 text-right font-semibold">수량</th>
               <th className="px-2 py-1.5 text-right font-semibold">추정단가(부가세 포함)</th>
-              <th className="px-2 py-1.5 text-right font-semibold">톤당 단가(부가세 제외)</th>
+              <th className="px-2 py-1.5 text-right font-semibold">추정 톤당 단가(부가세 제외)</th>
             </tr>
           </thead>
           <tbody>
@@ -47,7 +47,7 @@ export function NoticeItemsTable({ items, base }: { items: NoticeItemRow[]; base
           </tbody>
         </table>
       </div>
-      <p className="mt-1 text-[12px] text-faint">톤당 단가는 기관이 적은 추정단가를 톤으로 바꾸고 부가세를 뺀 값입니다. 단위가 무게가 아니거나 추정단가가 없으면 비어 있습니다.</p>
+      <p className="mt-1 text-[12px] text-faint">추정 톤당 단가는 기관이 적은 추정단가를 톤으로 바꾸고 부가세를 뺀 값입니다. 단위가 무게가 아니거나 추정단가가 없으면 비어 있습니다.</p>
     </div>
   );
 }

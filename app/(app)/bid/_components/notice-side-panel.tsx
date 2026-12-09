@@ -192,7 +192,7 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
 
 /**
  * 가격 분석 탭. 계산의 바탕인 금액과 수량을 먼저 보여 주고 그 아래에 예상 낙찰 단가와 이익을 둔다.
- * 배정예산, 수량, 톤당 단가는 왼쪽 목록의 고른 줄에도 있어 공고 정보 탭에는 두지 않는다.
+ * 배정예산, 수량, 추정 톤당 단가는 왼쪽 목록의 고른 줄에도 있어 공고 정보 탭에는 두지 않는다.
  */
 function PriceTab({
   notice,
@@ -241,7 +241,7 @@ function PriceTab({
               </>,
             ],
             [
-              "톤당 단가",
+              "추정 톤당 단가",
               price.withoutVat === null ? (
                 <span className="font-normal text-faint">계산하지 못함</span>
               ) : (

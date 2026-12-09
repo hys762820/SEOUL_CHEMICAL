@@ -182,7 +182,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   <th className="px-2 py-2 text-right font-semibold">배정예산</th>
                   <th className="px-2 py-2 text-right font-semibold">
                     {/* 칸이 좁으면 두 덩어리가 한 줄씩 나뉜다. */}
-                    <span className="inline-block">톤당 단가</span>
+                    <span className="inline-block">추정 톤당 단가</span>
                     <span className="inline-block">(부가세 제외)</span>
                   </th>
                   <th className="px-2 py-2 font-semibold">검토 상태</th>

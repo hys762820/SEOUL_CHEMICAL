@@ -62,6 +62,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const method = parseMethodGroup(one(params.method));
   const points = pickByMethod(periodPoints, method.value);
   const methodCount = (value: "private" | "open") => pickByMethod(periodPoints, value).length;
+  // 묶음 공고와 값을 믿기 어려운 점은 통계에서 빼고 따로 보여 준다.
+  const setAside = pickPoints(trend.setAside, { itemId: item?.id, since });
   const href = (next: { item?: number; period?: string; method?: string }) => {
     const query = new URLSearchParams();
     const itemId = next.item ?? item?.id;
@@ -138,6 +140,44 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <p className="mt-1 text-[12.5px] text-muted">
           이 품목, 이 기간의 공고 {formatNumber(periodPoints.length)}건 가운데 수의계약 {formatNumber(methodCount("private"))}건, 경쟁입찰(제한·일반·지명경쟁) {formatNumber(methodCount("open"))}건입니다. 수의계약은 대체로 물량이 작아 두 쪽의 단가를 그대로 견주기는 어렵습니다.
         </p>
+        {setAside.length > 0 && (
+          <details className="mt-2">
+            <summary className="cursor-pointer text-[12.5px] font-semibold text-brand-navy">
+              이 품목, 이 기간에서 뺀 공고 {formatNumber(setAside.length)}건 보기(묶음 공고 {formatNumber(setAside.filter((point) => point.kind === "bundle").length)}건, 확인 필요 {formatNumber(setAside.filter((point) => point.kind === "check").length)}건)
+            </summary>
+            <p className="mt-1 text-[12.5px] text-muted">
+              묶음 공고는 여러 물건을 한 금액으로 산 공고라 톤으로 나눈 값이 이 품목의 단가가 아닙니다. 공고명으로 가려서 놓치거나 잘못 걸린 공고가 있을 수 있습니다. 확인 필요는 수량이 아주 작거나 값이 품목 중앙값보다 지나치게 큰 공고입니다.
+            </p>
+            <div className="mt-1 overflow-x-auto">
+              <table className="w-full min-w-[720px] border-collapse text-[13px]">
+                <thead>
+                  <tr className="border-b border-line text-left text-[12px] text-faint">
+                    <th className="px-2 py-1.5 font-semibold">개찰일</th>
+                    <th className="px-2 py-1.5 font-semibold">공고명</th>
+                    <th className="px-2 py-1.5 font-semibold">뺀 이유</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">톤수</th>
+                    <th className="px-2 py-1.5 text-right font-semibold">톤당 값</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...setAside].reverse().map((point) => (
+                    <tr key={point.resultId} className="border-b border-line-soft align-top">
+                      <td className="px-2 py-1.5 whitespace-nowrap text-ink">{formatDate(point.openedAt)}</td>
+                      <td className="px-2 py-1.5">
+                        <Link href={`/bid/result/detail?id=${point.resultId}`} className="font-semibold text-brand-navy hover:underline">
+                          {point.noticeName}
+                        </Link>
+                      </td>
+                      <td className="px-2 py-1.5 text-muted">{point.reason}</td>
+                      <td className="px-2 py-1.5 text-right whitespace-nowrap text-ink">{point.tons ? formatNumber(point.tons, 1) : "-"}</td>
+                      <td className="px-2 py-1.5 text-right whitespace-nowrap text-muted">{formatWon(point.tonPrice)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        )}
         <p className="mt-1 text-[12px] text-faint">출처: 조달청 나라장터 개찰 결과와 계약 정보 · 톤당 단가, 부가세 제외 · {formatDate(now.toISOString())} 기준</p>
       </Panel>
 
