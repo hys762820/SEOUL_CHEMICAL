@@ -6,6 +6,7 @@
 // 버튼은 목록 위 도구 줄에 작게 둔다(smallButtonClass).
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { downloadFile } from "./download-link";
 import { deleteReceiptsAction } from "../_lib/history-actions";
 import { buttonClass, smallButtonClass, smallPrimaryButtonClass, tinyButtonClass } from "./fields";
 import { clearStaged, saveStaged, stageProgress, stagedNames, useStaged } from "./progress-panel";
@@ -216,10 +217,9 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
   }, [open]);
 
   function download(params: string) {
-    const link = document.createElement("a");
-    link.href = `/quote/history/export${params ? `?${params}` : ""}`;
-    link.download = "";
-    link.click();
+    // <a download> 로 받으면 일부 크롬에서 이름이 임의 글자로 저장돼 직접 받아 이름을 붙인다(download-link.tsx)
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+    void downloadFile(`/quote/history/export${params ? `?${params}` : ""}`, `접수내역_${today}.xlsx`);
     setOpen(false);
   }
 

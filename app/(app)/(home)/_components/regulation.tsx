@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { getRegulationDeadlines, getRegulationSummary, type RegulationDeadline, type RegulationSummary } from "../../regulation/_lib/public";
 import { attempt } from "../_lib/attempt";
-import { Card, Due, Empty, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
+import { Card, CHIP_ROW, Due, Empty, KindChip, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
 
 /** 기한 목록 최대 건수(화면이 낮으면 card.tsx LAST_ROW_SHORT 로 줄인다) */
 const DEADLINE_LIMIT = 4;
@@ -34,12 +34,14 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
         <LoadFailed>규제 요약을 불러오지 못했습니다.</LoadFailed>
       )}
 
-      <Section title="다가오는 기한" right="30일 안">
+      {/* '다가오는 기한 · 30일 안' 작은 제목은 뺐다(2026-12-08 담당자 요청) */}
+      <Section>
         {!deadlines.ok ? (
           <LoadFailed>다가오는 기한을 불러오지 못했습니다.</LoadFailed>
         ) : deadlines.value.length === 0 ? (
           <Empty className="text-left">30일 안에 다가오는 기한이 없습니다.</Empty>
         ) : (
+          // 목록은 좁게(남는 높이는 위 요약 칸이 채운다, 2026-12-09 담당자 요청)
           <ul>
             {deadlines.value.slice(0, DEADLINE_LIMIT).map((d) => (
               <li key={`${d.kind}-${d.name}-${d.date}`} className={`${LIST_ITEM} ${LAST_ROW_SHORT}`}>
@@ -59,12 +61,23 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
   );
 }
 
+/** 규제 종류별 표시 색 */
+// 2026-12-09 담당자 요청: 규제 변경 주황 · 법령 변경 분홍(환경설정 '사용 중' 표시와 같은 색) · 새 해외 문서 청록.
+//   글자는 검정(text-ink), 바탕 없이 점 색으로만 종류를 나눈다(사이는 세로선).
+// 점 색: 규제 변경 노랑 · 법령 변경 분홍 · 새 해외 문서 연두(2026-12-09 담당자 요청: 짙은 녹색 → 연두). 바탕 없이 한 줄
+const KIND_COLOR: Record<string, { dot: string }> = {
+  regulation: { dot: "bg-[#e6bb12]" }, // 입찰 '어제'와 같은 노랑(2026-12-09 담당자 요청)
+  law: { dot: "bg-[#e0457b]" },
+  overseas: { dot: "bg-[#7cbf2f]" },
+  default: { dot: "bg-[#e0457b]" },
+};
+
 /** 요약 한 줄: 최근 7일 바뀐 규제 건수 */
 function Changes({ summary }: { summary: RegulationSummary }) {
   const total = summary.cards.reduce((n, c) => n + c.count, 0);
-  const changed = summary.cards.filter((c) => c.count > 0);
   return (
     <Metric
+      grow
       label="최근 7일 바뀐 규제"
       value={total}
       unit="건"
@@ -73,14 +86,13 @@ function Changes({ summary }: { summary: RegulationSummary }) {
         total === 0 ? (
           <span className={`font-semibold ${TONE.good}`}>✓ 바뀐 규제가 없습니다</span>
         ) : (
-          changed.map((c, i) => (
-            <span key={c.key}>
-              {i > 0 && " · "}
-              <Link href={c.href} className="font-semibold text-muted hover:text-brand-navy hover:underline">
-                {c.title} {c.count}
-              </Link>
-            </span>
-          ))
+          // 바뀐 종류를 색 표시로(2026-12-08 담당자 요청: 더 잘 보이게). 누르면 그 탭
+          <span className={`${CHIP_ROW} flex-nowrap`}>
+            {summary.cards.map((c) => {
+              const color = KIND_COLOR[c.key] ?? KIND_COLOR.default;
+              return <KindChip key={c.key} label={c.title} count={c.count} dot={color.dot} href={c.href} />;
+            })}
+          </span>
         )
       }
     />

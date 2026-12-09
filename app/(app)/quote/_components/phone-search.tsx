@@ -48,6 +48,8 @@ export function PhoneSearch({
   const [matches, setMatches] = useState<CustomerMatch[] | null>(null);
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
+  /** 저장된 거래처(DB)를 찾는 중 */
+  const [searching, setSearching] = useState(false);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -92,59 +94,79 @@ export function PhoneSearch({
       content: <span className="font-semibold text-brand-navy">+ 신규 거래처로 등록</span>,
     },
   ];
-  const showList = open && matches !== null;
+  const showList = open && (matches !== null || searching);
   // 후보 수가 바뀌어도 목록 밖을 가리키지 않게 한다.
   const current = Math.min(active, options.length - 1);
 
   function change(next: string) {
     onChange(next);
+    search(next, false);
+  }
+
+  /**
+   * 저장된 거래처(DB)에서 찾고, 없고 번호가 끝까지 들어왔으면 바깥(공공자료 · 지도 · AI 웹 검색)에 묻는다.
+   * now = true(Enter)면 기다리지 않고 바로 찾는다. 2026-12-09 담당자 요청: Enter 를 누르면 '신규 거래처'로 넘어가지 않고 먼저 찾아 본다.
+   */
+  function search(next: string, now: boolean) {
     setMessage("");
     setMatches(null);
     setLookup(null);
     setLookingUp(false);
+    setSearching(false);
     clearTimeout(timer.current);
     running.current?.abort();
     const request = ++latest.current;
     const digits = phoneDigits(next);
     if (digits.length < 4) return;
+    setSearching(true);
 
-    timer.current = setTimeout(async () => {
-      try {
-        const result = await searchCustomersAction(next);
-        // 그 사이에 번호를 더 입력했으면 늦게 온 결과는 버린다.
-        if (request !== latest.current) return;
-        if (!result.ok) return setMessage(result.message);
-        setMatches(result.matches);
-        setActive(0);
-        setOpen(true);
-        if (result.matches.length > 0 || !isFullPhone(digits)) return;
+    timer.current = setTimeout(
+      async () => {
+        try {
+          const result = await searchCustomersAction(next);
+          // 그 사이에 번호를 더 입력했으면 늦게 온 결과는 버린다.
+          if (request !== latest.current) return;
+          setSearching(false);
+          if (!result.ok) return setMessage(result.message);
+          setMatches(result.matches);
+          setActive(0);
+          setOpen(true);
+          if (result.matches.length > 0 || !isFullPhone(digits)) return;
 
-        // 번호를 더 입력할 수 있으니 잠시 기다린 뒤 외부 서비스에 묻는다.
-        timer.current = setTimeout(async () => {
+          // 번호를 더 입력할 수 있으니 잠시 기다린 뒤 바깥에 묻는다(Enter 면 바로).
           setLookingUp(true);
-          running.current = new AbortController();
-          try {
-            const response = await fetch("/quote/lookup", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ phone: digits }),
-              signal: running.current.signal,
-            });
-            if (!response.ok) throw new Error();
-            const found = (await response.json()) as Lookup;
-            if (request !== latest.current) return;
-            setLookup(found);
-            setActive(0);
-          } catch {
-            if (request === latest.current) setMessage("거래처명을 찾지 못했습니다. 직접 입력해 주세요.");
-          } finally {
-            if (request === latest.current) setLookingUp(false);
+          timer.current = setTimeout(
+            async () => {
+              running.current = new AbortController();
+              try {
+                const response = await fetch("/quote/lookup", {
+                  method: "POST",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ phone: digits }),
+                  signal: running.current.signal,
+                });
+                if (!response.ok) throw new Error();
+                const found = (await response.json()) as Lookup;
+                if (request !== latest.current) return;
+                setLookup(found);
+                setActive(0);
+              } catch {
+                if (request === latest.current) setMessage("거래처명을 찾지 못했습니다. 직접 입력해 주세요.");
+              } finally {
+                if (request === latest.current) setLookingUp(false);
+              }
+            },
+            now ? 0 : 600,
+          );
+        } catch {
+          if (request === latest.current) {
+            setSearching(false);
+            setMessage("검색 요청에 실패했습니다.");
           }
-        }, 600);
-      } catch {
-        if (request === latest.current) setMessage("검색 요청에 실패했습니다.");
-      }
-    }, 250);
+        }
+      },
+      now ? 0 : 250,
+    );
   }
 
   function choose(index: number) {
@@ -155,6 +177,13 @@ export function PhoneSearch({
   function onKeyDown(e: React.KeyboardEvent) {
     if (!showList) {
       if (e.key === "ArrowDown" && matches) setOpen(true);
+      // 목록이 아직 없을 때 Enter: 바로 찾는다(저장된 거래처 → 공공자료 · 지도 · AI)
+      if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        if (phoneDigits(value).length < 4) return setMessage("4자리 이상 입력하세요.");
+        if (!searching && !lookingUp) search(value, true);
+        setOpen(true);
+      }
       return;
     }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -162,6 +191,13 @@ export function PhoneSearch({
       setActive((current + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
     } else if (e.key === "Enter" && !e.ctrlKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
+      // 아직 찾는 중이거나 바깥 검색 전이면 고르지 않고 먼저 찾는다(Enter 로 '신규 거래처'가 골라지지 않게)
+      if (searching || lookingUp) return;
+      const digits = phoneDigits(value);
+      if (matches !== null && matches.length === 0 && lookup === null) {
+        if (!isFullPhone(digits)) return setMessage("번호를 끝까지 입력하면 공공자료 · 지도 · AI 로도 찾아 봅니다.");
+        return search(value, true);
+      }
       choose(current);
     } else if (e.key === "Escape") {
       setOpen(false);
@@ -195,9 +231,14 @@ export function PhoneSearch({
       )}
       {showList && (
         <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-line bg-white shadow-lg">
+          {searching && (
+            <p aria-live="polite" className="border-b border-line px-3 py-2 text-[12.5px] text-muted">
+              저장된 거래처에서 찾는 중…
+            </p>
+          )}
           {lookingUp && (
             <p aria-live="polite" className="border-b border-line px-3 py-2 text-[12.5px] text-muted">
-              저장된 거래처에 없는 번호입니다. 지도에서 찾는 중(없으면 AI 웹 검색이라 조금 걸립니다)
+              저장된 거래처에 없는 번호입니다. 공공자료 · 지도에서 찾는 중(없으면 AI 웹 검색이라 조금 걸립니다)
             </p>
           )}
           {lookup && lookup.candidates.length === 0 && (

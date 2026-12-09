@@ -3,6 +3,7 @@
 // 접수 화면에서 부르는 서버 액션. 모두 로그인과 허용 목록을 먼저 확인한다.
 
 import { requireAllowedUser } from "@/lib/auth/session";
+import { getAddressSearch, type AddressHit } from "../_adapters/address-search";
 import {
   findCustomersWithPhones,
   getCustomerDetail,
@@ -79,5 +80,24 @@ export async function saveReceiptAction(request: {
       status: "error",
       message: "저장하지 못했습니다. 입력한 내용은 그대로 있습니다. DB에 quote_ 표가 반영됐는지 확인하세요.",
     };
+  }
+}
+
+/**
+ * 접수 주소 검색(2026-12-09): "시흥 정왕동 ○○아파트" · "정왕대로 123" 등으로 공식 주소 후보를 찾는다.
+ * 고른 후보는 화면이 도/광역시 · 시/군/구 · 구 · 상세주소 칸에 채운다. 결과는 저장하지 않는다.
+ */
+export async function searchAddressAction(
+  query: string,
+): Promise<{ ok: true; hits: AddressHit[]; isSample: boolean } | { ok: false; message: string }> {
+  await requireAllowedUser();
+
+  const q = String(query).replace(/\s+/g, " ").trim().slice(0, 80);
+  if (q.length < 2) return { ok: false, message: "두 글자 이상 입력하세요." };
+  const service = getAddressSearch();
+  try {
+    return { ok: true, hits: await service.search(q), isSample: Boolean(service.isSample) };
+  } catch {
+    return { ok: false, message: "주소를 찾지 못했습니다. 잠시 뒤 다시 하거나 칸에 직접 입력하세요." };
   }
 }

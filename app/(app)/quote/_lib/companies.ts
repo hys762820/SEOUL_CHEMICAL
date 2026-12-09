@@ -54,18 +54,19 @@ function fail(what: string, message: string): never {
 export async function getCompanyProgress(): Promise<CompanyProgress> {
   const db = createSupabaseAdminClient();
   const head = { count: "exact" as const, head: true };
-  const [total, fetched, withPhone, last, listedTotal, listedFetched] = await Promise.all([
-    db.from("quote_companies").select("corp_code", head),
+  // 표 전체(약 12만 줄)를 한꺼번에 세면 시간 초과로 실패할 때가 있어(2026-12-08), 전체 = 받은 곳 + 안 받은 곳(둘 다 색인으로 셈)
+  const [unfetched, fetched, withPhone, last, listedTotal, listedFetched] = await Promise.all([
+    db.from("quote_companies").select("corp_code", head).is("info_fetched_at", null),
     db.from("quote_companies").select("corp_code", head).not("info_fetched_at", "is", null),
     db.from("quote_companies").select("corp_code", head).or("tel_digits.not.is.null,fax_digits.not.is.null"),
     db.from("quote_companies").select("info_fetched_at").not("info_fetched_at", "is", null).order("info_fetched_at", { ascending: false }).limit(1).maybeSingle(),
     db.from("quote_companies").select("corp_code", head).not("stock_code", "is", null),
     db.from("quote_companies").select("corp_code", head).not("stock_code", "is", null).not("info_fetched_at", "is", null),
   ]);
-  for (const r of [total, fetched, withPhone, last, listedTotal, listedFetched]) if (r.error) fail("기업 자료 현황", r.error.message);
+  for (const r of [unfetched, fetched, withPhone, last, listedTotal, listedFetched]) if (r.error) fail("기업 자료 현황", r.error.message || "시간 초과");
   return {
     isSample: getCompanySource().isSample,
-    total: total.count ?? 0,
+    total: (unfetched.count ?? 0) + (fetched.count ?? 0),
     fetched: fetched.count ?? 0,
     withPhone: withPhone.count ?? 0,
     lastFetchedAt: (last.data?.info_fetched_at as string | undefined) ?? null,
@@ -167,7 +168,8 @@ export async function syncCompanies(gapMs = COMPANY_GAP_MS, budgetMs = DEFAULT_B
     error ||= e instanceof Error ? e.message : String(e);
   }
 
-  const progress = await getCompanyProgress().catch(() => null);
+  // 현황을 한 번 못 읽으면 한 번 더. 그래도 못 읽으면 '다 받음'으로 보지 않고 이어 받게 한다(2026-12-08: 현황 실패를 '남은 0곳'으로 읽어 멈춘 일)
+  const progress = await getCompanyProgress().catch(() => getCompanyProgress().catch(() => null));
   const remaining = progress ? progress.total - progress.fetched : 0;
   await recordCollectionRun({
     source: COMPANY_SOURCE,
@@ -184,7 +186,7 @@ export async function syncCompanies(gapMs = COMPANY_GAP_MS, budgetMs = DEFAULT_B
     ...base,
     ok: !error,
     done,
-    more: (!error || blocked) && (listed > 0 || remaining > 0),
+    more: (!error || blocked) && (listed > 0 || remaining > 0 || !progress),
     blocked,
     message: listed
       ? `회사 목록 ${listed.toLocaleString()}곳을 받았습니다. 이어서 상장사부터 연락처를 받습니다`
@@ -194,7 +196,9 @@ export async function syncCompanies(gapMs = COMPANY_GAP_MS, budgetMs = DEFAULT_B
           ? `${done.toLocaleString()}곳 받음. DART 가 잠시 응답하지 않아 1분 뒤 다시 시도합니다(${remaining.toLocaleString()}곳 남음)`
           : error
             ? `${done.toLocaleString()}곳 받고 멈췄습니다: ${error}`
-            : remaining > 0
+            : !progress
+              ? `${done.toLocaleString()}곳 받음. 현황을 읽지 못해 다음 번에 다시 확인합니다`
+              : remaining > 0
               ? `${done.toLocaleString()}곳 받음${skipped ? `(오류로 건너뜀 ${skipped}곳)` : ""}, ${remaining.toLocaleString()}곳 남음`
               : `모두 받았습니다(${base.total.toLocaleString()}곳)`,
   };

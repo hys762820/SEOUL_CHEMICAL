@@ -400,6 +400,7 @@ function Card({ number, record: r, href }: { number: number; record: ReceiptReco
       ))}
       <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-line-soft pt-2 text-[12px]">
         {[
+          ["결제방식", r.payment_method ?? null],
           ["결제일", r.payment_terms],
           ["담당자", r.contact_name],
         ].map(([name, value]) => (
