@@ -115,7 +115,9 @@ export function ItemDetailView({
   lawLines,
   overseasCount,
   strategicLine = null,
+  supplyLines = [],
 }: {
+  supplyLines?: { text: string; ended: boolean }[]; // 84단계: 매점매석 금지 고시(끝난 고시는 "적용 끝남", 지금 적용 중으로 보이지 않게)
   strategicLine?: { text: string; note: string | null } | null; // 82단계: 전략물자 별표(마지막 결과 또는 11/26 수동 값 + 원문 확인)
   d: ItemDetail;
   view: ViewState;
@@ -343,6 +345,17 @@ export function ItemDetailView({
             </div>
           </>
         )}
+        {/* 84단계: 매점매석 금지 고시. 적용시한이 지난 고시는 회색 "적용 끝남"(지금 적용 중으로 보이지 않게) */}
+        {supplyLines.map((l) => (
+          <p key={l.text} className="mt-2 flex flex-wrap items-baseline gap-x-2 border-t border-line-soft pt-2 text-[13px]">
+            <span
+              className={`rounded border px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${l.ended ? "border-line text-muted" : "border-[#367fa1] text-[#367fa1]"}`}
+            >
+              {l.ended ? "적용 끝남" : "적용 중"}
+            </span>
+            <span className={`min-w-0 break-words ${l.ended ? "text-muted" : "text-ink"}`}>{l.text}</span>
+          </p>
+        ))}
         {/* 82단계: 전략물자수출입고시 별표(수출할 때). 통제번호·해당/조건부. 못 읽은 판이면 수동 값 + 원문 확인 */}
         {strategicLine && (
           <div className="mt-2 border-t border-line-soft pt-2 text-[13px] text-ink">

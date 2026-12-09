@@ -84,6 +84,9 @@ import type { RunRecord } from "./failure-streak";
 import { getGazetteAdapter } from "../_adapters/gazette";
 import { applyGazette, fetchGazetteDaily, gazetteDailyRange, planGazette } from "./gazette";
 import { applyGazetteNotices, gazetteNoticeAlerts, planGazetteNotices } from "./gazette-notices";
+import { loadSupplyAnnexHits, runSupplyWatch, supplyAnnexChanges } from "./supply-watch";
+import { loadSupplyState } from "./supply-state";
+import { SUPPLY_RUN_SOURCE, SUPPLY_WATCHED, supplyStateNote, type SupplyState } from "./supply-view";
 import { GAZETTE_RUN_SOURCE } from "./gazette-view";
 import { getMfdsBoardAdapter } from "../_adapters/mfds-board";
 import { applyMfds, fetchMfdsRss, mfdsDailySince, mfdsItems, planMfds } from "./mfds-posts";
@@ -724,6 +727,18 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   } else if (db) {
     log(`  regulation-law: ${lawNote} (저장하지 않음)`);
   }
+  // 84단계: 매점매석·긴급수급조정 고시 감시 상태(본 ID·적용시한). 쓰는 실행마다 1줄(실패도). 3일 연속 실패면 알림(failure-streak.ts)
+  if ((law.supplyState || law.supplyError) && db && !dryRun && law.mode === "real") {
+    await recordCollectionRun({
+      source: SUPPLY_RUN_SOURCE,
+      startedAt,
+      success: !law.supplyError,
+      error: law.supplyError,
+      itemCount: law.supplyState?.knownIds.length ?? 0,
+      note: law.supplyState ? supplyStateNote(law.supplyState) : "매점매석 고시 확인 실패",
+    });
+    log(`collection_runs에 ${SUPPLY_RUN_SOURCE} 1줄 기록했습니다.`);
+  }
   // 82단계: 전략물자 별표를 읽은 날(판이 바뀐 날·처음)만 마지막 결과를 남긴다(품목 상세가 읽음). 실패도 남긴다(다음 실행이 다시 읽음)
   if ((law.strategicState || law.strategicError) && db && !dryRun && law.mode === "real") {
     const st = law.strategicState;
@@ -861,6 +876,9 @@ type LawStepResult = {
   /** 82단계: 이번에 읽은 전략물자 별표 결과(판이 바뀐 날·처음만). 쓰는 실행이면 실행 기록 regulation-strategic 에 남긴다 */
   strategicState?: StrategicState;
   strategicError?: string;
+  /** 84단계: 매점매석·긴급수급조정 고시 감시 상태(쓰는 실행이면 실행 기록 regulation-supply 에 남긴다) */
+  supplyState?: SupplyState;
+  supplyError?: string;
 };
 
 /**
@@ -1041,6 +1059,36 @@ async function runLawStep(ctx: {
         // 처음(기준) 실패는 결과를 남기지 않아 다음 실행이 다시 읽는다
         if (si && su) result.strategicState = { versionNo: su.version.promulgationNo, promulgatedOn: su.version.promulgatedOn, hits: [], unreadable: [`확인 실패: ${msg.slice(0, 200)}`], indexMissing: false };
         log(`전략물자 별표 확인 실패(고시 개정 줄에 원문 확인 안내): ${msg.slice(0, 200)}`);
+      }
+    }
+    // 84단계: 매점매석·긴급수급조정 고시(supply-watch.ts). 키워드 현행 검색 2번(새 고시), 판이 바뀐 감시 고시만 부칙(적용시한)·별표(우리 품목 추가·해제)
+    if (adapter.source === "real" && db) {
+      const keys = SUPPLY_WATCHED.map((w) => w.lawKey);
+      const watched = fetched.found.filter((f) => f.watch.lawKey && keys.includes(f.watch.lawKey)).map((f) => f.version);
+      const changedUpd = plan.update.filter((u) => u.changed && keys.includes(u.version.lawKey));
+      try {
+        for (const u of changedUpd) {
+          const old = existing.find((r) => r.id === u.id);
+          const row = plan.changes.find((c) => c.source === "law" && c.name_ko === u.version.name);
+          if (!old || !row) continue;
+          try {
+            const before = await loadSupplyAnnexHits(adapter, old.versionKey, ctx.items);
+            const after = await loadSupplyAnnexHits(adapter, u.version.versionKey, ctx.items);
+            const extra = supplyAnnexChanges(u.version.name, before.hits, after.hits, u.version);
+            plan.changes.push(...extra);
+            log(`${u.version.name} 별표: 앞 판 우리 품목 ${before.hits.length} → 새 판 ${after.hits.length}, 변경 ${extra.length}줄`);
+          } catch (e) {
+            row.after_value = withLawNote(String(row.after_value ?? ""), STRATEGIC_OPEN_FAIL_NOTE);
+            log(`${u.version.name} 별표를 못 열어 "고시 개정" 줄에 원문 확인 안내만: ${(e instanceof Error ? e.message : String(e)).slice(0, 150)}`);
+          }
+        }
+        const r = await runSupplyWatch(adapter, ctx.items, await loadSupplyState(db), watched, changedUpd.map((u) => u.version.lawKey), fetched.searched);
+        plan.changes.push(...r.changes);
+        result.supplyState = r.state;
+        for (const l of r.log) log(l);
+      } catch (e) {
+        result.supplyError = (e instanceof Error ? e.message : String(e)).slice(0, 1000);
+        log(`매점매석·긴급수급조정 고시 확인 실패(다른 확인은 계속): ${result.supplyError.slice(0, 200)}`);
       }
     }
     result.changes = plan.changes;

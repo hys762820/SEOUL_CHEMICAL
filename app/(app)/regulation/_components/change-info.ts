@@ -3,7 +3,8 @@
 
 import { GAZETTE_BROAD_FIELD, isBroadChangeField } from "../_lib/chem-broad";
 import { adLawKind } from "../_lib/antidumping-view";
-import { GAZETTE_AD_FIELD, isGazetteField } from "../_lib/gazette-view";
+import { GAZETTE_AD_FIELD, GAZETTE_SUPPLY_FIELD, isGazetteField } from "../_lib/gazette-view";
+import { SUPPLY_NEW_FIELD, isSupplyField } from "../_lib/supply-view";
 import { isImpfoodField, isMfdsField, mfdsSourceName } from "../_lib/mfds-view";
 import { isFeedImportField } from "../_lib/feed-view";
 import { isStrategicField } from "../_lib/strategic-view";
@@ -51,6 +52,9 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const isFeed = isLaw && isFeedImportField(c.field);
   // 전략물자 별표 비교 줄(82단계): 이름 "전략물자 해당 추가/해제/조건 변경(별표 3 ML8)", 무엇 = 통제번호·해당/조건부가 든 저장 줄
   const isStrat = isLaw && isStrategicField(c.field);
+  // 매점매석·긴급수급조정 고시(84단계): 새 고시 = "새 고시: 이름", 별표 비교 = "매점매석 대상 추가/해제(이름)"
+  const isSupply = isLaw && isSupplyField(c.field);
+  const supplyNew = isSupply && c.field.replace(/^\[과거 이력\] /, "") === SUPPLY_NEW_FIELD;
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
   const status = isLaw ? versionStatus(c.effectiveOn, c.effectiveDates, today).status : null;
@@ -66,7 +70,11 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   // 화학 전반(58단계): 관보 화학 원료 공고 / 지정 고시 새 판 요약
   const gzBroad = c.field === GAZETTE_BROAD_FIELD;
   const dzBroad = isBroadChangeField(c.field) && !gzBroad;
-  const name = isStrat
+  const name = supplyNew
+    ? `새 고시: ${c.nameKo ?? ""}`
+    : isSupply
+    ? `매점매석 대상 ${c.changeType === "삭제" ? "해제" : "추가"}(${c.nameKo ?? ""})`
+    : isStrat
     ? `전략물자 ${c.changeType === "삭제" ? "해제" : c.changeType === "값 변경" ? "조건 변경" : "해당 추가"}(${c.key})`
     : isFeed
     ? `사료 수입신고 대상 ${c.changeType === "삭제" ? "제외" : "추가"}(사료검사기준 별표 5)`
@@ -77,14 +85,14 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     : hz
     ? hz
     : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : isMfds ? mfdsSourceName(c.field) : isFeed || isStrat ? "고시" : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : isMfds ? mfdsSourceName(c.field) : isFeed || isStrat || isSupply ? "고시" : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
   const what = prettyDates(
-    isFeed || isStrat
+    isFeed || isStrat || isSupply
       ? (c.changeType === "추가" ? (c.afterValue ?? "") : `${c.beforeValue ?? ""} → ${c.afterValue ?? ""}`)
       : hsc || dzBroad || isMfds
       ? (c.afterValue ?? "")
       : isGazette
-      ? `${c.field === GAZETTE_AD_FIELD || gzBroad ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
+      ? `${c.field === GAZETTE_AD_FIELD || gzBroad ? "무역위원회·덤핑 공고(관보)" : c.field === GAZETTE_SUPPLY_FIELD ? "매점매석·긴급수급조정 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
       : desig
         ? (c.afterValue ?? c.beforeValue ?? "")
       : isLaw && c.changeType === "삭제"

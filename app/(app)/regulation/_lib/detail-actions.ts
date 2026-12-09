@@ -19,6 +19,7 @@ import { BILL_PASSED_FIELD } from "./law-bills";
 import { isGazetteField } from "./gazette-view";
 import { FEED_RULE, isFeedImportField } from "./feed-view";
 import { STRATEGIC_OPEN_FAIL_NOTE, STRATEGIC_RULE, isStrategicField } from "./strategic-view";
+import { isSupplyField } from "./supply-view";
 import { IMPFOOD_FAIL_FIELD, IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } from "./mfds-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { HS_CODE_DATASET_ID } from "../_adapters/data-go-kr-catalog";
@@ -118,6 +119,16 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
     out.hint = row.field.endsWith(DESIGNATION_BROAD_FIELD)
       ? "우리 품목이 아닌 물질이 이 판에서 새로 지정되거나 해제된 수입니다(화학 전반). 물질 목록은 원문 별표를 확인하세요."
       : "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다. 함량 기준은 원문 별표를 확인하세요.";
+    return out;
+  }
+
+  // ---- 매점매석·긴급수급조정 고시(2026-12-09, 84단계): 그 고시 원문 ----
+  if (isSupplyField(row.field)) {
+    out.sourceName = "국가법령정보 행정규칙(매점매석·긴급수급조정 고시)";
+    out.links.push({ label: "고시 원문 (국가법령정보센터)", url: lawPageUrl("admrul", row.nameKo ?? "") });
+    out.hint = /자동으로 확인하지 못했어요/.test(row.afterValue ?? "")
+      ? STRATEGIC_OPEN_FAIL_NOTE
+      : "국가법령정보 행정규칙 검색에서 제목에 매점매석·긴급수급조정이 든 고시입니다. 적용 대상 물품과 적용시한은 원문을 확인하세요.";
     return out;
   }
 

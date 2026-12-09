@@ -18,6 +18,8 @@ import { LAW_WATCH } from "./law-watch";
 import type { AppliesNoteList, LawWatch } from "./law-watch";
 import { AD_GROUP_NAME, AD_TABLE } from "./antidumping-view";
 import { loadStrategicState } from "./strategic-state";
+import { loadSupplyState } from "./supply-state";
+import { supplyEndText } from "./supply-view";
 import { STRATEGIC_OPEN_FAIL_NOTE, STRATEGIC_RULE, strategicHitText } from "./strategic-view";
 import type { AdMatch } from "./antidumping-view";
 
@@ -156,6 +158,11 @@ const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string 
     ],
     note: "고시 첨부 PDF 확인(2026-12-04, 제2026-50호). 고시가 개정되면 다시 확인합니다.",
   },
+  // 84단계: 요소수·요소 매점매석 고시(ID 96549) — 제2조 적용대상 물품 "촉매제(요소수) 및 그 원료인 요소". 적용시한은 supply-watch.ts 가 붙인다
+  "촉매제(요소수) 및 그 원료인 요소 매점매석행위 금지 등에 관한 고시": {
+    // 근거 글에 "…: 이름(" 모양을 쓰지 않는다(ruleItemNames 가 그 이름을 품목의 다른 이름으로 뽑음 — "촉매제"가 요소의 이름이 되면 안 됨)
+    items: [{ no: 2, reason: "고시 제2조 적용대상 물품 — 자동차 요소수와 그 원료인 요소(요소를 수입·판매하는 자도 적용)" }],
+  },
   // 80단계: 별표 5 수입신고대상 사료의 품목(아래 FEED_IMPORT_ITEMS)
   사료검사기준: {
     items: [...FEED_IMPORT_ITEMS],
@@ -220,12 +227,14 @@ export function lawGroupCountForItem(lawItems: LawItemsMap, itemNo: number): num
 /** 감시 법령·고시 전부(36건)의 관련 품목. */
 export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
   const list = await loadItemList(db); // 지금 품목 목록(추가 품목 포함)
-  const [settings, customs, lists, strategic] = await Promise.all([
+  const [settings, customs, lists, strategic, supply] = await Promise.all([
     loadItemSettings(db),
     db.from("regulation_customs_requirements").select("hs_code, law_name").eq("is_active", true),
     loadChemLists(db, list),
     loadStrategicState(db), // 82단계: 전략물자 별표 마지막 결과(없거나 못 읽은 판이면 수동 표 그대로)
+    loadSupplyState(db), // 84단계: 매점매석 고시 적용시한(없으면 2026-12-09 확인 값)
   ]);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   if (customs.error) throw new Error(`세관장확인 지금 기준 읽기 실패: ${customs.error.message}`);
 
   // HS 10자리 → 그 코드를 지금 조회하는 품목(품목 설정 반영)
@@ -263,7 +272,7 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
         const why = LIST_REASON[noteList](x.value);
         items.set(x.no, { no: x.no, nameKo: x.nameKo, reason: prev ? `${prev.reason} / ${why}` : why });
       }
-    } else if (w.applies === "공통 적용") {
+    } else if (w.applies === "공통 적용" && !w.appliesNote?.none) {
       all = true;
       reason = w.appliesNote?.text ?? "모든 품목에 적용";
     }
@@ -286,7 +295,10 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
       const it = list.find((x) => x.no === r.no);
       if (it) items.set(r.no, { no: r.no, nameKo: it.nameKo, reason: r.reason });
     }
-    out.set(w.name, { all, reason, items: [...items.values()].sort((a, b) => a.no - b.no), ...(rule?.note ? { note: rule.note } : {}) });
+    // 84단계: 적용시한이 있는 매점매석 고시는 "적용 끝남(YYYY-MM-DD)" / "YYYY-MM-DD까지" 를 관련 품목 아래 한 줄로
+    const endNote = w.lawKey ? supplyEndText(supply, w.lawKey, today) : null;
+    const note = [rule?.note, endNote].filter(Boolean).join(" · ");
+    out.set(w.name, { all, reason, items: [...items.values()].sort((a, b) => a.no - b.no), ...(note ? { note } : {}) });
   }
   await addAntidumpingItems(db, list, out);
   return out;

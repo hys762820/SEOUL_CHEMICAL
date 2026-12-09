@@ -9,6 +9,8 @@ import { isDesignationField } from "../_lib/designation-view";
 import { isMfdsField } from "../_lib/mfds-view";
 import { isFeedImportField } from "../_lib/feed-view";
 import { isStrategicField } from "../_lib/strategic-view";
+import { isSupplyField } from "../_lib/supply-view";
+import { GAZETTE_SUPPLY_FIELD } from "../_lib/gazette-view";
 import { haystackOf, matchesAll } from "../_lib/list-search";
 import type { SearchHaystack } from "../_lib/list-search";
 import type { ChangeRow } from "../_lib/screen-data";
@@ -36,7 +38,7 @@ export function changeHaystack(c: ChangeRow, ctx: SearchContext): SearchHaystack
   const src = SOURCE_INFO[c.source];
   let items: string[];
   if (c.source === "law" && !isDesignationField(c.field)) {
-    if ((c.field === GAZETTE_AD_FIELD || isMfdsField(c.field) || isFeedImportField(c.field) || isStrategicField(c.field)) && c.itemNo != null) items = ctx.itemWords.get(c.itemNo) ?? [];
+    if ((c.field === GAZETTE_AD_FIELD || c.field === GAZETTE_SUPPLY_FIELD || isMfdsField(c.field) || isFeedImportField(c.field) || isStrategicField(c.field) || isSupplyField(c.field)) && c.itemNo != null) items = ctx.itemWords.get(c.itemNo) ?? [];
     else if (c.field === GAZETTE_CORRECTION_FIELD) items = relatedWords(ctx.lawItems.get(gazetteLawName(c.nameKo ?? "") ?? ""), ctx);
     else items = relatedWords(ctx.lawItems.get(c.nameKo ?? ""), ctx);
   } else {

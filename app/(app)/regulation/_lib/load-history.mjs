@@ -260,7 +260,7 @@ if (listGazette || addGazette) {
   console.log(`[관보] ${since} ~ ${today} 제목 검색으로 받은 관보 ${got.length}건(요청 ${adapter.calls()}번) → 고른 공고 ${plan.lines.length}건(새로 ${plan.changes.length})`);
   console.log("  새로 | 종류 | 발행일 | 발행기관 | 제목 | 걸린 까닭 | 관보");
   for (const l of plan.lines) {
-    const kind = l.decision.keep === "ad" ? "가 무역위원회·덤핑(메일)" : l.decision.keep === "broad" ? "화학 전반(DB 에만)" : "나 정정(변경 내역만)";
+    const kind = l.decision.keep === "ad" ? "가 무역위원회·덤핑(메일)" : l.decision.keep === "broad" ? "화학 전반(DB 에만)" : l.decision.keep === "supply" ? "다 매점매석·긴급수급조정(메일)" : "나 정정(변경 내역만)";
     console.log(`  ${l.isNew ? "새로" : "있음"} | ${kind} | ${l.item.publishedOn} | ${l.item.institution} | ${l.item.title} | ${l.decision.terms.join(", ")} | ${l.item.pdfUrl.slice(0, 60)}…`);
   }
   // 덤핑·무역위원회 공고 중 품목 이름이 없어 빠진 것(건수만)

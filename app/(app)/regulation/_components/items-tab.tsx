@@ -14,6 +14,7 @@ import { HsUploadPanel } from "./hs-upload-panel";
 import type { HsListStatus } from "../_lib/hs-upload";
 import type { HsUploadGate } from "../_lib/hs-admin";
 import { strategicItemLine, type StrategicState } from "../_lib/strategic-view";
+import { supplyItemLines, type SupplyState } from "../_lib/supply-view";
 import type { ViewState } from "./view";
 import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { Marked } from "./marked";
@@ -44,7 +45,9 @@ export function ItemsTab({
   hsStatus = [],
   hsGate = { allowed: false, reason: null },
   strategic = null,
+  supply = null,
 }: {
+  supply?: SupplyState | null; // 매점매석 고시 감시 상태(84단계, supply-state.ts). 없으면 2026-12-09 확인 값
   strategic?: StrategicState | null; // 전략물자 별표 마지막 결과(82단계, strategic-state.ts). 없으면 11/26 수동 값
   hsStatus?: HsListStatus[]; // HS 목록 파일 지금 판(76-2b, hs-upload.ts loadHsListStatus)
   hsGate?: HsUploadGate; // 올리기 권한(hs-admin.ts)
@@ -227,6 +230,7 @@ export function ItemsTab({
                 lawLines={lawLines.get(selected.item.no) ?? []}
                 overseasCount={overseasCounts.get(selected.item.no) ?? 0}
                 strategicLine={strategicItemLine(strategic, selected.item.no)}
+                supplyLines={supplyItemLines(supply, selected.item.no, new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date()))}
               />
             </div>
           )}

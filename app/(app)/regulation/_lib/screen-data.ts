@@ -33,6 +33,8 @@ import { BILL_PASSED_FIELD } from "./law-bills";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
 import { haystackOf, itemSearchWords, matchesAll, searchTerms } from "./list-search";
+import { loadSupplyState } from "./supply-state";
+import { supplyEndOf } from "./supply-view";
 
 export type ChangeSourceAll = "customs" | ChemSource | "law";
 
@@ -811,11 +813,13 @@ export type LawRowView = {
     lastSeenAt: string;
   } | null; // 아직 기준 저장 전이면 null
   url: string;
+  /** 84단계: 적용시한이 있는 한시 고시의 끝날(supply-view.ts). 지났으면 판 상태 배지가 "적용 끝남" */
+  endsOn?: string | null;
 };
 
 /** 관련 법령 탭: 감시 목록 순서대로 지금 판(regulation_law_versions)과 마지막 확인 시각. */
 export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowView[]; lastCheckedAt: string | null }> {
-  const [versions, runs, past, lists, lawItems] = await Promise.all([
+  const [versions, runs, past, lists, lawItems, supply] = await Promise.all([
     db
       .from("regulation_law_versions")
       .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, effective_dates, ministry, last_seen_at")
@@ -836,6 +840,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .limit(1000),
     loadCommonAppliesItems(db),
     loadLawItems(db),
+    loadSupplyState(db), // 84단계: 한시 고시 적용시한
   ]);
   if (versions.error) throw new Error(`법령 판 읽기 실패: ${versions.error.message}`);
   if (past.error) throw new Error(`개정 이력 읽기 실패: ${past.error.message}`);
@@ -868,6 +873,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
           }
         : null,
       url: lawPageUrl(w.kind, w.name),
+      endsOn: w.lawKey ? supplyEndOf(supply, w.lawKey) : null,
     };
   });
   // 마지막 확인 = 법령 확인 실행이 끝난 시각(화면 제목 줄 "마지막 확인"과 같은 읽기 방식이라 같으면 법령 탭은 감시 건수만 보인다)

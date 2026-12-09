@@ -14,7 +14,8 @@ import type { Applies } from "./applicability";
 import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { HS_TABLE_RULE } from "./law-watch";
-import { GAZETTE_AD_FIELD, isGazetteField } from "./gazette-view";
+import { GAZETTE_AD_FIELD, GAZETTE_SUPPLY_FIELD, isGazetteField } from "./gazette-view";
+import { SUPPLY_NEW_FIELD, isSupplyField } from "./supply-view";
 import { IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } from "./mfds-view";
 import { isFeedImportField } from "./feed-view";
 import { isStrategicField } from "./strategic-view";
@@ -121,7 +122,7 @@ function kindWord(c: Change): string {
   const f = bareField(c.field);
   if (f === BILL_PASSED_FIELD) return "국회 본회의 가결";
   if (f === "덤핑방지관세 신설") return "새로 생김";
-  if (isGazetteField(c.field)) return c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고" : "정정 공고";
+  if (isGazetteField(c.field)) return c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고" : c.field === GAZETTE_SUPPLY_FIELD ? "매점매석·긴급수급조정 공고" : "정정 공고";
   if (c.change_type === "추가") return "새로 생김";
   if (c.change_type === "삭제") return c.source === "law" ? "없어짐(현행 목록에서 빠짐)" : "없어짐";
   return "내용 바뀜";
@@ -206,6 +207,21 @@ export function buildRegulationAlert(opts: {
         href: changeLink("changes", "hs", ref),
         short: `${itemNameOnly(c)} HS 코드 변경`,
         rank: 2,
+      });
+      continue;
+    }
+    // 1. 매점매석·긴급수급조정 고시(84단계): 새 고시 / 감시 고시 별표의 우리 품목 추가·해제
+    if (c.source === "law" && isSupplyField(c.field)) {
+      const isNew = c.field.replace(/^\[과거 이력\] /, "") === SUPPLY_NEW_FIELD;
+      const item = c.item_no != null ? ` '${c.item_no}번 품목'에 관련된 고시입니다.` : "";
+      lines.push({
+        section: 1,
+        text: isNew
+          ? `새 매점매석·긴급수급조정 고시: ${c.name_ko ?? ""}.${item} ${c.after_value ?? ""}.`
+          : `${c.name_ko ?? ""} 별표: ${c.change_type === "삭제" ? `${c.before_value ?? ""} → 대상에서 빠짐` : (c.after_value ?? "")}.`,
+        href: changeLink("changes", "law", ref),
+        short: isNew ? `새 매점매석 고시${c.item_no != null ? `(${c.item_no}번 품목)` : ""}` : `매점매석 대상 ${c.change_type === "삭제" ? "해제" : "추가"}`,
+        rank: 1,
       });
       continue;
     }
