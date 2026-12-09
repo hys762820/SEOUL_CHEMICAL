@@ -8,7 +8,7 @@ import { customsApplies } from "./applicability";
 import { splitLawNote } from "./law-note";
 import type { Applies } from "./applicability";
 import { APPLIES_ORDER } from "./alert";
-import { HS_LIST, hsIndex } from "./hs-codes";
+import { hsIndex, loadHsList } from "./hs-codes";
 import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
 import type { ItemSetting, SettingLogRow } from "./item-settings";
 import { loadItemList } from "./item-list";
@@ -665,9 +665,11 @@ export async function loadItemDetails(
 
   const codes = [...new Set(items.flatMap((it) => activeCodes(it, settings.get(it.no))))];
   const casList = [...new Set(items.map((it) => it.cas))];
-  const index = hsIndex();
-  // HS부호 파일은 품목들의 앞 6자리 아래만 담는다. 그 6자리가 파일에 없으면(파일을 만든 뒤 더한 품목) 파일로는 판단하지 않는다(hsCodeIssues와 같은 규칙).
-  const covered = new Set(HS_LIST.rows.map((r) => r.hs6));
+  // 76단계: HS 목록은 DB 지금 판(품목들의 앞 6자리 아래만, 지금 판이 없으면 저장소 JSON)
+  const hsList = await loadHsList(db, items);
+  const index = hsIndex(hsList);
+  // HS 목록은 품목들의 앞 6자리 아래만 담는다. 그 6자리가 목록에 없으면 목록으로는 판단하지 않는다(hsCodeIssues와 같은 규칙).
+  const covered = new Set(hsList.rows.map((r) => r.hs6));
 
   const [customsRes, chemRows, logs] = await Promise.all([
     db

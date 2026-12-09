@@ -25,7 +25,6 @@ import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
 import { buildChemBaseline } from "./chem-baseline";
 import { CHEM_SOURCES_SHORT, SOURCE_INFO } from "./change-words";
-import { codesUnder } from "./hs-codes";
 import { activeCodes, loadItemSettings, writeLog } from "./item-settings";
 import { CUSTOM_ITEMS_TABLE, loadCustomItems, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
@@ -196,7 +195,8 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
     }
     out.codes.push(check);
   }
-  out.candidates = codesUnder(out.hs6)
+  // 76단계: 같은 6자리 아래 번호는 HS부호 목록(DB 지금 판)에서 바로 묻는다(우리 품목 목록 밖 6자리도 나온다)
+  out.candidates = (await hsFileUnder(out.hs6, 30))
     .filter((r) => !input.codes.some((c) => c.code === r.code))
     .slice(0, 8)
     .map((r) => ({ code: r.code, nameKo: r.nameKo }));

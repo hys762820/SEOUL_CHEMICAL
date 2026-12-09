@@ -2,8 +2,9 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { alertsOffItemNos, hsCodeIssues, loadItemSettings } from "./_lib/item-settings";
-import { hsAllCodes } from "./_lib/hs-files";
+import { activeCodes, alertsOffItemNos, hsCodeIssues, loadItemSettings } from "./_lib/item-settings";
+import { loadHsList } from "./_lib/hs-codes";
+import { hsKnownCodes } from "./_lib/hs-files";
 import { seoulDate } from "./_lib/alert";
 import {
   loadChangesPage,
@@ -101,7 +102,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   view.item = view.itemList[0] ?? null;
   const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
   const alertsOff = alertsOffItemNos(settings);
-  const hsIssues = hsCodeIssues(settings, items, undefined, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
+  // 76단계: HS 목록은 DB 지금 판(우리 품목 6자리 아래 + 그 밖 번호는 있는지만 묻기). 지금 판이 없으면 저장소 JSON
+  const [hsList, hsKnown] = await Promise.all([
+    loadHsList(db, items),
+    hsKnownCodes(items.flatMap((it) => activeCodes(it, settings.get(it.no)))),
+  ]);
+  const hsIssues = hsCodeIssues(settings, items, hsList, hsKnown);
   // 검색창(61단계): 검색어가 있을 때만 거르는 함수를 만든다(없으면 undefined = 예전과 같음)
   const terms = searchTerms(view.q);
   const searchCtx: SearchContext | null = terms.length ? { terms, today, itemWords: itemWordsMap(items), lawItems } : null;

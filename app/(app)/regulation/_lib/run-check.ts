@@ -35,9 +35,9 @@ import type { ChemBaseline, ChemSource } from "./chem-baseline";
 import { buildCustomsBaseline } from "./customs-baseline";
 import type { CustomsBaseline } from "./customs-baseline";
 import { getCatalogAdapter, HS_CODE_DATASET_ID, STD_NAME_DATASET_ID } from "../_adapters/data-go-kr-catalog";
-import { hsAllCodes, hsStdNames } from "./hs-files";
-import { HS_LIST, isNewer } from "./hs-codes";
-import { alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
+import { hsFileUnder, hsKnownCodes, hsListInfo } from "./hs-files";
+import { isNewer, loadHsList } from "./hs-codes";
+import { activeCodes, alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
 import type { ItemSetting } from "./item-settings";
 import { baseItemList, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
@@ -420,11 +420,14 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 
   // ---- 4-1. 점검: HS 코드가 목록에 있는지, 새 HS부호 파일이 올라왔는지 (실패해도 비교는 계속) ----
-  const hsList = opts.testHsMissing
-    ? { ...HS_LIST, rows: HS_LIST.rows.filter((r) => r.code !== opts.testHsMissing) }
-    : HS_LIST;
-  const sourceModified = opts.testSourceModified ?? HS_LIST.sourceModified;
-  const hsIssues = hsCodeIssues(settings, items, hsList, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
+  // 76단계: HS 목록은 DB 지금 판(우리 품목 6자리 아래만 + 그 밖 번호는 있는지만 묻기). 지금 판이 없거나 실패하면 저장소 JSON(비상용)
+  const hsT0 = Date.now();
+  const hsLoaded = await loadHsList(db, items);
+  const hsList = opts.testHsMissing ? { ...hsLoaded, rows: hsLoaded.rows.filter((r) => r.code !== opts.testHsMissing) } : hsLoaded;
+  const sourceModified = opts.testSourceModified ?? hsList.sourceModified;
+  const activeAll = items.flatMap((it) => activeCodes(it, settings.get(it.no)));
+  const known = opts.testHsMissing ? new Set([...(await hsKnownCodes(activeAll))].filter((c) => c !== opts.testHsMissing)) : await hsKnownCodes(activeAll);
+  const hsIssues = hsCodeIssues(settings, items, hsList, known);
   const notices: string[] = [];
   const noteParts: string[] = [];
   log("");
@@ -432,7 +435,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   if (opts.testHsMissing) log(`(시험: HS 목록에서 ${opts.testHsMissing} 을 메모리 안에서만 뺐습니다)`);
   if (opts.testSourceModified) log(`(시험: 목록을 만든 파일의 수정일을 메모리 안에서만 ${opts.testSourceModified} 로 바꿨습니다)`);
   if (hsIssues.length === 0) {
-    log(`HS 코드: 지금 조회할 코드가 모두 HS 목록(${HS_LIST.source})에 있습니다.`);
+    log(`HS 코드: 지금 조회할 코드가 모두 HS 목록(${hsList.source}${hsList.fromDb ? ", DB 지금 판" : ", 저장소 JSON"})에 있습니다.`);
   } else {
     const text = `HS 코드 확인 필요: ${hsIssues.map((i) => `${i.itemNo}번 ${i.code}`).join(", ")}`;
     log(text);
@@ -440,7 +443,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     noteParts.push(text);
     // HS 코드 변경 줄(53단계): 없어지거나 나뉜 코드마다 변경 내역 한 줄(같은 줄이 이미 있으면 넣지 않음). 아래 저장(applyPlan)에서 함께 넣는다
     try {
-      const fileCodes = new Set([...hsList.rows.map((r) => r.code), ...(await hsAllCodes())]);
+      // 나뉨 판단은 앞 8자리가 같은 번호만 보면 된다(목록 전체를 읽지 않음, 76단계)
+      const near = await Promise.all([...new Set(hsIssues.map((i) => i.code.slice(0, 8)))].map((p) => hsFileUnder(p, 200)));
+      const fileCodes = new Set([...hsList.rows.map((r) => r.code), ...near.flat().map((r) => r.code)].filter((c) => c !== opts.testHsMissing));
       const fresh = hsCodeChanges(hsIssues, fileCodes, sourceModified ?? null);
       const hsLines = db ? await newHsCodeChanges(db, fresh) : fresh;
       for (const c of hsLines) log(`  HS 코드 변경 줄: ${c.item_no}. ${c.name_ko} | ${c.before_value} → ${c.after_value}`);
@@ -468,7 +473,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
   // 표준품명 파일(15049721, 40단계): 같은 모양으로 포털 새 파일을 알린다
   try {
-    const std = await hsStdNames();
+    const std = (await hsListInfo()).std; // 76단계: 지금 판의 원본 수정일(비상용이면 JSON 값)
     const info = await getCatalogAdapter(!isReal).getDataset(STD_NAME_DATASET_ID);
     log(`표준품명 파일: 포털 수정일 ${info.modified} / 목록을 만든 파일 수정일 ${std.sourceModified ?? "모름"}`);
     if (isNewer(info.modified, std.sourceModified)) {
@@ -482,6 +487,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`표준품명 파일 수정일 확인 실패(비교는 계속): ${msg}`);
     noteParts.push("표준품명 수정일 확인 실패");
   }
+
+  log(`HS 목록 확인 ${((Date.now() - hsT0) / 1000).toFixed(1)}초(${hsList.fromDb ? "DB 지금 판" : "저장소 JSON"})`);
 
   // ---- 5. 저장 ----
   let dbWritten = false;
