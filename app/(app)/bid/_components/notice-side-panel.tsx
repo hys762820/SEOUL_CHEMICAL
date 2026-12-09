@@ -135,9 +135,9 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
         <ScheduleBox notice={notice} now={now} />
       </Section>
 
-      <Section title="입찰참가자격 원문">
-        <EligibilityText notice={notice} />
-      </Section>
+      <section className="mt-4 first:mt-3">
+        <EligibilityText notice={notice} heading="h3" />
+      </section>
 
       <Section title="조건 요약">
         <ConditionsTable compact groups={conditions} emptyLabel={!hasFields ? "요약 전이라 비어 있는 항목" : emptySummary ? "AI가 읽지 못한 항목" : "공고서에 없는 항목"} />

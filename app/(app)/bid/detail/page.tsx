@@ -185,8 +185,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Panel>
 
           <Panel>
-            <h2 className="mb-2 text-[15px] font-extrabold text-ink">입찰참가자격 원문</h2>
-            <EligibilityText notice={notice} />
+            <EligibilityText notice={notice} heading="h2" />
           </Panel>
 
           <Panel>
