@@ -14,15 +14,15 @@ import type { DeliveryStop, DeliveryTrip } from "../_lib/preview";
 type TileKey = "planned" | "done" | "failed" | "unsent";
 
 const TILES: { key: TileKey; label: string; unit: string; dot: string; tone?: string }[] = [
-  { key: "planned", label: "배송 예정", unit: "곳", dot: "bg-[#9aa6bb]" },
-  { key: "done", label: "배송 완료", unit: "곳", dot: "bg-brand-sky" },
-  { key: "failed", label: "배송 실패", unit: "곳", dot: "bg-[#e0453b]", tone: "text-[#d0352b]" },
+  { key: "planned", label: "배송 예정", unit: "", dot: "bg-[#9aa6bb]" },
+  { key: "done", label: "배송 완료", unit: "", dot: "bg-brand-navy" },
+  { key: "failed", label: "배송 실패", unit: "", dot: "bg-[#e0453b]", tone: "text-[#d0352b]" },
   { key: "unsent", label: "미전달", unit: "회전", dot: "bg-[#e8a33d]", tone: "text-[#b86200]" },
 ];
 
 // 2026-12-09 담당자 요청 문구 · 색: 배송완료(파랑) · 배송실패(붉은색, 진짜 실패한 곳) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송 전(회색)
 const STOP_TAG = {
-  done: { label: "배송완료", cls: "bg-[#eef5fe] text-[#2659b4]" },
+  done: { label: "배송완료", cls: "bg-[#eef1f8] text-brand-navy" },
   failed: { label: "배송실패", cls: "bg-[#fdecea] text-[#c0362c]" },
   driving: { label: "배송중", cls: "bg-[#f2f9e6] text-[#4d8a12]" },
   pending: { label: "배송 전", cls: "bg-[#f1f3f7] text-muted" },
@@ -58,7 +58,7 @@ export function DeliveryTiles({
               type="button"
               onClick={() => setOpen(t.key)}
               aria-haspopup="dialog"
-              className="flex min-w-0 cursor-pointer items-center justify-between gap-1 rounded-lg border border-line-soft bg-white px-2 py-1.5 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
+              className="flex min-w-0 cursor-pointer items-center justify-between gap-1 rounded-lg border border-line-soft bg-white px-2 py-1 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
             >
               <span className="flex min-w-0 items-center gap-1 truncate text-[11px] font-semibold text-muted">
                 <span className={`size-1.5 flex-none rounded-full ${t.dot}`} aria-hidden />

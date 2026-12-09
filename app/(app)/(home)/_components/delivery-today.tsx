@@ -51,11 +51,8 @@ export async function DeliveryTodayCard({ className = "", preview = false, delay
           {d ? <Summary d={d} /> : <LoadFailed>배차를 불러오지 못했습니다.</LoadFailed>}
           {/* 오늘 현황 네 칸(누르면 팝업): 2026-12-09 요약 칸 아래(위 칸)로 올려 아래 '기사별 진행'에 자리를 더 준다 */}
           {d?.planned && (
-            <div className="mt-3">
-              <p className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-faint">
-                오늘 현황
-                <span className="font-normal">눌러서 보기</span>
-              </p>
+            <div className="mt-2.5">
+              {/* '오늘 현황' · '눌러서 보기' 글자는 뺐다(2026-12-09 담당자 요청) */}
               <DeliveryTiles
                 counts={{ planned: d.stops, done: d.done, failed: d.failed, unsent: d.unsent }}
                 stops={d.stops_}
@@ -63,7 +60,7 @@ export async function DeliveryTodayCard({ className = "", preview = false, delay
                 href={d.href}
               />
               {/* 배송 시간대도 위 칸으로(2026-12-09: 아래 '기사별 진행'이 다 보이게) */}
-              <div className="mt-3">
+              <div className="mt-2.5 border-t border-line-soft pt-2">
                 <DeliveryTimeline stops={d.stops_ ?? []} href={d.href} />
               </div>
             </div>
@@ -76,11 +73,10 @@ export async function DeliveryTodayCard({ className = "", preview = false, delay
   );
 }
 
-/** 진행 색(원형 · 막대 공통, 2026-12-09 담당자 요청: 더 예쁜 조합): 끝남 하늘→파랑 그라데이션 · 실패 붉은색 · 남음 옅은 회색 */
-const DONE_FROM = "#56c6f0";
-const DONE_TO = "#2f6fd6";
-const FAILED = "#ef5a4f";
-const TRACK = "#e8edf5";
+/** 진행 색(원형 · 막대 · 시간대 공통): 2026-12-09 담당자 요청으로 대시보드 색에 맞춤. 완료 남색(brand-navy) · 실패 붉은색(TONE.bad 계열) · 남음 옅은 회청색 */
+const DONE = "#1f2a61";
+const FAILED = "#e0453b";
+const TRACK = "#e6ebf3";
 
 /** 요약(하늘 바탕): 원형 진행 + '배송 완료 N / 전체곳' + 상태 글자(점 · 세로선). 위 칸 높이를 채운다 */
 function Summary({ d }: { d: Delivery }) {
@@ -94,23 +90,28 @@ function Summary({ d }: { d: Delivery }) {
       </div>
     );
   }
+  // 원형 · 완료 숫자 · 상태 목록을 가운데에 몰지 않고 세 칸으로 고르게 나눈다(2026-12-09 담당자 요청). '곳'은 뺐다
   return (
-    <div className="flex flex-1 items-center justify-center gap-6 rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] px-5 py-3">
-      <Ring done={d.done} failed={d.failed} total={d.stops} size={104} />
-      <div className="min-w-0">
+    <div className="grid flex-1 grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f8fd] to-[#eef2f9] py-2.5">
+      <div className="flex justify-center">
+        <Ring done={d.done} failed={d.failed} total={d.stops} size={86} />
+      </div>
+      <div className="flex flex-col items-center border-x border-[#dde4ef] px-2">
         <p className="text-[12.5px] font-semibold text-muted">배송 완료</p>
-        <p className="mt-1 leading-none font-extrabold tracking-[-0.03em] text-ink tabular-nums">
-          <span className="text-[36px]">{d.done}</span>
-          <span className="ml-1 text-[15px] font-semibold text-faint">/ {d.stops}곳</span>
+        <p className="mt-1.5 leading-none font-extrabold tracking-[-0.03em] text-brand-navy tabular-nums">
+          <span className="text-[38px]">{d.done}</span>
+          <span className="ml-1 text-[16px] font-bold text-faint">/ {d.stops}</span>
         </p>
-        {/* 상태: 색 칠한 알약 대신 점 · 이름 · 값의 짧은 목록으로 깔끔하게(2026-12-09 담당자 요청) */}
-        <dl className="mt-3 grid grid-cols-[auto_auto] items-center gap-x-5 gap-y-1 text-[12px]">
+      </div>
+      {/* 상태: 점 · 이름 · 값의 짧은 목록 */}
+      <div className="flex justify-center">
+        <dl className="grid grid-cols-[auto_auto] items-center gap-x-4 gap-y-1.5 text-[12px]">
           <StatusLine dot="#9aa6bb" label="오늘 회전" value={`${d.routes}회전`} />
-          {d.failed > 0 && <StatusLine dot={FAILED} label="배송실패" value={`${d.failed}곳`} tone={TONE.bad} />}
+          {d.failed > 0 && <StatusLine dot={FAILED} label="배송실패" value={`${d.failed}`} tone={TONE.bad} />}
           {d.unsent > 0 ? (
             <StatusLine dot="#e8a33d" label="미전달" value={`${d.unsent}회전`} tone={TONE.warn} />
           ) : (
-            <StatusLine dot="#3fb26b" label="기사 전달" value="모두 전달함" tone={TONE.good} />
+            <StatusLine dot="#3fb26b" label="기사 전달" value="모두" tone={TONE.good} />
           )}
         </dl>
       </div>
@@ -165,7 +166,7 @@ function DeliveryBody({ d }: { d: Delivery }) {
   );
 }
 
-/** 원형 진행: 끝남(하늘→파랑 그라데이션) · 실패(붉은색) · 남음(옅은 회색), 가운데 끝난 비율. 선 두께는 예전의 절반 */
+/** 원형 진행: 완료(남색) · 실패(붉은색) · 남음(옅은 회청색), 가운데 완료 비율. 가는 선 */
 function Ring({ done, failed, total, size = 68 }: { done: number; failed: number; total: number; size?: number }) {
   const R = 28;
   const W = 3.6;
@@ -174,18 +175,12 @@ function Ring({ done, failed, total, size = 68 }: { done: number; failed: number
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
     <svg width={size} height={size} viewBox="0 0 68 68" role="img" aria-label={`${total}곳 중 끝남 ${done}, 실패 ${failed}`} className="flex-none -rotate-90">
-      <defs>
-        <linearGradient id="home-ring-done" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={DONE_FROM} />
-          <stop offset="100%" stopColor={DONE_TO} />
-        </linearGradient>
-      </defs>
       <circle cx="34" cy="34" r={R} fill="none" stroke={TRACK} strokeWidth={W} />
-      {done > 0 && <circle cx="34" cy="34" r={R} fill="none" stroke="url(#home-ring-done)" strokeWidth={W} strokeLinecap="round" strokeDasharray={`${part(done)} ${C}`} />}
+      {done > 0 && <circle cx="34" cy="34" r={R} fill="none" stroke={DONE} strokeWidth={W} strokeLinecap="round" strokeDasharray={`${part(done)} ${C}`} />}
       {failed > 0 && (
         <circle cx="34" cy="34" r={R} fill="none" stroke={FAILED} strokeWidth={W} strokeLinecap="round" strokeDasharray={`${Math.max(part(failed) - 2, 0.1)} ${C}`} strokeDashoffset={-(part(done) + 1)} />
       )}
-      <text x="34" y="34" transform="rotate(90 34 34)" textAnchor="middle" dominantBaseline="central" className="fill-ink text-[15px] font-extrabold tracking-[-0.03em]">
+      <text x="34" y="34" transform="rotate(90 34 34)" textAnchor="middle" dominantBaseline="central" className="fill-brand-navy text-[15px] font-extrabold tracking-[-0.03em]">
         {pct}%
       </text>
     </svg>
@@ -196,7 +191,7 @@ function Ring({ done, failed, total, size = 68 }: { done: number; failed: number
 function Chip({ tone, children }: { tone: "neutral" | "done" | "lime" | "warn" | "bad"; children: React.ReactNode }) {
   const cls = {
     neutral: "border-line bg-white text-muted",
-    done: "border-[#c5dcf7] bg-[#eef5fe] text-[#2659b4]",
+    done: "border-[#d5dcec] bg-[#eef1f8] text-brand-navy",
     lime: "border-[#cfe6a8] bg-[#f2f9e6] text-[#4d8a12]",
     warn: "border-[#f3d3a6] bg-[#fff6e8] text-[#b86200]",
     bad: "border-[#f1c4c0] bg-[#fdf1f0] text-[#d0352b]",
@@ -213,7 +208,7 @@ const STATUS: Record<DeliveryTrip["status"], { label: string; tone: "neutral" | 
 
 /**
  * 기사 한 명의 회전(2026-12-09 더 잘 보이게): 왼쪽 둥근 이름표,
- * 위 줄 = 기사(14px) · 차 · 다음 배송(시각 굵게) · 오른쪽 상태, 아래 줄 = 진행 막대(끝남 그라데이션 · 실패 붉은색) · 끝난 곳/전체 · 실패.
+ * 위 줄 = 기사(14px) · 차 · 다음 배송(시각 굵게) · 오른쪽 상태, 아래 줄 = 진행 막대(완료 남색 · 실패 붉은색) · 끝난 수/전체 · 실패.
  */
 function TripRow({ t, href }: { t: DeliveryTrip; href: string }) {
   const st = t.sent ? STATUS[t.status] : { label: "미전달", tone: "warn" as const };
@@ -247,12 +242,12 @@ function TripRow({ t, href }: { t: DeliveryTrip; href: string }) {
           </span>
           <span className="mt-1.5 flex items-center gap-2.5">
             <span className="flex h-2 flex-1 gap-px overflow-hidden rounded-full" style={{ background: TRACK }} aria-hidden="true">
-              <span className="rounded-full" style={{ width: pct(t.done), background: `linear-gradient(90deg, ${DONE_FROM}, ${DONE_TO})` }} />
+              <span className="rounded-full" style={{ width: pct(t.done), background: DONE }} />
               <span className="rounded-full" style={{ width: pct(t.failed), background: FAILED }} />
             </span>
             <span className="flex-none text-[12px] font-bold text-ink tabular-nums">
               {t.done}
-              <span className="font-semibold text-faint">/{t.stops}곳</span>
+              <span className="font-semibold text-faint">/{t.stops}</span>
               {t.failed > 0 && <span className={`ml-1.5 ${TONE.bad}`}>실패 {t.failed}</span>}
             </span>
           </span>

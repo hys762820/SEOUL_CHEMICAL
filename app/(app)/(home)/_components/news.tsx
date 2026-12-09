@@ -39,12 +39,12 @@ export async function NewsCard({ delay = 0, className = "" }: { delay?: number; 
                   target="_blank"
                   rel="noopener noreferrer"
                   title={item.title}
-                  className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[clamp(2px,calc((100dvh_-_780px)/30_+_2px),6px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky"
+                  className="group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[3px] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky"
                 >
                   <span className={`${LEAD} ${IMPORTANCE[item.importance]}`}>{item.importance}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14.5px] leading-snug font-semibold tracking-[-0.015em] text-ink group-hover:text-brand-navy">{item.title}</span>
-                    <span className="mt-0.5 block truncate text-[12px] text-faint">
+                    <span className="block truncate text-[14px] leading-snug font-semibold tracking-[-0.015em] text-ink group-hover:text-brand-navy">{item.title}</span>
+                    <span className="block truncate text-[11.5px] text-faint">
                       {[item.press, when, item.region, item.isGov ? "정부 발표" : null].filter(Boolean).join(" · ")}
                     </span>
                   </span>

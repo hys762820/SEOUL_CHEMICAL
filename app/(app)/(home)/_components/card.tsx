@@ -231,20 +231,20 @@ export function Metric({
   return (
     <div
       className={`flex items-center gap-4 rounded-xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
-        grow ? "max-h-[116px] min-h-[76px] flex-1 px-5 py-3" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
+        grow ? "max-h-[92px] min-h-[68px] flex-1 px-5 py-2.5" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
       }`}
     >
       <div className="min-w-0 flex-1">
-        <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-[14.5px]" : "text-[13.5px]"}`}>{label}</p>
-        {detail && <p className={`truncate text-muted ${grow ? "mt-1.5 text-[12.5px]" : "mt-0.5 text-[12px]"}`}>{detail}</p>}
+        <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-[14px]" : "text-[13.5px]"}`}>{label}</p>
+        {detail && <p className={`truncate text-muted ${grow ? "mt-1 text-[12.5px]" : "mt-0.5 text-[12px]"}`}>{detail}</p>}
       </div>
       <p
-        className={`flex-none leading-none font-extrabold tracking-[-0.03em] tabular-nums ${grow ? "text-[36px]" : "text-[32px]"} ${
+        className={`flex-none leading-none font-extrabold tracking-[-0.03em] tabular-nums ${grow ? "text-[32px]" : "text-[32px]"} ${
           muted ? "text-[#b4bacb]" : "text-brand-navy"
         }`}
       >
         <CountUp value={value} />
-        <span className={`ml-1 font-bold tracking-normal text-muted ${grow ? "text-[15px]" : "text-[14px]"}`}>{unit}</span>
+        <span className={`ml-1 font-bold tracking-normal text-muted ${grow ? "text-[14px]" : "text-[14px]"}`}>{unit}</span>
       </p>
     </div>
   );
@@ -270,7 +270,7 @@ export function Section({ title, right, className = "", children }: { title?: st
 export const ROW =
   "group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[clamp(5px,calc((100dvh_-_750px)/20_+_5px),9px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky";
 /** 목록 줄 맨 왼쪽 칸(D-N · 중요도 · 시각 · 기사 등, 같은 너비) */
-export const LEAD = "w-12 flex-none text-[12px] font-bold tabular-nums";
+export const LEAD = "w-12 flex-none text-center text-[12.5px] font-extrabold tabular-nums"; // 2026-12-09: 가운데 정렬 · 가장 굵게(긴급 · 주의 · D-N)
 /** 목록 줄 가운데 이름 */
 export const ROW_TITLE = "min-w-0 flex-1 truncate text-[13.5px] font-semibold tracking-[-0.01em] text-ink group-hover:text-brand-navy";
 /** 목록 줄 오른쪽 옅은 글자 */
@@ -286,7 +286,7 @@ export function Due({ days }: { days: number | null }) {
   if (days === null) return <span className={`${LEAD} text-faint`}>—</span>;
   // 2026-12-09 담당자 요청: 조금 더 굵고 크게(12 → 13px, 가장 굵게, 숫자 폭 고정)
   return (
-    <span className={`w-12 flex-none text-[13px] font-extrabold tracking-[-0.01em] tabular-nums ${days <= 7 ? TONE.bad : "text-brand-navy"}`}>
+    <span className={`w-12 flex-none text-center text-[13px] font-extrabold tracking-[-0.01em] tabular-nums ${days <= 7 ? TONE.bad : "text-brand-navy"}`}>
       {days <= 0 ? "D-day" : `D-${days}`}
     </span>
   );

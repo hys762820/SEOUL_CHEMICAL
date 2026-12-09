@@ -66,16 +66,25 @@ export function HeaderDateTime({ initial, dateLabel }: { initial: { h: number; m
   }, []);
   // "2026년 12월 9일 수요일" → 월 · 일 · 요일
   const [, month = "", day = "", weekday = ""] = dateLabel.split(" ");
-  // 2026-12-09 담당자 요청: 더 깔끔하게. 시계 그림 · '오전/오후'(24시 표기와 겹침)를 빼고 [월 일 요일 | 시:분] 한 줄로
+  // 2026-12-09 담당자 요청: 더 깔끔하게. [월 일 요일] + 흰 알약 [시계 · 오후 · 4:00](12시간 표기)
   return (
     <p className="flex items-center gap-3.5 whitespace-nowrap" aria-label={`${dateLabel}, 서울 ${pad(t.h)}시 ${pad(t.m)}분`}>
       <span className="text-[26px] leading-none font-extrabold tracking-[-0.04em] text-ink" aria-hidden="true">
         {month} {day}
         <span className="ml-2 text-brand-navy">{weekday}</span>
       </span>
-      <span className="h-[22px] w-px bg-[#d3dae5]" aria-hidden="true" />
-      <span className="text-[24px] leading-none font-bold tracking-[-0.03em] text-[#3a4466] tabular-nums" aria-hidden="true">
-        {pad(t.h)}:{pad(t.m)}
+      {/* 시각: 숫자만 덩그러니 두지 않고 흰 알약 안에 시계 그림 · 오전/오후 · 시:분(12시간)으로(2026-12-09 담당자 요청) */}
+      <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white pr-3.5 pl-2 shadow-[0_1px_2px_rgba(16,24,64,0.06)] ring-1 ring-[#e1e7f0]" aria-hidden="true">
+        <span className="grid size-6 place-items-center rounded-full bg-[#eef2f9] text-brand-navy">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+        </span>
+        <span className="text-[12.5px] font-semibold text-muted">{t.h < 12 ? "오전" : "오후"}</span>
+        <span className="text-[17px] leading-none font-bold tracking-[-0.02em] text-ink tabular-nums">
+          {t.h % 12 === 0 ? 12 : t.h % 12}:{pad(t.m)}
+        </span>
       </span>
     </p>
   );
