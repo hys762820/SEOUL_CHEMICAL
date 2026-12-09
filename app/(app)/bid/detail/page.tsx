@@ -84,7 +84,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         {!notice.is_latest && <span className="text-[12.5px] font-semibold text-red-700">이 차수 뒤에 정정된 공고가 있습니다.</span>}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div>
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">금액과 수량</h2>

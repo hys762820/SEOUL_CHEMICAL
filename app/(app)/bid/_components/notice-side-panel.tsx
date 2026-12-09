@@ -35,7 +35,7 @@ function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
         <tbody>
           {rows.map(([label, value]) => (
             <tr key={label} className="border-b border-line-soft align-top last:border-b-0">
-              <th scope="row" className="w-[92px] border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left font-medium break-words text-muted">
+              <th scope="row" className="w-px whitespace-nowrap border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left font-medium break-words text-muted">
                 {label}
               </th>
               <td className="px-2.5 py-1.5 font-semibold break-words text-ink">{value}</td>

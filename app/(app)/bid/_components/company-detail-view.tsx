@@ -196,7 +196,7 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
             {full && <th className="px-2 py-2 font-semibold">수요기관</th>}
             <th className="px-2 py-2 text-right font-semibold">순위 / 참여</th>
             {full && <th className="px-2 py-2 text-right font-semibold">투찰률</th>}
-            <th className="px-2 py-2 text-right font-semibold">톤당 투찰 단가</th>
+            <th className="px-2 py-2 text-right font-semibold whitespace-nowrap">톤당 투찰 단가</th>
             {full && <th className="px-2 py-2 text-right font-semibold">낙찰 단가</th>}
             <th className="px-2 py-2 font-semibold">결과</th>
           </tr>

@@ -35,6 +35,7 @@
 
 | 위치 | 내용 |
 | --- | --- |
+| `layout.tsx` | 입찰 화면 전체에 한글 낱말 단위 줄바꿈(`break-keep`)을 건다. '단가'가 '단 / 가'처럼 글자 중간에서 잘리지 않게 한다. 짧은 표 머리(톤당 낙찰 단가 등)는 한 줄(`whitespace-nowrap`)로 둔다(2026-12-09, 1024~1920px 점검) |
 | `_components/` | 화면 조각. 수집 버튼(`collect-panel`), 검토 상태(`review-controls`), 검토 상태 고르기(`status-picker`), 품목 여러 개 고르기(`item-picker`, 입찰 공고·개찰 결과·업체 분석이 같이 씀), 품목 하나 고르기(`item-select`, 단가 추세·업체 상세), 정렬·기간 붙은 단추(`segmented`), 목록 옆 상세 패널(`notice-side-panel`)과 그 안의 일정 상자(`schedule-box`), 딱지(`badges`), 알림(`alert-panel`), 요약 버튼(`summary-panel`), 조건 표(`conditions-table`), 첨부파일 목록과 PDF 미리보기 단추(`attachment-list`), 예상 낙찰 단가와 이익(`estimate-panel`), 원가 입력(`cost-form`), 구매 품목 표(`notice-items-table`), 그래프(`trend-chart`), 업체 상세 본문(`company-detail-view`)과 그 그래프(`company-compare-chart`), 업체 분석 탭(`company-tabs`), 전체 다시 집계 버튼(`analysis-rebuild`), 과거 자료 받기(`backfill-panel`), 품목 추가(`item-form`), 버튼(`action-button`) |
 | `_lib/collect.ts` | 수집. 공고와 개찰 결과를 받아 저장하고 알림을 만든다. 낙찰자가 미정이던 결과를 다시 확인하고, 품목이 여러 개인 공고의 품목별 수량을 받는다. `collection_runs`에 기록한다 |
 | `_lib/notice-items.ts` | 품목이 여러 개인 공고의 품목별 계산. 나눠 입찰한 공고는 입찰 분류의 품목 하나로 톤당 단가를 낸다 |

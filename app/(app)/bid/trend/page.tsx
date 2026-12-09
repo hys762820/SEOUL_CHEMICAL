@@ -252,7 +252,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   <th className="px-2 py-2 font-semibold">계약방법</th>
                   <th className="px-2 py-2 font-semibold">실제 공급 업체</th>
                   <th className="px-2 py-2 text-right font-semibold">톤수</th>
-                  <th className="px-2 py-2 text-right font-semibold">기준 단가(톤당)</th>
+                  <th className="px-2 py-2 text-right font-semibold whitespace-nowrap">기준 단가(톤당)</th>
                 </tr>
               </thead>
               <tbody>

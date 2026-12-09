@@ -32,7 +32,7 @@ function Row({ cell, last, compact }: { cell: ConditionCell; last: boolean; comp
   const toggle = cell.quote ? () => setOpen((value) => !value) : null;
   const border = last ? "" : "border-b border-line";
   const head = (
-    <th scope="row" className={`${compact ? "w-[92px]" : "w-36"} border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left align-top font-medium break-words text-muted ${border}`}>
+    <th scope="row" className={`${compact ? "w-px whitespace-nowrap" : "w-36"} border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left align-top font-medium break-words text-muted ${border}`}>
       {cell.label}
     </th>
   );
