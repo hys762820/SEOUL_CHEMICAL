@@ -68,7 +68,7 @@ export const CHIP_ROW =
 /** 종류별 표시(규제 종류 · 입찰 오늘/어제): 색 점 · 이름 · 건수. 글자는 검정, 바탕 없음(2026-12-09 담당자 요청). 0건은 회색 */
 export function KindChip({ label, count, dot, href }: { label: string; count: number; dot: string; href?: string }) {
   // 바탕 없이 점 · 이름 · 건수(규제 · 입찰 같게, 2026-12-09 담당자 요청으로 규제도 다시 이 모양). 0건은 회색
-  const className = `inline-flex h-[22px] items-center gap-1.5 text-[11.5px] font-semibold whitespace-nowrap transition-colors ${count > 0 ? "text-ink" : "text-faint"} ${
+  const className = `inline-flex h-[20px] items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${count > 0 ? "text-ink" : "text-faint"} ${
     href ? "hover:text-brand-navy hover:underline underline-offset-2" : ""
   }`;
   const body = (
@@ -236,7 +236,7 @@ export function Metric({
     >
       <div className="min-w-0 flex-1">
         <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-[14px]" : "text-[13.5px]"}`}>{label}</p>
-        {detail && <p className={`truncate text-muted ${grow ? "mt-1 text-[12.5px]" : "mt-0.5 text-[12px]"}`}>{detail}</p>}
+        {detail && <p className={`truncate text-muted ${grow ? "mt-2 text-[12.5px]" : "mt-0.5 text-[12px]"}`}>{detail}</p>}
       </div>
       <p
         className={`flex-none leading-none font-extrabold tracking-[-0.03em] tabular-nums ${grow ? "text-[28px]" : "text-[32px]"} ${

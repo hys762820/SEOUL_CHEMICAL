@@ -60,7 +60,7 @@ export function DeliverySummary({
   const count: Record<Key, number> = { all: total, routes, failed, unsent };
   return (
     <>
-      <div className="grid max-h-[128px] flex-1 grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-2.5">
+      <div className="grid grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-2">
         <div className="flex justify-center">
           <Ring done={done} failed={failed} total={total} />
         </div>
@@ -72,7 +72,7 @@ export function DeliverySummary({
         >
           <span className="text-[12px] font-semibold text-muted">배송 완료</span>
           <span className="mt-1 leading-none font-extrabold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
-            <span className="text-[30px]">{done}</span>
+            <span className="text-[28px]">{done}</span>
             <span className="ml-1 text-[14px] font-bold text-faint">/ {total}</span>
           </span>
         </button>
@@ -103,7 +103,7 @@ function Line({ dot, label, value, valueClass = "text-ink", onClick }: { dot: st
 }
 
 /** 원형 진행: 완료(남색) · 실패(분홍) · 남음(옅은 회청색), 가운데 완료 비율. 가는 선 */
-function Ring({ done, failed, total, size = 76 }: { done: number; failed: number; total: number; size?: number }) {
+function Ring({ done, failed, total, size = 66 }: { done: number; failed: number; total: number; size?: number }) {
   const R = 28;
   const W = 4.4;
   const CIRC = 2 * Math.PI * R;

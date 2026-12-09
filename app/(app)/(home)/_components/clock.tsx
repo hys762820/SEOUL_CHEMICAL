@@ -73,8 +73,8 @@ export function HeaderDateTime({ initial, dateLabel }: { initial: { h: number; m
         {month} {day}
         <span className="ml-2 text-brand-navy">{weekday}</span>
       </span>
-      {/* 시각: 숫자만 덩그러니 두지 않고 흰 알약 안에 시계 그림 · 오전/오후 · 시:분(12시간)으로(2026-12-09 담당자 요청) */}
-      <span className="inline-flex h-9 items-center gap-2 rounded-full bg-white pr-3.5 pl-2 shadow-[0_1px_2px_rgba(16,24,64,0.06)] ring-1 ring-[#e1e7f0]" aria-hidden="true">
+      {/* 시각: 시계 그림 · 오전/오후 · 시:분(12시간). 타원 바탕은 뺐다(2026-12-09 담당자 요청) */}
+      <span className="inline-flex items-center gap-2" aria-hidden="true">
         <span className="grid size-6 place-items-center rounded-full bg-[#eef2f9] text-brand-navy">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="9" />

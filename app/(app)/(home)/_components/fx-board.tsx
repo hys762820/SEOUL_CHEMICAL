@@ -83,7 +83,7 @@ export function FxBoard({ rates, appliedFrom, isSample, history }: { rates: FxRa
               <span className="flex flex-none items-center gap-1 whitespace-nowrap">
                 {diff !== null && diff !== 0 && (
                   <span
-                    className={`text-[11px] leading-none ${diff > 0 ? "text-[#d0352b]" : "text-[#2f6fd0]"}`}
+                    className={`text-[8.5px] leading-none ${diff > 0 ? "text-[#d0352b]" : "text-[#2f6fd0]"}`}
                     aria-label={`지난주보다 ${diff > 0 ? "오름" : "내림"}${pct !== null ? ` ${Math.abs(pct).toFixed(1)}%` : ""}`}
                     title={`지난주보다 ${fmt(Math.abs(diff), r.rate ?? 0)}원 ${diff > 0 ? "오름" : "내림"}`}
                   >
