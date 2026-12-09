@@ -53,3 +53,10 @@ export function checkReason(tons: number | null, tonPrice: number, itemMedian: n
   if (itemMedian && tonPrice > itemMedian * CHECK_MAX_TIMES_MEDIAN) return `톤당 값이 품목 중앙값의 ${CHECK_MAX_TIMES_MEDIAN}배 넘음`;
   return null;
 }
+
+/** 농도가 다른 물건이 한 품목에 섞이는 품목이면 알릴 문장. 아니면 null. */
+export function mixedGradeNote(itemName: string): string | null {
+  const name = itemName.replace(/\s/g, "");
+  if (!PRODUCT_GROUPS[2].some((word) => name.includes(word))) return null;
+  return "가성소다는 농도(4.5%~50%)가 다른 공고가 한 품목에 섞여 있어, 품목 전체로 낸 값은 농도에 따라 두세 배까지 다릅니다. 참고로만 보세요.";
+}

@@ -41,7 +41,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   await requireAllowedUser();
   const params = await searchParams;
   const raw = params.id;
-  const periodValue = String((Array.isArray(params.period) ? params.period[0] : params.period) ?? "");
   const id = Number(Array.isArray(raw) ? raw[0] : raw);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
@@ -120,7 +119,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             )}
           </Panel>
 
-          <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} periodValue={periodValue} />
+          <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} vatRatio={price.vatRatio} />
 
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">공고 정보</h2>

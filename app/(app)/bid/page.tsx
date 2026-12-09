@@ -71,7 +71,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const sort = one(params.sort) === "posted" ? ("posted" as const) : ("close" as const);
   const filter = { status: isReviewStatus(status) ? status : undefined, keyword: keyword || undefined, includeClosed, sort };
   const sideTab: SideTab = SIDE_TABS.find((t) => t.value === one(params.tab))?.value ?? "info";
-  const periodValue = one(params.period);
 
   const [items, notices, counts, runs, alerts] = await Promise.all([listItems(), listNoticesOfItems(filter, itemIds, now), countByStatus(now), getLastRuns(), listUnreadAlerts()]);
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
@@ -89,7 +88,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       sort: sort === "posted" ? sort : undefined,
       sel: selected ? String(selected.id) : undefined,
       tab: sideTab === "info" ? undefined : sideTab,
-      period: periodValue || undefined,
       ...change,
     };
     for (const [key, value] of Object.entries(merged)) if (value) next.set(key, value);
@@ -256,10 +254,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             <NoticeSidePanel
               notice={selected}
               tab={sideTab}
-              periodValue={periodValue}
               now={now}
               tabHref={(value) => href({ tab: value === "info" ? undefined : value })}
-              periodHref={(value) => href({ period: value })}
             />
           </Suspense>
         )}

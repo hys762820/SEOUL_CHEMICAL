@@ -59,17 +59,13 @@ function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
 export async function NoticeSidePanel({
   notice,
   tab,
-  periodValue,
   now,
   tabHref,
-  periodHref,
 }: {
   notice: NoticeRow;
   tab: SideTab;
-  periodValue: string;
   now: Date;
   tabHref: (tab: SideTab) => string;
-  periodHref: (period: string) => string;
 }) {
   const summary = await getSummary(notice.id);
   const confirmedTons = summary?.tons_confirmed_at ? summary.tons : null;
@@ -113,7 +109,7 @@ export async function NoticeSidePanel({
       {/* 공고나 탭이 바뀌면 key 가 달라져 이 칸의 스크롤이 맨 위로 돌아간다. */}
       <div key={`${notice.id}-${tab}`} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-xl px-[18px] pb-[18px] [scrollbar-gutter:stable]">
         {tab === "info" && <InfoTab notice={notice} now={now} summary={summary} />}
-        {tab === "price" && <PriceTab notice={notice} summary={summary} price={price} confirmedTons={confirmedTons} periodValue={periodValue} periodHref={periodHref} />}
+        {tab === "price" && <PriceTab notice={notice} summary={summary} price={price} confirmedTons={confirmedTons} />}
         {tab === "log" && <LogTab notice={notice} />}
       </div>
     </aside>
@@ -199,15 +195,11 @@ function PriceTab({
   summary,
   price,
   confirmedTons,
-  periodValue,
-  periodHref,
 }: {
   notice: NoticeRow;
   summary: Summary;
   price: ReturnType<typeof getNoticeTonPrice>;
   confirmedTons: number | null;
-  periodValue: string;
-  periodHref: (period: string) => string;
 }) {
   // 조달청 수량과 공고서 수량이 다르면 조달청 수량으로 낸 톤당 단가가 틀릴 수 있다. 톤수를 확인한 공고는 그 톤수로 계산하므로 알리지 않는다.
   const quantityCell = buildConditions(notice, summary?.fields ?? null)
@@ -257,7 +249,7 @@ function PriceTab({
       </Section>
 
       <div className="mt-4 border-t border-line-soft pt-3">
-        <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} periodValue={periodValue} periodHref={periodHref} bare />
+        <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} vatRatio={price.vatRatio} bare />
       </div>
     </>
   );
