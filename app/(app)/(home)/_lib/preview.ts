@@ -4,7 +4,7 @@
 import type { DeliveryToday } from "../../quote/delivery/_lib/public";
 
 /** 배차 시간대 줄의 한 곳(배차 함수에 시각·상태가 생기면 같은 모양으로 받는다) */
-export type DeliveryStop = { time: string; place: string; status: "done" | "failed" | "pending" };
+export type DeliveryStop = { time: string; place: string; status: "done" | "failed" | "pending"; /** 맡은 기사(오늘 현황 팝업에 보임) */ driver?: string };
 
 /** 기사별 오늘 회전 하나(배차 담당에게 이 모양으로 요청, home.md). 예시 화면은 가명 */
 export type DeliveryTrip = {
@@ -28,14 +28,14 @@ export type DeliveryTrip = {
 
 export function previewDelivery(today: string): DeliveryToday & { stops_: DeliveryStop[]; trips_: DeliveryTrip[] } {
   const stops_: DeliveryStop[] = [
-    { time: "08:30", place: "A-1 아파트", status: "done" },
-    { time: "09:40", place: "A-2 아파트", status: "done" },
-    { time: "10:50", place: "B-1 아파트", status: "done" },
-    { time: "11:30", place: "B-2 아파트", status: "failed" },
-    { time: "13:10", place: "C-1 아파트", status: "done" },
-    { time: "14:00", place: "C-2 아파트", status: "pending" },
-    { time: "15:20", place: "D-1 아파트", status: "pending" },
-    { time: "16:30", place: "D-2 아파트", status: "pending" },
+    { time: "08:30", place: "A-1 아파트", status: "done", driver: "기사 A" },
+    { time: "09:40", place: "A-2 아파트", status: "done", driver: "기사 A" },
+    { time: "10:50", place: "B-1 아파트", status: "done", driver: "기사 A" },
+    { time: "11:30", place: "B-2 아파트", status: "failed", driver: "기사 B" },
+    { time: "13:10", place: "C-1 아파트", status: "done", driver: "기사 B" },
+    { time: "14:00", place: "C-2 아파트", status: "pending", driver: "기사 B" },
+    { time: "15:20", place: "D-1 아파트", status: "pending", driver: "기사 C" },
+    { time: "16:30", place: "D-2 아파트", status: "pending", driver: "기사 C" },
   ];
   return {
     date: today,

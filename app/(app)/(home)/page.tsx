@@ -61,25 +61,23 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
         </div>
 
-        <div className={`grid ${GAP} min-[1100px]:flex-1 min-[1100px]:grid-cols-3`}>
-          {/* 왼쪽 2칸: 업계 주요 뉴스(위) · 규제와 입찰(아래 나란히) */}
-          <div className={`flex min-w-0 flex-col ${GAP} min-[1100px]:col-span-2`}>
-            <Suspense fallback={<CardSkeleton icon="news" title="업계 주요 뉴스" />}>
-              <NewsCard delay={120} />
+        {/* 가운데(넓은 화면): 3열 × 2줄. 왼쪽 2칸 = 뉴스(위) · 규제와 입찰(아래), 오른쪽 1칸 = 오늘 배차(두 줄).
+            배차 카드는 줄을 나눠 받아(subgrid) 하늘 바탕 요약의 아래 끝이 뉴스 카드 아래 끝과 맞는다(2026-12-09 담당자 요청) */}
+        <div className={`grid ${GAP} min-[1100px]:flex-1 min-[1100px]:grid-cols-3 min-[1100px]:grid-rows-[auto_minmax(0,1fr)]`}>
+          <Suspense fallback={<CardSkeleton icon="news" title="업계 주요 뉴스" className="min-[1100px]:col-span-2" />}>
+            <NewsCard delay={120} className="min-w-0 min-[1100px]:col-span-2" />
+          </Suspense>
+          <div className={`grid ${GAP} min-[721px]:grid-cols-2 min-[1100px]:col-span-2`}>
+            <Suspense fallback={<CardSkeleton icon="regulation" title="규제 동향" />}>
+              <RegulationCard delay={200} />
             </Suspense>
-            <div className={`grid flex-1 ${GAP} min-[721px]:grid-cols-2`}>
-              <Suspense fallback={<CardSkeleton icon="regulation" title="규제 동향" />}>
-                <RegulationCard delay={200} />
-              </Suspense>
-              <Suspense fallback={<CardSkeleton icon="bid" title="나라장터 입찰" />}>
-                <BidCard delay={280} />
-              </Suspense>
-            </div>
+            <Suspense fallback={<CardSkeleton icon="bid" title="나라장터 입찰" />}>
+              <BidCard delay={280} />
+            </Suspense>
           </div>
-
-          {/* 오른쪽 1칸: 오늘 배차(세로로 길게) */}
-          <Suspense fallback={<CardSkeleton icon="delivery" title="오늘 배차" />}>
-            <DeliveryTodayCard preview={preview} delay={360} />
+          {/* 오른쪽 1칸: 오늘 배차(두 줄 차지) */}
+          <Suspense fallback={<CardSkeleton icon="delivery" title="오늘 배차" className="min-[1100px]:col-start-3 min-[1100px]:row-span-2 min-[1100px]:row-start-1" />}>
+            <DeliveryTodayCard preview={preview} delay={360} className="min-[1100px]:col-start-3 min-[1100px]:row-span-2 min-[1100px]:row-start-1" />
           </Suspense>
         </div>
       </div>

@@ -45,10 +45,10 @@ function BidBody({ bid }: { bid: BidNewNotices }) {
         muted={total === 0}
         detail={
           <>
-            {/* 오늘 · 어제를 규제 카드처럼 색 표시로(2026-12-09 담당자 요청): 오늘 파랑 · 어제 보라, 글자는 검정 */}
+            {/* 오늘 · 어제를 규제 카드처럼 색 표시로(2026-12-09 담당자 요청): 오늘 연두 · 어제 노랑, 글자는 검정(2026-12-09 담당자 요청: 보라 빼기) */}
             <span className="inline-flex flex-wrap items-center gap-1.5">
-              <KindChip label="오늘" count={bid.today.count} chip="border-[#c9d9fa] bg-[#ebf2fe]" dot="bg-[#2f6fd0]" href="/bid" />
-              <KindChip label="어제" count={bid.yesterday.count} chip="border-[#dcd2f7] bg-[#f5f1fe]" dot="bg-[#7a5cd0]" href="/bid" />
+              <KindChip label="오늘" count={bid.today.count} chip="border-[#cfe6a8] bg-[#f2f9e6]" dot="bg-[#7cbf2f]" href="/bid" />
+              <KindChip label="어제" count={bid.yesterday.count} chip="border-[#f0dc85] bg-[#fdf7d9]" dot="bg-[#e6bb12]" href="/bid" />
               {bid.isSample && <span className="text-faint">샘플 자료(조달청 인증키 없음)</span>}
             </span>
           </>

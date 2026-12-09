@@ -105,6 +105,7 @@ export function Card({
   icon,
   title,
   meta,
+  lead,
   action,
   href,
   linkLabel,
@@ -116,6 +117,11 @@ export function Card({
   icon: IconName;
   title: string;
   meta?: React.ReactNode;
+  /**
+   * 머리와 함께 위 칸에 두는 내용(넓은 화면에서 카드가 두 줄을 차지할 때, 위 칸 아래 끝을 옆 카드 아래 끝에 맞춘다).
+   * 주면 카드가 grid-rows-subgrid 가 되어 [머리 + lead] / [children] 두 칸으로 나뉜다. 부르는 쪽이 row-span-2 를 준다.
+   */
+  lead?: React.ReactNode;
   /** 머리 오른쪽, › 앞에 두는 작은 버튼(예: 배차 카드의 '예시 화면') */
   action?: React.ReactNode;
   href: string;
@@ -126,21 +132,31 @@ export function Card({
   delay?: number;
   children: React.ReactNode;
 }) {
+  const head = (
+    <header className="mx-5 flex items-center gap-2 border-b border-[#eef1f6] pt-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)] pb-3">
+      <Icon name={icon} size={18} className="text-brand-navy" />
+      <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
+      <span className="ml-auto min-w-0 truncate text-[11.5px] text-faint">{meta}</span>
+      {action}
+      <OpenLink href={href} label={linkLabel} external={external} />
+    </header>
+  );
   return (
     <section
-      className={`group/card ${SHELL} transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-0.5 hover:border-[#d3dcec] hover:shadow-[0_1px_2px_rgba(16,24,64,0.04),0_24px_48px_-24px_rgba(16,24,64,0.32)] motion-reduce:hover:translate-y-0 ${styles.reveal} ${className}`}
+      className={`group/card ${SHELL} transition-[transform,border-color,box-shadow] duration-300 hover:-translate-y-0.5 hover:border-[#d3dcec] hover:shadow-[0_1px_2px_rgba(16,24,64,0.04),0_24px_48px_-24px_rgba(16,24,64,0.32)] motion-reduce:hover:translate-y-0 ${styles.reveal} ${lead ? "min-[1100px]:grid min-[1100px]:grid-rows-subgrid" : ""} ${className}`}
       style={{ animationDelay: `${delay}ms` }}
     >
       {/* 위아래 여백은 화면이 낮으면 조금 줄인다(730px 12px → 16px). 홈이 스크롤 없이 한 화면에 들어오게 */}
       {/* 머리 밑에 구분선(2026-12-08 담당자 요청: 모든 카드 같게) */}
-      <header className="mx-5 flex items-center gap-2 border-b border-[#eef1f6] pt-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)] pb-3">
-        <Icon name={icon} size={18} className="text-brand-navy" />
-        <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
-        <span className="ml-auto min-w-0 truncate text-[11.5px] text-faint">{meta}</span>
-        {action}
-        <OpenLink href={href} label={linkLabel} external={external} />
-      </header>
-      <div className="flex min-h-0 flex-1 flex-col px-5 pt-2.5 pb-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)]">{children}</div>
+      {lead ? (
+        <div className="flex min-h-0 flex-col">
+          {head}
+          <div className="flex min-h-0 flex-1 flex-col px-5 pt-2.5">{lead}</div>
+        </div>
+      ) : (
+        head
+      )}
+      <div className={`flex min-h-0 flex-1 flex-col px-5 pb-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)] ${lead ? "pt-0 max-[1099px]:pt-4" : "pt-2.5"}`}>{children}</div>
     </section>
   );
 }
