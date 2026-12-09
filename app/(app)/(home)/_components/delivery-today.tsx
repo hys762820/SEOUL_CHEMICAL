@@ -61,7 +61,8 @@ export async function DeliveryTodayCard({ className = "", preview = false, delay
                 trips={d.trips_}
                 href={d.href}
               />
-              <div className="mt-3 border-t border-line-soft pt-2.5">
+              {/* 요약 칸은 늘리지 않고(2026-12-09: 면적 줄임) 남는 높이에서 시간대를 위아래 가운데에 */}
+              <div className="mt-3 flex flex-1 flex-col justify-center border-t border-line-soft py-1.5">
                 <DeliveryTimeline stops={d.stops_ ?? []} href={d.href} />
               </div>
             </>

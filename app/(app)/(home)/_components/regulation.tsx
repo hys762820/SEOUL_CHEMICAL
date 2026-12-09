@@ -64,12 +64,12 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
 /** 규제 종류별 표시 색 */
 // 2026-12-09 담당자 요청: 규제 변경 주황 · 법령 변경 분홍(환경설정 '사용 중' 표시와 같은 색) · 새 해외 문서 청록.
 //   글자는 검정(text-ink), 바탕 없이 점 색으로만 종류를 나눈다(사이는 세로선).
-// 타원 바탕색(2026-12-09 담당자 요청으로 다시): 규제 변경 주황 · 법령 변경 분홍 · 새 해외 문서 청록, 글자는 검정
-const KIND_COLOR: Record<string, { dot: string; chip: string }> = {
-  regulation: { dot: "bg-[#ec7a1c]", chip: "border-[#f6d2b0] bg-[#fff5ec]" },
-  law: { dot: "bg-[#e0457b]", chip: "border-[#f7c6d7] bg-[#fde8ef]" },
-  overseas: { dot: "bg-[#1fa085]", chip: "border-[#bfe6dc] bg-[#eefaf6]" },
-  default: { dot: "bg-[#e0457b]", chip: "border-[#f7c6d7] bg-[#fde8ef]" },
+// 점 색: 규제 변경 주황 · 법령 변경 분홍 · 새 해외 문서 연두(2026-12-09 담당자 요청: 짙은 녹색 → 연두). 바탕 없이 한 줄
+const KIND_COLOR: Record<string, { dot: string }> = {
+  regulation: { dot: "bg-[#ec7a1c]" },
+  law: { dot: "bg-[#e0457b]" },
+  overseas: { dot: "bg-[#7cbf2f]" },
+  default: { dot: "bg-[#e0457b]" },
 };
 
 /** 요약 한 줄: 최근 7일 바뀐 규제 건수 */
@@ -87,10 +87,10 @@ function Changes({ summary }: { summary: RegulationSummary }) {
           <span className={`font-semibold ${TONE.good}`}>✓ 바뀐 규제가 없습니다</span>
         ) : (
           // 바뀐 종류를 색 표시로(2026-12-08 담당자 요청: 더 잘 보이게). 누르면 그 탭
-          <span className={CHIP_ROW}>
+          <span className={`${CHIP_ROW} flex-nowrap`}>
             {summary.cards.map((c) => {
               const color = KIND_COLOR[c.key] ?? KIND_COLOR.default;
-              return <KindChip key={c.key} label={c.title} count={c.count} dot={color.dot} chip={color.chip} href={c.href} />;
+              return <KindChip key={c.key} label={c.title} count={c.count} dot={color.dot} href={c.href} />;
             })}
           </span>
         )

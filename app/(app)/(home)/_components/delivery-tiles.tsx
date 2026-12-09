@@ -60,7 +60,7 @@ export function DeliverySummary({
   const count: Record<Key, number> = { all: total, routes, failed, unsent };
   return (
     <>
-      <div className="grid flex-1 grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3">
+      <div className="grid max-h-[128px] flex-1 grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-2.5">
         <div className="flex justify-center">
           <Ring done={done} failed={failed} total={total} />
         </div>
@@ -70,13 +70,13 @@ export function DeliverySummary({
           aria-haspopup="dialog"
           className="group flex cursor-pointer flex-col items-center justify-center self-stretch border-x border-[#dde4ef] px-2 outline-none focus-visible:ring-2 focus-visible:ring-brand-sky"
         >
-          <span className="text-[12.5px] font-semibold text-muted">배송 완료</span>
-          <span className="mt-1.5 leading-none font-extrabold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
-            <span className="text-[38px]">{done}</span>
-            <span className="ml-1 text-[16px] font-bold text-faint">/ {total}</span>
+          <span className="text-[12px] font-semibold text-muted">배송 완료</span>
+          <span className="mt-1 leading-none font-extrabold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
+            <span className="text-[30px]">{done}</span>
+            <span className="ml-1 text-[14px] font-bold text-faint">/ {total}</span>
           </span>
         </button>
-        <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-4 gap-y-1 text-[12.5px]">
+        <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-3.5 gap-y-0.5 text-[11.5px]">
           <Line dot="#9aa6bb" label="오늘 회전" value={`${routes}회전`} onClick={() => setOpen("routes")} />
           <Line dot={C.failed} label="배송실패" value={`${failed}`} valueClass={failed > 0 ? "text-[#c2346a]" : "text-faint"} onClick={() => setOpen("failed")} />
           <Line dot="#f0a43a" label="미전달" value={`${unsent}회전`} valueClass={unsent > 0 ? "text-[#a86200]" : "text-faint"} onClick={() => setOpen("unsent")} />
@@ -103,9 +103,9 @@ function Line({ dot, label, value, valueClass = "text-ink", onClick }: { dot: st
 }
 
 /** 원형 진행: 완료(남색) · 실패(분홍) · 남음(옅은 회청색), 가운데 완료 비율. 가는 선 */
-function Ring({ done, failed, total, size = 86 }: { done: number; failed: number; total: number; size?: number }) {
+function Ring({ done, failed, total, size = 76 }: { done: number; failed: number; total: number; size?: number }) {
   const R = 28;
-  const W = 3.6;
+  const W = 4.4;
   const CIRC = 2 * Math.PI * R;
   const part = (n: number) => (total > 0 ? (n / total) * CIRC : 0);
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
