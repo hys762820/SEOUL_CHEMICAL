@@ -5,7 +5,7 @@ import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import { KTC_INVEST_LABEL, KTC_INVEST_URL } from "../_lib/antidumping-view";
 import { SOURCE_INFO } from "../_lib/change-words";
 import { foodSpecView, ghsView, imdgLine } from "../_lib/chem-extra-view";
-import { ruleItemNames } from "../_lib/law-items";
+import { feedImportNote, ruleItemNames } from "../_lib/law-items";
 import type { ItemDetail } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { AlertSwitch, ItemSettingsPanel } from "./item-settings-panel";
@@ -125,6 +125,7 @@ export function ItemDetailView({
   // 다른 이름(고시에서 확인한 이름 + 70단계 다른 이름), 짧은 것부터("수산화나트륨 · 수산화나트륨액")
   const otherNames = (ruleItemNames().get(item.no) ?? []).filter((n) => n !== item.nameKo).sort((a, b) => a.length - b.length);
   const hsMissing = d.slots.some((s) => s.enabled && !s.inHsList);
+  const feedNote = feedImportNote(item.no);
   const recentHref = viewHref(view, { tab: "changes", item: item.no, period: 7, from: null, to: null, kind: null, type: null, applies: null, sort: "new" });
   const allHref = viewHref(view, { tab: "changes", item: item.no, period: "all", from: null, to: null, kind: null, type: null, applies: null, sort: "new" });
 
@@ -335,6 +336,13 @@ export function ItemDetailView({
               </table>
             </div>
           </>
+        )}
+        {/* 80단계: 사료검사기준 별표 5 수입신고 대상(세관장확인 표와 따로, 사료로 수입할 때만) */}
+        {feedNote && (
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2 border-t border-line-soft pt-2 text-[13px] text-ink">
+            <span className="rounded border border-[#367fa1] px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-[#367fa1]">용도에 따라</span>
+            <span className="min-w-0 break-words">{feedNote}</span>
+          </p>
         )}
       </Box>
 

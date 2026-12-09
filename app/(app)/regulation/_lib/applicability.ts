@@ -56,6 +56,8 @@ export const USE_DEPENDENT_RULES: readonly string[] = [
   "식품첨가물의 기준 및 규격",
   "식품의 기준 및 규격",
   "기구 및 용기·포장의 기준 및 규격",
+  // 2026-12-09(80단계): 사료로 수입할 때만(별표 5 수입신고 대상)
+  "사료검사기준",
 ];
 
 /** 세관장확인 한 줄(코드 + 법령 이름)의 해당 여부. */
@@ -90,7 +92,7 @@ export function usageQuestion(lawName: string, itemName: string): string {
   const iga = `${n}${josa(n, "이", "가")}`;
   if (law === "수입식품안전관리 특별법") return `이번에 수입하는 ${eul} 식품·식품첨가물(또는 식품 포장재)로 쓰나요?`;
   if (law === "약사법") return `이번에 수입하는 ${eul} 의약품 원료로 쓰나요?`;
-  if (law === "사료관리법") return `이번에 수입하는 ${eul} 사료로 쓰나요?`;
+  if (law === "사료관리법" || law === "사료검사기준") return `이번에 수입하는 ${eul} 사료로 쓰나요?`;
   if (law === "화장품법") return `이번에 수입하는 ${iga} 화장품 원료용인가요?`;
   if (law === "폐기물의 국가 간 이동 및 그 처리에 관한 법률") return `이번에 수입하는 ${iga} 폐기물(재활용 원료 포함)로 들어오나요?`;
   if (law === "비료 공정규격 설정") return `이번에 수입하는 ${eul} 비료(원료 포함)로 쓰나요?`;

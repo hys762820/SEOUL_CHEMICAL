@@ -17,6 +17,7 @@ import { loadItemList } from "./item-list";
 import { findRevisionCause, revisionCauseText } from "./law-check";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { isGazetteField } from "./gazette-view";
+import { FEED_RULE, isFeedImportField } from "./feed-view";
 import { IMPFOOD_FAIL_FIELD, IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } from "./mfds-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { HS_CODE_DATASET_ID } from "../_adapters/data-go-kr-catalog";
@@ -116,6 +117,14 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
     out.hint = row.field.endsWith(DESIGNATION_BROAD_FIELD)
       ? "우리 품목이 아닌 물질이 이 판에서 새로 지정되거나 해제된 수입니다(화학 전반). 물질 목록은 원문 별표를 확인하세요."
       : "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다. 함량 기준은 원문 별표를 확인하세요.";
+    return out;
+  }
+
+  // ---- 사료검사기준 별표 5 비교 줄(2026-12-09, 80단계): 지금 고시 원문 ----
+  if (isFeedImportField(row.field)) {
+    out.sourceName = "국가법령정보 행정규칙(농림축산식품부 사료검사기준 [별표 5] 수입신고대상 사료의 품목)";
+    out.links.push({ label: "사료검사기준 원문 (국가법령정보센터)", url: lawPageUrl("admrul", FEED_RULE) });
+    out.hint = "고시 별표 5(수입신고대상 사료의 품목)에서 이 품목 HS 가 새로 들어오거나 빠진 것입니다. 사료로 수입할 때만 해당합니다.";
     return out;
   }
 

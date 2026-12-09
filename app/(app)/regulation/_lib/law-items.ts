@@ -73,6 +73,21 @@ export async function loadChemLists(
 /** 품목을 정해 두지 않고 모든 품목에 "용도에 따라"로 보이는 감시 고시(2026-12-08, 60단계: 회사가 품목을 여러 용도로 판다) */
 const ALL_ITEMS_BY_USE: readonly string[] = ["식품의 기준 및 규격", "기구 및 용기·포장의 기준 및 규격"];
 
+/**
+ * 사료검사기준 [별표 5] 수입신고대상 사료의 품목(2026-12-09, 80단계). 제2026-98호(2026-10-26) 별표 pdf 를 feed-inspection.ts 로 읽어
+ * 우리 품목 HS 6자리와 맞은 줄. 품목 상세 "수입할 때 필요한 것" 아래 한 줄(feedImportNote)과 관련 품목에 쓴다.
+ * 고시가 개정되면 변경 내역에 별표 5 비교 줄이 자동으로 나온다. 이 표는 그때 사람이 고친다.
+ */
+const FEED_IMPORT_ITEMS: readonly { no: number; reason: string }[] = [
+  { no: 10, reason: "사료로 수입하면 사료 수입신고 대상(사료검사기준 별표 5: 2827.31-0000 마그네슘 염화물)" },
+  { no: 11, reason: "사료로 수입하면 사료 수입신고 대상(사료검사기준 별표 5: 2832.10-9000 기타 아황산염과 티오황산염)" },
+];
+
+/** 품목 상세에 보일 사료 수입신고 한 줄(없으면 null) */
+export function feedImportNote(itemNo: number): string | null {
+  return FEED_IMPORT_ITEMS.find((x) => x.no === itemNo)?.reason ?? null;
+}
+
 const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string }[]; note?: string }>> = {
   // 할당관세(2026-12-07, 50단계): 별표(시행 2026-07-01 판)를 tariff-quota.ts 로 읽어 세율이 있는 항목 중 우리 품목 HS 와 맞은 것.
   // 규정이 개정되면 메일 "확인할 것"과 변경 내역 상세에 새 판의 대상 품목이 자동으로 나온다. 이 표는 그때 사람이 고친다.
@@ -123,6 +138,11 @@ const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string 
       { no: 28, reason: "고시 첨부 PDF: 히드록시프로필메틸셀룰로스(Hydroxypropylmethyl Cellulose) 464/9004-65-3" },
     ],
     note: "고시 첨부 PDF 확인(2026-12-04, 제2026-50호). 고시가 개정되면 다시 확인합니다.",
+  },
+  // 80단계: 별표 5 수입신고대상 사료의 품목(아래 FEED_IMPORT_ITEMS)
+  사료검사기준: {
+    items: [...FEED_IMPORT_ITEMS],
+    note: "제2026-98호(2026-10-26) 별표 5 기준. 고시가 개정되면 변경 내역에 별표 5 비교 결과가 나옵니다.",
   },
 };
 

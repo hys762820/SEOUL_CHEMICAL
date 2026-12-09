@@ -4,6 +4,16 @@
 
 ## 화면
 
+- **2026-12-09(80단계) 사료검사기준 고시 감시 + [별표 5] 수입신고대상 사료의 품목 비교**(migration 없음, 새 source 값 없음, 79단계 조사 결과)
+  - 감시 목록(`law-watch.ts` ADMIN_RULES)에 「사료검사기준」(농림축산식품부고시, 행정규칙ID 34757, 지금 판 제2026-98호 2026-10-26 발령·시행). 해당 여부 "용도에 따라"(applicability.ts).
+  - 별표 5 읽기(`feed-inspection.ts`): 행정규칙 본문 조회의 별표 pdf(원본은 옛 hwp 라 못 읽음) → unpdf(저장소에 이미 있는 패키지) → HS 4자리 머리 + 칸 2·2·2(짧은 줄은 오른쪽 칸부터 바꿈)
+    → 10자리. 우리 품목 hs6 = 표 HS 앞 6자리. 지금 판 85줄 중 10. 염화마그네슘(2827.31-0000 마그네슘 염화물)·11. 중아황산소다(2832.10-9000 기타 아황산염과 티오황산염).
+  - 개정되면(run-check.ts 법령 단계, 할당관세 규정과 같은 자리) 앞 판·새 판 별표 5 비교: "고시 개정" 줄은 그대로 + 비교 줄(field "사료 수입신고 대상(사료검사기준 별표 5)",
+    추가/삭제, item_no·key = HS 10자리, 용도에 따라). 별표를 못 열면 "고시 개정" 줄 둘째 줄에 원문 확인 안내(`feed-view.ts FEED_OPEN_FAIL_NOTE`, law-note.ts 가 둘째 줄로 봄).
+  - 품목 상세 "수입할 때 필요한 것" 아래 한 줄(`law-items.ts feedImportNote`, 관련 품목 표 RULE_ITEMS 사료검사기준과 같은 값): "사료로 수입하면 사료 수입신고 대상(사료검사기준 별표 5: …)".
+  - 따로 돌리기 `run-feed-check.mjs`(기본 지금 판, `--history --since=` 판마다 앞 판과 비교, `--write` 승인 뒤). 2026-12-09 dry-run: 올해 판 1개(2026-10-26)
+    ↔ 앞 판 2023-11-20: 두 판 모두 우리 품목 2줄, 변경 0줄. 2019년 이전 판은 별표 pdf 링크가 없어 "열지 못함".
+
 - **2026-12-09(78단계) 수입식품정보마루 3개 목록**(migration 없음, 새 source 값 없음 — 77단계와 같이 변경 내역 'law' 줄, field "통관단계 검사지시"·"수입식품 부적합"·"수입금지제품")
   - 목록(`_adapters/impfood/`): 검사지시 `/CFCII02F01/getCntntsList`, 수입금지 `/CFCII03F01/getCntntsList`(page·limit·cntntsView=list·searchCondition·searchInpText),
     부적합 `/CFCEE01F01`(srchClassCd=5 식품첨가물). 상세 `/CFCII02F02|CFCII03F02/getCntntsDetail?cntntsSn=`. 부적합은 상세 없이 카드 칸(제품명·품목명·제조국가·제조/수출회사·위반내역·부적합일자).

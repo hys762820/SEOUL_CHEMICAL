@@ -16,6 +16,7 @@ import type { LawItems } from "./change-words";
 import { HS_TABLE_RULE } from "./law-watch";
 import { GAZETTE_AD_FIELD, isGazetteField } from "./gazette-view";
 import { IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } from "./mfds-view";
+import { isFeedImportField } from "./feed-view";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { isLong, shorten } from "./line-diff";
@@ -204,6 +205,19 @@ export function buildRegulationAlert(opts: {
         href: changeLink("changes", "hs", ref),
         short: `${itemNameOnly(c)} HS 코드 변경`,
         rank: 2,
+      });
+      continue;
+    }
+    // 1. 사료검사기준 별표 5 비교 줄(80단계): 우리 품목 HS 가 수입신고 대상에 새로 들어오거나 빠짐
+    if (c.source === "law" && isFeedImportField(c.field)) {
+      const removed = c.change_type === "삭제";
+      const what = removed ? `${(c.before_value ?? "").replace(/ · 사료로 수입하면 수입신고 대상$/, "")} — 수입신고 대상에서 빠짐` : (c.after_value ?? "").split(" · ")[0];
+      lines.push({
+        section: 1,
+        text: `사료검사기준 별표 5(수입신고대상 사료의 품목): ${what}.${removed ? "" : " 사료로 수입하면 수입신고 대상입니다."}${c.revised_on ? ` 발령 ${c.revised_on}.` : ""}`,
+        href: changeLink("changes", "law", ref),
+        short: `${c.item_no != null ? `${c.item_no}번 품목 ` : ""}사료 수입신고 대상 ${removed ? "제외" : "추가"}`,
+        rank: 1,
       });
       continue;
     }

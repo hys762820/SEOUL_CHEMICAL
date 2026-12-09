@@ -53,6 +53,7 @@ import type { RevisionCause } from "./law-check";
 import { loadOverseasAlertDocs, overseasMailSince } from "./overseas-screen";
 import type { DbLawRow } from "./law-check";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
+import { FEED_OPEN_FAIL_NOTE, FEED_RULE, FEED_TABLE_LABEL, feedChanges, feedDiff, feedItemHits, loadFeedTable } from "./feed-inspection";
 import { QUOTA_TABLE_LABEL, TARIFF_QUOTA_LAW, loadQuotaHits, quotaChangeNotice, quotaRevisionDecision } from "./tariff-quota";
 import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState, newDesignationChanges } from "./chem-designation";
 import { loadLawItems } from "./law-items";
@@ -952,6 +953,23 @@ async function runLawStep(ctx: {
         } catch (e) {
           log(`개정 이유를 받지 못해 품목 표시 없이 둡니다(${c.name_ko}): ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`);
         }
+      }
+    }
+    // 80단계: 사료검사기준 개정 → 앞 판·새 판 [별표 5] 수입신고대상 사료의 품목에서 우리 품목 HS 가 새로 생기거나 빠졌는지(feed-inspection.ts,
+    // 본문 조회 2번 + pdf 2번). "고시 개정" 줄은 그대로 두고 비교 줄을 더한다. 별표를 못 열면 "고시 개정" 줄 둘째 줄에 원문 확인 안내만
+    const fi = plan.changes.find((c) => c.source === "law" && c.name_ko === FEED_RULE);
+    const fu = plan.update.find((u) => u.version.name === FEED_RULE && u.changed);
+    const fOld = fu ? existing.find((r) => r.id === fu.id) : undefined;
+    if (fi && fu && fOld && adapter.source === "real") {
+      try {
+        const before = feedItemHits(await loadFeedTable(adapter, fOld.versionKey), ctx.items);
+        const after = feedItemHits(await loadFeedTable(adapter, fu.version.versionKey), ctx.items);
+        const extra = feedChanges(feedDiff(before, after), fu.version);
+        plan.changes.push(...extra);
+        log(`${FEED_TABLE_LABEL}: 앞 판 우리 품목 ${before.length}줄 → 새 판 ${after.length}줄, 변경 ${extra.length}줄`);
+      } catch (e) {
+        fi.after_value = withLawNote(String(fi.after_value ?? ""), FEED_OPEN_FAIL_NOTE);
+        log(`${FEED_TABLE_LABEL}를 열지 못해 "고시 개정" 줄에 원문 확인 안내만 붙입니다: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`);
       }
     }
     result.changes = plan.changes;

@@ -186,6 +186,9 @@ export function ChangeDetailBody({
             >
               {hazmatKind(c.field, c.beforeValue, c.afterValue) === "등급 변경" ? "해상 위험물 등급 변경" : `위험물 ${hazmatKind(c.field, c.beforeValue, c.afterValue)}`}
             </span>
+          ) : info.isLaw && c.lawNote && /^별표 /.test(c.lawNote) ? (
+            // 80단계: 사료검사기준 별표 5 를 못 연 개정 줄의 원문 확인 안내(긴 글이라 줄바꿈되는 안내 글로)
+            <span className="text-[12px] text-ink">{c.lawNote}</span>
           ) : info.isLaw && c.lawNote ? (
             // 70단계: 개정 이유에 우리 품목이 나오면 "품목 직접 관련: ○○", 아니면 "법령 전체 개정"
             <span className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${c.lawNote === "법령 전체 개정" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
