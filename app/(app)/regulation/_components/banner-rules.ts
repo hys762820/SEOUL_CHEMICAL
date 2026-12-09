@@ -19,8 +19,17 @@ export function buildBanners(opts: {
   now: Date;
   hsApiMissing?: { text: string; custom: boolean }[]; // text = "코드(번호. 품명)", custom = 추가 품목
   unwatchedLaws?: string[]; // 법령 이름
+  gazetteMissedFrom?: string | null; // 83단계: 60일을 넘게 관보를 받지 못한 첫날(gazette.ts loadGazetteGap)
 }): Banner[] {
   const banners: Banner[] = [];
+  if (opts.gazetteMissedFrom) {
+    const [, m, d] = opts.gazetteMissedFrom.split("-").map(Number);
+    banners.push({
+      key: "gazette-gap",
+      text: `관보를 ${m}월 ${d}일부터 받지 못했습니다. 매일 확인이 60일 넘게 멈춰 최근 60일 치만 다시 받았어요. 그 사이 관보 공고·예고는 원문에서 확인해 주세요.`,
+      strong: true,
+    });
+  }
   if (opts.hsApiMissing?.length) {
     banners.push({
       key: "hs-api-missing",

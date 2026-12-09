@@ -82,7 +82,8 @@ import { getAgencyNoticesAdapter } from "../_adapters/agency-notices";
 import { AGENCY_RUN_SOURCE, agencyDailySince, applyAgencyNotices, fetchAgencyDaily, planAgencyNotices } from "./agency-notices";
 import type { RunRecord } from "./failure-streak";
 import { getGazetteAdapter } from "../_adapters/gazette";
-import { applyGazette, fetchGazetteDaily, planGazette } from "./gazette";
+import { applyGazette, fetchGazetteDaily, gazetteDailyRange, planGazette } from "./gazette";
+import { applyGazetteNotices, gazetteNoticeAlerts, planGazetteNotices } from "./gazette-notices";
 import { GAZETTE_RUN_SOURCE } from "./gazette-view";
 import { getMfdsBoardAdapter } from "../_adapters/mfds-board";
 import { applyMfds, fetchMfdsRss, mfdsDailySince, mfdsItems, planMfds } from "./mfds-posts";
@@ -610,7 +611,11 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     // 알림 꺼진 품목의 변경 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
     const alertChanges = allChanges.filter((c) => c.item_no == null || !alertsOff.has(c.item_no));
     // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
-    const lawNotices = [...noticeStep.newNotices, ...agency.newNotices];
+    // 83단계: 관보 예고도. 같은 예고(종류·법령·예고명)가 둘 다에 있으면 마감일을 아는 쪽 하나만(저장하는 실행은 관보 단계가 먼저 돌아 법제처 쪽이 "채움"이 된다)
+    const noticeKey = (n: AlertLawNotice) => `${n.kind}|${n.lawName ?? ""}|${n.title.replace(/[「」｢｣\s]/g, "")}`;
+    const lawNotices = [...noticeStep.newNotices, ...agency.newNotices, ...gazette.newNotices].filter(
+      (n, i, all) => all.findIndex((x) => noticeKey(x) === noticeKey(n)) === i,
+    );
     const lawItems =
       db && (alertChanges.some((c) => c.source === "law") || lawNotices.length > 0) ? await loadLawItems(db).catch(() => undefined) : undefined;
     // 타법개정 판(53단계): 바뀌게 한 법령을 찾는다(그런 줄마다 목록 1번). 실패하면 "다른 법 개정에 따라 바뀜"만
@@ -1090,7 +1095,7 @@ type AgencyStepResult = { newNotices: AlertLawNotice[]; found: number; record: b
 /** 식약처·관세청 첫 쪽, 농진청 "행정예고" 검색 첫 쪽(agency-notices.ts). 기관 하나가 막혀도 나머지는 계속, 실패는 기록. 오류는 밖으로 던지지 않는다 */
 // ---- 전자관보 단계(2026-12-05, 37단계) ----
 
-type GazetteStepResult = { mailChanges: Change[]; found: number; record: boolean; success: boolean; errorText?: string; note: string };
+type GazetteStepResult = { mailChanges: Change[]; newNotices: AlertLawNotice[]; found: number; record: boolean; success: boolean; errorText?: string; note: string };
 
 /**
  * 전자관보 "관보 목록 정보" 전날~오늘 발행분 1번(gazette.ts). 고른 공고 중 새 줄만 표·변경 내역에 넣고(dry-run 이 아니면),
@@ -1105,7 +1110,7 @@ async function runGazetteStep(ctx: {
   progress?: (text: string) => void;
 }): Promise<GazetteStepResult> {
   const { db, dryRun, startedAt, log } = ctx;
-  const out: GazetteStepResult = { mailChanges: [], found: 0, record: false, success: true, note: "" };
+  const out: GazetteStepResult = { mailChanges: [], newNotices: [], found: 0, record: false, success: true, note: "" };
   const adapter = getGazetteAdapter();
   log("");
   log(`== 전자관보 (관보 목록 정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_DATA_GO_KR_KEY 없음"})`);
@@ -1118,17 +1123,31 @@ async function runGazetteStep(ctx: {
   const t0 = Date.now();
   try {
     ctx.progress?.("전자관보 조회 중");
-    const got = await fetchGazetteDaily(adapter, seoulDate(startedAt));
+    // 83단계: 마지막으로 성공한 날 ~ 오늘(앞 날짜를 버리지 않고 쪽을 나눠 다 받음, 최대 60일). 같은 관보·예고는 관보 번호·공고번호로 걸러 두 번 넣지 않는다.
+    // 60일을 넘게 쉬었으면 최근 60일만 받고 빠진 기간을 note 에 남긴다(화면 "관보를 ○월 ○일부터 받지 못했습니다")
+    const today = seoulDate(startedAt);
+    const range = await gazetteDailyRange(db, today);
+    const from = range.from;
+    const got = await fetchGazetteDaily(adapter, today, from);
     const plan = await planGazette(db, got, ctx.items);
+    // 83단계: 같은 목록의 입법·행정예고(감시 법령·고시, 덤핑방지관세 품목). 법제처 API 가 막혀도 이쪽은 저장한다
+    const np = await planGazetteNotices(db, got, adNoticeMatcher(await loadAdItemIndex(db)));
+    const nn = (a: string) => np.lines.filter((l) => l.action === a).length;
     out.found = plan.lines.length;
-    out.note = `받은 관보 ${got.length} / 고른 공고 ${plan.lines.length} / 새로 ${plan.changes.length}(메일 ${plan.mailChanges.length}) / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초`;
+    out.note =
+      `${from}~${today} 받은 관보 ${got.length} / 고른 공고 ${plan.lines.length} / 새로 ${plan.changes.length}(메일 ${plan.mailChanges.length})` +
+      ` / 예고 걸림 ${np.lines.length}(새로 ${nn("새로")} · 있음 ${nn("있음")} · 정정 ${nn("정정")}) / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초` +
+      (range.missed ? ` / 빠진 기간 ${range.missed.from}~${range.missed.to}` : "");
     log(out.note);
     for (const l of plan.lines.filter((x) => x.isNew)) log(`  새 공고: ${l.item.publishedOn} | ${l.item.title} | ${l.decision.terms.join(", ")}`);
+    for (const l of np.lines.filter((x) => x.action !== "있음")) log(`  예고(${l.action}): ${l.item.publishedOn} | ${l.t.kind}예고 | ${l.law.name} | ${l.t.inner}${l.attachedTo ? ` → ${l.attachedTo}` : ""}`);
     out.mailChanges = plan.mailChanges;
+    out.newNotices = gazetteNoticeAlerts(np);
     if (canWrite) {
       out.record = true;
       const r = await applyGazette(db, plan, startedAt);
-      log(`전자관보 공고를 저장했습니다(새로 ${r.inserted}, 확인만 ${r.touched}).`);
+      const n = await applyGazetteNotices(db, np, startedAt);
+      log(`전자관보 공고를 저장했습니다(새로 ${r.inserted}, 확인만 ${r.touched}, 예고 새로 ${n}).`);
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -1137,6 +1156,7 @@ async function runGazetteStep(ctx: {
     out.errorText = msg.slice(0, 4000);
     out.note = "전자관보 확인 실패";
     out.mailChanges = [];
+    out.newNotices = [];
     out.record = canWrite;
   }
   return out;

@@ -26,6 +26,9 @@
 //   --list-gazette   전자관보(관보 목록 정보) 중 --since(기본 2026-01-01) 이후 제목 검색 "덤핑"·"무역위원회"·"정정"에서 고른 공고(우리 품목 무역위원회·덤핑 공고,
 //                    감시 법령 정정 공고)를 보여 준다(2026-12-05 37단계, DB 읽기만). --add-gazette 는 regulation_gazette_notices 와 변경 내역에 넣는다
 //                    (처음 본 날·변경 내역 날 = 발행일 09:00, 메일 없음).
+//   --list-gazette-notices  전자관보(관보 목록 정보) --since(기본 2026-01-01) 이후 제목 "예고" 중 감시 법령·고시·덤핑방지관세 품목에 걸린 입법·행정예고와
+//                    이미 있는지(부처+공고번호)·정정(원래 예고에 붙임)을 보여 준다(2026-12-09 83단계, DB 읽기만). --add-gazette-notices 는 새 줄만
+//                    regulation_law_notices 에 넣는다(notice_seq "관보:…", 마감일 빈칸, 처음 본 날 = 발행일 09:00, 메일 없음). --add-notices(법제처)와 겹치지 않는다.
 //   --list-designation  유해화학물질 지정 고시 3개(인체등유해성물질·제한물질·금지물질·사고대비물질, 2026-12-07 50단계 3)의 --since(기본 2026-01-01)
 //                    이후 공포된 판마다 바로 앞 판과 목록 파일을 비교해, 지금 품목 목록 CAS 의 지정·해제·기준(농도) 변경(73단계) 표와 고시별 합계를 보여 준다(DB 읽기만).
 //                    목록이 불완전한 판(물질 줄이 적거나 첨부가 개정고시안뿐)은 비교하지 않고 기준으로만 둔다.
@@ -61,12 +64,14 @@ const listAgency = args.has("--list-agency-notices");
 const addAgency = args.has("--add-agency-notices");
 const listGazette = args.has("--list-gazette");
 const addGazette = args.has("--add-gazette");
+const listGazetteNotices = args.has("--list-gazette-notices");
+const addGazetteNotices = args.has("--add-gazette-notices");
 const listDesignation = args.has("--list-designation");
 const addDesignation = args.has("--add-designation");
-const modes = [listDesignation, addDesignation, listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices, listAntidumping, addAntidumping, listBills, addBills, antidumpingRates, listAgency, addAgency, listGazette, addGazette];
+const modes = [listDesignation, addDesignation, listLaw, addLaw, removeLaw, listCustoms, addCustoms, removeCustoms, migrateLawPastField, backfillPastDates, listNotices, addNotices, listAntidumping, addAntidumping, listBills, addBills, antidumpingRates, listAgency, addAgency, listGazette, addGazette, listGazetteNotices, addGazetteNotices];
 if (modes.filter(Boolean).length !== 1) {
   console.error(
-    "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, --list-notices, --add-notices, --list-antidumping, --add-antidumping, --list-bills, --add-bills, --antidumping-rates, --list-agency-notices, --add-agency-notices, --list-gazette, --add-gazette, " +
+    "--list-law, --add-law, --remove-law, --list-customs, --add-customs, --remove-customs, --list-notices, --add-notices, --list-antidumping, --add-antidumping, --list-bills, --add-bills, --antidumping-rates, --list-agency-notices, --add-agency-notices, --list-gazette, --add-gazette, --list-gazette-notices, --add-gazette-notices, " +
       "--migrate-law-past-field, --backfill-past-dates 중 하나를 붙여 실행하세요(--since=YYYY-MM-DD 는 같이 붙일 수 있음).",
   );
   process.exit(2);
@@ -265,6 +270,36 @@ if (listGazette || addGazette) {
   if (listGazette) process.exit(0);
   const r = await applyGazette(db, plan, now, true);
   console.log(`\n저장: 새로 ${r.inserted} · 확인만 ${r.touched} · 변경 내역 ${plan.changes.length}줄`);
+  process.exit(0);
+}
+
+// ---- 전자관보 입법·행정예고 (2026-12-09 83단계) ----
+if (listGazetteNotices || addGazetteNotices) {
+  const { getGazetteAdapter } = await import("../_adapters/gazette/index.ts");
+  const { applyGazetteNotices, planGazetteNotices } = await import("./gazette-notices.ts");
+  const { adNoticeMatcher, loadAdItemIndex } = await import("./antidumping.ts");
+  const adapter = getGazetteAdapter();
+  if (adapter.source !== "real") {
+    console.error("REGULATION_DATA_GO_KR_KEY 가 없어 샘플만 나옵니다.");
+    process.exit(1);
+  }
+  const since = sinceArg ?? "2026-01-01";
+  const now = new Date();
+  const today = new Date(now.getTime() + 9 * 3600_000).toISOString().slice(0, 10);
+  // 제목 검색 "예고"(1000건씩, 요청 사이 1.1초 — 어댑터가 지킴)
+  const got = (await adapter.list({ from: since, to: today, search: "예고" }, 20)).items;
+  const plan = await planGazetteNotices(db, got, adNoticeMatcher(await loadAdItemIndex(db)));
+  const n = (a) => plan.lines.filter((l) => l.action === a).length;
+  console.log(`[관보 예고] ${since} ~ ${today} 제목 "예고" 관보 ${got.length}건(요청 ${adapter.calls()}번) → 감시 법령·고시·덤핑 걸림 ${plan.lines.length}건`);
+  console.log(`  넣을 줄(새로) ${n("새로")} · 이미 있음(같은 부처·공고번호) ${n("있음")} · 정정(원래 예고에 붙임, 새 줄 없음) ${n("정정")}`);
+  console.log("  상태 | 관보 발행일 | 종류 | 법령 | 부처 공고번호 | 예고명 | 붙은 예고");
+  for (const l of plan.lines) console.log(`  ${l.action} | ${l.item.publishedOn} | ${l.t.kind} | ${l.law.name} | ${l.t.ministry} 제${l.t.no}호 | ${l.t.inner.slice(0, 70)}${l.attachedTo ? ` | → ${l.attachedTo.slice(0, 60)}` : ""}`);
+  if (listGazetteNotices) {
+    console.log("--list-gazette-notices 라 DB 에 쓰지 않았습니다.");
+    process.exit(0);
+  }
+  const k = await applyGazetteNotices(db, plan, now, true);
+  console.log(`\n저장: 관보 예고 ${k}줄(처음 본 날 = 관보 발행일 09:00, 메일 없음)`);
   process.exit(0);
 }
 

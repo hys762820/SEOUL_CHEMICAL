@@ -118,6 +118,7 @@ export function SiteSources({ auAccessedOn, billCheckedOn = null }: { auAccessed
         <ul className="flex flex-wrap gap-x-3 gap-y-1">
           {sources.map(([label, href]) => <li key={label}><Link href={href}>{label}</Link></li>)}
         </ul>
+        <p>입법예고·행정예고: <Link href="https://www.data.go.kr/data/15109157/openapi.do">전자관보(행정안전부)</Link>, <Link href="https://opinion.lawmaking.go.kr/">법제처 국민참여입법센터</Link></p>
         <p>출처 : <Link href="https://open.assembly.go.kr/">열린국회정보</Link>, 법률안 심사 및 처리(의안검색)·의안정보 통합 API{billCheckedOn ? `, ${billCheckedOn.replaceAll("-", ".")}` : " (조회 기록 없음)"}</p>
         <p>해외 제목의 AI 번역, 관련 품목 선별, 날짜·세율 정리 및 비교는 이 서비스에서 가공한 것입니다. 원기관의 공식 번역이나 승인을 의미하지 않습니다.</p>
       </div>

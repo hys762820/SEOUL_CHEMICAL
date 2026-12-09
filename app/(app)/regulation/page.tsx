@@ -7,6 +7,7 @@ import { loadHsList } from "./_lib/hs-codes";
 import { hsUploadGate } from "./_lib/hs-admin";
 import { loadHsListStatus } from "./_lib/hs-upload";
 import { loadStrategicState } from "./_lib/strategic-state";
+import { loadGazetteGap } from "./_lib/gazette";
 import { hsKnownCodes, hsListInfo } from "./_lib/hs-files";
 import { seoulDate } from "./_lib/alert";
 import {
@@ -172,6 +173,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     // 76-2b: 새 판을 올려 지금 판의 원본 수정일이 포털 수정일과 같아지면(또는 더 새로우면) 다음 매일 확인을 기다리지 않고 띠를 내린다
     newHsFileModified: stillNewer(lastRun?.newHsFileModified, hsInfo.hs.sourceModified),
     newStdFileModified: stillNewer(lastRun?.newStdFileModified, hsInfo.std.sourceModified),
+    // 83단계: 60일을 넘게 관보를 받지 못한 기간이 최근 2주 안 기록에 있으면 안내
+    gazetteMissedFrom: await loadGazetteGap(db),
     now: new Date(),
     // "코드(번호. 품명)"에서 번호를 읽어 추가 품목인지 본다(안내 문구가 다르다).
     hsApiMissing: (lastRun?.hsApiMissing ?? []).map((text) => {

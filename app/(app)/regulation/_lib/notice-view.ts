@@ -20,26 +20,33 @@ export type NoticeView = {
   status: "" | "수정" | "취소";
   /** 기관 누리집 행정예고(kind '기관', 2026-12-04 31단계)의 출처 기관(식약처·농진청·관세청). 국민참여입법센터 예고는 null */
   agency: string | null;
+  /** 83단계: 전자관보로만 받은 예고(notice_seq "관보:…"). 의견 마감일을 몰라 "원문 확인", 원문 링크 = 관보 화면 */
+  fromGazette?: boolean;
   firstSeenAt: string;
   hasContent: boolean; // 예고 내용 원문이 저장돼 있는지([자세히 보기]에서 그때 읽는다)
   /** 70단계: 저장된 예고 내용에 우리 품목이 나오는지("품목 언급: 가성소다" / "품목 언급 없음"). 내용이 없으면 null(표시 없음) */
   mentionNote?: string | null;
 };
 
-export type NoticeState = { kind: "open"; dDay: number } | { kind: "closed" } | { kind: "canceled" };
+/** check = 관보로만 받아 의견 마감일을 모름(83단계, "마감 원문 확인") */
+export type NoticeState = { kind: "open"; dDay: number } | { kind: "closed" } | { kind: "canceled" } | { kind: "check" };
+
+/** 관보로만 받은 예고의 마감·기간 자리 글자 */
+export const GAZETTE_DUE_TEXT = "원문 확인";
 
 function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
-export function noticeState(n: Pick<NoticeView, "status" | "endsOn">, today: string): NoticeState {
+export function noticeState(n: Pick<NoticeView, "status" | "endsOn"> & { fromGazette?: boolean }, today: string): NoticeState {
   if (n.status === "취소") return { kind: "canceled" };
   if (n.endsOn && n.endsOn >= today) return { kind: "open", dDay: daysBetween(today, n.endsOn) };
+  if (!n.endsOn && n.fromGazette) return { kind: "check" };
   return { kind: "closed" };
 }
 
 export function noticeStateText(s: NoticeState): string {
-  return s.kind === "open" ? `예고 중 · D-${s.dDay}` : s.kind === "canceled" ? "예고 취소" : "종료";
+  return s.kind === "open" ? `예고 중 · D-${s.dDay}` : s.kind === "canceled" ? "예고 취소" : s.kind === "check" ? "마감 원문 확인" : "종료";
 }
 
 export function noticeRole(lawName: string, kind: "입법" | "행정"): string {
@@ -52,8 +59,9 @@ export function noticeRole(lawName: string, kind: "입법" | "행정"): string {
 export function compareNotices(a: NoticeView, b: NoticeView, today: string): number {
   const sa = noticeState(a, today);
   const sb = noticeState(b, today);
-  const oa = sa.kind === "open" ? 0 : 1;
-  const ob = sb.kind === "open" ? 0 : 1;
+  // 진행 중 → 마감 원문 확인(관보로만 받음) → 종료·취소
+  const oa = sa.kind === "open" ? 0 : sa.kind === "check" ? 1 : 2;
+  const ob = sb.kind === "open" ? 0 : sb.kind === "check" ? 1 : 2;
   if (oa !== ob) return oa - ob;
   if (sa.kind === "open" && sb.kind === "open") return sa.dDay - sb.dDay;
   return (b.noticedOn ?? "").localeCompare(a.noticedOn ?? "");
