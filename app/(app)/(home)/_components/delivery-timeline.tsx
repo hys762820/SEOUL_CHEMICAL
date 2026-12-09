@@ -70,7 +70,7 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
           </button>
           <span
             role="tooltip"
-            className="pointer-events-none invisible absolute top-6 left-1/2 z-20 flex -translate-x-1/2 gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11px] whitespace-nowrap text-muted opacity-0 shadow-[0_8px_24px_rgba(31,42,97,0.14)] transition-opacity group-focus-within/legend:visible group-focus-within/legend:opacity-100 group-hover/legend:visible group-hover/legend:opacity-100"
+            className="pointer-events-none invisible absolute top-1/2 left-full z-20 ml-1.5 flex -translate-y-1/2 gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11px] whitespace-nowrap text-muted opacity-0 shadow-[0_8px_24px_rgba(31,42,97,0.14)] transition-opacity group-focus-within/legend:visible group-focus-within/legend:opacity-100 group-hover/legend:visible group-hover/legend:opacity-100"
           >
             {[
               ["완료", C.done],

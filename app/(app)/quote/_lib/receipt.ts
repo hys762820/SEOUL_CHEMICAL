@@ -25,10 +25,10 @@ export function unloadLabel(value: string | null | undefined): string {
   return value ? (UNLOAD_METHODS[value as UnloadMethod] ?? value) : "";
 }
 /**
- * 결제방식(2026-12-09 담당자 요청). 주로 계산서 발행(발주 → 케미칼이 계산서 발행 → 아파트에 청구 → 아파트가 케미칼 통장으로 계좌이체),
- * 가끔 카드 결제(네이버 등). 다른 말도 직접 적을 수 있다. 새 접수는 계산서 발행이 기본.
+ * 결제방식(2026-12-09 담당자 요청). 주로 계좌이체(발주 → 케미칼이 계산서 발행 → 아파트에 청구 → 아파트가 케미칼 통장으로 계좌이체),
+ * 가끔 카드 결제(네이버 등). 다른 말도 직접 적을 수 있다. 새 접수는 계좌이체가 기본.
  */
-export const PAYMENT_METHODS = ["계산서 발행(계좌이체)", "카드 결제"] as const;
+export const PAYMENT_METHODS = ["계좌이체", "카드 결제"] as const;
 /** 결제일 칸에서 제안하는 값. 다른 말도 직접 적을 수 있다. */
 export const PAYMENT_SUGGESTIONS = ["말일", "10일", "25일", "10일, 25일", "10일, 말일", "선결제", "납품후 바로 입금"];
 /** 정수 칸에 넣을 수 있는 가장 큰 값 */
