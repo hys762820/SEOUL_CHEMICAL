@@ -14,6 +14,7 @@ import { getNotice, listNoticeItems, listResultsForNotice, listNoticeVersions, t
 import { defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
 import { AttachmentList } from "../_components/attachment-list";
 import { ConditionsTable } from "../_components/conditions-table";
+import { EligibilityText } from "../_components/eligibility-text";
 import { buildConditions } from "../_lib/conditions";
 import { ConfirmTonsForm, SummarizeForm } from "../_components/summary-panel";
 import { getSummary, pdfFilesOf } from "../_lib/summary";
@@ -181,6 +182,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 )}
               </Row>
             </dl>
+          </Panel>
+
+          <Panel>
+            <h2 className="mb-2 text-[15px] font-extrabold text-ink">입찰참가자격 원문</h2>
+            <EligibilityText notice={notice} />
           </Panel>
 
           <Panel>

@@ -8,6 +8,7 @@ import { getSummary } from "../_lib/summary";
 import { AttachmentList } from "./attachment-list";
 import { KindBadge, StatusBadge } from "./badges";
 import { ConditionsTable } from "./conditions-table";
+import { EligibilityText } from "./eligibility-text";
 import { EstimatePanel } from "./estimate-panel";
 import { ReviewForm } from "./review-controls";
 import { ScheduleBox } from "./schedule-box";
@@ -132,6 +133,10 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
 
       <Section title="일정">
         <ScheduleBox notice={notice} now={now} />
+      </Section>
+
+      <Section title="입찰참가자격 원문">
+        <EligibilityText notice={notice} />
       </Section>
 
       <Section title="조건 요약">
