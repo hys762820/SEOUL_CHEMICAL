@@ -1,12 +1,13 @@
 "use client";
 
 // 오늘 배차 카드의 '기사별 진행'. 2026-12-09 담당자 요청: 기사 줄을 누르면 배차 화면으로 넘어가지 않고,
-// 환율처럼 팝업으로 그 기사의 오늘 일정을 간단히 보여 준다(기사 · 차 · 회전 · 상태, 진행, 곳마다 시각 · 곳 · 상태, 배차 화면 바로가기).
+// 환율처럼 팝업으로 그 기사의 오늘 일정을 간단히 보여 준다(기사 · 차 · 회전 · 상태, 진행, 곳마다 시각 · 곳 · 상태, [배차 화면 열기] 버튼).
+// 카드에 남는 높이는 배송 시간대 칸과 기사 줄(최대 78px)이 나눠 가진다(2026-12-09: 마지막 기사 아래 공백이 크지 않게).
 // 곳 목록은 예시 값(stops_)의 '맡은 기사'로 고른다. 실제 값에 곳 목록이 없으면 진행 숫자만.
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { DeliveryStop, DeliveryTrip } from "../_lib/preview";
+import { GoButton } from "./card";
 import { DELIVERY_COLOR as C, DELIVERY_TAG as TAG } from "./delivery-colors";
 
 const TRIP_TAG = {
@@ -38,14 +39,14 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
   const current = open === null ? null : trips[open];
   return (
     <>
-      <ul className="grid content-start gap-2">
+      <ul className="flex h-full flex-col gap-2">
         {trips.map((t, i) => (
-          <li key={`${t.driver}-${t.trip}`}>
+          <li key={`${t.driver}-${t.trip}`} className="flex max-h-[78px] min-h-[52px] flex-1">
             <button
               type="button"
               onClick={() => setOpen(i)}
               aria-haspopup="dialog"
-              className="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-line-soft bg-white px-2.5 py-1.5 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
+              className="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-line-soft bg-white px-2.5 py-2 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
             >
               <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-[12.5px] font-extrabold text-brand-navy" aria-hidden="true">
                 {initials(t.driver)}
@@ -190,9 +191,7 @@ function DriverDialog({ t, stops, href, onClose }: { t: DeliveryTrip; stops?: De
         )}
 
         <div className="mt-4 flex justify-end border-t border-line-soft pt-3">
-          <Link href={href} className="text-[12.5px] font-bold text-brand-navy hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky">
-            배차 화면에서 자세히 보기 →
-          </Link>
+          <GoButton href={href}>배차 화면 열기</GoButton>
         </div>
       </div>
     </dialog>

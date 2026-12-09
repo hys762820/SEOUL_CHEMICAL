@@ -57,22 +57,21 @@ export async function DeliveryTodayCard({ className = "", preview = false, delay
             trips={d.trips_}
             href={d.href}
           />
-          <div className="mt-3 border-t border-line-soft pt-2.5">
+          {/* 남는 높이는 이 칸과 아래 기사 목록이 나눠 가진다(1 : 1.8). 시간대는 칸의 위아래 가운데 */}
+          <div className="mt-3 flex flex-1 flex-col justify-center border-y border-line-soft py-2.5">
             <DeliveryTimeline stops={d.stops_ ?? []} href={d.href} />
           </div>
           {/* 기사별 진행: 줄을 누르면 그 기사의 오늘 일정 팝업(delivery-drivers.tsx).
               실제 화면은 배차 public.ts 에 기사별 값이 아직 없어 안내만(배차 담당에게 요청, home.md) */}
-          <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-line-soft pt-2.5">
+          <div className="mt-2.5 flex min-h-0 flex-[1.8] flex-col">
             <p className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-faint">
               기사별 진행
               {d.trips_ && <span className="font-normal tabular-nums">{d.trips_.length}명</span>}
             </p>
             {d.trips_ ? (
-              // 목록 높이가 카드 높이를 늘리지 않게(한 화면 유지): 남는 높이 안에서만 보이고 넘치면 안에서 내린다
-              <div className="relative min-h-[96px] flex-1">
-                <div className="absolute inset-0 overflow-y-auto [scrollbar-width:thin]">
-                  <DriverList trips={d.trips_} stops={d.stops_} href={d.href} />
-                </div>
+              // 화면이 낮아 넘치면 목록 안에서 내린다(한 화면 유지)
+              <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+                <DriverList trips={d.trips_} stops={d.stops_} href={d.href} />
               </div>
             ) : (
               <p className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f6f8fb] px-3 py-2.5 text-[12px] text-muted">

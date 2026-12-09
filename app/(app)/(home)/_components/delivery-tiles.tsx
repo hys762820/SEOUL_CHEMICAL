@@ -1,22 +1,22 @@
 "use client";
 
 // 오늘 배차 요약 칸(하늘 바탕). 2026-12-09 담당자 요청: 같은 값(예정 · 완료 · 실패 · 미전달)이 요약과 네 칸에 두 번 나오지 않게 한 곳에만.
-//   [원형 진행] | [배송 완료 N / 전체] | [오늘 회전 · 배송실패 · 미전달] 세 칸. 숫자를 누르면 그 내용이 팝업으로 바로 보인다.
+//   [원형 진행] | [배송 완료 N / 전체] | [회전 · 배송실패 · 미전달] 세 칸. 숫자를 누르면 그 내용이 팝업으로 바로 보인다.
 //   - 배송 완료 N / 전체: 오늘 배송할 곳 전체(시각 · 곳 · 기사 · 상태)
-//   - 오늘 회전: 기사 회전 목록(기사 · 차 · 회전 · 상태)
+//   - 회전: 기사 회전 목록(기사 · 차 · 회전 · 상태)
 //   - 배송실패: 실패한 곳
 //   - 미전달: 기사님께 아직 안 보낸 회전
-//   곳별 · 기사별 값이 아직 없으면(실제 화면, 배차 public.ts 에 목록이 없음) 건수와 '배차 화면에서 보기'만.
+//   곳별 · 기사별 값이 아직 없으면(실제 화면, 배차 public.ts 에 목록이 없음) 건수와 [배차 화면 열기] 버튼만.
 // 상태 문구 · 색: 배송완료(남색) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송실패(분홍) · 배송 전(회색). Esc · 바깥 · 닫기로 닫는다.
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { DeliveryStop, DeliveryTrip } from "../_lib/preview";
+import { GoButton } from "./card";
 import { DELIVERY_COLOR as C, DELIVERY_TAG as TAG } from "./delivery-colors";
 
 type Key = "all" | "routes" | "failed" | "unsent";
 
-const TITLE: Record<Key, string> = { all: "오늘 배송", routes: "오늘 회전", failed: "배송실패", unsent: "미전달" };
+const TITLE: Record<Key, string> = { all: "오늘 배송", routes: "회전", failed: "배송실패", unsent: "미전달" };
 const UNIT: Record<Key, string> = { all: "", routes: "회전", failed: "", unsent: "회전" };
 
 const STOP_TAG = {
@@ -77,7 +77,7 @@ export function DeliverySummary({
           </span>
         </button>
         <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-3.5 gap-y-0.5 text-[11.5px]">
-          <Line dot="#9aa6bb" label="오늘 회전" value={`${routes}회전`} onClick={() => setOpen("routes")} />
+          <Line dot="#9aa6bb" label="회전" value={`${routes}회전`} onClick={() => setOpen("routes")} />
           <Line dot={C.failed} label="배송실패" value={`${failed}`} valueClass={failed > 0 ? "text-[#c2346a]" : "text-faint"} onClick={() => setOpen("failed")} />
           <Line dot="#f0a43a" label="미전달" value={`${unsent}회전`} valueClass={unsent > 0 ? "text-[#a86200]" : "text-faint"} onClick={() => setOpen("unsent")} />
         </dl>
@@ -209,9 +209,7 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
         </div>
 
         <div className="mt-4 flex justify-end border-t border-line-soft pt-3">
-          <Link href={href} className="text-[12.5px] font-bold text-brand-navy hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky">
-            배차 화면에서 보기 →
-          </Link>
+          <GoButton href={href}>배차 화면 열기</GoButton>
         </div>
       </div>
     </dialog>

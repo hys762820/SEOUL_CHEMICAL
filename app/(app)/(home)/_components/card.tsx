@@ -106,6 +106,24 @@ export function MetaStamp({ at, suffix }: { at: string; suffix: string }) {
   );
 }
 
+/**
+ * 다른 화면으로 가는 버튼(팝업 아래 등). 대시보드의 보조 버튼과 같은 모양: 남색 테두리 · 흰 바탕 · 굵은 글자 · 높이 36px,
+ * 마우스를 올리면 옅은 하늘 바탕(2026-12-09 담당자 요청: 글자 링크 대신 버튼).
+ */
+export function GoButton({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-brand-navy bg-white px-3.5 text-[13px] font-bold whitespace-nowrap text-brand-navy transition-colors hover:bg-brand-sky-pale focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+    >
+      {children}
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M5 12h14M13 6l6 6-6 6" />
+      </svg>
+    </Link>
+  );
+}
+
 /** 카드: 위 줄에 남색 아이콘 · 제목, 오른쪽에 작은 글자(기준) · › */
 export function Card({
   icon,
