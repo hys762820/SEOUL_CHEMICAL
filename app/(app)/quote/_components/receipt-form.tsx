@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
 import { PageHead } from "@/app/(app)/page-frame";
+import type { AddressHit } from "../_adapters/address-search/types";
 import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { loadCustomerAction, saveReceiptAction, type SaveResult } from "../_lib/actions";
 import type { CustomerDetail, CustomerMatch, RecentReceipt } from "../_lib/db";
@@ -31,6 +32,7 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
+import { AddressSearchButton } from "./address-search";
 import { assignNextPreset, useTemplateOwner } from "./estimate-template";
 import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
@@ -166,6 +168,19 @@ export function ReceiptForm({ today }: { today: string }) {
     setDraftMessage("");
     clearErrors([key]);
     setInput((prev) => ({ ...prev, [key]: value }));
+  };
+
+  /** 주소 검색에서 고른 주소로 도/광역시 · 시/군/구 · 구 · 상세주소를 채운다(상세주소 = 도로명 + 번호, 건물 이름이 있으면 괄호로) */
+  const applyAddress = (hit: AddressHit) => {
+    setDraftMessage("");
+    clearErrors(["sido", "sigungu", "district", "addressDetail"]);
+    setInput((prev) => ({
+      ...prev,
+      sido: hit.sido,
+      sigungu: hit.sigungu,
+      district: hit.district,
+      addressDetail: hit.title ? `${hit.rest} (${hit.title})` : hit.rest,
+    }));
   };
 
   const setItem = (index: number, patch: Partial<ItemInput>) => {
@@ -627,6 +642,12 @@ export function ReceiptForm({ today }: { today: string }) {
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
                 {text("fax", "팩스", { type: "tel", required: true })}
+                {/* 주소: [주소 검색]으로 고르면 아래 4칸이 정해진 꼴로 채워진다(2026-12-09 팀원 제안). 직접 쳐도 된다 */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-[560px]:col-span-2 min-[720px]:col-span-3">
+                  <span className="text-[13.5px] font-bold text-ink">주소</span>
+                  <AddressSearchButton onPick={applyAddress} />
+                  <span className="text-[12px] text-faint">아파트 이름 · 동네로 찾아 고르면 아래 칸이 채워집니다. 동 · 호수 등은 상세주소 뒤에 덧붙이세요.</span>
+                </div>
                 {text("sido", "도/광역시")}
                 {text("sigungu", "시/군/구")}
                 {text("district", "구 (시 아래)")}
