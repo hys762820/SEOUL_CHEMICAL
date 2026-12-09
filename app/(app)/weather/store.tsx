@@ -36,7 +36,8 @@ export type ModalState = {
    * 채널별 승인 흐름 (2026-12-07): home 채널 고르기 → check 수신처·번호 확인 → approve 미리보기 승인·발송 → home (다음 채널).
    * 승인 창에 담은 묶음 전체를 채널 하나씩 한 번에 보낸다. auto = '승인 후 발송'(팩스부터 차례로 이어짐)
    */
-  step?: "home" | "check" | "approve";
+  /** home 1 채널 고르기 · check 2 번호 확인 · preview 3 알림 미리보기(2026-12-09) · approve 4 최종 확인 및 발송 */
+  step?: "home" | "check" | "preview" | "approve";
   chan?: Channel;
   sent?: Channel[];
   skipped?: Channel[];
@@ -452,13 +453,24 @@ function useWeatherState(data: WeatherData) {
     if (!modal || !ch) return;
     setModal({ ...modal, step: "check", chan: ch, auto: auto || !!modal.auto });
   };
-  /** 번호 확인 → 미리보기 승인 (알림 미리보기도 그 채널로) */
+  /** 번호 확인 → 알림 미리보기 (2026-12-09 새 단계) */
+  const toPreviewStep = () => {
+    if (!modal?.chan) return;
+    setCh(modal.chan);
+    setModal({ ...modal, step: "preview" });
+  };
+  /** 알림 미리보기 → 최종 확인 및 발송 */
   const toApproveStep = () => {
     if (!modal?.chan) return;
     setCh(modal.chan);
     setModal({ ...modal, step: "approve" });
   };
-  const backStep = () => modal && setModal({ ...modal, step: modal.step === "approve" ? "check" : "home", auto: modal.step === "approve" ? modal.auto : false });
+  /** 이전: 최종 확인 → 알림 미리보기 → 번호 확인 → 채널 고르기 */
+  const backStep = () => {
+    if (!modal) return;
+    const prev = modal.step === "approve" ? "preview" : modal.step === "preview" ? "check" : "home";
+    setModal({ ...modal, step: prev, auto: prev === "home" ? false : modal.auto });
+  };
   /** 한 채널을 마친 뒤: '승인 후 발송'으로 시작했으면 다음 채널 확인으로, 아니면 첫 화면으로 */
   const afterChan = (m: ModalState) => {
     const c = m.auto ? nextChan(m) : null;
@@ -667,6 +679,7 @@ function useWeatherState(data: WeatherData) {
     chanUsable,
     nextChan,
     startChan,
+    toPreviewStep,
     toApproveStep,
     backStep,
     skipChan,
