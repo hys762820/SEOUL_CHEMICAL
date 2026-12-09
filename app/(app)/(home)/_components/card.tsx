@@ -231,20 +231,20 @@ export function Metric({
   return (
     <div
       className={`flex items-center gap-4 rounded-xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
-        grow ? "max-h-[200px] min-h-[84px] flex-1 px-5 py-4" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
+        grow ? "max-h-[116px] min-h-[76px] flex-1 px-5 py-3" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
       }`}
     >
       <div className="min-w-0 flex-1">
-        <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-[15.5px]" : "text-[13.5px]"}`}>{label}</p>
-        {detail && <p className={`truncate text-muted ${grow ? "mt-2 text-[12.5px]" : "mt-0.5 text-[12px]"}`}>{detail}</p>}
+        <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-[14.5px]" : "text-[13.5px]"}`}>{label}</p>
+        {detail && <p className={`truncate text-muted ${grow ? "mt-1.5 text-[12.5px]" : "mt-0.5 text-[12px]"}`}>{detail}</p>}
       </div>
       <p
-        className={`flex-none leading-none font-extrabold tracking-[-0.03em] tabular-nums ${grow ? "text-[44px]" : "text-[32px]"} ${
+        className={`flex-none leading-none font-extrabold tracking-[-0.03em] tabular-nums ${grow ? "text-[36px]" : "text-[32px]"} ${
           muted ? "text-[#b4bacb]" : "text-brand-navy"
         }`}
       >
         <CountUp value={value} />
-        <span className={`ml-1 font-bold tracking-normal text-muted ${grow ? "text-[16px]" : "text-[14px]"}`}>{unit}</span>
+        <span className={`ml-1 font-bold tracking-normal text-muted ${grow ? "text-[15px]" : "text-[14px]"}`}>{unit}</span>
       </p>
     </div>
   );

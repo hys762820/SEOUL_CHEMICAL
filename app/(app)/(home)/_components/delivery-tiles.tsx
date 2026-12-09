@@ -2,7 +2,7 @@
 
 // 오늘 배차 카드의 '오늘 현황' 네 칸(배송 예정 · 배송 완료 · 배송 실패 · 미전달).
 // 2026-12-09 담당자 요청: 칸을 누르면 배차 화면으로 바로 넘어가지 않고, 그 칸에 해당하는 곳 · 회전을 팝업으로 바로 보여 준다.
-//   - 예정 · 완료 · 실패: 곳 목록(시각 · 곳 · 기사 · 상태)
+//   - 예정 · 완료 · 실패: 곳 목록(시각 · 곳 · 기사 · 상태: 배송완료 · 배송실패 · 배송중 · 배송 전)
 //   - 미전달: 기사님께 아직 안 보낸 회전(기사 · 차 · 회전)
 //   곳별 · 기사별 값이 아직 없으면(실제 화면, 배차 public.ts 에 목록이 없음) 건수와 '배차 화면에서 보기'만.
 // Esc · 바깥 · 닫기로 닫는다.
@@ -20,11 +20,19 @@ const TILES: { key: TileKey; label: string; unit: string; dot: string; tone?: st
   { key: "unsent", label: "미전달", unit: "회전", dot: "bg-[#e8a33d]", tone: "text-[#b86200]" },
 ];
 
-const STOP_TAG: Record<DeliveryStop["status"], { label: string; cls: string }> = {
-  done: { label: "배송 끝남", cls: "bg-brand-sky-pale text-brand-sky" },
-  failed: { label: "배송 못 함", cls: "bg-[#fdecea] text-[#c0362c]" },
+// 2026-12-09 담당자 요청 문구 · 색: 배송완료(파랑) · 배송실패(붉은색, 진짜 실패한 곳) · 배송중(연두, 지금 배송 중인 기사의 남은 곳) · 배송 전(회색)
+const STOP_TAG = {
+  done: { label: "배송완료", cls: "bg-[#eef5fe] text-[#2659b4]" },
+  failed: { label: "배송실패", cls: "bg-[#fdecea] text-[#c0362c]" },
+  driving: { label: "배송중", cls: "bg-[#f2f9e6] text-[#4d8a12]" },
   pending: { label: "배송 전", cls: "bg-[#f1f3f7] text-muted" },
-};
+} as const;
+
+/** 곳의 표시 상태: 남은 곳이라도 맡은 기사가 지금 배송 중이면 '배송중' */
+function stopTag(s: DeliveryStop, driving: Set<string>) {
+  if (s.status === "pending" && s.driver && driving.has(s.driver)) return STOP_TAG.driving;
+  return STOP_TAG[s.status];
+}
 
 export function DeliveryTiles({
   counts,
@@ -90,6 +98,7 @@ function TileDialog({
     if (d && !d.open) d.showModal();
   }, []);
 
+  const driving = new Set((trips ?? []).filter((t) => t.status === "driving").map((t) => t.driver));
   const list =
     tile.key === "unsent"
       ? trips && trips.filter((t) => !t.sent)
@@ -157,7 +166,7 @@ function TileDialog({
                     <span className="block truncate text-[13.5px] font-bold">{s.place}</span>
                     {s.driver && <span className="block text-[11.5px] text-faint">{s.driver}</span>}
                   </span>
-                  <span className={`flex-none rounded px-1.5 text-[11px] leading-[19px] font-bold ${STOP_TAG[s.status].cls}`}>{STOP_TAG[s.status].label}</span>
+                  <span className={`flex-none rounded px-1.5 text-[11px] leading-[19px] font-bold ${stopTag(s, driving).cls}`}>{stopTag(s, driving).label}</span>
                 </li>
               ))}
             </ul>

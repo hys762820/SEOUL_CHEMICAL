@@ -26,8 +26,8 @@ function seoulNowMin(): number {
 
 // 점은 작게(8px) + 흰 테두리로 이웃 점과 겹쳐도 하나하나 보이게(2026-12-09 담당자 요청: 뚱뚱하고 잘 안 보임)
 const STATUS = {
-  done: { label: "배송 끝남", dot: "size-2 bg-brand-sky", tag: "bg-brand-sky-pale text-brand-sky" },
-  failed: { label: "배송 못 함", dot: "size-2 bg-[#e0453b]", tag: "bg-[#fdecea] text-[#c0362c]" },
+  done: { label: "배송완료", dot: "size-2 bg-brand-sky", tag: "bg-brand-sky-pale text-brand-sky" },
+  failed: { label: "배송실패", dot: "size-2 bg-[#e0453b]", tag: "bg-[#fdecea] text-[#c0362c]" },
   pending: { label: "배송 전", dot: "size-2 border-[1.5px] border-[#a9b5c8] bg-white", tag: "bg-[#f1f3f7] text-muted" },
 } as const;
 
