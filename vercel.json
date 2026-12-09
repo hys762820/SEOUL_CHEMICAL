@@ -23,6 +23,18 @@
       "timezone": "Asia/Seoul",
       "path": "/api/cron/collect-news",
       "requestMethod": "GET"
+    },
+    "quote-apartments": {
+      "schedule": "5,20,35,50 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/quote-apartments",
+      "requestMethod": "GET"
+    },
+    "quote-companies": {
+      "schedule": "10,25,40,55 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/quote-companies",
+      "requestMethod": "GET"
     }
   }
 }

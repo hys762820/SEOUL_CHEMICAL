@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { dayTripTokens, ensureDayLink, listDayLinks } from "./_lib/day-link-db";
 import { makePreviewSample } from "./_lib/preview-sample";
+import { photosOf } from "./_lib/photo-db";
 import { modeMismatch, type DeliveryMode } from "./_lib/sample-mode";
 import { finishAllByOffice, handle, kstDate, sendDayBefore } from "./_lib/driver-core";
 import { cancelRoutes, company, createLink, resetDriverDay, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
@@ -63,6 +64,37 @@ export async function previewReset(date: string, truckId: string): Promise<{ ok:
   }
 }
 
+/** 배차 이력 [엑셀 내려받기]: 화면에서 거른 줄 그대로 .xlsx (base64). 사진은 '사진 n장' 글자만 */
+export async function historyExcel(rows: (string | number)[][], header: string[]): Promise<{ ok: true; base64: string } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!Array.isArray(rows) || !Array.isArray(header) || rows.length > 20000 || header.length > 30) return { ok: false, error: "잘못된 입력입니다." };
+  try {
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("배차 이력");
+    ws.addRow(header.map((h) => String(h).slice(0, 40)));
+    ws.getRow(1).font = { bold: true };
+    for (const r of rows) ws.addRow(r.map((c) => (typeof c === "number" ? c : String(c ?? "").slice(0, 300))));
+    ws.columns.forEach((c, i) => (c.width = [12, 12, 24, 10, 6, 14, 28, 10, 8, 8, 10, 30][i] ?? 14));
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    const buf = await wb.xlsx.writeBuffer();
+    return { ok: true, base64: Buffer.from(buf as ArrayBuffer).toString("base64") };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 관리자 모드 · 배송 완료: 배송지 하나의 도착지 사진 (잠깐 쓰는 주소) */
+export async function loadStopPhotos(token: string, seq: number): Promise<{ ok: true; photos: { url: string; at: number; kind: string }[] } | { ok: false; error: string }> {
+  await requireAllowedUser();
+  if (!TOKEN_RE.test(token) || !Number.isInteger(seq)) return { ok: false, error: "잘못된 입력입니다." };
+  try {
+    return { ok: true, photos: await photosOf(token, seq) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 /** 관리자 모드 [확정 풀기]: 보내지 않을 노선의 배차 확정을 푼다 (같은 기사의 뒤 노선도) */
 export async function unlockSentless(date: string, truckId: string, tripNo: number): Promise<{ ok: true; removed: number } | { ok: false; error: string }> {
   await requireAllowedUser();
@@ -86,10 +118,10 @@ export async function findLinkedQuotes(quoteNos: string[]): Promise<{ quoteNo: s
 }
 
 /** 관리자 모드 [배송 완료]: 날짜별 완료 기록 (보관 기한이 지난 것은 이때 지운다) */
-export async function loadDeliveryHistory(): Promise<{ ok: true; keepMonths: number; routes: HistoryRoute[] } | { ok: false; error: string }> {
+export async function loadDeliveryHistory(sample = false): Promise<{ ok: true; keepMonths: number; routes: HistoryRoute[] } | { ok: false; error: string }> {
   await requireAllowedUser();
   try {
-    return { ok: true, ...(await historyState()) };
+    return { ok: true, ...(await historyState(sample === true)) };
   } catch (e) {
     return fail(e);
   }

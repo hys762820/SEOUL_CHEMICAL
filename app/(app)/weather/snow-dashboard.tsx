@@ -38,8 +38,9 @@ export function SnowDashboard() {
   const names = (list: typeof regions) => list.map((r) => r.n).join("·");
   const warnTxt = warnRegs.map((r) => `${r.n} ${warnName(r.warn!)}`).join(", ");
 
-  // 지도 카드 위쪽 숫자 칩 (예전 예보 요약 카드·숫자 카드 4개를 대신함). 자세한 내용은 마우스를 올리면 보인다.
-  const summary = (
+  // 숫자 칩 (예전 예보 요약 카드·숫자 카드 4개를 대신함). 자세한 내용은 마우스를 올리면 보인다.
+  // 눈 예보·대설 특보 칩은 지역별 강설 예보 제목 줄 오른쪽에, 알림 대상 칩은 지도 카드 위쪽에 둔다 (2026-12-09)
+  const regionSummary = (
     <>
       <span className="kchip" title={names(evRegs) || "없음"}>
         {w72 ? "3일" : "7일"} 내 눈 예보 <b>{evRegs.length}</b>개 지역
@@ -48,6 +49,10 @@ export function SnowDashboard() {
         대설 특보 <b>{warnRegs.length}</b>
         {warnTxt && <small> ({warnTxt})</small>}
       </span>
+    </>
+  );
+  const summary = (
+    <>
       <span className="kchip" title={`아파트 ${fmt(sum("apt"))} · 관공서 ${fmt(sum("gov"))} · 기타 ${fmt(sum("etc"))}${optout ? ` · 수신거부 제외 ${fmt(optout)}` : ""}`}>
         알림 대상 <b>{fmt(sum("apt") + sum("gov") + sum("etc"))}</b>곳
       </span>
@@ -90,7 +95,7 @@ export function SnowDashboard() {
           <Composer />
         </div>
 
-        <RegionCard ref={bundleRef} pulse={pulse} />
+        <RegionCard ref={bundleRef} pulse={pulse} summary={regionSummary} />
       </div>
       {/* 맨 아래 안내 줄(모의 발송 · 데이터 출처)은 사용자 요청으로 뺐다 (2026-12-06). '모의 발송'은 승인 버튼 글자·발송 알림으로 표시한다 */}
     </section>

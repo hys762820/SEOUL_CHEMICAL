@@ -391,8 +391,8 @@ ${how}`)) return;
                     </b>
                     {/* 운행마다 가는 동네 (운행이 하나여도 칸을 둬서 곳·무게 · 상태 글자가 모든 줄에서 같은 자리에) */}
                     <span className="flex w-[120px] items-center gap-1 truncate text-left text-muted">
-                      {soloOfTrip(v, stopById) && <span className={`${badge.solo} shrink-0`}>독차</span>}
                       <span className="truncate">{areaLabel(v.stops.map((s) => stopById[s.stopId]?.address ?? "")) || "-"}</span>
+                      {soloOfTrip(v, stopById) && <span className={`${badge.solo} shrink-0`}>독차</span>}
                     </span>
                     {/* 곳·무게 칸 너비를 고정해 상태 글자가 줄마다 같은 자리에 오게 */}
                     <span className="w-[104px] text-left text-muted tabular-nums">

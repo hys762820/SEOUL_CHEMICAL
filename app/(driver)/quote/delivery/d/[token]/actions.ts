@@ -6,10 +6,13 @@
 // 위치(좌표)는 받지 않는다. 버튼 종류·배송지 순서·시각만 기록한다.
 
 import { after } from "next/server";
-import { changedLegs, computeRoute, handle, hhmm, legKey, movable, newEffects, promiseLateMins, relegs, type Ctx, type EventType, type LinkRoute } from "@/app/(app)/quote/delivery/_lib/driver-core";
+import { getAllowedUser } from "@/lib/auth/session";
+import { pingOffice } from "@/app/(app)/quote/delivery/_lib/office-ping";
+import { changedLegs, computeRoute, handle, hhmm, legKey, markNoPhoto, movable, newEffects, promiseLateMins, relegs, type Ctx, type EventType, type LinkRoute } from "@/app/(app)/quote/delivery/_lib/driver-core";
 import { windowLabel } from "@/app/(app)/quote/delivery/_lib/time-window";
 import { CANCELED_MARK, checkPin, claimLeg, driverPhone, expiredGuard, loadLink, measureLegs, nextPendingSeq, refreshLeg, replacedLink, runOnLink, type Loaded } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
 import { driverView, last4, TOKEN_RE, type DriverView } from "@/app/(app)/quote/delivery/_lib/driver-view";
+import { PHOTO_MAX_BYTES, photosOf, savePhoto } from "@/app/(app)/quote/delivery/_lib/photo-db";
 
 /** 순서를 바꾸면 약속에 늦는 곳 하나 (기사 화면 경고 창) */
 export type LateStop = { apt: string; promise: string; eta: string; lateMin: number };
@@ -19,8 +22,26 @@ export type DriverResult = { ok: true; view: DriverView } | { ok: false; error: 
 /** leave: 이 곳 [출발] (완료 + 다음 곳 안내) */
 export type DriverButton = Exclude<EventType, "done"> | "leave";
 
+/**
+ * 사무실 사람(로그인 · 허용 목록)이 관리자 모드에서 기사 화면을 볼 때는 휴대폰 뒷자리를 묻지 않는다.
+ * 🎲 샘플 시험 기사는 뒷자리 창을 시험하려고 그대로 묻는다. 기사님(로그인 안 함)은 그대로 묻는다.
+ */
+async function officeSkipsPin(truckId: string | null): Promise<boolean> {
+  if (truckId === "preview-sample-driver") return false;
+  return !!(await getAllowedUser().catch(() => null));
+}
+/** 뒷자리 확인 (사무실 사람이면 건너뜀) */
+async function pinCheck(token: string, truckId: string | null, pin: string | null): Promise<string | null> {
+  return (await officeSkipsPin(truckId)) ? null : checkPin(token, truckId, pin);
+}
+
 const viewOf = async (l: Loaded): Promise<DriverView> =>
-  driverView(l.route, { deliveryDate: l.link.delivery_date, pinRequired: !!last4(await driverPhone(l.link.truck_id)) }, Date.now(), l.samples);
+  driverView(
+    l.route,
+    { deliveryDate: l.link.delivery_date, pinRequired: !!last4(await driverPhone(l.link.truck_id)) && !(await officeSkipsPin(l.link.truck_id)) },
+    Date.now(),
+    l.samples,
+  );
 
 /** 링크가 없을 때: 사무실이 노선을 바꿔 다시 보낸 링크면 "새 문자를 열어 주세요" */
 async function missing(token: string): Promise<string> {
@@ -43,7 +64,7 @@ export async function driverCheckPin(token: string, pin: string): Promise<{ ok: 
   const l = await loadLink(token);
   if (!l) return { ok: false, error: await missing(token) };
   if (expiredGuard(l)) return { ok: false, error: expiredGuard(l)! };
-  const bad = await checkPin(token, l.link.truck_id, pin);
+  const bad = await pinCheck(token, l.link.truck_id, pin);
   return bad ? { ok: false, error: bad } : { ok: true };
 }
 
@@ -59,7 +80,7 @@ async function changeOrder(token: string, pin: string | null, mutate: (r: LinkRo
   if (!head) return { ok: false, error: await missing(token) };
   const expired = expiredGuard(head);
   if (expired) return { ok: false, error: expired, expired: true };
-  const bad = await checkPin(token, head.link.truck_id, pin);
+  const bad = await pinCheck(token, head.link.truck_id, pin);
   if (bad) return { ok: false, error: bad, pin: true };
   const now = Date.now();
   try {
@@ -95,6 +116,8 @@ async function changeOrder(token: string, pin: string | null, mutate: (r: LinkRo
       expiredGuard,
     );
     if (!r.ok) return { ok: false, error: r.error, expired: r.status === 410 };
+    // 관리자 화면에 '바뀜' 신호 (응답 뒤에, 실패해도 괜찮음)
+    after(() => pingOffice(r.loaded.link.delivery_date));
     return { ok: true, view: await viewOf(r.loaded) };
   } catch (e) {
     if (e instanceof LateConfirm) return { ok: false, error: "약속 시간에 늦어요", confirm: e.items };
@@ -109,6 +132,84 @@ class LateConfirm extends Error {
   }
 }
 
+/** 링크 · 만료 · 휴대폰 뒷자리 확인 (버튼 처리 앞에 공통) */
+async function guardLink(token: string, pin: string | null): Promise<{ ok: true; head: Loaded } | { ok: false; res: DriverResult }> {
+  if (!TOKEN_RE.test(token)) return { ok: false, res: { ok: false, error: "없는 링크입니다" } };
+  const head = await loadLink(token);
+  if (!head) return { ok: false, res: { ok: false, error: await missing(token) } };
+  const expired = expiredGuard(head);
+  if (expired) return { ok: false, res: { ok: false, error: expired, expired: true } };
+  const bad = await pinCheck(token, head.link.truck_id, pin);
+  if (bad) return { ok: false, res: { ok: false, error: bad, pin: true } };
+  return { ok: true, head };
+}
+
+/**
+ * 도착지 사진 (피드백 6-4). 휴대폰에서 줄인 사진(form 의 file)을 올린다.
+ * arrive = [📷 도착]: 사진을 올린 뒤 도착으로 기록 (사진을 찍어야 도착). 아니면 [📷 사진 더 찍기]
+ */
+export async function driverPhoto(token: string, seq: number, form: FormData, pin: string | null, arrive: boolean): Promise<DriverResult> {
+  if (!Number.isInteger(seq)) return { ok: false, error: "배송지 없음" };
+  const g = await guardLink(token, pin);
+  if (!g.ok) return g.res;
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { ok: false, error: "사진이 없습니다" };
+  if (file.size > PHOTO_MAX_BYTES) return { ok: false, error: "사진이 너무 큽니다" };
+  const stop = g.head.route.stops.find((s) => s.seq === seq);
+  if (!stop) return { ok: false, error: "배송지 없음" };
+  try {
+    await savePhoto(
+      { token, deliveryDate: g.head.link.delivery_date, tripId: g.head.link.trip_id, driverName: g.head.link.driver_name, seq, quoteNo: stop.quoteNo, apt: stop.apt },
+      new Uint8Array(await file.arrayBuffer()),
+      file.type || "image/jpeg",
+      arrive ? "arrive" : "extra",
+    );
+    const r = await runOnLink(token, (l, ctx) => arrive && handle(l.route, "arrive", seq, null, "driver", ctx), expiredGuard);
+    if (!r.ok) return { ok: false, error: r.error, expired: r.status === 410 };
+    // 관리자 화면에 '바뀜' 신호 (응답 뒤에, 실패해도 괜찮음)
+    after(() => pingOffice(r.loaded.link.delivery_date));
+    return { ok: true, view: await viewOf(r.loaded) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "사진을 올리지 못했습니다" };
+  }
+}
+
+/** 기사님이 올린 사진 다시 보기 (그 링크의 그 곳 사진만, 1시간 쓰는 주소). 보기는 링크만 있으면 된다 */
+export async function driverStopPhotos(token: string, seq: number): Promise<{ ok: true; urls: string[] } | { ok: false; error: string }> {
+  if (!TOKEN_RE.test(token) || !Number.isInteger(seq)) return { ok: false, error: "없는 링크입니다" };
+  const head = await loadLink(token);
+  if (!head) return { ok: false, error: await missing(token) };
+  if (expiredGuard(head)) return { ok: false, error: expiredGuard(head)! };
+  try {
+    return { ok: true, urls: (await photosOf(token, seq)).map((p) => p.url) };
+  } catch {
+    return { ok: false, error: "사진을 읽지 못했습니다" };
+  }
+}
+
+/** 사진 없이 진행: 버튼으로 고른 이유를 남기고 사무실에 알림. arrive = 이어서 도착으로 기록 */
+export async function driverNoPhoto(token: string, seq: number, reason: string, pin: string | null, arrive: boolean): Promise<DriverResult> {
+  if (!Number.isInteger(seq)) return { ok: false, error: "배송지 없음" };
+  const g = await guardLink(token, pin);
+  if (!g.ok) return g.res;
+  try {
+    const r = await runOnLink(
+      token,
+      (l, ctx) => {
+        markNoPhoto(l.route, seq, String(reason), ctx);
+        if (arrive) handle(l.route, "arrive", seq, null, "driver", ctx);
+      },
+      expiredGuard,
+    );
+    if (!r.ok) return { ok: false, error: r.error, expired: r.status === 410 };
+    // 관리자 화면에 '바뀜' 신호 (응답 뒤에, 실패해도 괜찮음)
+    after(() => pingOffice(r.loaded.link.delivery_date));
+    return { ok: true, view: await viewOf(r.loaded) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "처리하지 못했습니다" };
+  }
+}
+
 const BUTTONS: DriverButton[] = ["depart", "nav", "arrive", "leave", "fail", "pick"];
 
 export async function driverPress(token: string, button: DriverButton, seq: number | null, reason: string | null, pin: string | null): Promise<DriverResult> {
@@ -119,7 +220,7 @@ export async function driverPress(token: string, button: DriverButton, seq: numb
   if (!head) return { ok: false, error: await missing(token) };
   const expired = expiredGuard(head);
   if (expired) return { ok: false, error: expired, expired: true };
-  const bad = await checkPin(token, head.link.truck_id, pin);
+  const bad = await pinCheck(token, head.link.truck_id, pin);
   if (bad) return { ok: false, error: bad, pin: true };
 
   // 순서 바꿈 (접힌 카드 누르기): 다시 계산해서 정한다
@@ -152,6 +253,8 @@ export async function driverPress(token: string, button: DriverButton, seq: numb
     const claimed = leg as ReturnType<typeof claimLeg>;
     // 그 구간만 TMAP 으로 다시 받기: 응답을 먼저 보내고 뒤에서 (기사 화면은 기다리지 않고 TMAP 을 엶)
     if (claimed) after(() => refreshLeg(token, claimed).catch(() => undefined));
+    // 관리자 화면에 '바뀜' 신호 (응답 뒤에, 실패해도 괜찮음)
+    after(() => pingOffice(r.loaded.link.delivery_date));
     return { ok: true, view: await viewOf(r.loaded) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "처리하지 못했습니다" };
