@@ -27,8 +27,8 @@ const saveView = (v: RcView) => {
   window.dispatchEvent(new Event(VIEW_KEY));
 };
 
-/** 지역별 강설 예보: 시·도 타일 + 묶음 발송 */
-export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function RegionCard({ pulse }, bundleRef) {
+/** 지역별 강설 예보: 시·도 타일 + 묶음 발송. summary: 제목 줄 오른쪽 숫자 칩 (강설 예보 알림 화면이 넘겨줌) */
+export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: React.ReactNode }>(function RegionCard({ pulse, summary }, bundleRef) {
   const W = useWeather();
   const { regions, rules } = W;
   const mode = useSyncExternalStore(subscribeView, readView, (): RcView => "A");
@@ -90,6 +90,7 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number }>(function
               </svg>
             </button>
           </div>
+          {summary && <div className="rc-sum">{summary}</div>}
         </div>
         <div className="card-b">
           {!shown.length && <div className="empty tiles-empty">지금 {rules.pop1}% 이상 눈 예보가 있는 지역이 없습니다.</div>}
