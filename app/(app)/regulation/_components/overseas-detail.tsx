@@ -9,7 +9,7 @@ import { dotDate } from "./view";
 import { bodyMentions, isHs6Only } from "../_lib/match-labels";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { isVisibleRuleOnly, ruleNotesOf } from "../_lib/india-rules";
-import { DRAFT_LABEL } from "../_lib/vn-drafts";
+import { DRAFT_LABEL, DRAFT_PHARMACOPOEIA_WORD, draftItemWord } from "../_lib/vn-drafts";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -36,9 +36,16 @@ export function DraftStatusBadge({ status, to, today }: { status: "open" | "clos
 
 /** 법령 초안 관련 품목 칸 (i) */
 function draftItemNote(terms: readonly string[]): string {
-  if (terms.includes(DRAFT_LABEL.baseline)) return "처음 기준으로 등록한 초안이라 알림에 넣지 않았습니다. 마감일이 바뀌고 우리 품목·화학 규제와 관련 있으면 알립니다.";
-  if (terms.includes(DRAFT_LABEL.chem)) return "제목에 화학 규제 단어가 있어 관련 초안으로 봅니다. 우리 품목 이름은 제목에 없습니다.";
-  return "제목에서 우리 품목·화학 규제와의 관련을 찾지 못해 알림에 넣지 않는 초안입니다(목록에는 보입니다).";
+  const why = terms.includes(DRAFT_PHARMACOPOEIA_WORD)
+    ? "약전(Dược điển) 관련 초안입니다. 우리 품목이 실리거나 바뀌는지는 원문을 직접 확인해야 압니다."
+    : terms.includes(DRAFT_LABEL.itemCheck)
+    ? "HS 품목 분류표 전체를 바꾸는 초안입니다. 우리 품목이 바뀌는지는 첨부 부록을 직접 확인해야 압니다."
+    : terms.includes(DRAFT_LABEL.chem)
+      ? "제목에 화학 규제 단어가 있어 관련 초안으로 봅니다. 우리 품목 이름은 제목에 없습니다."
+      : terms.includes(DRAFT_LABEL.trade)
+        ? "제목에 수출입·관세 단어가 있어 관련 초안으로 봅니다. 우리 품목 이름은 제목에 없습니다."
+        : "제목에서 우리 품목·규제 단어를 찾지 못한 초안입니다.";
+  return terms.includes(DRAFT_LABEL.baseline) ? `${why} 처음 기준으로 등록한 초안이라 알림에 넣지 않았습니다. 마감일이 바뀌면 알립니다.` : why;
 }
 
 export function WithdrawnBadge({ on }: { on: string }) {
@@ -320,9 +327,9 @@ export function OverseasDetail({
             <InfoTip label="대만 법령" text="관련 품목은 법령의 附表(첨부 PDF)를 직접 확인해야 알 수 있습니다." />
           </p>
         ) : r.draft && r.itemNos.length === 0 ? (
-          // 11단계: 법령 초안. 품목이 없으면 화학 규제 단어로 걸렸는지, 알림에 넣지 않는 까닭
+          // 11단계: 법령 초안. 품목이 없으면 무엇으로 걸렸는지("확인 필요"·"화학 전반"·"수출입·관세")
           <p className="inline-flex items-center">
-            {r.matchedTerms.includes(DRAFT_LABEL.chem) ? "화학 전반" : "-"}
+            {draftItemWord(0, r.matchedTerms) ?? "-"}
             <InfoTip label="법령 초안" text={draftItemNote(r.matchedTerms)} />
           </p>
         ) : r.isReference ? (

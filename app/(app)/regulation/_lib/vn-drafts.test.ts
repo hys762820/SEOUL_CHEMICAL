@@ -1,9 +1,20 @@
 // 베트남 정부 포털 법령 초안 의견수렴 시험(11단계). 사이트에 요청하지 않는다: 시험 화면은 실제 구조(2026-12-10 받은 화면)를 흉내 낸 작은 HTML.
 import { describe, expect, it } from "vitest";
-import { agencyOfIntro, parseDraftDetail, parseDraftList, type DraftListItem } from "../_adapters/overseas/vn-chinhphu/parse";
+import { agencyOfIntro, agencyOfListItem, parseDraftDetail, parseDraftList, type DraftListItem } from "../_adapters/overseas/vn-chinhphu/parse";
+import type { DraftAdapter } from "../_adapters/overseas/vn-chinhphu/types";
 import { REGULATION_ITEMS } from "./items";
 import type { ListItem } from "./item-list";
-import { DRAFT_LABEL, draftAlertable, draftKindOf, oddCommentDates, planDrafts, type DraftRow } from "./vn-drafts";
+import {
+  DRAFT_LABEL,
+  collectDraftDetails,
+  draftAlertable,
+  draftItemWord,
+  draftKindOf,
+  draftRelevance,
+  oddCommentDates,
+  planDrafts,
+  type DraftRow,
+} from "./vn-drafts";
 
 const ITEMS: ListItem[] = REGULATION_ITEMS.map((it) => ({ ...it, custom: false }));
 const NOW = "2026-12-10T00:00:00.000Z";
@@ -60,36 +71,109 @@ describe("목록·상세 읽기", () => {
   });
 });
 
+describe("관련 초안만 저장(제목만 판단)", () => {
+  it("a) 품목 이름 b) HS c) 화학·수출입·관세 단어 중 하나라도 걸리면 저장, 아니면 빠짐", () => {
+    expect(draftRelevance("Dự thảo Quy chuẩn kỹ thuật quốc gia về natri hydroxit", ITEMS).itemNos).toContain(5);
+    expect(draftRelevance("Dự thảo Thông tư quy định về quản lý hóa chất nguy hiểm", ITEMS)).toMatchObject({ relevant: true, reasons: { words: ["hóa chất"] } });
+    expect(draftRelevance("Dự thảo Thông tư quy định về phụ gia thực phẩm", ITEMS).terms).toContain(DRAFT_LABEL.chem);
+    expect(draftRelevance("Dự thảo Nghị định về biện pháp chống bán phá giá", ITEMS).terms).toContain(DRAFT_LABEL.trade);
+    expect(draftRelevance("Dự thảo Nghị định quy định chi tiết Luật Trưng mua", ITEMS).relevant).toBe(false);
+    // "Xuất bản"(출판)은 "xuất khẩu" 가 아님
+    expect(draftRelevance("Dự thảo Nghị định thi hành Luật Xuất bản", ITEMS).relevant).toBe(false);
+  });
+
+  it("HS 분류표 전체를 바꾸는 초안(7958 AHTN 2028)은 단어로 걸리고 관련 품목 '확인 필요'", () => {
+    const r = draftRelevance("Dự thảo Thông tư ban hành Danh mục hàng hóa xuất khẩu, nhập khẩu Việt Nam theo phiên bản Danh mục AHTN 2028", ITEMS);
+    expect(r).toMatchObject({ relevant: true, itemNos: [] });
+    expect(r.terms).toEqual(expect.arrayContaining([DRAFT_LABEL.trade, DRAFT_LABEL.itemCheck, "danh mục hàng hóa"]));
+    expect(draftItemWord(0, r.terms)).toBe("확인 필요");
+    expect(draftItemWord(0, draftRelevance("Dự thảo về biểu thuế nhập khẩu ưu đãi", ITEMS).terms)).toBe("확인 필요");
+    expect(draftItemWord(0, draftRelevance("Dự thảo về quản lý hóa chất", ITEMS).terms)).toBe("화학 전반");
+    expect(draftItemWord(0, draftRelevance("Dự thảo về thuế xuất khẩu", ITEMS).terms)).toBe("수출입·관세");
+  });
+
+  it("2026-12-10 PM: 'thuế' 하나는 안 걸림(관세·무역구제 세금만), 농약은 '화학 전반', 약전은 '확인 필요'", () => {
+    expect(draftRelevance("Dự thảo Nghị định hướng dẫn Luật Thuế thu nhập doanh nghiệp", ITEMS).relevant).toBe(false);
+    expect(draftRelevance("Dự thảo về chính sách cho người nộp thuế", ITEMS).relevant).toBe(false);
+    for (const w of ["thuế nhập khẩu", "thuế tự vệ", "thuế chống trợ cấp", "thuế chống bán phá giá"])
+      expect(draftItemWord(0, draftRelevance(`Dự thảo quy định ${w} đối với hàng hóa`, ITEMS).terms)).toBe("수출입·관세");
+    const pest = draftRelevance("Dự thảo Thông tư ban hành Danh mục thuốc bảo vệ thực vật được phép sử dụng tại Việt Nam", ITEMS);
+    expect(pest.relevant).toBe(true);
+    expect(draftItemWord(0, pest.terms)).toBe("화학 전반");
+    const pharm = draftRelevance("Dự thảo Thông tư hướng dẫn xây dựng Bộ Tiêu chuẩn quốc gia về thuốc và ban hành, xuất bản Dược điển Việt Nam", ITEMS);
+    expect(pharm.relevant).toBe(true);
+    expect(draftItemWord(0, pharm.terms)).toBe("확인 필요");
+  });
+
+  it("상세 요청은 저장할 새 초안과 '상세 미확인' 옛 줄만", async () => {
+    const asked: string[] = [];
+    const adapter = {
+      mode: "sample",
+      calls: 0,
+      firstPage: async () => null as never,
+      nextClosedPage: async () => null as never,
+      detail: async (id: string) => (asked.push(id), null),
+    } as unknown as DraftAdapter;
+    const p = parseDraftList(HTML)!;
+    await collectDraftDetails(adapter, [...p.open, ...p.closed, { ...p.open[0], id: "8001", title: "Dự thảo về hóa chất" }], new Map(), ITEMS);
+    expect(asked).toEqual(["8001"]);
+  });
+});
+
+describe("담당 부처", () => {
+  it("소개 문장: 정해진 동사 말고 '<부처> đã có …'(7969)도", () => {
+    expect(agencyOfIntro("Bộ Y tế đã có Bản tổng hợp ý kiến của các đơn vị góp ý dự thảo hồ sơ Thông tư")).toBe("Bộ Y tế");
+    expect(agencyOfIntro("Cục Thông tin và Truyền thông Chính phủ xin giới thiệu toàn văn")).toBeNull();
+  });
+
+  it("상세를 못 읽으면 제목의 부처 이름·통지 약칭, 첨부 이름의 통지 약칭(원문 글자만, 옛 부처 약칭은 쓰지 않음)", () => {
+    expect(agencyOfListItem("Dự thảo Thông tư của Bộ trưởng Bộ Nội vụ quy định Hệ thống chỉ tiêu")).toBe("Bộ Nội vụ");
+    expect(agencyOfListItem("Dự thảo Thông tư sửa đổi Thông tư số 13/2025/TT-BYT")).toBe("Bộ Y tế");
+    expect(agencyOfListItem("Dự thảo Thông tư sửa đổi Thông tư số 01/2024/TT-BGDĐT")).toBe("Bộ Giáo dục và Đào tạo");
+    expect(agencyOfListItem("Dự thảo Thông tư X", [{ name: "du-thao-sua-doi-tt-btc-2026.docx", url: "u" }])).toBe("Bộ Tài chính");
+    expect(agencyOfListItem("Dự thảo Thông tư sửa đổi Thông tư số 10/2023/TT-BTNMT")).toBeNull();
+    expect(agencyOfListItem("Dự thảo Nghị định của Chính phủ", [{ name: "du-thao-tt-ban-hanh.docx", url: "u" }])).toBeNull();
+  });
+});
+
 describe("저장 계획", () => {
   const p = parseDraftList(HTML)!;
-  const list = [...p.open, ...p.closed];
+  // 저장 판단용 제목: 7973 화학·205 수출입 관세·7954 세금(확인 대상), 나머지(7970·7969)는 관련 없음
+  const titled: Record<string, string> = {
+    "7973": "Dự thảo Nghị định về quản lý hóa chất",
+    "205": "Dự thảo Quyết định cũ về thuế xuất khẩu",
+    "7954": "Hồ sơ dự án Nghị quyết về thuế nhập khẩu",
+  };
+  const list = [...p.open, ...p.closed].map((x) => (titled[x.id] ? { ...x, title: titled[x.id] } : x));
   const details = new Map([["7973", parseDraftDetail(detailHtml("Dự thảo X", "07-12-2026", "Bộ Tài chính đang dự thảo X."), "7973")]]);
 
-  it("처음 기준 등록: 알림 0, 의견 종합본만 빼고 저장, 시행일 비움, 시작일 없으면 비움(게시일로 채우지 않음)", () => {
+  it("처음 기준 등록: 알림 0, 의견 종합본 제외, 관련 없는 초안은 저장 안 함, 시행일 비움, 시작일 없으면 비움", () => {
     const plan = planDrafts({ list, details, existing: new Map(), items: ITEMS, now: NOW, baseline: true });
     expect(plan.alerts).toEqual([]);
     expect(plan.excluded.map((x) => x.id)).toEqual(["7967"]);
-    expect(plan.inserts.map((x) => x.doc_key)).toEqual(["7973", "7970", "7969", "205", "7954"]);
+    expect(plan.inserts.map((x) => x.doc_key)).toEqual(["7973", "205", "7954"]);
+    expect(plan.skipped.map((x) => x.id)).toEqual(["7970", "7969"]);
+    expect(plan.saved.find((x) => x.id === "205")!.reasons.words).toEqual(["xuất khẩu", "thuế xuất khẩu"]);
     const a = plan.inserts[0];
     expect(a).toMatchObject({ issuer: "Bộ Tài chính", published_on: "2026-12-07", effective_on: null, comment_from: "2026-12-07", comment_to: "2026-12-17", doc_type: "의견수렴 초안" });
     expect(a.matched_terms).toContain(DRAFT_LABEL.baseline);
     const old = plan.inserts.find((x) => x.doc_key === "205")!;
     expect(old).toMatchObject({ comment_from: null, issuer: "", published_on: null });
     expect(old.matched_terms).toContain(DRAFT_LABEL.detailMissing);
-    expect(plan.review.map((x) => x.id).sort()).toEqual(["7954", "7969", "7970"]);
+    // 저장하지 않는 7970 의 이상한 날짜는 확인 대상에 넣지 않는다
+    expect(plan.review.map((x) => x.id)).toEqual(["7954"]);
   });
 
-  it("매일: 우리 품목·화학 관련 새 초안만 알림, 관련 없는 초안은 저장하되 '알림 대상 아님'", () => {
+  it("매일: 저장한 관련 새 초안만 알림, 관련 없는 초안은 저장·알림 없음", () => {
     const chem = { ...p.open[0], id: "8001", title: "Dự thảo Thông tư quy định về quản lý hóa chất nguy hiểm" };
     const naoh = { ...p.open[0], id: "8002", title: "Dự thảo Quy chuẩn kỹ thuật quốc gia về natri hydroxit" };
     const plan = planDrafts({ list: [chem, naoh, p.open[0]], details: new Map(), existing: new Map([["x", {} as DraftRow]]), items: ITEMS, now: NOW, baseline: false });
     expect(plan.alerts.map((a) => [a.docKey, a.why])).toEqual([["8001", "새 초안"], ["8002", "새 초안"]]);
     expect(plan.inserts.find((x) => x.doc_key === "8001")!.matched_terms).toContain(DRAFT_LABEL.chem);
     expect(plan.inserts.find((x) => x.doc_key === "8002")!.item_nos).toContain(5);
-    const other = plan.inserts.find((x) => x.doc_key === "7973")!;
-    expect(other.matched_terms).toContain(DRAFT_LABEL.notRelevant);
-    expect(other.first_seen_at).toBe(NOW);
-    expect(draftAlertable(other.item_nos.length, other.matched_terms)).toBe(false);
+    expect(plan.inserts.find((x) => x.doc_key === "7973")).toBeUndefined();
+    expect(plan.skipped.map((x) => x.id)).toEqual(["7973"]);
+    expect(plan.inserts.every((x) => draftAlertable(x.item_nos.length, x.matched_terms))).toBe(true);
   });
 
   const stored = (over: Partial<DraftRow> = {}): DraftRow => ({

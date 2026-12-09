@@ -4,7 +4,7 @@
 // 실행 (한 줄, 프로젝트 폴더에서):
 //   node --env-file-if-exists=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-vn-drafts.mjs" [옵션]
 // 옵션:
-//   (옵션 없음)          매일: 목록 첫 화면 1번(의견수렴 중 전부 + 마감 최근 10건) + 새 문서 ID 상세 1번씩. 기본은 dry-run(표는 읽기만).
+//   (옵션 없음)          매일: 목록 첫 화면 1번(의견수렴 중 전부 + 마감 최근 10건) + 관련 초안(제목에 품목·HS·규제 단어)의 새 문서 ID 상세 1번씩. 기본은 dry-run(표는 읽기만).
 //   --history --since=2026-01-01 [--max-pages=40]   이력: 마감 표를 since 까지 쪽 넘김(postback, 2.5초 간격). 처음 기준 등록(알림 없음).
 //   --no-details         상세를 묻지 않는다(부처·게시일 비움, "상세 미확인").
 //   --sample-dir=<폴더>   사이트 대신 받아 둔 화면으로(list1.html, pb-p2.html …, d<ID>.html). 요청 0번.
@@ -54,10 +54,13 @@ let errorText = "";
 try {
   const { list, pages, stopReason } = await V.collectDraftList(adapter, { history, since, maxPages });
   const listCalls = adapter.calls;
-  const details = await V.collectDraftDetails(adapter, list, loaded.rows, { skip: has("--no-details") });
+  const details = await V.collectDraftDetails(adapter, list, loaded.rows, items, { skip: has("--no-details") });
   const plan = V.planDrafts({ list, details, existing: loaded.rows, items, now, baseline });
   console.log(`  목록 ${pages}쪽(${stopReason}) 줄 ${list.length}(의견수렴 중 ${list.filter((x) => x.status === "open").length}) · 요청: 목록 ${listCalls} + 상세 ${adapter.calls - listCalls} = ${adapter.calls}번`);
-  console.log(`  새 줄 ${plan.inserts.length} · 고칠 줄 ${plan.updates.length} · 알림 후보 ${plan.alerts.length}(새 초안 ${plan.alerts.filter((a) => a.why === "새 초안").length}, 마감일 변경 ${plan.alerts.filter((a) => a.why === "마감일 변경").length}) · 제외 ${plan.excluded.length} · 확인 대상 ${plan.review.length} · 상세 미확인 ${plan.detailMissing.length}`);
+  console.log(`  새 줄 ${plan.inserts.length} · 고칠 줄 ${plan.updates.length} · 알림 후보 ${plan.alerts.length}(새 초안 ${plan.alerts.filter((a) => a.why === "새 초안").length}, 마감일 변경 ${plan.alerts.filter((a) => a.why === "마감일 변경").length}) · 제외 ${plan.excluded.length} · 관련 없어 빠짐 ${plan.skipped.length} · 확인 대상 ${plan.review.length} · 상세 미확인 ${plan.detailMissing.length}`);
+  for (const s of plan.saved)
+    console.log(`    저장 | ${s.id} | 품목 ${s.reasons.item.join(", ") || "-"} | HS ${s.reasons.hs.join(", ") || "-"} | 단어 ${s.reasons.words.join(", ") || "-"}${s.itemCheck ? " | 관련 품목 확인 필요" : ""} | ${s.title.slice(0, 80)}`);
+  for (const s of plan.skipped) console.log(`    빠짐 | ${s.id} | ${s.title}`);
   const byAgency = {};
   for (const r of plan.inserts) byAgency[r.issuer || "부처 미확인"] = (byAgency[r.issuer || "부처 미확인"] ?? 0) + 1;
   console.log(`  부처별 새 줄: ${Object.entries(byAgency).map(([k, n]) => `${k} ${n}`).join(", ") || "-"}`);

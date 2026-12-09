@@ -1,19 +1,25 @@
 // 베트남 정부 포털 법령 초안 의견수렴(www.chinhphu.vn) 수집 판단(2026-12-10, 11단계). 요청은 넘겨받은 어댑터로만, DB 는 읽기·(승인 뒤) 쓰기 함수만 둔다.
 // 06:30 해외 확인(SITES)·예약 경로에는 연결하지 않았다(정기 수집은 별도 승인 뒤). 실행은 run-vn-drafts.mjs(기본 dry-run).
 //
-// 범위: 포털 공통 목록에 게시된 초안을 부처 제한 없이 모두(각 부처 자체 사이트에만 올린 초안은 포함 여부 미확인 → 모두라고 하지 않는다).
+// 범위: 포털 공통 목록(부처 제한 없음, 각 부처 자체 사이트에만 올린 초안은 포함 여부 미확인)을 읽되, 저장·표시는 관련 초안만(2026-12-10 PM):
+//   제목에 a) 우리 품목 이름(베트남어·영어, congbaoItemHits) b) 우리 품목 HS 4·6자리 c) 규제 단어(아래 DRAFT_CHEM_WORDS·DRAFT_TRADE_WORDS) 중 하나라도 있는 초안.
+//   제목만 본다(첨부는 받지 않음). 관련 없는 초안은 저장하지 않고 상세 요청도 하지 않는다(dry-run 에 "빠짐"으로만 보인다).
 // 저장 줄(source vn-chinhphu-draft, 문서 종류 "의견수렴 초안"):
-//   제목·원문 링크(상세)·담당 부처(issuer, 상세 소개 문장, 못 읽으면 빈 값 = 화면 "부처 미확인")·게시일(published_on, date_basis "게시일").
+//   제목·원문 링크(상세)·담당 부처(issuer: 상세 소개 문장 → 못 읽으면 제목·첨부 이름의 부처 이름·통지 약칭, 그래도 없으면 빈 값 = 화면 "부처 미확인")·
+//   게시일(published_on, date_basis "게시일").
 //   의견수렴 기간·포털 구분·첨부는 새 칸 comment_from·comment_to·comment_status·attachments(migration 초안). 시행일(effective_on)은 늘 비움.
 //   시작일이 비면 비운 채(게시일로 채우지 않음). 마감일은 원문 값 그대로(7970 의 2027-12-11 처럼 이상하면 dry-run 에서 "날짜 확인").
 // 초안 아닌 게시물: 제목이 "Bản tổng hợp …"(의견 종합본)·"Báo cáo tổng hợp …" 등 근거가 분명한 것만 뺀다. "Dự thảo …" 로 시작하지 않는 나머지는 저장하되 "확인 대상".
-// 알림(기존 해외 알림 재사용): 우리 품목(베트남어·영어 이름·HS, congbaoItemHits) 또는 화학 규제 단어(broadJudgeVi)가 걸린 초안만.
-//   - 새 초안 → 처음 본 날 = 찾은 시각(카드·메일 한 번). 관련 없는 초안은 걸린 말 "알림 대상 아님" → 목록에는 보이고 카드·메일·"새 문서"에는 안 넣는다.
+// 알림(기존 해외 알림 재사용): 저장한 관련 초안(우리 품목·규제 단어)의 새 초안과 마감일 변경만.
+//   - 새 초안 → 처음 본 날 = 찾은 시각(카드·메일 한 번).
+//   - HS 분류표 전체를 바꾸는 초안("danh mục hàng hóa"·"biểu thuế", 예: 7958 AHTN 2028)과 약전("Dược điển")은 걸린 말 "품목 확인 필요" → 화면 관련 품목 "확인 필요".
 //   - 마감일 변경(관련 초안만) → 처음 본 날을 찾은 시각으로, 걸린 말 "마감일 변경" → 한 번. 첨부만 바뀜·기간이 지나 마감(구분만 바뀜)은 값만 고치고 알림 없음.
 //   - 처음 기준 등록(이력 수집, 또는 이 출처 줄이 하나도 없는 첫 실행)은 걸린 말 "기준 등록" → 알림 없음. 같은 값으로 다시 돌리면 바뀌는 것 없음.
 // 상세 요청은 새 문서 ID 만(부처·게시일). 실패하면 목록 값으로 저장하고 걸린 말 "상세 미확인" → 다음 실행에서 다시(하루 상한 DETAIL_RETRY_PER_RUN).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { viTitleHas } from "../_adapters/overseas/common";
+import { agencyOfListItem } from "../_adapters/overseas/vn-chinhphu/parse";
 import type { DraftAdapter, DraftAttachment, DraftDetail, DraftListItem, DraftListPage } from "../_adapters/overseas/vn-chinhphu/types";
 import { broadJudgeVi } from "./chem-broad";
 import type { ListItem } from "./item-list";
@@ -26,12 +32,38 @@ const TABLE = "regulation_overseas_docs";
 /** 걸린 말 표식 */
 export const DRAFT_LABEL = {
   chem: "화학 규제 관련",
+  trade: "수출입·관세 관련",
+  itemCheck: "품목 확인 필요",
   baseline: "기준 등록",
+  /** 옛 표식(관련 초안만 저장하기 전). 새로 쓰지 않지만 이 표식이 있는 줄은 계속 알림 대상이 아니다 */
   notRelevant: "알림 대상 아님",
   deadline: "마감일 변경",
   detailMissing: "상세 미확인",
   review: "초안 여부 확인",
 } as const;
+
+/**
+ * c) 화학 규제 단어: 전자관보(vn-congbao) 베트남어 화학 단어 그대로(BROAD_VI_WORDS, 의약 제목은 뺌) + 식품첨가물·농약(2026-12-10 PM)·약전(2026-12-10 PM).
+ * 약전은 의약이지만 PM 지시로 넣는다(broadJudgeVi 의 의약 제외와 별개로 본다).
+ */
+export const DRAFT_PHARMACOPOEIA_WORD = "dược điển";
+export const DRAFT_CHEM_WORDS: readonly string[] = ["phụ gia thực phẩm", "thuốc bảo vệ thực vật", DRAFT_PHARMACOPOEIA_WORD];
+/** c) 수출입·관세·무역구제 단어(초안에만 씀, 전자관보 판단은 바꾸지 않음). "thuế" 하나만으로는 세금 일반이 걸려 쓰지 않는다(2026-12-10 PM) */
+export const DRAFT_TRADE_WORDS: readonly string[] = [
+  "xuất khẩu",
+  "nhập khẩu",
+  "thuế xuất khẩu",
+  "thuế nhập khẩu",
+  "biểu thuế",
+  "thuế chống bán phá giá",
+  "thuế tự vệ",
+  "thuế chống trợ cấp",
+  "danh mục hàng hóa",
+  "phòng vệ thương mại",
+  "chống bán phá giá",
+];
+/** 걸리면 관련 품목 "확인 필요": HS 분류표 전체를 바꾸는 초안의 단어 + 약전(실린 품목은 원문을 봐야 앎) */
+export const DRAFT_ITEM_CHECK_WORDS: readonly string[] = ["danh mục hàng hóa", "biểu thuế", DRAFT_PHARMACOPOEIA_WORD];
 /** 한 번 실행에서 상세를 다시 묻는 옛 줄 수 상한 */
 export const DETAIL_RETRY_PER_RUN = 5;
 
@@ -102,25 +134,60 @@ export type DraftPlan = {
   updates: DraftUpdate[];
   alerts: DraftAlert[];
   excluded: { id: string; title: string; why: string }[];
+  /** 관련 없어 저장하지 않는 새 초안(제목만 판단) */
+  skipped: { id: string; title: string }[];
+  /** 저장하는 새 초안과 걸린 이유 */
+  saved: { id: string; title: string; reasons: DraftRelevance["reasons"]; itemCheck: boolean }[];
   review: { id: string; title: string; why: string }[];
   detailMissing: string[];
 };
 
-/** 우리 품목·화학 관련 판단(걸린 말) */
-export function draftRelevance(title: string, items: readonly ListItem[]): { itemNos: number[]; terms: string[]; relevant: boolean } {
+export type DraftRelevance = {
+  itemNos: number[];
+  /** 걸린 말(품목 이름·HS·단어 + 표식) */
+  terms: string[];
+  relevant: boolean;
+  /** 걸린 이유(dry-run 표): 품목 이름 / HS / 단어 */
+  reasons: { item: string[]; hs: string[]; words: string[] };
+};
+
+/** 저장 여부·관련 판단(제목만): a) 우리 품목 이름 b) HS 4·6자리 c) 화학·수출입·관세 단어 */
+export function draftRelevance(title: string, items: readonly ListItem[]): DraftRelevance {
   const hits = congbaoItemHits(title, "", items);
   const itemNos = hits.map((h) => h.no);
-  const terms = [...new Set(hits.flatMap((h) => h.terms))];
+  const itemTerms = [...new Set(hits.flatMap((h) => h.terms))];
+  const terms = [...itemTerms];
   const b = broadJudgeVi(title);
-  if (b.keep) terms.push(DRAFT_LABEL.chem, ...b.words);
-  return { itemNos, terms, relevant: itemNos.length > 0 || b.keep };
+  const chemWords = [...(b.keep ? b.words : []), ...DRAFT_CHEM_WORDS.filter((w) => viTitleHas(title, w))];
+  if (chemWords.length) terms.push(DRAFT_LABEL.chem, ...chemWords);
+  const tradeWords = DRAFT_TRADE_WORDS.filter((w) => viTitleHas(title, w));
+  if (tradeWords.length) terms.push(DRAFT_LABEL.trade, ...tradeWords);
+  if (DRAFT_ITEM_CHECK_WORDS.some((w) => viTitleHas(title, w))) terms.push(DRAFT_LABEL.itemCheck);
+  return {
+    itemNos,
+    terms: [...new Set(terms)],
+    relevant: itemNos.length > 0 || chemWords.length > 0 || tradeWords.length > 0,
+    reasons: { item: itemTerms.filter((t) => !t.startsWith("HS ")), hs: itemTerms.filter((t) => t.startsWith("HS ")), words: [...chemWords, ...tradeWords] },
+  };
 }
+
+/** 품목 없이 걸린 초안의 화면 관련 품목 칸: HS 분류표 전체 → "확인 필요", 화학 단어 → "화학 전반", 수출입·관세 단어 → "수출입·관세" */
+export function draftItemWord(itemCount: number, terms: readonly string[]): string | null {
+  if (itemCount > 0) return null;
+  if (terms.includes(DRAFT_LABEL.itemCheck)) return "확인 필요";
+  if (terms.includes(DRAFT_LABEL.chem)) return "화학 전반";
+  if (terms.includes(DRAFT_LABEL.trade)) return "수출입·관세";
+  return null;
+}
+
+/** 저장할 관련 초안인지(제목만, 상세 요청 전에 판단) */
+export const draftWanted = (it: Pick<DraftListItem, "title">, items: readonly ListItem[]) => draftRelevance(it.title, items).relevant;
 
 /** 알림 대상 초안인지(목록·카드·메일의 참고 판단과 같은 규칙, overseas-screen.ts isReferenceDoc) */
 export function draftAlertable(itemCount: number, terms: readonly string[] | null | undefined): boolean {
   const t = terms ?? [];
   if (t.includes(DRAFT_LABEL.baseline) || t.includes(DRAFT_LABEL.notRelevant)) return false;
-  return itemCount > 0 || t.includes(DRAFT_LABEL.chem);
+  return itemCount > 0 || t.includes(DRAFT_LABEL.chem) || t.includes(DRAFT_LABEL.trade);
 }
 
 const at9 = (day: string | null, fallback: string) => (day ? new Date(`${day}T09:00:00+09:00`).toISOString() : fallback);
@@ -139,20 +206,26 @@ export function planDrafts(opts: {
   baseline: boolean;
 }): DraftPlan {
   const { list, details, existing, items, now, baseline } = opts;
-  const plan: DraftPlan = { inserts: [], updates: [], alerts: [], excluded: [], review: [], detailMissing: [] };
+  const plan: DraftPlan = { inserts: [], updates: [], alerts: [], excluded: [], skipped: [], saved: [], review: [], detailMissing: [] };
   const seen = new Set<string>();
   for (const it of list) {
     if (seen.has(it.id)) continue;
     seen.add(it.id);
     const kind = draftKindOf(it);
     const odd = oddCommentDates(it.commentFrom, it.commentTo);
-    if (odd) plan.review.push({ id: it.id, title: it.title, why: `날짜 확인: ${odd}` });
     const row = existing.get(it.id);
     if (!row) {
       if (kind === "summary") {
         plan.excluded.push({ id: it.id, title: it.title, why: "의견 종합본(초안 아님)" });
         continue;
       }
+      const rel = draftRelevance(it.title, items);
+      if (!rel.relevant) {
+        plan.skipped.push({ id: it.id, title: it.title });
+        continue;
+      }
+      plan.saved.push({ id: it.id, title: it.title, reasons: rel.reasons, itemCheck: rel.terms.includes(DRAFT_LABEL.itemCheck) });
+      if (odd) plan.review.push({ id: it.id, title: it.title, why: `날짜 확인: ${odd}` });
       if (kind === "review")
         plan.review.push({
           id: it.id,
@@ -162,9 +235,7 @@ export function planDrafts(opts: {
       const d = details.get(it.id);
       const detail = d && !(d instanceof Error) ? d : null;
       if (!detail) plan.detailMissing.push(it.id);
-      const rel = draftRelevance(it.title, items);
       const terms = [...rel.terms];
-      if (!rel.relevant) terms.push(DRAFT_LABEL.notRelevant);
       if (baseline) terms.push(DRAFT_LABEL.baseline);
       if (!detail) terms.push(DRAFT_LABEL.detailMissing);
       if (kind === "review") terms.push(DRAFT_LABEL.review);
@@ -174,7 +245,7 @@ export function planDrafts(opts: {
         doc_key: it.id,
         title: it.title,
         doc_type: DRAFT_KIND,
-        issuer: detail?.agency ?? "",
+        issuer: detail?.agency ?? agencyOfListItem(it.title, it.attachments) ?? "",
         published_on: detail?.postedOn ?? null,
         date_basis: "게시일",
         effective_on: null,
@@ -189,9 +260,10 @@ export function planDrafts(opts: {
         comment_status: it.status,
         attachments: it.attachments,
       });
-      if (!baseline && rel.relevant) plan.alerts.push({ docKey: it.id, why: "새 초안", title: it.title });
+      if (!baseline) plan.alerts.push({ docKey: it.id, why: "새 초안", title: it.title });
       continue;
     }
+    if (odd) plan.review.push({ id: it.id, title: it.title, why: `날짜 확인: ${odd}` });
     // 같은 ID: 바뀐 값만 고친다
     const patch: Record<string, unknown> = {};
     const why: string[] = [];
@@ -218,7 +290,7 @@ export function planDrafts(opts: {
     }
     const d = details.get(it.id);
     if (d && !(d instanceof Error) && row.matched_terms.includes(DRAFT_LABEL.detailMissing)) {
-      patch.issuer = d.agency ?? "";
+      patch.issuer = d.agency ?? agencyOfListItem(it.title, it.attachments) ?? row.issuer ?? "";
       patch.published_on = d.postedOn;
       const base = (patch.matched_terms as string[] | undefined) ?? row.matched_terms;
       patch.matched_terms = base.filter((t) => t !== DRAFT_LABEL.detailMissing);
@@ -257,11 +329,12 @@ export async function collectDraftList(adapter: DraftAdapter, opts: { history: b
   return { list, pages, stopReason };
 }
 
-/** 상세 요청: 새 ID 전부 + "상세 미확인" 옛 줄(상한). 실패는 Error 로 담아 목록 값으로 저장하게 한다 */
+/** 상세 요청: 저장할 새 ID(관련 초안만) + "상세 미확인" 옛 줄(상한). 실패는 Error 로 담아 목록 값으로 저장하게 한다 */
 export async function collectDraftDetails(
   adapter: DraftAdapter,
   list: readonly DraftListItem[],
   existing: ReadonlyMap<string, DraftRow>,
+  items: readonly ListItem[],
   opts: { skip?: boolean } = {},
 ): Promise<Map<string, DraftDetail | null | Error>> {
   const out = new Map<string, DraftDetail | null | Error>();
@@ -270,6 +343,7 @@ export async function collectDraftDetails(
   for (const it of list) {
     if (out.has(it.id) || draftKindOf(it) === "summary") continue;
     const row = existing.get(it.id);
+    if (!row && !draftWanted(it, items)) continue;
     const retry = row?.matched_terms.includes(DRAFT_LABEL.detailMissing);
     if (row && !retry) continue;
     if (retry && retries >= DETAIL_RETRY_PER_RUN) continue;
