@@ -7,6 +7,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { buttonClass, primaryButtonClass } from "./fields";
+import { InfoTip } from "./info-tip";
 
 export type DataProgress = { isSample: boolean; total: number; fetched: number; withPhone: number; lastFetchedAt: string | null };
 type Result = DataProgress & { more: boolean; blocked: boolean; waitMs?: number; message: string };
@@ -32,6 +33,7 @@ export function PublicDataSync<P extends DataProgress>({
   endpoint,
   title,
   description,
+  info,
   sampleNote,
   unit,
   firstLabel,
@@ -42,6 +44,8 @@ export function PublicDataSync<P extends DataProgress>({
   endpoint: string;
   title: string;
   description: ReactNode;
+  /** (i)에 마우스를 올리면 뜨는 자세한 설명(한 줄씩) */
+  info?: string[];
   /** 키가 없을 때 안내 */
   sampleNote: string;
   /** 세는 말: 단지 · 회사 */
@@ -114,7 +118,10 @@ export function PublicDataSync<P extends DataProgress>({
       <h2 id={titleId} className="text-[15px] font-extrabold text-ink">
         {title}
       </h2>
-      <p className="mt-1 text-[12.5px] text-muted">{description}</p>
+      <p className="mt-1 text-[12.5px] text-muted">
+        {description}
+        {info && info.length > 0 && <InfoTip label={title} lines={info} />}
+      </p>
       {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-2 text-[12.5px] text-[#7a5200]">{sampleNote}</p>}
 
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px] min-[720px]:grid-cols-4">
