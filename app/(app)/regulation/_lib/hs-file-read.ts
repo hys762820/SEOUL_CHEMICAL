@@ -71,21 +71,24 @@ export function readHsTable(buf: Buffer): { rows: string[][]; kind: HsListKind; 
     if (!kind) throw new HsFileError(`엑셀 첫 시트의 머리줄에서 필요한 열을 찾지 못했습니다(HS부호 파일: ${HS_REQUIRED.hs_codes.join("·")}, 표준품명 파일: ${HS_REQUIRED.std_names.join("·")}).`);
     return { rows, kind, format: "xlsx" };
   }
-  const tries: ["utf-8" | "euc-kr", "csv-utf8" | "csv-euckr"][] = [
-    ["utf-8", "csv-utf8"],
-    ["euc-kr", "csv-euckr"],
-  ];
-  for (const [enc, format] of tries) {
-    let text: string;
-    try {
-      text = new TextDecoder(enc, { fatal: true }).decode(buf);
-    } catch {
-      continue; // 이 인코딩으로는 깨짐
-    }
-    const rows = parseCsv(text.replace(/^﻿/, ""));
-    const kind = detectKind(rows[0] ?? []);
-    if (kind) return { rows, kind, format };
+  // UTF-8 은 엄격하게(한 글자라도 깨지면 EUC-KR 로). EUC-KR 은 엑셀 "CSV" 저장이 표에 없는 글자(예: 일부 기호)를 섞을 수 있어
+  // 느슨하게 읽고, 머리줄이 맞고 못 읽은 글자가 아주 적을 때(1,000글자에 1개 미만)만 받는다.
+  let utf8: string | null = null;
+  try {
+    utf8 = new TextDecoder("utf-8", { fatal: true }).decode(buf);
+  } catch {
+    utf8 = null;
   }
+  if (utf8 != null) {
+    const rows = parseCsv(utf8.replace(/^﻿/, ""));
+    const kind = detectKind(rows[0] ?? []);
+    if (kind) return { rows, kind, format: "csv-utf8" };
+  }
+  const euc = new TextDecoder("euc-kr").decode(buf);
+  const broken = (euc.match(/�/g) ?? []).length;
+  const rowsEuc = parseCsv(euc);
+  const kindEuc = detectKind(rowsEuc[0] ?? []);
+  if (kindEuc && broken * 1000 < euc.length) return { rows: rowsEuc, kind: kindEuc, format: "csv-euckr" };
   throw new HsFileError("파일의 머리줄을 읽지 못했습니다. 엑셀에서 'CSV UTF-8(쉼표로 분리)'로 저장하거나 받은 xlsx 그대로 올려 주세요.");
 }
 

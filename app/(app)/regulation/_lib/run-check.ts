@@ -37,6 +37,7 @@ import type { CustomsBaseline } from "./customs-baseline";
 import { getCatalogAdapter, HS_CODE_DATASET_ID, STD_NAME_DATASET_ID } from "../_adapters/data-go-kr-catalog";
 import { hsFileUnder, hsKnownCodes, hsListInfo } from "./hs-files";
 import { isNewer, loadHsList } from "./hs-codes";
+import { HS_UPLOAD_HINT } from "../_components/banner-rules";
 import { activeCodes, alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
 import type { ItemSetting } from "./item-settings";
 import { baseItemList, loadItemList } from "./item-list";
@@ -461,9 +462,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     const info = await getCatalogAdapter(!isReal).getDataset(HS_CODE_DATASET_ID);
     log(`HS부호 파일: 포털 수정일 ${info.modified} / 목록을 만든 파일 수정일 ${sourceModified ?? "모름"}`);
     if (isNewer(info.modified, sourceModified)) {
-      const text = `새 HS부호 파일이 올라왔어요 (수정일 ${info.modified}). 목록을 갱신해 주세요.`;
+      const text = `새 HS부호 파일이 올라왔어요 (수정일 ${info.modified}). ${HS_UPLOAD_HINT}`;
       log(text);
-      notices.push(text);
+      notices.push(`${text} 받는 곳: https://www.data.go.kr/data/15049722/fileData.do`); // 76-2b
       noteParts.push(`새 HS부호 파일(수정일 ${info.modified})`);
     }
   } catch (e) {
@@ -477,9 +478,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     const info = await getCatalogAdapter(!isReal).getDataset(STD_NAME_DATASET_ID);
     log(`표준품명 파일: 포털 수정일 ${info.modified} / 목록을 만든 파일 수정일 ${std.sourceModified ?? "모름"}`);
     if (isNewer(info.modified, std.sourceModified)) {
-      const text = `새 표준품명 파일이 올라왔어요 (수정일 ${info.modified}). 목록을 갱신해 주세요.`;
+      const text = `새 표준품명 파일이 올라왔어요 (수정일 ${info.modified}). ${HS_UPLOAD_HINT}`;
       log(text);
-      notices.push(text);
+      notices.push(`${text} 받는 곳: https://www.data.go.kr/data/15049721/fileData.do`); // 76-2b
       noteParts.push(`새 표준품명 파일(수정일 ${info.modified})`);
     }
   } catch (e) {

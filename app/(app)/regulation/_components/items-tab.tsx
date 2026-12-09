@@ -10,6 +10,9 @@ import { ItemsGrid } from "./items-grid";
 import { ItemDetailView } from "./item-detail";
 import { hasRisk, importLevel, splitLawLines } from "./item-glance";
 import { viewHref } from "./view";
+import { HsUploadPanel } from "./hs-upload-panel";
+import type { HsListStatus } from "../_lib/hs-upload";
+import type { HsUploadGate } from "../_lib/hs-admin";
 import type { ViewState } from "./view";
 import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { Marked } from "./marked";
@@ -37,7 +40,11 @@ export function ItemsTab({
   adGazette = new Map(),
   lawLines = new Map(),
   overseasCounts = new Map(),
+  hsStatus = [],
+  hsGate = { allowed: false, reason: null },
 }: {
+  hsStatus?: HsListStatus[]; // HS 목록 파일 지금 판(76-2b, hs-upload.ts loadHsListStatus)
+  hsGate?: HsUploadGate; // 올리기 권한(hs-admin.ts)
   overseasCounts?: Map<number, number>; // 품목별 해외 문서 수(최근 90일, 71단계, page.tsx loadOverseasItemCounts)
   adGazette?: Map<number, { text: string; url: string }>; // 품목별 가장 최근 관보 무역위원회·덤핑 공고 한 줄(antidumping-screen.ts adGazetteLines, 2026-12-05)
   details: ItemDetail[];
@@ -86,6 +93,9 @@ export function ItemsTab({
           <AddItemForm uses={uses} compact />
         </div>
       </div>
+
+      {/* HS 목록 파일(76-2b): 지금 판 한 줄, 관리자만 새 파일 올리기 */}
+      <HsUploadPanel status={hsStatus} canUpload={hsGate.allowed} reason={hsGate.allowed ? null : hsGate.reason} />
 
       {view.hsIssues && (
         <p className="mb-3 text-[13px] text-ink">

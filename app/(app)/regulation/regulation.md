@@ -4,6 +4,18 @@
 
 ## 화면
 
+- **2026-12-09(76-2b단계) HS 목록 파일 올리기 화면**(현재 적용 규제 탭 "HS 목록 파일" 접힌 칸, `_components/hs-upload-panel.tsx`)
+  - 닫힘: 지금 판 한 줄(파일 수정일·줄 수·올린 날·올린 사람 이메일 앞부분 "홍길동@…", 처음 넣기 판은 올린 사람 없이). 관리자(`REGULATION_ADMIN_EMAILS`, 쉼표로 여러 주소)에게만 [새 파일 올리기]. 규칙은 `_lib/hs-admin.ts`
+    (배포에서 로그인을 끈 동안 `AUTH_BYPASS_DEPLOY`은 누구도 못 올림, 로컬 `AUTH_BYPASS_DEV`는 시험용으로 허용).
+  - 흐름: 공공데이터포털 받는 곳 링크 → 파일(.xlsx·.csv, 20MB) → 브라우저가 비공개 보관함 `regulation-hs-files`에 바로 올림 → [확인] 읽고 지금 판과 비교만
+    (늘어난·없어진·이름 바뀐 번호, 우리 품목 번호 중 없어지는 것) → [저장] 1,000줄씩 넣으며 진행 표시 → 지금 판으로 옮김. 서버 동작 `_lib/hs-upload-actions.ts`, 규칙 `_lib/hs-upload.ts`.
+  - 저장 막음: 종류 모름, 필요한 열 없음, 글자 깨짐, 줄 수가 지금보다 20% 넘게 적음, 지금 판과 같음. 우리 품목 번호가 없어지거나 주의가 있으면 "확인했습니다"를 눌러야 저장.
+  - 실패하면 그 판은 failed + 넣던 줄 삭제(지금 판 그대로). 종류마다 지금 판 + 지난 판 2개만 남기고 오래된 판·보관함 파일은 지움.
+  - CSV 읽기: UTF-8 은 엄격하게, 아니면 EUC-KR 로 읽되 못 읽은 글자가 1,000글자에 1개 미만일 때만 받음(`hs-file-read.ts`).
+  - 새 파일 안내(띠·메일 "확인할 것")는 포털 받는 곳 링크와 "현재 적용 규제 탭 → HS 목록 파일에서 올려 주세요"로 바뀜(`banner-rules.ts HS_UPLOAD_HINT`).
+    새 판을 올려 지금 판 원본 수정일이 포털 수정일과 같거나 더 새로우면 다음 매일 확인을 기다리지 않고 띠를 내림(`page.tsx stillNewer`).
+  - `seed-hs-list.mjs`도 화면과 같은 넣기 함수(`hs-upload.ts`)를 씀.
+
 - **2026-12-09(76-2a단계) HS부호·표준품명 목록을 DB 로**(migration `20261209023427_regulation_hs_list.sql`, 올리기 화면은 76-2b)
   - 표: `regulation_hs_list_versions`(판, 종류마다 지금 판 하나) · `regulation_hs_codes`(10자리) · `regulation_hs_std_names`. 판을 통째로 넣고 `regulation_hs_set_current`로
     지금 판만 옮긴다(넣다 실패하면 지난 판 그대로). 이름 찾기는 DB 함수 `regulation_hs_find_by_name`. 보관함 `regulation-hs-files`(76-2b 원본 파일).

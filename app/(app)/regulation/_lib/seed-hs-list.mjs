@@ -10,7 +10,8 @@
 //   --hs-modified=YYYY-MM-DD  --std-modified=YYYY-MM-DD   원본 파일 수정일(없으면 저장소 JSON 에 적힌 값)
 // 규칙:
 //   - 적용종료일·만료일로 거르지 않는다(지금 판에 든 줄이 곧 쓸 목록).
-//   - 판을 loading 으로 만들고 1,000줄씩 넣은 뒤 ready 로 바꾸고 regulation_hs_set_current 로 "지금 판"을 옮긴다. 중간에 실패하면 failed 로 남기고 지금 판은 그대로.
+//   - 판을 loading 으로 만들고 1,000줄씩 넣은 뒤 ready 로 바꾸고 regulation_hs_set_current 로 "지금 판"을 옮긴다(화면 올리기와 같은 hs-upload.ts 함수).
+//     중간에 실패하면 failed 로 바꾸고 넣던 줄을 지운다(지금 판은 그대로).
 //   - 다시 돌려도 같다: 같은 파일 이름·같은 수정일의 ready 판이 이미 지금 판이면 "이미 들어 있음"으로 끝낸다.
 
 import "./ts-hooks.mjs";
@@ -73,43 +74,29 @@ for (const p of preps) {
 }
 if (!write) process.exit(0);
 
-// ---- 넣기 ----
-const check = (r, what) => {
-  if (r.error) throw new Error(`${what} 실패: ${r.error.message}`);
-  return r.data;
-};
+// ---- 넣기(76-2b: 화면 올리기와 같은 함수, hs-upload.ts) ----
+const { createHsVersion, insertHsChunk, finishHsVersion, failHsVersion, hsInsertRows, HS_CHUNK } = await import("./hs-upload.ts");
 for (const p of preps) {
   const label = p.kind === "hs_codes" ? "HS부호" : "표준품명";
-  const cur = check(await db.from("regulation_hs_list_versions").select("id, source_file, source_modified, status").eq("kind", p.kind).eq("is_current", true).maybeSingle(), "지금 판 읽기");
+  const { data: cur, error: ce } = await db.from("regulation_hs_list_versions").select("id, source_file, source_modified, status").eq("kind", p.kind).eq("is_current", true).maybeSingle();
+  if (ce) throw new Error(`지금 판 읽기 실패: ${ce.message}`);
   if (cur && cur.status === "ready" && cur.source_file === p.sourceFile && String(cur.source_modified ?? "") === String(p.sourceModified ?? "")) {
     console.log(`${label}: 이미 들어 있음(판 ${cur.id})`);
     continue;
   }
   const t0 = Date.now();
-  const v = check(
-    await db
-      .from("regulation_hs_list_versions")
-      .insert({ kind: p.kind, source_file: p.sourceFile, source_modified: p.sourceModified, row_count: 0, status: "loading", uploaded_by: "seed", note: `처음 넣기(${p.from})` })
-      .select("id")
-      .single(),
-    "판 만들기",
-  );
+  const id = await createHsVersion(db, { kind: p.kind, sourceFile: p.sourceFile, sourceModified: p.sourceModified, storagePath: null, uploadedBy: "seed", note: `처음 넣기(${p.from})` });
   try {
-    const table = p.kind === "hs_codes" ? "regulation_hs_codes" : "regulation_hs_std_names";
-    for (let i = 0; i < p.entries.length; i += 1000) {
-      const rows = p.entries.slice(i, i + 1000).map((e) =>
-        p.kind === "hs_codes"
-          ? { version_id: v.id, hs10: e.hs10, name_ko: e.nameKo, parent_name: e.parent, name_en: e.nameEn, starts_on: e.startsOn, ends_on: e.endsOn }
-          : { version_id: v.id, hs10: e.hs10, name_ko: e.nameKo, name_en: e.nameEn, starts_on: e.startsOn, ends_on: e.endsOn },
-      );
-      check(await db.from(table).insert(rows), `${label} ${i + 1}~${i + rows.length}줄 넣기`);
+    const codes = p.kind === "hs_codes" ? p.entries : [];
+    const std = p.kind === "std_names" ? p.entries : [];
+    for (let i = 0; i < p.entries.length; i += HS_CHUNK) {
+      await insertHsChunk(db, p.kind, hsInsertRows(p.kind, id, codes.slice(i, i + HS_CHUNK), std.slice(i, i + HS_CHUNK)));
     }
-    check(await db.from("regulation_hs_list_versions").update({ status: "ready", row_count: p.entries.length }).eq("id", v.id), "판 마치기");
-    check(await db.rpc("regulation_hs_set_current", { p_version_id: v.id }), "지금 판 옮기기");
-    console.log(`${label}: 판 ${v.id} 에 ${p.entries.length}줄 넣고 지금 판으로 옮김(${((Date.now() - t0) / 1000).toFixed(1)}초)`);
+    await finishHsVersion(db, p.kind, id, p.entries.length);
+    console.log(`${label}: 판 ${id} 에 ${p.entries.length}줄 넣고 지금 판으로 옮김(${((Date.now() - t0) / 1000).toFixed(1)}초)`);
   } catch (e) {
-    await db.from("regulation_hs_list_versions").update({ status: "failed", note: String(e instanceof Error ? e.message : e).slice(0, 300) }).eq("id", v.id);
-    console.error(`${label}: 넣다가 멈춤(판 ${v.id} 는 failed, 지금 판은 그대로): ${e instanceof Error ? e.message : e}`);
+    await failHsVersion(db, p.kind, id, e instanceof Error ? e.message : String(e));
+    console.error(`${label}: 넣다가 멈춤(판 ${id} 는 failed, 넣던 줄은 지움, 지금 판은 그대로): ${e instanceof Error ? e.message : e}`);
     process.exit(1);
   }
 }

@@ -22,6 +22,11 @@ type Versions = { hs: Version; std: Version };
 const VERSION_TTL_MS = 60_000;
 let verCache: { at: number; v: Versions | null } | null = null;
 
+/** 지금 판 기억을 비운다(76-2b: 새 판을 저장한 바로 뒤, 화면에 새 판이 곧바로 나오게) */
+export function resetHsVersionCache(): void {
+  verCache = null;
+}
+
 /** 두 목록의 지금 판(1분 동안 기억). 하나라도 없거나 읽지 못하면 null(비상용 JSON) */
 async function currentVersions(): Promise<Versions | null> {
   if (verCache && Date.now() - verCache.at < VERSION_TTL_MS) return verCache.v;
