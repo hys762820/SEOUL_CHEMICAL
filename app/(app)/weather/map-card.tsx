@@ -12,7 +12,7 @@ import { GROUP_OF, SGG_Z, SIG_GROUPS, pickLabels } from "./sigungu-layer";
 import { Flake } from "./previews";
 import { useWeather } from "./store";
 
-const LVC = ["#F3F5F8", "#B9D3F4", "#4A86DC", "#0B2A66"]; // weather.css의 --lv0~3과 같은 값 (지역 타일 등)
+const LVC = ["#F3F5F8", "#B9D3F4", "#4A86DC", "#1F2A5C"]; // weather.css의 --lv0~3과 같은 값 (지역 타일 등)
 /**
  * 지도 색 (팀 기준 2026-12-04): 눈 강수확률 60~69% 옅은 파랑 → 70% 이상 진한 파랑 → 대설 특보 남색. 60% 미만은 색 없음.
  * 단계(0~3)는 알림 설정의 기준(내부 알림 60% · 발송 준비 70%)을 따른다. 지역 타일과 같은 색(LVC)
@@ -407,7 +407,9 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
       {/* 제목 줄: 왼쪽 '강설 예보 지도'(가장 크게) · (timeSlot이 없을 때만) 가운데 ‹ 보는 시간 › · 오른쪽 7일 재생 / 7일 보기 */}
       <div className="card-h km-head">
         <div className="km-title">
-          <h2>강설 예보 지도</h2>
+          <h2>
+            <span className="wx-no">1</span>강설 예보 지도
+          </h2>
         </div>
         {timeSlot === undefined ? kmTime : timeSlot && createPortal(kmTime, timeSlot)}
         <div className="km-ctrl">
@@ -452,19 +454,32 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
       </div>
       <div className="km-sum">
         {summary}
-        {/* 지도 색 설명 (래퍼런스 e4_legend: 칩 줄 끝에 색 네모 + 짧은 글자). 자세한 뜻은 마우스를 올리면 보인다 */}
-        <span className="km-legend">
-          {/* 눈 강수확률 60~69% → 70% 이상 → 대설 특보 (옅은 파랑 → 진한 파랑 → 남색) */}
+        {/* 지도 색 설명 (2026-12-09 범례_02안): 116 아래 옅은 선 밑에 한 줄. '눈 강수확률' 묶음 | '특보' 묶음(남색 칸 + 경보·주의보 점). 자세한 뜻은 마우스를 올리면 보인다 */}
+        <span className="km-legend km-legend-row">
+          <span className="g">눈 강수확률</span>
           {[
             [LVC[1], `${rules.pop1}~${rules.pop2 - 1}%`, `내부 알림: 눈 강수확률 ${rules.pop1}~${rules.pop2 - 1}%`],
             [LVC[2], `${rules.pop2}% 이상`, `발송 준비: 눈 강수확률 ${rules.pop2}% 이상`],
-            [LVC[3], "대설 특보", "대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)"],
           ].map(([bg, label, t]) => (
             <span key={label} title={t}>
               <i style={{ background: bg }} />
               {label}
             </span>
           ))}
+          <span className="sep" />
+          <span className="g">특보</span>
+          <span title="대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)">
+            <i style={{ background: LVC[3] }} />
+            대설 특보
+          </span>
+          <span title="대설경보 지역 (지도 이름표·목록의 분홍 점)">
+            <b className="wdot w" />
+            대설경보
+          </span>
+          <span title="대설주의보 지역 (지도 이름표·목록의 노랑 점)">
+            <b className="wdot a" />
+            대설주의보
+          </span>
         </span>
       </div>
 
@@ -658,6 +673,8 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                           {byKey[k].n}
                         </tspan>
                         <tspan className="p" x={lx} dy={14 / view.z}>
+                          {/* 경보·주의보 색 점 (2026-12-09): 막대형 목록과 같은 표시. 경보 분홍 · 주의보 노랑 */}
+                          {l === 3 && byKey[k].warn && <tspan className={`wdot ${byKey[k].warn!.level === "warning" ? "w" : "a"}`}>● </tspan>}
                           {!moved && (l === 3 || c.p >= 60) && <tspan className="pw">{l === 3 ? warnDay(k) : peakWhen(k)} </tspan>}
                           {l === 3 ? (byKey[k].warn ? warnName(byKey[k].warn) : "대설특보") : c.p >= 60 ? c.p + "%" : ""}
                         </tspan>
@@ -677,6 +694,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                             {v.label}
                           </tspan>
                           <tspan className="p" x={v.x} dy={13 / view.z}>
+                            {v.lv === 3 && v.warn && <tspan className={`wdot ${v.warn.level === "warning" ? "w" : "a"}`}>● </tspan>}
                             {l2.when && <tspan className="pw">{l2.when} </tspan>}
                             {l2.text}
                           </tspan>

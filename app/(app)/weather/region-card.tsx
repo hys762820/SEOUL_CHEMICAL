@@ -72,7 +72,9 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
       <div className="card col-7 rc-card">
         <div className="card-h">
           <div>
-            <h2 className="sec-title">지역별 강설 예보</h2>
+            <h2 className="sec-title">
+              <span className="wx-no">2</span>지역별 강설 예보
+            </h2>
           </div>
           {/* 2안: A 막대형 / B 타일형 아이콘 버튼 */}
           <div className="rc-view" role="group" aria-label="보기 방식">
@@ -101,14 +103,14 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
               {shown.map((r) => {
                 const l = r.info.max,
                   bs = bundlesOf(r.k),
-                  pk = bs.length > 0 && pickedIn(r.k),
-                  tn = W.remainOf(r.k);
+                  pk = bs.length > 0 && pickedIn(r.k);
                 return (
                   <div
                     key={r.k}
                     role="button"
                     tabIndex={0}
-                    className={`tile l${l} ${W.sel === r.k ? "sel" : ""} ${pk ? "picked" : ""}`}
+                    // 특보 타일 (2026-12-09 09안): 흰 바탕 + 왼쪽 남색 띠 + 경보·주의보 점. 막대형 한 줄과 같은 모양
+                    className={`tile l${l} ${l === 3 && r.warn ? "t-warn" : ""} ${W.sel === r.k ? "sel" : ""} ${pk ? "picked" : ""}`}
                     style={{ cursor: "pointer" }}
                     onClick={() => W.select(r.k)}
                     onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
@@ -128,21 +130,17 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
                     <span className="t-top">
                       <span className="t-name">
                         {r.n}
-                        {/* 알림 대상 수 = 막대형 (n)·지역 창과 같은 값. 0곳이면 붙이지 않는다 (2026-12-09, 봉투 + 숫자 알약) */}
-                        {tn > 0 && (
-                          <span className="t-cnt" title={`알림 대상 ${fmt(tn)}곳`}>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" aria-hidden="true">
-                              <rect x="3" y="5" width="18" height="14" rx="2" />
-                              <path d="M3 7l9 6 9-6" />
-                            </svg>
-                            {fmt(tn)}
-                          </span>
-                        )}
+                        {/* 지역 이름 옆 알림 대상 수는 피드백으로 뺐다 (2026-12-09): 기상 정보 목록이라 보낼 곳 수는 지도·묶음 발송에서 본다 */}
                       </span>
-                      {l === 3 && <span className="t-state">{r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules)}</span>}
+                      {l === 3 && (
+                        <span className="t-state">
+                          {r.warn && <b className={`wdot ${r.warn.level === "warning" ? "w" : "a"}`} />}
+                          {r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules)}
+                        </span>
+                      )}
                     </span>
                     <span className="t-sub">{subOf(r)}</span>
-                    {l === 3 && (
+                    {l === 3 && !r.warn && (
                       <span className="flake">
                         <Flake color="#fff" size={13} />
                       </span>
@@ -163,8 +161,7 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
             {shown.map((r, i) => {
               const l = r.info.max,
                 bs = bundlesOf(r.k),
-                pk = bs.length > 0 && pickedIn(r.k),
-                tn = W.remainOf(r.k);
+                pk = bs.length > 0 && pickedIn(r.k);
               const w = l === 3 ? 100 : r.info.maxP;
               const warnName = r.warn ? (r.warn.level === "warning" ? "대설경보" : "대설주의보") : lvText(l, rules);
               // 특보는 종류 그대로 (대설경보 / 대설주의보, 2026-12-08)
@@ -176,23 +173,19 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
                   tabIndex={0}
                   className={`rk-row l${l} ${W.sel === r.k ? "sel" : ""}`}
                   title={l === 3 ? `${r.n} ${warnName}` : undefined}
+                  // 경보·주의보 색 구분 (2순위 04안, 2026-12-09): 이름 앞 색 점. w=대설경보 분홍 · a=대설주의보 노랑
+                  data-w={r.warn ? (r.warn.level === "warning" ? "w" : "a") : undefined}
                   onClick={() => W.select(r.k)}
                   onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && W.select(r.k)}
                 >
                   <span className="rb-rk">{i + 1}</span>
                   <b className="rb-n">
                     {r.n}
-                    {tn > 0 && (
-                      <span className="rb-cnt" title={`알림 대상 ${fmt(tn)}곳`}>
-                        ({fmt(tn)})
-                      </span>
-                    )}
                   </b>
                   <span className="rb-tr">
                     <i style={{ width: `${w}%` }} />
                   </span>
                   <span className="rb-v">
-                    {l === 3 && <Flake color="var(--lv3)" size={11} />}
                     {val}
                   </span>
                   <span className="rb-s">{startOf(r)}</span>
@@ -228,6 +221,15 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
             <span title="대설 특보: 기상청 특보 (확률과 관계없이 발송 준비)">
               <i style={{ background: "var(--lv3)" }} />
               대설 특보
+            </span>
+            {/* 경보·주의보 점 (2026-12-09): 막대형 줄·타일·지도 이름표의 점과 같은 뜻 */}
+            <span title="대설경보 지역">
+              <b className="wdot w" />
+              대설경보
+            </span>
+            <span title="대설주의보 지역">
+              <b className="wdot a" />
+              대설주의보
             </span>
           </div>
         </div>
@@ -277,7 +279,9 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
     // key를 바꿔 다시 그리면 강조 애니메이션이 한 번 더 돈다
     <div className={`bundle ${pulse ? "pulse" : ""}`} key={`bundle-${pulse}`} ref={ref} id="bundle">
       <div className="bd-h">
-        <b className="sec-title">묶음 발송</b>
+        <b className="sec-title">
+          <span className="wx-no">3</span>묶음 발송
+        </b>
       </div>
       <div className="bd-quick" id="bdQuick">
         {(
@@ -299,8 +303,10 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
         )}
       </div>
       <div className="bd-body" id="bdBody">
-        {!picks.length ? (
-          <div className="bd-empty">
+        {/* 높이 고정 (2026-12-09): 빈 안내는 늘 그려 두고(담았을 때는 안 보이는 자리 잡기), 담은 내용은 그 자리 안에 겹쳐 그린다.
+            그래서 지역을 담거나 빼도 카드·지도·페이지 높이가 바뀌지 않는다 */}
+        {
+          <div className={`bd-empty ${picks.length ? "bd-sizer" : ""}`} aria-hidden={picks.length > 0 || undefined}>
             <div className="bd-ill">
               <i />
               <i className="on" />
@@ -313,8 +319,9 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
               <br />위 빠른 선택으로 한 번에 담아 보세요.
             </span>
           </div>
-        ) : (
-          <>
+        }
+        {picks.length > 0 && (
+          <div className="bd-fill">
             <div className="bd-chips">
               {items.map((it) => {
                 const r = W.byKey[it.k];
@@ -369,7 +376,7 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
               </svg>
               {todo.length ? `${todo.length}개 묶음 차례로 승인 후 발송` : "보낼 묶음 없음"}
             </button>
-          </>
+          </div>
         )}
       </div>
     </div>
