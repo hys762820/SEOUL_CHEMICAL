@@ -424,11 +424,13 @@ export function conditionLines(estimate: Estimate, template: EstimateTemplate): 
 // ---------- 접수에서 견적서 만들기 ----------
 
 /** 견적조건 기본 문구. 비어 있는 항목은 빼고 번호를 매긴다. */
-export function makeConditions(source: { region: string; floor: string; unload: string; payment: string; special?: string }): string {
+export function makeConditions(source: { region: string; floor: string; unload: string; payment: string; method?: string; special?: string }): string {
   const items = [
     source.region && `${source.region} 도착도가`,
     source.floor && `하차지 : ${source.floor}`,
     source.unload && `작업방법 : ${source.unload}`,
+    // 결제방식(2026-12-09 담당자 요청: 접수에서 고른 결제방식이 견적서에도 나오게)
+    source.method?.trim() && `결제방식 : ${source.method.trim()}`,
     source.payment && `결제일 : ${source.payment}`,
     // 접수의 특이사항도 견적조건에 적는다(2026-12-08 담당자 요청). 여러 줄이면 한 줄로 잇는다
     source.special?.trim() && `특이사항 : ${source.special.trim().split(/\s*[\r\n]+\s*/).join(", ")}`,
@@ -476,6 +478,7 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
       floor: latest.floor_info ?? "",
       unload: unloadLabel(latest.unload_method),
       payment: latest.payment_terms ?? "",
+      method: latest.payment_method ?? "",
       special: latest.special_note ?? "",
     }),
     // 접수의 비고를 견적서 비고에 넣는다. 여러 접수면 같은 글은 한 번만, 접수 순서대로.
@@ -522,6 +525,7 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
       floor: input.floorInfo.trim(),
       unload: unloadLabel(input.unloadMethod),
       payment: input.paymentTerms.trim(),
+      method: input.paymentMethod ?? "",
       special: input.specialNote,
     }),
     // 접수의 비고는 견적서 비고에 그대로 나온다(접수 상세와 같다).
