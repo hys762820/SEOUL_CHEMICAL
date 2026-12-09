@@ -2,7 +2,7 @@
 
 import { formatPhone, parseCount, parseDateInput, phoneDigits } from "./format";
 
-/** 회사 접수내역에서 쓰는 품목. 목록에 없는 것은 '직접입력'으로 적는다. */
+/** 회사 접수내역에서 쓰는 품목. 목록에 없는 것은 '직접입력'으로 적는다. 드롭다운은 가나다 순(한글 정렬, 2026-12-09 담당자 요청) */
 export const PRODUCTS = [
   "고체연료 젤타입 메탄올",
   "염화칼슘74 FLAKE",
@@ -12,7 +12,7 @@ export const PRODUCTS = [
   "저부식 노가노가",
   "제설용소금",
   "친환경제설제",
-];
+].sort((a, b) => a.localeCompare(b, "ko"));
 export const SPECS = ["20", "25", "톤백"];
 export const UNLOAD_METHODS = { manual: "수작업", forklift: "지게차", direct: "직상", parcel: "택배" } as const;
 export type UnloadMethod = keyof typeof UNLOAD_METHODS;

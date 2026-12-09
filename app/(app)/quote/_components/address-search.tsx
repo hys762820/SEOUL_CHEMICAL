@@ -7,7 +7,7 @@
 import { useRef, useState, useTransition } from "react";
 import type { AddressHit } from "../_adapters/address-search/types";
 import { searchAddressAction } from "../_lib/actions";
-import { buttonClass, inputClass, primaryButtonClass } from "./fields";
+import { buttonClass, Field, inputClass, primaryButtonClass } from "./fields";
 import { Modal } from "./modal";
 
 export function AddressSearchButton({ onPick }: { onPick: (hit: AddressHit) => void }) {
@@ -128,6 +128,84 @@ export function AddressSearchButton({ onPick }: { onPick: (hit: AddressHit) => v
           </ul>
         )}
       </Modal>
+    </>
+  );
+}
+
+/** 주소 + 상세주소를 저장 칸(상세주소 하나)으로 합친다 */
+const joinAddress = (base: string, extra: string) => [base.trim(), extra.trim()].filter(Boolean).join(" ");
+
+/**
+ * 접수 주소 칸 묶음(2026-12-09 담당자 요청 배치):
+ *   [주소 * (검색 결과: 도로명 + 번호, 건물 이름) | 🔍 주소 검색]
+ *   [도/광역시] [시/군/구] [구]   ← children(검색으로 채워짐)
+ *   [상세주소: 건물명 · 동 · 호수 등]
+ * 저장은 지금처럼 상세주소 칸 하나(value)에 '주소 + 상세주소'를 합쳐서 한다(배차 · 이력이 그대로 읽게).
+ * 거래처 불러오기 · 임시저장 · 이전 접수 복사로 값이 바깥에서 바뀌면 나눌 수 없어 전부 주소 칸에 넣는다.
+ */
+export function AddressFields({
+  value,
+  onChange,
+  onRegion,
+  error,
+  hl,
+  children,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** 검색에서 고른 주소의 도/광역시 · 시/군/구 · 구 */
+  onRegion: (hit: AddressHit) => void;
+  error?: string;
+  hl?: string;
+  children: React.ReactNode;
+}) {
+  const [parts, setParts] = useState({ base: value, extra: "" });
+  const [seen, setSeen] = useState(value);
+  // 바깥에서 값이 바뀌었으면(내가 합친 값이 아니면) 주소 칸으로 다시 맞춘다
+  if (value !== seen) {
+    setSeen(value);
+    if (joinAddress(parts.base, parts.extra) !== value.trim()) setParts({ base: value, extra: "" });
+  }
+  const update = (next: { base: string; extra: string }) => {
+    setParts(next);
+    const joined = joinAddress(next.base, next.extra);
+    setSeen(joined);
+    onChange(joined);
+  };
+  const wide = "min-[560px]:col-span-2 min-[720px]:col-span-3";
+
+  return (
+    <>
+      <Field label="주소" required error={error} className={wide} hl={hl}>
+        <div className="flex gap-2">
+          <input
+            className={`${inputClass} min-w-0 flex-1`}
+            type="text"
+            autoComplete="off"
+            placeholder="주소를 검색해 주세요 (직접 입력도 됩니다)"
+            aria-invalid={Boolean(error)}
+            value={parts.base}
+            onChange={(e) => update({ ...parts, base: e.target.value })}
+          />
+          <AddressSearchButton
+            onPick={(hit) => {
+              onRegion(hit);
+              update({ base: hit.title ? `${hit.rest} (${hit.title})` : hit.rest, extra: parts.extra });
+            }}
+          />
+        </div>
+      </Field>
+      {children}
+      <Field label="상세주소" className={wide} hl={hl}>
+        <input
+          className={inputClass}
+          type="text"
+          autoComplete="off"
+          placeholder="건물명, 동 · 호수 등 입력"
+          value={parts.extra}
+          onChange={(e) => update({ ...parts, extra: e.target.value })}
+        />
+      </Field>
     </>
   );
 }

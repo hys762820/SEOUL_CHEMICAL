@@ -32,7 +32,7 @@ import {
 import { useStored } from "../_lib/use-stored";
 import { Combo } from "./combo";
 import { EstimatePreview } from "./estimate-preview";
-import { AddressSearchButton } from "./address-search";
+import { AddressFields } from "./address-search";
 import { assignNextPreset, useTemplateOwner } from "./estimate-template";
 import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, GrowingTextarea, headPrimaryButtonClass, headSecondaryButtonClass, inputClass, smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
@@ -170,17 +170,11 @@ export function ReceiptForm({ today }: { today: string }) {
     setInput((prev) => ({ ...prev, [key]: value }));
   };
 
-  /** 주소 검색에서 고른 주소로 도/광역시 · 시/군/구 · 구 · 상세주소를 채운다(상세주소 = 도로명 + 번호, 건물 이름이 있으면 괄호로) */
-  const applyAddress = (hit: AddressHit) => {
+  /** 주소 검색에서 고른 주소로 도/광역시 · 시/군/구 · 구를 채운다(주소 · 상세주소는 AddressFields 가 채움) */
+  const applyRegion = (hit: AddressHit) => {
     setDraftMessage("");
-    clearErrors(["sido", "sigungu", "district", "addressDetail"]);
-    setInput((prev) => ({
-      ...prev,
-      sido: hit.sido,
-      sigungu: hit.sigungu,
-      district: hit.district,
-      addressDetail: hit.title ? `${hit.rest} (${hit.title})` : hit.rest,
-    }));
+    clearErrors(["sido", "sigungu", "district"]);
+    setInput((prev) => ({ ...prev, sido: hit.sido, sigungu: hit.sigungu, district: hit.district }));
   };
 
   const setItem = (index: number, patch: Partial<ItemInput>) => {
@@ -642,24 +636,13 @@ export function ReceiptForm({ today }: { today: string }) {
                 {text("mobile", "핸드폰", { type: "tel" })}
                 {text("officePhone", "사무실번호", { type: "tel" })}
                 {text("fax", "팩스", { type: "tel", required: true })}
-                {/* 주소: 상세주소 옆 [주소 검색]으로 고르면 4칸이 정해진 꼴로 채워진다(2026-12-09 팀원 제안). 직접 쳐도 된다 */}
-                {text("sido", "도/광역시")}
-                {text("sigungu", "시/군/구")}
-                {text("district", "구 (시 아래)")}
-                <Field label="상세주소" required error={errors.addressDetail} className="min-[560px]:col-span-2 min-[720px]:col-span-3" hl={FIELD_HL.addressDetail}>
-                  <div className="flex gap-2">
-                    <input
-                      className={`${inputClass} min-w-0 flex-1`}
-                      type="text"
-                      autoComplete="off"
-                      placeholder="[주소 검색]으로 찾거나 직접 입력 · 동 · 호수는 뒤에 덧붙이기"
-                      aria-invalid={Boolean(errors.addressDetail)}
-                      value={input.addressDetail}
-                      onChange={(e) => set("addressDetail", e.target.value)}
-                    />
-                    <AddressSearchButton onPick={applyAddress} />
-                  </div>
-                </Field>
+                {/* 주소: [주소 검색]으로 고르면 주소와 도/광역시 · 시/군/구 · 구가 정해진 꼴로 채워지고, 상세주소에 건물명 · 동 · 호수를 덧붙인다.
+                    저장은 상세주소 칸 하나에 '주소 + 상세주소'를 합쳐서(배차 · 이력이 그대로 읽음). 2026-12-09 담당자 요청 배치 */}
+                <AddressFields value={input.addressDetail} onChange={(v) => set("addressDetail", v)} onRegion={applyRegion} error={errors.addressDetail} hl={FIELD_HL.addressDetail}>
+                  {text("sido", "도/광역시")}
+                  {text("sigungu", "시/군/구")}
+                  {text("district", "구 (시 아래)")}
+                </AddressFields>
               </div>
 
               {conflicts.length > 0 && selected && (
