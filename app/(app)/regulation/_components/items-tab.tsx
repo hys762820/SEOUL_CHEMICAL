@@ -13,6 +13,7 @@ import { viewHref } from "./view";
 import { HsUploadPanel } from "./hs-upload-panel";
 import type { HsListStatus } from "../_lib/hs-upload";
 import type { HsUploadGate } from "../_lib/hs-admin";
+import { strategicItemLine, type StrategicState } from "../_lib/strategic-view";
 import type { ViewState } from "./view";
 import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { Marked } from "./marked";
@@ -42,7 +43,9 @@ export function ItemsTab({
   overseasCounts = new Map(),
   hsStatus = [],
   hsGate = { allowed: false, reason: null },
+  strategic = null,
 }: {
+  strategic?: StrategicState | null; // 전략물자 별표 마지막 결과(82단계, strategic-state.ts). 없으면 11/26 수동 값
   hsStatus?: HsListStatus[]; // HS 목록 파일 지금 판(76-2b, hs-upload.ts loadHsListStatus)
   hsGate?: HsUploadGate; // 올리기 권한(hs-admin.ts)
   overseasCounts?: Map<number, number>; // 품목별 해외 문서 수(최근 90일, 71단계, page.tsx loadOverseasItemCounts)
@@ -223,6 +226,7 @@ export function ItemsTab({
                 adGazette={adGazette.get(selected.item.no) ?? null}
                 lawLines={lawLines.get(selected.item.no) ?? []}
                 overseasCount={overseasCounts.get(selected.item.no) ?? 0}
+                strategicLine={strategicItemLine(strategic, selected.item.no)}
               />
             </div>
           )}

@@ -17,6 +17,8 @@ import type { RegulationItem } from "./items";
 import { LAW_WATCH } from "./law-watch";
 import type { AppliesNoteList, LawWatch } from "./law-watch";
 import { AD_GROUP_NAME, AD_TABLE } from "./antidumping-view";
+import { loadStrategicState } from "./strategic-state";
+import { STRATEGIC_OPEN_FAIL_NOTE, STRATEGIC_RULE, strategicHitText } from "./strategic-view";
 import type { AdMatch } from "./antidumping-view";
 
 export type { LawItems, RelatedItem } from "./change-words";
@@ -218,10 +220,11 @@ export function lawGroupCountForItem(lawItems: LawItemsMap, itemNo: number): num
 /** 감시 법령·고시 전부(36건)의 관련 품목. */
 export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
   const list = await loadItemList(db); // 지금 품목 목록(추가 품목 포함)
-  const [settings, customs, lists] = await Promise.all([
+  const [settings, customs, lists, strategic] = await Promise.all([
     loadItemSettings(db),
     db.from("regulation_customs_requirements").select("hs_code, law_name").eq("is_active", true),
     loadChemLists(db, list),
+    loadStrategicState(db), // 82단계: 전략물자 별표 마지막 결과(없거나 못 읽은 판이면 수동 표 그대로)
   ]);
   if (customs.error) throw new Error(`세관장확인 지금 기준 읽기 실패: ${customs.error.message}`);
 
@@ -271,7 +274,14 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
     }
     // 감시 고시: 사람이 본문에서 확인한 표(RULE_ITEMS). 지금 품목 목록에 있는 품목만(빼기한 품목은 안 보임)
     // 74단계: 근거법(비료관리법과 시행령·시행규칙)은 그 고시의 표를 같이 쓴다(RULE_ITEMS_SAME_AS)
-    const rule = RULE_ITEMS[w.name] ?? RULE_ITEMS[RULE_ITEMS_SAME_AS[baseLawName(w)] ?? ""];
+    // 82단계: 전략물자수출입고시는 별표를 다 읽은 마지막 결과가 있으면 그것(통제번호·해당/조건부), 없거나 못 읽은 판이면 11/26 수동 표 + 원문 확인
+    const strategicRule =
+      w.name === STRATEGIC_RULE && strategic
+        ? strategic.unreadable.length === 0
+          ? { items: strategic.hits.map((h) => ({ no: h.no, reason: strategicHitText(h) })), note: `제${strategic.versionNo}호 별표 기준(자동 확인)` }
+          : { items: RULE_ITEMS[w.name]?.items ?? [], note: `${STRATEGIC_OPEN_FAIL_NOTE} (제${strategic.versionNo}호)` }
+        : null;
+    const rule = strategicRule ?? RULE_ITEMS[w.name] ?? RULE_ITEMS[RULE_ITEMS_SAME_AS[baseLawName(w)] ?? ""];
     for (const r of rule?.items ?? []) {
       const it = list.find((x) => x.no === r.no);
       if (it) items.set(r.no, { no: r.no, nameKo: it.nameKo, reason: r.reason });

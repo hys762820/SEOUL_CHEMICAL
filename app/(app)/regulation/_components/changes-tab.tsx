@@ -14,6 +14,7 @@ import {
 } from "../_lib/gazette-view";
 import { isMfdsField, mfdsLinkLabel } from "../_lib/mfds-view";
 import { isFeedImportField } from "../_lib/feed-view";
+import { isStrategicField } from "../_lib/strategic-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { loadChangeDetail } from "../_lib/detail-actions";
 import type { LawItems } from "../_lib/change-words";
@@ -138,7 +139,7 @@ export function ChangesTab({
   };
   // 법령 줄 관련 품목: 법령 이름으로(law-items.ts). 관보 공고(37단계)는 이름이 공고 제목이라 — 무역위원회·덤핑 공고는 걸린 품목, 정정 공고는 제목에 든 감시 법령의 관련 품목
   const relatedFor = (c: ChangeRow): LawItems | null => {
-    if ((c.field === GAZETTE_AD_FIELD || isMfdsField(c.field) || isFeedImportField(c.field)) && c.itemNo != null) {
+    if ((c.field === GAZETTE_AD_FIELD || isMfdsField(c.field) || isFeedImportField(c.field) || isStrategicField(c.field)) && c.itemNo != null) {
       return {
         all: false,
         reason: "",

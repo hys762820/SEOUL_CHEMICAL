@@ -6,6 +6,7 @@ import { adLawKind } from "../_lib/antidumping-view";
 import { GAZETTE_AD_FIELD, isGazetteField } from "../_lib/gazette-view";
 import { isImpfoodField, isMfdsField, mfdsSourceName } from "../_lib/mfds-view";
 import { isFeedImportField } from "../_lib/feed-view";
+import { isStrategicField } from "../_lib/strategic-view";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { versionStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
@@ -48,6 +49,8 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const isMfds = isLaw && isMfdsField(c.field);
   // 사료검사기준 별표 5 비교 줄(80단계): 이름 "사료 수입신고 대상 추가/제외", 무엇 = 저장한 한 줄(품목·HS·고시 판)
   const isFeed = isLaw && isFeedImportField(c.field);
+  // 전략물자 별표 비교 줄(82단계): 이름 "전략물자 해당 추가/해제/조건 변경(별표 3 ML8)", 무엇 = 통제번호·해당/조건부가 든 저장 줄
+  const isStrat = isLaw && isStrategicField(c.field);
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
   const status = isLaw ? versionStatus(c.effectiveOn, c.effectiveDates, today).status : null;
@@ -63,7 +66,9 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   // 화학 전반(58단계): 관보 화학 원료 공고 / 지정 고시 새 판 요약
   const gzBroad = c.field === GAZETTE_BROAD_FIELD;
   const dzBroad = isBroadChangeField(c.field) && !gzBroad;
-  const name = isFeed
+  const name = isStrat
+    ? `전략물자 ${c.changeType === "삭제" ? "해제" : c.changeType === "값 변경" ? "조건 변경" : "해당 추가"}(${c.key})`
+    : isFeed
     ? `사료 수입신고 대상 ${c.changeType === "삭제" ? "제외" : "추가"}(사료검사기준 별표 5)`
     : hsc
     ? `HS 코드 변경(${c.beforeValue ?? c.key})`
@@ -72,10 +77,10 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     : hz
     ? hz
     : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : isMfds ? mfdsSourceName(c.field) : isFeed ? "고시" : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : isMfds ? mfdsSourceName(c.field) : isFeed || isStrat ? "고시" : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
   const what = prettyDates(
-    isFeed
-      ? (c.changeType === "삭제" ? `${c.beforeValue ?? ""} → ${c.afterValue ?? ""}` : (c.afterValue ?? ""))
+    isFeed || isStrat
+      ? (c.changeType === "추가" ? (c.afterValue ?? "") : `${c.beforeValue ?? ""} → ${c.afterValue ?? ""}`)
       : hsc || dzBroad || isMfds
       ? (c.afterValue ?? "")
       : isGazette

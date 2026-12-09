@@ -17,6 +17,7 @@ import { HS_TABLE_RULE } from "./law-watch";
 import { GAZETTE_AD_FIELD, isGazetteField } from "./gazette-view";
 import { IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } from "./mfds-view";
 import { isFeedImportField } from "./feed-view";
+import { isStrategicField } from "./strategic-view";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { isLong, shorten } from "./line-diff";
@@ -205,6 +206,20 @@ export function buildRegulationAlert(opts: {
         href: changeLink("changes", "hs", ref),
         short: `${itemNameOnly(c)} HS 코드 변경`,
         rank: 2,
+      });
+      continue;
+    }
+    // 1. 전략물자수출입고시 별표 비교 줄(82단계): 통제번호·해당/조건부를 같이
+    if (c.source === "law" && isStrategicField(c.field)) {
+      const word = c.change_type === "삭제" ? "해제" : c.change_type === "값 변경" ? "조건 변경" : "해당 추가";
+      const now = (c.after_value ?? "").replace(/ · 전략물자수출입고시 제.*$/, "");
+      const what = c.change_type === "추가" ? now : c.change_type === "삭제" ? `${c.before_value ?? ""} → 별표에서 빠짐` : `${c.before_value ?? ""} → ${now}`;
+      lines.push({
+        section: 1,
+        text: `전략물자수출입고시 ${word}: ${what}. 수출할 때 확인하세요.${c.revised_on ? ` 발령 ${c.revised_on}.` : ""}`,
+        href: changeLink("changes", "law", ref),
+        short: `${c.item_no != null ? `${c.item_no}번 품목 ` : ""}전략물자 ${word}`,
+        rank: 1,
       });
       continue;
     }

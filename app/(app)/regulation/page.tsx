@@ -6,6 +6,7 @@ import { activeCodes, alertsOffItemNos, hsCodeIssues, loadItemSettings } from ".
 import { loadHsList } from "./_lib/hs-codes";
 import { hsUploadGate } from "./_lib/hs-admin";
 import { loadHsListStatus } from "./_lib/hs-upload";
+import { loadStrategicState } from "./_lib/strategic-state";
 import { hsKnownCodes, hsListInfo } from "./_lib/hs-files";
 import { seoulDate } from "./_lib/alert";
 import {
@@ -239,6 +240,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           overseasCounts={await loadOverseasItemCounts(db, today)}
           hsStatus={await loadHsListStatus(db)}
           hsGate={hsUploadGate(me.email)}
+          strategic={await loadStrategicState(db)}
         />
       )}
       {/* 관련 법령 탭은 변경 내역 탭의 "감시 중인 법령" 보기로 옮겼다(51단계, changes-tab.tsx) */}

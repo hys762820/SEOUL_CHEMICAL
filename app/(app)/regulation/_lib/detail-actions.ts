@@ -18,6 +18,7 @@ import { findRevisionCause, revisionCauseText } from "./law-check";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { isGazetteField } from "./gazette-view";
 import { FEED_RULE, isFeedImportField } from "./feed-view";
+import { STRATEGIC_OPEN_FAIL_NOTE, STRATEGIC_RULE, isStrategicField } from "./strategic-view";
 import { IMPFOOD_FAIL_FIELD, IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } from "./mfds-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { HS_CODE_DATASET_ID } from "../_adapters/data-go-kr-catalog";
@@ -117,6 +118,16 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
     out.hint = row.field.endsWith(DESIGNATION_BROAD_FIELD)
       ? "우리 품목이 아닌 물질이 이 판에서 새로 지정되거나 해제된 수입니다(화학 전반). 물질 목록은 원문 별표를 확인하세요."
       : "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다. 함량 기준은 원문 별표를 확인하세요.";
+    return out;
+  }
+
+  // ---- 전략물자수출입고시 별표 비교 줄(2026-12-09, 82단계): 지금 고시 원문 ----
+  if (isStrategicField(row.field)) {
+    out.sourceName = "국가법령정보 행정규칙(산업통상부 전략물자수출입고시 별표 2 이중용도·별표 2의2 상황허가·별표 3 군용물자)";
+    out.links.push({ label: "전략물자수출입고시 원문 (국가법령정보센터)", url: lawPageUrl("admrul", STRATEGIC_RULE) });
+    out.hint = /번호 확인 못 함/.test(`${row.afterValue ?? ""}${row.beforeValue ?? ""}`)
+      ? STRATEGIC_OPEN_FAIL_NOTE
+      : "별표에서 이 품목(CAS·이름)이 새로 나오거나 빠지거나, 통제 목록(해당)과 주석의 통제 제외 조건(조건부) 사이에서 바뀐 것입니다. 수출할 때만 해당합니다.";
     return out;
   }
 

@@ -53,6 +53,18 @@ import type { RevisionCause } from "./law-check";
 import { loadOverseasAlertDocs, overseasMailSince } from "./overseas-screen";
 import type { DbLawRow } from "./law-check";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
+import {
+  STRATEGIC_OPEN_FAIL_NOTE,
+  STRATEGIC_RULE,
+  STRATEGIC_RUN_SOURCE,
+  loadStrategicHits,
+  loadStrategicState,
+  stateNote,
+  strategicChanges,
+  strategicDiff,
+  toStrategicState,
+  type StrategicState,
+} from "./strategic-goods";
 import { FEED_OPEN_FAIL_NOTE, FEED_RULE, FEED_TABLE_LABEL, feedChanges, feedDiff, feedItemHits, loadFeedTable } from "./feed-inspection";
 import { QUOTA_TABLE_LABEL, TARIFF_QUOTA_LAW, loadQuotaHits, quotaChangeNotice, quotaRevisionDecision } from "./tariff-quota";
 import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState, newDesignationChanges } from "./chem-designation";
@@ -707,6 +719,19 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   } else if (db) {
     log(`  regulation-law: ${lawNote} (저장하지 않음)`);
   }
+  // 82단계: 전략물자 별표를 읽은 날(판이 바뀐 날·처음)만 마지막 결과를 남긴다(품목 상세가 읽음). 실패도 남긴다(다음 실행이 다시 읽음)
+  if ((law.strategicState || law.strategicError) && db && !dryRun && law.mode === "real") {
+    const st = law.strategicState;
+    await recordCollectionRun({
+      source: STRATEGIC_RUN_SOURCE,
+      startedAt,
+      success: Boolean(st) && st!.unreadable.length === 0,
+      error: law.strategicError ?? (st?.unreadable.join("\n") || undefined),
+      itemCount: st?.hits.length ?? 0,
+      note: st ? stateNote(st) : "전략물자 별표 확인 실패",
+    });
+    log(`collection_runs에 ${STRATEGIC_RUN_SOURCE} 1줄 기록했습니다.`);
+  }
   // 기관 행정예고: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts)
   // 전자관보: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts). 샘플(키 없음)은 기록하지 않는다.
   // 식품첨가물공전(60단계): 받은 날만 기록(성공·실패). 받지 않는 날은 기록하지 않는다(일주일 간격 판단이 지난 성공 기록을 본다)
@@ -828,6 +853,9 @@ type LawStepResult = {
   quotaNotice?: string;
   /** 할당관세 규정 별표를 읽지 못함(54단계): 실행 기록 오류 줄 "할당관세 규정 별표: …" + 그날 메일 "확인할 것" */
   quotaFailure?: string;
+  /** 82단계: 이번에 읽은 전략물자 별표 결과(판이 바뀐 날·처음만). 쓰는 실행이면 실행 기록 regulation-strategic 에 남긴다 */
+  strategicState?: StrategicState;
+  strategicError?: string;
 };
 
 /**
@@ -845,7 +873,7 @@ async function runLawStep(ctx: {
   startedAt: Date;
   log: (line: string) => void;
   progress?: (text: string) => void;
-  items: readonly { no: number; nameKo: string; hs6: string; cas: string }[]; // 할당관세 별표 비교(53단계), 개정 이유 품목 표시(70단계)
+  items: readonly ListItem[]; // 할당관세 별표 비교(53단계), 개정 이유 품목 표시(70단계), 전략물자 별표(82단계: 영문 이름 칸까지)
 }): Promise<LawStepResult> {
   const { db, dryRun, simulate, startedAt, log } = ctx;
   const adapter = getLawAdapter();
@@ -970,6 +998,44 @@ async function runLawStep(ctx: {
       } catch (e) {
         fi.after_value = withLawNote(String(fi.after_value ?? ""), FEED_OPEN_FAIL_NOTE);
         log(`${FEED_TABLE_LABEL}를 열지 못해 "고시 개정" 줄에 원문 확인 안내만 붙입니다: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`);
+      }
+    }
+    // 82단계: 전략물자수출입고시 개정 → 새 판·앞 판 별표 1(색인)·2·2의2·3 을 읽어 우리 품목의 추가·해제·조건 변경(strategic-goods.ts, 판이 바뀐 날만).
+    // 별표 2·2의2·3 중 못 읽은 것이 있으면 "고시 개정" 줄 둘째 줄에 원문 확인 안내만. 마지막으로 읽은 결과는 실행 기록(regulation-strategic)에 남겨 품목 상세가 쓴다.
+    // 결과가 한 번도 없으면(배포 뒤 처음) 지금 판을 한 번 읽어 기준만 남긴다(변경 내역 없음). 판이 그대로면 요청 없음
+    if (adapter.source === "real" && db) {
+      const si = plan.changes.find((c) => c.source === "law" && c.name_ko === STRATEGIC_RULE);
+      const su = plan.update.find((u) => u.version.name === STRATEGIC_RULE && u.changed);
+      const sOld = su ? existing.find((r) => r.id === su.id) : undefined;
+      try {
+        if (si && su && sOld) {
+          const after = await loadStrategicHits(adapter, su.version.versionKey, ctx.items);
+          result.strategicState = toStrategicState(after, su.version);
+          const before = await loadStrategicHits(adapter, sOld.versionKey, ctx.items);
+          if (after.unreadable.length || before.unreadable.length) {
+            si.after_value = withLawNote(String(si.after_value ?? ""), STRATEGIC_OPEN_FAIL_NOTE);
+            log(`전략물자 별표를 못 읽어 "고시 개정" 줄에 원문 확인 안내만 붙입니다: ${[...before.unreadable, ...after.unreadable].join(" / ").slice(0, 300)}`);
+          } else {
+            const extra = strategicChanges(strategicDiff(before.hits, after.hits), su.version);
+            plan.changes.push(...extra);
+            log(`전략물자 별표: 앞 판 우리 품목 ${before.hits.length}줄 → 새 판 ${after.hits.length}줄, 변경 ${extra.length}줄${after.indexMissing ? " (색인 못 읽음: 별표 2 번호 확인 못 함)" : ""}`);
+          }
+        } else if (!(await loadStrategicState(db))) {
+          const cur = fetched.found.find((f) => f.version.name === STRATEGIC_RULE)?.version;
+          if (cur && /^\d+$/.test(cur.versionKey)) {
+            const r = await loadStrategicHits(adapter, cur.versionKey, ctx.items);
+            result.strategicState = toStrategicState(r, cur);
+            log(`전략물자 별표 기준(처음): 제${cur.promulgationNo}호 우리 품목 ${r.hits.length}줄${r.unreadable.length ? `, 못 읽음 ${r.unreadable.join(" / ")}` : ""}`);
+          }
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (si) si.after_value = withLawNote(String(si.after_value ?? ""), STRATEGIC_OPEN_FAIL_NOTE);
+        result.strategicError = msg.slice(0, 1000);
+        // 판이 바뀐 날 실패: 새 판 번호로 "못 읽음" 결과를 남겨 품목 상세가 앞 판 결과 대신 수동 값 + 원문 확인을 보이게(별표를 못 연 날과 같음).
+        // 처음(기준) 실패는 결과를 남기지 않아 다음 실행이 다시 읽는다
+        if (si && su) result.strategicState = { versionNo: su.version.promulgationNo, promulgatedOn: su.version.promulgatedOn, hits: [], unreadable: [`확인 실패: ${msg.slice(0, 200)}`], indexMissing: false };
+        log(`전략물자 별표 확인 실패(고시 개정 줄에 원문 확인 안내): ${msg.slice(0, 200)}`);
       }
     }
     result.changes = plan.changes;
