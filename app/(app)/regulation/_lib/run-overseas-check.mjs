@@ -105,7 +105,9 @@ if (has("--translate-titles")) {
   process.exit();
 }
 
-// --backfill-effective: 이미 저장한 켜진 줄의 시행일 채우기(일본·미국·영국·호주·오스트리아·스웨덴). 해외 확인은 하지 않는다.
+// --backfill-effective: 이미 저장한 켜진 줄의 시행일 채우기(일본·미국·영국·호주·오스트리아·스웨덴·베트남 법령문서·베트남 전자관보). 해외 확인은 하지 않는다.
+//   베트남 전자관보(--source=vn-congbao, 2026-12-10 9단계): 문서마다 묻지 않고 게재 문서 목록 쪽을 1쪽부터 읽어 문서 ID 로만 맞춘다(상세·PDF 요청 없음).
+//   대상(켜진 줄 중 시행일이 빈 줄)이 0줄이면 목록을 묻지 않는다. 발행일 충돌·같은 ID 시행일이 서로 다른 줄은 건너뛰고 알린다. 기존 시행일은 덮지 않는다.
 //   --dry-run: 사이트에 묻지 않고 대상 수·예상 요청 수·시간만. --preview: 묻고 바뀔 값을 전·후로 보여 주되 쓰지 않음.
 //   스웨덴(--source=se-riksdag)은 공포일 비우기·처음 제정일·처음 본 날(riksdagen publicerad)·개정 표시도 함께 고친다.
 if (has("--backfill-effective")) {
@@ -132,6 +134,8 @@ if (has("--backfill-effective")) {
         `== 합계: 대상 ${sum("target")}줄 → 시행일 찾음 ${sum("filled")}건(여러 개 ${sum("multi")}), 시행일 없음 ${sum("noDate")}건, 실패 ${sum("failed")}건 / 호출 ${sum("calls")}번, ${Math.round((Date.now() - t0) / 100) / 10}초`,
       );
       for (const r of res.filter((x) => x.skipped)) console.log(`  건너뜀·멈춤 [${r.source}] ${r.skipped}`);
+      // 베트남 전자관보(9단계): 충돌(건너뜀)·못 찾음
+      for (const r of res.filter((x) => x.conflicts?.length || x.unmatched)) console.log(`  [${r.source}] 충돌(건너뜀) ${r.conflicts?.length ?? 0}건, 목록에서 못 찾음 ${r.unmatched ?? 0}건`);
       console.log(mode === "preview" ? "preview 라 표에 쓰지 않았습니다." : "표 regulation_overseas_docs 를 고쳤습니다.");
     }
     if (sum("failed")) process.exitCode = 1;

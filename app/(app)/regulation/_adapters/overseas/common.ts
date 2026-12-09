@@ -382,6 +382,11 @@ export type ListOptions = {
    * null(기록 없음, 첫날) = 지금 목록을 모두 "이미 본 것"으로 채우고 본문은 열지 않는다. 없으면(undefined) CLP 감시를 하지 않는다
    */
   clpSeen?: string[] | null;
+  /**
+   * 베트남 전자관보 시행일(2026-12-10, 9단계): 어댑터가 시행일 처리 결과·실패 원인을 한 줄씩 넣는다(실행 기록 note 에 붙음, 오류로 세지 않음).
+   * 매일 확인의 목록 1쪽 요청이 실패해도 RSS 수집은 그대로 돌려준다
+   */
+  effectiveLog?: string[];
 };
 
 /**
@@ -430,6 +435,11 @@ export interface OverseasSiteAdapter {
   clpAmendments?(client: PoliteClient): Promise<OverseasDoc[]>;
   /** EU CLP(68단계): 법령 하나의 영어 본문 HTML(CELLAR 자원 주소, 1번) → 글자 줄(표는 행마다 칸을 " | "). 본문은 저장하지 않는다. HTML 이 아니면 null */
   fetchActLines?(client: PoliteClient, celex: string): Promise<string[] | null>;
+  /**
+   * 베트남 전자관보(2026-12-10, 9단계): 게재 문서 목록 N쪽 1번(10건). 문서마다 시행일 칸(Hiệu lực)과 쪽의 가장 늦은 발행일.
+   * 올해 이력 쪽 넘김과 기존 줄 시행일 채우기(--backfill-effective)가 같이 쓴다
+   */
+  listPage?(client: PoliteClient, n: number): Promise<{ docs: OverseasDoc[]; newestIssuedOn: string | null; effective: Map<string, { raw: string | null; date: string | null }> }>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }

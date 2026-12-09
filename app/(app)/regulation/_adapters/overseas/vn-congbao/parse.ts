@@ -155,14 +155,40 @@ export function parseCongbaoRss(xml: string): OverseasDoc[] {
 }
 
 /**
- * 목록 한 쪽 → 문서들, 그 쪽의 가장 늦은 게재 관보 날짜, 가장 늦은 발행일(Ban hành 칸이 있는 줄만).
- * 목록은 발행일 최신 순이다(게재 관보 날짜 순이 아님, 2026-12-08 255쪽 시험). 쪽 넘김은 발행일로 멈춘다.
+ * 목록 줄의 시행일 칸 "[Hiệu lực: 10/12/2026]"(2026-12-10, 9단계). 줄 아래 `<span class="days">[Ban hành: …] <span>[Hiệu lực: …]</span></span>`.
+ * raw = 칸 글자(칸이 없으면 null: 통합 문서 VBHN 등), date = 올바른 dd/mm/yyyy 날짜일 때만 YYYY-MM-DD(날짜가 아닌 문구·없는 날짜는 null).
+ * "Ban hành"(발행일)·"Công báo số … ngày"(게재 관보 날짜)와는 다른 칸이다.
  */
-export function parseCongbaoList(html: string): { docs: OverseasDoc[]; newestIssueDay: string | null; newestIssuedOn: string | null } {
+export function congbaoEffectiveOf(blockText: string): { raw: string | null; date: string | null } {
+  const m = blockText.match(/\[\s*Hiệu lực:\s*([^\]]*)\]/);
+  if (!m) return { raw: null, date: null };
+  const raw = m[1].trim();
+  const d = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!d) return { raw, date: null };
+  const iso = `${d[3]}-${d[2]}-${d[1]}`;
+  const t = new Date(`${iso}T00:00:00Z`);
+  return { raw, date: !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === iso ? iso : null };
+}
+
+/** 목록 한 쪽 읽은 결과. effective = 문서 ID → 시행일 칸(raw·date) */
+export type CongbaoListPage = {
+  docs: OverseasDoc[];
+  newestIssueDay: string | null;
+  newestIssuedOn: string | null;
+  effective: Map<string, { raw: string | null; date: string | null }>;
+};
+
+/**
+ * 목록 한 쪽 → 문서들, 그 쪽의 가장 늦은 게재 관보 날짜, 가장 늦은 발행일(Ban hành 칸이 있는 줄만), 줄마다 시행일 칸.
+ * 목록은 발행일 최신 순이다(게재 관보 날짜 순이 아님, 2026-12-08 255쪽 시험). 쪽 넘김은 발행일로 멈춘다.
+ * 문서의 effectiveOn 은 시행일 칸이 올바른 날짜일 때만 그 날짜, 아니면 null(9단계).
+ */
+export function parseCongbaoList(html: string): CongbaoListPage {
   const s = html.replace(/<svg[\s\S]*?<\/svg>/g, "");
   const docs: OverseasDoc[] = [];
   let newest: string | null = null;
   let newestIssued: string | null = null;
+  const effective = new Map<string, { raw: string | null; date: string | null }>();
   for (const part of s.split(/<div class="item--vb[^"]*" data-id="/).slice(1)) {
     const block = part.slice(0, 8000);
     const text = decodeHtml(block.replace(/<[^>]+>/g, "|")).replace(/\s+/g, " ");
@@ -176,9 +202,14 @@ export function parseCongbaoList(html: string): { docs: OverseasDoc[]; newestIss
     const issuedOn = issued ? `${issued[3]}-${issued[2]}-${issued[1]}` : null;
     if (issuedOn && (!newestIssued || issuedOn > newestIssued)) newestIssued = issuedOn;
     const doc = docOf(a[1], stripTitlePrefix(fullTitle), issued ? `${issued[3]}-${issued[2]}-${issued[1]}` : issue, number);
-    if (doc) docs.push(doc);
+    if (doc) {
+      const eff = congbaoEffectiveOf(text);
+      doc.effectiveOn = eff.date;
+      effective.set(doc.docKey, eff);
+      docs.push(doc);
+    }
   }
-  return { docs, newestIssueDay: newest, newestIssuedOn: newestIssued };
+  return { docs, newestIssueDay: newest, newestIssuedOn: newestIssued, effective };
 }
 
 // ---- 65단계: 상세 화면의 첨부 DOCX(본문·부속표) 읽기. 새 패키지 없이 zip 중앙 디렉터리에서 word/document.xml 만 풀어 읽는다 ----

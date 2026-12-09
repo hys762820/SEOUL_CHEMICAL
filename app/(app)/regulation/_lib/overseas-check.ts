@@ -36,9 +36,9 @@
 // - 실행 기록: 사이트마다 collection_runs 한 줄(regulation-overseas-<사이트>). 실패해도 남긴다. dry-run 이면 쓰지 않는다.
 
 import { BROAD_LABEL, broadJudge, broadJudgeVi, broadKeepIndiaChemList, isBroadTerms } from "./chem-broad";
-import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanPatchFromAnnex } from "./vn-congbao";
+import { CONGBAO_LAST_ID_NOTE, congbaoAnnexHits, congbaoItemHits, congbaoNumberOf, isCongbaoBodyTitle, loadCongbaoLastId, loadVanbanRows, vanbanPatchFromAnnex, planCongbaoBackfill } from "./vn-congbao";
 import { HS6_ONLY_LABEL, bodyNoneTerms, enWordIn, euBodyHits, isHsTerm } from "./body-read";
-import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
+import { congbaoListPage, normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import { isBisUpcomingKey, markEnforcementChange } from "../_adapters/overseas/in-bis/real";
 import { indiaRuleHits } from "./india-rules";
 import { clpAnnexHits, clpSeenNote, loadClpSeen } from "./eu-clp";
@@ -282,6 +282,10 @@ export type SiteRun = {
   annexOpened?: number;
   /** 베트남 전자관보(65단계): 다음 매일 실행에 넘길 마지막 문서 번호(실행 기록 note). 부속표 받기가 실패하면 올리지 않는다 */
   congbaoLastId?: number;
+  /** 베트남 전자관보 시행일 처리 결과(9단계, 실행 기록 note) */
+  effectiveNote?: string;
+  /** 베트남 전자관보: 시행일이 빈 기존 줄 중 이번에 시행일만 채운 줄 수(9단계) */
+  effectiveFilled?: number;
   /** EU CLP 부속서 VI 감시(68단계, eu-cellar): 다음 실행에 넘길 이미 본 CLP 개정 CELEX(실행 기록 note). 감시하지 않은 실행은 없음 */
   clpSeen?: string[];
   /** EU CLP: 새 개정 수 / 본문을 연 수 / 첫날 "이미 본 것"으로 채움 */
@@ -419,6 +423,7 @@ async function collectSite(
   const found = new Map<string, FoundDoc>();
   const errors: string[] = [];
   let annexOpened = 0; // 베트남 전자관보 부속표를 연 문서 수(65단계)
+  const effectiveLog: string[] = []; // 베트남 전자관보 시행일(9단계)
   let annexFailed = false;
   let congbaoLastId: number | undefined;
   let clpSeenOut: string[] | undefined; // EU CLP(68단계)
@@ -470,7 +475,8 @@ async function collectSite(
     }
   } else if (adapter.listRecent) {
     try {
-      const list = await adapter.listRecent(client, since, listOpts);
+      // 9단계: 베트남 전자관보 시행일 처리 결과(목록 1쪽 연결 수·실패 원인)는 실행 기록 note 에(오류로 세지 않음)
+      const list = await adapter.listRecent(client, since, site.source === "vn-congbao" ? { ...listOpts, effectiveLog } : listOpts);
       listSize = list.length;
       const rulePatterns = TITLE_RULE_PATTERNS[site.source];
       // KOTRA 동향(중국 32단계·일본 33단계): 제목+요약의 규제 단어 또는 품목 한글 이름(kotra-match.ts). 품목이 없으면 관련 품목 없이(참고)
@@ -763,7 +769,7 @@ async function collectSite(
     bodyChecks: body.checks,
     bodyHits: body.hits,
     refLog,
-    ...(site.source === "vn-congbao" ? { annexOpened, congbaoLastId } : {}),
+    ...(site.source === "vn-congbao" ? { annexOpened, congbaoLastId, effectiveNote: effectiveLog.join("; ") } : {}),
     ...(site.source === "eu-cellar" && clpSeenOut ? { clpSeen: clpSeenOut, clpNew, clpOpened, clpBaseline } : {}),
     ...(site.source === "eu-cellar" ? { bodyItems: items } : {}),
     skippedReason,
@@ -906,6 +912,7 @@ type ExistingRow = {
   item_nos: number[] | null;
   matched_terms: string[] | null;
   version_label: string | null;
+  effective_on: string | null;
 };
 
 const sameItems = (a: number[] | null, b: number[]) => JSON.stringify([...(a ?? [])].sort((x, y) => x - y)) === JSON.stringify([...b].sort((x, y) => x - y));
@@ -1013,7 +1020,7 @@ async function compareAndSave(
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from(OVERSEAS_TABLE)
-      .select("id, doc_key, is_active, published_on, first_seen_at, item_nos, matched_terms, version_label")
+      .select("id, doc_key, is_active, published_on, first_seen_at, item_nos, matched_terms, version_label, effective_on")
       .eq("source", source)
       .order("id")
       .range(from, from + 999);
@@ -1099,6 +1106,11 @@ async function compareAndSave(
     };
     if (!canTurnOff) off.length = 0; // 실패가 있으면 끄지 않는다(못 찾은 것이 실패 때문일 수 있다)
   }
+  // 9단계: 베트남 전자관보는 기존 시행일을 지우거나 덮지 않는다(빈 칸만, 목록에서 읽은 올바른 날짜로). 처음 본 날은 그대로라 카드·메일에 다시 오르지 않는다
+  const congbaoEff = (row: ExistingRow, d: OverseasDoc): Record<string, unknown> => congbaoEffectivePatch(row.effective_on, d);
+  const effFill =
+    source === "vn-congbao" && !loadHistory ? congbaoEffectiveFill(run.found, existing, new Set([...back, ...revised].map((d) => d.docKey))) : [];
+  if (source === "vn-congbao") run.effectiveFilled = effFill.length;
   if (dryRun) return;
 
   for (const { id, patch } of vanbanPatches) {
@@ -1144,7 +1156,8 @@ async function compareAndSave(
         ...dateCols(doc),
         ...(doc.summary !== undefined ? { summary: doc.summary } : {}),
       };
-      if (doc.effectiveOn || refetched.has(doc.docKey)) Object.assign(patch, effectiveCols(doc));
+      if (source === "vn-congbao") Object.assign(patch, congbaoEff(row, doc));
+      else if (doc.effectiveOn || refetched.has(doc.docKey)) Object.assign(patch, effectiveCols(doc));
       if (doc.seenAt) patch.first_seen_at = doc.seenAt;
       else if (doc.historyDate !== null) patch.first_seen_at = historyFirstSeen(doc, row.first_seen_at);
       const { error } = await db.from(OVERSEAS_TABLE).update(patch).eq("id", row.id);
@@ -1155,6 +1168,12 @@ async function compareAndSave(
     const changed = new Set([...back, ...revised, ...redated].map((d) => d.docKey));
     const seen = run.found.filter((d) => existing.get(d.docKey)?.is_active && !changed.has(d.docKey)).map((d) => existing.get(d.docKey)!.id);
     await updateRows(db, seen, { last_seen_at: seenAt }, "last_seen_at 고치기");
+    // 9단계: 베트남 전자관보 기존 줄 중 시행일이 빈 줄은 목록 1쪽의 시행일만 채운다(빈 칸일 때만, 처음 본 날은 그대로)
+    for (const d of effFill) {
+      const row = existing.get(d.docKey)!;
+      const { error } = await db.from(OVERSEAS_TABLE).update(effectiveCols(d)).eq("id", row.id).is("effective_on", null);
+      if (error) throw new Error(`시행일 채우기 실패: ${error.message}`);
+    }
     // 공포일이 바뀐 켜진 줄(베트남): 공포일·시행일만 고친다(처음 본 날은 그대로)
     for (const d of redated.filter((x) => !back.includes(x) && !revised.includes(x))) {
       const row = existing.get(d.docKey)!;
@@ -1175,7 +1194,7 @@ async function compareAndSave(
         item_nos: [...d.itemNos].sort((a, b) => a - b),
         matched_terms: d.matchedTerms,
         ...dateCols(d),
-        ...(d.effectiveOn !== undefined ? effectiveCols(d) : {}),
+        ...(source === "vn-congbao" ? congbaoEff(row, d) : d.effectiveOn !== undefined ? effectiveCols(d) : {}),
         ...(bisChanged.has(d.docKey) ? { doc_type: d.docType } : {}),
       };
       const { error } = await db.from(OVERSEAS_TABLE).update(patch).eq("id", row.id);
@@ -1189,6 +1208,23 @@ async function compareAndSave(
     if (error) throw new Error(`본문 확인 기억 저장 실패: ${error.message}`);
   }
   run.saved = true;
+}
+
+/** 9단계: 베트남 전자관보 기존 줄의 시행일 칸 고치기 값. 저장된 시행일이 비었고 새 값이 올바른 날짜일 때만, 아니면 빈 객체(덮거나 지우지 않음) */
+export function congbaoEffectivePatch(stored: string | null, d: Pick<OverseasDoc, "effectiveOn">): Record<string, unknown> {
+  return !stored && d.effectiveOn ? { effective_on: d.effectiveOn, effective_on_multi: false, effective_source: null } : {};
+}
+
+/** 9단계: 매일 확인에서 다시 본 켜진 vn-congbao 줄 중 시행일이 비었고 이번에 목록 1쪽 시행일이 붙은 문서(시행일 칸만 고친다) */
+export function congbaoEffectiveFill<T extends Pick<OverseasDoc, "docKey" | "effectiveOn">>(
+  found: readonly T[],
+  existing: ReadonlyMap<string, { is_active: boolean; effective_on: string | null }>,
+  skip: ReadonlySet<string> = new Set(),
+): T[] {
+  return found.filter((d) => {
+    const row = existing.get(d.docKey);
+    return Boolean(row?.is_active && !row.effective_on && d.effectiveOn && !skip.has(d.docKey));
+  });
 }
 
 /** 실행 기록 note: 호출 수·시간·찾은 문서·새 문서 */
@@ -1229,6 +1265,8 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
     parts.push(`본문 읽기 ${b.opened}건(품목 ${b.items} · 품목 없음 ${b.none} · 못 읽음 ${b.failed}${b.skipped ? ` · 상한으로 안 엶 ${b.skipped}` : ""})`);
   }
   if (run.congbaoLastId) parts.push(`${CONGBAO_LAST_ID_NOTE} ${run.congbaoLastId}`);
+  if (run.effectiveNote) parts.push(run.effectiveNote);
+  if (run.effectiveFilled) parts.push(`시행일만 채운 기존 줄 ${run.effectiveFilled}건`);
   if (run.clpSeen) {
     parts.push(run.clpBaseline ? `CLP 개정 첫 기준 ${run.clpSeen.length}건(본문 열지 않음)` : `CLP 새 개정 ${run.clpNew ?? 0}건(본문 ${run.clpOpened ?? 0}번)`);
     parts.push(clpSeenNote(run.clpSeen));
@@ -1570,7 +1608,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
  * 오스트리아는 관보 본문 문장에, 스웨덴은 정부 법령 등록부(SFSR) Ikraft 에 있다(2026-12-03).
  * 베트남은 상세 화면의 "Ngày có hiệu lực" 칸(2026-12-04). 중국 2곳은 매일 실행이 본문에서 읽는다(채우기 대상 아님).
  */
-export const EFFECTIVE_SOURCES: readonly OverseasSource[] = ["jp-egov", "us-fr", "uk-leg", "au-frl", "at-ris", "se-riksdag", "vn-vanban"];
+export const EFFECTIVE_SOURCES: readonly OverseasSource[] = ["jp-egov", "us-fr", "uk-leg", "au-frl", "at-ris", "se-riksdag", "vn-vanban", "vn-congbao"];
 
 /** 기존 줄 채우기에서 문서 하나에 드는 요청 수(스웨덴은 riksdagen 1번 + 등록부 1번) */
 const BACKFILL_CALLS: Partial<Record<OverseasSource, number>> = { "se-riksdag": 2 };
@@ -1592,7 +1630,97 @@ export type BackfillResult = {
   skipped: string; // 현지 시간·멈춤 신호로 건너뛴 이유
   samples: string[]; // 찾은 예 몇 개
   changes: BackfillChange[]; // 바뀌는 값(--preview·쓰기 때)
+  /** 베트남 전자관보(9단계): 건너뛴 충돌(발행일 충돌·같은 ID 시행일이 서로 다름) */
+  conflicts?: string[];
+  /** 베트남 전자관보(9단계): 읽은 목록 쪽 안에서 ID 를 못 찾은 줄 수 */
+  unmatched?: number;
 };
+
+/** 베트남 전자관보 기존 줄 채우기의 목록 쪽 상한(올해 이력 MAX_PAGES 와 같음) */
+const CONGBAO_BACKFILL_MAX_PAGES = 255;
+
+/**
+ * 베트남 전자관보 기존 줄 시행일 채우기(2026-12-10, 9단계). 목록 쪽(게재 문서 목록, 10건씩, 2초 간격)만 읽는다(상세·PDF 요청 없음).
+ * 대상: 켜진 vn-congbao 줄 중 시행일이 빈 줄. 0줄이면 요청 없이 끝. 맞추기·멈춤·충돌 규칙은 vn-congbao.ts planCongbaoBackfill.
+ * 쓰기는 effective_on 이 여전히 빈 줄에만(.is null) 시행일 칸만. 처음 본 날은 그대로(카드·메일에 다시 오르지 않음). 다시 돌리면 대상에서 빠져 변경 0.
+ */
+async function backfillCongbao(db: SupabaseClient, mode: "dry-run" | "preview" | "write", log: (line: string) => void): Promise<BackfillResult> {
+  const source: OverseasSource = "vn-congbao";
+  const site = SITES.find((x) => x.source === source)!;
+  const { data, error } = await db
+    .from(OVERSEAS_TABLE)
+    .select("id, doc_key, published_on")
+    .eq("source", source)
+    .eq("is_active", true)
+    .is("effective_on", null)
+    .limit(5000);
+  if (error) throw new Error(`표 읽기 실패: ${error.message}`);
+  const rows = (data ?? []).map((x) => ({ id: Number(x.id), doc_key: String(x.doc_key), published_on: x.published_on ? String(x.published_on) : null }));
+  // 예상 쪽 수: 가장 이른 발행일까지(2026-12-08 시험: 2026-01-01 까지 224쪽 ≈ 하루 0.66쪽). 날짜가 없으면 상한
+  const oldest = rows.map((x) => x.published_on).filter((d): d is string => Boolean(d)).sort()[0];
+  const days = oldest ? Math.max(0, Math.round((Date.now() - Date.parse(`${oldest}T00:00:00Z`)) / 86_400_000)) : null;
+  const estPages = rows.length === 0 ? 0 : Math.min(CONGBAO_BACKFILL_MAX_PAGES, days == null ? CONGBAO_BACKFILL_MAX_PAGES : Math.ceil(days * 0.66) + 2);
+  const r: BackfillResult = {
+    source,
+    siteKo: site.siteKo,
+    target: rows.length,
+    filled: 0,
+    multi: 0,
+    noDate: 0,
+    failed: 0,
+    calls: 0,
+    seconds: 0,
+    estCalls: estPages,
+    estSeconds: Math.round((estPages * site.gapMs) / 1000),
+    skipped: "",
+    samples: [],
+    changes: [],
+    conflicts: [],
+    unmatched: 0,
+  };
+  const head = `${site.siteKo} [${source}] 대상 ${r.target}줄(켜진 줄 중 시행일이 빈 줄)`;
+  if (mode === "dry-run" || rows.length === 0) {
+    log(`${head} → ${rows.length === 0 ? "대상이 없어 목록을 묻지 않음(요청 0번)" : `예상 요청 최대 ${estPages}번(목록 쪽), 약 ${r.estSeconds}초`}`);
+    return r;
+  }
+  const adapter = getOverseasAdapter(source, false);
+  const client = new PoliteClient(site);
+  let plan: Awaited<ReturnType<typeof planCongbaoBackfill>>;
+  try {
+    plan = await planCongbaoBackfill(rows, (n) => adapter.listPage!(client, n), CONGBAO_BACKFILL_MAX_PAGES);
+  } catch (e) {
+    r.failed = rows.length;
+    r.calls = client.calls;
+    r.seconds = client.seconds();
+    r.skipped = `목록 읽기 실패: ${errText(e)}`;
+    log(`${head} → ${r.skipped}(표에 쓰지 않음)`);
+    return r;
+  }
+  r.calls = client.calls;
+  r.seconds = client.seconds();
+  r.filled = plan.fill.length;
+  r.noDate = plan.noDate.length;
+  r.unmatched = plan.unmatched.length;
+  r.conflicts = plan.conflict.map((c) => `${c.row.doc_key}: ${c.why}`);
+  r.changes = plan.fill.map((f) => ({ docKey: f.row.doc_key, before: { effective_on: null }, after: { effective_on: f.date, effective_on_multi: false, effective_source: null } }));
+  r.samples = plan.fill.slice(0, 3).map((f) => `${f.row.doc_key} → ${f.date} (목록 ${f.page}쪽)`);
+  log(
+    `${head} → 목록 ${plan.pages}쪽(${plan.stopReason}), 채움 ${r.filled} · 칸 없음·날짜 아님 ${r.noDate} · 충돌 ${r.conflicts.length} · 못 찾음 ${r.unmatched} · 호출 ${r.calls}번 ${r.seconds}초`,
+  );
+  for (const f of plan.fill.slice(0, 20)) log(`    채움 ${f.row.doc_key} | 공포 ${f.row.published_on ?? "-"} | 시행 (빈 칸) → ${f.date} | 근거 ${congbaoListPage(f.page)}`);
+  for (const c of r.conflicts.slice(0, 10)) log(`    충돌(건너뜀) ${c}`);
+  if (mode === "write") {
+    for (const f of plan.fill) {
+      const { error: e2 } = await db
+        .from(OVERSEAS_TABLE)
+        .update({ effective_on: f.date, effective_on_multi: false, effective_source: null })
+        .eq("id", f.row.id)
+        .is("effective_on", null);
+      if (e2) throw new Error(`시행일 채우기 실패: ${e2.message}`);
+    }
+  }
+  return r;
+}
 
 /**
  * 이미 저장한 켜진 줄의 시행일 채우기(run-overseas-check.mjs --backfill-effective).
@@ -1611,6 +1739,11 @@ export async function backfillEffective(opts: {
   const targets = EFFECTIVE_SOURCES.filter((s) => !opts.sources?.length || opts.sources.includes(s));
   const out: BackfillResult[] = [];
   for (const source of targets) {
+    // 9단계: 베트남 전자관보는 문서마다 묻지 않고 목록 쪽을 읽는다
+    if (source === "vn-congbao") {
+      out.push(await backfillCongbao(db, mode, log));
+      continue;
+    }
     const site = SITES.find((x) => x.source === source)!;
     const isSe = source === "se-riksdag";
     let q = db.from(OVERSEAS_TABLE).select("id, doc_key, url, published_on, effective_on, effective_on_multi, effective_source, enacted_on, version_label, first_seen_at").eq("source", source).eq("is_active", true).order("id");
