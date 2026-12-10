@@ -79,6 +79,8 @@ import { CUSTOMS_RUN_SOURCE, runCustomsCheck, type CustomsRunResult } from "./jp
 import { createCustomsReal } from "../_adapters/overseas/jp-customs";
 import { MAFF_RUN_SOURCE, runMaffCheck, type MaffRunResult } from "./jp-maff";
 import { createMaffReal } from "../_adapters/overseas/jp-maff";
+import { MHLW_RUN_SOURCE, runMhlwCheck, type MhlwRunResult } from "./jp-mhlw";
+import { createMhlwReal } from "../_adapters/overseas/jp-mhlw";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -308,7 +310,7 @@ export type SiteRun = {
   bodyItems?: ListItem[];
 };
 
-export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null; /** 일본 농림수산성 비료 고시(90단계) */ maff?: MaffRunResult | null };
+export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null; /** 일본 농림수산성 비료 고시(90단계) */ maff?: MaffRunResult | null; /** 일본 후생노동성 직장 화학물질(91단계) */ mhlw?: MhlwRunResult | null };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -1490,6 +1492,22 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         })
       : null;
 
+  // 일본 후생노동성 직장 화학물질 대책 新着(91단계): 화면 1번 + 남길 새 줄 상세. 조건·migration 전 처리는 농수성과 같다(jp-mhlw.ts)
+  const mhlwTask: Promise<MhlwRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runMhlwCheck({
+          db,
+          adapter: createMhlwReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: MHLW_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`일본 후생노동성 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
   const runs = await Promise.all(
     sites.map((s) =>
       collectSite(
@@ -1619,6 +1637,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   const vbpl = vbplTask ? await vbplTask : null;
   const customs = customsTask ? await customsTask : null;
   const maff = maffTask ? await maffTask : null;
+  const mhlw = mhlwTask ? await mhlwTask : null;
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
   const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
   log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
@@ -1659,7 +1678,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       log(errText(e));
     }
   }
-  return { runs, seconds, startedAt, since, vbpl, customs, maff };
+  return { runs, seconds, startedAt, since, vbpl, customs, maff, mhlw };
 }
 
 /**

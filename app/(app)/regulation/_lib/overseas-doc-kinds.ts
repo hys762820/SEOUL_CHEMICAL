@@ -181,7 +181,8 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   } else if (source === "eu-cellar" && !raw && /^Corrigendum\b/i.test(title.trim())) {
     // 종류 칸이 빈 채로 저장된 EU 정정문(2026-12-04 이전 저장분)도 제목으로 "정정문"
     raw = "Corrigendum";
-  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || source === "vn-chinhphu-draft" || source === "vn-vbpl" || source === "jp-customs" || source === "jp-maff" || isKotraSource(source)) {
+  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || source === "vn-chinhphu-draft" || source === "vn-vbpl" || source === "jp-customs" || source === "jp-maff" || source === "jp-mhlw" || isKotraSource(source)) {
+    // 91단계 일본 후생성: "라벨·SDS 대상물질(의견 모집)"·"대체화학명 지침"·"작업장 화학물질 규칙 개정" 등(한국어 종류만)
     // 90단계 일본 농수성: "비료 고시"·"비료 규격 고시 개정"·"비료 통지" 등(한국어 종류만)
     // 88단계 일본 세관: "세관 공지"·"품목 분류 개정"·"품목 분류 회답"·"반덤핑 부과" 등(한국어 종류만)
     // 12단계 베트남 국가 법률 DB: "효력 상태 바뀜"·"통합본 생김"(한국어 종류만)

@@ -30,6 +30,7 @@ import { DRAFT_LABEL, DRAFT_SOURCE, draftAlertable } from "./vn-drafts";
 import { VBPL_LINKS_TABLE, VBPL_SITE_KO, VBPL_SOURCE } from "./vn-vbpl";
 import { CUSTOMS_ORIGIN_KO, CUSTOMS_SITE_KO, CUSTOMS_SOURCE, customsIsReference, dutyKo } from "./jp-customs-view";
 import { MAFF_SITE_KO, MAFF_SOURCE } from "./jp-maff-view";
+import { MHLW_LABEL, MHLW_SITE_KO, MHLW_SOURCE } from "./jp-mhlw-view";
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -111,6 +112,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   if (source === DRAFT_SOURCE) return !draftAlertable(itemCount, matchedTerms);
   // 88단계 일본 세관: 처음 기준 등록 줄과 e-Gov 에 같은 정령이 이미 잡힌 줄은 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임)
   if (source === CUSTOMS_SOURCE) return customsIsReference(matchedTerms);
+  // 91단계 일본 후생성: 처음 기준 등록 줄은 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임)
+  if (source === MHLW_SOURCE) return Boolean(matchedTerms?.includes(MHLW_LABEL.baseline));
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -123,6 +126,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [CUSTOMS_SOURCE]: { countryKo: "일본", siteKo: CUSTOMS_SITE_KO },
   // 90단계: 일본 농림수산성 비료 고시·통지 바뀜
   [MAFF_SOURCE]: { countryKo: "일본", siteKo: MAFF_SITE_KO },
+  // 91단계: 일본 후생노동성 직장 화학물질 대책 新着
+  [MHLW_SOURCE]: { countryKo: "일본", siteKo: MHLW_SITE_KO },
 };
 
 export type OverseasPage = {

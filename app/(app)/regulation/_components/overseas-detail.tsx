@@ -13,6 +13,7 @@ import { DRAFT_LABEL, DRAFT_PHARMACOPOEIA_WORD, draftItemWord } from "../_lib/vn
 import { VBPL_SOURCE_LINE, vbplStatusText } from "../_lib/vn-vbpl-view";
 import { CUSTOMS_SOURCE } from "../_lib/jp-customs-view";
 import { MAFF_SOURCE } from "../_lib/jp-maff-view";
+import { MHLW_ALL_CHEM, MHLW_SOURCE, mhlwSummaryText } from "../_lib/jp-mhlw-view";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -360,6 +361,12 @@ export function OverseasDetail({
             확인 필요
             <InfoTip label="대만 법령" text="관련 품목은 법령의 附表(첨부 PDF)를 직접 확인해야 알 수 있습니다." />
           </p>
+        ) : r.source === MHLW_SOURCE && r.itemNos.length === 0 ? (
+          // 91단계: 일본 후생성 라벨·SDS·대체화학명 등은 품목 이름 없이 화학물질 전반 규제
+          <p className="inline-flex items-center">
+            {MHLW_ALL_CHEM}
+            <InfoTip label="후생노동성" text="제목에 우리 품목 이름이 없는 작업장 화학물질 규제입니다. 대상 물질 목록은 원문(첨부)에서 확인하세요." />
+          </p>
         ) : r.draft && r.itemNos.length === 0 ? (
           // 11단계: 법령 초안. 품목이 없으면 무엇으로 걸렸는지("확인 필요"·"화학 전반"·"수출입·관세")
           <p className="inline-flex items-center">
@@ -399,10 +406,10 @@ export function OverseasDetail({
         </DetailSection>
       )}
       {/* 88단계 일본 세관: 세번·세율·기간·근거 정령(특수관세), 세번·관세율·분류 이유·다른 법령(사전교시), 공지 분류. 원문은 일본어 그대로 */}
-      {(r.source === CUSTOMS_SOURCE || r.source === MAFF_SOURCE) && r.summary && (
-        <DetailSection title={r.source === MAFF_SOURCE ? "농림수산성 목록 정보" : "세관 자료"}>
+      {(r.source === CUSTOMS_SOURCE || r.source === MAFF_SOURCE || r.source === MHLW_SOURCE) && r.summary && (
+        <DetailSection title={r.source === MAFF_SOURCE ? "농림수산성 목록 정보" : r.source === MHLW_SOURCE ? "후생노동성 안내" : "세관 자료"}>
           <p lang="ja" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
-            {r.summary}
+            {r.source === MHLW_SOURCE ? mhlwSummaryText(r.summary, today) : r.summary}
           </p>
         </DetailSection>
       )}
