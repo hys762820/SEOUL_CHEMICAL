@@ -165,8 +165,16 @@
 .home-snow-in {
   animation: home-snow-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
 }
+/* 예시 화면을 끄면 은은하게 사라진다(1.2초, 살짝 가라앉으며 흐려짐. 2026-12-10 담당자 요청: 너무 확 사라짐) */
+@keyframes home-snow-out {
+  from { opacity: 1; transform: none; filter: none; }
+  to { opacity: 0; transform: translateY(3px); filter: blur(2px); }
+}
+.home-snow-out {
+  animation: home-snow-out 1.2s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
 @media (prefers-reduced-motion: reduce) {
   .home-snowman { animation: none; }
-  .home-snow-in { animation-duration: 0.01s; }
+  .home-snow-in, .home-snow-out { animation-duration: 0.01s; }
   .home-snowman-flake { animation: none; display: none; }
 }

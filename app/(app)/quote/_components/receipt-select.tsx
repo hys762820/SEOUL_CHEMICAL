@@ -6,6 +6,7 @@
 // 버튼은 목록 위 도구 줄에 작게 둔다(smallButtonClass).
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { DateInput } from "./date-input";
 import { downloadFile } from "./download-link";
 import { deleteReceiptsAction } from "../_lib/history-actions";
 import { buttonClass, smallButtonClass, smallPrimaryButtonClass, tinyButtonClass } from "./fields";
@@ -223,8 +224,11 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
     setOpen(false);
   }
 
-  const option = "flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left hover:bg-brand-sky-pale disabled:cursor-default disabled:opacity-50";
-  const date = "h-10 min-w-0 flex-1 rounded-lg border border-line px-2 text-[13px]";
+  // 세 가지 내보내기를 한눈에 나누어 보이게: 칸마다 테두리 · 색 아이콘 · 설명 · 건수(2026-12-10 담당자 요청)
+  const card = "flex w-full items-center gap-3 rounded-lg border border-line bg-white p-3 text-left transition-colors";
+  const clickable = "cursor-pointer hover:border-brand-navy hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:outline-brand-sky";
+  const dateClass = "h-9 min-w-0 flex-1 rounded-lg border border-line bg-white pl-2.5 pr-1.5 text-[13px] text-ink focus-within:border-brand-navy";
+  const range = quickRanges();
 
   return (
     <div ref={box} className="relative">
@@ -235,36 +239,125 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
         <div
           role="dialog"
           aria-label="내보내기"
-          className="absolute top-full right-0 z-30 mt-1 w-[300px] max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-white p-2 text-[13px] shadow-[0_8px_24px_rgba(20,40,80,0.16)]"
+          className="absolute top-full right-0 z-30 mt-1 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-white p-2.5 text-[13px] shadow-[0_8px_24px_rgba(20,40,80,0.16)]"
         >
-          <button type="button" className={`${option} cursor-pointer`} onClick={() => download(query)}>
-            <strong>검색 결과 전체 ({found.toLocaleString("ko-KR")}건)</strong>
-          </button>
-          <button
-            type="button"
-            className={`${option} cursor-pointer`}
-            disabled={count === 0}
-            onClick={() => download(new URLSearchParams({ ids: picked().map(([id]) => id).join(",") }).toString())}
-          >
-            <strong>고른 이력만 ({count}건)</strong>
-          </button>
-          <div className="mt-1 border-t border-line-soft px-3 pt-2">
-            <strong>기간 지정</strong>
-            <div className="mt-2 flex items-center gap-1.5">
-              <input type="date" aria-label="내보낼 기간 시작" className={date} value={from} onChange={(e) => setFrom(e.target.value)} />~
-              <input type="date" aria-label="내보낼 기간 끝" className={date} value={to} onChange={(e) => setTo(e.target.value)} />
-            </div>
+          <p className="px-1 pb-2 text-[12px] font-semibold text-faint">내보낼 범위 · 엑셀(.xlsx)</p>
+          <div className="grid gap-2">
+            <button type="button" className={`${card} ${clickable}`} onClick={() => download(query)}>
+              <OptionIcon tone="navy">
+                <path d="M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12ZM13.5 13.5 17 17" strokeLinecap="round" />
+              </OptionIcon>
+              <span className="min-w-0 flex-1">
+                <strong className="block text-ink">검색 결과 전체</strong>
+                <span className="block text-[12px] text-muted">지금 화면의 검색 · 필터 조건 그대로</span>
+              </span>
+              <Count n={found} />
+            </button>
+
             <button
               type="button"
-              className={`${buttonClass} mt-2 w-full`}
-              disabled={!from && !to}
-              onClick={() => download(new URLSearchParams(Object.entries({ from, to }).filter(([, v]) => v)).toString())}
+              className={`${card} ${count === 0 ? "cursor-default opacity-55" : clickable}`}
+              disabled={count === 0}
+              onClick={() => download(new URLSearchParams({ ids: picked().map(([id]) => id).join(",") }).toString())}
             >
-              이 기간 내보내기
+              <OptionIcon tone="green">
+                <rect x="3" y="3" width="14" height="14" rx="3" />
+                <path d="m6.5 10 2.5 2.5 4.5-5" strokeLinecap="round" strokeLinejoin="round" />
+              </OptionIcon>
+              <span className="min-w-0 flex-1">
+                <strong className="block text-ink">고른 이력만</strong>
+                <span className="block text-[12px] text-muted">{count === 0 ? "목록에서 '선택'으로 먼저 고르세요" : "목록에서 체크한 접수만"}</span>
+              </span>
+              <Count n={count} />
             </button>
+
+            <div className={`${card} flex-col items-stretch gap-2`}>
+              <div className="flex items-center gap-3">
+                <OptionIcon tone="amber">
+                  <rect x="3" y="4.5" width="14" height="12.5" rx="2" />
+                  <path d="M3 8.5h14M7 2.5v4M13 2.5v4" strokeLinecap="round" />
+                </OptionIcon>
+                <span className="min-w-0 flex-1">
+                  <strong className="block text-ink">기간 지정</strong>
+                  <span className="block text-[12px] text-muted">접수일 기준</span>
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {range.map((r) => (
+                  <button
+                    key={r.label}
+                    type="button"
+                    aria-pressed={from === r.from && to === r.to}
+                    className={`h-7 cursor-pointer rounded-full border px-2.5 text-[12px] font-semibold ${
+                      from === r.from && to === r.to ? "border-brand-navy bg-brand-sky-pale text-brand-navy" : "border-line text-muted hover:border-brand-navy hover:text-brand-navy"
+                    }`}
+                    onClick={() => {
+                      setFrom(r.from);
+                      setTo(r.to);
+                    }}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <DateInput label="내보낼 기간 시작" className={dateClass} value={from} onChange={setFrom} />
+                <span className="text-muted">~</span>
+                <DateInput label="내보낼 기간 끝" className={dateClass} value={to} onChange={setTo} />
+              </div>
+              <button
+                type="button"
+                className={`${buttonClass} w-full`}
+                disabled={!from && !to}
+                onClick={() => {
+                  const [a, b] = from && to && from > to ? [to, from] : [from, to];
+                  download(new URLSearchParams(Object.entries({ from: a, to: b }).filter(([, v]) => v)).toString());
+                }}
+              >
+                이 기간 내보내기
+              </button>
+            </div>
           </div>
         </div>
       )}
     </div>
   );
+}
+
+const TONES = {
+  navy: "bg-[#eaf0f9] text-brand-navy",
+  green: "bg-[#e8f5ea] text-[#2f8a3e]",
+  amber: "bg-[#fff3d9] text-[#a86b00]",
+};
+
+/** 내보내기 칸 왼쪽 색 아이콘(칸마다 색을 달리해 한눈에 나뉘게) */
+function OptionIcon({ tone, children }: { tone: keyof typeof TONES; children: React.ReactNode }) {
+  return (
+    <span className={`flex size-9 flex-none items-center justify-center rounded-lg ${TONES[tone]}`}>
+      <svg viewBox="0 0 20 20" aria-hidden className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.7">
+        {children}
+      </svg>
+    </span>
+  );
+}
+
+/** 칸 오른쪽 건수 */
+function Count({ n }: { n: number }) {
+  return <span className="flex-none rounded-full bg-[#f1f4f9] px-2.5 py-1 text-[12px] font-bold text-ink tabular-nums">{n.toLocaleString("ko-KR")}건</span>;
+}
+
+/** 기간 빠른 선택: 이번 달 · 지난달 · 올해 · 지난해(서울 날짜 기준) */
+function quickRanges(): { label: string; from: string; to: string }[] {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const last = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
+  return [
+    { label: "이번 달", from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(last(y, m))}` },
+    { label: "지난달", from: `${py}-${pad(pm)}-01`, to: `${py}-${pad(pm)}-${pad(last(py, pm))}` },
+    { label: "올해", from: `${y}-01-01`, to: `${y}-12-31` },
+    { label: "지난해", from: `${y - 1}-01-01`, to: `${y - 1}-12-31` },
+  ];
 }

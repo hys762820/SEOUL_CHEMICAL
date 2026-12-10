@@ -41,6 +41,7 @@ export function ImportForm() {
               "같은 파일을 다시 불러와도 견적번호로 대조해 갱신합니다.",
               "이력 화면에서 직접 고친 접수는 덮어쓰지 않습니다.",
               "미리보기로 확인한 뒤에 불러올 수 있습니다.",
+              "실제 거래처 정보가 연결된 DB에 저장됩니다. 팀 공용 DB라면 병합 담당자에게 먼저 확인하세요.",
             ]}
           />
         </div>
@@ -59,13 +60,11 @@ export function ImportForm() {
           <input type="checkbox" className="size-4 accent-brand-navy" checked={priceIsTemp} onChange={(e) => { setPriceIsTemp(e.target.checked); setPreviewed(null); }} />
           단가가 임의 값인 파일입니다 (임의단가로 표시)
         </label>
-        <div className="mt-3 rounded-md border border-[#e0a100] bg-[#fff7e0] px-3 py-2 text-[#7a5200]">
-          <p>실제 거래처 정보가 연결된 DB에 저장됩니다. 팀 공용 DB라면 병합 담당자에게 먼저 확인하세요.</p>
-          <label className="mt-1 flex items-center gap-1.5 font-bold">
-            <input type="checkbox" className="size-4 accent-brand-navy" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
-            이 DB에 저장해도 된다고 확인했습니다
-          </label>
-        </div>
+        {/* 노란 상자는 뺐다(2026-12-10 담당자 요청). 안내는 (i)로, 확인 체크는 불러오기 전 안전장치라 남긴다(서버도 확인) */}
+        <label className="mt-2 flex items-center gap-1.5 font-semibold">
+          <input type="checkbox" className="size-4 accent-brand-navy" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+          이 DB에 저장해도 된다고 확인했습니다
+        </label>
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" className={secondaryButtonClass} disabled={!file || pending} onClick={() => submit("preview")}>
             1. 미리보기
