@@ -105,7 +105,7 @@ function Line({ dot, label, value, valueClass = "text-ink", onClick }: { dot: st
 /** 원형 진행: 완료(남색) · 실패(분홍) · 남음(옅은 회청색), 가운데 완료 비율. 가는 선 */
 function Ring({ done, failed, total, size = 72 }: { done: number; failed: number; total: number; size?: number }) {
   const R = 28;
-  const W = 4.4;
+  const W = 5; // 2026-12-10 담당자 요청: 아주 조금 더 굵게(4.4 → 5)
   const CIRC = 2 * Math.PI * R;
   const part = (n: number) => (total > 0 ? (n / total) * CIRC : 0);
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
