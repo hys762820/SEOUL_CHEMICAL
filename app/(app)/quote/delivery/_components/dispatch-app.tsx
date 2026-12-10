@@ -21,7 +21,7 @@ import type { OfficeLinkView } from "../_lib/driver-view";
 import { progressOf, sendStateOf, type LinkLite } from "../_lib/send-progress";
 import { datesOf, diffStore, isEmptyChange, outsideChanges, outsideCount, takeFrom, toConfirmations, type OutsideChange, type StoreSnapshot } from "../_lib/store";
 import { confirmedDateOf, stopKeys, withStopDate, type Confirmations } from "../_lib/confirmations";
-import { DEFAULT_MAX_SPAN_KM, DEFAULT_MAX_STOPS, DEFAULT_TRIPS_PER_TRUCK, estimateLeg, isBigTruck, MAX_SPAN_KM, MIN_SPAN_KM, soloOf, soloOfTrip, fromMinutes, planVehicles, roadMinutes, timeline, toMinutes, type Rest, type RestSpot } from "../_lib/dispatch";
+import { DEFAULT_MAX_SPAN_KM, DEFAULT_MAX_STOPS, DEFAULT_UNLOAD_MIN, DEFAULT_TRIPS_PER_TRUCK, estimateLeg, isBigTruck, MAX_SPAN_KM, MIN_SPAN_KM, soloOf, soloOfTrip, fromMinutes, planVehicles, roadMinutes, timeline, toMinutes, type Rest, type RestSpot } from "../_lib/dispatch";
 import { areaLabel } from "../_lib/address";
 import { assignTripsUrgentIfShort, DEFAULT_DRIVERS, daySchedule, fitDrivers, tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
 import { largestTruckFor, truckSizeOf, type TruckSize } from "../_lib/drivers";
@@ -1888,7 +1888,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     // 2) 실제 걸리는 시간으로 기사와 노선 순서를 정한다 (긴급 노선 먼저, 마감 안에 돌아오게).
     //    약속 시간대가 있으면 기다리는 시간까지 넣어 계산하고, 약속에 늦는 기사는 뒤로 친다.
     //    2노선부터는 그 노선이 출발하는 시각대 교통으로 길을 다시 받아 한 번 더 정한다 (최대 2번).
-    const unloadsOf = (v: PlannedVehicle) => v.stops.map((s) => byId[s.stopId].unloadMin ?? 30);
+    const unloadsOf = (v: PlannedVehicle) => v.stops.map((s) => byId[s.stopId].unloadMin ?? DEFAULT_UNLOAD_MIN);
     const routeAt = (v: PlannedVehicle, start: number) => kit.find(v, start).route!;
     // 아직 길을 안 받은 운행(방금 합친 운행)은 도로 거리로 어림한다 (합칠지 볼 때만. 합치면 길을 받고 다시 계산)
     const legMin = (a: LatLng, b: LatLng) => (roadM ? Math.round(roadMinutes(roadM(a, b))) : Math.round(estimateLeg(a, b).durationMin * DRIVE_MARGIN));
@@ -2025,7 +2025,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     const out: LateStop[] = [];
     for (const v of routed ?? []) {
       if (!ids.includes(v.id)) continue;
-      const t = timeline(departOf[v.id] ?? departMin, v.legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30), v.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[v.id]?.spot);
+      const t = timeline(departOf[v.id] ?? departMin, v.legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? DEFAULT_UNLOAD_MIN), v.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[v.id]?.spot);
       v.stops.forEach((s, i) => {
         const st = stopById[s.stopId];
         if (st && t.late[i] > 0) out.push({ vid: v.id, stopId: s.stopId, apt: st.apartment, driver: `${v.driverName ?? tripLabel(v.id)}${v.tripNo != null ? ` · ${v.tripNo}번째 운행` : ""}`, promise: windowLabel(st.timeWindow), arrive: t.arrive[i] });
@@ -2242,7 +2242,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     const v = byId[id];
     const w = depotWaitOf(v, dep).wait;
     const legs = w && v.legs.length ? [{ ...v.legs[0], durationMin: v.legs[0].durationMin + w }, ...v.legs.slice(1)] : v.legs;
-    return timeline(dep, legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30), v.stops.map((s) => stopById[s.stopId]?.timeWindow), spot);
+    return timeline(dep, legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? DEFAULT_UNLOAD_MIN), v.stops.map((s) => stopById[s.stopId]?.timeWindow), spot);
   };
   const sched = useMemo(() => {
     if (!routed) return {} as Record<string, TripSchedule>;
@@ -2292,7 +2292,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     if (!routed) return 0;
     let n = 0;
     for (const v of routed) {
-      const t = timeline(departOf[v.id] ?? departMin, v.legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30), v.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[v.id]?.spot);
+      const t = timeline(departOf[v.id] ?? departMin, v.legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? DEFAULT_UNLOAD_MIN), v.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[v.id]?.spot);
       n += t.late.filter((x) => x > 0).length;
     }
     return n;

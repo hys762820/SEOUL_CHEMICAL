@@ -1,7 +1,7 @@
 "use client";
 
 // 기사 화면 (휴대폰). 앱 틀(메뉴) 위를 화면 전체로 덮는다.
-// 버튼 흐름: (오늘 일정 → [시작하기]) → 창고 [안내](출발 기록 안 함) → 첫 곳 [TMAP으로 안내](이때 출발로 기록) → [도착] → [출발 · 다음 곳 안내] … → [출발 · 창고로]. [출발] 버튼은 없음 (2026-12-08)
+// 버튼 흐름: (오늘 일정 → [시작하기]) → 창고 [안내](출발 기록 안 함) → [다 실었어요 · 첫 배송지로 출발](이때 출발로 기록 · 첫 곳 TMAP, 2026-12-10. 창고 없는 운행은 첫 곳 [TMAP으로 안내]) → [도착] → [출발 · 다음 곳 안내] … → [출발 · 창고로]. [출발] 버튼은 없음 (2026-12-08)
 // 위치는 수집하지 않는다. TMAP 에는 목적지 좌표만 넘긴다 (출발지는 TMAP 이 지금 폰 위치로 잡는다).
 
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -159,6 +159,8 @@ export function DriverScreen({
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 창고가 둘 이상일 때 [여기 다 실음 · 다음 창고로]를 누른 창고 수 (이 폰 화면에만, 새로고침하면 처음 창고부터)
+  const [loadedDepots, setLoadedDepots] = useState(0);
   const [pin, setPin] = usePin(initial.driver);
   // 기억해 둔 뒷자리가 아직 맞는지 열 때 한 번 확인 (틀리면 다시 묻는다)
   const pinChecked = useRef(false);
@@ -416,7 +418,7 @@ export function DriverScreen({
     const c = coords[s.seq];
     return c ? { name: s.apt, ...c } : null;
   };
-  /** 창고로 안내: 길만 알려 주고 출발로 기록하지 않는다 (다 싣고 첫 곳 [TMAP으로 안내]가 출발) */
+  /** 창고로 안내: 길만 알려 주고 출발로 기록하지 않는다 (다 싣고 [다 실었어요 · 첫 배송지로 출발]이 출발) */
   function navLoad(i: number) {
     if (needPin) return;
     const p = loads[i];
@@ -497,10 +499,13 @@ export function DriverScreen({
   const cur = view.stops.findIndex((x) => x.current);
   const pendingAfter = (i: number) => view.stops.slice(i + 1).find((x) => x.status === "pending");
   const nextOfCurrent = cur >= 0 ? pendingAfter(cur) : undefined;
+  // 창고에서 싣는 운행은 출발 전 [다 실었어요 · 첫 배송지로 출발] 하나로 출발한다 (첫 곳 카드의 출발 버튼은 숨김)
+  const loadGate = !view.departedAt && loads.length > 0;
+  const firstStop = cur >= 0 ? view.stops[cur] : undefined;
 
   // 관공서 계근표 사진: 창고에서 다 싣고 찍는다 (찍어야 출발)
   const weighBox = weighNeeded ? (
-    <p className="mt-3 mb-0 rounded-[10px] bg-[#fff4cc] px-3 py-2.5 text-center text-[15px] font-bold text-[#7a5a00]">다 싣고 계근한 뒤 아래 [계근표 사진 찍고 출발]</p>
+    <p className="mt-3 mb-0 rounded-[10px] bg-[#fff4cc] px-3 py-2.5 text-center text-[15px] font-bold whitespace-nowrap text-[#7a5a00]">계근 후 계근표 사진 찍고 출발</p>
   ) : (
     <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-[#9fd8b4] bg-[#eefaf2] px-3.5 py-3">
       {(thumbs[0] ?? []).slice(-1).map((u) => (
@@ -776,40 +781,72 @@ export function DriverScreen({
             </a>
           </div>
         )}
-        {/* 출발 전: 창고부터. 왼쪽 숫자 = 들르는 순서, 아래 = 여기서 실을 품목 · 수량 (배송지 번호는 헷갈려서 안 씀). 창고 안내는 출발로 안 친다 */}
-        {!view.departedAt && loads.length > 0 && (
-          <section className="mb-3 rounded-xl border border-[#dde3ea] bg-white p-3.5">
-            <h2 className="m-0 text-[17px] font-bold">먼저 창고에서 싣기</h2>
-            {loads.map((l, i) => {
-              return (
-                <div key={i} className="mt-2.5 flex items-start gap-2.5">
-                  {loads.length > 1 && (
-                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0b2540] text-[15px] font-bold text-white">{i + 1}</span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[18px] font-bold">{l.name}</div>
-                    {(l.items ?? []).map((it, k) => (
-                      <div key={k} className="text-[16px] text-[#33414f]">
-                        {it}
-                      </div>
-                    ))}
-                  </div>
-                  <button type="button" className="cursor-pointer rounded-[10px] bg-[#eef2f6] px-3 py-2.5 text-[15px] font-bold" onClick={() => navLoad(i)}>
-                    안내
-                  </button>
+        {/* 출발 전: 창고도 배송지처럼 카드 (2026-12-10). 지금 실을 창고 카드만 열고, 마지막 창고의 [다 실었어요 · 첫 배송지로 출발]이 출발.
+            창고 [TMAP으로 안내]는 길만 (출발로 안 침). 관공서는 마지막 버튼이 [다 실었어요 · 계근표 사진 찍고 출발] */}
+        {loadGate &&
+          loads.map((l, i) => {
+            const done = i < loadedDepots;
+            const here = i === Math.min(loadedDepots, loads.length - 1);
+            const last = i === loads.length - 1;
+            return (
+              <div
+                key={`load-${i}`}
+                className={`mb-2.5 rounded-xl bg-white p-3.5 ${here ? "border-2 border-[#1f7ae0] shadow-[0_2px_10px_rgba(31,122,224,.15)]" : "border border-[#dde3ea]"} ${done ? "opacity-55" : ""}`}
+              >
+                <div className="flex items-center gap-2">
+                  <div className="grid size-7 flex-none place-items-center rounded-full bg-[#0b2540] text-[15px] text-white">🏭</div>
+                  <div className="flex-1 text-[19px] font-bold">{l.name}</div>
+                  <span className={`rounded-full px-2 py-0.5 text-[13px] whitespace-nowrap ${done ? "bg-[#dcfce7] text-[#166534]" : "bg-[#fff4cc] text-[#7a5a00]"}`}>
+                    {done ? "다 실음" : loads.length > 1 ? `상차 ${i + 1}` : "상차"}
+                  </span>
                 </div>
-              );
-            })}
-            {/* 관공서: 다 싣고 계근표 사진 (창고 칸 안). 찍어야 출발 */}
-            {view.gov && weighBox}
-          </section>
-        )}
+                {(l.items ?? []).length > 0 && (
+                  <div className="mt-2 flex gap-1 text-[17px] leading-[1.6]">
+                    <b className="inline-block min-w-16 flex-none font-medium text-[#5b6b7c]">실을 것</b>
+                    <span>
+                      {(l.items ?? []).map((it, k) => (
+                        <span key={k} className="block">
+                          {it}
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+                )}
+                {here && (
+                  <>
+                    {view.gov && last && weighBox}
+                    <div className="mt-3 grid gap-2">
+                      <button type="button" className={`${bigBtn} bg-[#e0ecff] text-[18px] text-[#1d4ed8]`} onClick={() => navLoad(i)}>
+                        TMAP으로 안내 <small className="font-semibold">(창고)</small>
+                      </button>
+                      {last ? (
+                        firstStop && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            className={`${bigBtn} text-[19px] ${weighNeeded ? "border-2 border-[#d4a017] bg-[#ffd84d] text-[#3d2c00]" : "bg-[#1f7ae0] text-white"}`}
+                            onClick={() => nav(firstStop)}
+                          >
+                            ✅ 다 실었어요 · {weighNeeded ? "계근표 사진 찍고 출발" : "첫 배송지로 출발"}
+                          </button>
+                        )
+                      ) : (
+                        <button type="button" className={`${bigBtn} bg-[#1f7ae0] text-[19px] text-white`} onClick={() => setLoadedDepots(i + 1)}>
+                          ✅ 여기 다 실음 · 다음 창고로
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
         {/* 관공서인데 싣는 창고 정보가 없는 옛 링크: 계근표 칸만 따로 */}
         {view.gov && !view.departedAt && loads.length === 0 && <section className="mb-3 rounded-xl border border-[#dde3ea] bg-white p-3.5">{weighBox}</section>}
-        {/* [출발] 버튼 대신: 첫 곳 [TMAP으로 안내]를 누르면 출발로 기록된다 */}
-        {!view.departedAt && !weighNeeded && (
+        {/* 창고 없는 운행: 첫 곳 [TMAP으로 안내]가 출발 */}
+        {!view.departedAt && loads.length === 0 && !weighNeeded && (
           <p className="mb-3 rounded-[10px] bg-[#e8f1fd] px-3 py-2.5 text-center text-[15px] font-semibold text-[#0b2540]">
-            {loads.length > 0 ? "다 실으면" : "출발할 때"} 첫 곳 <b>[TMAP으로 안내]</b>를 누르세요 (이때 출발 알림이 가요)
+            출발할 때 첫 곳 <b>[TMAP으로 안내]</b>를 누르세요 (이때 출발 알림이 가요)
           </p>
         )}
 
@@ -834,7 +871,7 @@ export function DriverScreen({
           return (
             <Fragment key={s.seq}>
             <div
-              className={`mb-2.5 rounded-xl bg-white p-3.5 ${s.current ? "border-2 border-[#1f7ae0] shadow-[0_2px_10px_rgba(31,122,224,.15)]" : "border border-[#dde3ea]"} ${open ? "" : "opacity-55"} ${folded ? "cursor-pointer active:bg-[#eef4ff]" : ""}`}
+              className={`mb-2.5 rounded-xl bg-white p-3.5 ${s.current && !loadGate ? "border-2 border-[#1f7ae0] shadow-[0_2px_10px_rgba(31,122,224,.15)]" : "border border-[#dde3ea]"} ${open ? "" : "opacity-55"} ${folded ? "cursor-pointer active:bg-[#eef4ff]" : ""}`}
               {...(folded
                 ? {
                     role: "button",
@@ -902,7 +939,7 @@ export function DriverScreen({
                 s.failReason && <div className={`mt-2 text-[15px] ${cancelled ? "font-bold" : ""}`}>{cancelled ? "일정이 바뀌어 이 곳은 안 가도 됩니다." : s.failReason}</div>
               )}
 
-              {s.current && (
+              {s.current && !loadGate && (
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {s.status === "pending" ? (
                     <>
@@ -1004,11 +1041,7 @@ export function DriverScreen({
             <div className="px-2.5 py-8 text-center font-bold text-[#166534]">오늘 배송 끝! 수고하셨습니다.</div>
           ))}
       </main>
-      <footer className="px-4 pt-2 pb-8 text-center text-[12px] text-[#6b7a8a]">
-        버튼 누른 시각만 기록합니다. 위치는 수집하지 않습니다.
-        <br />
-        링크는 {view.deliveryDate.slice(5).replace("-", "/")} 밤 만료됩니다.
-      </footer>
+      <div className="pb-8" />
       {toast && (
         <div className="fixed bottom-5 left-1/2 z-[5] -translate-x-1/2 rounded-full bg-[#14202e] px-4 py-2.5 text-[14px] whitespace-nowrap text-white">{toast}</div>
       )}

@@ -32,7 +32,7 @@ import {
   type LinkStop,
   type MsgKind,
 } from "./driver-core";
-import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
+import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeLinkView, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -817,6 +817,27 @@ export async function officeState(date: string, sample = false): Promise<OfficeS
     company: company().name,
     today: kstDate(now),
   };
+}
+
+/**
+ * 그날 기사 링크를 화면용으로만 읽는다 (홈 요약 public.ts). officeState 와 달리 알림 · 문자 · 기록을 건드리지 않는다.
+ * 시험 기사(preview-sample-driver)는 뺀다.
+ */
+export async function readLinkViews(date: string): Promise<OfficeLinkView[]> {
+  const db = createSupabaseAdminClient();
+  const links = must<LinkRow[]>(await db.from("quote_delivery_driver_links").select(LINK_COLUMNS).eq("delivery_date", date).order("created_at"), "링크 읽기").filter(
+    (l) => l.truck_id !== "preview-sample-driver",
+  );
+  const loaded = await loadMany(db, links);
+  const now = Date.now();
+  return loaded.map((l) =>
+    officeView(
+      l.route,
+      { token: l.link.token, tripId: l.link.trip_id, truckId: l.link.truck_id, expiresAt: Date.parse(l.link.expires_at), stopKey: stopKeyOf(l.link.route.stops), hasPhone: false, deliveryDate: l.link.delivery_date },
+      now,
+      l.samples,
+    ),
+  );
 }
 
 export { claimLeg, nextPendingSeq };

@@ -341,7 +341,6 @@ export function TodayBoard({
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="m-0 text-[16px] font-bold text-ink">{title}</h2>
         <span className="ml-auto flex items-center gap-2">
-          {state && !state.realSend && <span className={badge.differ}>모의 발송</span>}
           {/* 20초마다 저절로 새로 읽는다. 시각(↻)을 누르면 바로 */}
           {state && (
             <button type="button" onClick={() => void reload()} className="cursor-pointer rounded px-1.5 py-0.5 text-[13px] text-muted hover:bg-canvas hover:text-ink" title="20초마다 저절로 새로 읽습니다. 누르면 지금 바로">
@@ -432,7 +431,7 @@ export function TodayBoard({
 
       {!state && !error && <p className="py-10 text-center text-[13px] text-muted">불러오는 중…</p>}
       {state && !all.length && (
-        <div className="py-14 text-center">
+        <div className="pt-[22vh] pb-14 text-center">
           <p className="text-[20px] font-extrabold text-ink">배차 없음</p>
           <p className="mt-1 text-[13px] text-muted">{dayWord} 기사님께 보낸 운행이 없습니다.</p>
         </div>

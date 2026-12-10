@@ -49,7 +49,7 @@ describe("배차 현황 엑셀 줄", () => {
     expect(col(rows[0], "차량정보")).toBe("00가0000");
     expect(col(rows[0], "기사님")).toBe("기사A 기사님");
     expect(col(rows[0], "비고")).toBe("지상 1곳");
-    expect(col(rows[0], "납품희망(이후)")).toBe("13:00");
+    expect(col(rows[0], "납품희망(이후)*오후")).toBe("13:00");
     expect(col(rows[0], "단가")).toBe(8000);
     expect(col(rows[1], "단가")).toBe(9000);
     expect(col(rows[0], "지하·독차 비용")).toBe(30000);

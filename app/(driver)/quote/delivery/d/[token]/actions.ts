@@ -205,7 +205,7 @@ export async function driverPhoto(token: string, seq: number, form: FormData, pi
 }
 
 /**
- * 관공서 운행 계근표 사진 (피드백 10번). 창고에서 싣고 계근한 뒤 찍는다. 이 사진이 있어야 출발(첫 [TMAP으로 안내])이 된다.
+ * 관공서 운행 계근표 사진 (피드백 10번). 창고에서 싣고 계근한 뒤 찍는다. 이 사진이 있어야 출발([다 실었어요 · 계근표 사진 찍고 출발])이 된다.
  * 배송지가 아니라 운행에 붙어서 seq 0, kind 'weigh' 로 둔다.
  */
 export async function driverWeighPhoto(token: string, form: FormData, pin: string | null): Promise<DriverResult> {

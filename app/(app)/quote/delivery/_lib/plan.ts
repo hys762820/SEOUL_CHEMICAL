@@ -6,7 +6,7 @@
 // 아직 못 받은 노선만 도로 거리 ÷ 평균 속도(도로 거리표가 없으면 직선 거리 × 1.5배)로 잠깐 어림한다.
 
 import { DEPOT, REGIONS } from "./regions";
-import { canCarry, estimateLeg, GOV_TRUCK_KG, isBigTruck, orderForWindows, planVehicles, planDay, roadMinutes, timeline, TRUCK_MAX_KG, type Rest, type RestSpot, type Timeline } from "./dispatch";
+import { canCarry, DEFAULT_UNLOAD_MIN, estimateLeg, GOV_TRUCK_KG, isBigTruck, orderForWindows, planVehicles, planDay, roadMinutes, timeline, TRUCK_MAX_KG, type Rest, type RestSpot, type Timeline } from "./dispatch";
 import { assignTripsUrgentIfShort, chooseRegionPlans, daySchedule, fitDrivers, isContract, maxTripsOf, type Assignment, type Driver, type FleetRules, type TripSchedule } from "./fleet";
 import type { LatLng, Leg, PlannedVehicle, Stop } from "./types";
 
@@ -149,7 +149,7 @@ export function windowCostOf(t: Timeline): { late: number; wait: number } {
 /** 약속 시간대에 맞춰 노선의 방문 순서를 다시 정한다 (시간대가 없는 노선은 그대로) */
 export function reorderTrip(v: PlannedVehicle, byId: Record<string, Stop>, departMin: number, legMin: (a: LatLng, b: LatLng) => number, depot: LatLng = DEPOT.coord): PlannedVehicle {
   if (!v.stops.some((s) => byId[s.stopId]?.timeWindow)) return v;
-  const items = v.stops.map((s) => ({ ...s, coord: byId[s.stopId].coord!, window: byId[s.stopId].timeWindow, unloadMin: byId[s.stopId].unloadMin ?? 30 }));
+  const items = v.stops.map((s) => ({ ...s, coord: byId[s.stopId].coord!, window: byId[s.stopId].timeWindow, unloadMin: byId[s.stopId].unloadMin ?? DEFAULT_UNLOAD_MIN }));
   return { ...v, stops: orderForWindows(depot, items, departMin, legMin).map(({ stopId, pieceKg }) => ({ stopId, pieceKg })) };
 }
 
@@ -236,7 +236,7 @@ export function buildPlan(input: PlanInput): Plan {
     return pts.slice(1).map((p, i) => ({ distanceM: 0, durationMin: legMin(pts[i], p) }));
   };
   const tl = (v: PlannedVehicle, start: number, spot: RestSpot | null = null) =>
-    timeline(start, legsOf(v, start), v.stops.map((s) => byId[s.stopId].unloadMin ?? 30), v.stops.map((s) => byId[s.stopId].timeWindow), spot);
+    timeline(start, legsOf(v, start), v.stops.map((s) => byId[s.stopId].unloadMin ?? DEFAULT_UNLOAD_MIN), v.stops.map((s) => byId[s.stopId].timeWindow), spot);
   const day = { rest: rules.rest ?? null, tl };
   // 확정 운행: 확정한 그대로 (순서 · 고정 출발). 그 기사는 다 돌고 와서 상차한 뒤부터 새 운행을 받는다
   const lockedTrips = input.locked?.trips ?? [];
