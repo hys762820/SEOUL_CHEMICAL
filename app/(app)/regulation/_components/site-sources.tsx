@@ -4,6 +4,7 @@ import { VBPL_SOURCE_LINE } from "../_lib/vn-vbpl-view";
 import { CUSTOMS_SOURCE_LINE } from "../_lib/jp-customs-view";
 import { MAFF_SOURCE_LINE } from "../_lib/jp-maff-view";
 import { MHLW_SOURCE_LINE } from "../_lib/jp-mhlw-view";
+import { NITE_SOURCE_LINE } from "../_lib/jp-nite-view";
 
 const sources = [
   ["관세청 · HS부호(2026)", "https://www.data.go.kr/data/15049722/fileData.do"],
@@ -28,6 +29,7 @@ const sources = [
   ["일본 · 税関(customs.go.jp)", "https://www.customs.go.jp/"],
   ["일본 · 農林水産省 肥料関連の告示・通知一覧", "https://www.maff.go.jp/j/syouan/nouan/kome/k_hiryo/kokuji.html"],
   ["일본 · 厚生労働省 職場における化学物質対策", "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/roudoukijun/anzen/anzeneisei03.html"],
+  ["일본 · NITE-CHRIP 更新履歴", "https://www.chem-info.nite.go.jp/chem/chrip/chrip_search/html/update.html"],
   ["일본 · e-Gov 법령검색", "https://laws.e-gov.go.jp/"],
   ["호주 · Federal Register of Legislation", "https://www.legislation.gov.au/"],
   ["미국 · Federal Register", "https://www.federalregister.gov/"],
@@ -56,15 +58,15 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
  * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
  * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
  */
-type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra" | "vn-draft" | "vn-vbpl" | "jp-customs" | "jp-maff" | "jp-mhlw";
-const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "vn-draft", "vn-vbpl", "jp", "jp-customs", "jp-maff", "jp-mhlw", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
+type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra" | "vn-draft" | "vn-vbpl" | "jp-customs" | "jp-maff" | "jp-mhlw" | "jp-nite";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "vn-draft", "vn-vbpl", "jp", "jp-customs", "jp-maff", "jp-mhlw", "jp-nite", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw"];
 
 export function licenseGroup(source: string): LicenseGroup | null {
   const map: Record<string, LicenseGroup> = {
     "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
     "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
     "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk", "in-egazette": "in-egazette",
-    "vn-congbao": "vn-congbao", "in-bis": "in-bis", "vn-chinhphu-draft": "vn-draft", "vn-vbpl": "vn-vbpl", "jp-customs": "jp-customs", "jp-maff": "jp-maff", "jp-mhlw": "jp-mhlw",
+    "vn-congbao": "vn-congbao", "in-bis": "in-bis", "vn-chinhphu-draft": "vn-draft", "vn-vbpl": "vn-vbpl", "jp-customs": "jp-customs", "jp-maff": "jp-maff", "jp-mhlw": "jp-mhlw", "jp-nite": "jp-nite",
   };
   return map[source] ?? null;
 }
@@ -94,6 +96,13 @@ function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedO
         <>
           {CUSTOMS_SOURCE_LINE} <Link href="https://www.customs.go.jp/kyotsu/rules.htm">이용규약</Link> ·{" "}
           <Link href="https://www.digital.go.jp/resources/open_data/public_data_license_v1.0">PDL1.0</Link>.
+        </>
+      );
+    case "jp-nite":
+      // 92단계(2026-12-10): CHRIP 이용조건(상업 이용 가능, 출처·가공 표시, CAS 재배포 금지 → CAS 는 표시하지 않음)
+      return (
+        <>
+          {NITE_SOURCE_LINE} <Link href="https://www.chem-info.nite.go.jp/chem/chrip/chrip_search/html/condUse.html">利用条件</Link>.
         </>
       );
     case "jp-mhlw":

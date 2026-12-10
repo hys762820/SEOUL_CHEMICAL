@@ -31,6 +31,7 @@ import { VBPL_LINKS_TABLE, VBPL_SITE_KO, VBPL_SOURCE } from "./vn-vbpl";
 import { CUSTOMS_ORIGIN_KO, CUSTOMS_SITE_KO, CUSTOMS_SOURCE, customsIsReference, dutyKo } from "./jp-customs-view";
 import { MAFF_SITE_KO, MAFF_SOURCE } from "./jp-maff-view";
 import { MHLW_LABEL, MHLW_SITE_KO, MHLW_SOURCE } from "./jp-mhlw-view";
+import { NITE_LABEL, NITE_SITE_KO, NITE_SOURCE } from "./jp-nite-view";
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -114,6 +115,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   if (source === CUSTOMS_SOURCE) return customsIsReference(matchedTerms);
   // 91단계 일본 후생성: 처음 기준 등록 줄은 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임)
   if (source === MHLW_SOURCE) return Boolean(matchedTerms?.includes(MHLW_LABEL.baseline));
+  // 92단계 일본 NITE: 기준 등록 줄(올해 이력·운영 1회)은 카드·메일·"새 문서"에 넣지 않는다
+  if (source === NITE_SOURCE) return Boolean(matchedTerms?.includes(NITE_LABEL.baseline));
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -128,6 +131,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [MAFF_SOURCE]: { countryKo: "일본", siteKo: MAFF_SITE_KO },
   // 91단계: 일본 후생노동성 직장 화학물질 대책 新着
   [MHLW_SOURCE]: { countryKo: "일본", siteKo: MHLW_SITE_KO },
+  // 92단계: 일본 NITE-CHRIP 업데이트 이력(우리 품목 목록 추가·삭제)
+  [NITE_SOURCE]: { countryKo: "일본", siteKo: NITE_SITE_KO },
 };
 
 export type OverseasPage = {
