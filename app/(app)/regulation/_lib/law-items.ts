@@ -17,6 +17,10 @@ import type { RegulationItem } from "./items";
 import { LAW_WATCH } from "./law-watch";
 import type { AppliesNoteList, LawWatch } from "./law-watch";
 import { AD_GROUP_NAME, AD_TABLE } from "./antidumping-view";
+import { loadStrategicState } from "./strategic-state";
+import { loadSupplyState } from "./supply-state";
+import { supplyEndText } from "./supply-view";
+import { STRATEGIC_OPEN_FAIL_NOTE, STRATEGIC_RULE, strategicHitText } from "./strategic-view";
 import type { AdMatch } from "./antidumping-view";
 
 export type { LawItems, RelatedItem } from "./change-words";
@@ -52,13 +56,28 @@ export async function loadChemLists(
     const byCas = new Map((data ?? []).filter((r) => ok(String(r.value))).map((r) => [String(r.cas), String(r.value)]));
     return items.filter((it) => byCas.has(it.cas)).map((it) => ({ no: it.no, nameKo: it.nameKo, value: byCas.get(it.cas)! }));
   };
-  const [hazmat, kreach, imdg] = await Promise.all([
+  const [hazmat, kreach, imdg, ...haz] = await Promise.all([
     pick("C", "위험물안전관리법 품명", (v) => /^제\d+류/.test(v)),
     pick("A", "등록대상기존화학물질", (v) => v.startsWith("해당")),
     pick("E", "IMDG 등급", (v) => v.trim() !== ""), // 해상 운송 위험물(49단계)
+    // 81단계: 유해화학물질(품목 상세 "유해화학물질 지정"과 같은 항목·같은 "해당" 판정, item-glance.ts hazKinds)
+    ...HAZ_CHEM_CATEGORIES.map((cat) => pick("A", cat, (v) => /^해당(?!\s*없음)/.test(v))),
   ]);
-  return { hazmat, kreach, imdg };
+  // 81단계 roadHazard(물류정책기본법): 위험물 또는 유해화학물질. 값 = "위험물 제N류 … / 유해화학물질 사고대비물질, …"
+  const road = new Map<number, { nameKo: string; parts: string[] }>();
+  const add = (no: number, nameKo: string, part: string) => road.set(no, { nameKo, parts: [...(road.get(no)?.parts ?? []), part] });
+  for (const x of hazmat) add(x.no, x.nameKo, `위험물 ${x.value}`);
+  const chemKinds = new Map<number, { nameKo: string; kinds: string[] }>();
+  haz.forEach((list, i) => {
+    for (const x of list) chemKinds.set(x.no, { nameKo: x.nameKo, kinds: [...(chemKinds.get(x.no)?.kinds ?? []), HAZ_CHEM_CATEGORIES[i]] });
+  });
+  for (const [no, v] of chemKinds) add(no, v.nameKo, `유해화학물질 ${v.kinds.join(", ")}`);
+  const roadHazard = [...road].map(([no, v]) => ({ no, nameKo: v.nameKo, value: v.parts.join(" / ") })).sort((a, b) => a.no - b.no);
+  return { hazmat, kreach, imdg, roadHazard };
 }
+
+/** 유해화학물질 지정 항목(화학물질 정보 A, item-glance.ts HAZ_CATEGORIES 와 같음) */
+const HAZ_CHEM_CATEGORIES = ["유독물질", "사고대비물질", "인체등유해성물질", "제한물질", "금지물질", "허가물질"] as const;
 
 /**
  * 감시 고시의 관련 품목(2026-12-04, 26단계 담당자 결정 "A: 확인한 표"). 국가법령정보 행정규칙 본문 조회(API)로 받은 조문·별표 글자에서
@@ -72,6 +91,21 @@ export async function loadChemLists(
  */
 /** 품목을 정해 두지 않고 모든 품목에 "용도에 따라"로 보이는 감시 고시(2026-12-08, 60단계: 회사가 품목을 여러 용도로 판다) */
 const ALL_ITEMS_BY_USE: readonly string[] = ["식품의 기준 및 규격", "기구 및 용기·포장의 기준 및 규격"];
+
+/**
+ * 사료검사기준 [별표 5] 수입신고대상 사료의 품목(2026-12-09, 80단계). 제2026-98호(2026-10-26) 별표 pdf 를 feed-inspection.ts 로 읽어
+ * 우리 품목 HS 6자리와 맞은 줄. 품목 상세 "수입할 때 필요한 것" 아래 한 줄(feedImportNote)과 관련 품목에 쓴다.
+ * 고시가 개정되면 변경 내역에 별표 5 비교 줄이 자동으로 나온다. 이 표는 그때 사람이 고친다.
+ */
+const FEED_IMPORT_ITEMS: readonly { no: number; reason: string }[] = [
+  { no: 10, reason: "사료로 수입하면 사료 수입신고 대상(사료검사기준 별표 5: 2827.31-0000 마그네슘 염화물)" },
+  { no: 11, reason: "사료로 수입하면 사료 수입신고 대상(사료검사기준 별표 5: 2832.10-9000 기타 아황산염과 티오황산염)" },
+];
+
+/** 품목 상세에 보일 사료 수입신고 한 줄(없으면 null) */
+export function feedImportNote(itemNo: number): string | null {
+  return FEED_IMPORT_ITEMS.find((x) => x.no === itemNo)?.reason ?? null;
+}
 
 const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string }[]; note?: string }>> = {
   // 할당관세(2026-12-07, 50단계): 별표(시행 2026-07-01 판)를 tariff-quota.ts 로 읽어 세율이 있는 항목 중 우리 품목 HS 와 맞은 것.
@@ -124,6 +158,16 @@ const RULE_ITEMS: Readonly<Record<string, { items: { no: number; reason: string 
     ],
     note: "고시 첨부 PDF 확인(2026-12-04, 제2026-50호). 고시가 개정되면 다시 확인합니다.",
   },
+  // 84단계: 요소수·요소 매점매석 고시(ID 96549) — 제2조 적용대상 물품 "촉매제(요소수) 및 그 원료인 요소". 적용시한은 supply-watch.ts 가 붙인다
+  "촉매제(요소수) 및 그 원료인 요소 매점매석행위 금지 등에 관한 고시": {
+    // 근거 글에 "…: 이름(" 모양을 쓰지 않는다(ruleItemNames 가 그 이름을 품목의 다른 이름으로 뽑음 — "촉매제"가 요소의 이름이 되면 안 됨)
+    items: [{ no: 2, reason: "고시 제2조 적용대상 물품 — 자동차 요소수와 그 원료인 요소(요소를 수입·판매하는 자도 적용)" }],
+  },
+  // 80단계: 별표 5 수입신고대상 사료의 품목(아래 FEED_IMPORT_ITEMS)
+  사료검사기준: {
+    items: [...FEED_IMPORT_ITEMS],
+    note: "제2026-98호(2026-10-26) 별표 5 기준. 고시가 개정되면 변경 내역에 별표 5 비교 결과가 나옵니다.",
+  },
 };
 
 /** 법률 이름 → 관련 품목 표를 같이 쓰는 감시 고시 이름(2026-12-09, 74단계: 표를 두 번 적지 않는다). 시행령·시행규칙도 같다 */
@@ -155,6 +199,7 @@ const LIST_REASON: Record<AppliesNoteList, (v: string) => string> = {
   hazmat: (v) => `위험물 · ${v}`,
   kreach: (v) => `화평법 등록대상기존화학물질 · ${v}`,
   imdg: (v) => `해상 운송 위험물 · IMDG ${v}등급`,
+  roadHazard: (v) => `도로 운송 위험물질 · ${v}`,
 };
 
 /**
@@ -182,11 +227,14 @@ export function lawGroupCountForItem(lawItems: LawItemsMap, itemNo: number): num
 /** 감시 법령·고시 전부(36건)의 관련 품목. */
 export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
   const list = await loadItemList(db); // 지금 품목 목록(추가 품목 포함)
-  const [settings, customs, lists] = await Promise.all([
+  const [settings, customs, lists, strategic, supply] = await Promise.all([
     loadItemSettings(db),
     db.from("regulation_customs_requirements").select("hs_code, law_name").eq("is_active", true),
     loadChemLists(db, list),
+    loadStrategicState(db), // 82단계: 전략물자 별표 마지막 결과(없거나 못 읽은 판이면 수동 표 그대로)
+    loadSupplyState(db), // 84단계: 매점매석 고시 적용시한(없으면 2026-12-09 확인 값)
   ]);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   if (customs.error) throw new Error(`세관장확인 지금 기준 읽기 실패: ${customs.error.message}`);
 
   // HS 10자리 → 그 코드를 지금 조회하는 품목(품목 설정 반영)
@@ -216,18 +264,17 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
     for (const [no, e] of byLaw.get(baseLawName(w)) ?? []) items.set(no, { no, nameKo: e.nameKo, reason: [...e.reasons].join(" / ") });
     let all = false;
     let reason = "";
-    if (w.applies === "공통 적용") {
-      const list = w.appliesNote?.list;
-      if (list) {
-        for (const x of lists[list]) {
-          const prev = items.get(x.no);
-          const why = LIST_REASON[list](x.value);
-          items.set(x.no, { no: x.no, nameKo: x.nameKo, reason: prev ? `${prev.reason} / ${why}` : why });
-        }
-      } else {
-        all = true;
-        reason = w.appliesNote?.text ?? "모든 품목에 적용";
+    // 목록이 붙은 해당 여부 설명(공통 적용 + 81단계 "용도에 따라"인 물류정책기본법): 그 목록의 품목. 목록 없는 공통 적용은 모든 품목
+    const noteList = w.appliesNote?.list;
+    if (noteList) {
+      for (const x of lists[noteList]) {
+        const prev = items.get(x.no);
+        const why = LIST_REASON[noteList](x.value);
+        items.set(x.no, { no: x.no, nameKo: x.nameKo, reason: prev ? `${prev.reason} / ${why}` : why });
       }
+    } else if (w.applies === "공통 적용" && !w.appliesNote?.none) {
+      all = true;
+      reason = w.appliesNote?.text ?? "모든 품목에 적용";
     }
     // 식품 기준 고시 2개(60단계): 품목을 정해 두지 않고 모든 품목(용도에 따라). 식품첨가물 고시처럼 품목 표를 두지 않는다
     if (ALL_ITEMS_BY_USE.includes(w.name)) {
@@ -236,12 +283,22 @@ export async function loadLawItems(db: SupabaseClient): Promise<LawItemsMap> {
     }
     // 감시 고시: 사람이 본문에서 확인한 표(RULE_ITEMS). 지금 품목 목록에 있는 품목만(빼기한 품목은 안 보임)
     // 74단계: 근거법(비료관리법과 시행령·시행규칙)은 그 고시의 표를 같이 쓴다(RULE_ITEMS_SAME_AS)
-    const rule = RULE_ITEMS[w.name] ?? RULE_ITEMS[RULE_ITEMS_SAME_AS[baseLawName(w)] ?? ""];
+    // 82단계: 전략물자수출입고시는 별표를 다 읽은 마지막 결과가 있으면 그것(통제번호·해당/조건부), 없거나 못 읽은 판이면 11/26 수동 표 + 원문 확인
+    const strategicRule =
+      w.name === STRATEGIC_RULE && strategic
+        ? strategic.unreadable.length === 0
+          ? { items: strategic.hits.map((h) => ({ no: h.no, reason: strategicHitText(h) })), note: `제${strategic.versionNo}호 별표 기준(자동 확인)` }
+          : { items: RULE_ITEMS[w.name]?.items ?? [], note: `${STRATEGIC_OPEN_FAIL_NOTE} (제${strategic.versionNo}호)` }
+        : null;
+    const rule = strategicRule ?? RULE_ITEMS[w.name] ?? RULE_ITEMS[RULE_ITEMS_SAME_AS[baseLawName(w)] ?? ""];
     for (const r of rule?.items ?? []) {
       const it = list.find((x) => x.no === r.no);
       if (it) items.set(r.no, { no: r.no, nameKo: it.nameKo, reason: r.reason });
     }
-    out.set(w.name, { all, reason, items: [...items.values()].sort((a, b) => a.no - b.no), ...(rule?.note ? { note: rule.note } : {}) });
+    // 84단계: 적용시한이 있는 매점매석 고시는 "적용 끝남(YYYY-MM-DD)" / "YYYY-MM-DD까지" 를 관련 품목 아래 한 줄로
+    const endNote = w.lawKey ? supplyEndText(supply, w.lawKey, today) : null;
+    const note = [rule?.note, endNote].filter(Boolean).join(" · ");
+    out.set(w.name, { all, reason, items: [...items.values()].sort((a, b) => a.no - b.no), ...(note ? { note } : {}) });
   }
   await addAntidumpingItems(db, list, out);
   return out;

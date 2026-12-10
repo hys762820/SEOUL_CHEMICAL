@@ -14,7 +14,11 @@ import type { Applies } from "./applicability";
 import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { HS_TABLE_RULE } from "./law-watch";
-import { GAZETTE_AD_FIELD, isGazetteField } from "./gazette-view";
+import { GAZETTE_AD_FIELD, GAZETTE_SUPPLY_FIELD, isGazetteField } from "./gazette-view";
+import { SUPPLY_NEW_FIELD, isSupplyField } from "./supply-view";
+import { IMPFOOD_SITE, MFDS_ORG, isImpfoodField, isMfdsField, mfdsBoardWord } from "./mfds-view";
+import { isFeedImportField } from "./feed-view";
+import { isStrategicField } from "./strategic-view";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { STREAK_HINT, streakSentence } from "./failure-streak";
 import { isLong, shorten } from "./line-diff";
@@ -118,7 +122,7 @@ function kindWord(c: Change): string {
   const f = bareField(c.field);
   if (f === BILL_PASSED_FIELD) return "국회 본회의 가결";
   if (f === "덤핑방지관세 신설") return "새로 생김";
-  if (isGazetteField(c.field)) return c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고" : "정정 공고";
+  if (isGazetteField(c.field)) return c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고" : c.field === GAZETTE_SUPPLY_FIELD ? "매점매석·긴급수급조정 공고" : "정정 공고";
   if (c.change_type === "추가") return "새로 생김";
   if (c.change_type === "삭제") return c.source === "law" ? "없어짐(현행 목록에서 빠짐)" : "없어짐";
   return "내용 바뀜";
@@ -206,6 +210,65 @@ export function buildRegulationAlert(opts: {
       });
       continue;
     }
+    // 1. 매점매석·긴급수급조정 고시(84단계): 새 고시 / 감시 고시 별표의 우리 품목 추가·해제
+    if (c.source === "law" && isSupplyField(c.field)) {
+      const isNew = c.field.replace(/^\[과거 이력\] /, "") === SUPPLY_NEW_FIELD;
+      const item = c.item_no != null ? ` '${c.item_no}번 품목'에 관련된 고시입니다.` : "";
+      lines.push({
+        section: 1,
+        text: isNew
+          ? `새 매점매석·긴급수급조정 고시: ${c.name_ko ?? ""}.${item} ${c.after_value ?? ""}.`
+          : `${c.name_ko ?? ""} 별표: ${c.change_type === "삭제" ? `${c.before_value ?? ""} → 대상에서 빠짐` : (c.after_value ?? "")}.`,
+        href: changeLink("changes", "law", ref),
+        short: isNew ? `새 매점매석 고시${c.item_no != null ? `(${c.item_no}번 품목)` : ""}` : `매점매석 대상 ${c.change_type === "삭제" ? "해제" : "추가"}`,
+        rank: 1,
+      });
+      continue;
+    }
+    // 1. 전략물자수출입고시 별표 비교 줄(82단계): 통제번호·해당/조건부를 같이
+    if (c.source === "law" && isStrategicField(c.field)) {
+      const word = c.change_type === "삭제" ? "해제" : c.change_type === "값 변경" ? "조건 변경" : "해당 추가";
+      const now = (c.after_value ?? "").replace(/ · 전략물자수출입고시 제.*$/, "");
+      const what = c.change_type === "추가" ? now : c.change_type === "삭제" ? `${c.before_value ?? ""} → 별표에서 빠짐` : `${c.before_value ?? ""} → ${now}`;
+      lines.push({
+        section: 1,
+        text: `전략물자수출입고시 ${word}: ${what}. 수출할 때 확인하세요.${c.revised_on ? ` 발령 ${c.revised_on}.` : ""}`,
+        href: changeLink("changes", "law", ref),
+        short: `${c.item_no != null ? `${c.item_no}번 품목 ` : ""}전략물자 ${word}`,
+        rank: 1,
+      });
+      continue;
+    }
+    // 1. 사료검사기준 별표 5 비교 줄(80단계): 우리 품목 HS 가 수입신고 대상에 새로 들어오거나 빠짐
+    if (c.source === "law" && isFeedImportField(c.field)) {
+      const removed = c.change_type === "삭제";
+      const what = removed ? `${(c.before_value ?? "").replace(/ · 사료로 수입하면 수입신고 대상$/, "")} — 수입신고 대상에서 빠짐` : (c.after_value ?? "").split(" · ")[0];
+      lines.push({
+        section: 1,
+        text: `사료검사기준 별표 5(수입신고대상 사료의 품목): ${what}.${removed ? "" : " 사료로 수입하면 수입신고 대상입니다."}${c.revised_on ? ` 발령 ${c.revised_on}.` : ""}`,
+        href: changeLink("changes", "law", ref),
+        short: `${c.item_no != null ? `${c.item_no}번 품목 ` : ""}사료 수입신고 대상 ${removed ? "제외" : "추가"}`,
+        rank: 1,
+      });
+      continue;
+    }
+    // 1. 식약처 공지·공고(77단계)·수입식품정보마루(78단계): 우리 품목이 나온 글. 제목 원문 그대로
+    if (c.source === "law" && isMfdsField(c.field)) {
+      const item = c.item_no != null ? `${c.item_no}번 품목` : "관련 품목 없음";
+      const impfood = isImpfoodField(c.field);
+      // 78단계: 저장한 한 줄의 "제조국 … · 제조회사 … · 위반 …" 부분(앞의 게시판·날짜는 빼고)
+      const extra = impfood ? (c.after_value ?? "").split(" · ").filter((p) => /^(제조국|제조회사|위반) /.test(p)).join(", ") : "";
+      lines.push({
+        section: 1,
+        text: impfood
+          ? `${IMPFOOD_SITE} ${mfdsBoardWord(c.field)} "${c.name_ko ?? ""}"에 '${item}'이 나옵니다.${extra ? ` ${extra}.` : ""}${c.revised_on ? ` 등록 ${c.revised_on}.` : ""}`
+          : `${MFDS_ORG} ${mfdsBoardWord(c.field)} "${c.name_ko ?? ""}"에 '${item}'이 나옵니다.${c.revised_on ? ` 게시 ${c.revised_on}.` : ""}`,
+        href: changeLink("changes", "law", ref),
+        short: impfood ? `${mfdsBoardWord(c.field)} ${c.name_ko ?? ""}` : `식약처 ${mfdsBoardWord(c.field)} ${c.name_ko ?? ""}`,
+        rank: 1,
+      });
+      continue;
+    }
     if (c.source === "law") {
       // 법령·고시 줄(1번, 품목분류표 고시는 3번)
       const hsRule = c.name_ko === HS_TABLE_RULE;
@@ -244,7 +307,8 @@ export function buildRegulationAlert(opts: {
   for (const n of lawNotices) {
     const items = n.lawName ? itemsShort(opts.lawItems?.get(n.lawName)) : null;
     const d = n.endsOn ? daysBetween(date, n.endsOn) : null;
-    const due = n.endsOn ? `의견 마감 ${n.endsOn}${d != null && d > 0 ? ` (D-${d})` : d === 0 ? " (오늘)" : ""}` : "";
+    // 83단계: 마감일을 모르는 예고(관보로만 받은 것 등)는 "(의견 마감 원문 확인)"
+    const due = n.endsOn ? `의견 마감 ${n.endsOn}${d != null && d > 0 ? ` (D-${d})` : d === 0 ? " (오늘)" : ""}` : "(의견 마감 원문 확인)";
     lines.push({
       section: 1,
       text: `${n.kind}예고: ${n.title}.${items ? ` '${items}'에 관련된 예고입니다.` : ""}${due ? ` ${due}` : ""}`,

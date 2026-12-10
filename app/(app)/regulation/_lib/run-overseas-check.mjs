@@ -18,6 +18,7 @@
 //                      us-itc(미국 무역위원회 조사, 46단계): HEAD 1번 → Last-Modified 가 같으면 끝, 다르면 파일 1번(약 37MB, 10초 간격). 올해 이력 없음
 //                      uk-govuk(영국 정부 안내, 46단계): 품목 이름마다 1번(하루 약 32번, 1초 간격). 올해 이력: --load-history --since=2026-01-01 --source=uk-govuk
 //                      in-egazette(인도 관보, 48단계): 매일 최근 특별호 목록(약 7번, 2.5초 간격, 지난 성공 날 하루 전부터). 올해 이력: --load-history --since=2026-01-01 --source=in-egazette(4개 부처 × 달 검색, 약 100번)
+//                      in-bis(인도 표준국, 86단계): 매일 Scheme-I 표 1번(약 1.7MB) + Upcoming QCO 표 1번. 연도와 상관없이 표 전부를 기준으로(화학부 목록과 같음), 화학부 줄과 같은 명령이면 한 줄(india-bis.ts)
 //                      vn-congbao(베트남 정부 전자관보, 63단계): 매일 RSS 1번(최근 50건). 올해 이력: --load-history --since=2026-01-01 --source=vn-congbao(목록 약 245쪽, 2초 간격)
 //                      KOTRA 동향(kr-kotra-cn 중국 32단계, kr-kotra-jp 일본 33단계) 지난 글 전부: --load-history --since=2021-01-01 --source=kr-kotra-jp
 //   --item=19,2        이 품목만(--dry-run 과 같이, 또는 --load-history 와 같이).
@@ -104,7 +105,9 @@ if (has("--translate-titles")) {
   process.exit();
 }
 
-// --backfill-effective: 이미 저장한 켜진 줄의 시행일 채우기(일본·미국·영국·호주·오스트리아·스웨덴). 해외 확인은 하지 않는다.
+// --backfill-effective: 이미 저장한 켜진 줄의 시행일 채우기(일본·미국·영국·호주·오스트리아·스웨덴·베트남 법령문서·베트남 전자관보). 해외 확인은 하지 않는다.
+//   베트남 전자관보(--source=vn-congbao, 2026-12-10 9단계): 문서마다 묻지 않고 게재 문서 목록 쪽을 1쪽부터 읽어 문서 ID 로만 맞춘다(상세·PDF 요청 없음).
+//   대상(켜진 줄 중 시행일이 빈 줄)이 0줄이면 목록을 묻지 않는다. 발행일 충돌·같은 ID 시행일이 서로 다른 줄은 건너뛰고 알린다. 기존 시행일은 덮지 않는다.
 //   --dry-run: 사이트에 묻지 않고 대상 수·예상 요청 수·시간만. --preview: 묻고 바뀔 값을 전·후로 보여 주되 쓰지 않음.
 //   스웨덴(--source=se-riksdag)은 공포일 비우기·처음 제정일·처음 본 날(riksdagen publicerad)·개정 표시도 함께 고친다.
 if (has("--backfill-effective")) {
@@ -131,6 +134,8 @@ if (has("--backfill-effective")) {
         `== 합계: 대상 ${sum("target")}줄 → 시행일 찾음 ${sum("filled")}건(여러 개 ${sum("multi")}), 시행일 없음 ${sum("noDate")}건, 실패 ${sum("failed")}건 / 호출 ${sum("calls")}번, ${Math.round((Date.now() - t0) / 100) / 10}초`,
       );
       for (const r of res.filter((x) => x.skipped)) console.log(`  건너뜀·멈춤 [${r.source}] ${r.skipped}`);
+      // 베트남 전자관보(9단계): 충돌(건너뜀)·못 찾음
+      for (const r of res.filter((x) => x.conflicts?.length || x.unmatched)) console.log(`  [${r.source}] 충돌(건너뜀) ${r.conflicts?.length ?? 0}건, 목록에서 못 찾음 ${r.unmatched ?? 0}건`);
       console.log(mode === "preview" ? "preview 라 표에 쓰지 않았습니다." : "표 regulation_overseas_docs 를 고쳤습니다.");
     }
     if (sum("failed")) process.exitCode = 1;

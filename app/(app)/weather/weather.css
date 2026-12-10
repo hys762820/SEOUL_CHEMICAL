@@ -1448,3 +1448,9 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
   .wx .rc-card .rk-list{grid-template-columns:minmax(0,1fr);grid-auto-flow:row!important;grid-template-rows:none!important}
   .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:16px 52px minmax(40px,1fr) 78px 50px 20px;gap:6px;padding:0 16px 0 8px}
 }
+
+/* 카드 번호 원 ③ 숫자색 통일 (2026-12-10): 묶음 발송 제목 줄의 작은 회색 글자 규칙(.bd-h span)이 번호 원에 걸려 ③만 회색·큰 글자였던 것 */
+.wx .bd-h .wx-no{color:#fff;font-size:10.5px}
+
+/* 발송 창 '포함한 시·군·구'의 특보 표시 (2026-12-10): 빨간 배지 대신 범례와 같은 점 + 남색 글자 */
+.wx .modal .sigs-vals .sv i.sv-w{display:inline-flex;align-items:center;gap:4px;background:none;color:#1F2A5C;padding:0;font-size:12px;font-weight:700}

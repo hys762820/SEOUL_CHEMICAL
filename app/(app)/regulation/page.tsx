@@ -2,8 +2,14 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { alertsOffItemNos, hsCodeIssues, loadItemSettings } from "./_lib/item-settings";
-import { hsAllCodes } from "./_lib/hs-files";
+import { activeCodes, alertsOffItemNos, hsCodeIssues, loadItemSettings } from "./_lib/item-settings";
+import { loadHsList } from "./_lib/hs-codes";
+import { hsUploadGate } from "./_lib/hs-admin";
+import { loadHsListStatus } from "./_lib/hs-upload";
+import { loadStrategicState } from "./_lib/strategic-state";
+import { loadGazetteGap } from "./_lib/gazette";
+import { loadSupplyState } from "./_lib/supply-state";
+import { hsKnownCodes, hsListInfo } from "./_lib/hs-files";
 import { seoulDate } from "./_lib/alert";
 import {
   loadChangesPage,
@@ -20,6 +26,7 @@ import {
 } from "./_lib/screen-data";
 import { BROAD_TERMS_CS } from "./_lib/chem-broad";
 import { OVERSEAS_TABLE } from "./_lib/overseas-check";
+import { loadHiddenBisIds } from "./_lib/india-bis";
 import type { ListItem } from "./_lib/item-list";
 import { alertingStreaks, loadRecentRuns } from "./_lib/failure-streak";
 import type { FailureStreak, RunRecord } from "./_lib/failure-streak";
@@ -76,7 +83,7 @@ export default function RegulationPage({ searchParams }: { searchParams: SearchP
 }
 
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
-  await requireAllowedUser();
+  const me = await requireAllowedUser();
   const sp = await searchParams;
   const view = parseView(sp);
   const db = createSupabaseAdminClient();
@@ -101,7 +108,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   view.item = view.itemList[0] ?? null;
   const streaks = alertingStreaks(withDemoFailures(runs, sp.demo === "failures", today));
   const alertsOff = alertsOffItemNos(settings);
-  const hsIssues = hsCodeIssues(settings, items, undefined, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
+  // 76단계: HS 목록은 DB 지금 판(우리 품목 6자리 아래 + 그 밖 번호는 있는지만 묻기). 지금 판이 없으면 저장소 JSON
+  const [hsList, hsKnown, hsInfo] = await Promise.all([
+    loadHsList(db, items),
+    hsKnownCodes(items.flatMap((it) => activeCodes(it, settings.get(it.no)))),
+    hsListInfo(),
+  ]);
+  const hsIssues = hsCodeIssues(settings, items, hsList, hsKnown);
   // 검색창(61단계): 검색어가 있을 때만 거르는 함수를 만든다(없으면 undefined = 예전과 같음)
   const terms = searchTerms(view.q);
   const searchCtx: SearchContext | null = terms.length ? { terms, today, itemWords: itemWordsMap(items), lawItems } : null;
@@ -159,8 +172,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   ]);
   const banners = buildBanners({
     hsIssueCount: hsIssues.length,
-    newHsFileModified: lastRun?.newHsFileModified ?? null,
-    newStdFileModified: lastRun?.newStdFileModified ?? null,
+    // 76-2b: 새 판을 올려 지금 판의 원본 수정일이 포털 수정일과 같아지면(또는 더 새로우면) 다음 매일 확인을 기다리지 않고 띠를 내린다
+    newHsFileModified: stillNewer(lastRun?.newHsFileModified, hsInfo.hs.sourceModified),
+    newStdFileModified: stillNewer(lastRun?.newStdFileModified, hsInfo.std.sourceModified),
+    // 83단계: 60일을 넘게 관보를 받지 못한 기간이 최근 2주 안 기록에 있으면 안내
+    gazetteMissedFrom: await loadGazetteGap(db),
     now: new Date(),
     // "코드(번호. 품명)"에서 번호를 읽어 추가 품목인지 본다(안내 문구가 다르다).
     hsApiMissing: (lastRun?.hsApiMissing ?? []).map((text) => {
@@ -227,6 +243,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           adGazette={adGazetteLines(antidumping)}
           lawLines={await loadOverseasLawLines(db, items)}
           overseasCounts={await loadOverseasItemCounts(db, today)}
+          hsStatus={await loadHsListStatus(db)}
+          hsGate={hsUploadGate(me.email)}
+          strategic={await loadStrategicState(db)}
+          supply={await loadSupplyState(db)}
         />
       )}
       {/* 관련 법령 탭은 변경 내역 탭의 "감시 중인 법령" 보기로 옮겼다(51단계, changes-tab.tsx) */}
@@ -296,12 +316,22 @@ async function loadOverseasItemCounts(db: ReturnType<typeof createSupabaseAdminC
   const out = new Map<number, number>();
   const { data, error } = await db
     .from(OVERSEAS_TABLE)
-    .select("item_nos")
+    .select("id, item_nos")
     .eq("is_active", true)
     .gte("first_seen_at", periodStart(90, today))
     .not("matched_terms", "cs", BROAD_TERMS_CS)
     .limit(10_000);
   if (error) return out; // 못 읽으면 칸을 그리지 않는다
-  for (const r of data ?? []) for (const no of (r.item_nos as number[] | null) ?? []) out.set(no, (out.get(no) ?? 0) + 1);
+  const hiddenBis = await loadHiddenBisIds(db).catch(() => new Set<number>()); // 86단계: 화학부 줄과 같은 명령인 인도 표준국 줄은 목록처럼 뺀다
+  for (const r of data ?? []) {
+    if (hiddenBis.has(Number(r.id))) continue;
+    for (const no of (r.item_nos as number[] | null) ?? []) out.set(no, (out.get(no) ?? 0) + 1);
+  }
   return out;
+}
+
+/** 매일 확인이 찾은 "새 파일" 수정일이 지금 판보다 여전히 새로우면 그 날짜, 지금 판이 같거나 더 새로우면 null(76-2b). 지금 판 수정일을 모르면 그대로 */
+function stillNewer(found: string | null | undefined, current: string | null): string | null {
+  if (!found) return null;
+  return current && current >= found ? null : found;
 }

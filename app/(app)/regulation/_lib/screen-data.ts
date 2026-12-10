@@ -8,7 +8,7 @@ import { customsApplies } from "./applicability";
 import { splitLawNote } from "./law-note";
 import type { Applies } from "./applicability";
 import { APPLIES_ORDER } from "./alert";
-import { HS_LIST, hsIndex } from "./hs-codes";
+import { hsIndex, loadHsList } from "./hs-codes";
 import { activeCodes, loadSettingLog, slotsFor } from "./item-settings";
 import type { ItemSetting, SettingLogRow } from "./item-settings";
 import { loadItemList } from "./item-list";
@@ -24,6 +24,7 @@ import type { LawItems } from "./law-items";
 import { failureKeys } from "./failure-streak";
 import { parseLawVersionText } from "./change-words";
 import { isGazetteField } from "./gazette-view";
+import { isMfdsField } from "./mfds-view";
 import { HAZMAT_FIELD, isHazmatField } from "./hazmat-view";
 import { DESIGNATION_FIELD, isDesignationField } from "./designation-view";
 import { HS_TABLE_RULE } from "./law-watch";
@@ -32,6 +33,8 @@ import { BILL_PASSED_FIELD } from "./law-bills";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
 import { haystackOf, itemSearchWords, matchesAll, searchTerms } from "./list-search";
+import { loadSupplyState } from "./supply-state";
+import { supplyEndOf } from "./supply-view";
 
 export type ChangeSourceAll = "customs" | ChemSource | "law";
 
@@ -245,7 +248,7 @@ function seoulDayOf(iso: string): string {
 export function listDateOf(r: Pick<ChangeRow, "source" | "field" | "revisedOn" | "effectiveOn">): string | null {
   const law = r.source === "law";
   const bill = law && r.field === "국회 본회의 가결";
-  return law && !bill && !isGazetteField(r.field) ? r.effectiveOn : r.revisedOn;
+  return law && !bill && !isGazetteField(r.field) && !isMfdsField(r.field) ? r.effectiveOn : r.revisedOn;
 }
 
 /**
@@ -665,9 +668,11 @@ export async function loadItemDetails(
 
   const codes = [...new Set(items.flatMap((it) => activeCodes(it, settings.get(it.no))))];
   const casList = [...new Set(items.map((it) => it.cas))];
-  const index = hsIndex();
-  // HS부호 파일은 품목들의 앞 6자리 아래만 담는다. 그 6자리가 파일에 없으면(파일을 만든 뒤 더한 품목) 파일로는 판단하지 않는다(hsCodeIssues와 같은 규칙).
-  const covered = new Set(HS_LIST.rows.map((r) => r.hs6));
+  // 76단계: HS 목록은 DB 지금 판(품목들의 앞 6자리 아래만, 지금 판이 없으면 저장소 JSON)
+  const hsList = await loadHsList(db, items);
+  const index = hsIndex(hsList);
+  // HS 목록은 품목들의 앞 6자리 아래만 담는다. 그 6자리가 목록에 없으면 목록으로는 판단하지 않는다(hsCodeIssues와 같은 규칙).
+  const covered = new Set(hsList.rows.map((r) => r.hs6));
 
   const [customsRes, chemRows, logs] = await Promise.all([
     db
@@ -780,7 +785,7 @@ export async function loadCommonAppliesItems(db: SupabaseClient): Promise<Record
   // 고르는 규칙은 law-items.ts loadChemLists 하나(관련 품목과 같은 목록).
   const lists = await loadChemLists(db, await loadItemList(db));
   const names = (l: { no: number; nameKo: string }[]) => l.map((it) => `${it.no}. ${it.nameKo}`);
-  return { hazmat: names(lists.hazmat), kreach: names(lists.kreach), imdg: names(lists.imdg) };
+  return { hazmat: names(lists.hazmat), kreach: names(lists.kreach), imdg: names(lists.imdg), roadHazard: names(lists.roadHazard) };
 }
 
 /** 해당 여부 설명 한 줄. list가 있으면 품목 목록을 붙인다. */
@@ -808,11 +813,13 @@ export type LawRowView = {
     lastSeenAt: string;
   } | null; // 아직 기준 저장 전이면 null
   url: string;
+  /** 84단계: 적용시한이 있는 한시 고시의 끝날(supply-view.ts). 지났으면 판 상태 배지가 "적용 끝남" */
+  endsOn?: string | null;
 };
 
 /** 관련 법령 탭: 감시 목록 순서대로 지금 판(regulation_law_versions)과 마지막 확인 시각. */
 export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowView[]; lastCheckedAt: string | null }> {
-  const [versions, runs, past, lists, lawItems] = await Promise.all([
+  const [versions, runs, past, lists, lawItems, supply] = await Promise.all([
     db
       .from("regulation_law_versions")
       .select("kind, law_key, name, law_type, promulgated_on, promulgation_no, revision_type, effective_on, effective_dates, ministry, last_seen_at")
@@ -833,6 +840,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
       .limit(1000),
     loadCommonAppliesItems(db),
     loadLawItems(db),
+    loadSupplyState(db), // 84단계: 한시 고시 적용시한
   ]);
   if (versions.error) throw new Error(`법령 판 읽기 실패: ${versions.error.message}`);
   if (past.error) throw new Error(`개정 이력 읽기 실패: ${past.error.message}`);
@@ -865,6 +873,7 @@ export async function loadLawView(db: SupabaseClient): Promise<{ rows: LawRowVie
           }
         : null,
       url: lawPageUrl(w.kind, w.name),
+      endsOn: w.lawKey ? supplyEndOf(supply, w.lawKey) : null,
     };
   });
   // 마지막 확인 = 법령 확인 실행이 끝난 시각(화면 제목 줄 "마지막 확인"과 같은 읽기 방식이라 같으면 법령 탭은 감시 건수만 보인다)

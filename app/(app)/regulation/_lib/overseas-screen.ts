@@ -25,6 +25,10 @@ import { CN_RULE_KO } from "./cn-body";
 import { PAGE_SIZE, inPeriod, pageForSel, periodRange, periodStart } from "./screen-data";
 import type { OverseasSearchDoc } from "../_components/search-text";
 import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
+import { loadIndiaView, type BisMate, type BisTwin } from "./india-bis";
+import { DRAFT_LABEL, DRAFT_SOURCE, draftAlertable } from "./vn-drafts";
+import { VBPL_LINKS_TABLE, VBPL_SITE_KO, VBPL_SOURCE } from "./vn-vbpl";
+import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
 import { ORIGIN_KO, eurLexCelexUrl, measureKo, measureLine } from "./eu-measures-view";
@@ -85,12 +89,33 @@ export type OverseasRow = {
   isReference: boolean;
   /** 걸린 말(KOTRA: 품목 이름·규제 단어) */
   matchedTerms: string[];
+  /** 인도 화학부 줄과 같은 명령인 인도 표준국 줄(86단계, india-bis.ts). 상세에 출처 두 곳을 같이 보인다. 없으면 null */
+  bisTwin: BisTwin | null;
+  /** 인도 표준국 명령이 철회된 날(같은 명령의 철회 줄이 있을 때, 86단계). 화학부 대표 줄이면 짝 BIS 명령의 철회 날. 없으면 null */
+  withdrawnOn: string | null;
+  /** 인도 표준국 시행 예정 줄과 같은 QCO 의 명령 줄을 한 줄로 합쳤을 때 다른 줄의 정보(86단계). 없으면 null */
+  bisMate: BisMate | null;
+  /** 베트남 정부 포털 법령 초안(11단계): 의견수렴 기간·포털 구분·첨부. 다른 출처·새 칸이 아직 없으면(migration 전) null */
+  draft: { commentFrom: string | null; commentTo: string | null; status: "open" | "closed" | null; attachments: DraftAttachment[] } | null;
+  /** 베트남 문서(vn-vanban·vn-congbao)의 베트남 국가 법률 DB 짝(12단계). 짝을 못 지었거나 짝 표가 없으면(migration 전) null */
+  vbpl: { url: string; status: string | null; effFrom: string | null; checkedAt: string | null; vbhnNo: string | null; vbhnUrl: string | null } | null;
 };
 
-/** 참고 동향(카드·"새 문서"에 세지 않음): KOTRA 동향(중국·일본) 중 품목 이름이 걸리지 않은 글(2026-12-04, 32·33단계) */
-export function isReferenceDoc(source: string, itemCount: number): boolean {
+/**
+ * 참고(카드·"새 문서"·메일에 세지 않음, 목록에는 보임): KOTRA 동향(중국·일본) 중 품목 이름이 걸리지 않은 글(2026-12-04, 32·33단계),
+ * 베트남 정부 포털 법령 초안 중 알림 대상이 아닌 것(11단계: 우리 품목·화학 규제와 관련 없음, 또는 처음 기준 등록, vn-drafts.ts draftAlertable)
+ */
+export function isReferenceDoc(source: string, itemCount: number, matchedTerms?: readonly string[] | null): boolean {
+  if (source === DRAFT_SOURCE) return !draftAlertable(itemCount, matchedTerms);
   return isKotraSource(source) && itemCount === 0;
 }
+
+/** 06:30 해외 확인(SITES) 밖 출처의 화면 이름(11단계: 정기 수집 연결 전이라 SITES 에 넣지 않음) */
+const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string }>> = {
+  [DRAFT_SOURCE]: { countryKo: "베트남", siteKo: "베트남 정부 포털 법령 초안(www.chinhphu.vn)" },
+  // 12단계: 저장한 베트남 문서의 효력 상태 바뀜·통합본 생김 줄
+  [VBPL_SOURCE]: { countryKo: "베트남", siteKo: VBPL_SITE_KO },
+};
 
 export type OverseasPage = {
   rows: OverseasRow[];
@@ -168,10 +193,13 @@ export async function loadOverseasPage(
     if (range.until) q = q.lt("first_seen_at", range.until);
   }
   // 베트남 전자관보(63단계): vn-vanban 에 같은 문서 번호가 켜진 줄로 있으면 전자관보 줄은 숨긴다(한 줄로 보이게)
-  const [runs, keysRes, vanbanNos] = await Promise.all([loadOverseasRuns(db), q.limit(10_000), loadVanbanNumbers(db)]);
+  // 인도 표준국(86단계): 화학부 줄과 같은 명령이면 BIS 줄은 숨기고 화학부 줄 상세에 같이 보인다(india-bis.ts)
+  const [runs, keysRes, vanbanNos, india] = await Promise.all([loadOverseasRuns(db), q.limit(10_000), loadVanbanNumbers(db), loadIndiaView(db)]);
   if (keysRes.error) throw new Error(`해외 문서 읽기 실패: ${keysRes.error.message}`);
+  const hiddenBis = india.hidden;
   const allKeys = (keysRes.data ?? [])
     .filter((r) => !(r.source === "vn-congbao" && vanbanNos.has(normDocNo(congbaoNumberOf(String(r.doc_type ?? ""))))))
+    .filter((r) => !hiddenBis.has(Number(r.id)))
     .map((r) => {
     const source = String(r.source) as OverseasSource;
     const kindInfo = docKindInfo(source, String(r.doc_type ?? ""), String(r.title ?? ""));
@@ -189,8 +217,8 @@ export async function loadOverseasPage(
       search: {
         title: String(r.title ?? ""),
         titleKo: r.title_ko ? String(r.title_ko) : null,
-        countryKo: SITE_BY_SOURCE[source]?.countryKo ?? countryKoOf(String(r.country)),
-        siteKo: SITE_BY_SOURCE[source]?.siteKo ?? source,
+        countryKo: SITE_BY_SOURCE[source]?.countryKo ?? EXTRA_SITE_KO[source]?.countryKo ?? countryKoOf(String(r.country)),
+        siteKo: SITE_BY_SOURCE[source]?.siteKo ?? EXTRA_SITE_KO[source]?.siteKo ?? source,
         docType: String(r.doc_type ?? ""),
         kindLabel: kindInfo.label,
         issuer: String(r.issuer ?? ""),
@@ -275,6 +303,40 @@ export async function loadOverseasPage(
     if (e2) throw new Error(`본문 확인 읽기 실패: ${e2.message}`);
     for (const c of checks ?? []) bodyByKey.set(`${c.source}|${c.doc_key}`, c as never);
   }
+  // 11단계: 베트남 정부 포털 법령 초안 줄의 의견수렴 기간·첨부(새 칸). migration 전이면 읽기 오류를 무시하고 빈 값(화면은 기간 "-")
+  const draftById = new Map<number, NonNullable<OverseasRow["draft"]>>();
+  const draftIds = (rawRows ?? []).filter((r) => String(r.source) === DRAFT_SOURCE).map((r) => Number(r.id));
+  if (draftIds.length) {
+    const { data: dr, error: e3 } = await db.from(OVERSEAS_TABLE).select("id, comment_from, comment_to, comment_status, attachments").in("id", draftIds);
+    if (!e3)
+      for (const d of dr ?? [])
+        draftById.set(Number(d.id), {
+          commentFrom: d.comment_from ? String(d.comment_from) : null,
+          commentTo: d.comment_to ? String(d.comment_to) : null,
+          status: d.comment_status === "open" || d.comment_status === "closed" ? d.comment_status : null,
+          attachments: Array.isArray(d.attachments) ? (d.attachments as DraftAttachment[]) : [],
+        });
+  }
+  // 12단계: 베트남 문서 줄의 베트남 국가 법률 DB 짝(효력 상태·시행일·링크). 짝 표가 없으면(migration 전) 읽기 오류를 무시하고 null
+  const vbplByKey = new Map<string, NonNullable<OverseasRow["vbpl"]>>();
+  const vnKeys = (rawRows ?? []).filter((r) => r.source === "vn-vanban" || r.source === "vn-congbao").map((r) => String(r.doc_key));
+  if (vnKeys.length) {
+    const { data: lk, error: e4 } = await db
+      .from(VBPL_LINKS_TABLE)
+      .select("doc_source, doc_key, vbpl_url, eff_status, eff_from, detail_checked_at, vbhn_no, vbhn_url")
+      .in("doc_key", vnKeys);
+    if (!e4)
+      for (const l of lk ?? [])
+        if (l.vbpl_url || l.vbhn_url)
+          vbplByKey.set(`${l.doc_source}|${l.doc_key}`, {
+            url: l.vbpl_url ? String(l.vbpl_url) : "",
+            status: l.eff_status ? String(l.eff_status) : null,
+            effFrom: l.eff_from ? String(l.eff_from) : null,
+            checkedAt: l.detail_checked_at ? SEOUL_DAY.format(new Date(String(l.detail_checked_at))) : null, // 서울 날짜
+            vbhnNo: l.vbhn_no ? String(l.vbhn_no) : null,
+            vbhnUrl: l.vbhn_url ? String(l.vbhn_url) : null,
+          });
+  }
   const data = [...(rawRows ?? [])].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
   const newSince = new Date(periodStart(OVERSEAS_NEW_DAYS, opts.today)).getTime();
   const rows: OverseasRow[] = data.map((r) => {
@@ -286,8 +348,8 @@ export async function loadOverseasPage(
       id: Number(r.id),
       source,
       country: String(r.country),
-      countryKo: site?.countryKo ?? countryKoOf(String(r.country)),
-      siteKo: site?.siteKo ?? source,
+      countryKo: site?.countryKo ?? EXTRA_SITE_KO[source]?.countryKo ?? countryKoOf(String(r.country)),
+      siteKo: site?.siteKo ?? EXTRA_SITE_KO[source]?.siteKo ?? source,
       title: String(r.title),
       titleKo: r.title_ko ? String(r.title_ko) : null,
       docType: String(r.doc_type ?? ""),
@@ -295,7 +357,8 @@ export async function loadOverseasPage(
       kindLabel: kind.label,
       issuer: String(r.issuer ?? ""),
       publishedOn: r.published_on ? String(r.published_on) : null,
-      effectiveOn: r.effective_on ? String(r.effective_on) : null,
+      // 86단계: 시행 예정 줄과 합친 명령 줄은 시행 예정 줄의 지금 시행일(명령 줄의 시행일은 저장한 날 값이라 바뀌지 않는다)
+      effectiveOn: india.mateOf.get(Number(r.id))?.upcoming.effectiveOn ?? (r.effective_on ? String(r.effective_on) : null),
       effectiveMulti: Boolean(r.effective_on && r.effective_on_multi),
       effectiveSource: r.effective_source ? String(r.effective_source) : null,
       enactedOn: r.enacted_on ? String(r.enacted_on) : null,
@@ -306,11 +369,16 @@ export async function loadOverseasPage(
       url: String(r.url),
       itemNos: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
       firstSeenAt: String(r.first_seen_at),
-      isNew: seen >= newSince && !isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0),
+      isNew: seen >= newSince && !isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms as string[] | null),
       summary: r.summary ? String(r.summary) : null,
       isKotra: isKotraSource(source),
-      isReference: isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0),
+      isReference: isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms as string[] | null),
       matchedTerms: Array.isArray(r.matched_terms) ? (r.matched_terms as unknown[]).map(String) : [],
+      bisTwin: india.twinOfDcpc.get(Number(r.id)) ?? null,
+      withdrawnOn: india.withdrawnOf.get(Number(r.id)) ?? india.twinOfDcpc.get(Number(r.id))?.withdrawnOn ?? null,
+      bisMate: india.mateOf.get(Number(r.id)) ?? null,
+      draft: source === DRAFT_SOURCE ? (draftById.get(Number(r.id)) ?? { commentFrom: null, commentTo: null, status: null, attachments: [] }) : null,
+      vbpl: vbplByKey.get(`${source}|${r.doc_key}`) ?? null,
     };
   });
   return {
@@ -349,9 +417,14 @@ function bodyMatchOf(c: { name_hits: string[]; rule_hits: string[]; snippets: Re
 
 /** 공포일 칸이 무엇인지와 (i) 설명 */
 function dateBasisOf(source: OverseasSource, title: string, stored: string | null): { dateBasis: string | null; dateNote: string | null } {
+  // 11단계: 법령 초안은 게시일(상세 화면 "(dd-mm-yyyy)"). 의견수렴 기간은 따로 보인다
+  if (source === DRAFT_SOURCE) return { dateBasis: "게시일", dateNote: "포털 상세 화면에 적힌 게시일입니다. 확정 법령의 공포일이 아닙니다. 의견수렴 기간은 따로 보입니다." };
   if (source === "in-dcpc") {
     const g = gazetteDateOf(title) != null;
     return { dateBasis: g ? "관보 게재일" : "인도 화학부 게시일", dateNote: g ? "공포일은 제목에 적힌 인도 관보 게재일입니다." : "공포일은 인도 화학부 누리집에 올라온 날(게시일)입니다." };
+  }
+  if (source === "in-bis") {
+    return { dateBasis: "관보 게재일", dateNote: "공포일은 인도 표준국 표에 적힌 관보(S.O.) 날짜입니다. 시행 예정 줄은 같은 IS 번호의 품질관리명령 날짜입니다." };
   }
   if (source === "eu-cellar" && stored) {
     return { dateBasis: stored, dateNote: stored === "관보 게재일" ? "공포일은 EU 관보 게재일입니다." : "공포일은 문서일입니다(관보 게재일 정보가 없음)." };
@@ -386,15 +459,18 @@ export type OverseasSummary = {
 
 export async function loadOverseasSummary(db: SupabaseClient, today: string): Promise<OverseasSummary> {
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
-  const [runs, res] = await Promise.all([
+  const [runs, res, india] = await Promise.all([
     loadOverseasRuns(db),
-    db.from(OVERSEAS_TABLE).select("country, source, item_nos").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
+    db.from(OVERSEAS_TABLE).select("id, country, source, item_nos, matched_terms").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
+    loadIndiaView(db),
   ]);
   if (res.error) throw new Error(`해외 문서 읽기 실패: ${res.error.message}`);
+  const hiddenBis = india.hidden; // 86단계: 화학부 줄과 같은 명령·같은 QCO 의 시행 예정 줄은 한 줄로 센다
   const by = new Map<string, number>();
   for (const r of res.data ?? []) {
+    if (hiddenBis.has(Number(r.id))) continue;
     // 참고 동향(KOTRA 글 중 품목 이름이 걸리지 않은 글)은 세지 않는다(2026-12-04, 32단계)
-    if (isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0)) continue;
+    if (isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms as string[] | null)) continue;
     by.set(String(r.country), (by.get(String(r.country)) ?? 0) + 1);
   }
   const order = Object.keys(OVERSEAS_COUNTRIES);
@@ -417,7 +493,7 @@ export async function loadOverseasAlertDocs(
 ): Promise<{ docs: AlertOverseasDoc[]; total: number; alertsOffSkipped: number }> {
   const { data, error } = await db
     .from(OVERSEAS_TABLE)
-    .select("id, source, country, title, title_ko, doc_type, url, item_nos, first_seen_at")
+    .select("id, source, country, title, title_ko, doc_type, url, item_nos, matched_terms, first_seen_at")
     .eq("is_active", true)
     .gte("first_seen_at", sinceIso)
     .not("matched_terms", "cs", BROAD_TERMS_CS) // 58단계: 화학 전반 줄은 메일에 넣지 않는다
@@ -425,7 +501,14 @@ export async function loadOverseasAlertDocs(
     .limit(1000);
   if (error) throw new Error(`해외 문서 읽기 실패: ${error.message}`);
   const name = new Map(items.map((it) => [it.no, `${it.no}. ${it.nameKo}`]));
-  const notRef = (data ?? []).filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0));
+  // 86단계: 인도 표준국 줄과 화학부 줄이 같은 명령이면 메일은 한 번만(화학부 줄로). 짝의 다른 줄이 이번 기간 앞에 처음 보였으면 이미 메일에 나간 것으로 본다
+  // 같은 QCO 의 명령·시행 예정 줄은 보이는 줄(처음 본 날이 늦은 줄)만: 시행일이 바뀌면 그 시각에 한 번(india-bis.ts mergeUpcoming)
+  const india = await loadIndiaView(db);
+  const skipIndia = new Set<number>(india.hidden);
+  for (const p of india.pairs) if (Date.parse(p.bis.first_seen_at) < Date.parse(sinceIso)) skipIndia.add(p.dcpc.id);
+  const notRef = (data ?? [])
+    .filter((r) => !skipIndia.has(Number(r.id)))
+    .filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms as string[] | null));
   const offOnly = (r: { item_nos: unknown }) => {
     const nos = (Array.isArray(r.item_nos) ? r.item_nos : []) as number[];
     return nos.length > 0 && nos.every((no) => alertsOff.has(Number(no)));
@@ -435,7 +518,10 @@ export async function loadOverseasAlertDocs(
     country: SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.country)),
     items: ((r.item_nos ?? []) as number[]).map((no) => name.get(no) ?? `${no}번`),
     title: String(r.title_ko || r.title || ""),
-    kind: docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")).ko ?? "",
+    // 11단계: 법령 초안의 마감일 변경은 종류 글자에 붙인다("의견수렴 초안 마감일 변경")
+    kind:
+      (docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")).ko ?? "") +
+      (String(r.source) === DRAFT_SOURCE && Array.isArray(r.matched_terms) && (r.matched_terms as string[]).includes(DRAFT_LABEL.deadline) ? " 마감일 변경" : ""),
     url: String(r.url ?? ""),
     // 75단계: 메일 [자세히 보기]가 해외 규제 탭의 그 줄(그날 하루로 좁혀 ?sel=)을 열게
     id: Number(r.id),

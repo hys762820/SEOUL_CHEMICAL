@@ -15,7 +15,8 @@ import type { BillView } from "./bill-view";
  * startedPartly = 법 전체 시행일은 미래인데 일부 조항은 이미 시행 중(2026-12-03, 날짜 칸에 "시행 2027.04.28" 아래 "일부 시행 중", 예: 산업안전보건법).
  * date·dDay 는 soon/upcoming/startedPartly 는 법 전체 시행일, partial 은 가장 가까운 일부 조항 시행일.
  */
-export type LawStatus = { kind: "soon" | "upcoming" | "partial" | "startedPartly" | "inForce" | "unknown"; date: string | null; dDay: number | null };
+/** ended = 적용시한이 지난 한시 고시(84단계, 매점매석 고시). date = 적용 끝난 날 */
+export type LawStatus = { kind: "soon" | "upcoming" | "partial" | "startedPartly" | "inForce" | "unknown" | "ended"; date: string | null; dDay: number | null };
 
 export type LawMember = {
   role: string; // 법률 / 시행령 / 시행규칙 / 고시
@@ -108,7 +109,10 @@ export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView
     const head = list.find((r) => roleOf(r) === "법률" || roleOf(r) === "고시") ?? list[0];
     const members: LawMember[] = list.map((r) => {
       const main = r.version?.effectiveOn ?? null;
-      const { status, partial } = versionStatus(main, r.version?.effectiveDates ?? [], today);
+      const vs = versionStatus(main, r.version?.effectiveDates ?? [], today);
+      const { partial } = vs;
+      // 84단계: 적용시한이 지난 한시 고시는 시행일만 보고 "시행 중"으로 두지 않는다
+      const status: LawStatus = r.endsOn && r.endsOn < today ? { kind: "ended", date: r.endsOn, dDay: null } : vs.status;
       return {
         role: roleOf(r),
         name: r.watch.name,
@@ -130,13 +134,16 @@ export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView
     const partialNext = members
       .flatMap((m) => m.partial.filter((p) => p.upcoming))
       .sort((a, b) => a.date.localeCompare(b.date))[0];
-    const status: LawStatus = upcoming[0]
-      ? upcoming[0].status // 법 전체 시행일이 가장 가까운 판의 상태(일부 조항이 이미 시행 중이면 startedPartly)
-      : partialNext
-        ? { kind: "partial", date: partialNext.date, dDay: partialNext.dDay }
-        : inForce[0]
-          ? lawStatus(inForce[0].effectiveOn, today)
-          : lawStatus(null, today);
+    const allEnded = members.length > 0 && members.every((m) => m.status.kind === "ended");
+    const status: LawStatus = allEnded
+      ? members[0].status // 84단계: 묶음이 모두 적용 끝난 한시 고시면 "적용 끝남"
+      : upcoming[0]
+        ? upcoming[0].status // 법 전체 시행일이 가장 가까운 판의 상태(일부 조항이 이미 시행 중이면 startedPartly)
+        : partialNext
+          ? { kind: "partial", date: partialNext.date, dDay: partialNext.dDay }
+          : inForce[0]
+            ? lawStatus(inForce[0].effectiveOn, today)
+            : lawStatus(null, today);
     const history = list
       .flatMap((r) => r.pastHistory.map((p) => ({ detectedAt: p.detectedAt, role: roleOf(r), text: p.text })))
       .sort((a, b) => (a.detectedAt < b.detectedAt ? 1 : -1));

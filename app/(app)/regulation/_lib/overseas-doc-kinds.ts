@@ -5,18 +5,20 @@
 // doc_type 칸 모양(어댑터가 저장한 것):
 //   일본·미국·영국·호주 = 사이트가 준 종류 그대로 / 오스트리아 "BGBl. II Nr. 339/2025 · Verordnung"(관보 번호 · Typ)
 //   스웨덴 "SFS 2008:245"(법령집 번호, 종류는 제목 첫 단어의 끝으로 본다, swedishKind) / 베트남 법령문서 문서 번호(종류 없음) / 중국 2곳 빈 글자(종류 없음)
-//   베트남 전자관보 "417/2026/NĐ-CP · Nghị định"(번호 · 종류, 63단계)
+//   베트남 전자관보 "417/2026/NĐ-CP · Nghị định"(번호 · 종류, 63단계) / 인도 표준국 "S.O. 5309(E) · Withdrawal"(S.O. 번호 · 종류, 86단계)
 //   EU 영어 제목 앞부분("Commission Implementing Regulation" 등, eu-cellar/real.ts euKind) / 캐나다 "법령 개정"(법령 묶음 감시의 개정 줄, 한국어 그대로)
 //   KOTRA 동향 중국·일본 "KOTRA 동향(참고)"(한국어 그대로, 2026-12-04)
 
 import { isKotraSource } from "../_adapters/overseas/kotra/types";
+import { isDraftGazetteTitle } from "./india-rules";
 
 /** 사이트별 원문 종류 → 한국어 이름(2026-12-02 담당자가 정한 표) */
 const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "jp-egov": { Act: "법률", CabinetOrder: "정령", MinisterialOrdinance: "성령", Rule: "규칙" },
   "us-fr": { Rule: "최종 규칙", "Proposed Rule": "규칙안", Notice: "공고", "Presidential Document": "대통령 문서" },
   // 인도 관보(2026-12-06 48단계): 특별호만 쓴다
-  "in-egazette": { "Extra Ordinary": "관보 고시" },
+  // 87단계: 제목에 Draft 가 있으면 "개정안(의견수렴)"(영국 정부 안내의 의견수렴 분류와 같은 뜻, 확정 고시와 나눔)
+  "in-egazette": { "Extra Ordinary": "관보 고시", Draft: "개정안(의견수렴)" },
   // 베트남 정부 전자관보(2026-12-08 63단계): 종류는 링크 주소 이름에서 읽은 베트남어(vn-congbao/parse.ts). 의정·시행규칙은 담당자가 정함, 나머지는 63단계 제안
   "vn-congbao": {
     "Nghị định": "의정",
@@ -93,6 +95,15 @@ const KO_NAMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     "Quality Control Order": "품질관리명령",
     Notification: "공고",
   },
+  // 인도 표준국(2026-12-09 86단계): 25단계 종류 그대로 + Upcoming 표에서 온 줄은 "시행 예정"(in-bis/parse.ts bisOrderKind)
+  "in-bis": {
+    Withdrawal: "철회",
+    "Extension of enforcement date": "시행일 연기",
+    Amendment: "개정",
+    "Quality Control Order": "품질관리명령",
+    Upcoming: "시행 예정",
+    "Enforcement date changed": "시행일 변경", // 시행 예정 줄의 시행일이 앞당겨졌거나 비교할 날짜가 없을 때(늦춰지면 시행일 연기, 86단계)
+  },
 };
 
 /**
@@ -149,12 +160,14 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   const t = docType.trim();
   let raw: string | null = t || null;
   let number: string | null = null;
-  if (source === "at-ris" || source === "in-egazette" || source === "vn-congbao") {
+  if (source === "at-ris" || source === "in-egazette" || source === "vn-congbao" || source === "in-bis") {
     // 오스트리아 "BGBl. II Nr. 339/2025 · Verordnung" / 인도 관보(48단계) "CG-DL-E-05122026-278489 · Extra Ordinary"
-    // 베트남 전자관보(63단계) "417/2026/NĐ-CP · Nghị định"
+    // 베트남 전자관보(63단계) "417/2026/NĐ-CP · Nghị định" / 인도 표준국(86단계) "S.O. 5309(E) · Withdrawal"(번호가 없으면 "-")
     const [no, typ] = t.split(" · ");
-    number = no?.trim() || null;
+    number = no?.trim() && no.trim() !== "-" ? no.trim() : null;
     raw = typ?.trim() || null;
+    // 87단계: 인도 관보 개정안·의견수렴 공고(제목에 Draft)는 종류를 나눈다(doc_type 칸은 그대로, 화면에서만)
+    if (source === "in-egazette" && raw === "Extra Ordinary" && isDraftGazetteTitle(title)) raw = "Draft";
   } else if (source === "se-riksdag") {
     number = t || null;
     raw = swedishKind(title);
@@ -168,7 +181,8 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   } else if (source === "eu-cellar" && !raw && /^Corrigendum\b/i.test(title.trim())) {
     // 종류 칸이 빈 채로 저장된 EU 정정문(2026-12-04 이전 저장분)도 제목으로 "정정문"
     raw = "Corrigendum";
-  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || isKotraSource(source)) {
+  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || source === "vn-chinhphu-draft" || source === "vn-vbpl" || isKotraSource(source)) {
+    // 12단계 베트남 국가 법률 DB: "효력 상태 바뀜"·"통합본 생김"(한국어 종류만)
     // 캐나다 법령 개정 줄 / KOTRA 동향 중국·일본(2026-12-04) / EU 수입 조치 신설·종료·변경(44단계) / 미국 무역위원회 새 조사·상태·일정 변경(46단계): 원문 종류가 없어 한국어만 보인다
     return { raw: t || null, ko: t || null, number: null, label: t || "종류 없음", key: t || DOC_KIND_NONE_KEY };
   }

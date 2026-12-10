@@ -7,7 +7,7 @@
 import { useState, useTransition } from "react";
 import type { LawItems } from "../_lib/change-words";
 import { loadNoticeContent } from "../_lib/notice-actions";
-import { noticeState, noticeStateText } from "../_lib/notice-view";
+import { GAZETTE_DUE_TEXT, noticeState, noticeStateText } from "../_lib/notice-view";
 import type { NoticeState, NoticeView } from "../_lib/notice-view";
 import { AppliesBadge } from "./applies-badge";
 import { APPLIES_MEANING } from "../_lib/applicability";
@@ -22,6 +22,7 @@ const PILL = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold wh
 export function NoticeStateBadge({ s }: { s: NoticeState }) {
   if (s.kind === "open") return <span className={`${PILL} border border-brand-sky text-brand-sky`}>{noticeStateText(s)}</span>;
   if (s.kind === "canceled") return <span className={`${PILL} bg-line-soft text-ink`}>예고 취소</span>;
+  if (s.kind === "check") return <span className={`${PILL} border border-line text-ink`}>{noticeStateText(s)}</span>;
   return <span className={`${PILL} bg-canvas text-ink ring-1 ring-line`}>종료</span>;
 }
 
@@ -80,7 +81,8 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
 /** 한 예고의 정보 줄: 예고 기간 · 소관부처 · 담당 부서 · 공고일 (+ 사이트에서 수정됨) */
 function NoticeMeta({ n }: { n: NoticeView }) {
   const parts = [
-    `예고 기간 ${dotDate(n.startsOn)} ~ ${dotDate(n.endsOn)}`,
+    // 83단계: 관보로만 받은 예고는 기간을 몰라 "원문 확인"
+    n.fromGazette && !n.endsOn ? `예고 기간 ${GAZETTE_DUE_TEXT}` : `예고 기간 ${dotDate(n.startsOn)} ~ ${dotDate(n.endsOn)}`,
     [n.ministry, n.department].filter(Boolean).join(" "),
     `공고 ${dotDate(n.noticedOn)}`,
     n.status === "수정" ? "예고 내용 수정됨" : "",
@@ -103,7 +105,7 @@ export function NoticeList({ notices, today }: { notices: NoticeView[]; today: s
                 <p className="min-w-0 text-ink">
                   <b className="mr-1.5">{n.role}</b>
                   <span className="font-semibold">{n.title}</span>
-                  <SourceLink href={n.url} label="예고 원문" />
+                  <SourceLink href={n.url} label={n.fromGazette ? "관보 원문" : "예고 원문"} />
                 </p>
                 <NoticeStateBadge s={noticeState(n, today)} />
               </div>
@@ -156,11 +158,11 @@ export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; r
             )}
           </>
         } />
-      <DetailTitle title={n.title} links={[{ label: "예고 원문", url: n.url }]} />
+      <DetailTitle title={n.title} links={[{ label: n.fromGazette ? "관보 원문" : "예고 원문", url: n.url }]} />
       <DateBoxes
         boxes={[
-          { label: "공고", value: dotDate(n.noticedOn) },
-          { label: "의견 마감", value: dotDate(n.endsOn) },
+          { label: n.fromGazette ? "관보 발행" : "공고", value: dotDate(n.noticedOn) },
+          { label: "의견 마감", value: n.fromGazette && !n.endsOn ? GAZETTE_DUE_TEXT : dotDate(n.endsOn) },
         ]}
       />
       <DetailSection title="적용 여부">
@@ -178,7 +180,9 @@ export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; r
       <DetailSection title="예고 내용">
         <NoticeContent id={n.id} hasContent={n.hasContent} />
       </DetailSection>
-      <DetailSource>출처 {n.agency ? `${n.agency} 누리집 행정예고 게시판` : "법제처 국민참여입법센터"}</DetailSource>
+      <DetailSource>
+        출처 {n.agency ? `${n.agency} 누리집 행정예고 게시판` : n.fromGazette ? "전자관보(행정안전부). 의견 마감일은 관보 원문에서 확인하세요" : "법제처 국민참여입법센터"}
+      </DetailSource>
     </article>
   );
 }

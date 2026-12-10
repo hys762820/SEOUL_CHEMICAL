@@ -28,6 +28,8 @@ export type LawFetchResult = {
   found: { watch: LawWatch; version: LawVersion }[];
   failures: { name: string; error: string }[]; // 조회 실패 또는 못 찾음
   queried: number; // 부른 검색 수
+  /** 84단계: 검색어별 현행 검색 결과("admrul|매점매석" 등). 키워드 감시(supply-watch.ts)가 같은 검색을 다시 부르지 않게 */
+  searched?: Map<string, LawVersion[]>;
 };
 
 export type DbLawRow = {
@@ -81,6 +83,7 @@ export async function fetchLawVersions(
   }
   const found: LawFetchResult["found"] = [];
   const failures: LawFetchResult["failures"] = [];
+  const searched = new Map<string, LawVersion[]>();
   let i = 0;
   for (const [, list] of groups) {
     if (i++ > 0 && delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
@@ -88,18 +91,31 @@ export async function fetchLawVersions(
     let rows: LawVersion[];
     try {
       rows = await adapter.searchCurrent(kind, query);
+      searched.set(`${kind}|${query}`, rows);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       for (const w of list) failures.push({ name: w.name, error: msg });
       continue;
     }
     for (const w of list) {
-      const hit = latestVersion(rows, w.name, today);
+      // 84단계: 같은 이름 다른 ID 가 있는 고시는 그 행정규칙ID 만
+      let hit = latestVersion(w.lawKey ? rows.filter((r) => r.lawKey === w.lawKey) : rows, w.name, today);
+      // 84단계: 적용시한이 지나 현행 검색에 없는 한시 고시는 연혁 검색으로 마지막 판(효력 끝남은 실패가 아님, 그 고시만 요청 1번)
+      if (!hit && w.allowEnded) {
+        try {
+          if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+          const hist = await adapter.searchHistory(kind, query, { maxPages: 3 });
+          hit = latestVersion(w.lawKey ? hist.filter((r) => r.lawKey === w.lawKey) : hist, w.name, today);
+        } catch (e) {
+          failures.push({ name: w.name, error: e instanceof Error ? e.message : String(e) });
+          continue;
+        }
+      }
       if (hit) found.push({ watch: w, version: kind === "law" ? await withEffectiveDates(adapter, query, hit, delayMs) : hit });
       else failures.push({ name: w.name, error: `검색 결과에 "${w.name}" 이(가) 없습니다 (검색어 "${query}", ${rows.length}건)` });
     }
   }
-  return { found, failures, queried: groups.size };
+  return { found, failures, queried: groups.size, searched };
 }
 
 /**

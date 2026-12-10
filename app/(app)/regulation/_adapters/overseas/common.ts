@@ -24,7 +24,8 @@ export type OverseasSource =
   | "us-itc"
   | "uk-govuk"
   | "in-egazette"
-  | "vn-congbao";
+  | "vn-congbao"
+  | "in-bis";
 
 /** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
@@ -93,6 +94,9 @@ export const SITES: readonly SiteInfo[] = [
   // 65단계: 제목에 수출 단어가 있는 새 문서만 상세 1번 + DOCX 1번(부속표 HS). 올해 이력 상한은 목록 약 224쪽 + 수출 문서 × 2
   { source: "vn-congbao", country: "VN", countryKo: "베트남", siteKo: "베트남 전자관보", lang: "vi", kind: "list", gapMs: 2000, concurrency: 1, maxRequests: 300, home: "https://congbao.chinhphu.vn/" },
   { source: "in-egazette", country: "IN", countryKo: "인도", siteKo: "인도 관보(The Gazette of India)", lang: "en", kind: "list", gapMs: 2500, concurrency: 1, maxRequests: 150, home: "https://egazette.gov.in/" },
+  // 인도 표준국(2026-12-09, 86단계): Scheme-I 의무 인증 제품 표(약 1.7MB, 12.7초) + Upcoming QCOs 표 각 1번(하루 2번, 2.5초 간격).
+  // robots.txt 는 /wp-admin/ 만 막음. ?lang=en 을 붙인다(없으면 힌디어 화면으로 302). 연도와 상관없이 표 전부를 기준으로(화학부 목록과 같음)
+  { source: "in-bis", country: "IN", countryKo: "인도", siteKo: "인도 표준국(BIS)", lang: "en", kind: "list", gapMs: 2500, concurrency: 1, maxRequests: 6, home: "https://www.bis.gov.in/", allYears: true, timeoutMs: 90_000 },
 ];
 
 export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(
@@ -378,6 +382,11 @@ export type ListOptions = {
    * null(기록 없음, 첫날) = 지금 목록을 모두 "이미 본 것"으로 채우고 본문은 열지 않는다. 없으면(undefined) CLP 감시를 하지 않는다
    */
   clpSeen?: string[] | null;
+  /**
+   * 베트남 전자관보 시행일(2026-12-10, 9단계): 어댑터가 시행일 처리 결과·실패 원인을 한 줄씩 넣는다(실행 기록 note 에 붙음, 오류로 세지 않음).
+   * 매일 확인의 목록 1쪽 요청이 실패해도 RSS 수집은 그대로 돌려준다
+   */
+  effectiveLog?: string[];
 };
 
 /**
@@ -426,6 +435,11 @@ export interface OverseasSiteAdapter {
   clpAmendments?(client: PoliteClient): Promise<OverseasDoc[]>;
   /** EU CLP(68단계): 법령 하나의 영어 본문 HTML(CELLAR 자원 주소, 1번) → 글자 줄(표는 행마다 칸을 " | "). 본문은 저장하지 않는다. HTML 이 아니면 null */
   fetchActLines?(client: PoliteClient, celex: string): Promise<string[] | null>;
+  /**
+   * 베트남 전자관보(2026-12-10, 9단계): 게재 문서 목록 N쪽 1번(10건). 문서마다 시행일 칸(Hiệu lực)과 쪽의 가장 늦은 발행일.
+   * 올해 이력 쪽 넘김과 기존 줄 시행일 채우기(--backfill-effective)가 같이 쓴다
+   */
+  listPage?(client: PoliteClient, n: number): Promise<{ docs: OverseasDoc[]; newestIssuedOn: string | null; effective: Map<string, { raw: string | null; date: string | null }> }>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }

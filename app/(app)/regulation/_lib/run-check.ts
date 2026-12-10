@@ -35,11 +35,12 @@ import type { ChemBaseline, ChemSource } from "./chem-baseline";
 import { buildCustomsBaseline } from "./customs-baseline";
 import type { CustomsBaseline } from "./customs-baseline";
 import { getCatalogAdapter, HS_CODE_DATASET_ID, STD_NAME_DATASET_ID } from "../_adapters/data-go-kr-catalog";
-import { hsAllCodes, hsStdNames } from "./hs-files";
-import { HS_LIST, isNewer } from "./hs-codes";
-import { alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
+import { hsFileUnder, hsKnownCodes, hsListInfo } from "./hs-files";
+import { isNewer, loadHsList } from "./hs-codes";
+import { HS_UPLOAD_HINT } from "../_components/banner-rules";
+import { activeCodes, alertsOffItemNos, hsCodeIssues, itemsForLookup, loadItemSettings } from "./item-settings";
 import type { ItemSetting } from "./item-settings";
-import { baseItemList, loadItemList } from "./item-list";
+import { baseItemList, loadCustomItems, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
 import { hsCodeChanges, hsGoneAdvice, newHsCodeChanges } from "./hs-check";
 import * as check from "./regulation-check";
@@ -52,6 +53,19 @@ import type { RevisionCause } from "./law-check";
 import { loadOverseasAlertDocs, overseasMailSince } from "./overseas-screen";
 import type { DbLawRow } from "./law-check";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
+import {
+  STRATEGIC_OPEN_FAIL_NOTE,
+  STRATEGIC_RULE,
+  STRATEGIC_RUN_SOURCE,
+  loadStrategicHits,
+  loadStrategicState,
+  stateNote,
+  strategicChanges,
+  strategicDiff,
+  toStrategicState,
+  type StrategicState,
+} from "./strategic-goods";
+import { FEED_OPEN_FAIL_NOTE, FEED_RULE, FEED_TABLE_LABEL, feedChanges, feedDiff, feedItemHits, loadFeedTable } from "./feed-inspection";
 import { QUOTA_TABLE_LABEL, TARIFF_QUOTA_LAW, loadQuotaHits, quotaChangeNotice, quotaRevisionDecision } from "./tariff-quota";
 import { DESIGNATION_RUN_SOURCE, checkDesignations, designationNote, loadDesignationState, newDesignationChanges } from "./chem-designation";
 import { loadLawItems } from "./law-items";
@@ -68,8 +82,17 @@ import { getAgencyNoticesAdapter } from "../_adapters/agency-notices";
 import { AGENCY_RUN_SOURCE, agencyDailySince, applyAgencyNotices, fetchAgencyDaily, planAgencyNotices } from "./agency-notices";
 import type { RunRecord } from "./failure-streak";
 import { getGazetteAdapter } from "../_adapters/gazette";
-import { applyGazette, fetchGazetteDaily, planGazette } from "./gazette";
+import { applyGazette, fetchGazetteDaily, gazetteDailyRange, planGazette } from "./gazette";
+import { applyGazetteNotices, gazetteNoticeAlerts, planGazetteNotices } from "./gazette-notices";
+import { loadSupplyAnnexHits, runSupplyWatch, supplyAnnexChanges } from "./supply-watch";
+import { loadSupplyState } from "./supply-state";
+import { SUPPLY_RUN_SOURCE, SUPPLY_WATCHED, supplyStateNote, type SupplyState } from "./supply-view";
 import { GAZETTE_RUN_SOURCE } from "./gazette-view";
+import { getMfdsBoardAdapter } from "../_adapters/mfds-board";
+import { applyMfds, fetchMfdsRss, mfdsDailySince, mfdsItems, planMfds } from "./mfds-posts";
+import { IMPFOOD_RUN_SOURCE, MFDS_RUN_SOURCE } from "./mfds-view";
+import { getImpfoodAdapter } from "../_adapters/impfood";
+import { applyImpfood, fetchImpfoodDaily, impfoodDailySince, lastSeenNote, loadLastSeen, planImpfood } from "./impfood";
 
 export type RunOptions = {
   dryRun?: boolean;
@@ -420,11 +443,14 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 
   // ---- 4-1. 점검: HS 코드가 목록에 있는지, 새 HS부호 파일이 올라왔는지 (실패해도 비교는 계속) ----
-  const hsList = opts.testHsMissing
-    ? { ...HS_LIST, rows: HS_LIST.rows.filter((r) => r.code !== opts.testHsMissing) }
-    : HS_LIST;
-  const sourceModified = opts.testSourceModified ?? HS_LIST.sourceModified;
-  const hsIssues = hsCodeIssues(settings, items, hsList, await hsAllCodes()); // hs-codes.json 밖 번호는 전체 목록으로(40단계)
+  // 76단계: HS 목록은 DB 지금 판(우리 품목 6자리 아래만 + 그 밖 번호는 있는지만 묻기). 지금 판이 없거나 실패하면 저장소 JSON(비상용)
+  const hsT0 = Date.now();
+  const hsLoaded = await loadHsList(db, items);
+  const hsList = opts.testHsMissing ? { ...hsLoaded, rows: hsLoaded.rows.filter((r) => r.code !== opts.testHsMissing) } : hsLoaded;
+  const sourceModified = opts.testSourceModified ?? hsList.sourceModified;
+  const activeAll = items.flatMap((it) => activeCodes(it, settings.get(it.no)));
+  const known = opts.testHsMissing ? new Set([...(await hsKnownCodes(activeAll))].filter((c) => c !== opts.testHsMissing)) : await hsKnownCodes(activeAll);
+  const hsIssues = hsCodeIssues(settings, items, hsList, known);
   const notices: string[] = [];
   const noteParts: string[] = [];
   log("");
@@ -432,7 +458,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   if (opts.testHsMissing) log(`(시험: HS 목록에서 ${opts.testHsMissing} 을 메모리 안에서만 뺐습니다)`);
   if (opts.testSourceModified) log(`(시험: 목록을 만든 파일의 수정일을 메모리 안에서만 ${opts.testSourceModified} 로 바꿨습니다)`);
   if (hsIssues.length === 0) {
-    log(`HS 코드: 지금 조회할 코드가 모두 HS 목록(${HS_LIST.source})에 있습니다.`);
+    log(`HS 코드: 지금 조회할 코드가 모두 HS 목록(${hsList.source}${hsList.fromDb ? ", DB 지금 판" : ", 저장소 JSON"})에 있습니다.`);
   } else {
     const text = `HS 코드 확인 필요: ${hsIssues.map((i) => `${i.itemNo}번 ${i.code}`).join(", ")}`;
     log(text);
@@ -440,7 +466,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     noteParts.push(text);
     // HS 코드 변경 줄(53단계): 없어지거나 나뉜 코드마다 변경 내역 한 줄(같은 줄이 이미 있으면 넣지 않음). 아래 저장(applyPlan)에서 함께 넣는다
     try {
-      const fileCodes = new Set([...hsList.rows.map((r) => r.code), ...(await hsAllCodes())]);
+      // 나뉨 판단은 앞 8자리가 같은 번호만 보면 된다(목록 전체를 읽지 않음, 76단계)
+      const near = await Promise.all([...new Set(hsIssues.map((i) => i.code.slice(0, 8)))].map((p) => hsFileUnder(p, 200)));
+      const fileCodes = new Set([...hsList.rows.map((r) => r.code), ...near.flat().map((r) => r.code)].filter((c) => c !== opts.testHsMissing));
       const fresh = hsCodeChanges(hsIssues, fileCodes, sourceModified ?? null);
       const hsLines = db ? await newHsCodeChanges(db, fresh) : fresh;
       for (const c of hsLines) log(`  HS 코드 변경 줄: ${c.item_no}. ${c.name_ko} | ${c.before_value} → ${c.after_value}`);
@@ -456,9 +484,9 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     const info = await getCatalogAdapter(!isReal).getDataset(HS_CODE_DATASET_ID);
     log(`HS부호 파일: 포털 수정일 ${info.modified} / 목록을 만든 파일 수정일 ${sourceModified ?? "모름"}`);
     if (isNewer(info.modified, sourceModified)) {
-      const text = `새 HS부호 파일이 올라왔어요 (수정일 ${info.modified}). 목록을 갱신해 주세요.`;
+      const text = `새 HS부호 파일이 올라왔어요 (수정일 ${info.modified}). ${HS_UPLOAD_HINT}`;
       log(text);
-      notices.push(text);
+      notices.push(`${text} 받는 곳: https://www.data.go.kr/data/15049722/fileData.do`); // 76-2b
       noteParts.push(`새 HS부호 파일(수정일 ${info.modified})`);
     }
   } catch (e) {
@@ -468,13 +496,13 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
   // 표준품명 파일(15049721, 40단계): 같은 모양으로 포털 새 파일을 알린다
   try {
-    const std = await hsStdNames();
+    const std = (await hsListInfo()).std; // 76단계: 지금 판의 원본 수정일(비상용이면 JSON 값)
     const info = await getCatalogAdapter(!isReal).getDataset(STD_NAME_DATASET_ID);
     log(`표준품명 파일: 포털 수정일 ${info.modified} / 목록을 만든 파일 수정일 ${std.sourceModified ?? "모름"}`);
     if (isNewer(info.modified, std.sourceModified)) {
-      const text = `새 표준품명 파일이 올라왔어요 (수정일 ${info.modified}). 목록을 갱신해 주세요.`;
+      const text = `새 표준품명 파일이 올라왔어요 (수정일 ${info.modified}). ${HS_UPLOAD_HINT}`;
       log(text);
-      notices.push(text);
+      notices.push(`${text} 받는 곳: https://www.data.go.kr/data/15049721/fileData.do`); // 76-2b
       noteParts.push(`새 표준품명 파일(수정일 ${info.modified})`);
     }
   } catch (e) {
@@ -482,6 +510,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`표준품명 파일 수정일 확인 실패(비교는 계속): ${msg}`);
     noteParts.push("표준품명 수정일 확인 실패");
   }
+
+  log(`HS 목록 확인 ${((Date.now() - hsT0) / 1000).toFixed(1)}초(${hsList.fromDb ? "DB 지금 판" : "저장소 JSON"})`);
 
   // ---- 5. 저장 ----
   let dbWritten = false;
@@ -527,7 +557,11 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   const gazette = await runGazetteStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
   // ---- 5-1-1-4. 유해화학물질 지정 고시(국가법령정보, 2026-12-07 50단계 3). 판 검색 3번, 바뀐 날만 목록 파일. 우리 품목 지정·해제만 변경 내역·메일 ----
   const designation = await runDesignationStep({ db, dryRun, startedAt, log, items });
-  const allChanges = [...changes, ...law.changes, ...designation.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges];
+  // ---- 5-1-1-5. 식약처 공지·공고·국외법령 RSS(2026-12-09 77단계). RSS 3번. 우리 품목이 제목·요약에 나온 공지·공고만 변경 내역·메일 ----
+  const mfds = await runMfdsStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
+  // ---- 5-1-1-6. 수입식품정보마루(2026-12-09 78단계). 목록 4번 + 새 글 상세. 우리 품목이 제목·대상 줄·제품명에 든 글만 변경 내역·메일 ----
+  const impfood = await runImpfoodStep({ db, dryRun, startedAt, log, items, progress: opts.progress });
+  const allChanges = [...changes, ...law.changes, ...designation.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges, ...mfds.changes, ...impfood.changes];
 
   // ---- 5-1-2. 입법예고·행정예고 (국민참여입법센터, 2026-12-04). 실패해도 계속한다. 연속 실패 세기(5-2)에는 넣지 않는다 ----
   const noticeStep = await runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress });
@@ -580,7 +614,11 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     // 알림 꺼진 품목의 변경 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
     const alertChanges = allChanges.filter((c) => c.item_no == null || !alertsOff.has(c.item_no));
     // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
-    const lawNotices = [...noticeStep.newNotices, ...agency.newNotices];
+    // 83단계: 관보 예고도. 같은 예고(종류·법령·예고명)가 둘 다에 있으면 마감일을 아는 쪽 하나만(저장하는 실행은 관보 단계가 먼저 돌아 법제처 쪽이 "채움"이 된다)
+    const noticeKey = (n: AlertLawNotice) => `${n.kind}|${n.lawName ?? ""}|${n.title.replace(/[「」｢｣\s]/g, "")}`;
+    const lawNotices = [...noticeStep.newNotices, ...agency.newNotices, ...gazette.newNotices].filter(
+      (n, i, all) => all.findIndex((x) => noticeKey(x) === noticeKey(n)) === i,
+    );
     const lawItems =
       db && (alertChanges.some((c) => c.source === "law") || lawNotices.length > 0) ? await loadLawItems(db).catch(() => undefined) : undefined;
     // 타법개정 판(53단계): 바뀌게 한 법령을 찾는다(그런 줄마다 목록 1번). 실패하면 "다른 법 개정에 따라 바뀜"만
@@ -689,6 +727,31 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   } else if (db) {
     log(`  regulation-law: ${lawNote} (저장하지 않음)`);
   }
+  // 84단계: 매점매석·긴급수급조정 고시 감시 상태(본 ID·적용시한). 쓰는 실행마다 1줄(실패도). 3일 연속 실패면 알림(failure-streak.ts)
+  if ((law.supplyState || law.supplyError) && db && !dryRun && law.mode === "real") {
+    await recordCollectionRun({
+      source: SUPPLY_RUN_SOURCE,
+      startedAt,
+      success: !law.supplyError,
+      error: law.supplyError,
+      itemCount: law.supplyState?.knownIds.length ?? 0,
+      note: law.supplyState ? supplyStateNote(law.supplyState) : "매점매석 고시 확인 실패",
+    });
+    log(`collection_runs에 ${SUPPLY_RUN_SOURCE} 1줄 기록했습니다.`);
+  }
+  // 82단계: 전략물자 별표를 읽은 날(판이 바뀐 날·처음)만 마지막 결과를 남긴다(품목 상세가 읽음). 실패도 남긴다(다음 실행이 다시 읽음)
+  if ((law.strategicState || law.strategicError) && db && !dryRun && law.mode === "real") {
+    const st = law.strategicState;
+    await recordCollectionRun({
+      source: STRATEGIC_RUN_SOURCE,
+      startedAt,
+      success: Boolean(st) && st!.unreadable.length === 0,
+      error: law.strategicError ?? (st?.unreadable.join("\n") || undefined),
+      itemCount: st?.hits.length ?? 0,
+      note: st ? stateNote(st) : "전략물자 별표 확인 실패",
+    });
+    log(`collection_runs에 ${STRATEGIC_RUN_SOURCE} 1줄 기록했습니다.`);
+  }
   // 기관 행정예고: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts)
   // 전자관보: 쓰는 실행만 기록한다(실패도). 3일 연속 실패 팝업·메일에 들어간다(failure-streak.ts). 샘플(키 없음)은 기록하지 않는다.
   // 식품첨가물공전(60단계): 받은 날만 기록(성공·실패). 받지 않는 날은 기록하지 않는다(일주일 간격 판단이 지난 성공 기록을 본다)
@@ -709,6 +772,18 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     log(`collection_runs에 ${GAZETTE_RUN_SOURCE} 1줄 기록했습니다.`);
   } else if (db) {
     log(`  ${GAZETTE_RUN_SOURCE}: ${gazette.note} (저장하지 않음)`);
+  }
+  if (impfood.record) {
+    await recordCollectionRun({ source: IMPFOOD_RUN_SOURCE, startedAt, success: impfood.success, error: impfood.errorText, itemCount: impfood.found, note: impfood.note });
+    log(`collection_runs에 ${IMPFOOD_RUN_SOURCE} 1줄 기록했습니다.`);
+  } else if (db) {
+    log(`  ${IMPFOOD_RUN_SOURCE}: ${impfood.note} (저장하지 않음)`);
+  }
+  if (mfds.record) {
+    await recordCollectionRun({ source: MFDS_RUN_SOURCE, startedAt, success: mfds.success, error: mfds.errorText, itemCount: mfds.found, note: mfds.note });
+    log(`collection_runs에 ${MFDS_RUN_SOURCE} 1줄 기록했습니다.`);
+  } else if (db) {
+    log(`  ${MFDS_RUN_SOURCE}: ${mfds.note} (저장하지 않음)`);
   }
   if (agency.record) {
     await recordCollectionRun({ source: AGENCY_RUN_SOURCE, startedAt, success: agency.success, error: agency.errorText, itemCount: agency.found, note: agency.note });
@@ -798,6 +873,12 @@ type LawStepResult = {
   quotaNotice?: string;
   /** 할당관세 규정 별표를 읽지 못함(54단계): 실행 기록 오류 줄 "할당관세 규정 별표: …" + 그날 메일 "확인할 것" */
   quotaFailure?: string;
+  /** 82단계: 이번에 읽은 전략물자 별표 결과(판이 바뀐 날·처음만). 쓰는 실행이면 실행 기록 regulation-strategic 에 남긴다 */
+  strategicState?: StrategicState;
+  strategicError?: string;
+  /** 84단계: 매점매석·긴급수급조정 고시 감시 상태(쓰는 실행이면 실행 기록 regulation-supply 에 남긴다) */
+  supplyState?: SupplyState;
+  supplyError?: string;
 };
 
 /**
@@ -815,7 +896,7 @@ async function runLawStep(ctx: {
   startedAt: Date;
   log: (line: string) => void;
   progress?: (text: string) => void;
-  items: readonly { no: number; nameKo: string; hs6: string; cas: string }[]; // 할당관세 별표 비교(53단계), 개정 이유 품목 표시(70단계)
+  items: readonly ListItem[]; // 할당관세 별표 비교(53단계), 개정 이유 품목 표시(70단계), 전략물자 별표(82단계: 영문 이름 칸까지)
 }): Promise<LawStepResult> {
   const { db, dryRun, simulate, startedAt, log } = ctx;
   const adapter = getLawAdapter();
@@ -925,6 +1006,91 @@ async function runLawStep(ctx: {
         }
       }
     }
+    // 80단계: 사료검사기준 개정 → 앞 판·새 판 [별표 5] 수입신고대상 사료의 품목에서 우리 품목 HS 가 새로 생기거나 빠졌는지(feed-inspection.ts,
+    // 본문 조회 2번 + pdf 2번). "고시 개정" 줄은 그대로 두고 비교 줄을 더한다. 별표를 못 열면 "고시 개정" 줄 둘째 줄에 원문 확인 안내만
+    const fi = plan.changes.find((c) => c.source === "law" && c.name_ko === FEED_RULE);
+    const fu = plan.update.find((u) => u.version.name === FEED_RULE && u.changed);
+    const fOld = fu ? existing.find((r) => r.id === fu.id) : undefined;
+    if (fi && fu && fOld && adapter.source === "real") {
+      try {
+        const before = feedItemHits(await loadFeedTable(adapter, fOld.versionKey), ctx.items);
+        const after = feedItemHits(await loadFeedTable(adapter, fu.version.versionKey), ctx.items);
+        const extra = feedChanges(feedDiff(before, after), fu.version);
+        plan.changes.push(...extra);
+        log(`${FEED_TABLE_LABEL}: 앞 판 우리 품목 ${before.length}줄 → 새 판 ${after.length}줄, 변경 ${extra.length}줄`);
+      } catch (e) {
+        fi.after_value = withLawNote(String(fi.after_value ?? ""), FEED_OPEN_FAIL_NOTE);
+        log(`${FEED_TABLE_LABEL}를 열지 못해 "고시 개정" 줄에 원문 확인 안내만 붙입니다: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)}`);
+      }
+    }
+    // 82단계: 전략물자수출입고시 개정 → 새 판·앞 판 별표 1(색인)·2·2의2·3 을 읽어 우리 품목의 추가·해제·조건 변경(strategic-goods.ts, 판이 바뀐 날만).
+    // 별표 2·2의2·3 중 못 읽은 것이 있으면 "고시 개정" 줄 둘째 줄에 원문 확인 안내만. 마지막으로 읽은 결과는 실행 기록(regulation-strategic)에 남겨 품목 상세가 쓴다.
+    // 결과가 한 번도 없으면(배포 뒤 처음) 지금 판을 한 번 읽어 기준만 남긴다(변경 내역 없음). 판이 그대로면 요청 없음
+    if (adapter.source === "real" && db) {
+      const si = plan.changes.find((c) => c.source === "law" && c.name_ko === STRATEGIC_RULE);
+      const su = plan.update.find((u) => u.version.name === STRATEGIC_RULE && u.changed);
+      const sOld = su ? existing.find((r) => r.id === su.id) : undefined;
+      try {
+        if (si && su && sOld) {
+          const after = await loadStrategicHits(adapter, su.version.versionKey, ctx.items);
+          result.strategicState = toStrategicState(after, su.version);
+          const before = await loadStrategicHits(adapter, sOld.versionKey, ctx.items);
+          if (after.unreadable.length || before.unreadable.length) {
+            si.after_value = withLawNote(String(si.after_value ?? ""), STRATEGIC_OPEN_FAIL_NOTE);
+            log(`전략물자 별표를 못 읽어 "고시 개정" 줄에 원문 확인 안내만 붙입니다: ${[...before.unreadable, ...after.unreadable].join(" / ").slice(0, 300)}`);
+          } else {
+            const extra = strategicChanges(strategicDiff(before.hits, after.hits), su.version);
+            plan.changes.push(...extra);
+            log(`전략물자 별표: 앞 판 우리 품목 ${before.hits.length}줄 → 새 판 ${after.hits.length}줄, 변경 ${extra.length}줄${after.indexMissing ? " (색인 못 읽음: 별표 2 번호 확인 못 함)" : ""}`);
+          }
+        } else if (!(await loadStrategicState(db))) {
+          const cur = fetched.found.find((f) => f.version.name === STRATEGIC_RULE)?.version;
+          if (cur && /^\d+$/.test(cur.versionKey)) {
+            const r = await loadStrategicHits(adapter, cur.versionKey, ctx.items);
+            result.strategicState = toStrategicState(r, cur);
+            log(`전략물자 별표 기준(처음): 제${cur.promulgationNo}호 우리 품목 ${r.hits.length}줄${r.unreadable.length ? `, 못 읽음 ${r.unreadable.join(" / ")}` : ""}`);
+          }
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (si) si.after_value = withLawNote(String(si.after_value ?? ""), STRATEGIC_OPEN_FAIL_NOTE);
+        result.strategicError = msg.slice(0, 1000);
+        // 판이 바뀐 날 실패: 새 판 번호로 "못 읽음" 결과를 남겨 품목 상세가 앞 판 결과 대신 수동 값 + 원문 확인을 보이게(별표를 못 연 날과 같음).
+        // 처음(기준) 실패는 결과를 남기지 않아 다음 실행이 다시 읽는다
+        if (si && su) result.strategicState = { versionNo: su.version.promulgationNo, promulgatedOn: su.version.promulgatedOn, hits: [], unreadable: [`확인 실패: ${msg.slice(0, 200)}`], indexMissing: false };
+        log(`전략물자 별표 확인 실패(고시 개정 줄에 원문 확인 안내): ${msg.slice(0, 200)}`);
+      }
+    }
+    // 84단계: 매점매석·긴급수급조정 고시(supply-watch.ts). 키워드 현행 검색 2번(새 고시), 판이 바뀐 감시 고시만 부칙(적용시한)·별표(우리 품목 추가·해제)
+    if (adapter.source === "real" && db) {
+      const keys = SUPPLY_WATCHED.map((w) => w.lawKey);
+      const watched = fetched.found.filter((f) => f.watch.lawKey && keys.includes(f.watch.lawKey)).map((f) => f.version);
+      const changedUpd = plan.update.filter((u) => u.changed && keys.includes(u.version.lawKey));
+      try {
+        for (const u of changedUpd) {
+          const old = existing.find((r) => r.id === u.id);
+          const row = plan.changes.find((c) => c.source === "law" && c.name_ko === u.version.name);
+          if (!old || !row) continue;
+          try {
+            const before = await loadSupplyAnnexHits(adapter, old.versionKey, ctx.items);
+            const after = await loadSupplyAnnexHits(adapter, u.version.versionKey, ctx.items);
+            const extra = supplyAnnexChanges(u.version.name, before.hits, after.hits, u.version);
+            plan.changes.push(...extra);
+            log(`${u.version.name} 별표: 앞 판 우리 품목 ${before.hits.length} → 새 판 ${after.hits.length}, 변경 ${extra.length}줄`);
+          } catch (e) {
+            row.after_value = withLawNote(String(row.after_value ?? ""), STRATEGIC_OPEN_FAIL_NOTE);
+            log(`${u.version.name} 별표를 못 열어 "고시 개정" 줄에 원문 확인 안내만: ${(e instanceof Error ? e.message : String(e)).slice(0, 150)}`);
+          }
+        }
+        const r = await runSupplyWatch(adapter, ctx.items, await loadSupplyState(db), watched, changedUpd.map((u) => u.version.lawKey), fetched.searched);
+        plan.changes.push(...r.changes);
+        result.supplyState = r.state;
+        for (const l of r.log) log(l);
+      } catch (e) {
+        result.supplyError = (e instanceof Error ? e.message : String(e)).slice(0, 1000);
+        log(`매점매석·긴급수급조정 고시 확인 실패(다른 확인은 계속): ${result.supplyError.slice(0, 200)}`);
+      }
+    }
     result.changes = plan.changes;
     if (plan.firstRun) {
       result.baselineSaved = plan.insert.length;
@@ -977,7 +1143,7 @@ type AgencyStepResult = { newNotices: AlertLawNotice[]; found: number; record: b
 /** 식약처·관세청 첫 쪽, 농진청 "행정예고" 검색 첫 쪽(agency-notices.ts). 기관 하나가 막혀도 나머지는 계속, 실패는 기록. 오류는 밖으로 던지지 않는다 */
 // ---- 전자관보 단계(2026-12-05, 37단계) ----
 
-type GazetteStepResult = { mailChanges: Change[]; found: number; record: boolean; success: boolean; errorText?: string; note: string };
+type GazetteStepResult = { mailChanges: Change[]; newNotices: AlertLawNotice[]; found: number; record: boolean; success: boolean; errorText?: string; note: string };
 
 /**
  * 전자관보 "관보 목록 정보" 전날~오늘 발행분 1번(gazette.ts). 고른 공고 중 새 줄만 표·변경 내역에 넣고(dry-run 이 아니면),
@@ -992,7 +1158,7 @@ async function runGazetteStep(ctx: {
   progress?: (text: string) => void;
 }): Promise<GazetteStepResult> {
   const { db, dryRun, startedAt, log } = ctx;
-  const out: GazetteStepResult = { mailChanges: [], found: 0, record: false, success: true, note: "" };
+  const out: GazetteStepResult = { mailChanges: [], newNotices: [], found: 0, record: false, success: true, note: "" };
   const adapter = getGazetteAdapter();
   log("");
   log(`== 전자관보 (관보 목록 정보${adapter.source === "real" ? "" : ", 샘플 — REGULATION_DATA_GO_KR_KEY 없음"})`);
@@ -1005,17 +1171,31 @@ async function runGazetteStep(ctx: {
   const t0 = Date.now();
   try {
     ctx.progress?.("전자관보 조회 중");
-    const got = await fetchGazetteDaily(adapter, seoulDate(startedAt));
+    // 83단계: 마지막으로 성공한 날 ~ 오늘(앞 날짜를 버리지 않고 쪽을 나눠 다 받음, 최대 60일). 같은 관보·예고는 관보 번호·공고번호로 걸러 두 번 넣지 않는다.
+    // 60일을 넘게 쉬었으면 최근 60일만 받고 빠진 기간을 note 에 남긴다(화면 "관보를 ○월 ○일부터 받지 못했습니다")
+    const today = seoulDate(startedAt);
+    const range = await gazetteDailyRange(db, today);
+    const from = range.from;
+    const got = await fetchGazetteDaily(adapter, today, from);
     const plan = await planGazette(db, got, ctx.items);
+    // 83단계: 같은 목록의 입법·행정예고(감시 법령·고시, 덤핑방지관세 품목). 법제처 API 가 막혀도 이쪽은 저장한다
+    const np = await planGazetteNotices(db, got, adNoticeMatcher(await loadAdItemIndex(db)));
+    const nn = (a: string) => np.lines.filter((l) => l.action === a).length;
     out.found = plan.lines.length;
-    out.note = `받은 관보 ${got.length} / 고른 공고 ${plan.lines.length} / 새로 ${plan.changes.length}(메일 ${plan.mailChanges.length}) / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초`;
+    out.note =
+      `${from}~${today} 받은 관보 ${got.length} / 고른 공고 ${plan.lines.length} / 새로 ${plan.changes.length}(메일 ${plan.mailChanges.length})` +
+      ` / 예고 걸림 ${np.lines.length}(새로 ${nn("새로")} · 있음 ${nn("있음")} · 정정 ${nn("정정")}) / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초` +
+      (range.missed ? ` / 빠진 기간 ${range.missed.from}~${range.missed.to}` : "");
     log(out.note);
     for (const l of plan.lines.filter((x) => x.isNew)) log(`  새 공고: ${l.item.publishedOn} | ${l.item.title} | ${l.decision.terms.join(", ")}`);
+    for (const l of np.lines.filter((x) => x.action !== "있음")) log(`  예고(${l.action}): ${l.item.publishedOn} | ${l.t.kind}예고 | ${l.law.name} | ${l.t.inner}${l.attachedTo ? ` → ${l.attachedTo}` : ""}`);
     out.mailChanges = plan.mailChanges;
+    out.newNotices = gazetteNoticeAlerts(np);
     if (canWrite) {
       out.record = true;
       const r = await applyGazette(db, plan, startedAt);
-      log(`전자관보 공고를 저장했습니다(새로 ${r.inserted}, 확인만 ${r.touched}).`);
+      const n = await applyGazetteNotices(db, np, startedAt);
+      log(`전자관보 공고를 저장했습니다(새로 ${r.inserted}, 확인만 ${r.touched}, 예고 새로 ${n}).`);
     }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -1024,6 +1204,7 @@ async function runGazetteStep(ctx: {
     out.errorText = msg.slice(0, 4000);
     out.note = "전자관보 확인 실패";
     out.mailChanges = [];
+    out.newNotices = [];
     out.record = canWrite;
   }
   return out;
@@ -1134,6 +1315,130 @@ async function runAgencyNoticesStep(ctx: {
     out.errorText = msg.slice(0, 4000);
     out.note = "기관 행정예고 확인 실패";
     out.newNotices = [];
+    out.record = canWrite;
+  }
+  return out;
+}
+
+// ---- 식약처 공지·공고·국외법령 단계(2026-12-09, 77단계) ----
+
+type MfdsStepResult = { changes: Change[]; found: number; record: boolean; success: boolean; errorText?: string; note: string };
+
+/**
+ * 식약처 RSS 3개(mfds-posts.ts). 최근 MFDS_DAILY_DAYS 일 글 중 우리 품목 이름·CAS·HS 가 제목·요약에 든 글만 변경 내역(공지·공고)·메일에 넣는다.
+ * 국외법령은 고르기만(저장 안 함). 한 게시판이 실패해도 나머지는 계속, 실패는 기록. 오류는 밖으로 던지지 않는다.
+ */
+async function runMfdsStep(ctx: {
+  db: ReturnType<typeof createSupabaseAdminClient> | null;
+  dryRun: boolean;
+  startedAt: Date;
+  log: (line: string) => void;
+  items: ListItem[];
+  progress?: (text: string) => void;
+}): Promise<MfdsStepResult> {
+  const { db, dryRun, startedAt, log } = ctx;
+  const out: MfdsStepResult = { changes: [], found: 0, record: false, success: true, note: "" };
+  log("");
+  log("== 식약처 공지·공고·국외법령 (누리집 RSS)");
+  if (!db) {
+    log("DB 없이 실행해서 건너뜁니다.");
+    out.note = "건너뜀(DB 없음)";
+    return out;
+  }
+  const canWrite = !dryRun;
+  const t0 = Date.now();
+  const adapter = getMfdsBoardAdapter();
+  try {
+    ctx.progress?.("식약처 공지·공고 조회 중");
+    const f = await fetchMfdsRss(adapter);
+    const items = mfdsItems(ctx.items, await loadCustomItems(db));
+    const plan = await planMfds(db, f.posts, items, mfdsDailySince(startedAt));
+    out.found = plan.lines.filter((l) => l.hits.length).length;
+    out.note =
+      `받은 글 공지 ${plan.received.ntc0003} · 공고 ${plan.received.ntc0004} · 국외법령 ${plan.received.food0001} / 품목 걸림 ${out.found} / 겹침 ${plan.duplicates.length}` +
+      ` / 새로 ${plan.changes.length} / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초`;
+    log(out.note);
+    for (const e of f.errors) log(`  실패: ${e}`);
+    for (const l of plan.lines.filter((x) => x.hits.length)) log(`  ${l.post.postedOn} | ${l.post.title} | ${l.hits.map((h) => h.nameKo).join(", ")}${l.duplicateOf ? " (겹침)" : ""}`);
+    out.changes = plan.changes;
+    if (f.errors.length) {
+      out.success = false;
+      out.errorText = f.errors.join("\n").slice(0, 4000);
+    }
+    if (canWrite) {
+      out.record = true;
+      const n = await applyMfds(db, plan, startedAt);
+      log(`식약처 글을 변경 내역에 저장했습니다(새로 ${n}줄).`);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`식약처 확인 실패(다른 확인은 계속): ${msg}`);
+    out.success = false;
+    out.errorText = msg.slice(0, 4000);
+    out.note = "식약처 확인 실패";
+    out.changes = [];
+    out.record = canWrite;
+  }
+  return out;
+}
+
+// ---- 수입식품정보마루 단계(2026-12-09, 78단계) ----
+
+/**
+ * 통관단계 검사지시 2쪽·수입금지제품 1쪽·수입식품 부적합(식품첨가물) 1쪽 + 새 글 상세(impfood.ts). 우리 품목이 제목·대상 줄(부적합은 제품명·품목명)에
+ * 든 글만 변경 내역·메일에 넣는다. 실행 기록 note 에 마지막 글 번호를 남겨 다음 실행이 새 글만 상세를 연다. 오류는 밖으로 던지지 않는다.
+ */
+async function runImpfoodStep(ctx: {
+  db: ReturnType<typeof createSupabaseAdminClient> | null;
+  dryRun: boolean;
+  startedAt: Date;
+  log: (line: string) => void;
+  items: ListItem[];
+  progress?: (text: string) => void;
+}): Promise<MfdsStepResult> {
+  const { db, dryRun, startedAt, log } = ctx;
+  const out: MfdsStepResult = { changes: [], found: 0, record: false, success: true, note: "" };
+  log("");
+  log("== 수입식품정보마루 (통관단계 검사지시·수입금지제품·수입식품 부적합)");
+  if (!db) {
+    log("DB 없이 실행해서 건너뜁니다.");
+    out.note = "건너뜀(DB 없음)";
+    return out;
+  }
+  const canWrite = !dryRun;
+  const t0 = Date.now();
+  const adapter = getImpfoodAdapter();
+  try {
+    ctx.progress?.("수입식품정보마루 조회 중");
+    const lastSeen = await loadLastSeen(db);
+    const f = await fetchImpfoodDaily(adapter, lastSeen, startedAt);
+    const items = mfdsItems(ctx.items, await loadCustomItems(db));
+    const plan = await planImpfood(db, f.posts, items, impfoodDailySince(startedAt));
+    out.found = plan.lines.filter((l) => l.hits.length).length;
+    const opened = f.posts.filter((p) => p.detailRead).length;
+    out.note =
+      `받은 글 ${f.listed.length}(상세 ${opened}) / 품목 걸림 ${out.found} / 겹침 ${plan.duplicates.length} / 새로 ${plan.changes.length}` +
+      ` / 요청 ${adapter.calls()}번 / ${Math.round((Date.now() - t0) / 100) / 10}초 / ${lastSeenNote(f.listed, lastSeen)}`;
+    log(out.note);
+    for (const e of f.errors) log(`  실패: ${e}`);
+    for (const l of plan.lines.filter((x) => x.hits.length)) log(`  ${l.post.postedOn} | ${l.post.title} | ${l.hits.map((h) => h.nameKo).join(", ")}${l.duplicateOf ? " (겹침)" : ""}`);
+    out.changes = plan.changes;
+    if (f.errors.length) {
+      out.success = false;
+      out.errorText = f.errors.join("\n").slice(0, 4000);
+    }
+    if (canWrite) {
+      out.record = true;
+      const n = await applyImpfood(db, plan, startedAt);
+      log(`수입식품정보마루 글을 변경 내역에 저장했습니다(새로 ${n}줄).`);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    log(`수입식품정보마루 확인 실패(다른 확인은 계속): ${msg}`);
+    out.success = false;
+    out.errorText = msg.slice(0, 4000);
+    out.note = "수입식품정보마루 확인 실패";
+    out.changes = [];
     out.record = canWrite;
   }
   return out;

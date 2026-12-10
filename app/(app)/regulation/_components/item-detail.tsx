@@ -5,7 +5,11 @@ import { NOT_APPLICABLE } from "../_lib/chem-baseline";
 import { KTC_INVEST_LABEL, KTC_INVEST_URL } from "../_lib/antidumping-view";
 import { SOURCE_INFO } from "../_lib/change-words";
 import { foodSpecView, ghsView, imdgLine } from "../_lib/chem-extra-view";
-import { ruleItemNames } from "../_lib/law-items";
+import { feedImportNote, ruleItemNames } from "../_lib/law-items";
+import { lawPageUrl } from "../_adapters/law-go-kr";
+
+/** 전략물자수출입고시 원문(국가법령정보센터, 82단계 원문 확인 안내) */
+const STRATEGIC_LAW_URL = lawPageUrl("admrul", "전략물자수출입고시");
 import type { ItemDetail } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { AlertSwitch, ItemSettingsPanel } from "./item-settings-panel";
@@ -110,7 +114,11 @@ export function ItemDetailView({
   adGazette,
   lawLines,
   overseasCount,
+  strategicLine = null,
+  supplyLines = [],
 }: {
+  supplyLines?: { text: string; ended: boolean }[]; // 84단계: 매점매석 금지 고시(끝난 고시는 "적용 끝남", 지금 적용 중으로 보이지 않게)
+  strategicLine?: { text: string; note: string | null } | null; // 82단계: 전략물자 별표(마지막 결과 또는 11/26 수동 값 + 원문 확인)
   d: ItemDetail;
   view: ViewState;
   recent: number;
@@ -125,6 +133,7 @@ export function ItemDetailView({
   // 다른 이름(고시에서 확인한 이름 + 70단계 다른 이름), 짧은 것부터("수산화나트륨 · 수산화나트륨액")
   const otherNames = (ruleItemNames().get(item.no) ?? []).filter((n) => n !== item.nameKo).sort((a, b) => a.length - b.length);
   const hsMissing = d.slots.some((s) => s.enabled && !s.inHsList);
+  const feedNote = feedImportNote(item.no);
   const recentHref = viewHref(view, { tab: "changes", item: item.no, period: 7, from: null, to: null, kind: null, type: null, applies: null, sort: "new" });
   const allHref = viewHref(view, { tab: "changes", item: item.no, period: "all", from: null, to: null, kind: null, type: null, applies: null, sort: "new" });
 
@@ -335,6 +344,43 @@ export function ItemDetailView({
               </table>
             </div>
           </>
+        )}
+        {/* 84단계: 매점매석 금지 고시. 적용시한이 지난 고시는 회색 "적용 끝남"(지금 적용 중으로 보이지 않게) */}
+        {supplyLines.map((l) => (
+          <p key={l.text} className="mt-2 flex flex-wrap items-baseline gap-x-2 border-t border-line-soft pt-2 text-[13px]">
+            <span
+              className={`rounded border px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${l.ended ? "border-line text-muted" : "border-[#367fa1] text-[#367fa1]"}`}
+            >
+              {l.ended ? "적용 끝남" : "적용 중"}
+            </span>
+            <span className={`min-w-0 break-words ${l.ended ? "text-muted" : "text-ink"}`}>{l.text}</span>
+          </p>
+        ))}
+        {/* 82단계: 전략물자수출입고시 별표(수출할 때). 통제번호·해당/조건부. 못 읽은 판이면 수동 값 + 원문 확인 */}
+        {strategicLine && (
+          <div className="mt-2 border-t border-line-soft pt-2 text-[13px] text-ink">
+            <p className="flex flex-wrap items-baseline gap-x-2">
+              <span className="rounded border border-[#367fa1] px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-[#367fa1]">
+                {/조건부/.test(strategicLine.text) ? "확인 필요" : "용도에 따라"}
+              </span>
+              <span className="min-w-0 break-words">{strategicLine.text}</span>
+            </p>
+            {strategicLine.note && (
+              <p className="mt-1 text-[12.5px] break-words text-muted">
+                {strategicLine.note}{" "}
+                <a href={STRATEGIC_LAW_URL} target="_blank" rel="noopener noreferrer" className="font-semibold whitespace-nowrap text-brand-sky hover:underline">
+                  원문 ↗<span className="sr-only"> (새 창에서 열림)</span>
+                </a>
+              </p>
+            )}
+          </div>
+        )}
+        {/* 80단계: 사료검사기준 별표 5 수입신고 대상(세관장확인 표와 따로, 사료로 수입할 때만) */}
+        {feedNote && (
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2 border-t border-line-soft pt-2 text-[13px] text-ink">
+            <span className="rounded border border-[#367fa1] px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-[#367fa1]">용도에 따라</span>
+            <span className="min-w-0 break-words">{feedNote}</span>
+          </p>
         )}
       </Box>
 

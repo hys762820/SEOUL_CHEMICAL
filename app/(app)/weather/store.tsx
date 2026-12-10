@@ -414,7 +414,8 @@ function useWeatherState(data: WeatherData) {
     const r = byKey[it.k];
     const mail = chs.includes("mail");
     // 시·군·구(줄)마다 안내문 한 장. 서버는 수신처의 시·군·구로 골라 보낸다 (맞는 줄이 없으면 시·도 안내문)
-    const pack = (x: Message) => ({ subject: x.subject, title: x.title, lines: [...x.lines, x.source], html: mail ? mailHTML(x, "") : undefined });
+    // sender: 관공서 문자 맨 끝 발신 서명용 (2026-12-10)
+    const pack = (x: Message) => ({ subject: x.subject, title: x.title, lines: [...x.lines, x.source], html: mail ? mailHTML(x, "") : undefined, sender: x.set.sender });
     const bySig: Record<string, ReturnType<typeof pack>> = {};
     for (const row of unitRows(it.k, it.kind)) {
       if (!row.unit) continue;
@@ -433,7 +434,7 @@ function useWeatherState(data: WeatherData) {
       scheduledAt: when ? when.toISOString() : null,
       periodText: r.info.ev ? cal.periodText(r.info.ev) : null,
       // html: 실제 메일 본문 (알림 미리보기의 메일과 같은 모양 · 로고 그림은 메일에서 깨지지 않게 뺌)
-      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && mail ? mailHTML(msg, "") : undefined, bySig },
+      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && mail ? mailHTML(msg, "") : undefined, sender: msg?.set.sender, bySig },
       alertId: alertFor(it.k)?.id ?? null,
       isSample: sample,
     });
