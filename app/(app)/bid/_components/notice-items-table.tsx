@@ -33,7 +33,7 @@ export function NoticeItemsTable({ items, base }: { items: NoticeItemRow[]; base
                   {split && <td className="px-2 py-1.5 text-muted">{item.bid_class_no}번</td>}
                   <td className="px-2 py-1.5">
                     <span className={item.matched_item_id ? "font-bold text-ink" : "text-ink"}>{item.item_name ?? "-"}</span>
-                    {item.matched_item_id && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11px] font-bold text-brand-navy">수집 품목</span>}
+                    {item.matched_item_id && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11px] font-bold text-brand-navy whitespace-nowrap">수집 품목</span>}
                   </td>
                   <td className="px-2 py-1.5 text-muted">{item.spec ?? "-"}</td>
                   <td className="px-2 py-1.5 text-right whitespace-nowrap text-ink">

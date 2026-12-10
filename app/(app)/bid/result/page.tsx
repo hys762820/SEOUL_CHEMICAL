@@ -59,7 +59,7 @@ async function listResultsOfItems(
 
 /** 총액이 아니라 단가로 낸 금액에 다는 딱지 */
 function UnitTag() {
-  return <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted">단가 투찰</span>;
+  return <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted whitespace-nowrap">단가 투찰</span>;
 }
 
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
@@ -218,7 +218,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                           ) : (
                             <>
                               <div className="font-semibold text-ink">
-                                {mineWon && <span className="mr-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11.5px] font-bold text-emerald-800">낙찰</span>}
+                                {mineWon && <span className="mr-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[11.5px] font-bold text-emerald-800 whitespace-nowrap">낙찰</span>}
                                 {mine.rank ? `${formatNumber(mine.rank)}위` : "순위 없음"}
                               </div>
                               <div className="text-[12.5px] text-muted">

@@ -196,7 +196,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <Panel>
           <h2 className="mb-2 flex flex-wrap items-center gap-2 text-[15px] font-extrabold text-ink">
             우리 투찰과 낙찰 비교
-            {mineWon && <span className="rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white">우리 낙찰</span>}
+            {mineWon && <span className="rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white whitespace-nowrap">우리 낙찰</span>}
             {mineInvalid && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11.5px] font-bold text-amber-900">{mine.remark}</span>}
           </h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -360,8 +360,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         ) : (
                           (rank.bidder_name ?? "-")
                         )}
-                        {isWinner && <span className="ml-1.5 rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white">낙찰</span>}
-                        {isMine && <span className="ml-1.5 rounded border border-brand-navy bg-white px-1.5 py-0.5 text-[11.5px] font-bold text-brand-navy">우리</span>}
+                        {isWinner && <span className="ml-1.5 rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white whitespace-nowrap">낙찰</span>}
+                        {isMine && <span className="ml-1.5 rounded border border-brand-navy bg-white px-1.5 py-0.5 text-[11.5px] font-bold text-brand-navy whitespace-nowrap">우리</span>}
                       </td>
                       <td className="px-2 py-2 text-right whitespace-nowrap">{formatWon(rank.bid_amount)}</td>
                       <td className="px-2 py-2 text-right whitespace-nowrap">{formatRate(rank.bid_rate)}</td>

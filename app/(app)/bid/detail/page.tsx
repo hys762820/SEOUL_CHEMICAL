@@ -157,7 +157,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                     <div key={row.bidClassNo}>
                       {notice.basis!.length > 1 && <span className="text-muted">입찰 분류 {row.bidClassNo}: </span>}
                       <b>{formatWon(row.amount)}</b>
-                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted">단위당 단가</span>}
+                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted whitespace-nowrap">단위당 단가</span>}
                       {kind === "unclear" && <span className="ml-1 text-[12.5px] font-semibold text-amber-800">배정예산과 차이가 큽니다. 공고서를 확인하세요.</span>}
                       <span className="ml-1 text-[12.5px] text-muted">
                         {row.rangeLow !== null && row.rangeHigh !== null ? `예비가격 범위 ${row.rangeLow}% ~ +${Math.abs(row.rangeHigh)}%` : ""}

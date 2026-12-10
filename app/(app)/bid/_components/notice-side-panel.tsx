@@ -27,7 +27,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** 항목과 값 두 칸짜리 표. 값은 왼쪽에 붙인다. */
+/**
+ * 항목과 값 두 칸짜리 표. 값은 왼쪽에 붙인다.
+ * 칸 너비를 미리 정하는 표(table-fixed)라 이름 칸 너비를 글자에 맞춰 늘릴 수 없다.
+ * 가장 긴 이름('입찰·계약 방법')이 한 줄에 들어가는 너비로 둔다.
+ */
 function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
   return (
     <div className="overflow-hidden rounded-lg border border-line">
@@ -35,7 +39,7 @@ function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
         <tbody>
           {rows.map(([label, value]) => (
             <tr key={label} className="border-b border-line-soft align-top last:border-b-0">
-              <th scope="row" className="w-px whitespace-nowrap border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left font-medium break-words text-muted">
+              <th scope="row" className="w-[112px] whitespace-nowrap border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left font-medium text-muted">
                 {label}
               </th>
               <td className="px-2.5 py-1.5 font-semibold break-words text-ink">{value}</td>
@@ -142,7 +146,7 @@ function InfoTab({ notice, now }: { notice: NoticeRow; now: Date }) {
                     <div key={row.bidClassNo}>
                       {notice.basis!.length > 1 && <span className="font-normal text-muted">입찰 분류 {row.bidClassNo}: </span>}
                       {formatWon(row.amount)}
-                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted">단위당 단가</span>}
+                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted whitespace-nowrap">단위당 단가</span>}
                       {kind === "unclear" && <div className="text-[12.5px] text-amber-800">배정예산과 차이가 큽니다. 공고서를 확인하세요.</div>}
                     </div>
                   );

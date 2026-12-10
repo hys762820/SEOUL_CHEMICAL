@@ -21,7 +21,7 @@ function ProfitRow({ label, price, result, showTotal }: { label: string; price: 
       </td>
       <td className={`px-2 py-2 text-right whitespace-nowrap ${tone}`}>
         {formatWon(result.perTon)}
-        {result.loss && <span className="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[11.5px] font-bold text-red-700">원가 이하</span>}
+        {result.loss && <span className="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[11.5px] font-bold text-red-700 whitespace-nowrap">원가 이하</span>}
       </td>
       <td className={`px-2 py-2 text-right whitespace-nowrap ${tone}`}>{result.rate.toFixed(1)}%</td>
       {showTotal && <td className={`px-2 py-2 text-right whitespace-nowrap ${tone}`}>{result.total === null ? "-" : formatWon(result.total)}</td>}
@@ -55,7 +55,7 @@ function BasisTable({ points, withRatio }: { points: TrendPoint[]; withRatio: bo
                   <Link href={`/bid/result/detail?id=${point.resultId}`} className="font-semibold text-brand-navy hover:underline">
                     {point.noticeName}
                   </Link>
-                  {point.basis === "award" && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11px] font-bold text-faint">계약 전</span>}
+                  {point.basis === "award" && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11px] font-bold text-faint whitespace-nowrap">계약 전</span>}
                 </td>
                 <td className="px-2 py-1.5 text-muted">{point.instName ?? "-"}</td>
                 {withRatio && <td className="px-2 py-1.5 text-right whitespace-nowrap text-muted">{point.noticeTonPrice ? formatWon(point.noticeTonPrice) : "-"}</td>}
@@ -178,7 +178,7 @@ export async function EstimatePanel({
                   {formatWon(referenceStats.low)} ~ {formatWon(referenceStats.high)}
                 </b>
                 <span className="text-[13.5px] text-muted">가운데 {formatWon(referenceStats.median)}</span>
-                {!referenceStats.enough && <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[12px] font-bold text-amber-800">근거 부족</span>}
+                {!referenceStats.enough && <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[12px] font-bold text-amber-800 whitespace-nowrap">근거 부족</span>}
               </div>
               <p className="mt-1 text-[12.5px] text-muted">
                 {itemName}의 최근 {reference.months}개월 {reference.group} 낙찰 {formatNumber(referenceStats.count)}건의 가운데 절반입니다. 하한율이 없어 낙찰 단가가 공고마다 크게 달라, 한 값으로 내지 않습니다.

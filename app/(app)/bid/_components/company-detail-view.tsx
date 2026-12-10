@@ -224,7 +224,7 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
               <td className="px-2 py-2 text-right font-semibold whitespace-nowrap">{bid.tonPrice !== null ? formatWon(bid.tonPrice) : "-"}</td>
               {full && <td className="px-2 py-2 text-right whitespace-nowrap text-muted">{bid.winnerTonPrice !== null ? formatWon(bid.winnerTonPrice) : "-"}</td>}
               <td className="px-2 py-2 whitespace-nowrap">
-                {bid.won ? <span className="rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white">낙찰</span> : bid.rank === null ? (bid.remark ?? "무효") : "-"}
+                {bid.won ? <span className="rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white whitespace-nowrap">낙찰</span> : bid.rank === null ? (bid.remark ?? "무효") : "-"}
               </td>
             </tr>
           ))}

@@ -267,11 +267,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                       <td className="px-2 py-2 text-muted">{point.instName ?? "-"}</td>
                       <td className="px-2 py-2 whitespace-nowrap text-muted">
                         {point.contractMethod ?? "-"}
-                        {!point.hasFloor && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-faint">하한율 없음</span>}
+                        {!point.hasFloor && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-faint whitespace-nowrap">하한율 없음</span>}
                       </td>
                       <td className="px-2 py-2 text-ink">
                         {point.suppliers.join(", ") || "-"}
-                        {point.basis === "award" && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-faint">계약 전</span>}
+                        {point.basis === "award" && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-faint whitespace-nowrap">계약 전</span>}
                       </td>
                       <td className="px-2 py-2 text-right whitespace-nowrap text-ink">{point.tons ? formatNumber(point.tons, 1) : "-"}</td>
                       <td className="px-2 py-2 text-right font-semibold whitespace-nowrap text-ink">{formatWon(point.tonPrice)}</td>
