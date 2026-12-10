@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { warnName } from "@/lib/weather/engine";
 import { dateTxt, fmt, hm, STAGE_NAMES } from "@/lib/weather/forecast";
 import { unitNameOf } from "@/lib/weather/recipients";
-import { bytes, smsText, type Message } from "@/lib/weather/message";
+import { bytes, forRecipient, smsText, type Message } from "@/lib/weather/message";
 import { CH, KIND_NAME, type Channel, type Recipient } from "@/lib/weather/types";
 import { FaxPreview, MailPreview, SmsPreview, TalkPreview } from "./previews";
 import { contactOf, useWeather, type ModalState } from "./store";
@@ -119,7 +119,13 @@ export function ApproveFlow({ M }: { M: ModalState }) {
                       <span key={u.name} className="sv plain">
                         <b>{u.name}</b>
                         {u.unit ? <em>{u.peak}%</em> : <em className="sv-sd">시·도 값</em>}
-                        {u.warn && <i>{warnName(u.warn)}</i>}
+                        {/* 특보 표시는 지도·지역별 강설 예보 범례와 같은 점(경보 분홍 · 주의보 노랑) + 글자 (2026-12-10) */}
+                        {u.warn && (
+                          <i className="sv-w">
+                            <b className={`wdot ${u.warn.level === "warning" ? "w" : "a"}`} />
+                            {warnName(u.warn)}
+                          </i>
+                        )}
                       </span>
                     ))
                   : "—"}
@@ -286,7 +292,9 @@ function PreviewStep({
   const [sel, setSel] = useState<string | null>(null);
   const groups = sigGroups(tab).filter((x) => x.has.length);
   const g = groups.find((x) => gKey(x) === sel) ?? groups[0];
-  const m = g ? W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name) : null;
+  const m0 = g ? W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name) : null;
+  // 관공서는 받는 곳 이름이 들어간다: 미리보기는 그 시·군·구의 첫 받는 곳 이름으로 (2026-12-10)
+  const m = m0 ? forRecipient(m0, g?.has[0]?.name) : null;
   // 고른 칩이 칩 상자 스크롤 밖에 있으면 보이게 (채널 탭을 바꿨을 때 등)
   const gk = g ? gKey(g) : "";
   useEffect(() => {
@@ -495,9 +503,10 @@ function ApproveStep({
   const busy = !!M.busy || !!printing;
   const ALL = "__all__";
   const LEFT = "__left__";
-  const pv = (g: (typeof tabs)[number]) => {
-    const m = W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name);
-    if (!m) return null;
+  const pv = (g: (typeof tabs)[number], to?: string) => {
+    const m0 = W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name);
+    if (!m0) return null;
+    const m = forRecipient(m0, to ?? g.has[0]?.name);
     return ch === "fax" ? <FaxPreview m={m} dateStr={W.cal.days[0][0]} /> : ch === "mail" ? <MailPreview m={m} timeTxt={whenTxt} /> : ch === "talk" ? <TalkPreview m={m} /> : <SmsPreview m={m} head={whenTxt} />;
   };
   return (
@@ -597,14 +606,26 @@ function ApproveStep({
       {printing &&
         createPortal(
           <div id="afPrintSrc" aria-hidden="true" style={{ position: "fixed", left: -10000, top: 0, width: 900 }}>
-            {printing.gs.map((g) => (
-              <div key={key(g)} className="pg">
-                <div className="pg-h">
-                  {g.name} · {KIND_NAME[g.it.kind]} · {CH[ch]} 안내문 ({g.has.length}곳)
+            {printing.gs.map((g) =>
+              // 관공서는 받는 곳 이름이 들어가 한 곳에 한 장 (2026-12-10)
+              g.it.kind === "gov" ? (
+                g.has.map((r) => (
+                  <div key={key(g) + r.id} className="pg">
+                    <div className="pg-h">
+                      {g.name} · {KIND_NAME[g.it.kind]} · {CH[ch]} 안내문 · {r.name}
+                    </div>
+                    {pv(g, r.name)}
+                  </div>
+                ))
+              ) : (
+                <div key={key(g)} className="pg">
+                  <div className="pg-h">
+                    {g.name} · {KIND_NAME[g.it.kind]} · {CH[ch]} 안내문 ({g.has.length}곳)
+                  </div>
+                  {pv(g)}
                 </div>
-                {pv(g)}
-              </div>
-            ))}
+              ),
+            )}
           </div>,
           document.body,
         )}
