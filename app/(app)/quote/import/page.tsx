@@ -34,9 +34,9 @@ async function Screen() {
         </DownloadButton>
       </div>
       <ImportForm />
-      {/* 공공자료 받기: 아파트(K-apt) · 기업 공시(DART). 표가 아직 반영되지 않았으면 숨긴다. 넓은 화면에서는 나란히 */}
+      {/* 공공자료 받기: 아파트(K-apt) · 기업 공시(DART). 표가 아직 반영되지 않았으면 숨긴다. 블록마다 한 줄, 위아래로(2026-12-10 담당자 요청) */}
       {(apartments || companies) && (
-        <div className="mt-6 grid gap-3 min-[1100px]:grid-cols-2">
+        <div className="mt-6 grid gap-2">
           {apartments && <ApartmentSync initial={apartments} />}
           {companies && <CompanySync initial={companies} />}
         </div>

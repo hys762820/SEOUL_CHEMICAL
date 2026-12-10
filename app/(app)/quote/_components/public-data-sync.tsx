@@ -114,16 +114,36 @@ export function PublicDataSync<P extends DataProgress>({
   const percent = progress.total > 0 ? Math.floor((progress.fetched / progress.total) * 100) : 0;
   const titleId = `${endpoint.replace(/\W+/g, "-")}-title`;
 
+  // 한 블록 = 한 줄(2026-12-10 담당자 요청): [제목 (i)] [받은 수] [진행 막대] [%] [작은 현황] [버튼]. 좁으면 줄을 바꾼다
   return (
-    <section className="rounded-xl border border-line bg-white px-4 py-3.5" aria-labelledby={titleId}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-0.5">
+    <section className="rounded-xl border border-line bg-white px-4 py-2.5" aria-labelledby={titleId}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <div className="flex min-w-0 items-center gap-0.5 min-[1100px]:w-[250px]">
           <h2 id={titleId} className="truncate text-[14px] font-extrabold text-ink">
             {title}
           </h2>
           <InfoTip label={title} lead={description} lines={info ?? []} />
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <p className="text-[12.5px] whitespace-nowrap text-muted min-[1100px]:w-[170px]">
+          받은 {unit} <b className="text-[14px] font-extrabold text-ink tabular-nums">{progress.fetched.toLocaleString()}</b>
+          <span className="tabular-nums"> / {progress.total.toLocaleString()}곳</span>
+        </p>
+        <div className="flex min-w-[140px] flex-1 items-center gap-2">
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#eef2f8]" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`받은 ${unit} 비율`}>
+            <div className="h-full rounded-full bg-brand-sky transition-[width]" style={{ width: `${percent}%` }} />
+          </div>
+          <b className="w-10 text-right text-[12.5px] font-bold text-ink tabular-nums">{percent}%</b>
+        </div>
+        <p className="flex flex-wrap gap-x-3 text-[12px] whitespace-nowrap text-faint min-[1100px]:w-[430px]">
+          <span>
+            번호 있는 {unit} <span className="font-semibold text-muted tabular-nums">{progress.withPhone.toLocaleString()}곳</span>
+          </span>
+          {extra?.(progress)}
+          <span>
+            마지막 <span className="font-semibold text-muted">{when(progress.lastFetchedAt)}</span>
+          </span>
+        </p>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {running && (
             <button type="button" className={smallButtonClass} onClick={() => (stop.current = true)}>
               멈추기
@@ -135,26 +155,6 @@ export function PublicDataSync<P extends DataProgress>({
         </div>
       </div>
       {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-1.5 text-[12px] text-[#7a5200]">{sampleNote}</p>}
-
-      <p className="mt-2 flex items-baseline justify-between gap-2 text-[12.5px] text-muted">
-        <span>
-          받은 {unit} <b className="text-[14px] font-extrabold text-ink tabular-nums">{progress.fetched.toLocaleString()}</b>
-          <span className="tabular-nums"> / {progress.total.toLocaleString()}곳</span>
-        </span>
-        <b className="font-bold text-ink tabular-nums">{percent}%</b>
-      </p>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#eef2f8]" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`받은 ${unit} 비율`}>
-        <div className="h-full rounded-full bg-brand-sky transition-[width]" style={{ width: `${percent}%` }} />
-      </div>
-      <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-faint">
-        <span>
-          번호 있는 {unit} <span className="font-semibold text-muted tabular-nums">{progress.withPhone.toLocaleString()}곳</span>
-        </span>
-        {extra?.(progress)}
-        <span>
-          마지막 <span className="font-semibold text-muted">{when(progress.lastFetchedAt)}</span>
-        </span>
-      </p>
       {message && (
         <p aria-live="polite" className="mt-2 border-t border-line pt-2 text-[12px] text-muted">
           {message}
