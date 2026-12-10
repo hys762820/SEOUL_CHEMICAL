@@ -7,7 +7,6 @@ import { CollectPanel } from "./_components/collect-panel";
 import { ItemPicker } from "./_components/item-picker";
 import { NoticeSidePanel, SIDE_TABS, type SideTab } from "./_components/notice-side-panel";
 import { ReviewSelect } from "./_components/review-controls";
-import { StatusPicker } from "./_components/status-picker";
 import { listUnreadAlerts } from "./_lib/alerts";
 import { daysUntil, formatDate, formatDateTime, formatDday, formatNumber, formatWon, isReviewStatus, REVIEW_STATUSES } from "./_lib/format";
 import { getNoticeTonPrice } from "./_lib/price";
@@ -97,16 +96,18 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const sortTab = (active: boolean) => `flex h-full items-center px-2.5 text-[12.5px] whitespace-nowrap ${active ? "bg-brand-sky-pale font-bold text-brand-navy" : "bg-white font-semibold text-muted hover:text-brand-navy"}`;
   // 마감·취소된 공고까지 볼 때는 건수를 세지 않으므로 보여 주지 않는다.
   const statusOptions = [
-    { label: "전체", count: includeClosed ? null : total, href: href({ status: undefined }), active: !filter.status },
-    ...REVIEW_STATUSES.map((s) => ({ label: s.label, count: includeClosed ? null : (counts[s.value] ?? 0), href: href({ status: s.value }), active: filter.status === s.value })),
+    { value: "", label: "전체", count: includeClosed ? null : total },
+    ...REVIEW_STATUSES.map((s) => ({ value: s.value, label: s.label, count: includeClosed ? null : (counts[s.value] ?? 0) })),
   ];
 
   // 거르기 줄. 좁은 화면에서는 목록 상자 윗줄에, 넓은 화면에서는 표 머리 안에 넣어 표 머리와 함께 위에 붙인다.
   const filters = (
     <div className="flex flex-wrap items-center gap-2">
-      <ItemPicker key={itemText} items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} includeClosed={includeClosed} baseQuery={href({ item: undefined, closed: undefined }).replace(/^\/bid\??/, "")} />
-      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
-      <StatusPicker key={`${filter.status ?? "all"}-${sort}-${itemText}-${includeClosed}`} options={statusOptions} />
+      <ItemPicker
+        key={`${itemText}-${filter.status ?? "all"}-${includeClosed}`}
+        items={items.map((item) => ({ id: item.id, name: item.name }))} selected={itemIds} includeClosed={includeClosed} baseQuery={href({ item: undefined, closed: undefined, status: undefined }).replace(/^\/bid\??/, "")}
+        statuses={{ options: statusOptions, selected: filter.status ?? "" }}
+      />
       <form action="/bid" className="flex items-center gap-2">
         {filter.status && <input type="hidden" name="status" value={filter.status} />}
         {includeClosed && <input type="hidden" name="closed" value="1" />}

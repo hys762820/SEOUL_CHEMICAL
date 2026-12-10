@@ -59,7 +59,7 @@ async function listResultsOfItems(
 
 /** 총액이 아니라 단가로 낸 금액에 다는 딱지 */
 function UnitTag() {
-  return <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted whitespace-nowrap">단가 투찰</span>;
+  return <span title="총액이 아니라 단가로 낸 금액입니다" className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted whitespace-nowrap">단가 투찰</span>;
 }
 
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
@@ -107,12 +107,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <ItemPicker
-            key={itemText}
+            key={`${itemText}-${awardedOnly}-${mineOnly}`}
             path="/bid/result"
             items={items.map((item) => ({ id: item.id, name: item.name }))}
             selected={itemIds}
             counts={Object.fromEntries(counts.byItem)}
-            baseQuery={new URLSearchParams({ ...(keyword ? { q: keyword } : {}), ...(mineOnly ? { mine: "1" } : {}), ...(awardedOnly ? { won: "1" } : {}) }).toString()}
+            baseQuery={new URLSearchParams(keyword ? { q: keyword } : {}).toString()}
+            toggles={{
+              title: "조건",
+              options: [
+                { key: "won", label: "낙찰된 공고", checked: awardedOnly },
+                // 우리 사업자번호가 설정돼 있을 때만 고를 수 있다.
+                ...(own ? [{ key: "mine", label: "우리가 참여한 공고", checked: mineOnly }] : []),
+              ],
+            }}
           />
           <form action="/bid/result" className="flex items-center gap-2">
             {itemText && <input type="hidden" name="item" value={itemText} />}
@@ -123,29 +131,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               찾기
             </button>
           </form>
-          <Link
-            href={query(mineOnly, !awardedOnly)}
-            aria-pressed={awardedOnly}
-            className={`flex h-8 items-center rounded-md border px-3 text-[13px] font-bold ${awardedOnly ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-brand-navy hover:bg-brand-sky-pale"}`}
-          >
-            낙찰된 것만{awardedOnly ? " ✓" : ""}
-          </Link>
-          {own && (
-            <Link
-              href={query(!mineOnly, awardedOnly)}
-              aria-pressed={mineOnly}
-              className={`flex h-8 items-center rounded-md border px-3 text-[13px] font-bold ${mineOnly ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-brand-navy hover:bg-brand-sky-pale"}`}
-            >
-              우리 참여만{mineOnly ? " ✓" : ""}
-            </Link>
-          )}
           <span className="ml-auto text-[12.5px] text-faint">개찰 전체 {formatNumber(counts.total)}건 · 낙찰 {formatNumber(counts.awarded)}건</span>
         </div>
-        <p className="mb-3 text-[12.5px] text-muted">
-          수집한 공고 중 개찰이 끝난 것입니다. 낙찰률은 예정가격 대비이고, 톤당 낙찰 단가는 부가세를 뺀 값입니다. 공고명을 누르면 전체 순위를 봅니다. &lsquo;단가 투찰&rsquo;
-          딱지가 붙은 금액은 총액이 아니라 단가로 낸 금액입니다.
-          {own && <> 우리 투찰은 지금까지 {formatNumber(ownBids.size)}건입니다.</>}
-        </p>
         {rows.length === 0 ? (
           <p className="py-10 text-center text-muted">
             {mineOnly && ownBids.size === 0 ? "우리 회사가 참여한 개찰이 없습니다." : filtered ? page > 1 ? "이 쪽에는 개찰 결과가 없습니다." : "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 입찰 공고 화면에서 ‘지금 수집’을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다."}
@@ -162,7 +149,10 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   <th className="px-2 py-2 font-semibold">낙찰자</th>
                   <th className="px-2 py-2 text-right font-semibold">낙찰금액</th>
                   <th className="px-2 py-2 text-right font-semibold">낙찰률</th>
-                  <th className="px-2 py-2 text-right font-semibold whitespace-nowrap">톤당 낙찰 단가</th>
+                  <th className="px-2 py-2 text-right font-semibold whitespace-nowrap">
+                    톤당 낙찰 단가
+                    <span className="block text-[11.5px] font-normal">(부가세 제외)</span>
+                  </th>
                   {own && <th className="border-l border-line-soft px-2 py-2 text-right font-semibold">우리 투찰</th>}
                 </tr>
               </thead>
