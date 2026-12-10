@@ -24,12 +24,12 @@ export function CompanySync({ initial }: { initial: CompanyProgress }) {
       unit="회사"
       firstLabel="기업 자료 받기"
       extra={(p) => (
-        <div>
-          <dt className="text-faint">상장사</dt>
-          <dd className="font-bold tabular-nums">
+        <span>
+          상장사{" "}
+          <span className="font-semibold text-muted tabular-nums">
             {p.listedFetched.toLocaleString()} / {p.listedTotal.toLocaleString()}곳
-          </dd>
-        </div>
+          </span>
+        </span>
       )}
     />
   );

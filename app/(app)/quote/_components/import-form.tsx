@@ -5,6 +5,7 @@ import { startTransition, useActionState, useState } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import { importAction, type ImportState } from "../_lib/history-actions";
 import { primaryButtonClass, secondaryButtonClass } from "./fields";
+import { InfoTip } from "./info-tip";
 
 
 export function ImportForm() {
@@ -31,10 +32,18 @@ export function ImportForm() {
   return (
     <>
       <Panel>
-        <p className="text-muted">
-          회사 접수내역 <strong>엑셀(.xlsx)</strong>이나 <strong>CSV</strong> 파일을 고르세요. 같은 파일을 다시 불러와도 견적번호로 대조해 갱신하며,
-          이력 화면에서 직접 고친 접수는 덮어쓰지 않습니다.
-        </p>
+        <div className="flex items-center gap-0.5">
+          <h2 className="text-[14px] font-extrabold text-ink">접수내역 파일 불러오기</h2>
+          <InfoTip
+            label="접수내역 파일 불러오기"
+            lead="회사 접수내역 엑셀(.xlsx) · CSV 파일을 불러옵니다."
+            lines={[
+              "같은 파일을 다시 불러와도 견적번호로 대조해 갱신합니다.",
+              "이력 화면에서 직접 고친 접수는 덮어쓰지 않습니다.",
+              "미리보기로 확인한 뒤에 불러올 수 있습니다.",
+            ]}
+          />
+        </div>
         <input
           type="file"
           // 확장자만 적는다. 형식 이름(MIME)을 함께 적으면 일부 Windows 창에서 엑셀 파일이 보이지 않는다.

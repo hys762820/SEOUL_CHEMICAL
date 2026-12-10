@@ -6,7 +6,7 @@
 // 받는 동안은 화면이 꺼지지 않게 한다. 창을 닫으면 멈추고, 다시 누르면 이어 받는다.
 
 import { useRef, useState, type ReactNode } from "react";
-import { buttonClass, primaryButtonClass } from "./fields";
+import { smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { InfoTip } from "./info-tip";
 
 export type DataProgress = { isSample: boolean; total: number; fetched: number; withPhone: number; lastFetchedAt: string | null };
@@ -43,8 +43,9 @@ export function PublicDataSync<P extends DataProgress>({
   /** 받기 라우트(POST, ?gap=) */
   endpoint: string;
   title: string;
-  description: ReactNode;
-  /** (i)에 마우스를 올리면 뜨는 자세한 설명(한 줄씩) */
+  /** 한 줄 요약. (i) 설명 상자 맨 위에 나온다 */
+  description: string;
+  /** (i) 설명 상자에 이어서 나오는 자세한 설명(한 줄씩) */
   info?: string[];
   /** 키가 없을 때 안내 */
   sampleNote: string;
@@ -52,7 +53,7 @@ export function PublicDataSync<P extends DataProgress>({
   unit: string;
   /** 처음 받을 때 단추 이름 */
   firstLabel: string;
-  /** 현황 줄 뒤에 더 보여 줄 것(예: 상장사 진행) */
+  /** 아래 작은 현황 줄에 더 보여 줄 것(예: 상장사 진행) */
   extra?: (progress: P) => ReactNode;
 }) {
   const [progress, setProgress] = useState<P>(initial);
@@ -114,57 +115,51 @@ export function PublicDataSync<P extends DataProgress>({
   const titleId = `${endpoint.replace(/\W+/g, "-")}-title`;
 
   return (
-    <section className="mt-6 rounded-xl border border-line bg-white p-4 min-[560px]:p-5" aria-labelledby={titleId}>
-      <h2 id={titleId} className="text-[15px] font-extrabold text-ink">
-        {title}
-      </h2>
-      <p className="mt-1 text-[12.5px] text-muted">
-        {description}
-        {info && info.length > 0 && <InfoTip label={title} lines={info} />}
+    <section className="rounded-xl border border-line bg-white px-4 py-3.5" aria-labelledby={titleId}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-0.5">
+          <h2 id={titleId} className="truncate text-[14px] font-extrabold text-ink">
+            {title}
+          </h2>
+          <InfoTip label={title} lead={description} lines={info ?? []} />
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {running && (
+            <button type="button" className={smallButtonClass} onClick={() => (stop.current = true)}>
+              멈추기
+            </button>
+          )}
+          <button type="button" className={smallPrimaryButtonClass} disabled={running} onClick={run}>
+            {running ? "받는 중…" : progress.total === 0 ? firstLabel : progress.fetched < progress.total ? "이어 받기" : "다시 받기"}
+          </button>
+        </div>
+      </div>
+      {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-1.5 text-[12px] text-[#7a5200]">{sampleNote}</p>}
+
+      <p className="mt-2 flex items-baseline justify-between gap-2 text-[12.5px] text-muted">
+        <span>
+          받은 {unit} <b className="text-[14px] font-extrabold text-ink tabular-nums">{progress.fetched.toLocaleString()}</b>
+          <span className="tabular-nums"> / {progress.total.toLocaleString()}곳</span>
+        </span>
+        <b className="font-bold text-ink tabular-nums">{percent}%</b>
       </p>
-      {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-2 text-[12.5px] text-[#7a5200]">{sampleNote}</p>}
-
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[13px] min-[720px]:grid-cols-4">
-        <div>
-          <dt className="text-faint">전체 {unit}</dt>
-          <dd className="font-bold tabular-nums">{progress.total.toLocaleString()}곳</dd>
-        </div>
-        <div>
-          <dt className="text-faint">받은 {unit}</dt>
-          <dd className="font-bold tabular-nums">
-            {progress.fetched.toLocaleString()}곳 ({percent}%)
-          </dd>
-        </div>
-        <div>
-          <dt className="text-faint">번호 있는 {unit}</dt>
-          <dd className="font-bold tabular-nums">{progress.withPhone.toLocaleString()}곳</dd>
-        </div>
-        <div>
-          <dt className="text-faint">마지막으로 받은 때</dt>
-          <dd className="font-bold">{when(progress.lastFetchedAt)}</dd>
-        </div>
-        {extra?.(progress)}
-      </dl>
-
-      <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eef2f8]" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`받은 ${unit} 비율`}>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#eef2f8]" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`받은 ${unit} 비율`}>
         <div className="h-full rounded-full bg-brand-sky transition-[width]" style={{ width: `${percent}%` }} />
       </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" className={primaryButtonClass} disabled={running} onClick={run}>
-          {running ? "받는 중…" : progress.total === 0 ? firstLabel : progress.fetched < progress.total ? "이어 받기" : "다시 받기(30일 지난 자료만)"}
-        </button>
-        {running && (
-          <button type="button" className={buttonClass} onClick={() => (stop.current = true)}>
-            멈추기
-          </button>
-        )}
-        {message && (
-          <p aria-live="polite" className="text-[12.5px] text-muted">
-            {message}
-          </p>
-        )}
-      </div>
+      <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-faint">
+        <span>
+          번호 있는 {unit} <span className="font-semibold text-muted tabular-nums">{progress.withPhone.toLocaleString()}곳</span>
+        </span>
+        {extra?.(progress)}
+        <span>
+          마지막 <span className="font-semibold text-muted">{when(progress.lastFetchedAt)}</span>
+        </span>
+      </p>
+      {message && (
+        <p aria-live="polite" className="mt-2 border-t border-line pt-2 text-[12px] text-muted">
+          {message}
+        </p>
+      )}
     </section>
   );
 }

@@ -34,10 +34,13 @@ async function Screen() {
         </DownloadButton>
       </div>
       <ImportForm />
-      {/* 아파트 공공자료(K-apt) 받기. 표가 아직 반영되지 않았으면 숨긴다 */}
-      {apartments && <ApartmentSync initial={apartments} />}
-      {/* 기업 공시 정보(DART) 받기. 표가 아직 반영되지 않았으면 숨긴다 */}
-      {companies && <CompanySync initial={companies} />}
+      {/* 공공자료 받기: 아파트(K-apt) · 기업 공시(DART). 표가 아직 반영되지 않았으면 숨긴다. 넓은 화면에서는 나란히 */}
+      {(apartments || companies) && (
+        <div className="mt-6 grid gap-3 min-[1100px]:grid-cols-2">
+          {apartments && <ApartmentSync initial={apartments} />}
+          {companies && <CompanySync initial={companies} />}
+        </div>
+      )}
     </>
   );
 }
