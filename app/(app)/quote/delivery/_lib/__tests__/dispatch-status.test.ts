@@ -23,9 +23,10 @@ const order: OrderLine = {
   unload_method: "manual",
   floor_info: "지상 1곳",
   special_note: null,
+  underground_truck_fee: 30000,
   items: [
-    { line_no: 2, product_name: "제설제B", spec_kg: 20, spec_text: null, qty: 50 },
-    { line_no: 1, product_name: "제설제A", spec_kg: "20", spec_text: null, qty: 150 },
+    { line_no: 2, product_name: "제설제B", spec_kg: 20, spec_text: null, qty: 50, unit_price: 9000 },
+    { line_no: 1, product_name: "제설제A", spec_kg: "20", spec_text: null, qty: 150, unit_price: 8000 },
   ],
 };
 const route = (stops: HistoryRoute["stops"]): HistoryRoute => ({ token: "t1", date: "2099-01-10", tripId: "기사A · 1노선", driver: "기사A", truckId: "d1", plannedStart: null, departedAt: null, finishedAt: 0, stops });
@@ -49,7 +50,10 @@ describe("배차 현황 엑셀 줄", () => {
     expect(col(rows[0], "기사님")).toBe("기사A 기사님");
     expect(col(rows[0], "비고")).toBe("지상 1곳");
     expect(col(rows[0], "납품희망(이후)")).toBe("13:00");
-    expect(col(rows[0], "단가")).toBe("");
+    expect(col(rows[0], "단가")).toBe(8000);
+    expect(col(rows[1], "단가")).toBe(9000);
+    expect(col(rows[0], "지하·독차 비용")).toBe(30000);
+    expect(col(rows[1], "지하·독차 비용")).toBe("");
     expect(col(rows[0], "배송 결과")).toBe("");
   });
 
@@ -64,5 +68,16 @@ describe("배차 현황 엑셀 줄", () => {
     expect(col(rows[0], "KG")).toBe(1000);
     expect(col(rows[0], "배송료")).toBe("");
     expect(col(rows[0], "배송 결과")).toBe("못 내림");
+    expect(col(rows[0], "작업시간(분)")).toBe("");
+  });
+
+  it("작업시간(분) = 도착 → 완료, 그 곳 첫 품목 줄에만", () => {
+    const rows = dispatchStatusRows(
+      [route([{ seq: 1, apt: "A-1", quoteNo: "Q-1", promise: null, arrivedAt: 0, doneAt: 60 * 60000, failedAt: null, result: "done", note: null }])],
+      (q) => (q === "Q-1" ? order : undefined),
+      () => undefined,
+    );
+    expect(col(rows[0], "작업시간(분)")).toBe(60);
+    expect(col(rows[1], "작업시간(분)")).toBe("");
   });
 });

@@ -17,7 +17,7 @@ function check(res: { error: { message: string } | null }, what: string) {
 export type PhotoMeta = { token: string; deliveryDate: string; tripId: string; driverName: string; seq: number; quoteNo: string | null; apt: string };
 
 /** 사진 한 장 올리기. kind: arrive = [📷 도착] 때, extra = [📷 사진 더 찍기] */
-export async function savePhoto(meta: PhotoMeta, bytes: Uint8Array, contentType: string, kind: "arrive" | "extra"): Promise<void> {
+export async function savePhoto(meta: PhotoMeta, bytes: Uint8Array, contentType: string, kind: "arrive" | "extra" | "weigh"): Promise<void> {
   const ext = TYPES[contentType];
   if (!ext) throw new Error("사진 파일만 올릴 수 있습니다");
   if (!bytes.length || bytes.length > PHOTO_MAX_BYTES) throw new Error("사진이 너무 큽니다");
@@ -53,9 +53,10 @@ export async function photoCounts(tokens: string[]): Promise<Map<string, number>
 }
 
 /** 배송지 하나의 사진 (찍은 순, 잠깐 쓰는 주소 1시간) */
-export async function photosOf(token: string, seq: number): Promise<{ url: string; at: number; kind: string }[]> {
+/** withWeigh: 사무실 사진 칸 · 첫 배송지(seq 1)면 관공서 계근표 사진(seq 0)도 앞에 같이 */
+export async function photosOf(token: string, seq: number, withWeigh = false): Promise<{ url: string; at: number; kind: string }[]> {
   const db = createSupabaseAdminClient();
-  const res = await db.from(TABLE).select("path, at, kind").eq("token", token).eq("seq", seq).order("at");
+  const res = await db.from(TABLE).select("path, at, kind").eq("token", token).in("seq", withWeigh && seq === 1 ? [0, 1] : [seq]).order("at");
   check(res, "사진 읽기");
   const rows = (res.data ?? []) as { path: string; at: string; kind: string }[];
   if (!rows.length) return [];

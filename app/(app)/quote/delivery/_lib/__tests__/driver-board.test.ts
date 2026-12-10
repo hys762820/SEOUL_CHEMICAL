@@ -87,7 +87,7 @@ describe("상황판 한 줄", () => {
     handle(r, "done", 2, null, "driver", ctx(at(9)));
     const v = view(r, at(9, 1));
     expect(whereText(v, at(9, 1))).toBe("A-3로 가는 중 · 09:01 도착 예정");
-    expect(boardLine(v, at(9, 1)).status).toEqual({ kind: "auto", text: "⚠ 자동 완료" });
+    expect(boardLine(v, at(9, 1)).status).toEqual({ kind: "auto", text: "자동 완료" });
   });
 
   it("마지막 곳 출발 후 복귀 중 → 완료", () => {
@@ -98,7 +98,7 @@ describe("상황판 한 줄", () => {
     const b = boardLine(view(r, at(9, 10)), at(9, 10));
     expect(b.where).toBe("창고로 돌아가는 중");
     expect(b.dots.map((d) => d.kind)).toEqual(["done", "failed", "done"]);
-    expect(b.status.text).toBe("⚠ 못 내림");
+    expect(b.status.text).toBe("못 내림");
     expect(whereText(view(r, at(10)), at(10))).toBe("완료");
   });
 
@@ -106,7 +106,7 @@ describe("상황판 한 줄", () => {
     const r = route();
     handle(r, "depart", null, null, "driver", ctx(at(8)));
     // 08:20 예정, 08:40 이면 20분 지남
-    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "late", text: "⚠ 늦음 20분" });
+    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "late", text: "늦음 20분" });
   });
 
 });
@@ -118,7 +118,7 @@ describe("시간 지남 · 다 끝남으로 처리", () => {
     expect(boardLine(v0, at(8, 10)).status.kind).toBe("ok");
     const late = at(14);
     const b = boardLine(view(r, late), late);
-    expect(b.status).toEqual({ kind: "overdue", text: "⚠ 시간 지남" });
+    expect(b.status).toEqual({ kind: "overdue", text: "시간 지남" });
     expect(b.where).toContain("버튼 기록 없음");
   });
 
@@ -139,14 +139,14 @@ describe("확인 필요 (기록 없음)", () => {
   it("출발 예정 + 30분이 지났는데 출발 기록이 없으면 '출발 기록 없음'", () => {
     const r = route();
     expect(boardLine(view(r, at(8, 20)), at(8, 20)).status.kind).toBe("ok");
-    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "check", text: "⚠ 확인 필요 · 출발 기록 없음" });
+    expect(boardLine(view(r, at(8, 40)), at(8, 40)).status).toEqual({ kind: "check", text: "확인 필요 · 출발 기록 없음" });
   });
 
   it("약속 끝이 지났는데 그곳 기록이 없으면 '약속 시간 지남', [이대로 확정]한 곳은 빼고", () => {
     const r = route();
     r.stops[1].window = { from: null, to: 9 * 60 };
     handle(r, "depart", null, null, "driver", ctx(at(8)));
-    expect(boardLine(view(r, at(9, 5)), at(9, 5)).status.text).toBe("⚠ 확인 필요 · 약속 시간 지남 (A-2)");
+    expect(boardLine(view(r, at(9, 5)), at(9, 5)).status.text).toBe("확인 필요 · 약속 시간 지남 (A-2)");
     r.stops[1].lateOk = "아파트에 늦는다고 알림";
     expect(boardLine(view(r, at(9, 5)), at(9, 5)).status.kind).not.toBe("check");
   });

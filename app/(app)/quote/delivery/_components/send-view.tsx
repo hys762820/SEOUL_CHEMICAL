@@ -326,7 +326,7 @@ ${how}`)) return;
               className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-2.5 text-left text-[13px] font-semibold text-brand-navy hover:border-brand-navy hover:bg-brand-sky-pale"
               onClick={() => setShowMap(true)}
             >
-              🗺️ 지도 보기
+              지도 보기
               <span className={`ml-auto ${chevron}`} aria-hidden>
                 ▼
               </span>
@@ -339,7 +339,7 @@ ${how}`)) return;
                 onClick={rowToggle(() => setShowMap(false))}
               >
                 <button type="button" className="cursor-pointer text-[13px] font-semibold text-brand-navy" aria-expanded data-row-toggle>
-                  🗺️ 지도 보기
+                  지도 보기
                 </button>
                 {focusId ? (
                   <button type="button" className="cursor-pointer underline underline-offset-2 hover:text-brand-navy" onClick={() => setFocusId(null)}>
@@ -433,7 +433,7 @@ ${how}`)) return;
                     {/* 운행마다 가는 동네 (운행이 하나여도 칸을 둬서 곳·무게 · 상태 글자가 모든 줄에서 같은 자리에) */}
                     <span className="flex w-[120px] items-center gap-1 truncate text-left text-muted">
                       <span className="truncate">{areaLabel(v.stops.map((s) => stopById[s.stopId]?.address ?? "")) || "-"}</span>
-                      {soloOfTrip(v, stopById) && <span className={`${badge.solo} shrink-0`}>독차</span>}
+                      {soloOfTrip(v, stopById) === "관공서" ? <span className={`${badge.gov} shrink-0`}>관공서</span> : soloOfTrip(v, stopById) && <span className={`${badge.solo} shrink-0`}>독차</span>}
                     </span>
                     {/* 곳·무게 칸 너비를 고정해 상태 글자가 줄마다 같은 자리에 오게 */}
                     <span className="w-[104px] text-left text-muted tabular-nums">

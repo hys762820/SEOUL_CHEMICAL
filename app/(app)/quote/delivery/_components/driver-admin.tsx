@@ -112,7 +112,7 @@ export function DriverAdmin() {
                 </Field>
                 <Field label="차 톤수">
                   <select className={input} value={r.capacityKg} onChange={(e) => patch(r.id, { capacityKg: Number(e.target.value) })}>
-                    {[4500, 4700, 5000].map((kg) => (
+                    {[4500, 4700, 5000, 25000].map((kg) => (
                       <option key={kg} value={kg}>
                         {tonLabel(kg)}
                       </option>
