@@ -3,7 +3,7 @@
 //   위 요약 칸 = 같은 하늘 그라데이션 세 칸 [원형] | [큰 숫자] | [점 · 이름 · 값],
 //   아래 = '기사별 진행'과 같은 작은 제목 + 테두리 있는 줄(둥근 표시 · 굵은 이름 · 남색 작은 표시 · 상태 알약).
 //   UpcomingDeliveries: 오늘은 없고 이후 예정이 있을 때 → 요약 [며칠 뒤 원형] | [다음 배차 날짜] | [운행 · 배송지 · 미전달], 아래 그 뒤 예정 날짜
-//   NoDelivery: 오늘도 이후도 없을 때(또는 이후 일정을 아직 모를 때) → 요약 [빈 원형] | [없음 · 안내], 아래 작은 안내 · 버튼
+//   NoDelivery: 오늘도 이후도 없을 때(또는 이후 일정을 아직 모를 때) → 점선 칸 가운데 트럭 그림 · 안내 · 버튼(처음 모습, 담당자 요청으로 되돌림)
 // 예정 값(upcoming)은 배차 public.ts 에 아직 없어 예시 화면에서만 보인다(배차 담당에게 요청, home.md).
 
 import Link from "next/link";
@@ -120,31 +120,33 @@ export function UpcomingDeliveries({ today, upcoming, href }: { today: string; u
   );
 }
 
+function TruckIcon({ size = 30 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 6.5h11v9.5h-11zM13.5 9.5h4l3 3.2v3.3h-7" />
+      <circle cx="6.5" cy="17.5" r="1.8" fill="white" />
+      <circle cx="17" cy="17.5" r="1.8" fill="white" />
+    </svg>
+  );
+}
+
 /**
- * 오늘도 이후도 배차가 없을 때. known=false 면 이후 일정을 아직 모르는 것(배차 public.ts 에 예정 값이 없음)이라
- * '예정된 배차가 없다'고 말하지 않고 오늘 없음만 알린다.
+ * 오늘도 이후도 배차가 없을 때(2026-12-10 담당자 요청: 처음 모습으로 되돌림 — 점선 칸 가운데 트럭 그림 · 안내 · 버튼).
+ * known=false 면 이후 일정을 아직 모르는 것(배차 public.ts 에 예정 값이 없음)이라 '예정된 배차가 없다'고 말하지 않고 오늘 없음만 알린다.
  */
 export function NoDelivery({ href, known }: { href: string; known: boolean }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className={SUMMARY}>
-        <div className="flex justify-center">
-          <EmptyRing label="배차 없음">
-            <span className="text-faint">0</span>
-          </EmptyRing>
-        </div>
-        <div className="col-span-2 flex flex-col justify-center self-stretch border-l border-[#dde4ef] px-5">
-          <span className="text-[12px] font-semibold text-muted">{known ? "예정된 배차" : "오늘 배차"}</span>
-          <span className="mt-1 text-[24px] leading-none font-extrabold tracking-[-0.03em] text-brand-navy">없음</span>
-          <span className="mt-1.5 text-[11.5px] leading-snug break-keep text-faint">
-            {known ? "접수한 건을 배차하면 이곳에서 배송 진행을 볼 수 있습니다." : "이후 예정된 배차는 배차 화면에서 볼 수 있습니다."}
-          </span>
-        </div>
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line px-6 py-10 text-center">
+      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f1f4f9] text-[#9aa4ba]">
+        <TruckIcon />
+      </span>
+      <div>
+        <p className="text-[15px] font-bold text-ink">{known ? "예정된 배차가 없습니다" : "오늘은 배차가 없습니다"}</p>
+        <p className="mt-1 text-[12.5px] leading-relaxed break-keep text-faint">
+          {known ? "접수한 건을 배차하면 이곳에서 오늘 배송 진행을 볼 수 있습니다." : "이후 예정된 배차는 배차 화면에서 확인할 수 있습니다."}
+        </p>
       </div>
-      {/* 아래 칸에 같은 안내를 또 쓰지 않는다(위 요약에 있음) */}
-      <div className="mt-auto flex justify-end pt-3">
-        <GoButton href={href}>{known ? "배차하러 가기" : "배차 화면 열기"}</GoButton>
-      </div>
+      <GoButton href={href}>{known ? "배차하러 가기" : "배차 화면 열기"}</GoButton>
     </div>
   );
 }
