@@ -9,7 +9,7 @@ import { getTmapKey } from "../_adapters/route";
 import { tmapTruckLeg, truckSpecOf } from "../_adapters/route/tmap";
 import { coordOf } from "./driver-geo";
 import { estimateLeg } from "./dispatch";
-import { deleteOldPhotos, deletePhotosOf, photoCounts } from "./photo-db";
+import { deleteOldPhotos, photoCounts } from "./photo-db";
 import { freightOfHistory } from "./freight-db";
 import { openPlaceAlerts } from "./place-check-db";
 import { shareKey } from "./freight";
@@ -32,7 +32,7 @@ import {
   type LinkStop,
   type MsgKind,
 } from "./driver-core";
-import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
+import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeLinkView, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -153,6 +153,9 @@ function toRoute(link: LinkRow, rows: StatusRow[], photos?: Map<string, number>)
     plannedOrder: link.route.stops.map((s) => s.seq),
     depotName: link.route.depot ? [link.route.depot.name, ...(link.route.pickups ?? []).map((p) => p.name)].join(" → ") : null,
     loads: link.route.depot ? [link.route.depot, ...(link.route.pickups ?? [])].map((p) => ({ name: p.name, seqs: p.seqs })) : [],
+    gov: !!link.route.gov,
+    // 계근표 사진은 배송지가 아니라 운행에 붙는다 (seq 0)
+    weighPhotos: photos?.get(`${link.token}|0`) ?? 0,
   };
 }
 
@@ -323,7 +326,14 @@ export async function historyState(sample = false): Promise<{ keepMonths: number
   return {
     keepMonths: keep,
     routes: rows.map((r) => ({
-      photos: Object.fromEntries([...counts].filter(([k]) => k.startsWith(`${r.token}|`)).map(([k, n]) => [Number(k.split("|")[1]), n])),
+      // 관공서 계근표 사진(seq 0)은 첫 배송지(seq 1) 사진 칸에 같이 센다
+      photos: [...counts]
+        .filter(([k]) => k.startsWith(`${r.token}|`))
+        .reduce<Record<number, number>>((m, [k, n]) => {
+          const seq = Number(k.split("|")[1]) || 1;
+          m[seq] = (m[seq] ?? 0) + n;
+          return m;
+        }, {}),
       token: r.token,
       date: r.delivery_date,
       tripId: r.trip_id,
@@ -640,6 +650,7 @@ export async function createLink(input: NewLinkInput, by: string, replace: boole
       .slice(0, 5)
       .map((p) => ({ name: clip(p.name, 40), addr: clip(p.addr, 200), seqs: seqsOk(p.seqs, input.stops.length), items: itemsOk(p.items) })),
     end: input.end?.name && input.end.addr ? { name: clip(input.end.name, 40), addr: clip(input.end.addr, 200) } : null,
+    ...(input.gov ? { gov: true } : {}),
     stops: input.stops.map((s, i) => ({
       seq: i + 1,
       quoteNos: (s.quoteNos ?? []).map((q) => clip(q, 40)).slice(0, 20),
@@ -808,6 +819,27 @@ export async function officeState(date: string, sample = false): Promise<OfficeS
   };
 }
 
+/**
+ * 그날 기사 링크를 화면용으로만 읽는다 (홈 요약 public.ts). officeState 와 달리 알림 · 문자 · 기록을 건드리지 않는다.
+ * 시험 기사(preview-sample-driver)는 뺀다.
+ */
+export async function readLinkViews(date: string): Promise<OfficeLinkView[]> {
+  const db = createSupabaseAdminClient();
+  const links = must<LinkRow[]>(await db.from("quote_delivery_driver_links").select(LINK_COLUMNS).eq("delivery_date", date).order("created_at"), "링크 읽기").filter(
+    (l) => l.truck_id !== "preview-sample-driver",
+  );
+  const loaded = await loadMany(db, links);
+  const now = Date.now();
+  return loaded.map((l) =>
+    officeView(
+      l.route,
+      { token: l.link.token, tripId: l.link.trip_id, truckId: l.link.truck_id, expiresAt: Date.parse(l.link.expires_at), stopKey: stopKeyOf(l.link.route.stops), hasPhone: false, deliveryDate: l.link.delivery_date },
+      now,
+      l.samples,
+    ),
+  );
+}
+
 export { claimLeg, nextPendingSeq };
 
 /**
@@ -885,40 +917,6 @@ export async function cancelRoutes(date: string, truckId: string | null, fromTri
   for (const l of locks.filter((x) => !keepKey.has(`${x.truck_id}#${x.trip_no}`)))
     must(await db.from("quote_delivery_locks").delete().eq("delivery_date", date).eq("truck_id", l.truck_id).eq("trip_no", l.trip_no), "확정 풀기");
   return { canceled: locks.filter((x) => !keepKey.has(`${x.truck_id}#${x.trip_no}`)).length, kept: keep.map((l) => `${l.driver_name} ${tripNoOf(l.trip_id)}번째 운행`) };
-}
-
-/**
- * [임시 · 나중에 지움] 관리자 모드 '기사님 화면 보기'의 [리셋]: 그 기사의 그날 운행을 처음(출발 전) 상태로.
- * 출발·도착·완료·못 내림, 버튼 기록, 알림, 아파트 안내 문자 기록, 배송 완료 기록을 지운다. 링크·노선·구간 시간은 그대로.
- * 하차 시간 학습(quote_delivery_unload_samples)은 링크와 이어져 있지 않아 남는다.
- */
-export async function resetDriverDay(date: string, truckId: string): Promise<number> {
-  const db = createSupabaseAdminClient();
-  const links = must<{ token: string; version: number }[]>(
-    await db.from("quote_delivery_driver_links").select("token, version").eq("delivery_date", date).eq("truck_id", truckId),
-    "링크 읽기",
-  );
-  const tokens = links.map((l) => l.token);
-  if (!tokens.length) return 0;
-  for (const l of links)
-    must(
-      await db.from("quote_delivery_driver_links").update({ departed_at: null, version: l.version + 1, stop_order: null, back_drive_min: null }).eq("token", l.token),
-      "출발 지우기",
-    );
-  must(
-    await db
-      .from("quote_delivery_stop_status")
-      .update({ arrived_at: null, done_at: null, done_auto: false, failed_at: null, fail_reason: null, leg_live_at: null, last_eta: null, late_alerted: false, unload_expected: null, sent: {} })
-      .in("token", tokens),
-    "진행 지우기",
-  );
-  must(await db.from("quote_delivery_stop_events").delete().in("token", tokens), "버튼 기록 지우기");
-  must(await db.from("quote_delivery_alerts").delete().in("token", tokens), "알림 지우기");
-  must(await db.from("quote_delivery_messages").delete().in("token", tokens).neq("kind", "link"), "문자 기록 지우기");
-  must(await db.from("quote_delivery_history").delete().in("token", tokens), "배송 완료 기록 지우기");
-  await deletePhotosOf(tokens);
-  must(await db.from("quote_delivery_stop_status").update({ no_photo_reason: null }).in("token", tokens), "사진 없음 이유 지우기");
-  return tokens.length;
 }
 
 /** 관리자 모드 [확정 풀기]: 그 노선과 같은 기사의 뒤 노선 확정을 푼다 (배차 화면 unlockTrip 과 같은 규칙) */

@@ -21,16 +21,22 @@
   - 키워드 칩 색: 해외 검색어 파랑, 국내 검색어 초록, 국내 제외어 빨강, HS코드 보라(켜졌을 때). 꺼지면 흰 바탕 + 가운데 줄.
 - 품목 추가('+ 품목 추가', 각 탭의 품목 추가와 같은 값):
   - 뉴스: 품목 이름 + 영문명. 해외 검색어 = 영문명, 국내 검색어 = 품목 이름으로 시작한다.
-  - 규제: 품목 이름 + CAS 번호 + HS코드 10자리(쉼표로 여러 개, 앞 6자리가 같아야 함).
+  - 규제(2026-12-11 연동, `_components/regulation-add-panel.tsx`): 규제 탭 품목 추가와 같다. 물질 이름으로 찾기(CAS·HS 후보를 눌러 채움), HS 6자리로 찾기(10자리 후보),
+    품목 이름 + CAS 번호 + HS코드 10자리(여러 개) → [확인](미리보기, 저장 안 함: 막는 이유·HS 확인·화학 정보 세 칸) → [저장]. 입력을 고치면 다시 [확인]. '용도'는 받지 않는다.
   - 나라장터 입찰: '품목 찾기'(지금까지 받은 공고에 나온 품목, 입찰 탭의 `searchItemCandidates` 를 읽기로 씀) 또는 '직접 입력'(품목 이름 + 세부품명번호 10자리).
   - 같은 주제에 같은 이름(또는 같은 번호)이 있으면 막는다.
   - 추가한 품목·키워드는 '더함'으로 보이고 지울 수 있다(자세히의 [품목 지우기], 칩의 ×). 각 탭에 원래 있는 것은 지우지 못하고 끄기만 한다.
+  - 규제는 규제 탭에서 추가한 품목에 '추가 품목' 배지와 [품목 빼기](한 번 더 묻기)가 붙는다. 빼면 규제 매일 확인·알림에서 빠진다. 기본 28종은 뺄 수 없다.
 - 읽어 오는 곳(읽기만):
   - 나라장터 입찰: `bid_items`.
   - 뉴스: `news/_lib/keywords.ts` 의 기본 품목 + `news_product_overrides`(켜기 값, 더한 검색어·제외어, 뉴스 화면에서 직원이 더한 품목).
-  - 규제: `regulation/_lib/items.ts` 28종 + `regulation_custom_items`(켜진 것). 품목 켜기 = 알림 켜기(`regulation_item_settings.alerts_enabled`), 키워드 = HS코드(`code_slots`, 없으면 items.ts 후보).
-- 켜고 끈 값과 추가한 품목·키워드는 `settings_toggles` 에만 저장한다(줄이 없으면 그 탭의 지금 값을 따른다). 그래서 **지금은 각 탭의 수집·화면에 영향이 없다.**
-  각 탭에 반영(연동)은 PM 승인 뒤에 한다(2026-12-05 담당자 확인).
+  - 규제: 규제 `_lib/public.ts` 의 `listRegulationItems()`(기본 28종 + 추가 품목). 품목 켜기 = 알림 받기, 키워드 = HS코드(규제 탭이 지금 조회하는 10자리, **보기 전용**: 누르지 않음).
+- 뉴스·입찰은 켜고 끈 값과 추가한 품목·키워드를 `settings_toggles` 에 저장한다(줄이 없으면 그 탭의 지금 값을 따른다).
+  - 뉴스: 2026-12-10 연동 승인(1단계). 뉴스가 `_lib/public.ts getNewsSettings()` 로 이 값을 읽는다(아래 '뉴스 연동'). 2026-12-11 현재 뉴스 쪽(`news/_lib/env-settings.ts`)은 아직 주석이라 수집·화면에는 아직 반영되지 않는다.
+  - 입찰: 아직 연동 전이라 입찰 탭의 수집·화면에 영향이 없다. 반영은 PM 승인 뒤에 한다(2026-12-05 담당자 확인).
+- **규제는 연동됨**(2026-12-11, 규제 110단계, minji 허락, 규제 담당 김민정이 고침): 규제 `_lib/public.ts` 함수로 규제 표에 바로 쓴다. `settings_toggles` 에는 쓰지 않는다.
+  품목 켜기 → `setRegulationItemAlerts`, 추가 → `previewRegulationItem`·`addRegulationItem`, 빼기 → `removeRegulationItem`, 찾기 → `searchRegulationItemCandidates`·`searchRegulationHs6`.
+  저장한 뒤 `refresh()` 로 지금 화면을 새로 그린다. 규제 탭에서 바꾼 것과 환경설정에서 바꾼 것은 같은 값이다.
 - 각 탭의 지금 값과 다르게 저장한 품목은 '탭과 다름'으로 보인다. 연동하면 그 값으로 바뀔 품목이다.
 
 ## 파일
@@ -38,7 +44,8 @@
 | 파일 | 내용 |
 | --- | --- |
 | `_components/settings-button.tsx` | 톱니바퀴 버튼과 팝업(주제 탭, 찾기, 품목 추가, 품목 칸, 자세히, 키워드 칩) |
-| `_lib/actions.ts` | 서버 액션(로그인·허용 목록 확인 뒤 읽기·저장·추가·지우기) |
+| `_components/regulation-add-panel.tsx` | 규제 품목 추가(찾기·미리보기·저장, 규제 public.ts) |
+| `_lib/actions.ts` | 서버 액션(로그인·허용 목록 확인 뒤 읽기·저장·추가·지우기, 규제는 규제 public.ts 로) |
 | `_lib/settings-db.ts` | 세 탭의 품목·키워드 읽기(읽기만), `settings_toggles` 읽기·저장 |
 | `_lib/types.ts` | 공통 정의 |
 | `supabase/migrations/20261204095654_settings_toggles.sql` | 표(RLS 켬, service_role 만) |
@@ -47,10 +54,17 @@
 - 팝업 틀은 접수및견적의 `quote/_components/modal.tsx` 를 쓴다(`size="xl"`).
 - 톱니바퀴는 공용 파일 `app/(app)/app-shell.tsx` 에 넣었다(팀 합의).
 
+## 뉴스 연동 (2026-12-10 승인, 1단계)
+
+- 방식: 뉴스가 환경설정 값을 읽는다. 환경설정은 `_lib/public.ts` 의 `getNewsSettings()` 로 뉴스 품목의 최종 값(켜기, 켜진 해외 검색어 · 국내 검색어 · 국내 제외어, 영문명, 환경설정에서 더한 품목인지)을 내놓는다. 환경설정 팝업에 보이는 그대로다.
+- 뉴스 쪽(gaeun): `loadRules` 에서 이 값을 최종 값으로 쓴다. 못 읽으면 지금 규칙(뉴스 자기 값)으로 동작한다. 요청 보냄.
+- 확인이 끝나면 시장동향 사이드바의 품목 키워드를 지운다(뉴스 담당). 그 뒤로는 환경설정이 뉴스 품목의 유일한 설정 화면이다.
+- 규제는 2026-12-11 연동(위 '규제는 연동됨', 방식이 다르다: 환경설정이 규제 public.ts 로 규제 표에 바로 쓴다). 입찰은 아직 연동 전.
+
 ## 연동할 때 (PM 승인 뒤)
 
 - 각 탭이 수집·화면에서 쓰는 켜기 값을 읽을 때 `settings_toggles` 를 먼저 보고, 줄이 없으면 지금 값을 쓰게 하거나, 환경설정에서 바꿀 때 각 탭의 표에도 같이 쓰게 한다. 어느 쪽으로 할지는 각 담당과 정한다.
   - 입찰: `bid_items.is_active`·품목 추가 (수집 `collect.ts`, 과거 자료 `backfill.ts`, 화면 `queries.ts`)
   - 뉴스: `news_product_overrides.enabled`, 검색어·제외어, 품목 추가(`addCustomProduct`) (`loadRules` → 수집·화면)
-  - 규제: `regulation_item_settings.alerts_enabled`, `code_slots`, 품목 추가(`regulation_custom_items`) (`run-check.ts`, 해외 확인)
-- 연동 전에는 각 탭 화면의 '품목 관리'가 그대로 실제 설정이다.
+  - 규제: 연동 끝(2026-12-11). 위 '규제는 연동됨' 참고.
+- 연동 전에는 각 탭 화면의 '품목 관리'가 그대로 실제 설정이다(입찰, 그리고 뉴스 쪽 연결이 끝나기 전의 뉴스).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineKey, mainDepotId, missingStops, setLineDepot, stopDepotIds, tripLoadItems } from "../line-depots";
+import { autoFillLines, isAutoLine, lineKey, mainDepotId, missingStops, setLineDepot, stopDepotIds, tripLoadItems } from "../line-depots";
 import type { OrderRow, Stop } from "../types";
 
 // 가짜 견적번호 · 가짜 품목만 쓴다
@@ -54,5 +54,24 @@ describe("창고마다 실을 품목 (기사 화면)", () => {
     const out = tripLoadItems(map, [{ stop: s1, pieceKg: 3000 }, { stop: s2, pieceKg: 500 }, { stop: s3, pieceKg: 2000 }], ids);
     expect(out.a).toEqual(["제설제 20kg × 125포"]);
     expect(out.b).toEqual(["염화칼슘 25kg × 40포", "제설제 톤백 × 2개"]);
+  });
+});
+
+describe("지난번 창고로 채우기", () => {
+  const o1 = row("Q-7", "제설제", "25", 25, 40, 1);
+  const o2 = row("Q-7", "염화칼슘", "톤백", 1000, 1, 2);
+  const o3 = row("Q-8", "제설제", "25", 25, 10, 1);
+  const last = { [lineKey(o1)]: "a", [lineKey(o2)]: "x" };
+
+  it("안 고른 줄만, 같은 품목 · 규격을 지난번에 보낸 창고로 (지운 창고 · 잠긴 곳 · 이미 고른 줄은 빼고)", () => {
+    const picked = setLineDepot({}, o3, "b");
+    const fill = autoFillLines(picked, last, [stop("s7", [o1, o2]), stop("s8", [o3])], ids, () => false);
+    expect(fill).toEqual({ a: [{ stopId: "s7", row: 1 }] });
+    expect(autoFillLines({}, last, [stop("s7", [o1])], ids, () => true)).toEqual({});
+  });
+
+  it("자동으로 채운 줄 표시", () => {
+    expect(isAutoLine({ "Q-7": { [lineKey(o1)]: true } }, o1)).toBe(true);
+    expect(isAutoLine({ "Q-7": { [lineKey(o1)]: true } }, o2)).toBe(false);
   });
 });

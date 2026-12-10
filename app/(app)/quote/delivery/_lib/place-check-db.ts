@@ -69,7 +69,7 @@ export async function checkArrival(
   );
   await db
     .from("quote_delivery_alerts")
-    .insert({ token: link.token, text: `${link.driverName} · ${stop.apt} · ⚠ 도착 위치가 주소와 다름 (${gap} 떨어진 곳에서 도착 누름)`, level: "warn" });
+    .insert({ token: link.token, text: `${link.driverName} · ${stop.apt} · 도착 위치가 주소와 다름 (${gap} 떨어진 곳에서 도착 누름)`, level: "warn" });
   return `도착 보고 위치와 목적지 주소가 다릅니다 (${gap} 떨어짐)`;
 }
 

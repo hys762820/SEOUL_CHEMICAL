@@ -229,7 +229,8 @@ ${how}`)) return;
           continue;
         }
         const r = await onSendDay(g.truckId!);
-        setSaid((s) => ({ ...s, [g.key]: !r.ok ? `못 보냄 · ${r.message}` : r.mock ? "모의 발송함" : "카톡 보냄" }));
+        // 잘 보냈으면 줄마다 글자는 안 붙인다 (모의 발송 표시는 보내기 확인 창에). 못 보냈을 때만 빨간 꼬리표
+        setSaid((s) => ({ ...s, [g.key]: !r.ok ? `못 보냄 · ${r.message}` : r.mock ? "" : "카톡 보냄" }));
       }
     } finally {
       setBulk(false);
@@ -276,7 +277,6 @@ ${how}`)) return;
         {freightOf?.error && <span className="text-[12px] font-normal text-[#b42318]">운반비를 못 읽었어요</span>}
         {rows.length > 0 && (
           <span className="ml-auto flex items-center gap-2">
-            {toSend.length > 0 && !realSend && <span className="text-[12px] font-normal text-muted">모의 발송</span>}
             {toSend.length > 0 && (
               <button type="button" className={btn.primary} disabled={bulk || sending} onClick={() => void sendAll()}>
                 {bulk ? "보내는 중…" : `모든 기사님께 카톡 보내기 (${toSend.length}명)`}
@@ -326,7 +326,7 @@ ${how}`)) return;
               className="flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-2.5 text-left text-[13px] font-semibold text-brand-navy hover:border-brand-navy hover:bg-brand-sky-pale"
               onClick={() => setShowMap(true)}
             >
-              🗺️ 지도 보기
+              지도 보기
               <span className={`ml-auto ${chevron}`} aria-hidden>
                 ▼
               </span>
@@ -339,7 +339,7 @@ ${how}`)) return;
                 onClick={rowToggle(() => setShowMap(false))}
               >
                 <button type="button" className="cursor-pointer text-[13px] font-semibold text-brand-navy" aria-expanded data-row-toggle>
-                  🗺️ 지도 보기
+                  지도 보기
                 </button>
                 {focusId ? (
                   <button type="button" className="cursor-pointer underline underline-offset-2 hover:text-brand-navy" onClick={() => setFocusId(null)}>
@@ -368,18 +368,24 @@ ${how}`)) return;
           return (
             <div key={g.key} className="rounded-lg border border-line">
               <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft bg-canvas px-4 py-2">
-                <b className="text-[13.5px] text-ink">{g.name}</b>
-                {/* 오늘 가는 동네 (주소의 구, 없으면 시·군. 많이 가는 순 2곳) */}
-                {(() => {
-                  const area = areaLabel(g.list.flatMap((r) => r.v.stops.map((s) => stopById[s.stopId]?.address ?? "")));
-                  return area ? <span className="-ml-1 text-[13px] text-muted">· {area}</span> : null;
-                })()}
-                {g.list.length > 1 && <span className="text-[12px] text-muted">운행 {g.list.length}개 · 링크 하나로 차례대로 보입니다</span>}
+                {/* 이름 · 동네 */}
+                <span className="flex w-[200px] shrink-0 items-baseline gap-1 truncate">
+                  <b className="text-[13.5px] text-ink">{g.name}</b>
+                  {/* 오늘 가는 동네 (주소의 구, 없으면 시·군. 많이 가는 순 2곳) */}
+                  {(() => {
+                    const area = areaLabel(g.list.flatMap((r) => r.v.stops.map((s) => stopById[s.stopId]?.address ?? "")));
+                    return area ? <span className="truncate text-[13px] text-muted">· {area}</span> : null;
+                  })()}
+                </span>
+                {/* 보낸 결과 (카톡 보냄 · 못 보냄): 이름 옆에 (오른쪽 버튼 줄과 안 겹치게) */}
+                {said[g.key] && (
+                  <span className={`rounded px-1.5 py-0.5 text-[12px] whitespace-nowrap ${said[g.key].startsWith("못") ? "bg-[#fef3f2] font-semibold text-[#b42318]" : "bg-[#ecfdf3] text-[#1e7a3c]"}`}>{said[g.key]}</span>
+                )}
                 <span className="ml-auto flex items-center gap-2">
+                  {/* 운반비: 오른쪽 버튼 줄, 출고지시서 바로 왼쪽 */}
                   {g.truckId && freight && (
                     <FreightInput key={`${date}|${g.truckId}|${freight[g.truckId] ?? ""}`} name={g.name} value={freight[g.truckId] ?? null} onSave={(n) => putFreight(g.truckId!, n)} />
                   )}
-                  {said[g.key] && <span className={`text-[12px] ${said[g.key].startsWith("못") ? "font-semibold text-[#b42318]" : "text-[#1e7a3c]"}`}>{said[g.key]}</span>}
                   <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 운행만 출고지시서 인쇄·팩스·이메일 (운행마다 한 쪽)`}>
                     출고지시서
                   </button>
@@ -433,7 +439,7 @@ ${how}`)) return;
                     {/* 운행마다 가는 동네 (운행이 하나여도 칸을 둬서 곳·무게 · 상태 글자가 모든 줄에서 같은 자리에) */}
                     <span className="flex w-[120px] items-center gap-1 truncate text-left text-muted">
                       <span className="truncate">{areaLabel(v.stops.map((s) => stopById[s.stopId]?.address ?? "")) || "-"}</span>
-                      {soloOfTrip(v, stopById) && <span className={`${badge.solo} shrink-0`}>독차</span>}
+                      {soloOfTrip(v, stopById) === "관공서" ? <span className={`${badge.gov} shrink-0`}>관공서</span> : soloOfTrip(v, stopById) && <span className={`${badge.solo} shrink-0`}>독차</span>}
                     </span>
                     {/* 곳·무게 칸 너비를 고정해 상태 글자가 줄마다 같은 자리에 오게 */}
                     <span className="w-[104px] text-left text-muted tabular-nums">
@@ -441,7 +447,7 @@ ${how}`)) return;
                     </span>
                   </button>
                   {done && <span className="whitespace-nowrap text-[12.5px] font-semibold text-muted">✓ 배송 끝</span>}
-                  {state === "sent" && !done && <span className="whitespace-nowrap text-[12.5px] font-semibold text-[#1e7a3c]">✓ 링크에 들어감</span>}
+                  {state === "sent" && !done && <span className="rounded-full bg-[#ecfdf3] px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-[#1e7a3c]">기사님께 전달됨</span>}
                   {state === "changed" && <span className={badge.differ}>{link?.departed ? "바뀜 · 이미 출발" : "운행 바뀜 · 반영 필요"}</span>}
                   {/* ▼ 는 [지도 보기] 와 같이 줄 오른쪽 끝 */}
                   <span className="ml-auto flex items-center gap-3">
@@ -530,7 +536,7 @@ function FreightInput({ name, value, onSave }: { name: string; value: number | n
     if (err) setText(value == null ? "" : value.toLocaleString("ko-KR"));
   }
   return (
-    <label className="flex items-center gap-1.5 text-[12.5px] text-muted" title={`${name} 기사님께 이날 준 운반비 (운행 합). 실은 무게 비율로 나눠 배차 이력에 보여요`}>
+    <label className="flex shrink-0 items-center gap-1.5 text-[12.5px] whitespace-nowrap text-muted" title={`${name} 기사님께 이날 준 운반비 (운행 합). 실은 무게 비율로 나눠 배차 이력에 보여요`}>
       운반비
       <input
         className={`h-9 w-[112px] rounded-md border px-2.5 text-right text-[13px] tabular-nums text-ink outline-none focus:border-brand-navy ${value == null ? "border-[#f5b400] bg-[#fffbeb]" : "border-line bg-white"}`}

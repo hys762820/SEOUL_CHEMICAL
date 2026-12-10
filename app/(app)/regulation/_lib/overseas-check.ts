@@ -62,7 +62,7 @@ import {
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import type { ListItem } from "./item-list";
 import { docKindInfo, unnamedKinds } from "./overseas-doc-kinds";
-import { translateOverseasTitles } from "./overseas-translate";
+import { TRANSLATE_RUN_SOURCE, translateOverseasTitles } from "./overseas-translate";
 import { NAME_SEARCH_OFF, TITLE_NAME_OR_CAS, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
 import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { applyBroadRematch, planBroadRematch } from "./broad-rematch";
@@ -75,6 +75,30 @@ import { collectItc, compareItc, itcNote, loadItcState, type ItcCollect, type It
 import { itcCaseKo, itcStatusKo } from "./us-itc-view";
 import { VBPL_RUN_SOURCE, runVbplCheck, type VbplRunResult } from "./vn-vbpl";
 import { createVbplReal } from "../_adapters/overseas/vn-vbpl";
+import { CUSTOMS_RUN_SOURCE, runCustomsCheck, type CustomsRunResult } from "./jp-customs";
+import { createCustomsReal } from "../_adapters/overseas/jp-customs";
+import { MAFF_RUN_SOURCE, runMaffCheck, type MaffRunResult } from "./jp-maff";
+import { createMaffReal } from "../_adapters/overseas/jp-maff";
+import { MHLW_RUN_SOURCE, runMhlwCheck, type MhlwRunResult } from "./jp-mhlw";
+import { createMhlwReal } from "../_adapters/overseas/jp-mhlw";
+import { NITE_RUN_SOURCE, runNiteCheck, type NiteRunResult } from "./jp-nite";
+import { createNiteReal } from "../_adapters/overseas/jp-nite";
+import { TW_TRADE_RUN_SOURCE, runTwTradeCheck, type TwTradeRunResult } from "./tw-trade";
+import { createTwTradeReal } from "../_adapters/overseas/tw-trade";
+import { TWC_RUN_SOURCE, runTwCustomsCheck, type TwCustomsRunResult } from "./tw-customs";
+import { createTwCustomsReal } from "../_adapters/overseas/tw-customs";
+import { TW_CHA_RUN_SOURCE, runTwChaCheck, type TwChaRunResult } from "./tw-cha";
+import { createTwChaReal } from "../_adapters/overseas/tw-cha";
+import { JP_CAA_RUN_SOURCE, runJpCaaCheck, type JpCaaRunResult } from "./jp-caa";
+import { createJpCaaReal } from "../_adapters/overseas/jp-caa";
+import { EUFA_RUN_SOURCE, runEufaCheck, type EufaRunResult } from "./eu-food-additives";
+import { createEufaReal } from "../_adapters/overseas/eu-food-additives";
+import { UK_HSE_RUN_SOURCE, runHseCheck, type HseRunResult } from "./uk-hse";
+import { createHseReal } from "../_adapters/overseas/uk-hse";
+import { FSANZ_RUN_SOURCE, runFsanzCheck, type FsanzRunResult } from "./au-fsanz";
+import { createFsanzReal } from "../_adapters/overseas/au-fsanz";
+import { DRAFT_RUN_SOURCE, DRAFT_TIME_LIMIT_MS, runDraftCheck, type DraftRunResult } from "./vn-drafts";
+import { createDraftReal } from "../_adapters/overseas/vn-chinhphu";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -218,8 +242,18 @@ export type OverseasRunOptions = {
   loadHistory?: boolean;
   /** 본문 확인 기억(regulation_overseas_body_checks)을 무시하고 본문을 다시 받는다(품목 이름·규제 단어가 바뀌었을 때, --recheck-body) */
   recheckBody?: boolean;
+  /**
+   * 106단계: 해외 확인 전체 시간 상한(ms, 시작부터). 넘으면 남은 사이트의 비교·저장과 제목 번역을 건너뛰고 실행 기록에 "시간 부족, 다음 날 이어서"(실패).
+   * 없으면 매일 실행은 OVERSEAS_TIME_LIMIT_MS(270초), 올해 이력은 상한 없음. null 이면 상한 없음.
+   */
+  timeLimitMs?: number | null;
   log: (line: string) => void;
 };
+
+/** 106단계: 해외 확인 전체 270초 상한(예약 경로 maxDuration 300초 안에서 기록·응답할 여유 30초) */
+export const OVERSEAS_TIME_LIMIT_MS = 270_000;
+/** 시간 부족으로 건너뛴 사이트·번역의 실행 기록 글자 */
+export const OVERSEAS_TIME_SKIP_NOTE = "시간 부족, 다음 날 이어서";
 
 /** 찾은 문서 하나 + 걸린 품목·말 */
 export type FoundDoc = OverseasDoc & { itemNos: number[]; matchedTerms: string[] };
@@ -236,6 +270,8 @@ export type HistoryChanges = {
 };
 
 export type SiteRun = {
+  /** 106단계: 전체 시간 상한으로 비교·저장을 건너뜀(실행 기록은 실패 "시간 부족, 다음 날 이어서") */
+  timeSkipped?: boolean;
   site: SiteInfo;
   mode: "sample" | "real";
   calls: number;
@@ -304,7 +340,9 @@ export type SiteRun = {
   bodyItems?: ListItem[];
 };
 
-export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null };
+/** 106단계: 수집(사이트 동시) · 비교·저장(사이트마다 차례) · 별도 작업 기다림 · 번역 시간(초). 번역을 하지 않았으면 null */
+export type OverseasStages = { collect: number; save: number; extraWait: number; translate: number | null; timeLimit: number | null; timeSkipped: string[]; translateSkipped: string | null };
+export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null; /** 일본 농림수산성 비료 고시(90단계) */ maff?: MaffRunResult | null; /** 일본 후생노동성 직장 화학물질(91단계) */ mhlw?: MhlwRunResult | null; /** 일본 NITE-CHRIP(92단계) */ nite?: NiteRunResult | null; /** 대만 국제무역서 공고(93단계) */ twTrade?: TwTradeRunResult | null; /** 대만 關務署(94단계) */ twCustoms?: TwCustomsRunResult | null; /** 대만 화학물질관리서(96단계) */ twCha?: TwChaRunResult | null; /** 일본 소비자청 식품첨가물(97단계) */ jpCaa?: JpCaaRunResult | null; /** EU 식품첨가물 DB(98단계) */ eufa?: EufaRunResult | null; /** 106단계: 단계별 시간(초)과 시간 부족으로 건너뛴 것 */ stages?: OverseasStages; /** 영국 HSE 화학물질 목록(99단계) */ ukHse?: HseRunResult | null; /** 호주·뉴질랜드 식품기준청(102단계) */ fsanz?: FsanzRunResult | null; /** 베트남 정부 포털 법령 초안(105단계) */ vnDrafts?: DraftRunResult | null };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -327,7 +365,7 @@ export function euTitleMatch(title: string, term: string): "name" | "mixture" | 
 }
 
 /** 법령 묶음 감시(캐나다) 한 법령의 지금 판과 걸린 품목·원문 조각 */
-export type LawCheck = { lawId: string; title: string; url: string; lastAmendedOn: string | null; hits: { no: number; term: string; snippet: string }[] };
+export type LawCheck = { lawId: string; title: string; titleKo?: string; url: string; lastAmendedOn: string | null; hits: { no: number; term: string; snippet: string }[] };
 
 /** 본문에서 품목 이름이 처음 나온 곳부터 다음 번호 항목(" 17 Pseudo…") 전까지의 원문 조각(160자 이내). 없으면 null */
 export function lawSnippet(text: string, term: string): string | null {
@@ -461,6 +499,7 @@ async function collectSite(
       laws = (await adapter.watchLaws(client)).map((l) => ({
         lawId: l.lawId,
         title: l.title,
+        ...(l.titleKo ? { titleKo: l.titleKo } : {}),
         url: l.url,
         lastAmendedOn: l.lastAmendedOn,
         hits: queries.flatMap((q) => {
@@ -698,12 +737,13 @@ async function collectSite(
       }
       if (TITLE_NAME_OR_CAS[site.source]?.includes(q.no)) {
         // 86단계: CMC·포도당(미국 연방관보·영국 법령)은 CAS 로 1번(본문에 있으면 남김) + 이름으로 1번(제목에 이름이 있을 때만 남김). HS 는 쓰지 않는다
+        // 88단계: 일본 e-Gov 도 같게(CAS 없음 → 이름으로 1번, 제목에 일본어 이름이 있을 때만). 제목 비교는 사이트 언어로
         try {
           if (q.cas) for (const d of await adapter.search(client, { terms: [], cas: q.cas, hs6: "" }, since)) addFound(found, d, q.no, [q.cas]);
           const names = searchTermsOf(q.terms);
           if (names.length && !client.stopped) {
             for (const d of await adapter.search(client, { terms: names, cas: "", hs6: "" }, since)) {
-              const inTitle = q.terms.filter((t) => titleHas(d.title, t, "en"));
+              const inTitle = q.terms.filter((t) => titleHas(d.title, t, site.lang));
               if (inTitle.length) addFound(found, d, q.no, inTitle);
             }
           }
@@ -943,6 +983,7 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
   if (error) throw new Error(`법령 표 읽기 실패: ${error.message}`);
   const rows = new Map((data ?? []).map((r) => [String(r.law_id), { id: Number(r.id), last: r.last_amended_on ? String(r.last_amended_on).slice(0, 10) : null }]));
   const docs: FoundDoc[] = [];
+  const titleKoOf = new Map<string, string>(); // 104단계: 화면 한국어 이름이 정해진 법령(캐나다 추가 4개)은 title_ko 로 넣는다(번역하지 않음)
   let baseline = 0;
   let changed = 0;
   for (const l of laws) {
@@ -952,6 +993,7 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
     if (isChange) changed += 1;
     const isHistory = opts.loadHistory && Boolean(l.lastAmendedOn && l.lastAmendedOn >= opts.since);
     if ((isChange || isHistory) && l.lastAmendedOn) {
+      if (l.titleKo) titleKoOf.set(`${l.lawId}@${l.lastAmendedOn}`, l.titleKo);
       docs.push({
         docKey: `${l.lawId}@${l.lastAmendedOn}`,
         title: l.title,
@@ -982,6 +1024,7 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
     country: run.site.country,
     doc_key: d.docKey,
     title: d.title,
+    title_ko: titleKoOf.get(d.docKey) ?? null,
     doc_type: d.docType,
     issuer: d.issuer,
     published_on: d.publishedOn,
@@ -1232,6 +1275,8 @@ export function congbaoEffectiveFill<T extends Pick<OverseasDoc, "docKey" | "eff
 /** 실행 기록 note: 호출 수·시간·찾은 문서·새 문서 */
 export function runNote(run: SiteRun, since: string, loadHistory: boolean): string {
   if (run.skippedReason) return `${loadHistory ? "올해 이력 " : ""}건너뜀: ${run.skippedReason}`;
+  // 106단계: 수집은 했지만 시간 상한으로 비교·저장을 건너뜀. 상태 글자(갱신 시각 등)는 넣지 않는다 → 다음 날 지난 성공 기록의 상태로 다시 비교
+  if (run.timeSkipped) return `${OVERSEAS_TIME_SKIP_NOTE}(수집 호출 ${run.calls}번·${run.seconds}초는 했지만 비교·저장을 건너뜀)`;
   const parts = [
     `${loadHistory ? "올해 이력" : "매일"} ${since} 이후`,
     `호출 ${run.calls}번(상한 ${run.site.maxRequests}, 다시 시도 ${run.retries})`,
@@ -1340,7 +1385,8 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         const item = items.find((i) => i.no === no);
         if (!item || opts.dryRun) continue;
         try {
-          const n = await applyBroadRematch(db, item, await planBroadRematch(db, item));
+          // 110단계 3번: 기록표에 "화학 전반 맞추기"를 남겨, 그 품목을 빼면 되돌린다(바꾼 사람 = 매일 해외 확인)
+          const n = await applyBroadRematch(db, item, await planBroadRematch(db, item), "매일 해외 확인");
           if (n) log(`  ${no}. ${item.nameKo}: 화학 전반 줄 ${n}건에 관련 품목을 채움`);
         } catch (e) {
           log(`  ${no}. ${item.nameKo}: 화학 전반 줄 다시 맞추기 실패(${errText(e)})`);
@@ -1452,6 +1498,199 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
           return null;
         })
       : null;
+  // 일본 세관(88단계): 새 소식·특수관세·사전교시 회답. 사이트들과 동시에 돈다(매일 약 6~8번, 약 15~20초). 조건은 vbpl 과 같다.
+  // 출처 제약(migration 전)에 걸리면 저장하지 않고 실행 기록도 남기지 않는다(jp-customs.ts).
+  const customsTask: Promise<CustomsRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runCustomsCheck({
+          db,
+          adapter: createCustomsReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: CUSTOMS_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`일본 세관 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 일본 농림수산성 비료 고시·통지(90단계): 목록 1번. 조건은 vbpl·세관과 같다. 출처 제약(migration 전)에 걸리면 저장·기록 없이 건너뛴다(jp-maff.ts)
+  const maffTask: Promise<MaffRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runMaffCheck({
+          db,
+          adapter: createMaffReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: MAFF_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`일본 농림수산성 비료 고시 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 일본 후생노동성 직장 화학물질 대책 新着(91단계): 화면 1번 + 남길 새 줄 상세. 조건·migration 전 처리는 농수성과 같다(jp-mhlw.ts)
+  const mhlwTask: Promise<MhlwRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runMhlwCheck({
+          db,
+          adapter: createMhlwReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: MHLW_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`일본 후생노동성 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 일본 NITE-CHRIP 업데이트 이력(92단계): 이력 1번 + 새 회차 날만 별지 1번(3.5초 간격). 첫 실행은 상태만. 출처 제약(migration 전)이면 저장·기록 없이 건너뜀(jp-nite.ts)
+  const niteTask: Promise<NiteRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runNiteCheck({
+          db,
+          adapter: createNiteReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: NITE_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`일본 NITE-CHRIP 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 대만 국제무역서 공고(93단계): RSS 1번 + 처음 보는 규정·통제·반덤핑 공고만 상세(+ "等N項"이면 明細表 PDF). 첫 실행은 상태만. 출처 제약(migration 전)이면 저장·기록 없이 건너뜀(tw-trade.ts)
+  const twTradeTask: Promise<TwTradeRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runTwTradeCheck({
+          db,
+          adapter: createTwTradeReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: TW_TRADE_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`대만 국제무역서 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 대만 關務署(94단계): 반덤핑 목차 1번(+표 날짜가 바뀐 날 표 4개) + 업무 공고 1쪽(새 줄 10줄이면 2쪽) + 규칙 회신 1쪽. 첫 실행은 반덤핑 기억·상태만. migration 전이면 저장·기록 없이 건너뜀(tw-customs.ts)
+  const twCustomsTask: Promise<TwCustomsRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runTwCustomsCheck({
+          db,
+          adapter: createTwCustomsReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: TWC_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`대만 關務署 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 대만 화학물질관리서(96단계): 환경부 실질 법규 1쪽 + 초안 1쪽 + 소식 2 + 57종 목록 1(+ 남길 새 소식 상세). 첫 실행은 57종 기억·상태만. migration 전이면 저장·기록 없이 건너뜀(tw-cha.ts)
+  const twChaTask: Promise<TwChaRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runTwChaCheck({
+          db,
+          adapter: createTwChaReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: TW_CHA_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`대만 화학물질관리서 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 일본 소비자청 식품첨가물(97단계): 첫 화면(통지) 1 + 고시문 화면 1(+ 새 고시마다 신구대조표 PDF 1). 첫 실행은 상태만. migration 전이면 저장·기록 없이 건너뜀(jp-caa.ts)
+  const jpCaaTask: Promise<JpCaaRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runJpCaaCheck({
+          db,
+          adapter: createJpCaaReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: JP_CAA_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`일본 소비자청 식품첨가물 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // EU 식품첨가물 DB(98단계): 월요일(또는 지난번 받은 지 7일·실패 다음 날)만 전체 목록 1요청(상한 120초), 다른 날은 요청 0. migration 전이면 저장·기록 없이 건너뜀(eu-food-additives.ts)
+  const eufaTask: Promise<EufaRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runEufaCheck({
+          db,
+          adapter: createEufaReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: EUFA_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`EU 식품첨가물 DB 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 영국 HSE 화학물질 목록 4개(99단계): 목록 화면 4번(2.5초 간격, 엑셀은 받지 않음). 첫 실행은 기억만. 출처 제약(migration 전)이면 저장·기록 없이 건너뜀(uk-hse.ts)
+  const ukHseTask: Promise<HseRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runHseCheck({
+          db,
+          adapter: createHseReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: UK_HSE_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`영국 HSE 화학물질 목록 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 호주·뉴질랜드 식품기준청 FSANZ(102단계): RSS 4번(조건부 요청, 안 바뀐 날은 304). 첫 실행은 기억만. 출처 제약(migration 전)이면 저장·기록 없이 건너뜀(au-fsanz.ts)
+  const fsanzTask: Promise<FsanzRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runFsanzCheck({
+          db,
+          adapter: createFsanzReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: FSANZ_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`호주·뉴질랜드 식품기준청 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
+  // 베트남 정부 포털 법령 초안(105단계, 11단계 코드): 목록 첫 화면 1번 + 관련 초안 새 번호 상세(2.5초 간격). 60초 상한(넘으면 그날 건너뛰고 실패 기록), 실패해도 다른 출처는 그대로(vn-drafts.ts)
+  const vnDraftsTask: Promise<DraftRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runDraftCheck({
+          db,
+          adapter: createDraftReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          timeLimitMs: DRAFT_TIME_LIMIT_MS,
+          log,
+          record: (x) => recordCollectionRun({ source: DRAFT_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`베트남 정부 포털 법령 초안 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
 
   const runs = await Promise.all(
     sites.map((s) =>
@@ -1480,9 +1719,19 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
 
   const seenAt = new Date().toISOString();
   const today = seoulDaysAgo(0);
+  // 106단계: 전체 시간 상한(매일 270초, 올해 이력은 없음)
+  const timeLimit = opts.timeLimitMs === undefined ? (loadHistory ? null : OVERSEAS_TIME_LIMIT_MS) : opts.timeLimitMs;
+  const outOfTime = () => timeLimit != null && Date.now() - t0 >= timeLimit;
+  const stages: OverseasStages = { collect: Math.round((Date.now() - t0) / 100) / 10, save: 0, extraWait: 0, translate: null, timeLimit: timeLimit == null ? null : timeLimit / 1000, timeSkipped: [], translateSkipped: null };
+  const tSave = Date.now();
   for (const run of runs) {
     if (run.skippedReason) continue; // 요청하지 않았으니 비교·기록도 하지 않는다
-    if (db) {
+    if (outOfTime()) {
+      // 남은 사이트는 비교·저장하지 않는다(표·상태 그대로 → 다음 날 같은 변경을 다시 잡는다). 실행 기록은 실패로 남겨 상태를 읽는 쪽(성공 기록만)이 지난 상태를 쓰게
+      run.timeSkipped = true;
+      run.errors.push(OVERSEAS_TIME_SKIP_NOTE);
+      stages.timeSkipped.push(run.site.source);
+    } else if (db) {
       try {
         if (run.itc) {
           // 미국 무역위원회 조사: 갱신이 없으면 비교하지 않는다(표 그대로)
@@ -1524,6 +1773,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     }
   }
 
+  stages.save = Math.round((Date.now() - tSave) / 100) / 10;
   // 출력: 사이트마다
   log("");
   log("== 사이트마다");
@@ -1579,7 +1829,21 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   }
 
   // 12단계: vbpl 확인이 끝나기를 기다린다(결과 줄은 runVbplCheck 가 이미 남김)
+  const tWait = Date.now();
   const vbpl = vbplTask ? await vbplTask : null;
+  const customs = customsTask ? await customsTask : null;
+  const maff = maffTask ? await maffTask : null;
+  const mhlw = mhlwTask ? await mhlwTask : null;
+  const nite = niteTask ? await niteTask : null;
+  const twTrade = twTradeTask ? await twTradeTask : null;
+  const twCustoms = twCustomsTask ? await twCustomsTask : null;
+  const twCha = twChaTask ? await twChaTask : null;
+  const jpCaa = jpCaaTask ? await jpCaaTask : null;
+  const eufa = eufaTask ? await eufaTask : null;
+  const ukHse = ukHseTask ? await ukHseTask : null;
+  const fsanz = fsanzTask ? await fsanzTask : null;
+  const vnDrafts = vnDraftsTask ? await vnDraftsTask : null;
+  stages.extraWait = Math.round((Date.now() - tWait) / 100) / 10;
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
   const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
   log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
@@ -1606,21 +1870,34 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   // 번역이 실패해도 해외 확인 결과에는 영향이 없다.
   if (db && !opts.dryRun && !opts.sample && !opts.itemNos?.length && !loadHistory) {
     log("");
-    try {
-      await translateOverseasTitles({ db, dryRun: false, log });
-    } catch (e) {
-      log(`제목 번역을 하지 못했습니다: ${errText(e)}`);
+    if (outOfTime()) {
+      // 106단계: 시간 상한이면 번역을 건너뛴다. 번역이 빈 줄은 다음 날 번역 단계가 다시 고른다(title_ko 가 빈 켜진 줄 전부, 하루 200건 상한)
+      stages.translateSkipped = OVERSEAS_TIME_SKIP_NOTE;
+      log(`제목 번역: ${OVERSEAS_TIME_SKIP_NOTE}`);
+      await recordCollectionRun({ source: TRANSLATE_RUN_SOURCE, startedAt: new Date(), success: false, error: OVERSEAS_TIME_SKIP_NOTE, itemCount: 0, note: `${OVERSEAS_TIME_SKIP_NOTE}(번역 건너뜀)` }).catch((e) => log(errText(e)));
+    } else {
+      const tTr = Date.now();
+      try {
+        await translateOverseasTitles({ db, dryRun: false, log });
+      } catch (e) {
+        log(`제목 번역을 하지 못했습니다: ${errText(e)}`);
+      }
+      stages.translate = Math.round((Date.now() - tTr) / 100) / 10;
     }
   }
-  // 이름으로 처음 검색한 추가 품목: 첫 검색을 마쳤다고 적는다(다음부터는 새 문서 = 찾은 시각)
-  if (db && !opts.dryRun && !opts.sample && firstSearch.size) {
+  log(
+    `== 단계 시간: 수집 ${stages.collect}초 · 비교·저장 ${stages.save}초 · 별도 작업 기다림 ${stages.extraWait}초 · 번역 ${stages.translate == null ? (stages.translateSkipped ? "건너뜀(시간 부족)" : "안 함") : `${stages.translate}초`}` +
+      ` · 전체 ${Math.round((Date.now() - t0) / 100) / 10}초${stages.timeLimit != null ? ` (상한 ${stages.timeLimit}초)` : ""}${stages.timeSkipped.length ? ` · 시간 부족으로 비교·저장 건너뜀: ${stages.timeSkipped.join(", ")}` : ""}`,
+  );
+  // 이름으로 처음 검색한 추가 품목: 첫 검색을 마쳤다고 적는다(다음부터는 새 문서 = 찾은 시각). 106단계: 시간 부족으로 건너뛴 사이트가 있으면 적지 않는다(다음 날 다시 첫 검색)
+  if (db && !opts.dryRun && !opts.sample && firstSearch.size && !stages.timeSkipped.length) {
     try {
       await markNamesSearched(db, [...firstSearch], seenAt);
     } catch (e) {
       log(errText(e));
     }
   }
-  return { runs, seconds, startedAt, since, vbpl };
+  return { runs, seconds, startedAt, since, vbpl, customs, maff, mhlw, nite, twTrade, twCustoms, twCha, jpCaa, eufa, ukHse, fsanz, vnDrafts, stages };
 }
 
 /**

@@ -265,6 +265,539 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-11(110단계) 규제 품목 관리를 톱니 환경설정으로 옮기기 — 1번: public.ts 함수 내놓기와 공통 함수로 빼기**(규제 탭 화면 그대로, settings 폴더 그대로, migration 없음)
+  - 공통 함수 `_lib/item-manage.ts`(흐름만, 실제 읽기·저장은 deps 로 받음 → 가짜 DB·가짜 함수로 시험) + 실제 함수 묶음 `_lib/item-manage-deps.ts REAL_ITEM_DEPS`
+    (custom-items.ts previewNewItem·saveNewItem·removeItem·searchItemCandidates·searchHs6Candidates, item-settings.ts loadItemSettings·saveAlertsEnabled·activeCodes, item-list.ts loadItemList, broad-rematch.ts).
+    규제 탭 서버 동작(`item-actions.ts`)도 이 공통 함수를 부른다(이름·받는 값·돌려주는 값 그대로, 로그인 확인·refresh 그대로).
+    달라진 점 하나: 알림 켜기에 없는 품목 번호가 오면 예전엔 오류를 던졌고 이제 { ok: false, "없는 품목입니다." }(화면은 이미 ok:false 를 보여 줌).
+  - **public.ts 에 내놓은 함수 7개**(로그인·허용 목록 확인과 refresh 는 부르는 쪽, 바꾸는 함수는 바꾼 사람 이메일 by):
+    `listRegulationItems()` → { no, nameKo, cas, hs10[{code,label}], alertsEnabled, custom, removable, changedAt, changedBy }[] /
+    `setRegulationItemAlerts(itemNo, enabled, by)` → { ok, message | error }(없는 품목 거절, 기록표 regulation_item_setting_log 그대로) /
+    `searchRegulationItemCandidates(name)`·`searchRegulationHs6(hs6)`(DB 쓰기 없음) /
+    `previewRegulationItem({ nameKo, cas, codes })`(용도 "미확인"·메모 "" 고정, 근거 글자·오류 원문·안쪽 원본 빼고) /
+    `addRegulationItem({ nameKo, cas, codes }, by)`(규제 탭 [저장]과 같음: 품목 + 세관장확인·A·B·C 기준 + 기록 + 화학 전반 다시 맞추기) /
+    `removeRegulationItem(itemNo, by)`(기본 28종·없는 품목 거절). 타입도 같이 내놓음(RegulationItemView 등).
+  - 확인(2026-12-11, 개발 DB 에 쓰지 않는 길만): 품목 28(추가 0·알림 끔 0), 같은 상태 저장 "이미 그 상태입니다."(쓰기 없음), 없는 품목·기본 품목 빼기 거절, 잘못된 입력 미리보기 막는 이유 3개·용도 "미확인".
+  - 시험 `_lib/item-manage.test.ts`(11개, 가짜 DB·가짜 함수).
+  - **settings 연결 계획(minji 허락을 받고 김민정이 직접 수정)**: 2번에서 `app/(app)/settings/` 의 `settings-db.ts`(규제 items.ts·규제 표 직접 읽기 → listRegulationItems),
+    `actions.ts`(규제 켜기 → setRegulationItemAlerts, 추가 → previewRegulationItem·addRegulationItem, 빼기 → removeRegulationItem, 규제는 settings_toggles 에 그만 쓰기),
+    `types.ts`·`settings-button.tsx`(규제 HS 칩 보기 전용, 용도 칸 없음, 미리보기 자리, HS·CAS 찾기 붙이기), `settings.md` 를 고친다.
+  - **2번 코드 끝(2026-12-11)**: 위 계획대로 settings 4개 파일 + `regulation-add-panel.tsx`(새 파일) + `settings.md`. settings 는 규제 `public.ts` 만 부른다. tsc·lint 통과, 시험 11개 통과.
+  - **개발 DB 시험(2026-12-11, 승인 받음)**: "시험품목-A1"(가짜 CAS 999999-90-5, HS 2827391000) → 품목 30번. public.ts 함수 + 환경설정 `loadTopicItems` 로 확인(로그인·refresh 빼고 같은 길).
+    추가(세관장확인 1줄·화학 정보 5줄, 화학 전반 다시 맞추기 dry-run 0 = 실제 0) → 알림 끄기·같은 값 다시 끄기("이미 그 상태")·켜기 → 빼기(다시 빼기·기본 품목 빼기 거절). 환경설정 화면에 추가 품목·뺄 수 있음·HS 보기 전용으로 보였고, 뺀 뒤 사라짐.
+    남은 줄: `regulation_custom_items` 꺼진 1(30번), `regulation_customs_requirements` 꺼진 1, `regulation_chem_facts` 꺼진 5, `regulation_item_setting_log` 4(추가·끄기·켜기·빼기), `regulation_item_settings` 0. `settings_toggles` 규제 1줄은 그대로(아직 지우지 않음).
+    주의: 빼기(`removeItem`)는 화학 전반 다시 맞추기로 채운 `item_nos` 를 되돌리지 않는다(이번엔 0줄이라 영향 없음) → 3번에서 고침.
+    주의: develop 의 minji 커밋 e2cebd0(settings `public.ts` 뉴스 연동, `settings.md` "뉴스 연동" 절)이 이 브랜치에 아직 없다. 합칠 때 `settings.md` 의 "뉴스·입찰은 settings_toggles 에만" 문장을 뉴스 연동에 맞게 고쳐야 한다.
+  - 병합: 사용자가 2번을 커밋(dd3c9fc)하고 develop 을 합침(9874928, e2cebd0 포함). `settings.md` 의 "뉴스·입찰은 settings_toggles 에만" 문장을 뉴스 연동(getNewsSettings, 뉴스 쪽 연결은 아직 주석)에 맞게 고침.
+  - **3번(2026-12-11) 규제 탭 편집 칸 빼기와 정리**
+    - 화면: 현재 적용 규제 탭의 [+ 품목 추가] 칸, 품목 상세 메일 알림 스위치, 추가 품목 [빼기]를 없앴다. 그 자리에 "품목 추가·알림 설정은 환경설정(왼쪽 아래 톱니) › 규제에서 해요" 한 줄
+      (목록 위 검색 줄 아래, 품목 상세 오른쪽 위). 품목 상세는 "메일 알림 · 받음/끔(· 현재 모의 발송)" 읽기만. 알림 받는 사람 탭·HS 목록 올리기·접힌 "조회 설정·기록"은 그대로.
+    - 지운 파일: `_components/add-item-form.tsx`, `_components/remove-item-button.tsx`, `_lib/item-actions.ts`(규제 탭 서버 동작 6개). 지운 함수: `AlertSwitch`, `OverseasNamePreview`.
+      `ITEM_USES` 는 custom-items.ts 안에서만 씀(내보내지 않음). public.ts 함수 7개와 공통 함수(item-manage.ts previewItem·addItem 포함)는 남김.
+    - 빼기 정리: 다시 맞추기(`broad-rematch.ts applyBroadRematch`)가 고치기 전에 기록표에 "화학 전반 맞추기" 한 줄(before_value = 고친 줄 표·id·원래 matched_terms JSON)을 남긴다.
+      기록을 못 남기면 고치지 않는다(품목 추가는 그대로, "다음 매일 확인부터" 안내). 빼면(`item-manage.ts removeCustomItem` → `undoBroadRematch`) 이 기록으로 item_nos 에서 번호를 빼고,
+      비면 원래 matched_terms 로(다시 화학 전반 줄). 규칙은 `_lib/rematch-record.ts`(순수 함수). 매일 해외 확인의 이름 바뀐 품목 다시 맞추기(70단계)도 같이 기록(바꾼 사람 "매일 해외 확인").
+      110단계 전에 다시 맞춘 줄은 기록이 없어 되돌리지 않는다. "화학 전반 맞추기" 줄은 화면 기록(최근 5줄)·마지막 변경에는 보이지 않는다.
+    - **마이그레이션 `20261210172253_regulation_setting_log_rematch_action.sql`(기록표 action 에 "화학 전반 맞추기" 허용) — 2026-12-11 개발 DB 에 반영함.**
+      사용자 지시로 `npm run db:apply` 없이 이 파일 하나만 db-apply.mjs 와 같은 방법(트랜잭션 + `db_apply.migrations` 기록, tables 빈 목록, 시드 안 건드림)으로.
+      반영 전 미반영 파일은 이것 하나, 반영 뒤 허용 값에 "화학 전반 맞추기" 들어감, 남은 미반영 0. 다른 DB(운영 등)에 반영하기 전에는 기록이 실패해 품목 추가 때 다시 맞추기를 건너뛴다(품목 저장은 됨).
+    - 마지막 변경: `item-settings.ts loadLastChanges`(기록표 품목별 가장 최근 줄)를 먼저 보고, 없으면 설정표. 알림을 다시 켜 설정표 줄이 없어져도 환경설정 '마지막 변경'에 시각·사람이 보인다.
+    - 시험: `item-manage.test.ts` 16개(+5: 마지막 변경, 빼기 뒤 되돌리기·실패 안내·거절 때 안 함), `rematch-record.test.ts` 6개(새 파일).
+    - 확인(2026-12-11, DB 쓰기 없음): 개발 서버 `/regulation?tab=items&item=1` 200, 안내 줄 2곳, 스위치·[+ 품목 추가] 0, 알림 받는 사람·HS 목록 그대로.
+      환경설정 `loadTopicItems("regulation")` 28개(뺄 수 있음 0, HS 보기 전용), 1번 품목 마지막 변경 "2026-12-03 21:47 · dev@localhost"(전에는 빈칸).
+      vitest 98파일 914개, tsc·lint(규제·settings)·build 통과.
+  - **다음**: 환경설정에서 시험 품목으로 다시 맞추기·빼기 되돌리기 실제 확인(다시 맞출 줄이 있는 이름이어야 함, 2026-12-11 사용자 결정으로 이번엔 하지 않음).
+
+- **2026-12-11(109단계) 홈 규제 카드를 규제 화면과 같은 4개로**(규제 폴더만, 홈 파일 그대로 — 홈 쪽 고칠 것은 minji 에게 부탁)
+  - 규제: `public.ts getRegulationSummary` 카드를 예전 3개(규제 변경·법령 변경·새 해외 문서, `SUMMARY_CARD_LINKS`)에서 규제 화면 맨 위 카드와 같은 4개
+    (국내 변경 · 위험물·유해화학물질 지정 · HS 코드 변경 · 새 해외 문서)로. 이름·주소는 `view.ts SCREEN_CARD_LINKS` 하나, 숫자는 `_lib/summary-card-counts.ts screenCardCount` 하나를
+    규제 화면(`summary-cards.tsx`)과 홈 값이 같이 쓴다(두 곳이 다시 어긋나지 않게). `SUMMARY_CARD_LINKS` 는 없앰. 카드 key 는 "domestic"·"hazmat"·"hs"·"overseas"(예전 "regulation"·"law"·"overseas").
+  - 새 칸 `total`(돌려주는 값에 칸 하나 더함) = 국내 변경 + 새 해외 문서. 지정·HS 카드는 국내 변경 안의 일부(같은 줄이 두 카드에 같이 세어짐, 51단계)라 카드 숫자를 다 더하면 두 번 센다.
+  - 홈 화면(`(home)/_components/regulation.tsx`, 담당 minji)은 고치지 않았다. 지금 홈 코드로 4개가 오면:
+    ① 77줄 합계 = 카드 숫자 합 → 지정·HS 가 있는 날 두 번 셈(2026-12-11 은 지정·HS 0 이라 5 로 같음), ② 68~73줄 KIND_COLOR 에 domestic·hazmat·hs 가 없어 국내 변경은 기본색(분홍), 지정·HS 도 건수가 생기면 같은 분홍,
+    ③ 90줄 칩 줄이 `flex-nowrap` 이라 4개("위험물·유해화학물질 지정" 등 긴 이름)가 좁은 카드에서 넘칠 수 있음. → minji 부탁(아래 보고 문구).
+  - 개발 DB(2026-12-11): 전 3개 = 규제 변경 0 · 법령 변경 3 · 새 해외 문서 2(합 5) → 후 4개 = 국내 변경 3 · 위험물·유해화학물질 지정 0 · HS 코드 변경 0 · 새 해외 문서 2(total 5).
+    규제 화면 맨 위 카드도 3 · 0 · 0 · 2(개발 서버 화면 확인).
+  - 시험 `_lib/summary-card-counts.test.ts`(2개).
+  - 홈 담당(minji)에게 부탁: "규제 public.ts getRegulationSummary 카드가 규제 화면과 같은 4개(key domestic '국내 변경' · hazmat '위험물·유해화학물질 지정' · hs 'HS 코드 변경' · overseas '새 해외 문서')로 바뀌고 total 칸(겹치지 않는 합계)이 생겼어요.
+    (home)/_components/regulation.tsx 에서 ① 77줄 합계를 summary.total 로 ② 68~73줄 KIND_COLOR 에 domestic·hazmat·hs 색 추가(예전 regulation·law 는 이제 안 옴) ③ 90줄 flex-nowrap 을 빼거나 4개가 들어가게 고쳐 주세요."
+
+- **2026-12-11(108단계) 홈 "다가오는 기한"에 해외 의견 마감 — 해외 마감은 홈에 넣지 않기로 함(12/11 결정), 되돌림**
+  - 한때 `public.ts getRegulationDeadlines` 에 호주·뉴질랜드 FSANZ·일본 후생노동성·베트남 정부 포털 초안의 의견 마감을 "의견 마감"(제목 앞 나라 이름)으로 더했으나 담당자 결정으로 되돌렸다.
+    `public.ts` 의 해외 마감 코드와 `_lib/overseas-deadlines.ts`·`overseas-deadlines.test.ts` 를 지움. 홈 기한은 다시 국내 기한만(의견 마감·시행 예정·일부 조항 시행·반덤핑 부과 종료·지정 고시).
+  - 해외 의견 마감은 규제 화면 해외 규제 탭 상세에서만 본다(91단계 후생성·102단계 FSANZ "의견 마감 … (마감 지남)", 105단계 베트남 초안 의견수렴 기간). minji 알림 문구는 보내지 않음.
+  - 되돌린 뒤 개발 DB(2026-12-11): 홈 기한 7건(베트남 약전 초안 없음), 109단계 홈 카드 4개 그대로.
+
+- **2026-12-11(107단계) 국내 법령 판 줄 화면 글자: "바로 앞 공포 판 / 이번 공포 판" + "지금 시행 중"**(화면만, DB 값·migration 그대로)
+  - 까닭: 변경 내역 "개정"·"[과거 이력] 개정" 줄의 전·후 값은 "바로 앞에 공포된 판 → 이번에 공포된 판"(`law-history.ts` 84줄·`law-check.ts`)인데 "변경 전 / 변경 후"라 지금 시행 중인 판처럼 읽혔다.
+    예: 약사법 id 164 = 2026-10-20 같은 날 공포된 제22102호(일부개정, 시행 2027-04-21) → 제22103호(타법개정, 시행 2027-10-21). 둘 다 시행 전이고 지금 시행 중은 제21692호(2026-05-26 공포, 2026-11-27 시행).
+  - 규칙(`_lib/law-in-force.ts`, 순수 함수): `versionPairLabels` = 칸 이름 "바로 앞 공포 판 / 이번 공포 판"(행정규칙 "발령"), 두 판 공포일이 같으면 "같은 날 함께 공포(시행일 다름)"(시행일도 같으면 "같은 날 함께 공포").
+    `inForceVersion` = 같은 법령 판 글자들 중 시행일(법 전체)이 오늘 이전인 판 가운데 가장 늦게 공포된 판(같은 날이면 번호 큰 것), 못 고르면 null(숨김). 일부 조항 시행일은 판마다 남아 있지 않아 보지 않는다.
+  - 변경 내역 상세(`change-item.tsx`): 국내 법령 판 줄(source law, field "개정"·"[과거 이력] 개정")만 제목 "바로 앞 공포 판 → 이번 공포 판" + 같은 날 안내 + "지금 시행 중: 공포 … 제…호 / 시행 …".
+    지금 시행 중은 상세를 읽을 때(`detail-actions.ts inForceOfLaw`) 같은 법령의 판 줄 전·후 값 + regulation_law_versions 지금 판에서 고른다(DB 읽기 2번). 다른 줄은 "변경 전 / 변경 후" 그대로.
+  - 감시 중인 법령 묶음(`changes-tab.tsx`·`law-group-row.tsx`·`law-groups.ts`): 칸 제목 "감시 중인 법령 묶음 · 지금 판" → "· 최근 공포 판"(국회 가결 줄 "이 법률의 지금 판" → "이 법률의 최근 공포 판", 안내 글도 같이).
+    법률·시행령·시행규칙 줄마다 최근 공포 판의 법 전체 시행일이 오늘 뒤면 "지금 시행 중: …" 한 줄(그 법령 개정 이력 `pastHistory` 에서, 못 고르면 없음).
+  - 확인(2026-12-11, 개발 서버 화면 읽기만): 약사법 id 164 상세 = "바로 앞 공포 판 → 이번 공포 판", "같은 날 함께 공포(시행일 다름)", 묶음 칸 "감시 중인 법령 묶음 · 최근 공포 판",
+    법률 줄 "지금 시행 중: 공포 2026.05.26 제21692호 / 시행 2026.11.27". 상세의 지금 시행 중(서버 동작)은 같은 조회로 "지금 시행 중: 공포 2026-05-26 제21692호 / 시행 2026-11-27".
+  - 시험 `_lib/law-in-force.test.ts`(6개).
+
+- **2026-12-11(106단계) 06:30 해외 확인 300초 대비: 미국 무역위원회 저장 빠르게 + 전체 270초 상한**(migration 없음, 공용·예약 경로 변경 없음)
+  - 조사(읽기만, 105단계 (다)): 단계 = 지난 상태 읽기 → 별도 작업 시작(동시) → 사이트 수집 20곳(동시) → 사이트마다 비교·저장·실행 기록(차례) → 별도 작업 기다림 → 제목 번역 → 추가 품목 첫 검색 표시.
+    12/09 06:38: 수집 139초(영국 법령 135) · 비교·저장 21 · 번역 5 → 약 165초. 12/10 06:38: 수집 188초(베트남 법령문서 184) · 비교·저장 125초(그중 미국 무역위원회 92초, 파일 갱신일) → 마지막 기록 309초,
+    번역 기록 없음 + 그 실행의 새 줄 번역 빈칸 → 예약 경로 maxDuration 300초에 걸려 뒤 단계(번역·첫 검색 표시)가 잘린 것으로 봄(Vercel 로그는 못 봄, 앞 단계 저장·기록은 남음).
+  - **미국 무역위원회 저장(`us-itc.ts compareItc`)**: 예전에는 걸린 조사 전부(12/10 339건)를 모든 칸으로 한 줄씩 고침(약 90초). 이제 켜진 줄 중 저장 칸이 모두 같은 줄(`itcRowSame`, last_seen_at·is_active 빼고)은
+    `update({ last_seen_at, is_active: true }).in("id", 200개씩)` 한 번에, 하나라도 다른 줄(상태·일정·제목·나라·명령 요약·품목 등)만 지금처럼 한 줄씩. 새 조사 넣기·끄기·변경 줄(알림)은 그대로.
+    같은지 확인(2026-12-11, 요청·DB 쓰기 없음): 개발 DB 표 339줄(12/10 파일 반영 상태)로 커밋된 예전 함수와 새 함수를 같은 메모리 표에 돌려 비교 — 그대로 339건: 표·확인 시각·변경 줄·계획 같음, DB 호출 339 → 2.
+    섞어서 바꿈(상태·일정·제목·나라·사라짐·새 조사): 모두 같음(변경 줄 3), DB 호출 341 → 9. 시험 `_lib/us-itc-save.test.ts`(3개).
+  - **전체 270초 상한(`overseas-check.ts OVERSEAS_TIME_LIMIT_MS`, 매일만, 올해 이력은 없음)**: 사이트마다 비교·저장 전에 시작부터 270초가 지났으면 그 사이트는 비교·저장을 건너뛰고 실행 기록 실패
+    "시간 부족, 다음 날 이어서(수집 호출 N번·N초는 했지만 비교·저장을 건너뜀)". note 에 상태 글자(ITC 갱신·A2M 갱신·전자관보 마지막 번호·CLP 본 개정)를 넣지 않고, 그 상태를 읽는 함수는 모두 성공 기록만 읽어
+    (`loadItcState`·`loadMeasureState`·`loadCongbaoLastId`·`loadClpSeen`·`lastSuccessDay`) 다음 날 지난 상태로 같은 변경을 다시 잡는다. 표에 비교하는 사이트도 저장하지 않았으니 다음 날 30일 창에서 다시 찾는다.
+    번역도 270초가 지났으면 건너뛰고 실행 기록 `regulation-translate-overseas` 실패 "시간 부족, 다음 날 이어서(번역 건너뜀)". 건너뛴 사이트가 있으면 추가 품목 첫 검색 표시도 하지 않음(다음 날 다시 첫 검색).
+    별도 작업(일본·대만·EU 식품첨가물·영국 HSE·FSANZ·초안 등)은 수집과 동시에 돌고 각자 상한이 있어 이 상한으로 자르지 않는다. 출력 맨 끝 "== 단계 시간: 수집 · 비교·저장 · 별도 작업 기다림 · 번역 · 전체".
+  - **번역이 빈 줄 다시 번역**: 번역 단계는 날짜와 상관없이 title_ko 가 빈 켜진 줄을 id 순으로 하루 200건까지 고른다(`overseas-translate.ts`, 고칠 것 없음).
+    12/10 번역 빈 3줄: 497 vn-vanban → 다음 06:30 번역(지금 대기 24줄 안), 498 us-itc(제목을 한국어로 만드는 출처라 번역 대상 아님), 499 vn-congbao(화학 전반 줄, 58단계로 번역하지 않음).
+  - dry-run(2026-12-11 00:38 서울, 해외 전체): 수집 159.6초(영국 법령 159·베트남 법령문서 135·EU 수입 조치 94) · 비교·저장 0.9초(dry-run 이라 쓰기 없음) · 번역 안 함(dry-run) · 전체 160.4초, 호출 348번.
+    캐나다 첫 요청 60초 시간 초과 1(사이트가 느림, 이번 변경과 무관). 시간 상한 경로는 샘플 실행(요청 0)으로 상한 0초 → 21곳 모두 "시간 부족", 기본 270초 → 0곳 확인.
+  - **병합 담당자에게 부탁(공용 파일이라 규제 담당이 고치지 않음)**: `app/api/cron/regulation-overseas/route.ts` 의 `export const maxDuration = 300` 을 요금제 한도 안에서 늘려 주세요(예: 600).
+    늘리면 규제 쪽은 `OVERSEAS_TIME_LIMIT_MS`(지금 270초)를 그에 맞춰 올린다(maxDuration - 30초). 늘릴 수 없으면 지금처럼 270초 상한으로 다음 날 이어서 한다.
+
+- **2026-12-11(105단계) 베트남 정부 포털 법령 초안(vn-chinhphu-draft)을 06:30 해외 확인에 연결** — 코드만(migration 없음, 공용·예약 경로·vercel.json 변경 없음).
+  - 왜 지금까지 안 붙였나: 기록상 이유는 "정기 수집은 별도 승인 뒤"(11단계) 하나뿐. 기술 이유는 없었다(요청 수는 11단계에도 "06:30 에 붙여도 300초 영향 없음").
+  - 연결(담당자 결정): `overseas-check.ts` 에 98~102단계처럼 별도 작업으로(SITES 에 넣지 않음, 사이트들과 동시). `.catch` 로 감싸 실패해도 다른 출처는 그대로.
+    손 실행(`run-vn-drafts.mjs`)과 06:30 이 같은 함수 `vn-drafts.ts runDraftCheck`(저장된 줄 읽기 → 목록 첫 화면 → 관련 초안 새 번호 상세 → 계획 → 저장 + 실행 기록)를 부른다.
+  - **60초 상한(담당자 결정, `DRAFT_TIME_LIMIT_MS`)**: 06:30 에서만. 목록·상세가 60초 안에 끝나지 않으면 남은 상세는 묻지 않고 그날 저장하지 않음, 실행 기록에 실패 "60초 상한을 넘어 오늘은 건너뜀(다음 날 다시)". 손 실행은 상한 없음.
+  - 실행 기록: `regulation-overseas-vn-chinhphu-draft`(예전 손 실행 이름 `regulation-vn-drafts` 1건은 그대로 두고 새 이름으로). 3일 연속 실패 알림 "해외 규제 · 베트남 정부 포털 법령 초안"(`failure-streak.ts`).
+  - 첫 실행: 개발 DB 에 이미 기준 줄 7개(id 490~496, 12-10 이력 저장)가 있어 첫 06:30 부터 새 관련 초안·마감일 변경을 알린다(줄이 하나도 없을 때만 기준 등록, 기존 규칙). 운영 1회 명령 없음.
+  - 06:30 해외 확인 시간(실행 기록): 12/09 06:38 전체 160초, 12/10 06:38 전체 309초(예약 경로 maxDuration 300초를 넘음 → 아래 (다) 조사).
+  - dry-run(2026-12-11 00:23 서울, `run-overseas-check.mjs --dry-run`, 해외 전체): 초안 요청 1번·2.9초·목록 15줄·새 줄 0·고칠 줄 0·알림 후보 0. 해외 전체 호출 353번·147초(KOTRA 일본 응답 모양 오류 1).
+    같은 실행에서 호주 연방법령등록부 목록(`/v1/titles`)은 이 PC 에서도 200(호주 01:23) → 103단계 403 은 시간대에 따라 다를 수 있음(확인 안 함).
+  - 시험 `_lib/vn-drafts-run.test.ts`(5개): 매일 새 관련 초안 저장·알림 후보·실행 기록 1줄, 줄 없으면 기준 등록, 시간 상한이면 저장 없이 실패 기록, 막혀도 던지지 않음, 알림 이름.
+
+- **2026-12-10(104단계) 캐나다 감시 법령 4개 추가**(source 그대로 `ca-justice`, migration 없음) — 코드만, 저장은 허락 뒤.
+  - 기존 방식 그대로: 법령마다 `/eng/XML/<ID>.xml` 1번(1초 간격, 상한 15번), 루트 `lims:lastAmendedDate` 를 `regulation_overseas_laws` 와 비교, 바뀌면 "법령 개정" 줄(열쇠 `<ID>@<개정일>`).
+    관련 품목 = 본문에 우리 품목 영어 이름이 나오면(처음 나온 곳 원문 조각 → 품목 상세 "해외" 칸 한 줄).
+  - 추가(담당자 결정, `ca-justice/real.ts CA_WATCH`, 화면 이름은 한국어 `titleKo` → 개정 줄 title_ko, 원문 이름은 상세에):
+    | ID | 원문 이름 | 화면 이름 | 마지막 개정일(2026-12-10) | 2026 개정 |
+    | --- | --- | --- | --- | --- |
+    | C-15.31 (S.C. 1999, c. 33) | Canadian Environmental Protection Act, 1999 | 캐나다 환경보호법(1999) | 2026-10-23 | SOR/2026-47(03-13)·2026 c. 3(03-26)·SOR/2026-28(06-30)·SOR/2026-222(10-23) |
+    | SOR-2025-270 | Prohibition of Certain Toxic Substances Regulations, 2025 | 특정 유독물질 금지 규정(2025) | 2026-06-30 | 2026-06-30 시행(2012년 판 SOR/2012-285 를 15조로 폐지, 2005년 판 SOR/2005-41 은 2012년 판이 폐지) |
+    | SOR-89-202 | Export Control List | 수출통제 목록 | 2026-06-22 | SOR/2026-151(06-22) |
+    | C.R.C., c. 604 | Import Control List | 수입통제 목록 | 2026-09-01 | SOR/2026-32(03-01)·SOR/2026-151(06-22)·SOR/2026-120(06-28)·SOR/2026-156(09-01) |
+    수출통제 목록은 수출입허가법 목록. 환경보호법의 수출통제 목록(법 별표 3, 수출 규정 SOR-2013-88)은 C-15.31 개정으로 같이 잡힌다. 기존 감시 3개와 겹침 없음.
+  - 관련 품목 근거: 4개 모두 본문에 우리 품목 28종의 영어 이름·CAS 0건(환경보호법의 "ammonium" 등은 DNOC-ammonium 같은 다른 물질 이름 속). 범위상 화학물질 전반(수입통제 목록은 철강·농산물·무기 위주라 추측).
+    → 걸린 품목 없이 개정 줄만(담당자 결정, 고정 문구 없음). 해외 규제 탭 품목 칸 "화학물질 전반"(`overseas-tab.tsx`, 58단계 숨김 글자 "화학 전반"이 아니라 보임). 품목 상세 "해외" 칸에는 나오지 않는다(걸린 품목이 없어서).
+  - **관세율법(C-54.011, Customs Tariff)은 넣지 않음**: 1단계에서 503(Service Unavailable). 담당자 지시로 1번만 다시 받음 → 200, 910KB, 239초. 마지막 개정일 2026-09-01, 2026 개정 1건(2026, c. 7, 09-01),
+    이름 걸리는 품목 0(이 XML 에는 관세율표 품목명이 없음: "Chapter 28"·"permanganate" 글자 없음). 감시 목록에 넣지 않음(담당자 결정).
+  - 프랑스어 정식 이름은 프랑스어 색인 요청이 더 필요해 확인하지 않음.
+  - dry-run(2026-12-10): 매일(`run-overseas-check.mjs --source=ca-justice --dry-run`) 호출 7번, 24.7초, 기준 저장 4(새 법령 4개 감시 줄)·개정일 바뀜 0·새 문서 0.
+    올해 이력(`--load-history --since=2026-01-01 --source=ca-justice --dry-run`) 호출 7번, 34.4초, 올해 개정 줄 4(새 법령마다 마지막 개정일 한 줄: C-15.31@2026-10-23, SOR-2025-270@2026-06-30, SOR-89-202@2026-06-22, C.R.C.,_c._604@2026-09-01), 기존 3개는 이미 저장.
+  - 1단계 요청: 캐나다 법령 사이트 색인 1번(Legis.xml 5.3MB) + XML 7번(마지막 관세율법 503) + 관세율법 다시 1번. 2단계 dry-run 14번.
+  - 시험 `_lib/ca-justice-watch.test.ts`(2개): 기존 3개 그대로·새 4개·관세율법 없음, 법령마다 마지막 개정일·한국어 이름.
+  - **운영 1회 명령**(허락 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --load-history --since=2026-01-01 --source=ca-justice`
+    (새 법령 4개 감시 줄 + 올해 개정 줄 4, 처음 본 날 = 개정일 09:00). 올해 이력 없이 기준만이면 `--source=ca-justice`(줄 없음, 감시 줄 4).
+
+- **2026-12-10(103단계) 호주 감시 법령 묶음(au-frl) — 보류**: PC에서 403(12/10 2회), 배포 서버 매일 실행은 정상, 103단계 보류.
+  - 처음 멈춤: 호주 현지 08~20시(UTC+10)를 피하려고 서울 19:00 까지 기다리다 담당자 지시로 멈춤(호주 요청 0번). 나중에 다시 시작.
+  코드만 확인: `regulation_overseas_laws` 제약은 ca-justice·tw-moj 만 → 호주는 STATE 방식(migration 없음) 제안. 그 표는 품목 상세 "해외" 칸(`loadOverseasLawLines`)에만 쓰이고,
+  변경 내역 탭 "감시 중인 법령 묶음 · 지금 판"은 국내 감시 법령(`law-groups.ts`·`regulation_law_versions`)이라 캐나다·대만도 나오지 않는다.
+  - 다시 시작(2026-12-10 UTC 10:04 = 호주 20:04): API 명세 `https://api.prod.legislation.gov.au/swagger/v1/swagger.json` 1요청(UA regulation-monitor/1.0) → **403**
+    (CloudFront "ERROR: The request could not be satisfied … Request blocked.") → 지킬 것대로 멈춤, 더 요청하지 않음. 같은 API 의 매일 06:30 목록(`/v1/titles`, 배포 서버에서 실행)은 12-09 까지 성공.
+  - 2회(UTC 10:05 = 호주 20:05): 매일 실행과 같은 목록 주소 `/v1/titles?$top=500&$skip=0&$orderby=makingDate desc&$select=id,name,makingDate,collection` 1요청(같은 UA) → 같은 CloudFront 403. 더 요청하지 않음. 코드·DB 변경 없음.
+
+- **2026-12-10(102단계) 호주·뉴질랜드 식품기준청 FSANZ(foodstandards.gov.au) 신청·제안·회람·관보 개정**(source `au-fsanz`) — 코드·화면·06:30 연결. migration 개발 DB 반영, 저장 줄 없음.
+  - 왜: FSANZ 는 Food Standards Code(식품첨가물 포함)를 바꾼다. au-frl 은 법령 제목에 품목 이름이 있을 때만 잡아 신청·제안 진행(의견 수렴·승인)은 들어오지 않는다.
+  - 이용조건(`/legal-policies/copyright`, Page last updated 29 October 2026 원문): "Unless expressly noted otherwise, material presented on this website is provided under a Creative Commons Attribution 4.0 Australia (CC BY 4.0) licence,
+    except for: the Food Standards Australia New Zealand logo; and third party material." "You may copy, distribute, transmit and adapt the material covered by the CC BY 4.0 licence for commercial and non-commercial purposes;
+    but you must attribute the work in the following manner: © Food Standards Australia New Zealand." "The attribution must not, in any way, suggest that FSANZ endorses you or your use of the work."
+    → 출처 줄(`au-fsanz-view.ts FSANZ_SOURCE_LINE`): "© Food Standards Australia New Zealand." + 한 일 + CC BY 4.0·Copyright 링크. 로고·보증처럼 보이는 문구는 쓰지 않는다.
+  - robots.txt(Drupal 기본): /admin/·/search/·/user/·/core/·/profiles/·/directors/·/mta-sts/ 등 관리 경로만 금지. RSS 4개만 부른다(상세·의견 수렴 화면은 부르지 않음).
+  - 자료: RSS 4개 — 신청 `/applications-rss.xml`(654건, 3.4MB), 제안 `/proposals-rss.xml`(171건, 1.0MB), 회람 `/notification-rss.xml`(426건, 3.4MB), 관보 개정 `/gazetter-rss.xml`(192건, 0.8MB).
+    RSS 마다 전체 목록 + 상세 화면 본문이 들어 있어 상세는 열지 않는다. 화면 목록은 서버 HTML(?page=N, 3~20건). RSS 에 분류(Additive 등) 칸은 없다.
+    **조건부 요청(담당자 결정)**: 서버가 ETag·Last-Modified 를 준다(Cache-Control no-cache, 캐시를 다시 만들 때 바뀌는 값). If-None-Match·If-Modified-Since 로 안 바뀐 날은 304(0바이트, 0.1초, 2026-12-10 확인).
+  - **맞춤(담당자 결정, `au-fsanz.ts fsanzItemHits·fsanzMatchItem`)**: 제목이 기본. 제목에 "food additive(s)"가 있는 신청·제안만 본문까지(RSS 에 분류가 없어 제목 글자로 판단).
+    "glucose oxidase"·"glucose syrup(s)"는 빼고 맞춘다(전체 연도 잡음 33건의 대부분). 이름 = 우리 영어 이름 + EU 첨가물 이름 규칙(`eu-food-additives.ts euNamesFor`: 영국식 철자·복수형·묶음 이름) + CAS. 품목 번호에 고정하지 않음.
+    예전 제목 "Application A1016 - …"·"Proposal P… - …"도 번호를 읽는다. 같은 번호 글이 여럿(첨부 화면 등)이면 합친다. 2026-12-10: 걸린 번호는 A1016(염화암모늄, 2013) 하나.
+  - **줄(우리 품목에 걸린 번호만, 담당자 결정)**: 새 신청·제안 공개 / 회람 "Call for submissions"·"Consultation paper"(의견 수렴, 마감일) / 회람 "Approval"(승인) / 관보 개정·회람 "Gazette - Amendment"(관보 게재).
+    회람·관보에 나온 번호는 신청·제안 RSS 에서 걸린 번호(상태 hits)이거나 그 줄 제목이 걸리면 줄. 열쇠 `fsanz:<번호>@<단계>`(번호+단계마다 한 번). 회람 칸 제목은 <h3>~<h6>(회람마다 다름).
+    줄 제목은 원문 제목, 종류 "호주·뉴질랜드 식품기준 신청 공개·제안 공개·의견 수렴·승인·관보 게재". 상세 "호주·뉴질랜드 식품기준 진행": 번호(신청·제안), 단계, 날짜(회람·관보 이름), 의견 마감, 걸린 품목.
+  - **의견 마감(기한)**: 회람 본문 "… by 11:59pm (Canberra time) [요일] 23 December 2026." 에서 읽어 상세 "의견 마감: YYYY-MM-DD"(91단계 후생성과 같은 방식, 지나면 화면에서 "(마감 지남)", `fsanzSummaryText`). 2026 회람 중 29개 번호에 마감일.
+  - 개인 정보: RSS 작성자(FSANZ 직원 계정, `field--name-uid`·`dc:creator`)와 작성 시각은 읽는 단계에서 뺀다. 본문(신청 업체 이름이 있을 수 있음)은 맞춤에만 쓰고 저장하지 않는다.
+  - 카드·메일: 기준 등록 줄만 참고(`fsanzIsReference`). 나머지 줄은 메일에 한 줄씩. 제목은 영어라 번역 대상.
+  - 상태: 실행 기록 `regulation-overseas-au-fsanz` note "STATE:" = {cond(RSS 마다 ETag·Last-Modified), seen(본 글 짧은 열쇠: 번호·NC424-26·AM253), hits(걸린 번호 → 품목·말·제목·주소)} 약 27KB.
+    STATE 있는 최신 기록(성공·실패 상관없이). 304 인 RSS 는 지난 값 그대로. 막힘(403·412·429·503·사람 확인·응답 없음 60초)이면 그날 남은 RSS 는 부르지 않는다. 3일 연속 실패 알림 "해외 규제 · 호주·뉴질랜드 식품기준청(FSANZ)".
+  - 요청 수: 매일 4번(2.5초 간격). 바뀐 날 약 8.6MB·10초, 안 바뀐 RSS 는 304(0바이트). 해외 전체 300초 영향 없음. 1단계 시험 FSANZ 11번(약 35초), 2단계 HEAD 4번·조건부 확인 1번·dry-run 4번.
+  - 1단계 숫자(2026-12-10): 2026 게시 신청 24·제안 2·회람 51·관보 개정 7. 2026 걸린 글 1건(A1350 효소 신청 본문의 "glucose syrups", 잡음 → 규칙으로 뺌). 전체 연도 실제 관련 1건(A1016). au-frl 저장 줄(1개)과 겹침 0.
+  - 올해 이력 dry-run(`run-au-fsanz.mjs --baseline --since=2026-01-01`): 요청 4번, 8.9초, 새 글 신청 24·제안 2·회람 51·관보 7, 걸린 번호 1(A1016), **새 줄 0** → 줄 저장 없음.
+  - 코드: `_adapters/overseas/au-fsanz/`(parse·real·sample), `_lib/au-fsanz.ts`, `_lib/au-fsanz-view.ts`, `_lib/run-au-fsanz.mjs`(기본 dry-run, `--baseline [--since=]`, `--save-dir`, `--write`), 시험 `_lib/au-fsanz.test.ts`(11개).
+    화면: `overseas-detail.tsx`, `site-sources.tsx`, `overseas-screen.ts`(참고 규칙·사이트 이름), `overseas-doc-kinds.ts`, `failure-streak.ts`, `overseas-check.ts`(06:30).
+  - migration `supabase/migrations/20261210085543_regulation_overseas_au_fsanz.sql`(docs source 34곳 = 20261210071945 의 33곳 + au-fsanz). 2026-12-10 17:59(서울) 개발 DB 반영:
+    반영 전 제약 33곳이 초안과 같음(초안에만 au-fsanz)·미반영 파일이 이 파일 하나뿐임을 확인한 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기).
+    (`npx supabase migration new` 가 파일만 만들고 끝나지 않아 멈추고, 만든 빈 파일에 내용을 채웠다.)
+  - **운영 1회 명령**(선택, migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-au-fsanz.mjs" --baseline --write`(지금 상태만 기억, 줄 0).
+    돌리지 않아도 06:30 첫 실행이 같은 상태를 남긴다(줄 없음).
+
+- **2026-12-10(101단계) 호주 AICIS(industrialchemicals.gov.au) 뉴스·공지 — 보류**: AICIS: 자동 요청에 응답 없음(2회, 12/10), 브라우저로는 열림, 우회 안 함, 보류.
+  - 1회: robots.txt 1요청(UA regulation-monitor/1.0) → 600초 동안 응답 없음(상태 코드 없음, 0바이트). 2회: 같은 UA, 응답 대기 60초 → 응답 없음(시간 초과).
+  - 거절 응답(403 등)·사람 확인 화면이 아니라 연결만 되고 아무것도 오지 않음. 주소는 Akamai 전송망(e35598.dscksd.akamaiedge.net). 같은 PC 에서 HSE·연방관보는 정상.
+  - 뉴스 목록·저작권 화면은 요청하지 않음. 코드·DB·migration 변경 없음. 호주는 지금처럼 au-frl 만.
+
+- **2026-12-10(100단계) 미국 연방관보(us-fr) 검색 기관에 DEA(마약단속국) 추가** — 코드만, migration 없음(source 그대로 us-fr), 저장할 줄 없음.
+  - 넣은 이유: DEA 는 마약 원료로 쓰일 수 있는 화학물질(List I·II 전구물질)을 지정·변경하는 규칙을 연방관보에 낸다. 과망간산류는 이 목록과 관계가 있다
+    ("permanganate" DEA 문서 2000년 이후 7건: 2005-03-01 규칙안, 2006-10-17 규칙 등, 2026 은 0건). OFAC·APHIS 는 넣지 않음(담당자 결정).
+  - 기관 이름(slug): `drug-enforcement-administration`(/api/v1/agencies.json, 상위 기관 Justice Department). `_adapters/overseas/us-fr/real.ts US_AGENCIES` 11곳.
+    기관은 검색식 하나에 같이 들어가 **하루 요청 수는 그대로**. 검색식(이름·CAS·HS 를 "|" 로, 본문 전체)·다른 기관 처리·품목 예외(요소·제설용 소금, CMC·포도당)는 바꾸지 않음.
+  - **버리는 글(담당자 결정, `us-fr/dea.ts isDeaPersonalNotice`)**: DEA 문서이고, 종류가 공지(Notice)이며, 제목이 처분 모양
+    (Decision and Order·Order to Show Cause·Immediate Suspension·Revocation·Rescission·Denial of·Suspension of·의사·약사 칭호 M.D. 등·Pharmacy)
+    또는 업체 등록 신청 모양((Bulk) Manufacturer·Importer·Exporter·Distributor of Controlled Substances·Listed Chemicals, Controlled Substances … Application·Registration)이면
+    읽는 단계(검색 결과)에서 버린다. 개인·업체 글은 저장하지 않고 보고서에도 제목을 옮기지 않는다. 다른 기관 문서에는 쓰지 않는다. 규칙·규칙안은 이런 말이 있어도 버리지 않는다.
+    2026 DEA 전체 275건(공지 220·규칙 37·규칙안 18)에 대어 보면 버림 212(처분 67·업체 등록 145, 모두 공지), 남김 63(규칙 37·규칙안 18·일반 공지 8).
+  - 남기는 글: 지금처럼 우리 품목(이름·CAS·HS)에 걸린 DEA 글만. 품목 이름이 없는 List I·II 지정 규칙(2026: 프로피오닐 클로라이드, P2P 메틸 글리시드산, 펜에틸 할라이드, PMK 글리시드산 에스터)과
+    할당량·면제 제제 공지는 "화학물질 전반"으로 남기지 않는다(담당자 결정).
+  - 화면 기관 이름: 다른 기관은 연방관보 이름 그대로(" · " 로 이음), DEA 만 "미국 마약단속국(DEA)"(`dea.ts usAgencyName`) → "Justice Department · 미국 마약단속국(DEA)".
+  - 1단계 시험(2026-12-10): 연방관보 API 36번(기관 목록 1·DEA 2026 전체 3·품목 검색 30·확인 2), 약 45초. 2026 DEA 문서 중 우리 품목에 걸린 것 0건(잡음 0), us-fr 10곳과 공동·이미 저장된 줄과 겹침 0.
+  - 올해 이력 dry-run(`run-overseas-check.mjs --load-history --since=2026-01-01 --source=us-fr --dry-run`): 호출 30번, 29.3초, 찾은 문서 65건, 새 문서 0건(DEA 0), 기존 줄 고침 65건(공포일 0·품목 0), 끔 0.
+    저장할 줄이 없어 저장 단계·운영 1회 명령 없음. 다음 06:30 부터 DEA 글도 같이 찾는다.
+  - 시험 `_lib/us-fr-dea.test.ts`(6개): 처분·업체 등록 공지는 버림, "Designation of … as a List I Chemical" 등 규칙·규칙안과 일반 공지는 남김, 다른 기관 문서에는 쓰지 않음, 기존 10곳 그대로, 기관 이름.
+
+- **2026-12-10(99단계) 영국 HSE(hse.gov.uk) 화학물질 목록 4개 갱신 감시**(source `uk-hse`) — 코드·화면·06:30 연결. migration·올해 기준 줄 2개는 개발 DB 반영(아래).
+  - 왜: uk-leg 는 GB CLP 개정 **규정**만, uk-govuk 는 gov.uk 문서만 받아 목록 자체의 갱신이 들어오지 않는다. 대상: GB MCL List(`/chemical-classification/classification/mcl-list.htm`),
+    UK REACH Candidate List(`/reach/candidate-list.htm`), Authorisation List(`/reach/authorisation-list.htm`), Restrictions(`/reach/restrictions.htm`).
+  - 이용조건(2026-12-10 원문): HSE `/help/copyright.htm` "You may re-use the Crown material featured on this website free of charge in any format or medium, under the terms of the Open Government Licence.
+    The preferred acknowledgement is 'Contains public sector information published by the Health and Safety Executive and licensed under the Open Government Licence'."
+    "The HSE logo cannot be reproduced without the prior written permission of the Health and Safety Executive." 꼬리말 "All content is available under the Open Government Licence v3.0, except where otherwise stated".
+    OGL v3: 상업 이용 가능, "acknowledge the source … attribution statement specified by the Information Provider(s) and, where possible, provide a link to this licence", 로고·문장(crest)은 적용 제외, Non-endorsement.
+    → 출처 줄(`uk-hse-view.ts UK_HSE_SOURCE_LINE`): HSE 권장 문구 그대로 + OGL v3 링크 + HSE Copyright 링크. 로고는 쓰지 않는다.
+  - robots.txt(Last modified 03/11/2022): `/data`·`/search`·`/PRESS`·`/RESEARCH` 등, `/*.xls`·`/*.doc`·`/*.ppt`·그림 금지. 목록 화면(.htm) 4개는 허용.
+    **엑셀을 받지 않는 이유**: `/*.xls` 가 `.xlsx` 에도 걸린다(접두어 일치). HEAD 도 하지 않는다(`real.ts hseBlockedReason` 이 엑셀·`/data`·`/search`·HSE 밖·.htm 아닌 주소를 막음).
+  - **바뀜 판단(담당자 결정)**: 꼬리말 `<section id="lastUpdated">` "Updated(:) YYYY-MM-DD"(4개 화면 모두 있음, Dreamweaver 날짜) 또는 본문 `#page-contents` 글자 지문.
+    지문은 본문 글자의 공백·줄바꿈을 하나로 정리한 뒤(`parse.ts hseText`) 만든다. 머리말·꼬리말·옆 칸(aside)·쿠키 안내는 본문 밖이라 빠진다. 파일 링크 이름·크기 글자(".xlsx, 902KB")는 본문 안이라 들어간다.
+    응답 머리 last-modified(MCL 2026-10-29)는 꼬리말(2026-05-14)과 맞지 않아 쓰지 않는다. sitemap lastmod 는 일괄 날짜라 쓰지 않는다.
+    MCL 본문 "Last updated: 22 September 2025" 는 그대로인데 2026-05-14 에 "From 21 May 2026 …" 문단이 생겼다 → 본문 날짜만으로는 놓친다.
+  - **줄(담당자 결정)**: 바뀐 날만 목록마다 "영국 화학물질 목록 갱신: <목록 이름>"(종류 "영국 화학물질 목록 갱신"). 상세: 목록 이름, 화면 수정일(지난번), 본문 날짜, 바뀐 것
+    (날짜만 바뀌고 지문이 그대로면 "화면 수정일만 바뀜, 바뀐 내용은 원문에서 확인" / 본문이 바뀌면 새로 생긴 글 3개·빠진 글 2개, 글 덩이 = 문단·목록 줄·제목 단위 `hseBlocks`), 본문에 새로 나온 우리 품목, 목록 파일 이름(원문에서 받기).
+    품목: 본문 글자에 우리 품목 영어 이름·CAS(단어 단위, 품목 번호에 고정하지 않음)가 새로 나오면 그 품목, 없으면 품목 칸 "화학물질 전반"(58단계 숨김 글자 "화학 전반"이 아니라 목록·카드·메일에 보임).
+    2026-12-10: 4개 화면 본문에 물질 이름·CAS 목록 없음(품목 0건).
+  - 카드·메일(담당자 결정): 기준 등록 줄만 참고(`uk-hse-view.ts ukHseIsReference`, 목록에는 보임). 목록 갱신 줄은 메일에 "영국 화학물질 목록 갱신: <목록 이름>" 한 줄. uk-leg·uk-govuk 와 비교해 빼는 처리는 넣지 않음.
+    2026 uk-leg·uk-govuk 저장 줄 22개 중 이 4개 목록 변경을 알린 줄 0개(2026-12-10 확인). 제목은 이미 한국어라 title_ko 에 같은 글을 넣어 번역하지 않는다.
+  - 상태: 실행 기록 `regulation-overseas-uk-hse` note "STATE:" = 목록마다 {date, fp, blocks, items}. STATE 있는 최신 기록(성공·실패 상관없이, 못 받은 목록은 지난 값을 이어 씀). 열쇠 `uk-hse:<목록>@<날짜>:<지문>`.
+    막힘(403·412·429·503·사람 확인)이면 그날 남은 목록은 부르지 않는다. 3일 연속 실패 알림 "해외 규제 · 영국 HSE 화학물질 목록(hse.gov.uk)". migration 전에는 줄 저장에서 출처 제약에 걸리면 저장·기록 없이 건너뜀.
+  - 요청 수: 매일 4번(요청 사이 2.5초, 실측 요청당 0.3~1.8초) ≈ 10초. 사이트들과 동시에 돌아 해외 전체 300초 영향 없음. 1단계 시험(2026-12-10)은 HSE 6번·nationalarchives 1번.
+  - 첫 실행·올해 이력(담당자 결정): 06:30 첫 실행은 날짜·지문만 기억(줄 없음). 운영 1회 `--baseline` 은 꼬리말 날짜가 올해인 목록만 "기준 등록" 줄(알림 없음) + 지금 상태 기억.
+    2026-12-10 dry-run(`--baseline`, 요청 4번, 10.2초): MCL 2026-05-14·Candidate 2026-03-09 → 기준 줄 2개, Authorisation 2025-09-12·Restrictions 2025-09-02 → 기억만.
+  - 코드: `_adapters/overseas/uk-hse/`(parse·real·sample), `_lib/uk-hse.ts`, `_lib/uk-hse-view.ts`, `_lib/run-uk-hse.mjs`(기본 dry-run, `--baseline`, `--save-dir`, `--write`), 시험 `_lib/uk-hse.test.ts`(13개).
+    화면: 해외 규제 탭 영국 칸(`overseas-tab.tsx` 품목 칸, `overseas-detail.tsx` "영국 HSE 목록 갱신", `site-sources.tsx` 출처 줄), `overseas-screen.ts`(참고 규칙·사이트 이름), `overseas-doc-kinds.ts`, `failure-streak.ts`, `overseas-check.ts`(06:30).
+  - migration `supabase/migrations/20261210071945_regulation_overseas_uk_hse.sql`(docs source 33곳 = 20261210063712 의 32곳 + uk-hse, measures 는 그대로).
+    2026-12-10 16:20(서울) 개발 DB 반영: 반영 전 제약 값 32곳이 초안과 같음(초안에만 uk-hse) 확인, 미반영 파일이 이 파일 하나뿐임을 확인한 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기).
+  - **첫 기준(2026-12-10 16:33 서울, 허락 뒤)**: `run-uk-hse.mjs --baseline --write`(요청 4번, 9.8초) → uk-hse 줄 2개(id 517 MCL 2026-05-14, 518 Candidate 2026-03-09, 기준 등록·알림 없음), 실행 기록 24393(성공, 4개 목록 상태).
+  - **운영 1회 명령**(migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-uk-hse.mjs" --baseline --write`(올해 기준 줄 2개, 알림 없음).
+
+- **2026-12-10(98단계) EU 식품·사료 포털 식품첨가물 DB: 우리 E번호·그 그룹 사용 조건 변경**(source `eu-food-additives`) — 코드·화면·06:30 연결. 개발 DB 에는 2026-12-10 15:49(서울) migration·첫 기준(기억 34줄·실행 기록 1, 줄 0)이 이미 들어가 있음(아래).
+  - 막힘 확인(우리 UA, 2026-12-10): ec.europa.eu robots.txt 의 food 쪽 금지는 `/food/archive/` 뿐. 검색 화면 200(Angular 앱).
+  - 이용조건(commission.europa.eu/legal-notice_en "Copyright notice"): "© European Union, 1995-2026 The Commission's reuse policy is implemented by the Commission Decision of 12 December 2011 on the reuse of Commission documents.
+    Unless otherwise indicated …, content owned by the EU on this website is licensed under the Creative Commons Attribution 4.0 International (CC BY 4.0) licence. This means that reuse is allowed, provided appropriate credit is given and changes are indicated."
+    DB 화면에 따로 적힌 조건 없음. 출처 줄(`eu-food-additives-view.ts`): "© European Union, 1995-2026. EU 식품·사료 정보 포털 식품첨가물 데이터베이스(…). CC BY 4.0. E번호·사용 조건을 옮기고 한국어로 정리했습니다(변경함)."
+  - **데이터 주소(공식 문서가 있는 API 가 아니라 화면이 부르는 데이터, 43단계 Access2Markets 와 같은 성격 — 화면에는 쓰지 않음)**: 기본 주소는 화면 설정 `assets/env-json-config.json` → `https://ec.europa.eu/food/food-feed-portal/backend/api`.
+    전체 목록 `/policy-items?foodDomain=fin&authorisationType=fad_auth`(GET, 특별한 헤더 없음, 413개 = 첨가물 377·그룹 36, 12.6MB, 처음 30초·뒤에는 5초). 상세 `/policy-items/{policyItemCode}`(33KB, 이 단계는 쓰지 않음).
+    모양: "값 이름(valueIdentifier)·값·하위 값" 나무. eNumber·displayName·identifyingName·synonyms·memberOfFADGroup·conditionsOfUse(foodCategoryId·restriction(type FAD_RT_QS/FAD_RT_ML·value·unit·comment)·각주·restrictionsSourceLegislationID)·legislation(번호·제목).
+    **DB 에 CAS 칸이 없고 예전 값도 남지 않는다**(지금 값과 칸별 lastModificationDate 만). 전체 수정일은 상태 칸 정리로도 바뀌어 쓰지 않는다.
+  - **E번호 찾는 방법(담당자 결정)**: 우리 영어 이름(itemOverseasTerms "en") → `eu-food-additives.ts normEn`(영국식 철자 sulphite·sulphate, d-/l- 빼기, carboxymethyl → carboxy methyl) + 복수형("+s") + 이름 규칙 `EN_ADDITIVE_RULES`
+    (sodium bicarbonate·sodium hydrogen carbonate → sodium carbonates, sodium tripolyphosphate → triphosphates, monobasic potassium phosphate 등 → potassium phosphates)을 DB 첨가물(그룹 아님)의 displayName·identifyingName·synonyms 와 비교. 품목 번호에 고정하지 않음(추가 품목도 같은 규칙).
+    2026-12-10 결과 15품목 → 13 E번호: E509(1)·E338(4)·E524(5)·E511(10)·E252(18)·E422(19)·E464(28)·E500 Sodium carbonates(8·21)·E222(11)·E517(7)·E451(13)·E466(26)·E576(14)·E261(9)·E340(25).
+    못 찾음: 요소·염화나트륨·과탄산소다·과망간산류·티오황산나트륨·질산칼슘·개미산나트륨·포도당(첨가물 아님), 염화암모늄(E510)·MAP·DAP(E342) — eNumber 값으로도 fad_auth 413개에 없음, 사료 첨가물(fed_auth)은 이 식품 영역에서 빈 응답(담당자 확인 요청).
+    E 500 (ii)는 DB 이름이 "Sodium hydrogenate carbonate"이고 그룹이 없어, 탄산수소나트륨은 조건이 붙은 E 500 Sodium carbonates 로 연결.
+  - **받는 날(담당자 결정)**: 월요일(서울) 06:30 전체 목록 1요청 + 식품 분류 이름 목록 1요청(2.5초 뒤), 다른 요일 요청 0(로그 한 줄, 실행 기록 없음). 받기 상한 120초. 실패하면 지난 지문은 그대로 두고 상태에 retry → 다음 날 다시. 지난번 받은 지 7일이 넘어도 받음. 첫 실행은 월요일까지 기다림.
+  - **기억(담당자 결정)**: 우리 E번호와 그 E번호가 속한 그룹(memberOfFADGroup)의 사용 조건 → `regulation_overseas_measures`(source eu-food-additives, measure_type "식품첨가물 허용"/"그룹 조건", regulation_id = policyItemCode)
+    → 품목 상세 '현재 적용 규제' "EU 식품첨가물 E 524 허용(식품 분류 7개)" / "EU 식품첨가물 그룹 조건(Group I)(식품 분류 68개)". 2026-12-10 그룹 6개: Group I·E 220-228 아황산·E 251-252 질산염·E 338-452 인산염·E 500-504 탄산염·E 524-528 수산화물.
+  - **바뀐 날만 줄(담당자 결정)**: 사용 조건 칸(식품 분류·제한값·단위·각주·근거 규정)만으로 만든 줄 글의 지문(전체 수정일은 안 씀)이 바뀐 E번호·그룹 → "EU 식품첨가물 사용 조건 변경"(상세 빠진 조건·새 조건·근거 규정, 원문 = DB 상세 화면).
+    예전 조건 줄은 상태 note 에 기억(약 62KB, 주 1번). 처음 기억하는 E번호(새 품목 등)는 줄 없음. 식품 분류 이름(담당자 결정): 받는 날 `/food_categories?domain_code=fad`(화면 코드 getRefDataFoodCategories 가 쓰는 주소) 1요청 → 우리 조건에 나오는 분류만 상태 note `cats`(id → "분류 번호 영어 이름")에 기억.
+    상세·'현재 적용 규제'·변경 줄에 "식품 분류 1.4 Flavoured …"로 보임(`parse.ts displayLine`). 이름을 못 찾은 번호만 "식품 분류(이름 확인 안 됨)". 이름 목록 받기가 실패하면 지난번 이름으로(감시는 계속).
+    영어 이름은 `refDataFoodCategoryEN`(없으면 `refDataFoodCategoryKey`), 밑줄은 띄어쓰기로(영어 이름 칸에도 "Flavoured_drinks" 같은 것이 있음). 지문·기억 줄(lines)은 분류 id 그대로라 분류 이름만 바뀐 것은 변경 줄이 되지 않는다.
+  - '현재 적용 규제' 요약 줄(담당자 결정, `eu-food-additives-view.ts eufaCategorySummary`): "식품 분류 N개: 이름1, 이름2 외 N-2개" — 분류 번호 순 앞 2개만, 이름 하나는 40자에서 자르고 "…",
+    이름을 중간에서 자른 채 다음 이름을 붙이지 않음. 이름 확인 안 된 번호는 뒤로. 전체 분류 이름은 품목 상세 해외 칸의 그 줄 아래 펼침 "식품 분류 전체 N개 보기"에만
+    (`overseas-screen.ts loadOverseasLawLines` 가 최신 상태 note 의 lines·cats 에서 만듦, `eufaFullCategoriesFromNote`, 새로 저장하지 않음, 화면 열 때 실행 기록 1줄 읽기 더함).
+  - 빈 자리 조건: E 222·E 252·E 517 은 DB 에 분류·제한값·각주·근거가 모두 빈 조건 하나만 있다(실제 조건은 그룹 쪽, 2026-12-10 상세 원문 확인). 이런 조건은 버리고 '현재 적용 규제'에 "개별 조건 없음, 그룹 조건 적용".
+    첫 기준(15:49)은 이 빈 줄("식품 분류 ")을 기억한 채라, 비교할 때 예전 빈 줄은 빼고 줄 글이 그대로면(지문만 바뀜) 변경 줄 없이 새 지문만 기억한다.
+  - 탄산수소나트륨 안내(담당자 결정): E 500 으로 연결한 품목의 '현재 적용 규제'·변경 줄에 "EU DB에서 E 500(ii) 개별 조건이 없어 E 500 탄산나트륨류 조건으로 보여 줌"(`eu-food-additives.ts EN_ADDITIVE_NOTES`, 그 품목 줄에만).
+  - eu-cellar 연결(담당자 결정): 바뀐 E번호·그룹 조건의 근거 규정 제목 → 규정 번호 → CELEX(`parse.ts regulationOfTitle`, "(EU) 2026/2298"·"No 1129/2011"·"438/2013")가 eu-cellar 저장 줄 doc_key 에 있으면
+    상세에 "같은 개정(EU 관보)" 링크 + 라벨 → 참고(메일 한 번). eu-cellar 줄 쪽에서 이 줄로 가는 링크는 만들지 않음.
+  - 상태: 실행 기록 `regulation-overseas-eu-food-additives` note "STATE:" = {fetchedOn, retry, fps(code → 지문), lines(code → 조건 줄)}, STATE 있는 최신 기록(성공·실패 상관없이, loadLatestStateNote).
+    열쇠 eufa:<policyItemCode>@<지문>. 3일 연속 실패 알림 "해외 규제 · EU 식품첨가물 DB". migration 전에는 저장·실행 기록 없이 건너뜀.
+  - 요청 수: 월요일만 2번(목록 5~30초·12.6MB + 분류 이름 약 275KB), 다른 날 0. 사이트들과 동시에 돌아 해외 전체 300초 영향 없음.
+  - 올해 이력(담당자 결정): DB 에 예전 값이 없어 기준 등록(지금 조건 기억)만. dry-run(2026-12-10, `--baseline`): 요청 1번, 5초, E번호 15·그룹 6, 기억 34줄(품목×E번호·그룹), 새 줄 0.
+  - 코드: `_adapters/overseas/eu-food-additives/`(parse·real·sample), `_lib/eu-food-additives.ts`, `_lib/eu-food-additives-view.ts`, `_lib/run-eu-food-additives.mjs`(기본 dry-run, `--baseline`, `--save-dir`, `--write`), 시험 `_lib/eu-food-additives.test.ts`(14개).
+  - migration 초안 `supabase/migrations/20261210063712_regulation_overseas_eu_food_additives.sql`(docs source 32곳, measures source eu-a2m·jp-customs·tw-customs·tw-cha·eu-food-additives). 개발 DB 에 반영돼 있음(첫 기준 저장이 출처 제약을 통과함, 2026-12-10 15:49). 반영 기록 `db_apply.migrations` 20261210063712(15:49:24, 같은 시각 다른 파일 없음). 16:01 `--baseline --write` 다시: 요청 2번, 기억 +0·고침 34, 새 줄 0(실행 기록 24383) → 34줄 글이 분류 영어 이름·"개별 조건 없음, 그룹 조건 적용"으로 바뀜. 16:05 다시(요약 줄 앞 2개·40자): 요청 2번, 기억 +0·고침 34, 새 줄 0(실행 기록 24385), 가장 긴 요약 줄 153자.
+  - **운영 1회 명령**(migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-eu-food-additives.mjs" --baseline --write`(지금 조건 기억, 줄·알림 없음).
+
+- **2026-12-10(97단계) 일본 消費者庁(caa.go.jp) 식품첨가물: 「第2 添加物」 개정 고시·기존첨가물 명부·통지**(source `jp-caa`) — 코드·화면·06:30 연결. migration·첫 기준은 2026-12-10 개발 DB 반영(아래).
+  - 막힘 확인(우리 UA, 2026-12-10): robots.txt 200 `Disallow: /service-by-publication/assets/` 만(그 아래는 부르지 않음). 식품위생기준심사 화면 200. 부르는 주소는 /policies/policy/standards_evaluation/food_additives 아래뿐.
+  - 이용규약(/terms_of_use/, 令和7年8月26日更新): "…著作権は、特記されていない限り消費者庁に帰属し、権利表記の記載がない限り「公共データ利用規約(第1.0版)」…(PDL1.0)に準拠した利用条件の下で、利用することができます。"
+    "【1】コンテンツを利用する際は出典を記載してください。…出典:消費者庁ウェブサイト (当該ページのURL)" "【2】コンテンツを編集・加工等して利用する場合は、上記出典とは別に、編集・加工等を行ったこと及びその主体を記載してください。"
+    상업 이용은 화면에 따로 없고 PDL1.0 원문 "商用利用も可能". 출처 줄(`jp-caa-view.ts`, 담당자 결정): "出典: 消費者庁ウェブサイト(URL). 제목·번호·날짜·링크를 옮기고 한국어 번역을 붙였습니다(가공: 이 사이트(규제 알림) 운영자)."
+  - 화면(서버 HTML): 식품첨가물 첫 화면 `food_additives` 통지 줄 "[令和8年8月28日付け消食基第355号]제목[PDF]"(38줄, 2026 4줄),
+    「第2 添加物」 고시문 `food_additives/second_additive_01` 고시마다 "제목(令和8年8月28日内閣府告示第104号)[PDF]" + "新旧対照表[PDF]"(2026 2건). 첨부는 food_additives/…/assets/ 아래(robots 허용).
+    法令・通知 화면은 후생성 시절(令和2年까지) 보관이라 쓰지 않음. 첫 화면 新着의 규격기준 고시는 잔류농약 쪽. /news.rss 최근 20줄에 첨가물 0.
+  - **남기는 규칙(담당자 결정)**: 「第2 添加物」 규격기준 개정 고시는 처음 보는 고시(고시 번호)마다 신구대조표 PDF 1번(unpdf) → **각조 제목**(일본어 이름 바로 뒤 영어 이름 줄, `parse.ts tableHeadings`)의
+    본 이름·별명이 우리 품목 이름과 통째로 같을 때만 "일본 식품첨가물 기준 개정"(상세 "바뀐 각조", "바뀐 내용은 원문(신구대조표)에서 확인", 같은 날 통지 링크).
+    본문 글자로는 맞추지 않음 → 시약·시험법만 바뀐 고시(2026-08-28 内閣府告示第104号, 본문에 水酸化ナトリウム試液 등)는 저장하지 않고 상태에만.
+    기존첨가물 명부 개정 고시는 신구대조표 글자에 우리 품목 이름이 있으면 "일본 기존첨가물 삭제". 통지는 제목에 우리 품목 이름이 있을 때만(新規指定 → "일본 식품첨가물 지정", 公定書 → "일본 식품첨가물 공정서", 規格基準 → 기준 개정).
+    일반 글 맞추기는 긴 이름부터·맞은 자리 가리기·앞 글자가 가타카나·한자이거나 뒤 글자가 가타카나·一~十이면 아님(ポリリン酸カリウム 속 リン酸, リン酸三ナトリウム 은 인산 아님).
+  - **이름 표기(담당자 결정)**: `jp-caa.ts JA_ADDITIVE_ALIAS`(품목 번호가 아니라 우리 ja 이름 → 첨가물 표기, 추가 품목에도): トリポリリン酸ナトリウム → ポリリン酸ナトリウム(STPP, 맞으면 상세
+    "일본 첨가물 이름은 ポリリン酸ナトリウム(트리폴리인산나트륨 포함 여부는 원문 확인)"), ヒプロメロース → ヒドロキシプロピルメチルセルロース(HPMC), リン酸二アンモニウム → リン酸水素二アンモニウム(DAP),
+    亜硫酸水素ナトリウム → ピロ亜硫酸ナトリウム(중아황산소다, 지정 목록 별명). jp-egov 검색어(JA_ALT)에는 넣지 않음(요청 수 그대로).
+    2026-12-10 지정첨가물 목록(ffcr.or.jp 日本食品化学研究振興財団 「指定添加物リスト」, 令和6年3月1日改正まで 476품목)에서 우리 ja 이름이 그대로 걸린 품목 16개(1·4·5·6·7·8·10·11·14·18·19·21·23·24·25·26).
+    **ffcr.or.jp 는 이용조건을 확인하지 않아 코드에서 부르지 않는다. 이름 확인에만 썼다(담당자 결정).**
+  - 겹침: jp-egov 에 食品衛生法施行規則(지정첨가물 = 별표1) 줄이 있음 → 최근 7일 안 e-Gov 食品衛生法·添加物 줄이 있으면 상세에 링크 + 라벨 "같은 개정(e-Gov)" → 참고(메일 한 번). jp-mhlw 는 노동안전 쪽이라 겹침 없음.
+  - 상태·중복: 실행 기록 `regulation-overseas-jp-caa` note "STATE:" = {kokuji(본 고시 번호), notices(본 통지 주소)}, STATE 있는 최신 기록(loadLatestStateNote). 신구대조표 받기·읽기 실패면 상태를 넘기지 않아 다음 날 다시.
+    열쇠 jp-caa:kokuji:<고시 번호>·jp-caa:notice:<PDF 주소>. 첫 실행은 상태만. 3일 연속 실패 알림 "해외 규제 · 일본 소비자청 식품첨가물". migration 전에는 저장·실행 기록 없이 건너뜀.
+  - 요청 수(06:30): 2번(첫 화면·고시문 화면) + 새 고시마다 신구대조표 PDF 1번(1년에 2~3건) ≈ 6초. 해외 전체 300초 영향 없음.
+  - 올해 이력 dry-run(2026-12-10, `--baseline`): 요청 4번(화면 2 + 신구대조표 2), 8.5초. 고시 2(제104호 시약·시액 = 각조 グルタミナーゼ 등, 제33호 각조 ポリリン酸カリウム) 우리 품목 0, 통지 4 우리 품목 0 → 새 줄 0.
+  - 코드: `_adapters/overseas/jp-caa/`(parse·real·sample), `_lib/jp-caa.ts`, `_lib/jp-caa-view.ts`, `_lib/run-jp-caa.mjs`(기본 dry-run, `--baseline [--since=]`, `--save-dir`, `--write`), 시험 `_lib/jp-caa.test.ts`(9개).
+  - migration 초안 `supabase/migrations/20261210061706_regulation_overseas_jp_caa.sql`(docs source 31곳, measures 는 그대로).
+    2026-12-10 개발 DB 반영: 반영 전 지금 제약(30곳) + jp-caa 가 초안과 같음, 미반영 파일이 이것 하나뿐, jp-caa 파일이 하나뿐(만들다 멈춰 내용을 다시 써 넣은 파일)인지 확인 뒤 이 파일 하나만.
+  - **첫 기준(2026-12-10, 허락 뒤)**: `run-jp-caa.mjs --baseline --write`(요청 4번, 8.6초) → 저장 줄 0·알림 0, 실행 기록 1줄(성공, 상태: 고시 9·통지 38).
+  - **운영 1회 명령**(migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-jp-caa.mjs" --baseline --write`(지금은 줄 0, 실행 기록·상태만).
+
+- **2026-12-10(96단계) 대만 環境部化學物質管理署(cha.gov.tw)·環境部 法規(oaout.moenv.gov.tw) 지정 공고·초안·57종 식품안전 우려 물질**(source `tw-cha`) — 코드·화면·06:30 연결. migration·첫 기준은 2026-12-10 개발 DB 반영(아래).
+  - 막힘 확인(우리 UA, 2026-12-10): cha·oaout·data.moenv 모두 robots.txt 파일 없음(302 로 첫 화면). 막힘·사람 확인 화면 없음. cha 목록 주소는 `lp-91.html` 이 아니라 `lp-91-1.html`(앞 것은 첫 화면으로 넘어감).
+    부르는 주소: cha lp-91-1·lp-492-1·lp-338-1·cp-…(상세), oaout /law/index.aspx·LawQuery.aspx·LawResult.aspx. 다른 사이트(enews.moenv·관보·join.gov.tw)는 링크로만.
+  - 이용조건 「網站資料開放宣告」(cha /cp-75-61-609f2-1.html, 환경부 공통): "為利各界廣為利用網站資料，環境部網站上刊載之所有資料與素材，其得受著作權保護之範圍，採CC授權條款 姓名標示4.0 (CC BY 4.0) 發布，
+    以無償、非專屬，不得再授權、僅得以原提供機關名義提供公眾使用，使用者得不限時間及地域，重製、改作、編輯、公開傳輸或為其他方式之利用，開發各種產品或服務（簡稱加值衍生物）…然使用時應註明出處。"
+    → 출처 줄(`tw-cha-view.ts`)에 기관 이름(環境部化學物質管理署·環境部主管法規共用系統)과 CC BY 4.0 을 적는다.
+  - 개방데이터 data.moenv.gov.tw API 는 키 없이 부르면 "api_key 不存在。" → 쓰지 않음(새 키 없음). 데이터 화면은 스크립트로 그려져 칸·형식을 읽을 수 없음.
+  - 데이터 주소: oaout 실질 법규·행정규칙 /law/index.aspx?LawType=08(최근 6개월, 줄 링크 = 관보 metaid), 초안 예고 LawType=12(최근 6개월, 환경부 전체, &page=2),
+    법규 검색 LawQuery.aspx(화면 GET → 양식 POST(분류 hfldLawCategory=2202 毒性及關注化學物質管理, 날짜 민국 7자리) → 결과 LawResult.aspx 를 같은 쿠키로 GET, 결과 주소를 바로 부르면 오류 LR004).
+    cha 소식 lp-91-1(독성, 10줄, 목록 날짜는 사이트 갱신일이라 안 씀)·lp-492-1(관심, 4줄), 57종 lp-338-1(물질마다 표, 65개, 칸 標題·英文名稱·分子式·CAS No.·管理現況·主要用途·誤用情形, 갱신일 없음).
+  - 남기는 규칙(담당자 결정): 주 출처 oaout LawType=08 1쪽 처음 보는 줄. 제목이 「列管毒性/關注化學物質及其運作管理事項」 개정이거나 독성·관심화학물질 지정이면 관련 품목 "화학물질 전반"
+    + 상세 "대상 물질은 원문 첨부에서 확인"("대만 독성화학물질 지정"·"대만 관심화학물질 지정"). 「…支援毒性及關注化學物質…作業規定」 같은 운영 규정은 지정이 아님(시험).
+    그 밖 화학 공고는 제목에 우리 품목 CAS·번체 이름이 있을 때만 "대만 화학물질 공고". 초안(LawType=12)도 같은 기준으로 "대만 화학물질 규칙 초안"(의견 기간).
+    소식(lp-91 「公告毒性化學物質」·lp-492 「公告關注化學物質」)은 보조: 지정 소식만 모은 목록이라 처음 보는 줄은 목록에 있다는 것만으로 지정 소식(독성/관심, "화학물질 전반", 2026-12-10 담당자 확인).
+    발표일: lp-492 는 목록 날짜(실제 날짜, 담당자 결정), lp-91 은 cha 상세(cp-)의 資料發布日期(목록 날짜는 사이트 갱신일, 다른 사이트 소식은 열지 않고 찾은 날). 30일 안 같은 지정 환경부 공고가 있으면 "같은 건(환경부 공고)" → 참고·서로 링크.
+  - 품목 맞추기(`tw-cha.ts chaMatch`): CAS 우선(57종 표처럼 줄에 CAS 가 있으면 CAS 로만), CAS 가 없을 때만 번체 이름(zh-hant.ts). 이름 바로 앞이 亞·次·過·高·偏·焦·重이면 다른 물질("亞硝酸鉀" ≠ 18 질산칼륨).
+  - **57종 목록·'현재 적용 규제'(담당자 결정)**: 우리 품목 줄을 `regulation_overseas_measures`(source tw-cha, measure_type "식품안전 우려 물질", regulation_id = CAS, goods_desc = 主要用途)에 기억 →
+    품목 상세 '현재 적용 규제' "대만: 식품안전 우려 물질(식품첨가물 관리)". 변경 줄은 우리 품목 줄의 추가·삭제·지문 바뀜만(지문 = 標題·CAS·管理現況·主要用途·誤用情形, 상태 note) "대만 식품안전 우려 물질 목록 변경".
+    2026-12-10 우리 품목 3개: 5 가성소다(氫氧化鈉)·10 염화마그네슘(氯化鎂)·21 탄산수소나트륨(碳酸氫鈉).
+  - **독성·관심화학물질 전체 목록(찾은 결과, 자동 읽기 안 함)**: cha 목록 화면(lp-93-1·lp-493-1)에 물질명·CAS 표가 없다. 「列管毒性化學物質及其運作管理事項」(cp-93-314, 資料更新日期 115-05-07)은
+    첨부 PDF(附表一 公告毒性化學物質及其管制濃度與分級運作量一覽表 4MB 등), 「列管關注化學物質及其運作管理事項」(cp-493-5375, 115-03-06)도 첨부 PDF(附表一~三)뿐. 「列管…查詢」은 외부 조회 시스템.
+    그래서 질산칼슘(20, 112-01-12 관심화학물질 폭발물 전구물질 공고 본문에 硝酸鈣)은 '현재 적용 규제'에 손으로 넣지 않았다.
+  - 상태·중복: 실행 기록 `regulation-overseas-tw-cha` note "STATE:" = {rules, drafts, news(본 id), food(품목 → 지문), foodCount}, STATE 있는 최신 기록(loadLatestStateNote). 실패한 날은 상태를 넘기지 않음.
+    열쇠 tw-cha:rule:<관보 metaid>·tw-cha:rule:law-<LawContent id>·tw-cha:draft:<metaId>·tw-cha:news:<주소>·tw-cha:food:<품목>@<지문>. 첫 실행은 57종 기억·상태만.
+    3일 연속 실패 알림 "해외 규제 · 대만 화학물질관리서". migration 전에는 줄 저장에서 출처 제약에 걸리면 저장·실행 기록 없이 건너뜀.
+  - 요청 수(06:30): 5번(실질 법규·초안·소식 2·57종) + 남길 새 cha 소식 상세(드묾) ≈ 15초. 사이트들과 동시에 돌아 해외 전체 300초 영향 없음.
+  - 올해 이력 dry-run(2026-12-10, `--baseline`): 요청 15번, 41.2초. 법규 검색 2026 5건 + 실질 법규 목록 10줄 → 지정 1줄(2026-04-27 「列管毒性化學物質及其運作管理事項」 "화학물질 전반"),
+    초안 15줄 중 0, 57종 기억 3. 1차 dry-run 은 소식 중 2026 지정 0(115-09-29 관심 PFAS 소식은 상세가 다른 사이트·제목이 지정 말 규칙에 안 걸림) →
+    lp-492 목록 날짜·목록 줄 = 지정 소식으로 고친 2차 dry-run(요청 16번, 44초): 04-27 독성 지정 + 09-29 관심 지정(PFAS·노닐페놀·사이부트린) 2줄 + 57종 기억 3.
+  - 코드: `_adapters/overseas/tw-cha/`(parse·real·sample), `_lib/tw-cha.ts`, `_lib/tw-cha-view.ts`, `_lib/run-tw-cha.mjs`(기본 dry-run, `--baseline [--since=]`, `--save-dir`, `--write`), 시험 `_lib/tw-cha.test.ts`(8개).
+  - migration 초안 `supabase/migrations/20261210055411_regulation_overseas_tw_cha.sql`(docs source 30곳, measures source eu-a2m·jp-customs·tw-customs·tw-cha).
+    2026-12-10 개발 DB 반영: 반영 전 지금 제약 값이 초안과 같음 확인(docs 29곳 + tw-cha, measures eu-a2m·jp-customs·tw-customs + tw-cha), 미반영 파일이 이것 하나뿐인지 확인 뒤 이 파일 하나만, 샘플 데이터 없이.
+  - **첫 기준(2026-12-10, 허락 뒤)**: `run-tw-cha.mjs --baseline --write`(요청 16번, 43.5초) → tw-cha 2줄(2026-04-27 대만 독성화학물질 지정 「列管毒性化學物質及其運作管理事項」, 2026-09-29 대만 관심화학물질 지정 PFAS 등),
+    모두 "화학물질 전반·기준 등록" = 알림 0. 57종 기억 3줄(5·10·21). 실행 기록 1줄(성공, 상태: 공고 10·초안 10·소식 14·57종 지문 3·목록 65).
+  - **운영 1회 명령**(migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-tw-cha.mjs" --baseline --write`.
+
+- **2026-12-10(95단계) 변경 내역 상세: 국회 법률안 줄 "법률안 진행"과 공포 판 연결** — 화면만, DB 안 바꿈.
+  - 국회 본회의 가결 줄은 "변경 전 → 변경 후" 대신 "법률안 진행": 의안명 / 제안자 / 진행(직전 단계가 있으면 "직전 → 지금") / 공포(regulation_law_bills 공포일, 없으면 "아직")
+    + 안내 "법 내용은 공포되면 아래 '이 법률의 지금 판'에 새 판으로 나오고, 변경 내역에도 따로 한 줄 생겨요." 저장값 나누기는 `bill-view.ts billProgressParts`(시험 `bill-view.test.ts`).
+  - 법률안 줄 아래 묶음 칸 제목은 "이 법률의 지금 판"(다른 법령 줄은 "감시 중인 법령 묶음 · 지금 판" 그대로).
+  - 연결(`detail-actions.ts billPromulgation·billsOfVersion`, 상세를 열 때 읽기만): 법률안 공포일·법률 이름이 공포 판(regulation_law_versions 공포일, 또는 변경 내역 "개정"·"[과거 이력] 개정" 줄의 개정일)과 같으면
+    가결 줄에 "공포됨: YYYY.MM.DD (변경 내역의 공포 줄 보기)", 공포 판 줄에 "이 개정의 국회 법률안: 의안명"(가결 줄 바로 열기). 같은 날 판이 여럿이면 타법개정이 아닌 판, 타법개정 판에는 법률안을 붙이지 않는다.
+    줄 바로 열기는 거르기를 풀고(기간 전체) 그 줄이 있는 쪽으로. 메일은 지금처럼 따로.
+  - 2026-12-10 개발 DB: 가결 줄 19개 중 18개가 공포 줄과 이어짐(예: 화장품법 10/1 가결 id 238 ↔ 10/20 공포 id 165 제22113호).
+
+- **2026-12-10(94단계) 대만 財政部關務署(web.customs.gov.tw) 반덤핑·상계관세, 업무 공고, 규칙 개정 회신**(source `tw-customs`) — 코드·화면·06:30 연결. migration·첫 기준은 2026-12-10 개발 DB 반영(아래).
+  - 막힘 확인(우리 UA, 2026-12-10): robots.txt 200 text/plain `User-agent: *` / `Disallow: /download/` 만. 반덤핑 화면 200. 첨부·공고 PDF 는 모두 /download/ 라 부르지 않는다.
+    부르는 주소는 /multiplehtml/717·/singlehtml/717(반덤핑 목차·표)·/multiplehtml/698(업무 공고 GET·form POST)·/multiplehtml/2827(회신 목록) 4가지뿐. 403·412·429·503·사람 확인 화면이면 그날 멈춤(우회 안 함).
+  - 이용조건 「財政部關務署」政府網站資料開放宣告(/singlehtml/694, 2016-08-24): "為利各界廣為利用網站資料，本署網站上刊載之所有資料與素材，其得受著作權保護之範圍，以無償、非專屬，得再授權之方式提供公眾使用，
+    使用者得不限時間及地域，重製、改作、編輯、公開傳輸或為其他方式之利用，開發各種產品或服務（簡稱加值衍生物）…使用者亦無須取得本機關之書面或其他方式授權；然使用時，應註明出處。"
+    ("政府資料開放授權條款 第1版" 이름은 이 화면에 직접 없음.) 출처 줄(`tw-customs-view.ts`): "出處: 財政部關務署(web.customs.gov.tw). 물품 이름·대상국·공고 날짜·공고 번호·세율·기간을 옮기고 한국어 번역을 붙였습니다(가공). 첨부 공고(PDF)는 받지 않습니다."
+  - 데이터 주소(서버 HTML, 자바스크립트 데이터 주소 없음): 반덤핑 목차 /multiplehtml/717(8줄: 現行課徵項目·調查中案件－反傾銷稅案·近年調查案件-反傾銷稅案·近年調查案件-平衡稅案 등, 줄마다 發布日期)
+    → 표 /singlehtml/717?cntId=cus1_93060_717(현행 13줄)·cus1_179457_717(조사 중 5건)·cus1_79267_717(근년 반덤핑 22건)·cus1_181536_717(근년 상계관세 4건).
+    업무 공고 /multiplehtml/698: 1쪽 GET(10줄 고정), 2쪽부터·제목 검색은 form1 POST(csrfToken·page·title·onlineTimeStartString/EndString, 쿠키 없음, 한 쪽 크기 지정은 무시). 2026년 1,409건(대부분 지방 세관).
+    초안 예고 /htmlList/43 은 메뉴: 외부 재정부 사이트(law-out.mof.gov.tw, 이번에 넣지 않음, 담당자 결정)·회신 목록 /multiplehtml/2827(103건)·/multiplehtml/2828(0건).
+  - **반덤핑·상계관세(담당자 결정)**: 표에 HS 번호가 없어(원문 PDF 는 /download/) 사건 물품 이름(반덤핑 표는 표 바로 앞 <p>, 상계관세 표는 <caption>)을 우리 품목 번체 이름으로만 맞춘다.
+    표의 summary 속성은 여러 표에 「卜特蘭水泥及其熟料」가 복사돼 있어 쓰지 않는다. 상세에 "HS 번호는 원문 공고에서 확인".
+    매일 목차 1번 → 표 4개의 發布日期가 지난 상태와 다르면(또는 첫 실행·--baseline) 표 4개 다. 상태: 조사 중 표 = 조사 중, 현행 표 = 부과 중(세율·기간), 근년 표 = 마지막 공고로(落日·停止課徵 등 → 종료, 課徵·繼續課徵 → 부과 중, 그 밖 → 조사 중).
+    우리 품목 사건만 `regulation_overseas_measures`(source tw-customs, measure_type "조사 중:反傾銷稅", hs6 = 맞은 품목, origin = 대상국, regulation_id = 최근 공고 번호)에 기억(88단계 방식).
+    변경 줄은 새 사건·상태 바뀜·새 공고·세율·기간 바뀜만("대만 반덤핑 조사/부과/연장·종료", 상계관세도 같은 꼴). 이미 끝난 옛 사건은 기억하지 않음. 첫 실행·--baseline 은 기억만(줄 없음).
+    부과 중·조사 중 조치는 품목 상세 '현재 적용 규제'에 "대만 세관: 반덤핑 부과 중 세율 (중국산, 기간)".
+    회사 이름·처분이 든 사건 단계 글(회사별 세율 등)은 "회사별 내용(원문에서 확인)"으로 바꿔 글자를 남기지 않는다.
+  - 업무 공고: 매일 1쪽부터. 쪽 넘김(2026-12-10 고침, 담당자 결정): 처분 줄을 버리기 전 그 쪽 10줄 전체의 發布日期 중 가장 이른 날짜만 읽어 두고(제목·번호는 남기지 않음, `parseList oldestDate`),
+    그 날짜가 지난 성공 실행 날짜(타이베이)와 같거나 늦으면 다음 쪽도 본다. 최대 5쪽(`NOTICE_MAX_PAGES`), 5쪽에서 멈추면 실행 기록에 "공고 5쪽까지만 봄". 마지막 쪽이면 멈춤. 첫 실행은 1쪽만.
+    (예전 "처음 보는 줄이 10줄이면 2쪽"은 처분 줄을 먼저 버려 남는 줄이 10줄이 안 돼 2쪽을 보는 일이 사실상 없었다: 첫 기준 때 1쪽 10줄 중 처분 8줄.)
+    제목에 우리 품목 번체 이름이나 HS(예 2836.20)가 있을 때만 "대만 세관 공고". 상세 화면·첨부는 열지 않는다.
+    올해 이력은 품목 번체 이름마다 제목 검색(2026-01-01~, 이름 26개, 단어마다 최대 3쪽).
+  - 규칙 회신(2827) 1쪽: 처음 보는 줄 중 우리 품목 또는 수입 규제 말((進口|輸入)…管制·限制·禁止·檢驗·檢疫·許可, 關稅配額, 反傾銷, 平衡稅, 特別防衛, 稅則)이 있을 때만 "대만 세관 규칙 초안".
+  - **개인·회사 처분 거르기(담당자 결정)**: `tw-customs/parse.ts PERSONAL_DISPOSITION`(公示送達·送達·處分·裁處·罰鍰·註銷·撤銷·證照·有限公司·股份有限公司·商行·企業社·行號·催繳·欠稅·移送執行·強制執行·義務人·受處分人·沒入·拍賣·標售·變賣·招領·查扣·停業·廢止…登記/資格).
+    목록·검색 결과를 읽는 parse 단계에서 버려 어댑터 밖으로 나오지 않고, 저장 전에 한 번 더 거른다. 로그·실행 기록에는 개수만, --save-dir 에는 거른 뒤의 JSON 만(원문 HTML 저장 안 함).
+    시험: 가짜 회사 이름·공시송달 제목이 parse 결과·저장 줄·로그·실행 기록·실제 어댑터 임시 파일 어디에도 없음.
+    1단계 시험 때 거르기 목록에 註銷…證照가 빠져 회사 이름이 든 공고 제목 1줄이 작업 세션 출력에 찍혔다(보고·파일에는 남기지 않고 임시 파일은 지움).
+  - 서로 연결·메일 한 번: 세관 반덤핑 줄은 최근 30일 국제무역서(tw-trade) "대만 반덤핑·세이프가드" 줄 제목에 같은 물품 이름이 있으면 상세에 그 줄 링크 + 라벨 "같은 사건(국제무역서)" → 참고(카드·메일 없음).
+    반대로 tw-trade 반덤핑 줄은 최근 30일 세관 줄(summary "사건 물품: …")과 같은 물품이면 "같은 사건(대만 세관)" → 참고. 먼저 들어온 줄만 알림.
+    화면은 대만 세 출처(tw-moj·tw-trade·tw-customs) 줄마다 다른 대만 줄 상세에 이 줄 주소가 "(주소)"로 적혀 있으면 "같은 건(대만 다른 출처)"에 보인다(`overseas-screen.ts twLinked`).
+    공고·회신 제목에 tw-moj 법령 이름 + 修正·訂定·廢止가 있으면 그 법령 링크(93단계 twMojLinks).
+  - 상태·중복: 실행 기록 `regulation-overseas-tw-customs` note "STATE:" = {notices(본 공고 id), drafts(본 회신 id), adDates(표 4개 發布日期)}.
+    지난 상태는 STATE 가 있는 기록만 골라 최신 1개(`tw-trade.ts loadLatestStateNote`, tw-trade 와 같은 방식). 실패한 날은 상태를 넘기지 않음. 열쇠 twc-ad:…@공고번호@변경·twc-notice:<cntId>·twc-draft:<cntId> 로 한 번만.
+    3일 연속 실패 알림 "해외 규제 · 대만 關務署(세관)". migration 전에는 줄 저장에서 출처 제약에 걸리면 저장·실행 기록 없이 건너뜀(tw-trade 와 같음).
+  - 요청 수(06:30, 실측 요청당 약 4.7초: 서버 응답이 느림, 요청 사이 2.5초 포함): 보통 날 3번(목차·공고 1쪽·회신) ≈ 14초.
+    최악의 날 = 반덤핑 표가 바뀜(+4) + 공고 5쪽(+4) → 목차 1 + 표 4 + 공고 5 + 회신 1 = 11번 ≈ 52초. 사이트들과 동시에 돌아 해외 전체 300초 영향 없음.
+  - 올해 이력 dry-run(2026-12-10, `--baseline`): 요청 34번(목차 1 + 표 4 + 이름 검색 26 + 공고 1쪽 + 회신 1 + csrf 1), 159.6초. 반덤핑 사건 44(현행 13·조사 중 5·근년 반덤핑 22·근년 상계관세 4) 중 우리 품목 0,
+    업무 공고 이름 검색 결과 저장 대상 0(걸린 1건은 처분이라 버림), 회신 2026년 10줄 중 수입 규제·우리 품목 0 → 새 줄 0, 기억 0.
+  - 코드: `_adapters/overseas/tw-customs/`(parse·real·sample), `_lib/tw-customs.ts`, `_lib/tw-customs-view.ts`, `_lib/run-tw-customs.mjs`(기본 dry-run, `--baseline [--since=]`, `--save-dir`, `--write`), 시험 `_lib/tw-customs.test.ts`(13개).
+  - migration 초안 `supabase/migrations/20261210050047_regulation_overseas_tw_customs.sql`(docs source 29곳, measures source eu-a2m·jp-customs·tw-customs).
+    2026-12-10 개발 DB 반영: 반영 전 지금 제약 값을 읽어 초안과 같음 확인(docs 28곳 + tw-customs, measures eu-a2m·jp-customs + tw-customs), 미반영 파일이 이것 하나뿐인지 확인 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법, 샘플 데이터 없이.
+  - **첫 기준(2026-12-10, 허락 뒤)**: `run-tw-customs.mjs --baseline --write`(요청 34번, 189.3초) → 저장 줄 0·기억 0·알림 0, 실행 기록 1줄(성공, 상태: 공고 id 2·회신 id 10·반덤핑 표 날짜 4, 처분·회사 글자 0).
+    (첫 시도는 사용자 중단으로 멈춤, DB 에 쓴 것 없음 확인 뒤 다시 실행.)
+  - **운영 1회 명령**(migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-tw-customs.mjs" --baseline --write`.
+
+- **2026-12-10(93단계) 대만 經濟部國際貿易署(trade.gov.tw) 공고**(source `tw-trade`) — 코드·화면·06:30 연결. migration·첫 기준은 2026-12-10 개발 DB 반영(아래).
+  - 막힘 확인(우리 UA, 2026-12-10): robots.txt 는 파일이 아니라 사이트 HTML 화면(200 text/html, 76,457자, `<html lang="zh-Hant-TW">`, 12/9 처럼 robots 파일이 아님) → 규칙 없음.
+    RSS /RSS/List.aspx?nodeID=39 200 text/xml. 403·412·429·503·사람 확인 화면이면 그날 멈춤(우회 안 함). 부르는 주소는 RSS·목록 데이터·상세·첨부(File.ashx) 4가지만.
+  - 이용조건 「政府網站資料開放宣告」(/pages/detail.aspx?nodeid=4247&pid=723446, 2023-09-25): "…其得受著作權保護之範圍，採 政府資料開放授權條款-第1版 發布，以無償、非專屬，得再授權之方式提供公眾使用，
+    使用者得不限時間及地域，重製、改作、編輯、公開傳輸或為其他方式之利用，開發各種產品或服務（簡稱加值衍生物）…使用者亦無須取得本機關之書面或其他方式授權；然使用時，應註明出處。"
+    같은 화면 (二) "當事人自行公開或依法令公開之個人資料是否得被蒐集、處理及利用，使用者須自行依照個人資料保護法之相關規定…" → 公示送達을 버리는 근거.
+    출처 줄(`tw-trade-view.ts`): "出處: 經濟部國際貿易署 經貿資訊網(trade.gov.tw), 政府資料開放授權條款-第1版. 공고 날짜·제목·CCC 코드·규정 코드를 옮기고 한국어 번역을 붙였습니다(가공)."
+  - **公示送達 버리기(담당자 결정)**: 개인·회사 이름과 주소가 나오는 개인 정보. 제목이나 본문에 公示送達이 있으면 어댑터 parse 단계(`tw-trade/parse.ts isServiceByPublication`)에서 읽자마자 버린다.
+    DB·로그·실행 기록·저장 폴더(--save-dir 는 버린 뒤의 줄만) 어디에도 제목·링크·pid·개수를 남기지 않고 상세도 열지 않는다(시험 "끝-끝: 公示送達…"). RSS 20줄 중 10줄, 목록 한 쪽 10줄 중 3줄이 公示送達(2026-12-10).
+  - 감시: 매일 RSS 1번(약 20줄 ≈ 3~4주라 하루이틀 빠져도 놓치지 않음) → 처음 보는 pid 중 분류가 수출입 규정 변경·수출 통제·반덤핑·세이프가드인 공고만 상세 1번(발문 날짜·번호·본문·첨부).
+    "等N項"(첫 품목만 글자로 나옴) 공고만 첨부 PDF 를 공고당 최대 3개(`parse.ts tablePdfs`, 담당자 결정): 明細表 → 附件 → 그 밖(번호 이름 115D2000499-01.pdf 등) 순서.
+    이름에 明細表나 附件이 있으면 公告가 같이 있어도 연다("公告附件-…變更明細表.pdf"·"…公告及附件.pdf"), 그렇지 않고 公告·函·說明이 있으면 건너뜀. 明細表에서 CCC 를 찾으면 거기서 멈춘다.
+    unpdf(이미 있는 패키지)로 CCC 번호만 꺼낸다(PDF 글자는 저장 안 함). 그 밖 분류·公示送達은 열지 않는다.
+    받기·읽기 실패(시간 초과·HTTP 오류·PDF 아님·글자 추출 오류)는 "CCC 없음"이 아니라 실패 → 그 공고는 다음 날 다시(아래 pending). PDF 를 다 읽었는데 CCC 가 없을 때만 "첫 품목만 확인".
+  - 남기는 규칙(담당자 결정): CCC 앞 6자리가 우리 품목(지금 목록 전체, 꺼진 품목 제외) HS6 과 맞거나, 제목·본문에 우리 품목 번체 이름이 있을 때만. 화학 류(28·29·31·38)만으로는 남기지 않는다.
+    이름은 긴 것부터 맞추고 맞은 자리는 가린다("磷酸二氫銨"에 "磷酸"이 다시 걸리지 않음). 문서 종류: "대만 수출입 규정 변경"·"대만 수출 통제"·"대만 반덤핑·세이프가드". 날짜 = 發文日期(없으면 pubDate·목록 날짜).
+  - 번체 이름(담당자 결정): `_lib/zh-hant.ts` 간체→번체 글자 표(품목 이름에 나오는 글자만, 바뀌는 글자 12개 + 같은 글자). 표에 없는 글자가 기본 품목 이름에 있으면 시험 실패,
+    화면에서 더한 품목에 있으면 그 글자는 그대로 두고 실행 기록 note 에 "번체 표에 없는 글자"로 알림 → 사람이 표에 더한다.
+  - **"等N項" 한계**: 첨부 PDF 에서 CCC 가 하나도 안 나오면 상세에 "대상 N개 품목 중 첫 품목만 확인(나머지는 원문 첨부에서 확인)". 2026년 "等N項" 14건은 모두 CCC 를 찾음(3차 dry-run).
+  - **12/1 明細表 0개 원인(고침)**: 1차 dry-run 3개, 2차 0개. 다시 받으니 200·51,043바이트·%PDF-1.7·CCC 3개로 정상. 2차에서 번호 저장 파일이 없었던 것은 예전 `tableCodes` 가
+    "PDF 아님"·"글자 추출 오류"를 null(= CCC 없음)로 돌려줄 때뿐 → 받기·읽기 실패를 "CCC 없음"으로 처리한 버그. 일시 실패의 정확한 종류는 기록이 없어 모름. 이제 실패는 던지고 그 공고는 pending.
+  - tw-moj 연결: 공고 제목에 tw-moj 법령 이름(= tw-moj 줄 제목) + 修正·訂定·廢止가 있으면(조문 인용 "…法第" 은 뺌) 상세에 그 법령 줄 링크, tw-moj 줄 상세에는 "같은 법령 개정 공고(국제무역서)"(`overseas-screen.ts twTrade`).
+  - 상태·중복: 실행 기록 `regulation-overseas-tw-trade` note "STATE:" = {seen: 본 RSS pid(公示送達 제외), pending: 못 끝낸 공고 pid·제목·날짜}. 열쇠 `tw-trade:<pid>` 로 한 번만.
+    pending = 하루 요청 상한에 걸렸거나 상세·첨부 받기·읽기가 실패한 공고 → 다음 날 먼저(RSS 에서 밀려나도). 실패한 날도 상태를 남기므로 STATE 가 있는 가장 최근 기록을 성공 여부와 상관없이 쓴다
+    (90~92단계는 성공 기록만. 줄 저장 실패면 상태를 남기지 않음). 실패가 있으면 실행은 실패로 기록 → 3일 연속이면 알림.
+    94단계 고침: 지난 상태는 STATE 가 있는 기록만 골라 최신 1개(`loadLatestStateNote`, note like '% | STATE:%' limit 1). 예전에는 최근 60개 기록만 읽어 STATE 없는 기록이 60번 넘게 이어지면 첫 실행처럼 됐다.
+  - **하루 요청 상한 30번**(RSS 포함, `TW_DAILY_MAX_CALLS`, 담당자 결정): 공고마다 시작 전에 남은 요청으로 끝낼 수 있는지(상세 1 + 等N項이면 PDF 3) 보고, 모자라면 pending → 다음 날 이어서.
+    note 에 "다음에 이어서 N건(상한·실패)". --baseline 은 상한 없음.
+    첫 실행(상태 없음)은 상태만(RSS 1번). 3일 연속 실패 알림 "해외 규제 · 대만 국제무역서 공고". migration 전에는 줄 저장에서 출처 제약에 걸리면 저장·실행 기록 없이 건너뜀(jp-nite 와 같음).
+  - 요청 수(06:30): 하루 RSS 1번 + 남길 수 있는 분류의 새 공고마다 상세 1 + ("等N項"이면) PDF 최대 3 = 공고당 최대 4. 요청 사이 2.5초, 실측 평균 요청당 3.2초(PDF 받기·읽기 포함).
+    보통 날 RSS 1번(약 1초). 2026년 가장 많은 날(3/19·10/29, 규정 공고 3건) 최대 1 + 3×4 = 13번 ≈ 41초. 최악의 날은 상한 30번 ≈ 95초(남은 공고는 다음 날).
+    사이트들과 동시에 돌아 해외 전체 300초에 영향 없음.
+  - 올해 이력 dry-run(2026-12-10, `--baseline`): 1차(明細表 이름만) 요청 65번 204.5초 → 2차(첨부 PDF 최대 3개) 목록 22쪽 + RSS 1 + 상세 40 + PDF 18 = 요청 81번, 255.8초
+    (손으로 1번 돌리는 명령이라 300초 제한과 무관). PDF 에서 CCC 를 찾은 공고 11건 모두 우리 품목 HS 와 맞지 않아(85·29·24·76·70·90·03류) 새 줄은 늘지 않음.
+    3차(公告+明細表·附件도 열기, 실패는 pending): 요청 83번, 265.8초, PDF 20, CCC 찾은 공고 14/14, 실패 0, 새 줄 1(그대로).
+    公示送達을 뺀 공고 82줄: 그 밖 42·수출입 규정 변경 26·반덤핑 12·수출 통제 2 → 새 줄 1(2026-09-10 대만 수출입 규정 변경, CCC 3102.21.90.00-7「其他硫酸銨」 수출 규정 코드 441, 품목 7 황산암모늄).
+  - 코드: `_adapters/overseas/tw-trade/`(parse·real·sample), `_lib/tw-trade.ts`, `_lib/tw-trade-view.ts`, `_lib/zh-hant.ts`, `_lib/run-tw-trade.mjs`(기본 dry-run, `--baseline [--since=]`, `--save-dir`, `--write`), 시험 `_lib/tw-trade.test.ts`(16개).
+  - migration `supabase/migrations/20261210031001_regulation_overseas_tw_trade.sql`(source 28곳). 2026-12-10 개발 DB 반영: 미반영 확인(이 파일 하나뿐) 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법, 샘플 데이터 없이.
+  - **첫 기준(2026-12-10, 허락 뒤)**: `run-tw-trade.mjs --baseline --write`(요청 83번, 270.4초) → tw-trade 1줄(대만 수출입 규정 변경 | CCC 3102.21.90.00-7「其他硫酸銨」 수출 규정 코드 441,
+    2026-09-10, 품목 7), "기준 등록" = 알림 0, 실행 기록 1줄(성공, seen 10·pending 0, 公示送達 글자 0 확인).
+  - **운영 1회 명령**(migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-tw-trade.mjs" --baseline --write`.
+    이미 저장한 열쇠는 건너뛰므로 06:30 이 먼저 돌았어도 다시 들어가지 않는다.
+
+- **2026-12-10(92단계) 일본 NITE-CHRIP 업데이트 이력(chem-info.nite.go.jp)**(source `jp-nite`) — 코드·화면·06:30 연결. migration·첫 기준은 2026-12-10 개발 DB 반영(아래).
+  - 막힘 확인(우리 UA): robots.txt 는 503 "Access denied."(2026-12-09·10, 읽지 못함), 업데이트 이력 /chem/chrip/chrip_search/html/update.html 200.
+    403·412·429·503 이거나 사람 확인 화면이면 그날은 멈춘다(우회하지 않음). 업데이트 이력 화면과 별지 폴더 밖 주소는 부르지 않는다(물질 검색 화면 안 씀).
+  - 이용조건 condUse.html: 상업 이용 가능, 출처·가공 표시, 대량 통신이면 막을 수 있음, "CAS 登録番号を再配布することは禁じられています".
+    → CAS 는 맞추는 데만 쓰고 저장 글·열쇠·화면·메일·실행 기록 어디에도 넣지 않는다. 한 번에 하나, 요청 사이 3.5초.
+    출처 줄(`jp-nite-view.ts`): "出典: NITE化学物質総合情報提供システム(NITE-CHRIP). 회차 날짜·법 이름·추가/삭제를 옮기고 한국어로 정리했습니다(가공). CAS 번호는 표시하지 않습니다."
+  - 감시: 업데이트 이력 1번 → 처음 보는 회차 날짜가 있으면 그 회차 별지(CHRIPver<날짜>sub.xlsx)만 받는다. 시트 이름 = 정보원 ID.
+    남김 정보원(담당자 결정, `jp-nite.ts KEEP_SOURCE_IDS` 58개: 化審法·化管法·毒劇法·安衛法·消防法·食品衛生法 등 일본 법 + 국제 조약·REACH·TSCA·중국·한국·대만 규제)에서 우리 품목 CAS 가 있는 줄만
+    "일본 화학물질 목록 추가·삭제·수정"으로 남긴다. 제외(`EXCLUDE_SOURCE_IDS`, 앞이 GI_·CI_·TD_): 一般情報·GHS 분류·産業衛生学会·IARC 등 제3자 권리 자료, 인벤토리·이름 공표 같은 목록 정비.
+    지정 취소 목록(정보원 이름에 （取消）, 지금은 RJ_01_021 化審法：（取消）優先評価化学物質, 담당자 결정): 문서 종류 "일본 화학물질 지정 취소", 追加 → "지정 취소", 削除 → "지정 취소 철회",
+    상세 맨 위에 쉬운 말 한 줄("우선평가화학물질 지정에서 빠짐"). （取消）가 붙은 정보원이면 모두 같은 규칙(`jp-nite.ts niteChangeView`, 지정 이름 한국어가 없으면 일본어 그대로). 열쇠는 원문 변경 그대로.
+    처음 보는 정보원 ID 시트는 저장하지 않고 실행 기록 note 에 "새 정보원" 이름만. 상태(본 회차 날짜)는 실행 기록 `regulation-overseas-jp-nite` note "STATE:", 같은 줄은 열쇠로 한 번만.
+  - 첫 실행(상태 없음)은 상태만(별지 받지 않음, 요청 1번). 올해 이력은 `--baseline`(기본 `--since=2026-01-01`) → "기준 등록"(카드·메일·"새 문서"에 넣지 않음).
+  - 요청 수: 하루 1번 + 새 회차 날만 별지 1번(회차는 한두 달에 한 번). 사이트들과 동시에 돌아 해외 전체 300초 영향 없음.
+    migration 전에는 줄 저장에서 출처 제약에 걸리면 저장·실행 기록 없이 건너뜀(상태가 그대로라 다음에 다시).
+  - dry-run(2026-12-10): 기본 = 요청 1번 0.6초, 회차 159(상태만). `--baseline` = 요청 8번 25.5초, 2026년 별지 7개, 남김 시트 58·제외 61,
+    새 줄 1(2026-06-17 일본 화학물질 지정 취소 | 化審法：（取消）優先評価化学物質（지정 취소）, 품목 12).
+  - 코드: `_adapters/overseas/jp-nite/`(parse·real·sample), `_lib/jp-nite.ts`, `_lib/jp-nite-view.ts`, `_lib/run-jp-nite.mjs`(기본 dry-run, `--baseline [--since=]`, `--save-dir`, `--sample-dir`, `--write`), 시험 `_lib/jp-nite.test.ts`(8개).
+  - migration `supabase/migrations/20261210024508_regulation_overseas_jp_nite.sql`(source 27곳). 2026-12-10 개발 DB 반영: 미반영 확인(이 파일 하나뿐) 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법, 샘플 데이터 없이.
+  - **첫 기준(2026-12-10, 허락 뒤)**: `run-jp-nite.mjs --baseline --write`(요청 8번, 26.7초) → jp-nite 1줄(일본 화학물질 지정 취소 | 化審法：（取消）優先評価化学物質（지정 취소）, 2026-06-17, 품목 12),
+    "기준 등록" = 알림 0, 실행 기록 1줄(성공, 상태 159회차). 저장 줄·실행 기록에 CAS 모양 글자 0 확인.
+  - **운영 1회 명령**: migration 반영 뒤 `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-jp-nite.mjs" --baseline --write`.
+    이미 저장한 열쇠는 건너뛰므로 06:30 이 먼저 돌았어도 다시 들어가지 않는다.
+
+- **2026-12-10(91단계) 일본 후생노동성(mhlw.go.jp) "職場における化学物質対策" 新着**(source `jp-mhlw`) — 코드·화면·06:30 연결. migration·첫 기준은 2026-12-10 개발 DB 반영(아래).
+  - 막힘 확인(우리 UA): robots.txt 200(/cgi-bin/·/images/·회수 안내 화면 1개만 Disallow), 화면 /stf/seisakunitsuite/bunya/koyou_roudou/roudoukijun/anzen/anzeneisei03.html 200.
+  - 이용조건 /chosakuken/index.html: "当ホームページで公開している情報…は、特記されていない限り厚生労働省に帰属し、権利表記の記載がない限り「公共データ利用規約（第1.0版）」（PDL1.0）に準拠した利用条件の下で、利用することができます。"
+    출처 "出典：厚生労働省ホームページ（当該ページのURL）", 가공 "編集・加工等を行ったことを記載してください。また編集・加工した情報を、あたかも国（又は府省等）が作成したかのような態様で公表・利用してはいけません。"
+    상업 이용은 후생성 화면에 따로 없고 PDL1.0 원문 "商用利用も可能です". 출처 줄(`jp-mhlw-view.ts`): "出典: 厚生労働省ホームページ(mhlw.go.jp). 제목·날짜·링크를 옮기고 한국어 번역을 붙였습니다(가공)."
+  - 화면: 서버 HTML, <h3>新着情報</h3> 아래 11줄(2026-12-10), 줄마다 날짜 없음(맨 위 "NEW"만), 더 보기·과거 목록 없음, 연결 화면에도 게시일 칸 없음(본문 문장 속 전각 날짜뿐).
+    링크: 후생성 HTML 10·PDF 1. RSS /stf/news.rdf(134줄, 11-26~12-10)는 분류에 걸리는 줄 0 → 쓰지 않음.
+  - 남기는 줄(제목, 담당자 결정): 代替化学名 → "대체화학명 지침"(PDF 줄도 제목으로, 열지 않음) / 特化則·有機則·安衛令·安衛則 등 → "작업장 화학물질 규칙 개정" /
+    ラベル·ＳＤＳ·通知対象物·リスクアセスメント対象物 + 対象物質·通知対象物·見直し·追加·削除 → "라벨·SDS 대상물질"(意見聴取·募集·パブコメ면 "… 의견 모집") / 제목에 우리 품목 일본어 이름 → 그 분류("작업장 화학물질 안내").
+    세미나·설명회·보조금·설문·상담 안내·의견교환회는 저장 안 함. 관련 품목은 이름이 걸렸을 때만, 없으면 "화학물질 전반"(+ (i) 대상 물질은 원문 첨부에서 확인).
+  - 감시(90단계 방식): 처음 보는 링크 주소의 줄만 새 줄(찾은 날). 상태(주소·제목 지문)는 실행 기록 `regulation-overseas-jp-mhlw` note "STATE:", 지난 상태 = STATE 가 있는 가장 최근 성공 기록,
+    열쇠 `mhlw:<주소>` 로 한 번만. 남길 새 HTML 줄만 연결 화면 1번(의견 시작일·마감일 「…まで（必着）」). 상세 "의견 마감: 날짜"에 지난 날이면 보일 때 "(마감 지남)".
+  - 첫 실행(담당자 결정): 11줄 상태 + 날짜를 읽은 남길 줄만 "기준 등록"(알림 없음, 처음 본 날 = 그 날짜 09:00): 라벨·SDS 의견청취(의견 시작일 없음 → 마감일 2026-10-19),
+    대체화학명 지침 공시(본문 첫 날짜 2026-02-20). 代替化学名等作成マニュアル(PDF)은 날짜를 몰라 상태만. 나머지 8줄은 남기지 않는 분류라 상태만.
+  - e-Gov 와 나눈 기준: jp-egov 는 감시 법령 목록이 아니라 우리 품목 이름으로 검색 → 労働安全衛生規則(2026-07-29)·労働安全衛生法施行令(2026-06-17)은 이미 있음, 特化則은 없음.
+    후생성 新着(의견청취·지침·안내)은 성령·정령 본문이 아니라 같은 문서 0. 규칙·라벨·SDS 줄은 최근 7일 안에 새로 잡힌 e-Gov 노동안전위생 줄이 있으면 상세에 "같은 무렵 e-Gov 개정" 링크만.
+  - 요청 수: 하루 화면 1번 + 남길 새 줄 상세(드묾). 사이트들과 동시에 돌아 해외 전체 300초 영향 없음. 첫 실행 dry-run 요청 3번(화면 1 + 상세 2, 5.6초).
+    migration 전에는 줄 저장에서 출처 제약에 걸리면 저장·실행 기록 없이 건너뜀(상태가 그대로라 다음에 다시).
+  - 코드: `_adapters/overseas/jp-mhlw/`(parse·real·sample), `_lib/jp-mhlw.ts`, `_lib/jp-mhlw-view.ts`, `_lib/run-jp-mhlw.mjs`(기본 dry-run, `--baseline`, `--save-dir`, `--sample-dir`, `--write`), 시험 `_lib/jp-mhlw.test.ts`(9개).
+  - migration `supabase/migrations/20261210022937_regulation_overseas_jp_mhlw.sql`(source 26곳). 2026-12-10 개발 DB 반영: 미반영 확인(이 파일 하나뿐) 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법, 샘플 데이터 없이.
+  - **첫 기준(2026-12-10, 허락 뒤)**: `run-jp-mhlw.mjs --write`(요청 3번) → jp-mhlw 2줄(라벨·SDS 대상물질 의견 모집 2026-10-19, 대체화학명 지침 2026-02-20), 모두 "기준 등록" = 알림 0, 실행 기록 1줄(성공, 상태 11줄).
+  - **운영 1회 명령**: migration 반영 뒤 `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-jp-mhlw.mjs" --baseline --write`.
+    `--baseline` = 지난 상태가 있어도 첫 실행처럼 남길 줄을 기준 등록으로(이미 저장한 열쇠는 건너뜀). 06:30 이 먼저 돌아 상태만 남은 뒤에 돌려도 2줄이 기준 등록(알림 없음)으로 들어가고,
+    06:30 이 이미 2줄을 넣었으면 0줄(시험 `jp-mhlw.test.ts` "운영 --baseline", 개발 DB 에서 `--baseline` 다시 돌려 새 줄 0 확인).
+- **2026-12-10(90단계) 일본 농림수산성(maff.go.jp) 비료 고시·통지 목록**(source `jp-maff`) — 코드·화면·06:30 연결. migration·첫 기준은 2026-12-10 개발 DB 반영(아래).
+  - 막힘 확인(우리 UA): robots.txt 200(공사 입찰 파일 폴더 9개만 Disallow), 목록 /j/syouan/nouan/kome/k_hiryo/kokuji.html 200. 경산성(89단계)과 달리 막히지 않음.
+  - 이용조건 /j/use/link.html: "…権利表記の記載がない限り「公共データ利用規約（第1.0版）」…（PDL1.0）に準拠した利用条件の下で、利用することができます。"
+    출처 "出典:農林水産省ウェブサイト(当該ページのURL)", 가공 "編集・加工等を行ったことを記載してください。なお、編集・加工した情報を、あたかも国(又は府省等)が作成したかのような態様で公表・利用してはいけません。"
+    상업 이용은 농수성 화면에 따로 없고 PDL1.0 원문 "商用利用も可能です". 출처 줄(`jp-maff-view.ts`): "出典: 農林水産省ウェブサイト(maff.go.jp). 제목·번호·날짜·링크를 옮기고 한국어 번역을 붙였습니다(가공)."
+  - 목록(UTF-8, 서버 HTML, 쪽 넘김 없음): 告示 23줄·通知 22줄, 줄 = 번호·짧은 제목·원문 PDF 링크("(PDF : 1,063KB)")·처음 고시 날짜·번호. 개정 날짜·최종 갱신일 표시 없음(응답 헤더 Last-Modified 는 있음, 2026-11-18).
+    2026년 날짜 줄 0. 공정규격(07번, 1986 제284호)은 바뀐 비료 종류가 PDF 안에만 → "바뀐 내용은 원문에서 확인".
+  - 감시(담당자 결정): 목록 글자만 본다 — 새 줄, 번호·날짜·제목 바뀜, PDF 크기 글자 바뀜(같은 이름 PDF 를 바꿔 넣음), 줄 없어짐, 주소만 바뀐 같은 줄(제목 같음)은 개정. PDF·HEAD 요청 없음, RSS 안 씀(최근 40건에 비료 0).
+    지금 상태(줄마다 열쇠·번호·제목 지문·날짜·PDF 크기)는 실행 기록 `regulation-overseas-jp-maff` note 의 "STATE:" 뒤 JSON(성공한 날만). 첫 실행은 기준만(줄 없음).
+    문서 종류: 告示 "비료 고시"/"비료 고시 개정"/"비료 고시 삭제"(공정규격이면 "비료 규격 고시…"), 通知 "비료 통지"/"비료 통지 개정"/"비료 통지 삭제".
+  - 관련 품목(담당자 결정): 한국 「비료 공정규격 설정」 표(law-items.ts 74단계, 표는 그대로, 읽기 함수 `ruleTableItemNos`만 더함) 5개(요소·염화암모늄·황산암모늄·소다회·질산칼슘)
+    + 일본 비료 관련 4개(`jp-maff.ts JP_FERT_EXTRA`: 질산칼륨·MAP·DAP·MKP, 근거 "원문 확인 필요"). 품목 번호가 아니라 CAS 로 지금 품목 목록과 연결.
+  - e-Gov 와 나눈 기준: 고시·통지는 e-Gov 법령 API 에 없어 jp-egov 와 같은 문서가 없다(jp-egov 의 肥料 줄은 「肥料の品質の確保等に関する法律施行規則」 1줄, 성령).
+    최근 7일 안에 e-Gov 비료 법령 줄이 새로 잡혔으면 상세에 "같은 무렵 e-Gov 개정" 링크만 적고, 다른 문서라 메일은 따로 둔다.
+  - 요청 수: 하루 목록 1번(0.3초). 사이트들과 동시에 돌아 해외 전체 300초 영향 없음. migration 전에는 바뀐 줄 저장에서 출처 제약에 걸리면 저장·실행 기록 없이 건너뜀(상태가 그대로라 다음에 다시 잡힘).
+    첫 실행(기준)은 저장할 줄이 없어 migration 이 없어도 상태가 남는다.
+  - dry-run(2026-12-10, 요청 1번): 기준 등록, 목록 45줄(告示 23·通知 22), 바뀐 줄 0, 관련 품목 9개. 올해 이력은 목록에 2026년 줄이 없어 0줄(이력으로 넣을 것 없음).
+  - 코드: `_adapters/overseas/jp-maff/`(parse·real·sample), `_lib/jp-maff.ts`, `_lib/jp-maff-view.ts`, `_lib/run-jp-maff.mjs`(기본 dry-run, `--save-dir`, `--sample-dir`, `--write`), 시험 `_lib/jp-maff.test.ts`(9개).
+  - 지난 상태 읽기(`latestState`): 최근 실행 기록 60줄 중 "STATE 가 있는 가장 최근 성공 기록". 실패한 날·STATE 없는 기록은 건너뛴다(첫 실행처럼 다시 기준만 남기지 않음).
+    바뀐 줄 열쇠는 날짜가 아니라 "줄 + 바뀐 뒤 상태 지문"이고 이미 저장한 열쇠는 다시 넣지 않는다(줄 저장 뒤 실행 기록 저장만 실패해 다음 날 같은 변경을 다시 찾아도 알림 한 번).
+  - migration `supabase/migrations/20261210021137_regulation_overseas_jp_maff.sql`(source 25곳). 2026-12-10 개발 DB 반영: 미반영 확인(이 파일 하나뿐) 뒤 이 파일 하나만
+    `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기), 샘플 데이터 없이.
+  - **첫 기준(2026-12-10, 허락 뒤)**: `run-jp-maff.mjs --write`(요청 1번) → 문서 줄 0, 알림 0, 실행 기록 1줄(성공, 상태 45줄 = 告示 23·通知 22, note 5,889자). 다음 실행은 "매일"·바뀐 줄 0.
+- **2026-12-10(89단계) 일본 경제산업성(meti.go.jp) 화심법·물질 지정 공시·안보무역관리 — 1단계 시험에서 멈춤**(코드·DB 변경 없음)
+  - robots.txt: 우리 UA(regulation-monitor/1.0)로 403 + 본문은 경산성 "페이지 없음" 화면(「指定されたページまたはファイルは存在しません」 / "Page Not Found", 5,045바이트).
+    → "robots 없음(페이지 없음 화면, 12/9 브라우저 확인과 같음)"으로 기록(담당자 결정 A안).
+  - 이어서 보낸 첫 요청 화심법 첫 화면(/policy/chemical_management/kasinhou/index.html, 12/9 브라우저에서는 열림)도 403 + robots.txt 응답과 글자까지 같은 "페이지 없음" 화면.
+    접근 거부 문구·사람 확인 화면은 아님. 있는 화면이 우리 요청에만 "없음"으로 오므로 자동 요청을 막는 것으로 보고 멈춤(다른 UA·우회 시도 없음). 요청 2번.
+  - 다음: 경산성 연결은 보류. 다시 하려면 담당자가 경산성에 자동 수집 허용 여부를 묻거나, 다른 공식 경로(e-Gov 등)로 같은 내용을 받을 수 있는지 먼저 본다.
+- **2026-12-10(88단계) 일본 세관(customs.go.jp) 새 소식·특수관세 표·사전교시 회답**(source `jp-customs`) — 코드·화면·06:30 연결. migration·기준 저장은 2026-12-10 개발 DB 반영(아래).
+  - 이용조건(2026-12-10 우리 UA 로 읽음): 이용규약 /kiyaku.htm "当ホームページで公開している情報は、別の利用ルールが適用されるコンテンツを除き、どなたでも利用ルールに従って、複製、公衆送信、
+    翻訳・変形等の翻案等、自由に利用できます。商用利用も可能です。" 세부 /kyotsu/rules.htm: 별도 표기가 없으면 PDL1.0(디지털청). 세관 고유 출처 기재 예 없음 →
+    PDL1.0 "本コンテンツを利用する際は出典を記載してください" + 가공하면 "編集・加工等を行ったこと及びその主体を記載". 별도 규칙은 세관 로고·캐릭터뿐.
+    출처 줄(`jp-customs-view.ts CUSTOMS_SOURCE_LINE`): "일본: 출처 税関ホームページ(customs.go.jp), PDL1.0. 제목·번호·날짜·세율·링크를 옮기고 제목은 AI 번역(가공)했습니다."
+  - robots.txt: "User-agent:* / Disallow:"(전부 허용), sitemap 있음, RSS 없음. UA regulation-monitor/1.0, 2.5초 간격, 403·412·429·503·사람 확인이면 멈춤. PDF 는 받지 않음.
+  - 코드: `_adapters/overseas/jp-customs/`(parse·real·sample), `_lib/jp-customs.ts`(맞추기·계획·저장·실행), `_lib/jp-customs-view.ts`(화면 글자), `_lib/run-jp-customs.mjs`(기본 dry-run, `--history`, `--save-dir`, `--sample-dir`), 시험 `_lib/jp-customs.test.ts`(10개).
+  - 새 소식 /news/index.htm(Shift_JIS, 쪽 넘김 없음, 그해 1월부터 한 화면, 날짜에 연도 없음 → 위에서부터 월이 커지면 전 해): 저장은 제목에 우리 품목 일본어 이름(일본 이름 규칙 그대로)·HS 가 있는 줄 = "세관 공지",
+    品目表·분류 개정(統計品目表·関税率表解説·分類例規) = "품목 분류 개정"(관련 품목 "확인 필요"). 특수관세 공지도 우리 품목일 때만(2026: 화학 전반 11·비화학 23줄은 저장 안 함, 담당자 결정). 키 = 날짜 + 제목.
+  - 특수관세 /tokusyu/kazeikamotsu_index.htm(부과 중, 2026-12-10 반덤핑 9건)·chosakamotsu_index.htm(조사 중 3건, 링크 목록): 우리 품목(対象品目 HS 6자리·이름) 줄만
+    `regulation_overseas_measures`(source jp-customs, measure_type "부과 중:不当廉売関税", hs6 = 우리 품목 HS)에 기억. 지금 걸린 조치는 목록에 없고 품목 상세 '현재 적용 규제'에 "일본 세관: 반덤핑 부과 중 …" 한 줄.
+    새로 생김(부과·조사 시작)·세율 바뀜·기간 연장/바뀜·근거 정령 바뀜·끝남(조사 끝남) 날만 변경 줄. 2026-12-10 우리 품목 0건(화학류 5건은 수산화칼륨·탄산칼륨·비스페놀A 등).
+  - 사전교시 회답: POST /searchsv/Result, 처리일 이후(以降)·처리일 내림차순 100건씩(StartRange·EndRange). 매일 최근 45일(약 3쪽) → 세번 앞 6자리 = 우리 HS 또는 一般的品名에 우리 일본어 이름 →
+    걸린 새 회답만 상세 1번(税関·関税率·分類理由·法令). 키 = 등록번호 + 세번(같은 등록번호에 품목 줄 여럿, 2026: 41건). 2026: 1,812건(19쪽 47초) 중 우리 품목 1건(27. 포도당 1702.30 "含水結晶ぶどう糖", 법령 食品衛生).
+  - e-Gov 연결: 특수관세 변경 줄의 근거 정령 이름이 최근 7일 안에 새로 잡힌 jp-egov 줄 제목과 같으면 "e-Gov 정령과 같음"(카드·메일에 다시 넣지 않음, 상세 "같은 정령(e-Gov)" 링크).
+    2026-12-10 jp-egov 55줄에 반덤핑·상계·긴급관세 정령 0줄.
+  - 처음(성공한 실행 기록 없음 또는 `--history`)은 "기준 등록"(알림 없음, 처음 본 날 = 날짜 09:00). 실행 기록 `regulation-overseas-jp-customs`, 3일 연속 실패면 "해외 규제 · 일본 세관(customs.go.jp)".
+    migration 전에는 저장 단계에서 출처 제약에 걸려 저장·실행 기록 없이 건너뜀(요청은 함, vbpl 처럼 요청 전에 알 방법이 없음 — 새 표가 아니라 기존 표 제약이라).
+  - 요청 수: 매일 = 새 소식 1 + 부과 중 1 + 조사 중 1 + 사전교시 검색 화면 1 + 결과 약 3쪽 + 걸린 새 회답 상세(드묾) ≈ 7번, 약 17초. 사이트들과 동시에 돌아 해외 전체(가장 긴 영국) 영향 없음.
+    2026 이력(`run-jp-customs.mjs --history --since=2026-01-01`) = 24번 59초(PC 명령).
+  - 이력 dry-run(2026-12-10, 요청 24번 / 받아 둔 화면 0번 같은 결과): 기준 11줄 = 품목 분류 개정 10(統計品目表 6·分類例規 2·関税率表解説+分類例規 2) + 품목 분류 회답 1(포도당), 특수관세 기억 0, 알림 0.
+  - 일본어 이름(담당자 결정): 13 STPP トリポリリン酸ナトリウム(+ トリポリりん酸ナトリウム·三りん酸ナトリウム), 26 CMC カルボキシメチルセルロースナトリウム(+ カルボキシメチルセルロース),
+    27 포도당 ぶどう糖(+ グルコース·ブドウ糖). 다른 표기는 `overseas-names.ts JA_ALT`(일본 출처 jp-egov·jp-customs 공통).
+    e-Gov 2026 이력 dry-run(세 품목만, 요청 8번): 새 줄 5(모두 27 포도당: 農林水産省組織令·組織規則, 沖縄総合事務局組織規則, 臨床検査技師法施行規則, 労災保険法施行規則) +
+    기존 줄 품목 더함 5(関税定率法 13·26·27, 食品表示基準·商標法施行規則·関税定率法施行令·関税暫定措置法 27).
+    → 담당자 결정: 26 CMC·27 포도당은 e-Gov 에서도 "제목에 이름이 있을 때만"(`TITLE_NAME_OR_CAS` jp-egov, 미국·영국과 같게, CAS 검색이 없어 이름 1번 + 제목 확인).
+      다시 dry-run(요청 8번): 새 줄 0, 기존 줄 품목 더함 1(関税定率法에 13 STPP, 본문의 三りん酸ナトリウム 등 — 이력 실행 때만 고쳐지고 매일 실행은 기존 줄 품목을 바꾸지 않음). 저장한 것 없음.
+  - migration `supabase/migrations/20261210014645_regulation_overseas_jp_customs.sql`: regulation_overseas_docs.source(24곳) 와 regulation_overseas_measures.source('eu-a2m','jp-customs').
+    2026-12-10 개발 DB 반영: 미반영 확인(이 파일 하나뿐, 제약 이름 regulation_overseas_measures_source_check 확인) 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기), 샘플 데이터 없이.
+  - **기준 저장(2026-12-10, 허락 뒤)**: `run-jp-customs.mjs --history --since=2026-01-01 --write`(요청 24번 60초) → jp-customs 11줄(품목 분류 개정 10·품목 분류 회답 1), 모두 "기준 등록"·처음 본 날 = 날짜 09:00,
+    알림 대상 0, 특수관세 기억 0, collection_runs `regulation-overseas-jp-customs` 1줄(성공). 같은 화면으로 다시 돌리면 새 줄 0·알림 0.
 - **2026-12-10(12단계) 베트남 국가 법률 DB(vbpl.vn) 보조 확인: 저장한 베트남 문서의 효력 상태·시행일** — 코드·화면·06:30 연결·dry-run 까지. migration 은 2026-12-10 개발 DB 반영, 첫 기준 저장은 허락 뒤.
   - 이용 근거: 시행령 52/2015/NĐ-CP(국가 법률 데이터베이스, 2023 개정, 유효) 제18조 2항 "기관·조직·개인은 이 DB 의 문서를 무료로 활용·사용할 권리가 있다". 상업 이용 금지 문구 없음.
     사이트 안 약관 화면은 없다. 2026년 법무부가 대체 시행령을 만드는 중 → 나오면 다시 확인. 앞선 시험 구현은 이용조건 확인 전이라 지웠고, 12/10 근거 확인 뒤 다시 넣음.
@@ -678,7 +1211,7 @@
 - `?tab=items` 현재 적용 규제(`_components/items-tab.tsx`, 화면만 — 자료는 `loadItemDetails` 그대로).
   - 상세의 "세관장확인 (수입요건)": 넓은 화면(md 이상)은 표, 휴대폰 폭은 줄마다 세로로 쌓은 목록(법령 + 적용 여부 배지, 아래 HS 코드·기관·서류·적용 시작, 용도 질문).
     표가 560px 이상이라 390 폭에서 카드 끝에서 잘려 보였다(2026-12-04, 31단계 캡처: 5. 가성소다·19. 글리세린).
-  - 위 줄: 검색 칸(품명·CAS·HS 코드, `&q=`) + [찾기], 보기 전환 [목록] [한눈에 보기](눌린 쪽 채운 남색), 오른쪽 끝 [+ 품목 추가](동작 그대로).
+  - 위 줄: 검색 칸(품명·CAS·HS 코드, `&q=`) + [찾기], 보기 전환 [목록] [한눈에 보기](눌린 쪽 채운 남색), 오른쪽 끝 [+ 품목 추가](동작 그대로; 110단계 3번에 없앰 → 안내 한 줄, 환경설정 톱니 › 규제).
   - **목록 보기**(기본): 왼쪽(330px) 품목 목록 — 번호(작게) · 품명(15px 굵게) · 아래 CAS. 요건 배지와 맨 위 설명 줄은 없앴다(2026-12-02, 요건 수는 오른쪽 상세 카드에).
     "추가 품목"·"알림 꺼짐"·"HS 코드 확인 필요"는 작게. 고른 품목은 옅은 하늘색 바탕 + 왼쪽 남색 막대. 줄마다 링크라 키보드로 고른다.
     목록 상자의 아래 끝은 오른쪽 상세(맨 아래 "조회 설정·기록" 상자 포함, 접힌 상태 기준)의 아래 끝과 같다(같은 grid 줄로 늘어나는 겉 상자 + 안쪽 absolute).
@@ -815,10 +1348,9 @@
 | `change-item.tsx` | 변경 내역 한 줄(관련 품목 태그 포함)과 자세히 보기 (클라이언트, 펼칠 때 `loadChangeDetail`) |
 | `applies-info.tsx` | "적용 여부" 칸 이름 옆 (i) 설명 상자 (클라이언트) |
 | `header-menu.tsx`, `item-select.tsx`, `item-multi-select.tsx` | 변경 내역·해외 규제 목록 위 메뉴 줄(전에는 머리줄) 거르기·정렬 선택 상자(해외 나라·품목은 여러 개 고르기 `multi`), 품목 탭 휴대폰 폭 품목 선택 상자, 변경 내역 품목 체크 목록 (클라이언트) |
-| `add-item-form.tsx`, `remove-item-button.tsx` | 품목 추가 칸(입력 → [확인] 미리보기 → [저장]), 추가 품목 [빼기](한 번 더 묻기) (클라이언트) |
 | `add-recipient-form.tsx` | 받는 사람 추가 칸 (클라이언트, `useActionState`) |
 | `applies-badge.tsx`, `view.ts` | 해당 여부 표시(색+모양), 주소(`?tab=`, `?item=`, `?view=`, `?soon=`, `?period=`, `?from=`, `?to=`, `?page=`)·날짜 도구(`shortDateTime` 등), 목록 칸 정의 |
-| `item-settings-panel.tsx` | 품목 상세의 알림 받기 스위치(`AlertSwitch`)와 접힌 "조회 설정·기록" 상자 (클라이언트) |
+| `item-settings-panel.tsx` | 품목 상세의 접힌 "조회 설정·기록" 상자(읽기만). 알림 스위치는 110단계 3번에 없앰(환경설정 톱니 › 규제) |
 | `notice-banners.tsx`, `banner-rules.ts` | 맨 위 안내 띠와 띄우는 규칙 |
 | `laws-tab.tsx`, `law-group-row.tsx` | 관련 법령 탭, 법령 묶음 한 줄과 펼침 (클라이언트) |
 | `notice-parts.tsx` | 입법예고·행정예고 조각: 상태 배지, 접힌 줄 "예고 중 · 의견 마감 D-N", 펼친 곳 예고 칸, 변경 내역 "예고" 줄, [자세히 보기] (클라이언트) |
@@ -860,7 +1392,8 @@
 | `change-words.ts` | 바뀐 종류 말(신설/삭제/변경, 법령 "개정"), 관련 품목 표시 글자, 출처 이름(화면·메일 이름 한 곳)·공개 주소, 법령 판 글자 읽기. 화면·메일이 같이 씀 |
 | `law-items.ts` | 법령 → 관련 품목(번호, 이름, 이유). 아래 "관련 품목" 참고 |
 | `item-settings.ts` | 품목 설정: 지금 조회할 코드, 알림 꺼진 품목, HS 코드 점검, 코드 바꿀 때 "기준 다시 저장" |
-| `item-actions.ts` | 품목 탭의 서버 동작 (알림 받기, 품목 추가: 이름으로 찾기·HS 6자리로 찾기·미리보기·저장, 빼기). 모두 `requireAllowedUser()` 먼저 |
+| `item-manage.ts`, `item-manage-deps.ts` | 품목 관리 공통 함수(목록·알림·추가·빼기·찾기)와 실제 함수 묶음. public.ts → 환경설정 톱니 › 규제가 쓴다(110단계, 규제 탭 서버 동작 `item-actions.ts` 는 3번에 없앰) |
+| `rematch-record.ts` | 화학 전반 다시 맞추기 기록(기록표 "화학 전반 맞추기")과 빼기 때 되돌리기 규칙(110단계 3번) |
 | `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
 | `hs-codes-all.json` | HS 10자리 전체 목록 `[번호, 한글품목명, 8자리 상위 이름]`(같은 공개 자료, 적용 끝난 번호 뺌). 품목 추가의 "HS 6자리로 찾기"가 쓴다 |
 | `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 고시 4(세관장확인물품·전략물자수출입·비료 공정규격·식품첨가물 기준 규격, 2026-12-04) = 36건, 해당 여부와 설명(appliesNote) |
@@ -936,7 +1469,7 @@ AGENTS.md "분야 사이 연결": 홈은 `_lib/public.ts` 함수만 불러 쓴�
 | 표 | 뜻 |
 | --- | --- |
 | `regulation_item_settings` | 품목마다 한 줄. `alerts_enabled`(알림 받기), `code_slots`(items.ts 후보마다 `{default 원래 코드, code 지금 코드, enabled 켜짐}`), `updated_at`, `updated_by`. 줄이 없거나 `code_slots`가 null이면 items.ts 기본값이다. 기본값으로 돌아가면 줄을 지운다 |
-| `regulation_item_setting_log` | 바꾼 기록: 언제, 누가, 품목, `코드 변경`·`코드 켜기`·`코드 끄기`·`알림 끄기`·`알림 켜기`·`원래대로`·`품목 추가`·`품목 빼기`, 전 → 후 |
+| `regulation_item_setting_log` | 바꾼 기록: 언제, 누가, 품목, `코드 변경`·`코드 켜기`·`코드 끄기`·`알림 끄기`·`알림 켜기`·`원래대로`·`품목 추가`·`품목 빼기`, 전 → 후. `화학 전반 맞추기`(110단계 3번, 다시 맞춘 줄·원래 matched_terms JSON, 화면에는 안 보임) |
 | `regulation_custom_items` | 추가 품목: `item_no`(29부터), `name_ko`, `cas`(unique), `hs6`, `hsk10`(items.ts의 HskCandidate 모양 jsonb), `use`, `note`, `is_active`(빼기 = false), `created_at`, `created_by`, `updated_at` |
 
 - **지금 조회할 코드** = 설정(`code_slots`)의 켜진 코드, 없으면 품목의 후보 전부. 표와 읽는 코드는 그대로라 예전 설정이 있어도 지금처럼 동작한다(지금 바뀐 설정은 0개).
@@ -954,7 +1487,7 @@ AGENTS.md "분야 사이 연결": 홈은 `_lib/public.ts` 함수만 불러 쓴�
 
 ## 관리 품목 추가·빼기
 
-화면 "현재 적용 규제" 탭 맨 위 [품목 추가]. 기본 28종(`items.ts`)은 그대로 두고 추가 품목만 `regulation_custom_items`에 저장한다.
+화면: 환경설정(왼쪽 아래 톱니) › 규제 › '+ 품목 추가'(110단계, 2026-12-11. 예전 "현재 적용 규제" 탭 맨 위 [품목 추가]는 3번에 없앰). 기본 28종(`items.ts`)은 그대로 두고 추가 품목만 `regulation_custom_items`에 저장한다.
 품목이 필요한 실행 코드(매일 비교, 화면, 관련 품목, 품목 거르기, 알림, 품목 설정)는 모두 `item-list.ts` `loadItemList`를 쓴다.
 
 0. **물질 이름으로 찾기**(입력 칸 맨 위, DB 쓰기 없음). 고르면 CAS·HS 칸에 채운다(고른 값도 [확인]에서 같은 검사).
@@ -1632,7 +2165,7 @@ TARIC 조회 화면(`ec.europa.eu/taxation_customs/dds2/taric/`)은 ec.europa.eu
 | `in-dcpc` | 인도 화학석유화학부 QCO 공고 목록 (2026-12-04) | `https://chemicals.gov.in/petrochemicals-bis-standard` 한 장(서버가 그린 표, 쪽 나눔 없음, 153줄) | 목록 전부의 제목에서 영어 이름(단어 단위) + 인도용 다른 이름 `IN_ALT`. 연도 상관없이(`allYears`) | 1초, 10번(하루 1번) | 정확히 옮기고 출처를 밝히면 무료로 다시 실을 수 있음(사이트 Website Policies). robots.txt 403(읽을 수 없음) |
 
 - User-Agent는 `regulation-monitor/1.0`(우리 이름·메일 없음). 요청이 실패하면(네트워크·429·5xx) 2번까지 다시 시도(간격 2배·4배, Retry-After가 있으면 그만큼). 다시 시도도 상한에 센다.
-- 미국 기관 10곳(`us-fr/real.ts` `US_AGENCIES`, 2026-12-02 기관 목록에서 확인): EPA, FDA, ITA, USITC, CBP, OSHA, PHMSA, USTR, BIS, AMS.
+- 미국 기관 11곳(`us-fr/real.ts` `US_AGENCIES`, 2026-12-02 기관 목록에서 확인): EPA, FDA, ITA, USITC, CBP, OSHA, PHMSA, USTR, BIS, AMS, DEA(2026-12-10 100단계, 처분·업체 등록 공지는 버림, `us-fr/dea.ts`).
 - 문서 번호(doc_key): 중국 2곳 원문 주소, 베트남 docid, 일본 law_id(개정돼도 같은 문서), 호주 id, 미국 document_number, 영국 id 주소, 오스트리아 ID, 스웨덴 dok_id.
 - 제목 맞추기(목록형 3곳): 중국어는 글자 포함, 영어는 단어 단위(앞뒤가 글자·숫자가 아님, 대소문자 무시. "glycerol"이 "Triacylglycerol"에 걸리지 않게).
   검색형 6곳은 사이트 검색 결과 그대로(본문 일치).
@@ -2446,7 +2979,7 @@ User-Agent `regulation-monitor/1.0`, 2.5초 간격, 요청 6번(상한 30). 받�
     변경 내역은 field "관보 무역위원회·덤핑 공고(화학 전반)"·"지정 고시 새 판(화학 전반)". 목록·카드·홈(`public.ts`)·메일·미국 무역위원회 묶음·제목 번역이 이 줄을 뺀다
     (`screen-data.ts` applyListFilter·loadSummary, `overseas-screen.ts` loadOverseasPage·loadOverseasSummary·loadOverseasAlertDocs·loadItcCaseGroups, `alert.ts`, `overseas-translate.ts`).
     관련 품목 없는 기존 규제 단어 줄(EU·중국·KOTRA)은 예전처럼 보인다.
-  - **품목을 더하면**(`item-actions.ts` → `_lib/broad-rematch.ts`): 관련 품목 없이 남겨 둔 해외 문서·미국 조사·관보 화학 원료 공고를 새 품목 이름·HS 로 다시 맞춰 관련 품목을 채운다(요청 없음, 변경 내역·메일은 새로 만들지 않음).
+  - **품목을 더하면**(110단계부터 환경설정 톱니 › 규제 → `public.ts` → `_lib/item-manage.ts` → `_lib/broad-rematch.ts`, 빼면 되돌림): 관련 품목 없이 남겨 둔 해외 문서·미국 조사·관보 화학 원료 공고를 새 품목 이름·HS 로 다시 맞춰 관련 품목을 채운다(요청 없음, 변경 내역·메일은 새로 만들지 않음).
     다시 맞으면 item_nos 를 채우고 걸린 말에서 "화학 전반"을 빼서 그때부터 화면에 보인다. 저장하지 않은 "판단 불가" 줄은 PC 의 `--load-history --item=<번호>` 로 다시 맞춘다.
   - **개발 DB 저장(2026-12-08, 담당자 승인)**: 지정 고시 새 판 2줄(`--add-designation`), 관보 화학 원료 공고 6줄 + 변경 내역 6줄(`--add-gazette`),
     미국 무역위원회 화학 전반 기준 304건(해외 문서 줄 0, `run-overseas-check.mjs --source=us-itc`), 인도 화학부 123줄(`--load-history --since=2019-01-01 --source=in-dcpc`, 처음 본 날 = 공포일 09:00).

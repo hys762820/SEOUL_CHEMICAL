@@ -315,6 +315,8 @@ export function groupOverseasQueries(products: Product[]): { query: string; prod
   const groups: { query: string; products: Product[] }[] = [];
   for (const product of products) {
     const part = overseasQuery(product);
+    // 해외 검색어를 모두 끈 품목은 찾지 않는다 (빈 말이 "… OR " 로 붙지 않게)
+    if (!part) continue;
     const last = groups.at(-1);
     if (last && `${last.query} OR ${part}`.length <= OVERSEAS_QUERY_MAX) {
       last.query = `${last.query} OR ${part}`;

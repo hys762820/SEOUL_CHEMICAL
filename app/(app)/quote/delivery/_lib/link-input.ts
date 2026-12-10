@@ -31,6 +31,7 @@ export function linkInput(
     depot: v.depot ? { name: v.depot.name, addr: v.depot.address, seqs: loadSeqs?.[v.depot.id] ?? [], items: loadItems?.[v.depot.id] ?? [] } : null,
     pickups: (v.pickups ?? []).map((p) => ({ name: p.name, addr: p.address, seqs: loadSeqs?.[p.id] ?? [], items: loadItems?.[p.id] ?? [] })),
     end: v.end ? { name: v.end.name, addr: v.end.address } : null,
+    gov: v.stops.some(({ stopId }) => !!stopById[stopId]?.gov),
     stops: v.stops.map(({ stopId, pieceKg }, i) => {
       const s = stopById[stopId];
       const split = s && pieceKg < s.weightKg ? ` · 이번 ${formatKg(pieceKg)}` : "";

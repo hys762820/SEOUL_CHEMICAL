@@ -23,6 +23,7 @@ import { getKotraNewsAdapter } from "../_adapters/kotra";
 import { getKotraMarketAdapter } from "../_adapters/kotra-market";
 import { getNaverNewsAdapter } from "../_adapters/naver-news";
 import { getNewsDataAdapter } from "../_adapters/newsdata";
+import type { NewsDataAdapter } from "../_adapters/newsdata/types";
 import { getArticleAi, type JudgeInput } from "../_adapters/article-ai";
 import { HOME_AI_CANDIDATES, pickHeadlines } from "./briefing";
 import { loadNewsForHome } from "./screen-data";
@@ -66,10 +67,53 @@ export type SourceRunResult = {
 
 /**
  * "지금 수집" 버튼에서 해외(NewsData)를 건너뛰는 시간. 마지막으로 해외를 정상 수집한 지 이 시간이 안 지났으면 건너뛴다.
- * NewsData 무료는 하루 200회이고 수집 1번에 최대 약 60회를 쓰는데, 최근 48시간 기사만 주므로
+ * NewsData 무료는 하루 200회이고 수집 1번에 최대 27회(NEWSDATA_RUN_BUDGET)를 쓰는데, 최근 48시간 기사만 주므로
  * 몇 시간 만에 다시 받아도 새 기사가 거의 없다. 국내(네이버)·KOTRA 는 사용량이 넉넉해 매번 받는다.
  */
 export const OVERSEAS_SKIP_HOURS = 6;
+
+/**
+ * 수집 1번에 NewsData 를 부르는 최대 횟수 (2026-12-10).
+ * NewsData 무료 요금제는 하루 200회와 함께 "15분에 30회" 제한이 있다. 예전에는 수집 1번에 최대 약 60회
+ * (무역 이슈 13 + 국내 29 + 중국 원문 9 + 해외 품목 9)를 연달아 불러 30회쯤에서 막혔고,
+ * 12-09 13시·12-10 7시 수집이 "일부만 수집"으로 끝났다. 여유를 두고 27회에서 멈춘다(오류로 치지 않는다).
+ */
+export const NEWSDATA_RUN_BUDGET = 27;
+
+/**
+ * NewsData 를 부른 횟수를 세고, 한도에 닿으면 더 부르지 않고 빈 결과를 준다(다음 쪽 없음 → 그 검색이 자연스럽게 끝남).
+ * 한도에 닿은 것은 오류가 아니라 "나머지는 다음 수집 때"라서 수집 상태를 실패로 만들지 않는다.
+ */
+export function withRequestBudget(adapter: NewsDataAdapter, budget: number) {
+  let used = 0;
+  let reached = false;
+  const wrapped: NewsDataAdapter = {
+    mode: adapter.mode,
+    async search(query, page, options) {
+      if (used >= budget) {
+        reached = true;
+        return { items: [] };
+      }
+      used += 1;
+      return adapter.search(query, page, options);
+    },
+  };
+  return { adapter: wrapped, used: () => used, reached: () => reached };
+}
+
+/** NewsData 에서 받는 묶음 4가지 */
+export type NewsDataGroup = "trade" | "domestic" | "chinese" | "products";
+
+/**
+ * 수집 시각(서울)에 따른 NewsData 묶음 순서 (2026-12-10).
+ * 한 번에 27회까지만 부르므로, 오전(7시)과 오후(13시)가 서로 반대쪽 끝부터 받는다.
+ * 오전: 무역 이슈 → 해외 품목 → 중국 원문 → 국내 / 오후: 국내 → 중국 원문 → 해외 품목 → 무역 이슈.
+ * NewsData 는 최근 48시간 기사를 주므로 하루에 한 번씩만 받아도 빠지는 기사가 거의 없다.
+ */
+export function newsDataOrder(now: Date): NewsDataGroup[] {
+  const seoulHour = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: "Asia/Seoul" }).format(now)) % 24;
+  return seoulHour < 12 ? ["trade", "products", "chinese", "domestic"] : ["domestic", "chinese", "products", "trade"];
+}
 
 /** 해외(NewsData)를 마지막으로 정상 수집한 지 OVERSEAS_SKIP_HOURS 시간이 안 지났는지. 기록을 못 읽으면 false (받는다). */
 async function overseasCollectedRecently(): Promise<boolean> {
@@ -416,20 +460,30 @@ export async function runNewsCollection(
     {
       source: "news-newsdata",
       mode: newsdata.mode,
-      // 무역 이슈 주제(7개, 최대 13회) → 국내 기사(네이버를 끈 경우, 최대 29회: 이슈 제목 8 + 품목 제목 7 + 품목 본문 14) → 중국 원문 뉴스(최대 9회) → 해외 품목(9묶음, 9회) 순서로 찾는다.
-      // 하루 사용량(200회)이 모자랄 때 더 중요한 것부터 받기 위해서다. (사용량이 끝나면 받은 만큼만 저장)
+      // 묶음: 무역 이슈 주제(7개, 최대 13회), 국내 기사(네이버를 끈 경우, 최대 29회: 이슈 제목 8 + 품목 제목 7 + 품목 본문 14),
+      // 중국 원문 뉴스(최대 9회), 해외 품목(9묶음, 9회). 수집 1번에 NEWSDATA_RUN_BUDGET(27회)까지만 부르고,
+      // 오전·오후가 서로 반대 순서로 받는다(newsDataOrder). 15분에 30회 제한에 걸리지 않게 하기 위해서다 (2026-12-10).
       fetch: async (warn) => {
         let stopped = false;
         const stop = (m: string) => {
           stopped = true;
           warn(m);
         };
-        const trade = await fetchOverseasTrade(newsdata, stop, rules);
-        const domestic =
-          NAVER_ENABLED || stopped ? [] : (({ issues, products }) => [...issues, ...products].flatMap((g) => g.articles))(await fetchDomesticFromNewsData(newsdata, stop, rules));
-        const chinese = stopped ? [] : await fetchChineseNews(newsdata, stop, rules);
-        const products = stopped ? [] : await fetchOverseas(newsdata, warn, rules);
-        return [...trade, ...domestic, ...chinese, ...products];
+        const budget = withRequestBudget(newsdata, NEWSDATA_RUN_BUDGET);
+        const nd = budget.adapter;
+        const got: NewsArticle[] = [];
+        for (const group of newsDataOrder(new Date())) {
+          if (stopped) break;
+          if (group === "trade") got.push(...(await fetchOverseasTrade(nd, stop, rules)));
+          if (group === "domestic" && !NAVER_ENABLED) {
+            const { issues, products } = await fetchDomesticFromNewsData(nd, stop, rules);
+            got.push(...[...issues, ...products].flatMap((g) => g.articles));
+          }
+          if (group === "chinese") got.push(...(await fetchChineseNews(nd, stop, rules)));
+          if (group === "products") got.push(...(await fetchOverseas(nd, warn, rules)));
+        }
+        if (budget.reached()) console.log(`[news] NewsData ${budget.used()}회 사용, 이번 수집 한도(${NEWSDATA_RUN_BUDGET}회)에 닿아 나머지는 다음 수집 때 받습니다`);
+        return got;
       },
       after: () => judgeArticles("newsdata", rules),
       before: () => deleteOldArticles("newsdata"),

@@ -1,4 +1,4 @@
-// 관리 품목 추가·빼기(화면 "현재 적용 규제" 탭). 서버에서만 쓴다. 부르는 쪽(item-actions.ts)이 로그인·허용 목록을 먼저 확인한다.
+// 관리 품목 추가·빼기. 서버에서만 쓴다. 110단계 3번(2026-12-11)부터 화면은 환경설정 톱니 › 규제(public.ts → item-manage.ts)이고, 부르는 쪽(환경설정 서버 동작)이 로그인·허용 목록을 먼저 확인한다.
 // - 미리보기(previewNewItem): DB 쓰기 없음. CAS 형식·체크숫자·중복, HS 10자리(관세청 HS부호 파일, 2026-12-05 UNI-PASS 대신),
 //   세관장확인 요건(코드 바꾸기 미리보기와 같은 방법), A·B·C(지금 기준 만들기와 같은 방법) 요약, 감시 목록에 없는 법령.
 // - 저장(saveNewItem): 다시 같은 확인을 하고, 조회가 하나라도 실패하면 아무것도 저장하지 않는다(일부만 저장하면 다음 매일 확인에서
@@ -35,7 +35,7 @@ import { getWikidataAdapter } from "../_adapters/wikidata";
 import { RETRY_STATUSES, lookupOverseasNames, type FoundOverseasNames } from "./overseas-name-lookup";
 import { namesToColumns } from "./custom-item-names";
 
-export const ITEM_USES: RegulationItem["use"][] = ["미확인", "공업", "식품", "의약", "사료"];
+const ITEM_USES: RegulationItem["use"][] = ["미확인", "공업", "식품", "의약", "사료"];
 
 export type NewItemInput = {
   nameKo: string;

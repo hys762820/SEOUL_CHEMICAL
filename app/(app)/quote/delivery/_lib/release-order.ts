@@ -45,7 +45,7 @@ export function releaseOrderHtml(opts: {
       // 비고 (첫 줄에): 나눠 실음 · 지하 독차 · 출고 창고
       const split = s.pieceKg < st.weightKg - 1e-6 ? `이 차에 ${kgText(s.pieceKg)}만 (전체 ${kgText(st.weightKg)})` : "";
       const from = v.pickups?.length ? (opts.depotNoteOf?.(s.stopId) ?? "") : "";
-      const note = [split, solo ? "지하 · 독차" : "", from && `출고: ${from}`].filter(Boolean).join(" / ");
+      const note = [split, solo === "관공서" ? "관공서" : solo ? "지하 · 독차" : "", from && `출고: ${from}`].filter(Boolean).join(" / ");
       // 견적번호마다 한 장 (한 곳에 견적이 여럿이면 장도 여럿)
       const byQuote = new Map<string, OrderRow[]>();
       for (const o of st.orders ?? []) byQuote.set(o.quoteNo, [...(byQuote.get(o.quoteNo) ?? []), o]);

@@ -28,6 +28,20 @@ import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
 import { loadIndiaView, type BisMate, type BisTwin } from "./india-bis";
 import { DRAFT_LABEL, DRAFT_SOURCE, draftAlertable } from "./vn-drafts";
 import { VBPL_LINKS_TABLE, VBPL_SITE_KO, VBPL_SOURCE } from "./vn-vbpl";
+import { CUSTOMS_ORIGIN_KO, CUSTOMS_SITE_KO, CUSTOMS_SOURCE, customsIsReference, dutyKo } from "./jp-customs-view";
+import { MAFF_SITE_KO, MAFF_SOURCE } from "./jp-maff-view";
+import { MHLW_LABEL, MHLW_SITE_KO, MHLW_SOURCE } from "./jp-mhlw-view";
+import { NITE_LABEL, NITE_SITE_KO, NITE_SOURCE } from "./jp-nite-view";
+import { TW_TRADE_LABEL, TW_TRADE_SITE_KO, TW_TRADE_SOURCE } from "./tw-trade-view";
+import { TW_CUSTOMS_AD_PAGE, TW_CUSTOMS_LABEL, TW_CUSTOMS_SITE_KO, TW_CUSTOMS_SOURCE, twcCountriesKo, twcDutyKo } from "./tw-customs-view";
+import { TW_CHA_FOOD_RISK_LINE, TW_CHA_FOOD_RISK_PAGE, TW_CHA_LABEL, TW_CHA_SITE_KO, TW_CHA_SOURCE } from "./tw-cha-view";
+import { JP_CAA_LABEL, JP_CAA_SITE_KO, JP_CAA_SOURCE } from "./jp-caa-view";
+import { UK_HSE_SITE_KO, UK_HSE_SOURCE, ukHseIsReference } from "./uk-hse-view";
+import { FSANZ_SITE_KO, FSANZ_SOURCE, fsanzIsReference } from "./au-fsanz-view";
+import { EUFA_LABEL, EUFA_RUN_SOURCE, EUFA_SCREEN_URL, EUFA_SITE_KO, EUFA_SOURCE, eufaFullCategoriesFromNote } from "./eu-food-additives-view";
+
+/** 서로 연결을 찾는 대만 출처(93·94단계) */
+const TW_LINK_SOURCES: readonly string[] = ["tw-moj", "tw-trade", "tw-customs", "tw-cha"];
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -99,6 +113,11 @@ export type OverseasRow = {
   draft: { commentFrom: string | null; commentTo: string | null; status: "open" | "closed" | null; attachments: DraftAttachment[] } | null;
   /** 베트남 문서(vn-vanban·vn-congbao)의 베트남 국가 법률 DB 짝(12단계). 짝을 못 지었거나 짝 표가 없으면(migration 전) null */
   vbpl: { url: string; status: string | null; effFrom: string | null; checkedAt: string | null; vbhnNo: string | null; vbhnUrl: string | null } | null;
+  /**
+   * 대만 출처끼리 같은 건(93·94단계): 다른 대만 줄(국제무역서·세관)의 상세(summary)에 이 줄 주소가 "(주소)"로 적혀 있으면 그 줄.
+   * tw-moj 법령 ↔ 같은 법령 개정 공고, 국제무역서 ↔ 세관 같은 반덤핑 사건. 없으면 빈 칸
+   */
+  twLinked?: { title: string; titleKo: string | null; url: string; siteKo: string }[];
 };
 
 /**
@@ -107,6 +126,27 @@ export type OverseasRow = {
  */
 export function isReferenceDoc(source: string, itemCount: number, matchedTerms?: readonly string[] | null): boolean {
   if (source === DRAFT_SOURCE) return !draftAlertable(itemCount, matchedTerms);
+  // 88단계 일본 세관: 처음 기준 등록 줄과 e-Gov 에 같은 정령이 이미 잡힌 줄은 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임)
+  if (source === CUSTOMS_SOURCE) return customsIsReference(matchedTerms);
+  // 91단계 일본 후생성: 처음 기준 등록 줄은 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임)
+  if (source === MHLW_SOURCE) return Boolean(matchedTerms?.includes(MHLW_LABEL.baseline));
+  // 92단계 일본 NITE: 기준 등록 줄(올해 이력·운영 1회)은 카드·메일·"새 문서"에 넣지 않는다
+  if (source === NITE_SOURCE) return Boolean(matchedTerms?.includes(NITE_LABEL.baseline));
+  // 93단계 대만 국제무역서: 올해 이력 기준 등록 줄은 카드·메일·"새 문서"에 넣지 않는다
+  // 94단계: 같은 반덤핑 사건을 대만 세관이 먼저 알렸으면 메일은 한 번만(같은 사건 줄은 참고)
+  if (source === TW_TRADE_SOURCE) return Boolean(matchedTerms?.includes(TW_TRADE_LABEL.baseline) || matchedTerms?.includes(TW_TRADE_LABEL.sameCase));
+  // 94단계 대만 세관: 기준 등록 줄, 국제무역서가 먼저 알린 같은 반덤핑 사건은 카드·메일·"새 문서"에 넣지 않는다
+  if (source === TW_CUSTOMS_SOURCE) return Boolean(matchedTerms?.includes(TW_CUSTOMS_LABEL.baseline) || matchedTerms?.includes(TW_CUSTOMS_LABEL.sameCase));
+  // 96단계 대만 화학물질관리서: 기준 등록 줄, 환경부 공고로 이미 알린 같은 지정 소식은 카드·메일·"새 문서"에 넣지 않는다
+  if (source === TW_CHA_SOURCE) return Boolean(matchedTerms?.includes(TW_CHA_LABEL.baseline) || matchedTerms?.includes(TW_CHA_LABEL.sameCase));
+  // 97단계 일본 소비자청: 기준 등록 줄, 같은 무렵 e-Gov 같은 개정 줄이 있으면 카드·메일·"새 문서"에 넣지 않는다(메일 한 번)
+  if (source === JP_CAA_SOURCE) return Boolean(matchedTerms?.includes(JP_CAA_LABEL.baseline) || matchedTerms?.includes(JP_CAA_LABEL.sameEgov));
+  // 98단계 EU 식품첨가물 DB: 같은 근거 규정의 eu-cellar 개정 줄이 있으면 카드·메일·"새 문서"에 넣지 않는다(메일 한 번)
+  if (source === EUFA_SOURCE) return Boolean(matchedTerms?.includes(EUFA_LABEL.baseline) || matchedTerms?.includes(EUFA_LABEL.sameCase));
+  // 99단계 영국 HSE 화학물질 목록: 기준 등록 줄만 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임). 목록 갱신 줄은 알린다
+  if (source === UK_HSE_SOURCE) return ukHseIsReference(matchedTerms);
+  // 102단계 호주·뉴질랜드 식품기준청: 기준 등록 줄만 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임)
+  if (source === FSANZ_SOURCE) return fsanzIsReference(matchedTerms);
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -115,6 +155,28 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [DRAFT_SOURCE]: { countryKo: "베트남", siteKo: "베트남 정부 포털 법령 초안(www.chinhphu.vn)" },
   // 12단계: 저장한 베트남 문서의 효력 상태 바뀜·통합본 생김 줄
   [VBPL_SOURCE]: { countryKo: "베트남", siteKo: VBPL_SITE_KO },
+  // 88단계: 일본 세관 새 소식·특수관세 변경·사전교시 회답
+  [CUSTOMS_SOURCE]: { countryKo: "일본", siteKo: CUSTOMS_SITE_KO },
+  // 90단계: 일본 농림수산성 비료 고시·통지 바뀜
+  [MAFF_SOURCE]: { countryKo: "일본", siteKo: MAFF_SITE_KO },
+  // 91단계: 일본 후생노동성 직장 화학물질 대책 新着
+  [MHLW_SOURCE]: { countryKo: "일본", siteKo: MHLW_SITE_KO },
+  // 92단계: 일본 NITE-CHRIP 업데이트 이력(우리 품목 목록 추가·삭제)
+  [NITE_SOURCE]: { countryKo: "일본", siteKo: NITE_SITE_KO },
+  // 93단계: 대만 經濟部國際貿易署 공고(수출입 규정 변경·수출 통제·반덤핑)
+  [TW_TRADE_SOURCE]: { countryKo: "대만", siteKo: TW_TRADE_SITE_KO },
+  // 94단계: 대만 財政部關務署(반덤핑·상계관세, 업무 공고, 규칙 개정 회신)
+  [TW_CUSTOMS_SOURCE]: { countryKo: "대만", siteKo: TW_CUSTOMS_SITE_KO },
+  // 96단계: 대만 環境部化學物質管理署(지정 공고·초안·57종 식품안전 우려 물질 목록)
+  [TW_CHA_SOURCE]: { countryKo: "대만", siteKo: TW_CHA_SITE_KO },
+  // 97단계: 일본 消費者庁 식품첨가물(「第2 添加物」 개정 고시·기존첨가물 명부·통지)
+  [JP_CAA_SOURCE]: { countryKo: "일본", siteKo: JP_CAA_SITE_KO },
+  // 98단계: EU 식품·사료 포털 식품첨가물 DB(우리 E번호·그룹 사용 조건 변경)
+  [EUFA_SOURCE]: { countryKo: "EU", siteKo: EUFA_SITE_KO },
+  // 99단계: 영국 HSE 화학물질 목록 4개(GB MCL·UK REACH Candidate·Authorisation·Restrictions) 갱신
+  [UK_HSE_SOURCE]: { countryKo: "영국", siteKo: UK_HSE_SITE_KO },
+  // 102단계: 호주·뉴질랜드 식품기준청(신청·제안 공개, 회람 의견 수렴·승인, 관보 게재)
+  [FSANZ_SOURCE]: { countryKo: "호주", siteKo: FSANZ_SITE_KO },
 };
 
 export type OverseasPage = {
@@ -337,6 +399,20 @@ export async function loadOverseasPage(
             vbhnUrl: l.vbhn_url ? String(l.vbhn_url) : null,
           });
   }
+  // 93·94단계: 그 쪽의 대만 줄(tw-moj·tw-trade·tw-customs)과 같은 건인 다른 대만 줄(국제무역서·세관 상세에 그 주소를 "(주소)"로 적어 둠). 읽기 오류면 연결 없이
+  const twLinkedByUrl = new Map<string, NonNullable<OverseasRow["twLinked"]>>();
+  const twUrls = (rawRows ?? []).filter((r) => TW_LINK_SOURCES.includes(String(r.source)) && r.url).map((r) => String(r.url));
+  if (twUrls.length) {
+    const { data: tt, error: e5 } = await db.from(OVERSEAS_TABLE).select("source, title, title_ko, url, summary").in("source", [TW_TRADE_SOURCE, TW_CUSTOMS_SOURCE, TW_CHA_SOURCE]).limit(1000);
+    if (!e5)
+      for (const u of twUrls)
+        twLinkedByUrl.set(
+          u,
+          (tt ?? [])
+            .filter((t) => String(t.url) !== u && String(t.summary ?? "").includes(`(${u})`))
+            .map((t) => ({ title: String(t.title), titleKo: t.title_ko ? String(t.title_ko) : null, url: String(t.url), siteKo: EXTRA_SITE_KO[String(t.source)]?.siteKo ?? String(t.source) })),
+        );
+  }
   const data = [...(rawRows ?? [])].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
   const newSince = new Date(periodStart(OVERSEAS_NEW_DAYS, opts.today)).getTime();
   const rows: OverseasRow[] = data.map((r) => {
@@ -379,6 +455,7 @@ export async function loadOverseasPage(
       bisMate: india.mateOf.get(Number(r.id)) ?? null,
       draft: source === DRAFT_SOURCE ? (draftById.get(Number(r.id)) ?? { commentFrom: null, commentTo: null, status: null, attachments: [] }) : null,
       vbpl: vbplByKey.get(`${source}|${r.doc_key}`) ?? null,
+      twLinked: TW_LINK_SOURCES.includes(source) ? (twLinkedByUrl.get(String(r.url)) ?? []) : [],
     };
   });
   return {
@@ -561,8 +638,10 @@ export async function overseasMailSince(db: SupabaseClient, now: Date): Promise<
  * 미국 무역위원회 조사(46단계)도 사건마다 한 줄: "미국: 과망간산칼륨 중국산 반덤핑 6차 재검토 진행 중(2026-11-02~)".
  * 진행 중이거나 최근 5년 안에 시작·결정된 사건만(5년 재검토 주기, 그보다 오래된 사건은 해외 규제 탭 묶음에서만 보인다).
  */
-export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, { text: string; url: string }[]>> {
-  const out = new Map<number, { text: string; url: string }[]>();
+/** more = 펼쳐서 볼 전체 목록(98단계 EU 식품첨가물 분류 이름). 없으면 줄 한 줄만 */
+export type OverseasLawLine = { text: string; url: string; more?: string[] };
+export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, OverseasLawLine[]>> {
+  const out = new Map<number, OverseasLawLine[]>();
   const { data, error } = await db.from("regulation_overseas_laws").select("source, title, url, item_hits").order("law_id");
   if (!error) {
     for (const r of data ?? []) {
@@ -575,6 +654,69 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   }
   for (const g of await loadEuMeasureGroups(db, items)) {
     for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `EU: ${g.line}`, url: g.url ?? "" }]);
+  }
+  // 88단계 일본 세관 특수관세(우리 품목 줄만 기억, 켜진 줄): "일본 세관: 반덤핑 부과 중 49.5% (한국·중국산, 2016-08-09~2031-12-01)". 표가 없거나 줄이 없으면 아무것도 없음
+  const jp = await db
+    .from("regulation_overseas_measures")
+    .select("hs6, origin, measure_type, measure_name, rate, start_on, end_on")
+    .eq("source", CUSTOMS_SOURCE)
+    .eq("is_active", true)
+    .limit(500);
+  if (!jp.error) {
+    for (const r of jp.data ?? []) {
+      const status = String(r.measure_type ?? "").split(":")[0];
+      const origins = String(r.origin ?? "")
+        .split(",")
+        .filter((o) => o && o !== "-")
+        .map((o) => CUSTOMS_ORIGIN_KO[o] ?? o)
+        .join("·");
+      const period = r.start_on || r.end_on ? `${String(r.start_on ?? "").slice(0, 10)}~${String(r.end_on ?? "").slice(0, 10)}` : "";
+      const inside = [origins ? `${origins}산` : "", period].filter(Boolean).join(", ");
+      const rate = String(r.rate ?? "").slice(0, 60);
+      const text = `일본 세관: ${dutyKo(String(r.measure_name))} ${status}${rate ? ` ${rate}` : ""}${inside ? ` (${inside})` : ""}`;
+      const url = status === "조사 중" ? "https://www.customs.go.jp/tokusyu/chosakamotsu_index.htm" : "https://www.customs.go.jp/tokusyu/kazeikamotsu_index.htm";
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url }]);
+    }
+  }
+  // 94단계 대만 세관 반덤핑·상계관세(우리 품목 사건만 기억, 켜진 줄): "대만 세관: 반덤핑 부과 중 31.36% (중국산, 2021-02-22~2031-12-08)"
+  const twc = await db
+    .from("regulation_overseas_measures")
+    .select("hs6, origin, measure_type, measure_name, rate, start_on, end_on")
+    .eq("source", TW_CUSTOMS_SOURCE)
+    .eq("is_active", true)
+    .limit(500);
+  if (!twc.error) {
+    for (const r of twc.data ?? []) {
+      const status = String(r.measure_type ?? "").split(":")[0];
+      const period = r.start_on || r.end_on ? `${String(r.start_on ?? "").slice(0, 10)}~${String(r.end_on ?? "").slice(0, 10)}` : "";
+      const origins = twcCountriesKo(String(r.origin ?? ""));
+      const inside = [origins ? `${origins}산` : "", period].filter(Boolean).join(", ");
+      const text = `대만 세관: ${twcDutyKo(String(r.measure_name))} ${status}${r.rate ? ` ${String(r.rate).slice(0, 60)}` : ""}${inside ? ` (${inside})` : ""}`;
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url: TW_CUSTOMS_AD_PAGE }]);
+    }
+  }
+  // 98단계 EU 식품첨가물(우리 E번호·그 그룹, 켜진 줄): "EU 식품첨가물 E 524 허용(식품 분류 7개)" / "EU 식품첨가물 그룹 조건(Group I)(식품 분류 68개)"
+  // 요약 줄은 앞 2개 이름만(goods_desc), 전체 분류 이름은 최신 상태 note 에서 펼침으로(새로 저장하지 않음)
+  const eufa = await db.from("regulation_overseas_measures").select("hs6, measure_type, measure_name, goods_desc, regulation_id").eq("source", EUFA_SOURCE).eq("is_active", true).order("measure_type").limit(500);
+  if (!eufa.error) {
+    const st = eufa.data?.length
+      ? await db.from("collection_runs").select("note").eq("source", EUFA_RUN_SOURCE).like("note", "% | STATE:%").order("started_at", { ascending: false }).limit(1)
+      : null;
+    const full = eufaFullCategoriesFromNote(st?.error ? null : st?.data?.[0]?.note);
+    for (const r of eufa.data ?? []) {
+      const name = String(r.measure_name ?? "");
+      const what = r.measure_type === "그룹 조건" ? name : `${name.match(/^E\s*\d+[a-z]?(?:\s*\([ivx]+\))?/i)?.[0] ?? name} 허용`;
+      const text = `EU 식품첨가물 ${what}(${String(r.goods_desc ?? "")})`;
+      const more = full[String(r.regulation_id ?? "")] ?? [];
+      const line: OverseasLawLine = more.length ? { text, url: EUFA_SCREEN_URL, more } : { text, url: EUFA_SCREEN_URL };
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), line]);
+    }
+  }
+  // 96단계 대만 57종 식품안전 우려 화학물질(우리 품목 줄만 기억, 켜진 줄): "대만: 식품안전 우려 물질(식품첨가물 관리)"
+  const cha = await db.from("regulation_overseas_measures").select("hs6").eq("source", TW_CHA_SOURCE).eq("is_active", true).limit(200);
+  if (!cha.error) {
+    const hsSet = new Set((cha.data ?? []).map((r) => String(r.hs6)));
+    for (const it of items.filter((i) => hsSet.has(String(i.hs6 ?? "").replace(/\D/g, "")))) out.set(it.no, [...(out.get(it.no) ?? []), { text: TW_CHA_FOOD_RISK_LINE, url: TW_CHA_FOOD_RISK_PAGE }]);
   }
   // 유해화학물질 지정 고시(50단계 3): 해제되지 않은 마지막 지정 한 줄씩 "국내 지정 고시(인체등유해성물질): 인체급성유해성 25% … · 제2026-16호, …"
   const dz = await db

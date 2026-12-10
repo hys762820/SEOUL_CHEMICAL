@@ -2,13 +2,32 @@
 //   날짜 · 시각 옆에 은은하게 나타나(약 1.2초, 살짝 떠오름) 그 자리에 머문다. 눈사람 둘레로 눈송이 3개가 계속 내린다.
 //   (2026-12-08까지는 강설 예보에 해당 지역이 있으면 실제 값으로도 보였다. 기상 public.ts 의 getWeatherHomeSummary)
 // 알림을 누르면 강설 예보 화면.
+// 예시 화면을 끄면 바로 없애지 않고 약 1.2초 동안 은은하게 사라진 뒤 빠진다(2026-12-10 담당자 요청: 너무 확 사라짐).
+
+"use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+/** 사라지는 데 걸리는 시간(home-motion.css 의 home-snow-out 과 같게) */
+const OUT_MS = 1200;
 
 export function Snow({ preview = false }: { preview?: boolean }) {
-  if (!preview) return null;
+  const [phase, setPhase] = useState<"in" | "out" | "gone">(preview ? "in" : "gone");
+  const [seen, setSeen] = useState(preview);
+  if (seen !== preview) {
+    setSeen(preview);
+    setPhase(preview ? "in" : "out");
+  }
+  useEffect(() => {
+    if (phase !== "out") return;
+    const timer = setTimeout(() => setPhase("gone"), OUT_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  if (phase === "gone") return null;
   return (
-    <span className="home-snow-in flex items-center gap-x-2">
+    <span aria-hidden={phase === "out" || undefined} className={`${phase === "in" ? "home-snow-in" : "home-snow-out pointer-events-none"} flex items-center gap-x-2`}>
       <Snowman />
       {/* 눈 예보 알림(2026-12-09 다시 디자인: 타원 바탕 없이 글자만): 눈송이 · '눈 예보'(하늘) · 지역 확률(검정). 마우스를 올리면 밑줄 */}
       <Link
@@ -49,8 +68,9 @@ function Snowman() {
       {/* 통통하고 키 작은 눈사람(2026-12-08 담당자 요청: 너무 길어 더 귀엽게): 털모자 · 볼터치 · 웃는 입 · 목도리. 몸통이 머리보다 크다 */}
       <svg width="30" height="30" viewBox="0 0 30 30" role="img" aria-label="눈사람(눈 예보)" className="relative">
         {/* 몸통 · 머리 */}
-        <ellipse cx="15" cy="22.2" rx="9.6" ry="7.3" fill="#fff" stroke="#c9d6e8" strokeWidth="1.1" />
-        <circle cx="15" cy="11.6" r="7" fill="#fff" stroke="#c9d6e8" strokeWidth="1.1" />
+        {/* 테두리는 옅게(2026-12-10 담당자 요청: #c9d6e8 · 1.1 → #dbe3ee · 1) */}
+        <ellipse cx="15" cy="22.2" rx="9.6" ry="7.3" fill="#fff" stroke="#dbe3ee" strokeWidth="1" />
+        <circle cx="15" cy="11.6" r="7" fill="#fff" stroke="#dbe3ee" strokeWidth="1" />
         {/* 털모자(방울) */}
         <path d="M8.4 9.6a6.6 6.6 0 0 1 13.2 0z" fill="#1f2a61" />
         <rect x="7.8" y="8.6" width="14.4" height="2.3" rx="1.15" fill="#3d5bb5" />

@@ -28,3 +28,19 @@ export function splitBills(bills: BillView[]): { pending: BillView[]; done: Bill
 
 /** 관련 법령 탭에서 처음 보여 줄 계류 중 안 수(나머지는 "계류 중 N건 모두 보기") */
 export const BILL_PENDING_SHOWN = 5;
+
+/**
+ * 변경 내역 "국회 본회의 가결" 줄의 저장값을 나눈다(95단계 "법률안 진행" 칸).
+ * after = "의안명 | 제안자 | 단계 날짜"(law-bills.ts passedChange), before = 직전 단계(모르면 null). 진행 = 직전 단계가 있으면 "직전 → 지금".
+ * 모양이 다르면(구분자가 모자람) 의안명·제안자는 빈 글자, 진행은 저장값 그대로.
+ */
+export function billProgressParts(after: string | null, before: string | null): { billName: string; proposer: string; progress: string } {
+  const parts = (after ?? "").split(" | ");
+  const ok = parts.length >= 3;
+  const stage = (ok ? parts.slice(2).join(" | ") : (after ?? "")).trim();
+  return {
+    billName: ok ? parts[0].trim() : "",
+    proposer: ok ? parts[1].trim() : "",
+    progress: before?.trim() ? `${before.trim()} → ${stage}` : stage,
+  };
+}

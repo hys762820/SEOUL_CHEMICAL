@@ -21,6 +21,7 @@ import { headButtonClass, headPrimaryButtonClass, headSecondaryButtonClass } fro
 import { STAGE_TONE } from "./history-filters";
 import { SavedProgress } from "./progress-panel";
 import { timeWindowText, type DeliveryAlert, type DeliveryInfo, type OrderFile } from "../_lib/order-files";
+import { DateInput } from "./date-input";
 import { OrderFiles } from "./order-files";
 import { TempBadge } from "./temp-badge";
 import { useFlash } from "./use-flash";
@@ -477,13 +478,12 @@ function ReceiptSheet({
             // 고치는 중이 아니면 날짜 고르기 표시('연도-월-일')를 보이지 않고 글자만 보인다.
             <span className="flex h-[38px] items-center px-3 text-[14.5px] text-ink">{draft.orderDate ?? ""}</span>
           ) : (
-            <input
-              aria-label="발주일"
-              className={input}
-              type="date"
+            // 달력은 연 · 월을 목록에서 고르는 날짜 칸(date-input.tsx, 2026-12-10 담당자 요청)
+            <DateInput
+              label="발주일"
+              className="flex h-[38px] w-full px-3 text-[14.5px] text-ink focus-within:bg-[#fffbe6]"
               value={draft.orderDate ?? ""}
-              aria-invalid={Boolean(errors.orderDate)}
-              onChange={(e) => onChange({ orderDate: e.target.value })}
+              onChange={(v) => onChange({ orderDate: v })}
             />
           )}
         </Pair>

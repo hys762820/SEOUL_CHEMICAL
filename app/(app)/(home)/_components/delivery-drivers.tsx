@@ -57,7 +57,7 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
                   <span className="min-w-0 truncate text-[12px] text-muted tabular-nums">
                     {/* 톤수는 잘 보이게 작은 남색 표시로(2026-12-09 담당자 요청) */}
                     <span className="rounded bg-[#eef1f8] px-1 text-[11px] font-bold text-brand-navy">{t.vehicle}</span>
-                    <span className="text-faint"> {t.trip}회전</span>
+                    <span className="text-faint"> 운행 {t.trip}</span>
                     {/* 다음 배송 시각 · 곳은 줄에서 뺐다(2026-12-09 담당자 요청: 빼곡함). 누르면 팝업의 오늘 일정에 있다 */}
                   </span>
                   <span className="ml-auto">
@@ -119,7 +119,7 @@ function DriverDialog({ t, stops, href, onClose }: { t: DeliveryTrip; stops?: De
             </h2>
             <p className="mt-1 text-[12px] text-faint">
               {/* 톤수 표시 · n회전 · 경로 전달 여부(2026-12-09 담당자 요청: '기사님께 보냄' 대신 더 분명한 말) */}
-              <span className="rounded bg-[#eef1f8] px-1.5 text-[11.5px] font-bold text-brand-navy">{t.vehicle}</span> {t.trip}회전 ·{" "}
+              <span className="rounded bg-[#eef1f8] px-1.5 text-[11.5px] font-bold text-brand-navy">{t.vehicle}</span> 운행 {t.trip} ·{" "}
               {t.sent ? <span className="font-semibold text-[#4c8a1c]">경로 전달 완료</span> : <span className="font-semibold text-[#a86200]">경로 미전달</span>}
             </p>
           </div>

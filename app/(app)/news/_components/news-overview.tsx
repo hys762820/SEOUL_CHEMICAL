@@ -18,6 +18,7 @@
 //     기사 옆에 어떤 말 때문에 골랐는지(예: 반덤핑) 작게 보여 준다.
 //     출처마다 칸을 나눠 네이버 기사를 다른 출처와 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 
+import { pressText } from "../_lib/paywall";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
 import { useState } from "react";
 import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, HOME_DUMPING_DAYS, pickCommon, pickHeadlines } from "../_lib/briefing";
@@ -159,7 +160,7 @@ export function Briefing({
   const domesticItem = (a: NewsArticle, fixedRow = true) =>
     NAVER_ENABLED ? (
       // 네이버 기사는 약관에 맞춰 제목·언론사·날짜·링크만 보인다
-      <BriefItem key={a.url} fixedRow={fixedRow} href={a.url} title={a.title} meta={`${a.press || "언론사 정보 없음"} · ${briefDate(a.publishedAt)}`} />
+      <BriefItem key={a.url} fixedRow={fixedRow} href={a.url} title={a.title} meta={`${pressText(a)} · ${briefDate(a.publishedAt)}`} />
     ) : (
       <BriefItem
         key={a.url}
@@ -167,7 +168,7 @@ export function Briefing({
         href={a.url}
         title={a.title}
         gov={!isGov && a.source === "gov"}
-        meta={`${a.press} · ${briefDate(a.publishedAt)}`}
+        meta={`${pressText(a)} · ${briefDate(a.publishedAt)}`}
       />
     );
   const overseasItem = (a: NewsArticle, fixedRow = true) => (
@@ -177,7 +178,7 @@ export function Briefing({
       href={a.url}
       title={a.titleKo ?? a.title}
       gov={!isGov && a.source === "gov"}
-      meta={`${a.press} · ${briefDate(a.publishedAt)}`}
+      meta={`${pressText(a)} · ${briefDate(a.publishedAt)}`}
     />
   );
 

@@ -2,8 +2,9 @@
 
 // 접수 화면의 입력 칸 모양
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { formatPhone, parseDateInput, phoneDigits } from "../_lib/format";
+import { CalendarIcon, CalendarPopover } from "./date-input";
 import { Combo } from "./combo";
 
 /** 채워 넣는 블록 모양의 칸 */
@@ -175,7 +176,7 @@ export function formatPhoneInput(element: HTMLInputElement): string {
   return next;
 }
 
-/** 직접 입력과 달력 선택을 함께 받는 날짜 칸 */
+/** 직접 입력과 달력 선택을 함께 받는 날짜 칸(달력은 연 · 월을 목록에서 고르는 date-input.tsx 의 달력) */
 export function DateField({
   label,
   required,
@@ -189,7 +190,7 @@ export function DateField({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const picker = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
 
   return (
     <div className="min-w-0">
@@ -210,27 +211,27 @@ export function DateField({
             type="button"
             tabIndex={-1}
             aria-label={`${label} 달력에서 고르기`}
+            aria-expanded={open}
             title="달력에서 고르기"
             className="absolute top-1/2 right-1.5 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-white hover:text-brand-navy"
             onClick={(e) => {
               e.preventDefault();
-              picker.current?.showPicker();
+              setOpen(!open);
             }}
           >
-            <svg viewBox="0 0 20 20" aria-hidden className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6">
-              <rect x="3" y="4.5" width="14" height="12.5" rx="2" />
-              <path d="M3 8.5h14M7 2.5v4M13 2.5v4" strokeLinecap="round" />
-            </svg>
+            <CalendarIcon className="size-[18px]" />
           </button>
-          <input
-            ref={picker}
-            type="date"
-            tabIndex={-1}
-            aria-hidden="true"
-            className="pointer-events-none absolute right-0 bottom-0 size-0 opacity-0"
-            value={parseDateInput(value) ?? ""}
-            onChange={(e) => onChange(e.target.value)}
-          />
+          {open && (
+            <CalendarPopover
+              label={label}
+              value={parseDateInput(value) ?? ""}
+              onClose={() => setOpen(false)}
+              onPick={(date) => {
+                onChange(date);
+                setOpen(false);
+              }}
+            />
+          )}
         </span>
       </Field>
     </div>

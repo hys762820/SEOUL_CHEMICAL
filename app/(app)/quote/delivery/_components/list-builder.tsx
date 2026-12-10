@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { soloOf } from "../_lib/dispatch";
+import { soloLabel, soloOf } from "../_lib/dispatch";
 import type { NoteCheck } from "../_lib/notes";
 import { REGION_BY_ID, REGIONS } from "../_lib/regions";
 import { sortMemo } from "../_lib/memo";
@@ -69,6 +69,7 @@ export function ListBuilder({
   onUnloadChange,
   onWindowChange,
   onContactChange,
+  onGovChange,
   onDateChange,
   minDate,
   onOpenIssues,
@@ -97,6 +98,8 @@ export function ListBuilder({
   onWindowChange: (id: string, w: TimeWindow | null) => void;
   /** 배송지 담당자 바꾸기. null 이면 엑셀·이력관리 값으로 */
   onContactChange: (id: string, name: string | null) => void;
+  /** 관공서 표시 켜기 · 끄기 (혼자 가는 운행, 큰 차만) */
+  onGovChange: (id: string, on: boolean) => void;
   /** 납품요청일 정하기 (그 날짜 목록으로). null 이면 대기 목록으로 */
   onDateChange: (s: Stop, date: string | null) => void;
   /** 고를 수 있는 가장 이른 날짜 (오늘) */
@@ -215,7 +218,7 @@ export function ListBuilder({
         </header>
         {/* 찾기: 한 줄 (검색 · 권역 · 긴급만 · 발주일). 고른 것이 있으면 버튼이 남색 */}
         <div className="relative flex items-center gap-2 border-b border-line px-4 py-2.5">
-          <input className={`${input} h-8 min-w-0 flex-1`} placeholder="🔍 아파트·주소 검색" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="아파트·주소 검색" />
+          <input className={`${input} h-8 min-w-0 flex-1`} placeholder="아파트·주소 검색" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="아파트·주소 검색" />
           <select className={`${input} h-8 w-[130px] ${region ? "border-brand-navy font-semibold text-brand-navy" : ""}`} value={region} onChange={(e) => setRegion(e.target.value)} aria-label="권역">
             <option value="">전체 보기</option>
             <option value={GROUP_ALL}>권역별로 보기</option>
@@ -312,7 +315,8 @@ export function ListBuilder({
                         <div className={`flex flex-wrap items-center gap-1.5 ${isIn ? "opacity-50" : ""}`}>
                           <OrderDate u={u} />
                           {u?.urgent && <span className={badge.blocked}>긴급 {u.days}일</span>}
-                          <SoloTag stop={s} />
+                          {/* 관공서는 아래 [관공서 ✓] 버튼이 보여 주므로 여기서는 지하·독차만 */}
+                          <SoloTag stop={s} hideGov />
                           <NewAreaTag stop={s} />
                           <IssueBadge stop={s} />
                           <ExcelTag stop={s} />
@@ -348,9 +352,9 @@ export function ListBuilder({
                           )}
                         </div>
                         {!isIn && (
-                        <div className="-ml-1.5 flex flex-wrap items-center gap-x-1 text-[12.5px]">
-                          <span className={`relative ${PLAIN} text-muted`} title="납품요청일 (정하면 그 날짜 목록으로)">
-                            📅 날짜 정하기
+                        <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                          <span className={`relative ${PLAIN}`} title="납품요청일 (정하면 그 날짜 목록으로)">
+                            날짜 정하기
                             <DateField
                               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                               value=""
@@ -359,9 +363,10 @@ export function ListBuilder({
                               aria-label={`${s.apartment} 납품요청일`}
                             />
                           </span>
-                          <TimeWindowPicker name={s.apartment} value={s.timeWindow} source={s.windowSource} sheetValue={s.sheetWindow} onChange={(w) => onWindowChange(s.id, w)} boxClass={PLAIN} plain freeLabel="🕒 희망 시간" />
+                          <TimeWindowPicker name={s.apartment} value={s.timeWindow} source={s.windowSource} sheetValue={s.sheetWindow} onChange={(w) => onWindowChange(s.id, w)} boxClass={PLAIN_BOX} plain freeLabel="희망 시간" />
                           <ContactInput stop={s} onChange={(v) => onContactChange(s.id, v)} plain />
-                          <button type="button" className={`${PLAIN} ${shown.has(s.id) ? "text-brand-navy" : "text-muted"}`} onClick={() => toggleShown(s.id)} aria-expanded={shown.has(s.id)}>
+                          <GovToggle stop={s} onChange={(on) => onGovChange(s.id, on)} />
+                          <button type="button" className={PLAIN} onClick={() => toggleShown(s.id)} aria-expanded={shown.has(s.id)}>
                             {shown.has(s.id) ? "자세히 ▴" : "자세히 ▾"}
                           </button>
                         </div>
@@ -421,7 +426,7 @@ export function ListBuilder({
                         {urgency[s.id]?.urgent && <span className={badge.blocked}>긴급</span>}
                         <SoloTag stop={s} />
                         <NewAreaTag stop={s} />
-                        {s.timeWindow && !open && <span className="shrink-0 text-[12px] font-semibold text-brand-navy">🕒 {windowLabel(s.timeWindow)}</span>}
+                        {s.timeWindow && !open && <span className="shrink-0 text-[12px] font-semibold text-brand-navy">{windowLabel(s.timeWindow)}</span>}
                         <ExcelTag stop={s} />
                         <BorrowTag stop={s} />
                         {pendingOf(s) && <PendingTag />}
@@ -460,6 +465,7 @@ export function ListBuilder({
                           <TimeWindowPicker name={s.apartment} value={s.timeWindow} source={s.windowSource} sheetValue={s.sheetWindow} onChange={(w) => onWindowChange(s.id, w)} boxClass={FIELD_BOX} />
                           <ContactInput stop={s} onChange={(v) => onContactChange(s.id, v)} />
                           <UnloadInput stop={s} onChange={(m) => onUnloadChange(s.id, m)} />
+                          <GovToggle stop={s} onChange={(on) => onGovChange(s.id, on)} />
                         </fieldset>
                         <StopDetail stop={s} />
                       </div>
@@ -569,7 +575,9 @@ function StopDetail({ stop }: { stop: Stop }) {
 // 납품 일정 줄의 세 칸(납품요청일 · 희망 시간 · 배송지 담당자)을 같은 크기로
 /** 카드 규격: 대기 목록 · 배차 목록 같이 쓴다 */
 /** 테두리 없는 글자 버튼 (대기 목록 카드 아랫줄) */
-const PLAIN = "inline-flex h-7 cursor-pointer items-center rounded-md px-1.5 font-semibold hover:bg-brand-sky-pale hover:text-brand-navy";
+/** 줄 아래 글자 버튼 모양 (누를 수 있게 보이도록 연한 칸). 색은 PLAIN 에 */
+const PLAIN_BOX = "inline-flex h-7 cursor-pointer items-center rounded-md border px-2 font-semibold";
+const PLAIN = `${PLAIN_BOX} border-[#d5dcea] bg-[#f5f7fb] text-brand-navy hover:border-brand-sky hover:bg-brand-sky-pale`;
 const FIELDS = "mt-1.5 flex flex-wrap items-center gap-1.5";
 const FIELD = "h-8 w-[132px] px-2 py-0 text-[12px]";
 /** 줄 오른쪽 버튼·고르기 칸도 같은 높이로 */
@@ -637,7 +645,7 @@ function ContactInput({ stop, onChange, plain }: { stop: Stop; onChange: (name: 
           : `${input} ${FIELD} ${stop.contactSource === "manual" ? "border-brand-sky" : ""}`
       }
       defaultValue={stop.contactName}
-      placeholder={plain ? "👤 현장 담당자(받는 분)" : "현장 담당자(받는 분)"}
+      placeholder={plain ? "현장 담당자(받는 분)" : "현장 담당자(받는 분)"}
       maxLength={40}
       onBlur={(e) => commit(e.target.value)}
       onKeyDown={(e) => {
@@ -660,13 +668,33 @@ function NewAreaTag({ stop }: { stop: Stop }) {
   );
 }
 
-/** 지하(또는 메모에 독차): 다른 곳과 묶지 않고 혼자 가는 곳 */
-function SoloTag({ stop }: { stop: Stop }) {
-  if (!soloOf(stop)) return null;
+/** 지하(또는 메모에 독차) · 관공서: 다른 곳과 묶지 않고 혼자 가는 곳 */
+function SoloTag({ stop, hideGov }: { stop: Stop; hideGov?: boolean }) {
+  const solo = soloOf(stop);
+  if (!solo || (hideGov && solo === "관공서")) return null;
   return (
-    <span className={`${badge.solo} shrink-0`} title="지하(또는 메모에 독차)라 다른 곳과 섞지 않고 혼자 갑니다">
-      지하 · 독차
+    <span
+      className={`${solo === "관공서" ? badge.gov : badge.solo} shrink-0`}
+      title={solo === "관공서" ? "관공서: 혼자 가는 운행, 큰 차(25톤) 기사님만" : "지하(또는 메모에 독차)라 다른 곳과 섞지 않고 혼자 갑니다"}
+    >
+      {soloLabel(solo)}
     </span>
+  );
+}
+
+/** [🏛 관공서] 켜기 · 끄기. 자동으로 고르지 않는다 (25톤 차라 담당자가 직접 확인) */
+function GovToggle({ stop, onChange }: { stop: Stop; onChange: (on: boolean) => void }) {
+  const on = !!stop.gov;
+  return (
+    <button
+      type="button"
+      className={on ? `${PLAIN_BOX} border-brand-navy bg-brand-navy text-white` : PLAIN}
+      aria-pressed={on}
+      onClick={() => onChange(!on)}
+      title={on ? "관공서 표시 끄기" : "관공서로 표시 (혼자 가는 운행, 큰 차(25톤) 기사님만)"}
+    >
+      {on ? "관공서 ✓" : "관공서"}
+    </button>
   );
 }
 

@@ -78,13 +78,14 @@ function must<T>(res: { data: T | null; error: { message: string } | null }, wha
 
 export async function readStore(): Promise<StoreSnapshot> {
   const db = createSupabaseAdminClient();
-  const [dates, windows, contacts, fixes, locks, drivers] = await Promise.all([
+  const [dates, windows, contacts, fixes, locks, drivers, gov] = await Promise.all([
     db.from("quote_delivery_dates").select("quote_no, delivery_date"),
     db.from("quote_delivery_windows").select("quote_no, from_min, to_min, exact"),
     db.from("quote_delivery_contacts").select("quote_no, contact_name"),
     db.from("quote_delivery_fixes").select("quote_no, address, weight_kg, unload_method"),
     db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops, start_min, depot_pick"),
     db.from("quote_delivery_drivers").select(DRIVER_COLUMNS).order("sort"),
+    db.from("quote_delivery_gov").select("quote_no"),
   ]);
   const lockRows = must<LockRow[]>(locks, "확정 운행 읽기");
   const byDate: StoreSnapshot["locks"] = {};
@@ -119,6 +120,7 @@ export async function readStore(): Promise<StoreSnapshot> {
         },
       ]),
     ),
+    gov: Object.fromEntries(must<{ quote_no: string }[]>(gov, "관공서 표시 읽기").map((r) => [r.quote_no, true as const])),
     locks: byDate,
     drivers: must<DriverRow[]>(drivers, "기사 목록 읽기").filter(notPreview).map(fromDriverRow),
   };
@@ -170,6 +172,11 @@ export async function writeStore(c: StoreChanges, by: string): Promise<void> {
       "고친 주소 저장",
     );
   if (c.fixes?.remove.length) must(await db.from("quote_delivery_fixes").delete().in("quote_no", c.fixes.remove), "고친 주소 지우기");
+
+  // 관공서 표시: 줄이 있으면 관공서
+  const govSet = (c.gov?.set ?? []).filter(isQuoteNo);
+  if (govSet.length) must(await db.from("quote_delivery_gov").upsert(govSet.map((q) => ({ quote_no: q, updated_at: now, updated_by: by }))), "관공서 표시 저장");
+  if (c.gov?.remove.length) must(await db.from("quote_delivery_gov").delete().in("quote_no", c.gov.remove), "관공서 표시 지우기");
 
   // 확정 노선: 바뀐 날짜는 통째로 바꾼다
   for (const [date, list] of Object.entries(c.locks)) {

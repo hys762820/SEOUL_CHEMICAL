@@ -2,11 +2,11 @@
 
 // 관리자 모드 [배차 이력] 탭 (피드백 6-5): 끝난 배송을 한 곳에 한 줄로 (표 quote_delivery_history).
 // 견적 이력관리처럼: 납품일 · 견적번호 · 아파트 · 기사 · 운행 · 품목·수량 · 상태 · 도착 · 완료 · 사진 · 메모.
-// 기간 · 기사 · 상태 · 검색으로 거르고, 칸 머리를 누르면 정렬, [엑셀 내려받기]는 거른 줄 그대로.
+// 기간 · 기사 · 상태 · 검색으로 거르고, 칸 머리를 누르면 정렬, [엑셀 내려받기]는 거른 줄을 회사 배차 현황 양식으로(+ 도착 · 완료 · 메모).
 // 회사 이력 양식이 오면 칸만 맞춘다. 기록 보관 기한은 여기서 고른다 (기본 1년, 지난 기록 · 사진은 열 때 지움).
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { dispatchStatusExcel, historyExcel, loadDeliveryHistory, saveHistoryKeep } from "../link-actions";
+import { dispatchStatusExcel, loadDeliveryHistory, saveHistoryKeep } from "../link-actions";
 import { won } from "../_lib/freight";
 import { historyReportHtml } from "../_lib/history-report";
 import { mailHistoryReport } from "../actions";
@@ -63,6 +63,8 @@ type Row = {
 };
 
 type Period = "today" | "week" | "month" | "all" | "custom";
+/** 기간의 끝을 열어 둘 때 쓰는 먼 날짜 */
+const LATER = "2999-12-31";
 const PERIODS: { id: Period; label: string }[] = [
   { id: "week", label: "최근 7일" },
   { id: "month", label: "최근 30일" },
@@ -79,16 +81,18 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
   const today = kst(Date.now());
   const [period, setPeriod] = useState<Period>("week");
   const [from, setFrom] = useState(addDays(today, -6));
-  const [to, setTo] = useState(today);
+  // 끝 날짜는 열어 둔다: 내일 배송을 오늘 미리 끝낸 기록(사무실 [다 끝남] 등)도 '최근 7일'에 보이게 (2026-12-10)
+  const [to, setTo] = useState(LATER);
   const [driver, setDriver] = useState("");
   const [status, setStatus] = useState<"" | "done" | "failed" | "skipped">("");
   const [q, setQ] = useState("");
   // 보기는 하나: 날짜(최근부터) → 기사(이름 순) → 운행 · 시간 순. 날짜 · 기사 줄을 누르면 접힘
   const [closed, setClosed] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  // [인쇄 · 보내기] 창
-  const [sendOpen, setSendOpen] = useState(false);
-  const closeSend = useCallback(() => setSendOpen(false), []);
+  // [내보내기] 창: 엑셀 · 인쇄(팩스) · 이메일을 한 곳에서. 창 안에서 날짜 · 기간을 고른다 (2026-12-10)
+  // fixed = 날짜 줄의 [내보내기]로 연 창: 그 날짜만 (기간을 못 바꿈)
+  const [exp, setExp] = useState<{ from: string; to: string; fixed?: boolean } | null>(null);
+  const closeSend = useCallback(() => setExp(null), []);
 
   useEffect(() => {
     let alive = true;
@@ -122,9 +126,9 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
     setPeriod(p);
     const range: Partial<Record<Period, [string, string]>> = {
       today: [today, today],
-      week: [addDays(today, -6), today],
-      month: [addDays(today, -29), today],
-      all: ["2000-01-01", "2999-12-31"],
+      week: [addDays(today, -6), LATER],
+      month: [addDays(today, -29), LATER],
+      all: ["2000-01-01", LATER],
     };
     const r = range[p];
     if (!r) return;
@@ -167,12 +171,18 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
     return all.filter((r) => r.date >= from && r.date <= to && (!driver || r.driver === driver) && (!word || r.apt.includes(word) || r.quoteNo.includes(word)));
   }, [all, from, to, driver, q]);
   // + 아래 칩으로 고른 상태. 날짜는 최근부터, 같은 날 안에서는 시간 빠른 곳이 위 (도착, 없으면 출발 시각)
-  const rows = useMemo(() => {
+  const byStatus = useCallback((r: Row) => !status || (status === "done" ? r.result === "done" || r.result === "auto" : r.result === status), [status]);
+  const sortRows = (list: Row[]) => {
     const at = (r: Row) => r.arrivedAt ?? r.endAt ?? 0;
-    return base
-      .filter((r) => !status || (status === "done" ? r.result === "done" || r.result === "auto" : r.result === status))
-      .sort((a, b) => b.date.localeCompare(a.date) || at(a) - at(b));
-  }, [base, status]);
+    return list.sort((a, b) => b.date.localeCompare(a.date) || at(a) - at(b));
+  };
+  const rows = useMemo(() => sortRows(base.filter(byStatus)), [base, byStatus]);
+  // [내보내기] 창에서 고른 날짜 · 기간의 줄 (기사 · 상태 · 검색은 화면과 같게)
+  const expRows = useMemo(() => {
+    if (!exp) return [];
+    const word = q.trim();
+    return sortRows(all.filter((r) => r.date >= exp.from && r.date <= exp.to && (!driver || r.driver === driver) && (!word || r.apt.includes(word) || r.quoteNo.includes(word)) && byStatus(r)));
+  }, [all, exp, driver, q, byStatus]);
   const count = (f: (r: Row) => boolean) => base.filter(f).length;
   const cols = 7;
 
@@ -253,7 +263,8 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
       out.push(
         <tr key={dayKey} className="border-b-2 border-[#1f3a5f] bg-white">
           <td colSpan={cols} className="px-3 py-0">
-            <button type="button" onClick={() => toggle(dayKey)} className="flex w-full cursor-pointer items-end gap-x-3 pt-4 pb-2 text-left text-[14.5px] whitespace-nowrap text-muted" aria-expanded={!dayClosed}>
+            <div className="flex items-end gap-2">
+            <button type="button" onClick={() => toggle(dayKey)} className="flex flex-1 cursor-pointer items-end gap-x-3 pt-4 pb-2 text-left text-[14.5px] whitespace-nowrap text-muted" aria-expanded={!dayClosed}>
               <span className="pb-0.5 text-[12px]">{dayClosed ? "▸" : "▾"}</span>
               <b className="text-[19px] leading-none text-ink">
                 {md(date)} ({weekdayName(date)})
@@ -262,6 +273,11 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
                 기사 {mine.length}명 · {mine.reduce((s, g) => s + g.rows.length, 0)}곳
               </span>
             </button>
+            {/* 그날 것만 내보내기 (엑셀 · 인쇄 · 팩스 · 이메일) */}
+            <button type="button" className={`${btn.secondary} mb-1.5 h-8 px-3 py-0 text-[12.5px]`} onClick={() => setExp({ from: date, to: date, fixed: true })} title={`${md(date)} 배송만 엑셀 · 인쇄 · 팩스 · 이메일로`}>
+              내보내기
+            </button>
+            </div>
           </td>
         </tr>,
       );
@@ -304,16 +320,18 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
 
   const view = dateDriverView();
 
-  const header = ["납품일", "견적번호", "주소", "기사", "운행", "출발 창고", "품목·수량", "상태", "도착", "출발", "메모", "기사 하루 운반비", "운반비"];
   // 인쇄 · 팩스 · 이메일: 지금 보이는 줄(기간 · 기사 · 상태 · 검색) 그대로
-  const periodText = from === "2000-01-01" ? "전체 기간" : from === to ? `${md(from)} (${weekdayName(from)})` : `${md(from)} ~ ${md(to)}`;
+  // 끝이 열려 있으면 실제 마지막 기록 날짜(없으면 오늘)까지로 적는다
+  const toShown = to === LATER ? rows.reduce((m, r) => (r.date > m ? r.date : m), today) : to;
   const filterText = [driver && `기사 ${driver}`, status && `${status === "done" ? "완료" : RESULT[status].label}만`, q.trim() && `검색 '${q.trim()}'`].filter(Boolean).join(" · ");
+  // [내보내기] 창에서 고른 날짜 · 기간 글자
+  const expText = exp ? (exp.from === exp.to ? `${md(exp.from)} (${weekdayName(exp.from)})` : `${md(exp.from)} ~ ${md(exp.to)}`) : "";
   function reportHtml(mail: boolean) {
     return historyReportHtml({
-      period: periodText,
+      period: expText,
       filter: filterText,
       mail,
-      rows: rows.map((x) => ({ date: x.date, quoteNo: x.quoteNo, apt: x.apt, driver: x.driver, tripNo: x.tripNo, depot: x.depot, items: x.items, status: RESULT[x.result].label, arrive: t(x.arrivedAt), leave: t(x.endAt), note: x.note, freight: x.freight })),
+      rows: expRows.map((x) => ({ date: x.date, quoteNo: x.quoteNo, apt: x.apt, driver: x.driver, tripNo: x.tripNo, depot: x.depot, items: x.items, status: RESULT[x.result].label, arrive: t(x.arrivedAt), leave: t(x.endAt), note: x.note, freight: x.freight })),
     });
   }
   function printReport() {
@@ -332,24 +350,14 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
-  /** 회사 배차 현황 양식 칸 (견적번호 · 발주일 · … · 배송료 · 납품요청일 · 납품희망). 지금 보이는 줄만 */
+  /** 회사 배차 현황 양식 엑셀 (견적번호 · 발주일 · … · 배송료 · 작업시간 · 납품희망 · 배송 결과 · 도착 · 완료 · 메모). [내보내기] 창에서 고른 날짜 · 기간 */
   async function downloadStatus() {
+    if (!exp) return;
     setSaving(true);
-    const r = await dispatchStatusExcel(rows.map((x) => x.key), sample).catch(() => ({ ok: false as const, error: "엑셀을 만들지 못했습니다" }));
+    const r = await dispatchStatusExcel(expRows.map((x) => x.key), sample).catch(() => ({ ok: false as const, error: "엑셀을 만들지 못했습니다" }));
     setSaving(false);
     if (!r.ok) return setError(r.error);
-    saveXlsx(r.base64, `배차현황_${from === "2000-01-01" ? "전체" : `${from}_${to}`}.xlsx`);
-  }
-
-  async function download() {
-    setSaving(true);
-    const r = await historyExcel(
-      rows.map((x) => [x.date, x.quoteNo, x.apt, x.driver, x.tripNo, x.depot, x.items, RESULT[x.result].label, t(x.arrivedAt), t(x.endAt), x.note, x.dayFreight ?? "", x.freight ?? ""]),
-      header,
-    ).catch(() => ({ ok: false as const, error: "엑셀을 만들지 못했습니다" }));
-    setSaving(false);
-    if (!r.ok) return setError(r.error);
-    saveXlsx(r.base64, `배차이력_${from === "2000-01-01" ? "전체" : `${from}_${to}`}.xlsx`);
+    saveXlsx(r.base64, `배차현황_${exp.from === exp.to ? exp.from : `${exp.from}_${exp.to}`}.xlsx`);
   }
 
   return (
@@ -380,7 +388,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         {period === "custom" && (
           <span className="flex items-center gap-1">
             <input type="date" className={sel} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="시작 날짜" />~
-            <input type="date" className={sel} value={to} onChange={(e) => setTo(e.target.value)} aria-label="끝 날짜" />
+            <input type="date" className={sel} value={to === LATER ? today : to} onChange={(e) => setTo(e.target.value)} aria-label="끝 날짜" />
           </span>
         )}
         <select className={sel} value={driver} onChange={(e) => setDriver(e.target.value)} aria-label="기사">
@@ -391,33 +399,26 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
             </option>
           ))}
         </select>
-        <input className={`${sel} w-[200px]`} placeholder="🔍 주소 · 견적번호" value={q} onChange={(e) => setQ(e.target.value)} aria-label="검색" />
-        <button type="button" className={`${btn.secondary} ml-auto`} disabled={!rows.length} onClick={() => setSendOpen(true)} title="지금 보이는 기록을 인쇄 · 팩스 · 이메일로">
-          인쇄 · 보내기
-        </button>
-        <button type="button" className={btn.secondary} disabled={saving || !rows.length} onClick={() => void download()}>
-          {saving ? "만드는 중…" : "엑셀 내려받기"}
-        </button>
-        <button
-          type="button"
-          className={btn.primary}
-          disabled={saving || !rows.length}
-          onClick={() => void downloadStatus()}
-          title="회사 배차 현황 양식 칸으로 (견적번호 · 발주일 · 아파트명 · … · 배송료 · 납품요청일). 배송료 = 그날 운반비를 무게 비율로 나눈 몫"
-        >
-          배차 현황 엑셀
+        <input className={`${sel} w-[200px]`} placeholder="주소 · 견적번호" value={q} onChange={(e) => setQ(e.target.value)} aria-label="검색" />
+        {/* 엑셀 · 인쇄(팩스) · 이메일은 [내보내기] 하나로. 창 안에서 날짜 · 기간을 고른다 */}
+        <button type="button" className={`${btn.primary} ml-auto`} disabled={!all.length} onClick={() => setExp({ from: from === "2000-01-01" ? all.reduce((m, r) => (r.date < m ? r.date : m), today) : from, to: toShown })}>
+          내보내기
         </button>
       </div>
 
       {error && <p className="mb-3 text-[13px] font-semibold text-[#b42318]">{error}</p>}
-      {sendOpen && (
+      {exp && (
         <ReleaseDialog
-          title="배차 이력 보내기"
-          summary={`${periodText}${filterText ? ` · ${filterText}` : ""} · ${rows.length}곳`}
+          title="배차 이력 내보내기"
+          summary={`${expText}${filterText ? ` · ${filterText}` : ""} · ${expRows.length}곳`}
           realSend={realSend}
           mailFrom={mailFrom}
+          top={exp.fixed ? undefined : <ExportRange today={today} value={exp} onChange={setExp} />}
+          onExcel={() => void downloadStatus()}
+          excelBusy={saving}
+          excelEmpty={!expRows.length}
           onPrint={printReport}
-          onMail={(to) => mailHistoryReport(to, `[배차 이력] ${periodText}${filterText ? ` · ${filterText}` : ""}`, reportHtml(true))}
+          onMail={(to) => mailHistoryReport(to, `[배차 이력] ${expText}${filterText ? ` · ${filterText}` : ""}`, reportHtml(true))}
           onClose={closeSend}
         />
       )}
@@ -478,5 +479,34 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         </p>
       )}
     </section>
+  );
+}
+
+/** [내보내기] 창 위: 날짜 · 기간 고르기 (자주 쓰는 것은 버튼 한 번, 아니면 시작 ~ 끝) */
+function ExportRange({ today, value, onChange }: { today: string; value: { from: string; to: string }; onChange: (v: { from: string; to: string }) => void }) {
+  const month = `${today.slice(0, 8)}01`;
+  const quick: { label: string; from: string; to: string }[] = [
+    { label: "오늘", from: today, to: today },
+    { label: "어제", from: addDays(today, -1), to: addDays(today, -1) },
+    { label: "최근 7일", from: addDays(today, -6), to: today },
+    { label: "이번 달", from: month, to: today },
+  ];
+  const chip = (on: boolean) => `cursor-pointer rounded-full border px-3 py-1 text-[12.5px] font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:border-brand-navy"}`;
+  return (
+    <div className="mb-3 rounded-xl border border-line px-4 py-3">
+      <b className="text-[14.5px] text-ink">날짜 · 기간</b>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {quick.map((x) => (
+          <button key={x.label} type="button" className={chip(value.from === x.from && value.to === x.to)} onClick={() => onChange({ from: x.from, to: x.to })}>
+            {x.label}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 flex items-center gap-1.5 text-[13px]">
+        <input type="date" className={`${input} h-9`} value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ from: e.target.value, to: value.to < e.target.value ? e.target.value : value.to })} aria-label="시작 날짜" />
+        ~
+        <input type="date" className={`${input} h-9`} value={value.to} min={value.from} onChange={(e) => e.target.value && onChange({ from: value.from > e.target.value ? e.target.value : value.from, to: e.target.value })} aria-label="끝 날짜" />
+      </div>
+    </div>
   );
 }

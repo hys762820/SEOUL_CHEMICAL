@@ -54,3 +54,40 @@ export function previewDelivery(today: string): DeliveryToday & { stops_: Delive
     ],
   };
 }
+
+/** 오늘 이후 예정된 배차 하루(배차 담당에게 이 모양으로 요청, home.md). 날짜 순 */
+export type DeliveryUpcoming = {
+  /** 배송 날짜(서울, YYYY-MM-DD) */
+  date: string;
+  /** 노선(회전) 수 · 배송할 곳 수 */
+  routes: number;
+  stops: number;
+  /** 기사님께 안 보낸 회전 수 */
+  unsent: number;
+};
+
+/** 날짜에 n일 더하기(YYYY-MM-DD) */
+function addDays(date: string, n: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** 예시: 오늘 배차는 없고 이후 예정이 있는 날(가명 없이 건수만) */
+export function previewUpcoming(today: string): DeliveryToday & { upcoming_: DeliveryUpcoming[] } {
+  return {
+    ...emptyDay(today),
+    upcoming_: [
+      { date: addDays(today, 1), routes: 3, stops: 8, unsent: 1 },
+      { date: addDays(today, 2), routes: 2, stops: 5, unsent: 2 },
+      { date: addDays(today, 5), routes: 1, stops: 3, unsent: 1 },
+    ],
+  };
+}
+
+/** 예시: 오늘도 이후도 배차가 없는 날 */
+export function previewNone(today: string): DeliveryToday & { upcoming_: DeliveryUpcoming[] } {
+  return { ...emptyDay(today), upcoming_: [] };
+}
+
+function emptyDay(today: string): DeliveryToday {
+  return { date: today, href: "/quote/delivery", planned: false, routes: 0, stops: 0, done: 0, failed: 0, unsent: 0 };
+}

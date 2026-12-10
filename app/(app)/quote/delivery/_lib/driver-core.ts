@@ -81,7 +81,16 @@ export type LinkRoute = {
   depotName?: string | null;
   /** 싣는 창고 (들르는 순서). seqs: 여기서 싣는 배송지 (옛 링크엔 없음) */
   loads?: { name: string; seqs?: number[] }[];
+  /** 관공서 운행: 계근표 사진(weighPhotos)을 올려야 출발 */
+  gov?: boolean;
+  /** 올린 계근표 사진 수 (읽을 때만 채움) */
+  weighPhotos?: number;
 };
+
+/** 관공서 운행인데 계근표 사진 없이 출발하려 할 때 막는 글 (없으면 null) */
+export function weighBlock(r: Pick<LinkRoute, "gov" | "weighPhotos" | "departedAt">): string | null {
+  return r.gov && r.departedAt == null && !r.weighPhotos ? "관공서 운행은 계근표 사진을 먼저 찍어야 출발할 수 있어요" : null;
+}
 
 export type Effects = {
   alerts: { at: number; text: string; level: Level }[];
@@ -290,7 +299,7 @@ export function tick(r: LinkRoute, ctx: Ctx): void {
     const s = r.stops.find((y) => y.seq === x.seq)!;
     if (x.late && !s.lateAlerted) {
       s.lateAlerted = true;
-      alertOffice(ctx, `⚠ ${r.driver} · ${x.apt} ${x.late}`, "warn");
+      alertOffice(ctx, `${r.driver} · ${x.apt} ${x.late}`, "warn");
     }
   }
 }
@@ -303,7 +312,7 @@ function completeBefore(r: LinkRoute, idx: number, why: string, ctx: Ctx): void 
     s.doneAt = ctx.now;
     s.doneAuto = true;
     ctx.fx.events.push({ at: ctx.now, seq: s.seq, type: "done", actor: "auto" });
-    alertOffice(ctx, `⚠ ${r.driver} · ${s.apt} 자동 완료 (버튼 없이 ${why})`, "warn");
+    alertOffice(ctx, `${r.driver} · ${s.apt} 자동 완료 (버튼 없이 ${why})`, "warn");
     sendMsg(r, s, "done", ctx);
   }
 }
@@ -432,7 +441,7 @@ function handleInner(r: LinkRoute, type: EventType, seq: number | null, reason: 
     s.failedAt = t;
     s.failReason = isCancelled(reason) ? reason! : reason?.trim() || "사유 없음";
     if (isCancelled(reason)) alertOffice(ctx, `${r.driver} · ${s.apt} 빠짐 (일정 변경, 사무실)`);
-    else alertOffice(ctx, `⚠ ${r.driver} · ${s.apt} 못 내림 (${s.failReason})`, "warn");
+    else alertOffice(ctx, `${r.driver} · ${s.apt} 못 내림 (${s.failReason})`, "warn");
   }
 }
 
@@ -466,7 +475,7 @@ function orderAlert(r: LinkRoute, ctx: Ctx): void {
     .map((s) => `${s.apt} (약속 ${s.window ? windowLabel(s.window) : "-"}) → 예상 ${s.eta != null ? hhmm(s.eta) : "-"}`);
   alertOffice(
     ctx,
-    `${r.driver} 기사님 배차가 수정됐습니다 (출발 전 순서 바꿈: ${r.stops.map((s) => s.apt).join(" → ")})${late.length ? ` · ⚠ 약속 놓칠 수 있음: ${late.join(", ")} · 기사님 판단으로 진행` : ""}`,
+    `${r.driver} 기사님 배차가 수정됐습니다 (출발 전 순서 바꿈: ${r.stops.map((s) => s.apt).join(" → ")})${late.length ? ` · 약속 놓칠 수 있음: ${late.join(", ")} · 기사님 판단으로 진행` : ""}`,
     "warn",
   );
 }

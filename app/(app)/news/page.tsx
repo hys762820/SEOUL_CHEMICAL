@@ -35,7 +35,7 @@ export default function NewsPage() {
 
 async function Screen() {
   await requireAllowedUser();
-  const [{ domestic, overseas, kotra, status, productNames, productWords, productFilters, hiddenCount, homeRanking, now }, scrap] = await Promise.all([
+  const [{ domestic, overseas, kotra, status, productNames, productWords, productFilters, homeRanking, now }, scrap] = await Promise.all([
     loadNewsForScreen(),
     listScraps().catch((e) => {
       console.warn("[news] 스크랩 읽기 실패:", e instanceof Error ? e.message : e);
@@ -54,7 +54,6 @@ async function Screen() {
       productNames={productNames}
       productWords={productWords}
       productFilters={productFilters}
-      hiddenCount={hiddenCount}
       homeRanking={homeRanking}
       now={now}
       scraps={scrap.scraps}

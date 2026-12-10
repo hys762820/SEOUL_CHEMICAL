@@ -1,5 +1,5 @@
 // 베트남 정부 포털 법령 초안 의견수렴 어댑터의 인터페이스(2026-12-10, 11단계). 다른 해외 출처(OverseasSiteAdapter)와 달리
-// 의견수렴 기간·첨부를 다룬다. 06:30 해외 확인(SITES)에는 넣지 않았다(정기 수집은 별도 승인 뒤).
+// 의견수렴 기간·첨부를 다룬다. 06:30 해외 확인은 SITES 가 아니라 vn-drafts.ts runDraftCheck 로 부른다(2026-12-11, 105단계).
 
 import type { DraftDetail, DraftListPage } from "./parse";
 

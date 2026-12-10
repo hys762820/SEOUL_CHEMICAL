@@ -5,8 +5,13 @@ export function friendlyError(message: string): string {
   if (/credit balance is too low/i.test(message)) {
     return "Claude API 충전 금액이 부족해 해외 기사 제목을 번역하지 못했습니다. Anthropic 콘솔(Plans & Billing)에서 충전하면 다음 수집 때 번역됩니다";
   }
-  if (/exceeded your assigned API credits|응답 429/.test(message)) {
-    return "오늘 NewsData 무료 사용량(하루 200회)을 다 써서, 남은 품목은 다음 날 다시 수집됩니다";
+  // 하루 사용량(200회)을 다 쓴 경우와, 짧은 시간에 너무 많이 불러 막힌 경우(15분에 30회 제한)를 나눠 알린다 (2026-12-10).
+  // 예전에는 응답 429 를 모두 "하루 200회를 다 썼다"로 보여 줘서, 실제로는 15분 제한인데도 하루 사용량 문제로 오해했다.
+  if (/exceeded your assigned API credits|ApiLimitExceeded|daily limit/i.test(message)) {
+    return "오늘 NewsData 무료 사용량(하루 200회)을 다 써서, 남은 품목은 다음 수집 때 다시 받습니다 (NewsData 의 하루는 오전 9시에 새로 시작)";
+  }
+  if (/응답 429|rate ?limit|RateLimitExceeded|too many requests/i.test(message)) {
+    return "NewsData 에 짧은 시간에 요청이 많아(15분에 30회 제한) 일부 기사를 이번에 받지 못했습니다. 다음 수집 때 다시 받습니다";
   }
   if (/응답 401|응답 403|인증키|Unauthorized|invalid api key/i.test(message)) {
     return "API 키가 맞지 않거나 만료되었습니다. 병합 담당자에게 키 확인을 요청하세요";

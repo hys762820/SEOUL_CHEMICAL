@@ -31,17 +31,6 @@ export async function ensureDayLink(date: string, truckId: string, by: string): 
   return { token, created: true };
 }
 
-/** [임시 · 나중에 지움] 관리자 모드 '기사님 화면 보기': 그 날짜 하루 링크 (기사 이름 순) */
-export async function listDayLinks(date: string): Promise<{ truckId: string; driverName: string; token: string }[]> {
-  const db = createSupabaseAdminClient();
-  return must<{ truck_id: string; driver_name: string; token: string }[]>(
-    await db.from(TABLE).select("truck_id, driver_name, token").eq("delivery_date", date),
-    "하루 링크 읽기",
-  )
-    .map((r) => ({ truckId: r.truck_id, driverName: r.driver_name, token: r.token }))
-    .sort((a, b) => a.driverName.localeCompare(b.driverName));
-}
-
 /** 기사·날짜의 노선 링크 토큰 (출발 순) */
 export async function dayTripTokens(date: string, truckId: string): Promise<string[]> {
   const db = createSupabaseAdminClient();

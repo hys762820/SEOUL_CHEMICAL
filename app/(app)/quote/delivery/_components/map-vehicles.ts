@@ -14,11 +14,30 @@ export function mapVehiclesOf(all: RoutedVehicle[], show: RoutedVehicle[], stopB
   return show.map((v) => ({
     id: v.id,
     color: colorOf[v.id] ?? VEHICLE_COLORS[0],
-    path: v.path,
+    path: lastTripOf(all, v) ? cutAtLastStop(v.path, stopById[v.stops[v.stops.length - 1]?.stopId ?? ""]?.coord) : v.path,
     stops: v.stops.flatMap((s, i) => {
       const st = stopById[s.stopId];
       const short = v.truckId ? `${driverNo[v.truckId] ?? "?"}.${v.tripNo}` : v.id.replace("호차", "");
       return st?.coord ? [{ coord: st.coord, label: `${short}-${i + 1}`, title: `${tripLabel(v.id)} ${i + 1}번 ${st.apartment}` }] : [];
     }),
   }));
+}
+
+/** 그 기사의 마지막 운행인가 (마지막 운행은 창고로 안 돌아오고 퇴근) */
+function lastTripOf(all: RoutedVehicle[], v: RoutedVehicle): boolean {
+  return !!v.truckId && !all.some((x) => x.truckId === v.truckId && (x.tripNo ?? 1) > (v.tripNo ?? 1));
+}
+
+/**
+ * 퇴근 운행은 지도 선을 마지막 배송지에서 끊는다 (경로는 시간 계산 때문에 창고 복귀까지 받아 둔다).
+ * 마지막 곳에 가장 가까운 점(약 50m 안이면 그중 가장 뒤 점)까지만 남긴다.
+ */
+export function cutAtLastStop(path: [number, number][], last: { lat: number; lng: number } | null | undefined): [number, number][] {
+  if (!last || path.length < 2) return path;
+  const d = path.map(([lng, lat]) => (lng - last.lng) ** 2 + (lat - last.lat) ** 2);
+  const min = Math.min(...d);
+  const near = Math.max(min, 0.0005 ** 2);
+  let cut = 0;
+  for (let i = 0; i < d.length; i++) if (d[i] <= near) cut = i;
+  return [...path.slice(0, cut + 1), [last.lng, last.lat]];
 }

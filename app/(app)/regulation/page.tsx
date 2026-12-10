@@ -43,7 +43,6 @@ import { SummaryCards } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
 import { APPLIES_CODES, parseView, seoulDay, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
-import { ITEM_USES } from "./_lib/custom-items";
 import { lawGroupCountForItem, lawNamesForItem, loadLawItems, loadUnwatchedLaws } from "./_lib/law-items";
 import { loadNoticeCheck, loadNotices, loadNoticesPage } from "./_lib/notice-screen";
 import { adGazetteLines, adItemLines, loadAntidumpingView } from "./_lib/antidumping-screen";
@@ -231,7 +230,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             items,
           )}
           view={view}
-          uses={ITEM_USES}
           recentCounts={await loadRecentItemChangeCounts(
             db,
             today,

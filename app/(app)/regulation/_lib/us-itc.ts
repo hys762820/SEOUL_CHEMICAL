@@ -117,13 +117,42 @@ export async function collectItc(adapter: OverseasSiteAdapter, client: PoliteCli
 type DbRow = {
   id: number;
   investigation_id: number;
+  case_id: number;
+  inv_no: string;
+  title: string;
+  countries: string[] | null;
   phase: string;
   status: string;
+  start_on: string | null;
   vote_on: string | null;
   determination_on: string | null;
+  orders_summary: string | null;
   item_nos: number[];
+  matched_terms: string[] | null;
   is_active: boolean;
 };
+
+/**
+ * 106단계: 켜진 줄의 저장 칸(last_seen_at·is_active 빼고)이 이번 값과 모두 같은지. 같으면 한 번에 last_seen_at 만 고치고(한 줄씩 보내지 않음),
+ * 하나라도 다르면 지금처럼 그 줄만 모든 칸을 고친다 → 저장 결과는 106단계 전과 같다.
+ */
+export function itcRowSame(old: DbRow, cols: { case_id: number; inv_no: string; title: string; countries: string[]; phase: string; status: string; start_on: string | null; vote_on: string | null; determination_on: string | null; orders_summary: string; item_nos: number[]; matched_terms: string[] }): boolean {
+  const arr = (v: readonly unknown[] | null | undefined) => JSON.stringify(v ?? []);
+  return (
+    Number(old.case_id) === Number(cols.case_id) &&
+    String(old.inv_no) === String(cols.inv_no) &&
+    String(old.title) === String(cols.title) &&
+    arr(old.countries) === arr(cols.countries) &&
+    String(old.phase) === String(cols.phase) &&
+    String(old.status) === String(cols.status) &&
+    d10(old.start_on) === d10(cols.start_on) &&
+    d10(old.vote_on) === d10(cols.vote_on) &&
+    d10(old.determination_on) === d10(cols.determination_on) &&
+    String(old.orders_summary ?? "") === String(cols.orders_summary ?? "") &&
+    arr(old.item_nos) === arr(cols.item_nos) &&
+    arr(old.matched_terms) === arr(cols.matched_terms)
+  );
+}
 
 export type ItcPlanRow = MatchedCase & { change: "기준" | "새 조사" | "상태" | "일정" | "상태·일정" | null; before?: string };
 export type ItcPlan = { firstRun: boolean; baseline: number; added: number; changed: number; same: number; off: number; rows: ItcPlanRow[] };
@@ -144,7 +173,7 @@ export async function compareItc(
 ): Promise<{ plan: ItcPlan; docs: Record<string, unknown>[] }> {
   const { data, error } = await db
     .from(CASES_TABLE)
-    .select("id, investigation_id, phase, status, vote_on, determination_on, item_nos, is_active")
+    .select("id, investigation_id, case_id, inv_no, title, countries, phase, status, start_on, vote_on, determination_on, orders_summary, item_nos, matched_terms, is_active")
     .eq("source", "us-itc");
   // dry-run 에서 표가 아직 없으면(적용 전) 빈 표로 본다(= 처음 기준 저장 모양)
   if (error && !opts.dryRun) throw new Error(`미국 무역위원회 조사 표 읽기 실패: ${error.message}`);
@@ -158,6 +187,8 @@ export async function compareItc(
   const docs: Record<string, unknown>[] = [];
   const inserts: Record<string, unknown>[] = [];
   const updates: { id: number; cols: Record<string, unknown> }[] = [];
+  /** 106단계: 저장 칸이 모두 그대로인 켜진 줄 → last_seen_at 만 한 번에(200줄씩) */
+  const touchOnly: number[] = [];
   const seen = new Set<number>();
 
   const doc = (kind: keyof typeof ITC_DOC_KIND, c: MatchedCase, title: string, publishedOn: string) => {
@@ -212,7 +243,8 @@ export async function compareItc(
         doc("새조사", c, `미국 무역위원회 새 조사: ${ko} — ${itcStatusKo(c.status)}${c.startOn ? `, ${c.startOn} 시작` : ""}`, c.startOn ?? opts.today);
       }
     } else {
-      updates.push({ id: old.id, cols });
+      if (itcRowSame(old, cols)) touchOnly.push(old.id);
+      else updates.push({ id: old.id, cols });
       const stChanged = old.phase !== c.phase || old.status !== c.status;
       const before = { vote_on: d10(old.vote_on), determination_on: d10(old.determination_on) };
       const after = { vote_on: c.voteOn, determination_on: c.determinationOn };
@@ -242,6 +274,11 @@ export async function compareItc(
   for (const u of updates) {
     const { error: e2 } = await db.from(CASES_TABLE).update(u.cols).eq("id", u.id);
     if (e2) throw new Error(`미국 무역위원회 조사 고침 실패: ${e2.message}`);
+  }
+  // 106단계: 그대로인 켜진 줄은 마지막 확인 시각만 한 번에(예전: 338줄을 한 줄씩 보내 약 90초)
+  for (let i = 0; i < touchOnly.length; i += 200) {
+    const { error: e4 } = await db.from(CASES_TABLE).update({ last_seen_at: opts.seenAt, is_active: true }).in("id", touchOnly.slice(i, i + 200));
+    if (e4) throw new Error(`미국 무역위원회 조사 확인 시각 고침 실패: ${e4.message}`);
   }
   if (docs.length) {
     const { error: e3 } = await db.from("regulation_overseas_docs").upsert(docs, { onConflict: "source,doc_key", ignoreDuplicates: true });
