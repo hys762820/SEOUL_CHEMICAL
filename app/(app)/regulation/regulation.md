@@ -265,6 +265,33 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-10(104단계) 캐나다 감시 법령 4개 추가**(source 그대로 `ca-justice`, migration 없음) — 코드만, 저장은 허락 뒤.
+  - 기존 방식 그대로: 법령마다 `/eng/XML/<ID>.xml` 1번(1초 간격, 상한 15번), 루트 `lims:lastAmendedDate` 를 `regulation_overseas_laws` 와 비교, 바뀌면 "법령 개정" 줄(열쇠 `<ID>@<개정일>`).
+    관련 품목 = 본문에 우리 품목 영어 이름이 나오면(처음 나온 곳 원문 조각 → 품목 상세 "해외" 칸 한 줄).
+  - 추가(담당자 결정, `ca-justice/real.ts CA_WATCH`, 화면 이름은 한국어 `titleKo` → 개정 줄 title_ko, 원문 이름은 상세에):
+    | ID | 원문 이름 | 화면 이름 | 마지막 개정일(2026-12-10) | 2026 개정 |
+    | --- | --- | --- | --- | --- |
+    | C-15.31 (S.C. 1999, c. 33) | Canadian Environmental Protection Act, 1999 | 캐나다 환경보호법(1999) | 2026-10-23 | SOR/2026-47(03-13)·2026 c. 3(03-26)·SOR/2026-28(06-30)·SOR/2026-222(10-23) |
+    | SOR-2025-270 | Prohibition of Certain Toxic Substances Regulations, 2025 | 특정 유독물질 금지 규정(2025) | 2026-06-30 | 2026-06-30 시행(2012년 판 SOR/2012-285 를 15조로 폐지, 2005년 판 SOR/2005-41 은 2012년 판이 폐지) |
+    | SOR-89-202 | Export Control List | 수출통제 목록 | 2026-06-22 | SOR/2026-151(06-22) |
+    | C.R.C., c. 604 | Import Control List | 수입통제 목록 | 2026-09-01 | SOR/2026-32(03-01)·SOR/2026-151(06-22)·SOR/2026-120(06-28)·SOR/2026-156(09-01) |
+    수출통제 목록은 수출입허가법 목록. 환경보호법의 수출통제 목록(법 별표 3, 수출 규정 SOR-2013-88)은 C-15.31 개정으로 같이 잡힌다. 기존 감시 3개와 겹침 없음.
+  - 관련 품목 근거: 4개 모두 본문에 우리 품목 28종의 영어 이름·CAS 0건(환경보호법의 "ammonium" 등은 DNOC-ammonium 같은 다른 물질 이름 속). 범위상 화학물질 전반(수입통제 목록은 철강·농산물·무기 위주라 추측).
+    → 걸린 품목 없이 개정 줄만(담당자 결정, 고정 문구 없음). 해외 규제 탭 품목 칸 "화학물질 전반"(`overseas-tab.tsx`, 58단계 숨김 글자 "화학 전반"이 아니라 보임). 품목 상세 "해외" 칸에는 나오지 않는다(걸린 품목이 없어서).
+  - **관세율법(C-54.011, Customs Tariff)은 넣지 않음**: 1단계에서 503(Service Unavailable). 담당자 지시로 1번만 다시 받음 → 200, 910KB, 239초. 마지막 개정일 2026-09-01, 2026 개정 1건(2026, c. 7, 09-01),
+    이름 걸리는 품목 0(이 XML 에는 관세율표 품목명이 없음: "Chapter 28"·"permanganate" 글자 없음). 감시 목록에 넣지 않음(담당자 결정).
+  - 프랑스어 정식 이름은 프랑스어 색인 요청이 더 필요해 확인하지 않음.
+  - dry-run(2026-12-10): 매일(`run-overseas-check.mjs --source=ca-justice --dry-run`) 호출 7번, 24.7초, 기준 저장 4(새 법령 4개 감시 줄)·개정일 바뀜 0·새 문서 0.
+    올해 이력(`--load-history --since=2026-01-01 --source=ca-justice --dry-run`) 호출 7번, 34.4초, 올해 개정 줄 4(새 법령마다 마지막 개정일 한 줄: C-15.31@2026-10-23, SOR-2025-270@2026-06-30, SOR-89-202@2026-06-22, C.R.C.,_c._604@2026-09-01), 기존 3개는 이미 저장.
+  - 1단계 요청: 캐나다 법령 사이트 색인 1번(Legis.xml 5.3MB) + XML 7번(마지막 관세율법 503) + 관세율법 다시 1번. 2단계 dry-run 14번.
+  - 시험 `_lib/ca-justice-watch.test.ts`(2개): 기존 3개 그대로·새 4개·관세율법 없음, 법령마다 마지막 개정일·한국어 이름.
+  - **운영 1회 명령**(허락 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --load-history --since=2026-01-01 --source=ca-justice`
+    (새 법령 4개 감시 줄 + 올해 개정 줄 4, 처음 본 날 = 개정일 09:00). 올해 이력 없이 기준만이면 `--source=ca-justice`(줄 없음, 감시 줄 4).
+
+- **2026-12-10(103단계) 호주 감시 법령 묶음(au-frl) — 1단계 멈춤**: 호주 현지 08~20시(UTC+10)를 피하려고 서울 19:00 까지 기다리다 담당자 지시로 멈춤(호주 요청 0번). 나중에 다시 시작.
+  코드만 확인: `regulation_overseas_laws` 제약은 ca-justice·tw-moj 만 → 호주는 STATE 방식(migration 없음) 제안. 그 표는 품목 상세 "해외" 칸(`loadOverseasLawLines`)에만 쓰이고,
+  변경 내역 탭 "감시 중인 법령 묶음 · 지금 판"은 국내 감시 법령(`law-groups.ts`·`regulation_law_versions`)이라 캐나다·대만도 나오지 않는다.
+
 - **2026-12-10(102단계) 호주·뉴질랜드 식품기준청 FSANZ(foodstandards.gov.au) 신청·제안·회람·관보 개정**(source `au-fsanz`) — 코드·화면·06:30 연결. migration 개발 DB 반영, 저장 줄 없음.
   - 왜: FSANZ 는 Food Standards Code(식품첨가물 포함)를 바꾼다. au-frl 은 법령 제목에 품목 이름이 있을 때만 잡아 신청·제안 진행(의견 수렴·승인)은 들어오지 않는다.
   - 이용조건(`/legal-policies/copyright`, Page last updated 29 October 2026 원문): "Unless expressly noted otherwise, material presented on this website is provided under a Creative Commons Attribution 4.0 Australia (CC BY 4.0) licence,

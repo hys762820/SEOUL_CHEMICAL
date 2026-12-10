@@ -349,7 +349,7 @@ export function euTitleMatch(title: string, term: string): "name" | "mixture" | 
 }
 
 /** 법령 묶음 감시(캐나다) 한 법령의 지금 판과 걸린 품목·원문 조각 */
-export type LawCheck = { lawId: string; title: string; url: string; lastAmendedOn: string | null; hits: { no: number; term: string; snippet: string }[] };
+export type LawCheck = { lawId: string; title: string; titleKo?: string; url: string; lastAmendedOn: string | null; hits: { no: number; term: string; snippet: string }[] };
 
 /** 본문에서 품목 이름이 처음 나온 곳부터 다음 번호 항목(" 17 Pseudo…") 전까지의 원문 조각(160자 이내). 없으면 null */
 export function lawSnippet(text: string, term: string): string | null {
@@ -483,6 +483,7 @@ async function collectSite(
       laws = (await adapter.watchLaws(client)).map((l) => ({
         lawId: l.lawId,
         title: l.title,
+        ...(l.titleKo ? { titleKo: l.titleKo } : {}),
         url: l.url,
         lastAmendedOn: l.lastAmendedOn,
         hits: queries.flatMap((q) => {
@@ -966,6 +967,7 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
   if (error) throw new Error(`법령 표 읽기 실패: ${error.message}`);
   const rows = new Map((data ?? []).map((r) => [String(r.law_id), { id: Number(r.id), last: r.last_amended_on ? String(r.last_amended_on).slice(0, 10) : null }]));
   const docs: FoundDoc[] = [];
+  const titleKoOf = new Map<string, string>(); // 104단계: 화면 한국어 이름이 정해진 법령(캐나다 추가 4개)은 title_ko 로 넣는다(번역하지 않음)
   let baseline = 0;
   let changed = 0;
   for (const l of laws) {
@@ -975,6 +977,7 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
     if (isChange) changed += 1;
     const isHistory = opts.loadHistory && Boolean(l.lastAmendedOn && l.lastAmendedOn >= opts.since);
     if ((isChange || isHistory) && l.lastAmendedOn) {
+      if (l.titleKo) titleKoOf.set(`${l.lawId}@${l.lastAmendedOn}`, l.titleKo);
       docs.push({
         docKey: `${l.lawId}@${l.lastAmendedOn}`,
         title: l.title,
@@ -1005,6 +1008,7 @@ async function compareLaws(db: SupabaseClient, run: SiteRun, opts: { dryRun: boo
     country: run.site.country,
     doc_key: d.docKey,
     title: d.title,
+    title_ko: titleKoOf.get(d.docKey) ?? null,
     doc_type: d.docType,
     issuer: d.issuer,
     published_on: d.publishedOn,

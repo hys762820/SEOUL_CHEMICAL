@@ -138,7 +138,8 @@ export type OverseasDoc = {
 };
 
 /** 법령 묶음 감시(캐나다, 2026-12-04): 정해 둔 법령 하나의 지금 판. text = 본문 글자(품목 이름·원문 조각을 찾는 데만 쓰고 저장하지 않음) */
-export type WatchedLaw = { lawId: string; title: string; url: string; lastAmendedOn: string | null; text: string };
+/** titleKo: 화면 한국어 이름(104단계 캐나다 추가 법령부터, 없으면 원문 제목을 번역) */
+export type WatchedLaw = { lawId: string; title: string; titleKo?: string; url: string; lastAmendedOn: string | null; text: string };
 
 /** 시행일 읽은 결과(fetchEffective 가 날짜만 돌려주면 multi=false, source=null 로 본다) */
 export type EffectiveInfo = { date: string | null; multi?: boolean; source?: string | null };
