@@ -1454,3 +1454,15 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 
 /* 발송 창 '포함한 시·군·구'의 특보 표시 (2026-12-10): 빨간 배지 대신 범례와 같은 점 + 남색 글자 */
 .wx .modal .sigs-vals .sv i.sv-w{display:inline-flex;align-items:center;gap:4px;background:none;color:#1F2A5C;padding:0;font-size:12px;font-weight:700}
+
+/* 4단계 JPG 저장 (2026-12-10 05안): 목록 아래 저장 바 · 개별 발송 줄 앞 체크(고른 곳만 받기) */
+.modal.af .af-each.pick .af-each-r{grid-template-columns:18px 1fr 84px}
+.modal.af .af-each-r .af-pick{width:17px;height:17px;margin:0;accent-color:#1F2A5C;cursor:pointer}
+.wx .modal.af .af-jpg{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:9px 12px;border-radius:10px;background:#EEF2F8;font-weight:600;font-size:13px;color:#34445A}
+.wx .modal.af .af-jpg b{color:#1F2A5C}
+.wx .modal.af .af-jpg .btn{background:#fff;white-space:nowrap;height:32px}
+.wx .modal.af .af-jpg .af-jpg-all{text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.wx .modal.af .af-jpg .af-jpg-all:disabled{opacity:.5;cursor:default}
+.wx .modal.af .af-jpg-err{margin-top:6px;font-size:12.5px;color:#B42318}
+#afJpgSrc .pg{margin-bottom:24px;width:max-content}
+#afJpgSrc .mailwin{width:640px}
