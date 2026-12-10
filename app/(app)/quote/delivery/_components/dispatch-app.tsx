@@ -26,7 +26,7 @@ import { areaLabel } from "../_lib/address";
 import { assignTripsUrgentIfShort, DEFAULT_DRIVERS, daySchedule, fitDrivers, tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
 import { largestTruckFor, truckSizeOf, type TruckSize } from "../_lib/drivers";
 import { checkNotes, weekdayName, type NoteCheck } from "../_lib/notes";
-import { buildPlan, DRIVE_MARGIN, mergeSameDriver, reorderTrip, tripStartsOf, tripWindow, windowCostOf } from "../_lib/plan";
+import { buildPlan, DRIVE_MARGIN, mergeSameDriver, reorderTrip, spanCheck, tripStartsOf, tripWindow, windowCostOf } from "../_lib/plan";
 import { lateFixes } from "../_lib/late-fix";
 import { DEPOT, REGION_BY_ID } from "../_lib/regions";
 import { applyDepots, depotAt, depotTimes, type DepotAt } from "../_lib/depots";
@@ -1938,7 +1938,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       // 담당자가 결과를 보고 실제 기사를 늘리거나(배차 계획) 그 아파트를 다른 날로 옮긴다.
       asg = assignTripsUrgentIfShort(trips, active, rules, asgOpts);
       // 마지막으로 나눈 뒤에도 같은 기사 운행 둘이 한 차에 다 실리면 합친다 (계획 때와 기사가 달라졌을 수 있어서)
-      const merged = mergeSameDriver(trips, asg, (list) => assignTripsUrgentIfShort(list, active, rules, asgOpts), lengthOf, maxStops);
+      const merged = mergeSameDriver(trips, asg, (list) => assignTripsUrgentIfShort(list, active, rules, asgOpts), lengthOf, maxStops, spanCheck(maxSpanKm, (id) => byId[id]?.coord, roadM ?? undefined));
       if (merged.trips.length < trips.length && round < 4) {
         trips = merged.trips;
         tripById = Object.fromEntries(trips.map((v) => [v.id, v]));
