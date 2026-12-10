@@ -11,6 +11,7 @@
 import type { NewsArticle } from "./collect";
 import { titleHas, withoutLookalikes } from "./importance";
 import { BRIEFING_GOV_TRADE_WORDS, BRIEFING_OPINION_WORDS, BRIEFING_RELATED_WORDS, GOV_IGNORE_WORDS, TRADE_CHEMICAL_WORDS } from "./keywords";
+import { isPaywalled } from "./paywall";
 import { dropSameEvent } from "./same-event";
 import { dedupeSimilar } from "./text";
 
@@ -245,9 +246,12 @@ export function pickHeadlines(
   const aboutKorea = (a: NewsArticle) => domesticUrls.has(a.url) || titleHasAny(a, ["한국", "korea", "korean"]);
   const order = (list: NewsArticle[]) =>
     // Array.prototype.sort 는 같은 값이면 원래 순서를 지킨다(안정 정렬)
+    // 같은 중요도면 무료 기사를 유료 기사(본문을 못 읽음, paywall.ts)보다 앞에 둔다 (2026-12-09).
+    // 그래서 같은 소식이 유료·무료로 함께 오면 무료 기사가 남고, 품목 공급 차질 1건 자리도 무료 기사가 먼저 차지한다.
     [...list].sort(
       (a, b) =>
         IMPORTANCE_RANK[a.importance] - IMPORTANCE_RANK[b.importance] ||
+        Number(isPaywalled(a.url)) - Number(isPaywalled(b.url)) ||
         (options.keepOrder ? 0 : b.publishedAt.localeCompare(a.publishedAt)),
     );
 
