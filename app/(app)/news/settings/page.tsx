@@ -2,7 +2,6 @@
 // 뉴스를 어떤 품목·검색어·제외어로 모으는지 보여 주고, 직원이 코드를 고치지 않고 바꿀 수 있게 한다.
 //   - 품목: 켜고 끄기, 해외·국내 검색어와 국내 제외어 더하기
 //   - 공통 제외어: 국내 / 해외 모든 기사에 적용
-//   - 숨긴 기사: 뉴스 화면에서 숨긴 기사 되돌리기
 //   - 국내·해외 무역 이슈와 KOTRA 규칙은 보기 전용 (바꾸려면 개발 담당자가 keywords.ts 를 고친다)
 //   - AI 기사 판단 이번 달 사용량·비용 (수집 기록의 note 합계)과 지금 표시 방식 (2026-12-04)
 //   - 뉴스에게 묻기 이번 달 비용 (질문 기록 표의 AI 사용량 합계)
@@ -11,7 +10,7 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { AiExcludedList, ExcludeWordsEditor, HiddenArticlesList, ProductsEditor } from "../_components/settings-editor";
+import { ExcludeWordsEditor, ProductsEditor } from "../_components/settings-editor";
 import {
   DOMESTIC_CATEGORIES,
   DOMESTIC_DAYS,
@@ -34,8 +33,7 @@ import { CHAT_DAILY_LIMIT, NEWS_CHAT_ENABLED } from "../_lib/chat";
 import { monthChatCost } from "../_lib/chat-store";
 import { monthAiUsage } from "../_lib/ai-usage";
 import { AI_FILTER_MODE } from "../_lib/keywords";
-import { listHiddenArticles, loadExtraExcludes, loadOverrides, loadRules, type HiddenArticle } from "../_lib/settings-store";
-import { listAiExcluded, type AiExcludedArticle } from "../_lib/store";
+import { loadExtraExcludes, loadOverrides, loadRules } from "../_lib/settings-store";
 
 /** 비용을 원으로 어림할 때 쓰는 환율 (어림값이라 대략만 맞으면 된다) */
 const KRW_PER_USD = 1400;
@@ -69,16 +67,14 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<{ value: T;
 
 async function Screen() {
   await requireAllowedUser();
-  const [overrides, extras, hidden, rules, chatCost, aiUsage, aiExcluded] = await Promise.all([
+  const [overrides, extras, rules, chatCost, aiUsage] = await Promise.all([
     safe<ProductOverride[]>(loadOverrides, []),
     safe<ExtraExcludeWord[]>(loadExtraExcludes, []),
-    safe<HiddenArticle[]>(listHiddenArticles, []),
     loadRules(),
     NEWS_CHAT_ENABLED ? safe(() => monthChatCost(), null) : { value: null, failed: false },
     safe(() => monthAiUsage(), null),
-    safe<AiExcludedArticle[]>(() => listAiExcluded(), []),
   ]);
-  const settingsBroken = overrides.failed || extras.failed || hidden.failed;
+  const settingsBroken = overrides.failed || extras.failed;
 
   return (
     <>
@@ -101,32 +97,7 @@ async function Screen() {
         <ExcludeWordsEditor extras={extras.value} />
       </Panel>
 
-      {/* 2026-12-06: 화면이 너무 길어(약 3,700px) 짧은 칸끼리 나란히 둔다.
-          2026-12-07: 되돌리기가 있는 두 목록(숨긴 기사·AI가 뺀 기사)을 나란히, AI 사용량은 그 아래 */}
-      <div className="grid items-start gap-x-4 lg:grid-cols-2">
-      <div id="hidden" className="scroll-mt-20">
-        <Panel>
-          <SectionTitle title="숨긴 기사" note={`${hidden.value.length}건`} />
-          <HiddenArticlesList hidden={hidden.value} />
-        </Panel>
-      </div>
-      {/* AI 가 뺀 기사는 뉴스 화면에 안 보여서, 필요한 기사가 잘못 빠졌는지 여기서 확인하고 되돌린다 */}
-      <div id="ai-excluded" className="scroll-mt-20">
-        <Panel>
-          <SectionTitle title="AI가 뺀 기사" note={aiExcluded.failed ? "읽지 못함" : `최근 30일 · ${aiExcluded.value.length}건`} />
-          <p className="mb-3 text-[13px] leading-[1.65] text-muted">
-            AI가 업무와 관련이 적다고 봐서 뉴스 화면에서 뺀 기사입니다. 필요한 기사가 잘못 빠졌으면 “되돌리기”를 누르세요.
-            모든 직원의 뉴스 화면에 다시 보이고, 다음 수집 때 AI가 다시 빼지 않습니다.
-          </p>
-          {aiExcluded.failed ? (
-            <p className="text-[13.5px] text-muted">기사 표를 읽지 못해 목록을 보여 줄 수 없습니다.</p>
-          ) : (
-            <AiExcludedList items={aiExcluded.value} />
-          )}
-        </Panel>
-      </div>
-      </div>
-
+      {/* 2026-12-10: "숨긴 기사"·"AI가 뺀 기사" 되돌리기 목록은 팀 결정으로 화면에서 뺐다 (직원이 볼 필요가 적음). */}
       <AiUsagePanel aiUsage={aiUsage} />
 
       <div className="grid items-start gap-x-4 lg:grid-cols-2">
@@ -232,7 +203,7 @@ async function Screen() {
   );
 }
 
-/** AI 기사 판단: 이번 달 판단 건수·비용 (숨긴 기사 옆에 나란히 둔다) */
+/** AI 기사 판단: 이번 달 판단 건수·비용  */
 function AiUsagePanel({ aiUsage }: { aiUsage: { value: Awaited<ReturnType<typeof monthAiUsage>> | null; failed: boolean } }) {
   return (
     <Panel>
@@ -288,7 +259,8 @@ function SectionTitle({ title, note }: { title: string; note?: string }) {
 /** 접고 펼 수 있는 규칙 한 묶음. 닫혀 있을 때는 제목과 한 줄 설명만 보인다 */
 function RuleToggle({ title, summary, children }: { title: string; summary: string; children: React.ReactNode }) {
   return (
-    <details className="group rounded-lg border border-line-soft bg-white open:bg-canvas/40">
+    // min-w-0: 줄 설명(truncate)이 길면 칸이 화면보다 넓어져 화면 전체가 옆으로 밀렸다(2026-12-09 반응형 점검, 1280px에서도). 칸 안에서 말줄임 되게 한다
+    <details className="group min-w-0 rounded-lg border border-line-soft bg-white open:bg-canvas/40">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 select-none hover:bg-canvas [&::-webkit-details-marker]:hidden">
         <span className="text-[11px] text-faint transition-transform group-open:rotate-90" aria-hidden="true">▶</span>
         <span className="font-bold text-ink">{title}</span>

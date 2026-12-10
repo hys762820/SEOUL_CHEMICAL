@@ -11,7 +11,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { getCompanySource, type CorpInfo } from "../_adapters/companies";
 import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
-import type { ApartmentProgress, SyncResult } from "./apartments";
+import { nextStep, resumeAtText, type ApartmentProgress, type SyncResult } from "./apartments";
 import { companyCandidate, type CompanyRow } from "./company-candidate";
 
 export const COMPANY_SOURCE = "quote-companies";
@@ -108,6 +108,8 @@ async function nextCodes(db: Db, now: number, limit: number): Promise<{ corp_cod
 /** 다시 부르면 안 되는 오류: 키 문제(010 · 011 · 012 · 901), 하루 한도(020 · 021) */
 const FATAL = /DART 오류: (010|011|012|020|021|901)\b/;
 const DAILY_LIMIT = /DART 오류: (020|021)\b/;
+/** 키 문제(사람이 고쳐야 함). 이것만 이어 받지 않는다 */
+const KEY_ERROR = /DART 오류: (010|011|012|901)\b/;
 
 /** 막힘(잠깐 연결이 안 됨). 이번 실행을 멈추고 1분쯤 뒤에 이어 받는다 */
 class BlockedError extends Error {}
@@ -181,21 +183,25 @@ export async function syncCompanies(gapMs = COMPANY_GAP_MS, budgetMs = DEFAULT_B
   });
 
   const base: CompanyProgress = progress ?? { isSample: source.isSample, total: 0, fetched: 0, withPhone: 0, lastFetchedAt: null, listedTotal: 0, listedFetched: 0 };
-  const dailyLimit = DAILY_LIMIT.test(error);
+  // 키 문제만 멈추고, 하루 한도는 다음 날 0시 10분에, 막힘 · 그 밖의 오류는 1분 뒤에 화면이 다시 부른다
+  const step = nextStep(error, KEY_ERROR, DAILY_LIMIT);
   return {
     ...base,
     ok: !error,
     done,
-    more: (!error || blocked) && (listed > 0 || remaining > 0 || !progress),
+    more: !step.stop && (listed > 0 || remaining > 0 || !progress || !!error),
     blocked,
-    message: listed
-      ? `회사 목록 ${listed.toLocaleString()}곳을 받았습니다. 이어서 상장사부터 연락처를 받습니다`
-      : dailyLimit
-        ? `${done.toLocaleString()}곳 받음. 오늘 받을 수 있는 횟수(약 2만 번)를 다 써서 멈췄습니다. 내일 다시 누르면 이어 받습니다(${remaining.toLocaleString()}곳 남음)`
+    waitMs: step.waitMs,
+    message: step.dailyLimit
+      ? `${done.toLocaleString()}곳 받음. 오늘 받을 수 있는 횟수(약 2만 번)를 다 써서 ${resumeAtText(step.waitMs)}에 이어 받습니다(${remaining.toLocaleString()}곳 남음, 창을 열어 두세요)`
+      : listed
+        ? `회사 목록 ${listed.toLocaleString()}곳을 받았습니다. 이어서 상장사부터 연락처를 받습니다`
         : blocked
           ? `${done.toLocaleString()}곳 받음. DART 가 잠시 응답하지 않아 1분 뒤 다시 시도합니다(${remaining.toLocaleString()}곳 남음)`
+          : step.stop
+            ? `${done.toLocaleString()}곳 받고 멈췄습니다(인증키를 확인해 주세요): ${error}`
           : error
-            ? `${done.toLocaleString()}곳 받고 멈췄습니다: ${error}`
+            ? `${done.toLocaleString()}곳 받음. 오류가 나서 1분 뒤 다시 시도합니다: ${error}`
             : !progress
               ? `${done.toLocaleString()}곳 받음. 현황을 읽지 못해 다음 번에 다시 확인합니다`
               : remaining > 0

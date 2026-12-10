@@ -89,6 +89,67 @@ export function buildRules(overrides: ProductOverride[] = [], extraWords: ExtraE
 /** 화면 설정 없이 기본 규칙만 */
 export const DEFAULT_RULES: NewsRules = buildRules();
 
+/**
+ * 환경설정(톱니바퀴) 뉴스 탭의 품목 한 줄. 환경설정의 getNewsSettings()(app/(app)/settings/_lib/public.ts)가 돌려주는 모양과 같다.
+ * 기본 품목 + news_product_overrides 위에 환경설정에서 바꾼 값을 덮은 "최종 값"이다 (2026-12-10 민지 요청).
+ */
+export type NewsSettingsProduct = {
+  product: string; // 품목 이름 (Product.ko 와 같음)
+  en: string | null; // 영문명
+  enabled: boolean; // 수집 여부
+  enTerms: string[]; // 켜진 해외 검색어
+  koQueries: string[]; // 켜진 국내 검색어
+  koExclude: string[]; // 켜진 국내 제외어
+  added: boolean; // 환경설정에서 새로 더한 품목
+};
+
+/**
+ * 지금 규칙의 품목을 환경설정 값으로 덮는다.
+ *   - 품목마다 켜고 끄기·해외 검색어·국내 검색어·국내 제외어를 환경설정 값으로 바꾼다 (더하는 게 아니라 최종 목록).
+ *   - 제목 단어는 기본 제목 단어에서 끈 국내 검색어를 빼고, 켜진 국내 검색어를 더한다.
+ *   - 환경설정에서 새로 더한 품목은 '직원이 더한 품목'처럼 넣는다.
+ *   - 공통 제외어는 환경설정에 없어서 뉴스 쪽 값을 그대로 쓴다.
+ */
+export function applyNewsSettings(rules: NewsRules, settings: NewsSettingsProduct[]): NewsRules {
+  const byProduct = new Map(settings.map((s) => [s.product, s]));
+  const products: Product[] = rules.products.map((p) => {
+    const s = byProduct.get(p.ko);
+    if (!s) return p;
+    const koQueries = unique(s.koQueries);
+    const turnedOff = new Set(p.koQueries.filter((q) => !koQueries.includes(q)));
+    return {
+      ...p,
+      enabled: s.enabled,
+      enTerms: unique(s.enTerms),
+      koQueries,
+      koTitleWords: unique([...p.koTitleWords.filter((w) => !turnedOff.has(w)), ...koQueries]),
+      koExclude: unique(s.koExclude),
+    };
+  });
+  const known = new Set(products.map((p) => p.ko));
+  for (const s of settings) {
+    if (!s.added || known.has(s.product)) continue;
+    const koWords = s.koQueries.length > 0 ? unique(s.koQueries) : [s.product];
+    products.push({
+      ko: s.product,
+      en: s.en ?? s.enTerms[0] ?? s.product,
+      enabled: s.enabled,
+      enTerms: unique(s.enTerms),
+      koQueries: koWords,
+      koTitleWords: koWords,
+      koExclude: unique(s.koExclude),
+      custom: true,
+    });
+  }
+  const activeProducts = products.filter((p) => p.enabled);
+  return {
+    ...rules,
+    products,
+    activeProducts,
+    productWords: unique(activeProducts.flatMap((p) => [...p.koTitleWords, ...p.enTerms])),
+  };
+}
+
 /** NewsData 검색어: `"caustic soda" OR "sodium hydroxide"` 모양. (100자 제한) */
 export function overseasQuery(product: Product): string {
   return product.enTerms.map((t) => (t.includes(" ") ? `"${t}"` : t)).join(" OR ");

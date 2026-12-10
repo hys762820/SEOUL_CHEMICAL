@@ -82,3 +82,20 @@ export function seoulHourMinute(now: Date = new Date()): { h: number; m: number 
   const p = parts(now.toISOString());
   return { h: Number(p.hour), m: Number(p.minute) };
 }
+
+/** "YYYY-MM-DD"(서울 날짜) → "12.12 (금)" */
+export function dateWithWeekday(date: string): string {
+  const w = "일월화수목금토"[new Date(`${date}T00:00:00Z`).getUTCDay()];
+  return `${shortDate(date)} (${w})`;
+}
+
+/** 두 서울 날짜("YYYY-MM-DD") 사이 날 수(b − a) */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}
+
+/** 오늘에서 며칠 뒤인지: 내일 · 모레 · N일 뒤 */
+export function daysAheadLabel(today: string, date: string): string {
+  const d = daysBetween(today, date);
+  return d === 1 ? "내일" : d === 2 ? "모레" : `${d}일 뒤`;
+}
