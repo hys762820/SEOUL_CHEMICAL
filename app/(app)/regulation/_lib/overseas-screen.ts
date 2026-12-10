@@ -34,9 +34,10 @@ import { MHLW_LABEL, MHLW_SITE_KO, MHLW_SOURCE } from "./jp-mhlw-view";
 import { NITE_LABEL, NITE_SITE_KO, NITE_SOURCE } from "./jp-nite-view";
 import { TW_TRADE_LABEL, TW_TRADE_SITE_KO, TW_TRADE_SOURCE } from "./tw-trade-view";
 import { TW_CUSTOMS_AD_PAGE, TW_CUSTOMS_LABEL, TW_CUSTOMS_SITE_KO, TW_CUSTOMS_SOURCE, twcCountriesKo, twcDutyKo } from "./tw-customs-view";
+import { TW_CHA_FOOD_RISK_LINE, TW_CHA_FOOD_RISK_PAGE, TW_CHA_LABEL, TW_CHA_SITE_KO, TW_CHA_SOURCE } from "./tw-cha-view";
 
 /** 서로 연결을 찾는 대만 출처(93·94단계) */
-const TW_LINK_SOURCES: readonly string[] = ["tw-moj", "tw-trade", "tw-customs"];
+const TW_LINK_SOURCES: readonly string[] = ["tw-moj", "tw-trade", "tw-customs", "tw-cha"];
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -132,6 +133,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   if (source === TW_TRADE_SOURCE) return Boolean(matchedTerms?.includes(TW_TRADE_LABEL.baseline) || matchedTerms?.includes(TW_TRADE_LABEL.sameCase));
   // 94단계 대만 세관: 기준 등록 줄, 국제무역서가 먼저 알린 같은 반덤핑 사건은 카드·메일·"새 문서"에 넣지 않는다
   if (source === TW_CUSTOMS_SOURCE) return Boolean(matchedTerms?.includes(TW_CUSTOMS_LABEL.baseline) || matchedTerms?.includes(TW_CUSTOMS_LABEL.sameCase));
+  // 96단계 대만 화학물질관리서: 기준 등록 줄, 환경부 공고로 이미 알린 같은 지정 소식은 카드·메일·"새 문서"에 넣지 않는다
+  if (source === TW_CHA_SOURCE) return Boolean(matchedTerms?.includes(TW_CHA_LABEL.baseline) || matchedTerms?.includes(TW_CHA_LABEL.sameCase));
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -152,6 +155,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [TW_TRADE_SOURCE]: { countryKo: "대만", siteKo: TW_TRADE_SITE_KO },
   // 94단계: 대만 財政部關務署(반덤핑·상계관세, 업무 공고, 규칙 개정 회신)
   [TW_CUSTOMS_SOURCE]: { countryKo: "대만", siteKo: TW_CUSTOMS_SITE_KO },
+  // 96단계: 대만 環境部化學物質管理署(지정 공고·초안·57종 식품안전 우려 물질 목록)
+  [TW_CHA_SOURCE]: { countryKo: "대만", siteKo: TW_CHA_SITE_KO },
 };
 
 export type OverseasPage = {
@@ -378,7 +383,7 @@ export async function loadOverseasPage(
   const twLinkedByUrl = new Map<string, NonNullable<OverseasRow["twLinked"]>>();
   const twUrls = (rawRows ?? []).filter((r) => TW_LINK_SOURCES.includes(String(r.source)) && r.url).map((r) => String(r.url));
   if (twUrls.length) {
-    const { data: tt, error: e5 } = await db.from(OVERSEAS_TABLE).select("source, title, title_ko, url, summary").in("source", [TW_TRADE_SOURCE, TW_CUSTOMS_SOURCE]).limit(1000);
+    const { data: tt, error: e5 } = await db.from(OVERSEAS_TABLE).select("source, title, title_ko, url, summary").in("source", [TW_TRADE_SOURCE, TW_CUSTOMS_SOURCE, TW_CHA_SOURCE]).limit(1000);
     if (!e5)
       for (const u of twUrls)
         twLinkedByUrl.set(
@@ -667,6 +672,12 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
       const text = `대만 세관: ${twcDutyKo(String(r.measure_name))} ${status}${r.rate ? ` ${String(r.rate).slice(0, 60)}` : ""}${inside ? ` (${inside})` : ""}`;
       for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url: TW_CUSTOMS_AD_PAGE }]);
     }
+  }
+  // 96단계 대만 57종 식품안전 우려 화학물질(우리 품목 줄만 기억, 켜진 줄): "대만: 식품안전 우려 물질(식품첨가물 관리)"
+  const cha = await db.from("regulation_overseas_measures").select("hs6").eq("source", TW_CHA_SOURCE).eq("is_active", true).limit(200);
+  if (!cha.error) {
+    const hsSet = new Set((cha.data ?? []).map((r) => String(r.hs6)));
+    for (const it of items.filter((i) => hsSet.has(String(i.hs6 ?? "").replace(/\D/g, "")))) out.set(it.no, [...(out.get(it.no) ?? []), { text: TW_CHA_FOOD_RISK_LINE, url: TW_CHA_FOOD_RISK_PAGE }]);
   }
   // 유해화학물질 지정 고시(50단계 3): 해제되지 않은 마지막 지정 한 줄씩 "국내 지정 고시(인체등유해성물질): 인체급성유해성 25% … · 제2026-16호, …"
   const dz = await db

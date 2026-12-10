@@ -17,6 +17,7 @@ import { MHLW_ALL_CHEM, MHLW_SOURCE, mhlwSummaryText } from "../_lib/jp-mhlw-vie
 import { NITE_SOURCE } from "../_lib/jp-nite-view";
 import { TW_TRADE_SOURCE } from "../_lib/tw-trade-view";
 import { TW_CUSTOMS_SOURCE } from "../_lib/tw-customs-view";
+import { TW_CHA_SOURCE } from "../_lib/tw-cha-view";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -427,6 +428,14 @@ export function OverseasDetail({
       {/* 94단계 대만 세관: 사건 물품·대상국·상태·최근 공고·세율·기간(HS 는 원문 공고에서), 업무 공고·규칙 회신 */}
       {r.source === TW_CUSTOMS_SOURCE && r.summary && (
         <DetailSection title="대만 세관 자료">
+          <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+            {r.summary}
+          </p>
+        </DetailSection>
+      )}
+      {/* 96단계 대만 화학물질관리서: 공고·발표 날짜, 대상 물질 안내(첨부), 57종 목록 줄 내용 */}
+      {r.source === TW_CHA_SOURCE && r.summary && (
+        <DetailSection title="화학물질관리서 자료">
           <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
             {r.summary}
           </p>
