@@ -455,7 +455,8 @@ export async function collectBasisAmounts(client: G2bClient, db: Db, source: str
  * from 을 주면 그날부터 7일 치를, 주지 않으면 지금까지 최근 7일 치를 받는다.
  * 권한 확인은 부르는 쪽(서버 액션, 예약 실행 경로)에서 먼저 한다.
  */
-export async function collectBids(options: { from?: Date } = {}): Promise<CollectSummary> {
+export async function collectBids(options: { from?: Date; /** 예약 실행이면 true. 기록 이름을 '자동 수집'으로 남긴다 */ auto?: boolean } = {}): Promise<CollectSummary> {
+  const usageLabel = options.auto ? "자동 수집" : "지금 수집";
   const startedAt = new Date();
   const client = getG2bClient();
   const source = client.mode === "real" ? "g2b" : "sample";
@@ -499,9 +500,9 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     );
 
     const period = `${formatDate(from.toISOString())}~${formatDate(to.toISOString())}`;
-    const note = `${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}${summarized.skipped > 0 ? `(공고서 없음 ${summarized.skipped}건)` : ""}${analysis}`;
+    const note = `${options.auto ? "예약 실행. " : ""}${client.mode === "sample" ? "샘플 구현으로 실행. " : ""}공고일 ${period}, 품목 ${items.length}개, 새 공고 ${newNotices}건, 개찰 결과 ${openings}건, 낙찰자 확정 ${winners}건, 품목별 수량 ${itemized}건, 참가 제한 ${limited}건, 기초금액 ${based}건, 자동 요약 ${summarized.made}건${summarized.failed > 0 ? `(실패 ${summarized.failed}건)` : ""}${summarized.skipped > 0 ? `(공고서 없음 ${summarized.skipped}건)` : ""}${analysis}`;
     await recordCollectionRun({ source: BID_SOURCE, startedAt, success: true, itemCount: list.length, note });
-    await recordUsage("g2b", "지금 수집", client.callCount());
+    await recordUsage("g2b", usageLabel, client.callCount());
 
     return {
       ok: true,
@@ -513,8 +514,8 @@ export async function collectBids(options: { from?: Date } = {}): Promise<Collec
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "알 수 없는 오류";
-    await recordCollectionRun({ source: BID_SOURCE, startedAt, success: false, error: message, note: client.mode === "sample" ? "샘플 구현으로 실행" : undefined });
-    await recordUsage("g2b", "지금 수집(실패)", client.callCount());
+    await recordCollectionRun({ source: BID_SOURCE, startedAt, success: false, error: message, note: [options.auto ? "예약 실행" : "", client.mode === "sample" ? "샘플 구현으로 실행" : ""].filter(Boolean).join(". ") || undefined });
+    await recordUsage("g2b", `${usageLabel}(실패)`, client.callCount());
     return { ok: false, mode: client.mode, notices: 0, newNotices: 0, openings: 0, message: `수집에 실패했습니다: ${message}` };
   }
 }

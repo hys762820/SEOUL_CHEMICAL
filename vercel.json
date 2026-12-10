@@ -35,6 +35,18 @@
       "timezone": "Asia/Seoul",
       "path": "/api/cron/quote-companies",
       "requestMethod": "GET"
+    },
+    "bid-collect": {
+      "schedule": "0 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/bid-collect",
+      "requestMethod": "GET"
+    },
+    "bid-backfill": {
+      "schedule": "30 * * * *",
+      "timezone": "Asia/Seoul",
+      "path": "/api/cron/bid-backfill",
+      "requestMethod": "GET"
     }
   }
 }

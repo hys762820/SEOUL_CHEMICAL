@@ -1,7 +1,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { formatDate } from "./format";
 import { bidPriceInput, NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
-import { getBidTonPrice, type PriceInput } from "./price";
+import { getBidTonPrice, toTons, type PriceInput } from "./price";
 import { currentSource } from "./queries";
 import { fetchAll, median } from "./trend";
 
@@ -112,8 +112,9 @@ type NoticeLite = {
   unit: string | null;
   unit_price: number | null;
   matched_item_id: number | null;
+  contract_method: string | null;
 };
-const NOTICE_COLUMNS = "id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id";
+const NOTICE_COLUMNS = "id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, contract_method, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id";
 
 export type BidContext = { notice: NoticeLite; input: PriceInput; itemId: number | null };
 
@@ -188,6 +189,8 @@ export type CompanyBid = {
   noticeName: string;
   instName: string | null;
   itemId: number | null;
+  /** 공고의 계약방법(수의계약, 제한경쟁 등). 공고를 못 찾으면 null */
+  contractMethod: string | null;
   openedAt: string | null;
   bidderCount: number | null;
   /** 개찰 순위. 낙찰하한선 미달 등 무효 투찰은 null */
@@ -200,6 +203,8 @@ export type CompanyBid = {
   tonPrice: number | null;
   /** 같은 개찰의 낙찰 단가 */
   winnerTonPrice: number | null;
+  /** 공고의 톤수. 담당자가 확인한 값이 있으면 그것, 없으면 수량 칸에서 계산. 알 수 없으면 null */
+  tons: number | null;
 };
 
 type RankWithResult = {
@@ -237,6 +242,7 @@ export async function loadCompanyBids(bizNo: string): Promise<CompanyBid[]> {
       noticeName: context?.notice.notice_name ?? result.notice_no,
       instName: context?.notice.demand_inst_name ?? null,
       itemId: context?.itemId ?? null,
+      contractMethod: context?.notice.contract_method ?? null,
       openedAt: result.opened_at,
       bidderCount: result.bidder_count,
       rank: row.rank,
@@ -246,6 +252,7 @@ export async function loadCompanyBids(bizNo: string): Promise<CompanyBid[]> {
       won: !!result.winner_biz_no && result.winner_biz_no === bizNo,
       tonPrice: context ? tonOf(row.bid_amount, context.input) : null,
       winnerTonPrice: context ? tonOf(result.winner_amount, context.input) : null,
+      tons: context ? (context.input.confirmedTons ?? toTons(context.input.quantity, context.input.unit)) : null,
     });
   }
   return bids.sort((a, b) => ((a.openedAt ?? "") < (b.openedAt ?? "") ? 1 : -1));
