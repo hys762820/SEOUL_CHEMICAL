@@ -9,7 +9,8 @@
 // 서버에서만 쓴다(secret 키로 DB 를 읽는다).
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { SUMMARY_CARD_LINKS, parseView, viewHref } from "../_components/view";
+import { SCREEN_CARD_LINKS, parseView, viewHref } from "../_components/view";
+import { changedTotal, screenCardCount, type ScreenCardKey } from "./summary-card-counts";
 import type { ViewState } from "../_components/view";
 import { seoulDate } from "./alert";
 import { loadAntidumpingView } from "./antidumping-screen";
@@ -30,8 +31,9 @@ import { DESIGNATION_OR, designationShort } from "./designation-view";
 // ---------- 1. 요약 카드 ----------
 
 export type RegulationSummaryCard = {
-  key: "regulation" | "law" | "overseas";
-  title: string; // "규제 변경" / "법령 변경" / "새 해외 문서"
+  /** 109단계: 규제 화면 맨 위 카드와 같은 4개(예전 "regulation" | "law" | "overseas") */
+  key: ScreenCardKey;
+  title: string; // "국내 변경" / "위험물·유해화학물질 지정" / "HS 코드 변경" / "새 해외 문서"
   count: number;
   basis: string; // "최근 7일"
   href: string; // 규제 화면 그 탭(카드를 눌렀을 때와 같은 주소)
@@ -39,6 +41,11 @@ export type RegulationSummaryCard = {
 
 export type RegulationSummary = {
   cards: RegulationSummaryCard[];
+  /**
+   * 109단계: 최근 7일 바뀐 건수 합계(겹치지 않게 = 국내 변경 + 새 해외 문서). 지정·HS 카드는 국내 변경 안의 일부라
+   * 카드 숫자를 모두 더하면 같은 줄이 두 번 세어진다 → 합계는 이 값을 쓴다.
+   */
+  total: number;
   /** 자동 확인이 3일 이상 이어서 실패한 출처가 있는지(규제 화면 오른쪽 아래 알림과 같은 기준) */
   checkFailing: boolean;
   /** 실패 중인 출처 이름(화면에 보이는 이름, 겹치면 하나) */
@@ -46,8 +53,9 @@ export type RegulationSummary = {
 };
 
 /**
- * 홈 화면용 카드 3개(규제 변경·법령 변경·새 해외 문서, 최근 7일, 서울 날짜). 규제 화면 맨 위 카드(국내 변경·품목 분류 변경·새 해외 문서,
- * 2026-12-07 51단계)와 나누는 방식이 다르다: 국내 변경 = 여기 규제 변경 + 법령 변경, 새 해외 문서는 같은 숫자.
+ * 홈 화면용 카드 4개(최근 7일, 서울 날짜). 109단계(2026-12-11)부터 규제 화면 맨 위 카드와 같다:
+ * 국내 변경 · 위험물·유해화학물질 지정 · HS 코드 변경 · 새 해외 문서(이름·주소 view.ts SCREEN_CARD_LINKS, 숫자 summary-card-counts.ts screenCardCount).
+ * 지정·HS 는 국내 변경 안의 일부라 합계는 total(국내 변경 + 새 해외 문서)을 쓴다.
  */
 export async function getRegulationSummary(): Promise<RegulationSummary> {
   const db = createSupabaseAdminClient();
@@ -55,17 +63,16 @@ export async function getRegulationSummary(): Promise<RegulationSummary> {
   const [settings, lawItems, runs] = await Promise.all([loadItemSettings(db), loadLawItems(db), loadRecentRuns(db)]);
   const [summary, overseas] = await Promise.all([loadSummary(db, alertsOffItemNos(settings), today, lawItems), loadOverseasSummary(db, today)]);
   const base = parseView({});
-  const count = { regulation: summary.changedRegulations, law: summary.changedLaws, overseas: overseas.count };
-  const days = { regulation: SUMMARY_DAYS, law: SUMMARY_DAYS, overseas: OVERSEAS_NEW_DAYS };
   const streaks = alertingStreaks(runs);
   return {
-    cards: SUMMARY_CARD_LINKS.map((c) => ({
+    cards: SCREEN_CARD_LINKS.map((c) => ({
       key: c.key,
       title: c.title,
-      count: count[c.key],
-      basis: `최근 ${days[c.key]}일`,
+      count: screenCardCount(c.key, summary, overseas.count),
+      basis: `최근 ${c.key === "overseas" ? OVERSEAS_NEW_DAYS : SUMMARY_DAYS}일`,
       href: viewHref(base, c.link),
     })),
+    total: changedTotal(summary, overseas.count),
     checkFailing: streaks.length > 0,
     failingSources: [...new Set(streaks.map((s) => s.label))],
   };
