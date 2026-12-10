@@ -125,7 +125,7 @@ export function ItemDetailView({
   laws: number;
   adLines: string[];
   adGazette: { text: string; url: string } | null;
-  lawLines: { text: string; url: string }[];
+  lawLines: { text: string; url: string; more?: string[] }[];
   overseasCount: number;
 }) {
   const { item } = d;
@@ -481,10 +481,22 @@ export function ItemDetailView({
 }
 
 /** 해외 칸 한 줄: 글자 + 원문 ↗(주소가 있을 때만) */
-function OverseasLine({ l }: { l: { text: string; url: string } }) {
+function OverseasLine({ l }: { l: { text: string; url: string; more?: string[] } }) {
   return (
     <li className="flex items-baseline justify-between gap-3 border-b border-line-soft py-1.5 text-[13.5px] text-ink last:border-0">
-      <span className="min-w-0 break-words">{l.text}</span>
+      <span className="min-w-0 break-words">
+        {l.text}
+        {/* 98단계 EU 식품첨가물: 요약 줄은 앞 2개 분류만, 전체 분류 이름은 펼쳐서 */}
+        {l.more && l.more.length > 0 && (
+          <More label={`식품 분류 전체 ${l.more.length}개 보기`}>
+            <ul lang="en" className="list-disc pl-5 text-[12.5px] text-muted">
+              {l.more.map((m, i) => (
+                <li key={`${i}-${m}`}>{m}</li>
+              ))}
+            </ul>
+          </More>
+        )}
+      </span>
       {l.url && (
         <a href={l.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[12px] font-semibold whitespace-nowrap text-brand-sky hover:underline">
           원문 ↗<span className="sr-only"> (새 창에서 열림)</span>

@@ -9,6 +9,7 @@ import { TW_TRADE_SOURCE_LINE } from "../_lib/tw-trade-view";
 import { TW_CUSTOMS_SOURCE_LINE } from "../_lib/tw-customs-view";
 import { TW_CHA_SOURCE_LINE } from "../_lib/tw-cha-view";
 import { JP_CAA_SOURCE_LINE } from "../_lib/jp-caa-view";
+import { EUFA_SOURCE_LINE } from "../_lib/eu-food-additives-view";
 
 const sources = [
   ["관세청 · HS부호(2026)", "https://www.data.go.kr/data/15049722/fileData.do"],
@@ -48,6 +49,7 @@ const sources = [
   ["인도 · The Gazette of India", "https://egazette.gov.in/"],
   ["EU · Publications Office(CELLAR)", "https://op.europa.eu/"],
   ["EU · European Commission, Access2Markets", "https://trade.ec.europa.eu/access-to-markets/en/home"],
+  ["EU · Food and Feed Information Portal Database(식품첨가물)", "https://ec.europa.eu/food/food-feed-portal/screen/food-additives/search"],
   ["캐나다 · Department of Justice", "https://laws-lois.justice.gc.ca/"],
   ["대만 · 法務部 全國法規資料庫", "https://law.moj.gov.tw/"],
   ["대만 · 經濟部國際貿易署 公告訊息", "https://www.trade.gov.tw/Pages/List.aspx?nodeID=39"],
@@ -66,15 +68,15 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
  * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
  * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
  */
-type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra" | "vn-draft" | "vn-vbpl" | "jp-customs" | "jp-maff" | "jp-mhlw" | "jp-nite" | "tw-trade" | "tw-customs" | "tw-cha" | "jp-caa";
-const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "vn-draft", "vn-vbpl", "jp", "jp-customs", "jp-maff", "jp-mhlw", "jp-nite", "jp-caa", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "ca", "tw", "tw-trade", "tw-customs", "tw-cha"];
+type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra" | "vn-draft" | "vn-vbpl" | "jp-customs" | "jp-maff" | "jp-mhlw" | "jp-nite" | "tw-trade" | "tw-customs" | "tw-cha" | "jp-caa" | "eu-food-additives";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "vn-draft", "vn-vbpl", "jp", "jp-customs", "jp-maff", "jp-mhlw", "jp-nite", "jp-caa", "au", "us", "us-itc", "uk", "uk-govuk", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "eu-food-additives", "ca", "tw", "tw-trade", "tw-customs", "tw-cha"];
 
 export function licenseGroup(source: string): LicenseGroup | null {
   const map: Record<string, LicenseGroup> = {
     "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
     "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
     "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk", "in-egazette": "in-egazette",
-    "vn-congbao": "vn-congbao", "in-bis": "in-bis", "vn-chinhphu-draft": "vn-draft", "vn-vbpl": "vn-vbpl", "jp-customs": "jp-customs", "jp-maff": "jp-maff", "jp-mhlw": "jp-mhlw", "jp-nite": "jp-nite", "tw-trade": "tw-trade", "tw-customs": "tw-customs", "tw-cha": "tw-cha", "jp-caa": "jp-caa",
+    "vn-congbao": "vn-congbao", "in-bis": "in-bis", "vn-chinhphu-draft": "vn-draft", "vn-vbpl": "vn-vbpl", "jp-customs": "jp-customs", "jp-maff": "jp-maff", "jp-mhlw": "jp-mhlw", "jp-nite": "jp-nite", "tw-trade": "tw-trade", "tw-customs": "tw-customs", "tw-cha": "tw-cha", "jp-caa": "jp-caa", "eu-food-additives": "eu-food-additives",
   };
   return map[source] ?? null;
 }
@@ -126,6 +128,14 @@ function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedO
       return (
         <>
           {TW_TRADE_SOURCE_LINE} <Link href="https://www.trade.gov.tw/pages/detail.aspx?nodeid=4247&pid=723446">政府網站開放資料宣告</Link>.
+        </>
+      );
+    case "eu-food-additives":
+      // 98단계(2026-12-10): 집행위 legal notice "© European Union … CC BY 4.0 … appropriate credit is given and changes are indicated"
+      return (
+        <>
+          {EUFA_SOURCE_LINE} <Link href="https://commission.europa.eu/legal-notice_en">Legal notice</Link> ·{" "}
+          <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link>.
         </>
       );
     case "jp-caa":

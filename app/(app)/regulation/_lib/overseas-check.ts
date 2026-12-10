@@ -91,6 +91,8 @@ import { TW_CHA_RUN_SOURCE, runTwChaCheck, type TwChaRunResult } from "./tw-cha"
 import { createTwChaReal } from "../_adapters/overseas/tw-cha";
 import { JP_CAA_RUN_SOURCE, runJpCaaCheck, type JpCaaRunResult } from "./jp-caa";
 import { createJpCaaReal } from "../_adapters/overseas/jp-caa";
+import { EUFA_RUN_SOURCE, runEufaCheck, type EufaRunResult } from "./eu-food-additives";
+import { createEufaReal } from "../_adapters/overseas/eu-food-additives";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -320,7 +322,7 @@ export type SiteRun = {
   bodyItems?: ListItem[];
 };
 
-export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null; /** 일본 농림수산성 비료 고시(90단계) */ maff?: MaffRunResult | null; /** 일본 후생노동성 직장 화학물질(91단계) */ mhlw?: MhlwRunResult | null; /** 일본 NITE-CHRIP(92단계) */ nite?: NiteRunResult | null; /** 대만 국제무역서 공고(93단계) */ twTrade?: TwTradeRunResult | null; /** 대만 關務署(94단계) */ twCustoms?: TwCustomsRunResult | null; /** 대만 화학물질관리서(96단계) */ twCha?: TwChaRunResult | null; /** 일본 소비자청 식품첨가물(97단계) */ jpCaa?: JpCaaRunResult | null };
+export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null; /** 일본 농림수산성 비료 고시(90단계) */ maff?: MaffRunResult | null; /** 일본 후생노동성 직장 화학물질(91단계) */ mhlw?: MhlwRunResult | null; /** 일본 NITE-CHRIP(92단계) */ nite?: NiteRunResult | null; /** 대만 국제무역서 공고(93단계) */ twTrade?: TwTradeRunResult | null; /** 대만 關務署(94단계) */ twCustoms?: TwCustomsRunResult | null; /** 대만 화학물질관리서(96단계) */ twCha?: TwChaRunResult | null; /** 일본 소비자청 식품첨가물(97단계) */ jpCaa?: JpCaaRunResult | null; /** EU 식품첨가물 DB(98단계) */ eufa?: EufaRunResult | null };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -1598,6 +1600,22 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         })
       : null;
 
+  // EU 식품첨가물 DB(98단계): 월요일(또는 지난번 받은 지 7일·실패 다음 날)만 전체 목록 1요청(상한 120초), 다른 날은 요청 0. migration 전이면 저장·기록 없이 건너뜀(eu-food-additives.ts)
+  const eufaTask: Promise<EufaRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runEufaCheck({
+          db,
+          adapter: createEufaReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: EUFA_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`EU 식품첨가물 DB 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
   const runs = await Promise.all(
     sites.map((s) =>
       collectSite(
@@ -1733,6 +1751,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   const twCustoms = twCustomsTask ? await twCustomsTask : null;
   const twCha = twChaTask ? await twChaTask : null;
   const jpCaa = jpCaaTask ? await jpCaaTask : null;
+  const eufa = eufaTask ? await eufaTask : null;
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
   const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
   log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
@@ -1773,7 +1792,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       log(errText(e));
     }
   }
-  return { runs, seconds, startedAt, since, vbpl, customs, maff, mhlw, nite, twTrade, twCustoms, twCha, jpCaa };
+  return { runs, seconds, startedAt, since, vbpl, customs, maff, mhlw, nite, twTrade, twCustoms, twCha, jpCaa, eufa };
 }
 
 /**

@@ -36,6 +36,7 @@ import { TW_TRADE_LABEL, TW_TRADE_SITE_KO, TW_TRADE_SOURCE } from "./tw-trade-vi
 import { TW_CUSTOMS_AD_PAGE, TW_CUSTOMS_LABEL, TW_CUSTOMS_SITE_KO, TW_CUSTOMS_SOURCE, twcCountriesKo, twcDutyKo } from "./tw-customs-view";
 import { TW_CHA_FOOD_RISK_LINE, TW_CHA_FOOD_RISK_PAGE, TW_CHA_LABEL, TW_CHA_SITE_KO, TW_CHA_SOURCE } from "./tw-cha-view";
 import { JP_CAA_LABEL, JP_CAA_SITE_KO, JP_CAA_SOURCE } from "./jp-caa-view";
+import { EUFA_LABEL, EUFA_RUN_SOURCE, EUFA_SCREEN_URL, EUFA_SITE_KO, EUFA_SOURCE, eufaFullCategoriesFromNote } from "./eu-food-additives-view";
 
 /** 서로 연결을 찾는 대만 출처(93·94단계) */
 const TW_LINK_SOURCES: readonly string[] = ["tw-moj", "tw-trade", "tw-customs", "tw-cha"];
@@ -138,6 +139,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   if (source === TW_CHA_SOURCE) return Boolean(matchedTerms?.includes(TW_CHA_LABEL.baseline) || matchedTerms?.includes(TW_CHA_LABEL.sameCase));
   // 97단계 일본 소비자청: 기준 등록 줄, 같은 무렵 e-Gov 같은 개정 줄이 있으면 카드·메일·"새 문서"에 넣지 않는다(메일 한 번)
   if (source === JP_CAA_SOURCE) return Boolean(matchedTerms?.includes(JP_CAA_LABEL.baseline) || matchedTerms?.includes(JP_CAA_LABEL.sameEgov));
+  // 98단계 EU 식품첨가물 DB: 같은 근거 규정의 eu-cellar 개정 줄이 있으면 카드·메일·"새 문서"에 넣지 않는다(메일 한 번)
+  if (source === EUFA_SOURCE) return Boolean(matchedTerms?.includes(EUFA_LABEL.baseline) || matchedTerms?.includes(EUFA_LABEL.sameCase));
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -162,6 +165,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [TW_CHA_SOURCE]: { countryKo: "대만", siteKo: TW_CHA_SITE_KO },
   // 97단계: 일본 消費者庁 식품첨가물(「第2 添加物」 개정 고시·기존첨가물 명부·통지)
   [JP_CAA_SOURCE]: { countryKo: "일본", siteKo: JP_CAA_SITE_KO },
+  // 98단계: EU 식품·사료 포털 식품첨가물 DB(우리 E번호·그룹 사용 조건 변경)
+  [EUFA_SOURCE]: { countryKo: "EU", siteKo: EUFA_SITE_KO },
 };
 
 export type OverseasPage = {
@@ -623,8 +628,10 @@ export async function overseasMailSince(db: SupabaseClient, now: Date): Promise<
  * 미국 무역위원회 조사(46단계)도 사건마다 한 줄: "미국: 과망간산칼륨 중국산 반덤핑 6차 재검토 진행 중(2026-11-02~)".
  * 진행 중이거나 최근 5년 안에 시작·결정된 사건만(5년 재검토 주기, 그보다 오래된 사건은 해외 규제 탭 묶음에서만 보인다).
  */
-export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, { text: string; url: string }[]>> {
-  const out = new Map<number, { text: string; url: string }[]>();
+/** more = 펼쳐서 볼 전체 목록(98단계 EU 식품첨가물 분류 이름). 없으면 줄 한 줄만 */
+export type OverseasLawLine = { text: string; url: string; more?: string[] };
+export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, OverseasLawLine[]>> {
+  const out = new Map<number, OverseasLawLine[]>();
   const { data, error } = await db.from("regulation_overseas_laws").select("source, title, url, item_hits").order("law_id");
   if (!error) {
     for (const r of data ?? []) {
@@ -676,6 +683,23 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
       const inside = [origins ? `${origins}산` : "", period].filter(Boolean).join(", ");
       const text = `대만 세관: ${twcDutyKo(String(r.measure_name))} ${status}${r.rate ? ` ${String(r.rate).slice(0, 60)}` : ""}${inside ? ` (${inside})` : ""}`;
       for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url: TW_CUSTOMS_AD_PAGE }]);
+    }
+  }
+  // 98단계 EU 식품첨가물(우리 E번호·그 그룹, 켜진 줄): "EU 식품첨가물 E 524 허용(식품 분류 7개)" / "EU 식품첨가물 그룹 조건(Group I)(식품 분류 68개)"
+  // 요약 줄은 앞 2개 이름만(goods_desc), 전체 분류 이름은 최신 상태 note 에서 펼침으로(새로 저장하지 않음)
+  const eufa = await db.from("regulation_overseas_measures").select("hs6, measure_type, measure_name, goods_desc, regulation_id").eq("source", EUFA_SOURCE).eq("is_active", true).order("measure_type").limit(500);
+  if (!eufa.error) {
+    const st = eufa.data?.length
+      ? await db.from("collection_runs").select("note").eq("source", EUFA_RUN_SOURCE).like("note", "% | STATE:%").order("started_at", { ascending: false }).limit(1)
+      : null;
+    const full = eufaFullCategoriesFromNote(st?.error ? null : st?.data?.[0]?.note);
+    for (const r of eufa.data ?? []) {
+      const name = String(r.measure_name ?? "");
+      const what = r.measure_type === "그룹 조건" ? name : `${name.match(/^E\s*\d+[a-z]?(?:\s*\([ivx]+\))?/i)?.[0] ?? name} 허용`;
+      const text = `EU 식품첨가물 ${what}(${String(r.goods_desc ?? "")})`;
+      const more = full[String(r.regulation_id ?? "")] ?? [];
+      const line: OverseasLawLine = more.length ? { text, url: EUFA_SCREEN_URL, more } : { text, url: EUFA_SCREEN_URL };
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), line]);
     }
   }
   // 96단계 대만 57종 식품안전 우려 화학물질(우리 품목 줄만 기억, 켜진 줄): "대만: 식품안전 우려 물질(식품첨가물 관리)"

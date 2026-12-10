@@ -181,7 +181,8 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   } else if (source === "eu-cellar" && !raw && /^Corrigendum\b/i.test(title.trim())) {
     // 종류 칸이 빈 채로 저장된 EU 정정문(2026-12-04 이전 저장분)도 제목으로 "정정문"
     raw = "Corrigendum";
-  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || source === "vn-chinhphu-draft" || source === "vn-vbpl" || source === "jp-customs" || source === "jp-maff" || source === "jp-mhlw" || source === "jp-nite" || source === "tw-trade" || source === "tw-customs" || source === "tw-cha" || source === "jp-caa" || isKotraSource(source)) {
+  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || source === "vn-chinhphu-draft" || source === "vn-vbpl" || source === "jp-customs" || source === "jp-maff" || source === "jp-mhlw" || source === "jp-nite" || source === "tw-trade" || source === "tw-customs" || source === "tw-cha" || source === "jp-caa" || source === "eu-food-additives" || isKotraSource(source)) {
+    // 98단계 EU 식품첨가물 DB: "EU 식품첨가물 사용 조건 변경"
     // 97단계 일본 소비자청: "일본 식품첨가물 기준 개정"·"일본 식품첨가물 지정"·"일본 기존첨가물 삭제"·"일본 식품첨가물 공정서"·"일본 식품첨가물 통지"
     // 96단계 대만 화학물질관리서: "대만 독성화학물질 지정"·"대만 관심화학물질 지정"·"대만 화학물질 공고"·"대만 화학물질 규칙 초안"·"대만 식품안전 우려 물질 목록 변경"
     // 94단계 대만 세관: "대만 반덤핑 조사·부과·연장·종료"·"대만 상계관세 …"·"대만 세관 공고"·"대만 세관 규칙 초안"(한국어 종류만)

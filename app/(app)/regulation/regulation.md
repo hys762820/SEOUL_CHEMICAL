@@ -265,6 +265,43 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-10(98단계) EU 식품·사료 포털 식품첨가물 DB: 우리 E번호·그 그룹 사용 조건 변경**(source `eu-food-additives`) — 코드·화면·06:30 연결. 개발 DB 에는 2026-12-10 15:49(서울) migration·첫 기준(기억 34줄·실행 기록 1, 줄 0)이 이미 들어가 있음(아래).
+  - 막힘 확인(우리 UA, 2026-12-10): ec.europa.eu robots.txt 의 food 쪽 금지는 `/food/archive/` 뿐. 검색 화면 200(Angular 앱).
+  - 이용조건(commission.europa.eu/legal-notice_en "Copyright notice"): "© European Union, 1995-2026 The Commission's reuse policy is implemented by the Commission Decision of 12 December 2011 on the reuse of Commission documents.
+    Unless otherwise indicated …, content owned by the EU on this website is licensed under the Creative Commons Attribution 4.0 International (CC BY 4.0) licence. This means that reuse is allowed, provided appropriate credit is given and changes are indicated."
+    DB 화면에 따로 적힌 조건 없음. 출처 줄(`eu-food-additives-view.ts`): "© European Union, 1995-2026. EU 식품·사료 정보 포털 식품첨가물 데이터베이스(…). CC BY 4.0. E번호·사용 조건을 옮기고 한국어로 정리했습니다(변경함)."
+  - **데이터 주소(공식 문서가 있는 API 가 아니라 화면이 부르는 데이터, 43단계 Access2Markets 와 같은 성격 — 화면에는 쓰지 않음)**: 기본 주소는 화면 설정 `assets/env-json-config.json` → `https://ec.europa.eu/food/food-feed-portal/backend/api`.
+    전체 목록 `/policy-items?foodDomain=fin&authorisationType=fad_auth`(GET, 특별한 헤더 없음, 413개 = 첨가물 377·그룹 36, 12.6MB, 처음 30초·뒤에는 5초). 상세 `/policy-items/{policyItemCode}`(33KB, 이 단계는 쓰지 않음).
+    모양: "값 이름(valueIdentifier)·값·하위 값" 나무. eNumber·displayName·identifyingName·synonyms·memberOfFADGroup·conditionsOfUse(foodCategoryId·restriction(type FAD_RT_QS/FAD_RT_ML·value·unit·comment)·각주·restrictionsSourceLegislationID)·legislation(번호·제목).
+    **DB 에 CAS 칸이 없고 예전 값도 남지 않는다**(지금 값과 칸별 lastModificationDate 만). 전체 수정일은 상태 칸 정리로도 바뀌어 쓰지 않는다.
+  - **E번호 찾는 방법(담당자 결정)**: 우리 영어 이름(itemOverseasTerms "en") → `eu-food-additives.ts normEn`(영국식 철자 sulphite·sulphate, d-/l- 빼기, carboxymethyl → carboxy methyl) + 복수형("+s") + 이름 규칙 `EN_ADDITIVE_RULES`
+    (sodium bicarbonate·sodium hydrogen carbonate → sodium carbonates, sodium tripolyphosphate → triphosphates, monobasic potassium phosphate 등 → potassium phosphates)을 DB 첨가물(그룹 아님)의 displayName·identifyingName·synonyms 와 비교. 품목 번호에 고정하지 않음(추가 품목도 같은 규칙).
+    2026-12-10 결과 15품목 → 13 E번호: E509(1)·E338(4)·E524(5)·E511(10)·E252(18)·E422(19)·E464(28)·E500 Sodium carbonates(8·21)·E222(11)·E517(7)·E451(13)·E466(26)·E576(14)·E261(9)·E340(25).
+    못 찾음: 요소·염화나트륨·과탄산소다·과망간산류·티오황산나트륨·질산칼슘·개미산나트륨·포도당(첨가물 아님), 염화암모늄(E510)·MAP·DAP(E342) — eNumber 값으로도 fad_auth 413개에 없음, 사료 첨가물(fed_auth)은 이 식품 영역에서 빈 응답(담당자 확인 요청).
+    E 500 (ii)는 DB 이름이 "Sodium hydrogenate carbonate"이고 그룹이 없어, 탄산수소나트륨은 조건이 붙은 E 500 Sodium carbonates 로 연결.
+  - **받는 날(담당자 결정)**: 월요일(서울) 06:30 전체 목록 1요청 + 식품 분류 이름 목록 1요청(2.5초 뒤), 다른 요일 요청 0(로그 한 줄, 실행 기록 없음). 받기 상한 120초. 실패하면 지난 지문은 그대로 두고 상태에 retry → 다음 날 다시. 지난번 받은 지 7일이 넘어도 받음. 첫 실행은 월요일까지 기다림.
+  - **기억(담당자 결정)**: 우리 E번호와 그 E번호가 속한 그룹(memberOfFADGroup)의 사용 조건 → `regulation_overseas_measures`(source eu-food-additives, measure_type "식품첨가물 허용"/"그룹 조건", regulation_id = policyItemCode)
+    → 품목 상세 '현재 적용 규제' "EU 식품첨가물 E 524 허용(식품 분류 7개)" / "EU 식품첨가물 그룹 조건(Group I)(식품 분류 68개)". 2026-12-10 그룹 6개: Group I·E 220-228 아황산·E 251-252 질산염·E 338-452 인산염·E 500-504 탄산염·E 524-528 수산화물.
+  - **바뀐 날만 줄(담당자 결정)**: 사용 조건 칸(식품 분류·제한값·단위·각주·근거 규정)만으로 만든 줄 글의 지문(전체 수정일은 안 씀)이 바뀐 E번호·그룹 → "EU 식품첨가물 사용 조건 변경"(상세 빠진 조건·새 조건·근거 규정, 원문 = DB 상세 화면).
+    예전 조건 줄은 상태 note 에 기억(약 62KB, 주 1번). 처음 기억하는 E번호(새 품목 등)는 줄 없음. 식품 분류 이름(담당자 결정): 받는 날 `/food_categories?domain_code=fad`(화면 코드 getRefDataFoodCategories 가 쓰는 주소) 1요청 → 우리 조건에 나오는 분류만 상태 note `cats`(id → "분류 번호 영어 이름")에 기억.
+    상세·'현재 적용 규제'·변경 줄에 "식품 분류 1.4 Flavoured …"로 보임(`parse.ts displayLine`). 이름을 못 찾은 번호만 "식품 분류(이름 확인 안 됨)". 이름 목록 받기가 실패하면 지난번 이름으로(감시는 계속).
+    영어 이름은 `refDataFoodCategoryEN`(없으면 `refDataFoodCategoryKey`), 밑줄은 띄어쓰기로(영어 이름 칸에도 "Flavoured_drinks" 같은 것이 있음). 지문·기억 줄(lines)은 분류 id 그대로라 분류 이름만 바뀐 것은 변경 줄이 되지 않는다.
+  - '현재 적용 규제' 요약 줄(담당자 결정, `eu-food-additives-view.ts eufaCategorySummary`): "식품 분류 N개: 이름1, 이름2 외 N-2개" — 분류 번호 순 앞 2개만, 이름 하나는 40자에서 자르고 "…",
+    이름을 중간에서 자른 채 다음 이름을 붙이지 않음. 이름 확인 안 된 번호는 뒤로. 전체 분류 이름은 품목 상세 해외 칸의 그 줄 아래 펼침 "식품 분류 전체 N개 보기"에만
+    (`overseas-screen.ts loadOverseasLawLines` 가 최신 상태 note 의 lines·cats 에서 만듦, `eufaFullCategoriesFromNote`, 새로 저장하지 않음, 화면 열 때 실행 기록 1줄 읽기 더함).
+  - 빈 자리 조건: E 222·E 252·E 517 은 DB 에 분류·제한값·각주·근거가 모두 빈 조건 하나만 있다(실제 조건은 그룹 쪽, 2026-12-10 상세 원문 확인). 이런 조건은 버리고 '현재 적용 규제'에 "개별 조건 없음, 그룹 조건 적용".
+    첫 기준(15:49)은 이 빈 줄("식품 분류 ")을 기억한 채라, 비교할 때 예전 빈 줄은 빼고 줄 글이 그대로면(지문만 바뀜) 변경 줄 없이 새 지문만 기억한다.
+  - 탄산수소나트륨 안내(담당자 결정): E 500 으로 연결한 품목의 '현재 적용 규제'·변경 줄에 "EU DB에서 E 500(ii) 개별 조건이 없어 E 500 탄산나트륨류 조건으로 보여 줌"(`eu-food-additives.ts EN_ADDITIVE_NOTES`, 그 품목 줄에만).
+  - eu-cellar 연결(담당자 결정): 바뀐 E번호·그룹 조건의 근거 규정 제목 → 규정 번호 → CELEX(`parse.ts regulationOfTitle`, "(EU) 2026/2298"·"No 1129/2011"·"438/2013")가 eu-cellar 저장 줄 doc_key 에 있으면
+    상세에 "같은 개정(EU 관보)" 링크 + 라벨 → 참고(메일 한 번). eu-cellar 줄 쪽에서 이 줄로 가는 링크는 만들지 않음.
+  - 상태: 실행 기록 `regulation-overseas-eu-food-additives` note "STATE:" = {fetchedOn, retry, fps(code → 지문), lines(code → 조건 줄)}, STATE 있는 최신 기록(성공·실패 상관없이, loadLatestStateNote).
+    열쇠 eufa:<policyItemCode>@<지문>. 3일 연속 실패 알림 "해외 규제 · EU 식품첨가물 DB". migration 전에는 저장·실행 기록 없이 건너뜀.
+  - 요청 수: 월요일만 2번(목록 5~30초·12.6MB + 분류 이름 약 275KB), 다른 날 0. 사이트들과 동시에 돌아 해외 전체 300초 영향 없음.
+  - 올해 이력(담당자 결정): DB 에 예전 값이 없어 기준 등록(지금 조건 기억)만. dry-run(2026-12-10, `--baseline`): 요청 1번, 5초, E번호 15·그룹 6, 기억 34줄(품목×E번호·그룹), 새 줄 0.
+  - 코드: `_adapters/overseas/eu-food-additives/`(parse·real·sample), `_lib/eu-food-additives.ts`, `_lib/eu-food-additives-view.ts`, `_lib/run-eu-food-additives.mjs`(기본 dry-run, `--baseline`, `--save-dir`, `--write`), 시험 `_lib/eu-food-additives.test.ts`(14개).
+  - migration 초안 `supabase/migrations/20261210063712_regulation_overseas_eu_food_additives.sql`(docs source 32곳, measures source eu-a2m·jp-customs·tw-customs·tw-cha·eu-food-additives). 개발 DB 에 반영돼 있음(첫 기준 저장이 출처 제약을 통과함, 2026-12-10 15:49). 반영 기록 `db_apply.migrations` 20261210063712(15:49:24, 같은 시각 다른 파일 없음). 16:01 `--baseline --write` 다시: 요청 2번, 기억 +0·고침 34, 새 줄 0(실행 기록 24383) → 34줄 글이 분류 영어 이름·"개별 조건 없음, 그룹 조건 적용"으로 바뀜. 16:05 다시(요약 줄 앞 2개·40자): 요청 2번, 기억 +0·고침 34, 새 줄 0(실행 기록 24385), 가장 긴 요약 줄 153자.
+  - **운영 1회 명령**(migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-eu-food-additives.mjs" --baseline --write`(지금 조건 기억, 줄·알림 없음).
+
 - **2026-12-10(97단계) 일본 消費者庁(caa.go.jp) 식품첨가물: 「第2 添加物」 개정 고시·기존첨가물 명부·통지**(source `jp-caa`) — 코드·화면·06:30 연결. migration·첫 기준은 2026-12-10 개발 DB 반영(아래).
   - 막힘 확인(우리 UA, 2026-12-10): robots.txt 200 `Disallow: /service-by-publication/assets/` 만(그 아래는 부르지 않음). 식품위생기준심사 화면 200. 부르는 주소는 /policies/policy/standards_evaluation/food_additives 아래뿐.
   - 이용규약(/terms_of_use/, 令和7年8月26日更新): "…著作権は、特記されていない限り消費者庁に帰属し、権利表記の記載がない限り「公共データ利用規約(第1.0版)」…(PDL1.0)に準拠した利用条件の下で、利用することができます。"

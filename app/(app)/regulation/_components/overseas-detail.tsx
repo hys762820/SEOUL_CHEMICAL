@@ -19,6 +19,7 @@ import { TW_TRADE_SOURCE } from "../_lib/tw-trade-view";
 import { TW_CUSTOMS_SOURCE } from "../_lib/tw-customs-view";
 import { TW_CHA_SOURCE } from "../_lib/tw-cha-view";
 import { JP_CAA_SOURCE } from "../_lib/jp-caa-view";
+import { EUFA_SOURCE } from "../_lib/eu-food-additives-view";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -430,6 +431,14 @@ export function OverseasDetail({
       {r.source === TW_CUSTOMS_SOURCE && r.summary && (
         <DetailSection title="대만 세관 자료">
           <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+            {r.summary}
+          </p>
+        </DetailSection>
+      )}
+      {/* 98단계 EU 식품첨가물 DB: E번호·첨가물 이름·구분(그룹 조건)·빠진/새 사용 조건·근거 규정·같은 개정(EU 관보) */}
+      {r.source === EUFA_SOURCE && r.summary && (
+        <DetailSection title="EU 식품첨가물 사용 조건">
+          <p lang="en" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
             {r.summary}
           </p>
         </DetailSection>
