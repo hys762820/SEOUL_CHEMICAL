@@ -15,6 +15,7 @@ import { CUSTOMS_SOURCE } from "../_lib/jp-customs-view";
 import { MAFF_SOURCE } from "../_lib/jp-maff-view";
 import { MHLW_ALL_CHEM, MHLW_SOURCE, mhlwSummaryText } from "../_lib/jp-mhlw-view";
 import { NITE_SOURCE } from "../_lib/jp-nite-view";
+import { TW_TRADE_SOURCE } from "../_lib/tw-trade-view";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -412,6 +413,26 @@ export function OverseasDetail({
           <p lang="ja" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
             {r.source === MHLW_SOURCE ? mhlwSummaryText(r.summary, today) : r.summary}
           </p>
+        </DetailSection>
+      )}
+      {/* 93단계 대만 국제무역서: 공고 날짜·발문 번호·CCC 코드(우리 품목 HS 와 맞은 것)·규정 코드·"等N項" 안내·같은 법령(tw-moj) 연결 */}
+      {r.source === TW_TRADE_SOURCE && r.summary && (
+        <DetailSection title="국제무역서 공고 정보">
+          <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+            {r.summary}
+          </p>
+        </DetailSection>
+      )}
+      {/* 93단계: 대만 법령(tw-moj) 줄 ↔ 같은 법령을 개정한 국제무역서 공고 */}
+      {r.source === "tw-moj" && (r.twTrade?.length ?? 0) > 0 && (
+        <DetailSection title="같은 법령 개정 공고(국제무역서)">
+          {r.twTrade!.map((t) => (
+            <p key={t.url} className="text-[13px]">
+              <a href={t.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                {t.titleKo ?? t.title} ↗
+              </a>
+            </p>
+          ))}
         </DetailSection>
       )}
       <DetailSource>

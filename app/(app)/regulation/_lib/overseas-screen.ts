@@ -32,6 +32,7 @@ import { CUSTOMS_ORIGIN_KO, CUSTOMS_SITE_KO, CUSTOMS_SOURCE, customsIsReference,
 import { MAFF_SITE_KO, MAFF_SOURCE } from "./jp-maff-view";
 import { MHLW_LABEL, MHLW_SITE_KO, MHLW_SOURCE } from "./jp-mhlw-view";
 import { NITE_LABEL, NITE_SITE_KO, NITE_SOURCE } from "./jp-nite-view";
+import { TW_TRADE_LABEL, TW_TRADE_SITE_KO, TW_TRADE_SOURCE } from "./tw-trade-view";
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -103,6 +104,8 @@ export type OverseasRow = {
   draft: { commentFrom: string | null; commentTo: string | null; status: "open" | "closed" | null; attachments: DraftAttachment[] } | null;
   /** 베트남 문서(vn-vanban·vn-congbao)의 베트남 국가 법률 DB 짝(12단계). 짝을 못 지었거나 짝 표가 없으면(migration 전) null */
   vbpl: { url: string; status: string | null; effFrom: string | null; checkedAt: string | null; vbhnNo: string | null; vbhnUrl: string | null } | null;
+  /** 대만 법령(tw-moj) 줄을 개정한다고 연결한 국제무역서 공고(93단계, tw-trade summary 에 그 법령 주소가 있는 줄). 없으면 빈 칸 */
+  twTrade?: { title: string; titleKo: string | null; url: string }[];
 };
 
 /**
@@ -117,6 +120,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   if (source === MHLW_SOURCE) return Boolean(matchedTerms?.includes(MHLW_LABEL.baseline));
   // 92단계 일본 NITE: 기준 등록 줄(올해 이력·운영 1회)은 카드·메일·"새 문서"에 넣지 않는다
   if (source === NITE_SOURCE) return Boolean(matchedTerms?.includes(NITE_LABEL.baseline));
+  // 93단계 대만 국제무역서: 올해 이력 기준 등록 줄은 카드·메일·"새 문서"에 넣지 않는다
+  if (source === TW_TRADE_SOURCE) return Boolean(matchedTerms?.includes(TW_TRADE_LABEL.baseline));
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -133,6 +138,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [MHLW_SOURCE]: { countryKo: "일본", siteKo: MHLW_SITE_KO },
   // 92단계: 일본 NITE-CHRIP 업데이트 이력(우리 품목 목록 추가·삭제)
   [NITE_SOURCE]: { countryKo: "일본", siteKo: NITE_SITE_KO },
+  // 93단계: 대만 經濟部國際貿易署 공고(수출입 규정 변경·수출 통제·반덤핑)
+  [TW_TRADE_SOURCE]: { countryKo: "대만", siteKo: TW_TRADE_SITE_KO },
 };
 
 export type OverseasPage = {
@@ -355,6 +362,18 @@ export async function loadOverseasPage(
             vbhnUrl: l.vbhn_url ? String(l.vbhn_url) : null,
           });
   }
+  // 93단계: 그 쪽의 대만 법령(tw-moj) 줄과 같은 법령 개정 국제무역서 공고(tw-trade 상세에 그 법령 주소를 적어 둠). 읽기 오류면 연결 없이
+  const twTradeByUrl = new Map<string, { title: string; titleKo: string | null; url: string }[]>();
+  const mojUrls = (rawRows ?? []).filter((r) => r.source === "tw-moj" && r.url).map((r) => String(r.url));
+  if (mojUrls.length) {
+    const { data: tt, error: e5 } = await db.from(OVERSEAS_TABLE).select("title, title_ko, url, summary").eq("source", TW_TRADE_SOURCE).limit(500);
+    if (!e5)
+      for (const u of mojUrls)
+        twTradeByUrl.set(
+          u,
+          (tt ?? []).filter((t) => String(t.summary ?? "").includes(`(${u})`)).map((t) => ({ title: String(t.title), titleKo: t.title_ko ? String(t.title_ko) : null, url: String(t.url) })),
+        );
+  }
   const data = [...(rawRows ?? [])].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
   const newSince = new Date(periodStart(OVERSEAS_NEW_DAYS, opts.today)).getTime();
   const rows: OverseasRow[] = data.map((r) => {
@@ -397,6 +416,7 @@ export async function loadOverseasPage(
       bisMate: india.mateOf.get(Number(r.id)) ?? null,
       draft: source === DRAFT_SOURCE ? (draftById.get(Number(r.id)) ?? { commentFrom: null, commentTo: null, status: null, attachments: [] }) : null,
       vbpl: vbplByKey.get(`${source}|${r.doc_key}`) ?? null,
+      twTrade: source === "tw-moj" ? (twTradeByUrl.get(String(r.url)) ?? []) : [],
     };
   });
   return {

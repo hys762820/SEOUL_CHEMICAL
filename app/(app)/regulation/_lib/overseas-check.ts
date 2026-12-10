@@ -83,6 +83,8 @@ import { MHLW_RUN_SOURCE, runMhlwCheck, type MhlwRunResult } from "./jp-mhlw";
 import { createMhlwReal } from "../_adapters/overseas/jp-mhlw";
 import { NITE_RUN_SOURCE, runNiteCheck, type NiteRunResult } from "./jp-nite";
 import { createNiteReal } from "../_adapters/overseas/jp-nite";
+import { TW_TRADE_RUN_SOURCE, runTwTradeCheck, type TwTradeRunResult } from "./tw-trade";
+import { createTwTradeReal } from "../_adapters/overseas/tw-trade";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -312,7 +314,7 @@ export type SiteRun = {
   bodyItems?: ListItem[];
 };
 
-export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null; /** 일본 농림수산성 비료 고시(90단계) */ maff?: MaffRunResult | null; /** 일본 후생노동성 직장 화학물질(91단계) */ mhlw?: MhlwRunResult | null; /** 일본 NITE-CHRIP(92단계) */ nite?: NiteRunResult | null };
+export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null; /** 일본 농림수산성 비료 고시(90단계) */ maff?: MaffRunResult | null; /** 일본 후생노동성 직장 화학물질(91단계) */ mhlw?: MhlwRunResult | null; /** 일본 NITE-CHRIP(92단계) */ nite?: NiteRunResult | null; /** 대만 국제무역서 공고(93단계) */ twTrade?: TwTradeRunResult | null };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -1526,6 +1528,22 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         })
       : null;
 
+  // 대만 국제무역서 공고(93단계): RSS 1번 + 처음 보는 규정·통제·반덤핑 공고만 상세(+ "等N項"이면 明細表 PDF). 첫 실행은 상태만. 출처 제약(migration 전)이면 저장·기록 없이 건너뜀(tw-trade.ts)
+  const twTradeTask: Promise<TwTradeRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runTwTradeCheck({
+          db,
+          adapter: createTwTradeReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: TW_TRADE_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`대만 국제무역서 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
   const runs = await Promise.all(
     sites.map((s) =>
       collectSite(
@@ -1657,6 +1675,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   const maff = maffTask ? await maffTask : null;
   const mhlw = mhlwTask ? await mhlwTask : null;
   const nite = niteTask ? await niteTask : null;
+  const twTrade = twTradeTask ? await twTradeTask : null;
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
   const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
   log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
@@ -1697,7 +1716,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       log(errText(e));
     }
   }
-  return { runs, seconds, startedAt, since, vbpl, customs, maff, mhlw, nite };
+  return { runs, seconds, startedAt, since, vbpl, customs, maff, mhlw, nite, twTrade };
 }
 
 /**
