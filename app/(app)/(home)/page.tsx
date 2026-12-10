@@ -9,6 +9,7 @@ import { NewsCard } from "./_components/news";
 import { RegulationCard } from "./_components/regulation";
 import { SettingsGear } from "./_components/settings-gear";
 import { Snow } from "./_components/snow";
+import { previewCaseOf } from "./_components/preview-toggle";
 import { seoulHourMinute, todayFullLabel } from "./_lib/format";
 
 // 홈(2026-12-06 담당자가 준 그림대로, 1600×900 한 화면에 다 보이게):
@@ -34,7 +35,9 @@ export default function Home({ searchParams }: { searchParams: SearchParams }) {
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
   // 각 분야의 값을 보여 주기 전에 서버에서 로그인과 허용 목록을 확인한다.
   await requireAllowedUser();
-  const preview = (await searchParams).preview === "1";
+  // ?preview=1 · upcoming · none: 배차 예시 모습(오늘 있음 · 예정만 · 없음). 눈 예보는 셋 다 예시
+  const previewCase = previewCaseOf((await searchParams).preview);
+  const preview = previewCase !== null;
   return (
     <>
       {/* 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이를 채운다. 가운데 카드 묶음이 남는 높이를 가져간다.
@@ -77,7 +80,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </div>
           {/* 오른쪽 1칸: 오늘 배차(두 줄 차지) */}
           <Suspense fallback={<CardSkeleton icon="delivery" title="오늘 배차" className="min-[1100px]:col-start-3 min-[1100px]:row-span-2 min-[1100px]:row-start-1" />}>
-            <DeliveryTodayCard preview={preview} delay={360} className="min-[1100px]:col-start-3 min-[1100px]:row-span-2 min-[1100px]:row-start-1" />
+            <DeliveryTodayCard preview={previewCase} delay={360} className="min-[1100px]:col-start-3 min-[1100px]:row-span-2 min-[1100px]:row-start-1" />
           </Suspense>
         </div>
       </div>

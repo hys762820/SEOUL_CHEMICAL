@@ -16,8 +16,8 @@ import { DELIVERY_COLOR as C, DELIVERY_TAG as TAG } from "./delivery-colors";
 
 type Key = "all" | "routes" | "failed" | "unsent";
 
-const TITLE: Record<Key, string> = { all: "오늘 배송", routes: "회전", failed: "배송실패", unsent: "미전달" };
-const UNIT: Record<Key, string> = { all: "", routes: "회전", failed: "", unsent: "회전" };
+const TITLE: Record<Key, string> = { all: "오늘 배송", routes: "운행", failed: "배송실패", unsent: "미전달" };
+const UNIT: Record<Key, string> = { all: "", routes: "회", failed: "", unsent: "회" };
 
 const STOP_TAG = {
   done: { label: "배송완료", cls: TAG.done },
@@ -77,9 +77,9 @@ export function DeliverySummary({
           </span>
         </button>
         <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-3.5 gap-y-0.5 text-[11.5px]">
-          <Line dot="#9aa6bb" label="회전" value={`${routes}회전`} onClick={() => setOpen("routes")} />
+          <Line dot="#9aa6bb" label="운행" value={`${routes}회`} onClick={() => setOpen("routes")} />
           <Line dot={C.failed} label="배송실패" value={`${failed}`} valueClass={failed > 0 ? "text-[#c2346a]" : "text-faint"} onClick={() => setOpen("failed")} />
-          <Line dot="#f0a43a" label="미전달" value={`${unsent}회전`} valueClass={unsent > 0 ? "text-[#a86200]" : "text-faint"} onClick={() => setOpen("unsent")} />
+          <Line dot="#f0a43a" label="미전달" value={`${unsent}회`} valueClass={unsent > 0 ? "text-[#a86200]" : "text-faint"} onClick={() => setOpen("unsent")} />
         </dl>
       </div>
       {open && <ListDialog k={open} count={count[open]} stops={stops} trips={trips} href={href} onClose={() => setOpen(null)} />}
@@ -105,7 +105,7 @@ function Line({ dot, label, value, valueClass = "text-ink", onClick }: { dot: st
 /** 원형 진행: 완료(남색) · 실패(분홍) · 남음(옅은 회청색), 가운데 완료 비율. 가는 선 */
 function Ring({ done, failed, total, size = 72 }: { done: number; failed: number; total: number; size?: number }) {
   const R = 28;
-  const W = 4.4;
+  const W = 5; // 2026-12-10 담당자 요청: 아주 조금 더 굵게(4.4 → 5)
   const CIRC = 2 * Math.PI * R;
   const part = (n: number) => (total > 0 ? (n / total) * CIRC : 0);
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
@@ -180,7 +180,7 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-bold">{t.driver}</span>
                       <span className="block text-[11.5px] text-faint">
-                        <span className="font-bold text-brand-navy">{t.vehicle}</span> · {t.trip}회전 · {t.done}/{t.stops}
+                        <span className="font-bold text-brand-navy">{t.vehicle}</span> · 운행 {t.trip} · {t.done}/{t.stops}
                         {t.next ? ` · ${t.status === "ready" ? "첫 배송" : "다음"} ${t.next.time}` : ""}
                       </span>
                     </span>
