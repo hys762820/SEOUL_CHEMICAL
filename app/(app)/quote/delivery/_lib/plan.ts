@@ -9,6 +9,7 @@ import { DEPOT, REGIONS } from "./regions";
 import { canCarry, DEFAULT_UNLOAD_MIN, estimateLeg, GOV_TRUCK_KG, isBigTruck, orderForWindows, planVehicles, planDay, roadMinutes, timeline, TRUCK_MAX_KG, type Rest, type RestSpot, type Timeline } from "./dispatch";
 import { assignTripsUrgentIfShort, chooseRegionPlans, daySchedule, fitDrivers, isContract, maxTripsOf, type Assignment, type Driver, type FleetRules, type TripSchedule } from "./fleet";
 import type { LatLng, Leg, PlannedVehicle, Stop } from "./types";
+import { distanceM } from "./geo";
 
 /** 계획 단계 주행 시간 여유 배수 */
 export const DRIVE_MARGIN = 1.5;
@@ -180,7 +181,8 @@ export function joinTrips(a: PlannedVehicle, b: PlannedVehicle, capacityKg: numb
  * 같은 기사가 운행 둘을 받았는데 합쳐도 그 차에 다 실리면 한 운행으로 합친다:
  * 처음에 창고에서 다 싣고, 창고에 돌아오지 않고 쭉 배달한다 (2026-12-09).
  * 못 가는 운행(기사 부족)도 어느 기사 운행에 합쳐 다 실리면 합쳐 본다 (그러면 2번 돌지 않아도 된다).
- * 근교 묶기(15km)는 운행을 처음 묶을 때만 쓰고, 여기서는 차에 실리는지 · 시간 안에 되는지만 본다.
+ * 합친 운행도 근교 묶기(15km) 안이어야 한다 (회의: 한 운행 안 아파트끼리 3~15km). withinSpan 으로 본다 (2026-12-10).
+ * 그다음 차에 실리는지 · 시간 안에 되는지 본다.
  * 합친 뒤 다시 나눠 봐서 못 가는 · 늦는 운행이 늘면 안 합친다(못 가는 운행을 합칠 때는 줄어야 합친다). 혼자 가는 운행(지하 · 독차)은 안 합친다
  */
 export function mergeSameDriver(
@@ -189,6 +191,8 @@ export function mergeSameDriver(
   assign: (list: PlannedVehicle[]) => Assignment,
   lengthOf: (stopIds: string[]) => number,
   maxStops?: number,
+  /** 합친 운행의 곳들이 서로 근교 거리 안인가. 없으면 거리는 안 본다 (시험용) */
+  withinSpan?: (stopIds: string[]) => boolean,
 ): { trips: PlannedVehicle[]; asg: Assignment } {
   let cur = trips;
   let a = asg;
@@ -204,6 +208,7 @@ export function mergeSameDriver(
         if (x.solo || y.solo || !canCarry(k.capacityKg, x.loadKg + y.loadKg)) continue;
         const merged = joinTrips(x, y, k.capacityKg, lengthOf);
         if (maxStops && merged.stops.length > maxStops) continue;
+        if (withinSpan && !withinSpan(merged.stops.map((x) => x.stopId))) continue;
         const list = cur.flatMap((v) => (v.id === x.id ? [merged] : v.id === y.id ? [] : [v]));
         const na = assign(list);
         if (fromLeft ? badOf(na) < badOf(a) : badOf(na) <= badOf(a)) {
@@ -218,6 +223,20 @@ export function mergeSameDriver(
     a = next.asg;
   }
   return { trips: cur, asg: a };
+}
+
+/**
+ * 곳들이 서로 모두 근교 거리(km) 안인가 (planVehicles 의 근교 묶기와 같은 기준: 두 방향 중 짧은 쪽).
+ * 좌표가 없는 곳은 거리를 안 본다. maxSpanKm 가 0 이나 없으면 언제나 true.
+ */
+export function spanCheck(maxSpanKm: number | undefined, coordOf: (id: string) => LatLng | null | undefined, dist: (a: LatLng, b: LatLng) => number = distanceM) {
+  const maxM = maxSpanKm ? maxSpanKm * 1000 : 0;
+  return (ids: string[]): boolean => {
+    if (!maxM) return true;
+    const pts = ids.map(coordOf).filter((c): c is LatLng => !!c);
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (Math.min(dist(pts[i], pts[j]), dist(pts[j], pts[i])) > maxM) return false;
+    return true;
+  };
 }
 
 export function buildPlan(input: PlanInput): Plan {
@@ -301,7 +320,7 @@ export function buildPlan(input: PlanInput): Plan {
     const pts = [depot, ...ids.map((id) => byId[id].coord!), depot];
     return pts.slice(1).reduce((m, p, i) => m + legMin(pts[i], p), 0);
   };
-  const { trips, asg: preview } = mergeSameDriver(chosen, assignTripsUrgentIfShort(chosen, active, rules, assignOpts), (list) => assignTripsUrgentIfShort(list, active, rules, assignOpts), lengthOf, maxStops);
+  const { trips, asg: preview } = mergeSameDriver(chosen, assignTripsUrgentIfShort(chosen, active, rules, assignOpts), (list) => assignTripsUrgentIfShort(list, active, rules, assignOpts), lengthOf, maxStops, spanCheck(maxSpanKm, (id) => byId[id]?.coord, spanDist ?? distanceM));
 
   // 추천: 5톤 기사를 필요한 만큼
   const rec = assignTripsUrgentIfShort(plan5, [], rules, { departMin, durationOf, urgentCount, ...windowOpts, grow: { capacityKg: TRUCK_MAX_KG } });
