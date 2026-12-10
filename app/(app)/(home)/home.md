@@ -49,6 +49,7 @@
 
 | 분야 | 함수 | 위치 | 돌려주는 값 |
 | --- | --- | --- | --- |
+| 배차 | (2026-12-10 추가) 오늘 이후 예정된 배차(7일 안, 날짜 순). 예: `getDeliveryToday()` 에 `upcoming: { date: "YYYY-MM-DD", routes, stops, unsent }[]` 추가(`_lib/preview.ts` `DeliveryUpcoming` 과 같은 모양). 없으면 빈 목록 | 오늘 배차 카드의 '오늘은 없고 예정 있음' · '일정 없음' 화면. 받으면 `delivery-today.tsx` 에서 `upcoming_` 대신 쓴다. 받기 전 실제 화면은 오늘이 없으면 '오늘은 배차가 없습니다'만 |
 | 뉴스 | `getNewsHomeSummary()` | `app/(app)/news/_lib/public.ts` | `{ items, lastCollectedAt, failed }`. items 최대 3건(`title, url, press, publishedAt, importance, region, isGov`). 오류를 던지지 않고 `failed: true` 로 알린다 |
 | 규제 | `getRegulationSummary()` | `app/(app)/regulation/_lib/public.ts` | `{ cards, checkFailing, failingSources }`. cards: `key, title, count, basis, href` |
 | 규제 | `getRegulationDeadlines(days = 30)` | `app/(app)/regulation/_lib/public.ts` | 가까운 날짜순 목록: `kind, name, items, date, dDay, href`. 없으면 빈 목록 |
@@ -209,3 +210,5 @@
 - 규제 · 입찰 요약 칸 높이를 72px로 고정(2026-12-10 담당자 요청: 입찰 목록이 1줄뿐이면 신규 공고 칸만 커지던 것). 목록 줄이 적으면 카드 아래가 비어 보인다.
 - 배차 원형 선을 아주 조금 더 굵게(4.4 → 5, 2026-12-10 담당자 요청).
 - 예시 화면을 끄면 눈사람 · 눈 예보가 1.2초 동안 은은하게 사라진다(`home-snow-out`, 2026-12-10 담당자 요청: 너무 확 사라짐). 눈사람 테두리를 옅게(#c9d6e8 → #dbe3ee, 1.1 → 1).
+- 오늘 배차 카드를 배차 상황 세 가지로 나눔(2026-12-10 담당자 요청, `delivery-later.tsx`). 오늘 배차 있음 → 지금 모습 그대로. 오늘은 없고 이후 예정 있음 → '오늘은 배차가 없습니다' 한 줄, 하늘 바탕 '다음 배차'(날짜 · 요일 · 내일/모레 · 회전 · 곳 · 미전달), '그 뒤 예정' 날짜 목록(전달함/미전달), 아래 [배차 화면 열기]. 예정도 없음 → 가운데 트럭 그림 · '예정된 배차가 없습니다' · [배차하러 가기]. 예정 값을 모르는 실제 화면에서는 '오늘은 배차가 없습니다' · [배차 화면 열기]. 배차가 없을 때 예시 값으로 채우던 것은 뺐다.
+- 예시 화면 주소: `?preview=1`(오늘 있음) · `?preview=upcoming`(예정만) · `?preview=none`(없음). 예시가 켜져 있으면 카드 머리에 [오늘 · 예정 · 없음] 작은 단추.

@@ -5,7 +5,7 @@ import { startTransition, useActionState, useState } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import { importAction, type ImportState } from "../_lib/history-actions";
 import { primaryButtonClass, secondaryButtonClass } from "./fields";
-import { InfoTip } from "./info-tip";
+import { InfoPanel, InfoToggle, useInfoToggle } from "./info-tip";
 
 
 export function ImportForm() {
@@ -15,6 +15,7 @@ export function ImportForm() {
   const [confirmed, setConfirmed] = useState(false);
   /** 지금 고른 파일을 미리 본 뒤에만 가져올 수 있다. */
   const [previewed, setPreviewed] = useState<File | null>(null);
+  const tip = useInfoToggle();
 
   function submit(mode: "preview" | "run") {
     if (!file) return;
@@ -34,17 +35,21 @@ export function ImportForm() {
       <Panel>
         <div className="flex items-center gap-0.5">
           <h2 className="text-[14px] font-extrabold text-ink">접수내역 파일 불러오기</h2>
-          <InfoTip
-            label="접수내역 파일 불러오기"
-            lead="회사 접수내역 엑셀(.xlsx) · CSV 파일을 불러옵니다."
-            lines={[
-              "같은 파일을 다시 불러와도 견적번호로 대조해 갱신합니다.",
-              "이력 화면에서 직접 고친 접수는 덮어쓰지 않습니다.",
-              "미리보기로 확인한 뒤에 불러올 수 있습니다.",
-              "실제 거래처 정보가 연결된 DB에 저장됩니다. 팀 공용 DB라면 병합 담당자에게 먼저 확인하세요.",
-            ]}
-          />
+          <InfoToggle label="접수내역 파일 불러오기" open={tip.open} controls={tip.id} onToggle={tip.toggle} />
         </div>
+        {/* (i)를 누르면 제목 아래에 펼쳐지는 설명(2026-12-10 담당자 요청: 떠 있는 상자 대신) */}
+        <InfoPanel
+          id={tip.id}
+          open={tip.open}
+          onClose={tip.close}
+          lead="회사 접수내역 엑셀(.xlsx) · CSV 파일을 불러옵니다."
+          lines={[
+            "같은 파일을 다시 불러와도 견적번호로 대조해 갱신합니다.",
+            "이력 화면에서 직접 고친 접수는 덮어쓰지 않습니다.",
+            "미리보기로 확인한 뒤에 불러올 수 있습니다.",
+            "실제 거래처 정보가 연결된 DB에 저장됩니다. 팀 공용 DB라면 병합 담당자에게 먼저 확인하세요.",
+          ]}
+        />
         <input
           type="file"
           // 확장자만 적는다. 형식 이름(MIME)을 함께 적으면 일부 Windows 창에서 엑셀 파일이 보이지 않는다.

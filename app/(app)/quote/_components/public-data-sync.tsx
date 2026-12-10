@@ -7,7 +7,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "./fields";
-import { InfoTip } from "./info-tip";
+import { InfoPanel, InfoToggle, useInfoToggle } from "./info-tip";
 
 export type DataProgress = { isSample: boolean; total: number; fetched: number; withPhone: number; lastFetchedAt: string | null };
 type Result = DataProgress & { more: boolean; blocked: boolean; waitMs?: number; message: string };
@@ -60,6 +60,7 @@ export function PublicDataSync<P extends DataProgress>({
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState("");
   const stop = useRef(false);
+  const tip = useInfoToggle();
 
   async function run() {
     stop.current = false;
@@ -122,7 +123,7 @@ export function PublicDataSync<P extends DataProgress>({
           <h2 id={titleId} className="truncate text-[14px] font-extrabold text-ink">
             {title}
           </h2>
-          <InfoTip label={title} lead={description} lines={info ?? []} />
+          <InfoToggle label={title} open={tip.open} controls={tip.id} onToggle={tip.toggle} />
         </div>
         <p className="text-[12.5px] whitespace-nowrap text-muted min-[1100px]:w-[170px]">
           받은 {unit} <b className="text-[14px] font-extrabold text-ink tabular-nums">{progress.fetched.toLocaleString()}</b>
@@ -154,6 +155,8 @@ export function PublicDataSync<P extends DataProgress>({
           </button>
         </div>
       </div>
+      {/* (i)를 누르면 블록 안에 펼쳐지는 설명(2026-12-10 담당자 요청: 떠 있는 상자 대신) */}
+      <InfoPanel id={tip.id} open={tip.open} lead={description} lines={info ?? []} onClose={tip.close} />
       {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-1.5 text-[12px] text-[#7a5200]">{sampleNote}</p>}
       {message && (
         <p aria-live="polite" className="mt-2 border-t border-line pt-2 text-[12px] text-muted">
