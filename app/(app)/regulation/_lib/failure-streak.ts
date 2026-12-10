@@ -25,7 +25,7 @@ export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
 /** 06:30 해외 확인 안에서 돌지만 SITES 밖인 출처(12단계 베트남 국가 법률 DB 보조 확인, vn-vbpl.ts VBPL_RUN_SOURCE)와 화면 이름 */
-const OVERSEAS_EXTRA_RUNS: Readonly<Record<string, string>> = { "vn-vbpl": "베트남 국가 법률 DB(vbpl.vn)", "jp-customs": "일본 세관(customs.go.jp)", "jp-maff": "일본 농림수산성 비료 고시(maff.go.jp)", "jp-mhlw": "일본 후생노동성 직장 화학물질 대책(mhlw.go.jp)", "jp-nite": "일본 NITE-CHRIP 업데이트 이력", "tw-trade": "대만 국제무역서 공고", "tw-customs": "대만 關務署(세관)", "tw-cha": "대만 화학물질관리서", "jp-caa": "일본 소비자청 식품첨가물", "eu-food-additives": "EU 식품첨가물 DB", "uk-hse": "영국 HSE 화학물질 목록(hse.gov.uk)", "au-fsanz": "호주·뉴질랜드 식품기준청(FSANZ)" };
+const OVERSEAS_EXTRA_RUNS: Readonly<Record<string, string>> = { "vn-vbpl": "베트남 국가 법률 DB(vbpl.vn)", "jp-customs": "일본 세관(customs.go.jp)", "jp-maff": "일본 농림수산성 비료 고시(maff.go.jp)", "jp-mhlw": "일본 후생노동성 직장 화학물질 대책(mhlw.go.jp)", "jp-nite": "일본 NITE-CHRIP 업데이트 이력", "tw-trade": "대만 국제무역서 공고", "tw-customs": "대만 關務署(세관)", "tw-cha": "대만 화학물질관리서", "jp-caa": "일본 소비자청 식품첨가물", "eu-food-additives": "EU 식품첨가물 DB", "uk-hse": "영국 HSE 화학물질 목록(hse.gov.uk)", "au-fsanz": "호주·뉴질랜드 식품기준청(FSANZ)", "vn-chinhphu-draft": "베트남 정부 포털 법령 초안" };
 export const OVERSEAS_RUN_SOURCES: readonly string[] = [...SITES.map((s) => s.source), ...Object.keys(OVERSEAS_EXTRA_RUNS)].map((s) => OVERSEAS_RUN_PREFIX + s);
 
 export type RunRecord = { source: string; startedAt: string; success: boolean; error: string | null };

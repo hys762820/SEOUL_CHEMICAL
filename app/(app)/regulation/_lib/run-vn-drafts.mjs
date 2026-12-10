@@ -1,4 +1,5 @@
-// 베트남 정부 포털 법령 초안 의견수렴(www.chinhphu.vn) 수집 실행(2026-12-10, 11단계). 06:30 해외 확인·예약 경로에는 아직 연결하지 않았다.
+// 베트남 정부 포털 법령 초안 의견수렴(www.chinhphu.vn) 수집 실행(2026-12-10, 11단계). 손 실행용(시간 상한 없음).
+// 2026-12-11(105단계)부터 06:30 해외 확인이 같은 함수(vn-drafts.ts runDraftCheck, 60초 상한)를 매일 부른다. 실행 기록 regulation-overseas-vn-chinhphu-draft.
 // 로직은 vn-drafts.ts, 화면 읽기는 _adapters/overseas/vn-chinhphu/.
 //
 // 실행 (한 줄, 프로젝트 폴더에서):
@@ -9,7 +10,7 @@
 //   --no-details         상세를 묻지 않는다(부처·게시일 비움, "상세 미확인").
 //   --sample-dir=<폴더>   사이트 대신 받아 둔 화면으로(list1.html, pb-p2.html …, d<ID>.html). 요청 0번.
 //   --save-dir=<폴더>     실제 사이트에서 받은 화면을 그 폴더에 저장(같은 이름 규칙, 다음에는 --sample-dir 로 요청 0번). 저장소 밖 폴더를 쓴다.
-//   --write              표에 쓰고 collection_runs 에 기록(migration 과 별도 승인 뒤에만. 지금은 쓰지 않는다).
+//   --write              표에 쓰고 collection_runs 에 기록(허락 뒤에만).
 
 import "./ts-hooks.mjs";
 import fs from "node:fs";
@@ -47,48 +48,36 @@ if (sampleDir) {
   adapter = createDraftReal(saveDir ? { onPage: (name, html) => fs.writeFileSync(path.join(saveDir, name), html) } : {});
 }
 
-const startedAt = new Date();
-const now = startedAt.toISOString();
 const items = await loadItemList(db);
-const loaded = db ? await V.loadDraftRows(db) : { rows: new Map(), note: "DB 설정 없음" };
-const baseline = history || loaded.rows.size === 0;
 console.log(`== 베트남 정부 포털 법령 초안 (${sampleDir ? "받아 둔 화면" : "실제 사이트"}, ${write ? "표에 씀" : "dry-run: DB 에 쓰지 않음"}) ${history ? `이력 ${since} 이후` : "매일"}`);
-if (loaded.note) console.log(`  저장된 줄 읽기: ${loaded.note}`);
-console.log(`  저장된 초안 줄 ${loaded.rows.size} → ${baseline ? "기준 등록(알림 없음)" : "매일 비교"}`);
-let ok = true;
-let errorText = "";
-try {
-  const { list, pages, stopReason } = await V.collectDraftList(adapter, { history, since, maxPages });
-  const listCalls = adapter.calls;
-  const details = await V.collectDraftDetails(adapter, list, loaded.rows, items, { skip: has("--no-details") });
-  const plan = V.planDrafts({ list, details, existing: loaded.rows, items, now, baseline });
-  console.log(`  목록 ${pages}쪽(${stopReason}) 줄 ${list.length}(의견수렴 중 ${list.filter((x) => x.status === "open").length}) · 요청: 목록 ${listCalls} + 상세 ${adapter.calls - listCalls} = ${adapter.calls}번`);
+const { recordCollectionRun } = write ? await import("@/lib/shared/collection-runs") : { recordCollectionRun: null };
+const r = await V.runDraftCheck({
+  db,
+  adapter,
+  items,
+  dryRun: !write,
+  history,
+  since,
+  maxPages,
+  noDetails: has("--no-details"),
+  timeLimitMs: null, // 손 실행은 상한 없음(06:30 은 60초)
+  log: (l) => console.log(`  ${l}`),
+  record: recordCollectionRun ? (x) => recordCollectionRun({ source: V.DRAFT_RUN_SOURCE, ...x }) : undefined,
+});
+const plan = r.plan;
+console.log(`  저장된 초안 줄 → ${r.baseline ? "기준 등록(알림 없음)" : "매일 비교"}`);
+if (plan && r.list) {
+  console.log(`  목록 ${r.list.pages}쪽(${r.list.stopReason}) 줄 ${r.list.total}(의견수렴 중 ${r.list.open}) · 요청: 목록 ${r.list.listCalls} + 상세 ${r.calls - r.list.listCalls} = ${r.calls}번`);
   console.log(`  새 줄 ${plan.inserts.length} · 고칠 줄 ${plan.updates.length} · 알림 후보 ${plan.alerts.length}(새 초안 ${plan.alerts.filter((a) => a.why === "새 초안").length}, 마감일 변경 ${plan.alerts.filter((a) => a.why === "마감일 변경").length}) · 제외 ${plan.excluded.length} · 관련 없어 빠짐 ${plan.skipped.length} · 확인 대상 ${plan.review.length} · 상세 미확인 ${plan.detailMissing.length}`);
   for (const s of plan.saved)
     console.log(`    저장 | ${s.id} | 품목 ${s.reasons.item.join(", ") || "-"} | HS ${s.reasons.hs.join(", ") || "-"} | 단어 ${s.reasons.words.join(", ") || "-"}${s.itemCheck ? " | 관련 품목 확인 필요" : ""} | ${s.title.slice(0, 80)}`);
   for (const s of plan.skipped) console.log(`    빠짐 | ${s.id} | ${s.title}`);
-  const byAgency = {};
-  for (const r of plan.inserts) byAgency[r.issuer || "부처 미확인"] = (byAgency[r.issuer || "부처 미확인"] ?? 0) + 1;
-  console.log(`  부처별 새 줄: ${Object.entries(byAgency).map(([k, n]) => `${k} ${n}`).join(", ") || "-"}`);
-  for (const r of plan.inserts)
-    console.log(`    새 | ${r.doc_key} | ${r.issuer || "부처 미확인"} | 게시 ${r.published_on ?? "-"} | 의견수렴 ${r.comment_from ?? "(시작일 없음)"} ~ ${r.comment_to ?? "-"} | ${r.comment_status === "open" ? "의견수렴 중" : "마감"} | 첨부 ${r.attachments.length} | 품목 ${r.item_nos.join(",") || "-"} | [${r.matched_terms.join(", ")}] | ${r.title.slice(0, 80)}`);
+  for (const x of plan.inserts)
+    console.log(`    새 | ${x.doc_key} | ${x.issuer || "부처 미확인"} | 게시 ${x.published_on ?? "-"} | 의견수렴 ${x.comment_from ?? "(시작일 없음)"} ~ ${x.comment_to ?? "-"} | ${x.comment_status === "open" ? "의견수렴 중" : "마감"} | 첨부 ${x.attachments.length} | 품목 ${x.item_nos.join(",") || "-"} | [${x.matched_terms.join(", ")}] | ${x.title.slice(0, 80)}`);
   for (const u of plan.updates) console.log(`    고침 | ${u.docKey} | ${u.why.join("; ")}`);
   for (const a of plan.alerts) console.log(`    알림 후보 | ${a.docKey} | ${a.why} | ${a.title.slice(0, 80)}`);
   for (const x of plan.excluded) console.log(`    제외 | ${x.id} | ${x.why} | ${x.title.slice(0, 80)}`);
   for (const x of plan.review) console.log(`    확인 대상 | ${x.id} | ${x.why} | ${x.title.slice(0, 80)}`);
-  if (write) {
-    if (!db) throw new Error("DB 설정이 없어 쓸 수 없습니다.");
-    if (loaded.note) throw new Error(`쓰지 않음: ${loaded.note}`);
-    await V.saveDraftPlan(db, plan);
-    console.log("  표에 저장했습니다.");
-  } else console.log("  dry-run 이라 표와 collection_runs 에 쓰지 않았습니다.");
-} catch (e) {
-  ok = false;
-  errorText = e instanceof Error ? e.message : String(e);
-  console.error("실행 실패:", errorText);
-  process.exitCode = 1;
 }
-if (write) {
-  const { recordCollectionRun } = await import("@/lib/shared/collection-runs");
-  await recordCollectionRun({ source: "regulation-vn-drafts", startedAt, success: ok, error: ok ? undefined : errorText.slice(0, 500), note: `${history ? "이력" : "매일"}, 요청 ${adapter.calls}번` });
-}
+console.log(r.errors.length ? `  실패: ${r.errors.join("; ")}` : write ? "  표에 저장했습니다." : "  dry-run 이라 표와 collection_runs 에 쓰지 않았습니다.");
+if (r.errors.length) process.exitCode = 1;
