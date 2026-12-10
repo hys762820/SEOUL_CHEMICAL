@@ -9,6 +9,9 @@ import {
   newEffects,
   nextPendingSeq,
   placeOf,
+  promiseLateSeqs,
+  relegs,
+  reorderRest,
   tick,
   unloadMin,
   type Ctx,
@@ -60,6 +63,106 @@ const route = (): LinkRoute => ({
 
 const ctxAt = (now: number, samples: Record<string, number[]> = {}): Ctx => ({ now, samples, companyName: "회사", companyTel: "1588-0000", fx: newEffects() });
 
+describe("기사님이 순서 바꾸기 (접힌 카드 누름 = pick)", () => {
+  const seqs = (r: LinkRoute) => r.stops.map((s) => s.seq);
+  it("고른 곳이 지금 곳 자리로, 나머지는 뒤로. 앞 곳을 자동 완료하지 않고 출발로 치지 않는다", () => {
+    const r = route();
+    const c = ctxAt(at(7, 50));
+    handle(r, "pick", 3, null, "driver", c);
+    expect(seqs(r)).toEqual([3, 1, 2]);
+    expect(r.stops.every((s) => s.doneAt == null)).toBe(true);
+    expect(r.departedAt).toBeNull();
+    expect(computeRoute(r, at(7, 50), {}).stops[0]).toMatchObject({ seq: 3, current: true });
+    // 출발 전에는 사무실에 하나하나 알리지 않는다
+    expect(c.fx.alerts).toHaveLength(0);
+  });
+  it("끝난 곳은 그대로 앞에 두고, 안 끝난 첫 자리로 옮긴다", () => {
+    const r = route();
+    r.departedAt = at(8);
+    r.stops[0].doneAt = at(8, 40);
+    handle(r, "pick", 3, null, "driver", ctxAt(at(8, 45)));
+    expect(seqs(r)).toEqual([1, 3, 2]);
+  });
+  it("지금 곳에서 하차 중이면 그 곳은 두고 바로 다음으로", () => {
+    const r = route();
+    r.departedAt = at(8);
+    r.stops[0].arrivedAt = at(8, 15);
+    handle(r, "pick", 3, null, "driver", ctxAt(at(8, 20)));
+    expect(seqs(r)).toEqual([1, 3, 2]);
+    expect(r.stops[0].doneAt).toBeNull();
+  });
+  it("하차 중인 곳은 고를 수 없다", () => {
+    const r = route();
+    r.departedAt = at(8);
+    r.stops[0].arrivedAt = at(8, 15);
+    expect(() => handle(r, "pick", 1, null, "driver", ctxAt(at(8, 20)))).toThrow(/하차 중/);
+  });
+  it("남은 곳 순서를 통째로 (출발 전 순서 정하기 · ▲▼ · 원래 순서로)", () => {
+    const r = route();
+    const c = ctxAt(at(7, 50));
+    reorderRest(r, [2, 3, 1], c);
+    expect(seqs(r)).toEqual([2, 3, 1]);
+    expect(c.fx.alerts).toHaveLength(0);
+    reorderRest(r, r.plannedOrder ?? [1, 2, 3], ctxAt(at(7, 51)));
+    expect(seqs(r)).toEqual([1, 2, 3]);
+  });
+  it("출발 전에 바꾼 순서는 [출발] 때 한 번만 사무실에 알린다 (약속 놓칠 곳도 같이)", () => {
+    const r = { ...route(), plannedOrder: [1, 2, 3] };
+    r.stops[0].window = { from: null, to: 8 * 60 + 40 };
+    reorderRest(r, [2, 3, 1], ctxAt(at(7, 50)));
+    reorderRest(r, [3, 2, 1], ctxAt(at(7, 51)));
+    const c = ctxAt(at(8));
+    handle(r, "depart", null, null, "driver", c);
+    const sent = c.fx.alerts.filter((a) => a.text.includes("배차가 수정됐습니다"));
+    expect(sent).toHaveLength(1);
+    expect(sent[0].text).toContain("출발 전 순서 바꿈: A-3단지 → A-2단지 → A-1단지");
+    expect(sent[0].text).toContain("A-1단지 (약속 ~08:40)");
+    expect(sent[0].level).toBe("warn");
+  });
+  it("원래 순서 그대로 출발하면 알리지 않고, 출발 뒤에 바꾸면 바로 알린다", () => {
+    const r = { ...route(), plannedOrder: [1, 2, 3] };
+    const c = ctxAt(at(8));
+    handle(r, "depart", null, null, "driver", c);
+    expect(c.fx.alerts.some((a) => a.text.includes("배차가 수정됐습니다"))).toBe(false);
+    const c2 = ctxAt(at(8, 5));
+    reorderRest(r, [2, 1, 3], c2);
+    expect(c2.fx.alerts.at(-1)?.text).toContain("배차가 수정됐습니다 (순서 바꿈: A-2단지 → A-1단지 → A-3단지)");
+  });
+  it("순서를 바꾸면 약속에 늦는 곳이 생기는지 다시 계산해서 안다 (늘어나면 화면이 막는다)", () => {
+    const r = route();
+    // A-1 약속 ~08:40: 원래 순서면 08:15 도착, 맨 뒤로 보내면 늦음
+    r.stops[0].window = { from: null, to: 8 * 60 + 40 };
+    expect(promiseLateSeqs(r, at(7, 50), {})).toEqual([]);
+    reorderRest(r, [2, 3, 1], ctxAt(at(7, 50)));
+    expect(promiseLateSeqs(r, at(7, 50), {})).toEqual([1]);
+  });
+  it("배송 중: 끝난 곳 · 하차 중인 곳은 앞에 두고 나머지만", () => {
+    const r = route();
+    r.stops.push(stop(4, "A-4단지", "지상", 9));
+    r.departedAt = at(8);
+    r.stops[0].doneAt = at(8, 40);
+    r.stops[1].arrivedAt = at(8, 55);
+    reorderRest(r, [4, 3], ctxAt(at(9)));
+    expect(seqs(r)).toEqual([1, 2, 4, 3]);
+    expect(() => reorderRest(r, [2, 4, 3], ctxAt(at(9)))).toThrow(/새로고침/);
+  });
+  it("바뀐 구간만 운전 시간을 다시 어림, 마지막 곳이 바뀌면 창고 복귀도", () => {
+    const r = route();
+    const before = seqs(r);
+    handle(r, "pick", 3, null, "driver", ctxAt(at(7, 50)));
+    const asked: string[] = [];
+    relegs(r, before, (from, to) => {
+      asked.push(`${from ?? "창고"}→${to ?? "창고"}`);
+      return { min: 7, km: 3 };
+    });
+    // 3: 창고→3 (전엔 2→3), 1: 3→1 (전엔 창고→1), 2: 1→2 그대로, 마지막 3→2 로 바뀜 → 2→창고
+    expect(asked).toEqual(["창고→3", "3→1", "2→창고"]);
+    expect(r.stops.find((s) => s.seq === 2)!.driveMin).toBe(12);
+    expect(r.stops.find((s) => s.seq === 3)!.driveSrc).toBe("어림 (순서 바뀜)");
+    expect(r.backDriveMin).toBe(7);
+  });
+});
+
 describe("하차 예상", () => {
   it("기록이 없으면 기본값 (지상 20, 지하 35, 톤백 +10)", () => {
     const r = route();
@@ -104,7 +207,8 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
 
     c = ctxAt(at(8, 6), samples);
     handle(r, "nav", 1, null, "driver", c);
-    expect(c.fx.alerts).toEqual([]);
+    // [TMAP 안내]: 어디서 어디로 가는지 (사무실 [출발] 뒤라 '이동')
+    expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · 창고 → A-1단지 이동 (08:20 도착 예정)"]);
     expect(claimLeg(r, 1, c.now)).toEqual({ fromSeq: null, toSeq: 1 });
     expect(claimLeg(r, 1, c.now)).toBeNull(); // 같은 구간은 1번만
 
@@ -130,7 +234,7 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     handle(r, "arrive", 3, null, "driver", c);
     c = ctxAt(at(10, 10), samples);
     handle(r, "done", 3, null, "driver", c);
-    expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-3단지 출발 → 마지막, 창고 복귀 10:30 예정"]);
+    expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-3단지 출발 → 이 운행 마지막 곳"]);
     expect(computeRoute(r, c.now, samples).allDone).toBe(true);
   });
 
@@ -165,7 +269,35 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     const c = ctxAt(at(8, 10));
     handle(r, "nav", 1, null, "driver", c);
     expect(r.departedAt).toBe(at(8, 10));
-    expect(c.fx.alerts[0].text).toBe("기사A 출발");
+    // 어디서 어디로 (A-1 까지 15분 → 08:25)
+    expect(c.fx.alerts[0].text).toBe("기사A 출발 · 창고 → A-1단지 (08:25 도착 예정)");
+    expect(c.fx.alerts.filter((a) => a.text.includes("이동"))).toHaveLength(0);
+  });
+
+  it("다른 곳 [TMAP 안내]는 '앞 곳 → 이 곳 이동', [출발 · 다음 곳 안내]는 이동 알림을 겹쳐 보내지 않는다", () => {
+    const r = route();
+    handle(r, "nav", 1, null, "driver", ctxAt(at(8)));
+    handle(r, "arrive", 1, null, "driver", ctxAt(at(8, 15)));
+    handle(r, "done", 1, null, "driver", ctxAt(at(8, 50)));
+    const c = ctxAt(at(8, 51));
+    handle(r, "nav", 2, null, "driver", c);
+    expect(c.fx.alerts.at(-1)?.text).toMatch(/^기사A · A-1단지 → A-2단지 이동 \(\d\d:\d\d 도착 예정\)$/);
+    const c2 = ctxAt(at(9, 40));
+    handle(r, "done", 2, null, "driver", c2);
+    handle(r, "nav", 3, "leave", "driver", c2);
+    expect(c2.fx.alerts.filter((a) => a.text.includes("이동"))).toHaveLength(0);
+  });
+
+  it("안내 없이 바로 도착을 누르면 그때를 출발로 치지 않고 거꾸로 어림 (아파트 출발 안내 없음)", () => {
+    const r = route();
+    r.stops[0].mobile = "010-0000-0000";
+    const c = ctxAt(at(8, 30));
+    handle(r, "arrive", 1, null, "driver", c);
+    // A-1 까지 운전 15분 → 08:15 출발로 어림
+    expect(r.departedAt).toBe(at(8, 15));
+    expect(c.fx.messages.some((m) => m.kind === "depart")).toBe(false);
+    expect(c.fx.alerts[0].text).toContain("출발 버튼 없음");
+    expect(c.fx.alerts[0].text).toContain("출발 추정 08:15");
   });
 });
 
@@ -178,7 +310,7 @@ describe("자동 완료", () => {
     const c = ctxAt(at(9, 1), samples);
     handle(r, "nav", 2, null, "driver", c);
     expect(r.stops[0].doneAuto).toBe(true);
-    expect(c.fx.alerts).toEqual([{ at: at(9, 1), level: "warn", text: "⚠ 기사A · A-1단지 자동 완료 (버튼 없이 다음 배송지 안내 시작)" }]);
+    expect(c.fx.alerts.map((a) => a.text)).toEqual(["⚠ 기사A · A-1단지 자동 완료 (버튼 없이 다음 배송지 안내 시작)", "기사A · A-1단지 → A-2단지 이동 (09:13 도착 예정)"]);
     expect(c.fx.messages.map((m) => m.kind)).toEqual(["done"]);
     expect(c.fx.events.map((e) => [e.type, e.actor])).toEqual([
       ["nav", "driver"],
@@ -229,7 +361,7 @@ describe("도착 예정 변경 알림 (TMAP 재조회 때만)", () => {
     handle(r, "depart", null, null, "driver", ctxAt(at(8)));
     let c = ctxAt(at(8));
     handle(r, "nav", 1, null, "driver", c);
-    expect(c.fx.alerts).toEqual([]);
+    expect(c.fx.alerts.every((a) => a.level === "info")).toBe(true);
     c = ctxAt(at(8));
     applyLeg(r, 1, { min: 20, km: 9.5 }, c);
     expect(c.fx.alerts).toEqual([{ at: at(8), level: "warn", text: "기사A · A-1단지 도착 예정 08:15 → 08:20 (+5분, 교통)" }]);

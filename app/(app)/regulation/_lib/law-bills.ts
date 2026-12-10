@@ -131,10 +131,15 @@ export async function planBills(
   }
   const firstRun = existing.size === 0;
   const plan: BillPlan = { firstRun, lines: [], changes: [], afterTargets: [] };
+  // 74단계(2026-12-09): 표에 없던 법률안이 이미 가결돼 있으면, 가결일이 최근 7일 안일 때만 새 가결로 본다.
+  // 감시 법령을 새로 더하면 그 법의 지난 가결안이 처음 보이는데, 그것을 오늘의 변경으로 잡지 않게(기준만 저장)
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const recentFrom = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
   for (const b of found) {
     const old = existing.get(b.billId);
     const changed = old && (old.stage !== b.stage || (old.stage_on ?? null) !== (b.stageOn ?? null) || old.committee !== b.committee);
-    const passedNow = b.status === "본회의 가결" && (!old || old.status !== "본회의 가결");
+    const passedNow =
+      b.status === "본회의 가결" && (old ? old.status !== "본회의 가결" : Boolean(opts.historySince) || (b.stageOn ?? "") >= recentFrom);
     plan.lines.push({ bill: b, action: !old ? "새로" : changed ? "단계 바뀜" : "그대로", id: old?.id ?? null, prevStage: old ? `${old.stage} ${old.stage_on ?? ""}`.trim() : null, passedNow });
     if (opts.historySince) {
       if (b.status === "본회의 가결" && (b.stageOn ?? "") >= opts.historySince && passedNow) plan.changes.push(passedChange(b, null));

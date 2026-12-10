@@ -66,6 +66,11 @@ export type EstimateTemplate = {
   seal: string;
   /** 견적서에 찍히는 직인 크기(화면 px, SEAL_SIZE 범위) */
   sealSize: number;
+  /**
+   * 대표자 직인을 원하는 자리에 찍을 때의 위치(견적서 한 장 기준 %, 가운데 점). null 이면 대표자 이름 옆
+   * (비교견적 1 은 회사명 옆)에 찍는다(2026-12-08 담당자 요청: 양식마다 직인 자리가 달라 옮길 수 있어야 함).
+   */
+  sealAt: { x: number; y: number } | null;
   bank: { name: string; holder: string; account: string };
   /** 견적 유효기간. 예: "견적일로부터 5일까지" */
   validity: string;
@@ -77,7 +82,70 @@ export type EstimateTemplate = {
   remarkNotes: string;
   /** 견적서 양식(글꼴, 크기, 굵기, 칸) */
   layout: EstimateLayout;
+  /** 원하는 위치에 찍는 직인들(거래처 직인 등, 2026-12-07 회사 피드백). 대표자 직인(seal)과 따로 둔다 */
+  stamps: Stamp[];
 };
+
+/**
+ * 견적서 위 원하는 자리에 찍는 직인 하나. 위치는 견적서 한 장 기준 백분율(가운데 점)이라
+ * 화면 · 미리보기 · PDF · 인쇄에서 크기가 달라도 같은 자리에 찍힌다.
+ */
+export type Stamp = {
+  id: string;
+  /** 알아보기 위한 이름. 예: "거래처 직인" */
+  name: string;
+  /** 이미지(data URL, 흰 바탕을 투명하게 다듬은 PNG) */
+  image: string;
+  /** 가운데 점의 가로 위치(견적서 너비의 %, 0~100) */
+  x: number;
+  /** 가운데 점의 세로 위치(견적서 높이의 %, 0~100) */
+  y: number;
+  /** 크기(견적서 실제 크기 기준 px). 직인은 한 변(STAMP_SIZE), 이미지는 가로 너비(IMAGE_SIZE) */
+  size: number;
+  /**
+   * stamp: 직인(정사각형으로 다듬음). image: 상호 · 로고 이미지(가로세로 비율 그대로, 2026-12-08 비교견적 양식).
+   * 예전에 저장한 값에는 없어서 stamp 로 읽는다.
+   */
+  kind: "stamp" | "image";
+  /**
+   * 이 직인 · 이미지를 찍는 디자인(2026-12-08 담당자 요청: 디자인을 바꿔도 다른 디자인에 넣은 이미지가 따라오지 않게).
+   * 이 값이 생기기 전에 넣은 것은 읽을 때 그 양식의 디자인으로 정한다(readTemplate).
+   */
+  design?: DesignKey;
+};
+
+/** 추가 직인 수와 크기 범위 */
+export const MAX_STAMPS = 6;
+export const STAMP_SIZE = { min: 24, max: 120, step: 2, initial: 56 } as const;
+/** 상호 · 로고 이미지의 가로 너비 범위(견적서 너비 780px 기준) */
+export const IMAGE_SIZE = { min: 40, max: 480, step: 4, initial: 120 } as const;
+
+function readStamps(value: unknown): Stamp[] {
+  if (!Array.isArray(value)) return [];
+  const num = (v: unknown, min: number, max: number, fallback: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+  return value
+    .flatMap((v): Stamp[] => {
+      if (!v || typeof v !== "object") return [];
+      const s = v as Record<string, unknown>;
+      if (typeof s.image !== "string" || !s.image.startsWith("data:image/")) return [];
+      const kind = s.kind === "image" ? "image" : "stamp";
+      const range = kind === "image" ? IMAGE_SIZE : STAMP_SIZE;
+      return [
+        {
+          id: typeof s.id === "string" && s.id ? s.id : `s${Math.random().toString(36).slice(2, 8)}`,
+          name: typeof s.name === "string" ? s.name.slice(0, 30) : "",
+          image: s.image,
+          x: num(s.x, 0, 100, 50),
+          y: num(s.y, 0, 100, 50),
+          size: Math.round(num(s.size, range.min, range.max, range.initial)),
+          kind,
+          ...(typeof s.design === "string" && Object.hasOwn(ESTIMATE_DESIGNS, s.design) ? { design: s.design as DesignKey } : {}),
+        },
+      ];
+    })
+    .slice(0, MAX_STAMPS);
+}
 
 // ---------- 견적서 양식 ----------
 
@@ -100,7 +168,29 @@ export type InfoRow = keyof typeof INFO_ROWS;
 
 export type ExtraCell = { label: string; value: string };
 
+/**
+ * 견적서 디자인(2026-12-08 회사 피드백). standard 는 서울케미칼 견적서, 나머지는 거래처에 함께 주는 '비교견적'용 양식이다.
+ * 처음 5종을 만들었다가 모양이 비슷해 제목만 다른 3종으로 줄였다(2026-12-08 담당자 요청): 한자 제목 c1 · 한글 제목 c5 · 제목 없음(로고 자리) c4.
+ * 키는 예전 이름을 그대로 쓰고, 지운 c2 · c3 으로 저장한 양식은 읽을 때 c1 · c5 로 바꾼다(OLD_DESIGNS).
+ * 공급자 값은 기본값 탭 값(기본 상호 서울케미칼). c4 로고 자리는 비워 '원하는 위치 직인 · 이미지'로 이미지를 얹는다.
+ */
+export const ESTIMATE_DESIGNS = {
+  standard: "기본 견적서 (서울케미칼)",
+  c1: "한자 견적서 (見積書)",
+  c5: "한글 견적서 (견 적 서)",
+  c4: "자유 견적서 (제목 없이 로고 자리)",
+} as const;
+export type DesignKey = keyof typeof ESTIMATE_DESIGNS;
+/** 버튼 · 목록에 쓰는 짧은 이름(2026-12-08 담당자 요청: 숫자 대신 이름으로) */
+export const DESIGN_SHORT: Record<DesignKey, string> = { standard: "기본 견적서", c1: "한자 견적서", c5: "한글 견적서", c4: "자유 견적서" };
+/** 지운 디자인 → 남긴 디자인 */
+const OLD_DESIGNS: Record<string, DesignKey> = { c2: "c1", c3: "c5" };
+
 export type EstimateLayout = {
+  /** 견적서 디자인(기본 · 비교견적 1~3) */
+  design: DesignKey;
+  /** 비교견적 1: 아래 칸을 나눠 견적조건은 왼쪽, 비고는 오른쪽에 적는다(2026-12-08 담당자 요청). false 면 모두 왼쪽 */
+  remarksRight: boolean;
   font: FontKey;
   /** 본문 글자 크기(px) */
   fontSize: number;
@@ -125,6 +215,8 @@ export type EstimateLayout = {
 };
 
 export const DEFAULT_LAYOUT: EstimateLayout = {
+  design: "standard",
+  remarksRight: false,
   font: "pretendard",
   fontSize: 12.5,
   titleSize: 28,
@@ -153,6 +245,8 @@ function readLayout(value: unknown): EstimateLayout {
     if (typeof saved.columns?.[key] === "boolean") columns[key] = saved.columns[key];
   }
   return {
+    design: saved.design && Object.hasOwn(ESTIMATE_DESIGNS, saved.design) ? saved.design : (OLD_DESIGNS[saved.design ?? ""] ?? DEFAULT_LAYOUT.design),
+    remarksRight: typeof saved.remarksRight === "boolean" ? saved.remarksRight : DEFAULT_LAYOUT.remarksRight,
     font: saved.font && Object.hasOwn(FONT_LABEL, saved.font) ? saved.font : DEFAULT_LAYOUT.font,
     fontSize: num(saved.fontSize, 10, 16, DEFAULT_LAYOUT.fontSize),
     titleSize: num(saved.titleSize, 18, 40, DEFAULT_LAYOUT.titleSize),
@@ -220,14 +314,46 @@ const OLD_DEFAULT_SUPPLIER_NAMES = ["서울케미칼", "(주)서울케미칼"];
 export const DEFAULT_TEMPLATE: EstimateTemplate = {
   supplier: { regNo: "", name: DEFAULT_SUPPLIER_NAME, owner: "", address: "", phone: "", fax: "" },
   seal: "",
-  sealSize: 28,
+  // 대표자 직인 기본 크기: 크기 막대(20~48)의 한가운데 34px(2026-12-08 담당자 요청: 막대가 가운데일 때 표 한 칸에 알맞게 꽉 찬 크기)
+  sealSize: 34,
+  sealAt: null,
   bank: { name: "", holder: "", account: "" },
   validity: "견적일로부터 5일까지",
   orderNotice: "발주 진행 시 아래에 서명 또는 직인 날인하시어 해당 견적서와 함께 사업자등록증을 1부 팩스 회신바랍니다.",
   conditionNotes: "",
   remarkNotes: "",
   layout: DEFAULT_LAYOUT,
+  stamps: [],
 };
+
+/** 위치 값(%)을 읽는다. 모양이 다르면 null */
+function readPoint(value: unknown): { x: number; y: number } | null {
+  const v = value as { x?: unknown; y?: unknown } | null;
+  if (!v || typeof v.x !== "number" || typeof v.y !== "number" || !Number.isFinite(v.x) || !Number.isFinite(v.y)) return null;
+  return { x: Math.min(100, Math.max(0, v.x)), y: Math.min(100, Math.max(0, v.y)) };
+}
+
+/** 원하는 자리에 찍는 대표자 직인을 직인 목록과 같은 모양으로 다룰 때의 id */
+export const SEAL_STAMP_ID = "__seal";
+/** 원하는 자리에 찍을 때 대표자 직인 크기 = 이름 옆 크기의 1.6배(이름 옆은 표 한 줄 높이에 맞춰 작다) */
+const FREE_SEAL_SCALE = 1.6;
+
+/** 지금 디자인에 찍는 직인 · 이미지(디자인을 정하지 않은 예전 것 포함) */
+export function stampsOfDesign(template: EstimateTemplate): Stamp[] {
+  return template.stamps.filter((s) => !s.design || s.design === template.layout.design);
+}
+
+/** 견적서 위에 얹는 것 전부: 원하는 자리의 대표자 직인(있으면) + 지금 디자인의 직인 · 이미지 */
+export function placedStamps(template: EstimateTemplate): Stamp[] {
+  const seal: Stamp[] =
+    template.seal && template.sealAt
+      ? [{ id: SEAL_STAMP_ID, name: "대표자 직인", image: template.seal, ...template.sealAt, size: Math.round(template.sealSize * FREE_SEAL_SCALE), kind: "stamp" }]
+      : [];
+  return [...seal, ...stampsOfDesign(template)];
+}
+
+/** 대표자 직인을 이름 옆에 찍는가(원하는 자리로 옮기지 않았을 때) */
+export const sealInline = (template: EstimateTemplate) => Boolean(template.seal) && !template.sealAt;
 
 /** 직인 크기 범위(화면 px). 표 한 줄 높이는 36px 이다. */
 export const SEAL_SIZE = { min: 20, max: 48, step: 2 } as const;
@@ -246,10 +372,12 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
     for (const key of Object.keys(supplier) as (keyof Supplier)[]) supplier[key] = str(saved.supplier?.[key], supplier[key]);
     // 상호는 늘 있어야 한다: 비었거나 예전 기본값이면 기본 상호
     if (!supplier.name.trim() || OLD_DEFAULT_SUPPLIER_NAMES.includes(supplier.name.trim())) supplier.name = DEFAULT_SUPPLIER_NAME;
+    const layout = readLayout(saved.layout);
     return {
       supplier,
       seal: str(saved.seal, "").startsWith("data:image/") ? str(saved.seal, "") : "",
       sealSize: readSealSize(saved.sealSize),
+      sealAt: readPoint(saved.sealAt),
       bank: {
         name: str(saved.bank?.name, ""),
         holder: str(saved.bank?.holder, ""),
@@ -259,7 +387,9 @@ export function readTemplate(text: string | null | undefined): EstimateTemplate 
       orderNotice: str(saved.orderNotice, DEFAULT_TEMPLATE.orderNotice),
       conditionNotes: str(saved.conditionNotes, DEFAULT_TEMPLATE.conditionNotes),
       remarkNotes: str(saved.remarkNotes, DEFAULT_TEMPLATE.remarkNotes),
-      layout: readLayout(saved.layout),
+      layout,
+      // 디자인을 정하지 않은 예전 직인 · 이미지는 저장할 때의 디자인에 찍은 것으로 본다
+      stamps: readStamps(saved.stamps).map((st) => (st.design ? st : { ...st, design: layout.design })),
     };
   } catch {
     return DEFAULT_TEMPLATE;
@@ -278,28 +408,67 @@ export function bankRows(template: EstimateTemplate): [label: string, value: str
   ).filter(([, value]) => value);
 }
 
-/** 비고 칸에 들어갈 줄(입금계좌 다음): 고정 문구, 이 견적서의 비고 */
+/** 비고 칸에 들어갈 줄: 이 견적서(접수)의 비고가 먼저, 양식의 고정 문구는 그 아래(2026-12-08 담당자 요청) */
 export function remarkLines(estimate: Estimate, template: EstimateTemplate): string[] {
   const lines = [
-    ...template.remarkNotes.split("\n").map((line) => line.trim() && `◈ ${line.trim().replace(/^◈\s*/, "")}`),
     ...estimate.remarks.split("\n").map((line) => line.trim()),
+    ...template.remarkNotes.split("\n").map((line) => line.trim() && `◈ ${line.trim().replace(/^◈\s*/, "")}`),
   ];
   return lines.filter((line): line is string => Boolean(line));
 }
 
+/** "1) …", "2. …" 같은 번호 머리 */
+const NUMBERED = /^\s*\d{1,2}\s*(?:\)|\.(?=\s|$))\s*/; // "1.5톤" 같은 숫자는 번호로 보지 않는다
+
+/**
+ * 견적조건 줄 번호를 이어서 다시 매긴다(2026-12-09 담당자 요청: '2)' 아래에 다시 '1)'이 나오던 문제).
+ * 번호가 붙은 줄만 start 다음 번호부터 1씩 늘리고, 번호만 있고 내용이 없는 줄('1)')과 빈 줄은 뺀다. 번호 없는 줄(※ …)은 그대로.
+ */
+export function renumberLines(lines: string[], start = 0): string[] {
+  let n = start;
+  const out: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (NUMBERED.test(line)) {
+      const body = line.replace(NUMBERED, "").trim();
+      if (body) out.push(`${++n}) ${body}`);
+    } else {
+      out.push(line);
+    }
+  }
+  return out;
+}
+
+const numberedCount = (lines: string[]) => lines.filter((line) => NUMBERED.test(line)).length;
+
+/** 이 견적서의 견적조건(접수에서 온 것) 줄. 번호를 다시 매긴다 */
+export function ownConditionLines(estimate: Estimate): string[] {
+  return renumberLines(estimate.conditions.split("\n"));
+}
+
+/** 양식의 '견적조건 아래 문구' 줄. 번호는 이 견적서의 견적조건 번호 다음부터 이어 매긴다 */
+export function templateConditionLines(estimate: Estimate, template: EstimateTemplate): string[] {
+  return renumberLines(template.conditionNotes.split("\n"), numberedCount(ownConditionLines(estimate)));
+}
+
 export function conditionLines(estimate: Estimate, template: EstimateTemplate): string[] {
-  return [...estimate.conditions.split("\n"), ...template.conditionNotes.split("\n")].map((line) => line.trim()).filter(Boolean);
+  return [...ownConditionLines(estimate), ...templateConditionLines(estimate, template)];
 }
 
 // ---------- 접수에서 견적서 만들기 ----------
 
 /** 견적조건 기본 문구. 비어 있는 항목은 빼고 번호를 매긴다. */
-export function makeConditions(source: { region: string; floor: string; unload: string; payment: string }): string {
+export function makeConditions(source: { region: string; floor: string; unload: string; payment: string; method?: string; special?: string }): string {
   const items = [
     source.region && `${source.region} 도착도가`,
     source.floor && `하차지 : ${source.floor}`,
     source.unload && `작업방법 : ${source.unload}`,
+    // 결제방식(2026-12-09 담당자 요청: 접수에서 고른 결제방식이 견적서에도 나오게)
+    source.method?.trim() && `결제방식 : ${source.method.trim()}`,
     source.payment && `결제일 : ${source.payment}`,
+    // 접수의 특이사항도 견적조건에 적는다(2026-12-08 담당자 요청). 여러 줄이면 한 줄로 잇는다
+    source.special?.trim() && `특이사항 : ${source.special.trim().split(/\s*[\r\n]+\s*/).join(", ")}`,
     "납품일은 협의 가능",
   ].filter(Boolean);
   return items.map((item, index) => `${index + 1}) ${item}`).join("\n");
@@ -344,6 +513,8 @@ export function buildEstimate(receipts: ReceiptRecord[], today: string): Estimat
       floor: latest.floor_info ?? "",
       unload: unloadLabel(latest.unload_method),
       payment: latest.payment_terms ?? "",
+      method: latest.payment_method ?? "",
+      special: latest.special_note ?? "",
     }),
     // 접수의 비고를 견적서 비고에 넣는다. 여러 접수면 같은 글은 한 번만, 접수 순서대로.
     remarks: [...new Set(sorted.map((r) => r.memo?.trim() ?? "").filter(Boolean))].join("\n"),
@@ -389,6 +560,8 @@ export function estimateFromInput(input: ReceiptInput, vatMode: VatMode): Estima
       floor: input.floorInfo.trim(),
       unload: unloadLabel(input.unloadMethod),
       payment: input.paymentTerms.trim(),
+      method: input.paymentMethod ?? "",
+      special: input.specialNote,
     }),
     // 접수의 비고는 견적서 비고에 그대로 나온다(접수 상세와 같다).
     remarks: input.memo.trim(),

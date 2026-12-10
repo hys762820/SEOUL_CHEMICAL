@@ -1,7 +1,8 @@
 import { getSender, type SendChannel } from "@/lib/adapters/sender";
 import { mockSender } from "@/lib/adapters/sender/sample";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { BUNDLE_TYPES, hasContact, sigMatch } from "../recipients";
+import { BUNDLE_TYPES, hasContact, sigMatch, unitNameOf } from "../recipients";
+import { recipientSubject } from "../message";
 import { normalizeSettings } from "../settings";
 import type { Channel, Recipient, RecipientKind, StageId } from "../types";
 import { sampleRecipientsFlag, toRecipient } from "./data";
@@ -46,11 +47,17 @@ export type ApproveInput = {
   /** null 또는 지금보다 이른 시각이면 즉시 발송 */
   scheduledAt: string | null;
   periodText: string | null;
-  /** html: 메일로 보낼 본문 (알림 미리보기의 메일과 같은 모양) */
-  message: { subject: string; title: string; lines: string[]; html?: string };
+  /**
+   * html: 메일로 보낼 본문 (알림 미리보기의 메일과 같은 모양).
+   * bySig: 시·군·구(승인 창 '포함한 시·군·구' 한 줄)마다의 안내문. 수신처는 자기 시·군·구의 안내문을 받고, 맞는 줄이 없으면 위 시·도 안내문 (2026-12-07)
+   */
+  message: OneMessage & { bySig?: Record<string, OneMessage> };
   alertId: number | null;
   isSample: boolean;
 };
+
+/** sender: 알림 설정의 발신 표기 (관공서 문자 맨 끝 서명, 2026-12-10) */
+type OneMessage = { subject: string; title: string; lines: string[]; html?: string; sender?: string };
 
 export async function approveJob(input: ApproveInput, user: string): Promise<Result> {
   if (!input.channels.length) return { ok: false, msg: "채널을 하나 이상 고르세요" };
@@ -61,6 +68,23 @@ export async function approveJob(input: ApproveInput, user: string): Promise<Res
   const target = recs.filter((r) => !r.optout && !ex.has(r.id) && hasContact(r)).length;
   const optout = recs.filter((r) => r.optout).length;
   if (!target) return { ok: false, msg: "보낼 대상이 없습니다 (수신거부·제외 확인)" };
+
+  // 시·군·구별 개별 발송 (2026-12-08): 같은 묶음·채널에서 이미 보낸 시·군·구와 겹치면 막는다 (두 번 보내지 않게)
+  const { data: dup } = await db()
+    .from("weather_send_jobs")
+    .select("approved_by")
+    .eq("kind", input.kind)
+    .eq("region_key", input.regionKey)
+    .eq("stage", input.stage)
+    .eq("issued_at", input.issuedAt)
+    .eq("is_sample", input.isSample)
+    .neq("status", "canceled")
+    .is("retry_of", null)
+    .eq("channels", `{${input.channels.join(",")}}`)
+    .overlaps("sigungu", input.sigungu)
+    .limit(1)
+    .maybeSingle();
+  if (dup) return { ok: false, msg: `이미 ${dup.approved_by ?? "다른 직원"}님이 보낸 시·군·구가 들어 있습니다` };
 
   // 예약 발송은 없앴다: 화면이 시각을 보내더라도 승인하면 바로 보낸다
   const when: string | null = null;
@@ -87,7 +111,7 @@ export async function approveJob(input: ApproveInput, user: string): Promise<Res
     .select("id")
     .single();
   if (error) {
-    // 23505: 같은 유형+시·도+단계+발표 시각이 이미 있음 → 먼저 승인한 사람을 알려 준다
+    // 23505: 같은 유형+시·도+단계+발표 시각+채널이 이미 있음 → 먼저 승인한 사람을 알려 준다 (채널별 승인, 2026-12-07)
     if (error.code === "23505") {
       const { data: prev } = await db()
         .from("weather_send_jobs")
@@ -99,6 +123,8 @@ export async function approveJob(input: ApproveInput, user: string): Promise<Res
         .eq("is_sample", input.isSample)
         .neq("status", "canceled")
         .is("retry_of", null)
+        .eq("channels", `{${input.channels.join(",")}}`)
+        .limit(1)
         .maybeSingle();
       return { ok: false, msg: `이미 ${prev?.approved_by ?? "다른 직원"}님이 승인했습니다` };
     }
@@ -131,18 +157,42 @@ export async function dispatchJob(id: number): Promise<void> {
   }
   // 샘플 예보로 승인한 건은 실제 수신처라도 언제나 모의 발송 (시연 중 실수 방지)
   const sender = job.is_sample ? mockSender : getSender();
-  const msg = (job.message ?? {}) as { subject?: string; title?: string; lines?: string[]; html?: string };
+  const msg = (job.message ?? {}) as Partial<OneMessage> & { bySig?: Record<string, Partial<OneMessage>> };
+  // 수신처를 받을 안내문(시·군·구 줄)별로 나눈다. 맞는 줄이 없으면 시·도 안내문 (2026-12-07)
+  const groups = new Map<string, { m: Partial<OneMessage>; list: Recipient[] }>();
+  for (const r of recipients) {
+    const name = unitNameOf(job.region_key, r.sigungu);
+    const key = name && msg.bySig?.[name] ? name : "";
+    const g = groups.get(key) ?? { m: key ? msg.bySig![key] : msg, list: [] };
+    g.list.push(r);
+    groups.set(key, g);
+  }
   let anyOk = false;
   for (const ch of job.channels as Channel[]) {
-    const to = recipients.map((r) => r[CONTACT[ch]]).filter((x): x is string => !!x);
     let ok = 0,
       fail = 0;
-    try {
-      const r = await sender.send({ channel: ch as SendChannel, to, subject: msg.subject ?? "", body: [msg.title, ...(msg.lines ?? [])].join("\n"), html: ch === "mail" ? msg.html : undefined });
-      ok = r.ok;
-      fail = r.fail;
-    } catch {
-      fail = to.length;
+    for (const { m, list } of groups.values()) {
+      // 관공서는 받는 곳 이름을 넣어 한 곳씩 보낸다 (2026-12-10, 03안 + 문자 C안): 제목 앞 [이름], 메일 제목은 [이름], 문자는 맨 끝 발신 서명
+      const sends =
+        job.kind === "gov"
+          ? list
+              .filter((r) => r[CONTACT[ch]])
+              .map((r) => ({
+                to: [r[CONTACT[ch]] as string],
+                subject: recipientSubject(m.subject ?? "", r.name),
+                body: [`[${r.name}] ${m.title ?? ""}`, ...(m.lines ?? []), ...(ch === "sms" && (m.sender ?? msg.sender) ? [`- ${m.sender ?? msg.sender}`] : [])].join("\n"),
+              }))
+          : [{ to: list.map((r) => r[CONTACT[ch]]).filter((x): x is string => !!x), subject: m.subject ?? "", body: [m.title, ...(m.lines ?? [])].join("\n") }];
+      for (const s of sends) {
+        if (!s.to.length) continue;
+        try {
+          const r = await sender.send({ channel: ch as SendChannel, to: s.to, subject: s.subject, body: s.body, html: ch === "mail" ? m.html : undefined });
+          ok += r.ok;
+          fail += r.fail;
+        } catch {
+          fail += s.to.length;
+        }
+      }
     }
     if (ok) anyOk = true;
     await db().from("weather_send_results").insert({ job_id: id, channel: ch, ok, fail, simulated: sender.simulated });

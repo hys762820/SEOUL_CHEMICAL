@@ -18,12 +18,14 @@ import {
   deleteProductAction,
   removeExcludeWordAction,
   removeProductTermAction,
+  restoreAiExcludedAction,
   toggleProductAction,
   unhideArticleAction,
   type ActionResult,
 } from "../_lib/settings-actions";
 import type { HiddenArticle } from "../_lib/settings-store";
-import { shortSeoulDateTime } from "../_lib/text";
+import type { AiExcludedArticle } from "../_lib/store";
+import { shortSeoulDate, shortSeoulDateTime } from "../_lib/text";
 
 type TermKind = "extraEnTerms" | "extraKoQueries" | "extraKoExclude";
 
@@ -515,3 +517,45 @@ export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
     </>
   );
 }
+
+/**
+ * AI 가 "관련 적음"으로 봐서 뉴스 화면에서 뺀 기사 (2026-12-07).
+ * 필요한 기사가 잘못 빠졌으면 "되돌리기"로 다시 보이게 한다(다음 수집 때 AI 가 다시 빼지 않는다).
+ */
+export function AiExcludedList({ items }: { items: AiExcludedArticle[] }) {
+  const { pending, result, act } = useAction();
+  return (
+    <>
+      <ResultNote result={result} />
+      {items.length === 0 ? (
+        <p className="py-4 text-center text-[14px] text-muted">최근 30일 동안 AI가 뺀 기사가 없습니다.</p>
+      ) : (
+        // 숨긴 기사 목록처럼 목록 안에서 넘긴다 (화면이 길어지지 않게)
+        <ul className="grid max-h-[340px] gap-1.5 overflow-y-auto pr-1">
+          {items.map((a) => (
+            <li key={a.link} className="flex items-start gap-2 rounded-lg border border-line-soft px-3 py-2">
+              <div className="min-w-0 flex-1">
+                <a href={a.link} target="_blank" rel="noopener noreferrer" className="text-[14px] font-semibold text-ink hover:text-brand-sky hover:underline">
+                  {a.title}
+                </a>
+                <p className="text-[12.5px] text-faint">
+                  {[a.press, a.publishedAt ? shortSeoulDate(a.publishedAt) : ""].filter(Boolean).join(" · ")}
+                </p>
+                <p className="text-[12.5px] text-muted">AI 판단: {a.reason}</p>
+              </div>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => act(() => restoreAiExcludedAction(a.link))}
+                className="shrink-0 cursor-pointer rounded border border-line px-2 py-0.5 text-[13px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:cursor-wait"
+              >
+                되돌리기
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+

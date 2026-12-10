@@ -8,13 +8,14 @@
 // 견적명·견적일·부가세 방식·견적조건 글, 줄의 공급가액·세액·합계 덮어쓰기와 비고는 견적서에만 쓰는 값이라 저장하지 않는다.
 
 import { useState, useTransition } from "react";
+import { DownloadButton } from "./download-link";
 import { estimateFromInput, lineFromInput, type Estimate, type EstimateLine, type TemplateTarget, type VatMode } from "../_lib/estimate";
 import { withCommas } from "../_lib/format";
 import { inputFromRecord, stageOf, type ReceiptRecord } from "../_lib/history";
 import { saveReceiptEditsAction } from "../_lib/history-actions";
-import { PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
+import { PAYMENT_METHODS, PAYMENT_SUGGESTIONS, PRODUCTS, SPECS, UNLOAD_METHODS, unloadLabel, unloadValue, type FieldErrors, type ReceiptInput } from "../_lib/receipt";
 import { EstimateWorkspace } from "./estimate-editor";
-import { SaveMenu, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
+import { FaxButton, usePdfEstimate, usePrintEstimate, type EstimateEdit } from "./estimate-output";
 import { useTemplate } from "./estimate-template";
 import { headButtonClass, headPrimaryButtonClass, headSecondaryButtonClass } from "./fields";
 import { STAGE_TONE } from "./history-filters";
@@ -173,9 +174,9 @@ export function ReceiptDetail({
                   엑셀 내려받기
                 </button>
               ) : (
-                <a href={`/quote/history/export?ids=${record.id}`} download className={headPrimaryButtonClass}>
+                <DownloadButton href={`/quote/history/export?ids=${record.id}`} fallbackName={`접수내역_${record.quote_no}.xlsx`} className={headPrimaryButtonClass}>
                   엑셀 내려받기
-                </a>
+                </DownloadButton>
               )
             ) : (
               <DetailDownload estimate={estimate} target={{ id: record.id, createdAt: record.created_at }} />
@@ -413,6 +414,11 @@ function ReceiptSheet({
           <option key={p} value={p} />
         ))}
       </datalist>
+      <datalist id="sheet-payment-methods">
+        {PAYMENT_METHODS.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
       <datalist id="sheet-payments">
         {PAYMENT_SUGGESTIONS.map((p) => (
           <option key={p} value={p} />
@@ -434,17 +440,18 @@ function ReceiptSheet({
           <span className="flex h-[38px] items-center px-3 text-[14.5px] font-bold text-ink">{quoteNo}</span>
         </Pair>
         {text("receiptDate", "접수일 *", "", { type: "date" })}
-        {text("apartmentName", "아파트명 *")}
+        {text("apartmentName", "거래처명 *")}
         {text("contactName", "견적 담당자")}
         {text("mobile", "핸드폰", "", { type: "tel" })}
         {text("officePhone", "사무실번호", "", { type: "tel" })}
         {text("fax", "팩스", "", { type: "tel" })}
         {text("email", "이메일", "", { type: "email" })}
+        {/* 구는 시/군/구에 합쳤다('성남시 분당구', 2026-12-09 담당자 요청). 한 줄 4쌍: 도 · 시군구 · 결제방식 · 결제일, 다음 줄 상세주소 */}
         {text("sido", "도/광역시")}
         {text("sigungu", "시/군/구")}
-        {text("district", "구")}
+        {text("paymentMethod", "결제방식", "", { list: "sheet-payment-methods" })}
         {text("paymentTerms", "결제일", "", { list: "sheet-payments" })}
-        {text("addressDetail", "상세주소", "min-[900px]:col-span-5")}
+        {text("addressDetail", "상세주소", "min-[900px]:col-span-7")}
         {/* 하차방식: 고칠 때는 다른 칸처럼 직접 적을 수 있고, 수작업·지게차·직상·택배를 제안한다. 평소에는 글자만 보인다. */}
         <Pair label="하차방식" error={errors.unloadMethod}>
           {readOnly ? (
@@ -463,7 +470,7 @@ function ReceiptSheet({
         {text("floorInfo", "지상/지하", "", { list: "sheet-floors" })}
         {amount("undergroundTruckFee", "지하독차(원)")}
         {amount("deliveryFee", "배송료(원)")}
-        {text("specialNote", "특이사항")}
+        {/* 특이사항은 비고에 합쳤다(2026-12-09 담당자 요청, mergeSpecialIntoMemo) */}
         {/* 발주일: 배차 쪽 값이라 옆 세 칸과 같은 옅은 회색. 넣고 '수정 저장'하면 '발주 확정'이 자동으로 체크된다. 옆 세 칸은 배차 탭에서 정하는 값이라 여기서는 보기만 한다. */}
         <Pair label="발주일" tone="grey" error={errors.orderDate} title="발주일을 넣고 저장하면 '발주 확정'이 자동으로 체크됩니다.">
           {readOnly ? (
@@ -568,13 +575,8 @@ function DetailDownload({ estimate, target }: { estimate: Estimate; target: Temp
   const pdf = usePdfEstimate(estimate, template);
   return (
     <>
-      <SaveMenu
-        label="견적서 내려받기"
-        small
-        busy={pdf.busy}
-        onPdf={() => void pdf.savePdf()}
-        onPrint={printer.print}
-      />
+      {/* FAX 보내기(회사 복합기 PC-FAX) + ▾ PDF · 인쇄. 진행 상태 체크가 바로 옆에 있어 보낸 뒤 따로 묻지 않는다 */}
+      <FaxButton fax={estimate.recipient.fax} onPrint={printer.print} onPdf={() => void pdf.savePdf()} pdfBusy={pdf.busy} />
       {printer.portal}
       {pdf.portal}
     </>

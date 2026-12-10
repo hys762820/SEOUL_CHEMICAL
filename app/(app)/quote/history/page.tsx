@@ -119,9 +119,12 @@ async function Screen({ searchParams }: { searchParams: Search }) {
     // 기본 크기를 브라우저 110% 로 본 것처럼 키운다(2026-12-05 담당자 요청: 글자가 작다). 위쪽 메뉴·왼쪽 메뉴는 그대로, 휴대폰(900px 아래)도 그대로.
     // 목록 상자가 화면 아래까지 채운다(접수가 적거나 없어도 아래에 큰 빈 곳이 남지 않게, 2026-12-06 담당자 요청).
     // 위쪽 메뉴(64) + 본문 위아래 여백(48)을 뺀 높이. 900px 이상은 1.1배로 그리므로 1.1로 나눈다.
+    // 창을 줄여도 전체화면 때 모양(표)을 그대로 두고 브라우저가 가로·세로로 스크롤한다(2026-12-06 담당자 요청).
+    // 최소 너비 1040px(1.1배면 약 1144px): 표 모양이 유지되는 가장 작은 너비. 1180px 이었을 때 1530px 화면에서 옆 메뉴를 펴면 오른쪽으로 밀려 잘렸다(2026-12-07).
+    // 휴대폰(720px 이하)은 최소 너비 없이 카드 모양 그대로.
     <div
       id="receipt-list"
-      className="group/list flex flex-col min-[721px]:min-h-[calc(100dvh-112px)] min-[900px]:min-h-[calc((100dvh-112px)/1.1)] min-[900px]:[zoom:1.1]"
+      className="group/list flex flex-col min-[721px]:min-h-[calc(100dvh-112px)] min-[721px]:min-w-[1040px] min-[900px]:min-h-[calc((100dvh-112px)/1.1)] min-[900px]:[zoom:1.1]"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 [&>div:first-child]:mb-0">
         {/* 제목 바로 옆에 기간 빠른 선택(1주 · 1달 · 전체, 기본 1달). 목록·카드·내보내기가 같은 기간을 쓴다. */}
@@ -397,6 +400,7 @@ function Card({ number, record: r, href }: { number: number; record: ReceiptReco
       ))}
       <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-line-soft pt-2 text-[12px]">
         {[
+          ["결제방식", r.payment_method ?? null],
           ["결제일", r.payment_terms],
           ["담당자", r.contact_name],
         ].map(([name, value]) => (

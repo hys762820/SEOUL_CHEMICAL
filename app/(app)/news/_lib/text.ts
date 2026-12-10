@@ -336,3 +336,14 @@ export function parseAiNote(note: string | null | undefined): { judged: number; 
     costKrw: cost ? Number(cost[1]) : 0,
   };
 }
+
+/**
+ * 같은 기사(같은 주소)는 어느 탭에서 보든 같은 한국어 제목으로 보이게 맞춘다 (2026-12-07 직원 입장 점검).
+ * 한 기사가 두 분류(예: 비료·원료 시장 + 요소)로 저장되면 줄마다 따로 번역돼
+ * "요소 판매량, … 증가 전망" / "요소 판매, … 증가 전망"처럼 조금씩 달랐다. 목록에서 먼저 나온 번역을 쓴다.
+ */
+export function sameTitleKoPerUrl<T extends { url: string; titleKo?: string }>(items: T[]): T[] {
+  const ko = new Map<string, string>();
+  for (const a of items) if (a.titleKo && !ko.has(a.url)) ko.set(a.url, a.titleKo);
+  return items.map((a) => (ko.has(a.url) && ko.get(a.url) !== a.titleKo ? { ...a, titleKo: ko.get(a.url) } : a));
+}

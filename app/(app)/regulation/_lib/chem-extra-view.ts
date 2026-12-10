@@ -74,6 +74,28 @@ export function imdgLine(chem: ChemRow[]): string | null {
     val("포장등급") && `포장등급 ${val("포장등급")}`,
     val("비상조치(EmS)") && `비상조치 ${val("비상조치(EmS)")}`,
     sub.includes("P") && "해양오염물질",
+    // 49단계: 소방청 자료에 없는 품목은 MSDS UN 번호로 찾았다(notice_info "UN 2693 (MSDS)")
+    rows.some((r) => r.category === "IMDG 등급" && (r.noticeInfo ?? "").includes("MSDS")) && "UN 번호는 MSDS 기준",
   ].filter(Boolean);
   return parts.length ? `해상 운송(IMDG): ${parts.join(" · ")}` : null;
+}
+
+/** 식품첨가물 기준(F, 2026-12-08 60단계): 품목 상세 칸. 시험 항목(앞머리 "식품첨가물 기준 > " 뺌) → 기준값. 공전 이름(notice_info). 없으면 null */
+export function foodSpecView(chem: ChemRow[]): { names: string; rows: [string, string][] } | null {
+  const f = chem.filter((r) => r.source === "F");
+  if (!f.length) return null;
+  // 더 건 공전 이름의 줄은 category 가 "식품첨가물 기준 > 수산화나트륨액 > 함량"처럼 공전 이름으로 시작한다(food-additive.ts foodFactRows) → 첫 공전 이름 줄 뒤에
+  const isExtra = (r: ChemRow) => Boolean(r.noticeInfo) && r.category.startsWith(`식품첨가물 기준 > ${r.noticeInfo} > `);
+  // 공전 이름마다 "함량" 줄을 맨 위에(2026-12-08, 담당자 요청), 나머지는 가나다순
+  const testOf = (r: ChemRow) => (isExtra(r) ? r.category.slice(`식품첨가물 기준 > ${r.noticeInfo} > `.length) : r.category.replace(/^식품첨가물 기준 > /, ""));
+  const isContent = (test: string) => test === "함량" || test.startsWith("함량 > ");
+  const rows = f
+    .map((r) => ({ extra: isExtra(r), content: isContent(testOf(r)), name: r.category.replace(/^식품첨가물 기준 > /, ""), value: r.value }))
+    .sort((a, b) => Number(a.extra) - Number(b.extra) || Number(b.content) - Number(a.content) || a.name.localeCompare(b.name, "ko"));
+  const main = f.filter((r) => !isExtra(r)).map((r) => r.noticeInfo);
+  const more = f.filter(isExtra).map((r) => r.noticeInfo);
+  return {
+    names: [...new Set([...main, ...more].filter(Boolean))].join("·"),
+    rows: rows.map((r) => [r.name, r.value] as [string, string]),
+  };
 }

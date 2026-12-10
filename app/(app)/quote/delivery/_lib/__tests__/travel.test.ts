@@ -93,19 +93,19 @@ describe("기사 수를 추천 인원에 맞추기", () => {
   const base = [d("평택", ["pyeongtaek", "siheung"]), d("서울", ["seoul-sw"]), d("인천", ["incheon-s"])];
   const on = (list: { id: string; active?: boolean }[]) => list.filter((x) => x.active).map((x) => x.id);
 
-  it("남으면 오늘 권역과 덜 맞는 기사부터 끈다", () => {
-    expect(on(fitDrivers(base, 2, ["siheung"]))).toEqual(["평택", "서울"]);
-    expect(on(fitDrivers(base, 1, ["incheon-s"]))).toEqual(["인천"]);
+  it("남으면 뒤 순서부터 끈다 (기사별 담당 지역은 보지 않는다)", () => {
+    expect(on(fitDrivers(base, 2))).toEqual(["평택", "서울"]);
+    expect(on(fitDrivers(base, 1))).toEqual(["평택"]);
   });
-  it("모자라면 꺼진 기사(권역 맞는 순)를 켜고, 그래도 모자라면 새로 더한다", () => {
+  it("모자라면 꺼진 기사(앞 순서부터)를 켜고, 그래도 모자라면 새로 더한다", () => {
     const off = [d("평택", ["pyeongtaek"], false), d("서울", ["seoul-sw"], false)];
-    expect(on(fitDrivers(off, 1, ["seoul-sw"]))).toEqual(["서울"]);
-    const grown = fitDrivers(off, 4, []);
+    expect(on(fitDrivers(off, 1))).toEqual(["평택"]);
+    const grown = fitDrivers(off, 4);
     expect(grown).toHaveLength(4);
     expect(grown.every((x) => x.active)).toBe(true);
   });
   it("기사 이름·톤수·방면은 그대로 두고 켜짐만 바꾼다", () => {
-    const out = fitDrivers(base, 1, ["seoul-sw"]);
+    const out = fitDrivers(base, 1);
     expect(out.map((x) => [x.id, x.regions])).toEqual(base.map((x) => [x.id, x.regions]));
   });
 });

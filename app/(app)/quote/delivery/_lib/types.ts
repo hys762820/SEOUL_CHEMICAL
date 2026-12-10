@@ -45,21 +45,21 @@ export type OrderRow = {
   contactOffice?: string;
   /** 이력관리와 합쳐 볼 때 엑셀에서 더한 줄 (`merge-sheets.ts`) */
   fromExcel?: boolean;
+  /** 확정 운행에 든 곳인데 지금 보기에 없어 다른 쪽에서 가져온 줄 (`lock-rows.ts`): excel = 엑셀에서 가져옴, history = 이력관리에서 가져옴 */
+  borrowed?: "excel" | "history";
 };
 
 export type IssueCode =
   | "no-address" // 상세주소 없음
   | "unknown-weight" // 규격이 kg 숫자가 아님 (톤백, 17리터 등) 또는 수량 없음
   | "parcel" // 하차 방식이 택배
-  | "geocode-failed" // 주소로 좌표를 못 찾음
-  | "out-of-area"; // 배차 권역 밖 (제주, 경북 등)
+  | "geocode-failed"; // 주소로 좌표를 못 찾음
 
 export const ISSUE_LABEL: Record<IssueCode, string> = {
   "no-address": "주소 없음",
   "unknown-weight": "무게 확인",
   parcel: "택배",
   "geocode-failed": "좌표 못 찾음",
-  "out-of-area": "권역 밖",
 };
 
 /** 주소 확인 필요 표의 줄마다: 할 일(짧게)과 마우스를 올리면 보이는 설명 */
@@ -68,14 +68,12 @@ export const ISSUE_ACTION: Record<IssueCode, string> = {
   "unknown-weight": "무게 넣기",
   parcel: "택배 · 하차 바꾸거나 ✕",
   "geocode-failed": "주소 고쳐서 검색",
-  "out-of-area": "권역 고르기",
 };
 export const ISSUE_HELP: Record<IssueCode, string> = {
   "no-address": "주소가 비어 있어요. 주소를 넣고 [검색]으로 확인한 뒤 [반영]을 누르세요.",
   "unknown-weight": "규격이 kg 숫자가 아니라 무게를 몰라요 (톤백·리터 등). 무게(kg)를 넣고 [반영]을 누르세요.",
   parcel: "하차 방식이 택배라 배차에서 뺐어요. 트럭으로 갈 거면 하차를 바꾸고 [반영], 아니면 [✕]로 빼세요.",
   "geocode-failed": "지도에서 이 주소의 위치를 못 찾았어요. 번지보다 도로명 주소가 잘 찾아져요. [검색]으로 고른 뒤 [반영]을 누르세요.",
-  "out-of-area": "배송 권역 밖 주소예요. 직접 갈 거면 권역을 고르고 [반영]을 누르세요.",
 };
 
 /** 배송지 하나. 같은 아파트의 여러 견적을 합친 것. */
@@ -129,7 +127,12 @@ export type Leg = {
 
 export type PlannedVehicle = {
   id: string;
+  /** 대표 권역 (가장 많이 싣는 곳). 저장·호환용. 묶는 기준이 아니고, 화면에는 들어간 지역을 다 적는다 */
   regionId: string;
+  /** 근교 거리로 이어진 덩어리 (planVehicles). 톤수 한도를 덩어리마다 고를 때 쓴다 */
+  groupId?: string;
+  /** 독차: 혼자 가는 노선 (지하 / 메모에 독차). 다른 곳을 넣지 못한다 */
+  solo?: "지하" | "독차";
   /** 실은 양 기준 필요한 차 (4.5톤 넘게 실으면 5톤) */
   type: VehicleType;
   /** 배정된 기사 id */
@@ -161,4 +164,16 @@ export type RoutedVehicle = PlannedVehicle & {
   locked?: boolean;
   /** 담당자가 손으로 고친 노선 (순서 바꾸기·옮기기, `edit.ts`) */
   edited?: boolean;
+  /** 출발지(싣는 창고). 운행 번호로 정해지고(배차 계획 1번째·2번째 출발지), 배차 결과에서 이 운행만 바꿀 수 있다 (`depots.ts` applyDepots) */
+  depot?: { id: string; name: string; address: string };
+  /** 이 운행 뒤 가는 곳: 다음 운행의 출발지, 마지막이면 복귀 장소 */
+  end?: { id: string; name: string; address: string };
+  /** 출발지에서 싣고 나서 더 들러 싣는 창고 (들르는 순서대로). 이 운행에 다른 창고 곳이 있을 때만 */
+  pickups?: { id: string; name: string; address: string }[];
+  /** 들르는 창고와 앞 곳에서 오는 운전 시간 (상차 시간 확인, depots.ts depotTimes) */
+  depotVisits?: { id: string; driveMin: number }[];
+  /** 배차 결과에서 담당자가 고른 이 운행의 출발지 (없으면 운행 번호대로) */
+  depotPick?: string;
+  /** 기준 출발지(1번째)로 받은 첫·마지막 구간 (출발지를 다시 기준으로 돌릴 때 쓴다). key = 첫 곳|마지막 곳 */
+  depotBase?: { key: string; first: Leg; last: Leg };
 };

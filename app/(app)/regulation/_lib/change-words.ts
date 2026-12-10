@@ -2,7 +2,7 @@
 // 화면(서버·브라우저)과 알림 메일이 같이 쓴다. 다른 파일을 import 하지 않는다(브라우저에서도 쓰려고).
 
 export type ChangeKind = "추가" | "삭제" | "값 변경";
-export type SourceKey = "customs" | "A" | "B" | "C" | "D" | "E" | "law";
+export type SourceKey = "customs" | "A" | "B" | "C" | "D" | "E" | "F" | "law";
 
 /** 바뀐 종류(DB 값) → 쉬운 말. 법령은 "개정". */
 export const CHANGE_WORD: Record<ChangeKind, string> = {
@@ -45,6 +45,8 @@ export const SOURCE_INFO: Record<SourceKey, { short: string; label: string; name
   // 42단계(2026-12-05): 공공데이터포털 API 만 쓰고 공개 조회 주소는 두지 않는다
   D: { short: "GHS 분류", label: "유독물 GHS(한국환경공단)", name: "한국환경공단 유독물 GHS 정보(공공데이터포털)", url: "https://www.data.go.kr/data/15149423/openapi.do" },
   E: { short: "해상 위험물", label: "해상 위험물(해양수산부)", name: "해양수산부 위험물정보(해상 운송 IMDG, 공공데이터포털)", url: "https://www.data.go.kr/data/15029605/openapi.do" },
+  // 60단계(2026-12-08): 식품첨가물공전. 식품안전나라 OpenAPI(I0950)만 쓰고 공개 조회 주소는 식품안전나라 첫 화면
+  F: { short: "식품첨가물 기준", label: "식품첨가물공전(식품안전나라)", name: "식품의약품안전처 식품안전나라(식품첨가물공전)", url: "https://www.foodsafetykorea.go.kr/" },
   law: { short: "법령", label: "법령(국가법령정보)", name: "법제처 국가법령정보센터", url: null }, // 법령 주소는 판마다 만든다
 };
 

@@ -1,5 +1,5 @@
 import { signOut } from "@/app/auth/actions";
-import { isAuthBypassed } from "@/lib/auth/dev-bypass";
+import { isAuthBypassed, isDeployBypassed } from "@/lib/auth/dev-bypass";
 import { AppShell, type MenuItem } from "./app-shell";
 
 // 메뉴. 상단 메뉴 한 줄에 왼쪽 메뉴(sub)를 함께 적는다.
@@ -11,8 +11,8 @@ const MENU: MenuItem[] = [
     label: "기상알림",
     sub: [
       { href: "/weather", label: "강설 예보", icon: "snow" },
-      { href: "/weather/history", label: "발송 이력", icon: "clock" },
       { href: "/weather/settings", label: "알림 설정", icon: "sliders" },
+      { href: "/weather/history", label: "발송 이력", icon: "clock" },
     ],
   },
   {
@@ -61,7 +61,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <AppShell
         menu={MENU}
         headerRight={
-          isAuthBypassed() ? (
+          // 배포 사이트를 로그인 없이 연 상태(AUTH_BYPASS_DEPLOY): 로그아웃할 세션도 없고 표시도 하지 않는다
+          isDeployBypassed() ? null : isAuthBypassed() ? (
             // 로컬 개발 서버에서 로그인을 건너뛴 상태. 로그아웃할 세션이 없으므로 표시만 한다.
             <span className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-3 py-1 text-[12.5px] font-semibold text-[#7a5200]">
               로그인 생략 중

@@ -8,7 +8,7 @@
   --bg:#F3F5F8; --surface:#FFFFFF; --ink:#0E1A2B; --ink2:#34445A; --muted:#6B7A8D; --faint:#97A3B3;
   --line:#E1E6ED; --line2:#EEF1F5;
   --navy:#0A2342; --navy2:#123561; --blue:#2463C8; --blue-soft:#EAF1FC;
-  --lv0:#F3F5F8; --lv1:#B9D3F4; --lv2:#4A86DC; --lv3:#0B2A66; /* A안: 같은 파랑 계열, 단계 간격을 크게 */
+  --lv0:#F3F5F8; --lv1:#B9D3F4; --lv2:#4A86DC; --lv3:#1F2A5C; /* A안: 같은 파랑 계열, 단계 간격을 크게. 특보는 회사 남색 (3순위 01안, 2026-12-09) */
   --amber:#A86400; --amber-soft:#FFF3DC; --green:#18784A; --green-soft:#E3F4EA; --violet:#5B4BD0; --violet-soft:#EFEDFC;
   --radius:14px; --shadow:0 1px 2px rgba(14,26,43,.04),0 6px 20px rgba(14,26,43,.05);
 }
@@ -281,6 +281,16 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .btn.on .tgl{transform:rotate(180deg)}
 .km-ctrl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .km-sum{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding:12px 20px 0}
+/* 알림 대상 큰 숫자 (2026-12-09, 3번 안) */
+/* 116이 너무 튄다는 피드백으로 작게 · 회사 분홍 · 두 줄 글과 세로 가운데 맞춤 (2026-12-09, 4차_4안) */
+.km-sum:has(.km-kpi){align-items:center;padding-top:14px}
+.km-kpi{display:flex;align-items:center;gap:12px;margin-right:auto}
+.km-kpi .n{font-size:34px;font-weight:800;color:#E0507A;letter-spacing:-.8px;line-height:1}
+.km-kpi .t{display:flex;flex-direction:column;gap:3px;border-left:2px solid #F6C9D7;padding-left:12px}
+.km-kpi .t b{font-size:14.5px;color:#0E1A2B}
+.km-kpi .t span{font-size:12px;color:#5A6B80}
+/* 지역별 강설 예보 제목 줄 오른쪽 칩 (눈 예보·대설 특보, 2026-12-09) */
+.rc-sum{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:5px}
 /* 지도 카드 칩 (래퍼런스 e4_legend 크기) */
 .kchip{display:inline-block;background:var(--bg,#F4F6FA);border:1px solid var(--line);border-radius:999px;padding:4px 8px;font-size:10.5px;line-height:1.5;color:var(--muted);font-weight:500;white-space:nowrap;font-family:inherit}
 .kchip b{color:var(--ink);font-weight:700}
@@ -290,7 +300,16 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .kchip.warn:hover{box-shadow:0 3px 10px rgba(168,100,0,.18)}
 /* 지도 카드 제목 줄 (B안) */
 .km-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
-.km-head .km-ctrl{justify-self:end}
+.km-head .km-ctrl{justify-self:end;grid-column:3}
+/* ‹ 보는 시간 ›: 페이지 제목 줄 가운데 (2026-12-09). 좁은 화면에서는 제목 줄 아래 한 줄로 */
+.pagehead{position:relative}
+.ph-time{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+.ph-time:empty{display:none}
+/* 제목 줄 가운데 날짜 글자 크기 = 페이지 제목 '강설 예보 알림'(24px)과 같게 (2026-12-09) */
+.ph-time .km-time .km-date{font-size:24px}
+@media (max-width:1180px){.ph-time{position:static;transform:none;order:3;width:100%;display:flex;justify-content:center}}
+/* 지도 왼쪽 아래 '발표 기준' 글자 (상자 없이 글자만) */
+.km-stamp{position:absolute;left:16px;bottom:16px;z-index:1;pointer-events:none}
 .km-title h2{font-size:20px;font-weight:800;letter-spacing:-.4px;margin:0;white-space:nowrap}
 .km-time{display:flex;align-items:center;gap:8px}
 .km-time b{font-size:17px;font-weight:700;letter-spacing:-.3px;min-width:128px;text-align:center}
@@ -600,8 +619,10 @@ table.hist{width:100%;border-collapse:collapse;font-size:13px}
 .link{color:var(--blue);font-size:12px;font-weight:600;margin-left:6px;text-decoration:underline;text-underline-offset:3px}
 .dw-scrim{position:fixed;inset:0;background:rgba(10,20,35,.38);opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}
 .dw-scrim.open{opacity:1;pointer-events:auto}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:min(640px,100%);background:#fff;z-index:55;transform:translateX(102%);transition:transform .26s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(10,20,35,.18)}
-.drawer.open{transform:none}
+/* 수신처 보기: 화면 가운데 창 (2026-12-08, 전에는 오른쪽에 붙은 서랍). 높이는 내용만큼, 넘치면 .dw-body 안에서 스크롤 */
+.drawer{position:fixed;top:50%;left:50%;width:min(720px,calc(100% - 48px));max-height:calc(100% - 48px);background:#fff;z-index:55;border-radius:16px;overflow:hidden;transform:translate(-50%,-50%) scale(.96);opacity:0;visibility:hidden;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility 0s linear .2s;display:flex;flex-direction:column;box-shadow:0 24px 70px rgba(10,20,35,.35)}
+.drawer.open{transform:translate(-50%,-50%);opacity:1;visibility:visible;transition:transform .2s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility 0s}
+.drawer .dw-body{min-height:0}
 .dw-h{padding:20px 22px 14px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
 .dw-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .dw-top h3{margin:2px 0 0;font-size:19px;letter-spacing:-.4px;display:flex;align-items:center;gap:8px}
@@ -972,14 +993,14 @@ section>.card.setm .set-body{min-height:0}
 /* 2안: 버튼 줄이 빠져 커진 미리보기 상자(약 465×498)에 맞춰 팩스·문자·알림톡을 키움 (메일은 상자에 맞춰 자동) */
 .wx-main #preview .fax{zoom:1}
 .wx-main #preview .phone{zoom:1.35}
-.wx-main #preview .talk{zoom:1.28}
+.wx-main #preview .talk{zoom:1.35} /* 알림톡 상자 = 문자 상자와 같은 크기 (2026-12-07) */
 /* 내부 알림 창: 발표 시각을 제목 오른쪽에 (글자 모양은 예전 아래 줄과 같게) */
 .apop-t{display:flex;align-items:baseline;gap:8px;min-width:0}
 .apop-iss{font-size:11.5px;color:var(--muted);white-space:nowrap}
 /* 내부 알림 종 버튼 4안: '로그인 생략 중' 바로 옆(10px)에 노란 종 하나. 빨간 숫자 = 승인 필요, 회색 숫자 = 전체 */
 .apop-bell{right:130px;width:40px;height:40px;padding:0;gap:0;justify-content:center;border-radius:50%;background:none;box-shadow:none}
-.apop-bell:hover{background:#FFF7DE}
-.apop-bell .apop-need{position:absolute;top:-3px;right:-7px;margin:0;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:#E5484D;color:#fff;font-size:11.5px;font-weight:800;line-height:20px;text-align:center;box-shadow:0 0 0 2px #fff}
+.apop-bell:hover{background:#eef2f8} /* 2026-12-09 남색 선 종에 맞춤(예전 #FFF7DE) */
+.apop-bell .apop-need{position:absolute;top:1px;right:-5px;margin:0;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#E5484D;color:#fff;font-size:9px;font-weight:800;line-height:14px;text-align:center;box-shadow:none} /* 2026-12-09 숫자 더 작게 · 종 오른쪽 위 빈 곳에(종을 가리지 않게, 흰 테두리 없음). 기상 담당 허락 받은 종 변경, minji */
 .apop-bell .apop-tot{position:absolute;bottom:-3px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#EEF1F5;color:#6B7A8D;font-size:10.5px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff}
 /* ───── 강설 예보 지도 (2026-12-05): 확대·축소·이동 · 칸 비율 맞춤 · 섬 상자 · 바다 색 · 눈 내리기 · 카드 높이 ───── */
 /* 바다(연한 하늘색). 지도 그림은 칸을 가득 채우고, 보이는 범위(viewBox)를 칸 비율에 맞춰 바꾼다 */
@@ -1019,7 +1040,7 @@ section>.card.setm .set-body{min-height:0}
 .rc-card .rc-tiles .tile{padding-top:7px;padding-bottom:7px}
 /* 문자·알림톡 미리보기 크기를 경기 기준으로 고정. 특보 문장이 붙어 길어진 지역은 스크롤 없이 안쪽 글을 줄여 다 보이게 한다 (composer.tsx) */
 .wx-main #preview .phone{box-sizing:border-box;height:295px;display:flex;flex-direction:column}
-.wx-main #preview .talk{box-sizing:border-box;height:366px;display:flex;flex-direction:column}
+.wx-main #preview .talk{box-sizing:border-box;height:295px;display:flex;flex-direction:column}
 .wx-main #preview .phone .bubble,.wx-main #preview .talk .tcard{flex:none}
 /* 지역 창: 특보 배지를 지역 이름 바로 옆에 */
 .detail .dh-l{display:inline-flex;align-items:center;gap:8px;min-width:0}
@@ -1066,7 +1087,7 @@ section>.card.setm .set-body{min-height:0}
 .set-prev-h .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(14,26,43,.1)}
 /* 지도 마우스 정보(말풍선) (2026-12-06): 서쪽 지역은 커서 오른쪽(.to-r), 나머지는 커서 왼쪽(.to-l). 커서 쪽 가장자리에 꼬리 (map-card.tsx) */
 #wx-map .km-map .km-tip{z-index:4}
-#wx-map .km-map .km-tip::after{content:"";position:absolute;top:var(--ay,20px);width:14px;height:14px;background:var(--ink);border-radius:2px;transform:rotate(45deg)}
+#wx-map .km-map .km-tip::after{display:var(--tail,block);content:"";position:absolute;top:var(--ay,20px);width:14px;height:14px;background:var(--ink);border-radius:2px;transform:rotate(45deg)}
 #wx-map .km-map .km-tip.to-r::after{left:-6px}
 #wx-map .km-map .km-tip.to-l::after{right:-6px}
 /* 알림 설정 (창 · 페이지) (2026-12-06): 강설 예보 화면처럼 연한 회색 바탕 위에 흰 상자 두 개(왼쪽 입력 · 오른쪽 미리보기).
@@ -1097,7 +1118,339 @@ section>.card.setm .set-body{min-height:0}
 /* 메뉴가 열린 동안은 시·군·구 상자(.dist의 overflow:hidden)가 메뉴를 자르지 않게 */
 .dist:has(.umenu){overflow:visible}
 .unit:has(.umenu){position:relative;z-index:21}
+/* 시·군·구별 안내문 (2026-12-07): 미리보기 기준 시·군·구 고르기 · 승인 창 줄마다 값 */
+.comp-head .unit-pick{display:inline-flex;align-items:center;gap:6px;margin-top:6px;height:36px;box-sizing:border-box;padding:0 6px 0 8px;border:1px solid #BFD3F2;background:#EAF1FC;border-radius:999px;font-size:12.5px;font-weight:700;color:#2463C8;white-space:nowrap}
+.comp-head .unit-pick select{border:0;background:transparent;font:inherit;font-weight:800;color:#0E1A2B;padding:2px 4px;cursor:pointer;outline:none;max-width:180px}
+/* 미리보기 머리줄 높이 통일 (2026-12-07): 시·군·구 칸 · 채널 탭 · 설정 버튼 모두 36px */
+.composer .comp-head .chtabs{height:36px;box-sizing:border-box;align-items:stretch}
+.wx-main .composer .comp-head .chtabs button{padding-top:0;padding-bottom:0;height:28px}
+.modal .sigs-box.sigs-vals{display:flex;flex-direction:column;gap:8px;max-height:200px}
+.modal .sigs-vals .sv-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.modal .sigs-vals .sv-gname{flex-basis:100%;font-size:12px;font-weight:700;color:var(--muted)}
+.modal .sigs-vals .sv-gname.cur{color:#0E1A2B}
+.modal .sigs-vals .sv{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid var(--line);background:#fff;border-radius:8px;font:inherit;font-size:12.5px;cursor:pointer}
+.modal .sigs-vals .sv:hover:not(:disabled){border-color:#80AEE8}
+.modal .sigs-vals .sv.on{border-color:#2463C8;background:#EAF1FC;box-shadow:0 0 0 1px #2463C8 inset}
+.modal .sigs-vals .sv:disabled{cursor:default}
+.modal .sigs-vals .sv b{color:#0E1A2B}
+.modal .sigs-vals .sv em{font-style:normal;font-weight:700;color:#2463C8}
+.modal .sigs-vals .sv em.sv-sd{color:var(--muted);font-weight:600}
+.modal .sigs-vals .sv i{font-style:normal;color:#fff;background:#D93D3D;border-radius:5px;padding:0 5px;font-size:11px;font-weight:700}
+/* 묶음 발송 승인 창 — 채널별 단계 승인 (2026-12-07, approve-flow.tsx) */
+.modal.af .af-flow{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 16px;border-bottom:1px solid #DCE2EA}
+.modal.af .af-flow span{text-align:center;padding:8px 0 9px;font-size:13px;font-weight:600;color:#8A97A8;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.modal.af .af-flow span.on{font-weight:800;color:#2463C8;border-bottom-color:#2463C8}
+.modal.af .af-flow span.done{color:#1E8A4C}
+.modal.af .af-sub{font-weight:600;color:#6B7A8D;font-size:12px;margin-left:6px}
+.modal.af .af-stepno{font-size:12.5px;font-weight:700;color:#2463C8;margin-left:8px}
+.modal.af .sigs-box.sigs-vals{max-height:none}
+.modal.af .sigs-vals .sv.plain{cursor:default}
+.modal.af .af-chs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.modal.af .af-ch{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;text-align:left;display:flex;flex-direction:column;gap:3px;font:inherit;cursor:pointer}
+.modal.af .af-ch b{font-size:15px;color:#0E1A2B}
+.modal.af .af-ch small{font-size:12px;color:#6B7A8D;font-weight:600}
+.modal.af .af-ch .st{font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 6px;align-self:flex-start}
+.modal.af .af-ch .st.wait{background:#F1F4F8;color:#6B7A8D}
+.modal.af .af-ch .st.next{background:#EAF1FC;color:#2463C8}
+.modal.af .af-ch .st.done{background:#E6F6EC;color:#1E8A4C}
+.modal.af .af-ch .st.none{background:#F6F6F6;color:#A0A8B4}
+.modal.af .af-ch.next{border-color:#2463C8;box-shadow:0 0 0 1px #2463C8 inset}
+.modal.af .af-ch.done{background:#F6FBF8;cursor:default}
+.modal.af .af-ch.none{opacity:.5;cursor:default}
+.modal.af .af-ch:hover:not(:disabled){border-color:#80AEE8}
+.modal.af .af-list{max-height:340px;overflow:auto;border:1px solid #E9EDF2;border-radius:12px}
+.modal.af .af-g{padding:8px 14px;background:#F6F8FA;font-size:12.5px;font-weight:800;color:#0E1A2B;display:flex;justify-content:space-between;border-top:1px solid #E9EDF2}
+.modal.af .af-list>div:first-child .af-g{border-top:0}
+.modal.af .af-g small{font-weight:600;color:#6B7A8D}
+.modal.af .af-r{display:grid;grid-template-columns:1fr 150px 100px;gap:8px;align-items:center;padding:9px 14px;border-top:1px solid #F0F2F5;font-size:13px}
+.modal.af .af-r .nm{color:#0E1A2B;font-weight:600;min-width:0}
+.modal.af .af-r .nm small{display:block;color:#8A97A8;font-weight:500;font-size:11.5px}
+.modal.af .af-r .no{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#0E1A2B;overflow-wrap:anywhere}
+.modal.af .af-r .ok{color:#1E8A4C;font-weight:700;font-size:12px}
+.modal.af .af-r .fix{color:#D93D3D;font-weight:700;font-size:12px;background:none;border:0;padding:0;text-align:left;cursor:pointer;font-family:inherit}
+.modal.af .af-r.off{background:#FFF8F8}
+.modal.af .af-r.off .no{color:#D93D3D}
+.modal.af .af-r.warn{background:#FFFBEF}
+.modal.af .af-sum{margin-top:10px;font-size:12.5px;color:#34445A;background:#F6F8FA;border-radius:10px;padding:9px 12px}
+.modal.af .af-sum b{color:#0E1A2B}
+.modal.af .af-sum b.red{color:#D93D3D}
+.modal.af .af-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.modal.af .af-tabs button{padding:5px 10px;border-radius:8px;border:1px solid var(--line);font:inherit;font-size:12.5px;font-weight:700;color:#34445A;background:#fff;cursor:pointer}
+.modal.af .af-tabs button.on{border-color:#2463C8;background:#EAF1FC;color:#2463C8}
+.modal.af .af-tabs button small{font-weight:600;color:#8A97A8;margin-left:4px}
+.modal.af .af-tabs button.ck::after{content:" ✓";color:#1E8A4C}
+.modal.af .af-tabs button{display:inline-flex;align-items:center;gap:6px;padding:7px 11px}
+.modal.af .af-tabs button .eye{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:#EAF1FC;color:#2463C8;font-size:10px}
+/* 시·군·구 안내문 팝업 (2026-12-07) */
+.af-pop-scrim{position:fixed;inset:0;background:rgba(14,26,43,.45);z-index:9000;display:grid;place-items:center}
+.af-pop{width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);background:#fff;border-radius:18px;box-shadow:0 24px 60px rgba(10,20,35,.35);display:flex;flex-direction:column;overflow:hidden}
+.af-pop-h{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.af-pop-h b{font-size:17px;color:#0E1A2B}
+.af-pop-h small{font-size:12.5px;color:#6B7A8D;font-weight:600}
+.af-pop-h .x{margin-left:auto;width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#6B7A8D;border:1px solid var(--line);background:#fff}
+.af-pop-b{flex:1;min-height:0;overflow:auto;background:#E9EDF2;padding:16px;display:grid;place-items:center}
+.af-pop-b .fax{zoom:1.12;box-shadow:0 6px 18px rgba(14,26,43,.12)}
+.af-pop-b.is-mail{place-items:stretch}
+.af-pop-f{display:flex;align-items:center;gap:8px;padding:12px 18px;border-top:1px solid var(--line)}
+.af-pop-n{font-size:13px;font-weight:700;color:#34445A}
+.af-pop-f .af-pop-ok{margin-left:auto}
+.modal.af .af-arrow{margin-top:12px;padding:10px 12px;border-radius:10px;background:#EAF1FC;color:#2463C8;font-size:12.5px;font-weight:700}
+.modal.af .af-arrow b{color:#0E1A2B;margin:0 2px}
+.modal.af .btns{align-items:center}
+.modal.af .af-skip{margin-right:auto;font-size:12.5px;color:#6B7A8D;text-decoration:underline;background:none;border:0;cursor:pointer;font-family:inherit}
+/* 지도 이름표 앞 날짜 '화 오후 75%' (2026-12-07) */
+.km-map svg text.lbl tspan.pw{font-size:.78em;font-weight:700}
 }
 /* 지도 눈 내리기 움직임 (.wx 밖에 둠: @keyframes 는 안쪽에 둘 수 없음) */
 @keyframes km-fall{0%{top:-12px;transform:translateX(0)}50%{transform:translateX(8px)}100%{top:104%;transform:translateX(-6px)}}
 @keyframes km-snow-out{0%,85%{opacity:1}100%{opacity:0}}
+/* 알림 설정 창: 탭(안내 문구·발송 규칙)·미리보기(팩스·문자·메일)를 바꿔도 창 크기가 움직이지 않게 한 크기로 고정 (팩스일 때 크기 기준, 2026-12-07) */
+.modal.setm{height:min(774px,calc(100vh - 32px))}
+/* 알림 미리보기 머리줄: 채널 버튼·설정 버튼을 시·군·구 고르기 칸과 같은 줄(아래 끝)에 맞춘다 (2026-12-07) */
+.composer .comp-head{align-items:flex-end}
+/* 알림 설정 창 4안 (2026-12-08): 창 제목 = 사이드 탭과 같은 아이콘(남색 네모) + '기상알림 › 알림 설정' */
+.set-h .set-title{display:inline-flex;align-items:center;gap:8px;margin:0}
+.set-h .set-title .st-ic{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--color-brand-navy,#1f2a61);color:#fff;flex:none}
+.set-h .set-title .st-path{font-size:13px;font-weight:600;color:#8A97A8}
+.set-h .set-title b{font-size:20px;font-weight:800;color:var(--ink)}
+/* 창이 열려 있는 동안 사이드 탭 '강설 예보'의 선택 표시를 끈다 ('알림 설정'은 overlays.tsx 가 선택된 모양으로 덧그림) */
+body.wx-set-open aside a[href="/weather"][aria-current="page"],body.wx-set-open a[href="/weather"][aria-current="page"][class*="rounded-"]{background:transparent;color:var(--color-muted,#5f6783)}
+/* 알림톡 마무리 문구 (2026-12-08) */
+.talk .tclose{margin-top:10px;font-size:13px;line-height:1.6;color:#34445A}
+/* 알림 설정 미리보기 버튼 4개(팩스·문자·알림톡·메일)를 한 줄로 (2026-12-08) */
+.set-prev .set-prev-h{gap:12px}
+.set-prev .set-prev-h .seg{flex:0 1 328px;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr));height:36px;box-sizing:border-box;align-items:stretch}
+.set-prev .set-prev-h .seg button{height:28px;padding-top:0;padding-bottom:0}
+/* 수신처 서랍 검색 드롭다운 (2026-12-08): 검색칸을 누르면 수신처 목록이 시·군·구별로 펼쳐지고, 글자를 치면 걸러진다 */
+#drawer .search-w{position:relative}
+#drawer .search.dd-on{border-color:#2463C8;box-shadow:0 0 0 3px rgba(36,99,200,.15)}
+#drawer .search .dd-caret{font-size:11px;color:#6B7A8D;pointer-events:none}
+#drawer .dd-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;background:#fff;border:1px solid #DCE2EA;border-radius:12px;box-shadow:0 12px 32px rgba(14,26,43,.18);max-height:min(420px,55vh);overflow:auto;padding:4px 0}
+#drawer .dd-cap{padding:6px 14px 8px;font-size:12px;color:#6B7A8D;font-weight:600}
+#drawer .dd-grp{padding:6px 14px 4px;font-size:12px;font-weight:800;color:#2463C8;background:#F4F7FB;border-top:1px solid #EEF1F5}
+#drawer .dd-it{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px 8px 22px;font-size:13.5px;color:#0E1A2B;cursor:pointer}
+#drawer .dd-it.on{background:#EAF1FC}
+#drawer .dd-it small{font-size:12px;color:#8A97A8;font-variant-numeric:tabular-nums;flex:none}
+#drawer .dd-it mark{background:#FFF1A8;color:inherit;border-radius:3px;padding:0 1px}
+#drawer .dd-more{padding:9px 14px;font-size:12px;color:#8A97A8;border-top:1px solid #EEF1F5}
+/* 드롭다운에서 고른 수신처 줄 강조 */
+#drawer .unit.picked{background:#EAF1FC;box-shadow:inset 3px 0 0 #2463C8}
+#drawer .dd-grp em{font-style:normal;color:#8A97A8;font-weight:600;margin-left:2px}
+/* 수신처 서랍 탭 숫자 A안 (2026-12-08): 숫자를 글자 오른쪽 안쪽에 나란히 (아파트 104). 배지가 탭 칸 밖으로 나가지 않아 글자·옆 탭을 덮지 않는다 */
+#drawer .dw-h .seg{gap:4px}
+#drawer .seg button.dw-tab{display:inline-flex;align-items:center;gap:6px;padding:6px 12px}
+#drawer .dw-tab-n{position:static;box-shadow:none;height:18px;line-height:18px;min-width:18px;font-size:10.5px;padding:0 6px}
+/* 제외된 수신처 줄(.unit.off)의 '⋯' 메뉴가 줄과 함께 반투명해져 글자가 안 보이던 문제 (2026-12-08):
+   줄 전체 대신 줄 안의 칸들만 흐리게 하고, 펼친 메뉴는 또렷하게 둔다 */
+#drawer .unit.off{opacity:1}
+#drawer .unit.off>*:not(.umenu-w),#drawer .unit.off .umenu-w>.umore{opacity:.5}
+/* 발송 이력 내보내기 메뉴 (2026-12-08) */
+.hexp .umenu{width:150px}
+.hexp .umenu small{margin-left:auto;font-size:11.5px;color:var(--muted)}
+/* 발송 이력 '필터' 버튼 (2026-12-08): 유형·지역·단계·채널 고르기를 버튼 하나의 작은 창으로 */
+section .htools .hfilters{position:relative;display:flex;justify-content:flex-end}
+.hfilters .hf-btn{display:inline-flex;align-items:center;gap:6px}
+.hfilters .hf-btn.on{border-color:#2463C8;color:#2463C8}
+.hfilters .hf-n{font-style:normal;min-width:18px;height:18px;line-height:18px;padding:0 6px;border-radius:9px;background:#2463C8;color:#fff;font-size:11px;font-weight:800;text-align:center}
+.hfilters .hf-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:300px;background:#fff;border:1px solid #DCE2EA;border-radius:12px;box-shadow:0 12px 32px rgba(14,26,43,.18);padding:14px}
+.hfilters .hf-t{display:block;font-size:13px;font-weight:800;color:var(--ink);margin-bottom:10px}
+.hfilters .hf-pop label{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:8px;margin-bottom:8px;font-size:12.5px;color:#6B7A8D;font-weight:700}
+.hfilters .hf-pop select{width:100%}
+.hfilters .hf-f{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding-top:10px;border-top:1px solid #EEF1F5}
+.hfilters .hf-f .btn{height:32px;font-size:12.5px}
+/* 지역별 강설 예보 막대표: 특보를 '대설경보 / 대설주의보'로 적으면서 값 칸을 넓힘 (2026-12-08) */
+.rc-card .rk-row,#tiles~* .rk-row,.wx-main .rk-row{grid-template-columns:16px 38px minmax(60px,1fr) 78px 50px 20px}
+/* 지역 이름 옆 빨간 (알림 대상 수) (2026-12-09). 한 곳이라도 있으면 이름 칸을 넓힌다(경기(108)까지 한 줄) */
+.rb-cnt{color:#D92D20;font-weight:750;font-size:13px;margin-left:1px}
+/* 타일형: 이름 옆 빨간 알약(봉투 + 알림 대상 수) (2026-12-09) */
+.tile .t-cnt{display:inline-flex;align-items:center;gap:3px;margin-left:6px;vertical-align:2px;background:#E5372B;color:#fff;border-radius:999px;padding:1px 7px 1px 5px;font-size:11.5px;font-weight:800}
+.tile .t-cnt svg{width:12px;height:12px;flex:none}
+.rc-card .rk-list.has-n .rk-row,.wx-main .rk-list.has-n .rk-row{grid-template-columns:16px 80px minmax(50px,1fr) 78px 50px 20px}
+.wx-main .rk-row.l3 .rb-v{font-size:12.5px}
+.wx-main .rk-row .rb-v svg{flex:none}
+/* 지역별 강설 예보: 막대형(A)·타일형(B)을 바꿔도 상자 크기·범례 자리가 그대로이게 목록 칸 높이를 232px로 고정 (2026-12-08) */
+.wx-main .rc-card .rk-list,.wx-main .rc-card .rc-tiles{box-sizing:border-box;height:232px;min-height:232px;max-height:232px;align-content:start}
+/* 승인 창 3단계 개별 발송 · 일괄 발송 (2026-12-08): 버튼마다 왼쪽에 인쇄 버튼을 붙인 한 덩어리 */
+.modal.af .af-split{display:inline-flex;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #C9D3E0}
+.modal.af .af-split.primary{box-shadow:0 0 0 1px #2463C8}
+.modal.af .af-split>.btn{border:0;border-radius:0}
+.modal.af .af-split>.af-print{padding:0 11px;border-right:1px solid #DCE2EA}
+.modal.af .af-split.primary>.af-print{border-right:1px solid rgba(255,255,255,.35)}
+.modal.af .af-each{border:1px solid #E1E6ED;border-radius:12px;overflow:hidden;max-height:300px;overflow-y:auto}
+.modal.af .af-each-r{display:grid;grid-template-columns:1fr auto auto 72px;gap:8px;align-items:center;padding:9px 12px}
+.modal.af .af-each-r+.af-each-r{border-top:1px solid #EEF1F5}
+.modal.af .af-each-r.sent{background:#F4FBF6}
+.modal.af .af-each-r .nm{font-weight:700;font-size:14px;color:var(--ink)}
+.modal.af .af-each-r .nm small{margin-left:6px;font-weight:600;font-size:12px;color:#8A97A8}
+.modal.af .af-each-r .btn{height:32px}
+.modal.af .af-each-r .af-print{padding:0 9px}
+.modal.af .af-sent{height:32px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:#E6F6EC;color:#1E8A4C;font-weight:800;font-size:12.5px}
+.modal.af .af-each-r .btn-primary{justify-content:center;width:100%}
+/* 버튼 하나 안에 인쇄 아이콘 + 이름 (🖨 개별 발송 · 🖨 일괄 발송, 2026-12-08) */
+.modal.af .btn.af-ico{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.modal.af .af-each-r{grid-template-columns:1fr auto 84px}
+/* 인쇄 창을 닫은 뒤 발송 확인 (2026-12-08): 인쇄 창의 취소를 브라우저가 알려 주지 않아 한 번 더 묻는다 */
+.modal.af .af-ask{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 12px;padding:12px 14px;border-radius:12px;background:#FFF8E6;border:1px solid #F2D58A;font-size:13.5px;color:var(--ink)}
+.modal.af .af-ask-b{display:inline-flex;gap:8px;flex:none}
+.modal.af .af-ask-b .btn{height:34px}
+/* 3 최종 확인 및 발송 (2026-12-08): 보낼 지역 목록 (누를 수 없음, 미리보기 없음) */
+.modal.af .af-final{display:flex;flex-wrap:wrap;gap:8px}
+.modal.af .af-final>span{display:inline-flex;align-items:baseline;gap:6px;padding:8px 12px;border-radius:10px;background:#F4F7FB;border:1px solid #E1E6ED;font-weight:700;font-size:14px;color:var(--ink)}
+.modal.af .af-final small{font-weight:600;font-size:12px;color:#8A97A8}
+.modal.af .af-each-r{grid-template-columns:1fr 84px}
+/* 시·군·구 보기 (2배 이상 확대, 2026-12-09): 시·군·구마다 칠하고 시·도 경계는 굵게 덮는다 */
+.km-map path.sgg{stroke:#8C9AAC;stroke-width:.7;cursor:pointer;transition:fill .35s ease}
+.km-map path.sgg.w{stroke:#5F7AA8}
+.km-map path.sgg:hover{stroke:#0E1A2B;stroke-width:1.6}
+.km-map .prov-ol path{fill:none;stroke:#0E1A2B;stroke-width:1.6;pointer-events:none}
+.km-map .sgg-sel path.sgg{fill:none;stroke:#0E1A2B;stroke-width:3;pointer-events:none}
+.km-mode{position:absolute;top:14px;z-index:1;font-size:12px;color:#3A4A5E;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:999px;padding:5px 11px;box-shadow:0 2px 8px rgba(14,26,43,.08);pointer-events:none}
+.km-mode{left:16px}
+.km-mode span{color:#8C9AAC}
+.detail.km-ov .dh-sido{font-size:12px;color:#8C9AAC;margin-left:6px;font-weight:600}
+.detail.km-ov .km-ov-back{margin-top:6px;font-size:12px;height:28px;border:0;color:#1E52B3;background:none;flex:none}
+
+/* 배치 (2026-12-09): 왼쪽 지도(세로로 길게) · 오른쪽 위 지역별 강설 예보 · 아래 묶음 발송. 좁은 화면은 한 열 */
+.wx .wx-grid{grid-template-columns:5fr 7fr}
+.wx .wx-grid>#wx-map{grid-column:1;grid-row:1 / span 2}
+.wx .wx-grid>.rc-card{grid-column:2;grid-row:1}
+.wx .wx-grid>.bd-card{grid-column:2;grid-row:2}
+@media (max-width:960px){
+  .wx .wx-grid{grid-template-columns:minmax(0,1fr)}
+  .wx .wx-grid>#wx-map,.wx .wx-grid>.rc-card,.wx .wx-grid>.bd-card{grid-column:1;grid-row:auto}
+}
+/* 묶음 발송 진행 순서 안내 (도입 초기) */
+.wx .bd-guide{font-size:12.5px;color:#3A4A5E;background:#F1F6FF;border:1px dashed #A9C3EE;border-radius:10px;padding:8px 12px}
+.wx .bd-guide b{color:#1E52B3}
+/* 발송 창 3 알림 미리보기 (2026-12-09) */
+/* 단계가 4칸이 되어 승인 창을 조금 넓힘. 3 알림 미리보기는 더 넓게 */
+.wx .mnav:has(.modal.af){max-width:540px}
+.wx .mnav:has(.af-pv){max-width:780px}
+.wx .modal.af .af-flow{grid-template-columns:repeat(4,1fr)}
+.wx .modal.af .af-flow span{white-space:nowrap}
+.wx .af-flow .af-new{font-style:normal;display:inline-block;margin-left:5px;font-size:10px;font-weight:800;background:#1F2A5C;color:#fff;border-radius:6px;padding:1px 5px;vertical-align:2px}
+.wx .mhead.af-pv-head{grid-template-columns:1.6fr .8fr .7fr .7fr}
+.wx .af-pv-tabs{display:flex;gap:6px;background:#F1F4F9;border-radius:12px;padding:4px;margin-bottom:14px}
+.wx .af-pv-tabs button{flex:1;border:0;background:none;padding:7px 0;border-radius:9px;font:inherit;font-size:13.5px;font-weight:700;color:#5A6B80;cursor:pointer}
+.wx .af-pv-tabs button small{display:block;font-size:11px;font-weight:500;color:#8C9AAC}
+.wx .af-pv-tabs button.on{background:#fff;color:#1F2A5C;box-shadow:0 2px 6px rgba(14,26,43,.12)}
+.wx .af-pv-tabs button.on small{color:#1E52B3}
+.wx .af-pv-tabs button.off:not(.on){opacity:.6}
+.wx .af-pv{display:flex;gap:20px;align-items:flex-start}
+.wx .af-pv-box{flex:none;width:300px;display:flex;justify-content:center}
+.wx .af-pv-box.fax .fax{zoom:.8}
+.wx .af-pv-box.mail{width:360px}
+.wx .af-pv-empty{width:100%;min-height:200px;display:grid;place-items:center;text-align:center;border:1.5px dashed #C9D2DF;border-radius:12px;color:#8C9AAC;font-size:13px;padding:16px}
+.wx .af-pv-info{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0}
+.wx .af-pv-info .it{background:#F6F8FA;border-radius:11px;padding:10px 14px}
+.wx .af-pv-info .it small{display:block;font-size:11.5px;color:var(--muted);margin-bottom:3px}
+.wx .af-pv-info .it b{font-size:14.5px;color:var(--ink)}
+.wx .af-pv-info .it em{font-style:normal;font-size:12px;color:var(--muted);margin-left:6px}
+.wx .af-pv-warn{background:#FFF3DC;border:1px solid #F2C46D;color:#7a4b00;border-radius:11px;padding:10px 14px;font-size:13px;line-height:1.55}
+.wx .af-pv-warn b{display:block;color:#A15C00}
+.wx .af-pv-hint{font-size:12px;color:var(--faint);margin-right:auto;align-self:center}
+@media (max-width:760px){.af-pv{flex-direction:column}.af-pv-box{width:100%}.mhead.af-pv-head{grid-template-columns:1fr 1fr}}
+
+/* 강설 예보 화면 굵기 줄이기 (2026-12-09): 숫자·특보처럼 바로 봐야 하는 값만 굵게, 설명·보조 버튼은 보통 굵기 */
+.wx .km-kpi .t b{font-weight:600}
+.wx .rb-rk{font-weight:400}
+.wx .rb-n{font-weight:400}
+.wx .wx-main .kchip b{font-weight:500}
+.wx #kmToggle{font-weight:500}
+.wx #winSeg button:not(.on){font-weight:500}
+.wx .pagehead .head-actions .btn-ghost{font-weight:500}
+.wx .bd-quick .chip{font-weight:500}
+.wx .bd-empty b{font-weight:500}
+
+/* 묶음 발송 버튼: 파랑이 많다는 피드백으로 노랑 (2026-12-09) */
+.wx .bd-go{background:#F6C94A;border-color:#F6C94A;color:#3A2E05}
+.wx .bd-go:hover:not(:disabled){background:#EDBB2F}
+
+/* 2순위 04안 (2026-12-09): ⑤ 특보 이름 앞 색 점(경보 분홍 · 주의보 노랑), 값 글자는 검정 · ⑥ 묶음 칩 테두리만 · ⑦ 카드 제목 앞 작은 남색 번호 원 */
+.wx .rk-row .rb-v{color:#0E1A2B}
+.wx .rk-row[data-w] .rb-v:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.wx .rk-row[data-w=w] .rb-v:before{background:#E0507A}
+.wx .rk-row[data-w=a] .rb-v:before{background:#F6C94A}
+.wx .bchip,.wx .bchip.l3{background:transparent;color:#1F2A5C;border:1.5px solid #C9D3E3}
+.wx .bchip button{color:#8C9AAC}
+.wx .wx-no{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:#1F2A5C;color:#fff;font-size:10.5px;font-weight:700;margin-right:8px;vertical-align:3px}
+
+/* 특보 구분 09안 + 범례_02안 (2026-12-09): 경보·주의보 점(.wdot)을 지도 이름표·타일·범례에 같은 뜻으로 */
+.wx .wdot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none}
+.wx .wdot.w{background:#E0507A}
+.wx .wdot.a{background:#F6C94A}
+.wx .km-map .lbl .p .wdot{font-size:.95em}
+.wx .km-map .lbl .p .wdot.w{fill:#E0507A}
+.wx .km-map .lbl .p .wdot.a{fill:#F6C94A}
+.wx .tile.l3.t-warn{background:#fff;color:#0E1A2B;box-shadow:inset 5px 0 0 var(--lv3),inset 0 0 0 1px #DDE3EC}
+.wx .tile.l3.t-warn.sel{box-shadow:inset 5px 0 0 var(--lv3),0 0 0 3px rgba(14,26,43,.12)}
+.wx .tile.t-warn .t-state{display:flex;align-items:center;gap:5px;opacity:1;font-weight:700}
+.wx .tiles-legend .wdot{width:7px;height:7px;margin-right:1px}
+/* 지도 범례: 116 아래 옅은 선 밑 한 줄 */
+.wx .km-sum .km-legend-row{flex:1 0 100%;margin:10px 0 0;padding-top:10px;border-top:1px solid #E6EBF2;display:flex;flex-wrap:nowrap;align-items:center;gap:6px 10px;font-size:12px;color:#34465C}
+.wx .km-legend-row span{gap:5px}
+.wx .km-legend-row i{width:10px;height:10px}
+.wx .km-legend-row .g{color:#8C9AAC;font-size:11.5px}
+.wx .km-legend-row .sep{width:1px;height:12px;background:#D6DEEA}
+
+/* 3순위 01안 (2026-12-09): 대시보드의 작은 파랑 글자(7일 보기 · 지도 % · 안내 강조 · 담기 체크)를 회사 남색 하나로, 안내 상자는 회색 */
+.wx .wx-main{--blue:#1F2A5C}
+.wx .km-map .lbl:not(.inv) .p,.wx .km-map .lbl:not(.inv) .pw{fill:#1F2A5C}
+.wx .bd-guide{background:#F6F8FB;border:1px solid #E3E8EF}
+.wx .bd-guide b{color:#1F2A5C}
+
+/* 묶음 발송 카드 높이 고정 (2026-12-09): 지역을 담아도 카드·지도·페이지가 늘어나지 않게.
+   빈 안내(.bd-empty)가 늘 자리를 잡고, 담은 내용(.bd-fill)은 그 자리 안에 겹쳐 그린다.
+   안쪽은 빈 자리에 맞춘다: 묶음 칩은 넘치면 그 안에서만 스크롤, 안내·합계는 낮게, 발송 버튼은 맨 아래 */
+.wx .bd-sizer{display:none}
+.wx .bd-fill{display:flex;flex-direction:column;gap:12px}
+@media (min-width:961px){
+  .wx .bd-card .bd-quick{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .wx .bd-card .bd-quick .chip{flex:none}
+  .wx .bd-card .bd-body{position:relative;flex:1;min-height:0}
+  .wx .bd-card .bd-sizer{display:flex;visibility:hidden}
+  .wx .bd-card .bd-fill{position:absolute;inset:0;gap:8px}
+  .wx .bd-card .bd-chips{flex:0 1 auto;min-height:28px;overflow-y:auto;align-content:flex-start;padding:1px}
+  .wx .bd-card .bd-guide{flex:none;font-size:12px;padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wx .bd-card .bd-sum{flex:none}
+  .wx .bd-card .bd-sum div{display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:5px 10px}
+  .wx .bd-card .bd-sum small{display:inline}
+  .wx .bd-card .bd-sum b{font-size:16px}
+  .wx .bd-card .bd-go{flex:none;margin-top:auto;height:40px}
+}
+
+/* 알림 미리보기 시·군·구 고르기 (2026-12-10): 묶음별 칩 줄, 많으면 이 상자 안에서 스크롤 */
+.wx .af-pv-sig{margin:0 0 12px}
+.wx .af-pv-sig .t{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;color:#5A6B80;margin-bottom:6px}
+.wx .af-pv-sig .t span{font-weight:600;color:#34445A}
+.wx .af-pv-sig .t em{font-style:normal;font-size:12px}
+.wx .af-pv-sig .rows{display:flex;flex-direction:column;gap:6px;max-height:128px;overflow-y:auto;padding:1px}
+.wx .af-pv-sig .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.wx .af-pv-sig .row small{font-size:11.5px;color:#8C9AAC;min-width:76px}
+.wx .af-pv-sig button{border:1px solid #D6DEEA;background:#fff;border-radius:999px;padding:3px 10px;font-size:12.5px;color:#34445A}
+.wx .af-pv-sig button em{font-style:normal;opacity:.7;margin-left:3px}
+.wx .af-pv-sig button.on{background:#1F2A5C;border-color:#1F2A5C;color:#fff}
+
+/* 지역별 강설 예보 줄 박스 (2026-12-10): ○ 오른쪽에 16px 여백. 박스는 목록 상자 안에 맞춰 좌우 스크롤이 생기지 않게 */
+.wx .rk-list{overflow-x:hidden}
+.wx .rk-list .rk-row{padding-right:16px}
+/* 이름 칸 80px(지역 이름 옆 알림 대상 수 자리, 2026-12-09 삭제)을 52px로: 칸 합이 줄 폭을 넘어 ○가 박스 밖으로 밀리던 것 */
+.wx .rc-card .rk-list.has-n .rk-row,.wx .wx-main .rk-list.has-n .rk-row{grid-template-columns:16px 52px minmax(50px,1fr) 78px 50px 20px}
+
+/* 목록 상자 폭에 맞춘 줄 모양 (2026-12-10): 좌우 스크롤 없이.
+   상자 670px 이상 = 지금 모양 · 540~670px = 칸 간격·여백을 줄인 두 열 · 540px 미만 = 한 열(위→아래 순서) */
+.wx .rc-card .card-b{container-type:inline-size}
+@container (max-width:670px){
+  .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:14px 40px minmax(20px,1fr) auto auto 20px;gap:4px;padding:0 10px 0 6px}
+  .wx .rc-card .rk-list{column-gap:14px}
+}
+@container (max-width:540px){
+  .wx .rc-card .rk-list{grid-template-columns:minmax(0,1fr);grid-auto-flow:row!important;grid-template-rows:none!important}
+  .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:16px 52px minmax(40px,1fr) 78px 50px 20px;gap:6px;padding:0 16px 0 8px}
+}
+
+/* 카드 번호 원 ③ 숫자색 통일 (2026-12-10): 묶음 발송 제목 줄의 작은 회색 글자 규칙(.bd-h span)이 번호 원에 걸려 ③만 회색·큰 글자였던 것 */
+.wx .bd-h .wx-no{color:#fff;font-size:10.5px}
+
+/* 발송 창 '포함한 시·군·구'의 특보 표시 (2026-12-10): 빨간 배지 대신 범례와 같은 점 + 남색 글자 */
+.wx .modal .sigs-vals .sv i.sv-w{display:inline-flex;align-items:center;gap:4px;background:none;color:#1F2A5C;padding:0;font-size:12px;font-weight:700}

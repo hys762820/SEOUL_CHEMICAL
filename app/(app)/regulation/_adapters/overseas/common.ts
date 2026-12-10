@@ -20,7 +20,12 @@ export type OverseasSource =
   | "kr-kotra-cn"
   | "kr-kotra-jp"
   | "tw-moj"
-  | "eu-a2m";
+  | "eu-a2m"
+  | "us-itc"
+  | "uk-govuk"
+  | "in-egazette"
+  | "vn-congbao"
+  | "in-bis";
 
 /** ko: 한국어 출처(KOTRA, 2026-12-04 32단계). 품목 한글 이름으로 맞춘다(_lib/kotra-match.ts) */
 export type OverseasLang = "en" | "zh" | "ja" | "vi" | "de" | "sv" | "ko";
@@ -43,6 +48,8 @@ export type SiteInfo = {
    * 올해 이력 불러오기에서도 공포일이 since 전인 줄을 끄지 않는다(목록에서 사라진 줄만 끈다).
    */
   allYears?: boolean;
+  /** 요청 하나를 기다리는 최대 시간(기본 60초). 미국 무역위원회 조사 파일(약 37MB, 2026-12-06 35초)은 150초 */
+  timeoutMs?: number;
 };
 
 export const SITES: readonly SiteInfo[] = [
@@ -74,6 +81,22 @@ export const SITES: readonly SiteInfo[] = [
   // EU 수입 조치(2026-12-05, 44단계): 집행위 Access2Markets 화면이 부르는 JSON(공식 문서 API 아님, robots 허용 /access-to-markets/api/). 화면·/search? 는 부르지 않는다.
   // 매일 lastupdate 1번 → 지난번과 같으면 끝. 바뀌었으면 28 HS6 × 원산지 3(CN·IN·VN) = 84번 + CELEX 확인(EU 출판국 CELLAR) 1번. 1.1초 간격
   { source: "eu-a2m", country: "EU", countryKo: "EU", siteKo: "EU 수입 조치(Access2Markets)", lang: "en", kind: "list", gapMs: 1100, concurrency: 1, maxRequests: 100, home: "https://trade.ec.europa.eu/access-to-markets/en/home" },
+  // 미국 무역위원회 조사 현황(2026-12-06, 46단계): IDS 파일 investigations.json(미국 공공 영역, data.gov "Investigations Database System", daily).
+  // ids.usitc.gov 는 robots.txt 없음, www.usitc.gov robots Crawl-delay 10 → 10초 간격. 매일 HEAD 1번(Last-Modified) → 지난 성공 값과 같으면 끝, 다르면 파일 1번
+  { source: "us-itc", country: "US", countryKo: "미국", siteKo: "미국 무역위원회 조사(USITC)", lang: "en", kind: "list", gapMs: 10000, concurrency: 1, maxRequests: 6, home: "https://ids.usitc.gov/", timeoutMs: 150_000 },
+  // 영국 정부 안내(2026-12-06, 46단계): GOV.UK search API(robots 는 /search/all*·/*/print 만 막음, OGL v3.0). 품목 이름마다 1번(따옴표 검색), 1초 간격
+  { source: "uk-govuk", country: "GB", countryKo: "영국", siteKo: "영국 정부 안내(GOV.UK)", lang: "en", kind: "search", gapMs: 1000, concurrency: 1, maxRequests: 60, home: "https://www.gov.uk/" },
+  // 인도 관보(2026-12-06, 48단계): egazette.gov.in 특별호(Extra Ordinary) 목록(ASP.NET 화면, robots.txt 없음). 서버가 인증서 중간 사슬을 빠뜨려
+  // node:https 에 공개 중간 인증서 2개를 더해 확인한다(in-egazette/real.ts). 2.5초 간격. 매일 약 7번(첫 화면·postback·목록·쪽 넘김),
+  // 올해 이력은 4개 부처 × 달마다 검색(약 100번)이라 상한 150
+  // 베트남 정부 전자관보(2026-12-08, 63단계): congbao.chinhphu.vn(robots "Allow: /"). 매일 RSS(최근 게재 문서 50건, 약 3주) 1번,
+  // 올해 이력은 게재 문서 목록 /van-ban-dang-cong-bao/trang-{N}.htm(10건씩, 2026-01-01 까지 약 245쪽)을 2초 간격으로. 문서 상세·PDF 는 열지 않는다
+  // 65단계: 제목에 수출 단어가 있는 새 문서만 상세 1번 + DOCX 1번(부속표 HS). 올해 이력 상한은 목록 약 224쪽 + 수출 문서 × 2
+  { source: "vn-congbao", country: "VN", countryKo: "베트남", siteKo: "베트남 전자관보", lang: "vi", kind: "list", gapMs: 2000, concurrency: 1, maxRequests: 300, home: "https://congbao.chinhphu.vn/" },
+  { source: "in-egazette", country: "IN", countryKo: "인도", siteKo: "인도 관보(The Gazette of India)", lang: "en", kind: "list", gapMs: 2500, concurrency: 1, maxRequests: 150, home: "https://egazette.gov.in/" },
+  // 인도 표준국(2026-12-09, 86단계): Scheme-I 의무 인증 제품 표(약 1.7MB, 12.7초) + Upcoming QCOs 표 각 1번(하루 2번, 2.5초 간격).
+  // robots.txt 는 /wp-admin/ 만 막음. ?lang=en 을 붙인다(없으면 힌디어 화면으로 302). 연도와 상관없이 표 전부를 기준으로(화학부 목록과 같음)
+  { source: "in-bis", country: "IN", countryKo: "인도", siteKo: "인도 표준국(BIS)", lang: "en", kind: "list", gapMs: 2500, concurrency: 1, maxRequests: 6, home: "https://www.bis.gov.in/", allYears: true, timeoutMs: 90_000 },
 ];
 
 export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object.fromEntries(
@@ -140,6 +163,28 @@ export type EuMeasure = {
 };
 
 /**
+ * 미국 무역위원회 조사 하나(IDS, 46단계). 수입 피해 조사(Import Injury)만. 날짜는 YYYY-MM-DD.
+ * 담당자(Staff·Case Manager)·참가자(Participants)·증인 칸은 어댑터가 읽는 즉시 버린다(us-itc/real.ts).
+ */
+export type ItcCase = {
+  investigationId: number;
+  caseId: number;
+  invNo: string; // 조사 번호 원문(731-TA-125 등)
+  title: string; // Full Title 원문
+  countries: string[]; // 나라 이름 원문(China)
+  phase: string; // Preliminary, Final, Review …
+  status: string; // Active, Adequacy, Completed …
+  startOn: string | null;
+  voteOn: string | null;
+  determinationOn: string | null;
+  ordersSummary: string; // 상무부 명령 "A-570-001 China 발령 1984-01-31" (참고만)
+  productGroup?: string; // 품목군 코드(CH 화학·의약 등, 58단계). 없으면 빈 글자
+};
+
+/** 조사 파일 한 번 받은 결과: 파일 안 갱신 시각(date 칸)과 수입 피해 조사 전부, 파일 전체 건수 */
+export type ItcFile = { fileDate: string; total: number; cases: ItcCase[] };
+
+/**
  * CELEX 확인 결과(EU 수입 조치, 44단계 보강): found = 있음(자원 주소 2xx·3xx), missing = 없음(404),
  * unknown = 확인 못 함(5xx·시간 초과·그 밖, "번호: 이유"). missing·unknown 은 표에 확인 안 됨으로 남아 다음 날 다시 본다.
  */
@@ -155,10 +200,29 @@ export type SearchQuery = {
   hs6: string; // HS 6자리(미국만 씀, "2905.45" 모양으로)
 };
 
-/** 한 번 실행 동안 사이트 하나의 요청을 맡는다: 간격, 동시 요청 수, 다시 시도 2번(간격 늘려서), 요청 상한. */
+/**
+ * 막힘으로 보는 응답(2026-12-07, 53단계): 403·412·429·503 이면 다시 시도하지 않고 그 사이트를 멈춘다.
+ * 어댑터가 acceptStatus 로 직접 받겠다고 한 번호는 어댑터가 판단한다(인도 관보 등).
+ */
+export const STOP_STATUS: readonly number[] = [403, 412, 429, 503];
+
+/**
+ * 사람 확인 화면(봇 확인·접근 거부 화면)으로 보는 글자. HTML 응답의 앞부분만 본다.
+ * 일반 화면에도 있을 수 있는 "captcha" 한 단어만으로는 멈추지 않는다(제목·확인 화면 표식으로만).
+ */
+const HUMAN_CHECK = /cf-chl-|challenge-platform|<title>[^<]{0,80}(just a moment|attention required|access denied|captcha|security check)|are you a robot|verify you are human/i;
+
+/** 사람 확인 화면이면 그 말, 아니면 null */
+export function humanCheckReason(html: string): string | null {
+  return HUMAN_CHECK.test(html.slice(0, 20_000)) ? "사람 확인 화면" : null;
+}
+
+/** 한 번 실행 동안 사이트 하나의 요청을 맡는다: 간격, 동시 요청 수, 다시 시도 2번(간격 늘려서), 요청 상한, 막히면 멈춤. */
 export class PoliteClient {
   calls = 0;
   retries = 0;
+  /** 막혀서 멈춘 까닭(53단계). 한 번 멈추면 이 실행 동안 그 사이트의 요청은 보내지 않고 SiteStopError 를 던진다 */
+  stopped: string | null = null;
   readonly startedAt = Date.now();
   private nextAt = 0;
   private active = 0;
@@ -191,12 +255,14 @@ export class PoliteClient {
   }
 
   /**
-   * 요청 하나. 네트워크 오류·429·5xx 는 2번까지 다시 시도(간격을 2배, 4배로, Retry-After 가 있으면 그만큼).
+   * 요청 하나. 네트워크 오류·5xx(503 제외)는 2번까지 다시 시도(간격을 2배, 4배로, Retry-After 가 있으면 그만큼).
+   * 403·412·429·503 또는 사람 확인 화면이면 다시 시도하지 않고 이 사이트를 멈춘다(SiteStopError, 53단계).
    * acceptStatus: 오류가 아니라 정상 응답으로 돌려줄 상태 번호(예: 일본 e-Gov 의 "0건" 404).
    */
   async fetch(url: string, init: RequestInit = {}, acceptStatus: number[] = []): Promise<Response> {
     let lastError = "";
     for (let attempt = 0; attempt < 3; attempt++) {
+      this.throwIfStopped();
       if (this.capReached) throw new Error(`요청 상한 ${this.site.maxRequests}번에 닿음`);
       await this.slot();
       this.calls += 1;
@@ -206,15 +272,24 @@ export class PoliteClient {
         res = await fetch(url, {
           ...init,
           headers: { "User-Agent": OVERSEAS_USER_AGENT, ...(init.headers ?? {}) },
-          signal: AbortSignal.timeout(60_000),
+          signal: AbortSignal.timeout(this.site.timeoutMs ?? 60_000),
         });
       } catch (e) {
         lastError = e instanceof Error ? e.message : String(e);
       } finally {
         this.release();
       }
-      if (res && (res.ok || acceptStatus.includes(res.status))) return res;
-      if (res && res.status !== 429 && res.status < 500) throw new Error(`HTTP ${res.status}`);
+      if (res && acceptStatus.includes(res.status)) return res;
+      if (res && STOP_STATUS.includes(res.status)) this.stop(`HTTP ${res.status}: 사이트가 요청을 막음, 이 사이트는 오늘 멈춤`);
+      if (res?.ok) {
+        // HTML 이면 앞부분만 보고 사람 확인 화면인지 본다(본문은 clone 으로 읽어 부르는 쪽이 그대로 쓴다)
+        if (/html/i.test(res.headers.get("content-type") ?? "")) {
+          const reason = humanCheckReason(await res.clone().text());
+          if (reason) this.stop(`${reason}: 이 사이트는 오늘 멈춤`);
+        }
+        return res;
+      }
+      if (res && res.status < 500) throw new Error(`HTTP ${res.status}`);
       if (res) lastError = `HTTP ${res.status}`;
       const retryAfter = Number(res?.headers.get("retry-after") ?? "");
       const backoff = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : this.site.gapMs * 2 ** (attempt + 1);
@@ -223,8 +298,34 @@ export class PoliteClient {
     throw new Error(`3번 시도 모두 실패: ${lastError}`);
   }
 
+  /**
+   * fetch 대신 직접 요청하는 어댑터(인도 관보: 인증서 사슬을 채워야 해서 node:https)를 위한 자리 하나.
+   * 간격·동시 요청 수·요청 상한은 fetch 와 똑같이 센다. 다시 시도는 하지 않는다(부르는 쪽이 멈춤을 정한다).
+   */
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    this.throwIfStopped();
+    if (this.capReached) throw new Error(`요청 상한 ${this.site.maxRequests}번에 닿음`);
+    await this.slot();
+    this.calls += 1;
+    try {
+      return await work();
+    } finally {
+      this.release();
+    }
+  }
+
   seconds(): number {
     return Math.round((Date.now() - this.startedAt) / 100) / 10;
+  }
+
+  /** 이 사이트를 멈춘다(남은 요청은 보내지 않는다). 어댑터가 막힘을 직접 알아챘을 때도 쓴다 */
+  stop(reason: string): never {
+    this.stopped ??= reason;
+    throw new SiteStopError(reason);
+  }
+
+  private throwIfStopped(): void {
+    if (this.stopped) throw new SiteStopError(this.stopped);
   }
 }
 
@@ -270,6 +371,24 @@ export function seoulDaysAgo(days: number, now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 }
 
+/** 목록형 어댑터에 넘기는 추가 조건(인도 관보, 48단계) */
+export type ListOptions = {
+  /** 최근 목록이 since 까지 닿지 않으면 검색으로 채운다(올해 이력·지난 확인 뒤 빠진 날). false 면 최근 목록만(처음 실행) */
+  fill?: boolean;
+  /** 베트남 전자관보(65단계): 이 문서 번호(id)보다 큰 문서만 새 문서로 보고 부속표를 연다(지난 성공 실행 기록의 "전자관보 마지막 id"). 없으면 모두 */
+  afterId?: number;
+  /**
+   * EU CLP 부속서 VI 감시(eu-cellar, 2026-12-08 68단계): 지난 성공 실행 기록에 남긴 "이미 본" CLP 개정 CELEX.
+   * null(기록 없음, 첫날) = 지금 목록을 모두 "이미 본 것"으로 채우고 본문은 열지 않는다. 없으면(undefined) CLP 감시를 하지 않는다
+   */
+  clpSeen?: string[] | null;
+  /**
+   * 베트남 전자관보 시행일(2026-12-10, 9단계): 어댑터가 시행일 처리 결과·실패 원인을 한 줄씩 넣는다(실행 기록 note 에 붙음, 오류로 세지 않음).
+   * 매일 확인의 목록 1쪽 요청이 실패해도 RSS 수집은 그대로 돌려준다
+   */
+  effectiveLog?: string[];
+};
+
 /**
  * 사이트 어댑터 하나의 모양. list 사이트는 listRecent, search 사이트는 search 를 쓴다.
  * since(YYYY-MM-DD, 서울 날짜): 이 날 이후 문서만 돌려준다(공포일·발행일 기준, 스웨덴만 부제의 개정 연도도 본다).
@@ -279,7 +398,7 @@ export interface OverseasSiteAdapter {
   readonly source: OverseasSource;
   readonly mode: "sample" | "real";
   /** 목록형: since 이후 목록(제목에서 품목 이름 찾기는 overseas-check.ts 가 한다) */
-  listRecent?(client: PoliteClient, since: string): Promise<OverseasDoc[]>;
+  listRecent?(client: PoliteClient, since: string, opts?: ListOptions): Promise<OverseasDoc[]>;
   /** 검색형: 한 품목의 since 이후 검색 결과 전부(쪽을 끝까지 넘긴다) */
   search?(client: PoliteClient, q: SearchQuery, since: string): Promise<OverseasDoc[]>;
   /**
@@ -303,6 +422,24 @@ export interface OverseasSiteAdapter {
   fetchMeasures?(client: PoliteClient, hs6: string, origin: string): Promise<EuMeasure[]>;
   /** EU 수입 조치(44단계): EU 출판국 CELLAR 에 있는 CELEX 번호만 돌려준다(요청 1번) */
   checkCelex?(client: PoliteClient, celexList: string[]): Promise<CelexCheck>;
+  /** 미국 무역위원회 조사(46단계): 파일의 Last-Modified(ISO 글자, HEAD 1번). 머리가 없으면 빈 글자 */
+  casesLastModified?(client: PoliteClient): Promise<string>;
+  /** 미국 무역위원회 조사(46단계): 파일 1번 받아 수입 피해 조사만 */
+  fetchCases?(client: PoliteClient): Promise<ItcFile>;
+  /**
+   * 베트남 전자관보(65단계): 문서 상세 화면 1번 + 첨부 DOCX 1번(10MB 이하)을 받아 본문·부속표 글자 줄을 돌려준다(표는 행마다 칸을 " | " 로).
+   * 저장하지 않고 HS·품목 찾기에만 쓴다. DOCX 가 없거나 너무 크면 null
+   */
+  fetchAnnexLines?(client: PoliteClient, doc: { url: string }): Promise<string[] | null>;
+  /** EU CLP(68단계): 2020-01-01 이후 Regulation (EC) No 1272/2008 을 고치는 법령(CELLAR 관계 amends, SPARQL 1번) */
+  clpAmendments?(client: PoliteClient): Promise<OverseasDoc[]>;
+  /** EU CLP(68단계): 법령 하나의 영어 본문 HTML(CELLAR 자원 주소, 1번) → 글자 줄(표는 행마다 칸을 " | "). 본문은 저장하지 않는다. HTML 이 아니면 null */
+  fetchActLines?(client: PoliteClient, celex: string): Promise<string[] | null>;
+  /**
+   * 베트남 전자관보(2026-12-10, 9단계): 게재 문서 목록 N쪽 1번(10건). 문서마다 시행일 칸(Hiệu lực)과 쪽의 가장 늦은 발행일.
+   * 올해 이력 쪽 넘김과 기존 줄 시행일 채우기(--backfill-effective)가 같이 쓴다
+   */
+  listPage?(client: PoliteClient, n: number): Promise<{ docs: OverseasDoc[]; newestIssuedOn: string | null; effective: Map<string, { raw: string | null; date: string | null }> }>;
   /** 기존 줄 채우기에서 문서의 최신 정보(스웨덴: 부제·반영 시각·처음 제정일)를 다시 묻는다(요청 1번) */
   fetchVersion?(client: PoliteClient, doc: { docKey: string }): Promise<Pick<OverseasDoc, "versionLabel" | "seenAt" | "enactedOn" | "publishedOn">>;
 }

@@ -25,6 +25,42 @@ export type Product = {
   custom?: boolean;
 };
 
+/**
+ * 품목별 HS 코드 (6단위, 2026-12-07 서울케미칼 미팅: "해외 무역 이슈를 회사 품목·HS 코드로 걸러 보고 싶다").
+ * 무역 이슈 탭의 "품목" 거르기에 이름과 함께 보이고, 검색칸에 HS 코드(예: 2815)를 넣으면 그 품목 기사로 거른다.
+ * 공개된 HS 품목분류로 적은 참고값이다. 회사가 실제 신고에 쓰는 코드와 다를 수 있어 관세청 품목분류로 확인한다.
+ * 직원이 직접 더한 품목은 HS 코드가 없어 이름으로만 거른다.
+ */
+export const PRODUCT_HS: Record<string, string[]> = {
+  염화칼슘: ["2827.20"],
+  "제설용 소금": ["2501.00"],
+  요소: ["3102.10"],
+  염화마그네슘: ["2827.31"],
+  초산칼륨: ["2915.29"],
+  인산: ["2809.20"],
+  소다회: ["2836.20"],
+  가성소다: ["2815.11", "2815.12"],
+  중조: ["2836.30"],
+  개미산나트륨: ["2915.12"],
+  글리세린: ["2905.45", "1520.00"],
+  MAP: ["3105.40"],
+  DAP: ["3105.30"],
+  MKP: ["2835.24"],
+  염화암모늄: ["2827.10"],
+  황산암모늄: ["3102.21"],
+  중아황산소다: ["2832.10"],
+  과탄산소다: ["2836.99"],
+  STPP: ["2835.31"],
+  글루콘산소다: ["2918.16"],
+  과망간산나트륨: ["2841.69"],
+  티오황산나트륨: ["2832.30"],
+  질산칼륨: ["2834.21"],
+  질산칼슘: ["2834.29", "3102.60"],
+  CMC: ["3912.31"],
+  포도당: ["1702.30"],
+  HPMC: ["3912.39"],
+};
+
 // ───────── 출처 켜기·끄기 (이용 약관 때문에 2026-12-02 바꿈) ─────────
 
 /**
@@ -48,7 +84,8 @@ export const KOTRA_ENABLED = true;
  *   - "hide": 화면에서 뺀다.
  * 같은 사건을 다룬 기사(AI 같은 기사 찾기)는 이 값과 상관없이 하나만 보인다.
  */
-export const AI_FILTER_MODE: "mark" | "hide" = "mark";
+// 2026-12-07 사용자 결정 "hide": 화면 기사 점검에서 AI 가 "관련 적음"으로 본 11건이 모두 실제로 업무와 멀었다(러닝화·의약품·주식 기사 등)
+export const AI_FILTER_MODE: "mark" | "hide" = "hide";
 
 /** NewsData 한국어 기사(국내 뉴스)에 붙이는 주제 이름. 국내 뉴스 칸(품목 뉴스 국내·국내 무역 이슈)에만 보인다. */
 export const KO_TOPIC = "국내 기사";
@@ -99,7 +136,8 @@ export const GOV_IGNORE_WORDS = ["관세청", "관세행정", "관세평가", "�
 
 /** 위 말이 있어도 이 말이 제목에 있으면 뺀다 (시상식·채용·마약 단속처럼 회사 업무와 먼 보도자료) */
 // "역량강화": 관세청이 다른 나라 세관 직원을 교육한 홍보 자료 (2026-12-04 "중앙관세분석소, …WCO 회원국 역량강화 이끈다")
-export const GOV_EXCLUDE_WORDS = ["시상식", "공모전", "채용", "마약", "동정", "아카데미", "직구", "인사 발령", "봉사", "포상", "유공자", "역량강화", "역량 강화"];
+// "AEO"·"상호인정": 수출입 안전관리 우수업체 인증을 나라끼리 인정하는 협정 (2026-12-07 "한-몽골 AEO MRA 발효")
+export const GOV_EXCLUDE_WORDS = ["AEO", "상호인정", "시상식", "공모전", "채용", "마약", "동정", "아카데미", "직구", "인사 발령", "봉사", "포상", "유공자", "역량강화", "역량 강화"];
 
 /** 회사 품목 전체 (28종). 순서대로 화면 버튼에 보인다. 끄려면 enabled 를 false 로 바꾼다. */
 export const PRODUCTS: Product[] = [
@@ -382,6 +420,7 @@ export const OVERSEAS_EXCLUDE_WORDS = [
   "nomination",
   "spill", // 화학물질 유출 사고 기사 (2026-12-03: "No injuries in chemical spill crash"가 염화칼슘 기사로)
   "key message update", // 식량 위기 보고서 (FEWS NET)
+  "uranium", // 2026-12-07 "Uranium Royalty: Now Almost 100% Soda Ash" (우라늄 투자회사 주식 글이 소다회 기사로)
 ];
 
 /**
@@ -414,6 +453,9 @@ export const NON_NEWS_SOURCES = [
   "smzdm", "什么值得买",
   // 구호 단체 보고서 모음 (2026-12-03: 부룬디 강우·비료 부족 "Key Message Update"가 비료 시장 기사로)
   "reliefweb",
+  // 바이두 백가호(百家号): 개인·기업 계정이 올리는 블로그형 글이라 언론사 기사가 아니다. NewsData 는 언론사 이름을 "百度新闻"으로 준다
+  // (2026-12-07 사용자 결정: 출처를 믿기 어려워 중국 원문 뉴스에서 뺀다)
+  "百度新闻", "百家号", "baijiahao",
 ];
 
 /** 제목이 이 모양이면 뉴스가 아니다. (정규식, 대소문자 무시) */
@@ -442,9 +484,11 @@ export const NON_NEWS_TITLE_PATTERNS = [
  * (가격·수출입·생산 같은 업계 기사만 남기고, 품목이 지나가듯 언급된 기사는 뺀다)
  */
 export const OVERSEAS_CONTEXT_WORDS = [
-  "price", "prices", "market", "export", "import", "supply", "shortage", "demand", "production", "producer",
-  "plant", "capacity", "tonne", "tonnes", "tons", "fertilizer", "fertiliser", "chemical", "tariff", "duty",
-  "tender", "trade", "industry", "manufactur", "shipment", "inventory", "subsidy", "subsidies",
+  // 2026-12-07: export·import·trade·chemical·industry·fertilizer·tariff 같은 넓은 말은 뺐다.
+  // "Thai academic seeks end to mining chemical exports"(요약에 황산암모늄)처럼 수출 통제 기사가 품목 기사로 들어가서.
+  // 그런 기사는 해외 무역 이슈(수출 통제·반덤핑) 탭에서 본다
+  "price", "prices", "market", "supply", "shortage", "demand", "production", "producer", "output",
+  "plant", "capacity", "tonne", "tonnes", "tons", "tender", "shipment", "inventory", "sales", "closure", "shutdown",
 ];
 
 /** 제목이나 요약에 이 말이 있으면 생활·소비자 기사로 보고 뺀다. (청소, 요리, 미용 등) */
@@ -452,6 +496,8 @@ export const OVERSEAS_CONSUMER_WORDS = [
   "recipe", "cooking", "baking tips", "cleaning", "clean your", "toilet", "laundry", "stain", "skin", "skincare",
   "body wash", "beauty", "hair", "lotion", "soap", "diy", "hack", "home remedy", "teeth", "wedding", "buffet",
   "detergent", "food show", "snack", "candy", "corrosion", "rust",
+  // 2026-12-07 "Brooks Glycerin Max 3" 러닝화 리뷰가 글리세린 기사로
+  "shoe", "shoes", "sneaker", "brooks",
 ];
 
 // ───────── 해외 무역 이슈 ─────────
@@ -466,6 +512,7 @@ export const OVERSEAS_CONSUMER_WORDS = [
  * - titleExclude: (있으면) 제목에 이 말이 있으면 뺀다 (사건·사고 기사 등)
  * - needChemical: true 면 제목이나 요약에 화학·비료 관련 말(TRADE_CHEMICAL_WORDS 와 품목 영어 이름)이 있어야 남긴다
  * - pages: 한 번 수집할 때 받는 쪽 수 (한 쪽 10건, 쪽마다 NewsData 하루 사용량 1회)
+ * - summary: (있으면) 품목·키워드 화면에 보이는 한 줄 설명. 없으면 화면이 needChemical 등으로 짐작해 만든다
  *
  * 2026-12-01 검색어를 화학·비료로 좁혔고, 품목 기사가 드문 가성소다·소다회·염화칼슘은 업계 말(클로르알칼리, 제설제)로 넓은 주제를 더했다.
  * 예전처럼 넓게 찾으면("export controls" 등) 첫 10건이
@@ -480,6 +527,7 @@ export type TradeTopic = {
   titleExclude?: string[];
   needChemical: boolean;
   pages?: number;
+  summary?: string;
 };
 
 export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
@@ -497,6 +545,31 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     inTitle: true,
     titleWords: ["anti-dumping", "antidumping", "countervailing", "safeguard", "duty", "duties", "tariff"],
     needChemical: true,
+  },
+  {
+    // 거래 국가(KOTRA_COUNTRIES: 중국·인도·베트남·미국)의 무역 정책. 화학 말이 없어도 모든 수입에 영향을 주는 관세·수출 통제 소식 (2026-12-07 사용자 결정)
+    // 미국은 "US"로 찾으면 영어 낱말 us 가 걸려 "Trump"로 찾는다. 반도체·자동차·철강처럼 회사와 먼 산업만 다룬 기사는 뺀다
+    label: "거래국 무역",
+    query: '(China OR India OR Vietnam OR Trump) AND (tariff OR "export control" OR "export ban" OR antidumping)',
+    inTitle: true,
+    titleWords: ["china", "chinese", "beijing", "india", "indian", "vietnam", "vietnamese", "u.s.", "united states", "america", "trump", "washington"],
+    titleAlso: [
+      "tariff", "duty", "duties", "export control", "export ban", "export curb", "export restriction", "anti-dumping", "antidumping",
+      "countervailing", "import ban", "quota", "trade deal", "trade war", "trade talks", "trade agreement",
+    ],
+    // "car "·"cars": "car"만 쓰면 앞부분 일치라 cargo·carbon 도 걸려서 띄어쓰기를 붙였다
+    titleExclude: [
+      "chip", "semiconductor", "nvidia", "car ", "cars", "automaker", "auto ", "autos", "ev ", "evs", "electric vehicle", "steel", "alumin",
+      "solar", "smartphone", "iphone", "apple", "tesla", "film", "movie", "pharma", "drug", "soybean", "pork", "beef",
+      "stocks to", "stock market", "sensex", "nifty", "wall street", "bitcoin",
+      // 2026-12-07 시험 검색: 반도체 회사, 인도-파키스탄 분쟁 발언("tariff threat ended conflict"), 위스키
+      "tsmc", "conflict", "ceasefire", "military", "takes credit", "whisky", "whiskey", "liquor",
+      // 2026-12-08: 관세 협상 중 사교 행사 기사("Eric Trump … golf gala")
+      "golf", "gala",
+    ],
+    needChemical: false,
+    pages: 2,
+    summary: "중국·베트남·인도·미국의 관세·수출 통제·무역 협상 기사 (반도체·자동차·철강 등 다른 산업만 다룬 기사 제외)",
   },
   {
     // 수입 회사에 가장 급한 소식: 불가항력 선언, 공장 가동 중단, 화재·폭발. 화학·비료 쪽만 남긴다
@@ -531,10 +604,36 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "subsidy", "manufactur", "factory", "sales",
     ],
     // leak·spill·water supply: 암모니아 누출 사고·하천 오염 기사는 시장 소식이 아니다 (2026-12-03)
-    titleExclude: ["arrest", "police", "drug", "stocks to", "stock to", "leak", "spill", "water supply"],
+    // 2026-12-07: 농가·판매점·보조금 유용 같은 농민 지역 소식, 하수처리장, 일자리, 과수원 광고, 기고 글은 비료 시장 소식이 아니다
+    titleExclude: ["arrest", "police", "drug", "stocks to", "stock to", "leak", "spill", "water supply",
+      "sugarcane", "wheat", "orchard", "citrus", "sewage", "wastewater", "jobs", "misuse", "diversion", "handouts",
+      "app to", "best farmer", "commercial farmers", "bulletin", "opinion",
+      // 2026-12-07 2차 점검: "Punjab … Crackdown on Black Marketing"(지역 단속), "Organic fertiliser from waste"(회사는 화학 비료)
+      "crackdown", "black market", "hoarding", "organic fertili"],
     needChemical: false,
     // 48시간에 70건 넘게 나오는 주제라(2026-12-01 확인: 76건) 쪽을 늘려 놓치지 않게 한다
     pages: 5,
+  },
+  {
+    // 기초 화학 원료 전반 (2026-12-07 서울케미칼 미팅: "회사가 새 품목을 계속 들여와서 회사 품목만 보면 부족 → 기초 화학 원료 전체 + 무역")
+    label: "기초 화학 원료",
+    query: '"sulfuric acid" OR "hydrochloric acid" OR methanol OR ethylene OR propylene OR petrochemical',
+    inTitle: true,
+    titleWords: [
+      "sulfuric acid", "sulphuric acid", "hydrochloric acid", "nitric acid", "methanol", "ethylene", "propylene", "benzene",
+      "petrochemical", "basic chemical", "chemical price", "chemicals market",
+    ],
+    titleAlso: [
+      "price", "market", "export", "import", "supply", "shortage", "demand", "production", "output", "producer",
+      "plant", "capacity", "tonne", "tons", "trade", "facility", "expansion", "closure", "shutdown", "sales", "tariff", "duty", "cut",
+      // 시험 검색(2026-12-07)에서 빠졌던 "Khorasan Petrochemical halts urea, ammonia units", "IOC approves … petrochemical projects"
+      "halt", "outage", "invest", "project",
+    ],
+    // 학술 논문·의료 기사: "Charge Transfer from Ammonia Neutralizes Propylene Oxide Cations", "Methanol Poisoning"
+    titleExclude: ["stocks to", "stock to", "leak", "spill", "recipe", "pool", "poisoning", "cations", "astrochem", "water supply", "tap water", "disease"],
+    needChemical: false,
+    pages: 2,
+    summary: "황산·염산·메탄올·에틸렌·석유화학 등 기초 화학 원료의 가격·수급·생산 기사 (회사 품목이 아니어도 됨)",
   },
   {
     // 가성소다·소다회는 영어 일반 뉴스에 품목 이름으로는 거의 안 나와서, 업계(클로르알칼리) 말로 넓혀 찾는다
@@ -547,7 +646,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "plant", "capacity", "tonne", "tons", "trade", "industry", "facility", "acquire", "invest", "expansion",
       "manufactur", "factory", "sales", "tariff", "duty",
     ],
-    titleExclude: ["pool", "stocks to", "stock to", "drinking water", "recipe"],
+    // "water supply"·질병: 2026-12-07 "Nay Pyi Taw increases chlorine levels in water supply to prevent diarrhoeal diseases"(수돗물 소독)
+    titleExclude: ["pool", "stocks to", "stock to", "drinking water", "recipe", "water supply", "tap water", "diarrh", "disease", "outbreak"],
     needChemical: false,
     pages: 2,
   },
@@ -561,7 +661,8 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "shortage", "supply", "supplies", "price", "stock", "stockpile", "demand", "order", "contract", "tender",
       "budget", "import", "export", "cost", "plant", "production", "market", "inventory", "runs out", "running low",
     ],
-    titleExclude: ["recipe", "diy", "quiz", "lamp", "bath", "pool", "skin"],
+    // 비행기·공항 제빙액은 회사 제설제(염화칼슘·소금)와 다른 제품이라 뺀다 (2026-12-07 직원 입장 점검: "Signature Aviation … Deicing Fluid")
+    titleExclude: ["recipe", "diy", "quiz", "lamp", "bath", "pool", "skin", "aviation", "aircraft", "airport", "airline", "deicing fluid", "de-icing fluid"],
     needChemical: false,
     pages: 2,
   },
@@ -641,6 +742,12 @@ export const ZH_GENERAL_TERMS = ["化肥", "钾肥", "磷肥", "复合肥"];
 export const ZH_LOOKALIKE_WORDS = ["磷酸铁锂", "磷酸铁", "磷酸锰铁锂"];
 
 /** 제목에 있으면 빼는 말 (건강·생활 기사, 주식 시세 기사 등) */
+/**
+ * 기사 시각이 틀리게 오는 언론사. 화면에 날짜만 보인다 (2026-12-07 확인).
+ * 上海有色网(SMM): NewsData 가 SMM 의 오후 시각을 오전으로(20:50 → 08:50), 중국 시각을 한국 시각으로 읽어 준다. 날짜는 맞다.
+ */
+export const DATE_ONLY_PRESS = ["上海有色网"];
+
 export const ZH_EXCLUDE_WORDS = [
   "减肥", "減肥", "肥胖", "护肤", "洗面奶", "早餐",
   // 펀드(ETF) 홍보 기사: "化工ETF…标的指数红盘向上" 같은 글 (2026-12-02 확인)
@@ -650,6 +757,10 @@ export const ZH_EXCLUDE_WORDS = [
   "董事会", "监事会", "股东大会", "决议公告", "逾期担保", "立案调查", "回购", "减持", "增持", "问询函", "股价",
   // 배터리 소재 기사: "【锂电: …磷酸盐正极材料】"가 磷酸(인산)으로 걸렸다 (2026-12-03 확인). 定增 = 유상증자 공시
   "锂电", "正极材料", "定增",
+  // 2026-12-08: 배터리 소재(리튬 광산·수출세, 인산피로인산철나트륨 배터리 원료)는 회사 품목과 다른 산업
+  "锂", "铁钠", "钠电",
+  // 의약품: "尿素[¹⁴C]胶囊"(위 검사용 요소 캡슐)이 요소 기사로 (2026-12-07). 胶囊/膠囊 = 캡슐, 一致性评价 = 복제약 평가
+  "胶囊", "膠囊", "一致性评价", "一致性評價",
   // 주식 시황 기사: "化肥农药板块走强 红太阳等多股涨停", "券商晨会精华 | …" (2026-12-04 확인)
   "板块", "涨停", "跌停", "券商", "晨会",
 ];
@@ -705,7 +816,8 @@ export const BRIEFING_OPINION_WORDS = ["[기고]", "[칼럼]", "[사설]", "[오
 // ───────── KOTRA 단신속보뉴스 ─────────
 
 /** 이 나라 소식만 남긴다. KOTRA 응답의 nat(나라) 칸과 비교한다. */
-export const KOTRA_COUNTRIES = ["중국", "인도", "베트남", "미국"];
+// 2026-12-07 서울케미칼 미팅: 중국이 가장 중요, 베트남(MOU)·인도 순. 미국은 관세 소식 때문에 유지 (더 늘릴 나라는 회사가 알려 주기로 함)
+export const KOTRA_COUNTRIES = ["중국", "베트남", "인도", "미국"];
 
 /** 최근 며칠 안의 소식만 남길지. KOTRA 는 최신순으로 받아 이 기간보다 오래된 것은 버린다. */
 export const KOTRA_DAYS = 30;
@@ -770,6 +882,7 @@ export const DOMESTIC_PRODUCT_COMMON_EXCLUDE = ["제약", "의약품", "제네�
  * - mustInclude: 제목에 이 중 하나가 꼭 있어야 한다
  * - alsoInclude: (있으면) 제목에 이 중 하나도 함께 있어야 한다
  * - exclude: 제목에 이 중 하나라도 있으면 뺀다 (공통 제외어는 따로 더해진다)
+ * - summary: (있으면) 품목·키워드 화면에 보이는 한 줄 설명. 없으면 화면이 alsoInclude 로 짐작해 만든다
  */
 export type DomesticCategory = {
   key: string;
@@ -778,6 +891,7 @@ export type DomesticCategory = {
   mustInclude: string[];
   alsoInclude?: string[];
   exclude: string[];
+  summary?: string;
 };
 
 export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
@@ -788,7 +902,33 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     mustInclude: ["반덤핑", "덤핑", "관세", "세이프가드"],
     alsoInclude: CHEMICAL_WORDS,
     // 농축산물: "관세 깎아주고 끝?…정부, 농축산물 수입부터 판매까지"가 "수입" 때문에 걸림 (2026-12-03)
-    exclude: ["열연", "강판", "강관", "스틸", "포스코", "아연도금", "후판", "철강", "농축산물", "농산물", "축산물", "먹거리"],
+    // 세수·수출 시장 기사 (2026-12-07 "법인세 더 걷지만 관세·부가세 줄어", "에콰도르 관세 장벽 허문다"), 전기차·배터리 소재
+    exclude: ["열연", "강판", "강관", "스틸", "포스코", "아연도금", "후판", "철강", "농축산물", "농산물", "축산물", "먹거리",
+      "법인세", "세수", "국세", "관세 장벽", "전기차", "배터리"],
+  },
+  {
+    // 거래 국가(중국·인도·베트남·미국)의 무역 정책. 화학 말이 없어도 모든 수입에 영향을 주는 소식 (2026-12-07 사용자 결정)
+    key: "partner-trade",
+    label: "거래국 무역",
+    queries: ["중국 수출 통제", "미국 관세", "인도 관세", "베트남 관세"],
+    mustInclude: ["관세", "수출 통제", "수출통제", "수출 규제", "수입 규제", "수입 금지", "반덤핑", "무역 협상", "무역협정"],
+    alsoInclude: ["중국", "中", "미국", "美", "인도", "베트남", "트럼프"],
+    // 회사와 먼 산업만 다룬 기사, 관세청 행사, 세수·증시 기사
+    // 2026-12-07 시험 검색: TSMC(반도체 회사), 여러 소식을 모은 종합 기사
+    exclude: ["반도체", "자동차", "車", "전기차", "배터리", "철강", "특수강", "스마트폰", "관세청", "법인세", "세수", "증시", "코스피", "주가",
+      "농산물", "축산물", "쌀", "소고기", "영화", "게임", "TSMC", "종합]"],
+    summary: "제목에 관세·수출 통제·반덤핑 등 + 중국·베트남·인도·미국 (반도체·자동차·철강 등 제외)",
+  },
+  {
+    // 기초 화학 원료 전반의 국내 시장 소식 (2026-12-07 서울케미칼 미팅: 회사 품목만 보면 부족 → 기초 화학 원료 전체)
+    key: "chemical-market",
+    label: "화학 원료 시장",
+    queries: ["석유화학 수급", "화학 원료 가격", "기초소재 감산"],
+    mustInclude: ["석유화학", "화학업계", "화학 업계", "기초소재", "에틸렌", "나프타", "메탄올", "황산", "염산", "가성소다", "소다회"],
+    // "사업재편"·"공급과잉": 2026-12-07 시험 검색에서 빠졌던 "'여수 1호' 석유화학 사업재편 실타래 풀렸다"
+    alsoInclude: ["가격", "수급", "공급", "생산", "감산", "증설", "가동", "수출", "수입", "재고", "구조조정", "공장", "사업재편", "재편", "통폐합", "공급과잉"],
+    exclude: ["반도체", "배터리", "전기차", "주가", "증시", "코스피", "특징주", "목표가", "인사", "채용", "봉사", "기부"],
+    summary: "제목에 석유화학·에틸렌·황산 같은 기초 화학 원료 + 가격·수급·생산 같은 시장 말",
   },
   {
     key: "supply-disruption",
@@ -796,7 +936,8 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     queries: ["수출 통제 원료", "품귀 수입 원료", "수급 차질 화학"],
     mustInclude: ["수출 통제", "수출통제", "수출 제한", "품귀", "수급", "공급 차질", "공급난", "수출 중단", "금지"],
     alsoInclude: CHEMICAL_WORDS,
-    exclude: [],
+    // 자동차 수입 금지 기사 (2026-12-07 "美의회, 중국車 수입금지 추진")
+    exclude: ["자동차", "중국차", "중국車", "완성차", "전기차", "車"],
   },
   {
     key: "chemical-regulation",
@@ -815,6 +956,8 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     // 인물·인사 기사: "HMM 대표 연임", "세계 해운 영향력 4위가 한국인?…누구" (2026-12-03),
     // "세계 해운 거물 제친 정가현… '글로벌 영향력 100인' 4위" (2026-12-04)
     // "예산": 정부 부처 예산 기사 (2026-12-04 "내년 해수부 예산 8.3조 확정…수산·해운 역량 강화")
-    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭", "100인", "거물", "예산"],
+    // 해운 회사 홍보·행사 기사 (2026-12-07 "사명바꾼 SK해운", "해운협회 … 해기사 양성", "동명대상 수여", "수소연료전지 크루즈선")
+    exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭", "100인", "거물", "예산",
+      "사명", "해기사", "수여", "시상", "크루즈"],
   },
 ];

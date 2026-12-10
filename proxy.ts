@@ -16,7 +16,7 @@ function isPublicPath(pathname: string): boolean {
 }
 
 export async function proxy(request: NextRequest) {
-  // 로컬 개발 서버에서 AUTH_BYPASS_DEV=true 이면 로그인을 건너뛴다. 배포 환경에서는 적용되지 않는다.
+  // 로컬 개발 서버(AUTH_BYPASS_DEV=true) 또는 배포 환경(Vercel AUTH_BYPASS_DEPLOY=true)이면 로그인을 건너뛴다. lib/auth/dev-bypass.ts 참고
   if (isAuthBypassed()) {
     if (request.nextUrl.pathname === "/login") {
       const url = request.nextUrl.clone();

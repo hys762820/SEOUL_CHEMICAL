@@ -121,7 +121,7 @@ describe("요청 하나가 실패해도 받은 기사는 살린다", () => {
       },
     };
     const found = await fetchKotra(market, short, DEFAULT_RULES);
-    expect(asked).toEqual(["중국", "인도", "베트남", "미국"]);
+    expect(asked).toEqual(["중국", "베트남", "인도", "미국"]);
     expect(found.map((a) => [a.title, a.press])).toEqual([["[중국] 새 소식", "KOTRA 단신속보"]]);
   });
 

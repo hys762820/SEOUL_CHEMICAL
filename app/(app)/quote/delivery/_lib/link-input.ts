@@ -7,7 +7,19 @@ import type { RoutedVehicle, Stop } from "./types";
 
 /** 배차 결과 노선 → 링크에 넣을 내용 */
 /** lateOkOf: 배송지 id → 약속을 못 지키는 줄 알고 확정한 이유 (확정 노선에 저장된 값) */
-export function linkInput(v: RoutedVehicle, stopById: Record<string, Stop>, date: string, departMin: number, driverId: string, lateOkOf?: (stopId: string) => string | undefined, spot?: RestSpot | null): NewLinkInput {
+/** loadSeqs: 창고 id → 그 창고에서 싣는 배송지 번호 (1부터, 기사 화면 '①② 싣기') */
+export function linkInput(
+  v: RoutedVehicle,
+  stopById: Record<string, Stop>,
+  date: string,
+  departMin: number,
+  driverId: string,
+  lateOkOf?: (stopId: string) => string | undefined,
+  spot?: RestSpot | null,
+  loadSeqs?: Record<string, number[]>,
+  /** 창고 id → 그 창고에서 실을 품목 글 (기사 화면 '먼저 창고에서 싣기', line-depots.ts tripLoadItems) */
+  loadItems?: Record<string, string[]>,
+): NewLinkInput {
   return {
     deliveryDate: date,
     tripId: v.id,
@@ -16,6 +28,9 @@ export function linkInput(v: RoutedVehicle, stopById: Record<string, Stop>, date
     backDriveMin: v.legs[v.stops.length]?.durationMin ?? 0,
     rest: spot ? { afterSeq: spot.afterStop + 1, len: spot.len } : null,
     source: v.source,
+    depot: v.depot ? { name: v.depot.name, addr: v.depot.address, seqs: loadSeqs?.[v.depot.id] ?? [], items: loadItems?.[v.depot.id] ?? [] } : null,
+    pickups: (v.pickups ?? []).map((p) => ({ name: p.name, addr: p.address, seqs: loadSeqs?.[p.id] ?? [], items: loadItems?.[p.id] ?? [] })),
+    end: v.end ? { name: v.end.name, addr: v.end.address } : null,
     stops: v.stops.map(({ stopId, pieceKg }, i) => {
       const s = stopById[stopId];
       const split = s && pieceKg < s.weightKg ? ` · 이번 ${formatKg(pieceKg)}` : "";

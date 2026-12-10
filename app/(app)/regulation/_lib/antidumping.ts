@@ -16,7 +16,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BodyText, LawAdapter, LawVersion } from "../_adapters/law-go-kr";
-import { HS_LIST } from "./hs-codes";
+import { loadHsList } from "./hs-codes";
 import { loadItemList } from "./item-list";
 import { activeCodes, loadItemSettings } from "./item-settings";
 import { ruleItemNames } from "./law-items";
@@ -129,7 +129,7 @@ export type AdItemIndex = { no: number; nameKo: string; hs6: Set<string>; names:
 
 export async function loadAdItemIndex(db: SupabaseClient): Promise<AdItemIndex> {
   const [items, settings] = await Promise.all([loadItemList(db), loadItemSettings(db)]);
-  const hsName = new Map(HS_LIST.rows.map((x) => [x.code, x.nameKo]));
+  const hsName = new Map((await loadHsList(db, items)).rows.map((x) => [x.code, x.nameKo])); // 76단계: DB 지금 판(없으면 JSON)
   const fromRules = ruleItemNames();
   return items.map((it) => {
     const codes = activeCodes(it, settings.get(it.no));

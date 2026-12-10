@@ -1,7 +1,7 @@
 // 이력관리 화면과 내보내기가 함께 쓰는 검색 조건과 표시 값
 
 import { parseDateInput, phoneDigits, withCommas } from "./format";
-import { unloadLabel, type ReceiptInput } from "./receipt";
+import { mergeDistrict, mergeSpecialIntoMemo, unloadLabel, type ReceiptInput } from "./receipt";
 import type { Cell, Sheet } from "./xlsx";
 
 /** 한 페이지에 보여 줄 접수 수. 화면을 내리지 않고 볼 수 있게 기본은 10건이다. */
@@ -30,6 +30,8 @@ export type ReceiptRecord = {
   floor_info: string | null;
   underground_truck_fee: number | null;
   delivery_fee: number | null;
+  /** 결제방식(2026-12-09 추가). 예: 계산서 발행(계좌이체), 카드 결제 */
+  payment_method?: string | null;
   payment_terms: string | null;
   special_note: string | null;
   memo: string | null;
@@ -105,12 +107,13 @@ export function stageOf(r: ReceiptRecord): (typeof STAGES)[number] {
 }
 
 /**
- * 이력관리 기간 빠른 선택(1주·1달·전체. 여러 개면 지저분해 셋만, 2026-12-05 담당자 요청). 목록·단계 카드·'검색 결과 전체' 내보내기가 같은 기간을 쓴다(2026-12-05 담당자 요청).
+ * 이력관리 기간 빠른 선택(1주·1달·1년·전체. 2026-12-05 담당자 요청으로 셋만 두었다가, 2026-12-07 회사 피드백으로 1년을 더했다). 목록·단계 카드·'검색 결과 전체' 내보내기가 같은 기간을 쓴다(2026-12-05 담당자 요청).
  * 주소에 기간도 날짜도 없으면 기본값(최근 1달). 이력이 수천 건이 되어도 카드가 지금 할 일만 세도록.
  */
 export const PERIODS = [
   { key: "1w", label: "1주", days: 7 },
   { key: "1m", label: "1달", days: 30 },
+  { key: "1y", label: "1년", days: 365 },
   { key: "all", label: "전체", days: 0 },
 ] as const;
 export type PeriodKey = (typeof PERIODS)[number]["key"];
@@ -153,7 +156,7 @@ export const COLUMNS = [
   { key: "status", label: "진행 상태" },
   { key: "no", label: "견적번호" },
   { key: "date", label: "접수일" },
-  { key: "name", label: "아파트명" },
+  { key: "name", label: "거래처명" },
   { key: "product", label: "품목" },
   { key: "spec", label: "규격" },
   { key: "qty", label: "수량" },
@@ -301,6 +304,7 @@ function searchText(r: ReceiptRecord): string {
     r.contact_name,
     ...phones,
     r.email,
+    r.payment_method ?? null,
     r.payment_terms,
     r.special_note,
     r.memo,
@@ -457,6 +461,10 @@ export function receiptsSheet(records: ReceiptRecord[]): Sheet {
 
 /** 저장된 접수를 입력 칸 모양(글자)으로 바꾼다. 접수 상세에서 고칠 때 쓴다. */
 export function inputFromRecord(r: ReceiptRecord): ReceiptInput {
+  return mergeDistrict(mergeSpecialIntoMemo(inputFromRecordRaw(r)));
+}
+
+function inputFromRecordRaw(r: ReceiptRecord): ReceiptInput {
   const text = (value: string | null) => value ?? "";
   const number = (value: number | null) => (value === null ? "" : withCommas(String(value)));
   return {
@@ -478,6 +486,7 @@ export function inputFromRecord(r: ReceiptRecord): ReceiptInput {
     floorInfo: text(r.floor_info),
     undergroundTruckFee: number(r.underground_truck_fee),
     deliveryFee: number(r.delivery_fee),
+    paymentMethod: text(r.payment_method ?? null),
     paymentTerms: text(r.payment_terms),
     specialNote: text(r.special_note),
     memo: text(r.memo),

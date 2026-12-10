@@ -8,6 +8,7 @@
 //   - 한 출처가 실패해도 나머지 출처는 계속 진행하고, 실패도 기록한다.
 //   - 세 출처는 동시에 받는다. 한 출처가 4분 안에 끝나지 않으면 "시간 초과"로 기록하고 기다리지 않는다.
 //     (Vercel 은 5분이 지나면 실행을 끊으므로, 끊기기 전에 기록을 남기기 위해서다)
+//   - 마지막에 Claude API 가 홈 "알아둘 소식" 후보(규칙 순서 맨 앞 15건)를 회사에 영향이 큰 순서로 매겨 news_home_picks 에 적는다 (기록 이름 "news-ai", 2026-12-07).
 //   - 시작할 때 collection_runs 에 "news-start" 한 줄을 남긴다. "지금 수집" 버튼은 이 기록을 보고
 //     수집이 돌고 있는 동안(그리고 10분 안에) 다시 수집하지 않는다.
 //   - "지금 수집" 버튼은 해외(NewsData)를 최근 6시간 안에 받았으면 건너뛴다(하루 무료 200회 아끼기). 아침 예약 실행은 언제나 다 받는다.
@@ -23,6 +24,9 @@ import { getKotraMarketAdapter } from "../_adapters/kotra-market";
 import { getNaverNewsAdapter } from "../_adapters/naver-news";
 import { getNewsDataAdapter } from "../_adapters/newsdata";
 import { getArticleAi, type JudgeInput } from "../_adapters/article-ai";
+import { HOME_AI_CANDIDATES, pickHeadlines } from "./briefing";
+import { loadNewsForHome } from "./screen-data";
+import { shortSeoulDate } from "./text";
 import { fetchChineseNews, fetchDomestic, fetchDomesticFromFinlight, fetchDomesticFromNewsData, fetchForeignGovPress, fetchGovPress, FINLIGHT_LOOKBACK_HOURS, fetchKotra, fetchOverseas, fetchOverseasTrade, type NewsArticle } from "./collect";
 import { KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, productKoName, ZH_TOPIC } from "./keywords";
 import type { NewsRules } from "./rules";
@@ -36,6 +40,7 @@ import {
   deleteOldArticles,
   latestPublishedAt,
   saveArticles,
+  saveHomePicks,
   saveJudgments,
   saveSameStory,
   type AiSource,
@@ -238,6 +243,8 @@ async function judgeArticles(source: AiSource, rules: NewsRules): Promise<AiJudg
 
 /** 같은 기사 찾기 기록 이름 */
 export const AI_SOURCE = "news-ai";
+/** 홈 순위 결과 이름 ("지금 수집" 안내용. collection_runs 에는 AI_SOURCE 로 적는다) */
+export const HOME_RANK_SOURCE = "news-ai-home";
 
 /**
  * 최근 14일 기사 가운데 같은 사건을 다룬 기사를 AI 로 찾아 적는다 (해외·중국·국내 칸을 따로 본다).
@@ -303,6 +310,57 @@ async function findSameStories(): Promise<SourceRunResult> {
     itemCount: found,
     note: notes.join(", "),
   });
+  return result;
+}
+
+/**
+ * 홈 "알아둘 소식" 순위를 AI 로 매겨 news_home_picks 에 적는다 (2026-12-07 사용자 결정).
+ * 후보는 화면과 같은 규칙(pickHeadlines: 위험 신호 먼저, 숨긴·스크랩한 기사 제외)의 맨 앞 15건.
+ * 네이버 기사는 넣지 않는다(약관). AI 키가 없거나 실패하면 순위를 비워 두어 화면은 규칙 순서로 보인다.
+ * 결과를 collection_runs 에 "news-ai" 로 남긴다. 예외를 밖으로 던지지 않는다.
+ */
+export async function rankHomeNews(rules: NewsRules): Promise<SourceRunResult> {
+  const ai = getArticleAi();
+  // 결과 이름은 "지금 수집" 안내에서 같은 기사 찾기와 구분하려고 따로 둔다 (기록은 "news-ai" 로 남긴다)
+  const result: SourceRunResult = { source: HOME_RANK_SOURCE, mode: ai.mode, fetched: 0, saved: 0 };
+  if (ai.mode === "sample") return result;
+  const startedAt = new Date();
+  try {
+    const data = await loadNewsForHome();
+    const domestic = data.domestic.ok && data.domestic.data.mode === "db" ? [...data.domestic.data.products, ...data.domestic.data.issues].flatMap((g) => g.articles) : [];
+    const overseas = data.overseas.ok && data.overseas.data.mode === "db" ? data.overseas.data.articles : [];
+    const domesticUrls = new Set(domestic.map((a) => a.url));
+    const candidates = pickHeadlines(domestic, overseas, data.productWords, { keepOrder: NAVER_ENABLED, now: data.now })
+      .filter((a) => a.source !== "naver") // 네이버 기사는 AI 에 넣지 않는다 (약관)
+      .slice(0, HOME_AI_CANDIDATES);
+    result.fetched = candidates.length;
+    const items = candidates.map((a, i) => ({
+      id: i + 1,
+      title: a.titleKo && a.titleKo !== a.title ? `${a.titleKo} (${a.title})` : a.title,
+      meta: [
+        domesticUrls.has(a.url) ? (a.source === "gov" ? "국내 정부 발표" : "국내") : a.source === "gov" ? "해외 정부 발표" : "해외",
+        a.press,
+        a.publishedAt ? shortSeoulDate(a.publishedAt) : "",
+      ].filter(Boolean).join(" · "),
+    }));
+    const { ranking, usd } = await ai.rankHome(items, rules.activeProducts.map((p) => p.ko));
+    result.aiUsd = usd;
+    const rows = ranking.map((r, i) => ({ link: candidates[r.id - 1].url, rank: i + 1, reason: r.reason }));
+    await saveHomePicks(rows);
+    result.saved = rows.length;
+  } catch (e) {
+    result.translateError = message(e);
+  }
+  const notes = [`홈 소식 후보 ${result.fetched}건 순위 매김 ${result.saved}건`];
+  if (result.aiUsd) notes.push(`AI 비용 약 ${Math.round(result.aiUsd * KRW_PER_USD)}원`);
+  await recordCollectionRun({
+    source: AI_SOURCE,
+    startedAt,
+    success: !result.translateError,
+    error: result.translateError ? `홈 순위: ${result.translateError}` : undefined,
+    itemCount: result.saved,
+    note: notes.join(", "),
+  }).catch(() => undefined);
   return result;
 }
 
@@ -426,7 +484,8 @@ export async function runNewsCollection(
   const skipOverseas = options.skipRecentOverseas && newsdata.mode === "real" && (await overseasCollectedRecently());
   const run = skipOverseas ? enabled.filter((s) => s.source !== "news-newsdata") : enabled;
   const results = await Promise.all(run.map((step) => runStepWithDeadline(step, fetchedAt)));
-  if (!skipOverseas) return [...results, await findSameStories()];
+  // 같은 기사 찾기를 마친 뒤 홈 순위를 매긴다 (같은 기사로 빠진 기사가 후보에 들지 않게)
+  if (!skipOverseas) return [...results, await findSameStories(), await rankHomeNews(rules)];
   // NewsData 를 건너뛰어도 밀린 해외 기사 제목 번역은 한다 (번역은 NewsData 사용량을 쓰지 않는다.
   // 예: Claude 충전 금액이 떨어졌다가 충전한 뒤 "지금 수집"을 누르면 바로 번역되게)
   const skipped: SourceRunResult = { source: "news-newsdata", mode: newsdata.mode, fetched: 0, saved: 0, skipped: true };
@@ -448,5 +507,5 @@ export async function runNewsCollection(
       note: ["NewsData 받기는 건너뛰고 밀린 기사만 처리", ...aiNotes(skipped)].join(", "),
     });
   }
-  return [...results, skipped, await findSameStories()];
+  return [...results, skipped, await findSameStories(), await rankHomeNews(rules)];
 }

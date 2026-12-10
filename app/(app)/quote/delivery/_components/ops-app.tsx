@@ -27,6 +27,7 @@ const BILLING_CLS: Record<Service["billing"], string> = {
 
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
+// 창고는 배차 계획 → 출발지 칸에서 추가 · 관리한다 (depot-admin.tsx)
 type OpsTab = "drivers" | "api";
 const OPS_TABS: { id: OpsTab; label: string }[] = [
   { id: "drivers", label: "기사 관리" },

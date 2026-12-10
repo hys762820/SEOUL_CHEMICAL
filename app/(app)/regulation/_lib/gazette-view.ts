@@ -2,6 +2,7 @@
 // 제목은 원문 그대로 보여 주고, 아래 짧은 이름(gazetteShortLabel)은 품목 상세 한 줄에만 쓴다.
 
 import { LAW_WATCH } from "./law-watch";
+import { GAZETTE_BROAD_FIELD } from "./chem-broad";
 
 export const GAZETTE_TABLE = "regulation_gazette_notices";
 /** 매일 확인 실행 기록 출처(collection_runs) */
@@ -9,8 +10,14 @@ export const GAZETTE_RUN_SOURCE = "regulation-gazette";
 /** 변경 내역 법령 줄의 field: 가 = 우리 품목 무역위원회·덤핑 공고(메일도), 나 = 감시 법령 정정 공고(변경 내역만) */
 export const GAZETTE_AD_FIELD = "관보 무역위원회·덤핑 공고";
 export const GAZETTE_CORRECTION_FIELD = "관보 정정 공고";
+/** 84단계: 제목에 매점매석·긴급수급조정·석유화학제품 원료등이 든 공고(품목 이름이 없어도, 메일 1번 칸) */
+export const GAZETTE_SUPPLY_FIELD = "관보 매점매석·긴급수급조정 공고";
+export const GAZETTE_SUPPLY_TITLE = /매점매석|긴급수급조정|석유화학제품\s*원료\s*등/;
 
-export const isGazetteField = (field: string) => field === GAZETTE_AD_FIELD || field === GAZETTE_CORRECTION_FIELD;
+/** 58단계: 우리 품목이 아닌 화학 원료 무역위원회·덤핑 공고(화학 전반, chem-broad.ts) */
+export { GAZETTE_BROAD_FIELD };
+export const isGazetteField = (field: string) =>
+  field === GAZETTE_AD_FIELD || field === GAZETTE_CORRECTION_FIELD || field === GAZETTE_BROAD_FIELD || field === GAZETTE_SUPPLY_FIELD;
 
 const nospace = (s: string) => s.replace(/\s+/g, "");
 /** 감시 법령 이름(긴 것부터: "… 시행규칙"이 "…"보다 먼저 걸리게) */

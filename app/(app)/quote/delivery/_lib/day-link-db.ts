@@ -31,12 +31,23 @@ export async function ensureDayLink(date: string, truckId: string, by: string): 
   return { token, created: true };
 }
 
+/** [임시 · 나중에 지움] 관리자 모드 '기사님 화면 보기': 그 날짜 하루 링크 (기사 이름 순) */
+export async function listDayLinks(date: string): Promise<{ truckId: string; driverName: string; token: string }[]> {
+  const db = createSupabaseAdminClient();
+  return must<{ truck_id: string; driver_name: string; token: string }[]>(
+    await db.from(TABLE).select("truck_id, driver_name, token").eq("delivery_date", date),
+    "하루 링크 읽기",
+  )
+    .map((r) => ({ truckId: r.truck_id, driverName: r.driver_name, token: r.token }))
+    .sort((a, b) => a.driverName.localeCompare(b.driverName));
+}
+
 /** 기사·날짜의 노선 링크 토큰 (출발 순) */
 export async function dayTripTokens(date: string, truckId: string): Promise<string[]> {
   const db = createSupabaseAdminClient();
   return must<{ token: string; planned_start: string | null; trip_id: string }[]>(
     await db.from("quote_delivery_driver_links").select("token, planned_start, trip_id").eq("delivery_date", date).eq("truck_id", truckId),
-    "회전 링크 읽기",
+    "운행 링크 읽기",
   )
     .sort((a, b) => (a.planned_start ?? "").localeCompare(b.planned_start ?? "") || a.trip_id.localeCompare(b.trip_id))
     .map((l) => l.token);
@@ -49,9 +60,9 @@ export async function resolveDayLink(token: string): Promise<{ tripToken: string
   if (!day) return null;
   const links = must<{ token: string; planned_start: string | null; trip_id: string }[]>(
     await db.from("quote_delivery_driver_links").select("token, planned_start, trip_id").eq("delivery_date", day.delivery_date).eq("truck_id", day.truck_id),
-    "회전 링크 읽기",
+    "운행 링크 읽기",
   ).sort((a, b) => (a.planned_start ?? "").localeCompare(b.planned_start ?? "") || a.trip_id.localeCompare(b.trip_id));
-  if (!links.length) return { error: "지금 배정된 회전이 없습니다 (취소됐거나 아직 안 보냄). 사무실에 문의하세요." };
+  if (!links.length) return { error: "지금 배정된 운행이 없습니다 (취소됐거나 아직 안 보냄). 사무실에 문의하세요." };
   const status = must<{ token: string; done_at: string | null; failed_at: string | null }[]>(
     await db.from("quote_delivery_stop_status").select("token, done_at, failed_at").in("token", links.map((l) => l.token)),
     "배송 진행 읽기",
@@ -63,4 +74,11 @@ export async function resolveDayLink(token: string): Promise<{ tripToken: string
   const i = links.findIndex((l) => !finished(l.token));
   const at = i < 0 ? links.length - 1 : i;
   return { tripToken: links[at].token, n: at + 1, total: links.length, hasNext: at < links.length - 1 };
+}
+
+/** 하루 링크 → 그날 노선 링크 토큰 (출발 순). 하루 링크가 아니면 null (기사 화면 '오늘 일정') */
+export async function dayLinkTokens(token: string): Promise<string[] | null> {
+  const db = createSupabaseAdminClient();
+  const day = must<{ delivery_date: string; truck_id: string }[]>(await db.from(TABLE).select("delivery_date, truck_id").eq("token", token), "하루 링크 읽기")[0];
+  return day ? dayTripTokens(day.delivery_date, day.truck_id) : null;
 }

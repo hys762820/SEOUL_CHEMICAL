@@ -1,10 +1,14 @@
 // 배차 계산. 외부 API 없이 좌표만으로 한다.
 //
-// 1. 권역별로 나눈다. 다른 권역끼리는 한 차에 싣지 않는다.
-// 2. 5톤이 넘는 아파트는 5톤씩 나눠 따로 차를 잡고, 남은 양만 다른 아파트와 묶는다.
-// 3. 권역 안에서 차량 수가 가장 적고, 같으면 총 거리가 가장 짧게 묶는다 (optimize.ts).
-// 4. 차마다 방문 순서를 정한다. 창고 출발 → … → 창고 복귀의 총 거리가 가장 짧은 순서 (방문 6곳이면 720가지를 다 본다).
-// 5. 실은 양이 4.5톤을 넘으면 5톤 차, 아니면 4.5톤 차.
+// 1. 지역(권역)으로 나누지 않는다. 가까운 곳끼리 묶는다 (회사: "권역으로만 묶으면 실무에서 못 씀").
+//    권역은 "시흥 몇 곳, 인천 몇 곳" 보기용으로만 쓴다.
+// 2. 지하(또는 메모에 '독차')인 곳은 혼자 한 노선 (3차 미팅: 지하는 묶음에서 뺀다).
+// 3. 차 한도(maxKg)가 넘는 아파트는 한도씩 나눠 따로 차를 잡고, 남은 양만 다른 아파트와 묶는다.
+// 4. 근교 거리(maxSpanKm) 안으로 이어진 곳끼리 덩어리로 나눈다. 한 차 안 아파트끼리는 서로 모두 그 거리 안이어야
+//    하므로, 다른 덩어리끼리는 어차피 한 차에 못 싣는다 (나눠도 답은 같고 계산만 빠르다).
+// 5. 덩어리 안에서 차량 수가 가장 적고, 같으면 총 거리가 가장 짧게 묶는다 (optimize.ts).
+// 6. 차마다 방문 순서를 정한다. 창고 출발 → … → 창고 복귀의 총 거리가 가장 짧은 순서 (방문 6곳이면 720가지를 다 본다).
+// 7. 실은 양이 4.5톤을 넘으면 5톤 차, 아니면 4.5톤 차.
 
 import { distanceM } from "./geo";
 import { farthestFirst, solveRegion, TourCache } from "./optimize";
@@ -13,8 +17,19 @@ import type { LatLng, Leg, PlannedVehicle, Stop, VehicleType } from "./types";
 
 export const TRUCK_MAX_KG = 5000;
 export const SMALL_TRUCK_MAX_KG = 4500;
-export const DEFAULT_MAX_STOPS = 6;
+/** 한 노선 최대 방문 수 기본값. 0 = 제한 없음 (무게·복귀 마감으로만 막는다). 회사가 원하면 화면에서 숫자를 고른다 */
+export const DEFAULT_MAX_STOPS = 0;
+/** 기사 1명 하루 최대 운행 기본값 (회사 답변 2026-12-09: 보통 1회 납품 뒤 퇴근). 모자라면 배차 계획이 '2번 돌면 해결'을 알려 준다 */
+export const DEFAULT_TRIPS_PER_TRUCK = 1;
 export const DEFAULT_UNLOAD_MIN = 30;
+
+/**
+ * 차 톤수보다 이만큼(비율)까지는 한 곳을 나누지 않고 한 차에 싣는다 (경고만). 예: 5톤 차에 5.1톤 한 곳.
+ * 조금 넘는다고 나누면 남은 100kg 때문에 차 한 대가 먼 곳까지 따로 간다. 10%는 도로교통법 시행령 제22조(화물차 적재중량 110% 이내) 기준
+ */
+export const OVERLOAD_OK = 0.1;
+/** 이 차가 이 무게를 실을 수 있나. 한 곳만 싣는 운행은 OVERLOAD_OK 까지 봐준다 */
+export const canCarry = (capacityKg: number, loadKg: number, oneStop = false) => loadKg <= capacityKg * (oneStop ? 1 + OVERLOAD_OK : 1) + 1e-6;
 
 export function vehicleTypeFor(loadKg: number): VehicleType {
   return loadKg > SMALL_TRUCK_MAX_KG ? "5톤" : "4.5톤";
@@ -22,8 +37,29 @@ export function vehicleTypeFor(loadKg: number): VehicleType {
 
 export { distanceM } from "./geo";
 
-/** 한 노선 안 아파트끼리 최대 직선 거리 기본값 (km). 루티의 "근교 3~15km 묶기"에 맞춘 값 (2차 미팅 녹취) */
+/** 한 노선 안 아파트끼리 최대 거리 기본값 (km). 루티의 "근교 3~15km 묶기"에 맞춘 값 (2차 미팅 녹취) */
 export const DEFAULT_MAX_SPAN_KM = 15;
+/** 근교 묶기로 고를 수 있는 범위 (km). 권역으로 나누지 않으므로 '제한 없음'은 두지 않는다 */
+export const MIN_SPAN_KM = 3;
+export const MAX_SPAN_KM = 15;
+
+/** 혼자 가야 하는 곳 (독차): 하차 장소가 지하이거나 메모에 '독차'. 아니면 null */
+export function soloOf(s: Pick<Stop, "unloadPlace" | "notes">): "지하" | "독차" | null {
+  if (/지하/.test(s.unloadPlace ?? "")) return "지하";
+  if ((s.notes ?? []).some((n) => /독차/.test(n))) return "독차";
+  return null;
+}
+
+/** 노선이 독차인지 (계산 때 붙인 값, 없으면 들어간 곳으로 다시 본다: 저장된 확정 노선 등) */
+export function soloOfTrip(v: Pick<PlannedVehicle, "solo" | "stops">, byId: Record<string, Pick<Stop, "unloadPlace" | "notes"> | undefined>): "지하" | "독차" | null {
+  if (v.solo) return v.solo;
+  for (const x of v.stops) {
+    const st = byId[x.stopId];
+    const s = st && soloOf(st);
+    if (s) return s;
+  }
+  return null;
+}
 
 /**
  * 길찾기 API 없이 이동을 추정한다. 도로는 직선보다 약 1.35배 길고,
@@ -105,14 +141,20 @@ export function orderStops<T extends { coord: LatLng }>(depot: LatLng, items: T[
 
 export type PlanOptions = {
   depot: LatLng;
+  /** 한 노선 최대 방문 수. 0 이나 없으면 제한 없음 (무게·시간으로만 막는다) */
   maxStops?: number;
   /** false 면 먼 곳부터 채우기만 한다 (빠른 미리보기용) */
   optimize?: boolean;
   /** 한 노선 최대 적재(kg). 기본 5톤. 4.5톤 차를 쓰게 하려면 4500 */
   maxKg?: number;
+  /**
+   * 한 곳이 이보다 무거우면 이만큼씩 떼어 따로 한 대 (기본 maxKg). 오늘 켜진 차 중 가장 큰 톤수를 준다.
+   * maxKg 보다 크면, 그 사이 무게인 곳은 나누지 않고 혼자 한 노선 (큰 차가 싣는다)
+   */
+  splitKg?: number;
   /** 두 곳 사이 '거리'. 기본은 직선 거리(m). 실제 이동 시간(초)을 주면 그걸로 묶고 순서를 정한다 (travel.ts) */
   dist?: (a: LatLng, b: LatLng) => number;
-  /** 한 노선 안 아파트끼리 최대 거리(km). 0 이나 없으면 거리 제한 없음 */
+  /** 한 노선 안 아파트끼리 최대 거리(km). 0 이나 없으면 거리 제한 없음 (시험용. 화면은 3~15km) */
   maxSpanKm?: number;
   /** 근교 묶기에 쓰는 거리(m). 기본 직선, 도로 거리표가 있으면 도로 거리 */
   spanDist?: (a: LatLng, b: LatLng) => number;
@@ -120,70 +162,86 @@ export type PlanOptions = {
 
 export type PlanResult = {
   vehicles: PlannedVehicle[];
-  /** 좌표나 권역이 없어 배차하지 못한 배송지 */
+  /** 좌표나 무게가 없어 배차하지 못한 배송지 */
   skipped: string[];
   /** 총 이동 거리 (창고 출발·복귀 포함). 직선 거리(m), dist 를 주면 그 단위(실제 이동 시간이면 초) */
   totalLengthM: number;
 };
 
+/**
+ * 근교 거리 안으로 이어진 곳끼리 덩어리로 나눈다 (A-B 가깝고 B-C 가까우면 A·B·C 한 덩어리).
+ * near 가 없으면 모두 한 덩어리.
+ */
+export function clustersOf<T extends { coord: LatLng }>(items: T[], near?: (a: LatLng, b: LatLng) => boolean): T[][] {
+  if (!near) return items.length ? [items] : [];
+  const parent = items.map((_, i) => i);
+  const root = (i: number): number => (parent[i] === i ? i : (parent[i] = root(parent[i])));
+  for (let i = 0; i < items.length; i++)
+    for (let j = i + 1; j < items.length; j++) if (root(i) !== root(j) && near(items[i].coord, items[j].coord)) parent[root(i)] = root(j);
+  const groups = new Map<number, T[]>();
+  items.forEach((x, i) => groups.set(root(i), [...(groups.get(root(i)) ?? []), x]));
+  return [...groups.values()];
+}
+
 export function planVehicles(stops: Stop[], opts: PlanOptions): PlanResult {
-  const maxStops = opts.maxStops ?? DEFAULT_MAX_STOPS;
+  const maxStops = opts.maxStops || Infinity;
+  const capKg = opts.maxKg ?? TRUCK_MAX_KG;
+  const splitKg = Math.max(capKg, opts.splitKg ?? capKg);
   const dist = opts.dist ?? distanceM;
+  const spanDist = opts.spanDist ?? distanceM;
+  const maxSpanM = opts.maxSpanKm ? opts.maxSpanKm * 1000 : undefined;
   const vehicles: PlannedVehicle[] = [];
   const skipped: string[] = [];
-  const byRegion = new Map<string, Piece[]>();
   let totalLength = 0;
 
-  for (const s of stops) {
-    if (!s.coord || !s.regionId || s.weightKg <= 0) {
-      skipped.push(s.id);
-      continue;
-    }
-    const pieces = byRegion.get(s.regionId) ?? [];
-    let left = s.weightKg;
-    // 5톤이 넘으면 5톤씩 따로 한 대
-    while (left > TRUCK_MAX_KG) {
-      vehicles.push({
-        id: "",
-        regionId: s.regionId,
-        type: "5톤",
-        loadKg: TRUCK_MAX_KG,
-        stops: [{ stopId: s.id, pieceKg: TRUCK_MAX_KG }],
-      });
-      left -= TRUCK_MAX_KG;
-      totalLength += dist(opts.depot, s.coord) + dist(s.coord, opts.depot);
-    }
-    if (left > 0) pieces.push({ stopId: s.id, kg: left, coord: s.coord });
-    byRegion.set(s.regionId, pieces);
-  }
+  const ok = stops.filter((s) => {
+    if (s.coord && s.weightKg > 0) return true;
+    skipped.push(s.id);
+    return false;
+  }) as (Stop & { coord: LatLng })[];
+  const regionOf = new Map(ok.map((s) => [s.id, s.regionId ?? ""]));
+  // 덩어리: 독차가 아닌 곳끼리 근교 거리로. 독차는 혼자 한 덩어리
+  const shared = ok.filter((s) => !soloOf(s));
+  const near = maxSpanM == null ? undefined : (a: LatLng, b: LatLng) => Math.min(spanDist(a, b), spanDist(b, a)) <= maxSpanM;
+  const groups: { id: string; stops: (Stop & { coord: LatLng })[] }[] = [
+    ...clustersOf(shared, near).map((g, i) => ({ id: `g${i + 1}`, stops: g })),
+    ...ok.filter((s) => soloOf(s)).map((s) => ({ id: `solo-${s.id}`, stops: [s] })),
+  ];
+  // 노선의 대표 권역: 가장 많이 싣는 곳의 권역 (저장용. 화면에는 들어간 지역을 다 적는다)
+  const mainRegion = (list: { stopId: string; pieceKg: number }[]) =>
+    regionOf.get(list.slice().sort((a, b) => b.pieceKg - a.pieceKg)[0]?.stopId ?? "") ?? "";
 
   const tours = new TourCache(opts.depot, dist, orderStops);
-  const lim = { maxKg: opts.maxKg ?? TRUCK_MAX_KG, maxStops, maxSpanM: opts.maxSpanKm ? opts.maxSpanKm * 1000 : undefined, spanDist: opts.spanDist };
-  for (const [regionId, pieces] of byRegion) {
-    const sol = opts.optimize === false
-      ? { routes: farthestFirst(opts.depot, pieces, lim, dist), method: "먼 곳부터" }
-      : solveRegion(opts.depot, pieces, lim, tours, dist);
+  const lim = { maxKg: capKg, maxStops, maxSpanM, spanDist };
+  groups.forEach((g) => {
+    const pieces: Piece[] = [];
+    for (const s of g.stops) {
+      const solo = soloOf(s) ?? undefined;
+      let left = s.weightKg;
+      // 가장 큰 차 톤수가 넘으면 그만큼씩 따로 한 대 (독차는 나눈 차 모두 독차)
+      while (left > splitKg + 1e-6 || (solo && left > 1e-6)) {
+        // 조금만 넘으면(OVERLOAD_OK 안) 나누지 않고 통째로 한 대
+        const kg = canCarry(splitKg, left, true) ? left : Math.min(left, splitKg);
+        vehicles.push({ id: "", regionId: s.regionId ?? "", groupId: g.id, type: vehicleTypeFor(kg), loadKg: kg, stops: [{ stopId: s.id, pieceKg: kg }], ...(solo ? { solo } : {}) });
+        left -= kg;
+        totalLength += dist(opts.depot, s.coord) + dist(s.coord, opts.depot);
+      }
+      if (left > 1e-6) pieces.push({ stopId: s.id, kg: left, coord: s.coord });
+    }
+    if (pieces.length === 0) return;
+    const sol = opts.optimize === false ? { routes: farthestFirst(opts.depot, pieces, lim, dist), method: "먼 곳부터" } : solveRegion(opts.depot, pieces, lim, tours, dist);
     for (const route of sol.routes) {
       const { order, length } = tours.get(route);
       totalLength += length;
       const kg = route.reduce((s, p) => s + p.kg, 0);
-      vehicles.push({
-        id: "",
-        regionId,
-        type: vehicleTypeFor(kg),
-        loadKg: kg,
-        stops: order.map((p) => ({ stopId: p.stopId, pieceKg: p.kg })),
-      });
+      const list = order.map((p) => ({ stopId: p.stopId, pieceKg: p.kg }));
+      vehicles.push({ id: "", regionId: mainRegion(list), groupId: g.id, type: vehicleTypeFor(kg), loadKg: kg, stops: list });
     }
-  }
+  });
 
-  // 권역 순서, 그 안에서 큰 차 먼저로 번호를 붙인다.
-  const regionOrder = [...byRegion.keys()];
-  vehicles.sort(
-    (a, b) =>
-      regionOrder.indexOf(a.regionId) - regionOrder.indexOf(b.regionId) ||
-      b.loadKg - a.loadKg,
-  );
+  // 덩어리 순서, 그 안에서 큰 차 먼저로 번호를 붙인다.
+  const groupOrder = groups.map((g) => g.id);
+  vehicles.sort((a, b) => groupOrder.indexOf(a.groupId!) - groupOrder.indexOf(b.groupId!) || b.loadKg - a.loadKg);
   vehicles.forEach((v, i) => (v.id = `${i + 1}호차`));
   return { vehicles, skipped, totalLengthM: Math.round(totalLength) };
 }
@@ -241,7 +299,8 @@ export const DELAY_MIN_WAIT = 30;
 
 /**
  * 기사 한 명의 하루(노선 순서대로) 출발 시각과 쉬는 자리를 정한다.
- * 쉴 수 있는 자리: 하차를 마친 때, 창고에 돌아온 때(다시 싣는 동안 같이 쉼). 범위(보통 11~14시)는 '평소 점심때'로, 그 안에 쉬기 시작하면 정상, 아니면 알린다.
+ * 쉴 수 있는 자리: 하차를 마친 때(노선의 마지막 곳은 빼고 · 2026-12-08), 창고에 돌아온 때(다시 싣는 동안 같이 쉼).
+ * 마지막 곳 하차 뒤에 쉬는 것보다 창고에 와서 쉬는 쪽이 하루가 같거나 일찍 끝난다(다음 노선이면 싣는 동안 같이 쉼). 범위(보통 11~14시)는 '평소 점심때'로, 그 안에 쉬기 시작하면 정상, 아니면 알린다.
  * 고르는 법: 약속에 늦는 곳이 안 늘어나는 자리 중 12시에 가장 가까운 자리 (같으면 하루가 일찍 끝나는 자리). 점심때 전 자리는 다른 자리가 없을 때만.
  * 그 자리가 범위 밖이면 이유(issue)를 남긴다 (약속 때문 / 계속 운전 중).
  * 하루 일이 휴식 범위 전에 끝나거나, 범위가 끝날 무렵에야 출발하면 안 쉰다.
@@ -261,12 +320,13 @@ export function planDay(o: {
   type Cand = { trip: number; afterStop: number | null; p: number };
   const len = o.rest?.len ?? 0;
   const lateOf = (t: Timeline) => t.late.reduce((a, b) => a + b, 0);
-  // 약속 시간 전에 한참(30분 넘게) 기다리게 되면 그만큼 늦게 출발한다. 창고 복귀 · 약속은 그대로라 다음 회전은 안 바뀐다.
+  // 약속 시간 전에 한참(30분 넘게) 기다리게 되면 그만큼 늦게 출발한다. 창고 복귀 · 약속은 그대로라 다음 운행은 안 바뀐다.
   // 앞 곳의 약속 끝을 넘으면 덜 미룬다. 출발 시각은 10분 단위
   const later = (i: number, at: number, spot: RestSpot | null) => {
     let t = o.tl(i, at, spot);
     for (let n = 0; n < 10; n++) {
-      const w = t.wait.find((x) => x > 0) ?? 0;
+      // 앞 곳의 짧은 대기(30분 안)는 넘기고, 30분 넘게 기다리는 첫 곳을 본다 (미루면 앞 곳 대기는 저절로 없어짐)
+      const w = t.wait.find((x) => x >= DELAY_MIN_WAIT) ?? 0;
       if (w < DELAY_MIN_WAIT) break;
       let moved = false;
       for (let s = Math.floor(w / 10) * 10; s >= 10; s = Math.floor(s / 20) * 10) {
@@ -308,7 +368,8 @@ export function planDay(o: {
     const t = base.tls[i];
     if (i > 0) cands.push({ trip: i, afterStop: null, p: base.tls[i - 1].back });
     else if (o.prevBack != null) cands.push({ trip: 0, afterStop: null, p: o.prevBack });
-    t.leave.forEach((p, j) => cands.push({ trip: i, afterStop: j, p }));
+    // 노선의 마지막 곳 하차 뒤는 빼고 창고에 와서 쉰다
+    t.leave.forEach((p, j) => j < t.leave.length - 1 && cands.push({ trip: i, afterStop: j, p }));
   }
   const lastBack = o.count > 0 ? base.tls[o.count - 1].back : o.prevBack;
   if (lastBack != null) cands.push({ trip: o.count, afterStop: null, p: lastBack });

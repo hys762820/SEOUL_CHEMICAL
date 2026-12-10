@@ -1,7 +1,7 @@
 // 견적 줄을 배송지(아파트)로 묶고, 배차 전에 확인할 것을 찾는다.
 
 import { DEFAULT_UNLOAD_MIN } from "./dispatch";
-import { isOutOfServiceSido, regionFromText } from "./regions";
+import { isOutOfServiceSido, normalizeSido, regionFromText } from "./regions";
 import { parseTimeText, windowFromNotes, type TimeWindow } from "./time-window";
 import type { IssueCode, OrderRow, Stop } from "./types";
 
@@ -93,12 +93,18 @@ export function findIssues(s: Stop): IssueCode[] {
   // 아파트 주문은 보통 1~5톤이다. 30톤이 넘으면(예: 톤백 200개 = 200톤) 수량을 잘못 적었을 수 있으니 확인
   if (!s.weightFixed && s.weightKg > HEAVY_CHECK_KG && !issues.includes("unknown-weight")) issues.push("unknown-weight");
   if (/택배/.test(s.unloadMethod)) issues.push("parcel");
-  // 사용자가 권역을 직접 정했으면 권역 밖으로 보지 않는다.
-  const outOfArea = s.regionFixed ? !s.regionId : isOutOfServiceSido(addr || s.regionText);
-  if (outOfArea) issues.push("out-of-area");
-  else if (s.geocoded && !s.coord && !issues.includes("no-address")) issues.push("geocode-failed");
-  else if (s.geocoded && s.coord && !s.regionId) issues.push("out-of-area");
+  // 권역 밖(경북 등)이어도 막지 않는다. 묶기는 좌표로 하므로 주소만 맞으면 된다 (화면에 "새 지역" 표시)
+  if (s.geocoded && !s.coord && !issues.includes("no-address")) issues.push("geocode-failed");
   return issues;
+}
+
+/** 권역 목록에 없는 곳이면 "새 지역 (경북)" 같은 글자. 막지 않고 표시만 한다. 권역이 있거나 주소가 없으면 null */
+export function newAreaLabel(s: Stop): string | null {
+  if (s.regionId || s.issues.includes("no-address")) return null;
+  const text = s.address.trim() || s.regionText;
+  if (!isOutOfServiceSido(text) && !(s.geocoded && s.coord)) return null;
+  const sido = normalizeSido(text);
+  return sido ? `새 지역 (${sido})` : "새 지역";
 }
 
 /** 한 곳 무게가 이보다 많으면 수량 확인 (톤백 수량 오기 등) */

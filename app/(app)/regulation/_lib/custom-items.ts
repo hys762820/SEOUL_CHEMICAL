@@ -1,4 +1,4 @@
-// 관리 품목 추가·빼기(화면 "품목별 현재 규제" 탭). 서버에서만 쓴다. 부르는 쪽(item-actions.ts)이 로그인·허용 목록을 먼저 확인한다.
+// 관리 품목 추가·빼기(화면 "현재 적용 규제" 탭). 서버에서만 쓴다. 부르는 쪽(item-actions.ts)이 로그인·허용 목록을 먼저 확인한다.
 // - 미리보기(previewNewItem): DB 쓰기 없음. CAS 형식·체크숫자·중복, HS 10자리(관세청 HS부호 파일, 2026-12-05 UNI-PASS 대신),
 //   세관장확인 요건(코드 바꾸기 미리보기와 같은 방법), A·B·C(지금 기준 만들기와 같은 방법) 요약, 감시 목록에 없는 법령.
 // - 저장(saveNewItem): 다시 같은 확인을 하고, 조회가 하나라도 실패하면 아무것도 저장하지 않는다(일부만 저장하면 다음 매일 확인에서
@@ -25,7 +25,6 @@ import { customsApplies } from "./applicability";
 import type { Applies } from "./applicability";
 import { buildChemBaseline } from "./chem-baseline";
 import { CHEM_SOURCES_SHORT, SOURCE_INFO } from "./change-words";
-import { codesUnder } from "./hs-codes";
 import { activeCodes, loadItemSettings, writeLog } from "./item-settings";
 import { CUSTOM_ITEMS_TABLE, loadCustomItems, loadItemList } from "./item-list";
 import type { ListItem } from "./item-list";
@@ -86,6 +85,7 @@ const SOURCE_NAME = {
   C: SOURCE_INFO.C.short,
   D: SOURCE_INFO.D.short,
   E: SOURCE_INFO.E.short,
+  F: SOURCE_INFO.F.short,
 } as const;
 
 /** CAS 번호 형식(2~7자리-2자리-1자리)과 체크숫자. 맞으면 null, 틀리면 이유. */
@@ -195,7 +195,8 @@ export async function previewNewItem(db: SupabaseClient, raw: NewItemInput): Pro
     }
     out.codes.push(check);
   }
-  out.candidates = codesUnder(out.hs6)
+  // 76단계: 같은 6자리 아래 번호는 HS부호 목록(DB 지금 판)에서 바로 묻는다(우리 품목 목록 밖 6자리도 나온다)
+  out.candidates = (await hsFileUnder(out.hs6, 30))
     .filter((r) => !input.codes.some((c) => c.code === r.code))
     .slice(0, 8)
     .map((r) => ({ code: r.code, nameKo: r.nameKo }));

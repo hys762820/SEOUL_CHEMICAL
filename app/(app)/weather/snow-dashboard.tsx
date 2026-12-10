@@ -1,10 +1,9 @@
 "use client";
 
 import { KINDS, type RecipientKind } from "@/lib/weather/types";
-import { useRef, useState } from "react";
-import { warnName } from "@/lib/weather/engine";
+import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { fmt } from "@/lib/weather/forecast";
-import { Composer } from "./composer";
 import { MapCard } from "./map-card";
 import { RegionCard } from "./region-card";
 import { useWeather } from "./store";
@@ -13,34 +12,48 @@ import { useWeather } from "./store";
 export function SnowDashboard() {
   const W = useWeather();
   const bundleRef = useRef<HTMLDivElement>(null);
+  const [timeSlot, setTimeSlot] = useState<HTMLDivElement | null>(null); // 제목 줄 가운데 ‹ 보는 시간 › 자리
   const [pulse] = useState(0); // 지도 위 '오늘 승인 대기' 칩을 빼면서 묶음 발송 강조는 쓰지 않음
   const { regions, F } = W;
+  // 사이드 탭 '알림 설정'(/weather/settings → /weather?settings=tpl)으로 들어오면 설정 창을 띄우고 주소의 ?settings 는 지운다 (2026-12-07)
+  const params = useSearchParams();
+  const router = useRouter();
+  const openSet = params.get("settings");
+  const { setSettingsOpen } = W;
+  useEffect(() => {
+    if (openSet !== "tpl" && openSet !== "rule") return;
+    setSettingsOpen(openSet);
+    router.replace("/weather", { scroll: false });
+  }, [openSet, setSettingsOpen, router]);
 
-  const evRegs = regions.filter((r) => r.info.ev);
-  const warnRegs = regions.filter((r) => r.warn?.status === "on");
   // 알림 대상 = 아직 승인 안 한 보낼 곳 (지도 말풍선·지역 창·묶음 발송과 같은 값)
   const bundles = regions.flatMap((r) => KINDS.filter((kd) => W.sendable(r.k, kd)).map((kd) => ({ r, kd, t: W.target(r.k, kd) })));
   const sum = (kd: RecipientKind) => regions.reduce((a, r) => a + W.remainOf(r.k, kd), 0);
   const optout = bundles.reduce((a, b) => a + b.t.optout, 0);
   const w72 = W.win === 6;
 
-  const names = (list: typeof regions) => list.map((r) => r.n).join("·");
-  const warnTxt = warnRegs.map((r) => `${r.n} ${warnName(r.warn!)}`).join(", ");
-
-  // 지도 카드 위쪽 숫자 칩 (예전 예보 요약 카드·숫자 카드 4개를 대신함). 자세한 내용은 마우스를 올리면 보인다.
+  // 지역별 강설 예보 제목 줄의 'N일 내 눈 예보'·'대설 특보' 칩은 사용자 요청으로 뺐다 (2026-12-09)
   const summary = (
     <>
-      <span className="kchip" title={names(evRegs) || "없음"}>
-        {w72 ? "3일" : "7일"} 내 눈 예보 <b>{evRegs.length}</b>개 지역
-      </span>
-      <span className="kchip" title={warnTxt ? `${warnTxt} — 특보 문구 자동 추가` : "없음"}>
-        대설 특보 <b>{warnRegs.length}</b>
-        {warnTxt && <small> ({warnTxt})</small>}
-      </span>
-      <span className="kchip" title={`아파트 ${fmt(sum("apt"))} · 관공서 ${fmt(sum("gov"))} · 기타 ${fmt(sum("etc"))}${optout ? ` · 수신거부 제외 ${fmt(optout)}` : ""}`}>
-        알림 대상 <b>{fmt(sum("apt") + sum("gov") + sum("etc"))}</b>곳
-      </span>
+      {/* 알림 대상: 들어오자마자 보이게 큰 빨간 숫자로 (2026-12-09, 3번 안) */}
+      <div className="km-kpi" title={optout ? `수신거부 제외 ${fmt(optout)}` : undefined}>
+        <b className="n">{fmt(sum("apt") + sum("gov") + sum("etc"))}</b>
+        <div className="t">
+          <b>곳에 오늘 알림을 보내야 해요</b>
+          <span>
+            아파트 {fmt(sum("apt"))} · 관공서 {fmt(sum("gov"))} · 기타 {fmt(sum("etc"))}
+          </span>
+        </div>
+      </div>
     </>
+  );
+
+  // '발표 기준'은 지도 왼쪽 아래에 글자만 (전에는 제목 줄 오른쪽, 2026-12-09)
+  const stamp = (
+    <span className="sync">
+      <i style={W.sample || F.error ? { background: "var(--amber)" } : undefined} />
+      {F.issuedLabel} 발표 기준{W.sample ? " (샘플)" : ""}
+    </span>
   );
 
   return (
@@ -49,11 +62,9 @@ export function SnowDashboard() {
         <div>
           <h1>강설 예보 알림</h1>
         </div>
+        {/* ‹ 보는 시간 ›이 들어갈 자리 (지도 카드가 그림, 2026-12-09) */}
+        <div className="ph-time" ref={setTimeSlot} />
         <div className="head-actions">
-          <span className="sync">
-            <i style={W.sample || F.error ? { background: "var(--amber)" } : undefined} />
-            {F.issuedLabel} 발표 기준{W.sample ? " (샘플)" : ""}
-          </span>
           <div className="seg" id="winSeg">
             <button className={w72 ? "on" : ""} onClick={() => W.setWin(6)}>
               3일
@@ -71,12 +82,10 @@ export function SnowDashboard() {
         </div>
       </div>
 
-      <div className="grid">
+      {/* 배치 (2026-12-09): 왼쪽 지도, 오른쪽 위 지역별 강설 예보 · 아래 묶음 발송. 알림 미리보기 카드는 없애고 발송 창 3단계로 옮겼다 */}
+      <div className="grid wx-grid">
         <div className="col-7 stack" id="wx-map">
-          <MapCard summary={summary} />
-        </div>
-        <div className="col-5" id="wx-composer">
-          <Composer />
+          <MapCard summary={summary} timeSlot={timeSlot} stamp={stamp} />
         </div>
 
         <RegionCard ref={bundleRef} pulse={pulse} />

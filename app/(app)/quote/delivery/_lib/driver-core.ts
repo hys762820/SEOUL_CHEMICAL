@@ -3,6 +3,8 @@
 // 배송지 버튼 흐름: [TMAP으로 안내] → [도착] → [출발](이 곳 완료 + 다음 곳으로). 저장하는 버튼 종류 'done' 이 배송지에서의 [출발]이다.
 // 순수 함수: 노선 상태(r)를 바꾸고, 저장할 것(알림·문자·버튼 기록·하차 기록)은 ctx.fx 에 모은다. 저장은 driver-link-db.ts.
 
+import { windowLabel } from "./time-window";
+
 export const DEFAULT_UNLOAD = { 지상: 20, 지하: 35 } as const; // 하차 기록이 없을 때 (분) — 회사에 물어 조정
 export const TONBAG_EXTRA = 10; // 톤백이 있으면 더하는 하차 시간(분)
 export const LATE_MIN = 15; // 예정보다 이만큼 지나도 버튼이 없으면 경고
@@ -15,7 +17,8 @@ export const ETA_ALERT_MIN = 3; // 도착 예정이 이만큼 바뀌면 알림 (
 export type Place = "지상" | "지하";
 export type MsgKind = "dayBefore" | "depart" | "soon" | "done";
 /** depart: 창고 출발, nav: TMAP 안내, arrive: 도착, done: 배송지에서 출발(완료), fail: 못 내림 */
-export type EventType = "depart" | "nav" | "arrive" | "done" | "fail";
+/** pick: 기사님이 접힌 배송지 카드를 눌러 그곳을 다음 곳으로 (순서 바꿈) */
+export type EventType = "depart" | "nav" | "arrive" | "done" | "fail" | "pick";
 export type Actor = "driver" | "office" | "auto";
 export type Level = "info" | "warn";
 export type Window = { from: number | null; to: number | null };
@@ -56,6 +59,10 @@ export type LinkStop = {
   lateAlerted: boolean;
   unloadExpected: number | null;
   sent: Partial<Record<MsgKind, number>>;
+  /** 사진을 못 찍은 이유 (기사님이 버튼으로 고름). 없으면 null */
+  noPhotoReason?: string | null;
+  /** 찍어 올린 사진 수 (읽을 때만 채움, 저장 안 함) */
+  photos?: number;
 };
 
 export type LinkRoute = {
@@ -68,6 +75,12 @@ export type LinkRoute = {
   /** 쉬는 자리: afterSeq 번 배송지 하차 뒤 len분 (배차 때 약속에 지장 없는 자리로 정함). 없으면 이 노선에선 안 쉼 */
   rest?: { afterSeq: number; len: number } | null;
   stops: LinkStop[];
+  /** 사무실이 정한 원래 순서 (seq). 기사님이 바꿨어도 그대로 (기사 화면 '원래 순서로') */
+  plannedOrder?: number[];
+  /** 싣는 창고 이름 (출발지 여러 곳). 없으면 기본 창고 */
+  depotName?: string | null;
+  /** 싣는 창고 (들르는 순서). seqs: 여기서 싣는 배송지 (옛 링크엔 없음) */
+  loads?: { name: string; seqs?: number[] }[];
 };
 
 export type Effects = {
@@ -314,13 +327,13 @@ export function finishAllByOffice(r: LinkRoute, ctx: Ctx): number {
   return n;
 }
 
-const BTN: Record<EventType, string> = { depart: "출발", nav: "TMAP 안내", arrive: "도착", done: "출발", fail: "못 내림" };
+const BTN: Record<EventType, string> = { depart: "출발", nav: "TMAP 안내", arrive: "도착", done: "출발", fail: "못 내림", pick: "순서 바꿈" };
 
-/** 배송지 출발 알림: 다음 곳 도착 예정 또는 창고 복귀 예정 */
+/** 배송지 출발 알림: 다음 곳 도착 예정, 없으면 이 운행 끝 (다음 운행이 없으면 바로 퇴근) */
 function doneAlert(r: LinkRoute, s: LinkStop, ctx: Ctx): void {
   const c = computeRoute(r, ctx.now, ctx.samples);
   const next = c.stops.find((x) => x.status === "pending");
-  const nx = next ? ` → 다음 ${next.apt} ${hhmm(next.eta!)} 도착 예정` : ` → 마지막, 창고 복귀 ${hhmm(c.returnAt)} 예정`;
+  const nx = next ? ` → 다음 ${next.apt} ${hhmm(next.eta!)} 도착 예정` : " → 이 운행 마지막 곳";
   alertOffice(ctx, `${r.driver} · ${s.apt} 출발${nx}`);
 }
 
@@ -344,18 +357,49 @@ function handleInner(r: LinkRoute, type: EventType, seq: number | null, reason: 
   if (!(type in BTN)) throw new Error("알 수 없는 버튼");
   ctx.fx.events.push({ at: t, seq: s?.seq ?? null, type, actor });
 
-  // 출발 전에 다른 버튼이 오면 그 시각을 출발로 (자동 출발)
-  if (type === "depart" || (r.departedAt == null && type !== "fail")) {
+  // 순서 바꿈: 고른 곳을 지금 곳 자리로 (출발로 치지 않음)
+  if (type === "pick") {
+    if (s) pickNext(r, idx, ctx);
+    return;
+  }
+  // 출발: 기사 화면에 [출발] 버튼은 없다 (2026-12-08). 첫 [TMAP 안내]를 누른 때가 출발 (사무실 '출발' · 아파트 출발 안내).
+  // [출발](사무실 대신 입력 등)도 그대로 출발.
+  if (type === "depart" || (r.departedAt == null && type === "nav")) {
     if (r.departedAt == null) {
       r.departedAt = t;
-      alertOffice(ctx, `${r.driver} 출발`);
+      // 첫 [TMAP 안내]면 어디서 어디로 가는지까지 ('○○ 출발 · A창고 → 숲속마을 (08:45 도착 예정)')
+      alertOffice(ctx, type === "nav" && s ? `${r.driver} 출발 · ${r.depotName ?? "창고"} → ${s.apt}${etaNote(r, s.seq, ctx)}` : `${r.driver} 출발`);
+      orderAlert(r, ctx);
       for (const x of r.stops) sendMsg(r, x, "depart", ctx);
     }
     if (type === "depart") return;
   }
+  // 안내 없이 바로 [도착]·[출발](이 곳 완료)이 오면 그때를 출발로 치지 않는다 (이미 도착했으니 아파트 출발 안내도 안 보냄).
+  // 출발 시각은 '그 곳 도착 − 앞 구간 운전 · 앞 곳 하차'로 거꾸로 어림해 시간 계산에만 쓰고, 사무실에 '출발 버튼 없음 (추정)'으로 알린다
+  if (r.departedAt == null && (type === "arrive" || type === "done") && s) {
+    let back = 0;
+    for (let i = 0; i <= idx; i++) {
+      const x = r.stops[i];
+      if (x.doneAt != null || x.failedAt != null) continue;
+      back += x.driveMin + (i < idx ? unloadMin(x, ctx.samples).min : 0);
+    }
+    r.departedAt = Math.min(t, t - back * 60000);
+    alertOffice(ctx, `${r.driver} 출발 버튼 없음 (안내 없이 ${s.apt} 도착 · 출발 추정 ${hhmm(r.departedAt)})`);
+    orderAlert(r, ctx);
+  }
   if (!s) return;
   if (type === "nav") {
     completeBefore(r, idx, "다음 배송지 안내 시작", ctx);
+    // 다른 곳 [TMAP 안내]: '○○ · 숲속마을 → 한빛마을 이동 (09:30 도착 예정)'.
+    // 방금 출발로 알렸거나, [출발 · 다음 곳 안내](reason 'leave')라 이미 '출발 → 다음 곳' 알림이 갔으면 안 보낸다
+    const justDeparted = ctx.fx.alerts.some((a) => a.at === t && a.text.startsWith(`${r.driver} 출발 · `));
+    if (!justDeparted && reason !== "leave") {
+      const prev = r.stops
+        .slice(0, idx)
+        .reverse()
+        .find((x) => x.doneAt != null || x.failedAt != null);
+      alertOffice(ctx, `${r.driver} · ${prev?.apt ?? r.depotName ?? "창고"} → ${s.apt} 이동${etaNote(r, s.seq, ctx)}`);
+    }
     return;
   }
   if (type === "arrive") {
@@ -390,6 +434,128 @@ function handleInner(r: LinkRoute, type: EventType, seq: number | null, reason: 
     if (isCancelled(reason)) alertOffice(ctx, `${r.driver} · ${s.apt} 빠짐 (일정 변경, 사무실)`);
     else alertOffice(ctx, `⚠ ${r.driver} · ${s.apt} 못 내림 (${s.failReason})`, "warn");
   }
+}
+
+/** 사진을 못 찍은 이유 (기사 화면 버튼). 이 밖의 글자는 받지 않는다 */
+export const NO_PHOTO_REASONS = ["카메라가 안 켜져요", "사진 찍으면 안 되는 곳이에요", "휴대폰 문제", "기타"] as const;
+
+/** 사진 없이 진행: 이유를 남기고 사무실에 주황 알림 ('○○ 기사님 · △△ 사진 없음 (카메라가 안 켜져요)') */
+export function markNoPhoto(r: LinkRoute, seq: number, reason: string, ctx: Ctx): void {
+  const s = r.stops.find((x) => x.seq === seq);
+  if (!s) throw new Error("배송지 없음");
+  if (!(NO_PHOTO_REASONS as readonly string[]).includes(reason)) throw new Error("이유를 골라 주세요");
+  s.noPhotoReason = reason;
+  alertOffice(ctx, `${r.driver} 기사님 · ${s.apt} 사진 없음 (${reason})`, "warn");
+}
+
+/** ' (08:45 도착 예정)' — 지금 계산한 도착 예정 */
+function etaNote(r: LinkRoute, seq: number, ctx: Ctx): string {
+  const eta = computeRoute(r, ctx.now, ctx.samples).stops.find((x) => x.seq === seq)?.eta;
+  return eta != null ? ` (${hhmm(eta)} 도착 예정)` : "";
+}
+
+/**
+ * [출발] 때 한 번: 출발 전에 기사님이 순서를 바꿨으면 사무실에 바뀐 순서 · 약속 놓칠 수 있는 곳을 알린다 (주황).
+ * 출발 전 ▲▼ · 카드 누르기는 하나하나 알리지 않는다.
+ */
+function orderAlert(r: LinkRoute, ctx: Ctx): void {
+  const now = r.stops.map((s) => s.seq);
+  if (!r.plannedOrder?.length || now.join() === r.plannedOrder.join()) return;
+  const late = computeRoute(r, ctx.now, ctx.samples)
+    .stops.filter((s) => s.promiseLate)
+    .map((s) => `${s.apt} (약속 ${s.window ? windowLabel(s.window) : "-"}) → 예상 ${s.eta != null ? hhmm(s.eta) : "-"}`);
+  alertOffice(
+    ctx,
+    `${r.driver} 기사님 배차가 수정됐습니다 (출발 전 순서 바꿈: ${r.stops.map((s) => s.apt).join(" → ")})${late.length ? ` · ⚠ 약속 놓칠 수 있음: ${late.join(", ")} · 기사님 판단으로 진행` : ""}`,
+    "warn",
+  );
+}
+
+/** 순서를 바꿀 수 있는 곳: 끝나지 않았고 아직 도착하지 않은 곳 (하차 중인 지금 곳은 빼고) */
+export const movable = (s: Pick<LinkStop, "doneAt" | "failedAt" | "arrivedAt">) => s.doneAt == null && s.failedAt == null && s.arrivedAt == null;
+
+/**
+ * 순서 바꿈 (피드백 6-3): 기사님이 고른 곳을 바꿀 수 있는 곳 중 맨 앞(= 다음 곳)으로 옮긴다. 나머지 순서는 그대로 뒤로 민다.
+ * 지금 곳에서 하차 중이면 그 곳은 그대로 두고 바로 다음으로. 앞 곳을 자동 완료하지 않는다.
+ * 구간 운전 시간은 relegs 로 다시 어림하고, 고른 곳 구간은 [TMAP 안내] 때 TMAP 으로 다시 받는다 (legLiveAt 지움).
+ */
+function pickNext(r: LinkRoute, idx: number, ctx: Ctx): void {
+  const s = r.stops[idx];
+  if (!movable(s)) throw new Error(s.arrivedAt != null && s.doneAt == null && s.failedAt == null ? "지금 하차 중인 곳입니다" : "이미 끝난 곳입니다");
+  const first = r.stops.findIndex(movable);
+  if (first === idx) return;
+  r.stops.splice(idx, 1);
+  r.stops.splice(first, 0, s);
+  s.legLiveAt = null;
+  // 출발 전에는 알리지 않는다 ([출발] 때 바뀐 순서를 한 번에 · orderAlert). 배송 중에 바꾸면 바로
+  if (r.departedAt != null) alertOffice(ctx, `${r.driver} 기사님 배차가 수정됐습니다 (순서 바꿈: 다음 곳 ${s.apt})`, "warn");
+}
+
+/**
+ * 남은 곳 순서를 통째로. order = 바꿀 수 있는 곳의 새 순서(seq). (지금 기사 화면은 카드 누르기(pickNext)만 쓴다. ▲▼ · 순서 정하기는 2026-12-08 뺌)
+ * 끝난 곳 · 하차 중인 곳은 앞에 그대로 둔다. 바꿀 수 있는 곳과 같은 묶음이 아니면 막는다.
+ */
+export function reorderRest(r: LinkRoute, order: number[], ctx: Ctx): void {
+  const fixed = r.stops.filter((s) => !movable(s));
+  const rest = r.stops.filter(movable);
+  if (order.length !== rest.length || new Set(order).size !== order.length || !order.every((q) => rest.some((s) => s.seq === q)))
+    throw new Error("화면이 오래됐습니다. 새로고침 후 다시 해 주세요");
+  const next = order.map((q) => rest.find((s) => s.seq === q)!);
+  if (next.every((s, i) => s === rest[i])) return;
+  for (const s of next) s.legLiveAt = null;
+  r.stops = [...fixed, ...next];
+  ctx.fx.events.push({ at: ctx.now, seq: next[0]?.seq ?? null, type: "pick", actor: "driver" });
+  if (r.departedAt != null) alertOffice(ctx, `${r.driver} 기사님 배차가 수정됐습니다 (순서 바꿈: ${next.map((s) => s.apt).join(" → ")})`, "warn");
+}
+
+/** 순서가 바뀌어 다시 재야 할 구간: 앞 곳이 바뀐 안 끝난 곳, 마지막 곳이 바뀌었으면 창고 복귀(to = null) */
+export function changedLegs(r: LinkRoute, before: number[]): { from: number | null; to: number | null }[] {
+  const prevOf = (order: number[], seq: number) => {
+    const i = order.indexOf(seq);
+    return i > 0 ? order[i - 1] : null;
+  };
+  const now = r.stops.map((s) => s.seq);
+  const out: { from: number | null; to: number | null }[] = [];
+  for (const s of r.stops) {
+    if (s.doneAt != null || s.failedAt != null || s.arrivedAt != null) continue;
+    const p = prevOf(now, s.seq);
+    if (p !== prevOf(before, s.seq)) out.push({ from: p, to: s.seq });
+  }
+  if (now[now.length - 1] !== before[before.length - 1]) out.push({ from: now[now.length - 1] ?? null, to: null });
+  return out;
+}
+
+export const legKey = (from: number | null, to: number | null) => `${from ?? "창고"}>${to ?? "창고"}`;
+
+/**
+ * 순서가 바뀐 뒤 구간 운전 시간 다시 넣기 (relegs). changedLegs 의 구간만.
+ * before: 바꾸기 전 순서(seq). leg(fromSeq|null=창고, toSeq|null=창고) → 분·km·출처 (못 재면 null = 그대로)
+ */
+export function relegs(r: LinkRoute, before: number[], leg: (from: number | null, to: number | null) => { min: number; km: number; src?: string } | null): void {
+  for (const g of changedLegs(r, before)) {
+    const l = leg(g.from, g.to);
+    if (!l) continue;
+    if (g.to == null) {
+      r.backDriveMin = l.min;
+      continue;
+    }
+    const s = r.stops.find((x) => x.seq === g.to)!;
+    s.driveMin = l.min;
+    s.driveKm = l.km;
+    s.driveSrc = l.src ?? "어림 (순서 바뀜)";
+  }
+}
+
+/** 약속에 늦는 곳 (대기 중인 곳의 도착 예정이 약속 끝을 넘음) */
+export const promiseLateSeqs = (r: LinkRoute, now: number, samples: Record<string, number[]>) =>
+  computeRoute(r, now, samples).stops.filter((s) => s.promiseLate).map((s) => s.seq);
+
+/** 약속에 늦는 곳마다 몇 분 늦는지 (seq → 분). 대기 중이고 약속 끝이 있는 곳만 */
+export function promiseLateMins(r: LinkRoute, now: number, samples: Record<string, number[]>): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const s of computeRoute(r, now, samples).stops)
+    if (s.promiseLate && s.eta != null && s.window?.to != null) out.set(s.seq, minuteOfDay(s.eta) - s.window.to);
+  return out;
 }
 
 /**

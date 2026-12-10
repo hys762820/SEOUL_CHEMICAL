@@ -36,7 +36,7 @@ export function areaOfAddress(address: string): string {
   return sido || "";
 }
 
-/** 여러 주소가 가는 동네: 많이 가는 순 2곳까지 (예: "분당·광주 외 1"). 하나도 못 뽑으면 "" */
+/** 여러 주소가 가는 동네: 들어간 곳을 다 많이 가는 순으로 (예: "분당·광주·강남"). 하나도 못 뽑으면 "" */
 export function areaLabel(addresses: string[]): string {
   const counts = new Map<string, number>();
   for (const ad of addresses) {
@@ -44,5 +44,5 @@ export function areaLabel(addresses: string[]): string {
     if (a) counts.set(a, (counts.get(a) ?? 0) + 1);
   }
   const areas = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => a);
-  return areas.slice(0, 2).join("·") + (areas.length > 2 ? ` 외 ${areas.length - 2}` : "");
+  return areas.join("·");
 }

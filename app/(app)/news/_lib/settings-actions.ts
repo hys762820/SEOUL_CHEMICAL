@@ -20,6 +20,7 @@ import {
   unhideArticle,
   type ProductTermKind,
 } from "./settings-store";
+import { restoreAiJudgment } from "./store";
 
 export type ActionResult = { ok: boolean; message: string };
 
@@ -198,3 +199,16 @@ export async function unhideArticleAction(link: string): Promise<ActionResult> {
     return "숨김을 되돌렸습니다. 뉴스 화면에 다시 보입니다.";
   });
 }
+
+/**
+ * AI 가 "관련 적음"으로 봐서 화면에서 뺀 기사를 다시 보이게 한다 (2026-12-07). 다음 수집 때 AI 가 다시 빼지 않는다.
+ */
+export async function restoreAiExcludedAction(link: string): Promise<ActionResult> {
+  await requireAllowedUser();
+  if (!/^https?:\/\//.test(link)) return fail("잘못된 기사 주소입니다.");
+  return run(async () => {
+    const n = await restoreAiJudgment(link);
+    return n > 0 ? "되돌렸습니다. 뉴스 화면에 다시 보입니다." : "이미 되돌린 기사입니다.";
+  });
+}
+
