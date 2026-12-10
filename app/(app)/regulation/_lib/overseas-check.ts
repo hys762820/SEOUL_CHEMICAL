@@ -75,6 +75,8 @@ import { collectItc, compareItc, itcNote, loadItcState, type ItcCollect, type It
 import { itcCaseKo, itcStatusKo } from "./us-itc-view";
 import { VBPL_RUN_SOURCE, runVbplCheck, type VbplRunResult } from "./vn-vbpl";
 import { createVbplReal } from "../_adapters/overseas/vn-vbpl";
+import { CUSTOMS_RUN_SOURCE, runCustomsCheck, type CustomsRunResult } from "./jp-customs";
+import { createCustomsReal } from "../_adapters/overseas/jp-customs";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -304,7 +306,7 @@ export type SiteRun = {
   bodyItems?: ListItem[];
 };
 
-export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null };
+export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -698,12 +700,13 @@ async function collectSite(
       }
       if (TITLE_NAME_OR_CAS[site.source]?.includes(q.no)) {
         // 86단계: CMC·포도당(미국 연방관보·영국 법령)은 CAS 로 1번(본문에 있으면 남김) + 이름으로 1번(제목에 이름이 있을 때만 남김). HS 는 쓰지 않는다
+        // 88단계: 일본 e-Gov 도 같게(CAS 없음 → 이름으로 1번, 제목에 일본어 이름이 있을 때만). 제목 비교는 사이트 언어로
         try {
           if (q.cas) for (const d of await adapter.search(client, { terms: [], cas: q.cas, hs6: "" }, since)) addFound(found, d, q.no, [q.cas]);
           const names = searchTermsOf(q.terms);
           if (names.length && !client.stopped) {
             for (const d of await adapter.search(client, { terms: names, cas: "", hs6: "" }, since)) {
-              const inTitle = q.terms.filter((t) => titleHas(d.title, t, "en"));
+              const inTitle = q.terms.filter((t) => titleHas(d.title, t, site.lang));
               if (inTitle.length) addFound(found, d, q.no, inTitle);
             }
           }
@@ -1452,6 +1455,22 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
           return null;
         })
       : null;
+  // 일본 세관(88단계): 새 소식·특수관세·사전교시 회답. 사이트들과 동시에 돈다(매일 약 6~8번, 약 15~20초). 조건은 vbpl 과 같다.
+  // 출처 제약(migration 전)에 걸리면 저장하지 않고 실행 기록도 남기지 않는다(jp-customs.ts).
+  const customsTask: Promise<CustomsRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runCustomsCheck({
+          db,
+          adapter: createCustomsReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: CUSTOMS_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`일본 세관 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
 
   const runs = await Promise.all(
     sites.map((s) =>
@@ -1580,6 +1599,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
 
   // 12단계: vbpl 확인이 끝나기를 기다린다(결과 줄은 runVbplCheck 가 이미 남김)
   const vbpl = vbplTask ? await vbplTask : null;
+  const customs = customsTask ? await customsTask : null;
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
   const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
   log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
@@ -1620,7 +1640,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       log(errText(e));
     }
   }
-  return { runs, seconds, startedAt, since, vbpl };
+  return { runs, seconds, startedAt, since, vbpl, customs };
 }
 
 /**

@@ -25,7 +25,7 @@ export const REGULATION_RUN_SOURCES = ["regulation-customs", "regulation-chem", 
 /** 해외 규제 실행(run-overseas-check.mjs)이 사이트마다 남기는 실행 기록 출처: regulation-overseas-<사이트> */
 export const OVERSEAS_RUN_PREFIX = "regulation-overseas-";
 /** 06:30 해외 확인 안에서 돌지만 SITES 밖인 출처(12단계 베트남 국가 법률 DB 보조 확인, vn-vbpl.ts VBPL_RUN_SOURCE)와 화면 이름 */
-const OVERSEAS_EXTRA_RUNS: Readonly<Record<string, string>> = { "vn-vbpl": "베트남 국가 법률 DB(vbpl.vn)" };
+const OVERSEAS_EXTRA_RUNS: Readonly<Record<string, string>> = { "vn-vbpl": "베트남 국가 법률 DB(vbpl.vn)", "jp-customs": "일본 세관(customs.go.jp)" };
 export const OVERSEAS_RUN_SOURCES: readonly string[] = [...SITES.map((s) => s.source), ...Object.keys(OVERSEAS_EXTRA_RUNS)].map((s) => OVERSEAS_RUN_PREFIX + s);
 
 export type RunRecord = { source: string; startedAt: string; success: boolean; error: string | null };

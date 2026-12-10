@@ -28,6 +28,7 @@ import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
 import { loadIndiaView, type BisMate, type BisTwin } from "./india-bis";
 import { DRAFT_LABEL, DRAFT_SOURCE, draftAlertable } from "./vn-drafts";
 import { VBPL_LINKS_TABLE, VBPL_SITE_KO, VBPL_SOURCE } from "./vn-vbpl";
+import { CUSTOMS_ORIGIN_KO, CUSTOMS_SITE_KO, CUSTOMS_SOURCE, customsIsReference, dutyKo } from "./jp-customs-view";
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -107,6 +108,8 @@ export type OverseasRow = {
  */
 export function isReferenceDoc(source: string, itemCount: number, matchedTerms?: readonly string[] | null): boolean {
   if (source === DRAFT_SOURCE) return !draftAlertable(itemCount, matchedTerms);
+  // 88단계 일본 세관: 처음 기준 등록 줄과 e-Gov 에 같은 정령이 이미 잡힌 줄은 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임)
+  if (source === CUSTOMS_SOURCE) return customsIsReference(matchedTerms);
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -115,6 +118,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [DRAFT_SOURCE]: { countryKo: "베트남", siteKo: "베트남 정부 포털 법령 초안(www.chinhphu.vn)" },
   // 12단계: 저장한 베트남 문서의 효력 상태 바뀜·통합본 생김 줄
   [VBPL_SOURCE]: { countryKo: "베트남", siteKo: VBPL_SITE_KO },
+  // 88단계: 일본 세관 새 소식·특수관세 변경·사전교시 회답
+  [CUSTOMS_SOURCE]: { countryKo: "일본", siteKo: CUSTOMS_SITE_KO },
 };
 
 export type OverseasPage = {
@@ -575,6 +580,29 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   }
   for (const g of await loadEuMeasureGroups(db, items)) {
     for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `EU: ${g.line}`, url: g.url ?? "" }]);
+  }
+  // 88단계 일본 세관 특수관세(우리 품목 줄만 기억, 켜진 줄): "일본 세관: 반덤핑 부과 중 49.5% (한국·중국산, 2016-08-09~2031-12-01)". 표가 없거나 줄이 없으면 아무것도 없음
+  const jp = await db
+    .from("regulation_overseas_measures")
+    .select("hs6, origin, measure_type, measure_name, rate, start_on, end_on")
+    .eq("source", CUSTOMS_SOURCE)
+    .eq("is_active", true)
+    .limit(500);
+  if (!jp.error) {
+    for (const r of jp.data ?? []) {
+      const status = String(r.measure_type ?? "").split(":")[0];
+      const origins = String(r.origin ?? "")
+        .split(",")
+        .filter((o) => o && o !== "-")
+        .map((o) => CUSTOMS_ORIGIN_KO[o] ?? o)
+        .join("·");
+      const period = r.start_on || r.end_on ? `${String(r.start_on ?? "").slice(0, 10)}~${String(r.end_on ?? "").slice(0, 10)}` : "";
+      const inside = [origins ? `${origins}산` : "", period].filter(Boolean).join(", ");
+      const rate = String(r.rate ?? "").slice(0, 60);
+      const text = `일본 세관: ${dutyKo(String(r.measure_name))} ${status}${rate ? ` ${rate}` : ""}${inside ? ` (${inside})` : ""}`;
+      const url = status === "조사 중" ? "https://www.customs.go.jp/tokusyu/chosakamotsu_index.htm" : "https://www.customs.go.jp/tokusyu/kazeikamotsu_index.htm";
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url }]);
+    }
   }
   // 유해화학물질 지정 고시(50단계 3): 해제되지 않은 마지막 지정 한 줄씩 "국내 지정 고시(인체등유해성물질): 인체급성유해성 25% … · 제2026-16호, …"
   const dz = await db
