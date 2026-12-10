@@ -38,6 +38,8 @@ export type NewLinkInput = {
   /** 출발 창고 다음에 들러 더 싣는 창고 (배차 계획 '다른 창고에서 싣는 곳') */
   pickups?: LoadPlace[];
   end?: { name: string; addr: string } | null;
+  /** 관공서 운행: 창고에서 계근표 사진을 올려야 출발 (피드백 10번) */
+  gov?: boolean;
   stops: {
     quoteNos: string[];
     apt: string;
@@ -112,6 +114,8 @@ export type RouteSnapshot = {
   /** 쉬는 자리 (이 배송지 하차 뒤 len분). 옛 링크엔 없음 */
   rest?: { afterSeq: number; len: number } | null;
   stops: SnapStop[];
+  /** 관공서 운행 (계근표 사진을 올려야 출발). 옛 링크엔 없음 */
+  gov?: boolean;
   /** 싣는 창고 (출발지). 옛 링크엔 없음 = 기본 창고 */
   depot?: LoadPlace | null;
   /** 출발 창고 다음에 들러 더 싣는 창고. 옛 링크엔 없음 */
@@ -184,6 +188,10 @@ export type DriverView = {
   plannedOrder: number[];
   /** 싣는 창고 이름 (기사 화면 맨 위 'A창고에서 싣기'). 없으면 기본 창고 */
   depotName: string | null;
+  /** 관공서 운행: 계근표 사진을 올려야 출발 */
+  gov: boolean;
+  /** 올린 계근표 사진 수 */
+  weighPhotos: number;
 };
 
 const promiseOf = (w: Window | null) => (w && (w.from != null || w.to != null) ? windowLabel(w) : null);
@@ -206,6 +214,8 @@ export function driverView(
     allDone: c.allDone,
     pinRequired: meta.pinRequired,
     plannedOrder: r.plannedOrder ?? r.stops.map((s) => s.seq),
+    gov: !!r.gov,
+    weighPhotos: r.weighPhotos ?? 0,
     stops: c.stops.map((s) => ({
       seq: s.seq,
       apt: s.apt,
@@ -302,6 +312,8 @@ export function officeView(
     })),
     stops: c.stops.map((s, i) => ({
       ...d.stops[i],
+      // 사무실 사진 칸: 관공서 계근표 사진(seq 0)은 첫 배송지(seq 1) 사진에 같이 센다
+      photos: d.stops[i].photos + (s.seq === 1 ? (r.weighPhotos ?? 0) : 0),
       quoteNo: s.quoteNo,
       driveMin: s.driveMin,
       driveKm: s.driveKm,

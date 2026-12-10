@@ -33,7 +33,7 @@ export function OpsBanner({ today }: { today: string }) {
     <div className="mb-4 flex flex-col gap-2">
       {red.map((a) => (
         <div key={a.title} role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-[#d92d20] bg-[#fdecec] px-4 py-2.5 text-[13.5px] text-[#8f1d1d]">
-          <b className="text-[#b42318]">⚠ {a.title}</b>
+          <b className="text-[#b42318]">{a.title}</b>
           <span>{a.detail}</span>
           {a.action && (
             <a href={a.action.url} target="_blank" rel="noopener noreferrer" className="ml-auto rounded-md bg-[#b42318] px-3 py-1 text-[12.5px] font-bold text-white hover:bg-[#912018]">

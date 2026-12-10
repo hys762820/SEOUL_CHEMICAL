@@ -391,7 +391,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
             </option>
           ))}
         </select>
-        <input className={`${sel} w-[200px]`} placeholder="🔍 주소 · 견적번호" value={q} onChange={(e) => setQ(e.target.value)} aria-label="검색" />
+        <input className={`${sel} w-[200px]`} placeholder="주소 · 견적번호" value={q} onChange={(e) => setQ(e.target.value)} aria-label="검색" />
         <button type="button" className={`${btn.secondary} ml-auto`} disabled={!rows.length} onClick={() => setSendOpen(true)} title="지금 보이는 기록을 인쇄 · 팩스 · 이메일로">
           인쇄 · 보내기
         </button>

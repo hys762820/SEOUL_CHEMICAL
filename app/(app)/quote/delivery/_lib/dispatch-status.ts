@@ -2,8 +2,10 @@
 // 칸은 회사 배차 현황 양식 순서. 한 줄 = 견적 한 품목.
 // - 견적 내용(발주일·핸드폰·주소·품목·규격·포대·희망 시간)은 이력관리 조회(quote_delivery_orders)에서, 기사·날짜·결과는 배송 완료 기록에서.
 // - 배송료 = 그날 기사님 운반비를 무게 비율로 나눈 몫(freight.ts). 한 곳에 품목이 여럿이면 그 몫을 다시 품목 무게로 나눈다.
-// - 단가는 배차로 오지 않아 비워 둔다. 지하·독차 비용은 금액이 정해지지 않아 빈칸 (사무실이 적는다).
-// - 양식의 빨간 숫자 칸은 무엇인지 회사에 묻는 중이라 아직 없다.
+// - 단가 = 견적 품목 단가(포). 지하·독차 비용 = 견적의 지하독차(원), 접수마다 하나라 그 견적 첫 품목 줄에만 적는다 (더하면 한 번).
+//   둘 다 견적 쪽 조회 함수가 내준다 (2026-12-09 마이그레이션 quote_delivery_orders_fee_price). 없으면 빈칸.
+// - 작업시간(분): 양식의 빨간 숫자 칸 (회사 답 2026-12-10: "60 = 작업시간 60분"). 그 곳 [도착] → 완료(못 내림)까지 걸린 분.
+//   한 곳에 하나라 그 곳 첫 품목 줄에만 적는다. 기록이 없으면(자동 완료 등) 빈칸.
 
 import { fromMinutes } from "./dispatch";
 import { loadOfItems, splitFreight } from "./freight";
@@ -29,11 +31,12 @@ export const STATUS_HEADER = [
   "납품요청일",
   "납품희망(이후)",
   "납품희망(이전)",
+  "작업시간(분)",
   "배송 결과",
 ] as const;
 
 /** 숫자로 쓰는 칸 (엑셀에서 천 단위 쉼표) */
-export const STATUS_NUMBER_COLS = ["KG", "규격", "포대", "단가", "지하·독차 비용", "배송료"];
+export const STATUS_NUMBER_COLS = ["KG", "규격", "포대", "단가", "지하·독차 비용", "배송료", "작업시간(분)"];
 
 type Cell = string | number;
 
@@ -65,9 +68,13 @@ export function dispatchStatusRows(routes: HistoryRoute[], orderOf: (quoteNo: st
         ? lines.map((i) => {
             const spec = num(i.spec_kg);
             const qty = num(i.qty);
-            return { name: t(i.product_name), spec: spec ?? t(i.spec_text), qty: qty ?? "", kg: spec != null && qty != null ? spec * qty : 0 };
+            return { name: t(i.product_name), spec: spec ?? t(i.spec_text), qty: qty ?? "", kg: spec != null && qty != null ? spec * qty : 0, price: num(i.unit_price) ?? "" };
           })
-        : [{ name: t(s.items), spec: "" as Cell, qty: "" as Cell, kg: loadOfItems(s.items).kg }];
+        : [{ name: t(s.items), spec: "" as Cell, qty: "" as Cell, kg: loadOfItems(s.items).kg, price: "" as Cell }];
+      const fee = num(o?.underground_truck_fee);
+      // 작업시간: 도착 → 완료(못 내림)
+      const end = s.doneAt ?? s.failedAt;
+      const work = s.arrivedAt != null && end != null && end >= s.arrivedAt ? Math.round((end - s.arrivedAt) / 60000) : null;
       const shares = s.freight != null ? [...splitFreight(s.freight, items.map((x, i) => ({ key: String(i), kg: x.kg }))).values()] : [];
       items.forEach((x, i) => {
         out.push([
@@ -83,12 +90,13 @@ export function dispatchStatusRows(routes: HistoryRoute[], orderOf: (quoteNo: st
           x.name,
           x.spec,
           x.qty,
-          "",
-          "",
+          x.price,
+          i === 0 && fee ? fee : "",
           shares[i] ?? "",
           r.date,
           o?.time_from_min != null ? fromMinutes(o.time_from_min) : "",
           o?.time_to_min != null ? fromMinutes(o.time_to_min) : "",
+          i === 0 && work != null ? work : "",
           result,
         ]);
       });

@@ -57,13 +57,13 @@ function ro(word: string): string {
 
 /** 상태: 시간 지남 > 늦음 > 못 내림 > 자동 완료 > 정상 */
 export function boardStatus(l: LinkLike, now?: number): BoardStatus {
-  if (now != null && isOverdue(l, now)) return { kind: "overdue", text: "⚠ 시간 지남" };
+  if (now != null && isOverdue(l, now)) return { kind: "overdue", text: "시간 지남" };
   const check = now != null ? checkNeeded(l, now) : null;
-  if (check) return { kind: "check", text: `⚠ 확인 필요 · ${check}` };
+  if (check) return { kind: "check", text: `확인 필요 · ${check}` };
   const late = l.stops.find((s) => s.lateMin != null);
-  if (late) return { kind: "late", text: `⚠ 늦음 ${late.lateMin}분` };
-  if (l.stops.some((s) => s.status === "failed" && !isCancelled(s.failReason))) return { kind: "fail", text: "⚠ 못 내림" };
-  if (l.stops.some((s) => s.doneAuto)) return { kind: "auto", text: "⚠ 자동 완료" };
+  if (late) return { kind: "late", text: `늦음 ${late.lateMin}분` };
+  if (l.stops.some((s) => s.status === "failed" && !isCancelled(s.failReason))) return { kind: "fail", text: "못 내림" };
+  if (l.stops.some((s) => s.doneAuto)) return { kind: "auto", text: "자동 완료" };
   return { kind: "ok", text: "정상" };
 }
 

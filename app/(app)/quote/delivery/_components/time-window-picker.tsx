@@ -72,7 +72,11 @@ export function TimeWindowPicker({
         aria-label={`${name} 약속 시간: ${windowLabel(value)}`}
         className={`inline-flex cursor-pointer items-center gap-1 border font-semibold whitespace-nowrap tabular-nums ${boxClass ?? "rounded px-1.5 py-0.5 text-[11.5px]"} ${
           plain
-            ? `border-transparent ${free ? "text-muted" : lateMin > 0 ? "text-[#b42318]" : "text-brand-navy"}`
+            ? free
+              ? "border-[#d5dcea] bg-[#f5f7fb] text-brand-navy hover:border-brand-sky hover:bg-brand-sky-pale"
+              : lateMin > 0
+                ? "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]"
+                : "border-brand-sky bg-brand-sky-pale text-brand-navy"
             : free
             ? `${boxClass ? "border-line bg-white" : "border-dashed border-line"} text-faint hover:border-brand-sky hover:text-brand-navy`
             : lateMin > 0

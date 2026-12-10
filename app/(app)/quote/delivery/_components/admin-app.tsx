@@ -10,10 +10,9 @@ import { weekdayName } from "../_lib/notes";
 import { matchLocks, unsentLocks } from "../_lib/send-progress";
 import { HistoryView } from "./history-view";
 import { DayCalendar, type DayMark } from "./day-calendar";
-import { PhonePreviewButton } from "./phone-preview";
 import { TodayBoard } from "./today-board";
 
-type View = "today" | "tomorrow" | "other" | "sample" | "sampleDone" | "done";
+type View = "today" | "tomorrow" | "other" | "done";
 
 const dayLabel = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} (${weekdayName(d)})`;
 
@@ -28,7 +27,7 @@ export function AdminApp({ today, realSend = false, mailFrom = null }: { today: 
   // [📅 다른 날짜]에서 고른 날
   const [otherDate, setOtherDate] = useState("");
   const date = view === "tomorrow" ? tomorrow : view === "other" && otherDate ? otherDate : today;
-  const dayWord = view === "tomorrow" ? "내일" : view === "other" ? dayLabel(date) : view === "sample" ? "샘플" : "오늘";
+  const dayWord = view === "tomorrow" ? "내일" : view === "other" ? dayLabel(date) : "오늘";
   // 오늘 확정 노선 (배차 화면이 DB 에 저장): 링크 없는 노선 안내 · 보낸 뒤 바뀐 노선 표시
   const [locks, setLocks] = useState<LockedTrip[]>([]);
   useEffect(() => {
@@ -84,22 +83,19 @@ export function AdminApp({ today, realSend = false, mailFrom = null }: { today: 
           배차 이력
         </button>
       </span>
-      {/* [임시 · 나중에 지움] 샘플 날짜 · 샘플 배차 이력 · 기사님 화면 보기 · 🎲 샘플을 펼침 메뉴 하나로 */}
-      <TestMenu view={view} date={date} onView={setView} />
     </span>
   );
-  if (view === "done" || view === "sampleDone") return <HistoryView key={view} tabs={tabs} sample={view === "sampleDone"} realSend={realSend} mailFrom={mailFrom} />;
+  if (view === "done") return <HistoryView key={view} tabs={tabs} realSend={realSend} mailFrom={mailFrom} />;
 
   return (
     <TodayBoard
-      key={`${date}-${view === "sample" ? "sample" : "real"}`}
-      sample={view === "sample"}
+      key={date}
       date={date}
       dayWord={dayWord}
       title={tabs}
       changedOf={(l, links) => matchLocks(locks, links).changed.has(l.token)}
       onShowDone={() => setView("done")}
-      topNote={(links) => (view === "sample" ? null : <UnsentNote locks={locks} links={links} date={date} dayWord={dayWord} />)}
+      topNote={(links) => <UnsentNote locks={locks} links={links} date={date} dayWord={dayWord} />}
     />
   );
 }
@@ -146,48 +142,12 @@ function OtherDay({ today, picked, onPick }: { today: string; picked: string; on
         onClick={toggle}
         className={`cursor-pointer rounded-md px-3 py-1 ${picked ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
       >
-        📅 {picked ? dayLabel(picked) : "다른 날짜"} ▾
+        {picked ? dayLabel(picked) : "다른 날짜"} ▾
       </button>
       {open && (
         <div className="absolute top-full left-0 z-30 mt-1.5 rounded-xl border border-line bg-white p-3 font-normal shadow-lg">
           {error && <p className="mb-2 text-[12.5px] font-semibold text-[#b42318]">{error}</p>}
           <DayCalendar today={today} value={picked} marks={marks} onPick={(d) => (onPick(d), setOpen(false))} />
-        </div>
-      )}
-    </span>
-  );
-}
-
-/** [임시 · 나중에 지움] 🧪 시험 ▾ : 샘플 날짜 · 샘플 배차 이력 · 기사님 화면 보기 · 🎲 샘플 */
-function TestMenu({ view, date, onView }: { view: View; date: string; onView: (v: View) => void }) {
-  const [open, setOpen] = usePopover("data-test-menu");
-  const now = view === "sample" ? "샘플 날짜" : view === "sampleDone" ? "샘플 배차 이력" : "";
-  const item = (v: View, label: string) => (
-    <button
-      type="button"
-      onClick={() => (onView(v), setOpen(false))}
-      className={`block w-full cursor-pointer rounded-md px-3 py-2 text-left text-[13.5px] font-semibold hover:bg-canvas ${view === v ? "bg-[#fff4d6] text-[#8a5a00]" : "text-ink"}`}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <span className="relative" data-test-menu>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className={`cursor-pointer rounded-md border border-dashed px-3 py-1 text-[13px] font-semibold ${now ? "border-[#c9a227] bg-[#fff4d6] text-[#8a5a00]" : "border-line text-muted hover:text-ink"}`}
-        title="임시: 시험용 기능 (나중에 지움)"
-      >
-        🧪 시험{now && ` · ${now}`} ▾
-      </button>
-      {open && (
-        <div className="absolute top-full left-0 z-30 mt-1.5 w-[210px] rounded-xl border border-line bg-white p-1.5 shadow-lg">
-          {item("sample", "샘플 날짜")}
-          {item("sampleDone", "샘플 배차 이력")}
-          <div className="my-1 border-t border-line-soft" />
-          <PhonePreviewButton date={date} menu />
         </div>
       )}
     </span>
@@ -200,7 +160,7 @@ function UnsentNote({ locks, links, date, dayWord }: { locks: LockedTrip[]; link
   if (!n) return null;
   return (
     <p className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#f5d48a] bg-[#fff8e6] px-4 py-2 text-[13px] font-semibold text-[#8a5a00]">
-      ⚠ {dayWord} 확정한 운행 중 기사님께 아직 링크를 안 보낸 운행 {n}개
+      {dayWord} 확정한 운행 중 기사님께 아직 링크를 안 보낸 운행 {n}개
       <Link href={`/quote/delivery?date=${date}&send=1`} className="ml-auto underline underline-offset-2">
         확정 목록에서 보내기 →
       </Link>
