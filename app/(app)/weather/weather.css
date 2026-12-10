@@ -1000,7 +1000,7 @@ section>.card.setm .set-body{min-height:0}
 /* 내부 알림 종 버튼 4안: '로그인 생략 중' 바로 옆(10px)에 노란 종 하나. 빨간 숫자 = 승인 필요, 회색 숫자 = 전체 */
 .apop-bell{right:130px;width:40px;height:40px;padding:0;gap:0;justify-content:center;border-radius:50%;background:none;box-shadow:none}
 .apop-bell:hover{background:#eef2f8} /* 2026-12-09 남색 선 종에 맞춤(예전 #FFF7DE) */
-.apop-bell .apop-need{position:absolute;top:1px;right:-5px;margin:0;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#E5484D;color:#fff;font-size:9px;font-weight:800;line-height:14px;text-align:center;box-shadow:none} /* 2026-12-09 숫자 더 작게 · 종 오른쪽 위 빈 곳에(종을 가리지 않게, 흰 테두리 없음). 기상 담당 허락 받은 종 변경, minji */
+.apop-bell .apop-need{position:absolute;top:4px;right:3px;margin:0;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#E5484D;color:#fff;font-size:9px;font-weight:800;line-height:14px;text-align:center;box-shadow:0 0 0 1.5px #fff} /* 2026-12-09 숫자 작게 · 종 오른쪽 위 어깨에 붙여(흰 테두리로 종과 구분). 기상 담당 허락 받은 종 변경, minji */
 .apop-bell .apop-tot{position:absolute;bottom:-3px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#EEF1F5;color:#6B7A8D;font-size:10.5px;font-weight:800;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff}
 /* ───── 강설 예보 지도 (2026-12-05): 확대·축소·이동 · 칸 비율 맞춤 · 섬 상자 · 바다 색 · 눈 내리기 · 카드 높이 ───── */
 /* 바다(연한 하늘색). 지도 그림은 칸을 가득 채우고, 보이는 범위(viewBox)를 칸 비율에 맞춰 바꾼다 */
@@ -1454,3 +1454,15 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 
 /* 발송 창 '포함한 시·군·구'의 특보 표시 (2026-12-10): 빨간 배지 대신 범례와 같은 점 + 남색 글자 */
 .wx .modal .sigs-vals .sv i.sv-w{display:inline-flex;align-items:center;gap:4px;background:none;color:#1F2A5C;padding:0;font-size:12px;font-weight:700}
+
+/* 4단계 JPG 저장 (2026-12-10 05안): 목록 아래 저장 바 · 개별 발송 줄 앞 체크(고른 곳만 받기) */
+.modal.af .af-each.pick .af-each-r{grid-template-columns:18px 1fr 84px}
+.modal.af .af-each-r .af-pick{width:17px;height:17px;margin:0;accent-color:#1F2A5C;cursor:pointer}
+.wx .modal.af .af-jpg{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:9px 12px;border-radius:10px;background:#EEF2F8;font-weight:600;font-size:13px;color:#34445A}
+.wx .modal.af .af-jpg b{color:#1F2A5C}
+.wx .modal.af .af-jpg .btn{background:#fff;white-space:nowrap;height:32px}
+.wx .modal.af .af-jpg .af-jpg-all{text-decoration:underline;text-underline-offset:3px;font-weight:600}
+.wx .modal.af .af-jpg .af-jpg-all:disabled{opacity:.5;cursor:default}
+.wx .modal.af .af-jpg-err{margin-top:6px;font-size:12.5px;color:#B42318}
+#afJpgSrc .pg{margin-bottom:24px;width:max-content}
+#afJpgSrc .mailwin{width:640px}

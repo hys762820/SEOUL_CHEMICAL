@@ -242,14 +242,14 @@ export function Metric({
   unit: string;
   /** 0 등 눈에 띌 필요 없는 값이면 숫자를 옅게 */
   muted?: boolean;
-  /** 남는 높이를 채우며 크게(규제 · 입찰 요약, 2026-12-09 담당자 요청: 요약은 크게, 아래 목록은 좁게) */
+  /** 규제 · 입찰 요약처럼 크게. 높이는 72px 고정(2026-12-10 담당자 요청: 목록 줄 수와 상관없이 두 카드가 같은 크기) */
   grow?: boolean;
 }) {
   // 연한 하늘 바탕 칸 안에서 숫자를 크게 · 남색으로(2026-12-08 담당자 요청: 9건 · 2건이 잘 보이게, 오늘 배차 요약 칸과 같은 바탕)
   return (
     <div
       className={`flex items-center gap-4 rounded-xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
-        grow ? "max-h-[92px] min-h-[68px] flex-1 px-5 py-2.5" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
+        grow ? "h-[72px] flex-none px-5 py-2.5" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
       }`}
     >
       <div className="min-w-0 flex-1">

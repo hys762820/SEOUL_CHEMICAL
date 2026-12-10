@@ -30,6 +30,7 @@ import {
   type TemplateTab,
 } from "./estimate-template";
 import { buttonClass, headPrimaryButtonClass, headSecondaryButtonClass, primaryButtonClass } from "./fields";
+import { DateInput } from "./date-input";
 import { Modal } from "./modal";
 import { GROUP_LABEL, TemplateSelect, type TemplateGroup } from "./template-select";
 
@@ -443,9 +444,9 @@ function ApplyDialog({
               <div className="grid gap-2">
                 <div className="grid grid-cols-1 gap-2 min-[520px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] min-[520px]:items-center">
                   <span className="text-[12.5px] font-semibold text-muted">접수일</span>
-                  <input type="date" aria-label="접수일 시작" className={field} value={from} onChange={(e) => setFrom(e.target.value)} />
+                  <DateInput label="접수일 시작" className={`${field} pr-1.5`} value={from} onChange={setFrom} />
                   <span className="text-center text-muted max-[519px]:hidden">~</span>
-                  <input type="date" aria-label="접수일 끝" className={field} value={to} onChange={(e) => setTo(e.target.value)} />
+                  <DateInput label="접수일 끝" className={`${field} pr-1.5`} value={to} onChange={setTo} />
                 </div>
                 <div className="grid grid-cols-1 gap-2 min-[520px]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
                   <select aria-label="진행 상태" className={field} value={stage} onChange={(e) => setStage(e.target.value)}>

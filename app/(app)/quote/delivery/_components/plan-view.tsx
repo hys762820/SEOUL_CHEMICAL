@@ -3,7 +3,7 @@
 import { LineDepotsTable } from "./line-depots-table";
 import type { LineAuto, LineDepots } from "../_lib/line-depots";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { fromMinutes, isBigTruck, MAX_SPAN_KM, MIN_SPAN_KM, REST_RANGE, toMinutes, type Rest } from "../_lib/dispatch";
+import { fromMinutes, isBigTruck, MAX_SPAN_KM, MIN_SPAN_KM, REST_RANGE, soloOfTrip, toMinutes, type Rest } from "../_lib/dispatch";
 import { tonLabel, workEndOf, type Driver } from "../_lib/fleet";
 import { driverLabel, driverWarnings, vehicleLine } from "../_lib/drivers";
 import type { Plan } from "../_lib/plan";
@@ -146,6 +146,16 @@ export function PlanView({
     areaLabel(t.stops.map((x) => stopById[x.stopId]?.address ?? "")) || (REGION_BY_ID[t.regionId]?.name ?? "");
   const soloStops = new Set(plan.trips.filter((t) => t.solo).flatMap((t) => t.stops.map((x) => x.stopId)));
   const govStops = new Set(plan.trips.filter((t) => t.solo === "관공서").flatMap((t) => t.stops.map((x) => x.stopId)));
+  // 배송 합계 칸은 하루 전체 (확정한 운행 포함, 2026-12-10). 아래 추천 · 배정은 확정 안 한 것만
+  const lockedTrips = Object.values(plan.locked).flatMap((g) => g.trips);
+  const openIds = new Set(plan.trips.flatMap((t) => t.stops.map((x) => x.stopId)));
+  const lockedOnly = new Set(lockedTrips.flatMap((t) => t.stops.map((x) => x.stopId)).filter((id) => !openIds.has(id)));
+  const dayStops = plan.rows.reduce((n, r) => n + r.count, 0) + lockedOnly.size;
+  const dayKg = plan.totalKg + lockedTrips.reduce((n, t) => n + t.loadKg, 0);
+  // 확정 운행은 저장할 때 독차 표시가 없을 수 있어 들어간 곳으로 다시 본다
+  const lockedSolo = lockedTrips.map((t) => ({ t, solo: soloOfTrip(t, stopById) }));
+  const daySolo = new Set([...soloStops, ...lockedSolo.filter((x) => x.solo).flatMap((x) => x.t.stops.map((y) => y.stopId))]);
+  const dayGov = new Set([...govStops, ...lockedSolo.filter((x) => x.solo === "관공서").flatMap((x) => x.t.stops.map((y) => y.stopId))]);
   const bigOn = active.filter((d) => isBigTruck(d.capacityKg));
   const assignedKg = plan.trips.filter((t) => pv.byTrip[t.id]).reduce((s, t) => s + t.loadKg, 0);
   const leftStops = new Set(pv.unassigned.flatMap((u) => tripById[u.tripId]?.stops.map((s) => s.stopId) ?? []));
@@ -326,20 +336,20 @@ export function PlanView({
         </h2>
         {/* 네 칸 같은 크기 · 칸마다 연한 색 (배송지 파랑 · 무게 초록 · 운행 보라 · 지하·독차 주황, 없으면 회색) */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <Tile label="총 배송지" value={`${plan.rows.reduce((s, r) => s + r.count, 0)}곳`} tone="blue" />
-          <Tile label="총 무게" value={formatKg(plan.totalKg)} tone="green" />
-          <Tile label="운행" sub="5톤 기준" value={`${rec.trips}개`} tone="violet" />
+          <Tile label="총 배송지" value={`${dayStops}곳`} tone="blue" />
+          <Tile label="총 무게" value={formatKg(dayKg)} tone="green" />
+          <Tile label="운행" sub="5톤 기준" value={`${rec.trips + lockedTrips.length}개`} tone="violet" />
           <Tile
             label="지하 · 독차"
-            sub={soloStops.size ? [...soloStops].map((id) => stopById[id]?.apartment ?? id).join(", ") : "없음"}
-            value={`${soloStops.size}곳`}
-            tone={soloStops.size ? "orange" : "gray"}
+            sub={daySolo.size ? [...daySolo].map((id) => stopById[id]?.apartment ?? id).join(", ") : "없음"}
+            value={`${daySolo.size}곳`}
+            tone={daySolo.size ? "orange" : "gray"}
           />
           <Tile
             label="관공서"
-            sub={govStops.size ? [...govStops].map((id) => stopById[id]?.apartment ?? id).join(", ") : "없음"}
-            value={`${govStops.size}곳`}
-            tone={govStops.size ? "navy" : "gray"}
+            sub={dayGov.size ? [...dayGov].map((id) => stopById[id]?.apartment ?? id).join(", ") : "없음"}
+            value={`${dayGov.size}곳`}
+            tone={dayGov.size ? "navy" : "gray"}
           />
         </div>
         <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted">
