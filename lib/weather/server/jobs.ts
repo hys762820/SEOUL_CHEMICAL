@@ -2,6 +2,7 @@ import { getSender, type SendChannel } from "@/lib/adapters/sender";
 import { mockSender } from "@/lib/adapters/sender/sample";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { BUNDLE_TYPES, hasContact, sigMatch, unitNameOf } from "../recipients";
+import { recipientSubject } from "../message";
 import { normalizeSettings } from "../settings";
 import type { Channel, Recipient, RecipientKind, StageId } from "../types";
 import { sampleRecipientsFlag, toRecipient } from "./data";
@@ -55,7 +56,8 @@ export type ApproveInput = {
   isSample: boolean;
 };
 
-type OneMessage = { subject: string; title: string; lines: string[]; html?: string };
+/** sender: 알림 설정의 발신 표기 (관공서 문자 맨 끝 서명, 2026-12-10) */
+type OneMessage = { subject: string; title: string; lines: string[]; html?: string; sender?: string };
 
 export async function approveJob(input: ApproveInput, user: string): Promise<Result> {
   if (!input.channels.length) return { ok: false, msg: "채널을 하나 이상 고르세요" };
@@ -170,14 +172,26 @@ export async function dispatchJob(id: number): Promise<void> {
     let ok = 0,
       fail = 0;
     for (const { m, list } of groups.values()) {
-      const to = list.map((r) => r[CONTACT[ch]]).filter((x): x is string => !!x);
-      if (!to.length) continue;
-      try {
-        const r = await sender.send({ channel: ch as SendChannel, to, subject: m.subject ?? "", body: [m.title, ...(m.lines ?? [])].join("\n"), html: ch === "mail" ? m.html : undefined });
-        ok += r.ok;
-        fail += r.fail;
-      } catch {
-        fail += to.length;
+      // 관공서는 받는 곳 이름을 넣어 한 곳씩 보낸다 (2026-12-10, 03안 + 문자 C안): 제목 앞 [이름], 메일 제목은 [이름], 문자는 맨 끝 발신 서명
+      const sends =
+        job.kind === "gov"
+          ? list
+              .filter((r) => r[CONTACT[ch]])
+              .map((r) => ({
+                to: [r[CONTACT[ch]] as string],
+                subject: recipientSubject(m.subject ?? "", r.name),
+                body: [`[${r.name}] ${m.title ?? ""}`, ...(m.lines ?? []), ...(ch === "sms" && (m.sender ?? msg.sender) ? [`- ${m.sender ?? msg.sender}`] : [])].join("\n"),
+              }))
+          : [{ to: list.map((r) => r[CONTACT[ch]]).filter((x): x is string => !!x), subject: m.subject ?? "", body: [m.title, ...(m.lines ?? [])].join("\n") }];
+      for (const s of sends) {
+        if (!s.to.length) continue;
+        try {
+          const r = await sender.send({ channel: ch as SendChannel, to: s.to, subject: s.subject, body: s.body, html: ch === "mail" ? m.html : undefined });
+          ok += r.ok;
+          fail += r.fail;
+        } catch {
+          fail += s.to.length;
+        }
       }
     }
     if (ok) anyOk = true;

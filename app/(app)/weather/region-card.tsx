@@ -343,10 +343,6 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
                 );
               })}
             </div>
-            {/* 알림 미리보기 카드를 없애고 발송 창 3단계로 옮겼다 (2026-12-09). 도입 초기 안내 — 익숙해지면 지운다 */}
-            <div className="bd-guide">
-              ⓘ 발송 시작 → 채널 고르기 → 번호 확인 → <b>알림 미리보기</b> → 최종 확인 순서로 진행돼요.
-            </div>
             <div className="bd-sum">
               <div>
                 <small>보낼 묶음</small>
