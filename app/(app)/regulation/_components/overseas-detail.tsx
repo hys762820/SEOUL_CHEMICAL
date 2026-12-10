@@ -12,6 +12,7 @@ import { isVisibleRuleOnly, ruleNotesOf } from "../_lib/india-rules";
 import { DRAFT_LABEL, DRAFT_PHARMACOPOEIA_WORD, draftItemWord } from "../_lib/vn-drafts";
 import { VBPL_SOURCE_LINE, vbplStatusText } from "../_lib/vn-vbpl-view";
 import { CUSTOMS_SOURCE } from "../_lib/jp-customs-view";
+import { MAFF_SOURCE } from "../_lib/jp-maff-view";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -398,8 +399,8 @@ export function OverseasDetail({
         </DetailSection>
       )}
       {/* 88단계 일본 세관: 세번·세율·기간·근거 정령(특수관세), 세번·관세율·분류 이유·다른 법령(사전교시), 공지 분류. 원문은 일본어 그대로 */}
-      {r.source === CUSTOMS_SOURCE && r.summary && (
-        <DetailSection title="세관 자료">
+      {(r.source === CUSTOMS_SOURCE || r.source === MAFF_SOURCE) && r.summary && (
+        <DetailSection title={r.source === MAFF_SOURCE ? "농림수산성 목록 정보" : "세관 자료"}>
           <p lang="ja" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
             {r.summary}
           </p>

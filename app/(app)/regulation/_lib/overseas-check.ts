@@ -77,6 +77,8 @@ import { VBPL_RUN_SOURCE, runVbplCheck, type VbplRunResult } from "./vn-vbpl";
 import { createVbplReal } from "../_adapters/overseas/vn-vbpl";
 import { CUSTOMS_RUN_SOURCE, runCustomsCheck, type CustomsRunResult } from "./jp-customs";
 import { createCustomsReal } from "../_adapters/overseas/jp-customs";
+import { MAFF_RUN_SOURCE, runMaffCheck, type MaffRunResult } from "./jp-maff";
+import { createMaffReal } from "../_adapters/overseas/jp-maff";
 
 export const OVERSEAS_TABLE = "regulation_overseas_docs";
 
@@ -306,7 +308,7 @@ export type SiteRun = {
   bodyItems?: ListItem[];
 };
 
-export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null };
+export type OverseasRunResult = { runs: SiteRun[]; seconds: number; startedAt: Date; since: string; /** 베트남 국가 법률 DB 보조 확인(12단계). 돌지 않았으면 null */ vbpl?: VbplRunResult | null; /** 일본 세관(88단계). 돌지 않았으면 null */ customs?: CustomsRunResult | null; /** 일본 농림수산성 비료 고시(90단계) */ maff?: MaffRunResult | null };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -1472,6 +1474,22 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         })
       : null;
 
+  // 일본 농림수산성 비료 고시·통지(90단계): 목록 1번. 조건은 vbpl·세관과 같다. 출처 제약(migration 전)에 걸리면 저장·기록 없이 건너뛴다(jp-maff.ts)
+  const maffTask: Promise<MaffRunResult | null> | null =
+    db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
+      ? runMaffCheck({
+          db,
+          adapter: createMaffReal(),
+          items: opts.items,
+          dryRun: opts.dryRun,
+          log,
+          record: (x) => recordCollectionRun({ source: MAFF_RUN_SOURCE, ...x }),
+        }).catch((e) => {
+          log(`일본 농림수산성 비료 고시 확인 실패: ${errText(e)}`);
+          return null;
+        })
+      : null;
+
   const runs = await Promise.all(
     sites.map((s) =>
       collectSite(
@@ -1600,6 +1618,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   // 12단계: vbpl 확인이 끝나기를 기다린다(결과 줄은 runVbplCheck 가 이미 남김)
   const vbpl = vbplTask ? await vbplTask : null;
   const customs = customsTask ? await customsTask : null;
+  const maff = maffTask ? await maffTask : null;
   // 문서 종류 이름 표(overseas-doc-kinds.ts)에 없는 종류: 화면에는 원문만 보인다. 이름은 사람이 정해 표에 더한다
   const unnamed = unnamedKinds(runs.flatMap((r) => r.found.map((d) => ({ source: r.site.source, docType: d.docType, title: d.title }))));
   log(`이름 없는 종류: ${unnamed.length ? unnamed.join(", ") : "없음"}`);
@@ -1640,7 +1659,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
       log(errText(e));
     }
   }
-  return { runs, seconds, startedAt, since, vbpl, customs };
+  return { runs, seconds, startedAt, since, vbpl, customs, maff };
 }
 
 /**

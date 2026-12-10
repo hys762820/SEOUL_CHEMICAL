@@ -29,6 +29,7 @@ import { loadIndiaView, type BisMate, type BisTwin } from "./india-bis";
 import { DRAFT_LABEL, DRAFT_SOURCE, draftAlertable } from "./vn-drafts";
 import { VBPL_LINKS_TABLE, VBPL_SITE_KO, VBPL_SOURCE } from "./vn-vbpl";
 import { CUSTOMS_ORIGIN_KO, CUSTOMS_SITE_KO, CUSTOMS_SOURCE, customsIsReference, dutyKo } from "./jp-customs-view";
+import { MAFF_SITE_KO, MAFF_SOURCE } from "./jp-maff-view";
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -120,6 +121,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [VBPL_SOURCE]: { countryKo: "베트남", siteKo: VBPL_SITE_KO },
   // 88단계: 일본 세관 새 소식·특수관세 변경·사전교시 회답
   [CUSTOMS_SOURCE]: { countryKo: "일본", siteKo: CUSTOMS_SITE_KO },
+  // 90단계: 일본 농림수산성 비료 고시·통지 바뀜
+  [MAFF_SOURCE]: { countryKo: "일본", siteKo: MAFF_SITE_KO },
 };
 
 export type OverseasPage = {

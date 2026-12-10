@@ -180,6 +180,11 @@ const RULE_ITEMS_SAME_AS: Readonly<Record<string, string>> = { 비료관리법: 
  */
 const KO_EXTRA_NAMES: Readonly<Record<number, readonly string[]>> = { 2: ["요소수"], 5: ["수산화나트륨액"] };
 
+/** 사람이 고시 본문에서 확인한 품목 표(RULE_ITEMS)의 품목 번호(읽기만, 표는 그대로). 90단계 일본 농수성 비료 고시의 관련 품목이 "비료 공정규격 설정" 표를 같이 쓴다 */
+export function ruleTableItemNos(lawName: string): number[] {
+  return (RULE_ITEMS[lawName]?.items ?? []).map((i) => i.no);
+}
+
 /**
  * 감시 고시 본문에서 사람이 확인한 품목 한글 이름(RULE_ITEMS 이유 "고시 첨부 PDF: 수산화나트륨(Sodium Hydroxide) …"의 한글 이름).
  * 덤핑방지관세 규칙·예고를 품목 이름으로 맞출 때 쓴다(antidumping.ts, 2026-12-04 28단계). 품목 번호 → 이름들.
