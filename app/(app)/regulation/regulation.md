@@ -265,6 +265,24 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-10(100단계) 미국 연방관보(us-fr) 검색 기관에 DEA(마약단속국) 추가** — 코드만, migration 없음(source 그대로 us-fr), 저장할 줄 없음.
+  - 넣은 이유: DEA 는 마약 원료로 쓰일 수 있는 화학물질(List I·II 전구물질)을 지정·변경하는 규칙을 연방관보에 낸다. 과망간산류는 이 목록과 관계가 있다
+    ("permanganate" DEA 문서 2000년 이후 7건: 2005-03-01 규칙안, 2006-10-17 규칙 등, 2026 은 0건). OFAC·APHIS 는 넣지 않음(담당자 결정).
+  - 기관 이름(slug): `drug-enforcement-administration`(/api/v1/agencies.json, 상위 기관 Justice Department). `_adapters/overseas/us-fr/real.ts US_AGENCIES` 11곳.
+    기관은 검색식 하나에 같이 들어가 **하루 요청 수는 그대로**. 검색식(이름·CAS·HS 를 "|" 로, 본문 전체)·다른 기관 처리·품목 예외(요소·제설용 소금, CMC·포도당)는 바꾸지 않음.
+  - **버리는 글(담당자 결정, `us-fr/dea.ts isDeaPersonalNotice`)**: DEA 문서이고, 종류가 공지(Notice)이며, 제목이 처분 모양
+    (Decision and Order·Order to Show Cause·Immediate Suspension·Revocation·Rescission·Denial of·Suspension of·의사·약사 칭호 M.D. 등·Pharmacy)
+    또는 업체 등록 신청 모양((Bulk) Manufacturer·Importer·Exporter·Distributor of Controlled Substances·Listed Chemicals, Controlled Substances … Application·Registration)이면
+    읽는 단계(검색 결과)에서 버린다. 개인·업체 글은 저장하지 않고 보고서에도 제목을 옮기지 않는다. 다른 기관 문서에는 쓰지 않는다. 규칙·규칙안은 이런 말이 있어도 버리지 않는다.
+    2026 DEA 전체 275건(공지 220·규칙 37·규칙안 18)에 대어 보면 버림 212(처분 67·업체 등록 145, 모두 공지), 남김 63(규칙 37·규칙안 18·일반 공지 8).
+  - 남기는 글: 지금처럼 우리 품목(이름·CAS·HS)에 걸린 DEA 글만. 품목 이름이 없는 List I·II 지정 규칙(2026: 프로피오닐 클로라이드, P2P 메틸 글리시드산, 펜에틸 할라이드, PMK 글리시드산 에스터)과
+    할당량·면제 제제 공지는 "화학물질 전반"으로 남기지 않는다(담당자 결정).
+  - 화면 기관 이름: 다른 기관은 연방관보 이름 그대로(" · " 로 이음), DEA 만 "미국 마약단속국(DEA)"(`dea.ts usAgencyName`) → "Justice Department · 미국 마약단속국(DEA)".
+  - 1단계 시험(2026-12-10): 연방관보 API 36번(기관 목록 1·DEA 2026 전체 3·품목 검색 30·확인 2), 약 45초. 2026 DEA 문서 중 우리 품목에 걸린 것 0건(잡음 0), us-fr 10곳과 공동·이미 저장된 줄과 겹침 0.
+  - 올해 이력 dry-run(`run-overseas-check.mjs --load-history --since=2026-01-01 --source=us-fr --dry-run`): 호출 30번, 29.3초, 찾은 문서 65건, 새 문서 0건(DEA 0), 기존 줄 고침 65건(공포일 0·품목 0), 끔 0.
+    저장할 줄이 없어 저장 단계·운영 1회 명령 없음. 다음 06:30 부터 DEA 글도 같이 찾는다.
+  - 시험 `_lib/us-fr-dea.test.ts`(6개): 처분·업체 등록 공지는 버림, "Designation of … as a List I Chemical" 등 규칙·규칙안과 일반 공지는 남김, 다른 기관 문서에는 쓰지 않음, 기존 10곳 그대로, 기관 이름.
+
 - **2026-12-10(99단계) 영국 HSE(hse.gov.uk) 화학물질 목록 4개 갱신 감시**(source `uk-hse`) — 코드·화면·06:30 연결. migration·올해 기준 줄 2개는 개발 DB 반영(아래).
   - 왜: uk-leg 는 GB CLP 개정 **규정**만, uk-govuk 는 gov.uk 문서만 받아 목록 자체의 갱신이 들어오지 않는다. 대상: GB MCL List(`/chemical-classification/classification/mcl-list.htm`),
     UK REACH Candidate List(`/reach/candidate-list.htm`), Authorisation List(`/reach/authorisation-list.htm`), Restrictions(`/reach/restrictions.htm`).
@@ -1971,7 +1989,7 @@ TARIC 조회 화면(`ec.europa.eu/taxation_customs/dds2/taric/`)은 ec.europa.eu
 | `in-dcpc` | 인도 화학석유화학부 QCO 공고 목록 (2026-12-04) | `https://chemicals.gov.in/petrochemicals-bis-standard` 한 장(서버가 그린 표, 쪽 나눔 없음, 153줄) | 목록 전부의 제목에서 영어 이름(단어 단위) + 인도용 다른 이름 `IN_ALT`. 연도 상관없이(`allYears`) | 1초, 10번(하루 1번) | 정확히 옮기고 출처를 밝히면 무료로 다시 실을 수 있음(사이트 Website Policies). robots.txt 403(읽을 수 없음) |
 
 - User-Agent는 `regulation-monitor/1.0`(우리 이름·메일 없음). 요청이 실패하면(네트워크·429·5xx) 2번까지 다시 시도(간격 2배·4배, Retry-After가 있으면 그만큼). 다시 시도도 상한에 센다.
-- 미국 기관 10곳(`us-fr/real.ts` `US_AGENCIES`, 2026-12-02 기관 목록에서 확인): EPA, FDA, ITA, USITC, CBP, OSHA, PHMSA, USTR, BIS, AMS.
+- 미국 기관 11곳(`us-fr/real.ts` `US_AGENCIES`, 2026-12-02 기관 목록에서 확인): EPA, FDA, ITA, USITC, CBP, OSHA, PHMSA, USTR, BIS, AMS, DEA(2026-12-10 100단계, 처분·업체 등록 공지는 버림, `us-fr/dea.ts`).
 - 문서 번호(doc_key): 중국 2곳 원문 주소, 베트남 docid, 일본 law_id(개정돼도 같은 문서), 호주 id, 미국 document_number, 영국 id 주소, 오스트리아 ID, 스웨덴 dok_id.
 - 제목 맞추기(목록형 3곳): 중국어는 글자 포함, 영어는 단어 단위(앞뒤가 글자·숫자가 아님, 대소문자 무시. "glycerol"이 "Triacylglycerol"에 걸리지 않게).
   검색형 6곳은 사이트 검색 결과 그대로(본문 일치).
