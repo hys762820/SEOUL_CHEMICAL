@@ -9,7 +9,7 @@
 import { after } from "next/server";
 import { getAllowedUser } from "@/lib/auth/session";
 import { pingOffice } from "@/app/(app)/quote/delivery/_lib/office-ping";
-import { changedLegs, computeRoute, handle, hhmm, legKey, markNoPhoto, movable, newEffects, promiseLateMins, relegs, type Ctx, type EventType, type LinkRoute } from "@/app/(app)/quote/delivery/_lib/driver-core";
+import { changedLegs, computeRoute, handle, hhmm, legKey, markNoPhoto, movable, newEffects, promiseLateMins, relegs, weighBlock, type Ctx, type EventType, type LinkRoute } from "@/app/(app)/quote/delivery/_lib/driver-core";
 import { windowLabel } from "@/app/(app)/quote/delivery/_lib/time-window";
 import { CANCELED_MARK, checkPin, claimLeg, driverPhone, expiredGuard, loadLink, measureLegs, nextPendingSeq, refreshLeg, replacedLink, runOnLink, type Loaded } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
 import { driverView, last4, TOKEN_RE, type DriverView } from "@/app/(app)/quote/delivery/_lib/driver-view";
@@ -115,7 +115,7 @@ async function changeOrder(token: string, pin: string | null, mutate: (r: LinkRo
         if (!force) throw new LateConfirm(items);
         // 사무실 알림: '아파트 (약속 ~11:30) → 예상 11:50'
         const a = ctx.fx.alerts.at(-1);
-        if (a) a.text += ` · ⚠ 약속 놓칠 수 있음: ${items.map((x) => `${x.apt} (약속 ${x.promise}) → 예상 ${x.eta}`).join(", ")} · 기사님 판단으로 진행`;
+        if (a) a.text += ` · 약속 놓칠 수 있음: ${items.map((x) => `${x.apt} (약속 ${x.promise}) → 예상 ${x.eta}`).join(", ")} · 기사님 판단으로 진행`;
       },
       expiredGuard,
     );
@@ -184,6 +184,8 @@ export async function driverPhoto(token: string, seq: number, form: FormData, pi
   if (file.size > PHOTO_MAX_BYTES) return { ok: false, error: "사진이 너무 큽니다" };
   const stop = g.head.route.stops.find((s) => s.seq === seq);
   if (!stop) return { ok: false, error: "배송지 없음" };
+  const wb = arrive ? weighBlock(g.head.route) : null;
+  if (wb) return { ok: false, error: wb };
   try {
     await savePhoto(
       { token, deliveryDate: g.head.link.delivery_date, tripId: g.head.link.trip_id, driverName: g.head.link.driver_name, seq, quoteNo: stop.quoteNo, apt: stop.apt },
@@ -197,6 +199,33 @@ export async function driverPhoto(token: string, seq: number, form: FormData, pi
     // 관리자 화면에 '바뀜' 신호 (응답 뒤에, 실패해도 괜찮음)
     after(() => pingOffice(r.loaded.link.delivery_date));
     return { ok: true, view: await viewOf(r.loaded), ...(away ? { away } : {}) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "사진을 올리지 못했습니다" };
+  }
+}
+
+/**
+ * 관공서 운행 계근표 사진 (피드백 10번). 창고에서 싣고 계근한 뒤 찍는다. 이 사진이 있어야 출발(첫 [TMAP으로 안내])이 된다.
+ * 배송지가 아니라 운행에 붙어서 seq 0, kind 'weigh' 로 둔다.
+ */
+export async function driverWeighPhoto(token: string, form: FormData, pin: string | null): Promise<DriverResult> {
+  const g = await guardLink(token, pin);
+  if (!g.ok) return g.res;
+  if (!g.head.route.gov) return { ok: false, error: "관공서 운행이 아닙니다" };
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return { ok: false, error: "사진이 없습니다" };
+  if (file.size > PHOTO_MAX_BYTES) return { ok: false, error: "사진이 너무 큽니다" };
+  try {
+    await savePhoto(
+      { token, deliveryDate: g.head.link.delivery_date, tripId: g.head.link.trip_id, driverName: g.head.link.driver_name, seq: 0, quoteNo: g.head.route.stops[0]?.quoteNo ?? null, apt: "계근표" },
+      new Uint8Array(await file.arrayBuffer()),
+      file.type || "image/jpeg",
+      "weigh",
+    );
+    const l = await loadLink(token);
+    if (!l) return { ok: false, error: await missing(token) };
+    after(() => pingOffice(l.link.delivery_date));
+    return { ok: true, view: await viewOf(l) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "사진을 올리지 못했습니다" };
   }
@@ -221,6 +250,8 @@ export async function driverNoPhoto(token: string, seq: number, reason: string, 
   const g = await guardLink(token, pin);
   if (!g.ok) return g.res;
   const stop = g.head.route.stops.find((s) => s.seq === seq);
+  const wb = arrive ? weighBlock(g.head.route) : null;
+  if (wb) return { ok: false, error: wb };
   try {
     const r = await runOnLink(
       token,
@@ -259,6 +290,9 @@ export async function driverPress(token: string, button: DriverButton, seq: numb
     // reason "force" = 약속에 늦을 수 있다는 걸 알고 [원하는 대로 가기]
     return changeOrder(token, pin, (r, ctx) => handle(r, "pick", seq, null, "driver", ctx), reason === "force");
   }
+  // 관공서 운행: 계근표 사진 없이 출발 · 도착 못 함
+  const wb = weighBlock(head.route);
+  if (wb) return { ok: false, error: wb };
 
   let leg: ReturnType<typeof claimLeg> = null;
   const run = (l: Loaded, ctx: Ctx) => {

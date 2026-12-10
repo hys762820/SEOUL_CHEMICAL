@@ -55,7 +55,7 @@ export function PhotoButton({
       <span className="flex items-center gap-1">
         {urls.length === 0 ? (
           <button type="button" onClick={() => setOpen(0)} className="cursor-pointer rounded-md border border-[#9fd8b4] bg-[#f3fbf6] px-2.5 py-1 text-[14px] font-bold text-[#1e7a3c]">
-            📷 {count}장
+            사진 {count}장
           </button>
         ) : (
           urls.slice(0, 2).map((u, i) => (
@@ -116,7 +116,7 @@ function PhotoViewer({ token, seq, apt, start = 0, onClose }: { token: string; s
             <b className="text-[18px]">{apt}</b>
             {p && (
               <span className="ml-2 text-[14px] opacity-80">
-                {k + 1} / {n} · {hhmm(p.at)} {p.kind === "arrive" ? "도착 사진" : "추가 사진"}
+                {k + 1} / {n} · {hhmm(p.at)} {p.kind === "arrive" ? "도착 사진" : p.kind === "weigh" ? "계근표 사진" : "추가 사진"}
               </span>
             )}
           </p>

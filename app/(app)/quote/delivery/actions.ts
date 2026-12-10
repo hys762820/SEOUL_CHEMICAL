@@ -17,7 +17,7 @@ import { deleteMyExcel, myExcelStamp, readMyExcel, saveMyExcel, setMyExcelView, 
 import { readLockRows, writeLockRows } from "./_lib/lock-rows-db";
 import { readFreight, writeFreight } from "./_lib/freight-db";
 import { readLineDepots, writeLineDepots } from "./_lib/line-depots-db";
-import type { LineDepotChange, LineDepots } from "./_lib/line-depots";
+import type { LastDepots, LineAuto, LineDepotChange, LineDepots } from "./_lib/line-depots";
 import { readPlaceSetting, writePlaceSetting } from "./_lib/place-check-db";
 import type { PlaceSetting } from "./_lib/place-check";
 import { readDepots, removeDepotRow, writeDepot } from "./_lib/depot-db";
@@ -521,10 +521,10 @@ export async function saveFreight(date: string, truckId: string, amount: number 
 }
 
 /** 배차 계획 '출고 창고': 품목별 창고 전부 */
-export async function loadLineDepots(): Promise<{ ok: true; map: LineDepots } | { ok: false; error: string }> {
+export async function loadLineDepots(): Promise<{ ok: true; map: LineDepots; auto: LineAuto; last: LastDepots } | { ok: false; error: string }> {
   await requireAllowedUser();
   try {
-    return { ok: true, map: await readLineDepots() };
+    return { ok: true, ...(await readLineDepots()) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "출고 창고를 읽지 못했습니다" };
   }
@@ -536,7 +536,7 @@ export async function saveLineDepots(changes: LineDepotChange[]): Promise<{ ok: 
   try {
     if (!Array.isArray(changes)) throw new Error("값이 올바르지 않습니다");
     await writeLineDepots(
-      changes.map((c) => ({ quoteNo: String(c.quoteNo ?? ""), lineKey: String(c.lineKey ?? ""), depotId: c.depotId ? String(c.depotId) : null })),
+      changes.map((c) => ({ quoteNo: String(c.quoteNo ?? ""), lineKey: String(c.lineKey ?? ""), depotId: c.depotId ? String(c.depotId) : null, auto: c.auto === true })),
       user.email ?? "",
     );
     return { ok: true };

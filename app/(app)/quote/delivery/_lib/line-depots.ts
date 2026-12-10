@@ -54,8 +54,34 @@ export function setLineDepot(map: LineDepots, o: OrderRow, depotId: string | nul
   return next;
 }
 
-/** 저장할 바뀐 줄 (DB 로 보낼 것) */
-export type LineDepotChange = { quoteNo: string; lineKey: string; depotId: string | null };
+/** 저장할 바뀐 줄 (DB 로 보낼 것). auto: 지난번 창고로 자동으로 채운 줄 */
+export type LineDepotChange = { quoteNo: string; lineKey: string; depotId: string | null; auto?: boolean };
+
+/** 자동으로 채운 줄 (견적번호 → 품목 키 → true). 화면에 '지난번 창고'로 보여 확인하게 한다 */
+export type LineAuto = Record<string, Record<string, true>>;
+
+/** 품목 키 → 지난번(가장 최근에) 그 품목을 보낸 창고 */
+export type LastDepots = Record<string, string>;
+
+/** 이 줄이 자동으로 채운 줄인가 */
+export const isAutoLine = (auto: LineAuto, o: OrderRow) => !!auto[quoteOf(o)]?.[lineKey(o)];
+
+/**
+ * 지난번 창고로 채울 줄: 창고를 안 고른 줄 중 같은 품목 · 규격을 전에 보낸 창고가 있는 줄 (지운 창고는 뺀다).
+ * 창고 id → 그 창고로 채울 줄들
+ */
+export function autoFillLines(map: LineDepots, last: LastDepots, stops: Stop[], depotIds: Set<string>, skip: (s: Stop) => boolean): Record<string, { stopId: string; row: number }[]> {
+  const out: Record<string, { stopId: string; row: number }[]> = {};
+  for (const s of stops) {
+    if (skip(s)) continue;
+    for (const o of s.orders) {
+      if (lineDepotOf(map, o, depotIds, s.orders)) continue;
+      const id = last[lineKey(o)];
+      if (id && depotIds.has(id)) (out[id] ??= []).push({ stopId: s.id, row: o.row });
+    }
+  }
+  return out;
+}
 
 /** 그날 가장 많이 (무게로) 싣는 창고: 거리표 · 묶기 기준 */
 export function mainDepotId(map: LineDepots, stops: Stop[], depotIds: Set<string>): string | undefined {

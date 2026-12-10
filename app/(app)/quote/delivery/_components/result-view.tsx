@@ -2,7 +2,7 @@
 
 import { tripLabel } from "../_lib/trip-label";
 import { useMemo, useState } from "react";
-import { canCarry, fromMinutes, soloOfTrip, timeline, type Rest } from "../_lib/dispatch";
+import { canCarry, fromMinutes, soloLabel, soloOfTrip, timeline, type Rest } from "../_lib/dispatch";
 import { restNote } from "../_lib/rest-note";
 import { formatKg } from "../_lib/stops";
 import { windowLabel, type TimeWindow } from "../_lib/time-window";
@@ -25,7 +25,7 @@ import { badge, btn, VEHICLE_COLORS, rowToggle } from "./ui";
 /** 기사 이름에 마우스를 올리면: 차량번호 · 차 크기 · 전화 (기사 관리에 적어 둔 것) */
 function driverTip(driver?: Driver): string {
   if (!driver) return "기사 관리에 없는 기사";
-  return [driver.vehicleNo, vehicleLine(driver), driver.phone?.trim() && `☎ ${driver.phone}`].filter(Boolean).join(" · ") || "차량 정보 없음";
+  return [driver.vehicleNo, vehicleLine(driver), driver.phone?.trim() && driver.phone].filter(Boolean).join(" · ") || "차량 정보 없음";
 }
 
 /** 이보다 오래 기다릴 때만 '⏳ N분 대기'를 보인다 */
@@ -195,7 +195,7 @@ export function ResultView({
                 onFocus(active ? null : v.id);
               }}
               title={active ? "누르면 전체 운행 보기" : "누르면 지도에 이 운행만"}
-              className={`cursor-pointer rounded-lg border p-3 ${v.locked ? "bg-[#f3fbf6]" : "bg-white"} ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : v.locked ? "border-[#9fd8b4]" : "border-line"} ${solo ? "border-l-[5px] border-l-[#c2410c]" : ""}`}
+              className={`cursor-pointer rounded-lg border p-3 ${v.locked ? "bg-[#f3fbf6]" : "bg-white"} ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : v.locked ? "border-[#9fd8b4]" : "border-line"} ${solo === "관공서" ? "border-l-[5px] border-l-brand-navy" : solo ? "border-l-[5px] border-l-[#c2410c]" : ""}`}
             >
               {/* 머리줄: ● 기사(누르면 바꾸기) · N노선 · 표시 | [확정]. 차량번호·차 크기·전화는 마우스를 올리면 */}
               <div className="flex flex-wrap items-center gap-2">
@@ -226,8 +226,8 @@ export function ResultView({
                 {v.locked && <span className={badge.ok}>확정</span>}
                 {v.edited && <span className={badge.differ}>수정함</span>}
                 {solo && (
-                  <span className={badge.solo} title="지하(또는 메모에 독차)라 다른 곳과 섞지 않고 혼자 갑니다">
-                    지하 · 독차
+                  <span className={solo === "관공서" ? badge.gov : badge.solo} title={solo === "관공서" ? "관공서: 혼자 가는 운행, 큰 차(25톤) 기사님만" : "지하(또는 메모에 독차)라 다른 곳과 섞지 않고 혼자 갑니다"}>
+                    {soloLabel(solo)}
                   </span>
                 )}
                 {(["excel", "history"] as const).map((from) => {
@@ -299,7 +299,7 @@ export function ResultView({
                       </span>
                     ) : (
                       <b className="ml-1.5 text-[#b42318]" title="차 톤수의 110%를 넘으면 과적이에요. 다른 차로 나누세요">
-                        ⚠ 과적 {formatKg(v.loadKg - cap)} 초과
+                        과적 {formatKg(v.loadKg - cap)} 초과
                       </b>
                     ))}
                 </span>
@@ -315,9 +315,7 @@ export function ResultView({
                 {prevT && (
                   <li className="flex items-center gap-2 rounded bg-canvas px-1 py-1 text-[12px] text-muted tabular-nums">
                     <span className="w-[38px] shrink-0">{fromMinutes(prevT.back)}</span>
-                    <span className="w-5 shrink-0 text-center" aria-hidden>
-                      ☕
-                    </span>
+                    <span className="w-5 shrink-0 text-center" aria-hidden />
                     <span>
                       창고에서 <b className="text-ink">{restAtDepot ? "상차·휴식" : "상차"}</b> {durLabel(leaveMin - prevT.back)}
                       {restAtDepot && note && <span className="ml-1 font-semibold text-[#b54708]">· {note}</span>}
@@ -331,9 +329,7 @@ export function ResultView({
                   return (
                     <li key={`depot-${d.id}`} className="flex items-center gap-2 rounded bg-canvas px-1 py-1 tabular-nums">
                       <span className="w-[38px] shrink-0 text-muted">{at != null ? fromMinutes(at) : ""}</span>
-                      <span className="w-5 shrink-0 text-center" aria-hidden>
-                        🏭
-                      </span>
+                      <span className="w-5 shrink-0 text-center" aria-hidden />
                       {i === 0 && depots.length > 1 ? (
                         <select
                           className="min-w-0 rounded border border-line bg-white px-1 py-0.5 text-[12.5px] font-semibold text-ink disabled:opacity-60"
@@ -359,14 +355,15 @@ export function ResultView({
                             {seqs.map(circled).join("")} 싣기
                           </span>
                         )}
-                        {notes.map((n, k) =>
+                        {/* 출발 창고의 '대기'는 창고 열기 전이라 늦게 떠나는 것뿐이라 안 적는다 (들르는 창고 대기 · 마감만) */}
+                        {notes.filter((n) => i > 0 || n.kind !== "wait").map((n, k) =>
                           n.kind === "closed" ? (
                             <b key={k} className="text-[#b42318]" title={`${fromMinutes(n.until)} 상차 마감 지남 (${fromMinutes(n.at)} 도착 예정, ${n.min}분 늦음)`}>
-                              ⚠ 마감
+                              마감
                             </b>
                           ) : (
                             <span key={k} className="text-[#b54708]" title={`${fromMinutes(n.until)}부터 상차라 ${n.min}분 기다려요`}>
-                              ⏳{n.min}분
+                              {n.min}분 대기
                             </span>
                           ),
                         )}
@@ -460,7 +457,7 @@ export function ResultView({
                               lateMin={t.late[i]}
                             />
                           )}
-                          {t.wait[i] > WAIT_SHOW_MIN && <span className="ml-1 text-[#8a5a00]">⏳{t.wait[i]}분 대기</span>}
+                          {t.wait[i] > WAIT_SHOW_MIN && <span className="ml-1 text-[#8a5a00]">{t.wait[i]}분 대기</span>}
                         </span>
                       </div>
                       {t.rest?.afterStop === i && (
@@ -513,7 +510,7 @@ export function ResultView({
                 })()}
                 <li className="flex items-center gap-2 border-t border-line-soft px-1 pt-1.5 text-[12px] text-muted tabular-nums">
                   <span className="w-[38px] shrink-0">{fromMinutes(home ? endAt : t.back)}</span>
-                  <span className="w-5 shrink-0 text-center">{home ? "🏠" : "↩"}</span>
+                  <span className="w-5 shrink-0 text-center">{home ? "" : "↩"}</span>
                   {home ? "배송 끝 · 퇴근" : `${v.end?.name ?? "창고"} ${v.end && v.depot && v.end.id !== v.depot.id ? "도착" : "복귀"}`}
                   {sc?.afterRest && !home && (
                     <span>

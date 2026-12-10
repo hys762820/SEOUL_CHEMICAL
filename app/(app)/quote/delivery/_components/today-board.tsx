@@ -14,7 +14,7 @@ import { OFFICE_CHANNEL, OFFICE_EVENT } from "../_lib/office-channel";
 import { ackPlaceCheck, loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
 import { distText } from "../_lib/place-check";
 import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
-import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
+import { driverLinkBase, driverPath, linkMessage, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
 
 import { boardLine, type BoardLine, type Dot } from "../_lib/driver-board";
 import { PhotoButton } from "./photo-viewer";
@@ -120,7 +120,6 @@ export function TodayBoard({
   const [notiOn, setNotiOn] = useState(false);
   // 기사마다 가야 할 곳을 처음부터 다 펼쳐 둔다. 접은 기사만 기억
   const [closedKeys, setClosedKeys] = useState<string[]>([]);
-  const [msgsOpen, setMsgsOpen] = useState(false);
   const [alertWho, setAlertWho] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
   const lastSeen = useRef<number | null>(null);
@@ -315,6 +314,12 @@ export function TodayBoard({
   }
 
   /** 기사 하루 링크 다시 복사 (잃어버렸다고 할 때) */
+  /** [기사 화면 보기]: 기사님이 실제로 받는 하루 링크로 연다 (오늘 일정 · 운행 여러 개 그대로). 못 만들면 이 운행 링크 */
+  async function previewDay(g: Group) {
+    const r = g.truckId ? await makeDayLink(date, g.truckId).catch(() => null) : null;
+    setPreview(driverPath(r && r.ok ? r.token : g.cur.token));
+  }
+
   async function copyDayLink(g: Group) {
     if (!g.truckId) return setNotice("기사 정보가 없습니다");
     const r = await makeDayLink(date, g.truckId);
@@ -377,7 +382,7 @@ export function TodayBoard({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="alertdialog" aria-modal="true" aria-labelledby="place-title">
           <div className="w-full max-w-[520px] rounded-2xl border-4 border-[#e03131] bg-white p-6 shadow-2xl">
             <h2 id="place-title" className="m-0 flex items-center gap-2 text-[20px] font-extrabold text-[#b42318]">
-              ⚠ 도착 위치가 주소와 다릅니다
+              도착 위치가 주소와 다릅니다
             </h2>
             <ul className="mt-4 mb-0 max-h-[50vh] list-none space-y-2 overflow-auto p-0">
               {state!.placeAlerts.map((a) => (
@@ -414,7 +419,7 @@ export function TodayBoard({
         <div className="mb-3 rounded-lg border-2 border-[#f5b48a] bg-[#fff4ed] px-4 py-2.5 text-[13.5px]" role="alert">
           {changedByDriver.map((a) => (
             <p key={a.id} className="m-0 flex flex-wrap items-center gap-2 py-0.5">
-              <b className="text-[#9a3412]">🔔 {t(a.at)}</b>
+              <b className="text-[#9a3412]">{t(a.at)}</b>
               <span className={a.text.includes("약속 놓칠 수 있음") ? "font-bold text-[#b42318]" : "font-semibold text-ink"}>{a.text}</span>
               <button type="button" className={`${btn.small} ml-auto`} onClick={() => ackIds([a.id])}>
                 확인
@@ -451,7 +456,7 @@ export function TodayBoard({
                 onCancel={cancelStop}
                 onFinishAll={finishAll}
                 onCopyLink={() => void copyDayLink(g)}
-                onPreview={() => setPreview(driverPath(g.cur.token))}
+                onPreview={() => void previewDay(g)}
               />
             ))}
             {!groups.length && <p className="py-10 text-center text-[14px] font-semibold text-[#1e7a3c]">{dayWord} 운행이 모두 끝났습니다.</p>}
@@ -465,12 +470,12 @@ export function TodayBoard({
             )}
           </div>
 
-          {/* 알림 (늘 보임) · 보낸 문자 (접힘) */}
+          {/* 기사님 알림 (보낸 문자 칸은 없앰 2026-12-10) */}
           <div className="flex min-h-0 flex-col gap-3">
             <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-line p-3">
               <h3 className="m-0 mb-2 flex items-center gap-2 text-[14px] font-bold text-ink">
                 기사님 알림
-                {warnOpen.length > 0 && <span className={badge.blocked}>⚠ {warnOpen.length}</span>}
+                {warnOpen.length > 0 && <span className={badge.blocked}>알림 {warnOpen.length}</span>}
                 {all.length > 1 && (
                   <select className="ml-auto max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-[12px] font-normal" value={alertWho} onChange={(e) => setAlertWho(e.target.value)} aria-label="기사별">
                     <option value="">모든 기사</option>
@@ -499,28 +504,6 @@ export function TodayBoard({
                 })}
                 {!state.alerts.length && <p className="py-4 text-center text-[12.5px] text-muted">아직 알림이 없습니다. 기사님이 출발·도착·완료를 누르면 여기에 뜹니다.</p>}
               </div>
-            </div>
-            <div className={`flex flex-col rounded-lg border border-line px-3 py-2 ${msgsOpen ? "max-h-[45%] min-h-0" : ""}`}>
-              <button type="button" className="flex w-full cursor-pointer items-center gap-2 text-left text-[13px] font-bold text-ink" onClick={() => setMsgsOpen(!msgsOpen)} aria-expanded={msgsOpen}>
-                <span className="text-faint">{msgsOpen ? "▾" : "▸"}</span>
-                보낸 문자
-                <span className={badge.neutral}>{state.messages.length}건</span>
-              </button>
-              {msgsOpen && (
-                <div className="mt-1.5 min-h-0 flex-1 overflow-y-auto">
-                  {state.messages.map((m) => (
-                    <div key={m.id} className="border-t border-dashed border-line-soft py-1.5 text-[12px]">
-                      <span className="text-muted tabular-nums">{t(m.at)}</span> <span className={badge.neutral}>{MSG_KIND_LABEL[m.kind]}</span>{" "}
-                      {m.channel === "mock" ? <span className={badge.differ}>모의</span> : m.ok ? <span className={badge.ok}>보냄</span> : <span className={badge.blocked}>실패</span>}{" "}
-                      <span className="text-muted">
-                        {links.find((l) => l.token === m.token)?.driver} → {m.toLabel}
-                      </span>
-                      <div className="mt-0.5 whitespace-pre-line text-ink">{m.text}</div>
-                    </div>
-                  ))}
-                  {!state.messages.length && <p className="py-3 text-center text-[12.5px] text-muted">없음</p>}
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -574,7 +557,7 @@ function DriverRow({
   const last = g.trips[g.trips.length - 1];
   // 처음엔 지금 하는 운행만, [전체 운행 보기]를 누르면 그날 운행 모두
   const [allTrips, setAllTrips] = useState(false);
-  const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "⚠ 보낸 뒤 운행 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `⚠ 알림 ${g.warn}건`) : null;
+  const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "보낸 뒤 운행 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `알림 ${g.warn}건`) : null;
   // 문제 있는 기사는 테두리를 굵게 (빨강 · 노랑)
   const frame = g.level === "red" ? "border-2 border-[#e03131]" : g.level === "yellow" ? "border-2 border-[#e0a100]" : "border border-line";
   return (
@@ -629,7 +612,7 @@ function DriverRow({
         {/* 문제 있을 때만 오른쪽 빨간 글자 */}
         {problem && (
           <span className="ml-auto min-w-0 truncate text-right text-[14.5px] font-bold text-[#b42318]" title={g.line.status.kind === "overdue" ? g.line.where : undefined}>
-            {g.line.status.kind === "overdue" ? `⚠ ${g.line.where}` : problem}
+            {g.line.status.kind === "overdue" ? g.line.where : problem}
           </span>
         )}
       </div>
@@ -637,7 +620,7 @@ function DriverRow({
       {open && (
         <div className="border-t border-line-soft px-4 pt-2.5 pb-3">
           <div className="mb-2 flex flex-wrap items-center gap-2 text-[14.5px]">
-            {g.phone && <span className="font-semibold text-ink tabular-nums">☎ {g.phone}</span>}
+            {g.phone && <span className="font-semibold text-ink tabular-nums">{g.phone}</span>}
             {!g.cur.hasPhone && <span className="text-[14px] text-[#8a5a00]">휴대폰 없음 · 확인 없이 열리는 링크</span>}
             {g.changed && (
               <span className="font-semibold text-[#b42318]">
@@ -768,8 +751,7 @@ function StopsTable({
         {/* '○○ 창고에서 출발' (여러 곳이면 'A ① → B ②에서 싣고 출발', 창고마다 싣는 배달지 번호) */}
         {l.loads.length > 0 && (
           <span className="text-[14px] tabular-nums">
-            🏭{" "}
-            {l.loads.map((p, i) => (
+                        {l.loads.map((p, i) => (
               <Fragment key={i}>
                 {i > 0 && " → "}
                 <b className="text-ink">{p.name}</b>

@@ -245,7 +245,7 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     tick(r, ctxAt(at(8, 16))); // 30분 전 문자 등은 여기서 끝냄
     const c = ctxAt(at(9, 6)); // 도착 + 하차 35분 + 15분 = 09:05 지남
     tick(r, c);
-    expect(c.fx.alerts.map((a) => a.text)).toEqual(["⚠ 기사A · A-1단지 출발 버튼 없음 (도착 후 51분)"]);
+    expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-1단지 출발 버튼 없음 (도착 후 51분)"]);
   });
 
   it("다음 대기 배송지", () => {
@@ -310,7 +310,7 @@ describe("자동 완료", () => {
     const c = ctxAt(at(9, 1), samples);
     handle(r, "nav", 2, null, "driver", c);
     expect(r.stops[0].doneAuto).toBe(true);
-    expect(c.fx.alerts.map((a) => a.text)).toEqual(["⚠ 기사A · A-1단지 자동 완료 (버튼 없이 다음 배송지 안내 시작)", "기사A · A-1단지 → A-2단지 이동 (09:13 도착 예정)"]);
+    expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-1단지 자동 완료 (버튼 없이 다음 배송지 안내 시작)", "기사A · A-1단지 → A-2단지 이동 (09:13 도착 예정)"]);
     expect(c.fx.messages.map((m) => m.kind)).toEqual(["done"]);
     expect(c.fx.events.map((e) => [e.type, e.actor])).toEqual([
       ["nav", "driver"],
@@ -330,7 +330,7 @@ describe("늦음 경고와 30분 전 문자 (tick)", () => {
     expect(c.fx.alerts).toEqual([]);
     c = ctxAt(at(8, 31));
     tick(r, c);
-    expect(c.fx.alerts.map((a) => a.text)).toEqual(["⚠ 기사A · A-1단지 도착 버튼 없음 (예정 08:15, 16분 지남)"]);
+    expect(c.fx.alerts.map((a) => a.text)).toEqual(["기사A · A-1단지 도착 버튼 없음 (예정 08:15, 16분 지남)"]);
     c = ctxAt(at(8, 40));
     tick(r, c);
     expect(c.fx.alerts).toEqual([]);
@@ -385,7 +385,7 @@ describe("못 내림과 문구", () => {
     const r = route();
     const c = ctxAt(at(10, 52));
     handle(r, "fail", 3, "관리소 부재", "office", c);
-    expect(c.fx.alerts[0]).toEqual({ at: at(10, 52), level: "warn", text: "⚠ 기사A · A-3단지 못 내림 (관리소 부재)" });
+    expect(c.fx.alerts[0]).toEqual({ at: at(10, 52), level: "warn", text: "기사A · A-3단지 못 내림 (관리소 부재)" });
     expect(r.departedAt).toBeNull();
   });
   it("전날 안내와 받침", () => {
