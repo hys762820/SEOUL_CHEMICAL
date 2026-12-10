@@ -99,6 +99,8 @@ export function LawGroupDetail({ g, today, showHistory = true }: { g: LawGroup; 
                   </a>,
                 ]}
               />
+              {/* 107단계: 최근 공포 판이 아직 시행 전이면 지금 시행 중인 판 한 줄 */}
+              {m.inForce && <p className="mt-0.5 text-[12.5px] text-ink">{dotDates(m.inForce)}</p>}
             </div>
             <div />
             <DateCell

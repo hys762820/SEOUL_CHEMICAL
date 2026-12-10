@@ -21,6 +21,7 @@ import type { LawItems } from "../_lib/change-words";
 import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
 import { billProgressParts } from "../_lib/bill-view";
+import { versionPairLabels } from "../_lib/law-in-force";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { changeInfo } from "./change-info";
@@ -151,6 +152,8 @@ export function ChangeDetailBody({
   pending?: boolean; // 원문 글을 읽는 중
 }) {
   const info = changeInfo(c, today);
+  // 107단계: 국내 법령 판 줄(매일 비교 "개정"·올해 이력 "[과거 이력] 개정")만 칸 이름을 바꾼다
+  const lawPair = c.source === "law" && (c.field === "개정" || c.field === "[과거 이력] 개정") ? versionPairLabels(c.beforeValue, c.afterValue) : null;
   const failed = !pending && (detail == null || !detail.ok);
   // 원문 링크: 줄의 원문 링크 + 상세의 링크(같은 주소는 한 번)
   const links = [...(sourceLink ? [sourceLink] : []), ...(detail?.ok ? detail.links : [])].filter(
@@ -221,6 +224,13 @@ export function ChangeDetailBody({
         // 95단계: 국회 본회의 가결 줄은 "변경 전 → 변경 후" 대신 법률안 진행(의안명·제안자·진행·공포) + 안내 한 줄
         <DetailSection title="법률안 진행">
           <BillProgress c={c} bill={pending ? undefined : detail?.ok ? (detail.bill ?? null) : null} view={view} />
+        </DetailSection>
+      ) : lawPair ? (
+        // 107단계: 국내 법령 판 줄은 "바로 앞 공포 판 → 이번 공포 판"(같은 날 공포면 한 줄 안내) + "지금 시행 중" 한 줄(상세를 읽은 뒤, 못 고르면 숨김)
+        <DetailSection title={`${lawPair.before} → ${lawPair.after}`}>
+          <BeforeAfter c={c} labels={lawPair} />
+          {lawPair.note && <p className="mt-1.5 text-[12.5px] text-ink">{lawPair.note}</p>}
+          {detail?.ok && detail.inForce && <p className="mt-1.5 text-ink">{prettyDates(detail.inForce)}</p>}
         </DetailSection>
       ) : (
         <DetailSection title="변경 전 → 변경 후">
@@ -355,7 +365,7 @@ function BillProgress({ c, bill, view }: { c: ChangeRow; bill: ChangeDetail["bil
         {row("진행", prettyDates(progress || "-"))}
         {row("공포", promulgated)}
       </dl>
-      <p className="mt-2 text-[12.5px] text-muted">법 내용은 공포되면 아래 &lsquo;이 법률의 지금 판&rsquo;에 새 판으로 나오고, 변경 내역에도 따로 한 줄 생겨요.</p>
+      <p className="mt-2 text-[12.5px] text-muted">법 내용은 공포되면 아래 &lsquo;이 법률의 최근 공포 판&rsquo;에 새 판으로 나오고, 변경 내역에도 따로 한 줄 생겨요.</p>
     </>
   );
 }
@@ -364,7 +374,7 @@ function BillProgress({ c, bill, view }: { c: ChangeRow; bill: ChangeDetail["bil
  * 변경 전 → 변경 후(2026-12-04 "바뀌기 전 → 바뀐 뒤"에서 바꿈). 저장된 값 그대로(우리가 요약하지 않음).
  * 긴 값(120자 넘음): 값 변경은 빠진 줄/추가 줄만 + [전체 보기], 추가·삭제는 [전체 보기]로 원문 전체(line-diff.ts, 메일과 같은 함수).
  */
-function BeforeAfter({ c }: { c: ChangeRow }) {
+function BeforeAfter({ c, labels }: { c: ChangeRow; labels?: { before: string; after: string } }) {
   const long = isLong(c.beforeValue, c.afterValue);
   const box = (label: string, value: string | null, white: boolean) =>
     value == null ? null : (
@@ -375,8 +385,8 @@ function BeforeAfter({ c }: { c: ChangeRow }) {
     );
   const both = (
     <div className="grid gap-2 md:grid-cols-2">
-      {box("변경 전", c.beforeValue, false)}
-      {box("변경 후", c.afterValue, true)}
+      {box(labels?.before ?? "변경 전", c.beforeValue, false)}
+      {box(labels?.after ?? "변경 후", c.afterValue, true)}
     </div>
   );
   if (!long) return both;

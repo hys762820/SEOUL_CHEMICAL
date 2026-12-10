@@ -4,6 +4,7 @@
 // 국가법령정보 OC는 서버에서만 쓰고, 돌려주는 것은 원문 글 몇 줄과 OC 없는 공개 주소뿐이다(오류 원문도 돌려주지 않는다).
 // Next.js 16 Server Action: 브라우저에서 startTransition 안에서 부른다(app/02-guides/server-actions.md).
 
+import { inForceText, inForceVersion } from "./law-in-force";
 import { DESIGNATION_BROAD_FIELD } from "./chem-broad";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -44,6 +45,8 @@ export type ChangeDetail = {
   bill?: { promulgatedOn: string | null; matched: boolean; changeId: number | null } | null;
   /** 법령 "개정" 줄(95단계): 공포일·법률 이름이 같은 국회 법률안(의안명, 가결 줄 번호·의안 상세 주소) */
   lawBills?: { billName: string; changeId: number | null; url: string }[];
+  /** 107단계: 국내 법령 판 줄의 "지금 시행 중: 공포 … 제…호 / 시행 …"(같은 법령 판 줄들 중 시행일이 오늘 이전인 가장 늦은 판). 못 고르면 null */
+  inForce?: string | null;
 };
 
 const REASON_LINES = 5;
@@ -89,6 +92,20 @@ function toId(value: unknown): number {
   const id = Number(value);
   if (!Number.isInteger(id) || id <= 0) throw new Error("잘못된 요청입니다.");
   return id;
+}
+
+/** 107단계: 같은 법령의 판 글자(변경 내역 판 줄의 전·후 값, regulation_law_versions 지금 판)에서 오늘 시행 중인 판 글자 */
+async function inForceOfLaw(db: ReturnType<typeof createSupabaseAdminClient>, lawName: string): Promise<string | null> {
+  const [ch, lv] = await Promise.all([
+    db.from("regulation_changes").select("before_value, after_value").eq("source", "law").in("field", LAW_VERSION_FIELDS).eq("name_ko", lawName).limit(500),
+    db.from("regulation_law_versions").select("kind, promulgated_on, promulgation_no, revision_type, effective_on").eq("name", lawName).eq("is_active", true).limit(5),
+  ]);
+  const texts = (ch.data ?? []).flatMap((r) => [r.before_value as string | null, r.after_value as string | null]);
+  for (const v of lv.data ?? [])
+    texts.push(`${v.kind === "admrul" ? "발령" : "공포"} ${day10(v.promulgated_on) ?? "날짜 없음"}${v.promulgation_no ? ` 제${v.promulgation_no}호` : ""}${v.revision_type ? ` (${v.revision_type})` : ""}${v.effective_on ? ` / 시행 ${day10(v.effective_on)}` : ""}`);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const v = inForceVersion(texts, today);
+  return v ? inForceText(v) : null;
 }
 
 export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
@@ -209,6 +226,8 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
   const parts = parseLawVersionText(row.afterValue);
   // 95단계: 법률 "개정" 줄이면 공포일·법률 이름이 같은 국회 법률안(가결 줄과 서로 연결). 타법개정 판은 다른 법 때문이라 붙이지 않는다
   if (LAW_VERSION_FIELDS.includes(row.field) && kind === "law" && !/^타법/.test(parts?.revisionType ?? "")) out.lawBills = await billsOfVersion(db, name, parts?.promulgatedOn ?? row.revisedOn);
+  // 107단계: 지금 시행 중인 판(같은 법령의 판 줄 전·후 값 + 지금 판 표). 읽기 실패는 줄 없이
+  if (LAW_VERSION_FIELDS.includes(row.field) && name) out.inForce = await inForceOfLaw(db, name).catch(() => null);
   if (watch?.appliesNote) out.appliesNote = appliesNoteText(watch.appliesNote, await loadCommonAppliesItems(db));
   if (name === HS_TABLE_RULE) out.hint = HS_TABLE_RULE_NOTICE;
   if (parts?.no && parts.promulgatedOn) {

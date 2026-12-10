@@ -424,7 +424,7 @@ export function ChangesTab({
   const lawExtra =
     sel && selGroup ? (
       <section className="mt-6 border-t border-line pt-4">
-        <p className="mb-2 text-[12px] font-bold text-ink">{sel.field === "국회 본회의 가결" ? "이 법률의 지금 판" : "감시 중인 법령 묶음 · 지금 판"}</p>
+        <p className="mb-2 text-[12px] font-bold text-ink">{sel.field === "국회 본회의 가결" ? "이 법률의 최근 공포 판" : "감시 중인 법령 묶음 · 최근 공포 판"}</p>
         <LawGroupDetail g={selGroup} today={today} showHistory={false} />
       </section>
     ) : sel && laws?.antidumping && isAd(sel) ? (
