@@ -286,10 +286,27 @@
   - **개발 DB 시험(2026-12-11, 승인 받음)**: "시험품목-A1"(가짜 CAS 999999-90-5, HS 2827391000) → 품목 30번. public.ts 함수 + 환경설정 `loadTopicItems` 로 확인(로그인·refresh 빼고 같은 길).
     추가(세관장확인 1줄·화학 정보 5줄, 화학 전반 다시 맞추기 dry-run 0 = 실제 0) → 알림 끄기·같은 값 다시 끄기("이미 그 상태")·켜기 → 빼기(다시 빼기·기본 품목 빼기 거절). 환경설정 화면에 추가 품목·뺄 수 있음·HS 보기 전용으로 보였고, 뺀 뒤 사라짐.
     남은 줄: `regulation_custom_items` 꺼진 1(30번), `regulation_customs_requirements` 꺼진 1, `regulation_chem_facts` 꺼진 5, `regulation_item_setting_log` 4(추가·끄기·켜기·빼기), `regulation_item_settings` 0. `settings_toggles` 규제 1줄은 그대로(아직 지우지 않음).
-    주의: 빼기(`removeItem`)는 화학 전반 다시 맞추기로 채운 `item_nos` 를 되돌리지 않는다(이번엔 0줄이라 영향 없음).
+    주의: 빼기(`removeItem`)는 화학 전반 다시 맞추기로 채운 `item_nos` 를 되돌리지 않는다(이번엔 0줄이라 영향 없음) → 3번에서 고침.
     주의: develop 의 minji 커밋 e2cebd0(settings `public.ts` 뉴스 연동, `settings.md` "뉴스 연동" 절)이 이 브랜치에 아직 없다. 합칠 때 `settings.md` 의 "뉴스·입찰은 settings_toggles 에만" 문장을 뉴스 연동에 맞게 고쳐야 한다.
-  - **다음 순서**: (시험 품목 확인 끝) 3번 규제 탭 편집 칸 빼기
-    (items-tab 품목 추가 폼·품목 상세 알림 스위치·[빼기] 버튼 → "환경설정(왼쪽 아래 톱니) › 규제" 안내, 알림 받는 사람·HS 목록 올리기는 규제 탭에 남김).
+  - 병합: 사용자가 2번을 커밋(dd3c9fc)하고 develop 을 합침(9874928, e2cebd0 포함). `settings.md` 의 "뉴스·입찰은 settings_toggles 에만" 문장을 뉴스 연동(getNewsSettings, 뉴스 쪽 연결은 아직 주석)에 맞게 고침.
+  - **3번(2026-12-11) 규제 탭 편집 칸 빼기와 정리**
+    - 화면: 현재 적용 규제 탭의 [+ 품목 추가] 칸, 품목 상세 메일 알림 스위치, 추가 품목 [빼기]를 없앴다. 그 자리에 "품목 추가·알림 설정은 환경설정(왼쪽 아래 톱니) › 규제에서 해요" 한 줄
+      (목록 위 검색 줄 아래, 품목 상세 오른쪽 위). 품목 상세는 "메일 알림 · 받음/끔(· 현재 모의 발송)" 읽기만. 알림 받는 사람 탭·HS 목록 올리기·접힌 "조회 설정·기록"은 그대로.
+    - 지운 파일: `_components/add-item-form.tsx`, `_components/remove-item-button.tsx`, `_lib/item-actions.ts`(규제 탭 서버 동작 6개). 지운 함수: `AlertSwitch`, `OverseasNamePreview`.
+      `ITEM_USES` 는 custom-items.ts 안에서만 씀(내보내지 않음). public.ts 함수 7개와 공통 함수(item-manage.ts previewItem·addItem 포함)는 남김.
+    - 빼기 정리: 다시 맞추기(`broad-rematch.ts applyBroadRematch`)가 고치기 전에 기록표에 "화학 전반 맞추기" 한 줄(before_value = 고친 줄 표·id·원래 matched_terms JSON)을 남긴다.
+      기록을 못 남기면 고치지 않는다(품목 추가는 그대로, "다음 매일 확인부터" 안내). 빼면(`item-manage.ts removeCustomItem` → `undoBroadRematch`) 이 기록으로 item_nos 에서 번호를 빼고,
+      비면 원래 matched_terms 로(다시 화학 전반 줄). 규칙은 `_lib/rematch-record.ts`(순수 함수). 매일 해외 확인의 이름 바뀐 품목 다시 맞추기(70단계)도 같이 기록(바꾼 사람 "매일 해외 확인").
+      110단계 전에 다시 맞춘 줄은 기록이 없어 되돌리지 않는다. "화학 전반 맞추기" 줄은 화면 기록(최근 5줄)·마지막 변경에는 보이지 않는다.
+    - **마이그레이션 `20261210172253_regulation_setting_log_rematch_action.sql`(기록표 action 에 "화학 전반 맞추기" 허용) — 2026-12-11 개발 DB 에 반영함.**
+      사용자 지시로 `npm run db:apply` 없이 이 파일 하나만 db-apply.mjs 와 같은 방법(트랜잭션 + `db_apply.migrations` 기록, tables 빈 목록, 시드 안 건드림)으로.
+      반영 전 미반영 파일은 이것 하나, 반영 뒤 허용 값에 "화학 전반 맞추기" 들어감, 남은 미반영 0. 다른 DB(운영 등)에 반영하기 전에는 기록이 실패해 품목 추가 때 다시 맞추기를 건너뛴다(품목 저장은 됨).
+    - 마지막 변경: `item-settings.ts loadLastChanges`(기록표 품목별 가장 최근 줄)를 먼저 보고, 없으면 설정표. 알림을 다시 켜 설정표 줄이 없어져도 환경설정 '마지막 변경'에 시각·사람이 보인다.
+    - 시험: `item-manage.test.ts` 16개(+5: 마지막 변경, 빼기 뒤 되돌리기·실패 안내·거절 때 안 함), `rematch-record.test.ts` 6개(새 파일).
+    - 확인(2026-12-11, DB 쓰기 없음): 개발 서버 `/regulation?tab=items&item=1` 200, 안내 줄 2곳, 스위치·[+ 품목 추가] 0, 알림 받는 사람·HS 목록 그대로.
+      환경설정 `loadTopicItems("regulation")` 28개(뺄 수 있음 0, HS 보기 전용), 1번 품목 마지막 변경 "2026-12-03 21:47 · dev@localhost"(전에는 빈칸).
+      vitest 98파일 914개, tsc·lint(규제·settings)·build 통과.
+  - **다음**: 환경설정에서 시험 품목으로 다시 맞추기·빼기 되돌리기 실제 확인(다시 맞출 줄이 있는 이름이어야 함, 2026-12-11 사용자 결정으로 이번엔 하지 않음).
 
 - **2026-12-11(109단계) 홈 규제 카드를 규제 화면과 같은 4개로**(규제 폴더만, 홈 파일 그대로 — 홈 쪽 고칠 것은 minji 에게 부탁)
   - 규제: `public.ts getRegulationSummary` 카드를 예전 3개(규제 변경·법령 변경·새 해외 문서, `SUMMARY_CARD_LINKS`)에서 규제 화면 맨 위 카드와 같은 4개
@@ -1194,7 +1211,7 @@
 - `?tab=items` 현재 적용 규제(`_components/items-tab.tsx`, 화면만 — 자료는 `loadItemDetails` 그대로).
   - 상세의 "세관장확인 (수입요건)": 넓은 화면(md 이상)은 표, 휴대폰 폭은 줄마다 세로로 쌓은 목록(법령 + 적용 여부 배지, 아래 HS 코드·기관·서류·적용 시작, 용도 질문).
     표가 560px 이상이라 390 폭에서 카드 끝에서 잘려 보였다(2026-12-04, 31단계 캡처: 5. 가성소다·19. 글리세린).
-  - 위 줄: 검색 칸(품명·CAS·HS 코드, `&q=`) + [찾기], 보기 전환 [목록] [한눈에 보기](눌린 쪽 채운 남색), 오른쪽 끝 [+ 품목 추가](동작 그대로).
+  - 위 줄: 검색 칸(품명·CAS·HS 코드, `&q=`) + [찾기], 보기 전환 [목록] [한눈에 보기](눌린 쪽 채운 남색), 오른쪽 끝 [+ 품목 추가](동작 그대로; 110단계 3번에 없앰 → 안내 한 줄, 환경설정 톱니 › 규제).
   - **목록 보기**(기본): 왼쪽(330px) 품목 목록 — 번호(작게) · 품명(15px 굵게) · 아래 CAS. 요건 배지와 맨 위 설명 줄은 없앴다(2026-12-02, 요건 수는 오른쪽 상세 카드에).
     "추가 품목"·"알림 꺼짐"·"HS 코드 확인 필요"는 작게. 고른 품목은 옅은 하늘색 바탕 + 왼쪽 남색 막대. 줄마다 링크라 키보드로 고른다.
     목록 상자의 아래 끝은 오른쪽 상세(맨 아래 "조회 설정·기록" 상자 포함, 접힌 상태 기준)의 아래 끝과 같다(같은 grid 줄로 늘어나는 겉 상자 + 안쪽 absolute).
@@ -1331,10 +1348,9 @@
 | `change-item.tsx` | 변경 내역 한 줄(관련 품목 태그 포함)과 자세히 보기 (클라이언트, 펼칠 때 `loadChangeDetail`) |
 | `applies-info.tsx` | "적용 여부" 칸 이름 옆 (i) 설명 상자 (클라이언트) |
 | `header-menu.tsx`, `item-select.tsx`, `item-multi-select.tsx` | 변경 내역·해외 규제 목록 위 메뉴 줄(전에는 머리줄) 거르기·정렬 선택 상자(해외 나라·품목은 여러 개 고르기 `multi`), 품목 탭 휴대폰 폭 품목 선택 상자, 변경 내역 품목 체크 목록 (클라이언트) |
-| `add-item-form.tsx`, `remove-item-button.tsx` | 품목 추가 칸(입력 → [확인] 미리보기 → [저장]), 추가 품목 [빼기](한 번 더 묻기) (클라이언트) |
 | `add-recipient-form.tsx` | 받는 사람 추가 칸 (클라이언트, `useActionState`) |
 | `applies-badge.tsx`, `view.ts` | 해당 여부 표시(색+모양), 주소(`?tab=`, `?item=`, `?view=`, `?soon=`, `?period=`, `?from=`, `?to=`, `?page=`)·날짜 도구(`shortDateTime` 등), 목록 칸 정의 |
-| `item-settings-panel.tsx` | 품목 상세의 알림 받기 스위치(`AlertSwitch`)와 접힌 "조회 설정·기록" 상자 (클라이언트) |
+| `item-settings-panel.tsx` | 품목 상세의 접힌 "조회 설정·기록" 상자(읽기만). 알림 스위치는 110단계 3번에 없앰(환경설정 톱니 › 규제) |
 | `notice-banners.tsx`, `banner-rules.ts` | 맨 위 안내 띠와 띄우는 규칙 |
 | `laws-tab.tsx`, `law-group-row.tsx` | 관련 법령 탭, 법령 묶음 한 줄과 펼침 (클라이언트) |
 | `notice-parts.tsx` | 입법예고·행정예고 조각: 상태 배지, 접힌 줄 "예고 중 · 의견 마감 D-N", 펼친 곳 예고 칸, 변경 내역 "예고" 줄, [자세히 보기] (클라이언트) |
@@ -1376,7 +1392,8 @@
 | `change-words.ts` | 바뀐 종류 말(신설/삭제/변경, 법령 "개정"), 관련 품목 표시 글자, 출처 이름(화면·메일 이름 한 곳)·공개 주소, 법령 판 글자 읽기. 화면·메일이 같이 씀 |
 | `law-items.ts` | 법령 → 관련 품목(번호, 이름, 이유). 아래 "관련 품목" 참고 |
 | `item-settings.ts` | 품목 설정: 지금 조회할 코드, 알림 꺼진 품목, HS 코드 점검, 코드 바꿀 때 "기준 다시 저장" |
-| `item-actions.ts` | 품목 탭의 서버 동작 (알림 받기, 품목 추가: 이름으로 찾기·HS 6자리로 찾기·미리보기·저장, 빼기). 모두 `requireAllowedUser()` 먼저 |
+| `item-manage.ts`, `item-manage-deps.ts` | 품목 관리 공통 함수(목록·알림·추가·빼기·찾기)와 실제 함수 묶음. public.ts → 환경설정 톱니 › 규제가 쓴다(110단계, 규제 탭 서버 동작 `item-actions.ts` 는 3번에 없앰) |
+| `rematch-record.ts` | 화학 전반 다시 맞추기 기록(기록표 "화학 전반 맞추기")과 빼기 때 되돌리기 규칙(110단계 3번) |
 | `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
 | `hs-codes-all.json` | HS 10자리 전체 목록 `[번호, 한글품목명, 8자리 상위 이름]`(같은 공개 자료, 적용 끝난 번호 뺌). 품목 추가의 "HS 6자리로 찾기"가 쓴다 |
 | `law-watch.ts` | 감시 법령 목록(설정): 법률 11 + 시행령 11 + 시행규칙 10 + 고시 4(세관장확인물품·전략물자수출입·비료 공정규격·식품첨가물 기준 규격, 2026-12-04) = 36건, 해당 여부와 설명(appliesNote) |
@@ -1452,7 +1469,7 @@ AGENTS.md "분야 사이 연결": 홈은 `_lib/public.ts` 함수만 불러 쓴�
 | 표 | 뜻 |
 | --- | --- |
 | `regulation_item_settings` | 품목마다 한 줄. `alerts_enabled`(알림 받기), `code_slots`(items.ts 후보마다 `{default 원래 코드, code 지금 코드, enabled 켜짐}`), `updated_at`, `updated_by`. 줄이 없거나 `code_slots`가 null이면 items.ts 기본값이다. 기본값으로 돌아가면 줄을 지운다 |
-| `regulation_item_setting_log` | 바꾼 기록: 언제, 누가, 품목, `코드 변경`·`코드 켜기`·`코드 끄기`·`알림 끄기`·`알림 켜기`·`원래대로`·`품목 추가`·`품목 빼기`, 전 → 후 |
+| `regulation_item_setting_log` | 바꾼 기록: 언제, 누가, 품목, `코드 변경`·`코드 켜기`·`코드 끄기`·`알림 끄기`·`알림 켜기`·`원래대로`·`품목 추가`·`품목 빼기`, 전 → 후. `화학 전반 맞추기`(110단계 3번, 다시 맞춘 줄·원래 matched_terms JSON, 화면에는 안 보임) |
 | `regulation_custom_items` | 추가 품목: `item_no`(29부터), `name_ko`, `cas`(unique), `hs6`, `hsk10`(items.ts의 HskCandidate 모양 jsonb), `use`, `note`, `is_active`(빼기 = false), `created_at`, `created_by`, `updated_at` |
 
 - **지금 조회할 코드** = 설정(`code_slots`)의 켜진 코드, 없으면 품목의 후보 전부. 표와 읽는 코드는 그대로라 예전 설정이 있어도 지금처럼 동작한다(지금 바뀐 설정은 0개).
@@ -1470,7 +1487,7 @@ AGENTS.md "분야 사이 연결": 홈은 `_lib/public.ts` 함수만 불러 쓴�
 
 ## 관리 품목 추가·빼기
 
-화면 "현재 적용 규제" 탭 맨 위 [품목 추가]. 기본 28종(`items.ts`)은 그대로 두고 추가 품목만 `regulation_custom_items`에 저장한다.
+화면: 환경설정(왼쪽 아래 톱니) › 규제 › '+ 품목 추가'(110단계, 2026-12-11. 예전 "현재 적용 규제" 탭 맨 위 [품목 추가]는 3번에 없앰). 기본 28종(`items.ts`)은 그대로 두고 추가 품목만 `regulation_custom_items`에 저장한다.
 품목이 필요한 실행 코드(매일 비교, 화면, 관련 품목, 품목 거르기, 알림, 품목 설정)는 모두 `item-list.ts` `loadItemList`를 쓴다.
 
 0. **물질 이름으로 찾기**(입력 칸 맨 위, DB 쓰기 없음). 고르면 CAS·HS 칸에 채운다(고른 값도 [확인]에서 같은 검사).
@@ -2962,7 +2979,7 @@ User-Agent `regulation-monitor/1.0`, 2.5초 간격, 요청 6번(상한 30). 받�
     변경 내역은 field "관보 무역위원회·덤핑 공고(화학 전반)"·"지정 고시 새 판(화학 전반)". 목록·카드·홈(`public.ts`)·메일·미국 무역위원회 묶음·제목 번역이 이 줄을 뺀다
     (`screen-data.ts` applyListFilter·loadSummary, `overseas-screen.ts` loadOverseasPage·loadOverseasSummary·loadOverseasAlertDocs·loadItcCaseGroups, `alert.ts`, `overseas-translate.ts`).
     관련 품목 없는 기존 규제 단어 줄(EU·중국·KOTRA)은 예전처럼 보인다.
-  - **품목을 더하면**(`item-actions.ts` → `_lib/broad-rematch.ts`): 관련 품목 없이 남겨 둔 해외 문서·미국 조사·관보 화학 원료 공고를 새 품목 이름·HS 로 다시 맞춰 관련 품목을 채운다(요청 없음, 변경 내역·메일은 새로 만들지 않음).
+  - **품목을 더하면**(110단계부터 환경설정 톱니 › 규제 → `public.ts` → `_lib/item-manage.ts` → `_lib/broad-rematch.ts`, 빼면 되돌림): 관련 품목 없이 남겨 둔 해외 문서·미국 조사·관보 화학 원료 공고를 새 품목 이름·HS 로 다시 맞춰 관련 품목을 채운다(요청 없음, 변경 내역·메일은 새로 만들지 않음).
     다시 맞으면 item_nos 를 채우고 걸린 말에서 "화학 전반"을 빼서 그때부터 화면에 보인다. 저장하지 않은 "판단 불가" 줄은 PC 의 `--load-history --item=<번호>` 로 다시 맞춘다.
   - **개발 DB 저장(2026-12-08, 담당자 승인)**: 지정 고시 새 판 2줄(`--add-designation`), 관보 화학 원료 공고 6줄 + 변경 내역 6줄(`--add-gazette`),
     미국 무역위원회 화학 전반 기준 304건(해외 문서 줄 0, `run-overseas-check.mjs --source=us-itc`), 인도 화학부 123줄(`--load-history --since=2019-01-01 --source=in-dcpc`, 처음 본 날 = 공포일 09:00).

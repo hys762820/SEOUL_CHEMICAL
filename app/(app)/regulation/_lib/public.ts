@@ -191,7 +191,8 @@ export async function getRegulationDeadlines(days = 30): Promise<RegulationDeadl
 }
 
 // ---------- 3. 품목 관리(110단계, 2026-12-11) ----------
-// 환경설정(톱니, app/(app)/settings/) 규제 탭이 쓰는 함수. 규제 탭(item-actions.ts)과 같은 공통 함수(item-manage.ts + item-manage-deps.ts)를 부른다.
+// 환경설정(톱니, app/(app)/settings/) 규제 탭이 쓰는 함수. 공통 함수(item-manage.ts + item-manage-deps.ts)를 부른다.
+// 110단계 3번부터 품목 추가·알림 켜고 끄기·빼기는 여기로만 한다(규제 탭에는 편집 칸이 없다). 빼면 다시 맞춘 화학 전반 줄도 되돌린다.
 // 로그인·허용 목록 확인은 부르는 쪽(환경설정 서버 동작의 requireAllowedUser)이 한다. 바꾸는 함수는 바꾼 사람 이메일(by)을 받는다(기록표·품목표에 남음).
 // 부른 뒤 화면 새로 그리기(refresh)도 부르는 쪽이 한다. 품목 추가에 "용도"는 받지 않는다("미확인"으로 저장, 판단에 쓰이지 않음).
 

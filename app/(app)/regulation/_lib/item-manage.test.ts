@@ -49,10 +49,16 @@ function fakeDeps(over: Partial<ItemManageDeps> = {}) {
       calls.push({ fn: "removeItem", args: [itemNo, by] });
       return itemNo === 101 ? { ok: true, message: "품목을 뺐습니다." } : { ok: false, error: "뺄 수 있는 품목이 아닙니다(기본 품목이거나 이미 뺐습니다)." };
     },
-    rematch: async (_db, item) => {
-      calls.push({ fn: "rematch", args: [item.no] });
+    rematch: async (_db, item, by) => {
+      calls.push({ fn: "rematch", args: [item.no, by] });
       return 2;
     },
+    undoRematch: async (_db, itemNo) => {
+      calls.push({ fn: "undoRematch", args: [itemNo] });
+      return 0;
+    },
+    // 기록표 마지막 줄: 101번은 알림을 다시 켜서 설정표 줄이 없음(기록만 남음)
+    loadLastChanges: async () => new Map([[101, { at: "2026-12-11T02:00:00Z", by: "a-2@example.invalid" }]]),
     searchItemCandidates: async (name) => ({ name, cas: [], hs: [] }) as never,
     searchHs6Candidates: async (hs6) => ({ hs6, codes: [] }) as never,
     ...over,
@@ -72,6 +78,18 @@ describe("listItemsView(listRegulationItems)", () => {
     expect(rows[2].hs10).toEqual([{ code: "2827200000", label: "시험" }]);
     expect([rows[1].changedAt, rows[1].changedBy]).toEqual(["2026-12-10T01:00:00Z", "a-1@example.invalid"]);
     expect([rows[0].changedAt, rows[0].changedBy]).toEqual([null, null]);
+  });
+  it("마지막 변경은 기록표 마지막 줄이 먼저(알림을 다시 켜 설정표 줄이 없어도 보임, 110단계 3번)", async () => {
+    const { deps } = fakeDeps({
+      loadLastChanges: async () =>
+        new Map([
+          [2, { at: "2026-12-11T03:00:00Z", by: "a-3@example.invalid" }],
+          [101, { at: "2026-12-11T02:00:00Z", by: "a-2@example.invalid" }],
+        ]),
+    });
+    const rows = await listItemsView(deps, DB);
+    expect([rows[1].changedAt, rows[1].changedBy]).toEqual(["2026-12-11T03:00:00Z", "a-3@example.invalid"]);
+    expect([rows[2].changedAt, rows[2].changedBy, rows[2].alertsEnabled]).toEqual(["2026-12-11T02:00:00Z", "a-2@example.invalid", true]);
   });
 });
 
@@ -112,6 +130,7 @@ describe("addItem·addItemFor(addRegulationItem)", () => {
     expect(r).toMatchObject({ ok: true, itemNo: 101, message: "품목을 더했습니다. 화학 전반으로 남겨 둔 2건에 이 품목을 관련 품목으로 채웠습니다." });
     expect(calls.map((c) => c.fn)).toEqual(["saveNewItem", "rematch"]);
     expect(calls[0].args[1]).toBe("a-1@example.invalid");
+    expect(calls[1].args).toEqual([101, "a-1@example.invalid"]); // 기록표에 남길 바꾼 사람
   });
   it("다시 맞추기가 실패해도 저장은 그대로 + 안내", async () => {
     const { deps } = fakeDeps({ rematch: async () => Promise.reject(new Error("x")) });
@@ -129,7 +148,18 @@ describe("removeCustomItem(removeRegulationItem)", () => {
   it("추가 품목은 뺌(바꾼 사람 넘김)", async () => {
     const { deps, calls } = fakeDeps();
     expect(await removeCustomItem(deps, DB, 101, "a-1@example.invalid")).toEqual({ ok: true, message: "품목을 뺐습니다." });
-    expect(calls).toEqual([{ fn: "removeItem", args: [101, "a-1@example.invalid"] }]);
+    expect(calls).toEqual([
+      { fn: "removeItem", args: [101, "a-1@example.invalid"] },
+      { fn: "undoRematch", args: [101] },
+    ]);
+  });
+  it("빼고 나면 다시 맞춘 화학 전반 줄을 되돌리고 수를 안내에 붙임(110단계 3번)", async () => {
+    const { deps } = fakeDeps({ undoRematch: async () => 3 });
+    expect(await removeCustomItem(deps, DB, 101, "x")).toEqual({ ok: true, message: "품목을 뺐습니다. 이 품목으로 채웠던 화학 전반 3건을 원래대로 돌렸습니다." });
+  });
+  it("되돌리기가 실패해도 빼기는 그대로 + 안내", async () => {
+    const { deps } = fakeDeps({ undoRematch: async () => Promise.reject(new Error("x")) });
+    expect(await removeCustomItem(deps, DB, 101, "x")).toEqual({ ok: true, message: "품목을 뺐습니다. (화학 전반 줄 되돌리기는 하지 못했습니다.)" });
   });
   it("기본 28종·없는 품목은 거절, 잘못된 번호는 부르지도 않음", async () => {
     const { deps, calls } = fakeDeps();
@@ -137,6 +167,7 @@ describe("removeCustomItem(removeRegulationItem)", () => {
     expect(await removeCustomItem(deps, DB, 999, "x")).toMatchObject({ ok: false });
     expect(await removeCustomItem(deps, DB, 0, "x")).toEqual({ ok: false, error: "잘못된 요청입니다." });
     expect(calls.map((c) => c.args[0])).toEqual([1, 999]);
+    expect(calls.some((c) => c.fn === "undoRematch")).toBe(false); // 거절되면 되돌리기도 하지 않음
   });
 });
 

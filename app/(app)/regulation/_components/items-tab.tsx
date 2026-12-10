@@ -4,7 +4,6 @@ import { FitFrame } from "./fit-frame";
 import { LIST_ANCHOR, Pager } from "./pager";
 import { RowKeys } from "./row-keys";
 import type { ItemDetail } from "../_lib/screen-data";
-import { AddItemForm } from "./add-item-form";
 import { ItemSelect } from "./item-select";
 import { ItemsGrid } from "./items-grid";
 import { ItemDetailView } from "./item-detail";
@@ -23,7 +22,8 @@ import { searchTerms } from "../_lib/list-search";
 // 현재 적용 규제 탭. 화면만 그린다(자료는 screen-data.ts loadItemDetails, 바꾸지 않음).
 // 맨 위: 규제 화면 공통 검색창(2026-12-08, 61단계, search-row.tsx). 품명·다른 이름·CAS·HS 코드로 거른다(screen-data.ts loadItemDetails).
 //   목록 상자 맨 위 "‘단어’ 검색 결과 N건 ×", 걸린 글자는 굵게. 예전 검색 칸 + [찾기]는 이 검색창으로 바꿨다.
-// 위 줄: 보기 전환 [목록] [한눈에 보기](?view=grid), 오른쪽 끝 [+ 품목 추가](add-item-form.tsx, 동작 그대로).
+// 위 줄: 보기 전환 [목록] [한눈에 보기](?view=grid), 오른쪽 검색창. 그 아래 안내 한 줄(110단계 3번, 2026-12-11: 품목 추가·알림 설정은
+//   환경설정 톱니 › 규제로 옮겼다. 예전 [+ 품목 추가] 칸은 없앴다).
 // 목록 보기: 왼쪽 품목 목록(링크, 키보드로 고름, 높이는 오른쪽 상세 아래 끝에 맞춤(최소 480px), 그 안에서만 스크롤) + 오른쪽 상세. 고른 품목은 주소 ?item=번호(없거나 검색 결과에 없으면 첫 품목,
 //   검색 결과가 1개면 그 품목). 변경 내역 탭의 ?item=과 같은 값이라 탭을 오가도 유지된다(view.ts viewHref). 휴대폰 폭은 목록 대신 품목 선택 상자.
 // 한눈에 보기: 품목 × 법령 표(items-grid.tsx).
@@ -35,7 +35,6 @@ const hsMissing = (d: ItemDetail) => d.slots.some((s) => s.enabled && !s.inHsLis
 export function ItemsTab({
   details,
   view,
-  uses,
   recentCounts,
   lawCounts,
   adLines = new Map(),
@@ -55,7 +54,6 @@ export function ItemsTab({
   adGazette?: Map<number, { text: string; url: string }>; // 품목별 가장 최근 관보 무역위원회·덤핑 공고 한 줄(antidumping-screen.ts adGazetteLines, 2026-12-05)
   details: ItemDetail[];
   view: ViewState;
-  uses: ("미확인" | "공업" | "식품" | "의약" | "사료")[]; // 용도 선택지(custom-items.ts ITEM_USES)
   recentCounts: Map<number, number>; // 품목별 최근 7일 변경 내역 줄 수(요약 카드와 같은 기준)
   lawLines?: Map<number, { text: string; url: string; more?: string[] }[]>; // 품목별 해외 법령 줄(캐나다, overseas-screen.ts loadOverseasLawLines, 2026-12-04)
   adLines?: Map<number, string[]>; // 품목별 덤핑방지관세 한 줄(antidumping-screen.ts adItemLines, 2026-12-04). 걸린 규칙이 있는 품목만
@@ -86,7 +84,7 @@ export function ItemsTab({
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   return (
     <div>
-      {/* 위 줄: 왼쪽 보기 버튼, 오른쪽 검색창(2026-12-08 이 줄로 옮김, 다른 탭과 같은 모양) + 품목 추가 */}
+      {/* 위 줄: 왼쪽 보기 버튼, 오른쪽 검색창(2026-12-08 이 줄로 옮김, 다른 탭과 같은 모양) */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="inline-flex shrink-0 rounded-md border border-line" role="group" aria-label="보기">
           {toggle(false, "목록")}
@@ -95,10 +93,8 @@ export function ItemsTab({
         <div className="ml-auto flex min-w-0">
           <SearchRow view={view} />
         </div>
-        <div className="max-w-full has-[[role=region]]:w-full">
-          <AddItemForm uses={uses} compact />
-        </div>
       </div>
+      <p className="-mt-2 mb-3 text-[12.5px] text-muted">품목 추가·알림 설정은 환경설정(왼쪽 아래 톱니) › 규제에서 해요</p>
 
       {/* HS 목록 파일(76-2b): 지금 판 한 줄, 관리자만 새 파일 올리기 */}
       <HsUploadPanel status={hsStatus} canUpload={hsGate.allowed} reason={hsGate.allowed ? null : hsGate.reason} />

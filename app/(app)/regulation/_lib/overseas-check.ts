@@ -1385,7 +1385,8 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         const item = items.find((i) => i.no === no);
         if (!item || opts.dryRun) continue;
         try {
-          const n = await applyBroadRematch(db, item, await planBroadRematch(db, item));
+          // 110단계 3번: 기록표에 "화학 전반 맞추기"를 남겨, 그 품목을 빼면 되돌린다(바꾼 사람 = 매일 해외 확인)
+          const n = await applyBroadRematch(db, item, await planBroadRematch(db, item), "매일 해외 확인");
           if (n) log(`  ${no}. ${item.nameKo}: 화학 전반 줄 ${n}건에 관련 품목을 채움`);
         } catch (e) {
           log(`  ${no}. ${item.nameKo}: 화학 전반 줄 다시 맞추기 실패(${errText(e)})`);
