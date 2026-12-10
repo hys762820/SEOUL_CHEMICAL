@@ -8,6 +8,7 @@ import { NITE_SOURCE_LINE } from "../_lib/jp-nite-view";
 import { TW_TRADE_SOURCE_LINE } from "../_lib/tw-trade-view";
 import { TW_CUSTOMS_SOURCE_LINE } from "../_lib/tw-customs-view";
 import { TW_CHA_SOURCE_LINE } from "../_lib/tw-cha-view";
+import { FSANZ_CC_URL, FSANZ_COPYRIGHT_URL, FSANZ_SOURCE_LINE } from "../_lib/au-fsanz-view";
 import { UK_HSE_COPYRIGHT_URL, UK_HSE_OGL_URL, UK_HSE_SOURCE_LINE } from "../_lib/uk-hse-view";
 import { JP_CAA_SOURCE_LINE } from "../_lib/jp-caa-view";
 import { EUFA_SOURCE_LINE } from "../_lib/eu-food-additives-view";
@@ -69,15 +70,15 @@ function Link({ href, children }: { href: string; children: ReactNode }) {
  * 해외 출처·라이선스 문구 한 줄(2026-12-05: 맨 아래 출처 펼침과 해외 규제 오른쪽 상세가 같이 쓴다. 문구는 하나만 둔다).
  * group: 나라·출처 묶음. 사이트 열쇠(source)는 licenseGroup() 으로 바꾼다.
  */
-type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra" | "vn-draft" | "vn-vbpl" | "jp-customs" | "jp-maff" | "jp-mhlw" | "jp-nite" | "tw-trade" | "tw-customs" | "tw-cha" | "jp-caa" | "eu-food-additives" | "uk-hse";
-const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "vn-draft", "vn-vbpl", "jp", "jp-customs", "jp-maff", "jp-mhlw", "jp-nite", "jp-caa", "au", "us", "us-itc", "uk", "uk-govuk", "uk-hse", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "eu-food-additives", "ca", "tw", "tw-trade", "tw-customs", "tw-cha"];
+type LicenseGroup = "cn" | "vn" | "vn-congbao" | "jp" | "au" | "us" | "us-itc" | "uk" | "uk-govuk" | "at" | "se" | "in" | "in-bis" | "in-egazette" | "eu-cellar" | "eu-a2m" | "ca" | "tw" | "kotra" | "vn-draft" | "vn-vbpl" | "jp-customs" | "jp-maff" | "jp-mhlw" | "jp-nite" | "tw-trade" | "tw-customs" | "tw-cha" | "jp-caa" | "eu-food-additives" | "uk-hse" | "au-fsanz";
+const LICENSE_ORDER: LicenseGroup[] = ["cn", "vn", "vn-congbao", "vn-draft", "vn-vbpl", "jp", "jp-customs", "jp-maff", "jp-mhlw", "jp-nite", "jp-caa", "au", "au-fsanz", "us", "us-itc", "uk", "uk-govuk", "uk-hse", "at", "se", "in", "in-bis", "in-egazette", "eu-cellar", "eu-a2m", "eu-food-additives", "ca", "tw", "tw-trade", "tw-customs", "tw-cha"];
 
 export function licenseGroup(source: string): LicenseGroup | null {
   const map: Record<string, LicenseGroup> = {
     "cn-gov": "cn", "cn-mem": "cn", "vn-vanban": "vn", "jp-egov": "jp", "au-frl": "au", "us-fr": "us", "uk-leg": "uk",
     "at-ris": "at", "se-riksdag": "se", "in-dcpc": "in", "eu-cellar": "eu-cellar", "eu-a2m": "eu-a2m", "ca-justice": "ca",
     "tw-moj": "tw", "kr-kotra-cn": "kotra", "kr-kotra-jp": "kotra", "us-itc": "us-itc", "uk-govuk": "uk-govuk", "in-egazette": "in-egazette",
-    "vn-congbao": "vn-congbao", "in-bis": "in-bis", "vn-chinhphu-draft": "vn-draft", "vn-vbpl": "vn-vbpl", "jp-customs": "jp-customs", "jp-maff": "jp-maff", "jp-mhlw": "jp-mhlw", "jp-nite": "jp-nite", "tw-trade": "tw-trade", "tw-customs": "tw-customs", "tw-cha": "tw-cha", "jp-caa": "jp-caa", "eu-food-additives": "eu-food-additives", "uk-hse": "uk-hse",
+    "vn-congbao": "vn-congbao", "in-bis": "in-bis", "vn-chinhphu-draft": "vn-draft", "vn-vbpl": "vn-vbpl", "jp-customs": "jp-customs", "jp-maff": "jp-maff", "jp-mhlw": "jp-mhlw", "jp-nite": "jp-nite", "tw-trade": "tw-trade", "tw-customs": "tw-customs", "tw-cha": "tw-cha", "jp-caa": "jp-caa", "eu-food-additives": "eu-food-additives", "uk-hse": "uk-hse", "au-fsanz": "au-fsanz",
   };
   return map[source] ?? null;
 }
@@ -181,6 +182,13 @@ function LicenseText({ group, auAccessedOn }: { group: LicenseGroup; auAccessedO
       return <>미국 조사 현황: U.S. International Trade Commission, Investigations Database System (<Link href="https://www.usa.gov/publicdomain/label/1.0/">공공 영역</Link>). 수입 피해 조사 중 우리 품목을 선별해 단계·상태를 한국어로 정리했습니다. 관세 부과 여부는 상무부 명령 원문을 확인하세요.</>;
     case "uk-govuk":
       return <>영국 정부 안내: GOV.UK, <Link href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">Open Government Licence v3.0</Link>. Contains public sector information licensed under the Open Government Licence v3.0. 문서를 선별·번역했습니다.</>;
+    case "au-fsanz":
+      // 102단계(2026-12-10): FSANZ 저작권 화면 "CC BY 4.0 … you must attribute the work in the following manner: © Food Standards Australia New Zealand", 로고·보증처럼 보이는 문구 쓰지 않음
+      return (
+        <>
+          {FSANZ_SOURCE_LINE} <Link href={FSANZ_CC_URL}>CC BY 4.0</Link> · <Link href={FSANZ_COPYRIGHT_URL}>Copyright</Link>.
+        </>
+      );
     case "uk-hse":
       // 99단계(2026-12-10): HSE 저작권 화면의 권장 출처 문구 + OGL v3 링크. HSE 로고는 쓰지 않음("The HSE logo cannot be reproduced …"). 엑셀은 받지 않음
       return (

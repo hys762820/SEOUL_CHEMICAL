@@ -265,6 +265,43 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-10(102단계) 호주·뉴질랜드 식품기준청 FSANZ(foodstandards.gov.au) 신청·제안·회람·관보 개정**(source `au-fsanz`) — 코드·화면·06:30 연결. migration 개발 DB 반영, 저장 줄 없음.
+  - 왜: FSANZ 는 Food Standards Code(식품첨가물 포함)를 바꾼다. au-frl 은 법령 제목에 품목 이름이 있을 때만 잡아 신청·제안 진행(의견 수렴·승인)은 들어오지 않는다.
+  - 이용조건(`/legal-policies/copyright`, Page last updated 29 October 2026 원문): "Unless expressly noted otherwise, material presented on this website is provided under a Creative Commons Attribution 4.0 Australia (CC BY 4.0) licence,
+    except for: the Food Standards Australia New Zealand logo; and third party material." "You may copy, distribute, transmit and adapt the material covered by the CC BY 4.0 licence for commercial and non-commercial purposes;
+    but you must attribute the work in the following manner: © Food Standards Australia New Zealand." "The attribution must not, in any way, suggest that FSANZ endorses you or your use of the work."
+    → 출처 줄(`au-fsanz-view.ts FSANZ_SOURCE_LINE`): "© Food Standards Australia New Zealand." + 한 일 + CC BY 4.0·Copyright 링크. 로고·보증처럼 보이는 문구는 쓰지 않는다.
+  - robots.txt(Drupal 기본): /admin/·/search/·/user/·/core/·/profiles/·/directors/·/mta-sts/ 등 관리 경로만 금지. RSS 4개만 부른다(상세·의견 수렴 화면은 부르지 않음).
+  - 자료: RSS 4개 — 신청 `/applications-rss.xml`(654건, 3.4MB), 제안 `/proposals-rss.xml`(171건, 1.0MB), 회람 `/notification-rss.xml`(426건, 3.4MB), 관보 개정 `/gazetter-rss.xml`(192건, 0.8MB).
+    RSS 마다 전체 목록 + 상세 화면 본문이 들어 있어 상세는 열지 않는다. 화면 목록은 서버 HTML(?page=N, 3~20건). RSS 에 분류(Additive 등) 칸은 없다.
+    **조건부 요청(담당자 결정)**: 서버가 ETag·Last-Modified 를 준다(Cache-Control no-cache, 캐시를 다시 만들 때 바뀌는 값). If-None-Match·If-Modified-Since 로 안 바뀐 날은 304(0바이트, 0.1초, 2026-12-10 확인).
+  - **맞춤(담당자 결정, `au-fsanz.ts fsanzItemHits·fsanzMatchItem`)**: 제목이 기본. 제목에 "food additive(s)"가 있는 신청·제안만 본문까지(RSS 에 분류가 없어 제목 글자로 판단).
+    "glucose oxidase"·"glucose syrup(s)"는 빼고 맞춘다(전체 연도 잡음 33건의 대부분). 이름 = 우리 영어 이름 + EU 첨가물 이름 규칙(`eu-food-additives.ts euNamesFor`: 영국식 철자·복수형·묶음 이름) + CAS. 품목 번호에 고정하지 않음.
+    예전 제목 "Application A1016 - …"·"Proposal P… - …"도 번호를 읽는다. 같은 번호 글이 여럿(첨부 화면 등)이면 합친다. 2026-12-10: 걸린 번호는 A1016(염화암모늄, 2013) 하나.
+  - **줄(우리 품목에 걸린 번호만, 담당자 결정)**: 새 신청·제안 공개 / 회람 "Call for submissions"·"Consultation paper"(의견 수렴, 마감일) / 회람 "Approval"(승인) / 관보 개정·회람 "Gazette - Amendment"(관보 게재).
+    회람·관보에 나온 번호는 신청·제안 RSS 에서 걸린 번호(상태 hits)이거나 그 줄 제목이 걸리면 줄. 열쇠 `fsanz:<번호>@<단계>`(번호+단계마다 한 번). 회람 칸 제목은 <h3>~<h6>(회람마다 다름).
+    줄 제목은 원문 제목, 종류 "호주·뉴질랜드 식품기준 신청 공개·제안 공개·의견 수렴·승인·관보 게재". 상세 "호주·뉴질랜드 식품기준 진행": 번호(신청·제안), 단계, 날짜(회람·관보 이름), 의견 마감, 걸린 품목.
+  - **의견 마감(기한)**: 회람 본문 "… by 11:59pm (Canberra time) [요일] 23 December 2026." 에서 읽어 상세 "의견 마감: YYYY-MM-DD"(91단계 후생성과 같은 방식, 지나면 화면에서 "(마감 지남)", `fsanzSummaryText`). 2026 회람 중 29개 번호에 마감일.
+  - 개인 정보: RSS 작성자(FSANZ 직원 계정, `field--name-uid`·`dc:creator`)와 작성 시각은 읽는 단계에서 뺀다. 본문(신청 업체 이름이 있을 수 있음)은 맞춤에만 쓰고 저장하지 않는다.
+  - 카드·메일: 기준 등록 줄만 참고(`fsanzIsReference`). 나머지 줄은 메일에 한 줄씩. 제목은 영어라 번역 대상.
+  - 상태: 실행 기록 `regulation-overseas-au-fsanz` note "STATE:" = {cond(RSS 마다 ETag·Last-Modified), seen(본 글 짧은 열쇠: 번호·NC424-26·AM253), hits(걸린 번호 → 품목·말·제목·주소)} 약 27KB.
+    STATE 있는 최신 기록(성공·실패 상관없이). 304 인 RSS 는 지난 값 그대로. 막힘(403·412·429·503·사람 확인·응답 없음 60초)이면 그날 남은 RSS 는 부르지 않는다. 3일 연속 실패 알림 "해외 규제 · 호주·뉴질랜드 식품기준청(FSANZ)".
+  - 요청 수: 매일 4번(2.5초 간격). 바뀐 날 약 8.6MB·10초, 안 바뀐 RSS 는 304(0바이트). 해외 전체 300초 영향 없음. 1단계 시험 FSANZ 11번(약 35초), 2단계 HEAD 4번·조건부 확인 1번·dry-run 4번.
+  - 1단계 숫자(2026-12-10): 2026 게시 신청 24·제안 2·회람 51·관보 개정 7. 2026 걸린 글 1건(A1350 효소 신청 본문의 "glucose syrups", 잡음 → 규칙으로 뺌). 전체 연도 실제 관련 1건(A1016). au-frl 저장 줄(1개)과 겹침 0.
+  - 올해 이력 dry-run(`run-au-fsanz.mjs --baseline --since=2026-01-01`): 요청 4번, 8.9초, 새 글 신청 24·제안 2·회람 51·관보 7, 걸린 번호 1(A1016), **새 줄 0** → 줄 저장 없음.
+  - 코드: `_adapters/overseas/au-fsanz/`(parse·real·sample), `_lib/au-fsanz.ts`, `_lib/au-fsanz-view.ts`, `_lib/run-au-fsanz.mjs`(기본 dry-run, `--baseline [--since=]`, `--save-dir`, `--write`), 시험 `_lib/au-fsanz.test.ts`(11개).
+    화면: `overseas-detail.tsx`, `site-sources.tsx`, `overseas-screen.ts`(참고 규칙·사이트 이름), `overseas-doc-kinds.ts`, `failure-streak.ts`, `overseas-check.ts`(06:30).
+  - migration `supabase/migrations/20261210085543_regulation_overseas_au_fsanz.sql`(docs source 34곳 = 20261210071945 의 33곳 + au-fsanz). 2026-12-10 17:59(서울) 개발 DB 반영:
+    반영 전 제약 33곳이 초안과 같음(초안에만 au-fsanz)·미반영 파일이 이 파일 하나뿐임을 확인한 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기).
+    (`npx supabase migration new` 가 파일만 만들고 끝나지 않아 멈추고, 만든 빈 파일에 내용을 채웠다.)
+  - **운영 1회 명령**(선택, migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-au-fsanz.mjs" --baseline --write`(지금 상태만 기억, 줄 0).
+    돌리지 않아도 06:30 첫 실행이 같은 상태를 남긴다(줄 없음).
+
+- **2026-12-10(101단계) 호주 AICIS(industrialchemicals.gov.au) 뉴스·공지 — 보류**: AICIS: 자동 요청에 응답 없음(2회, 12/10), 브라우저로는 열림, 우회 안 함, 보류.
+  - 1회: robots.txt 1요청(UA regulation-monitor/1.0) → 600초 동안 응답 없음(상태 코드 없음, 0바이트). 2회: 같은 UA, 응답 대기 60초 → 응답 없음(시간 초과).
+  - 거절 응답(403 등)·사람 확인 화면이 아니라 연결만 되고 아무것도 오지 않음. 주소는 Akamai 전송망(e35598.dscksd.akamaiedge.net). 같은 PC 에서 HSE·연방관보는 정상.
+  - 뉴스 목록·저작권 화면은 요청하지 않음. 코드·DB·migration 변경 없음. 호주는 지금처럼 au-frl 만.
+
 - **2026-12-10(100단계) 미국 연방관보(us-fr) 검색 기관에 DEA(마약단속국) 추가** — 코드만, migration 없음(source 그대로 us-fr), 저장할 줄 없음.
   - 넣은 이유: DEA 는 마약 원료로 쓰일 수 있는 화학물질(List I·II 전구물질)을 지정·변경하는 규칙을 연방관보에 낸다. 과망간산류는 이 목록과 관계가 있다
     ("permanganate" DEA 문서 2000년 이후 7건: 2005-03-01 규칙안, 2006-10-17 규칙 등, 2026 은 0건). OFAC·APHIS 는 넣지 않음(담당자 결정).

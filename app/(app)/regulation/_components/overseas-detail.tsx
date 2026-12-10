@@ -21,6 +21,7 @@ import { TW_CHA_SOURCE } from "../_lib/tw-cha-view";
 import { JP_CAA_SOURCE } from "../_lib/jp-caa-view";
 import { EUFA_SOURCE } from "../_lib/eu-food-additives-view";
 import { UK_HSE_SOURCE } from "../_lib/uk-hse-view";
+import { FSANZ_SOURCE, fsanzSummaryText } from "../_lib/au-fsanz-view";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -434,6 +435,12 @@ export function OverseasDetail({
           <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
             {r.summary}
           </p>
+        </DetailSection>
+      )}
+      {/* 102단계 호주·뉴질랜드 식품기준청: 번호(신청·제안)·단계·날짜(회람·관보 이름)·의견 마감(지나면 "마감 지남")·걸린 품목. 업체·직원 이름은 저장하지 않음 */}
+      {r.source === FSANZ_SOURCE && r.summary && (
+        <DetailSection title="호주·뉴질랜드 식품기준 진행">
+          <p className="text-[13px] leading-relaxed whitespace-pre-line break-words">{fsanzSummaryText(r.summary, today)}</p>
         </DetailSection>
       )}
       {/* 99단계 영국 HSE 화학물질 목록: 목록 이름·화면 수정일·본문 날짜·바뀐 것(새로 생긴 글·빠진 글 / 화면 수정일만 바뀜)·본문에 나온 우리 품목·목록 파일 이름 */}

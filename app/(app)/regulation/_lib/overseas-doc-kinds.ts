@@ -181,7 +181,8 @@ export function docKindInfo(source: string, docType: string, title: string): Doc
   } else if (source === "eu-cellar" && !raw && /^Corrigendum\b/i.test(title.trim())) {
     // 종류 칸이 빈 채로 저장된 EU 정정문(2026-12-04 이전 저장분)도 제목으로 "정정문"
     raw = "Corrigendum";
-  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || source === "vn-chinhphu-draft" || source === "vn-vbpl" || source === "jp-customs" || source === "jp-maff" || source === "jp-mhlw" || source === "jp-nite" || source === "tw-trade" || source === "tw-customs" || source === "tw-cha" || source === "jp-caa" || source === "eu-food-additives" || source === "uk-hse" || isKotraSource(source)) {
+  } else if (source === "ca-justice" || source === "tw-moj" || source === "eu-a2m" || source === "us-itc" || source === "vn-chinhphu-draft" || source === "vn-vbpl" || source === "jp-customs" || source === "jp-maff" || source === "jp-mhlw" || source === "jp-nite" || source === "tw-trade" || source === "tw-customs" || source === "tw-cha" || source === "jp-caa" || source === "eu-food-additives" || source === "uk-hse" || source === "au-fsanz" || isKotraSource(source)) {
+    // 102단계 호주·뉴질랜드 식품기준청: "호주·뉴질랜드 식품기준 신청 공개·제안 공개·의견 수렴·승인·관보 게재"
     // 99단계 영국 HSE: "영국 화학물질 목록 갱신"
     // 98단계 EU 식품첨가물 DB: "EU 식품첨가물 사용 조건 변경"
     // 97단계 일본 소비자청: "일본 식품첨가물 기준 개정"·"일본 식품첨가물 지정"·"일본 기존첨가물 삭제"·"일본 식품첨가물 공정서"·"일본 식품첨가물 통지"

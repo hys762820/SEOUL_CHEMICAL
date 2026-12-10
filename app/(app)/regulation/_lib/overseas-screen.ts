@@ -37,6 +37,7 @@ import { TW_CUSTOMS_AD_PAGE, TW_CUSTOMS_LABEL, TW_CUSTOMS_SITE_KO, TW_CUSTOMS_SO
 import { TW_CHA_FOOD_RISK_LINE, TW_CHA_FOOD_RISK_PAGE, TW_CHA_LABEL, TW_CHA_SITE_KO, TW_CHA_SOURCE } from "./tw-cha-view";
 import { JP_CAA_LABEL, JP_CAA_SITE_KO, JP_CAA_SOURCE } from "./jp-caa-view";
 import { UK_HSE_SITE_KO, UK_HSE_SOURCE, ukHseIsReference } from "./uk-hse-view";
+import { FSANZ_SITE_KO, FSANZ_SOURCE, fsanzIsReference } from "./au-fsanz-view";
 import { EUFA_LABEL, EUFA_RUN_SOURCE, EUFA_SCREEN_URL, EUFA_SITE_KO, EUFA_SOURCE, eufaFullCategoriesFromNote } from "./eu-food-additives-view";
 
 /** 서로 연결을 찾는 대만 출처(93·94단계) */
@@ -144,6 +145,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   if (source === EUFA_SOURCE) return Boolean(matchedTerms?.includes(EUFA_LABEL.baseline) || matchedTerms?.includes(EUFA_LABEL.sameCase));
   // 99단계 영국 HSE 화학물질 목록: 기준 등록 줄만 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임). 목록 갱신 줄은 알린다
   if (source === UK_HSE_SOURCE) return ukHseIsReference(matchedTerms);
+  // 102단계 호주·뉴질랜드 식품기준청: 기준 등록 줄만 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임)
+  if (source === FSANZ_SOURCE) return fsanzIsReference(matchedTerms);
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -172,6 +175,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [EUFA_SOURCE]: { countryKo: "EU", siteKo: EUFA_SITE_KO },
   // 99단계: 영국 HSE 화학물질 목록 4개(GB MCL·UK REACH Candidate·Authorisation·Restrictions) 갱신
   [UK_HSE_SOURCE]: { countryKo: "영국", siteKo: UK_HSE_SITE_KO },
+  // 102단계: 호주·뉴질랜드 식품기준청(신청·제안 공개, 회람 의견 수렴·승인, 관보 게재)
+  [FSANZ_SOURCE]: { countryKo: "호주", siteKo: FSANZ_SITE_KO },
 };
 
 export type OverseasPage = {
