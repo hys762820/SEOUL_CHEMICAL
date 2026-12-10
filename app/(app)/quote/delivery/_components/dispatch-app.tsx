@@ -3157,7 +3157,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             </button>
           )}
           {/* [⋯]: 가끔 쓰는 것 (샘플 모드 · 처음부터 · 마지막 저장) */}
-          {(EXCEL_UPLOAD || (draftFor === deliveryDate && (draftWho || routed))) && (
+          {(EXCEL_UPLOAD || deliveryDate) && (
             <span className="relative flex border-l border-line">
               <button type="button" className={`${segBtn} rounded-r-md px-3 text-[16px] leading-none`} aria-label="더 보기" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)}>
                 ⋯
@@ -3171,11 +3171,12 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                       // 메뉴는 파일을 고른 뒤에 닫는다 (누르자마자 닫으면 파일 칸이 사라져 올라가지 않음)
                       excelButton("엑셀 올리기 (.xlsx)", "w-full rounded-lg px-3 py-2 !items-start text-left font-semibold text-ink hover:bg-brand-sky-pale")
                     )}
-                    {draftFor === deliveryDate && (draftWho || routed) && (
+                    {/* 이 날짜에 지울 작업이 없어도 메뉴에는 늘 보인다 (없으면 흐리게) */}
+                    {deliveryDate && (
                       <button
                         type="button"
                         className="cursor-pointer rounded-lg px-3 py-2 text-left font-semibold text-[#b42318] hover:bg-[#fdecec] disabled:cursor-not-allowed disabled:opacity-40"
-                        disabled={!!busy}
+                        disabled={!!busy || !(draftFor === deliveryDate && (draftWho || routed))}
                         onClick={() => {
                           setMoreOpen(false);
                           void restartDraft();
