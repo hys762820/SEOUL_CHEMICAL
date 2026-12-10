@@ -495,3 +495,20 @@
   - `newsDataOrder`: 오전(서울 12시 전)은 무역 이슈 → 해외 품목 → 중국 원문 → 국내, 오후는 그 반대 순서. 하루 두 번이 서로 반대쪽 끝부터 받아 하루에 한 번씩은 모두 받는다(최근 48시간 기사라 빠짐이 거의 없음).
 - 안내 문구 (`_lib/messages.ts`): "하루 200회 다 씀"(exceeded your assigned API credits)과 "15분에 30회 제한"(그 밖의 응답 429·rate limit)을 나눠 보여 준다.
 - 테스트: `_tests/newsdata-budget.test.ts`.
+
+## 2026-12-10 환경설정(톱니바퀴) 뉴스 탭 연동 준비 (민지 요청)
+
+- 요청: 환경설정 뉴스 탭의 품목 값(getNewsSettings, `app/(app)/settings/_lib/public.ts`)으로 뉴스 규칙의 품목을 덮는다. 공통 제외어·숨긴 기사는 뉴스 쪽 값 그대로.
+- `_lib/rules.ts` `applyNewsSettings(rules, settings)`: 품목마다 켜고 끄기·해외 검색어·국내 검색어·국내 제외어를 환경설정 최종 목록으로 바꾼다. 제목 단어는 기본 제목 단어에서 끈 국내 검색어를 빼고 켠 검색어를 더한다. added 품목은 직원이 더한 품목처럼(custom) 넣는다. activeProducts·productWords 다시 계산.
+- `_lib/settings-store.ts` `loadRules`: 뉴스 규칙을 만든 뒤 환경설정 값으로 덮는다. 환경설정 값을 못 읽으면 경고만 남기고 뉴스 규칙 그대로.
+- `_lib/env-settings.ts` `loadEnvNewsSettings`: public.ts 가 민지 브랜치에만 생길 예정이라 지금은 null(연결 전). 민지 브랜치가 합쳐지면 본문을 `getNewsSettings()` 호출로 바꾼다(파일 머리 설명 참고).
+- `_lib/collect.ts` `groupOverseasQueries`: 해외 검색어를 모두 끈 품목은 건너뛴다(빈 검색어가 " OR "로 붙지 않게).
+- 테스트: `_tests/env-settings.test.ts`.
+- 남은 일: 연결 뒤 민지와 확인 6단계(끄기·켜기·국내 검색어·제외어·품목 추가·되돌리기). 왼쪽 메뉴 "품목·키워드"는 공용 파일(`app/(app)/layout.tsx`)이라 병합 담당이 지운다.
+
+## 2026-12-10 숨긴 기사·AI가 뺀 기사 목록 뺌 (팀 결정)
+
+- 팀원 의견("직원이 볼 필요가 적다")으로 화면에서 뺐다: 품목·키워드 화면의 "숨긴 기사"·"AI가 뺀 기사" 되돌리기 목록, 뉴스 화면 아래 "숨긴 기사 n건은 보이지 않습니다 · 숨긴 기사 보기" 줄.
+- 기사 [숨기기] 버튼은 그대로. 숨기기 창과 완료 안내는 "되돌릴 수 없다"로 고침(`news-board.tsx`, `settings-actions.ts`), `news-guide.md`도 맞춤.
+- 목록 조각(`HiddenArticlesList`, `AiExcludedList`)과 되돌리기 서버 동작은 지우지 않고 남겼다(다시 켤 때 화면에 한 줄 넣으면 된다).
+- 알고 쓸 것: AI가 잘못 뺀 기사, 실수로 숨긴 기사는 이제 화면에서 되살릴 수 없다(DB에서만 가능).

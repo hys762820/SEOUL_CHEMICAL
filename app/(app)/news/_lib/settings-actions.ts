@@ -186,9 +186,9 @@ export async function hideArticleAction(
     await hideArticle(link, title.slice(0, 300), user.email);
     if (word && exclude) {
       await addExcludeWord(exclude.scope, word, user.email);
-      return `기사를 숨기고, 앞으로 제목에 "${word}"가 들어간 기사도 뺍니다. 품목·키워드 화면에서 되돌릴 수 있습니다.`;
+      return `기사를 숨기고, 앞으로 제목에 "${word}"가 들어간 기사도 뺍니다. 빼는 말은 품목·키워드 화면의 공통 제외어에서 지울 수 있습니다.`;
     }
-    return "기사를 숨겼습니다. 품목·키워드 화면에서 되돌릴 수 있습니다.";
+    return "기사를 숨겼습니다.";
   });
 }
 

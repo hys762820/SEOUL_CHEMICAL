@@ -6,7 +6,8 @@
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { normalizeKoTitle } from "./text";
-import { buildRules, DEFAULT_RULES, type ExtraExcludeWord, type NewsRules, type ProductOverride } from "./rules";
+import { applyNewsSettings, buildRules, DEFAULT_RULES, type ExtraExcludeWord, type NewsRules, type ProductOverride } from "./rules";
+import { loadEnvNewsSettings } from "./env-settings";
 
 const OVERRIDES = "news_product_overrides";
 const EXCLUDES = "news_exclude_words";
@@ -47,12 +48,21 @@ export async function loadExtraExcludes(): Promise<ExtraExcludeWord[]> {
 
 /** 실제로 쓸 규칙 (기본 + 화면 설정). 설정 표를 못 읽으면 기본 규칙. */
 export async function loadRules(): Promise<NewsRules> {
+  let rules: NewsRules;
   try {
     const [overrides, extras] = await Promise.all([loadOverrides(), loadExtraExcludes()]);
-    return buildRules(overrides, extras);
+    rules = buildRules(overrides, extras);
   } catch (e) {
     console.warn("[news] 설정을 읽지 못해 기본 규칙을 씁니다:", e instanceof Error ? e.message : e);
-    return DEFAULT_RULES;
+    rules = DEFAULT_RULES;
+  }
+  // 환경설정(톱니바퀴) 뉴스 탭에서 바꾼 품목 값으로 덮는다. 못 읽으면 위 규칙을 그대로 쓴다. (2026-12-10 민지 요청)
+  try {
+    const env = await loadEnvNewsSettings();
+    return env ? applyNewsSettings(rules, env) : rules;
+  } catch (e) {
+    console.warn("[news] 환경설정 뉴스 값을 읽지 못해 뉴스 규칙을 그대로 씁니다:", e instanceof Error ? e.message : e);
+    return rules;
   }
 }
 
