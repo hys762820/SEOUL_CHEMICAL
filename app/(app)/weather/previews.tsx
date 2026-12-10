@@ -48,7 +48,16 @@ export function FaxPreview({ m, dateStr }: { m: Message; dateStr: string }) {
           발신 {set.sender}
         </div>
       </div>
-      <h4>[ {m.title} ]</h4>
+      {/* 관공서는 제목 위에 [받는 곳 이름] (2026-12-10) */}
+      {m.to ? (
+        <h4>
+          [{m.to}]
+          <br />
+          {m.title}
+        </h4>
+      ) : (
+        <h4>[ {m.title} ]</h4>
+      )}
       {m.lines.map((b, i) => (
         <p key={i}>
           <Rich text={b} />
@@ -104,7 +113,7 @@ export function TalkPreview({ m }: { m: Message }) {
       <div className="tcard">
         <div className="th">알림톡 도착</div>
         <div className="tb">
-          <b>{m.title}</b>
+          <b>{m.to ? `[${m.to}] ${m.title}` : m.title}</b>
           {m.lines.map((l, i) => (
             <Fragment key={i}>
               {i > 0 && <br />}

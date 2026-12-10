@@ -112,7 +112,7 @@ export function OpsApp({ today }: { today: string }) {
           <ul className="flex flex-col gap-1.5">
             {alerts.map((a) => (
               <li key={a.title} className={`flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-[13px] ${a.level === "red" ? "border border-[#f3b4b4] bg-[#fdecec] text-[#8f1d1d]" : "border border-[#f0d9a8] bg-[#fff8e8] text-[#7a5200]"}`}>
-                <b>{a.level === "red" ? "⚠ " : ""}{a.title}</b>
+                <b>{a.title}</b>
                 <span>{a.detail}</span>
                 {a.action && (
                   <a href={a.action.url} target="_blank" rel="noopener noreferrer" className="ml-auto font-bold underline">

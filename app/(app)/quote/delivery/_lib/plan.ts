@@ -6,9 +6,10 @@
 // 아직 못 받은 노선만 도로 거리 ÷ 평균 속도(도로 거리표가 없으면 직선 거리 × 1.5배)로 잠깐 어림한다.
 
 import { DEPOT, REGIONS } from "./regions";
-import { canCarry, estimateLeg, orderForWindows, planVehicles, planDay, roadMinutes, timeline, TRUCK_MAX_KG, type Rest, type RestSpot, type Timeline } from "./dispatch";
+import { canCarry, DEFAULT_UNLOAD_MIN, estimateLeg, GOV_TRUCK_KG, isBigTruck, orderForWindows, planVehicles, planDay, roadMinutes, timeline, TRUCK_MAX_KG, type Rest, type RestSpot, type Timeline } from "./dispatch";
 import { assignTripsUrgentIfShort, chooseRegionPlans, daySchedule, fitDrivers, isContract, maxTripsOf, type Assignment, type Driver, type FleetRules, type TripSchedule } from "./fleet";
 import type { LatLng, Leg, PlannedVehicle, Stop } from "./types";
+import { distanceM } from "./geo";
 
 /** 계획 단계 주행 시간 여유 배수 */
 export const DRIVE_MARGIN = 1.5;
@@ -149,12 +150,14 @@ export function windowCostOf(t: Timeline): { late: number; wait: number } {
 /** 약속 시간대에 맞춰 노선의 방문 순서를 다시 정한다 (시간대가 없는 노선은 그대로) */
 export function reorderTrip(v: PlannedVehicle, byId: Record<string, Stop>, departMin: number, legMin: (a: LatLng, b: LatLng) => number, depot: LatLng = DEPOT.coord): PlannedVehicle {
   if (!v.stops.some((s) => byId[s.stopId]?.timeWindow)) return v;
-  const items = v.stops.map((s) => ({ ...s, coord: byId[s.stopId].coord!, window: byId[s.stopId].timeWindow, unloadMin: byId[s.stopId].unloadMin ?? 30 }));
+  const items = v.stops.map((s) => ({ ...s, coord: byId[s.stopId].coord!, window: byId[s.stopId].timeWindow, unloadMin: byId[s.stopId].unloadMin ?? DEFAULT_UNLOAD_MIN }));
   return { ...v, stops: orderForWindows(depot, items, departMin, legMin).map(({ stopId, pieceKg }) => ({ stopId, pieceKg })) };
 }
 
 /** 못 가는 운행 1개를 늦는 운행보다 훨씬 크게 친다 */
 const badOf = (a: Assignment) => a.unassigned.length * 1000 + a.late.length;
+/** 2번 돌기·용달로 고칠 수 있는 것만 (큰 차가 없어 못 가는 관공서는 빼고 센다) */
+const fixableOf = (a: Assignment) => badOf(a) - a.unassigned.filter((u) => u.noBig).length * 1000;
 
 /** 운행 둘의 곳을 한 운행으로 (같은 곳의 나뉜 조각은 합친다). 순서는 a → b 와 b → a 중 짧은 쪽 */
 export function joinTrips(a: PlannedVehicle, b: PlannedVehicle, capacityKg: number, lengthOf: (stopIds: string[]) => number): PlannedVehicle {
@@ -178,7 +181,8 @@ export function joinTrips(a: PlannedVehicle, b: PlannedVehicle, capacityKg: numb
  * 같은 기사가 운행 둘을 받았는데 합쳐도 그 차에 다 실리면 한 운행으로 합친다:
  * 처음에 창고에서 다 싣고, 창고에 돌아오지 않고 쭉 배달한다 (2026-12-09).
  * 못 가는 운행(기사 부족)도 어느 기사 운행에 합쳐 다 실리면 합쳐 본다 (그러면 2번 돌지 않아도 된다).
- * 근교 묶기(15km)는 운행을 처음 묶을 때만 쓰고, 여기서는 차에 실리는지 · 시간 안에 되는지만 본다.
+ * 합친 운행도 근교 묶기(15km) 안이어야 한다 (회의: 한 운행 안 아파트끼리 3~15km). withinSpan 으로 본다 (2026-12-10).
+ * 그다음 차에 실리는지 · 시간 안에 되는지 본다.
  * 합친 뒤 다시 나눠 봐서 못 가는 · 늦는 운행이 늘면 안 합친다(못 가는 운행을 합칠 때는 줄어야 합친다). 혼자 가는 운행(지하 · 독차)은 안 합친다
  */
 export function mergeSameDriver(
@@ -187,6 +191,8 @@ export function mergeSameDriver(
   assign: (list: PlannedVehicle[]) => Assignment,
   lengthOf: (stopIds: string[]) => number,
   maxStops?: number,
+  /** 합친 운행의 곳들이 서로 근교 거리 안인가. 없으면 거리는 안 본다 (시험용) */
+  withinSpan?: (stopIds: string[]) => boolean,
 ): { trips: PlannedVehicle[]; asg: Assignment } {
   let cur = trips;
   let a = asg;
@@ -202,6 +208,7 @@ export function mergeSameDriver(
         if (x.solo || y.solo || !canCarry(k.capacityKg, x.loadKg + y.loadKg)) continue;
         const merged = joinTrips(x, y, k.capacityKg, lengthOf);
         if (maxStops && merged.stops.length > maxStops) continue;
+        if (withinSpan && !withinSpan(merged.stops.map((x) => x.stopId))) continue;
         const list = cur.flatMap((v) => (v.id === x.id ? [merged] : v.id === y.id ? [] : [v]));
         const na = assign(list);
         if (fromLeft ? badOf(na) < badOf(a) : badOf(na) <= badOf(a)) {
@@ -216,6 +223,20 @@ export function mergeSameDriver(
     a = next.asg;
   }
   return { trips: cur, asg: a };
+}
+
+/**
+ * 곳들이 서로 모두 근교 거리(km) 안인가 (planVehicles 의 근교 묶기와 같은 기준: 두 방향 중 짧은 쪽).
+ * 좌표가 없는 곳은 거리를 안 본다. maxSpanKm 가 0 이나 없으면 언제나 true.
+ */
+export function spanCheck(maxSpanKm: number | undefined, coordOf: (id: string) => LatLng | null | undefined, dist: (a: LatLng, b: LatLng) => number = distanceM) {
+  const maxM = maxSpanKm ? maxSpanKm * 1000 : 0;
+  return (ids: string[]): boolean => {
+    if (!maxM) return true;
+    const pts = ids.map(coordOf).filter((c): c is LatLng => !!c);
+    for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (Math.min(dist(pts[i], pts[j]), dist(pts[j], pts[i])) > maxM) return false;
+    return true;
+  };
 }
 
 export function buildPlan(input: PlanInput): Plan {
@@ -234,7 +255,7 @@ export function buildPlan(input: PlanInput): Plan {
     return pts.slice(1).map((p, i) => ({ distanceM: 0, durationMin: legMin(pts[i], p) }));
   };
   const tl = (v: PlannedVehicle, start: number, spot: RestSpot | null = null) =>
-    timeline(start, legsOf(v, start), v.stops.map((s) => byId[s.stopId].unloadMin ?? 30), v.stops.map((s) => byId[s.stopId].timeWindow), spot);
+    timeline(start, legsOf(v, start), v.stops.map((s) => byId[s.stopId].unloadMin ?? DEFAULT_UNLOAD_MIN), v.stops.map((s) => byId[s.stopId].timeWindow), spot);
   const day = { rest: rules.rest ?? null, tl };
   // 확정 운행: 확정한 그대로 (순서 · 고정 출발). 그 기사는 다 돌고 와서 상차한 뒤부터 새 운행을 받는다
   const lockedTrips = input.locked?.trips ?? [];
@@ -281,23 +302,25 @@ export function buildPlan(input: PlanInput): Plan {
   const dist = roadM;
   const maxSpanKm = input.maxSpanKm;
   const spanDist = roadM;
-  const plan5 = reorder(planVehicles(stops, { depot, maxStops, maxKg: TRUCK_MAX_KG, dist, maxSpanKm, spanDist }).vehicles);
+  // 관공서 한 곳은 오늘 켠 큰 차 톤수로 나눈다 (없으면 25톤)
+  const govKg = Math.max(0, ...active.filter((d) => isBigTruck(d.capacityKg)).map((d) => d.capacityKg)) || GOV_TRUCK_KG;
+  const plan5 = reorder(planVehicles(stops, { depot, maxStops, maxKg: TRUCK_MAX_KG, govKg, dist, maxSpanKm, spanDist }).vehicles);
 
   // 오늘 기사 톤수에 맞춘 노선. 한 곳이 너무 무거우면 오늘 켜진 차 중 가장 큰 톤수씩 떼어 보낸다
   const caps = [...new Set(active.map((d) => d.capacityKg))].filter((c) => c < TRUCK_MAX_KG);
-  const splitKg = Math.min(TRUCK_MAX_KG, Math.max(0, ...active.map((d) => d.capacityKg))) || TRUCK_MAX_KG;
+  const splitKg = Math.min(TRUCK_MAX_KG, Math.max(0, ...active.filter((d) => !isBigTruck(d.capacityKg)).map((d) => d.capacityKg))) || TRUCK_MAX_KG;
   const plans = [
     { capKg: TRUCK_MAX_KG, vehicles: plan5 },
-    ...caps.map((c) => ({ capKg: c, vehicles: reorder(planVehicles(stops, { depot, maxStops, maxKg: c, splitKg, dist, maxSpanKm, spanDist }).vehicles) })),
+    ...caps.map((c) => ({ capKg: c, vehicles: reorder(planVehicles(stops, { depot, maxStops, maxKg: c, splitKg, govKg, dist, maxSpanKm, spanDist }).vehicles) })),
   ];
-  const chosen = plan5.length ? chooseRegionPlans(plans, active, rules.tripsPerTruck, rules.tripsOf).vehicles : [];
+  const chosen = plan5.length ? chooseRegionPlans(plans, active.filter((d) => !isBigTruck(d.capacityKg)), rules.tripsPerTruck, rules.tripsOf).vehicles : [];
   const assignOpts = { departMin, durationOf, urgentCount, ...windowOpts, taken };
   // 같은 기사 운행 둘이 한 차에 다 실리면 합친다 (처음에 다 싣고 창고에 안 돌아옴)
   const lengthOf = (ids: string[]) => {
     const pts = [depot, ...ids.map((id) => byId[id].coord!), depot];
     return pts.slice(1).reduce((m, p, i) => m + legMin(pts[i], p), 0);
   };
-  const { trips, asg: preview } = mergeSameDriver(chosen, assignTripsUrgentIfShort(chosen, active, rules, assignOpts), (list) => assignTripsUrgentIfShort(list, active, rules, assignOpts), lengthOf, maxStops);
+  const { trips, asg: preview } = mergeSameDriver(chosen, assignTripsUrgentIfShort(chosen, active, rules, assignOpts), (list) => assignTripsUrgentIfShort(list, active, rules, assignOpts), lengthOf, maxStops, spanCheck(maxSpanKm, (id) => byId[id]?.coord, spanDist ?? distanceM));
 
   // 추천: 5톤 기사를 필요한 만큼
   const rec = assignTripsUrgentIfShort(plan5, [], rules, { departMin, durationOf, urgentCount, ...windowOpts, grow: { capacityKg: TRUCK_MAX_KG } });
@@ -307,12 +330,12 @@ export function buildPlan(input: PlanInput): Plan {
   //  1) 기사님 2번 돌기 (보통 하루 1번. 가장 많이 나아지는 기사님부터 하나씩)  2) 그래도 남으면 용달 몇 명 (회당 운임이라 마지막)
   // 고르지 않은 기사는 그날 못 나오는 분이라 켜라고 하지 않는다
   let fix: Plan["fix"] = null;
-  if (badOf(preview) > 0) {
+  if (fixableOf(preview) > 0) {
     const asgOpts = { departMin, durationOf, urgentCount, ...windowOpts, taken };
     let tripsOf = { ...rules.tripsOf };
-    const left = (list: Driver[], t = tripsOf) => badOf(assignTripsUrgentIfShort(trips, list, { ...rules, tripsOf: t }, asgOpts));
+    const left = (list: Driver[], t = tripsOf) => fixableOf(assignTripsUrgentIfShort(trips, list, { ...rules, tripsOf: t }, asgOpts));
     const on = [...active];
-    let now = badOf(preview);
+    let now = fixableOf(preview);
     // 켠 기사님 중 오늘 1번인 분을 2번으로 늘려 본다
     const twice: Driver[] = [];
     while (now > 0) {

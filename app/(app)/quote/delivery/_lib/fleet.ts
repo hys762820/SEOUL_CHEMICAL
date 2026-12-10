@@ -15,7 +15,7 @@
 // - 약속 시간대가 있으면: 마감이 이른 노선부터 주고, 늦게 받는 곳(오후 등)이 있는 노선은 뒤로 미룬다.
 // - 추천을 계산할 때는 기사를 필요한 만큼 늘려서, 몇 명이 필요한지 센다 (grow).
 
-import { canCarry, planDay, type DayPlan, type Rest, type RestSpot, type Timeline } from "./dispatch";
+import { canCarry, isBigTruck, planDay, type DayPlan, type Rest, type RestSpot, type Timeline } from "./dispatch";
 import type { PlannedVehicle } from "./types";
 
 export type Driver = {
@@ -97,7 +97,8 @@ export const workEndOf = (k: { endMin: number; doneMin?: number }) => k.doneMin 
 export type Assignment = {
   trucks: Truck[];
   byTrip: Record<string, { truckId: string; name: string; capacityKg: number; tripNo: number }>;
-  unassigned: { tripId: string; reason: string }[];
+  /** noBig: 관공서 운행인데 큰 차(25톤) 기사님이 없어 못 감 (2번 돌기·용달로는 못 고침) */
+  unassigned: { tripId: string; reason: string; noBig?: true }[];
   /** 기사에게 줬지만 약속 시간에 늦는 노선 (누구에게 줘도 늦어서) */
   late: string[];
 };
@@ -172,8 +173,11 @@ export function assignTrips(
     const inTime = (k: Truck) => k.trips.length === 0 || rules.endMin == null || lastDone(k) <= rules.endMin;
     // 실을 수 있는 기사: 톤수 안이 먼저, 없으면 한 곳만 싣는 운행은 10%까지 넘는 기사도 (경고는 화면에서)
     const oneStop = t.stops.length === 1;
-    const fitsStrict = (k: Truck) => canCarry(k.capacityKg, t.loadKg);
-    const fits = (k: Truck) => canCarry(k.capacityKg, t.loadKg, oneStop);
+    // 관공서 운행은 큰 차(5톤 넘는 차)만, 큰 차는 관공서 운행만
+    const gov = t.solo === "관공서";
+    const kind = (k: Truck) => isBigTruck(k.capacityKg) === gov;
+    const fitsStrict = (k: Truck) => kind(k) && canCarry(k.capacityKg, t.loadKg);
+    const fits = (k: Truck) => kind(k) && canCarry(k.capacityKg, t.loadKg, oneStop);
     const open = (k: Truck) => k.trips.length < maxTripsOf(rules, k.id) && inTime(k);
     const strict = trucks.filter((k) => fitsStrict(k) && open(k));
     const free = strict.length ? strict : trucks.filter((k) => fits(k) && open(k));
@@ -200,7 +204,7 @@ export function assignTrips(
     const pool = staff.length ? staff : pool1;
     let pick: Truck | undefined = pool.sort((x, y) => score(x) - score(y))[0];
     // 추천 계산: 줄 기사가 없거나, 있어도 약속에 늦으면 새 기사(5톤)를 더해 본다
-    if (opts.grow && canCarry(opts.grow.capacityKg, t.loadKg, oneStop) && (!pick || windowOf(pick).late > 0)) {
+    if (opts.grow && !gov && canCarry(opts.grow.capacityKg, t.loadKg, oneStop) && (!pick || windowOf(pick).late > 0)) {
       const fresh: Truck = { id: `추가-${trucks.length + 1}`, name: `추가 기사 ${trucks.length - drivers.length + 1}`, capacityKg: opts.grow.capacityKg, regions: [], trips: [], endMin: opts.departMin, vs: [] };
       if (!pick || windowOf(fresh).late < windowOf(pick).late) {
         pick = fresh;
@@ -210,9 +214,11 @@ export function assignTrips(
     if (!pick) {
       const anyFits = trucks.some(fits);
       const busyByTime = trucks.some((k) => fits(k) && k.trips.length < maxTripsOf(rules, k.id) && !inTime(k));
+      const noBig = gov && !trucks.some(kind);
       unassigned.push({
         tripId: t.id,
-        reason: !anyFits ? `${tonLabel(t.loadKg)}을 실을 차 없음` : busyByTime ? "마감 시각 안에 못 돌아옴" : "기사 부족",
+        ...(noBig ? { noBig: true as const } : {}),
+        reason: noBig ? "관공서: 큰 차(25톤) 기사님이 없음" : !anyFits ? `${tonLabel(t.loadKg)}을 실을 차 없음` : busyByTime ? "마감 시각 안에 못 돌아옴" : "기사 부족",
       });
       continue;
     }

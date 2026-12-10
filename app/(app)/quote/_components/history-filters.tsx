@@ -5,6 +5,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { DateInput } from "./date-input";
 import { smallButtonClass, smallPrimaryButtonClass, smallSecondaryButtonClass } from "./fields";
 import {
   DEFAULT_PERIOD,
@@ -114,12 +115,11 @@ export function HistoryFilters({
   const presetKey = years.find((y) => range.from === `${y}-01-01` && range.to === `${y}-12-31`) ?? "";
 
   const date = (key: "from" | "to", name: string) => (
-    <input
-      type="date"
-      aria-label={name}
-      className={`${controlClass} w-[132px] ${stateClass(Boolean(range[key]))}`}
+    <DateInput
+      label={name}
+      className={`${controlClass} w-[132px] pr-1.5 ${stateClass(Boolean(range[key]))}`}
       value={range[key]}
-      onChange={(e) => setRange({ ...range, [key]: e.target.value })}
+      onChange={(v) => setRange({ ...range, [key]: v })}
     />
   );
 

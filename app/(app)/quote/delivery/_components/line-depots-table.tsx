@@ -1,12 +1,12 @@
 "use client";
 
-// 배차 계획 맨 위 '🏭 출고 창고': 오늘 배달할 품목마다 어느 창고에서 나가는지 고른다 (기본 창고 없음, 다 골라야 배차).
+// 배차 계획 맨 위 '출고 창고': 오늘 배달할 품목마다 어느 창고에서 나가는지 고른다 (기본 창고 없음, 다 골라야 배차).
 // 운행마다 들를 창고는 그 운행에 든 품목들의 창고로 정해진다 (depots.ts applyDepots).
 // 한 줄을 고르면 아직 안 고른 같은 품목 · 규격 줄도 같이 채운다. [창고 관리]에서 창고를 추가 · 고치기 · 지우기.
 // 확정한 운행에 든 곳은 잠근다 (기사님께 간 창고와 달라지지 않게. 바꾸려면 확정 목록에서 확정 취소).
 
 import { Fragment, useState } from "react";
-import { lineDepotOf, type LineDepots } from "../_lib/line-depots";
+import { isAutoLine, lineDepotOf, type LineAuto, type LineDepots } from "../_lib/line-depots";
 import { formatKg, rowWeightKg } from "../_lib/stops";
 import type { OrderRow, Stop } from "../_lib/types";
 import { DepotAdmin } from "./depot-admin";
@@ -24,14 +24,23 @@ export function LineDepotsTable({
   stops,
   depots,
   map,
+  auto,
   locked,
   onPick,
   onDepotsChanged,
+  compact = false,
+  open = false,
 }: {
+  /** 접힌 줄을 밖에서 펼칠 때 ('다시 고르기 ▾' → 출고 창고 다시 고르기) */
+  open?: boolean;
+  /** 기사님을 고른 뒤 화면: 다 골랐으면 한 줄로 접는다 ([바꾸기]로 펼침). 안 고른 건 · 지난번 창고로 채운 건이 있으면 펼침 */
+  compact?: boolean;
   /** 오늘 배달할 곳 */
   stops: Stop[];
   depots: { id: string; name: string }[];
   map: LineDepots;
+  /** 지난번 창고로 자동으로 채운 줄: 노란 칸 + '지난번 창고' (직접 고르면 사라짐) */
+  auto: LineAuto;
   /** 확정한 운행에 든 곳 (잠금) */
   locked: (stopId: string) => boolean;
   /** 줄들의 창고 바꾸기 (null = 지우기) */
@@ -42,12 +51,15 @@ export function LineDepotsTable({
   const ids = new Set(depots.map((d) => d.id));
   const all = stops.flatMap((s) => s.orders.map((o) => ({ s, o, depot: lineDepotOf(map, o, ids, s.orders) })));
   const missing = all.filter((x) => !x.depot && !locked(x.s.id));
-  const [open, setOpen] = useState<boolean | null>(null);
   const [win, setWin] = useState(false);
-  const [bulk, setBulk] = useState("");
-  // 처음엔 늘 펼쳐 둔다 ([접기]로 접음)
-  const shown = open ?? true;
+  const autoN = all.filter((x) => x.depot && isAutoLine(auto, x.o)).length;
   const count = depots.map((d) => ({ d, n: all.filter((x) => x.depot === d.id).length })).filter((x) => x.n > 0);
+
+  const summary = count.map(({ d, n }) => (
+    <span key={d.id} className="text-muted">
+      · {d.name} {n}건
+    </span>
+  ));
 
   function pick(s: Stop, o: OrderRow, depotId: string) {
     // 아직 안 고른 같은 품목 · 규격 줄도 같이
@@ -55,73 +67,43 @@ export function LineDepotsTable({
     onPick([{ stopId: s.id, row: o.row }, ...same], depotId || null);
   }
 
-  return (
-    <section className={`rounded-xl border bg-white px-5 py-[18px] ${missing.length && depots.length ? "border-[#f5c76a]" : "border-line"}`}>
-      <h2 className={sectionTitle}>
-        🏭 출고 창고
-        <span className="text-[12.5px] font-semibold text-muted">품목마다 나가는 창고. 운행마다 들를 창고는 자동으로 정해져요</span>
-        <span className="ml-auto flex items-center gap-2">
-          {all.length > 0 && !missing.length && (
-            <button type="button" className={btn.small} onClick={() => setOpen(!shown)}>
-              {shown ? "접기" : "펼치기"}
-            </button>
-          )}
-          <button type="button" className={btn.secondary} onClick={() => setWin(true)}>
-            창고 관리
-          </button>
-        </span>
-      </h2>
+  // 기사님 고른 뒤: 창고가 다 정해졌으면(지난번 창고로 채운 것 포함, 2026-12-10) 안 보인다 ('다시 고르기 ▾' → 출고 창고 다시 고르기로 펼침)
+  if (compact && !open && depots.length > 0 && all.length > 0 && !missing.length) return null;
 
-      {!depots.length ? (
-        <p className="m-0 text-[13.5px] font-semibold text-[#b54708]">등록한 창고가 없어요. [창고 관리]에서 창고를 먼저 넣어야 배차를 짤 수 있어요.</p>
-      ) : !all.length ? (
-        <p className="m-0 text-[13px] text-muted">이 날짜에 배달할 곳이 없어요.</p>
-      ) : (
+  return (
+    <section id="line-depots" className={`scroll-mt-24 rounded-xl border bg-white px-5 py-[18px] ${missing.length && depots.length ? "border-[#f5c76a]" : "border-line"}`}>
+      <h2 className={sectionTitle}>출고 창고</h2>
+
+      {/* 한 줄: 왼쪽 상태 · 오른쪽 '창고 추가·수정은 창고 관리' (기사님 칸의 '기사 관리 ↗'와 같은 모양. 새 탭이 아니라 창이라 ↗ 없음) */}
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        {!depots.length ? (
+          <b className="text-[13.5px] text-[#b54708]">등록한 창고가 없어요. 창고 관리에서 창고를 먼저 넣어야 배차를 짤 수 있어요.</b>
+        ) : !all.length ? (
+          <span className="text-muted">이 날짜에 배달할 곳이 없어요.</span>
+        ) : (
+          <>
+            {!missing.length && <b className="text-[#1e7a3c]">모두 고름</b>}
+            {autoN > 0 && <span className="rounded bg-[#fff4db] px-1.5 py-0.5 text-[12px] font-semibold text-[#8a5a00]">지난번 창고로 채운 것 {autoN}건 — 맞는지 확인해 주세요</span>}
+            {summary}
+          </>
+        )}
+        <button type="button" className="ml-auto cursor-pointer font-semibold text-brand-navy underline" onClick={() => setWin(true)}>
+          창고 관리 ↗
+        </button>
+      </div>
+
+      {depots.length > 0 && all.length > 0 && (
         <>
-          <div className="flex flex-wrap items-center gap-2 text-[13px]">
-            {missing.length ? (
-              <b className="text-[#b54708]">창고 안 고른 품목 {missing.length}줄 — 다 골라야 배차를 짤 수 있어요</b>
-            ) : (
-              <b className="text-[#1e7a3c]">모두 고름</b>
-            )}
-            {count.map(({ d, n }) => (
-              <span key={d.id} className="text-muted">
-                · {d.name} {n}줄
-              </span>
-            ))}
-            {missing.length > 0 && (
-              <span className="ml-auto flex items-center gap-1.5 text-muted">
-                안 고른 줄 전부
-                <select className={`${input} h-8 w-[150px]`} value={bulk} onChange={(e) => setBulk(e.target.value)} aria-label="안 고른 줄 전부 채울 창고">
-                  <option value="">창고 고르기</option>
-                  {depots.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className={`${btn.secondary} h-8`}
-                  disabled={!bulk}
-                  onClick={() => {
-                    onPick(missing.map((x) => ({ stopId: x.s.id, row: x.o.row })), bulk);
-                    setBulk("");
-                  }}
-                >
-                  채우기
-                </button>
-              </span>
-            )}
-          </div>
-          {shown && (
-            <table className="mt-3 w-full border-collapse text-[13px]">
+          {(
+            <table className="mt-3 w-auto min-w-[60%] border-collapse text-[13px]">
               <thead>
                 <tr className="text-left text-[12px] text-muted">
-                  <th className="w-[28%] border-b border-line px-2 py-1.5 font-semibold">배달할 곳</th>
-                  <th className="border-b border-line px-2 py-1.5 font-semibold">품목</th>
-                  <th className="w-[90px] border-b border-line px-2 py-1.5 text-right font-semibold">무게</th>
-                  <th className="w-[180px] border-b border-line px-2 py-1.5 font-semibold">출고 창고</th>
+                  {/* 칸 너비는 글자 길이에 맞춰 브라우저가 나눈다 (고정 너비 없음). 창고 칸만 고르기 칸 너비 */}
+                  <th className="border-b border-line px-6 py-1.5 font-semibold whitespace-nowrap">견적번호</th>
+                  <th className="border-b border-line px-6 py-1.5 font-semibold">배달할 곳</th>
+                  <th className="border-b border-line px-6 py-1.5 font-semibold">품목</th>
+                  <th className="border-b border-line px-6 py-1.5 text-right font-semibold whitespace-nowrap">무게</th>
+                  <th className="border-b border-line px-6 py-1.5 font-semibold">출고 창고</th>
                 </tr>
               </thead>
               <tbody>
@@ -129,31 +111,31 @@ export function LineDepotsTable({
                   <Fragment key={s.id}>
                     {s.orders.map((o, i) => {
                       const d = lineDepotOf(map, o, ids, s.orders) ?? "";
+                      const wasAuto = !!d && isAutoLine(auto, o);
                       const kg = rowWeightKg(o);
                       return (
                         <tr key={`${s.id}-${o.row}`} className={i === s.orders.length - 1 ? "border-b border-line-soft" : ""}>
-                          <td className="px-2 py-1.5 align-top">
+                          <td className="px-6 py-2 align-middle text-[12.5px] whitespace-nowrap text-muted tabular-nums">{o.quoteNo || "-"}</td>
+                          <td className="px-6 py-2 align-middle">
                             {i === 0 && (
                               <>
                                 <b className="text-ink">
                                   {locked(s.id) && "🔒 "}
                                   {s.apartment}
                                 </b>
-                                <span className="block truncate text-[12px] text-muted">{s.address}</span>
+                                <span className="block text-[12px] text-muted">{s.address}</span>
                               </>
                             )}
                           </td>
-                          <td className="px-2 py-1.5">
-                            {lineText(o)}
-                            {o.quoteNo && <span className="ml-1.5 text-[11.5px] text-faint">{o.quoteNo}</span>}
-                          </td>
-                          <td className="px-2 py-1.5 text-right tabular-nums">{kg != null ? formatKg(kg) : "-"}</td>
-                          <td className="px-2 py-1">
+                          <td className="px-6 py-2 align-middle">{lineText(o)}</td>
+                          <td className="px-6 py-2 text-right align-middle whitespace-nowrap tabular-nums">{kg != null ? formatKg(kg) : "-"}</td>
+                          <td className="px-6 py-1.5 align-middle">
+                            {wasAuto && <span className="mb-0.5 block text-[11.5px] font-semibold text-[#8a5a00]">지난번 창고</span>}
                             <select
-                              className={`${input} h-8 w-full disabled:opacity-60 ${d || locked(s.id) ? "" : "border-[#f5c76a] bg-[#fff8e6]"}`}
+                              className={`${input} h-8 w-[220px] disabled:opacity-60 ${(d && !wasAuto) || locked(s.id) ? "" : "border-[#f5c76a] bg-[#fff8e6]"}`}
                               value={d}
                               disabled={locked(s.id)}
-                              title={locked(s.id) ? "확정한 운행에 든 곳이라 바꿀 수 없어요. 바꾸려면 확정 목록에서 확정을 취소하세요" : undefined}
+                              title={locked(s.id) ? "확정한 운행에 든 곳이라 바꿀 수 없어요. 바꾸려면 확정 목록에서 확정을 취소하세요" : wasAuto ? "같은 품목을 지난번에 보낸 창고로 채웠어요. 다르면 바꾸세요" : undefined}
                               onChange={(e) => pick(s, o, e.target.value)}
                               aria-label={`${s.apartment} ${o.item} 출고 창고`}
                             >

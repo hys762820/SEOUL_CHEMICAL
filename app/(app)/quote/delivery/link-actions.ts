@@ -4,17 +4,16 @@
 
 import { headers } from "next/headers";
 import { requireAllowedUser } from "@/lib/auth/session";
-import { dayTripTokens, ensureDayLink, listDayLinks } from "./_lib/day-link-db";
-import { makePreviewSample } from "./_lib/preview-sample";
+import { dayTripTokens, ensureDayLink } from "./_lib/day-link-db";
 import { photosOf } from "./_lib/photo-db";
 import { modeMismatch, type DeliveryMode } from "./_lib/sample-mode";
 import { finishAllByOffice, handle, kstDate, sendDayBefore } from "./_lib/driver-core";
 import { ackPlaceAlert } from "./_lib/place-check-db";
-import { dispatchStatusRows, STATUS_HEADER, STATUS_NUMBER_COLS } from "./_lib/dispatch-status";
+import { dispatchStatusRows, STATUS_HEADER, STATUS_NUMBER_COLS, STATUS_TIME_COLS, STATUS_TIME_OPTIONS } from "./_lib/dispatch-status";
 import { readOrderLines } from "./_lib/history-db";
 import type { OrderLine } from "./_lib/history";
 import { readDrivers } from "./_lib/store-db";
-import { cancelRoutes, company, createLink, resetDriverDay, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
+import { cancelRoutes, company, createLink, attentionDates, historyState, linksWithQuotes, loadLink, officeState, runOnLink, sendLink, setKeepMonths, setLinkDriver, unlockRoute } from "./_lib/driver-link-db";
 import { driverLinkBase, driverPath, linkMessage, TOKEN_RE, type HistoryRoute, type NewLinkInput, type OfficeState } from "./_lib/driver-view";
 
 type Done = { ok: true } | { ok: false; error: string };
@@ -26,44 +25,6 @@ export async function loadLinkDates(): Promise<{ ok: true; dates: { date: string
   await requireAllowedUser();
   try {
     return { ok: true, dates: await attentionDates(kstDate(Date.now())) };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-/** [임시 · 나중에 지움] 관리자 모드 '기사님 화면 보기': 그 날짜에 보낸 기사 하루 링크 */
-export async function previewDayLinks(date: string): Promise<{ ok: true; links: { truckId: string; driverName: string; token: string }[] } | { ok: false; error: string }> {
-  await requireAllowedUser();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "잘못된 날짜입니다." };
-  try {
-    return { ok: true, links: await listDayLinks(date) };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-/**
- * [임시 · 나중에 지움] 관리자 모드 '🎲 샘플': 시험 기사에게 랜덤 운행(1~2운행 · 2~4곳)을 새로 만들고 하루 링크를 카톡 보내기와 같은 길로 보낸다 (모의 발송).
- * 매번 예전 샘플은 지우고 새로 만든다.
- */
-export async function previewSampleRun(): Promise<{ ok: true; date: string; token: string; trips: number[]; sent: string } | { ok: false; error: string }> {
-  const user = await requireAllowedUser();
-  try {
-    const s = await makePreviewSample(user.email);
-    const text = linkMessage({ company: company().name, driver: "샘플", url: `${driverLinkBase(await origin())}${driverPath(s.dayToken)}`, deliveryDate: s.date, today: s.date });
-    const sent = await sendLink(s.firstToken, text);
-    return { ok: true, date: s.date, token: s.dayToken, trips: s.trips, sent: sent.message };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-/** [임시 · 나중에 지움] '기사님 화면 보기' [리셋]: 그 기사의 그날 운행을 출발 전 상태로 */
-export async function previewReset(date: string, truckId: string): Promise<{ ok: true; trips: number } | { ok: false; error: string }> {
-  await requireAllowedUser();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof truckId !== "string" || !truckId || truckId.length > 80) return { ok: false, error: "잘못된 입력입니다." };
-  try {
-    return { ok: true, trips: await resetDriverDay(date, truckId) };
   } catch (e) {
     return fail(e);
   }
@@ -109,7 +70,18 @@ export async function dispatchStatusExcel(keys: string[], sample = false): Promi
     const ws = wb.addWorksheet("배차 현황");
     ws.addRow([...STATUS_HEADER]);
     ws.getRow(1).font = { bold: true };
+    // 긴 제목은 칸 안에서 줄바꿈
+    ws.getRow(1).alignment = { wrapText: true, vertical: "middle", horizontal: "center" };
+    ws.getRow(1).height = 32;
     for (const r of rows) ws.addRow(r);
+    // 납품희망 칸: 시각을 목록에서 고른다 (회사 양식처럼 ▼). 빈 줄 20개까지
+    const last = rows.length + 21;
+    STATUS_HEADER.forEach((h, i) => {
+      if (!STATUS_TIME_COLS.includes(h)) return;
+      for (let row = 2; row <= last; row++) {
+        ws.getCell(row, i + 1).dataValidation = { type: "list", allowBlank: true, formulae: [`"${STATUS_TIME_OPTIONS.join(",")}"`] };
+      }
+    });
     ws.columns.forEach((c, i) => (c.width = [12, 11, 28, 14, 34, 12, 10, 8, 12, 18, 6, 6, 8, 12, 10, 11, 12, 12, 10][i] ?? 12));
     STATUS_HEADER.forEach((h, i) => STATUS_NUMBER_COLS.includes(h) && (ws.getColumn(i + 1).numFmt = "#,##0"));
     ws.views = [{ state: "frozen", ySplit: 1 }];
@@ -125,7 +97,7 @@ export async function loadStopPhotos(token: string, seq: number): Promise<{ ok: 
   await requireAllowedUser();
   if (!TOKEN_RE.test(token) || !Number.isInteger(seq)) return { ok: false, error: "잘못된 입력입니다." };
   try {
-    return { ok: true, photos: await photosOf(token, seq) };
+    return { ok: true, photos: await photosOf(token, seq, true) };
   } catch (e) {
     return fail(e);
   }

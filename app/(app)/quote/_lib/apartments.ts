@@ -51,8 +51,34 @@ export type SyncResult = ApartmentProgress & {
   more: boolean;
   /** 포털이 잠시 막아 멈췄으면 true. 5분쯤 뒤에 다시 부르면 이어 받는다 */
   blocked: boolean;
+  /** 다음에 부르기 전에 쉴 시간(밀리초). 막힘 · 잠깐 난 오류는 1분, 하루 한도는 다음 날(서울) 0시 10분까지 */
+  waitMs: number;
   message: string;
 };
+
+/** 잠깐 난 오류(막힘 · DB 시간 초과 등) 뒤 다시 부르기까지 쉬는 시간 */
+export const RETRY_WAIT_MS = 60_000;
+
+/** 지금부터 다음 날 서울 0시 10분까지(하루 한도가 풀린 뒤 이어 받는다) */
+export function msUntilNextSeoulDay(now = Date.now()): number {
+  const seoul = new Date(now + 9 * 60 * 60 * 1000);
+  const at = (days: number) => Date.UTC(seoul.getUTCFullYear(), seoul.getUTCMonth(), seoul.getUTCDate() + days, 0, 10) - 9 * 60 * 60 * 1000;
+  // 0시 10분 전이면 오늘 0시 10분
+  return (at(0) > now ? at(0) : at(1)) - now;
+}
+
+/** 오류를 '키 문제(멈춤)' · '하루 한도(내일 이어 받기)' · '그 밖(1분 뒤 다시)'으로 나눈다 */
+export function nextStep(error: string, keyError: RegExp, dailyLimit: RegExp): { stop: boolean; dailyLimit: boolean; waitMs: number } {
+  if (!error) return { stop: false, dailyLimit: false, waitMs: 0 };
+  if (keyError.test(error)) return { stop: true, dailyLimit: false, waitMs: 0 };
+  if (dailyLimit.test(error)) return { stop: false, dailyLimit: true, waitMs: msUntilNextSeoulDay() };
+  return { stop: false, dailyLimit: false, waitMs: RETRY_WAIT_MS };
+}
+
+/** 쉬고 나서 다시 받을 때(서울 시각, 예: 12. 10. 오전 12:10) */
+export function resumeAtText(waitMs: number): string {
+  return new Date(Date.now() + waitMs).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -194,17 +220,23 @@ export async function syncApartments(gapMs = DEFAULT_GAP_MS, budgetMs = DEFAULT_
   });
 
   const base = progress ?? { isSample: source.isSample, total: 0, fetched: 0, withPhone: 0, lastFetchedAt: null };
+  // 키 문제만 멈추고, 하루 한도는 다음 날 0시 10분에, 막힘 · 그 밖의 오류는 1분 뒤에 화면이 다시 부른다
+  const step = nextStep(error, KEY_ERROR, DAILY_LIMIT);
   return {
     ...base,
     ok: !error,
     done,
-    // 막힘이면 1분마다 다시 시도해 풀리면 이어 받는다. 다른 오류(하루 한도 · 키)면 자동으로 이어 받지 않는다
-    more: (!error || blocked) && (remaining > 0 || !progress),
+    more: !step.stop && (remaining > 0 || !progress || !!error),
     blocked,
+    waitMs: step.waitMs,
     message: blocked
       ? `${done.toLocaleString()}곳 받음. 공공데이터포털이 잠시 막아 1분 뒤 다시 시도합니다(${remaining.toLocaleString()}곳 남음, ${error.replace(/^.*\((.*)\)$/, "$1")})`
+      : step.dailyLimit
+      ? `${done.toLocaleString()}곳 받음. 오늘 받을 수 있는 횟수를 다 써서 ${resumeAtText(step.waitMs)}에 이어 받습니다(${remaining.toLocaleString()}곳 남음, 창을 열어 두세요)`
+      : step.stop
+      ? `${done.toLocaleString()}곳 받고 멈췄습니다(인증키를 확인해 주세요): ${error}`
       : error
-      ? `${done.toLocaleString()}곳 받고 멈췄습니다: ${error}`
+      ? `${done.toLocaleString()}곳 받음. 오류가 나서 1분 뒤 다시 시도합니다: ${error}`
       : !progress
         ? `${done.toLocaleString()}곳 받음. 현황을 읽지 못해 다음 번에 다시 확인합니다`
       : remaining > 0
@@ -217,6 +249,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 다시 부르면 안 되는 오류: 하루 한도 초과, 키 문제. 나머지(초당 한도, HTTP_ERROR, 연결 · 시간 초과)는 쉬었다 다시 부른다 */
 const FATAL = /SERVICE_KEY|NOT_REGISTERED|UNREGISTERED|DEADLINE_HAS_EXPIRED|REQUESTS_EXCEEDS_ERROR(?!.*PER_SECOND)|NO_OPENAPI_SERVICE/;
+/** 그중 키 문제(사람이 고쳐야 함)와 하루 한도(다음 날 풀림) */
+const KEY_ERROR = /SERVICE_KEY|NOT_REGISTERED|UNREGISTERED|DEADLINE_HAS_EXPIRED|NO_OPENAPI_SERVICE/;
+const DAILY_LIMIT = /REQUESTS_EXCEEDS_ERROR(?!.*PER_SECOND)/;
 
 /** 막힘(초당 한도 · 포털 일시 차단). 이번 실행을 멈추고 5분쯤 뒤에 이어 받는다 */
 export class BlockedError extends Error {}

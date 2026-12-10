@@ -16,10 +16,21 @@ export function ReleaseDialog({
   trips = 0,
   realSend,
   mailFrom,
+  top,
+  onExcel,
+  excelBusy = false,
+  excelEmpty = false,
   onPrint,
   onMail,
   onClose,
 }: {
+  /** 제목 아래 칸 (배차 이력: 날짜 · 기간 고르기) */
+  top?: React.ReactNode;
+  /** 있으면 맨 위에 [엑셀 받기] (배차 이력) */
+  onExcel?: () => void;
+  excelBusy?: boolean;
+  /** 고른 기간에 줄이 없음: 엑셀 칸은 보이되 버튼만 막음 */
+  excelEmpty?: boolean;
   /** 창 제목 (배차 이력에서도 씀) */
   title?: string;
   /** 제목 아래 한 줄. 없으면 '운행 n개 · n장' */
@@ -77,6 +88,19 @@ export function ReleaseDialog({
           </button>
         </div>
 
+        {top}
+        {/* 엑셀 (배차 이력) */}
+        {onExcel && (
+          <div className="mb-3 flex items-center gap-3 rounded-xl border border-line px-4 py-3.5">
+            <div className="min-w-0 flex-1">
+              <b className="text-[14.5px] text-ink">엑셀</b>
+              <p className="mt-0.5 text-[12.5px] text-muted">{excelEmpty ? "이 기간에는 끝난 배송이 없어요" : "회사 배차 현황 양식으로 받아요"}</p>
+            </div>
+            <button type="button" className={`${btn.primary} w-[96px] shrink-0 justify-center`} disabled={excelBusy || excelEmpty} onClick={onExcel}>
+              {excelBusy ? "만드는 중…" : "엑셀 받기"}
+            </button>
+          </div>
+        )}
         {/* 인쇄 · 팩스 */}
         <div className="flex items-center gap-3 rounded-xl border border-line px-4 py-3.5">
           <div className="min-w-0 flex-1">

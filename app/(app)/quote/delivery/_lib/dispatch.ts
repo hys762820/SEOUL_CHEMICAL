@@ -21,7 +21,8 @@ export const SMALL_TRUCK_MAX_KG = 4500;
 export const DEFAULT_MAX_STOPS = 0;
 /** 기사 1명 하루 최대 운행 기본값 (회사 답변 2026-12-09: 보통 1회 납품 뒤 퇴근). 모자라면 배차 계획이 '2번 돌면 해결'을 알려 준다 */
 export const DEFAULT_TRIPS_PER_TRUCK = 1;
-export const DEFAULT_UNLOAD_MIN = 30;
+/** 한 곳 하차 기본 시간(분). 회사 운반비 시트의 작업시간 60분(2026-12-10)에 맞춤. 곳마다 화면에서 바꿀 수 있다 */
+export const DEFAULT_UNLOAD_MIN = 60;
 
 /**
  * 차 톤수보다 이만큼(비율)까지는 한 곳을 나누지 않고 한 차에 싣는다 (경고만). 예: 5톤 차에 5.1톤 한 곳.
@@ -43,15 +44,26 @@ export const DEFAULT_MAX_SPAN_KM = 15;
 export const MIN_SPAN_KM = 3;
 export const MAX_SPAN_KM = 15;
 
-/** 혼자 가야 하는 곳 (독차): 하차 장소가 지하이거나 메모에 '독차'. 아니면 null */
-export function soloOf(s: Pick<Stop, "unloadPlace" | "notes">): "지하" | "독차" | null {
+type Solo = NonNullable<PlannedVehicle["solo"]>;
+type SoloStop = Pick<Stop, "unloadPlace" | "notes" | "gov">;
+
+/** 관공서 운행을 싣는 큰 차: 이 톤수보다 큰 차 (예: 25톤). 큰 차는 관공서만, 관공서는 큰 차만 */
+export const isBigTruck = (capacityKg: number) => capacityKg > TRUCK_MAX_KG;
+/** 큰 차 기사가 없을 때 관공서 한 곳을 나누는 기준 (나누지 않고 통째로 한 대. 25톤) */
+export const GOV_TRUCK_KG = 25000;
+
+/** 혼자 가야 하는 곳 (독차): 관공서로 표시했거나, 하차 장소가 지하이거나 메모에 '독차'. 아니면 null */
+export function soloOf(s: SoloStop): Solo | null {
+  if (s.gov) return "관공서";
   if (/지하/.test(s.unloadPlace ?? "")) return "지하";
   if ((s.notes ?? []).some((n) => /독차/.test(n))) return "독차";
   return null;
 }
 
 /** 노선이 독차인지 (계산 때 붙인 값, 없으면 들어간 곳으로 다시 본다: 저장된 확정 노선 등) */
-export function soloOfTrip(v: Pick<PlannedVehicle, "solo" | "stops">, byId: Record<string, Pick<Stop, "unloadPlace" | "notes"> | undefined>): "지하" | "독차" | null {
+export function soloOfTrip(v: Pick<PlannedVehicle, "solo" | "stops">, byId: Record<string, SoloStop | undefined>): Solo | null {
+  // 관공서는 나중에 표시할 수도 있으니 들어간 곳을 먼저 본다
+  if (v.stops.some((x) => byId[x.stopId]?.gov)) return "관공서";
   if (v.solo) return v.solo;
   for (const x of v.stops) {
     const st = byId[x.stopId];
@@ -60,6 +72,9 @@ export function soloOfTrip(v: Pick<PlannedVehicle, "solo" | "stops">, byId: Reco
   }
   return null;
 }
+
+/** 독차 표시 글자 */
+export const soloLabel = (s: Solo) => (s === "관공서" ? "관공서" : "지하 · 독차");
 
 /**
  * 길찾기 API 없이 이동을 추정한다. 도로는 직선보다 약 1.35배 길고,
@@ -152,6 +167,8 @@ export type PlanOptions = {
    * maxKg 보다 크면, 그 사이 무게인 곳은 나누지 않고 혼자 한 노선 (큰 차가 싣는다)
    */
   splitKg?: number;
+  /** 관공서 한 곳을 나누는 기준 (큰 차 톤수). 기본 25톤 */
+  govKg?: number;
   /** 두 곳 사이 '거리'. 기본은 직선 거리(m). 실제 이동 시간(초)을 주면 그걸로 묶고 순서를 정한다 (travel.ts) */
   dist?: (a: LatLng, b: LatLng) => number;
   /** 한 노선 안 아파트끼리 최대 거리(km). 0 이나 없으면 거리 제한 없음 (시험용. 화면은 3~15km) */
@@ -217,12 +234,14 @@ export function planVehicles(stops: Stop[], opts: PlanOptions): PlanResult {
     const pieces: Piece[] = [];
     for (const s of g.stops) {
       const solo = soloOf(s) ?? undefined;
+      // 관공서는 큰 차 톤수로 나눈다 (5톤씩 나누지 않음)
+      const cut = solo === "관공서" ? Math.max(splitKg, opts.govKg ?? GOV_TRUCK_KG) : splitKg;
       let left = s.weightKg;
       // 가장 큰 차 톤수가 넘으면 그만큼씩 따로 한 대 (독차는 나눈 차 모두 독차)
-      while (left > splitKg + 1e-6 || (solo && left > 1e-6)) {
+      while (left > cut + 1e-6 || (solo && left > 1e-6)) {
         // 조금만 넘으면(OVERLOAD_OK 안) 나누지 않고 통째로 한 대
-        const kg = canCarry(splitKg, left, true) ? left : Math.min(left, splitKg);
-        vehicles.push({ id: "", regionId: s.regionId ?? "", groupId: g.id, type: vehicleTypeFor(kg), loadKg: kg, stops: [{ stopId: s.id, pieceKg: kg }], ...(solo ? { solo } : {}) });
+        const kg = canCarry(cut, left, true) ? left : Math.min(left, cut);
+        vehicles.push({ id: "", regionId: s.regionId ?? "", groupId: g.id, type: solo === "관공서" ? `${Number((cut / 1000).toFixed(1))}톤` : vehicleTypeFor(kg), loadKg: kg, stops: [{ stopId: s.id, pieceKg: kg }], ...(solo ? { solo } : {}) });
         left -= kg;
         totalLength += dist(opts.depot, s.coord) + dist(s.coord, opts.depot);
       }

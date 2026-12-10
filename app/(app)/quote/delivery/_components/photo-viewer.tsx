@@ -46,7 +46,8 @@ export function PhotoButton({
         없음
       </span>
     ) : (
-      <span className="text-[13px] font-semibold text-[#b42318]" title={noPhotoReason ?? undefined}>
+      // 한 줄로 (칸이 좁으면 … 로 줄이고 마우스를 올리면 다 보임)
+      <span className="block max-w-full truncate text-[13px] font-semibold whitespace-nowrap text-[#b42318]" title={noPhotoReason ? `사진 없음 · ${noPhotoReason}` : undefined}>
         사진 없음{noPhotoReason ? ` · ${noPhotoReason}` : ""}
       </span>
     );
@@ -55,7 +56,7 @@ export function PhotoButton({
       <span className="flex items-center gap-1">
         {urls.length === 0 ? (
           <button type="button" onClick={() => setOpen(0)} className="cursor-pointer rounded-md border border-[#9fd8b4] bg-[#f3fbf6] px-2.5 py-1 text-[14px] font-bold text-[#1e7a3c]">
-            📷 {count}장
+            사진 {count}장
           </button>
         ) : (
           urls.slice(0, 2).map((u, i) => (
@@ -116,7 +117,7 @@ function PhotoViewer({ token, seq, apt, start = 0, onClose }: { token: string; s
             <b className="text-[18px]">{apt}</b>
             {p && (
               <span className="ml-2 text-[14px] opacity-80">
-                {k + 1} / {n} · {hhmm(p.at)} {p.kind === "arrive" ? "도착 사진" : "추가 사진"}
+                {k + 1} / {n} · {hhmm(p.at)} {p.kind === "arrive" ? "도착 사진" : p.kind === "weigh" ? "계근표 사진" : "추가 사진"}
               </span>
             )}
           </p>

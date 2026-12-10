@@ -14,9 +14,10 @@
 // 세 출처는 서로 다른 칸에 따로 보여 주고 섞지 않는다. 네이버 기사는 제목·언론사·날짜·링크만 보인다.
 // 오른쪽 위 "지금 수집" 버튼은 서버에서 수집을 한 번 돌린 뒤 화면을 새로 그린다.
 // 맨 위에는 수집 상태와 주요 소식(news-overview.tsx)을 보여 준다.
-// 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
+// 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 되돌리지 않는다(2026-12-10 팀 결정으로 되돌리기 목록을 뺌).
 // AI 가 "업무 관련 적음"으로 본 기사에는 작은 회색 "관련 적음(AI)" 표시가 붙고 목록 맨 뒤로 간다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
 
+import { pressText } from "../_lib/paywall";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { BRIEF_DAYS, isRelated } from "../_lib/briefing";
@@ -100,7 +101,6 @@ type Props = {
   productNames: string[]; // 사용 중인 품목 이름 (품목·키워드 화면 설정이 반영된 것)
   productWords: string[]; // 회사 품목 이름들 (한국어·영어). 브리핑에서 품목 관련 기사인지 볼 때 쓴다
   productFilters: ProductFilter[]; // 무역 이슈 탭 "품목" 거르기: 품목마다 제목에서 찾을 말과 HS 코드
-  hiddenCount: number; // 숨긴 기사 수
   homeRanking: string[]; // 주요 소식 AI 순위 (기사 주소, 1위부터. 홈 "알아둘 소식"과 같은 순서)
   now: number; // 서버가 화면을 만든 시각. 기간 계산에 쓴다 (서버·브라우저 화면이 같게)
   scraps: Scrap[]; // 스크랩한 기사 (최근 스크랩 순)
@@ -259,7 +259,6 @@ export function NewsBoard({
   productNames,
   productWords,
   productFilters,
-  hiddenCount,
   homeRanking,
   now,
   scraps,
@@ -473,14 +472,6 @@ export function NewsBoard({
         <div hidden={tab !== "chat"}>
           <NewsChat />
         </div>
-      )}
-      {tab !== "chat" && tab !== "scrap" && hiddenCount > 0 && (
-        <p className="mt-3 text-right text-[13px] text-faint">
-          숨긴 기사 {hiddenCount}건은 보이지 않습니다 ·{" "}
-          <a href="/news/settings#hidden" className="underline hover:text-brand-sky">
-            숨긴 기사 보기
-          </a>
-        </p>
       )}
       {tab !== "chat" && <SourcesFooter />}
     </section>
@@ -697,7 +688,7 @@ function ProductsView({
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
-                meta={`${a.press} · ${articleWhen(a)}`}
+                meta={`${pressText(a)} · ${articleWhen(a)}`}
               />
             )} />
           )}
@@ -730,7 +721,7 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
         ) : null
       }
       // 정부 보도자료는 날짜만 보인다 (산업통상부는 시각 없이 날짜만 준다)
-      meta={`${a.press || "언론사 정보 없음"} · ${articleWhen(a)}`}
+      meta={`${pressText(a)} · ${articleWhen(a)}`}
     />
   );
 }
@@ -913,7 +904,7 @@ function TradeView({
                   {kotraType === ALL && a.topic && <Tag>{a.topic}</Tag>}
                 </>
               }
-              meta={`${a.press} · ${shortSeoulDate(a.publishedAt)}`}
+              meta={`${pressText(a)} · ${shortSeoulDate(a.publishedAt)}`}
             />
           )} />
         )}
@@ -959,7 +950,7 @@ function TradeView({
                   )}
                 </>
               }
-              meta={`${a.press} · ${articleWhen(a)}`}
+              meta={`${pressText(a)} · ${articleWhen(a)}`}
             />
           )} />
         )}
@@ -1028,7 +1019,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
-            meta={`${a.press} · ${articleWhen(a)}`}
+            meta={`${pressText(a)} · ${articleWhen(a)}`}
           />
         )} />
       )}
@@ -1168,7 +1159,7 @@ function KotraCard({
                 {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
-            meta={`${a.press} · ${shortSeoulDate(a.publishedAt)}`}
+            meta={`${pressText(a)} · ${shortSeoulDate(a.publishedAt)}`}
           />
         )}
           after={
@@ -1558,7 +1549,7 @@ function ChipRow({
  * 누르면 작은 창이 열리고, 이 기사만 숨길지 / 제목의 어떤 말이 들어간 기사를 앞으로 함께 뺄지 고른다.
  *   - 국내(네이버) 기사 → 국내 공통 제외어, 해외 기사 → 해외 공통 제외어에 더한다
  *   - KOTRA 기사는 제외어 없이 이 기사만 숨긴다
- * 숨긴 기사와 더한 제외어는 품목·키워드 화면에서 되돌릴 수 있다.
+ * 더한 제외어는 품목·키워드 화면의 공통 제외어에서 지울 수 있다. 숨긴 기사는 되돌리지 않는다(2026-12-10).
  */
 // ───────── 스크랩 ─────────
 
@@ -1833,7 +1824,7 @@ function HideButton({ href, title, titleKo, source }: { href: string; title: str
                 </button>
               )}
             </div>
-            <p className="mt-2 text-right text-[12.5px] text-faint">품목·키워드 화면에서 되돌릴 수 있습니다.</p>
+            <p className="mt-2 text-right text-[12.5px] text-faint">숨긴 기사는 모든 직원 화면에서 빠지고 다시 되돌릴 수 없습니다.</p>
           </div>
         </div>
       )}

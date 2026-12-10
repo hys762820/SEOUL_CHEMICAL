@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { warnName } from "@/lib/weather/engine";
 import { dateTxt, fmt, hm, STAGE_NAMES } from "@/lib/weather/forecast";
 import { unitNameOf } from "@/lib/weather/recipients";
-import { bytes, smsText, type Message } from "@/lib/weather/message";
+import { bytes, forRecipient, smsText, type Message } from "@/lib/weather/message";
 import { CH, KIND_NAME, type Channel, type Recipient } from "@/lib/weather/types";
 import { FaxPreview, MailPreview, SmsPreview, TalkPreview } from "./previews";
+import { download, elementToJpg, makeZip, safeName, uniqueNames } from "./_lib/jpg";
 import { contactOf, useWeather, type ModalState } from "./store";
 
 /**
@@ -105,26 +106,44 @@ export function ApproveFlow({ M }: { M: ModalState }) {
         </div>
         <div className="field">
           <label>포함한 시·군·구</label>
-          {/* 값만 보여 준다 (누를 수 없음) */}
-          <div className="sigs-box sigs-vals">
-            {groups.map((g) => (
-              <div key={g.k + g.kind} className="sv-group">
-                {groups.length > 1 && (
-                  <span className="sv-gname">
-                    {KIND_NAME[g.kind]} · {W.byKey[g.k].n}
-                  </span>
-                )}
-                {g.rows.length
-                  ? g.rows.map((u) => (
-                      <span key={u.name} className="sv plain">
-                        <b>{u.name}</b>
-                        {u.unit ? <em>{u.peak}%</em> : <em className="sv-sd">시·도 값</em>}
-                        {u.warn && <i>{warnName(u.warn)}</i>}
-                      </span>
-                    ))
-                  : "—"}
-              </div>
-            ))}
+          {/* 값만 보여 준다 (누를 수 없음). 01안(2026-12-10): 묶음 × 특보마다 한 줄 제목 '아파트 서울 ● 대설경보' + 시·군·구 이름을 쉼표로.
+              같은 묶음에 경보·주의보가 섞이면 줄을 나눈다(경보 → 주의보 → 특보 없음) */}
+          <div className="sigs-box sigs-list">
+            {groups.flatMap((g) => {
+              const head = `${KIND_NAME[g.kind]} ${W.byKey[g.k].n}`;
+              if (!g.rows.length)
+                return [
+                  <div key={g.k + g.kind} className="sl-row">
+                    <div className="sl-head">{head}</div>
+                    <div className="sl-names">—</div>
+                  </div>,
+                ];
+              const by = new Map<string, { lv: string; names: string[] }>();
+              for (const u of g.rows) {
+                const w = u.warn ? warnName(u.warn) : "";
+                const lv = u.warn ? (u.warn.level === "warning" ? "w" : "a") : "";
+                const e = by.get(w) ?? { lv, names: [] };
+                e.names.push(u.name);
+                by.set(w, e);
+              }
+              const rank = (lv: string) => (lv === "w" ? 0 : lv === "a" ? 1 : 2);
+              return [...by.entries()]
+                .sort((a, b) => rank(a[1].lv) - rank(b[1].lv))
+                .map(([w, e]) => (
+                  <div key={g.k + g.kind + w} className="sl-row">
+                    <div className="sl-head">
+                      {head}
+                      {w && (
+                        <>
+                          <b className={`wdot ${e.lv}`} />
+                          {w}
+                        </>
+                      )}
+                    </div>
+                    <div className="sl-names">{e.names.join(", ")}</div>
+                  </div>
+                ));
+            })}
           </div>
         </div>
         <div className="field">
@@ -286,7 +305,9 @@ function PreviewStep({
   const [sel, setSel] = useState<string | null>(null);
   const groups = sigGroups(tab).filter((x) => x.has.length);
   const g = groups.find((x) => gKey(x) === sel) ?? groups[0];
-  const m = g ? W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name) : null;
+  const m0 = g ? W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name) : null;
+  // 관공서는 받는 곳 이름이 들어간다: 미리보기는 그 시·군·구의 첫 받는 곳 이름으로 (2026-12-10)
+  const m = m0 ? forRecipient(m0, g?.has[0]?.name) : null;
   // 고른 칩이 칩 상자 스크롤 밖에 있으면 보이게 (채널 탭을 바꿨을 때 등)
   const gk = g ? gKey(g) : "";
   useEffect(() => {
@@ -490,16 +511,96 @@ function ApproveStep({
       <path d="M6 14h12v7H6z" />
     </svg>
   );
+  const DlIcon = (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 3v12" />
+      <path d="M7 10l5 5 5-5" />
+      <path d="M5 21h14" />
+    </svg>
+  );
   /** 인쇄 창만 연다. 창이 닫히면 printKey 를 '인쇄함'으로 표시 (발송은 하지 않음) */
   const printOnly = (gs: typeof tabs, printKey: string) => (gs.length ? setPrinting({ gs, after: () => markPrinted(printKey) }) : markPrinted(printKey));
-  const busy = !!M.busy || !!printing;
+  // JPG 저장 (2026-12-10 05안): 목록 아래 저장 바. 일괄 화면은 전부, 개별 화면은 체크한 시·군·구만. 보내지는 않는다
+  const [saving, setSaving] = useState<{ id: number; gs: typeof tabs; total: number } | null>(null);
+  // 진행 숫자는 따로 둔다: 숨은 안내문(61장 등)을 숫자가 바뀔 때마다 다시 그리면 한 장에 1초 넘게 걸림
+  const [saveDone, setSaveDone] = useState(0);
+  const [saveErr, setSaveErr] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  /** 장 수: 아파트·기타는 시·군·구 한 장, 관공서는 받는 곳 이름이 들어가 한 곳에 한 장 */
+  const pageCount = (gs: typeof tabs) => gs.reduce((a, g) => a + (g.it.kind === "gov" ? g.has.length : 1), 0);
+  const ymd = `${nowD.getFullYear()}${String(nowD.getMonth() + 1).padStart(2, "0")}${String(nowD.getDate()).padStart(2, "0")}`;
+  const fileOf = (g: (typeof tabs)[number], to?: string) => safeName(`${g.name}_${KIND_NAME[g.it.kind]}${to ? `_${to}` : ""}_${CH[ch]}_안내문`) + ".jpg";
+  const saveJpg = (gs: typeof tabs) => {
+    if (!gs.length) return;
+    setSaveErr("");
+    setSaveDone(0);
+    setSaving({ id: Date.now(), gs, total: pageCount(gs) });
+  };
+  useEffect(() => {
+    if (!saving) return;
+    let stop = false;
+    void (async () => {
+      try {
+        await new Promise((r) => requestAnimationFrame(() => r(null)));
+        await document.fonts?.ready;
+        const src = document.getElementById("afJpgSrc");
+        if (!src) return;
+        const out: { name: string; blob: Blob }[] = [];
+        for (const pg of [...src.querySelectorAll<HTMLElement>(".pg")]) {
+          if (stop) return;
+          out.push({ name: pg.dataset.file ?? "안내문.jpg", blob: await elementToJpg(pg.lastElementChild as HTMLElement) });
+          setSaveDone(out.length);
+        }
+        const names = uniqueNames(out.map((o) => o.name));
+        out.forEach((o, i) => (o.name = names[i]));
+        if (out.length === 1) download(out[0].blob, out[0].name);
+        else if (out.length) download(await makeZip(out), `서울케미칼_${CH[ch]}_안내문_${ymd}.zip`);
+      } catch (e) {
+        if (!stop) setSaveErr(`JPG를 만들지 못했습니다 (${e instanceof Error ? e.message : String(e)})`);
+      } finally {
+        if (!stop) setSaving(null);
+      }
+    })();
+    return () => {
+      stop = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saving?.id]);
+  const busy = !!M.busy || !!printing || !!saving;
   const ALL = "__all__";
   const LEFT = "__left__";
-  const pv = (g: (typeof tabs)[number]) => {
-    const m = W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name);
-    if (!m) return null;
+  const pv = (g: (typeof tabs)[number], to?: string) => {
+    const m0 = W.messageFor(g.it.k, g.it.kind, M.stage, undefined, g.name);
+    if (!m0) return null;
+    const m = forRecipient(m0, to ?? g.has[0]?.name);
     return ch === "fax" ? <FaxPreview m={m} dateStr={W.cal.days[0][0]} /> : ch === "mail" ? <MailPreview m={m} timeTxt={whenTxt} /> : ch === "talk" ? <TalkPreview m={m} /> : <SmsPreview m={m} head={whenTxt} />;
   };
+  // JPG로 바꿀 안내문: 저장을 누를 때 한 번만 그린다
+  const jpgSrc = useMemo(
+    () =>
+      saving &&
+      createPortal(
+        // JPG로 바꿀 안내문을 화면 밖에 그린다 (.pg 하나가 그림 한 장, data-file 이 파일 이름)
+        <div id="afJpgSrc" className="wx" aria-hidden="true" style={{ position: "fixed", left: -10000, top: 0, width: 900 }}>
+          {saving.gs.flatMap((g) =>
+            g.it.kind === "gov"
+              ? g.has.map((r) => (
+                  <div key={key(g) + r.id} className="pg" data-file={fileOf(g, r.name)}>
+                    {pv(g, r.name)}
+                  </div>
+                ))
+              : [
+                  <div key={key(g)} className="pg" data-file={fileOf(g)}>
+                    {pv(g)}
+                  </div>,
+                ],
+          )}
+        </div>,
+        document.body,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [saving?.id],
+  );
   return (
     <>
       <h3 id="mTitle">
@@ -509,9 +610,23 @@ function ApproveStep({
       <div className="field">
         <label>{each ? "최종 발송 지역 — 한 곳씩 보냅니다" : "최종 발송 지역"}</label>
         {each ? (
-          <div className="af-each">
+          <div className="af-each pick">
             {tabs.map((g) => (
               <div key={key(g)} className={`af-each-r ${isSent(g) ? "sent" : ""}`}>
+                <input
+                  type="checkbox"
+                  className="af-pick"
+                  aria-label={`${g.name} JPG 저장에 고르기`}
+                  checked={picked.has(key(g))}
+                  onChange={(e) =>
+                    setPicked((x) => {
+                      const y = new Set(x);
+                      if (e.target.checked) y.add(key(g));
+                      else y.delete(key(g));
+                      return y;
+                    })
+                  }
+                />
                 <span className="nm">
                   {g.name}
                   <small>
@@ -548,6 +663,31 @@ function ApproveStep({
             ))}
           </div>
         )}
+        {each ? (
+          <div className="af-jpg">
+            <span>
+              <b>{fmt(tabs.filter((g) => picked.has(key(g))).length)}곳</b> 고름 ·{" "}
+              <button type="button" className="af-jpg-all" disabled={busy} onClick={() => setPicked(picked.size === tabs.length ? new Set() : new Set(tabs.map(key)))}>
+                {picked.size === tabs.length ? "모두 풀기" : "전체 고르기"}
+              </button>
+            </span>
+            <button type="button" className="btn btn-ghost sm af-ico" disabled={busy || !picked.size} onClick={() => saveJpg(tabs.filter((g) => picked.has(key(g))))}>
+              {DlIcon}
+              {saving ? `만드는 중… ${saveDone}/${saving.total}` : "고른 곳 JPG 받기"}
+            </button>
+          </div>
+        ) : (
+          <div className="af-jpg">
+            <span>
+              보낼 안내문 <b>{fmt(pageCount(tabs))}장</b> · 발송 전에 그림 파일로 보관할 수 있어요
+            </span>
+            <button type="button" className="btn btn-ghost sm af-ico" disabled={busy || !tabs.length} onClick={() => saveJpg(tabs)}>
+              {DlIcon}
+              {saving ? `만드는 중… ${saveDone}/${saving.total}` : pageCount(tabs) > 1 ? "JPG 모두 받기 (ZIP)" : "JPG 받기"}
+            </button>
+          </div>
+        )}
+        {saveErr && <div className="af-jpg-err">{saveErr}</div>}
       </div>
       <div className="btns">
         {each ? (
@@ -597,17 +737,30 @@ function ApproveStep({
       {printing &&
         createPortal(
           <div id="afPrintSrc" aria-hidden="true" style={{ position: "fixed", left: -10000, top: 0, width: 900 }}>
-            {printing.gs.map((g) => (
-              <div key={key(g)} className="pg">
-                <div className="pg-h">
-                  {g.name} · {KIND_NAME[g.it.kind]} · {CH[ch]} 안내문 ({g.has.length}곳)
+            {printing.gs.map((g) =>
+              // 관공서는 받는 곳 이름이 들어가 한 곳에 한 장 (2026-12-10)
+              g.it.kind === "gov" ? (
+                g.has.map((r) => (
+                  <div key={key(g) + r.id} className="pg">
+                    <div className="pg-h">
+                      {g.name} · {KIND_NAME[g.it.kind]} · {CH[ch]} 안내문 · {r.name}
+                    </div>
+                    {pv(g, r.name)}
+                  </div>
+                ))
+              ) : (
+                <div key={key(g)} className="pg">
+                  <div className="pg-h">
+                    {g.name} · {KIND_NAME[g.it.kind]} · {CH[ch]} 안내문 ({g.has.length}곳)
+                  </div>
+                  {pv(g)}
                 </div>
-                {pv(g)}
-              </div>
-            ))}
+              ),
+            )}
           </div>,
           document.body,
         )}
+      {jpgSrc}
     </>
   );
 }

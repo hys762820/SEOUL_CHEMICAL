@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { joinTrips, mergeSameDriver } from "../plan";
+import { joinTrips, mergeSameDriver, spanCheck } from "../plan";
 import type { Assignment } from "../fleet";
 import type { PlannedVehicle } from "../types";
 
@@ -21,6 +21,16 @@ describe("같은 기사 운행 합치기", () => {
     expect(r.trips).toHaveLength(1);
     expect(r.trips[0].stops.map((s) => s.stopId)).toEqual(["s1", "s2", "s3"]);
     expect(r.trips[0].loadKg).toBe(4500);
+  });
+
+  it("합치면 근교 거리(15km)를 넘으면 그대로 (회의: 한 운행 안 아파트끼리 15km 안)", () => {
+    // 가짜 좌표: s1 과 s2 는 약 30km, s1 과 s3 는 약 5km
+    const at: Record<string, { lat: number; lng: number }> = { s1: { lat: 37.4, lng: 127.0 }, s2: { lat: 37.4, lng: 126.66 }, s3: { lat: 37.4, lng: 127.056 } };
+    const within = spanCheck(15, (id) => at[id]);
+    const far = [trip("t1", 2000, ["s1"]), trip("t2", 1000, ["s2"])];
+    expect(mergeSameDriver(far, assign(far), assign, len, undefined, within).trips).toHaveLength(2);
+    const near = [trip("t1", 2000, ["s1"]), trip("t2", 1000, ["s3"])];
+    expect(mergeSameDriver(near, assign(near), assign, len, undefined, within).trips).toHaveLength(1);
   });
 
   it("합치면 차 톤수를 넘으면 그대로", () => {
