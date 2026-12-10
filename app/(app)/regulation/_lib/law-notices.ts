@@ -27,7 +27,8 @@ export const NOTICE_RECENT_DAYS = 30;
 // ---- 맞추기 ----
 
 function norm(s: string): string {
-  return s.replace(/^\[[^\]]*\]\s*/, "").replace(/[「」『』"'“”‘’\s·ㆍ]/g, "");
+  // 83단계: 관보 제목의 반각 꺾쇠 ｢｣(U+FF62·FF63)도 지운다(2026 관보 감시 법령 예고 6건이 이것 때문에 안 걸렸음)
+  return s.replace(/^\[[^\]]*\]\s*/, "").replace(/[「」『』｢｣"'“”‘’\s·ㆍ]/g, "");
 }
 
 const LAW_NAMES = LAW_WATCH.filter((w) => w.kind === "law")
@@ -127,6 +128,8 @@ export type NoticePlanLine = {
   changed: string[]; // 고친 칸 이름(쉬운 말)
   needDetail: boolean;
   id: number | null; // 있는 줄 id
+  /** 83단계: 관보로 먼저 받은 줄(notice_seq "관보:…")을 이 예고 값으로 채운다(새 예고가 아니라 메일 없음) */
+  fillGazette?: boolean;
 };
 
 export type NoticePlan = {
@@ -172,9 +175,28 @@ export async function planNotices(
       for (const r of (data ?? []) as unknown as Existing[]) existing.set(`${r.kind}:${r.notice_seq}`, r);
     }
   }
+  // 83단계: 관보로 먼저 받은 같은 예고(부처 + 공고번호, 부처 이름이 다르면 같은 법령)
+  const gz = new Map<string, Existing & { ministry: string }>();
+  const newNos = [...new Set(hits.filter((h) => !existing.has(`${h.notice.kind}:${h.notice.seq}`) && h.notice.noticeNo).map((h) => h.notice.noticeNo))];
+  for (let i = 0; i < newNos.length; i += 200) {
+    const { data, error } = await db
+      .from(NOTICES_TABLE)
+      .select(["id", "kind", "notice_seq", "content_at", ...LIST_FIELDS].join(", "))
+      .like("notice_seq", "관보:%")
+      .in("notice_no", newNos.slice(i, i + 200));
+    if (error) throw new Error(`예고 표 읽기 실패: ${error.message}`);
+    for (const r of (data ?? []) as unknown as (Existing & { ministry: string })[]) gz.set(`${r.kind}:${r.notice_no}:${r.ministry.replace(/\s+/g, "")}:${r.law_name}`, r);
+  }
+  const gazetteRow = (n: LawNotice, law: LawWatch) =>
+    [...gz.values()].find((r) => r.kind === n.kind && r.notice_no === n.noticeNo && (r.ministry.replace(/\s+/g, "") === n.ministry.replace(/\s+/g, "") || r.law_name === law.name)) ?? null;
+
   const lines = hits.map(({ notice, law }): NoticePlanLine => {
     const had = existing.get(`${notice.kind}:${notice.seq}`);
-    if (!had) return { notice, law, action: "새로", changed: [], needDetail: true, id: null };
+    if (!had) {
+      const g = gazetteRow(notice, law);
+      if (g) return { notice, law, action: "고침", changed: ["관보로 받은 예고에 마감일·상태 채움"], needDetail: true, id: g.id, fillGazette: true };
+      return { notice, law, action: "새로", changed: [], needDetail: true, id: null };
+    }
     const now = listValues(notice, law);
     const changed = LIST_FIELDS.filter((f) => (had[f] ?? null) !== (now[f] ?? null)).map((f) => FIELD_WORDS[f]);
     const needDetail = had.content_at == null || (had.modified_on ?? null) !== (notice.modifiedOn ?? null);
@@ -230,7 +252,13 @@ export async function saveNotices(db: SupabaseClient, adapter: LawmakingAdapter,
       if (error) throw new Error(`예고 저장 실패(${n.kind} ${n.seq}): ${error.message}`);
       res.inserted++;
     } else {
-      const patch = { ...(line.action === "고침" ? listValues(n, line.law) : {}), ...detailCols, last_seen_at: nowIso };
+      // 83단계: 관보 줄 채우기는 법제처 일련번호·원문 주소로 바꾸고(같은 예고 한 줄), 처음 본 날은 그대로 둔다
+      const patch = {
+        ...(line.action === "고침" ? listValues(n, line.law) : {}),
+        ...(line.fillGazette ? { notice_seq: n.seq, url: noticePageUrl(n.kind, n.seq) } : {}),
+        ...detailCols,
+        last_seen_at: nowIso,
+      };
       const { error } = await db.from(NOTICES_TABLE).update(patch).eq("id", line.id);
       if (error) throw new Error(`예고 고치기 실패(${n.kind} ${n.seq}): ${error.message}`);
       if (line.action === "고침") res.updated++;

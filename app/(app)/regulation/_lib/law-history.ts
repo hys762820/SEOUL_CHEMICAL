@@ -66,13 +66,15 @@ export async function buildPastHistory(
     }
     await delay();
     for (const w of list) {
-      const versions = uniqueVersions(inRange, w.name, opts.to);
+      // 84단계: 같은 이름 다른 ID 가 있는 고시는 그 행정규칙ID 만
+      const own = (rows: LawVersion[]) => (w.lawKey ? rows.filter((r) => r.lawKey === w.lawKey) : rows);
+      const versions = uniqueVersions(own(inRange), w.name, opts.to);
       let base: LawVersion | null = null;
       if (versions.length > 0) {
         // from 이전 판 중 가장 늦은 것: 정확한 이름으로 따로 찾는다(검색 결과가 많은 법령도 첫 페이지에 오게).
         try {
           const older = await adapter.searchHistory(kind, w.kind === "law" ? w.name : w.query, { to: beforeFrom, maxPages: 1 });
-          base = uniqueVersions(older, w.name, opts.to).at(-1) ?? null;
+          base = uniqueVersions(own(older), w.name, opts.to).at(-1) ?? null;
         } catch (e) {
           failures.push({ name: w.name, error: `바로 앞 판 조회 실패: ${e instanceof Error ? e.message : e}` });
           continue;

@@ -3,7 +3,11 @@
 
 import { GAZETTE_BROAD_FIELD, isBroadChangeField } from "../_lib/chem-broad";
 import { adLawKind } from "../_lib/antidumping-view";
-import { GAZETTE_AD_FIELD, isGazetteField } from "../_lib/gazette-view";
+import { GAZETTE_AD_FIELD, GAZETTE_SUPPLY_FIELD, isGazetteField } from "../_lib/gazette-view";
+import { SUPPLY_NEW_FIELD, isSupplyField } from "../_lib/supply-view";
+import { isImpfoodField, isMfdsField, mfdsSourceName } from "../_lib/mfds-view";
+import { isFeedImportField } from "../_lib/feed-view";
+import { isStrategicField } from "../_lib/strategic-view";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { versionStatus } from "../_lib/law-groups";
 import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
@@ -41,6 +45,16 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   const isLaw = c.source === "law";
   const isBill = isLaw && c.field === "국회 본회의 가결";
   const isGazette = isLaw && isGazetteField(c.field);
+  // 식약처 공지·공고(77단계)·수입식품정보마루(78단계): 이름 = 글 제목(부적합은 제품명), 세부 = 출처 이름,
+  // 무엇 = 저장한 한 줄(78단계는 제조국·제조회사·위반내역까지 보임), 날짜 = 게시·등록일
+  const isMfds = isLaw && isMfdsField(c.field);
+  // 사료검사기준 별표 5 비교 줄(80단계): 이름 "사료 수입신고 대상 추가/제외", 무엇 = 저장한 한 줄(품목·HS·고시 판)
+  const isFeed = isLaw && isFeedImportField(c.field);
+  // 전략물자 별표 비교 줄(82단계): 이름 "전략물자 해당 추가/해제/조건 변경(별표 3 ML8)", 무엇 = 통제번호·해당/조건부가 든 저장 줄
+  const isStrat = isLaw && isStrategicField(c.field);
+  // 매점매석·긴급수급조정 고시(84단계): 새 고시 = "새 고시: 이름", 별표 비교 = "매점매석 대상 추가/해제(이름)"
+  const isSupply = isLaw && isSupplyField(c.field);
+  const supplyNew = isSupply && c.field.replace(/^\[과거 이력\] /, "") === SUPPLY_NEW_FIELD;
   const version = parseLawVersionText(c.afterValue);
   const promulgatedOn = c.revisedOn ?? version?.promulgatedOn ?? null;
   const status = isLaw ? versionStatus(c.effectiveOn, c.effectiveDates, today).status : null;
@@ -56,19 +70,29 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
   // 화학 전반(58단계): 관보 화학 원료 공고 / 지정 고시 새 판 요약
   const gzBroad = c.field === GAZETTE_BROAD_FIELD;
   const dzBroad = isBroadChangeField(c.field) && !gzBroad;
-  const name = hsc
+  const name = supplyNew
+    ? `새 고시: ${c.nameKo ?? ""}`
+    : isSupply
+    ? `매점매석 대상 ${c.changeType === "삭제" ? "해제" : "추가"}(${c.nameKo ?? ""})`
+    : isStrat
+    ? `전략물자 ${c.changeType === "삭제" ? "해제" : c.changeType === "값 변경" ? "조건 변경" : "해당 추가"}(${c.key})`
+    : isFeed
+    ? `사료 수입신고 대상 ${c.changeType === "삭제" ? "제외" : "추가"}(사료검사기준 별표 5)`
+    : hsc
     ? `HS 코드 변경(${c.beforeValue ?? c.key})`
     : desig
     ? `유해화학물질 ${c.changeType === "삭제" ? "지정 해제" : c.changeType === "값 변경" ? "기준 변경" : "지정"}(${designationShort(c.nameKo)})`
     : hz
     ? hz
     : isLaw ? (c.nameKo ?? c.key) : c.source === "customs" ? `${fieldHead} 수입요건` : `${SOURCE_INFO[c.source].short} · ${fieldHead || "값"}`;
-  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
+  const role = hsc ? "HS부호 파일" : isBill ? "국회 법률안" : isGazette ? "관보" : isMfds ? mfdsSourceName(c.field) : isFeed || isStrat || isSupply ? "고시" : desig || dzBroad ? "고시" : isLaw ? lawRole(c.nameKo ?? "") : SOURCE_INFO[c.source].short;
   const what = prettyDates(
-    hsc || dzBroad
+    isFeed || isStrat || isSupply
+      ? (c.changeType === "추가" ? (c.afterValue ?? "") : `${c.beforeValue ?? ""} → ${c.afterValue ?? ""}`)
+      : hsc || dzBroad || isMfds
       ? (c.afterValue ?? "")
       : isGazette
-      ? `${c.field === GAZETTE_AD_FIELD || gzBroad ? "무역위원회·덤핑 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
+      ? `${c.field === GAZETTE_AD_FIELD || gzBroad ? "무역위원회·덤핑 공고(관보)" : c.field === GAZETTE_SUPPLY_FIELD ? "매점매석·긴급수급조정 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
       : desig
         ? (c.afterValue ?? c.beforeValue ?? "")
       : isLaw && c.changeType === "삭제"
@@ -85,6 +109,8 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     ? `의결 ${dotDate(c.revisedOn)}`
     : isGazette
       ? `발행 ${dotDate(c.revisedOn)}`
+      : isMfds
+      ? `${isImpfoodField(c.field) ? "등록" : "게시"} ${dotDate(c.revisedOn)}`
       : isLaw
         ? `시행 ${dotDate(c.effectiveOn)}`
         : `적용 ${dotDate(c.revisedOn)}`;

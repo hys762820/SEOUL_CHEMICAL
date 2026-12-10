@@ -8,7 +8,8 @@
 // 빼는 것: 처분 공고(제목에 과태료·위반·처분), 법령 이름 뒤에 바로 "제N조"가 오는 다른 규정(예 「관세법 제69조에 따른 …」).
 //   법령 공포·입법예고는 국가법령정보·국민참여입법센터로 이미 받으므로 정정이 아니면 넣지 않는다.
 // 품목 이름 맞추기는 KOTRA 와 같은 규칙(kotra-match.ts kotraNameHit: 두 글자 이름은 앞뒤에 한글이 붙으면 아님, 세 글자 이상은 앞에 한글이 붙으면 아님, 영문 약자는 단어 단위).
-// 매일: 전날 ~ 오늘 발행분 1번(하루 약 65건, 1000건까지 한 번에). 올해 이력: 제목 검색 "덤핑"·"무역위원회"·"정정"(load-history.mjs --add-gazette).
+// 매일: 마지막 성공한 날(최대 14일 전, 83단계) ~ 오늘 발행분(하루 약 65건, 1000건까지 한 번에). 올해 이력: 제목 검색 "덤핑"·"무역위원회"·"정정"(load-history.mjs --add-gazette).
+// 83단계: 같은 목록에서 입법·행정예고도 고른다(gazette-notices.ts, 추가 요청 없음).
 // 처음 본 날: 매일 = 찾은 시각, 올해 이력 = 발행일 09:00(서울). 변경 내역 줄도 같은 날로 넣는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -17,7 +18,7 @@ import type { ListItem } from "./item-list";
 import { kotraItemNames, kotraNameHit, type KotraName } from "./kotra-match";
 import { LAW_WATCH } from "./law-watch";
 import type { Change } from "./regulation-check";
-import { GAZETTE_AD_FIELD, GAZETTE_CORRECTION_FIELD, GAZETTE_TABLE, gazetteLawName, type GazetteNoticeView } from "./gazette-view";
+import { GAZETTE_AD_FIELD, GAZETTE_CORRECTION_FIELD, GAZETTE_RUN_SOURCE, GAZETTE_SUPPLY_FIELD, GAZETTE_SUPPLY_TITLE, GAZETTE_TABLE, gazetteLawName, type GazetteNoticeView } from "./gazette-view";
 import { BROAD_LABEL, GAZETTE_BROAD_FIELD, broadJudgeKo } from "./chem-broad";
 
 const PROCESS_WORDS = /과태료|위반|처분/;
@@ -26,10 +27,18 @@ export type GazetteDecision =
   | { keep: "ad"; itemNos: number[]; terms: string[] }
   | { keep: "broad"; terms: string[] } // 58단계: 우리 품목이 아닌 화학 원료 무역위원회·덤핑 공고(화학 전반)
   | { keep: "correction"; lawName: string; terms: string[] }
+  | { keep: "supply"; itemNos: number[]; terms: string[] } // 84단계: 매점매석·긴급수급조정·석유화학제품 원료등 공고(품목 이름이 없어도)
   | { keep: null; why: string };
 
 export function decideGazette(g: Pick<GazetteItem, "title" | "isCorrection" | "editKind">, names: KotraName[]): GazetteDecision {
   if (PROCESS_WORDS.test(g.title)) return { keep: null, why: "처분 공고" };
+  // 84단계: 매점매석·긴급수급조정·석유화학제품 원료등 공고(석유화학 규정 제2조 2·3호 "공동 공고" 물품 등). 입법·행정예고는 83단계 예고로 받는다.
+  // 편집구분 "고시"(고시 자체)는 법령 감시·키워드 감시(supply-watch.ts)가 "개정"·"새 고시"로 잡으므로 빼서 두 번 남기지 않는다
+  if (GAZETTE_SUPPLY_TITLE.test(g.title) && !/입법예고|행정예고/.test(g.title) && g.editKind !== "고시") {
+    const hit = names.filter((n) => kotraNameHit(g.title, n.name));
+    const words = ["매점매석", "긴급수급조정", "석유화학제품 원료등"].filter((w) => g.title.replace(/\s+/g, "").includes(w.replace(/\s+/g, "")));
+    return { keep: "supply", itemNos: [...new Set(hit.map((h) => h.no))].sort((a, b) => a - b), terms: [...new Set(hit.map((h) => h.name)), ...words] };
+  }
   // 가: 편집구분 "공고"(무역위원회 조사개시결정·공청회 등)만. 부과 규칙·고시(공포)와 입법·행정예고는 덤핑방지관세 표·예고 표로 이미 받는다
   if (/덤핑|무역위원회/.test(g.title) && g.editKind === "공고" && !/입법예고|행정예고/.test(g.title)) {
     const hit = names.filter((n) => kotraNameHit(g.title, n.name));
@@ -54,16 +63,17 @@ function changeOf(l: GazettePlanLine): Change {
   const g = l.item;
   const ad = l.decision.keep === "ad";
   const broad = l.decision.keep === "broad";
+  const supply = l.decision.keep === "supply";
   return {
     source: "law",
     change_type: "추가",
-    item_no: l.decision.keep === "ad" ? l.decision.itemNos[0] : null,
+    item_no: l.decision.keep === "ad" || l.decision.keep === "supply" ? (l.decision.itemNos[0] ?? null) : null,
     name_ko: g.title, // 관보 제목 원문
     key: g.pdfUrl, // 원문 링크(관보 PDF 화면)
-    field: ad ? GAZETTE_AD_FIELD : broad ? GAZETTE_BROAD_FIELD : GAZETTE_CORRECTION_FIELD,
+    field: ad ? GAZETTE_AD_FIELD : broad ? GAZETTE_BROAD_FIELD : supply ? GAZETTE_SUPPLY_FIELD : GAZETTE_CORRECTION_FIELD,
     before_value: null,
     after_value: `${g.institution} · ${g.editKind} · 발행 ${g.publishedOn}`,
-    applies: ad ? "확인 필요" : broad ? "해당 없음(다른 물질)" : (LAW_WATCH.find((w) => w.name === (l.decision as { lawName: string }).lawName)?.applies ?? "확인 필요"),
+    applies: ad || supply ? "확인 필요" : broad ? "해당 없음(다른 물질)" : (LAW_WATCH.find((w) => w.name === (l.decision as { lawName: string }).lawName)?.applies ?? "확인 필요"),
     revised_on: g.publishedOn,
     effective_on: null,
   };
@@ -89,7 +99,7 @@ export async function planGazette(db: SupabaseClient, items: GazetteItem[], list
   const lines = [...picked.values()].sort((a, b) => b.item.publishedOn.localeCompare(a.item.publishedOn));
   const changes = lines.filter((l) => l.isNew).map(changeOf);
   // 메일: 우리 품목 공고만(58단계: 화학 전반 공고는 DB 에만)
-  return { lines, received: items.length, changes, mailChanges: changes.filter((c) => c.field === GAZETTE_AD_FIELD) };
+  return { lines, received: items.length, changes, mailChanges: changes.filter((c) => c.field === GAZETTE_AD_FIELD || c.field === GAZETTE_SUPPLY_FIELD) }; // 84단계: 매점매석·긴급수급조정 공고도 메일
 }
 
 /** 새 줄을 넣고(이미 있는 줄은 last_seen_at 만), 새 줄의 변경 내역을 넣는다. history = 처음 본 날·변경 내역 날을 발행일 09:00 으로 */
@@ -107,7 +117,7 @@ export async function applyGazette(db: SupabaseClient, plan: GazettePlan, now: D
       basis_law: l.item.basisLaw,
       is_correction: l.item.isCorrection,
       pdf_path: l.item.pdfUrl,
-      item_nos: l.decision.keep === "ad" ? l.decision.itemNos : [],
+      item_nos: l.decision.keep === "ad" || l.decision.keep === "supply" ? l.decision.itemNos : [],
       matched_terms: l.decision.terms,
       first_seen_at: seenOf(l.item.publishedOn),
       last_seen_at: ts,
@@ -128,16 +138,53 @@ export async function applyGazette(db: SupabaseClient, plan: GazettePlan, now: D
   return { inserted: fresh.length, touched: old.length };
 }
 
-/** 매일: 전날 ~ 오늘(서울) 발행분 */
-export async function fetchGazetteDaily(adapter: GazetteAdapter, today: string): Promise<GazetteItem[]> {
-  const y = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  return (await adapter.list({ from: y, to: today })).items;
+/**
+ * 매일 받을 범위의 최대 일수(83단계). 마지막으로 성공한 날부터 이만큼까지는 앞 날짜를 버리지 않고 1000건씩 쪽을 나눠(요청 사이 1.1초, 어댑터) 다 받는다.
+ * 이보다 오래 쉬었으면 최근 60일 치만 받고, 빠진 기간을 실행 기록 note 에 남겨 화면이 "관보를 ○월 ○일부터 받지 못했습니다"를 띄운다.
+ */
+export const GAZETTE_DAILY_MAX_DAYS = 60;
+/** 60일 치 관보(하루 약 65~100건)를 받을 수 있는 쪽 수(1000건씩) */
+const GAZETTE_DAILY_MAX_PAGES = 10;
+/** 실행 기록 note 의 빠진 기간 글자: "빠진 기간 2026-09-01~2026-10-10" */
+export const GAZETTE_GAP_RE = /빠진 기간 (\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})/;
+
+/**
+ * 매일 받을 범위(83단계): 마지막으로 성공한 관보 확인(실행 기록 regulation-gazette)의 날(서울) ~ 오늘, 적어도 전날부터.
+ * 기록이 없으면 전날(예전과 같음). 60일을 넘게 쉬었으면 최근 60일만 받고 missed = 받지 못한 기간.
+ * 같은 관보·같은 예고는 관보 번호·공고번호로 걸러 두 번 넣지 않는다.
+ */
+export async function gazetteDailyRange(db: SupabaseClient, today: string): Promise<{ from: string; missed: { from: string; to: string } | null }> {
+  const back = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+  const { data } = await db.from("collection_runs").select("started_at").eq("source", GAZETTE_RUN_SOURCE).eq("success", true).order("started_at", { ascending: false }).limit(1);
+  const last = data?.[0]?.started_at ? new Date(Date.parse(String(data[0].started_at)) + 9 * 3600_000).toISOString().slice(0, 10) : null;
+  if (!last) return { from: back(1), missed: null };
+  const floor = back(GAZETTE_DAILY_MAX_DAYS);
+  if (last < floor) return { from: floor, missed: { from: last, to: back(GAZETTE_DAILY_MAX_DAYS + 1) } };
+  return { from: last > back(1) ? back(1) : last, missed: null }; // 적어도 전날부터(오늘 새벽 발행분이 늦게 오르는 일)
+}
+
+/** 매일: from ~ 오늘(서울) 발행분(1000건씩 쪽을 나눠, 보통 요청 1번) */
+export async function fetchGazetteDaily(adapter: GazetteAdapter, today: string, from?: string): Promise<GazetteItem[]> {
+  const y = from ?? new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  return (await adapter.list({ from: y, to: today }, GAZETTE_DAILY_MAX_PAGES)).items;
+}
+
+/**
+ * 화면 안내(83단계): 최근 14일 안의 관보 확인 기록 중 빠진 기간이 적힌 것이 있으면 그 시작일. 없으면 null.
+ * (빠진 기간은 매일 확인이 다시 채우지 않으므로 그 뒤 2주 동안 알린다)
+ */
+export async function loadGazetteGap(db: SupabaseClient, now: Date = new Date()): Promise<string | null> {
+  const since = new Date(now.getTime() - 14 * 86_400_000).toISOString();
+  const { data, error } = await db.from("collection_runs").select("note").eq("source", GAZETTE_RUN_SOURCE).gte("started_at", since).like("note", "%빠진 기간%").order("started_at", { ascending: false }).limit(1);
+  if (error || !data?.length) return null;
+  return String(data[0].note ?? "").match(GAZETTE_GAP_RE)?.[1] ?? null;
 }
 
 /** 올해 이력: 제목 검색 "덤핑"·"무역위원회"·"정정"(since ~ today), 관보번호로 겹침 없앰 */
 export async function fetchGazetteHistory(adapter: GazetteAdapter, since: string, today: string): Promise<GazetteItem[]> {
   const out = new Map<string, GazetteItem>();
-  for (const search of ["덤핑", "무역위원회", "정정"]) {
+  // 84단계: 매점매석·긴급수급조정·석유화학제품 원료등 공고도
+  for (const search of ["덤핑", "무역위원회", "정정", "매점매석", "긴급수급조정", "석유화학제품"]) {
     for (const g of (await adapter.list({ from: since, to: today, search }, 10)).items) out.set(g.seqNo, g);
   }
   return [...out.values()];
@@ -155,7 +202,8 @@ export async function loadGazetteAdNotices(db: SupabaseClient): Promise<GazetteN
     if (error.code === "PGRST205" || error.code === "42P01") return [];
     throw new Error(`관보 공고 읽기 실패: ${error.message}`);
   }
-  return (data ?? []).map((r) => ({
+  // 84단계: 매점매석·긴급수급조정 공고는 덤핑 공고 줄(품목 상세)에 섞지 않는다
+  return (data ?? []).filter((r) => !GAZETTE_SUPPLY_TITLE.test(String(r.title))).map((r) => ({
     id: Number(r.id),
     title: String(r.title),
     publishedOn: String(r.published_on).slice(0, 10),

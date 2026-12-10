@@ -195,3 +195,83 @@ export async function loadCongbaoLastId(db: SupabaseClient): Promise<number | nu
   }
   return null;
 }
+
+// ---- 9단계(2026-12-10): 기존 줄 시행일 채우기(run-overseas-check.mjs --backfill-effective --source=vn-congbao) ----
+
+/** 채우기 대상 줄(켜진 줄 중 시행일이 빈 줄) */
+export type CongbaoBackfillRow = { id: number; doc_key: string; published_on: string | null };
+/** 목록 한 쪽(어댑터 listPage) */
+export type CongbaoBackfillPage = {
+  docs: { docKey: string; publishedOn: string | null }[];
+  newestIssuedOn: string | null;
+  effective: Map<string, { raw: string | null; date: string | null }>;
+};
+export type CongbaoBackfillPlan = {
+  pages: number; // 읽은 쪽 수(= 요청 수)
+  stopReason: string;
+  fill: { row: CongbaoBackfillRow; date: string; page: number }[];
+  noDate: { row: CongbaoBackfillRow; raw: string | null; page: number }[]; // 칸이 없거나 날짜가 아닌 문구
+  conflict: { row: CongbaoBackfillRow; why: string }[]; // 발행일 충돌·같은 ID 시행일이 서로 다름
+  unmatched: CongbaoBackfillRow[]; // 읽은 쪽 안에서 ID 를 못 찾음
+};
+
+/**
+ * 목록을 1쪽부터 읽으며 대상 줄을 문서 ID(doc_key = 목록 data-id = 상세 주소 끝 숫자)로만 맞춘다. 제목·문서 번호로는 맞추지 않는다.
+ * 멈춤: 모든 대상 ID 를 찾았거나, 쪽의 가장 늦은 발행일이 대상 중 가장 이른 발행일보다 앞인 쪽이 두 쪽 연달아(올해 이력과 같은 규칙), 또는 maxPages.
+ * 판정: ID 가 같아도 공포일(published_on)과 목록 발행일이 다르면 충돌, 같은 ID 가 여러 쪽에 다른 시행일로 나오면 충돌(둘 다 건너뜀).
+ * 대상이 0줄이면 한 쪽도 읽지 않는다(요청 0번).
+ */
+export async function planCongbaoBackfill(
+  rows: readonly CongbaoBackfillRow[],
+  fetchPage: (n: number) => Promise<CongbaoBackfillPage>,
+  maxPages: number,
+): Promise<CongbaoBackfillPlan> {
+  const plan: CongbaoBackfillPlan = { pages: 0, stopReason: "대상 없음", fill: [], noDate: [], conflict: [], unmatched: [] };
+  if (rows.length === 0) return plan;
+  const want = new Map(rows.map((r) => [r.doc_key, r]));
+  const seen = new Map<string, { date: string | null; raw: string | null; publishedOn: string | null; page: number }[]>();
+  const oldest = rows.map((r) => r.published_on).filter((d): d is string => Boolean(d)).sort()[0] ?? null;
+  let older = 0;
+  plan.stopReason = `쪽 상한 ${maxPages}`;
+  for (let n = 1; n <= maxPages; n++) {
+    const page = await fetchPage(n);
+    plan.pages = n;
+    if (page.docs.length === 0) {
+      plan.stopReason = "목록 끝(또는 화면 모양이 바뀜)";
+      break;
+    }
+    for (const d of page.docs) {
+      if (!want.has(d.docKey)) continue;
+      const e = page.effective.get(d.docKey) ?? { raw: null, date: null };
+      seen.set(d.docKey, [...(seen.get(d.docKey) ?? []), { date: e.date, raw: e.raw, publishedOn: d.publishedOn, page: n }]);
+    }
+    if ([...want.keys()].every((k) => seen.has(k))) {
+      plan.stopReason = "대상을 모두 찾음";
+      break;
+    }
+    older = oldest && page.newestIssuedOn && page.newestIssuedOn < oldest ? older + 1 : 0;
+    if (older >= 2) {
+      plan.stopReason = `발행일이 대상 중 가장 이른 날(${oldest})보다 앞인 쪽이 두 쪽 연달아`;
+      break;
+    }
+  }
+  for (const row of rows) {
+    const hits = seen.get(row.doc_key);
+    if (!hits?.length) {
+      plan.unmatched.push(row);
+      continue;
+    }
+    if (new Set(hits.map((h) => h.date)).size > 1) {
+      plan.conflict.push({ row, why: `같은 ID 시행일이 서로 다름(${hits.map((h) => h.raw ?? "칸 없음").join(" / ")})` });
+      continue;
+    }
+    const h = hits[0];
+    if (row.published_on && h.publishedOn && row.published_on !== h.publishedOn) {
+      plan.conflict.push({ row, why: `발행일 충돌(표 ${row.published_on} / 목록 ${h.publishedOn})` });
+      continue;
+    }
+    if (!h.date) plan.noDate.push({ row, raw: h.raw, page: h.page });
+    else plan.fill.push({ row, date: h.date, page: h.page });
+  }
+  return plan;
+}

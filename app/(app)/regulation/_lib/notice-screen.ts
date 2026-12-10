@@ -6,6 +6,8 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NOTICES_TABLE } from "./law-notices";
+import { GAZETTE_RUN_SOURCE } from "./gazette-view";
+import { isGazetteNoticeSeq } from "./gazette-notices";
 import { noticeMentionNote } from "./item-mention";
 import { loadItemList } from "./item-list";
 import { LAW_WATCH, lawApplies } from "./law-watch";
@@ -17,7 +19,7 @@ import type { ListQuery, PeriodRange } from "./screen-data";
 
 export const NOTICE_RUN_SOURCE = "regulation-lawmaking";
 
-const COLUMNS = "id, kind, title, url, law_name, ministry, department, noticed_on, starts_on, ends_on, status, first_seen_at, content_at, agency";
+const COLUMNS = "id, kind, notice_seq, title, url, law_name, ministry, department, noticed_on, starts_on, ends_on, status, first_seen_at, content_at, agency";
 
 function day(v: unknown): string | null {
   return v == null ? null : String(v).slice(0, 10);
@@ -43,6 +45,7 @@ function toView(r: Record<string, unknown>): NoticeView {
     endsOn: day(r.ends_on),
     status: r.status === "수정" || r.status === "취소" ? r.status : "",
     agency: r.kind === "기관" ? String(r.agency ?? "") || null : null,
+    fromGazette: isGazetteNoticeSeq(String(r.notice_seq ?? "")),
     firstSeenAt: String(r.first_seen_at),
     hasContent: r.content_at != null,
   };
@@ -132,13 +135,15 @@ export async function loadNoticesPage(
  * 화면 마지막 확인 줄의 예고 부분: 가장 최근 예고 단계 기록이 성공이면 그 시각, 아니면(등록된 IP 가 아님 등) 또는 기록이 없으면 "준비 중".
  */
 export async function loadNoticeCheck(db: SupabaseClient): Promise<{ at: string | null }> {
-  const { data, error } = await db
-    .from("collection_runs")
-    .select("finished_at, success")
-    .eq("source", NOTICE_RUN_SOURCE)
-    .order("started_at", { ascending: false })
-    .limit(1);
-  if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
-  const r = data?.[0];
-  return { at: r?.success && r.finished_at ? String(r.finished_at) : null };
+  // 83단계: 예고는 전자관보(regulation-gazette, IP 제한 없음)로도 받는다. 둘 중 하나라도 그날 성공했으면 받은 것으로 본다
+  // (법제처만 실패한 날은 안내를 띄우지 않고, 관보로만 받은 예고의 마감일이 "원문 확인"으로 보인다)
+  const last = async (source: string) => {
+    const { data, error } = await db.from("collection_runs").select("finished_at, success").eq("source", source).order("started_at", { ascending: false }).limit(1);
+    if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
+    const r = data?.[0];
+    return r?.success && r.finished_at ? String(r.finished_at) : null;
+  };
+  const [lawmaking, gazette] = await Promise.all([last(NOTICE_RUN_SOURCE), last(GAZETTE_RUN_SOURCE)]);
+  const at = [lawmaking, gazette].filter((x): x is string => Boolean(x)).sort().at(-1) ?? null;
+  return { at };
 }

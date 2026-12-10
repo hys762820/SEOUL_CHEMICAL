@@ -12,6 +12,11 @@ import {
   gazetteLawName,
   isGazetteField,
 } from "../_lib/gazette-view";
+import { isMfdsField, mfdsLinkLabel } from "../_lib/mfds-view";
+import { isFeedImportField } from "../_lib/feed-view";
+import { isStrategicField } from "../_lib/strategic-view";
+import { isSupplyField } from "../_lib/supply-view";
+import { GAZETTE_SUPPLY_FIELD } from "../_lib/gazette-view";
 import { billPageUrl } from "../_adapters/assembly";
 import { loadChangeDetail } from "../_lib/detail-actions";
 import type { LawItems } from "../_lib/change-words";
@@ -119,6 +124,10 @@ export function ChangesTab({
   ): { label: string; url: string } | null => {
     if (c.source === "law" && isGazetteField(c.field))
       return { label: "관보 원문", url: c.key }; // 관보 공고(37단계): 열쇠에 주소
+    if (c.source === "law" && isMfdsField(c.field))
+      return { label: mfdsLinkLabel(c.field), url: c.key }; // 식약처 공지·공고(77단계)·수입식품정보마루(78단계): 열쇠에 주소
+    if (c.source === "law" && isSupplyField(c.field))
+      return { label: "고시 원문", url: lawPageUrl("admrul", c.nameKo ?? "") }; // 84단계 새 매점매석 고시·별표 비교
     if (c.source === "law" && c.field === "국회 본회의 가결")
       return { label: "의안 원문", url: billPageUrl(c.key) }; // 국회 법률안(30단계)
     if (c.source === "law") {
@@ -134,7 +143,7 @@ export function ChangesTab({
   };
   // 법령 줄 관련 품목: 법령 이름으로(law-items.ts). 관보 공고(37단계)는 이름이 공고 제목이라 — 무역위원회·덤핑 공고는 걸린 품목, 정정 공고는 제목에 든 감시 법령의 관련 품목
   const relatedFor = (c: ChangeRow): LawItems | null => {
-    if (c.field === GAZETTE_AD_FIELD && c.itemNo != null) {
+    if ((c.field === GAZETTE_AD_FIELD || c.field === GAZETTE_SUPPLY_FIELD || isMfdsField(c.field) || isFeedImportField(c.field) || isStrategicField(c.field) || isSupplyField(c.field)) && c.itemNo != null) {
       return {
         all: false,
         reason: "",

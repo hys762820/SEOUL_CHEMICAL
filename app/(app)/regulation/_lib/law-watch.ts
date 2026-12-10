@@ -16,8 +16,10 @@ import type { Applies } from "./applicability";
  * 공통 적용 설명에 붙일 품목 목록: hazmat = 위험물로 분류된 품목(C), kreach = 화평법 등록 대상 화학물질(A),
  * imdg = 해상 운송 위험물(E, IMDG 등급이 있는 품목, 2026-12-07 49단계).
  */
-export type AppliesNoteList = "hazmat" | "kreach" | "imdg";
-export type AppliesNote = { text: string; list?: AppliesNoteList };
+/** roadHazard = 위험물(C) 또는 유해화학물질(A 유독·사고대비·인체등유해성·제한·금지·허가물질 "해당") 품목(2026-12-09 81단계, 물류정책기본법) */
+export type AppliesNoteList = "hazmat" | "kreach" | "imdg" | "roadHazard";
+/** none = 공통 적용이지만 품목을 정해 두지 않음(관련 품목 없이 설명 한 줄만, 84단계 매점매석 고시) */
+export type AppliesNote = { text: string; list?: AppliesNoteList; none?: boolean };
 
 export type LawWatch = {
   kind: LawKind;
@@ -26,6 +28,10 @@ export type LawWatch = {
   applies: Applies;
   appliesNote: AppliesNote | null; // 해당 여부 설명 한 줄(공통 적용 법령만)
   why: string; // 감시하는 까닭
+  /** 84단계: 같은 이름의 행정규칙이 여럿일 때 이 행정규칙ID 만(매점매석 고시는 기간이 끝나면 새 ID 로 다시 제정되기도 함) */
+  lawKey?: string;
+  /** 84단계: 적용시한이 지나 현행 검색에 없으면 연혁 검색으로 마지막 판을 찾는다(효력 끝남 = 실패가 아님) */
+  allowEnded?: boolean;
 };
 
 /** 공통 적용 법령(법률 이름·고시 이름). 법률은 시행령·시행규칙도 같다. */
@@ -42,6 +48,13 @@ const COMMON: Record<string, AppliesNote> = {
   "위험물 선박운송 기준": { text: "해상 운송 위험물(IMDG)로 분류된 품목을 배로 운송할 때 적용", list: "imdg" },
   // 2026-12-09(74단계)
   대외무역법: { text: "모든 수출입에 적용(수출입 제한·승인 품목, 원산지 표시 등)" },
+  // 2026-12-09(84단계): 공급망안정화법(시행령도 같음). 경제안보품목 목록은 법 제13조제6항에 따라 공개되지 않아 품목을 정하지 않는다
+  "경제안보를 위한 공급망 안정화 지원 기본법": { text: "공급망 위기 때 정부가 수급조정·매점매석 금지 조치를 내리는 근거 법" },
+  "석유화학제품 원료등의 매점매석 금지 및 긴급수급조정에 관한 규정": {
+    text: "나프타 분해 기초유분(별표)과 정부가 공고하는 원료·제품의 매점매석 금지·긴급수급조정. 우리 품목은 별표에 없음(2026-12-09 확인)",
+    none: true,
+  },
+  "매점매석행위 금지 대상 물품 통관·유통 단계 관리에 관한 고시": { text: "매점매석 고시 대상 물품을 수입할 때 통관 단계에서 적용", none: true },
 };
 
 /**
@@ -57,6 +70,13 @@ const NOTES: Record<string, AppliesNote> = {
   "식품의 기준 및 규격": { text: "식품이나 식품 원료로 쓰는 경우에 적용됩니다. 품목을 정해 두지 않고 모든 품목에 대해 용도에 따라 확인합니다." },
   "기구 및 용기·포장의 기준 및 규격": {
     text: "식품용 기구나 용기·포장(재료 포함)에 쓰는 경우에 적용됩니다. 품목을 정해 두지 않고 모든 품목에 대해 용도에 따라 확인합니다.",
+  },
+  // 2026-12-09(81단계): 시행규칙 제2조의2 — 위험물 10,000L·유해화학물질(허가·제한·금지물질 포함) 5,000kg 이상 등 운송차량은 단말장치 장착·운송계획 입력.
+  // 관련 품목 = 위험물(C) 또는 유해화학물질(A)로 이미 나온 품목(law-items.ts loadChemLists roadHazard). 시행령·시행규칙도 같다
+  물류정책기본법: { text: "위험물·유해화학물질 품목을 일정량 이상 도로 운송할 때 적용", list: "roadHazard" },
+  // 2026-12-09(84단계): 적용시한이 있는 한시 고시(2026년 4번 연장, 마지막 적용시한 2026-10-31). 관련 품목은 law-items.ts RULE_ITEMS(2. 요소)
+  "촉매제(요소수) 및 그 원료인 요소 매점매석행위 금지 등에 관한 고시": {
+    text: "촉매제(요소수)와 그 원료인 요소를 수입·판매하는 사업자의 매점매석 금지(적용시한이 있는 한시 고시)",
   },
   전략물자수출입고시: {
     text: "수출입 통제 품목 목록입니다. 2026-11-26 확인 당시 우리 28종은 해당 없음, 질산칼륨만 조건(농도·용도)에 따라 해당될 수 있음.",
@@ -86,6 +106,12 @@ const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
   // 2026-12-09(74단계): 수출입공고·통합공고의 근거법. 국가법령정보 현행: 법률 2026-04-21 공포(제21568호)·2026-10-22 시행,
   //   시행령 2026-10-20 공포(제36776호)·2026-10-22 시행. 시행규칙은 없다
   { name: "대외무역법", decree: true, rule: false, why: "수출입 제한·승인 품목(수출입공고·통합공고)의 근거법" },
+  // 2026-12-09(81단계): 국가법령정보 확인 — 법률(ID 000092) 현행 2025-10-01 공포·시행(제21065호, 2027-03-23·2027-09-23 시행 예정 판 있음),
+  //   시행령(ID 005666) 2026-09-15 공포·시행(제36684호), 시행규칙(ID 008739) 2026-04-02 공포·시행(제01575호, 제2조의2 감시 대상 위험물질 범위).
+  //   회사가 배차(도로 운송)도 하므로 위험물질 운송차량 기준이 바뀌면 안다
+  { name: "물류정책기본법", decree: true, rule: true, why: "위험물질 운송차량 단말장치 장착·운송계획 입력 대상(시행규칙 제2조의2)" },
+  // 2026-12-09(84단계): 법률 ID 014551(2025-12-23 공포, 2026-06-24 시행), 시행령 ID 014674(2026-10-06 공포·시행). 시행규칙 없음. 소관 재정경제부
+  { name: "경제안보를 위한 공급망 안정화 지원 기본법", decree: true, rule: false, why: "긴급수급조정·매점매석 금지 등 공급망 위기 조치의 근거 법" },
 ];
 
 /**
@@ -96,7 +122,7 @@ const LAWS: { name: string; decree: boolean; rule: boolean; why: string }[] = [
  *   비료 공정규격 설정(농촌진흥청고시 제2026-13호, 발령 2026-06-08, 시행 2026-07-07).
  *   식품첨가물의 기준 및 규격(식품의약품안전처고시 제2026-50호, 발령 2026-07-13, 시행 2028-01-01 시행 예정 판).
  */
-const ADMIN_RULES: { name: string; query: string; why: string }[] = [
+const ADMIN_RULES: { name: string; query: string; why: string; lawKey?: string; allowEnded?: boolean }[] = [
   {
     name: "관세법 제226조에 따른 세관장확인물품 및 확인방법 지정고시",
     query: "세관장확인물품 및 확인방법 지정고시",
@@ -116,6 +142,34 @@ const ADMIN_RULES: { name: string; query: string; why: string }[] = [
   // 2026-12-07(49단계): IMDG 코드 국내 적용 기준(해양수산부고시 제2026-67호, 발령·시행 2026-06-21). "위험물 선박운송"으로 찾으면
   // 「산적액체위험물 운송선박의 시설, 구조, 설비, 재료 및 부속품에 관한 기준」도 오지만 이름이 달라 고르지 않는다
   { name: "위험물 선박운송 기준", query: "위험물 선박운송 기준", why: "해상 위험물(IMDG) 분류·포장·표시 기준(해양수산부고시)" },
+  // 2026-12-09(80단계): 사료검사기준(농림축산식품부고시 제2026-98호, 발령·시행 2026-10-26, 행정규칙ID 34757). [별표 5] 수입신고대상 사료의 품목에
+  // 염화마그네슘(2827.31)·중아황산소다(2832.10)가 있다. 개정되면 앞 판·새 판 별표 5 를 비교한다(feed-inspection.ts, run-check.ts 법령 단계)
+  { name: "사료검사기준", query: "사료검사기준", why: "사료로 수입할 때 수입신고 대상 품목(별표 5) 등 사료 검사 기준" },
+  // 2026-12-09(84단계): 매점매석·긴급수급조정 고시. 같은 이름 다른 ID 가 있어 ID 로 고른다(lawKey).
+  //   석유화학(ID 98059, 산업통상부·재정경제부 제2026-105·98호, 2026-08-27 제정, 적용시한 5개월 = 2027-01-27) — 앞선 같은 이름 ID 96823 은 연혁.
+  //   요소수·요소(ID 96549, 재정경제부 제2026-101호 2026-09-01, 적용시한 2026-10-31 지남) — 2022 폐지본 ID 79580 은 다른 고시.
+  //   관세청 통관·유통(ID 98921, 관세청고시 제2026-70호, 2026-12-07 제정).
+  //   새 매점매석·긴급수급조정 고시는 supply-watch.ts 가 제목 키워드로 따로 잡는다
+  {
+    name: "석유화학제품 원료등의 매점매석 금지 및 긴급수급조정에 관한 규정",
+    query: "매점매석", // 세 고시가 검색 1번을 같이 씀
+    why: "석유화학제품 원료 매점매석 금지·긴급수급조정(공급망안정화법 제29·30·33조, 물가안정법 제6·7조)",
+    lawKey: "98059",
+    allowEnded: true,
+  },
+  {
+    name: "촉매제(요소수) 및 그 원료인 요소 매점매석행위 금지 등에 관한 고시",
+    query: "매점매석", // 세 고시가 검색 1번을 같이 씀
+    why: "요소·요소수 매점매석 금지(우리 품목 2. 요소, 적용시한이 있는 한시 고시)",
+    lawKey: "96549",
+    allowEnded: true,
+  },
+  {
+    name: "매점매석행위 금지 대상 물품 통관·유통 단계 관리에 관한 고시",
+    query: "매점매석", // 세 고시가 검색 1번을 같이 씀
+    why: "매점매석 고시 대상 물품의 보세구역 관리·수입 통관 단계 조사(관세청)",
+    lawKey: "98921",
+  },
 ];
 
 /** HS부호 목록 고시(40단계). 이 고시가 바뀌면 변경 내역·메일에 HS부호 목록 갱신 안내를 붙인다 */
@@ -134,7 +188,7 @@ export function lawApplies(lawName: string): Applies {
 export const LAW_WATCH: readonly LawWatch[] = [
   ...LAWS.flatMap((l) => {
     const applies = lawApplies(l.name);
-    const appliesNote = COMMON[l.name] ?? null;
+    const appliesNote = COMMON[l.name] ?? NOTES[l.name] ?? null;
     const base = { kind: "law" as const, query: l.name, applies, appliesNote };
     return [
       { ...base, name: l.name, why: l.why },
@@ -149,5 +203,7 @@ export const LAW_WATCH: readonly LawWatch[] = [
     applies: lawApplies(r.name),
     appliesNote: COMMON[r.name] ?? NOTES[r.name] ?? null,
     why: r.why,
+    ...(r.lawKey ? { lawKey: r.lawKey } : {}),
+    ...(r.allowEnded ? { allowEnded: true } : {}),
   })),
 ];

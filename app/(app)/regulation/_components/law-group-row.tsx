@@ -144,5 +144,7 @@ export function StatusBadge({ s }: { s: LawStatus }) {
   if (s.kind === "partial")
     return <span className={`${base} border border-brand-sky text-brand-sky`}>시행 중 · 일부 조항 시행 예정</span>;
   if (s.kind === "inForce") return <span className={`${base} bg-canvas text-ink ring-1 ring-line`}>시행 중</span>;
+  // 84단계: 적용시한이 지난 한시 고시(매점매석 고시 등)
+  if (s.kind === "ended") return <span className={`${base} bg-line-soft text-muted`}>적용 끝남{s.date ? `(${s.date})` : ""}</span>;
   return <span className={`${base} text-ink`}>확인 전</span>;
 }
