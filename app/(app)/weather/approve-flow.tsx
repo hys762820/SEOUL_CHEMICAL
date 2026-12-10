@@ -106,32 +106,44 @@ export function ApproveFlow({ M }: { M: ModalState }) {
         </div>
         <div className="field">
           <label>포함한 시·군·구</label>
-          {/* 값만 보여 준다 (누를 수 없음) */}
-          <div className="sigs-box sigs-vals">
-            {groups.map((g) => (
-              <div key={g.k + g.kind} className="sv-group">
-                {groups.length > 1 && (
-                  <span className="sv-gname">
-                    {KIND_NAME[g.kind]} · {W.byKey[g.k].n}
-                  </span>
-                )}
-                {g.rows.length
-                  ? g.rows.map((u) => (
-                      <span key={u.name} className="sv plain">
-                        <b>{u.name}</b>
-                        {u.unit ? <em>{u.peak}%</em> : <em className="sv-sd">시·도 값</em>}
-                        {/* 특보 표시는 지도·지역별 강설 예보 범례와 같은 점(경보 분홍 · 주의보 노랑) + 글자 (2026-12-10) */}
-                        {u.warn && (
-                          <i className="sv-w">
-                            <b className={`wdot ${u.warn.level === "warning" ? "w" : "a"}`} />
-                            {warnName(u.warn)}
-                          </i>
-                        )}
-                      </span>
-                    ))
-                  : "—"}
-              </div>
-            ))}
+          {/* 값만 보여 준다 (누를 수 없음). 01안(2026-12-10): 묶음 × 특보마다 한 줄 제목 '아파트 서울 ● 대설경보' + 시·군·구 이름을 쉼표로.
+              같은 묶음에 경보·주의보가 섞이면 줄을 나눈다(경보 → 주의보 → 특보 없음) */}
+          <div className="sigs-box sigs-list">
+            {groups.flatMap((g) => {
+              const head = `${KIND_NAME[g.kind]} ${W.byKey[g.k].n}`;
+              if (!g.rows.length)
+                return [
+                  <div key={g.k + g.kind} className="sl-row">
+                    <div className="sl-head">{head}</div>
+                    <div className="sl-names">—</div>
+                  </div>,
+                ];
+              const by = new Map<string, { lv: string; names: string[] }>();
+              for (const u of g.rows) {
+                const w = u.warn ? warnName(u.warn) : "";
+                const lv = u.warn ? (u.warn.level === "warning" ? "w" : "a") : "";
+                const e = by.get(w) ?? { lv, names: [] };
+                e.names.push(u.name);
+                by.set(w, e);
+              }
+              const rank = (lv: string) => (lv === "w" ? 0 : lv === "a" ? 1 : 2);
+              return [...by.entries()]
+                .sort((a, b) => rank(a[1].lv) - rank(b[1].lv))
+                .map(([w, e]) => (
+                  <div key={g.k + g.kind + w} className="sl-row">
+                    <div className="sl-head">
+                      {head}
+                      {w && (
+                        <>
+                          <b className={`wdot ${e.lv}`} />
+                          {w}
+                        </>
+                      )}
+                    </div>
+                    <div className="sl-names">{e.names.join(", ")}</div>
+                  </div>
+                ));
+            })}
           </div>
         </div>
         <div className="field">
