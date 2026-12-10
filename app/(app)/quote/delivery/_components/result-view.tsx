@@ -1,7 +1,7 @@
 "use client";
 
 import { tripLabel } from "../_lib/trip-label";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { canCarry, DEFAULT_UNLOAD_MIN, fromMinutes, soloLabel, soloOfTrip, timeline, type Rest } from "../_lib/dispatch";
 import { restNote } from "../_lib/rest-note";
 import { formatKg } from "../_lib/stops";
@@ -135,19 +135,75 @@ export function ResultView({
 
   const mapVehicles: MapVehicle[] = useMemo(() => mapVehiclesOf(vehicles, vehicles, stopById), [vehicles, stopById]);
 
+  // 큰 화면: 결과 상자는 화면 한 장 높이 (2026-12-10). 페이지(오른쪽 스크롤)가 끝까지 내려가 상자가 화면에 꽉 찬 뒤에야
+  // 노선 목록이 안에서 내려간다 (목록 스크롤바는 숨김). 목록 칸 밖에서 휠을 내리면 페이지가 먼저 끝까지 가고, 그다음 목록.
+  // 목록 칸 안에서는 목록만 움직이고 페이지는 위로도 아래로도 안 움직인다.
+  // 지도 위 휠은 지도 확대·축소라 뺀다.
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    // 휠 한 칸씩 툭툭 움직이지 않게, 목표 위치까지 매 프레임 조금씩 따라간다
+    let target = el.scrollTop;
+    let raf = 0;
+    const step = () => {
+      const d = target - el.scrollTop;
+      if (Math.abs(d) < 0.5) {
+        el.scrollTop = target;
+        raf = 0;
+        return;
+      }
+      el.scrollTop += d * 0.2;
+      raf = requestAnimationFrame(step);
+    };
+    const glide = (dy: number) => {
+      if (!raf) target = el.scrollTop;
+      target = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, target + dy));
+      if (!raf) raf = requestAnimationFrame(step);
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (e.deltaY === 0 || !window.matchMedia("(min-width: 1024px)").matches) return;
+      const t = e.target as Node | null;
+      const grid = el.parentElement?.parentElement;
+      if (!grid || !t || grid.firstElementChild?.contains(t)) return;
+      const pageLeft = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+      const box = grid.getBoundingClientRect();
+      if (box.bottom < 0 || box.top > window.innerHeight) return;
+      const at = raf ? target : el.scrollTop;
+      const atEnd = e.deltaY > 0 ? at + el.clientHeight >= el.scrollHeight - 1 : at <= 0;
+      if (el.contains(t)) {
+        // 목록 칸 안: 목록만 움직이고 페이지는 위로도 아래로도 안 움직인다
+        e.preventDefault();
+        if (!atEnd) glide(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY);
+        return;
+      }
+      // 목록 칸 밖: 내릴 때는 페이지가 먼저 끝까지, 올릴 때는 목록 먼저 맨 위까지
+      if (atEnd || (e.deltaY > 0 && pageLeft > 1)) return;
+      e.preventDefault();
+      // 줄 단위 휠(deltaMode 1)은 픽셀로 바꾼다
+      glide(e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY);
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
   return (
-    // 큰 화면: 결과 상자를 화면 한 장에 맞춘다. 지도는 고정, 노선 목록만 안에서 굴러가고
-    // 목록 끝에 닿아도 페이지는 안 움직인다 (overscroll-contain). 결과 탭을 열면 이 상자가 화면 맨 위로 온다 (dispatch-app)
-    <div className="grid gap-4 lg:h-[calc(100vh-10rem)] lg:min-h-[480px] lg:grid-cols-[minmax(0,1fr)_440px]">
+    <div className="grid gap-4 lg:h-[calc(100dvh-10rem)] lg:min-h-[420px] lg:grid-cols-[minmax(0,1fr)_440px]">
       <div className="h-[640px] lg:h-full">
         <KakaoMap depots={depots} vehicles={mapVehicles} focusId={focusId} onPickVehicle={(id) => onFocus(id)} />
       </div>
-      <div className="flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
-        {focusId && (
-          <button type="button" className={`${btn.small} sticky top-0 z-[2] self-start shadow-sm`} onClick={() => onFocus(null)}>
-            전체 차량 보기
-          </button>
-        )}
+      {/* 오른쪽 칸: [전체 차량 보기]는 목록 위에 따로 (목록을 내려도 카드와 안 겹침) */}
+      <div className="flex flex-col gap-2 lg:min-h-0">
+      {focusId && (
+        <button type="button" className={`${btn.small} shrink-0 self-start`} onClick={() => onFocus(null)}>
+          전체 차량 보기
+        </button>
+      )}
+      {/* 안쪽 여백: 끝 카드 테두리와 고른 카드 테두리(ring)가 목록 칸 가장자리에서 잘리지 않게 */}
+      <div ref={listRef} className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-[3px] lg:pt-[3px] lg:pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {editing && <p className="rounded bg-brand-sky-pale px-3 py-1.5 text-[12.5px] text-brand-navy">고친 운행의 길을 다시 받는 중…</p>}
         {vehicles.filter((v) => !onlyLocked || v.locked).map((v) => {
           // 보낸 운행은 잠금: 순서 · 기사 · 약속 시간 · 아파트 넣기 · 다시 짜기 · 확정 풀기를 못 한다
@@ -195,7 +251,7 @@ export function ResultView({
                 onFocus(active ? null : v.id);
               }}
               title={active ? "누르면 전체 운행 보기" : "누르면 지도에 이 운행만"}
-              className={`cursor-pointer rounded-lg border p-3 ${v.locked ? "bg-[#f3fbf6]" : "bg-white"} ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : v.locked ? "border-[#9fd8b4]" : "border-line"} ${solo === "관공서" ? "border-l-[5px] border-l-brand-navy" : solo ? "border-l-[5px] border-l-[#c2410c]" : ""}`}
+              className={`cursor-pointer rounded-lg border p-3 ${v.locked ? "bg-[#f3fbf6]" : "bg-white"} ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : v.locked ? "border-[#9fd8b4]" : "border-line"}`}
             >
               {/* 머리줄: ● 기사(누르면 바꾸기) · N노선 · 표시 | [확정]. 차량번호·차 크기·전화는 마우스를 올리면 */}
               <div className="flex flex-wrap items-center gap-2">
@@ -522,6 +578,7 @@ export function ResultView({
             </article>
           );
         })}
+      </div>
       </div>
     </div>
   );

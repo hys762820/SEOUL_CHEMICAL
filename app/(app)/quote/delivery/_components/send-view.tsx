@@ -229,7 +229,7 @@ ${how}`)) return;
           continue;
         }
         const r = await onSendDay(g.truckId!);
-        // 잘 보냈으면 줄마다 글자는 안 붙인다 (모의 발송 표시는 위 보내기 버튼 옆과 확인 창에). 못 보냈을 때만 빨간 꼬리표
+        // 잘 보냈으면 줄마다 글자는 안 붙인다 (모의 발송 표시는 보내기 확인 창에). 못 보냈을 때만 빨간 꼬리표
         setSaid((s) => ({ ...s, [g.key]: !r.ok ? `못 보냄 · ${r.message}` : r.mock ? "" : "카톡 보냄" }));
       }
     } finally {
@@ -277,7 +277,6 @@ ${how}`)) return;
         {freightOf?.error && <span className="text-[12px] font-normal text-[#b42318]">운반비를 못 읽었어요</span>}
         {rows.length > 0 && (
           <span className="ml-auto flex items-center gap-2">
-            {toSend.length > 0 && !realSend && <span className="text-[12px] font-normal text-muted">모의 발송</span>}
             {toSend.length > 0 && (
               <button type="button" className={btn.primary} disabled={bulk || sending} onClick={() => void sendAll()}>
                 {bulk ? "보내는 중…" : `모든 기사님께 카톡 보내기 (${toSend.length}명)`}
@@ -369,7 +368,7 @@ ${how}`)) return;
           return (
             <div key={g.key} className="rounded-lg border border-line">
               <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft bg-canvas px-4 py-2">
-                {/* 이름 · 동네: 같은 너비라 아래 운반비 칸이 기사마다 같은 자리 */}
+                {/* 이름 · 동네 */}
                 <span className="flex w-[200px] shrink-0 items-baseline gap-1 truncate">
                   <b className="text-[13.5px] text-ink">{g.name}</b>
                   {/* 오늘 가는 동네 (주소의 구, 없으면 시·군. 많이 가는 순 2곳) */}
@@ -378,16 +377,15 @@ ${how}`)) return;
                     return area ? <span className="truncate text-[13px] text-muted">· {area}</span> : null;
                   })()}
                 </span>
-                {/* 운반비: 왼쪽, 이름 바로 다음 */}
-                {g.truckId && freight && (
-                  <FreightInput key={`${date}|${g.truckId}|${freight[g.truckId] ?? ""}`} name={g.name} value={freight[g.truckId] ?? null} onSave={(n) => putFreight(g.truckId!, n)} />
-                )}
-                {g.list.length > 1 && <span className="text-[12px] text-muted">운행 {g.list.length}개 · 링크 하나로 차례대로 보입니다</span>}
                 {/* 보낸 결과 (카톡 보냄 · 못 보냄): 이름 옆에 (오른쪽 버튼 줄과 안 겹치게) */}
                 {said[g.key] && (
                   <span className={`rounded px-1.5 py-0.5 text-[12px] whitespace-nowrap ${said[g.key].startsWith("못") ? "bg-[#fef3f2] font-semibold text-[#b42318]" : "bg-[#ecfdf3] text-[#1e7a3c]"}`}>{said[g.key]}</span>
                 )}
                 <span className="ml-auto flex items-center gap-2">
+                  {/* 운반비: 오른쪽 버튼 줄, 출고지시서 바로 왼쪽 */}
+                  {g.truckId && freight && (
+                    <FreightInput key={`${date}|${g.truckId}|${freight[g.truckId] ?? ""}`} name={g.name} value={freight[g.truckId] ?? null} onSave={(n) => putFreight(g.truckId!, n)} />
+                  )}
                   <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 운행만 출고지시서 인쇄·팩스·이메일 (운행마다 한 쪽)`}>
                     출고지시서
                   </button>
