@@ -17,6 +17,7 @@
 // 기사마다 "숨기기" 버튼이 있다. 숨긴 기사는 품목·키워드 화면에서 되돌릴 수 있다.
 // AI 가 "업무 관련 적음"으로 본 기사에는 작은 회색 "관련 적음(AI)" 표시가 붙고 목록 맨 뒤로 간다 (keywords.ts AI_FILTER_MODE = "mark" 동안).
 
+import { pressText } from "../_lib/paywall";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { BRIEF_DAYS, isRelated } from "../_lib/briefing";
@@ -697,7 +698,7 @@ function ProductsView({
                     {product === ALL && a.product && <Tag>{a.product}</Tag>}
                   </>
                 }
-                meta={`${a.press} · ${articleWhen(a)}`}
+                meta={`${pressText(a)} · ${articleWhen(a)}`}
               />
             )} />
           )}
@@ -730,7 +731,7 @@ function NaverItem({ a, showTag }: { a: NewsArticle; showTag: boolean }) {
         ) : null
       }
       // 정부 보도자료는 날짜만 보인다 (산업통상부는 시각 없이 날짜만 준다)
-      meta={`${a.press || "언론사 정보 없음"} · ${articleWhen(a)}`}
+      meta={`${pressText(a)} · ${articleWhen(a)}`}
     />
   );
 }
@@ -913,7 +914,7 @@ function TradeView({
                   {kotraType === ALL && a.topic && <Tag>{a.topic}</Tag>}
                 </>
               }
-              meta={`${a.press} · ${shortSeoulDate(a.publishedAt)}`}
+              meta={`${pressText(a)} · ${shortSeoulDate(a.publishedAt)}`}
             />
           )} />
         )}
@@ -959,7 +960,7 @@ function TradeView({
                   )}
                 </>
               }
-              meta={`${a.press} · ${articleWhen(a)}`}
+              meta={`${pressText(a)} · ${articleWhen(a)}`}
             />
           )} />
         )}
@@ -1028,7 +1029,7 @@ function ChinaCard({ result, q, productNames }: { result: Outcome<ArticleListRes
                 {product === ALL && a.product && <Tag>{a.product}</Tag>}
               </>
             }
-            meta={`${a.press} · ${articleWhen(a)}`}
+            meta={`${pressText(a)} · ${articleWhen(a)}`}
           />
         )} />
       )}
@@ -1168,7 +1169,7 @@ function KotraCard({
                 {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
-            meta={`${a.press} · ${shortSeoulDate(a.publishedAt)}`}
+            meta={`${pressText(a)} · ${shortSeoulDate(a.publishedAt)}`}
           />
         )}
           after={
