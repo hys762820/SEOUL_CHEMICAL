@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useSyncExternalStore } from "react";
-import { fmt, lvText, STAGE_NAMES, STAGE_SHORT } from "@/lib/weather/forecast";
+import { fmt, lvText, STAGE_NAMES } from "@/lib/weather/forecast";
 import { bundleKey, splitBundle, type BundleKey } from "@/lib/weather/recipients";
 import { KIND_NAME, KINDS, type StageId } from "@/lib/weather/types";
 import { Flake } from "./previews";
@@ -328,7 +328,6 @@ const Bundle = forwardRef<HTMLDivElement, { pulse: number }>(function Bundle({ p
                 return (
                   <span key={it.kind + it.k} className={`bchip l${Math.max(2, r.info.max)} ${W.isDone(it.k, it.kind, it.stage) ? "done" : ""}`}>
                     {KIND_NAME[it.kind]} · {r.n}
-                    {W.todayMode && <small style={{ marginLeft: 4, opacity: 0.8 }}>{STAGE_SHORT[it.stage]}</small>}
                     <button
                       aria-label={`${KIND_NAME[it.kind]} ${r.n} 빼기`}
                       onClick={() => {
