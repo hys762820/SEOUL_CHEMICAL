@@ -36,6 +36,7 @@ import { TW_TRADE_LABEL, TW_TRADE_SITE_KO, TW_TRADE_SOURCE } from "./tw-trade-vi
 import { TW_CUSTOMS_AD_PAGE, TW_CUSTOMS_LABEL, TW_CUSTOMS_SITE_KO, TW_CUSTOMS_SOURCE, twcCountriesKo, twcDutyKo } from "./tw-customs-view";
 import { TW_CHA_FOOD_RISK_LINE, TW_CHA_FOOD_RISK_PAGE, TW_CHA_LABEL, TW_CHA_SITE_KO, TW_CHA_SOURCE } from "./tw-cha-view";
 import { JP_CAA_LABEL, JP_CAA_SITE_KO, JP_CAA_SOURCE } from "./jp-caa-view";
+import { UK_HSE_SITE_KO, UK_HSE_SOURCE, ukHseIsReference } from "./uk-hse-view";
 import { EUFA_LABEL, EUFA_RUN_SOURCE, EUFA_SCREEN_URL, EUFA_SITE_KO, EUFA_SOURCE, eufaFullCategoriesFromNote } from "./eu-food-additives-view";
 
 /** 서로 연결을 찾는 대만 출처(93·94단계) */
@@ -141,6 +142,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   if (source === JP_CAA_SOURCE) return Boolean(matchedTerms?.includes(JP_CAA_LABEL.baseline) || matchedTerms?.includes(JP_CAA_LABEL.sameEgov));
   // 98단계 EU 식품첨가물 DB: 같은 근거 규정의 eu-cellar 개정 줄이 있으면 카드·메일·"새 문서"에 넣지 않는다(메일 한 번)
   if (source === EUFA_SOURCE) return Boolean(matchedTerms?.includes(EUFA_LABEL.baseline) || matchedTerms?.includes(EUFA_LABEL.sameCase));
+  // 99단계 영국 HSE 화학물질 목록: 기준 등록 줄만 카드·메일·"새 문서"에 넣지 않는다(목록에는 보임). 목록 갱신 줄은 알린다
+  if (source === UK_HSE_SOURCE) return ukHseIsReference(matchedTerms);
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -167,6 +170,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [JP_CAA_SOURCE]: { countryKo: "일본", siteKo: JP_CAA_SITE_KO },
   // 98단계: EU 식품·사료 포털 식품첨가물 DB(우리 E번호·그룹 사용 조건 변경)
   [EUFA_SOURCE]: { countryKo: "EU", siteKo: EUFA_SITE_KO },
+  // 99단계: 영국 HSE 화학물질 목록 4개(GB MCL·UK REACH Candidate·Authorisation·Restrictions) 갱신
+  [UK_HSE_SOURCE]: { countryKo: "영국", siteKo: UK_HSE_SITE_KO },
 };
 
 export type OverseasPage = {

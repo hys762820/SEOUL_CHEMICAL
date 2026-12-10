@@ -265,6 +265,38 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-10(99단계) 영국 HSE(hse.gov.uk) 화학물질 목록 4개 갱신 감시**(source `uk-hse`) — 코드·화면·06:30 연결. migration·올해 기준 줄 2개는 개발 DB 반영(아래).
+  - 왜: uk-leg 는 GB CLP 개정 **규정**만, uk-govuk 는 gov.uk 문서만 받아 목록 자체의 갱신이 들어오지 않는다. 대상: GB MCL List(`/chemical-classification/classification/mcl-list.htm`),
+    UK REACH Candidate List(`/reach/candidate-list.htm`), Authorisation List(`/reach/authorisation-list.htm`), Restrictions(`/reach/restrictions.htm`).
+  - 이용조건(2026-12-10 원문): HSE `/help/copyright.htm` "You may re-use the Crown material featured on this website free of charge in any format or medium, under the terms of the Open Government Licence.
+    The preferred acknowledgement is 'Contains public sector information published by the Health and Safety Executive and licensed under the Open Government Licence'."
+    "The HSE logo cannot be reproduced without the prior written permission of the Health and Safety Executive." 꼬리말 "All content is available under the Open Government Licence v3.0, except where otherwise stated".
+    OGL v3: 상업 이용 가능, "acknowledge the source … attribution statement specified by the Information Provider(s) and, where possible, provide a link to this licence", 로고·문장(crest)은 적용 제외, Non-endorsement.
+    → 출처 줄(`uk-hse-view.ts UK_HSE_SOURCE_LINE`): HSE 권장 문구 그대로 + OGL v3 링크 + HSE Copyright 링크. 로고는 쓰지 않는다.
+  - robots.txt(Last modified 03/11/2022): `/data`·`/search`·`/PRESS`·`/RESEARCH` 등, `/*.xls`·`/*.doc`·`/*.ppt`·그림 금지. 목록 화면(.htm) 4개는 허용.
+    **엑셀을 받지 않는 이유**: `/*.xls` 가 `.xlsx` 에도 걸린다(접두어 일치). HEAD 도 하지 않는다(`real.ts hseBlockedReason` 이 엑셀·`/data`·`/search`·HSE 밖·.htm 아닌 주소를 막음).
+  - **바뀜 판단(담당자 결정)**: 꼬리말 `<section id="lastUpdated">` "Updated(:) YYYY-MM-DD"(4개 화면 모두 있음, Dreamweaver 날짜) 또는 본문 `#page-contents` 글자 지문.
+    지문은 본문 글자의 공백·줄바꿈을 하나로 정리한 뒤(`parse.ts hseText`) 만든다. 머리말·꼬리말·옆 칸(aside)·쿠키 안내는 본문 밖이라 빠진다. 파일 링크 이름·크기 글자(".xlsx, 902KB")는 본문 안이라 들어간다.
+    응답 머리 last-modified(MCL 2026-10-29)는 꼬리말(2026-05-14)과 맞지 않아 쓰지 않는다. sitemap lastmod 는 일괄 날짜라 쓰지 않는다.
+    MCL 본문 "Last updated: 22 September 2025" 는 그대로인데 2026-05-14 에 "From 21 May 2026 …" 문단이 생겼다 → 본문 날짜만으로는 놓친다.
+  - **줄(담당자 결정)**: 바뀐 날만 목록마다 "영국 화학물질 목록 갱신: <목록 이름>"(종류 "영국 화학물질 목록 갱신"). 상세: 목록 이름, 화면 수정일(지난번), 본문 날짜, 바뀐 것
+    (날짜만 바뀌고 지문이 그대로면 "화면 수정일만 바뀜, 바뀐 내용은 원문에서 확인" / 본문이 바뀌면 새로 생긴 글 3개·빠진 글 2개, 글 덩이 = 문단·목록 줄·제목 단위 `hseBlocks`), 본문에 새로 나온 우리 품목, 목록 파일 이름(원문에서 받기).
+    품목: 본문 글자에 우리 품목 영어 이름·CAS(단어 단위, 품목 번호에 고정하지 않음)가 새로 나오면 그 품목, 없으면 품목 칸 "화학물질 전반"(58단계 숨김 글자 "화학 전반"이 아니라 목록·카드·메일에 보임).
+    2026-12-10: 4개 화면 본문에 물질 이름·CAS 목록 없음(품목 0건).
+  - 카드·메일(담당자 결정): 기준 등록 줄만 참고(`uk-hse-view.ts ukHseIsReference`, 목록에는 보임). 목록 갱신 줄은 메일에 "영국 화학물질 목록 갱신: <목록 이름>" 한 줄. uk-leg·uk-govuk 와 비교해 빼는 처리는 넣지 않음.
+    2026 uk-leg·uk-govuk 저장 줄 22개 중 이 4개 목록 변경을 알린 줄 0개(2026-12-10 확인). 제목은 이미 한국어라 title_ko 에 같은 글을 넣어 번역하지 않는다.
+  - 상태: 실행 기록 `regulation-overseas-uk-hse` note "STATE:" = 목록마다 {date, fp, blocks, items}. STATE 있는 최신 기록(성공·실패 상관없이, 못 받은 목록은 지난 값을 이어 씀). 열쇠 `uk-hse:<목록>@<날짜>:<지문>`.
+    막힘(403·412·429·503·사람 확인)이면 그날 남은 목록은 부르지 않는다. 3일 연속 실패 알림 "해외 규제 · 영국 HSE 화학물질 목록(hse.gov.uk)". migration 전에는 줄 저장에서 출처 제약에 걸리면 저장·기록 없이 건너뜀.
+  - 요청 수: 매일 4번(요청 사이 2.5초, 실측 요청당 0.3~1.8초) ≈ 10초. 사이트들과 동시에 돌아 해외 전체 300초 영향 없음. 1단계 시험(2026-12-10)은 HSE 6번·nationalarchives 1번.
+  - 첫 실행·올해 이력(담당자 결정): 06:30 첫 실행은 날짜·지문만 기억(줄 없음). 운영 1회 `--baseline` 은 꼬리말 날짜가 올해인 목록만 "기준 등록" 줄(알림 없음) + 지금 상태 기억.
+    2026-12-10 dry-run(`--baseline`, 요청 4번, 10.2초): MCL 2026-05-14·Candidate 2026-03-09 → 기준 줄 2개, Authorisation 2025-09-12·Restrictions 2025-09-02 → 기억만.
+  - 코드: `_adapters/overseas/uk-hse/`(parse·real·sample), `_lib/uk-hse.ts`, `_lib/uk-hse-view.ts`, `_lib/run-uk-hse.mjs`(기본 dry-run, `--baseline`, `--save-dir`, `--write`), 시험 `_lib/uk-hse.test.ts`(13개).
+    화면: 해외 규제 탭 영국 칸(`overseas-tab.tsx` 품목 칸, `overseas-detail.tsx` "영국 HSE 목록 갱신", `site-sources.tsx` 출처 줄), `overseas-screen.ts`(참고 규칙·사이트 이름), `overseas-doc-kinds.ts`, `failure-streak.ts`, `overseas-check.ts`(06:30).
+  - migration `supabase/migrations/20261210071945_regulation_overseas_uk_hse.sql`(docs source 33곳 = 20261210063712 의 32곳 + uk-hse, measures 는 그대로).
+    2026-12-10 16:20(서울) 개발 DB 반영: 반영 전 제약 값 32곳이 초안과 같음(초안에만 uk-hse) 확인, 미반영 파일이 이 파일 하나뿐임을 확인한 뒤 이 파일 하나만 `db-apply.mjs`와 같은 방법(트랜잭션 + `db_apply.migrations` 기록 + 스키마 다시 읽기).
+  - **첫 기준(2026-12-10 16:33 서울, 허락 뒤)**: `run-uk-hse.mjs --baseline --write`(요청 4번, 9.8초) → uk-hse 줄 2개(id 517 MCL 2026-05-14, 518 Candidate 2026-03-09, 기준 등록·알림 없음), 실행 기록 24393(성공, 4개 목록 상태).
+  - **운영 1회 명령**(migration 반영 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-uk-hse.mjs" --baseline --write`(올해 기준 줄 2개, 알림 없음).
+
 - **2026-12-10(98단계) EU 식품·사료 포털 식품첨가물 DB: 우리 E번호·그 그룹 사용 조건 변경**(source `eu-food-additives`) — 코드·화면·06:30 연결. 개발 DB 에는 2026-12-10 15:49(서울) migration·첫 기준(기억 34줄·실행 기록 1, 줄 0)이 이미 들어가 있음(아래).
   - 막힘 확인(우리 UA, 2026-12-10): ec.europa.eu robots.txt 의 food 쪽 금지는 `/food/archive/` 뿐. 검색 화면 200(Angular 앱).
   - 이용조건(commission.europa.eu/legal-notice_en "Copyright notice"): "© European Union, 1995-2026 The Commission's reuse policy is implemented by the Commission Decision of 12 December 2011 on the reuse of Commission documents.

@@ -15,6 +15,7 @@ import { isVisibleRuleOnly } from "../_lib/india-rules";
 import { draftItemWord } from "../_lib/vn-drafts";
 import { MHLW_ALL_CHEM, MHLW_SOURCE } from "../_lib/jp-mhlw-view";
 import { TW_CHA_ALL_CHEM, TW_CHA_SOURCE } from "../_lib/tw-cha-view";
+import { UK_HSE_ALL_CHEM, UK_HSE_SOURCE } from "../_lib/uk-hse-view";
 import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
 
@@ -66,8 +67,8 @@ export function OverseasTab({
     // 86단계: 인도 IN_ALT 이름 중 용도가 다른 것(사료용 Common salt)으로 걸린 줄도 "확인 필요"
     // 87단계: 인도 관보 MSIHC 규칙 이름으로만 걸린 줄(품목 미확인)은 "화학 전반"
     // 11단계: 법령 초안 중 품목 없이 걸린 줄은 "확인 필요"(HS 분류표 전체)·"화학 전반"·"수출입·관세"(draftItemWord)
-    // 91단계: 일본 후생성 줄은 품목 이름이 없으면 "화학물질 전반"
-    item: r.source === MHLW_SOURCE && r.itemNos.length === 0 ? MHLW_ALL_CHEM : r.source === TW_CHA_SOURCE && r.itemNos.length === 0 ? TW_CHA_ALL_CHEM : r.draft && draftItemWord(r.itemNos.length, r.matchedTerms) ? (draftItemWord(r.itemNos.length, r.matchedTerms) as string) : isVisibleRuleOnly(r.itemNos, r.matchedTerms) ? "화학 전반" : isHs6Only(r.matchedTerms) || inAltNotesOf(r.matchedTerms).some((n) => n.check) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
+    // 91단계: 일본 후생성 줄은 품목 이름이 없으면 "화학물질 전반"(96단계 대만 cha·99단계 영국 HSE 도 같음)
+    item: r.source === MHLW_SOURCE && r.itemNos.length === 0 ? MHLW_ALL_CHEM : r.source === TW_CHA_SOURCE && r.itemNos.length === 0 ? TW_CHA_ALL_CHEM : r.source === UK_HSE_SOURCE && r.itemNos.length === 0 ? UK_HSE_ALL_CHEM : r.draft && draftItemWord(r.itemNos.length, r.matchedTerms) ? (draftItemWord(r.itemNos.length, r.matchedTerms) as string) : isVisibleRuleOnly(r.itemNos, r.matchedTerms) ? "화학 전반" : isHs6Only(r.matchedTerms) || inAltNotesOf(r.matchedTerms).some((n) => n.check) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
     title: r.titleKo ?? r.title,
     titleLang: r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country],
     // 86단계: 철회된 인도 표준국 명령은 회색 "철회됨 (날짜)"(지금 효력이 있는 명령처럼 보이지 않게)
