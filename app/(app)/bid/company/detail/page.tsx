@@ -11,7 +11,6 @@ import { pickByMethod, METHOD_GROUPS, parseMethodGroup } from "../../_lib/contra
 import { COMPANY_DEFAULT_PERIOD, COMPANY_PERIODS, periodSince } from "../../_lib/estimate";
 import { ownBizNo } from "../../_lib/own-company";
 import { currentSource, listItems } from "../../_lib/queries";
-import { rollingMedian } from "../../_lib/season";
 import { loadTrend, median } from "../../_lib/trend";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -55,7 +54,7 @@ function sideOf(name: string, allBids: CompanyBid[], itemId: number, since: stri
     median: median(inPeriod.map((bid) => bid.tonPrice as number)),
     winMedian: median(inPeriod.filter((bid) => bid.won).map((bid) => bid.tonPrice as number)),
     years: yearlySummary(clean),
-    points: charted.map((bid) => ({ t: new Date(bid.openedAt as string).getTime(), price: bid.tonPrice as number, label: bid.noticeName, won: bid.won })),
+    points: charted.map((bid) => ({ t: new Date(bid.openedAt as string).getTime(), price: bid.tonPrice as number, label: bid.noticeName, won: bid.won, tons: bid.tons, resultId: bid.resultId })),
     rows: bids.slice(0, LIST_LIMIT).map((bid) => ({
       resultId: bid.resultId,
       openedAt: bid.openedAt,
@@ -128,7 +127,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           item={item}
           them={sideOf(name, pickByMethod(allBids, method.value), item.id, since, bundles)}
           us={ownNo ? sideOf(nameOf(ownStats, "우리 회사"), pickByMethod(ownBids, method.value), item.id, since, bundles) : null}
-          market={rollingMedian(pickByMethod(trend.points, method.value).filter((point) => point.itemId === item.id))}
+          market={pickByMethod(trend.points, method.value)
+            .filter((point) => point.itemId === item.id)
+            .map((point) => ({ t: new Date(point.openedAt).getTime(), price: point.tonPrice }))}
           periodValue={period.value}
           methodValue={method.value}
           methodCounts={methodCounts}

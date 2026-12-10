@@ -1,7 +1,7 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { formatDate } from "./format";
 import { bidPriceInput, NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
-import { getBidTonPrice, type PriceInput } from "./price";
+import { getBidTonPrice, toTons, type PriceInput } from "./price";
 import { currentSource } from "./queries";
 import { fetchAll, median } from "./trend";
 
@@ -203,6 +203,8 @@ export type CompanyBid = {
   tonPrice: number | null;
   /** 같은 개찰의 낙찰 단가 */
   winnerTonPrice: number | null;
+  /** 공고의 톤수. 담당자가 확인한 값이 있으면 그것, 없으면 수량 칸에서 계산. 알 수 없으면 null */
+  tons: number | null;
 };
 
 type RankWithResult = {
@@ -250,6 +252,7 @@ export async function loadCompanyBids(bizNo: string): Promise<CompanyBid[]> {
       won: !!result.winner_biz_no && result.winner_biz_no === bizNo,
       tonPrice: context ? tonOf(row.bid_amount, context.input) : null,
       winnerTonPrice: context ? tonOf(result.winner_amount, context.input) : null,
+      tons: context ? (context.input.confirmedTons ?? toTons(context.input.quantity, context.input.unit)) : null,
     });
   }
   return bids.sort((a, b) => ((a.openedAt ?? "") < (b.openedAt ?? "") ? 1 : -1));

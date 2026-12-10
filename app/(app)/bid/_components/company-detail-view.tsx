@@ -8,7 +8,7 @@ import { formatDate, formatNumber, formatRate, formatWon } from "../_lib/format"
 import { METHOD_GROUPS, type MethodGroupValue } from "../_lib/contract-method";
 import { COMPANY_DEFAULT_PERIOD, COMPANY_PERIODS } from "../_lib/estimate";
 import { CHART_GREEN, CompanyCompareChart, type BidPoint, type ChartShow, type MarketPoint } from "./company-compare-chart";
-import { ItemSelect } from "./item-select";
+import { ChoicePicker } from "./choice-picker";
 import { Segmented } from "./segmented";
 import { CHART_BLUE, CHART_ORANGE } from "./trend-chart";
 
@@ -298,7 +298,14 @@ export function CompanyDetailView({
     <>
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <ItemSelect items={items.map((one) => ({ id: one.id, name: one.name, count: one.count, href: href(one.id, show) }))} selectedId={item.id} />
+          <ChoicePicker
+            path="/bid/company/detail"
+            baseQuery={new URLSearchParams({ biz: bizNo, show: showText(show) || "none", period: period.value }).toString()}
+            groups={[
+              { key: "item", title: "품목", options: items.map((one) => ({ value: String(one.id), label: one.name, count: one.count })), selected: String(item.id) },
+              { key: "method", title: "계약방법", options: METHOD_GROUPS.map((one) => ({ value: one.value, label: one.label, count: methodCounts[one.value] })), selected: method.value, hideInLabel: "all" },
+            ]}
+          />
           <div role="group" aria-label="그래프" className="ml-auto flex flex-wrap items-center gap-1.5">
             <span className="text-[12.5px] font-semibold text-faint">그래프</span>
             {chips.map((chip) => (
@@ -318,10 +325,6 @@ export function CompanyDetailView({
         </div>
 
         <div className="mb-2 flex flex-wrap justify-end gap-x-4 gap-y-2">
-          <Segmented
-            label="계약방법"
-            options={METHOD_GROUPS.map((one) => ({ label: `${one.label} ${formatNumber(methodCounts[one.value])}`, href: href(item.id, show, period.value, one.value), active: one.value === method.value }))}
-          />
           <Segmented label="기간" options={COMPANY_PERIODS.map((one) => ({ label: one.label, href: href(item.id, show, one.value), active: one.value === period.value }))} />
         </div>
         <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -343,8 +346,7 @@ export function CompanyDetailView({
 
         <CompanyCompareChart them={them} us={us} market={market} marketName={item.name} show={show} />
         <p className="mt-3 text-[12.5px] text-muted">
-          점 하나가 투찰 하나입니다(톤당, 부가세 제외). 계약방법은 점, 카드, 연도별 표, 투찰 내역에 모두 걸리고, 기간은 카드와 그래프에만 걸립니다. 주황 선은 {item.name}의 {method.value === "all" ? "모든" : method.label} 개찰에서 나온 낙찰 단가를 각 개찰까지 최근 몇 건씩 묶은 중앙값으로, 단가 추세 화면에서 같은 계약방법을 고른 선과 같습니다. 점이 주황 선보다 위에 있으면 시장 수준보다 높게 쓴
-          것이고, 같은 개찰의 낙찰가와 견준 값은 아래 연도별 표의 &lsquo;낙찰 단가 대비&rsquo;에 있습니다. 무효 투찰(낙찰하한선 미달 등), 톤수를 알 수 없는 공고, 묶음 공고는 그래프와 카드의 단가에서 뺐습니다(투찰 내역에는 &lsquo;묶음&rsquo;으로 남깁니다).
+          점 하나가 투찰 하나입니다(톤당, 부가세 제외). 계약방법은 점, 카드, 연도별 표, 투찰 내역에 모두 걸리고, 기간은 카드와 그래프에만 걸립니다. 주황 선은 {item.name}의 {method.value === "all" ? "모든" : method.label} 개찰에서 나온 낙찰 단가의 월별 중앙값(공고 3건 미만인 달은 흐린 점선으로 건너뜀)으로, 단가 추세 화면에서 같은 계약방법을 고른 선과 같습니다. 점을 누르면 그 개찰 결과로 갑니다. 점이 주황 선보다 위에 있으면 시장 수준보다 높게 쓴 것이고, 같은 개찰의 낙찰가와 견준 값은 아래 연도별 표의 &lsquo;낙찰 단가 대비&rsquo;에 있습니다. 무효 투찰(낙찰하한선 미달 등), 톤수를 알 수 없는 공고, 묶음 공고는 그래프와 카드의 단가에서 뺐습니다(투찰 내역에는 &lsquo;묶음&rsquo;으로 남깁니다).
         </p>
       </Panel>
 
