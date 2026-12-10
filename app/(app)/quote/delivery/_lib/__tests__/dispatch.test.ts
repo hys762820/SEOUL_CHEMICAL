@@ -34,11 +34,57 @@ describe("배차", () => {
     expect(total).toBe(20 * 900);
   });
 
-  it("다른 권역끼리는 한 차에 싣지 않는다", () => {
-    const stops = [stop("a", 1000, 37.5, 126.9, "seoul-sw"), stop("b", 1000, 37.5, 126.9, "seoul-se")];
-    const { vehicles } = planVehicles(stops, { depot: DEPOT.coord });
+  // 위도 1도 ≈ 111.2km (직선). 근교 묶기 15km
+  const KM = 1 / 111.195;
+  it("한 곳이 5톤을 조금(10% 안) 넘으면 나누지 않고 한 대, 많이 넘으면 5톤씩 나눈다", () => {
+    const one = planVehicles([stop("a", 5100, 36.1, 128.4)], { depot: DEPOT.coord });
+    expect(one.vehicles.map((v) => v.loadKg)).toEqual([5100]);
+    const two = planVehicles([stop("a", 5600, 36.1, 128.4)], { depot: DEPOT.coord });
+    expect(two.vehicles.map((v) => v.loadKg).sort((x, y) => y - x)).toEqual([5000, 600]);
+  });
+
+  it("권역이 달라도 14km 안이면 한 차에 싣는다", () => {
+    const stops = [stop("a", 1000, 37.5, 126.9, "seoul-sw"), stop("b", 1000, 37.5 + 14 * KM, 126.9, "incheon-s")];
+    const { vehicles } = planVehicles(stops, { depot: DEPOT.coord, maxSpanKm: 15 });
+    expect(vehicles).toHaveLength(1);
+  });
+
+  it("16km 떨어지면 따로 싣는다", () => {
+    const stops = [stop("a", 1000, 37.5, 126.9), stop("b", 1000, 37.5 + 16 * KM, 126.9)];
+    const { vehicles } = planVehicles(stops, { depot: DEPOT.coord, maxSpanKm: 15 });
     expect(vehicles).toHaveLength(2);
-    expect(new Set(vehicles.map((v) => v.regionId)).size).toBe(2);
+  });
+
+  it("가까워도 합계가 차 톤수(5톤)를 넘으면 2대", () => {
+    const stops = [stop("a", 3000, 37.5, 126.9), stop("b", 3000, 37.501, 126.9)];
+    const { vehicles } = planVehicles(stops, { depot: DEPOT.coord, maxSpanKm: 15 });
+    expect(vehicles).toHaveLength(2);
+  });
+
+  it("지하는 가까워도 혼자 한 차 (독차)", () => {
+    const under = { ...stop("u", 1000, 37.5, 126.9), unloadPlace: "지하 1곳" };
+    const { vehicles } = planVehicles([under, stop("b", 1000, 37.501, 126.9)], { depot: DEPOT.coord, maxSpanKm: 15 });
+    expect(vehicles).toHaveLength(2);
+    expect(vehicles.find((v) => v.stops[0].stopId === "u")).toMatchObject({ solo: "지하", stops: [{ stopId: "u" }] });
+  });
+
+  it("메모에 '독차'가 있어도 혼자 한 차", () => {
+    const s = { ...stop("m", 1000, 37.5, 126.9), notes: ["독차 요청"] };
+    const { vehicles } = planVehicles([s, stop("b", 1000, 37.501, 126.9)], { depot: DEPOT.coord, maxSpanKm: 15 });
+    expect(vehicles.find((v) => v.stops[0].stopId === "m")?.solo).toBe("독차");
+  });
+
+  it("7톤인 곳을 4.5톤 차로 보내면 4.5톤 + 2.5톤으로 나눈다", () => {
+    const { vehicles } = planVehicles([stop("big", 7000, 37.5, 126.9)], { depot: DEPOT.coord, maxKg: 4500 });
+    expect(vehicles.map((v) => v.loadKg).sort((a, b) => b - a)).toEqual([4500, 2500]);
+  });
+
+  it("권역을 모르는 곳도 좌표만 있으면 묶는다", () => {
+    const s = stop("n", 1000, 37.5, 126.9);
+    s.regionId = null;
+    const { vehicles, skipped } = planVehicles([s, stop("b", 1000, 37.501, 126.9)], { depot: DEPOT.coord, maxSpanKm: 15 });
+    expect(skipped).toEqual([]);
+    expect(vehicles).toHaveLength(1);
   });
 
   it("5톤 넘는 아파트는 5톤씩 나누고 남은 양은 묶는다", () => {
@@ -51,7 +97,7 @@ describe("배차", () => {
     expect(mixed.type).toBe("4.5톤");
   });
 
-  it("좌표나 권역이 없으면 배차하지 않고 알려 준다", () => {
+  it("좌표가 없으면 배차하지 않고 알려 준다", () => {
     const s = stop("x", 1000, 37.5, 126.9);
     s.coord = null;
     const { vehicles, skipped } = planVehicles([s], { depot: DEPOT.coord });

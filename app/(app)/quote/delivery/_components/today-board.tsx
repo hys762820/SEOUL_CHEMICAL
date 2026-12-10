@@ -1,20 +1,31 @@
 "use client";
 
 // 관리자 모드 [오늘 배송] · [내일 배송]: 기사님들이 어디쯤인지 지켜보는 화면 (배송 당일 사무실에 띄워 둔다). 내일은 보낸 노선·출발 예정을 미리 본다.
-// 위 = 확인 필요 · 배송 중 · 출발 전 (명) · 끝난 노선 (개, 누르면 [배송 완료]). 가운데 = 기사 한 명에 한 줄 (먼저 출발하는 노선부터):
-// 이름·상태 | 지금 노선(안 끝난 첫 노선)의 아파트 칸 → 다음 노선 | 지금 위치. 노선이 끝나면 [배송 완료]로 가고 다음 노선이 나온다.
+// 위 = 확인 필요 · 배송 중 · 출발 전 (명) · 끝난 노선 (개, 누르면 [배차 이력]). 가운데 = 기사 한 명에 한 줄 (먼저 출발하는 노선부터):
+// 이름·상태 | 지금 노선(안 끝난 첫 노선)의 아파트 칸 → 다음 노선 | 지금 위치. 노선이 끝나면 [배차 이력]로 가고 다음 노선이 나온다.
 // 줄을 누르면 아래에 곳마다 표 · 대신 입력. 오른쪽 = 기사님 알림 (보낸 문자는 접힘).
 // 링크 만들기·카톡 복사·기사 바꾸기는 배차 화면 [확정 목록]에서만 한다. 여기는 지켜보기와 대신 입력만.
 // 20초마다 새로 읽는다 (그때 30분 전 문자 · 늦음 경고도 서버에서 확인).
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
+import { createClient } from "@supabase/supabase-js";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
+import { OFFICE_CHANNEL, OFFICE_EVENT } from "../_lib/office-channel";
+import { ackPlaceCheck, loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
+import { distText } from "../_lib/place-check";
 import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
 import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
+
 import { boardLine, type BoardLine, type Dot } from "../_lib/driver-board";
+import { PhotoButton } from "./photo-viewer";
 import { badge, btn } from "./ui";
 
+/** 기사 구분 색 (빨강 · 분홍은 '문제'로 보여서 뺌) */
+const DRIVER_COLORS = ["#1971c2", "#2f9e44", "#7048e8", "#0c8599", "#f08c00", "#5c940d", "#3b5bdb", "#862e9c"];
+
 const POLL_MS = 20_000;
+/** 순번 → ①②… */
+const circled = (n: number) => (n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : `(${n})`);
 const t = (ms: number | null | undefined) => (ms == null ? "-" : hhmm(ms));
 const ACK_KEY = "delivery-alert-ack";
 
@@ -47,6 +58,8 @@ type Group = {
   cur: OfficeLinkView;
   curIndex: number;
   line: BoardLine;
+  /** 운행마다 (trips 와 같은 순서) */
+  lines: BoardLine[];
   level: Level;
   warn: number;
   changed: boolean;
@@ -76,7 +89,10 @@ export function TodayBoard({
   topNote,
   changedOf,
   onShowDone,
+  sample = false,
 }: {
+  /** [임시] 관리자 모드 [샘플] 칸: 🎲 샘플 시험 기사만 */
+  sample?: boolean;
   date: string;
   /** "오늘" / "내일" */
   dayWord: string;
@@ -86,7 +102,7 @@ export function TodayBoard({
   topNote?: (links: OfficeLinkView[]) => React.ReactNode;
   /** 보낸 뒤 배차에서 바뀐 링크면 true */
   changedOf?: (l: OfficeLinkView, links: OfficeLinkView[]) => boolean;
-  /** 끝난 노선은 [배송 완료] 탭에서 본다 */
+  /** 끝난 노선은 [배차 이력] 탭에서 본다 */
   onShowDone: () => void;
 }) {
   const [state, setState] = useState<OfficeState | null>(null);
@@ -102,7 +118,8 @@ export function TodayBoard({
     }
   });
   const [notiOn, setNotiOn] = useState(false);
-  const [openKeys, setOpenKeys] = useState<string[]>([]);
+  // 기사마다 가야 할 곳을 처음부터 다 펼쳐 둔다. 접은 기사만 기억
+  const [closedKeys, setClosedKeys] = useState<string[]>([]);
   const [msgsOpen, setMsgsOpen] = useState(false);
   const [alertWho, setAlertWho] = useState("");
   const [preview, setPreview] = useState<string | null>(null);
@@ -122,7 +139,7 @@ export function TodayBoard({
   };
 
   const reload = useCallback(async () => {
-    const r = await loadOffice(date).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "읽지 못했습니다" }));
+    const r = await loadOffice(date, sample).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "읽지 못했습니다" }));
     if (!r.ok) {
       setError(r.error);
       return;
@@ -142,7 +159,33 @@ export function TodayBoard({
       if ("Notification" in window && Notification.permission === "granted")
         new Notification("확인 필요", { body: `${t(a.at)}  ${a.text}`, tag: `a${a.id}`, requireInteraction: true });
     }
-  }, [date]);
+  }, [date, sample]);
+
+  // 기사님이 버튼을 누르면 서버가 '바뀜' 신호를 보낸다 (Supabase 실시간, 날짜만). 받으면 바로 새로 읽는다 (2초에 한 번까지).
+  // 신호가 끊겨도 아래 20초마다 읽기는 그대로라 놓치지 않는다
+  useEffect(() => {
+    const sb = createClient(getSupabaseUrl(), getSupabasePublishableKey(), { auth: { persistSession: false } });
+    let last = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ch = sb
+      .channel(OFFICE_CHANNEL)
+      .on("broadcast", { event: OFFICE_EVENT }, (m) => {
+        if ((m.payload as { date?: string } | undefined)?.date !== date) return;
+        clearTimeout(timer);
+        timer = setTimeout(
+          () => {
+            last = Date.now();
+            void reload();
+          },
+          Math.max(300, 2000 - (Date.now() - last)),
+        );
+      })
+      .subscribe();
+    return () => {
+      clearTimeout(timer);
+      void sb.removeChannel(ch);
+    };
+  }, [date, reload]);
 
   useEffect(() => {
     lastSeen.current = null;
@@ -179,8 +222,15 @@ export function TodayBoard({
   const links = state?.links ?? [];
   const now = state?.now ?? 0;
   const warnOpen = (state?.alerts ?? []).filter((a) => a.level === "warn" && !acked.includes(a.id));
+  // 기사님 알림: 빠른 시각이 위, 새 알림은 아래에 붙는다. 새 알림이 오면 맨 아래(가장 최근)로 내려 둔다
+  const alertBox = useRef<HTMLDivElement>(null);
+  const alertCount = state?.alerts.length ?? 0;
+  useEffect(() => {
+    const box = alertBox.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [alertCount]);
 
-  // 기사 한 명에 한 줄. 지금 노선(안 끝난 첫 노선)만 보이고, 끝난 노선은 [배송 완료]로 간다
+  // 기사 한 명에 한 줄. 지금 노선(안 끝난 첫 노선)만 보이고, 끝난 노선은 [배차 이력]로 간다
   const all: Group[] = [];
   for (const l of links) {
     const key = l.truckId ?? l.driver;
@@ -194,6 +244,7 @@ export function TodayBoard({
     g.curIndex = i < 0 ? g.trips.length - 1 : i;
     g.cur = g.trips[g.curIndex];
     g.line = boardLine(g.cur, now);
+    g.lines = g.trips.map((l) => (l === g.cur ? g.line : boardLine(l, now)));
     const tokens = new Set(g.trips.map((l) => l.token));
     g.warn = warnOpen.filter((a) => tokens.has(a.token)).length;
     g.changed = g.trips.some((l) => changedOf?.(l, links));
@@ -212,8 +263,16 @@ export function TodayBoard({
   // 먼저 출발하는(한) 노선부터
   const startOf = (g: Group) => g.cur.departedAt ?? g.cur.plannedStart;
   const groups = all.filter((g) => g.level !== "done").sort((a, b) => startOf(a) - startOf(b) || a.name.localeCompare(b.name));
-  const doneTrips = all.flatMap((g) => g.trips.flatMap((l, i) => (l.allDone ? [`${g.name} ${i + 1}회전`] : [])));
+  const doneTrips = all.flatMap((g) => g.trips.flatMap((l, i) => (l.allDone ? [`${g.name} ${i + 1}번째 운행`] : [])));
   const count = (lv: Level) => groups.filter((g) => g.level === lv).length;
+
+  // 기사님이 순서를 바꾼 알림 ('○○ 기사님 배차가 수정됐습니다'): 위에 따로 띠로, [확인]까지 남는다
+  const changedByDriver = warnOpen.filter((a) => a.text.includes("배차가 수정됐습니다"));
+  const ackIds = (ids: number[]) => {
+    const next = [...acked, ...ids].slice(-300);
+    setAcked(next);
+    window.localStorage.setItem(ACK_KEY, JSON.stringify(next));
+  };
 
   const ack = (g: Group) => {
     const tokens = new Set(g.trips.map((l) => l.token));
@@ -238,7 +297,7 @@ export function TodayBoard({
 
   /** [빼기]: 일정이 바뀐 곳. 기사 화면에 '빠짐 · 안 가도 됩니다', 진행 기록은 그대로 */
   function cancelStop(l: OfficeLinkView, seq: number, apt: string) {
-    if (!window.confirm(`${apt}을(를) 이 회전에서 뺄까요?\n\n기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.\n지금까지 진행 기록은 그대로 남습니다.`)) return;
+    if (!window.confirm(`${apt}을(를) 이 운행에서 뺄까요?\n\n기사님 화면에 "빠짐 · 일정이 바뀌어 이 곳은 안 가도 됩니다"로 바로 보입니다.\n지금까지 진행 기록은 그대로 남습니다.`)) return;
     void run(async () => {
       const r = await officePress(l.token, "fail", seq, `${CANCEL_MARK}일정 변경 (사무실)`);
       if (!r.ok) setNotice(r.error);
@@ -248,7 +307,7 @@ export function TodayBoard({
   /** 시간이 지났는데 기록이 없는 노선: 남은 곳을 모두 끝남으로 */
   function finishAll(l: OfficeLinkView) {
     const left = l.stops.filter((s) => s.status !== "done" && s.status !== "failed").length;
-    if (!window.confirm(`${l.driver} 회전의 남은 ${left}곳을 모두 끝남으로 처리할까요?\n\n기사님이 버튼을 깜빡한 경우에 씁니다. 아파트 담당자 문자는 보내지 않습니다.`)) return;
+    if (!window.confirm(`${l.driver} 운행의 남은 ${left}곳을 모두 끝남으로 처리할까요?\n\n기사님이 버튼을 깜빡한 경우에 씁니다. 아파트 담당자 문자는 보내지 않습니다.`)) return;
     void run(async () => {
       const r = await officeFinishAll(l.token);
       setNotice(r.ok ? "끝남으로 처리함" : r.error);
@@ -266,11 +325,10 @@ export function TodayBoard({
   }
 
   const toggle = (key: string) => {
-    setOpenKeys((x) => (x.includes(key) ? x.filter((k) => k !== key) : [...x, key]));
+    setClosedKeys((x) => (x.includes(key) ? x.filter((k) => k !== key) : [...x, key]));
     setNotice(null);
   };
-  // 기사가 한 명이면 펼쳐 둔다
-  const isOpen = (key: string) => openKeys.includes(key) || groups.length === 1;
+  const isOpen = (key: string) => !closedKeys.includes(key);
   const warnCount = count("red") + count("yellow");
 
   return (
@@ -279,12 +337,14 @@ export function TodayBoard({
         <h2 className="m-0 text-[16px] font-bold text-ink">{title}</h2>
         <span className="ml-auto flex items-center gap-2">
           {state && !state.realSend && <span className={badge.differ}>모의 발송</span>}
-          {state && <span className="text-[12px] text-muted">{t(state.now)} 기준</span>}
+          {/* 20초마다 저절로 새로 읽는다. 시각(↻)을 누르면 바로 */}
+          {state && (
+            <button type="button" onClick={() => void reload()} className="cursor-pointer rounded px-1.5 py-0.5 text-[13px] text-muted hover:bg-canvas hover:text-ink" title="20초마다 저절로 새로 읽습니다. 누르면 지금 바로">
+              {t(state.now)} 기준 ↻
+            </button>
+          )}
           <button type="button" className={btn.secondary} onClick={() => void enableNoti()}>
             {notiOn ? "PC 알림 켜짐" : "PC 알림 켜기"}
-          </button>
-          <button type="button" className={btn.secondary} onClick={() => void reload()}>
-            새로 고침
           </button>
         </span>
       </div>
@@ -304,27 +364,84 @@ export function TodayBoard({
               <span className="text-[12px]">{c.unit}</span>
             </div>
           ))}
-          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 회전은 [배송 완료] 탭에 있습니다">
-            <span className="text-[13px] font-semibold">끝난 회전 →</span>
+          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 운행은 [배차 이력] 탭에 있습니다">
+            <span className="text-[13px] font-semibold">끝난 운행 →</span>
             <b className="ml-auto text-[22px] tabular-nums">{doneTrips.length}</b>
             <span className="text-[12px]">개</span>
           </button>
         </div>
       )}
       {error && <p className="mb-3 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {/* 도착 위치가 주소와 먼 곳: 화면 가운데 빨간 알림. [확인]을 눌러야 사라진다 (DB 에 남아 다른 컴퓨터에서도 같음) */}
+      {(state?.placeAlerts.length ?? 0) > 0 && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="alertdialog" aria-modal="true" aria-labelledby="place-title">
+          <div className="w-full max-w-[520px] rounded-2xl border-4 border-[#e03131] bg-white p-6 shadow-2xl">
+            <h2 id="place-title" className="m-0 flex items-center gap-2 text-[20px] font-extrabold text-[#b42318]">
+              ⚠ 도착 위치가 주소와 다릅니다
+            </h2>
+            <ul className="mt-4 mb-0 max-h-[50vh] list-none space-y-2 overflow-auto p-0">
+              {state!.placeAlerts.map((a) => (
+                <li key={a.id} className="flex items-center gap-3 rounded-xl bg-[#fdecec] px-4 py-3">
+                  <div className="min-w-0 flex-1 text-[14px] text-[#7f1d1d]">
+                    <p className="m-0">
+                      <b className="text-[15.5px]">{a.driver}</b> 기사님 · <b>{a.apt}</b>
+                    </p>
+                    <p className="m-0 mt-0.5">
+                      {t(a.at)} 도착 누름 · 주소와 <b>{distText(a.distM)}</b> 떨어짐 <span className="text-[12.5px] opacity-80">(기준 {distText(a.limitM).replace("약 ", "")})</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className={`${btn.primary} shrink-0`}
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const r = await ackPlaceCheck(a.id);
+                        if (!r.ok) setNotice(r.error);
+                      })
+                    }
+                  >
+                    확인
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 mb-0 text-[12.5px] text-muted">기사님께 전화로 실제 위치를 확인하세요. 주소가 틀렸으면 이력관리에서 고쳐 주세요.</p>
+          </div>
+        </div>
+      )}
+      {changedByDriver.length > 0 && (
+        <div className="mb-3 rounded-lg border-2 border-[#f5b48a] bg-[#fff4ed] px-4 py-2.5 text-[13.5px]" role="alert">
+          {changedByDriver.map((a) => (
+            <p key={a.id} className="m-0 flex flex-wrap items-center gap-2 py-0.5">
+              <b className="text-[#9a3412]">🔔 {t(a.at)}</b>
+              <span className={a.text.includes("약속 놓칠 수 있음") ? "font-bold text-[#b42318]" : "font-semibold text-ink"}>{a.text}</span>
+              <button type="button" className={`${btn.small} ml-auto`} onClick={() => ackIds([a.id])}>
+                확인
+              </button>
+            </p>
+          ))}
+        </div>
+      )}
       {state && topNote?.(links)}
 
       {!state && !error && <p className="py-10 text-center text-[13px] text-muted">불러오는 중…</p>}
-      {state && !all.length && <p className="py-10 text-center text-[14px] text-muted">{dayWord} 기사님께 보낸 회전이 없습니다.</p>}
+      {state && !all.length && (
+        <div className="py-14 text-center">
+          <p className="text-[20px] font-extrabold text-ink">배차 없음</p>
+          <p className="mt-1 text-[13px] text-muted">{dayWord} 기사님께 보낸 운행이 없습니다.</p>
+        </div>
+      )}
 
       {state && all.length > 0 && (
         <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_320px] xl:grid-rows-[minmax(0,1fr)]">
           {/* 기사 한 명에 한 줄 (누르면 아래로 펼침) */}
-          <div className="flex min-h-0 flex-col gap-2 overflow-y-auto pr-1">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pr-1">
             {groups.map((g) => (
               <DriverRow
                 key={g.key}
                 g={g}
+                color={DRIVER_COLORS[all.indexOf(g) % DRIVER_COLORS.length]}
                 open={isOpen(g.key)}
                 busy={busy}
                 notice={isOpen(g.key) ? notice : null}
@@ -337,10 +454,10 @@ export function TodayBoard({
                 onPreview={() => setPreview(driverPath(g.cur.token))}
               />
             ))}
-            {!groups.length && <p className="py-10 text-center text-[14px] font-semibold text-[#1e7a3c]">{dayWord} 회전이 모두 끝났습니다.</p>}
+            {!groups.length && <p className="py-10 text-center text-[14px] font-semibold text-[#1e7a3c]">{dayWord} 운행이 모두 끝났습니다.</p>}
             {doneTrips.length > 0 && (
               <p className="m-0 flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-[12.5px] text-muted">
-                ✓ 끝난 회전 {doneTrips.length}개 ({doneTrips.join(" · ")})
+                ✓ 끝난 운행 {doneTrips.length}개 ({doneTrips.join(" · ")})
                 <button type="button" className={`${btn.small} ml-auto`} onClick={onShowDone}>
                   배송 완료에서 보기
                 </button>
@@ -365,8 +482,11 @@ export function TodayBoard({
                   </select>
                 )}
               </h3>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                {state.alerts.filter((a) => !alertWho || all.find((g) => g.key === alertWho)?.trips.some((l) => l.token === a.token)).map((a) => {
+              <div ref={alertBox} className="min-h-0 flex-1 overflow-y-auto">
+                {state.alerts
+                  .filter((a) => !alertWho || all.find((g) => g.key === alertWho)?.trips.some((l) => l.token === a.token))
+                  .sort((x, y) => x.at - y.at || x.id - y.id)
+                  .map((a) => {
                   const on = a.level === "warn" && !acked.includes(a.id);
                   const who = links.find((l) => l.token === a.token)?.driver;
                   return (
@@ -423,6 +543,7 @@ const CHIP_TAG: Record<Dot, string> = { done: "✓", here: "도착", moving: "�
 /** 기사 한 줄: 이름·상태 | 1노선 아파트 칸 → 창고 → 2노선 … | 지금 위치. 누르면 아래에 곳마다 표 */
 function DriverRow({
   g,
+  color,
   open,
   busy,
   notice,
@@ -435,6 +556,8 @@ function DriverRow({
   onPreview,
 }: {
   g: Group;
+  /** 기사 색 (배차 결과 지도와 같은 차례) */
+  color: string;
   open: boolean;
   busy: boolean;
   notice: string | null;
@@ -448,10 +571,15 @@ function DriverRow({
 }) {
   const st = LEVEL_STYLE[g.level];
   const multi = g.trips.length > 1;
-  const next = g.trips[g.curIndex + 1];
-  const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "⚠ 보낸 뒤 회전 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `⚠ 알림 ${g.warn}건`) : null;
+  const last = g.trips[g.trips.length - 1];
+  // 처음엔 지금 하는 운행만, [전체 운행 보기]를 누르면 그날 운행 모두
+  const [allTrips, setAllTrips] = useState(false);
+  const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "⚠ 보낸 뒤 운행 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `⚠ 알림 ${g.warn}건`) : null;
+  // 문제 있는 기사는 테두리를 굵게 (빨강 · 노랑)
+  const frame = g.level === "red" ? "border-2 border-[#e03131]" : g.level === "yellow" ? "border-2 border-[#e0a100]" : "border border-line";
   return (
-    <div className={`rounded-lg border ${st.card}`}>
+    <div className={`shrink-0 rounded-xl bg-white shadow-sm ${frame}`} style={{ borderLeft: `5px solid ${color}` }}>
+      {/* 머리줄 한 줄: 이름 · 톤 · 상태 | 출발 → 복귀 (접으면 갈 곳) | 지금 어디 */}
       <div
         role="button"
         tabIndex={0}
@@ -463,56 +591,57 @@ function DriverRow({
             onToggle();
           }
         }}
-        className="grid cursor-pointer grid-cols-[200px_minmax(0,1fr)_240px] items-center gap-4 px-4 py-3 hover:bg-black/[.02]"
+        className="flex cursor-pointer flex-wrap items-center gap-x-4 gap-y-1.5 rounded-t-xl px-4 py-3 hover:bg-canvas"
       >
-        <span className="min-w-0">
-          <span className="flex items-center gap-2">
-            <span className="text-faint">{open ? "▾" : "▸"}</span>
-            <b className="truncate text-[15px] text-ink">{g.name}</b>
-          </span>
-          <span className="mt-1 flex items-center gap-2 pl-5 text-[12px] text-muted">
-            <span className={`rounded-full px-2 py-0.5 text-[11.5px] font-bold ${st.tagCls}`}>{st.tag}</span>
+        <span className="flex items-center gap-2">
+          <span className="text-faint">{open ? "▾" : "▸"}</span>
+          <span className="size-3 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
+          <b className="text-[20px] text-ink">{g.name}</b>
+          <span className="text-[14px] text-muted">
             {g.ton}톤 · {g.line.done}/{g.line.total}곳
           </span>
+          <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${st.tagCls}`}>{st.tag}</span>
         </span>
-
-        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-          {g.curIndex > 0 && <span className="text-[12px] text-[#1e7a3c]">{g.curIndex === 1 ? "1회전 ✓" : `1~${g.curIndex}회전 ✓`}</span>}
-          <span className="text-[12.5px] font-bold text-brand-navy">
-            {multi ? `${g.curIndex + 1}회전 ` : ""}
-            {hhmm(g.cur.departedAt ?? g.cur.plannedStart)}
-            {g.cur.departedAt ? " 출발" : " 출발 예정"}
-          </span>
-          {g.line.dots.map((d, i) => (
-            <span key={i} title={d.apt} className={`inline-flex max-w-[150px] items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-semibold ${CHIP[d.kind]}`}>
-              <span className="tabular-nums">{i + 1}</span>
-              <span className="truncate">{d.apt}</span>
-              {CHIP_TAG[d.kind] && <span className="shrink-0 text-[11px]">{CHIP_TAG[d.kind]}</span>}
-            </span>
-          ))}
-          {next && (
-            <span className="text-[12px] text-muted">
-              → 다음 {g.curIndex + 2}회전 {hhmm(next.plannedStart)} ({next.stops.length}곳)
+        {/* 출발 · 복귀 시각 (한 번만) + 출발했으면 지금 어디 */}
+        <span className="text-[15px] font-semibold text-ink tabular-nums">
+          {/* 운행 몇 번째인지: 시각과 떨어진 작은 칸 */}
+          {multi && (
+            <span className="mr-2.5 inline-block rounded-md border border-line bg-canvas px-2 py-0.5 align-middle text-[13px] font-bold text-muted">
+              운행 {g.curIndex + 1}/{g.trips.length}
             </span>
           )}
+          {hhmm(g.cur.departedAt ?? g.cur.plannedStart)} {g.cur.departedAt ? "출발" : "출발 예정"} → {hhmm(last.returnAt)}{" "}
+          {g.level === "done" ? "복귀" : "복귀 예정"}
+          {g.line.where && g.line.status.kind !== "overdue" && <span className="font-normal text-muted"> · {g.line.where}</span>}
         </span>
-
-        <span className="min-w-0 text-right">
-          <span className="block truncate text-[13px] text-ink" title={g.line.where}>
-            {g.line.where}
+        {/* 접었을 때만 갈 곳 (펼치면 아래 표에 있음) */}
+        {!open && (
+          <span className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-hidden">
+            {g.line.dots.map((d, i) => (
+              <span key={i} title={d.apt} className={`inline-flex max-w-[180px] min-w-[60px] shrink items-center gap-1 rounded-md border px-2 py-0.5 text-[13.5px] font-semibold whitespace-nowrap ${CHIP[d.kind]}`}>
+                <span className="shrink-0 tabular-nums">{i + 1}</span>
+                <span className="truncate">{d.apt}</span>
+                {CHIP_TAG[d.kind] && <span className="shrink-0 text-[12px]">{CHIP_TAG[d.kind]}</span>}
+              </span>
+            ))}
           </span>
-          {problem && <span className="mt-0.5 block truncate text-[12.5px] font-bold text-[#b42318]">{problem}</span>}
-        </span>
+        )}
+        {/* 문제 있을 때만 오른쪽 빨간 글자 */}
+        {problem && (
+          <span className="ml-auto min-w-0 truncate text-right text-[14.5px] font-bold text-[#b42318]" title={g.line.status.kind === "overdue" ? g.line.where : undefined}>
+            {g.line.status.kind === "overdue" ? `⚠ ${g.line.where}` : problem}
+          </span>
+        )}
       </div>
 
       {open && (
-        <div className="border-t border-line-soft bg-white px-4 py-3">
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-[13px]">
+        <div className="border-t border-line-soft px-4 pt-2.5 pb-3">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-[14.5px]">
             {g.phone && <span className="font-semibold text-ink tabular-nums">☎ {g.phone}</span>}
-            {!g.cur.hasPhone && <span className="text-[12.5px] text-[#8a5a00]">휴대폰 없음 · 확인 없이 열리는 링크</span>}
+            {!g.cur.hasPhone && <span className="text-[14px] text-[#8a5a00]">휴대폰 없음 · 확인 없이 열리는 링크</span>}
             {g.changed && (
               <span className="font-semibold text-[#b42318]">
-                보낸 뒤 회전이 바뀜 · {g.cur.departedAt ? "바뀐 곳만 아래 [빼기]" : "배차 화면 [확정 목록]에서 [기사님 화면 업데이트]"}
+                보낸 뒤 운행이 바뀜 · {g.cur.departedAt ? "바뀐 곳만 [⋯] → [빼기]" : "배차 화면 [확정 목록]에서 [기사님 화면 업데이트]"}
               </span>
             )}
             {notice && <span className="font-semibold text-brand-navy">{notice}</span>}
@@ -535,44 +664,142 @@ function DriverRow({
               </button>
             </span>
           </div>
-          <StopsTable title={multi ? `${g.curIndex + 1}회전` : null} l={g.cur} line={g.line} busy={busy} onPress={onPress} onCancel={onCancel} />
+          {/* 지금 운행만 (누르면 그날 운행 모두 · 끝난 운행은 흐리게) */}
+          {g.trips.map((l, i) => (allTrips || i === g.curIndex) && (
+            <div key={l.token} className={l.allDone ? "opacity-60" : ""}>
+              <StopsTable
+                title={`${multi ? `${i + 1}번째 운행` : "운행"}${l.allDone ? " ✓ 끝" : i === g.curIndex ? (l.departedAt ? " · 운행 중" : "") : ""}`}
+                now={i === g.curIndex && !l.allDone}
+                color={color}
+                l={l}
+                line={g.lines[i]}
+                busy={busy}
+                onPress={onPress}
+                onCancel={onCancel}
+              />
+            </div>
+          ))}
+          {multi && (
+            <button
+              type="button"
+              onClick={() => setAllTrips((x) => !x)}
+              className="mt-1 w-full cursor-pointer rounded-md border border-dashed border-line py-2 text-[14.5px] font-semibold text-muted hover:bg-canvas hover:text-ink"
+            >
+              {allTrips ? "▴ 지금 운행만 보기" : `▾ 전체 운행 보기 (${g.trips.length}개)`}
+            </button>
+          )}
         </div>
       )}
     </div>
   );
 }
 
+/** [⋯] 대신 입력: 누르면 도착 · 출발 · 못 내림 · 빼기 (평소에는 버튼 하나) */
+function RowMenu({ disabled, items }: { disabled: boolean; items: { label: string; danger?: boolean; title?: string; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !(e.target as HTMLElement).closest("[data-row-menu]") && setOpen(false);
+    window.addEventListener("mousedown", close);
+    return () => window.removeEventListener("mousedown", close);
+  }, [open]);
+  return (
+    <span className="relative" data-row-menu>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label="대신 입력"
+        title="기사님이 버튼을 깜빡했을 때 전화로 확인하고 대신 누르세요"
+        className="cursor-pointer rounded-md border border-line bg-white px-2.5 py-0.5 text-[17px] leading-none font-bold text-muted hover:bg-canvas disabled:opacity-40"
+      >
+        ⋯
+      </button>
+      {open && (
+        <span className="absolute top-full right-0 z-20 mt-1 flex min-w-[150px] flex-col rounded-lg border border-line bg-white p-1 shadow-lg">
+          <span className="px-2.5 py-1 text-[12px] text-muted">대신 입력</span>
+          {items.map((x) => (
+            <button
+              key={x.label}
+              type="button"
+              title={x.title}
+              onClick={() => (setOpen(false), x.onClick())}
+              className={`cursor-pointer rounded-md px-2.5 py-1.5 text-left text-[14.5px] font-semibold hover:bg-canvas ${x.danger ? "text-[#b42318]" : "text-ink"}`}
+            >
+              {x.label}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function StopsTable({
   title,
+  now,
+  color,
   l,
   line,
   busy,
   onPress,
   onCancel,
 }: {
-  title: string | null;
+  title: string;
+  /** 지금 하는 운행 */
+  now: boolean;
+  color: string;
   l: OfficeLinkView;
   line: BoardLine;
   busy: boolean;
   onPress: (l: OfficeLinkView, seq: number, type: "arrive" | "leave" | "fail", apt: string) => void;
   onCancel: (l: OfficeLinkView, seq: number, apt: string) => void;
 }) {
+  const th = "border-b border-line px-2 py-1.5 font-semibold";
   return (
     <div className="mb-3 last:mb-0">
-      <p className="m-0 mb-1 text-[12.5px] text-muted">
-        {title && <b className="mr-2 text-ink">{title}</b>}
-        {l.departedAt ? `출발 ${t(l.departedAt)}` : `출발 예정 ${t(l.plannedStart)}`} · 창고 복귀 예정 {t(l.returnAt)}
+      {/* 운행 머리 (기사 색 연하게) */}
+      <p className="m-0 flex flex-wrap items-center gap-x-3 rounded-md bg-canvas px-2.5 py-1.5 text-[14px] text-muted">
+        <b className="flex items-center gap-1.5 text-[15px] text-ink">
+          {now && <span className="size-2 rounded-full" style={{ background: color }} aria-hidden />}
+          {title}
+        </b>
+        {/* '○○ 창고에서 출발' (여러 곳이면 'A ① → B ②에서 싣고 출발', 창고마다 싣는 배달지 번호) */}
+        {l.loads.length > 0 && (
+          <span className="text-[14px] tabular-nums">
+            🏭{" "}
+            {l.loads.map((p, i) => (
+              <Fragment key={i}>
+                {i > 0 && " → "}
+                <b className="text-ink">{p.name}</b>
+                {l.loads.length > 1 && p.nums.length > 0 && ` ${p.nums.map(circled).join("")}`}
+              </Fragment>
+            ))}
+            {l.loads.length > 1 ? "에서 싣고 " : "에서 "}
+            {/* 지금 운행의 출발 시각은 기사 머리줄에 있으니 다른 운행만 적는다 */}
+            {!now && `${t(l.departedAt ?? l.plannedStart)} `}
+            출발{l.departedAt ? "함" : ""}
+          </span>
+        )}
       </p>
-      <table className="w-full border-collapse text-[13px]">
+      <table className="w-full table-fixed border-collapse text-[15px]">
+        <colgroup>
+          <col className="w-9" />
+          <col />
+          <col className="w-[130px]" />
+          <col className="w-[120px]" />
+          <col className="w-[160px]" />
+          <col className="w-[52px]" />
+        </colgroup>
         <thead>
-          <tr className="text-left text-[11.5px] text-muted">
-            <th className="w-8 border-b border-line px-1.5 py-1 font-semibold">#</th>
-            <th className="border-b border-line px-1.5 py-1 font-semibold">아파트</th>
-            <th className="w-[150px] border-b border-line px-1.5 py-1 font-semibold">상태</th>
-            <th className="w-[130px] border-b border-line px-1.5 py-1 font-semibold">도착 예정</th>
-            <th className="w-[240px] border-b border-line px-1.5 py-1 font-semibold" title="기사님이 버튼을 깜빡했을 때 전화로 확인하고 대신 누르세요">
-              대신 입력
-            </th>
+          <tr className="text-left text-[13px] text-muted">
+            <th className={th}>#</th>
+            <th className={th}>아파트</th>
+            <th className={th}>도착 예정</th>
+            <th className={th}>상태</th>
+            <th className={th}>사진</th>
+            <th className={th} />
           </tr>
         </thead>
         <tbody>
@@ -581,52 +808,57 @@ function StopsTable({
             const cancelled = s.status === "failed" && isCancelled(s.failReason);
             const st = cancelled ? { label: "빠짐", cls: badge.neutral } : STATUS[s.status];
             const dot = line.dots[i]?.kind ?? "left";
+            const td = "border-b border-line-soft px-2 py-2.5 align-top";
             return (
               <tr key={s.seq} className={dot === "here" || dot === "moving" ? "bg-[#f3f8ff]" : ""}>
-                <td className="border-b border-line-soft px-1.5 py-2 align-top tabular-nums">{s.seq}</td>
-                <td className="border-b border-line-soft px-1.5 py-2 align-top">
-                  <b>{s.apt}</b>
-                  <span className="ml-2 text-[12px] text-muted">
+                {/* 지금 가는 순서 (기사님이 바꿨으면 바뀐 순서) */}
+                <td className={`${td} font-bold tabular-nums text-muted`}>{i + 1}</td>
+                <td className={td}>
+                  <b className="block truncate text-[16px]" title={s.apt}>
+                    {s.apt}
+                  </b>
+                  <span className="mt-0.5 block truncate text-[13px] text-muted" title={`${s.items}${s.place ? ` · ${s.place}` : ""}`}>
                     {s.items}
                     {s.place ? ` · ${s.place}` : ""}
                   </span>
                 </td>
-                <td className="border-b border-line-soft px-1.5 py-2 align-top whitespace-nowrap">
-                  <span className={st.cls}>
-                    {dot === "moving" ? "가는 중" : st.label}
-                    {s.status === "arrived" && ` ${t(s.arrivedAt)}`}
-                    {s.status === "done" && ` ${t(s.doneAt)}${s.doneAuto ? " (자동)" : ""}`}
-                  </span>
-                  {s.failReason && <div className="text-[11.5px] text-muted">{cancelled ? "일정 변경으로 뺌" : s.failReason}</div>}
-                  {s.late && <div className="text-[11.5px] font-bold text-[#b42318]">{s.late}</div>}
-                </td>
-                <td className="border-b border-line-soft px-1.5 py-2 align-top whitespace-nowrap">
-                  {open ? t(s.eta) : "-"}
+                <td className={`${td} whitespace-nowrap`}>
+                  <b className="tabular-nums">{open ? t(s.eta) : "-"}</b>
                   {s.promise && (
-                    <div className={`text-[11.5px] ${s.promiseLate && open && !s.lateOk ? "font-bold text-[#b42318]" : "text-muted"}`}>
+                    <div className={`mt-0.5 text-[13px] ${s.promiseLate && open && !s.lateOk ? "font-bold text-[#b42318]" : "text-muted"}`}>
                       약속 {s.promise}
                       {s.lateOk ? ` 넘김 · ${s.lateOk}` : s.promiseLate && open ? " 넘김" : ""}
                     </div>
                   )}
                 </td>
-                <td className="border-b border-line-soft px-1.5 py-2 align-top whitespace-nowrap">
+                <td className={td}>
+                  <span className={`${st.cls} text-[13.5px] whitespace-nowrap`}>
+                    {dot === "moving" ? "가는 중" : st.label}
+                    {s.status === "arrived" && ` ${t(s.arrivedAt)}`}
+                    {s.status === "done" && ` ${t(s.doneAt)}${s.doneAuto ? " (자동)" : ""}`}
+                  </span>
+                  {s.failReason && <div className="mt-0.5 text-[13px] text-muted">{cancelled ? "일정 변경으로 뺌" : s.failReason}</div>}
+                  {s.late && <div className="mt-0.5 text-[13px] font-bold text-[#b42318]">{s.late}</div>}
+                </td>
+                {/* 도착지 사진: 도착했거나 끝난 곳만 */}
+                <td className={td}>
+                  {s.arrivedAt != null || s.status === "done" || (s.status === "failed" && !cancelled) ? (
+                    <PhotoButton token={l.token} seq={s.seq} apt={s.apt} count={s.photos} noPhotoReason={s.noPhotoReason} />
+                  ) : (
+                    <span className="text-muted">-</span>
+                  )}
+                </td>
+                <td className={`${td} text-right`}>
                   {open && (
-                    <span className="flex gap-1">
-                      {s.status === "pending" && (
-                        <button type="button" className={btn.small} disabled={busy} onClick={() => onPress(l, s.seq, "arrive", s.apt)}>
-                          도착
-                        </button>
-                      )}
-                      <button type="button" className={btn.small} disabled={busy} onClick={() => onPress(l, s.seq, "leave", s.apt)}>
-                        출발
-                      </button>
-                      <button type="button" className={btn.small} disabled={busy} onClick={() => onPress(l, s.seq, "fail", s.apt)}>
-                        못 내림
-                      </button>
-                      <button type="button" className={btn.small} disabled={busy} onClick={() => onCancel(l, s.seq, s.apt)} title="일정이 바뀌어 이 곳은 안 감 (기사님 화면에 바로 표시)">
-                        빼기
-                      </button>
-                    </span>
+                    <RowMenu
+                      disabled={busy}
+                      items={[
+                        ...(s.status === "pending" ? [{ label: "도착", onClick: () => onPress(l, s.seq, "arrive", s.apt) }] : []),
+                        { label: "출발 (완료)", onClick: () => onPress(l, s.seq, "leave", s.apt) },
+                        { label: "못 내림", danger: true, onClick: () => onPress(l, s.seq, "fail", s.apt) },
+                        { label: "빼기", danger: true, title: "일정이 바뀌어 이 곳은 안 감 (기사님 화면에 바로 표시)", onClick: () => onCancel(l, s.seq, s.apt) },
+                      ]}
+                    />
                   )}
                 </td>
               </tr>
@@ -660,7 +892,20 @@ function PhonePreview({ path, onClose }: { path: string; onClose: () => void }) 
           </span>
         </div>
         <div className="overflow-hidden rounded-[36px] border-[10px] border-[#1d1d1f] bg-white shadow-2xl">
-          <iframe src={path} title="기사 화면 미리보기" className="block h-[844px] max-h-[calc(100vh-80px)] w-[390px]" />
+          <iframe
+            src={path}
+            title="기사 화면 미리보기"
+            className="block h-[844px] max-h-[calc(100vh-80px)] w-[390px]"
+            // 휴대폰처럼 스크롤 막대를 숨긴다 (같은 사이트라 안에 스타일을 넣을 수 있음). 스크롤은 그대로 됨
+            onLoad={(e) => {
+              const doc = e.currentTarget.contentDocument;
+              if (!doc || doc.getElementById("phone-preview-noscroll")) return;
+              const st = doc.createElement("style");
+              st.id = "phone-preview-noscroll";
+              st.textContent = "*{scrollbar-width:none}*::-webkit-scrollbar{display:none}";
+              doc.head.appendChild(st);
+            }}
+          />
         </div>
       </div>
     </div>

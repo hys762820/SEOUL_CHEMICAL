@@ -1,29 +1,34 @@
 "use client";
 
 import { tripLabel } from "../_lib/trip-label";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { checkMyExcel, clearDraft, clearMyExcel, confirmChanges, loadDraft, loadDraftList, saveDraft, geocodeAddresses, loadMyExcel, saveMyExcelView, setSampleMode, loadChanges, loadDeliveryStore, loadHistory, parseUpload, routeVehicles, saveDeliveryStore, travelTimes, type GeocodeItem, type RouteResponse } from "../actions";
+import { mailReleaseOrder, checkMyExcel, clearDraft, clearMyExcel, confirmChanges, loadDraft, loadDraftList, saveDraft, geocodeAddresses, loadDepots, loadLineDepots, saveLineDepots, loadLockRows, loadMyExcel, saveLockRows, saveMyExcelView, loadChanges, loadDeliveryStore, loadHistory, parseUpload, routeVehicles, saveDeliveryStore, travelTimes, type GeocodeItem, type RouteResponse } from "../actions";
 import { setSavedContact, withContact, type SavedContacts } from "../_lib/contacts";
+import { setSavedFix, withFix, type SavedFixes } from "../_lib/fixes";
+import { lineDepotOf, lineKey, mainDepotId, missingStops, setLineDepot, stopDepotIds, tripLoadItems, type LineDepotChange, type LineDepots } from "../_lib/line-depots";
 import type { ParsedSheet } from "../_lib/excel";
 import { hhmm, kstDate, minOfDay } from "../_lib/driver-core";
 import type { ExcelView } from "../_lib/excel-db";
 import type { Draft, DraftInfo, DraftResult, DraftSettings } from "../_lib/draft-db";
 import { findAffected, type Affected } from "../_lib/outside";
 import { mergeSheets, type MergeDiff } from "../_lib/merge-sheets";
+import { borrowLocked, excelRowsToSave, lockedQuoteNos, type LockRows } from "../_lib/lock-rows";
 import { byQuote, changeText, kindLabel, mustPull, type DeliveryChange } from "../_lib/changes";
-import { loadLinkDates, loadOffice, makeDayLink, makeDriverLink, sendDayLink, cancelConfirmed } from "../link-actions";
+import { loadLinkDates, loadOffice, makeDayLink, makeDriverLink, sendDayLink, cancelConfirmed, officeFinishAll } from "../link-actions";
 import type { OfficeLinkView } from "../_lib/driver-view";
 import { progressOf, sendStateOf, type LinkLite } from "../_lib/send-progress";
 import { datesOf, diffStore, isEmptyChange, outsideChanges, outsideCount, takeFrom, toConfirmations, type OutsideChange, type StoreSnapshot } from "../_lib/store";
 import { confirmedDateOf, stopKeys, withStopDate, type Confirmations } from "../_lib/confirmations";
-import { DEFAULT_MAX_SPAN_KM, DEFAULT_MAX_STOPS, estimateLeg, fromMinutes, planVehicles, roadMinutes, timeline, toMinutes, type Rest, type RestSpot } from "../_lib/dispatch";
-import { AREA_GROUPS, assignTripsUrgentIfShort, DEFAULT_DRIVERS, daySchedule, fitDrivers, tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
+import { DEFAULT_MAX_SPAN_KM, DEFAULT_MAX_STOPS, DEFAULT_TRIPS_PER_TRUCK, estimateLeg, MAX_SPAN_KM, MIN_SPAN_KM, soloOf, soloOfTrip, fromMinutes, planVehicles, roadMinutes, timeline, toMinutes, type Rest, type RestSpot } from "../_lib/dispatch";
+import { areaLabel } from "../_lib/address";
+import { assignTripsUrgentIfShort, DEFAULT_DRIVERS, daySchedule, fitDrivers, tonLabel, type Driver, type TripSchedule } from "../_lib/fleet";
 import { largestTruckFor, truckSizeOf, type TruckSize } from "../_lib/drivers";
 import { checkNotes, weekdayName, type NoteCheck } from "../_lib/notes";
-import { buildPlan, DRIVE_MARGIN, reorderTrip, tripStartsOf, tripWindow, windowCostOf } from "../_lib/plan";
+import { buildPlan, DRIVE_MARGIN, mergeSameDriver, reorderTrip, tripStartsOf, tripWindow, windowCostOf } from "../_lib/plan";
 import { lateFixes } from "../_lib/late-fix";
 import { DEPOT, REGION_BY_ID } from "../_lib/regions";
+import { applyDepots, depotAt, depotTimes, type DepotAt } from "../_lib/depots";
 import { releaseOrderHtml } from "../_lib/release-order";
 import { addToTrip, moveInTrip, moveToTrip, reassignTrip } from "../_lib/edit";
 import { distanceM } from "../_lib/geo";
@@ -31,11 +36,11 @@ import { isLocked, lockOfStop, lockTrip, refreshLocks, remainingStops, resolveLo
 import { findIssues, formatKg, groupStops } from "../_lib/stops";
 import { setSavedWindow, windowLabel, withWindow, type SavedWindows, type TimeWindow } from "../_lib/time-window";
 import { roadMFn, type TravelTable } from "../_lib/travel";
-import type { PlannedVehicle, RoutedVehicle, Stop } from "../_lib/types";
+import type { LatLng, PlannedVehicle, RoutedVehicle, Stop } from "../_lib/types";
 import { orderDateOf, URGENT_DAYS, urgencyOf, type Urgency } from "../_lib/urgency";
 import { IssueTable, type StopFix } from "./issue-table";
+import { DayCalendar, type DayMark } from "./day-calendar";
 import { linkInput } from "../_lib/link-input";
-import { SAMPLE_COUNT, SAMPLE_FILE_NAME, sampleSheet } from "../_lib/sample-orders";
 import type { DeliveryMode } from "../_lib/sample-mode";
 import { resetLocalOnce } from "../_lib/local-reset";
 import { SendAction } from "./send-bar";
@@ -44,8 +49,11 @@ import { TimeWindowPicker } from "./time-window-picker";
 import { ListBuilder } from "./list-builder";
 import { PlanView } from "./plan-view";
 import { ResultView } from "./result-view";
+import { ReleaseDialog } from "./release-dialog";
 import { badge, btn, sectionTitle } from "./ui";
 
+/** 지하(독차)를 다른 곳과 섞으려 할 때 (3차 미팅: 지하는 묶음에서 뺀다) */
+const SOLO_BLOCK = "지하(독차)인 곳은 다른 곳과 한 운행에 못 실어요. 혼자 가는 운행으로 두세요.";
 const GEOCODE_CHUNK = 60;
 /** 주소 위치 찾기 한 묶음을 기다리는 최대 시간. 넘으면 그 묶음은 '좌표 못 찾음'으로 넘긴다 (멈추지 않게) */
 const GEOCODE_TIMEOUT_MS = 90_000;
@@ -98,7 +106,7 @@ type Sheet = {
   /** 합쳐 보기일 때: 엑셀에서 더한 줄 · 이미 있던 줄 · 내용 다른 것 */
   merge?: { excelName: string; added: number; skipped: number; notOrdered: number; diffs: MergeDiff[] };
 };
-type Travel = TravelTable & { key: string; live: boolean; failed: number; error?: string };
+type Travel = TravelTable & { key: string; live: boolean; failed: number; error?: string; depot: LatLng };
 type Geo = {
   done: number;
   total: number;
@@ -122,13 +130,15 @@ function hasWindowOf(v: PlannedVehicle, byId: Record<string, Stop>): boolean {
  * 노선 하나의 경로 요청과 그 열쇠. 열쇠가 같으면(같은 배송지 · 차 크기 · 출발 시각 · 순서 고정 여부) 같은 경로라 다시 받지 않는다.
  * 배차 계획 탭과 [이 계획으로 배차]가 같은 열쇠를 써서, 계획에서 받은 경로를 배차에 그대로 쓴다.
  */
-function routeRequestOf(v: PlannedVehicle, byId: Record<string, Stop>, truck: TruckSize | undefined, keepOrder: boolean, startAt: string | undefined) {
+function routeRequestOf(v: PlannedVehicle, byId: Record<string, Stop>, truck: TruckSize | undefined, keepOrder: boolean, startAt: string | undefined, depot: LatLng = DEPOT.coord) {
   const ids = v.stops.map((s) => s.stopId);
   const capacityKg = v.capacityKg ?? (v.type === "5톤" ? 5000 : 4500);
-  const key = [keepOrder ? ids.join(",") : [...ids].sort().join(","), capacityKg, JSON.stringify(truck ?? null), keepOrder ? 1 : 0, startAt ?? ""].join("|");
+  // 기준 출발지(1번째 출발지)에서 출발 · 복귀로 받는다. 기본 창고가 아니면 열쇠에 넣는다 (예전 열쇠는 그대로)
+  const at = depot.lat === DEPOT.coord.lat && depot.lng === DEPOT.coord.lng ? "" : `@${depot.lat},${depot.lng}`;
+  const key = [keepOrder ? ids.join(",") : [...ids].sort().join(","), capacityKg, JSON.stringify(truck ?? null), keepOrder ? 1 : 0, (startAt ?? "") + at].join("|");
   return {
     key,
-    req: { id: v.id, points: [DEPOT.coord, ...ids.map((id) => byId[id].coord!), DEPOT.coord], stopIds: ids, capacityKg, truck, keepOrder, startAt },
+    req: { id: v.id, points: [depot, ...ids.map((id) => byId[id].coord!), depot], stopIds: ids, capacityKg, truck, keepOrder, startAt },
   };
 }
 
@@ -153,6 +163,34 @@ const seoulDay = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "A
 const usableRoute = (c: CachedRoute) => !!c.at && Date.now() - c.at < ROUTE_CACHE_MS && (!c.quota || seoulDay(c.at) === seoulDay(Date.now()));
 const freshRoutes = (routes: Record<string, CachedRoute>) => Object.fromEntries(Object.entries(routes).filter(([, c]) => usableRoute(c)));
 
+/** 받은 도로 거리표 (이 탭에 23시간). sets = 한 번에 받은 곳들(id@좌표), sec·m = "a>b" → 초·m */
+const TRAVEL_CACHE_KEY = "delivery-travel-cache";
+type TravelCache = { at: number; service: string; sets: string[][]; sec: Record<string, number>; m: Record<string, number> };
+function readTravelCache(): TravelCache | null {
+  try {
+    const c = JSON.parse(sessionStorage.getItem(TRAVEL_CACHE_KEY) ?? "null") as TravelCache | null;
+    return c && Date.now() - c.at < ROUTE_CACHE_MS ? c : null;
+  } catch {
+    return null;
+  }
+}
+function writeTravelCache(tags: string[], service: string, sec: Map<string, number>, m: Map<string, number>) {
+  try {
+    const old = readTravelCache();
+    const c: TravelCache = {
+      at: old?.at ?? Date.now(),
+      service,
+      // 창고 ↔ 곳 거리는 같은 열쇠("depot")로 둔다: 출발지가 바뀌었으면 예전 출발지로 받은 묶음은 버린다
+      sets: [...(old?.sets ?? []).filter((set) => set.filter((t) => t.startsWith("depot@")).every((t) => tags.includes(t))), tags].slice(-20),
+      sec: { ...(old?.sec ?? {}), ...Object.fromEntries(sec) },
+      m: { ...(old?.m ?? {}), ...Object.fromEntries(m) },
+    };
+    sessionStorage.setItem(TRAVEL_CACHE_KEY, JSON.stringify(c));
+  } catch {
+    // 저장 공간이 모자라면 그냥 다음에 다시 받는다
+  }
+}
+
 /** 받아 둔 경로. base = 그 노선의 첫 출발 경로 열쇠, slot = 출발 시각(분) */
 type CachedRoute = RouteResponse & { service: string; base?: string; slot?: number; /** 받은 때 (ms) */ at?: number };
 type RouteNeed = { key: string; req: ReturnType<typeof routeRequestOf>["req"]; base: string; slot: number };
@@ -170,6 +208,7 @@ function routeKit(
   keepOrderOf: (v: PlannedVehicle) => boolean,
   date: string,
   departMin: number,
+  depot: LatLng = DEPOT.coord,
 ) {
   const first = slotOf(departMin);
   const slotsByBase = new Map<string, CachedRoute[]>();
@@ -182,7 +221,7 @@ function routeKit(
   const firstMemo = new WeakMap<PlannedVehicle, ReturnType<typeof routeRequestOf>>();
   const firstReq = (v: PlannedVehicle) => {
     let r = firstMemo.get(v);
-    if (!r) firstMemo.set(v, (r = routeRequestOf(v, byId, truckOf(v), keepOrderOf(v), startAtOf(date, departMin))));
+    if (!r) firstMemo.set(v, (r = routeRequestOf(v, byId, truckOf(v), keepOrderOf(v), startAtOf(date, departMin), depot)));
     return r;
   };
   // 약속 시간이 없는 노선은 그 시각대에도 TMAP 순서 최적화로 (다중 경유지 30 은 하루 한도가 작다). 순서는 그 시각 것을 쓴다
@@ -190,7 +229,7 @@ function routeKit(
     const keep = keepOrderOf(v) || v.stops.length > ROUTE_OPTIMIZE_MAX;
     const by = new Map(v.stops.map((x) => [x.stopId, x]));
     const ordered = order?.length === v.stops.length ? order.map((id) => by.get(id)).filter((x): x is PlannedVehicle["stops"][number] => !!x) : v.stops;
-    return routeRequestOf({ ...v, stops: ordered.length === v.stops.length ? ordered : v.stops }, byId, truckOf(v), keep, startAtOf(date, slot));
+    return routeRequestOf({ ...v, stops: ordered.length === v.stops.length ? ordered : v.stops }, byId, truckOf(v), keep, startAtOf(date, slot), depot);
   };
   function find(v: PlannedVehicle, startMin?: number): { route?: CachedRoute & { exact: boolean }; need?: RouteNeed } {
     const f = firstReq(v);
@@ -198,7 +237,7 @@ function routeKit(
     if (!base) return { need: { ...f, base: f.key, slot: first } };
     const slot = startMin == null ? first : slotOf(startMin);
     if (slot === first) return { route: { ...base, exact: true } };
-    // 사용량이 떨어져 다른 길찾기로 받은 회전 · 실패한 회전은 시각대별로 다시 받지 않는다 (교통 예측도 없는 길이라)
+    // 사용량이 떨어져 다른 길찾기로 받은 운행 · 실패한 운행은 시각대별로 다시 받지 않는다 (교통 예측도 없는 길이라)
     if (base.quota || base.source !== "tmap") return { route: { ...base, exact: true } };
     const others = slotsByBase.get(f.key) ?? [];
     // 가장 가까운 시각대로 받은 TMAP 경로 (없으면 첫 출발 것). 길찾기 실패(직선 추정)는 쓰지 않는다
@@ -228,7 +267,10 @@ function applyGeocode(s: Stop, item: GeocodeItem): Stop {
 }
 
 /** 이동 시간표가 어떤 배송지 묶음으로 만든 것인지 (좌표까지 같아야 같은 표) */
-const travelKeyOf = (list: Stop[]) => list.map((s) => `${s.id}@${s.coord?.lat},${s.coord?.lng}`).sort().join("|");
+/** 거리표 열쇠: 곳들 + 등록한 창고 전부 (어느 창고가 기준이 돼도 다시 안 받게 창고를 다 넣어 받는다) */
+const whId = (d: { id: string }) => `wh:${d.id}`;
+const travelKeyOf = (list: Stop[], depots: { id: string; coord: LatLng }[]) =>
+  [...list.map((s) => `${s.id}@${s.coord?.lat},${s.coord?.lng}`), ...depots.map((d) => `${whId(d)}@${d.coord.lat},${d.coord.lng}`)].sort().join("|");
 
 /** YYYY-MM-DD 다음 날 (n 이 -1 이면 전날) */
 function nextDay(d: string, n = 1): string {
@@ -260,18 +302,18 @@ function slimPath(v: RoutedVehicle): RoutedVehicle {
 
 const dayLabel = (d: string) => (d ? `${md(d)} (${weekdayName(d)})` : "날짜 미선택");
 
-export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { today: string; mode: DeliveryMode; sampleFeature: boolean; realSend: boolean; banner?: ReactNode }) {
+export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: { today: string; mode: DeliveryMode; realSend: boolean; /** 메일 보내는 계정 (공용 메일 설정 SMTP_USER, 없으면 null) */ mailFrom?: string | null; banner?: ReactNode }) {
   // 맨 먼저: 예전에 이 브라우저에 남긴 배차 기록을 한 번 비운다 (이제 DB 만 쓴다)
   useState(() => {
     resetLocalOnce(mode);
     return 0;
   });
-  const sampleMode = mode === "sample";
   // 제목 줄 [⋯] 메뉴 열림
   const [moreOpen, setMoreOpen] = useState(false);
   // 제목 줄 날짜 ▾ 메뉴 (다른 날짜 · 달력)
   const [dateMenu, setDateMenu] = useState(false);
-  const datePick = useRef<HTMLInputElement>(null);
+  // 날짜 메뉴의 달력 (관리자 모드처럼 확정 · 배송 완료 · 안 끝난 날을 색으로)
+  const [dateCal, setDateCal] = useState(false);
   // 배차 날짜와 계획 설정
   // 처음에는 내일로 잡는다. 다른 날짜는 날짜 칸에서 바꾼다.
   // 관리자 모드 [보내기 →]는 ?date=…&send=1 로 열어, 그 날짜 확정 노선으로 배차 결과를 바로 만든다
@@ -281,10 +323,20 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   const askedSend = useRef(params.get("send") === "1");
   const [departTime, setDepartTime] = useState("08:00");
   const [maxStops, setMaxStops] = useState(DEFAULT_MAX_STOPS);
-  // 근교 묶기: 한 노선 안 아파트끼리 최대 직선 거리(km). 0 이면 제한 없음
+  // 근교 묶기: 한 노선 안 아파트끼리 서로 최대 거리(km, 도로 거리표가 있으면 도로). 3~15
   const [maxSpanKm, setMaxSpanKm] = useState(DEFAULT_MAX_SPAN_KM);
   const [drivers, setDriversState] = useState<Driver[]>(DEFAULT_DRIVERS);
-  const [tripsPerTruck, setTripsPerTruck] = useState(3);
+  /**
+   * 그날만 바꾼 차 톤수 (기사 id → kg). 기사님이 그날 다른 차로 올 때. 날짜 작업 settings.tonsOf 에 저장하고
+   * 기사 관리의 톤수(drivers, DB)는 그대로 둔다. 배차 계산 · 화면은 dayDrivers 로 본다
+   */
+  const [tonsOf, setTonsOf] = useState<Record<string, number>>({});
+  const dayDrivers = useMemo(() => drivers.map((d) => (tonsOf[d.id] ? { ...d, capacityKg: tonsOf[d.id] } : d)), [drivers, tonsOf]);
+  /** 화면(dayDrivers)에서 바뀐 기사 목록을 저장용으로: 톤수는 기사 관리 값 그대로 */
+  const baseOf = (list: Driver[]) => list.map((d) => ({ ...d, capacityKg: drivers.find((x) => x.id === d.id)?.capacityKg ?? d.capacityKg }));
+  const [tripsPerTruck, setTripsPerTruck] = useState(DEFAULT_TRIPS_PER_TRUCK);
+  // 그날만 기사마다 따로 정한 하루 최대 운행 (기사 id → 수). 배차 계획 기사 표 '오늘 최대'. 날짜 작업(settings.tripsOf)에 저장, 다른 날짜로 안 따라감
+  const [tripsOf, setTripsOf] = useState<Record<string, number>>({});
   const [reloadMin, setReloadMin] = useState(30);
   // 기사 휴식 (점심 포함, 하루 한 번) restLen분. restFrom~restTo = 평소 점심때(11~14시, 벗어나면 알림). restFrom = null 이면 안 함
   const [restFrom, setRestFrom] = useState<number | null>(11 * 60);
@@ -292,8 +344,12 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   const [restLen, setRestLen] = useState(60);
   const rest = useMemo<Rest | null>(() => (restFrom == null ? null : { from: restFrom, to: restTo, len: restLen }), [restFrom, restTo, restLen]);
   const [endTime, setEndTime] = useState("18:00");
-  // 회사가 이 날짜에만 정한 기사 방면 (기사 id → 방면 묶음 id). 날짜 작업에 저장, 기사 정보는 안 바뀜
-  const [areaToday, setAreaToday] = useState<Record<string, string>>({});
+  // 출발지 여러 곳 (_lib/depots.ts): 창고 목록(배차 계획 → 창고 관리) + 날짜마다 운행 번호별 출발지 · 복귀 장소(지금은 화면에서 안 고름: 모두 퇴근) (날짜 작업 settings)
+  const [depotList, setDepotList] = useState<DepotAt[]>([]);
+  const [depotIds, setDepotIds] = useState<string[]>([]);
+  const [homeId, setHomeId] = useState("");
+  // 품목별 출고 창고 (배차 계획 맨 위 표, line-depots.ts). 견적번호 → 품목 키 → 창고 id
+  const [lineDepots, setLineDepots] = useState<LineDepots>({});
 
   // 엑셀
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -312,6 +368,10 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   const [savedWindows, setSavedWindows] = useState<SavedWindows>({});
   // 배차에서 직접 적은 배송지 담당자 (견적번호 → 이름). 엑셀·이력관리 값보다 우선
   const [savedContacts, setSavedContacts] = useState<SavedContacts>({});
+  // [주소 확인 필요]에서 고친 주소·무게·하차 방식 (견적번호 → 값). DB 표 quote_delivery_fixes
+  const [savedFixes, setSavedFixes] = useState<SavedFixes>({});
+  // 고치기 전 원래 값 (이력관리·엑셀). 고친 값이 원래와 같으면 저장하지 않으려고
+  const origRef = useRef<Map<string, { address: string; weightKg: number; unloadMethod: string }>>(new Map());
   const [tab, setTab] = useState<Tab>("list");
   // 확인 필요 탭: 기본은 배차 목록에 넣은 곳만, 켜면 엑셀 전체
   const [issueAll, setIssueAll] = useState(false);
@@ -319,7 +379,10 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   const [notice, setNotice] = useState<string | null>(null);
 
   // 결과
-  const [routed, setRouted] = useState<RoutedVehicle[] | null>(null);
+  const [routed, setRoutedRaw] = useState<RoutedVehicle[] | null>(null);
+  // 배차 결과는 늘 운행마다 출발지 · 다음 곳을 붙여 둔다 (출발지 설정이 바뀌면 아래 효과가 다시 붙인다)
+  const depotOpts = useRef<Parameters<typeof applyDepots>[1]>({ depots: [], coordOf: () => null });
+  const setRouted = (list: RoutedVehicle[] | null) => setRoutedRaw(list ? applyDepots(list, depotOpts.current) : list);
   const [routeService, setRouteService] = useState("");
   const [routeProgress, setRouteProgress] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
@@ -345,7 +408,10 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   const synced = useRef<StoreSnapshot | null>(null);
   const modeRef = useRef(mode);
   const [modeMoved, setModeMoved] = useState<DeliveryMode | null>(null);
-  const snapshot = useMemo<StoreSnapshot>(() => ({ dates: datesOf(dates), windows: savedWindows, contacts: savedContacts, locks, drivers }), [dates, savedWindows, savedContacts, locks, drivers]);
+  const snapshot = useMemo<StoreSnapshot>(
+    () => ({ dates: datesOf(dates), windows: savedWindows, contacts: savedContacts, fixes: savedFixes, locks, drivers }),
+    [dates, savedWindows, savedContacts, savedFixes, locks, drivers],
+  );
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -373,6 +439,9 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
             setStops((list) => list.map((x) => withContact(x, next)));
             return next;
           });
+          // 고친 주소: 이미 불러온 배송지에도 입히고, 주소가 바뀐 곳은 위치를 다시 찾는다
+          setSavedFixes((prev) => ({ ...prev, ...(db.fixes ?? {}) }));
+          refixRef.current?.({ ...(db.fixes ?? {}) });
           // 확정 노선은 DB 가 기준
           setLocks(db.locks);
           if (db.drivers.length) setDriversState(db.drivers);
@@ -515,8 +584,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     setOutside(null);
   }
   useEffect(() => {
-    // 샘플 모드에서는 이력관리(실제 접수) 알림을 띄우지 않는다: 샘플로 테스트하다 실제 알림을 [확인]해 버리지 않게
-    if (dbState !== "ok" || sampleMode) return;
+    if (dbState !== "ok") return;
     let busy = false;
     const check = () => {
       if (busy || document.visibilityState !== "visible") return;
@@ -552,7 +620,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
       clearInterval(timer);
       window.removeEventListener("focus", check);
     };
-  }, [dbState, sampleMode]);
+  }, [dbState]);
   async function ackChanges(ids: number[]) {
     if (!ids.length) return;
     setChangesBusy(true);
@@ -606,6 +674,28 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   }, [dbState, dbError]);
   const departMin = toMinutes(departTime);
   const stopById = useMemo(() => Object.fromEntries(stops.map((s) => [s.id, s])), [stops]);
+  // 창고 목록 (배차 계획 → 출발지 칸의 창고 관리). 주소로 위치를 찾아 둔다 (좌표는 저장 안 함). 못 찾은 창고는 뺀다
+  const [depotsVer, setDepotsVer] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    loadDepots()
+      .then(async (r) => {
+        if (!r.ok) return;
+        const lines = await loadLineDepots().catch(() => null);
+        if (alive && lines?.ok) setLineDepots(lines.map);
+        if (!r.depots.length) return void (alive && setDepotList([]));
+        const g = await geocodeAddresses(r.depots.map((d) => d.address)).catch(() => null);
+        const at = r.depots.flatMap((d) => {
+          const coord = g?.items.find((x) => x.address === d.address)?.coord;
+          return coord ? [{ ...d, coord }] : [];
+        });
+        if (alive) setDepotList(at);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [depotsVer]);
 
   const useOrdered = orderedOnly && !!sheet?.hasOrderedMarks;
   const inScope = useMemo(() => (useOrdered ? stops.filter((s) => s.orders.some((o) => o.ordered)) : stops), [stops, useOrdered]);
@@ -649,6 +739,25 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   );
   // 고른 날짜의 배차 목록
   const chosen = useMemo(() => (deliveryDate ? readyStops.filter((s) => confirmedDateOf(s, dates) === deliveryDate) : []), [readyStops, dates, deliveryDate]);
+  // 창고: 품목마다 고른 창고로 운행마다 들를 창고를 정한다 (depots.ts applyDepots). 기본 창고는 없다
+  const depotIdSet = useMemo(() => new Set(depotList.map((d) => d.id)), [depotList]);
+  /** 창고를 안 고른 품목이 있는 곳 (다 골라야 배차를 짠다) */
+  // 확정한 운행에 든 곳은 잠겨서 못 고르므로 세지 않는다
+  const depotMissing = useMemo(() => missingStops(lineDepots, chosen, depotIdSet).filter((s) => !lockOfStop(dayLocks, s)), [lineDepots, chosen, depotIdSet, dayLocks]);
+  /**
+   * 기준 창고: 그날 가장 많이 싣는 창고. 경로는 이곳 기준으로 받고, 다른 창고는 첫 · 마지막 구간만 바꾼다.
+   * 품목 창고를 다 고른 뒤에만 바꾼다 (고르는 도중에 기준이 왔다 갔다 하며 배차 계획을 다시 짜지 않게)
+   */
+  const mainId = mainDepotId(lineDepots, chosen, depotIdSet);
+  const [heldBaseId, setHeldBaseId] = useState(mainId);
+  if (depotMissing.length === 0 && heldBaseId !== mainId) setHeldBaseId(mainId);
+  const baseDepot = depotAt(heldBaseId, depotList);
+  depotOpts.current = { depots: depotList, baseId: baseDepot.id, coordOf: (id) => stopById[id]?.coord, needOf: (id) => (stopById[id] ? stopDepotIds(lineDepots, stopById[id], depotIdSet) : []), loadMin: reloadMin };
+  // 품목 창고 · 창고 목록 · 싣는 시간이 바뀌면 배차 결과의 첫 · 마지막 구간을 다시 맞춘다
+  const lineSig = useMemo(() => chosen.map((s) => `${s.id}:${stopDepotIds(lineDepots, s, depotIdSet).join(",")}`).join("|"), [chosen, lineDepots, depotIdSet]);
+  useEffect(() => {
+    setRoutedRaw((r) => (r ? applyDepots(r, depotOpts.current) : r));
+  }, [depotList, lineSig, reloadMin, baseDepot.id]);
   const chosenKg = chosen.reduce((sum, s) => sum + s.weightKg, 0);
   // 날짜에 넣었지만 확인 필요로 빠진 곳
   const datedIssueStops = deliveryDate ? issueStops.filter((s) => confirmedDateOf(s, dates) === deliveryDate) : [];
@@ -656,6 +765,8 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   // 확인 필요 탭에 보여 줄 곳: 기본은 이 날 배차 목록에 넣은 곳, [전체 보기]면 엑셀 전체 (이 날 것 먼저)
   const issueList = issueAll ? [...datedIssueStops, ...issueStops.filter((s) => !datedIssueStops.includes(s))] : datedIssueStops;
 
+  // [확정 목록] 탭 아래 '다른 날짜' 등: 확정 노선이 있는 날짜별 보냄 · 안 보냄 · 배송 완료 (DB 에서, 아래 효과가 채움)
+  const [linkDates, setLinkDates] = useState<{ date: string; sent: number; toSend: number; done: number; ended: boolean }[]>([]);
   // 배차 날짜 목록: 목록이 있는 날짜 + 지금 고른 날짜. 날짜마다 진행 상태를 붙인다.
   // 상태는 저장된 값(아파트별 날짜, 확정 노선)으로만 정한다: 지난 날짜 / 미확정 / 일부 확정 / 확정
   const dateTabs = useMemo(() => {
@@ -667,10 +778,13 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     return [...set].sort().map((d) => {
       const list = [...readyStops, ...issueStops].filter((s) => confirmedDateOf(s, dates) === d);
       const locked = list.filter((s) => lockOfStop(locks[d] ?? [], s)).length;
-      const status: DateStatus = list.length === 0 ? "empty" : d < today ? "past" : locked === 0 ? "open" : locked < list.length ? "partial" : "done";
+      // 지난 날짜: 다 확정했고 관리자 모드에서 배송 완료(배송 완료 기록에 들어감)면 "done" (날짜 목록에서 빠짐). 아니면 "past"
+      const ended = !!linkDates.find((x) => x.date === d)?.ended;
+      const status: DateStatus =
+        list.length === 0 ? "empty" : d < today ? (locked === list.length && ended ? "done" : "past") : locked === 0 ? "open" : locked < list.length ? "partial" : "done";
       return { date: d, list, count: list.length, locked, status };
     });
-  }, [readyStops, issueStops, dates, deliveryDate, locks, today]);
+  }, [readyStops, issueStops, dates, deliveryDate, locks, today, linkDates]);
   const currentTab = dateTabs.find((d) => d.date === deliveryDate);
   // 다 확정된 날짜는 날짜 목록에서 빼고 [확정 목록]에서 본다 (확정 안 된 곳이 생기면 다시 나온다)
   const otherTabs = dateTabs.filter((d) => d.date !== deliveryDate && d.count > 0 && d.status !== "done");
@@ -679,19 +793,38 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   const [travel, setTravel] = useState<Travel | null>(null);
   const [travelProgress, setTravelProgress] = useState<string | null>(null);
   const travelBusy = useRef(false);
-  const travelReady = !!travel && travel.key === travelKeyOf(chosen);
+  const travelReady = !!travel && travel.key === travelKeyOf(chosen, depotList);
   // 표에 없는 쌍은 직선 거리 × 1.35 로 어림한다.
   const roadM = useMemo(
-    () => (travel?.live ? roadMFn(travel, readyStops.filter((s) => s.coord).map((s) => ({ id: s.id, coord: s.coord! }))) : undefined),
-    [travel, readyStops],
+    () =>
+      travel?.live
+        ? roadMFn(travel, [
+            { id: "depot", coord: travel.depot },
+            ...depotList.map((d) => ({ id: whId(d), coord: d.coord })),
+            ...readyStops.filter((s) => s.coord).map((s) => ({ id: s.id, coord: s.coord! })),
+          ])
+        : undefined,
+    [travel, readyStops, depotList],
   );
 
-  /** 고른 배송지들의 도로 거리표를 권역별로 받는다 (같은 권역끼리만 묶으므로 권역 안만 받으면 된다) */
-  async function loadTravel(list: Stop[]) {
-    const key = travelKeyOf(list);
-    if (list.length === 0 || travelBusy.current || travel?.key === key) return;
+  /**
+   * 고른 배송지 전체의 도로 거리표를 한 번에 받는다 (권역으로 나누지 않으므로 권역 사이 거리도 필요).
+   * TMAP 사용량을 아끼려고 받은 거리표는 이 탭에 23시간 두고(약관: 24시간 안), 이미 받은 곳들만이면 다시 안 부른다
+   * (곳을 빼거나 탭을 다시 열거나 새로고침해도). force = [다시 받기]
+   */
+  async function loadTravel(list: Stop[], force = false) {
+    // 창고는 다 같이 받는다 (기준 창고 "depot" + 등록한 창고마다 wh:id). 기준이 바뀌어도 다시 안 받는다
+    const depot = DEPOT.coord;
+    const key = travelKeyOf(list, depotList);
+    if (list.length === 0 || travelBusy.current || (!force && travel?.key === key)) return;
+    const pts = [...list.filter((s) => s.coord).map((s) => ({ id: s.id, coord: s.coord! })), ...depotList.map((d) => ({ id: whId(d), coord: d.coord }))];
+    const tags = [...pts.map((s) => `${s.id}@${s.coord.lat},${s.coord.lng}`), `depot@${depot.lat},${depot.lng}`];
+    const cache = force ? null : readTravelCache();
+    if (cache && cache.sets.some((set) => tags.every((t) => set.includes(t)))) {
+      setTravel({ key, live: true, sec: new Map(Object.entries(cache.sec)), m: new Map(Object.entries(cache.m)), service: cache.service, failed: 0, depot });
+      return;
+    }
     travelBusy.current = true;
-    const groups = [...new Set(list.map((s) => s.regionId ?? ""))].map((r) => list.filter((s) => (s.regionId ?? "") === r && s.coord));
     const sec = new Map<string, number>();
     const m = new Map<string, number>();
     let failed = 0;
@@ -699,25 +832,24 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     let service = "";
     let live = true;
     try {
-      for (let i = 0; i < groups.length; i++) {
-        setTravelProgress(`도로 거리 받는 중… 권역 ${i + 1}/${groups.length}`);
-        const res = await travelTimes(groups[i].map((s) => ({ id: s.id, lat: s.coord!.lat, lng: s.coord!.lng })));
-        service = res.service;
-        if (!res.live) {
-          live = false;
-          break;
-        }
-        for (const [a, b, t, d] of res.pairs) {
-          sec.set(`${a}>${b}`, t);
-          if (d > 0) m.set(`${a}>${b}`, d);
-        }
-        failed += res.failed;
-        error ??= res.error;
+      setTravelProgress(`도로 거리 받는 중… ${pts.length}곳`);
+      const res = await travelTimes(
+        pts.map((s) => ({ id: s.id, lat: s.coord.lat, lng: s.coord.lng })),
+        depot,
+      );
+      service = res.service;
+      live = res.live;
+      for (const [a, b, t, d] of res.pairs) {
+        sec.set(`${a}>${b}`, t);
+        if (d > 0) m.set(`${a}>${b}`, d);
       }
+      failed = res.failed;
+      error = res.error;
+      if (live && !error && res.pairs.length) writeTravelCache(tags, service, sec, m);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
-      setTravel({ key, live, sec, m, service, failed, error });
+      setTravel({ key, live, sec, m, service, failed, error, depot });
       setTravelProgress(null);
       travelBusy.current = false;
     }
@@ -729,17 +861,8 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   }
 
   // 배차 계획 (배차 계획 탭을 열고 이동 시간표를 받은 뒤 계산)
-  // 배차에 쓰는 기사: 오늘만 방면이 있으면 그 방면으로 바꾸고 표시 (기사 정보·저장값은 그대로)
-  const planDrivers = useMemo(
-    () =>
-      drivers.map((d) => {
-        const g = areaToday[d.id] ? AREA_GROUPS.find((x) => x.id === areaToday[d.id]) : undefined;
-        // 확정 회전이 있는 기사는 오늘 나온다 (계획 화면에서 끌 수 없다)
-        const on = d.active || dayLocks.some((l) => l.truckId === d.id);
-        return g ? { ...d, active: on, regions: g.regions, areaToday: true } : { ...d, active: on };
-      }),
-    [drivers, areaToday, dayLocks],
-  );
+  // 배차에 쓰는 기사. 확정 운행이 있는 기사는 오늘 나온다 (계획 화면에서 끌 수 없다)
+  const planDrivers = useMemo(() => dayDrivers.map((d) => ({ ...d, active: d.active || dayLocks.some((l) => l.truckId === d.id) })), [dayDrivers, dayLocks]);
   // 노선마다 받은 실제 경로 (TMAP 화물차 · 출발 예정 시각 교통 예측). 열쇠가 같으면(배송지 · 순서 · 차 · 날짜 · 출발 시각대) 다시 안 받는다.
   // 서버에는 저장하지 않고 이 브라우저 탭에만 둔다 (새로고침해도 다시 안 부르게). 약관대로 24시간 지나면 버린다
   const [routeCache, setRouteCache] = useState<Record<string, CachedRoute>>({});
@@ -769,11 +892,13 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   const [routeLoading, setRouteLoading] = useState<string | null>(null);
   // 진행 줄: 이 날짜 기사 링크 (보냈는지 · 보낸 뒤 바뀌었는지)
   const [links, setLinks] = useState<LinkLite[]>([]);
+  // 확정한 운행이 있는 날 [+ 넣기]: 새 운행으로 따로 넣을지, 확정을 풀고 다시 짤지 묻는 창
+  const [addAsk, setAddAsk] = useState<Stop[] | null>(null);
   const [sending, setSending] = useState(false);
   // [확정 목록] 탭: 링크 복사용 (문자 머리 회사 이름 · 오늘)
   const [office, setOffice] = useState<{ links: OfficeLinkView[]; company: string; today: string } | null>(null);
   /**
-   * 확정한 회전의 고정 출발 시각: 확정할 때 정한 값. 없으면(이 기능 전에 확정) 보낸 링크의 출발 시각, 그것도 없으면 계산.
+   * 확정한 운행의 고정 출발 시각: 확정할 때 정한 값. 없으면(이 기능 전에 확정) 보낸 링크의 출발 시각, 그것도 없으면 계산.
    * 뒤에서 무엇을 고쳐도 기사님이 받은 출발 시각이 안 바뀐다.
    */
   const pinFrom = (list: LockedTrip[], truckId?: string, tripNo?: number): number | undefined => {
@@ -784,7 +909,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     const link = office?.links.find((k) => k.truckId === truckId && k.tripId.endsWith(` · ${tripNo}노선`));
     return link ? minOfDay(link.plannedStart) : undefined;
   };
-  // 배차 계획: 확정 회전은 다시 짜지 않고 그대로 (그 기사는 확정 회전 뒤부터 새 회전). 남은 곳만 새로 짠다
+  // 배차 계획: 확정 운행은 다시 짜지 않고 그대로 (그 기사는 확정 운행 뒤부터 새 운행). 남은 곳만 새로 짠다
   const planLocks = useMemo(() => {
     const r = resolveLocks(dayLocks, chosen);
     return { trips: r.trips, free: r.trips.length ? remainingStops(chosen, r.trips) : chosen };
@@ -792,7 +917,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   const planKit = useMemo(() => {
     const byId = Object.fromEntries(chosen.map((s) => [s.id, s]));
     const active = planDrivers.filter((d) => d.active);
-    // 확정 회전은 [이 계획으로 배차]와 같게: 그 기사 차 크기 · 순서 그대로 (같은 열쇠라 받은 길을 같이 쓴다)
+    // 확정 운행은 [이 계획으로 배차]와 같게: 그 기사 차 크기 · 순서 그대로 (같은 열쇠라 받은 길을 같이 쓴다)
     const isLock = (v: PlannedVehicle) => v.id.startsWith("lock:");
     return routeKit(
       freshRoutes(routeCache),
@@ -801,8 +926,9 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
       (v) => isLock(v) || hasWindowOf(v, byId),
       deliveryDate,
       departMin,
+      baseDepot.coord,
     );
-  }, [routeCache, chosen, planDrivers, drivers, deliveryDate, departMin]);
+  }, [routeCache, chosen, planDrivers, drivers, deliveryDate, departMin, baseDepot.coord]);
   const plan = useMemo(
     () =>
       tab === "plan" && chosen.length > 0 && travelReady
@@ -811,12 +937,13 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
             allStops: chosen,
             locked: { trips: planLocks.trips, pinOf: (truckId, tripNo) => pinFrom(dayLocks, truckId, tripNo) },
             drivers: planDrivers,
-            rules: { tripsPerTruck, reloadMin, endMin: toMinutes(endTime), rest },
+            rules: { tripsPerTruck, tripsOf, reloadMin, endMin: toMinutes(endTime), rest },
             maxStops,
             maxSpanKm,
             departMin,
             isUrgent: (id) => !!urgency[id]?.urgent,
             roadM,
+            depot: baseDepot.coord,
             realRoute: (v, start) => {
               const r = planKit.find(v, start).route;
               return r ? { legs: r.legs, order: r.order, exact: r.exact } : undefined;
@@ -824,7 +951,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
           })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinFrom 은 dayLocks · office 로만 바뀐다
-    [tab, chosen, planLocks, dayLocks, office, planDrivers, tripsPerTruck, reloadMin, rest, endTime, maxStops, maxSpanKm, departMin, urgency, travelReady, roadM, planKit],
+    [tab, chosen, planLocks, dayLocks, office, planDrivers, tripsPerTruck, tripsOf, reloadMin, rest, endTime, maxStops, maxSpanKm, departMin, urgency, travelReady, roadM, planKit, baseDepot.coord],
   );
   // 계획 노선 중 아직 실제 경로가 없는 것 → 잠깐 멈춘 뒤(설정을 연달아 바꾸는 동안 안 부르게) 한 번에 받는다
   const missingRoutes = useMemo(() => {
@@ -846,7 +973,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
       let done = 0;
       for (const part of chunk(missingRoutes, ROUTE_CHUNK)) {
         if (!alive) return;
-        setRouteLoading(`${later ? "2회전부터 출발 시각 교통 받는 중" : "실제 길 시간 받는 중"}… ${done}/${missingRoutes.length}회전`);
+        setRouteLoading(`${later ? "2번째 운행부터 출발 시각 교통 받는 중" : "실제 길 시간 받는 중"}… 운행 ${done}/${missingRoutes.length}`);
         try {
           const res = await routeVehicles(part.map((x) => ({ ...x.req, id: x.key })));
           const meta = new Map(part.map((x) => [x.key, x]));
@@ -873,6 +1000,8 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   function resetResult() {
     setNotice(null);
     setRouted(null);
+    // 확정 운행이 있는 날짜면 아래 자동 효과가 확정 운행으로 배차 결과를 다시 만든다 (확정 목록이 비지 않게)
+    autoResult.current = "";
     setSaving(null);
     setUnassigned([]);
     setApproved(false);
@@ -884,49 +1013,51 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     resetResult();
   }
 
-  // 오늘 기사 수는 추천 인원에 자동으로 맞춘다 (모자라면 켜거나 더하고, 남으면 권역이 덜 맞는 기사부터 끈다).
-  // 담당자가 그 날짜에 기사를 직접 바꾸면 그날은 덮어쓰지 않는다. 날짜가 바뀌면 다시 맞춘다.
-  const [driversTouchedOn, setDriversTouchedOn] = useState<string | null>(null);
-  const lastFit = useRef("");
-  const lastFix = useRef("");
-  useEffect(() => {
-    if (!plan || !deliveryDate || driversTouchedOn === deliveryDate) return;
-    const need = plan.recommend.drivers;
-    const key = `${deliveryDate}|${need}|${plan.trips.map((t) => t.regionId).join()}`;
-    if (lastFit.current !== key) {
-      lastFit.current = key;
-      if (drivers.filter((d) => d.active).length !== need) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- 계획이 나온 뒤에야 추천 인원을 안다
-        setDriversState(fitDrivers(drivers, need, plan.trips.map((t) => t.regionId)));
-        return;
-      }
-    }
-    // 추천 인원(5톤 기준)으로 켰는데 톤수·마감 때문에 남는 노선이 있으면, 켜면 되는 정직원을 더 켠다.
-    // 용달은 켜지 않는다 (담당자가 연락해 보고 위 빨간 상자의 [켜기]로)
-    const add = (plan.fix?.turnOn ?? []).filter((d) => d.employment !== "contract");
-    const fixKey = `${key}|${add.map((d) => d.id).join()}`;
-    if (!add.length || lastFix.current === fixKey) return;
-    lastFix.current = fixKey;
-    setDriversState(drivers.map((d) => (add.some((x) => x.id === d.id) ? { ...d, active: true } : d)));
-  }, [plan, deliveryDate, driversTouchedOn, drivers]);
+  // 오늘 나오는 기사는 담당자가 먼저 고른다 (배차 계획 ① 기사님 고르기). 시스템이 저절로 켜거나 끄지 않는다.
+  // 고른 기사는 날짜 작업(settings.driverIds)에 저장. 새 날짜는 지난번 고른 기사님으로 미리 체크해 두고(용달은 빼고) 확인을 받는다.
+  const [driversPicked, setDriversPicked] = useState(false);
+  /** 새 날짜에서 지난번 고른 기사님으로 미리 체크했는지 (① 위에 안내 한 줄) */
+  const [pickedFromLast, setPickedFromLast] = useState(false);
+  /** [기사님·톤수 다시 고르기] 중 (고른 값은 저장된 그대로 두고 고르기 화면만 다시 보인다) */
+  const [repicking, setRepicking] = useState(false);
+  /** 날짜를 열 때 오늘 나오는 기사 넣기. picked = 그 날짜에 이미 고른 값 (아니면 지난번 값으로 미리 체크만) */
+  function loadPick(ids: string[] | undefined, picked: boolean, tons?: Record<string, number>) {
+    setTonsOf(picked ? (tons ?? {}) : {});
+    setDriversState((prev) =>
+      prev.map((d) => ({ ...d, active: ids ? ids.includes(d.id) && (picked || d.employment !== "contract") : d.active && d.employment !== "contract" })),
+    );
+    setDriversPicked(picked && !!ids);
+    setPickedFromLast(!picked && !!ids);
+    setRepicking(false);
+  }
+  /** 저장용: 고른 기사 id (안 골랐으면 "") */
+  const pickedKey = driversPicked ? drivers.filter((d) => d.active).map((d) => d.id).join(",") : "";
+  /** [이 기사님들로 배차 짜기]: 나오는 기사 + 그날 톤수 (기사 관리 값과 같으면 안 적음) */
+  function confirmPick(next: Driver[], tons: Record<string, number>) {
+    const diff = Object.fromEntries(Object.entries(tons).filter(([id, kg]) => drivers.find((d) => d.id === id)?.capacityKg !== kg));
+    // 용달은 고르기 화면에 없다: 처음 고를 때는 끄고(확정 운행이 있으면 켬), 다시 고르기면 켜 둔 그대로
+    next = next.map((d) => (d.employment === "contract" ? { ...d, active: d.active || (repicking && !!drivers.find((x) => x.id === d.id)?.active) } : d));
+    setDriversPicked(true);
+    setPickedFromLast(false);
+    setRepicking(false);
+    setTonsOf(diff);
+    setDrivers(baseOf(next));
+  }
 
   /** [추천 인원에 맞추기]: 다시 자동으로 맞추는 상태로 돌린다 */
+  /** [n명으로도 됨 · 맞추기]: 줄여도 다 도는 수(plan.fewer)로 줄인다. 담당자가 고른 것으로 보고 그날은 자동으로 다시 늘리지 않는다 */
   function autoFitDrivers() {
-    if (!plan) return;
-    setDriversTouchedOn(null);
-    lastFit.current = "";
-    lastFix.current = "";
-    setDrivers(fitDrivers(drivers, plan.recommend.drivers, plan.trips.map((t) => t.regionId)));
+    if (!plan || plan.fewer == null) return;
+    editDrivers(fitDrivers(drivers, plan.fewer));
   }
 
   /** 화면에서 담당자가 기사를 바꿀 때. 휴대폰·이름만 바꾸면 배차에 영향이 없으므로 결과와 자동 맞춤을 그대로 둔다 */
   function editDrivers(next: Driver[]) {
-    const key = (list: Driver[]) => JSON.stringify(list.map((d) => [d.id, d.active, d.capacityKg, d.regions]));
+    const key = (list: Driver[]) => JSON.stringify(list.map((d) => [d.id, d.active, d.capacityKg, d.employment]));
     if (key(next) === key(drivers)) {
       setDriversState(next);
       return;
     }
-    setDriversTouchedOn(deliveryDate || null);
     setDrivers(next);
   }
 
@@ -945,10 +1076,10 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
       }
     }
     if (hit.length) {
-      const names = hit.map((h) => `${md(h.date)} ${h.lock.driverName} ${h.lock.tripNo}회전`).join(", ");
-      if (!window.confirm(`확정한 회전에 든 곳이 있습니다 (${names}).
+      const names = hit.map((h) => `${md(h.date)} ${h.lock.driverName} ${h.lock.tripNo}번째 운행`).join(", ");
+      if (!window.confirm(`확정한 운행에 든 곳이 있습니다 (${names}).
 
-옮기면 이 회전과 같은 기사의 뒤 회전 확정이 풀립니다. 그래도 옮길까요?`)) return false;
+옮기면 이 운행과 같은 기사의 뒤 운행 확정이 풀립니다. 그래도 옮길까요?`)) return false;
       setLocks((prev) => {
         const next = { ...prev };
         for (const h of hit) {
@@ -998,9 +1129,16 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   // 처음 열 때 내 엑셀을 읽는다 (DB 저장값과 같이). 읽은 뒤에 이력관리를 불러오고, 마지막에 보던 보기(엑셀 · 합쳐 보기)로 연다
   const [cacheReady, setCacheReady] = useState(false);
   const restoreView = useRef<ExcelView | null>(null);
+  // 엑셀로 확정한 곳의 엑셀 줄 (_lib/lock-rows.ts): 이력관리로 볼 때 확정 운행의 곳을 채운다. 내 엑셀과 같이 처음에 읽는다
+  const lockRows = useRef<LockRows>({});
   useEffect(() => {
     let alive = true;
-    loadMyExcel()
+    loadLockRows()
+      .then((r) => {
+        if (alive && r.ok) lockRows.current = { ...r.rows, ...lockRows.current };
+      })
+      .catch(() => {})
+      .then(() => loadMyExcel())
       .then((r) => {
         if (!alive) return;
         // 엑셀 올리기를 숨겼으므로 예전에 올린 엑셀은 쓰지 않는다 (샘플은 샘플 모드로)
@@ -1052,7 +1190,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     else if (view === "merged" && historyBase.current) await applyMerged(historyBase.current, excel);
   }
   async function forgetExcel() {
-    const what = excelFile?.name === SAMPLE_FILE_NAME ? "샘플 주문" : `올린 엑셀(${excelFile?.name})`;
+    const what = `올린 엑셀(${excelFile?.name})`;
     if (!excelFile || !window.confirm(`${what}을 뺄까요? 다른 컴퓨터에서도 빠지고 이력관리 내용만 남습니다.`)) return;
     const r = await clearMyExcel().catch(() => ({ ok: false as const, error: "지우지 못했습니다" }));
     if (!r.ok) return setError(`엑셀을 지우지 못했습니다: ${r.error}`);
@@ -1087,22 +1225,6 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
       // 위치 찾기 중에 멈췄으면 남은 곳은 확인 필요로 넘기고 화면을 푼다
       setGeo((g) => (g ? { ...g, done: g.total } : { done: 0, total: 0, first: 0, service: "", storable: false, failed: 0, apiError: null }));
     }
-  }
-
-  /** 샘플 모드 켜기·끄기: 지금 기록은 따로 보관되고 다른 쪽 기록이 되살아난다. 바꾼 뒤 새로고침 */
-  async function toggleSample() {
-    const on = !sampleMode;
-    const msg = on
-      ? `샘플 모드를 켤까요?\n\n가짜 주문 ${SAMPLE_COUNT}곳(권역마다 20곳 안팎)으로 테스트합니다. 지금 실제 기록(배송일·확정 회전·링크 등)은 따로 보관되고, 끄면 그대로 돌아옵니다.\n다른 사람 화면도 샘플 모드로 바뀝니다.`
-      : "샘플 모드를 끌까요?\n\n샘플로 한 기록은 따로 보관되고(다시 켜면 그대로 돌아옴), 실제 기록으로 돌아갑니다.";
-    if (!window.confirm(msg)) return;
-    setBusy(on ? "샘플 모드로 바꾸는 중…" : "실제 모드로 바꾸는 중…");
-    const r = await setSampleMode(on).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : String(e) }));
-    if (!r.ok) {
-      setBusy(null);
-      return setError(r.error);
-    }
-    window.location.reload();
   }
 
   async function readUpload(file: File, merge: boolean) {
@@ -1165,13 +1287,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     resetResult();
     setTab("list");
     try {
-      // 샘플 모드: 이력관리 대신 샘플 주문 (가짜 주문, 서버에 묻지 않고 바로 만든다)
-      const res = sampleMode
-        ? (() => {
-            const sh = sampleSheet(today);
-            return { ...sh, receipts: sh.rows.length };
-          })()
-        : await withTimeout(loadHistory(), 60_000, "이력관리 읽기가 1분 넘게 걸려 멈췄습니다. 다시 눌러 주세요.");
+      const res = await withTimeout(loadHistory(), 60_000, "이력관리 읽기가 1분 넘게 걸려 멈췄습니다. 다시 눌러 주세요.");
       if ("error" in res) {
         setError(res.error);
         setBusy(null);
@@ -1183,7 +1299,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
       restoreView.current = null;
       if (excelFile && (restore === "merged" || (!restore && sheet?.source === "merged"))) await applyMerged(res, excelFile);
       else if (excelFile && restore === "excel") await applyParsed(excelFile.sheet, { source: "excel", fileName: excelFile.name });
-      else await applyParsed(res, { source: "history", fileName: sampleMode ? SAMPLE_FILE_NAME : `이력관리 · 발주된 건 ${res.receipts}건` });
+      else await applyParsed(res, { source: "history", fileName: `이력관리 · 발주된 건 ${res.receipts}건` });
     } catch (e) {
       setError(`이력관리를 불러오지 못했습니다: ${e instanceof Error ? e.message : String(e)}`);
       setBusy(null);
@@ -1192,10 +1308,16 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   }
 
   // 들어오면 이력관리에서 자동으로 불러온다 (DB 에 저장한 날짜·시간을 먼저 읽은 뒤)
-  const autoLoaded = useRef(false);
+  // 목록이 비어 있으면 언제든(새 날짜 · 새로고침 · 하루가 넘어간 뒤) 이력관리를 기본으로 불러온다.
+  // 실패해도 한 번 더 시도하고, 두 번 다 실패하면 아래 [이력관리에서 불러오기] · [엑셀 올리기] 화면이 남는다
+  const autoTries = useRef(0);
   useEffect(() => {
-    if (autoLoaded.current || !cacheReady || dbState === "loading" || sheet || busy || !deliveryDate) return;
-    autoLoaded.current = true;
+    if (sheet) {
+      autoTries.current = 0;
+      return;
+    }
+    if (autoTries.current >= 2 || !cacheReady || dbState === "loading" || busy || !deliveryDate) return;
+    autoTries.current += 1;
     void onHistory();
   });
 
@@ -1210,11 +1332,30 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
         if (x.keys.some((k) => keys.has(k))) continue;
         const s = stops.find((st) => stopKeys(st).some((k) => x.keys.includes(k)));
         const other = s ? confirmedDateOf(s, dates) : null;
-        const why = !s ? "목록에 없음 (이력관리에서 발주 체크가 안 됐거나, 예전 엑셀로 넣은 곳)" : other && other !== deliveryDate ? `배송일이 ${md(other)}로 바뀜` : "배송일이 빠짐 (대기 목록에 있음)";
-        lines.push(`${l.driverName} ${l.tripNo}회전 · ${s?.apartment ?? (x.keys.filter((k) => !k.startsWith("row-")).join(", ") || "이름 모름")} — ${why}`);
+        const why = !s ? "목록에 없음 (이력관리에서 발주 체크가 빠졌거나, 엑셀 줄을 남기기 전에 엑셀로 확정한 곳)" : other && other !== deliveryDate ? `배송일이 ${md(other)}로 바뀜` : "배송일이 빠짐 (대기 목록에 있음)";
+        lines.push(`${l.driverName} ${l.tripNo}번째 운행 · ${s?.apartment ?? (x.keys.filter((k) => !k.startsWith("row-")).join(", ") || "이름 모름")} — ${why}`);
       }
     return lines;
   }, [sheet, loading, dayLocks, chosen, stops, dates, deliveryDate]);
+  // 엑셀(엑셀만 · 합쳐 보기)에서 가져와 확정한 곳은 그 엑셀 줄을 DB 에 남긴다 → 이력관리로 봐도 확정 운행이 그대로 (_lib/lock-rows.ts)
+  useEffect(() => {
+    if (dbState !== "ok" || !sheet || sheet.source === "history") return;
+    const rows = excelRowsToSave(
+      stops.flatMap((s) => s.orders),
+      sheet.source,
+      lockedQuoteNos(locks),
+      lockRows.current,
+    );
+    if (!Object.keys(rows).length) return;
+    const t = setTimeout(() => {
+      saveLockRows(rows, mode)
+        .then((r) => {
+          if (r.ok) lockRows.current = { ...lockRows.current, ...rows };
+        })
+        .catch(() => {});
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [dbState, sheet, stops, locks, mode]);
   // ── 날짜별 하던 작업 자동 저장 (quote_delivery_drafts) ──
   // 날짜를 열면 그 날짜 작업(보던 탭 · 계획 설정 · 확정 전 배차 결과)을 불러오고, 바꿀 때마다 1초 뒤 저장한다.
   // 저장한 뒤 배차 목록이 바뀌었으면 결과는 버리고 '다시 짜야 함'을 알린다. 배송일 7일 지난 작업은 서버가 지운다.
@@ -1236,17 +1377,21 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   function applySettings(st: DraftSettings, orDefault = false) {
     if (st.departTime || orDefault) setDepartTime(st.departTime || "08:00");
     if (st.maxStops != null || orDefault) setMaxStops(st.maxStops ?? DEFAULT_MAX_STOPS);
-    if (st.maxSpanKm != null || orDefault) setMaxSpanKm(st.maxSpanKm ?? DEFAULT_MAX_SPAN_KM);
-    if (st.tripsPerTruck != null || orDefault) setTripsPerTruck(st.tripsPerTruck ?? 3);
+    // 예전 저장값 '제한 없음(0)'·20·30km 는 권역으로 나눌 때 값이라 3~15km 로 맞춘다
+    if (st.maxSpanKm != null || orDefault) setMaxSpanKm(!st.maxSpanKm ? DEFAULT_MAX_SPAN_KM : Math.min(MAX_SPAN_KM, Math.max(MIN_SPAN_KM, st.maxSpanKm)));
+    if (st.tripsPerTruck != null || orDefault) setTripsPerTruck(st.tripsPerTruck ?? DEFAULT_TRIPS_PER_TRUCK);
     if (st.reloadMin != null || orDefault) setReloadMin(st.reloadMin ?? 30);
     if (st.restFrom !== undefined || orDefault) setRestFrom(st.restFrom === undefined ? 11 * 60 : st.restFrom);
     if (st.restTo != null || orDefault) setRestTo(st.restTo ?? 14 * 60);
     if (st.restLen != null || orDefault) setRestLen(st.restLen ?? 60);
     if (st.endTime || orDefault) setEndTime(st.endTime || "18:00");
+    if (st.tripsOf !== undefined || orDefault) setTripsOf(st.tripsOf ?? {});
+    if (st.depotIds !== undefined || orDefault) setDepotIds(st.depotIds ?? []);
+    if (st.homeId !== undefined || orDefault) setHomeId(st.homeId ?? "");
   }
   function applyDraft(d: Draft) {
-    applySettings(d.settings);
-    setAreaToday(d.settings.areaToday ?? {});
+    applySettings({ ...d.settings, tripsOf: d.settings.tripsOf ?? {} });
+    loadPick(d.settings.driverIds, true, d.settings.tonsOf);
     setDraftWho(whoText(d.updatedAt, d.updatedBy));
     let restored = false;
     if (d.result) {
@@ -1260,7 +1405,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
         autoResult.current = d.date;
         restored = true;
       } else {
-        setDraftNote("저장한 뒤 배차 목록이 바뀌어, 확정 안 한 회전은 다시 짜야 합니다. 배차 계획에서 [이 계획으로 배차]를 누르세요.");
+        setDraftNote("저장한 뒤 배차 목록이 바뀌어, 확정 안 한 운행은 다시 짜야 합니다. 배차 계획에서 [이 계획으로 배차]를 누르세요.");
       }
     }
     const tabs: Tab[] = ["list", "issues", "plan", "result", "send"];
@@ -1281,8 +1426,8 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
         if (r.ok && r.draft) applyDraft(r.draft);
         // 작업이 없는 새 날짜: 마지막으로 쓴 설정으로 시작 (없으면 기본값). 보던 날짜 값이 따라오지 않게 늘 정해 준다
         else if (r.ok) {
-          applySettings(r.lastSettings ?? {}, true);
-          setAreaToday({}); // 오늘만 방면은 다음 날짜로 따라가지 않는다
+          applySettings({ ...(r.lastSettings ?? {}), tripsOf: undefined }, true);
+          loadPick(r.lastSettings?.driverIds, false);
           // 하던 작업 기록이 없으면 그 날짜가 어디까지 했는지로 탭을 고른다 (날짜 목록의 단계 글자와 같게):
           // 링크 보냄 → 확정 목록, 확정만 → 배차 결과(아래 효과가 확정 노선으로 결과를 만든다), 나머지 → 납품 일정
           const ln = linkDates.find((x) => x.date === date);
@@ -1323,7 +1468,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     pendingDraft.current = {
       date: deliveryDate,
       tab,
-      settings: { departTime, maxStops, maxSpanKm, tripsPerTruck, reloadMin, restFrom, restTo, restLen, endTime, areaToday },
+      settings: { departTime, maxStops, maxSpanKm, tripsPerTruck, tripsOf, reloadMin, restFrom, restTo, restLen, endTime, depotIds, homeId, ...(pickedKey ? { driverIds: pickedKey.split(","), tonsOf } : {}) },
       result: routed
         ? {
             routed: routed.map(slimPath),
@@ -1338,10 +1483,23 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     const t = setTimeout(flushDraft, 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deliveryDate, draftFor, tab, departTime, maxStops, maxSpanKm, tripsPerTruck, reloadMin, restFrom, restTo, restLen, endTime, areaToday, routed, routeService, saving, unassigned, approved]);
+  }, [deliveryDate, draftFor, tab, departTime, maxStops, maxSpanKm, tripsPerTruck, tripsOf, depotIds, homeId, reloadMin, restFrom, restTo, restLen, endTime, routed, routeService, saving, unassigned, approved, pickedKey, tonsOf]);
+  // 1초가 되기 전에 다른 화면으로 가거나 탭을 닫아도 남은 저장을 보낸다 (고른 기사님 · 설정이 사라지지 않게)
+  const flushRef = useRef(flushDraft);
+  useEffect(() => {
+    flushRef.current = flushDraft;
+  });
+  useEffect(() => {
+    const f = () => flushRef.current();
+    window.addEventListener("pagehide", f);
+    return () => {
+      window.removeEventListener("pagehide", f);
+      f();
+    };
+  }, []);
   /** [처음부터]: 이 날짜 하던 작업을 지운다 (확정 노선은 그대로) */
   async function restartDraft() {
-    if (!window.confirm(`${dayLabel(deliveryDate)} 하던 작업(확정 안 한 회전 · 설정)을 지우고 처음부터 할까요? 확정한 회전은 그대로 둡니다.`)) return;
+    if (!window.confirm(`${dayLabel(deliveryDate)} 하던 작업(확정 안 한 운행 · 설정)을 지우고 처음부터 할까요? 확정한 운행은 그대로 둡니다.`)) return;
     pendingDraft.current = null;
     const r = await clearDraft(deliveryDate).catch(() => ({ ok: false as const, error: "지우지 못했습니다" }));
     if (!r.ok) return setError(r.error);
@@ -1373,8 +1531,12 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   });
 
   /** 읽은 줄 → 아파트별로 묶기 → 그 날짜로 확정된 곳은 바로 배차 목록 → 주소를 좌표로 (엑셀 · 이력관리 같은 흐름) */
-  async function applyParsed(res: ParsedSheet, from: { source: Sheet["source"]; fileName: string }, merge?: Sheet["merge"]) {
-    const built = groupStops(res.rows).map((s) => withContact(withWindow(s, savedWindows), savedContacts));
+  async function applyParsed(view: ParsedSheet, from: { source: Sheet["source"]; fileName: string }, merge?: Sheet["merge"]) {
+    // 확정 운행에 든 곳이 이 보기에 없으면 다른 쪽(이력관리 · 남겨 둔 엑셀 줄)에서 가져와 붙인다 ('…에서 가져옴')
+    const res = borrowLocked(view, from.source, lockedQuoteNos(locks), { history: from.source === "excel" ? historyBase.current : null, saved: lockRows.current });
+    const grouped = groupStops(res.rows);
+    origRef.current = new Map(grouped.map((s) => [s.id, { address: s.address, weightKg: s.weightKg, unloadMethod: s.unloadMethod }]));
+    const built = grouped.map((s) => withFix(withContact(withWindow(s, savedWindows), savedContacts), savedFixes));
     // 엑셀에 확정 배송일이 적힌 곳은 그 날짜 배차 목록에 바로 넣는다 (고른 날짜면 지금 화면의 배차 목록).
     // 나머지는 대기 목록에서 클릭으로 넣는다.
     // 배차에서 이미 정해 둔 날짜(DB)가 있으면 그 값이 우선이다
@@ -1391,7 +1553,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
       source: from.source,
       fileName: from.fileName,
       sheetName: res.sheetName,
-      rowCount: res.rows.length,
+      rowCount: view.rows.length,
       hasOrderedMarks: res.hasOrderedMarks,
       missingColumns: res.missingColumns,
       dateColumn: res.deliveryDateColumn,
@@ -1411,7 +1573,7 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
   }
 
   async function geocodeAll(list: Stop[], firstAddrs: Set<string> = new Set()) {
-    const all = [...new Set(list.filter((s) => !s.issues.includes("no-address") && !s.issues.includes("out-of-area")).map((s) => s.address))];
+    const all = [...new Set(list.filter((s) => !s.issues.includes("no-address")).map((s) => s.address))];
     const first = all.filter((a) => firstAddrs.has(a));
     const rest = all.filter((a) => !firstAddrs.has(a));
     const targets = [...first, ...rest];
@@ -1433,18 +1595,30 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     }
   }
 
-  // 확인 필요에서 [반영]
+  // DB 에서 고친 값을 받았을 때: 지금 화면의 배송지에 입히고, 주소가 바뀐 곳만 위치를 다시 찾는다
+  const refixRef = useRef<((fixes: SavedFixes) => void) | null>(null);
+  refixRef.current = (fixes) => {
+    const now = watchRef.current?.stops ?? [];
+    const moved = now.map((x) => withFix(x, fixes)).filter((y, i) => y !== now[i] && y.address !== now[i].address);
+    setStops((list) => list.map((x) => withFix(x, fixes)));
+    if (moved.length) void geocodeAll(moved);
+  };
+
+  // 확인 필요에서 [반영]: 화면에 고치고, 견적번호별로 DB 에도 저장한다 (새로고침·다른 컴퓨터에서도 그대로)
   async function applyFix(stopId: string, fix: StopFix) {
     const s = stopById[stopId];
     if (!s) return;
+    const orig = origRef.current.get(stopId) ?? { address: s.address, weightKg: s.weightKg, unloadMethod: s.unloadMethod };
+    const keep = savedFixes[s.orders.map((o) => o.quoteNo || `row-${o.row}`).find((k) => savedFixes[k]) ?? ""];
+    setSavedFixes((prev) =>
+      setSavedFix(prev, s, { address: fix.address, unloadMethod: fix.unloadMethod, weightKg: fix.weightKg ?? keep?.weightKg }, orig),
+    );
     let next: Stop = {
       ...s,
       address: fix.address,
       unloadMethod: fix.unloadMethod,
       weightKg: fix.weightKg ?? s.weightKg,
       weightFixed: fix.weightKg != null ? true : s.weightFixed,
-      regionId: fix.regionId ?? s.regionId,
-      regionFixed: fix.regionId != null,
     };
     next.issues = findIssues({ ...next, geocoded: false, coord: null });
     const needsGeo = !next.issues.includes("no-address") && (fix.address !== s.address || !s.coord);
@@ -1456,6 +1630,38 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
     }
     setStops((prev) => prev.map((x) => (x.id === stopId ? next : x)));
     resetResult();
+  }
+
+  /** 출고지시서 비고: 이 곳 품목을 창고별로 ('A창고 제설제 · B창고 염화칼슘') */
+  function depotNoteOf(stopId: string): string {
+    const s = stopById[stopId];
+    if (!s) return "";
+    const by: Record<string, string[]> = {};
+    for (const o of s.orders) {
+      const id = lineDepotOf(lineDepots, o, depotIdSet, s.orders);
+      const name = depotList.find((d) => d.id === id)?.name;
+      if (name) (by[name] ??= []).push(o.item || "품목");
+    }
+    return Object.entries(by)
+      .map(([n, items]) => `${n} ${[...new Set(items)].join(", ")}`)
+      .join(" · ");
+  }
+
+  /** 배차 계획 '출고 창고': 품목 줄마다 창고 고르기 (여러 줄 한 번에). 견적번호 + 품목으로 저장 */
+  function pickLineDepots(lines: { stopId: string; row: number }[], depotId: string | null) {
+    const changes: LineDepotChange[] = [];
+    let next = lineDepots;
+    for (const l of lines) {
+      const o = stopById[l.stopId]?.orders.find((x) => x.row === l.row);
+      if (!o) continue;
+      next = setLineDepot(next, o, depotId);
+      if (o.quoteNo) changes.push({ quoteNo: o.quoteNo, lineKey: lineKey(o), depotId });
+    }
+    setLineDepots(next);
+    if (changes.length)
+      void saveLineDepots(changes)
+        .then((r) => !r.ok && setError(r.error))
+        .catch(() => setError("출고 창고를 저장하지 못했습니다"));
   }
 
   /** 약속 시간대 바꾸기. null 이면 직접 정한 값을 지우고 엑셀·메모 값으로 */
@@ -1511,13 +1717,13 @@ export function DispatchApp({ today, mode, sampleFeature, realSend, banner }: { 
           ),
         ),
       ];
-      const tripNames = dropped.map((l) => `${l.driverName} ${l.tripNo}회전`).join(", ");
+      const tripNames = dropped.map((l) => `${l.driverName} ${l.tripNo}번째 운행`).join(", ");
       if (
         !dropOk &&
-        !window.confirm(`확정한 회전에 든 곳이 지금 ${md(deliveryDate)} 목록에 없습니다: ${missing.join(", ")}
+        !window.confirm(`확정한 운행에 든 곳이 지금 ${md(deliveryDate)} 목록에 없습니다: ${missing.join(", ")}
 
 ${tripNames} 확정을 풀고 다시 짤까요?
-(취소하면 배차하지 않습니다. 그 곳을 다시 이 날짜로 넣으면 확정 회전 그대로 짜집니다)`)
+(취소하면 배차하지 않습니다. 그 곳을 다시 이 날짜로 넣으면 확정 운행 그대로 짜집니다)`)
       )
         return;
       // 이미 링크를 보낸 기사면 링크도 끌지 묻는다 (안 끄면 확정은 풀렸는데 링크만 남는다)
@@ -1528,8 +1734,8 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         if (
           window.confirm(`${names} 기사님께는 이미 링크를 보냈습니다.
 
-링크도 끌까요? 끄면 기사님 화면에 '취소된 회전'이 보입니다.
-(링크는 기사님별 하루 하나라, 그 기사님의 ${md(deliveryDate)} 회전이 모두 취소됩니다. 이미 출발한 회전은 그대로 둡니다)`)
+링크도 끌까요? 끄면 기사님 화면에 '취소된 운행'이 보입니다.
+(링크는 기사님별 하루 하나라, 그 기사님의 ${md(deliveryDate)} 운행이 모두 취소됩니다. 이미 출발한 운행은 그대로 둡니다)`)
         ) {
           const left: string[] = [];
           for (const t of sentTrucks) {
@@ -1543,7 +1749,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             selection,
           );
           await reloadLinks();
-          if (left.length) window.alert(`이미 출발한 회전은 그대로 뒀습니다: ${left.join(", ")}
+          if (left.length) window.alert(`이미 출발한 운행은 그대로 뒀습니다: ${left.join(", ")}
 관리자 모드에서 처리하세요.`);
         }
       }
@@ -1554,22 +1760,22 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     const lockedTrips = lockRes.trips;
     setLockDropped(lockList.length - lockRes.kept.length);
     const free = remainingStops(selection, lockedTrips);
-    const best = planVehicles(free, { depot: DEPOT.coord, maxStops, maxSpanKm });
-    const base = planVehicles(free, { depot: DEPOT.coord, maxStops, maxSpanKm, optimize: false });
+    const best = planVehicles(free, { depot: baseDepot.coord, maxStops, maxSpanKm });
+    const base = planVehicles(free, { depot: baseDepot.coord, maxStops, maxSpanKm, optimize: false });
     setSaving({ vehicles: base.vehicles.length - best.vehicles.length, km: Math.round((base.totalLengthM - best.totalLengthM) / 1000), baseVehicles: base.vehicles.length });
     if (best.vehicles.length === 0 && lockedTrips.length === 0) {
       setRouted(null);
       return;
     }
     const byId = Object.fromEntries(selection.map((s) => [s.id, s]));
-    const rules = { tripsPerTruck, reloadMin, endMin: toMinutes(endTime), rest };
+    const rules = { tripsPerTruck, tripsOf, reloadMin, endMin: toMinutes(endTime), rest };
     // 오늘 나오는 기사 + 확정 노선의 기사 (꺼 두었거나 목록에서 지웠어도 확정 노선은 그 기사가 간다)
     const active: Driver[] = planDrivers.filter((d) => d.active || lockedTrips.some((t) => t.truckId === d.id));
     for (const t of lockedTrips) {
       if (!active.some((d) => d.id === t.truckId)) active.push({ id: t.truckId, name: t.driverName, capacityKg: t.capacityKg, regions: [], active: true });
     }
     // 배차 계획 탭과 같은 노선 (기사 차 톤수에 맞춰 권역별 한도를 고른 것)
-    const trips = free.length > 0 ? buildPlan({ stops: free, drivers: planDrivers, rules, maxStops, maxSpanKm, departMin, isUrgent: (id) => !!urgency[id]?.urgent, roadM }).trips : [];
+    let trips = free.length > 0 ? buildPlan({ stops: free, drivers: planDrivers, rules, maxStops, maxSpanKm, departMin, isUrgent: (id) => !!urgency[id]?.urgent, roadM, depot: baseDepot.coord }).trips : [];
 
     // 1) 노선마다 실제 길을 받는다. 노선 길은 어느 기사가 가든 같다 (routeKit).
     //    TMAP 이면 화물차 기준(차 톤수로 크기). 약속 시간이 없는 노선은 방문 순서도 TMAP 이 정한다.
@@ -1591,12 +1797,13 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         (v) => lockedIds.has(v.id) || hasWindowOf(v, byId),
         deliveryDate,
         departMin,
+        baseDepot.coord,
       );
     let kit = kitOf();
     async function fetchNeeds(needs: RouteNeed[], label: string) {
       let done = 0;
       for (const part of chunk(needs, ROUTE_CHUNK)) {
-        setRouteProgress(`${label}… ${done}/${needs.length}회전`);
+        setRouteProgress(`${label}… 운행 ${done}/${needs.length}`);
         const res = await routeVehicles(part.map((x) => ({ ...x.req, id: x.key })));
         service = res.service;
         const meta = new Map(part.map((x) => [x.key, x]));
@@ -1606,7 +1813,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       kit = kitOf();
     }
     const uniq = (list: (RouteNeed | undefined)[]) => [...new Map(list.filter((x): x is RouteNeed => !!x).map((x) => [x.key, x])).values()];
-    await fetchNeeds(uniq([...lockedTrips, ...trips].map((v) => kit.find(v).need)), "회전 계산 중");
+    await fetchNeeds(uniq([...lockedTrips, ...trips].map((v) => kit.find(v).need)), "운행 계산 중");
 
     // TMAP 이 방문 순서를 바꿨으면 그 순서로 (화물차 기준). 확정 노선은 그대로.
     for (let i = 0; i < trips.length; i++) {
@@ -1619,7 +1826,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     // 화물차 경로가 승용차 도로 거리보다 30% 넘게 길면 표시
     const detourOf = (v: PlannedVehicle, legs: { distanceM: number }[]) => {
       if (!roadM) return undefined;
-      const pts = [DEPOT.coord, ...v.stops.map((s) => byId[s.stopId].coord!), DEPOT.coord];
+      const pts = [baseDepot.coord, ...v.stops.map((s) => byId[s.stopId].coord!), baseDepot.coord];
       let car = 0;
       for (let i = 1; i < pts.length; i++) car += roadM(pts[i - 1], pts[i]);
       const truck = legs.reduce((sum, l) => sum + l.distanceM, 0);
@@ -1632,9 +1839,20 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     //    2노선부터는 그 노선이 출발하는 시각대 교통으로 길을 다시 받아 한 번 더 정한다 (최대 2번).
     const unloadsOf = (v: PlannedVehicle) => v.stops.map((s) => byId[s.stopId].unloadMin ?? 30);
     const routeAt = (v: PlannedVehicle, start: number) => kit.find(v, start).route!;
-    const tl = (v: PlannedVehicle, start: number, spot: RestSpot | null = null) => timeline(start, routeAt(v, start).legs, unloadsOf(v), v.stops.map((s) => byId[s.stopId].timeWindow), spot);
+    // 아직 길을 안 받은 운행(방금 합친 운행)은 도로 거리로 어림한다 (합칠지 볼 때만. 합치면 길을 받고 다시 계산)
+    const legMin = (a: LatLng, b: LatLng) => (roadM ? Math.round(roadMinutes(roadM(a, b))) : Math.round(estimateLeg(a, b).durationMin * DRIVE_MARGIN));
+    const estLegs = (v: PlannedVehicle) => {
+      const pts = [baseDepot.coord, ...v.stops.map((s) => byId[s.stopId].coord!), baseDepot.coord];
+      return pts.slice(1).map((p, i) => ({ distanceM: 0, durationMin: legMin(pts[i], p) }));
+    };
+    const legsAt = (v: PlannedVehicle, start: number) => kit.find(v, start).route?.legs ?? estLegs(v);
+    const tl = (v: PlannedVehicle, start: number, spot: RestSpot | null = null) => timeline(start, legsAt(v, start), unloadsOf(v), v.stops.map((s) => byId[s.stopId].timeWindow), spot);
+    const lengthOf = (ids: string[]) => {
+      const pts = [baseDepot.coord, ...ids.map((id) => byId[id].coord!), baseDepot.coord];
+      return pts.slice(1).reduce((m, p, i) => m + legMin(pts[i], p), 0);
+    };
     const lockedById = Object.fromEntries(lockedTrips.map((t) => [t.id, t]));
-    const tripById = Object.fromEntries(trips.map((v) => [v.id, v]));
+    let tripById = Object.fromEntries(trips.map((v) => [v.id, v]));
     let asg: ReturnType<typeof assignTripsUrgentIfShort>;
     let starts: Record<string, number> = {};
     for (let round = 0; ; round++) {
@@ -1668,11 +1886,19 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       // 노선이 남지 않게: 오늘 기사로 다 못 보내면 "추가 기사"(5톤)를 필요한 만큼 넣어 다시 배정한다.
       // 담당자가 결과를 보고 실제 기사를 늘리거나(배차 계획) 그 아파트를 다른 날로 옮긴다.
       asg = assignTripsUrgentIfShort(trips, active, rules, asgOpts);
+      // 마지막으로 나눈 뒤에도 같은 기사 운행 둘이 한 차에 다 실리면 합친다 (계획 때와 기사가 달라졌을 수 있어서)
+      const merged = mergeSameDriver(trips, asg, (list) => assignTripsUrgentIfShort(list, active, rules, asgOpts), lengthOf, maxStops);
+      if (merged.trips.length < trips.length && round < 4) {
+        trips = merged.trips;
+        tripById = Object.fromEntries(trips.map((v) => [v.id, v]));
+        await fetchNeeds(uniq(trips.map((v) => kit.find(v).need)), "합친 운행 계산 중");
+        continue;
+      }
       if (asg.unassigned.length > 0) asg = assignTripsUrgentIfShort(trips, active, rules, { ...asgOpts, grow: { capacityKg: 5000 } });
       starts = { ...lockedDepart, ...tripStartsOf(asg, tripById, departMin, reloadMin, asgOpts.durationOf, taken, { rest, tl }) };
       const later = uniq(Object.entries(starts).map(([id, start]) => kit.find(lockedById[id] ?? tripById[id], start).need));
       if (!later.length || round >= 2) break;
-      await fetchNeeds(later, "2회전부터 출발 시각 교통으로 다시 계산 중");
+      await fetchNeeds(later, "2번째 운행부터 출발 시각 교통으로 다시 계산 중");
     }
     if (Object.keys(got).length) setRouteCache((c) => ({ ...c, ...got }));
     setAddedDrivers(asg.trucks.filter((k) => k.id.startsWith("추가-") && k.trips.length > 0).length);
@@ -1751,7 +1977,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       const t = timeline(departOf[v.id] ?? departMin, v.legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30), v.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[v.id]?.spot);
       v.stops.forEach((s, i) => {
         const st = stopById[s.stopId];
-        if (st && t.late[i] > 0) out.push({ vid: v.id, stopId: s.stopId, apt: st.apartment, driver: `${v.driverName ?? tripLabel(v.id)}${v.tripNo != null ? ` · ${v.tripNo}회전` : ""}`, promise: windowLabel(st.timeWindow), arrive: t.arrive[i] });
+        if (st && t.late[i] > 0) out.push({ vid: v.id, stopId: s.stopId, apt: st.apartment, driver: `${v.driverName ?? tripLabel(v.id)}${v.tripNo != null ? ` · ${v.tripNo}번째 운행` : ""}`, promise: windowLabel(st.timeWindow), arrive: t.arrive[i] });
       });
     }
     return out;
@@ -1770,7 +1996,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
   function doLock(ids: string[], lateOk: Record<string, string>) {
     if (!routed) return;
     let next = dayLocks;
-    for (const v of routed) if (ids.includes(v.id) && !v.locked && v.truckId && v.tripNo != null) next = lockTrip(next, routed, v, stopById, lateOk, (x) => departOf[x.id]);
+    for (const v of routed) if (ids.includes(v.id) && !v.locked && v.truckId && v.tripNo != null) next = lockTrip(next, routed, v, stopById, lateOk, (x) => sched[x.id]?.start ?? departOf[x.id]);
     updateDayLocks(next);
     const after = routed.map((x) => ({ ...x, locked: isLocked(next, x.truckId, x.tripNo) }));
     setRouted(after);
@@ -1800,7 +2026,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         ? await routeVehicles(
             targets.map((v) => ({
               id: v.id,
-              points: [DEPOT.coord, ...v.stops.map((s) => stopById[s.stopId].coord!), DEPOT.coord],
+              points: [baseDepot.coord, ...v.stops.map((s) => stopById[s.stopId].coord!), baseDepot.coord],
               stopIds: v.stops.map((s) => s.stopId),
               capacityKg: v.capacityKg ?? 5000,
               truck: truckSizeOf(drivers.find((d) => d.id === v.truckId)),
@@ -1813,7 +2039,8 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       const byId = new Map(res.routes.map((r) => [r.id, r]));
       const out = next.map((v) => {
         const r = byId.get(v.id);
-        return r ? { ...v, legs: r.legs, path: r.path, source: r.source, error: r.error, quota: r.quota, truckDetourPct: undefined } : v;
+        // 새로 받은 길은 기준 출발지 기준이라 받아 둔 첫 · 마지막 구간을 버린다 (applyDepots 가 다시 맞춤)
+        return r ? { ...v, legs: r.legs, path: r.path, source: r.source, error: r.error, quota: r.quota, truckDetourPct: undefined, depotBase: undefined } : v;
       });
       // 확정 노선을 고쳤으면 확정 내용도 지금 노선대로
       const locks = refreshLocks(dayLocks, out, stopById);
@@ -1827,7 +2054,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
   }
 
   const confirmLockedEdit = (v?: RoutedVehicle) =>
-    !v?.locked || window.confirm(`${tripLabel(v.id)}은(는) 확정한 회전입니다. 전화로 맞춘 시간이 바뀔 수 있습니다.
+    !v?.locked || window.confirm(`${tripLabel(v.id)}은(는) 확정한 운행입니다. 전화로 맞춘 시간이 바뀔 수 있습니다.
 
 그래도 고칠까요?`);
 
@@ -1844,7 +2071,13 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     const from = routed.find((x) => x.id === fromId);
     const to = routed.find((x) => x.id === toId);
     if (!confirmLockedEdit(from) || !confirmLockedEdit(to)) return;
-    const r = moveToTrip(routed, fromId, i, toId, (id) => stopById[id].coord!, DEPOT.coord);
+    // 지하(독차)는 다른 곳과 한 운행에 섞지 않는다 (3차 미팅)
+    const moving = stopById[from?.stops[i]?.stopId ?? ""];
+    if (to && ((moving && soloOf(moving) && to.stops.length > 0) || soloOfTrip(to, stopById))) {
+      setNotice(SOLO_BLOCK);
+      return;
+    }
+    const r = moveToTrip(routed, fromId, i, toId, (id) => stopById[id].coord!, baseDepot.coord);
     if (!r.changed.length) return;
     if (r.overKg > 0 && !window.confirm(`${toId}에 ${formatKg(r.overKg)}이 더 실려 차 톤수를 넘습니다.
 
@@ -1876,7 +2109,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
   function reassign(tripId: string, driverId: string) {
     if (!routed || editing) return;
     const v = routed.find((x) => x.id === tripId);
-    const d = drivers.find((x) => x.id === driverId);
+    const d = dayDrivers.find((x) => x.id === driverId);
     if (!v || !d || !confirmLockedEdit(v)) return;
     const r = reassignTrip(routed, tripId, d);
     if (r.overKg > 0 && !window.confirm(`${d.name}의 차(${tonLabel(d.capacityKg)})보다 ${formatKg(r.overKg)} 더 실려 있습니다.
@@ -1893,8 +2126,12 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     const v = routed.find((x) => x.id === tripId);
     const s = stopById[stopId];
     if (!v || !s?.coord || !confirmLockedEdit(v)) return;
+    if (soloOf(s) || soloOfTrip(v, stopById)) {
+      setNotice(SOLO_BLOCK);
+      return;
+    }
     const coordOf = (id: string) => stopById[id].coord!;
-    const r = addToTrip(routed, tripId, { stopId, pieceKg: s.weightKg }, coordOf, DEPOT.coord);
+    const r = addToTrip(routed, tripId, { stopId, pieceKg: s.weightKg }, coordOf, baseDepot.coord);
     if (!r.changed.length) return;
     if (r.overKg > 0 && !window.confirm(`${tripLabel(tripId)}에 ${formatKg(r.overKg)}이 더 실려 차 톤수를 넘습니다.
 
@@ -1904,12 +2141,14 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     void applyEdit(r.trips, r.changed);
   }
 
-  // 노선에 넣을 수 있는 대기 목록 아파트: 같은 권역, 노선 첫 곳에서 가까운 순 20곳
+  // 노선에 넣을 수 있는 대기 목록 아파트: 노선의 모든 곳과 근교 거리(직선) 안, 노선 첫 곳에서 가까운 순 20곳.
+  // 권역은 보지 않는다. 지하(독차)는 넣지 않고, 독차 노선에는 아무것도 넣지 않는다
   const candidatesFor = (v: RoutedVehicle): Stop[] => {
     const first = stopById[v.stops[0]?.stopId]?.coord;
-    if (!first) return [];
+    if (!first || soloOfTrip(v, stopById)) return [];
+    const coords = v.stops.map((x) => stopById[x.stopId]?.coord).filter((c): c is NonNullable<typeof c> => !!c);
     return waiting
-      .filter((s) => s.regionId === v.regionId && s.coord && s.issues.length === 0)
+      .filter((s) => s.coord && s.issues.length === 0 && !soloOf(s) && coords.every((c) => distanceM(c, s.coord!) <= maxSpanKm * 1000))
       .sort((a, b) => distanceM(first, a.coord!) - distanceM(first, b.coord!))
       .slice(0, 20);
   };
@@ -1932,33 +2171,67 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     let lockList = dayLocks;
     const lock = lockOfStop(lockList, s);
     if (lock) {
-      const ok = window.confirm(`${s.apartment}은(는) 확정한 회전(${lock.driverName} · ${lock.tripNo}회전)에 있습니다.\n\n이 회전과 이 기사의 뒤 회전 확정을 풀고 뺄까요?`);
+      const ok = window.confirm(`${s.apartment}은(는) 확정한 운행(${lock.driverName} · ${lock.tripNo}번째 운행)에 있습니다.\n\n이 운행과 이 기사의 뒤 운행 확정을 풀고 뺄까요?`);
       if (!ok) return;
       lockList = updateDayLocks(unlockTrip(lockList, lock.truckId, lock.tripNo));
     }
     const next = withStopDate(dates, [s], null);
     setDates(next);
     await runDispatch(readyStops.filter((x) => confirmedDateOf(x, next) === deliveryDate), lockList);
-    setNotice(`${s.apartment}: 대기 목록으로 돌아감 · 남은 곳으로 회전 다시 짬`);
+    setNotice(`${s.apartment}: 대기 목록으로 돌아감 · 남은 곳으로 운행 다시 짬`);
   }
 
   // 노선별 일정: 같은 기사의 2노선은 1노선이 돌아와 다시 실은 뒤 출발. 휴식은 범위 안에서 약속에 지장 없는 자리 (fleet.daySchedule)
+  // 창고 상차 시간 (열기 전 · 점심이면 기다림): 기다린 만큼 첫 구간이 길어진다 = 그만큼 늦게 출발한 것과 같다 (depots.ts depotTimes)
+  const depotWaitOf = (v: RoutedVehicle, dep: number) => depotTimes(dep, v.depotVisits, depotList, reloadMin);
   const tlOfRouted = (byId: Record<string, RoutedVehicle>) => (id: string, dep: number, spot: RestSpot | null) => {
     const v = byId[id];
-    return timeline(dep, v.legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30), v.stops.map((s) => stopById[s.stopId]?.timeWindow), spot);
+    const w = depotWaitOf(v, dep).wait;
+    const legs = w && v.legs.length ? [{ ...v.legs[0], durationMin: v.legs[0].durationMin + w }, ...v.legs.slice(1)] : v.legs;
+    return timeline(dep, legs, v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30), v.stops.map((s) => stopById[s.stopId]?.timeWindow), spot);
   };
   const sched = useMemo(() => {
     if (!routed) return {} as Record<string, TripSchedule>;
     const byId = Object.fromEntries(routed.map((v) => [v.id, v]));
     return daySchedule(routed, departMin, reloadMin, rest, tlOfRouted(byId), (id) => (byId[id].locked ? pinFrom(dayLocks, byId[id].truckId, byId[id].tripNo) : undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinFrom · tlOfRouted 는 dayLocks · office · stopById 로만 바뀐다
-  }, [routed, departMin, reloadMin, rest, stopById, dayLocks, office]);
-  // 고정 출발 시각에 못 나가는 회전 (앞 회전이 늦게 옴)
+  }, [routed, departMin, reloadMin, rest, stopById, dayLocks, office, depotList]);
+  // 고정 출발 시각에 못 나가는 운행 (앞 운행이 늦게 옴)
   const pinLate = useMemo(
     () => (routed ?? []).filter((v) => sched[v.id]?.pinned != null && sched[v.id].start > sched[v.id].pinned!).map((v) => ({ v, planned: sched[v.id].pinned!, can: sched[v.id].start })),
     [routed, sched],
   );
-  const departOf = useMemo(() => Object.fromEntries(Object.entries(sched).map(([id, x]) => [id, x.start])), [sched]);
+  // 출발 시각: 창고에서 기다리면 그만큼 늦게 (확정 때 저장하는 출발 시각은 sched.start 그대로)
+  const depotNotes = useMemo(() => {
+    const out: Record<string, ReturnType<typeof depotTimes>> = {};
+    for (const v of routed ?? []) if (sched[v.id]) out[v.id] = depotTimes(sched[v.id].start, v.depotVisits, depotList, reloadMin);
+    return out;
+  }, [routed, sched, depotList, reloadMin]);
+  const departOf = useMemo(() => Object.fromEntries(Object.entries(sched).map(([id, x]) => [id, x.start + (depotNotes[id]?.wait ?? 0)])), [sched, depotNotes]);
+  // 운행마다 창고에서 싣는 배달지 번호 (창고 id → 1부터. 품목 줄 창고대로). 운행 카드 '①② 싣기' · 기사 링크
+  const depotLoads = useMemo(() => {
+    const out: Record<string, Record<string, number[]>> = {};
+    for (const v of routed ?? []) {
+      const m: Record<string, number[]> = {};
+      v.stops.forEach((p, i) => {
+        const s = stopById[p.stopId];
+        if (s) for (const id of stopDepotIds(lineDepots, s, depotIdSet)) (m[id] ??= []).push(i + 1);
+      });
+      out[v.id] = m;
+    }
+    return out;
+  }, [routed, stopById, lineDepots, depotIdSet]);
+  // 운행마다 창고에서 실을 품목 글 (창고 id → '제설제 20kg × 100포'…). 기사 화면 '먼저 창고에서 싣기'
+  const depotItems = useMemo(() => {
+    const out: Record<string, Record<string, string[]>> = {};
+    for (const v of routed ?? [])
+      out[v.id] = tripLoadItems(
+        lineDepots,
+        v.stops.flatMap((p) => (stopById[p.stopId] ? [{ stop: stopById[p.stopId], pieceKg: p.pieceKg }] : [])),
+        depotIdSet,
+      );
+    return out;
+  }, [routed, stopById, lineDepots, depotIdSet]);
   const truckCount = routed ? new Set(routed.map((v) => v.truckId ?? v.id)).size : 0;
   // 약속 시간에 늦는 곳
   const lateStops = useMemo(() => {
@@ -2002,15 +2275,20 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     };
   }, [deliveryDate, hasRoutes]);
   const progress = routed ? progressOf(routed, links, stopById) : null;
-  // 기사님께 보낸 회전: 배차 결과에서 보이기만 하고 못 고친다 (잠금). 바뀌어서 다시 보내야 하는 회전은 고칠 수 있다
+  // 기사님께 보낸 운행: 배차 결과에서 보이기만 하고 못 고친다 (잠금). 바뀌어서 다시 보내야 하는 운행은 고칠 수 있다
   const sentIds = useMemo(
     () => new Set((routed ?? []).filter((v) => v.locked && sendStateOf(v, links, stopById).state === "sent").map((v) => v.id)),
     [routed, links, stopById],
   );
+  // 보낸 운행에 있는 곳 (납품 일정의 배차 목록에서 빼기 · 날짜 바꾸기를 막음)
+  const sentStopIds = useMemo(() => new Set((routed ?? []).filter((v) => sentIds.has(v.id)).flatMap((v) => v.stops.map((s) => s.stopId))), [routed, sentIds]);
 
-  // [확정 목록] 탭 아래 '다른 날짜': 오늘부터 확정 노선이 있는 날짜 (보냄 · 안 보냄은 DB 에서)
-  const [linkDates, setLinkDates] = useState<{ date: string; sent: number; toSend: number }[]>([]);
+  // 보낸 운행 수 (잠금 안내). 날짜별 값은 위 linkDates, 아래 효과가 DB 에서 읽음
   const sentCount = routed ? sentIds.size : (linkDates.find((x) => x.date === deliveryDate)?.sent ?? 0);
+  // 기사님께 보낸 운행에 있는 곳 (배차 결과가 없으면 확정 운행으로 어림)
+  const sentOf = (s: Stop) => (routed ? sentStopIds.has(s.id) : sentCount > 0 && !!lockOfStop(dayLocks, s));
+  // 이 날 목록이 모두 보낸 곳이면 배차 계획으로 갈 것이 없다 (새 곳을 넣으면 다시 열림)
+  const allSent = chosen.length > 0 && datedIssueStops.length === 0 && chosen.every(sentOf);
   useEffect(() => {
     if (sending) return;
     let alive = true;
@@ -2022,6 +2300,11 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     };
   }, [sending, deliveryDate]);
 
+  // 날짜 달력 색: 확정 운행이 있거나 링크를 보낸 날 = 확정된 배차, 다 끝남 = 배송 완료, 지난 날짜인데 안 끝남 = 빨강
+  const calMarks: Record<string, DayMark> = {};
+  for (const d of Object.keys(locks)) if (locks[d]?.length) calMarks[d] = d < today ? "late" : "locked";
+  for (const x of linkDates) calMarks[x.date] = x.ended ? "ended" : x.date < today ? "late" : "locked";
+
   /** [남은 노선 확정하기]: 확정 안 한 노선을 모두 확정 */
   function lockAll() {
     if (!routed) return;
@@ -2031,13 +2314,13 @@ ${tripNames} 확정을 풀고 다시 짤까요?
   /** [확정 목록] 카톡용 링크 복사: 링크가 없거나 노선이 바뀌었으면 링크를 만들고(발송은 안 함) 토큰을 돌려준다 */
   async function linkFor(v: RoutedVehicle): Promise<string | null> {
     if (flaggedInRoute.some((x) => x.tripId === v.id)) {
-      window.alert("일정이 바뀐 곳이 있어 링크를 만들 수 없습니다. 배차 결과에서 [회전에서 빼기] 또는 [그대로 두기]를 먼저 누르세요.");
+      window.alert("일정이 바뀐 곳이 있어 링크를 만들 수 없습니다. 배차 결과에서 [운행에서 빼기] 또는 [그대로 두기]를 먼저 누르세요.");
       return null;
     }
     const { state, link } = sendStateOf(v, links, stopById);
     if (state === "sent" && link) return link.token;
     if (state === "changed" && link?.departed) {
-      window.alert("기사님이 이미 출발한 회전이라 링크를 바꾸지 않습니다. 관리자 모드에서 바뀐 곳만 [빼기] 하세요.");
+      window.alert("기사님이 이미 출발한 운행이라 링크를 바꾸지 않습니다. 관리자 모드에서 바뀐 곳만 [빼기] 하세요.");
       return link.token;
     }
     if (!v.truckId || !drivers.some((d) => d.id === v.truckId)) {
@@ -2046,7 +2329,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     }
     setSending(true);
     try {
-      const r = await makeDriverLink(linkInput(v, stopById, deliveryDate, departOf[v.id] ?? departMin, v.truckId, lateOkOf, sched[v.id]?.spot ?? null), state === "changed", mode);
+      const r = await makeDriverLink(linkInput(v, stopById, deliveryDate, departOf[v.id] ?? departMin, v.truckId, lateOkOf, sched[v.id]?.spot ?? null, depotLoads[v.id], depotItems[v.id]), state === "changed", mode);
       if (!r.ok) {
         setError(`링크를 만들지 못했습니다: ${r.error}`);
         return null;
@@ -2062,8 +2345,8 @@ ${tripNames} 확정을 풀고 다시 짤까요?
   }
 
   /**
-   * 고정 출발 시각에 못 나가는 기사: 늦는 회전부터 출발 시각을 다시 계산해 새 값으로 고정하고,
-   * 그 회전을 이미 보냈으면 링크도 바꾼다 (같은 하루 링크라 카톡은 다시 안 보냄, 출발한 회전은 그대로)
+   * 고정 출발 시각에 못 나가는 기사: 늦는 운행부터 출발 시각을 다시 계산해 새 값으로 고정하고,
+   * 그 운행을 이미 보냈으면 링크도 바꾼다 (같은 하루 링크라 카톡은 다시 안 보냄, 출발한 운행은 그대로)
    */
   async function repin(truckId: string) {
     if (!routed) return;
@@ -2087,7 +2370,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       for (const v of mine) {
         const { link } = sendStateOf(v, links, stopById);
         if (!link || link.departed) continue;
-        const r = await makeDriverLink(linkInput(v, stopById, deliveryDate, free[v.id].start, truckId, lateOkOf, free[v.id].spot), true, mode);
+        const r = await makeDriverLink(linkInput(v, stopById, deliveryDate, free[v.id].start, truckId, lateOkOf, free[v.id].spot, depotLoads[v.id], depotItems[v.id]), true, mode);
         if (!r.ok) {
           setError(`기사님 화면을 바꾸지 못했습니다: ${r.error}`);
           break;
@@ -2101,7 +2384,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       setSending(false);
     }
     const name = mine[0]?.driverName ?? "";
-    setNotice(`${name}: 출발 시각 다시 계산 (${mine.map((v) => `${v.tripNo}회전 ${fromMinutes(free[v.id].start)}`).join(", ")})${moved ? " · 기사님 화면도 바꿈, 카톡은 다시 안 보내도 됩니다" : ""}`);
+    setNotice(`${name}: 출발 시각 다시 계산 (${mine.map((v) => `${v.tripNo}번째 운행 ${fromMinutes(free[v.id].start)}`).join(", ")})${moved ? " · 기사님 화면도 바꿈, 카톡은 다시 안 보내도 됩니다" : ""}`);
   }
 
   /** 기사 하루 링크 (그날 노선을 차례로 보여 줌). 못 만들면 null */
@@ -2121,33 +2404,72 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     const set = new Set<string>([...Object.keys(locks), ...linkDates.map((x) => x.date)].filter((d) => d >= today));
     return [...set].sort().map((d) => {
       const ln = linkDates.find((x) => x.date === d);
-      return { date: d, trips: (locks[d] ?? []).length, sent: ln?.sent ?? 0, total: ln ? ln.sent + ln.toSend : 0 };
+      // 끝: 보낸 운행이 다 끝났고(기사님 마지막 버튼 · 사무실 [배송 끝]) 안 보낸 운행이 없음
+      const done = !!ln && ln.sent > 0 && ln.toSend === 0 && ln.done >= ln.sent;
+      return { date: d, trips: (locks[d] ?? []).length, sent: ln?.sent ?? 0, total: ln ? ln.sent + ln.toSend : 0, done };
     });
   }, [locks, linkDates, today]);
   /** [확정 목록]에서 다른 날짜 보기 */
   function openSendDate(d: string) {
     if (d === deliveryDate) return;
+    pickedDone.current.add(d);
+    goSendDate(d);
+  }
+  function goSendDate(d: string) {
     askedSend.current = true;
     setDeliveryDate(d);
     resetResult();
   }
+  // 배송이 다 끝난 날짜로 [확정 목록]을 열면 다음 날짜를 먼저 보여 준다 (끝난 날짜를 직접 누르면 그대로)
+  const pickedDone = useRef(new Set<string>());
+  useEffect(() => {
+    if (tab !== "send" || pickedDone.current.has(deliveryDate)) return;
+    if (!confirmedDates.find((x) => x.date === deliveryDate)?.done) return;
+    const next = confirmedDates.find((x) => x.date > deliveryDate && !x.done);
+    if (next) goSendDate(next.date);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- goSendDate 는 날짜만 바꾼다
+  }, [tab, deliveryDate, confirmedDates]);
+  /** [배송 끝]: 기사님이 마지막 버튼을 안 눌렀을 때 사무실에서 남은 곳을 모두 완료로 */
+  async function finishTrip(token: string, label: string) {
+    if (!window.confirm(`${label}을(를) 배송 끝으로 처리할까요?
+
+· 아직 안 누른 곳은 모두 '완료'로 기록됩니다 (못 내린 곳이 있으면 관리자 모드에서 먼저 [못 내림]).
+· 고객 완료 문자는 보내지 않습니다.`)) return;
+    pickedDone.current.add(deliveryDate); // 끝내고 바로 다음 날짜로 넘어가지 않게
+    setSending(true);
+    try {
+      const r = await officeFinishAll(token);
+      if (!r.ok) return setError(`배송 끝으로 처리하지 못했습니다: ${r.error}`);
+      await reloadLinks();
+      setNotice(`${label}: 배송 끝으로 처리함`);
+    } finally {
+      setSending(false);
+    }
+  }
   /** [확정 취소]: 확정과 보낸 링크를 취소한다 (출발한 노선은 남김). 배송일(납품요청일)은 그대로 */
   async function cancelSend(truckId: string | null, label: string, fromTrip?: number) {
-    // 회전 하나: 같은 기사의 뒤 회전도 같이 풀린다 (확정은 앞에서부터)
-    const after = fromTrip != null && truckId ? dayLocks.filter((l) => l.truckId === truckId && l.tripNo > fromTrip).map((l) => `${l.tripNo}회전`) : [];
+    // 운행 하나: 같은 기사의 뒤 운행도 같이 풀린다 (확정은 앞에서부터)
+    const after = fromTrip != null && truckId ? dayLocks.filter((l) => l.truckId === truckId && l.tripNo > fromTrip).map((l) => `${l.tripNo}번째 운행`) : [];
     const ok = window.confirm(
       `${label} 확정을 취소할까요?${after.length ? `
-같은 기사님의 뒤 회전(${after.join(", ")})도 같이 취소됩니다.` : ""}
+같은 기사님의 뒤 운행(${after.join(", ")})도 같이 취소됩니다.` : ""}
 
-· 보낸 링크는 꺼지고, 기사님이 열면 '취소된 회전'이 보입니다.
-· 기사님이 이미 출발한 회전은 그대로 둡니다 (관리자 모드에서 처리).
+· 보낸 링크는 꺼지고, 기사님이 열면 '취소된 운행'이 보입니다.
+· 기사님이 이미 출발한 운행은 그대로 둡니다 (관리자 모드에서 처리).
 · 납품요청일(배송일)은 그대로라, 날짜 목록에서 이 날짜를 다시 짤 수 있습니다.`,
     );
     if (!ok) return;
+    await doCancel(truckId, fromTrip);
+  }
+  /** 확정 · 보낸 링크 취소 (묻지 않음). 출발한 운행은 남긴다. 성공하면 true */
+  async function doCancel(truckId: string | null, fromTrip?: number): Promise<boolean> {
     setSending(true);
     try {
       const r = await cancelConfirmed(deliveryDate, truckId, mode, fromTrip);
-      if (!r.ok) return setError(`확정을 취소하지 못했습니다: ${r.error}`);
+      if (!r.ok) {
+        setError(`확정을 취소하지 못했습니다: ${r.error}`);
+        return false;
+      }
       const s = await loadDeliveryStore().catch(() => null);
       if (s?.ok) {
         setLocks(s.store.locks);
@@ -2157,28 +2479,44 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       resetResult();
       autoResult.current = "";
       askedSend.current = true;
-      if (r.kept.length) window.alert(`이미 출발한 회전은 그대로 뒀습니다: ${r.kept.join(", ")}
+      if (r.kept.length) window.alert(`이미 출발한 운행은 그대로 뒀습니다: ${r.kept.join(", ")}
 관리자 모드에서 처리하세요.`);
+      return true;
     } finally {
       setSending(false);
     }
   }
+  /** [+ 넣기] 창 · [확정 풀고 다시 배차]: 넣고, 그날 확정 · 링크를 다 풀고, 배차 계획으로 */
+  async function addAndReplan(list: Stop[]) {
+    setAddAsk(null);
+    setDateFor(list, deliveryDate);
+    if (await doCancel(null)) {
+      setNotice(`${dayLabel(deliveryDate)} 확정을 풀었어요. 넣은 곳까지 합쳐 다시 짠 뒤 확정하고 링크를 다시 보내세요.`);
+      setTab("plan");
+    }
+  }
 
-  // 기사 순 → 1노선, 2노선 … (노선마다 한 쪽)
+  // 출고지시서: 기사 순 → 1번째 운행, 2번째 운행 … (운행마다 한 쪽)
+  function releaseHtml(vehicles: RoutedVehicle[], mail = false) {
+    const order = (v: RoutedVehicle) => {
+      const i = drivers.findIndex((d) => d.id === v.truckId);
+      return i < 0 ? drivers.length : i;
+    };
+    const sorted = [...vehicles].sort((a, b) => order(a) - order(b) || (a.driverName ?? "").localeCompare(b.driverName ?? "") || (a.tripNo ?? 0) - (b.tripNo ?? 0));
+    return releaseOrderHtml({ deliveryDate, weekday, departOf, spotOf: (id) => sched[id]?.spot ?? null, vehicles: sorted, stopById, vehicleNoOf: (truckId) => drivers.find((d) => d.id === truckId)?.vehicleNo, depotNoteOf, mail });
+  }
   function printReleaseOrders(vehicles: RoutedVehicle[]) {
     const w = window.open("", "_blank");
     if (!w) {
       setError("팝업이 차단됐습니다. 브라우저에서 이 사이트의 팝업을 허용해 주세요.");
       return;
     }
-    const order = (v: RoutedVehicle) => {
-      const i = drivers.findIndex((d) => d.id === v.truckId);
-      return i < 0 ? drivers.length : i;
-    };
-    const sorted = [...vehicles].sort((a, b) => order(a) - order(b) || (a.driverName ?? "").localeCompare(b.driverName ?? "") || (a.tripNo ?? 0) - (b.tripNo ?? 0));
-    w.document.write(releaseOrderHtml({ deliveryDate, weekday, departOf, spotOf: (id) => sched[id]?.spot ?? null, vehicles: sorted, stopById, vehicleNoOf: (truckId) => drivers.find((d) => d.id === truckId)?.vehicleNo }));
+    w.document.write(releaseHtml(vehicles));
     w.document.close();
   }
+  // [출고지시서 보내기] 창에 띄울 운행 (null 이면 닫힘)
+  const [releaseFor, setReleaseFor] = useState<RoutedVehicle[] | null>(null);
+  const closeRelease = useCallback(() => setReleaseFor(null), []);
 
   watchRef.current = { stops, routed, date: deliveryDate, locks };
   // 배차 결과에 남은 '일정 바뀜' 표시 (stopId → 무엇이 바뀌었나)
@@ -2206,8 +2544,8 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     const out = new Set(stopIds);
     await runDispatch(readyStops.filter((x) => !out.has(x.id) && confirmedDateOf(x, dates) === deliveryDate), lockList);
     dropFlags(stopIds);
-    setPopup((p) => (p ? { ...p, rows: p.rows.map((r) => (out.has(r.stopId) && r.inRoute ? { ...r, done: "회전에서 뺌" } : r)) } : p));
-    setNotice(`${stopIds.map((id) => stopById[id]?.apartment).join(", ")}: 회전에서 뺌 · 남은 곳으로 회전 다시 짬`);
+    setPopup((p) => (p ? { ...p, rows: p.rows.map((r) => (out.has(r.stopId) && r.inRoute ? { ...r, done: "운행에서 뺌" } : r)) } : p));
+    setNotice(`${stopIds.map((id) => stopById[id]?.apartment).join(", ")}: 운행에서 뺌 · 남은 곳으로 운행 다시 짬`);
   }
   // 다른 날짜의 확정 노선에 있던 곳: 그 노선 확정만 푼다 (그 날 화면에서 다시 짠다)
   function unlockOther(r: Affected) {
@@ -2222,7 +2560,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
   }
   function keepFlag(stopId: string) {
     const apt = stopById[stopId]?.apartment ?? "";
-    if (!window.confirm(`${apt}을(를) 바뀐 일정과 상관없이 이 회전에 그대로 둘까요?`)) return;
+    if (!window.confirm(`${apt}을(를) 바뀐 일정과 상관없이 이 운행에 그대로 둘까요?`)) return;
     dropFlags([stopId]);
   }
 
@@ -2300,6 +2638,16 @@ ${tripNames} 확정을 풀고 다시 짤까요?
 
   return (
     <div className="flex flex-col gap-4">
+      {releaseFor && (
+        <ReleaseDialog
+          trips={releaseFor.length}
+          realSend={realSend}
+          mailFrom={mailFrom}
+          onClose={closeRelease}
+          onPrint={() => printReleaseOrders(releaseFor)}
+          onMail={(to) => mailReleaseOrder(to, `[출고지시서] ${deliveryDate} (${weekday}) · 운행 ${releaseFor.length}개`, releaseHtml(releaseFor, true))}
+        />
+      )}
       {moved && (
         <div className="fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl bg-ink px-4 py-2.5 text-[13px] text-white shadow-lg" role="status">
           <span>
@@ -2340,7 +2688,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 let where: string | null = null;
                 for (const v of routed ?? []) {
                   const i = st ? v.stops.findIndex((x) => x.stopId === st.id) : -1;
-                  if (i >= 0) where = `${v.driverName ?? tripLabel(v.id)} ${v.tripNo ?? 1}회전 ${i + 1}번째`;
+                  if (i >= 0) where = `${v.driverName ?? tripLabel(v.id)} ${v.tripNo ?? 1}번째 운행의 ${i + 1}번째 곳`;
                 }
                 const pull = list.some(mustPull);
                 return (
@@ -2361,7 +2709,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                               void pullOut([st.id]);
                             }}
                           >
-                            회전에서 빼기
+                            운행에서 빼기
                           </button>
                         )}
                         <button type="button" className={btn.small} disabled={changesBusy} onClick={() => void ackChanges(list.map((c) => c.id))}>
@@ -2402,6 +2750,51 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           </button>
         </div>
       )}
+      {addAsk && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="확정된 날에 넣기" onClick={() => setAddAsk(null)}>
+          <div className="w-full max-w-[540px] rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-[17px] font-bold text-ink">{dayLabel(deliveryDate)}은 이미 확정됐어요</h2>
+            <p className="mt-1 text-[13.5px] text-muted">
+              <b className="text-ink">{addAsk.map((s) => s.apartment).join(", ")}</b>을(를) 어떻게 넣을까요?
+            </p>
+            {(() => {
+              const departed = links.filter((l) => l.departed).length;
+              const card =
+                "flex flex-col items-start gap-1.5 rounded-xl border-2 p-4 text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-45";
+              return (
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    className={`${card} border-brand-navy bg-[#f4f6fc] hover:bg-[#e9edf8]`}
+                    onClick={() => {
+                      setDateFor(addAsk, deliveryDate);
+                      setAddAsk(null);
+                    }}
+                  >
+                    <span className="text-[22px] leading-none">➕</span>
+                    <span className="text-[15px] font-bold text-brand-navy">새 운행으로 따로</span>
+                    <span className="text-[12.5px] leading-snug text-muted">보낸 운행은 그대로 두고 이 곳만 새로 짜요</span>
+                    <span className="mt-auto pt-1 text-[11.5px] font-semibold text-[#1e7a3c]">추천</span>
+                  </button>
+                  <button type="button" className={`${card} border-line bg-white hover:border-brand-navy`} disabled={departed > 0 || sending} onClick={() => void addAndReplan(addAsk)}>
+                    <span className="text-[22px] leading-none">🔄</span>
+                    <span className="text-[15px] font-bold text-ink">확정 풀고 다시 짜기</span>
+                    <span className="text-[12.5px] leading-snug text-muted">넣은 곳까지 합쳐 처음부터 다시 짜요</span>
+                    <span className="mt-auto pt-1 text-[11.5px] font-semibold text-[#b42318]">
+                      {departed > 0 ? `출발한 운행이 ${departed}개 있어 못 해요` : "⚠ 기사님께 보낸 일정이 취소돼요"}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+            <div className="mt-4 flex justify-end">
+              <button type="button" className="cursor-pointer rounded-md px-3 py-1.5 text-[13px] font-semibold text-muted hover:bg-canvas hover:text-ink" onClick={() => setAddAsk(null)}>
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {popup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="이미 배차된 건이 바뀜">
           <div className="w-full max-w-[560px] rounded-xl bg-white p-5 shadow-xl">
@@ -2417,28 +2810,28 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                     <span className={badge.ok}>{r.done}</span>
                   ) : r.dateMoved && r.inRoute ? (
                     <button type="button" className={btn.primary} disabled={editing} onClick={() => void pullOut([r.stopId])}>
-                      회전에서 빼기
+                      운행에서 빼기
                     </button>
                   ) : r.dateMoved && r.inLock ? (
                     <button type="button" className={btn.primary} onClick={() => unlockOther(r)}>
                       확정 풀기
                     </button>
                   ) : (
-                    <span className={badge.neutral}>회전은 그대로</span>
+                    <span className={badge.neutral}>운행은 그대로</span>
                   )}
                 </li>
               ))}
               {popup.links.map((l) => (
                 <li key={`${l.tripId}-${l.quoteNo}`} className="rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-3 py-2">
                   <b className="text-ink">{l.apt}</b> <span className="text-muted">· 기사 링크 보냄 ({md(l.date)} {l.driver})</span>
-                  <div className="text-[12.5px] text-ink">기사님 화면은 저절로 바뀌지 않습니다. 배차 결과 위 진행 줄에서 [바뀐 회전 다시 보내기]를 누르세요.</div>
+                  <div className="text-[12.5px] text-ink">기사님 화면은 저절로 바뀌지 않습니다. 배차 결과 위 진행 줄에서 [바뀐 운행 다시 보내기]를 누르세요.</div>
                 </li>
               ))}
             </ul>
             <div className="mt-4 flex justify-end gap-2">
               {popup.rows.filter((r) => r.dateMoved && r.inRoute && !r.done).length > 1 && (
                 <button type="button" className={btn.primary} disabled={editing} onClick={() => void pullOut(popup.rows.filter((r) => r.dateMoved && r.inRoute && !r.done).map((r) => r.stopId))}>
-                  모두 회전에서 빼기
+                  모두 운행에서 빼기
                 </button>
               )}
               <button
@@ -2511,7 +2904,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                     )}
                     <div className="mt-4 flex flex-wrap justify-end gap-2">
                       <button type="button" className={btn.secondary} onClick={() => setLateAsk(null)}>
-                        회전 다시 짜기
+                        운행 다시 짜기
                       </button>
                       {lateAsk.reason === null ? (
                         <button type="button" className={btn.secondary} onClick={() => setLateAsk({ ...lateAsk, reason: "" })}>
@@ -2620,27 +3013,10 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 다른 날짜 {otherTabs.length}
               </button>
             )}
-            {/* 달력: 메뉴의 [다른 날짜 고르기]로 연다 (안 보이는 날짜 칸, 날짜 글자 아래에 둔다) */}
-            <input
-              ref={datePick}
-              type="date"
-              tabIndex={-1}
-              aria-hidden
-              className="pointer-events-none absolute bottom-0 left-2 h-px w-px opacity-0"
-              value={deliveryDate}
-              min={today}
-              onChange={(e) => {
-                if (e.target.value) {
-                  setDeliveryDate(e.target.value);
-                  setError(null);
-                  resetResult();
-                }
-              }}
-            />
             {dateMenu && (
               <>
                 <span className="fixed inset-0 z-30" onClick={() => setDateMenu(false)} />
-                <span className="absolute top-full left-0 z-40 mt-1 flex w-[320px] flex-col rounded-xl border border-line bg-white p-1.5 text-[13px] shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
+                <span className="absolute top-full left-0 z-40 mt-1 flex w-[336px] flex-col rounded-xl border border-line bg-white p-1.5 text-[13px] shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
                   {otherTabs.length > 0 && <span className="px-3 pt-1 pb-1.5 text-[12px] font-semibold text-muted">목록이 있는 다른 날짜</span>}
                   {otherTabs.map((d) => {
                     return (
@@ -2681,26 +3057,31 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                   <button
                     type="button"
                     className="cursor-pointer rounded-lg px-3 py-2 text-left font-semibold text-brand-navy hover:bg-brand-sky-pale"
-                    onClick={() => {
-                      setDateMenu(false);
-                      try {
-                        datePick.current?.showPicker();
-                      } catch {
-                        // 달력을 못 여는 브라우저
-                      }
-                    }}
+                    aria-expanded={dateCal}
+                    onClick={() => setDateCal((o) => !o)}
                   >
-                    📅 다른 날짜 고르기…
+                    📅 다른 날짜 고르기 {dateCal ? "▴" : "▾"}
                   </button>
+                  {dateCal && (
+                    <span className="block px-2 pt-1 pb-2">
+                      <DayCalendar
+                        today={today}
+                        value={deliveryDate}
+                        minDate={today}
+                        marks={calMarks}
+                        onPick={(d) => {
+                          setDateMenu(false);
+                          setDeliveryDate(d);
+                          setError(null);
+                          resetResult();
+                        }}
+                      />
+                    </span>
+                  )}
                 </span>
               </>
             )}
           </span>
-          {sampleMode && (
-            <span className="rounded-md bg-[#fff4d6] px-2 py-0.5 text-[12.5px] font-bold text-[#8a5a00]" title={`샘플 모드 · 가짜 주문 ${SAMPLE_COUNT}곳. 여기서 한 일(배송일·확정·링크 등)은 샘플 기록에만 남습니다. 끄면 따로 보관되고 실제 기록으로 돌아갑니다`}>
-              샘플
-            </span>
-          )}
           {/* DB 불러오는 중일 때만 작게 (안 됨·저장 실패는 위쪽 빨간 줄) */}
           {dbState === "loading" && <span className={`order-last ${badge.neutral}`}>DB 불러오는 중</span>}
           {sheet && !loading && currentTab && statusBadge(currentTab) && (
@@ -2708,7 +3089,8 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           )}
           {sheet && !loading && dateExtra(deliveryDate)}
           {/* 불러오기 (배차 날짜 오른쪽): 이력관리 + 테스트용 샘플. 엑셀 올리기는 숨김 (EXCEL_UPLOAD) */}
-          {/* 버튼 묶음 (오른쪽 끝): [이력관리 새로고침 | ⋯] 붙은 버튼 하나 */}
+          {/* 버튼 묶음 (오른쪽 끝): [이력관리 새로고침 | ⋯] 붙은 버튼 하나. 납품 일정 탭에서만 (아직 안 불러왔으면 어느 탭이든) */}
+          {(tab === "list" || !sheet) && (
           <span className="ml-auto inline-flex h-9 items-stretch rounded-md border border-line bg-white">
           {sheet?.source === "excel" && excelFile ? (
             <span className="flex items-center gap-2 rounded-md bg-[#fff8e6] px-2.5 py-1 text-[13px] font-semibold text-[#8a5a00]" title={excelFile.name}>
@@ -2719,11 +3101,11 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             </span>
           ) : (
             <button type="button" className={`${segBtn} rounded-l-md last:rounded-r-md`} disabled={!deliveryDate || !!busy || geocoding} onClick={() => void onHistory()}>
-              ↻ {sampleMode ? "샘플 주문 새로고침" : !sheet ? "이력관리에서 불러오기" : "이력관리 새로고침"}
+              ↻ {!sheet ? "이력관리에서 불러오기" : "이력관리 새로고침"}
             </button>
           )}
           {/* [⋯]: 가끔 쓰는 것 (샘플 모드 · 처음부터 · 마지막 저장) */}
-          {(EXCEL_UPLOAD || sampleFeature || (draftFor === deliveryDate && (draftWho || routed))) && (
+          {(EXCEL_UPLOAD || (draftFor === deliveryDate && (draftWho || routed))) && (
             <span className="relative flex border-l border-line">
               <button type="button" className={`${segBtn} rounded-r-md px-3 text-[16px] leading-none`} aria-label="더 보기" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)}>
                 ⋯
@@ -2737,19 +3119,6 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                       // 메뉴는 파일을 고른 뒤에 닫는다 (누르자마자 닫으면 파일 칸이 사라져 올라가지 않음)
                       excelButton("엑셀 올리기 (.xlsx)", "w-full rounded-lg px-3 py-2 !items-start text-left font-semibold text-ink hover:bg-brand-sky-pale")
                     )}
-                    {sampleFeature && (
-                      <button
-                        type="button"
-                        className="cursor-pointer rounded-lg px-3 py-2 text-left font-semibold text-ink hover:bg-brand-sky-pale disabled:cursor-not-allowed disabled:opacity-40"
-                        disabled={!!busy || geocoding}
-                        onClick={() => {
-                          setMoreOpen(false);
-                          void toggleSample();
-                        }}
-                      >
-                        {sampleMode ? "샘플 모드 끄기" : "샘플 모드 켜기"}
-                      </button>
-                    )}
                     {draftFor === deliveryDate && (draftWho || routed) && (
                       <button
                         type="button"
@@ -2759,9 +3128,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                           setMoreOpen(false);
                           void restartDraft();
                         }}
-                        title="확정 안 한 회전과 설정을 지우고 처음부터 (확정 회전은 그대로)"
+                        title="확정 안 한 운행과 설정을 지우고 처음부터 (확정 운행은 그대로)"
                       >
-                        ↺ 처음부터 (확정 안 한 회전 지우기)
+                        ↺ 처음부터 (확정 안 한 운행 지우기)
                       </button>
                     )}
                     {draftFor === deliveryDate && draftWho && <span className="mt-1 border-t border-line-soft px-3 pt-2 pb-1 text-[12px] text-muted">{draftWho}</span>}
@@ -2779,6 +3148,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             </span>
           )}
           </span>
+          )}
           {/* 지금 자료 상태 (오른쪽 끝) */}
           {/* 합쳐 보기일 때만: 엑셀에서 더한 수 · 내용 다른 것 (이력관리/엑셀은 위 버튼이 이미 보여 줌) */}
           {sheet?.merge && (
@@ -2803,7 +3173,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         {error && <p className="mt-2 text-[13px] font-semibold text-[#b42318]">{error}</p>}
         {lockMissing.length > 0 && !routed && (
           <div className="mt-2 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-2.5 text-[13px] text-[#8f1d1d]">
-            <b>확정한 회전에 들어 있던 곳이 지금 이 날짜 목록에 없어서 배차 결과를 자동으로 만들지 않았습니다.</b>
+            <b>확정한 운행에 들어 있던 곳이 지금 이 날짜 목록에 없어서 배차 결과를 자동으로 만들지 않았습니다.</b>
             <ul className="mt-1 mb-2 list-disc pl-5">
               {lockMissing.map((x) => (
                 <li key={x}>{x}</li>
@@ -2816,7 +3186,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 className={btn.small}
                 disabled={!!busy}
                 onClick={() => {
-                  if (!window.confirm("없는 곳을 빼고 배차할까요? 그 곳이 들어 있던 회전은 확정이 풀립니다.")) return;
+                  if (!window.confirm("없는 곳을 빼고 배차할까요? 그 곳이 들어 있던 운행은 확정이 풀립니다.")) return;
                   void runDispatch(chosen, dayLocks, true);
                 }}
               >
@@ -2914,13 +3284,13 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             ))}
           </div>
 
-          {/* 확정할 때 고정한 출발 시각에 못 나가는 회전 (앞 회전이 늦게 옴): 기사마다 한 줄 */}
+          {/* 확정할 때 고정한 출발 시각에 못 나가는 운행 (앞 운행이 늦게 옴): 기사마다 한 줄 */}
           {pinLate.length > 0 && (
             <div className="flex flex-col gap-1.5 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-2.5 text-[13px] text-[#8f1d1d]">
               {[...new Map(pinLate.map((x) => [x.v.truckId ?? x.v.id, x])).values()].map(({ v, planned, can }) => (
                 <div key={v.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>
-                    ⚠ <b>{v.driverName} {v.tripNo}회전</b>: 정한 출발 {fromMinutes(planned)}에 못 나가요 ({(v.tripNo ?? 1) > 1 ? `앞 회전 끝나고 ${fromMinutes(can)}부터 가능` : `출발 시각 설정이 ${fromMinutes(can)}`})
+                    ⚠ <b>{v.driverName} {v.tripNo}번째 운행</b>: 정한 출발 {fromMinutes(planned)}에 못 나가요 ({(v.tripNo ?? 1) > 1 ? `앞 운행 끝나고 ${fromMinutes(can)}부터 가능` : `출발 시각 설정이 ${fromMinutes(can)}`})
                   </span>
                   <button type="button" className={`${btn.small} ml-auto`} disabled={sending || !v.truckId} onClick={() => void repin(v.truckId!)}>
                     다시 계산해서 기사님 화면 업데이트
@@ -2930,10 +3300,10 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             </div>
           )}
 
-          {/* 기사님께 보낸 회전이 있는 날짜: 다른 탭에서도 잠겨 있다는 것을 알린다 (창은 안 띄움) */}
+          {/* 기사님께 보낸 운행이 있는 날짜: 다른 탭에서도 잠겨 있다는 것을 알린다 (창은 안 띄움) */}
           {tab !== "send" && sentCount > 0 && (
             <p className="flex flex-wrap items-center gap-x-2 rounded-lg border border-[#fedf89] bg-[#fffaeb] px-4 py-2 text-[12.5px] text-[#b54708]">
-              🔒 기사님께 보낸 회전 {sentCount}개는 잠겨 있어요{tab === "result" || tab === "plan" ? " (보기만 되고 못 고침)" : ""}
+              🔒 기사님께 보낸 운행 {sentCount}개는 잠겨 있어요{tab === "result" || tab === "plan" ? " (보기만 되고 못 고침)" : ""}
               <button type="button" className="cursor-pointer font-semibold underline underline-offset-2" onClick={() => setTab("send")}>
                 확정 목록에서 보기 →
               </button>
@@ -2942,7 +3312,8 @@ ${tripNames} 확정을 풀고 다시 짤까요?
 
           {tab === "list" && !sheet && (
             <div className="rounded-xl border border-dashed border-line bg-white px-6 py-12 text-center text-[13px] leading-relaxed text-muted">
-              {busy || (dbState === "loading" && !autoLoaded.current) ? (
+              {/* 자동으로 불러오는 동안은 '불러오는 중'만. 두 번 다 실패했을 때만 직접 고르는 화면 */}
+              {busy || autoTries.current < 2 ? (
                 <b className="text-[14px] text-brand-navy">{dayLabel(deliveryDate)} 배차 · 이력관리에서 불러오는 중… {elapsed}</b>
               ) : (
                 <>
@@ -2960,16 +3331,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                         </>,
                         `${btn.secondary} px-5 py-3`,
                       )}
-                    {sampleFeature && !sampleMode && (
-                      <button type="button" className={`${btn.secondary} px-5 py-3`} disabled={!!busy} onClick={() => void toggleSample()}>
-                        샘플 모드 켜기
-                        <span className="block text-[11.5px] font-normal text-muted">테스트용 · 가짜 주문 {SAMPLE_COUNT}곳</span>
-                      </button>
-                    )}
                   </div>
                 </>
               )}
-              <div className="mt-4 text-faint">출발지: {DEPOT.name} ({DEPOT.address})</div>
             </div>
           )}
           {tab === "list" && sheet && (
@@ -2978,6 +3342,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 waiting={listLoading ? [] : waiting}
                 picked={listLoading ? [] : [...chosen, ...datedPending, ...datedIssueStops]}
                 pendingOf={pendingOf}
+                sentOf={sentOf}
                 date={deliveryDate}
                 dateLabel={dayLabel(deliveryDate)}
                 checks={checks}
@@ -2986,7 +3351,12 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 orderBasis={orderBasis}
                 locked={listLoading}
                 noDate={!deliveryDate}
-                onAdd={(list) => deliveryDate && setDateFor(list, deliveryDate)}
+                onAdd={(list) => {
+                  if (!deliveryDate) return;
+                  // 확정한 운행이 있는 날: 잠그지 않고 묻는다 (급한 주문). 새 운행으로 따로 / 확정 풀고 다시 배차 / 취소
+                  if (dayLocks.length > 0) return setAddAsk(list);
+                  setDateFor(list, deliveryDate);
+                }}
                 onRemove={(list) => setDateFor(list, null)}
                 onUnloadChange={setUnload}
                 onWindowChange={setWindow}
@@ -3002,7 +3372,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                     <button
                       type="button"
                       className={`${btn.primary} h-11 w-full rounded-lg text-[14px] shadow-[0_4px_12px_rgba(31,42,97,0.22)] disabled:shadow-none`}
-                      disabled={!deliveryDate || (chosen.length === 0 && datedIssueStops.length === 0) || geocoding}
+                      disabled={!deliveryDate || (chosen.length === 0 && datedIssueStops.length === 0) || geocoding || allSent}
                       onClick={() => {
                         // 확인 필요가 있으면 누를 때 알림: 그곳은 이번 배차 계획에서 빠진다
                         if (datedIssueStops.length > 0) {
@@ -3019,7 +3389,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                         openPlan();
                       }}
                     >
-                      {chosen.length || datedIssueStops.length ? `다음: 배차 계획 → (${chosen.length}곳 · ${formatKg(chosenKg)})` : "왼쪽에서 [+ 넣기]로 담으세요"}
+                      {allSent ? "🔒 모두 보낸 곳이에요 · 더 짜려면 왼쪽에서 [+ 넣기]" : chosen.length || datedIssueStops.length ? `다음: 배차 계획 → (${chosen.length}곳 · ${formatKg(chosenKg)})` : "왼쪽에서 [+ 넣기]로 담으세요"}
                     </button>
                   </div>
                 }
@@ -3048,6 +3418,17 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               )}
             </div>
           )}
+          {/* 도로 거리를 못 받으면 멈추지 않고 임시(직선 거리)로 짜고 알린다. [다시 받기]로 정확하게 다시 */}
+          {tab === "plan" && plan && travel && (!travel.live || !!travel.error) && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border-2 border-[#fcd34d] bg-[#fffbeb] px-4 py-2.5 text-[13.5px] text-[#92400e]">
+              <span>
+                ⚠️ 도로 거리를 못 받아 <b>임시로</b> 짰어요{travel.live ? "" : " (TMAP 키 없음)"}. 기사님께 보내기 전에 다시 받아 보세요.
+              </span>
+              <button type="button" className={`${btn.secondary} ml-auto`} disabled={!!travelProgress} onClick={() => void loadTravel(chosen, true)}>
+                {travelProgress ?? "다시 받기"}
+              </button>
+            </div>
+          )}
           {tab === "plan" && plan && (
             <PlanView
               plan={plan}
@@ -3058,12 +3439,12 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               distanceNote={
                 !travel ? null : travel.live ? (
                   <>
-                    <span title={`${travel.service}. 회전 묶기에 쓰는 도로 거리. 시간은 회전마다 TMAP 화물차 경로로 따로 받습니다`}>도로 거리 기준</span>
-                    {travel.failed > 0 && <span className={badge.differ}>{travel.failed}구간 직선 어림</span>}
+                    <span title={`${travel.service}. 운행 묶기에 쓰는 도로 거리. 시간은 운행마다 TMAP 화물차 경로로 따로 받습니다`}>도로 거리 기준</span>
+                    {travel.failed > 0 && <span className={badge.differ} title="이 구간은 도로 거리를 못 받아 직선 거리로 임시 계산">{travel.failed}구간 임시</span>}
                     {travel.error && <span className="text-[#b42318]">{travel.error}</span>}
                   </>
                 ) : (
-                  <span title="TMAP 키가 없어 직선 거리 × 1.5배로 어림">직선 거리 어림</span>
+                  <span title="TMAP 키가 없어 직선 거리로 임시 계산 (시간은 × 1.5배로 넉넉하게)">임시 (직선 거리)</span>
                 )
               }
               departTime={departTime}
@@ -3071,19 +3452,13 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 setDepartTime(x);
                 resetResult();
               }}
-              drivers={drivers}
-              onDriversChange={editDrivers}
-              areaToday={areaToday}
-              onAreaToday={(id, area) => {
-                setAreaToday((m) => {
-                  const next = { ...m };
-                  if (area == null) delete next[id];
-                  else next[id] = area;
-                  return next;
-                });
-                resetResult();
-              }}
+              drivers={dayDrivers}
+              onDriversChange={(next) => editDrivers(baseOf(next))}
               onAutoFit={autoFitDrivers}
+              driversPicked={driversPicked && !repicking}
+              pickedFromLast={pickedFromLast}
+              onConfirmPick={confirmPick}
+              onRepick={() => setRepicking(true)}
               maxStops={maxStops}
               onMaxStops={(n) => {
                 setMaxStops(n);
@@ -3097,6 +3472,26 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               tripsPerTruck={tripsPerTruck}
               onTripsPerTruck={(n) => {
                 setTripsPerTruck(n);
+                resetResult();
+              }}
+              tripsOf={tripsOf}
+              depots={depotList}
+              depotStops={chosen}
+              lineDepots={lineDepots}
+              depotLocked={(id) => {
+                const s = stopById[id];
+                return !!s && !!lockOfStop(dayLocks, s);
+              }}
+              depotMissing={depotMissing.length}
+              onLineDepots={pickLineDepots}
+              onDepotsChanged={() => setDepotsVer((v) => v + 1)}
+              onTripsOf={(id, n) => {
+                setTripsOf((prev) => {
+                  const next = { ...prev };
+                  if (n == null) delete next[id];
+                  else next[id] = n;
+                  return next;
+                });
                 resetResult();
               }}
               reloadMin={reloadMin}
@@ -3134,15 +3529,15 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               <h2 className="flex flex-wrap items-center gap-2 text-[16px] font-extrabold text-ink">
                 {dayLabel(deliveryDate)} 배차 결과
                 <span className={badge.info}>
-                  기사 {truckCount}명 · 회전 {routed.length}개
+                  기사 {truckCount}명 · 운행 {routed.length}개
                 </span>
-                {unassigned.length > 0 && <span className={badge.issue}>못 보낸 회전 {unassigned.length}개</span>}
+                {unassigned.length > 0 && <span className={badge.issue}>못 보낸 운행 {unassigned.length}개</span>}
                 {lateStops > 0 && <span className={badge.blocked}>희망 시간 못 맞춤 {lateStops}곳</span>}
                 <span className={badge.neutral}>{routeService}</span>
-                {routed.some((v) => v.error) && <span className={badge.differ}>일부 회전 길찾기 실패 → 직선 추정</span>}
+                {routed.some((v) => v.error) && <span className={badge.differ}>일부 운행 길찾기 실패 → 직선 추정</span>}
                 {saving && (saving.vehicles > 0 || saving.km > 0) && (
                   <span className={badge.ok} title="창고에서 먼 곳부터 채우는 기본 방식과 비교 (직선 거리 기준)">
-                    동선 최적화: 회전 {saving.vehicles}개 · {saving.km}km 줄임
+                    동선 최적화: 운행 {saving.vehicles}개 · {saving.km}km 줄임
                   </span>
                 )}
               </h2>
@@ -3152,7 +3547,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                     type="button"
                     className="cursor-pointer text-[12.5px] font-semibold text-muted underline-offset-2 hover:text-brand-navy hover:underline"
                     onClick={() => setOnlyLocked(!onlyLocked)}
-                    title="누르면 확정 회전만 보기 / 전체 보기"
+                    title="누르면 확정 운행만 보기 / 전체 보기"
                   >
                     {onlyLocked ? "전체 보기" : `확정 ${routed.filter((v) => v.locked).length}개만 보기`}
                   </button>
@@ -3161,9 +3556,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               </span>
               </div>
               {routed.some((v) => v.quota) && (
-                <p className="mb-3 rounded-lg border border-[#fedf89] bg-[#fffaeb] px-4 py-2 text-[12.5px] text-[#b54708]" title="TMAP 오늘 사용량이 다 떨어진 길찾기가 있어, 일부 회전은 남은 다른 TMAP 길찾기(순서 고정 · 화물차 기본 길 · 승용차 길)로 계산했습니다. 승용차 길이면 트럭이 못 가는 길이 섞였을 수 있어요.">
-                  TMAP 오늘 사용량 부족 → 회전 {routed.filter((v) => v.quota).length}개는 다른 길로 계산
-                  {routed.some((v) => v.source === "car") && " (승용차 길 표시된 회전은 트럭 길 확인)"}
+                <p className="mb-3 rounded-lg border border-[#fedf89] bg-[#fffaeb] px-4 py-2 text-[12.5px] text-[#b54708]" title="TMAP 오늘 사용량이 다 떨어진 길찾기가 있어, 일부 운행은 남은 다른 TMAP 길찾기(순서 고정 · 화물차 기본 길 · 승용차 길)로 계산했습니다. 승용차 길이면 트럭이 못 가는 길이 섞였을 수 있어요.">
+                  TMAP 오늘 사용량 부족 → 운행 {routed.filter((v) => v.quota).length}개는 다른 길로 계산
+                  {routed.some((v) => v.source === "car") && " (승용차 길 표시된 운행은 트럭 길 확인)"}
                 </p>
               )}
               {notice && (
@@ -3184,18 +3579,18 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                     return (
                       <div key={f.vid} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span>
-                          ⚠ <b>{v.driverName ? `${v.driverName} · ${v.tripNo}회전` : tripLabel(v.id)}</b> · {st?.apartment} {first && fromMinutes(first.arrive)} 도착 · 희망 {windowLabel(st?.timeWindow)} 넘음
+                          ⚠ <b>{v.driverName ? `${v.driverName} · ${v.tripNo}번째 운행` : tripLabel(v.id)}</b> · {st?.apartment} {first && fromMinutes(first.arrive)} 도착 · 희망 {windowLabel(st?.timeWindow)} 넘음
                           {f.late.length > 1 && ` 외 ${f.late.length - 1}곳`}
                         </span>
                         <span className="ml-auto flex items-center gap-2">
-                          {f.kind === "locked" && <span className="text-[12px]">확정한 회전{sent ? " · 링크 보냄 (다시 짜면 확정 목록에서 다시 보내야 함)" : ""}</span>}
+                          {f.kind === "locked" && <span className="text-[12px]">확정한 운행{sent ? " · 링크 보냄 (다시 짜면 확정 목록에서 다시 보내야 함)" : ""}</span>}
                           {f.kind === "reorder" && (
-                            <button type="button" className={btn.small} disabled={editing} onClick={() => replanTrip(v.id)} title="이 회전 순서만 바꾸면 희망 시간에 맞습니다 (다른 회전은 그대로)">
-                              이 회전 다시 짜기
+                            <button type="button" className={btn.small} disabled={editing} onClick={() => replanTrip(v.id)} title="이 운행 순서만 바꾸면 희망 시간에 맞습니다 (다른 운행은 그대로)">
+                              이 운행 다시 짜기
                             </button>
                           )}
                           {f.kind === "replan" && (
-                            <button type="button" className={btn.small} onClick={() => setTab("plan")} title="순서만으로는 안 맞습니다. 다른 기사·회전으로 옮겨야 합니다 (확정 회전은 그대로)">
+                            <button type="button" className={btn.small} onClick={() => setTab("plan")} title="순서만으로는 안 맞습니다. 다른 기사·운행으로 옮겨야 합니다 (확정 운행은 그대로)">
                               배차 계획에서 다시 짜기 →
                             </button>
                           )}
@@ -3208,7 +3603,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                       </div>
                     );
                   })}
-                  {fixes.length > 4 && <span className="text-[12px]">… 외 {fixes.length - 4}회전</span>}
+                  {fixes.length > 4 && <span className="text-[12px]">… 외 운행 {fixes.length - 4}개</span>}
                 </div>
               )}
               {addedDrivers > 0 && (
@@ -3218,18 +3613,18 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               )}
               {lockDropped > 0 && (
                 <p className="mb-3 rounded-lg border border-[#f5d48a] bg-[#fff8e6] px-4 py-2 text-[12.5px] text-[#8a5a00]">
-                  배송지가 빠져 확정을 푼 회전 {lockDropped}개
+                  배송지가 빠져 확정을 푼 운행 {lockDropped}개
                 </p>
               )}
               {unassigned.length > 0 && (
                 <div className="mb-3 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-3 text-[13px] text-[#8f1d1d]">
-                  <b>못 보낸 회전 {unassigned.length}개</b>
+                  <b>못 보낸 운행 {unassigned.length}개</b>
                   <ul className="mt-1.5 flex flex-col gap-1">
                     {unassigned.map((u) => (
                       <li key={u.tripId} className="flex flex-wrap items-center gap-2">
                         <span className={badge.blocked}>{u.reason}</span>
                         <span>
-                          {REGION_BY_ID[u.regionId]?.name} · {formatKg(u.loadKg)} · {u.stopIds.map((id) => stopById[id]?.apartment).join(", ")}
+                          {areaLabel(u.stopIds.map((id) => stopById[id]?.address ?? "")) || REGION_BY_ID[u.regionId]?.name} · {formatKg(u.loadKg)} · {u.stopIds.map((id) => stopById[id]?.apartment).join(", ")}
                         </span>
                       </li>
                     ))}
@@ -3237,8 +3632,12 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 </div>
               )}
               <ResultView
+                depots={depotList}
+                onDepotPick={(id, depotId) => routed && setRouted(routed.map((x) => (x.id === id ? { ...x, depotPick: depotId || undefined, edited: true } : x)))}
                 vehicles={routed}
                 stopById={stopById}
+                depotNotes={depotNotes}
+                depotLoads={depotLoads}
                 departOf={departOf}
                 sched={sched}
                 restRule={rest}
@@ -3255,7 +3654,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 onReassign={reassign}
                 onAddStop={addStop}
                 candidatesFor={candidatesFor}
-                drivers={drivers}
+                drivers={dayDrivers}
                 onlyLocked={onlyLocked}
                 sentIds={sentIds}
                 editing={editing}
@@ -3266,8 +3665,8 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               />
               {approved && (
                 <div className="mt-4 flex items-center justify-end">
-                  <button type="button" className={btn.small} onClick={() => setApproved(false)} title="보낸 회전을 고치면 [확정 목록]에서 다시 보낸다">
-                    회전 다시 고치기
+                  <button type="button" className={btn.small} onClick={() => setApproved(false)} title="보낸 운행을 고치면 [확정 목록]에서 다시 보낸다">
+                    운행 다시 고치기
                   </button>
                 </div>
               )}
@@ -3275,6 +3674,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           )}
           {tab === "send" && (
             <SendView
+              depots={depotList}
               date={deliveryDate}
               today={office?.today ?? today}
               company={office?.company ?? ""}
@@ -3290,9 +3690,10 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               confirmedDates={confirmedDates}
               onPickDate={openSendDate}
               onCancel={(truckId, label, fromTrip) => void cancelSend(truckId, label, fromTrip)}
+              onFinish={(token, label) => void finishTrip(token, label)}
               unlocked={(routed ?? []).filter((v) => !v.locked).length}
               blocked={flaggedInRoute.length}
-              onPrint={printReleaseOrders}
+              onPrint={setReleaseFor}
               onGoResult={() => setTab("result")}
               adminHref={`/quote/delivery/admin?date=${deliveryDate}`}
             />

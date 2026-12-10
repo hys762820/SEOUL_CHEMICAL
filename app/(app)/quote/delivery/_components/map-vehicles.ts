@@ -4,8 +4,8 @@ import type { MapVehicle } from "./kakao-map";
 import { VEHICLE_COLORS } from "./ui";
 
 /**
- * 지도에 그릴 회전들. 색은 전체 회전 순서(all)로 정해 배차 결과와 확정 목록에서 같은 회전이 같은 색이다.
- * 핀 번호: 기사 순서.회전 번호-들르는 순서 (예: 2.1-3 = 두 번째 기사 1회전 3번째 곳)
+ * 지도에 그릴 운행들. 색은 전체 운행 순서(all)로 정해 배차 결과와 확정 목록에서 같은 운행이 같은 색이다.
+ * 핀 번호: 기사 순서.운행 번호-들르는 순서 (예: 2.1-3 = 두 번째 기사 1번째 운행 3번째 곳)
  */
 export function mapVehiclesOf(all: RoutedVehicle[], show: RoutedVehicle[], stopById: Record<string, Stop>): MapVehicle[] {
   const driverNo: Record<string, number> = {};

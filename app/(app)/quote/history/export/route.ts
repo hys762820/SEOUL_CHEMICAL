@@ -6,6 +6,12 @@ import { filterReceipts, readFilters, receiptsSheet } from "../../_lib/history";
 import { loadAllReceipts } from "../../_lib/history-db";
 import { XLSX_TYPE, buildXlsx } from "../../_lib/xlsx";
 
+/** 내려받을 파일 이름: 한글 '접수내역_<견적번호 또는 날짜>.xlsx'(영문 대체 이름 함께) */
+function contentDisposition(suffix: string): string {
+  const korean = encodeURIComponent(`접수내역_${suffix}.xlsx`);
+  return `attachment; filename="receipts-${suffix}.xlsx"; filename*=UTF-8''${korean}`;
+}
+
 export async function GET(request: NextRequest) {
   if (!(await getAllowedUser())) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
 
@@ -26,7 +32,8 @@ export async function GET(request: NextRequest) {
       headers: {
         "content-type": XLSX_TYPE,
         // 접수 상세에서 한 건만 받으면 파일 이름에 견적번호를 붙인다(견적번호는 숫자와 '-'뿐).
-        "content-disposition": `attachment; filename="${ids.size === 1 && rows.length === 1 ? `receipt-${rows[0].quote_no.replace(/[^0-9A-Za-z-]/g, "")}` : `receipts-${today}`}.xlsx"`,
+        // filename* 은 한글 이름('접수내역_…'), filename 은 영문(옛 브라우저용)
+        "content-disposition": contentDisposition(ids.size === 1 && rows.length === 1 ? rows[0].quote_no.replace(/[^0-9A-Za-z-]/g, "") : today),
         "cache-control": "no-store",
       },
     });

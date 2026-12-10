@@ -21,6 +21,8 @@ export type LockedTrip = {
   stops: { keys: string[]; pieceKg: number; /** 약속을 못 지키는 줄 알고 [이대로 확정]한 이유 */ lateOk?: string }[];
   /** 확정할 때 고정한 출발 시각(분). 뒤에서 무엇을 고쳐도 안 바뀐다. 없으면(예전 확정) 화면이 계산 */
   startMin?: number;
+  /** 배차 결과에서 손으로 고른 출발 창고 id (없으면 품목 창고로 자동) */
+  depotPick?: string;
 };
 
 /** 날짜(YYYY-MM-DD) → 그날 확정한 노선 */
@@ -29,7 +31,7 @@ export type Locks = Record<string, LockedTrip[]>;
 export const isLocked = (list: LockedTrip[], truckId?: string, tripNo?: number) =>
   !!truckId && tripNo != null && list.some((l) => l.truckId === truckId && l.tripNo === tripNo);
 
-type AssignedTrip = PlannedVehicle & { truckId?: string; driverName?: string; capacityKg?: number; tripNo?: number };
+type AssignedTrip = PlannedVehicle & { truckId?: string; driverName?: string; capacityKg?: number; tripNo?: number; depotPick?: string };
 
 /** trip 과, 같은 기사의 앞 노선들을 확정한다. 이미 확정된 노선은 그대로 둔다. */
 /** lateOk: 배송지 id → [이대로 확정]한 이유 (약속을 못 지키는 곳). startOf: 지금 계산한 출발 시각 → 그 값으로 고정 */
@@ -53,6 +55,7 @@ export function lockTrip(
       regionId: v.regionId,
       stops: v.stops.map((s) => ({ keys: stopById[s.stopId] ? stopKeys(stopById[s.stopId]) : [], pieceKg: s.pieceKg, ...(lateOk[s.stopId] ? { lateOk: lateOk[s.stopId] } : {}) })),
       ...(startOf?.(v) != null ? { startMin: Math.round(startOf(v)!) } : {}),
+      ...(v.depotPick ? { depotPick: v.depotPick } : {}),
     });
   }
   return next.sort((a, b) => a.truckId.localeCompare(b.truckId) || a.tripNo - b.tripNo);
@@ -100,7 +103,7 @@ export function lockOfStop(list: LockedTrip[], s: Stop): LockedTrip | null {
 export function resolveLocks(
   list: LockedTrip[],
   stops: Stop[],
-): { trips: (PlannedVehicle & { truckId: string; driverName: string; capacityKg: number; tripNo: number })[]; kept: LockedTrip[]; dropped: number } {
+): { trips: (PlannedVehicle & { truckId: string; driverName: string; capacityKg: number; tripNo: number; depotPick?: string })[]; kept: LockedTrip[]; dropped: number } {
   const idOfKey = new Map<string, string>();
   for (const s of stops) for (const k of stopKeys(s)) idOfKey.set(k, s.id);
   const broken = new Map<string, number>(); // 기사 → 처음 깨진 노선 번호
@@ -120,6 +123,7 @@ export function resolveLocks(
       tripNo: l.tripNo,
       loadKg: l.stops.reduce((sum, x) => sum + x.pieceKg, 0),
       stops: l.stops.map((x) => ({ stopId: idOfKey.get(x.keys.find((k) => idOfKey.has(k))!)!, pieceKg: x.pieceKg })),
+      ...(l.depotPick ? { depotPick: l.depotPick } : {}),
     })),
     kept: keep,
     dropped: list.length - keep.length,

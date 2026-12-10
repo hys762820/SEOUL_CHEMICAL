@@ -13,6 +13,10 @@
 //   그 품목에는 부분 일치뿐이라 보고 그 품목 결과에서 뺀다. 조각에 검색어가 안 보이면(판단할 수 없음) 남긴다.
 //   그래서 걸린 품목이 모두 부분 일치인 문서만 빠지고, 진짜 일치가 하나라도 있으면 그 품목으로 남는다.
 //   2026-12-03 올해 이력 조회: 46건 중 6건이 모두 부분 일치.
+//   (2026-12-08, 70단계) 앞 글자가 한자 酸·化 이면 다른 물질 이름의 일부로 본다("硝酸尿素" 질산요소, "塩化…").
+//   그 밖의 한자(充塡·精製·粗·工業用·食品添加物 같은 꾸밈말)가 앞에 붙은 것은 우리 품목으로 건다("充塡グリセリン").
+//   뒤에 다른 물질을 만드는 말(脂肪酸·エステル·樹脂)이 바로 붙어도 부분 일치("グリセリン脂肪酸エステル").
+//   "尿素水溶液"처럼 품목 자체를 뜻하는 말은 그대로 남는다.
 
 import { ymd, type PoliteClient } from "../common";
 import type { OverseasDoc, OverseasSiteAdapter, SearchQuery } from "./types";
@@ -28,17 +32,19 @@ type Item = {
   sentences?: { text?: string }[];
 };
 
-/** 가타카나(長音 ー 포함, 中黒 ・ 제외) */
-const KATAKANA = /[ァ-ヺー-ヿ]/;
+/** 가타카나(長音 ー 포함, 中黒 ・ 제외) 또는 한자 酸·化(70단계): 검색어 앞에 바로 붙으면 다른 물질 이름의 일부. 다른 한자(꾸밈말)는 아님 */
+const KATAKANA = /[ァ-ヺー-ヿ酸化]/;
+/** 검색어 바로 뒤에 붙으면 다른 물질 이름(70단계) */
+const OTHER_SUBSTANCE_AFTER = /^(脂肪酸|エステル|樹脂)/;
 
-/** 문장 조각에서 검색어가 나온 자리마다 바로 앞이 가타카나이면 부분 일치. 한 자리라도 아니면 진짜 일치. 조각에 검색어가 없으면 null(판단 못 함). */
+/** 문장 조각에서 검색어가 나온 자리마다 바로 앞이 가타카나·酸·化이거나 바로 뒤가 다른 물질 말이면 부분 일치. 한 자리라도 아니면 진짜 일치. 조각에 검색어가 없으면 null(판단 못 함). */
 export function onlyPartialMatch(texts: string[], term: string): boolean | null {
   let seen = 0;
   for (const raw of texts) {
     const t = raw.replace(/<[^>]+>/g, "");
     for (let i = t.indexOf(term); i >= 0; i = t.indexOf(term, i + 1)) {
       seen += 1;
-      if (!KATAKANA.test(t[i - 1] ?? "")) return false;
+      if (!KATAKANA.test(t[i - 1] ?? "") && !OTHER_SUBSTANCE_AFTER.test(t.slice(i + term.length))) return false;
     }
   }
   return seen ? true : null;

@@ -7,6 +7,9 @@
 
 import { hsGoneAdvice } from "../_lib/hs-check";
 
+/** 76-2b: 새 HS 파일 안내 끝에 붙이는 말(메일 "확인할 것"도 같은 말, run-check.ts) */
+export const HS_UPLOAD_HINT = "받은 파일은 현재 적용 규제 탭 → HS 목록 파일에서 올려 주세요.";
+
 export type Banner = { key: string; text: string; href?: string; strong?: boolean };
 
 export function buildBanners(opts: {
@@ -16,8 +19,17 @@ export function buildBanners(opts: {
   now: Date;
   hsApiMissing?: { text: string; custom: boolean }[]; // text = "코드(번호. 품명)", custom = 추가 품목
   unwatchedLaws?: string[]; // 법령 이름
+  gazetteMissedFrom?: string | null; // 83단계: 60일을 넘게 관보를 받지 못한 첫날(gazette.ts loadGazetteGap)
 }): Banner[] {
   const banners: Banner[] = [];
+  if (opts.gazetteMissedFrom) {
+    const [, m, d] = opts.gazetteMissedFrom.split("-").map(Number);
+    banners.push({
+      key: "gazette-gap",
+      text: `관보를 ${m}월 ${d}일부터 받지 못했습니다. 매일 확인이 60일 넘게 멈춰 최근 60일 치만 다시 받았어요. 그 사이 관보 공고·예고는 원문에서 확인해 주세요.`,
+      strong: true,
+    });
+  }
   if (opts.hsApiMissing?.length) {
     banners.push({
       key: "hs-api-missing",
@@ -44,13 +56,16 @@ export function buildBanners(opts: {
   if (opts.newHsFileModified) {
     banners.push({
       key: "new-hs-file",
-      text: `새 HS부호 파일이 올라왔어요 (수정일 ${opts.newHsFileModified}). 목록을 갱신해 주세요.`,
+      // 76-2b: 누르면 공공데이터포털 받는 곳, 받은 파일은 현재 적용 규제 탭에서 올린다
+      text: `새 HS부호 파일이 올라왔어요 (수정일 ${opts.newHsFileModified}). ${HS_UPLOAD_HINT}`,
+      href: "https://www.data.go.kr/data/15049722/fileData.do",
     });
   }
   if (opts.newStdFileModified) {
     banners.push({
       key: "new-std-file",
-      text: `새 표준품명 파일이 올라왔어요 (수정일 ${opts.newStdFileModified}). 목록을 갱신해 주세요.`,
+      text: `새 표준품명 파일이 올라왔어요 (수정일 ${opts.newStdFileModified}). ${HS_UPLOAD_HINT}`,
+      href: "https://www.data.go.kr/data/15049721/fileData.do",
     });
   }
   const [year, month] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit" })
@@ -59,7 +74,7 @@ export function buildBanners(opts: {
   if (month === "01") {
     banners.push({
       key: "january",
-      text: "HS부호 개정 확인 시기예요. 새 HS부호 파일을 받아 목록을 갱신해 주세요.",
+      text: `HS부호 개정 확인 시기예요. 새 HS부호 파일이 나오면 ${HS_UPLOAD_HINT}`,
     });
     if (year === "2028") {
       banners.push({

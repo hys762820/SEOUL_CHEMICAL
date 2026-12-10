@@ -316,6 +316,55 @@ export async function saveJudgments(
   return saved;
 }
 
+/** AI 가 "관련 적음"으로 봐서 화면에서 빠진 기사 한 건 (품목·키워드 화면 "AI가 뺀 기사" 목록) */
+export type AiExcludedArticle = { link: string; title: string; press: string; publishedAt: string; reason: string };
+
+/** 직원이 "되돌리기"를 누른 기사에 남기는 이유 (다음 수집 때 AI 가 다시 판단하지 않는다: ai_relevant 가 채워져 있어서) */
+export const AI_RESTORED_REASON = "직원이 되돌림";
+
+/**
+ * AI 가 "관련 적음"으로 본 기사를 기사 날짜 최신순으로 읽는다 (최근 days 일, 같은 주소는 한 번만). (2026-12-07)
+ * AI_FILTER_MODE = "hide" 라 이 기사들은 뉴스 화면에 보이지 않는다. 필요한 기사가 잘못 빠졌는지 직원이 확인하고 되돌리게 한다.
+ */
+export async function listAiExcluded(days = 30, limit = 300): Promise<AiExcludedArticle[]> {
+  const since = new Date(Date.now() - days * DAY_MS).toISOString();
+  const { data, error } = await createSupabaseAdminClient()
+    .from(TABLE)
+    .select("link, title, translated_title, publisher, published_at, ai_reason")
+    .eq("ai_relevant", false)
+    .in("source", AI_SOURCES)
+    .gte("published_at", since)
+    .order("published_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(`AI가 뺀 기사 읽기 실패: ${error.message}`);
+  const seen = new Set<string>();
+  return (data ?? [])
+    .filter((r) => (seen.has(r.link as string) ? false : (seen.add(r.link as string), true)))
+    .map((r) => ({
+      link: r.link as string,
+      title: r.translated_title ? normalizeKoTitle(r.translated_title as string) : (r.title as string),
+      press: (r.publisher as string | null) ?? "",
+      publishedAt: (r.published_at as string | null) ?? "",
+      reason: (r.ai_reason as string | null) || "업무 관련이 적은 기사",
+    }));
+}
+
+/**
+ * AI 판단을 "관련 있음"으로 되돌린다 (같은 주소의 줄 모두). 뉴스 화면에 다시 보인다. 되돌린 줄 수를 돌려준다.
+ * 네이버 기사는 AI 판단 대상이 아니라 건드리지 않는다.
+ */
+export async function restoreAiJudgment(link: string): Promise<number> {
+  const { data, error } = await createSupabaseAdminClient()
+    .from(TABLE)
+    .update({ ai_relevant: true, ai_reason: AI_RESTORED_REASON })
+    .eq("link", link)
+    .eq("ai_relevant", false)
+    .in("source", AI_SOURCES)
+    .select("id");
+  if (error) throw new Error(`AI 판단 되돌리기 실패: ${error.message}`);
+  return data?.length ?? 0;
+}
+
 /** 같은 기사 찾기를 하는 묶음: 화면에서 한 목록으로 보이는 기사끼리만 비교한다 */
 export type StoryGroup = "해외" | "중국" | "국내";
 
@@ -352,5 +401,32 @@ export async function saveSameStory(checkedIds: number[], same: { id: number; sa
       .in("id", checkedIds.slice(i, i + 200))
       .in("source", AI_SOURCES);
     if (error) throw new Error(`같은 기사 찾기 표시 실패: ${error.message}`);
+  }
+}
+
+// ───────── 홈 "알아둘 소식" AI 순위 (news_home_picks, 2026-12-07) ─────────
+
+const HOME_PICKS = "news_home_picks";
+
+/** 홈 순위를 통째로 새것으로 바꾼다. 빈 목록이면 지우기만 한다 (화면은 규칙 순서로 보인다) */
+export async function saveHomePicks(rows: { link: string; rank: number; reason: string }[]): Promise<void> {
+  const db = createSupabaseAdminClient();
+  const { error: delError } = await db.from(HOME_PICKS).delete().gte("rank", 1);
+  if (delError) throw new Error(`홈 순위 지우기 실패: ${delError.message}`);
+  if (rows.length === 0) return;
+  const pickedAt = new Date().toISOString();
+  const { error } = await db.from(HOME_PICKS).insert(rows.map((r) => ({ ...r, picked_at: pickedAt })));
+  if (error) throw new Error(`홈 순위 저장 실패: ${error.message}`);
+}
+
+/** 홈 순위의 기사 주소를 1위부터 차례로. 못 읽으면 빈 목록 (화면은 규칙 순서로 보인다) */
+export async function loadHomeRanking(): Promise<string[]> {
+  try {
+    const { data, error } = await createSupabaseAdminClient().from(HOME_PICKS).select("link, rank").order("rank").limit(50);
+    if (error) throw error;
+    return (data ?? []).map((r) => r.link as string);
+  } catch (e) {
+    console.warn("[news] 홈 순위 읽기 실패:", e instanceof Error ? e.message : e);
+    return [];
   }
 }

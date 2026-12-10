@@ -31,25 +31,28 @@ export const OVERDUE_MIN = 30;
 /** 복귀 예정 + 30분이 지났는데 남은 곳이 있다 (기사님이 버튼을 안 눌렀거나 무슨 일이 있음) */
 export const isOverdue = (l: Pick<OfficeLinkView, "allDone" | "returnAt">, now: number) => !l.allDone && now > l.returnAt + OVERDUE_MIN * 60000;
 
-/** 이동 중 진행률: (지금 − 앞 곳 출발) / 구간 운전분, 0~95%. 구간 시간이 없으면 null */
-export function legPercent(now: number, leftAt: number, driveMin: number): number | null {
-  if (!(driveMin > 0)) return null;
-  return Math.max(0, Math.min(95, Math.round(((now - leftAt) / (driveMin * 60000)) * 100)));
-}
-
-/** 추정 위치 한 줄 */
+/**
+ * 지금 어디 한 줄 (관리자 모드 기사 머리줄, 출발 · 복귀 시각 옆에 붙는다).
+ * 출발 · 복귀 시각은 머리줄에 이미 있으므로 여기서는 안 적는다. 출발 전이면 빈 글자.
+ * 진행률(%)은 위치가 아니라 시간 어림이라 헷갈려서 안 보인다 (2026-12-08)
+ */
 export function whereText(l: LinkLike, now: number): string {
   if (isOverdue(l, now)) return `복귀 예정 ${hhmm(l.returnAt)} 지남 · ${l.departedAt == null ? "버튼 기록 없음" : "남은 곳 기록 없음"}`;
-  if (l.departedAt == null) return `출발 전 · ${hhmm(l.plannedStart)} 출발 예정`;
-  if (l.allDone) return now < l.returnAt ? `창고로 복귀 중 · ${hhmm(l.returnAt)} 예정` : "완료";
+  if (l.departedAt == null) return "";
+  if (l.allDone) return now < l.returnAt ? "창고로 돌아가는 중" : "완료";
   const i = l.stops.findIndex((s) => s.current);
   const s = l.stops[i];
   if (!s) return "완료";
-  if (s.status === "arrived") return `${s.apt}에 있음 (${hhmm(s.arrivedAt!)} 도착)`;
-  const prev = i > 0 ? l.stops[i - 1] : null;
-  const leftAt = prev ? (prev.doneAt ?? prev.failedAt ?? l.departedAt) : l.departedAt;
-  const pct = legPercent(now, leftAt, s.driveMin);
-  return `${prev ? prev.apt : "창고"} → ${s.apt} 이동 중${pct == null ? "" : ` · 약 ${pct}%`}${s.eta != null ? ` · ${hhmm(s.eta)} 예정` : ""}`;
+  if (s.status === "arrived") return `${s.apt} 하차 중 (${hhmm(s.arrivedAt!)} 도착)`;
+  return `${s.apt}${ro(s.apt)} 가는 중${s.eta != null ? ` · ${hhmm(s.eta)} 도착 예정` : ""}`;
+}
+
+/** 받침 없거나 ㄹ 받침이면 '로', 아니면 '으로' (한글이 아니면 '로') */
+function ro(word: string): string {
+  const c = word.trim().slice(-1).charCodeAt(0);
+  if (c < 0xac00 || c > 0xd7a3) return "로";
+  const jong = (c - 0xac00) % 28;
+  return jong === 0 || jong === 8 ? "로" : "으로";
 }
 
 /** 상태: 시간 지남 > 늦음 > 못 내림 > 자동 완료 > 정상 */

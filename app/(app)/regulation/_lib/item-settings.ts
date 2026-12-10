@@ -6,7 +6,7 @@
 // 빠진 코드의 줄은 is_active=false로 바꾼다("기준 다시 저장"). 이것은 규제 변경이 아니라서 regulation_changes에는 넣지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { HS_LIST, hsIndex } from "./hs-codes";
+import { hsIndex } from "./hs-codes";
 import type { HsList } from "./hs-codes";
 import type { HskCandidate, RegulationItem } from "./items";
 
@@ -124,19 +124,19 @@ export function alertsOffItemNos(settings: Map<number, ItemSetting>): Set<number
 }
 
 /**
- * 지금 조회할 코드 중 HS 목록(hs-codes.json)에 없는 것. 알림 꺼진 품목도 포함한다.
- * 파일은 품목들의 앞 6자리 아래 코드만 담는다. 파일에 그 6자리가 하나도 없으면(파일을 만든 뒤 더한 품목)
- * allCodes(HS부호 전체 목록 hs-codes-all.json 의 번호, hs-files.ts hsAllCodes)로 본다(2026-12-05 40단계: 전에는 UNI-PASS 매일 점검에 맡겼다).
- * allCodes 를 넘기지 않으면 그런 코드는 건너뛴다. 기본 28종은 모두 hs-codes.json 에 있어 결과가 같다.
+ * 지금 조회할 코드 중 HS 목록에 없는 것. 알림 꺼진 품목도 포함한다.
+ * list = 품목들의 앞 6자리 아래 코드(hs-codes.ts loadHsList, 76단계부터 DB 지금 판). 그 6자리가 list 에 하나도 없으면
+ * allCodes(지금 HS부호 목록에 있는 번호, hs-files.ts hsKnownCodes)로 본다(2026-12-05 40단계: 전에는 UNI-PASS 매일 점검에 맡겼다).
+ * allCodes 를 넘기지 않으면 그런 코드는 건너뛴다.
  */
 export function hsCodeIssues(
   settings: Map<number, ItemSetting>,
   items: readonly RegulationItem[],
-  list?: HsList,
+  list: HsList,
   allCodes?: Set<string>,
 ): { itemNo: number; nameKo: string; code: string }[] {
   const index = hsIndex(list);
-  const covered = new Set((list ?? HS_LIST).rows.map((r) => r.hs6));
+  const covered = new Set(list.rows.map((r) => r.hs6));
   const out: { itemNo: number; nameKo: string; code: string }[] = [];
   for (const item of items) {
     for (const code of activeCodes(item, settings.get(item.no))) {

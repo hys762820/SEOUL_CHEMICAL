@@ -2,6 +2,7 @@
 // 수집한 기사 제목을 Claude 에게 보여 주고 세 가지를 받는다.
 //   1) judge: 업무 관련 여부와 이유, 그리고 필요하면 한국어 번역 제목 (번역과 판단을 한 번의 요청으로 한다)
 //   2) findSameStory: 새 기사 가운데 이미 있는 기사와 같은 사건을 다룬 것
+//   3) rankHome: 홈 "알아둘 소식" 후보를 회사에 영향이 큰 순서로 (2026-12-07)
 // 네이버 기사는 약관상 AI 처리를 하면 안 되므로 절대 넣지 않는다. (부르는 쪽에서 막고, DB 에도 check 가 있다)
 
 /** 판단할 기사 하나 */
@@ -26,6 +27,18 @@ export type StoryItem = { id: number; title: string };
 /** 같은 기사 한 쌍: id 기사는 sameAs 기사와 같은 사건이다 (sameAs 가 먼저 저장된 기사) */
 export type SamePair = { id: number; sameAs: number };
 
+/** 홈 순위 매기기에 넣는 기사 하나 */
+export type RankInput = {
+  id: number;
+  /** 보여 줄 제목 (해외는 한국어 번역 제목 + 원문 제목) */
+  title: string;
+  /** 예: "해외 · Bne Intellinews · 12.06", "국내 정부 발표 · 산업통상부 · 12.01" */
+  meta: string;
+};
+
+/** 홈 순위 하나 (1위부터 차례로) */
+export type RankOutput = { id: number; reason: string };
+
 /** AI 에 쓴 비용 (달러) */
 export type AiCost = { usd: number };
 
@@ -36,4 +49,6 @@ export interface ArticleAi {
   judge(items: JudgeInput[], products: string[]): Promise<{ results: (JudgeOutput | null)[] } & AiCost>;
   /** 새 기사(fresh) 가운데 기존 기사(known) 또는 먼저 나온 새 기사와 같은 사건을 다룬 것을 찾는다 */
   findSameStory(fresh: StoryItem[], known: StoryItem[]): Promise<{ pairs: SamePair[] } & AiCost>;
+  /** 홈 후보 기사를 회사에 영향이 큰 순서로 돌려준다. 받은 id 만, 한 번씩. products 는 회사 품목 이름 */
+  rankHome(items: RankInput[], products: string[]): Promise<{ ranking: RankOutput[] } & AiCost>;
 }

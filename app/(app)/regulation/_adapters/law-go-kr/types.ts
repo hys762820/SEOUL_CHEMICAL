@@ -72,5 +72,6 @@ export type BodyText = { articles: string; addenda: string; tables: string };
 export type HistoryRange = {
   from?: string; // YYYY-MM-DD
   to?: string; // YYYY-MM-DD
+  promulgationNo?: string; // 공포번호(법령만, 53단계). 있으면 query 를 빈 글자로 둬도 된다
   maxPages?: number; // 기본 10 (페이지당 100줄)
 };

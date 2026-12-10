@@ -32,6 +32,8 @@ export const badge = {
   neutral: "rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-muted",
   issue: "rounded bg-[#fde8e8] px-1.5 py-0.5 text-[11.5px] font-bold text-[#b42318]",
   info: "rounded bg-brand-sky-pale px-1.5 py-0.5 text-[11.5px] font-bold text-brand-navy",
+  /** 지하·독차 (혼자 가는 운행): 진한 주황, 다른 표시와 안 겹치게 */
+  solo: "rounded bg-[#c2410c] px-1.5 py-0.5 text-[11.5px] font-bold text-white",
 };
 
 export const VEHICLE_COLORS = [
@@ -39,9 +41,9 @@ export const VEHICLE_COLORS = [
   "#5c940d", "#e8590c", "#3b5bdb", "#862e9c", "#087f5b", "#d6336c", "#495057",
 ];
 
-/** 05:00 ~ 18:00, 10분 단위 */
-export const DEPART_OPTIONS = Array.from({ length: (18 - 5) * 6 + 1 }, (_, i) => {
-  const t = 5 * 60 + i * 10;
+/** 첫 운행 출발 05:00 ~ 12:00, 30분 단위 (그 밖은 직접 입력) */
+export const DEPART_OPTIONS = Array.from({ length: (12 - 5) * 2 + 1 }, (_, i) => {
+  const t = 5 * 60 + i * 30;
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 });
 

@@ -235,7 +235,7 @@ export function HistoryFilters({
             type="search"
             aria-label="통합 검색"
             className={`${controlClass} w-full pl-9 ${stateClass(Boolean(values.q))}`}
-            placeholder="견적번호, 아파트명, 전화번호, 주소, 품목, 담당자"
+            placeholder="견적번호, 거래처명, 전화번호, 주소, 품목, 담당자"
             value={values.q ?? ""}
             onChange={(e) => change({ ...values, q: e.target.value }, 300)}
           />

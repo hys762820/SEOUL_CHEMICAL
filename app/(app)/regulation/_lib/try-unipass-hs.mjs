@@ -16,7 +16,7 @@ const { getUnipassHsAdapter } = await import("../_adapters/unipass-hs/index.ts")
 const { collectRetries } = await import("../_adapters/data-go-kr/common.ts");
 const { loadItemList } = await import("./item-list.ts");
 const { activeCodes, loadItemSettings } = await import("./item-settings.ts");
-const { HS_LIST, hsIndex } = await import("./hs-codes.ts");
+const { HS_LIST_JSON: HS_LIST, hsIndex } = await import("./hs-codes.ts"); // 76단계: 예전 시험 도구라 저장소 JSON 그대로
 const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
 
 const PAUSE_MS = 300;
@@ -34,7 +34,7 @@ for (const item of ITEMS) {
   }
 }
 const codes = [...byCode.keys()];
-const fileIndex = hsIndex();
+const fileIndex = hsIndex(HS_LIST);
 console.log(`대상 코드 ${codes.length}개 / HS부호 파일 ${HS_LIST.source} (포털 수정일 ${HS_LIST.sourceModified}, ${HS_LIST.rows.length}줄)`);
 
 // ---- 조회 ----

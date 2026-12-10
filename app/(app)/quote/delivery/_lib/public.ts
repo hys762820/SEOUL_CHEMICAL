@@ -45,7 +45,7 @@ export async function getDeliveryToday(): Promise<DeliveryToday> {
     db.from("quote_delivery_locks").select("truck_id, trip_no, driver_name, capacity_kg, region_id, stops").eq("delivery_date", date),
     db.from("quote_delivery_driver_links").select("token, trip_id, truck_id, route").eq("delivery_date", date),
   ]);
-  const locks: LockedTrip[] = must<LockRow[]>(lockRes, "확정 회전 읽기").map((r) => ({
+  const locks: LockedTrip[] = must<LockRow[]>(lockRes, "확정 운행 읽기").map((r) => ({
     truckId: r.truck_id,
     driverName: r.driver_name,
     capacityKg: r.capacity_kg,
@@ -53,7 +53,8 @@ export async function getDeliveryToday(): Promise<DeliveryToday> {
     regionId: r.region_id,
     stops: r.stops ?? [],
   }));
-  const links = must<LinkRow[]>(linkRes, "기사 링크 읽기");
+  // [임시] 관리자 모드 '🎲 샘플'의 시험 기사(preview-sample.ts)는 세지 않는다
+  const links = must<LinkRow[]>(linkRes, "기사 링크 읽기").filter((l) => l.truck_id !== "preview-sample-driver");
   const statuses = links.length
     ? must<StatusRow[]>(
         await db.from("quote_delivery_stop_status").select("token, done_at, failed_at, fail_reason").in("token", links.map((l) => l.token)),

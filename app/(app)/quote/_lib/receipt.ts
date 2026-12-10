@@ -2,7 +2,7 @@
 
 import { formatPhone, parseCount, parseDateInput, phoneDigits } from "./format";
 
-/** 회사 접수내역에서 쓰는 품목. 목록에 없는 것은 '직접입력'으로 적는다. */
+/** 회사 접수내역에서 쓰는 품목. 목록에 없는 것은 '직접입력'으로 적는다. 드롭다운은 가나다 순(한글 정렬, 2026-12-09 담당자 요청) */
 export const PRODUCTS = [
   "고체연료 젤타입 메탄올",
   "염화칼슘74 FLAKE",
@@ -12,7 +12,7 @@ export const PRODUCTS = [
   "저부식 노가노가",
   "제설용소금",
   "친환경제설제",
-];
+].sort((a, b) => a.localeCompare(b, "ko"));
 export const SPECS = ["20", "25", "톤백"];
 export const UNLOAD_METHODS = { manual: "수작업", forklift: "지게차", direct: "직상", parcel: "택배" } as const;
 export type UnloadMethod = keyof typeof UNLOAD_METHODS;
@@ -24,6 +24,11 @@ export function unloadValue(text: string): string {
 export function unloadLabel(value: string | null | undefined): string {
   return value ? (UNLOAD_METHODS[value as UnloadMethod] ?? value) : "";
 }
+/**
+ * 결제방식(2026-12-09 담당자 요청). 주로 계좌이체(발주 → 케미칼이 계산서 발행 → 아파트에 청구 → 아파트가 케미칼 통장으로 계좌이체),
+ * 가끔 카드 결제(네이버 등). 다른 말도 직접 적을 수 있다. 새 접수는 계좌이체가 기본.
+ */
+export const PAYMENT_METHODS = ["계좌이체", "카드 결제"] as const;
 /** 결제일 칸에서 제안하는 값. 다른 말도 직접 적을 수 있다. */
 export const PAYMENT_SUGGESTIONS = ["말일", "10일", "25일", "10일, 25일", "10일, 말일", "선결제", "납품후 바로 입금"];
 /** 정수 칸에 넣을 수 있는 가장 큰 값 */
@@ -63,6 +68,8 @@ export type ReceiptInput = CustomerFields & {
   floorInfo: string;
   undergroundTruckFee: string;
   deliveryFee: string;
+  /** 결제방식: PAYMENT_METHODS 중 하나 또는 직접 적은 말 */
+  paymentMethod: string;
   paymentTerms: string;
   specialNote: string;
   memo: string;
@@ -70,6 +77,31 @@ export type ReceiptInput = CustomerFields & {
   orderDate?: string;
   items: ItemInput[];
 };
+
+/**
+ * 구(시 아래)를 시/군/구 칸에 합친다(2026-12-09 담당자 요청: 화면에서 '구' 칸을 없앰). "성남시" + "분당구" → "성남시 분당구".
+ * 예전 접수 · 거래처 · 임시저장을 불러올 때 쓴다. 저장할 때 구 열은 빈 글자로 보내 거래처의 예전 구 값도 지운다(두 번 붙지 않게).
+ */
+export function mergeDistrict<T extends { sigungu: string; district: string }>(fields: T): T {
+  const district = (fields.district ?? "").trim();
+  if (!district) return fields;
+  const sigungu = fields.sigungu.trim();
+  return { ...fields, sigungu: sigungu.endsWith(district) ? sigungu : [sigungu, district].filter(Boolean).join(" "), district: "" };
+}
+
+/**
+ * 특이사항을 비고로 합친다(2026-12-09 담당자 요청: 특이사항 칸을 없애고 비고에 쓴다).
+ * 예전 접수 · 임시저장에 특이사항이 있으면 비고 앞에 " / "로 붙인다(비고의 다른 메모 · 임의단가 메모와 같은 구분).
+ * 접수 상세에서 저장하면 특이사항 열은 비고, 비고 열에 합친 글자가 들어간다.
+ */
+export function mergeSpecialIntoMemo<T extends { specialNote?: string; memo: string }>(input: T): T {
+  const special = (input.specialNote ?? "").trim();
+  if (!special) return input;
+  const memo = input.memo.trim();
+  // 비고에 같은 말이 이미 있으면(예: 둘 다 '없음') 한 번만
+  if (memo.split(" / ").some((part) => part.trim() === special)) return { ...input, specialNote: "", memo };
+  return { ...input, specialNote: "", memo: [special, memo].filter(Boolean).join(" / ") };
+}
 
 export const EMPTY_ITEM: ItemInput = {
   product: "",
@@ -97,6 +129,7 @@ export function emptyReceipt(today: string): ReceiptInput {
     floorInfo: "",
     undergroundTruckFee: "",
     deliveryFee: "",
+    paymentMethod: PAYMENT_METHODS[0],
     paymentTerms: "",
     specialNote: "",
     memo: "",
@@ -139,7 +172,7 @@ export function validateReceipt(
   const receiptDate = parseDateInput(input.receiptDate);
   if (!receiptDate) errors.receiptDate = "접수일을 확인하세요. 예: 2026-11-26";
 
-  if (!input.apartmentName.trim()) errors.apartmentName = "아파트명을 입력하세요.";
+  if (!input.apartmentName.trim()) errors.apartmentName = "거래처명을 입력하세요.";
   const orderDate = input.orderDate?.trim() ? parseDateInput(input.orderDate) : null;
   if (input.orderDate?.trim() && !orderDate) errors.orderDate = "발주일을 확인하세요. 예: 2026-12-04";
   const unloadMethod = unloadValue(input.unloadMethod.trim());
@@ -208,7 +241,8 @@ export function validateReceipt(
         email: text(input.email),
         sido: text(input.sido),
         sigungu: text(input.sigungu),
-        district: text(input.district),
+        // 구는 시/군/구에 합쳐 쓴다. 빈 글자로 보내 거래처의 예전 구 값을 지운다(null 이면 저장된 값이 남음)
+        district: text(input.district) ?? "",
         address_detail: text(input.addressDetail),
         is_quoted: input.isQuoted === true,
         // 발송하지 않은 접수는 발주 확정으로 저장하지 않는다.
@@ -217,6 +251,7 @@ export function validateReceipt(
         floor_info: text(input.floorInfo),
         underground_truck_fee: truckFee,
         delivery_fee: deliveryFee,
+        payment_method: text(input.paymentMethod ?? ""),
         payment_terms: text(input.paymentTerms),
         special_note: text(input.specialNote),
         memo: text(input.memo),

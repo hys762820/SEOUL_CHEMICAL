@@ -137,3 +137,36 @@
     transform: none;
   }
 }
+
+/* 눈 예보 눈사람: 바닥을 축으로 좌우로 살짝 흔들림(2026-12-08) */
+@keyframes home-snowman-sway {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+.home-snowman {
+  transform-origin: 50% 100%;
+  animation: home-snowman-sway 3s ease-in-out infinite;
+}
+/* 눈사람 둘레에 내리는 눈송이(계속 천천히, 2026-12-09 다시 넣음) */
+@keyframes home-snowman-flake {
+  0% { transform: translateY(-2px); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translateY(34px); opacity: 0; }
+}
+.home-snowman-flake {
+  opacity: 0;
+  animation: home-snowman-flake 3.6s linear infinite;
+}
+/* 눈사람 · 눈 예보 알림: 예시 화면을 켜면 은은하게 나타나 그 자리에 머문다(2026-12-09 담당자 요청) */
+@keyframes home-snow-in {
+  from { opacity: 0; transform: translateY(4px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.home-snow-in {
+  animation: home-snow-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-snowman { animation: none; }
+  .home-snow-in { animation-duration: 0.01s; }
+  .home-snowman-flake { animation: none; display: none; }
+}

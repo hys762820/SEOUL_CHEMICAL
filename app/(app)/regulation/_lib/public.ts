@@ -25,6 +25,7 @@ import { noticeState } from "./notice-view";
 import type { NoticeView } from "./notice-view";
 import { OVERSEAS_NEW_DAYS, loadOverseasSummary } from "./overseas-screen";
 import { SUMMARY_DAYS, loadLawView, loadSummary } from "./screen-data";
+import { DESIGNATION_OR, designationShort } from "./designation-view";
 
 // ---------- 1. 요약 카드 ----------
 
@@ -44,7 +45,10 @@ export type RegulationSummary = {
   failingSources: string[];
 };
 
-/** 규제 화면 맨 위 요약 카드 3개와 같은 숫자(최근 7일, 서울 날짜) */
+/**
+ * 홈 화면용 카드 3개(규제 변경·법령 변경·새 해외 문서, 최근 7일, 서울 날짜). 규제 화면 맨 위 카드(국내 변경·품목 분류 변경·새 해외 문서,
+ * 2026-12-07 51단계)와 나누는 방식이 다르다: 국내 변경 = 여기 규제 변경 + 법령 변경, 새 해외 문서는 같은 숫자.
+ */
 export async function getRegulationSummary(): Promise<RegulationSummary> {
   const db = createSupabaseAdminClient();
   const today = seoulDate(new Date());
@@ -141,6 +145,29 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
   if (adItems.size) {
     const li = { all: false, items: [...adItems].map(([no, nameKo]) => ({ no, nameKo })) };
     for (const n of notices.filter((x) => x.lawName === AD_GROUP_NAME)) pushNotice(n, li);
+  }
+
+  // 유해화학물질 지정 고시(2026-12-07, 50단계 3): 우리 품목 지정·해제 줄 중 시행일이 오늘 이후인 것(종류는 기존 "시행 예정")
+  const dz = await db
+    .from("regulation_changes")
+    .select("item_no, field, change_type, name_ko, effective_on")
+    .eq("source", "law")
+    .or(DESIGNATION_OR) // 73단계: 기준 변경 줄도 시행 예정에(값 모양은 그대로)
+    .gte("effective_on", today)
+    .limit(200);
+  for (const r of dz.data ?? []) {
+    if (r.item_no == null || !r.effective_on) continue;
+    const li = { all: false, items: [{ no: Number(r.item_no), nameKo: nameOf.get(Number(r.item_no)) ?? String(r.item_no) }] };
+    const date = String(r.effective_on).slice(0, 10);
+    const dDay = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+    out.push({
+      kind: "시행 예정",
+      name: `${designationShort(r.name_ko)} ${r.change_type === "삭제" ? "지정 해제" : r.change_type === "값 변경" ? "기준 변경" : "지정"}(${r.name_ko ?? ""})`,
+      items: itemsText(li),
+      date,
+      dDay,
+      href: viewHref(base, { tab: "changes", item: Number(r.item_no), period: "all", from: null, to: null }),
+    });
   }
 
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind, "ko") || a.name.localeCompare(b.name, "ko"));

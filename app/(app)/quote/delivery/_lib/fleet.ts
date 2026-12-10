@@ -1,17 +1,21 @@
 // 기사(차량)에게 노선(창고 출발 → 배송지 → 창고 복귀 한 번)을 나눠 준다.
 //
 // 회사는 지정된 기사님들에게 배차한다 (2차 미팅: 회사가 지정한 기사, 4.7톤·5톤).
-// - 기사마다 차 톤수(4.5 / 4.7 / 5톤)와 주 방면이 있다. 노선에 실은 양이 차 톤수보다 많으면 그 기사에게 줄 수 없다.
-// - 기사 1명은 하루 K노선까지 돈다 (1노선 → 창고 복귀 → 다시 싣고 2노선 …).
-// - 2노선부터는 복귀 마감 안에 돌아올 수 있어야 준다.
+// - 기사마다 차 톤수(4.5 / 4.7 / 5톤)가 있다. 노선에 실은 양이 차 톤수보다 많으면 그 기사에게 줄 수 없다.
+//   기사별 담당 지역은 없다 (3차 미팅: 사무실이 배치). 예전 '주 방면' 값은 읽기만 하고 쓰지 않는다.
+// - 기사 1명은 하루 K노선까지 돈다 (보통 1노선. 2노선이면 창고 복귀 → 다시 싣고 2노선). 마지막 노선 뒤에는 퇴근.
+// - 2노선부터는 마감 안에 마지막 하차를 끝낼 수 있어야 준다.
+//   마지막 운행 뒤 창고에 오지 않고 퇴근하므로, 그 운행의 마지막 하차가 마감 안에 끝나면 된다.
 // - 긴급은 기사가 모자랄 때만 본다 (assignTripsUrgentIfShort). 다 보낼 수 있으면 긴급을 따지지 않고
 //   효율대로 배정하고(그날 가는 건 같으니 시간은 전화로 맞춘다), 못 보내는 노선이 생기면 긴급이 없는 노선부터 남긴다.
-// - 같은 우선순위 안에서는 오래 걸리는 노선부터, 가장 일찍 끝나는 기사에게 준다. 주 방면이 맞는 기사를 먼저 고른다.
+// - 같은 우선순위 안에서는 오래 걸리는 노선부터 준다. 기사는 이 순서로 고른다:
+//   1) 약속 시간에 안 늦는 기사 (그런 기사가 있으면 그중에서만. 모두 늦으면 가장 덜 늦는 기사)
+//   2) 그중 기사님 (시즌 고정, 구분 미정 포함). 용달은 기사님이 못 할 때만 (회당 운임)
+//   3) 그중 가장 일찍 끝나는 기사 (큰 차를 작은 짐에 쓰거나 오래 기다리면 조금 늦은 것으로 친다)
 // - 약속 시간대가 있으면: 마감이 이른 노선부터 주고, 늦게 받는 곳(오후 등)이 있는 노선은 뒤로 미룬다.
-//   기사를 고를 때 약속에 늦는 기사·오래 기다려야 하는 기사는 뒤로 친다.
 // - 추천을 계산할 때는 기사를 필요한 만큼 늘려서, 몇 명이 필요한지 센다 (grow).
 
-import { planDay, type DayPlan, type Rest, type RestSpot, type Timeline } from "./dispatch";
+import { canCarry, planDay, type DayPlan, type Rest, type RestSpot, type Timeline } from "./dispatch";
 import type { PlannedVehicle } from "./types";
 
 export type Driver = {
@@ -20,12 +24,10 @@ export type Driver = {
   name: string;
   /** 차 톤수 (kg) */
   capacityKg: number;
-  /** 주 방면 (권역 id). 비어 있으면 어디든 */
+  /** 예전 '주 방면' (권역 id). 기사별 담당 지역이 없어(3차 미팅) 배차에 쓰지 않는다. 저장값 호환용 */
   regions: string[];
   /** 오늘 배차에 나오는지 */
   active: boolean;
-  /** 회사가 오늘만 정한 방면 (배차 계획에서 바꾼 것, 기사 정보에는 저장 안 함). 이 방면 노선을 이 기사에게 먼저 준다 */
-  areaToday?: boolean;
 } & DriverDetails;
 
 /**
@@ -44,35 +46,67 @@ export type DriverDetails = {
   totalKg?: number;
   /** 직영 / 용차 */
   employment?: "direct" | "contract";
-  /** 위치 수집 동의한 날 (YYYY-MM-DD) */
+  /** 위치 수집 동의한 날 (YYYY-MM-DD). 기사님이 기사 화면에서 [동의합니다]를 누르면 자동으로 들어간다 */
   locationConsentOn?: string;
+  /** 도착 위치 확인 켜짐 (동의한 날이 있어야 위치를 읽음 · place-check.ts) */
+  arriveCheck?: boolean;
   memo?: string;
 };
+
+/** 이 기사의 하루 최대 노선 수 (그날 따로 정했으면 그 값) */
+export const maxTripsOf = (rules: Pick<FleetRules, "tripsPerTruck" | "tripsOf">, id: string) => rules.tripsOf?.[id] ?? rules.tripsPerTruck;
 
 export type FleetRules = {
   /** 기사 1명 하루 최대 노선 수 */
   tripsPerTruck: number;
+  /** 그날만 기사마다 따로 정한 최대 노선 수 (기사 id → 수). 없으면 tripsPerTruck (배차 계획 '오늘 최대') */
+  tripsOf?: Record<string, number>;
   /** 노선 사이 창고에서 다시 싣는 시간(분) */
   reloadMin: number;
-  /** 이 시각(분)까지 창고에 돌아와야 한다 */
+  /** 이 시각(분)까지 창고에 돌아와야 한다 (용달은 마지막 하차를 끝내야 한다: 귀가) */
   endMin?: number;
   /** 기사 휴식 (하루 한 번, 범위 안에서 약속에 지장 없는 자리). 없으면 안 쉼. 쓰려면 opts.timelineOf 도 줘야 한다 */
   rest?: Rest | null;
 };
 
-type Truck = { id: string; name: string; capacityKg: number; regions: string[]; areaToday?: boolean; trips: string[]; endMin: number; vs: PlannedVehicle[]; prevBack?: number; restDone?: boolean; day?: DayPlan };
+type Truck = {
+  id: string;
+  name: string;
+  capacityKg: number;
+  regions: string[];
+  employment?: Driver["employment"];
+  trips: string[];
+  /** 마지막 운행이 창고에 돌아오는 시각 (다음 운행은 여기서 상차 뒤 출발) */
+  endMin: number;
+  /** 마지막 운행의 마지막 하차가 끝나는 시각. 용달은 여기서 귀가 */
+  doneMin?: number;
+  vs: PlannedVehicle[];
+  prevBack?: number;
+  restDone?: boolean;
+  day?: DayPlan;
+};
+
+/** 용달 (그때그때 불러 회당 운임). 기사님(시즌 고정 · 월 정산)보다 뒤에 배정한다 */
+export const isContract = (d: { employment?: Driver["employment"] }) => d.employment === "contract";
+/**
+ * 그날 일이 끝나는 시각 = 마지막 운행의 마지막 하차 끝.
+ * 기사님·용달 모두 마지막 운행 뒤 창고에 오지 않고 퇴근한다 (회사 답변 2026-12-09: 보통 1회 납품 뒤 퇴근)
+ */
+export const workEndOf = (k: { endMin: number; doneMin?: number }) => k.doneMin ?? k.endMin;
 
 export type Assignment = {
   trucks: Truck[];
   byTrip: Record<string, { truckId: string; name: string; capacityKg: number; tripNo: number }>;
   unassigned: { tripId: string; reason: string }[];
+  /** 기사에게 줬지만 약속 시간에 늦는 노선 (누구에게 줘도 늦어서) */
+  late: string[];
 };
 
 export const tonLabel = (kg: number) => `${Number((kg / 1000).toFixed(1))}톤`;
 
 export function assignTrips(
   trips: PlannedVehicle[],
-  drivers: Pick<Driver, "id" | "name" | "capacityKg" | "regions" | "areaToday">[],
+  drivers: Pick<Driver, "id" | "name" | "capacityKg" | "regions" | "employment">[],
   rules: FleetRules,
   opts: {
     departMin: number;
@@ -118,6 +152,7 @@ export function assignTrips(
 
   const byTrip: Assignment["byTrip"] = {};
   const unassigned: Assignment["unassigned"] = [];
+  const late: string[] = [];
   for (const { t } of order) {
     const days = new Map<Truck, DayPlan>();
     const dayOf = (k: Truck) => {
@@ -127,49 +162,70 @@ export function assignTrips(
     };
     const start = (k: Truck) => (withRest ? dayOf(k).starts[k.vs.length] : k.endMin + (k.trips.length > 0 ? rules.reloadMin : 0));
     const finish = (k: Truck) => (withRest ? dayOf(k).tls[k.vs.length].back : start(k) + opts.durationOf(t, start(k)));
+    // 이 운행의 마지막 하차 끝. 하차 시각을 모르면(timelineOf 없음) 창고 도착으로 본다
+    const lastDone = (k: Truck) => {
+      const leave = withRest ? dayOf(k).tls[k.vs.length].leave : opts.timelineOf?.(t, start(k), null).leave;
+      return leave?.length ? leave[leave.length - 1] : finish(k);
+    };
     // 첫 노선은 마감을 넘어도 준다 (안 그러면 먼 곳은 영영 못 간다). 2노선부터는 마감 안에 끝나야 한다.
-    const inTime = (k: Truck) => k.trips.length === 0 || rules.endMin == null || finish(k) <= rules.endMin;
-    const fits = (k: Truck) => k.capacityKg >= t.loadKg;
-    const free = trucks.filter((k) => fits(k) && k.trips.length < rules.tripsPerTruck && inTime(k));
-    // 가장 일찍 끝나는 기사. 주 방면이 맞으면 1시간 앞선 것으로 치고, 큰 차를 작은 짐에 쓰면 조금 늦은 것으로 친다.
-    // 약속 시간: 늦으면 1분에 3분, 기다리면 1분에 0.5분 늦게 끝나는 것으로 친다.
-    const windowPenalty = (k: Truck) => {
+    // 이 운행이 마지막이 되고 마지막 하차 뒤 퇴근하므로, 마지막 하차 끝이 마감 안이면 된다
+    const inTime = (k: Truck) => k.trips.length === 0 || rules.endMin == null || lastDone(k) <= rules.endMin;
+    // 실을 수 있는 기사: 톤수 안이 먼저, 없으면 한 곳만 싣는 운행은 10%까지 넘는 기사도 (경고는 화면에서)
+    const oneStop = t.stops.length === 1;
+    const fitsStrict = (k: Truck) => canCarry(k.capacityKg, t.loadKg);
+    const fits = (k: Truck) => canCarry(k.capacityKg, t.loadKg, oneStop);
+    const open = (k: Truck) => k.trips.length < maxTripsOf(rules, k.id) && inTime(k);
+    const strict = trucks.filter((k) => fitsStrict(k) && open(k));
+    const free = strict.length ? strict : trucks.filter((k) => fits(k) && open(k));
+    // 약속 시간: 이 기사에게 주면 늦는 시간·기다리는 시간 (분)
+    const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+    const windowOf = (k: Truck) => {
       if (withRest) {
         // 하루 전체 (쉬는 자리 때문에 앞 노선이 늦어지는 것까지)
         const d = dayOf(k);
-        const late = d.tls.reduce((n, x) => n + x.late.reduce((a, b) => a + b, 0), 0) - (k.day ? k.day.tls.reduce((n, x) => n + x.late.reduce((a, b) => a + b, 0), 0) : 0);
-        const wait = d.tls[k.vs.length].wait.reduce((a, b) => a + b, 0);
-        return late * 3 + wait * 0.5;
+        const late = d.tls.reduce((n, x) => n + sum(x.late), 0) - (k.day ? k.day.tls.reduce((n, x) => n + sum(x.late), 0) : 0);
+        return { late: Math.max(0, late), wait: sum(d.tls[k.vs.length].wait) };
       }
-      if (!opts.windowCost) return 0;
-      const c = opts.windowCost(t, start(k));
-      return c.late * 3 + c.wait * 0.5;
+      return opts.windowCost ? opts.windowCost(t, start(k)) : { late: 0, wait: 0 };
     };
-    // 회사가 오늘만 정한 방면이 맞으면 10시간 앞선 것으로 친다 (그 기사가 되는 한 꼭 그 기사에게)
-    const areaBonus = (k: Truck) => (k.regions.length > 0 && k.regions.includes(t.regionId) ? (k.areaToday ? 600 : 60) : k.regions.length === 0 ? 60 : 0);
-    const score = (k: Truck) => k.endMin - areaBonus(k) + (k.capacityKg - t.loadKg) / 100 + windowPenalty(k);
-    let pick: Truck | undefined = free.sort((x, y) => score(x) - score(y))[0];
-    if (!pick && opts.grow && opts.grow.capacityKg >= t.loadKg) {
-      pick = { id: `추가-${trucks.length + 1}`, name: `추가 기사 ${trucks.length - drivers.length + 1}`, capacityKg: opts.grow.capacityKg, regions: [], trips: [], endMin: opts.departMin, vs: [] };
-      trucks.push(pick);
+    // 가장 일찍 끝나는 기사. 큰 차를 작은 짐에 쓰면 조금 늦은 것으로 치고, 기다리면 1분에 0.5분, 늦으면 1분에 3분 늦게 끝나는 것으로 친다.
+    const score = (k: Truck) => {
+      const w = windowOf(k);
+      return k.endMin + (k.capacityKg - t.loadKg) / 100 + w.late * 3 + w.wait * 0.5;
+    };
+    // 1) 약속에 안 늦는 기사 (모두 늦으면 가장 덜 늦는 기사) → 2) 기사님 (용달은 뒤) → 3) 가장 일찍 끝나는 기사
+    const leastLate = Math.min(...free.map((k) => windowOf(k).late));
+    const pool1 = free.filter((k) => windowOf(k).late === leastLate);
+    const staff = pool1.filter((k) => !isContract(k));
+    const pool = staff.length ? staff : pool1;
+    let pick: Truck | undefined = pool.sort((x, y) => score(x) - score(y))[0];
+    // 추천 계산: 줄 기사가 없거나, 있어도 약속에 늦으면 새 기사(5톤)를 더해 본다
+    if (opts.grow && canCarry(opts.grow.capacityKg, t.loadKg, oneStop) && (!pick || windowOf(pick).late > 0)) {
+      const fresh: Truck = { id: `추가-${trucks.length + 1}`, name: `추가 기사 ${trucks.length - drivers.length + 1}`, capacityKg: opts.grow.capacityKg, regions: [], trips: [], endMin: opts.departMin, vs: [] };
+      if (!pick || windowOf(fresh).late < windowOf(pick).late) {
+        pick = fresh;
+        trucks.push(fresh);
+      }
     }
     if (!pick) {
       const anyFits = trucks.some(fits);
-      const busyByTime = trucks.some((k) => fits(k) && k.trips.length < rules.tripsPerTruck && !inTime(k));
+      const busyByTime = trucks.some((k) => fits(k) && k.trips.length < maxTripsOf(rules, k.id) && !inTime(k));
       unassigned.push({
         tripId: t.id,
         reason: !anyFits ? `${tonLabel(t.loadKg)}을 실을 차 없음` : busyByTime ? "마감 시각 안에 못 돌아옴" : "기사 부족",
       });
       continue;
     }
+    if (windowOf(pick).late > 0) late.push(t.id);
     const end = finish(pick);
+    pick.doneMin = lastDone(pick);
     if (withRest) pick.day = dayOf(pick);
     pick.vs.push(t);
     pick.trips.push(t.id);
     pick.endMin = end;
     byTrip[t.id] = { truckId: pick.id, name: pick.name, capacityKg: pick.capacityKg, tripNo: pick.trips.length };
   }
-  return { trucks, byTrip, unassigned };
+  return { trucks, byTrip, unassigned, late };
 }
 
 /**
@@ -220,7 +276,9 @@ export type TripSchedule = {
   issue: (NonNullable<DayPlan["issue"]> & { tripIds: string[] }) | null;
   /** 그 기사가 실제로 쉬는 시각 (분) */
   restFrom: number | null;
-  /** 확정할 때 고정한 출발 시각. start 가 이보다 늦으면 앞 회전이 늦게 와서 그 시각에 못 나감 */
+  /** 하루 마지막 노선 뒤 창고에서 쉼 (마지막 노선에만, 하루 끝 시각에는 안 셈) */
+  afterRest?: { from: number; to: number };
+  /** 확정할 때 고정한 출발 시각. start 가 이보다 늦으면 앞 운행이 늦게 와서 그 시각에 못 나감 */
   pinned?: number;
 };
 
@@ -276,6 +334,7 @@ export function daySchedule(
           depotRest: restIn && restIn.trip === i && restIn.afterStop === null ? { from: restIn.from, to: restIn.to } : null,
           issue: issue ? { ...(issue.kind === "promise" ? { ...issue, trip: issue.trip + list.indexOf(part[0]) } : issue), tripIds: ids } : null,
           restFrom: restIn ? restIn.from : null,
+          ...(d.rest && d.rest.trip === part.length && i === part.length - 1 && part === parts[parts.length - 1] ? { afterRest: { from: d.rest.from, to: d.rest.to } } : {}),
           ...(fixedOf?.(x.id) != null ? { pinned: fixedOf(x.id)! } : {}),
         };
       });
@@ -285,7 +344,7 @@ export function daySchedule(
     }
     // 점심 시각과 밀린 이유는 같은 기사 노선 모두에 같은 값으로
     const shared = list.map((x) => out[x.id].issue).find(Boolean) ?? null;
-    const restFrom = list.map((x) => out[x.id].restFrom).find((x) => x != null) ?? null;
+    const restFrom = list.map((x) => out[x.id].restFrom ?? out[x.id].afterRest?.from).find((x) => x != null) ?? null;
     for (const x of list) {
       if (!out[x.id].issue) out[x.id].issue = shared;
       out[x.id].restFrom = restFrom;
@@ -295,22 +354,25 @@ export function daySchedule(
 }
 
 /**
- * 기사들의 차 톤수에 맞춰 권역마다 한 노선 한도를 고른다.
+ * 기사들의 차 톤수에 맞춰 덩어리(근교 거리로 이어진 곳들, planVehicles 의 groupId)마다 한 노선 한도를 고른다.
  * 모두 5톤으로 짜면 4.5톤·4.7톤 차는 실을 노선이 없어 논다. 톤수별로 짠 배차(plans) 중에서,
- * 그날 실어 보낼 수 있는 양이 가장 많이 늘어나는 권역부터 작은 한도로 바꾼다.
+ * 그날 실어 보낼 수 있는 양이 가장 많이 늘어나는 덩어리부터 작은 한도로 바꾼다.
+ * 덩어리는 톤수와 상관없이 같은 곳들이라 덩어리마다 바꿔 끼워도 빠지거나 겹치는 곳이 없다.
  * (보낼 수 있는 양: 노선을 무거운 것부터, 그 노선을 실을 수 있는 가장 작은 차의 빈자리에 넣어 본 합)
  */
 export function chooseRegionPlans(
   plans: { capKg: number; vehicles: PlannedVehicle[] }[],
-  drivers: Pick<Driver, "capacityKg">[],
+  drivers: (Pick<Driver, "capacityKg"> & { id?: string })[],
   tripsPerTruck: number,
+  tripsOf?: Record<string, number>,
 ): { vehicles: PlannedVehicle[]; capOf: Record<string, number> } {
   const sorted = plans.slice().sort((a, b) => b.capKg - a.capKg);
   const base = sorted[0];
-  const regions = [...new Set(base.vehicles.map((v) => v.regionId))];
+  const keyOf = (v: PlannedVehicle) => v.groupId ?? v.regionId;
+  const regions = [...new Set(base.vehicles.map(keyOf))];
   const choice: Record<string, number> = Object.fromEntries(regions.map((r) => [r, base.capKg]));
-  const current = () => regions.flatMap((r) => sorted.find((p) => p.capKg === choice[r])!.vehicles.filter((v) => v.regionId === r));
-  const slots = drivers.flatMap((d) => Array.from({ length: tripsPerTruck }, () => d.capacityKg)).sort((a, b) => a - b);
+  const current = () => regions.flatMap((r) => sorted.find((p) => p.capKg === choice[r])!.vehicles.filter((v) => keyOf(v) === r));
+  const slots = drivers.flatMap((d) => Array.from({ length: (d.id ? tripsOf?.[d.id] : undefined) ?? tripsPerTruck }, () => d.capacityKg)).sort((a, b) => a - b);
   const deliverable = (list: PlannedVehicle[]) => {
     const free = slots.slice();
     let sum = 0;
@@ -347,41 +409,28 @@ export function chooseRegionPlans(
   return { vehicles: current().map((v, i) => ({ ...v, id: `t${i + 1}` })), capOf: choice };
 }
 
-/** 기본 기사 3명 (상담: 기사 3명 기준, 평택 / 서울 / 인천·김포 방면). 회사 기사 정보를 받으면 화면에서 바꾼다. */
+/** 기본 기사 3명 (3차 미팅: 기사 3명, 기사별 담당 지역 없음). 회사 기사 정보를 받으면 화면에서 바꾼다. */
 export const DEFAULT_DRIVERS: Driver[] = [
-  { id: "d1", name: "기사 1 (평택 방면)", capacityKg: 5000, regions: ["pyeongtaek", "suwon", "siheung"], active: true },
-  { id: "d2", name: "기사 2 (서울 방면)", capacityKg: 5000, regions: ["seoul-sw", "seoul-nw", "seoul-ne", "seoul-se"], active: true },
-  { id: "d3", name: "기사 3 (인천·김포 방면)", capacityKg: 5000, regions: ["incheon-s", "incheon-n"], active: true },
-];
-
-/** 주 방면 고르기에 쓰는 묶음 */
-export const AREA_GROUPS: { id: string; name: string; regions: string[] }[] = [
-  { id: "all", name: "어디든", regions: [] },
-  { id: "seoul", name: "서울", regions: ["seoul-sw", "seoul-nw", "seoul-ne", "seoul-se"] },
-  { id: "incheon", name: "인천·김포·부천", regions: ["incheon-s", "incheon-n"] },
-  { id: "south", name: "평택·수원·시흥 (경기 남부)", regions: ["pyeongtaek", "suwon", "siheung"] },
-  { id: "southeast", name: "성남·안양 (경기 동남)", regions: ["seongnam", "anyang"] },
-  { id: "north", name: "고양·의정부·남양주 (경기 북부)", regions: ["goyang", "uijeongbu", "namyangju"] },
-  { id: "far", name: "충청·강원 (원거리)", regions: ["far"] },
+  { id: "d1", name: "기사 1", capacityKg: 5000, regions: [], active: true },
+  { id: "d2", name: "기사 2", capacityKg: 5000, regions: [], active: true },
+  { id: "d3", name: "기사 3", capacityKg: 5000, regions: [], active: true },
 ];
 
 /**
  * 오늘 켤 기사 수를 need 명에 맞춘다.
- *  - 모자라면: 꺼진 정직원(·구분 미정) 기사를 켠다. 용달은 연락해 봐야 하므로 저절로 켜지 않는다.
+ *  - 모자라면: 꺼진 기사님(·구분 미정)를 켠다. 용달은 연락해 봐야 하므로 저절로 켜지 않는다.
  *    그래도 모자라면: 꺼진 용달이 있으면 그대로 두고(화면에 '용달 N명 더 필요'), 없으면 새 기사(5톤)를 더한다
- *  - 남으면: 용달부터, 그다음 오늘 권역과 주 방면이 덜 맞는 기사부터 끈다 (같으면 뒤 순서부터)
- * 기사 목록(이름·톤수·주 방면)은 그대로 두고 '오늘' 켜짐만 바꾼다.
+ *  - 남으면: 용달부터, 그다음 뒤 순서부터 끈다
+ * 기사 목록(이름·톤수)은 그대로 두고 '오늘' 켜짐만 바꾼다.
  */
-export function fitDrivers(drivers: Driver[], need: number, todayRegions: Iterable<string>): Driver[] {
-  const regions = new Set(todayRegions);
-  const hit = (d: Driver) => d.regions.filter((r) => regions.has(r)).length;
+export function fitDrivers(drivers: Driver[], need: number): Driver[] {
   const next = drivers.map((d) => ({ ...d }));
   const on = next.filter((d) => d.active);
   if (on.length > need) {
     const keep = new Set(
       on
         .map((d, i) => ({ d, i }))
-        .sort((a, b) => Number(isContract(a.d)) - Number(isContract(b.d)) || hit(b.d) - hit(a.d) || a.i - b.i)
+        .sort((a, b) => Number(isContract(a.d)) - Number(isContract(b.d)) || a.i - b.i)
         .slice(0, Math.max(0, need))
         .map((x) => x.d.id),
     );
@@ -389,12 +438,12 @@ export function fitDrivers(drivers: Driver[], need: number, todayRegions: Iterab
     return next;
   }
   let count = on.length;
-  // 꺼진 기사 중 정직원 → 구분 미정 순, 같으면 오늘 권역에 맞는 기사부터 켠다 (용달은 켜지 않음)
+  // 꺼진 기사 중 기사님 → 구분 미정 순, 같으면 앞 순서부터 켠다 (용달은 켜지 않음)
   const rank = (d: Driver) => (d.employment === "direct" ? 0 : 1);
   const off = next
     .map((d, i) => ({ d, i }))
     .filter((x) => !x.d.active && !isContract(x.d))
-    .sort((a, b) => rank(a.d) - rank(b.d) || hit(b.d) - hit(a.d) || a.i - b.i);
+    .sort((a, b) => rank(a.d) - rank(b.d) || a.i - b.i);
   for (const { d } of off) {
     if (count >= need) break;
     d.active = true;
@@ -411,7 +460,6 @@ export function fitDrivers(drivers: Driver[], need: number, todayRegions: Iterab
   return next;
 }
 
-const isContract = (d: Driver) => d.employment === "contract";
 
 /** 추천 인원보다 모자랄 때 연락해 볼 용달 기사 (꺼진 용달) */
 export function contractToCall(drivers: Driver[], need: number): { short: number; candidates: Driver[] } {

@@ -21,6 +21,12 @@ const FLAG: Record<FxCode, React.ReactNode> = {
         <rect key={y} y={y} width="24" height="1.23" fill="#c8102e" />
       ))}
       <rect width="10.4" height="8.6" fill="#1f3a93" />
+      {/* 별: 6개 줄과 5개 줄을 번갈아 9줄(작은 점으로). 2026-12-08 담당자 요청: 별이 없어 이상해 보임 */}
+      {Array.from({ length: 9 }, (_, row) =>
+        Array.from({ length: row % 2 === 0 ? 6 : 5 }, (_, col) => (
+          <circle key={`${row}-${col}`} cx={(row % 2 === 0 ? 0.87 : 1.73) + col * 1.73} cy={0.6 + row * 0.92} r="0.3" fill="#fff" />
+        )),
+      )}
     </>
   ),
   CNY: (

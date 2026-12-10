@@ -8,6 +8,11 @@ import { getSender, realSendEnabled } from "@/lib/adapters/sender";
 import { getTmapKey } from "../_adapters/route";
 import { tmapTruckLeg, truckSpecOf } from "../_adapters/route/tmap";
 import { coordOf } from "./driver-geo";
+import { estimateLeg } from "./dispatch";
+import { deleteOldPhotos, deletePhotosOf, photoCounts } from "./photo-db";
+import { freightOfHistory } from "./freight-db";
+import { openPlaceAlerts } from "./place-check-db";
+import { shareKey } from "./freight";
 import { truckSizeOf } from "./drivers";
 import { DEPOT } from "./regions";
 import type { LockedTrip } from "./locks";
@@ -27,7 +32,7 @@ import {
   type LinkStop,
   type MsgKind,
 } from "./driver-core";
-import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type NewLinkInput, type OfficeAlert, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
+import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -43,8 +48,12 @@ export type LinkRow = {
   expires_at: string;
   departed_at: string | null;
   version: number;
+  /** 기사님이 바꾼 순서 (seq 목록). 없으면 route 순서 */
+  stop_order?: number[] | null;
+  /** 순서가 바뀌어 마지막 곳이 달라졌을 때 창고 복귀 운전(분) */
+  back_drive_min?: number | null;
 };
-const LINK_COLUMNS = "token, delivery_date, trip_id, truck_id, driver_name, capacity_kg, planned_start, route, expires_at, departed_at, version";
+const LINK_COLUMNS = "token, delivery_date, trip_id, truck_id, driver_name, capacity_kg, planned_start, route, expires_at, departed_at, version, stop_order, back_drive_min";
 
 type StatusRow = {
   token: string;
@@ -63,6 +72,7 @@ type StatusRow = {
   late_alerted: boolean;
   unload_expected: number | null;
   sent: Partial<Record<MsgKind, number>> | null;
+  no_photo_reason?: string | null;
 };
 
 export type Loaded = { link: LinkRow; route: LinkRoute; samples: Record<string, number[]> };
@@ -89,7 +99,7 @@ const makeCtx = (now: number, samples: Record<string, number[]>): Ctx => ({
   fx: newEffects(),
 });
 
-function toRoute(link: LinkRow, rows: StatusRow[]): LinkRoute {
+function toRoute(link: LinkRow, rows: StatusRow[], photos?: Map<string, number>): LinkRoute {
   const bySeq = new Map(rows.map((r) => [r.seq, r]));
   const stops: LinkStop[] = link.route.stops.map((s) => {
     const r = bySeq.get(s.seq);
@@ -121,16 +131,28 @@ function toRoute(link: LinkRow, rows: StatusRow[]): LinkRoute {
       lateAlerted: r?.late_alerted ?? false,
       unloadExpected: r?.unload_expected ?? null,
       sent: r?.sent ?? {},
+      noPhotoReason: r?.no_photo_reason ?? null,
+      photos: photos?.get(`${link.token}|${s.seq}`) ?? 0,
     };
   });
+  // 기사님이 바꾼 순서 (빠진 seq 는 원래 자리 순서대로 뒤에)
+  const order = link.stop_order ?? [];
+  const pos = (seq: number) => {
+    const i = order.indexOf(seq);
+    return i < 0 ? order.length + seq : i;
+  };
+  if (order.length) stops.sort((a, b) => pos(a.seq) - pos(b.seq));
   return {
     driver: link.driver_name,
     ton: Number((link.capacity_kg / 1000).toFixed(1)),
     plannedStart: Date.parse(link.planned_start),
     departedAt: ms(link.departed_at),
-    backDriveMin: link.route.backDriveMin,
+    backDriveMin: link.back_drive_min ?? link.route.backDriveMin,
     rest: link.route.rest ?? null,
     stops,
+    plannedOrder: link.route.stops.map((s) => s.seq),
+    depotName: link.route.depot ? [link.route.depot.name, ...(link.route.pickups ?? []).map((p) => p.name)].join(" → ") : null,
+    loads: link.route.depot ? [link.route.depot, ...(link.route.pickups ?? [])].map((p) => ({ name: p.name, seqs: p.seqs })) : [],
   };
 }
 
@@ -151,10 +173,16 @@ const statusRow = (token: string, s: LinkStop): StatusRow => ({
   late_alerted: s.lateAlerted,
   unload_expected: s.unloadExpected,
   sent: s.sent,
+  no_photo_reason: s.noPhotoReason ?? null,
 });
 
 /** 저장할 상태가 바뀌었는지 비교하는 글자 */
-const stateKey = (r: LinkRoute) => JSON.stringify([r.departedAt, r.stops.map((s) => statusRow("", s))]);
+const stateKey = (r: LinkRoute) => JSON.stringify([r.departedAt, r.backDriveMin, r.stops.map((s) => statusRow("", s))]);
+/** 원래(route) 순서와 다르면 지금 순서, 같으면 null */
+const orderOf = (link: LinkRow, r: LinkRoute) => {
+  const now = r.stops.map((s) => s.seq);
+  return now.join() === link.route.stops.map((s) => s.seq).join() ? null : now;
+};
 
 async function loadSamples(db: Db, keys: { aptKey: string; place: string }[]): Promise<Record<string, number[]>> {
   const aptKeys = [...new Set(keys.map((k) => k.aptKey))];
@@ -177,7 +205,8 @@ async function loadMany(db: Db, links: LinkRow[]): Promise<Loaded[]> {
   if (!links.length) return [];
   const rows = must<StatusRow[]>(await db.from("quote_delivery_stop_status").select("*").in("token", links.map((l) => l.token)), "진행 읽기");
   const samples = await loadSamples(db, links.flatMap((l) => l.route.stops));
-  return links.map((link) => ({ link, route: toRoute(link, rows.filter((r) => r.token === link.token)), samples: structuredClone(samples) }));
+  const photos = await photoCounts(links.map((l) => l.token)).catch(() => new Map<string, number>());
+  return links.map((link) => ({ link, route: toRoute(link, rows.filter((r) => r.token === link.token), photos), samples: structuredClone(samples) }));
 }
 
 export async function loadLink(token: string): Promise<Loaded | null> {
@@ -229,6 +258,8 @@ type HistoryRow = {
   departed_at: string | null;
   finished_at: string;
   stops: HistoryStop[];
+  /** 이 운행 짐을 실은 창고 (출발지 여러 곳). 예전 기록 · 기본 창고면 null 일 수 있음 */
+  depot_name?: string | null;
 };
 
 /** 모든 곳이 완료·못 내림·빠짐이면 기록 한 줄, 아니면 null */
@@ -245,6 +276,7 @@ function historyRowOf(link: LinkRow, route: LinkRoute): HistoryRow | null {
     departed_at: iso(route.departedAt),
     finished_at: iso(h.finishedAt)!,
     stops: h.stops,
+    depot_name: link.route.depot?.name ?? null,
   };
 }
 
@@ -270,25 +302,42 @@ function monthsBefore(date: string, n: number): string {
 }
 
 /** [배송 완료]: 보관 기한이 지난 기록을 지우고, 남은 기록과 기한을 돌려준다 */
-export async function historyState(): Promise<{ keepMonths: number; routes: HistoryRoute[] }> {
+export async function historyState(sample = false): Promise<{ keepMonths: number; routes: HistoryRoute[] }> {
   const db = createSupabaseAdminClient();
   const keep = await keepMonths(db);
   must(await db.from("quote_delivery_history").delete().lt("delivery_date", monthsBefore(kstDate(Date.now()), keep)), "지난 기록 지우기");
-  const rows = must<HistoryRow[]>(
-    await db.from("quote_delivery_history").select("token, delivery_date, trip_id, truck_id, driver_name, planned_start, departed_at, finished_at, stops").order("delivery_date", { ascending: false }).order("finished_at"),
+  // 사진도 같은 기한으로 지운다
+  await deleteOldPhotos(monthsBefore(kstDate(Date.now()), keep)).catch(() => {});
+  // [임시] 🎲 샘플 기사 기록은 [샘플 배차 이력]에서만 (sample = true)
+  const rows = must<(HistoryRow & { truck_id: string | null })[]>(
+    await db.from("quote_delivery_history").select("token, delivery_date, trip_id, truck_id, driver_name, planned_start, departed_at, finished_at, stops, depot_name").order("delivery_date", { ascending: false }).order("finished_at"),
     "배송 완료 기록 읽기",
-  );
+  ).filter((r) => (r.truck_id === "preview-sample-driver") === sample);
+  // 배송지마다 사진 수 (배송 완료 화면 '📷 n장')
+  const counts = await photoCounts(rows.map((r) => r.token)).catch(() => new Map<string, number>());
+  // 운반비 몫 (못 읽어도 기록은 보여 준다)
+  const freight = await freightOfHistory(rows.map((r) => ({ token: r.token, date: r.delivery_date, truckId: r.truck_id, stops: r.stops ?? [] }))).catch((e) => {
+    console.warn("[배차] 운반비 계산 실패", e);
+    return null;
+  });
   return {
     keepMonths: keep,
     routes: rows.map((r) => ({
+      photos: Object.fromEntries([...counts].filter(([k]) => k.startsWith(`${r.token}|`)).map(([k, n]) => [Number(k.split("|")[1]), n])),
       token: r.token,
       date: r.delivery_date,
       tripId: r.trip_id,
       driver: r.driver_name,
+      truckId: r.truck_id,
       plannedStart: ms(r.planned_start),
       departedAt: ms(r.departed_at),
       finishedAt: Date.parse(r.finished_at),
-      stops: r.stops ?? [],
+      stops: (r.stops ?? []).map((s) => {
+        const f = freight?.share.get(shareKey(r.token, s.seq));
+        return f == null ? s : { ...s, freight: f };
+      }),
+      depotName: r.depot_name ?? null,
+      ...(freight?.total.has(r.token) ? { freightTotal: freight.total.get(r.token) } : {}),
     })),
   };
 }
@@ -308,7 +357,12 @@ async function save(db: Db, l: Loaded, fx: Effects): Promise<boolean> {
   const bumped = must<{ token: string }[]>(
     await db
       .from("quote_delivery_driver_links")
-      .update({ departed_at: iso(route.departedAt), version: link.version + 1 })
+      .update({
+        departed_at: iso(route.departedAt),
+        version: link.version + 1,
+        stop_order: orderOf(link, route),
+        back_drive_min: route.backDriveMin === link.route.backDriveMin ? null : Math.round(route.backDriveMin),
+      })
       .eq("token", link.token)
       .eq("version", link.version)
       .select("token"),
@@ -317,6 +371,7 @@ async function save(db: Db, l: Loaded, fx: Effects): Promise<boolean> {
   if (!bumped.length) return false;
   link.version += 1;
   link.departed_at = iso(route.departedAt);
+  link.stop_order = orderOf(link, route);
   must(await db.from("quote_delivery_stop_status").upsert(route.stops.map((s) => statusRow(link.token, s))), "진행 저장");
   // 다 끝났으면 배송 완료 기록에 남긴다 (링크는 2일 뒤 지워져도 기록은 남음)
   const done = historyRowOf(link, route);
@@ -355,9 +410,12 @@ function serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = queues.get(key) ?? Promise.resolve();
   const next = prev.catch(() => undefined).then(fn);
   queues.set(key, next);
-  void next.finally(() => {
-    if (queues.get(key) === next) queues.delete(key);
-  });
+  // 줄 정리용 갈래: fn 이 오류를 던져도 여기서는 삼킨다 (오류는 돌려준 next 로 부른 쪽이 받는다. 안 삼키면 처리 안 된 거부로 서버가 시끄럽다)
+  next
+    .finally(() => {
+      if (queues.get(key) === next) queues.delete(key);
+    })
+    .catch(() => undefined);
   return next;
 }
 
@@ -393,20 +451,31 @@ export async function runOnLink<T>(
 export const expiredGuard = (l: Loaded) => (Date.now() > Date.parse(l.link.expires_at) ? "만료된 링크입니다. 사무실에 문의하세요." : null);
 
 /** 기사 화면 처음 열 때 (읽기만) */
-export async function driverInitial(token: string): Promise<{ error: string } | { view: ReturnType<typeof driverView>; addrs: { seq: number; addr: string }[] }> {
+export async function driverInitial(
+  token: string,
+): Promise<
+  | { error: string }
+  | { view: ReturnType<typeof driverView>; addrs: { seq: number; addr: string }[]; depot: LoadPlace | null; pickups: LoadPlace[]; truckId: string | null }
+> {
   const l = await loadLink(token).catch(() => null);
   if (!l) {
     const moved = await replacedLink(token).catch(() => null);
-    if (moved?.changes === CANCELED_MARK) return { error: "취소된 회전입니다. 사무실에 문의하세요." };
-    return { error: moved ? `회전이 바뀌었습니다 (${moved.changes}). 새로 받은 문자를 열어 주세요.` : "없는 링크입니다." };
+    if (moved?.changes === CANCELED_MARK) return { error: "취소된 운행입니다. 사무실에 문의하세요." };
+    return { error: moved ? `운행이 바뀌었습니다 (${moved.changes}). 새로 받은 문자를 열어 주세요.` : "없는 링크입니다." };
   }
   const expired = expiredGuard(l);
   if (expired) return { error: expired };
   const view = driverView(l.route, { deliveryDate: l.link.delivery_date, pinRequired: !!last4(await driverPhone(l.link.truck_id)) }, Date.now(), l.samples);
-  return { view, addrs: l.route.stops.map((s) => ({ seq: s.seq, addr: s.addr })) };
+  return { view, addrs: l.route.stops.map((s) => ({ seq: s.seq, addr: s.addr })), depot: l.link.route.depot ?? null, pickups: l.link.route.pickups ?? [], truckId: l.link.truck_id };
 }
 
 // ── 구간 재조회 ([TMAP 안내] 때 그 구간만 1번) ──
+
+/** 링크에 적힌 창고 좌표 (주소로 찾음, 못 찾거나 옛 링크면 기본 창고) */
+async function depotCoord(d: { addr: string } | null | undefined) {
+  if (!d?.addr) return DEPOT.coord;
+  return (await coordOf(d.addr).catch(() => null)) ?? DEPOT.coord;
+}
 
 /** 차 크기: 기사 관리에 적힌 실제 값 (없으면 톤수 기본값) */
 async function truckOf(db: Db, link: LinkRow) {
@@ -431,7 +500,7 @@ export async function refreshLeg(token: string, leg: { fromSeq: number | null; t
   if (!to) return;
   let result: { min: number; km: number } | { error: string };
   try {
-    const from = leg.fromSeq == null ? DEPOT.coord : await coordOf(stopOf(leg.fromSeq)?.addr ?? "");
+    const from = leg.fromSeq == null ? await depotCoord(l.link.route.depot) : await coordOf(stopOf(leg.fromSeq)?.addr ?? "");
     const dest = await coordOf(to.addr);
     if (!from || !dest) throw new Error("주소 좌표 없음");
     result = await tmapTruckLeg(key, from, dest, await truckOf(createSupabaseAdminClient(), l.link));
@@ -439,6 +508,41 @@ export async function refreshLeg(token: string, leg: { fromSeq: number | null; t
     result = { error: e instanceof Error ? e.message : String(e) };
   }
   await runOnLink(token, (x, ctx) => applyLeg(x.route, leg.toSeq, result, ctx));
+}
+
+/**
+ * 순서 바꿀 때 바뀐 구간을 미리 잰다 (기사님이 ▲▼ 누를 때). TMAP 화물차로 재고(구간마다 4초까지), 못 재면 직선 어림.
+ * 돌려주는 값: legKey → 분·km·출처. 좌표를 못 찾은 구간은 빠진다 (그 구간은 예전 값 그대로).
+ */
+export async function measureLegs(l: Loaded, legs: { from: number | null; to: number | null }[]): Promise<Map<string, { min: number; km: number; src: string }>> {
+  const out = new Map<string, { min: number; km: number; src: string }>();
+  if (!legs.length) return out;
+  const key = getTmapKey();
+  const truck = key ? await truckOf(createSupabaseAdminClient(), l.link).catch(() => null) : null;
+  const addrOf = (seq: number | null) => (seq == null ? null : (l.route.stops.find((s) => s.seq === seq)?.addr ?? ""));
+  // 창고: 출발 쪽(from 이 null)은 싣는 창고, 도착 쪽(to 가 null)은 이 운행 뒤 가는 곳
+  const at = async (seq: number | null, side: "from" | "to") =>
+    seq == null ? await depotCoord(side === "from" ? l.link.route.depot : l.link.route.end) : await coordOf(addrOf(seq) ?? "").catch(() => null);
+  const timeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("시간 초과")), ms))]);
+  await Promise.all(
+    legs.map(async (g) => {
+      const [a, b] = await Promise.all([at(g.from, "from"), at(g.to, "to")]);
+      if (!a || !b) return;
+      const k = `${g.from ?? "창고"}>${g.to ?? "창고"}`;
+      if (key && truck) {
+        try {
+          const t = await timeout(tmapTruckLeg(key, a, b, truck), 4000);
+          out.set(k, { min: t.min, km: t.km, src: `TMAP 화물차 (순서 바꿈 ${new Date().toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false })})` });
+          return;
+        } catch {
+          // 아래 어림으로
+        }
+      }
+      const e = estimateLeg(a, b);
+      out.set(k, { min: e.durationMin, km: Math.round(e.distanceM / 100) / 10, src: "어림 (순서 바뀜)" });
+    }),
+  );
+  return out;
 }
 
 // ── 기사 휴대폰 (버튼 확인 · 링크 발송) ──
@@ -488,13 +592,16 @@ const phoneText = (v: unknown): string | null => {
   const n = s.replace(/\D/g, "").length;
   return n >= 8 && n <= 12 ? s : null;
 };
+/** 창고에서 싣는 배송지 번호: 1..n 정수만 */
+const itemsOk = (xs: unknown): string[] => (Array.isArray(xs) ? xs.filter((x): x is string => typeof x === "string" && !!x.trim()).slice(0, 20).map((x) => clip(x, 80)) : []);
+const seqsOk = (xs: unknown, n: number): number[] => (Array.isArray(xs) ? [...new Set(xs.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= n))].slice(0, 30) : []);
 const minOk = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 
 /** 링크 만들기. 같은 날 같은 노선 링크가 있으면 replace 일 때만 지우고 새로 만든다 */
 export async function createLink(input: NewLinkInput, by: string, replace: boolean): Promise<{ token: string } | { error: string }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.deliveryDate)) return { error: "배송일이 올바르지 않습니다." };
   if (input.deliveryDate < kstDate(Date.now())) return { error: "지난 날짜는 링크를 만들 수 없습니다." };
-  if (!input.tripId || !Array.isArray(input.stops) || input.stops.length === 0 || input.stops.length > 30) return { error: "회전 내용이 올바르지 않습니다." };
+  if (!input.tripId || !Array.isArray(input.stops) || input.stops.length === 0 || input.stops.length > 30) return { error: "운행 내용이 올바르지 않습니다." };
   if (!minOk(input.plannedStartMin, 0, 24 * 60) || !minOk(input.backDriveMin, 0, 24 * 60)) return { error: "출발 시각이 올바르지 않습니다." };
   for (const s of input.stops) if (!minOk(s.driveMin, 0, 24 * 60) || !s.apt?.trim()) return { error: "배송지 내용이 올바르지 않습니다." };
 
@@ -516,9 +623,9 @@ export async function createLink(input: NewLinkInput, by: string, replace: boole
     await db.from("quote_delivery_driver_links").select("token, route, departed_at").eq("delivery_date", input.deliveryDate).eq("trip_id", input.tripId),
     "링크 찾기",
   );
-  if (exists.length && !replace) return { error: "이 회전은 이미 링크가 있습니다." };
+  if (exists.length && !replace) return { error: "이 운행은 이미 링크가 있습니다." };
   // 기사님이 출발한 뒤에는 다시 보내지 않는다 (진행 기록이 사라짐). 관리자 모드에서 바뀐 곳만 [빼기]
-  if (exists.length && exists[0].departed_at) return { error: "기사님이 이미 출발한 회전이라 다시 보낼 수 없습니다. 관리자 모드에서 바뀐 곳만 [빼기] 하세요." };
+  if (exists.length && exists[0].departed_at) return { error: "기사님이 이미 출발한 운행이라 다시 보낼 수 없습니다. 관리자 모드에서 바뀐 곳만 [빼기] 하세요." };
   const old = exists[0] ?? null;
   if (old) must(await db.from("quote_delivery_driver_links").delete().eq("token", old.token), "이전 링크 지우기");
 
@@ -527,6 +634,12 @@ export async function createLink(input: NewLinkInput, by: string, replace: boole
     v: 1,
     backDriveMin: Math.round(input.backDriveMin),
     rest: input.rest && minOk(input.rest.afterSeq, 1, input.stops.length) && minOk(input.rest.len, 1, 180) ? { afterSeq: Math.round(input.rest.afterSeq), len: Math.round(input.rest.len) } : null,
+    depot: input.depot?.name && input.depot.addr ? { name: clip(input.depot.name, 40), addr: clip(input.depot.addr, 200), seqs: seqsOk(input.depot.seqs, input.stops.length), items: itemsOk(input.depot.items) } : null,
+    pickups: (input.pickups ?? [])
+      .filter((p) => p.name && p.addr)
+      .slice(0, 5)
+      .map((p) => ({ name: clip(p.name, 40), addr: clip(p.addr, 200), seqs: seqsOk(p.seqs, input.stops.length), items: itemsOk(p.items) })),
+    end: input.end?.name && input.end.addr ? { name: clip(input.end.name, 40), addr: clip(input.end.addr, 200) } : null,
     stops: input.stops.map((s, i) => ({
       seq: i + 1,
       quoteNos: (s.quoteNos ?? []).map((q) => clip(q, 40)).slice(0, 20),
@@ -623,17 +736,20 @@ export async function sendLink(token: string, text: string): Promise<{ ok: boole
   const phone = await driverPhone(l.link.truck_id);
   const db = createSupabaseAdminClient();
   const changes = await changesFor(db, token);
-  if (changes) text = `[변경] 회전이 바뀌었습니다 (${changes}). 예전 문자 말고 아래 새 링크를 열어 주세요.\n${text}`;
-  const sent = await deliver(phone, `${company().name} 배송 회전`, text);
+  if (changes) text = `[변경] 운행이 바뀌었습니다 (${changes}). 예전 문자 말고 아래 새 링크를 열어 주세요.\n${text}`;
+  const sent = await deliver(phone, `${company().name} 배송 운행`, text);
   await insertMessage(db, { at: Date.now(), token, seq: null, kind: "link", toLabel: `${l.link.driver_name} 기사 ${phone ? maskPhone(phone) : "(휴대폰 없음)"}`, text, sent });
   if (sent.channel === "mock") return { ok: true, mock: true, message: "아직 구현 안 됨 · 모의 발송으로 기록" };
   return { ok: sent.ok, mock: false, message: sent.ok ? "보냈습니다" : `발송 실패: ${sent.result}` };
 }
 
 /** 관리자 모드: 그 날짜 링크 전부 (시간 흐름 확인 포함) + 알림 · 문자 기록 · 기사 목록 */
-export async function officeState(date: string): Promise<OfficeState> {
+export async function officeState(date: string, sample = false): Promise<OfficeState> {
   const db = createSupabaseAdminClient();
-  const links = must<LinkRow[]>(await db.from("quote_delivery_driver_links").select(LINK_COLUMNS).eq("delivery_date", date).order("created_at"), "링크 읽기");
+  // [임시] 관리자 모드 '🎲 샘플'의 시험 기사(preview-sample.ts)는 [샘플] 칸에서만 보인다 (sample = true). 오늘 · 내일 · 다른 날짜에서는 뺀다
+  const links = must<LinkRow[]>(await db.from("quote_delivery_driver_links").select(LINK_COLUMNS).eq("delivery_date", date).order("created_at"), "링크 읽기").filter(
+    (l) => (l.truck_id === "preview-sample-driver") === sample,
+  );
   const loaded = await loadMany(db, links);
   const now = Date.now();
   // 30분 전 문자 · 늦음 경고 (원래는 1분 크론이 할 일. 크론이 생기기 전까지 이 화면이 열려 있을 때 확인)
@@ -651,6 +767,7 @@ export async function officeState(date: string): Promise<OfficeState> {
     "기사 목록 읽기",
   );
   const phoneOf = new Map(drivers.map((d) => [d.id, d.phone]));
+  const placeAlerts = await openPlaceAlerts(tokens).catch(() => []);
   const [alerts, messages] = tokens.length
     ? await Promise.all([
         db.from("quote_delivery_alerts").select("id, at, token, text, level").in("token", tokens).order("id", { ascending: false }).limit(80),
@@ -679,6 +796,7 @@ export async function officeState(date: string): Promise<OfficeState> {
       ),
     ),
     alerts: must<AlertRow[]>(alerts, "알림 읽기").map((a): OfficeAlert => ({ id: a.id, at: Date.parse(a.at), token: a.token, text: a.text, level: a.level })),
+    placeAlerts,
     messages: must<MsgRow[]>(messages, "문자 기록 읽기").map(
       (m): OfficeMessage => ({ id: m.id, at: Date.parse(m.at), token: m.token, seq: m.seq, kind: m.kind, toLabel: m.to_label, text: m.text, channel: m.channel, ok: m.ok, result: m.result }),
     ),
@@ -695,8 +813,10 @@ export { claimLeg, nextPendingSeq };
 /**
  * 관리자 모드 날짜 버튼: 처리할 날짜 전부.
  * sent = 기사에게 보낸 노선 수 (오늘 이후만), toSend = 배차 확정했지만 아직 안 보낸 노선 수 (지난 날짜도 남아 있으면 보임)
+ * ended = 그 날짜가 배송 완료 기록에 있고 남은 링크도 모두 끝남 (링크는 2일 뒤 지워지므로 기록으로 본다).
+ *   지난 날짜는 sent·toSend 가 0 이어도 확정이나 링크가 있으면 들어간다
  */
-export async function attentionDates(today: string): Promise<{ date: string; sent: number; toSend: number }[]> {
+export async function attentionDates(today: string): Promise<{ date: string; sent: number; toSend: number; done: number; ended: boolean }[]> {
   const db = createSupabaseAdminClient();
   const [lockRes, linkRes] = await Promise.all([
     db.from("quote_delivery_locks").select("delivery_date, truck_id, trip_no, driver_name, capacity_kg, region_id, stops"),
@@ -704,10 +824,15 @@ export async function attentionDates(today: string): Promise<{ date: string; sen
   ]);
   type LockRow = { delivery_date: string; truck_id: string; trip_no: number; driver_name: string; capacity_kg: number; region_id: string; stops: LockedTrip["stops"] };
   type Row = { delivery_date: string; token: string; trip_id: string; truck_id: string | null; route: RouteSnapshot };
-  const locks = must<LockRow[]>(lockRes, "확정 회전 읽기");
-  const links = must<Row[]>(linkRes, "링크 읽기");
+  const locks = must<LockRow[]>(lockRes, "확정 운행 읽기");
+  const links = must<Row[]>(linkRes, "링크 읽기").filter((l) => l.truck_id !== "preview-sample-driver");
   const dates = new Set([...locks.map((l) => l.delivery_date), ...links.map((l) => l.delivery_date)]);
-  const out: { date: string; sent: number; toSend: number }[] = [];
+  // 다 끝난 운행 (모든 곳이 완료 · 못 내림 · 빠짐이면 기록에 남는다). 확정·링크가 있는 가장 이른 날짜부터
+  const first = [...dates].sort()[0];
+  const hist = first ? must<{ token: string; delivery_date: string }[]>(await db.from("quote_delivery_history").select("token, delivery_date").gte("delivery_date", first), "배송 완료 기록 읽기") : [];
+  const finished = new Set(hist.map((h) => h.token));
+  const histDates = new Set(hist.map((h) => h.delivery_date));
+  const out: { date: string; sent: number; toSend: number; done: number; ended: boolean }[] = [];
   for (const date of dates) {
     const mine = links.filter((l) => l.delivery_date === date);
     const lite: LinkLite[] = mine.map((l) => ({ token: l.token, tripId: l.trip_id, truckId: l.truck_id, stopKey: stopKeyOf(l.route?.stops ?? []) }));
@@ -716,7 +841,10 @@ export async function attentionDates(today: string): Promise<{ date: string; sen
       .map((l) => ({ truckId: l.truck_id, driverName: l.driver_name, capacityKg: l.capacity_kg, tripNo: l.trip_no, regionId: l.region_id, stops: l.stops ?? [] }));
     const toSend = matchLocks(dayLocks, lite).unsent.length;
     const sent = date >= today ? mine.length : 0;
-    if (sent || toSend) out.push({ date, sent, toSend });
+    const done = date >= today ? mine.filter((l) => finished.has(l.token)).length : 0;
+    // 지난 날짜는 링크가 지워지면 확정이 '안 보냄'으로 세어지므로 toSend 는 보지 않는다
+    const ended = histDates.has(date) && (date < today || toSend === 0) && mine.every((l) => finished.has(l.token));
+    if (sent || toSend || date < today) out.push({ date, sent, toSend, done, ended });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -734,9 +862,9 @@ export async function cancelRoutes(date: string, truckId: string | null, fromTri
   const db = createSupabaseAdminClient();
   let lq = db.from("quote_delivery_driver_links").select("token, truck_id, trip_id, driver_name, departed_at").eq("delivery_date", date);
   if (truckId) lq = lq.eq("truck_id", truckId);
-  // 회전 id 는 "기사 · 2노선" (화면에는 회전으로 보임)
-  const tripNoOf = (tripId: string) => Number(/(\d+)(?:노선|회전)/.exec(tripId)?.[1] ?? 0);
-  // 회전 하나만 취소: 그 회전과 같은 기사의 뒤 회전 (확정은 앞에서부터라 뒤도 같이 풀린다)
+  // 운행 id 는 "기사 · 2노선" (화면에는 운행으로 보임)
+  const tripNoOf = (tripId: string) => Number(/(\d+)(?:노선|회전|번째 운행)/.exec(tripId)?.[1] ?? 0);
+  // 운행 하나만 취소: 그 운행과 같은 기사의 뒤 운행 (확정은 앞에서부터라 뒤도 같이 풀린다)
   const inScope = (tripNo: number) => !truckId || fromTrip == null || tripNo >= fromTrip;
   const links = must<{ token: string; truck_id: string; trip_id: string; driver_name: string; departed_at: string | null }[]>(await lq, "링크 읽기").filter((l) =>
     inScope(tripNoOf(l.trip_id)),
@@ -753,10 +881,44 @@ export async function cancelRoutes(date: string, truckId: string | null, fromTri
   }
   let kq = db.from("quote_delivery_locks").select("truck_id, trip_no").eq("delivery_date", date);
   if (truckId) kq = kq.eq("truck_id", truckId);
-  const locks = must<{ truck_id: string; trip_no: number }[]>(await kq, "확정 회전 읽기").filter((l) => inScope(l.trip_no));
+  const locks = must<{ truck_id: string; trip_no: number }[]>(await kq, "확정 운행 읽기").filter((l) => inScope(l.trip_no));
   for (const l of locks.filter((x) => !keepKey.has(`${x.truck_id}#${x.trip_no}`)))
     must(await db.from("quote_delivery_locks").delete().eq("delivery_date", date).eq("truck_id", l.truck_id).eq("trip_no", l.trip_no), "확정 풀기");
-  return { canceled: locks.filter((x) => !keepKey.has(`${x.truck_id}#${x.trip_no}`)).length, kept: keep.map((l) => `${l.driver_name} ${tripNoOf(l.trip_id)}회전`) };
+  return { canceled: locks.filter((x) => !keepKey.has(`${x.truck_id}#${x.trip_no}`)).length, kept: keep.map((l) => `${l.driver_name} ${tripNoOf(l.trip_id)}번째 운행`) };
+}
+
+/**
+ * [임시 · 나중에 지움] 관리자 모드 '기사님 화면 보기'의 [리셋]: 그 기사의 그날 운행을 처음(출발 전) 상태로.
+ * 출발·도착·완료·못 내림, 버튼 기록, 알림, 아파트 안내 문자 기록, 배송 완료 기록을 지운다. 링크·노선·구간 시간은 그대로.
+ * 하차 시간 학습(quote_delivery_unload_samples)은 링크와 이어져 있지 않아 남는다.
+ */
+export async function resetDriverDay(date: string, truckId: string): Promise<number> {
+  const db = createSupabaseAdminClient();
+  const links = must<{ token: string; version: number }[]>(
+    await db.from("quote_delivery_driver_links").select("token, version").eq("delivery_date", date).eq("truck_id", truckId),
+    "링크 읽기",
+  );
+  const tokens = links.map((l) => l.token);
+  if (!tokens.length) return 0;
+  for (const l of links)
+    must(
+      await db.from("quote_delivery_driver_links").update({ departed_at: null, version: l.version + 1, stop_order: null, back_drive_min: null }).eq("token", l.token),
+      "출발 지우기",
+    );
+  must(
+    await db
+      .from("quote_delivery_stop_status")
+      .update({ arrived_at: null, done_at: null, done_auto: false, failed_at: null, fail_reason: null, leg_live_at: null, last_eta: null, late_alerted: false, unload_expected: null, sent: {} })
+      .in("token", tokens),
+    "진행 지우기",
+  );
+  must(await db.from("quote_delivery_stop_events").delete().in("token", tokens), "버튼 기록 지우기");
+  must(await db.from("quote_delivery_alerts").delete().in("token", tokens), "알림 지우기");
+  must(await db.from("quote_delivery_messages").delete().in("token", tokens).neq("kind", "link"), "문자 기록 지우기");
+  must(await db.from("quote_delivery_history").delete().in("token", tokens), "배송 완료 기록 지우기");
+  await deletePhotosOf(tokens);
+  must(await db.from("quote_delivery_stop_status").update({ no_photo_reason: null }).in("token", tokens), "사진 없음 이유 지우기");
+  return tokens.length;
 }
 
 /** 관리자 모드 [확정 풀기]: 그 노선과 같은 기사의 뒤 노선 확정을 푼다 (배차 화면 unlockTrip 과 같은 규칙) */

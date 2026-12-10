@@ -20,7 +20,7 @@
 
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
 import { useState } from "react";
-import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, pickBrief, pickCommon } from "../_lib/briefing";
+import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, HOME_DUMPING_DAYS, pickCommon, pickHeadlines } from "../_lib/briefing";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge } from "./breaking-badge";
 import { NAVER_ENABLED } from "../_lib/keywords";
@@ -114,12 +114,15 @@ export function Briefing({
   overseas,
   productWords,
   productNames,
+  ranking,
   since,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   productWords: string[];
   productNames: string[];
+  /** AI 순위 (기사 주소, 1위부터). 홈 "알아둘 소식"과 같은 순서로 보이게 한다 */
+  ranking: string[];
   /** 이 시각 이후 기사만 고른다 (최근 BRIEF_DAYS(7)일. 화면에는 90일치까지 와 있다) */
   since: number;
 }) {
@@ -133,18 +136,24 @@ export function Briefing({
 
   // 국내·해외 공통: 같은 품목을 국내·해외가 함께 다룬 소식 (2026-12-03 팀 의견으로 KOTRA 칸 대신 맨 앞에 둠. KOTRA 는 KOTRA 소식 탭)
   const common = pickCommon(domesticAll, overseasAll, productNames);
+  // 국내·해외 칸: 홈 화면 "알아둘 소식"과 같은 순서 (pickHeadlines, 2026-12-07 사용자 결정)
+  //   위험 신호 먼저: 화학·품목 제재(덤핑은 14일) → 품목 공급 차질 → 한국 관련 제재 → 그 밖의 제재 → 화학 원료 전반 → 회사 품목(7일)
+  //   수집할 때 AI 가 매긴 순위(회사에 영향이 큰 순서)가 있으면 그 순서로 (2026-12-07)
+  // 그래서 날짜·AI 거르기 전 기사를 넘긴다 (덤핑 기사는 14일까지 보므로). 칸마다 3건 높이, 더 있으면 칸 안 스크롤로 10건까지
+  const domesticRaw = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles) : [];
+  const overseasRaw = overseas.ok ? overseas.data.articles : [];
+  const headlines = pickHeadlines(domesticRaw, overseasRaw, productWords, { keepOrder: NAVER_ENABLED, now: since + BRIEF_DAYS * 24 * 60 * 60 * 1000, ranking });
+  const domesticUrls = new Set(domesticRaw.map((a) => a.url));
   const picks = {
-    // 네이버 기사는 약관상 네이버가 준 순서를 지킨다. NewsData 국내 기사는 다른 칸처럼 긴급 먼저·최신순
-    // 칸마다 3건 높이로 보이고, 더 있으면 칸 안에서 스크롤해서 10건까지 (BriefColumn)
-    domestic: pickBrief(domesticAll, productWords, { keepOrder: NAVER_ENABLED, limit: BRIEF_MORE_LIMIT }),
-    overseas: pickBrief(overseasAll, productWords, { limit: BRIEF_MORE_LIMIT }),
+    domestic: headlines.filter((a) => domesticUrls.has(a.url)).slice(0, BRIEF_MORE_LIMIT),
+    overseas: headlines.filter((a) => !domesticUrls.has(a.url)).slice(0, BRIEF_MORE_LIMIT),
   };
   // 정부 발표만: 이미 무역 발표만 골라 저장·표시하므로 관련 말로 다시 거르지 않고 최신순으로 보인다
   const govOnly = (list: NewsArticle[]) =>
     dedupeSimilar(list.filter((a) => a.source === "gov").sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))).slice(0, BRIEF_MORE_LIMIT);
   const isGov = view === "gov";
-  const domesticList = isGov ? govOnly(domesticAll) : picks.domestic.items;
-  const overseasList = isGov ? govOnly(overseasAll) : picks.overseas.items;
+  const domesticList = isGov ? govOnly(domesticAll) : picks.domestic;
+  const overseasList = isGov ? govOnly(overseasAll) : picks.overseas;
   const showCommon = !isGov && common.length > 0;
 
   const domesticItem = (a: NewsArticle, fixedRow = true) =>
@@ -180,7 +189,7 @@ export function Briefing({
     <section className="mb-3 rounded-xl border border-line border-t-[3px] border-t-[#c62828] bg-white px-4 py-3 shadow-sm sm:px-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="text-[19px] font-extrabold text-[#b71c1c]">주요 소식</h2>
-        <span className="text-[12.5px] font-semibold text-muted">최근 {BRIEF_DAYS}일</span>
+        <span className="text-[12.5px] font-semibold text-muted">최근 {BRIEF_DAYS}일 · 덤핑 소식은 {HOME_DUMPING_DAYS}일</span>
         <div role="group" aria-label="주요 소식 보기" className="ml-auto inline-flex rounded-md border border-line bg-white p-0.5">
           {(
             [

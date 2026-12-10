@@ -8,8 +8,15 @@ export type TruckSize = { heightCm?: number; lengthCm?: number; totalKg?: number
 
 export const VEHICLE_TYPES = ["카고", "윙바디", "탑차", "기타"] as const;
 
-/** 정직원(늘 나옴) / 용달(필요할 때 연락해서 부름) */
-export const EMPLOYMENT_LABEL: Record<NonNullable<DriverDetails["employment"]>, string> = { direct: "정직원", contract: "용달" };
+/** 기사님(시즌 고정, 월 정산) / 용달(필요할 때 연락해서 부름, 회당 운임) */
+export const EMPLOYMENT_LABEL: Record<NonNullable<DriverDetails["employment"]>, string> = { direct: "기사님", contract: "용달" };
+
+/**
+ * 화면에 보이는 기사 이름: "김도훈 기사님" · "한윤수 (용달)". 구분 미정은 기사님으로 본다.
+ * 이름이 "기사 1"처럼 이미 '기사'로 끝나면 '기사님'을 붙이지 않는다
+ */
+export const driverLabel = (d: Pick<Driver, "name" | "employment">) =>
+  d.employment === "contract" ? `${d.name} (${EMPLOYMENT_LABEL.contract})` : /기사(님)?(\s*\d+)?$/.test(d.name.trim()) ? d.name : `${d.name} ${EMPLOYMENT_LABEL.direct}`;
 
 /** 기사 차 크기 (적어 둔 것만) */
 export function truckSizeOf(d: Pick<Driver, "heightCm" | "lengthCm" | "totalKg"> | undefined): TruckSize | undefined {

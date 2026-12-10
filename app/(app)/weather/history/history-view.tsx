@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { dateTxt, fmt, hm, REGION_NAME, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
 import { batches, jobTime, type Batch } from "@/lib/weather/history";
 import { CH, KIND_NAME, type Channel, type JobRow } from "@/lib/weather/types";
 import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
 import { Pager } from "../pager";
+import { historyXlsxAction } from "../actions";
 
 const PER = 8;
 const HTABS = [
@@ -104,8 +105,22 @@ export function HistoryView() {
     return null;
   };
 
-  const exportCsv = () => {
-    const csv = [
+  // 내보내기 (2026-12-08): '내보내기 ▾' 아래 엑셀 · CSV. 두 파일 모두 같은 줄(지금 거른 목록)
+  const [expOpen, setExpOpen] = useState(false);
+  const [expBusy, setExpBusy] = useState(false);
+  const expRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!expOpen) return;
+    const close = (e: MouseEvent) => !expRef.current?.contains(e.target as Node) && setExpOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setExpOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [expOpen]);
+  const exportRows = (): (string | number)[][] => [
       ["발송(예약)일시", "유형", "지역", "포함 시·군·구", "단계", "채널", "대상", "수신거부 제외", "상태", "성공", "실패", "승인자", "승인 시각", "알림 처음 뜬 시각", "알림→승인(분)", "예보 발표", "샘플"],
       ...filtered.map((x) => [
         whenTxt(new Date(jobTime(x))),
@@ -126,16 +141,53 @@ export function HistoryView() {
         x.issuedAt,
         x.isSample ? "샘플 예보" : "",
       ]),
-    ]
+    ];
+  const download = (blob: Blob, name: string) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  };
+  const exportCsv = () => {
+    setExpOpen(false);
+    const csv = exportRows()
       .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
       .join("\r\n");
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
-    a.download = "서울케미칼_강설알림_발송이력.csv";
-    a.click();
+    download(new Blob(["﻿" + csv], { type: "text/csv" }), "서울케미칼_강설알림_발송이력.csv");
     W.toast(`${filtered.length}건을 CSV로 내보냈습니다`);
   };
+  const exportXlsx = async () => {
+    setExpOpen(false);
+    setExpBusy(true);
+    try {
+      const r = await historyXlsxAction(exportRows());
+      if (!("b64" in r)) return W.toast(r.msg);
+      const bin = atob(r.b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      download(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "서울케미칼_강설알림_발송이력.xlsx");
+      W.toast(`${filtered.length}건을 엑셀로 내보냈습니다`);
+    } finally {
+      setExpBusy(false);
+    }
+  };
 
+  // 필터 창: 버튼을 누르면 펼치고, 바깥을 누르거나 Esc 로 닫는다
+  const [fltOpen, setFltOpen] = useState(false);
+  const fltRef = useRef<HTMLDivElement>(null);
+  const fltN = [kind, reg, stage, ch].filter(Boolean).length;
+  useEffect(() => {
+    if (!fltOpen) return;
+    const close = (e: MouseEvent) => !fltRef.current?.contains(e.target as Node) && setFltOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setFltOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [fltOpen]);
   const sel = (value: string, onChange: (v: string) => void, opts: [string, string][]) => (
     <select
       value={value}
@@ -175,12 +227,27 @@ export function HistoryView() {
               </b>
             </div>
             <div style={{ justifySelf: "end", alignSelf: "start" }}>
-              <button className="btn btn-ghost" id="hCsv" onClick={exportCsv}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />
-                </svg>
-                CSV 내보내기
-              </button>
+              <span className="umenu-w hexp" ref={expRef}>
+                <button className="btn btn-ghost" id="hExport" aria-haspopup="menu" aria-expanded={expOpen} disabled={expBusy} onClick={() => setExpOpen((o) => !o)}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 3v12M7 10l5 5 5-5M4 21h16" />
+                  </svg>
+                  {expBusy ? "만드는 중…" : "내보내기"}
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+                {expOpen && (
+                  <div className="umenu" role="menu">
+                    <button role="menuitem" onClick={exportXlsx}>
+                      엑셀 <small>.xlsx</small>
+                    </button>
+                    <button role="menuitem" onClick={exportCsv}>
+                      CSV <small>.csv</small>
+                    </button>
+                  </div>
+                )}
+              </span>
             </div>
           </div>
           <div className="htools">
@@ -198,11 +265,64 @@ export function HistoryView() {
                 </button>
               ))}
             </div>
-            <div className="hfilters">
-              {sel(kind, setKind, [["", "전체 유형"], ["apt", "아파트"], ["gov", "관공서"], ["etc", "기타"]])}
-              {sel(reg, setReg, [["", "전체 지역"], ...W.regions.map((r): [string, string] => [r.k, r.n])])}
-              {sel(stage, setStage, [["", "전체 단계"], ...Object.entries(STAGE_NAMES)])}
-              {sel(ch, setCh, [["", "전체 채널"], ...Object.entries(CH)])}
+            {/* 유형·지역·단계·채널 고르기를 '필터' 버튼 하나로 합쳤다 (2026-12-08). 고른 개수가 버튼에 붙는다 */}
+            <div className="hfilters" ref={fltRef}>
+              <button
+                type="button"
+                className={`btn btn-ghost hf-btn ${fltN ? "on" : ""}`}
+                aria-haspopup="dialog"
+                aria-expanded={fltOpen}
+                onClick={() => setFltOpen((o) => !o)}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 5h18l-7 8v6l-4-2v-4z" />
+                </svg>
+                필터
+                {fltN > 0 && <i className="hf-n">{fltN}</i>}
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              {fltOpen && (
+                <div className="hf-pop" role="dialog" aria-label="필터">
+                  <b className="hf-t">필터</b>
+                  <label>
+                    <span>유형</span>
+                    {sel(kind, setKind, [["", "전체 유형"], ["apt", "아파트"], ["gov", "관공서"], ["etc", "기타"]])}
+                  </label>
+                  <label>
+                    <span>지역</span>
+                    {sel(reg, setReg, [["", "전체 지역"], ...W.regions.map((r): [string, string] => [r.k, r.n])])}
+                  </label>
+                  <label>
+                    <span>단계</span>
+                    {sel(stage, setStage, [["", "전체 단계"], ...Object.entries(STAGE_NAMES)])}
+                  </label>
+                  <label>
+                    <span>채널</span>
+                    {sel(ch, setCh, [["", "전체 채널"], ...Object.entries(CH)])}
+                  </label>
+                  <div className="hf-f">
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      disabled={!fltN}
+                      onClick={() => {
+                        setKind("");
+                        setReg("");
+                        setStage("");
+                        setCh("");
+                        setPage(1);
+                      }}
+                    >
+                      초기화
+                    </button>
+                    <button type="button" className="btn btn-primary" onClick={() => setFltOpen(false)}>
+                      닫기
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
           <div className="hist-wrap">
