@@ -35,6 +35,7 @@ import { NITE_LABEL, NITE_SITE_KO, NITE_SOURCE } from "./jp-nite-view";
 import { TW_TRADE_LABEL, TW_TRADE_SITE_KO, TW_TRADE_SOURCE } from "./tw-trade-view";
 import { TW_CUSTOMS_AD_PAGE, TW_CUSTOMS_LABEL, TW_CUSTOMS_SITE_KO, TW_CUSTOMS_SOURCE, twcCountriesKo, twcDutyKo } from "./tw-customs-view";
 import { TW_CHA_FOOD_RISK_LINE, TW_CHA_FOOD_RISK_PAGE, TW_CHA_LABEL, TW_CHA_SITE_KO, TW_CHA_SOURCE } from "./tw-cha-view";
+import { JP_CAA_LABEL, JP_CAA_SITE_KO, JP_CAA_SOURCE } from "./jp-caa-view";
 
 /** 서로 연결을 찾는 대만 출처(93·94단계) */
 const TW_LINK_SOURCES: readonly string[] = ["tw-moj", "tw-trade", "tw-customs", "tw-cha"];
@@ -135,6 +136,8 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   if (source === TW_CUSTOMS_SOURCE) return Boolean(matchedTerms?.includes(TW_CUSTOMS_LABEL.baseline) || matchedTerms?.includes(TW_CUSTOMS_LABEL.sameCase));
   // 96단계 대만 화학물질관리서: 기준 등록 줄, 환경부 공고로 이미 알린 같은 지정 소식은 카드·메일·"새 문서"에 넣지 않는다
   if (source === TW_CHA_SOURCE) return Boolean(matchedTerms?.includes(TW_CHA_LABEL.baseline) || matchedTerms?.includes(TW_CHA_LABEL.sameCase));
+  // 97단계 일본 소비자청: 기준 등록 줄, 같은 무렵 e-Gov 같은 개정 줄이 있으면 카드·메일·"새 문서"에 넣지 않는다(메일 한 번)
+  if (source === JP_CAA_SOURCE) return Boolean(matchedTerms?.includes(JP_CAA_LABEL.baseline) || matchedTerms?.includes(JP_CAA_LABEL.sameEgov));
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -157,6 +160,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [TW_CUSTOMS_SOURCE]: { countryKo: "대만", siteKo: TW_CUSTOMS_SITE_KO },
   // 96단계: 대만 環境部化學物質管理署(지정 공고·초안·57종 식품안전 우려 물질 목록)
   [TW_CHA_SOURCE]: { countryKo: "대만", siteKo: TW_CHA_SITE_KO },
+  // 97단계: 일본 消費者庁 식품첨가물(「第2 添加物」 개정 고시·기존첨가물 명부·통지)
+  [JP_CAA_SOURCE]: { countryKo: "일본", siteKo: JP_CAA_SITE_KO },
 };
 
 export type OverseasPage = {
