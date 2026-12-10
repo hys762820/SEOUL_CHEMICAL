@@ -265,6 +265,32 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-11(110단계) 규제 품목 관리를 톱니 환경설정으로 옮기기 — 1번: public.ts 함수 내놓기와 공통 함수로 빼기**(규제 탭 화면 그대로, settings 폴더 그대로, migration 없음)
+  - 공통 함수 `_lib/item-manage.ts`(흐름만, 실제 읽기·저장은 deps 로 받음 → 가짜 DB·가짜 함수로 시험) + 실제 함수 묶음 `_lib/item-manage-deps.ts REAL_ITEM_DEPS`
+    (custom-items.ts previewNewItem·saveNewItem·removeItem·searchItemCandidates·searchHs6Candidates, item-settings.ts loadItemSettings·saveAlertsEnabled·activeCodes, item-list.ts loadItemList, broad-rematch.ts).
+    규제 탭 서버 동작(`item-actions.ts`)도 이 공통 함수를 부른다(이름·받는 값·돌려주는 값 그대로, 로그인 확인·refresh 그대로).
+    달라진 점 하나: 알림 켜기에 없는 품목 번호가 오면 예전엔 오류를 던졌고 이제 { ok: false, "없는 품목입니다." }(화면은 이미 ok:false 를 보여 줌).
+  - **public.ts 에 내놓은 함수 7개**(로그인·허용 목록 확인과 refresh 는 부르는 쪽, 바꾸는 함수는 바꾼 사람 이메일 by):
+    `listRegulationItems()` → { no, nameKo, cas, hs10[{code,label}], alertsEnabled, custom, removable, changedAt, changedBy }[] /
+    `setRegulationItemAlerts(itemNo, enabled, by)` → { ok, message | error }(없는 품목 거절, 기록표 regulation_item_setting_log 그대로) /
+    `searchRegulationItemCandidates(name)`·`searchRegulationHs6(hs6)`(DB 쓰기 없음) /
+    `previewRegulationItem({ nameKo, cas, codes })`(용도 "미확인"·메모 "" 고정, 근거 글자·오류 원문·안쪽 원본 빼고) /
+    `addRegulationItem({ nameKo, cas, codes }, by)`(규제 탭 [저장]과 같음: 품목 + 세관장확인·A·B·C 기준 + 기록 + 화학 전반 다시 맞추기) /
+    `removeRegulationItem(itemNo, by)`(기본 28종·없는 품목 거절). 타입도 같이 내놓음(RegulationItemView 등).
+  - 확인(2026-12-11, 개발 DB 에 쓰지 않는 길만): 품목 28(추가 0·알림 끔 0), 같은 상태 저장 "이미 그 상태입니다."(쓰기 없음), 없는 품목·기본 품목 빼기 거절, 잘못된 입력 미리보기 막는 이유 3개·용도 "미확인".
+  - 시험 `_lib/item-manage.test.ts`(11개, 가짜 DB·가짜 함수).
+  - **settings 연결 계획(minji 허락을 받고 김민정이 직접 수정)**: 2번에서 `app/(app)/settings/` 의 `settings-db.ts`(규제 items.ts·규제 표 직접 읽기 → listRegulationItems),
+    `actions.ts`(규제 켜기 → setRegulationItemAlerts, 추가 → previewRegulationItem·addRegulationItem, 빼기 → removeRegulationItem, 규제는 settings_toggles 에 그만 쓰기),
+    `types.ts`·`settings-button.tsx`(규제 HS 칩 보기 전용, 용도 칸 없음, 미리보기 자리, HS·CAS 찾기 붙이기), `settings.md` 를 고친다.
+  - **2번 코드 끝(2026-12-11)**: 위 계획대로 settings 4개 파일 + `regulation-add-panel.tsx`(새 파일) + `settings.md`. settings 는 규제 `public.ts` 만 부른다. tsc·lint 통과, 시험 11개 통과.
+  - **개발 DB 시험(2026-12-11, 승인 받음)**: "시험품목-A1"(가짜 CAS 999999-90-5, HS 2827391000) → 품목 30번. public.ts 함수 + 환경설정 `loadTopicItems` 로 확인(로그인·refresh 빼고 같은 길).
+    추가(세관장확인 1줄·화학 정보 5줄, 화학 전반 다시 맞추기 dry-run 0 = 실제 0) → 알림 끄기·같은 값 다시 끄기("이미 그 상태")·켜기 → 빼기(다시 빼기·기본 품목 빼기 거절). 환경설정 화면에 추가 품목·뺄 수 있음·HS 보기 전용으로 보였고, 뺀 뒤 사라짐.
+    남은 줄: `regulation_custom_items` 꺼진 1(30번), `regulation_customs_requirements` 꺼진 1, `regulation_chem_facts` 꺼진 5, `regulation_item_setting_log` 4(추가·끄기·켜기·빼기), `regulation_item_settings` 0. `settings_toggles` 규제 1줄은 그대로(아직 지우지 않음).
+    주의: 빼기(`removeItem`)는 화학 전반 다시 맞추기로 채운 `item_nos` 를 되돌리지 않는다(이번엔 0줄이라 영향 없음).
+    주의: develop 의 minji 커밋 e2cebd0(settings `public.ts` 뉴스 연동, `settings.md` "뉴스 연동" 절)이 이 브랜치에 아직 없다. 합칠 때 `settings.md` 의 "뉴스·입찰은 settings_toggles 에만" 문장을 뉴스 연동에 맞게 고쳐야 한다.
+  - **다음 순서**: (시험 품목 확인 끝) 3번 규제 탭 편집 칸 빼기
+    (items-tab 품목 추가 폼·품목 상세 알림 스위치·[빼기] 버튼 → "환경설정(왼쪽 아래 톱니) › 규제" 안내, 알림 받는 사람·HS 목록 올리기는 규제 탭에 남김).
+
 - **2026-12-11(109단계) 홈 규제 카드를 규제 화면과 같은 4개로**(규제 폴더만, 홈 파일 그대로 — 홈 쪽 고칠 것은 minji 에게 부탁)
   - 규제: `public.ts getRegulationSummary` 카드를 예전 3개(규제 변경·법령 변경·새 해외 문서, `SUMMARY_CARD_LINKS`)에서 규제 화면 맨 위 카드와 같은 4개
     (국내 변경 · 위험물·유해화학물질 지정 · HS 코드 변경 · 새 해외 문서)로. 이름·주소는 `view.ts SCREEN_CARD_LINKS` 하나, 숫자는 `_lib/summary-card-counts.ts screenCardCount` 하나를

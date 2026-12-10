@@ -1,4 +1,4 @@
-// 홈 화면(다른 분야)에 내놓는 규제 값(2026-12-05, 38단계). AGENTS.md "분야 사이 연결": 값만 돌려주고 화면 조각은 돌려주지 않는다.
+// 홈 화면·환경설정(다른 분야)에 내놓는 규제 값(2026-12-05 38단계, 품목 관리는 2026-12-11 110단계). AGENTS.md "분야 사이 연결": 값만 돌려주고 화면 조각은 돌려주지 않는다.
 // 로그인·허용 목록 확인은 부르는 화면(홈)이 한다. 함수 이름이나 돌려주는 칸을 바꾸면 홈 담당(minji)에게 먼저 알린다.
 //
 // 숫자·D-N 은 규제 화면과 같은 계산을 그대로 불러 쓴다(새로 복사하지 않음):
@@ -27,6 +27,10 @@ import type { NoticeView } from "./notice-view";
 import { OVERSEAS_NEW_DAYS, loadOverseasSummary } from "./overseas-screen";
 import { SUMMARY_DAYS, loadLawView, loadSummary } from "./screen-data";
 import { DESIGNATION_OR, designationShort } from "./designation-view";
+import { addItemFor, listItemsView, previewItemFor, removeCustomItem, searchCandidates, searchHs6, setItemAlerts, type RegulationItemView, type RegulationNewItemInput } from "./item-manage";
+import { REAL_ITEM_DEPS } from "./item-manage-deps";
+import type { HsCandidates, ItemCandidates, NewItemPreview, SaveNewItemResult } from "./custom-items";
+import type { SaveResult as RegulationSaveResult } from "./item-settings";
 
 // ---------- 1. 요약 카드 ----------
 
@@ -184,4 +188,48 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
 export async function getRegulationDeadlines(days = 30): Promise<RegulationDeadline[]> {
   const today = seoulDate(new Date());
   return (await allDeadlines(today)).filter((d) => d.dDay >= 0 && d.dDay <= days);
+}
+
+// ---------- 3. 품목 관리(110단계, 2026-12-11) ----------
+// 환경설정(톱니, app/(app)/settings/) 규제 탭이 쓰는 함수. 규제 탭(item-actions.ts)과 같은 공통 함수(item-manage.ts + item-manage-deps.ts)를 부른다.
+// 로그인·허용 목록 확인은 부르는 쪽(환경설정 서버 동작의 requireAllowedUser)이 한다. 바꾸는 함수는 바꾼 사람 이메일(by)을 받는다(기록표·품목표에 남음).
+// 부른 뒤 화면 새로 그리기(refresh)도 부르는 쪽이 한다. 품목 추가에 "용도"는 받지 않는다("미확인"으로 저장, 판단에 쓰이지 않음).
+
+export type { RegulationItemView, RegulationNewItemInput } from "./item-manage";
+export type { HsCandidates, ItemCandidates, NewItemPreview, SaveNewItemResult } from "./custom-items";
+export type { SaveResult as RegulationSaveResult } from "./item-settings";
+
+/** 규제 품목 목록(기본 28종 + 켜진 추가 품목, 번호 순): 이름·CAS·지금 조회하는 HS 10자리·알림 켜짐·추가 품목 여부·마지막 알림 변경 */
+export async function listRegulationItems(): Promise<RegulationItemView[]> {
+  return listItemsView(REAL_ITEM_DEPS, createSupabaseAdminClient());
+}
+
+/** 알림 받기 켜기·끄기. 없는 품목이면 { ok: false } */
+export async function setRegulationItemAlerts(itemNo: number, enabled: boolean, by: string): Promise<RegulationSaveResult> {
+  return setItemAlerts(REAL_ITEM_DEPS, createSupabaseAdminClient(), itemNo, enabled, by);
+}
+
+/** 품목 추가: 물질 이름으로 CAS·HS 후보 찾기(DB 쓰기 없음) */
+export async function searchRegulationItemCandidates(name: string): Promise<ItemCandidates> {
+  return searchCandidates(REAL_ITEM_DEPS, name);
+}
+
+/** 품목 추가: HS 6자리 아래 10자리 찾기(DB 쓰기 없음) */
+export async function searchRegulationHs6(hs6: string): Promise<HsCandidates> {
+  return searchHs6(REAL_ITEM_DEPS, hs6);
+}
+
+/** 품목 추가 미리보기(DB 쓰기 없음): 막는 이유·되살리기·HS 확인·화학 정보·감시 안 하는 법령. 저장 전에 보여 준다 */
+export async function previewRegulationItem(input: RegulationNewItemInput): Promise<NewItemPreview> {
+  return previewItemFor(REAL_ITEM_DEPS, createSupabaseAdminClient(), input);
+}
+
+/** 품목 추가 저장(규제 탭 [저장]과 같음: 품목 + 세관장확인·A·B·C 지금 기준 + 기록 + 화학 전반 줄 다시 맞추기) */
+export async function addRegulationItem(input: RegulationNewItemInput, by: string): Promise<SaveNewItemResult> {
+  return addItemFor(REAL_ITEM_DEPS, createSupabaseAdminClient(), input, by);
+}
+
+/** 추가 품목 빼기. 기본 28종·없는 품목은 { ok: false } */
+export async function removeRegulationItem(itemNo: number, by: string): Promise<RegulationSaveResult> {
+  return removeCustomItem(REAL_ITEM_DEPS, createSupabaseAdminClient(), itemNo, by);
 }
