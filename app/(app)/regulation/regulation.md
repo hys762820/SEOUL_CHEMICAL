@@ -288,9 +288,13 @@
   - **운영 1회 명령**(허락 뒤): `node --env-file=<운영 env 파일> --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "app/(app)/regulation/_lib/run-overseas-check.mjs" --load-history --since=2026-01-01 --source=ca-justice`
     (새 법령 4개 감시 줄 + 올해 개정 줄 4, 처음 본 날 = 개정일 09:00). 올해 이력 없이 기준만이면 `--source=ca-justice`(줄 없음, 감시 줄 4).
 
-- **2026-12-10(103단계) 호주 감시 법령 묶음(au-frl) — 1단계 멈춤**: 호주 현지 08~20시(UTC+10)를 피하려고 서울 19:00 까지 기다리다 담당자 지시로 멈춤(호주 요청 0번). 나중에 다시 시작.
+- **2026-12-10(103단계) 호주 감시 법령 묶음(au-frl) — 보류**: PC에서 403(12/10 2회), 배포 서버 매일 실행은 정상, 103단계 보류.
+  - 처음 멈춤: 호주 현지 08~20시(UTC+10)를 피하려고 서울 19:00 까지 기다리다 담당자 지시로 멈춤(호주 요청 0번). 나중에 다시 시작.
   코드만 확인: `regulation_overseas_laws` 제약은 ca-justice·tw-moj 만 → 호주는 STATE 방식(migration 없음) 제안. 그 표는 품목 상세 "해외" 칸(`loadOverseasLawLines`)에만 쓰이고,
   변경 내역 탭 "감시 중인 법령 묶음 · 지금 판"은 국내 감시 법령(`law-groups.ts`·`regulation_law_versions`)이라 캐나다·대만도 나오지 않는다.
+  - 다시 시작(2026-12-10 UTC 10:04 = 호주 20:04): API 명세 `https://api.prod.legislation.gov.au/swagger/v1/swagger.json` 1요청(UA regulation-monitor/1.0) → **403**
+    (CloudFront "ERROR: The request could not be satisfied … Request blocked.") → 지킬 것대로 멈춤, 더 요청하지 않음. 같은 API 의 매일 06:30 목록(`/v1/titles`, 배포 서버에서 실행)은 12-09 까지 성공.
+  - 2회(UTC 10:05 = 호주 20:05): 매일 실행과 같은 목록 주소 `/v1/titles?$top=500&$skip=0&$orderby=makingDate desc&$select=id,name,makingDate,collection` 1요청(같은 UA) → 같은 CloudFront 403. 더 요청하지 않음. 코드·DB 변경 없음.
 
 - **2026-12-10(102단계) 호주·뉴질랜드 식품기준청 FSANZ(foodstandards.gov.au) 신청·제안·회람·관보 개정**(source `au-fsanz`) — 코드·화면·06:30 연결. migration 개발 DB 반영, 저장 줄 없음.
   - 왜: FSANZ 는 Food Standards Code(식품첨가물 포함)를 바꾼다. au-frl 은 법령 제목에 품목 이름이 있을 때만 잡아 신청·제안 진행(의견 수렴·승인)은 들어오지 않는다.
