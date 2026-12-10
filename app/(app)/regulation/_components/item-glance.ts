@@ -104,7 +104,7 @@ export function importLevel(d: ItemDetail): "must" | "byUse" | null {
   return mustRows(d).length ? "must" : byUseRows(d).length ? "byUse" : null;
 }
 
-type LawLine = { text: string; url: string };
+type LawLine = { text: string; url: string; more?: string[] };
 
 /**
  * 품목 상세 줄(overseas-screen.ts loadOverseasLawLines)을 나눈다(71단계 보완). 줄 글자 앞부분으로만 가른다(새 값 없음).
