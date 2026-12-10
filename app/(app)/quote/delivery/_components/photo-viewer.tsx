@@ -46,7 +46,8 @@ export function PhotoButton({
         없음
       </span>
     ) : (
-      <span className="text-[13px] font-semibold text-[#b42318]" title={noPhotoReason ?? undefined}>
+      // 한 줄로 (칸이 좁으면 … 로 줄이고 마우스를 올리면 다 보임)
+      <span className="block max-w-full truncate text-[13px] font-semibold whitespace-nowrap text-[#b42318]" title={noPhotoReason ? `사진 없음 · ${noPhotoReason}` : undefined}>
         사진 없음{noPhotoReason ? ` · ${noPhotoReason}` : ""}
       </span>
     );

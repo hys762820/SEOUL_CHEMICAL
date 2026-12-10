@@ -67,8 +67,8 @@ export function LineDepotsTable({
     onPick([{ stopId: s.id, row: o.row }, ...same], depotId || null);
   }
 
-  // 기사님 고른 뒤: 다 골랐고 확인할 것도 없으면 안 보인다 ('다시 고르기 ▾' → 출고 창고 다시 고르기로 펼침)
-  if (compact && !open && depots.length > 0 && all.length > 0 && !missing.length && !autoN) return null;
+  // 기사님 고른 뒤: 창고가 다 정해졌으면(지난번 창고로 채운 것 포함, 2026-12-10) 안 보인다 ('다시 고르기 ▾' → 출고 창고 다시 고르기로 펼침)
+  if (compact && !open && depots.length > 0 && all.length > 0 && !missing.length) return null;
 
   return (
     <section id="line-depots" className={`scroll-mt-24 rounded-xl border bg-white px-5 py-[18px] ${missing.length && depots.length ? "border-[#f5c76a]" : "border-line"}`}>

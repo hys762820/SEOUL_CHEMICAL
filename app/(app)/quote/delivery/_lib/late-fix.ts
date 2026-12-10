@@ -6,7 +6,7 @@
 // 순서를 바꿨을 때 맞는지는 도로 거리 어림(legMin)으로 미리 본다. 실제 길을 받은 뒤에도 늦으면 알림이 그대로 남아 다음 방법을 안내한다.
 
 import { DEPOT } from "./regions";
-import { timeline, type RestSpot } from "./dispatch";
+import { DEFAULT_UNLOAD_MIN, timeline, type RestSpot } from "./dispatch";
 import { reorderTrip } from "./plan";
 import type { LatLng, Leg, PlannedVehicle, Stop } from "./types";
 
@@ -27,7 +27,7 @@ export function lateFixes(
   opts: { byId: Record<string, Stop>; startOf: (v: Trip) => number; legMin: (a: LatLng, b: LatLng) => number; restOf?: (v: Trip) => RestInfo | undefined },
 ): LateFix[] {
   const { byId, startOf, legMin } = opts;
-  const unloads = (v: PlannedVehicle) => v.stops.map((s) => byId[s.stopId]?.unloadMin ?? 30);
+  const unloads = (v: PlannedVehicle) => v.stops.map((s) => byId[s.stopId]?.unloadMin ?? DEFAULT_UNLOAD_MIN);
   const windows = (v: PlannedVehicle) => v.stops.map((s) => byId[s.stopId]?.timeWindow);
   const estLegs = (v: PlannedVehicle): Leg[] => {
     const pts = [DEPOT.coord, ...v.stops.map((s) => byId[s.stopId]?.coord ?? DEPOT.coord), DEPOT.coord];

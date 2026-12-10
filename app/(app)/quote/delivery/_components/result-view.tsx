@@ -2,7 +2,7 @@
 
 import { tripLabel } from "../_lib/trip-label";
 import { useMemo, useState } from "react";
-import { canCarry, fromMinutes, soloLabel, soloOfTrip, timeline, type Rest } from "../_lib/dispatch";
+import { canCarry, DEFAULT_UNLOAD_MIN, fromMinutes, soloLabel, soloOfTrip, timeline, type Rest } from "../_lib/dispatch";
 import { restNote } from "../_lib/rest-note";
 import { formatKg } from "../_lib/stops";
 import { windowLabel, type TimeWindow } from "../_lib/time-window";
@@ -153,7 +153,7 @@ export function ResultView({
           // 보낸 운행은 잠금: 순서 · 기사 · 약속 시간 · 아파트 넣기 · 다시 짜기 · 확정 풀기를 못 한다
           const sent = !!sentIds?.has(v.id);
           const approved = approvedAll || sent;
-          const unload = v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30);
+          const unload = v.stops.map((s) => stopById[s.stopId]?.unloadMin ?? DEFAULT_UNLOAD_MIN);
           const departMin = departOf[v.id] ?? 480;
           // 출발 창고를 떠나는 시각: 들르는 창고에서 기다린 시간은 출발이 늦은 게 아니다 (departOf 는 기다림까지 더한 값)
           const leaveMin = departMin - ((depotNotes[v.id]?.wait ?? 0) - (depotNotes[v.id]?.startWait ?? 0));
@@ -162,7 +162,7 @@ export function ResultView({
           const prev = v.tripNo && v.tripNo > 1 ? vehicles.find((x) => x.truckId === v.truckId && x.tripNo === v.tripNo! - 1) : undefined;
           const prevStart = prev ? (departOf[prev.id] ?? 480) : 0;
           const prevT = prev
-            ? timeline(prevStart, prev.legs, prev.stops.map((s) => stopById[s.stopId]?.unloadMin ?? 30), prev.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[prev.id]?.spot)
+            ? timeline(prevStart, prev.legs, prev.stops.map((s) => stopById[s.stopId]?.unloadMin ?? DEFAULT_UNLOAD_MIN), prev.stops.map((s) => stopById[s.stopId]?.timeWindow), sched[prev.id]?.spot)
             : null;
           const restAtDepot = !!sched[v.id]?.depotRest;
           // 이 노선에서 쉬는데 점심이 범위 밖으로 밀렸으면 언제·왜 (주황)

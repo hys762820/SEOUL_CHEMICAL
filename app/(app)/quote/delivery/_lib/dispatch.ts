@@ -21,7 +21,8 @@ export const SMALL_TRUCK_MAX_KG = 4500;
 export const DEFAULT_MAX_STOPS = 0;
 /** 기사 1명 하루 최대 운행 기본값 (회사 답변 2026-12-09: 보통 1회 납품 뒤 퇴근). 모자라면 배차 계획이 '2번 돌면 해결'을 알려 준다 */
 export const DEFAULT_TRIPS_PER_TRUCK = 1;
-export const DEFAULT_UNLOAD_MIN = 30;
+/** 한 곳 하차 기본 시간(분). 회사 운반비 시트의 작업시간 60분(2026-12-10)에 맞춤. 곳마다 화면에서 바꿀 수 있다 */
+export const DEFAULT_UNLOAD_MIN = 60;
 
 /**
  * 차 톤수보다 이만큼(비율)까지는 한 곳을 나누지 않고 한 차에 싣는다 (경고만). 예: 5톤 차에 5.1톤 한 곳.
