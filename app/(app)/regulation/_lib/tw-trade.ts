@@ -165,6 +165,8 @@ export function planTwTrade(opts: {
   items: readonly ListItem[];
   /** 대만 法規資料庫(tw-moj) 법령 줄: 같은 법령 개정 공고면 상세에 연결 */
   mojLaws: readonly { title: string; url: string }[];
+  /** 94단계: 최근 30일 안의 대만 세관 반덤핑 줄(사건 물품 이름·제목·주소). 이 공고 제목에 같은 물품이 있으면 서로 연결하고 메일은 한 번만 */
+  customsCases?: readonly { goods: string; title: string; url: string }[];
   baseline: boolean;
   now: string;
   rows: number;
@@ -188,6 +190,7 @@ export function planTwTrade(opts: {
     const date = d?.issuedOn ?? r.date;
     // 같은 법령 개정 공고: 제목에 법령 이름 + 修正·訂定·廢止(본문의 "依據：貿易法第十一條" 같은 인용은 연결하지 않음)
     const moj = twMojLinks(r.title, opts.mojLaws);
+    const same = kind === "remedy" ? (opts.customsCases ?? []).filter((c) => c.goods && r.title.includes(c.goods)) : [];
     plan.docs.push({
       source: TW_TRADE_SOURCE,
       country: "TW",
@@ -199,7 +202,7 @@ export function planTwTrade(opts: {
       effective_on: null,
       url: r.url,
       item_nos: m.itemNos,
-      matched_terms: [...m.names, ...m.codes.map((c) => `CCC ${c}`), ...(opts.baseline ? [TW_TRADE_LABEL.baseline] : [])],
+      matched_terms: [...m.names, ...m.codes.map((c) => `CCC ${c}`), ...(opts.baseline ? [TW_TRADE_LABEL.baseline] : []), ...(same.length ? [TW_TRADE_LABEL.sameCase] : [])],
       summary: [
         `공고 날짜: ${date ?? "-"}`,
         d?.docNo ? `발문 번호: ${d.docNo}` : "",
@@ -208,6 +211,7 @@ export function planTwTrade(opts: {
         rules.length ? `수출입 규정 코드: ${rules.join(", ")}` : "",
         more ? (Array.isArray(t) ? `대상 ${more}개 품목: 첨부 PDF 에서 확인함` : `대상 ${more}개 품목 중 첫 품목만 확인(나머지는 원문 첨부에서 확인)`) : "",
         ...moj.map((l) => `같은 법령 개정(대만 法規資料庫): ${l.title} (${l.url})`),
+        ...same.map((c) => `같은 사건(대만 세관): ${c.title} (${c.url})`),
       ]
         .filter(Boolean)
         .join("\n"),
@@ -218,15 +222,37 @@ export function planTwTrade(opts: {
   return plan;
 }
 
-async function loadPrevState(db: SupabaseClient): Promise<TwState | null> {
-  const { data, error } = await db.from("collection_runs").select("success, note, started_at").eq("source", TW_TRADE_RUN_SOURCE).order("started_at", { ascending: false }).limit(60);
+/**
+ * 지난 상태: STATE 가 있는 실행 기록만 골라 가장 최근 1개(94단계 고침). 예전에는 최근 60개 기록만 읽어,
+ * STATE 없는 기록(실행 도중 실패)이 60번 넘게 이어지면 상태가 없다고 보고 첫 실행처럼 상태만 남겼다.
+ */
+export async function loadLatestStateNote(db: SupabaseClient, runSource: string): Promise<{ success: boolean; note: string | null; started_at: string }[]> {
+  const { data, error } = await db
+    .from("collection_runs")
+    .select("success, note, started_at")
+    .eq("source", runSource)
+    .like("note", `%${STATE_MARK}%`)
+    .order("started_at", { ascending: false })
+    .limit(1);
   if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
-  return twLatestState((data ?? []).map((r) => ({ success: Boolean(r.success), note: r.note == null ? null : String(r.note), started_at: String(r.started_at) })));
+  return (data ?? []).map((r) => ({ success: Boolean(r.success), note: r.note == null ? null : String(r.note), started_at: String(r.started_at) }));
+}
+async function loadPrevState(db: SupabaseClient): Promise<TwState | null> {
+  return twLatestState(await loadLatestStateNote(db, TW_TRADE_RUN_SOURCE));
 }
 async function loadKnownKeys(db: SupabaseClient): Promise<Set<string>> {
   const { data, error } = await db.from(TABLE_DOCS).select("doc_key").eq("source", TW_TRADE_SOURCE).limit(10_000);
   if (error) throw new Error(`국제무역서 줄 읽기 실패: ${error.message}`);
   return new Set((data ?? []).map((r) => String(r.doc_key)));
+}
+/** 최근 30일 안의 대만 세관(tw-customs) 반덤핑 줄: summary 의 "사건 물품: …" 로 물품 이름. 읽기 오류(표·출처 전)면 없음 */
+async function loadRecentCustomsCases(db: SupabaseClient, now: string): Promise<{ goods: string; title: string; url: string }[]> {
+  const since = new Date(new Date(now).getTime() - 30 * 86_400_000).toISOString();
+  const { data, error } = await db.from(TABLE_DOCS).select("title, url, summary").eq("source", "tw-customs").gte("first_seen_at", since).limit(200);
+  if (error) return [];
+  return (data ?? [])
+    .map((r) => ({ goods: String(r.summary ?? "").match(/사건 물품: ([^\n]+)/)?.[1]?.trim() ?? "", title: String(r.title ?? ""), url: String(r.url ?? "") }))
+    .filter((c) => c.goods);
 }
 /** tw-moj 법령 줄(법령 이름 = 제목) */
 async function loadMojLaws(db: SupabaseClient): Promise<{ title: string; url: string }[]> {
@@ -279,7 +305,7 @@ export async function runTwTradeCheck(opts: {
   const pending: TwNotice[] = [];
   let capped = 0;
   try {
-    const [p, known, moj] = await Promise.all([loadPrevState(opts.db), loadKnownKeys(opts.db), loadMojLaws(opts.db)]);
+    const [p, known, moj, customsCases] = await Promise.all([loadPrevState(opts.db), loadKnownKeys(opts.db), loadMojLaws(opts.db), loadRecentCustomsCases(opts.db, now)]);
     prev = p;
     rss = await opts.adapter.rss();
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei" }).format(startedAt);
@@ -327,7 +353,7 @@ export async function runTwTradeCheck(opts: {
         } else result.errors.push(`공고 ${r.pid} 상세·첨부를 읽지 못함(다음에 다시): ${errText(e)}`);
       }
     }
-    result.plan = planTwTrade({ targets: done, details, tables, pdfs, items: opts.items, mojLaws: moj, baseline: Boolean(opts.baseline), now, rows: rows.length });
+    result.plan = planTwTrade({ targets: done, details, tables, pdfs, items: opts.items, mojLaws: moj, customsCases, baseline: Boolean(opts.baseline), now, rows: rows.length });
     if (!opts.dryRun && result.plan.docs.length) {
       const { error } = await opts.db.from(TABLE_DOCS).insert(result.plan.docs);
       if (error) {

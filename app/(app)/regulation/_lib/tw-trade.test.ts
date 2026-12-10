@@ -34,20 +34,33 @@ const D1 = detailHtml(
 const D3 = detailHtml("經濟部 公告<br />發文日期：中華民國115年11月20日<br />發文字號：經貿字第0000000003號<br />主旨：修正「限制輸入貨品表」，刪除CCC2833.11.00.00-0「測試品」輸入規定代號「121」。");
 
 /** 가짜 DB: 읽기는 정해 둔 값, 쓰기는 모은다 */
-function fakeDb(state: { runs?: { success: boolean; note: string; started_at: string }[]; docs?: { doc_key: string }[]; moj?: { title: string; url: string }[] } = {}) {
+function fakeDb(
+  state: {
+    runs?: { success: boolean; note: string; started_at: string }[];
+    docs?: { doc_key: string }[];
+    moj?: { title: string; url: string }[];
+    customs?: { title: string; url: string; summary: string }[];
+  } = {},
+) {
   const inserted: unknown[] = [];
   const db = {
     from(table: string) {
       let src = "";
+      let like: string | null = null;
       const q = {
         select: () => q,
-        eq: (_c: string, v: string) => ((src = v), q),
+        eq: (c: string, v: string) => (c === "source" && (src = v), q),
+        gte: () => q,
+        // 94단계: STATE 가 있는 기록만(note like '% | STATE:%'), 최근 먼저, limit 개수
+        like: (_c: string, pat: string) => ((like = pat.replace(/%/g, "")), q),
         order: () => q,
-        limit: () =>
-          Promise.resolve({
-            data: table === "collection_runs" ? (state.runs ?? []) : src === "tw-moj" ? (state.moj ?? []) : (state.docs ?? []),
+        limit: (n: number) => {
+          const runs = (state.runs ?? []).filter((r) => !like || r.note.includes(like)).sort((a, b) => (a.started_at < b.started_at ? 1 : -1)).slice(0, n);
+          return Promise.resolve({
+            data: table === "collection_runs" ? runs : src === "tw-moj" ? (state.moj ?? []) : src === "tw-customs" ? (state.customs ?? []) : (state.docs ?? []),
             error: null,
-          }),
+          });
+        },
         insert: (rows: unknown[]) => (inserted.push(...rows), Promise.resolve({ error: null })),
       };
       return q;
@@ -281,6 +294,30 @@ describe("계획·실행", () => {
       ["tw-trade:900010", "2026-03-02", "기준 등록"],
     ]);
     expect(JSON.stringify(b.inserted)).not.toContain(SERVE_PID);
+  });
+
+  it("지난 상태: STATE 가 있는 기록만 골라 최신 1개(STATE 없는 실패 기록이 70번 이어져도 기준부터 다시 하지 않음)", async () => {
+    const old = { success: true, note: twNoteWithState("매일", parseRss(RSS)!.filter((r) => r.pid !== "900001")), started_at: "2026-09-01T21:30:00Z" };
+    const fails = Array.from({ length: 70 }, (_, i) => ({ success: false, note: "요청 1번, 계획 없음", started_at: new Date(Date.UTC(2026, 9, 1 + i, 21, 30)).toISOString() }));
+    const { db, inserted } = fakeDb({ runs: [old, ...fails] });
+    const adapter = createTwTradeSample({ rss: RSS, details: { "900001": D1 }, tables: { "https://www.trade.gov.tw/App_Ashx/File.ashx?FileID=F1": ["2836.20.00.00-1"] } });
+    const logs: string[] = [];
+    await runTwTradeCheck({ db, adapter, items: ITEMS, dryRun: false, now: NOW, log: (l) => logs.push(l) });
+    expect(logs[0]).toContain("매일"); // "첫 실행(상태만)"이 아님
+    expect(inserted.map((d) => (d as { doc_key: string }).doc_key)).toEqual(["tw-trade:900001"]);
+  });
+
+  it("같은 반덤핑 사건을 세관(tw-customs)이 30일 안에 알렸으면 서로 연결하고 이 줄은 참고(메일 한 번)", async () => {
+    const title = "公告「測試公司申請對自中國大陸產製進口過碳酸鈉課徵反傾銷稅案」產業損害調查";
+    const rss = `<rss><channel>${item("900060", title, "測試")}</channel></rss>`;
+    const customs = [{ title: "過碳酸鈉 反傾銷稅案（中國大陸）", url: "https://web.customs.gov.tw/singlehtml/717?cntId=x", summary: "사건 물품: 過碳酸鈉\n대상국: 중국" }];
+    const { db, inserted } = fakeDb({ runs: [{ success: true, note: twNoteWithState("매일", []), started_at: "2026-12-09T21:30:00Z" }], customs });
+    const adapter = createTwTradeSample({ rss, details: { "900060": detailHtml(`經濟部國際貿易署 公告<br />發文日期：中華民國115年12月1日<br />主旨：${title}`) } });
+    await runTwTradeCheck({ db, adapter, items: ITEMS, dryRun: false, now: NOW, log: () => {} });
+    const d = inserted[0] as { doc_type: string; item_nos: number[]; matched_terms: string[]; summary: string };
+    expect([d.doc_type, d.item_nos]).toEqual(["대만 반덤핑·세이프가드", [12]]);
+    expect(d.matched_terms).toContain("같은 사건(대만 세관)");
+    expect(d.summary).toContain("같은 사건(대만 세관): 過碳酸鈉 反傾銷稅案（中國大陸） (https://web.customs.gov.tw/singlehtml/717?cntId=x)");
   });
 
   it("3일 연속 실패 알림 이름", () => {

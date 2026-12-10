@@ -20,6 +20,7 @@ import { StatusBadge } from "./law-group-row";
 import type { LawItems } from "../_lib/change-words";
 import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
+import { billProgressParts } from "../_lib/bill-view";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { changeInfo } from "./change-info";
@@ -216,9 +217,34 @@ export function ChangeDetailBody({
             <dd>{prettyDates((c.afterValue ?? "").match(/· (제[\d-]+호, .*)$/)?.[1] ?? "-")}</dd>
           </dl>
         </DetailSection>
+      ) : info.isBill ? (
+        // 95단계: 국회 본회의 가결 줄은 "변경 전 → 변경 후" 대신 법률안 진행(의안명·제안자·진행·공포) + 안내 한 줄
+        <DetailSection title="법률안 진행">
+          <BillProgress c={c} bill={pending ? undefined : detail?.ok ? (detail.bill ?? null) : null} view={view} />
+        </DetailSection>
       ) : (
         <DetailSection title="변경 전 → 변경 후">
           <BeforeAfter c={c} />
+        </DetailSection>
+      )}
+      {/* 95단계: 법률 "개정" 줄 ↔ 같은 법률·같은 공포일의 국회 법률안(가결 줄) */}
+      {detail?.ok && (detail.lawBills?.length ?? 0) > 0 && (
+        <DetailSection title="이 개정의 국회 법률안">
+          <ul className="space-y-0.5">
+            {detail.lawBills!.map((b) => (
+              <li key={b.url}>
+                {b.changeId != null ? (
+                  <Link href={changeSelHref(view, b.changeId)} className="text-brand-sky underline underline-offset-2">
+                    {b.billName}
+                  </Link>
+                ) : (
+                  <a href={b.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
+                    {b.billName} ↗
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
         </DetailSection>
       )}
 
@@ -277,6 +303,60 @@ export function ChangeDetailBody({
         </>
       )}
     </article>
+  );
+}
+
+/** 변경 내역의 다른 줄 하나를 바로 연다(거르기를 풀고 그 줄이 있는 쪽으로, screen-data.ts pageForSel) */
+function changeSelHref(view: ViewState, id: number): string {
+  return viewHref(view, { tab: "changes", sel: String(id), kind: null, period: "all", from: null, to: null, q: "", itemList: [], item: null, page: 1 });
+}
+
+/**
+ * 국회 본회의 가결 줄의 "법률안 진행"(95단계). 저장값 after = "의안명 | 제안자 | 단계 날짜", before = 직전 단계(모르면 null).
+ * 공포: regulation_law_bills 공포일(상세를 읽는 중이면 "확인 중"), 공포 판과 같으면 "공포됨: 날짜 (변경 내역의 공포 줄 보기)".
+ */
+function BillProgress({ c, bill, view }: { c: ChangeRow; bill: ChangeDetail["bill"] | undefined; view: ViewState }) {
+  const { billName, proposer, progress } = billProgressParts(c.afterValue, c.beforeValue);
+  const row = (label: string, value: React.ReactNode) => (
+    <>
+      <dt className="text-muted">{label}</dt>
+      <dd className="min-w-0 break-words">{value}</dd>
+    </>
+  );
+  const promulgated =
+    bill === undefined ? (
+      "확인 중…"
+    ) : bill?.promulgatedOn ? (
+      bill.matched ? (
+        <>
+          공포됨: {dotDate(bill.promulgatedOn)}
+          {bill.changeId != null && (
+            <>
+              {" "}
+              (
+              <Link href={changeSelHref(view, bill.changeId)} className="text-brand-sky underline underline-offset-2">
+                변경 내역의 공포 줄 보기
+              </Link>
+              )
+            </>
+          )}
+        </>
+      ) : (
+        dotDate(bill.promulgatedOn)
+      )
+    ) : (
+      "아직"
+    );
+  return (
+    <>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        {row("의안명", billName || "-")}
+        {row("제안자", proposer || "-")}
+        {row("진행", prettyDates(progress || "-"))}
+        {row("공포", promulgated)}
+      </dl>
+      <p className="mt-2 text-[12.5px] text-muted">법 내용은 공포되면 아래 &lsquo;이 법률의 지금 판&rsquo;에 새 판으로 나오고, 변경 내역에도 따로 한 줄 생겨요.</p>
+    </>
   );
 }
 

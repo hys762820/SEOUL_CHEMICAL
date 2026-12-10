@@ -33,6 +33,10 @@ import { MAFF_SITE_KO, MAFF_SOURCE } from "./jp-maff-view";
 import { MHLW_LABEL, MHLW_SITE_KO, MHLW_SOURCE } from "./jp-mhlw-view";
 import { NITE_LABEL, NITE_SITE_KO, NITE_SOURCE } from "./jp-nite-view";
 import { TW_TRADE_LABEL, TW_TRADE_SITE_KO, TW_TRADE_SOURCE } from "./tw-trade-view";
+import { TW_CUSTOMS_AD_PAGE, TW_CUSTOMS_LABEL, TW_CUSTOMS_SITE_KO, TW_CUSTOMS_SOURCE, twcCountriesKo, twcDutyKo } from "./tw-customs-view";
+
+/** 서로 연결을 찾는 대만 출처(93·94단계) */
+const TW_LINK_SOURCES: readonly string[] = ["tw-moj", "tw-trade", "tw-customs"];
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -104,8 +108,11 @@ export type OverseasRow = {
   draft: { commentFrom: string | null; commentTo: string | null; status: "open" | "closed" | null; attachments: DraftAttachment[] } | null;
   /** 베트남 문서(vn-vanban·vn-congbao)의 베트남 국가 법률 DB 짝(12단계). 짝을 못 지었거나 짝 표가 없으면(migration 전) null */
   vbpl: { url: string; status: string | null; effFrom: string | null; checkedAt: string | null; vbhnNo: string | null; vbhnUrl: string | null } | null;
-  /** 대만 법령(tw-moj) 줄을 개정한다고 연결한 국제무역서 공고(93단계, tw-trade summary 에 그 법령 주소가 있는 줄). 없으면 빈 칸 */
-  twTrade?: { title: string; titleKo: string | null; url: string }[];
+  /**
+   * 대만 출처끼리 같은 건(93·94단계): 다른 대만 줄(국제무역서·세관)의 상세(summary)에 이 줄 주소가 "(주소)"로 적혀 있으면 그 줄.
+   * tw-moj 법령 ↔ 같은 법령 개정 공고, 국제무역서 ↔ 세관 같은 반덤핑 사건. 없으면 빈 칸
+   */
+  twLinked?: { title: string; titleKo: string | null; url: string; siteKo: string }[];
 };
 
 /**
@@ -121,7 +128,10 @@ export function isReferenceDoc(source: string, itemCount: number, matchedTerms?:
   // 92단계 일본 NITE: 기준 등록 줄(올해 이력·운영 1회)은 카드·메일·"새 문서"에 넣지 않는다
   if (source === NITE_SOURCE) return Boolean(matchedTerms?.includes(NITE_LABEL.baseline));
   // 93단계 대만 국제무역서: 올해 이력 기준 등록 줄은 카드·메일·"새 문서"에 넣지 않는다
-  if (source === TW_TRADE_SOURCE) return Boolean(matchedTerms?.includes(TW_TRADE_LABEL.baseline));
+  // 94단계: 같은 반덤핑 사건을 대만 세관이 먼저 알렸으면 메일은 한 번만(같은 사건 줄은 참고)
+  if (source === TW_TRADE_SOURCE) return Boolean(matchedTerms?.includes(TW_TRADE_LABEL.baseline) || matchedTerms?.includes(TW_TRADE_LABEL.sameCase));
+  // 94단계 대만 세관: 기준 등록 줄, 국제무역서가 먼저 알린 같은 반덤핑 사건은 카드·메일·"새 문서"에 넣지 않는다
+  if (source === TW_CUSTOMS_SOURCE) return Boolean(matchedTerms?.includes(TW_CUSTOMS_LABEL.baseline) || matchedTerms?.includes(TW_CUSTOMS_LABEL.sameCase));
   return isKotraSource(source) && itemCount === 0;
 }
 
@@ -140,6 +150,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
   [NITE_SOURCE]: { countryKo: "일본", siteKo: NITE_SITE_KO },
   // 93단계: 대만 經濟部國際貿易署 공고(수출입 규정 변경·수출 통제·반덤핑)
   [TW_TRADE_SOURCE]: { countryKo: "대만", siteKo: TW_TRADE_SITE_KO },
+  // 94단계: 대만 財政部關務署(반덤핑·상계관세, 업무 공고, 규칙 개정 회신)
+  [TW_CUSTOMS_SOURCE]: { countryKo: "대만", siteKo: TW_CUSTOMS_SITE_KO },
 };
 
 export type OverseasPage = {
@@ -362,16 +374,18 @@ export async function loadOverseasPage(
             vbhnUrl: l.vbhn_url ? String(l.vbhn_url) : null,
           });
   }
-  // 93단계: 그 쪽의 대만 법령(tw-moj) 줄과 같은 법령 개정 국제무역서 공고(tw-trade 상세에 그 법령 주소를 적어 둠). 읽기 오류면 연결 없이
-  const twTradeByUrl = new Map<string, { title: string; titleKo: string | null; url: string }[]>();
-  const mojUrls = (rawRows ?? []).filter((r) => r.source === "tw-moj" && r.url).map((r) => String(r.url));
-  if (mojUrls.length) {
-    const { data: tt, error: e5 } = await db.from(OVERSEAS_TABLE).select("title, title_ko, url, summary").eq("source", TW_TRADE_SOURCE).limit(500);
+  // 93·94단계: 그 쪽의 대만 줄(tw-moj·tw-trade·tw-customs)과 같은 건인 다른 대만 줄(국제무역서·세관 상세에 그 주소를 "(주소)"로 적어 둠). 읽기 오류면 연결 없이
+  const twLinkedByUrl = new Map<string, NonNullable<OverseasRow["twLinked"]>>();
+  const twUrls = (rawRows ?? []).filter((r) => TW_LINK_SOURCES.includes(String(r.source)) && r.url).map((r) => String(r.url));
+  if (twUrls.length) {
+    const { data: tt, error: e5 } = await db.from(OVERSEAS_TABLE).select("source, title, title_ko, url, summary").in("source", [TW_TRADE_SOURCE, TW_CUSTOMS_SOURCE]).limit(1000);
     if (!e5)
-      for (const u of mojUrls)
-        twTradeByUrl.set(
+      for (const u of twUrls)
+        twLinkedByUrl.set(
           u,
-          (tt ?? []).filter((t) => String(t.summary ?? "").includes(`(${u})`)).map((t) => ({ title: String(t.title), titleKo: t.title_ko ? String(t.title_ko) : null, url: String(t.url) })),
+          (tt ?? [])
+            .filter((t) => String(t.url) !== u && String(t.summary ?? "").includes(`(${u})`))
+            .map((t) => ({ title: String(t.title), titleKo: t.title_ko ? String(t.title_ko) : null, url: String(t.url), siteKo: EXTRA_SITE_KO[String(t.source)]?.siteKo ?? String(t.source) })),
         );
   }
   const data = [...(rawRows ?? [])].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
@@ -416,7 +430,7 @@ export async function loadOverseasPage(
       bisMate: india.mateOf.get(Number(r.id)) ?? null,
       draft: source === DRAFT_SOURCE ? (draftById.get(Number(r.id)) ?? { commentFrom: null, commentTo: null, status: null, attachments: [] }) : null,
       vbpl: vbplByKey.get(`${source}|${r.doc_key}`) ?? null,
-      twTrade: source === "tw-moj" ? (twTradeByUrl.get(String(r.url)) ?? []) : [],
+      twLinked: TW_LINK_SOURCES.includes(source) ? (twLinkedByUrl.get(String(r.url)) ?? []) : [],
     };
   });
   return {
@@ -635,6 +649,23 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
       const text = `일본 세관: ${dutyKo(String(r.measure_name))} ${status}${rate ? ` ${rate}` : ""}${inside ? ` (${inside})` : ""}`;
       const url = status === "조사 중" ? "https://www.customs.go.jp/tokusyu/chosakamotsu_index.htm" : "https://www.customs.go.jp/tokusyu/kazeikamotsu_index.htm";
       for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url }]);
+    }
+  }
+  // 94단계 대만 세관 반덤핑·상계관세(우리 품목 사건만 기억, 켜진 줄): "대만 세관: 반덤핑 부과 중 31.36% (중국산, 2021-02-22~2031-12-08)"
+  const twc = await db
+    .from("regulation_overseas_measures")
+    .select("hs6, origin, measure_type, measure_name, rate, start_on, end_on")
+    .eq("source", TW_CUSTOMS_SOURCE)
+    .eq("is_active", true)
+    .limit(500);
+  if (!twc.error) {
+    for (const r of twc.data ?? []) {
+      const status = String(r.measure_type ?? "").split(":")[0];
+      const period = r.start_on || r.end_on ? `${String(r.start_on ?? "").slice(0, 10)}~${String(r.end_on ?? "").slice(0, 10)}` : "";
+      const origins = twcCountriesKo(String(r.origin ?? ""));
+      const inside = [origins ? `${origins}산` : "", period].filter(Boolean).join(", ");
+      const text = `대만 세관: ${twcDutyKo(String(r.measure_name))} ${status}${r.rate ? ` ${String(r.rate).slice(0, 60)}` : ""}${inside ? ` (${inside})` : ""}`;
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url: TW_CUSTOMS_AD_PAGE }]);
     }
   }
   // 유해화학물질 지정 고시(50단계 3): 해제되지 않은 마지막 지정 한 줄씩 "국내 지정 고시(인체등유해성물질): 인체급성유해성 25% … · 제2026-16호, …"

@@ -16,6 +16,7 @@ import { MAFF_SOURCE } from "../_lib/jp-maff-view";
 import { MHLW_ALL_CHEM, MHLW_SOURCE, mhlwSummaryText } from "../_lib/jp-mhlw-view";
 import { NITE_SOURCE } from "../_lib/jp-nite-view";
 import { TW_TRADE_SOURCE } from "../_lib/tw-trade-view";
+import { TW_CUSTOMS_SOURCE } from "../_lib/tw-customs-view";
 import type { OverseasSort, ViewState } from "./view";
 
 // 해외 규제 고른 문서의 오른쪽 상세(2026-12-05 왼쪽 표 + 오른쪽 상세). 예전 한 줄에 있던 것을 모두 옮겼다:
@@ -423,11 +424,20 @@ export function OverseasDetail({
           </p>
         </DetailSection>
       )}
-      {/* 93단계: 대만 법령(tw-moj) 줄 ↔ 같은 법령을 개정한 국제무역서 공고 */}
-      {r.source === "tw-moj" && (r.twTrade?.length ?? 0) > 0 && (
-        <DetailSection title="같은 법령 개정 공고(국제무역서)">
-          {r.twTrade!.map((t) => (
+      {/* 94단계 대만 세관: 사건 물품·대상국·상태·최근 공고·세율·기간(HS 는 원문 공고에서), 업무 공고·규칙 회신 */}
+      {r.source === TW_CUSTOMS_SOURCE && r.summary && (
+        <DetailSection title="대만 세관 자료">
+          <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+            {r.summary}
+          </p>
+        </DetailSection>
+      )}
+      {/* 93·94단계: 대만 출처끼리 같은 건(법령 ↔ 개정 공고, 국제무역서 ↔ 세관 같은 반덤핑 사건) */}
+      {(r.twLinked?.length ?? 0) > 0 && (
+        <DetailSection title="같은 건(대만 다른 출처)">
+          {r.twLinked!.map((t) => (
             <p key={t.url} className="text-[13px]">
+              <span className="text-muted">{t.siteKo} · </span>
               <a href={t.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
                 {t.titleKo ?? t.title} ↗
               </a>

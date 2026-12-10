@@ -15,7 +15,7 @@ import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaNotice } from "./tariff-quota";
 import { designationVersionOf, isDesignationField } from "./designation-view";
 import { loadItemList } from "./item-list";
 import { findRevisionCause, revisionCauseText } from "./law-check";
-import { BILL_PASSED_FIELD } from "./law-bills";
+import { BILL_PASSED_FIELD, BILLS_TABLE } from "./law-bills";
 import { isGazetteField } from "./gazette-view";
 import { FEED_RULE, isFeedImportField } from "./feed-view";
 import { STRATEGIC_OPEN_FAIL_NOTE, STRATEGIC_RULE, isStrategicField } from "./strategic-view";
@@ -37,10 +37,53 @@ export type ChangeDetail = {
   hint: string | null; // 법령 줄 안내 한 줄(관세ㆍ통계통합품목분류표: HS부호 목록 갱신 안내, 2026-12-05 40단계)
   reason: { title: string; lines: string[] } | null; // 법령: 제개정 이유 원문 앞부분(최대 5줄). 없으면 null
   reasonFailed: boolean; // 원문을 불러오지 못함
+  /**
+   * 국회 본회의 가결 줄(95단계): 그 법률안의 공포일(regulation_law_bills, 모르면 null)과,
+   * 공포일·법률 이름이 공포 판(regulation_law_versions 또는 변경 내역 "개정" 줄)과 같으면 그 "개정" 줄 번호(변경 내역에서 바로 열기)
+   */
+  bill?: { promulgatedOn: string | null; matched: boolean; changeId: number | null } | null;
+  /** 법령 "개정" 줄(95단계): 공포일·법률 이름이 같은 국회 법률안(의안명, 가결 줄 번호·의안 상세 주소) */
+  lawBills?: { billName: string; changeId: number | null; url: string }[];
 };
 
 const REASON_LINES = 5;
 const ADMRUL_WATCH = LAW_WATCH.find((w) => w.kind === "admrul")!;
+
+/** 법령 판이 바뀐 줄의 field(law-check.ts "개정", 올해 이력으로 넣은 줄 "[과거 이력] 개정") */
+const LAW_VERSION_FIELDS = ["개정", "[과거 이력] 개정"];
+const day10 = (v: unknown) => (v == null ? null : String(v).slice(0, 10));
+
+/**
+ * 가결 줄 → 그 법률안의 공포일, 그리고 공포 판과 같은지(95단계). 같음 = 그 법률의 regulation_law_versions 공포일이 같거나,
+ * 변경 내역에 같은 법률·같은 공포일의 "개정" 줄이 있음(지금 판이 그 뒤 다시 바뀌었어도 찾게). 읽기 실패는 연결 없이
+ */
+async function billPromulgation(db: ReturnType<typeof createSupabaseAdminClient>, billId: string, lawName: string): Promise<ChangeDetail["bill"]> {
+  const b = await db.from(BILLS_TABLE).select("promulgated_on, law_name").eq("bill_id", billId).maybeSingle();
+  if (b.error || !b.data) return { promulgatedOn: null, matched: false, changeId: null };
+  const on = day10(b.data.promulgated_on);
+  const law = String(b.data.law_name ?? lawName);
+  if (!on) return { promulgatedOn: null, matched: false, changeId: null };
+  const [v, c] = await Promise.all([
+    db.from("regulation_law_versions").select("name").eq("kind", "law").eq("name", law).eq("promulgated_on", on).limit(1),
+    db.from("regulation_changes").select("id, after_value").eq("source", "law").in("field", LAW_VERSION_FIELDS).eq("name_ko", law).eq("revised_on", on).order("id", { ascending: false }).limit(10),
+  ]);
+  // 같은 날 같은 법률의 판이 여럿이면(타법개정이 같이 나온 날) 타법개정이 아닌 판을 먼저
+  const rows = c.error ? [] : (c.data ?? []);
+  const pick = rows.find((r) => !/\(타법/.test(String(r.after_value ?? ""))) ?? rows[0];
+  const changeId = pick ? Number(pick.id) : null;
+  return { promulgatedOn: on, matched: Boolean((!v.error && v.data?.length) || changeId), changeId };
+}
+
+/** 법률 "개정" 줄 → 공포일·법률 이름이 같은 국회 법률안(가결 줄 번호가 있으면 함께). 없거나 읽기 실패면 빈 목록 */
+async function billsOfVersion(db: ReturnType<typeof createSupabaseAdminClient>, lawName: string, promulgatedOn: string | null): Promise<NonNullable<ChangeDetail["lawBills"]>> {
+  if (!lawName || !promulgatedOn) return [];
+  const b = await db.from(BILLS_TABLE).select("bill_id, bill_name").eq("law_name", lawName).eq("promulgated_on", promulgatedOn).limit(20);
+  if (b.error || !b.data?.length) return [];
+  const ids = b.data.map((r) => String(r.bill_id));
+  const c = await db.from("regulation_changes").select("id, key").eq("source", "law").eq("field", BILL_PASSED_FIELD).in("key", ids);
+  const idOf = new Map((c.error ? [] : (c.data ?? [])).map((r) => [String(r.key), Number(r.id)]));
+  return b.data.map((r) => ({ billName: String(r.bill_name), changeId: idOf.get(String(r.bill_id)) ?? null, url: billPageUrl(String(r.bill_id)) }));
+}
 
 function toId(value: unknown): number {
   const id = Number(value);
@@ -155,6 +198,7 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
     out.sourceName = "국회사무처 열린국회정보(법률안 심사 및 처리(의안검색))";
     out.links.push({ label: "의안 상세 (의안정보시스템)", url: billPageUrl(row.key) });
     if (row.nameKo) out.links.push({ label: "지금 법률 원문 (국가법령정보센터)", url: lawPageUrl("law", row.nameKo) });
+    out.bill = await billPromulgation(db, row.key, row.nameKo ?? "");
     return out;
   }
 
@@ -163,6 +207,8 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
   const kind: LawKind = watch?.kind ?? "law";
   const name = row.nameKo ?? "";
   const parts = parseLawVersionText(row.afterValue);
+  // 95단계: 법률 "개정" 줄이면 공포일·법률 이름이 같은 국회 법률안(가결 줄과 서로 연결). 타법개정 판은 다른 법 때문이라 붙이지 않는다
+  if (LAW_VERSION_FIELDS.includes(row.field) && kind === "law" && !/^타법/.test(parts?.revisionType ?? "")) out.lawBills = await billsOfVersion(db, name, parts?.promulgatedOn ?? row.revisedOn);
   if (watch?.appliesNote) out.appliesNote = appliesNoteText(watch.appliesNote, await loadCommonAppliesItems(db));
   if (name === HS_TABLE_RULE) out.hint = HS_TABLE_RULE_NOTICE;
   if (parts?.no && parts.promulgatedOn) {

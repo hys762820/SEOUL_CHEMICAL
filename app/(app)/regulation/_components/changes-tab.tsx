@@ -410,7 +410,8 @@ export function ChangesTab({
       date: info.dateMain,
     };
   });
-  // 법령 줄의 묶음(51단계): 이름이 묶음 이름이거나 묶음 안 법령 이름인 것. 정정 공고는 제목에 든 감시 법령. 지정 고시·국회 법률안 줄 말고
+  // 법령 줄의 묶음(51단계): 이름이 묶음 이름이거나 묶음 안 법령 이름인 것. 정정 공고는 제목에 든 감시 법령. 지정 고시 줄 말고.
+  // 국회 법률안(본회의 가결) 줄도 이름 칸이 감시 법률 이름이라 그 법률 묶음을 붙인다(95단계: 제목 "이 법률의 지금 판")
   const groupOf = (c: ChangeRow) => {
     if (c.source !== "law" || isDesignationField(c.field)) return null;
     const name = c.field === GAZETTE_CORRECTION_FIELD ? gazetteLawName(c.nameKo ?? "") : c.nameKo;
@@ -423,7 +424,7 @@ export function ChangesTab({
   const lawExtra =
     sel && selGroup ? (
       <section className="mt-6 border-t border-line pt-4">
-        <p className="mb-2 text-[12px] font-bold text-ink">감시 중인 법령 묶음 · 지금 판</p>
+        <p className="mb-2 text-[12px] font-bold text-ink">{sel.field === "국회 본회의 가결" ? "이 법률의 지금 판" : "감시 중인 법령 묶음 · 지금 판"}</p>
         <LawGroupDetail g={selGroup} today={today} showHistory={false} />
       </section>
     ) : sel && laws?.antidumping && isAd(sel) ? (
