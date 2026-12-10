@@ -222,13 +222,25 @@ export type BackfillResult = {
   stop: boolean;
   message: string;
   state: BackfillState | null;
+  /** 이번 묶음에서 부른 횟수와 받은 건수. 예약 실행이 합계를 낸다 */
+  calls?: number;
+  saved?: number;
 };
 
 /**
  * 과거 자료를 한 묶음(호출 약 10회) 받는다. 권한 확인은 부르는 쪽에서 먼저 한다.
  * withContracts 가 true 이면 공고·낙찰을 모두 받은 뒤 낙찰 공고의 계약을 찾는다(공고당 1회).
  */
-export async function runBackfillChunk(options: { dailyCap: number; withContracts: boolean }): Promise<BackfillResult> {
+export async function runBackfillChunk(options: {
+  dailyCap: number;
+  withContracts: boolean;
+  /** 한 번에 처리할 일 수(대개 일 하나에 호출 1회). 기본은 화면용 10 */
+  chunkCalls?: number;
+  /** 예약 실행이면 true. 호출 기록 이름에 '(자동)'을 붙이고, 묶음마다 collection_runs 를 남기지 않는다(부르는 쪽이 한 줄로 남긴다). */
+  auto?: boolean;
+}): Promise<BackfillResult> {
+  const chunk = Math.max(1, Math.floor(options.chunkCalls ?? CALLS_PER_CHUNK));
+  const label = options.auto ? "과거 자료 받기(자동)" : "과거 자료 받기";
   const startedAt = new Date();
   const client = getG2bClient();
   if (client.mode !== "real") {
@@ -250,13 +262,13 @@ export async function runBackfillChunk(options: { dailyCap: number; withContract
       return { ok: true, stop: true, message: `오늘 상한 ${cap}회에 닿았습니다(오늘 조달청 API ${state.callsToday}회 사용).`, state };
     }
 
-    for (const noticeNo of contractQueue.slice(0, Math.min(CALLS_PER_CHUNK, room))) {
+    for (const noticeNo of contractQueue.slice(0, Math.min(chunk, room))) {
       const before = client.callCount();
       saved += (await fetchNoticeContracts(client, db, "g2b", noticeNo)).length;
       calls += client.callCount() - before;
     }
 
-    for (const task of todo.slice(0, Math.min(CALLS_PER_CHUNK, room))) {
+    for (const task of todo.slice(0, Math.min(chunk, room))) {
       const from = seoulMidnight(task.weekStart);
       const to = new Date(from.getTime() + 7 * DAY - 60 * 1000);
       let rowCount = 0;
@@ -279,15 +291,15 @@ export async function runBackfillChunk(options: { dailyCap: number; withContract
       if (error) throw new Error(`수집 진행 기록 저장 실패: ${error.message}`);
     }
 
-    await recordUsage("g2b", "과거 자료 받기", client.callCount());
+    await recordUsage("g2b", label, client.callCount());
     const after = (await plan(db, new Date())).state;
-    await recordCollectionRun({ source: BACKFILL_SOURCE, startedAt, success: true, itemCount: saved, note: `호출 ${calls}회, ${saved}건. 오늘 ${after.callsToday}회` });
+    if (!options.auto) await recordCollectionRun({ source: BACKFILL_SOURCE, startedAt, success: true, itemCount: saved, note: `호출 ${calls}회, ${saved}건. 오늘 ${after.callsToday}회` });
     const stop = after.callsToday >= cap;
-    return { ok: true, stop, message: `호출 ${calls}회로 ${saved}건을 받았습니다. 오늘 ${after.callsToday}/${cap}회.`, state: after };
+    return { ok: true, stop, message: `호출 ${calls}회로 ${saved}건을 받았습니다. 오늘 ${after.callsToday}/${cap}회.`, state: after, calls, saved };
   } catch (error) {
     const message = error instanceof Error ? error.message : "알 수 없는 오류";
-    await recordCollectionRun({ source: BACKFILL_SOURCE, startedAt, success: false, error: message, itemCount: saved, note: `호출 ${calls}회 뒤 중단` });
-    await recordUsage("g2b", "과거 자료 받기(실패)", client.callCount());
-    return { ok: false, stop: true, message: `과거 자료 수집이 멈췄습니다: ${message}`, state: null };
+    if (!options.auto) await recordCollectionRun({ source: BACKFILL_SOURCE, startedAt, success: false, error: message, itemCount: saved, note: `호출 ${calls}회 뒤 중단` });
+    await recordUsage("g2b", `${label}(실패)`, client.callCount());
+    return { ok: false, stop: true, message: `과거 자료 수집이 멈췄습니다: ${message}`, state: null, calls, saved };
   }
 }

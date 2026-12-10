@@ -12,7 +12,7 @@ export function AlertPanel({ rows, total }: { rows: AlertRow[]; total: number })
     <Panel>
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-[14px] font-bold text-ink">알림 {total}건</h2>
-        <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-800">모의 발송</span>
+        <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-800 whitespace-nowrap">모의 발송</span>
         <span className="text-[12.5px] text-muted">메일·문자로는 보내지 않고 이 화면에만 보여 줍니다.</span>
         <span className="ml-auto">
           <ActionButton action={readAlertsAction} fields={{}} label="모두 확인" pendingLabel="저장 중…" />
