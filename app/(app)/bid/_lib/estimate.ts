@@ -17,11 +17,22 @@ export const PERIODS = [
 
 export type Period = (typeof PERIODS)[number];
 
+/**
+ * 업체 상세의 기간. 한 업체가 한 품목에 쓰는 투찰은 1년에 몇 건뿐이라 3년을 두고 기본으로 쓴다.
+ * 짧은 기간(1·3·6개월)은 점이 너무 적어 뺐다.
+ */
+export const COMPANY_PERIODS = [
+  { value: "12", label: "1년", months: 12 },
+  { value: "36", label: "3년", months: 36 },
+  { value: "all", label: "전체", months: null },
+] as const;
+export const COMPANY_DEFAULT_PERIOD = COMPANY_PERIODS[1];
+
 /** 근거 공고가 이보다 적으면 '자료 부족'으로 알린다. */
 export const MIN_ESTIMATE_COUNT = 5;
 
 /** 기간의 시작 시각(ISO). 전체이면 빈 문자열이라 모든 시각보다 앞선다. */
-export function periodSince(period: Period, now: Date): string {
+export function periodSince(period: { months: number | null }, now: Date): string {
   return period.months ? new Date(now.getTime() - period.months * 30.4375 * 24 * 60 * 60 * 1000).toISOString() : "";
 }
 

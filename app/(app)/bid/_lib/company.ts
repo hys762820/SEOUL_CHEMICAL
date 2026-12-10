@@ -112,8 +112,9 @@ type NoticeLite = {
   unit: string | null;
   unit_price: number | null;
   matched_item_id: number | null;
+  contract_method: string | null;
 };
-const NOTICE_COLUMNS = "id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id";
+const NOTICE_COLUMNS = "id, notice_no, notice_ord, is_latest, notice_name, demand_inst_name, contract_method, budget_amount, estimated_price, vat_amount, item_count, quantity, unit, unit_price, matched_item_id";
 
 export type BidContext = { notice: NoticeLite; input: PriceInput; itemId: number | null };
 
@@ -188,6 +189,8 @@ export type CompanyBid = {
   noticeName: string;
   instName: string | null;
   itemId: number | null;
+  /** 공고의 계약방법(수의계약, 제한경쟁 등). 공고를 못 찾으면 null */
+  contractMethod: string | null;
   openedAt: string | null;
   bidderCount: number | null;
   /** 개찰 순위. 낙찰하한선 미달 등 무효 투찰은 null */
@@ -237,6 +240,7 @@ export async function loadCompanyBids(bizNo: string): Promise<CompanyBid[]> {
       noticeName: context?.notice.notice_name ?? result.notice_no,
       instName: context?.notice.demand_inst_name ?? null,
       itemId: context?.itemId ?? null,
+      contractMethod: context?.notice.contract_method ?? null,
       openedAt: result.opened_at,
       bidderCount: result.bidder_count,
       rank: row.rank,
