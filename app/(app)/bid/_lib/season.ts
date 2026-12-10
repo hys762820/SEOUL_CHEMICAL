@@ -1,6 +1,6 @@
 /**
- * 단가 추세를 겨울철(7월~이듬해 6월) 단위로 요약하고, 공고 점의 이동 중앙값을 낸다.
- * 달마다 공고가 몇 건 안 돼 월 중앙값은 크게 흔들리므로 쓰지 않는다.
+ * 단가 추세를 겨울철(7월~이듬해 6월) 단위로 요약하고, 그래프에 그을 월별 중앙값을 낸다.
+ * 월 중앙값은 공고가 적은 달에 크게 흔들려, 공고가 MONTH_MIN_COUNT 건 이상인 달만 낸다(2026-12-10 결정).
  * DB나 외부 서비스를 부르지 않는다.
  */
 import { methodGroupOf } from "./contract-method";
@@ -100,6 +100,45 @@ export function rollingMedian(points: Array<{ openedAt: string; tonPrice: number
   for (let index = count - 1; index < points.length; index += 1) {
     const window = points.slice(index - count + 1, index + 1).map((point) => point.tonPrice);
     rows.push({ t: new Date(points[index].openedAt).getTime(), median: medianOf(window), count });
+  }
+  return rows;
+}
+
+/** 월별 중앙값을 내는 데 필요한 그 달의 최소 공고 수. 이보다 적은 달은 값을 내지 않는다(그래프는 그 구간을 흐린 점선으로 건너뛴다). */
+export const MONTH_MIN_COUNT = 3;
+
+export type MonthMedian = {
+  /** 그 달 가운데 시각(그래프 가로 위치) */
+  t: number;
+  /** 예: 26년 11월 */
+  label: string;
+  /** 공고가 MONTH_MIN_COUNT 건보다 적으면 null(실선을 끊고 점선으로 건너뛴다) */
+  median: number | null;
+  count: number;
+};
+
+/**
+ * from~to 사이 달마다(서울 기준) 공고의 톤당 단가 중앙값. 빈 달도 median null 로 넣어 실선이 끊기게 한다.
+ * 평균이 아니라 중앙값이라 대량 공고 하나에 덜 흔들린다.
+ */
+export function monthlyMedians(points: Array<{ t: number; price: number }>, from: number, to: number, minCount = MONTH_MIN_COUNT): MonthMedian[] {
+  const rows: MonthMedian[] = [];
+  const first = new Date(from + SEOUL_OFFSET);
+  for (let year = first.getUTCFullYear(), month = first.getUTCMonth(); ; month += 1) {
+    if (month > 11) {
+      year += 1;
+      month = 0;
+    }
+    const start = Date.UTC(year, month, 1) - SEOUL_OFFSET;
+    if (start > to) break;
+    const end = Date.UTC(year, month + 1, 1) - SEOUL_OFFSET;
+    const prices = points.filter((point) => point.t >= start && point.t < end).map((point) => point.price);
+    rows.push({
+      t: start + (end - start) / 2,
+      label: `${String(year).slice(2)}년 ${month + 1}월`,
+      median: prices.length >= minCount ? medianOf(prices) : null,
+      count: prices.length,
+    });
   }
   return rows;
 }

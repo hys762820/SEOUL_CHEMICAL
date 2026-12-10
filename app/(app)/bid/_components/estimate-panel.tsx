@@ -40,8 +40,8 @@ function BasisTable({ points, withRatio }: { points: TrendPoint[]; withRatio: bo
             <th className="px-2 py-1.5 font-semibold">공고명</th>
             <th className="px-2 py-1.5 font-semibold">수요기관</th>
             {withRatio && <th className="px-2 py-1.5 text-right font-semibold">추정 톤당 단가</th>}
-            <th className="px-2 py-1.5 text-right font-semibold">기준 단가</th>
-            {withRatio && <th className="px-2 py-1.5 text-right font-semibold">기준 ÷ 추정</th>}
+            <th className="px-2 py-1.5 text-right font-semibold">낙찰 단가</th>
+            {withRatio && <th className="px-2 py-1.5 text-right font-semibold">낙찰 ÷ 추정</th>}
           </tr>
         </thead>
         <tbody>
@@ -55,7 +55,6 @@ function BasisTable({ points, withRatio }: { points: TrendPoint[]; withRatio: bo
                   <Link href={`/bid/result/detail?id=${point.resultId}`} className="font-semibold text-brand-navy hover:underline">
                     {point.noticeName}
                   </Link>
-                  {point.basis === "award" && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11px] font-bold text-faint whitespace-nowrap">계약 전</span>}
                 </td>
                 <td className="px-2 py-1.5 text-muted">{point.instName ?? "-"}</td>
                 {withRatio && <td className="px-2 py-1.5 text-right whitespace-nowrap text-muted">{point.noticeTonPrice ? formatWon(point.noticeTonPrice) : "-"}</td>}
@@ -72,8 +71,8 @@ function BasisTable({ points, withRatio }: { points: TrendPoint[]; withRatio: bo
 
 /**
  * 공고 상세의 '예상 낙찰 단가와 이익' 구역.
- * - 하한율이 있는 공고: 예상 낙찰 단가 = 이 공고의 추정 톤당 단가 × 낙찰하한율. 범위는 같은 하한율의 지난 '기준 ÷ 추정' 비율로 낸다.
- * - 하한율이 없는 공고(희망수량경쟁 등): 한 숫자로 단정하지 않고, 같은 품목·같은 낙찰방법의 최근 기준 단가를 참고 범위로 보여 준다.
+ * - 하한율이 있는 공고: 예상 낙찰 단가 = 이 공고의 추정 톤당 단가 × 낙찰하한율. 범위는 같은 하한율의 지난 '낙찰 ÷ 추정' 비율로 낸다.
+ * - 하한율이 없는 공고(희망수량경쟁 등): 한 숫자로 단정하지 않고, 같은 품목·같은 낙찰방법의 최근 낙찰 단가를 참고 범위로 보여 준다.
  * 품목 전체의 중앙값은 여기서 쓰지 않는다. 공고마다 추정가격이 달라 한 공고의 낙찰을 맞히지 못하기 때문이다(단가 추세 화면에서 본다).
  * tons 는 이 공고의 톤수(모르면 null), noticeTonPrice 는 추정 톤당 단가(부가세 제외), vatRatio 는 부가세 포함 ÷ 제외 비율이다.
  */
@@ -154,7 +153,7 @@ export async function EstimatePanel({
             이 공고의 추정 톤당 단가 {formatWon(noticeTonPrice)} × 낙찰하한율 {floorRate}%.{" "}
             {floor.scope === "none"
               ? `같은 하한율의 지난 낙찰이 ${MIN_ESTIMATE_COUNT}건보다 적어 범위는 내지 않았습니다.`
-              : `범위는 ${floor.scope === "item" ? `${itemName}의` : "품목과 상관없이"} 같은 하한율 지난 낙찰 ${formatNumber(floor.basis.length)}건에서 기준 단가가 추정 톤당 단가의 몇 %였는지(가운데 80%)로 냈습니다.`}
+              : `범위는 ${floor.scope === "item" ? `${itemName}의` : "품목과 상관없이"} 같은 하한율 지난 낙찰 ${formatNumber(floor.basis.length)}건에서 낙찰 단가가 추정 톤당 단가의 몇 %였는지(가운데 80%)로 냈습니다.`}
           </p>
           <div className="mt-2 rounded-md bg-canvas px-3 py-2 text-[13px] text-ink">
             부가세 포함으로는 톤당 <b>{formatWon(Math.round(floor.center * vatRatio))}</b>
@@ -203,8 +202,7 @@ export async function EstimatePanel({
 
       {own && (
         <p className="mt-2 text-[12.5px] text-muted">
-          이 공고의 실제 기준 단가는 <b className="text-ink">{formatWon(own.tonPrice)}</b>
-          {own.basis === "award" ? "(계약 전, 최종 낙찰자 기준)" : "(계약 기준)"}입니다.
+          이 공고의 실제 낙찰 단가는 <b className="text-ink">{formatWon(own.tonPrice)}</b>(최종 낙찰자 기준)입니다.
           {floor ? ` 예상 낙찰 단가와의 차이는 ${(((own.tonPrice - floor.center) / floor.center) * 100).toFixed(1)}%입니다.` : ""} 위 값의 근거에서는 뺐습니다.
         </p>
       )}

@@ -3,9 +3,8 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { BackfillPanel } from "../_components/backfill-panel";
-import { mixedGradeNote } from "../_lib/bundle";
 import { SampleNotice } from "../_components/badges";
-import { ItemSelect } from "../_components/item-select";
+import { ChoicePicker } from "../_components/choice-picker";
 import { Segmented } from "../_components/segmented";
 import { TrendChart } from "../_components/trend-chart";
 import { METHOD_GROUPS, parseMethodGroup, pickByMethod } from "../_lib/contract-method";
@@ -13,8 +12,9 @@ import { DEFAULT_DAILY_CAP, getBackfillState } from "../_lib/backfill";
 import { formatDate, formatNumber, formatWon } from "../_lib/format";
 import { parseItemIds } from "../_lib/item-param";
 import { currentSource, listItems } from "../_lib/queries";
-import { MIN_ESTIMATE_COUNT, PERIODS, periodSince, pickPoints, priceStats } from "../_lib/estimate";
-import { FLOOR_FILTERS, parseFloorFilter, pickByFloor, ROLLING_COUNT, rollingMedian, seasonLabel, seasonSummaries, seasonToDate, seasonYear } from "../_lib/season";
+import { MIN_ESTIMATE_COUNT, PERIODS, periodSince, pickPoints } from "../_lib/estimate";
+import { FLOOR_FILTERS, parseFloorFilter, pickByFloor, seasonLabel, seasonSummaries, seasonToDate, seasonYear } from "../_lib/season";
+import { GRADES, isGradedItem, parseGrade } from "../_lib/grade";
 import { loadTrend } from "../_lib/trend";
 import { G2B_DAILY_LIMIT } from "../_lib/usage";
 
@@ -30,16 +30,6 @@ export default function BidTrendPage({ searchParams }: { searchParams: SearchPar
 
 function one(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-lg border border-line-soft bg-canvas px-4 py-3">
-      <div className="text-[12.5px] text-faint">{label}</div>
-      <div className="mt-0.5 text-[17px] font-extrabold text-ink">{value}</div>
-      {sub && <div className="mt-0.5 text-[12px] text-muted">{sub}</div>}
-    </div>
-  );
 }
 
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
@@ -59,7 +49,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const period = PERIODS.find((p) => p.value === one(params.period)) ?? PERIODS[3];
   const since = periodSince(period, now);
   // 이 품목의 모든 점. 철별 표와 이동 중앙값은 기간과 상관없이 쌓인 자료 전체로 낸다.
-  const itemPoints = pickPoints(trend.points, { itemId: item?.id, since: "" });
+  // 가성소다는 농도에 따라 값이 세 배 가까이 달라 농도 구간 하나씩만 본다. 고르지 않았으면 공고가 가장 많은 구간이다.
+  const allItemPoints = pickPoints(trend.points, { itemId: item?.id, since: "" });
+  const graded = isGradedItem(item?.name);
+  const gradeCounts = new Map(GRADES.map((one) => [one.value, allItemPoints.filter((point) => point.grade === one.value).length]));
+  const busiestGrade = GRADES.filter((one) => one.value !== "unknown").reduce((best, one) => ((gradeCounts.get(one.value) ?? 0) > (gradeCounts.get(best.value) ?? 0) ? one : best), GRADES[0]);
+  const grade = graded ? (parseGrade(one(params.grade)) ?? busiestGrade) : null;
+  const itemPoints = grade ? allItemPoints.filter((point) => point.grade === grade.value) : allItemPoints;
   const periodPoints = itemPoints.filter((point) => point.openedAt >= since);
   // 수의계약과 경쟁입찰은 단가 수준이 달라 갈라 본다. 기본은 경쟁입찰이고, 전체는 주소에 method=all 로 적는다.
   // 계약방법이 빈 공고는 '전체'에서만 보인다.
@@ -71,8 +67,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const points = filtered.filter((point) => point.openedAt >= since);
   const methodCount = (value: "private" | "open") => pickByMethod(periodPoints, value).length;
   // 묶음 공고와 값을 믿기 어려운 점은 통계에서 빼고 따로 보여 준다.
-  const setAside = pickPoints(trend.setAside, { itemId: item?.id, since });
-  const href = (next: { item?: number; period?: string; method?: string; floor?: string }) => {
+  const setAside = pickPoints(trend.setAside, { itemId: item?.id, since }).filter((point) => !grade || point.grade === grade.value);
+  const href = (next: { item?: number; period?: string; method?: string; grade?: string; floor?: string }) => {
     const query = new URLSearchParams();
     const itemId = next.item ?? item?.id;
     if (itemId) query.set("item", String(itemId));
@@ -80,19 +76,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     query.set("method", next.method ?? method.value);
     const floorValue = next.floor ?? floor.value;
     if (floorValue !== "all") query.set("floor", floorValue);
+    // 품목을 바꾸면 농도는 그 품목의 기본값으로 돌아간다.
+    const gradeValue = next.item ? next.grade : (next.grade ?? grade?.value);
+    if (gradeValue) query.set("grade", gradeValue);
     return `/bid/trend?${query}`;
   };
-  const stats = priceStats(points);
   // 화면 위 큰 숫자: 이번 겨울철 지금까지의 중앙값과, 지난 철 같은 시점까지의 중앙값 대비 변화.
   const toDate = seasonToDate(filtered, now);
   const seasons = seasonSummaries(filtered);
   const sinceTime = since ? Date.parse(since) : -Infinity;
-  const line = rollingMedian(filtered).filter((row) => row.t >= sinceTime);
   const recent = [...points].reverse();
   const itemName = item?.name ?? "이 품목";
-  const conditionText = [method.value === "all" ? "" : method.label, floor.value === "all" ? "" : floor.label].filter(Boolean).join(", ");
+  const conditionText = [grade?.label ?? "", method.value === "all" ? "" : method.label, floor.value === "all" ? "" : floor.label].filter(Boolean).join(", ");
   const conditionSuffix = conditionText ? `(${conditionText})` : "";
-  const toChart = (list: typeof points) => list.map((point) => ({ t: new Date(point.openedAt).getTime(), price: point.tonPrice, label: point.noticeName }));
+  const toChart = (list: typeof points) => list.map((point) => ({ t: new Date(point.openedAt).getTime(), price: point.tonPrice, label: point.noticeName, tons: point.tons, href: `/bid/result/detail?id=${point.resultId}` }));
 
   return (
     <>
@@ -101,16 +98,24 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
       <Panel>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <ItemSelect items={items.map((one) => ({ id: one.id, name: one.name, href: href({ item: one.id }) }))} selectedId={item?.id} />
-          <Segmented label="계약방법" options={METHOD_GROUPS.map((group) => ({ label: group.label, href: href({ method: group.value }), active: group.value === method.value }))} />
-          <Segmented label="낙찰방식" options={FLOOR_FILTERS.map((one) => ({ label: one.label, href: href({ floor: one.value }), active: one.value === floor.value }))} />
+          <ChoicePicker
+            path="/bid/trend"
+            baseQuery={new URLSearchParams({ period: period.value }).toString()}
+            firstBoundQuery={grade ? new URLSearchParams({ grade: grade.value }).toString() : undefined}
+            groups={[
+              { key: "item", title: "품목", options: items.map((one) => ({ value: String(one.id), label: one.name })), selected: String(item?.id ?? "") },
+              { key: "method", title: "계약방법", options: METHOD_GROUPS.map((group) => ({ value: group.value, label: group.label })), selected: method.value, hideInLabel: "all" },
+              { key: "floor", title: "하한율", options: FLOOR_FILTERS.map((one) => ({ value: one.value, label: one.label })), selected: floor.value, omitValue: "all" },
+            ]}
+          />
+          {grade && <Segmented label="농도" options={GRADES.map((one) => ({ label: `${one.label} ${formatNumber(gradeCounts.get(one.value) ?? 0)}`, href: href({ grade: one.value }), active: one.value === grade.value }))} />}
           <Segmented label="기간" options={PERIODS.map((p) => ({ label: p.label, href: href({ period: p.value }), active: p.value === period.value }))} />
         </div>
 
         {toDate ? (
           <div className="mb-4">
             <p className="text-[14px] text-ink">
-              {itemName}{conditionSuffix}의 이번 {seasonLabel(toDate.year)} 기준 단가 중앙값은 <b>{formatWon(toDate.median)}</b>
+              {itemName}{conditionSuffix}의 이번 {seasonLabel(toDate.year)} 낙찰 단가 중앙값은 <b>{formatWon(toDate.median)}</b>
               {toDate.change === null || !toDate.last
                 ? "입니다. 지난 철 같은 시점의 자료가 없어 견주지 않았습니다."
                 : Math.abs(toDate.change) < 0.05
@@ -137,31 +142,28 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </p>
         )}
 
-        {mixedGradeNote(itemName) && <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-800">{mixedGradeNote(itemName)}</p>}
+        {grade && (
+          <p className="mb-3 text-[12.5px] text-muted">
+            {itemName}는 농도(4.5%~50%)에 따라 낙찰 단가가 세 배 가까이 달라 농도 구간별로 나눠 봅니다. 농도는 공고명과 규격에 적힌 %로 읽고, 적혀 있지 않은 공고는 &lsquo;농도 모름&rsquo;에 둡니다.
+          </p>
+        )}
 
-        <div className="mb-4 grid gap-3 sm:grid-cols-2">
-          <Stat label={`${period.months ? `최근 ${period.label}` : "전체 기간"} 중앙값`} value={stats ? formatWon(stats.median) : "-"} sub={`공고 ${formatNumber(points.length)}건 · 계약 ${formatNumber(stats?.contractCount ?? 0)}건, 계약 전 ${formatNumber(stats?.awardCount ?? 0)}건`} />
-          <Stat label="보통 범위(가운데 절반)" value={stats ? `${formatWon(stats.low)} ~ ${formatWon(stats.high)}` : "-"} sub={stats ? `최저 ${formatWon(stats.min)} · 최고 ${formatWon(stats.max)} (묶음 공고 뺀 값)` : undefined} />
-        </div>
 
         {recent.length === 0 ? (
           <p className="py-12 text-center text-muted">이 기간에 단가를 계산할 수 있는 낙찰{conditionSuffix}이 없습니다. 기간이나 단추를 바꾸거나 아래에서 과거 자료를 받아 보세요.</p>
         ) : (
           <TrendChart
-            contractPoints={toChart(points.filter((point) => point.hasFloor && point.basis === "contract"))}
-            awardPoints={toChart(points.filter((point) => point.hasFloor && point.basis === "award"))}
+            floorPoints={toChart(points.filter((point) => point.hasFloor))}
             noFloorPoints={toChart(points.filter((point) => !point.hasFloor))}
-            line={line}
-            lineCount={ROLLING_COUNT}
+            from={since ? sinceTime : null}
+            to={now.getTime()}
           />
         )}
         <p className="mt-3 text-[12.5px] text-muted">
-          점 하나가 공고 하나이고, 선은 각 공고까지 최근 {ROLLING_COUNT}건의 중앙값입니다(달마다 공고 수가 들쭉날쭉해 월 중앙값 대신 씁니다). 선 끝 숫자가 지금 수준입니다.
-          {line.length === 0 && recent.length > 0 && ` 공고가 ${ROLLING_COUNT}건보다 적어 선을 긋지 않았습니다.`} 회색 네모는 하한율이 없는 공고(희망수량경쟁 등)로, 낙찰 단가가 공고마다 크게 다릅니다. 계약정보가 있으면 계약 업체의 단가를, 없으면 최종 낙찰자의
-          단가를 씁니다. 톤수를 알 수 없는 공고(품목 여러 개, &lsquo;1식&rsquo; 등)는 뺐습니다: 전체 품목 합쳐 {formatNumber(trend.excluded)}건 제외, {formatNumber(trend.points.length)}건 사용.
+          그래프에는 고른 기간에 낙찰된 공고를 모두 점으로 찍고, 달마다 낙찰 단가의 가운데 값(중앙값)을 선으로 이었습니다. 공고가 3건보다 적은 달은 값이 크게 흔들려 값을 내지 않고, 그 구간은 흐린 점선으로 건너뜁니다. 회색 네모는 하한율이 없는 공고(희망수량경쟁 등)입니다. 낙찰 단가는 최종 낙찰자의 낙찰 금액을 톤으로 나눈 값이며, 계약 금액은 쓰지 않습니다. 톤수를 알 수 없는 공고(품목 여러 개, &lsquo;1식&rsquo; 등)는 점을 찍지 못해 뺐습니다(모든 품목·모든 기간을 합쳐 {formatNumber(trend.excluded)}건).
         </p>
         <p className="mt-1 text-[12.5px] text-muted">
-          이 품목, 이 기간의 공고 {formatNumber(periodPoints.length)}건 가운데 수의계약 {formatNumber(methodCount("private"))}건, 경쟁입찰(제한·일반·지명경쟁) {formatNumber(methodCount("open"))}건입니다. 수의계약은 대체로 물량이 작아 두 쪽의 단가를 그대로 견주기는 어렵습니다.
+          이 품목, 이 기간의 공고 {formatNumber(periodPoints.length)}건 가운데 수의계약 {formatNumber(methodCount("private"))}건, 경쟁입찰(제한·일반·지명경쟁) {formatNumber(methodCount("open"))}건입니다. 수의계약은 같은 수량에서도 경쟁입찰보다 낙찰 단가가 대체로 높아 나눠 봅니다.
         </p>
         {setAside.length > 0 && (
           <details className="mt-2">
@@ -203,7 +205,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         )}
         {seasons.length > 0 && (
           <div className="mt-4">
-            <h3 className="mb-1.5 text-[13.5px] font-extrabold text-ink">겨울철별 기준 단가{conditionSuffix}</h3>
+            <h3 className="mb-1.5 text-[13.5px] font-extrabold text-ink">겨울철별 낙찰 단가{conditionSuffix}</h3>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[620px] border-collapse text-[13.5px]">
                 <thead>
@@ -236,7 +238,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             <p className="mt-1 text-[12px] text-faint">기간 단추와 상관없이 받은 자료 전체로 냅니다. 진행 중인 철은 지금까지의 값이라 앞 철 전체와 견주지 않습니다. 위의 &lsquo;지난 철 같은 시점 대비&rsquo;를 보세요.</p>
           </div>
         )}
-        <p className="mt-1 text-[12px] text-faint">출처: 조달청 나라장터 개찰 결과와 계약 정보 · 톤당 단가, 부가세 제외 · {formatDate(now.toISOString())} 기준</p>
+        <p className="mt-1 text-[12px] text-faint">출처: 조달청 나라장터 개찰 결과 · 톤당 단가, 부가세 제외 · {formatDate(now.toISOString())} 기준</p>
       </Panel>
 
       {recent.length > 0 && (
@@ -250,9 +252,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   <th className="px-2 py-2 font-semibold">공고명</th>
                   <th className="px-2 py-2 font-semibold">수요기관</th>
                   <th className="px-2 py-2 font-semibold">계약방법</th>
-                  <th className="px-2 py-2 font-semibold">실제 공급 업체</th>
+                  <th className="px-2 py-2 font-semibold">낙찰 업체</th>
                   <th className="px-2 py-2 text-right font-semibold">톤수</th>
-                  <th className="px-2 py-2 text-right font-semibold whitespace-nowrap">기준 단가(톤당)</th>
+                  <th className="px-2 py-2 text-right font-semibold whitespace-nowrap">낙찰 단가(톤당)</th>
                 </tr>
               </thead>
               <tbody>
@@ -270,8 +272,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         {!point.hasFloor && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-faint whitespace-nowrap">하한율 없음</span>}
                       </td>
                       <td className="px-2 py-2 text-ink">
-                        {point.suppliers.join(", ") || "-"}
-                        {point.basis === "award" && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-faint whitespace-nowrap">계약 전</span>}
+                        {point.winner ?? "-"}
                       </td>
                       <td className="px-2 py-2 text-right whitespace-nowrap text-ink">{point.tons ? formatNumber(point.tons, 1) : "-"}</td>
                       <td className="px-2 py-2 text-right font-semibold whitespace-nowrap text-ink">{formatWon(point.tonPrice)}</td>

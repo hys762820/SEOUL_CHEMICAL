@@ -1,14 +1,15 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { bidPriceInput, NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
 import { bundleReason, checkReason } from "./bundle";
-import { getBasisTonPrice, getNoticeTonPrice, toTons, type PriceInput } from "./price";
+import { gradeOf, isGradedItem, type GradeValue } from "./grade";
+import { getBidTonPrice, getNoticeTonPrice, toTons, type PriceInput } from "./price";
 import { currentSource } from "./queries";
 
 /**
- * 단가 추세. 한 점은 공고 하나의 '기준 단가'다.
- * - 기준 단가: 실제 공급 업체(계약 업체)의 톤당 단가(부가세 제외).
- * - 계약정보가 아직 없으면 최종 낙찰자의 낙찰 단가를 쓰고 basis 를 'award' 로 적는다.
- * - 단가계약은 계약이 있어도 낙찰 단가를 쓴다. 계약 금액이 공고 수량과 맞지 않기 때문이다(price.ts 의 getBasisTonPrice).
+ * 단가 추세. 한 점은 개찰된 공고 하나의 '낙찰 단가'다.
+ * - 낙찰 단가: 최종 낙찰자의 낙찰 금액을 톤으로 나눈 값(부가세 제외). 계약 금액은 쓰지 않는다.
+ *   다음 입찰에 얼마를 쓸지 판단하는 데 쓰므로, 개찰에서 정해진 값 하나로 맞춘다(2026-12-10 결정).
+ * - 가성소다는 농도에 따라 값이 크게 달라 점마다 농도 구간(grade)을 적는다(grade.ts).
  * - 톤수를 알 수 없는 공고(묶음 입찰한 여러 품목, '1식', 수량 1)는 뺀다.
  * - 품목을 나눠 입찰한 공고는 입찰 분류마다 한 점으로 센다.
  * - 묶음 공고(여러 물건을 한 금액으로 산 공고)와 값을 믿기 어려운 점은 setAside 로 따로 뺀다(bundle.ts).
@@ -38,10 +39,10 @@ export type TrendPoint = {
   /** 톤당 단가(부가세 제외) */
   tonPrice: number;
   tons: number | null;
-  /** contract: 계약 금액 기준, award: 계약 전이라 낙찰 금액 기준 */
-  basis: "contract" | "award";
-  /** 실제 공급 업체. 계약 전이면 최종 낙찰자 */
-  suppliers: string[];
+  /** 최종 낙찰자 */
+  winner: string | null;
+  /** 가성소다의 농도 구간. 농도로 나누지 않는 품목은 null */
+  grade: GradeValue | null;
 };
 
 /** 단가 추세에서 뺀 점과 그 이유 */
@@ -114,7 +115,7 @@ export function summarizeContracts(contracts: ContractLite[]): { amount: number 
 
 export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<TrendData> {
   const source = currentSource();
-  const [results, notices, contracts, summaries, noticeItems, items] = await Promise.all([
+  const [results, notices, summaries, noticeItems, items] = await Promise.all([
     fetchAll<ResultLite>(
       (from, to) => db.from("bid_results").select("id, notice_no, notice_ord, bid_class_no, winner_name, winner_amount, opened_at").eq("source", source).not("winner_amount", "is", null).order("id").range(from, to),
       "개찰 결과",
@@ -128,10 +129,6 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
           .order("id")
           .range(from, to),
       "공고",
-    ),
-    fetchAll<ContractLite>(
-      (from, to) => db.from("bid_contracts").select("contract_no, unty_contract_no, notice_no, amount, suppliers").eq("source", source).not("notice_no", "is", null).order("id").range(from, to),
-      "계약",
     ),
     fetchAll<{ notice_id: number; tons: number | null }>(
       (from, to) => db.from("bid_notice_summaries").select("notice_id, tons").not("tons_confirmed_at", "is", null).order("id").range(from, to),
@@ -148,11 +145,6 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
     noticeByKey.set(`${notice.notice_no}|${notice.notice_ord}`, notice);
     if (notice.is_latest) latestByNo.set(notice.notice_no, notice);
   }
-  const contractsByNo = new Map<string, ContractLite[]>();
-  for (const contract of contracts) {
-    if (!contract.notice_no) continue;
-    contractsByNo.set(contract.notice_no, [...(contractsByNo.get(contract.notice_no) ?? []), contract]);
-  }
   const tonsByNotice = new Map(summaries.map((row) => [row.notice_id, row.tons]));
   const itemsByKey = new Map<string, NoticeItemRow[]>();
   for (const item of noticeItems) {
@@ -167,8 +159,6 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
     const current = resultByNo.get(key);
     if (!current || (result.opened_at ?? "") >= (current.opened_at ?? "")) resultByNo.set(key, result);
   }
-  const classCount = new Map<string, number>();
-  for (const result of resultByNo.values()) classCount.set(result.notice_no, (classCount.get(result.notice_no) ?? 0) + 1);
 
   const candidates: Array<{ point: TrendPoint; bundle: string | null }> = [];
   let excluded = 0;
@@ -188,16 +178,15 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
     // 나눠 입찰한 공고는 그 분류의 품목 하나로 계산한다. 등록된 품목이 아니면 세지 않는다.
     const { input, lot } = bidPriceInput(base, itemsByKey.get(`${notice.notice_no}|${notice.notice_ord}`) ?? [], result.bid_class_no);
     if (lot && !lot.matched_item_id) continue;
-    const split = (classCount.get(result.notice_no) ?? 1) > 1;
-    // 계약 금액은 공고 전체 것이라, 나눠 입찰한 공고에서는 분류별 낙찰 금액을 쓴다.
-    const contract = split ? { amount: null, suppliers: [] as string[] } : summarizeContracts(contractsByNo.get(result.notice_no) ?? []);
-    const price = getBasisTonPrice(result.winner_amount, contract.amount, input);
+    const price = getBidTonPrice(result.winner_amount, input);
     if (!price.withoutVat) {
       excluded++;
       continue;
     }
     const itemId = lot ? lot.matched_item_id : notice.matched_item_id;
     const itemName = itemId ? itemNames.get(itemId) : undefined;
+    const noticeItemRows = itemsByKey.get(`${notice.notice_no}|${notice.notice_ord}`) ?? [];
+    const specs = (lot ? [lot] : noticeItemRows.filter((row) => !itemId || row.matched_item_id === itemId)).map((row) => row.spec);
     const floorRate = notice.award_floor_rate === null ? null : Number(notice.award_floor_rate);
     const noticeTon = getNoticeTonPrice(input).withoutVat;
     const point: TrendPoint = {
@@ -215,8 +204,8 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
       openedAt: result.opened_at,
       tonPrice: Math.round(price.withoutVat),
       tons: input.confirmedTons ?? toTons(input.quantity, input.unit),
-      basis: price.basis,
-      suppliers: contract.suppliers.length ? contract.suppliers : result.winner_name ? [result.winner_name] : [],
+      winner: result.winner_name,
+      grade: isGradedItem(itemName) ? gradeOf([notice.notice_name, ...specs]) : null,
     };
     // 나눠 입찰한 분류는 품목 하나씩 따로 낙찰되므로 공고명에 여러 물건이 있어도 묶음이 아니다.
     candidates.push({ point, bundle: !lot && itemName ? bundleReason(notice.notice_name, itemName) : null });

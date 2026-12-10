@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickByFloor, rollingMedian, seasonLabel, seasonSummaries, seasonToDate, seasonYear } from "./season";
+import { monthlyMedians, pickByFloor, rollingMedian, seasonLabel, seasonSummaries, seasonToDate, seasonYear } from "./season";
 
 const at = (date: string, tonPrice: number, contractMethod: string | null = "제한경쟁") => ({ openedAt: `${date}T02:00:00Z`, tonPrice, contractMethod });
 
@@ -55,5 +55,24 @@ describe("pickByFloor", () => {
     const points = [{ hasFloor: true }, { hasFloor: false }];
     expect(pickByFloor(points, "all")).toHaveLength(2);
     expect(pickByFloor(points, "no")).toEqual([{ hasFloor: false }]);
+  });
+});
+
+describe("monthlyMedians", () => {
+  const t = (iso: string) => Date.parse(iso);
+  it("서울 날짜로 달을 나누고, 공고가 3건 이상인 달만 중앙값을 낸다", () => {
+    const points = [
+      { t: t("2026-10-31T23:30:00+09:00"), price: 900 }, // 서울로는 10월
+      { t: t("2026-11-02T10:00:00+09:00"), price: 100 },
+      { t: t("2026-11-10T10:00:00+09:00"), price: 300 },
+      { t: t("2026-11-20T10:00:00+09:00"), price: 200 },
+      { t: t("2026-11-25T10:00:00+09:00"), price: 10000 },
+    ];
+    const rows = monthlyMedians(points, t("2026-10-01T00:00:00+09:00"), t("2026-12-10T00:00:00+09:00"));
+    expect(rows.map((row) => [row.label, row.median, row.count])).toEqual([
+      ["26년 10월", null, 1],
+      ["26년 11월", 250, 4],
+      ["26년 12월", null, 0],
+    ]);
   });
 });

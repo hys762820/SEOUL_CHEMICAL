@@ -36,7 +36,7 @@ export function periodSince(period: { months: number | null }, now: Date): strin
   return period.months ? new Date(now.getTime() - period.months * 30.4375 * 24 * 60 * 60 * 1000).toISOString() : "";
 }
 
-type PricePoint = { tonPrice: number; basis: "contract" | "award"; itemId: number | null; openedAt: string; noticeNo: string };
+type PricePoint = { tonPrice: number; itemId: number | null; openedAt: string; noticeNo: string };
 
 /** 품목과 기간에 맞는 점만 고른다. excludeNoticeNo 는 지금 보고 있는 공고 자신을 근거에서 뺄 때 쓴다. */
 export function pickPoints<T extends PricePoint>(points: T[], filter: { itemId: number | null | undefined; since: string; excludeNoticeNo?: string }): T[] {
@@ -62,18 +62,14 @@ export type PriceStats = {
   high: number;
   min: number;
   max: number;
-  /** 실제 공급 업체(계약) 기준 건수와 계약 전(최종 낙찰자) 기준 건수 */
-  contractCount: number;
-  awardCount: number;
   /** 근거가 MIN_ESTIMATE_COUNT 건 이상인지 */
   enough: boolean;
 };
 
-/** 기준 단가 여러 건을 요약한다. 한 건도 없으면 null. */
-export function priceStats(points: Array<{ tonPrice: number; basis: "contract" | "award" }>): PriceStats | null {
+/** 낙찰 단가 여러 건을 요약한다. 한 건도 없으면 null. */
+export function priceStats(points: Array<{ tonPrice: number }>): PriceStats | null {
   if (points.length === 0) return null;
   const sorted = points.map((point) => point.tonPrice).sort((a, b) => a - b);
-  const contractCount = points.filter((point) => point.basis === "contract").length;
   return {
     count: sorted.length,
     median: Math.round(quantile(sorted, 0.5)),
@@ -81,8 +77,6 @@ export function priceStats(points: Array<{ tonPrice: number; basis: "contract" |
     high: Math.round(quantile(sorted, 0.75)),
     min: sorted[0],
     max: sorted[sorted.length - 1],
-    contractCount,
-    awardCount: sorted.length - contractCount,
     enough: sorted.length >= MIN_ESTIMATE_COUNT,
   };
 }
@@ -159,13 +153,13 @@ export function noFloorGroup(awardMethod: string | null): string {
   return awardMethod?.split("-")[0].trim() || "낙찰방법 모름";
 }
 
-type RangePoint = { tonPrice: number; basis: "contract" | "award"; itemId: number | null; openedAt: string; noticeNo: string; hasFloor: boolean; awardMethod: string | null };
+type RangePoint = { tonPrice: number; itemId: number | null; openedAt: string; noticeNo: string; hasFloor: boolean; awardMethod: string | null };
 
 /** 참고 범위를 찾아보는 기간(개월). 앞 기간에 근거가 모자라면 다음 기간으로 넓힌다. */
 export const REFERENCE_MONTHS = [3, 6] as const;
 
 /**
- * 하한율 없는 공고의 참고 범위. 같은 품목·같은 낙찰방법의 최근 기준 단가를 요약한다.
+ * 하한율 없는 공고의 참고 범위. 같은 품목·같은 낙찰방법의 최근 낙찰 단가를 요약한다.
  * 최근 3개월에 근거가 모자라면 6개월로 넓히고, 그래도 모자라면 stats.enough 가 false 다.
  */
 export function referenceRange<T extends RangePoint>(points: T[], filter: { itemId: number | null; awardMethod: string | null; now: Date; excludeNoticeNo?: string }): { months: number; group: string; stats: PriceStats | null; basis: T[] } {

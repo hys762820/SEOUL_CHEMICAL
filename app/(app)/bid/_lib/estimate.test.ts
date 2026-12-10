@@ -44,7 +44,6 @@ describe("referenceRange", () => {
     itemId: 3,
     hasFloor: false,
     awardMethod,
-    basis: "award" as const,
     tonPrice,
     openedAt: new Date(now.getTime() - daysAgo * 86_400_000).toISOString(),
   });
