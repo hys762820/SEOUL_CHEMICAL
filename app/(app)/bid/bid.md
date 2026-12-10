@@ -140,8 +140,8 @@
 
   | 이름 | 시각 | 경로 | 하는 일 | `collection_runs` 출처 |
   | --- | --- | --- | --- | --- |
-  | `bid-collect` | 매시 5분 | `app/api/cron/bid-collect/route.ts` | '지금 수집'과 같음. 호출 기록 이름은 '자동 수집' | `g2b-bids` |
-  | `bid-backfill` | 매시 35분 | `app/api/cron/bid-backfill/route.ts` | 과거 자료 받기(한 번에 400회, 하루 상한 10,000회는 그날 다른 호출도 함께 셈, 다 받으면 계약 찾기), 최근 60일 계약의 업체 이름 채우기(한 번에 30회) | `g2b-bids-backfill`, `g2b-bids-suppliers` |
+  | `bid-collect` | 매시 정각 | `app/api/cron/bid-collect/route.ts` | '지금 수집'과 같음. 호출 기록 이름은 '자동 수집' | `g2b-bids` |
+  | `bid-backfill` | 매시 30분 | `app/api/cron/bid-backfill/route.ts` | 과거 자료 받기(한 번에 400회, 하루 상한 10,000회는 그날 다른 호출도 함께 셈, 다 받으면 계약 찾기), 최근 60일 계약의 업체 이름 채우기(한 번에 30회) | `g2b-bids-backfill`, `g2b-bids-suppliers` |
 
   '전체 순위 받기'는 공고 하나에 호출이 많아(약 160회) 예약 실행에 넣지 않았다. 화면 단추는 그대로 쓸 수 있다.
 

@@ -37,13 +37,13 @@
       "requestMethod": "GET"
     },
     "bid-collect": {
-      "schedule": "5 * * * *",
+      "schedule": "0 * * * *",
       "timezone": "Asia/Seoul",
       "path": "/api/cron/bid-collect",
       "requestMethod": "GET"
     },
     "bid-backfill": {
-      "schedule": "35 * * * *",
+      "schedule": "30 * * * *",
       "timezone": "Asia/Seoul",
       "path": "/api/cron/bid-backfill",
       "requestMethod": "GET"

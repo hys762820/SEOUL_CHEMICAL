@@ -1,4 +1,4 @@
-// 예약 실행: 입찰 수집 (vercel.json 의 schedules "bid-collect", 1시간마다 매시 5분 · 서울 시간)
+// 예약 실행: 입찰 수집 (vercel.json 의 schedules "bid-collect", 1시간마다 매시 정각 · 서울 시간)
 // CRON_SECRET 으로 확인한 요청만 받는다. 입찰 화면의 [지금 수집]과 같은 함수(collectBids)를 쓴다:
 // 공고, 개찰 결과, 낙찰자 확정, 품목별 수량, 참가 제한, 기초금액, AI 조건 요약, 업체 분석 집계.
 // 기록(collection_runs, 출처 'g2b-bids')과 조달청 호출 수('자동 수집')는 collectBids 가 남긴다.
