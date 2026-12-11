@@ -610,9 +610,10 @@ function ApproveStep({
       <div className="field">
         <label>{each ? "최종 발송 지역 — 한 곳씩 보냅니다" : "최종 발송 지역"}</label>
         {each ? (
-          <div className="af-each pick">
+          <div className={`af-each ${canPrint ? "pick" : ""}`}>
             {tabs.map((g) => (
               <div key={key(g)} className={`af-each-r ${isSent(g) ? "sent" : ""}`}>
+                {canPrint && (
                 <input
                   type="checkbox"
                   className="af-pick"
@@ -627,6 +628,7 @@ function ApproveStep({
                     })
                   }
                 />
+                )}
                 <span className="nm">
                   {g.name}
                   <small>
@@ -663,7 +665,8 @@ function ApproveStep({
             ))}
           </div>
         )}
-        {each ? (
+        {/* 문자는 JPG 받기 없음 (2026-12-11) */}
+        {!canPrint ? null : each ? (
           <div className="af-jpg">
             <span>
               <b>{fmt(tabs.filter((g) => picked.has(key(g))).length)}곳</b> 고름 ·{" "}
