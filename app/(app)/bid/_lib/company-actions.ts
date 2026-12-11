@@ -3,21 +3,8 @@
 import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { ActionState } from "./actions";
-import { rebuildAnalysisStep, REBUILD_STEPS, refreshAnalysis } from "./analysis";
+import { rebuildAnalysisStep, REBUILD_STEPS } from "./analysis";
 import { currentSource } from "./queries";
-
-/** 바뀐 개찰만 다시 집계한다. 조달청 API는 부르지 않는다. */
-export async function refreshAnalysisAction(): Promise<ActionState> {
-  await requireAllowedUser();
-  try {
-    const { remaining } = await refreshAnalysis(createSupabaseAdminClient(), currentSource());
-    refresh();
-    return remaining > 0 ? { ok: true, message: `집계했습니다. 아직 ${remaining.toLocaleString("ko-KR")}건이 남아 있습니다. 한 번 더 눌러 주세요.` } : { ok: true, message: "집계했습니다. 남은 개찰이 없습니다." };
-  } catch (caught) {
-    return { ok: false, message: caught instanceof Error ? caught.message : "집계하지 못했습니다." };
-  }
-}
 
 export type RebuildResult = { ok: boolean; next: number | null; message: string };
 

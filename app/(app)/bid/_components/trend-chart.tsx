@@ -2,13 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type MouseEvent } from "react";
-import { CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Scatter, XAxis, YAxis } from "recharts";
-import { MONTH_MIN_COUNT, monthlyMedians, type MonthMedian } from "../_lib/season";
+import { CartesianGrid, ComposedChart, ReferenceArea, ResponsiveContainer, Scatter, XAxis, YAxis } from "recharts";
+import { HelpTip } from "./help-tip";
 import { formatDate } from "@/lib/shared/date-format";
 
 export type ChartPoint = { t: number; price: number; label: string; tons?: number | null; /** 누르면 갈 공고 화면 */ href?: string };
 /** y 는 그래프에 찍는 높이 */
 type Plotted = ChartPoint & { y: number; floor: boolean; i: number };
+
+/** 그래프 (i)의 첫 줄. 화면마다 덧붙이는 설명(note)은 그 아래에 온다 */
+const POINT_NOTE = "점 하나가 낙찰된 공고 하나이고, 점을 누르면 그 공고의 개찰 결과로 갑니다.";
 
 /** 커서에서 이 거리(픽셀) 안에 있는 점만 고른다 */
 const HOVER_RADIUS = 20;
@@ -21,22 +24,11 @@ function Dot(props: { cx?: number; cy?: number; payload?: Plotted; active?: bool
   const opacity = active ? 1 : 0.7;
   // data-dot: 커서에서 가장 가까운 점을 찾을 때 화면 위치를 읽는다.
   return payload.floor ? (
-    <circle data-dot={payload.i} cx={cx} cy={cy} r={4.5} fill={CHART_BLUE} fillOpacity={opacity} {...outline} />
+    <circle data-dot={payload.i} cx={cx} cy={cy} r={6.5} fill={CHART_BLUE} fillOpacity={opacity} {...outline} />
   ) : (
-    <rect data-dot={payload.i} x={cx - 4} y={cy - 4} width={8} height={8} fill={CHART_GRAY} fillOpacity={opacity} {...outline} />
+    <rect data-dot={payload.i} x={cx - 5.5} y={cy - 5.5} width={11} height={11} fill={CHART_GRAY} fillOpacity={opacity} {...outline} />
   );
 }
-
-/** 월별 중앙값 선 위의 점. 커서가 가까우면 커진다. */
-function MonthDot(props: { cx?: number; cy?: number; index?: number; payload?: { y: number | null }; active?: boolean }) {
-  const { cx, cy, index, payload, active } = props;
-  if (cx === undefined || cy === undefined || index === undefined || payload?.y == null) return <g />;
-  // data-month: 커서에서 가장 가까운 것을 찾을 때 화면 위치를 읽는다.
-  return <circle data-month={index} cx={cx} cy={cy} r={active ? 5.5 : 3.5} fill="#fff" stroke={CHART_LINE} strokeWidth={2.5} />;
-}
-
-/** 월별 중앙값 선 색 */
-const CHART_LINE = "#1e2f6b";
 
 /** 그래프 색. 업체 그래프도 같은 색을 쓴다. */
 export const CHART_BLUE = "#2f66c4";
@@ -107,7 +99,6 @@ function snowSpans(from: number, to: number): Array<{ x1: number; x2: number }> 
 
 /**
  * 고른 기간의 공고를 하나도 빼지 않고 점으로 찍는다. 세로축은 톤당 낙찰 단가(부가세 제외).
- * 그 위에 월별 중앙값 선을 하나 얹는다(공고 MONTH_MIN_COUNT 건 이상인 달만, 모자라거나 빈 달은 흐린 점선으로 건너뛴다).
  * 세로축은 모든 점이 들어가게 잡는다. 하한율 없는 공고(희망수량경쟁 등)는 회색 네모로 구분한다.
  */
 export function TrendChart({
@@ -115,6 +106,7 @@ export function TrendChart({
   noFloorPoints,
   from,
   to,
+  note,
 }: {
   /** 하한율 있는 공고 */
   floorPoints: ChartPoint[];
@@ -124,9 +116,11 @@ export function TrendChart({
   from: number | null;
   /** 가로축 끝(오늘) */
   to: number;
+  /** 범례 줄 끝 (i)에 POINT_NOTE 아래로 덧붙일 설명. 한 줄에 한 문장 */
+  note?: string[];
 }) {
   const [showSnow, setShowSnow] = useState(false);
-  const [hover, setHover] = useState<{ kind: "dot" | "month"; i: number; x: number; y: number; width: number; top: number; bottom: number } | null>(null);
+  const [hover, setHover] = useState<{ i: number; x: number; y: number; width: number; top: number; bottom: number } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
@@ -144,8 +138,6 @@ export function TrendChart({
     ...floorPoints.map((point) => ({ ...point, y: point.price, floor: true })),
     ...noFloorPoints.map((point) => ({ ...point, y: point.price, floor: false })),
   ].map((point, i) => ({ ...point, i }));
-  const months: MonthMedian[] = monthlyMedians(all, start, to);
-  const monthLine = months.map((month) => ({ t: month.t, y: month.median }));
 
   // 차트는 커서의 가로 위치(날짜)로만 점을 골라, 같은 날짜 줄에 점이 여럿이면 엉뚱한 점이 잡혔다.
   // 그래서 커서에서 가로·세로 거리가 가장 가까운 점을 직접 고른다. HOVER_RADIUS 안에 없으면 아무것도 고르지 않는다.
@@ -153,37 +145,34 @@ export function TrendChart({
     const box = boxRef.current;
     if (!box) return;
     const frame = box.getBoundingClientRect();
-    let best: { kind: "dot" | "month"; i: number; x: number; y: number; distance: number } | null = null;
-    for (const [kind, selector] of [["dot", "[data-dot]"], ["month", "[data-month]"]] as const) {
-      for (const dot of box.querySelectorAll<SVGElement>(selector)) {
-        const rect = dot.getBoundingClientRect();
-        const x = rect.left + rect.width / 2 - frame.left;
-        const y = rect.top + rect.height / 2 - frame.top;
-        const distance = Math.hypot(x - (event.clientX - frame.left), y - (event.clientY - frame.top));
-        const i = Number(kind === "dot" ? dot.dataset.dot : dot.dataset.month);
-        if (distance <= HOVER_RADIUS && (!best || distance < best.distance)) best = { kind, i, x, y, distance };
-      }
+    let best: { i: number; x: number; y: number; distance: number } | null = null;
+    for (const dot of box.querySelectorAll<SVGElement>("[data-dot]")) {
+      const rect = dot.getBoundingClientRect();
+      const x = rect.left + rect.width / 2 - frame.left;
+      const y = rect.top + rect.height / 2 - frame.top;
+      const distance = Math.hypot(x - (event.clientX - frame.left), y - (event.clientY - frame.top));
+      if (distance <= HOVER_RADIUS && (!best || distance < best.distance)) best = { i: Number(dot.dataset.dot), x, y, distance };
     }
     // 세로 점선은 그래프 칸(격자) 높이만큼 긋는다.
     const grid = box.querySelector(".recharts-cartesian-grid")?.getBoundingClientRect();
     const top = grid ? grid.top - frame.top : 0;
     const bottom = grid ? grid.bottom - frame.top : frame.height;
-    setHover(best ? { kind: best.kind, i: best.i, x: best.x, y: best.y, width: frame.width, top, bottom } : null);
+    setHover(best ? { i: best.i, x: best.x, y: best.y, width: frame.width, top, bottom } : null);
   };
   // 차트가 자기 칸에 기본 커서를 박아 두므로, 점을 골랐을 때는 그 칸까지 손가락 커서로 덮어쓴다.
-  const row = hover?.kind === "dot" ? plotted[hover.i] : null;
-  const month = hover?.kind === "month" ? months[hover.i] : null;
+  const row = hover ? plotted[hover.i] : null;
 
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="text-sub text-muted">점 하나가 낙찰된 공고 하나이고, 선은 달마다 낙찰 단가의 가운데 값(중앙값)입니다. 점을 누르면 그 공고의 개찰 결과로 갑니다.</span>
+      <div className="mb-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
         <label className="flex items-center gap-1.5 text-sub text-muted">
           <input type="checkbox" checked={showSnow} onChange={(event) => setShowSnow(event.target.checked)} className="h-3.5 w-3.5 accent-brand-navy" />
           눈 오는 달(11~3월) 칠하기
         </label>
       </div>
 
+      {/* 축 이름. 세로로 돌린 한글은 읽기 어려워 세로축 이름은 위에 가로로, 가로축 이름은 눈금 아래 가운데에 둔다 */}
+      <div className="-mb-2 pl-1 text-sub text-faint">톤당 낙찰 단가 (원, 부가세 제외)</div>
       <div ref={boxRef} className={`relative h-[360px] w-full ${row?.href ? "cursor-pointer [&_.recharts-wrapper]:cursor-pointer!" : ""}`} onMouseMove={pickNearest} onMouseLeave={() => setHover(null)} onClick={() => row?.href && router.push(row.href)}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart margin={{ top: 16, right: 20, bottom: 4, left: 8 }}>
@@ -193,10 +182,7 @@ export function TrendChart({
             {spans.map((span) => (
               <ReferenceArea key={span.x1} x1={span.x1} x2={span.x2} y1={min} y2={max} fill={CHART_BLUE} fillOpacity={0.08} stroke="none" ifOverflow="visible" />
             ))}
-            <Scatter data={plotted} dataKey="y" shape={(props: { payload?: Plotted }) => <Dot {...props} active={hover?.kind === "dot" && props.payload?.i === hover.i} />} isAnimationActive={false} />
-            {/* 공고가 적거나 없는 달을 건너는 부분은 흐린 점선으로 잇는다. 실선이 그 위에 겹쳐 그려져 값이 있는 구간은 실선으로 보인다. */}
-            <Line data={monthLine.filter((row) => row.y !== null)} dataKey="y" stroke={CHART_LINE} strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="4 4" dot={false} activeDot={false} isAnimationActive={false} />
-            <Line data={monthLine} dataKey="y" stroke={CHART_LINE} strokeWidth={2.5} connectNulls={false} isAnimationActive={false} activeDot={false} dot={(props: { index?: number }) => <MonthDot key={`m${props.index}`} {...props} active={hover?.kind === "month" && props.index === hover.i} />} />
+            <Scatter data={plotted} dataKey="y" shape={(props: { payload?: Plotted }) => <Dot {...props} active={props.payload?.i === hover?.i} />} isAnimationActive={false} />
           </ComposedChart>
         </ResponsiveContainer>
         {hover && (
@@ -214,19 +200,9 @@ export function TrendChart({
             </div>
           </div>
         )}
-        {month && hover && month.median !== null && (
-          <div
-            className="pointer-events-none absolute z-10 rounded-md border border-line bg-white px-3 py-2 text-body shadow-sm"
-            style={{ top: Math.max(0, hover.y - 20), ...(hover.x > hover.width - 300 ? { right: hover.width - hover.x + 14 } : { left: hover.x + 14 }) }}
-          >
-            <div className="font-semibold text-ink">{month.label} 중앙값</div>
-            <div className="whitespace-nowrap text-muted">
-              공고 {month.count}건 · 톤당 <b className="text-ink">{won(month.median)}</b>
-            </div>
-          </div>
-        )}
       </div>
-      <div className="mt-1 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sub text-muted">
+      <div className="-mt-1 pl-16 text-center text-sub text-faint">개찰일</div>
+      <div className="mt-2.5 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sub text-muted">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: CHART_BLUE }} />
           하한율 있는 공고 {floorPoints.length}건
@@ -237,9 +213,14 @@ export function TrendChart({
             하한율 없는 공고(희망수량경쟁 등) {noFloorPoints.length}건
           </span>
         )}
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-[3px] w-4" style={{ background: CHART_LINE }} />
-          월별 중앙값(공고 {MONTH_MIN_COUNT}건 미만인 달은 점선으로 건너뜀)
+        <span className="flex items-center">
+          <HelpTip label="그래프">
+            {[POINT_NOTE, ...(note ?? [])].map((line) => (
+              <span key={line} className="block md:whitespace-nowrap">
+                {line}
+              </span>
+            ))}
+          </HelpTip>
         </span>
       </div>
     </div>

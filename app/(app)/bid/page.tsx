@@ -6,6 +6,7 @@ import { KindBadge, SampleNotice } from "./_components/badges";
 import { CollectPanel } from "./_components/collect-panel";
 import { ItemPicker } from "./_components/item-picker";
 import { NoticeSidePanel, SIDE_TABS, type SideTab } from "./_components/notice-side-panel";
+import { lastPageOf, PAGE_SIZE, Pager, parsePage } from "./_components/pager";
 import { ReviewSelect } from "./_components/review-controls";
 import { listUnreadAlerts } from "./_lib/alerts";
 import { daysUntil, formatDday, formatNumber, formatWon, isReviewStatus, REVIEW_STATUSES } from "./_lib/format";
@@ -15,7 +16,7 @@ import { countByStatus, currentSource, getLastRuns, listItems, listNotices, toPr
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
-/** 한 번에 고를 수 있는 품목 수와 목록에 보여 주는 공고 수 */
+/** 한 번에 고를 수 있는 품목 수와 목록에 받아 오는 공고 수(이것을 PAGE_SIZE 씩 나눠 쪽으로 보여 준다) */
 const MAX_ITEMS = 20;
 const LIST_LIMIT = 300;
 
@@ -74,13 +75,18 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   const [items, notices, counts, runs, alerts] = await Promise.all([listItems(), listNoticesOfItems(filter, itemIds, now), countByStatus(now), getLastRuns(), listUnreadAlerts()]);
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-  // 옆 패널에 보여 줄 공고. 고른 것이 목록에 없으면 첫 줄을 보여 준다.
-  const selected = notices.find((notice) => notice.id === Number(one(params.sel))) ?? notices[0] ?? null;
+  // 받아 온 공고를 PAGE_SIZE 씩 나눠 지금 쪽만 보여 준다.
+  const page = parsePage(one(params.p), lastPageOf(notices.length));
+  const pageRows = notices.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // 옆 패널에 보여 줄 공고. 고른 것이 이 쪽에 없으면 이 쪽 첫 줄을 보여 준다.
+  const selected = pageRows.find((notice) => notice.id === Number(one(params.sel))) ?? pageRows[0] ?? null;
 
-  // 지금 걸린 조건을 유지한 채 하나만 바꾼 주소
+  // 지금 걸린 조건을 유지한 채 하나만 바꾼 주소. 쪽 번호는 공고를 고르거나 옆 패널 탭을 바꿀 때만 유지하고, 조건을 바꾸면 첫 쪽으로 돌아간다.
   const href = (change: Record<string, string | undefined>) => {
     const next = new URLSearchParams();
+    const keepPage = Object.keys(change).every((key) => key === "sel" || key === "tab" || key === "p");
     const merged = {
+      p: keepPage && page > 1 ? String(page) : undefined,
       status: filter.status,
       item: itemText || undefined,
       q: keyword || undefined,
@@ -189,7 +195,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 </tr>
               </thead>
               <tbody>
-                {notices.map((notice) => {
+                {pageRows.map((notice) => {
                   const price = getNoticeTonPrice(toPriceInput(notice));
                   const days = daysUntil(notice.bid_close_at, now);
                   const closing = days !== null && days >= 0 && days <= 2;
@@ -247,6 +253,15 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 })}
               </tbody>
             </table>
+            <div className="px-1 pb-1 min-[1500px]:px-4">
+              <Pager
+                page={page}
+                total={notices.length}
+                shown={pageRows.length}
+                href={(to) => href({ p: to > 1 ? String(to) : undefined, sel: undefined })}
+                cap={notices.length >= LIST_LIMIT ? `앞 ${LIST_LIMIT}건까지만 넘겨 볼 수 있습니다. 품목이나 공고명으로 좁혀 주세요.` : undefined}
+              />
+            </div>
           </div>
         )}
         </section>

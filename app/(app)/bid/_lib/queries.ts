@@ -240,7 +240,8 @@ async function attachNotices(db: ReturnType<typeof createSupabaseAdminClient>, r
 }
 
 /** 개찰 결과 목록에 한 번에 보여 주는 건수 */
-export const RESULT_LIST_LIMIT = 200;
+/** 개찰 결과 목록 한 쪽의 줄 수. 입찰 탭 목록은 모두 30줄씩 나눈다(_components/pager.tsx 의 PAGE_SIZE 와 같다) */
+export const RESULT_LIST_LIMIT = 30;
 /** 찾는 말에 맞는 공고를 이 수까지만 본다(주소 길이 때문에 더 넣지 않는다). */
 const RESULT_KEYWORD_NOTICES = 300;
 
