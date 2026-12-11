@@ -221,3 +221,12 @@ describe("직원 입장 점검 5차 (2026-12-08 새 수집 기사)", () => {
     expect(keepTradeArticle("거래국 무역", "Eric Trump is set to meet Vietnam's leader at golf gala amid tariff talks and real estate deals")).toBe(false);
   });
 });
+
+describe("열어도 읽을 수 없는 글 (2026-12-11)", () => {
+  it("비밀번호 글과 investing.com 녹취는 뉴스가 아니다", async () => {
+    const { isUnreadable } = await import("../_lib/collect");
+    expect(isUnreadable("Protected: Blue ammonia market outlook")).toBe(true);
+    expect(isUnreadable("Atlas Salt at growth conference", "https://kr.investing.com/news/transcripts/atlas-salt-1234")).toBe(true);
+    expect(isUnreadable("Urea prices rise", "https://www.investing.com/news/commodities-news/urea-1")).toBe(false);
+  });
+});

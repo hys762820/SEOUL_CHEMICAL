@@ -22,7 +22,7 @@ describe("NewsData 사용 한도", () => {
         return { items: [{ title: "t", description: "", link: `https://x/${calls}`, sourceName: "s", publishedAt: "" }], nextPage: "next" };
       },
     };
-    const b = withRequestBudget(real, 3);
+    const b = withRequestBudget(real, 3, 0);
     for (let i = 0; i < 5; i++) await b.adapter.search("q");
     expect(calls).toBe(3);
     expect(b.used()).toBe(3);

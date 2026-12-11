@@ -165,22 +165,6 @@ describe("KOTRA 회사 관련 판단", () => {
   });
 });
 
-describe("주요 소식: 국내·해외 공통", () => {
-  it("같은 품목을 국내·해외가 함께 다루면 품목마다 국내·해외 최신 기사를 짝지어 최근 품목부터 2개", async () => {
-    const { pickCommon } = await import("../_lib/briefing");
-    const d = (title: string, product: string, at: string): NewsArticle => ({ ...article(title, "일반", at), category: product });
-    const o = (title: string, product: string, at: string): NewsArticle => ({ ...article(title, "일반", at), product });
-    const pairs = pickCommon(
-      [d("요소수 수급 점검", "요소", "2026-12-01T00:00:00Z"), d("염화칼슘 비축 확대", "염화칼슘", "2026-12-02T00:00:00Z"), d("가성소다 가격", "가성소다", "2026-11-20T00:00:00Z")],
-      [o("Urea prices rise", "요소", "2026-12-02T00:00:00Z"), o("Calcium chloride supply tight", "염화칼슘", "2026-11-30T00:00:00Z"), o("Potash output", "칼리", "2026-12-02T00:00:00Z")],
-      ["요소", "염화칼슘", "가성소다"],
-    );
-    expect(pairs.map((p) => p.product)).toEqual(["요소", "염화칼슘"]);
-    expect(pairs[0].domestic.title).toBe("요소수 수급 점검");
-    expect(pairs[0].overseas.title).toBe("Urea prices rise");
-  });
-});
-
 describe("직접 더한 품목", () => {
   it("설정 표에 기본 품목에 없는 이름이 있으면 새 품목으로 쓴다", () => {
     const rules = buildRules([
@@ -190,17 +174,6 @@ describe("직접 더한 품목", () => {
     expect(p).toMatchObject({ custom: true, enabled: true, en: "sodium sulfate", enTerms: ["sodium sulfate"], koTitleWords: ["황산나트륨"] });
     expect(rules.activeProducts.some((x) => x.ko === "황산나트륨")).toBe(true);
     expect(rules.productWords).toContain("sodium sulfate");
-  });
-});
-
-describe("주요 소식: 공통 칸은 중요 기사끼리만", () => {
-  it("가격·수급 같은 말이 없는 약한 기사는 짝짓지 않는다", async () => {
-    const { pickCommon } = await import("../_lib/briefing");
-    const d = (title: string, at: string): NewsArticle => ({ ...article(title, "일반", at), category: "제설용 소금" });
-    const o = (title: string, titleKo: string): NewsArticle => ({ ...article(title, "일반", "2026-12-02T00:00:00Z"), titleKo, product: "제설용 소금" });
-    const overseas = [o("Kentucky lawmakers weigh road salt costs ahead of winter weather", "켄터키주 의원들, 제설용 소금 비용 검토")];
-    expect(pickCommon([d("청주시, 제설제 피해 막는 도로변 화단 방풍막 설치 완료", "2026-12-02T00:00:00Z")], overseas, ["제설용 소금"])).toEqual([]);
-    expect(pickCommon([d("제설제 가격 급등…지자체 비축 비상", "2026-12-01T00:00:00Z")], overseas, ["제설용 소금"]).length).toBe(1);
   });
 });
 

@@ -27,6 +27,7 @@ import {
   keepTradeArticle,
   matchesDomesticCategory,
   isNotNews,
+  isUnreadable,
   fetchDomestic,
   fetchDomesticFromFinlight,
   fetchDomesticFromNewsData,
@@ -85,7 +86,12 @@ export type CollectionStatus = {
   at?: string; // 마지막 수집 시각 (ISO)
   message?: string; // 실패·일부 실패 이유 (알기 쉬운 말)
   lastSuccessAt?: string; // 마지막으로 성공한 시각 (지금이 실패일 때 함께 보여 준다)
+  /** 이번엔 실패했지만 최근(RECOVER_HOURS 안)에 정상 수집한 적이 있어 다음 수집 때 알아서 다시 받는 경우. 직원이 할 일이 없어 화면 점은 초록으로 둔다 (2026-12-11) */
+  recovers?: boolean;
 };
+
+/** 마지막 정상 수집이 이 시간 안이면 한 번 실패는 '알아서 회복'으로 본다. 하루 두 번(7시·13시) 수집하므로 두 번 연달아 실패하면 넘는다 */
+export const RECOVER_HOURS = 20;
 
 /** 이 출처를 실제 키로 수집에 성공한 기록(collection_runs)이 있는지 본다. */
 async function hasRealCollection(source: NewsArticle["source"]): Promise<boolean> {
@@ -135,6 +141,8 @@ const byNewest = (a: NewsArticle, b: NewsArticle) => b.publishedAt.localeCompare
 
 /** 공통 제외어가 제목에 들어 있는지. 국내는 그대로, 해외는 소문자로 비교한다. KOTRA 는 제외어가 없다. */
 function hasExcludedWord(a: NewsArticle, rules: NewsRules): boolean {
+  // 열어도 읽을 수 없는 글(비밀번호 글, 투자 설명회 녹취)은 어느 출처든 뺀다 (2026-12-11)
+  if (isUnreadable(a.title, a.url)) return true;
   // 국내: 제외어, 그리고 칼럼·주식 기사·빼기로 한 언론사 (이 규칙이 생기기 전에 저장된 기사도 화면에서 뺀다)
   if (a.source === "naver" || (a.source === "gov" && !a.country) || a.source === "finlight" || a.topic === KO_TOPIC) {
     return rules.domesticExclude.some((w) => a.title.includes(w)) || isDomesticNotNews(a.title, a.press);
@@ -359,6 +367,7 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
     const lastSuccess = mine.find((r) => r.success);
     // 실패했지만 기사를 일부라도 받았으면 "일부 실패" (이미 저장된 기사뿐이라 새로 저장이 0건이어도 받기는 된 것이다)
     const savedSome = /(가져온|새로 저장) [1-9]/.test(last.note ?? "");
+    const recovers = !!lastSuccess && new Date(last.started_at).getTime() - new Date(lastSuccess.started_at).getTime() < RECOVER_HOURS * 3_600_000;
     return {
       source,
       label,
@@ -366,6 +375,7 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
       at: last.started_at,
       message: friendlyError(last.error ?? ""),
       lastSuccessAt: lastSuccess?.started_at,
+      recovers,
     };
   });
 }
