@@ -44,7 +44,7 @@ export default function NewsPage() {
 async function Screen() {
   const user = await requireAllowedUser();
   // 스크랩은 직원마다 따로 (2026-12-10): 내 스크랩 목록을 읽고, 내가 스크랩한 기사만 내 뉴스 탭에서 뺀다
-  const [{ domestic, overseas, kotra, status, productWords, productFilters, homeRanking, now }, scrap] = await Promise.all([
+  const [{ domestic, overseas, kotra, status, productWords, productFilters, homeRanking, now, scrapPool }, scrap] = await Promise.all([
     loadNewsForScreen(user.email),
     listScraps(user.email).catch((e) => {
       console.warn("[news] 스크랩 읽기 실패:", e instanceof Error ? e.message : e);
@@ -64,6 +64,7 @@ async function Screen() {
       productFilters={productFilters}
       homeRanking={homeRanking}
       now={now}
+      scrapPool={scrapPool}
       scraps={scrap.scraps}
       scrapReady={scrap.ready}
     />

@@ -101,6 +101,8 @@ type Props = {
   now: number; // 서버가 화면을 만든 시각. 기간 계산에 쓴다 (서버·브라우저 화면이 같게)
   scraps: Scrap[]; // 스크랩한 기사 (최근 스크랩 순)
   scrapReady: boolean; // 스크랩 표가 준비됐는지 (마이그레이션 반영 전이면 false: 스크랩 버튼을 숨긴다)
+  /** 내가 스크랩한 기사만(뉴스 탭에서는 빠진 것). 스크랩 탭에서 원래 탭 이름을 보일 때 쓴다 (2026-12-12) */
+  scrapPool?: { domestic: Outcome<DomesticResult>; overseas: Outcome<ArticleListResult>; kotra: Outcome<ArticleListResult> };
 };
 
 /** 탭: 궁금한 것 기준 (2026-12-10). 관세·규제 / 시장·수급 / 물류는 국내·해외·중국 기사를 함께, 나라별 소식(KOTRA)·내 스크랩은 따로 */
@@ -240,6 +242,7 @@ export function NewsBoard({
   now,
   scraps,
   scrapReady,
+  scrapPool,
 }: Props) {
   const scrapLinks = useMemo(() => (scrapReady ? new Set(scraps.map((s) => s.link)) : null), [scraps, scrapReady]);
   // 데이터가 바뀔 때만 "거의 같은 기사" 묶음을 한 번 계산한다 (아래 목록·숫자 계산이 모두 이것을 쓴다)
@@ -308,6 +311,18 @@ export function NewsBoard({
   const kotraCount = q.text ? kotraAll.length : kotraRelated.length;
   const sampleMode = (domestic.ok && domestic.data.mode === "sample") || (overseas.ok && overseas.data.mode === "sample") ? "sample" : undefined;
   const isSection = tab === "rules" || tab === "market" || tab === "logistics";
+  // 스크랩한 기사가 원래 어느 탭 기사였는지 (2026-12-12 담당자 요청: 스크랩 탭 제목 왼쪽에 보이고 '구분 ▼'로 거른다).
+  // 뉴스 탭과 같은 자리 정하기(placeAll)를 스크랩한 기사에만 다시 쓴다. KOTRA 기사는 '나라별 소식(KOTRA)'
+  const scrapTabOf = useMemo(() => {
+    const m = new Map<string, string>();
+    if (!scrapPool) return m;
+    if (scrapPool.kotra.ok) for (const a of scrapPool.kotra.data.articles) m.set(a.url, KOTRA_TAB_LABEL);
+    const none: Outcome<ArticleListResult> = { ok: true, data: { mode: "db", articles: [] } };
+    for (const e of placeAll(scrapPool.domestic, scrapPool.overseas, none, productWords).entries) {
+      if (!m.has(e.a.url)) m.set(e.a.url, SECTIONS[e.p.section].label);
+    }
+    return m;
+  }, [scrapPool, productWords]);
 
   return (
     <NowContext value={now}>
@@ -336,7 +351,7 @@ export function NewsBoard({
           {/* KOTRA 는 꺼 둘 수 있다 (_lib/keywords.ts 의 KOTRA_ENABLED) */}
           {KOTRA_ENABLED && (
             <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")} count={kotraCount}>
-              나라별 소식(KOTRA)
+              {KOTRA_TAB_LABEL}
             </TabButton>
           )}
           {scrapReady && (
@@ -457,7 +472,7 @@ export function NewsBoard({
         />
       )}
       {KOTRA_ENABLED && tab === "kotra" && <KotraCard result={kotraForProduct} q={q} days={kotraDays} productWords={productWords} />}
-      {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} />}
+      {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} tabOf={scrapTabOf} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
       {NEWS_CHAT_ENABLED && (
         <div hidden={tab !== "chat"}>
@@ -1089,7 +1104,16 @@ function NewsCard(props: {
 const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_56px_144px_96px_80px] items-center gap-x-3 px-2";
 
 /** 표 머리줄 칸에 둘 메뉴 (없으면 칸 이름 글자만) */
-type TableHead = { country?: React.ReactNode; kind?: React.ReactNode; date?: React.ReactNode };
+type TableHead = {
+  country?: React.ReactNode;
+  kind?: React.ReactNode;
+  date?: React.ReactNode;
+  /** 기사 칸 앞에 붙는 작은 칸의 머리줄 글자(스크랩 탭의 "분야"). 있으면 "기사"가 그 칸 오른쪽, 기사 제목 위에 온다 */
+  lead?: string;
+};
+
+/** 스크랩 탭 기사 칸 앞의 분야(원래 탭 이름) 칸 폭. 머리줄 "분야"와 줄의 탭 이름이 같이 쓴다 */
+const LEAD_COL = "mr-2 w-[104px] shrink-0";
 
 /**
  * 기사 표: 머리줄 + 목록. 좁은 화면(768px 미만)에서는 표를 옆으로 밀어서 본다.
@@ -1101,7 +1125,15 @@ function ArticleTable({ head = {}, children }: { head?: TableHead; children: Rea
       <div className="max-md:min-w-[720px]">
         {/* 언론사(제목 옆)·스크랩 칸은 머리줄 글자를 비운다(2026-12-11 뉴스 2·3) */}
         <div className={`${ROW_GRID} h-10 rounded-t-md border-b border-line bg-[#f3f5f9] text-sub font-semibold text-muted`}>
-          <span>제목</span>
+          {/* 2026-12-12 담당자 요청: "제목" → "기사". 스크랩 탭은 앞에 "분야" 칸을 두고 "기사"를 제목 위에 맞춘다 */}
+          {head.lead ? (
+            <span className="flex min-w-0">
+              <span className={LEAD_COL}>{head.lead}</span>
+              <span>기사</span>
+            </span>
+          ) : (
+            <span>기사</span>
+          )}
           <span className="min-w-0">{head.country ?? "나라"}</span>
           <span className="min-w-0">{head.kind ?? "구분"}</span>
           <span className="min-w-0">{head.date ?? "날짜"}</span>
@@ -1115,7 +1147,7 @@ function ArticleTable({ head = {}, children }: { head?: TableHead; children: Rea
 
 /**
  * 기사 한 건 = 표 한 줄(2026-12-11 UI 세부): 제목(굵게 한 줄, 넘치면 …) 언론사 | 나라 | 구분 | 날짜 | 스크랩.
- * 언론사는 제목 바로 뒤에 작게, 제목이 길면 제목만 줄고 언론사는 늘 보인다(뉴스 3).
+ * 언론사는 제목 바로 뒤에 작게, 제목이 길면 제목만 줄고 언론사는 늘 보인다(뉴스 3). 회사 품목 등 표시는 제목과 언론사 사이(2026-12-12).
  * 제목을 누르면 원문이 새 창으로 열린다. 전체 제목과 영어·중국어 원문은 제목에 마우스를 올리면 보인다.
  */
 function ArticleItem({
@@ -1142,7 +1174,7 @@ function ArticleItem({
   kind: React.ReactNode;
   /** 구분 칸 전체 글자(칸에 다 안 들어갈 때 마우스를 올리면 보임) */
   kindText: string;
-  /** 제목 앞 작은 표시(회사 품목 · 화학 분야 · 속보 등) */
+  /** 제목 뒤 · 언론사 앞 작은 표시(회사 품목 · 화학 분야 · 속보 등) */
   badges?: React.ReactNode;
   press: string;
   when: string;
@@ -1159,7 +1191,6 @@ function ArticleItem({
       }`}
     >
       <span className="flex min-w-0 items-center gap-1.5">
-        {badges && <span className="flex shrink-0 items-center gap-1">{badges}</span>}
         {/* AI 가 "업무 관련 적음"으로 본 기사 (AI_FILTER_MODE = "mark" 인 동안만 보인다). 이유는 마우스를 올리면 보인다 */}
         {article?.aiNote && (
           <span title={`AI 판단: ${article.aiNote}`} className="shrink-0 cursor-help text-tag text-faint">
@@ -1182,6 +1213,8 @@ function ArticleItem({
             {title}
           </span>
         )}
+        {/* 회사 품목 등 작은 표시는 제목 바로 뒤, 언론사 앞에(2026-12-12 담당자 요청: 제목 → 회사 품목 → 언론사) */}
+        {badges && <span className="ml-2 flex shrink-0 items-center gap-1 self-center">{badges}</span>}
         <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-faint">{press}</span>
         </span>
       </span>
@@ -1206,7 +1239,7 @@ function shortIndustry(industry: string): string {
 
 /**
  * 기사 줄의 "스크랩" 버튼. 누르면 기사가 스크랩 탭으로 옮겨지고 뉴스 목록에서는 빠진다 (2026-12-04 회사 의견).
- * 스크랩 탭에서 "스크랩 빼기"를 누르면 뉴스 목록으로 돌아온다.
+ * 스크랩 탭에서 "스크랩 제외"를 누르면 뉴스 목록으로 돌아온다. 스크랩된 기사는 검은 글씨 "★ 스크랩"(2026-12-12 담당자 요청).
  */
 function ScrapButton({ article }: { article: NewsArticle }) {
   const scrapped = useContext(ScrapContext);
@@ -1249,14 +1282,14 @@ function ScrapButton({ article }: { article: NewsArticle }) {
         onClick={toggle}
         disabled={pending}
         aria-pressed={on}
-        title={on ? "스크랩에서 빼기" : "내 스크랩 탭으로 옮기기 (내 뉴스 목록에서는 빠지고, 다른 직원에게는 그대로 보임)"}
+        title={on ? "스크랩 제외" : "내 스크랩 탭으로 옮기기 (내 뉴스 목록에서는 빠지고, 다른 직원에게는 그대로 보임)"}
         className={`shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-body font-semibold disabled:opacity-60 ${
           on
-            ? "bg-brand-sky-pale text-brand-sky"
+            ? "text-ink hover:bg-canvas"
             : "text-muted hover:bg-brand-sky-pale hover:text-brand-sky focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
         }`}
       >
-        {pending ? "…" : on ? "★ 스크랩됨" : "☆ 스크랩"}
+        {pending ? "…" : on ? "★ 스크랩" : "☆ 스크랩"}
       </button>
     </>
   );
@@ -1265,24 +1298,32 @@ function ScrapButton({ article }: { article: NewsArticle }) {
 const SCRAP_SECTIONS: ScrapSection[] = ["국내", "해외", "중국", "KOTRA"];
 /** 스크랩 표 나라 칸 글자(스크랩에는 기사 나라가 없어 묶음으로). KOTRA 는 빈칸 */
 const SCRAP_COUNTRY: Record<string, string> = { 국내: "한국", 해외: "해외", 중국: "중국", KOTRA: "" };
+/** 나라별 소식 탭 이름 (탭 단추와 스크랩 탭의 원래 탭 이름이 같이 쓴다) */
+const KOTRA_TAB_LABEL = "나라별 소식(KOTRA)";
+/** 스크랩 탭 '구분 ▼'의 원래 탭 이름(탭 순서대로) */
+const SCRAP_TABS = [SECTIONS.rules.label, SECTIONS.market.label, SECTIONS.logistics.label, KOTRA_TAB_LABEL];
 
 /** 스크랩 탭: 내가 모아 둔 기사 (최근 스크랩 순). 기간과 상관없이 내가 뺄 때까지 남는다. 직원마다 따로 (2026-12-10) */
-function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
+function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tabOf: Map<string, string> }) {
   const [section, setSection] = useState(ALL);
+  // 원래 탭(관세·규제 / 시장·수급 / 물류 / 나라별 소식(KOTRA))으로 거르기 (2026-12-12). 지금 읽는 기간 밖의 스크랩은
+  // 원래 탭을 알 수 없어 KOTRA 묶음이면 나라별 소식(KOTRA), 아니면 빈칸('전체'에서만 보임)
+  const [kind, setKind] = useState(ALL);
   const [sort, setSort] = useState<DateSort>(SORT_NEW);
+  const tabName = (s: Scrap) => tabOf.get(s.link) ?? (s.section === "KOTRA" ? KOTRA_TAB_LABEL : "");
   const searched = scraps.filter(
     (s) => !text || s.title.toLowerCase().includes(text) || (s.titleKo?.toLowerCase().includes(text) ?? false) || (s.product?.includes(text) ?? false),
   );
   // 2026-12-11 뉴스 3: 표 머리줄 '날짜 ▼'로 기사 날짜 순(기사 날짜가 없으면 스크랩한 날)
-  const shown = (section === ALL ? searched : searched.filter((s) => s.section === section)).sort((x, y) =>
+  const inSection = (s: Scrap) => section === ALL || s.section === section;
+  const inKind = (s: Scrap) => kind === ALL || tabName(s) === kind;
+  const shown = searched.filter((s) => inSection(s) && inKind(s)).sort((x, y) =>
     byDate(sort, x.publishedAt ?? x.scrappedAt, y.publishedAt ?? y.scrappedAt),
   );
   return (
     <div>
       {/* 2026-12-06: 긴 한 줄 설명을 짧게. 스크랩이 없을 때는 "전체 0" 버튼 대신 쓰는 법을 가운데에 보인다 */}
-      <p className="mb-2 text-body text-muted">
-        나만 보는 보관함입니다. 다른 직원에게는 보이지 않고, ‘스크랩 빼기’를 누를 때까지 지워지지 않습니다.
-      </p>
+      {/* 보관함 안내 문구("나만 보는 보관함입니다…")는 2026-12-12 담당자 요청으로 뺐다 */}
       {/* 묶음(국내·해외·중국·KOTRA) 단추 줄은 2026-12-11 뉴스 3 에서 표 머리줄 '나라 ▼'로 옮겼다 */}
       {scraps.length === 0 ? (
         <div className="py-12 text-center">
@@ -1291,33 +1332,45 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
             뉴스 목록에서 기사 줄 오른쪽의 <b className="font-semibold text-brand-sky">☆ 스크랩</b>을 누르면 여기로 옮겨집니다.
           </p>
         </div>
-      ) : shown.length === 0 ? (
-        <ul>
-          <EmptyNote message={text ? undefined : "이 분류에 스크랩한 기사가 없습니다."} />
-        </ul>
       ) : (
+        // 거른 결과가 0건이어도 머리줄(거르기 메뉴)은 남긴다(2026-12-12: 전에는 표가 통째로 사라져 '전체'로 되돌릴 수 없었다)
         <div className="mt-2">
           <ArticleTable
             head={{
+              lead: "분야",
               country: (
                 <HeadMenu
                   label="나라"
                   value={section}
                   defaultValue={ALL}
                   options={[
-                    { value: ALL, label: ALL, count: searched.length },
-                    ...SCRAP_SECTIONS.map((x) => ({ value: x, label: SCRAP_COUNTRY[x] || x, count: searched.filter((s) => s.section === x).length })),
+                    { value: ALL, label: ALL, count: searched.filter(inKind).length },
+                    ...SCRAP_SECTIONS.map((x) => ({ value: x, label: SCRAP_COUNTRY[x] || x, count: searched.filter((s) => inKind(s) && s.section === x).length })),
                   ]}
                   onChange={setSection}
+                />
+              ),
+              kind: (
+                <HeadMenu
+                  label="구분"
+                  value={kind}
+                  defaultValue={ALL}
+                  options={[
+                    { value: ALL, label: ALL, count: searched.filter(inSection).length },
+                    ...SCRAP_TABS.map((t) => ({ value: t, label: t, count: searched.filter((s) => inSection(s) && tabName(s) === t).length })),
+                  ]}
+                  onChange={setKind}
                 />
               ),
               date: <DateSortMenu value={sort} onChange={setSort} />,
             }}
           >
             <ul>
-              {shown.map((s) => (
-                <ScrapItem key={s.link} scrap={s} />
-              ))}
+              {shown.length === 0 ? (
+                <EmptyNote message={text ? undefined : "이 분류에 스크랩한 기사가 없습니다."} />
+              ) : (
+                shown.map((s) => <ScrapItem key={s.link} scrap={s} tab={tabName(s)} />)
+              )}
             </ul>
           </ArticleTable>
         </div>
@@ -1326,7 +1379,7 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
   );
 }
 
-function ScrapItem({ scrap: s }: { scrap: Scrap }) {
+function ScrapItem({ scrap: s, tab }: { scrap: Scrap; tab: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -1341,6 +1394,10 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
   return (
     <li className={`group ${ROW_GRID} min-h-11 border-b border-line-soft hover:bg-canvas`}>
       <span className="flex min-w-0 items-baseline">
+        {/* 원래 탭 이름(관세·규제 등)을 제목 왼쪽에 작게, 폭을 맞춰 제목 시작 위치가 같게 (2026-12-12) */}
+        <span title={tab || undefined} className={`${LEAD_COL} truncate text-tag font-semibold text-muted`}>
+          {tab}
+        </span>
         <a
           href={s.link}
           target="_blank"
@@ -1369,7 +1426,7 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
           type="button"
           disabled={pending}
           onClick={() => {
-            if (!window.confirm("이 기사를 내 스크랩에서 뺄까요? 다른 직원의 스크랩에는 영향이 없습니다. 수집된 지 90일이 안 된 기사는 내 뉴스 목록으로 돌아가고, 90일이 지난 기사는 내 스크랩에서 완전히 사라집니다.")) return;
+            if (!window.confirm("이 기사를 내 스크랩에서 제외할까요? 다른 직원의 스크랩에는 영향이 없습니다. 수집된 지 90일이 안 된 기사는 내 뉴스 목록으로 돌아가고, 90일이 지난 기사는 내 스크랩에서 완전히 사라집니다.")) return;
             setError(null);
             startTransition(async () => {
               try {
@@ -1383,7 +1440,7 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
           }}
           className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-sub font-semibold whitespace-nowrap text-muted hover:border-red-700 hover:text-red-700 disabled:opacity-60"
         >
-          {pending ? "…" : "스크랩 빼기"}
+          {pending ? "…" : "스크랩 제외"}
         </button>
       </span>
     </li>
