@@ -781,7 +781,7 @@ function PlacedItem({ a, p, mark }: { a: NewsArticle; p?: Placed; showButton: bo
 /** 구분 칸 글자: "정부 발표"는 남색 굵게, 나머지 분류는 작은 회색. 넘치면 …(전체는 칸에 마우스를 올리면) */
 function KindText({ gov, cats }: { gov: boolean; cats: string[] }) {
   return (
-    <span className="min-w-0 truncate text-sub text-ink">
+    <span className="min-w-0 truncate text-body text-ink">
       {gov && <b className="font-bold text-brand-navy">{BTN_GOV}</b>}
       {gov && cats.length > 0 && " · "}
       {cats.join(" · ")}
@@ -1218,11 +1218,11 @@ function ArticleItem({
         <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-faint">{press}</span>
         </span>
       </span>
-      <span className="truncate text-sub text-ink">{country}</span>
+      <span className="truncate text-body text-ink">{country}</span>
       <span title={kindText} className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
         {kind}
       </span>
-      <span className="text-sub whitespace-nowrap text-ink tabular-nums">{when}</span>
+      <span className="text-body whitespace-nowrap text-ink tabular-nums">{when}</span>
       {/* 스크랩 (2026-12-11 사용자 결정으로 "숨기기"는 뺐다) */}
       <span className="flex min-w-0 justify-end">{href && article && <ScrapButton article={article} />}</span>
     </li>
@@ -1414,11 +1414,11 @@ function ScrapItem({ scrap: s, tab }: { scrap: Scrap; tab: string }) {
           </span>
         )}
       </span>
-      <span className="truncate text-sub text-ink">{country}</span>
+      <span className="truncate text-body text-ink">{country}</span>
       <span title={[gov ? BTN_GOV : "", ...cats].filter(Boolean).join(" · ")} className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
         <KindText gov={gov} cats={cats} />
       </span>
-      <span title={`스크랩 ${formatDate(s.scrappedAt)}`} className="text-sub whitespace-nowrap text-ink tabular-nums">
+      <span title={`스크랩 ${formatDate(s.scrappedAt)}`} className="text-body whitespace-nowrap text-ink tabular-nums">
         {s.publishedAt ? formatDate(s.publishedAt) : "-"}
       </span>
       <span className="flex justify-end">
