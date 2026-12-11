@@ -46,6 +46,8 @@ export function stepTimesText(steps: readonly StepTime[]): string {
 /** 묶음 기록의 마지막 note: 단계 시간 / 전체 / 메일 결과 / 메일 줄 번호 */
 export function checkRunNote(r: {
   steps: readonly StepTime[];
+  /** 113단계: 사이트별 묶음 시간(동시에 돌아 전체 시간은 가장 긴 묶음 + 메일) */
+  lanes?: readonly { name: string; seconds: number }[];
   totalSeconds: number;
   mailNote: string;
   mailedUpTo: number | null;
@@ -55,6 +57,7 @@ export function checkRunNote(r: {
 }): string {
   return [
     stepTimesText(r.steps),
+    r.lanes?.length ? `묶음 시간: ${r.lanes.map((l) => `${l.name} ${l.seconds}초`).join(" · ")}` : "",
     `전체 ${r.totalSeconds}초`,
     r.extra,
     r.mailNote,
