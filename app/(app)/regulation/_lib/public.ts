@@ -1,4 +1,4 @@
-// 홈 화면(다른 분야)에 내놓는 규제 값(2026-12-05, 38단계). AGENTS.md "분야 사이 연결": 값만 돌려주고 화면 조각은 돌려주지 않는다.
+// 홈 화면·환경설정(다른 분야)에 내놓는 규제 값(2026-12-05 38단계, 품목 관리는 2026-12-11 110단계). AGENTS.md "분야 사이 연결": 값만 돌려주고 화면 조각은 돌려주지 않는다.
 // 로그인·허용 목록 확인은 부르는 화면(홈)이 한다. 함수 이름이나 돌려주는 칸을 바꾸면 홈 담당(minji)에게 먼저 알린다.
 //
 // 숫자·D-N 은 규제 화면과 같은 계산을 그대로 불러 쓴다(새로 복사하지 않음):
@@ -9,7 +9,8 @@
 // 서버에서만 쓴다(secret 키로 DB 를 읽는다).
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { SUMMARY_CARD_LINKS, parseView, viewHref } from "../_components/view";
+import { SCREEN_CARD_LINKS, noticeHref, parseView, viewHref } from "../_components/view";
+import { changedTotal, screenCardCount, type ScreenCardKey } from "./summary-card-counts";
 import type { ViewState } from "../_components/view";
 import { seoulDate } from "./alert";
 import { loadAntidumpingView } from "./antidumping-screen";
@@ -26,12 +27,17 @@ import type { NoticeView } from "./notice-view";
 import { OVERSEAS_NEW_DAYS, loadOverseasSummary } from "./overseas-screen";
 import { SUMMARY_DAYS, loadLawView, loadSummary } from "./screen-data";
 import { DESIGNATION_OR, designationShort } from "./designation-view";
+import { addItemFor, listItemsView, previewItemFor, removeCustomItem, searchCandidates, searchHs6, setItemAlerts, type RegulationItemView, type RegulationNewItemInput } from "./item-manage";
+import { REAL_ITEM_DEPS } from "./item-manage-deps";
+import type { HsCandidates, ItemCandidates, NewItemPreview, SaveNewItemResult } from "./custom-items";
+import type { SaveResult as RegulationSaveResult } from "./item-settings";
 
 // ---------- 1. 요약 카드 ----------
 
 export type RegulationSummaryCard = {
-  key: "regulation" | "law" | "overseas";
-  title: string; // "규제 변경" / "법령 변경" / "새 해외 문서"
+  /** 109단계: 규제 화면 맨 위 카드와 같은 4개(예전 "regulation" | "law" | "overseas") */
+  key: ScreenCardKey;
+  title: string; // "국내 변경" / "위험물·유해화학물질 지정" / "HS 코드 변경" / "새 해외 문서"
   count: number;
   basis: string; // "최근 7일"
   href: string; // 규제 화면 그 탭(카드를 눌렀을 때와 같은 주소)
@@ -39,6 +45,11 @@ export type RegulationSummaryCard = {
 
 export type RegulationSummary = {
   cards: RegulationSummaryCard[];
+  /**
+   * 109단계: 최근 7일 바뀐 건수 합계(겹치지 않게 = 국내 변경 + 새 해외 문서). 지정·HS 카드는 국내 변경 안의 일부라
+   * 카드 숫자를 모두 더하면 같은 줄이 두 번 세어진다 → 합계는 이 값을 쓴다.
+   */
+  total: number;
   /** 자동 확인이 3일 이상 이어서 실패한 출처가 있는지(규제 화면 오른쪽 아래 알림과 같은 기준) */
   checkFailing: boolean;
   /** 실패 중인 출처 이름(화면에 보이는 이름, 겹치면 하나) */
@@ -46,8 +57,9 @@ export type RegulationSummary = {
 };
 
 /**
- * 홈 화면용 카드 3개(규제 변경·법령 변경·새 해외 문서, 최근 7일, 서울 날짜). 규제 화면 맨 위 카드(국내 변경·품목 분류 변경·새 해외 문서,
- * 2026-12-07 51단계)와 나누는 방식이 다르다: 국내 변경 = 여기 규제 변경 + 법령 변경, 새 해외 문서는 같은 숫자.
+ * 홈 화면용 카드 4개(최근 7일, 서울 날짜). 109단계(2026-12-11)부터 규제 화면 맨 위 카드와 같다:
+ * 국내 변경 · 위험물·유해화학물질 지정 · HS 코드 변경 · 새 해외 문서(이름·주소 view.ts SCREEN_CARD_LINKS, 숫자 summary-card-counts.ts screenCardCount).
+ * 지정·HS 는 국내 변경 안의 일부라 합계는 total(국내 변경 + 새 해외 문서)을 쓴다.
  */
 export async function getRegulationSummary(): Promise<RegulationSummary> {
   const db = createSupabaseAdminClient();
@@ -55,17 +67,16 @@ export async function getRegulationSummary(): Promise<RegulationSummary> {
   const [settings, lawItems, runs] = await Promise.all([loadItemSettings(db), loadLawItems(db), loadRecentRuns(db)]);
   const [summary, overseas] = await Promise.all([loadSummary(db, alertsOffItemNos(settings), today, lawItems), loadOverseasSummary(db, today)]);
   const base = parseView({});
-  const count = { regulation: summary.changedRegulations, law: summary.changedLaws, overseas: overseas.count };
-  const days = { regulation: SUMMARY_DAYS, law: SUMMARY_DAYS, overseas: OVERSEAS_NEW_DAYS };
   const streaks = alertingStreaks(runs);
   return {
-    cards: SUMMARY_CARD_LINKS.map((c) => ({
+    cards: SCREEN_CARD_LINKS.map((c) => ({
       key: c.key,
       title: c.title,
-      count: count[c.key],
-      basis: `최근 ${days[c.key]}일`,
+      count: screenCardCount(c.key, summary, overseas.count),
+      basis: `최근 ${c.key === "overseas" ? OVERSEAS_NEW_DAYS : SUMMARY_DAYS}일`,
       href: viewHref(base, c.link),
     })),
+    total: changedTotal(summary, overseas.count),
     checkFailing: streaks.length > 0,
     failingSources: [...new Set(streaks.map((s) => s.label))],
   };
@@ -79,7 +90,7 @@ export type RegulationDeadline = {
   items: string; // 관련 품목: "가성소다" / "가성소다 외 2" / "모든 품목"
   date: string; // YYYY-MM-DD
   dDay: number; // 오늘이면 0
-  href: string; // 규제 화면 관련 법령 탭(그 품목으로 거름)
+  href: string; // 규제 화면 관련 법령 탭(그 품목으로 거름). 111단계: 의견 마감 줄은 그 예고 줄(noticeHref)
 };
 
 /** 관련 품목 묶음(법령 묶음의 관련 품목, 덤핑방지관세 걸린 품목) */
@@ -109,7 +120,8 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
   const out: RegulationDeadline[] = [];
   const pushNotice = (n: NoticeView, li: ItemSet) => {
     const s = noticeState(n, today);
-    if (s.kind === "open" && n.endsOn) out.push({ kind: "의견 마감", name: n.title, items: itemsText(li), date: n.endsOn, dDay: s.dDay, href: lawsHref(base, li, false) });
+    // 111단계: 의견 마감 줄은 그 예고를 바로 연다(예전에는 관련 법령 전체 목록 ?watch=1)
+    if (s.kind === "open" && n.endsOn) out.push({ kind: "의견 마감", name: n.title, items: itemsText(li), date: n.endsOn, dDay: s.dDay, href: noticeHref(base, n.id) });
   };
 
   // 관련 법령 탭 묶음: 시행 예정(묶음 상태) + 묶음에 걸린 예고의 의견 마감
@@ -177,4 +189,49 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
 export async function getRegulationDeadlines(days = 30): Promise<RegulationDeadline[]> {
   const today = seoulDate(new Date());
   return (await allDeadlines(today)).filter((d) => d.dDay >= 0 && d.dDay <= days);
+}
+
+// ---------- 3. 품목 관리(110단계, 2026-12-11) ----------
+// 환경설정(톱니, app/(app)/settings/) 규제 탭이 쓰는 함수. 공통 함수(item-manage.ts + item-manage-deps.ts)를 부른다.
+// 110단계 3번부터 품목 추가·알림 켜고 끄기·빼기는 여기로만 한다(규제 탭에는 편집 칸이 없다). 빼면 다시 맞춘 화학 전반 줄도 되돌린다.
+// 로그인·허용 목록 확인은 부르는 쪽(환경설정 서버 동작의 requireAllowedUser)이 한다. 바꾸는 함수는 바꾼 사람 이메일(by)을 받는다(기록표·품목표에 남음).
+// 부른 뒤 화면 새로 그리기(refresh)도 부르는 쪽이 한다. 품목 추가에 "용도"는 받지 않는다("미확인"으로 저장, 판단에 쓰이지 않음).
+
+export type { RegulationItemView, RegulationNewItemInput } from "./item-manage";
+export type { HsCandidates, ItemCandidates, NewItemPreview, SaveNewItemResult } from "./custom-items";
+export type { SaveResult as RegulationSaveResult } from "./item-settings";
+
+/** 규제 품목 목록(기본 28종 + 켜진 추가 품목, 번호 순): 이름·CAS·지금 조회하는 HS 10자리·알림 켜짐·추가 품목 여부·마지막 알림 변경 */
+export async function listRegulationItems(): Promise<RegulationItemView[]> {
+  return listItemsView(REAL_ITEM_DEPS, createSupabaseAdminClient());
+}
+
+/** 알림 받기 켜기·끄기. 없는 품목이면 { ok: false } */
+export async function setRegulationItemAlerts(itemNo: number, enabled: boolean, by: string): Promise<RegulationSaveResult> {
+  return setItemAlerts(REAL_ITEM_DEPS, createSupabaseAdminClient(), itemNo, enabled, by);
+}
+
+/** 품목 추가: 물질 이름으로 CAS·HS 후보 찾기(DB 쓰기 없음) */
+export async function searchRegulationItemCandidates(name: string): Promise<ItemCandidates> {
+  return searchCandidates(REAL_ITEM_DEPS, name);
+}
+
+/** 품목 추가: HS 6자리 아래 10자리 찾기(DB 쓰기 없음) */
+export async function searchRegulationHs6(hs6: string): Promise<HsCandidates> {
+  return searchHs6(REAL_ITEM_DEPS, hs6);
+}
+
+/** 품목 추가 미리보기(DB 쓰기 없음): 막는 이유·되살리기·HS 확인·화학 정보·감시 안 하는 법령. 저장 전에 보여 준다 */
+export async function previewRegulationItem(input: RegulationNewItemInput): Promise<NewItemPreview> {
+  return previewItemFor(REAL_ITEM_DEPS, createSupabaseAdminClient(), input);
+}
+
+/** 품목 추가 저장(규제 탭 [저장]과 같음: 품목 + 세관장확인·A·B·C 지금 기준 + 기록 + 화학 전반 줄 다시 맞추기) */
+export async function addRegulationItem(input: RegulationNewItemInput, by: string): Promise<SaveNewItemResult> {
+  return addItemFor(REAL_ITEM_DEPS, createSupabaseAdminClient(), input, by);
+}
+
+/** 추가 품목 빼기. 기본 28종·없는 품목은 { ok: false } */
+export async function removeRegulationItem(itemNo: number, by: string): Promise<RegulationSaveResult> {
+  return removeCustomItem(REAL_ITEM_DEPS, createSupabaseAdminClient(), itemNo, by);
 }

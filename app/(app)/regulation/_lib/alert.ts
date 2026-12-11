@@ -41,7 +41,7 @@ export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "�
 export type AlertLawNotice = { kind: "입법" | "행정"; title: string; endsOn: string | null; url: string; lawName?: string; id?: number; day?: string };
 
 /** 새 해외 문서. country = 나라 이름, items = "5. 가성소다" 같은 품목 글자, kind = 화면 문서 종류 한국어 이름, id·day = 해외 규제 줄 번호·처음 본 날 */
-export type AlertOverseasDoc = { country: string; items: string[]; title: string; kind: string; url: string; id?: number; day?: string };
+export type AlertOverseasDoc = { country: string; items: string[]; title: string; kind: string; url: string; id?: number; day?: string; /** 111단계: 화학물질 전반 줄(all-chem-view.ts) */ allChem?: boolean };
 
 /** 매일 확인에서 FAILURE_STREAK_ALERT번 이상 이어진 조회 실패(화면 팝업과 같은 것) */
 export type AlertFailure = { label: string; itemLabel: string; days: number; firstDay: string };
@@ -322,7 +322,8 @@ export function buildRegulationAlert(opts: {
     const items = docItemsShort(o.items);
     lines.push({
       section: 4,
-      text: `${o.country} - ${o.kind || "문서"}: ${items ? `${items} 관련 문서가 새로 나왔습니다.` : "우리 품목 없이 규제 단어로 걸린 문서가 새로 나왔습니다."}`,
+      // 111단계: 화학물질 전반 줄은 화면과 같은 말로
+      text: `${o.country} - ${o.kind || "문서"}: ${items ? `${items} 관련 문서가 새로 나왔습니다.` : o.allChem ? "화학물질 전반에 적용되는 문서가 새로 나왔습니다(우리 품목 이름은 없음, 참고)." : "우리 품목 없이 규제 단어로 걸린 문서가 새로 나왔습니다."}`,
       href: changeLink("overseas", null, o),
       short: `${o.country} 새 해외 문서`,
       rank: 4,

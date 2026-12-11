@@ -42,12 +42,12 @@ export function PhotoButton({
   }, [token, seq, count]);
   if (!count)
     return quiet ? (
-      <span className="text-[14px] text-faint" title={noPhotoReason ?? "사진 없음"}>
+      <span className="text-body text-faint" title={noPhotoReason ?? "사진 없음"}>
         없음
       </span>
     ) : (
       // 한 줄로 (칸이 좁으면 … 로 줄이고 마우스를 올리면 다 보임)
-      <span className="block max-w-full truncate text-[13px] font-semibold whitespace-nowrap text-[#b42318]" title={noPhotoReason ? `사진 없음 · ${noPhotoReason}` : undefined}>
+      <span className="block max-w-full truncate text-body font-semibold whitespace-nowrap text-red-700" title={noPhotoReason ? `사진 없음 · ${noPhotoReason}` : undefined}>
         사진 없음{noPhotoReason ? ` · ${noPhotoReason}` : ""}
       </span>
     );
@@ -55,7 +55,7 @@ export function PhotoButton({
     <>
       <span className="flex items-center gap-1">
         {urls.length === 0 ? (
-          <button type="button" onClick={() => setOpen(0)} className="cursor-pointer rounded-md border border-[#9fd8b4] bg-[#f3fbf6] px-2.5 py-1 text-[14px] font-bold text-[#1e7a3c]">
+          <button type="button" onClick={() => setOpen(0)} className="cursor-pointer rounded-md border border-[#9fd8b4] bg-[#f3fbf6] px-2.5 py-1 text-body font-bold text-[#1e7a3c]">
             사진 {count}장
           </button>
         ) : (
@@ -70,11 +70,11 @@ export function PhotoButton({
           <button
             type="button"
             onClick={() => setOpen(2)}
-            className="flex size-12 cursor-pointer flex-col items-center justify-center rounded-md border border-line bg-canvas text-[12px] leading-tight font-bold text-muted hover:ring-2 hover:ring-brand-sky"
+            className="flex size-12 cursor-pointer flex-col items-center justify-center rounded-md border border-line bg-canvas text-sub leading-tight font-bold text-muted hover:ring-2 hover:ring-brand-sky"
             title="나머지 사진 보기"
           >
             더보기
-            <span className="text-[13px] text-ink">+{urls.length - 2}</span>
+            <span className="text-body text-ink">+{urls.length - 2}</span>
           </button>
         )}
       </span>
@@ -114,14 +114,14 @@ function PhotoViewer({ token, seq, apt, start = 0, onClose }: { token: string; s
         {/* 제목은 사진 바로 위 가운데, 닫기는 오른쪽 */}
         <div className="relative flex min-h-[32px] items-center justify-center px-20 text-center text-white">
           <p className="m-0">
-            <b className="text-[18px]">{apt}</b>
+            <b className="text-card">{apt}</b>
             {p && (
-              <span className="ml-2 text-[14px] opacity-80">
+              <span className="ml-2 text-body opacity-80">
                 {k + 1} / {n} · {hhmm(p.at)} {p.kind === "arrive" ? "도착 사진" : p.kind === "weigh" ? "계근표 사진" : "추가 사진"}
               </span>
             )}
           </p>
-          <button type="button" onClick={onClose} className="absolute right-0 cursor-pointer rounded-md bg-white/15 px-3 py-1 text-[14px] font-semibold hover:bg-white/25">
+          <button type="button" onClick={onClose} className="absolute right-0 cursor-pointer rounded-md bg-white/15 px-3 py-1 text-body font-semibold hover:bg-white/25">
             닫기
           </button>
         </div>

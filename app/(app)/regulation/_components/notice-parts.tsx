@@ -17,7 +17,7 @@ import { DateBoxes, DetailSection, DetailSource, DetailTags, DetailTitle } from 
 import { dotDate } from "./view";
 import type { ViewState } from "./view";
 
-const PILL = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+const PILL = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
 
 export function NoticeStateBadge({ s }: { s: NoticeState }) {
   if (s.kind === "open") return <span className={`${PILL} border border-brand-sky text-brand-sky`}>{noticeStateText(s)}</span>;
@@ -30,8 +30,8 @@ export function NoticeStateBadge({ s }: { s: NoticeState }) {
 export function NoticeKindBadge({ kind, agency = null }: { kind: "입법" | "행정"; agency?: string | null }) {
   return (
     <span className="mr-2.5 inline-flex items-baseline gap-1 whitespace-nowrap">
-      <span className="inline-block rounded border border-brand-navy px-1.5 text-[11px] font-bold text-brand-navy">예고</span>
-      <span className="text-[11.5px] font-semibold text-brand-navy">{agency ? `행정 · ${agency}` : kind}</span>
+      <span className="inline-block rounded border border-brand-navy px-1.5 text-tag font-bold text-brand-navy">예고</span>
+      <span className="text-sub font-semibold text-brand-navy">{agency ? `행정 · ${agency}` : kind}</span>
     </span>
   );
 }
@@ -42,7 +42,7 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
-  if (!hasContent) return <p className="text-[12.5px] text-ink">예고 내용은 원문 링크에서 볼 수 있습니다.</p>;
+  if (!hasContent) return <p className="text-body text-ink">예고 내용은 원문 링크에서 볼 수 있습니다.</p>;
   function toggle(e: React.MouseEvent) {
     e.stopPropagation();
     const next = !open;
@@ -65,12 +65,12 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="text-[12.5px] font-semibold text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="text-body font-semibold text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
         {open ? "예고 내용 접기" : "자세히 보기"}
       </button>
       {open && (
-        <div className="relative mt-1 max-h-[420px] overflow-y-auto rounded-md border border-line-soft bg-white px-2.5 py-1.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-ink">
+        <div className="relative mt-1 max-h-[420px] overflow-y-auto rounded-card border border-line-soft bg-white px-2.5 py-1.5 text-body leading-relaxed whitespace-pre-wrap text-ink">
           {pending ? "불러오는 중…" : failed ? "예고 내용을 불러오지 못했습니다. 원문 링크에서 보세요." : text}
         </div>
       )}
@@ -87,7 +87,7 @@ function NoticeMeta({ n }: { n: NoticeView }) {
     `공고 ${dotDate(n.noticedOn)}`,
     n.status === "수정" ? "예고 내용 수정됨" : "",
   ].filter(Boolean);
-  return <p className="mt-0.5 text-[12.5px] text-ink tabular-nums">{parts.join(" · ")}</p>;
+  return <p className="mt-0.5 text-body text-ink tabular-nums">{parts.join(" · ")}</p>;
 }
 
 /** 관련 법령 탭 펼친 곳 "입법예고·행정예고" 칸 */
@@ -146,13 +146,13 @@ export function NoticeOpenLine({ notices, today }: { notices: NoticeView[]; toda
  */
 export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; related: LawItems | null; today: string; view: ViewState }) {
   return (
-    <article className="text-[13.5px] text-ink">
+    <article className="text-body text-ink">
       <DetailTags kind="예고" detail={n.agency ? `행정예고 · ${n.agency}` : `${n.kind}예고`} badges={
           <>
             <NoticeStateBadge s={noticeState(n, today)} />
             {/* 70단계: 저장된 예고 내용에 우리 품목이 나오는지 */}
             {n.mentionNote && (
-              <span className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${n.mentionNote === "품목 언급 없음" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
+              <span className={`rounded px-1.5 py-px text-tag font-semibold whitespace-nowrap ${n.mentionNote === "품목 언급 없음" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
                 {n.mentionNote}
               </span>
             )}

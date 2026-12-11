@@ -1,4 +1,4 @@
-﻿// 홈 화면의 날짜·시각 표시. 각 분야가 ISO 글자로 주는 시각을 서울 시간으로 바꿔 보여 준다.
+﻿// 홈 화면의 날짜 계산(서울 시간). 화면에 보이는 날짜 글자는 @/lib/shared/date-format 으로 만든다(UI 통일 3단계).
 
 const SEOUL = "Asia/Seoul";
 
@@ -13,25 +13,6 @@ function parts(iso: string): Record<string, string> {
     hourCycle: "h23",
   });
   return Object.fromEntries(fmt.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
-}
-
-/** "12.05 11:17" (서울) */
-export function monthDayTime(iso: string | null | undefined): string | null {
-  if (!iso || Number.isNaN(Date.parse(iso))) return null;
-  const p = parts(iso);
-  return `${p.month}.${p.day} ${p.hour}:${p.minute}`;
-}
-
-/** "12.05" (서울) */
-export function monthDay(iso: string | null | undefined): string | null {
-  if (!iso || Number.isNaN(Date.parse(iso))) return null;
-  const p = parts(iso);
-  return `${p.month}.${p.day}`;
-}
-
-/** "YYYY-MM-DD"(이미 서울 날짜) → "12.05" */
-export function shortDate(date: string): string {
-  return `${date.slice(5, 7)}.${date.slice(8, 10)}`;
 }
 
 /** 오늘(서울) "2026년 12월 5일 토요일" */
@@ -81,12 +62,6 @@ export function num(n: number): string {
 export function seoulHourMinute(now: Date = new Date()): { h: number; m: number } {
   const p = parts(now.toISOString());
   return { h: Number(p.hour), m: Number(p.minute) };
-}
-
-/** "YYYY-MM-DD"(서울 날짜) → "12.12 (금)" */
-export function dateWithWeekday(date: string): string {
-  const w = "일월화수목금토"[new Date(`${date}T00:00:00Z`).getUTCDay()];
-  return `${shortDate(date)} (${w})`;
 }
 
 /** 두 서울 날짜("YYYY-MM-DD") 사이 날 수(b − a) */

@@ -71,7 +71,7 @@ export function BodyMatchInfo({
           setOpen(next);
           setPinned(next);
         }}
-        className="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-faint text-[10px] leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-faint text-tag leading-none font-bold text-ink hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
         <span aria-hidden className="flex flex-col items-center gap-px">
           <span className="block h-[2px] w-[2px] rounded-full bg-current" />
@@ -82,7 +82,7 @@ export function BodyMatchInfo({
         <span
           id={id}
           role="tooltip"
-          className={`absolute z-20 block w-[300px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal whitespace-normal text-ink shadow-md`}
+          className={`absolute z-20 block w-[300px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-body font-normal whitespace-normal text-ink shadow-md`}
         >
           {kind === "rule" ? (
             <span className="block">

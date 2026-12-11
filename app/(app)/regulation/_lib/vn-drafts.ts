@@ -1,5 +1,6 @@
 // 베트남 정부 포털 법령 초안 의견수렴(www.chinhphu.vn) 수집 판단(2026-12-10, 11단계). 요청은 넘겨받은 어댑터로만, DB 는 읽기·(승인 뒤) 쓰기 함수만 둔다.
-// 06:30 해외 확인(SITES)·예약 경로에는 연결하지 않았다(정기 수집은 별도 승인 뒤). 실행은 run-vn-drafts.mjs(기본 dry-run).
+// 2026-12-11(105단계): 06:30 해외 확인(overseas-check.ts)이 runDraftCheck 를 사이트들과 동시에 부른다(SITES 에는 넣지 않음). 60초 상한(넘으면 그날 건너뛰고 실패로 기록).
+// 손 실행은 run-vn-drafts.mjs(기본 dry-run)가 같은 함수를 부른다. 실행 기록 regulation-overseas-vn-chinhphu-draft(3일 연속 실패 알림 "베트남 정부 포털 법령 초안").
 //
 // 범위: 포털 공통 목록(부처 제한 없음, 각 부처 자체 사이트에만 올린 초안은 포함 여부 미확인)을 읽되, 저장·표시는 관련 초안만(2026-12-10 PM):
 //   제목에 a) 우리 품목 이름(베트남어·영어, congbaoItemHits) b) 우리 품목 HS 4·6자리 c) 규제 단어(아래 DRAFT_CHEM_WORDS·DRAFT_TRADE_WORDS) 중 하나라도 있는 초안.
@@ -361,12 +362,13 @@ export async function collectDraftDetails(
   list: readonly DraftListItem[],
   existing: ReadonlyMap<string, DraftRow>,
   items: readonly ListItem[],
-  opts: { skip?: boolean } = {},
+  opts: { skip?: boolean; /** 이 시각(ms)이 지나면 남은 상세는 묻지 않는다(105단계 60초 상한) */ stopAt?: number | null } = {},
 ): Promise<Map<string, DraftDetail | null | Error>> {
   const out = new Map<string, DraftDetail | null | Error>();
   if (opts.skip) return out;
   let retries = 0;
   for (const it of list) {
+    if (opts.stopAt && Date.now() >= opts.stopAt) break;
     if (out.has(it.id) || draftKindOf(it) === "summary") continue;
     const row = existing.get(it.id);
     if (!row && !draftWanted(it, items)) continue;
@@ -417,4 +419,93 @@ export async function saveDraftPlan(db: SupabaseClient, plan: DraftPlan): Promis
     const { error } = await db.from(TABLE).update(u.patch).eq("id", u.id);
     if (error) throw new Error(`초안 고치기 실패: ${error.message}`);
   }
+}
+
+// ---------- 실행(105단계: 06:30 해외 확인과 손 실행이 같이 쓴다) ----------
+
+/** 실행 기록 출처(failure-streak.ts 의 해외 접두어 + vn-chinhphu-draft). 3일 연속 실패면 화면 팝업·메일 "베트남 정부 포털 법령 초안" */
+export const DRAFT_RUN_SOURCE = "regulation-overseas-vn-chinhphu-draft";
+/** 06:30 에서 초안 작업 시간 상한(담당자 결정 2026-12-11). 넘으면 그날 저장하지 않고 실패로 기록 → 다음 날 다시 */
+export const DRAFT_TIME_LIMIT_MS = 60_000;
+
+export class DraftTimeLimitError extends Error {}
+
+export type DraftRunResult = {
+  skipped: string | null;
+  baseline: boolean;
+  calls: number;
+  seconds: number;
+  list: { pages: number; stopReason: string; total: number; open: number; listCalls: number } | null;
+  plan: DraftPlan | null;
+  errors: string[];
+};
+const errOf = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/\s+/g, " ").slice(0, 300);
+
+/**
+ * 한 번 실행: 저장된 줄 읽기 → 목록(매일 첫 화면 1번, 이력은 쪽 넘김) → 관련 초안 상세 → 계획 → (dry-run 이 아니면) 저장 + 실행 기록.
+ * timeLimitMs 가 있으면 목록·상세가 그 시간 안에 끝나야 한다. 넘으면 남은 요청을 하지 않고 저장 없이 "60초 상한을 넘어 오늘은 건너뜀"(실패 기록).
+ * 첫 실행 기준: 이 출처 줄이 하나도 없거나 이력이면 "기준 등록"(알림 없음, planDrafts).
+ */
+export async function runDraftCheck(opts: {
+  db: SupabaseClient | null;
+  adapter: DraftAdapter;
+  items: readonly ListItem[];
+  dryRun: boolean;
+  history?: boolean;
+  since?: string;
+  maxPages?: number;
+  noDetails?: boolean;
+  timeLimitMs?: number | null;
+  now?: Date;
+  log: (line: string) => void;
+  record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+}): Promise<DraftRunResult> {
+  const startedAt = opts.now ?? new Date();
+  const now = startedAt.toISOString();
+  const t0 = Date.now();
+  const stopAt = opts.timeLimitMs ? t0 + opts.timeLimitMs : null;
+  const result: DraftRunResult = { skipped: null, baseline: false, calls: 0, seconds: 0, list: null, plan: null, errors: [] };
+  try {
+    const loaded = opts.db ? await loadDraftRows(opts.db) : { rows: new Map<string, DraftRow>(), note: "DB 설정 없음" };
+    if (loaded.note && !opts.dryRun) throw new Error(`쓰지 않음: ${loaded.note}`);
+    result.baseline = Boolean(opts.history) || loaded.rows.size === 0;
+    const work = (async () => {
+      const { list, pages, stopReason } = await collectDraftList(opts.adapter, { history: Boolean(opts.history), since: opts.since, maxPages: opts.maxPages });
+      const listCalls = opts.adapter.calls;
+      const details = await collectDraftDetails(opts.adapter, list, loaded.rows, opts.items, { skip: opts.noDetails, stopAt });
+      return { list, pages, stopReason, listCalls, details };
+    })();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const limit = stopAt
+      ? new Promise<never>((_, rej) => {
+          timer = setTimeout(() => rej(new DraftTimeLimitError(`${Math.round((opts.timeLimitMs ?? 0) / 1000)}초 상한을 넘어 오늘은 건너뜀(다음 날 다시)`)), opts.timeLimitMs ?? 0);
+        })
+      : null;
+    let got: Awaited<typeof work>;
+    try {
+      got = limit ? await Promise.race([work, limit]) : await work;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    if (stopAt && Date.now() >= stopAt) throw new DraftTimeLimitError(`${Math.round((opts.timeLimitMs ?? 0) / 1000)}초 상한을 넘어 오늘은 건너뜀(다음 날 다시)`);
+    result.list = { pages: got.pages, stopReason: got.stopReason, total: got.list.length, open: got.list.filter((x) => x.status === "open").length, listCalls: got.listCalls };
+    result.plan = planDrafts({ list: got.list, details: got.details, existing: loaded.rows, items: opts.items, now, baseline: result.baseline });
+    if (!opts.dryRun) {
+      if (!opts.db) throw new Error("DB 설정이 없어 쓸 수 없습니다.");
+      await saveDraftPlan(opts.db, result.plan);
+    }
+  } catch (e) {
+    if (e instanceof DraftTimeLimitError) result.skipped = e.message;
+    result.errors.push(errOf(e));
+  }
+  result.calls = opts.adapter.calls;
+  result.seconds = Math.round((Date.now() - t0) / 100) / 10;
+  const p = result.plan;
+  const note = p
+    ? `${opts.history ? "이력" : "매일"}${result.baseline ? "(기준 등록)" : ""}, 요청 ${result.calls}번, ${result.seconds}초, 목록 ${result.list?.total ?? 0}줄, 새 줄 ${p.inserts.length}, 고칠 줄 ${p.updates.length}, 알림 후보 ${p.alerts.length}`
+    : `${opts.history ? "이력" : "매일"}, 요청 ${result.calls}번, ${result.seconds}초, 계획 없음`;
+  if (!opts.dryRun && opts.record)
+    await opts.record({ success: result.errors.length === 0, error: result.errors.join("\n").slice(0, 4000) || undefined, itemCount: p?.inserts.length ?? 0, note, startedAt });
+  opts.log(`베트남 정부 포털 법령 초안 [${DRAFT_SOURCE}] ${note}${result.errors.length ? ` / 실패: ${result.errors.join("; ")}` : ""}`);
+  return result;
 }

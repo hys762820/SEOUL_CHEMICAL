@@ -3,13 +3,14 @@ import type { ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
 import { MoreToggle } from "./more-toggle";
+import { screenCardCount, type ScreenCardKey } from "../_lib/summary-card-counts";
 import { SCREEN_CARD_LINKS, seoulDay, shortDateTime, viewHref } from "./view";
 import type { ListKind, OverseasCountry, ViewState } from "./view";
 
 // 요약 카드 4개(2026-12-08, 카드 3개의 "품목 분류 변경"을 둘로 나눔): 국내 변경(규제 + 법령) / 위험물·유해화학물질 지정 / HS 코드 변경 / 새 해외 문서.
 // 지정·HS 카드는 국내 변경 안의 일부라 국내 변경 카드에도 같이 세어진다. 지정 카드는 시행일이 오늘 이후인 지정 줄이 있으면 숫자 아래
 // "시행 예정 N건"(누르면 지정 줄 전체 기간). 넓은 화면(1280px~) 한 줄 4개 같은 폭, 그보다 좁으면 2개씩, 휴대폰은 1개씩.
-// 홈 화면 값(public.ts)은 예전 카드 3개(규제 변경·법령 변경·새 해외 문서) 그대로다.
+// 109단계(2026-12-11): 홈 화면 값(public.ts)도 같은 카드 4개·같은 숫자 함수(summary-card-counts.ts screenCardCount)·같은 이름·주소(view.ts SCREEN_CARD_LINKS).
 // (아래는 예전 설명: 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.)
 // "최근 7일" 기준과 확인 시각은 카드 줄 바로 위 오른쪽 한 줄에 한 번만(2026-12-08 B안): "최근 7일 기준 · 국내 12/8 12:45 확인 · 해외 12/8 15:33 확인".
 // 네 카드는 폭·높이가 같다(grid auto-rows-fr). 태그 이름표("해당 품목"·"발행국")는 태그와 같은 줄 왼쪽, 넘친 태그는 이름표 오른쪽 칸 안에서 줄바꿈.
@@ -23,10 +24,10 @@ import type { ListKind, OverseasCountry, ViewState } from "./view";
 // 빨간색·흐린 회색 글씨를 쓰지 않는다. 휴대폰 폭에서는 카드가 세로로 쌓인다.
 
 const MAX_TAGS = 6;
-const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] leading-snug font-semibold text-brand-navy";
+const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
 const TAG_LINK = `${TAG} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`;
 
-type CardKey = "domestic" | "hazmat" | "hs" | "overseas";
+type CardKey = ScreenCardKey;
 
 type Card = {
   key: CardKey;
@@ -39,7 +40,7 @@ type Card = {
   extra?: ReactNode; // 숫자 아래 작은 줄(지정 카드 "시행 예정 N")
 };
 
-/** 카드 이름·누르면 갈 곳(view.ts SUMMARY_CARD_LINKS, 홈 화면 값 public.ts 와 같이 씀) */
+/** 카드 이름·누르면 갈 곳(view.ts SCREEN_CARD_LINKS, 홈 화면 값 public.ts 와 같이 씀) */
 const cardLink = (key: CardKey) => SCREEN_CARD_LINKS.find((c) => c.key === key)!;
 
 /**
@@ -49,6 +50,8 @@ const cardLink = (key: CardKey) => SCREEN_CARD_LINKS.find((c) => c.key === key)!
 export type CardChecks = {
   domestic: string | null; // 국내 마지막 성공 확인(ISO)
   overseas: string | null; // 해외 마지막 성공 확인(ISO)
+  /** 112단계: 마지막 성공 뒤 시작해 끝나지 않은 국내 확인의 시작 시각(ISO). 없으면 null */
+  domesticCut?: string | null;
   noticesMissing: boolean; // 입법·행정예고 단계만 실패했거나 기록이 없음 → 법령 변경 카드 아래 한 줄
   today: string; // 서울 YYYY-MM-DD
 };
@@ -57,14 +60,14 @@ function daysAgo(iso: string, today: string): number {
   return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${seoulDay(iso)}T00:00:00Z`)) / 86_400_000);
 }
 
-/** 카드 줄 위 한 줄 안의 "국내 12/8 12:45 확인"(오늘이 아니면 뒤에 "(2일 전)") */
+/** 카드 줄 위 한 줄 안의 "국내 2026-12-08 12:45"(앞에 "마지막 수집", 오늘이 아니면 뒤에 "(2일 전)". UI 통일 3단계) */
 function CheckStamp({ label, at, today }: { label: string; at: string | null; today: string }) {
-  if (!at) return <span className="whitespace-nowrap">{label} 확인 기록 없음</span>;
+  if (!at) return <span className="whitespace-nowrap">{label} 기록 없음</span>;
   const ago = daysAgo(at, today);
-  const time = shortDateTime(at); // "M/D HH:mm"(서울)
+  const time = shortDateTime(at); // "YYYY-MM-DD HH:mm"(서울)
   return (
     <span className="whitespace-nowrap tabular-nums">
-      {label} {time} 확인
+      {label} {time}
       {ago > 0 && <span className="ml-1 font-semibold text-brand-sky">({ago}일 전)</span>}
     </span>
   );
@@ -76,7 +79,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     {
       key: "domestic",
       title: cardLink("domestic").title,
-      count: summary.domestic.count,
+      count: screenCardCount("domestic", summary, overseas.count),
       href: viewHref(view, cardLink("domestic").link),
       active: onChanges && view.kind == null,
       tagLabel: "해당 품목",
@@ -85,7 +88,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     {
       key: "hazmat",
       title: cardLink("hazmat").title,
-      count: summary.hazmat.count,
+      count: screenCardCount("hazmat", summary, overseas.count),
       href: viewHref(view, cardLink("hazmat").link),
       active: onChanges && view.kind === "hazmat",
       tagLabel: "해당 품목",
@@ -94,7 +97,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
         summary.hazmat.upcoming > 0 ? (
           <Link
             href={viewHref(view, { tab: "changes", kind: "hazmat", lawWatch: false, period: "all", from: null, to: null, item: null, soon: true })}
-            className="text-[12.5px] font-semibold text-brand-sky hover:underline"
+            className="text-body font-semibold text-brand-sky hover:underline"
             title="시행일이 오늘 이후인 지정·해제(감지한 날과 상관없이) 보기"
           >
             시행 예정 {summary.hazmat.upcoming}건
@@ -104,7 +107,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     {
       key: "hs",
       title: cardLink("hs").title,
-      count: summary.hs.count,
+      count: screenCardCount("hs", summary, overseas.count),
       href: viewHref(view, cardLink("hs").link),
       active: onChanges && view.kind === "hs",
       tagLabel: "해당 품목",
@@ -113,14 +116,14 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     {
       key: "overseas",
       title: cardLink("overseas").title,
-      count: overseas.count,
+      count: screenCardCount("overseas", summary, overseas.count),
       href: viewHref(view, cardLink("overseas").link),
       active: view.tab === "overseas",
       tagLabel: "발행국",
       tags: overseas.countries.map((c) => (
         <Link
           key={c.code}
-          href={viewHref(view, { tab: "overseas", countries: [c.code as OverseasCountry], docKind: null, overseasSort: "pub", period: 7, from: null, to: null, item: null })}
+          href={viewHref(view, { tab: "overseas", countries: [c.code as OverseasCountry], docKind: null, overseasSort: "pub", period: 7, from: null, to: null, item: null, newOnly: true })}
           title={`${c.label}에서 최근 7일 동안 새로 찾은 문서 ${c.count}건 보기`}
           className={TAG_LINK}
         >
@@ -133,46 +136,50 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
   return (
     <div className="mb-4">
       {/* 확인 시각(2026-12-08 B안): 카드마다 쓰지 않고 카드 줄 위 오른쪽에 한 번만 */}
-      <p className="mb-1.5 flex flex-wrap justify-end gap-x-1 text-right text-[12px] text-muted">
-        <span className="whitespace-nowrap">최근 7일 기준 ·</span>
+      <p className="mb-1.5 flex flex-wrap justify-end gap-x-1 text-right text-sub text-muted">
+        <span className="whitespace-nowrap">최근 7일 기준 · 마지막 수집</span>
         <CheckStamp label="국내" at={checks.domestic} today={checks.today} />
+        {checks.domesticCut && (
+          // 112단계: 예약 실행이 시간 상한에 잘린 날(실행 기록 "진행 중"·"중단됨"). 빨간색 없이 진한 남색
+          <span className="whitespace-nowrap font-semibold text-brand-navy">(국내 확인이 중간에 끊겼어요 · {shortDateTime(checks.domesticCut)} 시작)</span>
+        )}
         <span aria-hidden="true">·</span>
         <CheckStamp label="해외" at={checks.overseas} today={checks.today} />
       </p>
       {/* 같은 줄의 카드는 높이가 같다(grid 기본 stretch), 폭도 같은 칸 */}
       <div className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {cards.map((c) => {
-        const strip = c.count > 0 ? "bg-brand-navy" : "bg-brand-navy/15";
+        // UI 통일 2단계: 강조 띠는 카드 위쪽 테두리 4px(예전 안쪽 6px 막대). 고른 카드·마우스를 올려도 띠 색은 그대로
+        const strip = c.count > 0 ? "border-t-brand-navy hover:border-t-brand-navy" : "border-t-brand-navy/15 hover:border-t-brand-navy/15";
         const shown = c.tags.slice(0, MAX_TAGS);
         const rest = c.tags.slice(MAX_TAGS);
         return (
           <div
             key={c.key}
-            className={`overflow-hidden rounded-xl border bg-white transition-colors hover:border-brand-navy ${
+            className={`overflow-hidden rounded-card shadow-card border border-t-4 bg-white transition-colors hover:border-brand-navy ${
               c.active ? "border-brand-navy ring-2 ring-brand-sky-pale" : "border-line"
-            }`}
+            } ${strip}`}
           >
-            <div className={`h-1.5 ${strip}`} />
-            <div className="flex flex-col gap-2.5 px-4 py-3">
+            <div className="flex flex-col gap-2.5 px-4 pt-[15px] pb-3">
               <Link
                 href={c.href}
                 aria-current={c.active ? "true" : undefined}
                 className="block rounded focus-visible:outline-2 focus-visible:outline-brand-sky"
               >
-                <span className="block text-[16px] leading-tight font-extrabold text-ink">{c.title}</span>
-                <p className="mt-1.5 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+                <span className="block text-card leading-tight font-bold text-ink">{c.title}</span>
+                <p className="mt-1.5 text-num leading-tight font-bold tracking-[-0.03em] text-ink tabular-nums">
                   {c.count}
-                  <span className="ml-1 text-[18px] font-bold tracking-normal">건</span>
+                  <span className="ml-1 text-card font-bold tracking-normal">건</span>
                 </p>
               </Link>
               {/* 지정 카드의 "지정 N · HS N"·"시행 예정 N건"(링크 밖). "세는 기준 (i)"는 2026-12-08 뺐다 */}
               {c.extra && <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">{c.extra}</div>}
               {/* 입법·행정예고 단계만 실패했거나 기록이 없을 때만(국내 확인과 같은 작업이라 보통은 쓰지 않음) */}
-              {c.key === "domestic" && checks.noticesMissing && <p className="text-[12px] text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
+              {c.key === "domestic" && checks.noticesMissing && <p className="text-sub text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
               {c.tags.length > 0 && (
                 // 이름표는 같은 줄 왼쪽, 태그가 넘치면 이름표 오른쪽 칸 안에서 다음 줄로(2026-12-08)
                 <div className="flex min-w-0 items-start gap-2">
-                  <p className="shrink-0 py-px text-[12px] leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
+                  <p className="shrink-0 py-px text-body leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
                   <div className="flex min-w-0 flex-1 flex-wrap gap-1">
                     {shown}
                     {rest.length > 0 && (

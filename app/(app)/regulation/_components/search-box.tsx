@@ -85,7 +85,7 @@ export function SearchBox({ value, baseHref }: { value: string; baseHref: string
             apply("");
           }
         }}
-        className="w-full rounded-md border border-line bg-white py-1.5 pr-8 pl-3 text-[14px] text-ink outline-none placeholder:text-muted focus:border-brand-sky [&::-webkit-search-cancel-button]:hidden"
+        className="w-full rounded-md border border-line bg-white py-1.5 pr-8 pl-3 text-body text-ink outline-none placeholder:text-muted focus:border-brand-sky [&::-webkit-search-cancel-button]:hidden"
       />
       {text && (
         <button
@@ -96,7 +96,7 @@ export function SearchBox({ value, baseHref }: { value: string; baseHref: string
             setText("");
             apply("");
           }}
-          className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded px-1.5 text-[15px] leading-none text-muted hover:text-ink"
+          className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded px-1.5 text-body leading-none text-muted hover:text-ink"
         >
           ×
         </button>

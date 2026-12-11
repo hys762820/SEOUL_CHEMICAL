@@ -6,7 +6,7 @@ import { loadDeliveryStore } from "../actions";
 import { loadLinkDates } from "../link-actions";
 import type { LockedTrip } from "../_lib/locks";
 import type { OfficeLinkView } from "../_lib/driver-view";
-import { weekdayName } from "../_lib/notes";
+import { formatDateWeekday } from "@/lib/shared/date-format";
 import { matchLocks, unsentLocks } from "../_lib/send-progress";
 import { HistoryView } from "./history-view";
 import { DayCalendar, type DayMark } from "./day-calendar";
@@ -14,7 +14,7 @@ import { TodayBoard } from "./today-board";
 
 type View = "today" | "tomorrow" | "other" | "done";
 
-const dayLabel = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} (${weekdayName(d)})`;
+const dayLabel = (d: string) => formatDateWeekday(d);
 
 /**
  * 관리자 모드 화면: 오늘 · 내일 배송만 본다 ([오늘 배송] · [내일 배송] · [배차 이력] 세 탭).
@@ -49,7 +49,7 @@ export function AdminApp({ today, realSend = false, mailFrom = null }: { today: 
   const tabs = (
     <span className="flex items-center gap-3">
       관리자 모드
-      <span className="inline-flex rounded-lg bg-canvas p-0.5 text-[13px] font-semibold" role="tablist" aria-label="보기">
+      <span className="inline-flex rounded-lg bg-canvas p-0.5 text-body font-semibold" role="tablist" aria-label="보기">
         {(
           [
             { v: "today", label: `오늘 배송 · ${dayLabel(today)}` },
@@ -146,7 +146,7 @@ function OtherDay({ today, picked, onPick }: { today: string; picked: string; on
       </button>
       {open && (
         <div className="absolute top-full left-0 z-30 mt-1.5 rounded-xl border border-line bg-white p-3 font-normal shadow-lg">
-          {error && <p className="mb-2 text-[12.5px] font-semibold text-[#b42318]">{error}</p>}
+          {error && <p className="mb-2 text-body font-semibold text-red-700">{error}</p>}
           <DayCalendar today={today} value={picked} marks={marks} onPick={(d) => (onPick(d), setOpen(false))} />
         </div>
       )}
@@ -159,7 +159,7 @@ function UnsentNote({ locks, links, date, dayWord }: { locks: LockedTrip[]; link
   const n = unsentLocks(locks, links.map((l) => ({ token: l.token, tripId: l.tripId, truckId: l.truckId, stopKey: l.stopKey, departed: l.departedAt != null }))).length;
   if (!n) return null;
   return (
-    <p className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#f5d48a] bg-[#fff8e6] px-4 py-2 text-[13px] font-semibold text-[#8a5a00]">
+    <p className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-[#f5d48a] bg-[#fff8e6] px-4 py-2 text-body font-semibold text-[#8a5a00]">
       {dayWord} 확정한 운행 중 기사님께 아직 링크를 안 보낸 운행 {n}개
       <Link href={`/quote/delivery?date=${date}&send=1`} className="ml-auto underline underline-offset-2">
         확정 목록에서 보내기 →

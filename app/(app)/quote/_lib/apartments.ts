@@ -8,6 +8,7 @@
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { getApartmentSource, type AptInfo } from "../_adapters/apartments";
 import type { PhoneCandidate } from "../_adapters/phone-lookup/types";
 import { apartmentCandidate, type AptRow } from "./apartment-candidate";
@@ -75,9 +76,9 @@ export function nextStep(error: string, keyError: RegExp, dailyLimit: RegExp): {
   return { stop: false, dailyLimit: false, waitMs: RETRY_WAIT_MS };
 }
 
-/** 쉬고 나서 다시 받을 때(서울 시각, 예: 12. 10. 오전 12:10) */
+/** 쉬고 나서 다시 받을 때(서울 시각, 예: 2026-12-10 00:10). 화면 안내 글자에만 쓴다(UI 통일 3단계) */
 export function resumeAtText(waitMs: number): string {
-  return new Date(Date.now() + waitMs).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return formatDateTime(Date.now() + waitMs);
 }
 
 type Db = ReturnType<typeof createSupabaseAdminClient>;

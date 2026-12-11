@@ -8,6 +8,7 @@
 // 상태(본 ID·적용시한·품목)는 실행 기록 regulation-supply note(JSON). migration 없음.
 // 파일 받기는 User-Agent regulation-monitor/1.0, 요청 사이 2.2초(law.go.kr flDownload 만).
 
+import { withChangeItems } from "./change-items";
 import type { LawAdapter, LawVersion } from "../_adapters/law-go-kr";
 import { readHwpxTables } from "./hwpx-lite";
 import { koItemMentions } from "./item-mention";
@@ -153,7 +154,9 @@ export async function runSupplyWatch(
     const ends = rules[v.lawKey].endsOn;
     const itemText = titleHits.length ? ` · 제목에 우리 품목: ${titleHits.map((h) => `${h.no}. ${h.nameKo}`).join(", ")}` : "";
     const bodyText = bodyHits.length ? ` · 적용대상에 우리 품목: ${bodyHits.map((h) => `${h.no}. ${h.nameKo}`).join(", ")}` : "";
-    changes.push({
+    // 111단계: 제목에 품목이 있으면 제목·적용대상 품목 전체를 적어 둔다(메일 알림 거르기, change-items.ts). 제목에 없으면 지금처럼 늘 메일에
+    const allNos = titleHits.length ? [...titleHits, ...bodyHits].map((h) => h.no) : [];
+    changes.push(withChangeItems({
       source: "law",
       change_type: "추가",
       item_no: titleHits[0]?.no ?? null,
@@ -165,7 +168,7 @@ export async function runSupplyWatch(
       applies: "확인 필요",
       revised_on: v.promulgatedOn,
       effective_on: v.effectiveOn,
-    });
+    }, allNos));
     log.push(`새 매점매석·긴급수급조정 고시: ${v.name} (${v.promulgatedOn})${itemText}`);
   }
   return { state: { knownIds: [...known].sort(), rules }, changes, log, baseline: false };

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { isNotNews, keepStoredProductArticle, keepTradeArticle, matchesDomesticCategory, type NewsArticle } from "../_lib/collect";
-import { AI_FILTER_MODE, DOMESTIC_CATEGORIES, ZH_EXCLUDE_WORDS } from "../_lib/keywords";
+import { AI_FILTER_MODE, DOMESTIC_CATEGORIES, DOMESTIC_COMMON_EXCLUDE, ZH_EXCLUDE_WORDS } from "../_lib/keywords";
 import { dropSameEvent } from "../_lib/same-event";
 
 function art(id: string, title: string, day: number, titleKo?: string): NewsArticle {
@@ -123,7 +123,8 @@ describe("거래국 무역 (2026-12-07, 중국·인도·베트남·미국)", () 
     "멕시코도 美 자동차 관세 인하 추진",
     "한-메르코수르 무역협정 5년 만에 협상 재개", // 거래 국가가 아님
   ])("국내 뺌: %s", (title) => {
-    expect(matchesDomesticCategory(title, cat, [])).toBe(false);
+    // 반도체·자동차 같은 회사와 먼 산업은 공통 제외어(OTHER_INDUSTRY_WORDS, 2026-12-10 한 목록)로 빠진다
+    expect(matchesDomesticCategory(title, cat, DOMESTIC_COMMON_EXCLUDE)).toBe(false);
   });
   it.each([
     ["China, US trading partners hit back at Trump's new tariff plans", true],
@@ -218,5 +219,35 @@ describe("직원 입장 점검 5차 (2026-12-08 새 수집 기사)", () => {
   it("거래국 무역: 관세 협상 중 골프 행사 기사는 뺀다", async () => {
     const { keepTradeArticle } = await import("../_lib/collect");
     expect(keepTradeArticle("거래국 무역", "Eric Trump is set to meet Vietnam's leader at golf gala amid tariff talks and real estate deals")).toBe(false);
+  });
+});
+
+describe("열어도 읽을 수 없는 글 (2026-12-11)", () => {
+  it("비밀번호 글과 investing.com 녹취는 뉴스가 아니다", async () => {
+    const { isUnreadable } = await import("../_lib/collect");
+    expect(isUnreadable("Protected: Blue ammonia market outlook")).toBe(true);
+    expect(isUnreadable("Atlas Salt at growth conference", "https://kr.investing.com/news/transcripts/atlas-salt-1234")).toBe(true);
+    expect(isUnreadable("Urea prices rise", "https://www.investing.com/news/commodities-news/urea-1")).toBe(false);
+  });
+});
+
+describe("2026-12-11 전체 점검: 회사와 먼 기사", () => {
+  it("비철금속·소송·보건 사업·플랜테이션·시공사·철도·자동차 운반선·중국 지방 제설 기사는 빠진다", async () => {
+    const { DOMESTIC_COMMON_EXCLUDE, OVERSEAS_EXCLUDE_WORDS } = await import("../_lib/keywords");
+    const { isZhLocalSnowNews, isDomesticNotNews } = await import("../_lib/collect");
+    const { titleHas } = await import("../_lib/importance");
+    const ex = (t: string) => OVERSEAS_EXCLUDE_WORDS.some((w) => titleHas(t.toLowerCase(), w));
+    expect(DOMESTIC_COMMON_EXCLUDE.some((w) => "고려아연, 원자재 수급 불안 대비…조달청과 비축 협약".includes(w))).toBe(true);
+    expect(ex("Missouri sues fertilizer industry, claiming it drives up farming and food costs")).toBe(true);
+    expect(ex("Rohit Thakur Seeks Rs. 50 Crore for Healthcare Projects in Jubbal and Kotkhai")).toBe(true);
+    expect(ex("Plantation costs set to rise in 2027 on fertiliser, wage pressures")).toBe(true);
+    expect(ex("Petrochemical EPC contractors: Samsung E&A, Tecnimont, Hyundai E&C")).toBe(true);
+    expect(isZhLocalSnowNews("平顺县备下80吨融雪剂、47个小区配供热网格员")).toBe(true);
+    expect(isDomesticNotNews("GS칼텍스 석유화학 적자 지속 : 허세홍 경영 리더십 시험대", "Huffington Post Korea")).toBe(true);
+    // 남아야 하는 기사
+    expect(isZhLocalSnowNews("融雪剂价格上涨，氯化钙出口增加")).toBe(false);
+    expect(ex("Fertilizer trade hit from Hormuz disruption will lift food prices next year")).toBe(false);
+    expect(ex("Kentucky lawmakers weigh road salt costs ahead of winter weather")).toBe(false);
+    expect(DOMESTIC_COMMON_EXCLUDE.some((w) => "구리시, 강설 대비 제설제 비축".includes(w))).toBe(false);
   });
 });

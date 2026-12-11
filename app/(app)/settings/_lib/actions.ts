@@ -1,13 +1,38 @@
 "use server";
 
 // 환경설정 팝업의 서버 액션. 모두 로그인과 허용 목록을 먼저 확인한다.
+// 규제 주제는 2026-12-11(규제 110단계, minji 허락)부터 규제 public.ts 함수로 규제 표에 바로 쓴다(settings_toggles 에 쓰지 않음):
+//   품목 켜기 = setRegulationItemAlerts(알림 받기), 품목 추가 = previewRegulationItem → addRegulationItem, 품목 빼기 = removeRegulationItem.
+//   규제 HS코드는 보기 전용. 저장한 뒤 refresh() 로 지금 화면(규제 탭 등)을 새로 그린다. 뉴스·입찰은 그대로(settings_toggles).
 
+import { refresh } from "next/cache";
 import { requireAllowedUser } from "@/lib/auth/session";
+import {
+  addRegulationItem,
+  previewRegulationItem,
+  removeRegulationItem,
+  searchRegulationHs6,
+  searchRegulationItemCandidates,
+  setRegulationItemAlerts,
+  type HsCandidates,
+  type ItemCandidates,
+  type NewItemPreview,
+  type RegulationNewItemInput,
+} from "../../regulation/_lib/public";
 import { deleteAdded, loadSettings, loadTopicItems, saveAdded, saveToggle, searchBidCandidates } from "./settings-db";
 import { EN_TERMS_MAX, TOPIC_KINDS, isKind, isTopic, type BidCandidate, type NewItem, type ToggleTarget, type TopicData } from "./types";
 
 type Result = { ok: true } | { ok: false; message: string };
 const failed = (error: unknown, fallback: string): { ok: false; message: string } => ({ ok: false, message: error instanceof Error ? error.message : fallback });
+/**
+ * 규제 갈래(2026-12-11, 규제 111단계, minji 허락 범위): 오류 원문(Supabase 영어 등)은 서버 로그에만, 팝업에는 한국어 한 문장.
+ * 뉴스·입찰 갈래의 failed() 는 그대로 둔다(그 갈래도 같은 문제가 있어 minji 에게 알림).
+ */
+const failedRegulation = (error: unknown, message: string): { ok: false; message: string } => {
+  console.error("[settings] 규제:", error instanceof Error ? error.message : error);
+  return { ok: false, message };
+};
+const SAVE_FAILED = "저장하지 못했어요. 잠시 뒤 다시 해 주세요.";
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 function validTarget(target: ToggleTarget): boolean {
@@ -38,6 +63,18 @@ export async function loadSettingsAction(): Promise<{ ok: true; topics: TopicDat
 export async function setToggleAction(target: ToggleTarget, enabled: boolean): Promise<Result> {
   const user = await requireAllowedUser();
   if (!validTarget(target) || typeof enabled !== "boolean") return { ok: false, message: "바꿀 수 없는 요청입니다." };
+  if (target.topic === "regulation") {
+    // 규제: 품목 켜기 = 알림 받기(규제 표). HS코드는 보기 전용
+    if (target.kind !== "") return { ok: false, message: "규제 HS코드는 여기서 켜고 끄지 않습니다." };
+    try {
+      const r = await setRegulationItemAlerts(Number(target.itemKey), enabled, user.email);
+      if (!r.ok) return { ok: false, message: r.error };
+      refresh();
+      return { ok: true };
+    } catch (error) {
+      return failedRegulation(error, SAVE_FAILED);
+    }
+  }
   try {
     await saveToggle({ topic: target.topic, itemKey: target.itemKey, kind: target.kind, keyword: target.keyword }, enabled, user.email);
     return { ok: true };
@@ -69,6 +106,12 @@ export async function addItemAction(input: NewItem): Promise<Result> {
   const user = await requireAllowedUser();
   if (!input || !isTopic(input.topic)) return { ok: false, message: "더할 수 없는 요청입니다." };
   const topic = input.topic;
+  if (topic === "regulation") {
+    // 규제: 규제 표에 바로(미리보기에서 막히면 그 이유). 화면은 addRegulationItemAction(미리보기를 보여 준 뒤 저장)을 쓴다
+    const codes = text(input.hs).split(/[,\s]+/).map((c) => c.replace(/\D/g, "")).filter(Boolean).map((code) => ({ code, label: "" }));
+    const r = await addRegulationItemAction({ nameKo: text(input.name), cas: text(input.cas), codes });
+    return r.ok ? { ok: true } : { ok: false, message: r.message };
+  }
   const name = text(input.name);
   if (name.length < 1 || name.length > 50) return { ok: false, message: "품목 이름은 1~50자로 적어 주세요." };
 
@@ -129,12 +172,78 @@ export async function addKeywordAction(target: ToggleTarget, existing: string[])
 
 /** 환경설정에서 더한 품목·키워드를 지운다. */
 export async function removeAddedAction(target: ToggleTarget): Promise<Result> {
-  await requireAllowedUser();
+  const user = await requireAllowedUser();
   if (!validTarget(target)) return { ok: false, message: "지울 수 없는 요청입니다." };
+  if (target.topic === "regulation") {
+    // 규제: 추가한 품목만 뺀다(기본 28종은 규제 쪽이 거절). HS코드는 지우지 않는다
+    if (target.kind !== "") return { ok: false, message: "규제 HS코드는 여기서 지우지 않습니다." };
+    try {
+      const r = await removeRegulationItem(Number(target.itemKey), user.email);
+      if (!r.ok) return { ok: false, message: r.error };
+      refresh();
+      return { ok: true };
+    } catch (error) {
+      return failedRegulation(error, "빼지 못했어요. 잠시 뒤 다시 해 주세요.");
+    }
+  }
   try {
     await deleteAdded({ topic: target.topic, itemKey: target.itemKey, kind: target.kind, keyword: target.keyword });
     return { ok: true };
   } catch (error) {
     return failed(error, "지우지 못했습니다.");
+  }
+}
+
+// ---- 규제 품목 추가(2026-12-11 연동): 규제 탭 품목 추가와 같은 조회·미리보기·저장(규제 public.ts) ----
+
+/** 물질 이름으로 CAS·HS 후보 찾기(DB 쓰기 없음) */
+export async function searchRegulationCandidatesAction(name: string): Promise<{ ok: true; found: ItemCandidates } | { ok: false; message: string }> {
+  await requireAllowedUser();
+  const value = text(name);
+  if (value.length < 1 || value.length > 50) return { ok: false, message: "물질 이름을 50자 안으로 적어 주세요." };
+  try {
+    return { ok: true, found: await searchRegulationItemCandidates(value) };
+  } catch (error) {
+    console.error("[settings] 규제 품목 찾기 실패:", error instanceof Error ? error.message : error);
+    return { ok: false, message: "찾지 못했습니다. 잠시 뒤 다시 찾아 주세요." };
+  }
+}
+
+/** HS 6자리 아래 10자리 찾기(DB 쓰기 없음) */
+export async function searchRegulationHs6Action(hs6: string): Promise<{ ok: true; found: HsCandidates } | { ok: false; message: string }> {
+  await requireAllowedUser();
+  const value = text(hs6).replace(/\D/g, "");
+  if (value.length !== 6) return { ok: false, message: "HS 6자리를 숫자로 적어 주세요(예: 280700)." };
+  try {
+    return { ok: true, found: await searchRegulationHs6(value) };
+  } catch (error) {
+    console.error("[settings] 규제 HS 6자리 찾기 실패:", error instanceof Error ? error.message : error);
+    return { ok: false, message: "찾지 못했습니다. 잠시 뒤 다시 찾아 주세요." };
+  }
+}
+
+/** 규제 품목 추가 미리보기(DB 쓰기 없음): 막는 이유·되살리기·HS 확인·화학 정보 */
+export async function previewRegulationItemAction(input: RegulationNewItemInput): Promise<{ ok: true; preview: NewItemPreview } | { ok: false; message: string }> {
+  await requireAllowedUser();
+  try {
+    return { ok: true, preview: await previewRegulationItem(input) };
+  } catch (error) {
+    console.error("[settings] 규제 품목 미리보기 실패:", error instanceof Error ? error.message : error);
+    return { ok: false, message: "확인하지 못했습니다. 잠시 뒤 다시 해 보세요." };
+  }
+}
+
+/** 규제 품목 추가 저장(규제 탭 [저장]과 같음). 저장 전에 미리보기로 다시 확인한다 */
+export async function addRegulationItemAction(input: RegulationNewItemInput): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  const user = await requireAllowedUser();
+  try {
+    const p = await previewRegulationItem(input);
+    if (!p.canSave) return { ok: false, message: p.errors.join(" ") || "저장할 수 없는 입력입니다." };
+    const r = await addRegulationItem(input, user.email);
+    if (!r.ok) return { ok: false, message: r.error };
+    refresh();
+    return { ok: true, message: r.message };
+  } catch (error) {
+    return failedRegulation(error, SAVE_FAILED);
   }
 }

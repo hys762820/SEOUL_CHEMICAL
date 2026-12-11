@@ -5,6 +5,7 @@
 //  - 감시 목록에 없는 법령 (세관장확인 지금 기준에 나오지만 법령 감시 목록에 없는 법령. 품목을 더하면 생길 수 있다)
 //  - 매년 1월: HS부호 개정 확인 시기 / 2028년 1월: 국제 HS 2028 개정 안내 추가
 
+import { formatDate } from "../../../../lib/shared/date-format";
 import { hsGoneAdvice } from "../_lib/hs-check";
 
 /** 76-2b: 새 HS 파일 안내 끝에 붙이는 말(메일 "확인할 것"도 같은 말, run-check.ts) */
@@ -23,10 +24,9 @@ export function buildBanners(opts: {
 }): Banner[] {
   const banners: Banner[] = [];
   if (opts.gazetteMissedFrom) {
-    const [, m, d] = opts.gazetteMissedFrom.split("-").map(Number);
     banners.push({
       key: "gazette-gap",
-      text: `관보를 ${m}월 ${d}일부터 받지 못했습니다. 매일 확인이 60일 넘게 멈춰 최근 60일 치만 다시 받았어요. 그 사이 관보 공고·예고는 원문에서 확인해 주세요.`,
+      text: `관보를 ${formatDate(opts.gazetteMissedFrom)}부터 받지 못했습니다. 매일 확인이 60일 넘게 멈춰 최근 60일 치만 다시 받았어요. 그 사이 관보 공고·예고는 원문에서 확인해 주세요.`,
       strong: true,
     });
   }

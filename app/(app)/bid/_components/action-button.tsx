@@ -25,11 +25,11 @@ export function ActionButton({
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={String(value)} />
       ))}
-      <button type="submit" disabled={pending} className={`h-8 rounded-md px-3 text-[13px] font-bold disabled:opacity-60 ${look}`}>
+      <button type="submit" disabled={pending} className={`h-8 rounded-md px-3 text-body font-bold disabled:opacity-60 ${look}`}>
         {pending ? pendingLabel : label}
       </button>
       {state && (
-        <span role="status" className={`text-[12.5px] ${state.ok ? "text-muted" : "font-semibold text-red-700"}`}>
+        <span role="status" className={`text-body ${state.ok ? "text-muted" : "font-semibold text-red-700"}`}>
           {state.message}
         </span>
       )}

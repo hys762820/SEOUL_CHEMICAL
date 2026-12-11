@@ -17,14 +17,10 @@ export function formatRate(value: number | null | undefined): string {
   return `${value.toFixed(3)}%`;
 }
 
-/** 2026-11-24 09:24 */
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "-";
-  const parts = new Intl.DateTimeFormat("sv-SE", { timeZone: SEOUL, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
-  return parts;
-}
-
-/** 2026-11-24 */
+/**
+ * 서울 날짜 값 2026-11-24. 계산(오늘·어제, 남은 날, 연도)에 쓰는 값이다.
+ * 화면에 날짜를 보일 때는 공용 표시 함수 `@/lib/shared/date-format`을 쓴다(UI 통일 3단계).
+ */
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return "-";
   return new Intl.DateTimeFormat("sv-SE", { timeZone: SEOUL, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));

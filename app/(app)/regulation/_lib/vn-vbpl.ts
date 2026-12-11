@@ -15,7 +15,7 @@
 // 효력 종료일·개정/대체 문서는 상세 HTML 에 없어(/api/ 로만 채워짐) 다루지 않는다.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { seoulDaysAgo } from "../_adapters/overseas/common";
+import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import { docNoSlug, sameDocNo, slugIsDoc, vbhnMatches, vbhnOfSlug, type SitemapEntry, type VbplDoc } from "../_adapters/overseas/vn-vbpl/parse";
 import { VbplStopError } from "../_adapters/overseas/vn-vbpl/real";
 import type { VbplAdapter } from "../_adapters/overseas/vn-vbpl/types";
@@ -332,9 +332,12 @@ export async function runVbplCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<VbplRunResult> {
   const startedAt = opts.now ?? new Date();
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const weekly = opts.weekly ?? isVbplWeeklyDay(startedAt);
   const result: VbplRunResult = { skipped: null, calls: 0, seconds: 0, weekly, plan: null, picks: [], sitemapCount: null, errors: [] };
   const links = await loadVbplLinks(opts.db);
@@ -369,7 +372,10 @@ export async function runVbplCheck(opts: {
     }
     result.plan = planVbpl({ docs, links: links.rows, sitemap, picks: result.picks, details, now: startedAt.toISOString() });
     for (const p of result.plan.problems) if (/요청 실패/.test(p.why)) result.errors.push(`${p.docNo}: ${p.why}`);
-    if (!opts.dryRun) await saveVbplPlan(opts.db, result.plan);
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun) await saveVbplPlan(opts.db, result.plan);
   } catch (e) {
     result.errors.push(errText(e));
   }

@@ -129,8 +129,8 @@ export function LawsTab({
     <div>
       <ListToolbar
         left={
-          <p className="text-[13px] text-ink">
-            {lawText && !sameAsHeader ? `마지막 확인 ${lawText} · ` : ""}감시 {rows.length}건
+          <p className="text-body text-ink">
+            {lawText && !sameAsHeader ? `마지막 수집 ${lawText} · ` : ""}감시 {rows.length}건
             {antidumping ? ` · 덤핑방지관세 ${antidumping.view.rules.length}건` : ""}
           </p>
         }

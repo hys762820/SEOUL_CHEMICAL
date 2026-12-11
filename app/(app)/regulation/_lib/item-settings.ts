@@ -23,7 +23,9 @@ export type ItemSetting = {
   updatedBy: string;
 };
 
-export type SettingAction = "코드 변경" | "코드 켜기" | "코드 끄기" | "알림 끄기" | "알림 켜기" | "원래대로" | "품목 추가" | "품목 빼기";
+// "화학 전반 맞추기"(110단계 3번)는 사람이 바꾼 것이 아니라 품목 추가에 딸린 기록이라 화면 기록·마지막 변경에는 보이지 않는다(rematch-record.ts).
+export type SettingAction = "코드 변경" | "코드 켜기" | "코드 끄기" | "알림 끄기" | "알림 켜기" | "원래대로" | "품목 추가" | "품목 빼기" | "화학 전반 맞추기";
+const HIDDEN_LOG_ACTION: SettingAction = "화학 전반 맞추기";
 
 export type SettingLogRow = {
   id: number;
@@ -56,6 +58,27 @@ export async function loadItemSettings(db: SupabaseClient): Promise<Map<number, 
   );
 }
 
+/**
+ * 품목별 마지막 변경(기록표의 가장 최근 줄: 품목 추가·알림 끄기·켜기·빼기 등). 110단계 3번(2026-12-11):
+ * 알림을 다시 켜면 설정표 줄이 없어져 바꾼 사람·시각이 사라지므로 기록표로 본다. "화학 전반 맞추기" 줄은 빼고 본다.
+ */
+export async function loadLastChanges(db: SupabaseClient): Promise<Map<number, { at: string; by: string }>> {
+  const { data, error } = await db
+    .from(SETTING_LOG_TABLE)
+    .select("item_no, changed_at, changed_by")
+    .neq("action", HIDDEN_LOG_ACTION)
+    .order("changed_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(5000);
+  if (error) throw new Error(`품목 설정 기록 읽기 실패: ${error.message}`);
+  const out = new Map<number, { at: string; by: string }>();
+  for (const r of data ?? []) {
+    const no = Number(r.item_no);
+    if (!out.has(no)) out.set(no, { at: String(r.changed_at), by: String(r.changed_by ?? "") });
+  }
+  return out;
+}
+
 export async function loadSettingLog(db: SupabaseClient, itemNos: number[], perItem = 5): Promise<Map<number, SettingLogRow[]>> {
   const out = new Map<number, SettingLogRow[]>();
   if (itemNos.length === 0) return out;
@@ -63,6 +86,7 @@ export async function loadSettingLog(db: SupabaseClient, itemNos: number[], perI
     .from(SETTING_LOG_TABLE)
     .select("id, changed_at, changed_by, item_no, action, before_value, after_value")
     .in("item_no", itemNos)
+    .neq("action", HIDDEN_LOG_ACTION)
     .order("changed_at", { ascending: false })
     .limit(perItem * itemNos.length);
   if (error) throw new Error(`품목 설정 기록 읽기 실패: ${error.message}`);
@@ -180,7 +204,8 @@ async function writeSetting(
 ): Promise<string | null> {
   if (v.alertsEnabled && v.codeSlots === null) {
     const { error } = await ctx.db.from(SETTINGS_TABLE).delete().eq("item_no", itemNo);
-    return error ? `품목 설정 저장 실패: ${error.message}` : null;
+    if (error) console.error("[규제] 품목 설정 저장 실패:", error.message); // 111단계: 원문은 서버 로그에만
+    return error ? "설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요." : null;
   }
   const { error } = await ctx.db.from(SETTINGS_TABLE).upsert(
     {
@@ -192,7 +217,8 @@ async function writeSetting(
     },
     { onConflict: "item_no" },
   );
-  return error ? `품목 설정 저장 실패: ${error.message}` : null;
+  if (error) console.error("[규제] 품목 설정 저장 실패:", error.message); // 111단계: 원문은 서버 로그에만
+  return error ? "설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요." : null;
 }
 
 export async function writeLog(ctx: Pick<SaveContext, "db" | "user">, itemNo: number, action: SettingAction, before: string, after: string) {

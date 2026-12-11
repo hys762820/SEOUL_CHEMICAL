@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ALL_CHEM, isAllChemRow } from "../_lib/all-chem-view";
 import type { OverseasPage } from "../_lib/overseas-screen";
 import { Pager } from "./pager";
 import { ConditionChips, type Chip } from "./condition-chips";
@@ -11,7 +12,6 @@ import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { searchTerms } from "../_lib/list-search";
 import { isHs6Only } from "../_lib/match-labels";
 import { inAltNotesOf } from "../_lib/overseas-names";
-import { isVisibleRuleOnly } from "../_lib/india-rules";
 import { draftItemWord } from "../_lib/vn-drafts";
 import { OVERSEAS_COUNTRIES, OVERSEAS_DEFAULT_PERIOD, viewHref } from "./view";
 import type { OverseasCountry, OverseasSort, ViewState } from "./view";
@@ -48,10 +48,12 @@ export function OverseasTab({
   const nameOf = new Map(items.map((it) => [it.no, it.nameKo]));
   const sel = rows.find((r) => String(r.id) === view.sel) ?? rows[0] ?? null;
 
-  // 화면에서 뺀 거르기(문서 종류·정렬)가 예전 주소로 걸려 왔을 때만 칩
+  // 화면에서 뺀 거르기(문서 종류·정렬)가 예전 주소로 걸려 왔을 때, 그리고 "새 문서만"(111단계)일 때 칩
   const chips: Chip[] = [];
   if (view.docKind)
     chips.push({ label: "문서 종류", value: data.kindCounts.find((k) => k.kind === view.docKind)?.label ?? view.docKind, clearHref: viewHref(view, { docKind: null }) });
+  // 111단계: 맨 위 "새 해외 문서" 카드·홈 카드에서 오면 카드와 같은 줄만(참고 줄 뺌). 칩을 지우면 모든 줄
+  if (view.newOnly) chips.push({ label: "보기", value: "새 문서만(카드와 같은 줄)", clearHref: viewHref(view, { newOnly: false }) });
 
   const itemText = (nos: number[], fallback: string) =>
     nos.length === 0 ? fallback : `${nameOf.get(nos[0]) ?? nos[0]}${nos.length > 1 ? ` 외 ${nos.length - 1}` : ""}`;
@@ -64,7 +66,8 @@ export function OverseasTab({
     // 86단계: 인도 IN_ALT 이름 중 용도가 다른 것(사료용 Common salt)으로 걸린 줄도 "확인 필요"
     // 87단계: 인도 관보 MSIHC 규칙 이름으로만 걸린 줄(품목 미확인)은 "화학 전반"
     // 11단계: 법령 초안 중 품목 없이 걸린 줄은 "확인 필요"(HS 분류표 전체)·"화학 전반"·"수출입·관세"(draftItemWord)
-    item: r.draft && draftItemWord(r.itemNos.length, r.matchedTerms) ? (draftItemWord(r.itemNos.length, r.matchedTerms) as string) : isVisibleRuleOnly(r.itemNos, r.matchedTerms) ? "화학 전반" : isHs6Only(r.matchedTerms) || inAltNotesOf(r.matchedTerms).some((n) => n.check) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
+    // 111단계: 화학물질 전반 줄(all-chem-view.ts isAllChemRow: 후생성·대만 cha·영국 HSE·캐나다 품목 없는 줄, 화학 규제 초안, 인도 규칙 이름 줄)은 모두 "화학물질 전반"
+    item: isAllChemRow({ source: r.source, itemNos: r.itemNos, matchedTerms: r.matchedTerms, draft: Boolean(r.draft) }) ? ALL_CHEM : r.draft && draftItemWord(r.itemNos.length, r.matchedTerms) ? (draftItemWord(r.itemNos.length, r.matchedTerms) as string) : isHs6Only(r.matchedTerms) || inAltNotesOf(r.matchedTerms).some((n) => n.check) ? "확인 필요" : itemText(r.itemNos, r.bodyMatch?.kind === "rule" || (r.source === "tw-moj" && r.itemNos.length === 0) ? "확인 필요" : "-"),
     title: r.titleKo ?? r.title,
     titleLang: r.titleKo || r.isKotra || r.source === "eu-a2m" || r.source === "us-itc" ? "ko" : COUNTRY_LANG[r.country],
     // 86단계: 철회된 인도 표준국 명령은 회색 "철회됨 (날짜)"(지금 효력이 있는 명령처럼 보이지 않게)
@@ -80,7 +83,7 @@ export function OverseasTab({
       const d = overseasDate(r, view.overseasSort);
       return (
         <>
-          <span className="mr-1 text-[11.5px] text-muted">{d.label}</span>
+          <span className="mr-1 text-sub text-muted">{d.label}</span>
           {d.value}
         </>
       );
@@ -110,7 +113,7 @@ export function OverseasTab({
               {chips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
                   <ConditionChips chips={chips} />
-                  <Link href={viewHref(view, { docKind: null })} className="mb-2 text-[12px] font-semibold text-brand-sky hover:underline">
+                  <Link href={viewHref(view, { docKind: null, newOnly: false })} className="mb-2 text-body font-semibold text-brand-sky hover:underline">
                     조건 지우기
                   </Link>
                 </div>
@@ -161,7 +164,7 @@ export function OverseasTab({
               <p>조건에 맞는 문서가 없습니다.</p>
               <Link
                 href={viewHref(view, { countries: [], docKind: null, itemList: [] })}
-                className="mt-2 inline-block rounded-md border border-brand-navy px-3 py-1 text-[13px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                className="mt-2 inline-block rounded-md border border-brand-navy px-3 py-1 text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
               >
                 조건 지우기
               </Link>

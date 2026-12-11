@@ -143,7 +143,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
       {/* 공용 Panel 과 같은 모양에 남는 높이를 채우는 상자(아래 여백 없음) */}
-      <section className="flex flex-1 flex-col rounded-xl border border-line bg-white px-5 py-[18px]">
+      <section className="flex flex-1 flex-col rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
         {/* 목록 상자 맨 위의 작은 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다.
             상자 위쪽 여백(18px)을 당겨 버튼 위·아래 빈 곳을 똑같이 10px 로 맞춘다. */}
         <div className="-mt-2 mb-2.5 flex flex-wrap items-center gap-1.5">
@@ -160,7 +160,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             ))}
           </div>
 
-          <table className="hidden w-full table-fixed border-collapse text-[12.5px] tabular-nums @min-[950px]:table">
+          <table className="hidden w-full table-fixed border-collapse text-body tabular-nums @min-[950px]:table">
             <colgroup>
               {/* 선택 칸은 평소에 너비 0으로 접혀 있다. 열이 밀리지 않게 칸은 남겨 둔다. */}
               <col className="w-0 group-data-[selecting=true]/list:w-[34px]" />
@@ -260,7 +260,7 @@ function Pager({
 }) {
   const to = (n: number) => href({ page: n > 1 ? String(n) : "" });
   const numbers = pageNumbers(page, pages);
-  const step = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-[13px] font-bold tabular-nums min-[480px]:h-9 min-[480px]:min-w-9";
+  const step = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-body font-bold tabular-nums min-[480px]:h-9 min-[480px]:min-w-9";
   const arrow = (n: number, label: string, name: string) =>
     n < 1 || n > pages ? (
       <span className={`${step} text-line`} aria-hidden>
@@ -275,7 +275,7 @@ function Pager({
   const keep = [...new URLSearchParams(href({ page: "" }).replace(/^\/quote\/history\??/, ""))];
 
   return (
-    <div className="mt-4 grid grid-cols-1 items-center justify-items-center gap-3 text-[12.5px] text-muted min-[820px]:grid-cols-[1fr_auto_1fr]">
+    <div className="mt-4 grid grid-cols-1 items-center justify-items-center gap-3 text-sub text-muted min-[820px]:grid-cols-[1fr_auto_1fr]">
       <nav aria-label="페이지" className="flex items-center gap-0.5 min-[820px]:col-start-2 min-[820px]:row-start-1">
         {arrow(page - 1, "‹", "이전 페이지")}
         {numbers.map((n, i) =>
@@ -315,7 +315,7 @@ function Pager({
               max={pages}
               aria-label={`갈 페이지 (1~${pages})`}
               placeholder={String(page)}
-              className="h-8 w-14 rounded-md border border-line bg-white px-1.5 text-center text-[12.5px] text-ink [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+              className="h-8 w-14 rounded-md border border-line bg-white px-1.5 text-center text-body text-ink [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
             />
             <span className="text-faint">/ {pages.toLocaleString("ko-KR")}쪽</span>
           </>
@@ -325,14 +325,14 @@ function Pager({
       <span role="group" aria-label="한 페이지에 볼 건수" className="inline-flex rounded-lg bg-[#f1f3f7] p-0.5 min-[820px]:justify-self-end">
         {PAGE_SIZES.map((n) =>
           n === size ? (
-            <span key={n} aria-current="true" className="rounded-md bg-white px-2.5 py-1 text-[12px] font-bold text-brand-navy shadow-sm">
+            <span key={n} aria-current="true" className="rounded-md bg-white px-2.5 py-1 text-body font-bold text-brand-navy shadow-sm">
               {n}개
             </span>
           ) : (
             <Link
               key={n}
               href={href({ size: n === PAGE_SIZES[0] ? "" : String(n), page: "" })}
-              className="rounded-md px-2.5 py-1 text-[12px] font-semibold text-muted hover:text-brand-navy"
+              className="rounded-md px-2.5 py-1 text-sub font-semibold text-muted hover:text-brand-navy"
               scroll={false}
             >
               {n}개
@@ -365,7 +365,7 @@ function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
 /** 좁은 화면에서 접수 한 건. 카드 어디를 눌러도 상세로 간다. */
 function Card({ number, record: r, href }: { number: number; record: ReceiptRecord; href: string }) {
   return (
-    <li className="relative flex min-w-0 flex-col rounded-lg border border-line p-3 text-[13px] tabular-nums hover:border-brand-sky">
+    <li className="relative flex min-w-0 flex-col rounded-card border border-line p-3 text-body tabular-nums hover:border-brand-sky">
       {/* 진행 상태를 맨 위에 두어 바로 체크한다. */}
       <div className="relative z-10 mb-2 border-b border-line-soft pb-2">
         <SavedProgress sweep receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
@@ -373,17 +373,17 @@ function Card({ number, record: r, href }: { number: number; record: ReceiptReco
       <p className="flex flex-wrap items-center justify-between gap-x-2">
         <span className="flex items-center gap-2">
           <SelectBox id={r.id} quoteNo={r.quote_no} />
-          <span className="text-[12px] text-faint">{number}</span>
-          <strong className="text-[14px] text-brand-navy">{r.quote_no}</strong>
+          <span className="text-sub text-faint">{number}</span>
+          <strong className="text-body text-brand-navy">{r.quote_no}</strong>
         </span>
-        <span className="text-[11.5px] text-faint">
+        <span className="text-sub text-faint">
           접수일 {r.receipt_date}
         </span>
       </p>
       <Link href={href} className="mt-1 font-bold break-words text-brand-navy after:absolute after:inset-0 after:content-['']">
         {r.apartment_name}
       </Link>
-      <p className="text-[11.5px] text-faint">{[r.sido, r.sigungu].filter(Boolean).join(" ")}</p>
+      <p className="text-sub text-faint">{[r.sido, r.sigungu].filter(Boolean).join(" ")}</p>
       {r.items.map((item) => (
         <div key={item.line_no} className="mt-2 border-t border-line-soft pt-2">
           <p className="break-words">
@@ -398,7 +398,7 @@ function Card({ number, record: r, href }: { number: number; record: ReceiptReco
           </div>
         </div>
       ))}
-      <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-line-soft pt-2 text-[12px]">
+      <dl className="mt-2 grid grid-cols-2 gap-2 border-t border-line-soft pt-2 text-body">
         {[
           ["결제방식", r.payment_method ?? null],
           ["결제일", r.payment_terms],

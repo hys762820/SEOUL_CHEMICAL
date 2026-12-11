@@ -1,3 +1,5 @@
+import { formatDate, formatDateTime } from "../../../../lib/shared/date-format";
+
 // 화면 주소(?tab=&period=&from=&to=&page=&kind=&type=&applies=&sort=&item=&view=&soon=&country=&dtype=)와 표시 글자를 다루는 도구. 서버·클라이언트 어디서나 쓸 수 있다.
 
 export type Tab = "changes" | "items" | "laws" | "overseas" | "recipients";
@@ -49,6 +51,8 @@ export type ViewState = {
   countries: OverseasCountry[]; // 해외 규제 탭 나라 거르기(?country=US,JP, 여러 개). 비면 전체
   docKind: string | null; // 해외 규제 탭 문서 종류 거르기(?dtype=공고, 한국어 이름 · 이름 없는 종류는 원문 · 종류 없음은 "-"). 없으면 전체
   overseasSort: OverseasSort; // 해외 규제 탭 정렬(?sort=pub_old|eff|eff_old, 기본 pub 공포일 최신)
+  /** 111단계: 해외 규제 탭 "새 문서만"(?new=1). 맨 위 "새 해외 문서" 카드·홈 카드를 누르면 켜져, 카드 숫자와 같은 줄만 보인다(참고 줄 뺌) */
+  newOnly: boolean;
   /**
    * 고른 줄(?sel=, 2026-12-05 왼쪽 목록 + 오른쪽 상세). 변경 내역·예고·해외 규제·알림 받는 사람은 줄 번호, 관련 법령은 묶음 열쇠.
    * 없거나 지금 목록에 없으면 첫 줄. viewHref 는 바꿀 값에 sel 을 줄 때만 남긴다(거르기·쪽을 바꾸면 지워져 첫 줄로).
@@ -161,6 +165,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
         : [],
     docKind: tab === "overseas" && one("dtype") ? (one("dtype") as string).slice(0, 80) : null,
     overseasSort: tab === "overseas" && OVERSEAS_SORTS.includes(one("sort") as OverseasSort) ? (one("sort") as OverseasSort) : "pub",
+    newOnly: tab === "overseas" && one("new") === "1",
     size: (() => {
       const n = Number(one("size"));
       return Number.isInteger(n) && n > 0 ? Math.min(MAX_SIZE, Math.max(MIN_SIZE, n)) : DEFAULT_SIZE;
@@ -226,6 +231,7 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
     if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
     if (v.docKind) p.set("dtype", v.docKind);
     if (v.overseasSort !== "pub") p.set("sort", v.overseasSort);
+    if (v.newOnly) p.set("new", "1");
     if (v.page > 1) p.set("page", String(v.page));
   }
   // 한 쪽 줄 수: 기본값이 아니면 목록 탭 주소에 남긴다(탭을 오가도 다시 재지 않게)
@@ -237,19 +243,12 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
 }
 
 /**
- * 요약 카드 3개의 이름과 누르면 갈 곳(규제 화면 카드 summary-cards.tsx 와 홈 화면 값 _lib/public.ts 가 같이 쓴다, 2026-12-05 38단계).
- * link 는 viewHref 에 넘기는 바꿀 값(기간은 카드 기준과 같은 최근 7일).
+ * 111단계(2026-12-11): 입법·행정예고 한 줄을 바로 여는 주소(변경 내역 탭 · 구분 예고 · 기간 전체 · 그 줄 ?sel=).
+ * 홈 "다가오는 기한"의 의견 마감 줄(public.ts getRegulationDeadlines)이 쓴다. 화면은 sel 이 있는 쪽을 열고 그 줄 상세를 보인다(notice-screen.ts pageForSel).
  */
-export const SUMMARY_CARD_LINKS: readonly { key: "regulation" | "law" | "overseas"; title: string; link: Partial<ViewState> }[] = [
-  // 홈 화면 값(public.ts)이 쓰는 카드 3개. 규제 화면 카드는 SCREEN_CARD_LINKS(51단계)
-  { key: "regulation", title: "규제 변경", link: { tab: "changes", kind: "regulation", period: 7, from: null, to: null, item: null, q: "" } },
-  { key: "law", title: "법령 변경", link: { tab: "changes", kind: "law", period: 7, from: null, to: null, item: null, q: "" } },
-  {
-    key: "overseas",
-    title: "새 해외 문서",
-    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub", q: "" },
-  },
-];
+export function noticeHref(base: ViewState, noticeId: number): string {
+  return viewHref(base, { tab: "changes", kind: "notice", lawWatch: false, period: "all", from: null, to: null, item: null, itemList: [], q: "", sel: String(noticeId) });
+}
 
 export const KIND_LABEL: Record<ListKind, string> = {
   regulation: "규제",
@@ -262,7 +261,8 @@ export const KIND_LABEL: Record<ListKind, string> = {
 };
 
 /**
- * 규제 화면 맨 위 카드 3개(2026-12-07, 51단계 뒤 고침). 홈 화면 값(public.ts)은 SUMMARY_CARD_LINKS(규제 변경·법령 변경·새 해외 문서) 그대로 둔다.
+ * 요약 카드 4개의 이름과 누르면 갈 곳(2026-12-07 51단계, 12-08 넷으로). 규제 화면 맨 위 카드(summary-cards.tsx)와 홈 화면 값(public.ts)이 같이 쓴다
+ * (109단계, 예전 홈용 SUMMARY_CARD_LINKS 규제 변경·법령 변경·새 해외 문서는 없앰). 숫자는 _lib/summary-card-counts.ts screenCardCount.
  * 국내 변경 = 규제 + 법령 전체, 품목 분류 변경(위험물·유해화학물질 지정 + HS 코드)은 그 안의 일부(같은 줄이 두 카드에 같이 세어진다).
  */
 export const SCREEN_CARD_LINKS: readonly { key: "domestic" | "hazmat" | "hs" | "overseas"; title: string; link: Partial<ViewState> }[] = [
@@ -273,7 +273,8 @@ export const SCREEN_CARD_LINKS: readonly { key: "domestic" | "hazmat" | "hs" | "
   {
     key: "overseas",
     title: "새 해외 문서",
-    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub", q: "" },
+    // 111단계: 카드 숫자와 같은 줄만 보이게 "새 문서만"(?new=1)
+    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub", q: "", newOnly: true },
   },
 ];
 export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };
@@ -281,13 +282,13 @@ export const SORT_LABEL: Record<ListSort, string> = { new: "최신 순", old: "�
 
 export const PERIOD_LABEL: Record<string, string> = { "7": "최근 7일", "30": "최근 30일", "90": "최근 90일", all: "전체 기간" };
 
-/** [기간 설정] 버튼 글자: 날짜를 정했으면 "11/01~11/30"(시작 없으면 "처음~11/30", 끝 없으면 "11/01~오늘"), 아니면 "기간 설정" */
+/** [기간 설정] 버튼 글자: 날짜를 정했으면 "2026-11-01 ~ 2026-11-30"(시작 없으면 "처음 ~ 2026-11-30", 끝 없으면 "2026-11-01 ~ 오늘"), 아니면 "기간 설정". UI 통일 3단계 */
 export function rangeButtonText(v: Pick<ViewState, "period" | "from" | "to">): string {
   // 62단계 뒤(2026-12-08): 전체 기간도 [기간 설정] 상자 안으로 옮겨, 골라져 있으면 버튼 글자가 "전체 기간"
   if (v.period === "all") return "전체 기간";
   if (v.period !== "range") return "기간 설정";
-  const ymd = (d: string | null, none: string) => (d ? `${d.slice(2, 4)}.${d.slice(5, 7)}.${d.slice(8, 10)}` : none);
-  return `${ymd(v.from, "처음")}~${ymd(v.to, "오늘")}`;
+  const ymd = (d: string | null, none: string) => (d ? formatDate(d) : none);
+  return `${ymd(v.from, "처음")} ~ ${ymd(v.to, "오늘")}`;
 }
 
 /** 변경 내역 목록 최대 너비(넓은 화면에서 가운데가 휑하지 않게). 2026-12-03 칸 나눈 표를 두세 줄 목록으로 바꿔 칸 정의(LIST_COLS_MD 등)는 없앴다 */
@@ -299,43 +300,33 @@ const SEOUL_DATE = new Intl.DateTimeFormat("en-CA", {
   month: "2-digit",
   day: "2-digit",
 });
-const SEOUL_TIME = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Asia/Seoul",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
 
 /** 서울 시간 YYYY-MM-DD */
 export function seoulDay(iso: string): string {
   return SEOUL_DATE.format(new Date(iso));
 }
 
-/** 서울 시간 YYYY-MM-DD HH:mm */
+/** 화면 표시용 서울 시간 YYYY-MM-DD HH:mm (UI 통일 3단계: 공용 formatDateTime) */
 export function seoulDateTime(iso: string): string {
-  const d = new Date(iso);
-  return `${SEOUL_DATE.format(d)} ${SEOUL_TIME.format(d)}`;
+  return formatDateTime(iso);
 }
 
 /**
- * 서울 시간 "M/D HH:mm"(앞 0 없이, 예 "12/8 07:30", 2026-12-08). 요약 카드 확인 시각·변경 내역 빈 목록 "마지막 확인"·감시 중인 법령 "마지막 확인"이 같이 쓴다.
- * 오늘이어도 날짜를 붙인다.
+ * 화면 표시용 서울 시간 "YYYY-MM-DD HH:mm"(UI 통일 3단계, 예전 "12/8 07:30"). 요약 카드 확인 시각·변경 내역 빈 목록 "마지막 확인"·감시 중인 법령 "마지막 확인"이 같이 쓴다.
  */
 export function shortDateTime(iso: string): string {
-  const d = new Date(iso);
-  const day = SEOUL_DATE.format(d); // YYYY-MM-DD
-  return `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))} ${SEOUL_TIME.format(d)}`;
+  return formatDateTime(iso);
 }
 
 
-/** 목록 날짜 표기(2026-12-03): YYYY-MM-DD → 2026.12.03. 없으면 "-". 변경 내역·관련 법령·해외 규제 세 목록이 같이 쓴다 */
+/** 목록 날짜 표기: YYYY-MM-DD 그대로(UI 통일 3단계, 예전 2026.12.03). 없으면 "-". 변경 내역·관련 법령·해외 규제 세 목록이 같이 쓴다. 화면 표시용 */
 export function dotDate(d: string | null | undefined): string {
-  return d && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10).replace(/-/g, ".") : "-";
+  return d && /^\d{4}-\d{2}-\d{2}/.test(d) ? formatDate(d.slice(0, 10)) : "-";
 }
 
-/** 글 안의 날짜(YYYY-MM-DD, 8자리 20200406)를 2026.12.03 모양으로 */
+/** 글 안의 날짜를 YYYY-MM-DD 모양으로(UI 통일 3단계, 예전 2026.12.03). 8자리 20200406 → 2020-04-06, YYYY-MM-DD는 그대로. 화면 표시용 */
 export function dotDates(text: string): string {
-  return prettyDates(text).replace(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g, "$1.$2.$3");
+  return prettyDates(text);
 }
 
 /** 화면에 보이는 8자리 날짜(20200406)를 2020-04-06으로. 글 안의 날짜도 바꾼다(DB 값은 그대로, 보여 주는 글자만). 10자리 HS 코드 등 다른 숫자는 건드리지 않는다. */
@@ -356,10 +347,10 @@ export const LIST_ROW_CHANGES =
  * 휴대폰 폭은 메뉴를 한 줄로 모아 줄바꿈한다. 적용 여부 칸이 136px 고정이라 칸이 줄과 맞는다.
  */
 export const LIST_MENU_ROW =
-  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_136px_240px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-body font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_136px_240px] md:gap-y-0";
 /** 변경 내역 메뉴 줄: LIST_ROW_CHANGES 와 같은 칸(품목 · 규제·법령 글자, 구분 ▾, 적용 여부 ▾ (i), 정렬) */
 export const LIST_MENU_ROW_CHANGES =
-  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_56px_136px_240px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-body font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_56px_136px_240px] md:gap-y-0";
 /** › 를 뺀 칸: 휴대폰 폭에서 둘째 칸에 쌓이게 */
 export const LIST_CELL = "col-start-2 md:col-start-auto";
 /** 품목 칸이 없는 줄(관련 법령 펼친 줄의 법률·시행령·시행규칙): 제목·정보 | (빈칸) | 날짜 칸 */
@@ -370,4 +361,4 @@ export const LIST_ROW_OVERSEAS =
   "grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:items-start";
 /** 해외 규제 메뉴 줄: LIST_ROW_OVERSEAS 와 같은 칸(품목 · 발행국 ▾ · "제목" + 문서 종류 ▾ · 정렬) */
 export const LIST_MENU_ROW_OVERSEAS =
-  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-body font-semibold text-ink md:grid md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:gap-y-0";

@@ -38,7 +38,7 @@ export function BackfillPanel({ initial, defaultCap, maxCap }: { initial: Backfi
   const contractPercent = state.contractTotal ? Math.round((state.contractDone / state.contractTotal) * 100) : 0;
 
   return (
-    <div className="text-[13px] text-muted">
+    <div className="text-body text-muted">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <span>
           공고·낙찰 <b className="text-ink">{percent}%</b> ({state.mainDone.toLocaleString()}/{state.mainTotal.toLocaleString()})
@@ -65,7 +65,7 @@ export function BackfillPanel({ initial, defaultCap, maxCap }: { initial: Backfi
             value={cap}
             disabled={running}
             onChange={(event) => setCap(Number(event.target.value) || 0)}
-            className="h-8 w-24 rounded-md border border-line bg-white px-2 text-[13px] text-ink"
+            className="h-8 w-24 rounded-md border border-line bg-white px-2 text-body text-ink"
           />
         </label>
         <label className="flex items-center gap-1.5">
@@ -73,18 +73,18 @@ export function BackfillPanel({ initial, defaultCap, maxCap }: { initial: Backfi
           공고·낙찰이 끝나면 계약도 받기(낙찰 공고당 1회)
         </label>
         {running ? (
-          <button type="button" onClick={() => (stopRef.current = true)} className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+          <button type="button" onClick={() => (stopRef.current = true)} className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale">
             멈춤
           </button>
         ) : (
-          <button type="button" onClick={start} disabled={cap < 10} className="h-8 rounded-md bg-brand-navy px-3 text-[13px] font-bold text-white hover:bg-brand-navy-hover disabled:opacity-60">
+          <button type="button" onClick={start} disabled={cap < 10} className="h-8 rounded-md bg-brand-navy px-3 text-body font-bold text-white hover:bg-brand-navy-hover disabled:opacity-60">
             과거 자료 받기
           </button>
         )}
         {running && <span>받는 중… 이 화면을 닫으면 멈춥니다.</span>}
       </div>
       {message && (
-        <p role="status" className={`mt-2 text-[12.5px] ${message.ok ? "text-muted" : "font-semibold text-red-700"}`}>
+        <p role="status" className={`mt-2 text-body ${message.ok ? "text-muted" : "font-semibold text-red-700"}`}>
           {message.text}
         </p>
       )}

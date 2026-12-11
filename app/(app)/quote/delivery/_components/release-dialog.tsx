@@ -80,8 +80,8 @@ export function ReleaseDialog({
       <div className="w-full max-w-[440px] rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-start">
           <div>
-            <h2 className="text-[17px] font-bold text-ink">{title}</h2>
-            <p className="mt-0.5 text-[13px] text-muted">{summary ?? `운행 ${trips}개 · ${trips}장`}</p>
+            <h2 className="text-card font-bold text-ink">{title}</h2>
+            <p className="mt-0.5 text-body text-muted">{summary ?? `운행 ${trips}개 · ${trips}장`}</p>
           </div>
           <button type="button" className="-mr-1 ml-auto rounded-md px-2 text-[22px] leading-none text-muted hover:bg-canvas hover:text-ink" onClick={onClose} aria-label="닫기">
             ×
@@ -93,8 +93,8 @@ export function ReleaseDialog({
         {onExcel && (
           <div className="mb-3 flex items-center gap-3 rounded-xl border border-line px-4 py-3.5">
             <div className="min-w-0 flex-1">
-              <b className="text-[14.5px] text-ink">엑셀</b>
-              <p className="mt-0.5 text-[12.5px] text-muted">{excelEmpty ? "이 기간에는 끝난 배송이 없어요" : "회사 배차 현황 양식으로 받아요"}</p>
+              <b className="text-body text-ink">엑셀</b>
+              <p className="mt-0.5 text-sub text-muted">{excelEmpty ? "이 기간에는 끝난 배송이 없어요" : "회사 배차 현황 양식으로 받아요"}</p>
             </div>
             <button type="button" className={`${btn.primary} w-[96px] shrink-0 justify-center`} disabled={excelBusy || excelEmpty} onClick={onExcel}>
               {excelBusy ? "만드는 중…" : "엑셀 받기"}
@@ -104,8 +104,8 @@ export function ReleaseDialog({
         {/* 인쇄 · 팩스 */}
         <div className="flex items-center gap-3 rounded-xl border border-line px-4 py-3.5">
           <div className="min-w-0 flex-1">
-            <b className="text-[14.5px] text-ink">인쇄 · 팩스</b>
-            <p className="mt-0.5 text-[12.5px] text-muted">팩스 프린터를 고르면 팩스로 가요</p>
+            <b className="text-body text-ink">인쇄 · 팩스</b>
+            <p className="mt-0.5 text-sub text-muted">팩스 프린터를 고르면 팩스로 가요</p>
           </div>
           <button type="button" className={`${btn.primary} w-[96px] shrink-0 justify-center`} onClick={onPrint}>
             인쇄하기
@@ -115,8 +115,8 @@ export function ReleaseDialog({
         {/* 이메일 */}
         <div className="mt-3 rounded-xl border border-line px-4 py-3.5">
           <div className="flex items-baseline gap-2">
-            <b className="text-[14.5px] text-ink">이메일</b>
-            <span className="min-w-0 truncate text-[12.5px] text-muted" title="보내는 메일 (공용 메일 설정)">
+            <b className="text-body text-ink">이메일</b>
+            <span className="min-w-0 truncate text-sub text-muted" title="보내는 메일 (공용 메일 설정)">
               {mailFrom ? `${mailFrom} 에서 보냄` : "보내는 메일 설정 안 됨"}
             </span>
           </div>
@@ -135,7 +135,7 @@ export function ReleaseDialog({
               {busy ? "보내는 중…" : "보내기"}
             </button>
           </div>
-          {said && <p className={`mt-2 text-[12.5px] font-semibold ${said.ok ? "text-[#1e7a3c]" : "text-[#b42318]"}`}>{said.text}</p>}
+          {said && <p className={`mt-2 text-body font-semibold ${said.ok ? "text-[#1e7a3c]" : "text-red-700"}`}>{said.text}</p>}
         </div>
       </div>
     </div>

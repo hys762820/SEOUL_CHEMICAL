@@ -12,6 +12,9 @@
 //   단 KOTRA 중국 동향 중 품목 이름이 걸리지 않은 참고 동향은 카드·"새 문서" 표시에 넣지 않는다(목록에는 보인다, 2026-12-04 32단계).
 //   처음 본 날: 매일 실행에서 찾은 시각, 올해 이력 불러오기는 공포일 09:00(서울)(overseas-check.ts).
 
+import { formatDate } from "../../../../lib/shared/date-format";
+import { isAllChemRow } from "./all-chem-view";
+import { MAIL_RUN_NOTE_WORDS } from "./alert-outcome";
 import { BROAD_TERMS_CS } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SITE_BY_SOURCE, type OverseasSource } from "../_adapters/overseas/common";
@@ -26,8 +29,22 @@ import { PAGE_SIZE, inPeriod, pageForSel, periodRange, periodStart } from "./scr
 import type { OverseasSearchDoc } from "../_components/search-text";
 import { congbaoNumberOf, loadVanbanNumbers } from "./vn-congbao";
 import { loadIndiaView, type BisMate, type BisTwin } from "./india-bis";
-import { DRAFT_LABEL, DRAFT_SOURCE, draftAlertable } from "./vn-drafts";
+import { DRAFT_LABEL, DRAFT_SOURCE } from "./vn-drafts";
 import { VBPL_LINKS_TABLE, VBPL_SITE_KO, VBPL_SOURCE } from "./vn-vbpl";
+import { CUSTOMS_ORIGIN_KO, CUSTOMS_SITE_KO, CUSTOMS_SOURCE, dutyKo } from "./jp-customs-view";
+import { MAFF_SITE_KO, MAFF_SOURCE } from "./jp-maff-view";
+import { MHLW_SITE_KO, MHLW_SOURCE } from "./jp-mhlw-view";
+import { NITE_SITE_KO, NITE_SOURCE } from "./jp-nite-view";
+import { TW_TRADE_SITE_KO, TW_TRADE_SOURCE } from "./tw-trade-view";
+import { TW_CUSTOMS_AD_PAGE, TW_CUSTOMS_SITE_KO, TW_CUSTOMS_SOURCE, twcCountriesKo, twcDutyKo } from "./tw-customs-view";
+import { TW_CHA_FOOD_RISK_LINE, TW_CHA_FOOD_RISK_PAGE, TW_CHA_SITE_KO, TW_CHA_SOURCE } from "./tw-cha-view";
+import { JP_CAA_SITE_KO, JP_CAA_SOURCE } from "./jp-caa-view";
+import { UK_HSE_SITE_KO, UK_HSE_SOURCE } from "./uk-hse-view";
+import { FSANZ_SITE_KO, FSANZ_SOURCE } from "./au-fsanz-view";
+import { EUFA_RUN_SOURCE, EUFA_SCREEN_URL, EUFA_SITE_KO, EUFA_SOURCE, eufaFullCategoriesFromNote } from "./eu-food-additives-view";
+
+/** 서로 연결을 찾는 대만 출처(93·94단계) */
+const TW_LINK_SOURCES: readonly string[] = ["tw-moj", "tw-trade", "tw-customs", "tw-cha"];
 import type { DraftAttachment } from "../_adapters/overseas/vn-chinhphu/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import type { Period } from "../_components/view";
@@ -99,22 +116,44 @@ export type OverseasRow = {
   draft: { commentFrom: string | null; commentTo: string | null; status: "open" | "closed" | null; attachments: DraftAttachment[] } | null;
   /** 베트남 문서(vn-vanban·vn-congbao)의 베트남 국가 법률 DB 짝(12단계). 짝을 못 지었거나 짝 표가 없으면(migration 전) null */
   vbpl: { url: string; status: string | null; effFrom: string | null; checkedAt: string | null; vbhnNo: string | null; vbhnUrl: string | null } | null;
+  /**
+   * 대만 출처끼리 같은 건(93·94단계): 다른 대만 줄(국제무역서·세관)의 상세(summary)에 이 줄 주소가 "(주소)"로 적혀 있으면 그 줄.
+   * tw-moj 법령 ↔ 같은 법령 개정 공고, 국제무역서 ↔ 세관 같은 반덤핑 사건. 없으면 빈 칸
+   */
+  twLinked?: { title: string; titleKo: string | null; url: string; siteKo: string }[];
 };
 
-/**
- * 참고(카드·"새 문서"·메일에 세지 않음, 목록에는 보임): KOTRA 동향(중국·일본) 중 품목 이름이 걸리지 않은 글(2026-12-04, 32·33단계),
- * 베트남 정부 포털 법령 초안 중 알림 대상이 아닌 것(11단계: 우리 품목·화학 규제와 관련 없음, 또는 처음 기준 등록, vn-drafts.ts draftAlertable)
- */
-export function isReferenceDoc(source: string, itemCount: number, matchedTerms?: readonly string[] | null): boolean {
-  if (source === DRAFT_SOURCE) return !draftAlertable(itemCount, matchedTerms);
-  return isKotraSource(source) && itemCount === 0;
-}
+// 111단계: 참고 줄·"새 해외 문서" 판단은 overseas-new-doc.ts(시험할 수 있게 옮김). 이 파일을 부르던 곳을 위해 다시 내보낸다
+export { isNewOverseasDoc, isReferenceDoc, type NewDocContext, type NewDocRow } from "./overseas-new-doc";
+import { isNewOverseasDoc, isReferenceDoc, type NewDocContext } from "./overseas-new-doc";
 
 /** 06:30 해외 확인(SITES) 밖 출처의 화면 이름(11단계: 정기 수집 연결 전이라 SITES 에 넣지 않음) */
 const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string }>> = {
   [DRAFT_SOURCE]: { countryKo: "베트남", siteKo: "베트남 정부 포털 법령 초안(www.chinhphu.vn)" },
   // 12단계: 저장한 베트남 문서의 효력 상태 바뀜·통합본 생김 줄
   [VBPL_SOURCE]: { countryKo: "베트남", siteKo: VBPL_SITE_KO },
+  // 88단계: 일본 세관 새 소식·특수관세 변경·사전교시 회답
+  [CUSTOMS_SOURCE]: { countryKo: "일본", siteKo: CUSTOMS_SITE_KO },
+  // 90단계: 일본 농림수산성 비료 고시·통지 바뀜
+  [MAFF_SOURCE]: { countryKo: "일본", siteKo: MAFF_SITE_KO },
+  // 91단계: 일본 후생노동성 직장 화학물질 대책 新着
+  [MHLW_SOURCE]: { countryKo: "일본", siteKo: MHLW_SITE_KO },
+  // 92단계: 일본 NITE-CHRIP 업데이트 이력(우리 품목 목록 추가·삭제)
+  [NITE_SOURCE]: { countryKo: "일본", siteKo: NITE_SITE_KO },
+  // 93단계: 대만 經濟部國際貿易署 공고(수출입 규정 변경·수출 통제·반덤핑)
+  [TW_TRADE_SOURCE]: { countryKo: "대만", siteKo: TW_TRADE_SITE_KO },
+  // 94단계: 대만 財政部關務署(반덤핑·상계관세, 업무 공고, 규칙 개정 회신)
+  [TW_CUSTOMS_SOURCE]: { countryKo: "대만", siteKo: TW_CUSTOMS_SITE_KO },
+  // 96단계: 대만 環境部化學物質管理署(지정 공고·초안·57종 식품안전 우려 물질 목록)
+  [TW_CHA_SOURCE]: { countryKo: "대만", siteKo: TW_CHA_SITE_KO },
+  // 97단계: 일본 消費者庁 식품첨가물(「第2 添加物」 개정 고시·기존첨가물 명부·통지)
+  [JP_CAA_SOURCE]: { countryKo: "일본", siteKo: JP_CAA_SITE_KO },
+  // 98단계: EU 식품·사료 포털 식품첨가물 DB(우리 E번호·그룹 사용 조건 변경)
+  [EUFA_SOURCE]: { countryKo: "EU", siteKo: EUFA_SITE_KO },
+  // 99단계: 영국 HSE 화학물질 목록 4개(GB MCL·UK REACH Candidate·Authorisation·Restrictions) 갱신
+  [UK_HSE_SOURCE]: { countryKo: "영국", siteKo: UK_HSE_SITE_KO },
+  // 102단계: 호주·뉴질랜드 식품기준청(신청·제안 공개, 회람 의견 수렴·승인, 관보 게재)
+  [FSANZ_SOURCE]: { countryKo: "호주", siteKo: FSANZ_SITE_KO },
 };
 
 export type OverseasPage = {
@@ -179,6 +218,8 @@ export async function loadOverseasPage(
     match?: (d: OverseasSearchDoc) => boolean;
     /** 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽을 연다 */
     sel?: string | null;
+    /** 111단계(?new=1): 카드 "새 해외 문서"와 같은 줄만(isNewOverseasDoc). 카드를 눌러 오면 켜진다 */
+    newOnly?: boolean;
   },
 ): Promise<OverseasPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
@@ -200,6 +241,8 @@ export async function loadOverseasPage(
   const allKeys = (keysRes.data ?? [])
     .filter((r) => !(r.source === "vn-congbao" && vanbanNos.has(normDocNo(congbaoNumberOf(String(r.doc_type ?? ""))))))
     .filter((r) => !hiddenBis.has(Number(r.id)))
+    // 111단계: 카드에서 왔으면(?new=1) 카드와 같은 함수로 거른다(참고 줄도 뺌)
+    .filter((r) => !opts.newOnly || isNewOverseasDoc(r, { hiddenBis, vanbanNos }))
     .map((r) => {
     const source = String(r.source) as OverseasSource;
     const kindInfo = docKindInfo(source, String(r.doc_type ?? ""), String(r.title ?? ""));
@@ -337,6 +380,20 @@ export async function loadOverseasPage(
             vbhnUrl: l.vbhn_url ? String(l.vbhn_url) : null,
           });
   }
+  // 93·94단계: 그 쪽의 대만 줄(tw-moj·tw-trade·tw-customs)과 같은 건인 다른 대만 줄(국제무역서·세관 상세에 그 주소를 "(주소)"로 적어 둠). 읽기 오류면 연결 없이
+  const twLinkedByUrl = new Map<string, NonNullable<OverseasRow["twLinked"]>>();
+  const twUrls = (rawRows ?? []).filter((r) => TW_LINK_SOURCES.includes(String(r.source)) && r.url).map((r) => String(r.url));
+  if (twUrls.length) {
+    const { data: tt, error: e5 } = await db.from(OVERSEAS_TABLE).select("source, title, title_ko, url, summary").in("source", [TW_TRADE_SOURCE, TW_CUSTOMS_SOURCE, TW_CHA_SOURCE]).limit(1000);
+    if (!e5)
+      for (const u of twUrls)
+        twLinkedByUrl.set(
+          u,
+          (tt ?? [])
+            .filter((t) => String(t.url) !== u && String(t.summary ?? "").includes(`(${u})`))
+            .map((t) => ({ title: String(t.title), titleKo: t.title_ko ? String(t.title_ko) : null, url: String(t.url), siteKo: EXTRA_SITE_KO[String(t.source)]?.siteKo ?? String(t.source) })),
+        );
+  }
   const data = [...(rawRows ?? [])].sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
   const newSince = new Date(periodStart(OVERSEAS_NEW_DAYS, opts.today)).getTime();
   const rows: OverseasRow[] = data.map((r) => {
@@ -379,6 +436,7 @@ export async function loadOverseasPage(
       bisMate: india.mateOf.get(Number(r.id)) ?? null,
       draft: source === DRAFT_SOURCE ? (draftById.get(Number(r.id)) ?? { commentFrom: null, commentTo: null, status: null, attachments: [] }) : null,
       vbpl: vbplByKey.get(`${source}|${r.doc_key}`) ?? null,
+      twLinked: TW_LINK_SOURCES.includes(source) ? (twLinkedByUrl.get(String(r.url)) ?? []) : [],
     };
   });
   return {
@@ -459,18 +517,18 @@ export type OverseasSummary = {
 
 export async function loadOverseasSummary(db: SupabaseClient, today: string): Promise<OverseasSummary> {
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
-  const [runs, res, india] = await Promise.all([
+  const [runs, res, india, vanbanNos] = await Promise.all([
     loadOverseasRuns(db),
-    db.from(OVERSEAS_TABLE).select("id, country, source, item_nos, matched_terms").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
+    db.from(OVERSEAS_TABLE).select("id, country, source, doc_type, item_nos, matched_terms").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
     loadIndiaView(db),
+    loadVanbanNumbers(db),
   ]);
   if (res.error) throw new Error(`해외 문서 읽기 실패: ${res.error.message}`);
-  const hiddenBis = india.hidden; // 86단계: 화학부 줄과 같은 명령·같은 QCO 의 시행 예정 줄은 한 줄로 센다
+  // 111단계: 카드를 눌러 가는 목록(?new=1)·메일과 같은 함수(isNewOverseasDoc)로 센다
+  const ctx: NewDocContext = { hiddenBis: india.hidden, vanbanNos };
   const by = new Map<string, number>();
   for (const r of res.data ?? []) {
-    if (hiddenBis.has(Number(r.id))) continue;
-    // 참고 동향(KOTRA 글 중 품목 이름이 걸리지 않은 글)은 세지 않는다(2026-12-04, 32단계)
-    if (isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms as string[] | null)) continue;
+    if (!isNewOverseasDoc(r, ctx)) continue;
     by.set(String(r.country), (by.get(String(r.country)) ?? 0) + 1);
   }
   const order = Object.keys(OVERSEAS_COUNTRIES);
@@ -503,12 +561,11 @@ export async function loadOverseasAlertDocs(
   const name = new Map(items.map((it) => [it.no, `${it.no}. ${it.nameKo}`]));
   // 86단계: 인도 표준국 줄과 화학부 줄이 같은 명령이면 메일은 한 번만(화학부 줄로). 짝의 다른 줄이 이번 기간 앞에 처음 보였으면 이미 메일에 나간 것으로 본다
   // 같은 QCO 의 명령·시행 예정 줄은 보이는 줄(처음 본 날이 늦은 줄)만: 시행일이 바뀌면 그 시각에 한 번(india-bis.ts mergeUpcoming)
-  const india = await loadIndiaView(db);
+  const [india, vanbanNos] = await Promise.all([loadIndiaView(db), loadVanbanNumbers(db)]);
   const skipIndia = new Set<number>(india.hidden);
   for (const p of india.pairs) if (Date.parse(p.bis.first_seen_at) < Date.parse(sinceIso)) skipIndia.add(p.dcpc.id);
-  const notRef = (data ?? [])
-    .filter((r) => !skipIndia.has(Number(r.id)))
-    .filter((r) => !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms as string[] | null));
+  // 111단계: 카드·목록(?new=1)과 같은 함수(isNewOverseasDoc). 메일은 인도 짝이 기간 앞에 이미 나간 경우도 뺀다(skipIndia)
+  const notRef = (data ?? []).filter((r) => isNewOverseasDoc(r, { hiddenBis: skipIndia, vanbanNos }));
   const offOnly = (r: { item_nos: unknown }) => {
     const nos = (Array.isArray(r.item_nos) ? r.item_nos : []) as number[];
     return nos.length > 0 && nos.every((no) => alertsOff.has(Number(no)));
@@ -518,6 +575,7 @@ export async function loadOverseasAlertDocs(
     country: SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.country)),
     items: ((r.item_nos ?? []) as number[]).map((no) => name.get(no) ?? `${no}번`),
     title: String(r.title_ko || r.title || ""),
+    allChem: isAllChemRow({ source: String(r.source), itemNos: (r.item_nos ?? []) as number[], matchedTerms: (r.matched_terms ?? []) as string[], draft: String(r.source) === DRAFT_SOURCE }),
     // 11단계: 법령 초안의 마감일 변경은 종류 글자에 붙인다("의견수렴 초안 마감일 변경")
     kind:
       (docKindInfo(String(r.source), String(r.doc_type ?? ""), String(r.title ?? "")).ko ?? "") +
@@ -534,7 +592,7 @@ export async function loadOverseasAlertDocs(
 export const OVERSEAS_MAIL_MAX_HOURS = 72;
 
 /**
- * 메일 "■ 새 해외 문서" 기간의 시작(54단계): 마지막으로 메일 단계를 마친 국내 확인 실행(collection_runs regulation-customs 의 note 에
+ * 메일 "■ 새 해외 문서" 기간의 시작(54단계): 마지막으로 메일 단계를 마친 국내 확인 실행(collection_runs regulation-check 묶음 기록, 112단계 전은 regulation-customs 의 note 에
  * "알림 없음" / "알림 모의 발송" / "알림 실제 발송")의 시작 시각. 그런 실행이 최근 72시간 안에 없으면(국내 확인이 며칠 실패) 72시간 전.
  * 메일 단계에서 오류가 나면 그 실행은 기록되지 않아 다음 메일이 그 기간까지 넣는다. 지금 실행은 아직 기록 전이라 겹치지 않는다. migration 없음
  */
@@ -543,10 +601,10 @@ export async function overseasMailSince(db: SupabaseClient, now: Date): Promise<
   const { data, error } = await db
     .from("collection_runs")
     .select("started_at, note")
-    .eq("source", "regulation-customs")
+    .in("source", ["regulation-customs", "regulation-check"]) // 112단계: 메일 결과는 묶음 기록 regulation-check 에(예전 기록은 regulation-customs)
     .gte("started_at", floor)
     .lt("started_at", now.toISOString())
-    .or('note.like."*알림 없음*",note.like."*알림 모의 발송*",note.like."*알림 실제 발송*"')
+    .or(MAIL_RUN_NOTE_WORDS.map((w) => `note.like."*${w}*"`).join(",")) // 111단계: alert-outcome.ts 와 같은 낱말
     .order("started_at", { ascending: false })
     .limit(1);
   if (error) throw new Error(`실행 기록 읽기 실패: ${error.message}`);
@@ -561,8 +619,10 @@ export async function overseasMailSince(db: SupabaseClient, now: Date): Promise<
  * 미국 무역위원회 조사(46단계)도 사건마다 한 줄: "미국: 과망간산칼륨 중국산 반덤핑 6차 재검토 진행 중(2026-11-02~)".
  * 진행 중이거나 최근 5년 안에 시작·결정된 사건만(5년 재검토 주기, 그보다 오래된 사건은 해외 규제 탭 묶음에서만 보인다).
  */
-export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, { text: string; url: string }[]>> {
-  const out = new Map<number, { text: string; url: string }[]>();
+/** more = 펼쳐서 볼 전체 목록(98단계 EU 식품첨가물 분류 이름). 없으면 줄 한 줄만 */
+export type OverseasLawLine = { text: string; url: string; more?: string[] };
+export async function loadOverseasLawLines(db: SupabaseClient, items: readonly ListItem[] = []): Promise<Map<number, OverseasLawLine[]>> {
+  const out = new Map<number, OverseasLawLine[]>();
   const { data, error } = await db.from("regulation_overseas_laws").select("source, title, url, item_hits").order("law_id");
   if (!error) {
     for (const r of data ?? []) {
@@ -575,6 +635,69 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
   }
   for (const g of await loadEuMeasureGroups(db, items)) {
     for (const no of g.itemNos) out.set(no, [...(out.get(no) ?? []), { text: `EU: ${g.line}`, url: g.url ?? "" }]);
+  }
+  // 88단계 일본 세관 특수관세(우리 품목 줄만 기억, 켜진 줄): "일본 세관: 반덤핑 부과 중 49.5% (한국·중국산, 2016-08-09~2031-12-01)". 표가 없거나 줄이 없으면 아무것도 없음
+  const jp = await db
+    .from("regulation_overseas_measures")
+    .select("hs6, origin, measure_type, measure_name, rate, start_on, end_on")
+    .eq("source", CUSTOMS_SOURCE)
+    .eq("is_active", true)
+    .limit(500);
+  if (!jp.error) {
+    for (const r of jp.data ?? []) {
+      const status = String(r.measure_type ?? "").split(":")[0];
+      const origins = String(r.origin ?? "")
+        .split(",")
+        .filter((o) => o && o !== "-")
+        .map((o) => CUSTOMS_ORIGIN_KO[o] ?? o)
+        .join("·");
+      const period = r.start_on || r.end_on ? `${String(r.start_on ?? "").slice(0, 10)}~${String(r.end_on ?? "").slice(0, 10)}` : "";
+      const inside = [origins ? `${origins}산` : "", period].filter(Boolean).join(", ");
+      const rate = String(r.rate ?? "").slice(0, 60);
+      const text = `일본 세관: ${dutyKo(String(r.measure_name))} ${status}${rate ? ` ${rate}` : ""}${inside ? ` (${inside})` : ""}`;
+      const url = status === "조사 중" ? "https://www.customs.go.jp/tokusyu/chosakamotsu_index.htm" : "https://www.customs.go.jp/tokusyu/kazeikamotsu_index.htm";
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url }]);
+    }
+  }
+  // 94단계 대만 세관 반덤핑·상계관세(우리 품목 사건만 기억, 켜진 줄): "대만 세관: 반덤핑 부과 중 31.36% (중국산, 2021-02-22~2031-12-08)"
+  const twc = await db
+    .from("regulation_overseas_measures")
+    .select("hs6, origin, measure_type, measure_name, rate, start_on, end_on")
+    .eq("source", TW_CUSTOMS_SOURCE)
+    .eq("is_active", true)
+    .limit(500);
+  if (!twc.error) {
+    for (const r of twc.data ?? []) {
+      const status = String(r.measure_type ?? "").split(":")[0];
+      const period = r.start_on || r.end_on ? `${String(r.start_on ?? "").slice(0, 10)}~${String(r.end_on ?? "").slice(0, 10)}` : "";
+      const origins = twcCountriesKo(String(r.origin ?? ""));
+      const inside = [origins ? `${origins}산` : "", period].filter(Boolean).join(", ");
+      const text = `대만 세관: ${twcDutyKo(String(r.measure_name))} ${status}${r.rate ? ` ${String(r.rate).slice(0, 60)}` : ""}${inside ? ` (${inside})` : ""}`;
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), { text, url: TW_CUSTOMS_AD_PAGE }]);
+    }
+  }
+  // 98단계 EU 식품첨가물(우리 E번호·그 그룹, 켜진 줄): "EU 식품첨가물 E 524 허용(식품 분류 7개)" / "EU 식품첨가물 그룹 조건(Group I)(식품 분류 68개)"
+  // 요약 줄은 앞 2개 이름만(goods_desc), 전체 분류 이름은 최신 상태 note 에서 펼침으로(새로 저장하지 않음)
+  const eufa = await db.from("regulation_overseas_measures").select("hs6, measure_type, measure_name, goods_desc, regulation_id").eq("source", EUFA_SOURCE).eq("is_active", true).order("measure_type").limit(500);
+  if (!eufa.error) {
+    const st = eufa.data?.length
+      ? await db.from("collection_runs").select("note").eq("source", EUFA_RUN_SOURCE).like("note", "% | STATE:%").order("started_at", { ascending: false }).limit(1)
+      : null;
+    const full = eufaFullCategoriesFromNote(st?.error ? null : st?.data?.[0]?.note);
+    for (const r of eufa.data ?? []) {
+      const name = String(r.measure_name ?? "");
+      const what = r.measure_type === "그룹 조건" ? name : `${name.match(/^E\s*\d+[a-z]?(?:\s*\([ivx]+\))?/i)?.[0] ?? name} 허용`;
+      const text = `EU 식품첨가물 ${what}(${String(r.goods_desc ?? "")})`;
+      const more = full[String(r.regulation_id ?? "")] ?? [];
+      const line: OverseasLawLine = more.length ? { text, url: EUFA_SCREEN_URL, more } : { text, url: EUFA_SCREEN_URL };
+      for (const it of items.filter((i) => String(i.hs6 ?? "").replace(/\D/g, "") === r.hs6)) out.set(it.no, [...(out.get(it.no) ?? []), line]);
+    }
+  }
+  // 96단계 대만 57종 식품안전 우려 화학물질(우리 품목 줄만 기억, 켜진 줄): "대만: 식품안전 우려 물질(식품첨가물 관리)"
+  const cha = await db.from("regulation_overseas_measures").select("hs6").eq("source", TW_CHA_SOURCE).eq("is_active", true).limit(200);
+  if (!cha.error) {
+    const hsSet = new Set((cha.data ?? []).map((r) => String(r.hs6)));
+    for (const it of items.filter((i) => hsSet.has(String(i.hs6 ?? "").replace(/\D/g, "")))) out.set(it.no, [...(out.get(it.no) ?? []), { text: TW_CHA_FOOD_RISK_LINE, url: TW_CHA_FOOD_RISK_PAGE }]);
   }
   // 유해화학물질 지정 고시(50단계 3): 해제되지 않은 마지막 지정 한 줄씩 "국내 지정 고시(인체등유해성물질): 인체급성유해성 25% … · 제2026-16호, …"
   const dz = await db
@@ -598,7 +721,7 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
     .limit(500);
   if (!eg.error) {
     for (const r of eg.data ?? []) {
-      const text = `인도 관보: ${r.title_ko ?? r.title} (${String(r.published_on ?? "").slice(0, 10).replaceAll("-", ".")}, 관보 번호 ${r.doc_key})`;
+      const text = `인도 관보: ${r.title_ko ?? r.title} (${formatDate(String(r.published_on ?? "").slice(0, 10))}, 관보 번호 ${r.doc_key})`;
       for (const no of (r.item_nos ?? []) as number[]) out.set(no, [...(out.get(no) ?? []), { text, url: String(r.url) }]);
     }
   }

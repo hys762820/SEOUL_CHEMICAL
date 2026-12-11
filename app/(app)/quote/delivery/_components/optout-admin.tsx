@@ -44,23 +44,23 @@ export function OptoutAdmin({ onCount }: { onCount?: (n: number) => void }) {
   };
 
   return (
-    <section className="rounded-xl border border-line bg-white px-5 py-4">
+    <section className="rounded-card shadow-card border border-line bg-white px-5 py-4">
       <h2 className={sectionTitle}>
         문자 수신거부
-        {rows && rows.length > 0 && <span className="text-[13px] font-semibold text-muted">{rows.length}건</span>}
+        {rows && rows.length > 0 && <span className="text-body font-semibold text-muted">{rows.length}건</span>}
       </h2>
-      <p className="mb-3 text-[12.5px] text-muted">
+      <p className="mb-3 text-sub text-muted">
         고객 안내 문자의 [문자 그만 받기]를 누른 번호예요. 이 번호로는 안내 문자를 보내지 않아요. 담당자가 바뀌었으면 이력관리에서 현장 번호를 고치세요.
       </p>
-      {error && <p className="mb-2 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {error && <p className="mb-2 text-body font-semibold text-red-700">{error}</p>}
       {rows == null ? (
-        !error && <p className="text-[13px] text-muted">불러오는 중…</p>
+        !error && <p className="text-body text-muted">불러오는 중…</p>
       ) : rows.length === 0 ? (
-        <p className="text-[13px] text-muted">수신거부 없음</p>
+        <p className="text-body text-muted">수신거부 없음</p>
       ) : (
-        <table className="w-full text-[13px]">
+        <table className="w-full text-body">
           <thead>
-            <tr className="border-b border-line text-left text-[12px] text-muted">
+            <tr className="border-b border-line text-left text-sub text-muted">
               <th className="py-1.5 pr-3 font-semibold">배송지</th>
               <th className="py-1.5 pr-3 font-semibold">번호</th>
               <th className="py-1.5 pr-3 font-semibold">거부한 때</th>

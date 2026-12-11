@@ -2,23 +2,26 @@
 
 // 화면 왼쪽 아래 톱니바퀴 버튼과 '환경설정' 팝업.
 // 뉴스·규제·입찰의 품목과 키워드를 주제별로 켜고 끄고, 품목·키워드를 추가하고 지운다(각 탭의 품목 관리와 같은 값).
-// 지금은 환경설정 표(settings_toggles)에만 저장하고 각 탭의 수집·화면에는 아직 반영하지 않는다(PM 승인 뒤 연동).
+// 뉴스·입찰은 환경설정 표(settings_toggles)에만 저장하고 각 탭의 수집·화면에는 아직 반영하지 않는다(PM 승인 뒤 연동).
 // 각 탭의 지금 값과 다르면 '탭과 다름', 환경설정에서 추가한 것은 '더함'으로 보인다.
+// 규제는 2026-12-11(규제 110단계, minji 허락)부터 연동: 품목 켜기 = 알림 받기, 품목 추가는 규제 탭과 같은 조회·미리보기(regulation-add-panel.tsx),
+// 추가 품목은 '품목 빼기', HS코드는 보기 전용(규제 탭이 지금 조회하는 10자리).
 
 import { useMemo, useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { GearIcon, Modal } from "../../quote/_components/modal";
 import { addItemAction, addKeywordAction, loadSettingsAction, removeAddedAction, searchBidAction, setToggleAction } from "../_lib/actions";
-import { KEYWORD_LABEL, TOPICS, TOPIC_KINDS, type BidCandidate, type ItemRow, type KeywordKind, type NewItem, type Topic, type TopicData } from "../_lib/types";
+import { RegulationAddPanel } from "./regulation-add-panel";
+import { KEYWORD_LABEL, READONLY_KINDS, TOPICS, TOPIC_KINDS, type BidCandidate, type ItemRow, type KeywordKind, type NewItem, type Topic, type TopicData } from "../_lib/types";
 
 const smallInputClass =
-  "h-8 min-w-0 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink outline-none placeholder:text-faint focus:border-brand-sky";
+  "h-8 min-w-0 rounded-lg border border-line bg-white px-2.5 text-body text-ink outline-none placeholder:text-faint focus:border-brand-sky";
 
 /** 키워드 종류마다 칩 색(켜졌을 때). 꺼지면 흰 바탕에 흐린 글자 + 가운데 줄 */
 const CHIP_COLOR: Record<KeywordKind, string> = {
   en_term: "border-[#c9d9fa] bg-[#ebf2fe] text-[#1e4fb8]",
   ko_query: "border-[#c3e6cf] bg-[#e9f7ee] text-[#1e7a3e]",
-  ko_exclude: "border-[#f4cccc] bg-[#fdeeee] text-[#b02a2a]",
+  ko_exclude: "border-red-200 bg-red-50 text-red-700",
   hs_code: "border-[#dcd2f7] bg-[#f3effd] text-[#5a3fc0]",
 };
 
@@ -158,7 +161,7 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
                   aria-selected={active}
                   aria-controls="settings-panel"
                   onClick={() => chooseTopic(t.key)}
-                  className={`cursor-pointer rounded-t-lg border-b-[3px] px-3.5 py-2 text-[14px] whitespace-nowrap outline-none max-[480px]:px-2 max-[480px]:text-[13px] ${
+                  className={`cursor-pointer rounded-t-lg border-b-[3px] px-3.5 py-2 text-body whitespace-nowrap outline-none max-[480px]:px-2 max-[480px]:text-body ${
                     active
                       ? "border-brand-navy bg-[#dfe6f2] font-bold text-brand-navy"
                       : "border-transparent text-muted hover:bg-[#eaeef5] hover:text-brand-navy focus-visible:bg-[#eaeef5]"
@@ -166,7 +169,7 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
                 >
                   {t.label}
                   {data && !data.error && (
-                    <span className={`ml-1.5 text-[11.5px] font-semibold tabular-nums ${active ? "text-brand-navy" : "text-faint"}`}>
+                    <span className={`ml-1.5 text-sub font-semibold tabular-nums ${active ? "text-brand-navy" : "text-faint"}`}>
                       {on}/{data.items.length}
                     </span>
                   )}
@@ -193,21 +196,26 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
         </div>
 
         <div id="settings-panel" role="tabpanel" aria-label={`${meta.label} 품목과 키워드`}>
-          {adding && <AddPanel key={topic} topic={topic} have={current?.items ?? []} onAdd={(input) => change(() => addItemAction(input))} />}
+          {adding &&
+            (topic === "regulation" ? (
+              <RegulationAddPanel key={topic} onSaved={reload} />
+            ) : (
+              <AddPanel key={topic} topic={topic} have={current?.items ?? []} onAdd={(input) => change(() => addItemAction(input))} />
+            ))}
 
           {message && (
-            <p role="alert" className="mt-2 text-[12.5px] font-semibold text-red-700">
+            <p role="alert" className="mt-2 text-body font-semibold text-red-700">
               {message}
             </p>
           )}
 
           <div className="mt-2.5 h-[min(70vh,700px)] overflow-x-hidden overflow-y-auto rounded-lg border border-line bg-white">
             {!topics ? (
-              <p className="py-10 text-center text-[13px] text-faint">{loading ? "불러오는 중" : ""}</p>
+              <p className="py-10 text-center text-body text-faint">{loading ? "불러오는 중" : ""}</p>
             ) : current?.error ? (
-              <p className="py-10 text-center text-[13px] text-red-700">{current.error}</p>
+              <p className="py-10 text-center text-body text-red-700">{current.error}</p>
             ) : items.length === 0 ? (
-              <p className="py-10 text-center text-[13px] text-faint">{query ? "찾는 품목·키워드가 없습니다." : "품목이 없습니다."}</p>
+              <p className="py-10 text-center text-body text-faint">{query ? "찾는 품목·키워드가 없습니다." : "품목이 없습니다."}</p>
             ) : (
               // 품목이 10개를 넘으면 왼쪽·오른쪽 두 단(앞 절반·뒤 절반, 위에서 아래로 가나다순), 10개 이하면 한 줄에 한 품목.
               // 두 단은 서로 따로 움직인다: 한쪽 품목을 펼치면 그 단의 아래 품목만 펼친 만큼 내려가고, 옆 단은 그대로다.
@@ -309,8 +317,9 @@ function ItemBlock({
         >
           <span className={`min-w-0 truncate font-semibold group-hover:text-brand-navy ${item.enabled ? "text-ink" : "text-faint"}`}>{item.name}</span>
           {item.added && <Badge title="환경설정에서 추가한 품목입니다. 연동하면 각 탭에 생깁니다.">더함</Badge>}
+          {item.removable && <Badge title="기본 품목이 아니라 추가한 품목입니다. 뺄 수 있습니다.">추가 품목</Badge>}
           {changed && <Badge title="각 탭의 지금 설정과 다릅니다. 연동하면 이 값으로 바뀝니다.">탭과 다름</Badge>}
-          <span className={`ml-auto flex flex-none items-center gap-1 text-[12.5px] font-semibold whitespace-nowrap ${open ? "text-brand-navy" : "text-muted"}`}>
+          <span className={`ml-auto flex flex-none items-center gap-1 text-body font-semibold whitespace-nowrap ${open ? "text-brand-navy" : "text-muted"}`}>
             {hasKeywords && `키워드 ${item.keywords.filter((k) => k.enabled).length}/${item.keywords.length}`}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`transition-transform ${open ? "rotate-180" : ""}`}>
               <path d="m6 9 6 6 6-6" />
@@ -340,6 +349,8 @@ function ItemDetail({
   onRemove: (kind: KeywordKind | "", keyword: string) => Promise<string>;
 }) {
   const [error, setError] = useState("");
+  /** 추가 품목 빼기는 한 번 더 묻는다(규제 탭 [빼기]와 같게) */
+  const [confirming, setConfirming] = useState(false);
   const kinds = TOPIC_KINDS[topic];
   return (
     // 위아래 두 카드(정보 표, 키워드)를 같은 너비로 두고, 좌우 여백은 품목 줄과 같게 양쪽 16px.
@@ -351,7 +362,7 @@ function ItemDetail({
         </InfoCell>
         <InfoCell icon="status" label="상태" color={item.enabled ? "text-[#e0457b]" : "text-[#98a2b6]"}>
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 text-[12px] leading-[22px] font-bold ${
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 text-body leading-[22px] font-bold ${
               item.enabled ? "bg-[#fde8ef] text-ink" : "bg-[#eef0f4] text-muted"
             }`}
           >
@@ -362,7 +373,7 @@ function ItemDetail({
         <InfoCell icon="clock" label="마지막 변경" color="text-[#7a5cd0]">
           <span className="min-w-0 truncate tabular-nums" title={item.changedBy}>
             <span className="font-semibold text-ink">{item.changedAt ?? "-"}</span>
-            {item.changedBy && <span className="ml-1.5 text-[12px] text-faint">{item.changedBy}</span>}
+            {item.changedBy && <span className="ml-1.5 text-sub text-faint">{item.changedBy}</span>}
           </span>
         </InfoCell>
       </div>
@@ -383,14 +394,43 @@ function ItemDetail({
         </div>
       )}
 
-      {(item.added || error) && (
+      {item.removable && (
+        // 규제 추가 품목: 빼면 규제 매일 확인·알림에서 빠진다(기본 28종은 뺄 수 없음). 빨간색 없이 한 번 더 묻는다
         <div className="flex items-center gap-2">
-          {error && <p className="text-[12px] font-semibold text-red-700">{error}</p>}
+          {error && <p className="text-body font-semibold text-brand-navy">{error}</p>}
+          {confirming ? (
+            <span className="ml-auto flex items-center gap-1.5 text-body text-ink">
+              {item.name}을(를) 뺄까요? 매일 확인과 알림에서 빠집니다.
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirming(false);
+                  void onRemove("", "").then(setError);
+                }}
+                className="cursor-pointer rounded-md bg-brand-navy px-2 py-0.5 font-semibold text-white"
+              >
+                빼기
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} className="cursor-pointer rounded-md px-2 py-0.5 font-semibold text-muted hover:bg-[#eaeef5]">
+                취소
+              </button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setConfirming(true)} className="ml-auto cursor-pointer rounded-md px-2 py-0.5 text-sub font-semibold text-muted hover:bg-[#eaeef5] hover:text-brand-navy">
+              품목 빼기
+            </button>
+          )}
+        </div>
+      )}
+
+      {(item.added || (error && !item.removable)) && (
+        <div className="flex items-center gap-2">
+          {error && <p className="text-body font-semibold text-red-700">{error}</p>}
           {item.added && (
             <button
               type="button"
               onClick={() => void onRemove("", "").then(setError)}
-              className="ml-auto cursor-pointer rounded-md px-2 py-0.5 text-[12px] font-semibold text-muted hover:bg-red-50 hover:text-red-700"
+              className="ml-auto cursor-pointer rounded-md px-2 py-0.5 text-sub font-semibold text-muted hover:bg-red-50 hover:text-red-700"
             >
               품목 지우기
             </button>
@@ -433,8 +473,8 @@ function InfoCell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-w-0 px-3.5 py-2.5 text-[13px]">
-      <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-faint">
+    <div className="min-w-0 px-3.5 py-2.5 text-body">
+      <p className="flex items-center gap-1.5 text-sub font-semibold text-faint">
         <svg
           width="14"
           height="14"
@@ -475,14 +515,21 @@ function KeywordLine({
   const [error, setError] = useState("");
   return (
     <div className="flex items-start gap-3 py-2 max-[480px]:flex-col max-[480px]:gap-1">
-      <span className="w-[76px] flex-none pt-[3px] text-[12px] font-bold text-muted">{KEYWORD_LABEL[kind]}</span>
+      <span className="w-[76px] flex-none pt-[3px] text-sub font-bold text-muted">{KEYWORD_LABEL[kind]}</span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1">
-          {words.length === 0 && !addable && <span className="pt-[3px] text-[12px] text-faint">없음</span>}
-          {words.map((k) => (
+          {words.length === 0 && !addable && <span className="pt-[3px] text-sub text-faint">없음</span>}
+          {READONLY_KINDS.includes(kind) &&
+            words.map((k) => (
+              // 보기 전용(규제 HS코드): 누르지 않고 이름만(설명은 마우스를 올리면)
+              <span key={k.keyword} title={k.label || undefined} className={`inline-flex h-6 max-w-full items-center rounded-md border px-2 text-body tabular-nums ${CHIP_COLOR[kind]}`}>
+                {k.keyword}
+              </span>
+            ))}
+          {!READONLY_KINDS.includes(kind) && words.map((k) => (
             <span
               key={k.keyword}
-              className={`inline-flex h-6 max-w-full items-center rounded-md border text-[12px] ${k.enabled ? CHIP_COLOR[kind] : "border-line bg-white text-faint"}`}
+              className={`inline-flex h-6 max-w-full items-center rounded-md border text-body ${k.enabled ? CHIP_COLOR[kind] : "border-line bg-white text-faint"}`}
             >
               <button
                 type="button"
@@ -508,7 +555,7 @@ function KeywordLine({
           ))}
           {addable && <AddChip label={KEYWORD_LABEL[kind]} onAdd={onAdd} onError={setError} />}
         </div>
-        {error && <p className="mt-1 text-[12px] font-semibold text-red-700">{error}</p>}
+        {error && <p className="mt-1 text-body font-semibold text-red-700">{error}</p>}
       </div>
     </div>
   );
@@ -533,7 +580,7 @@ function AddChip({ label, onAdd, onError }: { label: string; onAdd: (keyword: st
           onError("");
           setEditing(true);
         }}
-        className="inline-flex h-6 cursor-pointer items-center rounded-md border border-dashed border-[#b9c4d6] px-2 text-[12px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy"
+        className="inline-flex h-6 cursor-pointer items-center rounded-md border border-dashed border-[#b9c4d6] px-2 text-sub font-semibold text-muted hover:border-brand-navy hover:text-brand-navy"
       >
         + 추가
       </button>
@@ -571,9 +618,9 @@ function AddChip({ label, onAdd, onError }: { label: string; onAdd: (keyword: st
         placeholder="키워드 입력"
         aria-label={`${label} 입력`}
         maxLength={50}
-        className="h-full w-[130px] px-2 text-[12px] text-ink outline-none placeholder:text-faint"
+        className="h-full w-[130px] px-2 text-sub text-ink outline-none placeholder:text-faint"
       />
-      <button type="submit" disabled={saving || !text.trim()} className="h-full cursor-pointer bg-brand-navy px-2 text-[11.5px] font-bold text-white disabled:cursor-default disabled:opacity-50">
+      <button type="submit" disabled={saving || !text.trim()} className="h-full cursor-pointer bg-brand-navy px-2 text-sub font-bold text-white disabled:cursor-default disabled:opacity-50">
         추가
       </button>
     </form>
@@ -636,7 +683,7 @@ function AddPanel({ topic, have, onAdd }: { topic: Topic; have: ItemRow[]; onAdd
               search();
             }}
           >
-            <span className="w-[64px] text-[12.5px] font-bold text-ink">품목 찾기</span>
+            <span className="w-[64px] text-body font-bold text-ink">품목 찾기</span>
             <input value={word} onChange={(e) => setWord(e.target.value)} placeholder="품목 이름" aria-label="품목 이름으로 찾기" className={`${smallInputClass} w-[220px] max-w-full`} />
             <button type="submit" disabled={busy || word.trim().length < 2} className={smallButtonClass}>
               찾기
@@ -644,14 +691,14 @@ function AddPanel({ topic, have, onAdd }: { topic: Topic; have: ItemRow[]; onAdd
           </form>
           {found && (
             <ul className="max-h-[160px] overflow-y-auto rounded-md border border-line bg-white">
-              {found.length === 0 && <li className="px-3 py-2 text-[12.5px] text-faint">찾는 품목이 없습니다. 직접 입력하세요.</li>}
+              {found.length === 0 && <li className="px-3 py-2 text-sub text-faint">찾는 품목이 없습니다. 직접 입력하세요.</li>}
               {found.map((c) => (
-                <li key={c.no} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-[13px] last:border-b-0">
+                <li key={c.no} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-body last:border-b-0">
                   <span className="min-w-0 truncate font-semibold text-ink">{c.name}</span>
-                  <span className="text-[12px] text-faint tabular-nums">{c.no}</span>
-                  <span className="text-[12px] text-faint">공고 {c.noticeCount}건</span>
+                  <span className="text-sub text-faint tabular-nums">{c.no}</span>
+                  <span className="text-sub text-faint">공고 {c.noticeCount}건</span>
                   {haveNames.has(c.name) || haveNos.has(c.no) ? (
-                    <span className="ml-auto text-[12px] font-semibold whitespace-nowrap text-faint">이미 있음</span>
+                    <span className="ml-auto text-sub font-semibold whitespace-nowrap text-faint">이미 있음</span>
                   ) : (
                     <button type="button" disabled={busy} onClick={() => add({ name: c.name, code: c.no })} className={`${smallButtonClass} ml-auto h-7`}>
                       추가
@@ -670,7 +717,7 @@ function AddPanel({ topic, have, onAdd }: { topic: Topic; have: ItemRow[]; onAdd
           add(form);
         }}
       >
-        <span className="w-[64px] text-[12.5px] font-bold text-ink">직접 입력</span>
+        <span className="w-[64px] text-body font-bold text-ink">직접 입력</span>
         <input
           value={form.name}
           onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -695,15 +742,15 @@ function AddPanel({ topic, have, onAdd }: { topic: Topic; have: ItemRow[]; onAdd
           추가
         </button>
       </form>
-      {error && <p className="text-[12px] font-semibold text-red-700">{error}</p>}
-      {done && <p className="text-[12px] font-semibold text-[#2c6b3f]">{done}</p>}
+      {error && <p className="text-body font-semibold text-red-700">{error}</p>}
+      {done && <p className="text-body font-semibold text-[#2c6b3f]">{done}</p>}
     </div>
   );
 }
 
 function Badge({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <span title={title} className="flex-none rounded-full bg-[#e8eff8] px-2 text-[11px] leading-[18px] font-bold whitespace-nowrap text-[#2c4f80]">
+    <span title={title} className="flex-none rounded-full bg-[#e8eff8] px-2 text-tag leading-[18px] font-bold whitespace-nowrap text-[#2c4f80]">
       {children}
     </span>
   );

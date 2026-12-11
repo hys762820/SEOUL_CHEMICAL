@@ -10,7 +10,7 @@ import type { BillView } from "../_lib/bill-view";
 import { SourceLink } from "./list-parts";
 import { dotDate } from "./view";
 
-const PILL = "inline-block rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+const PILL = "inline-block rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
 
 export function BillPendingLine({ bills }: { bills: BillView[] }) {
   const n = bills.filter((b) => b.status === "계류 중").length;
@@ -32,7 +32,7 @@ function BillItem({ b }: { b: BillView }) {
           {b.stageOn ? ` ${dotDate(b.stageOn)}` : ""}
         </span>
       </div>
-      <p className="mt-0.5 text-[12.5px] text-ink tabular-nums">
+      <p className="mt-0.5 text-body text-ink tabular-nums">
         {[b.proposer, `제안 ${dotDate(b.proposedOn)}`, b.committee, after, b.level === "확인 필요" ? "여러 법을 함께 고치는 안(확인 필요)" : ""].filter(Boolean).join(" · ")}
       </p>
     </li>
@@ -44,7 +44,7 @@ export function BillList({ bills }: { bills: BillView[] }) {
   const [showDone, setShowDone] = useState(false);
   const { pending, done } = splitBills(bills);
   const shown = allPending ? pending : pending.slice(0, BILL_PENDING_SHOWN);
-  const btn = "text-[12.5px] font-semibold text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky";
+  const btn = "text-body font-semibold text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky";
   return (
     <div>
       <p className="font-bold text-brand-navy">국회 법률안{pending.length ? ` · 계류 중 ${pending.length}` : ""}</p>

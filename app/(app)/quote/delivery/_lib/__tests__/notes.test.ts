@@ -10,7 +10,7 @@ describe("배송 조건 메모", () => {
   });
   it("배송요청일", () => {
     expect(checkNotes(["11월18일 (배송요청일)"], R, "2026-11-18").status).toBe("ok");
-    expect(checkNotes(["11월18일 (배송요청일)"], R, "2026-11-19")).toEqual({ status: "differ", reason: "요청일 11/18" });
+    expect(checkNotes(["11월18일 (배송요청일)"], R, "2026-11-19")).toEqual({ status: "differ", reason: "요청일 2026-11-18" });
   });
   it("여러 날짜", () => {
     expect(checkNotes(["11월3일,4일 배송요청"], R, "2026-11-04").status).toBe("ok");

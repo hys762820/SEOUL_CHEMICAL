@@ -2,7 +2,8 @@
 // 화면을 열 때 외부 API를 부르지 않고, 예약 실행이 저장해 둔 기사(news_articles 표)를 읽는다.
 //   - 직원이 "품목·키워드" 화면에서 바꾼 규칙을 적용한다: 꺼 둔 품목의 기사는 보이지 않는다
 //   - 직원이 숨긴 기사와, 공통 제외어가 제목에 들어간 기사는 보이지 않는다 (제외어를 더하면 이미 저장된 기사도 바로 빠진다)
-//   - 스크랩한 기사도 뉴스 탭·주요 소식에서 빠지고 스크랩 탭에서만 보인다 ("스크랩 빼기"를 누르면 다시 돌아온다)
+//   - 내가 스크랩한 기사는 내 뉴스 탭·주요 소식에서 빠지고 내 스크랩 탭에서만 보인다 ("스크랩 빼기"를 누르면 다시 돌아온다).
+//     스크랩은 직원마다 따로다 (2026-12-10). 모두가 보는 홈에서는 빼지 않는다
 //   - AI 가 같은 사건이라고 본 기사는 하나만 보인다. AI 가 "관련 적음"으로 본 기사는 AI_FILTER_MODE 에 따라 표시만 하거나 뺀다
 //   - 중요도(긴급·주의·일반)는 지금 규칙으로 다시 매긴다 (회사 품목 + 긴급 단어 → 긴급)
 //   - 화면 위에 보여 줄 출처별 수집 상태(마지막 성공·실패)도 함께 준비한다
@@ -26,6 +27,8 @@ import {
   keepTradeArticle,
   matchesDomesticCategory,
   isNotNews,
+  isUnreadable,
+  isZhLocalSnowNews,
   fetchDomestic,
   fetchDomesticFromFinlight,
   fetchDomesticFromNewsData,
@@ -46,6 +49,7 @@ import { applyAiJudgment, cleanPress, sameTitleKoPerUrl } from "./text";
 import { HOME_CHEMICAL_WORDS } from "./briefing";
 import { dropSameEvent, dropSameEventByGroup } from "./same-event";
 import { AI_FILTER_MODE, PRODUCT_HS, DOMESTIC_CATEGORIES, GOV_CATEGORY, KO_TOPIC, KOTRA_ENABLED, NAVER_ENABLED, ZH_EXCLUDE_WORDS, ZH_TOPIC } from "./keywords";
+import { mergePartnerDomestic, showOverseasTopic } from "./partner-trade";
 import { friendlyError } from "./messages";
 import type { NewsRules } from "./rules";
 import { deleteExpiredHiddenArticles, hiddenLinks, loadRules } from "./settings-store";
@@ -83,7 +87,12 @@ export type CollectionStatus = {
   at?: string; // 마지막 수집 시각 (ISO)
   message?: string; // 실패·일부 실패 이유 (알기 쉬운 말)
   lastSuccessAt?: string; // 마지막으로 성공한 시각 (지금이 실패일 때 함께 보여 준다)
+  /** 이번엔 실패했지만 최근(RECOVER_HOURS 안)에 정상 수집한 적이 있어 다음 수집 때 알아서 다시 받는 경우. 직원이 할 일이 없어 화면 점은 초록으로 둔다 (2026-12-11) */
+  recovers?: boolean;
 };
+
+/** 마지막 정상 수집이 이 시간 안이면 한 번 실패는 '알아서 회복'으로 본다. 하루 두 번(7시·13시) 수집하므로 두 번 연달아 실패하면 넘는다 */
+export const RECOVER_HOURS = 20;
 
 /** 이 출처를 실제 키로 수집에 성공한 기록(collection_runs)이 있는지 본다. */
 async function hasRealCollection(source: NewsArticle["source"]): Promise<boolean> {
@@ -133,6 +142,8 @@ const byNewest = (a: NewsArticle, b: NewsArticle) => b.publishedAt.localeCompare
 
 /** 공통 제외어가 제목에 들어 있는지. 국내는 그대로, 해외는 소문자로 비교한다. KOTRA 는 제외어가 없다. */
 function hasExcludedWord(a: NewsArticle, rules: NewsRules): boolean {
+  // 열어도 읽을 수 없는 글(비밀번호 글, 투자 설명회 녹취)은 어느 출처든 뺀다 (2026-12-11)
+  if (isUnreadable(a.title, a.url)) return true;
   // 국내: 제외어, 그리고 칼럼·주식 기사·빼기로 한 언론사 (이 규칙이 생기기 전에 저장된 기사도 화면에서 뺀다)
   if (a.source === "naver" || (a.source === "gov" && !a.country) || a.source === "finlight" || a.topic === KO_TOPIC) {
     return rules.domesticExclude.some((w) => a.title.includes(w)) || isDomesticNotNews(a.title, a.press);
@@ -207,7 +218,7 @@ async function loadDomestic(rules: NewsRules, hidden: Set<string>): Promise<Dome
   const result = await loadDomesticNews(rules, hidden);
   // 국내 뉴스가 샘플일 때만 샘플 보도자료를 섞는다 (실제 기사 사이에 가짜 보도자료가 끼지 않게)
   const govArticles = gov.mode === "sample" && result.mode !== "sample" ? [] : gov.articles;
-  const grouped = withGov(result, govArticles);
+  const grouped = withGov({ ...result, issues: mergePartnerDomestic(result.issues) }, govArticles);
   // 제목은 달라도 같은 사건(같은 무역 조치·같은 나라·3일 안)은 분류마다 하나만 (2026-12-07)
   const chem = [...rules.productWords, ...HOME_CHEMICAL_WORDS];
   const oneEach = (g: DomesticGroup) => ({ ...g, articles: dropSameEvent(g.articles, chem) });
@@ -278,9 +289,12 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
       .filter((a) => keepTradeArticle(a.topic, a.title, rules)) // 해상 물류 규칙이 생기기 전에 저장된 기사도 거른다
       // 중국 원문 뉴스의 빼는 말(건강·펀드 홍보 등): 규칙이 생기기 전에 저장된 기사도 거른다
       .filter((a) => a.topic !== ZH_TOPIC || !ZH_EXCLUDE_WORDS.some((w) => a.title.includes(w)))
+      .filter((a) => a.topic !== ZH_TOPIC || !isZhLocalSnowNews(a.title)) // 중국 지방 제설 작업 소식 (2026-12-11)
       .filter((a) => !a.product || active.has(a.product))
       // 품목 기사(주제 없음)는 제목에 품목 이름이나 시장 말이 있어야 한다 (요약에만 품목이 나온 수출 통제·투자 기사 빼기, 2026-12-07)
       .filter((a) => !a.product || !!a.topic || keepStoredProductArticle(a.title, enTermsOf(a.product)))
+      // 거래국 무역은 규칙으로 거른 뒤에 관세·수출 통제 주제로 옮긴다 (먼저 옮기면 다른 주제 규칙으로 걸러져 빠진다)
+      .map(showOverseasTopic)
       .sort(byNewest);
     // 제목은 달라도 같은 사건(같은 무역 조치·같은 나라 또는 같은 운하, 3일 안)은 주제·품목마다 하나만 (2026-12-07)
     const oneEach = dropSameEventByGroup(articles, [...rules.productWords, ...HOME_CHEMICAL_WORDS], (a) => `${a.topic ?? ""}|${a.product ?? ""}`);
@@ -290,7 +304,7 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
   // 샘플 해외 기사에는 미리 적어 둔 샘플 번역을 붙인다.
   const articles = await fetchOverseas(sampleNewsData, undefined, rules);
   const ko = await sampleTranslator.translate(articles.map((a) => a.title));
-  return { mode: "sample", articles: articles.map((a, i) => ({ ...a, titleKo: ko[i] ?? undefined })) };
+  return { mode: "sample", articles: articles.map((a, i) => showOverseasTopic({ ...a, titleKo: ko[i] ?? undefined })) };
 }
 
 async function loadKotra(rules: NewsRules, hidden: Set<string>): Promise<ArticleListResult> {
@@ -355,6 +369,7 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
     const lastSuccess = mine.find((r) => r.success);
     // 실패했지만 기사를 일부라도 받았으면 "일부 실패" (이미 저장된 기사뿐이라 새로 저장이 0건이어도 받기는 된 것이다)
     const savedSome = /(가져온|새로 저장) [1-9]/.test(last.note ?? "");
+    const recovers = !!lastSuccess && new Date(last.started_at).getTime() - new Date(lastSuccess.started_at).getTime() < RECOVER_HOURS * 3_600_000;
     return {
       source,
       label,
@@ -362,6 +377,7 @@ async function loadStatus(modes: Partial<Record<NewsArticle["source"], "sample" 
       at: last.started_at,
       message: friendlyError(last.error ?? ""),
       lastSuccessAt: lastSuccess?.started_at,
+      recovers,
     };
   });
 }
@@ -377,8 +393,11 @@ export async function loadArticlesForChat(): Promise<NewsArticle[]> {
   return [...(overseas.ok ? overseas.data.articles : []), ...(kotra.ok ? kotra.data.articles : [])];
 }
 
-/** 세 출처의 화면용 기사와 수집 상태, 지금 쓰는 품목 이름을 준비한다. 하나가 실패해도 나머지는 그대로 돌려준다. */
-export async function loadNewsForScreen() {
+/**
+ * 세 출처의 화면용 기사와 수집 상태, 지금 쓰는 품목 이름을 준비한다. 하나가 실패해도 나머지는 그대로 돌려준다.
+ * userEmail: 로그인한 직원. 그 직원이 스크랩한 기사만 그 직원의 뉴스 탭에서 뺀다 (스크랩은 직원마다 따로, 2026-12-10).
+ */
+export async function loadNewsForScreen(userEmail: string) {
   // 네이버 약관(서버 보관 최대 21일): 예약 실행이 멈춰도 지켜지도록 화면을 열 때도 지난 기사를 지운다. (실패해도 화면은 연다)
   await deleteOldNaverArticles().catch((e) =>
     console.warn("[news] 21일 지난 네이버 기사 지우기 실패:", e instanceof Error ? e.message : e),
@@ -386,8 +405,8 @@ export async function loadNewsForScreen() {
   await deleteExpiredHiddenArticles().catch((e) =>
     console.warn("[news] 오래된 숨김 기록 지우기 실패:", e instanceof Error ? e.message : e),
   );
-  const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(), loadHomeRanking()]);
-  // 숨긴 기사와 스크랩한 기사는 뉴스 탭·주요 소식에서 뺀다 (스크랩한 기사는 스크랩 탭에서만 본다. 2026-12-04 회사 의견)
+  const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(userEmail), loadHomeRanking()]);
+  // 숨긴 기사와 내가 스크랩한 기사는 뉴스 탭·주요 소식에서 뺀다 (스크랩한 기사는 스크랩 탭에서만 본다. 2026-12-04 회사 의견)
   const excluded = new Set([...hidden, ...scrapped]);
   const domestic = await settle(() => loadDomestic(rules, excluded));
   const overseas = await settle(() => loadOverseas(rules, excluded));
@@ -418,12 +437,13 @@ export async function loadNewsForScreen() {
 
 /**
  * 홈 화면용(public.ts): 주요 소식에 쓰는 국내·해외 기사와 수집 상태만 읽는다. (2026-12-05)
- * 뉴스 화면(loadNewsForScreen)과 같은 규칙(숨김·스크랩·꺼 둔 품목 제외)을 쓰되, 홈에 필요 없는 KOTRA 는 읽지 않고
+ * 뉴스 화면(loadNewsForScreen)과 같은 규칙(숨김·꺼 둔 품목 제외)을 쓰되, 홈에 필요 없는 KOTRA 는 읽지 않고
  * 지난 기사 지우기도 하지 않는다(뉴스 화면과 예약 실행이 한다). 국내·해외를 동시에 읽어 홈이 빨리 뜨게 한다.
  */
 export async function loadNewsForHome() {
-  const [rules, hidden, scrapped, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), scrappedLinks(), loadHomeRanking()]);
-  const excluded = new Set([...hidden, ...scrapped]);
+  // 스크랩은 직원마다 따로라(2026-12-10) 모두가 함께 보는 홈·AI 순위에서는 빼지 않는다. 숨긴 기사만 뺀다
+  const [rules, hidden, homeRanking] = await Promise.all([loadRules(), hiddenLinks(), loadHomeRanking()]);
+  const excluded = hidden;
   const [domestic, overseas] = await Promise.all([
     settle(() => loadDomestic(rules, excluded)),
     settle(() => loadOverseas(rules, excluded)),

@@ -48,7 +48,7 @@ export function LateMsgRow() {
   }
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-canvas px-4 py-2.5 text-[13px]">
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line bg-canvas px-4 py-2.5 text-body">
       <b className="text-ink">지연 안내 문자</b>
       <label className="flex items-center gap-1.5 text-ink">
         기준
@@ -67,10 +67,10 @@ export function LateMsgRow() {
         />
         분
       </label>
-      <span className="text-[12px] text-muted">
+      <span className="text-sub text-muted">
         고객에게 알려 준 도착 시각보다 이만큼 넘게 늦어지거나 약속 시간을 넘길 것 같으면, 그 배송지에 사과 문자를 1번 보내요.
       </span>
-      {msg && <span className={`text-[12px] font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-[#b42318]"}`}>{msg.text}</span>}
+      {msg && <span className={`text-sub font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-red-700"}`}>{msg.text}</span>}
     </div>
   );
 }

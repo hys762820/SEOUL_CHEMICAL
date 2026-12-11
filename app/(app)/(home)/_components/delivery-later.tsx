@@ -7,13 +7,14 @@
 // 예정 값(upcoming)은 배차 public.ts 에 아직 없어 예시 화면에서만 보인다(배차 담당에게 요청, home.md).
 
 import Link from "next/link";
-import { dateWithWeekday, daysAheadLabel, daysBetween, shortDate } from "../_lib/format";
+import { daysAheadLabel, daysBetween } from "../_lib/format";
+import { formatDate, formatDateWeekday } from "@/lib/shared/date-format";
 import type { DeliveryUpcoming } from "../_lib/preview";
 import { GoButton } from "./card";
 import { DELIVERY_COLOR as C, DELIVERY_TAG as TAG } from "./delivery-colors";
 
 /** 오늘 배차 요약 칸과 같은 바탕 */
-const SUMMARY = "grid grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3";
+const SUMMARY = "grid grid-cols-3 items-center rounded-card bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3";
 const WEEK = "일월화수목금토";
 
 /** 원형 자리(오늘 배차의 진행 원과 같은 크기 · 선): 선은 옅은 회청색만, 가운데 글자 */
@@ -23,7 +24,7 @@ function EmptyRing({ children, label }: { children: React.ReactNode; label: stri
       <svg width="72" height="72" viewBox="0 0 68 68" className="absolute inset-0" aria-hidden="true">
         <circle cx="34" cy="34" r="28" fill="none" stroke={C.track} strokeWidth="5" />
       </svg>
-      <span className="relative text-center text-[15px] leading-tight font-extrabold tracking-[-0.03em] text-brand-navy">{children}</span>
+      <span className="relative text-center text-body leading-tight font-bold tracking-[-0.03em] text-brand-navy">{children}</span>
     </span>
   );
 }
@@ -36,14 +37,14 @@ function Line({ dot, label, value, valueClass = "text-ink" }: { dot: string; lab
         <span className="size-1.5 rounded-full" style={{ background: dot }} aria-hidden />
         {label}
       </dt>
-      <dd className={`text-right font-extrabold tabular-nums ${valueClass}`}>{value}</dd>
+      <dd className={`text-right font-bold tabular-nums ${valueClass}`}>{value}</dd>
     </>
   );
 }
 
 /** 상태 알약(기사별 진행의 표시와 같은 모양) */
 function Pill({ label, cls }: { label: string; cls: string }) {
-  return <span className={`inline-flex h-5 flex-none items-center rounded-full px-1.5 text-[10.5px] font-bold whitespace-nowrap ${cls}`}>{label}</span>;
+  return <span className={`inline-flex h-5 flex-none items-center rounded-full px-1.5 text-tag font-bold whitespace-nowrap ${cls}`}>{label}</span>;
 }
 
 const ahead = (today: string, date: string) => {
@@ -62,14 +63,14 @@ export function UpcomingDeliveries({ today, upcoming, href }: { today: string; u
           <EmptyRing label={`다음 배차 ${daysAheadLabel(today, next.date)}`}>{ahead(today, next.date)}</EmptyRing>
         </div>
         <Link href={href} className="group flex flex-col items-center justify-center self-stretch border-x border-[#dde4ef] px-2 outline-none focus-visible:ring-2 focus-visible:ring-brand-sky">
-          <span className="text-[12px] font-semibold text-muted">다음 배차</span>
-          <span className="mt-1 leading-none font-extrabold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
-            <span className="text-[28px]">{shortDate(next.date)}</span>
-            <span className="ml-1 text-[14px] font-bold text-faint">({WEEK[new Date(`${next.date}T00:00:00Z`).getUTCDay()]})</span>
+          <span className="text-sub font-semibold text-muted">다음 배차</span>
+          <span className="mt-1 leading-none font-bold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
+            <span className="text-num whitespace-nowrap">{formatDate(next.date)}</span>
+            <span className="ml-1 text-body font-bold text-faint">({WEEK[new Date(`${next.date}T00:00:00Z`).getUTCDay()]})</span>
           </span>
-          <span className="mt-1.5 text-[11px] text-faint">오늘은 배차 없음</span>
+          <span className="mt-1.5 text-tag text-faint">오늘은 배차 없음</span>
         </Link>
-        <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-3.5 gap-y-0.5 text-[11.5px]">
+        <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-3.5 gap-y-0.5 text-sub">
           <Line dot="#9aa6bb" label="운행" value={`${next.routes}회`} />
           <Line dot={C.done} label="배송지" value={`${next.stops}곳`} />
           <Line dot="#f0a43a" label="미전달" value={`${next.unsent}회`} valueClass={next.unsent > 0 ? "text-[#a86200]" : "text-faint"} />
@@ -78,32 +79,32 @@ export function UpcomingDeliveries({ today, upcoming, href }: { today: string; u
 
       {/* 그 뒤 예정(다음 배차는 위 칸에만, 같은 값을 두 번 보이지 않게). '기사별 진행'과 같은 제목 · 줄 모양 */}
       <div className="mt-3 flex min-h-0 flex-col border-t border-line-soft pt-3">
-        <p className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-faint">
+        <p className="mb-1.5 flex items-center justify-between text-sub font-semibold text-faint">
           그 뒤 예정
           <span className="font-normal tabular-nums">{rest.length}일</span>
         </p>
         {rest.length === 0 ? (
-          <p className="rounded-xl bg-[#f6f8fb] px-3 py-2.5 text-[12px] text-muted">그 뒤로 예정된 배차는 없습니다.</p>
+          <p className="rounded-card bg-[#f6f8fb] px-3 py-2.5 text-sub text-muted">그 뒤로 예정된 배차는 없습니다.</p>
         ) : (
           <ul className="flex min-h-0 flex-col gap-2 overflow-y-auto [scrollbar-width:thin]">
             {rest.map((u) => (
               <li key={u.date}>
                 <Link
                   href={href}
-                  className="group flex items-center gap-2.5 rounded-xl border border-line-soft bg-white px-2.5 py-2 transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
+                  className="group flex items-center gap-2.5 rounded-card border border-line-soft bg-white px-2.5 py-2 transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
                 >
-                  <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-[12.5px] font-extrabold text-brand-navy tabular-nums" aria-hidden="true">
+                  <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-body font-bold text-brand-navy tabular-nums" aria-hidden="true">
                     {Number(u.date.slice(8, 10))}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                      <span className="flex-none text-[13.5px] font-bold text-ink tabular-nums group-hover:text-brand-navy">{dateWithWeekday(u.date)}</span>
-                      <span className="rounded bg-[#eef1f8] px-1 text-[11px] font-bold text-brand-navy">{ahead(today, u.date)}</span>
+                      <span className="flex-none text-body font-bold text-ink tabular-nums group-hover:text-brand-navy">{formatDateWeekday(u.date)}</span>
+                      <span className="rounded bg-[#eef1f8] px-1 text-tag font-bold text-brand-navy">{ahead(today, u.date)}</span>
                       <span className="ml-auto">
                         <Pill label={u.unsent > 0 ? `미전달 ${u.unsent}` : "모두 전달"} cls={u.unsent > 0 ? TAG.unsent : TAG.done} />
                       </span>
                     </span>
-                    <span className="mt-0.5 block text-[12px] text-faint tabular-nums">
+                    <span className="mt-0.5 block text-sub text-faint tabular-nums">
                       {u.routes}회 운행 · {u.stops}곳
                     </span>
                   </span>
@@ -136,13 +137,13 @@ function TruckIcon({ size = 30 }: { size?: number }) {
  */
 export function NoDelivery({ href, known }: { href: string; known: boolean }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line px-6 py-10 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-line px-6 py-10 text-center">
       <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f1f4f9] text-[#9aa4ba]">
         <TruckIcon />
       </span>
       <div>
-        <p className="text-[15px] font-bold text-ink">{known ? "예정된 배차가 없습니다" : "오늘은 배차가 없습니다"}</p>
-        <p className="mt-1 text-[12.5px] leading-relaxed break-keep text-faint">
+        <p className="text-body font-bold text-ink">{known ? "예정된 배차가 없습니다" : "오늘은 배차가 없습니다"}</p>
+        <p className="mt-1 text-sub leading-relaxed break-keep text-faint">
           {known ? "접수한 건을 배차하면 이곳에서 오늘 배송 진행을 볼 수 있습니다." : "이후 예정된 배차는 배차 화면에서 확인할 수 있습니다."}
         </p>
       </div>
