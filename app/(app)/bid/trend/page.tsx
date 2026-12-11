@@ -148,9 +148,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </HelpTip>
             </span>
           )}
+          {/* 기간 단추와 날짜 고르기는 한 묶음으로 오른쪽에 붙인다. */}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
           <Segmented label="기간" options={PERIODS.map((p) => ({ label: p.label, href: href({ period: p.value }), active: !custom && p.value === period.value }))} />
           {/* 날짜로 직접 고르기. 지금 거른 조건은 숨은 칸으로 그대로 넘긴다. */}
-          <form action="/bid/trend" className={`ml-auto flex h-8 items-center gap-1 rounded-md border px-1.5 ${custom ? "border-brand-navy bg-brand-sky-pale" : "border-line bg-white"}`}>
+          <form action="/bid/trend" className={`flex h-8 items-center gap-1 rounded-md border px-1.5 ${custom ? "border-brand-navy bg-brand-sky-pale" : "border-line bg-white"}`}>
             {item && <input type="hidden" name="item" value={item.id} />}
             <input type="hidden" name="method" value={method.value} />
             {floor.value !== "all" && <input type="hidden" name="floor" value={floor.value} />}
@@ -162,6 +164,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               적용
             </button>
           </form>
+          </div>
         </div>
 
         <p className="mb-4 text-body text-ink">
