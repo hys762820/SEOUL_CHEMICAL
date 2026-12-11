@@ -4,14 +4,22 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 /**
  * PDF의 몇 쪽을 작은 그림으로 보여 주고, 누르면 화면 가운데에 크게 띄운다(뒤는 어둡게).
- * 제목 줄의 'PDF 원문 전체 미리보기'는 같은 창에 PDF의 모든 쪽을 띄운다(브라우저 새 창으로 넘어가지 않는다).
+ * 제목 줄의 'PDF 원문 전체 미리보기'는 같은 창에 PDF의 모든 쪽을 1쪽부터 띄운다(브라우저 새 창으로 넘어가지 않는다).
  * 그림은 브라우저에서 PDF를 받아 그린다(unpdf). 서버에는 그림 그리는 도구가 없어도 된다.
  * 큰 그림에서 ←·→ 로 쪽을 넘기고, Esc나 바깥을 누르면 닫는다.
- * 전체를 열면 지금 보는 쪽을 먼저 그리고, 나머지 쪽도 차례로 모두 그려 둔다.
+ * 빨리 보이게 하려고 작은 그림은 작게(SMALL_WIDTH) 먼저 그리고, 큰 그림(BIG_WIDTH)은 그 뒤에 그려 둔다.
+ * 그리는 차례: 지금 크게 보는 쪽 → 작은 그림 → (전체를 열었으면) 모든 쪽의 작은 그림 → 작은 그림 쪽의 큰 그림 → 나머지 쪽의 큰 그림.
+ * 크게 띄운 창 왼쪽에는 넘겨 볼 모든 쪽의 작은 그림을 세로로 늘어놓아, 눌러서 그 쪽으로 바로 간다.
+ * 큰 그림이 아직 없으면 작은 그림을 늘려 먼저 보여 준다.
  */
 
-/** 그림의 너비(px). 크게 띄울 때도 이 그림을 쓴다. */
-const RENDER_WIDTH = 1400;
+/** 작은 그림의 너비(px). 화면에는 104px로 보이니 선명한 화면에서도 깨지지 않을 만큼만 그린다. */
+const SMALL_WIDTH = 260;
+/** 크게 띄울 그림의 너비(px) */
+const BIG_WIDTH = 1400;
+
+type Size = "small" | "big";
+const keyOf = (page: number, size: Size) => `${page}:${size}`;
 
 type Doc = Awaited<ReturnType<typeof import("unpdf")["getDocumentProxy"]>>;
 /** 크게 띄운 창: 넘겨 볼 쪽 번호들과 그중 지금 보는 자리 */
@@ -20,31 +28,30 @@ type Viewer = { pages: number[]; index: number; full: boolean };
 export function PdfPagePreview({
   src,
   pages,
-  startPage,
   fileName,
   header,
 }: {
   src: string;
   /** 작은 그림으로 보여 줄 쪽. 비어 있으면 작은 그림 없이 전체 미리보기 단추만 둔다. */
   pages: number[];
-  /** 전체 미리보기를 열 때 처음 보여 줄 쪽 */
-  startPage: number;
   fileName: string;
   /** 제목. 그 오른쪽에 전체 미리보기 단추를 붙인다. */
   header: ReactNode;
 }) {
-  // 그린 그림(쪽 번호 → data URL). 화면은 이 값을, 그리는 차례는 아래 drawn(같은 내용)을 본다.
-  const [images, setImages] = useState<Record<number, string>>({});
+  // 그린 그림('쪽:크기' → data URL). 화면은 이 값을, 그리는 차례는 아래 drawn(같은 내용)을 본다.
+  const [images, setImages] = useState<Record<string, string>>({});
   const [failed, setFailed] = useState(false);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   // 크게 띄운 그림을 다시 누르면 너비에 맞춰 더 키우고 위아래로 스크롤한다.
   const [zoom, setZoom] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
 
-  // 그린 쪽, 그릴 차례, 먼저 그릴 쪽. 그리기는 한 번에 한 쪽씩 한다.
-  const drawn = useRef(new Map<number, string>());
-  const queue = useRef<number[]>([]);
+  // 그린 그림, 작은 그림 쪽, 전체 쪽, 먼저 그릴 쪽. 그리기는 한 번에 하나씩 한다.
+  const drawn = useRef(new Set<string>());
+  const thumbPages = useRef<number[]>([]);
+  const fullPages = useRef<number[]>([]);
   const first = useRef<number | null>(null);
   const running = useRef(false);
   const alive = useRef(true);
@@ -69,12 +76,20 @@ export function PdfPagePreview({
       const pdf = await loadDoc();
       const { renderPageAsImage } = await import("unpdf");
       while (alive.current) {
-        const missing = (page: number) => page >= 1 && page <= pdf.numPages && !drawn.current.has(page);
-        const next = first.current !== null && missing(first.current) ? first.current : queue.current.find(missing);
-        if (next === undefined) break;
-        const image = await renderPageAsImage(pdf, next, { width: RENDER_WIDTH, format: "jpeg", quality: 0.85, toDataURL: true });
-        drawn.current.set(next, image);
-        if (alive.current) setImages((old) => ({ ...old, [next]: image }));
+        const order: [number, Size][] = [
+          ...(first.current !== null ? [[first.current, "big"] as [number, Size]] : []),
+          ...thumbPages.current.map((page): [number, Size] => [page, "small"]),
+          ...fullPages.current.map((page): [number, Size] => [page, "small"]),
+          ...thumbPages.current.map((page): [number, Size] => [page, "big"]),
+          ...fullPages.current.map((page): [number, Size] => [page, "big"]),
+        ];
+        const next = order.find(([page, size]) => page >= 1 && page <= pdf.numPages && !drawn.current.has(keyOf(page, size)));
+        if (!next) break;
+        const [page, size] = next;
+        const key = keyOf(page, size);
+        const image = await renderPageAsImage(pdf, page, { width: size === "small" ? SMALL_WIDTH : BIG_WIDTH, format: "jpeg", quality: 0.85, toDataURL: true });
+        drawn.current.add(key);
+        if (alive.current) setImages((old) => ({ ...old, [key]: image }));
       }
     } catch {
       if (alive.current) setFailed(true);
@@ -87,7 +102,7 @@ export function PdfPagePreview({
   useEffect(() => {
     alive.current = true;
     if (pageKey) {
-      queue.current = pageKey.split(",").map(Number);
+      thumbPages.current = pageKey.split(",").map(Number);
       void pump();
     }
     return () => {
@@ -100,15 +115,18 @@ export function PdfPagePreview({
     else if (!dialog.current?.open) dialog.current?.showModal();
   }, [viewer]);
 
-  // 지금 보는 쪽을 먼저 그린다.
+  // 지금 보는 쪽을 먼저 그리고, 왼쪽 쪽 목록에서 그 쪽이 보이게 굴린다.
   const current = viewer ? viewer.pages[viewer.index] : null;
   useEffect(() => {
     first.current = current;
     if (current !== null) void pump();
+    strip.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [current, pump]);
 
-  const thumbs = pages.filter((page) => images[page]);
-  const thumbsDone = pageCount !== null && pages.every((page) => page > pageCount || images[page]);
+  const small = (page: number) => images[keyOf(page, "small")];
+  const big = (page: number) => images[keyOf(page, "big")];
+  const thumbs = pages.filter((page) => small(page));
+  const thumbsDone = pageCount !== null && pages.every((page) => page > pageCount || small(page));
 
   const openThumb = (page: number) => {
     setZoom(false);
@@ -119,21 +137,26 @@ export function PdfPagePreview({
     try {
       const pdf = await loadDoc();
       const all = Array.from({ length: pdf.numPages }, (_, i) => i + 1);
-      // 작은 그림 쪽을 먼저 마치고, 나머지 쪽을 앞에서부터 모두 그린다.
-      queue.current = [...new Set([...queue.current, ...all])];
-      setViewer({ pages: all, index: Math.min(all.length, Math.max(1, startPage)) - 1, full: true });
+      // 지금 보는 쪽 다음으로 작은 그림을 마치고, 나머지 쪽의 큰 그림을 앞에서부터 모두 그린다.
+      fullPages.current = all;
+      setViewer({ pages: all, index: 0, full: true });
       void pump();
     } catch {
       setFailed(true);
     }
+  };
+  const jump = (index: number) => {
+    setZoom(false);
+    setViewer((view) => (view === null ? null : { ...view, index }));
   };
   const move = (step: number) => {
     setZoom(false);
     setViewer((view) => (view === null ? null : { ...view, index: Math.min(view.pages.length - 1, Math.max(0, view.index + step)) }));
   };
 
-  const shownSrc = current === null ? undefined : images[current];
-  const allDrawn = viewer?.full ? viewer.pages.filter((page) => images[page]).length : 0;
+  const shownBig = current === null ? undefined : big(current);
+  const shownSrc = current === null ? undefined : (shownBig ?? small(current));
+  const allDrawn = viewer?.full ? viewer.pages.filter((page) => big(page)).length : 0;
   const pageLink = `${src}${current ? `#page=${current}` : ""}`;
 
   return (
@@ -169,7 +192,7 @@ export function PdfPagePreview({
                   className="group block w-[104px] overflow-hidden rounded-md border border-line bg-white text-left hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-brand-navy"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- 브라우저에서 그린 그림(data URL)이라 next/image 를 쓸 수 없다 */}
-                  <img src={images[page]} alt="" className="block w-full" />
+                  <img src={small(page)} alt="" className="block w-full" />
                   <span className="block border-t border-line-soft px-1.5 py-0.5 text-center text-sub font-bold text-muted group-hover:text-brand-navy">{page}쪽</span>
                 </button>
               </li>
@@ -200,6 +223,7 @@ export function PdfPagePreview({
               <span className="font-bold">
                 {fileName} · {current}쪽{viewer.pages.length > 1 ? ` (${viewer.index + 1}/${viewer.pages.length})` : ""}
                 <span className="ml-2 font-normal text-white/70">
+                  {shownSrc && !shownBig ? "선명하게 그리는 중 · " : ""}
                   {viewer.full && allDrawn < viewer.pages.length ? `모든 쪽 그리는 중 ${allDrawn}/${viewer.pages.length} · ` : ""}
                   그림을 누르면 {zoom ? "화면에 맞춥니다" : "더 크게 봅니다"}
                 </span>
@@ -228,7 +252,31 @@ export function PdfPagePreview({
                 </button>
               </span>
             </div>
-            <div className="max-h-[calc(100vh-80px)] max-w-[94vw] overflow-auto rounded">
+            <div className="flex items-start gap-3">
+            {viewer.pages.length > 1 && (
+              // 스크롤바 자리를 늘 비워 둔다. 마우스를 올릴 때만 스크롤바가 생기며 작은 그림이 줄어드는 것을 막는다.
+              <div ref={strip} aria-label="쪽 목록" className="max-h-[calc(100vh-80px)] w-[104px] flex-none space-y-2 overflow-y-auto pr-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
+                {viewer.pages.map((page, index) => (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => jump(index)}
+                    aria-current={index === viewer.index ? "page" : undefined}
+                    aria-label={`${page}쪽 보기`}
+                    className={`block w-full overflow-hidden rounded border-2 bg-white text-left ${index === viewer.index ? "border-brand-sky" : "border-transparent opacity-70 hover:opacity-100"}`}
+                  >
+                    {small(page) ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- 브라우저에서 그린 그림(data URL)이라 next/image 를 쓸 수 없다
+                      <img src={small(page)} alt="" className="block w-full" />
+                    ) : (
+                      <span className="block aspect-[1/1.414] w-full bg-line-soft" />
+                    )}
+                    <span className="block border-t border-line-soft py-0.5 text-center text-sub font-bold text-muted">{page}쪽</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className={`max-h-[calc(100vh-80px)] overflow-auto rounded ${viewer.pages.length > 1 ? "max-w-[calc(94vw-116px)]" : "max-w-[94vw]"}`}>
               {shownSrc ? (
                 // eslint-disable-next-line @next/next/no-img-element -- 브라우저에서 그린 그림(data URL)이라 next/image 를 쓸 수 없다
                 <img
@@ -236,11 +284,13 @@ export function PdfPagePreview({
                   alt={`${fileName} ${current}쪽`}
                   title={zoom ? "누르면 화면에 맞춥니다" : "누르면 크게 봅니다"}
                   onClick={() => setZoom((value) => !value)}
-                  className={`block bg-white shadow-2xl ${zoom ? "w-[min(94vw,1200px)] max-w-none cursor-zoom-out" : "max-h-[calc(100vh-80px)] w-auto max-w-[94vw] cursor-zoom-in"}`}
+                  // 큰 그림이 오기 전 작은 그림은 화면 높이에 맞춰 늘려 보여 준다.
+                  className={`block bg-white shadow-2xl ${zoom ? "w-[min(calc(94vw-116px),1200px)] max-w-none cursor-zoom-out" : `${shownBig ? "" : "h-[calc(100vh-80px)] "}max-h-[calc(100vh-80px)] w-auto max-w-full cursor-zoom-in`}`}
                 />
               ) : (
-                <div className="flex h-[min(70vh,800px)] w-[min(94vw,560px)] items-center justify-center rounded bg-white text-body text-muted">{current}쪽을 그리는 중…</div>
+                <div className="flex h-[min(70vh,800px)] w-[min(70vw,560px)] items-center justify-center rounded bg-white text-body text-muted">{current}쪽을 그리는 중…</div>
               )}
+            </div>
             </div>
           </div>
         )}
