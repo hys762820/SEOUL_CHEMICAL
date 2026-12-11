@@ -2,7 +2,8 @@ import { createHmac, randomBytes } from "node:crypto";
 import type { SmsProvider, SmsResult } from "./types";
 
 // 솔라피 문자 발송 (https://solapi.com). 인증: HMAC-SHA256(secret, date + salt).
-// 솔라피 API 키에는 허용 IP가 필요하다: 내 컴퓨터는 IP, 배포(Vercel)는 클라우드 리전 대역(AWS, Vercel 함수 지역과 같게).
+// 솔라피 API 키에는 허용 IP가 필요하다. 문자는 직접 등록한 고정 IP에서만 보낼 수 있다 (클라우드 리전 대역은 문자에 안 됨, 2026-12-11 확인).
+// 그래서 배포(Vercel)에서는 문자 중계(relay.ts · sms-relay.mjs)를 거친다.
 // 발신번호는 솔라피 콘솔에 미리 등록한 번호만 쓸 수 있다.
 
 const URL = "https://api.solapi.com/messages/v4/send-many/detail";
