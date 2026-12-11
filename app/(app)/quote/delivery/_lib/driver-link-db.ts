@@ -5,6 +5,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSender, realSendEnabled } from "@/lib/adapters/sender";
+import { getSmsProvider } from "../_adapters/sms";
 import { getTmapKey } from "../_adapters/route";
 import { tmapTruckLeg, truckSpecOf } from "../_adapters/route/tmap";
 import { coordOf } from "./driver-geo";
@@ -220,10 +221,22 @@ export async function loadLink(token: string): Promise<Loaded | null> {
 
 // ── 문자 ──
 
-/** 문자 한 건 보내기. REAL_SEND_ENABLED 가 true 가 아니면 보내지 않고 모의 발송으로 기록만 한다 */
-async function deliver(to: string | null, subject: string, text: string): Promise<{ channel: "mock" | "talk"; ok: boolean; result: string }> {
-  if (!realSendEnabled()) return { channel: "mock", ok: true, result: to ? "모의 발송 (실제 발송 미구현)" : "받는 번호 없음 · 모의 발송" };
+/**
+ * 문자 한 건 보내기. REAL_SEND_ENABLED 가 true 가 아니면 보내지 않고 모의 발송으로 기록만 한다.
+ * true 이고 솔라피 키가 있으면 문자(솔라피, 2026-12-11), 없으면 공용 발송(알림톡 자리, 아직 미연동).
+ */
+async function deliver(to: string | null, subject: string, text: string): Promise<{ channel: "mock" | "sms" | "talk"; ok: boolean; result: string }> {
+  if (!realSendEnabled()) return { channel: "mock", ok: true, result: to ? "모의 발송" : "받는 번호 없음 · 모의 발송" };
   if (!to) return { channel: "mock", ok: false, result: "받는 번호 없음" };
+  const sms = getSmsProvider();
+  if (sms) {
+    try {
+      const r = await sms.send(to.replace(/\D/g, ""), text, subject);
+      return { channel: "sms", ok: r.ok, result: r.ok ? "보냄" : r.detail };
+    } catch (e) {
+      return { channel: "sms", ok: false, result: e instanceof Error ? e.message : String(e) };
+    }
+  }
   try {
     const r = await getSender().send({ channel: "talk", to: [to], subject, body: text });
     return { channel: "talk", ok: r.ok > 0 && r.fail === 0, result: r.fail ? "발송 실패" : "보냄" };
