@@ -89,20 +89,20 @@ export function releaseOrderHtml(opts: {
   <style>
     body{font-family:"Malgun Gothic",sans-serif;color:#111;margin:24px;font-size:12px}
     section{page-break-after:always;margin:0 auto 40px;max-width:720px}
-    h1{font-size:22px;text-align:center;margin:0 0 8px;letter-spacing:2px}
+    h1{font-size:20px;text-align:center;margin:0 0 4px;letter-spacing:2px}
     /* 여백 0 이면 크롬이 날짜·주소(머리글·바닥글)를 찍지 않는다. 여백은 장마다 section 안쪽으로 */
     @page{size:A4;margin:0}
-    table{border-collapse:collapse;table-layout:fixed;margin-bottom:6px}
-    th,td{border:1px solid #333;padding:3px 6px;height:16px;word-break:keep-all;overflow-wrap:anywhere}
+    table{border-collapse:collapse;table-layout:fixed;margin-bottom:4px}
+    th,td{border:1px solid #333;padding:2px 6px;height:15px;word-break:keep-all;overflow-wrap:anywhere}
     th{background:#eee;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .copy{margin-bottom:4px}.sup{margin:2px 0 4px}.big{font-size:15px;font-weight:bold;margin-left:6px}
+    .copy{margin-bottom:2px}.sup{margin:0 0 3px}.big{font-size:15px;font-weight:bold;margin-left:6px}
     .kv{width:210px}.to{width:76%;border:2px solid #111}.items{width:100%;border:2px solid #111}
     .c{text-align:center}.s{font-size:11px;color:#333}
-    .cut{border-top:1px dashed #666;text-align:center;color:#a33;font-size:10px;margin:6px 0}
-    .car{width:100%;border:2px solid #111}.car th{text-align:left}.plate{font-size:18px;font-weight:bold;height:34px}
+    .cut{border-top:1px dashed #666;text-align:center;color:#a33;font-size:10px;margin:4px 0}
+    .car{width:100%;border:2px solid #111}.car th{text-align:left}.plate{font-size:18px;font-weight:bold;height:28px}
     .trip{color:#666;font-size:10.5px;margin:2px 0 0}
     .note{color:#a00;margin-bottom:12px}
-    @media print{.note{display:none}body{margin:0}section{padding:10mm 12mm;margin:0 auto}}
+    @media print{.note{display:none}body{margin:0}section{padding:8mm 12mm;margin:0 auto;break-inside:avoid}}
   </style></head><body>
   ${opts.mail ? "" : `<p class="note">인쇄 창에서 팩스 프린터를 고르면 팩스로 보낼 수 있어요. 견적 한 건이 한 장이에요 (같은 명세표 3장 + 차량번호).</p>`}
   ${pages.join("")}

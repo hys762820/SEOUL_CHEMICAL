@@ -93,12 +93,28 @@ export async function dispatchStatusExcel(keys: string[], sample = false): Promi
   }
 }
 
-/** 관리자 모드 · 배송 완료: 배송지 하나의 도착지 사진 (잠깐 쓰는 주소) */
-export async function loadStopPhotos(token: string, seq: number): Promise<{ ok: true; photos: { url: string; at: number; kind: string }[] } | { ok: false; error: string }> {
+/**
+ * 관리자 모드 · 배송 완료: 배송지 하나의 도착지 사진 (잠깐 쓰는 주소).
+ * lines: 사진 아래 띄울 글자 (어디 · 주소 · 날짜 시각 · 기사님). 사진 파일에는 넣지 않아서 내려받으면 사진만 (2026-12-11)
+ */
+export async function loadStopPhotos(token: string, seq: number): Promise<{ ok: true; photos: { url: string; at: number; kind: string; lines: string[] }[] } | { ok: false; error: string }> {
   await requireAllowedUser();
   if (!TOKEN_RE.test(token) || !Number.isInteger(seq)) return { ok: false, error: "잘못된 입력입니다." };
   try {
-    return { ok: true, photos: await photosOf(token, seq, true) };
+    const [photos, l] = await Promise.all([photosOf(token, seq, true), loadLink(token)]);
+    const when = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    const at = (ms: number) => {
+      const p = Object.fromEntries(when.formatToParts(ms).map((x) => [x.type, x.value]));
+      return `${p.month}/${p.day} ${p.hour}:${p.minute}`;
+    };
+    return {
+      ok: true,
+      photos: photos.map((p) => {
+        const st = l?.route.stops.find((s) => s.seq === p.seq);
+        const head = p.seq === 0 ? ["계근표", l?.route.depotName ?? ""] : [st?.apt ?? "", st?.addr ?? ""];
+        return { url: p.url, at: p.at, kind: p.kind, lines: [...head, `${at(p.at)} · ${p.driver} 기사님`].filter(Boolean) };
+      }),
+    };
   } catch (e) {
     return fail(e);
   }

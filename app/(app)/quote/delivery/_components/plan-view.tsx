@@ -146,7 +146,7 @@ export function PlanView({
   // 노선이 실제로 가는 지역 (예: 시흥·남동)
   const areaOfTrip = (t: { stops: { stopId: string }[]; regionId: string }) =>
     areaLabel(t.stops.map((x) => stopById[x.stopId]?.address ?? "")) || (REGION_BY_ID[t.regionId]?.name ?? "");
-  const soloStops = new Set(plan.trips.filter((t) => t.solo).flatMap((t) => t.stops.map((x) => x.stopId)));
+  const soloStops = new Set(plan.trips.filter((t) => t.solo && t.solo !== "관공서").flatMap((t) => t.stops.map((x) => x.stopId)));
   const govStops = new Set(plan.trips.filter((t) => t.solo === "관공서").flatMap((t) => t.stops.map((x) => x.stopId)));
   // 배송 합계 칸은 하루 전체 (확정한 운행 포함, 2026-12-10). 아래 추천 · 배정은 확정 안 한 것만
   const lockedTrips = Object.values(plan.locked).flatMap((g) => g.trips);
@@ -156,7 +156,7 @@ export function PlanView({
   const dayKg = plan.totalKg + lockedTrips.reduce((n, t) => n + t.loadKg, 0);
   // 확정 운행은 저장할 때 독차 표시가 없을 수 있어 들어간 곳으로 다시 본다
   const lockedSolo = lockedTrips.map((t) => ({ t, solo: soloOfTrip(t, stopById) }));
-  const daySolo = new Set([...soloStops, ...lockedSolo.filter((x) => x.solo).flatMap((x) => x.t.stops.map((y) => y.stopId))]);
+  const daySolo = new Set([...soloStops, ...lockedSolo.filter((x) => x.solo && x.solo !== "관공서").flatMap((x) => x.t.stops.map((y) => y.stopId))]);
   const dayGov = new Set([...govStops, ...lockedSolo.filter((x) => x.solo === "관공서").flatMap((x) => x.t.stops.map((y) => y.stopId))]);
   const bigOn = active.filter((d) => isBigTruck(d.capacityKg));
   const assignedKg = plan.trips.filter((t) => pv.byTrip[t.id]).reduce((s, t) => s + t.loadKg, 0);
