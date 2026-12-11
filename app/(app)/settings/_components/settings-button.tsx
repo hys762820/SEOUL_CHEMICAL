@@ -2,14 +2,17 @@
 
 // 화면 왼쪽 아래 톱니바퀴 버튼과 '환경설정' 팝업.
 // 뉴스·규제·입찰의 품목과 키워드를 주제별로 켜고 끄고, 품목·키워드를 추가하고 지운다(각 탭의 품목 관리와 같은 값).
-// 지금은 환경설정 표(settings_toggles)에만 저장하고 각 탭의 수집·화면에는 아직 반영하지 않는다(PM 승인 뒤 연동).
+// 뉴스·입찰은 환경설정 표(settings_toggles)에만 저장하고 각 탭의 수집·화면에는 아직 반영하지 않는다(PM 승인 뒤 연동).
 // 각 탭의 지금 값과 다르면 '탭과 다름', 환경설정에서 추가한 것은 '더함'으로 보인다.
+// 규제는 2026-12-11(규제 110단계, minji 허락)부터 연동: 품목 켜기 = 알림 받기, 품목 추가는 규제 탭과 같은 조회·미리보기(regulation-add-panel.tsx),
+// 추가 품목은 '품목 빼기', HS코드는 보기 전용(규제 탭이 지금 조회하는 10자리).
 
 import { useMemo, useState, useTransition } from "react";
 import { smallButtonClass, smallPrimaryButtonClass } from "../../quote/_components/fields";
 import { GearIcon, Modal } from "../../quote/_components/modal";
 import { addItemAction, addKeywordAction, loadSettingsAction, removeAddedAction, searchBidAction, setToggleAction } from "../_lib/actions";
-import { KEYWORD_LABEL, TOPICS, TOPIC_KINDS, type BidCandidate, type ItemRow, type KeywordKind, type NewItem, type Topic, type TopicData } from "../_lib/types";
+import { RegulationAddPanel } from "./regulation-add-panel";
+import { KEYWORD_LABEL, READONLY_KINDS, TOPICS, TOPIC_KINDS, type BidCandidate, type ItemRow, type KeywordKind, type NewItem, type Topic, type TopicData } from "../_lib/types";
 
 const smallInputClass =
   "h-8 min-w-0 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink outline-none placeholder:text-faint focus:border-brand-sky";
@@ -193,7 +196,12 @@ export function SettingsButton({ compact = false }: { compact?: boolean }) {
         </div>
 
         <div id="settings-panel" role="tabpanel" aria-label={`${meta.label} 품목과 키워드`}>
-          {adding && <AddPanel key={topic} topic={topic} have={current?.items ?? []} onAdd={(input) => change(() => addItemAction(input))} />}
+          {adding &&
+            (topic === "regulation" ? (
+              <RegulationAddPanel key={topic} onSaved={reload} />
+            ) : (
+              <AddPanel key={topic} topic={topic} have={current?.items ?? []} onAdd={(input) => change(() => addItemAction(input))} />
+            ))}
 
           {message && (
             <p role="alert" className="mt-2 text-[12.5px] font-semibold text-red-700">
@@ -309,6 +317,7 @@ function ItemBlock({
         >
           <span className={`min-w-0 truncate font-semibold group-hover:text-brand-navy ${item.enabled ? "text-ink" : "text-faint"}`}>{item.name}</span>
           {item.added && <Badge title="환경설정에서 추가한 품목입니다. 연동하면 각 탭에 생깁니다.">더함</Badge>}
+          {item.removable && <Badge title="기본 품목이 아니라 추가한 품목입니다. 뺄 수 있습니다.">추가 품목</Badge>}
           {changed && <Badge title="각 탭의 지금 설정과 다릅니다. 연동하면 이 값으로 바뀝니다.">탭과 다름</Badge>}
           <span className={`ml-auto flex flex-none items-center gap-1 text-[12.5px] font-semibold whitespace-nowrap ${open ? "text-brand-navy" : "text-muted"}`}>
             {hasKeywords && `키워드 ${item.keywords.filter((k) => k.enabled).length}/${item.keywords.length}`}
@@ -340,6 +349,8 @@ function ItemDetail({
   onRemove: (kind: KeywordKind | "", keyword: string) => Promise<string>;
 }) {
   const [error, setError] = useState("");
+  /** 추가 품목 빼기는 한 번 더 묻는다(규제 탭 [빼기]와 같게) */
+  const [confirming, setConfirming] = useState(false);
   const kinds = TOPIC_KINDS[topic];
   return (
     // 위아래 두 카드(정보 표, 키워드)를 같은 너비로 두고, 좌우 여백은 품목 줄과 같게 양쪽 16px.
@@ -383,7 +394,36 @@ function ItemDetail({
         </div>
       )}
 
-      {(item.added || error) && (
+      {item.removable && (
+        // 규제 추가 품목: 빼면 규제 매일 확인·알림에서 빠진다(기본 28종은 뺄 수 없음). 빨간색 없이 한 번 더 묻는다
+        <div className="flex items-center gap-2">
+          {error && <p className="text-[12px] font-semibold text-brand-navy">{error}</p>}
+          {confirming ? (
+            <span className="ml-auto flex items-center gap-1.5 text-[12px] text-ink">
+              {item.name}을(를) 뺄까요? 매일 확인과 알림에서 빠집니다.
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirming(false);
+                  void onRemove("", "").then(setError);
+                }}
+                className="cursor-pointer rounded-md bg-brand-navy px-2 py-0.5 font-semibold text-white"
+              >
+                빼기
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} className="cursor-pointer rounded-md px-2 py-0.5 font-semibold text-muted hover:bg-[#eaeef5]">
+                취소
+              </button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setConfirming(true)} className="ml-auto cursor-pointer rounded-md px-2 py-0.5 text-[12px] font-semibold text-muted hover:bg-[#eaeef5] hover:text-brand-navy">
+              품목 빼기
+            </button>
+          )}
+        </div>
+      )}
+
+      {(item.added || (error && !item.removable)) && (
         <div className="flex items-center gap-2">
           {error && <p className="text-[12px] font-semibold text-red-700">{error}</p>}
           {item.added && (
@@ -479,7 +519,14 @@ function KeywordLine({
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1">
           {words.length === 0 && !addable && <span className="pt-[3px] text-[12px] text-faint">없음</span>}
-          {words.map((k) => (
+          {READONLY_KINDS.includes(kind) &&
+            words.map((k) => (
+              // 보기 전용(규제 HS코드): 누르지 않고 이름만(설명은 마우스를 올리면)
+              <span key={k.keyword} title={k.label || undefined} className={`inline-flex h-6 max-w-full items-center rounded-md border px-2 text-[12px] tabular-nums ${CHIP_COLOR[kind]}`}>
+                {k.keyword}
+              </span>
+            ))}
+          {!READONLY_KINDS.includes(kind) && words.map((k) => (
             <span
               key={k.keyword}
               className={`inline-flex h-6 max-w-full items-center rounded-md border text-[12px] ${k.enabled ? CHIP_COLOR[kind] : "border-line bg-white text-faint"}`}

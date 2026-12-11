@@ -3,6 +3,7 @@
 // 시행 상태(묶음): 시행일이 오늘 뒤인 판이 있으면 그중 가장 이른 시행일 기준 — 30일 안이면 "곧 시행"(D-N), 그 뒤면 "시행 예정".
 //   없으면 "시행 중" + 가장 늦은 시행일.
 
+import { inForceText, inForceVersion } from "./law-in-force";
 import type { Applies } from "./applicability";
 import type { LawItems } from "./change-words";
 import type { LawRowView } from "./screen-data";
@@ -28,6 +29,8 @@ export type LawMember = {
   partial: { date: string; dDay: number | null; upcoming: boolean }[]; // 일부 조항 시행일(법 전체 시행일 빼고), 오름차순
   status: LawStatus;
   url: string;
+  /** 107단계: 최근 공포 판이 아직 시행 전이면 "지금 시행 중: 공포 … 제…호 / 시행 …"(개정 이력에서 시행일이 오늘 이전인 가장 늦은 판). 시행 중이거나 못 고르면 null */
+  inForce: string | null;
 };
 
 export type LawGroup = {
@@ -98,6 +101,15 @@ function roleOf(row: LawRowView): string {
   return "법률";
 }
 
+/** 107단계: 감시 법령 한 줄의 개정 이력(그 판 글자)에서 오늘 시행 중인 판 글자. 못 고르면 null */
+function inForceOfRow(r: LawRowView, today: string): string | null {
+  const v = inForceVersion(
+    r.pastHistory.map((p) => p.text),
+    today,
+  );
+  return v ? inForceText(v) : null;
+}
+
 export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView[] = [], bills: BillView[] = []): LawGroup[] {
   const groups = new Map<string, LawRowView[]>();
   for (const r of rows) {
@@ -123,6 +135,7 @@ export function groupLaws(rows: LawRowView[], today: string, notices: NoticeView
         partial,
         status,
         url: r.url,
+        inForce: main && main > today ? inForceOfRow(r, today) : null,
       };
     });
     const latestMember = members

@@ -236,21 +236,6 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   return s ? `/regulation?${s}` : "/regulation";
 }
 
-/**
- * 요약 카드 3개의 이름과 누르면 갈 곳(규제 화면 카드 summary-cards.tsx 와 홈 화면 값 _lib/public.ts 가 같이 쓴다, 2026-12-05 38단계).
- * link 는 viewHref 에 넘기는 바꿀 값(기간은 카드 기준과 같은 최근 7일).
- */
-export const SUMMARY_CARD_LINKS: readonly { key: "regulation" | "law" | "overseas"; title: string; link: Partial<ViewState> }[] = [
-  // 홈 화면 값(public.ts)이 쓰는 카드 3개. 규제 화면 카드는 SCREEN_CARD_LINKS(51단계)
-  { key: "regulation", title: "규제 변경", link: { tab: "changes", kind: "regulation", period: 7, from: null, to: null, item: null, q: "" } },
-  { key: "law", title: "법령 변경", link: { tab: "changes", kind: "law", period: 7, from: null, to: null, item: null, q: "" } },
-  {
-    key: "overseas",
-    title: "새 해외 문서",
-    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub", q: "" },
-  },
-];
-
 export const KIND_LABEL: Record<ListKind, string> = {
   regulation: "규제",
   law: "법령",
@@ -262,7 +247,8 @@ export const KIND_LABEL: Record<ListKind, string> = {
 };
 
 /**
- * 규제 화면 맨 위 카드 3개(2026-12-07, 51단계 뒤 고침). 홈 화면 값(public.ts)은 SUMMARY_CARD_LINKS(규제 변경·법령 변경·새 해외 문서) 그대로 둔다.
+ * 요약 카드 4개의 이름과 누르면 갈 곳(2026-12-07 51단계, 12-08 넷으로). 규제 화면 맨 위 카드(summary-cards.tsx)와 홈 화면 값(public.ts)이 같이 쓴다
+ * (109단계, 예전 홈용 SUMMARY_CARD_LINKS 규제 변경·법령 변경·새 해외 문서는 없앰). 숫자는 _lib/summary-card-counts.ts screenCardCount.
  * 국내 변경 = 규제 + 법령 전체, 품목 분류 변경(위험물·유해화학물질 지정 + HS 코드)은 그 안의 일부(같은 줄이 두 카드에 같이 세어진다).
  */
 export const SCREEN_CARD_LINKS: readonly { key: "domestic" | "hazmat" | "hs" | "overseas"; title: string; link: Partial<ViewState> }[] = [

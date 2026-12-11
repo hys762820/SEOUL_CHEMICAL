@@ -1,21 +1,19 @@
 import Link from "next/link";
 import { buildConditions } from "../_lib/conditions";
-import { formatDateTime, formatNumber, formatWon } from "../_lib/format";
-import { lotItem } from "../_lib/notice-items";
-import { getBasisKind, getNoticeTonPrice } from "../_lib/price";
-import { listNoticeItems, listNoticeVersions, listResultsForNotice, toPriceInput, type NoticeRow } from "../_lib/queries";
+import { formatWon } from "../_lib/format";
+import { getBasisKind } from "../_lib/price";
+import type { NoticeRow } from "../_lib/queries";
 import { getSummary } from "../_lib/summary";
 import { AttachmentList } from "./attachment-list";
 import { KindBadge, StatusBadge } from "./badges";
 import { ConditionsTable } from "./conditions-table";
-import { EstimatePanel } from "./estimate-panel";
-import { ReviewForm } from "./review-controls";
+import { EligibilityText } from "./eligibility-text";
+import { FitHeightAside } from "./fit-height-aside";
 import { ScheduleBox } from "./schedule-box";
 
 export const SIDE_TABS = [
   { value: "info", label: "공고 정보" },
-  { value: "price", label: "가격 분석" },
-  { value: "log", label: "메모와 결과" },
+  { value: "conditions", label: "AI 조건 요약" },
 ] as const;
 export type SideTab = (typeof SIDE_TABS)[number]["value"];
 
@@ -30,7 +28,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-/** 항목과 값 두 칸짜리 표. 값은 왼쪽에 붙인다. */
+/**
+ * 항목과 값 두 칸짜리 표. 값은 왼쪽에 붙인다.
+ * 칸 너비를 미리 정하는 표(table-fixed)라 이름 칸 너비를 글자에 맞춰 늘릴 수 없다.
+ * 가장 긴 이름('입찰·계약 방법')이 한 줄에 들어가는 너비로 둔다.
+ */
 function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
   return (
     <div className="overflow-hidden rounded-lg border border-line">
@@ -38,7 +40,7 @@ function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
         <tbody>
           {rows.map(([label, value]) => (
             <tr key={label} className="border-b border-line-soft align-top last:border-b-0">
-              <th scope="row" className="w-[92px] border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left font-medium break-words text-muted">
+              <th scope="row" className="w-[112px] whitespace-nowrap border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left font-medium text-muted">
                 {label}
               </th>
               <td className="px-2.5 py-1.5 font-semibold break-words text-ink">{value}</td>
@@ -51,32 +53,26 @@ function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
 }
 
 /**
- * 입찰 공고 화면의 오른쪽 칸. 목록에서 고른 공고 한 건을 탭 세 개로 보여 준다.
+ * 입찰 공고 화면의 오른쪽 칸. 목록에서 고른 공고 한 건을 탭 두 개(공고 정보, AI 조건 요약)로 보여 준다.
  * 위 메뉴(4rem) 아래 창에 붙어 있어 목록을 스크롤해도 제자리에 있다.
  * 공고명, 단추, 탭은 위에 고정이고(검토 상태는 왼쪽 목록에서 바꾼다) 탭 내용만 따로 스크롤된다.
- * 공고 상세 화면과 같은 자료를 읽는다. AI 요약 만들기와 톤수 확인은 상세 화면에만 있다.
+ * 가격 분석, 검토 메모, 개찰 결과, 공고 차수, AI 요약 만들기와 톤수 확인은 전체 화면(공고 상세)에만 있다.
  */
 export async function NoticeSidePanel({
   notice,
   tab,
-  periodValue,
   now,
   tabHref,
-  periodHref,
 }: {
   notice: NoticeRow;
   tab: SideTab;
-  periodValue: string;
   now: Date;
   tabHref: (tab: SideTab) => string;
-  periodHref: (period: string) => string;
 }) {
   const summary = await getSummary(notice.id);
-  const confirmedTons = summary?.tons_confirmed_at ? summary.tons : null;
-  const price = getNoticeTonPrice({ ...toPriceInput(notice), confirmedTons });
 
   return (
-    <aside aria-label="고른 공고" className="sticky top-[76px] hidden h-[calc(100vh-100px)] flex-col rounded-xl border border-line bg-white min-[1500px]:flex">
+    <FitHeightAside label="고른 공고" className="sticky top-[76px] hidden h-[calc(100vh-100px)] flex-col rounded-xl border border-line bg-white min-[1500px]:flex">
       <div className="flex-none px-[18px] pt-4">
         <div className="mb-1 flex min-h-[26px] items-center gap-1.5">
           <KindBadge kind={notice.notice_kind} />
@@ -94,7 +90,7 @@ export async function NoticeSidePanel({
           </div>
         </div>
         <h2 className="text-[16.5px] leading-snug font-extrabold tracking-[-0.01em] text-ink">{notice.notice_name}</h2>
-        <nav aria-label="공고 내용" className="mt-2 grid grid-cols-3 border-b border-line">
+        <nav aria-label="공고 내용" className="mt-2 grid grid-cols-2 border-b border-line">
           {SIDE_TABS.map((t) => (
             <Link
               key={t.value}
@@ -112,19 +108,14 @@ export async function NoticeSidePanel({
 
       {/* 공고나 탭이 바뀌면 key 가 달라져 이 칸의 스크롤이 맨 위로 돌아간다. */}
       <div key={`${notice.id}-${tab}`} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-xl px-[18px] pb-[18px] [scrollbar-gutter:stable]">
-        {tab === "info" && <InfoTab notice={notice} now={now} summary={summary} />}
-        {tab === "price" && <PriceTab notice={notice} summary={summary} price={price} confirmedTons={confirmedTons} periodValue={periodValue} periodHref={periodHref} />}
-        {tab === "log" && <LogTab notice={notice} />}
+        {tab === "info" && <InfoTab notice={notice} now={now} />}
+        {tab === "conditions" && <ConditionsTab notice={notice} summary={summary} />}
       </div>
-    </aside>
+    </FitHeightAside>
   );
 }
 
-function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summary: Summary }) {
-  const hasFields = !!summary?.fields?.length;
-  const emptySummary = hasFields && summary!.fields!.every((field) => !field.value);
-  const conditions = buildConditions(notice, summary?.fields ?? null);
-
+function InfoTab({ notice, now }: { notice: NoticeRow; now: Date }) {
   return (
     <>
       {!notice.is_latest && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-[12.5px] font-semibold text-red-700">이 차수 뒤에 정정된 공고가 있습니다.</p>}
@@ -136,20 +127,6 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
 
       <Section title="일정">
         <ScheduleBox notice={notice} now={now} />
-      </Section>
-
-      <Section title="조건 요약">
-        <ConditionsTable compact groups={conditions} emptyLabel={!hasFields ? "요약 전이라 비어 있는 항목" : emptySummary ? "AI가 읽지 못한 항목" : "공고서에 없는 항목"} />
-        {hasFields && !!summary?.notes?.length && (
-          <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[13px] text-ink">
-            {summary.notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        )}
-        <p className="mt-2 text-[12px] text-faint">
-          출처의 &lsquo;조달청&rsquo;은 조달청이 준 값, &lsquo;AI&rsquo;는 AI가 공고서에서 읽은 값입니다. 참가 가능 여부는 판정하지 않습니다. 두 값이 다르면 공고서 원문을 확인하세요. 요약 만들기와 톤수 확인은 전체 화면에서 합니다.
-        </p>
       </Section>
 
       <Section title="공고 정보">
@@ -170,7 +147,7 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
                     <div key={row.bidClassNo}>
                       {notice.basis!.length > 1 && <span className="font-normal text-muted">입찰 분류 {row.bidClassNo}: </span>}
                       {formatWon(row.amount)}
-                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted">단위당 단가</span>}
+                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted whitespace-nowrap">단위당 단가</span>}
                       {kind === "unclear" && <div className="text-[12.5px] text-amber-800">배정예산과 차이가 큽니다. 공고서를 확인하세요.</div>}
                     </div>
                   );
@@ -183,6 +160,10 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
         />
       </Section>
 
+      <section className="mt-4 first:mt-3">
+        <EligibilityText notice={notice} heading="h3" />
+      </section>
+
       <Section title={`첨부파일${notice.files.length ? ` ${notice.files.length}개` : ""}`}>
         <AttachmentList notice={notice} />
       </Section>
@@ -190,131 +171,22 @@ function InfoTab({ notice, now, summary }: { notice: NoticeRow; now: Date; summa
   );
 }
 
-/**
- * 가격 분석 탭. 계산의 바탕인 금액과 수량을 먼저 보여 주고 그 아래에 예상 낙찰 단가와 이익을 둔다.
- * 배정예산, 수량, 톤당 단가는 왼쪽 목록의 고른 줄에도 있어 공고 정보 탭에는 두지 않는다.
- */
-function PriceTab({
-  notice,
-  summary,
-  price,
-  confirmedTons,
-  periodValue,
-  periodHref,
-}: {
-  notice: NoticeRow;
-  summary: Summary;
-  price: ReturnType<typeof getNoticeTonPrice>;
-  confirmedTons: number | null;
-  periodValue: string;
-  periodHref: (period: string) => string;
-}) {
-  // 조달청 수량과 공고서 수량이 다르면 조달청 수량으로 낸 톤당 단가가 틀릴 수 있다. 톤수를 확인한 공고는 그 톤수로 계산하므로 알리지 않는다.
-  const quantityCell = buildConditions(notice, summary?.fields ?? null)
-    .flatMap((group) => group.cells)
-    .find((cell) => cell.key === "quantity")!;
-  const quantityDiffers = quantityCell.verdict === "diff" && confirmedTons === null;
+/** AI 조건 요약 탭. AI가 공고서에서 읽은 조건을 조달청 값과 함께 표로만 보여 준다. 특이사항, 요약 만들기는 전체 화면에 있다. */
+function ConditionsTab({ notice, summary }: { notice: NoticeRow; summary: Summary }) {
+  const hasFields = !!summary?.fields?.length;
+  const emptySummary = hasFields && summary!.fields!.every((field) => !field.value);
+  const conditions = buildConditions(notice, summary?.fields ?? null);
 
   return (
-    <>
-      <Section title="금액과 수량">
-        <InfoTable
-          rows={[
-            [
-              "배정예산",
-              <>
-                {formatWon(notice.budget_amount)} <span className="font-normal text-faint">부가세 포함</span>
-              </>,
-            ],
-            [
-              "추정가격",
-              <>
-                {formatWon(notice.estimated_price)} <span className="font-normal text-faint">부가세 제외</span>
-              </>,
-            ],
-            [
-              "수량",
-              <>
-                {formatNumber(notice.quantity, 2)} {notice.unit ?? ""}
-                {price.tons !== null && notice.unit !== "톤" && <span className="font-normal text-faint"> = {formatNumber(price.tons, 3)}톤</span>}
-                {notice.item_count > 1 && <span className="ml-1 text-amber-800">외 {notice.item_count - 1}개 품목</span>}
-              </>,
-            ],
-            [
-              "톤당 단가",
-              price.withoutVat === null ? (
-                <span className="font-normal text-faint">계산하지 못함</span>
-              ) : (
-                <>
-                  {formatWon(price.withoutVat)} <span className="font-normal text-faint">부가세 제외</span>
-                  {price.note && <div className="text-[12.5px] text-amber-800">{price.note}</div>}
-                  {quantityDiffers && <div className="text-[12.5px] text-amber-800">조달청 수량과 공고서 수량({quantityCell.read})이 달라 이 단가가 맞지 않을 수 있습니다. 공고서를 확인하세요.</div>}
-                </>
-              ),
-            ],
-          ]}
-        />
-      </Section>
-
-      <div className="mt-4 border-t border-line-soft pt-3">
-        <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} periodValue={periodValue} periodHref={periodHref} bare />
-      </div>
-    </>
-  );
-}
-
-async function LogTab({ notice }: { notice: NoticeRow }) {
-  const [versions, results, noticeItems] = await Promise.all([listNoticeVersions(notice), listResultsForNotice(notice), notice.item_count > 1 ? listNoticeItems(notice) : Promise.resolve([])]);
-
-  return (
-    <>
-      <Section title="검토 메모">
-        <ReviewForm key={`${notice.id}-${notice.review_status}-${notice.reviewed_at}`} id={notice.id} status={notice.review_status} memo={notice.review_memo} />
-        {notice.reviewed_at && <p className="mt-1.5 text-[12px] text-faint">마지막 변경 {formatDateTime(notice.reviewed_at)}</p>}
-      </Section>
-
-      <Section title="개찰 결과">
-        {results.length === 0 ? (
-          <p className="rounded-lg border border-line bg-canvas px-3 py-2 text-[13px] text-muted">아직 개찰 결과가 없습니다.</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {results.map((result) => {
-              const lot = lotItem(noticeItems, result.bid_class_no);
-              return (
-                <li key={result.id}>
-                  <Link href={`/bid/result/detail?id=${result.id}`} className="text-[13.5px] font-semibold text-brand-navy hover:underline">
-                    {lot && <span className="text-ink">{lot.item_name ?? `${result.bid_class_no}번`} · </span>}
-                    {!lot && results.length > 1 && <span className="text-ink">{result.bid_class_no}번 · </span>}
-                    {!result.bidder_count ? "개찰 결과 없음(유찰 등)" : `참여 ${formatNumber(result.bidder_count)}곳 · ${result.winner_amount ? `낙찰 ${formatWon(result.winner_amount)}` : "낙찰자 미정"}`} →
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Section>
-
-      {versions.length > 1 && (
-        <Section title="공고 차수">
-          <ul className="space-y-1.5 text-[13px]">
-            {versions.map((version) => (
-              <li key={version.id}>
-                {version.id === notice.id ? (
-                  <b>{version.notice_ord}차</b>
-                ) : (
-                  <Link href={`/bid/detail?id=${version.id}`} className="font-semibold text-brand-navy hover:underline">
-                    {version.notice_ord}차
-                  </Link>
-                )}{" "}
-                <span className="text-muted">
-                  {version.notice_kind ?? ""} · {formatDateTime(version.notice_at)}
-                </span>
-                {version.change_reason && <div className="text-[12px] text-faint">{version.change_reason}</div>}
-              </li>
-            ))}
-          </ul>
-        </Section>
+    <div className="mt-3">
+      {/* 빈 칸이 '찾지 못함'인지 '아직 안 읽음'인지 알 수 있게, 요약이 없거나 하나도 못 읽었을 때만 알린다. */}
+      {(!hasFields || emptySummary) && (
+        <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+          {!hasFields ? "아직 AI 요약이 없어 조달청 값만 나옵니다. 요약은 전체 화면에서 만듭니다." : "AI가 PDF에서 조건을 하나도 찾지 못했습니다. 첨부파일을 직접 확인해 주세요."}
+        </p>
       )}
-    </>
+      <ConditionsTable compact groups={conditions} />
+    </div>
   );
 }
+

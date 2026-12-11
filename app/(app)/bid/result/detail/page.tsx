@@ -8,9 +8,12 @@ import { SampleNotice } from "../../_components/badges";
 import { fetchRanksAction, findContractAction } from "../../_lib/actions";
 import { gapPercent, getGap, isOddGap } from "../../_lib/company";
 import { formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { hasAwardFloor, isOddLowest, pickLowestBid } from "../../_lib/lowest-bid";
 import { bidPriceInput } from "../../_lib/notice-items";
+import { bidValue, compareOwnBid, type CompareBasis } from "../../_lib/own-compare";
+import { ownBizNo } from "../../_lib/own-company";
 import { getBasisTonPrice, getBidTonPrice } from "../../_lib/price";
-import { getResult, listContractsForNotice, toPriceInput } from "../../_lib/queries";
+import { getBidAtRank, getBidOfCompany, getResult, listContractsForNotice, listLowestBids, toPriceInput } from "../../_lib/queries";
 import { summarizeContracts } from "../../_lib/trend";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -23,9 +26,12 @@ export default function BidResultDetailPage({ searchParams }: { searchParams: Se
   );
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+const BASIS_LABEL: Record<CompareBasis, string> = { ton: "톤당, 부가세 제외", unit: "단가", amount: "투찰금액" };
+const BASIS_PREFIX: Record<CompareBasis, string> = { ton: "톤당", unit: "단가", amount: "투찰금액" };
+
+function Stat({ label, value, sub, strong }: { label: string; value: string; sub?: string; strong?: boolean }) {
   return (
-    <div className="rounded-lg border border-line-soft bg-canvas px-4 py-3">
+    <div className={`rounded-lg border px-4 py-3 ${strong ? "border-brand-navy/30 bg-brand-sky-pale" : "border-line-soft bg-canvas"}`}>
       <div className="text-[12.5px] text-faint">{label}</div>
       <div className="mt-0.5 text-[17px] font-extrabold text-ink">{value}</div>
       {sub && <div className="mt-0.5 text-[12px] text-muted">{sub}</div>}
@@ -76,6 +82,44 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const contract = summarizeContracts(contracts);
   const basisTon = input && contract.amount ? getBasisTonPrice(result.winner_amount, contract.amount, input) : null;
   const ranksPending = result.ranks_collected_at === null && !!result.bidder_count;
+  // 가장 낮게 쓴 업체. 개찰 1순위와 다를 때만 보여 준다. 순위표를 다 읽지 못한 개찰(1,000줄 이상)은 따로 조회한다.
+  const lowest = pickLowestBid(ranks.length >= 1000 ? await listLowestBids(result.id) : ranks);
+  const lowestTon = lowest && input ? getBidTonPrice(lowest.bid.bid_amount, input).withoutVat : null;
+  const lowestOut = !!lowest?.bid.remark && lowest.bid.remark !== "정상";
+  const lowestStatus = lowest?.bid.rank ? `개찰 ${formatNumber(lowest.bid.rank)}순위` : lowestOut ? `${lowest?.bid.remark}, 순위 없음` : "순위 없음";
+  const lowestOdd = !!lowest && isOddLowest(lowest.bid.bid_amount, first?.amount);
+  const floored = hasAwardFloor(notice?.award_floor_rate);
+
+  // 우리 회사를 지정했고(BID_OWN_BIZ_NO) 이 개찰에 투찰했으면 낙찰 업체와 견준다. 우리가 낙찰했으면 다음 순위와 견준다.
+  const own = ownBizNo();
+  const mine = own ? await getBidOfCompany(result.id, own) : null;
+  const mineWon = !!mine && !!result.winner_biz_no && result.winner_biz_no === own;
+  const mineInvalid = !!mine?.remark && mine.remark !== "정상";
+  const nextRank = mineWon && mine?.rank ? mine.rank + 1 : null;
+  const nextRow = nextRank ? (ranks.find((rank) => rank.rank === nextRank) ?? (await getBidAtRank(result.id, nextRank))) : null;
+  const compare = mine
+    ? compareOwnBid({
+        mine: { amount: mine.bid_amount, rate: mine.bid_rate },
+        hasWinner: !!result.winner_name,
+        won: mineWon,
+        other: mineWon
+          ? nextRow && { rank: nextRow.rank, amount: nextRow.bid_amount, rate: nextRow.bid_rate, name: nextRow.bidder_name }
+          : result.winner_name
+            ? // 순위표에서 낙찰 업체의 투찰을 못 찾으면 낙찰금액과 낙찰률을 쓴다.
+              { rank: winnerBid?.rank ?? null, amount: winnerBid?.amount ?? result.winner_amount, rate: winnerBid?.rate ?? result.winner_rate, name: result.winner_name }
+            : null,
+        input,
+      })
+    : null;
+  const mineValue = mine ? bidValue(mine.bid_amount, input) : null;
+  const mineOutsideTable = !!mine && !ranks.some((rank) => rank.seq === mine.seq);
+  // 단가 투찰은 소수점이 있는 금액이 있다. 반올림하면 '164원과 165원의 차이가 -2원'처럼 보여서 소수 둘째 자리까지 적는다.
+  const won2 = (value: number | null) => (value === null || Number.isInteger(value) ? formatWon(value) : `${formatNumber(value, 2)}원`);
+  const signedWon2 = (value: number) => `${value > 0 ? "+" : ""}${won2(Math.round(value * 100) / 100)}`;
+  // 톤당 단가는 원 단위로 보여 주므로, 차이도 화면에 보이는 두 값의 차이와 같게 반올림한 값끼리 뺀다.
+  const shown = (basis: CompareBasis, value: number) => (basis === "ton" ? formatWon(value) : won2(value));
+  const signedRate = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(3)}%p`;
+  const otherLabel = compare && compare.kind === "won" ? `${compare.other.rank ?? "다음 "}위` : "최종 낙찰자";
 
   return (
     <>
@@ -116,6 +160,17 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </>
           )}
         </p>
+        {lowest && !lowest.isFirst && (
+          <p className="mt-2 rounded-md bg-canvas px-3 py-2 text-[13px] text-ink">
+            <b>가장 낮게 쓴 업체</b> {lowest.bid.bidder_name ?? "-"}
+            {lowest.tied > 1 && ` 외 ${formatNumber(lowest.tied - 1)}곳(같은 금액)`} · 투찰금액 {won2(lowest.bid.bid_amount)} · 투찰률 {formatRate(lowest.bid.bid_rate)}
+            {lowestTon ? ` · 톤당 ${formatWon(lowestTon)}` : ""} ·{" "}
+            <b>{lowestStatus}</b>
+            <span className="mt-0.5 block text-[12.5px] text-muted">개찰 1순위는 유효한 투찰 가운데 가장 낮게 쓴 업체라, 전체에서 가장 낮게 쓴 업체와 다를 수 있습니다.
+              {lowestOdd && " 이 금액은 개찰 1순위의 절반에도 못 미쳐, 잘못 적은 투찰일 수 있습니다."}
+            </span>
+          </p>
+        )}
         {winnerIsNotFirst && (
           <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">
             1순위 {first?.name ?? "-"}(투찰률 {formatRate(first?.rate)})가 아니라 {winnerBid?.rank ? `${winnerBid.rank}순위` : "순위 밖"} {result.winner_name}(투찰률 {formatRate(winnerBid?.rate)})가
@@ -136,6 +191,78 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </p>
         )}
       </Panel>
+
+      {mine && compare && (
+        <Panel>
+          <h2 className="mb-2 flex flex-wrap items-center gap-2 text-[15px] font-extrabold text-ink">
+            우리 투찰과 낙찰 비교
+            {mineWon && <span className="rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white whitespace-nowrap">우리 낙찰</span>}
+            {mineInvalid && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11.5px] font-bold text-amber-900">{mine.remark}</span>}
+          </h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat
+              label="우리 순위"
+              value={`${mine.rank ? `${formatNumber(mine.rank)}위` : "순위 없음"} / ${formatNumber(result.bidder_count)}곳`}
+              sub={mineInvalid ? (mine.remark ?? undefined) : mineWon ? "우리가 낙찰" : "정상 투찰"}
+            />
+            <Stat
+              label={`우리 투찰${mineValue ? ` (${BASIS_LABEL[mineValue.basis]})` : ""}`}
+              value={mineValue ? shown(mineValue.basis, mineValue.value) : "-"}
+              sub={[
+                mineValue?.basis === "ton" ? `${mineValue.amountIsUnit ? "단가" : "투찰금액"} ${won2(mine.bid_amount)}` : null,
+                `투찰률 ${formatRate(mine.bid_rate)}`,
+                mineValue?.basis === "amount" ? "톤수를 몰라 톤당 단가 없음" : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            />
+            {compare.kind === "none" ? (
+              <>
+                {mineWon ? (
+                  <Stat label="다음 순위 투찰" value="-" sub="견줄 다음 순위 업체가 없음" />
+                ) : (
+                  <Stat label="최종 낙찰자 투찰" value={result.winner_name ? "-" : "낙찰자 없음"} sub={result.winner_name ?? "유찰이거나 낙찰자가 아직 정해지지 않음"} />
+                )}
+                <Stat label={mineWon ? "다음 순위와의 차이" : "낙찰가와의 차이"} value="비교하지 않음" sub={compare.reason} strong />
+              </>
+            ) : (
+              <>
+                <Stat
+                  label={`${otherLabel} 투찰 (${BASIS_LABEL[compare.basis]})`}
+                  value={shown(compare.basis, compare.otherValue)}
+                  sub={[
+                    compare.other.name,
+                    compare.kind === "lost" ? (compare.other.rank ? `개찰 ${formatNumber(compare.other.rank)}순위${compare.other.rank > 1 ? " (앞 순위 탈락)" : ""}` : "순위표에 순위 없음") : null,
+                    `투찰률 ${formatRate(compare.other.rate)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                />
+                <Stat
+                  label={compare.kind === "won" ? `${otherLabel}와의 차이` : "낙찰가와의 차이"}
+                  value={`${BASIS_PREFIX[compare.basis]} ${compare.basis === "ton" ? signedWon(Math.round(compare.mineValue) - Math.round(compare.otherValue)) : signedWon2(compare.diff)}`}
+                  sub={[
+                    compare.basis === "ton" ? `${compare.amountIsUnit ? "단가" : "투찰금액"} ${signedWon2(compare.amountDiff)}` : null,
+                    compare.rateDiff !== null ? `투찰률 ${signedRate(compare.rateDiff)}` : null,
+                    compare.kind === "lost" && mineInvalid && compare.diff < 0 ? `낙찰가보다 낮았지만 ${mine.remark}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  strong
+                />
+              </>
+            )}
+          </div>
+          {compare.kind !== "none" && compare.odd && (
+            <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900">두 금액의 차이가 지나치게 큽니다. 한쪽 금액이 잘못 적혔을 수 있습니다.</p>
+          )}
+          {floored && (
+            <p className="mt-3 text-[12.5px] text-muted">
+              낙찰하한율({formatRate(notice?.award_floor_rate)})이 있는 입찰입니다. 하한율이 있는 입찰은 예정가격을 맞히는 방식이라, 작은 차이는 가격 경쟁력이 아니라 추첨 결과일 수 있습니다.
+            </p>
+          )}
+        </Panel>
+      )}
 
       <Panel>
         <h2 className="mb-2 text-[15px] font-extrabold text-ink">실제 공급 업체</h2>
@@ -193,7 +320,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       </Panel>
 
       <Panel>
-        <h2 className="mb-2 text-[15px] font-extrabold text-ink">개찰 순위</h2>
+        <h2 className="mb-1 text-[15px] font-extrabold text-ink">개찰 순위</h2>
+        <p className="mb-2 text-[12.5px] text-muted">순위는 유효한 투찰 가운데 낮게 쓴 순서입니다. 낙찰하한선 미달 같은 무효 투찰은 순위에 들지 않아 순위 칸이 비어 있습니다.</p>
         {ranksPending ? (
           <div className="flex flex-wrap items-center gap-3 py-4 text-[13.5px] text-muted">
             <span>과거 자료로 받은 낙찰이라 전체 순위와 예정가격은 아직 받지 않았습니다.</span>
@@ -215,12 +343,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 </tr>
               </thead>
               <tbody>
-                {ranks.map((rank) => {
+                {/* 우리 줄이 표(앞 1,000줄) 밖이면 맨 위에 따로 보여 준다. */}
+                {[...(mineOutsideTable && mine ? [mine] : []), ...ranks].map((rank) => {
                   const ton = input ? getBidTonPrice(rank.bid_amount, input) : null;
                   const isWinner = isWinnerRow(rank);
+                  const isMine = !!mine && rank.seq === mine.seq;
                   const out = rank.remark !== null && rank.remark !== "정상";
                   return (
-                    <tr key={rank.seq} className={`border-b border-line-soft ${isWinner ? "bg-brand-sky-pale" : ""} ${out ? "text-faint" : "text-ink"}`}>
+                    <tr key={rank.seq} className={`border-b border-line-soft ${isMine ? "bg-amber-50 font-semibold" : isWinner ? "bg-brand-sky-pale" : ""} ${out ? "text-faint" : "text-ink"}`}>
                       <td className="px-2 py-2 whitespace-nowrap">{rank.rank ?? "-"}</td>
                       <td className="px-2 py-2">
                         {rank.bidder_biz_no ? (
@@ -230,7 +360,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         ) : (
                           (rank.bidder_name ?? "-")
                         )}
-                        {isWinner && <span className="ml-1.5 rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white">낙찰</span>}
+                        {isWinner && <span className="ml-1.5 rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white whitespace-nowrap">낙찰</span>}
+                        {isMine && <span className="ml-1.5 rounded border border-brand-navy bg-white px-1.5 py-0.5 text-[11.5px] font-bold text-brand-navy whitespace-nowrap">우리</span>}
                       </td>
                       <td className="px-2 py-2 text-right whitespace-nowrap">{formatWon(rank.bid_amount)}</td>
                       <td className="px-2 py-2 text-right whitespace-nowrap">{formatRate(rank.bid_rate)}</td>

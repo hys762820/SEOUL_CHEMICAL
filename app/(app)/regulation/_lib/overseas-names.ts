@@ -52,6 +52,8 @@ export const NAME_SEARCH_OFF: Readonly<Partial<Record<string, readonly number[]>
 export const TITLE_NAME_OR_CAS: Readonly<Partial<Record<string, readonly number[]>>> = {
   "us-fr": [26, 27],
   "uk-leg": [26, 27],
+  // 2026-12-10(88단계) 담당자 결정: 일본 e-Gov 도 같게(CAS 검색이 없어 이름으로 1번 → 제목에 일본어 이름이 있을 때만). 본문 언급(조직 규칙·검사 항목 등)은 뺀다
+  "jp-egov": [26, 27],
 };
 
 export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
@@ -120,7 +122,8 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     enCheck: "같음: 한국환경공단 \"Sodium percarbonate\"",
   },
   13: { // STPP
-    en: "sodium tripolyphosphate", zh: "三聚磷酸钠", ja: "", vi: "Natri tripolyphôtphat", de: "Pentanatriumtriphosphat", sv: "Natriumtrifosfat",
+    // 일본어는 2026-12-10(88단계) 담당자 결정(Wikidata 일본어 이름표 없음). 다른 표기는 JA_ALT
+    en: "sodium tripolyphosphate", zh: "三聚磷酸钠", ja: "トリポリリン酸ナトリウム", vi: "Natri tripolyphôtphat", de: "Pentanatriumtriphosphat", sv: "Natriumtrifosfat",
     source: "Wikidata Q29145 (CAS 7758-29-4, 2026-12-02)",
     enCheck: "같음: 한국환경공단 \"Sodium tripolyphosphate\"",
   },
@@ -189,14 +192,16 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
   },
   26: { // CMC
     // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 다른 언어는 비워 둔다)
-    en: "sodium carboxymethyl cellulose", zh: "", ja: "", vi: "", de: "", sv: "",
+    // 일본어는 2026-12-10(88단계) 담당자 결정. 다른 표기는 JA_ALT
+    en: "sodium carboxymethyl cellulose", zh: "", ja: "カルボキシメチルセルロースナトリウム", vi: "", de: "", sv: "",
     source: "비움: Wikidata 항목 2개(Q21012207, Q72515598) (CAS 9004-32-4, 2026-12-02). 영어는 2026-12-09 담당자 결정",
     enCheck: "한국환경공단 \"Cellulose, carboxymethyl ether, sodium salt\"",
     enAlt: ["carboxymethyl cellulose"], enAltSource: "2026-12-09 담당자 결정(86단계)",
   },
   27: { // 포도당
     // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 다른 언어는 비워 둔다)
-    en: "glucose", zh: "", ja: "", vi: "", de: "", sv: "",
+    // 일본어는 2026-12-10(88단계) 담당자 결정(예: ぶどう糖·グルコース). 다른 표기는 JA_ALT
+    en: "glucose", zh: "", ja: "ぶどう糖", vi: "", de: "", sv: "",
     source: "비움: Wikidata 항목 2개(Q37525, Q21036645) (CAS 50-99-7, 2026-12-02). 영어는 2026-12-09 담당자 결정",
     enCheck: "한국환경공단 \"D-Glucose; dextrose, glucolin, glucose\"",
     enAlt: ["dextrose"], enAltSource: "2026-12-09 담당자 결정(86단계, 한국환경공단 영문명에도 있음)",
@@ -312,11 +317,21 @@ export function overseasName(itemNo: number, lang: OverseasLang): string | null 
  * 품목 번호의 그 언어 검색어 전부(영어는 Wikidata 이름 + 한국환경공단 영문명, 베트남어는 Wikidata 이름 + VI_ALT).
  * 겹친 것은 뺀다(대소문자 무시, 베트남어는 표시도 무시: foldVi).
  */
+/**
+ * 일본어 다른 표기(2026-12-10 88단계 담당자 결정). 일본 세관은 "りん酸"처럼 히라가나 표기·관세율표 이름을 쓴다.
+ * 일본 출처(jp-egov·jp-customs)에서 기본 이름 뒤에 같이 찾는다(가타카나·酸·化 앞 글자 규칙은 그대로).
+ */
+export const JA_ALT: Readonly<Partial<Record<number, readonly string[]>>> = {
+  13: ["トリポリりん酸ナトリウム", "三りん酸ナトリウム"],
+  26: ["カルボキシメチルセルロース"],
+  27: ["グルコース", "ブドウ糖"],
+};
+
 export function overseasTerms(itemNo: number, lang: OverseasLang): string[] {
   const row = OVERSEAS_NAMES[itemNo];
   if (!row) return [];
   if (lang === "vi" && !row.vi.trim()) return []; // 베트남어 이름이 없는 품목은 다른 표기도 쓰지 않는다
-  const alt = lang === "en" ? (row.enAlt ?? []) : lang === "vi" ? (VI_ALT[itemNo] ?? []) : [];
+  const alt = lang === "en" ? (row.enAlt ?? []) : lang === "vi" ? (VI_ALT[itemNo] ?? []) : lang === "ja" ? (JA_ALT[itemNo] ?? []) : [];
   const list = [row[lang], ...alt].map((t) => t.trim()).filter(Boolean);
   const key = (t: string) => (lang === "vi" ? foldVi(t) : t.toLowerCase());
   const seen = new Set<string>();

@@ -24,6 +24,7 @@ import {
   KOTRA_EXTRA_TITLE_WORDS,
   NAVER_ENABLED,
   KOTRA_TRADE_INFO_TYPES,
+  OVERSEAS_MERGED_TOPICS,
   OVERSEAS_TRADE_TOPICS,
 } from "../_lib/keywords";
 import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
@@ -157,12 +158,14 @@ async function Screen() {
               key={t.label}
               title={`해외 뉴스 · ${t.label}`}
               summary={
-                t.summary ??
-                (t.needChemical
-                  ? "화학·비료 관련 기사만"
-                  : t.label === "해상 물류"
-                    ? "세계 운임·주요 항로 소식이나 화학·비료 화물 기사만"
-                    : "제목에 생산·가격·수출입 같은 업계 말이 함께 있는 기사만")
+                (t.summary ??
+                  (t.needChemical
+                    ? "화학·비료 관련 기사만"
+                    : t.label === "해상 물류"
+                      ? "세계 운임·주요 항로 소식이나 화학·비료 화물 기사만"
+                      : "제목에 생산·가격·수출입 같은 업계 말이 함께 있는 기사만")) +
+                // 2026-12-10: 시장 주제 4개는 뉴스 화면에서 "원료 시장" 버튼 하나로 묶여 보인다
+                (OVERSEAS_MERGED_TOPICS[t.label] ? ` · 뉴스 화면에서는 '${OVERSEAS_MERGED_TOPICS[t.label]}' 버튼에 함께 보입니다` : "")
               }
             >
               <p className="text-[12.5px] font-semibold text-muted">NewsData 검색어{t.inTitle ? " (제목에서 찾음)" : ""}</p>

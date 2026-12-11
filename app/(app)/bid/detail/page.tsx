@@ -4,7 +4,6 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { KindBadge, SampleNotice } from "../_components/badges";
-import { EstimatePanel } from "../_components/estimate-panel";
 import { NoticeItemsTable } from "../_components/notice-items-table";
 import { ReviewForm } from "../_components/review-controls";
 import { daysUntil, formatDateTime, formatDday, formatNumber, formatWon } from "../_lib/format";
@@ -14,8 +13,9 @@ import { getNotice, listNoticeItems, listResultsForNotice, listNoticeVersions, t
 import { defaultSummaryModel, getSummarizer, SUMMARY_MODELS } from "../_adapters/claude";
 import { AttachmentList } from "../_components/attachment-list";
 import { ConditionsTable } from "../_components/conditions-table";
+import { EligibilityText } from "../_components/eligibility-text";
 import { buildConditions } from "../_lib/conditions";
-import { ConfirmTonsForm, SummarizeForm } from "../_components/summary-panel";
+import { SummarizeForm } from "../_components/summary-panel";
 import { getSummary, pdfFilesOf } from "../_lib/summary";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -41,7 +41,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   await requireAllowedUser();
   const params = await searchParams;
   const raw = params.id;
-  const periodValue = String((Array.isArray(params.period) ? params.period[0] : params.period) ?? "");
   const id = Number(Array.isArray(raw) ? raw[0] : raw);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
@@ -66,6 +65,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   // AI가 칸을 하나도 채우지 못한 요약. 읽은 PDF가 공고서가 아니었을 때 생긴다.
   const emptySummary = hasFields && summary!.fields!.every((field) => !field.value);
   const conditions = buildConditions(notice, summary?.fields ?? null);
+  // 조달청 수량과 공고서 수량이 다르면 조달청 수량으로 낸 톤당 단가가 틀릴 수 있다. 톤수를 확인한 공고는 그 톤수로 계산하므로 알리지 않는다.
+  const quantityCell = conditions.flatMap((group) => group.cells).find((cell) => cell.key === "quantity")!;
+  const quantityDiffers = quantityCell.verdict === "diff" && confirmedTons === null;
 
   return (
     <>
@@ -82,7 +84,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         {!notice.is_latest && <span className="text-[12.5px] font-semibold text-red-700">이 차수 뒤에 정정된 공고가 있습니다.</span>}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div>
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">금액과 수량</h2>
@@ -99,7 +101,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 {price.tons !== null && notice.unit !== "톤" && <span className="text-faint"> = {formatNumber(price.tons, 3)}톤</span>}
               </Row>
               <Row label="추정단가">{notice.unit_price ? `${formatWon(notice.unit_price)} / ${notice.unit ?? "단위"} (부가세 포함)` : "-"}</Row>
-              <Row label="톤당 단가">
+              <Row label="추정 톤당 단가">
                 {price.withoutVat === null ? (
                   <span className="text-faint">계산하지 못함</span>
                 ) : (
@@ -111,6 +113,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   </>
                 )}
                 {price.note && <div className="mt-0.5 text-[12.5px] font-semibold text-amber-800">{price.note}</div>}
+                {price.withoutVat !== null && quantityDiffers && (
+                  <div className="mt-0.5 text-[12.5px] font-semibold text-amber-800">조달청 수량과 공고서 수량({quantityCell.read})이 달라 이 단가가 맞지 않을 수 있습니다. 공고서를 확인하세요.</div>
+                )}
               </Row>
             </dl>
             {noticeItems.length > 0 ? (
@@ -119,8 +124,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               notice.item_count > 1 && <p className="mt-2 text-[12.5px] text-muted">품목별 수량을 아직 받지 않았습니다. 입찰 공고 화면에서 &lsquo;지금 수집&rsquo;을 누르면 받습니다.</p>
             )}
           </Panel>
-
-          <EstimatePanel notice={notice} tons={price.tons} noticeTonPrice={price.withoutVat} periodValue={periodValue} />
 
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">공고 정보</h2>
@@ -154,7 +157,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                     <div key={row.bidClassNo}>
                       {notice.basis!.length > 1 && <span className="text-muted">입찰 분류 {row.bidClassNo}: </span>}
                       <b>{formatWon(row.amount)}</b>
-                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted">단위당 단가</span>}
+                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted whitespace-nowrap">단위당 단가</span>}
                       {kind === "unclear" && <span className="ml-1 text-[12.5px] font-semibold text-amber-800">배정예산과 차이가 큽니다. 공고서를 확인하세요.</span>}
                       <span className="ml-1 text-[12.5px] text-muted">
                         {row.rangeLow !== null && row.rangeHigh !== null ? `예비가격 범위 ${row.rangeLow}% ~ +${Math.abs(row.rangeHigh)}%` : ""}
@@ -185,7 +188,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </Panel>
 
           <Panel>
-            <h2 className="mb-2 text-[15px] font-extrabold text-ink">조건 요약</h2>
+            <EligibilityText notice={notice} heading="h2" />
+          </Panel>
+
+          <Panel>
+            <h2 className="mb-2 text-[15px] font-extrabold text-ink">AI 조건 요약</h2>
             {sampleSummary &&
               (notice.source === "sample" ? (
                 <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
@@ -194,47 +201,17 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               ) : (
                 <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">AI 키(ANTHROPIC_API_KEY)가 없어 요약을 새로 만들 수 없습니다. 이미 만든 요약은 그대로 보입니다.</p>
               ))}
-            <ConditionsTable groups={conditions} emptyLabel={!hasFields ? "요약 전이라 비어 있는 항목" : emptySummary ? "AI가 읽지 못한 항목" : "공고서에 없는 항목"} />
+            <ConditionsTable groups={conditions} />
             {emptySummary && (
               <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
                 AI가 읽은 PDF({summary?.source_file ?? "첨부파일"})에서 조건을 찾지 못했습니다. 공고서가 아닌 파일일 수 있습니다. 공고문이 hwp로만 올라온 공고라면 첨부파일을 직접 확인해 주세요.
               </p>
             )}
-            {hasFields && !!summary?.notes?.length && (
-              <div className="mt-3">
-                <h3 className="mb-1 text-[13.5px] font-extrabold text-ink">특이사항</h3>
-                <ul className="list-disc space-y-0.5 pl-5 text-[13.5px] text-ink">
-                  {summary.notes.map((note) => (
-                    <li key={note}>{note}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
             {summary && !hasFields && (
-              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">이 공고의 요약은 예전 형식(문장)으로 만든 것이라 표에 나오지 않습니다. &lsquo;다시 만들기&rsquo;를 눌러 주세요.</p>
+              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">이 공고의 요약은 예전 형식(문장)으로 만든 것이라 표에 나오지 않습니다. 아래 &lsquo;다시 만들기&rsquo;를 눌러 주세요.</p>
             )}
             {summary ? (
               <>
-                <dl className="mt-3">
-                  <Row label="읽은 톤수">
-                    {summary.tons ? (
-                      <>
-                        <b>{formatNumber(summary.tons, 3)}톤</b>{" "}
-                        {summary.tons_confirmed_at ? (
-                          <span className="text-[12.5px] font-semibold text-emerald-800">확인됨 · {summary.tons_confirmed_by} · {formatDateTime(summary.tons_confirmed_at)}</span>
-                        ) : (
-                          <span className="text-[12.5px] font-semibold text-amber-800">확인 전이라 단가 계산에 쓰지 않습니다</span>
-                        )}
-                        {summary.tons_quote && <div className="mt-1 border-l-2 border-line pl-2 text-[12.5px] text-muted">{summary.tons_quote}</div>}
-                      </>
-                    ) : (
-                      <span className="text-faint">공고서에서 톤수를 찾지 못했습니다. 아는 값이 있으면 직접 넣어 확인하세요.</span>
-                    )}
-                    <div className="mt-2">
-                      <ConfirmTonsForm key={`${summary.created_at}-${summary.tons_confirmed_at}`} noticeId={notice.id} tons={summary.tons} confirmed={!!summary.tons_confirmed_at} />
-                    </div>
-                  </Row>
-                </dl>
                 <p className="mt-3 text-[12.5px] text-faint">
                   &lsquo;조달청&rsquo;은 조달청이 정해진 값으로 준 것이고, &lsquo;AI&rsquo;는 AI가 {summary.source_file ?? "공고서"}에서 읽은 것입니다({summary.model}, {formatDateTime(summary.created_at)}
                   {summary.created_by ? `, ${summary.created_by}` : ""}). 참가 가능 여부는 판정하지 않습니다. 두 값이 다르면 공고서 원문을 확인하세요.
@@ -247,7 +224,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   : "이 공고에는 PDF 공고서가 없어 AI가 읽을 수 없습니다. 조달청이 준 값만 보입니다. 첨부파일을 직접 확인해 주세요."}
               </p>
             )}
-            {canSummarize && (
+            {/* 요약이 없거나 예전 형식일 때만 만들 수 있다. 이미 표로 만든 요약은 다시 만들지 않는다. */}
+            {canSummarize && (!summary || !hasFields) && (
               <div className="mt-3">
                 <SummarizeForm noticeId={notice.id} models={[...SUMMARY_MODELS]} defaultModel={defaultSummaryModel()} exists={!!summary} sample={sampleSummary} />
               </div>

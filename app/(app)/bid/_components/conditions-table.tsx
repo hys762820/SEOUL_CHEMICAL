@@ -32,7 +32,7 @@ function Row({ cell, last, compact }: { cell: ConditionCell; last: boolean; comp
   const toggle = cell.quote ? () => setOpen((value) => !value) : null;
   const border = last ? "" : "border-b border-line";
   const head = (
-    <th scope="row" className={`${compact ? "w-[92px]" : "w-36"} border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left align-top font-medium break-words text-muted ${border}`}>
+    <th scope="row" className={`${compact ? "w-px whitespace-nowrap" : "w-36"} border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left align-top font-medium break-words text-muted ${border}`}>
       {cell.label}
     </th>
   );
@@ -71,14 +71,20 @@ function Row({ cell, last, compact }: { cell: ConditionCell; last: boolean; comp
   } else if (cell.officialEmpty && cell.read) {
     sub = { text: "조달청: 등록된 제한 없음", ai: false };
   }
-  const showOfficialTag = (!!cell.official && (officialFirst || same)) || (cell.officialEmpty && !cell.read);
-  const showAiTag = !!cell.read && (!officialFirst || same);
+  // 큰 글씨가 AI 값이면 그 공고서 문장을 펼치는 단추를 단다. 작은 글씨가 AI 값이면 그 줄의 AI 표시가 단추다.
+  const quoteToggle = !!cell.read && (!officialFirst || same) && toggle;
 
   return (
     <tr>
       {head}
-      <td className={`px-2.5 py-1.5 align-top break-words ${border}`}>
-        {value ? <div className="font-bold text-ink">{value}</div> : <div className="text-muted">조달청에 등록된 제한 없음 · 공고서에서 확인하세요</div>}
+      <td colSpan={quoteToggle ? 1 : 2} className={`px-2.5 py-1.5 align-top break-words ${border}`}>
+        {value ? (
+          <div className="font-bold text-ink">{value}</div>
+        ) : cell.officialEmpty ? (
+          <div className="text-muted">조달청에 등록된 제한 없음 · 공고서에서 확인하세요</div>
+        ) : (
+          <div className="text-faint">찾지 못함</div>
+        )}
         {sub && (
           <div className="mt-0.5 flex items-start gap-1.5 text-[12px] text-muted">
             {sub.ai && <AiTag open={open} onToggle={toggle} />}
@@ -87,33 +93,36 @@ function Row({ cell, last, compact }: { cell: ConditionCell; last: boolean; comp
         )}
         {quote}
       </td>
-      <td className={`w-px py-1.5 pr-2 align-top whitespace-nowrap ${border}`}>
-        <span className="flex justify-end gap-1">
-          {showOfficialTag && <OfficialTag />}
-          {showAiTag && <AiTag open={open} onToggle={toggle} />}
-        </span>
-      </td>
+      {quoteToggle && (
+        <td className={`w-px py-1.5 pr-2 align-top whitespace-nowrap ${border}`}>
+          <button
+            type="button"
+            onClick={quoteToggle}
+            aria-expanded={open}
+            title="공고서 문장 보기"
+            className="cursor-pointer text-[12px] text-faint hover:text-brand-navy"
+          >
+            원문 <span aria-hidden>{open ? "▴" : "▾"}</span>
+            <span className="sr-only"> 공고서 문장 {open ? "접기" : "보기"}</span>
+          </button>
+        </td>
+      )}
     </tr>
   );
 }
 
 /**
  * 조건 표. 한 조건이 한 줄이다. 공고 상세 전체 화면과 목록 옆 공고 상세가 함께 쓴다.
- * 조달청 값과 AI가 읽은 값이 같으면 한 번만 적고 표시를 둘 다 단다. 다르면 둘 다 적고 알린다.
+ * 조달청 값과 AI가 읽은 값이 같으면 한 번만 적는다. 다르면 둘 다 출처 표시와 함께 적고 알린다.
  * 같은지 판정하지 못한 조건은 한쪽을 크게, 다른 쪽을 작은 글씨로 적는다.
  * 조달청에 등록된 제한이 없는 칸(지역 제한, 인허가)은 '제한 없음'으로 단정하지 않고 공고서를 확인하라고 적는다.
- * 값이 없는 조건은 맨 아래에 이름만 모아 접어 둔다. emptyLabel 은 그 단추에 적는 말이다.
+ * 조건은 늘 모두 보인다. 조달청 값도 없고 AI도 PDF에서 찾지 못한 조건은 값 칸에 '찾지 못함'이라고 적는다.
  * compact 는 좁은 자리(목록 옆 공고 상세)용이다. 글씨와 이름 칸이 조금 작고 묶음 설명을 뺀다.
  */
-export function ConditionsTable({ groups, emptyLabel, compact = false }: { groups: ConditionGroup[]; emptyLabel: string; compact?: boolean }) {
-  const [emptyOpen, setEmptyOpen] = useState(false);
-  const isEmpty = (cell: ConditionCell) => !cell.official && !cell.read && !cell.officialEmpty;
-  const shown = groups.map((group) => ({ ...group, cells: group.cells.filter((cell) => !isEmpty(cell)) })).filter((group) => group.cells.length > 0);
-  const empty = groups.flatMap((group) => group.cells.filter(isEmpty));
-
+export function ConditionsTable({ groups, compact = false }: { groups: ConditionGroup[]; compact?: boolean }) {
   return (
     <div className={compact ? "space-y-3" : "space-y-4"}>
-      {shown.map((group) => (
+      {groups.map((group) => (
         <div key={group.key}>
           {compact ? (
             <div className="mb-1 text-[12.5px] font-bold text-ink">{group.label}</div>
@@ -134,19 +143,6 @@ export function ConditionsTable({ groups, emptyLabel, compact = false }: { group
           </div>
         </div>
       ))}
-      {empty.length > 0 && (
-        <div>
-          <button
-            type="button"
-            onClick={() => setEmptyOpen((value) => !value)}
-            aria-expanded={emptyOpen}
-            className="cursor-pointer rounded-full border border-line bg-canvas px-3 py-1 text-[12.5px] font-bold text-brand-navy hover:border-brand-navy/40"
-          >
-            {emptyLabel} {empty.length}개 {emptyOpen ? "접기" : "보기"}
-          </button>
-          {emptyOpen && <p className="mt-1.5 text-[12.5px] text-muted">{empty.map((cell) => cell.label).join(" · ")}</p>}
-        </div>
-      )}
     </div>
   );
 }

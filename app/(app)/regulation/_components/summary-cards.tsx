@@ -3,13 +3,14 @@ import type { ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
 import { MoreToggle } from "./more-toggle";
+import { screenCardCount, type ScreenCardKey } from "../_lib/summary-card-counts";
 import { SCREEN_CARD_LINKS, seoulDay, shortDateTime, viewHref } from "./view";
 import type { ListKind, OverseasCountry, ViewState } from "./view";
 
 // 요약 카드 4개(2026-12-08, 카드 3개의 "품목 분류 변경"을 둘로 나눔): 국내 변경(규제 + 법령) / 위험물·유해화학물질 지정 / HS 코드 변경 / 새 해외 문서.
 // 지정·HS 카드는 국내 변경 안의 일부라 국내 변경 카드에도 같이 세어진다. 지정 카드는 시행일이 오늘 이후인 지정 줄이 있으면 숫자 아래
 // "시행 예정 N건"(누르면 지정 줄 전체 기간). 넓은 화면(1280px~) 한 줄 4개 같은 폭, 그보다 좁으면 2개씩, 휴대폰은 1개씩.
-// 홈 화면 값(public.ts)은 예전 카드 3개(규제 변경·법령 변경·새 해외 문서) 그대로다.
+// 109단계(2026-12-11): 홈 화면 값(public.ts)도 같은 카드 4개·같은 숫자 함수(summary-card-counts.ts screenCardCount)·같은 이름·주소(view.ts SCREEN_CARD_LINKS).
 // (아래는 예전 설명: 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.)
 // "최근 7일" 기준과 확인 시각은 카드 줄 바로 위 오른쪽 한 줄에 한 번만(2026-12-08 B안): "최근 7일 기준 · 국내 12/8 12:45 확인 · 해외 12/8 15:33 확인".
 // 네 카드는 폭·높이가 같다(grid auto-rows-fr). 태그 이름표("해당 품목"·"발행국")는 태그와 같은 줄 왼쪽, 넘친 태그는 이름표 오른쪽 칸 안에서 줄바꿈.
@@ -26,7 +27,7 @@ const MAX_TAGS = 6;
 const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] leading-snug font-semibold text-brand-navy";
 const TAG_LINK = `${TAG} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`;
 
-type CardKey = "domestic" | "hazmat" | "hs" | "overseas";
+type CardKey = ScreenCardKey;
 
 type Card = {
   key: CardKey;
@@ -39,7 +40,7 @@ type Card = {
   extra?: ReactNode; // 숫자 아래 작은 줄(지정 카드 "시행 예정 N")
 };
 
-/** 카드 이름·누르면 갈 곳(view.ts SUMMARY_CARD_LINKS, 홈 화면 값 public.ts 와 같이 씀) */
+/** 카드 이름·누르면 갈 곳(view.ts SCREEN_CARD_LINKS, 홈 화면 값 public.ts 와 같이 씀) */
 const cardLink = (key: CardKey) => SCREEN_CARD_LINKS.find((c) => c.key === key)!;
 
 /**
@@ -76,7 +77,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     {
       key: "domestic",
       title: cardLink("domestic").title,
-      count: summary.domestic.count,
+      count: screenCardCount("domestic", summary, overseas.count),
       href: viewHref(view, cardLink("domestic").link),
       active: onChanges && view.kind == null,
       tagLabel: "해당 품목",
@@ -85,7 +86,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     {
       key: "hazmat",
       title: cardLink("hazmat").title,
-      count: summary.hazmat.count,
+      count: screenCardCount("hazmat", summary, overseas.count),
       href: viewHref(view, cardLink("hazmat").link),
       active: onChanges && view.kind === "hazmat",
       tagLabel: "해당 품목",
@@ -104,7 +105,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     {
       key: "hs",
       title: cardLink("hs").title,
-      count: summary.hs.count,
+      count: screenCardCount("hs", summary, overseas.count),
       href: viewHref(view, cardLink("hs").link),
       active: onChanges && view.kind === "hs",
       tagLabel: "해당 품목",
@@ -113,7 +114,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     {
       key: "overseas",
       title: cardLink("overseas").title,
-      count: overseas.count,
+      count: screenCardCount("overseas", summary, overseas.count),
       href: viewHref(view, cardLink("overseas").link),
       active: view.tab === "overseas",
       tagLabel: "발행국",

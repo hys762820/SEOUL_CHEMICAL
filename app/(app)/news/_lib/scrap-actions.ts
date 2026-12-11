@@ -1,7 +1,7 @@
 "use server";
 
 // 이 파일은 뉴스 화면의 "스크랩" 버튼이 부르는 서버 동작 역할을 한다.
-// 모든 동작은 로그인과 허용 목록을 먼저 확인한다. 스크랩·빼기는 모든 직원 화면에 함께 적용된다.
+// 모든 동작은 로그인과 허용 목록을 먼저 확인한다. 스크랩은 직원마다 따로라, 스크랩·빼기는 로그인한 직원 본인 것에만 적용된다 (2026-12-10).
 
 import { requireAllowedUser } from "@/lib/auth/session";
 import type { NewsArticle } from "./collect";
@@ -48,10 +48,10 @@ export async function scrapArticleAction(input: ScrapInput): Promise<ActionResul
 }
 
 export async function unscrapArticleAction(link: string): Promise<ActionResult> {
-  await requireAllowedUser();
+  const user = await requireAllowedUser();
   if (!/^https?:\/\//.test(link ?? "")) return { ok: false, message: "잘못된 기사 주소입니다." };
   try {
-    await removeScrap(link);
+    await removeScrap(link, user.email);
     return { ok: true, message: "스크랩에서 뺐습니다." };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
