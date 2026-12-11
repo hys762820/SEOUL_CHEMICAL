@@ -10,6 +10,8 @@ import {
   isMailableChangeRow,
   loadLastMail,
   loadMissedChanges,
+  loadMissedNotices,
+  mailedNoticesUpToOf,
   mailedUpToOf,
   startCheckRun,
   stepTimesText,
@@ -181,5 +183,59 @@ describe("메일에 안 들어간 변경 내역", () => {
     expect(isMailableChangeRow({ field: "[과거 이력] 개정" })).toBe(false);
     expect(supplyItemNosFromText("제목에 우리 품목: 2. 요소 · 별표 확인")).toEqual([2]);
     expect(supplyItemNosFromText(null)).toEqual([]);
+  });
+});
+
+describe("메일에 안 들어간 입법·행정예고", () => {
+  // NOW = 12/13 07:38 서울
+  const notice = (id: number, extra: Row = {}) => ({
+    id, kind: "입법", title: `예고 ${id}`, ends_on: null, url: `https://gwanbo.example.invalid/${id}`, law_name: "물류정책기본법", agency: null, status: "",
+    first_seen_at: "2026-12-10T22:38:58Z", ...extra,
+  });
+  const last = { startedAt: "", finishedAt: "2026-12-09T22:42:41Z", upToId: 300, noticeUpToId: 50, basis: "" };
+  it("놓친 예고는 들어가고, 마감이 지난 예고·취소된 예고는 빠지고, 이번 실행 예고(번호 > 시작 때 번호)와 겹치지 않는다", async () => {
+    const { db } = fakeDb({
+      regulation_law_notices: [
+        notice(50, { ends_on: "2026-12-30" }), // 지난 메일에 이미 들어감
+        notice(51), // 12/11 관보에서 처음 찾음(마감일 없음, 72시간 안) → 넣음
+        notice(52, { ends_on: "2026-12-13" }), // 오늘 마감 → 넣음
+        notice(53, { ends_on: "2026-12-12" }), // 마감 지남 → 뺌
+        notice(54, { ends_on: "2026-12-30", status: "취소" }), // 취소 → 뺌
+        notice(55, { ends_on: "2026-12-30" }), // 이번 실행이 넣은 줄 → 이번 메일 새 예고로 이미 들어감
+      ],
+    });
+    const r = await loadMissedNotices(db, { now: NOW, floorId: 54, last });
+    expect(r.notices.map((n) => n.id)).toEqual([51, 52]);
+    expect(r.basis).toBe("지난 메일 예고 줄 번호 50 뒤");
+    expect(r.notices[0]).toMatchObject({ kind: "입법", title: "예고 51", endsOn: null, lawName: "물류정책기본법", day: "2026-12-11" });
+  });
+  it("마감 전이면 72시간이 지나도 넣고, 마감일 없는 줄은 72시간까지만", async () => {
+    const { db } = fakeDb({
+      regulation_law_notices: [
+        notice(61, { first_seen_at: "2026-12-05T22:38:00Z", ends_on: "2026-12-20" }), // 7일 전 찾음, 마감 전 → 넣음(배포가 늦어져도)
+        notice(62, { first_seen_at: "2026-12-05T22:38:00Z" }), // 7일 전 찾음, 마감일 없음 → 뺌
+      ],
+    });
+    const r = await loadMissedNotices(db, { now: NOW, floorId: 99, last: { ...last, noticeUpToId: 60 } });
+    expect(r.notices.map((n) => n.id)).toEqual([61]);
+  });
+  it("예전 기록(예고 줄 번호 없음)은 그 실행이 끝난 시각 뒤 처음 찾은 예고", async () => {
+    const { db } = fakeDb({
+      regulation_law_notices: [notice(70, { first_seen_at: "2026-12-09T22:38:58Z" }), notice(71)], // 70 = 지난 메일 실행 중에 찾음(끝나기 전)
+    });
+    const r = await loadMissedNotices(db, { now: NOW, floorId: 99, last: { ...last, noticeUpToId: null } });
+    expect(r.notices.map((n) => n.id)).toEqual([71]);
+    expect(r.basis).toBe("지난 메일 실행이 끝난 뒤 처음 찾은 예고");
+  });
+  it("기관 공지 줄은 이번 실행 메일과 같은 모양(행정 + '제목 (기관)')", async () => {
+    const { db } = fakeDb({ regulation_law_notices: [notice(80, { kind: "기관", agency: "식약처", title: "식품의 기준 및 규격 행정예고", ends_on: "2026-12-30" })] });
+    const r = await loadMissedNotices(db, { now: NOW, floorId: 99, last: { ...last, noticeUpToId: 79 } });
+    expect(r.notices[0]).toMatchObject({ kind: "행정", title: "식품의 기준 및 규격 행정예고 (식약처)", endsOn: "2026-12-30" });
+  });
+  it("묶음 기록 note 의 메일 예고 줄 번호", () => {
+    const note = checkRunNote({ steps: [], totalSeconds: 1, mailNote: "알림 없음(변경 내역 없음)", mailedUpTo: 300, mailedNoticesUpTo: 55 });
+    expect(note).toContain("메일 줄 ~300 / 메일 예고 줄 ~55");
+    expect(mailedNoticesUpToOf(note)).toBe(55);
+    expect(mailedUpToOf(note)).toBe(300);
   });
 });

@@ -9,7 +9,7 @@
 // - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
 // 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
 
-import { ABORTED_ERROR, DOMESTIC_MAIL_LIMIT_MS, DOMESTIC_STEP_LIMIT_MS, DOMESTIC_TIME_SKIP_NOTE, checkRunNote, closeStaleRuns, finishCheckRun, loadLastMail, loadMissedChanges, startCheckRun, type MissedRow, type StepTime } from "./check-run-record";
+import { ABORTED_ERROR, DOMESTIC_MAIL_LIMIT_MS, DOMESTIC_STEP_LIMIT_MS, DOMESTIC_TIME_SKIP_NOTE, checkRunNote, closeStaleRuns, finishCheckRun, loadLastMail, loadMissedChanges, loadMissedNotices, startCheckRun, type MissedRow, type StepTime } from "./check-run-record";
 import { NO_RECIPIENT_NOTE, planNotify, sentOutcome } from "./alert-outcome";
 import { changeAlertsOn } from "./change-items";
 import { getFoodAdditiveAdapter } from "../_adapters/food-additive";
@@ -172,7 +172,7 @@ const CHEM_SOURCES = CHEM_SOURCE_LIST;
 export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResult> {
   const log = opts.log ?? console.log;
   const startedAt = new Date();
-  const rec: CheckRecorder = { startedAt, t0: Date.now(), id: null, steps: [], mailNote: "", mailedUpTo: null, extra: "" };
+  const rec: CheckRecorder = { startedAt, t0: Date.now(), id: null, steps: [], mailNote: "", mailedUpTo: null, mailedNoticesUpTo: null, extra: "" };
   const writing = !(opts.dryRun ?? false) && getCustomsRequirementsAdapter().source === "real";
   const db = writing ? createSupabaseAdminClient() : null;
   if (db) {
@@ -194,7 +194,7 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 }
 
-type CheckRecorder = { startedAt: Date; t0: number; id: number | null; steps: StepTime[]; mailNote: string; mailedUpTo: number | null; extra: string };
+type CheckRecorder = { startedAt: Date; t0: number; id: number | null; steps: StepTime[]; mailNote: string; mailedUpTo: number | null; mailedNoticesUpTo: number | null; extra: string };
 
 const secSince = (t: number) => Math.round((Date.now() - t) / 100) / 10;
 
@@ -207,7 +207,7 @@ function skipped<T>(record: boolean): T {
 async function endCheckRun(db: SupabaseClient | null, rec: CheckRecorder, fatal: string | null, log: (line: string) => void): Promise<void> {
   const failed = rec.steps.filter((s) => s.failed).map((s) => s.name);
   const skippedNames = rec.steps.filter((s) => s.skipped).map((s) => s.name);
-  const note = checkRunNote({ steps: rec.steps, totalSeconds: secSince(rec.t0), mailNote: rec.mailNote, mailedUpTo: rec.mailedUpTo, extra: rec.extra });
+  const note = checkRunNote({ steps: rec.steps, totalSeconds: secSince(rec.t0), mailNote: rec.mailNote, mailedUpTo: rec.mailedUpTo, mailedNoticesUpTo: rec.mailedNoticesUpTo, extra: rec.extra });
   const error = [fatal ? `멈춤: ${fatal}` : "", failed.length ? `실패한 단계: ${failed.join(", ")}` : "", skippedNames.length ? `${DOMESTIC_TIME_SKIP_NOTE}: ${skippedNames.join(", ")}` : ""]
     .filter(Boolean)
     .join("\n");
@@ -294,6 +294,8 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   };
   // 75단계: 이번 실행이 넣는 변경 내역 줄을 메일 링크에서 찾으려고, 시작할 때의 가장 큰 줄 번호를 적어 둔다(저장하는 실행만)
   const changeIdFloor = db && !dryRun ? await maxChangeId(db).catch(() => null) : null;
+  // 112단계: 시작할 때 예고 표의 가장 큰 줄 번호(이번 실행이 넣는 새 예고는 이보다 커서, 놓친 예고 보충과 겹치지 않는다)
+  const noticeIdFloor = db ? await maxNoticeId(db).catch(() => null) : null;
   let settings = new Map<number, ItemSetting>();
   let items: ListItem[] = baseItemList();
   if (db) {
@@ -785,7 +787,19 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
     // 83단계: 관보 예고도. 같은 예고(종류·법령·예고명)가 둘 다에 있으면 마감일을 아는 쪽 하나만(저장하는 실행은 관보 단계가 먼저 돌아 법제처 쪽이 "채움"이 된다)
     const noticeKey = (n: AlertLawNotice) => `${n.kind}|${n.lawName ?? ""}|${n.title.replace(/[「」｢｣\s]/g, "")}`;
-    const lawNotices = [...noticeStep.newNotices, ...agency.newNotices, ...gazette.newNotices].filter(
+    // 112단계: 지난 메일 뒤 예고 표에 처음 들어왔지만 메일에 안 들어간 예고(잘린 날 관보 등이 저장한 줄)도 넣는다.
+    //   72시간 상한 대신 마감이 안 지난 예고만(마감일 없는 줄은 72시간), 이번 실행 새 예고(번호 > 시작 때 번호)와 겹치지 않게(check-run-record.ts)
+    let missedNotices: AlertLawNotice[] = [];
+    if (db && noticeIdFloor != null) {
+      try {
+        const m = await loadMissedNotices(db, { now: startedAt, floorId: noticeIdFloor, last: await loadLastMail(db, startedAt) });
+        missedNotices = m.notices;
+        log(`지난 메일 뒤 메일에 안 들어간 예고(${m.basis}, 마감 전·마감일 없으면 72시간): ${missedNotices.length}건`);
+      } catch (e) {
+        log(`지난 메일 뒤 예고를 읽지 못했습니다(이번 실행 것만 보냅니다): ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    const lawNotices = [...noticeStep.newNotices, ...agency.newNotices, ...gazette.newNotices, ...missedNotices].filter(
       (n, i, all) => all.findIndex((x) => noticeKey(x) === noticeKey(n)) === i,
     );
     const lawItems =
@@ -857,7 +871,10 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     if (plan === "no-changes" || !message) {
       notification.reason = "변경 내역 없음";
       notifyNote = "알림 없음(변경 내역 없음)";
-      if (db && !dryRun) rec.mailedUpTo = await maxChangeId(db).catch(() => null);
+      if (db && !dryRun) {
+        rec.mailedUpTo = await maxChangeId(db).catch(() => null);
+        rec.mailedNoticesUpTo = await maxNoticeId(db).catch(() => null);
+      }
       log("변경 내역이 없어 메일을 보내지 않습니다.");
     } else if (plan === "no-recipients") {
       // 111단계: 받는 사람이 0명이면 보내지 않는다(모의·실제 같은 규칙). note 가 "지난 메일 실행"이 아니라 다음 메일이 이 기간의 새 해외 문서를 다시 넣는다
@@ -877,7 +894,10 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
       if (!outcome.sent) log("메일을 한 통도 보내지 못했습니다.");
       notifyNote = outcome.note;
       // 112단계: 보낸 것으로 친 메일이면 지금까지의 변경 내역 줄 번호를 묶음 기록에 남긴다(다음 메일은 그 뒤 줄만 다시 본다)
-      if (outcome.sent && db && !dryRun) rec.mailedUpTo = await maxChangeId(db).catch(() => null);
+      if (outcome.sent && db && !dryRun) {
+        rec.mailedUpTo = await maxChangeId(db).catch(() => null);
+        rec.mailedNoticesUpTo = await maxNoticeId(db).catch(() => null);
+      }
     }
   }
 
@@ -1806,6 +1826,13 @@ async function recordRuns(r: {
 // ---- 75단계: 메일 [자세히 보기] 링크용 줄 번호(DB 읽기만) ----
 
 /** 지금 변경 내역 표의 가장 큰 줄 번호(없으면 0) */
+/** 112단계: 예고 표의 가장 큰 줄 번호(없으면 0) */
+async function maxNoticeId(db: SupabaseClient): Promise<number> {
+  const { data, error } = await db.from(NOTICES_TABLE).select("id").order("id", { ascending: false }).limit(1);
+  if (error) throw new Error(`예고 번호 읽기 실패: ${error.message}`);
+  return Number(data?.[0]?.id ?? 0);
+}
+
 async function maxChangeId(db: SupabaseClient): Promise<number> {
   const { data, error } = await db.from("regulation_changes").select("id").order("id", { ascending: false }).limit(1);
   if (error) throw new Error(`변경 내역 번호 읽기 실패: ${error.message}`);

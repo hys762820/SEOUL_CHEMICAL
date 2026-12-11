@@ -8,6 +8,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MAIL_RUN_NOTE_WORDS, isMailRunNote } from "./alert-outcome";
+import type { AlertLawNotice } from "./alert";
 import type { Change } from "./regulation-check";
 import { GAZETTE_AD_FIELD, GAZETTE_SUPPLY_FIELD, isGazetteField } from "./gazette-view";
 import { isBroadChangeField } from "./chem-broad";
@@ -28,6 +29,7 @@ export const DOMESTIC_TIME_SKIP_NOTE = "시간 부족, 다음 날 이어서";
 export const DOMESTIC_MAIL_MAX_HOURS = 72;
 
 const MAIL_MARK = /메일 줄 ~(\d+)/;
+const NOTICE_MARK = /메일 예고 줄 ~(\d+)/;
 
 // ---------- 단계 시간 ----------
 
@@ -42,12 +44,34 @@ export function stepTimesText(steps: readonly StepTime[]): string {
 }
 
 /** 묶음 기록의 마지막 note: 단계 시간 / 전체 / 메일 결과 / 메일 줄 번호 */
-export function checkRunNote(r: { steps: readonly StepTime[]; totalSeconds: number; mailNote: string; mailedUpTo: number | null; extra?: string }): string {
-  return [stepTimesText(r.steps), `전체 ${r.totalSeconds}초`, r.extra, r.mailNote, r.mailedUpTo != null ? `메일 줄 ~${r.mailedUpTo}` : ""].filter(Boolean).join(" / ");
+export function checkRunNote(r: {
+  steps: readonly StepTime[];
+  totalSeconds: number;
+  mailNote: string;
+  mailedUpTo: number | null;
+  /** 메일에 넣은 입법·행정예고 줄(regulation_law_notices) 번호의 끝 */
+  mailedNoticesUpTo?: number | null;
+  extra?: string;
+}): string {
+  return [
+    stepTimesText(r.steps),
+    `전체 ${r.totalSeconds}초`,
+    r.extra,
+    r.mailNote,
+    r.mailedUpTo != null ? `메일 줄 ~${r.mailedUpTo}` : "",
+    r.mailedNoticesUpTo != null ? `메일 예고 줄 ~${r.mailedNoticesUpTo}` : "",
+  ]
+    .filter(Boolean)
+    .join(" / ");
 }
 
 export const mailedUpToOf = (note: string | null | undefined): number | null => {
   const m = MAIL_MARK.exec(note ?? "");
+  return m ? Number(m[1]) : null;
+};
+
+export const mailedNoticesUpToOf = (note: string | null | undefined): number | null => {
+  const m = NOTICE_MARK.exec(note ?? "");
   return m ? Number(m[1]) : null;
 };
 
@@ -94,7 +118,7 @@ export async function finishCheckRun(db: SupabaseClient, id: number, r: { succes
 
 // ---------- 지난 메일 ----------
 
-export type LastMail = { startedAt: string; finishedAt: string; upToId: number | null; basis: string };
+export type LastMail = { startedAt: string; finishedAt: string; upToId: number | null; noticeUpToId?: number | null; basis: string };
 
 /**
  * 마지막으로 메일 단계를 마친 국내 확인(regulation-check 묶음 note, 예전 기록은 regulation-customs note 에 MAIL_RUN_NOTE_WORDS).
@@ -117,7 +141,7 @@ export async function loadLastMail(db: SupabaseClient, now: Date): Promise<LastM
   const top = rows[0];
   if (!top) return null;
   const r = rows.find((x) => x.started_at === top.started_at && x.source === CHECK_RUN_SOURCE) ?? top;
-  return { startedAt: String(r.started_at), finishedAt: String(r.finished_at), upToId: mailedUpToOf(String(r.note ?? "")), basis: r.source === CHECK_RUN_SOURCE ? "지난 메일 줄 번호 뒤" : "지난 메일 실행이 끝난 뒤" };
+  return { startedAt: String(r.started_at), finishedAt: String(r.finished_at), upToId: mailedUpToOf(String(r.note ?? "")), noticeUpToId: mailedNoticesUpToOf(String(r.note ?? "")), basis: r.source === CHECK_RUN_SOURCE ? "지난 메일 줄 번호 뒤" : "지난 메일 실행이 끝난 뒤" };
 }
 
 // ---------- 메일에 안 들어간 변경 내역 ----------
@@ -204,4 +228,72 @@ async function recoverItemNos(db: SupabaseClient, rows: MissedRow[]): Promise<vo
   if (error) return;
   const byPath = new Map((data ?? []).map((d) => [String(d.pdf_path), ((d.item_nos ?? []) as unknown[]).map(Number)]));
   for (const r of gz) withChangeItems(r, byPath.get(r.key) ?? []);
+}
+
+// ---------- 메일에 안 들어간 입법·행정예고 ----------
+
+/** 서울 날짜 YYYY-MM-DD */
+const seoulDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d);
+
+export type MissedNotice = AlertLawNotice & { id: number; day: string };
+
+/**
+ * 놓친 예고 중 메일에 넣을 줄: 취소된 예고는 빼고, 의견 마감일이 있으면 마감이 아직 안 지난 것(오늘 마감 포함)만,
+ * 마감일이 없으면(관보로만 받은 예고 등) 처음 찾은 지 72시간 안인 것만.
+ */
+export function isMailableNoticeRow(r: { status?: string | null; ends_on?: string | null; first_seen_at: string }, now: Date): boolean {
+  if (r.status === "취소") return false;
+  if (r.ends_on) return String(r.ends_on).slice(0, 10) >= seoulDay(now);
+  return Date.parse(r.first_seen_at) >= now.getTime() - DOMESTIC_MAIL_MAX_HOURS * 3600_000;
+}
+
+/** 예고 표 한 줄을 메일 예고 모양으로(기관 공지 줄은 이번 실행 메일과 같게 "행정" + "제목 (기관)") */
+export function noticeRowToAlert(r: { id: number; kind: string; title: string; ends_on: string | null; url: string; law_name: string; agency?: string | null; first_seen_at: string }): MissedNotice {
+  const agency = r.kind === "기관";
+  return {
+    kind: r.kind === "입법" ? "입법" : "행정",
+    title: agency && r.agency ? `${r.title} (${r.agency})` : r.title,
+    endsOn: r.ends_on ? String(r.ends_on).slice(0, 10) : null,
+    url: r.url,
+    lawName: r.law_name,
+    id: Number(r.id),
+    day: seoulDay(new Date(r.first_seen_at)),
+  };
+}
+
+/**
+ * 지난 메일 뒤 예고 표(regulation_law_notices)에 처음 들어왔지만 메일에 안 들어간 예고(잘린 날 관보·기관 공지·입법예고가 저장한 줄).
+ * - 기준: 묶음 기록의 "메일 예고 줄 ~N" 뒤. 예전 기록(번호 없음)은 그 실행이 끝난 시각 뒤 처음 찾은 줄. 지난 메일이 없으면 72시간.
+ * - 이번 실행이 넣은 줄(번호 > 시작 때 번호 floorId)은 빼서 이번 실행 새 예고와 두 번 들어가지 않는다.
+ * - 72시간 상한 대신 마감 기준(isMailableNoticeRow): 마감이 안 지난 예고는 늦게라도 넣는다.
+ */
+export async function loadMissedNotices(
+  db: SupabaseClient,
+  opts: { now: Date; floorId: number; last: LastMail | null },
+): Promise<{ notices: MissedNotice[]; basis: string }> {
+  let q = db
+    .from("regulation_law_notices")
+    .select("id, kind, title, ends_on, url, law_name, agency, status, first_seen_at")
+    .lte("id", opts.floorId)
+    .order("id", { ascending: true })
+    .limit(500);
+  let basis: string;
+  if (opts.last?.noticeUpToId != null) {
+    q = q.gt("id", opts.last.noticeUpToId);
+    basis = `지난 메일 예고 줄 번호 ${opts.last.noticeUpToId} 뒤`;
+  } else if (opts.last) {
+    q = q.gt("first_seen_at", opts.last.finishedAt);
+    basis = "지난 메일 실행이 끝난 뒤 처음 찾은 예고";
+  } else {
+    q = q.gte("first_seen_at", new Date(opts.now.getTime() - DOMESTIC_MAIL_MAX_HOURS * 3600_000).toISOString());
+    basis = `지난 메일 실행이 ${DOMESTIC_MAIL_MAX_HOURS}시간 안에 없어 ${DOMESTIC_MAIL_MAX_HOURS}시간`;
+  }
+  const { data, error } = await q;
+  if (error) throw new Error(`메일에 안 들어간 예고 읽기 실패: ${error.message}`);
+  const notices = (data ?? [])
+    .filter((r) => isMailableNoticeRow({ status: r.status, ends_on: r.ends_on, first_seen_at: String(r.first_seen_at) }, opts.now))
+    .map((r) =>
+      noticeRowToAlert({ id: Number(r.id), kind: String(r.kind), title: String(r.title), ends_on: r.ends_on ?? null, url: String(r.url), law_name: String(r.law_name ?? ""), agency: r.agency ?? null, first_seen_at: String(r.first_seen_at) }),
+    );
+  return { notices, basis };
 }
