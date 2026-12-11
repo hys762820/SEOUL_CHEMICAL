@@ -4,6 +4,7 @@
 // 순수 함수: 노선 상태(r)를 바꾸고, 저장할 것(알림·문자·버튼 기록·하차 기록)은 ctx.fx 에 모은다. 저장은 driver-link-db.ts.
 
 import { windowLabel } from "./time-window";
+import { smsNumber } from "./phone";
 
 export const DEFAULT_UNLOAD = { 지상: 20, 지하: 35 } as const; // 하차 기록이 없을 때 (분) — 회사에 물어 조정
 export const TONBAG_EXTRA = 10; // 톤백이 있으면 더하는 하차 시간(분)
@@ -258,7 +259,8 @@ export function sendMsg(r: LinkRoute, s: LinkStop, kind: MsgKind, ctx: Ctx): voi
     at: ctx.now,
     seq: s.seq,
     kind,
-    to: s.mobile,
+    // 고객 문자는 010 휴대폰으로만 (사무실 · 유선 번호는 문자를 못 받음)
+    to: smsNumber(s.mobile),
     text: customerText(kind, s, c.seq, c.eta, { name: ctx.companyName, tel: ctx.companyTel }),
   });
 }
