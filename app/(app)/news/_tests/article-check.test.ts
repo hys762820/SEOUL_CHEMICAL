@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { isNotNews, keepStoredProductArticle, keepTradeArticle, matchesDomesticCategory, type NewsArticle } from "../_lib/collect";
-import { AI_FILTER_MODE, DOMESTIC_CATEGORIES, ZH_EXCLUDE_WORDS } from "../_lib/keywords";
+import { AI_FILTER_MODE, DOMESTIC_CATEGORIES, DOMESTIC_COMMON_EXCLUDE, ZH_EXCLUDE_WORDS } from "../_lib/keywords";
 import { dropSameEvent } from "../_lib/same-event";
 
 function art(id: string, title: string, day: number, titleKo?: string): NewsArticle {
@@ -123,7 +123,8 @@ describe("거래국 무역 (2026-12-07, 중국·인도·베트남·미국)", () 
     "멕시코도 美 자동차 관세 인하 추진",
     "한-메르코수르 무역협정 5년 만에 협상 재개", // 거래 국가가 아님
   ])("국내 뺌: %s", (title) => {
-    expect(matchesDomesticCategory(title, cat, [])).toBe(false);
+    // 반도체·자동차 같은 회사와 먼 산업은 공통 제외어(OTHER_INDUSTRY_WORDS, 2026-12-10 한 목록)로 빠진다
+    expect(matchesDomesticCategory(title, cat, DOMESTIC_COMMON_EXCLUDE)).toBe(false);
   });
   it.each([
     ["China, US trading partners hit back at Trump's new tariff plans", true],
@@ -218,5 +219,14 @@ describe("직원 입장 점검 5차 (2026-12-08 새 수집 기사)", () => {
   it("거래국 무역: 관세 협상 중 골프 행사 기사는 뺀다", async () => {
     const { keepTradeArticle } = await import("../_lib/collect");
     expect(keepTradeArticle("거래국 무역", "Eric Trump is set to meet Vietnam's leader at golf gala amid tariff talks and real estate deals")).toBe(false);
+  });
+});
+
+describe("열어도 읽을 수 없는 글 (2026-12-11)", () => {
+  it("비밀번호 글과 investing.com 녹취는 뉴스가 아니다", async () => {
+    const { isUnreadable } = await import("../_lib/collect");
+    expect(isUnreadable("Protected: Blue ammonia market outlook")).toBe(true);
+    expect(isUnreadable("Atlas Salt at growth conference", "https://kr.investing.com/news/transcripts/atlas-salt-1234")).toBe(true);
+    expect(isUnreadable("Urea prices rise", "https://www.investing.com/news/commodities-news/urea-1")).toBe(false);
   });
 });

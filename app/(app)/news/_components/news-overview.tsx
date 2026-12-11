@@ -3,10 +3,10 @@
 // 이 파일은 뉴스 화면 맨 위의 "수집 상태"와 "주요 소식" 역할을 한다.
 //   - 수집 상태: 국내·해외·KOTRA 마다 마지막 수집이 성공했는지, 실패했으면 왜인지 보여 준다.
 //     개발자가 없어도 직원이 "수집이 멈췄다"는 것을 알아챌 수 있게 하기 위해서다.
-//   - 주요 소식: "국내·해외 공통 품목"(같은 품목의 국내·해외 중요 기사 짝), 국내, 해외 3칸. 칸마다 긴급 먼저, 남는 자리는 관련 최신 기사.
+//   - 주요 소식: 국내, 해외 2칸. 칸마다 긴급 먼저, 남는 자리는 관련 최신 기사.
 //     AI 가 "관련 적음"으로 본 기사는 주요 소식에 올리지 않는다.
 //     칸 높이는 기사 3건 크기로 고정하고, 나머지는 칸 안에서 스크롤해서 본다 (2026-12-05 사용자 결정: "더 보기/접기" 버튼 대신 스크롤).
-//     제목 옆 "전체 / 정부" 버튼: "정부"를 누르면 국내 정부 보도자료·해외 정부 발표만 따로 최신순으로 본다 (공통 칸은 숨김).
+//     제목 옆 "전체 / 정부" 버튼: "정부"를 누르면 국내 정부 보도자료·해외 정부 발표만 따로 최신순으로 본다.
 //     NEW 표시는 두지 않는다 (2026-12-03 팀 의견: 날짜가 이미 보인다). 안내 문구도 두지 않는다.
 //     "긴급"·"주의" 표시(제목 옆 "긴급 N건", 기사 앞 "긴급")는 화면에 보이지 않는다 (2026-12-04 사용자 결정). 고르는 기준·순서에는 그대로 쓴다.
 //     긴급·주의 기사가 없는 칸은 비워 두지 않고 회사 품목·화학 관련 최신 기사를 3건까지 대신 보여 준다.
@@ -21,7 +21,7 @@
 import { pressText } from "../_lib/paywall";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome } from "../_lib/collect";
 import { useState } from "react";
-import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, HOME_DUMPING_DAYS, pickCommon, pickHeadlines } from "../_lib/briefing";
+import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, HOME_DUMPING_DAYS, pickHeadlines } from "../_lib/briefing";
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge } from "./breaking-badge";
 import { NAVER_ENABLED } from "../_lib/keywords";
@@ -39,7 +39,9 @@ const STATE_STYLE: Record<CollectionStatus["state"], { dot: string; text: string
 
 /** 출처 여러 곳의 상태를 하나로 묶은 것: 하나라도 문제가 있으면 그 상태로 보인다 */
 export function overallState(status: CollectionStatus[]): CollectionStatus["state"] {
-  const real = status.filter((s) => s.state !== "sample" && s.state !== "never");
+  // 다음 수집 때 알아서 다시 받는 한 번의 실패(recovers)는 정상으로 친다 (2026-12-11 사용자 결정: 할 일이 없는데 노란 점이 뜨면
+  // 직원이 점을 무시하게 된다. 점 색은 '할 일이 있는지'만 뜻하게). 자세한 내용은 마우스를 올리면 지금처럼 보인다
+  const real = status.filter((s) => s.state !== "sample" && s.state !== "never").map((s) => (s.recovers ? { ...s, state: "ok" as const } : s));
   if (real.length === 0) return status.some((s) => s.state === "sample") ? "sample" : "never";
   if (real.every((s) => s.state === "ok")) return "ok";
   if (real.every((s) => s.state === "failed")) return "failed";
@@ -48,7 +50,7 @@ export function overallState(status: CollectionStatus[]): CollectionStatus["stat
 
 const OVERALL_LABEL: Record<CollectionStatus["state"], string> = {
   ok: "수집 정상",
-  partial: "일부 출처 수집 실패",
+  partial: "일부 기사만 받음", // 2026-12-11: "실패"라는 말이 불안하게 보였다. 받은 기사는 정상이고 나머지는 다음 수집 때 받는다
   failed: "수집 실패",
   never: "아직 수집 전",
   sample: "샘플 기사",
@@ -63,6 +65,7 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
   const latest = times.at(-1);
   const state = overallState(status);
   const style = STATE_STYLE[state];
+  const needsLook = status.filter((s) => (s.state === "partial" || s.state === "failed") && !s.recovers).map((s) => s.label);
   const detail = status
     .map(
       (s) =>
@@ -78,6 +81,11 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
       <span className={`inline-block size-2 rounded-full ${style.dot}`} aria-hidden="true" />
       {OVERALL_LABEL[state]}
       {latest && <span className="text-faint">· {shortSeoulDateTime(latest)}</span>}
+      {/* 할 일을 마우스를 올리지 않아도 보이게 (휴대폰에서는 마우스 설명이 안 보인다, 2026-12-11) */}
+      {/* 노란·빨간 점은 연달아 실패했거나(20시간 넘게) 충전 부족처럼 사람이 봐야 할 때만 뜬다. 어느 출처인지 바로 보이게 */}
+      {(state === "partial" || state === "failed") && (
+        <span className="font-normal text-faint">· {needsLook.join("·")} 확인 필요 (마우스를 올리면 이유)</span>
+      )}
       <span className="sr-only">. {detail}</span>
     </span>
   );
@@ -114,14 +122,12 @@ export function Briefing({
   domestic,
   overseas,
   productWords,
-  productNames,
   ranking,
   since,
 }: {
   domestic: Outcome<DomesticResult>;
   overseas: Outcome<ArticleListResult>;
   productWords: string[];
-  productNames: string[];
   /** AI 순위 (기사 주소, 1위부터). 홈 "알아둘 소식"과 같은 순서로 보이게 한다 */
   ranking: string[];
   /** 이 시각 이후 기사만 고른다 (최근 BRIEF_DAYS(7)일. 화면에는 90일치까지 와 있다) */
@@ -135,8 +141,6 @@ export function Briefing({
   const domesticAll = domestic.ok ? [...domestic.data.products, ...domestic.data.issues].flatMap((g) => g.articles).filter(keep) : [];
   const overseasAll = overseas.ok ? overseas.data.articles.filter(keep) : [];
 
-  // 국내·해외 공통: 같은 품목을 국내·해외가 함께 다룬 소식 (2026-12-03 팀 의견으로 KOTRA 칸 대신 맨 앞에 둠. KOTRA 는 KOTRA 소식 탭)
-  const common = pickCommon(domesticAll, overseasAll, productNames);
   // 국내·해외 칸: 홈 화면 "알아둘 소식"과 같은 순서 (pickHeadlines, 2026-12-07 사용자 결정)
   //   위험 신호 먼저: 화학·품목 제재(덤핑은 14일) → 품목 공급 차질 → 한국 관련 제재 → 그 밖의 제재 → 화학 원료 전반 → 회사 품목(7일)
   //   수집할 때 AI 가 매긴 순위(회사에 영향이 큰 순서)가 있으면 그 순서로 (2026-12-07)
@@ -155,7 +159,6 @@ export function Briefing({
   const isGov = view === "gov";
   const domesticList = isGov ? govOnly(domesticAll) : picks.domestic;
   const overseasList = isGov ? govOnly(overseasAll) : picks.overseas;
-  const showCommon = !isGov && common.length > 0;
 
   const domesticItem = (a: NewsArticle, fixedRow = true) =>
     NAVER_ENABLED ? (
@@ -213,28 +216,8 @@ export function Briefing({
         </div>
       </div>
 
-      {/* 공통 칸은 짝이 있을 때만 보인다 (2026-12-03: 빈 칸으로 두지 않기). 없거나 "정부"를 골랐으면 국내·해외 2칸 */}
-      <div className={`grid gap-4 lg:gap-0 lg:divide-x lg:divide-line-soft ${showCommon ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
-        {showCommon && (
-        <BriefColumn title="국내·해외 공통 품목" empty="국내·해외에 함께 나온 중요한 품목 소식이 아직 없습니다.">
-          {common.map((c) => (
-            <li key={c.product} className="min-w-0 py-1.5 first:pt-0 last:pb-0">
-              <p className="mb-1 text-[12.5px] font-bold text-brand-navy">{c.product}</p>
-              {/* 어느 쪽이 국내·해외 기사인지 작은 표시를 붙인다 */}
-              <ul className="grid gap-1.5">
-                <li className="flex min-w-0 gap-1.5">
-                  <span className="mt-[3px] h-fit shrink-0 rounded bg-brand-sky-pale px-1 py-px text-[11.5px] font-bold text-brand-sky">국내</span>
-                  <ul className="min-w-0 flex-1">{domesticItem(c.domestic, false)}</ul>
-                </li>
-                <li className="flex min-w-0 gap-1.5">
-                  <span className="mt-[3px] h-fit shrink-0 rounded bg-[#fff1e6] px-1 py-px text-[11.5px] font-bold text-[#b4530f]">해외</span>
-                  <ul className="min-w-0 flex-1">{overseasItem(c.overseas, false)}</ul>
-                </li>
-              </ul>
-            </li>
-          ))}
-        </BriefColumn>
-        )}
+      {/* 국내·해외 2칸. '국내·해외 공통 품목' 칸은 2026-12-11 사용자 결정으로 뺌(같은 사건이 아니라 같은 품목끼리 짝지어 오해를 줌. 한 품목 소식은 검색칸 옆 '품목'으로) */}
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-line-soft">
         <BriefColumn
           key={`domestic-${view}`}
           title={isGov ? "국내 정부 발표" : NAVER_ENABLED ? "국내 뉴스 (네이버)" : "국내 뉴스"}

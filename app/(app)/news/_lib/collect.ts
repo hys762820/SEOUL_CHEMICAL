@@ -180,7 +180,18 @@ const NON_NEWS_SOURCE_KEYS = NON_NEWS_SOURCES.map((s) => s.replace(/\s+/g, ""));
 /** 의견·칼럼·사설 칸 주소 (/opinion/, /columns/, /editorial/ 등) */
 export const OPINION_URL = /\/(opinions?|editorials?|columns?|columnists?|op-ed)\//i;
 
+/**
+ * 열어도 읽을 수 없는 글 (2026-12-11 직원 입장 점검):
+ *   - 제목이 "Protected:"·"Private:"로 시작하는 비밀번호 글
+ *   - investing.com 의 실적 발표·투자 설명회 녹취(/transcripts/): 기사가 아니라 회사 홍보 녹취 (예: "Atlas Salt…북미 제설용 소금")
+ */
+const UNREADABLE_URL = /investing\.com\/.*\/transcripts?\//i;
+export function isUnreadable(title: string, link?: string): boolean {
+  return /^\s*(protected|private|보호된 글)\s*:/i.test(title) || (!!link && UNREADABLE_URL.test(link));
+}
+
 export function isNotNews(title: string, sourceName: string, link?: string): boolean {
+  if (isUnreadable(title, link)) return true;
   const s = sourceName.toLowerCase().replace(/\s+/g, "");
   if (s && NON_NEWS_SOURCE_KEYS.some((k) => s.includes(k))) return true;
   // 주소에 의견·칼럼 칸이 있으면 기사가 아니라 의견 글 (2026-12-08: 인도 일간지 칼럼 "The country's soil pays the price for cheap urea")
