@@ -361,7 +361,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
   }
 
   return (
-    <section className="flex h-[calc(100dvh-112px)] min-h-[480px] flex-col overflow-hidden rounded-xl border border-line bg-white px-5 py-[18px]">
+    <section className="flex h-[calc(100dvh-112px)] min-h-[480px] flex-col overflow-hidden rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
       <h2 className={sectionTitle}>
         {tabs}
         <label className="ml-auto flex items-center gap-2 text-sub font-semibold text-muted">
@@ -422,7 +422,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
           onClose={closeSend}
         />
       )}
-      <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-line">
+      <div className="min-h-0 flex-1 overflow-auto rounded-card border border-line">
         {!routes && !error ? (
           <p className="py-6 text-center text-body text-muted">불러오는 중…</p>
         ) : !rows.length ? (
@@ -493,7 +493,7 @@ function ExportRange({ today, value, onChange }: { today: string; value: { from:
   ];
   const chip = (on: boolean) => `cursor-pointer rounded-full border px-3 py-1 text-body font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:border-brand-navy"}`;
   return (
-    <div className="mb-3 rounded-xl border border-line px-4 py-3">
+    <div className="mb-3 rounded-card border border-line px-4 py-3">
       <b className="text-body text-ink">날짜 · 기간</b>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {quick.map((x) => (

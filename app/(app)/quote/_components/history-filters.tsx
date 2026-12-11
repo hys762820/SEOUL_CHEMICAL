@@ -150,11 +150,13 @@ export function HistoryFilters({
               type="button"
               aria-pressed={active}
               title={active ? "다시 누르면 모든 단계를 봅니다" : `${stage.label}만 봅니다`}
-              className="cursor-pointer overflow-hidden rounded-xl border border-line bg-white text-left transition-[border-color,box-shadow] hover:border-[var(--tone)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+              className="cursor-pointer overflow-hidden rounded-card shadow-card border border-t-4 border-line bg-white text-left transition-[border-color,box-shadow] hover:border-[var(--tone)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
               style={
                 {
                   "--tone": tone.color,
                   borderColor: active ? tone.color : undefined,
+                  // UI 통일 2단계: 강조 띠 = 카드 위쪽 테두리 4px(예전 안쪽 6px 막대, 색 그대로). borderColor 뒤에 둬서 고른 카드에서도 띠 색 유지
+                  borderTopColor: count > 0 ? tone.color : tone.soft,
                   boxShadow: active ? `0 0 0 3px ${tone.soft}` : undefined,
                 } as React.CSSProperties
               }
@@ -165,8 +167,7 @@ export function HistoryFilters({
                 change({ ...values, columns });
               }}
             >
-              <span aria-hidden className="block h-1.5" style={{ background: count > 0 ? tone.color : tone.soft }} />
-              <span className="flex items-center gap-3 px-4 py-3.5">
+              <span className="flex items-center gap-3 px-4 pt-[17px] pb-3.5">
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="text-body leading-tight font-bold text-ink">{stage.label}</span>
@@ -207,7 +208,7 @@ export function HistoryFilters({
       <form
         role="search"
         aria-busy={pending}
-        className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-1.5"
+        className="mb-3 flex flex-wrap items-center gap-2 rounded-card shadow-card border border-line bg-white px-3 py-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           applyRange();

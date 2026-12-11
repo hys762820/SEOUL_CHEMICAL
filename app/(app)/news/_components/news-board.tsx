@@ -320,7 +320,7 @@ export function NewsBoard({
     <ScrapContext value={scrapLinks}>
     <CollectionStatusBar status={status} now={now} />
     <Briefing domestic={domestic} overseas={overseas} productWords={productWords} ranking={homeRanking} since={now - BRIEF_DAYS * DAY_MS} />
-    <section className="rounded-xl border border-line bg-white px-3 py-3 sm:px-5">
+    <section className="rounded-card shadow-card border border-line bg-white px-3 py-3 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
       <div className="mb-3 flex flex-wrap items-center gap-3">
         {/* 탭은 첫 줄 전체, 검색·기간·지금 수집은 둘째 줄 (2026-12-03: 한 줄에 몰려 꺾이지 않게).
@@ -1042,7 +1042,7 @@ function NewsCard(props: {
   return (
     // 넓은 화면에서는 부모 칸의 줄을 그대로 쓴다(subgrid, 4줄: 머리 / 분류 버튼 / 목록 / 아래 안내). 나란한 두 칸의 줄 높이가 맞는다.
     // 부모가 줄을 정하지 않은 곳(칸 하나만 있는 탭)에서는 그냥 위에서 아래로 쌓인다.
-    <div className="flex min-w-0 flex-col rounded-xl border border-line-soft lg:row-span-4 lg:grid lg:grid-rows-subgrid">
+    <div className="flex min-w-0 flex-col rounded-card border border-line-soft lg:row-span-4 lg:grid lg:grid-rows-subgrid">
       <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 pt-2.5 pb-2">
         <h2 className="text-card font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
         {props.mode === "sample" && (

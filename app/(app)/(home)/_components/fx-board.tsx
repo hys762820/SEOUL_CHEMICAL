@@ -172,7 +172,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
         </div>
 
         {/* 추이 */}
-        <div className="mt-5 rounded-xl border border-line-soft px-3 pt-3 pb-2">
+        <div className="mt-5 rounded-card border border-line-soft px-3 pt-3 pb-2">
           <p className="px-1 text-sub font-bold text-muted">최근 {series.length || 12}주 추이</p>
           {series.length >= 2 ? (
             <TrendChart series={series} base={base} />
@@ -183,7 +183,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
 
         {/* 12주 최고 · 최저 · 평균 */}
         {hi && lo && avg !== null && (
-          <dl className="mt-3 grid grid-cols-3 divide-x divide-line-soft rounded-xl bg-[#f6f8fb] py-3 text-center tabular-nums">
+          <dl className="mt-3 grid grid-cols-3 divide-x divide-line-soft rounded-card bg-[#f6f8fb] py-3 text-center tabular-nums">
             {[
               { label: "최고", value: fmt(hi.value, base), sub: `${md(hi.date)} 주` },
               { label: "최저", value: fmt(lo.value, base), sub: `${md(lo.date)} 주` },

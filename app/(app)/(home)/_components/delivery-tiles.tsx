@@ -60,7 +60,7 @@ export function DeliverySummary({
   const count: Record<Key, number> = { all: total, routes, failed, unsent };
   return (
     <>
-      <div className="grid grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3">
+      <div className="grid grid-cols-3 items-center rounded-card bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3">
         <div className="flex justify-center">
           <Ring done={done} failed={failed} total={total} />
         </div>
@@ -165,9 +165,9 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
 
         <div className="mt-3 max-h-[min(360px,60vh)] overflow-y-auto">
           {list === undefined ? (
-            <p className="rounded-xl bg-[#f6f8fb] px-4 py-4 text-body text-muted">자세한 목록은 배차 화면에서 볼 수 있습니다.</p>
+            <p className="rounded-card bg-[#f6f8fb] px-4 py-4 text-body text-muted">자세한 목록은 배차 화면에서 볼 수 있습니다.</p>
           ) : list.length === 0 ? (
-            <p className="rounded-xl bg-[#f6f8fb] px-4 py-4 text-body text-muted">해당하는 내용이 없습니다.</p>
+            <p className="rounded-card bg-[#f6f8fb] px-4 py-4 text-body text-muted">해당하는 내용이 없습니다.</p>
           ) : k === "routes" || k === "unsent" ? (
             <ul className="divide-y divide-line-soft">
               {(list as DeliveryTrip[]).map((t) => {

@@ -51,7 +51,7 @@ export function PlaceSettingRow() {
   }
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-canvas px-4 py-2.5 text-body">
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line bg-canvas px-4 py-2.5 text-body">
       <b className="text-ink">도착 위치 확인</b>
       <label className="flex items-center gap-1.5 text-ink">
         기준 거리

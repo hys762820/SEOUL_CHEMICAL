@@ -329,7 +329,7 @@ export function PlanView({
       {/* ① 출고 창고: 품목마다 창고 (다 골라야 배차) */}
       {depotTableOf(true)}
       {/* ③ 배송 합계: 총 배송지 · 총 무게를 가장 크게, 옆에 운행 수 · 지하·독차, 아래 권역(보기용, 묶는 건 가까운 곳끼리) 한 줄 */}
-      <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
+      <section className="rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
         <h2 className={sectionTitle}>
           {dateLabel} 배송 합계
           {distanceNote && <span className="ml-auto flex items-center gap-2 text-sub font-normal text-muted">{distanceNote}</span>}
@@ -364,7 +364,7 @@ export function PlanView({
       </section>
 
       {/* ④ 추천 + 조정 */}
-      <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
+      <section className="rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
         <h2 className={sectionTitle}>오늘 필요한 기사</h2>
         {fix ? (
           // 지금 켠 기사로는 다 못 가거나 약속에 늦음: 몇 톤 기사가 몇 명 더 필요한지 + 이유. 누구를 켤지는 아래 표에서 담당자가 고른다
@@ -921,7 +921,7 @@ function PickDrivers({
   const sizeBox = "flex h-8 w-[90px] items-center rounded-md border border-line bg-[#f4f5f7] px-2.5 text-body tabular-nums text-ink";
   const tonOk = (id: string) => typing[id] == null || (Number(typing[id]) >= 1 && Number(typing[id]) <= 30);
   return (
-    <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
+    <section className="rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
       <h2 className={sectionTitle}>{dateLabel}에 나오는 기사님</h2>
       {/* 한 줄: 왼쪽 오늘 필요 인원 · 오른쪽 기사 관리 링크 */}
       <div className="mb-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -968,7 +968,7 @@ function PickDrivers({
       {govCount > 0 && !list.some((d) => on.has(d.id) && isBigTruck(tons[d.id] ?? d.capacityKg)) && (
         <p className="mb-1 text-body font-semibold text-[#b42318]">관공서가 {govCount}곳 있어요. 큰 차(25톤) 기사님을 켜 주세요. 없으면 기사 관리에서 추가하거나 오늘 차 톤수를 25톤으로 바꾸세요.</p>
       )}
-      <ul className="my-3 flex flex-col divide-y divide-line-soft rounded-lg border border-line">
+      <ul className="my-3 flex flex-col divide-y divide-line-soft rounded-card border border-line">
         {/* 칸 제목: 톤수 · 차량 높이 · 차량 길이를 한 표처럼 */}
         <li className="flex items-center gap-3 bg-[#f8f9fb] px-4 py-1.5 text-sub font-semibold text-muted">
           <span className="w-[240px]">기사님</span>
@@ -1124,7 +1124,7 @@ const TILE_TONE = {
 /** 배송 합계의 숫자 칸 (네 칸 같은 크기) */
 function Tile({ label, sub, value, tone }: { label: string; sub?: string; value: string; tone: keyof typeof TILE_TONE }) {
   return (
-    <div className={`flex min-w-0 flex-col rounded-xl px-6 py-4 ${TILE_TONE[tone]}`} title={sub}>
+    <div className={`flex min-w-0 flex-col rounded-card px-6 py-4 ${TILE_TONE[tone]}`} title={sub}>
       <div className="lbl flex items-baseline gap-1.5 text-body font-semibold">
         {label}
         {sub && <span className="truncate text-body font-normal opacity-80">{sub}</span>}

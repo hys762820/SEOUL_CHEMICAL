@@ -23,7 +23,7 @@ export function ScheduleBox({ notice, now }: { notice: Pick<NoticeRow, "notice_a
   const pill = "rounded-full px-2 py-px text-sub font-bold whitespace-nowrap";
 
   return (
-    <ol className="isolate rounded-lg border border-line px-3.5 py-3">
+    <ol className="isolate rounded-card border border-line px-3.5 py-3">
       {steps.map((step, index) => {
         const done = Date.parse(step.at) < now.getTime();
         const next = index === nextIndex;

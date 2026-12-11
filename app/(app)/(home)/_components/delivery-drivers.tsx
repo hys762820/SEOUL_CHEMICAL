@@ -46,7 +46,7 @@ export function DriverList({ trips, stops, href }: { trips: DeliveryTrip[]; stop
               type="button"
               onClick={() => setOpen(i)}
               aria-haspopup="dialog"
-              className="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-line-soft bg-white px-2.5 py-2 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
+              className="group flex w-full cursor-pointer items-center gap-2.5 rounded-card border border-line-soft bg-white px-2.5 py-2 text-left transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
             >
               <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-body font-bold text-brand-navy" aria-hidden="true">
                 {initials(t.driver)}
@@ -136,7 +136,7 @@ function DriverDialog({ t, stops, href, onClose }: { t: DeliveryTrip; stops?: De
         </div>
 
         {/* 진행: 막대 + 완료 · 실패 · 남음 */}
-        <div className="mt-5 rounded-xl bg-[#f5f8fc] px-4 py-3.5">
+        <div className="mt-5 rounded-card bg-[#f5f8fc] px-4 py-3.5">
           <div className="flex items-baseline justify-between">
             <span className="text-sub font-semibold text-muted">오늘 진행</span>
             <span className="text-num leading-none font-bold tracking-[-0.03em] text-brand-navy tabular-nums">
@@ -184,7 +184,7 @@ function DriverDialog({ t, stops, href, onClose }: { t: DeliveryTrip; stops?: De
             })}
           </ol>
         ) : (
-          <p className="mt-2 rounded-xl bg-[#f6f8fb] px-4 py-3 text-body text-muted">곳별 일정은 배차 화면에서 볼 수 있습니다.</p>
+          <p className="mt-2 rounded-card bg-[#f6f8fb] px-4 py-3 text-body text-muted">곳별 일정은 배차 화면에서 볼 수 있습니다.</p>
         )}
 
         <div className="mt-4 flex justify-end border-t border-line-soft pt-3">

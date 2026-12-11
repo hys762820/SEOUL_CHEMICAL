@@ -261,7 +261,7 @@ ${how}`)) return;
   }
 
   return (
-    <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
+    <section className="rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
       {/* 확정된 날짜 (요일별). 다 확정된 날짜는 위쪽 날짜 목록에 안 나오고 여기서 고른다 */}
       {confirmedDates.length > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-1.5 border-b border-line-soft pb-3 text-body">
@@ -355,7 +355,7 @@ ${how}`)) return;
               </span>
             </button>
           ) : (
-            <div ref={mapBox} className="scroll-mt-4 scroll-mb-4 overflow-hidden rounded-lg border border-line">
+            <div ref={mapBox} className="scroll-mt-4 scroll-mb-4 overflow-hidden rounded-card border border-line">
               {/* 펼친 머리 줄: 아무 데나 누르면 접힌다 (접힌 줄과 같은 모양 · ▲ 같은 자리) */}
               <div
                 className="flex cursor-pointer items-center gap-2 border-b border-line bg-canvas px-4 py-2.5 text-sub text-muted hover:bg-brand-sky-pale"
@@ -389,7 +389,7 @@ ${how}`)) return;
           const anySent = g.list.some((r) => r.state !== "none");
           const allDone = g.list.every(isDone);
           return (
-            <div key={g.key} className="rounded-lg border border-line">
+            <div key={g.key} className="rounded-card border border-line">
               <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft bg-canvas px-4 py-2">
                 {/* 이름 · 동네 */}
                 <span className="flex w-[200px] shrink-0 items-baseline gap-1 truncate">

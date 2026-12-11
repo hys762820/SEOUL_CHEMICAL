@@ -78,7 +78,7 @@ export function MasterDetail({
         id={LIST_ANCHOR}
         aria-label={label}
         data-list-box
-        className={`flex min-w-0 scroll-mt-4 flex-col overflow-visible rounded-md border ${MD_BORDER} bg-white ${MD_FIT_HEIGHT}`}
+        className={`flex min-w-0 scroll-mt-4 flex-col overflow-visible rounded-card shadow-card border ${MD_BORDER} bg-white ${MD_FIT_HEIGHT}`}
       >
         {above && <div data-list-above>{above}</div>}
         {head}
@@ -135,7 +135,7 @@ export function MasterDetail({
       <section
         key={selectedKey ?? "none"}
         aria-label="자세히"
-        className={`relative hidden min-w-0 rounded-md border ${MD_BORDER} bg-white px-6 py-5 md:block md:overflow-y-auto ${MD_FIT_HEIGHT}`}
+        className={`relative hidden min-w-0 rounded-card shadow-card border ${MD_BORDER} bg-white px-6 py-5 md:block md:overflow-y-auto ${MD_FIT_HEIGHT}`}
       >
         {rows.length === 0 ? <p className="py-10 text-center text-body text-ink">고를 줄이 없습니다.</p> : detail}
       </section>
@@ -152,7 +152,7 @@ function anchorOf(rows: MasterRow[], explicitKey: string | null, size: number, p
 /** 머리줄: 품목 | 이름 | 날짜 칸 이름(거르기 단추가 들어간다) */
 export function MasterHead({ item, title, date, noItem = false }: { item?: ReactNode; title: ReactNode; date?: ReactNode; noItem?: boolean }) {
   return (
-    <div data-list-head className={`${noItem ? MD_COLS_2 : MD_COLS} rounded-t-md border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}>
+    <div data-list-head className={`${noItem ? MD_COLS_2 : MD_COLS} rounded-t-card border-b ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}>
       {!noItem && <div className="min-w-0">{item}</div>}
       <div className="min-w-0">{title}</div>
       <div className={noItem ? "text-right" : "md:text-right"}>{date}</div>

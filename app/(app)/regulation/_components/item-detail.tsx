@@ -51,7 +51,7 @@ function SmallTag({ children, className }: { children: ReactNode; className: str
 /** 구역 상자: 흰 상자 + 옅은 테두리, 제목 줄은 옅은 바탕 + 남색 굵은 글씨(오른쪽 작은 글자 right) */
 function Box({ id, title, right, children }: { id?: string; title: string; right?: ReactNode; children: ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-2 overflow-hidden rounded-xl border border-line bg-white">
+    <section id={id} className="scroll-mt-2 overflow-hidden rounded-card border border-line bg-white">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 bg-canvas px-4 py-2.5">
         <h3 className="text-body font-semibold text-brand-navy">{title}</h3>
         {right && <span className="text-sub text-muted">{right}</span>}
@@ -70,7 +70,7 @@ function Glance({ label, tone, big, small, href }: { label: string; tone: Tone; 
   return (
     <a
       href={href}
-      className={`flex min-w-0 flex-col rounded-lg border-2 bg-white px-3 py-2.5 hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand-sky ${border}`}
+      className={`flex min-w-0 flex-col rounded-card border-2 bg-white px-3 py-2.5 hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand-sky ${border}`}
     >
       <span className="text-body font-semibold text-ink">{label}</span>
       <span className={`mt-1 text-card leading-snug font-bold break-words ${color}`}>{tone === "none" ? "해당 없음" : big}</span>

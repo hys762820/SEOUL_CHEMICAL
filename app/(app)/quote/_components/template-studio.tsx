@@ -182,7 +182,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       {/* 왼쪽 칸 너비: 보통 460px. 옆 메뉴를 접어 넓어지면(1200px 이상) 왼쪽:오른쪽 = 3:5 로 왼쪽도 넓힌다(2026-12-04 담당자 요청). */}
       <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,460px)_minmax(0,1fr)] @min-[1200px]:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]">
         {/* 왼쪽: 고치는 칸. 두 상자는 넉넉한 높이(최소 900px)로 두어 상자 안에서 길게 내리지 않는다(대신 화면이 조금 내려간다). */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
+        <section className="flex min-h-0 flex-col rounded-card shadow-card border border-line bg-white @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
           {/* 양식 보관함: 고칠 양식을 고르고, 이름을 붙여 저장 · 이름 바꾸기 · 지우기 */}
           <div className="border-b border-line-soft px-5 py-2">
             {/* 양식이 많아도 목록이 길게 늘어지지 않게 높이를 고정한 목록(template-select.tsx) */}
@@ -232,7 +232,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         </section>
 
         {/* 오른쪽: 고친 값을 바로 보여 주는 샘플 견적서 */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
+        <section className="flex min-h-0 flex-col rounded-card shadow-card border border-line bg-white px-5 py-[18px] @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
           {/* 제목 옆에서 편집할 양식을 고른다(2026-12-08 담당자 요청: 저장한 양식 고르기를 미리보기 제목 자리로) */}
           <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
             <h2 className="font-bold whitespace-nowrap">미리보기</h2>
@@ -264,7 +264,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
             )}
           </div>
           {/* 견적서 한 장을 상자에 통째로 맞춰 내리지 않고 본다. */}
-          <FitPage className="flex-1 rounded-lg border border-line bg-[#f6f8fb] p-3">
+          <FitPage className="flex-1 rounded-card border border-line bg-[#f6f8fb] p-3">
             <EstimateDocument
               estimate={SAMPLE_ESTIMATE}
               template={shown}

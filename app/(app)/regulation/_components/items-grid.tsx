@@ -83,7 +83,7 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
           <span className="text-body font-semibold">해당 없음</span> 같은 HS 코드의 다른 물질 대상
         </span>
       </p>
-      <div className="overflow-x-auto rounded-xl border border-line">
+      <div className="overflow-x-auto rounded-card shadow-card border border-line">
         <table className="w-full border-collapse text-body">
           <thead>
             <tr className="bg-canvas text-body font-bold text-brand-navy">

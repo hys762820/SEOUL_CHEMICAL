@@ -138,7 +138,7 @@ export function NewsChat() {
       <div
         ref={listRef}
         aria-live="polite"
-        className="flex max-h-[60vh] min-h-[220px] flex-col gap-3 overflow-y-auto rounded-lg border border-line-soft p-3"
+        className="flex max-h-[60vh] min-h-[220px] flex-col gap-3 overflow-y-auto rounded-card border border-line-soft p-3"
       >
         {messages.length === 0 && !pending && (
           <div className="m-auto flex max-w-[560px] flex-col items-center gap-2.5 py-6 text-center">

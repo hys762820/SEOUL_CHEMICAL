@@ -129,7 +129,7 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
       )}
       {q && shown.length === 0 && <p className="py-3 text-body text-muted">찾는 품목이 없습니다.</p>}
       {/* 2026-12-06: 품목 28종이 화면 한 장을 넘어서, 표 안에서만 위아래로 넘긴다 (제목 줄은 위에 붙어 있음) */}
-      <div className="max-h-[min(480px,58vh)] overflow-auto rounded-lg border border-line-soft">
+      <div className="max-h-[min(480px,58vh)] overflow-auto rounded-card border border-line-soft">
         <table className="w-full min-w-[760px] border-collapse text-body [&_tbody>tr>td:first-child]:pl-3">
           <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--color-line)]">
             <tr className="text-left text-body text-muted [&>th:first-child]:pl-3">
@@ -199,7 +199,7 @@ function AddProductForm({ pending, onAdd }: { pending: boolean; onAdd: (name: st
           setKo("");
         });
       }}
-      className="mb-3 flex flex-wrap items-end gap-2 rounded-lg border border-line-soft bg-canvas px-3 py-2.5"
+      className="mb-3 flex flex-wrap items-end gap-2 rounded-card border border-line-soft bg-canvas px-3 py-2.5"
     >
       <label className="grid gap-0.5 text-body font-semibold text-muted">
         품목 이름
@@ -335,7 +335,7 @@ function TermEditor(props: {
 }) {
   const [value, setValue] = useState("");
   return (
-    <div className="rounded-lg border border-line-soft bg-white px-3 py-2.5">
+    <div className="rounded-card border border-line-soft bg-white px-3 py-2.5">
       <p className="text-body font-bold text-ink">{props.label}</p>
       <p className="mb-1.5 text-sub text-faint">{props.hint}</p>
       <div className="mb-2 flex flex-wrap gap-1">
@@ -446,7 +446,7 @@ function ExcludeBox(props: {
 }) {
   const [value, setValue] = useState("");
   return (
-    <div className="rounded-lg border border-line-soft px-3 py-2.5">
+    <div className="rounded-card border border-line-soft px-3 py-2.5">
       <p className="text-body font-bold text-ink">{props.title}</p>
       {props.hint && <p className="mb-1.5 text-sub text-faint">{props.hint}</p>}
       <div className="mb-2 flex flex-wrap gap-1">
@@ -493,7 +493,7 @@ export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
         // 2026-12-06: 숨긴 기사가 늘어도 화면이 길어지지 않게 목록 안에서 넘긴다
         <ul className="grid max-h-[340px] gap-1.5 overflow-y-auto pr-1">
           {hidden.map((h) => (
-            <li key={h.link} className="flex items-start gap-2 rounded-lg border border-line-soft px-3 py-2">
+            <li key={h.link} className="flex items-start gap-2 rounded-card border border-line-soft px-3 py-2">
               <div className="min-w-0 flex-1">
                 <a href={h.link} target="_blank" rel="noopener noreferrer" className="text-body font-semibold text-ink hover:text-brand-sky hover:underline">
                   {h.title}
@@ -533,7 +533,7 @@ export function AiExcludedList({ items }: { items: AiExcludedArticle[] }) {
         // 숨긴 기사 목록처럼 목록 안에서 넘긴다 (화면이 길어지지 않게)
         <ul className="grid max-h-[340px] gap-1.5 overflow-y-auto pr-1">
           {items.map((a) => (
-            <li key={a.link} className="flex items-start gap-2 rounded-lg border border-line-soft px-3 py-2">
+            <li key={a.link} className="flex items-start gap-2 rounded-card border border-line-soft px-3 py-2">
               <div className="min-w-0 flex-1">
                 <a href={a.link} target="_blank" rel="noopener noreferrer" className="text-body font-semibold text-ink hover:text-brand-sky hover:underline">
                   {a.title}

@@ -11,7 +11,7 @@ export default function RegulationError({ error, retry }: { error: unknown; retr
   }, [error]);
 
   return (
-    <div className="mx-auto max-w-[560px] rounded-xl border border-line bg-white px-6 py-8 text-center text-ink">
+    <div className="mx-auto max-w-[560px] rounded-card shadow-card border border-line bg-white px-6 py-8 text-center text-ink">
       <p className="text-card font-bold text-brand-navy">규제 화면을 불러오지 못했어요.</p>
       <p className="mt-2 text-body">잠시 뒤 다시 해 주세요. 계속 안 되면 담당자에게 알려 주세요.</p>
       <button

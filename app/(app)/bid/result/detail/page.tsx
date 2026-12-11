@@ -31,7 +31,7 @@ const BASIS_PREFIX: Record<CompareBasis, string> = { ton: "톤당", unit: "단�
 
 function Stat({ label, value, sub, strong }: { label: string; value: string; sub?: string; strong?: boolean }) {
   return (
-    <div className={`rounded-lg border px-4 py-3 ${strong ? "border-brand-navy/30 bg-brand-sky-pale" : "border-line-soft bg-canvas"}`}>
+    <div className={`rounded-card border px-4 py-3 ${strong ? "border-brand-navy/30 bg-brand-sky-pale" : "border-line-soft bg-canvas"}`}>
       <div className="text-sub text-faint">{label}</div>
       <div className="mt-0.5 text-card font-bold text-ink">{value}</div>
       {sub && <div className="mt-0.5 text-sub text-muted">{sub}</div>}

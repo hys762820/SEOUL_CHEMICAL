@@ -483,7 +483,7 @@ const SEAL_SLOT: Record<DesignKey, { x: number; y: number }> = {
 };
 
 /** 직인 · 이미지 한 줄: [그림 | 이름 | 크기(짧은 막대) | 자리 | ×](2026-12-08 담당자 요청: 막대가 길 필요 없음) */
-const ROW = "flex min-w-0 items-center gap-1.5 rounded-md border bg-white px-2 py-1.5";
+const ROW = "flex min-w-0 items-center gap-1.5 rounded-card border bg-white px-2 py-1.5";
 
 /** 줄 끝의 작은 지우기 버튼 */
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -824,7 +824,7 @@ export function TemplateFields({
             줄마다 [그림 | 이름 | 크기 막대 | 버튼] 한 줄. 첫 줄은 대표자 직인(대표자 이름 옆 고정), 아래는 미리보기에서 끌어 옮기는 직인 · 이미지.
             추가 버튼은 하나: 가로세로 비율을 그대로 두고 다듬는다(직인 · 상호 · 로고 모두). 칸에 파일을 끌어다 놓아도 된다. */}
         <div
-          className={`mt-3 rounded-lg border px-3 py-2.5 ${dropping ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft bg-[#fafbfd]"}`}
+          className={`mt-3 rounded-card border px-3 py-2.5 ${dropping ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft bg-[#fafbfd]"}`}
           onDragOver={(e) => {
             if (shownStamps.length >= MAX_STAMPS || !e.dataTransfer.types.includes("Files")) return;
             e.preventDefault();

@@ -263,7 +263,7 @@ function SectionTitle({ title, note }: { title: string; note?: string }) {
 function RuleToggle({ title, summary, children }: { title: string; summary: string; children: React.ReactNode }) {
   return (
     // min-w-0: 줄 설명(truncate)이 길면 칸이 화면보다 넓어져 화면 전체가 옆으로 밀렸다(2026-12-09 반응형 점검, 1280px에서도). 칸 안에서 말줄임 되게 한다
-    <details className="group min-w-0 rounded-lg border border-line-soft bg-white open:bg-canvas/40">
+    <details className="group min-w-0 rounded-card border border-line-soft bg-white open:bg-canvas/40">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 select-none hover:bg-canvas [&::-webkit-details-marker]:hidden">
         <span className="text-tag text-faint transition-transform group-open:rotate-90" aria-hidden="true">▶</span>
         <span className="font-bold text-ink">{title}</span>

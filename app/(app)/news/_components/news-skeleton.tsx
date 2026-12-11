@@ -42,7 +42,7 @@ function BriefColumn() {
 /** 기사 칸 하나 모양 */
 function Card() {
   return (
-    <span className="block rounded-xl border border-line-soft">
+    <span className="block rounded-card border border-line-soft">
       <span className="flex items-center justify-between border-b border-line-soft px-4 py-3">
         <Bar className="h-4 w-32" />
         <Bar className="h-3 w-10" />
@@ -68,7 +68,7 @@ export function NewsSkeleton() {
       <span className="sr-only">뉴스를 불러오는 중입니다…</span>
       {/* 주요 소식 상자 */}
       {/* 실제 주요 소식과 같은 모양: 흰 바탕 + 얇은 빨간 윗줄, 두 칸은 세로줄로만 나눔 (2026-12-05) */}
-      <div aria-hidden="true" className="mb-3 rounded-xl border border-line border-t-[3px] border-t-[#c62828] bg-white px-4 py-3 shadow-sm sm:px-5">
+      <div aria-hidden="true" className="mb-3 rounded-card shadow-card border border-line border-t-4 border-t-[#c62828] bg-white px-4 pt-[11px] pb-3 sm:px-5">
         <span className="mb-3 flex items-center gap-2">
           <span className="text-card font-bold text-[#b71c1c]">주요 소식</span>
           <Bar className="h-3 w-12" />
@@ -80,7 +80,7 @@ export function NewsSkeleton() {
         </span>
       </div>
       {/* 탭·검색·목록 */}
-      <div aria-hidden="true" className="rounded-xl border border-line bg-white px-3 py-3 sm:px-5">
+      <div aria-hidden="true" className="rounded-card shadow-card border border-line bg-white px-3 py-3 sm:px-5">
         <span className="mb-3 flex flex-wrap gap-1.5">
           {/* 고른 탭 하나만 진하게, 나머지는 글자 탭처럼 옅게 (실제 탭과 같은 모양) */}
           {["w-28", "w-28", "w-24", "w-24", "w-28", "w-16"].map((w, i) => (

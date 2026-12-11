@@ -73,7 +73,7 @@ export function DriverAdmin() {
   const missingPhone = rows?.filter((r) => !r.phone?.trim()).length ?? 0;
 
   return (
-    <section id="drivers" className="scroll-mt-20 rounded-xl border border-line bg-white px-5 py-4">
+    <section id="drivers" className="scroll-mt-20 rounded-card shadow-card border border-line bg-white px-5 py-4">
       <h2 className={sectionTitle}>
         기사 관리
         {rows && <span className={badge.info}>{rows.length}명</span>}
@@ -91,7 +91,7 @@ export function DriverAdmin() {
         {rows?.map((r) => {
           const warn = driverWarnings(r);
           return (
-            <article key={r.id} className={`rounded-lg border px-3 py-3 ${r.dirty ? "border-brand-sky bg-brand-sky-pale/30" : "border-line"}`}>
+            <article key={r.id} className={`rounded-card border px-3 py-3 ${r.dirty ? "border-brand-sky bg-brand-sky-pale/30" : "border-line"}`}>
               <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 <input className={`${input} w-[200px] font-bold`} value={r.name} onChange={(e) => patch(r.id, { name: e.target.value })} aria-label="기사 이름" />
                 <span className={badge.info}>{tonLabel(r.capacityKg)}</span>

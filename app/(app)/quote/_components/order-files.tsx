@@ -84,7 +84,7 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
     // 올린 파일이 있으면 상자를 초록(발주 확정과 같은 색)으로 바꿔 한눈에 보이게 한다.
     // 파일을 상자 어디에 끌어다 놓아도 올린다.
     <section
-      className={`mt-2.5 overflow-hidden rounded-lg border ${files.length > 0 ? "border-[#5e9e6e]" : "border-line"} ${over ? "outline-2 outline-brand-sky" : ""}`}
+      className={`mt-2.5 overflow-hidden rounded-card border ${files.length > 0 ? "border-[#5e9e6e]" : "border-line"} ${over ? "outline-2 outline-brand-sky" : ""}`}
       aria-label="발주서 파일"
       onDragOver={(e) => {
         e.preventDefault();

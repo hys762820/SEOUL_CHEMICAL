@@ -337,7 +337,7 @@ export function TodayBoard({
   const warnCount = count("red") + count("yellow");
 
   return (
-    <section className="flex h-[calc(100dvh-112px)] min-h-[480px] flex-col overflow-hidden rounded-xl border border-line bg-white px-5 py-[18px]">
+    <section className="flex h-[calc(100dvh-112px)] min-h-[480px] flex-col overflow-hidden rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <h2 className="m-0 text-card font-bold text-ink">{title}</h2>
         <span className="ml-auto flex items-center gap-2">
@@ -362,13 +362,13 @@ export function TodayBoard({
               { label: "출발 전", n: groups.filter((g) => g.cur.departedAt == null).length, unit: "명", cls: "border-line bg-canvas text-ink" },
             ] as const
           ).map((c) => (
-            <div key={c.label} className={`flex items-baseline gap-2 rounded-lg border px-4 py-2 ${c.cls}`}>
+            <div key={c.label} className={`flex items-baseline gap-2 rounded-card border px-4 py-2 ${c.cls}`}>
               <span className="text-body font-semibold">{c.label}</span>
               <b className="ml-auto text-num tabular-nums">{c.n}</b>
               <span className="text-body">{c.unit}</span>
             </div>
           ))}
-          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 운행은 [배차 이력] 탭에 있습니다">
+          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-card border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 운행은 [배차 이력] 탭에 있습니다">
             <span className="text-body font-semibold">끝난 운행 →</span>
             <b className="ml-auto text-num tabular-nums">{doneTrips.length}</b>
             <span className="text-body">개</span>
@@ -471,7 +471,7 @@ export function TodayBoard({
 
           {/* 기사님 알림 (보낸 문자 칸은 없앰 2026-12-10) */}
           <div className="flex min-h-0 flex-col gap-3">
-            <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-line p-3">
+            <div className="flex min-h-0 flex-1 flex-col rounded-card border border-line p-3">
               <h3 className="m-0 mb-2 flex items-center gap-2 text-body font-bold text-ink">
                 기사님 알림
                 {warnOpen.length > 0 && <span className={badge.blocked}>알림 {warnOpen.length}</span>}

@@ -198,7 +198,7 @@ export function KakaoMap({
   }, [ready, vehicles, focusId, depots]);
 
   return (
-    <div className="relative h-full min-h-[480px] w-full overflow-hidden rounded-lg border border-line bg-canvas">
+    <div className="relative h-full min-h-[480px] w-full overflow-hidden rounded-card border border-line bg-canvas">
       <div ref={box} className="absolute inset-0" />
       {error && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 px-6 text-center text-body text-muted">{error}</p>}
     </div>

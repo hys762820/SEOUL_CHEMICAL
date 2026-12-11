@@ -10,7 +10,7 @@ export function PageHead({ title, note }: { title: string; note?: string }) {
 
 /** 흰 카드. 화면 내용을 담는 기본 상자다. */
 export function Panel({ children }: { children: React.ReactNode }) {
-  return <section className="mb-4 rounded-xl border border-line bg-white px-5 py-[18px]">{children}</section>;
+  return <section className="mb-4 rounded-card shadow-card border border-line bg-white px-5 py-[18px]">{children}</section>;
 }
 
 /** 아직 내용이 없는 화면. 기능을 만들 때 이 자리를 실제 화면으로 바꾼다. */

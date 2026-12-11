@@ -251,7 +251,7 @@ export function ResultView({
                 onFocus(active ? null : v.id);
               }}
               title={active ? "누르면 전체 운행 보기" : "누르면 지도에 이 운행만"}
-              className={`cursor-pointer rounded-lg border p-3 ${v.locked ? "bg-[#f3fbf6]" : "bg-white"} ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : v.locked ? "border-[#9fd8b4]" : "border-line"}`}
+              className={`cursor-pointer rounded-card border p-3 ${v.locked ? "bg-[#f3fbf6]" : "bg-white"} ${active ? "border-brand-sky ring-2 ring-brand-sky/30" : v.locked ? "border-[#9fd8b4]" : "border-line"}`}
             >
               {/* 머리줄: ● 기사(누르면 바꾸기) · N노선 · 표시 | [확정]. 차량번호·차 크기·전화는 마우스를 올리면 */}
               <div className="flex flex-wrap items-center gap-2">

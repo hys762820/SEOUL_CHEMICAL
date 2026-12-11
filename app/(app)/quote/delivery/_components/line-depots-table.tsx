@@ -71,7 +71,7 @@ export function LineDepotsTable({
   if (compact && !open && depots.length > 0 && all.length > 0 && !missing.length) return null;
 
   return (
-    <section id="line-depots" className={`scroll-mt-24 rounded-xl border bg-white px-5 py-[18px] ${missing.length && depots.length ? "border-[#f5c76a]" : "border-line"}`}>
+    <section id="line-depots" className={`scroll-mt-24 rounded-card shadow-card border bg-white px-5 py-[18px] ${missing.length && depots.length ? "border-[#f5c76a]" : "border-line"}`}>
       <h2 className={sectionTitle}>출고 창고</h2>
 
       {/* 한 줄: 왼쪽 상태 · 오른쪽 '창고 추가·수정은 창고 관리' (기사님 칸의 '기사 관리 ↗'와 같은 모양. 새 탭이 아니라 창이라 ↗ 없음) */}

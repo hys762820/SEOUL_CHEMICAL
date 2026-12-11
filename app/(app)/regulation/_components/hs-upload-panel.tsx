@@ -120,7 +120,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
   const canSave = check?.ok && !check.blocked && !check.same && (!needAck || ack);
 
   return (
-    <section className="mb-4 rounded-md border border-line bg-white px-4 py-3 text-body text-ink">
+    <section className="mb-4 rounded-card shadow-card border border-line bg-white px-4 py-3 text-body text-ink">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0">
           <b className="mr-2 font-semibold text-brand-navy">HS 목록 파일</b>

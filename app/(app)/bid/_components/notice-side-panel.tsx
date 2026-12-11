@@ -35,7 +35,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  */
 function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-line">
+    <div className="overflow-hidden rounded-card border border-line">
       <table className="w-full table-fixed border-collapse text-body">
         <tbody>
           {rows.map(([label, value]) => (
@@ -72,7 +72,7 @@ export async function NoticeSidePanel({
   const summary = await getSummary(notice.id);
 
   return (
-    <FitHeightAside label="고른 공고" className="sticky top-[76px] hidden h-[calc(100vh-100px)] flex-col rounded-xl border border-line bg-white min-[1500px]:flex">
+    <FitHeightAside label="고른 공고" className="sticky top-[76px] hidden h-[calc(100vh-100px)] flex-col rounded-card shadow-card border border-line bg-white min-[1500px]:flex">
       <div className="flex-none px-[18px] pt-4">
         <div className="mb-1 flex min-h-[26px] items-center gap-1.5">
           <KindBadge kind={notice.notice_kind} />

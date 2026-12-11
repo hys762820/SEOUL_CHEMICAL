@@ -13,7 +13,7 @@ import { GoButton } from "./card";
 import { DELIVERY_COLOR as C, DELIVERY_TAG as TAG } from "./delivery-colors";
 
 /** 오늘 배차 요약 칸과 같은 바탕 */
-const SUMMARY = "grid grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3";
+const SUMMARY = "grid grid-cols-3 items-center rounded-card bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3";
 const WEEK = "일월화수목금토";
 
 /** 원형 자리(오늘 배차의 진행 원과 같은 크기 · 선): 선은 옅은 회청색만, 가운데 글자 */
@@ -83,14 +83,14 @@ export function UpcomingDeliveries({ today, upcoming, href }: { today: string; u
           <span className="font-normal tabular-nums">{rest.length}일</span>
         </p>
         {rest.length === 0 ? (
-          <p className="rounded-xl bg-[#f6f8fb] px-3 py-2.5 text-sub text-muted">그 뒤로 예정된 배차는 없습니다.</p>
+          <p className="rounded-card bg-[#f6f8fb] px-3 py-2.5 text-sub text-muted">그 뒤로 예정된 배차는 없습니다.</p>
         ) : (
           <ul className="flex min-h-0 flex-col gap-2 overflow-y-auto [scrollbar-width:thin]">
             {rest.map((u) => (
               <li key={u.date}>
                 <Link
                   href={href}
-                  className="group flex items-center gap-2.5 rounded-xl border border-line-soft bg-white px-2.5 py-2 transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
+                  className="group flex items-center gap-2.5 rounded-card border border-line-soft bg-white px-2.5 py-2 transition-colors hover:border-[#cfd8e6] hover:bg-[#f8fafd] focus-visible:outline-2 focus-visible:outline-brand-sky"
                 >
                   <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-body font-bold text-brand-navy tabular-nums" aria-hidden="true">
                     {Number(u.date.slice(8, 10))}
@@ -136,7 +136,7 @@ function TruckIcon({ size = 30 }: { size?: number }) {
  */
 export function NoDelivery({ href, known }: { href: string; known: boolean }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line px-6 py-10 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-card border border-dashed border-line px-6 py-10 text-center">
       <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f1f4f9] text-[#9aa4ba]">
         <TruckIcon />
       </span>

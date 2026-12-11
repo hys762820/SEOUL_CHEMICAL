@@ -117,7 +117,7 @@ export function PublicDataSync<P extends DataProgress>({
 
   // 한 블록 = 한 줄(2026-12-10 담당자 요청): [제목 (i)] [받은 수] [진행 막대] [%] [작은 현황] [버튼]. 좁으면 줄을 바꾼다
   return (
-    <section className="rounded-xl border border-line bg-white px-4 py-2.5" aria-labelledby={titleId}>
+    <section className="rounded-card shadow-card border border-line bg-white px-4 py-2.5" aria-labelledby={titleId}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <div className="flex min-w-0 items-center gap-0.5 min-[1100px]:w-[250px]">
           <h2 id={titleId} className="truncate text-body font-bold text-ink">

@@ -41,7 +41,7 @@ export function Icon({ name, size = 17, className = "" }: { name: IconName; size
 }
 
 export const SHELL =
-  "flex min-w-0 flex-col rounded-2xl border border-[#e4e8f0] bg-white shadow-[0_1px_2px_rgba(16,24,64,0.04),0_10px_28px_-22px_rgba(16,24,64,0.22)]";
+  "flex min-w-0 flex-col rounded-card shadow-card border border-[#e4e8f0] bg-white";
 
 /** 카드 머리 오른쪽 › 바로가기 */
 function OpenLink({ href, label, external = false }: { href: string; label: string; external?: boolean }) {
@@ -194,7 +194,7 @@ export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; 
         <h2 className="text-card font-bold tracking-[-0.025em] text-ink">{title}</h2>
       </header>
       <div className="grid gap-2.5 px-5 pt-3 pb-4">
-        <div className="h-14 animate-pulse rounded-xl bg-[#f1f4f9]" />
+        <div className="h-14 animate-pulse rounded-card bg-[#f1f4f9]" />
         <div className="h-3.5 w-2/3 animate-pulse rounded bg-[#f1f4f9]" />
         <div className="h-3.5 w-1/2 animate-pulse rounded bg-[#f1f4f9]" />
       </div>
@@ -205,7 +205,7 @@ export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; 
 /** 카드 안 "불러오지 못함" */
 export function LoadFailed({ children }: { children: React.ReactNode }) {
   return (
-    <p role="alert" className="rounded-xl border border-[#f4cccc] bg-[#fdf3f3] px-3 py-2.5 text-body font-semibold text-[#b02a2a]">
+    <p role="alert" className="rounded-card border border-[#f4cccc] bg-[#fdf3f3] px-3 py-2.5 text-body font-semibold text-[#b02a2a]">
       {children}
     </p>
   );
@@ -248,7 +248,7 @@ export function Metric({
   // 연한 하늘 바탕 칸 안에서 숫자를 크게 · 남색으로(2026-12-08 담당자 요청: 9건 · 2건이 잘 보이게, 오늘 배차 요약 칸과 같은 바탕)
   return (
     <div
-      className={`flex items-center gap-4 rounded-xl bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
+      className={`flex items-center gap-4 rounded-card bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
         grow ? "h-[72px] flex-none px-5 py-2.5" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
       }`}
     >

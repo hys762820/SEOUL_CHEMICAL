@@ -132,7 +132,7 @@ export function ItemsTab({
             id={LIST_ANCHOR}
             aria-label="품목 목록"
             data-list-box
-            className={`hidden scroll-mt-4 flex-col rounded-md border ${MD_BORDER} bg-white md:flex ${MD_FIT_HEIGHT}`}
+            className={`hidden scroll-mt-4 flex-col rounded-card shadow-card border ${MD_BORDER} bg-white md:flex ${MD_FIT_HEIGHT}`}
           >
             {view.q.trim() && (
               <div data-list-above>
@@ -141,7 +141,7 @@ export function ItemsTab({
             )}
             <div
               data-list-head
-              className={`flex items-center justify-between gap-2 border-b ${view.q.trim() ? "" : "rounded-t-md"} ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}
+              className={`flex items-center justify-between gap-2 border-b ${view.q.trim() ? "" : "rounded-t-card"} ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}
             >
               <span>품목</span>
               <span className="text-sub font-semibold whitespace-nowrap text-muted">수입요건 · 위험 · 반덤핑</span>
@@ -215,7 +215,7 @@ export function ItemsTab({
           </section>
           {/* 오른쪽 상세(같은 상자 모양·높이). 길면 이 상자 안에서만 스크롤, 다른 품목을 고르면 맨 위(key) */}
           {selected && (
-            <div key={selected.item.no} className={`relative min-w-0 rounded-md border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
+            <div key={selected.item.no} className={`relative min-w-0 rounded-card shadow-card border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
               <ItemDetailView
                 d={selected}
                 view={view}

@@ -143,7 +143,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <HistoryFilters filters={filters} counts={stageCounts(all, filters, today)} size={size} years={years} today={today} />
 
       {/* 공용 Panel 과 같은 모양에 남는 높이를 채우는 상자(아래 여백 없음) */}
-      <section className="flex flex-1 flex-col rounded-xl border border-line bg-white px-5 py-[18px]">
+      <section className="flex flex-1 flex-col rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
         {/* 목록 상자 맨 위의 작은 도구 줄: '선택'(누르면 줄 앞에 체크 칸)과 고른 뒤의 동작. 눈에 덜 띄게 작게 둔다.
             상자 위쪽 여백(18px)을 당겨 버튼 위·아래 빈 곳을 똑같이 10px 로 맞춘다. */}
         <div className="-mt-2 mb-2.5 flex flex-wrap items-center gap-1.5">
@@ -365,7 +365,7 @@ function UnitPrice({ item }: { item: ReceiptRecord["items"][number] }) {
 /** 좁은 화면에서 접수 한 건. 카드 어디를 눌러도 상세로 간다. */
 function Card({ number, record: r, href }: { number: number; record: ReceiptRecord; href: string }) {
   return (
-    <li className="relative flex min-w-0 flex-col rounded-lg border border-line p-3 text-body tabular-nums hover:border-brand-sky">
+    <li className="relative flex min-w-0 flex-col rounded-card border border-line p-3 text-body tabular-nums hover:border-brand-sky">
       {/* 진행 상태를 맨 위에 두어 바로 체크한다. */}
       <div className="relative z-10 mb-2 border-b border-line-soft pb-2">
         <SavedProgress sweep receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />

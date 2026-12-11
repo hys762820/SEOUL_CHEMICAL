@@ -132,7 +132,7 @@ export function ConditionsTable({ groups, compact = false }: { groups: Condition
               <span className="text-sub font-normal text-muted">{group.note}</span>
             </h3>
           )}
-          <div className="overflow-hidden rounded-lg border border-line">
+          <div className="overflow-hidden rounded-card border border-line">
             <table className={`w-full border-collapse ${compact ? "text-body" : "text-body"}`}>
               <tbody>
                 {group.cells.map((cell, index) => (

@@ -3257,7 +3257,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           </p>
         )}
         {diffOpen && sheet?.merge && (
-          <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-line text-body">
+          <div className="mt-2 max-h-56 overflow-y-auto rounded-card border border-line text-body">
             <p className="border-b border-line bg-[#fff8e6] px-2 py-1.5 text-body text-[#8a5a00]">
               같은 견적은 이력관리 내용을 씁니다. 엑셀이 맞으면 이력관리에서 고친 뒤 [이력관리 새로고침]을 누르세요 (엑셀은 다시 합쳐집니다).
             </p>
@@ -3364,7 +3364,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           )}
 
           {tab === "list" && !sheet && (
-            <div className="rounded-xl border border-dashed border-line bg-white px-6 py-12 text-center text-body leading-relaxed text-muted">
+            <div className="rounded-card border border-dashed border-line bg-white px-6 py-12 text-center text-body leading-relaxed text-muted">
               {/* 자동으로 불러오는 동안은 '불러오는 중'만. 두 번 다 실패했을 때만 직접 고르는 화면 */}
               {busy || autoTries.current < 2 ? (
                 <b className="text-body text-brand-navy">{dayLabel(deliveryDate)} 배차 · 이력관리에서 불러오는 중… {elapsed}</b>
@@ -3457,12 +3457,12 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             </p>
           )}
           {tab === "plan" && chosen.length === 0 && (
-            <p className="rounded-xl border border-dashed border-line bg-white px-5 py-10 text-center text-body text-muted">
+            <p className="rounded-card border border-dashed border-line bg-white px-5 py-10 text-center text-body text-muted">
               {dayLabel(deliveryDate)} 배차 목록이 비어 있습니다.
             </p>
           )}
           {tab === "plan" && chosen.length > 0 && !plan && (
-            <div className="rounded-xl border border-dashed border-line bg-white px-5 py-10 text-center text-body text-muted">
+            <div className="rounded-card border border-dashed border-line bg-white px-5 py-10 text-center text-body text-muted">
               {travelProgress ? (
                 <b className="text-brand-navy">{travelProgress}</b>
               ) : (
@@ -3574,12 +3574,12 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           )}
 
           {tab === "result" && !routed && (
-            <p className="rounded-xl border border-dashed border-line bg-white px-5 py-10 text-center text-body text-muted">
+            <p className="rounded-card border border-dashed border-line bg-white px-5 py-10 text-center text-body text-muted">
               아직 배차 결과가 없습니다.
             </p>
           )}
           {tab === "result" && routed && (
-            <section ref={resultBox} className="rounded-xl border border-line bg-white px-5 py-[18px]">
+            <section ref={resultBox} className="rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
               <div className="mb-3 flex flex-wrap items-center gap-2">
               <h2 className="flex flex-wrap items-center gap-2 text-card font-bold text-ink">
                 {dayLabel(deliveryDate)} 배차 결과
@@ -3755,7 +3755,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
           )}
 
           {tab === "issues" && (
-            <section className="rounded-xl border border-line bg-white px-5 py-[18px]">
+            <section className="rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
               <h2 className={sectionTitle}>
                 주소 확인 필요
                 {/* 볼 범위: 두 칸이 늘 보이고 고른 칸만 흰 바탕 (자리 고정) */}

@@ -149,7 +149,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       <AlertPanel rows={alerts.rows} total={alerts.total} />
 
       <div className="items-start gap-4 min-[1500px]:grid min-[1500px]:grid-cols-[minmax(0,1fr)_460px]">
-        <section aria-label="공고 목록" className="mb-4 min-w-0 rounded-xl border border-line bg-white min-[1500px]:mb-0">
+        <section aria-label="공고 목록" className="mb-4 min-w-0 rounded-card shadow-card border border-line bg-white min-[1500px]:mb-0">
           <div className={`border-b border-line px-4 py-2.5 ${notices.length > 0 ? "min-[1500px]:hidden" : ""}`}>{filters}</div>
 
         {notices.length === 0 ? (
@@ -251,7 +251,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </section>
 
         {selected && (
-          <Suspense fallback={<aside className="sticky top-[76px] hidden h-[calc(100vh-100px)] rounded-xl border border-line bg-white px-[18px] py-10 text-center text-body text-faint min-[1500px]:block">불러오는 중…</aside>}>
+          <Suspense fallback={<aside className="sticky top-[76px] hidden h-[calc(100vh-100px)] rounded-card shadow-card border border-line bg-white px-[18px] py-10 text-center text-body text-faint min-[1500px]:block">불러오는 중…</aside>}>
             <NoticeSidePanel
               notice={selected}
               tab={sideTab}

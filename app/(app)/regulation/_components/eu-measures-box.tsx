@@ -7,7 +7,7 @@ import { shortRate } from "../_lib/eu-measures-view";
 
 export function EuMeasuresBox({ groups }: { groups: EuMeasureGroup[] }) {
   return (
-    <details className="group mb-3 rounded-xl border border-line bg-white px-4 py-2.5">
+    <details className="group mb-3 rounded-card shadow-card border border-line bg-white px-4 py-2.5">
       <summary className="cursor-pointer list-none text-body font-semibold text-brand-navy">
         <span aria-hidden className="mr-1 inline-block transition-transform group-open:rotate-90">
           ›

@@ -294,7 +294,7 @@ export function ChangeDetailBody({
         <>
           {detail.reason && (
             <DetailSection title={detail.reason.title}>
-              <div className="rounded-md border border-line-soft bg-white px-3 py-2 whitespace-pre-wrap text-ink">{detail.reason.lines.join("\n")}</div>
+              <div className="rounded-card border border-line-soft bg-white px-3 py-2 whitespace-pre-wrap text-ink">{detail.reason.lines.join("\n")}</div>
             </DetailSection>
           )}
           {detail.reasonFailed && <p className="mb-4 text-ink">원문을 불러오지 못했습니다. 위 원문 링크에서 보세요.</p>}
@@ -378,7 +378,7 @@ function BeforeAfter({ c, labels }: { c: ChangeRow; labels?: { before: string; a
   const long = isLong(c.beforeValue, c.afterValue);
   const box = (label: string, value: string | null, white: boolean) =>
     value == null ? null : (
-      <div className={`rounded-md border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
+      <div className={`rounded-card border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
         <p className="mb-0.5 text-tag font-semibold text-ink">{label}</p>
         <p className="whitespace-pre-wrap text-ink">{prettyDates(value)}</p>
       </div>

@@ -81,7 +81,7 @@ export async function DeliveryTodayCard({ className = "", preview = null, delay 
                 <DriverList trips={d.trips_} stops={d.stops_} href={d.href} />
               </div>
             ) : (
-              <p className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f6f8fb] px-3 py-2.5 text-sub text-muted">
+              <p className="flex flex-wrap items-center gap-2 rounded-card bg-[#f6f8fb] px-3 py-2.5 text-sub text-muted">
                 기사별 진행은 배차 화면에서 볼 수 있습니다.
                 <Link href={d.href} className="ml-auto font-bold text-brand-navy hover:underline">
                   배차 화면 →

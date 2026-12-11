@@ -10,7 +10,7 @@
   --navy:#0A2342; --navy2:#123561; --blue:#2463C8; --blue-soft:#EAF1FC;
   --lv0:#F3F5F8; --lv1:#B9D3F4; --lv2:#4A86DC; --lv3:#1F2A5C; /* A안: 같은 파랑 계열, 단계 간격을 크게. 특보는 회사 남색 (3순위 01안, 2026-12-09) */
   --amber:#A86400; --amber-soft:#FFF3DC; --green:#18784A; --green-soft:#E3F4EA; --violet:#5B4BD0; --violet-soft:#EFEDFC;
-  --radius:14px; --shadow:0 1px 2px rgba(14,26,43,.04),0 6px 20px rgba(14,26,43,.05);
+  --radius:10px; --shadow:0 1px 2px rgba(16,24,40,.05),0 2px 6px rgba(16,24,40,.04); /* UI 통일 2단계: 카드 모서리·그림자 = globals.css --radius-card·--shadow-card */
 }
 &,& *{box-sizing:border-box}
 
@@ -384,7 +384,7 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .tile.picked{box-shadow:0 0 0 3px var(--blue),0 6px 16px rgba(36,99,200,.25)}
 .tile.picked.sel{border-color:var(--ink)}
 /* 묶음 발송 패널 */
-.bundle{border:1px solid #CFDDF5;background:linear-gradient(180deg,#F4F8FF,#fff 140px);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:100%}
+.bundle{border:1px solid #CFDDF5;background:linear-gradient(180deg,#F4F8FF,#fff 140px);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:12px;min-height:100%}
 .bundle.pulse{animation:wx-bpulse 1.2s ease}
 .bd-h{display:flex;flex-direction:column;gap:2px}
 .bd-h b{font-size:var(--text-body)}
@@ -520,7 +520,7 @@ table.hist{width:100%;border-collapse:collapse;font-size:var(--text-body)}
 .hist .r{text-align:right}
 
 .hstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
-.hs{border:1px solid var(--line);border-radius:11px;padding:11px 14px}
+.hs{border:1px solid var(--line);border-radius:var(--radius);padding:11px 14px}
 .hs small{display:block;font-size:var(--text-sub);color:var(--muted);font-weight:600}
 .hs b{font-size:var(--text-num);letter-spacing:-.5px}
 .hs em{font-style:normal;font-size:var(--text-sub);color:var(--muted);margin-left:2px;font-weight:600}

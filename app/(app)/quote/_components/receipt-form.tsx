@@ -566,7 +566,7 @@ export function ReceiptForm({ today }: { today: string }) {
           }}
         >
           {/* 넓으면 01~03 단계 모두 같은 높이(02 주문 품목에 품목 한 줄일 때)다. 넘치는 내용은 상자 안에서 내려 본다. */}
-          <section className="mb-4 flex flex-col rounded-xl border border-line bg-white px-5 py-4 @min-[900px]:h-[var(--quote-form-height)]">
+          <section className="mb-4 flex flex-col rounded-card shadow-card border border-line bg-white px-5 py-4 @min-[900px]:h-[var(--quote-form-height)]">
             <div role="tablist" aria-label="접수 입력 단계" className="grid grid-cols-3 gap-1 rounded-xl bg-[#f1f3f7] p-1">
               {STEPS.map((name, index) => {
                 // 이 단계에서 고칠 칸 수. 빨간 점 대신 '확인 N' 작은 글자 표시로 알린다.
@@ -691,7 +691,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 </label>
               )}
               {selected && (
-                <section className="mt-5 rounded-xl border border-line-soft p-3">
+                <section className="mt-5 rounded-card border border-line-soft p-3">
                   <h3 className="mb-2 font-bold">이 거래처 최근 접수</h3>
                   {selected.recent.length === 0 && <p className="text-sub text-faint">접수 이력이 없습니다.</p>}
                   {selected.recent.map((receipt) => (
@@ -744,7 +744,7 @@ export function ReceiptForm({ today }: { today: string }) {
               {input.items.map((line, index) => {
                 const error = (key: string) => errors[`items.${index}.${key}`];
                 return (
-                  <div key={index} className={`mb-3 rounded-xl border p-3 ${checked.includes(index) ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft"}`}>
+                  <div key={index} className={`mb-3 rounded-card border p-3 ${checked.includes(index) ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft"}`}>
                     <div className="mb-2 flex items-center gap-3">
                       <label className="flex cursor-pointer items-center gap-1.5 text-sub font-bold text-muted">
                         {input.items.length > 1 && (
@@ -779,7 +779,7 @@ export function ReceiptForm({ today }: { today: string }) {
                 + 품목 추가
               </button>
               {errors.items && <p className="mt-1 text-body text-red-700">{errors.items}</p>}
-              <dl className="mt-4 space-y-1 rounded-xl bg-[#f6f8fb] p-3 text-body tabular-nums">
+              <dl className="mt-4 space-y-1 rounded-card bg-[#f6f8fb] p-3 text-body tabular-nums">
                 {[
                   ["품목 금액", estimate.lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0)],
                   ["배송료 + 지하독차 비용", estimate.deliveryFee + estimate.truckFee],

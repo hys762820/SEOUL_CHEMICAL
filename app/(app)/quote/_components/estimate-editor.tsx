@@ -88,7 +88,7 @@ export function EstimateWorkspace({
   const hasTools = !hideSave || controlled === undefined || Boolean(tools) || canPick || editing || Boolean(sentMessage) || asking;
 
   return (
-    <div className="rounded-xl border border-line bg-white">
+    <div className="rounded-card shadow-card border border-line bg-white">
       {/* 도구 줄. 문서 위에 붙어 있어 내리지 않고 저장할 수 있다. */}
       <div className={`${hasTools ? "" : "hidden"} sticky top-16 z-[5] flex flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur`}>
         {!hideSave && (
@@ -124,7 +124,7 @@ export function EstimateWorkspace({
         </div>
       ) : (
         // 볼 때는 한 장을 화면 높이에 맞춰 줄여, 내리지 않고 한눈에 본다(넓은 화면).
-        <FitPage widthOnly={fitWidthOnly} className={`${hasTools ? "rounded-b-xl" : "rounded-xl"} bg-white p-4 ${fitWidthOnly ? "" : `${fitHeight} min-[900px]:min-h-[420px]`}`}>
+        <FitPage widthOnly={fitWidthOnly} className={`${hasTools ? "rounded-b-card" : "rounded-card"} bg-white p-4 ${fitWidthOnly ? "" : `${fitHeight} min-[900px]:min-h-[420px]`}`}>
           <EstimateDocument estimate={estimate} template={template} />
         </FitPage>
       )}

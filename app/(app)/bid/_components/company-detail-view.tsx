@@ -59,7 +59,7 @@ function Dot({ color }: { color: string }) {
 /** 카드. 오른쪽 칸은 우리 회사 값이고, 꺼져 있을 때도 자리를 비워 두어 켜고 꺼도 카드 크기가 같다. */
 function Stat({ label, value, sub, other }: { label: string; value: string; sub?: string; other?: { name: string; value: string; sub?: string; shown: boolean } }) {
   return (
-    <div className="flex items-stretch justify-between gap-2.5 rounded-lg border border-line-soft bg-canvas px-4 py-3">
+    <div className="flex items-stretch justify-between gap-2.5 rounded-card border border-line-soft bg-canvas px-4 py-3">
       <div>
         <div className="text-sub text-faint">{label}</div>
         <div className="mt-0.5 text-card font-bold text-ink">{value}</div>

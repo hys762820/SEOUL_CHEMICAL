@@ -206,7 +206,7 @@ export function ListBuilder({
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       {/* 왼쪽: 대기 목록 */}
-      <section className="flex min-w-0 flex-col overflow-clip rounded-xl border border-line bg-white">
+      <section className="flex min-w-0 flex-col overflow-clip rounded-card shadow-card border border-line bg-white">
         {/* 제목 줄: 오른쪽 배차 목록과 같은 모양 (연한 띠 · 이름 · 합계 · 버튼 하나) */}
         <header className="rounded-t-[10px] border-b border-line bg-[#f3f6fb] px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-2">
@@ -382,7 +382,7 @@ export function ListBuilder({
       </section>
 
       {/* 오른쪽: 이 날 배차 목록 */}
-      <section className="flex min-w-0 flex-col overflow-clip rounded-xl border-2 border-brand-navy bg-white xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:self-start">
+      <section className="flex min-w-0 flex-col overflow-clip rounded-card shadow-card border-2 border-brand-navy bg-white xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:self-start">
         <header className="rounded-t-[10px] border-b border-line bg-[#f3f6fb] px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-2">
             <h3 className="text-body font-bold text-brand-navy">{noDate ? "배차 목록" : `${dateLabel} 배차 목록`}</h3>
@@ -532,7 +532,7 @@ function StopDetail({ stop }: { stop: Stop }) {
     </div>
   );
   return (
-    <div ref={box} className="mt-1.5 mb-0.5 flex flex-col gap-1 rounded-lg border border-line-soft bg-canvas px-3 py-2 text-body">
+    <div ref={box} className="mt-1.5 mb-0.5 flex flex-col gap-1 rounded-card border border-line-soft bg-canvas px-3 py-2 text-body">
       {row(
         "접수",
         <div className="flex flex-col gap-0.5">

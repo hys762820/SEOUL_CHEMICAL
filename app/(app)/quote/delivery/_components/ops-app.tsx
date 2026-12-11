@@ -98,7 +98,7 @@ export function OpsApp({ today }: { today: string }) {
       {tab === "api" && (
       <>
       {/* ── 경고 요약 ── */}
-      <section className="rounded-xl border border-line bg-white px-5 py-4">
+      <section className="rounded-card shadow-card border border-line bg-white px-5 py-4">
         <h2 className={sectionTitle}>
           지금 챙길 것
           <span className="text-sub font-semibold text-muted">{health ? `마지막 자동 점검 ${when(health.at)}` : "아직 점검 안 함"}</span>
@@ -126,7 +126,7 @@ export function OpsApp({ today }: { today: string }) {
       </section>
 
       {/* ── 결제·충전 현황 ── */}
-      <section className="rounded-xl border border-line bg-white px-5 py-4">
+      <section className="rounded-card shadow-card border border-line bg-white px-5 py-4">
         <h2 className={sectionTitle}>사용 중인 API · 결제·충전</h2>
         {(["공통", "배차"] as const).map((scope) => (
           <div key={scope} className="mb-4">
@@ -137,7 +137,7 @@ export function OpsApp({ today }: { today: string }) {
                 const st = billing[s.id] ?? {};
                 const paid = s.billing === "구독" || s.billing === "후불 종량제";
                 return (
-                  <article key={s.id} className={`rounded-lg border px-3 py-2.5 ${h?.status === "charge" || h?.status === "pay" ? "border-[#d92d20] bg-[#fff5f5]" : "border-line"}`}>
+                  <article key={s.id} className={`rounded-card border px-3 py-2.5 ${h?.status === "charge" || h?.status === "pay" ? "border-[#d92d20] bg-[#fff5f5]" : "border-line"}`}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <b className="text-body text-ink">{s.name}</b>
                       <span className={BILLING_CLS[s.billing]}>{s.billing}</span>

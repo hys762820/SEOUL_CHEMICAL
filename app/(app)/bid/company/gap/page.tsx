@@ -30,7 +30,7 @@ function one(value: string | string[] | undefined): string {
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-line-soft bg-canvas px-4 py-3">
+    <div className="rounded-card border border-line-soft bg-canvas px-4 py-3">
       <div className="text-sub text-faint">{label}</div>
       <div className="mt-0.5 text-card font-bold text-ink">{value}</div>
       {sub && <div className="mt-0.5 text-sub text-muted">{sub}</div>}

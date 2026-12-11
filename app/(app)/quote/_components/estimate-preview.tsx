@@ -71,7 +71,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
 
   return (
     // 넓은 화면에서는 왼쪽 입력 상자와 같은 높이로 늘어난다.
-    <section className="mb-4 flex min-h-0 flex-col overflow-hidden rounded-xl border border-line bg-white @min-[900px]:absolute @min-[900px]:inset-x-0 @min-[900px]:top-0 @min-[900px]:bottom-0 @min-[900px]:mb-4">
+    <section className="mb-4 flex min-h-0 flex-col overflow-hidden rounded-card shadow-card border border-line bg-white @min-[900px]:absolute @min-[900px]:inset-x-0 @min-[900px]:top-0 @min-[900px]:bottom-0 @min-[900px]:mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-5 py-3">
         <h2 className="font-extrabold">견적서 미리보기</h2>
         <span className="ml-auto flex min-w-0 flex-wrap justify-end gap-2">

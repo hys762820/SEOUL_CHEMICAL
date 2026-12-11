@@ -149,18 +149,18 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
       {/* 같은 줄의 카드는 높이가 같다(grid 기본 stretch), 폭도 같은 칸 */}
       <div className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {cards.map((c) => {
-        const strip = c.count > 0 ? "bg-brand-navy" : "bg-brand-navy/15";
+        // UI 통일 2단계: 강조 띠는 카드 위쪽 테두리 4px(예전 안쪽 6px 막대). 고른 카드·마우스를 올려도 띠 색은 그대로
+        const strip = c.count > 0 ? "border-t-brand-navy hover:border-t-brand-navy" : "border-t-brand-navy/15 hover:border-t-brand-navy/15";
         const shown = c.tags.slice(0, MAX_TAGS);
         const rest = c.tags.slice(MAX_TAGS);
         return (
           <div
             key={c.key}
-            className={`overflow-hidden rounded-xl border bg-white transition-colors hover:border-brand-navy ${
+            className={`overflow-hidden rounded-card shadow-card border border-t-4 bg-white transition-colors hover:border-brand-navy ${
               c.active ? "border-brand-navy ring-2 ring-brand-sky-pale" : "border-line"
-            }`}
+            } ${strip}`}
           >
-            <div className={`h-1.5 ${strip}`} />
-            <div className="flex flex-col gap-2.5 px-4 py-3">
+            <div className="flex flex-col gap-2.5 px-4 pt-[15px] pb-3">
               <Link
                 href={c.href}
                 aria-current={c.active ? "true" : undefined}

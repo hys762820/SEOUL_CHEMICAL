@@ -8,8 +8,8 @@ import type { SlotView } from "../_lib/screen-data";
 
 export function ItemSettingsPanel({ slots, log }: { slots: SlotView[]; log: SettingLogRow[] }) {
   return (
-    <details className="group rounded-xl border border-line bg-white">
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl bg-canvas px-4 py-2.5 text-body font-bold text-brand-navy">
+    <details className="group rounded-card border border-line bg-white">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-card bg-canvas px-4 py-2.5 text-body font-bold text-brand-navy">
         <span aria-hidden className="inline-block transition-transform group-open:rotate-90">
           ›
         </span>

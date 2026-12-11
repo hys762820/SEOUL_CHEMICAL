@@ -7,7 +7,7 @@ import type { ItcCaseGroup } from "../_lib/overseas-screen";
 export function ItcCasesBox({ groups }: { groups: ItcCaseGroup[] }) {
   const open = groups.filter((g) => g.inProgress).length;
   return (
-    <details className="group mb-3 rounded-xl border border-line bg-white px-4 py-2.5">
+    <details className="group mb-3 rounded-card shadow-card border border-line bg-white px-4 py-2.5">
       <summary className="cursor-pointer list-none text-body font-semibold text-brand-navy">
         <span aria-hidden className="mr-1 inline-block transition-transform group-open:rotate-90">
           ›

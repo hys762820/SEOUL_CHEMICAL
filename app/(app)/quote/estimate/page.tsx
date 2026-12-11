@@ -71,7 +71,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
       <PageHead title="견적서" note="접수 내역으로 작성" />
       {back}
       {/* 진행 상태와 함께 담을 접수는 한 상자에 작게 둔다. 견적서가 화면의 중심이다. */}
-      <div className="mb-3 rounded-xl border border-line bg-white px-4 py-3">
+      <div className="mb-3 rounded-card shadow-card border border-line bg-white px-4 py-3">
         <ul className="space-y-1">
           {receipts.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
