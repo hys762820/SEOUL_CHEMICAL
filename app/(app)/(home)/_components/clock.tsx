@@ -31,7 +31,7 @@ export function HeaderClock({ initial, dateLabel }: { initial: { h: number; m: n
     };
   }, []);
   return (
-    <p className="flex items-center gap-2.5 text-[13px] text-muted">
+    <p className="flex items-center gap-2.5 text-body text-muted">
       <span className="sr-only">{`지금 서울 ${pad(t.h)}시 ${pad(t.m)}분, ${dateLabel}`}</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none text-faint">
         <circle cx="12" cy="12" r="9" />
@@ -69,7 +69,7 @@ export function HeaderDateTime({ initial, dateLabel }: { initial: { h: number; m
   // 2026-12-09 담당자 요청: 더 깔끔하게. [월 일 요일] + 흰 알약 [시계 · 오후 · 4:00](12시간 표기)
   return (
     <p className="flex items-center gap-3.5 whitespace-nowrap" aria-label={`${dateLabel}, 서울 ${pad(t.h)}시 ${pad(t.m)}분`}>
-      <span className="text-[26px] leading-none font-extrabold tracking-[-0.04em] text-ink" aria-hidden="true">
+      <span className="text-title leading-none font-extrabold tracking-[-0.04em] text-ink" aria-hidden="true">
         {month} {day}
         <span className="ml-2 text-brand-navy">{weekday}</span>
       </span>
@@ -81,8 +81,8 @@ export function HeaderDateTime({ initial, dateLabel }: { initial: { h: number; m
             <path d="M12 7v5l3 2" />
           </svg>
         </span>
-        <span className="text-[12.5px] font-semibold text-muted">{t.h < 12 ? "오전" : "오후"}</span>
-        <span className="text-[17px] leading-none font-bold tracking-[-0.02em] text-ink tabular-nums">
+        <span className="text-sub font-semibold text-muted">{t.h < 12 ? "오전" : "오후"}</span>
+        <span className="text-card leading-none font-bold tracking-[-0.02em] text-ink tabular-nums">
           {t.h % 12 === 0 ? 12 : t.h % 12}:{pad(t.m)}
         </span>
       </span>

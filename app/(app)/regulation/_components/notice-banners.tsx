@@ -11,7 +11,7 @@ export function NoticeBanners({ banners }: { banners: Banner[] }) {
   return (
     <div className="mb-3 space-y-2">
       {banners.map((b) => {
-        const cls = `block rounded-lg border px-4 py-2 text-[13px] ${
+        const cls = `block rounded-lg border px-4 py-2 text-body ${
           b.strong ? "border-brand-navy bg-white font-semibold text-brand-navy" : "border-brand-sky bg-brand-sky-pale text-brand-navy"
         }`;
         // 바깥 주소(공공데이터포털 받는 곳, 76-2b)는 새 창

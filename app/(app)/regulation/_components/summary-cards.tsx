@@ -24,7 +24,7 @@ import type { ListKind, OverseasCountry, ViewState } from "./view";
 // 빨간색·흐린 회색 글씨를 쓰지 않는다. 휴대폰 폭에서는 카드가 세로로 쌓인다.
 
 const MAX_TAGS = 6;
-const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] leading-snug font-semibold text-brand-navy";
+const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
 const TAG_LINK = `${TAG} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`;
 
 type CardKey = ScreenCardKey;
@@ -97,7 +97,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
         summary.hazmat.upcoming > 0 ? (
           <Link
             href={viewHref(view, { tab: "changes", kind: "hazmat", lawWatch: false, period: "all", from: null, to: null, item: null, soon: true })}
-            className="text-[12.5px] font-semibold text-brand-sky hover:underline"
+            className="text-body font-semibold text-brand-sky hover:underline"
             title="시행일이 오늘 이후인 지정·해제(감지한 날과 상관없이) 보기"
           >
             시행 예정 {summary.hazmat.upcoming}건
@@ -136,7 +136,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
   return (
     <div className="mb-4">
       {/* 확인 시각(2026-12-08 B안): 카드마다 쓰지 않고 카드 줄 위 오른쪽에 한 번만 */}
-      <p className="mb-1.5 flex flex-wrap justify-end gap-x-1 text-right text-[12px] text-muted">
+      <p className="mb-1.5 flex flex-wrap justify-end gap-x-1 text-right text-sub text-muted">
         <span className="whitespace-nowrap">최근 7일 기준 ·</span>
         <CheckStamp label="국내" at={checks.domestic} today={checks.today} />
         {checks.domesticCut && (
@@ -166,20 +166,20 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
                 aria-current={c.active ? "true" : undefined}
                 className="block rounded focus-visible:outline-2 focus-visible:outline-brand-sky"
               >
-                <span className="block text-[16px] leading-tight font-extrabold text-ink">{c.title}</span>
-                <p className="mt-1.5 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink tabular-nums">
+                <span className="block text-card leading-tight font-bold text-ink">{c.title}</span>
+                <p className="mt-1.5 text-num leading-tight font-bold tracking-[-0.03em] text-ink tabular-nums">
                   {c.count}
-                  <span className="ml-1 text-[18px] font-bold tracking-normal">건</span>
+                  <span className="ml-1 text-card font-bold tracking-normal">건</span>
                 </p>
               </Link>
               {/* 지정 카드의 "지정 N · HS N"·"시행 예정 N건"(링크 밖). "세는 기준 (i)"는 2026-12-08 뺐다 */}
               {c.extra && <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">{c.extra}</div>}
               {/* 입법·행정예고 단계만 실패했거나 기록이 없을 때만(국내 확인과 같은 작업이라 보통은 쓰지 않음) */}
-              {c.key === "domestic" && checks.noticesMissing && <p className="text-[12px] text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
+              {c.key === "domestic" && checks.noticesMissing && <p className="text-sub text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
               {c.tags.length > 0 && (
                 // 이름표는 같은 줄 왼쪽, 태그가 넘치면 이름표 오른쪽 칸 안에서 다음 줄로(2026-12-08)
                 <div className="flex min-w-0 items-start gap-2">
-                  <p className="shrink-0 py-px text-[12px] leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
+                  <p className="shrink-0 py-px text-body leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
                   <div className="flex min-w-0 flex-1 flex-wrap gap-1">
                     {shown}
                     {rest.length > 0 && (

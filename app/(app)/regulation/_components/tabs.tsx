@@ -22,7 +22,7 @@ export function Tabs({ view }: { view: ViewState }) {
             // 관련 품목 태그, 카드의 해당 품목 태그, 품목 선택 상자로만 건다. 다른 탭으로는 item을 넘긴다(품목 탭에서 그 품목이 골라짐).
             // 해외 규제 탭으로는 품목 거르기를 넘기지 않는다. 기간·검색어는 넘긴다(62단계).
             href={viewHref(view, tabChange(t.tab))}
-            className={`-mb-px border-b-2 px-3 py-2 text-[14px] whitespace-nowrap ${
+            className={`-mb-px border-b-2 px-3 py-2 text-body whitespace-nowrap ${
               active ? "border-brand-navy font-bold text-brand-navy" : "border-transparent text-ink"
             }`}
             aria-current={active ? "page" : undefined}

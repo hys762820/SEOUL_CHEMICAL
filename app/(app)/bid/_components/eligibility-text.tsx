@@ -13,8 +13,8 @@ type Level = "h2" | "h3";
 
 const TITLE = "입찰참가자격 원문";
 const headingClass: Record<Level, string> = {
-  h2: "text-[15px] font-extrabold text-ink",
-  h3: "text-[12.5px] font-extrabold text-brand-navy",
+  h2: "text-body font-bold text-ink",
+  h3: "text-body font-bold text-brand-navy",
 };
 /** 그림으로 보여 주는 쪽 수의 한도 */
 const MAX_PAGES = 3;
@@ -26,7 +26,7 @@ export function EligibilityText({ notice, heading }: { notice: Notice; heading: 
       fallback={
         <>
           <Header heading={heading} />
-          <p className="text-[13px] text-faint">공고서에서 참가자격을 찾는 중…</p>
+          <p className="text-body text-faint">공고서에서 참가자격을 찾는 중…</p>
         </>
       }
     >
@@ -44,7 +44,7 @@ function Header({ heading: Tag, href }: { heading: Level; href?: string }) {
           href={href}
           target="_blank"
           rel="noreferrer"
-          className="ml-auto flex-none rounded border border-brand-navy/30 bg-white px-1.5 py-px text-[12px] font-bold whitespace-nowrap text-brand-navy hover:bg-brand-sky-pale"
+          className="ml-auto flex-none rounded border border-brand-navy/30 bg-white px-1.5 py-px text-body font-bold whitespace-nowrap text-brand-navy hover:bg-brand-sky-pale"
         >
           PDF 원문 전체 미리보기 ↗
         </a>
@@ -78,7 +78,7 @@ async function Body({ notice, heading }: { notice: Notice; heading: Level }) {
   return (
     <>
       <Header heading={heading} href={result.status === "not_found" ? pdfLink(notice.id, result.fileIndex) : undefined} />
-      <p className="text-[13px] text-muted">{message} 첨부파일을 직접 확인해 주세요.</p>
+      <p className="text-body text-muted">{message} 첨부파일을 직접 확인해 주세요.</p>
     </>
   );
 }

@@ -16,11 +16,11 @@ export function ScheduleBox({ notice, now }: { notice: Pick<NoticeRow, "notice_a
     { label: "개찰", at: notice.open_at },
   ];
   const steps = all.filter((step): step is Step => !!step.at).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  if (steps.length === 0) return <p className="text-[13px] text-faint">일정 정보가 없습니다.</p>;
+  if (steps.length === 0) return <p className="text-body text-faint">일정 정보가 없습니다.</p>;
 
   const cancelled = notice.notice_kind === "취소공고";
   const nextIndex = cancelled ? -1 : steps.findIndex((step) => Date.parse(step.at) >= now.getTime());
-  const pill = "rounded-full px-2 py-px text-[11.5px] font-bold whitespace-nowrap";
+  const pill = "rounded-full px-2 py-px text-sub font-bold whitespace-nowrap";
 
   return (
     <ol className="isolate rounded-lg border border-line px-3.5 py-3">
@@ -39,9 +39,9 @@ export function ScheduleBox({ notice, now }: { notice: Pick<NoticeRow, "notice_a
               }`}
             />
             <div>
-              <div className={`text-[13px] ${next ? "font-bold text-ink" : done ? "text-faint" : "text-muted"}`}>{step.label}</div>
-              <div className={`text-[13.5px] ${done ? "text-faint" : "font-bold text-ink"}`}>{formatDateTime(step.at)}</div>
-              {step.note && !done && <div className="mt-0.5 text-[12px] text-muted">{step.note}</div>}
+              <div className={`text-body ${next ? "font-bold text-ink" : done ? "text-faint" : "text-muted"}`}>{step.label}</div>
+              <div className={`text-body ${done ? "text-faint" : "font-bold text-ink"}`}>{formatDateTime(step.at)}</div>
+              {step.note && !done && <div className="mt-0.5 text-sub text-muted">{step.note}</div>}
             </div>
             {cancelled ? (
               <span className={`${pill} bg-line-soft text-faint`}>취소</span>

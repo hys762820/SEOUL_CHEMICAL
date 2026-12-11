@@ -51,7 +51,7 @@ export function PlaceSettingRow() {
   }
 
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-canvas px-4 py-2.5 text-[13px]">
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-canvas px-4 py-2.5 text-body">
       <b className="text-ink">도착 위치 확인</b>
       <label className="flex items-center gap-1.5 text-ink">
         기준 거리
@@ -70,10 +70,10 @@ export function PlaceSettingRow() {
         />
         km
       </label>
-      <span className="text-[12px] text-muted">
+      <span className="text-sub text-muted">
         켜고 끄기는 기사님 카드마다. <b>켜기 전에 기사님 위치 동의를 받으세요.</b>
       </span>
-      {msg && <span className={`text-[12px] font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-[#b42318]"}`}>{msg.text}</span>}
+      {msg && <span className={`text-body font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-[#b42318]"}`}>{msg.text}</span>}
     </div>
   );
 }

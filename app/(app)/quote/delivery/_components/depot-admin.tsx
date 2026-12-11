@@ -25,7 +25,7 @@ export function hoursText(d: Depot): string {
 function RangeField({ label, none, value, preset, onChange }: { label: string; none: string; value: MinRange | null | undefined; preset: MinRange; onChange: (r: MinRange | null) => void }) {
   const time = `${input} h-8 w-[104px]`;
   return (
-    <label className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold text-muted">
+    <label className="flex flex-wrap items-center gap-1.5 text-sub font-semibold text-muted">
       {label}
       <select className={`${input} h-8 w-[140px]`} value={value ? "set" : ""} onChange={(e) => onChange(e.target.value ? preset : null)} aria-label={label}>
         <option value="">{none}</option>
@@ -90,19 +90,19 @@ export function DepotAdmin({ onChanged, startAdding }: { onChanged?: () => void;
     <section>
       <h2 className={sectionTitle}>
         창고 관리
-        <span className="text-[12.5px] font-semibold text-muted">출고 창고 표에서 품목마다 고릅니다</span>
+        <span className="text-sub font-semibold text-muted">출고 창고 표에서 품목마다 고릅니다</span>
         <button type="button" className={`${btn.secondary} ml-auto`} onClick={() => (setEdit(blank()), setError(null))} disabled={!!edit}>
           + 창고 추가
         </button>
       </h2>
-      {note && <p className="mb-2 text-[13px] font-semibold text-[#1e7a3c]">{note}</p>}
-      {error && <p className="mb-2 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {note && <p className="mb-2 text-body font-semibold text-[#1e7a3c]">{note}</p>}
+      {error && <p className="mb-2 text-body font-semibold text-[#b42318]">{error}</p>}
       {!list ? (
-        <p className="text-[13px] text-muted">불러오는 중…</p>
+        <p className="text-body text-muted">불러오는 중…</p>
       ) : (
-        <table className="w-full border-collapse text-[13px]">
+        <table className="w-full border-collapse text-body">
           <thead>
-            <tr className="text-left text-[12px] text-muted">
+            <tr className="text-left text-sub text-muted">
               <th className="border-b border-line px-2 py-1.5 font-semibold">이름</th>
               <th className="border-b border-line px-2 py-1.5 font-semibold">주소</th>
               <th className="w-[130px] border-b border-line px-2 py-1.5" />
@@ -122,7 +122,7 @@ export function DepotAdmin({ onChanged, startAdding }: { onChanged?: () => void;
                   <td className="px-2 py-2 font-semibold">{d.name}</td>
                   <td className="px-2 py-2">
                     {d.address}
-                    <span className="block text-[12px] text-muted">{hoursText(d)}</span>
+                    <span className="block text-sub text-muted">{hoursText(d)}</span>
                   </td>
                   <td className="px-2 py-2 text-right">
                     <button type="button" className={btn.small} onClick={() => (setEdit({ ...d }), setError(null))} disabled={!!edit}>
@@ -156,7 +156,7 @@ export function DepotAdmin({ onChanged, startAdding }: { onChanged?: () => void;
                   <span className="mt-2 flex flex-col gap-1.5">
                     <RangeField label="상차 시간" none="시간 제한 없음" value={edit.hours} preset={{ from: 7 * 60, to: 17 * 60 }} onChange={(r) => setEdit((x) => (x ? { ...x, hours: r } : x))} />
                     <RangeField label="점심 (상차 안 됨)" none="없음" value={edit.lunch} preset={{ from: 12 * 60, to: 13 * 60 }} onChange={(r) => setEdit((x) => (x ? { ...x, lunch: r } : x))} />
-                    <label className="flex items-center gap-1.5 text-[12.5px] font-semibold text-muted">
+                    <label className="flex items-center gap-1.5 text-sub font-semibold text-muted">
                       싣는 데 걸리는 시간
                       <input
                         type="number"

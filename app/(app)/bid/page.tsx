@@ -93,7 +93,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     const query = next.toString();
     return query ? `/bid?${query}` : "/bid";
   };
-  const sortTab = (active: boolean) => `flex h-full items-center px-2.5 text-[12.5px] whitespace-nowrap ${active ? "bg-brand-sky-pale font-bold text-brand-navy" : "bg-white font-semibold text-muted hover:text-brand-navy"}`;
+  const sortTab = (active: boolean) => `flex h-full items-center px-2.5 text-body whitespace-nowrap ${active ? "bg-brand-sky-pale font-bold text-brand-navy" : "bg-white font-semibold text-muted hover:text-brand-navy"}`;
   // 마감·취소된 공고까지 볼 때는 건수를 세지 않으므로 보여 주지 않는다.
   const statusOptions = [
     { value: "", label: "전체", count: includeClosed ? null : total },
@@ -113,13 +113,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         {includeClosed && <input type="hidden" name="closed" value="1" />}
         {itemText && <input type="hidden" name="item" value={itemText} />}
         {sort === "posted" && <input type="hidden" name="sort" value="posted" />}
-        <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-44 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
-        <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+        <input type="search" name="q" defaultValue={keyword} placeholder="공고명 검색" aria-label="공고명 검색" className="h-8 w-44 rounded-md border border-line bg-white px-2 text-body text-ink" />
+        <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale">
           찾기
         </button>
       </form>
       <div className="ml-auto flex items-center gap-2">
-        <span className="text-[12.5px] font-semibold text-faint">정렬</span>
+        <span className="text-sub font-semibold text-faint">정렬</span>
         <div role="group" aria-label="정렬" className="flex h-8 divide-x divide-line overflow-hidden rounded-md border border-line">
           <Link href={href({ sort: undefined })} scroll={false} prefetch={false} aria-current={sort === "close" ? "true" : undefined} className={sortTab(sort === "close")}>
             마감 임박순
@@ -137,13 +137,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
+        <h1 className="text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
         <CollectPanel
           compact
           lead={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"}
           hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`}
         />
-        {runs.last && !runs.last.success && <p className="w-full text-[13px] font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
+        {runs.last && !runs.last.success && <p className="w-full text-body font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
       </div>
       {currentSource() === "sample" && <SampleNotice />}
       <AlertPanel rows={alerts.rows} total={alerts.total} />
@@ -156,7 +156,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <p className="px-5 py-10 text-center text-muted">조건에 맞는 공고가 없습니다. &lsquo;지금 수집&rsquo;을 누르거나 조건을 바꿔 보세요.</p>
         ) : (
           <div className="overflow-x-auto rounded-b-xl px-3 pb-2 min-[1500px]:overflow-visible min-[1500px]:px-0">
-            <table className="w-full min-w-[900px] border-collapse text-[13.5px] min-[1500px]:min-w-0 min-[1500px]:[&_tr>*:first-child]:pl-4 min-[1500px]:[&_tr>*:last-child]:pr-4">
+            <table className="w-full min-w-[900px] border-collapse text-body min-[1500px]:min-w-0 min-[1500px]:[&_tr>*:first-child]:pl-4 min-[1500px]:[&_tr>*:last-child]:pr-4">
               <thead className="min-[1500px]:sticky min-[1500px]:top-[76px] min-[1500px]:z-[3]">
                 <tr className="hidden min-[1500px]:table-row">
                   {/* before: 위 메뉴와의 12px 사이와 둥근 귀퉁이 뒤를 바탕색으로 가려, 뒤로 지나가는 공고 줄이 비치지 않게 한다.
@@ -168,13 +168,13 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                     {filters}
                   </th>
                 </tr>
-                <tr className="text-left text-[12.5px] text-faint [&>th]:bg-white [&>th]:shadow-[inset_0_-1px_0_var(--color-line)]">
+                <tr className="text-left text-sub text-faint [&>th]:bg-white [&>th]:shadow-[inset_0_-1px_0_var(--color-line)]">
                   {/* 지금 정렬 기준인 열에 화살표를 붙인다. */}
                   <th className="px-2 py-2 font-semibold whitespace-nowrap" aria-sort={sort === "close" ? (includeClosed ? "descending" : "ascending") : undefined}>
-                    마감{sort === "close" && <span className="ml-1 font-extrabold text-brand-navy">{includeClosed ? "▼" : "▲"}</span>}
+                    마감{sort === "close" && <span className="ml-1 font-bold text-brand-navy">{includeClosed ? "▼" : "▲"}</span>}
                   </th>
                   <th className="px-2 py-2 font-semibold">
-                    공고명{sort === "posted" && <span className="ml-1.5 font-extrabold text-brand-navy">게시 ▼</span>}
+                    공고명{sort === "posted" && <span className="ml-1.5 font-bold text-brand-navy">게시 ▼</span>}
                   </th>
                   <th className="px-2 py-2 font-semibold">수요기관</th>
                   <th className="px-2 py-2 text-right font-semibold">수량</th>
@@ -196,7 +196,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                     <tr key={notice.id} className={`border-b border-line-soft align-top ${notice.id === selected?.id ? "min-[1500px]:bg-brand-sky-pale" : ""}`}>
                       <td className={`px-2 py-2.5 whitespace-nowrap ${notice.id === selected?.id ? "min-[1500px]:shadow-[inset_3px_0_0_var(--color-brand-navy)]" : ""}`}>
                         <div className={closing ? "font-bold text-red-700" : "font-semibold text-ink"}>{formatDday(days)}</div>
-                        <div className="text-[12px] text-faint">{formatDate(notice.bid_close_at)}</div>
+                        <div className="text-sub text-faint">{formatDate(notice.bid_close_at)}</div>
                       </td>
                       <td className="px-2 py-2.5">
                         {/* 표시(변경, 취소 등)는 제목과 같은 줄에 붙이고, 제목이 길면 표시 옆에서부터 줄이 넘어간다. */}
@@ -210,7 +210,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                             {notice.notice_name}
                           </Link>
                         </div>
-                        <div className="mt-0.5 text-[12px] text-faint">
+                        <div className="mt-0.5 text-sub text-faint">
                           {notice.notice_no}-{notice.notice_ord} · {notice.item_name ?? "품목 없음"} · {notice.contract_method ?? "-"}
                           {/* 게시순으로 볼 때만 게시 시각을 붙이고, 24시간 안에 올라온 공고는 진하게 보여 준다. */}
                           {sort === "posted" && notice.notice_at && (
@@ -251,7 +251,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </section>
 
         {selected && (
-          <Suspense fallback={<aside className="sticky top-[76px] hidden h-[calc(100vh-100px)] rounded-xl border border-line bg-white px-[18px] py-10 text-center text-[13px] text-faint min-[1500px]:block">불러오는 중…</aside>}>
+          <Suspense fallback={<aside className="sticky top-[76px] hidden h-[calc(100vh-100px)] rounded-xl border border-line bg-white px-[18px] py-10 text-center text-body text-faint min-[1500px]:block">불러오는 중…</aside>}>
             <NoticeSidePanel
               notice={selected}
               tab={sideTab}

@@ -77,7 +77,7 @@ export function ChoicePicker({ groups, path, baseQuery, firstBoundQuery }: Props
     .map((group) => (group.selected === (group.hideInLabel ?? group.omitValue) ? null : group.options.find((option) => option.value === group.selected)?.label))
     .filter(Boolean)
     .join(" · ");
-  const heading = "px-2 pt-1 pb-1 text-[12px] font-bold text-faint";
+  const heading = "px-2 pt-1 pb-1 text-sub font-bold text-faint";
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -93,10 +93,10 @@ export function ChoicePicker({ groups, path, baseQuery, firstBoundQuery }: Props
             setDraft(now());
             setOpen(!open);
           }}
-          className="flex h-8 min-w-[170px] items-center justify-between gap-3 rounded-md border border-line bg-white px-2.5 text-[13px] font-bold text-ink"
+          className="flex h-8 min-w-[170px] items-center justify-between gap-3 rounded-md border border-line bg-white px-2.5 text-body font-bold text-ink"
         >
           {label || "전체"}
-          <span aria-hidden className="text-[10px] text-faint">
+          <span aria-hidden className="text-tag text-faint">
             ▼
           </span>
         </button>
@@ -112,7 +112,7 @@ export function ChoicePicker({ groups, path, baseQuery, firstBoundQuery }: Props
                       return (
                         <li key={option.value}>
                           <label
-                            className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px] whitespace-nowrap ${checked ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
+                            className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body whitespace-nowrap ${checked ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
                           >
                             <input
                               type="radio"
@@ -123,7 +123,7 @@ export function ChoicePicker({ groups, path, baseQuery, firstBoundQuery }: Props
                             />
                             <span className="flex-1">{option.label}</span>
                             {option.count !== undefined && (
-                              <span className={`ml-3 text-[12.5px] font-semibold ${checked ? "text-brand-navy" : "text-faint"}`}>{option.count.toLocaleString("ko-KR")}</span>
+                              <span className={`ml-3 text-body font-semibold ${checked ? "text-brand-navy" : "text-faint"}`}>{option.count.toLocaleString("ko-KR")}</span>
                             )}
                           </label>
                         </li>
@@ -134,10 +134,10 @@ export function ChoicePicker({ groups, path, baseQuery, firstBoundQuery }: Props
               ))}
             </div>
             <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-line-soft px-1 pt-2">
-              <button type="button" onClick={() => setOpen(false)} className="text-[12.5px] font-semibold text-muted underline">
+              <button type="button" onClick={() => setOpen(false)} className="text-sub font-semibold text-muted underline">
                 취소
               </button>
-              <button type="button" onClick={apply} className="h-8 rounded-md bg-brand-navy px-3 text-[13px] font-bold text-white hover:bg-brand-navy-hover">
+              <button type="button" onClick={apply} className="h-8 rounded-md bg-brand-navy px-3 text-body font-bold text-white hover:bg-brand-navy-hover">
                 적용
               </button>
             </div>

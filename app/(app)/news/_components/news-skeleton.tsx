@@ -70,7 +70,7 @@ export function NewsSkeleton() {
       {/* 실제 주요 소식과 같은 모양: 흰 바탕 + 얇은 빨간 윗줄, 두 칸은 세로줄로만 나눔 (2026-12-05) */}
       <div aria-hidden="true" className="mb-3 rounded-xl border border-line border-t-[3px] border-t-[#c62828] bg-white px-4 py-3 shadow-sm sm:px-5">
         <span className="mb-3 flex items-center gap-2">
-          <span className="text-[19px] font-extrabold text-[#b71c1c]">주요 소식</span>
+          <span className="text-card font-bold text-[#b71c1c]">주요 소식</span>
           <Bar className="h-3 w-12" />
           <Bar className="ml-auto h-7 w-24 rounded-md" />
         </span>
@@ -90,7 +90,7 @@ export function NewsSkeleton() {
         <span className="mb-3 flex flex-wrap items-center gap-2">
           <Bar className="h-9 w-64 rounded-lg" />
           <Bar className="h-9 w-48 rounded-lg" />
-          <span className="ml-auto text-[13px] text-muted">기사를 불러오는 중입니다…</span>
+          <span className="ml-auto text-body text-muted">기사를 불러오는 중입니다…</span>
         </span>
         <span className="grid gap-4 lg:grid-cols-2">
           <Card />

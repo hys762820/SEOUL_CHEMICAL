@@ -102,20 +102,20 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
           "border-b border-line-soft"
         }`}
       >
-        <h3 className="text-[14px] font-extrabold">발주서</h3>
+        <h3 className="text-body font-bold">발주서</h3>
         {files.length > 0 && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#5e9e6e] px-2.5 text-[12px] leading-[22px] font-bold text-white">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#5e9e6e] px-2.5 text-body leading-[22px] font-bold text-white">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M5 12.5l4.5 4.5L19 7.5" />
             </svg>
             {files.length}개 올림
           </span>
         )}
-        <span className="text-[12px] text-faint">PDF·JPG·PNG, 10MB까지</span>
+        <span className="text-sub text-faint">PDF·JPG·PNG, 10MB까지</span>
         {/* 안내 문구는 머리 줄 오른쪽에 둔다(아래에 빈 줄이 생기지 않게). */}
         <span className="ml-auto flex items-center gap-3">
           {message && (
-            <span aria-live="polite" className="text-[12.5px] font-semibold text-brand-navy">
+            <span aria-live="polite" className="text-body font-semibold text-brand-navy">
               {message}
             </span>
           )}
@@ -140,20 +140,20 @@ export function OrderFiles({ receiptId, files }: { receiptId: number; files: Ord
       {/* 파일이 없어도 파일 한 줄과 같은 높이의 빈 줄을 두어, 상자 크기가 파일이 있을 때와 같다. */}
       {files.length === 0 ? (
         <div className="px-3 py-1">
-          <p className="flex min-h-11 items-center text-[13px] text-faint">아직 올린 발주서가 없습니다. 파일을 여기로 끌어다 놓거나 &lsquo;+ 파일 올리기&rsquo;를 누르세요.</p>
+          <p className="flex min-h-11 items-center text-body text-faint">아직 올린 발주서가 없습니다. 파일을 여기로 끌어다 놓거나 &lsquo;+ 파일 올리기&rsquo;를 누르세요.</p>
         </div>
       ) : (
         <div className="px-3 py-1">
           <ul className="divide-y divide-line-soft">
             {files.map((file) => (
-              <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-[13px]">
-                <span aria-hidden className="rounded bg-[#e7f2ea] px-1.5 text-[11px] leading-[18px] font-bold text-[#356843] uppercase">
+              <li key={file.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-body">
+                <span aria-hidden className="rounded bg-[#e7f2ea] px-1.5 text-tag leading-[18px] font-bold text-[#356843] uppercase">
                   {file.file_name.split(".").pop()}
                 </span>
                 <button type="button" className="min-w-0 flex-1 cursor-pointer truncate text-left font-semibold text-ink hover:text-brand-navy hover:underline" title="미리보기" onClick={() => open(file, "preview")}>
                   {file.file_name}
                 </button>
-                <span className="text-[12px] text-faint tabular-nums">
+                <span className="text-sub text-faint tabular-nums">
                   {fileSizeText(file.size_bytes)} · {when(file.created_at)}
                   {file.uploaded_by && ` · ${file.uploaded_by.split("@")[0]}`}
                 </span>

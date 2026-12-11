@@ -68,14 +68,14 @@ export const CHIP_ROW =
 /** 종류별 표시(규제 종류 · 입찰 오늘/어제): 색 점 · 이름 · 건수. 글자는 검정, 바탕 없음(2026-12-09 담당자 요청). 0건은 회색 */
 export function KindChip({ label, count, dot, href }: { label: string; count: number; dot: string; href?: string }) {
   // 바탕 없이 점 · 이름 · 건수(규제 · 입찰 같게, 2026-12-09 담당자 요청으로 규제도 다시 이 모양). 0건은 회색
-  const className = `inline-flex h-[20px] items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${count > 0 ? "text-ink" : "text-faint"} ${
+  const className = `inline-flex h-[20px] items-center gap-1.5 text-tag font-semibold whitespace-nowrap transition-colors ${count > 0 ? "text-ink" : "text-faint"} ${
     href ? "hover:text-brand-navy hover:underline underline-offset-2" : ""
   }`;
   const body = (
     <>
       <span className={`size-[7px] rounded-full ${count > 0 ? dot : "bg-[#cfd5df]"}`} aria-hidden />
       {label}
-      <b className="font-extrabold tabular-nums">{count}</b>
+      <b className="font-bold tabular-nums">{count}</b>
     </>
   );
   return href ? (
@@ -114,7 +114,7 @@ export function GoButton({ href, children }: { href: string; children: React.Rea
   return (
     <Link
       href={href}
-      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-brand-navy bg-white px-3.5 text-[13px] font-bold whitespace-nowrap text-brand-navy transition-colors hover:bg-brand-sky-pale focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+      className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-brand-navy bg-white px-3.5 text-body font-bold whitespace-nowrap text-brand-navy transition-colors hover:bg-brand-sky-pale focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
     >
       {children}
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -159,8 +159,8 @@ export function Card({
   const head = (
     <header className="mx-5 flex items-center gap-2 border-b border-[#eef1f6] pt-[clamp(12px,calc((100dvh_-_730px)/10_+_12px),16px)] pb-3">
       <Icon name={icon} size={18} className="text-brand-navy" />
-      <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
-      <span className="ml-auto min-w-0 truncate text-[11.5px] text-faint">{meta}</span>
+      <h2 className="text-card font-bold tracking-[-0.025em] text-ink">{title}</h2>
+      <span className="ml-auto min-w-0 truncate text-sub text-faint">{meta}</span>
       {action}
       <OpenLink href={href} label={linkLabel} external={external} />
     </header>
@@ -191,7 +191,7 @@ export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; 
     <section className={`${SHELL} ${className}`} aria-busy="true">
       <header className="mx-5 flex items-center gap-2 border-b border-[#eef1f6] pt-4 pb-3">
         <Icon name={icon} size={18} className="text-brand-navy" />
-        <h2 className="text-[16px] font-bold tracking-[-0.025em] text-ink">{title}</h2>
+        <h2 className="text-card font-bold tracking-[-0.025em] text-ink">{title}</h2>
       </header>
       <div className="grid gap-2.5 px-5 pt-3 pb-4">
         <div className="h-14 animate-pulse rounded-xl bg-[#f1f4f9]" />
@@ -205,7 +205,7 @@ export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; 
 /** 카드 안 "불러오지 못함" */
 export function LoadFailed({ children }: { children: React.ReactNode }) {
   return (
-    <p role="alert" className="rounded-xl border border-[#f4cccc] bg-[#fdf3f3] px-3 py-2.5 text-[12.5px] font-semibold text-[#b02a2a]">
+    <p role="alert" className="rounded-xl border border-[#f4cccc] bg-[#fdf3f3] px-3 py-2.5 text-body font-semibold text-[#b02a2a]">
       {children}
     </p>
   );
@@ -213,7 +213,7 @@ export function LoadFailed({ children }: { children: React.ReactNode }) {
 
 /** 카드 안 "없음": 회색 상자 없이 옅은 글자 한 줄(카드 안 면을 줄여 깔끔하게, 2026-12-06) */
 export function Empty({ children, className = "text-center" }: { children: React.ReactNode; className?: string }) {
-  return <p className={`py-1.5 text-[12.5px] text-faint ${className}`}>{children}</p>;
+  return <p className={`py-1.5 text-sub text-faint ${className}`}>{children}</p>;
 }
 
 // ---------- 카드 안 공통 부품(2026-12-06 홈 전체 다시 디자인) ----------
@@ -253,16 +253,16 @@ export function Metric({
       }`}
     >
       <div className="min-w-0 flex-1">
-        <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-[14px]" : "text-[13.5px]"}`}>{label}</p>
-        {detail && <p className={`truncate text-muted ${grow ? "mt-2 text-[12.5px]" : "mt-0.5 text-[12px]"}`}>{detail}</p>}
+        <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-body" : "text-body"}`}>{label}</p>
+        {detail && <p className={`truncate text-muted ${grow ? "mt-2 text-body" : "mt-0.5 text-body"}`}>{detail}</p>}
       </div>
       <p
-        className={`flex-none leading-none font-extrabold tracking-[-0.03em] tabular-nums ${grow ? "text-[28px]" : "text-[32px]"} ${
+        className={`flex-none leading-none font-bold tracking-[-0.03em] tabular-nums ${grow ? "text-num" : "text-num"} ${
           muted ? "text-[#b4bacb]" : "text-brand-navy"
         }`}
       >
         <CountUp value={value} />
-        <span className={`ml-1 font-bold tracking-normal text-muted ${grow ? "text-[13px]" : "text-[14px]"}`}>{unit}</span>
+        <span className={`ml-1 font-bold tracking-normal text-muted ${grow ? "text-body" : "text-body"}`}>{unit}</span>
       </p>
     </div>
   );
@@ -274,7 +274,7 @@ export function Section({ title, right, className = "", children }: { title?: st
     <div className={`border-t border-line-soft ${title || right !== undefined ? "mt-2.5 pt-2.5" : "mt-2 pt-1"} ${className}`}>
       {/* 작은 제목이 없으면(규제 · 입찰 목록) 선만 긋고 여백도 조금 줄인다 */}
       {(title || right !== undefined) && (
-        <p className="mb-0.5 flex items-center justify-between text-[12px] font-semibold text-faint">
+        <p className="mb-0.5 flex items-center justify-between text-sub font-semibold text-faint">
           {title}
           {right !== undefined && <span className="font-normal tabular-nums">{right}</span>}
         </p>
@@ -288,11 +288,11 @@ export function Section({ title, right, className = "", children }: { title?: st
 export const ROW =
   "group -mx-2 flex items-center gap-3 rounded-lg px-2 py-[clamp(5px,calc((100dvh_-_750px)/20_+_5px),9px)] transition-colors hover:bg-[#f6f8fc] focus-visible:outline-2 focus-visible:outline-brand-sky";
 /** 목록 줄 맨 왼쪽 칸(D-N · 중요도 · 시각 · 기사 등, 같은 너비) */
-export const LEAD = "w-12 flex-none text-center text-[12.5px] font-extrabold tabular-nums"; // 2026-12-09: 가운데 정렬 · 가장 굵게(긴급 · 주의 · D-N)
+export const LEAD = "w-12 flex-none text-center text-body font-bold tabular-nums"; // 2026-12-09: 가운데 정렬 · 가장 굵게(긴급 · 주의 · D-N)
 /** 목록 줄 가운데 이름 */
-export const ROW_TITLE = "min-w-0 flex-1 truncate text-[13.5px] font-semibold tracking-[-0.01em] text-ink group-hover:text-brand-navy";
+export const ROW_TITLE = "min-w-0 flex-1 truncate text-body font-semibold tracking-[-0.01em] text-ink group-hover:text-brand-navy";
 /** 목록 줄 오른쪽 옅은 글자 */
-export const ROW_SIDE = "flex-none max-w-[38%] truncate text-[12px] text-faint tabular-nums";
+export const ROW_SIDE = "flex-none max-w-[38%] truncate text-sub text-faint tabular-nums";
 
 /** 줄 사이 가는 선(첫 줄 위에는 없음). 줄을 숨겨도 마지막 줄 아래에 선이 남지 않게 divide-y 대신 쓴다 */
 export const LIST_ITEM = "border-line-soft [&:not(:first-child)]:border-t";
@@ -304,7 +304,7 @@ export function Due({ days }: { days: number | null }) {
   if (days === null) return <span className={`${LEAD} text-faint`}>—</span>;
   // 2026-12-09 담당자 요청: 조금 더 굵고 크게(12 → 13px, 가장 굵게, 숫자 폭 고정)
   return (
-    <span className={`w-12 flex-none text-center text-[13px] font-extrabold tracking-[-0.01em] tabular-nums ${days <= 7 ? TONE.bad : "text-brand-navy"}`}>
+    <span className={`w-12 flex-none text-center text-body font-bold tracking-[-0.01em] tabular-nums ${days <= 7 ? TONE.bad : "text-brand-navy"}`}>
       {days <= 0 ? "D-day" : `D-${days}`}
     </span>
   );

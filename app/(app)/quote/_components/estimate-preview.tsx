@@ -95,7 +95,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
           onFocus={() => setVatHover(true)}
           onBlur={() => setVatHover(false)}
         >
-          <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">부가세</span>
+          <span className="text-sub font-semibold whitespace-nowrap text-muted">부가세</span>
           <span className="grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-lg bg-[#f1f3f7] p-1">
             {(Object.keys(VAT_SHORT) as VatMode[]).map((mode) => (
               <button
@@ -104,7 +104,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
                 role="radio"
                 aria-checked={estimate.vatMode === mode}
                 title={VAT_LABEL[mode]}
-                className={`h-8 min-w-0 cursor-pointer truncate rounded-md px-1 text-[12.5px] font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
+                className={`h-8 min-w-0 cursor-pointer truncate rounded-md px-1 text-body font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
                   estimate.vatMode === mode ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"
                 }`}
                 onClick={() => {
@@ -134,7 +134,7 @@ export function EstimatePreview({ estimate, onVatMode, highlight }: { estimate: 
           </div>
           <span
             aria-hidden
-            className="pointer-events-none absolute top-2 right-2 flex items-center gap-1 rounded-md bg-brand-navy/85 px-2 py-1 text-[11.5px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            className="pointer-events-none absolute top-2 right-2 flex items-center gap-1 rounded-md bg-brand-navy/85 px-2 py-1 text-sub font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
           >
             <MagnifyIcon /> 크게 보기
           </span>

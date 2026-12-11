@@ -120,22 +120,22 @@ export function PublicDataSync<P extends DataProgress>({
     <section className="rounded-xl border border-line bg-white px-4 py-2.5" aria-labelledby={titleId}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <div className="flex min-w-0 items-center gap-0.5 min-[1100px]:w-[250px]">
-          <h2 id={titleId} className="truncate text-[14px] font-extrabold text-ink">
+          <h2 id={titleId} className="truncate text-body font-bold text-ink">
             {title}
           </h2>
           <InfoToggle label={title} open={tip.open} controls={tip.id} onToggle={tip.toggle} />
         </div>
-        <p className="text-[12.5px] whitespace-nowrap text-muted min-[1100px]:w-[170px]">
-          받은 {unit} <b className="text-[14px] font-extrabold text-ink tabular-nums">{progress.fetched.toLocaleString()}</b>
+        <p className="text-sub whitespace-nowrap text-muted min-[1100px]:w-[170px]">
+          받은 {unit} <b className="text-body font-bold text-ink tabular-nums">{progress.fetched.toLocaleString()}</b>
           <span className="tabular-nums"> / {progress.total.toLocaleString()}곳</span>
         </p>
         <div className="flex min-w-[140px] flex-1 items-center gap-2">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#eef2f8]" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`받은 ${unit} 비율`}>
             <div className="h-full rounded-full bg-brand-sky transition-[width]" style={{ width: `${percent}%` }} />
           </div>
-          <b className="w-10 text-right text-[12.5px] font-bold text-ink tabular-nums">{percent}%</b>
+          <b className="w-10 text-right text-body font-bold text-ink tabular-nums">{percent}%</b>
         </div>
-        <p className="flex flex-wrap gap-x-3 text-[12px] whitespace-nowrap text-faint min-[1100px]:w-[430px]">
+        <p className="flex flex-wrap gap-x-3 text-sub whitespace-nowrap text-faint min-[1100px]:w-[430px]">
           <span>
             번호 있는 {unit} <span className="font-semibold text-muted tabular-nums">{progress.withPhone.toLocaleString()}곳</span>
           </span>
@@ -157,9 +157,9 @@ export function PublicDataSync<P extends DataProgress>({
       </div>
       {/* (i)를 누르면 블록 안에 펼쳐지는 설명(2026-12-10 담당자 요청: 떠 있는 상자 대신) */}
       <InfoPanel id={tip.id} open={tip.open} lead={description} lines={info ?? []} onClose={tip.close} />
-      {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-1.5 text-[12px] text-[#7a5200]">{sampleNote}</p>}
+      {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-1.5 text-body text-[#7a5200]">{sampleNote}</p>}
       {message && (
-        <p aria-live="polite" className="mt-2 border-t border-line pt-2 text-[12px] text-muted">
+        <p aria-live="polite" className="mt-2 border-t border-line pt-2 text-sub text-muted">
           {message}
         </p>
       )}

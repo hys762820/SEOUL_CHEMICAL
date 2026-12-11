@@ -83,9 +83,9 @@ export function DriverAdmin() {
         </button>
       </h2>
       <PlaceSettingRow />
-      {error && <p className="mb-2 rounded-md border border-[#f3b4b4] bg-[#fdecec] px-3 py-2 text-[13px] text-[#8f1d1d]">{error}</p>}
-      {!rows && !error && <p className="text-[13px] text-muted">기사 목록을 불러오는 중…</p>}
-      {rows?.length === 0 && <p className="text-[13px] text-muted">아직 등록한 기사가 없습니다. [+ 기사 추가]를 누르세요.</p>}
+      {error && <p className="mb-2 rounded-md border border-[#f3b4b4] bg-[#fdecec] px-3 py-2 text-body text-[#8f1d1d]">{error}</p>}
+      {!rows && !error && <p className="text-body text-muted">기사 목록을 불러오는 중…</p>}
+      {rows?.length === 0 && <p className="text-body text-muted">아직 등록한 기사가 없습니다. [+ 기사 추가]를 누르세요.</p>}
 
       <div className="grid gap-3 xl:grid-cols-2">
         {rows?.map((r) => {
@@ -103,7 +103,7 @@ export function DriverAdmin() {
                 ))}
                 {savedId === r.id && !r.dirty && <span className={badge.ok}>저장됨</span>}
               </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-[12px] text-muted sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-sub text-muted sm:grid-cols-3">
                 <Field label="휴대폰">
                   <input type="tel" className={input} placeholder="010-0000-0000" value={r.phone ?? ""} onChange={(e) => patch(r.id, { phone: e.target.value })} />
                 </Field>
@@ -175,7 +175,7 @@ export function DriverAdmin() {
           );
         })}
       </div>
-      <p className="mt-3 text-[12px] text-faint">
+      <p className="mt-3 text-sub text-faint">
         휴대폰은 회사 DB 에만 저장하고 이 브라우저에는 남기지 않습니다. 기사 위치를 받으려면 기사 본인의 위치정보 수집 동의가 먼저 필요합니다. 배차 화면을 열어 둔 채 여기서 바꿨으면 배차 화면을 새로
         고침하세요.
       </p>

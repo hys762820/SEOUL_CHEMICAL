@@ -2,8 +2,8 @@
 export function PageHead({ title, note }: { title: string; note?: string }) {
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.035em] text-ink">{title}</h1>
-      {note && <small className="text-[12.5px] text-faint">{note}</small>}
+      <h1 className="text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">{title}</h1>
+      {note && <small className="text-sub text-faint">{note}</small>}
     </div>
   );
 }

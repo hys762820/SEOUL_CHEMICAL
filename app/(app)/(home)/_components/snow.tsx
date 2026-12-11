@@ -33,7 +33,7 @@ export function Snow({ preview = false }: { preview?: boolean }) {
       <Link
         href="/weather"
         title="강설 예보 화면으로(예시)"
-        className="group inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap max-[720px]:hidden"
+        className="group inline-flex items-center gap-1.5 text-body whitespace-nowrap max-[720px]:hidden"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#1c96cc" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M12 2v20M4.2 6.5l15.6 11M19.8 6.5 4.2 17.5M9.5 3.8 12 6l2.5-2.2M9.5 20.2 12 18l2.5 2.2" />

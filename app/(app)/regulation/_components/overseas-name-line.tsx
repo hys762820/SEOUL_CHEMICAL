@@ -59,7 +59,7 @@ export function OverseasNameLine({ d }: { d: NameLineData }) {
       </span>
     );
   return (
-    <p className="flex flex-wrap items-center gap-x-1 text-[13px] text-ink">
+    <p className="flex flex-wrap items-center gap-x-1 text-body text-ink">
       <span className="font-semibold">해외 검색 이름</span>
       {d.status !== "조회 실패" && d.status !== "조회 전" && <InfoTip label="해외 검색 이름" text={sourceText(d.checkedAt)} />}
       <span className="mx-1" aria-hidden>

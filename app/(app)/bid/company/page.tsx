@@ -71,8 +71,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <form action="/bid/company" className="flex items-center gap-2">
             {itemText && <input type="hidden" name="item" value={itemText} />}
             {sort === "valid" && <input type="hidden" name="sort" value="valid" />}
-            <input type="search" name="q" defaultValue={keyword} placeholder="업체명 또는 사업자번호" aria-label="업체명 또는 사업자번호" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
-            <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+            <input type="search" name="q" defaultValue={keyword} placeholder="업체명 또는 사업자번호" aria-label="업체명 또는 사업자번호" className="h-8 w-56 rounded-md border border-line bg-white px-2 text-body text-ink" />
+            <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale">
               찾기
             </button>
           </form>
@@ -85,7 +85,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           />
         </div>
 
-        <p className="mb-3 text-[12.5px] text-muted">
+        <p className="mb-3 text-sub text-muted">
           개찰 순위표에 나온 업체입니다. 업체는 사업자번호로 묶습니다(이름이 같은 다른 업체가 있습니다). &lsquo;유효 투찰&rsquo;은 낙찰하한선 미달 등으로 무효가 된 투찰을 뺀 수입니다. 업체명을 누르면 그 업체가 쓴
           톤당 단가를 봅니다.
           {itemIds.length > 1 && " 품목을 여러 개 골라 횟수는 고른 품목을 더한 값입니다."}
@@ -95,9 +95,9 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <p className="py-10 text-center text-muted">{analyzedAt ? "조건에 맞는 업체가 없습니다." : "아직 집계하지 않았습니다. 아래 ‘지금 집계’를 눌러 주세요."}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-[13.5px]">
+            <table className="w-full min-w-[820px] border-collapse text-body">
               <thead>
-                <tr className="border-b border-line text-left text-[12.5px] text-faint">
+                <tr className="border-b border-line text-left text-sub text-faint">
                   <th className="px-2 py-2 font-semibold">업체</th>
                   <th className="px-2 py-2 font-semibold">사업자번호</th>
                   <th className="px-2 py-2 text-right font-semibold">투찰</th>
@@ -127,12 +127,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </table>
           </div>
         )}
-        {companies.length >= LIMIT && <p className="mt-2 text-[12.5px] text-faint">앞의 {LIMIT}곳만 보여 줍니다. 업체명이나 사업자번호로 찾아 주세요.</p>}
+        {companies.length >= LIMIT && <p className="mt-2 text-sub text-faint">앞의 {LIMIT}곳만 보여 줍니다. 업체명이나 사업자번호로 찾아 주세요.</p>}
       </Panel>
 
       <Panel>
-        <h2 className="mb-2 text-[15px] font-extrabold text-ink">집계</h2>
-        <p className="mb-3 text-[12.5px] text-muted">
+        <h2 className="mb-2 text-body font-bold text-ink">집계</h2>
+        <p className="mb-3 text-sub text-muted">
           업체별 횟수와 1순위·낙찰자 집계는 미리 계산해 둔 값입니다. 개찰 결과를 받을 때 바뀐 개찰만 자동으로 다시 집계합니다.
           {pending > 0 ? ` 지금 집계하지 않은 개찰이 ${formatNumber(pending)}건 있습니다.` : " 지금은 집계할 개찰이 없습니다."} 조달청 API는 부르지 않습니다.
         </p>
@@ -140,7 +140,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <ActionButton action={refreshAnalysisAction} fields={{}} label="지금 집계" pendingLabel="집계하는 중…" primary={pending > 0} />
           <AnalysisRebuild steps={REBUILD_STEPS} />
         </div>
-        <p className="mt-2 text-[12.5px] text-faint">&lsquo;전체 다시 집계&rsquo;는 숫자가 맞지 않아 보이거나 품목을 바꾼 뒤에만 씁니다. 5분쯤 걸리고, 끝날 때까지 이 창을 열어 두어야 합니다.</p>
+        <p className="mt-2 text-sub text-faint">&lsquo;전체 다시 집계&rsquo;는 숫자가 맞지 않아 보이거나 품목을 바꾼 뒤에만 씁니다. 5분쯤 걸리고, 끝날 때까지 이 창을 열어 두어야 합니다.</p>
       </Panel>
     </>
   );

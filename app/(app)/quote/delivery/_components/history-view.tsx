@@ -201,23 +201,23 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
   const cell = "truncate px-3 py-3 whitespace-nowrap";
   const rowView = (r: Row) => (
     <tr key={r.key} className="border-b border-line-soft bg-white hover:bg-[#eef4fb]">
-      <td className={`${cell} pl-10 text-[14.5px] text-muted tabular-nums`} title={r.quoteNo}>
+      <td className={`${cell} pl-10 text-body text-muted tabular-nums`} title={r.quoteNo}>
         {r.quoteNo || "-"}
       </td>
-      <td className={`${cell} text-[16px] font-bold text-ink`} title={r.apt}>
+      <td className={`${cell} text-card font-bold text-ink`} title={r.apt}>
         {r.apt}
       </td>
-      <td className={`${cell} text-[14.5px] text-ink`} title={r.items}>
+      <td className={`${cell} text-body text-ink`} title={r.items}>
         {r.items || <span className="text-faint">-</span>}
       </td>
       {/* 그 아파트 도착 → 하차 끝내고 출발. 도착 버튼을 안 누르고 끝낸 곳(관리자 대신 처리 등)은 도착이 '기록 없음' */}
       <td className={`${cell} tabular-nums`} title={r.arrivedAt != null ? undefined : "도착 버튼 기록이 없습니다 (도착을 안 누르고 끝냈거나 사무실에서 대신 끝냄)"}>
-        {r.arrivedAt != null ? t(r.arrivedAt) : <span className="text-[13px] text-faint">기록 없음</span>}
+        {r.arrivedAt != null ? t(r.arrivedAt) : <span className="text-body text-faint">기록 없음</span>}
         <span className="mx-1 text-faint">→</span>
         {t(r.endAt)}
       </td>
       {/* 상태 · 메모 한 칸: 상태 상자 뒤에 메모(못 내린 이유 등) */}
-      <td className={`${cell} text-[14px] text-muted`} title={r.note || undefined}>
+      <td className={`${cell} text-body text-muted`} title={r.note || undefined}>
         <span className={`mr-2 inline-flex items-center gap-1.5 rounded-md px-2.5 py-0.5 font-semibold ${RESULT[r.result].cls}`}>
           <span className={`size-2 rounded-full ${RESULT[r.result].dot}`} aria-hidden />
           {RESULT[r.result].label}
@@ -225,7 +225,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         {r.note}
       </td>
       {/* 운반비 몫: 그날 기사님 총액을 내려 준 곳끼리 실은 무게 비율로 (못 내림·빠짐은 0) */}
-      <td className={`${cell} text-right text-[14.5px] tabular-nums ${r.freight ? "text-ink" : "text-faint"}`}>
+      <td className={`${cell} text-right text-body tabular-nums ${r.freight ? "text-ink" : "text-faint"}`}>
         {r.freight == null ? "-" : won(r.freight)}
       </td>
       <td className="px-3 py-2 whitespace-nowrap">
@@ -235,8 +235,8 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
   );
   // 운행이 바뀔 때마다 칸 제목 줄을 한 번 (견적번호 · 주소 · 품목 · 도착 → 출발 · 상태·메모 · 사진): 제목 줄이 곧 운행 나눔
   const withTrips = (list: Row[]) => list.flatMap((r, i) => (i === 0 || list[i - 1].token !== r.token ? [headRow(`${r.token}|head`), rowView(r)] : [rowView(r)]));
-  const th = (label: string, cls = "") => <th className={`border-b border-line bg-[#f7f8fa] px-3 py-2 text-left text-[13px] font-bold whitespace-nowrap text-muted ${cls}`}>{label}</th>;
-  const sel = `${input} py-1.5 text-[14px]`;
+  const th = (label: string, cls = "") => <th className={`border-b border-line bg-[#f7f8fa] px-3 py-2 text-left text-body font-bold whitespace-nowrap text-muted ${cls}`}>{label}</th>;
+  const sel = `${input} py-1.5 text-body`;
   /** 칸 제목 한 줄 */
   const headRow = (key: string) => (
     <tr key={key}>
@@ -264,9 +264,9 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         <tr key={dayKey} className="border-b-2 border-[#1f3a5f] bg-white">
           <td colSpan={cols} className="px-3 py-0">
             <div className="flex items-end gap-2">
-            <button type="button" onClick={() => toggle(dayKey)} className="flex flex-1 cursor-pointer items-end gap-x-3 pt-4 pb-2 text-left text-[14.5px] whitespace-nowrap text-muted" aria-expanded={!dayClosed}>
-              <span className="pb-0.5 text-[12px]">{dayClosed ? "▸" : "▾"}</span>
-              <b className="text-[19px] leading-none text-ink">
+            <button type="button" onClick={() => toggle(dayKey)} className="flex flex-1 cursor-pointer items-end gap-x-3 pt-4 pb-2 text-left text-body whitespace-nowrap text-muted" aria-expanded={!dayClosed}>
+              <span className="pb-0.5 text-body">{dayClosed ? "▸" : "▾"}</span>
+              <b className="text-card leading-none text-ink">
                 {md(date)} ({weekdayName(date)})
               </b>
               <span>
@@ -274,7 +274,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
               </span>
             </button>
             {/* 그날 것만 내보내기 (엑셀 · 인쇄 · 팩스 · 이메일) */}
-            <button type="button" className={`${btn.secondary} mb-1.5 h-8 px-3 py-0 text-[12.5px]`} onClick={() => setExp({ from: date, to: date, fixed: true })} title={`${md(date)} 배송만 엑셀 · 인쇄 · 팩스 · 이메일로`}>
+            <button type="button" className={`${btn.secondary} mb-1.5 h-8 px-3 py-0 text-body`} onClick={() => setExp({ from: date, to: date, fixed: true })} title={`${md(date)} 배송만 엑셀 · 인쇄 · 팩스 · 이메일로`}>
               내보내기
             </button>
             </div>
@@ -288,10 +288,10 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         out.push(
           <tr key={g.key} className="border-b border-line-soft bg-[#f3f6fa]">
             <td colSpan={cols} className="py-0 pr-3 pl-3">
-              <button type="button" onClick={() => toggle(g.key)} className="flex w-full cursor-pointer items-center gap-x-3 py-2.5 pl-3 text-left text-[14.5px] whitespace-nowrap" aria-expanded={!isClosed}>
+              <button type="button" onClick={() => toggle(g.key)} className="flex w-full cursor-pointer items-center gap-x-3 py-2.5 pl-3 text-left text-body whitespace-nowrap" aria-expanded={!isClosed}>
                 <span className="text-muted">{isClosed ? "▸" : "▾"}</span>
                 {/* 이름 · 곳 수 칸 너비를 고정해 기사 줄마다 같은 자리에 */}
-                <b className="w-[96px] truncate text-[16.5px] text-ink" title={g.driver}>
+                <b className="w-[96px] truncate text-card text-ink" title={g.driver}>
                   {g.driver}
                 </b>
                 <span className="w-[104px] text-muted tabular-nums">
@@ -301,7 +301,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
                 {n((r) => r.result === "failed") > 0 && <span className="font-semibold text-[#b42318]">못 내림 {n((r) => r.result === "failed")}</span>}
                 {n((r) => r.result === "skipped") > 0 && <span className="text-muted">빠짐 {n((r) => r.result === "skipped")}</span>}
                 {/* 그날 이 기사님 운반비 총액 (확정 목록에서 넣음) */}
-                <span className="ml-auto pr-3 text-[14px] tabular-nums">
+                <span className="ml-auto pr-3 text-body tabular-nums">
                   {g.rows[0].dayFreight != null ? (
                     <span className="text-ink">운반비 <b>{won(g.rows[0].dayFreight)}</b></span>
                   ) : (
@@ -364,7 +364,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
     <section className="flex h-[calc(100dvh-112px)] min-h-[480px] flex-col overflow-hidden rounded-xl border border-line bg-white px-5 py-[18px]">
       <h2 className={sectionTitle}>
         {tabs}
-        <label className="ml-auto flex items-center gap-2 text-[12.5px] font-semibold text-muted">
+        <label className="ml-auto flex items-center gap-2 text-sub font-semibold text-muted">
           기록 보관
           <select className={input} value={keep} onChange={(e) => void changeKeep(Number(e.target.value))} aria-label="기록 보관 기한">
             {KEEP_OPTIONS.map((o) => (
@@ -377,7 +377,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
       </h2>
 
       {/* 거르기 */}
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-[14px]">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-body">
         <select className={`${sel} font-semibold`} value={period} onChange={(e) => pickPeriod(e.target.value as Period)} aria-label="기간">
           {PERIODS.map((p) => (
             <option key={p.id} value={p.id}>
@@ -406,7 +406,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         </button>
       </div>
 
-      {error && <p className="mb-3 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {error && <p className="mb-3 text-body font-semibold text-[#b42318]">{error}</p>}
       {exp && (
         <ReleaseDialog
           title="배차 이력 내보내기"
@@ -424,11 +424,11 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
       )}
       <div className="min-h-0 flex-1 overflow-auto rounded-lg border border-line">
         {!routes && !error ? (
-          <p className="py-6 text-center text-[13px] text-muted">불러오는 중…</p>
+          <p className="py-6 text-center text-body text-muted">불러오는 중…</p>
         ) : !rows.length ? (
-          <p className="py-10 text-center text-[14px] text-muted">{all.length ? "이 조건에 맞는 배송이 없습니다." : "아직 끝난 배송이 없습니다. 운행이 다 끝나면 여기에 한 곳씩 남습니다."}</p>
+          <p className="py-10 text-center text-body text-muted">{all.length ? "이 조건에 맞는 배송이 없습니다." : "아직 끝난 배송이 없습니다. 운행이 다 끝나면 여기에 한 곳씩 남습니다."}</p>
         ) : (
-          <table className="w-full min-w-[1200px] table-fixed border-collapse text-[15.5px]">
+          <table className="w-full min-w-[1200px] table-fixed border-collapse text-body">
             {/* 칸 너비 고정 · 모든 칸 한 줄 (길면 '…', 마우스를 올리면 전체) */}
             <colgroup>
               <col className="w-[150px]" />
@@ -448,7 +448,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
       {/* 합계 */}
       {base.length > 0 && (
         // 칩을 누르면 그 상태만 (다시 누르거나 [합계]를 누르면 전체)
-        <p className="mt-2.5 flex flex-wrap gap-2 text-[14px]">
+        <p className="mt-2.5 flex flex-wrap gap-2 text-body">
           {(
             [
               { id: "", label: "합계", n: base.length, on: "bg-[#1f3a5f] text-white", off: "bg-canvas text-ink" },
@@ -473,7 +473,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
           {base.some((r) => r.freight != null) && (
             <span className="ml-auto rounded-full px-3 py-1 text-ink tabular-nums" title="보이는 기간 · 기사의 운반비 몫 합계 (운반비를 안 넣은 날은 빠짐)">
               운반비 합계 <b>{won(base.reduce((s, r) => s + (r.freight ?? 0), 0))}</b>
-              {base.some((r) => r.freight == null) && <span className="ml-1 text-[12.5px] text-[#b45309]">· 미입력 {new Set(base.filter((r) => r.freight == null).map((r) => `${r.date}|${r.driver}`)).size}일</span>}
+              {base.some((r) => r.freight == null) && <span className="ml-1 text-body text-[#b45309]">· 미입력 {new Set(base.filter((r) => r.freight == null).map((r) => `${r.date}|${r.driver}`)).size}일</span>}
             </span>
           )}
         </p>
@@ -491,10 +491,10 @@ function ExportRange({ today, value, onChange }: { today: string; value: { from:
     { label: "최근 7일", from: addDays(today, -6), to: today },
     { label: "이번 달", from: month, to: today },
   ];
-  const chip = (on: boolean) => `cursor-pointer rounded-full border px-3 py-1 text-[12.5px] font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:border-brand-navy"}`;
+  const chip = (on: boolean) => `cursor-pointer rounded-full border px-3 py-1 text-body font-semibold ${on ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:border-brand-navy"}`;
   return (
     <div className="mb-3 rounded-xl border border-line px-4 py-3">
-      <b className="text-[14.5px] text-ink">날짜 · 기간</b>
+      <b className="text-body text-ink">날짜 · 기간</b>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {quick.map((x) => (
           <button key={x.label} type="button" className={chip(value.from === x.from && value.to === x.to)} onClick={() => onChange({ from: x.from, to: x.to })}>
@@ -502,7 +502,7 @@ function ExportRange({ today, value, onChange }: { today: string; value: { from:
           </button>
         ))}
       </div>
-      <div className="mt-2 flex items-center gap-1.5 text-[13px]">
+      <div className="mt-2 flex items-center gap-1.5 text-body">
         <input type="date" className={`${input} h-9`} value={value.from} max={value.to} onChange={(e) => e.target.value && onChange({ from: e.target.value, to: value.to < e.target.value ? e.target.value : value.to })} aria-label="시작 날짜" />
         ~
         <input type="date" className={`${input} h-9`} value={value.to} min={value.from} onChange={(e) => e.target.value && onChange({ from: value.from > e.target.value ? e.target.value : value.from, to: e.target.value })} aria-label="끝 날짜" />

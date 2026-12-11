@@ -3,13 +3,13 @@
 const focus = "focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky";
 
 export const btn = {
-  primary: `cursor-pointer rounded-md bg-brand-navy px-4 py-2 text-[13.5px] font-bold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
-  secondary: `cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-[12.5px] font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
-  small: `cursor-pointer rounded border border-line bg-white px-2 py-0.5 text-[12px] font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
+  primary: `cursor-pointer rounded-md bg-brand-navy px-4 py-2 text-body font-bold text-white hover:bg-brand-navy-hover disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
+  secondary: `cursor-pointer rounded-md border border-line bg-white px-3 py-1.5 text-body font-semibold text-brand-navy hover:bg-brand-sky-pale disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
+  small: `cursor-pointer rounded border border-line bg-white px-2 py-0.5 text-sub font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy disabled:cursor-not-allowed disabled:opacity-40 ${focus}`,
 };
 
 /** 마우스를 올리면 보이는 지우기 ✕ (부모에 group). 배차 화면 날짜 목록·관리자 모드 날짜 버튼에 같이 쓴다 */
-export const hoverX = `absolute -top-2 -right-2 z-[2] inline-flex size-5 cursor-pointer items-center justify-center rounded-full border border-[#f3b4b4] bg-white text-[10px] font-bold text-[#b42318] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-[#b42318] hover:text-white ${focus} focus-visible:opacity-100`;
+export const hoverX = `absolute -top-2 -right-2 z-[2] inline-flex size-5 cursor-pointer items-center justify-center rounded-full border border-[#f3b4b4] bg-white text-tag font-bold text-[#b42318] opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:bg-[#b42318] hover:text-white ${focus} focus-visible:opacity-100`;
 
 /**
  * 줄 아무 데나 눌러도 펼치고 접는다 (줄 안의 다른 버튼·입력칸·링크를 누른 것은 빼고).
@@ -21,21 +21,21 @@ export const rowToggle = (fn: () => void) => (e: { target: EventTarget; currentT
   fn();
 };
 
-export const input = `rounded-md border border-line bg-white px-2 py-1 text-[13px] text-ink ${focus}`;
+export const input = `rounded-md border border-line bg-white px-2 py-1 text-body text-ink ${focus}`;
 
-export const sectionTitle = "mb-3 flex flex-wrap items-center gap-2 text-[16px] font-extrabold text-ink";
+export const sectionTitle = "mb-3 flex flex-wrap items-center gap-2 text-card font-bold text-ink";
 
 export const badge = {
-  ok: "rounded bg-[#e6f6ec] px-1.5 py-0.5 text-[11.5px] font-bold text-[#1e7a3c]",
-  differ: "rounded bg-[#fff4db] px-1.5 py-0.5 text-[11.5px] font-bold text-[#8a5a00]",
-  blocked: "rounded bg-[#fde8e8] px-1.5 py-0.5 text-[11.5px] font-bold text-[#b42318]",
-  neutral: "rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-muted",
-  issue: "rounded bg-[#fde8e8] px-1.5 py-0.5 text-[11.5px] font-bold text-[#b42318]",
-  info: "rounded bg-brand-sky-pale px-1.5 py-0.5 text-[11.5px] font-bold text-brand-navy",
+  ok: "rounded bg-[#e6f6ec] px-1.5 py-0.5 text-sub font-bold text-[#1e7a3c]",
+  differ: "rounded bg-[#fff4db] px-1.5 py-0.5 text-sub font-bold text-[#8a5a00]",
+  blocked: "rounded bg-[#fde8e8] px-1.5 py-0.5 text-sub font-bold text-[#b42318]",
+  neutral: "rounded bg-line-soft px-1.5 py-0.5 text-sub font-bold text-muted",
+  issue: "rounded bg-[#fde8e8] px-1.5 py-0.5 text-sub font-bold text-[#b42318]",
+  info: "rounded bg-brand-sky-pale px-1.5 py-0.5 text-sub font-bold text-brand-navy",
   /** 지하·독차 (혼자 가는 운행): 진한 주황, 다른 표시와 안 겹치게 */
-  solo: "rounded bg-[#c2410c] px-1.5 py-0.5 text-[11.5px] font-bold text-white",
+  solo: "rounded bg-[#c2410c] px-1.5 py-0.5 text-sub font-bold text-white",
   /** 관공서 (혼자 가는 운행, 큰 차만): 진한 남색 */
-  gov: "rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white",
+  gov: "rounded bg-brand-navy px-1.5 py-0.5 text-sub font-bold text-white",
 };
 
 export const VEHICLE_COLORS = [

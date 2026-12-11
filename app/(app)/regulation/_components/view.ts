@@ -355,10 +355,10 @@ export const LIST_ROW_CHANGES =
  * 휴대폰 폭은 메뉴를 한 줄로 모아 줄바꿈한다. 적용 여부 칸이 136px 고정이라 칸이 줄과 맞는다.
  */
 export const LIST_MENU_ROW =
-  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_136px_240px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-body font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_136px_240px] md:gap-y-0";
 /** 변경 내역 메뉴 줄: LIST_ROW_CHANGES 와 같은 칸(품목 · 규제·법령 글자, 구분 ▾, 적용 여부 ▾ (i), 정렬) */
 export const LIST_MENU_ROW_CHANGES =
-  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_56px_136px_240px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-body font-semibold text-ink md:grid md:grid-cols-[14px_128px_minmax(0,1fr)_56px_136px_240px] md:gap-y-0";
 /** › 를 뺀 칸: 휴대폰 폭에서 둘째 칸에 쌓이게 */
 export const LIST_CELL = "col-start-2 md:col-start-auto";
 /** 품목 칸이 없는 줄(관련 법령 펼친 줄의 법률·시행령·시행규칙): 제목·정보 | (빈칸) | 날짜 칸 */
@@ -369,4 +369,4 @@ export const LIST_ROW_OVERSEAS =
   "grid grid-cols-[14px_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:items-start";
 /** 해외 규제 메뉴 줄: LIST_ROW_OVERSEAS 와 같은 칸(품목 · 발행국 ▾ · "제목" + 문서 종류 ▾ · 정렬) */
 export const LIST_MENU_ROW_OVERSEAS =
-  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-[12.5px] font-semibold text-ink md:grid md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:gap-y-0";
+  "flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line pb-2 text-body font-semibold text-ink md:grid md:grid-cols-[14px_128px_64px_minmax(0,1fr)_240px] md:gap-y-0";

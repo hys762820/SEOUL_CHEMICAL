@@ -21,7 +21,7 @@ function ProfitRow({ label, price, result, showTotal }: { label: string; price: 
       </td>
       <td className={`px-2 py-2 text-right whitespace-nowrap ${tone}`}>
         {formatWon(result.perTon)}
-        {result.loss && <span className="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-[11.5px] font-bold text-red-700 whitespace-nowrap">원가 이하</span>}
+        {result.loss && <span className="ml-1.5 rounded bg-red-50 px-1.5 py-0.5 text-sub font-bold text-red-700 whitespace-nowrap">원가 이하</span>}
       </td>
       <td className={`px-2 py-2 text-right whitespace-nowrap ${tone}`}>{result.rate.toFixed(1)}%</td>
       {showTotal && <td className={`px-2 py-2 text-right whitespace-nowrap ${tone}`}>{result.total === null ? "-" : formatWon(result.total)}</td>}
@@ -33,9 +33,9 @@ function ProfitRow({ label, price, result, showTotal }: { label: string; price: 
 function BasisTable({ points, withRatio }: { points: TrendPoint[]; withRatio: boolean }) {
   return (
     <div className="mt-2 overflow-x-auto">
-      <table className="w-full min-w-[640px] border-collapse text-[13px]">
+      <table className="w-full min-w-[640px] border-collapse text-body">
         <thead>
-          <tr className="border-b border-line text-left text-[12px] text-faint">
+          <tr className="border-b border-line text-left text-sub text-faint">
             <th className="px-2 py-1.5 font-semibold">개찰일</th>
             <th className="px-2 py-1.5 font-semibold">공고명</th>
             <th className="px-2 py-1.5 font-semibold">수요기관</th>
@@ -64,7 +64,7 @@ function BasisTable({ points, withRatio }: { points: TrendPoint[]; withRatio: bo
             ))}
         </tbody>
       </table>
-      {points.length > BASIS_ROWS && <p className="mt-1 text-[12px] text-faint">최근 {BASIS_ROWS}건만 보여 줍니다.</p>}
+      {points.length > BASIS_ROWS && <p className="mt-1 text-sub text-faint">최근 {BASIS_ROWS}건만 보여 줍니다.</p>}
     </div>
   );
 }
@@ -123,39 +123,39 @@ export async function EstimatePanel({
   return (
     <Frame>
       <div id="estimate" className="mb-2 flex flex-wrap items-center gap-2">
-        <h2 className="text-[15px] font-extrabold text-ink">예상 낙찰 단가와 이익</h2>
+        <h2 className="text-body font-bold text-ink">예상 낙찰 단가와 이익</h2>
         {notice.matched_item_id && (
-          <Link href={`/bid/trend?item=${notice.matched_item_id}`} className="ml-auto text-[12.5px] font-semibold text-brand-navy hover:underline">
+          <Link href={`/bid/trend?item=${notice.matched_item_id}`} className="ml-auto text-body font-semibold text-brand-navy hover:underline">
             {itemName} 단가 추세 보기
           </Link>
         )}
       </div>
 
       {!notice.matched_item_id ? (
-        <p className="text-[13.5px] text-muted">이 공고는 등록된 품목과 연결되지 않아 예상 낙찰 단가를 낼 수 없습니다.</p>
+        <p className="text-body text-muted">이 공고는 등록된 품목과 연결되지 않아 예상 낙찰 단가를 낼 수 없습니다.</p>
       ) : multiItem ? (
-        <p className="text-[13.5px] text-muted">
+        <p className="text-body text-muted">
           품목이 {notice.item_count}개인 공고라 예상 낙찰 단가를 한 값으로 내지 않습니다. 구매 품목 표의 품목별 추정 톤당 단가에
           {hasFloor ? ` 낙찰하한율 ${floorRate}%를 곱하면 품목별 예상 낙찰 단가입니다.` : " 공고서의 낙찰 조건을 적용해 보세요."}
         </p>
       ) : floor ? (
         <>
-          <div className="text-[12.5px] text-faint">예상 낙찰 단가(톤당, 부가세 제외)</div>
+          <div className="text-sub text-faint">예상 낙찰 단가(톤당, 부가세 제외)</div>
           <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <b className="text-[22px] font-extrabold text-ink">{formatWon(floor.center)}</b>
+            <b className="text-num font-bold text-ink">{formatWon(floor.center)}</b>
             {floor.low !== null && floor.high !== null && (
-              <span className="text-[13.5px] text-ink">
+              <span className="text-body text-ink">
                 대개 {formatWon(floor.low)} ~ {formatWon(floor.high)}
               </span>
             )}
           </div>
-          <p className="mt-1 text-[12.5px] text-muted">
+          <p className="mt-1 text-sub text-muted">
             이 공고의 추정 톤당 단가 {formatWon(noticeTonPrice)} × 낙찰하한율 {floorRate}%.{" "}
             {floor.scope === "none"
               ? `같은 하한율의 지난 낙찰이 ${MIN_ESTIMATE_COUNT}건보다 적어 범위는 내지 않았습니다.`
               : `범위는 ${floor.scope === "item" ? `${itemName}의` : "품목과 상관없이"} 같은 하한율 지난 낙찰 ${formatNumber(floor.basis.length)}건에서 낙찰 단가가 추정 톤당 단가의 몇 %였는지(가운데 80%)로 냈습니다.`}
           </p>
-          <div className="mt-2 rounded-md bg-canvas px-3 py-2 text-[13px] text-ink">
+          <div className="mt-2 rounded-md bg-canvas px-3 py-2 text-body text-ink">
             부가세 포함으로는 톤당 <b>{formatWon(Math.round(floor.center * vatRatio))}</b>
             {totalTons !== null && (
               <>
@@ -167,41 +167,41 @@ export async function EstimatePanel({
         </>
       ) : !hasFloor && reference && !unknownMethod ? (
         <>
-          <div className="text-[12.5px] text-faint">
+          <div className="text-sub text-faint">
             참고 범위(톤당, 부가세 제외) · 하한율 없는 공고({reference.group})
           </div>
           {referenceStats ? (
             <>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <b className="text-[20px] font-extrabold text-ink">
+                <b className="text-num font-bold text-ink">
                   {formatWon(referenceStats.low)} ~ {formatWon(referenceStats.high)}
                 </b>
-                <span className="text-[13.5px] text-muted">가운데 {formatWon(referenceStats.median)}</span>
-                {!referenceStats.enough && <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[12px] font-bold text-amber-800 whitespace-nowrap">근거 부족</span>}
+                <span className="text-body text-muted">가운데 {formatWon(referenceStats.median)}</span>
+                {!referenceStats.enough && <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-body font-bold text-amber-800 whitespace-nowrap">근거 부족</span>}
               </div>
-              <p className="mt-1 text-[12.5px] text-muted">
+              <p className="mt-1 text-sub text-muted">
                 {itemName}의 최근 {reference.months}개월 {reference.group} 낙찰 {formatNumber(referenceStats.count)}건의 가운데 절반입니다. 하한율이 없어 낙찰 단가가 공고마다 크게 달라, 한 값으로 내지 않습니다.
                 {!referenceStats.enough && ` 근거가 ${MIN_ESTIMATE_COUNT}건보다 적어 값이 크게 흔들릴 수 있습니다.`}
               </p>
             </>
           ) : (
-            <p className="mt-1 text-[13.5px] text-muted">
+            <p className="mt-1 text-body text-muted">
               최근 {reference.months}개월 동안 {itemName}의 {reference.group} 낙찰이 없어 참고 범위를 낼 수 없습니다.
             </p>
           )}
         </>
       ) : (
-        <p className="text-[13.5px] text-muted">
+        <p className="text-body text-muted">
           {unknownMethod
             ? "조달청 자료에 낙찰방법과 낙찰하한율이 없어(공고서 참조) 예상 낙찰 단가를 낼 수 없습니다. 공고서의 낙찰하한율을 확인하세요."
             : "이 공고의 추정 톤당 단가를 계산하지 못해 예상 낙찰 단가를 낼 수 없습니다. 공고서에서 톤수를 확인하세요."}
         </p>
       )}
 
-      {gradeNote && <p className="mt-2 text-[12.5px] font-semibold text-amber-800">{gradeNote}</p>}
+      {gradeNote && <p className="mt-2 text-body font-semibold text-amber-800">{gradeNote}</p>}
 
       {own && (
-        <p className="mt-2 text-[12.5px] text-muted">
+        <p className="mt-2 text-sub text-muted">
           이 공고의 실제 낙찰 단가는 <b className="text-ink">{formatWon(own.tonPrice)}</b>(최종 낙찰자 기준)입니다.
           {floor ? ` 예상 낙찰 단가와의 차이는 ${(((own.tonPrice - floor.center) / floor.center) * 100).toFixed(1)}%입니다.` : ""} 위 값의 근거에서는 뺐습니다.
         </p>
@@ -210,7 +210,7 @@ export async function EstimatePanel({
       <div className="mt-4 border-t border-line-soft pt-3">
         <CostForm key={cost?.updated_at ?? "new"} noticeId={notice.id} cost={cost?.cost_per_ton ?? null} reviewPrice={cost?.review_price ?? null} memo={cost?.memo ?? null} suggestedCost={lastCost} />
         {cost && (
-          <p className="mt-1 text-[12px] text-faint">
+          <p className="mt-1 text-sub text-faint">
             마지막 저장 {cost.updated_by ?? "-"} · {formatDateTime(cost.updated_at)}
           </p>
         )}
@@ -218,9 +218,9 @@ export async function EstimatePanel({
 
       {cost?.cost_per_ton && (estimatePrice || cost.review_price) ? (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[520px] border-collapse text-[13.5px]">
+          <table className="w-full min-w-[520px] border-collapse text-body">
             <thead>
-              <tr className="border-b border-line text-left text-[12.5px] text-faint">
+              <tr className="border-b border-line text-left text-sub text-faint">
                 <th className="px-2 py-1.5 font-semibold">기준</th>
                 <th className="px-2 py-1.5 text-right font-semibold">톤당 이익</th>
                 <th className="px-2 py-1.5 text-right font-semibold">이익률</th>
@@ -232,29 +232,29 @@ export async function EstimatePanel({
               {cost.review_price && <ProfitRow label="검토 단가" price={cost.review_price} result={profit(cost.review_price, cost.cost_per_ton, totalTons)} showTotal={totalTons !== null} />}
             </tbody>
           </table>
-          <p className="mt-1 text-[12px] text-faint">
+          <p className="mt-1 text-sub text-faint">
             이익 = 단가 − 원가 {formatWon(cost.cost_per_ton)}, 이익률 = 이익 ÷ 단가. 모두 부가세 제외.
             {totalTons === null && (multiItem ? " 품목이 여러 개인 공고라 총 이익은 내지 않습니다." : " 톤수를 알 수 없어 총 이익은 내지 않습니다.")}
           </p>
         </div>
       ) : (
-        <p className="mt-2 text-[12.5px] text-muted">원가를 저장하면 예상 이익을 보여 줍니다.</p>
+        <p className="mt-2 text-sub text-muted">원가를 저장하면 예상 이익을 보여 줍니다.</p>
       )}
 
       {floor && floor.basis.length > 0 && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-[13px] font-semibold text-brand-navy">범위의 근거 {formatNumber(floor.basis.length)}건 보기</summary>
+          <summary className="cursor-pointer text-body font-semibold text-brand-navy">범위의 근거 {formatNumber(floor.basis.length)}건 보기</summary>
           <BasisTable points={floor.basis} withRatio />
         </details>
       )}
       {referenceStats && reference && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-[13px] font-semibold text-brand-navy">참고 범위의 근거 {formatNumber(reference.basis.length)}건 보기</summary>
+          <summary className="cursor-pointer text-body font-semibold text-brand-navy">참고 범위의 근거 {formatNumber(reference.basis.length)}건 보기</summary>
           <BasisTable points={reference.basis} withRatio={false} />
         </details>
       )}
 
-      <p className="mt-3 text-[12px] text-faint">
+      <p className="mt-3 text-sub text-faint">
         예상 낙찰 단가는 하한율이 있는 공고의 낙찰이 대개 &lsquo;예정가격 × 낙찰하한율&rsquo;에서 정해지는 것을 이용한 참고값입니다. 예정가격은 개찰 때 추첨으로 정해지므로 이 값이 낙찰을 보장하지 않고, 얼마를 써야 하는지 추천하는 값도 아닙니다.
       </p>
     </Frame>

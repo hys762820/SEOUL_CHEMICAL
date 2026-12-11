@@ -60,10 +60,10 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
   const rows = details.slice().sort((a, b) => a.item.no - b.item.no);
   return (
     <div>
-      <h3 className="mb-1.5 text-[16px] font-extrabold text-ink">품목별 세관장확인 요건 비교</h3>
-      {COMMON_LAWS.length > 0 && <p className="mb-1 text-[13px] text-ink">모든 품목에 공통 적용: {COMMON_LAWS.join(", ")}</p>}
+      <h3 className="mb-1.5 text-card font-bold text-ink">품목별 세관장확인 요건 비교</h3>
+      {COMMON_LAWS.length > 0 && <p className="mb-1 text-body text-ink">모든 품목에 공통 적용: {COMMON_LAWS.join(", ")}</p>}
       {/* 범례(표 위 한 줄) */}
-      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink">
+      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-ink">
         <span className="inline-flex items-center gap-1.5">
           <Dot applies="항상" /> 항상
         </span>
@@ -80,13 +80,13 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
           <span className="font-bold">–</span> 요건 없음
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="text-[12px] font-semibold">해당 없음</span> 같은 HS 코드의 다른 물질 대상
+          <span className="text-body font-semibold">해당 없음</span> 같은 HS 코드의 다른 물질 대상
         </span>
       </p>
       <div className="overflow-x-auto rounded-xl border border-line">
-        <table className="w-full border-collapse text-[14px]">
+        <table className="w-full border-collapse text-body">
           <thead>
-            <tr className="bg-canvas text-[13px] font-bold text-brand-navy">
+            <tr className="bg-canvas text-body font-bold text-brand-navy">
               <th scope="col" className="sticky left-0 z-10 min-w-[200px] bg-canvas px-3 py-2 text-left">
                 품목
               </th>
@@ -112,9 +112,9 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
                       {d.item.no} {d.item.nameKo}
                     </Link>
                     {(recentCounts.get(d.item.no) ?? 0) > 0 && (
-                      <span className="ml-1.5 text-[12px] font-semibold whitespace-nowrap text-brand-sky">● 변경</span>
+                      <span className="ml-1.5 text-body font-semibold whitespace-nowrap text-brand-sky">● 변경</span>
                     )}
-                    <span className="block text-[12.5px] text-ink tabular-nums">
+                    <span className="block text-body text-ink tabular-nums">
                       {d.slots
                         .filter((s) => s.enabled)
                         .map((s) => s.code)
@@ -132,7 +132,7 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
                             <span className="sr-only">{c.applies}</span>
                           </span>
                         ) : otherOnly ? (
-                          <span className="text-[12px] font-semibold whitespace-nowrap text-ink" title={`${l} · 같은 HS 코드의 다른 물질 대상`}>
+                          <span className="text-body font-semibold whitespace-nowrap text-ink" title={`${l} · 같은 HS 코드의 다른 물질 대상`}>
                             해당 없음
                           </span>
                         ) : (
@@ -173,5 +173,5 @@ function Dot({ applies }: { applies: Applies }) {
 }
 
 function HazmatBox({ text }: { text: string }) {
-  return <span className="inline-block rounded bg-brand-navy px-1.5 py-px text-[12px] font-bold whitespace-nowrap text-white">{text}</span>;
+  return <span className="inline-block rounded bg-brand-navy px-1.5 py-px text-body font-bold whitespace-nowrap text-white">{text}</span>;
 }

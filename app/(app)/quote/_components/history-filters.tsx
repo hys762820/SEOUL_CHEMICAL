@@ -22,7 +22,7 @@ import {
 
 // 검색 블록은 얇게(높이 32px, 화면이 1.1배라 실제로는 35px). 2026-12-05 담당자 요청.
 const controlClass =
-  "h-8 min-w-0 rounded-lg border px-2.5 text-[13px] focus-visible:outline-3 focus-visible:outline-brand-sky";
+  "h-8 min-w-0 rounded-lg border px-2.5 text-body focus-visible:outline-3 focus-visible:outline-brand-sky";
 /** 조건이 걸린 칸은 눈에 띄게 한다. */
 export const stateClass = (active: boolean) =>
   active ? "border-brand-navy bg-brand-sky-pale font-bold text-brand-navy" : "border-line bg-white text-ink";
@@ -169,11 +169,11 @@ export function HistoryFilters({
               <span className="flex items-center gap-3 px-4 py-3.5">
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="text-[15px] leading-tight font-extrabold text-ink">{stage.label}</span>
+                    <span className="text-body leading-tight font-bold text-ink">{stage.label}</span>
                     {stage.key === "toQuote" && counts.staleQuote > 0 && (
                       <span
                         title={`접수일부터 ${STALE_QUOTE_DAYS}일 넘은 견적 대기 ${counts.staleQuote.toLocaleString("ko-KR")}건은 사실상 끝난 접수로 보고 카드에서 뺐습니다. 목록에는 그대로 있습니다.`}
-                        className="rounded-full bg-[#f1f3f7] px-1.5 text-[11px] leading-[18px] font-semibold whitespace-nowrap text-faint"
+                        className="rounded-full bg-[#f1f3f7] px-1.5 text-tag leading-[18px] font-semibold whitespace-nowrap text-faint"
                       >
                         {STALE_QUOTE_DAYS}일 지난 {counts.staleQuote.toLocaleString("ko-KR")}건 제외
                       </span>
@@ -181,7 +181,7 @@ export function HistoryFilters({
                     {stage.key === "toOrder" && counts.longWait > 0 && (
                       <span
                         title={`발주를 ${LONG_WAIT_DAYS}일 넘게 기다리는 접수`}
-                        className="rounded-full px-1.5 text-[11px] leading-[18px] font-bold whitespace-nowrap"
+                        className="rounded-full px-1.5 text-tag leading-[18px] font-bold whitespace-nowrap"
                         style={{ background: STAGE_TONE.toQuote.soft, color: STAGE_TONE.toQuote.ink }}
                       >
                         {LONG_WAIT_DAYS}일+ {counts.longWait.toLocaleString("ko-KR")}
@@ -190,11 +190,11 @@ export function HistoryFilters({
                   </span>
                 </span>
                 <span className="flex-none text-right">
-                  <span className="block text-[24px] leading-none font-extrabold tracking-[-0.03em] tabular-nums" style={{ color: tone.ink }}>
+                  <span className="block text-num leading-none font-bold tracking-[-0.03em] tabular-nums" style={{ color: tone.ink }}>
                     {count.toLocaleString("ko-KR")}
-                    <span className="ml-0.5 text-[14px] font-bold tracking-normal">건</span>
+                    <span className="ml-0.5 text-body font-bold tracking-normal">건</span>
                   </span>
-                  <span className="mt-1 block text-[11.5px] font-semibold text-faint tabular-nums">
+                  <span className="mt-1 block text-sub font-semibold text-faint tabular-nums">
                     {basis} {share}%
                   </span>
                 </span>
@@ -241,7 +241,7 @@ export function HistoryFilters({
           />
         </span>
         {/* 접수일 기간을 직접 고르는 칸. 연도나 달력으로 고른 뒤 '조회'를 눌러야 반영한다. 빠른 선택(1주~전체)은 단계 카드 위 줄에 있다. */}
-        <span className="flex flex-wrap items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap text-muted">
+        <span className="flex flex-wrap items-center gap-1.5 text-sub font-semibold whitespace-nowrap text-muted">
           접수일
           <select
             aria-label="접수일 빠르게 고르기"
@@ -318,7 +318,7 @@ export function PeriodSwitch({ filters, size, today }: { filters: Filters; size:
             type="button"
             aria-pressed={on}
             title={p.key === "all" ? "모든 접수를 봅니다" : `최근 ${p.label} 접수를 봅니다`}
-            className={`h-6 cursor-pointer rounded-full px-2.5 text-[11.5px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-sky ${
+            className={`h-6 cursor-pointer rounded-full px-2.5 text-sub transition-colors outline-none focus-visible:ring-2 focus-visible:ring-brand-sky ${
               on ? "bg-brand-navy font-bold text-white" : "font-semibold text-muted hover:text-brand-navy"
             }`}
             onClick={() => {

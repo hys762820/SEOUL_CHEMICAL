@@ -34,14 +34,14 @@ function OutsideLink({ view, outside }: { view: ViewState; outside: number | und
 export function SearchResult({ view, total, outside }: { view: ViewState; total: number; outside?: number }) {
   if (!view.q.trim()) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 text-[13px]">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 text-body">
       <span className="text-ink">
         &lsquo;<b className="font-bold">{view.q.trim()}</b>&rsquo; 검색 결과 <b className="font-bold">{total}</b>건
         <Link
           href={viewHref(view, { q: "" })}
           aria-label="검색 지우기"
           title="검색 지우기"
-          className="ml-1.5 rounded px-1 text-[14px] leading-none text-muted hover:text-ink"
+          className="ml-1.5 rounded px-1 text-body leading-none text-muted hover:text-ink"
         >
           ×
         </Link>
@@ -56,7 +56,7 @@ export function SearchEmpty({ view, outside }: { view: ViewState; outside?: numb
     <div className="space-y-2">
       <p>찾는 내용이 없어요. 다른 단어로 찾아보세요.</p>
       {outside ? (
-        <p className="text-[13px]">
+        <p className="text-body">
           <OutsideLink view={view} outside={outside} />
         </p>
       ) : null}

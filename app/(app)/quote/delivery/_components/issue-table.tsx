@@ -44,7 +44,7 @@ export function IssueTable({
       return n;
     });
   if (stops.length === 0) {
-    return <p className="py-4 text-center text-[13px] text-muted">확인할 건이 없습니다.</p>;
+    return <p className="py-4 text-center text-body text-muted">확인할 건이 없습니다.</p>;
   }
   // 권역(설명서 3장 15개)별로 묶는다. 주소가 없거나 새 지역이라 권역을 모르는 곳은 맨 끝
   const groups = [...REGIONS, null]
@@ -55,9 +55,9 @@ export function IssueTable({
     .filter((g) => g.list.length > 0);
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[980px] border-collapse text-[13px]">
+      <table className="w-full min-w-[980px] border-collapse text-body">
         <thead>
-          <tr className="border-b border-line text-left text-[12px] text-muted">
+          <tr className="border-b border-line text-left text-sub text-muted">
             <th className="py-2 pr-2 font-semibold">아파트 · 원래 주소</th>
             <th className="py-2 pr-2 font-semibold">문제</th>
             <th className="py-2 pr-2 font-semibold">주소 고치기</th>
@@ -78,10 +78,10 @@ export function IssueTable({
                 <td className="cursor-pointer px-3 py-2" onClick={rowToggle(() => toggle(key))}>
                   <div className="flex min-h-6 items-center gap-2 leading-none">
                     <button type="button" className="flex h-6 cursor-pointer items-center gap-2 text-left" data-row-toggle aria-expanded={open}>
-                      <span className="flex w-3 items-center justify-center text-[11px] text-muted">{open ? "▼" : "▶"}</span>
-                      <b className="text-[14px] leading-none text-ink">{region?.name ?? "권역 없음 (주소 없음·새 지역)"}</b>
+                      <span className="flex w-3 items-center justify-center text-tag text-muted">{open ? "▼" : "▶"}</span>
+                      <b className="text-body leading-none text-ink">{region?.name ?? "권역 없음 (주소 없음·새 지역)"}</b>
                     </button>
-                    <span className="text-[12.5px] leading-none text-muted">{list.length}곳</span>
+                    <span className="text-sub leading-none text-muted">{list.length}곳</span>
                   </div>
                 </td>
                 <td colSpan={5} className="cursor-pointer py-2 pr-2" onClick={rowToggle(() => toggle(key))}>
@@ -194,8 +194,8 @@ function IssueRow({
     <tr className="border-b border-line-soft align-middle">
       <td className="py-2 pr-2">
         <div className="font-semibold">{stop.apartment}</div>
-        <div className="text-[12px] text-faint">{stop.address || stop.regionText || "(주소 없음)"}</div>
-        <div className="text-[12px] text-faint">{itemSummary(stop)}</div>
+        <div className="text-sub text-faint">{stop.address || stop.regionText || "(주소 없음)"}</div>
+        <div className="text-sub text-faint">{itemSummary(stop)}</div>
       </td>
       <td className="py-2 pr-2">
         <div className="flex flex-wrap gap-1">
@@ -215,14 +215,14 @@ function IssueRow({
             </span>
           )}
         </div>
-        {check?.state === "checking" && <p className="mt-1 text-[12px] text-muted">확인 중…</p>}
+        {check?.state === "checking" && <p className="mt-1 text-sub text-muted">확인 중…</p>}
         {check?.state === "ok" && (
-          <p className="mt-1 text-[12px] font-bold text-[#1e7a3c]" title={check.matched ?? undefined}>
+          <p className="mt-1 text-body font-bold text-[#1e7a3c]" title={check.matched ?? undefined}>
             ✓ 해결됨 · [반영]을 누르면 배차에 들어감
           </p>
         )}
         {check?.state === "fail" && (
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-[12px] text-[#b42318]">
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-body text-[#b42318]">
             아직 남음:
             {check.issues.map((i) => (
               <span key={i} className={`${badge.issue} cursor-help`} title={ISSUE_HELP[i]}>
@@ -231,10 +231,10 @@ function IssueRow({
             ))}
           </p>
         )}
-        {msg && <p className="mt-1 text-[12px] text-[#b42318]">{msg}</p>}
-        {found === "searching" && <p className="mt-1 text-[12px] text-muted">주소 찾는 중…</p>}
+        {msg && <p className="mt-1 text-body text-[#b42318]">{msg}</p>}
+        {found === "searching" && <p className="mt-1 text-sub text-muted">주소 찾는 중…</p>}
         {found && typeof found === "object" && (
-          <p className="mt-1 max-w-[220px] text-[12px] text-brand-navy">
+          <p className="mt-1 max-w-[220px] text-body text-brand-navy">
             업체명으로 찾음: <b>{found.placeName}</b>
           </p>
         )}

@@ -22,7 +22,7 @@ export function RecipientSwitch({ id, enabled }: { id: number; enabled: boolean 
             setMsg(r.ok ? "" : r.message);
           })
         }
-        className="inline-flex items-center gap-1.5 text-[13px] text-ink disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 text-body text-ink disabled:opacity-50"
       >
         <span className={`inline-block h-4 w-7 rounded-full p-0.5 ${enabled ? "bg-brand-sky" : "bg-line"}`}>
           <span className={`block h-3 w-3 rounded-full bg-white ${enabled ? "translate-x-3" : ""}`} />
@@ -30,7 +30,7 @@ export function RecipientSwitch({ id, enabled }: { id: number; enabled: boolean 
         {enabled ? "켜짐" : "꺼짐"}
       </button>
       {msg && (
-        <span role="status" className="text-[12.5px] font-semibold text-brand-navy">
+        <span role="status" className="text-body font-semibold text-brand-navy">
           {msg}
         </span>
       )}
@@ -52,12 +52,12 @@ export function RecipientDeleteButton({ id }: { id: number }) {
             setMsg(r.ok ? "" : r.message);
           })
         }
-        className="rounded-md border border-line px-3 py-1 text-[13px] text-ink hover:border-brand-navy hover:text-brand-navy disabled:opacity-50"
+        className="rounded-md border border-line px-3 py-1 text-body text-ink hover:border-brand-navy hover:text-brand-navy disabled:opacity-50"
       >
         삭제
       </button>
       {msg && (
-        <span role="status" className="text-[12.5px] font-semibold text-brand-navy">
+        <span role="status" className="text-body font-semibold text-brand-navy">
           {msg}
         </span>
       )}

@@ -80,7 +80,7 @@ export function InfoPanel({
       <div className="min-h-0 overflow-hidden">
         <div className="pt-2">
           <div
-            className={`relative rounded-lg bg-[#f6f8fb] py-2.5 pr-9 pl-3.5 text-[12.5px] leading-[1.65] break-keep text-muted ${className}`}
+            className={`relative rounded-lg bg-[#f6f8fb] py-2.5 pr-9 pl-3.5 text-sub leading-[1.65] break-keep text-muted ${className}`}
           >
             {lead && <p className="mb-1 font-semibold text-ink">{lead}</p>}
             <ul className="grid gap-0.5">

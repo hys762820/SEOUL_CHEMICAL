@@ -75,7 +75,7 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
     .join("\n");
   return (
     <span
-      className={`inline-flex cursor-help items-center gap-1.5 text-[12.5px] ${state === "ok" ? "text-faint" : `font-semibold ${style.text}`}`}
+      className={`inline-flex cursor-help items-center gap-1.5 text-body ${state === "ok" ? "text-faint" : `font-semibold ${style.text}`}`}
       title={`출처별 수집 상태\n${detail}`}
     >
       <span className={`inline-block size-2 rounded-full ${style.dot}`} aria-hidden="true" />
@@ -104,7 +104,7 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
   const hoursSince = times.length > 0 ? (now - Math.max(...times)) / 3_600_000 : null;
   if (hoursSince === null || hoursSince <= STALE_HOURS) return null;
   return (
-    <p role="status" className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-[13.5px] font-bold text-[#7a5200]">
+    <p role="status" className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-body font-bold text-[#7a5200]">
       마지막 수집이 {hoursSince >= 48 ? `${Math.floor(hoursSince / 24)}일` : `${Math.floor(hoursSince)}시간`} 전입니다. 자동 수집이 멈췄을 수
       있어 최근 기사가 빠져 있을 수 있습니다. 기사 목록 위의 &quot;지금 수집&quot;을 눌러 주세요.
     </p>
@@ -192,8 +192,8 @@ export function Briefing({
     // 2026-12-04: 한 화면에 다 보이게 위아래 여백과 제목 크기를 줄였다
     <section className="mb-3 rounded-xl border border-line border-t-[3px] border-t-[#c62828] bg-white px-4 py-3 shadow-sm sm:px-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-[19px] font-extrabold text-[#b71c1c]">주요 소식</h2>
-        <span className="text-[12.5px] font-semibold text-muted">최근 {BRIEF_DAYS}일 · 덤핑 소식은 {HOME_DUMPING_DAYS}일</span>
+        <h2 className="text-card font-bold text-[#b71c1c]">주요 소식</h2>
+        <span className="text-sub font-semibold text-muted">최근 {BRIEF_DAYS}일 · 덤핑 소식은 {HOME_DUMPING_DAYS}일</span>
         <div role="group" aria-label="주요 소식 보기" className="ml-auto inline-flex rounded-md border border-line bg-white p-0.5">
           {(
             [
@@ -206,7 +206,7 @@ export function Briefing({
               type="button"
               aria-pressed={view === key}
               onClick={() => setView(key)}
-              className={`cursor-pointer rounded px-3 py-0.5 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
+              className={`cursor-pointer rounded px-3 py-0.5 text-body font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
                 view === key ? "bg-brand-navy text-white" : "text-muted hover:text-brand-navy"
               }`}
             >
@@ -250,13 +250,13 @@ function BriefColumn({ title, empty, children }: { title: string; empty: string;
   const [atEnd, setAtEnd] = useState(false);
   return (
     <div className="flex min-w-0 flex-col lg:px-5 lg:first:pl-0 lg:last:pr-0">
-      <p className="mb-0.5 flex items-baseline gap-2 border-b border-line-soft pb-2 text-[17px] font-extrabold text-ink">
+      <p className="mb-0.5 flex items-baseline gap-2 border-b border-line-soft pb-2 text-card font-bold text-ink">
         {title}
         {/* 스크롤로 더 볼 기사가 있다는 것을 알 수 있게 건수와 안내를 작게 둔다 */}
-        {more > 0 && <span className="ml-auto text-[12.5px] font-semibold text-faint">{children.length}건 · 아래로 스크롤</span>}
+        {more > 0 && <span className="ml-auto text-sub font-semibold text-faint">{children.length}건 · 아래로 스크롤</span>}
       </p>
       {children.length === 0 ? (
-        <p className="flex items-center text-[13.5px] text-muted" style={{ height: BRIEF_SHOWN * BRIEF_ROW_PX }}>{empty}</p>
+        <p className="flex items-center text-body text-muted" style={{ height: BRIEF_SHOWN * BRIEF_ROW_PX }}>{empty}</p>
       ) : (
         <div className="relative">
           {/* 스크롤바: 화살표 없는 얇은 회색 막대 (2026-12-05 사용자 결정, 윈도우 기본 스크롤바가 투박해서) */}
@@ -307,15 +307,15 @@ function BriefItem({
         target="_blank"
         rel="noopener noreferrer"
         title={title}
-        className="line-clamp-2 min-w-0 text-[16.5px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
+        className="line-clamp-2 min-w-0 text-card leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
         {gov && (
-          <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-[12.5px] font-bold text-white">정부</span>
+          <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-body font-bold text-white">정부</span>
         )}
         {title}
       </a>
-      <span className="truncate text-[13.5px] text-faint">{meta}</span>
+      <span className="truncate text-body text-faint">{meta}</span>
     </li>
   );
 }

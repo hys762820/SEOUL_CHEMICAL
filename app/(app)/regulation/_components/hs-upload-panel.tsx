@@ -120,7 +120,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
   const canSave = check?.ok && !check.blocked && !check.same && (!needAck || ack);
 
   return (
-    <section className="mb-4 rounded-md border border-line bg-white px-4 py-3 text-[13.5px] text-ink">
+    <section className="mb-4 rounded-md border border-line bg-white px-4 py-3 text-body text-ink">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0">
           <b className="mr-2 font-semibold text-brand-navy">HS 목록 파일</b>
@@ -142,18 +142,18 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-expanded={open}
-            className="rounded-md border border-brand-navy px-2.5 py-1 text-[13px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+            className="rounded-md border border-brand-navy px-2.5 py-1 text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
           >
             {open ? "닫기" : "새 파일 올리기"}
           </button>
         ) : (
-          reason && <span className="text-[12.5px] text-muted">{reason}</span>
+          reason && <span className="text-sub text-muted">{reason}</span>
         )}
       </div>
 
       {canUpload && open && (
         <div className="mt-3 space-y-3 border-t border-line-soft pt-3">
-          <p className="text-[13px]">
+          <p className="text-body">
             받는 곳(공공데이터포털):{" "}
             {PORTAL.map(([label, url], i) => (
               <span key={url}>
@@ -163,7 +163,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
                 </a>
               </span>
             ))}
-            <span className="block text-[12.5px] text-muted">받은 xlsx 를 그대로 고르거나, 엑셀에서 &lsquo;CSV UTF-8&rsquo;로 저장한 파일을 고르세요(20MB까지).</span>
+            <span className="block text-sub text-muted">받은 xlsx 를 그대로 고르거나, 엑셀에서 &lsquo;CSV UTF-8&rsquo;로 저장한 파일을 고르세요(20MB까지).</span>
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -175,26 +175,26 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
                 setFile(e.target.files?.[0] ?? null);
                 reset();
               }}
-              className="max-w-full text-[13px] file:mr-2 file:rounded-md file:border file:border-line file:bg-white file:px-2.5 file:py-1 file:text-[13px] file:font-semibold"
+              className="max-w-full text-body file:mr-2 file:rounded-md file:border file:border-line file:bg-white file:px-2.5 file:py-1 file:text-body file:font-semibold"
             />
             <button
               type="button"
               onClick={doCheck}
               disabled={!file || busy}
-              className="rounded-md border border-brand-navy px-3 py-1 text-[13px] font-semibold text-brand-navy hover:bg-canvas disabled:opacity-40"
+              className="rounded-md border border-brand-navy px-3 py-1 text-body font-semibold text-brand-navy hover:bg-canvas disabled:opacity-40"
             >
               확인
             </button>
-            {progress && <span className="text-[13px] text-muted">{progress}</span>}
+            {progress && <span className="text-body text-muted">{progress}</span>}
           </div>
-          {message && <p className="rounded-md bg-brand-sky-pale px-3 py-2 text-[13px] text-brand-navy">{message}</p>}
+          {message && <p className="rounded-md bg-brand-sky-pale px-3 py-2 text-body text-brand-navy">{message}</p>}
           {check && <CheckResult check={check} ack={ack} setAck={setAck} />}
           {check?.ok && !check.blocked && !check.same && (
             <button
               type="button"
               onClick={doSave}
               disabled={!canSave || busy}
-              className="rounded-md bg-brand-navy px-4 py-1.5 text-[13.5px] font-bold text-white hover:bg-brand-navy-hover disabled:opacity-40"
+              className="rounded-md bg-brand-navy px-4 py-1.5 text-body font-bold text-white hover:bg-brand-navy-hover disabled:opacity-40"
             >
               저장
             </button>
@@ -214,7 +214,7 @@ function Row({ label, value, examples }: { label: string; value: string; example
       </th>
       <td className="py-1.5">
         <b className="font-semibold">{value}</b>
-        {examples && examples.length > 0 && <span className="block text-[12.5px] text-muted">예: {examples.join(" · ")}</span>}
+        {examples && examples.length > 0 && <span className="block text-sub text-muted">예: {examples.join(" · ")}</span>}
       </td>
     </tr>
   );
@@ -222,12 +222,12 @@ function Row({ label, value, examples }: { label: string; value: string; example
 
 function CheckResult({ check, ack, setAck }: { check: HsCheck; ack: boolean; setAck: (v: boolean) => void }) {
   if (check.blocked)
-    return <p className="rounded-md border border-brand-navy px-3 py-2 text-[13px] font-semibold text-brand-navy">저장할 수 없습니다: {check.blocked}</p>;
-  if (check.same) return <p className="rounded-md bg-canvas px-3 py-2 text-[13px]">지금 판과 같습니다. 저장할 것이 없습니다.</p>;
+    return <p className="rounded-md border border-brand-navy px-3 py-2 text-body font-semibold text-brand-navy">저장할 수 없습니다: {check.blocked}</p>;
+  if (check.same) return <p className="rounded-md bg-canvas px-3 py-2 text-body">지금 판과 같습니다. 저장할 것이 없습니다.</p>;
   const pct = check.diffPct == null ? "" : ` (${check.diffPct >= 0 ? "+" : ""}${check.diffPct}%)`;
   return (
     <div className="space-y-2">
-      <table className="w-full border-collapse text-[13px]">
+      <table className="w-full border-collapse text-body">
         <tbody>
           <Row label="종류" value={`${check.kindLabel} 파일 · 필요한 열 있음`} />
           <Row label="줄 수" value={`지금 ${check.currentRows.toLocaleString()} → 새 파일 ${check.rows.toLocaleString()}${pct}`} />
@@ -238,7 +238,7 @@ function CheckResult({ check, ack, setAck }: { check: HsCheck; ack: boolean; set
         </tbody>
       </table>
       {check.ourRemoved.length > 0 && (
-        <div className="rounded-md border border-brand-navy px-3 py-2 text-[13px]">
+        <div className="rounded-md border border-brand-navy px-3 py-2 text-body">
           <p className="font-semibold text-brand-navy">우리 품목 번호 {check.ourRemoved.length}개가 새 파일에 없습니다.</p>
           <ul className="mt-1 list-disc pl-5">
             {check.ourRemoved.map((r) => (
@@ -247,16 +247,16 @@ function CheckResult({ check, ack, setAck }: { check: HsCheck; ack: boolean; set
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-[12.5px] text-muted">HS 개정으로 번호가 바뀐 경우입니다. 저장하면 그 품목에 &ldquo;HS 코드 확인 필요&rdquo;가 표시됩니다.</p>
+          <p className="mt-1 text-sub text-muted">HS 개정으로 번호가 바뀐 경우입니다. 저장하면 그 품목에 &ldquo;HS 코드 확인 필요&rdquo;가 표시됩니다.</p>
         </div>
       )}
       {check.warnings.map((w) => (
-        <p key={w} className="rounded-md border border-brand-navy px-3 py-2 text-[13px] font-semibold text-brand-navy">
+        <p key={w} className="rounded-md border border-brand-navy px-3 py-2 text-body font-semibold text-brand-navy">
           주의: {w}
         </p>
       ))}
       {(check.ourRemoved.length > 0 || check.warnings.length > 0) && (
-        <label className="inline-flex items-center gap-1.5 text-[13px] font-semibold">
+        <label className="inline-flex items-center gap-1.5 text-body font-semibold">
           <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
           확인했습니다
         </label>

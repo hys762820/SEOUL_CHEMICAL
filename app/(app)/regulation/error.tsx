@@ -12,12 +12,12 @@ export default function RegulationError({ error, retry }: { error: unknown; retr
 
   return (
     <div className="mx-auto max-w-[560px] rounded-xl border border-line bg-white px-6 py-8 text-center text-ink">
-      <p className="text-[16px] font-bold text-brand-navy">규제 화면을 불러오지 못했어요.</p>
-      <p className="mt-2 text-[13.5px]">잠시 뒤 다시 해 주세요. 계속 안 되면 담당자에게 알려 주세요.</p>
+      <p className="text-card font-bold text-brand-navy">규제 화면을 불러오지 못했어요.</p>
+      <p className="mt-2 text-body">잠시 뒤 다시 해 주세요. 계속 안 되면 담당자에게 알려 주세요.</p>
       <button
         type="button"
         onClick={() => retry()}
-        className="mt-5 rounded-md bg-brand-navy px-4 py-1.5 text-[13.5px] font-semibold text-white hover:opacity-90"
+        className="mt-5 rounded-md bg-brand-navy px-4 py-1.5 text-body font-semibold text-white hover:opacity-90"
       >
         다시 해 보기
       </button>

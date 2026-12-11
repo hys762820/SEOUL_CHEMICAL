@@ -30,7 +30,7 @@ export function RecipientsTab({ recipients, view }: { recipients: Recipient[]; v
   return (
     <div>
       {/* 72단계(2026-12-09): 실제 발송이 켜졌는지(isRealSendOn)에 따라 안내 글을 나눈다. 설정 이름 같은 개발자용 글자는 쓰지 않는다 */}
-      <p className="mb-3 rounded-md bg-brand-sky-pale px-3 py-2 text-[12.5px] text-brand-navy">
+      <p className="mb-3 rounded-md bg-brand-sky-pale px-3 py-2 text-body text-brand-navy">
         {isRealSendOn()
           ? "변경 내역이 있는 날 아침 국내 확인(07:30)이 끝나면 아래 주소로 알림 메일을 보냅니다."
           : "지금은 시험 단계라 알림 메일이 실제로 나가지 않습니다."}
@@ -55,8 +55,8 @@ export function RecipientsTab({ recipients, view }: { recipients: Recipient[]; v
 
 function RecipientDetail({ r }: { r: Recipient }) {
   return (
-    <article className="text-[13.5px] text-ink">
-      <DetailTags kind="받는 사람" badges={<span className="text-[12.5px] font-semibold text-brand-navy">{r.enabled ? "받기 켜짐" : "받기 꺼짐"}</span>} />
+    <article className="text-body text-ink">
+      <DetailTags kind="받는 사람" badges={<span className="text-body font-semibold text-brand-navy">{r.enabled ? "받기 켜짐" : "받기 꺼짐"}</span>} />
       <DetailTitle title={r.label || r.email} />
       <DateBoxes boxes={[{ label: "추가한 날짜", value: seoulDay(r.createdAt) }]} />
       <DetailSection title="받기">

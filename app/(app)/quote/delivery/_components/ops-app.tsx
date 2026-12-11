@@ -81,7 +81,7 @@ export function OpsApp({ today }: { today: string }) {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => pick(t.id)}
-            className={`-mb-px flex cursor-pointer items-center gap-2 rounded-t-lg border px-4 py-2.5 text-[14px] font-bold focus-visible:outline-3 focus-visible:outline-brand-sky ${
+            className={`-mb-px flex cursor-pointer items-center gap-2 rounded-t-lg border px-4 py-2.5 text-body font-bold focus-visible:outline-3 focus-visible:outline-brand-sky ${
               tab === t.id ? "border-line border-b-white bg-white text-brand-navy" : "border-transparent text-muted hover:text-brand-navy"
             }`}
           >
@@ -101,17 +101,17 @@ export function OpsApp({ today }: { today: string }) {
       <section className="rounded-xl border border-line bg-white px-5 py-4">
         <h2 className={sectionTitle}>
           지금 챙길 것
-          <span className="text-[12.5px] font-semibold text-muted">{health ? `마지막 자동 점검 ${when(health.at)}` : "아직 점검 안 함"}</span>
+          <span className="text-sub font-semibold text-muted">{health ? `마지막 자동 점검 ${when(health.at)}` : "아직 점검 안 함"}</span>
           <button type="button" className={`${btn.secondary} ml-auto`} onClick={runCheck} disabled={checking}>
             {checking ? "점검 중…" : "지금 점검"}
           </button>
         </h2>
         {alerts.length === 0 ? (
-          <p className="text-[13px] text-[#1e7a3c]">✓ 문제 없음</p>
+          <p className="text-body text-[#1e7a3c]">✓ 문제 없음</p>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {alerts.map((a) => (
-              <li key={a.title} className={`flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-[13px] ${a.level === "red" ? "border border-[#f3b4b4] bg-[#fdecec] text-[#8f1d1d]" : "border border-[#f0d9a8] bg-[#fff8e8] text-[#7a5200]"}`}>
+              <li key={a.title} className={`flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-body ${a.level === "red" ? "border border-[#f3b4b4] bg-[#fdecec] text-[#8f1d1d]" : "border border-[#f0d9a8] bg-[#fff8e8] text-[#7a5200]"}`}>
                 <b>{a.title}</b>
                 <span>{a.detail}</span>
                 {a.action && (
@@ -130,7 +130,7 @@ export function OpsApp({ today }: { today: string }) {
         <h2 className={sectionTitle}>사용 중인 API · 결제·충전</h2>
         {(["공통", "배차"] as const).map((scope) => (
           <div key={scope} className="mb-4">
-            <h3 className="mb-2 text-[13.5px] font-extrabold text-brand-navy">{scope === "공통" ? "공통 (앱 전체가 같이 씀)" : "배차 전용"}</h3>
+            <h3 className="mb-2 text-body font-bold text-brand-navy">{scope === "공통" ? "공통 (앱 전체가 같이 씀)" : "배차 전용"}</h3>
             <div className="grid gap-2 md:grid-cols-2">
               {SERVICES.filter((s) => s.scope === scope).map((s) => {
                 const h = health?.results.find((r) => r.id === s.id);
@@ -139,18 +139,18 @@ export function OpsApp({ today }: { today: string }) {
                 return (
                   <article key={s.id} className={`rounded-lg border px-3 py-2.5 ${h?.status === "charge" || h?.status === "pay" ? "border-[#d92d20] bg-[#fff5f5]" : "border-line"}`}>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <b className="text-[14px] text-ink">{s.name}</b>
+                      <b className="text-body text-ink">{s.name}</b>
                       <span className={BILLING_CLS[s.billing]}>{s.billing}</span>
                       <span className={s.stage === "사용 중" ? badge.ok : s.stage === "교체 예정" ? badge.differ : badge.neutral}>{s.stage}</span>
                       {h && <span className={`ml-auto ${STATUS[h.status].cls}`}>{STATUS[h.status].label}</span>}
                     </div>
-                    <div className="mt-1 text-[12.5px] text-ink">{s.role}</div>
-                    <div className="mt-0.5 text-[12px] text-muted">
+                    <div className="mt-1 text-body text-ink">{s.role}</div>
+                    <div className="mt-0.5 text-sub text-muted">
                       {s.price}
                       {s.note && <span className="text-[#8a5a00]"> · {s.note}</span>}
                     </div>
-                    {h && h.status !== "ok" && h.status !== "skip" && <div className="mt-0.5 text-[12px] text-[#b42318]">{h.detail}</div>}
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+                    {h && h.status !== "ok" && h.status !== "skip" && <div className="mt-0.5 text-body text-[#b42318]">{h.detail}</div>}
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sub text-muted">
                       <a href={s.payUrl} target="_blank" rel="noopener noreferrer" className={btn.secondary}>
                         {s.billing === "선불 충전" || s.prepaid ? "충전·결제 사이트" : paid ? "결제 관리 사이트" : "API 콘솔"} ↗
                       </a>

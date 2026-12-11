@@ -61,7 +61,7 @@ function ResultNote({ result, sticky = false }: { result: ActionResult | null; s
   return (
     <p
       role="status"
-      className={`rounded-md px-3 py-2 text-[13.5px] ${sticky ? "sticky bottom-3 z-10 mt-3 shadow-md" : "mb-3"} ${
+      className={`rounded-md px-3 py-2 text-body ${sticky ? "sticky bottom-3 z-10 mt-3 shadow-md" : "mb-3"} ${
         result.ok ? "bg-[#eaf5ee] text-[#1f7a43]" : "border border-[#f0b4b4] bg-[#fdeeee] text-[#a11d1d]"
       }`}
     >
@@ -105,13 +105,13 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
           onChange={(e) => setQuery(e.target.value)}
           placeholder="품목 찾기 (예: 요소, urea)"
           aria-label="품목 찾기"
-          className="w-full max-w-[280px] rounded-md border border-line bg-canvas px-3 py-1.5 text-[14px] outline-none focus:border-brand-sky focus:bg-white"
+          className="w-full max-w-[280px] rounded-md border border-line bg-canvas px-3 py-1.5 text-body outline-none focus:border-brand-sky focus:bg-white"
         />
         <button
           type="button"
           onClick={() => setAdding((v) => !v)}
           aria-expanded={adding}
-          className="ml-auto cursor-pointer rounded-md bg-brand-navy px-3 py-1.5 text-[13.5px] font-bold text-white hover:opacity-90"
+          className="ml-auto cursor-pointer rounded-md bg-brand-navy px-3 py-1.5 text-body font-bold text-white hover:opacity-90"
         >
           {adding ? "닫기" : "+ 품목 추가"}
         </button>
@@ -127,12 +127,12 @@ export function ProductsEditor({ overrides }: { overrides: ProductOverride[] }) 
           }
         />
       )}
-      {q && shown.length === 0 && <p className="py-3 text-[14px] text-muted">찾는 품목이 없습니다.</p>}
+      {q && shown.length === 0 && <p className="py-3 text-body text-muted">찾는 품목이 없습니다.</p>}
       {/* 2026-12-06: 품목 28종이 화면 한 장을 넘어서, 표 안에서만 위아래로 넘긴다 (제목 줄은 위에 붙어 있음) */}
       <div className="max-h-[min(480px,58vh)] overflow-auto rounded-lg border border-line-soft">
-        <table className="w-full min-w-[760px] border-collapse text-[14px] [&_tbody>tr>td:first-child]:pl-3">
+        <table className="w-full min-w-[760px] border-collapse text-body [&_tbody>tr>td:first-child]:pl-3">
           <thead className="sticky top-0 z-10 bg-white shadow-[0_1px_0_var(--color-line)]">
-            <tr className="text-left text-[13px] text-muted [&>th:first-child]:pl-3">
+            <tr className="text-left text-body text-muted [&>th:first-child]:pl-3">
               <th className="py-2 pr-3 font-semibold">품목</th>
               <th className="py-2 pr-3 font-semibold">사용 · 편집</th>
               <th className="py-2 pr-3 font-semibold">해외 검색어 (영어)</th>
@@ -188,7 +188,7 @@ function AddProductForm({ pending, onAdd }: { pending: boolean; onAdd: (name: st
   const [name, setName] = useState("");
   const [en, setEn] = useState("");
   const [ko, setKo] = useState("");
-  const input = "rounded-md border border-line bg-white px-2.5 py-1.5 text-[14px] outline-none focus:border-brand-sky";
+  const input = "rounded-md border border-line bg-white px-2.5 py-1.5 text-body outline-none focus:border-brand-sky";
   return (
     <form
       onSubmit={(e) => {
@@ -201,19 +201,19 @@ function AddProductForm({ pending, onAdd }: { pending: boolean; onAdd: (name: st
       }}
       className="mb-3 flex flex-wrap items-end gap-2 rounded-lg border border-line-soft bg-canvas px-3 py-2.5"
     >
-      <label className="grid gap-0.5 text-[13px] font-semibold text-muted">
+      <label className="grid gap-0.5 text-body font-semibold text-muted">
         품목 이름
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="예: 황산나트륨" className={input} required />
       </label>
-      <label className="grid gap-0.5 text-[13px] font-semibold text-muted">
+      <label className="grid gap-0.5 text-body font-semibold text-muted">
         해외 검색어 (영어)
         <input value={en} onChange={(e) => setEn(e.target.value)} placeholder="예: sodium sulfate" className={input} required />
       </label>
-      <label className="grid gap-0.5 text-[13px] font-semibold text-muted">
+      <label className="grid gap-0.5 text-body font-semibold text-muted">
         국내 검색어 (선택)
         <input value={ko} onChange={(e) => setKo(e.target.value)} placeholder="비우면 품목 이름으로 찾음" className={input} />
       </label>
-      <button type="submit" disabled={pending} className="cursor-pointer rounded-md bg-brand-navy px-3 py-1.5 text-[13.5px] font-bold text-white disabled:opacity-60">
+      <button type="submit" disabled={pending} className="cursor-pointer rounded-md bg-brand-navy px-3 py-1.5 text-body font-bold text-white disabled:opacity-60">
         더하기
       </button>
     </form>
@@ -244,12 +244,12 @@ function ProductRow(props: {
           {name}
           {props.custom && (
             <>
-              <span className="ml-1.5 rounded bg-brand-sky-pale px-1 py-px text-[11.5px] font-bold text-brand-sky">직접 추가</span>
+              <span className="ml-1.5 rounded bg-brand-sky-pale px-1 py-px text-sub font-bold text-brand-sky">직접 추가</span>
               <button
                 type="button"
                 onClick={props.onDelete}
                 disabled={pending}
-                className="ml-1 cursor-pointer text-[12.5px] font-semibold text-muted hover:text-[#c62828]"
+                className="ml-1 cursor-pointer text-sub font-semibold text-muted hover:text-[#c62828]"
               >
                 지우기
               </button>
@@ -274,7 +274,7 @@ function ProductRow(props: {
             type="button"
             onClick={props.onOpen}
             aria-expanded={isOpen}
-            className="ml-2 cursor-pointer rounded border border-line px-2 py-0.5 text-[13px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy"
+            className="ml-2 cursor-pointer rounded border border-line px-2 py-0.5 text-body font-semibold text-muted hover:border-brand-navy hover:text-brand-navy"
           >
             {isOpen ? "닫기" : "편집"}
           </button>
@@ -336,29 +336,29 @@ function TermEditor(props: {
   const [value, setValue] = useState("");
   return (
     <div className="rounded-lg border border-line-soft bg-white px-3 py-2.5">
-      <p className="text-[13.5px] font-bold text-ink">{props.label}</p>
-      <p className="mb-1.5 text-[12.5px] text-faint">{props.hint}</p>
+      <p className="text-body font-bold text-ink">{props.label}</p>
+      <p className="mb-1.5 text-sub text-faint">{props.hint}</p>
       <div className="mb-2 flex flex-wrap gap-1">
         {props.base.map((w) => (
-          <span key={`b-${w}`} className="rounded bg-canvas px-1.5 py-px text-[12.5px] text-muted" title="기본값 (코드에 들어 있음)">
+          <span key={`b-${w}`} className="rounded bg-canvas px-1.5 py-px text-sub text-muted" title="기본값 (코드에 들어 있음)">
             {w}
           </span>
         ))}
         {props.extra.map((w) => (
-          <span key={`e-${w}`} className="inline-flex items-center gap-1 rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] font-semibold text-brand-sky">
+          <span key={`e-${w}`} className="inline-flex items-center gap-1 rounded bg-brand-sky-pale px-1.5 py-px text-body font-semibold text-brand-sky">
             {w}
             <button
               type="button"
               disabled={props.pending}
               onClick={() => props.onRemove(w)}
               aria-label={`${w} 빼기`}
-              className="cursor-pointer text-[13px] leading-none hover:text-[#c62828]"
+              className="cursor-pointer text-body leading-none hover:text-[#c62828]"
             >
               ×
             </button>
           </span>
         ))}
-        {props.base.length + props.extra.length === 0 && <span className="text-[12.5px] text-faint">없음</span>}
+        {props.base.length + props.extra.length === 0 && <span className="text-sub text-faint">없음</span>}
       </div>
       <AddForm value={value} setValue={setValue} pending={props.pending} onAdd={(v) => props.onAdd(v, () => setValue(""))} />
     </div>
@@ -391,12 +391,12 @@ function AddForm({
         onChange={(e) => setValue(e.target.value)}
         placeholder={placeholder}
         maxLength={40}
-        className="min-w-0 flex-1 rounded border border-line px-2 py-1 text-[13.5px] outline-none focus:border-brand-sky"
+        className="min-w-0 flex-1 rounded border border-line px-2 py-1 text-body outline-none focus:border-brand-sky"
       />
       <button
         type="submit"
         disabled={pending || !value.trim()}
-        className="cursor-pointer rounded bg-brand-navy px-2.5 py-1 text-[13px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+        className="cursor-pointer rounded bg-brand-navy px-2.5 py-1 text-body font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
       >
         더하기
       </button>
@@ -447,23 +447,23 @@ function ExcludeBox(props: {
   const [value, setValue] = useState("");
   return (
     <div className="rounded-lg border border-line-soft px-3 py-2.5">
-      <p className="text-[14px] font-bold text-ink">{props.title}</p>
-      {props.hint && <p className="mb-1.5 text-[12.5px] text-faint">{props.hint}</p>}
+      <p className="text-body font-bold text-ink">{props.title}</p>
+      {props.hint && <p className="mb-1.5 text-sub text-faint">{props.hint}</p>}
       <div className="mb-2 flex flex-wrap gap-1">
         {props.base.map((w) => (
-          <span key={`b-${w}`} className="rounded bg-canvas px-1.5 py-px text-[12.5px] text-muted" title="기본값 (코드에 들어 있음)">
+          <span key={`b-${w}`} className="rounded bg-canvas px-1.5 py-px text-sub text-muted" title="기본값 (코드에 들어 있음)">
             {w}
           </span>
         ))}
         {props.extras.map((w) => (
-          <span key={w.id} className="inline-flex items-center gap-1 rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] font-semibold text-brand-sky">
+          <span key={w.id} className="inline-flex items-center gap-1 rounded bg-brand-sky-pale px-1.5 py-px text-body font-semibold text-brand-sky">
             {w.word}
             <button
               type="button"
               disabled={props.pending}
               onClick={() => props.onRemove(w.id)}
               aria-label={`${w.word} 빼기`}
-              className="cursor-pointer text-[13px] leading-none hover:text-[#c62828]"
+              className="cursor-pointer text-body leading-none hover:text-[#c62828]"
             >
               ×
             </button>
@@ -488,17 +488,17 @@ export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
     <>
       <ResultNote result={result} />
       {hidden.length === 0 ? (
-        <p className="py-4 text-center text-[14px] text-muted">숨긴 기사가 없습니다.</p>
+        <p className="py-4 text-center text-body text-muted">숨긴 기사가 없습니다.</p>
       ) : (
         // 2026-12-06: 숨긴 기사가 늘어도 화면이 길어지지 않게 목록 안에서 넘긴다
         <ul className="grid max-h-[340px] gap-1.5 overflow-y-auto pr-1">
           {hidden.map((h) => (
             <li key={h.link} className="flex items-start gap-2 rounded-lg border border-line-soft px-3 py-2">
               <div className="min-w-0 flex-1">
-                <a href={h.link} target="_blank" rel="noopener noreferrer" className="text-[14px] font-semibold text-ink hover:text-brand-sky hover:underline">
+                <a href={h.link} target="_blank" rel="noopener noreferrer" className="text-body font-semibold text-ink hover:text-brand-sky hover:underline">
                   {h.title}
                 </a>
-                <p className="text-[12.5px] text-faint">
+                <p className="text-sub text-faint">
                   {shortSeoulDateTime(h.hiddenAt)}에 숨김{h.hiddenBy ? ` · ${h.hiddenBy}` : ""}
                 </p>
               </div>
@@ -506,7 +506,7 @@ export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
                 type="button"
                 disabled={pending}
                 onClick={() => act(() => unhideArticleAction(h.link))}
-                className="shrink-0 cursor-pointer rounded border border-line px-2 py-0.5 text-[13px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:cursor-wait"
+                className="shrink-0 cursor-pointer rounded border border-line px-2 py-0.5 text-body font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:cursor-wait"
               >
                 되돌리기
               </button>
@@ -528,26 +528,26 @@ export function AiExcludedList({ items }: { items: AiExcludedArticle[] }) {
     <>
       <ResultNote result={result} />
       {items.length === 0 ? (
-        <p className="py-4 text-center text-[14px] text-muted">최근 30일 동안 AI가 뺀 기사가 없습니다.</p>
+        <p className="py-4 text-center text-body text-muted">최근 30일 동안 AI가 뺀 기사가 없습니다.</p>
       ) : (
         // 숨긴 기사 목록처럼 목록 안에서 넘긴다 (화면이 길어지지 않게)
         <ul className="grid max-h-[340px] gap-1.5 overflow-y-auto pr-1">
           {items.map((a) => (
             <li key={a.link} className="flex items-start gap-2 rounded-lg border border-line-soft px-3 py-2">
               <div className="min-w-0 flex-1">
-                <a href={a.link} target="_blank" rel="noopener noreferrer" className="text-[14px] font-semibold text-ink hover:text-brand-sky hover:underline">
+                <a href={a.link} target="_blank" rel="noopener noreferrer" className="text-body font-semibold text-ink hover:text-brand-sky hover:underline">
                   {a.title}
                 </a>
-                <p className="text-[12.5px] text-faint">
+                <p className="text-sub text-faint">
                   {[a.press, a.publishedAt ? shortSeoulDate(a.publishedAt) : ""].filter(Boolean).join(" · ")}
                 </p>
-                <p className="text-[12.5px] text-muted">AI 판단: {a.reason}</p>
+                <p className="text-sub text-muted">AI 판단: {a.reason}</p>
               </div>
               <button
                 type="button"
                 disabled={pending}
                 onClick={() => act(() => restoreAiExcludedAction(a.link))}
-                className="shrink-0 cursor-pointer rounded border border-line px-2 py-0.5 text-[13px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:cursor-wait"
+                className="shrink-0 cursor-pointer rounded border border-line px-2 py-0.5 text-body font-semibold text-muted hover:border-brand-navy hover:text-brand-navy disabled:cursor-wait"
               >
                 되돌리기
               </button>

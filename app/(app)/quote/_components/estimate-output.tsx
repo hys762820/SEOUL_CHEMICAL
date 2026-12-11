@@ -214,7 +214,7 @@ export function FaxButton({
     <button
       type="button"
       role="menuitem"
-      className="flex h-10 w-full cursor-pointer items-center rounded-md px-3 text-left text-[13.5px] font-bold text-ink hover:bg-brand-sky-pale focus-visible:outline-2 focus-visible:outline-brand-sky"
+      className="flex h-10 w-full cursor-pointer items-center rounded-md px-3 text-left text-body font-bold text-ink hover:bg-brand-sky-pale focus-visible:outline-2 focus-visible:outline-brand-sky"
       onClick={() => {
         setMenu(false);
         run();
@@ -288,10 +288,10 @@ export function FaxButton({
         }
       >
         <label className="block">
-          <span className="mb-1 block text-[12.5px] font-semibold text-muted">받는 곳 팩스번호</span>
+          <span className="mb-1 block text-sub font-semibold text-muted">받는 곳 팩스번호</span>
           <span className="flex gap-2">
             <input
-              className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-3 text-[18px] font-bold tracking-[0.02em] text-ink tabular-nums focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky"
+              className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-white px-3 text-card font-bold tracking-[0.02em] text-ink tabular-nums focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky"
               inputMode="tel"
               value={number}
               placeholder="예: 02-000-0000"
@@ -305,8 +305,8 @@ export function FaxButton({
             </button>
           </span>
         </label>
-        {digits.length < 7 && <p className="mt-1.5 text-[12.5px] font-semibold text-red-700">팩스번호가 없습니다. 접수의 팩스 칸을 채우거나 여기에 적어 주세요.</p>}
-        <ol className="mt-4 grid gap-1.5 rounded-lg bg-[#f6f8fb] px-4 py-3 text-[13px] text-ink">
+        {digits.length < 7 && <p className="mt-1.5 text-body font-semibold text-red-700">팩스번호가 없습니다. 접수의 팩스 칸을 채우거나 여기에 적어 주세요.</p>}
+        <ol className="mt-4 grid gap-1.5 rounded-lg bg-[#f6f8fb] px-4 py-3 text-body text-ink">
           <li>
             <b className="text-brand-navy">1.</b> 아래 버튼을 누르면 팩스번호가 복사되고 인쇄 창이 열립니다.
           </li>
@@ -317,7 +317,7 @@ export function FaxButton({
             <b className="text-brand-navy">3.</b> 인쇄(보내기)를 누르면 뜨는 팩스 창의 받는 번호 칸에 <b>붙여 넣기(Ctrl+V)</b> 하고 보냅니다.
           </li>
         </ol>
-        <p className="mt-2 text-[12px] text-faint">FAX 프린터가 목록에 없으면 복합기 PC-FAX 드라이버가 이 컴퓨터에 설치되어 있는지 확인해 주세요.</p>
+        <p className="mt-2 text-sub text-faint">FAX 프린터가 목록에 없으면 복합기 PC-FAX 드라이버가 이 컴퓨터에 설치되어 있는지 확인해 주세요.</p>
       </Modal>
     </>
   );
@@ -339,7 +339,7 @@ function FaxIcon() {
  */
 export function AskSent({ detail, busy = false, onYes, onNo }: { detail: string; busy?: boolean; onYes: () => void; onNo: () => void }) {
   return (
-    <div role="status" className="rounded-lg border border-brand-sky bg-brand-sky-pale px-3 py-2.5 text-[12.5px]">
+    <div role="status" className="rounded-lg border border-brand-sky bg-brand-sky-pale px-3 py-2.5 text-body">
       <p className="font-bold text-brand-navy">이 견적서를 거래처에 보냈나요?</p>
       <p className="mt-0.5 break-words text-muted">{detail}</p>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -647,7 +647,7 @@ export function EstimateDocument({
               {edit && (
                 <select
                   aria-label="부가세 방식"
-                  className="ml-3 rounded border border-line bg-white px-1.5 py-0.5 align-middle text-[12px] font-normal"
+                  className="ml-3 rounded border border-line bg-white px-1.5 py-0.5 align-middle text-body font-normal"
                   value={estimate.vatMode}
                   onChange={(e) => edit.set("vatMode", e.target.value as VatMode)}
                 >
@@ -951,7 +951,7 @@ function StampMark({
           type="button"
           aria-label={`${label} 지우기`}
           title={`${label} 지우기`}
-          className={`absolute -top-2.5 -right-2.5 flex size-5 cursor-pointer items-center justify-center rounded-full border border-white bg-[#d93b3b] text-[13px] leading-none font-bold text-white shadow focus-visible:opacity-100 ${
+          className={`absolute -top-2.5 -right-2.5 flex size-5 cursor-pointer items-center justify-center rounded-full border border-white bg-[#d93b3b] text-body leading-none font-bold text-white shadow focus-visible:opacity-100 ${
             active ? "opacity-100" : "opacity-0 group-hover:opacity-100"
           }`}
           onClick={() => onRemove(stamp.id)}

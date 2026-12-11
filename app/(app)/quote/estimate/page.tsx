@@ -75,7 +75,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
         <ul className="space-y-1">
           {receipts.map((r) => (
             <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <strong className="w-28 text-[13px] text-brand-navy">{r.quote_no}</strong>
+              <strong className="w-28 text-body text-brand-navy">{r.quote_no}</strong>
               <SavedProgress receiptId={r.id} quoteNo={r.quote_no} isQuoted={r.is_quoted} isOrdered={r.is_ordered} />
             </li>
           ))}
@@ -88,7 +88,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
             <form key={key} action="/quote/estimate" className="mt-2">
               <div className="grid max-h-44 grid-cols-1 gap-1 overflow-y-auto min-[900px]:grid-cols-2">
                 {others.map((r) => (
-                  <label key={r.id} className="flex min-w-0 items-center gap-2 text-[12.5px]">
+                  <label key={r.id} className="flex min-w-0 items-center gap-2 text-body">
                     <input type="checkbox" name="ids" value={r.id} defaultChecked={included.has(r.id)} className="size-4 accent-brand-navy" />
                     <span>
                       {r.receipt_date} · {r.quote_no} · {r.items.map((i) => `${i.product_name} ${specLabel(i)} ${i.qty ?? "-"}포`).join(", ")}

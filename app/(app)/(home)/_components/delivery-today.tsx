@@ -71,7 +71,7 @@ export async function DeliveryTodayCard({ className = "", preview = null, delay 
           {/* 기사별 진행: 줄을 누르면 그 기사의 오늘 일정 팝업(delivery-drivers.tsx).
               실제 화면은 배차 public.ts 에 기사별 값이 아직 없어 안내만(배차 담당에게 요청, home.md) */}
           <div className="mt-2.5 flex min-h-0 flex-[1.8] flex-col">
-            <p className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-faint">
+            <p className="mb-1.5 flex items-center justify-between text-sub font-semibold text-faint">
               기사별 진행
               {d.trips_ && <span className="font-normal tabular-nums">{d.trips_.length}명</span>}
             </p>
@@ -81,7 +81,7 @@ export async function DeliveryTodayCard({ className = "", preview = null, delay 
                 <DriverList trips={d.trips_} stops={d.stops_} href={d.href} />
               </div>
             ) : (
-              <p className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f6f8fb] px-3 py-2.5 text-[12px] text-muted">
+              <p className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f6f8fb] px-3 py-2.5 text-sub text-muted">
                 기사별 진행은 배차 화면에서 볼 수 있습니다.
                 <Link href={d.href} className="ml-auto font-bold text-brand-navy hover:underline">
                   배차 화면 →

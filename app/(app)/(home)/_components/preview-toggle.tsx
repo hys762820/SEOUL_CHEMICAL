@@ -28,7 +28,7 @@ export function PreviewToggle({ preview }: { preview: PreviewCase | null }) {
               href={`/?preview=${c.param}`}
               title={c.title}
               aria-current={preview === c.key ? "true" : undefined}
-              className={`inline-flex h-5 items-center rounded px-1.5 text-[11px] font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-sky ${
+              className={`inline-flex h-5 items-center rounded px-1.5 text-tag font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-brand-sky ${
                 preview === c.key ? "bg-white text-brand-navy shadow-[0_1px_2px_rgba(16,24,64,0.12)]" : "text-faint hover:text-ink"
               }`}
             >
@@ -41,7 +41,7 @@ export function PreviewToggle({ preview }: { preview: PreviewCase | null }) {
         href={preview ? "/" : "/?preview=1"}
         title={preview ? "예시 화면 끄기(배차 · 눈 예보를 실제 값으로)" : "예시 화면 켜기(배차 · 눈 예보를 가짜 값으로 보기)"}
         aria-label={preview ? "예시 화면 끄기" : "예시 화면 켜기"}
-        className={`inline-flex h-6 flex-none items-center gap-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
+        className={`inline-flex h-6 flex-none items-center gap-1 rounded-md text-tag font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky ${
           preview ? "bg-[#fff4de] px-1.5 text-[#8a5300] hover:bg-[#ffecc4]" : "w-6 justify-center text-faint hover:bg-[#eef2f8] hover:text-brand-navy"
         }`}
       >

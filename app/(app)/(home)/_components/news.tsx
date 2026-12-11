@@ -43,12 +43,12 @@ export async function NewsCard({ delay = 0, className = "" }: { delay?: number; 
                 >
                   <span className={`${LEAD} ${IMPORTANCE[item.importance]}`}>{item.importance}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] leading-snug font-semibold tracking-[-0.015em] text-ink group-hover:text-brand-navy">{item.title}</span>
-                    <span className="block truncate text-[10.5px] font-light text-faint">
+                    <span className="block truncate text-body leading-snug font-semibold tracking-[-0.015em] text-ink group-hover:text-brand-navy">{item.title}</span>
+                    <span className="block truncate text-tag font-normal text-faint">
                       {[item.press, when, item.region, item.isGov ? "정부 발표" : null].filter(Boolean).join(" · ")}
                     </span>
                   </span>
-                  <span className="flex-none text-[14px] text-brand-navy opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden="true">
+                  <span className="flex-none text-body text-brand-navy opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden="true">
                     ↗
                   </span>
                 </a>

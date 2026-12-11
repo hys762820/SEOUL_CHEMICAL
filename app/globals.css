@@ -28,6 +28,27 @@
   --font-pretendard: Pretendard, "Malgun Gothic", "맑은 고딕", system-ui, sans-serif;
 }
 
+/* 글자 크기 7단계(UI 통일 1단계, 팀 합의). 모든 메뉴가 이 이름만 쓴다: text-title, text-section, text-card, text-body, text-sub, text-tag, text-num
+   굵기는 400(font-normal)·600(font-semibold)·700(font-bold) 세 가지, 800(font-extrabold)은 화면 제목(text-title)에만.
+   - title 26px 화면 제목(홈은 날짜) · font-extrabold
+   - section 19px 화면을 크게 나눈 구역 제목(기상알림 ①②③) · 700
+   - card 17px 카드·구역 제목, 굵은 소제목 · 700
+   - body 13px 목록·표 내용, 입력칸, 버튼, 일반 글 · 400(강조 600)
+   - sub 12px 회색 보조 글자(표 머리줄, 날짜, 출처, 설명 한 줄) · 400
+   - tag 11px 배지·꼬리표 · 600
+   - num 28px 요약 카드 큰 숫자, 홈 시계 · 700
+   줄 높이(--text-*--line-height)는 일부러 정하지 않는다: 예전 text-[13px] 처럼 글자 크기만 바꾸고 줄 높이는 지금처럼 물려받는다(화면이 달라지지 않게).
+   static: 쓰이지 않아도 CSS 변수를 늘 내보낸다(기상알림 weather.css 가 var(--text-body) 처럼 쓴다). */
+@theme static {
+  --text-title: 26px;
+  --text-section: 19px;
+  --text-card: 17px;
+  --text-body: 13px;
+  --text-sub: 12px;
+  --text-tag: 11px;
+  --text-num: 28px;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;

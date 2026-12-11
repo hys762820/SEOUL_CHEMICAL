@@ -57,9 +57,9 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
   const nowIn = now !== null && now >= start && now <= end;
 
   return (
-    <div className="text-[11.5px] text-faint tabular-nums">
+    <div className="text-sub text-faint tabular-nums">
       <div className="flex items-center gap-3">
-        <span className="text-[12.5px] font-bold text-ink">배송 시간대</span>
+        <span className="text-body font-bold text-ink">배송 시간대</span>
         {/* 점 색 설명: 늘 보이면 거슬려서(2026-12-09 담당자 요청) 작은 ⓘ 에 마우스를 올리거나 누를 때만 */}
         <span className="group/legend relative flex items-center">
           <button type="button" aria-label="점 색 설명" className="grid size-5 cursor-help place-items-center rounded-full text-[#a3adbf] hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky">
@@ -70,7 +70,7 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
           </button>
           <span
             role="tooltip"
-            className="pointer-events-none invisible absolute top-1/2 left-full z-20 ml-1.5 flex -translate-y-1/2 gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[11px] whitespace-nowrap text-muted opacity-0 shadow-[0_8px_24px_rgba(31,42,97,0.14)] transition-opacity group-focus-within/legend:visible group-focus-within/legend:opacity-100 group-hover/legend:visible group-hover/legend:opacity-100"
+            className="pointer-events-none invisible absolute top-1/2 left-full z-20 ml-1.5 flex -translate-y-1/2 gap-2.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-tag whitespace-nowrap text-muted opacity-0 shadow-[0_8px_24px_rgba(31,42,97,0.14)] transition-opacity group-focus-within/legend:visible group-focus-within/legend:opacity-100 group-hover/legend:visible group-hover/legend:opacity-100"
           >
             {[
               ["완료", C.done],
@@ -101,7 +101,7 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
         {ticks.map((m, i) => (
           <span
             key={m}
-            className={`absolute top-[28px] text-[10px] whitespace-nowrap text-[#a3adbf] ${i === 0 ? "" : i === ticks.length - 1 ? "-translate-x-full" : "-translate-x-1/2"}`}
+            className={`absolute top-[28px] text-tag whitespace-nowrap text-[#a3adbf] ${i === 0 ? "" : i === ticks.length - 1 ? "-translate-x-full" : "-translate-x-1/2"}`}
             style={{ left: `${pct(m)}%` }}
             aria-hidden="true"
           >
@@ -111,7 +111,7 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
         {/* 지금: 얇은 남색 세로선 + 위에 작은 시각 */}
         {nowIn && (
           <span className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `${pct(now!)}%` }} title={`지금 ${toHHMM(now!)}`}>
-            <span className="text-[9.5px] leading-[11px] font-bold whitespace-nowrap text-brand-navy">{toHHMM(now!)}</span>
+            <span className="text-tag leading-[11px] font-bold whitespace-nowrap text-brand-navy">{toHHMM(now!)}</span>
             <span className="mt-px h-[12px] w-px bg-brand-navy/70" aria-hidden="true" />
           </span>
         )}
@@ -137,12 +137,12 @@ export function DeliveryTimeline({ stops, href }: { stops: DeliveryStop[]; href:
               />
               {hover === i && (
                 <span className={`pointer-events-none absolute bottom-[18px] left-1/2 z-20 min-w-[132px] rounded-lg border border-line bg-white px-2.5 py-1.5 text-left shadow-[0_8px_24px_rgba(31,42,97,0.14)] ${styles.pop}`}>
-                  <span className="block text-[11px] font-bold text-faint tabular-nums">
+                  <span className="block text-tag font-bold text-faint tabular-nums">
                     {s.time}
                     {isNext ? " · 다음 배송" : ""}
                   </span>
-                  <span className="block truncate text-[12.5px] font-bold text-ink">{s.place}</span>
-                  <span className={`mt-1 inline-block rounded px-1.5 text-[10.5px] leading-[17px] font-bold ${isNext ? TAG.driving : st.tag}`}>{isNext ? "배송중" : st.label}</span>
+                  <span className="block truncate text-body font-bold text-ink">{s.place}</span>
+                  <span className={`mt-1 inline-block rounded px-1.5 text-tag leading-[17px] font-bold ${isNext ? TAG.driving : st.tag}`}>{isNext ? "배송중" : st.label}</span>
                 </span>
               )}
             </button>

@@ -176,8 +176,8 @@ export function TrendChart({
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="text-[12.5px] text-muted">점 하나가 낙찰된 공고 하나이고, 선은 달마다 낙찰 단가의 가운데 값(중앙값)입니다. 점을 누르면 그 공고의 개찰 결과로 갑니다.</span>
-        <label className="flex items-center gap-1.5 text-[12.5px] text-muted">
+        <span className="text-sub text-muted">점 하나가 낙찰된 공고 하나이고, 선은 달마다 낙찰 단가의 가운데 값(중앙값)입니다. 점을 누르면 그 공고의 개찰 결과로 갑니다.</span>
+        <label className="flex items-center gap-1.5 text-sub text-muted">
           <input type="checkbox" checked={showSnow} onChange={(event) => setShowSnow(event.target.checked)} className="h-3.5 w-3.5 accent-brand-navy" />
           눈 오는 달(11~3월) 칠하기
         </label>
@@ -204,7 +204,7 @@ export function TrendChart({
         {row && hover && (
           // 고른 점의 정보 상자. 오른쪽 끝에 가까우면 점의 왼쪽에 둔다.
           <div
-            className="pointer-events-none absolute z-10 max-w-[280px] rounded-md border border-line bg-white px-3 py-2 text-[12.5px] shadow-sm"
+            className="pointer-events-none absolute z-10 max-w-[280px] rounded-md border border-line bg-white px-3 py-2 text-body shadow-sm"
             style={{ top: Math.max(0, hover.y - 20), ...(hover.x > hover.width - 300 ? { right: hover.width - hover.x + 14 } : { left: hover.x + 14 }) }}
           >
             <div className="font-semibold text-ink">{row.label}</div>
@@ -215,7 +215,7 @@ export function TrendChart({
         )}
         {month && hover && month.median !== null && (
           <div
-            className="pointer-events-none absolute z-10 rounded-md border border-line bg-white px-3 py-2 text-[12.5px] shadow-sm"
+            className="pointer-events-none absolute z-10 rounded-md border border-line bg-white px-3 py-2 text-body shadow-sm"
             style={{ top: Math.max(0, hover.y - 20), ...(hover.x > hover.width - 300 ? { right: hover.width - hover.x + 14 } : { left: hover.x + 14 }) }}
           >
             <div className="font-semibold text-ink">{month.label} 중앙값</div>
@@ -225,7 +225,7 @@ export function TrendChart({
           </div>
         )}
       </div>
-      <div className="mt-1 flex flex-wrap justify-center gap-x-5 gap-y-1 text-[12.5px] text-muted">
+      <div className="mt-1 flex flex-wrap justify-center gap-x-5 gap-y-1 text-sub text-muted">
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: CHART_BLUE }} />
           하한율 있는 공고 {floorPoints.length}건

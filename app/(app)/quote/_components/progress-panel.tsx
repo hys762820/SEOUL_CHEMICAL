@@ -74,7 +74,7 @@ export function ProgressChecks({
   };
 
   return (
-    <span className={compact ? "inline-flex items-center gap-x-2 text-[12px] leading-[20px]" : "inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]"}>
+    <span className={compact ? "inline-flex items-center gap-x-2 text-body leading-[20px]" : "inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-body"}>
       {box("quoted", isQuoted, "sent", "unsent")}
       {box("ordered", isOrdered, "ordered", "unordered")}
     </span>
