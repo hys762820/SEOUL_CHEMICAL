@@ -8,6 +8,7 @@
 
 import "./ts-hooks.mjs";
 
+const argv = process.argv.slice(2);
 const to = argv.filter((a) => a.startsWith("--to=")).map((a) => a.slice(5).trim()).filter(Boolean);
 const send = argv.includes("--send");
 if (to.length !== 1 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to[0])) {
