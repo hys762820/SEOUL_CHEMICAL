@@ -661,7 +661,7 @@ function SectionView({
       chips={
         <div className="grid gap-2">
           <p className="text-[13.5px] text-muted">
-            {def.about} · {section === "rules" ? "반덤핑 판정 → 회사 품목 → 화학 관련 → 나머지 순" : "회사 품목 → 화학 관련 → 나머지 순"}(무리 안에서는 최신순)
+            {def.about} · {section === "rules" ? "반덤핑 판정 → 초록 '회사 품목' → 화학 관련 → 나머지 순" : "초록 '회사 품목' → 화학 관련 → 나머지 순"}(무리 안에서는 최신순)
           </p>
           {def.buttons.length > 0 && <ChipRow chips={chips} total={all.length} value={button} onChange={setButton} help={help} />}
         </div>
@@ -680,14 +680,14 @@ function SectionView({
 
 /** 지역 꼬리표 색: 국내(하늘) / 해외(주황) / 중국 원문(빨강) / KOTRA(초록) */
 const REGION_TAG: Record<string, string> = {
-  국내: "bg-brand-sky-pale text-brand-sky",
-  해외: "bg-[#fff1e6] text-[#b4530f]",
-  "중국 원문": "bg-[#fdeeee] text-[#c62828]",
-  KOTRA: "bg-[#eaf5ee] text-[#1f7a43]",
+  국내: "text-brand-sky",
+  해외: "text-[#b4530f]",
+  "중국 원문": "text-[#c62828]",
+  KOTRA: "text-[#1f7a43]",
 };
 
 function RegionTag({ name }: { name: string }) {
-  return <span className={`rounded px-1.5 py-px text-[12px] font-bold ${REGION_TAG[name] ?? ""}`}>{REGION_LABEL[name] ?? name}</span>;
+  return <span className={`text-[12.5px] font-bold ${REGION_TAG[name] ?? ""}`}>{REGION_LABEL[name] ?? name}</span>;
 }
 
 /** 회사 품목·화학 관련 기사 표시 (관세·규제·시장·수급·물류·KOTRA 탭 공통) */
@@ -713,9 +713,10 @@ function PlacedItem({ a, p, showButton, mark }: { a: NewsArticle; p?: Placed; sh
   const tags = (
     <>
       {/* 목록 앞쪽에 모인 회사 관련 기사는 초록 표시로 구분한다 (2026-12-11: 날짜순이 아닌 이유가 화면에서 보이게) */}
+      {/* 2026-12-11 사용자 의견: 한 줄에 상자가 세 개라 보기 불편 → 상자는 '회사 품목'과 정부 발표만.
+          '화학 관련'은 표시 없이 순서로만, 언론은 배경 없는 색 글자, 정부 발표에는 언론 표시를 빼고 정부 이름만 */}
       {mark === "product" && <CompanyBadge label="회사 품목" />}
-      {mark === "related" && <OutlineBadge label="화학 관련" />}
-      {regionName && <RegionTag name={regionName} />}
+      {regionName && a.source !== "gov" && <RegionTag name={regionName} />}
       {a.source === "gov" ? (
         <GovBadge label={a.country ? `${a.country} 정부 발표` : "정부 발표"} />
       ) : (
