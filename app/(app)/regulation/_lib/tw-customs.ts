@@ -9,6 +9,7 @@
 // - 개인·회사 처분 제목은 어댑터 parse 에서 버린다. 여기서도 저장·로그 전에 한 번 더 거른다. 로그·실행 기록에는 개수만, 제목은 저장하는 줄만.
 // - 상태(본 공고·회신 id, 반덤핑 표 날짜)는 실행 기록 note "STATE:" 중 가장 최근 1개(tw-trade 와 같은 방식, loadLatestStateNote).
 
+import { timeLimitText } from "../_adapters/overseas/common";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { adTableOf, hsInText, isPersonalDisposition, rocToIso } from "../_adapters/overseas/tw-customs/parse";
 import type { TwCustomsAdapter, TwcCase, TwcCurrent, TwcEvent, TwcIndexRow, TwcListRow, TwcTable } from "../_adapters/overseas/tw-customs/types";
@@ -433,10 +434,13 @@ export async function runTwCustomsCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<TwCustomsRunResult> {
   const startedAt = opts.now ?? new Date();
   const now = startedAt.toISOString();
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const result: TwCustomsRunResult = { skipped: null, calls: 0, seconds: 0, plan: null, errors: [] };
   let noticePages = 0;
   let noticeCapped = false;
@@ -499,7 +503,10 @@ export async function runTwCustomsCheck(opts: {
 
     result.plan = planTwCustoms({ cases, measures, notices, drafts, items: opts.items, known, mojLaws, tradeCases, adMemoryOnly: baseline || !prev, baseline, now });
     state = { notices: noticeState, drafts: d1.rows.map((r) => r.id), adDates };
-    if (!opts.dryRun) {
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun) {
       try {
         await saveTwCustomsPlan(opts.db, result.plan);
       } catch (e) {

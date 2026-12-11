@@ -13,6 +13,7 @@
 // - 첫 실행(상태 없음)은 57종 기억 + 상태만. 올해 이력(--baseline)은 oaout 법규 검색(毒性及關注化學物質管理, 1월부터) + 위 목록 → 기준 등록(알림 없음).
 // - 상태는 실행 기록 note "STATE:" 중 STATE 가 있는 최신 1개(tw-trade loadLatestStateNote). 실패한 날은 상태를 넘기지 않는다.
 
+import { timeLimitText } from "../_adapters/overseas/common";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ChaNotice, FoodRiskRow, TwChaAdapter } from "../_adapters/overseas/tw-cha/types";
 import type { ListItem } from "./item-list";
@@ -410,10 +411,13 @@ export async function runTwChaCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<TwChaRunResult> {
   const startedAt = opts.now ?? new Date();
   const now = startedAt.toISOString();
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const result: TwChaRunResult = { skipped: null, calls: 0, seconds: 0, plan: null, errors: [] };
   let state: ChaState | null = null;
   let prev: ChaState | null = null;
@@ -470,7 +474,10 @@ export async function runTwChaCheck(opts: {
       food: Object.fromEntries(ours.map((o) => [String(o.no), o.fp])),
       foodCount: foodRisk.length,
     };
-    if (!opts.dryRun) {
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun) {
       try {
         await saveTwChaPlan(opts.db, result.plan);
       } catch (e) {

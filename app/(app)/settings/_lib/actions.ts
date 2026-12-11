@@ -24,6 +24,15 @@ import { EN_TERMS_MAX, TOPIC_KINDS, isKind, isTopic, type BidCandidate, type New
 
 type Result = { ok: true } | { ok: false; message: string };
 const failed = (error: unknown, fallback: string): { ok: false; message: string } => ({ ok: false, message: error instanceof Error ? error.message : fallback });
+/**
+ * 규제 갈래(2026-12-11, 규제 111단계, minji 허락 범위): 오류 원문(Supabase 영어 등)은 서버 로그에만, 팝업에는 한국어 한 문장.
+ * 뉴스·입찰 갈래의 failed() 는 그대로 둔다(그 갈래도 같은 문제가 있어 minji 에게 알림).
+ */
+const failedRegulation = (error: unknown, message: string): { ok: false; message: string } => {
+  console.error("[settings] 규제:", error instanceof Error ? error.message : error);
+  return { ok: false, message };
+};
+const SAVE_FAILED = "저장하지 못했어요. 잠시 뒤 다시 해 주세요.";
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 function validTarget(target: ToggleTarget): boolean {
@@ -63,7 +72,7 @@ export async function setToggleAction(target: ToggleTarget, enabled: boolean): P
       refresh();
       return { ok: true };
     } catch (error) {
-      return failed(error, "저장하지 못했습니다.");
+      return failedRegulation(error, SAVE_FAILED);
     }
   }
   try {
@@ -174,7 +183,7 @@ export async function removeAddedAction(target: ToggleTarget): Promise<Result> {
       refresh();
       return { ok: true };
     } catch (error) {
-      return failed(error, "빼지 못했습니다.");
+      return failedRegulation(error, "빼지 못했어요. 잠시 뒤 다시 해 주세요.");
     }
   }
   try {
@@ -235,6 +244,6 @@ export async function addRegulationItemAction(input: RegulationNewItemInput): Pr
     refresh();
     return { ok: true, message: r.message };
   } catch (error) {
-    return failed(error, "저장하지 못했습니다.");
+    return failedRegulation(error, SAVE_FAILED);
   }
 }

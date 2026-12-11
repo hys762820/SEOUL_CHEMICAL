@@ -10,7 +10,7 @@
 // 같은 줄은 열쇠 uk-hse:<목록>@<꼬리말 날짜>:<지문> 으로 한 번만.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { seoulDaysAgo } from "../_adapters/overseas/common";
+import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import { HSE_LISTS, hseUrl, type HseListKey, type HsePage } from "../_adapters/overseas/uk-hse/parse";
 import { HseStopError } from "../_adapters/overseas/uk-hse/real";
 import type { HseAdapter } from "../_adapters/overseas/uk-hse/types";
@@ -200,10 +200,13 @@ export async function runHseCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<HseRunResult> {
   const startedAt = opts.now ?? new Date();
   const now = startedAt.toISOString();
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const result: HseRunResult = { skipped: null, calls: 0, seconds: 0, plan: null, errors: [] };
   try {
     const [stored, known] = await Promise.all([loadLatestStateNote(opts.db, UK_HSE_RUN_SOURCE), loadKnownKeys(opts.db)]);
@@ -219,7 +222,10 @@ export async function runHseCheck(opts: {
       }
     }
     result.plan = planHse({ pages, prev, items: opts.items, known, baseline: Boolean(opts.baseline), now });
-    if (!opts.dryRun && result.plan.docs.length) {
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun && result.plan.docs.length) {
       const { error } = await opts.db.from(TABLE_DOCS).insert(result.plan.docs);
       if (error) {
         if (/source_check|violates check constraint/i.test(error.message)) {
@@ -238,7 +244,7 @@ export async function runHseCheck(opts: {
     ? `${p.baseline ? "기준 등록" : "매일"}, 요청 ${result.calls}번, ${result.seconds}초, ${p.lists.map((x) => `${x.key} ${x.date ?? "-"} ${x.status}`).join(" / ")}, 새 줄 ${p.docs.length}`
     : `요청 ${result.calls}번, 계획 없음`;
   // 상태: 계획이 있으면 이번 상태(못 받은 목록은 지난 값), 없으면 남기지 않음(다음 날 지난 상태로 다시)
-  const note = p && Object.keys(p.state).length ? hseNoteWithState(text, p.state) : text;
+  const note = p && Object.keys(p.state).length && !late ? hseNoteWithState(text, p.state) : text;
   if (!opts.dryRun && !result.skipped && opts.record)
     await opts.record({ success: result.errors.length === 0, error: result.errors.join("\n").slice(0, 4000) || undefined, itemCount: p?.docs.length ?? 0, note, startedAt });
   opts.log(`${UK_HSE_SITE_KO} [${UK_HSE_SOURCE}] ${text}${result.errors.length ? ` / 실패 ${result.errors.length}줄` : ""}`);

@@ -204,7 +204,8 @@ async function writeSetting(
 ): Promise<string | null> {
   if (v.alertsEnabled && v.codeSlots === null) {
     const { error } = await ctx.db.from(SETTINGS_TABLE).delete().eq("item_no", itemNo);
-    return error ? `품목 설정 저장 실패: ${error.message}` : null;
+    if (error) console.error("[규제] 품목 설정 저장 실패:", error.message); // 111단계: 원문은 서버 로그에만
+    return error ? "설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요." : null;
   }
   const { error } = await ctx.db.from(SETTINGS_TABLE).upsert(
     {
@@ -216,7 +217,8 @@ async function writeSetting(
     },
     { onConflict: "item_no" },
   );
-  return error ? `품목 설정 저장 실패: ${error.message}` : null;
+  if (error) console.error("[규제] 품목 설정 저장 실패:", error.message); // 111단계: 원문은 서버 로그에만
+  return error ? "설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요." : null;
 }
 
 export async function writeLog(ctx: Pick<SaveContext, "db" | "user">, itemNo: number, action: SettingAction, before: string, after: string) {

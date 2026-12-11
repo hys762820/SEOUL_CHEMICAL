@@ -37,6 +37,8 @@
 - **규제는 연동됨**(2026-12-11, 규제 110단계, minji 허락, 규제 담당 김민정이 고침): 규제 `_lib/public.ts` 함수로 규제 표에 바로 쓴다. `settings_toggles` 에는 쓰지 않는다.
   품목 켜기 → `setRegulationItemAlerts`, 추가 → `previewRegulationItem`·`addRegulationItem`, 빼기 → `removeRegulationItem`, 찾기 → `searchRegulationItemCandidates`·`searchRegulationHs6`.
   저장한 뒤 `refresh()` 로 지금 화면을 새로 그린다. 규제 탭에서 바꾼 것과 환경설정에서 바꾼 것은 같은 값이다.
+  규제 갈래가 실패하면 팝업에는 한국어 한 문장만("저장하지 못했어요. 잠시 뒤 다시 해 주세요." 등, `actions.ts failedRegulation`), 오류 원문은 서버 로그에만(2026-12-11, 규제 111단계).
+  뉴스·입찰 갈래의 `failed()` 는 아직 오류 원문을 팝업에 돌려준다(담당 minji, 같이 고치기를 권함).
 - 각 탭의 지금 값과 다르게 저장한 품목은 '탭과 다름'으로 보인다. 연동하면 그 값으로 바뀔 품목이다.
 
 ## 파일

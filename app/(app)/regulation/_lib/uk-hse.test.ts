@@ -199,3 +199,21 @@ describe("기준 등록·실패·화면 규칙", () => {
     expect(failureKeys({ source: UK_HSE_RUN_SOURCE, startedAt: NOW.toISOString(), success: false, error: "HTTP 503" })).toEqual([{ label: "해외 규제 · 영국 HSE 화학물질 목록(hse.gov.uk)", key: "" }]);
   });
 });
+
+describe("111단계: 06:30 시간 상한", () => {
+  it("상한을 넘으면 저장하지 않고 실패로 남기며 상태를 넘기지 않는다(다음 날 다시)", async () => {
+    const prev = await stateOf(ALL());
+    const changed = ALL({}, { footer: "2026-12-10" }); // 상한이 없으면 줄 1개가 생기는 화면(위 시험)
+    const { db, inserted } = fakeDb({ runs: [{ success: true, note: hseNoteWithState("매일", prev), started_at: "2026-12-09T21:30:00Z" }] });
+    const notes: { success: boolean; error?: string; note: string }[] = [];
+    const r = await runHseCheck({ db, adapter: createHseSample(changed), items: ITEMS, dryRun: false, now: NOW, timeLimitMs: -1, log: () => {}, record: async (x) => void notes.push(x) });
+    expect(inserted).toEqual([]);
+    expect(r.errors).toContain("시간 초과(출처 상한 0초), 다음 날 다시");
+    expect(notes[0].success).toBe(false);
+    expect(hseStateFromNote(notes[0].note)).toBeNull();
+  });
+  it("상한 안이면 예전과 같다", async () => {
+    const { notes } = await run(ALL(), null);
+    expect(notes[0].success).toBe(true);
+  });
+});

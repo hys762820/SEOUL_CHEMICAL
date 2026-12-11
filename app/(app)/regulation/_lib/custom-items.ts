@@ -278,7 +278,11 @@ export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: s
   if (p.revive) {
     let { error } = await db.from(CUSTOM_ITEMS_TABLE).update({ ...row, ...names }).eq("item_no", p.revive.itemNo).eq("is_active", false);
     if (error && isMissingColumn(error)) ({ error } = await db.from(CUSTOM_ITEMS_TABLE).update(row).eq("item_no", p.revive.itemNo).eq("is_active", false));
-    if (error) return { ok: false, error: `품목 저장 실패: ${error.message}` };
+    if (error) {
+      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
+      console.error("[규제] 품목 관리:", error.message);
+      return { ok: false, error: `품목을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.` };
+    }
     itemNo = p.revive.itemNo;
   } else {
     const insert = (cols: Record<string, unknown>) => db.from(CUSTOM_ITEMS_TABLE).insert({ ...row, ...cols, created_by: user }).select("item_no").single();
@@ -306,13 +310,21 @@ export async function saveNewItem(db: SupabaseClient, raw: NewItemInput, user: s
     const { error } = await db
       .from("regulation_customs_requirements")
       .upsert(customsRows, { onConflict: "hs_code,law_code,agency_code,document_name" });
-    if (error) return { ok: false, error: `품목은 저장했지만 세관장확인 기준 저장에 실패했습니다: ${error.message}` };
+    if (error) {
+      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
+      console.error("[규제] 품목 관리:", error.message);
+      return { ok: false, error: `품목은 저장했지만 세관장확인 기준을 저장하지 못했어요. 다음 매일 확인에서 다시 맞춥니다.` };
+    }
   }
   const facts = factsFromChem(chem, buildCasLookup([{ no: itemNo, nameKo: p.input.nameKo, cas: p.input.cas }]));
   const chemRows = facts.map((f) => ({ ...f.row, last_seen_at: now, is_active: true }));
   if (chemRows.length > 0) {
     const { error } = await db.from("regulation_chem_facts").upsert(chemRows, { onConflict: "cas,source,category" });
-    if (error) return { ok: false, error: `품목은 저장했지만 ${CHEM_SOURCES_SHORT} 기준 저장에 실패했습니다: ${error.message}` };
+    if (error) {
+      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
+      console.error("[규제] 품목 관리:", error.message);
+      return { ok: false, error: `품목은 저장했지만 ${CHEM_SOURCES_SHORT} 기준을 저장하지 못했어요. 다음 매일 확인에서 다시 맞춥니다.` };
+    }
   }
 
   // 3) 기록
@@ -347,17 +359,29 @@ export async function removeItem(db: SupabaseClient, itemNo: number, user: strin
     .from(CUSTOM_ITEMS_TABLE)
     .update({ is_active: false, updated_at: new Date().toISOString() })
     .eq("item_no", itemNo);
-  if (error) return { ok: false, error: `빼기 실패: ${error.message}` };
+  if (error) {
+    // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
+    console.error("[규제] 품목 관리:", error.message);
+    return { ok: false, error: `빼지 못했어요. 잠시 뒤 다시 해 주세요.` };
+  }
 
   // 지금 기준 줄 끄기(다른 품목이 쓰는 코드·CAS는 그대로). 변경 내역은 지우지 않는다.
   const codesOff = myCodes.filter((c) => !otherCodes.has(c));
   if (codesOff.length > 0) {
     const { error: e1 } = await db.from("regulation_customs_requirements").update({ is_active: false }).in("hs_code", codesOff).eq("is_active", true);
-    if (e1) return { ok: false, error: `품목은 뺐지만 세관장확인 기준 정리에 실패했습니다: ${e1.message}` };
+    if (e1) {
+      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
+      console.error("[규제] 품목 관리:", e1.message);
+      return { ok: false, error: `품목은 뺐지만 세관장확인 기준을 정리하지 못했어요. 잠시 뒤 다시 해 주세요.` };
+    }
   }
   if (!otherCas.has(me.cas)) {
     const { error: e2 } = await db.from("regulation_chem_facts").update({ is_active: false }).eq("cas", me.cas).eq("is_active", true);
-    if (e2) return { ok: false, error: `품목은 뺐지만 ${CHEM_SOURCES_SHORT} 기준 정리에 실패했습니다: ${e2.message}` };
+    if (e2) {
+      // 111단계: 원문(Supabase 영어)은 서버 로그에만, 화면에는 한국어 한 문장
+      console.error("[규제] 품목 관리:", e2.message);
+      return { ok: false, error: `품목은 뺐지만 ${CHEM_SOURCES_SHORT} 기준을 정리하지 못했어요. 잠시 뒤 다시 해 주세요.` };
+    }
   }
   await writeLog({ db, user }, itemNo, "품목 빼기", `${me.nameKo} (CAS ${me.cas})`, "뺌");
   return { ok: true, message: `뺐습니다: ${itemNo}. ${me.nameKo}. 변경 내역 기록은 그대로 남습니다.` };
