@@ -192,7 +192,7 @@ export function CardSkeleton({ icon, title, className = "" }: { icon: IconName; 
 /** 카드 안 "불러오지 못함" */
 export function LoadFailed({ children }: { children: React.ReactNode }) {
   return (
-    <p role="alert" className="rounded-card border border-[#f4cccc] bg-[#fdf3f3] px-3 py-2.5 text-body font-semibold text-[#b02a2a]">
+    <p role="alert" className="rounded-card border border-red-200 bg-red-50 px-3 py-2.5 text-body font-semibold text-red-700">
       {children}
     </p>
   );
@@ -208,7 +208,7 @@ export function Empty({ children, className = "text-center" }: { children: React
 // 색은 뜻이 있을 때만 글자색으로 쓴다(긴급 · 마감 임박 · 실패 · 미전달). 알약 · 바탕 상자는 쓰지 않는다.
 
 export const TONE = {
-  bad: "text-[#d0352b]",
+  bad: "text-red-700",
   warn: "text-[#b86200]",
   good: "text-[#1f8a4c]",
   accent: "text-brand-sky",

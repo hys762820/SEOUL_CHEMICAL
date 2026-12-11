@@ -21,7 +21,7 @@ const smallInputClass =
 const CHIP_COLOR: Record<KeywordKind, string> = {
   en_term: "border-[#c9d9fa] bg-[#ebf2fe] text-[#1e4fb8]",
   ko_query: "border-[#c3e6cf] bg-[#e9f7ee] text-[#1e7a3e]",
-  ko_exclude: "border-[#f4cccc] bg-[#fdeeee] text-[#b02a2a]",
+  ko_exclude: "border-red-200 bg-red-50 text-red-700",
   hs_code: "border-[#dcd2f7] bg-[#f3effd] text-[#5a3fc0]",
 };
 

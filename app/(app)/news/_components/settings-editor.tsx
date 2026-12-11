@@ -62,7 +62,7 @@ function ResultNote({ result, sticky = false }: { result: ActionResult | null; s
     <p
       role="status"
       className={`rounded-md px-3 py-2 text-body ${sticky ? "sticky bottom-3 z-10 mt-3 shadow-md" : "mb-3"} ${
-        result.ok ? "bg-[#eaf5ee] text-[#1f7a43]" : "border border-[#f0b4b4] bg-[#fdeeee] text-[#a11d1d]"
+        result.ok ? "bg-[#eaf5ee] text-[#1f7a43]" : "border border-red-200 bg-red-50 text-red-700"
       }`}
     >
       {result.message}
@@ -249,7 +249,7 @@ function ProductRow(props: {
                 type="button"
                 onClick={props.onDelete}
                 disabled={pending}
-                className="ml-1 cursor-pointer text-sub font-semibold text-muted hover:text-[#c62828]"
+                className="ml-1 cursor-pointer text-sub font-semibold text-muted hover:text-red-700"
               >
                 지우기
               </button>
@@ -352,7 +352,7 @@ function TermEditor(props: {
               disabled={props.pending}
               onClick={() => props.onRemove(w)}
               aria-label={`${w} 빼기`}
-              className="cursor-pointer text-body leading-none hover:text-[#c62828]"
+              className="cursor-pointer text-body leading-none hover:text-red-700"
             >
               ×
             </button>
@@ -463,7 +463,7 @@ function ExcludeBox(props: {
               disabled={props.pending}
               onClick={() => props.onRemove(w.id)}
               aria-label={`${w.word} 빼기`}
-              className="cursor-pointer text-body leading-none hover:text-[#c62828]"
+              className="cursor-pointer text-body leading-none hover:text-red-700"
             >
               ×
             </button>

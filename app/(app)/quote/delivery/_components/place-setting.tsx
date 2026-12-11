@@ -73,7 +73,7 @@ export function PlaceSettingRow() {
       <span className="text-sub text-muted">
         켜고 끄기는 기사님 카드마다. <b>켜기 전에 기사님 위치 동의를 받으세요.</b>
       </span>
-      {msg && <span className={`text-body font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-[#b42318]"}`}>{msg.text}</span>}
+      {msg && <span className={`text-body font-semibold ${msg.ok ? "text-[#1e7a3c]" : "text-red-700"}`}>{msg.text}</span>}
     </div>
   );
 }

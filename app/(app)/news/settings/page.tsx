@@ -80,7 +80,7 @@ async function Screen() {
   return (
     <>
       {settingsBroken && (
-        <p className="mb-4 rounded-md border border-[#f0b4b4] bg-[#fdeeee] px-3 py-2 text-body text-[#8a1f1f]">
+        <p className="mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body text-red-700">
           설정을 불러오지 못했습니다. 지금은 기본 규칙으로 수집하며, 화면에서 바꾼 내용이 저장되지 않을 수 있습니다. 잠시 뒤 다시 열어 보고, 계속되면 사이트 관리자에게 알려 주세요.
         </p>
       )}

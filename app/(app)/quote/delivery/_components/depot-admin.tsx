@@ -96,7 +96,7 @@ export function DepotAdmin({ onChanged, startAdding }: { onChanged?: () => void;
         </button>
       </h2>
       {note && <p className="mb-2 text-body font-semibold text-[#1e7a3c]">{note}</p>}
-      {error && <p className="mb-2 text-body font-semibold text-[#b42318]">{error}</p>}
+      {error && <p className="mb-2 text-body font-semibold text-red-700">{error}</p>}
       {!list ? (
         <p className="text-body text-muted">불러오는 중…</p>
       ) : (

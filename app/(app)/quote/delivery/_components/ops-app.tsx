@@ -112,7 +112,7 @@ export function OpsApp({ today }: { today: string }) {
         ) : (
           <ul className="flex flex-col gap-1.5">
             {alerts.map((a) => (
-              <li key={a.title} className={`flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-body ${a.level === "red" ? "border border-[#f3b4b4] bg-[#fdecec] text-[#8f1d1d]" : "border border-[#f0d9a8] bg-[#fff8e8] text-[#7a5200]"}`}>
+              <li key={a.title} className={`flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-body ${a.level === "red" ? "border border-red-200 bg-red-50 text-red-700" : "border border-[#f0d9a8] bg-[#fff8e8] text-[#7a5200]"}`}>
                 <b>{a.title}</b>
                 <span>{a.detail}</span>
                 {a.action && (
@@ -138,7 +138,7 @@ export function OpsApp({ today }: { today: string }) {
                 const st = billing[s.id] ?? {};
                 const paid = s.billing === "구독" || s.billing === "후불 종량제";
                 return (
-                  <article key={s.id} className={`rounded-card border px-3 py-2.5 ${h?.status === "charge" || h?.status === "pay" ? "border-[#d92d20] bg-[#fff5f5]" : "border-line"}`}>
+                  <article key={s.id} className={`rounded-card border px-3 py-2.5 ${h?.status === "charge" || h?.status === "pay" ? "border-red-700 bg-red-50" : "border-line"}`}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <b className="text-body text-ink">{s.name}</b>
                       <span className={BILLING_CLS[s.billing]}>{s.billing}</span>
@@ -150,7 +150,7 @@ export function OpsApp({ today }: { today: string }) {
                       {s.price}
                       {s.note && <span className="text-[#8a5a00]"> · {s.note}</span>}
                     </div>
-                    {h && h.status !== "ok" && h.status !== "skip" && <div className="mt-0.5 text-body text-[#b42318]">{h.detail}</div>}
+                    {h && h.status !== "ok" && h.status !== "skip" && <div className="mt-0.5 text-body text-red-700">{h.detail}</div>}
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-sub text-muted">
                       <a href={s.payUrl} target="_blank" rel="noopener noreferrer" className={btn.secondary}>
                         {s.billing === "선불 충전" || s.prepaid ? "충전·결제 사이트" : paid ? "결제 관리 사이트" : "API 콘솔"} ↗

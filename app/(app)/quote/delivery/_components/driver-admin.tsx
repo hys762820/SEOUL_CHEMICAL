@@ -83,7 +83,7 @@ export function DriverAdmin() {
         </button>
       </h2>
       <PlaceSettingRow />
-      {error && <p className="mb-2 rounded-md border border-[#f3b4b4] bg-[#fdecec] px-3 py-2 text-body text-[#8f1d1d]">{error}</p>}
+      {error && <p className="mb-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body text-red-700">{error}</p>}
       {!rows && !error && <p className="text-body text-muted">기사 목록을 불러오는 중…</p>}
       {rows?.length === 0 && <p className="text-body text-muted">아직 등록한 기사가 없습니다. [+ 기사 추가]를 누르세요.</p>}
 

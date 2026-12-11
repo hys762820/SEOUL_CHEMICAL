@@ -553,11 +553,11 @@ table.hist{width:100%;border-collapse:collapse;font-size:var(--text-body)}
 .hist tr.cx td b{color:var(--faint);text-decoration:line-through}
 .hist .act{white-space:nowrap}
 .chtag{display:inline-block;font-size:var(--text-sub);font-weight:600;background:var(--line2);color:var(--ink2);border-radius:5px;padding:1px 7px;margin-right:4px}
-.failtxt{font-size:var(--text-body);color:#B4321F;font-weight:600;margin-left:4px}
+.failtxt{font-size:var(--text-body);color:var(--color-red-700);font-weight:600;margin-left:4px}
 .mut2{font-size:var(--text-sub);color:var(--muted)}
 .mini{height:28px;padding:0 10px;border:1px solid var(--line);border-radius:7px;font-size:var(--text-body);font-weight:600;color:var(--ink2);background:#fff;margin-left:4px}
 .mini:hover{background:var(--line2)}
-.mini.danger{color:#B4321F}
+.mini.danger{color:var(--color-red-700)}
 .hpager{display:flex;justify-content:space-between;align-items:center;margin-top:14px;font-size:var(--text-sub);color:var(--muted);flex-wrap:wrap;gap:10px}
 .hpager div{display:flex;gap:4px}
 .pg{min-width:30px;height:30px;border-radius:8px;font-size:var(--text-body);font-weight:600;color:var(--ink2);border:1px solid transparent}
@@ -588,7 +588,7 @@ table.hist{width:100%;border-collapse:collapse;font-size:var(--text-body)}
 .hint{font-size:var(--text-body);border-radius:9px;padding:8px 11px}
 .h-info{background:var(--line2);color:var(--ink2)}
 .h-warn{background:var(--amber-soft);color:var(--amber)}
-.h-err{background:#FDECEA;color:#B4321F;font-weight:600}
+.h-err{background:var(--color-red-50);color:var(--color-red-700);font-weight:600}
 .h-ok{background:var(--green-soft);color:var(--green);font-weight:600}
 @media (max-width:900px){.hstats{grid-template-columns:repeat(2,1fr)}.mhead{grid-template-columns:1fr}}
 
@@ -660,7 +660,7 @@ table.hist{width:100%;border-collapse:collapse;font-size:var(--text-body)}
 .uc small{display:block;color:var(--muted);font-size:var(--text-sub)}
 .ufax{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--ink2)}
 .ulast{font-size:var(--text-tag);font-weight:600;border-radius:5px;padding:2px 6px;justify-self:start;white-space:nowrap}
-.u-ok{color:var(--green);background:var(--green-soft)}.u-fail{color:#B4321F;background:#FDECEA}.u-new{color:var(--violet);background:var(--violet-soft)}
+.u-ok{color:var(--green);background:var(--green-soft)}.u-fail{color:var(--color-red-700);background:var(--color-red-50)}.u-new{color:var(--violet);background:var(--violet-soft)}
 .tag-ord{font-size:var(--text-tag);font-weight:600;color:var(--amber);white-space:nowrap}
 .chk{width:18px;height:18px;border-radius:5px;border:1.5px solid #B8C3D1;background:#fff;display:grid;place-items:center}
 .chk.on{background:var(--blue);border-color:var(--blue)}
@@ -694,7 +694,7 @@ table.hist{width:100%;border-collapse:collapse;font-size:var(--text-body)}
 .wxbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .wxbar .note{display:inline-flex;gap:8px;align-items:center;font-size:var(--text-body);border-radius:10px;padding:7px 12px;border:1px solid;line-height:1.4}
 .wxbar .note.warn{background:var(--amber-soft);color:var(--amber);border-color:#F3DDB0}
-.wxbar .note.err{background:#FDECEA;color:#B4321F;border-color:#F5C6C0}
+.wxbar .note.err{background:var(--color-red-50);color:var(--color-red-700);border-color:var(--color-red-200)}
 .wxbar .note.info{background:var(--line2);color:var(--ink2);border-color:var(--line)}
 .wbadge{display:inline-flex;align-self:flex-start;align-items:center;gap:4px;font-size:var(--text-tag);font-weight:700;padding:2px 8px;border-radius:999px;background:var(--lv3);color:#fff;white-space:nowrap}
 .wbadge.watch{background:var(--lv3)}
@@ -972,7 +972,7 @@ section>.card.setm .set-body{min-height:0}
 .bd-card>.bundle .bd-h{padding-top:18px}
 /* 수신처 보기 탭: 보낼 알림 대상 수 (3안 빨간 숫자 점, 보낼 곳이 있을 때만) */
 .seg button.dw-tab{position:relative}
-.dw-tab-n{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#E5484D;color:#fff;font-style:normal;font-size:var(--text-tag);font-weight:700;line-height:19px;text-align:center;box-shadow:0 0 0 2px #fff;pointer-events:none}
+.dw-tab-n{position:absolute;top:-7px;right:-7px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--color-red-700);color:#fff;font-style:normal;font-size:var(--text-tag);font-weight:700;line-height:19px;text-align:center;box-shadow:0 0 0 2px #fff;pointer-events:none}
 /* 발송 승인 창 C안: 창 양옆 둥근 화살표 + 제목 옆 점 (초록 = 승인 완료, 긴 점 = 지금) */
 .mnav{position:relative;width:100%;max-width:440px;justify-self:center;align-self:center}
 .mnav>.modal{max-width:none}
@@ -1000,7 +1000,7 @@ section>.card.setm .set-body{min-height:0}
 /* 내부 알림 종 버튼 4안: '로그인 생략 중' 바로 옆(10px)에 노란 종 하나. 빨간 숫자 = 승인 필요, 회색 숫자 = 전체 */
 .apop-bell{right:130px;width:40px;height:40px;padding:0;gap:0;justify-content:center;border-radius:50%;background:none;box-shadow:none}
 .apop-bell:hover{background:#eef2f8} /* 2026-12-09 남색 선 종에 맞춤(예전 #FFF7DE) */
-.apop-bell .apop-need{position:absolute;top:4px;right:3px;margin:0;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:#E5484D;color:#fff;font-size:var(--text-tag);font-weight:700;line-height:14px;text-align:center;box-shadow:0 0 0 1.5px #fff} /* 2026-12-09 숫자 작게 · 종 오른쪽 위 어깨에 붙여(흰 테두리로 종과 구분). 기상 담당 허락 받은 종 변경, minji */
+.apop-bell .apop-need{position:absolute;top:4px;right:3px;margin:0;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--color-red-700);color:#fff;font-size:var(--text-tag);font-weight:700;line-height:14px;text-align:center;box-shadow:0 0 0 1.5px #fff} /* 2026-12-09 숫자 작게 · 종 오른쪽 위 어깨에 붙여(흰 테두리로 종과 구분). 기상 담당 허락 받은 종 변경, minji */
 .apop-bell .apop-tot{position:absolute;bottom:-3px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#EEF1F5;color:#6B7A8D;font-size:var(--text-tag);font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff}
 /* ───── 강설 예보 지도 (2026-12-05): 확대·축소·이동 · 칸 비율 맞춤 · 섬 상자 · 바다 색 · 눈 내리기 · 카드 높이 ───── */
 /* 바다(연한 하늘색). 지도 그림은 칸을 가득 채우고, 보이는 범위(viewBox)를 칸 비율에 맞춰 바꾼다 */
@@ -1109,10 +1109,10 @@ section>.card.setm .set-body{min-height:0}
 .umenu button:hover:not(:disabled){background:var(--line2)}
 .umenu button:disabled{opacity:.45;cursor:default}
 .umenu-sep{height:1px;background:var(--line2);margin:4px 0}
-.umenu .umenu-del{color:#D93D3D;font-weight:700}
-.umenu .umenu-del:hover:not(:disabled){background:#FFF5F5}
-.umenu .umenu-del.ask{background:#D93D3D;color:#fff}
-.umenu .umenu-del.ask:hover{background:#C53030}
+.umenu .umenu-del{color:var(--color-red-700);font-weight:700}
+.umenu .umenu-del:hover:not(:disabled){background:var(--color-red-50)}
+.umenu .umenu-del.ask{background:var(--color-red-700);color:#fff}
+.umenu .umenu-del.ask:hover{background:var(--color-red-800)}
 .umenu-note{font-size:var(--text-sub);color:var(--muted);padding:6px 10px 4px;line-height:1.45}
 .umenu.up{top:auto;bottom:calc(100% + 6px)}
 /* 메뉴가 열린 동안은 시·군·구 상자(.dist의 overflow:hidden)가 메뉴를 자르지 않게 */
@@ -1135,7 +1135,7 @@ section>.card.setm .set-body{min-height:0}
 .modal .sigs-vals .sv b{color:#0E1A2B}
 .modal .sigs-vals .sv em{font-style:normal;font-weight:700;color:#2463C8}
 .modal .sigs-vals .sv em.sv-sd{color:var(--muted);font-weight:600}
-.modal .sigs-vals .sv i{font-style:normal;color:#fff;background:#D93D3D;border-radius:5px;padding:0 5px;font-size:var(--text-tag);font-weight:700}
+.modal .sigs-vals .sv i{font-style:normal;color:#fff;background:var(--color-red-700);border-radius:5px;padding:0 5px;font-size:var(--text-tag);font-weight:700}
 /* 묶음 발송 승인 창 — 채널별 단계 승인 (2026-12-07, approve-flow.tsx) */
 .modal.af .af-flow{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 16px;border-bottom:1px solid #DCE2EA}
 .modal.af .af-flow span{text-align:center;padding:8px 0 9px;font-size:var(--text-body);font-weight:600;color:#8A97A8;border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
@@ -1167,13 +1167,13 @@ section>.card.setm .set-body{min-height:0}
 .modal.af .af-r .nm small{display:block;color:#8A97A8;font-weight:600;font-size:var(--text-sub)}
 .modal.af .af-r .no{font-family:ui-monospace,Consolas,monospace;font-size:var(--text-body);color:#0E1A2B;overflow-wrap:anywhere}
 .modal.af .af-r .ok{color:#1E8A4C;font-weight:700;font-size:var(--text-body)}
-.modal.af .af-r .fix{color:#D93D3D;font-weight:700;font-size:var(--text-body);background:none;border:0;padding:0;text-align:left;cursor:pointer;font-family:inherit}
+.modal.af .af-r .fix{color:var(--color-red-700);font-weight:700;font-size:var(--text-body);background:none;border:0;padding:0;text-align:left;cursor:pointer;font-family:inherit}
 .modal.af .af-r.off{background:#FFF8F8}
-.modal.af .af-r.off .no{color:#D93D3D}
+.modal.af .af-r.off .no{color:var(--color-red-700)}
 .modal.af .af-r.warn{background:#FFFBEF}
 .modal.af .af-sum{margin-top:10px;font-size:var(--text-body);color:#34445A;background:#F6F8FA;border-radius:10px;padding:9px 12px}
 .modal.af .af-sum b{color:#0E1A2B}
-.modal.af .af-sum b.red{color:#D93D3D}
+.modal.af .af-sum b.red{color:var(--color-red-700)}
 .modal.af .af-tabs{display:flex;flex-wrap:wrap;gap:6px}
 .modal.af .af-tabs button{padding:5px 10px;border-radius:8px;border:1px solid var(--line);font:inherit;font-size:var(--text-body);font-weight:700;color:#34445A;background:#fff;cursor:pointer}
 .modal.af .af-tabs button.on{border-color:#2463C8;background:#EAF1FC;color:#2463C8}
@@ -1261,9 +1261,9 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 /* 지역별 강설 예보 막대표: 특보를 '대설경보 / 대설주의보'로 적으면서 값 칸을 넓힘 (2026-12-08) */
 .rc-card .rk-row,#tiles~* .rk-row,.wx-main .rk-row{grid-template-columns:16px 38px minmax(60px,1fr) 78px 50px 20px}
 /* 지역 이름 옆 빨간 (알림 대상 수) (2026-12-09). 한 곳이라도 있으면 이름 칸을 넓힌다(경기(108)까지 한 줄) */
-.rb-cnt{color:#D92D20;font-weight:700;font-size:var(--text-body);margin-left:1px}
+.rb-cnt{color:var(--color-red-700);font-weight:700;font-size:var(--text-body);margin-left:1px}
 /* 타일형: 이름 옆 빨간 알약(봉투 + 알림 대상 수) (2026-12-09) */
-.tile .t-cnt{display:inline-flex;align-items:center;gap:3px;margin-left:6px;vertical-align:2px;background:#E5372B;color:#fff;border-radius:999px;padding:1px 7px 1px 5px;font-size:var(--text-sub);font-weight:700}
+.tile .t-cnt{display:inline-flex;align-items:center;gap:3px;margin-left:6px;vertical-align:2px;background:var(--color-red-700);color:#fff;border-radius:999px;padding:1px 7px 1px 5px;font-size:var(--text-sub);font-weight:700}
 .tile .t-cnt svg{width:12px;height:12px;flex:none}
 .rc-card .rk-list.has-n .rk-row,.wx-main .rk-list.has-n .rk-row{grid-template-columns:16px 80px minmax(50px,1fr) 78px 50px 20px}
 .wx-main .rk-row.l3 .rb-v{font-size:var(--text-body)}
@@ -1463,7 +1463,7 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .modal.af .af-jpg .btn{background:#fff;white-space:nowrap;height:32px}
 .wx .modal.af .af-jpg .af-jpg-all{text-decoration:underline;text-underline-offset:3px;font-weight:600}
 .wx .modal.af .af-jpg .af-jpg-all:disabled{opacity:.5;cursor:default}
-.wx .modal.af .af-jpg-err{margin-top:6px;font-size:var(--text-body);color:#B42318}
+.wx .modal.af .af-jpg-err{margin-top:6px;font-size:var(--text-body);color:var(--color-red-700)}
 #afJpgSrc .pg{margin-bottom:24px;width:max-content}
 #afJpgSrc .mailwin{width:640px}
 /* 승인 창 '포함한 시·군·구' 01안 (2026-12-10): 묶음 × 특보 줄 제목 + 시·군·구 이름 쉼표로 */

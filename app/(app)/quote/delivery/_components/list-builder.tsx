@@ -234,7 +234,7 @@ export function ListBuilder({
             aria-pressed={urgentOnly}
             onClick={() => setUrgentOnly((v) => !v)}
             className={`h-8 shrink-0 cursor-pointer rounded-md border px-3 text-body font-semibold ${
-              urgentOnly ? "border-[#b42318] bg-[#fef3f2] text-[#b42318]" : "border-line bg-white text-muted hover:bg-canvas"
+              urgentOnly ? "border-red-700 bg-red-50 text-red-700" : "border-line bg-white text-muted hover:bg-canvas"
             }`}
           >
             긴급만
@@ -441,7 +441,7 @@ export function ListBuilder({
                       ) : (
                         <button
                           type="button"
-                          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-sub text-muted hover:bg-[#fdecec] hover:text-[#b42318]"
+                          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-sub text-muted hover:bg-red-50 hover:text-red-700"
                           onClick={() => onRemove([s])}
                           aria-label={`${s.apartment} 빼기`}
                           title="빼기 (대기 목록으로)"
@@ -506,7 +506,7 @@ function OrderDate({ u, onDark }: { u: Urgency | null; onDark?: boolean }) {
   const day = formatDate(u.baseDate);
   const ago = u.days > 365 ? " · 1년 넘음" : u.days > 0 ? ` · ${u.days}일 전` : u.days === 0 ? " · 오늘" : "";
   return (
-    <span className={`shrink-0 text-body tabular-nums ${onDark ? (u.urgent ? "font-semibold text-[#ffb4ab]" : "text-white/85") : u.urgent ? "font-semibold text-[#b42318]" : "text-muted"}`} title={`${u.basis} ${u.baseDate}`}>
+    <span className={`shrink-0 text-body tabular-nums ${onDark ? (u.urgent ? "font-semibold text-[#ffb4ab]" : "text-white/85") : u.urgent ? "font-semibold text-red-700" : "text-muted"}`} title={`${u.basis} ${u.baseDate}`}>
       {u.basis === "발주일" ? "발주" : "접수"} {day}
       {ago}
     </span>

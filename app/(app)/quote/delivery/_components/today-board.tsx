@@ -32,7 +32,7 @@ const ACK_KEY = "delivery-alert-ack";
 /** red 늦음·못 내림·⚠ 알림·보낸 뒤 바뀜 · yellow 확인 필요·시간 지남·자동 완료 · moving 배송 중 · before 출발 전 · done 끝남 */
 type Level = "red" | "yellow" | "moving" | "before" | "done";
 const LEVEL_STYLE: Record<Level, { card: string; bar: string; tag: string; tagCls: string }> = {
-  red: { card: "border-[#f3b4b4] bg-[#fdecec]", bar: "bg-[#e03131]", tag: "문제", tagCls: "bg-[#e03131] text-white" },
+  red: { card: "border-red-200 bg-red-50", bar: "bg-red-700", tag: "문제", tagCls: "bg-red-700 text-white" },
   yellow: { card: "border-[#f5d48a] bg-[#fff8e6]", bar: "bg-[#e0a100]", tag: "확인 필요", tagCls: "bg-[#f5d48a] text-[#5c3d00]" },
   moving: { card: "border-line bg-white", bar: "bg-[#1f7ae0]", tag: "배송 중", tagCls: "bg-[#e7f0fd] text-[#1f5fbf]" },
   before: { card: "border-line bg-white", bar: "bg-[#c5ccd6]", tag: "출발 전", tagCls: "bg-line-soft text-muted" },
@@ -357,7 +357,7 @@ export function TodayBoard({
         <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(
             [
-              { label: "확인 필요", n: warnCount, unit: "명", cls: warnCount ? "border-[#f3b4b4] bg-[#fdecec] text-[#b42318]" : "border-line bg-canvas text-muted" },
+              { label: "확인 필요", n: warnCount, unit: "명", cls: warnCount ? "border-red-200 bg-red-50 text-red-700" : "border-line bg-canvas text-muted" },
               { label: "배송 중", n: groups.filter((g) => g.cur.departedAt != null).length, unit: "명", cls: "border-line bg-canvas text-[#1f5fbf]" },
               { label: "출발 전", n: groups.filter((g) => g.cur.departedAt == null).length, unit: "명", cls: "border-line bg-canvas text-ink" },
             ] as const
@@ -375,17 +375,17 @@ export function TodayBoard({
           </button>
         </div>
       )}
-      {error && <p className="mb-3 text-body font-semibold text-[#b42318]">{error}</p>}
+      {error && <p className="mb-3 text-body font-semibold text-red-700">{error}</p>}
       {/* 도착 위치가 주소와 먼 곳: 화면 가운데 빨간 알림. [확인]을 눌러야 사라진다 (DB 에 남아 다른 컴퓨터에서도 같음) */}
       {(state?.placeAlerts.length ?? 0) > 0 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="alertdialog" aria-modal="true" aria-labelledby="place-title">
-          <div className="w-full max-w-[520px] rounded-2xl border-4 border-[#e03131] bg-white p-6 shadow-2xl">
-            <h2 id="place-title" className="m-0 flex items-center gap-2 text-card font-bold text-[#b42318]">
+          <div className="w-full max-w-[520px] rounded-2xl border-4 border-red-700 bg-white p-6 shadow-2xl">
+            <h2 id="place-title" className="m-0 flex items-center gap-2 text-card font-bold text-red-700">
               도착 위치가 주소와 다릅니다
             </h2>
             <ul className="mt-4 mb-0 max-h-[50vh] list-none space-y-2 overflow-auto p-0">
               {state!.placeAlerts.map((a) => (
-                <li key={a.id} className="flex items-center gap-3 rounded-xl bg-[#fdecec] px-4 py-3">
+                <li key={a.id} className="flex items-center gap-3 rounded-xl bg-red-50 px-4 py-3">
                   <div className="min-w-0 flex-1 text-body text-[#7f1d1d]">
                     <p className="m-0">
                       <b className="text-card">{a.driver}</b> 기사님 · <b>{a.apt}</b>
@@ -419,7 +419,7 @@ export function TodayBoard({
           {changedByDriver.map((a) => (
             <p key={a.id} className="m-0 flex flex-wrap items-center gap-2 py-0.5">
               <b className="text-[#9a3412]">{t(a.at)}</b>
-              <span className={a.text.includes("약속 놓칠 수 있음") ? "font-bold text-[#b42318]" : "font-semibold text-ink"}>{a.text}</span>
+              <span className={a.text.includes("약속 놓칠 수 있음") ? "font-bold text-red-700" : "font-semibold text-ink"}>{a.text}</span>
               <button type="button" className={`${btn.small} ml-auto`} onClick={() => ackIds([a.id])}>
                 확인
               </button>
@@ -494,7 +494,7 @@ export function TodayBoard({
                   const on = a.level === "warn" && !acked.includes(a.id);
                   const who = links.find((l) => l.token === a.token)?.driver;
                   return (
-                    <div key={a.id} className={`border-b border-dashed border-line-soft py-1.5 text-body ${on ? "font-semibold text-[#b42318]" : "text-ink"}`}>
+                    <div key={a.id} className={`border-b border-dashed border-line-soft py-1.5 text-body ${on ? "font-semibold text-red-700" : "text-ink"}`}>
                       <b className="mr-1.5 tabular-nums text-brand-navy">{t(a.at)}</b>
                       {who && <span className="mr-1 text-muted">{who}</span>}
                       {a.text}
@@ -517,7 +517,7 @@ const CHIP: Record<Dot, string> = {
   here: "border-[#1f7ae0] bg-[#1f7ae0] text-white",
   moving: "border-[#1f7ae0] bg-white text-[#1f7ae0] ring-2 ring-[#1f7ae0]/25",
   left: "border-line bg-white text-ink",
-  failed: "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]",
+  failed: "border-red-200 bg-red-50 text-red-700",
   skipped: "border-line bg-canvas text-faint line-through",
 };
 const CHIP_TAG: Record<Dot, string> = { done: "✓", here: "도착", moving: "가는 중", left: "", failed: "못 내림", skipped: "빠짐" };
@@ -558,7 +558,7 @@ function DriverRow({
   const [allTrips, setAllTrips] = useState(false);
   const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "보낸 뒤 운행 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `알림 ${g.warn}건`) : null;
   // 문제 있는 기사는 테두리를 굵게 (빨강 · 노랑)
-  const frame = g.level === "red" ? "border-2 border-[#e03131]" : g.level === "yellow" ? "border-2 border-[#e0a100]" : "border border-line";
+  const frame = g.level === "red" ? "border-2 border-red-700" : g.level === "yellow" ? "border-2 border-[#e0a100]" : "border border-line";
   return (
     <div className={`shrink-0 rounded-xl bg-white shadow-sm ${frame}`} style={{ borderLeft: `5px solid ${color}` }}>
       {/* 머리줄 한 줄: 이름 · 톤 · 상태 | 출발 → 복귀 (접으면 갈 곳) | 지금 어디 */}
@@ -610,7 +610,7 @@ function DriverRow({
         )}
         {/* 문제 있을 때만 오른쪽 빨간 글자 */}
         {problem && (
-          <span className="ml-auto min-w-0 truncate text-right text-body font-bold text-[#b42318]" title={g.line.status.kind === "overdue" ? g.line.where : undefined}>
+          <span className="ml-auto min-w-0 truncate text-right text-body font-bold text-red-700" title={g.line.status.kind === "overdue" ? g.line.where : undefined}>
             {g.line.status.kind === "overdue" ? g.line.where : problem}
           </span>
         )}
@@ -622,7 +622,7 @@ function DriverRow({
             {g.phone && <span className="font-semibold text-ink tabular-nums">{g.phone}</span>}
             {!g.cur.hasPhone && <span className="text-body text-[#8a5a00]">휴대폰 없음 · 확인 없이 열리는 링크</span>}
             {g.changed && (
-              <span className="font-semibold text-[#b42318]">
+              <span className="font-semibold text-red-700">
                 보낸 뒤 운행이 바뀜 · {g.cur.departedAt ? "바뀐 곳만 [⋯] → [빼기]" : "배차 화면 [확정 목록]에서 [기사님 화면 업데이트]"}
               </span>
             )}
@@ -707,7 +707,7 @@ function RowMenu({ disabled, items }: { disabled: boolean; items: { label: strin
               type="button"
               title={x.title}
               onClick={() => (setOpen(false), x.onClick())}
-              className={`cursor-pointer rounded-md px-2.5 py-1.5 text-left text-body font-semibold hover:bg-canvas ${x.danger ? "text-[#b42318]" : "text-ink"}`}
+              className={`cursor-pointer rounded-md px-2.5 py-1.5 text-left text-body font-semibold hover:bg-canvas ${x.danger ? "text-red-700" : "text-ink"}`}
             >
               {x.label}
             </button>
@@ -806,7 +806,7 @@ function StopsTable({
                 <td className={`${td} whitespace-nowrap`}>
                   <b className="tabular-nums">{open ? t(s.eta) : "-"}</b>
                   {s.promise && (
-                    <div className={`mt-0.5 text-body ${s.promiseLate && open && !s.lateOk ? "font-bold text-[#b42318]" : "text-muted"}`}>
+                    <div className={`mt-0.5 text-body ${s.promiseLate && open && !s.lateOk ? "font-bold text-red-700" : "text-muted"}`}>
                       약속 {s.promise}
                       {s.lateOk ? ` 넘김 · ${s.lateOk}` : s.promiseLate && open ? " 넘김" : ""}
                     </div>
@@ -819,7 +819,7 @@ function StopsTable({
                     {s.status === "done" && ` ${t(s.doneAt)}${s.doneAuto ? " (자동)" : ""}`}
                   </span>
                   {s.failReason && <div className="mt-0.5 text-body text-muted">{cancelled ? "일정 변경으로 뺌" : s.failReason}</div>}
-                  {s.late && <div className="mt-0.5 text-body font-bold text-[#b42318]">{s.late}</div>}
+                  {s.late && <div className="mt-0.5 text-body font-bold text-red-700">{s.late}</div>}
                 </td>
                 {/* 도착지 사진: 도착했거나 끝난 곳만 */}
                 <td className={td}>

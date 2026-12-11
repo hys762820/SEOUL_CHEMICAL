@@ -2656,7 +2656,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
   };
 
   // 날짜 메뉴 안의 작은 상태 글자
-  const chipTone: Partial<Record<DateStatus, string>> = { past: "text-[#b42318]", partial: "text-[#8a5a00]", done: "text-[#1e7a3c]" };
+  const chipTone: Partial<Record<DateStatus, string>> = { past: "text-red-700", partial: "text-[#8a5a00]", done: "text-[#1e7a3c]" };
   // 그 날짜가 어디까지 했는지 한 단계만: 목록만 → 배차 계획 중 → 배차 결과 → 확정 n/m곳 → 링크 n/m
   const stageOf = (t: { date: string; count: number; locked: number }): { text: string; tone: string } => {
     const ln = linkDates.find((x) => x.date === t.date);
@@ -2747,7 +2747,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 }
                 const pull = list.some(mustPull);
                 return (
-                  <li key={q} className={`rounded-lg border px-3 py-2 ${where ? "border-[#f3b4b4] bg-[#fdecec]" : "border-line"}`}>
+                  <li key={q} className={`rounded-lg border px-3 py-2 ${where ? "border-red-200 bg-red-50" : "border-line"}`}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <b className="text-ink">{list[0].apartment_name || st?.apartment || q}</b>
                       <span className={pull ? badge.blocked : list[0].kind === "ordered" ? badge.ok : badge.info}>{kindLabel(list[0])}</span>
@@ -2833,7 +2833,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                   <button type="button" className={`${card} border-line bg-white hover:border-brand-navy`} disabled={departed > 0 || sending} onClick={() => void addAndReplan(addAsk)}>
                                         <span className="text-body font-bold text-ink">확정 풀고 다시 짜기</span>
                     <span className="text-sub leading-snug text-muted">넣은 곳까지 합쳐 처음부터 다시 짜요</span>
-                    <span className="mt-auto pt-1 text-sub font-semibold text-[#b42318]">
+                    <span className="mt-auto pt-1 text-sub font-semibold text-red-700">
                       {departed > 0 ? `출발한 운행이 ${departed}개 있어 못 해요` : "기사님께 보낸 일정이 취소돼요"}
                     </span>
                   </button>
@@ -2851,10 +2851,10 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       {popup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="이미 배차된 건이 바뀜">
           <div className="w-full max-w-[560px] rounded-xl bg-white p-5 shadow-xl">
-            <h2 className="mb-3 text-card font-bold text-[#b42318]">이미 배차된 건이 바뀌었습니다</h2>
+            <h2 className="mb-3 text-card font-bold text-red-700">이미 배차된 건이 바뀌었습니다</h2>
             <ul className="flex flex-col gap-2 text-body">
               {popup.rows.map((r) => (
-                <li key={r.quoteNo} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${r.dateMoved && !r.done ? "border-[#f3b4b4] bg-[#fdecec]" : "border-line"}`}>
+                <li key={r.quoteNo} className={`flex items-center gap-2 rounded-lg border px-3 py-2 ${r.dateMoved && !r.done ? "border-red-200 bg-red-50" : "border-line"}`}>
                   <div className="min-w-0 flex-1">
                     <b className="text-ink">{r.apt}</b> <span className="text-muted">· {r.inRoute?.label ?? r.inLock?.label}</span>
                     <div className="text-body text-ink">{r.what}</div>
@@ -2875,7 +2875,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 </li>
               ))}
               {popup.links.map((l) => (
-                <li key={`${l.tripId}-${l.quoteNo}`} className="rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-3 py-2">
+                <li key={`${l.tripId}-${l.quoteNo}`} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
                   <b className="text-ink">{l.apt}</b> <span className="text-muted">· 기사 링크 보냄 ({md(l.date)} {l.driver})</span>
                   <div className="text-body text-ink">기사님 화면은 저절로 바뀌지 않습니다. 배차 결과 위 진행 줄에서 [바뀐 운행 다시 보내기]를 누르세요.</div>
                 </li>
@@ -2918,7 +2918,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                           <span className="min-w-0 flex-1">
                             <b className="text-ink">{x.apt}</b> <span className="text-sub text-muted">{x.driver}</span>
                             <div className="text-body">
-                              약속 {x.promise} → <b className="text-[#b42318]">도착 예정 {fromMinutes(x.arrive)}</b>
+                              약속 {x.promise} → <b className="text-red-700">도착 예정 {fromMinutes(x.arrive)}</b>
                             </div>
                           </span>
                           <TimeWindowPicker
@@ -3017,7 +3017,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
         </div>
       )}
       {(dbState === "off" || dbError) && !modeMoved && (
-        <div className="flex items-center gap-3 rounded-xl border border-[#f3b4b4] bg-[#fdecec] px-5 py-2 text-body font-semibold text-[#8f1d1d]" title={dbError ?? undefined}>
+        <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-2 text-body font-semibold text-red-700" title={dbError ?? undefined}>
           {dbState === "off" ? "DB 연결 안 됨 · 지금 고친 것은 저장 안 됨 (다시 연결되면 자동으로 저장)" : "저장 안 됨 · 5초마다 다시 시도 중"}
           <span className="font-normal">새로고침하거나 창을 닫으면 저장 안 된 것은 사라집니다.</span>
         </div>
@@ -3058,7 +3058,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               <button
                 type="button"
                 className={`cursor-pointer rounded-md px-1.5 py-0.5 text-body font-semibold hover:bg-brand-sky-pale ${
-                  otherTabs.some((d) => d.status === "past") ? "text-[#b42318]" : "text-muted"
+                  otherTabs.some((d) => d.status === "past") ? "text-red-700" : "text-muted"
                 } ${flashDate ? "animate-pulse bg-brand-sky-pale ring-2 ring-brand-sky" : ""}`}
                 onClick={() => setDateMenu((o) => !o)}
                 title={otherTabs.some((d) => d.status === "past") ? "지난 날짜에 남은 곳이 있습니다" : "목록이 있는 다른 날짜"}
@@ -3090,7 +3090,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                         </button>
                         <button
                           type="button"
-                          className="mr-1.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-sub text-faint hover:bg-[#fdecec] hover:text-[#b42318]"
+                          className="mr-1.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-sub text-faint hover:bg-red-50 hover:text-red-700"
                           onClick={() => {
                             const q = d.status === "past" ? `${dayLabel(d.date)}에 남은 ${d.count}곳을 대기 목록으로 돌릴까요?` : `${dayLabel(d.date)} 목록 ${d.count}곳을 비우고 대기 목록으로 돌릴까요?`;
                             if (!window.confirm(q)) return;
@@ -3176,7 +3176,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                     {deliveryDate && (
                       <button
                         type="button"
-                        className="cursor-pointer rounded-lg px-3 py-2 text-left font-semibold text-[#b42318] hover:bg-[#fdecec] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="cursor-pointer rounded-lg px-3 py-2 text-left font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                         disabled={!!busy || !(draftFor === deliveryDate && (draftWho || routed))}
                         onClick={() => {
                           setMoreOpen(false);
@@ -3224,9 +3224,9 @@ ${tripNames} 확정을 풀고 다시 짤까요?
             {busy} {elapsed}
           </p>
         )}
-        {error && <p className="mt-2 text-body font-semibold text-[#b42318]">{error}</p>}
+        {error && <p className="mt-2 text-body font-semibold text-red-700">{error}</p>}
         {lockMissing.length > 0 && !routed && (
-          <div className="mt-2 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-2.5 text-body text-[#8f1d1d]">
+          <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-body text-red-700">
             <b>확정한 운행에 들어 있던 곳이 지금 이 날짜 목록에 없어서 배차 결과를 자동으로 만들지 않았습니다.</b>
             <ul className="mt-1 mb-2 list-disc pl-5">
               {lockMissing.map((x) => (
@@ -3309,8 +3309,8 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 {sheet.dateColumn} {sheet.autoToday + sheet.autoOther}곳 배차 목록에 넣음
               </span>
             )}
-            {sheet.missingColumns.length > 0 && <span className="text-[#b42318]">못 찾은 칸: {sheet.missingColumns.join(", ")}</span>}
-            {geo?.apiError && <span className="text-[#b42318]">{geo.apiError}</span>}
+            {sheet.missingColumns.length > 0 && <span className="text-red-700">못 찾은 칸: {sheet.missingColumns.join(", ")}</span>}
+            {geo?.apiError && <span className="text-red-700">{geo.apiError}</span>}
           </div>
         )}
       </section>
@@ -3340,7 +3340,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
 
           {/* 확정할 때 고정한 출발 시각에 못 나가는 운행 (앞 운행이 늦게 옴): 기사마다 한 줄 */}
           {pinLate.length > 0 && (
-            <div className="flex flex-col gap-1.5 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-2.5 text-body text-[#8f1d1d]">
+            <div className="flex flex-col gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-body text-red-700">
               {[...new Map(pinLate.map((x) => [x.v.truckId ?? x.v.id, x])).values()].map(({ v, planned, can }) => (
                 <div key={v.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>
@@ -3496,7 +3496,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                   // 잘 받았으면 아무것도 안 적는다. 못 받은 구간 · 오류만
                   !travel.failed && !travel.error ? null : <>
                     {travel.failed > 0 && <span className={badge.differ} title="이 구간은 도로 거리를 못 받아 직선 거리로 임시 계산">{travel.failed}구간 임시</span>}
-                    {travel.error && <span className="text-[#b42318]">{travel.error}</span>}
+                    {travel.error && <span className="text-red-700">{travel.error}</span>}
                   </>
                 ) : (
                   <span title="TMAP 키가 없어 직선 거리로 임시 계산 (시간은 × 1.5배로 넉넉하게)">임시 (직선 거리)</span>
@@ -3626,7 +3626,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 </p>
               )}
               {fixes.length > 0 && (
-                <div className="mb-3 flex flex-col gap-1.5 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-2.5 text-body text-[#8f1d1d]">
+                <div className="mb-3 flex flex-col gap-1.5 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-body text-red-700">
                   {fixes.slice(0, 4).map((f) => {
                     const v = routed.find((x) => x.id === f.vid)!;
                     const first = f.late[0];
@@ -3673,7 +3673,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 </p>
               )}
               {unassigned.length > 0 && (
-                <div className="mb-3 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-3 text-body text-[#8f1d1d]">
+                <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-body text-red-700">
                   <b>못 보낸 운행 {unassigned.length}개</b>
                   <ul className="mt-1.5 flex flex-col gap-1">
                     {unassigned.map((u) => (
@@ -3788,7 +3788,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                   </>
                 ) : datedIssueStops.length > 0 ? (
                   <>
-                    {dayLabel(deliveryDate)} 배차 목록 중 <b className="text-[#b42318]">{datedIssueStops.length}곳</b>은 주소를 고쳐야 배차에 들어갑니다.
+                    {dayLabel(deliveryDate)} 배차 목록 중 <b className="text-red-700">{datedIssueStops.length}곳</b>은 주소를 고쳐야 배차에 들어갑니다.
                   </>
                 ) : (
                   <>{dayLabel(deliveryDate)} 배차 목록에는 고칠 곳이 없습니다.</>

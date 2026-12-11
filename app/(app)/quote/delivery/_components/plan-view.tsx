@@ -359,7 +359,7 @@ export function PlanView({
             <span key={r.regionId || "none"} className="inline-flex items-center gap-1.5">
               <span className="size-2 rounded-full" style={{ background: r.color }} />
               <b className="text-ink">{r.name}</b> {r.count}곳 · {formatKg(r.kg)}
-              {r.urgent > 0 && <span className="text-[#b42318]">· 긴급 {r.urgent}</span>}
+              {r.urgent > 0 && <span className="text-red-700">· 긴급 {r.urgent}</span>}
             </span>
           ))}
         </p>
@@ -371,7 +371,7 @@ export function PlanView({
         {fix ? (
           // 지금 켠 기사로는 다 못 가거나 약속에 늦음: 몇 톤 기사가 몇 명 더 필요한지 + 이유. 누구를 켤지는 아래 표에서 담당자가 고른다
           // 순서: 꺼진 기사님 켜기 → 기사님 2번 돌기 → 용달 부르기. 기사를 늘려도 늦는 곳은 배차 결과에서 빨갛게 보이고 담당자가 정한다
-          <div className="mb-4 flex items-center gap-4 rounded-lg border-2 border-[#f3b4b4] bg-[#fdecec] px-4 py-3 text-body text-[#8f1d1d]">
+          <div className="mb-4 flex items-center gap-4 rounded-lg border-2 border-red-200 bg-red-50 px-4 py-3 text-body text-red-700">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="text-body">
               {leftStops.size > 0 ? (
@@ -432,7 +432,7 @@ export function PlanView({
 
         {/* 관공서: 큰 차(25톤) 기사님만 간다. 꼼꼼히 보라고 따로 적는다 */}
         {govStops.size > 0 && (!bigOn.length || fix) && (
-          <div className={`mb-4 rounded-lg border px-4 py-2.5 text-body ${bigOn.length ? "border-line bg-[#f3f6fb] text-ink" : "border-[#f3b4b4] bg-[#fdecec] text-[#8f1d1d]"}`}>
+          <div className={`mb-4 rounded-lg border px-4 py-2.5 text-body ${bigOn.length ? "border-line bg-[#f3f6fb] text-ink" : "border-red-200 bg-red-50 text-red-700"}`}>
             <span className={badge.gov}>관공서</span> <b>{govStops.size}곳</b> ·{" "}
             {bigOn.length ? (
               <>
@@ -447,7 +447,7 @@ export function PlanView({
         {/* 미리보기 결과: 못 가는 곳이 있을 때만 (다 가면 위 파란 줄에 다 있음) */}
         {pv.unassigned.length > 0 && <div
           className={`mb-4 rounded-lg border px-4 py-3 text-body ${
-            !pv.unassigned.length ? "border-[#b7e4c7] bg-[#eefaf2] text-[#1e5a32]" : fix ? "border-line bg-[#f7f8fa] text-ink" : "border-[#f3b4b4] bg-[#fdecec] text-[#8f1d1d]"
+            !pv.unassigned.length ? "border-[#b7e4c7] bg-[#eefaf2] text-[#1e5a32]" : fix ? "border-line bg-[#f7f8fa] text-ink" : "border-red-200 bg-red-50 text-red-700"
           }`}
         >
           오늘 기사 <b>{active.length}명</b>으로 운행 <b>{plan.trips.length - pv.unassigned.length}/{plan.trips.length}개</b> ·{" "}
@@ -782,7 +782,7 @@ export function PlanView({
                           </Fragment>
                         ))}{" "}
                         · {tonLabel(truck.trips.reduce((n, id) => n + (tripById[id]?.loadKg ?? 0), 0) + (lk?.kg ?? 0))} ·{" "}
-                        <span className={workEndOf(truck) > toMinutes(endTime) ? "font-bold text-[#b42318]" : ""}>
+                        <span className={workEndOf(truck) > toMinutes(endTime) ? "font-bold text-red-700" : ""}>
                           배송 끝 {fromMinutes(workEndOf(truck))} · 퇴근
                           {workEndOf(truck) > toMinutes(endTime) ? ` (마감 ${endTime} 넘음)` : ""}
                         </span>
@@ -813,13 +813,13 @@ export function PlanView({
               className="w-full max-w-[520px] rounded-xl bg-white p-6 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <h3 id="warn-title" className="flex items-center gap-2 text-card font-bold text-[#8f1d1d]">
+              <h3 id="warn-title" className="flex items-center gap-2 text-card font-bold text-red-700">
                 못 가는 곳이 {leftStops.size}곳 있습니다
               </h3>
               <p className="mt-2 text-body text-ink">
                 기사 {active.length}명으로 못 보내는 운행 {pv.unassigned.length}개 → 이대로 배차하면 <b>추가 기사</b>에게 배정
               </p>
-              <ul className="mt-3 max-h-[220px] space-y-1.5 overflow-y-auto rounded-lg bg-[#fdecec] px-4 py-3 text-body text-[#8f1d1d]">
+              <ul className="mt-3 max-h-[220px] space-y-1.5 overflow-y-auto rounded-lg bg-red-50 px-4 py-3 text-body text-red-700">
                 {leftList.map((l, i) => (
                   <li key={i}>
                     <span className={badge.blocked}>{l.reason}</span> {l.region} · {tonLabel(l.kg)} · {l.names.join(", ")}
@@ -970,7 +970,7 @@ function PickDrivers({
       </div>
       {fromLast && <p className="mb-1 text-body font-semibold text-[#b54708]">지난번 고른 기사님으로 미리 체크했어요. 오늘도 맞는지 확인하세요 (용달은 빼 둠).</p>}
       {govCount > 0 && !list.some((d) => on.has(d.id) && isBigTruck(tons[d.id] ?? d.capacityKg)) && (
-        <p className="mb-1 text-body font-semibold text-[#b42318]">관공서가 {govCount}곳 있어요. 큰 차(25톤) 기사님을 켜 주세요. 없으면 기사 관리에서 추가하거나 오늘 차 톤수를 25톤으로 바꾸세요.</p>
+        <p className="mb-1 text-body font-semibold text-red-700">관공서가 {govCount}곳 있어요. 큰 차(25톤) 기사님을 켜 주세요. 없으면 기사 관리에서 추가하거나 오늘 차 톤수를 25톤으로 바꾸세요.</p>
       )}
       <ul className="my-3 flex flex-col divide-y divide-line-soft rounded-card border border-line">
         {/* 칸 제목: 톤수 · 차량 높이 · 차량 길이를 한 표처럼 */}
@@ -997,7 +997,7 @@ function PickDrivers({
               {(typing[d.id] != null || !TON_CHOICES.includes(tonOf(d))) && (
                 <span className="flex w-[110px] items-center gap-1">
                   <input
-                    className={`${input} h-8 w-full min-w-0 text-right !bg-[#fef3c7] font-semibold ${tonOk(d.id) ? "!border-[#f5b400]" : "!border-[#d92d20]"}`}
+                    className={`${input} h-8 w-full min-w-0 text-right !bg-[#fef3c7] font-semibold ${tonOk(d.id) ? "!border-[#f5b400]" : "!border-red-700"}`}
                     inputMode="decimal"
                     value={typing[d.id] ?? String(tonOf(d) / 1000)}
                     disabled={lk}

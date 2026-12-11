@@ -8,7 +8,7 @@ export type DayMark = "locked" | "ended" | "late";
 export const DAY_MARKS: Record<DayMark, { label: string; cell: string; dot: string }> = {
   locked: { label: "확정된 배차", cell: "bg-[#e3f4e8] text-[#1e7a3c] font-bold", dot: "bg-[#2f9e44]" },
   ended: { label: "배송 완료", cell: "bg-[#eef0f3] text-[#5b6472]", dot: "bg-[#9aa3ae]" },
-  late: { label: "안 끝남 (지난 날짜)", cell: "bg-[#fdecea] text-[#b42318] font-bold", dot: "bg-[#e03131]" },
+  late: { label: "안 끝남 (지난 날짜)", cell: "bg-red-50 text-red-700 font-bold", dot: "bg-red-700" },
 };
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];

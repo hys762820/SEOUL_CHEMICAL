@@ -12,7 +12,7 @@ export function isBreaking(a: Pick<NewsArticle, "press">): boolean {
 export function BreakingBadge({ small = false }: { small?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded bg-[#c62828] font-bold tracking-wide text-white shadow-sm ${
+      className={`inline-flex items-center gap-1 rounded bg-red-700 font-bold tracking-wide text-white shadow-sm ${
         small ? "mr-1 px-1.5 py-px align-[1px] text-body" : "px-2 py-0.5 text-body"
       }`}
     >

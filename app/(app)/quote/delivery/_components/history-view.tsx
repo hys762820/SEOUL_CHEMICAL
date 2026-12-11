@@ -35,7 +35,7 @@ const addDays = (d: string, n: number) => kst(Date.parse(`${d}T00:00:00Z`) - 9 *
 const RESULT: Record<HistoryStop["result"], { label: string; cls: string; dot: string }> = {
   done: { label: "완료", cls: "bg-[#e6f4ea] text-[#1e7a3c]", dot: "bg-[#2f9e44]" },
   auto: { label: "자동 완료", cls: "bg-[#fff4d6] text-[#8a5a00]", dot: "bg-[#e0a100]" },
-  failed: { label: "못 내림", cls: "bg-[#fdecea] font-bold text-[#b42318]", dot: "bg-[#e03131]" },
+  failed: { label: "못 내림", cls: "bg-red-50 font-bold text-red-700", dot: "bg-red-700" },
   skipped: { label: "빠짐", cls: "bg-[#f1f3f5] text-muted", dot: "bg-[#adb5bd]" },
 };
 
@@ -300,7 +300,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
                   {g.rows.length}곳 · {new Set(g.rows.map((r) => r.token)).size}운행
                 </span>
                 <span className="font-semibold text-[#1e7a3c]">완료 {n((r) => r.result === "done" || r.result === "auto")}</span>
-                {n((r) => r.result === "failed") > 0 && <span className="font-semibold text-[#b42318]">못 내림 {n((r) => r.result === "failed")}</span>}
+                {n((r) => r.result === "failed") > 0 && <span className="font-semibold text-red-700">못 내림 {n((r) => r.result === "failed")}</span>}
                 {n((r) => r.result === "skipped") > 0 && <span className="text-muted">빠짐 {n((r) => r.result === "skipped")}</span>}
                 {/* 그날 이 기사님 운반비 총액 (확정 목록에서 넣음) */}
                 <span className="ml-auto pr-3 text-body tabular-nums">
@@ -410,7 +410,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
         </button>
       </div>
 
-      {error && <p className="mb-3 text-body font-semibold text-[#b42318]">{error}</p>}
+      {error && <p className="mb-3 text-body font-semibold text-red-700">{error}</p>}
       {exp && (
         <ReleaseDialog
           title="배차 이력 내보내기"
@@ -457,7 +457,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
             [
               { id: "", label: "합계", n: base.length, on: "bg-[#1f3a5f] text-white", off: "bg-canvas text-ink" },
               { id: "done", label: "완료", n: count((r) => r.result === "done" || r.result === "auto"), on: "bg-[#2f9e44] text-white", off: "bg-[#e6f6ec] text-[#1e7a3c]" },
-              { id: "failed", label: "못 내림", n: count((r) => r.result === "failed"), on: "bg-[#e03131] text-white", off: "bg-[#fdecec] text-[#b42318]" },
+              { id: "failed", label: "못 내림", n: count((r) => r.result === "failed"), on: "bg-red-700 text-white", off: "bg-red-50 text-red-700" },
               { id: "skipped", label: "빠짐", n: count((r) => r.result === "skipped"), on: "bg-[#495057] text-white", off: "bg-canvas text-muted" },
             ] as const
           ).map((c) => (

@@ -297,7 +297,7 @@ ${how}`)) return;
           </span>
         )}
         {rows.length > 0 && noFreight > 0 && <span className="text-body font-normal text-[#b45309]">운반비 미입력 {noFreight}명</span>}
-        {freightOf?.error && <span className="text-body font-normal text-[#b42318]">운반비를 못 읽었어요</span>}
+        {freightOf?.error && <span className="text-body font-normal text-red-700">운반비를 못 읽었어요</span>}
         {rows.length > 0 && (
           <span className="ml-auto flex items-center gap-2">
             {toSend.length > 0 && (
@@ -308,7 +308,7 @@ ${how}`)) return;
             <button type="button" className={btn.secondary} onClick={() => onPrint(rows.map((r) => r.v))}>
               출고지시서 보내기 (운행 {rows.length}개)
             </button>
-            <button type="button" className={`${btn.secondary} text-[#b42318]`} disabled={bulk || sending} onClick={() => onCancel(null, `${md(date)} 전체`)}>
+            <button type="button" className={`${btn.secondary} text-red-700`} disabled={bulk || sending} onClick={() => onCancel(null, `${md(date)} 전체`)}>
               전체 확정 취소
             </button>
             {sentN === rows.length && date === today && (
@@ -321,7 +321,7 @@ ${how}`)) return;
       </h2>
 
       {blocked > 0 && (
-        <p className="mb-3 rounded-lg border border-[#f3b4b4] bg-[#fdecec] px-4 py-2 text-body text-[#8f1d1d]">
+        <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-body text-red-700">
           일정이 바뀐 곳 {blocked}곳이 있습니다.{" "}
           <button type="button" className="cursor-pointer font-semibold underline underline-offset-2" onClick={onGoResult}>
             배차 결과에서 정리하기
@@ -402,7 +402,7 @@ ${how}`)) return;
                 </span>
                 {/* 보낸 결과 (카톡 보냄 · 못 보냄): 이름 옆에 (오른쪽 버튼 줄과 안 겹치게) */}
                 {said[g.key] && (
-                  <span className={`rounded px-1.5 py-0.5 text-body whitespace-nowrap ${said[g.key].startsWith("못") ? "bg-[#fef3f2] font-semibold text-[#b42318]" : "bg-[#ecfdf3] text-[#1e7a3c]"}`}>{said[g.key]}</span>
+                  <span className={`rounded px-1.5 py-0.5 text-body whitespace-nowrap ${said[g.key].startsWith("못") ? "bg-red-50 font-semibold text-red-700" : "bg-[#ecfdf3] text-[#1e7a3c]"}`}>{said[g.key]}</span>
                 )}
                 <span className="ml-auto flex items-center gap-2">
                   {/* 운반비: 오른쪽 버튼 줄, 출고지시서 바로 왼쪽 */}
@@ -500,7 +500,7 @@ ${how}`)) return;
                     {!done && g.truckId && v.tripNo != null && (
                       <button
                         type="button"
-                        className="cursor-pointer px-1 text-sub text-muted underline underline-offset-2 hover:text-[#b42318] disabled:cursor-not-allowed disabled:opacity-40"
+                        className="cursor-pointer px-1 text-sub text-muted underline underline-offset-2 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40"
                         disabled={bulk || sending}
                         onClick={() => onCancel(g.truckId!, `${md(date)} ${g.name} ${v.tripNo}번째 운행`, v.tripNo!)}
                       >
@@ -590,7 +590,7 @@ function FreightInput({ name, value, onSave }: { name: string; value: number | n
         }}
       />
       원
-      {msg && <span className="font-semibold text-[#b42318]">{msg}</span>}
+      {msg && <span className="font-semibold text-red-700">{msg}</span>}
     </label>
   );
 }

@@ -127,7 +127,7 @@ function IssueRow({
   const [check, setCheck] = useState<{ state: "checking" } | { state: "ok"; matched: string | null } | { state: "fail"; issues: IssueCode[] } | null>(null);
   // 고쳐야 할 칸에 빨간 테두리 (확인해서 해결되면 없앤다)
   const left: IssueCode[] = check?.state === "ok" ? [] : check?.state === "fail" ? check.issues : stop.issues;
-  const need = (...codes: IssueCode[]) => (codes.some((c) => left.includes(c)) ? "!border-[#d92d20] ring-2 ring-[#d92d20]/20" : "");
+  const need = (...codes: IssueCode[]) => (codes.some((c) => left.includes(c)) ? "!border-red-700 ring-2 ring-red-700/20" : "");
 
   /** 고른 주소로 위치를 찾아 보고, 고친 값으로 문제가 남는지 미리 본다 (아직 반영하지 않음) */
   async function runCheck(addr: string) {
@@ -222,7 +222,7 @@ function IssueRow({
           </p>
         )}
         {check?.state === "fail" && (
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-body text-[#b42318]">
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-body text-red-700">
             아직 남음:
             {check.issues.map((i) => (
               <span key={i} className={`${badge.issue} cursor-help`} title={ISSUE_HELP[i]}>
@@ -231,7 +231,7 @@ function IssueRow({
             ))}
           </p>
         )}
-        {msg && <p className="mt-1 text-body text-[#b42318]">{msg}</p>}
+        {msg && <p className="mt-1 text-body text-red-700">{msg}</p>}
         {found === "searching" && <p className="mt-1 text-sub text-muted">주소 찾는 중…</p>}
         {found && typeof found === "object" && (
           <p className="mt-1 max-w-[220px] text-body text-brand-navy">
@@ -287,7 +287,7 @@ function IssueRow({
         {onRemove && (
           <button
             type="button"
-            className={`${btn.secondary} ${cell} ml-1 shrink-0 px-2.5 text-[#b42318] hover:bg-[#fdecec]`}
+            className={`${btn.secondary} ${cell} ml-1 shrink-0 px-2.5 text-red-700 hover:bg-red-50`}
             onClick={onRemove}
             disabled={busy}
             aria-label={`${stop.apartment} 배차 목록에서 빼기`}

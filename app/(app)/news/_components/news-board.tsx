@@ -683,7 +683,7 @@ function SectionView({
 const REGION_TAG: Record<string, string> = {
   국내: "text-brand-sky",
   해외: "text-[#b4530f]",
-  "중국 원문": "text-[#c62828]",
+  "중국 원문": "text-red-700",
   KOTRA: "text-[#1f7a43]",
 };
 
@@ -1092,7 +1092,7 @@ function ArticleItem({
     <li
       // min-w-0: 한 줄로 줄인 영어 원문이 칸 폭을 넓혀 제목이 칸 밖으로 나가지 않게
       className={`group min-w-0 border-b border-line-soft py-2 ${
-        breaking ? "rounded border-l-4 border-l-[#c62828] bg-[#fff6f6] pl-2.5 hover:bg-[#ffeeee]" : "px-1 hover:bg-canvas"
+        breaking ? "rounded border-l-4 border-l-red-700 bg-red-50 pl-2.5 hover:bg-red-100" : "px-1 hover:bg-canvas"
       }`}
     >
       {href ? (
@@ -1309,7 +1309,7 @@ function ScrapButton({ article }: { article: NewsArticle }) {
 
   return (
     <>
-      {error && <span className="text-body text-[#c62828]">{error}</span>}
+      {error && <span className="text-body text-red-700">{error}</span>}
       <button
         type="button"
         onClick={toggle}
@@ -1403,7 +1403,7 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
       )}
       <div className="mt-1 flex items-end gap-2 text-body text-faint">
         <span className="min-w-0 flex-1 break-words">{meta}</span>
-        {error && <span className="text-body text-[#c62828]">{error}</span>}
+        {error && <span className="text-body text-red-700">{error}</span>}
         <button
           type="button"
           disabled={pending}
@@ -1420,7 +1420,7 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
               }
             });
           }}
-          className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-sub font-semibold text-muted hover:border-[#c62828] hover:text-[#c62828] disabled:opacity-60"
+          className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-sub font-semibold text-muted hover:border-red-700 hover:text-red-700 disabled:opacity-60"
         >
           {pending ? "…" : "스크랩 빼기"}
         </button>
@@ -1481,7 +1481,7 @@ function EmptyNote({ message, text, what, hint }: { message?: string; text?: str
 
 function ErrorNote({ message }: { message: string }) {
   return (
-    <li className="rounded-md border border-[#f0b4b4] bg-[#fdeeee] px-3 py-2 text-body text-[#8a1f1f]">
+    <li className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-body text-red-700">
       불러오지 못했습니다: {message}
     </li>
   );

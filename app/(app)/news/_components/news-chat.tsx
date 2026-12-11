@@ -104,7 +104,7 @@ export function NewsChat() {
           aria-pressed={zhOnly}
           onClick={() => setZhOnly(true)}
           className={`cursor-pointer rounded-lg border px-3 py-1.5 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
-            zhOnly ? "border-[#c62828] bg-[#c62828] text-white" : "border-line bg-white text-muted hover:text-[#c62828]"
+            zhOnly ? "border-red-700 bg-red-700 text-white" : "border-line bg-white text-muted hover:text-red-700"
           }`}
         >
           중국 원문 뉴스 전용
@@ -112,8 +112,8 @@ export function NewsChat() {
       </div>
 
       {zhOnly ? (
-        <div className="rounded-lg border border-[#f3c4c4] bg-[#fdf6f6] px-3.5 py-3 text-body leading-[1.6] text-muted">
-          <b className="text-[#c62828]">중국 원문 뉴스 전용</b>: 중국어로 쓴 중국 현지 기사(신화통신, 국가통계국, 생의사,
+        <div className="rounded-lg border border-red-200 bg-[#fdf6f6] px-3.5 py-3 text-body leading-[1.6] text-muted">
+          <b className="text-red-700">중국 원문 뉴스 전용</b>: 중국어로 쓴 중국 현지 기사(신화통신, 국가통계국, 생의사,
           룽중자쉰 등)에서만 찾아 한국어로 답하고, 원문 기사 링크와 한국어 제목을 붙입니다. 품목 이름을 한자로 함께 적으면 더 잘
           찾습니다 (예: 가성소다 烧碱, 소다회 纯碱, 요소 尿素, 염화칼슘 氯化钙).
           <br />
@@ -175,7 +175,7 @@ export function NewsChat() {
             <div
               key={m.id}
               role="alert"
-              className="max-w-[85%] rounded-xl border border-[#f3c4c4] bg-[#fdeeee] px-3.5 py-2 text-body text-[#b71c1c]"
+              className="max-w-[85%] rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-body text-red-700"
             >
               {m.text}
             </div>
@@ -275,7 +275,7 @@ function Answer({
   return (
     <div
       className={`max-w-[92%] rounded-xl border bg-white px-3.5 py-2.5 ${
-        reply.chinese ? "border-[#f3c4c4] border-l-4 border-l-[#c62828]" : "border-line-soft"
+        reply.chinese ? "border-red-200 border-l-4 border-l-red-700" : "border-line-soft"
       }`}
     >
       <div className="mb-1 flex flex-wrap gap-1">
@@ -285,7 +285,7 @@ function Answer({
           </span>
         )}
         {reply.chinese ? (
-          <span className="rounded bg-[#c62828] px-1.5 py-px text-body font-bold text-white">중국 원문 뉴스 전용</span>
+          <span className="rounded bg-red-700 px-1.5 py-px text-body font-bold text-white">중국 원문 뉴스 전용</span>
         ) : (
           reply.usedWeb && (
             <span className="rounded bg-[#e8f3fc] px-1.5 py-px text-body font-bold text-brand-sky">인터넷 검색함</span>
@@ -359,7 +359,7 @@ function Answer({
                           className="group block rounded-md py-1 hover:bg-white"
                         >
                           <span className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded bg-[#fdeeee] px-1.5 py-px text-body font-bold text-[#c62828]">
+                            <span className="rounded bg-red-50 px-1.5 py-px text-body font-bold text-red-700">
                               중국어 원문
                             </span>
                             <span className="text-card leading-[1.4] font-bold text-ink group-hover:text-brand-sky group-hover:underline">
@@ -374,7 +374,7 @@ function Answer({
                       ) : (
                         <>
                           {s.chinese && (
-                            <span className="mr-1 rounded bg-[#fdeeee] px-1.5 py-px text-body font-bold text-[#c62828]">
+                            <span className="mr-1 rounded bg-red-50 px-1.5 py-px text-body font-bold text-red-700">
                               중국어 원문
                             </span>
                           )}
@@ -412,7 +412,7 @@ function Answer({
               type="button"
               disabled={disabled}
               onClick={onRetryChinese}
-              className="cursor-pointer rounded-lg border border-[#c62828] bg-white px-2.5 py-1 text-body font-bold text-[#c62828] hover:bg-[#fdeeee] focus-visible:outline-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-40"
+              className="cursor-pointer rounded-lg border border-red-700 bg-white px-2.5 py-1 text-body font-bold text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-40"
             >
               중국 원문 뉴스 전용으로 다시 찾기
             </button>

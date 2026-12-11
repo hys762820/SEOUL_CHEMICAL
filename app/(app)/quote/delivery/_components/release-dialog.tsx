@@ -135,7 +135,7 @@ export function ReleaseDialog({
               {busy ? "보내는 중…" : "보내기"}
             </button>
           </div>
-          {said && <p className={`mt-2 text-body font-semibold ${said.ok ? "text-[#1e7a3c]" : "text-[#b42318]"}`}>{said.text}</p>}
+          {said && <p className={`mt-2 text-body font-semibold ${said.ok ? "text-[#1e7a3c]" : "text-red-700"}`}>{said.text}</p>}
         </div>
       </div>
     </div>

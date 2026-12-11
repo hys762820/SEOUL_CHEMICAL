@@ -146,7 +146,7 @@ function OtherDay({ today, picked, onPick }: { today: string; picked: string; on
       </button>
       {open && (
         <div className="absolute top-full left-0 z-30 mt-1.5 rounded-xl border border-line bg-white p-3 font-normal shadow-lg">
-          {error && <p className="mb-2 text-body font-semibold text-[#b42318]">{error}</p>}
+          {error && <p className="mb-2 text-body font-semibold text-red-700">{error}</p>}
           <DayCalendar today={today} value={picked} marks={marks} onPick={(d) => (onPick(d), setOpen(false))} />
         </div>
       )}

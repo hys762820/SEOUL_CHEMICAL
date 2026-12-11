@@ -9,7 +9,7 @@ import { Combo } from "./combo";
 
 /** 채워 넣는 블록 모양의 칸 */
 const blockClass =
-  "w-full rounded-lg border border-transparent bg-[#f1f3f7] px-3 text-ink placeholder:text-faint focus-visible:border-brand-sky focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-brand-sky aria-invalid:border-red-500 aria-invalid:bg-red-50";
+  "w-full rounded-lg border border-transparent bg-[#f1f3f7] px-3 text-ink placeholder:text-faint focus-visible:border-brand-sky focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-brand-sky aria-invalid:border-red-700 aria-invalid:bg-red-50";
 export const inputClass = `${blockClass} h-11`;
 export const textareaClass = `${blockClass} py-2.5`;
 
@@ -99,7 +99,7 @@ export function Toggle({
 
 /** 필수 칸은 이름과 테두리 색을 다르게 한다. */
 const requiredInputs =
-  "[&_input]:border-[#8fcbe6] [&_input]:bg-[#eef8fd] [&_input[aria-invalid=true]]:border-red-500 [&_input[aria-invalid=true]]:bg-red-50";
+  "[&_input]:border-[#8fcbe6] [&_input]:bg-[#eef8fd] [&_input[aria-invalid=true]]:border-red-700 [&_input[aria-invalid=true]]:bg-red-50";
 
 export function Field({
   label,
@@ -129,7 +129,7 @@ export function Field({
       <span className={`mb-1 block text-body ${required ? "font-bold text-[#0b6f9f]" : strong ? "font-bold text-ink" : "font-semibold text-muted"}`}>
         {label}
         {required && (
-          <span aria-hidden="true" className="ml-0.5 text-body text-red-600">
+          <span aria-hidden="true" className="ml-0.5 text-body text-red-700">
             *
           </span>
         )}

@@ -75,12 +75,12 @@ export function TimeWindowPicker({
             ? free
               ? "border-[#d5dcea] bg-[#f5f7fb] text-brand-navy hover:border-brand-sky hover:bg-brand-sky-pale"
               : lateMin > 0
-                ? "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]"
+                ? "border-red-200 bg-red-50 text-red-700"
                 : "border-brand-sky bg-brand-sky-pale text-brand-navy"
             : free
             ? `${boxClass ? "border-line bg-white" : "border-dashed border-line"} text-faint hover:border-brand-sky hover:text-brand-navy`
             : lateMin > 0
-              ? "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]"
+              ? "border-red-200 bg-red-50 text-red-700"
               : "border-brand-sky bg-brand-sky-pale text-brand-navy"
         }`}
         title={source ? `배송 희망 시간 (${WINDOW_SOURCE_LABEL[source]})` : "배송 희망 시간 정하기"}
@@ -272,7 +272,7 @@ function TimeGrid({
         <span className="text-muted">~</span>
         <ClockBox half={toHalf} onHalf={setHalfTo} value={typedTo} onChange={setTypedTo} label={`${name} 직접 까지`} placeholder="까지" onEnter={applyTyped} />
       </div>
-      {bad && <p className="mt-1 text-sub text-[#b42318]">시간을 다시 확인하세요 (예: 오전 930 ~ 오후 230)</p>}
+      {bad && <p className="mt-1 text-sub text-red-700">시간을 다시 확인하세요 (예: 오전 930 ~ 오후 230)</p>}
       <div className="mt-2 flex items-center gap-1.5">
         <button
           type="button"
@@ -297,7 +297,7 @@ function TimeGrid({
           type="button"
           disabled={source !== "manual"}
           title={sheetValue ? `직접 정한 값을 지우고 엑셀·메모 값(${windowText(sheetValue)})으로` : "직접 정한 값을 지우기"}
-          className="ml-auto h-8 cursor-pointer rounded-md border border-line px-3 text-body font-semibold text-[#b42318] hover:bg-[#fdecec] disabled:cursor-default disabled:opacity-40"
+          className="ml-auto h-8 cursor-pointer rounded-md border border-line px-3 text-body font-semibold text-red-700 hover:bg-red-50 disabled:cursor-default disabled:opacity-40"
           onClick={() => {
             onChange(null);
             onDone();

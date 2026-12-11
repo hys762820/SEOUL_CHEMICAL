@@ -332,7 +332,7 @@ export function ResultView({
                   )}
                 </span>
               </div>
-              {v.truckId && !driver && <div className="mt-1 text-body text-[#b42318]">기사 관리에 없는 기사입니다. 실제 기사를 정하세요.</div>}
+              {v.truckId && !driver && <div className="mt-1 text-body text-red-700">기사 관리에 없는 기사입니다. 실제 기사를 정하세요.</div>}
               {driver && driverWarnings(driver).length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1">
                   {driverWarnings(driver).map((w) => (
@@ -354,15 +354,15 @@ export function ResultView({
                         · 허용 범위 안 (110%까지)
                       </span>
                     ) : (
-                      <b className="ml-1.5 text-[#b42318]" title="차 톤수의 110%를 넘으면 과적이에요. 다른 차로 나누세요">
+                      <b className="ml-1.5 text-red-700" title="차 톤수의 110%를 넘으면 과적이에요. 다른 차로 나누세요">
                         과적 {formatKg(v.loadKg - cap)} 초과
                       </b>
                     ))}
                 </span>
                 <span>
-                  {fromMinutes(leaveMin)} → {home && "배송 끝 "}<b className={late ? "text-[#b42318]" : "text-ink"}>{fromMinutes(endAt)}</b>
+                  {fromMinutes(leaveMin)} → {home && "배송 끝 "}<b className={late ? "text-red-700" : "text-ink"}>{fromMinutes(endAt)}</b>
                   {home && <span className="ml-1">· 퇴근</span>}
-                  {late && <span className="ml-1 text-[#b42318]">마감 {fromMinutes(endMin)} 넘음</span>}
+                  {late && <span className="ml-1 text-red-700">마감 {fromMinutes(endMin)} 넘음</span>}
                 </span>
                 <span>총 {km(t.totalDistanceM)}</span>
               </div>
@@ -414,7 +414,7 @@ export function ResultView({
                         {/* 출발 창고의 '대기'는 창고 열기 전이라 늦게 떠나는 것뿐이라 안 적는다 (들르는 창고 대기 · 마감만) */}
                         {notes.filter((n) => i > 0 || n.kind !== "wait").map((n, k) =>
                           n.kind === "closed" ? (
-                            <b key={k} className="text-[#b42318]" title={`${fromMinutes(n.until)} 상차 마감 지남 (${fromMinutes(n.at)} 도착 예정, ${n.min}분 늦음)`}>
+                            <b key={k} className="text-red-700" title={`${fromMinutes(n.until)} 상차 마감 지남 (${fromMinutes(n.at)} 도착 예정, ${n.min}분 늦음)`}>
                               마감
                             </b>
                           ) : (
@@ -434,7 +434,7 @@ export function ResultView({
                   const key = `${v.id}:${i}`;
                   const isOpen = openRows.has(key);
                   return (
-                    <li key={`${s.stopId}-${i}`} className={`border-t border-line-soft px-1 py-1.5 first:border-t-0 ${flag ? "rounded border-2 border-[#d92d20] bg-[#fdecec]" : ""}`}>
+                    <li key={`${s.stopId}-${i}`} className={`border-t border-line-soft px-1 py-1.5 first:border-t-0 ${flag ? "rounded border-2 border-red-700 bg-red-50" : ""}`}>
                       {/* 1줄: 순서 · 아파트 | 무게 · ▲ ▼ ⋯ / 2줄: 도착 · 희망 시간 · 대기 */}
                       <div className="flex cursor-pointer items-center gap-2" onClick={rowToggle(() => toggleRow(key))}>
                         <span className="w-[38px] shrink-0 text-muted tabular-nums" title="도착 예정">
@@ -463,7 +463,7 @@ export function ResultView({
                               <div className="absolute right-0 z-20 mt-1 flex w-[200px] flex-col rounded-lg border border-line bg-white p-1 text-body shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
                                 <button
                                   type="button"
-                                  className="cursor-pointer rounded px-2 py-1.5 text-left text-[#b42318] hover:bg-[#fdecec]"
+                                  className="cursor-pointer rounded px-2 py-1.5 text-left text-red-700 hover:bg-red-50"
                                   disabled={editing}
                                   onClick={(e) => {
                                     e.currentTarget.closest("details")?.removeAttribute("open");

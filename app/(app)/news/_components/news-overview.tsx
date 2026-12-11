@@ -33,7 +33,7 @@ import { formatCollectedAt, formatDate, formatDateTime } from "../../../../lib/s
 const STATE_STYLE: Record<CollectionStatus["state"], { dot: string; text: string; label: string }> = {
   ok: { dot: "bg-[#1f9d55]", text: "text-[#1f7a43]", label: "정상" },
   partial: { dot: "bg-[#e0a100]", text: "text-[#7a5200]", label: "일부만 수집" },
-  failed: { dot: "bg-[#c62828]", text: "text-[#a11d1d]", label: "실패" },
+  failed: { dot: "bg-red-700", text: "text-red-700", label: "실패" },
   never: { dot: "bg-faint", text: "text-muted", label: "아직 수집 전" },
   sample: { dot: "bg-faint", text: "text-muted", label: "키 없음 · 샘플" },
 };
@@ -198,9 +198,9 @@ export function Briefing({
     // 2026-12-05 디자인 정리(팀 의견 "너무 촌스럽다"): 분홍 바탕·두꺼운 빨간 테두리·칸마다 상자를 없애고, 흰 바탕 한 상자 안에서 칸은 세로줄로만 나눈다
     // "긴급 N건" 표시와 기사 앞 "긴급" 표시는 두지 않는다 (2026-12-04 사용자 결정). 긴급 기사는 칸 맨 앞에 오는 것으로만 드러난다.
     // 2026-12-04: 한 화면에 다 보이게 위아래 여백과 제목 크기를 줄였다
-    <section className="mb-3 rounded-card shadow-card border border-line border-t-4 border-t-[#c62828] bg-white px-4 pt-[11px] pb-3 sm:px-5">
+    <section className="mb-3 rounded-card shadow-card border border-line border-t-4 border-t-red-700 bg-white px-4 pt-[11px] pb-3 sm:px-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-card font-bold text-[#b71c1c]">주요 소식</h2>
+        <h2 className="text-card font-bold text-red-700">주요 소식</h2>
         <span className="text-sub font-semibold text-muted">최근 {BRIEF_DAYS}일 · 덤핑 소식은 {HOME_DUMPING_DAYS}일</span>
         <div role="group" aria-label="주요 소식 보기" className="ml-auto inline-flex rounded-md border border-line bg-white p-0.5">
           {(
@@ -307,7 +307,7 @@ function BriefItem({
   return (
     // 2026-12-05: 제목(두 줄까지) 아래에 언론사·날짜를 두고, 한 줄 높이를 고정해 칸에 3건이 고르게 들어가게 한다 (전체 제목은 마우스를 올리면 보임)
     <li
-      className={`flex min-w-0 flex-col justify-center gap-0.5 ${fixedRow ? "" : "py-0.5"} ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] pl-2" : ""}`}
+      className={`flex min-w-0 flex-col justify-center gap-0.5 ${fixedRow ? "" : "py-0.5"} ${breaking ? "rounded border-l-4 border-red-700 bg-red-50 pl-2" : ""}`}
       style={fixedRow ? { height: BRIEF_ROW_PX } : undefined}
     >
       <a
