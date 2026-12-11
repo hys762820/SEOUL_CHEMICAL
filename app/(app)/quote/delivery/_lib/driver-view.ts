@@ -192,13 +192,15 @@ export type DriverView = {
   gov: boolean;
   /** 올린 계근표 사진 수 */
   weighPhotos: number;
+  /** 회사 사무실 번호 (걸 수 있는 번호만). 현장 연락처가 없을 때 [사무실에 묻기] */
+  officeTel: string | null;
 };
 
 const promiseOf = (w: Window | null) => (w && (w.from != null || w.to != null) ? windowLabel(w) : null);
 
 export function driverView(
   r: LinkRoute,
-  meta: { deliveryDate: string; pinRequired: boolean; depotName?: string | null },
+  meta: { deliveryDate: string; pinRequired: boolean; depotName?: string | null; officeTel?: string | null },
   now: number,
   samples: Record<string, number[]>,
 ): DriverView {
@@ -216,6 +218,7 @@ export function driverView(
     plannedOrder: r.plannedOrder ?? r.stops.map((s) => s.seq),
     gov: !!r.gov,
     weighPhotos: r.weighPhotos ?? 0,
+    officeTel: meta.officeTel ?? null,
     stops: c.stops.map((s) => ({
       seq: s.seq,
       apt: s.apt,

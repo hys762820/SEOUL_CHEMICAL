@@ -13,7 +13,8 @@ export function relaySms(url: string, secret: string): SmsProvider {
       try {
         res = await fetch(`${base}/send`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+          // ngrok 무료 터널의 안내 화면을 건너뛴다 (서버끼리 요청이라 보통 안 뜨지만 혹시 몰라)
+          headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json", "ngrok-skip-browser-warning": "1" },
           body: JSON.stringify({ to, text, subject }),
           signal: AbortSignal.timeout(20000),
         });

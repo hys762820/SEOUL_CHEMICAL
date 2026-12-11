@@ -6,6 +6,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSender, realSendEnabled } from "@/lib/adapters/sender";
 import { getSmsProvider } from "../_adapters/sms";
+import { callableNumber } from "./phone";
+import { optoutFor, optoutUrl } from "./optout-db";
 import { getTmapKey } from "../_adapters/route";
 import { tmapTruckLeg, truckSpecOf } from "../_adapters/route/tmap";
 import { coordOf } from "./driver-geo";
@@ -410,8 +412,16 @@ async function save(db: Db, l: Loaded, fx: Effects): Promise<boolean> {
     must(await db.from("quote_delivery_alerts").insert(fx.alerts.map((a) => ({ at: iso(a.at), token: link.token, text: a.text, level: a.level }))), "알림 기록");
   for (const m of fx.messages) {
     const stop = route.stops.find((s) => s.seq === m.seq);
-    const sent = await deliver(m.to, `${company().name} 배송 안내`, m.text);
-    await insertMessage(db, { at: m.at, token: link.token, seq: m.seq, kind: m.kind, toLabel: `${stop?.apt ?? ""} 담당자 ${m.to ? maskPhone(m.to) : "(번호 없음)"}`, text: m.text, sent });
+    const toLabel = `${stop?.apt ?? ""} 담당자 ${m.to ? maskPhone(m.to) : "(번호 없음)"}`;
+    // 수신거부: 거부한 번호면 보내지 않고, 아니면 문자 끝에 거부 링크를 붙인다
+    const opt = await optoutFor(m.to, stop?.apt ?? "", link.token).catch(() => null);
+    if (opt?.out) {
+      await insertMessage(db, { at: m.at, token: link.token, seq: m.seq, kind: m.kind, toLabel, text: m.text, sent: { channel: "mock", ok: false, result: "수신거부한 번호라 안 보냄" } });
+      continue;
+    }
+    const text = opt ? `${m.text}\n\n담당자가 아니시거나 그만 받으시려면:\n${optoutUrl(opt.code)}` : m.text;
+    const sent = await deliver(m.to, `${company().name} 배송 안내`, text);
+    await insertMessage(db, { at: m.at, token: link.token, seq: m.seq, kind: m.kind, toLabel, text, sent });
   }
   if (fx.samples.length) {
     must(await db.from("quote_delivery_unload_samples").insert(fx.samples.map((s) => ({ apt_key: s.aptKey, place: s.place, minutes: s.minutes, at: iso(s.at) }))), "하차 기록");
@@ -488,7 +498,7 @@ export async function driverInitial(
   }
   const expired = expiredGuard(l);
   if (expired) return { error: expired };
-  const view = driverView(l.route, { deliveryDate: l.link.delivery_date, pinRequired: !!last4(await driverPhone(l.link.truck_id)) }, Date.now(), l.samples);
+  const view = driverView(l.route, { deliveryDate: l.link.delivery_date, pinRequired: !!last4(await driverPhone(l.link.truck_id)), officeTel: callableNumber(company().tel) }, Date.now(), l.samples);
   return { view, addrs: l.route.stops.map((s) => ({ seq: s.seq, addr: s.addr })), depot: l.link.route.depot ?? null, pickups: l.link.route.pickups ?? [], truckId: l.link.truck_id };
 }
 
