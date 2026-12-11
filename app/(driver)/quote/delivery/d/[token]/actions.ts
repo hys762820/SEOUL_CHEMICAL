@@ -11,7 +11,7 @@ import { getAllowedUser } from "@/lib/auth/session";
 import { pingOffice } from "@/app/(app)/quote/delivery/_lib/office-ping";
 import { changedLegs, computeRoute, handle, hhmm, legKey, markNoPhoto, movable, newEffects, promiseLateMins, relegs, weighBlock, type Ctx, type EventType, type LinkRoute } from "@/app/(app)/quote/delivery/_lib/driver-core";
 import { windowLabel } from "@/app/(app)/quote/delivery/_lib/time-window";
-import { CANCELED_MARK, checkPin, claimLeg, driverPhone, expiredGuard, loadLink, measureLegs, nextPendingSeq, refreshLeg, replacedLink, runOnLink, type Loaded } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
+import { CANCELED_MARK, checkPin, claimLeg, sendNext, driverPhone, expiredGuard, loadLink, measureLegs, nextPendingSeq, refreshLeg, replacedLink, runOnLink, type Loaded } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
 import { driverView, last4, TOKEN_RE, type DriverView } from "@/app/(app)/quote/delivery/_lib/driver-view";
 import { PHOTO_MAX_BYTES, photosOf, savePhoto } from "@/app/(app)/quote/delivery/_lib/photo-db";
 import { checkArrival, recordConsent } from "@/app/(app)/quote/delivery/_lib/place-check-db";
@@ -305,11 +305,16 @@ export async function driverPress(token: string, button: DriverButton, seq: numb
         // reason 'leave': 방금 '출발 → 다음 곳' 알림이 갔으니 '이동' 알림은 안 보낸다
         handle(l.route, "nav", next, "leave", "driver", ctx);
         leg = claimLeg(l.route, next, ctx.now);
+        // 이 구간을 전에 이미 다시 받았으면 (같은 구간은 하루 1번) 그 시간으로 다음 차례 문자를 바로
+        if (!leg) sendNext(l.route, next, ctx);
       }
       return;
     }
     handle(l.route, button, button === "depart" ? null : seq, why, "driver", ctx);
-    if (button === "nav" && seq != null) leg = claimLeg(l.route, seq, ctx.now);
+    if (button === "nav" && seq != null) {
+      leg = claimLeg(l.route, seq, ctx.now);
+      if (!leg) sendNext(l.route, seq, ctx);
+    }
   };
   try {
     const r = await runOnLink(token, run, expiredGuard);

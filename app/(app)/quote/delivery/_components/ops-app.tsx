@@ -2,10 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { checkServices } from "../actions";
+import { loadOptouts } from "../link-actions";
 import { opsAlerts, SERVICES, type BillingSetting, type HealthResult, type HealthSnapshot, type Service, type ServiceId } from "../_lib/billing";
 import { loadBilling, loadHealth, saveBilling, saveHealth } from "../_lib/ops-store";
 import { badge, btn, input, sectionTitle } from "./ui";
 import { DriverAdmin } from "./driver-admin";
+import { OptoutAdmin } from "./optout-admin";
+import { LateMsgRow } from "./late-msg-setting";
 
 const STATUS: Record<HealthResult["status"], { label: string; cls: string }> = {
   ok: { label: "정상", cls: badge.ok },
@@ -28,17 +31,20 @@ const BILLING_CLS: Record<Service["billing"], string> = {
 const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 // 창고는 배차 계획 → 출발지 칸에서 추가 · 관리한다 (depot-admin.tsx)
-type OpsTab = "drivers" | "api";
+// 문자 수신거부: 고객(아파트) 번호라 기사 관리와 따로 (2026-12-11)
+type OpsTab = "drivers" | "optout" | "api";
 const OPS_TABS: { id: OpsTab; label: string }[] = [
   { id: "drivers", label: "기사 관리" },
+  { id: "optout", label: "문자 수신거부" },
   { id: "api", label: "API 관리" },
 ];
+const tabOfHash = (h: string): OpsTab => (h === "#api" ? "api" : h === "#optout" ? "optout" : "drivers");
 
 export function OpsApp({ today }: { today: string }) {
   // 주소 끝(#drivers, #api)으로 탭을 고른다. 다른 화면에서 바로 그 탭으로 들어올 수 있게.
   const [tab, setTab] = useState<OpsTab>("drivers");
   useEffect(() => {
-    const fromHash = () => setTab(window.location.hash === "#api" ? "api" : "drivers");
+    const fromHash = () => setTab(tabOfHash(window.location.hash));
     fromHash();
     window.addEventListener("hashchange", fromHash);
     return () => window.removeEventListener("hashchange", fromHash);
@@ -51,6 +57,15 @@ export function OpsApp({ today }: { today: string }) {
   const [health, setHealth] = useState<HealthSnapshot | null>(() => loadHealth());
   const [billing, setBilling] = useState<Partial<Record<ServiceId, BillingSetting>>>(() => loadBilling());
   const [checking, setChecking] = useState(false);
+  // 수신거부 건수 (탭 옆 숫자)
+  const [optoutN, setOptoutN] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    loadOptouts().then((r) => alive && r.ok && setOptoutN(r.rows.length));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const alerts = useMemo(() => opsAlerts({ today, health, settings: billing }), [today, health, billing]);
 
@@ -86,6 +101,7 @@ export function OpsApp({ today }: { today: string }) {
             }`}
           >
             {t.label}
+            {t.id === "optout" && optoutN > 0 && <span className={badge.differ}>{optoutN}</span>}
             {t.id === "api" && alerts.length > 0 && (
               <span className={alerts.some((a) => a.level === "red") ? badge.blocked : badge.differ}>{alerts.length}</span>
             )}
@@ -94,6 +110,14 @@ export function OpsApp({ today }: { today: string }) {
       </div>
 
       {tab === "drivers" && <DriverAdmin />}
+
+      {/* 고객 안내 문자 수신거부 (풀기) */}
+      {tab === "optout" && (
+        <>
+          <LateMsgRow />
+          <OptoutAdmin onCount={setOptoutN} />
+        </>
+      )}
 
       {tab === "api" && (
       <>

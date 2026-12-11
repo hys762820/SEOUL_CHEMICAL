@@ -3,9 +3,9 @@
 // 관리자 모드 [오늘 배송] · [내일 배송]: 기사님들이 어디쯤인지 지켜보는 화면 (배송 당일 사무실에 띄워 둔다). 내일은 보낸 노선·출발 예정을 미리 본다.
 // 위 = 확인 필요 · 배송 중 · 출발 전 (명) · 끝난 노선 (개, 누르면 [배차 이력]). 가운데 = 기사 한 명에 한 줄 (먼저 출발하는 노선부터):
 // 이름·상태 | 지금 노선(안 끝난 첫 노선)의 아파트 칸 → 다음 노선 | 지금 위치. 노선이 끝나면 [배차 이력]로 가고 다음 노선이 나온다.
-// 줄을 누르면 아래에 곳마다 표 · 대신 입력. 오른쪽 = 기사님 알림 (보낸 문자는 접힘).
+// 줄을 누르면 아래에 곳마다 표 · 대신 입력. 오른쪽 = [기사님 알림] · [고객 문자] 탭 (2026-12-11, 섞지 않고 탭으로).
 // 링크 만들기·카톡 복사·기사 바꾸기는 배차 화면 [확정 목록]에서만 한다. 여기는 지켜보기와 대신 입력만.
-// 20초마다 새로 읽는다 (그때 30분 전 문자 · 늦음 경고도 서버에서 확인).
+// 20초마다 새로 읽는다 (그때 못 보낸 다음 차례 문자 · 늦음 경고도 서버에서 확인).
 
 import { createClient } from "@supabase/supabase-js";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
@@ -14,9 +14,9 @@ import { OFFICE_CHANNEL, OFFICE_EVENT } from "../_lib/office-channel";
 import { ackPlaceCheck, loadOffice, makeDayLink, officeFinishAll, officePress } from "../link-actions";
 import { distText } from "../_lib/place-check";
 import { CANCEL_MARK, hhmm, isCancelled } from "../_lib/driver-core";
-import { driverLinkBase, driverPath, linkMessage, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
+import { driverLinkBase, driverPath, linkMessage, MSG_KIND_LABEL, type OfficeLinkView, type OfficeState } from "../_lib/driver-view";
 
-import { boardLine, type BoardLine, type Dot } from "../_lib/driver-board";
+import { boardLine, messageState, messageTo, MSG_STATE_LABEL, type BoardLine, type Dot, type MsgState } from "../_lib/driver-board";
 import { PhotoButton } from "./photo-viewer";
 import { badge, btn } from "./ui";
 
@@ -121,6 +121,9 @@ export function TodayBoard({
   // 기사마다 가야 할 곳을 처음부터 다 펼쳐 둔다. 접은 기사만 기억
   const [closedKeys, setClosedKeys] = useState<string[]>([]);
   const [alertWho, setAlertWho] = useState("");
+  // 오른쪽 칸 탭 · 펼친 고객 문자
+  const [sideTab, setSideTab] = useState<"alerts" | "sms">("alerts");
+  const [openMsg, setOpenMsg] = useState<number | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const lastSeen = useRef<number | null>(null);
   const audio = useRef<AudioContext | null>(null);
@@ -224,6 +227,9 @@ export function TodayBoard({
   // 기사님 알림: 빠른 시각이 위, 새 알림은 아래에 붙는다. 새 알림이 오면 맨 아래(가장 최근)로 내려 둔다
   const alertBox = useRef<HTMLDivElement>(null);
   const alertCount = state?.alerts.length ?? 0;
+  // 고객 문자 (기사 링크 문자는 뺀다). 최근이 위. 못 보낸 것은 탭 옆 빨간 숫자
+  const smsList = (state?.messages ?? []).filter((m) => m.kind !== "link").sort((x, y) => y.at - x.at || y.id - x.id);
+  const smsFail = smsList.filter((m) => messageState(m) === "fail").length;
   useEffect(() => {
     const box = alertBox.current;
     if (box) box.scrollTop = box.scrollHeight;
@@ -242,8 +248,8 @@ export function TodayBoard({
     const i = g.trips.findIndex((l) => !l.allDone);
     g.curIndex = i < 0 ? g.trips.length - 1 : i;
     g.cur = g.trips[g.curIndex];
-    g.line = boardLine(g.cur, now);
-    g.lines = g.trips.map((l) => (l === g.cur ? g.line : boardLine(l, now)));
+    g.line = boardLine(g.cur, now, g.curIndex === g.trips.length - 1);
+    g.lines = g.trips.map((l, i) => (l === g.cur ? g.line : boardLine(l, now, i === g.trips.length - 1)));
     const tokens = new Set(g.trips.map((l) => l.token));
     g.warn = warnOpen.filter((a) => tokens.has(a.token)).length;
     g.changed = g.trips.some((l) => changedOf?.(l, links));
@@ -261,6 +267,8 @@ export function TodayBoard({
   }
   // 먼저 출발하는(한) 노선부터
   const startOf = (g: Group) => g.cur.departedAt ?? g.cur.plannedStart;
+  // 오른쪽 칸 [모든 기사 ▾]: 고른 기사님의 운행 기록만
+  const whoHas = (token: string) => !alertWho || !!all.find((g) => g.key === alertWho)?.trips.some((l) => l.token === token);
   const groups = all.filter((g) => g.level !== "done").sort((a, b) => startOf(a) - startOf(b) || a.name.localeCompare(b.name));
   const doneTrips = all.flatMap((g) => g.trips.flatMap((l, i) => (l.allDone ? [`${g.name} ${i + 1}번째 운행`] : [])));
   const count = (lv: Level) => groups.filter((g) => g.level === lv).length;
@@ -469,14 +477,31 @@ export function TodayBoard({
             )}
           </div>
 
-          {/* 기사님 알림 (보낸 문자 칸은 없앰 2026-12-10) */}
+          {/* 오른쪽 칸: [기사님 알림] · [고객 문자] 탭 (섞으면 보기 어려워 탭으로, 2026-12-11) */}
           <div className="flex min-h-0 flex-col gap-3">
             <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-line p-3">
-              <h3 className="m-0 mb-2 flex items-center gap-2 text-[14px] font-bold text-ink">
-                기사님 알림
-                {warnOpen.length > 0 && <span className={badge.blocked}>알림 {warnOpen.length}</span>}
+              <div className="mb-2 flex items-center gap-1 border-b border-line" role="tablist" aria-label="알림 · 문자">
+                {(
+                  [
+                    ["alerts", "기사님 알림", warnOpen.length, badge.blocked],
+                    ["sms", "고객 문자", smsFail, badge.blocked],
+                  ] as const
+                ).map(([id, label, n, cls]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={sideTab === id}
+                    onClick={() => setSideTab(id)}
+                    className={`-mb-px flex cursor-pointer items-center gap-1.5 border-b-2 px-2 py-1.5 text-[14px] font-bold ${sideTab === id ? "border-brand-navy text-ink" : "border-transparent text-muted hover:text-brand-navy"}`}
+                    title={id === "sms" ? "빨간 숫자 = 못 보낸 문자" : undefined}
+                  >
+                    {label}
+                    {n > 0 && <span className={cls}>{n}</span>}
+                  </button>
+                ))}
                 {all.length > 1 && (
-                  <select className="ml-auto max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-[12px] font-normal" value={alertWho} onChange={(e) => setAlertWho(e.target.value)} aria-label="기사별">
+                  <select className="mb-1 ml-auto max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-[12px] font-normal" value={alertWho} onChange={(e) => setAlertWho(e.target.value)} aria-label="기사별">
                     <option value="">모든 기사</option>
                     {all.map((g) => (
                       <option key={g.key} value={g.key}>
@@ -485,10 +510,11 @@ export function TodayBoard({
                     ))}
                   </select>
                 )}
-              </h3>
+              </div>
+              {sideTab === "alerts" ? (
               <div ref={alertBox} className="min-h-0 flex-1 overflow-y-auto">
                 {state.alerts
-                  .filter((a) => !alertWho || all.find((g) => g.key === alertWho)?.trips.some((l) => l.token === a.token))
+                  .filter((a) => whoHas(a.token))
                   .sort((x, y) => x.at - y.at || x.id - y.id)
                   .map((a) => {
                   const on = a.level === "warn" && !acked.includes(a.id);
@@ -503,6 +529,48 @@ export function TodayBoard({
                 })}
                 {!state.alerts.length && <p className="py-4 text-center text-[12.5px] text-muted">아직 알림이 없습니다. 기사님이 출발·도착·완료를 누르면 여기에 뜹니다.</p>}
               </div>
+              ) : (
+              // 고객 문자: 최근이 위. 줄을 누르면 번호 끝자리 · 기사 · 문자 전체
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {smsList
+                  .filter((m) => whoHas(m.token))
+                  .map((m) => {
+                    const st = messageState(m);
+                    const to = messageTo(m.toLabel);
+                    const open = openMsg === m.id;
+                    const who = links.find((l) => l.token === m.token)?.driver;
+                    return (
+                      <div key={m.id} className="border-b border-line-soft">
+                        <button type="button" className="flex w-full cursor-pointer items-baseline gap-2 py-1.5 text-left text-[12.5px] hover:bg-canvas" onClick={() => setOpenMsg(open ? null : m.id)} aria-expanded={open}>
+                          <b className="tabular-nums text-brand-navy">{t(m.at)}</b>
+                          <span className="min-w-0 flex-1 truncate">
+                            <span className="font-semibold text-ink">{to.apt}</span>
+                            <span className="text-muted"> · {MSG_KIND_LABEL[m.kind]}</span>
+                          </span>
+                          <span className={`flex-none ${MSG_STATE_CLS[st]}`}>{MSG_STATE_LABEL[st]}</span>
+                        </button>
+                        {open && (
+                          <div className="mb-2 rounded-md bg-canvas px-2.5 py-2 text-[12px] leading-relaxed text-ink">
+                            <div>
+                              <b>받는 번호</b> {to.tail ? `끝자리 ${to.tail}` : "없음"}
+                              {who && <span className="text-muted"> · {who}</span>}
+                            </div>
+                            {(st === "fail" || st === "nonum") && m.result && (
+                              <div className="text-[#b42318]">
+                                <b>사유</b> {m.result}
+                              </div>
+                            )}
+                            <div className="whitespace-pre-line">
+                              <b>내용</b> {m.text}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                {!smsList.length && <p className="py-4 text-center text-[12.5px] text-muted">아직 보낸 고객 문자가 없습니다. 기사님이 창고나 앞 곳에서 출발하면 여기에 뜹니다.</p>}
+              </div>
+              )}
             </div>
           </div>
         </div>
@@ -519,6 +587,14 @@ const CHIP: Record<Dot, string> = {
   left: "border-line bg-white text-ink",
   failed: "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]",
   skipped: "border-line bg-canvas text-faint line-through",
+};
+/** 고객 문자 상태 표시 */
+const MSG_STATE_CLS: Record<MsgState, string> = {
+  sent: "rounded bg-[#e6f6ec] px-1.5 py-0.5 text-[11.5px] font-bold text-[#1e7a3c]",
+  mock: "rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-muted",
+  fail: "rounded bg-[#fde8e8] px-1.5 py-0.5 text-[11.5px] font-bold text-[#b42318]",
+  optout: "rounded bg-[#fff4db] px-1.5 py-0.5 text-[11.5px] font-bold text-[#8a5a00]",
+  nonum: "rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-muted",
 };
 const CHIP_TAG: Record<Dot, string> = { done: "✓", here: "도착", moving: "가는 중", left: "", failed: "못 내림", skipped: "빠짐" };
 
@@ -592,8 +668,9 @@ function DriverRow({
               운행 {g.curIndex + 1}/{g.trips.length}
             </span>
           )}
-          {hhmm(g.cur.departedAt ?? g.cur.plannedStart)} {g.cur.departedAt ? "출발" : "출발 예정"} → {hhmm(last.returnAt)}{" "}
-          {g.level === "done" ? "복귀" : "복귀 예정"}
+          {hhmm(g.cur.departedAt ?? g.cur.plannedStart)} {g.cur.departedAt ? "출발" : "출발 예정"} → {hhmm(last.endAt)}{" "}
+          {/* 마지막 운행 끝 = 퇴근 (창고로 안 돌아옴) */}
+          {g.level === "done" ? "끝" : "끝 예정"}
           {g.line.where && g.line.status.kind !== "overdue" && <span className="font-normal text-muted"> · {g.line.where}</span>}
         </span>
         {/* 접었을 때만 갈 곳 (펼치면 아래 표에 있음) */}
