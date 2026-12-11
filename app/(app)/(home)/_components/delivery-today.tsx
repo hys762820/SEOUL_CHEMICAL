@@ -13,7 +13,8 @@
 import Link from "next/link";
 import { getDeliveryToday, type DeliveryToday } from "../../quote/delivery/_lib/public";
 import { attempt } from "../_lib/attempt";
-import { seoulToday, shortDate } from "../_lib/format";
+import { seoulToday } from "../_lib/format";
+import { formatDate } from "@/lib/shared/date-format";
 import { previewDelivery, previewNone, previewUpcoming, type DeliveryStop, type DeliveryTrip, type DeliveryUpcoming } from "../_lib/preview";
 import { Card, LoadFailed } from "./card";
 import { PreviewToggle, type PreviewCase } from "./preview-toggle";
@@ -36,7 +37,7 @@ export async function DeliveryTodayCard({ className = "", preview = null, delay 
       icon="delivery"
       title="오늘 배차"
       // 예시 화면이면 '예시 끄기' 버튼이 있어 '예시' 글자는 뺀다(겹침)
-      meta={preview ? undefined : d ? `${shortDate(d.date)} 기준` : undefined}
+      meta={preview ? undefined : d ? `${formatDate(d.date)} 기준` : undefined}
       action={<PreviewToggle preview={preview} />}
       href={d ? d.href : "/quote/delivery"}
       linkLabel="배차"

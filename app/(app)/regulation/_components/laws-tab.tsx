@@ -130,7 +130,7 @@ export function LawsTab({
       <ListToolbar
         left={
           <p className="text-body text-ink">
-            {lawText && !sameAsHeader ? `마지막 확인 ${lawText} · ` : ""}감시 {rows.length}건
+            {lawText && !sameAsHeader ? `마지막 수집 ${lawText} · ` : ""}감시 {rows.length}건
             {antidumping ? ` · 덤핑방지관세 ${antidumping.view.rules.length}건` : ""}
           </p>
         }

@@ -6,6 +6,7 @@
 // - 조회 실패·조회 전: "해외 이름을 다시 찾는 중입니다(매일 확인 때 자동)".
 // 출처는 (i) 안에만 쉬운 말로("외국어 이름 출처: Wikidata, 2026-12-04 자동 조회"). 항목 번호 같은 개발자용 글자는 보이지 않는다.
 
+import { formatDate } from "@/lib/shared/date-format";
 import { InfoTip } from "./info-tip";
 
 type Lang = "en" | "zh" | "ja" | "vi" | "de" | "sv";
@@ -34,7 +35,7 @@ const LANGS: { key: Lang; ko: string; lang: string }[] = [
 const NOT_FOUND = "해외 이름을 찾지 못해 미국·영국만 번호로 검색합니다";
 
 function sourceText(checkedAt: string | null): string {
-  const day = checkedAt ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(checkedAt)) : "";
+  const day = checkedAt ? formatDate(checkedAt) : "";
   return `외국어 이름 출처: Wikidata${day ? `, ${day}` : ""} 자동 조회. 같은 물질 번호(CAS)로 찾은 이름만 씁니다. 미국·영국은 이름이 없어도 번호로 찾습니다.`;
 }
 

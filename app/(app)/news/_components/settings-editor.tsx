@@ -25,7 +25,7 @@ import {
 } from "../_lib/settings-actions";
 import type { HiddenArticle } from "../_lib/settings-store";
 import type { AiExcludedArticle } from "../_lib/store";
-import { shortSeoulDate, shortSeoulDateTime } from "../_lib/text";
+import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 
 type TermKind = "extraEnTerms" | "extraKoQueries" | "extraKoExclude";
 
@@ -499,7 +499,7 @@ export function HiddenArticlesList({ hidden }: { hidden: HiddenArticle[] }) {
                   {h.title}
                 </a>
                 <p className="text-sub text-faint">
-                  {shortSeoulDateTime(h.hiddenAt)}에 숨김{h.hiddenBy ? ` · ${h.hiddenBy}` : ""}
+                  {formatDateTime(h.hiddenAt)}에 숨김{h.hiddenBy ? ` · ${h.hiddenBy}` : ""}
                 </p>
               </div>
               <button
@@ -539,7 +539,7 @@ export function AiExcludedList({ items }: { items: AiExcludedArticle[] }) {
                   {a.title}
                 </a>
                 <p className="text-sub text-faint">
-                  {[a.press, a.publishedAt ? shortSeoulDate(a.publishedAt) : ""].filter(Boolean).join(" · ")}
+                  {[a.press, a.publishedAt ? formatDate(a.publishedAt) : ""].filter(Boolean).join(" · ")}
                 </p>
                 <p className="text-sub text-muted">AI 판단: {a.reason}</p>
               </div>

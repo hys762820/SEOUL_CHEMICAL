@@ -7,6 +7,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { useRef, useState, useTransition } from "react";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
 import { deleteOrderFileAction, finishOrderUploadAction, orderFileUrlAction, startOrderUploadAction } from "../_lib/order-actions";
 import { fileSizeText, type OrderFile } from "../_lib/order-files";
@@ -16,9 +17,8 @@ import { useFlash } from "./use-flash";
 
 const BUCKET = "quote-order-files";
 
-/** 받은 시각을 "12. 4. 오후 3:20" 처럼 */
-const when = (value: string) =>
-  new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
+/** 받은 시각을 "2026-12-04 15:20" 처럼(서울 시간, UI 통일 3단계) */
+const when = (value: string) => formatDateTime(value);
 
 export function OrderFiles({ receiptId, files }: { receiptId: number; files: OrderFile[] }) {
   const input = useRef<HTMLInputElement>(null);

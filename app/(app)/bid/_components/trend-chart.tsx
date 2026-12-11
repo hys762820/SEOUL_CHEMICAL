@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type MouseEvent } from "react";
 import { CartesianGrid, ComposedChart, Line, ReferenceArea, ResponsiveContainer, Scatter, XAxis, YAxis } from "recharts";
 import { MONTH_MIN_COUNT, monthlyMedians, type MonthMedian } from "../_lib/season";
+import { formatDate } from "@/lib/shared/date-format";
 
 export type ChartPoint = { t: number; price: number; label: string; tons?: number | null; /** 누르면 갈 공고 화면 */ href?: string };
 /** y 는 그래프에 찍는 높이 */
@@ -45,7 +46,7 @@ export const CHART_OUTSIDE = "#dc2626";
 export const CHART_GRAY = "#6b7280";
 
 const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;
-const day = (t: number) => new Date(t).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "numeric", day: "numeric" });
+const day = (t: number) => formatDate(t);
 
 function quantile(sorted: number[], q: number): number {
   const position = (sorted.length - 1) * q;

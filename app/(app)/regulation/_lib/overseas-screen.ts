@@ -12,6 +12,7 @@
 //   단 KOTRA 중국 동향 중 품목 이름이 걸리지 않은 참고 동향은 카드·"새 문서" 표시에 넣지 않는다(목록에는 보인다, 2026-12-04 32단계).
 //   처음 본 날: 매일 실행에서 찾은 시각, 올해 이력 불러오기는 공포일 09:00(서울)(overseas-check.ts).
 
+import { formatDate } from "../../../../lib/shared/date-format";
 import { isAllChemRow } from "./all-chem-view";
 import { MAIL_RUN_NOTE_WORDS } from "./alert-outcome";
 import { BROAD_TERMS_CS } from "./chem-broad";
@@ -720,7 +721,7 @@ export async function loadOverseasLawLines(db: SupabaseClient, items: readonly L
     .limit(500);
   if (!eg.error) {
     for (const r of eg.data ?? []) {
-      const text = `인도 관보: ${r.title_ko ?? r.title} (${String(r.published_on ?? "").slice(0, 10).replaceAll("-", ".")}, 관보 번호 ${r.doc_key})`;
+      const text = `인도 관보: ${r.title_ko ?? r.title} (${formatDate(String(r.published_on ?? "").slice(0, 10))}, 관보 번호 ${r.doc_key})`;
       for (const no of (r.item_nos ?? []) as number[]) out.set(no, [...(out.get(no) ?? []), { text, url: String(r.url) }]);
     }
   }

@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FxCode, FxRate, FxWeek } from "../_adapters/customs-fx/types";
+import { formatDate, formatDateRange, formatDateWeekday } from "@/lib/shared/date-format";
 import { Flag } from "./flags";
 import { FX_BOARD, FX_CELL } from "./fx-layout";
 import { CountUp } from "./motion";
@@ -27,7 +28,7 @@ function fmt(value: number, base: number = value): string {
   return value.toLocaleString("ko-KR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
-/** "2026-11-29" → "11.29" */
+/** "2026-11-29" → "11.29": 그래프 축 글자 전용(자리가 좁아 짧게 둔다, UI 통일 3단계 예외) */
 const md = (d: string) => `${d.slice(5, 7)}.${d.slice(8, 10)}`;
 /** 적용 시작일(일) → 그 주 토요일 */
 const weekEnd = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 6 * 86_400_000).toISOString().slice(0, 10);
@@ -166,7 +167,7 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
           </p>
           <Change diff={diff} pct={pct} base={base} className="pb-1 text-body font-bold tabular-nums" />
           <p className="w-full text-sub text-faint tabular-nums">
-            {appliedFrom ? `${md(appliedFrom)}(일) ~ ${md(weekEnd(appliedFrom))}(토) 적용` : "이번 주 적용"}
+            {appliedFrom ? `${formatDateWeekday(appliedFrom)} ~ ${formatDateWeekday(weekEnd(appliedFrom))} 적용` : "이번 주 적용"}
             {rate.prevRate !== null && ` · 지난주 ${fmt(rate.prevRate)}원`}
           </p>
         </div>
@@ -185,8 +186,8 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
         {hi && lo && avg !== null && (
           <dl className="mt-3 grid grid-cols-3 divide-x divide-line-soft rounded-card bg-[#f6f8fb] py-3 text-center tabular-nums">
             {[
-              { label: "최고", value: fmt(hi.value, base), sub: `${md(hi.date)} 주` },
-              { label: "최저", value: fmt(lo.value, base), sub: `${md(lo.date)} 주` },
+              { label: "최고", value: fmt(hi.value, base), sub: `${formatDate(hi.date)} 주` },
+              { label: "최저", value: fmt(lo.value, base), sub: `${formatDate(lo.date)} 주` },
               { label: "평균", value: fmt(avg, base), sub: `${series.length}주` },
             ].map((s) => (
               <div key={s.label} className="min-w-0 px-2">
@@ -245,8 +246,8 @@ function FxDialog({ rate, appliedFrom, isSample, history, onClose }: { rate: FxR
                 const span = hi && lo && hi.value !== lo.value ? (p.value - lo.value) / (hi.value - lo.value) : 0.5;
                 return (
                   <li key={p.date} className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-lg px-3 py-2 tabular-nums ${cur ? "bg-[#eaf4fb] ring-1 ring-[#cfe6f5]" : "hover:bg-[#f6f8fb]"}`}>
-                    <span className="w-[92px] text-sub text-muted">
-                      {md(p.date)} ~ {md(weekEnd(p.date))}
+                    <span className="text-sub whitespace-nowrap text-muted">
+                      {formatDateRange(p.date, weekEnd(p.date))}
                       {cur && <span className="ml-1.5 rounded bg-brand-sky px-1 text-tag font-bold text-white">이번 주</span>}
                     </span>
                     <span className="flex items-center gap-2">
@@ -355,7 +356,7 @@ function TrendChart({ series, base }: { series: { date: string; value: number }[
         className="pointer-events-none absolute top-0 -translate-x-1/2 rounded-lg border border-line bg-white px-2.5 py-1 text-center whitespace-nowrap shadow-[0_6px_18px_rgba(31,42,97,0.14)] tabular-nums"
         style={{ left: `${Math.min(Math.max((x(shown) / W) * 100, 12), 88)}%` }}
       >
-        <span className="text-tag font-semibold text-faint">{md(series[shown].date)} 주{shown === last ? " · 이번 주" : ""}</span>
+        <span className="text-tag font-semibold text-faint">{formatDate(series[shown].date)} 주{shown === last ? " · 이번 주" : ""}</span>
         <span className="ml-1.5 text-body font-bold text-ink">{fmt(series[shown].value, base)}원</span>
       </div>
     </div>

@@ -25,7 +25,8 @@ import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, HOME_DUMPING_DAYS, pickHeadl
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge } from "./breaking-badge";
 import { NAVER_ENABLED } from "../_lib/keywords";
-import { dedupeSimilar, shortSeoulDate, shortSeoulDateTime } from "../_lib/text";
+import { dedupeSimilar } from "../_lib/text";
+import { formatCollectedAt, formatDate, formatDateTime } from "../../../../lib/shared/date-format"; // vitest 는 @ 주소를 못 읽어 상대 경로
 
 // ───────── 수집 상태 ─────────
 
@@ -57,7 +58,8 @@ const OVERALL_LABEL: Record<CollectionStatus["state"], string> = {
 };
 
 /**
- * 수집 상태 작은 한 줄: "● 수집 정상 · 12.05 11:17" (2026-12-05: 출처 이름 NewsData·finlight 는 직원에게 낯설어 한 줄로 묶음)
+ * 수집 상태 작은 한 줄: "● 마지막 수집 2026-12-05 11:17" (2026-12-05: 출처 이름 NewsData·finlight 는 직원에게 낯설어 한 줄로 묶음.
+ * UI 통일 3단계: 정상이면 수집 시각만, 아니면 상태 말 뒤에 "· 마지막 수집 …")
  * 점 색으로 정상(초록)·일부 실패(노랑)·실패(빨강)를 보이고, 출처별 상태는 마우스를 올리면 보인다.
  */
 export function CollectionStatusInline({ status }: { status: CollectionStatus[] }) {
@@ -70,7 +72,7 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
     .map(
       (s) =>
         `${s.label}: ${STATE_STYLE[s.state].label}${s.message ? ` — ${s.message}` : ""}` +
-        `${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${shortSeoulDateTime(s.lastSuccessAt)})` : ""}`,
+        `${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${formatDateTime(s.lastSuccessAt)})` : ""}`,
     )
     .join("\n");
   return (
@@ -79,8 +81,14 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
       title={`출처별 수집 상태\n${detail}`}
     >
       <span className={`inline-block size-2 rounded-full ${style.dot}`} aria-hidden="true" />
-      {OVERALL_LABEL[state]}
-      {latest && <span className="text-faint">· {shortSeoulDateTime(latest)}</span>}
+      {state === "ok" && latest ? (
+        formatCollectedAt(latest)
+      ) : (
+        <>
+          {OVERALL_LABEL[state]}
+          {latest && <span className="text-faint">· {formatCollectedAt(latest)}</span>}
+        </>
+      )}
       {/* 할 일을 마우스를 올리지 않아도 보이게 (휴대폰에서는 마우스 설명이 안 보인다, 2026-12-11) */}
       {/* 노란·빨간 점은 연달아 실패했거나(20시간 넘게) 충전 부족처럼 사람이 봐야 할 때만 뜬다. 어느 출처인지 바로 보이게 */}
       {(state === "partial" || state === "failed") && (
@@ -113,9 +121,9 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
 
 // ───────── 주요 소식 ─────────
 
-/** 주요 소식 날짜: 최근 7일만 보이므로 연도를 빼고 "12.02"처럼 짧게 (좁은 창에서 제목 자리를 넓히려고, 2026-12-05) */
+/** 주요 소식 날짜 "2026-12-02" (UI 통일 3단계: 모든 메뉴 YYYY-MM-DD) */
 function briefDate(iso: string): string {
-  return shortSeoulDate(iso);
+  return formatDate(iso);
 }
 
 export function Briefing({

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { soloLabel, soloOf } from "../_lib/dispatch";
 import type { NoteCheck } from "../_lib/notes";
+import { formatDate } from "@/lib/shared/date-format";
 import { REGION_BY_ID, REGIONS } from "../_lib/regions";
 import { sortMemo } from "../_lib/memo";
 import { formatKg, itemSummary, newAreaLabel } from "../_lib/stops";
@@ -247,7 +248,7 @@ export function ListBuilder({
             }`}
             title={`${orderBasis}로 거르기`}
           >
-            {from || to ? `${orderBasis} ${from ? from.slice(5).replace("-", "/") : ""}~${to ? to.slice(5).replace("-", "/") : ""}` : `${orderBasis} ▾`}
+            {from || to ? `${orderBasis} ${from ? formatDate(from) : ""} ~ ${to ? formatDate(to) : ""}` : `${orderBasis} ▾`}
           </button>
           {dateOpen && (
             <div className="absolute top-full right-4 z-20 mt-1 flex items-center gap-2 rounded-xl border border-line bg-white p-3 text-sub text-muted shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
@@ -502,9 +503,7 @@ function firstItem(s: Stop): string {
 /** 발주일(없으면 접수일) · 며칠 전. 올해가 아니면 연도도. 1년 넘으면 날 수 대신 '1년 넘음' */
 function OrderDate({ u, onDark }: { u: Urgency | null; onDark?: boolean }) {
   if (!u) return null;
-  const [y, m, d] = u.baseDate.split("-").map(Number);
-  const thisYear = new Date().getFullYear();
-  const day = `${y !== thisYear ? `${y}.` : ""}${m}/${d}`;
+  const day = formatDate(u.baseDate);
   const ago = u.days > 365 ? " · 1년 넘음" : u.days > 0 ? ` · ${u.days}일 전` : u.days === 0 ? " · 오늘" : "";
   return (
     <span className={`shrink-0 text-body tabular-nums ${onDark ? (u.urgent ? "font-semibold text-[#ffb4ab]" : "text-white/85") : u.urgent ? "font-semibold text-[#b42318]" : "text-muted"}`} title={`${u.basis} ${u.baseDate}`}>
@@ -514,7 +513,7 @@ function OrderDate({ u, onDark }: { u: Urgency | null; onDark?: boolean }) {
   );
 }
 
-const md = (d: string) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : "");
+const md = (d: string) => (d ? formatDate(d) : "");
 
 /** 아파트를 눌렀을 때 아래로 펼치는 자세한 내용. 받아 온 것만 보여 준다 (견적·결제 메모는 숨김 그대로) */
 function StopDetail({ stop }: { stop: Stop }) {

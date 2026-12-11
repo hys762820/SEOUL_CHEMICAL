@@ -3,6 +3,7 @@
 // 지난 기록("코드 변경" 등)도 그대로 보여 준다. 번호가 없어지면 추가 품목은 빼고 새 번호로 다시 추가한다.
 // 110단계 3번(2026-12-11): 제목 줄의 메일 알림 스위치(AlertSwitch)는 없앴다. 알림 켜고 끄기·품목 추가·빼기는 환경설정 톱니 › 규제에서 한다.
 
+import { formatDateTime } from "@/lib/shared/date-format";
 import type { SettingLogRow } from "../_lib/item-settings";
 import type { SlotView } from "../_lib/screen-data";
 
@@ -52,9 +53,3 @@ export function ItemSettingsPanel({ slots, log }: { slots: SlotView[]; log: Sett
   );
 }
 
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(d);
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
-  return `${date} ${time}`;
-}

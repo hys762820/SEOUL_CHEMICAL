@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { dateTxt, fmt, hm, REGION_NAME, STAGE_NAMES, whenTxt } from "@/lib/weather/forecast";
 import { batches, jobTime, type Batch } from "@/lib/weather/history";
+import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { CH, KIND_NAME, type Channel, type JobRow } from "@/lib/weather/types";
 import { SampleToggle } from "../status-bar";
 import { useWeather } from "../store";
@@ -363,7 +364,7 @@ export function HistoryView() {
                           <span className="chev2">›</span>
                         </td>
                         <td className="when">
-                          <b>{dateTxt(at)}</b> {hm(at)}
+                          <b>{formatDate(at)}</b> {hm(at)}
                           {dateTxt(at) === today && (
                             <>
                               {" "}
@@ -402,7 +403,7 @@ export function HistoryView() {
                         b.items.map((x) => (
                           <tr key={x.id} className={`sub ${x.status === "canceled" ? "cx" : ""}`}>
                             <td />
-                            <td className="mut2">승인 {whenTxt(new Date(x.approvedAt))}</td>
+                            <td className="mut2">승인 {formatDateTime(x.approvedAt)}</td>
                             <td className="mut2">{leadMin(x) !== null ? `알림→승인 ${leadMin(x)}분` : "└"}</td>
                             <td style={{ whiteSpace: "normal" }}>
                               <b>{name(x)}</b>

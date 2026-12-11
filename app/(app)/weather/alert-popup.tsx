@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import type { AlertRow } from "@/lib/weather/types";
 import { AlertText } from "./alert-text";
 import { useWeather } from "./store";
+import { kmaTimeText } from "./_lib/display";
 
 /**
  * 내부 알림 팝업 (직원용). 화면 위에 겹쳐 뜨고 카드를 밀어내지 않는다.
@@ -57,7 +58,7 @@ export function AlertPopup() {
         {/* 발표 시각은 아래 줄에서 제목 오른쪽으로 옮겼다 (팀 요청 2026-12-05) */}
         <div className="apop-t">
           <b>🔔 내부 알림 {rows.length}건</b>
-          <span className="apop-iss">{W.F.issuedLabel} 발표</span>
+          <span className="apop-iss">{kmaTimeText(W.F.issuedAt)} 발표</span>
         </div>
         <div className="btns">
           <button className="mini" onClick={() => W.ack(rows.map((a) => a.id))}>

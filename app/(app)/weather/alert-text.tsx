@@ -1,7 +1,7 @@
-import { tmLabel } from "@/lib/weather/engine";
 import { REGION_NAME } from "@/lib/weather/forecast";
 import type { Rules } from "@/lib/weather/settings";
 import type { AlertRow } from "@/lib/weather/types";
+import { kmaTimeText } from "./_lib/display";
 
 /** 내부 알림 한 건의 문구. 종 팝업과 '내부 알림' 탭이 같이 쓴다 */
 export function AlertText({ a, rules }: { a: AlertRow; rules: Rules }) {
@@ -10,12 +10,12 @@ export function AlertText({ a, rules }: { a: AlertRow; rules: Rules }) {
     if (a.level === "off")
       return (
         <>
-          {n} 지역 대설 특보 해제 <small>({tmLabel(a.issuedAt)} 발표)</small>
+          {n} 지역 대설 특보 해제 <small>({kmaTimeText(a.issuedAt)} 발표)</small>
         </>
       );
     return (
       <>
-        {n} 지역 기상청 <b>{a.level === "warning" ? "대설경보" : "대설주의보"}</b> 발령 — 안내문 발송 승인이 필요합니다 <small>({tmLabel(a.issuedAt)} 발표)</small>
+        {n} 지역 기상청 <b>{a.level === "warning" ? "대설경보" : "대설주의보"}</b> 발령 — 안내문 발송 승인이 필요합니다 <small>({kmaTimeText(a.issuedAt)} 발표)</small>
       </>
     );
   }

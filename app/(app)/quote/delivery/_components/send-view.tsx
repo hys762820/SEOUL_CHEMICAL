@@ -16,7 +16,7 @@ import { soloOfTrip } from "../_lib/dispatch";
 import { KakaoMap } from "./kakao-map";
 import { mapVehiclesOf } from "./map-vehicles";
 import { driverLinkBase, driverPath, linkMessage, type OfficeLinkView } from "../_lib/driver-view";
-import { weekdayName } from "../_lib/notes";
+import { formatDateWeekday } from "@/lib/shared/date-format";
 import { sendStateOf, type LinkLite } from "../_lib/send-progress";
 import { formatKg } from "../_lib/stops";
 import type { RoutedVehicle, Stop } from "../_lib/types";
@@ -27,7 +27,7 @@ import { loadFreight, saveFreight } from "../actions";
 /** 펼치기 ▼ · ▲ (지도 보기 · 운행 줄 같은 모양 · 같은 자리) */
 const chevron = "w-3 text-center text-tag font-normal text-faint";
 
-const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} (${weekdayName(d)})`;
+const md = (d: string) => formatDateWeekday(d);
 
 async function copyText(text: string): Promise<boolean> {
   try {

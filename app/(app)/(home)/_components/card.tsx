@@ -1,6 +1,7 @@
 ﻿// 홈 화면 공통 조각. 흰 카드 · 얇은 테두리 · 옅은 그림자. 카드 머리 = 남색 선 아이콘 · 제목 · 오른쪽 작은 기준 글자 · › (2026-12-06 담당자가 준 그림대로).
 
 import Link from "next/link";
+import { formatCollectedAt, type DateValue } from "@/lib/shared/date-format";
 import { styles } from "./motion-classes";
 import { CountUp } from "./motion";
 
@@ -87,23 +88,9 @@ export function KindChip({ label, count, dot, href }: { label: string; count: nu
   );
 }
 
-/** 카드 머리의 날짜 · 시각 글자: '12.09 · 10:42 수집'처럼 날짜와 시각 사이를 띄운다(2026-12-09 담당자 요청: 붙어 있어 보기 불편) */
-export function MetaStamp({ at, suffix }: { at: string; suffix: string }) {
-  const [day, time] = at.split(" ");
-  return (
-    <span className="inline-flex items-center gap-1.5 tabular-nums">
-      <span>{day}</span>
-      {time && (
-        <>
-          <span aria-hidden="true" className="text-[#cfd5df]">·</span>
-          <span>
-            {time} {suffix}
-          </span>
-        </>
-      )}
-      {!time && <span>{suffix}</span>}
-    </span>
-  );
+/** 카드 머리의 자동 수집 시각: '마지막 수집 2026-12-11 07:06'(UI 통일 3단계, 시각이 없으면 날짜만) */
+export function MetaStamp({ at }: { at: DateValue }) {
+  return <span className="tabular-nums">{formatCollectedAt(at)}</span>;
 }
 
 /**

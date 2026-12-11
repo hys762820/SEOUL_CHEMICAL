@@ -40,6 +40,7 @@ import { buttonClass, Choices, DateField, Field, FloorField, formatPhoneInput, G
 import { LeaveDialog, SavedDialog, useLeaveGuard } from "./leave-guard";
 import { PaymentMethodField } from "./payment-method";
 import { PhoneSearch } from "./phone-search";
+import { formatDateTime } from "@/lib/shared/date-format";
 
 const CUSTOMER_KEYS: (keyof CustomerFields)[] = [
   "apartmentName",
@@ -902,8 +903,7 @@ function DraftsMenu({ drafts, onResume, onRemove }: { drafts: Draft[]; onResume:
   }, [open]);
 
   const sorted = [...drafts].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-  const when = (value: string) =>
-    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const when = (value: string) => formatDateTime(value);
 
   return (
     <div ref={box} className="relative">

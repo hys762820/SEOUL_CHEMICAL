@@ -9,7 +9,7 @@ import { setSavedGov, withGov, type SavedGov } from "../_lib/gov";
 import { setSavedFix, withFix, type SavedFixes } from "../_lib/fixes";
 import { autoFillLines, lineDepotOf, lineKey, mainDepotId, missingStops, setLineDepot, stopDepotIds, tripLoadItems, type LastDepots, type LineAuto, type LineDepotChange, type LineDepots } from "../_lib/line-depots";
 import type { ParsedSheet } from "../_lib/excel";
-import { hhmm, kstDate, minOfDay } from "../_lib/driver-core";
+import { minOfDay } from "../_lib/driver-core";
 import type { ExcelView } from "../_lib/excel-db";
 import type { Draft, DraftInfo, DraftResult, DraftSettings } from "../_lib/draft-db";
 import { findAffected, type Affected } from "../_lib/outside";
@@ -52,6 +52,7 @@ import { PlanView } from "./plan-view";
 import { ResultView } from "./result-view";
 import { ReleaseDialog } from "./release-dialog";
 import { badge, btn, sectionTitle } from "./ui";
+import { formatDate, formatDateTime, formatDateWeekday } from "@/lib/shared/date-format";
 
 /** 지하(독차)를 다른 곳과 섞으려 할 때 (3차 미팅: 지하는 묶음에서 뺀다) */
 const SOLO_BLOCK = "지하(독차) · 관공서인 곳은 다른 곳과 한 운행에 못 실어요. 혼자 가는 운행으로 두세요.";
@@ -283,7 +284,7 @@ function nextDay(d: string, n = 1): string {
 /** 엑셀 올리기 ([⋯] 메뉴). 숨기려면 false */
 const EXCEL_UPLOAD = true;
 
-const md = (d: string) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : "");
+const md = (d: string) => (d ? formatDate(d) : "");
 type DateStatus = "empty" | "past" | "open" | "partial" | "done";
 
 /** 날짜 목록 진행 상태 표시 */
@@ -301,7 +302,7 @@ function slimPath(v: RoutedVehicle): RoutedVehicle {
   return { ...v, path: v.path.filter((_, i) => i % step === 0 || i === v.path.length - 1) };
 }
 
-const dayLabel = (d: string) => (d ? `${md(d)} (${weekdayName(d)})` : "날짜 미선택");
+const dayLabel = (d: string) => (d ? formatDateWeekday(d) : "날짜 미선택");
 
 export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: { today: string; mode: DeliveryMode; realSend: boolean; /** 메일 보내는 계정 (공용 메일 설정 SMTP_USER, 없으면 null) */ mailFrom?: string | null; banner?: ReactNode }) {
   // 맨 먼저: 예전에 이 브라우저에 남긴 배차 기록을 한 번 비운다 (이제 DB 만 쓴다)
@@ -1389,7 +1390,7 @@ export function DispatchApp({ today, mode, realSend, mailFrom = null, banner }: 
       alive = false;
     };
   }, [today]);
-  const whoText = (at: number, by: string | null) => `${by ? `${by.split("@")[0]} · ` : ""}${md(kstDate(at))} ${hhmm(at)} 저장`;
+  const whoText = (at: number, by: string | null) => `${by ? `${by.split("@")[0]} · ` : ""}${formatDateTime(at)} 저장`;
   /** 배차 계획 설정 넣기. orDefault 면 빠진 값은 기본값으로 */
   function applySettings(st: DraftSettings, orDefault = false) {
     if (st.departTime || orDefault) setDepartTime(st.departTime || "08:00");
@@ -2644,7 +2645,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
     const total = ln ? ln.sent + ln.toSend : 0;
     return (
       <>
-        {work && <span className={onDark ? "text-sub font-semibold text-white/80" : badge.info} title={`${md(kstDate(work.updatedAt))} ${hhmm(work.updatedAt)} 저장`}>작업 중</span>}
+        {work && <span className={onDark ? "text-sub font-semibold text-white/80" : badge.info} title={`${formatDateTime(work.updatedAt)} 저장`}>작업 중</span>}
         {total > 0 && (
           <span className={onDark ? "text-sub font-semibold text-white/80" : ln!.toSend ? badge.differ : badge.ok}>
             링크 {ln!.sent}/{total}
@@ -2773,7 +2774,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                     </div>
                     {list.map((c) => (
                       <div key={c.id} className="mt-0.5 text-body text-ink">
-                        <span className="text-faint tabular-nums">{c.created_at.slice(5, 16).replace("T", " ").replace("-", "/")}</span> {changeText(c)}
+                        <span className="text-faint tabular-nums">{formatDateTime(c.created_at)}</span> {changeText(c)}
                       </div>
                     ))}
                   </li>
@@ -3050,7 +3051,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
               aria-label={`배차 날짜 ${dayLabel(deliveryDate)} · 바꾸기`}
               onClick={() => setDateMenu((o) => !o)}
             >
-              {md(deliveryDate)} ({weekday})
+              {formatDateWeekday(deliveryDate)}
               <span aria-hidden className="text-body text-muted">▾</span>
             </button>
             {sheet && !loading && otherTabs.length > 0 && (

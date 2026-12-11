@@ -7,6 +7,7 @@ import { fmt } from "@/lib/weather/forecast";
 import { MapCard } from "./map-card";
 import { RegionCard } from "./region-card";
 import { useWeather } from "./store";
+import { kmaCollectedText } from "./_lib/display";
 
 /** 강설 예보 알림 화면 (프로토타입 index.html의 '01 기상 알림' 부분과 같은 카드 순서) */
 export function SnowDashboard() {
@@ -52,7 +53,7 @@ export function SnowDashboard() {
   const stamp = (
     <span className="sync">
       <i style={W.sample || F.error ? { background: "var(--amber)" } : undefined} />
-      {F.issuedLabel} 발표 기준{W.sample ? " (샘플)" : ""}
+      {kmaCollectedText(F.issuedAt)}{W.sample ? " (샘플)" : ""}
     </span>
   );
 

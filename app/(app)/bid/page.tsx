@@ -8,7 +8,8 @@ import { ItemPicker } from "./_components/item-picker";
 import { NoticeSidePanel, SIDE_TABS, type SideTab } from "./_components/notice-side-panel";
 import { ReviewSelect } from "./_components/review-controls";
 import { listUnreadAlerts } from "./_lib/alerts";
-import { daysUntil, formatDate, formatDateTime, formatDday, formatNumber, formatWon, isReviewStatus, REVIEW_STATUSES } from "./_lib/format";
+import { daysUntil, formatDday, formatNumber, formatWon, isReviewStatus, REVIEW_STATUSES } from "./_lib/format";
+import { formatCollectedAt, formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { getNoticeTonPrice } from "./_lib/price";
 import { countByStatus, currentSource, getLastRuns, listItems, listNotices, toPriceInput, type NoticeFilter, type NoticeRow } from "./_lib/queries";
 
@@ -140,7 +141,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <h1 className="text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
         <CollectPanel
           compact
-          lead={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"}
+          lead={runs.lastSuccessAt ? formatCollectedAt(runs.lastSuccessAt) : "아직 수집한 적이 없습니다"}
           hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`}
         />
         {runs.last && !runs.last.success && <p className="w-full text-body font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}

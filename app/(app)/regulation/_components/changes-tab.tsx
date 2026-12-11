@@ -102,7 +102,7 @@ export function ChangesTab({
   today: string; // 서울 오늘 YYYY-MM-DD ("시행 예정" 표시용)
   items: { no: number; nameKo: string; use?: string }[]; // 지금 품목 목록(품목 거르기, "용도에 따라" 질문의 등록된 용도)
   lawItems: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts)
-  checkedText: string | null; // 마지막 확인 "12/01 07:30"(빈 목록 문구 끝에 붙인다). 기록 없으면 null
+  checkedText: string | null; // 마지막 수집 "2026-12-01 07:30"(빈 목록 문구 끝에 붙인다). 기록 없으면 null
   /** 감시 중인 법령(51단계): 법령 줄 상세의 묶음 내용·"감시 중인 법령" 보기. 읽지 못했으면 null */
   laws?: {
     rows: LawRowView[];
@@ -509,5 +509,5 @@ function periodWords(view: ViewState): string {
 }
 
 function emptyText(view: ViewState, checkedText: string | null): string {
-  return `${periodWords(view)} 변경된 규제·법령이 없습니다.${checkedText ? ` (마지막 확인 ${checkedText})` : " 매일 오전 7시 30분에 확인합니다."}`;
+  return `${periodWords(view)} 변경된 규제·법령이 없습니다.${checkedText ? ` (마지막 수집 ${checkedText})` : " 매일 오전 7시 30분에 확인합니다."}`;
 }

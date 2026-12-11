@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type MouseEvent } from "react";
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, XAxis, YAxis } from "recharts";
 import { MONTH_MIN_COUNT, monthlyMedians, type MonthMedian } from "../_lib/season";
+import { formatDate } from "@/lib/shared/date-format";
 import { axisRange, CHART_BLUE, CHART_ORANGE, CHART_OUTSIDE, monthLabel, monthTicks } from "./trend-chart";
 
 export const CHART_GREEN = "#1f9d7a";
@@ -19,7 +20,7 @@ export type ChartShow = { them: boolean; us: boolean; mkt: boolean };
 const HOVER_RADIUS = 20;
 
 const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;
-const day = (t: number) => new Date(t).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "numeric", day: "numeric" });
+const day = (t: number) => formatDate(t);
 
 /** 그래프에 찍는 투찰 하나. y 는 찍는 높이(세로축 밖이면 가장자리), i 는 커서로 고를 때 쓰는 번호. */
 type Plotted = BidPoint & { y: number; series: string; color: string; outside: boolean; i: number };

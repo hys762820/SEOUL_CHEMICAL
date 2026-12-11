@@ -3,7 +3,7 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ActionButton } from "../_components/action-button";
 import { ItemForm } from "../_components/item-form";
-import { formatDateTime } from "../_lib/format";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { addItemAction, toggleItemAction } from "../_lib/item-actions";
 import { CATALOG_SEARCH_LIMIT, listAllItems, searchCatalogCandidates } from "../_lib/items";
 

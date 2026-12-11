@@ -4,7 +4,8 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { SampleNotice } from "../_components/badges";
 import { ItemPicker } from "../_components/item-picker";
-import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../_lib/format";
+import { formatNumber, formatRate, formatWon } from "../_lib/format";
+import { formatCollectedAt, formatDate } from "@/lib/shared/date-format";
 import { parseItemIds } from "../_lib/item-param";
 import { bidPriceInput } from "../_lib/notice-items";
 import { ownBizNo } from "../_lib/own-company";
@@ -101,7 +102,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <PageHead title="개찰 결과" note={runs.lastSuccessAt ? `마지막 수집 ${formatDateTime(runs.lastSuccessAt)}` : "아직 수집한 적이 없습니다"} />
+      <PageHead title="개찰 결과" note={runs.lastSuccessAt ? formatCollectedAt(runs.lastSuccessAt) : "아직 수집한 적이 없습니다"} />
       {currentSource() === "sample" && <SampleNotice />}
 
       <Panel>

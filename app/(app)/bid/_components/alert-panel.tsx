@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Panel } from "@/app/(app)/page-frame";
 import { readAlertsAction } from "../_lib/alert-actions";
 import { ALERT_LABELS, type AlertRow } from "../_lib/alerts";
-import { formatDate, formatDateTime } from "../_lib/format";
+import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { ActionButton } from "./action-button";
 
 /** 확인하지 않은 알림. 밖으로 보내지 않는 모의 발송이다. */

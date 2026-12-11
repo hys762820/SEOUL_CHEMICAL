@@ -5,6 +5,7 @@
 // 열림: 받는 곳 링크 → 파일 고르기(.xlsx·.csv, 20MB) → [확인](올리는 중… / 확인하는 중…) → 결과 → [저장](저장하는 중(3,000/11,327)).
 // 파일은 비공개 보관함 regulation-hs-files 에 브라우저가 바로 올린다(서버는 올릴 자리만 만든다, 견적 발주서와 같은 방식).
 
+import { formatDate } from "@/lib/shared/date-format";
 import { createClient } from "@supabase/supabase-js";
 import { useRef, useState } from "react";
 import { getSupabasePublishableKey, getSupabaseUrl } from "@/lib/supabase/env";
@@ -25,10 +26,6 @@ const PORTAL = [
   ["표준품명(관세청_표준품명)", "https://www.data.go.kr/data/15049721/fileData.do"],
 ] as const;
 
-const md = (iso: string) => {
-  const d = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(iso));
-  return `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-};
 
 type Step = "idle" | "upload" | "check" | "save";
 
@@ -130,7 +127,7 @@ export function HsUploadPanel({ status, canUpload, reason }: { status: HsListSta
             status.map((s, i) => (
               <span key={s.kind} className="whitespace-nowrap">
                 {i > 0 && <span className="mx-1.5 text-muted">/</span>}
-                {s.label} 목록: {s.sourceModified ?? "수정일 모름"} 파일({s.rowCount.toLocaleString()}개) · {md(s.uploadedAt)} 올림
+                {s.label} 목록: {s.sourceModified ?? "수정일 모름"} 파일({s.rowCount.toLocaleString()}개) · {formatDate(s.uploadedAt)} 올림
                 {/* 올린 사람: 이메일 앞부분만(hs-upload.ts loadHsListStatus), 처음 넣기 판(seed)은 null 이라 날짜만 */}
                 {s.uploadedBy && ` · 올린 사람 ${s.uploadedBy}@…`}
               </span>

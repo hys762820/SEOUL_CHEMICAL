@@ -6,7 +6,7 @@ import { loadDeliveryStore } from "../actions";
 import { loadLinkDates } from "../link-actions";
 import type { LockedTrip } from "../_lib/locks";
 import type { OfficeLinkView } from "../_lib/driver-view";
-import { weekdayName } from "../_lib/notes";
+import { formatDateWeekday } from "@/lib/shared/date-format";
 import { matchLocks, unsentLocks } from "../_lib/send-progress";
 import { HistoryView } from "./history-view";
 import { DayCalendar, type DayMark } from "./day-calendar";
@@ -14,7 +14,7 @@ import { TodayBoard } from "./today-board";
 
 type View = "today" | "tomorrow" | "other" | "done";
 
-const dayLabel = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} (${weekdayName(d)})`;
+const dayLabel = (d: string) => formatDateWeekday(d);
 
 /**
  * 관리자 모드 화면: 오늘 · 내일 배송만 본다 ([오늘 배송] · [내일 배송] · [배차 이력] 세 탭).

@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
+import { formatDate } from "@/lib/shared/date-format";
 import { DEFAULT_TEMPLATE, DESIGN_SHORT, ESTIMATE_DESIGNS, SEAL_STAMP_ID, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
 import { FitPage } from "./fit-page";
@@ -481,7 +482,7 @@ function ApplyDialog({
                             checked={!excluded.includes(r.id)}
                             onChange={(e) => setExcluded(e.target.checked ? excluded.filter((id) => id !== r.id) : [...excluded, r.id])}
                           />
-                          <span className="w-[74px] flex-none text-faint tabular-nums">{r.date.slice(2).replaceAll("-", ".")}</span>
+                          <span className="w-[88px] flex-none text-faint tabular-nums">{formatDate(r.date)}</span>
                           <span className="min-w-0 flex-1 truncate font-semibold">{r.name}</span>
                           <span className="hidden max-w-[34%] truncate text-faint min-[520px]:inline">{r.products}</span>
                         </label>

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { dateTxt, hm } from "@/lib/weather/forecast";
+import { formatCollectedAt } from "@/lib/shared/date-format";
 import { useWeather } from "./store";
 
 /** '샘플로 보기 / 기상청 예보로 보기' 버튼 (강설 예보·알림 설정 화면은 제목 줄 오른쪽에 둔다) */
@@ -20,7 +20,7 @@ export function StatusBar() {
   const W = useWeather();
   const F = W.F;
   const last = F.lastSuccessAt ? new Date(F.lastSuccessAt) : null;
-  const lastTxt = last ? `${dateTxt(last)} ${hm(last)}` : "없음";
+  const lastTxt = last ? formatCollectedAt(last) : "마지막 수집 없음";
   // 강설 예보 화면(/weather)에서는 '샘플로 보기' 버튼을 제목 줄 오른쪽에 둔다(한 화면에 들어오게). 알릴 것도 없으면 이 줄을 그리지 않는다
   const onMain = (usePathname() ?? "").startsWith("/weather");
   const showErr = !W.sample && !!F.error;
@@ -29,7 +29,7 @@ export function StatusBar() {
     <div className="wxbar">
       {!W.sample && F.error && (
         <span className="note warn">
-          ⚠ <span>{F.error} · 마지막 성공 {lastTxt}</span>
+          ⚠ <span>{F.error} · {lastTxt}</span>
         </span>
       )}
       {W.readOnly && (

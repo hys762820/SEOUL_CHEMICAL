@@ -4,7 +4,8 @@ import { AddRecipientForm } from "./add-recipient-form";
 import { RecipientDeleteButton, RecipientSwitch } from "./recipient-actions";
 import { DateBoxes, DetailSection, DetailTags, DetailTitle, MasterDetail, MasterHead, type MasterRow } from "./master-detail";
 import { Pager } from "./pager";
-import { seoulDay, viewHref } from "./view";
+import { formatDate } from "@/lib/shared/date-format";
+import { viewHref } from "./view";
 import type { ViewState } from "./view";
 
 // 알림 받는 사람 탭(2026-12-05 왼쪽 표 + 오른쪽 상세, master-detail.tsx). 추가 칸(add-recipient-form.tsx)은 표 위 그대로.
@@ -58,7 +59,7 @@ function RecipientDetail({ r }: { r: Recipient }) {
     <article className="text-body text-ink">
       <DetailTags kind="받는 사람" badges={<span className="text-body font-semibold text-brand-navy">{r.enabled ? "받기 켜짐" : "받기 꺼짐"}</span>} />
       <DetailTitle title={r.label || r.email} />
-      <DateBoxes boxes={[{ label: "추가한 날짜", value: seoulDay(r.createdAt) }]} />
+      <DateBoxes boxes={[{ label: "추가한 날짜", value: formatDate(r.createdAt) }]} />
       <DetailSection title="받기">
         <RecipientSwitch id={r.id} enabled={r.enabled} />
       </DetailSection>

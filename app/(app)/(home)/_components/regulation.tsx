@@ -8,6 +8,7 @@
 
 import Link from "next/link";
 import { getRegulationDeadlines, getRegulationSummary, type RegulationDeadline, type RegulationSummary } from "../../regulation/_lib/public";
+import { formatDate } from "@/lib/shared/date-format";
 import { attempt } from "../_lib/attempt";
 import { Card, CHIP_ROW, Due, Empty, KindChip, LAST_ROW_SHORT, LIST_ITEM, LoadFailed, Metric, ROW, ROW_SIDE, ROW_TITLE, Section, TONE } from "./card";
 
@@ -49,7 +50,7 @@ export async function RegulationCard({ delay = 0 }: { delay?: number }) {
                   <Due days={d.dDay} />
                   <span className={ROW_TITLE}>{d.name}</span>
                   <span className={ROW_SIDE}>
-                    {Number(d.date.slice(5, 7))}.{Number(d.date.slice(8, 10))} {d.kind}
+                    {formatDate(d.date)} {d.kind}
                   </span>
                 </Link>
               </li>

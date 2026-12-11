@@ -474,7 +474,7 @@ export function ItemDetailView({
       <ItemSettingsPanel slots={d.slots} log={d.log} />
       {/* 출처 줄: 마지막 확인(예전 정보 4칸에서 옮김) */}
       <p className="text-sub text-muted">
-        마지막 확인 {d.lastSeenAt ? seoulDateTime(d.lastSeenAt) : "아직 확인 전"} · 출처: {SOURCE_INFO.customs.label}, {SOURCE_INFO.A.label}, {SOURCE_INFO.B.label},{" "}
+        마지막 수집 {d.lastSeenAt ? seoulDateTime(d.lastSeenAt) : "아직 수집 전"} · 출처: {SOURCE_INFO.customs.label}, {SOURCE_INFO.A.label}, {SOURCE_INFO.B.label},{" "}
         {SOURCE_INFO.C.label}, {SOURCE_INFO.D.label}, {SOURCE_INFO.E.label}
         {food ? `, ${SOURCE_INFO.F.name}` : ""}
       </p>

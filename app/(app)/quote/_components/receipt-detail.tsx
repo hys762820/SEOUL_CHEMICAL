@@ -25,6 +25,7 @@ import { DateInput } from "./date-input";
 import { OrderFiles } from "./order-files";
 import { TempBadge } from "./temp-badge";
 import { useFlash } from "./use-flash";
+import { formatDateTime } from "@/lib/shared/date-format";
 
 type DocOnly = { title: string | null; date: string; vatMode: VatMode; conditions: string | null };
 /** 견적서 줄에만 쓰는 값 */
@@ -247,8 +248,7 @@ export function ReceiptDetail({
 
 /** 배차 알림 상태. 발주 확정 건의 배차용 값(주소·품목·연락처 등)이 바뀌면 DB가 배차에 알림을 남긴다. */
 function AlertBadge({ alert }: { alert: DeliveryAlert }) {
-  const when = (value: string) =>
-    new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const when = (value: string) => formatDateTime(value);
   const what = { ordered: "발주 확정", unordered: "발주 확정 취소", updated: "내용 변경", deleted: "접수 삭제" }[alert.kind];
   return alert.acknowledged_at ? (
     <span className="text-sub text-faint" title={`배차에 알린 '${what}'을 배차가 확인했습니다.`}>

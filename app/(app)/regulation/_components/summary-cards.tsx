@@ -60,14 +60,14 @@ function daysAgo(iso: string, today: string): number {
   return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${seoulDay(iso)}T00:00:00Z`)) / 86_400_000);
 }
 
-/** 카드 줄 위 한 줄 안의 "국내 12/8 12:45 확인"(오늘이 아니면 뒤에 "(2일 전)") */
+/** 카드 줄 위 한 줄 안의 "국내 2026-12-08 12:45"(앞에 "마지막 수집", 오늘이 아니면 뒤에 "(2일 전)". UI 통일 3단계) */
 function CheckStamp({ label, at, today }: { label: string; at: string | null; today: string }) {
-  if (!at) return <span className="whitespace-nowrap">{label} 확인 기록 없음</span>;
+  if (!at) return <span className="whitespace-nowrap">{label} 기록 없음</span>;
   const ago = daysAgo(at, today);
-  const time = shortDateTime(at); // "M/D HH:mm"(서울)
+  const time = shortDateTime(at); // "YYYY-MM-DD HH:mm"(서울)
   return (
     <span className="whitespace-nowrap tabular-nums">
-      {label} {time} 확인
+      {label} {time}
       {ago > 0 && <span className="ml-1 font-semibold text-brand-sky">({ago}일 전)</span>}
     </span>
   );
@@ -137,7 +137,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
     <div className="mb-4">
       {/* 확인 시각(2026-12-08 B안): 카드마다 쓰지 않고 카드 줄 위 오른쪽에 한 번만 */}
       <p className="mb-1.5 flex flex-wrap justify-end gap-x-1 text-right text-sub text-muted">
-        <span className="whitespace-nowrap">최근 7일 기준 ·</span>
+        <span className="whitespace-nowrap">최근 7일 기준 · 마지막 수집</span>
         <CheckStamp label="국내" at={checks.domestic} today={checks.today} />
         {checks.domesticCut && (
           // 112단계: 예약 실행이 시간 상한에 잘린 날(실행 기록 "진행 중"·"중단됨"). 빨간색 없이 진한 남색

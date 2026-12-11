@@ -7,7 +7,8 @@ import { ActionButton } from "../../_components/action-button";
 import { SampleNotice } from "../../_components/badges";
 import { fetchRanksAction, findContractAction } from "../../_lib/actions";
 import { gapPercent, getGap, isOddGap } from "../../_lib/company";
-import { formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { hasAwardFloor, isOddLowest, pickLowestBid } from "../../_lib/lowest-bid";
 import { bidPriceInput } from "../../_lib/notice-items";
 import { bidValue, compareOwnBid, type CompareBasis } from "../../_lib/own-compare";
@@ -150,7 +151,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </div>
         <p className="mt-3 text-sub text-muted">
           개찰 {formatDateTime(result.opened_at)} · 참여 {formatNumber(result.bidder_count)}곳 · 순위에 든 업체 {formatNumber(ranked)}곳
-          {result.final_award_date && ` · 최종 낙찰일 ${result.final_award_date}`}
+          {result.final_award_date && ` · 최종 낙찰일 ${formatDate(result.final_award_date)}`}
           {notice && (
             <>
               {" · "}
@@ -283,7 +284,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               <Stat
                 label="계약금액(부가세 포함)"
                 value={formatWon(contract.amount)}
-                sub={[contracts[0]?.contract_date ? `계약일 ${contracts[0].contract_date}` : null, contracts.length > contract.count ? "처음 계약 기준" : null].filter(Boolean).join(" · ") || undefined}
+                sub={[contracts[0]?.contract_date ? `계약일 ${formatDate(contracts[0].contract_date)}` : null, contracts.length > contract.count ? "처음 계약 기준" : null].filter(Boolean).join(" · ") || undefined}
               />
               <Stat
                 label="기준 단가(톤당, 부가세 제외)"

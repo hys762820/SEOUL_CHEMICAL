@@ -8,6 +8,7 @@ import { cityOfSig, defaultSigOn, hasContact, inBundle, issues, sigMatch } from 
 import { KIND_NAME, TYPE_LABEL, type Recipient, type RecipientKind, type RecipientType } from "@/lib/weather/types";
 import { useWeather, type DrawerFilter } from "./store";
 import { Pager } from "./pager";
+import { formatDate } from "@/lib/shared/date-format";
 
 const FILTERS: [DrawerFilter, string][] = [
   ["all", "전체"],
@@ -129,7 +130,7 @@ export function TargetDrawer() {
             <b>{u.name}</b>
             <small>
               {[u.fax && "팩스", u.mobile && "휴대폰", u.email && "메일"].filter(Boolean).join(" · ") || "연락처 없음"}
-              {u.lastOrderDate && ` · 최근 거래 ${u.lastOrderDate}`}
+              {u.lastOrderDate && ` · 최근 거래 ${formatDate(u.lastOrderDate)}`}
             </small>
             <span className="ubadges">
               {bad.map((b) => (

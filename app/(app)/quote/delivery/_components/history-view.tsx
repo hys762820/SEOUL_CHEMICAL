@@ -14,6 +14,7 @@ import { ReleaseDialog } from "./release-dialog";
 import { hhmm } from "../_lib/driver-core";
 import type { HistoryRoute, HistoryStop } from "../_lib/driver-view";
 import { weekdayName } from "../_lib/notes";
+import { formatDate, formatDateRange, formatDateWeekday } from "@/lib/shared/date-format";
 import { PhotoButton } from "./photo-viewer";
 import { btn, input, sectionTitle } from "./ui";
 
@@ -24,6 +25,7 @@ const KEEP_OPTIONS: { months: number; label: string }[] = [
   { months: 36, label: "3년" },
 ];
 
+// 인쇄·팩스·메일로 나가는 문서(history-report) 글자는 그대로 둔다. 화면 글자는 공용 날짜 함수(UI 통일 3단계)
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const t = (ms: number | null) => (ms == null ? "-" : hhmm(ms));
 const kst = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
@@ -267,14 +269,14 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
             <button type="button" onClick={() => toggle(dayKey)} className="flex flex-1 cursor-pointer items-end gap-x-3 pt-4 pb-2 text-left text-body whitespace-nowrap text-muted" aria-expanded={!dayClosed}>
               <span className="pb-0.5 text-body">{dayClosed ? "▸" : "▾"}</span>
               <b className="text-card leading-none text-ink">
-                {md(date)} ({weekdayName(date)})
+                {formatDateWeekday(date)}
               </b>
               <span>
                 기사 {mine.length}명 · {mine.reduce((s, g) => s + g.rows.length, 0)}곳
               </span>
             </button>
             {/* 그날 것만 내보내기 (엑셀 · 인쇄 · 팩스 · 이메일) */}
-            <button type="button" className={`${btn.secondary} mb-1.5 h-8 px-3 py-0 text-body`} onClick={() => setExp({ from: date, to: date, fixed: true })} title={`${md(date)} 배송만 엑셀 · 인쇄 · 팩스 · 이메일로`}>
+            <button type="button" className={`${btn.secondary} mb-1.5 h-8 px-3 py-0 text-body`} onClick={() => setExp({ from: date, to: date, fixed: true })} title={`${formatDate(date)} 배송만 엑셀 · 인쇄 · 팩스 · 이메일로`}>
               내보내기
             </button>
             </div>
@@ -326,6 +328,8 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
   const filterText = [driver && `기사 ${driver}`, status && `${status === "done" ? "완료" : RESULT[status].label}만`, q.trim() && `검색 '${q.trim()}'`].filter(Boolean).join(" · ");
   // [내보내기] 창에서 고른 날짜 · 기간 글자
   const expText = exp ? (exp.from === exp.to ? `${md(exp.from)} (${weekdayName(exp.from)})` : `${md(exp.from)} ~ ${md(exp.to)}`) : "";
+  // 화면에 보이는 같은 기간 글자
+  const expLabel = exp ? (exp.from === exp.to ? formatDateWeekday(exp.from) : formatDateRange(exp.from, exp.to)) : "";
   function reportHtml(mail: boolean) {
     return historyReportHtml({
       period: expText,
@@ -410,7 +414,7 @@ export function HistoryView({ tabs, sample = false, realSend = false, mailFrom =
       {exp && (
         <ReleaseDialog
           title="배차 이력 내보내기"
-          summary={`${expText}${filterText ? ` · ${filterText}` : ""} · ${expRows.length}곳`}
+          summary={`${expLabel}${filterText ? ` · ${filterText}` : ""} · ${expRows.length}곳`}
           realSend={realSend}
           mailFrom={mailFrom}
           top={exp.fixed ? undefined : <ExportRange today={today} value={exp} onChange={setExp} />}

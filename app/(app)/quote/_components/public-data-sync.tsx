@@ -6,6 +6,7 @@
 // 받는 동안은 화면이 꺼지지 않게 한다. 창을 닫으면 멈추고, 다시 누르면 이어 받는다.
 
 import { useRef, useState, type ReactNode } from "react";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { InfoPanel, InfoToggle, useInfoToggle } from "./info-tip";
 
@@ -25,7 +26,7 @@ async function wait(ms: number, stopped: () => boolean) {
 
 function when(iso: string | null): string {
   if (!iso) return "아직 없음";
-  return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(iso);
 }
 
 export function PublicDataSync<P extends DataProgress>({
@@ -141,7 +142,7 @@ export function PublicDataSync<P extends DataProgress>({
           </span>
           {extra?.(progress)}
           <span>
-            마지막 <span className="font-semibold text-muted">{when(progress.lastFetchedAt)}</span>
+            마지막 수집 <span className="font-semibold text-muted">{when(progress.lastFetchedAt)}</span>
           </span>
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { checkServices } from "../actions";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { opsAlerts, SERVICES, type BillingSetting, type HealthResult, type HealthSnapshot, type Service, type ServiceId } from "../_lib/billing";
 import { loadBilling, loadHealth, saveBilling, saveHealth } from "../_lib/ops-store";
 import { badge, btn, input, sectionTitle } from "./ui";
@@ -25,7 +26,7 @@ const BILLING_CLS: Record<Service["billing"], string> = {
   무료: badge.ok,
 };
 
-const when = (iso: string) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+const when = (iso: string) => formatDateTime(iso);
 
 // 창고는 배차 계획 → 출발지 칸에서 추가 · 관리한다 (depot-admin.tsx)
 type OpsTab = "drivers" | "api";

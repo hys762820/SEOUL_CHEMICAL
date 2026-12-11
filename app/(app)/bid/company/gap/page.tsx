@@ -6,7 +6,8 @@ import { SampleNotice } from "../../_components/badges";
 import { CompanyTabs } from "../../_components/company-tabs";
 import { ItemPicker } from "../../_components/item-picker";
 import { getAnalysisTime, loadGapCases, medianOf, seoulYear, type GapCase } from "../../_lib/company";
-import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { parseItemIds } from "../../_lib/item-param";
 import { currentSource, listItems } from "../../_lib/queries";
 

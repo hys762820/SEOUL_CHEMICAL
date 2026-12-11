@@ -84,7 +84,8 @@ function SourcesFooter() {
 }
 import { hasProductWord, productsByHs, type ProductFilter } from "../_lib/product-filter";
 import { BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOverseas, type Placed, type Region, type SectionKey, REGION_LABEL, isAntiDumping } from "../_lib/board-sections";
-import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, shortSeoulDate, shortSeoulDateTime, similarGroupIds } from "../_lib/text";
+import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, similarGroupIds } from "../_lib/text";
+import { formatDate, formatDateRange, formatDateTime } from "@/lib/shared/date-format";
 import { pageWindow } from "../_lib/paging";
 
 type Props = {
@@ -122,7 +123,7 @@ type Filter = {
  * (2026-12-07: NewsData 가 SMM 기사의 오후 시각을 오전으로 줘서 "16:56" 기사가 "04:56"으로 보였다. 날짜는 맞다)
  */
 function articleWhen(a: NewsArticle): string {
-  return a.source === "gov" || DATE_ONLY_PRESS.includes(a.press) ? shortSeoulDate(a.publishedAt) : shortSeoulDateTime(a.publishedAt);
+  return a.source === "gov" || DATE_ONLY_PRESS.includes(a.press) ? formatDate(a.publishedAt) : formatDateTime(a.publishedAt);
 }
 
 /** 기간 버튼: 전체 / 최근 7일 / 최근 3일 / 직접 설정 (2026-12-03 팀 의견: 기간을 직접 고르고, 언제부터 언제까지인지 보이게) */
@@ -195,7 +196,7 @@ const WideContext = createContext(false);
 
 /** 칸 설명 줄 뒤에 붙는 "새 기사 저장" 시각 (새 기사가 없던 수집은 시각이 바뀌지 않는다) */
 function savedNote(result: Outcome<{ savedAt?: string }>): string {
-  return result.ok && result.data.savedAt ? ` · 새 기사 저장 ${shortSeoulDateTime(result.data.savedAt)}` : "";
+  return result.ok && result.data.savedAt ? ` · 새 기사 저장 ${formatDateTime(result.data.savedAt)}` : "";
 }
 
 /**
@@ -443,7 +444,7 @@ export function NewsBoard({
             </span>
           ) : (
             <span className="ml-1 text-body whitespace-nowrap text-muted">
-              {rangeFrom.slice(5).replace("-", ".")} ~ {rangeTo.slice(5).replace("-", ".")}
+              {formatDateRange(rangeFrom, rangeTo)}
             </span>
           )}
         </div>
@@ -886,7 +887,7 @@ function KotraCard({
                 {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
-            meta={`${pressText(a)} · ${shortSeoulDate(a.publishedAt)}`}
+            meta={`${pressText(a)} · ${formatDate(a.publishedAt)}`}
           />
         )}
           after={
@@ -1377,7 +1378,7 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   // 내 스크랩만 보이므로 스크랩한 사람 이름은 보이지 않는다 (2026-12-10)
-  const meta = [s.press, s.publishedAt ? `기사 ${shortSeoulDate(s.publishedAt)}` : "", `스크랩 ${shortSeoulDate(s.scrappedAt)}`]
+  const meta = [s.press, s.publishedAt ? `기사 ${formatDate(s.publishedAt)}` : "", `스크랩 ${formatDate(s.scrappedAt)}`]
     .filter(Boolean)
     .join(" · ");
   return (

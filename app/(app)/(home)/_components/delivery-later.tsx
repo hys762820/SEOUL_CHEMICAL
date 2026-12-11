@@ -7,7 +7,8 @@
 // 예정 값(upcoming)은 배차 public.ts 에 아직 없어 예시 화면에서만 보인다(배차 담당에게 요청, home.md).
 
 import Link from "next/link";
-import { dateWithWeekday, daysAheadLabel, daysBetween, shortDate } from "../_lib/format";
+import { daysAheadLabel, daysBetween } from "../_lib/format";
+import { formatDate, formatDateWeekday } from "@/lib/shared/date-format";
 import type { DeliveryUpcoming } from "../_lib/preview";
 import { GoButton } from "./card";
 import { DELIVERY_COLOR as C, DELIVERY_TAG as TAG } from "./delivery-colors";
@@ -64,7 +65,7 @@ export function UpcomingDeliveries({ today, upcoming, href }: { today: string; u
         <Link href={href} className="group flex flex-col items-center justify-center self-stretch border-x border-[#dde4ef] px-2 outline-none focus-visible:ring-2 focus-visible:ring-brand-sky">
           <span className="text-sub font-semibold text-muted">다음 배차</span>
           <span className="mt-1 leading-none font-bold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
-            <span className="text-num">{shortDate(next.date)}</span>
+            <span className="text-num whitespace-nowrap">{formatDate(next.date)}</span>
             <span className="ml-1 text-body font-bold text-faint">({WEEK[new Date(`${next.date}T00:00:00Z`).getUTCDay()]})</span>
           </span>
           <span className="mt-1.5 text-tag text-faint">오늘은 배차 없음</span>
@@ -97,7 +98,7 @@ export function UpcomingDeliveries({ today, upcoming, href }: { today: string; u
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                      <span className="flex-none text-body font-bold text-ink tabular-nums group-hover:text-brand-navy">{dateWithWeekday(u.date)}</span>
+                      <span className="flex-none text-body font-bold text-ink tabular-nums group-hover:text-brand-navy">{formatDateWeekday(u.date)}</span>
                       <span className="rounded bg-[#eef1f8] px-1 text-tag font-bold text-brand-navy">{ahead(today, u.date)}</span>
                       <span className="ml-auto">
                         <Pill label={u.unsent > 0 ? `미전달 ${u.unsent}` : "모두 전달"} cls={u.unsent > 0 ? TAG.unsent : TAG.done} />

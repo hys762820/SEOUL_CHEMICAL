@@ -1,4 +1,5 @@
-import { daysUntil, formatDateTime } from "../_lib/format";
+import { daysUntil } from "../_lib/format";
+import { formatDateTime } from "@/lib/shared/date-format";
 import type { NoticeRow } from "../_lib/queries";
 
 type Step = { label: string; at: string; note?: string };
