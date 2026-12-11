@@ -447,6 +447,8 @@ export const NON_NEWS_SOURCES = [
   "ein presswire", "press-release", "press release", "prnewswire", "globenewswire", "businesswire",
   // 보도자료 모음 사이트 (2026-12-04 "InvestorNewsBreaks – Frontieras … Coal-to-Products"가 황산암모늄 기사로)
   "financialcontent", "investornewsbreaks",
+  // 돈을 내고 올린 보도자료를 다시 싣는 사이트 (2026-12-11 "마켓원 미디어 그룹, 바차트 게재 기사: … 아틀라스 솔트"가 공급 차질 기사로)
+  "finanznachrichten",
   // 대학 연구 홍보 글 (2026-12-04 Technische Universität Wien "A Step Forward for Solar-Driven Ammonia Production"). 시장·무역 소식이 아니다
   "universität", "university",
   // 쇼핑·생활 정보 사이트 (중국 원문 뉴스에 "세차는 얼마나 자주?" 같은 글이 섞여서)

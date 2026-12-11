@@ -112,6 +112,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 type Filter = {
   text: string; // 제목 검색어 (소문자)
   words?: string[]; // (있으면) 제목에 이 말 중 하나가 있어야 한다. 검색칸에 HS 코드를 넣었을 때 그 품목의 이름들
+  products?: string[]; // HS 코드 검색으로 찾은 품목 이름 (저장된 품목 이름이 맞으면 제목에 이름이 없어도 남긴다)
   since: number | null; // 이 시각 이후 기사만 (null 이면 받은 기사 전체)
   until?: number | null; // 이 시각 이전 기사만 (직접 설정한 끝 날짜, 그날 끝까지)
 };
@@ -152,7 +153,8 @@ function matchesSearch(a: NewsArticle, f: Filter): boolean {
     if (Number.isFinite(t) && f.since !== null && t < f.since) return false;
     if (Number.isFinite(t) && f.until && t > f.until) return false;
   }
-  if (f.words?.length && !hasProductWord(a, f.words)) return false;
+  // HS 코드 검색은 위 '품목'에서 고른 것과 같은 기준: 저장된 품목 이름이 맞거나 제목에 품목 이름 (2026-12-11: 둘의 결과가 달랐다)
+  if (f.words?.length && !(f.products?.includes(a.product ?? "") || f.products?.includes(a.category ?? "") || hasProductWord(a, f.words))) return false;
   return !f.text || a.title.toLowerCase().includes(f.text) || (a.titleKo?.toLowerCase().includes(f.text) ?? false);
 }
 
@@ -290,6 +292,7 @@ export function NewsBoard({
   if (hsHits.length) {
     q.text = "";
     q.words = hsHits.flatMap((p) => p.words);
+    q.products = hsHits.map((p) => p.name);
   }
   // 지금 보이는 기간 (언제부터 언제까지인지 버튼 옆에 보인다)
   const rangeFrom = custom ? customFrom : formatSeoulDate(new Date(periodStart ?? now - DEFAULT_DAYS * DAY_MS).toISOString());
