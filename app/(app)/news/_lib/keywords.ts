@@ -405,6 +405,10 @@ export function productKoName(name: string): string {
 
 /** 제목에 이 말이 있으면 뺀다. 시장 보고서 광고성 기사를 거르기 위한 것이다. 대소문자는 가리지 않는다. */
 export const OVERSEAS_EXCLUDE_WORDS = [
+  // 2026-12-11 전체 점검: 회사와 먼 해외 기사 (소송·보건 사업·플랜테이션 생산비·플랜트 시공사 기사)
+  // 예: "Missouri sues fertilizer industry…", "Rohit Thakur Seeks Rs. 50 Crore for Healthcare Projects…",
+  //     "Plantation costs set to rise in 2027…", "Petrochemical EPC contractors: Samsung E&A…"
+  "lawsuit", "sues", "healthcare", "plantation", "epc contractor",
   "market size",
   "market report",
   "cagr",
@@ -593,7 +597,9 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
     // forex·hedging: 의류 회사 운임·환율 헤지 기사 (2026-12-03)
     // "rig ", "rigs": 시추선 수리 기사 (2026-12-03). 앞부분 일치라 "rig"만 쓰면 "right"도 걸려서 띄어쓰기를 붙였다
     // courier·parcel·smes: 중소기업 택배 운송비 협약 기사 (2026-12-04 "SMEs to get cheaper shipping rates as NEPC, DHL seal deal")
-    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging", "rig ", "rigs", "courier", "parcel", "smes"],
+    titleExclude: ["quiz", "which other", "trivia", "resort", "air freight", "air cargo", "airfreight", "forex", "hedging", "rig ", "rigs", "courier", "parcel", "smes",
+      // 철도 운임·자동차 운반선은 해상 화물(원료 수입)과 다르다 (2026-12-11 "Railways slashes freight rates…J&K traders", "car carrier push")
+      "railway", "railways", "rail freight", "car carrier"],
     needChemical: false,
   },
   {
@@ -867,6 +873,9 @@ export const DOMESTIC_PRODUCT_CONTEXT_WORDS = [
  */
 export const OTHER_INDUSTRY_WORDS = [
   "반도체", "엔비디아", "TSMC", "자동차", "車", "전기차", "배터리", "철강", "특수강", "스마트폰", "드론", "AI ", "인공지능", "게임",
+  // 비철금속(아연·구리 제련)은 회사의 화학 원료와 거리가 멀다 (2026-12-11 "고려아연, 원자재 수급 불안 대비…조달청과 비축 협약"이 공급 차질에).
+  // "구리"는 경기 구리시 제설 소식까지 걸려서 넣지 않는다
+  "비철", "아연", "제련",
 ];
 
 /** 모든 국내 분류·품목 뉴스에서 공통으로 빼는 단어 (= 회사와 먼 산업) */
@@ -879,6 +888,8 @@ export const DOMESTIC_COMMON_EXCLUDE = OTHER_INDUSTRY_WORDS;
 export const DOMESTIC_NOT_NEWS_WORDS = [
   "[기고]", "[칼럼]", "[사설]", "[오피니언]", "기자수첩", "[기자의 눈]", "[시론]", "읽기]",
   "e종목]", "특징주", "IR협의회", "목표주가", "해운주", "[마감시황]", "[증시",
+  // 기업 경영·인사 이야기 (2026-12-11 "GS칼텍스 … 허세홍 사업재편·노사관계 조율에 경영 리더십 시험대")
+  "리더십",
 ];
 
 /**

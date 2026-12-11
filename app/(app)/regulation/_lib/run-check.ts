@@ -49,7 +49,7 @@ import { hsCodeChanges, hsGoneAdvice, newHsCodeChanges } from "./hs-check";
 import * as check from "./regulation-check";
 import type { Change, ChangeSource, CheckPlan, Fact, TableName } from "./regulation-check";
 import { getLawAdapter } from "../_adapters/law-go-kr";
-import { applyLawPlan, fetchLawVersions, findRevisionCause, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
+import { applyLawPlan, fetchLawVersions, findRevisionCause, isLawFullCheckDay, LAW_TABLE, loadLawRows, planLaws } from "./law-check";
 import { koItemMentions, lawRevisionNote } from "./item-mention";
 import { withLawNote } from "./law-note";
 import type { RevisionCause } from "./law-check";
@@ -172,7 +172,7 @@ const CHEM_SOURCES = CHEM_SOURCE_LIST;
 export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResult> {
   const log = opts.log ?? console.log;
   const startedAt = new Date();
-  const rec: CheckRecorder = { startedAt, t0: Date.now(), id: null, steps: [], mailNote: "", mailedUpTo: null, mailedNoticesUpTo: null, extra: "" };
+  const rec: CheckRecorder = { startedAt, t0: Date.now(), id: null, steps: [], lanes: [], mailNote: "", mailedUpTo: null, mailedNoticesUpTo: null, extra: "" };
   const writing = !(opts.dryRun ?? false) && getCustomsRequirementsAdapter().source === "real";
   const db = writing ? createSupabaseAdminClient() : null;
   if (db) {
@@ -194,9 +194,16 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
   }
 }
 
-type CheckRecorder = { startedAt: Date; t0: number; id: number | null; steps: StepTime[]; mailNote: string; mailedUpTo: number | null; mailedNoticesUpTo: number | null; extra: string };
+type CheckRecorder = { startedAt: Date; t0: number; id: number | null; steps: StepTime[]; lanes: { name: string; seconds: number }[]; mailNote: string; mailedUpTo: number | null; mailedNoticesUpTo: number | null; extra: string };
 
 const secSince = (t: number) => Math.round((Date.now() - t) / 100) / 10;
+
+/** 113단계: 묶음 기록 note 의 단계 순서(국내 확인 예전 순서) */
+const STEP_ORDER = ["세관장확인", "화학", "식품첨가물", "비교·저장", "법령", "반덤핑", "국회 법률안", "관보", "지정 고시", "식약처", "수입식품", "입법예고", "기관 공지", "메일"];
+const stepOrder = (name: string) => {
+  const i = STEP_ORDER.indexOf(name);
+  return i < 0 ? STEP_ORDER.length : i;
+};
 
 /** 112단계: 시간 부족으로 돌리지 않은 단계의 결과(변경 없음). record 면 실행 기록에 실패 "시간 부족, 다음 날 이어서" */
 function skipped<T>(record: boolean): T {
@@ -207,7 +214,10 @@ function skipped<T>(record: boolean): T {
 async function endCheckRun(db: SupabaseClient | null, rec: CheckRecorder, fatal: string | null, log: (line: string) => void): Promise<void> {
   const failed = rec.steps.filter((s) => s.failed).map((s) => s.name);
   const skippedNames = rec.steps.filter((s) => s.skipped).map((s) => s.name);
-  const note = checkRunNote({ steps: rec.steps, totalSeconds: secSince(rec.t0), mailNote: rec.mailNote, mailedUpTo: rec.mailedUpTo, mailedNoticesUpTo: rec.mailedNoticesUpTo, extra: rec.extra });
+  // 113단계: 단계는 묶음이 끝난 차례가 아니라 예전 순서로, 묶음 시간도 같이
+  const steps = [...rec.steps].sort((x, y) => stepOrder(x.name) - stepOrder(y.name));
+  const lanes = [...rec.lanes].sort((x, y) => x.name.localeCompare(y.name));
+  const note = checkRunNote({ steps, lanes, totalSeconds: secSince(rec.t0), mailNote: rec.mailNote, mailedUpTo: rec.mailedUpTo, mailedNoticesUpTo: rec.mailedNoticesUpTo, extra: rec.extra });
   const error = [fatal ? `멈춤: ${fatal}` : "", failed.length ? `실패한 단계: ${failed.join(", ")}` : "", skippedNames.length ? `${DOMESTIC_TIME_SKIP_NOTE}: ${skippedNames.join(", ")}` : ""]
     .filter(Boolean)
     .join("\n");
@@ -246,28 +256,36 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   const writing = Boolean(db) && !dryRun;
   const limitMs = opts.timeLimitMs === undefined ? (dryRun ? null : DOMESTIC_STEP_LIMIT_MS) : opts.timeLimitMs;
   const outOfTime = () => limitMs != null && Date.now() - rec.t0 >= limitMs;
-  const step = async <T,>(name: string, run: () => Promise<T>, onSkip: () => T, ok: (r: T) => boolean): Promise<T> => {
+  // 113단계: 단계가 예상 밖 오류를 던져도 그 단계만 실패로(다른 묶음·단계로 번지지 않게). lg = 그 묶음의 로그
+  const step = async <T,>(name: string, run: () => Promise<T>, onSkip: () => T, ok: (r: T) => boolean, lg: (line: string) => void = log): Promise<T> => {
     if (outOfTime()) {
       rec.steps.push({ name, seconds: null, skipped: true });
-      log(`${name}: ${DOMESTIC_TIME_SKIP_NOTE}(시작부터 ${secSince(rec.t0)}초, 상한 ${(limitMs ?? 0) / 1000}초)`);
+      lg(`${name}: ${DOMESTIC_TIME_SKIP_NOTE}(시작부터 ${secSince(rec.t0)}초, 상한 ${(limitMs ?? 0) / 1000}초)`);
       return onSkip();
     }
     const t = Date.now();
-    const r = await run();
-    rec.steps.push({ name, seconds: secSince(t), failed: !ok(r) });
-    return r;
+    try {
+      const r = await run();
+      rec.steps.push({ name, seconds: secSince(t), failed: !ok(r) });
+      return r;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      rec.steps.push({ name, seconds: secSince(t), failed: true });
+      lg(`${name}: 예상 밖 오류 — ${msg}`);
+      return { ...(onSkip() as object), errorText: `예상 밖 오류: ${msg}`.slice(0, 4000), note: "예상 밖 오류(다음 날 다시)" } as T;
+    }
   };
-  const recordStep = async (source: string, r: { record: boolean; success: boolean; errorText?: string; note: string }, itemCount: number, showDry: unknown) => {
+  const recordStep = async (source: string, r: { record: boolean; success: boolean; errorText?: string; note: string }, itemCount: number, showDry: unknown, lg: (line: string) => void = log) => {
     if (r.record) {
       await recordCollectionRun({ source, startedAt, success: r.success, error: r.errorText, itemCount, note: r.note });
-      log(`collection_runs에 ${source} 1줄 기록했습니다.`);
+      lg(`collection_runs에 ${source} 1줄 기록했습니다.`);
     } else if (showDry) {
-      log(`  ${source}: ${r.note} (저장하지 않음)`);
+      lg(`  ${source}: ${r.note} (저장하지 않음)`);
     }
   };
   // 법령: 법령 표에 쓴 실행(또는 쓰려다 실패한 실행)만 regulation-law 로 기록한다. 84단계 매점매석·82단계 전략물자 상태도 이어서
-  const recordLawRuns = async (law: LawStepResult) => {
-    await recordStep(COLLECTION_SOURCE.law, law, law.found, db);
+  const recordLawRuns = async (law: LawStepResult, lg: (line: string) => void = log) => {
+    await recordStep(COLLECTION_SOURCE.law, law, law.found, db, lg);
     if ((law.supplyState || law.supplyError) && db && !dryRun && law.mode === "real") {
       await recordCollectionRun({
         source: SUPPLY_RUN_SOURCE,
@@ -277,7 +295,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
         itemCount: law.supplyState?.knownIds.length ?? 0,
         note: law.supplyState ? supplyStateNote(law.supplyState) : "매점매석 고시 확인 실패",
       });
-      log(`collection_runs에 ${SUPPLY_RUN_SOURCE} 1줄 기록했습니다.`);
+      lg(`collection_runs에 ${SUPPLY_RUN_SOURCE} 1줄 기록했습니다.`);
     }
     if ((law.strategicState || law.strategicError) && db && !dryRun && law.mode === "real") {
       const st = law.strategicState;
@@ -289,7 +307,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
         itemCount: st?.hits.length ?? 0,
         note: st ? stateNote(st) : "전략물자 별표 확인 실패",
       });
-      log(`collection_runs에 ${STRATEGIC_RUN_SOURCE} 1줄 기록했습니다.`);
+      lg(`collection_runs에 ${STRATEGIC_RUN_SOURCE} 1줄 기록했습니다.`);
     }
   };
   // 75단계: 이번 실행이 넣는 변경 내역 줄을 메일 링크에서 찾으려고, 시작할 때의 가장 큰 줄 번호를 적어 둔다(저장하는 실행만)
@@ -328,9 +346,89 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     );
   }
 
+  // ---- 113단계: 사이트별 묶음을 동시에(묶음 안은 차례대로: 같은 사이트에 동시에 여러 요청을 보내지 않는다) ----
+  //   A 공공데이터포털(apis.data.go.kr): 세관장확인 → 화학 → 비교·저장 → 관보 → 입법예고(관보가 넣은 예고 줄을 입법예고가 채우므로 관보 먼저). 식품첨가물(A′, 다른 사이트)은 조회와 동시에
+  //   B 국가법령정보(law.go.kr): 법령 → 반덤핑 → 지정 / C 국회 / E 수입식품: 처음부터 A 와 동시에
+  //   D 식약처(www.mfds.go.kr): 식약처 RSS → 기관 공지. 식약처 RSS 가 그날 법령 변경 내역·관보 예고·식품첨가물과 겹침을 보므로 법령·관보가 끝난 뒤 시작(예전 순서와 같게)
+  //   묶음 B~E 의 로그는 묶음이 끝날 때 한꺼번에 찍는다(동시에 돌면 섞여 읽기 어려워서). 메일 내용은 모든 묶음이 끝난 뒤 예전과 같은 순서로 합친다
+  const runLane = async <T,>(name: string, work: (lg: (line: string) => void) => Promise<T>): Promise<T> => {
+    const lines: string[] = [];
+    const t = Date.now();
+    try {
+      return await work((l) => lines.push(l));
+    } finally {
+      rec.lanes.push({ name, seconds: secSince(t) });
+      log("");
+      log(`==== 묶음 ${name} (${secSince(t)}초) ====`);
+      for (const l of lines) log(l);
+    }
+  };
+  let markLawDone: () => void = () => {};
+  const lawDone = new Promise<void>((r) => (markLawDone = r));
+  let markGazetteDone: () => void = () => {};
+  const gazetteDone = new Promise<void>((r) => (markGazetteDone = r));
+  const laneB = runLane("B 국가법령정보", async (lg) => {
+    try {
+      const law = await step("법령", () => runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log: lg, progress: opts.progress, items }), () => ({
+        ...skipped<LawStepResult>(writing), failures: [], baselineSaved: 0, error: null,
+      }), (r) => r.success, lg);
+      await recordLawRuns(law, lg);
+      markLawDone();
+      // ---- 덤핑방지관세(국가법령정보, 28단계). 목록 2번 + 바뀐 규칙만 본문. 실패해도 계속, 연속 실패 세기에는 넣지 않는다 ----
+      const ad = await step("반덤핑", () => runAntidumpingStep({ db, dryRun, startedAt, log: lg, progress: opts.progress }), () => skipped<AdStepResult>(writing), (r) => r.success, lg);
+      await recordStep(AD_RUN_SOURCE, ad, ad.found, db && ad.mode === "real", lg);
+      // ---- 유해화학물질 지정 고시(국가법령정보, 50단계 3). 판 검색 3번, 바뀐 날만 목록 파일. 우리 품목 지정·해제만 변경 내역·메일 ----
+      const designation = await step("지정 고시", () => runDesignationStep({ db, dryRun, startedAt, log: lg, items }), () => skipped<DesignationStepResult>(writing), (r) => r.success, lg);
+      await recordStep(DESIGNATION_RUN_SOURCE, designation, designation.changes.length, db, lg);
+      return { law, ad, designation };
+    } finally {
+      markLawDone();
+    }
+  });
+  // ---- 국회 법률안(열린국회정보, 30단계). 키가 없으면 샘플(기록 안 함)이라 시간 부족으로 건너뛸 때도 기록하지 않는다 ----
+  const laneC = runLane("C 국회", async (lg) => {
+    const bills = await step("국회 법률안", () => runBillsStep({ db, dryRun, startedAt, log: lg, progress: opts.progress }), () => skipped<BillsStepResult>(false), (r) => r.success, lg);
+    await recordStep(BILL_RUN_SOURCE, bills, bills.found, db && bills.mode === "real", lg);
+    return bills;
+  });
+  const laneD = runLane("D 식약처", async (lg) => {
+    await Promise.all([lawDone, gazetteDone]);
+    // ---- 식약처 공지·공고·국외법령 RSS(77단계). RSS 3번. 우리 품목이 제목·요약에 나온 공지·공고만 변경 내역·메일 ----
+    const mfds = await step("식약처", () => runMfdsStep({ db, dryRun, startedAt, log: lg, items, progress: opts.progress }), () => skipped<MfdsStepResult>(writing), (r) => r.success, lg);
+    await recordStep(MFDS_RUN_SOURCE, mfds, mfds.found, db, lg);
+    // ---- 기관 누리집 행정예고(식약처·농진청·관세청, 31단계). 목록 3번 + 새로 걸린 식약처 글만 상세 ----
+    const agency = await step("기관 공지", () => runAgencyNoticesStep({ db, dryRun, startedAt, log: lg, progress: opts.progress }), () => skipped<AgencyStepResult>(writing), (r) => r.success, lg);
+    await recordStep(AGENCY_RUN_SOURCE, agency, agency.found, db, lg);
+    return { mfds, agency };
+  });
+  // ---- 수입식품정보마루(78단계). 목록 4번 + 새 글 상세. 우리 품목이 제목·대상 줄·제품명에 든 글만 변경 내역·메일 ----
+  const laneE = runLane("E 수입식품", async (lg) => {
+    const impfood = await step("수입식품", () => runImpfoodStep({ db, dryRun, startedAt, log: lg, items, progress: opts.progress }), () => skipped<MfdsStepResult>(writing), (r) => r.success, lg);
+    await recordStep(IMPFOOD_RUN_SOURCE, impfood, impfood.found, db, lg);
+    return impfood;
+  });
+  const otherLanes = Promise.all([laneB, laneC, laneD, laneE]);
+  // A 가 비교·저장에서 멈추면(failRun) 다른 묶음이 끝나고 기록을 남기기를 기다린 뒤 멈춘다
+  const settleOtherLanes = async () => {
+    markGazetteDone();
+    await Promise.allSettled([otherLanes]);
+  };
+  const tLaneA = Date.now();
+
   // ---- 1. 새로 조회 (4·5단계 로직). 일시 오류는 공통 도구가 다시 시도하고, 그 기록을 모은다 ----
   // 112단계: 이 단계(조회)와 비교·저장은 중간에 끊으면 거짓 추가·삭제가 생기므로 시간 상한으로 건너뛰지 않는다(시간만 잰다)
   let tStep = Date.now();
+  // 113단계: 식품첨가물공전(A′, openapi.foodsafetykorea.go.kr)은 다른 사이트라 세관장확인·화학 조회와 동시에
+  const tFood = Date.now();
+  const foodTask = runFoodStep({
+    adapter: getFoodAdditiveAdapter(),
+    db,
+    items: lookupItems.map((it) => ({ no: it.no, nameKo: it.nameKo, cas: it.cas })),
+    casLookup,
+    now: startedAt,
+    today: seoulDate(startedAt),
+    force: opts.forceFood,
+  }).then((r) => ({ r, sec: secSince(tFood) }));
   const { result: fetched, retries } = await collectRetries(async () => {
     tStep = Date.now();
     const customs = await buildCustomsBaseline({
@@ -347,6 +445,10 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
         opts.progress?.(`화학물질 조회 중 ${i + 1}/${total} ${item.no}. ${item.nameKo} ${source}`),
     });
     return { customs, chem, customsSec, chemSec: secSince(tStep) };
+  }).catch(async (e) => {
+    // 113단계: 조회가 통째로 실패해 멈출 때도 다른 묶음(B~E)이 끝나고 기록을 남긴 뒤 멈춘다(식약처 묶음이 관보를 기다리다 멈추지 않게)
+    await settleOtherLanes();
+    throw e;
   });
   const { customs, chem } = fetched;
   rec.steps.push({ name: "세관장확인", seconds: fetched.customsSec, failed: customs.failures.length > 0 }, { name: "화학", seconds: fetched.chemSec, failed: chem.failures.length > 0 });
@@ -356,18 +458,9 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   // F. 식품첨가물공전(60단계): 일주일에 한 번 전체를 받아 우리 품목 기준을 화학물질 표 F 줄로 더한다. 받지 않는 날·실패한 날은
   // F 를 "오늘 보지 않음"으로 두어 지난 기준을 지우지 않는다(unseenSources). 처음 받는 날은 기준만(planTable baselineOnlySources)
   opts.progress?.("식품첨가물공전 확인 중");
-  tStep = Date.now();
-  const food = await runFoodStep({
-    adapter: getFoodAdditiveAdapter(),
-    db,
-    items: lookupItems.map((it) => ({ no: it.no, nameKo: it.nameKo, cas: it.cas })),
-    casLookup,
-    now: startedAt,
-    today: seoulDate(startedAt),
-    force: opts.forceFood,
-  });
+  const { r: food, sec: foodSec } = await foodTask;
   if (food.ran && !food.error) chemFacts = [...chemFacts, ...food.facts];
-  rec.steps.push({ name: "식품첨가물", seconds: secSince(tStep), failed: Boolean(food.ran && food.error) });
+  rec.steps.push({ name: "식품첨가물", seconds: foodSec, failed: Boolean(food.ran && food.error) });
   // 식품첨가물공전(60단계): 받은 날만 기록(성공·실패). 받지 않는 날은 기록하지 않는다(일주일 간격 판단이 지난 성공 기록을 본다). 112단계: 받은 직후에 기록
   if (isReal && !dryRun && food.ran && getFoodAdditiveAdapter().source === "real") {
     await recordCollectionRun({ source: FOOD_RUN_SOURCE, startedAt, success: !food.error, error: food.error ?? undefined, itemCount: food.facts.length, note: food.note });
@@ -412,6 +505,7 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     if (isReal && !dryRun) {
       await recordRuns({ startedAt, customs, chem, customsFacts, chemFacts, plan, retries, dbError: msg, notifyNote: "" });
     }
+    await settleOtherLanes(); // 113단계: 다른 묶음이 끝나고 기록을 남긴 뒤 멈춘다
     throw e instanceof Error ? e : new Error(msg);
   };
 
@@ -670,13 +764,22 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     log(`  regulation-chem: ${notes.chem}`);
   }
 
-  // ---- 5-1. 법령 개정 확인 (국가법령정보). 실패해도 위 비교·저장과 알림은 계속한다 ----
+  // ---- 5-1. A 묶음 뒷부분(113단계): 관보 → 입법예고. 법령·반덤핑·지정(B)·국회(C)·식약처·기관 공지(D)·수입식품(E)은 다른 묶음에서 동시에 ----
   // 112단계: 단계마다 시간을 재고(묶음 기록 note), 240초를 넘으면 남은 단계는 돌리지 않고 "시간 부족, 다음 날 이어서"로 기록한다(상태 그대로).
-  //   각 단계의 실행 기록은 끝나는 즉시 쓴다(예전에는 메일 뒤 맨 끝에 한꺼번에 → 300초에 잘리면 기록이 하나도 남지 않았다)
-  const law = await step("법령", () => runLawStep({ db, dryRun, simulate, testToday: opts.testToday, startedAt, log, progress: opts.progress, items }), () => ({
-    ...skipped<LawStepResult>(writing), failures: [], baselineSaved: 0, error: null,
-  }), (r) => r.success);
-  await recordLawRuns(law);
+  // ---- 전자관보(37단계). 전날~오늘 발행분 1번. 우리 품목 무역위원회·덤핑 공고는 메일, 감시 법령 정정 공고는 변경 내역만 ----
+  let gazette: GazetteStepResult;
+  try {
+    gazette = await step("관보", () => runGazetteStep({ db, dryRun, startedAt, log, items, progress: opts.progress }), () => skipped<GazetteStepResult>(writing), (r) => r.success);
+    await recordStep(GAZETTE_RUN_SOURCE, gazette, gazette.found, db);
+  } finally {
+    markGazetteDone();
+  }
+  // ---- 입법예고·행정예고 (국민참여입법센터). 관보 뒤(관보가 넣은 예고 줄을 채움). 운영에서는 IP 때문에 못 받는 날이 많아 시간 부족으로 건너뛸 때 기록하지 않는다 ----
+  const noticeStep = await step("입법예고", () => runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<NoticeStepResult>(false), (r) => r.success);
+  await recordStep(NOTICE_RUN_SOURCE, noticeStep, noticeStep.found, db && noticeStep.mode === "real");
+  rec.lanes.push({ name: "A 공공데이터포털", seconds: secSince(tLaneA) });
+  // 다른 묶음 기다리기(각 단계는 오류를 밖으로 던지지 않는다)
+  const [{ law, ad, designation }, bills, { mfds, agency }, impfood] = await otherLanes;
   // 「관세ㆍ통계통합품목분류표」 고시가 바뀌었으면(40단계) 메일 "■ 확인할 것"에 HS부호 목록 갱신 안내
   if (law.changes.some((c) => c.name_ko === HS_TABLE_RULE)) {
     notices.push(HS_TABLE_RULE_NOTICE);
@@ -694,34 +797,8 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     noteParts.push("할당관세 규정 개정(우리 품목 바뀜)");
     log(`안내: ${law.quotaNotice}`);
   }
-  // ---- 5-1-1. 덤핑방지관세(국가법령정보, 2026-12-04 28단계). 목록 2번 + 바뀐 규칙만 본문. 실패해도 계속, 연속 실패 세기에는 넣지 않는다 ----
-  const ad = await step("반덤핑", () => runAntidumpingStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<AdStepResult>(writing), (r) => r.success);
-  await recordStep(AD_RUN_SOURCE, ad, ad.found, db && ad.mode === "real");
-  // ---- 5-1-1-2. 국회 법률안(열린국회정보, 2026-12-04 30단계). 이름 11번 + 가결 안 이송·공포일 많아야 3번. 본회의 가결만 변경 내역 ----
-  // 키가 없으면 샘플(기록 안 함)이라 시간 부족으로 건너뛸 때도 기록하지 않는다
-  const bills = await step("국회 법률안", () => runBillsStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<BillsStepResult>(false), (r) => r.success);
-  await recordStep(BILL_RUN_SOURCE, bills, bills.found, db && bills.mode === "real");
-  // ---- 5-1-1-3. 전자관보(2026-12-05 37단계). 전날~오늘 발행분 1번. 우리 품목 무역위원회·덤핑 공고는 메일, 감시 법령 정정 공고는 변경 내역만 ----
-  const gazette = await step("관보", () => runGazetteStep({ db, dryRun, startedAt, log, items, progress: opts.progress }), () => skipped<GazetteStepResult>(writing), (r) => r.success);
-  await recordStep(GAZETTE_RUN_SOURCE, gazette, gazette.found, db);
-  // ---- 5-1-1-4. 유해화학물질 지정 고시(국가법령정보, 2026-12-07 50단계 3). 판 검색 3번, 바뀐 날만 목록 파일. 우리 품목 지정·해제만 변경 내역·메일 ----
-  const designation = await step("지정 고시", () => runDesignationStep({ db, dryRun, startedAt, log, items }), () => skipped<DesignationStepResult>(writing), (r) => r.success);
-  await recordStep(DESIGNATION_RUN_SOURCE, designation, designation.changes.length, db);
-  // ---- 5-1-1-5. 식약처 공지·공고·국외법령 RSS(2026-12-09 77단계). RSS 3번. 우리 품목이 제목·요약에 나온 공지·공고만 변경 내역·메일 ----
-  const mfds = await step("식약처", () => runMfdsStep({ db, dryRun, startedAt, log, items, progress: opts.progress }), () => skipped<MfdsStepResult>(writing), (r) => r.success);
-  await recordStep(MFDS_RUN_SOURCE, mfds, mfds.found, db);
-  // ---- 5-1-1-6. 수입식품정보마루(2026-12-09 78단계). 목록 4번 + 새 글 상세. 우리 품목이 제목·대상 줄·제품명에 든 글만 변경 내역·메일 ----
-  const impfood = await step("수입식품", () => runImpfoodStep({ db, dryRun, startedAt, log, items, progress: opts.progress }), () => skipped<MfdsStepResult>(writing), (r) => r.success);
-  await recordStep(IMPFOOD_RUN_SOURCE, impfood, impfood.found, db);
+  // 메일 순서는 예전과 같게(묶음이 끝난 차례와 상관없이)
   const allChanges = [...changes, ...law.changes, ...designation.changes, ...ad.changes, ...bills.changes, ...gazette.mailChanges, ...mfds.changes, ...impfood.changes];
-
-  // ---- 5-1-2. 입법예고·행정예고 (국민참여입법센터, 2026-12-04). 실패해도 계속한다. 연속 실패 세기(5-2)에는 넣지 않는다 ----
-  // 운영 서버에서는 IP 때문에 못 받는 날이 많아(샘플·401) 시간 부족으로 건너뛸 때 기록하지 않는다
-  const noticeStep = await step("입법예고", () => runNoticeStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<NoticeStepResult>(false), (r) => r.success);
-  await recordStep(NOTICE_RUN_SOURCE, noticeStep, noticeStep.found, db && noticeStep.mode === "real");
-  // ---- 5-1-3. 기관 누리집 행정예고(식약처·농진청·관세청, 2026-12-04 31단계). 목록 3번 + 새로 걸린 식약처 글만 상세 ----
-  const agency = await step("기관 공지", () => runAgencyNoticesStep({ db, dryRun, startedAt, log, progress: opts.progress }), () => skipped<AgencyStepResult>(writing), (r) => r.success);
-  await recordStep(AGENCY_RUN_SOURCE, agency, agency.found, db);
 
   // ---- 5-2. 연속 실패 세기: 지난 실행 기록(읽기만) + 이번 실행(메모리 안, 기록과 같은 모양) ----
   // 하루 이틀 실패는 메일에 넣지 않고, FAILURE_STREAK_ALERT번 이상 이어진 것만 넣는다(화면 팝업과 같다, failure-streak.ts).
@@ -1007,10 +1084,18 @@ async function runLawStep(ctx: {
 
   try {
     ctx.progress?.("법령 조회 중");
-    const { result: fetched, retries } = await collectRetries(() => fetchLawVersions(adapter, today));
+    // 113단계: 표의 지금 판을 먼저 읽어, 판이 그대로인 법률은 시행일을 다시 묻지 않는다(월요일은 전부 다시 확인). 못 읽으면 예전처럼 전부 묻는다
+    const fullCheck = isLawFullCheckDay(today);
+    const known = new Map<string, DbLawRow>();
+    if (db && adapter.source === "real" && !simulate) {
+      const before = await loadLawRows(db).catch(() => null);
+      for (const r of before ?? []) if (r.isActive) known.set(`${r.kind}|${r.lawKey}`, r);
+    }
+    const { result: fetched, retries } = await collectRetries(() => fetchLawVersions(adapter, today, LAW_WATCH, 300, { known, fullCheck }));
     result.found = fetched.found.length;
     result.failures = fetched.failures.map((f) => f.name);
     log(`감시 ${LAW_WATCH.length}건, 검색 ${fetched.queried}번, 찾음 ${fetched.found.length}건, 판단 못함 ${fetched.failures.length}건, 다시 시도 ${retries.length}회`);
+    log(fullCheck ? "시행일: 월요일이라 전부 다시 확인했습니다." : `시행일: 판이 그대로인 법률 ${fetched.reused ?? 0}건은 표 값을 그대로 썼습니다(다시 묻지 않음, 월요일은 전부 다시 확인).`);
     for (const f of fetched.failures) log(`  판단 못함 ${f.name}: ${f.error}`);
 
     let existing: DbLawRow[] = [];
