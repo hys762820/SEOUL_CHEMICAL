@@ -87,6 +87,7 @@ import { BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOverseas, type P
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, similarGroupIds } from "../_lib/text";
 import { formatDate, formatDateRange, formatDateTime } from "@/lib/shared/date-format";
 import { pageWindow } from "../_lib/paging";
+import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
 
 type Props = {
   domestic: Outcome<DomesticResult>;
@@ -327,27 +328,27 @@ export function NewsBoard({
         {/* 탭은 첫 줄 전체, 검색·기간·지금 수집은 둘째 줄 (2026-12-03: 한 줄에 몰려 꺾이지 않게).
             수집 상태는 탭 줄 오른쪽 끝에 작게 둔다 (2026-12-04: 따로 한 줄을 차지하지 않게, 한 화면에 뉴스가 다 보이도록) */}
         <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
-        <div role="tablist" aria-label="뉴스 종류" className="flex flex-wrap gap-1.5">
+        <div role="tablist" aria-label="뉴스 종류" className={`min-w-0 ${TAB_LIST}`}>
           {(Object.keys(SECTIONS) as SectionKey[]).map((key) => (
-            <TabButton key={key} active={tab === key} onClick={() => setTab(key)}>
-              {SECTIONS[key].label} <span className="ml-1 opacity-70">{sectionCount(key)}</span>
+            <TabButton key={key} active={tab === key} onClick={() => setTab(key)} count={sectionCount(key)}>
+              {SECTIONS[key].label}
             </TabButton>
           ))}
           {/* KOTRA 는 꺼 둘 수 있다 (_lib/keywords.ts 의 KOTRA_ENABLED) */}
           {KOTRA_ENABLED && (
-            <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")}>
-              나라별 소식(KOTRA) <span className="ml-1 opacity-70">{kotraCount}</span>
+            <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")} count={kotraCount}>
+              나라별 소식(KOTRA)
             </TabButton>
           )}
           {scrapReady && (
-            <TabButton active={tab === "scrap"} onClick={() => setTab("scrap")}>
-              내 스크랩 <span className="ml-1 opacity-70">{scraps.length}</span>
+            <TabButton active={tab === "scrap"} onClick={() => setTab("scrap")} count={scraps.length}>
+              내 스크랩
             </TabButton>
           )}
           {/* 뉴스에게 묻기는 꺼 둘 수 있다 (_lib/chat.ts 의 NEWS_CHAT_ENABLED) */}
           {NEWS_CHAT_ENABLED && (
             <TabButton active={tab === "chat"} onClick={() => setTab("chat")}>
-              뉴스에게 묻기 <span className="ml-1 rounded bg-brand-sky px-1 py-px text-tag text-white">AI</span>
+              뉴스에게 묻기 <span className="rounded bg-brand-sky px-1 py-px text-tag text-white">AI</span>
             </TabButton>
           )}
         </div>
@@ -1429,18 +1430,12 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
   );
 }
 
-function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+// 탭 모양은 공용(lib/shared/tab-style, UI 통일 5단계). 건수는 탭 글자와 같은 색, 꺼진 탭에서는 조금 옅게
+function TabButton({ active, onClick, count, children }: { active: boolean; onClick: () => void; count?: number; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
-        active ? "border-brand-navy bg-brand-navy text-white" : "border-transparent bg-transparent text-muted hover:bg-canvas hover:text-brand-navy"
-      }`}
-    >
+    <button type="button" role="tab" aria-selected={active} onClick={onClick} className={tabClass(active)}>
       {children}
+      {count !== undefined && <span className={`tabular-nums ${active ? "" : "opacity-80"}`}>{count}</span>}
     </button>
   );
 }

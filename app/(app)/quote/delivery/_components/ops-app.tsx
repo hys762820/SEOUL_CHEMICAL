@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { checkServices } from "../actions";
 import { formatDateTime } from "@/lib/shared/date-format";
+import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
 import { opsAlerts, SERVICES, type BillingSetting, type HealthResult, type HealthSnapshot, type Service, type ServiceId } from "../_lib/billing";
 import { loadBilling, loadHealth, saveBilling, saveHealth } from "../_lib/ops-store";
 import { badge, btn, input, sectionTitle } from "./ui";
@@ -74,7 +75,7 @@ export function OpsApp({ today }: { today: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="tablist" aria-label="운영 관리" className="flex gap-1 border-b border-line">
+      <div role="tablist" aria-label="운영 관리" className={TAB_LIST}>
         {OPS_TABS.map((t) => (
           <button
             key={t.id}
@@ -82,9 +83,7 @@ export function OpsApp({ today }: { today: string }) {
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => pick(t.id)}
-            className={`-mb-px flex cursor-pointer items-center gap-2 rounded-t-lg border px-4 py-2.5 text-body font-bold focus-visible:outline-3 focus-visible:outline-brand-sky ${
-              tab === t.id ? "border-line border-b-white bg-white text-brand-navy" : "border-transparent text-muted hover:text-brand-navy"
-            }`}
+            className={tabClass(tab === t.id)}
           >
             {t.label}
             {t.id === "api" && alerts.length > 0 && (

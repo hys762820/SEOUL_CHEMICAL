@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { viewHref } from "./view";
 import type { Tab, ViewState } from "./view";
+import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
 
 // 탭 4개. 하위 주소 대신 ?tab=... 으로 나눈다. 관련 법령 탭은 2026-12-07(51단계) 변경 내역 탭 안 "감시 중인 법령" 보기로 옮겼다(옛 ?tab=laws 도 그리로).
 const TABS: { tab: Tab; label: string }[] = [
@@ -12,7 +13,7 @@ const TABS: { tab: Tab; label: string }[] = [
 
 export function Tabs({ view }: { view: ViewState }) {
   return (
-    <nav className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
+    <nav className={`mb-4 ${TAB_LIST}`}>
       {TABS.map((t) => {
         const active = view.tab === t.tab;
         return (
@@ -22,9 +23,7 @@ export function Tabs({ view }: { view: ViewState }) {
             // 관련 품목 태그, 카드의 해당 품목 태그, 품목 선택 상자로만 건다. 다른 탭으로는 item을 넘긴다(품목 탭에서 그 품목이 골라짐).
             // 해외 규제 탭으로는 품목 거르기를 넘기지 않는다. 기간·검색어는 넘긴다(62단계).
             href={viewHref(view, tabChange(t.tab))}
-            className={`-mb-px border-b-2 px-3 py-2 text-body whitespace-nowrap ${
-              active ? "border-brand-navy font-bold text-brand-navy" : "border-transparent text-ink"
-            }`}
+            className={tabClass(active)}
             aria-current={active ? "page" : undefined}
           >
             {t.label}

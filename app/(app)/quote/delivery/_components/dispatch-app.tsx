@@ -53,6 +53,7 @@ import { ResultView } from "./result-view";
 import { ReleaseDialog } from "./release-dialog";
 import { badge, btn, sectionTitle } from "./ui";
 import { formatDate, formatDateTime, formatDateWeekday } from "@/lib/shared/date-format";
+import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
 
 /** 지하(독차)를 다른 곳과 섞으려 할 때 (3차 미팅: 지하는 묶음에서 뺀다) */
 const SOLO_BLOCK = "지하(독차) · 관공서인 곳은 다른 곳과 한 운행에 못 실어요. 혼자 가는 운행으로 두세요.";
@@ -3319,7 +3320,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
       {(
         <>
           {/* 탭: 자료를 불러오기 전에도 늘 보인다 */}
-          <div role="tablist" aria-label="배차 단계" className="flex flex-wrap gap-1 border-b border-line">
+          <div role="tablist" aria-label="배차 단계" className={TAB_LIST}>
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -3327,9 +3328,7 @@ ${tripNames} 확정을 풀고 다시 짤까요?
                 role="tab"
                 aria-selected={tab === t.id}
                 onClick={() => (t.id === "plan" ? openPlan() : setTab(t.id))}
-                className={`-mb-px flex cursor-pointer items-center gap-2 rounded-t-lg border px-4 py-2.5 text-body font-bold focus-visible:outline-3 focus-visible:outline-brand-sky ${
-                  tab === t.id ? "border-line border-b-white bg-white text-brand-navy" : "border-transparent text-muted hover:text-brand-navy"
-                }`}
+                className={tabClass(tab === t.id)}
               >
                 {t.label}
                 {/* 0 이나 '-' 는 숫자를 안 보인다 */}
