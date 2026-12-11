@@ -566,10 +566,12 @@ export const OVERSEAS_TRADE_TOPICS: TradeTopic[] = [
       "tsmc", "conflict", "ceasefire", "military", "takes credit", "whisky", "whiskey", "liquor",
       // 2026-12-08: 관세 협상 중 사교 행사 기사("Eric Trump … golf gala")
       "golf", "gala",
+      // 2026-12-11 저장된 거래국 기사 점검: 섬유·의류, 트럼프 타워·부동산, 아우디 공장, BBC, 학술 논문, 타이어·로봇
+      "textile", "apparel", "garment", "scotch", "trump tower", "trump-branded", "skyscraper", "real estate", "audi", "bbc", "academic paper", "tire", "tyre", "robot",
     ],
     needChemical: false,
     pages: 2,
-    summary: "중국·베트남·인도·미국의 관세·수출 통제·무역 협상 기사 (반도체·자동차·철강 등 다른 산업만 다룬 기사 제외)",
+    summary: "중국·베트남·인도·미국의 관세·수출 통제·무역 협상 기사 (반도체·자동차·철강 등 다른 산업만 다룬 기사 제외) · 따로 버튼 없이 '반덤핑·관세'(수출 통제 기사는 '수출 통제')에 함께 보입니다",
   },
   {
     // 수입 회사에 가장 급한 소식: 불가항력 선언, 공장 가동 중단, 화재·폭발. 화학·비료 쪽만 남긴다
@@ -855,8 +857,18 @@ export const DOMESTIC_PRODUCT_CONTEXT_WORDS = [
   "가동 중단", "가동중단", "생산 중단", "감산", "증설",
 ];
 
-/** 모든 분류에서 공통으로 빼는 단어 */
-export const DOMESTIC_COMMON_EXCLUDE = ["반도체", "자동차", "배터리", "엔비디아", "스마트폰", "게임"];
+/**
+ * 회사와 먼 산업 (한국어 제목). 한 목록으로 모아 국내 기사 공통 제외어, 해외 무역 이슈의 KOTRA 칸, 거래국 무역이 함께 쓴다.
+ * 2026-12-10: 곳마다 목록이 달라(국내 6개, KOTRA 칸 9개, 거래국 따로) 같은 철강 기사가 탭마다 다르게 보였다.
+ * 합칠 때 저장된 국내 기사 133건 중 새로 빠지는 6건이 모두 회사와 먼 기사인지 확인했다(중국車 수입금지, AI 칩 밀수, 삼성 AI 통신망 등).
+ * "AI "는 띄어쓰기를 붙여 "AIDS" 같은 말에 걸리지 않게 한다.
+ */
+export const OTHER_INDUSTRY_WORDS = [
+  "반도체", "엔비디아", "TSMC", "자동차", "車", "전기차", "배터리", "철강", "특수강", "스마트폰", "드론", "AI ", "인공지능", "게임",
+];
+
+/** 모든 국내 분류·품목 뉴스에서 공통으로 빼는 단어 (= 회사와 먼 산업) */
+export const DOMESTIC_COMMON_EXCLUDE = OTHER_INDUSTRY_WORDS;
 
 /**
  * 국내 기사 중 뉴스로 보기 어려운 것: 칼럼·기자수첩 같은 의견 글과 주식 기사.
@@ -900,7 +912,11 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     label: "수입 규제·관세",
     queries: ["중국산 반덤핑", "할당관세 원료", "수입 관세 화학"],
     mustInclude: ["반덤핑", "덤핑", "관세", "세이프가드"],
-    alsoInclude: CHEMICAL_WORDS,
+    // "수입"·"중국산"은 뺐다 (2026-12-10 점검: 저장된 9건 중 7건이 이 두 말로만 들어왔고 로봇·타이어·구리 케이블 등 회사와 먼 기사였다).
+    // 화학과 상관없는 거래국(중국·미국 등) 관세 소식은 "거래국 무역" 규칙이 따로 모아 이 분류에 함께 보인다.
+    // 대신 "중국산"으로만 들어오던 화학 기사("중국산 PVC 수지에 덤핑방지관세")가 빠지지 않게 수지·플라스틱 말을 더한다.
+    // "수지"만 쓰면 "무역수지" 기사가 걸려서 "합성수지"·"PVC"처럼 쓴다.
+    alsoInclude: [...CHEMICAL_WORDS.filter((w) => w !== "수입" && w !== "중국산"), "PVC", "합성수지", "플라스틱", "폴리"],
     // 농축산물: "관세 깎아주고 끝?…정부, 농축산물 수입부터 판매까지"가 "수입" 때문에 걸림 (2026-12-03)
     // 세수·수출 시장 기사 (2026-12-07 "법인세 더 걷지만 관세·부가세 줄어", "에콰도르 관세 장벽 허문다"), 전기차·배터리 소재
     exclude: ["열연", "강판", "강관", "스틸", "포스코", "아연도금", "후판", "철강", "농축산물", "농산물", "축산물", "먹거리",
@@ -913,11 +929,13 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     queries: ["중국 수출 통제", "미국 관세", "인도 관세", "베트남 관세"],
     mustInclude: ["관세", "수출 통제", "수출통제", "수출 규제", "수입 규제", "수입 금지", "반덤핑", "무역 협상", "무역협정"],
     alsoInclude: ["중국", "中", "미국", "美", "인도", "베트남", "트럼프"],
-    // 회사와 먼 산업만 다룬 기사, 관세청 행사, 세수·증시 기사
-    // 2026-12-07 시험 검색: TSMC(반도체 회사), 여러 소식을 모은 종합 기사
-    exclude: ["반도체", "자동차", "車", "전기차", "배터리", "철강", "특수강", "스마트폰", "관세청", "법인세", "세수", "증시", "코스피", "주가",
-      "농산물", "축산물", "쌀", "소고기", "영화", "게임", "TSMC", "종합]"],
-    summary: "제목에 관세·수출 통제·반덤핑 등 + 중국·베트남·인도·미국 (반도체·자동차·철강 등 제외)",
+    // 회사와 먼 산업(반도체·자동차·철강 등)은 공통 제외어 OTHER_INDUSTRY_WORDS 로 빠진다 (2026-12-10 한 목록으로 합침).
+    // 여기는 그 밖에: 관세청 행사, 세수·증시 기사, 농축산물, 여러 소식을 모은 종합 기사 (2026-12-07 시험 검색)
+    exclude: ["관세청", "법인세", "세수", "증시", "코스피", "주가", "농산물", "축산물", "쌀", "소고기", "영화", "종합]",
+      // 2026-12-11 저장된 거래국 기사 73건 점검: 화학 수입과 먼 산업·사업·정치 기사
+      // (인도 섬유, 트럼프 타워, 아우디 공장, 컬러강판 매수 리포트, 타이어, 로봇, AI 서버·칩, 갈륨 반도체 소재, 위스키)
+      "섬유", "의류", "트럼프타워", "트럼프 타워", "아우디", "강판", "타이어", "로봇", "칩", "AI서버", "갈륨", "위스키", "골프", "부동산", "리포트]", "매수"],
+    summary: "제목에 관세·수출 통제·반덤핑 등 + 중국·베트남·인도·미국 (반도체·자동차·철강 등 제외) · 따로 버튼 없이 '수입 규제·관세'(수출 통제 기사는 '공급 차질')에 함께 보입니다",
   },
   {
     // 기초 화학 원료 전반의 국내 시장 소식 (2026-12-07 서울케미칼 미팅: 회사 품목만 보면 부족 → 기초 화학 원료 전체)
@@ -960,4 +978,59 @@ export const DOMESTIC_CATEGORIES: DomesticCategory[] = [
     exclude: ["직구", "택배", "특송", "배송", "쇼핑", "해외직구", "연임", "누구", "CEO와칭", "100인", "거물", "예산",
       "사명", "해기사", "수여", "시상", "크루즈"],
   },
+];
+
+// ───────── 거래국 무역: 따로 버튼 없이 다른 분류에 함께 ─────────
+
+/**
+ * 거래국 무역(해외 주제·국내 분류)의 이름. 수집 규칙과 저장 이름은 그대로 쓴다.
+ * 2026-12-10 사용자 결정: 분류 버튼이 많아 "거래국" 버튼은 따로 두지 않고,
+ * 화면에서는 관세 기사는 관세 분류에, 수출 통제 기사는 수출 통제(국내는 공급 차질) 분류에 함께 보인다.
+ */
+export const PARTNER_TRADE_LABEL = "거래국 무역";
+
+/** 제목에 이 말이 있으면 거래국 무역 기사를 "수출 통제"(국내는 "공급 차질") 쪽에 넣는다. 영어는 소문자로 본다 */
+const PARTNER_EXPORT_CONTROL_WORDS = [
+  "export control", "export ban", "export curb", "export restriction",
+  "수출 통제", "수출통제", "수출 규제", "수출 금지", "수출 제한",
+];
+
+/**
+ * 거래국 무역 기사가 화면에서 들어갈 분류 이름.
+ * - 해외: 수출 통제 기사 → "수출 통제", 나머지(관세·반덤핑·무역 협상) → "반덤핑·관세"
+ * - 국내: 수출 통제 기사 → "공급 차질", 나머지 → "수입 규제·관세"
+ * 해외 기사는 영어 제목과 한국어 번역 제목을 함께 넘긴다.
+ */
+export function partnerTradeShownAs(side: "overseas" | "domestic", title: string): string {
+  const t = title.toLowerCase();
+  const exportControl = PARTNER_EXPORT_CONTROL_WORDS.some((w) => t.includes(w));
+  if (side === "overseas") return exportControl ? "수출 통제" : "반덤핑·관세";
+  return exportControl ? "공급 차질" : "수입 규제·관세";
+}
+
+// ───────── 해외 원료 시장: 주제 4개를 버튼 하나로 ─────────
+
+/** 해외 무역 이슈의 원료 시장 버튼 이름. 국내 "화학 원료 시장"의 버튼 이름도 같게 쓴다 (2026-12-10) */
+export const MARKET_TOPIC_LABEL = "원료 시장";
+
+/**
+ * 해외 무역 이슈에서 버튼 하나로 묶어 보이는 주제 (수집 규칙·저장 이름은 그대로, 화면에 보낼 때만 바꾼다).
+ * 2026-12-10 사용자 결정: 버튼이 9개라 한 줄에 다 안 보였고, 이 넷은 무역 조치가 아니라 원료 시장 소식이다.
+ */
+export const OVERSEAS_MERGED_TOPICS: Record<string, string> = {
+  "비료·원료 시장": MARKET_TOPIC_LABEL,
+  "기초 화학 원료": MARKET_TOPIC_LABEL,
+  "알칼리·염소 시장": MARKET_TOPIC_LABEL,
+  "제설제 시장": MARKET_TOPIC_LABEL,
+};
+
+/** 해외 기사의 주제가 화면에서 보일 버튼 이름. 거래국 무역은 제목(영어+번역)에 따라 반덤핑·관세 또는 수출 통제 */
+export function overseasShownTopic(topic: string, title: string): string {
+  if (topic === PARTNER_TRADE_LABEL) return partnerTradeShownAs("overseas", title);
+  return OVERSEAS_MERGED_TOPICS[topic] ?? topic;
+}
+
+/** 해외 무역 이슈 화면의 주제 버튼 (순서는 OVERSEAS_TRADE_TOPICS 대로, 묶인 주제는 처음 나온 자리에 한 번) */
+export const SHOWN_OVERSEAS_TOPICS: string[] = [
+  ...new Set(OVERSEAS_TRADE_TOPICS.filter((t) => t.label !== PARTNER_TRADE_LABEL).map((t) => OVERSEAS_MERGED_TOPICS[t.label] ?? t.label)),
 ];

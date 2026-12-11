@@ -359,7 +359,7 @@ async function findSameStories(): Promise<SourceRunResult> {
 
 /**
  * 홈 "알아둘 소식" 순위를 AI 로 매겨 news_home_picks 에 적는다 (2026-12-07 사용자 결정).
- * 후보는 화면과 같은 규칙(pickHeadlines: 위험 신호 먼저, 숨긴·스크랩한 기사 제외)의 맨 앞 15건.
+ * 후보는 화면과 같은 규칙(pickHeadlines: 위험 신호 먼저, 숨긴 기사 제외)의 맨 앞 15건.
  * 네이버 기사는 넣지 않는다(약관). AI 키가 없거나 실패하면 순위를 비워 두어 화면은 규칙 순서로 보인다.
  * 결과를 collection_runs 에 "news-ai" 로 남긴다. 예외를 밖으로 던지지 않는다.
  */
