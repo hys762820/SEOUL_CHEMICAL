@@ -41,6 +41,7 @@
 | `COMPANY_TEL` | 선택 (아파트 안내 문자의 대표번호) | 문자에 `(대표번호 미정)` |
 | `REAL_SEND_ENABLED` | 선택 (공용 발송 모듈) | 기사 링크·아파트 안내는 모의 발송으로 기록만 |
 | `SOLAPI_API_KEY`, `SOLAPI_API_SECRET`, `SOLAPI_SENDER` | 선택. 배차 문자(기사 링크·아파트 안내) 실제 발송 — 솔라피 키와 등록한 발신번호. `REAL_SEND_ENABLED=true`일 때만 쓰인다 | 문자를 보내지 않고 모의 발송 |
+| `SMS_RELAY_URL`, `SMS_RELAY_SECRET` | 선택 (시연용). 배포(Vercel)는 IP가 바뀌어 솔라피 문자가 막혀서, 솔라피에 IP를 등록한 컴퓨터의 문자 중계(`delivery/_adapters/sms/sms-relay.mjs` + cloudflared 터널)를 거친다. 이관 때는 지우고 알림톡으로 | 솔라피에 직접 보냄 |
 
 - AI 기능까지 시연하려면 `.env.local`에 `ANTHROPIC_API_KEY=발급받은_키` 한 줄이 있어야 한다. 키는 병합 담당자에게 받는다.
 - 키 값은 문서, 코드, 커밋, PR에 적지 않는다. AI 호출은 사용량만큼 요금이 든다.
