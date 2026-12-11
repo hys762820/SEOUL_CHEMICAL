@@ -8,6 +8,7 @@
 // 직원 계정(RSS 작성자)·신청 업체 이름은 읽는 단계에서 빼고 저장하지 않는다(본문은 맞춤에만 쓰고 저장하지 않음).
 // 첫 실행: 지금 본 글·ETag 만 기억(줄 없음). 운영 1회 --baseline [--since=2026-01-01]: since 이후 게시 글을 "기준 등록" 줄(알림 없음)로.
 
+import { timeLimitText } from "../_adapters/overseas/common";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FSANZ_FEED_KEYS, FSANZ_HOST, type FsanzFeedKey, type FsanzItem, type FsanzStage } from "../_adapters/overseas/au-fsanz/parse";
 import { FsanzStopError } from "../_adapters/overseas/au-fsanz/real";
@@ -227,10 +228,13 @@ export async function runFsanzCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<FsanzRunResult> {
   const startedAt = opts.now ?? new Date();
   const now = startedAt.toISOString();
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const result: FsanzRunResult = { skipped: null, calls: 0, seconds: 0, plan: null, errors: [] };
   try {
     const [stored, known] = await Promise.all([loadLatestStateNote(opts.db, FSANZ_RUN_SOURCE), loadKnownKeys(opts.db)]);
@@ -248,7 +252,10 @@ export async function runFsanzCheck(opts: {
     }
     // 매일: 받은 RSS 가 304 면 그 RSS 의 글·열쇠는 지난 상태 그대로
     result.plan = planFsanz({ results, prev, items: opts.items, known, baseline: Boolean(opts.baseline), since: opts.since ?? null, now });
-    if (!opts.dryRun && result.plan.docs.length) {
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun && result.plan.docs.length) {
       const { error } = await opts.db.from(TABLE_DOCS).insert(result.plan.docs);
       if (error) {
         if (/source_check|violates check constraint/i.test(error.message)) {
@@ -266,7 +273,7 @@ export async function runFsanzCheck(opts: {
   const text = p
     ? `${p.baseline ? "기준 등록" : "매일"}, 요청 ${result.calls}번, ${result.seconds}초, ${p.feeds.map((f) => `${f.key} ${f.status}`).join(" / ")}, 걸린 번호 ${Object.keys(p.state.hits).length}, 새 줄 ${p.docs.length}`
     : `요청 ${result.calls}번, 계획 없음`;
-  const note = p ? fsanzNoteWithState(text, p.state) : text;
+  const note = p && !late ? fsanzNoteWithState(text, p.state) : text;
   if (!opts.dryRun && !result.skipped && opts.record)
     await opts.record({ success: result.errors.length === 0, error: result.errors.join("\n").slice(0, 4000) || undefined, itemCount: p?.docs.length ?? 0, note, startedAt });
   opts.log(`${FSANZ_SITE_KO} [${FSANZ_SOURCE}] ${text}${result.errors.length ? ` / 실패 ${result.errors.length}줄` : ""}`);

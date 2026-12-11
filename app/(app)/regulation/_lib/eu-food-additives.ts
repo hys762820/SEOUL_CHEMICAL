@@ -10,6 +10,7 @@
 //   예전 조건 줄은 상태 note 에 기억해 두고 바뀐 줄(빠짐·추가)을 상세에 보여 준다. 올해 이력은 기준 등록(지금 조건 기억)만.
 // - eu-cellar 연결(담당자 결정): 바뀐 조건의 근거 규정 번호 → CELEX 가 eu-cellar 저장 줄에 있으면 상세에 링크 + "같은 개정(EU 관보)" → 참고(메일 한 번).
 
+import { timeLimitText } from "../_adapters/overseas/common";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { conditionLine, displayLine, eufaDetailScreen, regulationOfTitle } from "../_adapters/overseas/eu-food-additives/parse";
 import type { EufaAdapter, EufaItem } from "../_adapters/overseas/eu-food-additives/types";
@@ -340,10 +341,13 @@ export async function runEufaCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<EufaRunResult> {
   const startedAt = opts.now ?? new Date();
   const now = startedAt.toISOString();
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const result: EufaRunResult = { skipped: null, fetched: false, calls: 0, seconds: 0, plan: null, errors: [], cats: {} };
   let prev: EufaState | null = null;
   let state: EufaState | null = null;
@@ -371,7 +375,10 @@ export async function runEufaCheck(opts: {
     const memoryOnly = Boolean(opts.baseline) || !prev?.fetchedOn;
     result.plan = planEufa({ tracked, prev, measures, items: opts.items, known, cellar, cats, memoryOnly, now });
     state = { fetchedOn: seoulDay(startedAt), retry: false, fps: Object.fromEntries(tracked.map((t) => [t.code, t.fp])), lines: Object.fromEntries(tracked.map((t) => [t.code, t.lines])), cats };
-    if (!opts.dryRun) {
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun) {
       try {
         await saveEufaPlan(opts.db, result.plan);
       } catch (e) {
@@ -394,7 +401,7 @@ export async function runEufaCheck(opts: {
     ? `${mode}, 요청 ${result.calls}번, ${result.seconds}초, 우리 E번호 ${p.tracked.filter((t) => t.kind === "own").length}·그룹 ${p.tracked.filter((t) => t.kind === "group").length}, ` +
       `기억 +${p.measureInserts.length}·고침 ${p.measureUpdates.length}, 새 줄 ${p.docs.length}`
     : `요청 ${result.calls}번, 계획 없음(다음 날 다시)`;
-  const note = state ? eufaNoteWithState(text, state) : text;
+  const note = state && !late ? eufaNoteWithState(text, state) : text;
   if (!opts.dryRun && !result.skipped && opts.record)
     await opts.record({ success: result.errors.length === 0, error: result.errors.join("\n").slice(0, 4000) || undefined, itemCount: p?.docs.length ?? 0, note, startedAt });
   opts.log(`${EUFA_SITE_KO} [${EUFA_SOURCE}] ${text}${result.errors.length ? ` / 실패 ${result.errors.length}줄` : ""}`);

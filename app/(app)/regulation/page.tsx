@@ -201,6 +201,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         checks={{
           domestic: lastSuccess.domestic,
           overseas: lastSuccess.overseas,
+          domesticCut: lastSuccess.domesticCut,
           noticesMissing: !noticeCheck.at || (lastSuccess.domestic != null && seoulDay(noticeCheck.at) < seoulDay(lastSuccess.domestic)),
           today,
         }}
@@ -263,6 +264,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             today,
             match: searchCtx ? matcher(searchCtx, overseasHaystack) : undefined,
             sel: view.sel,
+            newOnly: view.newOnly, // 111단계: 카드에서 오면 카드와 같은 줄만
           })}
           view={view}
           items={items.map((it) => ({ no: it.no, nameKo: it.nameKo }))}

@@ -47,6 +47,7 @@ try {
     testHsMissing,
     testSourceModified,
     testToday,
+    timeLimitMs: null, // 112단계: 손 명령은 시간 상한 없음(예약 경로만 240초)
     log: (line) => console.log(line),
     progress: (text) => process.stderr.write(`\r${text}`.padEnd(70)),
   });

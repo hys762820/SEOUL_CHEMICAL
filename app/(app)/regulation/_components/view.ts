@@ -49,6 +49,8 @@ export type ViewState = {
   countries: OverseasCountry[]; // 해외 규제 탭 나라 거르기(?country=US,JP, 여러 개). 비면 전체
   docKind: string | null; // 해외 규제 탭 문서 종류 거르기(?dtype=공고, 한국어 이름 · 이름 없는 종류는 원문 · 종류 없음은 "-"). 없으면 전체
   overseasSort: OverseasSort; // 해외 규제 탭 정렬(?sort=pub_old|eff|eff_old, 기본 pub 공포일 최신)
+  /** 111단계: 해외 규제 탭 "새 문서만"(?new=1). 맨 위 "새 해외 문서" 카드·홈 카드를 누르면 켜져, 카드 숫자와 같은 줄만 보인다(참고 줄 뺌) */
+  newOnly: boolean;
   /**
    * 고른 줄(?sel=, 2026-12-05 왼쪽 목록 + 오른쪽 상세). 변경 내역·예고·해외 규제·알림 받는 사람은 줄 번호, 관련 법령은 묶음 열쇠.
    * 없거나 지금 목록에 없으면 첫 줄. viewHref 는 바꿀 값에 sel 을 줄 때만 남긴다(거르기·쪽을 바꾸면 지워져 첫 줄로).
@@ -161,6 +163,7 @@ export function parseView(sp: Record<string, string | string[] | undefined>): Vi
         : [],
     docKind: tab === "overseas" && one("dtype") ? (one("dtype") as string).slice(0, 80) : null,
     overseasSort: tab === "overseas" && OVERSEAS_SORTS.includes(one("sort") as OverseasSort) ? (one("sort") as OverseasSort) : "pub",
+    newOnly: tab === "overseas" && one("new") === "1",
     size: (() => {
       const n = Number(one("size"));
       return Number.isInteger(n) && n > 0 ? Math.min(MAX_SIZE, Math.max(MIN_SIZE, n)) : DEFAULT_SIZE;
@@ -226,6 +229,7 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
     if (v.countries.length) p.set("country", [...v.countries].sort((a, b) => COUNTRY_ORDER.indexOf(a) - COUNTRY_ORDER.indexOf(b)).join(","));
     if (v.docKind) p.set("dtype", v.docKind);
     if (v.overseasSort !== "pub") p.set("sort", v.overseasSort);
+    if (v.newOnly) p.set("new", "1");
     if (v.page > 1) p.set("page", String(v.page));
   }
   // 한 쪽 줄 수: 기본값이 아니면 목록 탭 주소에 남긴다(탭을 오가도 다시 재지 않게)
@@ -234,6 +238,14 @@ export function viewHref(base: ViewState, change: Partial<ViewState>): string {
   if ("sel" in change && change.sel) p.set("sel", change.sel);
   const s = p.toString().replace(/%2C/g, ","); // ?item=19,15,4 는 쉼표 그대로 보이게
   return s ? `/regulation?${s}` : "/regulation";
+}
+
+/**
+ * 111단계(2026-12-11): 입법·행정예고 한 줄을 바로 여는 주소(변경 내역 탭 · 구분 예고 · 기간 전체 · 그 줄 ?sel=).
+ * 홈 "다가오는 기한"의 의견 마감 줄(public.ts getRegulationDeadlines)이 쓴다. 화면은 sel 이 있는 쪽을 열고 그 줄 상세를 보인다(notice-screen.ts pageForSel).
+ */
+export function noticeHref(base: ViewState, noticeId: number): string {
+  return viewHref(base, { tab: "changes", kind: "notice", lawWatch: false, period: "all", from: null, to: null, item: null, itemList: [], q: "", sel: String(noticeId) });
 }
 
 export const KIND_LABEL: Record<ListKind, string> = {
@@ -259,7 +271,8 @@ export const SCREEN_CARD_LINKS: readonly { key: "domestic" | "hazmat" | "hs" | "
   {
     key: "overseas",
     title: "새 해외 문서",
-    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub", q: "" },
+    // 111단계: 카드 숫자와 같은 줄만 보이게 "새 문서만"(?new=1)
+    link: { tab: "overseas", period: 7, from: null, to: null, item: null, countries: [], docKind: null, overseasSort: "pub", q: "", newOnly: true },
   },
 ];
 export const TYPE_LABEL: Record<ListType, string> = { added: "신설", removed: "삭제", modified: "변경", revised: "개정" };

@@ -10,7 +10,7 @@
 // 처음(성공한 실행 기록이 없거나 이력 실행)은 "기준 등록"(알림 없음). e-Gov(jp-egov)에 같은 정령이 최근 7일 안에 새로 잡혔으면 "e-Gov 정령과 같음"(메일·카드 한 번만).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { seoulDaysAgo } from "../_adapters/overseas/common";
+import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import { onlyPartialMatch } from "../_adapters/overseas/jp-egov/real";
 import { CustomsStopError } from "../_adapters/overseas/jp-customs/real";
 import type { CustomsAdapter, CustomsNews, DutyEntry, RulingDetail, RulingRow } from "../_adapters/overseas/jp-customs/types";
@@ -408,11 +408,14 @@ export async function runCustomsCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<CustomsRunResult> {
   const startedAt = opts.now ?? new Date();
   const now = startedAt.toISOString();
   const today = seoulDaysAgo(0, startedAt);
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const rulingSince = opts.history?.since ?? seoulDaysAgo(RULING_LOOKBACK_DAYS, startedAt);
   const result: CustomsRunResult = { skipped: null, baseline: false, calls: 0, seconds: 0, plan: null, rulingSince, rulingPages: 0, rulingTotal: 0, errors: [] };
   try {
@@ -433,7 +436,10 @@ export async function runCustomsCheck(opts: {
       }
     }
     result.plan = planCustoms({ news, duties, rulings: r.rows, details, knownDocs, measures, egovTitles, items: opts.items, now, baseline: result.baseline });
-    if (!opts.dryRun) await saveCustomsPlan(opts.db, result.plan);
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun) await saveCustomsPlan(opts.db, result.plan);
   } catch (e) {
     if (e instanceof MigrationMissingError) {
       result.skipped = e.message;

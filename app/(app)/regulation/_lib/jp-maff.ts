@@ -6,7 +6,7 @@
 // 관련 품목 = 한국 「비료 공정규격 설정」 표(law-items.ts, 74단계) 품목 + 일본 비료 관련(JP_FERT_EXTRA, CAS 로 연결, 근거 "원문 확인 필요").
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { seoulDaysAgo } from "../_adapters/overseas/common";
+import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import type { FertRow, MaffAdapter } from "../_adapters/overseas/jp-maff/types";
 import type { ListItem } from "./item-list";
 import { REGULATION_ITEMS } from "./items";
@@ -220,17 +220,23 @@ export async function runMaffCheck(opts: {
   now?: Date;
   log: (line: string) => void;
   record?: (r: { success: boolean; error?: string; itemCount: number; note: string; startedAt: Date }) => Promise<void>;
+  /** 111단계: 06:30 해외 확인에서 이 작업의 시간 상한(ms). 넘으면 저장하지 않고 실패 "시간 초과(출처 상한 N초), 다음 날 다시"(상태 그대로). 손 명령은 없음 */
+  timeLimitMs?: number | null;
 }): Promise<MaffRunResult> {
   const startedAt = opts.now ?? new Date();
   const now = startedAt.toISOString();
   const t0 = Date.now();
+  let late = false; // 111단계: 시간 상한을 넘었는지(저장 직전에 본다)
   const result: MaffRunResult = { skipped: null, calls: 0, seconds: 0, plan: null, errors: [] };
   let rows: FertRow[] = [];
   try {
     const [prev, egov, known] = await Promise.all([loadPrevState(opts.db), loadEgovFert(opts.db, now), loadKnownKeys(opts.db)]);
     rows = await opts.adapter.fertList();
     result.plan = planMaff({ rows, prev, items: opts.items, egovRecent: egov, now, known });
-    if (!opts.dryRun && result.plan.docs.length) {
+    // 111단계: 시간 상한을 넘었으면 저장하지 않는다(다음 날 다시)
+    late = opts.timeLimitMs != null && Date.now() - t0 > opts.timeLimitMs;
+    if (late) result.errors.push(timeLimitText(opts.timeLimitMs ?? 0));
+    if (!late && !opts.dryRun && result.plan.docs.length) {
       const { error } = await opts.db.from(TABLE_DOCS).insert(result.plan.docs);
       if (error) {
         if (/source_check|violates check constraint/i.test(error.message)) throw new MaffMigrationMissingError(`출처 제약에 jp-maff 가 없음(migration 전): ${error.message}`);

@@ -1,4 +1,5 @@
 import type { OverseasRow } from "../_lib/overseas-screen";
+import { ALL_CHEM_DETAIL, ALL_CHEM_NOTE, isAllChemRow } from "../_lib/all-chem-view";
 import { BodyMatchInfo } from "./body-match-info";
 import { RelatedList } from "./change-item";
 import { EffectiveMultiInfo } from "./effective-multi-info";
@@ -13,7 +14,7 @@ import { DRAFT_LABEL, DRAFT_PHARMACOPOEIA_WORD, draftItemWord } from "../_lib/vn
 import { VBPL_SOURCE_LINE, vbplStatusText } from "../_lib/vn-vbpl-view";
 import { CUSTOMS_SOURCE } from "../_lib/jp-customs-view";
 import { MAFF_SOURCE } from "../_lib/jp-maff-view";
-import { MHLW_ALL_CHEM, MHLW_SOURCE, mhlwSummaryText } from "../_lib/jp-mhlw-view";
+import { MHLW_SOURCE, mhlwSummaryText } from "../_lib/jp-mhlw-view";
 import { NITE_SOURCE } from "../_lib/jp-nite-view";
 import { TW_TRADE_SOURCE } from "../_lib/tw-trade-view";
 import { TW_CUSTOMS_SOURCE } from "../_lib/tw-customs-view";
@@ -369,11 +370,11 @@ export function OverseasDetail({
             확인 필요
             <InfoTip label="대만 법령" text="관련 품목은 법령의 附表(첨부 PDF)를 직접 확인해야 알 수 있습니다." />
           </p>
-        ) : r.source === MHLW_SOURCE && r.itemNos.length === 0 ? (
-          // 91단계: 일본 후생성 라벨·SDS·대체화학명 등은 품목 이름 없이 화학물질 전반 규제
+        ) : isAllChemRow({ source: r.source, itemNos: r.itemNos, matchedTerms: r.matchedTerms, draft: Boolean(r.draft) }) ? (
+          // 111단계: 화학물질 전반 줄(후생성·대만 화학물질관리서·영국 HSE·캐나다 품목 없는 줄, 화학 규제 초안, 인도 규칙 이름 줄)은 한 가지 말로
           <p className="inline-flex items-center">
-            {MHLW_ALL_CHEM}
-            <InfoTip label="후생노동성" text="제목에 우리 품목 이름이 없는 작업장 화학물질 규제입니다. 대상 물질 목록은 원문(첨부)에서 확인하세요." />
+            {ALL_CHEM_DETAIL}
+            <InfoTip label="화학물질 전반" text={ALL_CHEM_NOTE} />
           </p>
         ) : r.draft && r.itemNos.length === 0 ? (
           // 11단계: 법령 초안. 품목이 없으면 무엇으로 걸렸는지("확인 필요"·"화학 전반"·"수출입·관세")
@@ -384,7 +385,15 @@ export function OverseasDetail({
         ) : r.isReference ? (
           <p className="inline-flex items-center">
             없음(참고 동향)
-            <InfoTip label="참고 동향" text={`KOTRA 무역관의 동향 글입니다(법령 원문이 아닙니다).${r.matchedTerms.length ? ` 걸린 단어: ${r.matchedTerms.join(", ")}` : ""}`} />
+            {/* 111단계: KOTRA 글이 아닌 참고 줄(기준 등록 등)에 KOTRA 설명이 붙던 것을 고침 */}
+            <InfoTip
+              label="참고 동향"
+              text={
+                r.isKotra
+                  ? `KOTRA 무역관의 동향 글입니다(법령 원문이 아닙니다).${r.matchedTerms.length ? ` 걸린 단어: ${r.matchedTerms.join(", ")}` : ""}`
+                  : "처음 기준으로 남겨 둔 줄이거나 같은 소식을 다른 출처에서 이미 알린 줄이라, 참고로만 보여 드려요(카드·메일에는 넣지 않아요)."
+              }
+            />
           </p>
         ) : (
           <div className="flex flex-wrap items-start gap-1">

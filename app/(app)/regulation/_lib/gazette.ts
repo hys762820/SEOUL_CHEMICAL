@@ -12,6 +12,7 @@
 // 83단계: 같은 목록에서 입법·행정예고도 고른다(gazette-notices.ts, 추가 요청 없음).
 // 처음 본 날: 매일 = 찾은 시각, 올해 이력 = 발행일 09:00(서울). 변경 내역 줄도 같은 날로 넣는다.
 
+import { withChangeItems } from "./change-items";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GazetteAdapter, GazetteItem } from "../_adapters/gazette";
 import type { ListItem } from "./item-list";
@@ -64,7 +65,9 @@ function changeOf(l: GazettePlanLine): Change {
   const ad = l.decision.keep === "ad";
   const broad = l.decision.keep === "broad";
   const supply = l.decision.keep === "supply";
-  return {
+  // 111단계: 걸린 품목 전체를 적어 둔다(메일 알림 거르기, change-items.ts). 표에는 첫 품목만
+  const allNos = ad || supply ? (l.decision as { itemNos: number[] }).itemNos : [];
+  return withChangeItems({
     source: "law",
     change_type: "추가",
     item_no: l.decision.keep === "ad" || l.decision.keep === "supply" ? (l.decision.itemNos[0] ?? null) : null,
@@ -76,7 +79,7 @@ function changeOf(l: GazettePlanLine): Change {
     applies: ad || supply ? "확인 필요" : broad ? "해당 없음(다른 물질)" : (LAW_WATCH.find((w) => w.name === (l.decision as { lawName: string }).lawName)?.applies ?? "확인 필요"),
     revised_on: g.publishedOn,
     effective_on: null,
-  };
+  } satisfies Change, allNos);
 }
 
 /** 받은 관보를 고르고 표와 비교한다(읽기만). 새로 고른 줄만 변경 내역·메일 대상 */
