@@ -28,6 +28,7 @@ import {
   matchesDomesticCategory,
   isNotNews,
   isUnreadable,
+  isZhLocalSnowNews,
   fetchDomestic,
   fetchDomesticFromFinlight,
   fetchDomesticFromNewsData,
@@ -288,6 +289,7 @@ async function loadOverseasNews(rules: NewsRules, hidden: Set<string>): Promise<
       .filter((a) => keepTradeArticle(a.topic, a.title, rules)) // 해상 물류 규칙이 생기기 전에 저장된 기사도 거른다
       // 중국 원문 뉴스의 빼는 말(건강·펀드 홍보 등): 규칙이 생기기 전에 저장된 기사도 거른다
       .filter((a) => a.topic !== ZH_TOPIC || !ZH_EXCLUDE_WORDS.some((w) => a.title.includes(w)))
+      .filter((a) => a.topic !== ZH_TOPIC || !isZhLocalSnowNews(a.title)) // 중국 지방 제설 작업 소식 (2026-12-11)
       .filter((a) => !a.product || active.has(a.product))
       // 품목 기사(주제 없음)는 제목에 품목 이름이나 시장 말이 있어야 한다 (요약에만 품목이 나온 수출 통제·투자 기사 빼기, 2026-12-07)
       .filter((a) => !a.product || !!a.topic || keepStoredProductArticle(a.title, enTermsOf(a.product)))
