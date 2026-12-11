@@ -261,7 +261,7 @@ describe("하루 흐름: 출발 → 안내 → 도착 → 출발(완료) → 다
     r.stops[0].tel = "010-0000-0000";
     const c = ctxAt(at(8));
     handle(r, "depart", null, null, "driver", c);
-    expect(c.fx.messages.map((m) => m.to)).toEqual(["010-0000-0000", null, null]);
+    expect(c.fx.messages.map((m) => m.to)).toEqual(["01000000000", null, null]); // 010 휴대폰만, 숫자만
   });
 
   it("출발 버튼 없이 안내를 누르면 그 시각이 출발", () => {

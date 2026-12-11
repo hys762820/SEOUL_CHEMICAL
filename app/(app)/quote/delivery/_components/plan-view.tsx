@@ -137,6 +137,8 @@ export function PlanView({
   // 확정 운행이 있는 기사: 계획에서 못 바꾼다 (잠금). 고치려면 [확정 목록]에서 확정 취소
   const lockedOf = (id: string) => plan.locked[id];
   const lockedN = Object.values(plan.locked).reduce((n, g) => n + g.trips.length, 0);
+  // 다 확정해서 새로 짤 운행이 없으면 설정 칸 · 기사별 운행 횟수를 잠근다 (바꿔도 아무 일이 없어 헷갈림. 주문이 늘면 다시 풀림)
+  const allLocked = lockedN > 0 && plan.trips.length === 0;
   const active = drivers.filter((d) => d.active || lockedOf(d.id));
   const rec = plan.recommend;
   const pv = plan.preview;
@@ -486,14 +488,15 @@ export function PlanView({
           </div>
         )}
 
-        {/* 설정 칸: 모두 같은 너비 · 같은 간격 */}
+        {/* 설정 칸: 모두 같은 너비 · 같은 간격. 다 확정했으면 잠금 (fieldset disabled) */}
+        <fieldset disabled={allLocked} className={`m-0 min-w-0 border-0 p-0 ${allLocked ? "opacity-50" : ""}`} title={allLocked ? "확정한 운행만 있어 바꿀 게 없어요. 새 주문이 들어오면 다시 열려요" : undefined}>
         <div className="mb-4 grid grid-cols-2 items-end gap-x-4 gap-y-3 sm:grid-cols-4 xl:grid-cols-7">
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
-            첫 운행 출발
+            {allLocked && "🔒 "}첫 운행 출발
             <ChoiceInput value={departTime} options={DEPART_OPTIONS.map((x) => ({ value: x, label: x }))} time onChange={onDepartTime} label="첫 운행 출발" />
           </label>
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
-            한 번 운행에 최대 방문
+            {allLocked && "🔒 "}한 번 운행에 최대 방문
             <ChoiceInput
               value={String(maxStops)}
               options={[{ value: "0", label: "제한 없음" }, ...Array.from({ length: 10 }, (_, i) => ({ value: String(i + 1), label: `${i + 1}곳` }))]}
@@ -506,7 +509,7 @@ export function PlanView({
             />
           </label>
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted" title="한 차에 싣는 아파트끼리 서로 모두 이 도로 거리 안이어야 묶습니다 (지역과 상관없이, 루티의 근교 묶기)">
-            근교 묶기 (아파트끼리)
+            {allLocked && "🔒 "}근교 묶기 (아파트끼리)
             <ChoiceInput
               value={String(maxSpanKm)}
               options={SPAN_OPTIONS.map((n) => ({ value: String(n), label: `${n}km 이내` }))}
@@ -518,7 +521,7 @@ export function PlanView({
             />
           </label>
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted" title="기사님 한 분이 하루에 창고에서 몇 번 싣고 나가는지 (보통 1번 · 다 돌면 퇴근)">
-            기사님 하루 운행 횟수
+            {allLocked && "🔒 "}기사님 하루 운행 횟수
             <ChoiceInput
               value={String(tripsPerTruck)}
               options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${n}번` }))}
@@ -530,7 +533,7 @@ export function PlanView({
             />
           </label>
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
-            운행 사이 상차
+            {allLocked && "🔒 "}운행 사이 상차
             <ChoiceInput
               value={String(reloadMin)}
               options={[0, 10, 20, 30, 40, 50, 60, 90].map((n) => ({ value: String(n), label: `${n}분` }))}
@@ -545,7 +548,7 @@ export function PlanView({
             className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted"
             title="점심 포함 하루 한 번. 희망 시간에 지장 없는 곳(하차를 마친 때 또는 창고에서 다시 실을 때) 중 12시에 가장 가까운 때 쉽니다. 11~14시를 벗어나면 이유를 주황 글씨로 적습니다"
           >
-            기사님 휴식시간
+            {allLocked && "🔒 "}기사님 휴식시간
             <span className="flex w-full items-center gap-1.5">
               {restCustom && rest && (
                 <span className="flex items-center gap-1 text-ink">
@@ -593,16 +596,16 @@ export function PlanView({
             </span>
           </label>
           <label className="flex flex-col gap-1 text-[12.5px] font-semibold text-muted">
-            배송 마감
+            {allLocked && "🔒 "}배송 마감
             <ChoiceInput value={endTime} options={END_OPTIONS.map((x) => ({ value: x, label: x }))} time onChange={onEndTime} label="배송 마감" />
           </label>
         </div>
-
-
+        </fieldset>
 
         {lockedN > 0 && (
           <p className="mb-3 text-[12.5px] text-muted" title={LOCK_TIP}>
-            🔒 확정한 운행 {lockedN}개는 그대로예요. 위 설정은 확정 안 한 운행에만 적용돼요.
+            🔒 확정한 운행 {lockedN}개는 그대로예요.{" "}
+            {allLocked ? "새로 짤 운행이 없어 설정을 잠갔어요 (주문이 늘면 다시 열려요)." : "위 설정은 확정 안 한 운행에만 적용돼요."}
           </p>
         )}
         <h3 className="mb-1.5 flex items-center gap-2 text-[14px] font-bold text-ink">
@@ -723,10 +726,11 @@ export function PlanView({
                     );
                   })()}
                   <td className={td}>
+                    {allLocked && <span className="mr-1" title="새로 짤 운행이 없어 잠갔어요">🔒</span>}
                     <select
                       className={`${input} h-8 px-1.5 text-[12.5px] ${tripsOf[d.id] != null ? "font-bold text-brand-navy" : ""}`}
                       value={tripsOf[d.id] ?? ""}
-                      disabled={!on}
+                      disabled={!on || allLocked}
                       onChange={(e) => onTripsOf(d.id, e.target.value ? Number(e.target.value) : null)}
                       aria-label={`${d.name} 오늘 최대 운행`}
                     >
