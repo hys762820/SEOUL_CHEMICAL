@@ -40,7 +40,7 @@ const INDIA_QCO_NOTE =
 /** 철회된 인도 표준국 명령(86단계): 회색 "철회됨 (YYYY-MM-DD)". 84단계 "적용 끝남"과 같은 모양 */
 /** 법령 초안 의견수렴 구분(11단계): 포털 목록 구분 우선. 의견수렴 중이면 마감일까지 D-N(마감 시각은 추정하지 않음) */
 export function DraftStatusBadge({ status, to, today }: { status: "open" | "closed" | null; to: string | null; today: string }) {
-  const base = "inline-block w-fit rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+  const base = "inline-block w-fit rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
   if (status === "closed") return <span className={`${base} bg-line-soft text-muted`}>마감</span>;
   if (status !== "open") return null;
   const d = to ? Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null;
@@ -62,7 +62,7 @@ function draftItemNote(terms: readonly string[]): string {
 }
 
 export function WithdrawnBadge({ on }: { on: string }) {
-  return <span className="inline-block rounded-full bg-line-soft px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap text-muted">철회됨 ({on})</span>;
+  return <span className="inline-block rounded-full bg-line-soft px-2 py-0.5 text-sub font-semibold whitespace-nowrap text-muted">철회됨 ({on})</span>;
 }
 
 /**
@@ -80,13 +80,13 @@ function BisMateSection({ m }: { m: NonNullable<OverseasRow["bisMate"]> }) {
     <DetailSection title="같은 품질관리명령의 두 표">
       <ul className="space-y-1">
         <li>
-          <span className="mr-1.5 text-[12.5px] text-muted">의무 인증 제품 표</span>
+          <span className="mr-1.5 text-sub text-muted">의무 인증 제품 표</span>
           <span lang="en">{m.qco.title}</span>
           {" · "}
           {[m.qco.soNo, m.qco.date ? `공포 ${dotDate(m.qco.date)}` : null].filter(Boolean).join(" · ")} {link(m.qco.url, "표 화면")}
         </li>
         <li>
-          <span className="mr-1.5 text-[12.5px] text-muted">시행 예정 QCO 표</span>
+          <span className="mr-1.5 text-sub text-muted">시행 예정 QCO 표</span>
           시행 {dotDate(m.upcoming.effectiveOn)}
           {changed && m.upcoming.previous ? ` (${m.upcoming.kind}, 이전 ${dotDate(m.upcoming.previous)})` : changed ? ` (${m.upcoming.kind})` : ""} {link(m.upcoming.url, "표 화면")}
         </li>
@@ -108,7 +108,7 @@ function BisFacts({ isProduct, qco, soNo, date, bare = false }: { isProduct: str
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
       {lines.map(([k, v]) => (
         <div key={k} className="contents">
-          <dt className="text-[12.5px] text-muted">{k}</dt>
+          <dt className="text-sub text-muted">{k}</dt>
           <dd lang={k === "IS 번호" || k === "S.O. 번호·날짜" ? undefined : "en"} className="break-words">
             {v}
           </dd>
@@ -130,7 +130,7 @@ const SOON_DAYS = 30;
 export function EffectiveBadge({ day, today }: { day: string; today: string }) {
   const dDay = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
   if (!(dDay > 0)) return null;
-  const base = "inline-block w-fit rounded-full px-2 py-0.5 text-[12px] font-semibold whitespace-nowrap";
+  const base = "inline-block w-fit rounded-full px-2 py-0.5 text-body font-semibold whitespace-nowrap";
   return dDay <= SOON_DAYS ? <span className={`${base} bg-brand-navy text-white`}>D-{dDay}</span> : <span className={`${base} border border-brand-sky text-brand-sky`}>D-{dDay}</span>;
 }
 
@@ -213,14 +213,14 @@ export function OverseasDetail({
   const related = r.itemNos.length > 0 ? { all: false, reason: "", items: r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "", reason: "" })) } : null;
 
   return (
-    <article className="text-[13.5px] text-ink">
+    <article className="text-body text-ink">
       <DetailTags
         kind={r.countryKo}
         detail={kind ? <span title={r.kindLabel}>{kind}</span> : undefined}
         badges={
           r.isNew || r.withdrawnOn ? (
             <>
-              {r.isNew && <span className="rounded bg-brand-navy px-1.5 py-px text-[11px] font-semibold whitespace-nowrap text-white">새 문서</span>}
+              {r.isNew && <span className="rounded bg-brand-navy px-1.5 py-px text-tag font-semibold whitespace-nowrap text-white">새 문서</span>}
               {r.withdrawnOn && <WithdrawnBadge on={r.withdrawnOn} />}
             </>
           ) : null
@@ -234,8 +234,8 @@ export function OverseasDetail({
           r.titleKo ? (
             <div className="mt-1 space-y-0.5">
               {/* AI 번역 안내는 화면 맨 아래 출처 줄에 있어 상세에서는 쓰지 않는다(2026-12-05) */}
-              <p lang={COUNTRY_LANG[r.country]} className="text-[13px] break-words text-ink">
-                <span className="mr-1.5 text-[12px] font-semibold text-muted">원문 제목</span>
+              <p lang={COUNTRY_LANG[r.country]} className="text-body break-words text-ink">
+                <span className="mr-1.5 text-sub font-semibold text-muted">원문 제목</span>
                 {r.title}
               </p>
             </div>
@@ -250,7 +250,7 @@ export function OverseasDetail({
         </p>
         {/* 인도 관보(48단계): 관보마다 고정 주소가 없어 원문 링크는 관보 첫 화면 */}
         {r.source === "in-egazette" && r.docNumber && (
-          <p className="mt-1 text-[12.5px] text-muted">원문은 관보 화면의 Search Gazette → Search by Gazette ID 에 관보 번호를 넣어 찾을 수 있습니다.</p>
+          <p className="mt-1 text-sub text-muted">원문은 관보 화면의 Search Gazette → Search by Gazette ID 에 관보 번호를 넣어 찾을 수 있습니다.</p>
         )}
       </DetailSection>
       <DateBoxes boxes={boxes} />
@@ -263,7 +263,7 @@ export function OverseasDetail({
                 {vbplStatusText(r.vbpl.status)}
                 {r.vbpl.effFrom && <span className="ml-2 text-muted">시행일 {dotDate(r.vbpl.effFrom)}</span>}
               </p>
-              <p className="mt-1 text-[12.5px] text-muted">
+              <p className="mt-1 text-sub text-muted">
                 {r.vbpl.checkedAt && <>{dotDate(r.vbpl.checkedAt)} 확인 · </>}
                 <a href={r.vbpl.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
                   vbpl.vn 에서 보기 ↗
@@ -274,7 +274,7 @@ export function OverseasDetail({
             <p className="text-muted">vbpl.vn 에서 이 문서를 아직 찾지 못했습니다.</p>
           )}
           {r.vbpl.vbhnUrl && (
-            <p className="mt-1 text-[12.5px]">
+            <p className="mt-1 text-body">
               통합본{" "}
               <a href={r.vbpl.vbhnUrl} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
                 {r.vbpl.vbhnNo ?? "보기"} ↗
@@ -282,7 +282,7 @@ export function OverseasDetail({
               <span className="ml-1 text-muted">(개정됐을 수 있음, 원문 확인)</span>
             </p>
           )}
-          <p className="mt-1 text-[12px] text-muted">{VBPL_SOURCE_LINE}</p>
+          <p className="mt-1 text-sub text-muted">{VBPL_SOURCE_LINE}</p>
         </DetailSection>
       )}
       {/* 11단계: 법령 초안 첨부(공식 파일 이름·링크만, 받지 않음) */}
@@ -412,20 +412,20 @@ export function OverseasDetail({
               ))}
             {/* 70단계: 제목에는 없고 본문에서 찾은 품목 이름(EU) */}
             {bodyMentions(r.matchedTerms).length > 0 && (
-              <p className="basis-full text-[12.5px] text-muted">제목에는 없고 본문에서 찾음: {bodyMentions(r.matchedTerms).join(", ")}</p>
+              <p className="basis-full text-sub text-muted">제목에는 없고 본문에서 찾음: {bodyMentions(r.matchedTerms).join(", ")}</p>
             )}
           </div>
         )}
       </DetailSection>
       {r.isKotra && r.summary && (
         <DetailSection title="원문 요약(KOTRA)">
-          <p className="text-[13px] leading-relaxed whitespace-pre-line">{r.summary}</p>
+          <p className="text-body leading-relaxed whitespace-pre-line">{r.summary}</p>
         </DetailSection>
       )}
       {/* 88단계 일본 세관: 세번·세율·기간·근거 정령(특수관세), 세번·관세율·분류 이유·다른 법령(사전교시), 공지 분류. 원문은 일본어 그대로 */}
       {(r.source === CUSTOMS_SOURCE || r.source === MAFF_SOURCE || r.source === MHLW_SOURCE || r.source === NITE_SOURCE || r.source === JP_CAA_SOURCE) && r.summary && (
         <DetailSection title={r.source === MAFF_SOURCE ? "농림수산성 목록 정보" : r.source === MHLW_SOURCE ? "후생노동성 안내" : r.source === NITE_SOURCE ? "NITE-CHRIP 업데이트 이력" : r.source === JP_CAA_SOURCE ? "소비자청 식품첨가물 고시" : "세관 자료"}>
-          <p lang="ja" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+          <p lang="ja" className="text-body leading-relaxed whitespace-pre-line break-words">
             {r.source === MHLW_SOURCE ? mhlwSummaryText(r.summary, today) : r.summary}
           </p>
         </DetailSection>
@@ -433,7 +433,7 @@ export function OverseasDetail({
       {/* 93단계 대만 국제무역서: 공고 날짜·발문 번호·CCC 코드(우리 품목 HS 와 맞은 것)·규정 코드·"等N項" 안내·같은 법령(tw-moj) 연결 */}
       {r.source === TW_TRADE_SOURCE && r.summary && (
         <DetailSection title="국제무역서 공고 정보">
-          <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+          <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
             {r.summary}
           </p>
         </DetailSection>
@@ -441,7 +441,7 @@ export function OverseasDetail({
       {/* 94단계 대만 세관: 사건 물품·대상국·상태·최근 공고·세율·기간(HS 는 원문 공고에서), 업무 공고·규칙 회신 */}
       {r.source === TW_CUSTOMS_SOURCE && r.summary && (
         <DetailSection title="대만 세관 자료">
-          <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+          <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
             {r.summary}
           </p>
         </DetailSection>
@@ -449,19 +449,19 @@ export function OverseasDetail({
       {/* 102단계 호주·뉴질랜드 식품기준청: 번호(신청·제안)·단계·날짜(회람·관보 이름)·의견 마감(지나면 "마감 지남")·걸린 품목. 업체·직원 이름은 저장하지 않음 */}
       {r.source === FSANZ_SOURCE && r.summary && (
         <DetailSection title="호주·뉴질랜드 식품기준 진행">
-          <p className="text-[13px] leading-relaxed whitespace-pre-line break-words">{fsanzSummaryText(r.summary, today)}</p>
+          <p className="text-body leading-relaxed whitespace-pre-line break-words">{fsanzSummaryText(r.summary, today)}</p>
         </DetailSection>
       )}
       {/* 99단계 영국 HSE 화학물질 목록: 목록 이름·화면 수정일·본문 날짜·바뀐 것(새로 생긴 글·빠진 글 / 화면 수정일만 바뀜)·본문에 나온 우리 품목·목록 파일 이름 */}
       {r.source === UK_HSE_SOURCE && r.summary && (
         <DetailSection title="영국 HSE 목록 갱신">
-          <p className="text-[13px] leading-relaxed whitespace-pre-line break-words">{r.summary}</p>
+          <p className="text-body leading-relaxed whitespace-pre-line break-words">{r.summary}</p>
         </DetailSection>
       )}
       {/* 98단계 EU 식품첨가물 DB: E번호·첨가물 이름·구분(그룹 조건)·빠진/새 사용 조건·근거 규정·같은 개정(EU 관보) */}
       {r.source === EUFA_SOURCE && r.summary && (
         <DetailSection title="EU 식품첨가물 사용 조건">
-          <p lang="en" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+          <p lang="en" className="text-body leading-relaxed whitespace-pre-line break-words">
             {r.summary}
           </p>
         </DetailSection>
@@ -469,7 +469,7 @@ export function OverseasDetail({
       {/* 96단계 대만 화학물질관리서: 공고·발표 날짜, 대상 물질 안내(첨부), 57종 목록 줄 내용 */}
       {r.source === TW_CHA_SOURCE && r.summary && (
         <DetailSection title="화학물질관리서 자료">
-          <p lang="zh-Hant" className="text-[13px] leading-relaxed whitespace-pre-line break-words">
+          <p lang="zh-Hant" className="text-body leading-relaxed whitespace-pre-line break-words">
             {r.summary}
           </p>
         </DetailSection>
@@ -478,7 +478,7 @@ export function OverseasDetail({
       {(r.twLinked?.length ?? 0) > 0 && (
         <DetailSection title="같은 건(대만 다른 출처)">
           {r.twLinked!.map((t) => (
-            <p key={t.url} className="text-[13px]">
+            <p key={t.url} className="text-body">
               <span className="text-muted">{t.siteKo} · </span>
               <a href={t.url} target="_blank" rel="noopener noreferrer" className="text-brand-sky underline underline-offset-2">
                 {t.titleKo ?? t.title} ↗

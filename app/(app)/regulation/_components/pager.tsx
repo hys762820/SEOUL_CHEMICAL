@@ -34,7 +34,7 @@ export function pageItems(page: number, count: number): (number | null)[] {
   return out;
 }
 
-const BOX = "inline-flex h-8 w-8 items-center justify-center rounded-md text-[14px] font-semibold tabular-nums";
+const BOX = "inline-flex h-8 w-8 items-center justify-center rounded-md text-body font-semibold tabular-nums";
 const href = (view: ViewState, page: number) => `${viewHref(view, { page })}#${LIST_ANCHOR}`;
 
 function Arrow({ view, page, label, text, disabled }: { view: ViewState; page: number; label: string; text: string; disabled: boolean }) {
@@ -68,7 +68,7 @@ export function Pager({
       aria-label="쪽 넘김"
       className={`${className} flex flex-col items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-0`}
     >
-      <span className="order-2 text-[13px] text-ink tabular-nums sm:order-none sm:justify-self-start">전체 {total}건</span>
+      <span className="order-2 text-body text-ink tabular-nums sm:order-none sm:justify-self-start">전체 {total}건</span>
       {pageCount > 1 ? (
         <div className="order-1 flex items-center gap-1 sm:order-none">
           <Arrow view={view} page={1} label="첫 쪽" text="«" disabled={page <= 1} />

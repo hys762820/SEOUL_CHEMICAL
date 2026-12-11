@@ -76,7 +76,7 @@ export function ColumnFilterButton({ column, label, options, filters, size, alig
           role="dialog"
           aria-label={`${label} 필터`}
           // 좁은 화면(칩)에서는 버튼 위치와 상관없이 화면 안쪽에 띄워 가로로 넘치지 않게 한다.
-          className={`z-30 rounded-lg border border-line bg-white p-3 text-left text-[12.5px] font-normal text-ink shadow-[0_8px_24px_rgba(20,40,80,0.16)] ${
+          className={`z-30 rounded-lg border border-line bg-white p-3 text-left text-body font-normal text-ink shadow-[0_8px_24px_rgba(20,40,80,0.16)] ${
             variant === "chip" ? "fixed inset-x-4 top-24 mx-auto max-w-[320px]" : `absolute top-full mt-1 w-[260px] ${place}`
           }`}
         >

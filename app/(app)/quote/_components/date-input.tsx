@@ -67,7 +67,7 @@ export function CalendarPopover({ value, onPick, onClose, label }: { value: stri
   const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => i + 1)];
   const iso = (day: number) => `${view.year}-${String(view.month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
-  const select = "h-8 cursor-pointer rounded-md border border-line bg-white px-1.5 text-[13px] font-bold text-ink hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky";
+  const select = "h-8 cursor-pointer rounded-md border border-line bg-white px-1.5 text-body font-bold text-ink hover:border-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky";
   const arrow = "flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-brand-sky-pale hover:text-brand-navy";
 
   return (
@@ -76,7 +76,7 @@ export function CalendarPopover({ value, onPick, onClose, label }: { value: stri
       role="dialog"
       aria-label={`${label} 달력`}
       style={{ left, width: `min(${POP_WIDTH}px, calc(100vw - ${EDGE * 2}px))` }}
-      className="absolute top-full z-40 mt-1 rounded-xl border border-line bg-white p-2.5 text-[13px] font-normal shadow-[0_8px_24px_rgba(20,40,80,0.16)]"
+      className="absolute top-full z-40 mt-1 rounded-xl border border-line bg-white p-2.5 text-body font-normal shadow-[0_8px_24px_rgba(20,40,80,0.16)]"
       onKeyDown={(e) => {
         // Esc 는 달력만 닫는다(바깥 메뉴까지 닫히지 않게)
         if (e.key === "Escape") {
@@ -110,7 +110,7 @@ export function CalendarPopover({ value, onPick, onClose, label }: { value: stri
         </button>
       </div>
 
-      <div className="mt-2 grid grid-cols-7 text-center text-[11.5px] font-semibold text-faint">
+      <div className="mt-2 grid grid-cols-7 text-center text-sub font-semibold text-faint">
         {WEEK.map((w, i) => (
           <span key={w} className={i === 0 ? "text-[#d0505a]" : ""}>
             {w}
@@ -127,7 +127,7 @@ export function CalendarPopover({ value, onPick, onClose, label }: { value: stri
               type="button"
               aria-label={`${view.year}년 ${view.month}월 ${day}일`}
               aria-pressed={iso(day) === value}
-              className={`h-8 cursor-pointer rounded-md text-[13px] tabular-nums ${
+              className={`h-8 cursor-pointer rounded-md text-body tabular-nums ${
                 iso(day) === value
                   ? "bg-brand-navy font-bold text-white"
                   : `hover:bg-brand-sky-pale hover:text-brand-navy ${iso(day) === today ? "font-bold text-brand-navy ring-1 ring-brand-sky ring-inset" : i % 7 === 0 ? "text-[#d0505a]" : "text-ink"}`
@@ -140,7 +140,7 @@ export function CalendarPopover({ value, onPick, onClose, label }: { value: stri
         )}
       </div>
 
-      <div className="mt-2 flex items-center justify-between border-t border-line-soft pt-2 text-[12.5px]">
+      <div className="mt-2 flex items-center justify-between border-t border-line-soft pt-2 text-body">
         <button type="button" className="cursor-pointer rounded-md px-2 py-1 font-semibold text-muted hover:bg-brand-sky-pale hover:text-brand-navy" onClick={() => onPick("")}>
           지우기
         </button>

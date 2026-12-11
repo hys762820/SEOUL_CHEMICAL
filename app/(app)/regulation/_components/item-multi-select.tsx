@@ -94,12 +94,12 @@ export function ItemMultiSelect({
           head
             ? `inline-flex max-w-full items-center gap-1 rounded text-left whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`
             : `inline-flex max-w-full items-center gap-0.5 rounded px-0.5 text-left whitespace-nowrap hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-sky ${
-                current ? "font-extrabold text-brand-navy" : ""
+                current ? "font-bold text-brand-navy" : ""
               }`
         }
       >
         <span className="truncate">{head ? (current ?? "품목") : current ? `품목: ${current}` : "품목"}</span>
-        <span aria-hidden className={head ? "text-[9px]" : "text-[10px]"}>
+        <span aria-hidden className={head ? "text-tag" : "text-tag"}>
           {head ? "▼" : "▾"}
         </span>
       </button>
@@ -108,7 +108,7 @@ export function ItemMultiSelect({
           id={id}
           role="dialog"
           aria-label="품목 고르기"
-          className={`absolute top-6 ${align === "right" ? "right-0" : "left-0"} z-30 w-[280px] rounded-lg border border-line bg-white p-2.5 text-[13px] font-normal text-ink shadow-md`}
+          className={`absolute top-6 ${align === "right" ? "right-0" : "left-0"} z-30 w-[280px] rounded-lg border border-line bg-white p-2.5 text-body font-normal text-ink shadow-md`}
         >
           <input
             ref={search}
@@ -148,7 +148,7 @@ export function ItemMultiSelect({
             <button type="button" onClick={() => setPicked([])} className="rounded-md border border-line px-2.5 py-1 font-semibold text-ink">
               전체 해제
             </button>
-            <span className="text-[12px] text-ink">{picked.length ? `${picked.length}개 고름` : "전체 품목"}</span>
+            <span className="text-body text-ink">{picked.length ? `${picked.length}개 고름` : "전체 품목"}</span>
             <button type="button" onClick={apply} className="rounded-md bg-brand-navy px-3 py-1 font-semibold text-white hover:bg-brand-navy-hover">
               적용
             </button>

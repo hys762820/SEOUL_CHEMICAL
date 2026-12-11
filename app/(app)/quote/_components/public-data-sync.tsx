@@ -6,6 +6,7 @@
 // 받는 동안은 화면이 꺼지지 않게 한다. 창을 닫으면 멈추고, 다시 누르면 이어 받는다.
 
 import { useRef, useState, type ReactNode } from "react";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { smallButtonClass, smallPrimaryButtonClass } from "./fields";
 import { InfoPanel, InfoToggle, useInfoToggle } from "./info-tip";
 
@@ -25,7 +26,7 @@ async function wait(ms: number, stopped: () => boolean) {
 
 function when(iso: string | null): string {
   if (!iso) return "아직 없음";
-  return new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
+  return formatDateTime(iso);
 }
 
 export function PublicDataSync<P extends DataProgress>({
@@ -117,31 +118,31 @@ export function PublicDataSync<P extends DataProgress>({
 
   // 한 블록 = 한 줄(2026-12-10 담당자 요청): [제목 (i)] [받은 수] [진행 막대] [%] [작은 현황] [버튼]. 좁으면 줄을 바꾼다
   return (
-    <section className="rounded-xl border border-line bg-white px-4 py-2.5" aria-labelledby={titleId}>
+    <section className="rounded-card shadow-card border border-line bg-white px-4 py-2.5" aria-labelledby={titleId}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <div className="flex min-w-0 items-center gap-0.5 min-[1100px]:w-[250px]">
-          <h2 id={titleId} className="truncate text-[14px] font-extrabold text-ink">
+          <h2 id={titleId} className="truncate text-body font-bold text-ink">
             {title}
           </h2>
           <InfoToggle label={title} open={tip.open} controls={tip.id} onToggle={tip.toggle} />
         </div>
-        <p className="text-[12.5px] whitespace-nowrap text-muted min-[1100px]:w-[170px]">
-          받은 {unit} <b className="text-[14px] font-extrabold text-ink tabular-nums">{progress.fetched.toLocaleString()}</b>
+        <p className="text-sub whitespace-nowrap text-muted min-[1100px]:w-[170px]">
+          받은 {unit} <b className="text-body font-bold text-ink tabular-nums">{progress.fetched.toLocaleString()}</b>
           <span className="tabular-nums"> / {progress.total.toLocaleString()}곳</span>
         </p>
         <div className="flex min-w-[140px] flex-1 items-center gap-2">
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#eef2f8]" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={`받은 ${unit} 비율`}>
             <div className="h-full rounded-full bg-brand-sky transition-[width]" style={{ width: `${percent}%` }} />
           </div>
-          <b className="w-10 text-right text-[12.5px] font-bold text-ink tabular-nums">{percent}%</b>
+          <b className="w-10 text-right text-body font-bold text-ink tabular-nums">{percent}%</b>
         </div>
-        <p className="flex flex-wrap gap-x-3 text-[12px] whitespace-nowrap text-faint min-[1100px]:w-[430px]">
+        <p className="flex flex-wrap gap-x-3 text-sub whitespace-nowrap text-faint min-[1100px]:w-[430px]">
           <span>
             번호 있는 {unit} <span className="font-semibold text-muted tabular-nums">{progress.withPhone.toLocaleString()}곳</span>
           </span>
           {extra?.(progress)}
           <span>
-            마지막 <span className="font-semibold text-muted">{when(progress.lastFetchedAt)}</span>
+            마지막 수집 <span className="font-semibold text-muted">{when(progress.lastFetchedAt)}</span>
           </span>
         </p>
         <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -157,9 +158,9 @@ export function PublicDataSync<P extends DataProgress>({
       </div>
       {/* (i)를 누르면 블록 안에 펼쳐지는 설명(2026-12-10 담당자 요청: 떠 있는 상자 대신) */}
       <InfoPanel id={tip.id} open={tip.open} lead={description} lines={info ?? []} onClose={tip.close} />
-      {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-1.5 text-[12px] text-[#7a5200]">{sampleNote}</p>}
+      {progress.isSample && <p className="mt-2 rounded-md bg-[#fff7e0] px-3 py-1.5 text-body text-[#7a5200]">{sampleNote}</p>}
       {message && (
-        <p aria-live="polite" className="mt-2 border-t border-line pt-2 text-[12px] text-muted">
+        <p aria-live="polite" className="mt-2 border-t border-line pt-2 text-sub text-muted">
           {message}
         </p>
       )}

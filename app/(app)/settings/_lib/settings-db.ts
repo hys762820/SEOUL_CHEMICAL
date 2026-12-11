@@ -2,6 +2,7 @@
 // 입찰·뉴스의 품목·키워드와 지금 켜짐 여부는 각 탭의 코드·표에서 읽기만 하고, 켜고 끈 값과 더한 품목·키워드는 settings_toggles 에만 저장한다(각 탭에는 아직 반영 안 됨).
 // 규제는 2026-12-11(규제 110단계, minji 허락)부터 연동: 규제 public.ts 의 listRegulationItems 로 읽고, 바꾸기는 actions.ts 가 규제 public.ts 함수로 규제 표에 쓴다(settings_toggles 는 쓰지 않음).
 
+import { formatDateTime } from "../../../../lib/shared/date-format";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { searchItemCandidates } from "../../bid/_lib/items";
 import { PRODUCTS } from "../../news/_lib/keywords";
@@ -26,9 +27,8 @@ type Saved = { values: Map<string, boolean>; added: SavedRow[]; changed: Map<str
 const keyOf = (topic: Topic, itemKey: string, kind: string, keyword: string) => `${topic}\u0000${itemKey}\u0000${kind}\u0000${keyword}`;
 const itemOf = (topic: Topic, itemKey: string) => `${topic}\u0000${itemKey}`;
 
-/** 서울 시각 "YYYY-MM-DD HH:mm" */
-const SEOUL = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
-const seoulTime = (iso: string | null | undefined) => (iso ? SEOUL.format(new Date(iso)) : undefined);
+/** 화면 표시용 서울 시각 "YYYY-MM-DD HH:mm"(UI 통일 3단계: 공용 formatDateTime) */
+const seoulTime = (iso: string | null | undefined) => (iso ? formatDateTime(iso) : undefined);
 
 /** 환경설정에 저장한 값 */
 async function loadSaved(): Promise<Saved> {

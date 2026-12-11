@@ -318,7 +318,7 @@ export function PresetPicker({ target, className = "" }: { target?: TemplateTarg
   if (!owner || presets.length === 0) return null;
   return (
     <div className={`flex min-w-0 items-center gap-2 ${className}`} title="이 견적서에 적용할 양식(공급자 상호 · 직인 · 계좌 · 문구 · 모양). 양식은 왼쪽 메뉴 '견적서'에서 저장합니다.">
-      <span className="text-[12.5px] font-semibold whitespace-nowrap text-muted">양식</span>
+      <span className="text-sub font-semibold whitespace-nowrap text-muted">양식</span>
       <TemplateSelect
         size="sm"
         className="w-[220px] max-w-full"
@@ -346,14 +346,14 @@ export function FavoritePresets({ target, className = "" }: { target?: TemplateT
   if (!owner || favs.length === 0) return null;
   return (
     <div className={`flex flex-wrap items-center gap-1.5 ${className}`} aria-label="즐겨찾는 양식">
-      <span className="text-[12px] font-bold whitespace-nowrap text-[#c88a00]">★ 즐겨찾기</span>
+      <span className="text-body font-bold whitespace-nowrap text-[#c88a00]">★ 즐겨찾기</span>
       {favs.map((p) => (
         <button
           key={p.id}
           type="button"
           aria-pressed={chosen === p.id}
           title={`${p.name} 양식으로 바꾸기`}
-          className={`h-7 max-w-[200px] cursor-pointer truncate rounded-full border px-2.5 text-[12px] font-semibold ${chosen === p.id ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:bg-brand-sky-pale"}`}
+          className={`h-7 max-w-[200px] cursor-pointer truncate rounded-full border px-2.5 text-body font-semibold ${chosen === p.id ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-ink hover:bg-brand-sky-pale"}`}
           onClick={() => choosePreset(owner, target ?? null, p.id)}
         >
           {p.name}
@@ -483,7 +483,7 @@ const SEAL_SLOT: Record<DesignKey, { x: number; y: number }> = {
 };
 
 /** 직인 · 이미지 한 줄: [그림 | 이름 | 크기(짧은 막대) | 자리 | ×](2026-12-08 담당자 요청: 막대가 길 필요 없음) */
-const ROW = "flex min-w-0 items-center gap-1.5 rounded-md border bg-white px-2 py-1.5";
+const ROW = "flex min-w-0 items-center gap-1.5 rounded-card border bg-white px-2 py-1.5";
 
 /** 줄 끝의 작은 지우기 버튼 */
 function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
@@ -492,7 +492,7 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
       type="button"
       aria-label={`${label} 지우기`}
       title="지우기"
-      className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-md border border-line text-[15px] leading-none text-muted hover:border-[#e8b4b4] hover:bg-[#fdf2f2] hover:text-red-700"
+      className="flex size-7 flex-none cursor-pointer items-center justify-center rounded-md border border-line text-body leading-none text-muted hover:border-[#e8b4b4] hover:bg-[#fdf2f2] hover:text-red-700"
       onClick={onClick}
     >
       ×
@@ -507,7 +507,7 @@ function PlaceSelect({ value, inlineLabel, onChange }: { value: "inline" | "free
     <select
       aria-label="자리"
       title={value === "inline" ? `${inlineLabel}에 찍습니다` : "미리보기에서 끌어 원하는 자리로 옮깁니다"}
-      className="h-7 w-[76px] flex-none rounded-md border border-line bg-white px-1 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+      className="h-7 w-[76px] flex-none rounded-md border border-line bg-white px-1 text-body text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
       value={value}
       onChange={(e) => onChange(e.target.value as "inline" | "free")}
     >
@@ -526,7 +526,7 @@ function Thumb({ src }: { src: string }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" className="size-8 object-contain" />
       ) : (
-        <span className="text-[10.5px] text-faint">없음</span>
+        <span className="text-tag text-faint">없음</span>
       )}
     </span>
   );
@@ -536,7 +536,7 @@ function Thumb({ src }: { src: string }) {
 function SizeRange({ label, min, max, step, value, onChange, shown }: { label: string; min: number; max: number; step: number; value: number; onChange: (v: number) => void; shown?: string }) {
   return (
     <span className="flex flex-none items-center gap-1.5">
-      <span className="text-[12px] font-semibold whitespace-nowrap text-muted">크기</span>
+      <span className="text-sub font-semibold whitespace-nowrap text-muted">크기</span>
       <input
         type="range"
         aria-label={label}
@@ -548,7 +548,7 @@ function SizeRange({ label, min, max, step, value, onChange, shown }: { label: s
         style={{ background: `linear-gradient(to right, var(--color-brand-navy) ${((value - min) / (max - min)) * 100}%, var(--color-line) 0)` }}
         onChange={(e) => onChange(Number(e.target.value))}
       />
-      {shown && <span className="w-[36px] text-right text-[12px] font-bold text-ink tabular-nums">{shown}</span>}
+      {shown && <span className="w-[36px] text-right text-body font-bold text-ink tabular-nums">{shown}</span>}
     </span>
   );
 }
@@ -562,7 +562,7 @@ const IMAGE_SLOT: Record<DesignKey, { x: number; y: number }> = {
 };
 
 const inputClass =
-  "h-10 w-full min-w-0 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky";
+  "h-10 w-full min-w-0 rounded-lg border border-line bg-white px-2.5 text-body text-ink focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky";
 
 export type TemplateTab = "values" | "layout";
 
@@ -590,19 +590,19 @@ export function TemplateFields({
 
   const text = (label: string, value: string, onChange: (value: string) => void, placeholder = "") => (
     <label className="block min-w-0">
-      <span className="mb-1 block text-[12px] font-semibold text-muted">{label}</span>
+      <span className="mb-1 block text-sub font-semibold text-muted">{label}</span>
       <input className={inputClass} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
   const area = (label: string, value: string, onChange: (value: string) => void, placeholder: string) => (
     <label className="block min-w-0">
-      <span className="mb-1 block text-[12px] font-semibold text-muted">{label}</span>
+      <span className="mb-1 block text-sub font-semibold text-muted">{label}</span>
       <textarea className={`${inputClass} h-auto py-2`} rows={2} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
   const select = (label: string, value: string, options: [string, string][], onChange: (value: string) => void) => (
     <label className="block min-w-0">
-      <span className="mb-1 block text-[12px] font-semibold text-muted">{label}</span>
+      <span className="mb-1 block text-sub font-semibold text-muted">{label}</span>
       <select className={inputClass} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map(([v, name]) => (
           <option key={v} value={v}>
@@ -613,7 +613,7 @@ export function TemplateFields({
     </label>
   );
   const check = (label: string, checked: boolean, onChange: (checked: boolean) => void, disabled = false) => (
-    <label key={label} className={`flex h-10 items-center gap-2 rounded-lg border border-line px-3 text-[13px] ${disabled ? "text-faint" : "cursor-pointer"}`}>
+    <label key={label} className={`flex h-10 items-center gap-2 rounded-lg border border-line px-3 text-body ${disabled ? "text-faint" : "cursor-pointer"}`}>
       <input type="checkbox" className="size-4 accent-brand-navy" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
@@ -730,18 +730,18 @@ export function TemplateFields({
     return (
       <div className="grid gap-5">
         <section className="grid gap-3">
-          <h3 className="text-[14px] font-extrabold text-brand-navy">디자인</h3>
+          <h3 className="text-body font-extrabold text-brand-navy">디자인</h3>
           {select("견적서 디자인", layout.design, Object.entries(ESTIMATE_DESIGNS), (v) => setLayout({ design: v as DesignKey }))}
           {layout.design === "c1" && check("아래 칸을 나눠 비고는 오른쪽 칸에", layout.remarksRight, (v) => setLayout({ remarksRight: v }))}
           {layout.design !== "standard" && (
-            <p className="-mt-1 rounded-md bg-[#fff7e0] px-3 py-2 text-[12px] leading-[1.6] text-[#7a5200]">
+            <p className="-mt-1 rounded-md bg-[#fff7e0] px-3 py-2 text-body leading-[1.6] text-[#7a5200]">
               {/* 안내는 이 한 줄만(2026-12-09 담당자 요청) */}
               다른 회사의 상호 · 로고 · 직인은 넣지 마세요.
             </p>
           )}
         </section>
         <section className="grid gap-3">
-          <h3 className="text-[14px] font-extrabold text-brand-navy">글자</h3>
+          <h3 className="text-body font-extrabold text-brand-navy">글자</h3>
           <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3">
             {select("글꼴", layout.font, Object.entries(FONT_LABEL), (v) => setLayout({ font: v as FontKey }))}
             {select(
@@ -764,8 +764,8 @@ export function TemplateFields({
         </section>
 
         <section className="grid gap-3">
-          <h3 className="text-[14px] font-extrabold text-brand-navy">품목 표</h3>
-          <p className="-mt-2 text-[12px] text-faint">체크를 풀면 그 열을 지웁니다. 품명·공급가액·합계는 늘 있습니다.</p>
+          <h3 className="text-body font-extrabold text-brand-navy">품목 표</h3>
+          <p className="-mt-2 text-sub text-faint">체크를 풀면 그 열을 지웁니다. 품명·공급가액·합계는 늘 있습니다.</p>
           <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
             {(Object.keys(OPTIONAL_COLUMNS) as (keyof typeof OPTIONAL_COLUMNS)[]).map((key) =>
               check(OPTIONAL_COLUMNS[key], layout.columns[key], (v) => setLayout({ columns: { ...layout.columns, [key]: v } })),
@@ -780,8 +780,8 @@ export function TemplateFields({
         </section>
 
         <section className="grid gap-3">
-          <h3 className="text-[14px] font-extrabold text-brand-navy">공급자 칸</h3>
-          <p className="-mt-2 text-[12px] text-faint">체크를 풀면 그 칸을 지웁니다. 상호는 늘 있습니다.</p>
+          <h3 className="text-body font-extrabold text-brand-navy">공급자 칸</h3>
+          <p className="-mt-2 text-sub text-faint">체크를 풀면 그 칸을 지웁니다. 상호는 늘 있습니다.</p>
           <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
             {(Object.keys(SUPPLIER_LABEL) as (keyof Supplier)[]).map((key) =>
               check(
@@ -796,8 +796,8 @@ export function TemplateFields({
         </section>
 
         <section className="grid gap-3">
-          <h3 className="text-[14px] font-extrabold text-brand-navy">받는 곳 칸</h3>
-          <p className="-mt-2 text-[12px] text-faint">날짜는 늘 있습니다. 더한 칸은 모든 견적서에 같은 내용으로 나옵니다.</p>
+          <h3 className="text-body font-extrabold text-brand-navy">받는 곳 칸</h3>
+          <p className="-mt-2 text-sub text-faint">날짜는 늘 있습니다. 더한 칸은 모든 견적서에 같은 내용으로 나옵니다.</p>
           <div className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
             {(Object.keys(INFO_ROWS) as (keyof typeof INFO_ROWS)[]).map((key) =>
               check(INFO_ROWS[key], !layout.hiddenInfo.includes(key), (v) =>
@@ -814,7 +814,7 @@ export function TemplateFields({
   return (
     <div className="grid gap-5">
       <section>
-        <h3 className="mb-2 text-[14px] font-extrabold text-brand-navy">공급자</h3>
+        <h3 className="mb-2 text-body font-extrabold text-brand-navy">공급자</h3>
         <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           {(Object.keys(SUPPLIER_LABEL) as (keyof Supplier)[]).map((key) => (
             <div key={key}>{text(SUPPLIER_LABEL[key], draft.supplier[key], (v) => setSupplier(key, v), key === "owner" ? "대표자 이름" : "")}</div>
@@ -824,7 +824,7 @@ export function TemplateFields({
             줄마다 [그림 | 이름 | 크기 막대 | 버튼] 한 줄. 첫 줄은 대표자 직인(대표자 이름 옆 고정), 아래는 미리보기에서 끌어 옮기는 직인 · 이미지.
             추가 버튼은 하나: 가로세로 비율을 그대로 두고 다듬는다(직인 · 상호 · 로고 모두). 칸에 파일을 끌어다 놓아도 된다. */}
         <div
-          className={`mt-3 rounded-lg border px-3 py-2.5 ${dropping ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft bg-[#fafbfd]"}`}
+          className={`mt-3 rounded-card border px-3 py-2.5 ${dropping ? "border-brand-sky bg-brand-sky-pale" : "border-line-soft bg-[#fafbfd]"}`}
           onDragOver={(e) => {
             if (shownStamps.length >= MAX_STAMPS || !e.dataTransfer.types.includes("Files")) return;
             e.preventDefault();
@@ -838,7 +838,7 @@ export function TemplateFields({
           }}
         >
           <p className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[13px] font-bold text-ink">직인 · 이미지</span>
+            <span className="text-body font-bold text-ink">직인 · 이미지</span>
           </p>
           <ul className="mt-2 grid gap-1.5">
             {/* 직인 · 이미지를 한 목록으로(2026-12-08 담당자 요청: 대표자 직인과 추가가 겹쳐 하나로 통일).
@@ -849,7 +849,7 @@ export function TemplateFields({
                 onPointerDown={() => draft.sealAt && onActiveStamp?.(SEAL_STAMP_ID)}
               >
                 <Thumb src={draft.seal} />
-                <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">대표자 직인</span>
+                <span className="min-w-0 flex-1 truncate text-body font-semibold text-ink">대표자 직인</span>
                 <SizeRange label="대표자 직인 크기" min={SEAL_SIZE.min} max={SEAL_SIZE.max} step={SEAL_SIZE.step} value={draft.sealSize} onChange={setSealSize} />
                 <PlaceSelect value={draft.sealAt ? "free" : "inline"} inlineLabel={inlineLabel} onChange={(v) => (v === "free" ? sealToFree() : setDraft((prev) => ({ ...prev, sealAt: null })))} />
                 <RemoveButton label="대표자 직인" onClick={() => setDraft((prev) => ({ ...prev, seal: "", sealAt: null }))} />
@@ -867,7 +867,7 @@ export function TemplateFields({
                   <Thumb src={stamp.image} />
                   <input
                     aria-label="이름"
-                    className="h-7 min-w-[60px] flex-1 rounded-md border border-line px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    className="h-7 min-w-[60px] flex-1 rounded-md border border-line px-2 text-body text-ink focus-visible:outline-2 focus-visible:outline-brand-sky"
                     value={stamp.name}
                     maxLength={30}
                     placeholder="이름"
@@ -879,7 +879,7 @@ export function TemplateFields({
                 </li>
               );
             })}
-            {!draft.seal && shownStamps.length === 0 && <li className="px-1 text-[12px] text-faint">아직 없습니다. 처음 넣는 것은 대표자 직인(대표자 이름 옆)이 됩니다.</li>}
+            {!draft.seal && shownStamps.length === 0 && <li className="px-1 text-sub text-faint">아직 없습니다. 처음 넣는 것은 대표자 직인(대표자 이름 옆)이 됩니다.</li>}
           </ul>
           <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
             {shownStamps.length < MAX_STAMPS ? (
@@ -889,7 +889,7 @@ export function TemplateFields({
                 </button>
               </>
             ) : (
-              <span className="text-[11.5px] text-faint">{MAX_STAMPS}개를 다 넣었습니다. 더 넣으려면 하나를 지우세요.</span>
+              <span className="text-sub text-faint">{MAX_STAMPS}개를 다 넣었습니다. 더 넣으려면 하나를 지우세요.</span>
             )}
             <input
               ref={imageInput}
@@ -902,11 +902,11 @@ export function TemplateFields({
               }}
             />
           </span>
-          <p className="mt-1.5 text-center text-[11.5px] text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사 것은 넣으면 안 됩니다.</p>
+          <p className="mt-1.5 text-center text-sub text-[#7a5200]">서울케미칼의 상호 · 로고 · 직인만 넣으세요. 다른 회사 것은 넣으면 안 됩니다.</p>
         </div>
       </section>
       <section>
-        <h3 className="mb-2 text-[14px] font-extrabold text-brand-navy">입금계좌·유효기간</h3>
+        <h3 className="mb-2 text-body font-extrabold text-brand-navy">입금계좌·유효기간</h3>
         <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
           {text("은행", draft.bank.name, (v) => setBank("name", v), "예: ○○은행")}
           {text("예금주", draft.bank.holder, (v) => setBank("holder", v))}
@@ -915,7 +915,7 @@ export function TemplateFields({
         </div>
       </section>
       <section className="grid gap-3">
-        <h3 className="text-[14px] font-extrabold text-brand-navy">고정문구</h3>
+        <h3 className="text-body font-extrabold text-brand-navy">고정문구</h3>
         {area("발주 회신 안내", draft.orderNotice, (v) => setDraft((prev) => ({ ...prev, orderNotice: v })), "발주 진행 시 ...")}
         {area("견적조건 아래 문구", draft.conditionNotes, (v) => setDraft((prev) => ({ ...prev, conditionNotes: v })), "예: ※ 지게차 지원 불가")}
         {area("비고 아래 문구", draft.remarkNotes, (v) => setDraft((prev) => ({ ...prev, remarkNotes: v })), "예: 지하 진입 시 독차 비용 추가 발생")}

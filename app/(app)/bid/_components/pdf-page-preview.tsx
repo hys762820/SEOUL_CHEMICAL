@@ -50,8 +50,8 @@ export function PdfPagePreview({ src, pages, fileName }: { src: string; pages: n
     else if (!dialog.current?.open) dialog.current?.showModal();
   }, [open]);
 
-  if (failed) return <p className="text-[12.5px] text-faint">쪽 그림을 그리지 못했습니다. 아래 &lsquo;PDF 보기&rsquo;로 확인해 주세요.</p>;
-  if (!images) return <p className="text-[12.5px] text-faint">공고서 쪽 그림을 그리는 중…</p>;
+  if (failed) return <p className="text-sub text-faint">쪽 그림을 그리지 못했습니다. 아래 &lsquo;PDF 보기&rsquo;로 확인해 주세요.</p>;
+  if (!images) return <p className="text-sub text-faint">공고서 쪽 그림을 그리는 중…</p>;
 
   const shown = open === null ? null : images[open];
   const show = (index: number) => {
@@ -76,7 +76,7 @@ export function PdfPagePreview({ src, pages, fileName }: { src: string; pages: n
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- 브라우저에서 그린 그림(data URL)이라 next/image 를 쓸 수 없다 */}
               <img src={image.src} alt="" className="block w-full" />
-              <span className="block border-t border-line-soft px-1.5 py-0.5 text-center text-[11.5px] font-bold text-muted group-hover:text-brand-navy">{image.page}쪽</span>
+              <span className="block border-t border-line-soft px-1.5 py-0.5 text-center text-sub font-bold text-muted group-hover:text-brand-navy">{image.page}쪽</span>
             </button>
           </li>
         ))}
@@ -98,7 +98,7 @@ export function PdfPagePreview({ src, pages, fileName }: { src: string; pages: n
       >
         {shown && (
           <div className="flex flex-col items-center gap-2">
-            <div className="flex w-full items-center justify-between gap-3 text-[13px] text-white">
+            <div className="flex w-full items-center justify-between gap-3 text-body text-white">
               <span className="font-bold">
                 {fileName} · {shown.page}쪽{images.length > 1 ? ` (${open! + 1}/${images.length})` : ""}
                 <span className="ml-2 font-normal text-white/70">그림을 누르면 {zoom ? "화면에 맞춥니다" : "더 크게 봅니다"}</span>

@@ -60,7 +60,7 @@ export function DeliverySummary({
   const count: Record<Key, number> = { all: total, routes, failed, unsent };
   return (
     <>
-      <div className="grid grid-cols-3 items-center rounded-2xl bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3">
+      <div className="grid grid-cols-3 items-center rounded-card bg-gradient-to-br from-[#f5f9fe] to-[#eef3fa] py-3">
         <div className="flex justify-center">
           <Ring done={done} failed={failed} total={total} />
         </div>
@@ -70,13 +70,13 @@ export function DeliverySummary({
           aria-haspopup="dialog"
           className="group flex cursor-pointer flex-col items-center justify-center self-stretch border-x border-[#dde4ef] px-2 outline-none focus-visible:ring-2 focus-visible:ring-brand-sky"
         >
-          <span className="text-[12px] font-semibold text-muted">배송 완료</span>
-          <span className="mt-1 leading-none font-extrabold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
-            <span className="text-[28px]">{done}</span>
-            <span className="ml-1 text-[14px] font-bold text-faint">/ {total}</span>
+          <span className="text-sub font-semibold text-muted">배송 완료</span>
+          <span className="mt-1 leading-none font-bold tracking-[-0.03em] text-brand-navy tabular-nums group-hover:opacity-80">
+            <span className="text-num">{done}</span>
+            <span className="ml-1 text-body font-bold text-faint">/ {total}</span>
           </span>
         </button>
-        <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-3.5 gap-y-0.5 text-[11.5px]">
+        <dl className="grid grid-cols-[auto_auto] items-center justify-center gap-x-3.5 gap-y-0.5 text-sub">
           <Line dot="#9aa6bb" label="운행" value={`${routes}회`} onClick={() => setOpen("routes")} />
           <Line dot={C.failed} label="배송실패" value={`${failed}`} valueClass={failed > 0 ? "text-[#c2346a]" : "text-faint"} onClick={() => setOpen("failed")} />
           <Line dot="#f0a43a" label="미전달" value={`${unsent}회`} valueClass={unsent > 0 ? "text-[#a86200]" : "text-faint"} onClick={() => setOpen("unsent")} />
@@ -97,7 +97,7 @@ function Line({ dot, label, value, valueClass = "text-ink", onClick }: { dot: st
           {label}
         </button>
       </dt>
-      <dd className={`text-right font-extrabold tabular-nums ${valueClass}`}>{value}</dd>
+      <dd className={`text-right font-bold tabular-nums ${valueClass}`}>{value}</dd>
     </>
   );
 }
@@ -116,7 +116,7 @@ function Ring({ done, failed, total, size = 72 }: { done: number; failed: number
       {failed > 0 && (
         <circle cx="34" cy="34" r={R} fill="none" stroke={C.failed} strokeWidth={W} strokeLinecap="round" strokeDasharray={`${Math.max(part(failed) - 2, 0.1)} ${CIRC}`} strokeDashoffset={-(part(done) + 1)} />
       )}
-      <text x="34" y="34" transform="rotate(90 34 34)" textAnchor="middle" dominantBaseline="central" className="fill-brand-navy text-[15px] font-extrabold tracking-[-0.03em]">
+      <text x="34" y="34" transform="rotate(90 34 34)" textAnchor="middle" dominantBaseline="central" className="fill-brand-navy text-body font-bold tracking-[-0.03em]">
         {pct}%
       </text>
     </svg>
@@ -144,12 +144,12 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
     >
       <div className="px-5 pt-4 pb-5">
         <div className="flex items-center gap-2">
-          <h2 id="delivery-list-title" className="text-[16px] font-bold tracking-[-0.02em]">
+          <h2 id="delivery-list-title" className="text-card font-bold tracking-[-0.02em]">
             {TITLE[k]}
           </h2>
-          <span className="text-[16px] font-extrabold text-brand-navy tabular-nums">
+          <span className="text-card font-bold text-brand-navy tabular-nums">
             {count}
-            {UNIT[k] && <span className="ml-0.5 text-[12px] font-semibold text-faint">{UNIT[k]}</span>}
+            {UNIT[k] && <span className="ml-0.5 text-sub font-semibold text-faint">{UNIT[k]}</span>}
           </span>
           <button
             type="button"
@@ -165,26 +165,26 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
 
         <div className="mt-3 max-h-[min(360px,60vh)] overflow-y-auto">
           {list === undefined ? (
-            <p className="rounded-xl bg-[#f6f8fb] px-4 py-4 text-[13px] text-muted">자세한 목록은 배차 화면에서 볼 수 있습니다.</p>
+            <p className="rounded-card bg-[#f6f8fb] px-4 py-4 text-body text-muted">자세한 목록은 배차 화면에서 볼 수 있습니다.</p>
           ) : list.length === 0 ? (
-            <p className="rounded-xl bg-[#f6f8fb] px-4 py-4 text-[13px] text-muted">해당하는 내용이 없습니다.</p>
+            <p className="rounded-card bg-[#f6f8fb] px-4 py-4 text-body text-muted">해당하는 내용이 없습니다.</p>
           ) : k === "routes" || k === "unsent" ? (
             <ul className="divide-y divide-line-soft">
               {(list as DeliveryTrip[]).map((t) => {
                 const tag = t.sent ? TRIP_TAG[t.status] : { label: "미전달", cls: TAG.unsent };
                 return (
                   <li key={`${t.driver}-${t.trip}`} className="flex items-center gap-2.5 py-2.5">
-                    <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-[12px] font-extrabold text-brand-navy" aria-hidden>
+                    <span className="flex size-8 flex-none items-center justify-center rounded-full bg-[#eef3fa] text-body font-bold text-brand-navy" aria-hidden>
                       {t.driver.replace(/^기사\s*/, "").slice(0, 2)}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13.5px] font-bold">{t.driver}</span>
-                      <span className="block text-[11.5px] text-faint">
+                      <span className="block truncate text-body font-bold">{t.driver}</span>
+                      <span className="block text-sub text-faint">
                         <span className="font-bold text-brand-navy">{t.vehicle}</span> · 운행 {t.trip} · {t.done}/{t.stops}
                         {t.next ? ` · ${t.status === "ready" ? "첫 배송" : "다음"} ${t.next.time}` : ""}
                       </span>
                     </span>
-                    <span className={`flex-none rounded px-1.5 text-[11px] leading-[19px] font-bold ${tag.cls}`}>{tag.label}</span>
+                    <span className={`flex-none rounded px-1.5 text-tag leading-[19px] font-bold ${tag.cls}`}>{tag.label}</span>
                   </li>
                 );
               })}
@@ -195,12 +195,12 @@ function ListDialog({ k, count, stops, trips, href, onClose }: { k: Key; count: 
                 const tag = stopTag(s, driving);
                 return (
                   <li key={`${s.time}-${s.place}`} className="flex items-center gap-2.5 py-2">
-                    <span className="w-[50px] flex-none rounded-md bg-[#eef4fb] py-0.5 text-center text-[12px] font-bold text-brand-navy tabular-nums">{s.time}</span>
+                    <span className="w-[50px] flex-none rounded-md bg-[#eef4fb] py-0.5 text-center text-body font-bold text-brand-navy tabular-nums">{s.time}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13.5px] font-bold">{s.place}</span>
-                      {s.driver && <span className="block text-[11.5px] text-faint">{s.driver}</span>}
+                      <span className="block truncate text-body font-bold">{s.place}</span>
+                      {s.driver && <span className="block text-sub text-faint">{s.driver}</span>}
                     </span>
-                    <span className={`flex-none rounded px-1.5 text-[11px] leading-[19px] font-bold ${tag.cls}`}>{tag.label}</span>
+                    <span className={`flex-none rounded px-1.5 text-tag leading-[19px] font-bold ${tag.cls}`}>{tag.label}</span>
                   </li>
                 );
               })}

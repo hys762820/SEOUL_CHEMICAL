@@ -9,7 +9,8 @@ import { Segmented } from "../_components/segmented";
 import { TrendChart } from "../_components/trend-chart";
 import { METHOD_GROUPS, parseMethodGroup, pickByMethod } from "../_lib/contract-method";
 import { DEFAULT_DAILY_CAP, getBackfillState } from "../_lib/backfill";
-import { formatDate, formatNumber, formatWon } from "../_lib/format";
+import { formatNumber, formatWon } from "../_lib/format";
+import { formatDate } from "@/lib/shared/date-format";
 import { parseItemIds } from "../_lib/item-param";
 import { currentSource, listItems } from "../_lib/queries";
 import { MIN_ESTIMATE_COUNT, PERIODS, periodSince, pickPoints } from "../_lib/estimate";
@@ -114,7 +115,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
         {toDate ? (
           <div className="mb-4">
-            <p className="text-[14px] text-ink">
+            <p className="text-body text-ink">
               {itemName}{conditionSuffix}의 이번 {seasonLabel(toDate.year)} 낙찰 단가 중앙값은 <b>{formatWon(toDate.median)}</b>
               {toDate.change === null || !toDate.last
                 ? "입니다. 지난 철 같은 시점의 자료가 없어 견주지 않았습니다."
@@ -123,27 +124,27 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   : `이고, 지난 철 같은 시점(${formatNumber(toDate.last.count)}건, ${formatWon(toDate.last.median)})보다 ${Math.abs(toDate.change).toFixed(1)}% ${toDate.change > 0 ? "높습니다" : "낮습니다"}.`}
             </p>
             <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-[34px] leading-none font-extrabold tracking-[-0.02em] text-ink">{formatWon(toDate.median)}</span>
-              <span className="text-[13px] text-muted">
+              <span className="text-num leading-none font-bold tracking-[-0.02em] text-ink">{formatWon(toDate.median)}</span>
+              <span className="text-body text-muted">
                 이번 철 중앙값 · 톤당, 부가세 제외 · 공고 {formatNumber(toDate.count)}건
               </span>
               {toDate.change !== null && (
-                <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${toDate.change > 0 ? "bg-red-50 text-red-700" : toDate.change < 0 ? "bg-brand-sky-pale text-brand-navy" : "bg-line-soft text-muted"}`}>
+                <span className={`rounded-full px-2.5 py-0.5 text-body font-bold ${toDate.change > 0 ? "bg-red-50 text-red-700" : toDate.change < 0 ? "bg-brand-sky-pale text-brand-navy" : "bg-line-soft text-muted"}`}>
                   {toDate.change > 0 ? "▲" : toDate.change < 0 ? "▼" : ""} {Math.abs(toDate.change).toFixed(1)}% <span className="font-semibold">지난 철 같은 시점 대비</span>
                 </span>
               )}
             </div>
-            {toDate.count < MIN_ESTIMATE_COUNT && <p className="mt-1.5 text-[12.5px] font-semibold text-amber-800">이번 철 공고가 {toDate.count}건뿐이라 값이 크게 흔들릴 수 있습니다. 아래 철별 표와 함께 보세요.</p>}
-            <p className="mt-1 text-[12px] text-faint">겨울철은 7월부터 이듬해 6월까지입니다. 철 안에서도 시기마다 단가가 달라, 지난 철은 오늘 날짜까지의 공고만 견줍니다. 이 값은 품목 전체의 수준이고 공고 하나의 낙찰을 맞히는 값이 아닙니다.</p>
+            {toDate.count < MIN_ESTIMATE_COUNT && <p className="mt-1.5 text-body font-semibold text-amber-800">이번 철 공고가 {toDate.count}건뿐이라 값이 크게 흔들릴 수 있습니다. 아래 철별 표와 함께 보세요.</p>}
+            <p className="mt-1 text-sub text-faint">겨울철은 7월부터 이듬해 6월까지입니다. 철 안에서도 시기마다 단가가 달라, 지난 철은 오늘 날짜까지의 공고만 견줍니다. 이 값은 품목 전체의 수준이고 공고 하나의 낙찰을 맞히는 값이 아닙니다.</p>
           </div>
         ) : (
-          <p className="mb-4 text-[14px] text-muted">
+          <p className="mb-4 text-body text-muted">
             이번 {seasonLabel(seasonYear(now.toISOString()))}에는 아직 {itemName}{conditionSuffix}의 낙찰이 없습니다.
           </p>
         )}
 
         {grade && (
-          <p className="mb-3 text-[12.5px] text-muted">
+          <p className="mb-3 text-sub text-muted">
             {itemName}는 농도(4.5%~50%)에 따라 낙찰 단가가 세 배 가까이 달라 농도 구간별로 나눠 봅니다. 농도는 공고명과 규격에 적힌 %로 읽고, 적혀 있지 않은 공고는 &lsquo;농도 모름&rsquo;에 둡니다.
           </p>
         )}
@@ -159,24 +160,24 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             to={now.getTime()}
           />
         )}
-        <p className="mt-3 text-[12.5px] text-muted">
+        <p className="mt-3 text-sub text-muted">
           그래프에는 고른 기간에 낙찰된 공고를 모두 점으로 찍고, 달마다 낙찰 단가의 가운데 값(중앙값)을 선으로 이었습니다. 공고가 3건보다 적은 달은 값이 크게 흔들려 값을 내지 않고, 그 구간은 흐린 점선으로 건너뜁니다. 회색 네모는 하한율이 없는 공고(희망수량경쟁 등)입니다. 낙찰 단가는 최종 낙찰자의 낙찰 금액을 톤으로 나눈 값이며, 계약 금액은 쓰지 않습니다. 톤수를 알 수 없는 공고(품목 여러 개, &lsquo;1식&rsquo; 등)는 점을 찍지 못해 뺐습니다(모든 품목·모든 기간을 합쳐 {formatNumber(trend.excluded)}건).
         </p>
-        <p className="mt-1 text-[12.5px] text-muted">
+        <p className="mt-1 text-sub text-muted">
           이 품목, 이 기간의 공고 {formatNumber(periodPoints.length)}건 가운데 수의계약 {formatNumber(methodCount("private"))}건, 경쟁입찰(제한·일반·지명경쟁) {formatNumber(methodCount("open"))}건입니다. 수의계약은 같은 수량에서도 경쟁입찰보다 낙찰 단가가 대체로 높아 나눠 봅니다.
         </p>
         {setAside.length > 0 && (
           <details className="mt-2">
-            <summary className="cursor-pointer text-[12.5px] font-semibold text-brand-navy">
+            <summary className="cursor-pointer text-body font-semibold text-brand-navy">
               이 품목, 이 기간에서 뺀 공고 {formatNumber(setAside.length)}건 보기(묶음 공고 {formatNumber(setAside.filter((point) => point.kind === "bundle").length)}건, 확인 필요 {formatNumber(setAside.filter((point) => point.kind === "check").length)}건)
             </summary>
-            <p className="mt-1 text-[12.5px] text-muted">
+            <p className="mt-1 text-sub text-muted">
               묶음 공고는 여러 물건을 한 금액으로 산 공고라 톤으로 나눈 값이 이 품목의 단가가 아닙니다. 공고명으로 가려서 놓치거나 잘못 걸린 공고가 있을 수 있습니다. 확인 필요는 수량이 아주 작거나 값이 품목 중앙값보다 지나치게 큰 공고입니다.
             </p>
             <div className="mt-1 overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-[13px]">
+              <table className="w-full min-w-[720px] border-collapse text-body">
                 <thead>
-                  <tr className="border-b border-line text-left text-[12px] text-faint">
+                  <tr className="border-b border-line text-left text-sub text-faint">
                     <th className="px-2 py-1.5 font-semibold">개찰일</th>
                     <th className="px-2 py-1.5 font-semibold">공고명</th>
                     <th className="px-2 py-1.5 font-semibold">뺀 이유</th>
@@ -205,11 +206,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         )}
         {seasons.length > 0 && (
           <div className="mt-4">
-            <h3 className="mb-1.5 text-[13.5px] font-extrabold text-ink">겨울철별 낙찰 단가{conditionSuffix}</h3>
+            <h3 className="mb-1.5 text-body font-bold text-ink">겨울철별 낙찰 단가{conditionSuffix}</h3>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] border-collapse text-[13.5px]">
+              <table className="w-full min-w-[620px] border-collapse text-body">
                 <thead>
-                  <tr className="border-b border-line text-left text-[12.5px] text-faint">
+                  <tr className="border-b border-line text-left text-sub text-faint">
                     <th className="px-2 py-1.5 font-semibold">겨울철(7월~이듬해 6월)</th>
                     <th className="px-2 py-1.5 text-right font-semibold">중앙값(톤당, 부가세 제외)</th>
                     <th className="px-2 py-1.5 text-right font-semibold">앞 철 대비</th>
@@ -223,7 +224,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                     <tr key={row.year} className="border-b border-line-soft last:border-b-0">
                       <td className="px-2 py-1.5 text-ink">
                         {row.label}
-                        {row.year === toDate?.year && <span className="ml-1.5 text-[12px] text-faint">진행 중</span>}
+                        {row.year === toDate?.year && <span className="ml-1.5 text-sub text-faint">진행 중</span>}
                       </td>
                       <td className="px-2 py-1.5 text-right font-semibold text-ink">{formatWon(row.median)}</td>
                       <td className="px-2 py-1.5 text-right text-muted">{row.change === null || row.year === toDate?.year ? "-" : `${row.change > 0 ? "+" : ""}${row.change.toFixed(1)}%`}</td>
@@ -235,19 +236,19 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 </tbody>
               </table>
             </div>
-            <p className="mt-1 text-[12px] text-faint">기간 단추와 상관없이 받은 자료 전체로 냅니다. 진행 중인 철은 지금까지의 값이라 앞 철 전체와 견주지 않습니다. 위의 &lsquo;지난 철 같은 시점 대비&rsquo;를 보세요.</p>
+            <p className="mt-1 text-sub text-faint">기간 단추와 상관없이 받은 자료 전체로 냅니다. 진행 중인 철은 지금까지의 값이라 앞 철 전체와 견주지 않습니다. 위의 &lsquo;지난 철 같은 시점 대비&rsquo;를 보세요.</p>
           </div>
         )}
-        <p className="mt-1 text-[12px] text-faint">출처: 조달청 나라장터 개찰 결과 · 톤당 단가, 부가세 제외 · {formatDate(now.toISOString())} 기준</p>
+        <p className="mt-1 text-sub text-faint">출처: 조달청 나라장터 개찰 결과 · 톤당 단가, 부가세 제외 · {formatDate(now.toISOString())} 기준</p>
       </Panel>
 
       {recent.length > 0 && (
         <Panel>
-          <h2 className="mb-2 text-[15px] font-extrabold text-ink">최근 낙찰</h2>
+          <h2 className="mb-2 text-body font-bold text-ink">최근 낙찰</h2>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] border-collapse text-[13.5px]">
+            <table className="w-full min-w-[900px] border-collapse text-body">
               <thead>
-                <tr className="border-b border-line text-left text-[12.5px] text-faint">
+                <tr className="border-b border-line text-left text-sub text-faint">
                   <th className="px-2 py-2 font-semibold">개찰일</th>
                   <th className="px-2 py-2 font-semibold">공고명</th>
                   <th className="px-2 py-2 font-semibold">수요기관</th>
@@ -269,7 +270,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                       <td className="px-2 py-2 text-muted">{point.instName ?? "-"}</td>
                       <td className="px-2 py-2 whitespace-nowrap text-muted">
                         {point.contractMethod ?? "-"}
-                        {!point.hasFloor && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-[11.5px] font-bold text-faint whitespace-nowrap">하한율 없음</span>}
+                        {!point.hasFloor && <span className="ml-1.5 rounded bg-line-soft px-1.5 py-0.5 text-sub font-bold text-faint whitespace-nowrap">하한율 없음</span>}
                       </td>
                       <td className="px-2 py-2 text-ink">
                         {point.winner ?? "-"}
@@ -281,14 +282,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </tbody>
             </table>
           </div>
-          {recent.length > 50 && <p className="mt-2 text-[12.5px] text-faint">최근 50건만 보여 줍니다.</p>}
+          {recent.length > 50 && <p className="mt-2 text-sub text-faint">최근 50건만 보여 줍니다.</p>}
         </Panel>
       )}
 
       {backfill && (
         <Panel>
-          <h2 className="mb-2 text-[15px] font-extrabold text-ink">과거 자료 받기</h2>
-          <p className="mb-3 text-[12.5px] text-muted">
+          <h2 className="mb-2 text-body font-bold text-ink">과거 자료 받기</h2>
+          <p className="mb-3 text-sub text-muted">
             최근 주부터 거꾸로 5년 치의 공고와 낙찰을 받습니다. 조달청 API는 하루 호출 한도가 있어 오늘 상한을 정해 나눠 받습니다. 전체 순위는 개찰 결과 화면에서 공고를 열 때 따로 받습니다.
           </p>
           <BackfillPanel initial={backfill} defaultCap={DEFAULT_DAILY_CAP} maxCap={G2B_DAILY_LIMIT} />

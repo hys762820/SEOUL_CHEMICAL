@@ -3,6 +3,7 @@
 // 날짜가 노선 날짜와 달라졌으면 노선에서 빼야 하는 건(dateMoved)이다. 희망 시간·담당자만 바뀐 건은 알리기만 한다.
 
 import { tripLabel } from "./trip-label";
+import { formatDate } from "../../../../../lib/shared/date-format";
 import { stopKeys } from "./confirmations";
 import type { LockedTrip, Locks } from "./locks";
 import type { OutsideChange, StoreSnapshot } from "./store";
@@ -24,8 +25,7 @@ export type Affected = {
 
 export const md = (d: string | null | undefined) => {
   if (!d) return "없음";
-  const [, m, dd] = d.split("-");
-  return `${Number(m)}/${Number(dd)}`;
+  return formatDate(d);
 };
 
 export function findAffected(p: {

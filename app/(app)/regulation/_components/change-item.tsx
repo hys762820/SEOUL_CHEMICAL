@@ -51,10 +51,10 @@ export function RelatedTags({
   extra?: React.ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12px] leading-snug font-semibold text-brand-navy";
+  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
   const stop = (e: React.MouseEvent) => e.stopPropagation(); // 줄 펼치기와 따로
   let body: React.ReactNode;
-  if (!related || (!related.all && related.items.length === 0)) body = <span className="text-[11.5px] text-ink">없음</span>;
+  if (!related || (!related.all && related.items.length === 0)) body = <span className="text-sub text-ink">없음</span>;
   else if (related.all) body = <span className={tag}>모든 품목</span>;
   else {
     const rest = related.items.length - RELATED_MAX;
@@ -93,7 +93,7 @@ export function RelatedTags({
   }
   return (
     <span className="flex flex-wrap items-center gap-1">
-      <span className={`mr-0.5 text-[11px] text-ink ${labelClass}`}>관련 품목</span>
+      <span className={`mr-0.5 text-tag text-ink ${labelClass}`}>관련 품목</span>
       {body}
       {extra}
     </span>
@@ -102,7 +102,7 @@ export function RelatedTags({
 
 /** 상세의 관련 품목 목록: 품목 태그(누르면 품목 상세) + 까닭 한 줄. 모든 품목이면 "모든 품목 · 까닭" */
 export function RelatedList({ related, view }: { related: LawItems | null | undefined; view: ViewState }) {
-  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] leading-snug font-semibold text-brand-navy";
+  const tag = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
   if (!related || (!related.all && related.items.length === 0)) return <p className="text-ink">관련 품목 없음</p>;
   if (related.all)
     return (
@@ -122,7 +122,7 @@ export function RelatedList({ related, view }: { related: LawItems | null | unde
           >
             {i.no}. {i.nameKo}
           </Link>
-          {i.reason && <span className="mt-0.5 block text-[12px] break-words text-ink">{i.reason}</span>}
+          {i.reason && <span className="mt-0.5 block text-body break-words text-ink">{i.reason}</span>}
         </li>
       ))}
     </ul>
@@ -176,7 +176,7 @@ export function ChangeDetailBody({
         : [{ label: "적용", value: dotDate(c.revisedOn) }];
 
   return (
-    <article className="text-[13.5px] text-ink">
+    <article className="text-body text-ink">
       <DetailTags
         kind={info.kind}
         detail={`${info.role} · ${dotDates(info.what)}`}
@@ -184,7 +184,7 @@ export function ChangeDetailBody({
           !info.isLaw && hazmatKind(c.field, c.beforeValue, c.afterValue) ? (
             // 위험물 지정·해제(49단계): 남색 바탕(지정) / 테두리(해제·종류 변경·등급 변경, 53단계), 빨강 없음
             <span
-              className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${
+              className={`rounded px-1.5 py-px text-tag font-semibold whitespace-nowrap ${
                 hazmatKind(c.field, c.beforeValue, c.afterValue) === "지정" ? "bg-brand-navy text-white" : "border border-brand-navy text-brand-navy"
               }`}
             >
@@ -192,14 +192,14 @@ export function ChangeDetailBody({
             </span>
           ) : info.isLaw && c.lawNote && /^별표/.test(c.lawNote) ? (
             // 80단계 사료검사기준·82단계 전략물자 별표를 못 연 개정 줄의 원문 확인 안내(긴 글이라 줄바꿈되는 안내 글로)
-            <span className="text-[12px] text-ink">{c.lawNote}</span>
+            <span className="text-body text-ink">{c.lawNote}</span>
           ) : info.isLaw && c.lawNote ? (
             // 70단계: 개정 이유에 우리 품목이 나오면 "품목 직접 관련: ○○", 아니면 "법령 전체 개정"
-            <span className={`rounded px-1.5 py-px text-[11px] font-semibold whitespace-nowrap ${c.lawNote === "법령 전체 개정" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
+            <span className={`rounded px-1.5 py-px text-tag font-semibold whitespace-nowrap ${c.lawNote === "법령 전체 개정" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
               {c.lawNote}
             </span>
           ) : !info.isLaw && alertsOff ? (
-            <span className="rounded-full bg-line-soft px-1.5 py-px text-[11px] font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
+            <span className="rounded-full bg-line-soft px-1.5 py-px text-tag font-semibold text-ink" title="이 품목은 알림이 꺼져 있어 메일과 위쪽 카드 숫자에서 빠집니다">
               알림 꺼짐
             </span>
           ) : null
@@ -229,7 +229,7 @@ export function ChangeDetailBody({
         // 107단계: 국내 법령 판 줄은 "바로 앞 공포 판 → 이번 공포 판"(같은 날 공포면 한 줄 안내) + "지금 시행 중" 한 줄(상세를 읽은 뒤, 못 고르면 숨김)
         <DetailSection title={`${lawPair.before} → ${lawPair.after}`}>
           <BeforeAfter c={c} labels={lawPair} />
-          {lawPair.note && <p className="mt-1.5 text-[12.5px] text-ink">{lawPair.note}</p>}
+          {lawPair.note && <p className="mt-1.5 text-body text-ink">{lawPair.note}</p>}
           {detail?.ok && detail.inForce && <p className="mt-1.5 text-ink">{prettyDates(detail.inForce)}</p>}
         </DetailSection>
       ) : (
@@ -265,14 +265,14 @@ export function ChangeDetailBody({
         </p>
         {/* 용도에 따라(71단계 보완): 품목마다 질문·등록된 용도 줄 대신 한 줄 + 해당 품목 태그(누르면 품목 상세) */}
         {c.applies === "용도에 따라" && uses.length > 0 && (
-          <div className="mt-1 text-[13px] text-ink">
+          <div className="mt-1 text-body text-ink">
             <p>이 법령은 용도에 따라 적용돼요(식품·의약품 원료 등)</p>
             <p className="mt-1 flex flex-wrap gap-1">
               {uses.map((u) => (
                 <Link
                   key={u.no}
                   href={viewHref(view, { tab: "items", item: u.no, itemsView: "list", page: 1, q: "" })}
-                  className="rounded bg-brand-sky-pale px-1.5 py-px text-[12.5px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                  className="rounded bg-brand-sky-pale px-1.5 py-px text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
                   title={`${u.nameKo} 품목 상세 보기`}
                 >
                   {u.no}. {u.nameKo}
@@ -294,7 +294,7 @@ export function ChangeDetailBody({
         <>
           {detail.reason && (
             <DetailSection title={detail.reason.title}>
-              <div className="rounded-md border border-line-soft bg-white px-3 py-2 whitespace-pre-wrap text-ink">{detail.reason.lines.join("\n")}</div>
+              <div className="rounded-card border border-line-soft bg-white px-3 py-2 whitespace-pre-wrap text-ink">{detail.reason.lines.join("\n")}</div>
             </DetailSection>
           )}
           {detail.reasonFailed && <p className="mb-4 text-ink">원문을 불러오지 못했습니다. 위 원문 링크에서 보세요.</p>}
@@ -365,7 +365,7 @@ function BillProgress({ c, bill, view }: { c: ChangeRow; bill: ChangeDetail["bil
         {row("진행", prettyDates(progress || "-"))}
         {row("공포", promulgated)}
       </dl>
-      <p className="mt-2 text-[12.5px] text-muted">법 내용은 공포되면 아래 &lsquo;이 법률의 최근 공포 판&rsquo;에 새 판으로 나오고, 변경 내역에도 따로 한 줄 생겨요.</p>
+      <p className="mt-2 text-sub text-muted">법 내용은 공포되면 아래 &lsquo;이 법률의 최근 공포 판&rsquo;에 새 판으로 나오고, 변경 내역에도 따로 한 줄 생겨요.</p>
     </>
   );
 }
@@ -378,8 +378,8 @@ function BeforeAfter({ c, labels }: { c: ChangeRow; labels?: { before: string; a
   const long = isLong(c.beforeValue, c.afterValue);
   const box = (label: string, value: string | null, white: boolean) =>
     value == null ? null : (
-      <div className={`rounded-md border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
-        <p className="mb-0.5 text-[11px] font-semibold text-ink">{label}</p>
+      <div className={`rounded-card border border-line-soft px-2.5 py-1.5 ${white ? "bg-white" : "bg-canvas"}`}>
+        <p className="mb-0.5 text-tag font-semibold text-ink">{label}</p>
         <p className="whitespace-pre-wrap text-ink">{prettyDates(value)}</p>
       </div>
     );
@@ -407,13 +407,13 @@ function BeforeAfter({ c, labels }: { c: ChangeRow; labels?: { before: string; a
       <ul className="mt-1 space-y-0.5">
         {d.removed.map((l, i) => (
           <li key={`r${i}`} className="text-ink line-through">
-            <span className="mr-1 rounded bg-line-soft px-1 text-[10.5px] font-semibold text-ink no-underline">빠짐</span>
+            <span className="mr-1 rounded bg-line-soft px-1 text-tag font-semibold text-ink no-underline">빠짐</span>
             {prettyDates(l)}
           </li>
         ))}
         {d.added.map((l, i) => (
           <li key={`a${i}`} className="font-semibold text-ink">
-            <span className="mr-1 rounded bg-brand-sky-pale px-1 text-[10.5px] font-semibold text-brand-navy">추가</span>
+            <span className="mr-1 rounded bg-brand-sky-pale px-1 text-tag font-semibold text-brand-navy">추가</span>
             {prettyDates(l)}
           </li>
         ))}
