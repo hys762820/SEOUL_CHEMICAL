@@ -66,8 +66,11 @@ function OpenLink({ href, label, external = false }: { href: string; label: stri
 export const CHIP_ROW =
   "inline-flex flex-wrap items-center gap-x-[21px] gap-y-1 [&>*]:relative [&>*:not(:first-child)]:before:absolute [&>*:not(:first-child)]:before:top-1/2 [&>*:not(:first-child)]:before:-left-[11.5px] [&>*:not(:first-child)]:before:h-3.5 [&>*:not(:first-child)]:before:w-[1.5px] [&>*:not(:first-child)]:before:-translate-y-1/2 [&>*:not(:first-child)]:before:rounded-full [&>*:not(:first-child)]:before:bg-[#cdd5e1]";
 
+/** 규제 요약 칸 전용: 종류 4개를 두 칸으로 줄맞춤(둘째 칸 시작 위치가 위·아래 같게), 구분 막대 없음(2026-12-11 UI 통일 세부 1안) */
+export const CHIP_GRID = "grid grid-cols-[auto_auto] justify-start gap-x-7 gap-y-1";
+
 /** 종류별 표시(규제 종류 · 입찰 오늘/어제): 색 점 · 이름 · 건수. 글자는 검정, 바탕 없음(2026-12-09 담당자 요청). 0건은 회색 */
-export function KindChip({ label, count, dot, href }: { label: string; count: number; dot: string; href?: string }) {
+export function KindChip({ label, count, dot, href, title }: { label: string; count: number; dot: string; href?: string; title?: string }) {
   // 바탕 없이 점 · 이름 · 건수(규제 · 입찰 같게, 2026-12-09 담당자 요청으로 규제도 다시 이 모양). 0건은 회색
   const className = `inline-flex h-[20px] items-center gap-1.5 text-tag font-semibold whitespace-nowrap transition-colors ${count > 0 ? "text-ink" : "text-faint"} ${
     href ? "hover:text-brand-navy hover:underline underline-offset-2" : ""
@@ -80,11 +83,13 @@ export function KindChip({ label, count, dot, href }: { label: string; count: nu
     </>
   );
   return href ? (
-    <Link href={href} className={className}>
+    <Link href={href} className={className} title={title}>
       {body}
     </Link>
   ) : (
-    <span className={className}>{body}</span>
+    <span className={className} title={title}>
+      {body}
+    </span>
   );
 }
 
@@ -229,19 +234,20 @@ export function Metric({
   unit: string;
   /** 0 등 눈에 띌 필요 없는 값이면 숫자를 옅게 */
   muted?: boolean;
-  /** 규제 · 입찰 요약처럼 크게. 높이는 72px 고정(2026-12-10 담당자 요청: 목록 줄 수와 상관없이 두 카드가 같은 크기) */
+  /** 규제 · 입찰 요약처럼 크게. 높이는 고정(2026-12-10 담당자 요청: 목록 줄 수와 상관없이 두 카드가 같은 크기).
+   *  2026-12-11: 규제 내역이 두 줄(두 칸 줄맞춤)이라 그게 넘치지 않는 높이로 올리고, 큰 숫자를 안쪽으로 들여 내역과 붙지 않게 */
   grow?: boolean;
 }) {
   // 연한 하늘 바탕 칸 안에서 숫자를 크게 · 남색으로(2026-12-08 담당자 요청: 9건 · 2건이 잘 보이게, 오늘 배차 요약 칸과 같은 바탕)
   return (
     <div
-      className={`flex items-center gap-4 rounded-card bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
-        grow ? "h-[72px] flex-none px-5 py-2.5" : "px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
+      className={`flex items-center rounded-card bg-gradient-to-br from-[#f3f8fd] to-[#eef3fa] ${
+        grow ? "h-[91px] flex-none gap-6 py-2.5 pr-7 pl-5" : "gap-4 px-4 py-[clamp(4px,calc((100dvh_-_760px)/20_+_4px),10px)]"
       }`}
     >
       <div className="min-w-0 flex-1">
         <p className={`font-bold tracking-[-0.01em] text-ink ${grow ? "text-body" : "text-body"}`}>{label}</p>
-        {detail && <p className={`truncate text-muted ${grow ? "mt-2 text-body" : "mt-0.5 text-body"}`}>{detail}</p>}
+        {detail && <p className={`truncate text-muted ${grow ? "mt-1.5 text-body" : "mt-0.5 text-body"}`}>{detail}</p>}
       </div>
       <p
         className={`flex-none leading-none font-bold tracking-[-0.03em] tabular-nums ${grow ? "text-num" : "text-num"} ${
