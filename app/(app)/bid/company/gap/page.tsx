@@ -5,6 +5,7 @@ import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { SampleNotice } from "../../_components/badges";
 import { CompanyTabs } from "../../_components/company-tabs";
 import { ItemPicker } from "../../_components/item-picker";
+import { lastPageOf, PAGE_SIZE, Pager, parsePage } from "../../_components/pager";
 import { getAnalysisTime, loadGapCases, medianOf, seoulYear, type GapCase } from "../../_lib/company";
 import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
 import { parseItemIds } from "../../_lib/item-param";
@@ -12,7 +13,6 @@ import { currentSource, listItems } from "../../_lib/queries";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
-const LIST_LIMIT = 100;
 /** 발주 기관 표에 넣는 최소 개찰 수 */
 const INST_MIN = 5;
 
@@ -42,13 +42,13 @@ const share = (part: number, whole: number) => (whole > 0 ? `${((part / whole) *
 const signedPercent = (value: number | null) => (value === null ? "-" : `${value > 0 ? "+" : ""}${value.toFixed(2)}%`);
 const signedWon = (value: number | null) => (value === null ? "-" : `${value > 0 ? "+" : ""}${formatWon(value)}`);
 
-/** 1순위가 아닌 업체가 낙찰받은 개찰의 차이 중앙값. 금액을 잘못 적은 것으로 보이는 개찰은 뺀다. */
-function gapMedians(cases: GapCase[]) {
+/**
+ * 1순위가 아닌 업체가 낙찰받은 개찰의 금액 차이(%) 중앙값. 금액을 잘못 적은 것으로 보이는 개찰은 뺀다.
+ * 개찰 하나 안에서 낸 비율을 묶은 값이다. 톤당 차이(원)는 공고마다 물량·조건이 달라 묶지 않는다(2026-12-11 결정).
+ */
+function gapMedian(cases: GapCase[]) {
   const usable = cases.filter((row) => !row.isFirst && !row.odd);
-  return {
-    percent: medianOf(usable.map((row) => row.amountGapPercent).filter((value): value is number => value !== null)),
-    ton: medianOf(usable.map((row) => row.tonGap).filter((value): value is number => value !== null)),
-  };
+  return medianOf(usable.map((row) => row.amountGapPercent).filter((value): value is number => value !== null));
 }
 
 async function Screen({ searchParams }: { searchParams: SearchParams }) {
@@ -62,10 +62,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const cases = itemIds.length > 0 ? allCases.filter((row) => row.itemId !== null && itemIds.includes(row.itemId)) : allCases;
 
   const changed = cases.filter((row) => !row.isFirst);
+  // 아래 개찰 목록은 PAGE_SIZE 씩 나눠 쪽으로 보여 준다. 품목을 바꾸면 첫 쪽으로 돌아간다.
+  const page = parsePage(one(params.p), lastPageOf(changed.length));
+  const pageRows = changed.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const pageHref = (to: number) => {
+    const query = new URLSearchParams();
+    if (itemIds.length > 0) query.set("item", itemIds.join(","));
+    if (to > 1) query.set("p", String(to));
+    const text = query.toString();
+    return `/bid/company/gap${text ? `?${text}` : ""}`;
+  };
   const second = changed.filter((row) => row.winnerRank === 2).length;
   const far = changed.filter((row) => row.winnerRank === null || row.winnerRank > 5).length;
   const odd = changed.filter((row) => row.odd).length;
-  const overall = gapMedians(cases);
+  const overall = gapMedian(cases);
 
   const years = [...new Set(cases.map((row) => seoulYear(row.openedAt)))].sort().reverse();
   const insts = new Map<string, GapCase[]>();
@@ -95,7 +105,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <Stat label="낙찰자가 정해진 개찰" value={`${formatNumber(cases.length)}건`} />
           <Stat label="1순위가 아닌 업체가 낙찰" value={`${formatNumber(changed.length)}건`} sub={`전체의 ${share(changed.length, cases.length)}`} />
           <Stat label="그중 2순위가 낙찰" value={`${formatNumber(second)}건`} sub={`6순위 밖에서 낙찰 ${formatNumber(far)}건`} />
-          <Stat label="1순위보다 높게 쓴 정도(중앙값)" value={signedPercent(overall.percent)} sub={overall.ton !== null ? `톤당 ${signedWon(overall.ton)}` : "톤당 단가는 계산하지 못함"} />
+          <Stat label="1순위보다 높게 쓴 정도(중앙값)" value={signedPercent(overall)} sub="개찰마다 낸 금액 차이(%)의 가운데" />
         </div>
         <p className="text-[12.5px] text-muted">
           1순위는 유효한 투찰 가운데 가장 낮게 쓴 업체입니다. 낙찰하한선 미달 같은 무효 투찰은 순위에 들지 않습니다. 그래서 1순위가 낙찰받지 못했다면 적격심사에서 떨어졌거나 포기한 경우이고, 그 이유는 조달청 자료에
@@ -113,7 +123,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <Panel>
             <h2 className="mb-2 text-[15px] font-extrabold text-ink">연도별</h2>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
+              <table className="w-full min-w-[560px] border-collapse text-[13.5px]">
                 <thead>
                   <tr className="border-b border-line text-left text-[12.5px] text-faint">
                     <th className="px-2 py-2 font-semibold">연도</th>
@@ -121,22 +131,20 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                     <th className="px-2 py-2 text-right font-semibold">1순위 아닌 업체가 낙찰</th>
                     <th className="px-2 py-2 text-right font-semibold">비율</th>
                     <th className="px-2 py-2 text-right font-semibold">금액 차이(중앙값)</th>
-                    <th className="px-2 py-2 text-right font-semibold">톤당 차이(중앙값)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {years.map((year) => {
                     const list = cases.filter((row) => seoulYear(row.openedAt) === year);
                     const count = list.filter((row) => !row.isFirst).length;
-                    const medians = gapMedians(list);
+                    const median = gapMedian(list);
                     return (
                       <tr key={year} className="border-b border-line-soft">
                         <td className="px-2 py-2 text-ink">{year}</td>
                         <td className="px-2 py-2 text-right text-ink">{formatNumber(list.length)}</td>
                         <td className="px-2 py-2 text-right font-semibold text-ink">{formatNumber(count)}</td>
                         <td className="px-2 py-2 text-right text-muted">{share(count, list.length)}</td>
-                        <td className="px-2 py-2 text-right text-muted">{signedPercent(medians.percent)}</td>
-                        <td className="px-2 py-2 text-right whitespace-nowrap text-muted">{signedWon(medians.ton)}</td>
+                        <td className="px-2 py-2 text-right text-muted">{signedPercent(median)}</td>
                       </tr>
                     );
                   })}
@@ -175,7 +183,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           )}
 
           <Panel>
-            <h2 className="mb-2 text-[15px] font-extrabold text-ink">1순위가 아닌 업체가 낙찰받은 개찰</h2>
+            <h2 id="changed" className="mb-2 scroll-mt-20 text-[15px] font-extrabold text-ink">1순위가 아닌 업체가 낙찰받은 개찰</h2>
             {changed.length === 0 ? (
               <p className="py-8 text-center text-muted">해당하는 개찰이 없습니다.</p>
             ) : (
@@ -193,7 +201,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {changed.slice(0, LIST_LIMIT).map((row) => (
+                    {pageRows.map((row) => (
                       <tr key={row.resultId} className="border-b border-line-soft align-top">
                         <td className="px-2 py-2 whitespace-nowrap text-ink">{formatDate(row.openedAt)}</td>
                         <td className="px-2 py-2">
@@ -237,7 +245,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 </table>
               </div>
             )}
-            {changed.length > LIST_LIMIT && <p className="mt-2 text-[12.5px] text-faint">최근 {LIST_LIMIT}건만 보여 줍니다. 통계에는 전체가 들어 있습니다.</p>}
+            <Pager page={page} total={changed.length} shown={pageRows.length} href={pageHref} label="개찰 쪽 넘기기" />
           </Panel>
         </>
       )}
