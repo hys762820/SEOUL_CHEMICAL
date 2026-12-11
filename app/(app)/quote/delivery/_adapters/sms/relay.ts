@@ -1,0 +1,28 @@
+import type { SmsProvider, SmsResult } from "./types";
+
+// 문자 중계로 보내기 (시연·테스트용): 배포(Vercel)는 IP가 매번 바뀌어 솔라피 문자가 막힌다.
+// 그래서 솔라피에 IP를 등록한 컴퓨터에서 sms-relay.mjs 를 켜 두고, 그 주소(SMS_RELAY_URL)로 부탁한다.
+// 중계가 꺼져 있으면 '못 보냄'으로 돌려준다.
+
+export function relaySms(url: string, secret: string): SmsProvider {
+  const base = url.replace(/\/$/, "");
+  return {
+    name: "relay",
+    async send(to: string, text: string, subject?: string): Promise<SmsResult> {
+      let res: Response;
+      try {
+        res = await fetch(`${base}/send`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ to, text, subject }),
+          signal: AbortSignal.timeout(20000),
+        });
+      } catch {
+        return { ok: false, detail: "문자 중계에 연결 못 함 (중계 컴퓨터가 꺼져 있나요?)" };
+      }
+      const body = (await res.json().catch(() => null)) as Partial<SmsResult> | null;
+      if (body && typeof body.ok === "boolean" && typeof body.detail === "string") return { ok: body.ok, detail: body.detail };
+      return { ok: false, detail: `문자 중계 ${res.status}` };
+    },
+  };
+}
