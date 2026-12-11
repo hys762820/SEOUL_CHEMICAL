@@ -591,7 +591,7 @@ export async function loadOverseasAlertDocs(
 export const OVERSEAS_MAIL_MAX_HOURS = 72;
 
 /**
- * 메일 "■ 새 해외 문서" 기간의 시작(54단계): 마지막으로 메일 단계를 마친 국내 확인 실행(collection_runs regulation-customs 의 note 에
+ * 메일 "■ 새 해외 문서" 기간의 시작(54단계): 마지막으로 메일 단계를 마친 국내 확인 실행(collection_runs regulation-check 묶음 기록, 112단계 전은 regulation-customs 의 note 에
  * "알림 없음" / "알림 모의 발송" / "알림 실제 발송")의 시작 시각. 그런 실행이 최근 72시간 안에 없으면(국내 확인이 며칠 실패) 72시간 전.
  * 메일 단계에서 오류가 나면 그 실행은 기록되지 않아 다음 메일이 그 기간까지 넣는다. 지금 실행은 아직 기록 전이라 겹치지 않는다. migration 없음
  */
@@ -600,7 +600,7 @@ export async function overseasMailSince(db: SupabaseClient, now: Date): Promise<
   const { data, error } = await db
     .from("collection_runs")
     .select("started_at, note")
-    .eq("source", "regulation-customs")
+    .in("source", ["regulation-customs", "regulation-check"]) // 112단계: 메일 결과는 묶음 기록 regulation-check 에(예전 기록은 regulation-customs)
     .gte("started_at", floor)
     .lt("started_at", now.toISOString())
     .or(MAIL_RUN_NOTE_WORDS.map((w) => `note.like."*${w}*"`).join(",")) // 111단계: alert-outcome.ts 와 같은 낱말

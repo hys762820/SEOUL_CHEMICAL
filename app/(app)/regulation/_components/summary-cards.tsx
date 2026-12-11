@@ -50,6 +50,8 @@ const cardLink = (key: CardKey) => SCREEN_CARD_LINKS.find((c) => c.key === key)!
 export type CardChecks = {
   domestic: string | null; // 국내 마지막 성공 확인(ISO)
   overseas: string | null; // 해외 마지막 성공 확인(ISO)
+  /** 112단계: 마지막 성공 뒤 시작해 끝나지 않은 국내 확인의 시작 시각(ISO). 없으면 null */
+  domesticCut?: string | null;
   noticesMissing: boolean; // 입법·행정예고 단계만 실패했거나 기록이 없음 → 법령 변경 카드 아래 한 줄
   today: string; // 서울 YYYY-MM-DD
 };
@@ -137,6 +139,10 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
       <p className="mb-1.5 flex flex-wrap justify-end gap-x-1 text-right text-[12px] text-muted">
         <span className="whitespace-nowrap">최근 7일 기준 ·</span>
         <CheckStamp label="국내" at={checks.domestic} today={checks.today} />
+        {checks.domesticCut && (
+          // 112단계: 예약 실행이 시간 상한에 잘린 날(실행 기록 "진행 중"·"중단됨"). 빨간색 없이 진한 남색
+          <span className="whitespace-nowrap font-semibold text-brand-navy">(국내 확인이 중간에 끊겼어요 · {shortDateTime(checks.domesticCut)} 시작)</span>
+        )}
         <span aria-hidden="true">·</span>
         <CheckStamp label="해외" at={checks.overseas} today={checks.today} />
       </p>

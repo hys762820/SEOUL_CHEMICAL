@@ -201,6 +201,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         checks={{
           domestic: lastSuccess.domestic,
           overseas: lastSuccess.overseas,
+          domesticCut: lastSuccess.domesticCut,
           noticesMissing: !noticeCheck.at || (lastSuccess.domestic != null && seoulDay(noticeCheck.at) < seoulDay(lastSuccess.domestic)),
           today,
         }}
