@@ -94,7 +94,6 @@ type Props = {
   domesticDays: number;
   kotraDays: number;
   status: CollectionStatus[];
-  productNames: string[]; // 사용 중인 품목 이름 (품목·키워드 화면 설정이 반영된 것)
   productWords: string[]; // 회사 품목 이름들 (한국어·영어). 브리핑에서 품목 관련 기사인지 볼 때 쓴다
   productFilters: ProductFilter[]; // 무역 이슈 탭 "품목" 거르기: 품목마다 제목에서 찾을 말과 HS 코드
   homeRanking: string[]; // 주요 소식 AI 순위 (기사 주소, 1위부터. 홈 "알아둘 소식"과 같은 순서)
@@ -242,7 +241,6 @@ export function NewsBoard({
   kotra,
   kotraDays,
   status,
-  productNames,
   productWords,
   productFilters,
   homeRanking,
@@ -318,7 +316,7 @@ export function NewsBoard({
     <NowContext value={now}>
     <ScrapContext value={scrapLinks}>
     <CollectionStatusBar status={status} now={now} />
-    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} productNames={productNames} ranking={homeRanking} since={now - BRIEF_DAYS * DAY_MS} />
+    <Briefing domestic={domestic} overseas={overseas} productWords={productWords} ranking={homeRanking} since={now - BRIEF_DAYS * DAY_MS} />
     <section className="rounded-xl border border-line bg-white px-3 py-3 sm:px-5">
       {/* 탭, 검색칸, 지금 수집 */}
       <div className="mb-3 flex flex-wrap items-center gap-3">
