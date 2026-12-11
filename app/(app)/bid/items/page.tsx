@@ -7,6 +7,8 @@ import { formatDateTime } from "@/lib/shared/date-format";
 import { addItemAction, toggleItemAction } from "../_lib/item-actions";
 import { CATALOG_SEARCH_LIMIT, listAllItems, searchCatalogCandidates } from "../_lib/items";
 import { getBackfillState, type BackfillState } from "../_lib/backfill";
+import { AnalysisRebuild } from "../_components/analysis-rebuild";
+import { REBUILD_STEPS } from "../_lib/analysis";
 import { currentSource } from "../_lib/queries";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -138,7 +140,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 }
 
 /**
- * 과거 자료(5년) 받기의 진행 상황 한 줄. 받는 일은 예약 실행(매시 30분)이 하고, 화면에는 상황만 보인다.
+ * 과거 자료(5년) 받기의 진행 상황 한 줄과 '전체 다시 집계' 단추. 받는 일은 예약 실행(매시 30분)이 하고, 화면에는 상황만 보인다.
+ * 업체 분석의 자동 집계는 공고의 품목이 바뀐 것을 알아채지 못해, 품목을 바꾸는 이 화면에 전체 다시 집계를 둔다(2026-12-11, 업체 분석에서 옮김).
  * 새 품목을 추가하면 그 품목의 5년 치가 더해져 100%보다 낮아졌다가 다시 찬다(2026-12-11, 단가 추세 화면에서 옮김).
  */
 function BackfillStatus({ state }: { state: BackfillState }) {
@@ -155,8 +158,12 @@ function BackfillStatus({ state }: { state: BackfillState }) {
       <p className="mt-0.5">
         {finished
           ? "모두 받았습니다. 품목을 새로 추가하면 매시 30분에 그 품목의 5년 치를 자동으로 받습니다."
-          : "매시 30분에 자동으로 이어 받고 있습니다(한 번에 400회). 다 받으면 업체 분석에서 '전체 다시 집계'를 한 번 눌러 주세요."}
+          : "매시 30분에 자동으로 이어 받고 있습니다(한 번에 400회). 다 받으면 아래 '전체 다시 집계'를 한 번 눌러 주세요."}
       </p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <AnalysisRebuild steps={REBUILD_STEPS} />
+        <span className="text-faint">품목을 추가하거나 끄고 켠 뒤 업체 분석의 횟수를 바로잡습니다. 5분쯤 걸리고, 끝날 때까지 이 창을 열어 두어야 합니다.</span>
+      </div>
     </div>
   );
 }
