@@ -265,6 +265,38 @@
       공포일과 목록 발행일이 다르거나 같은 ID 시행일이 서로 다르면 건너뛰고 알린다. 쓰기는 시행일이 여전히 빈 줄에만. 다시 돌리면 대상에서 빠져 변경 0.
       예상 요청: 가장 이른 발행일까지 하루 약 0.66쪽(2026-01-01 까지 224쪽 ≈ 450초, PC 에서 돌리는 명령이라 300초 제한과 무관). 2026-12-10 개발 DB 대상 0줄 → dry-run·preview 요청 0번.
 
+- **2026-12-11(111단계) 직접 써 보기 점검(regulation-output/점검_1211.md) 뒤 고치기 6가지**(migration·DB 쓰기 없음, 공용·예약 경로·vercel.json·홈 폴더 변경 없음)
+  - **1. 해외 06:30 출처별 시간 상한**: 점검 dry-run 228초 중 호주 연방법령등록부 혼자 227초(PC 에서 시간 초과 2번 → 다시 시도 → 셋째가 HTTP 400. 400 은 원래 다시 시도 안 함).
+    배포 06:38 은 12/09~12/11 모두 au-frl 1.4~1.6초(PC 만의 일). 그래도 한 출처가 전체를 붙잡지 않게:
+    - 사이트 21곳: `_adapters/overseas/common.ts` `SiteInfo.timeLimitMs`(기본 `SITE_TIME_LIMIT_MS` 60초; 베트남 법령문서 220·영국 법령 190·EU 수입 조치 140·오스트리아·일본 e-Gov·캐나다 90초).
+      `PoliteClient(site, { timeLimitMs })`: 상한을 넘으면 요청하지 않고, 진행 중 요청은 남은 시간에서 끊고, 쉬고 다시 시도할 시간이 없으면 다시 시도하지 않는다(`SiteTimeoutError`, 멈춤의 한 가지).
+      `overseas-check.ts`: 매일 실행만 상한(올해 이력·손 명령은 없음). 상한을 넘은 사이트는 비교·저장을 하지 않고(표·상태 그대로) 실행 기록 실패 "시간 초과(출처 상한 N초), 다음 날 다시". 다른 사이트는 그대로.
+    - 별도 작업 12개(일본 세관·농수성·후생성·NITE·소비자청, 대만 무역국·세관·화학물질관리서, EU 식품첨가물, 영국 HSE, FSANZ, vbpl): `timeLimitMs`(기본 60초, 대만 무역국 120·EU 식품첨가물 150초, `JOB_TIME_LIMIT_MS`).
+      저장 직전에 넘었으면 저장하지 않고 같은 글로 실패 기록, 상태(STATE)는 남기지 않는다(실패해도 상태를 남기던 대만 무역국·EU 식품첨가물·영국 HSE·FSANZ 도). 요청 중간에는 끊지 못함(각 요청 60초 그대로).
+    - dry-run(2026-12-11, 1번): 전체 158.5초(수집 157.2 · 비교·저장 1.3, 상한 270). 베트남 법령문서 156.8 · 영국 법령 145.4 · 일본 e-Gov 73.7 · 오스트리아 50.8 · 영국 정부 안내 39.8 · 호주 18.2초.
+      캐나다가 60초 상한에 걸림(호출 3번, PC 에서 느림, 배포는 3~5초) → 캐나다 상한을 90초로 올림(다시 돌리지 않음). 별도 작업 1.6~26.6초, 시간 초과 없음.
+    - 시험 `_adapters/overseas/common-time-limit.test.ts`(6개), `uk-hse.test.ts` +2(상한을 넘으면 저장·상태 없음).
+  - **2. "새 해외 문서" 카드 = 카드를 눌러 가는 목록 = 메일**: 점검 보고서의 원인(화학 전반 id 499)은 틀렸다. 진짜 원인: 카드는 참고 줄(`isReferenceDoc`: 베트남 초안 490 "기준 등록")을 빼고 목록은 보였다
+    (그리고 목록만 vn-vanban 과 같은 번호의 전자관보 줄을 뺐다). `_lib/overseas-new-doc.ts isNewOverseasDoc`(화학 전반·인도 BIS 겹침·같은 번호 전자관보·참고 줄 빼기, `isReferenceDoc` 도 이 파일로 옮김, `overseas-screen.ts` 가 다시 내보냄)를
+    카드(`loadOverseasSummary`)·목록(`?new=1`)·메일(`loadOverseasAlertDocs`)이 같이 쓴다. 카드·홈 카드·카드의 나라 단추 주소에 `&new=1`(`view.ts newOnly`), 목록 위 칩 "보기: 새 문서만(카드와 같은 줄) ✕"(지우면 모든 줄).
+    확인(개발 서버, 읽기만): 규제 카드 3 = `?tab=overseas&period=7&new=1` 목록 3 = 홈 카드 3, 칩을 지우면 4(참고 1 포함). 시험 `overseas-new-doc.test.ts`(6개).
+  - **3. 알림 메일**: (가) 받는 사람 0명이면 보내지 않고 note "알림 보내지 않음(받는 사람 없음)"(모의·실제 같은 규칙, `alert-outcome.ts planNotify`). 예전에는 모의 발송 note("알림 모의 발송 …(받는 사람 0명)")가
+    `overseasMailSince` 의 "지난 메일 실행"으로 잡혀 새 해외 문서 기간이 넘어갔다. 실제 발송이 전부 실패한 날도 note "알림 발송 실패(…)"로 지난 메일 실행이 아니게(`sentOutcome`). 낱말 목록은 `MAIL_RUN_NOTE_WORDS` 하나.
+    (나) 국내 메일은 이번 실행에서 만든 줄 객체만 거른다(`run-check.ts allChanges`, DB 에서 다시 읽지 않음, 확인함) → `_lib/change-items.ts`(WeakMap, 표에 칸 없음·migration 없음)에 걸린 품목 전체를 적어 두고
+    반덤핑 2곳(`antidumping.ts`)·관보 반덤핑·매점매석(`gazette.ts`)·매점매석 고시(`supply-watch.ts`, 제목에 품목이 있을 때 제목+적용대상)이 쓴다. 메일은 그중 하나라도 알림이 켜져 있으면 넣는다(모두 꺼졌을 때만 뺌, 해외와 같은 규칙).
+    시험 `alert-outcome.test.ts`(11개: 0명, 모의, 실제 성공·일부 실패·전부 실패, 여러 품목).
+  - **4. 오류 문구**: 환경설정 › 규제 갈래(`settings/_lib/actions.ts failedRegulation`)와 규제 쪽 원문을 넘기던 곳(`custom-items.ts` 6곳, `item-settings.ts` 2곳)은 화면에 한국어 한 문장("저장하지 못했어요. 잠시 뒤 다시 해 주세요." 등),
+    원문은 서버 로그에만. 알림 받는 사람 켜기·끄기·삭제(`_components/recipient-actions.tsx`, 서버 동작은 결과를 돌려줌)는 실패하면 단추 옆에 한 문장. 규제 화면 오류 안내 `error.tsx`("규제 화면을 불러오지 못했어요." + [다시 해 보기], retry).
+    환경설정 뉴스·입찰 갈래의 `failed()`(원문을 돌려줌)와 `loadSettingsAction` 은 minji 담당이라 그대로 — minji 에게 알림.
+  - **5. "화학물질 전반" 말 맞추기**: `_lib/all-chem-view.ts isAllChemRow`(후생성·대만 화학물질관리서·영국 HSE·캐나다 품목 없는 줄, 화학 규제 초안, 인도 규칙 이름 줄). 목록 품목 칸 "화학물질 전반"(인도·초안의 "화학 전반"도),
+    상세 관련 품목 칸 "화학물질 전반(참고)" + (i) "우리 품목 이름은 없지만 … 다시 맞춰 봐요.", 메일 "화학물질 전반에 적용되는 문서가 새로 나왔습니다(우리 품목 이름은 없음, 참고)."
+    대만 화학물질관리서 기준 등록 줄에 붙던 KOTRA 설명 오류도 고침(참고 줄 (i)는 KOTRA 글만 KOTRA 설명). DB 값("화학 전반" 숨김 딱지)은 그대로. 국내 "관련 품목 없음"(변경 내역·관련 법령)은 화학물질 전반 줄이 아니라 그대로.
+    시험 `all-chem-view.test.ts`(7개, 메일 문구 포함).
+  - **6. 홈 "다가오는 기한" 의견 마감 줄**: 링크는 홈이 아니라 `public.ts allDeadlines` 가 만든다 → `view.ts noticeHref`(`?period=all&kind=notice&sel=<예고 번호>`). 홈 파일은 고치지 않음(minji 부탁 없음).
+    확인: 홈 기한 3줄(관세법 시행규칙·산업안전보건법 시행규칙·시행령 입법예고)이 각각 같은 이름의 예고 상세를 연다. 시험 `_components/view-notice-link.test.ts`.
+  - 범위 밖(읽기만): 12/11 06:38 vbpl 실패 = 배포 서버 첫 요청(사이트맵) HTTP 403("vbpl.vn 이 요청을 막음"). PC dry-run 은 열림 → 배포 쪽 접속을 막기 시작한 것으로 봄(12/07 vn-vanban 과 비슷). 3일 이어지면 실패 알림. 고치지 않음.
+  - 검사: tsc 오류 없음, lint 오류 0·경고 1(배차 시험 파일), 시험 111파일 1006개 통과, build 통과.
+
 - **2026-12-11(110단계) 규제 품목 관리를 톱니 환경설정으로 옮기기 — 1번: public.ts 함수 내놓기와 공통 함수로 빼기**(규제 탭 화면 그대로, settings 폴더 그대로, migration 없음)
   - 공통 함수 `_lib/item-manage.ts`(흐름만, 실제 읽기·저장은 deps 로 받음 → 가짜 DB·가짜 함수로 시험) + 실제 함수 묶음 `_lib/item-manage-deps.ts REAL_ITEM_DEPS`
     (custom-items.ts previewNewItem·saveNewItem·removeItem·searchItemCandidates·searchHs6Candidates, item-settings.ts loadItemSettings·saveAlertsEnabled·activeCodes, item-list.ts loadItemList, broad-rematch.ts).
@@ -1350,6 +1382,7 @@
 | `header-menu.tsx`, `item-select.tsx`, `item-multi-select.tsx` | 변경 내역·해외 규제 목록 위 메뉴 줄(전에는 머리줄) 거르기·정렬 선택 상자(해외 나라·품목은 여러 개 고르기 `multi`), 품목 탭 휴대폰 폭 품목 선택 상자, 변경 내역 품목 체크 목록 (클라이언트) |
 | `add-recipient-form.tsx` | 받는 사람 추가 칸 (클라이언트, `useActionState`) |
 | `applies-badge.tsx`, `view.ts` | 해당 여부 표시(색+모양), 주소(`?tab=`, `?item=`, `?view=`, `?soon=`, `?period=`, `?from=`, `?to=`, `?page=`)·날짜 도구(`shortDateTime` 등), 목록 칸 정의 |
+| `recipient-actions.tsx` | 알림 받는 사람 받기 켜기/끄기·삭제 단추(실패하면 한국어 한 문장, 111단계) (클라이언트) |
 | `item-settings-panel.tsx` | 품목 상세의 접힌 "조회 설정·기록" 상자(읽기만). 알림 스위치는 110단계 3번에 없앰(환경설정 톱니 › 규제) |
 | `notice-banners.tsx`, `banner-rules.ts` | 맨 위 안내 띠와 띄우는 규칙 |
 | `laws-tab.tsx`, `law-group-row.tsx` | 관련 법령 탭, 법령 묶음 한 줄과 펼침 (클라이언트) |
@@ -1393,6 +1426,10 @@
 | `law-items.ts` | 법령 → 관련 품목(번호, 이름, 이유). 아래 "관련 품목" 참고 |
 | `item-settings.ts` | 품목 설정: 지금 조회할 코드, 알림 꺼진 품목, HS 코드 점검, 코드 바꿀 때 "기준 다시 저장" |
 | `item-manage.ts`, `item-manage-deps.ts` | 품목 관리 공통 함수(목록·알림·추가·빼기·찾기)와 실제 함수 묶음. public.ts → 환경설정 톱니 › 규제가 쓴다(110단계, 규제 탭 서버 동작 `item-actions.ts` 는 3번에 없앰) |
+| `overseas-new-doc.ts` | "새 해외 문서" 판단(카드·목록 ?new=1·메일 같이)과 참고 줄 판단(111단계) |
+| `all-chem-view.ts` | "화학물질 전반" 줄 판단과 말(목록·상세·메일, 111단계) |
+| `change-items.ts` | 변경 내역 줄의 걸린 품목 전체(메일 알림 거르기, 메모리 짝표, 111단계) |
+| `alert-outcome.ts` | 알림 메일을 보낼지·실행 기록 note(받는 사람 0명·실패, 111단계) |
 | `rematch-record.ts` | 화학 전반 다시 맞추기 기록(기록표 "화학 전반 맞추기")과 빼기 때 되돌리기 규칙(110단계 3번) |
 | `hs-codes.json`, `hs-codes.ts` | HS 10자리 목록(관세청_HS부호 공개 자료에서 우리 6자리 아래만)과 읽는 도구 |
 | `hs-codes-all.json` | HS 10자리 전체 목록 `[번호, 한글품목명, 8자리 상위 이름]`(같은 공개 자료, 적용 끝난 번호 뺌). 품목 추가의 "HS 6자리로 찾기"가 쓴다 |

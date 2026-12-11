@@ -49,6 +49,8 @@ import {
   SITES,
   SiteStopError,
   bulkWindowBlock,
+  SITE_TIME_LIMIT_MS,
+  siteTimeLimitMs,
   getOverseasAdapter,
   seoulDaysAgo,
   viTitleHas,
@@ -255,6 +257,12 @@ export const OVERSEAS_TIME_LIMIT_MS = 270_000;
 /** 시간 부족으로 건너뛴 사이트·번역의 실행 기록 글자 */
 export const OVERSEAS_TIME_SKIP_NOTE = "시간 부족, 다음 날 이어서";
 
+/**
+ * 111단계(2026-12-11): 별도 작업의 시간 상한(기본 SITE_TIME_LIMIT_MS 60초). 최근 06:30 시간보다 넉넉하게:
+ * 대만 국제무역서는 많은 날 하루 30번 요청(약 95초) → 120초, EU 식품첨가물은 월요일 12.6MB 받기(안쪽 받기 상한 120초) → 150초.
+ */
+export const JOB_TIME_LIMIT_MS: Readonly<Record<string, number>> = { "tw-trade": 120_000, "eu-food-additives": 150_000 };
+
 /** 찾은 문서 하나 + 걸린 품목·말 */
 export type FoundDoc = OverseasDoc & { itemNos: number[]; matchedTerms: string[] };
 
@@ -272,6 +280,8 @@ export type HistoryChanges = {
 export type SiteRun = {
   /** 106단계: 전체 시간 상한으로 비교·저장을 건너뜀(실행 기록은 실패 "시간 부족, 다음 날 이어서") */
   timeSkipped?: boolean;
+  /** 111단계: 이 사이트의 수집 시간 상한을 넘어 비교·저장을 건너뜀(실행 기록은 실패 "시간 초과(출처 상한 N초), 다음 날 다시", 상태 그대로) */
+  siteTimedOut?: boolean;
   site: SiteInfo;
   mode: "sample" | "real";
   calls: number;
@@ -450,9 +460,10 @@ async function collectSite(
   itcState: ItcState | null,
   listOpts: ListOptions = {},
   allItems: ListItem[] = items, // 54단계: --item 으로 품목을 줄여도 KOTRA 이름 목록은 품목 전체로
+  timeLimitMs: number | null = null, // 111단계: 이 사이트의 수집 시간 상한(매일 실행만, null 이면 없음)
 ): Promise<SiteRun> {
   const adapter = getOverseasAdapter(site.source, sample);
-  const client = new PoliteClient(site);
+  const client = new PoliteClient(site, { timeLimitMs });
   // 한국어 출처(KOTRA)는 외국어 이름 대신 품목 한글 이름으로 맞춘다(kotra-match.ts). EU 수입 조치는 이름 없이 HS6 로 묻는다.
   // 미국 무역위원회 조사(46단계)는 파일 하나를 받아 제목을 맞춘다(us-itc.ts)
   const byName = site.lang !== "ko" && !adapter.fetchMeasures && !adapter.fetchCases;
@@ -1277,6 +1288,8 @@ export function runNote(run: SiteRun, since: string, loadHistory: boolean): stri
   if (run.skippedReason) return `${loadHistory ? "올해 이력 " : ""}건너뜀: ${run.skippedReason}`;
   // 106단계: 수집은 했지만 시간 상한으로 비교·저장을 건너뜀. 상태 글자(갱신 시각 등)는 넣지 않는다 → 다음 날 지난 성공 기록의 상태로 다시 비교
   if (run.timeSkipped) return `${OVERSEAS_TIME_SKIP_NOTE}(수집 호출 ${run.calls}번·${run.seconds}초는 했지만 비교·저장을 건너뜀)`;
+  // 111단계: 이 사이트의 수집 상한을 넘음. 상태 글자는 넣지 않는다(다음 날 지난 성공 기록의 상태로 다시)
+  if (run.siteTimedOut) return `${run.client.timedOut ?? "시간 초과"}(수집 호출 ${run.calls}번·${run.seconds}초, 비교·저장을 건너뜀)`;
   const parts = [
     `${loadHistory ? "올해 이력" : "매일"} ${since} 이후`,
     `호출 ${run.calls}번(상한 ${run.site.maxRequests}, 다시 시도 ${run.retries})`,
@@ -1366,6 +1379,9 @@ async function loadBodyMemory(db: SupabaseClient, source: OverseasSource): Promi
 export async function runOverseasCheck(opts: OverseasRunOptions): Promise<OverseasRunResult> {
   const startedAt = new Date();
   const t0 = Date.now();
+  // 111단계: 별도 작업(일본·대만·EU 식품첨가물·영국 HSE·FSANZ·vbpl)의 시간 상한. 넘으면 그 작업만 저장하지 않고 실패 기록(상태 그대로).
+  //   opts.timeLimitMs=null(상한 없음)이면 걸지 않는다. 별도 작업은 매일 실행에서만 돈다
+  const jobTimeLimitMs = (source: string): number | null => (opts.timeLimitMs === null ? null : (JOB_TIME_LIMIT_MS[source] ?? SITE_TIME_LIMIT_MS));
   const { log } = opts;
   const loadHistory = opts.loadHistory ?? false;
   const since = opts.since ?? seoulDaysAgo(DAILY_LOOKBACK_DAYS);
@@ -1489,6 +1505,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runVbplCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("vn-vbpl"), // 111단계
           adapter: createVbplReal(),
           dryRun: opts.dryRun,
           log,
@@ -1504,6 +1521,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runCustomsCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("jp-customs"), // 111단계
           adapter: createCustomsReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1520,6 +1538,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runMaffCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("jp-maff"), // 111단계
           adapter: createMaffReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1536,6 +1555,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runMhlwCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("jp-mhlw"), // 111단계
           adapter: createMhlwReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1552,6 +1572,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runNiteCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("jp-nite"), // 111단계
           adapter: createNiteReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1568,6 +1589,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runTwTradeCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("tw-trade"), // 111단계
           adapter: createTwTradeReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1584,6 +1606,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runTwCustomsCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("tw-customs"), // 111단계
           adapter: createTwCustomsReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1600,6 +1623,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runTwChaCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("tw-cha"), // 111단계
           adapter: createTwChaReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1616,6 +1640,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runJpCaaCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("jp-caa"), // 111단계
           adapter: createJpCaaReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1632,6 +1657,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runEufaCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("eu-food-additives"), // 111단계
           adapter: createEufaReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1648,6 +1674,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runHseCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("uk-hse"), // 111단계
           adapter: createHseReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1664,6 +1691,7 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     db && !opts.sample && !loadHistory && !opts.sources?.length && !opts.itemNos?.length
       ? runFsanzCheck({
           db,
+          timeLimitMs: jobTimeLimitMs("au-fsanz"), // 111단계
           adapter: createFsanzReal(),
           items: opts.items,
           dryRun: opts.dryRun,
@@ -1713,6 +1741,8 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
               ? { clpSeen: clpSeen }
               : {},
         opts.items,
+        // 111단계: 매일 실행만 사이트마다 수집 시간 상한(올해 이력·opts.timeLimitMs=null 이면 없음)
+        !loadHistory && opts.timeLimitMs !== null ? siteTimeLimitMs(s) : null,
       ),
     ),
   );
@@ -1726,7 +1756,12 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
   const tSave = Date.now();
   for (const run of runs) {
     if (run.skippedReason) continue; // 요청하지 않았으니 비교·기록도 하지 않는다
-    if (outOfTime()) {
+    if (run.client.timedOut) {
+      // 111단계: 이 사이트만 수집 상한을 넘었다. 받다 만 결과로 비교·저장하지 않는다(표·상태 그대로 → 다음 날 다시). 다른 사이트는 그대로
+      run.siteTimedOut = true;
+      run.errors = [run.client.timedOut];
+      stages.timeSkipped.push(run.site.source);
+    } else if (outOfTime()) {
       // 남은 사이트는 비교·저장하지 않는다(표·상태 그대로 → 다음 날 같은 변경을 다시 잡는다). 실행 기록은 실패로 남겨 상태를 읽는 쪽(성공 기록만)이 지난 상태를 쓰게
       run.timeSkipped = true;
       run.errors.push(OVERSEAS_TIME_SKIP_NOTE);

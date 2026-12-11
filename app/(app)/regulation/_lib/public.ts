@@ -9,7 +9,7 @@
 // 서버에서만 쓴다(secret 키로 DB 를 읽는다).
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { SCREEN_CARD_LINKS, parseView, viewHref } from "../_components/view";
+import { SCREEN_CARD_LINKS, noticeHref, parseView, viewHref } from "../_components/view";
 import { changedTotal, screenCardCount, type ScreenCardKey } from "./summary-card-counts";
 import type { ViewState } from "../_components/view";
 import { seoulDate } from "./alert";
@@ -90,7 +90,7 @@ export type RegulationDeadline = {
   items: string; // 관련 품목: "가성소다" / "가성소다 외 2" / "모든 품목"
   date: string; // YYYY-MM-DD
   dDay: number; // 오늘이면 0
-  href: string; // 규제 화면 관련 법령 탭(그 품목으로 거름)
+  href: string; // 규제 화면 관련 법령 탭(그 품목으로 거름). 111단계: 의견 마감 줄은 그 예고 줄(noticeHref)
 };
 
 /** 관련 품목 묶음(법령 묶음의 관련 품목, 덤핑방지관세 걸린 품목) */
@@ -120,7 +120,8 @@ async function allDeadlines(today: string): Promise<RegulationDeadline[]> {
   const out: RegulationDeadline[] = [];
   const pushNotice = (n: NoticeView, li: ItemSet) => {
     const s = noticeState(n, today);
-    if (s.kind === "open" && n.endsOn) out.push({ kind: "의견 마감", name: n.title, items: itemsText(li), date: n.endsOn, dDay: s.dDay, href: lawsHref(base, li, false) });
+    // 111단계: 의견 마감 줄은 그 예고를 바로 연다(예전에는 관련 법령 전체 목록 ?watch=1)
+    if (s.kind === "open" && n.endsOn) out.push({ kind: "의견 마감", name: n.title, items: itemsText(li), date: n.endsOn, dDay: s.dDay, href: noticeHref(base, n.id) });
   };
 
   // 관련 법령 탭 묶음: 시행 예정(묶음 상태) + 묶음에 걸린 예고의 의견 마감

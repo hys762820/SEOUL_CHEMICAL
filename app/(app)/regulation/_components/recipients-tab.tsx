@@ -1,7 +1,7 @@
 import { isRealSendOn } from "../_adapters/email";
-import { deleteRecipientAction, setRecipientEnabledAction } from "../_lib/actions";
 import type { Recipient } from "../_lib/recipients";
 import { AddRecipientForm } from "./add-recipient-form";
+import { RecipientDeleteButton, RecipientSwitch } from "./recipient-actions";
 import { DateBoxes, DetailSection, DetailTags, DetailTitle, MasterDetail, MasterHead, type MasterRow } from "./master-detail";
 import { Pager } from "./pager";
 import { seoulDay, viewHref } from "./view";
@@ -10,6 +10,7 @@ import type { ViewState } from "./view";
 // 알림 받는 사람 탭(2026-12-05 왼쪽 표 + 오른쪽 상세, master-detail.tsx). 추가 칸(add-recipient-form.tsx)은 표 위 그대로.
 // 왼쪽 표: 받는 사람(이름·메모 굵게, 없으면 메일 주소) + 작은 줄 메일 주소 | 받기 켜짐/꺼짐. 한 쪽 10줄.
 // 오른쪽: 고른 사람(?sel=번호, 없으면 첫 줄)의 받기 켜기/끄기, 이름·메모, 메일 주소, 추가한 날짜, 삭제(지금 있는 동작 그대로).
+// 111단계: 켜기/끄기·삭제는 recipient-actions.tsx(실패하면 오류 화면 대신 그 자리에 한국어 한 문장).
 
 export function RecipientsTab({ recipients, view }: { recipients: Recipient[]; view: ViewState }) {
   const total = recipients.length;
@@ -59,14 +60,7 @@ function RecipientDetail({ r }: { r: Recipient }) {
       <DetailTitle title={r.label || r.email} />
       <DateBoxes boxes={[{ label: "추가한 날짜", value: seoulDay(r.createdAt) }]} />
       <DetailSection title="받기">
-        <form action={setRecipientEnabledAction.bind(null, r.id, !r.enabled)}>
-          <button type="submit" role="switch" aria-checked={r.enabled} className="inline-flex items-center gap-1.5 text-[13px] text-ink">
-            <span className={`inline-block h-4 w-7 rounded-full p-0.5 ${r.enabled ? "bg-brand-sky" : "bg-line"}`}>
-              <span className={`block h-3 w-3 rounded-full bg-white ${r.enabled ? "translate-x-3" : ""}`} />
-            </span>
-            {r.enabled ? "켜짐" : "꺼짐"}
-          </button>
-        </form>
+        <RecipientSwitch id={r.id} enabled={r.enabled} />
       </DetailSection>
       <DetailSection title="이름·메모">
         <p>{r.label || "-"}</p>
@@ -74,11 +68,7 @@ function RecipientDetail({ r }: { r: Recipient }) {
       <DetailSection title="메일 주소">
         <p className="break-all">{r.email}</p>
       </DetailSection>
-      <form action={deleteRecipientAction.bind(null, r.id)} className="mt-2">
-        <button type="submit" className="rounded-md border border-line px-3 py-1 text-[13px] text-ink hover:border-brand-navy hover:text-brand-navy">
-          삭제
-        </button>
-      </form>
+      <RecipientDeleteButton id={r.id} />
     </article>
   );
 }

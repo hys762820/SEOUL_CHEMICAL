@@ -9,6 +9,8 @@
 // - 키가 없어 샘플 구현으로 돌면 DB를 읽거나 쓰지 않는다.
 // 로그와 결과에는 키, DB 주소 같은 비밀 값을 넣지 않는다(요청 주소는 키를 가린 것만 쓴다).
 
+import { NO_RECIPIENT_NOTE, planNotify, sentOutcome } from "./alert-outcome";
+import { changeAlertsOn } from "./change-items";
 import { getFoodAdditiveAdapter } from "../_adapters/food-additive";
 import { FOOD_LABEL, FOOD_RUN_SOURCE, runFoodStep } from "./food-additive";
 import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements";
@@ -612,7 +614,8 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     const recipients = await getAlertRecipientEmails(db, getAlertRecipients());
     const to = recipients.emails;
     // 알림 꺼진 품목의 변경 내역은 메일에서만 뺀다(기록은 그대로). 법령은 품목이 아니라서 상관없다.
-    const alertChanges = allChanges.filter((c) => c.item_no == null || !alertsOff.has(c.item_no));
+    // 111단계: 품목이 여럿인 줄(반덤핑·관보 반덤핑·매점매석)은 그중 하나라도 알림이 켜져 있으면 넣는다(change-items.ts, 모두 꺼졌을 때만 뺌)
+    const alertChanges = allChanges.filter((c) => changeAlertsOn(c, alertsOff));
     // 법령 줄 아래 "관련 품목" 한 줄(law-items.ts). 읽기에 실패해도 메일은 그 줄 없이 보낸다.
     // 83단계: 관보 예고도. 같은 예고(종류·법령·예고명)가 둘 다에 있으면 마감일을 아는 쪽 하나만(저장하는 실행은 관보 단계가 먼저 돌아 법제처 쪽이 "채움"이 된다)
     const noticeKey = (n: AlertLawNotice) => `${n.kind}|${n.lawName ?? ""}|${n.title.replace(/[「」｢｣\s]/g, "")}`;
@@ -677,25 +680,28 @@ export async function runRegulationCheck(opts: RunOptions = {}): Promise<RunResu
     if (alertChanges.length < allChanges.length) {
       log(`알림 꺼진 품목의 변경 내역 ${allChanges.length - alertChanges.length}건은 메일에서 뺐습니다.`);
     }
-    if (!message) {
+    const plan = planNotify(Boolean(message), to.length);
+    if (plan === "no-changes" || !message) {
       notification.reason = "변경 내역 없음";
       notifyNote = "알림 없음(변경 내역 없음)";
       log("변경 내역이 없어 메일을 보내지 않습니다.");
+    } else if (plan === "no-recipients") {
+      // 111단계: 받는 사람이 0명이면 보내지 않는다(모의·실제 같은 규칙). note 가 "지난 메일 실행"이 아니라 다음 메일이 이 기간의 새 해외 문서를 다시 넣는다
+      notification.reason = "받는 사람 없음";
+      notifyNote = NO_RECIPIENT_NOTE;
+      log("받는 사람이 없어 메일을 보내지 않습니다(보낸 것으로 치지 않음).");
     } else {
       // 72단계: dry-run 은 REAL_SEND_ENABLED·SMTP 값과 상관없이 늘 모의 발송(실제 메일이 나가지 않게)
       const sent = await getEmailAdapter(log, { forceMock: dryRun }).send(message);
       // 실제 발송인데 한 통도 못 보냈으면(보낸 0, 실패 1 이상) 보낸 것으로 치지 않는다. 수집 자체는 실패로 바꾸지 않는다(메일만 실패)
-      const allFailed = sent.mode === "real" && (sent.sent ?? 0) === 0 && (sent.failed ?? 0) > 0;
-      notification.sent = !allFailed;
+      // note에는 주소 대신 건수만 남긴다(alert-outcome.ts sentOutcome). "알림 실제 발송" 글자는 overseas-screen.ts 가 찾으니 바꾸지 않는다
+      const outcome = sentOutcome(sent, alertChanges.length, to.length);
+      notification.sent = outcome.sent;
       notification.mode = sent.mode;
       notification.recipients = to.length;
       if (sent.warning) notification.warning = sent.warning;
-      if (allFailed) log("메일을 한 통도 보내지 못했습니다.");
-      // note에는 주소 대신 건수만 남긴다. "알림 실제 발송" 글자는 overseas-screen.ts 가 찾으니 바꾸지 않는다
-      notifyNote =
-        sent.mode === "mock"
-          ? `알림 모의 발송 ${alertChanges.length}건(받는 사람 ${to.length}명)`
-          : `알림 실제 발송 ${alertChanges.length}건(받는 사람 ${to.length}명${sent.failed ? `, 실패 ${sent.failed}통` : ""})`;
+      if (!outcome.sent) log("메일을 한 통도 보내지 못했습니다.");
+      notifyNote = outcome.note;
     }
   }
 

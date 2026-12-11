@@ -121,7 +121,7 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
       tags: overseas.countries.map((c) => (
         <Link
           key={c.code}
-          href={viewHref(view, { tab: "overseas", countries: [c.code as OverseasCountry], docKind: null, overseasSort: "pub", period: 7, from: null, to: null, item: null })}
+          href={viewHref(view, { tab: "overseas", countries: [c.code as OverseasCountry], docKind: null, overseasSort: "pub", period: 7, from: null, to: null, item: null, newOnly: true })}
           title={`${c.label}에서 최근 7일 동안 새로 찾은 문서 ${c.count}건 보기`}
           className={TAG_LINK}
         >
