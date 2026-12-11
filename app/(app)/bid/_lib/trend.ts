@@ -48,7 +48,13 @@ export type TrendPoint = {
 /** 단가 추세에서 뺀 점과 그 이유 */
 export type SetAsidePoint = TrendPoint & { kind: "bundle" | "check"; reason: string };
 
-export type TrendData = { points: TrendPoint[]; excluded: number; total: number; setAside: SetAsidePoint[] };
+/**
+ * 낙찰됐지만 톤당 단가를 계산하지 못해 점을 찍지 못한 공고(톤수를 모름: 품목 여러 개, '1식' 등).
+ * 단가 추세 화면이 '낙찰 공고 N건 중 그래프에 찍은 M건'을 셀 때, 점과 같은 조건(품목, 기간, 계약방법, 하한율, 농도)으로 거르려고 남긴다.
+ */
+export type UnpricedPoint = Pick<TrendPoint, "resultId" | "itemId" | "openedAt" | "contractMethod" | "hasFloor" | "grade">;
+
+export type TrendData = { points: TrendPoint[]; excluded: number; total: number; setAside: SetAsidePoint[]; unpriced: UnpricedPoint[] };
 
 /** 낙찰하한율로 낙찰이 정해지는 공고인지. 하한율이 0이거나 없거나, 희망수량경쟁이면 아니다. */
 export function hasAwardFloor(floorRate: number | null, awardMethod: string | null): boolean {
@@ -161,7 +167,7 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
   }
 
   const candidates: Array<{ point: TrendPoint; bundle: string | null }> = [];
-  let excluded = 0;
+  const unpriced: UnpricedPoint[] = [];
   for (const result of resultByNo.values()) {
     const notice = noticeByKey.get(`${result.notice_no}|${result.notice_ord}`) ?? latestByNo.get(result.notice_no);
     if (!notice || !result.opened_at) continue; // 공고를 아직 받지 않은 낙찰은 세지 않는다.
@@ -178,16 +184,17 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
     // 나눠 입찰한 공고는 그 분류의 품목 하나로 계산한다. 등록된 품목이 아니면 세지 않는다.
     const { input, lot } = bidPriceInput(base, itemsByKey.get(`${notice.notice_no}|${notice.notice_ord}`) ?? [], result.bid_class_no);
     if (lot && !lot.matched_item_id) continue;
-    const price = getBidTonPrice(result.winner_amount, input);
-    if (!price.withoutVat) {
-      excluded++;
-      continue;
-    }
     const itemId = lot ? lot.matched_item_id : notice.matched_item_id;
     const itemName = itemId ? itemNames.get(itemId) : undefined;
     const noticeItemRows = itemsByKey.get(`${notice.notice_no}|${notice.notice_ord}`) ?? [];
     const specs = (lot ? [lot] : noticeItemRows.filter((row) => !itemId || row.matched_item_id === itemId)).map((row) => row.spec);
     const floorRate = notice.award_floor_rate === null ? null : Number(notice.award_floor_rate);
+    const grade = isGradedItem(itemName) ? gradeOf([notice.notice_name, ...specs]) : null;
+    const price = getBidTonPrice(result.winner_amount, input);
+    if (!price.withoutVat) {
+      unpriced.push({ resultId: result.id, itemId, openedAt: result.opened_at, contractMethod: notice.contract_method, hasFloor: hasAwardFloor(floorRate, notice.award_method), grade });
+      continue;
+    }
     const noticeTon = getNoticeTonPrice(input).withoutVat;
     const point: TrendPoint = {
       noticeId: notice.id,
@@ -205,7 +212,7 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
       tonPrice: Math.round(price.withoutVat),
       tons: input.confirmedTons ?? toTons(input.quantity, input.unit),
       winner: result.winner_name,
-      grade: isGradedItem(itemName) ? gradeOf([notice.notice_name, ...specs]) : null,
+      grade,
     };
     // 나눠 입찰한 분류는 품목 하나씩 따로 낙찰되므로 공고명에 여러 물건이 있어도 묶음이 아니다.
     candidates.push({ point, bundle: !lot && itemName ? bundleReason(notice.notice_name, itemName) : null });
@@ -227,7 +234,7 @@ export async function loadTrend(db: Db = createSupabaseAdminClient()): Promise<T
   }
   points.sort((a, b) => (a.openedAt < b.openedAt ? -1 : 1));
   setAside.sort((a, b) => (a.openedAt < b.openedAt ? -1 : 1));
-  return { points, excluded, total: points.length + excluded + setAside.length, setAside };
+  return { points, excluded: unpriced.length, total: points.length + unpriced.length + setAside.length, setAside, unpriced };
 }
 
 export function median(values: number[]): number | null {
