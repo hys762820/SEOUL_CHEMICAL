@@ -6,6 +6,8 @@ import { ItemForm } from "../_components/item-form";
 import { formatDateTime } from "@/lib/shared/date-format";
 import { addItemAction, toggleItemAction } from "../_lib/item-actions";
 import { CATALOG_SEARCH_LIMIT, listAllItems, searchCatalogCandidates } from "../_lib/items";
+import { getBackfillState, type BackfillState } from "../_lib/backfill";
+import { currentSource } from "../_lib/queries";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -22,7 +24,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const raw = (await searchParams).q;
   const keyword = ((Array.isArray(raw) ? raw[0] : raw) ?? "").trim();
 
-  const [items, search] = await Promise.all([listAllItems(), searchCatalogCandidates(keyword, user.email)]);
+  const [items, search, backfill] = await Promise.all([listAllItems(), searchCatalogCandidates(keyword, user.email), currentSource() === "g2b" ? getBackfillState(new Date()) : Promise.resolve(null)]);
   const { candidates } = search;
   const registered = new Set(items.filter((item) => item.is_active).map((item) => item.detail_item_no));
   const turnedOff = new Set(items.filter((item) => !item.is_active).map((item) => item.detail_item_no));
@@ -65,6 +67,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           </table>
         </div>
         <p className="mt-2 text-sub text-muted">품목은 지우지 않고 &lsquo;사용 안 함&rsquo;으로만 끕니다. 꺼도 이미 받은 공고와 단가 기록은 남습니다.</p>
+        {backfill && <BackfillStatus state={backfill} />}
       </Panel>
 
       <Panel>
@@ -131,5 +134,29 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </div>
       </Panel>
     </>
+  );
+}
+
+/**
+ * 과거 자료(5년) 받기의 진행 상황 한 줄. 받는 일은 예약 실행(매시 30분)이 하고, 화면에는 상황만 보인다.
+ * 새 품목을 추가하면 그 품목의 5년 치가 더해져 100%보다 낮아졌다가 다시 찬다(2026-12-11, 단가 추세 화면에서 옮김).
+ */
+function BackfillStatus({ state }: { state: BackfillState }) {
+  const percent = (done: number, total: number) => (total ? Math.floor((done / total) * 100) : 100);
+  const main = percent(state.mainDone, state.mainTotal);
+  const contract = percent(state.contractDone, state.contractTotal);
+  const finished = main === 100 && contract === 100;
+  return (
+    <div className="mt-3 rounded-card bg-canvas px-3 py-2 text-sub text-muted">
+      <p>
+        <b className="font-semibold text-ink">과거 자료(5년)</b> · 공고·낙찰 <b className="font-semibold text-ink">{main}%</b> · 계약 <b className="font-semibold text-ink">{contract}%</b>
+        {state.reachedWeek && ` · ${state.reachedWeek} 주까지 받음`}
+      </p>
+      <p className="mt-0.5">
+        {finished
+          ? "모두 받았습니다. 품목을 새로 추가하면 매시 30분에 그 품목의 5년 치를 자동으로 받습니다."
+          : "매시 30분에 자동으로 이어 받고 있습니다(한 번에 400회). 다 받으면 업체 분석에서 '전체 다시 집계'를 한 번 눌러 주세요."}
+      </p>
+    </div>
   );
 }

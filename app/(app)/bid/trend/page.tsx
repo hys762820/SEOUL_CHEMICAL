@@ -2,14 +2,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { BackfillPanel } from "../_components/backfill-panel";
 import { SampleNotice } from "../_components/badges";
 import { ChoicePicker } from "../_components/choice-picker";
 import { HelpTip } from "../_components/help-tip";
 import { Segmented } from "../_components/segmented";
 import { TrendChart } from "../_components/trend-chart";
 import { METHOD_GROUPS, parseMethodGroup, pickByMethod } from "../_lib/contract-method";
-import { DEFAULT_DAILY_CAP, getBackfillState } from "../_lib/backfill";
 import { formatNumber, formatWon } from "../_lib/format";
 import { formatDate } from "@/lib/shared/date-format";
 import { parseItemIds } from "../_lib/item-param";
@@ -18,7 +16,6 @@ import { PERIODS, periodSince, pickPoints } from "../_lib/estimate";
 import { FLOOR_FILTERS, parseFloorFilter, pickByFloor } from "../_lib/floor-filter";
 import { GRADES, isGradedItem, parseGrade } from "../_lib/grade";
 import { loadTrend } from "../_lib/trend";
-import { G2B_DAILY_LIMIT } from "../_lib/usage";
 import { lastPageOf, PAGE_SIZE, Pager, parsePage } from "../_components/pager";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
@@ -41,7 +38,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const now = new Date();
   const source = currentSource();
 
-  const [items, trend, backfill] = await Promise.all([listItems(), loadTrend(), source === "g2b" ? getBackfillState(now) : Promise.resolve(null)]);
+  const [items, trend] = await Promise.all([listItems(), loadTrend()]);
 
   const itemIds = parseItemIds(
     one(params.item),
@@ -282,19 +279,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </Panel>
       )}
 
-      {backfill && (
-        <Panel>
-          <h2 className="mb-3 flex items-center text-body font-bold text-ink">
-            과거 자료 받기
-            <HelpTip label="과거 자료 받기">
-              <span className="block md:whitespace-nowrap">최근 주부터 거꾸로 5년 치의 공고와 낙찰을 받습니다.</span>
-              <span className="block md:whitespace-nowrap">조달청 API는 하루 호출 한도가 있어 오늘 상한을 정해 나눠 받습니다.</span>
-              <span className="block md:whitespace-nowrap">전체 순위는 개찰 결과 화면에서 공고를 열 때 따로 받습니다.</span>
-            </HelpTip>
-          </h2>
-          <BackfillPanel initial={backfill} defaultCap={DEFAULT_DAILY_CAP} maxCap={G2B_DAILY_LIMIT} />
-        </Panel>
-      )}
     </>
   );
 }
