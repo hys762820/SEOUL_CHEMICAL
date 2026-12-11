@@ -5,7 +5,7 @@ import { getAllowedUser } from "@/lib/auth/session";
 import { DriverScreen, DriverShell } from "@/app/(app)/quote/delivery/_components/driver-screen";
 import { coordsOf } from "@/app/(app)/quote/delivery/_lib/driver-geo";
 import { driverPlaceState } from "@/app/(app)/quote/delivery/_lib/place-check-db";
-import { dayLinkTokens, resolveDayLink } from "@/app/(app)/quote/delivery/_lib/day-link-db";
+import { dayLinkTokens, dayTripTokens, resolveDayLink } from "@/app/(app)/quote/delivery/_lib/day-link-db";
 import { driverInitial } from "@/app/(app)/quote/delivery/_lib/driver-link-db";
 import { dayPlanTrip, TOKEN_RE } from "@/app/(app)/quote/delivery/_lib/driver-view";
 import { DEPOT } from "@/app/(app)/quote/delivery/_lib/regions";
@@ -56,11 +56,18 @@ async function Screen({ params }: { params: Promise<{ token: string }> }) {
   // 오늘 일정: 하루 링크면 그날 운행 전부, 아니면 이 운행만. 못 읽은 운행은 뺀다
   const tokens = (day ? await dayLinkTokens(token).catch(() => null) : null) ?? [tripToken];
   const trips = await Promise.all(tokens.map((tk) => (tk === tripToken ? r : driverInitial(tk).catch(() => null))));
+  // 그날 마지막 운행인지 (마지막 곳 하차 뒤 퇴근). 운행 링크로 열었으면 그 기사님의 그날 운행 목록에서 찾는다
+  const lastTrip = day
+    ? !day.hasNext
+    : r.truckId
+      ? await dayTripTokens(r.view.deliveryDate, r.truckId).then((t) => t.length === 0 || t[t.length - 1] === tripToken).catch(() => true)
+      : true;
   const dayPlan = trips.flatMap((x, i) => (x && !("error" in x) ? [dayPlanTrip(i + 1, x.view, [...(x.depot ? [x.depot] : []), ...x.pickups])] : []));
   return (
     <DriverScreen
       token={tripToken}
       trip={day ? { day: token, n: day.n, total: day.total, hasNext: day.hasNext } : undefined}
+      lastTrip={lastTrip}
       initial={r.view}
       checkPlace={place.check}
       askConsent={place.ask}

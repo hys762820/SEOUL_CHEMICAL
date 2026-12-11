@@ -139,6 +139,7 @@ export function DriverScreen({
   loads = [],
   dayPlan = [],
   trip,
+  lastTrip = true,
   checkPlace = false,
   askConsent = false,
 }: {
@@ -151,6 +152,8 @@ export function DriverScreen({
   /** 오늘 일정 (하루 운행 전부). 출발 전이면 처음에 보여 준다 */
   dayPlan?: DayPlanTrip[];
   trip?: DayTrip;
+  /** 그 기사님의 그날 마지막 운행: 마지막 곳 하차 뒤 창고로 안 가고 퇴근 (회사 답 2026-12-09) */
+  lastTrip?: boolean;
   /** 도착 위치 확인 켜짐 + 동의함: [도착] 누를 때 폰 위치를 한 번 받아 보낸다 (place-check.ts) */
   checkPlace?: boolean;
   /** 도착 위치 확인 켜짐인데 아직 동의 안 함: 위치정보 수집 동의 확인 화면 */
@@ -475,7 +478,8 @@ export function DriverScreen({
     if (needPhoto(s)) return setAskPhoto({ seq: s.seq, apt: s.apt, arrive: false, after: () => leave(s, next) });
     void press("leave", s.seq);
     if (next) openTmap(pointOf(next), next.apt);
-    else openTmap(depot, depot.name);
+    // 마지막 운행의 마지막 곳: 퇴근이라 길 안내를 열지 않는다
+    else if (!lastTrip) openTmap(depot, depot.name);
   }
 
   async function copyAddr(s: DriverStopView) {
@@ -530,7 +534,7 @@ export function DriverScreen({
         <p className="mt-1 text-[14px] opacity-80">
           {view.departedAt ? `출발 ${t(view.departedAt)}` : `배송지 ${view.stops.length}곳 · 출발 예정 ${t(view.plannedStart)}`}
           {/* 다음 운행이 있을 때만 창고 복귀 (마지막 운행 뒤에는 바로 퇴근) */}
-          {trip && trip.n < trip.total && ` · 창고 복귀 예정 ${t(view.returnAt)}`}
+          {!lastTrip && ` · 창고 복귀 예정 ${t(view.returnAt)}`}
         </p>
         {dayPlan.length > 0 && (
           <button type="button" className="mt-1.5 cursor-pointer rounded-md bg-white/15 px-2.5 py-1 text-[15px] font-bold" onClick={() => setShowDay(true)}>
@@ -981,7 +985,7 @@ export function DriverScreen({
                       </button>
                     </div>
                     <button type="button" disabled={busy} className={`${bigBtn} col-span-2 bg-[#16a34a] text-[18px] text-white`} onClick={() => leave(s, pendingAfter(i))}>
-                      {pendingAfter(i) ? "출발 · 다음 곳 안내" : "출발 · 창고로"}
+                      {pendingAfter(i) ? "출발 · 다음 곳 안내" : lastTrip ? "하차 완료 · 퇴근" : "출발 · 창고로"}
                     </button>
                     </>
                   )}
