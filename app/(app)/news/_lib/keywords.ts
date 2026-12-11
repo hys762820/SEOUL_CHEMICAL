@@ -215,7 +215,7 @@ export const PRODUCTS: Product[] = [
     en: "caustic soda",
     enabled: true,
     enTerms: ["caustic soda", "sodium hydroxide"],
-    koQueries: ["가성소다"],
+    koQueries: ["가성소다", "수산화나트륨"], // 2026-12-11: 30일 동안 국내 기사 0건이라 화학 이름도 검색
     koTitleWords: ["가성소다", "수산화나트륨"],
   },
   {

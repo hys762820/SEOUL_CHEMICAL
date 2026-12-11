@@ -48,7 +48,7 @@ export function overallState(status: CollectionStatus[]): CollectionStatus["stat
 
 const OVERALL_LABEL: Record<CollectionStatus["state"], string> = {
   ok: "수집 정상",
-  partial: "일부 출처 수집 실패",
+  partial: "일부 기사만 받음", // 2026-12-11: "실패"라는 말이 불안하게 보였다. 받은 기사는 정상이고 나머지는 다음 수집 때 받는다
   failed: "수집 실패",
   never: "아직 수집 전",
   sample: "샘플 기사",
@@ -78,6 +78,9 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
       <span className={`inline-block size-2 rounded-full ${style.dot}`} aria-hidden="true" />
       {OVERALL_LABEL[state]}
       {latest && <span className="text-faint">· {shortSeoulDateTime(latest)}</span>}
+      {/* 할 일을 마우스를 올리지 않아도 보이게 (휴대폰에서는 마우스 설명이 안 보인다, 2026-12-11) */}
+      {state === "partial" && <span className="font-normal text-faint">· 나머지는 다음 수집 때 받아요</span>}
+      {state === "failed" && <span className="font-normal text-faint">· 다음 수집 때 다시 시도해요</span>}
       <span className="sr-only">. {detail}</span>
     </span>
   );

@@ -27,6 +27,7 @@ import {
   keepTradeArticle,
   matchesDomesticCategory,
   isNotNews,
+  isUnreadable,
   fetchDomestic,
   fetchDomesticFromFinlight,
   fetchDomesticFromNewsData,
@@ -135,6 +136,8 @@ const byNewest = (a: NewsArticle, b: NewsArticle) => b.publishedAt.localeCompare
 
 /** 공통 제외어가 제목에 들어 있는지. 국내는 그대로, 해외는 소문자로 비교한다. KOTRA 는 제외어가 없다. */
 function hasExcludedWord(a: NewsArticle, rules: NewsRules): boolean {
+  // 열어도 읽을 수 없는 글(비밀번호 글, 투자 설명회 녹취)은 어느 출처든 뺀다 (2026-12-11)
+  if (isUnreadable(a.title, a.url)) return true;
   // 국내: 제외어, 그리고 칼럼·주식 기사·빼기로 한 언론사 (이 규칙이 생기기 전에 저장된 기사도 화면에서 뺀다)
   if (a.source === "naver" || (a.source === "gov" && !a.country) || a.source === "finlight" || a.topic === KO_TOPIC) {
     return rules.domesticExclude.some((w) => a.title.includes(w)) || isDomesticNotNews(a.title, a.press);

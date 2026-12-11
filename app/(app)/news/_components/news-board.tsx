@@ -83,7 +83,7 @@ function SourcesFooter() {
   );
 }
 import { hasProductWord, productsByHs, type ProductFilter } from "../_lib/product-filter";
-import { BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOverseas, type Placed, type Region, type SectionKey } from "../_lib/board-sections";
+import { BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOverseas, type Placed, type Region, type SectionKey, REGION_LABEL, isAntiDumping } from "../_lib/board-sections";
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, shortSeoulDate, shortSeoulDateTime, similarGroupIds } from "../_lib/text";
 import { pageWindow } from "../_lib/paging";
 
@@ -376,8 +376,8 @@ export function NewsBoard({
         {/* 품목·지역 거르기 (2026-12-10, 2026-12-11 검색 줄로 합침): 품목은 모든 기사 탭에, 지역은 관세·규제·시장·수급·물류 탭에 */}
         {(isSection || tab === "kotra") && <ProductSelect filters={productFilters} value={product} onChange={setProduct} />}
         {isSection && (
-          <div role="group" aria-label="지역" className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[13.5px] font-semibold text-muted">지역</span>
+          <div role="group" aria-label="언론" className="flex flex-wrap items-center gap-1">
+            <span className="mr-1 text-[13.5px] font-semibold text-muted">언론</span>
             {[ALL, ...REGIONS].map((r) => (
               <button
                 key={r}
@@ -388,7 +388,7 @@ export function NewsBoard({
                   region === r ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
                 }`}
               >
-                {r}
+                {r === ALL ? r : (REGION_LABEL[r] ?? r)}
               </button>
             ))}
           </div>
@@ -633,13 +633,18 @@ function SectionView({
 }) {
   const [button, setButton] = useState(ALL);
   const def = SECTIONS[section];
-  const of = (name: string) => uniqueByUrl(entries.filter((e) => e.p.button === name).map((e) => e.a));
+  const of = (name: string) => uniqueByUrl(entries.filter((e) => e.p.button === name || !!e.p.also?.includes(name)).map((e) => e.a));
   const all = uniqueByUrl(entries.map((e) => e.a));
   const chips: [string, number][] = def.buttons.map((b) => [b.name, of(b.name).length]);
   // 회사 품목·화학 관련 기사를 먼저, 같은 무리 안에서는 최신순 그대로 (2026-12-11: 관세·규제 1쪽이 일반 관세 뉴스로만 찼다.
   // KOTRA 탭과 같은 기준 isRelated. 관련이 적은 기사도 지우지 않고 뒤로 보낸다)
   const related = (a: NewsArticle) => isRelated(a, productWords);
-  const shown = [...(button === ALL ? all : of(button))].sort((x, y) => Number(!related(x)) - Number(!related(y)));
+  // 관세·규제 탭은 반덤핑·상계관세 판정을 맨 앞에 (2026-12-11 직원 입장 점검: 진짜 반덤핑 기사가 일반 관세 정치 기사 뒤에 묻혔다)
+  // 그다음 제목에 회사 품목 이름이 있는 기사, 화학·원료 일반 말이 있는 기사, 나머지 순
+  const isProduct = (a: NewsArticle) => hasProductWord(a, productWords);
+  const rank = (a: NewsArticle) => (section === "rules" && isAntiDumping(a) ? 0 : isProduct(a) ? 1 : related(a) ? 2 : 3);
+  const mark = (a: NewsArticle): Mark => (isProduct(a) ? "product" : related(a) ? "related" : undefined);
+  const shown = [...(button === ALL ? all : of(button))].sort((x, y) => rank(x) - rank(y));
   const help = Object.fromEntries(def.buttons.map((b) => [b.name, b.help]));
   const what = [product === ALL ? "" : product, region === ALL ? "" : region, button === ALL ? def.label : button].filter(Boolean).join(" ");
   return (
@@ -652,7 +657,9 @@ function SectionView({
       count={shown.length}
       chips={
         <div className="grid gap-2">
-          <p className="text-[13.5px] text-muted">{def.about} · 회사 품목·화학 관련 기사를 먼저 보여 줘요</p>
+          <p className="text-[13.5px] text-muted">
+            {def.about} · {section === "rules" ? "반덤핑 판정 → 회사 품목 → 화학 관련 → 나머지 순" : "회사 품목 → 화학 관련 → 나머지 순"}(무리 안에서는 최신순)
+          </p>
           {def.buttons.length > 0 && <ChipRow chips={chips} total={all.length} value={button} onChange={setButton} help={help} />}
         </div>
       }
@@ -660,9 +667,9 @@ function SectionView({
       wide
     >
       {shown.length === 0 ? (
-        <EmptyNote text={text} what={`${what} 기사가`} hint={product === ALL && region === ALL ? undefined : "위 '품목'·'지역'을 '전체'로 바꾸면 다른 소식도 볼 수 있습니다."} />
+        <EmptyNote text={text} what={`${what} 기사가`} hint={product === ALL && region === ALL ? undefined : "위 '품목'·'언론'을 '전체'로 바꾸면 다른 소식도 볼 수 있습니다."} />
       ) : (
-        <MoreList items={shown} pageSize={WIDE_PAGE_SIZE} render={(a) => <PlacedItem key={a.url} a={a} p={placeOf.get(a)} showButton={button === ALL} />} />
+        <MoreList items={shown} pageSize={WIDE_PAGE_SIZE} render={(a) => <PlacedItem key={a.url} a={a} p={placeOf.get(a)} showButton={button === ALL} mark={mark(a)} />} />
       )}
     </NewsCard>
   );
@@ -677,19 +684,34 @@ const REGION_TAG: Record<string, string> = {
 };
 
 function RegionTag({ name }: { name: string }) {
-  return <span className={`rounded px-1.5 py-px text-[12px] font-bold ${REGION_TAG[name] ?? ""}`}>{name}</span>;
+  return <span className={`rounded px-1.5 py-px text-[12px] font-bold ${REGION_TAG[name] ?? ""}`}>{REGION_LABEL[name] ?? name}</span>;
+}
+
+/** 회사 품목·화학 관련 기사 표시 (관세·규제·시장·수급·물류·KOTRA 탭 공통) */
+function CompanyBadge({ label = "회사 품목" }: { label?: string }) {
+  return <span className="rounded bg-[#1f7a43] px-1.5 py-px text-[12px] font-bold text-white">{label}</span>;
+}
+
+/** 화학·원료 일반 말이 있는 기사 표시 (회사 품목보다 한 단계 약함) */
+function OutlineBadge({ label }: { label: string }) {
+  return <span className="rounded border border-[#1f7a43] px-1.5 text-[12px] font-bold text-[#1f7a43]">{label}</span>;
 }
 
 /**
  * 탭 목록의 기사 한 건. 앞에 지역 꼬리표(국내·해외·중국 원문·KOTRA)를 붙인다.
  * 국내 기사는 제목·언론사·날짜만(예전 국내 칸과 같게), 해외·중국 기사는 한국어 번역 제목을 크게, 원문은 아래(중국) 또는 마우스를 올리면(영어).
  */
-function PlacedItem({ a, p, showButton }: { a: NewsArticle; p?: Placed; showButton: boolean }) {
+type Mark = "product" | "related" | undefined;
+
+function PlacedItem({ a, p, showButton, mark }: { a: NewsArticle; p?: Placed; showButton: boolean; mark?: Mark }) {
   const regionName = a.source === "kotra" ? "KOTRA" : (p?.region ?? "");
   const domestic = p?.region === "국내";
   const productTag = p?.button === BTN_PRODUCT ? (domestic ? a.category : a.product) : undefined;
   const tags = (
     <>
+      {/* 목록 앞쪽에 모인 회사 관련 기사는 초록 표시로 구분한다 (2026-12-11: 날짜순이 아닌 이유가 화면에서 보이게) */}
+      {mark === "product" && <CompanyBadge label="회사 품목" />}
+      {mark === "related" && <OutlineBadge label="화학 관련" />}
       {regionName && <RegionTag name={regionName} />}
       {a.source === "gov" ? (
         <GovBadge label={a.country ? `${a.country} 정부 발표` : "정부 발표"} />
@@ -787,7 +809,7 @@ function KotraCard({
       tag="KOTRA"
       tagClass="bg-[#eaf5ee] text-[#1f7a43]"
       title="KOTRA 소식"
-      sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 회사 품목·화학 관련 기사를 먼저 보여 줌${savedNote(result)}`}
+      sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 위에는 '회사 품목'(제목에 회사 품목)과 '화학 분야'(KOTRA가 화학으로 분류) 기사, 나머지는 접어 둠${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
       // 칸 숫자도 탭 숫자처럼 지금 보이는 기사 수 (접혀 있으면 회사 관련 기사만, 펼치면 전체)
       count={result.ok ? visible.length : undefined}
@@ -830,8 +852,8 @@ function KotraCard({
               className="w-full cursor-pointer rounded-lg border border-line bg-canvas py-2.5 text-[14px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
             >
               {showUnrelated
-                ? `회사와 관련이 적은 기사 ${unrelatedCount}건 접기 ▲`
-                : `회사와 관련이 적은 기사 ${unrelatedCount}건 더 보기 ▼`}
+                ? `회사 품목·화학 분야가 아닌 기사 ${unrelatedCount}건 접기 ▲`
+                : `회사 품목·화학 분야가 아닌 기사 ${unrelatedCount}건 더 보기 ▼`}
             </button>
           </li>
           </ul>
@@ -848,8 +870,13 @@ function KotraCard({
                 {isBreaking(a) && <BreakingBadge />}
                 {/* 초록 "회사 관련"은 제목에 회사 품목·관련 말이 있을 때만. KOTRA 산업 분류가 "화학"이기만 한 기사
                     (바이오플라스틱, 스티렌 등)는 위로 올리기만 하고 표시는 붙이지 않는다 (2026-12-04 직원 입장 점검) */}
-                {isRelated(a, productWords) && (
-                  <span className="rounded bg-[#1f7a43] px-1.5 py-px text-[12px] font-bold text-white">회사 관련</span>
+                {/* 2026-12-11: 위쪽에 보이는 기사 두 종류를 모두 표시한다. 예전엔 '화학 분야' 기사에 표시가 없어 접힌 기사와 구분이 안 됐다 */}
+                {isRelated(a, productWords) ? (
+                  <CompanyBadge label="회사 품목" />
+                ) : related(a) ? (
+                  <OutlineBadge label="화학 분야" />
+                ) : (
+                  showUnrelated && <span className="rounded bg-canvas px-1.5 py-px text-[12px] font-semibold text-faint">관련 적음</span>
                 )}
                 <Tag>{a.country}</Tag>
                 {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
@@ -868,8 +895,8 @@ function KotraCard({
               className="w-full cursor-pointer rounded-lg border border-line bg-canvas py-2.5 text-[14px] font-semibold text-muted hover:border-brand-navy hover:text-brand-navy focus-visible:outline-2 focus-visible:outline-brand-sky"
             >
               {showUnrelated
-                ? `회사와 관련이 적은 기사 ${unrelatedCount}건 접기 ▲`
-                : `회사와 관련이 적은 기사 ${unrelatedCount}건 더 보기 ▼`}
+                ? `회사 품목·화학 분야가 아닌 기사 ${unrelatedCount}건 접기 ▲`
+                : `회사 품목·화학 분야가 아닌 기사 ${unrelatedCount}건 더 보기 ▼`}
             </button>
           </li>
             )
@@ -889,7 +916,7 @@ function KotraCard({
  * 15건 → 4건으로 줄였다. 두 줄로 놓이는 넓은 칸은 6건(3줄 × 2, WIDE_PAGE_SIZE. 4건이면 2줄만 보여 휑했다).
  */
 const PAGE_SIZE = 4;
-const WIDE_PAGE_SIZE = 6;
+const WIDE_PAGE_SIZE = 15; // 2026-12-11: 6건이면 시장·수급이 17쪽이라 15건으로
 
 /**
  * 기사 목록을 4건씩 쪽으로 나눠 보여 준다 (아래에 "‹ 1 2 3 ›" 쪽 번호).
