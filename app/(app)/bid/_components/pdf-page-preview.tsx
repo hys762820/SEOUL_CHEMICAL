@@ -8,7 +8,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
  * 그림은 브라우저에서 PDF를 받아 그린다(unpdf). 서버에는 그림 그리는 도구가 없어도 된다.
  * 큰 그림에서 ←·→ 로 쪽을 넘기고, Esc나 바깥을 누르면 닫는다.
  * 빨리 보이게 하려고 작은 그림은 작게(SMALL_WIDTH) 먼저 그리고, 큰 그림(BIG_WIDTH)은 그 뒤에 그려 둔다.
- * 그리는 차례: 지금 크게 보는 쪽 → 작은 그림 → (전체를 열었으면) 모든 쪽의 작은 그림 → 작은 그림 쪽의 큰 그림 → 나머지 쪽의 큰 그림.
+ * 그리는 차례: 지금 크게 보는 쪽 → 작은 그림 → (창이 열려 있으면) 넘겨 볼 모든 쪽의 작은 그림 → 앞뒤 쪽의 큰 그림 → 작은 그림 쪽의 큰 그림.
+ * 큰 그림은 지금 보는 쪽과 그 앞뒤만 그린다. 긴 PDF의 모든 쪽을 크게 그려 두면 무겁기 때문이다. 창을 닫으면 작은 그림 그리기도 멈춘다.
+ * 한 쪽을 못 그려도 그 쪽만 건너뛰고 나머지는 계속 그린다. PDF를 받지 못했을 때만 전체를 실패로 본다.
  * 크게 띄운 창 왼쪽에는 넘겨 볼 모든 쪽의 작은 그림을 세로로 늘어놓아, 눌러서 그 쪽으로 바로 간다.
  * 큰 그림이 아직 없으면 작은 그림을 늘려 먼저 보여 준다.
  */
@@ -40,6 +42,8 @@ export function PdfPagePreview({
 }) {
   // 그린 그림('쪽:크기' → data URL). 화면은 이 값을, 그리는 차례는 아래 drawn(같은 내용)을 본다.
   const [images, setImages] = useState<Record<string, string>>({});
+  // 그리지 못한 그림('쪽:크기')
+  const [broken, setBroken] = useState<Record<string, true>>({});
   const [failed, setFailed] = useState(false);
   const [pageCount, setPageCount] = useState<number | null>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
@@ -53,6 +57,7 @@ export function PdfPagePreview({
   const thumbPages = useRef<number[]>([]);
   const fullPages = useRef<number[]>([]);
   const first = useRef<number | null>(null);
+  const near = useRef<number[]>([]);
   const running = useRef(false);
   const alive = useRef(true);
   const doc = useRef<Promise<Doc> | null>(null);
@@ -80,16 +85,20 @@ export function PdfPagePreview({
           ...(first.current !== null ? [[first.current, "big"] as [number, Size]] : []),
           ...thumbPages.current.map((page): [number, Size] => [page, "small"]),
           ...fullPages.current.map((page): [number, Size] => [page, "small"]),
+          ...near.current.map((page): [number, Size] => [page, "big"]),
           ...thumbPages.current.map((page): [number, Size] => [page, "big"]),
-          ...fullPages.current.map((page): [number, Size] => [page, "big"]),
         ];
         const next = order.find(([page, size]) => page >= 1 && page <= pdf.numPages && !drawn.current.has(keyOf(page, size)));
         if (!next) break;
         const [page, size] = next;
         const key = keyOf(page, size);
-        const image = await renderPageAsImage(pdf, page, { width: size === "small" ? SMALL_WIDTH : BIG_WIDTH, format: "jpeg", quality: 0.85, toDataURL: true });
         drawn.current.add(key);
-        if (alive.current) setImages((old) => ({ ...old, [key]: image }));
+        try {
+          const image = await renderPageAsImage(pdf, page, { width: size === "small" ? SMALL_WIDTH : BIG_WIDTH, format: "jpeg", quality: 0.85, toDataURL: true });
+          if (alive.current) setImages((old) => ({ ...old, [key]: image }));
+        } catch {
+          if (alive.current) setBroken((old) => ({ ...old, [key]: true }));
+        }
       }
     } catch {
       if (alive.current) setFailed(true);
@@ -115,18 +124,22 @@ export function PdfPagePreview({
     else if (!dialog.current?.open) dialog.current?.showModal();
   }, [viewer]);
 
-  // 지금 보는 쪽을 먼저 그리고, 왼쪽 쪽 목록에서 그 쪽이 보이게 굴린다.
+  // 지금 보는 쪽과 그 앞뒤를 먼저 그리고, 왼쪽 쪽 목록에서 그 쪽이 보이게 굴린다. 창을 닫으면 넘겨 볼 쪽 그리기를 멈춘다.
   const current = viewer ? viewer.pages[viewer.index] : null;
+  const prevPage = viewer && viewer.index > 0 ? viewer.pages[viewer.index - 1] : null;
+  const nextPage = viewer && viewer.index < viewer.pages.length - 1 ? viewer.pages[viewer.index + 1] : null;
   useEffect(() => {
     first.current = current;
-    if (current !== null) void pump();
+    near.current = [nextPage, prevPage].filter((page): page is number => page !== null);
+    if (current === null) fullPages.current = [];
+    else void pump();
     strip.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
-  }, [current, pump]);
+  }, [current, prevPage, nextPage, pump]);
 
   const small = (page: number) => images[keyOf(page, "small")];
   const big = (page: number) => images[keyOf(page, "big")];
   const thumbs = pages.filter((page) => small(page));
-  const thumbsDone = pageCount !== null && pages.every((page) => page > pageCount || small(page));
+  const thumbsDone = pageCount !== null && pages.every((page) => page > pageCount || small(page) || broken[keyOf(page, "small")]);
 
   const openThumb = (page: number) => {
     setZoom(false);
@@ -137,7 +150,7 @@ export function PdfPagePreview({
     try {
       const pdf = await loadDoc();
       const all = Array.from({ length: pdf.numPages }, (_, i) => i + 1);
-      // 지금 보는 쪽 다음으로 작은 그림을 마치고, 나머지 쪽의 큰 그림을 앞에서부터 모두 그린다.
+      // 지금 보는 쪽 다음으로 왼쪽 쪽 목록의 작은 그림을 앞에서부터 그리고, 그 뒤에 앞뒤 쪽의 큰 그림을 그린다.
       fullPages.current = all;
       setViewer({ pages: all, index: 0, full: true });
       void pump();
@@ -156,7 +169,9 @@ export function PdfPagePreview({
 
   const shownBig = current === null ? undefined : big(current);
   const shownSrc = current === null ? undefined : (shownBig ?? small(current));
-  const allDrawn = viewer?.full ? viewer.pages.filter((page) => big(page)).length : 0;
+  const shownBroken = current !== null && !shownSrc && Boolean(broken[keyOf(current, "big")]);
+  // 왼쪽 쪽 목록의 작은 그림을 몇 쪽까지 그렸는지(못 그린 쪽도 끝난 것으로 센다)
+  const allDrawn = viewer?.full ? viewer.pages.filter((page) => small(page) || broken[keyOf(page, "small")]).length : 0;
   const pageLink = `${src}${current ? `#page=${current}` : ""}`;
 
   return (
@@ -224,7 +239,7 @@ export function PdfPagePreview({
                 {fileName} · {current}쪽{viewer.pages.length > 1 ? ` (${viewer.index + 1}/${viewer.pages.length})` : ""}
                 <span className="ml-2 font-normal text-white/70">
                   {shownSrc && !shownBig ? "선명하게 그리는 중 · " : ""}
-                  {viewer.full && allDrawn < viewer.pages.length ? `모든 쪽 그리는 중 ${allDrawn}/${viewer.pages.length} · ` : ""}
+                  {viewer.full && allDrawn < viewer.pages.length ? `쪽 목록 그리는 중 ${allDrawn}/${viewer.pages.length} · ` : ""}
                   그림을 누르면 {zoom ? "화면에 맞춥니다" : "더 크게 봅니다"}
                 </span>
               </span>
@@ -287,6 +302,13 @@ export function PdfPagePreview({
                   // 큰 그림이 오기 전 작은 그림은 화면 높이에 맞춰 늘려 보여 준다.
                   className={`block bg-white shadow-2xl ${zoom ? "w-[min(calc(94vw-116px),1200px)] max-w-none cursor-zoom-out" : `${shownBig ? "" : "h-[calc(100vh-80px)] "}max-h-[calc(100vh-80px)] w-auto max-w-full cursor-zoom-in`}`}
                 />
+              ) : shownBroken ? (
+                <div className="flex h-[min(70vh,800px)] w-[min(70vw,560px)] flex-col items-center justify-center gap-2 rounded bg-white text-body text-muted">
+                  {current}쪽을 그리지 못했습니다.
+                  <a href={pageLink} target="_blank" rel="noreferrer" className="font-bold text-brand-navy underline">
+                    PDF를 새 창으로 열기 ↗
+                  </a>
+                </div>
               ) : (
                 <div className="flex h-[min(70vh,800px)] w-[min(70vw,560px)] items-center justify-center rounded bg-white text-body text-muted">{current}쪽을 그리는 중…</div>
               )}
