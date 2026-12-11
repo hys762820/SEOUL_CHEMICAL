@@ -16,14 +16,14 @@ import type { ViewState } from "./view";
 
 /** 품목 칸(2026-12-03: 번호 없이, 제목과 같은 크기로 굵게 — 줄에서 가장 먼저 눈에 들어오게). 바탕색 없음. 휴대폰 폭은 제목 위 한 줄 */
 export function ItemCell({ children }: { children: ReactNode }) {
-  return <div className={`${LIST_CELL} min-w-0 text-[15px] leading-snug font-bold break-words text-brand-navy`}>{children}</div>;
+  return <div className={`${LIST_CELL} min-w-0 text-body leading-snug font-bold break-words text-brand-navy`}>{children}</div>;
 }
 
 /** 법령·규제 구분은 배경 없이 보조 글자로 표시한다. */
 export function KindBadge({ law }: { law: boolean }) {
   return (
     <span
-      className="mr-2 inline-block text-[12px] font-normal whitespace-nowrap text-muted"
+      className="mr-2 inline-block text-sub font-normal whitespace-nowrap text-muted"
     >
       {law ? "법령" : "규제"}
     </span>
@@ -38,7 +38,7 @@ export function SourceLink({ href, label }: { href: string; label: string }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
-      className="ml-3 align-baseline text-[12.5px] font-normal whitespace-nowrap text-brand-sky hover:underline"
+      className="ml-3 align-baseline text-body font-normal whitespace-nowrap text-brand-sky hover:underline"
     >
       {label} ↗
     </a>
@@ -47,7 +47,7 @@ export function SourceLink({ href, label }: { href: string; label: string }) {
 
 /** 제목 줄 앞 구분 글자(해외 규제 발행국): 작고 진한 남색 */
 export function KindWord({ children }: { children: ReactNode }) {
-  return <span className="mr-2.5 align-baseline text-[12px] font-semibold text-brand-navy">{children}</span>;
+  return <span className="mr-2.5 align-baseline text-body font-semibold text-brand-navy">{children}</span>;
 }
 
 export function ItemLead({ items, all = false, view }: { items: { no: number; nameKo: string }[]; all?: boolean; view: ViewState }) {
@@ -134,7 +134,7 @@ function ItemMoreTip({ count, names }: { count: number; names: string[] }) {
         <span
           id={id}
           role="tooltip"
-          className={`absolute z-20 block w-max max-w-[220px] ${popPosition(pop.side)} rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-[12px] leading-snug font-normal break-keep text-ink shadow-md`}
+          className={`absolute z-20 block w-max max-w-[220px] ${popPosition(pop.side)} rounded-lg border border-line bg-white px-2.5 py-1.5 text-left text-body leading-snug font-normal break-keep text-ink shadow-md`}
         >
           {text}
         </span>
@@ -148,9 +148,9 @@ export function DateCell({ main, badge, sub }: { main: ReactNode; badge?: ReactN
     <div className="flex flex-col items-start gap-1 tabular-nums md:items-end md:text-right">
       <div className="flex max-w-full items-center gap-x-2 md:justify-end">
         {badge}
-        <span className="text-[14px] font-normal whitespace-nowrap text-ink">{main}</span>
+        <span className="text-body font-normal whitespace-nowrap text-ink">{main}</span>
       </div>
-      {sub && <span className="text-[12.5px] whitespace-nowrap text-ink">{sub}</span>}
+      {sub && <span className="text-body whitespace-nowrap text-ink">{sub}</span>}
     </div>
   );
 }
@@ -159,7 +159,7 @@ export function Meta({ parts, className = "" }: { parts: ReactNode[]; className?
   const shown = parts.filter((p) => p !== null && p !== undefined && p !== false && p !== "");
   if (shown.length === 0) return null;
   return (
-    <p className={`mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[12.5px] text-ink tabular-nums ${className}`}>
+    <p className={`mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-body text-ink tabular-nums ${className}`}>
       {shown.map((m, i) => (
         <span key={i} className="inline-flex items-center gap-1.5">
           {i > 0 && <span aria-hidden="true">·</span>}

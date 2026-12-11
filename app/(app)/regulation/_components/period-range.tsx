@@ -36,7 +36,7 @@ export function RangeForm({ view, onDone, className = "", id }: { view: ViewStat
   }
 
   return (
-    <form id={id} role="group" aria-label="기간 설정" onSubmit={apply} noValidate className={`text-[12.5px] font-normal text-ink ${className}`}>
+    <form id={id} role="group" aria-label="기간 설정" onSubmit={apply} noValidate className={`text-body font-normal text-ink ${className}`}>
       <label className="mb-2 flex items-center justify-between gap-2">
         <span className="text-ink">시작일</span>
         <input
@@ -61,14 +61,14 @@ export function RangeForm({ view, onDone, className = "", id }: { view: ViewStat
           className="w-[150px] rounded-md border border-line px-2 py-1"
         />
       </label>
-      <p className="mb-2 text-[11.5px] text-ink">종료일을 비우면 오늘까지, 시작일을 비우면 처음부터</p>
+      <p className="mb-2 text-sub text-ink">종료일을 비우면 오늘까지, 시작일을 비우면 처음부터</p>
       {badRange && (
-        <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
+        <p role="alert" className="mb-2 text-sub font-semibold text-brand-navy">
           2000년부터 2099년 사이 날짜를 넣어 주세요.
         </p>
       )}
       {reversed && (
-        <p role="alert" className="mb-2 text-[11.5px] font-semibold text-brand-navy">
+        <p role="alert" className="mb-2 text-sub font-semibold text-brand-navy">
           시작일이 종료일보다 늦습니다. 날짜를 고쳐 주세요.
         </p>
       )}
@@ -134,7 +134,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
           aria-label={`기간 풀기(최근 ${LIST_DEFAULT_PERIOD}일)`}
           title={`기간 풀기(최근 ${LIST_DEFAULT_PERIOD}일)`}
           onClick={() => router.push(viewHref(view, { period: LIST_DEFAULT_PERIOD, from: null, to: null }))}
-          className="rounded-r-md border-l border-white/30 bg-brand-navy px-1.5 py-1 text-[11px] text-white hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className="rounded-r-md border-l border-white/30 bg-brand-navy px-1.5 py-1 text-tag text-white hover:bg-brand-navy-hover focus-visible:outline-2 focus-visible:outline-brand-sky"
         >
           ✕
         </button>
@@ -149,7 +149,7 @@ export function PeriodRange({ view }: { view: ViewState }) {
               setOpen(false);
               router.push(viewHref(view, { period: "all", from: null, to: null }));
             }}
-            className={`mb-3 block w-full rounded-md px-2 py-1.5 text-left text-[13px] text-ink hover:bg-canvas ${isAll ? "font-bold" : "font-semibold"}`}
+            className={`mb-3 block w-full rounded-md px-2 py-1.5 text-left text-body text-ink hover:bg-canvas ${isAll ? "font-bold" : "font-semibold"}`}
           >
             {isAll ? "✓ " : ""}전체 기간
           </button>

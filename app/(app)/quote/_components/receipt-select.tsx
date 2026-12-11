@@ -227,7 +227,7 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
   // 세 가지 내보내기를 한눈에 나누어 보이게: 칸마다 테두리 · 색 아이콘 · 설명 · 건수(2026-12-10 담당자 요청)
   const card = "flex w-full items-center gap-3 rounded-lg border border-line bg-white p-3 text-left transition-colors";
   const clickable = "cursor-pointer hover:border-brand-navy hover:bg-[#f6f9fd] focus-visible:outline-2 focus-visible:outline-brand-sky";
-  const dateClass = "h-9 min-w-0 flex-1 rounded-lg border border-line bg-white pl-2.5 pr-1.5 text-[13px] text-ink focus-within:border-brand-navy";
+  const dateClass = "h-9 min-w-0 flex-1 rounded-lg border border-line bg-white pl-2.5 pr-1.5 text-body text-ink focus-within:border-brand-navy";
   const range = quickRanges();
 
   return (
@@ -239,9 +239,9 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
         <div
           role="dialog"
           aria-label="내보내기"
-          className="absolute top-full right-0 z-30 mt-1 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-white p-2.5 text-[13px] shadow-[0_8px_24px_rgba(20,40,80,0.16)]"
+          className="absolute top-full right-0 z-30 mt-1 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl border border-line bg-white p-2.5 text-body shadow-[0_8px_24px_rgba(20,40,80,0.16)]"
         >
-          <p className="px-1 pb-2 text-[12px] font-semibold text-faint">내보낼 범위 · 엑셀(.xlsx)</p>
+          <p className="px-1 pb-2 text-sub font-semibold text-faint">내보낼 범위 · 엑셀(.xlsx)</p>
           <div className="grid gap-2">
             <button type="button" className={`${card} ${clickable}`} onClick={() => download(query)}>
               <OptionIcon tone="navy">
@@ -249,7 +249,7 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
               </OptionIcon>
               <span className="min-w-0 flex-1">
                 <strong className="block text-ink">검색 결과 전체</strong>
-                <span className="block text-[12px] text-muted">지금 화면의 검색 · 필터 조건 그대로</span>
+                <span className="block text-sub text-muted">지금 화면의 검색 · 필터 조건 그대로</span>
               </span>
               <Count n={found} />
             </button>
@@ -266,7 +266,7 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
               </OptionIcon>
               <span className="min-w-0 flex-1">
                 <strong className="block text-ink">고른 이력만</strong>
-                <span className="block text-[12px] text-muted">{count === 0 ? "목록에서 '선택'으로 먼저 고르세요" : "목록에서 체크한 접수만"}</span>
+                <span className="block text-sub text-muted">{count === 0 ? "목록에서 '선택'으로 먼저 고르세요" : "목록에서 체크한 접수만"}</span>
               </span>
               <Count n={count} />
             </button>
@@ -279,7 +279,7 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
                 </OptionIcon>
                 <span className="min-w-0 flex-1">
                   <strong className="block text-ink">기간 지정</strong>
-                  <span className="block text-[12px] text-muted">접수일 기준</span>
+                  <span className="block text-sub text-muted">접수일 기준</span>
                 </span>
               </div>
               <div className="flex flex-wrap gap-1">
@@ -288,7 +288,7 @@ export function ExportMenu({ query, found }: { query: string; found: number }) {
                     key={r.label}
                     type="button"
                     aria-pressed={from === r.from && to === r.to}
-                    className={`h-7 cursor-pointer rounded-full border px-2.5 text-[12px] font-semibold ${
+                    className={`h-7 cursor-pointer rounded-full border px-2.5 text-body font-semibold ${
                       from === r.from && to === r.to ? "border-brand-navy bg-brand-sky-pale text-brand-navy" : "border-line text-muted hover:border-brand-navy hover:text-brand-navy"
                     }`}
                     onClick={() => {
@@ -343,7 +343,7 @@ function OptionIcon({ tone, children }: { tone: keyof typeof TONES; children: Re
 
 /** 칸 오른쪽 건수 */
 function Count({ n }: { n: number }) {
-  return <span className="flex-none rounded-full bg-[#f1f4f9] px-2.5 py-1 text-[12px] font-bold text-ink tabular-nums">{n.toLocaleString("ko-KR")}건</span>;
+  return <span className="flex-none rounded-full bg-[#f1f4f9] px-2.5 py-1 text-body font-bold text-ink tabular-nums">{n.toLocaleString("ko-KR")}건</span>;
 }
 
 /** 기간 빠른 선택: 이번 달 · 지난달 · 올해 · 지난해(서울 날짜 기준) */

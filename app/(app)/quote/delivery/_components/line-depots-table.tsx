@@ -71,19 +71,19 @@ export function LineDepotsTable({
   if (compact && !open && depots.length > 0 && all.length > 0 && !missing.length) return null;
 
   return (
-    <section id="line-depots" className={`scroll-mt-24 rounded-xl border bg-white px-5 py-[18px] ${missing.length && depots.length ? "border-[#f5c76a]" : "border-line"}`}>
+    <section id="line-depots" className={`scroll-mt-24 rounded-card shadow-card border bg-white px-5 py-[18px] ${missing.length && depots.length ? "border-[#f5c76a]" : "border-line"}`}>
       <h2 className={sectionTitle}>출고 창고</h2>
 
       {/* 한 줄: 왼쪽 상태 · 오른쪽 '창고 추가·수정은 창고 관리' (기사님 칸의 '기사 관리 ↗'와 같은 모양. 새 탭이 아니라 창이라 ↗ 없음) */}
-      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+      <div className="flex flex-wrap items-center gap-2 text-body">
         {!depots.length ? (
-          <b className="text-[13.5px] text-[#b54708]">등록한 창고가 없어요. 창고 관리에서 창고를 먼저 넣어야 배차를 짤 수 있어요.</b>
+          <b className="text-body text-[#b54708]">등록한 창고가 없어요. 창고 관리에서 창고를 먼저 넣어야 배차를 짤 수 있어요.</b>
         ) : !all.length ? (
           <span className="text-muted">이 날짜에 배달할 곳이 없어요.</span>
         ) : (
           <>
             {!missing.length && <b className="text-[#1e7a3c]">모두 고름</b>}
-            {autoN > 0 && <span className="rounded bg-[#fff4db] px-1.5 py-0.5 text-[12px] font-semibold text-[#8a5a00]">지난번 창고로 채운 것 {autoN}건 — 맞는지 확인해 주세요</span>}
+            {autoN > 0 && <span className="rounded bg-[#fff4db] px-1.5 py-0.5 text-body font-semibold text-[#8a5a00]">지난번 창고로 채운 것 {autoN}건 — 맞는지 확인해 주세요</span>}
             {summary}
           </>
         )}
@@ -95,9 +95,9 @@ export function LineDepotsTable({
       {depots.length > 0 && all.length > 0 && (
         <>
           {(
-            <table className="mt-3 w-auto min-w-[60%] border-collapse text-[13px]">
+            <table className="mt-3 w-auto min-w-[60%] border-collapse text-body">
               <thead>
-                <tr className="text-left text-[12px] text-muted">
+                <tr className="text-left text-sub text-muted">
                   {/* 칸 너비는 글자 길이에 맞춰 브라우저가 나눈다 (고정 너비 없음). 창고 칸만 고르기 칸 너비 */}
                   <th className="border-b border-line px-6 py-1.5 font-semibold whitespace-nowrap">견적번호</th>
                   <th className="border-b border-line px-6 py-1.5 font-semibold">배달할 곳</th>
@@ -115,7 +115,7 @@ export function LineDepotsTable({
                       const kg = rowWeightKg(o);
                       return (
                         <tr key={`${s.id}-${o.row}`} className={i === s.orders.length - 1 ? "border-b border-line-soft" : ""}>
-                          <td className="px-6 py-2 align-middle text-[12.5px] whitespace-nowrap text-muted tabular-nums">{o.quoteNo || "-"}</td>
+                          <td className="px-6 py-2 align-middle text-sub whitespace-nowrap text-muted tabular-nums">{o.quoteNo || "-"}</td>
                           <td className="px-6 py-2 align-middle">
                             {i === 0 && (
                               <>
@@ -123,14 +123,14 @@ export function LineDepotsTable({
                                   {locked(s.id) && "🔒 "}
                                   {s.apartment}
                                 </b>
-                                <span className="block text-[12px] text-muted">{s.address}</span>
+                                <span className="block text-sub text-muted">{s.address}</span>
                               </>
                             )}
                           </td>
                           <td className="px-6 py-2 align-middle">{lineText(o)}</td>
                           <td className="px-6 py-2 text-right align-middle whitespace-nowrap tabular-nums">{kg != null ? formatKg(kg) : "-"}</td>
                           <td className="px-6 py-1.5 align-middle">
-                            {wasAuto && <span className="mb-0.5 block text-[11.5px] font-semibold text-[#8a5a00]">지난번 창고</span>}
+                            {wasAuto && <span className="mb-0.5 block text-sub font-semibold text-[#8a5a00]">지난번 창고</span>}
                             <select
                               className={`${input} h-8 w-[220px] disabled:opacity-60 ${(d && !wasAuto) || locked(s.id) ? "" : "border-[#f5c76a] bg-[#fff8e6]"}`}
                               value={d}

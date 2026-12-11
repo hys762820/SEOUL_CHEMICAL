@@ -1,6 +1,6 @@
 import { reviewLabel } from "../_lib/format";
 
-const base = "inline-block rounded px-1.5 py-0.5 text-[11.5px] font-bold whitespace-nowrap";
+const base = "inline-block rounded px-1.5 py-0.5 text-sub font-bold whitespace-nowrap";
 
 /** 공고 종류. 등록공고는 표시하지 않는다. */
 export function KindBadge({ kind }: { kind: string | null }) {
@@ -18,7 +18,7 @@ export function StatusBadge({ status }: { status: string }) {
 /** 샘플 자료일 때 화면 위에 띄우는 안내 */
 export function SampleNotice() {
   return (
-    <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900">
+    <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-body text-amber-900">
       지금 보이는 것은 <b>샘플 자료</b>입니다. 기관명, 업체명, 금액은 지어낸 값입니다. 공공데이터포털 인증키(DATA_GO_KR_SERVICE_KEY)를 넣으면 실제 공고를 받습니다.
     </p>
   );

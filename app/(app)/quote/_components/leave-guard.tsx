@@ -80,7 +80,7 @@ export function LeaveDialog({
         </>
       }
     >
-      <p className="text-[13.5px] text-muted">다른 화면으로 가기 전에 임시저장하면, 이 컴퓨터에서 이어서 작성할 수 있습니다.</p>
+      <p className="text-body text-muted">다른 화면으로 가기 전에 임시저장하면, 이 컴퓨터에서 이어서 작성할 수 있습니다.</p>
     </Modal>
   );
 }
@@ -109,8 +109,8 @@ export function SavedDialog({ saved, onClose }: { saved: { quoteNo: string; rece
     >
       {saved && (
         <div className="rounded-[10px] bg-[#f6f8fa] px-4 py-3">
-          <p className="text-[12px] font-semibold text-muted">견적번호</p>
-          <p className="mt-0.5 text-[20px] font-extrabold tracking-[-0.01em] text-brand-navy tabular-nums">{saved.quoteNo}</p>
+          <p className="text-sub font-semibold text-muted">견적번호</p>
+          <p className="mt-0.5 text-card font-bold tracking-[-0.01em] text-brand-navy tabular-nums">{saved.quoteNo}</p>
         </div>
       )}
     </Modal>

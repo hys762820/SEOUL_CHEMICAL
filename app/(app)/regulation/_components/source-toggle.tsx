@@ -10,7 +10,7 @@ export function SourceToggle({ children, credits }: { children: ReactNode; credi
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
-    <footer className="mt-6 border-t border-line-soft pt-3 text-[12px] leading-relaxed text-ink" aria-label="출처와 라이선스">
+    <footer className="mt-6 border-t border-line-soft pt-3 text-body leading-relaxed text-ink" aria-label="출처와 라이선스">
       <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <button
           type="button"
@@ -23,7 +23,7 @@ export function SourceToggle({ children, credits }: { children: ReactNode; credi
         </button>
         <span>제목은 AI를 사용한 번역입니다.</span>
       </p>
-      <div id={id} hidden={!open} className="mt-2 space-y-2 text-[11.5px]">
+      <div id={id} hidden={!open} className="mt-2 space-y-2 text-sub">
         {credits}
         {children}
       </div>

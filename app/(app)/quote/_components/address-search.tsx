@@ -95,10 +95,10 @@ export function AddressSearchButton({ onPick }: { onPick: (hit: AddressHit) => v
         </div>
 
         {isSample && hits && hits.length > 0 && (
-          <p className="mt-3 rounded-lg bg-[#fff6e5] px-3 py-2 text-[12.5px] text-[#8a5300]">지도 키(KAKAO_REST_KEY)가 없어 예시 주소를 보여 줍니다.</p>
+          <p className="mt-3 rounded-lg bg-[#fff6e5] px-3 py-2 text-body text-[#8a5300]">지도 키(KAKAO_REST_KEY)가 없어 예시 주소를 보여 줍니다.</p>
         )}
         {message && (
-          <p role="status" className="mt-3 text-[13px] text-muted">
+          <p role="status" className="mt-3 text-body text-muted">
             {message}
           </p>
         )}
@@ -109,19 +109,19 @@ export function AddressSearchButton({ onPick }: { onPick: (hit: AddressHit) => v
               <li key={`${h.title}|${h.roadAddress}`}>
                 <button type="button" onClick={() => pick(h)} className="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-brand-sky-pale focus-visible:bg-brand-sky-pale focus-visible:outline-none">
                   <span className="min-w-0 flex-1">
-                    {h.title && <span className="block truncate text-[14px] font-bold text-ink">{h.title}</span>}
-                    <span className={`block truncate ${h.title ? "text-[13px] text-ink" : "text-[14px] font-bold text-ink"}`}>
-                      <span className="mr-1.5 rounded bg-[#eef3fa] px-1 text-[11px] font-bold text-brand-navy">도로명</span>
+                    {h.title && <span className="block truncate text-body font-bold text-ink">{h.title}</span>}
+                    <span className={`block truncate ${h.title ? "text-body text-ink" : "text-body font-bold text-ink"}`}>
+                      <span className="mr-1.5 rounded bg-[#eef3fa] px-1 text-tag font-bold text-brand-navy">도로명</span>
                       {h.roadAddress}
                     </span>
                     {h.jibunAddress && h.jibunAddress !== h.roadAddress && (
-                      <span className="mt-0.5 block truncate text-[12px] text-faint">
-                        <span className="mr-1.5 rounded bg-[#f1f3f7] px-1 text-[11px] font-bold text-muted">지번</span>
+                      <span className="mt-0.5 block truncate text-sub text-faint">
+                        <span className="mr-1.5 rounded bg-[#f1f3f7] px-1 text-tag font-bold text-muted">지번</span>
                         {h.jibunAddress}
                       </span>
                     )}
                   </span>
-                  {h.zip && <span className="flex-none text-[12px] text-faint tabular-nums">{h.zip}</span>}
+                  {h.zip && <span className="flex-none text-sub text-faint tabular-nums">{h.zip}</span>}
                 </button>
               </li>
             ))}

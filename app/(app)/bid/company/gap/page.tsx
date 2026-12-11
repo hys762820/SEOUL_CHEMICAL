@@ -6,7 +6,8 @@ import { SampleNotice } from "../../_components/badges";
 import { CompanyTabs } from "../../_components/company-tabs";
 import { ItemPicker } from "../../_components/item-picker";
 import { getAnalysisTime, loadGapCases, medianOf, seoulYear, type GapCase } from "../../_lib/company";
-import { formatDate, formatDateTime, formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { formatNumber, formatRate, formatWon } from "../../_lib/format";
+import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { parseItemIds } from "../../_lib/item-param";
 import { currentSource, listItems } from "../../_lib/queries";
 
@@ -30,10 +31,10 @@ function one(value: string | string[] | undefined): string {
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-line-soft bg-canvas px-4 py-3">
-      <div className="text-[12.5px] text-faint">{label}</div>
-      <div className="mt-0.5 text-[17px] font-extrabold text-ink">{value}</div>
-      {sub && <div className="mt-0.5 text-[12px] text-muted">{sub}</div>}
+    <div className="rounded-card border border-line-soft bg-canvas px-4 py-3">
+      <div className="text-sub text-faint">{label}</div>
+      <div className="mt-0.5 text-card font-bold text-ink">{value}</div>
+      {sub && <div className="mt-0.5 text-sub text-muted">{sub}</div>}
     </div>
   );
 }
@@ -97,7 +98,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <Stat label="그중 2순위가 낙찰" value={`${formatNumber(second)}건`} sub={`6순위 밖에서 낙찰 ${formatNumber(far)}건`} />
           <Stat label="1순위보다 높게 쓴 정도(중앙값)" value={signedPercent(overall.percent)} sub={overall.ton !== null ? `톤당 ${signedWon(overall.ton)}` : "톤당 단가는 계산하지 못함"} />
         </div>
-        <p className="text-[12.5px] text-muted">
+        <p className="text-sub text-muted">
           1순위는 유효한 투찰 가운데 가장 낮게 쓴 업체입니다. 낙찰하한선 미달 같은 무효 투찰은 순위에 들지 않습니다. 그래서 1순위가 낙찰받지 못했다면 적격심사에서 떨어졌거나 포기한 경우이고, 그 이유는 조달청 자료에
           나오지 않습니다. 같은 업체인지는 사업자번호로 봅니다.
           {odd > 0 && ` 금액을 잘못 적은 것으로 보이는 ${formatNumber(odd)}건은 차이 통계에서 뺐습니다.`}
@@ -111,11 +112,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       ) : (
         <>
           <Panel>
-            <h2 className="mb-2 text-[15px] font-extrabold text-ink">연도별</h2>
+            <h2 className="mb-2 text-body font-bold text-ink">연도별</h2>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-[13.5px]">
+              <table className="w-full min-w-[640px] border-collapse text-body">
                 <thead>
-                  <tr className="border-b border-line text-left text-[12.5px] text-faint">
+                  <tr className="border-b border-line text-left text-sub text-faint">
                     <th className="px-2 py-2 font-semibold">연도</th>
                     <th className="px-2 py-2 text-right font-semibold">개찰</th>
                     <th className="px-2 py-2 text-right font-semibold">1순위 아닌 업체가 낙찰</th>
@@ -147,12 +148,12 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
           {instRows.length > 0 && (
             <Panel>
-              <h2 className="mb-2 text-[15px] font-extrabold text-ink">1순위가 자주 떨어지는 수요기관</h2>
-              <p className="mb-2 text-[12.5px] text-muted">개찰이 {INST_MIN}건 이상인 기관 가운데 비율이 높은 순입니다.</p>
+              <h2 className="mb-2 text-body font-bold text-ink">1순위가 자주 떨어지는 수요기관</h2>
+              <p className="mb-2 text-sub text-muted">개찰이 {INST_MIN}건 이상인 기관 가운데 비율이 높은 순입니다.</p>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[520px] border-collapse text-[13.5px]">
+                <table className="w-full min-w-[520px] border-collapse text-body">
                   <thead>
-                    <tr className="border-b border-line text-left text-[12.5px] text-faint">
+                    <tr className="border-b border-line text-left text-sub text-faint">
                       <th className="px-2 py-2 font-semibold">수요기관</th>
                       <th className="px-2 py-2 text-right font-semibold">개찰</th>
                       <th className="px-2 py-2 text-right font-semibold">1순위 아닌 업체가 낙찰</th>
@@ -175,14 +176,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           )}
 
           <Panel>
-            <h2 className="mb-2 text-[15px] font-extrabold text-ink">1순위가 아닌 업체가 낙찰받은 개찰</h2>
+            <h2 className="mb-2 text-body font-bold text-ink">1순위가 아닌 업체가 낙찰받은 개찰</h2>
             {changed.length === 0 ? (
               <p className="py-8 text-center text-muted">해당하는 개찰이 없습니다.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1040px] border-collapse text-[13.5px]">
+                <table className="w-full min-w-[1040px] border-collapse text-body">
                   <thead>
-                    <tr className="border-b border-line text-left text-[12.5px] text-faint">
+                    <tr className="border-b border-line text-left text-sub text-faint">
                       <th className="px-2 py-2 font-semibold">개찰일</th>
                       <th className="px-2 py-2 font-semibold">공고명</th>
                       <th className="px-2 py-2 font-semibold">1순위</th>
@@ -200,7 +201,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                           <Link href={`/bid/result/detail?id=${row.resultId}`} className="font-semibold text-brand-navy hover:underline">
                             {row.noticeName}
                           </Link>
-                          <div className="mt-0.5 text-[12px] text-faint">{row.instName ?? "-"}</div>
+                          <div className="mt-0.5 text-sub text-faint">{row.instName ?? "-"}</div>
                         </td>
                         <td className="px-2 py-2 text-ink">
                           {row.firstBizNo ? (
@@ -211,7 +212,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                             (row.firstName ?? "-")
                           )}
                           {row.firstCount > 1 && <span className="text-faint"> 외 {row.firstCount - 1}곳</span>}
-                          <div className="mt-0.5 text-[12px] text-faint">투찰률 {formatRate(row.firstRate)}</div>
+                          <div className="mt-0.5 text-sub text-faint">투찰률 {formatRate(row.firstRate)}</div>
                         </td>
                         <td className="px-2 py-2 text-ink">
                           {row.winnerBizNo ? (
@@ -221,14 +222,14 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                           ) : (
                             (row.winnerName ?? "-")
                           )}
-                          <div className="mt-0.5 text-[12px] text-faint">투찰률 {formatRate(row.winnerRate)}</div>
+                          <div className="mt-0.5 text-sub text-faint">투찰률 {formatRate(row.winnerRate)}</div>
                         </td>
                         <td className="px-2 py-2 text-right whitespace-nowrap text-ink">
                           {row.winnerRank ?? "순위 없음"} / {formatNumber(row.rankedCount)}
                         </td>
                         <td className="px-2 py-2 text-right whitespace-nowrap text-ink">
                           {signedPercent(row.amountGapPercent)}
-                          {row.odd && <div className="text-[12px] font-semibold text-amber-800">금액 확인 필요</div>}
+                          {row.odd && <div className="text-body font-semibold text-amber-800">금액 확인 필요</div>}
                         </td>
                         <td className="px-2 py-2 text-right whitespace-nowrap text-ink">{signedWon(row.tonGap)}</td>
                       </tr>
@@ -237,7 +238,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 </table>
               </div>
             )}
-            {changed.length > LIST_LIMIT && <p className="mt-2 text-[12.5px] text-faint">최근 {LIST_LIMIT}건만 보여 줍니다. 통계에는 전체가 들어 있습니다.</p>}
+            {changed.length > LIST_LIMIT && <p className="mt-2 text-sub text-faint">최근 {LIST_LIMIT}건만 보여 줍니다. 통계에는 전체가 들어 있습니다.</p>}
           </Panel>
         </>
       )}

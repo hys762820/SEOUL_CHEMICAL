@@ -25,14 +25,15 @@ import { BRIEF_DAYS, BRIEF_MORE_LIMIT, BRIEF_SHOWN, HOME_DUMPING_DAYS, pickHeadl
 import type { CollectionStatus } from "../_lib/screen-data";
 import { BreakingBadge } from "./breaking-badge";
 import { NAVER_ENABLED } from "../_lib/keywords";
-import { dedupeSimilar, shortSeoulDate, shortSeoulDateTime } from "../_lib/text";
+import { dedupeSimilar } from "../_lib/text";
+import { formatCollectedAt, formatDate, formatDateTime } from "../../../../lib/shared/date-format"; // vitest 는 @ 주소를 못 읽어 상대 경로
 
 // ───────── 수집 상태 ─────────
 
 const STATE_STYLE: Record<CollectionStatus["state"], { dot: string; text: string; label: string }> = {
   ok: { dot: "bg-[#1f9d55]", text: "text-[#1f7a43]", label: "정상" },
   partial: { dot: "bg-[#e0a100]", text: "text-[#7a5200]", label: "일부만 수집" },
-  failed: { dot: "bg-[#c62828]", text: "text-[#a11d1d]", label: "실패" },
+  failed: { dot: "bg-red-700", text: "text-red-700", label: "실패" },
   never: { dot: "bg-faint", text: "text-muted", label: "아직 수집 전" },
   sample: { dot: "bg-faint", text: "text-muted", label: "키 없음 · 샘플" },
 };
@@ -57,7 +58,8 @@ const OVERALL_LABEL: Record<CollectionStatus["state"], string> = {
 };
 
 /**
- * 수집 상태 작은 한 줄: "● 수집 정상 · 12.05 11:17" (2026-12-05: 출처 이름 NewsData·finlight 는 직원에게 낯설어 한 줄로 묶음)
+ * 수집 상태 작은 한 줄: "● 마지막 수집 2026-12-05 11:17" (2026-12-05: 출처 이름 NewsData·finlight 는 직원에게 낯설어 한 줄로 묶음.
+ * UI 통일 3단계: 정상이면 수집 시각만, 아니면 상태 말 뒤에 "· 마지막 수집 …")
  * 점 색으로 정상(초록)·일부 실패(노랑)·실패(빨강)를 보이고, 출처별 상태는 마우스를 올리면 보인다.
  */
 export function CollectionStatusInline({ status }: { status: CollectionStatus[] }) {
@@ -70,17 +72,23 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
     .map(
       (s) =>
         `${s.label}: ${STATE_STYLE[s.state].label}${s.message ? ` — ${s.message}` : ""}` +
-        `${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${shortSeoulDateTime(s.lastSuccessAt)})` : ""}`,
+        `${s.lastSuccessAt && s.state !== "ok" ? ` (마지막 정상 수집 ${formatDateTime(s.lastSuccessAt)})` : ""}`,
     )
     .join("\n");
   return (
     <span
-      className={`inline-flex cursor-help items-center gap-1.5 text-[12.5px] ${state === "ok" ? "text-faint" : `font-semibold ${style.text}`}`}
+      className={`inline-flex cursor-help items-center gap-1.5 text-body ${state === "ok" ? "text-faint" : `font-semibold ${style.text}`}`}
       title={`출처별 수집 상태\n${detail}`}
     >
       <span className={`inline-block size-2 rounded-full ${style.dot}`} aria-hidden="true" />
-      {OVERALL_LABEL[state]}
-      {latest && <span className="text-faint">· {shortSeoulDateTime(latest)}</span>}
+      {state === "ok" && latest ? (
+        formatCollectedAt(latest)
+      ) : (
+        <>
+          {OVERALL_LABEL[state]}
+          {latest && <span className="text-faint">· {formatCollectedAt(latest)}</span>}
+        </>
+      )}
       {/* 할 일을 마우스를 올리지 않아도 보이게 (휴대폰에서는 마우스 설명이 안 보인다, 2026-12-11) */}
       {/* 노란·빨간 점은 연달아 실패했거나(20시간 넘게) 충전 부족처럼 사람이 봐야 할 때만 뜬다. 어느 출처인지 바로 보이게 */}
       {(state === "partial" || state === "failed") && (
@@ -104,7 +112,7 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
   const hoursSince = times.length > 0 ? (now - Math.max(...times)) / 3_600_000 : null;
   if (hoursSince === null || hoursSince <= STALE_HOURS) return null;
   return (
-    <p role="status" className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-[13.5px] font-bold text-[#7a5200]">
+    <p role="status" className="mb-3 rounded-lg border border-[#f2d28a] bg-[#fffbeb] px-3 py-2 text-body font-bold text-[#7a5200]">
       마지막 수집이 {hoursSince >= 48 ? `${Math.floor(hoursSince / 24)}일` : `${Math.floor(hoursSince)}시간`} 전입니다. 자동 수집이 멈췄을 수
       있어 최근 기사가 빠져 있을 수 있습니다. 기사 목록 위의 &quot;지금 수집&quot;을 눌러 주세요.
     </p>
@@ -113,9 +121,9 @@ export function CollectionStatusBar({ status, now }: { status: CollectionStatus[
 
 // ───────── 주요 소식 ─────────
 
-/** 주요 소식 날짜: 최근 7일만 보이므로 연도를 빼고 "12.02"처럼 짧게 (좁은 창에서 제목 자리를 넓히려고, 2026-12-05) */
+/** 주요 소식 날짜 "2026-12-02" (UI 통일 3단계: 모든 메뉴 YYYY-MM-DD) */
 function briefDate(iso: string): string {
-  return shortSeoulDate(iso);
+  return formatDate(iso);
 }
 
 export function Briefing({
@@ -190,10 +198,10 @@ export function Briefing({
     // 2026-12-05 디자인 정리(팀 의견 "너무 촌스럽다"): 분홍 바탕·두꺼운 빨간 테두리·칸마다 상자를 없애고, 흰 바탕 한 상자 안에서 칸은 세로줄로만 나눈다
     // "긴급 N건" 표시와 기사 앞 "긴급" 표시는 두지 않는다 (2026-12-04 사용자 결정). 긴급 기사는 칸 맨 앞에 오는 것으로만 드러난다.
     // 2026-12-04: 한 화면에 다 보이게 위아래 여백과 제목 크기를 줄였다
-    <section className="mb-3 rounded-xl border border-line border-t-[3px] border-t-[#c62828] bg-white px-4 py-3 shadow-sm sm:px-5">
+    <section className="mb-3 rounded-card shadow-card border border-line border-t-4 border-t-red-700 bg-white px-4 pt-[11px] pb-3 sm:px-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-[19px] font-extrabold text-[#b71c1c]">주요 소식</h2>
-        <span className="text-[12.5px] font-semibold text-muted">최근 {BRIEF_DAYS}일 · 덤핑 소식은 {HOME_DUMPING_DAYS}일</span>
+        <h2 className="text-card font-bold text-red-700">주요 소식</h2>
+        <span className="text-sub font-semibold text-muted">최근 {BRIEF_DAYS}일 · 덤핑 소식은 {HOME_DUMPING_DAYS}일</span>
         <div role="group" aria-label="주요 소식 보기" className="ml-auto inline-flex rounded-md border border-line bg-white p-0.5">
           {(
             [
@@ -206,7 +214,7 @@ export function Briefing({
               type="button"
               aria-pressed={view === key}
               onClick={() => setView(key)}
-              className={`cursor-pointer rounded px-3 py-0.5 text-[13px] font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
+              className={`cursor-pointer rounded px-3 py-0.5 text-body font-bold focus-visible:outline-2 focus-visible:outline-brand-sky ${
                 view === key ? "bg-brand-navy text-white" : "text-muted hover:text-brand-navy"
               }`}
             >
@@ -250,13 +258,13 @@ function BriefColumn({ title, empty, children }: { title: string; empty: string;
   const [atEnd, setAtEnd] = useState(false);
   return (
     <div className="flex min-w-0 flex-col lg:px-5 lg:first:pl-0 lg:last:pr-0">
-      <p className="mb-0.5 flex items-baseline gap-2 border-b border-line-soft pb-2 text-[17px] font-extrabold text-ink">
+      <p className="mb-0.5 flex items-baseline gap-2 border-b border-line-soft pb-2 text-card font-bold text-ink">
         {title}
         {/* 스크롤로 더 볼 기사가 있다는 것을 알 수 있게 건수와 안내를 작게 둔다 */}
-        {more > 0 && <span className="ml-auto text-[12.5px] font-semibold text-faint">{children.length}건 · 아래로 스크롤</span>}
+        {more > 0 && <span className="ml-auto text-sub font-semibold text-faint">{children.length}건 · 아래로 스크롤</span>}
       </p>
       {children.length === 0 ? (
-        <p className="flex items-center text-[13.5px] text-muted" style={{ height: BRIEF_SHOWN * BRIEF_ROW_PX }}>{empty}</p>
+        <p className="flex items-center text-body text-muted" style={{ height: BRIEF_SHOWN * BRIEF_ROW_PX }}>{empty}</p>
       ) : (
         <div className="relative">
           {/* 스크롤바: 화살표 없는 얇은 회색 막대 (2026-12-05 사용자 결정, 윈도우 기본 스크롤바가 투박해서) */}
@@ -299,7 +307,7 @@ function BriefItem({
   return (
     // 2026-12-05: 제목(두 줄까지) 아래에 언론사·날짜를 두고, 한 줄 높이를 고정해 칸에 3건이 고르게 들어가게 한다 (전체 제목은 마우스를 올리면 보임)
     <li
-      className={`flex min-w-0 flex-col justify-center gap-0.5 ${fixedRow ? "" : "py-0.5"} ${breaking ? "rounded border-l-4 border-[#c62828] bg-[#fff6f6] pl-2" : ""}`}
+      className={`flex min-w-0 flex-col justify-center gap-0.5 ${fixedRow ? "" : "py-0.5"} ${breaking ? "rounded border-l-4 border-red-700 bg-red-50 pl-2" : ""}`}
       style={fixedRow ? { height: BRIEF_ROW_PX } : undefined}
     >
       <a
@@ -307,15 +315,15 @@ function BriefItem({
         target="_blank"
         rel="noopener noreferrer"
         title={title}
-        className="line-clamp-2 min-w-0 text-[16.5px] leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
+        className="line-clamp-2 min-w-0 text-card leading-[1.4] font-bold text-ink hover:text-brand-sky hover:underline"
       >
         {breaking && <BreakingBadge small />}
         {gov && (
-          <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-[12.5px] font-bold text-white">정부</span>
+          <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-body font-bold text-white">정부</span>
         )}
         {title}
       </a>
-      <span className="truncate text-[13.5px] text-faint">{meta}</span>
+      <span className="truncate text-body text-faint">{meta}</span>
     </li>
   );
 }

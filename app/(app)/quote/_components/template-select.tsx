@@ -131,7 +131,7 @@ export function TemplateSelect({
     }
   }
 
-  const height = size === "xs" ? "h-8 rounded-md text-[12.5px]" : size === "sm" ? "h-[35px] rounded-[9px] text-[13px]" : "h-10 rounded-lg text-[13.5px]";
+  const height = size === "xs" ? "h-8 rounded-md text-body" : size === "sm" ? "h-[35px] rounded-[9px] text-body" : "h-10 rounded-lg text-body";
 
   return (
     <div ref={box} className={`relative min-w-0 ${className}`} onKeyDown={onKeyDown}>
@@ -160,7 +160,7 @@ export function TemplateSelect({
                   key={key}
                   type="button"
                   aria-pressed={tab === key}
-                  className={`h-7 flex-1 cursor-pointer rounded-md text-[12px] font-bold ${tab === key ? "bg-brand-navy text-white" : "text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
+                  className={`h-7 flex-1 cursor-pointer rounded-md text-body font-bold ${tab === key ? "bg-brand-navy text-white" : "text-muted hover:bg-brand-sky-pale hover:text-brand-navy"}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     setTab(key);
@@ -200,12 +200,12 @@ export function TemplateSelect({
                 }}
                 aria-label="양식 검색(이름 · 디자인)"
                 aria-controls={`${id}-list`}
-                className="h-8 w-full rounded-md border border-line bg-[#f6f8fb] pr-2.5 pl-8 text-[13px] outline-none focus:border-brand-sky focus:bg-white"
+                className="h-8 w-full rounded-md border border-line bg-[#f6f8fb] pr-2.5 pl-8 text-body outline-none focus:border-brand-sky focus:bg-white"
               />
             </div>
           )}
           <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label} className="overflow-y-auto py-1" style={{ maxHeight: LIST_MAX }}>
-            {shown.length === 0 && <li className="px-3 py-2 text-[12.5px] text-faint">{q ? "맞는 양식이 없습니다" : "이 묶음에 저장한 양식이 없습니다"}</li>}
+            {shown.length === 0 && <li className="px-3 py-2 text-sub text-faint">{q ? "맞는 양식이 없습니다" : "이 묶음에 저장한 양식이 없습니다"}</li>}
             {shown.map((option, index) => {
               const selected = option.id === value;
               return (
@@ -214,7 +214,7 @@ export function TemplateSelect({
                   role="option"
                   aria-selected={selected}
                   data-index={index}
-                  className={`flex cursor-pointer items-center gap-2 px-3 py-2 text-[13px] ${index === active ? "bg-brand-sky-pale" : ""} ${selected ? "font-bold text-brand-navy" : "text-ink"}`}
+                  className={`flex cursor-pointer items-center gap-2 px-3 py-2 text-body ${index === active ? "bg-brand-sky-pale" : ""} ${selected ? "font-bold text-brand-navy" : "text-ink"}`}
                   onMouseEnter={() => setActive(index)}
                   // 누르는 순간 버튼에서 포커스가 빠져 닫히지 않게 mousedown 을 막는다
                   onMouseDown={(e) => e.preventDefault()}
@@ -231,7 +231,7 @@ export function TemplateSelect({
                       aria-label={option.favorite ? `${option.name} 즐겨찾기 빼기` : `${option.name} 즐겨찾기`}
                       aria-pressed={Boolean(option.favorite)}
                       title={option.favorite ? "즐겨찾기 빼기" : "즐겨찾기(자주 쓰는 양식)"}
-                      className={`flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-[15px] leading-none ${option.favorite ? "text-[#e0a100]" : "text-[#c5cbd6] hover:text-[#e0a100]"}`}
+                      className={`flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-body leading-none ${option.favorite ? "text-[#e0a100]" : "text-[#c5cbd6] hover:text-[#e0a100]"}`}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -246,7 +246,7 @@ export function TemplateSelect({
             })}
           </ul>
           {options.length > 0 && (
-            <p className="border-t border-line-soft px-3 py-1.5 text-[11px] text-faint">저장 양식 {options.length}개{q ? ` · 검색 결과 ${shown.filter((o) => o.id).length}개` : ""}</p>
+            <p className="border-t border-line-soft px-3 py-1.5 text-tag text-faint">저장 양식 {options.length}개{q ? ` · 검색 결과 ${shown.filter((o) => o.id).length}개` : ""}</p>
           )}
         </div>
       )}

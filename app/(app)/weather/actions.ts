@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { getAllowedUser } from "@/lib/auth/session";
-import { issuedLabel } from "@/lib/weather/forecast";
+import { kmaTimeText } from "./_lib/display";
 import type { Rules } from "@/lib/weather/settings";
 import { loadSettings, loadWeatherState } from "@/lib/weather/server/data";
 import type { AlertRow, Channel, RecipientKind } from "@/lib/weather/types";
@@ -63,7 +63,7 @@ export async function bellAction(): Promise<{ alerts: AlertRow[]; issuedLabel: s
   try {
     const sample = (await cookies()).get("wx-sample")?.value === "1";
     const [state, settings] = await Promise.all([loadWeatherState({ sample }), loadSettings()]);
-    return { alerts: state.alerts, issuedLabel: issuedLabel(state.issuedAt), rules: settings.rules };
+    return { alerts: state.alerts, issuedLabel: kmaTimeText(state.issuedAt), rules: settings.rules };
   } catch {
     return null;
   }

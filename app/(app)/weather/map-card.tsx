@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { maxCells, regionInfo, slotLevel, strongerWarn, tmLabel, warnName, type Cell, type Level, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
+import { maxCells, regionInfo, slotLevel, strongerWarn, warnName, type Cell, type Level, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
 import { fmt, lvText } from "@/lib/weather/forecast";
 import { CODE, KOREA, LOFF } from "@/lib/weather/korea-map";
 import { sigMatch } from "@/lib/weather/recipients";
@@ -11,6 +11,7 @@ import { KINDS, type RecipientKind } from "@/lib/weather/types";
 import { GROUP_OF, SGG_Z, SIG_GROUPS, pickLabels } from "./sigungu-layer";
 import { Flake } from "./previews";
 import { useWeather } from "./store";
+import { kmaTimeText, slotText } from "./_lib/display";
 
 const LVC = ["#F3F5F8", "#B9D3F4", "#4A86DC", "#1F2A5C"]; // weather.css의 --lv0~3과 같은 값 (지역 타일 등)
 /**
@@ -93,12 +94,12 @@ export function WarnBadge({ w }: { w: SnowWarn | null }) {
   if (!w) return null;
   if (w.status === "off")
     return (
-      <span className="wbadge off" title={`기상청 대설 특보 해제 · ${tmLabel(w.issuedAt)} 발표`}>
+      <span className="wbadge off" title={`기상청 대설 특보 해제 · ${kmaTimeText(w.issuedAt)} 발표`}>
         특보 해제
       </span>
     );
   return (
-    <span className={`wbadge ${w.level}`} title={`기상청 ${warnName(w)} · ${tmLabel(w.issuedAt)} 발표`}>
+    <span className={`wbadge ${w.level}`} title={`기상청 ${warnName(w)} · ${kmaTimeText(w.issuedAt)} 발표`}>
       {/* 대설경보는 대설경보, 대설주의보는 대설주의보로 (2026-12-08, 지도 이름표와 같은 이름) */}
       {warnName(w)}
     </span>
@@ -346,7 +347,9 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
   const counts = Array.from({ length: 14 }, (_, i) => regions.filter((r) => lvAt(r.k, i) >= 2).length);
   const mx = Math.max(1, ...counts);
   const midSlot = regions.some((r) => r.cells[slot].src === "mid");
-  const slotTxt = cal.slotLabel(slot);
+  // 화면 글자(UI 통일 3단계): '2026-12-11 (금) 오전'
+  const slotTxtOf = (i: number) => slotText(cal.days[i >> 1][3], i % 2 === 1);
+  const slotTxt = slotTxtOf(slot);
 
   // 선택 지역을 맨 위에 그려 테두리가 가려지지 않게 한다.
   const shapes = [...SHAPES].sort((a, b) => Number(CODE[a.c] === W.sel) - Number(CODE[b.c] === W.sel));
@@ -499,7 +502,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                       <button
                         key={h}
                         className={`slot ${i === slot ? "on" : ""} ${i >= win ? "out" : ""}`}
-                        title={`${cal.slotLabel(i)} · 발송 준비 ${c}개 시·도`}
+                        title={`${slotTxtOf(i)} · 발송 준비 ${c}개 시·도`}
                         onClick={() => {
                           stop();
                           setMoved(true);
@@ -751,7 +754,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                   {/* 내부 알림(60%)·발송 준비(70%) 문구는 빼고 없음·대설 특보만 */}
                   {!showsLv(tipLv) ? "" : ` · ${lvText(tipLv, rules)}`}
                   <br />
-                  {moved ? slotTxt : cal.slotLabel(Math.max(0, tipReg.cells.indexOf(tipCell)))}{" "}
+                  {moved ? slotTxt : slotTxtOf(Math.max(0, tipReg.cells.indexOf(tipCell)))}{" "}
                   {tipCell.p ? `눈 강수확률 ${tipCell.p}%` : tipCell.pAll ? `강수확률 ${tipCell.pAll}% (눈 아님)` : "강수 없음"}
                   {tipCell.sno ? ` · 신적설 ${tipCell.sno}` : ""}
                   {tipCell.src === "mid" ? " · 권역 예보" : ""}
@@ -765,7 +768,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                   {tipReg.warn && (
                     <>
                       <br />
-                      기상청 {tipReg.warn.status === "on" ? warnName(tipReg.warn) : "대설 특보 해제"} · {tmLabel(tipReg.warn.issuedAt)} 발표
+                      기상청 {tipReg.warn.status === "on" ? warnName(tipReg.warn) : "대설 특보 해제"} · {kmaTimeText(tipReg.warn.issuedAt)} 발표
                     </>
                   )}
                   <br />

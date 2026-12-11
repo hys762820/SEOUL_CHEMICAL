@@ -45,7 +45,7 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
         if (!pinned) setOpen(false);
       }}
     >
-      <span className="text-[11.5px] font-semibold text-brand-navy">외</span>
+      <span className="text-sub font-semibold text-brand-navy">외</span>
       <button
         type="button"
         aria-label="시행일이 여러 개인 문서 설명"
@@ -57,7 +57,7 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
           setOpen(next);
           setPinned(next);
         }}
-        className="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-brand-navy text-[10px] leading-none font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
+        className="ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-brand-navy text-tag leading-none font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
       >
         <span aria-hidden className="flex flex-col items-center gap-px">
           <span className="block h-[2px] w-[2px] rounded-full bg-current" />
@@ -68,7 +68,7 @@ export function EffectiveMultiInfo({ source, lang }: { source: string | null; la
         <span
           id={id}
           role="tooltip"
-          className={`absolute z-20 block w-[300px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-[12px] font-normal whitespace-normal text-ink shadow-md`}
+          className={`absolute z-20 block w-[300px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-body font-normal whitespace-normal text-ink shadow-md`}
         >
           <span className="block">이 문서에는 시행일이 여러 개 있습니다. 가장 빠른 날을 보여 줍니다.</span>
           {source && (

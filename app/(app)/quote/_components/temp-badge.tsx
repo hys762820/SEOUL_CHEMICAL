@@ -2,7 +2,7 @@
 
 export function TempBadge() {
   return (
-    <span className="inline-block flex-none rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-[11px] leading-[16px] font-bold whitespace-nowrap text-[#7a5200]">
+    <span className="inline-block flex-none rounded border border-[#e0a100] bg-[#fff7e0] px-1 text-tag leading-[16px] font-bold whitespace-nowrap text-[#7a5200]">
       임의단가
     </span>
   );

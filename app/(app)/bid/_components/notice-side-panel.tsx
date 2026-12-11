@@ -22,7 +22,7 @@ type Summary = Awaited<ReturnType<typeof getSummary>>;
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-4 first:mt-3">
-      <h3 className="mb-1.5 text-[12.5px] font-extrabold text-brand-navy">{title}</h3>
+      <h3 className="mb-1.5 text-body font-bold text-brand-navy">{title}</h3>
       {children}
     </section>
   );
@@ -35,12 +35,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  */
 function InfoTable({ rows }: { rows: Array<[string, React.ReactNode]> }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-line">
-      <table className="w-full table-fixed border-collapse text-[13px]">
+    <div className="overflow-hidden rounded-card border border-line">
+      <table className="w-full table-fixed border-collapse text-body">
         <tbody>
           {rows.map(([label, value]) => (
             <tr key={label} className="border-b border-line-soft align-top last:border-b-0">
-              <th scope="row" className="w-[112px] whitespace-nowrap border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left font-medium text-muted">
+              <th scope="row" className="w-[112px] whitespace-nowrap border-r border-line-soft bg-canvas px-2.5 py-1.5 text-left font-semibold text-muted">
                 {label}
               </th>
               <td className="px-2.5 py-1.5 font-semibold break-words text-ink">{value}</td>
@@ -72,7 +72,7 @@ export async function NoticeSidePanel({
   const summary = await getSummary(notice.id);
 
   return (
-    <FitHeightAside label="고른 공고" className="sticky top-[76px] hidden h-[calc(100vh-100px)] flex-col rounded-xl border border-line bg-white min-[1500px]:flex">
+    <FitHeightAside label="고른 공고" className="sticky top-[76px] hidden h-[calc(100vh-100px)] flex-col rounded-card shadow-card border border-line bg-white min-[1500px]:flex">
       <div className="flex-none px-[18px] pt-4">
         <div className="mb-1 flex min-h-[26px] items-center gap-1.5">
           <KindBadge kind={notice.notice_kind} />
@@ -80,16 +80,16 @@ export async function NoticeSidePanel({
           <StatusBadge status={notice.review_status} />
           <div className="ml-auto flex flex-none items-center gap-1.5">
             {notice.detail_url && (
-              <a href={notice.detail_url} target="_blank" rel="noreferrer" className="rounded-md bg-brand-navy px-2 py-1 text-[12px] font-bold whitespace-nowrap text-white hover:bg-brand-navy-hover">
+              <a href={notice.detail_url} target="_blank" rel="noreferrer" className="rounded-md bg-brand-navy px-2 py-1 text-body font-bold whitespace-nowrap text-white hover:bg-brand-navy-hover">
                 나라장터 ↗
               </a>
             )}
-            <Link href={`/bid/detail?id=${notice.id}`} className="rounded-md border border-brand-navy/30 bg-white px-2 py-1 text-[12px] font-bold whitespace-nowrap text-brand-navy hover:bg-brand-sky-pale">
+            <Link href={`/bid/detail?id=${notice.id}`} className="rounded-md border border-brand-navy/30 bg-white px-2 py-1 text-body font-bold whitespace-nowrap text-brand-navy hover:bg-brand-sky-pale">
               전체 화면
             </Link>
           </div>
         </div>
-        <h2 className="text-[16.5px] leading-snug font-extrabold tracking-[-0.01em] text-ink">{notice.notice_name}</h2>
+        <h2 className="text-card leading-snug font-bold tracking-[-0.01em] text-ink">{notice.notice_name}</h2>
         <nav aria-label="공고 내용" className="mt-2 grid grid-cols-2 border-b border-line">
           {SIDE_TABS.map((t) => (
             <Link
@@ -98,7 +98,7 @@ export async function NoticeSidePanel({
               scroll={false}
               prefetch={false}
               aria-current={t.value === tab ? "page" : undefined}
-              className={`-mb-px border-b-2 py-2 text-center text-[13.5px] font-bold ${t.value === tab ? "border-brand-navy text-brand-navy" : "border-transparent text-muted hover:text-brand-navy"}`}
+              className={`-mb-px border-b-2 py-2 text-center text-body font-bold ${t.value === tab ? "border-brand-navy text-brand-navy" : "border-transparent text-muted hover:text-brand-navy"}`}
             >
               {t.label}
             </Link>
@@ -118,10 +118,10 @@ export async function NoticeSidePanel({
 function InfoTab({ notice, now }: { notice: NoticeRow; now: Date }) {
   return (
     <>
-      {!notice.is_latest && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-[12.5px] font-semibold text-red-700">이 차수 뒤에 정정된 공고가 있습니다.</p>}
+      {!notice.is_latest && <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-body font-semibold text-red-700">이 차수 뒤에 정정된 공고가 있습니다.</p>}
       {notice.change_reason && (
         <Section title="달라진 점">
-          <p className="border-l-[3px] border-amber-300 py-0.5 pl-2.5 text-[13.5px] text-ink">{notice.change_reason}</p>
+          <p className="border-l-[3px] border-amber-300 py-0.5 pl-2.5 text-body text-ink">{notice.change_reason}</p>
         </Section>
       )}
 
@@ -147,8 +147,8 @@ function InfoTab({ notice, now }: { notice: NoticeRow; now: Date }) {
                     <div key={row.bidClassNo}>
                       {notice.basis!.length > 1 && <span className="font-normal text-muted">입찰 분류 {row.bidClassNo}: </span>}
                       {formatWon(row.amount)}
-                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-[11.5px] font-bold text-muted whitespace-nowrap">단위당 단가</span>}
-                      {kind === "unclear" && <div className="text-[12.5px] text-amber-800">배정예산과 차이가 큽니다. 공고서를 확인하세요.</div>}
+                      {kind === "unit" && <span className="ml-1 rounded border border-line bg-canvas px-1 py-px text-sub font-bold text-muted whitespace-nowrap">단위당 단가</span>}
+                      {kind === "unclear" && <div className="text-body text-amber-800">배정예산과 차이가 큽니다. 공고서를 확인하세요.</div>}
                     </div>
                   );
                 })
@@ -181,7 +181,7 @@ function ConditionsTab({ notice, summary }: { notice: NoticeRow; summary: Summar
     <div className="mt-3">
       {/* 빈 칸이 '찾지 못함'인지 '아직 안 읽음'인지 알 수 있게, 요약이 없거나 하나도 못 읽었을 때만 알린다. */}
       {(!hasFields || emptySummary) && (
-        <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+        <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-body text-amber-900">
           {!hasFields ? "아직 AI 요약이 없어 조달청 값만 나옵니다. 요약은 전체 화면에서 만듭니다." : "AI가 PDF에서 조건을 하나도 찾지 못했습니다. 첨부파일을 직접 확인해 주세요."}
         </p>
       )}

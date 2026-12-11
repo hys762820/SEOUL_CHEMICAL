@@ -112,7 +112,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <>
-      <p className="mb-2 text-[13px]">
+      <p className="mb-2 text-body">
         <Link href="/bid/company" className="font-semibold text-muted hover:text-brand-navy">
           ← 업체 목록
         </Link>

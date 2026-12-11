@@ -18,6 +18,8 @@ export type NoteCheck = {
   reason: string;
 };
 
+import { formatDate } from "../../../../../lib/shared/date-format";
+
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const DELIVERY_WORDS = /(배송|납품|발송|도착|희망|요청|하차|입고)/;
 const NOT_DELIVERY = /(입금|계산서|발행|결제|주문일|결재)/;
@@ -110,7 +112,7 @@ export function checkNotes(notes: string[], receivedAt: string, deliveryDate: st
   if (p.blockedWeekdays.includes(weekday)) {
     return { status: "blocked", reason: `${WEEKDAYS[weekday]}요일 배송 불가` };
   }
-  const short = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
+  const short = (s: string) => formatDate(s);
   if (p.dates.length > 0) {
     if (p.dates.includes(deliveryDate)) return { status: "ok", reason: `요청일 ${short(deliveryDate)}` };
     return { status: "differ", reason: `요청일 ${p.dates.map(short).join(", ")}` };

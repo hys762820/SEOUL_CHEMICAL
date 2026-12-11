@@ -88,7 +88,7 @@ export function EstimateWorkspace({
   const hasTools = !hideSave || controlled === undefined || Boolean(tools) || canPick || editing || Boolean(sentMessage) || asking;
 
   return (
-    <div className="rounded-xl border border-line bg-white">
+    <div className="rounded-card shadow-card border border-line bg-white">
       {/* 도구 줄. 문서 위에 붙어 있어 내리지 않고 저장할 수 있다. */}
       <div className={`${hasTools ? "" : "hidden"} sticky top-16 z-[5] flex flex-wrap items-center gap-2 rounded-t-xl border-b border-line bg-white/95 px-4 py-2.5 backdrop-blur`}>
         {!hideSave && (
@@ -100,9 +100,9 @@ export function EstimateWorkspace({
         {/* 이 견적서에 쓸 양식(2026-12-07 회사 피드백). 고른 양식은 이 접수에 기억된다 */}
         {target && <PresetPicker target={target} className={editing ? "" : "ml-auto"} />}
         {target && <FavoritePresets target={target} className="w-full justify-end" />}
-        {editing && <p className="ml-auto text-[12px] font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
+        {editing && <p className="ml-auto text-body font-semibold text-brand-navy">회색 칸을 눌러 고칩니다. {editNote}</p>}
         {sentMessage && (
-          <p aria-live="polite" className="w-full text-[12.5px] font-semibold text-brand-navy">
+          <p aria-live="polite" className="w-full text-body font-semibold text-brand-navy">
             {sentMessage}
           </p>
         )}
@@ -124,7 +124,7 @@ export function EstimateWorkspace({
         </div>
       ) : (
         // 볼 때는 한 장을 화면 높이에 맞춰 줄여, 내리지 않고 한눈에 본다(넓은 화면).
-        <FitPage widthOnly={fitWidthOnly} className={`${hasTools ? "rounded-b-xl" : "rounded-xl"} bg-white p-4 ${fitWidthOnly ? "" : `${fitHeight} min-[900px]:min-h-[420px]`}`}>
+        <FitPage widthOnly={fitWidthOnly} className={`${hasTools ? "rounded-b-card" : "rounded-card"} bg-white p-4 ${fitWidthOnly ? "" : `${fitHeight} min-[900px]:min-h-[420px]`}`}>
           <EstimateDocument estimate={estimate} template={template} />
         </FitPage>
       )}
@@ -165,7 +165,7 @@ function GearButton({ editing, onClick }: { editing: boolean; onClick: () => voi
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute top-full left-1/2 z-10 mt-1 -translate-x-1/2 rounded-md bg-white px-2 py-1 text-[12px] font-semibold whitespace-nowrap text-muted opacity-0 shadow-[0_2px_8px_rgba(20,40,80,0.12)] transition-opacity group-focus-within:opacity-70 group-hover:opacity-70"
+        className="pointer-events-none absolute top-full left-1/2 z-10 mt-1 -translate-x-1/2 rounded-md bg-white px-2 py-1 text-sub font-semibold whitespace-nowrap text-muted opacity-0 shadow-[0_2px_8px_rgba(20,40,80,0.12)] transition-opacity group-focus-within:opacity-70 group-hover:opacity-70"
       >
         {name}
       </span>

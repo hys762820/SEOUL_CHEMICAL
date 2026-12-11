@@ -13,7 +13,8 @@
 import Link from "next/link";
 import { getDeliveryToday, type DeliveryToday } from "../../quote/delivery/_lib/public";
 import { attempt } from "../_lib/attempt";
-import { seoulToday, shortDate } from "../_lib/format";
+import { seoulToday } from "../_lib/format";
+import { formatDate } from "@/lib/shared/date-format";
 import { previewDelivery, previewNone, previewUpcoming, type DeliveryStop, type DeliveryTrip, type DeliveryUpcoming } from "../_lib/preview";
 import { Card, LoadFailed } from "./card";
 import { PreviewToggle, type PreviewCase } from "./preview-toggle";
@@ -36,7 +37,7 @@ export async function DeliveryTodayCard({ className = "", preview = null, delay 
       icon="delivery"
       title="오늘 배차"
       // 예시 화면이면 '예시 끄기' 버튼이 있어 '예시' 글자는 뺀다(겹침)
-      meta={preview ? undefined : d ? `${shortDate(d.date)} 기준` : undefined}
+      meta={preview ? undefined : d ? `${formatDate(d.date)} 기준` : undefined}
       action={<PreviewToggle preview={preview} />}
       href={d ? d.href : "/quote/delivery"}
       linkLabel="배차"
@@ -71,7 +72,7 @@ export async function DeliveryTodayCard({ className = "", preview = null, delay 
           {/* 기사별 진행: 줄을 누르면 그 기사의 오늘 일정 팝업(delivery-drivers.tsx).
               실제 화면은 배차 public.ts 에 기사별 값이 아직 없어 안내만(배차 담당에게 요청, home.md) */}
           <div className="mt-2.5 flex min-h-0 flex-[1.8] flex-col">
-            <p className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-faint">
+            <p className="mb-1.5 flex items-center justify-between text-sub font-semibold text-faint">
               기사별 진행
               {d.trips_ && <span className="font-normal tabular-nums">{d.trips_.length}명</span>}
             </p>
@@ -81,7 +82,7 @@ export async function DeliveryTodayCard({ className = "", preview = null, delay 
                 <DriverList trips={d.trips_} stops={d.stops_} href={d.href} />
               </div>
             ) : (
-              <p className="flex flex-wrap items-center gap-2 rounded-xl bg-[#f6f8fb] px-3 py-2.5 text-[12px] text-muted">
+              <p className="flex flex-wrap items-center gap-2 rounded-card bg-[#f6f8fb] px-3 py-2.5 text-sub text-muted">
                 기사별 진행은 배차 화면에서 볼 수 있습니다.
                 <Link href={d.href} className="ml-auto font-bold text-brand-navy hover:underline">
                   배차 화면 →

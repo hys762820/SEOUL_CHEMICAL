@@ -32,7 +32,7 @@ const ACK_KEY = "delivery-alert-ack";
 /** red 늦음·못 내림·⚠ 알림·보낸 뒤 바뀜 · yellow 확인 필요·시간 지남·자동 완료 · moving 배송 중 · before 출발 전 · done 끝남 */
 type Level = "red" | "yellow" | "moving" | "before" | "done";
 const LEVEL_STYLE: Record<Level, { card: string; bar: string; tag: string; tagCls: string }> = {
-  red: { card: "border-[#f3b4b4] bg-[#fdecec]", bar: "bg-[#e03131]", tag: "문제", tagCls: "bg-[#e03131] text-white" },
+  red: { card: "border-red-200 bg-red-50", bar: "bg-red-700", tag: "문제", tagCls: "bg-red-700 text-white" },
   yellow: { card: "border-[#f5d48a] bg-[#fff8e6]", bar: "bg-[#e0a100]", tag: "확인 필요", tagCls: "bg-[#f5d48a] text-[#5c3d00]" },
   moving: { card: "border-line bg-white", bar: "bg-[#1f7ae0]", tag: "배송 중", tagCls: "bg-[#e7f0fd] text-[#1f5fbf]" },
   before: { card: "border-line bg-white", bar: "bg-[#c5ccd6]", tag: "출발 전", tagCls: "bg-line-soft text-muted" },
@@ -337,13 +337,13 @@ export function TodayBoard({
   const warnCount = count("red") + count("yellow");
 
   return (
-    <section className="flex h-[calc(100dvh-112px)] min-h-[480px] flex-col overflow-hidden rounded-xl border border-line bg-white px-5 py-[18px]">
+    <section className="flex h-[calc(100dvh-112px)] min-h-[480px] flex-col overflow-hidden rounded-card shadow-card border border-line bg-white px-5 py-[18px]">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 className="m-0 text-[16px] font-bold text-ink">{title}</h2>
+        <h2 className="m-0 text-card font-bold text-ink">{title}</h2>
         <span className="ml-auto flex items-center gap-2">
           {/* 20초마다 저절로 새로 읽는다. 시각(↻)을 누르면 바로 */}
           {state && (
-            <button type="button" onClick={() => void reload()} className="cursor-pointer rounded px-1.5 py-0.5 text-[13px] text-muted hover:bg-canvas hover:text-ink" title="20초마다 저절로 새로 읽습니다. 누르면 지금 바로">
+            <button type="button" onClick={() => void reload()} className="cursor-pointer rounded px-1.5 py-0.5 text-body text-muted hover:bg-canvas hover:text-ink" title="20초마다 저절로 새로 읽습니다. 누르면 지금 바로">
               {t(state.now)} 기준 ↻
             </button>
           )}
@@ -357,41 +357,41 @@ export function TodayBoard({
         <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {(
             [
-              { label: "확인 필요", n: warnCount, unit: "명", cls: warnCount ? "border-[#f3b4b4] bg-[#fdecec] text-[#b42318]" : "border-line bg-canvas text-muted" },
+              { label: "확인 필요", n: warnCount, unit: "명", cls: warnCount ? "border-red-200 bg-red-50 text-red-700" : "border-line bg-canvas text-muted" },
               { label: "배송 중", n: groups.filter((g) => g.cur.departedAt != null).length, unit: "명", cls: "border-line bg-canvas text-[#1f5fbf]" },
               { label: "출발 전", n: groups.filter((g) => g.cur.departedAt == null).length, unit: "명", cls: "border-line bg-canvas text-ink" },
             ] as const
           ).map((c) => (
-            <div key={c.label} className={`flex items-baseline gap-2 rounded-lg border px-4 py-2 ${c.cls}`}>
-              <span className="text-[13px] font-semibold">{c.label}</span>
-              <b className="ml-auto text-[22px] tabular-nums">{c.n}</b>
-              <span className="text-[12px]">{c.unit}</span>
+            <div key={c.label} className={`flex items-baseline gap-2 rounded-card border px-4 py-2 ${c.cls}`}>
+              <span className="text-body font-semibold">{c.label}</span>
+              <b className="ml-auto text-num tabular-nums">{c.n}</b>
+              <span className="text-body">{c.unit}</span>
             </div>
           ))}
-          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 운행은 [배차 이력] 탭에 있습니다">
-            <span className="text-[13px] font-semibold">끝난 운행 →</span>
-            <b className="ml-auto text-[22px] tabular-nums">{doneTrips.length}</b>
-            <span className="text-[12px]">개</span>
+          <button type="button" onClick={onShowDone} className="flex cursor-pointer items-baseline gap-2 rounded-card border border-line bg-canvas px-4 py-2 text-left text-[#1e7a3c] hover:border-brand-sky" title="끝난 운행은 [배차 이력] 탭에 있습니다">
+            <span className="text-body font-semibold">끝난 운행 →</span>
+            <b className="ml-auto text-num tabular-nums">{doneTrips.length}</b>
+            <span className="text-body">개</span>
           </button>
         </div>
       )}
-      {error && <p className="mb-3 text-[13px] font-semibold text-[#b42318]">{error}</p>}
+      {error && <p className="mb-3 text-body font-semibold text-red-700">{error}</p>}
       {/* 도착 위치가 주소와 먼 곳: 화면 가운데 빨간 알림. [확인]을 눌러야 사라진다 (DB 에 남아 다른 컴퓨터에서도 같음) */}
       {(state?.placeAlerts.length ?? 0) > 0 && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="alertdialog" aria-modal="true" aria-labelledby="place-title">
-          <div className="w-full max-w-[520px] rounded-2xl border-4 border-[#e03131] bg-white p-6 shadow-2xl">
-            <h2 id="place-title" className="m-0 flex items-center gap-2 text-[20px] font-extrabold text-[#b42318]">
+          <div className="w-full max-w-[520px] rounded-2xl border-4 border-red-700 bg-white p-6 shadow-2xl">
+            <h2 id="place-title" className="m-0 flex items-center gap-2 text-card font-bold text-red-700">
               도착 위치가 주소와 다릅니다
             </h2>
             <ul className="mt-4 mb-0 max-h-[50vh] list-none space-y-2 overflow-auto p-0">
               {state!.placeAlerts.map((a) => (
-                <li key={a.id} className="flex items-center gap-3 rounded-xl bg-[#fdecec] px-4 py-3">
-                  <div className="min-w-0 flex-1 text-[14px] text-[#7f1d1d]">
+                <li key={a.id} className="flex items-center gap-3 rounded-xl bg-red-50 px-4 py-3">
+                  <div className="min-w-0 flex-1 text-body text-[#7f1d1d]">
                     <p className="m-0">
-                      <b className="text-[15.5px]">{a.driver}</b> 기사님 · <b>{a.apt}</b>
+                      <b className="text-card">{a.driver}</b> 기사님 · <b>{a.apt}</b>
                     </p>
                     <p className="m-0 mt-0.5">
-                      {t(a.at)} 도착 누름 · 주소와 <b>{distText(a.distM)}</b> 떨어짐 <span className="text-[12.5px] opacity-80">(기준 {distText(a.limitM).replace("약 ", "")})</span>
+                      {t(a.at)} 도착 누름 · 주소와 <b>{distText(a.distM)}</b> 떨어짐 <span className="text-body opacity-80">(기준 {distText(a.limitM).replace("약 ", "")})</span>
                     </p>
                   </div>
                   <button
@@ -410,16 +410,16 @@ export function TodayBoard({
                 </li>
               ))}
             </ul>
-            <p className="mt-3 mb-0 text-[12.5px] text-muted">기사님께 전화로 실제 위치를 확인하세요. 주소가 틀렸으면 이력관리에서 고쳐 주세요.</p>
+            <p className="mt-3 mb-0 text-sub text-muted">기사님께 전화로 실제 위치를 확인하세요. 주소가 틀렸으면 이력관리에서 고쳐 주세요.</p>
           </div>
         </div>
       )}
       {changedByDriver.length > 0 && (
-        <div className="mb-3 rounded-lg border-2 border-[#f5b48a] bg-[#fff4ed] px-4 py-2.5 text-[13.5px]" role="alert">
+        <div className="mb-3 rounded-lg border-2 border-[#f5b48a] bg-[#fff4ed] px-4 py-2.5 text-body" role="alert">
           {changedByDriver.map((a) => (
             <p key={a.id} className="m-0 flex flex-wrap items-center gap-2 py-0.5">
               <b className="text-[#9a3412]">{t(a.at)}</b>
-              <span className={a.text.includes("약속 놓칠 수 있음") ? "font-bold text-[#b42318]" : "font-semibold text-ink"}>{a.text}</span>
+              <span className={a.text.includes("약속 놓칠 수 있음") ? "font-bold text-red-700" : "font-semibold text-ink"}>{a.text}</span>
               <button type="button" className={`${btn.small} ml-auto`} onClick={() => ackIds([a.id])}>
                 확인
               </button>
@@ -429,11 +429,11 @@ export function TodayBoard({
       )}
       {state && topNote?.(links)}
 
-      {!state && !error && <p className="py-10 text-center text-[13px] text-muted">불러오는 중…</p>}
+      {!state && !error && <p className="py-10 text-center text-body text-muted">불러오는 중…</p>}
       {state && !all.length && (
         <div className="pt-[22vh] pb-14 text-center">
-          <p className="text-[20px] font-extrabold text-ink">배차 없음</p>
-          <p className="mt-1 text-[13px] text-muted">{dayWord} 기사님께 보낸 운행이 없습니다.</p>
+          <p className="text-card font-bold text-ink">배차 없음</p>
+          <p className="mt-1 text-body text-muted">{dayWord} 기사님께 보낸 운행이 없습니다.</p>
         </div>
       )}
 
@@ -458,9 +458,9 @@ export function TodayBoard({
                 onPreview={() => void previewDay(g)}
               />
             ))}
-            {!groups.length && <p className="py-10 text-center text-[14px] font-semibold text-[#1e7a3c]">{dayWord} 운행이 모두 끝났습니다.</p>}
+            {!groups.length && <p className="py-10 text-center text-body font-semibold text-[#1e7a3c]">{dayWord} 운행이 모두 끝났습니다.</p>}
             {doneTrips.length > 0 && (
-              <p className="m-0 flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-[12.5px] text-muted">
+              <p className="m-0 flex min-h-10 flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-2 text-sub text-muted">
                 ✓ 끝난 운행 {doneTrips.length}개 ({doneTrips.join(" · ")})
                 <button type="button" className={`${btn.small} ml-auto`} onClick={onShowDone}>
                   배송 완료에서 보기
@@ -471,12 +471,12 @@ export function TodayBoard({
 
           {/* 기사님 알림 (보낸 문자 칸은 없앰 2026-12-10) */}
           <div className="flex min-h-0 flex-col gap-3">
-            <div className="flex min-h-0 flex-1 flex-col rounded-lg border border-line p-3">
-              <h3 className="m-0 mb-2 flex items-center gap-2 text-[14px] font-bold text-ink">
+            <div className="flex min-h-0 flex-1 flex-col rounded-card border border-line p-3">
+              <h3 className="m-0 mb-2 flex items-center gap-2 text-body font-bold text-ink">
                 기사님 알림
                 {warnOpen.length > 0 && <span className={badge.blocked}>알림 {warnOpen.length}</span>}
                 {all.length > 1 && (
-                  <select className="ml-auto max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-[12px] font-normal" value={alertWho} onChange={(e) => setAlertWho(e.target.value)} aria-label="기사별">
+                  <select className="ml-auto max-w-[140px] rounded-md border border-line bg-white px-2 py-0.5 text-body font-normal" value={alertWho} onChange={(e) => setAlertWho(e.target.value)} aria-label="기사별">
                     <option value="">모든 기사</option>
                     {all.map((g) => (
                       <option key={g.key} value={g.key}>
@@ -494,14 +494,14 @@ export function TodayBoard({
                   const on = a.level === "warn" && !acked.includes(a.id);
                   const who = links.find((l) => l.token === a.token)?.driver;
                   return (
-                    <div key={a.id} className={`border-b border-dashed border-line-soft py-1.5 text-[12.5px] ${on ? "font-semibold text-[#b42318]" : "text-ink"}`}>
+                    <div key={a.id} className={`border-b border-dashed border-line-soft py-1.5 text-body ${on ? "font-semibold text-red-700" : "text-ink"}`}>
                       <b className="mr-1.5 tabular-nums text-brand-navy">{t(a.at)}</b>
                       {who && <span className="mr-1 text-muted">{who}</span>}
                       {a.text}
                     </div>
                   );
                 })}
-                {!state.alerts.length && <p className="py-4 text-center text-[12.5px] text-muted">아직 알림이 없습니다. 기사님이 출발·도착·완료를 누르면 여기에 뜹니다.</p>}
+                {!state.alerts.length && <p className="py-4 text-center text-sub text-muted">아직 알림이 없습니다. 기사님이 출발·도착·완료를 누르면 여기에 뜹니다.</p>}
               </div>
             </div>
           </div>
@@ -517,7 +517,7 @@ const CHIP: Record<Dot, string> = {
   here: "border-[#1f7ae0] bg-[#1f7ae0] text-white",
   moving: "border-[#1f7ae0] bg-white text-[#1f7ae0] ring-2 ring-[#1f7ae0]/25",
   left: "border-line bg-white text-ink",
-  failed: "border-[#f3b4b4] bg-[#fde8e8] text-[#b42318]",
+  failed: "border-red-200 bg-red-50 text-red-700",
   skipped: "border-line bg-canvas text-faint line-through",
 };
 const CHIP_TAG: Record<Dot, string> = { done: "✓", here: "도착", moving: "가는 중", left: "", failed: "못 내림", skipped: "빠짐" };
@@ -558,7 +558,7 @@ function DriverRow({
   const [allTrips, setAllTrips] = useState(false);
   const problem = g.level === "red" || g.level === "yellow" ? (g.changed ? "보낸 뒤 운행 바뀜" : g.line.status.kind !== "ok" ? g.line.status.text : `알림 ${g.warn}건`) : null;
   // 문제 있는 기사는 테두리를 굵게 (빨강 · 노랑)
-  const frame = g.level === "red" ? "border-2 border-[#e03131]" : g.level === "yellow" ? "border-2 border-[#e0a100]" : "border border-line";
+  const frame = g.level === "red" ? "border-2 border-red-700" : g.level === "yellow" ? "border-2 border-[#e0a100]" : "border border-line";
   return (
     <div className={`shrink-0 rounded-xl bg-white shadow-sm ${frame}`} style={{ borderLeft: `5px solid ${color}` }}>
       {/* 머리줄 한 줄: 이름 · 톤 · 상태 | 출발 → 복귀 (접으면 갈 곳) | 지금 어디 */}
@@ -578,17 +578,17 @@ function DriverRow({
         <span className="flex items-center gap-2">
           <span className="text-faint">{open ? "▾" : "▸"}</span>
           <span className="size-3 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
-          <b className="text-[20px] text-ink">{g.name}</b>
-          <span className="text-[14px] text-muted">
+          <b className="text-card text-ink">{g.name}</b>
+          <span className="text-body text-muted">
             {g.ton}톤 · {g.line.done}/{g.line.total}곳
           </span>
-          <span className={`rounded-full px-2.5 py-0.5 text-[13px] font-bold ${st.tagCls}`}>{st.tag}</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-body font-bold ${st.tagCls}`}>{st.tag}</span>
         </span>
         {/* 출발 · 복귀 시각 (한 번만) + 출발했으면 지금 어디 */}
-        <span className="text-[15px] font-semibold text-ink tabular-nums">
+        <span className="text-body font-semibold text-ink tabular-nums">
           {/* 운행 몇 번째인지: 시각과 떨어진 작은 칸 */}
           {multi && (
-            <span className="mr-2.5 inline-block rounded-md border border-line bg-canvas px-2 py-0.5 align-middle text-[13px] font-bold text-muted">
+            <span className="mr-2.5 inline-block rounded-md border border-line bg-canvas px-2 py-0.5 align-middle text-body font-bold text-muted">
               운행 {g.curIndex + 1}/{g.trips.length}
             </span>
           )}
@@ -600,17 +600,17 @@ function DriverRow({
         {!open && (
           <span className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-hidden">
             {g.line.dots.map((d, i) => (
-              <span key={i} title={d.apt} className={`inline-flex max-w-[180px] min-w-[60px] shrink items-center gap-1 rounded-md border px-2 py-0.5 text-[13.5px] font-semibold whitespace-nowrap ${CHIP[d.kind]}`}>
+              <span key={i} title={d.apt} className={`inline-flex max-w-[180px] min-w-[60px] shrink items-center gap-1 rounded-md border px-2 py-0.5 text-body font-semibold whitespace-nowrap ${CHIP[d.kind]}`}>
                 <span className="shrink-0 tabular-nums">{i + 1}</span>
                 <span className="truncate">{d.apt}</span>
-                {CHIP_TAG[d.kind] && <span className="shrink-0 text-[12px]">{CHIP_TAG[d.kind]}</span>}
+                {CHIP_TAG[d.kind] && <span className="shrink-0 text-body">{CHIP_TAG[d.kind]}</span>}
               </span>
             ))}
           </span>
         )}
         {/* 문제 있을 때만 오른쪽 빨간 글자 */}
         {problem && (
-          <span className="ml-auto min-w-0 truncate text-right text-[14.5px] font-bold text-[#b42318]" title={g.line.status.kind === "overdue" ? g.line.where : undefined}>
+          <span className="ml-auto min-w-0 truncate text-right text-body font-bold text-red-700" title={g.line.status.kind === "overdue" ? g.line.where : undefined}>
             {g.line.status.kind === "overdue" ? g.line.where : problem}
           </span>
         )}
@@ -618,11 +618,11 @@ function DriverRow({
 
       {open && (
         <div className="border-t border-line-soft px-4 pt-2.5 pb-3">
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-[14.5px]">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-body">
             {g.phone && <span className="font-semibold text-ink tabular-nums">{g.phone}</span>}
-            {!g.cur.hasPhone && <span className="text-[14px] text-[#8a5a00]">휴대폰 없음 · 확인 없이 열리는 링크</span>}
+            {!g.cur.hasPhone && <span className="text-body text-[#8a5a00]">휴대폰 없음 · 확인 없이 열리는 링크</span>}
             {g.changed && (
-              <span className="font-semibold text-[#b42318]">
+              <span className="font-semibold text-red-700">
                 보낸 뒤 운행이 바뀜 · {g.cur.departedAt ? "바뀐 곳만 [⋯] → [빼기]" : "배차 화면 [확정 목록]에서 [기사님 화면 업데이트]"}
               </span>
             )}
@@ -665,7 +665,7 @@ function DriverRow({
             <button
               type="button"
               onClick={() => setAllTrips((x) => !x)}
-              className="mt-1 w-full cursor-pointer rounded-md border border-dashed border-line py-2 text-[14.5px] font-semibold text-muted hover:bg-canvas hover:text-ink"
+              className="mt-1 w-full cursor-pointer rounded-md border border-dashed border-line py-2 text-body font-semibold text-muted hover:bg-canvas hover:text-ink"
             >
               {allTrips ? "▴ 지금 운행만 보기" : `▾ 전체 운행 보기 (${g.trips.length}개)`}
             </button>
@@ -694,20 +694,20 @@ function RowMenu({ disabled, items }: { disabled: boolean; items: { label: strin
         aria-expanded={open}
         aria-label="대신 입력"
         title="기사님이 버튼을 깜빡했을 때 전화로 확인하고 대신 누르세요"
-        className="cursor-pointer rounded-md border border-line bg-white px-2.5 py-0.5 text-[17px] leading-none font-bold text-muted hover:bg-canvas disabled:opacity-40"
+        className="cursor-pointer rounded-md border border-line bg-white px-2.5 py-0.5 text-card leading-none font-bold text-muted hover:bg-canvas disabled:opacity-40"
       >
         ⋯
       </button>
       {open && (
         <span className="absolute top-full right-0 z-20 mt-1 flex min-w-[150px] flex-col rounded-lg border border-line bg-white p-1 shadow-lg">
-          <span className="px-2.5 py-1 text-[12px] text-muted">대신 입력</span>
+          <span className="px-2.5 py-1 text-sub text-muted">대신 입력</span>
           {items.map((x) => (
             <button
               key={x.label}
               type="button"
               title={x.title}
               onClick={() => (setOpen(false), x.onClick())}
-              className={`cursor-pointer rounded-md px-2.5 py-1.5 text-left text-[14.5px] font-semibold hover:bg-canvas ${x.danger ? "text-[#b42318]" : "text-ink"}`}
+              className={`cursor-pointer rounded-md px-2.5 py-1.5 text-left text-body font-semibold hover:bg-canvas ${x.danger ? "text-red-700" : "text-ink"}`}
             >
               {x.label}
             </button>
@@ -742,14 +742,14 @@ function StopsTable({
   return (
     <div className="mb-3 last:mb-0">
       {/* 운행 머리 (기사 색 연하게) */}
-      <p className="m-0 flex flex-wrap items-center gap-x-3 rounded-md bg-canvas px-2.5 py-1.5 text-[14px] text-muted">
-        <b className="flex items-center gap-1.5 text-[15px] text-ink">
+      <p className="m-0 flex flex-wrap items-center gap-x-3 rounded-md bg-canvas px-2.5 py-1.5 text-body text-muted">
+        <b className="flex items-center gap-1.5 text-body text-ink">
           {now && <span className="size-2 rounded-full" style={{ background: color }} aria-hidden />}
           {title}
         </b>
         {/* '○○ 창고에서 출발' (여러 곳이면 'A ① → B ②에서 싣고 출발', 창고마다 싣는 배달지 번호) */}
         {l.loads.length > 0 && (
-          <span className="text-[14px] tabular-nums">
+          <span className="text-body tabular-nums">
                         {l.loads.map((p, i) => (
               <Fragment key={i}>
                 {i > 0 && " → "}
@@ -764,7 +764,7 @@ function StopsTable({
           </span>
         )}
       </p>
-      <table className="w-full table-fixed border-collapse text-[15px]">
+      <table className="w-full table-fixed border-collapse text-body">
         <colgroup>
           <col className="w-9" />
           <col />
@@ -774,7 +774,7 @@ function StopsTable({
           <col className="w-[52px]" />
         </colgroup>
         <thead>
-          <tr className="text-left text-[13px] text-muted">
+          <tr className="text-left text-body text-muted">
             <th className={th}>#</th>
             <th className={th}>아파트</th>
             <th className={th}>도착 예정</th>
@@ -795,10 +795,10 @@ function StopsTable({
                 {/* 지금 가는 순서 (기사님이 바꿨으면 바뀐 순서) */}
                 <td className={`${td} font-bold tabular-nums text-muted`}>{i + 1}</td>
                 <td className={td}>
-                  <b className="block truncate text-[16px]" title={s.apt}>
+                  <b className="block truncate text-card" title={s.apt}>
                     {s.apt}
                   </b>
-                  <span className="mt-0.5 block truncate text-[13px] text-muted" title={`${s.items}${s.place ? ` · ${s.place}` : ""}`}>
+                  <span className="mt-0.5 block truncate text-body text-muted" title={`${s.items}${s.place ? ` · ${s.place}` : ""}`}>
                     {s.items}
                     {s.place ? ` · ${s.place}` : ""}
                   </span>
@@ -806,20 +806,20 @@ function StopsTable({
                 <td className={`${td} whitespace-nowrap`}>
                   <b className="tabular-nums">{open ? t(s.eta) : "-"}</b>
                   {s.promise && (
-                    <div className={`mt-0.5 text-[13px] ${s.promiseLate && open && !s.lateOk ? "font-bold text-[#b42318]" : "text-muted"}`}>
+                    <div className={`mt-0.5 text-body ${s.promiseLate && open && !s.lateOk ? "font-bold text-red-700" : "text-muted"}`}>
                       약속 {s.promise}
                       {s.lateOk ? ` 넘김 · ${s.lateOk}` : s.promiseLate && open ? " 넘김" : ""}
                     </div>
                   )}
                 </td>
                 <td className={td}>
-                  <span className={`${st.cls} text-[13.5px] whitespace-nowrap`}>
+                  <span className={`${st.cls} text-body whitespace-nowrap`}>
                     {dot === "moving" ? "가는 중" : st.label}
                     {s.status === "arrived" && ` ${t(s.arrivedAt)}`}
                     {s.status === "done" && ` ${t(s.doneAt)}${s.doneAuto ? " (자동)" : ""}`}
                   </span>
-                  {s.failReason && <div className="mt-0.5 text-[13px] text-muted">{cancelled ? "일정 변경으로 뺌" : s.failReason}</div>}
-                  {s.late && <div className="mt-0.5 text-[13px] font-bold text-[#b42318]">{s.late}</div>}
+                  {s.failReason && <div className="mt-0.5 text-body text-muted">{cancelled ? "일정 변경으로 뺌" : s.failReason}</div>}
+                  {s.late && <div className="mt-0.5 text-body font-bold text-red-700">{s.late}</div>}
                 </td>
                 {/* 도착지 사진: 도착했거나 끝난 곳만 */}
                 <td className={td}>
@@ -861,7 +861,7 @@ function PhonePreview({ path, onClose }: { path: string; onClose: () => void }) 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
       <div className="flex max-h-full flex-col items-center gap-2" onClick={(e) => e.stopPropagation()}>
-        <div className="flex w-[390px] items-center justify-between text-[12.5px] text-white">
+        <div className="flex w-[390px] items-center justify-between text-body text-white">
           <span>휴대폰 화면 (390 × 844)</span>
           <span className="flex gap-2">
             <a href={path} target="_blank" rel="noreferrer" className="underline">

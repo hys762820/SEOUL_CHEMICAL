@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PageHead } from "@/app/(app)/page-frame";
+import { formatDate } from "@/lib/shared/date-format";
 import { DEFAULT_TEMPLATE, DESIGN_SHORT, ESTIMATE_DESIGNS, SEAL_STAMP_ID, pickTemplate, type DesignKey, type EstimateTemplate, type TemplateScope } from "../_lib/estimate";
 import { EstimateDocument } from "./estimate-output";
 import { FitPage } from "./fit-page";
@@ -144,7 +145,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       type="button"
       role="tab"
       aria-selected={tab === key}
-      className={`h-10 flex-1 cursor-pointer rounded-lg text-[13.5px] font-bold ${tab === key ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"}`}
+      className={`h-10 flex-1 cursor-pointer rounded-lg text-body font-bold ${tab === key ? "bg-white text-brand-navy shadow-sm" : "text-muted hover:text-brand-navy"}`}
       onClick={() => setTab(key)}
     >
       {name}
@@ -182,7 +183,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
       {/* 왼쪽 칸 너비: 보통 460px. 옆 메뉴를 접어 넓어지면(1200px 이상) 왼쪽:오른쪽 = 3:5 로 왼쪽도 넓힌다(2026-12-04 담당자 요청). */}
       <div className="grid grid-cols-1 gap-4 @min-[900px]:grid-cols-[minmax(0,460px)_minmax(0,1fr)] @min-[1200px]:grid-cols-[minmax(0,3fr)_minmax(0,5fr)]">
         {/* 왼쪽: 고치는 칸. 두 상자는 넉넉한 높이(최소 900px)로 두어 상자 안에서 길게 내리지 않는다(대신 화면이 조금 내려간다). */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
+        <section className="flex min-h-0 flex-col rounded-card shadow-card border border-line bg-white @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
           {/* 양식 보관함: 고칠 양식을 고르고, 이름을 붙여 저장 · 이름 바꾸기 · 지우기 */}
           <div className="border-b border-line-soft px-5 py-2">
             {/* 양식이 많아도 목록이 길게 늘어지지 않게 높이를 고정한 목록(template-select.tsx) */}
@@ -232,10 +233,10 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
         </section>
 
         {/* 오른쪽: 고친 값을 바로 보여 주는 샘플 견적서 */}
-        <section className="flex min-h-0 flex-col rounded-xl border border-line bg-white px-5 py-[18px] @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
+        <section className="flex min-h-0 flex-col rounded-card shadow-card border border-line bg-white px-5 py-[18px] @min-[900px]:h-[max(calc(100vh/var(--studio-zoom)-170px),900px)]">
           {/* 제목 옆에서 편집할 양식을 고른다(2026-12-08 담당자 요청: 저장한 양식 고르기를 미리보기 제목 자리로) */}
           <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h2 className="font-extrabold whitespace-nowrap">미리보기</h2>
+            <h2 className="font-bold whitespace-nowrap">미리보기</h2>
             {/* 저장한 양식 고르기(작게, 2026-12-08 담당자 요청) */}
             <TemplateSelect
               className="w-[420px] max-w-full"
@@ -264,7 +265,7 @@ export function TemplateStudio({ receipts, loadError }: { receipts: ReceiptBrief
             )}
           </div>
           {/* 견적서 한 장을 상자에 통째로 맞춰 내리지 않고 본다. */}
-          <FitPage className="flex-1 rounded-lg border border-line bg-[#f6f8fb] p-3">
+          <FitPage className="flex-1 rounded-card border border-line bg-[#f6f8fb] p-3">
             <EstimateDocument
               estimate={SAMPLE_ESTIMATE}
               template={shown}
@@ -399,10 +400,10 @@ function ApplyDialog({
     }
   }
 
-  const field = "h-10 min-w-0 rounded-lg border border-line bg-white px-2.5 text-[13px] text-ink";
+  const field = "h-10 min-w-0 rounded-lg border border-line bg-white px-2.5 text-body text-ink";
   const option = (value: Kind, name: string) => (
     <label
-      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-[13.5px] font-bold ${
+      className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-body font-bold ${
         kind === value ? "border-brand-navy bg-brand-sky-pale text-brand-navy" : "border-line"
       }`}
     >
@@ -435,15 +436,15 @@ function ApplyDialog({
       </div>
 
         <div className="mt-4">
-          {kind === "from" && <p className="text-[13px] text-muted">이미 접수된 견적서는 그대로입니다.</p>}
-          {kind === "all" && <p className="text-[13px] font-semibold text-red-700">이미 보낸 견적서를 다시 내려받으면 새 값으로 나옵니다.</p>}
+          {kind === "from" && <p className="text-body text-muted">이미 접수된 견적서는 그대로입니다.</p>}
+          {kind === "all" && <p className="text-body font-semibold text-red-700">이미 보낸 견적서를 다시 내려받으면 새 값으로 나옵니다.</p>}
           {kind === "ids" &&
             (loadError ? (
-              <p className="text-[13px] text-red-700">{loadError}</p>
+              <p className="text-body text-red-700">{loadError}</p>
             ) : (
               <div className="grid gap-2">
                 <div className="grid grid-cols-1 gap-2 min-[520px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] min-[520px]:items-center">
-                  <span className="text-[12.5px] font-semibold text-muted">접수일</span>
+                  <span className="text-sub font-semibold text-muted">접수일</span>
                   <DateInput label="접수일 시작" className={`${field} pr-1.5`} value={from} onChange={setFrom} />
                   <span className="text-center text-muted max-[519px]:hidden">~</span>
                   <DateInput label="접수일 끝" className={`${field} pr-1.5`} value={to} onChange={setTo} />
@@ -460,7 +461,7 @@ function ApplyDialog({
                   <input aria-label="검색어" placeholder="견적번호, 거래처명, 품목" className={field} value={query} onChange={(e) => setQuery(e.target.value)} />
                 </div>
                 <div className="rounded-lg border border-line">
-                  <label className="flex cursor-pointer items-center gap-2 border-b border-line bg-[#f6f8fb] px-3 py-2 text-[13px] font-bold">
+                  <label className="flex cursor-pointer items-center gap-2 border-b border-line bg-[#f6f8fb] px-3 py-2 text-body font-bold">
                     <input
                       type="checkbox"
                       className="size-4 accent-brand-navy"
@@ -471,17 +472,17 @@ function ApplyDialog({
                     조건에 맞는 {count(matched.length)}건 중 {count(chosen.length)}건 고름
                   </label>
                   <ul className="max-h-[280px] overflow-y-auto">
-                    {matched.length === 0 && <li className="px-3 py-4 text-center text-[13px] text-faint">조건에 맞는 접수가 없습니다.</li>}
+                    {matched.length === 0 && <li className="px-3 py-4 text-center text-body text-faint">조건에 맞는 접수가 없습니다.</li>}
                     {matched.map((r) => (
                       <li key={r.id} className="border-b border-line-soft last:border-b-0">
-                        <label className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-[13px] hover:bg-brand-sky-pale">
+                        <label className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-body hover:bg-brand-sky-pale">
                           <input
                             type="checkbox"
                             className="size-4 flex-none accent-brand-navy"
                             checked={!excluded.includes(r.id)}
                             onChange={(e) => setExcluded(e.target.checked ? excluded.filter((id) => id !== r.id) : [...excluded, r.id])}
                           />
-                          <span className="w-[74px] flex-none text-faint tabular-nums">{r.date.slice(2).replaceAll("-", ".")}</span>
+                          <span className="w-[88px] flex-none text-faint tabular-nums">{formatDate(r.date)}</span>
                           <span className="min-w-0 flex-1 truncate font-semibold">{r.name}</span>
                           <span className="hidden max-w-[34%] truncate text-faint min-[520px]:inline">{r.products}</span>
                         </label>
@@ -534,12 +535,12 @@ function NameDialog({
       }
     >
       <label className="block">
-        <span className="mb-1 block text-[12.5px] font-semibold text-muted">양식 이름</span>
+        <span className="mb-1 block text-sub font-semibold text-muted">양식 이름</span>
         <input
           ref={input}
           autoFocus
           maxLength={40}
-          className="h-11 w-full rounded-lg border border-line bg-white px-3 text-[14px] text-ink focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky"
+          className="h-11 w-full rounded-lg border border-line bg-white px-3 text-body text-ink focus-visible:border-brand-sky focus-visible:outline-2 focus-visible:outline-brand-sky"
           placeholder="예: (주) 서울케미칼 · 계열사 A"
           value={name}
           onChange={(e) => {
@@ -552,7 +553,7 @@ function NameDialog({
         />
       </label>
       {problem && (
-        <p role="alert" className="mt-2 text-[12.5px] font-semibold text-red-700">
+        <p role="alert" className="mt-2 text-body font-semibold text-red-700">
           {problem}
         </p>
       )}
@@ -586,7 +587,7 @@ function Segment({
           type="button"
           aria-pressed={value === key}
           title={titles?.[key]}
-          className={`h-7 cursor-pointer rounded-md px-2.5 text-[12px] font-bold whitespace-nowrap ${value === key ? `${tone === "soft-sky" ? "bg-[#348ab2]" : "bg-brand-navy"} text-white shadow-sm` : "text-muted hover:bg-white hover:text-brand-navy"}`}
+          className={`h-7 cursor-pointer rounded-md px-2.5 text-body font-bold whitespace-nowrap ${value === key ? `${tone === "soft-sky" ? "bg-[#348ab2]" : "bg-brand-navy"} text-white shadow-sm` : "text-muted hover:bg-white hover:text-brand-navy"}`}
           onClick={() => onChange(key)}
         >
           {name}
@@ -636,7 +637,7 @@ function SaveChoice({
       }`}
       onClick={onClick}
     >
-      <span className="text-[14px] font-bold text-ink">{title}</span>
+      <span className="text-body font-bold text-ink">{title}</span>
     </button>
   );
   return (
@@ -673,10 +674,10 @@ function Toast({ message, onClose }: { message: string; onClose: () => void }) {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-6 left-1/2 z-50 flex max-w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-lg bg-brand-navy px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg"
+      className="fixed bottom-6 left-1/2 z-50 flex max-w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-3 rounded-lg bg-brand-navy px-4 py-2.5 text-body font-semibold text-white shadow-lg"
     >
       <span className="min-w-0">{message}</span>
-      <button type="button" className="flex-none cursor-pointer rounded-md bg-white/15 px-2.5 py-1 text-[12px] font-bold hover:bg-white/25" onClick={onClose}>
+      <button type="button" className="flex-none cursor-pointer rounded-md bg-white/15 px-2.5 py-1 text-body font-bold hover:bg-white/25" onClick={onClose}>
         확인
       </button>
     </div>

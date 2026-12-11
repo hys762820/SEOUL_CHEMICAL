@@ -34,7 +34,7 @@ export function ImportForm() {
     <>
       <Panel>
         <div className="flex items-center gap-0.5">
-          <h2 className="text-[14px] font-extrabold text-ink">접수내역 파일 불러오기</h2>
+          <h2 className="text-body font-bold text-ink">접수내역 파일 불러오기</h2>
           <InfoToggle label="접수내역 파일 불러오기" open={tip.open} controls={tip.id} onToggle={tip.toggle} />
         </div>
         {/* (i)를 누르면 제목 아래에 펼쳐지는 설명(2026-12-10 담당자 요청: 떠 있는 상자 대신) */}
@@ -55,7 +55,7 @@ export function ImportForm() {
           // 확장자만 적는다. 형식 이름(MIME)을 함께 적으면 일부 Windows 창에서 엑셀 파일이 보이지 않는다.
           accept=".xlsx,.csv"
           aria-label="접수이력 파일(엑셀 또는 CSV)"
-          className="mt-3 block w-full text-[13px] text-muted file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-brand-navy file:bg-white file:px-4 file:py-2 file:font-bold file:text-brand-navy hover:file:bg-brand-sky-pale"
+          className="mt-3 block w-full text-body text-muted file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-brand-navy file:bg-white file:px-4 file:py-2 file:font-bold file:text-brand-navy hover:file:bg-brand-sky-pale"
           onChange={(e) => {
             setFile(e.target.files?.[0] ?? null);
             setPreviewed(null);
@@ -89,7 +89,7 @@ export function ImportForm() {
         )}
         {(state.status === "preview" || state.status === "done") && !pending && (
           <Panel>
-            <h2 className="mb-2 font-extrabold">
+            <h2 className="mb-2 font-bold">
               {state.status === "preview" ? "미리보기 (아직 저장하지 않았습니다)" : "불러오기를 마쳤습니다"}
             </h2>
             <ul className="space-y-1">

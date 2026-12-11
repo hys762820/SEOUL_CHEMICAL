@@ -121,13 +121,13 @@ export function ItemPicker({
     toggleLabels.length > 0;
   const allChosen =
     items.length > 0 && items.every((item) => draft.includes(item.id));
-  const heading = "px-2 pt-1 pb-1 text-[12px] font-bold text-faint";
+  const heading = "px-2 pt-1 pb-1 text-sub font-bold text-faint";
 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {/* 여러 조건을 고르는 드롭다운은 단추 글자가 곧 지금 조건이라 이름표를 붙이지 않는다. */}
       {!side && (
-        <span className="text-[12.5px] font-semibold text-faint">품목</span>
+        <span className="text-sub font-semibold text-faint">품목</span>
       )}
       <div ref={box} className="relative">
         <button
@@ -143,14 +143,14 @@ export function ItemPicker({
             setDraftToggles(togglesNow());
             setOpen(!open);
           }}
-          className={`flex h-8 min-w-[170px] items-center justify-between gap-3 rounded-md border px-2.5 text-[13px] font-bold ${
+          className={`flex h-8 min-w-[170px] items-center justify-between gap-3 rounded-md border px-2.5 text-body font-bold ${
             active
               ? "border-brand-navy bg-brand-sky-pale text-brand-navy"
               : "border-line bg-white text-ink"
           }`}
         >
           {label}
-          <span aria-hidden className="text-[10px] text-faint">
+          <span aria-hidden className="text-tag text-faint">
             ▼
           </span>
         </button>
@@ -169,7 +169,7 @@ export function ItemPicker({
                     onClick={() =>
                       setDraft(allChosen ? [] : items.map((item) => item.id))
                     }
-                    className="h-6 rounded bg-brand-navy px-2 text-[12px] font-bold text-white hover:bg-brand-navy-hover"
+                    className="h-6 rounded bg-brand-navy px-2 text-body font-bold text-white hover:bg-brand-navy-hover"
                   >
                     {allChosen ? "전체 해제" : "전체 선택"}
                   </button>
@@ -181,7 +181,7 @@ export function ItemPicker({
                     return (
                       <li key={item.id}>
                         <label
-                          className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px] ${checked ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
+                          className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body ${checked ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
                         >
                           <input
                             type="checkbox"
@@ -198,7 +198,7 @@ export function ItemPicker({
                           <span className="flex-1">{item.name}</span>
                           {count !== undefined && (
                             <span
-                              className={`text-[12.5px] font-semibold ${checked ? "text-brand-navy" : "text-faint"}`}
+                              className={`text-body font-semibold ${checked ? "text-brand-navy" : "text-faint"}`}
                             >
                               {count.toLocaleString("ko-KR")}
                             </span>
@@ -218,7 +218,7 @@ export function ItemPicker({
                       return (
                         <li key={option.value || "all"}>
                           <label
-                            className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px] ${checked ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
+                            className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body ${checked ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
                           >
                             <input
                               type="radio"
@@ -230,7 +230,7 @@ export function ItemPicker({
                             <span className="flex-1">{option.label}</span>
                             {option.count !== null && (
                               <span
-                                className={`text-[12.5px] font-semibold ${checked ? "text-brand-navy" : "text-faint"}`}
+                                className={`text-body font-semibold ${checked ? "text-brand-navy" : "text-faint"}`}
                               >
                                 {option.count.toLocaleString("ko-KR")}
                               </span>
@@ -251,7 +251,7 @@ export function ItemPicker({
                       return (
                         <li key={option.key}>
                           <label
-                            className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13.5px] ${checked ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
+                            className={`flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-body ${checked ? "bg-brand-sky-pale font-bold text-brand-navy" : "text-ink hover:bg-canvas"}`}
                           >
                             <input
                               type="checkbox"
@@ -275,7 +275,7 @@ export function ItemPicker({
             </div>
             {withClosed && (
               <label
-                className={`mt-1.5 flex cursor-pointer items-center gap-2 border-t border-line-soft px-2 pt-2 pb-0.5 text-[13.5px] ${draftClosed ? "font-bold text-brand-navy" : "text-ink"}`}
+                className={`mt-1.5 flex cursor-pointer items-center gap-2 border-t border-line-soft px-2 pt-2 pb-0.5 text-body ${draftClosed ? "font-bold text-brand-navy" : "text-ink"}`}
               >
                 <input
                   type="checkbox"
@@ -290,7 +290,7 @@ export function ItemPicker({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="text-[12.5px] font-semibold text-muted underline"
+                className="text-sub font-semibold text-muted underline"
               >
                 취소
               </button>
@@ -306,7 +306,7 @@ export function ItemPicker({
                     ),
                   );
                 }}
-                className="h-8 rounded-md bg-brand-navy px-3 text-[13px] font-bold text-white hover:bg-brand-navy-hover"
+                className="h-8 rounded-md bg-brand-navy px-3 text-body font-bold text-white hover:bg-brand-navy-hover"
               >
                 적용
               </button>

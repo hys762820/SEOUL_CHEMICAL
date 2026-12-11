@@ -3,7 +3,7 @@ import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
 import { ActionButton } from "../_components/action-button";
 import { ItemForm } from "../_components/item-form";
-import { formatDateTime } from "../_lib/format";
+import { formatDateTime } from "@/lib/shared/date-format";
 import { addItemAction, toggleItemAction } from "../_lib/item-actions";
 import { CATALOG_SEARCH_LIMIT, listAllItems, searchCatalogCandidates } from "../_lib/items";
 
@@ -32,11 +32,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       <PageHead title="품목 관리" note="여기 등록한 품목의 공고를 수집합니다" />
 
       <Panel>
-        <h2 className="mb-2 text-[15px] font-extrabold text-ink">등록된 품목</h2>
+        <h2 className="mb-2 text-body font-bold text-ink">등록된 품목</h2>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-[13.5px]">
+          <table className="w-full min-w-[720px] border-collapse text-body">
             <thead>
-              <tr className="border-b border-line text-left text-[12.5px] text-faint">
+              <tr className="border-b border-line text-left text-sub text-faint">
                 <th className="px-2 py-2 font-semibold">품목</th>
                 <th className="px-2 py-2 font-semibold">세부품명번호</th>
                 <th className="px-2 py-2 font-semibold">상태</th>
@@ -50,7 +50,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   <td className="px-2 py-2 font-semibold">{item.name}</td>
                   <td className="px-2 py-2">{item.detail_item_no ?? "-"}</td>
                   <td className="px-2 py-2">{item.is_active ? "수집 중" : "사용 안 함"}</td>
-                  <td className="px-2 py-2 text-[12.5px] text-muted">{item.updated_at ? `${formatDateTime(item.updated_at)} · ${item.updated_by ?? "-"}` : "-"}</td>
+                  <td className="px-2 py-2 text-sub text-muted">{item.updated_at ? `${formatDateTime(item.updated_at)} · ${item.updated_by ?? "-"}` : "-"}</td>
                   <td className="px-2 py-2 text-right">
                     <ActionButton
                       action={toggleItemAction}
@@ -64,28 +64,28 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-[12.5px] text-muted">품목은 지우지 않고 &lsquo;사용 안 함&rsquo;으로만 끕니다. 꺼도 이미 받은 공고와 단가 기록은 남습니다.</p>
+        <p className="mt-2 text-sub text-muted">품목은 지우지 않고 &lsquo;사용 안 함&rsquo;으로만 끕니다. 꺼도 이미 받은 공고와 단가 기록은 남습니다.</p>
       </Panel>
 
       <Panel>
-        <h2 className="mb-2 text-[15px] font-extrabold text-ink">품목 추가</h2>
-        <p className="mb-3 text-[12.5px] text-muted">세부품명번호(숫자 10자리)로 등록합니다. 번호를 모르면 이름으로 찾아 고르세요. 조달청 물품 목록에서 찾고, 이름은 조달청이 정한 세부품명으로 들어갑니다.</p>
+        <h2 className="mb-2 text-body font-bold text-ink">품목 추가</h2>
+        <p className="mb-3 text-sub text-muted">세부품명번호(숫자 10자리)로 등록합니다. 번호를 모르면 이름으로 찾아 고르세요. 조달청 물품 목록에서 찾고, 이름은 조달청이 정한 세부품명으로 들어갑니다.</p>
 
         <form action="/bid/items" className="mb-3 flex flex-wrap items-center gap-2">
-          <input type="search" name="q" defaultValue={keyword} minLength={2} placeholder="품목 이름으로 찾기 (두 글자 이상)" aria-label="품목 이름으로 찾기" className="h-8 w-64 rounded-md border border-line bg-white px-2 text-[13px] text-ink" />
-          <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-[13px] font-bold text-brand-navy hover:bg-brand-sky-pale">
+          <input type="search" name="q" defaultValue={keyword} minLength={2} placeholder="품목 이름으로 찾기 (두 글자 이상)" aria-label="품목 이름으로 찾기" className="h-8 w-64 rounded-md border border-line bg-white px-2 text-body text-ink" />
+          <button type="submit" className="h-8 rounded-md border border-line bg-white px-3 text-body font-bold text-brand-navy hover:bg-brand-sky-pale">
             찾기
           </button>
         </form>
 
         {keyword.length >= 2 && search.problem && (
-          <p role="status" className="mb-2 text-[12.5px] font-semibold text-red-700">
+          <p role="status" className="mb-2 text-body font-semibold text-red-700">
             조달청 물품 목록에 묻지 못해, 지금까지 받은 공고에 나온 품목에서 찾았습니다. ({search.problem})
           </p>
         )}
         {keyword.length >= 2 &&
           (candidates.length === 0 ? (
-            <p className="mb-3 text-[13px] text-muted">
+            <p className="mb-3 text-body text-muted">
               {search.from === "catalog" ? "조달청 물품 목록에" : "받은 공고 중에"} &lsquo;{keyword}&rsquo;이 들어간 품목이 없습니다.{" "}
               <a href="https://www.g2b.go.kr" target="_blank" rel="noreferrer" className="font-semibold text-brand-navy hover:underline">
                 나라장터 ↗
@@ -94,21 +94,21 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </p>
           ) : (
             <>
-              <ul className="divide-y divide-line-soft border-y border-line-soft text-[13.5px]">
+              <ul className="divide-y divide-line-soft border-y border-line-soft text-body">
                 {candidates.map((candidate) => (
                   <li key={candidate.no} className="flex items-center justify-between gap-3 px-2 py-2">
                     <div className="min-w-0">
                       <div className="text-ink">
                         <b>{candidate.name}</b> <span className="text-muted">{candidate.no}</span>{" "}
-                        <span className="text-[12.5px] text-faint">
+                        <span className="text-sub text-faint">
                           · 받은 공고 {candidate.noticeCount}건{!candidate.inUse && " · 조달청이 쓰지 않는 번호"}
                         </span>
                       </div>
-                      {candidate.description && <div className="mt-0.5 line-clamp-2 text-[12.5px] text-muted">{candidate.description}</div>}
+                      {candidate.description && <div className="mt-0.5 line-clamp-2 text-sub text-muted">{candidate.description}</div>}
                     </div>
                     <div className="shrink-0">
                       {registered.has(candidate.no) ? (
-                        <span className="text-[12.5px] text-faint">등록됨</span>
+                        <span className="text-sub text-faint">등록됨</span>
                       ) : (
                         <ActionButton action={addItemAction} fields={{ name: candidate.name, no: candidate.no }} label={turnedOff.has(candidate.no) ? "다시 켜기" : "추가"} pendingLabel="추가 중…" primary />
                       )}
@@ -116,7 +116,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                   </li>
                 ))}
               </ul>
-              <p className="mb-3 mt-1.5 text-[12.5px] text-muted">
+              <p className="mb-3 mt-1.5 text-sub text-muted">
                 {search.total > candidates.length
                   ? `${search.total}건 중 ${CATALOG_SEARCH_LIMIT}건만 보여 줍니다. 더 길게 적으면 줄어듭니다. `
                   : `${candidates.length}건. `}
@@ -125,7 +125,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </>
           ))}
 
-        <div className="text-[12.5px] text-muted">번호를 알면 직접 넣기 (조달청에서 번호를 확인하고 이름을 채웁니다)</div>
+        <div className="text-sub text-muted">번호를 알면 직접 넣기 (조달청에서 번호를 확인하고 이름을 채웁니다)</div>
         <div className="mt-1.5">
           <ItemForm />
         </div>

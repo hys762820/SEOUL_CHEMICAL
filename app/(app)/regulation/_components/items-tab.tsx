@@ -71,7 +71,7 @@ export function ItemsTab({
       <Link
         href={viewHref(view, { itemsView: grid ? "grid" : "list" })}
         aria-current={on ? "true" : undefined}
-        className={`px-3 py-1.5 text-[13.5px] font-semibold ${grid ? "border-l border-line" : ""} ${
+        className={`px-3 py-1.5 text-body font-semibold ${grid ? "border-l border-line" : ""} ${
           on ? "bg-brand-navy text-white" : "bg-white text-ink"
         } ${grid ? "rounded-r-md" : "rounded-l-md"}`}
       >
@@ -94,13 +94,13 @@ export function ItemsTab({
           <SearchRow view={view} />
         </div>
       </div>
-      <p className="-mt-2 mb-3 text-[12.5px] text-muted">품목 추가·알림 설정은 환경설정(왼쪽 아래 톱니) › 규제에서 해요</p>
+      <p className="-mt-2 mb-3 text-sub text-muted">품목 추가·알림 설정은 환경설정(왼쪽 아래 톱니) › 규제에서 해요</p>
 
       {/* HS 목록 파일(76-2b): 지금 판 한 줄, 관리자만 새 파일 올리기 */}
       <HsUploadPanel status={hsStatus} canUpload={hsGate.allowed} reason={hsGate.allowed ? null : hsGate.reason} />
 
       {view.hsIssues && (
-        <p className="mb-3 text-[13px] text-ink">
+        <p className="mb-3 text-body text-ink">
           <b className="text-ink">HS 코드 확인 필요</b> 품목만 보는 중 ·{" "}
           <Link href={viewHref(view, { hsIssues: false })} className="text-brand-sky hover:underline">
             모두 보기
@@ -109,7 +109,7 @@ export function ItemsTab({
       )}
 
       {details.length === 0 ? (
-        <div className="py-10 text-center text-[14px] text-ink">
+        <div className="py-10 text-center text-body text-ink">
           {view.hsIssues ? "HS 코드 확인이 필요한 품목이 없습니다." : view.q.trim() ? <SearchEmpty view={view} /> : "품목이 없습니다."}
         </div>
       ) : view.itemsView === "grid" ? (
@@ -132,7 +132,7 @@ export function ItemsTab({
             id={LIST_ANCHOR}
             aria-label="품목 목록"
             data-list-box
-            className={`hidden scroll-mt-4 flex-col rounded-md border ${MD_BORDER} bg-white md:flex ${MD_FIT_HEIGHT}`}
+            className={`hidden scroll-mt-4 flex-col rounded-card shadow-card border ${MD_BORDER} bg-white md:flex ${MD_FIT_HEIGHT}`}
           >
             {view.q.trim() && (
               <div data-list-above>
@@ -141,10 +141,10 @@ export function ItemsTab({
             )}
             <div
               data-list-head
-              className={`flex items-center justify-between gap-2 border-b ${view.q.trim() ? "" : "rounded-t-md"} ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-[13px] font-bold text-ink`}
+              className={`flex items-center justify-between gap-2 border-b ${view.q.trim() ? "" : "rounded-t-card"} ${MD_BORDER} ${MD_HEAD_BG} px-4 py-2 text-body font-bold text-ink`}
             >
               <span>품목</span>
-              <span className="text-[11.5px] font-semibold whitespace-nowrap text-muted">수입요건 · 위험 · 반덤핑</span>
+              <span className="text-sub font-semibold whitespace-nowrap text-muted">수입요건 · 위험 · 반덤핑</span>
             </div>
             <RowKeys className="flex-1">
               <ul className="divide-y divide-line-soft">
@@ -166,13 +166,13 @@ export function ItemsTab({
                           on ? MD_SELECTED_BG : "hover:bg-canvas"
                         }`}
                       >
-                        <span className="w-6 shrink-0 text-right text-[12.5px] text-ink tabular-nums">{d.item.no}</span>
+                        <span className="w-6 shrink-0 text-right text-body text-ink tabular-nums">{d.item.no}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[14px] leading-snug font-bold text-ink">
+                          <span className="block truncate text-body leading-snug font-bold text-ink">
                             <Marked text={d.item.nameKo} terms={terms} />
                           </span>
                           {/* CAS 와 표시(추가 품목·알림 꺼짐·HS 코드 확인 필요)를 한 줄에: 줄 높이를 모두 같게 해야 한 쪽 줄 수가 상자에 맞는다 */}
-                          <span className="flex min-w-0 items-center gap-1 overflow-hidden text-[12px] whitespace-nowrap text-muted tabular-nums">
+                          <span className="flex min-w-0 items-center gap-1 overflow-hidden text-sub whitespace-nowrap text-muted tabular-nums">
                             <span className="shrink-0">
                               CAS <Marked text={d.item.cas} terms={terms} />
                             </span>
@@ -198,7 +198,7 @@ export function ItemsTab({
             </RowKeys>
             <div data-list-foot className="border-t border-line-soft px-4 py-3">
               {/* 점 범례(71단계) */}
-              <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
+              <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sub text-muted">
                 <span className="inline-flex items-center gap-1">
                   <Dot tone="must" label="해당" /> 해당
                 </span>
@@ -215,7 +215,7 @@ export function ItemsTab({
           </section>
           {/* 오른쪽 상세(같은 상자 모양·높이). 길면 이 상자 안에서만 스크롤, 다른 품목을 고르면 맨 위(key) */}
           {selected && (
-            <div key={selected.item.no} className={`relative min-w-0 rounded-md border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
+            <div key={selected.item.no} className={`relative min-w-0 rounded-card shadow-card border ${MD_BORDER} bg-white p-4 md:overflow-y-auto md:p-5 ${MD_FIT_HEIGHT}`}>
               <ItemDetailView
                 d={selected}
                 view={view}
@@ -237,7 +237,7 @@ export function ItemsTab({
 }
 
 function SmallTag({ children, className }: { children: React.ReactNode; className: string }) {
-  return <span className={`rounded-full px-1.5 py-px text-[11px] font-semibold ${className}`}>{children}</span>;
+  return <span className={`rounded-full px-1.5 py-px text-tag font-semibold ${className}`}>{children}</span>;
 }
 
 /** 목록 줄 오른쪽 작은 점 하나(71단계): 남색 = 해당, 하늘(#367fa1) = 용도에 따라, 회색 = 없음. 마우스를 올리면 글자 안내 */

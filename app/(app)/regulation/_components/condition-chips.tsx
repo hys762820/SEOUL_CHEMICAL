@@ -14,7 +14,7 @@ export function ConditionChips({ chips }: { chips: Chip[] }) {
   const router = useRouter();
   if (chips.length === 0) return null;
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[12px]" aria-label="걸린 조건">
+    <div className="mb-2 flex flex-wrap items-center gap-1.5 text-body" aria-label="걸린 조건">
       {chips.map((c) => (
         <span
           key={c.label}
@@ -28,7 +28,7 @@ export function ConditionChips({ chips }: { chips: Chip[] }) {
             aria-label={`${c.label} 조건 지우기`}
             title={`${c.label} 조건 지우기`}
             onClick={() => router.push(c.clearHref)}
-            className="inline-flex size-5 items-center justify-center rounded-full text-[11px] leading-none hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
+            className="inline-flex size-5 items-center justify-center rounded-full text-tag leading-none hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
           >
             ✕
           </button>

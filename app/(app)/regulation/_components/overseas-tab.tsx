@@ -83,7 +83,7 @@ export function OverseasTab({
       const d = overseasDate(r, view.overseasSort);
       return (
         <>
-          <span className="mr-1 text-[11.5px] text-muted">{d.label}</span>
+          <span className="mr-1 text-sub text-muted">{d.label}</span>
           {d.value}
         </>
       );
@@ -113,7 +113,7 @@ export function OverseasTab({
               {chips.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
                   <ConditionChips chips={chips} />
-                  <Link href={viewHref(view, { docKind: null, newOnly: false })} className="mb-2 text-[12px] font-semibold text-brand-sky hover:underline">
+                  <Link href={viewHref(view, { docKind: null, newOnly: false })} className="mb-2 text-body font-semibold text-brand-sky hover:underline">
                     조건 지우기
                   </Link>
                 </div>
@@ -164,7 +164,7 @@ export function OverseasTab({
               <p>조건에 맞는 문서가 없습니다.</p>
               <Link
                 href={viewHref(view, { countries: [], docKind: null, itemList: [] })}
-                className="mt-2 inline-block rounded-md border border-brand-navy px-3 py-1 text-[13px] font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
+                className="mt-2 inline-block rounded-md border border-brand-navy px-3 py-1 text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white"
               >
                 조건 지우기
               </Link>

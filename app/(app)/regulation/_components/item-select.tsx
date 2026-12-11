@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 export function ItemSelect({ value, options }: { value: string; options: { value: string; label: string; href: string }[] }) {
   const router = useRouter();
   return (
-    <label className="inline-flex items-center gap-1.5 text-[12.5px] text-ink">
+    <label className="inline-flex items-center gap-1.5 text-body text-ink">
       품목
       <select
         value={value}

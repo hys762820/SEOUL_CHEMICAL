@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { Panel } from "@/app/(app)/page-frame";
 import type { YearRow } from "../_lib/company";
-import { formatDate, formatNumber, formatRate, formatWon } from "../_lib/format";
+import { formatNumber, formatRate, formatWon } from "../_lib/format";
+import { formatDate } from "@/lib/shared/date-format";
 import { METHOD_GROUPS, type MethodGroupValue } from "../_lib/contract-method";
 import { COMPANY_DEFAULT_PERIOD, COMPANY_PERIODS } from "../_lib/estimate";
 import { CHART_GREEN, CompanyCompareChart, type BidPoint, type ChartShow, type MarketPoint } from "./company-compare-chart";
@@ -59,19 +60,19 @@ function Dot({ color }: { color: string }) {
 /** 카드. 오른쪽 칸은 우리 회사 값이고, 꺼져 있을 때도 자리를 비워 두어 켜고 꺼도 카드 크기가 같다. */
 function Stat({ label, value, sub, other }: { label: string; value: string; sub?: string; other?: { name: string; value: string; sub?: string; shown: boolean } }) {
   return (
-    <div className="flex items-stretch justify-between gap-2.5 rounded-lg border border-line-soft bg-canvas px-4 py-3">
+    <div className="flex items-stretch justify-between gap-2.5 rounded-card border border-line-soft bg-canvas px-4 py-3">
       <div>
-        <div className="text-[12.5px] text-faint">{label}</div>
-        <div className="mt-0.5 text-[17px] font-extrabold text-ink">{value}</div>
-        <div className="mt-0.5 text-[12px] text-muted">{sub || " "}</div>
+        <div className="text-sub text-faint">{label}</div>
+        <div className="mt-0.5 text-card font-bold text-ink">{value}</div>
+        <div className="mt-0.5 text-sub text-muted">{sub || " "}</div>
       </div>
       {other && (
-        <div aria-hidden={!other.shown} className={`flex flex-none flex-col justify-center border-l border-dashed border-line pl-3 text-right text-[12px] text-muted ${other.shown ? "" : "invisible"}`}>
+        <div aria-hidden={!other.shown} className={`flex flex-none flex-col justify-center border-l border-dashed border-line pl-3 text-right text-sub text-muted ${other.shown ? "" : "invisible"}`}>
           <div>
             <Dot color={CHART_GREEN} />
             {other.name}
           </div>
-          <div className="text-[15px] leading-snug font-extrabold text-[#136b53]">{other.value}</div>
+          <div className="text-body leading-snug font-bold text-[#136b53]">{other.value}</div>
           {other.sub && <div className="text-faint">{other.sub}</div>}
         </div>
       )}
@@ -87,9 +88,9 @@ function YearTable({ them, us }: { them: CompanySide; us: CompanySide | null }) 
   if (!us) {
     return (
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] border-collapse text-[13.5px]">
+        <table className="w-full min-w-[760px] border-collapse text-body">
           <thead>
-            <tr className="border-b border-line text-left text-[12.5px] text-faint">
+            <tr className="border-b border-line text-left text-sub text-faint">
               <th className="px-2 py-2 font-semibold">연도</th>
               <th className={head}>유효 투찰</th>
               <th className={head}>낙찰</th>
@@ -107,7 +108,7 @@ function YearTable({ them, us }: { them: CompanySide; us: CompanySide | null }) 
                 <td className={`${cell} text-ink`}>{formatNumber(row.wins)}</td>
                 <td className={`${cell} font-semibold text-ink`}>
                   {row.median !== null ? formatWon(row.median) : "-"}
-                  {row.priced < row.valid && <span className="ml-1 text-[12px] font-normal text-faint">({row.priced}건)</span>}
+                  {row.priced < row.valid && <span className="ml-1 text-sub font-normal text-faint">({row.priced}건)</span>}
                 </td>
                 <td className={`${cell} text-muted`}>{row.winnerMedian !== null ? formatWon(row.winnerMedian) : "-"}</td>
                 <td className={`${cell} text-muted`}>{row.gapPercent !== null ? signed(row.gapPercent) : "-"}</td>
@@ -130,7 +131,7 @@ function YearTable({ them, us }: { them: CompanySide; us: CompanySide | null }) 
       <>
         <td className={`${cell} text-ink ${edge}`}>{formatNumber(row.valid)}</td>
         <td className={`${cell} text-ink ${tint}`}>{formatNumber(row.wins)}</td>
-        <td className={`${cell} text-ink ${tint} ${lower ? "font-extrabold" : "font-medium"}`}>{row.median !== null ? formatWon(row.median) : "-"}</td>
+        <td className={`${cell} text-ink ${tint} ${lower ? "font-bold" : "font-semibold"}`}>{row.median !== null ? formatWon(row.median) : "-"}</td>
         <td className={`${cell} text-muted ${tint}`}>{row.gapPercent !== null ? signed(row.gapPercent) : "-"}</td>
         <td className={`${cell} text-muted ${tint}`}>{formatRate(row.rate)}</td>
       </>
@@ -139,20 +140,20 @@ function YearTable({ them, us }: { them: CompanySide; us: CompanySide | null }) 
   const US_TINT = "bg-[#f6fbf9]";
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[980px] border-collapse text-[13.5px]">
+      <table className="w-full min-w-[980px] border-collapse text-body">
         <thead>
-          <tr className="text-[13px] text-ink">
+          <tr className="text-body text-ink">
             <th />
-            <th colSpan={5} className="border-l-2 border-line px-2 pt-2 pb-0.5 text-center font-extrabold">
+            <th colSpan={5} className="border-l-2 border-line px-2 pt-2 pb-0.5 text-center font-bold">
               <Dot color={CHART_BLUE} />
               {them.name}
             </th>
-            <th colSpan={5} className={`border-l-2 border-line px-2 pt-2 pb-0.5 text-center font-extrabold ${US_TINT}`}>
+            <th colSpan={5} className={`border-l-2 border-line px-2 pt-2 pb-0.5 text-center font-bold ${US_TINT}`}>
               <Dot color={CHART_GREEN} />
               {us.name}
             </th>
           </tr>
-          <tr className="border-b border-line text-left text-[12.5px] text-faint">
+          <tr className="border-b border-line text-left text-sub text-faint">
             <th className="px-2 py-2 font-semibold">연도</th>
             {columns.map((column, index) => (
               <th key={`them-${column}`} className={`${head} ${index === 0 ? "border-l-2 border-line" : ""}`}>
@@ -189,9 +190,9 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
   if (rows.length === 0) return <p className="py-8 text-center text-muted">이 품목에 투찰한 내역이 없습니다.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className={`w-full border-collapse text-[13.5px] ${full ? "min-w-[940px]" : "min-w-[500px]"}`}>
+      <table className={`w-full border-collapse text-body ${full ? "min-w-[940px]" : "min-w-[500px]"}`}>
         <thead>
-          <tr className="border-b border-line text-left text-[12.5px] text-faint">
+          <tr className="border-b border-line text-left text-sub text-faint">
             <th className="px-2 py-2 font-semibold">개찰일</th>
             <th className="px-2 py-2 font-semibold">공고명</th>
             {full && <th className="px-2 py-2 font-semibold">수요기관</th>}
@@ -210,9 +211,9 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
                 <Link href={`/bid/result/detail?id=${bid.resultId}`} className="font-semibold text-brand-navy hover:underline">
                   {bid.noticeName}
                 </Link>
-                {shared?.has(bid.resultId) && <span className="ml-1.5 rounded bg-line-soft px-1 py-px text-[11px] font-bold whitespace-nowrap text-muted">함께</span>}
+                {shared?.has(bid.resultId) && <span className="ml-1.5 rounded bg-line-soft px-1 py-px text-tag font-bold whitespace-nowrap text-muted">함께</span>}
                 {bid.bundle && (
-                  <span title={bid.bundle} className="ml-1.5 rounded border border-amber-300 bg-amber-50 px-1 py-px text-[11px] font-bold whitespace-nowrap text-amber-800">
+                  <span title={bid.bundle} className="ml-1.5 rounded border border-amber-300 bg-amber-50 px-1 py-px text-tag font-bold whitespace-nowrap text-amber-800">
                     묶음
                   </span>
                 )}
@@ -225,7 +226,7 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
               <td className="px-2 py-2 text-right font-semibold whitespace-nowrap">{bid.tonPrice !== null ? formatWon(bid.tonPrice) : "-"}</td>
               {full && <td className="px-2 py-2 text-right whitespace-nowrap text-muted">{bid.winnerTonPrice !== null ? formatWon(bid.winnerTonPrice) : "-"}</td>}
               <td className="px-2 py-2 whitespace-nowrap">
-                {bid.won ? <span className="rounded bg-brand-navy px-1.5 py-0.5 text-[11.5px] font-bold text-white whitespace-nowrap">낙찰</span> : bid.rank === null ? (bid.remark ?? "무효") : "-"}
+                {bid.won ? <span className="rounded bg-brand-navy px-1.5 py-0.5 text-sub font-bold text-white whitespace-nowrap">낙찰</span> : bid.rank === null ? (bid.remark ?? "무효") : "-"}
               </td>
             </tr>
           ))}
@@ -307,14 +308,14 @@ export function CompanyDetailView({
             ]}
           />
           <div role="group" aria-label="그래프" className="ml-auto flex flex-wrap items-center gap-1.5">
-            <span className="text-[12.5px] font-semibold text-faint">그래프</span>
+            <span className="text-sub font-semibold text-faint">그래프</span>
             {chips.map((chip) => (
               <button
                 key={chip.key}
                 type="button"
                 aria-pressed={show[chip.key]}
                 onClick={() => flip(chip.key)}
-                className={`flex h-8 items-center gap-1.5 rounded-md border bg-white px-2.5 text-[13px] whitespace-nowrap ${show[chip.key] ? "font-bold text-ink" : "border-line font-semibold text-faint"}`}
+                className={`flex h-8 items-center gap-1.5 rounded-md border bg-white px-2.5 text-body whitespace-nowrap ${show[chip.key] ? "font-bold text-ink" : "border-line font-semibold text-faint"}`}
                 style={show[chip.key] ? { borderColor: chip.color, boxShadow: `inset 0 0 0 1px ${chip.color}` } : undefined}
               >
                 <span aria-hidden className="h-1 w-4 flex-none rounded-sm" style={{ background: show[chip.key] ? chip.color : "#c3c9d6" }} />
@@ -345,16 +346,16 @@ export function CompanyDetailView({
         </div>
 
         <CompanyCompareChart them={them} us={us} market={market} marketName={item.name} show={show} />
-        <p className="mt-3 text-[12.5px] text-muted">
+        <p className="mt-3 text-sub text-muted">
           점 하나가 투찰 하나입니다(톤당, 부가세 제외). 계약방법은 점, 카드, 연도별 표, 투찰 내역에 모두 걸리고, 기간은 카드와 그래프에만 걸립니다. 주황 선은 {item.name}의 {method.value === "all" ? "모든" : method.label} 개찰에서 나온 낙찰 단가의 월별 중앙값(공고 3건 미만인 달은 흐린 점선으로 건너뜀)으로, 단가 추세 화면에서 같은 계약방법을 고른 선과 같습니다. 점을 누르면 그 개찰 결과로 갑니다. 점이 주황 선보다 위에 있으면 시장 수준보다 높게 쓴 것이고, 같은 개찰의 낙찰가와 견준 값은 아래 연도별 표의 &lsquo;낙찰 단가 대비&rsquo;에 있습니다. 무효 투찰(낙찰하한선 미달 등), 톤수를 알 수 없는 공고, 묶음 공고는 그래프와 카드의 단가에서 뺐습니다(투찰 내역에는 &lsquo;묶음&rsquo;으로 남깁니다).
         </p>
       </Panel>
 
       {(them.years.length > 0 || (withUs && us.years.length > 0)) && (
         <Panel>
-          <h2 className="mb-2 text-[15px] font-extrabold text-ink">연도별</h2>
+          <h2 className="mb-2 text-body font-bold text-ink">연도별</h2>
           <YearTable them={them} us={withUs ? us : null} />
-          <p className="mt-2 text-[12.5px] text-muted">
+          <p className="mt-2 text-sub text-muted">
             &lsquo;낙찰 단가 대비&rsquo;는 같은 개찰의 낙찰 단가보다 몇 % 높게 썼는지의 중앙값입니다. 낙찰받은 건은 0%입니다. 투찰률은 예정가격 대비입니다.
             {withUs && " 투찰 단가 중앙값은 두 업체 가운데 낮은 쪽을 굵게 표시했습니다."}
           </p>
@@ -362,31 +363,31 @@ export function CompanyDetailView({
       )}
 
       <Panel>
-        <h2 className="mb-2 text-[15px] font-extrabold text-ink">투찰 내역</h2>
+        <h2 className="mb-2 text-body font-bold text-ink">투찰 내역</h2>
         {withUs ? (
           <>
             <div className="grid gap-y-5 lg:grid-cols-2">
               <div className="min-w-0 lg:pr-3.5">
-                <p className="mb-1 text-[13.5px] font-extrabold text-ink">
+                <p className="mb-1 text-body font-bold text-ink">
                   <Dot color={CHART_BLUE} />
                   {them.name}
                 </p>
                 <BidTable rows={them.rows} full={false} shared={shared} />
               </div>
               <div className="min-w-0 border-line max-lg:border-t-2 max-lg:pt-4 lg:border-l-2 lg:pl-3.5">
-                <p className="mb-1 text-[13.5px] font-extrabold text-ink">
+                <p className="mb-1 text-body font-bold text-ink">
                   <Dot color={CHART_GREEN} />
                   {us.name}
                 </p>
                 <BidTable rows={us.rows} full={false} shared={shared} />
               </div>
             </div>
-            <p className="mt-2 text-[12.5px] text-muted">각자 최근 순입니다. &lsquo;함께&rsquo;는 두 업체가 같은 개찰에 투찰한 줄입니다. 수요기관, 투찰률, 낙찰 단가는 공고명을 누르면 개찰 결과에서 볼 수 있습니다.</p>
+            <p className="mt-2 text-sub text-muted">각자 최근 순입니다. &lsquo;함께&rsquo;는 두 업체가 같은 개찰에 투찰한 줄입니다. 수요기관, 투찰률, 낙찰 단가는 공고명을 누르면 개찰 결과에서 볼 수 있습니다.</p>
           </>
         ) : (
           <BidTable rows={them.rows} full />
         )}
-        {(them.bidCount > rowLimit || (withUs && us.bidCount > rowLimit)) && <p className="mt-2 text-[12.5px] text-faint">최근 {rowLimit}건만 보여 줍니다. 통계와 그래프에는 전체가 들어 있습니다.</p>}
+        {(them.bidCount > rowLimit || (withUs && us.bidCount > rowLimit)) && <p className="mt-2 text-sub text-faint">최근 {rowLimit}건만 보여 줍니다. 통계와 그래프에는 전체가 들어 있습니다.</p>}
       </Panel>
     </>
   );

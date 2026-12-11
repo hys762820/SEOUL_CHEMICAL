@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type MouseEvent } from "react";
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, XAxis, YAxis } from "recharts";
 import { MONTH_MIN_COUNT, monthlyMedians, type MonthMedian } from "../_lib/season";
+import { formatDate } from "@/lib/shared/date-format";
 import { axisRange, CHART_BLUE, CHART_ORANGE, CHART_OUTSIDE, monthLabel, monthTicks } from "./trend-chart";
 
 export const CHART_GREEN = "#1f9d7a";
@@ -19,7 +20,7 @@ export type ChartShow = { them: boolean; us: boolean; mkt: boolean };
 const HOVER_RADIUS = 20;
 
 const won = (value: number) => `${Math.round(value).toLocaleString("ko-KR")}원`;
-const day = (t: number) => new Date(t).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "numeric", day: "numeric" });
+const day = (t: number) => formatDate(t);
 
 /** 그래프에 찍는 투찰 하나. y 는 찍는 높이(세로축 밖이면 가장자리), i 는 커서로 고를 때 쓰는 번호. */
 type Plotted = BidPoint & { y: number; series: string; color: string; outside: boolean; i: number };
@@ -153,7 +154,7 @@ export function CompanyCompareChart({ them, us, market, marketName, show }: { th
           <div className="pointer-events-none absolute border-l border-dashed border-gray-400" style={{ left: hover.x, top: hover.top, height: hover.bottom - hover.top }} />
         )}
         {row && (
-          <div className="pointer-events-none absolute z-10 max-w-[300px] rounded-md border border-line bg-white px-3 py-2 text-[12.5px] shadow-sm" style={boxAt}>
+          <div className="pointer-events-none absolute z-10 max-w-[300px] rounded-md border border-line bg-white px-3 py-2 text-body shadow-sm" style={boxAt}>
             <div className="font-semibold text-ink">{row.label}</div>
             <div className="whitespace-nowrap text-muted">
               {day(row.t)} · {row.tons ? `${Math.round(row.tons).toLocaleString("ko-KR")}톤` : "톤수 모름"} · 톤당 <b className="text-ink">{won(row.price)}</b>
@@ -165,7 +166,7 @@ export function CompanyCompareChart({ them, us, market, marketName, show }: { th
           </div>
         )}
         {month && month.median !== null && (
-          <div className="pointer-events-none absolute z-10 rounded-md border border-line bg-white px-3 py-2 text-[12.5px] shadow-sm" style={boxAt}>
+          <div className="pointer-events-none absolute z-10 rounded-md border border-line bg-white px-3 py-2 text-body shadow-sm" style={boxAt}>
             <div className="font-semibold text-ink">
               {month.label} {marketName} 낙찰 단가 중앙값
             </div>
@@ -175,7 +176,7 @@ export function CompanyCompareChart({ them, us, market, marketName, show }: { th
           </div>
         )}
       </div>
-      <div className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
+      <div className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-sub text-muted">
         <span>● 낙찰받은 투찰</span>
         {visible.length > 0 && <span>▲ 낙찰받지 못한 투찰</span>}
         {lineShown && (
@@ -185,7 +186,7 @@ export function CompanyCompareChart({ them, us, market, marketName, show }: { th
         )}
         {outsideCount > 0 && <span style={{ color: CHART_OUTSIDE }}>◆ 세로축 밖 {outsideCount}건</span>}
       </div>
-      {outsideCount > 0 && <p className="mt-1 text-[12.5px] text-muted">다른 투찰과 크게 동떨어진 투찰은 세로축 가장자리에 빨간 마름모로 표시했습니다. 점에 마우스를 올리면 실제 값이 보입니다. 통계에는 그대로 들어 있습니다.</p>}
+      {outsideCount > 0 && <p className="mt-1 text-sub text-muted">다른 투찰과 크게 동떨어진 투찰은 세로축 가장자리에 빨간 마름모로 표시했습니다. 점에 마우스를 올리면 실제 값이 보입니다. 통계에는 그대로 들어 있습니다.</p>}
     </div>
   );
 }

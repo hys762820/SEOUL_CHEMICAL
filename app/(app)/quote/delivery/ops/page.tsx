@@ -23,7 +23,7 @@ async function Screen() {
       <p className="mb-3">
         <Link
           href="/quote/delivery"
-          className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border border-line bg-white px-2.5 text-[12.5px] font-bold whitespace-nowrap text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+          className="inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border border-line bg-white px-2.5 text-sub font-bold whitespace-nowrap text-muted hover:bg-brand-sky-pale hover:text-brand-navy focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
         >
           <span aria-hidden>←</span> 배차로 돌아가기
         </Link>

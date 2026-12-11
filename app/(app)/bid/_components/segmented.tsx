@@ -9,7 +9,7 @@ type Option = { label: string; href: string; active: boolean };
 export function Segmented({ label, options }: { label: string; options: Option[] }) {
   return (
     <div className="ml-auto flex items-center gap-2">
-      <span className="text-[12.5px] font-semibold text-faint">{label}</span>
+      <span className="text-sub font-semibold text-faint">{label}</span>
       <div role="group" aria-label={label} className="flex h-8 divide-x divide-line overflow-hidden rounded-md border border-line">
         {options.map((option) => (
           <Link
@@ -18,7 +18,7 @@ export function Segmented({ label, options }: { label: string; options: Option[]
             scroll={false}
             prefetch={false}
             aria-current={option.active ? "true" : undefined}
-            className={`flex h-full items-center px-2.5 text-[12.5px] whitespace-nowrap ${option.active ? "bg-brand-sky-pale font-bold text-brand-navy" : "bg-white font-semibold text-muted hover:text-brand-navy"}`}
+            className={`flex h-full items-center px-2.5 text-body whitespace-nowrap ${option.active ? "bg-brand-sky-pale font-bold text-brand-navy" : "bg-white font-semibold text-muted hover:text-brand-navy"}`}
           >
             {option.label}
           </Link>

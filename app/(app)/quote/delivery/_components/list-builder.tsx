@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { soloLabel, soloOf } from "../_lib/dispatch";
 import type { NoteCheck } from "../_lib/notes";
+import { formatDate } from "@/lib/shared/date-format";
 import { REGION_BY_ID, REGIONS } from "../_lib/regions";
 import { sortMemo } from "../_lib/memo";
 import { formatKg, itemSummary, newAreaLabel } from "../_lib/stops";
@@ -206,12 +207,12 @@ export function ListBuilder({
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
       {/* 왼쪽: 대기 목록 */}
-      <section className="flex min-w-0 flex-col overflow-clip rounded-xl border border-line bg-white">
+      <section className="flex min-w-0 flex-col overflow-clip rounded-card shadow-card border border-line bg-white">
         {/* 제목 줄: 오른쪽 배차 목록과 같은 모양 (연한 띠 · 이름 · 합계 · 버튼 하나) */}
         <header className="rounded-t-[10px] border-b border-line bg-[#f3f6fb] px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-2">
-            <h3 className="text-[15px] font-extrabold text-ink">대기 목록</h3>
-            <span className="text-[13px] font-semibold text-ink">
+            <h3 className="text-body font-bold text-ink">대기 목록</h3>
+            <span className="text-body font-semibold text-ink">
               {waiting.length}곳 · {formatKg(kgOf(waiting))}
             </span>
           </div>
@@ -232,8 +233,8 @@ export function ListBuilder({
             type="button"
             aria-pressed={urgentOnly}
             onClick={() => setUrgentOnly((v) => !v)}
-            className={`h-8 shrink-0 cursor-pointer rounded-md border px-3 text-[12.5px] font-semibold ${
-              urgentOnly ? "border-[#b42318] bg-[#fef3f2] text-[#b42318]" : "border-line bg-white text-muted hover:bg-canvas"
+            className={`h-8 shrink-0 cursor-pointer rounded-md border px-3 text-body font-semibold ${
+              urgentOnly ? "border-red-700 bg-red-50 text-red-700" : "border-line bg-white text-muted hover:bg-canvas"
             }`}
           >
             긴급만
@@ -242,15 +243,15 @@ export function ListBuilder({
             type="button"
             aria-expanded={dateOpen}
             onClick={() => setDateOpen((v) => !v)}
-            className={`h-8 shrink-0 cursor-pointer rounded-md border px-3 text-[12.5px] font-semibold ${
+            className={`h-8 shrink-0 cursor-pointer rounded-md border px-3 text-body font-semibold ${
               from || to ? "border-brand-navy bg-brand-sky-pale text-brand-navy" : "border-line bg-white text-muted hover:bg-canvas"
             }`}
             title={`${orderBasis}로 거르기`}
           >
-            {from || to ? `${orderBasis} ${from ? from.slice(5).replace("-", "/") : ""}~${to ? to.slice(5).replace("-", "/") : ""}` : `${orderBasis} ▾`}
+            {from || to ? `${orderBasis} ${from ? formatDate(from) : ""} ~ ${to ? formatDate(to) : ""}` : `${orderBasis} ▾`}
           </button>
           {dateOpen && (
-            <div className="absolute top-full right-4 z-20 mt-1 flex items-center gap-2 rounded-xl border border-line bg-white p-3 text-[12.5px] text-muted shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
+            <div className="absolute top-full right-4 z-20 mt-1 flex items-center gap-2 rounded-xl border border-line bg-white p-3 text-sub text-muted shadow-[0_8px_24px_rgba(16,24,40,0.14)]">
               <span className="shrink-0">{orderBasis}</span>
               <DateField className={`${input} h-8 w-[140px]`} value={from} onChange={(e) => setFrom(e.target.value)} aria-label={`${orderBasis} 부터`} />
               <span>~</span>
@@ -277,9 +278,9 @@ export function ListBuilder({
         {/* 넓은 화면: 상자 안 스크롤 없이 페이지 스크롤 하나로 (내리면 제목·탭이 올라가 목록이 화면을 다 씀). 좁은 화면은 상자 안 스크롤 */}
         <div ref={listBox} className="max-h-[640px] overflow-y-auto xl:max-h-none xl:overflow-visible">
           {locked ? (
-            <p className="py-16 text-center text-[13px] text-muted">불러오는 중…</p>
+            <p className="py-16 text-center text-body text-muted">불러오는 중…</p>
           ) : (
-            groups.length === 0 && <p className="py-10 text-center text-[13px] text-muted">조건에 맞는 대기 건이 없습니다.</p>
+            groups.length === 0 && <p className="py-10 text-center text-body text-muted">조건에 맞는 대기 건이 없습니다.</p>
           )}
           {groups.map((g) => {
             const open = g.flat || !closed.has(g.regionId);
@@ -288,11 +289,11 @@ export function ListBuilder({
                 {!g.flat && (
                 <div className={`sticky top-0 z-[1] xl:top-16 flex cursor-pointer items-center gap-2 px-4 py-1.5 ${g.isPicked ? "bg-[#e6f6ec]" : "bg-[#f3f6fb]"}`} onClick={rowToggle(() => toggle(g.regionId))}>
                   <button type="button" className="flex cursor-pointer items-center gap-2" data-row-toggle aria-expanded={open}>
-                    <span className="w-3 text-[10px] text-muted">{open ? "▼" : "▶"}</span>
+                    <span className="w-3 text-tag text-muted">{open ? "▼" : "▶"}</span>
                     <span className="size-2 rounded-full" style={{ background: g.color }} />
-                    <b className="text-[13px]">{g.name}</b>
+                    <b className="text-body">{g.name}</b>
                   </button>
-                  <span className="text-[12px] text-muted">
+                  <span className="text-sub text-muted">
                     {g.list.length}곳 · {formatKg(kgOf(g.list))}
                   </span>
                   {/* 넣은 곳 묶음은 보기만 (빼기는 오른쪽 배차 목록에서) */}
@@ -331,28 +332,28 @@ export function ListBuilder({
                         <div className="flex items-center gap-4">
                           <div className={`flex min-w-0 flex-1 flex-col gap-0.5 ${isIn ? "opacity-50" : ""}`}>
                             <div className="flex min-w-0 items-baseline gap-1.5">
-                              <b className="truncate text-[15px] font-extrabold text-ink" title={s.apartment}>
+                              <b className="truncate text-body font-bold text-ink" title={s.apartment}>
                                 {s.apartment}
                               </b>
-                              <span className="shrink-0 text-[13px] text-muted" title={s.address}>
+                              <span className="shrink-0 text-body text-muted" title={s.address}>
                                 ({shortAddress(s.address)})
                               </span>
                             </div>
-                            <span className="truncate text-[13px] text-[#475467]" title={itemSummary(s)}>
+                            <span className="truncate text-body text-[#475467]" title={itemSummary(s)}>
                               {firstItem(s)}
                             </span>
                           </div>
-                          <span className={`shrink-0 text-[15px] font-bold text-ink tabular-nums ${isIn ? "opacity-50" : ""}`}>{formatKg(s.weightKg)}</span>
+                          <span className={`shrink-0 text-body font-bold text-ink tabular-nums ${isIn ? "opacity-50" : ""}`}>{formatKg(s.weightKg)}</span>
                           {isIn ? (
-                            <span className="w-[84px] shrink-0 text-center text-[12.5px] font-semibold text-[#1e7a3c]">✓ {dateLabel.split(" ")[0]}에 넣음</span>
+                            <span className="w-[84px] shrink-0 text-center text-body font-semibold text-[#1e7a3c]">✓ {dateLabel.split(" ")[0]}에 넣음</span>
                           ) : (
-                            <button type="button" className="h-9 w-[84px] shrink-0 cursor-pointer rounded-lg bg-[#eef0f8] text-[13.5px] font-bold text-brand-navy transition-colors hover:bg-brand-navy hover:text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-40" disabled={locked || noDate} onClick={() => addOne(s, g.list[idx + 1])} aria-label={`${s.apartment} ${dateLabel}에 넣기`}>
+                            <button type="button" className="h-9 w-[84px] shrink-0 cursor-pointer rounded-lg bg-[#eef0f8] text-body font-bold text-brand-navy transition-colors hover:bg-brand-navy hover:text-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:cursor-not-allowed disabled:opacity-40" disabled={locked || noDate} onClick={() => addOne(s, g.list[idx + 1])} aria-label={`${s.apartment} ${dateLabel}에 넣기`}>
                               + 넣기
                             </button>
                           )}
                         </div>
                         {!isIn && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-body">
                           <span className={`relative ${PLAIN}`} title="납품요청일 (정하면 그 날짜 목록으로)">
                             날짜 정하기
                             <DateField
@@ -382,11 +383,11 @@ export function ListBuilder({
       </section>
 
       {/* 오른쪽: 이 날 배차 목록 */}
-      <section className="flex min-w-0 flex-col overflow-clip rounded-xl border-2 border-brand-navy bg-white xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:self-start">
+      <section className="flex min-w-0 flex-col overflow-clip rounded-card shadow-card border-2 border-brand-navy bg-white xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:self-start">
         <header className="rounded-t-[10px] border-b border-line bg-[#f3f6fb] px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-2">
-            <h3 className="text-[15px] font-extrabold text-brand-navy">{noDate ? "배차 목록" : `${dateLabel} 배차 목록`}</h3>
-            <span className={`rounded px-1 text-[13px] font-semibold text-ink transition-colors ${flash.length ? "bg-brand-sky-pale text-brand-navy" : ""}`}>
+            <h3 className="text-body font-bold text-brand-navy">{noDate ? "배차 목록" : `${dateLabel} 배차 목록`}</h3>
+            <span className={`rounded px-1 text-body font-semibold text-ink transition-colors ${flash.length ? "bg-brand-sky-pale text-brand-navy" : ""}`}>
               {picked.length}곳 · {formatKg(kgOf(picked))}
             </span>
             {picked.some((s) => !sentOf(s)) && (
@@ -398,7 +399,7 @@ export function ListBuilder({
         </header>
         <div className="max-h-[640px] overflow-y-auto xl:max-h-none xl:min-h-0 xl:flex-1">
           {picked.length === 0 && (
-            <p className="px-6 py-12 text-center text-[13px] leading-relaxed text-muted">
+            <p className="px-6 py-12 text-center text-body leading-relaxed text-muted">
               비어 있음
             </p>
           )}
@@ -406,8 +407,8 @@ export function ListBuilder({
             <div key={g.regionId}>
               <div className="flex items-center gap-2 bg-canvas px-4 py-1">
                 <span className="size-2 rounded-full" style={{ background: g.color }} />
-                <b className="text-[12.5px]">{g.name}</b>
-                <span className="text-[12px] text-muted">
+                <b className="text-body">{g.name}</b>
+                <span className="text-sub text-muted">
                   {g.list.length}곳 · {formatKg(kgOf(g.list))}
                 </span>
               </div>
@@ -419,28 +420,28 @@ export function ListBuilder({
                     {/* 평소엔 이름만 한 줄: 아파트 · 표시 | 무게 · ✕. 이름을 누르면 아래에 날짜 · 희망 시간 · 현장 담당자 · 하차 시간 · 자세한 내용 */}
                     <div className="flex min-h-10 cursor-pointer items-center gap-2 px-4" onClick={rowToggle(() => toggleShown(s.id))}>
                       <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left" data-row-toggle aria-expanded={open}>
-                        <span className="w-3 shrink-0 text-[10px] text-faint">{open ? "▼" : "▶"}</span>
-                        <b className="truncate text-[13.5px] font-bold text-ink" title={s.apartment}>
+                        <span className="w-3 shrink-0 text-tag text-faint">{open ? "▼" : "▶"}</span>
+                        <b className="truncate text-body font-bold text-ink" title={s.apartment}>
                           {s.apartment}
                         </b>
                         {urgency[s.id]?.urgent && <span className={badge.blocked}>긴급</span>}
                         <SoloTag stop={s} />
                         <NewAreaTag stop={s} />
-                        {s.timeWindow && !open && <span className="shrink-0 text-[12px] font-semibold text-brand-navy">{windowLabel(s.timeWindow)}</span>}
+                        {s.timeWindow && !open && <span className="shrink-0 text-body font-semibold text-brand-navy">{windowLabel(s.timeWindow)}</span>}
                         <ExcelTag stop={s} />
                         <BorrowTag stop={s} />
                         {pendingOf(s) && <PendingTag />}
                       </button>
                       <IssueBadge stop={s} onClick={onOpenIssues} />
-                      <span className="shrink-0 text-[13px] font-bold text-ink tabular-nums">{formatKg(s.weightKg)}</span>
+                      <span className="shrink-0 text-body font-bold text-ink tabular-nums">{formatKg(s.weightKg)}</span>
                       {sent ? (
-                        <span className="flex size-7 shrink-0 items-center justify-center text-[12px]" title="기사님께 보낸 곳이라 잠겨 있습니다 (확정 목록에서 확정 취소 뒤 고침)" aria-label={`${s.apartment} 잠김`}>
+                        <span className="flex size-7 shrink-0 items-center justify-center text-body" title="기사님께 보낸 곳이라 잠겨 있습니다 (확정 목록에서 확정 취소 뒤 고침)" aria-label={`${s.apartment} 잠김`}>
                           🔒
                         </span>
                       ) : (
                         <button
                           type="button"
-                          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[12px] text-muted hover:bg-[#fdecec] hover:text-[#b42318]"
+                          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-sub text-muted hover:bg-red-50 hover:text-red-700"
                           onClick={() => onRemove([s])}
                           aria-label={`${s.apartment} 빼기`}
                           title="빼기 (대기 목록으로)"
@@ -451,7 +452,7 @@ export function ListBuilder({
                     </div>
                     {open && (
                       <div className="flex flex-col gap-1.5 px-4 pb-3 pl-9">
-                        {sent && <p className="mt-1 text-[12px] font-semibold text-[#b54708]">🔒 기사님께 보낸 곳이라 못 고쳐요 (고치려면 확정 목록에서 확정 취소)</p>}
+                        {sent && <p className="mt-1 text-body font-semibold text-[#b54708]">🔒 기사님께 보낸 곳이라 못 고쳐요 (고치려면 확정 목록에서 확정 취소)</p>}
                         {/* 보낸 곳: fieldset disabled 로 날짜 · 희망 시간 · 담당자 · 하차 시간을 한꺼번에 막는다 */}
                         <fieldset disabled={sent} className={`${FIELDS} min-w-0 disabled:opacity-60`}>
                           <DateField
@@ -502,19 +503,17 @@ function firstItem(s: Stop): string {
 /** 발주일(없으면 접수일) · 며칠 전. 올해가 아니면 연도도. 1년 넘으면 날 수 대신 '1년 넘음' */
 function OrderDate({ u, onDark }: { u: Urgency | null; onDark?: boolean }) {
   if (!u) return null;
-  const [y, m, d] = u.baseDate.split("-").map(Number);
-  const thisYear = new Date().getFullYear();
-  const day = `${y !== thisYear ? `${y}.` : ""}${m}/${d}`;
+  const day = formatDate(u.baseDate);
   const ago = u.days > 365 ? " · 1년 넘음" : u.days > 0 ? ` · ${u.days}일 전` : u.days === 0 ? " · 오늘" : "";
   return (
-    <span className={`shrink-0 text-[12px] tabular-nums ${onDark ? (u.urgent ? "font-semibold text-[#ffb4ab]" : "text-white/85") : u.urgent ? "font-semibold text-[#b42318]" : "text-muted"}`} title={`${u.basis} ${u.baseDate}`}>
+    <span className={`shrink-0 text-body tabular-nums ${onDark ? (u.urgent ? "font-semibold text-[#ffb4ab]" : "text-white/85") : u.urgent ? "font-semibold text-red-700" : "text-muted"}`} title={`${u.basis} ${u.baseDate}`}>
       {u.basis === "발주일" ? "발주" : "접수"} {day}
       {ago}
     </span>
   );
 }
 
-const md = (d: string) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : "");
+const md = (d: string) => (d ? formatDate(d) : "");
 
 /** 아파트를 눌렀을 때 아래로 펼치는 자세한 내용. 받아 온 것만 보여 준다 (견적·결제 메모는 숨김 그대로) */
 function StopDetail({ stop }: { stop: Stop }) {
@@ -532,7 +531,7 @@ function StopDetail({ stop }: { stop: Stop }) {
     </div>
   );
   return (
-    <div ref={box} className="mt-1.5 mb-0.5 flex flex-col gap-1 rounded-lg border border-line-soft bg-canvas px-3 py-2 text-[12px]">
+    <div ref={box} className="mt-1.5 mb-0.5 flex flex-col gap-1 rounded-card border border-line-soft bg-canvas px-3 py-2 text-body">
       {row(
         "접수",
         <div className="flex flex-col gap-0.5">
@@ -579,7 +578,7 @@ function StopDetail({ stop }: { stop: Stop }) {
 const PLAIN_BOX = "inline-flex h-7 cursor-pointer items-center rounded-md border px-2 font-semibold";
 const PLAIN = `${PLAIN_BOX} border-[#d5dcea] bg-[#f5f7fb] text-brand-navy hover:border-brand-sky hover:bg-brand-sky-pale`;
 const FIELDS = "mt-1.5 flex flex-wrap items-center gap-1.5";
-const FIELD = "h-8 w-[132px] px-2 py-0 text-[12px]";
+const FIELD = "h-8 w-[132px] px-2 py-0 text-body";
 /** 줄 오른쪽 버튼·고르기 칸도 같은 높이로 */
 const FIELD_BOX = `${FIELD} justify-center truncate rounded-md`;
 
@@ -606,7 +605,7 @@ function UnloadInput({ stop, onChange }: { stop: Stop; onChange: (min: number) =
             if (e.key === "Escape") setTyping(false);
           }}
         />
-        <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[12px] text-faint">분 (하차)</span>
+        <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-sub text-faint">분 (하차)</span>
       </span>
     );
   return (
@@ -639,7 +638,7 @@ function ContactInput({ stop, onChange, plain }: { stop: Stop; onChange: (name: 
       className={
         plain
           ? // 비어 있으면 칸 테두리를 보여 적을 곳임을 알리고, 이름이 있으면 이름만 (누르면 고칠 수 있게 칸이 보인다)
-            `h-7 w-[170px] rounded-md border px-1.5 text-[12.5px] font-semibold text-brand-navy placeholder:font-normal placeholder:text-muted focus:border-brand-sky focus:bg-white focus:outline-none ${
+            `h-7 w-[170px] rounded-md border px-1.5 text-sub font-semibold text-brand-navy placeholder:font-normal placeholder:text-muted focus:border-brand-sky focus:bg-white focus:outline-none ${
               stop.contactName ? "border-transparent bg-transparent hover:border-line" : "border-line bg-white"
             }`
           : `${input} ${FIELD} ${stop.contactSource === "manual" ? "border-brand-sky" : ""}`

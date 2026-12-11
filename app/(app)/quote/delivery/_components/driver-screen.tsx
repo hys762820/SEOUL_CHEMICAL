@@ -9,6 +9,7 @@ import { driverCheckPin, driverConsent, driverLoad, driverNoPhoto, driverPhoto, 
 import { hhmm, isCancelled, NO_PHOTO_REASONS } from "../_lib/driver-core";
 import type { DayPlanTrip, DriverStopView, DriverView } from "../_lib/driver-view";
 import type { Here } from "../_lib/place-check";
+import { callableNumber } from "../_lib/phone";
 
 type Coord = { lat: number; lng: number };
 type Point = Coord & { name: string };
@@ -995,10 +996,17 @@ export function DriverScreen({
                     <button type="button" className={smallBtn} onClick={() => void copyAddr(s)}>
                       주소 복사
                     </button>
-                    {s.tel && (
-                      <a className={smallBtn} href={`tel:${s.tel.replace(/[^\d+]/g, "")}`}>
-                        현장 전화
+                    {/* 현장 전화: 걸 수 있는 번호일 때만. 없거나 잘못된 번호면 '연락처 없음' + 사무실 번호 */}
+                    {callableNumber(s.tel) ? (
+                      <a className={smallBtn} href={`tel:${callableNumber(s.tel)}`}>
+                        📞 현장 전화
                       </a>
+                    ) : view.officeTel ? (
+                      <a className={`${smallBtn} border border-[#f5c76a] bg-[#fff8e6] text-[#8a5a00]`} href={`tel:${view.officeTel}`} title="현장 연락처가 없거나 걸 수 없는 번호예요">
+                        연락처 없음 · 📞 사무실에 묻기
+                      </a>
+                    ) : (
+                      <span className={`${smallBtn} border border-[#f5c76a] bg-[#fff8e6] text-[#8a5a00]`}>연락처 없음 · 사무실에 물어보세요</span>
                     )}
                     <button type="button" className={`${smallBtn} border border-[#f3b4b4] bg-white text-[#b91c1c]`} onClick={() => fail(s)}>
                       못 내림

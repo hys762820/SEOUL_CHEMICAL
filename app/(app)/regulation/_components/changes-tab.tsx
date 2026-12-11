@@ -102,7 +102,7 @@ export function ChangesTab({
   today: string; // 서울 오늘 YYYY-MM-DD ("시행 예정" 표시용)
   items: { no: number; nameKo: string; use?: string }[]; // 지금 품목 목록(품목 거르기, "용도에 따라" 질문의 등록된 용도)
   lawItems: Map<string, LawItems>; // 법령 이름 → 관련 품목(law-items.ts)
-  checkedText: string | null; // 마지막 확인 "12/01 07:30"(빈 목록 문구 끝에 붙인다). 기록 없으면 null
+  checkedText: string | null; // 마지막 수집 "2026-12-01 07:30"(빈 목록 문구 끝에 붙인다). 기록 없으면 null
   /** 감시 중인 법령(51단계): 법령 줄 상세의 묶음 내용·"감시 중인 법령" 보기. 읽지 못했으면 null */
   laws?: {
     rows: LawRowView[];
@@ -262,7 +262,7 @@ export function ChangesTab({
             type: null,
             applies: null,
           })}
-          className="mb-2 text-[12px] font-semibold text-brand-sky hover:underline"
+          className="mb-2 text-body font-semibold text-brand-sky hover:underline"
         >
           조건 지우기
         </Link>
@@ -282,7 +282,7 @@ export function ChangesTab({
   const kinds: (ListKind | null)[] = [null, "regulation", "law", "notice", "bill", "hazmat", "hs"];
   const groupsAll = laws ? groupLaws(laws.rows, today, laws.notices, laws.bills) : [];
   const modeNav = (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body">
       <HeaderMenu
         label="구분: 전체"
         current={view.kind ? `구분: ${KIND_LABEL[view.kind]}` : null}
@@ -294,7 +294,7 @@ export function ChangesTab({
       />
       {/* 54단계: "품목 분류 변경" 카드의 "시행 예정 N건"에서 온 보기(?kind=hazmat&soon=1) — 시행일이 오늘 이후인 지정·해제만 */}
       {view.soon && view.kind === "hazmat" && (
-        <span className="text-[13px] font-semibold text-ink">
+        <span className="text-body font-semibold text-ink">
           시행 예정만{" "}
           <Link href={viewHref(view, { soon: false, sel: null })} className="text-brand-sky hover:underline">
             모두 보기
@@ -322,7 +322,7 @@ export function ChangesTab({
   if (view.lawWatch && laws) {
     return (
       <div>
-        <p className="mb-2 text-[13px]">
+        <p className="mb-2 text-body">
           <Link href={viewHref(view, { lawWatch: false, sel: null, soon: false })} className="font-semibold text-brand-sky hover:underline">
             ← 변경 내역
           </Link>
@@ -424,12 +424,12 @@ export function ChangesTab({
   const lawExtra =
     sel && selGroup ? (
       <section className="mt-6 border-t border-line pt-4">
-        <p className="mb-2 text-[12px] font-bold text-ink">{sel.field === "국회 본회의 가결" ? "이 법률의 최근 공포 판" : "감시 중인 법령 묶음 · 최근 공포 판"}</p>
+        <p className="mb-2 text-body font-bold text-ink">{sel.field === "국회 본회의 가결" ? "이 법률의 최근 공포 판" : "감시 중인 법령 묶음 · 최근 공포 판"}</p>
         <LawGroupDetail g={selGroup} today={today} showHistory={false} />
       </section>
     ) : sel && laws?.antidumping && isAd(sel) ? (
       <section className="mt-6 border-t border-line pt-4">
-        <p className="mb-2 text-[12px] font-bold text-ink">{AD_GROUP_NAME} 묶음</p>
+        <p className="mb-2 text-body font-bold text-ink">{AD_GROUP_NAME} 묶음</p>
         <AntidumpingDetail
           ad={laws.antidumping.view}
           notices={laws.notices.filter((n) => n.lawName === AD_GROUP_NAME)}
@@ -509,5 +509,5 @@ function periodWords(view: ViewState): string {
 }
 
 function emptyText(view: ViewState, checkedText: string | null): string {
-  return `${periodWords(view)} 변경된 규제·법령이 없습니다.${checkedText ? ` (마지막 확인 ${checkedText})` : " 매일 오전 7시 30분에 확인합니다."}`;
+  return `${periodWords(view)} 변경된 규제·법령이 없습니다.${checkedText ? ` (마지막 수집 ${checkedText})` : " 매일 오전 7시 30분에 확인합니다."}`;
 }
