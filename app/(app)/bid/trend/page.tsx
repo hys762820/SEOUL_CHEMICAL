@@ -15,7 +15,7 @@ import { formatDate } from "@/lib/shared/date-format";
 import { parseItemIds } from "../_lib/item-param";
 import { currentSource, listItems } from "../_lib/queries";
 import { PERIODS, periodSince, pickPoints } from "../_lib/estimate";
-import { FLOOR_FILTERS, parseFloorFilter, pickByFloor, seasonCounts, seasonYear } from "../_lib/season";
+import { FLOOR_FILTERS, parseFloorFilter, pickByFloor } from "../_lib/floor-filter";
 import { GRADES, isGradedItem, parseGrade } from "../_lib/grade";
 import { loadTrend } from "../_lib/trend";
 import { G2B_DAILY_LIMIT } from "../_lib/usage";
@@ -102,7 +102,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   };
   // 여러 공고의 단가를 묶은 중앙값·평균은 보여 주지 않는다. 공고마다 물량·지역·조건이 달라 한 숫자로 묶으면 부정확하다(2026-12-11 결정).
   // 화면 위에는 고른 기간의 낙찰 공고 수와 가장 최근 낙찰일만 적는다.
-  const thisSeason = seasonYear(now);
   // 위 요약 문장은 그래프와 같은 범위(고른 기간)로 센다. points 는 개찰일 순이라 끝이 가장 최근 낙찰이다.
   // 그래프에 찍지 못한 낙찰(묶음 공고, 확인 필요, 톤수를 몰라 단가를 못 낸 공고)도 점과 같은 조건으로 걸러 함께 센다.
   // 그래야 '낙찰 공고 N건 중 그래프에 찍은 M건'이 맞는다. 재입찰은 점과 같이 마지막 개찰 하나만 센다(loadTrend).
@@ -112,7 +111,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const allCount = points.length + notGraphed.length;
   const lastWin = [...points, ...notGraphed].reduce<{ openedAt: string } | undefined>((last, one) => (!last || one.openedAt > last.openedAt ? one : last), undefined);
   const periodText = custom ? `${fromDate || "처음"} ~ ${toDate || "오늘"}` : period.months ? `최근 ${period.label}` : "받아 둔 전체 기간";
-  const seasons = seasonCounts(filtered);
   const sinceTime = since ? Date.parse(since) : -Infinity;
   const recent = [...points].reverse();
   const recentPage = parsePage(one(params.p), lastPageOf(recent.length));
@@ -237,41 +235,6 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
               </table>
             </div>
           </details>
-        )}
-        {seasons.length > 0 && (
-          <div className="mt-4">
-            <h3 className="mb-1.5 flex items-center text-body font-bold text-ink">
-              겨울철별 낙찰 공고 수{conditionSuffix}
-              <HelpTip label="겨울철별 낙찰 공고 수">
-                <span className="block md:whitespace-nowrap">기간 단추와 상관없이 받은 자료 전체로 셉니다.</span>
-              </HelpTip>
-            </h3>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[480px] border-collapse text-body">
-                <thead>
-                  <tr className="border-b border-line text-left text-sub text-faint">
-                    <th className="px-2 py-1.5 font-semibold">겨울철(7월~이듬해 6월)</th>
-                    <th className="px-2 py-1.5 text-right font-semibold">공고</th>
-                    {method.value === "all" && <th className="px-2 py-1.5 text-right font-semibold">수의계약</th>}
-                    {method.value === "all" && <th className="px-2 py-1.5 text-right font-semibold">경쟁입찰</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...seasons].reverse().map((row) => (
-                    <tr key={row.year} className="border-b border-line-soft last:border-b-0">
-                      <td className="px-2 py-1.5 text-ink">
-                        {row.label}
-                        {row.year === thisSeason && <span className="ml-1.5 text-sub text-faint">진행 중</span>}
-                      </td>
-                      <td className="px-2 py-1.5 text-right text-ink">{formatNumber(row.count)}건</td>
-                      {method.value === "all" && <td className="px-2 py-1.5 text-right text-muted">{formatNumber(row.privateCount)}</td>}
-                      {method.value === "all" && <td className="px-2 py-1.5 text-right text-muted">{formatNumber(row.openCount)}</td>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
         )}
       </Panel>
 
