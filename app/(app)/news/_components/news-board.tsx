@@ -86,8 +86,8 @@ import { hasProductWord, productsByHs, type ProductFilter } from "../_lib/produc
 import { BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOverseas, type Placed, type Region, type SectionKey, REGION_LABEL, isAntiDumping } from "../_lib/board-sections";
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, similarGroupIds } from "../_lib/text";
 import { formatDate, formatDateRange, formatDateTime } from "@/lib/shared/date-format";
-import { pageWindow } from "../_lib/paging";
 import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
+import { pageItems, PAGER_BOX, PAGER_CURRENT, PAGER_DISABLED, PAGER_IDLE, PAGER_ROW } from "@/lib/shared/pager";
 
 type Props = {
   domestic: Outcome<DomesticResult>;
@@ -925,7 +925,7 @@ const PAGE_SIZE = 4;
 const WIDE_PAGE_SIZE = 15; // 2026-12-11: 6건이면 시장·수급이 17쪽이라 15건으로
 
 /**
- * 기사 목록을 4건씩 쪽으로 나눠 보여 준다 (아래에 "‹ 1 2 3 ›" 쪽 번호).
+ * 기사 목록을 4건씩 쪽으로 나눠 보여 준다 (아래에 "« ‹ 1 2 3 › »" 쪽 번호, 모양은 공용 lib/shared/pager: UI 통일 7단계).
  * 2026-12-04 팀 의견(김민정): "더 보기"로 계속 늘리는 것보다 쪽 넘기기가 보기 편하다.
  * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 1쪽부터 다시 보여 준다.
  */
@@ -958,8 +958,12 @@ function MoreList({
   const pages = Math.max(1, Math.ceil(items.length / pageSize));
   const current = Math.min(page, pages - 1);
   const go = (next: number) => setPage(next);
-  const btn =
-    "min-w-8 cursor-pointer rounded-md border px-2 py-1 text-body font-semibold focus-visible:outline-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-40";
+  // 화살표: 누를 수 없으면 자리는 두고 옅게(aria-disabled), 마우스를 올리면 안내
+  const arrow = (to: number, label: string, text: string, disabled: boolean) => (
+    <button type="button" aria-label={label} title={label} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => go(to)} className={disabled ? PAGER_DISABLED : PAGER_IDLE}>
+      {text}
+    </button>
+  );
   return (
     <>
       {/* 기사들은 칸 위쪽에, 쪽 번호는 칸 아래 테두리 바로 위에 붙인다 (2026-12-04: 나란한 두 칸의 쪽 번호 높이를 맞추기) */}
@@ -971,45 +975,29 @@ function MoreList({
       {after}
       {pages > 1 && (
         <li className="mt-auto py-2">
-          <nav aria-label="쪽 넘기기" className="flex flex-wrap items-center justify-center gap-1">
-            <button
-              type="button"
-              aria-label="이전 쪽"
-              disabled={current === 0}
-              onClick={() => go(current - 1)}
-              className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
-            >
-              ‹
-            </button>
-            {pageWindow(current, pages).map((i, k) =>
-              i === "gap" ? (
-                <span key={`gap-${k}`} className="px-1 text-body text-faint" aria-hidden="true">
+          <nav aria-label="쪽 넘기기" className={`flex-wrap justify-center ${PAGER_ROW}`}>
+            {arrow(0, "첫 쪽", "«", current === 0)}
+            {arrow(current - 1, "이전 쪽", "‹", current === 0)}
+            {pageItems(current + 1, pages).map((n, k) =>
+              n === null ? (
+                <span key={`gap-${k}`} className={`${PAGER_BOX} text-ink`} aria-hidden="true">
                   …
                 </span>
               ) : (
-              <button
-                key={i}
-                type="button"
-                aria-current={i === current ? "page" : undefined}
-                aria-label={`${i + 1}쪽`}
-                onClick={() => go(i)}
-                className={`${btn} ${
-                  i === current ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
-                }`}
-              >
-                {i + 1}
-              </button>
+                <button
+                  key={n}
+                  type="button"
+                  aria-current={n - 1 === current ? "page" : undefined}
+                  aria-label={`${n}쪽`}
+                  onClick={() => go(n - 1)}
+                  className={n - 1 === current ? PAGER_CURRENT : PAGER_IDLE}
+                >
+                  {n}
+                </button>
               ),
             )}
-            <button
-              type="button"
-              aria-label="다음 쪽"
-              disabled={current === pages - 1}
-              onClick={() => go(current + 1)}
-              className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
-            >
-              ›
-            </button>
+            {arrow(current + 1, "다음 쪽", "›", current === pages - 1)}
+            {arrow(pages - 1, "끝 쪽", "»", current === pages - 1)}
             <span className="ml-2 text-sub text-faint">총 {items.length}건</span>
           </nav>
         </li>

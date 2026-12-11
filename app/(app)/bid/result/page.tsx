@@ -11,6 +11,7 @@ import { bidPriceInput } from "../_lib/notice-items";
 import { ownBizNo } from "../_lib/own-company";
 import { getBidTonPrice, isUnitAmount } from "../_lib/price";
 import { countResultsByItem, currentSource, getLastRuns, listBidsOfCompany, listItems, listResults, recentResultIds, RESULT_LIST_LIMIT, toPriceInput, type RankRow, type ResultWithNotice } from "../_lib/queries";
+import { PAGER_CURRENT, PAGER_DISABLED, PAGER_IDLE, PAGER_ROW } from "@/lib/shared/pager";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
@@ -238,21 +239,36 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           <p className="mt-2 text-sub text-faint">우리 투찰 {formatNumber(ownBids.size)}건 가운데 최근 {formatNumber(rows.length)}건을 보여 줍니다.</p>
         )}
         {(page > 1 || more) && (
-          <nav aria-label="쪽 넘기기" className="mt-3 flex flex-wrap items-center gap-2 text-body">
-            {page > 1 && (
-              <Link href={query(mineOnly, awardedOnly, page - 1)} className="flex h-8 items-center rounded-md border border-line bg-white px-3 font-bold text-brand-navy hover:bg-brand-sky-pale">
-                ← 최근 쪽
-              </Link>
-            )}
+          // 쪽 넘김 모양은 공용(lib/shared/pager, 2026-12-11 UI 통일 7단계). 이 화면은 전체 건수를 모르고 다음 쪽이 있는지(more)만 알아서
+          // « »(첫·끝 쪽)와 번호 줄 없이 ‹ 지금 쪽 › 만 둔다. 조회 방식(한 줄 더 읽기)은 그대로.
+          <nav aria-label="쪽 넘기기" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-body">
+            <span className={PAGER_ROW}>
+              {page > 1 ? (
+                <Link href={query(mineOnly, awardedOnly, page - 1)} aria-label="이전 쪽" title="이전 쪽" className={PAGER_IDLE}>
+                  ‹
+                </Link>
+              ) : (
+                <span aria-disabled="true" aria-label="이전 쪽" title="이전 쪽" className={PAGER_DISABLED}>
+                  ‹
+                </span>
+              )}
+              <span aria-current="page" aria-label={`${page}쪽`} className={PAGER_CURRENT}>
+                {page}
+              </span>
+              {more && page < maxPage ? (
+                <Link href={query(mineOnly, awardedOnly, page + 1)} aria-label="다음 쪽" title="다음 쪽" className={PAGER_IDLE}>
+                  ›
+                </Link>
+              ) : (
+                <span aria-disabled="true" aria-label="다음 쪽" title="다음 쪽" className={PAGER_DISABLED}>
+                  ›
+                </span>
+              )}
+            </span>
             {rows.length > 0 && (
               <span className="text-muted">
                 {formatNumber((page - 1) * RESULT_LIST_LIMIT + 1)}~{formatNumber((page - 1) * RESULT_LIST_LIMIT + rows.length)}번째 (최근 개찰 순)
               </span>
-            )}
-            {more && page < maxPage && (
-              <Link href={query(mineOnly, awardedOnly, page + 1)} className="flex h-8 items-center rounded-md border border-line bg-white px-3 font-bold text-brand-navy hover:bg-brand-sky-pale">
-                예전 쪽 →
-              </Link>
             )}
             {more && page >= maxPage && <span className="text-faint">더 예전 것은 품목을 하나만 고르거나 공고명·수요기관으로 찾아 주세요.</span>}
           </nav>
