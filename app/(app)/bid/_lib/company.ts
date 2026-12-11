@@ -3,7 +3,7 @@ import { formatDate } from "./format";
 import { bidPriceInput, NOTICE_ITEM_COLUMNS, type NoticeItemRow } from "./notice-items";
 import { getBidTonPrice, toTons, type PriceInput } from "./price";
 import { currentSource } from "./queries";
-import { fetchAll, median } from "./trend";
+import { fetchAll } from "./trend";
 
 /**
  * 업체 분석. 화면에서 읽는 자료이므로 부르기 전에 requireAllowedUser() 로 권한을 확인한다.
@@ -258,9 +258,12 @@ export async function loadCompanyBids(bizNo: string): Promise<CompanyBid[]> {
   return bids.sort((a, b) => ((a.openedAt ?? "") < (b.openedAt ?? "") ? 1 : -1));
 }
 
-export type YearRow = { year: string; valid: number; wins: number; priced: number; median: number | null; winnerMedian: number | null; gapPercent: number | null; rate: number | null };
+export type YearRow = { year: string; valid: number; wins: number; gapPercent: number | null; rate: number | null };
 
-/** 연도별 요약. 순위에 든 투찰만 센다. gapPercent 는 같은 개찰의 낙찰 단가보다 몇 % 높게 썼는지의 중앙값. */
+/**
+ * 연도별 요약. 순위에 든 투찰만 센다. gapPercent 는 같은 개찰의 낙찰 단가보다 몇 % 높게 썼는지의 중앙값, rate 는 투찰률 중앙값.
+ * 둘 다 공고 하나 안에서 낸 비율을 묶은 값이다. 여러 공고의 단가(원)를 묶은 중앙값은 내지 않는다(2026-12-11 결정).
+ */
 export function yearlySummary(bids: CompanyBid[]): YearRow[] {
   const byYear = new Map<string, CompanyBid[]>();
   for (const bid of bids) {
@@ -279,9 +282,6 @@ export function yearlySummary(bids: CompanyBid[]): YearRow[] {
         year,
         valid: list.length,
         wins: list.filter((bid) => bid.won).length,
-        priced: priced.length,
-        median: median(priced.map((bid) => bid.tonPrice as number)),
-        winnerMedian: median(both.map((bid) => bid.winnerTonPrice as number)),
         gapPercent: gap,
         rate: medianOf(rates),
       };

@@ -7,6 +7,7 @@ import { SampleNotice } from "../_components/badges";
 import { AnalysisRebuild } from "../_components/analysis-rebuild";
 import { CompanyTabs } from "../_components/company-tabs";
 import { ItemPicker } from "../_components/item-picker";
+import { lastPageOf, PAGE_SIZE, Pager, parsePage } from "../_components/pager";
 import { Segmented } from "../_components/segmented";
 import { REBUILD_STEPS } from "../_lib/analysis";
 import { getAnalysisTime, getPendingCount, listCompaniesOfItems, type CompanySort } from "../_lib/company";
@@ -18,7 +19,8 @@ import { currentSource, listItems } from "../_lib/queries";
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>;
 
-const LIMIT = 100;
+/** 받아 오는 업체 수. 이것을 PAGE_SIZE 씩 나눠 쪽으로 보여 준다 */
+const LIMIT = 300;
 
 export default function BidCompanyPage({ searchParams }: { searchParams: SearchParams }) {
   return (
@@ -45,6 +47,8 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
   const keyword = one(params.q).slice(0, 40);
   const sort: CompanySort = one(params.sort) === "valid" ? "valid" : "win";
   const [companies, analyzedAt, pending] = await Promise.all([listCompaniesOfItems({ itemIds, keyword, sort, limit: LIMIT }), getAnalysisTime(), getPendingCount()]);
+  const page = parsePage(one(params.p), lastPageOf(companies.length));
+  const pageRows = companies.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   // 품목을 뺀 나머지 조건의 주소 뒷부분. 품목 고르기와 정렬 단추가 같이 쓴다.
   const rest = (nextSort: CompanySort) => {
@@ -109,7 +113,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                 </tr>
               </thead>
               <tbody>
-                {companies.map((company) => (
+                {pageRows.map((company) => (
                   <tr key={company.biz_no} className="border-b border-line-soft">
                     <td className="px-2 py-2">
                       <Link href={`/bid/company/detail?biz=${company.biz_no}${itemIds.length === 1 ? `&item=${itemIds[0]}` : ""}`} className="font-semibold text-brand-navy hover:underline">
@@ -128,7 +132,18 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             </table>
           </div>
         )}
-        {companies.length >= LIMIT && <p className="mt-2 text-sub text-faint">앞의 {LIMIT}곳만 보여 줍니다. 업체명이나 사업자번호로 찾아 주세요.</p>}
+        <Pager
+          page={page}
+          total={companies.length}
+          shown={pageRows.length}
+          href={(to) => {
+            const query = new URLSearchParams(sortHref(sort).split("?")[1] ?? "");
+            if (to > 1) query.set("p", String(to));
+            const text = query.toString();
+            return text ? `/bid/company?${text}` : "/bid/company";
+          }}
+          cap={companies.length >= LIMIT ? `앞의 ${LIMIT}곳까지만 넘겨 볼 수 있습니다. 업체명이나 사업자번호로 찾아 주세요.` : undefined}
+        />
       </Panel>
 
       <Panel>
