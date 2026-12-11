@@ -697,6 +697,7 @@ export async function fetchForeignGovPress(
  */
 export function zhProductOf(title: string, activeProducts: string[]): string | null {
   if (ZH_EXCLUDE_WORDS.some((w) => title.includes(w))) return null;
+  if (isZhLocalSnowNews(title)) return null;
   const t = ZH_LOOKALIKE_WORDS.reduce((x, w) => x.replaceAll(w, " "), title);
   for (const [product, terms] of ZH_PRODUCT_TERMS) {
     if (terms.some((w) => t.includes(w))) return activeProducts.includes(product) ? product : null;
@@ -710,6 +711,14 @@ export function zhProductOf(title: string, activeProducts: string[]): string | n
  * 본문 검색으로 받은 중국 기사가 어느 품목 기사인지: 제목이 시황·화학 기사이고(주식 시세 기사 제외),
  * 제목이나 요약에 품목 중국어 이름이 있어야 한다. 아니면 null.
  */
+/**
+ * 중국 지방의 제설 작업 소식인지 (2026-12-11 전체 점검: "平顺县备下80吨融雪剂…基层治理", "北京…零融雪剂试点" 같은 지방 행정 기사).
+ * 제설제(融雪剂) 기사는 제목에 가격·수출·생산 같은 시황 말(ZH_MARKET_TITLE_WORDS)이 있을 때만 시장 소식으로 본다.
+ */
+export function isZhLocalSnowNews(title: string): boolean {
+  return title.includes("融雪剂") && !ZH_MARKET_TITLE_WORDS.some((w) => title.includes(w));
+}
+
 export function zhBodyProductOf(title: string, description: string, activeProducts: string[]): string | null {
   if (ZH_STOCK_WORDS.some((w) => title.includes(w))) return null;
   if (!ZH_MARKET_TITLE_WORDS.some((w) => title.includes(w))) return null;
