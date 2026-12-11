@@ -39,7 +39,9 @@ const STATE_STYLE: Record<CollectionStatus["state"], { dot: string; text: string
 
 /** 출처 여러 곳의 상태를 하나로 묶은 것: 하나라도 문제가 있으면 그 상태로 보인다 */
 export function overallState(status: CollectionStatus[]): CollectionStatus["state"] {
-  const real = status.filter((s) => s.state !== "sample" && s.state !== "never");
+  // 다음 수집 때 알아서 다시 받는 한 번의 실패(recovers)는 정상으로 친다 (2026-12-11 사용자 결정: 할 일이 없는데 노란 점이 뜨면
+  // 직원이 점을 무시하게 된다. 점 색은 '할 일이 있는지'만 뜻하게). 자세한 내용은 마우스를 올리면 지금처럼 보인다
+  const real = status.filter((s) => s.state !== "sample" && s.state !== "never").map((s) => (s.recovers ? { ...s, state: "ok" as const } : s));
   if (real.length === 0) return status.some((s) => s.state === "sample") ? "sample" : "never";
   if (real.every((s) => s.state === "ok")) return "ok";
   if (real.every((s) => s.state === "failed")) return "failed";
@@ -63,6 +65,7 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
   const latest = times.at(-1);
   const state = overallState(status);
   const style = STATE_STYLE[state];
+  const needsLook = status.filter((s) => (s.state === "partial" || s.state === "failed") && !s.recovers).map((s) => s.label);
   const detail = status
     .map(
       (s) =>
@@ -79,8 +82,10 @@ export function CollectionStatusInline({ status }: { status: CollectionStatus[] 
       {OVERALL_LABEL[state]}
       {latest && <span className="text-faint">· {shortSeoulDateTime(latest)}</span>}
       {/* 할 일을 마우스를 올리지 않아도 보이게 (휴대폰에서는 마우스 설명이 안 보인다, 2026-12-11) */}
-      {state === "partial" && <span className="font-normal text-faint">· 나머지는 다음 수집 때 받아요</span>}
-      {state === "failed" && <span className="font-normal text-faint">· 다음 수집 때 다시 시도해요</span>}
+      {/* 노란·빨간 점은 연달아 실패했거나(20시간 넘게) 충전 부족처럼 사람이 봐야 할 때만 뜬다. 어느 출처인지 바로 보이게 */}
+      {(state === "partial" || state === "failed") && (
+        <span className="font-normal text-faint">· {needsLook.join("·")} 확인 필요 (마우스를 올리면 이유)</span>
+      )}
       <span className="sr-only">. {detail}</span>
     </span>
   );
