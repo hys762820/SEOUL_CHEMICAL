@@ -239,3 +239,10 @@ describe("메일에 안 들어간 입법·행정예고", () => {
     expect(mailedUpToOf(note)).toBe(300);
   });
 });
+
+describe("113단계: 묶음 시간", () => {
+  it("note 에 묶음 시간을 단계 시간 다음, 전체 앞에", () => {
+    const note = checkRunNote({ steps: [{ name: "화학", seconds: 66 }], lanes: [{ name: "A 공공데이터포털", seconds: 90 }, { name: "B 국가법령정보", seconds: 40 }], totalSeconds: 91, mailNote: "", mailedUpTo: null });
+    expect(note).toBe("단계 시간: 화학 66초 / 묶음 시간: A 공공데이터포털 90초 · B 국가법령정보 40초 / 전체 91초");
+  });
+});
