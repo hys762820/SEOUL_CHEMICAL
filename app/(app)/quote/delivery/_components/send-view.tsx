@@ -208,30 +208,53 @@ export function SendView({
 
   // 아직 안 보냈거나 노선이 바뀐 기사 (출발한 노선만 바뀐 기사는 빼고)
   const needOf = (g: (typeof byDriver)[number]) => g.list.some((r) => r.state !== "sent" && !(r.state === "changed" && r.link?.departed));
-  const toSend = byDriver.filter((g) => g.truckId && needOf(g));
+  // [기사님께 문자 보내기]: 다 끝난 기사만 빼고 모두 (이미 복사·발송한 기사도 다시 보낼 수 있게)
+  const toSend = byDriver.filter((g) => g.truckId && !g.list.every(isDone));
 
   // [모든 기사님께 카톡 보내기]: 기사마다 노선 링크를 만들고 하루 링크를 보낸다. 한 명이 막혀도 나머지는 보낸다.
   async function sendAll() {
     if (!toSend.length) return;
     if (!okTemp(tempOf(toSend.flatMap((g) => g.list)))) return;
-    const how = realSend ? "카톡을 보냅니다" : "모의 발송입니다 (실제 카톡은 안 나가고 기록만 남습니다)";
+    const how = realSend ? "기사님 휴대폰으로 문자가 실제로 나갑니다" : "모의 발송입니다 (실제 문자는 안 나가고 기록만 남습니다)";
     if (!window.confirm(`기사님 ${toSend.length}명(${toSend.map((g) => g.name).join(", ")})께 링크를 보낼까요?
 
 ${how}`)) return;
     setBulk(true);
     try {
-      for (const g of toSend) {
-        const todo = g.list.filter((r) => r.state !== "sent" && !(r.state === "changed" && r.link?.departed));
-        let made = true;
-        for (const r of todo) if (!(await onLink(r.v))) made = false;
-        if (!made) {
-          setSaid((s) => ({ ...s, [g.key]: "못 보냄 · 링크를 못 만든 운행이 있습니다" }));
-          continue;
-        }
-        const r = await onSendDay(g.truckId!);
-        // 잘 보냈으면 줄마다 글자는 안 붙인다 (모의 발송 표시는 보내기 확인 창에). 못 보냈을 때만 빨간 꼬리표
-        setSaid((s) => ({ ...s, [g.key]: !r.ok ? `못 보냄 · ${r.message}` : r.mock ? "" : "카톡 보냄" }));
-      }
+      for (const g of toSend) await smsDriver(g);
+    } finally {
+      setBulk(false);
+    }
+  }
+
+  // 기사 한 명: 노선 링크를 만들고(출발한 노선은 그대로) 하루 링크를 문자로 보낸다
+  async function smsDriver(g: (typeof byDriver)[number]) {
+    const todo = g.list.filter((r) => r.state !== "sent" && !(r.state === "changed" && r.link?.departed));
+    let made = true;
+    for (const r of todo) if (!(await onLink(r.v))) made = false;
+    if (!made) {
+      setSaid((s) => ({ ...s, [g.key]: "못 보냄 · 링크를 못 만든 운행이 있습니다" }));
+      return;
+    }
+    const r = await onSendDay(g.truckId!);
+    // 잘 보냈으면 '문자 보냄'. 모의 발송이면 '모의 발송'. 못 보냈을 때는 빨간 꼬리표
+    setSaid((s) => ({ ...s, [g.key]: !r.ok ? `못 보냄 · ${r.message}` : r.mock ? "모의 발송" : "문자 보냄" }));
+  }
+
+  // 기사 줄 [문자 보내기]: 그 기사님 한 명에게만
+  async function sendOne(g: (typeof byDriver)[number]) {
+    if (!g.truckId) {
+      setSaid((s) => ({ ...s, [g.key]: "기사가 없습니다 · 배차 결과에서 기사를 고르세요" }));
+      return;
+    }
+    if (!okTemp(tempOf(g.list))) return;
+    const how = realSend ? "휴대폰으로 문자가 실제로 나갑니다" : "모의 발송입니다 (실제 문자는 안 나가고 기록만 남습니다)";
+    if (!window.confirm(`${g.name} 기사님께 링크를 문자로 보낼까요?
+
+${how}`)) return;
+    setBulk(true);
+    try {
+      await smsDriver(g);
     } finally {
       setBulk(false);
     }
@@ -279,7 +302,7 @@ ${how}`)) return;
           <span className="ml-auto flex items-center gap-2">
             {toSend.length > 0 && (
               <button type="button" className={btn.primary} disabled={bulk || sending} onClick={() => void sendAll()}>
-                {bulk ? "보내는 중…" : `모든 기사님께 카톡 보내기 (${toSend.length}명)`}
+                {bulk ? "보내는 중…" : `기사님께 문자 보내기 (${toSend.length}명)${realSend ? "" : " · 모의"}`}
               </button>
             )}
             <button type="button" className={btn.secondary} onClick={() => onPrint(rows.map((r) => r.v))}>
@@ -389,6 +412,18 @@ ${how}`)) return;
                   <button type="button" className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`} onClick={() => onPrint(g.list.map((r) => r.v))} title={`${g.name} 운행만 출고지시서 인쇄·팩스·이메일 (운행마다 한 쪽)`}>
                     출고지시서
                   </button>
+                  {/* 이 기사님 한 명에게만 문자 (다 끝난 기사는 안 보임) */}
+                  {!allDone && g.truckId && (
+                    <button
+                      type="button"
+                      className={`${btn.secondary} h-9 px-3 py-0 text-[12.5px]`}
+                      disabled={sending || bulk}
+                      onClick={() => void sendOne(g)}
+                      title={realSend ? `${g.name} 기사님 휴대폰으로 링크 문자 보내기` : "모의 발송 (실제 문자는 안 나감)"}
+                    >
+                      {realSend ? "문자 보내기" : "문자 보내기 · 모의"}
+                    </button>
+                  )}
                   {/* 진한 버튼은 위 [모든 기사님께 카톡 보내기] 하나만. 복사가 끝난 기사는 ✓ 로 바꿔 아직 안 한 기사만 눈에 띄게 */}
                   {allDone ? (
                     <span className="flex h-9 w-[156px] items-center justify-center text-[12.5px] font-semibold text-muted">✓ 배송 끝</span>

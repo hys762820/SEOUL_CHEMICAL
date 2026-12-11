@@ -858,7 +858,7 @@ const TON_CHOICES = [4500, 4700, 5000, 25000];
 /**
  * ① 그 날짜에 나오는 기사님 고르기. 시즌 기사님도 그날 못 나올 수 있어 담당자가 먼저 고른다.
  * 그날 타고 오는 차 톤수도 여기서 고른다 (그날만. 기사 관리 톤수는 그대로).
- * 용달은 여기 없다 (모자라면 배차 계획이 '용달 n명'을 알려 주고, 부르면 아래 기사 표에서 켠다).
+ * 용달은 처음 목록에 없다. [+ 기사님 추가]를 펼쳐 남은 기사님(용달 등)을 넣을 수 있다 (2026-12-11).
  * 확정 운행이 있는 기사는 빼지 못한다 (🔒).
  */
 function PickDrivers({
@@ -909,7 +909,12 @@ function PickDrivers({
       else n.add(id);
       return n;
     });
-  const list = drivers.filter((d) => pickable(d) || locked(d.id));
+  // [+ 기사님 추가]로 목록에 넣은 분 (용달 등 처음 목록에 없던 분)
+  const [added, setAdded] = useState<Set<string>>(() => new Set());
+  const [showRest, setShowRest] = useState(false);
+  const list = drivers.filter((d) => pickable(d) || locked(d.id) || added.has(d.id));
+  /** 목록에 없는 남은 기사님 (용달 등): [+ 기사님 추가]를 누르면 보인다 */
+  const rest = drivers.filter((d) => !list.includes(d));
   /** 그날 톤수 (기사 관리에서 새로 넣고 돌아온 기사는 아직 없어서 기사 관리 톤수) */
   const tonOf = (d: Driver) => tons[d.id] ?? d.capacityKg;
   // 차량 높이·길이: 톤수 칸과 같은 크기의 읽기 전용 칸
@@ -1051,11 +1056,45 @@ function PickDrivers({
             </li>
           );
         })}
-        {/* 새 기사님은 기사 관리에서 연락처·차량과 함께 넣는다 (새 탭). 저장하고 돌아오면 이 목록에 바로 나온다 */}
+        {/* [+ 기사님 추가]: 목록에 없는 남은 기사님(용달 등)을 펼쳐 고른다. 처음 오는 분은 기사 관리에서 등록 (새 탭) */}
         <li>
-          <a href={DRIVER_ADMIN} target="_blank" rel="noopener" className="flex items-center gap-2 px-4 py-2.5 text-[14px] font-semibold text-brand-navy hover:bg-canvas" title="운영 관리의 기사 관리가 새 탭으로 열립니다. 저장하고 이 탭으로 돌아오면 목록에 나옵니다">
-            + 기사님 추가 ↗
-          </a>
+          <button
+            type="button"
+            className="flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left text-[14px] font-semibold text-brand-navy hover:bg-canvas"
+            aria-expanded={showRest}
+            onClick={() => setShowRest((v) => !v)}
+          >
+            + 기사님 추가
+            <span className="text-[12px] font-normal text-muted">{rest.length ? `남은 기사님 ${rest.length}명` : "남은 기사님 없음"}</span>
+            <span className={`ml-auto ${"w-3 text-center text-[11px] font-normal text-faint"}`} aria-hidden>
+              {showRest ? "▲" : "▼"}
+            </span>
+          </button>
+          {showRest && (
+            <div className="border-t border-line-soft bg-canvas px-4 py-2">
+              {rest.length === 0 && <p className="m-0 py-1 text-[13px] text-muted">목록에 없는 기사님이 없어요.</p>}
+              {rest.map((d) => (
+                <div key={d.id} className="flex items-center gap-3 py-1 text-[13.5px]">
+                  <b className="w-[180px] truncate text-ink">{driverLabel(d)}</b>
+                  <span className="w-[60px] text-muted tabular-nums">{tonLabel(d.capacityKg)}</span>
+                  {isContract(d) && <span className="text-[12px] text-muted">용달</span>}
+                  <button
+                    type="button"
+                    className={`${btn.small} ml-auto`}
+                    onClick={() => {
+                      setAdded((p) => new Set(p).add(d.id));
+                      setOn((p) => new Set(p).add(d.id));
+                    }}
+                  >
+                    추가
+                  </button>
+                </div>
+              ))}
+              <a href={DRIVER_ADMIN} target="_blank" rel="noopener" className="mt-1 inline-block py-1 text-[12.5px] text-muted underline underline-offset-2 hover:text-brand-navy" title="운영 관리의 기사 관리가 새 탭으로 열립니다. 저장하고 이 탭으로 돌아오면 여기 나옵니다">
+                처음 오는 분은 기사 관리에서 등록 ↗
+              </a>
+            </div>
+          )}
         </li>
       </ul>
       {/* 다음 단계로 가는 버튼: 오른쪽 아래 (다른 단계의 '다음 →' 버튼과 같은 자리). 왼쪽에 고른 인원 / 필요 인원 */}
@@ -1064,7 +1103,7 @@ function PickDrivers({
           type="button"
           className={btn.primary}
           disabled={list.every((d) => !on.has(d.id) && !locked(d.id)) || list.some((d) => !tonOk(d.id))}
-          onClick={() => (blocked ? alertBlocked(blocked) : onConfirm(drivers.map((d) => ({ ...d, active: locked(d.id) || (pickable(d) && on.has(d.id)) })), tons))}
+          onClick={() => (blocked ? alertBlocked(blocked) : onConfirm(drivers.map((d) => ({ ...d, active: locked(d.id) || ((pickable(d) || added.has(d.id)) && on.has(d.id)) })), tons))}
         >
           이 기사님들로 배차 짜기 →
         </button>
