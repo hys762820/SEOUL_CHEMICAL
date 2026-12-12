@@ -342,8 +342,8 @@ export function NewsBoard({
     <Briefing domestic={domestic} overseas={overseas} productWords={productWords} ranking={homeRanking} since={now - BRIEF_DAYS * DAY_MS} />
       {/* 한 줄: 왼쪽 탭, 오른쪽 끝에 품목·검색·기간 (2026-12-12 뉴스 6). 화면이 좁아 안 들어가면 검색 묶음이 다음 줄로 내려간다.
           2026-12-12 뉴스 8: 규제 탭처럼 카드 밖(회색 바탕 위)에 둔다. 밑줄 선은 탭 바로 아래에서 줄 전체 너비(100cqw)만큼 이어진다
-          (검색 묶음이 다음 줄로 내려가도 선은 탭 아래). z-20: 기간 설정 상자가 아래 표 머리줄 위에 보이게 */}
-      <div className="@container relative z-20 mb-4">
+          (검색 묶음이 다음 줄로 내려가도 선은 탭 아래). z-[9]: 기간 설정 상자가 아래 표 머리줄 위에 보이게, 맨 위 메뉴 줄(z-10)보다는 아래(스크롤 때 겹치지 않게) */}
+      <div className="@container relative z-[9] mb-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="relative isolate max-w-full min-w-0 after:absolute after:bottom-0 after:left-0 after:-z-10 after:h-px after:w-[100cqw] after:bg-line">
         <div role="tablist" aria-label="뉴스 종류" className={`min-w-0 ${TAB_LIST}`}>

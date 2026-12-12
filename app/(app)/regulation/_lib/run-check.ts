@@ -13,7 +13,7 @@ import { ABORTED_ERROR, DOMESTIC_MAIL_LIMIT_MS, DOMESTIC_STEP_LIMIT_MS, DOMESTIC
 import { NO_RECIPIENT_NOTE, planNotify, sentOutcome } from "./alert-outcome";
 import { changeAlertsOn } from "./change-items";
 import { getFoodAdditiveAdapter } from "../_adapters/food-additive";
-import { FOOD_LABEL, FOOD_RUN_SOURCE, runFoodStep } from "./food-additive";
+import { FOOD_LABEL, FOOD_RUN_SOURCE, newFoodItemCas, runFoodStep } from "./food-additive";
 import { getCustomsRequirementsAdapter } from "../_adapters/customs-requirements";
 import { collectRetries } from "../_adapters/data-go-kr/common";
 import type { RetryEvent } from "../_adapters/data-go-kr/common";
@@ -608,7 +608,10 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
 
   // ---- 4. 비교 ----
   const c1 = check.planTable("regulation_customs_requirements", existingCustoms, customsFacts, unseenSources);
-  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, unseenSources);
+  // 품목을 더한 뒤 처음 받은 식품첨가물 기준은 기준으로만(변경 내역·메일에 넣지 않음)
+  const newFoodCas = newFoodItemCas(items, food.lastSuccess);
+  const isNewFood = (f: Fact) => f.source === "F" && newFoodCas.has(f.keyValue);
+  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, unseenSources, isNewFood);
   // 위험물 지정·해제(49단계): 품목의 국내·해상 위험물 여부가 바뀌면 한 줄 더(hazmat-view.ts). 맨 앞에 둔다
   const failedCas = new Set(chem.failures.map((f) => `${f.cas}|${f.source}`));
   const hz = check.hazmatChanges(existingChem, chemFacts, c2.plan, failedCas);
@@ -638,6 +641,8 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
     for (const s of t.baselineOnlySources) {
       log(`  ${s}: 처음 붙인 출처 → 기준 저장 ${t.insert.filter((f) => f.source === s).length}줄 (변경 내역은 남기지 않음)`);
     }
+    const newFood = [...t.insert, ...t.reactivate.map((r) => r.fact)].filter(isNewFood);
+    if (newFood.length) log(`  F: 더한 뒤 처음 받은 품목(${[...new Set(newFood.map((f) => `${f.itemNo}. ${f.nameKo}`))].join(", ")}) → 기준 저장 ${newFood.length}줄 (변경 내역은 남기지 않음)`);
     // 49단계: MSDS UN 번호로 찾은 해상 위험물 줄(처음 한 번은 기준 저장만)
     const msdsE = t.insert.filter((f) => f.source === "E" && (f.compare.notice_info ?? "").includes("MSDS"));
     if (msdsE.length && !changes.some((c) => c.source === "E" && c.change_type === "추가")) {

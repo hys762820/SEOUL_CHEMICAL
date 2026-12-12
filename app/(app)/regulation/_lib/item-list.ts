@@ -24,7 +24,12 @@ export type CustomOverseasNames = OverseasNameSet & {
 };
 
 /** 목록의 한 품목. custom = 화면에서 더한 품목(빼기 가능). overseasNames = 추가 품목의 해외 검색 이름(기본 28종은 없음). */
-export type ListItem = RegulationItem & { custom: boolean; overseasNames?: CustomOverseasNames };
+export type ListItem = RegulationItem & {
+  custom: boolean;
+  overseasNames?: CustomOverseasNames;
+  /** 추가 품목을 더한(되살린) 시각. 표의 updated_at 은 더하기·되살리기·빼기 때만 바뀐다. 기본 28종은 없음 */
+  addedAt?: string;
+};
 
 export type CustomItemRow = {
   itemNo: number;
@@ -122,6 +127,7 @@ export function toListItem(r: CustomItemRow): ListItem {
     use: r.use,
     note: r.note,
     custom: true,
+    addedAt: r.updatedAt,
     ...(r.overseasNames ? { overseasNames: r.overseasNames } : {}),
   };
 }

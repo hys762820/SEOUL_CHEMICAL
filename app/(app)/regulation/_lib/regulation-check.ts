@@ -206,12 +206,14 @@ type DbFact = Fact & { dbId: number; isActive: boolean };
  * 표 하나의 비교 계획을 만든다.
  * existing: 그 표의 모든 줄(없어진 줄 포함). fresh: 새로 조회한 줄.
  * failedSources: 조회가 실패한 출처. 그 출처의 줄은 없어져도 삭제로 보지 않는다.
+ * isBaseline: 처음 보는 줄(없던 줄·꺼져 있던 줄)이어도 "추가"로 알리지 않고 기준으로만 저장할 줄(더한 뒤 처음 보는 품목의 식품첨가물 기준).
  */
 export function planTable(
   table: TableName,
   existing: DbFact[],
   fresh: Fact[],
   failedSources: Set<ChangeSource>,
+  isBaseline: (f: Fact) => boolean = () => false,
 ): { plan: TablePlan; changes: Change[] } {
   const firstRun = existing.length === 0;
   const byKey = new Map(existing.map((f) => [f.key, f]));
@@ -252,10 +254,10 @@ export function planTable(
       plan.insert.push(f);
     } else if (!old) {
       plan.insert.push(f);
-      changes.push({ ...base(f), change_type: "추가", field: f.label, before_value: null, after_value: summary(f) });
+      if (!isBaseline(f)) changes.push({ ...base(f), change_type: "추가", field: f.label, before_value: null, after_value: summary(f) });
     } else if (!old.isActive) {
       plan.reactivate.push({ fact: f, dbId: old.dbId });
-      changes.push({ ...base(f), change_type: "추가", field: f.label, before_value: null, after_value: summary(f) });
+      if (!isBaseline(f)) changes.push({ ...base(f), change_type: "추가", field: f.label, before_value: null, after_value: summary(f) });
     } else {
       const diffs = Object.keys(f.compare).filter((k) => (old.compare[k] ?? "") !== f.compare[k]);
       if (diffs.length === 0) {
