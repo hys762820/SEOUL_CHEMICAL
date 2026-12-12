@@ -22,6 +22,7 @@ import { loadChangeDetail } from "../_lib/detail-actions";
 import type { LawItems } from "../_lib/change-words";
 import type { ChangeRow, ChangesPage } from "../_lib/screen-data";
 import type { NoticesPage } from "../_lib/notice-screen";
+import { noticeState, noticeStateText } from "../_lib/notice-view";
 import type { NoticeView } from "../_lib/notice-view";
 import { NoticeDetailBody } from "./notice-parts";
 import { ChangeDetailBody } from "./change-item";
@@ -336,6 +337,7 @@ export function ChangesTab({
   }
 
   if (noticeMode) {
+    const attention = notices.attention;
     const list = notices.rows;
     const sel = list.find((n) => String(n.id) === view.sel) ?? list[0] ?? null;
     const rows: MasterRow[] = list.map((n: NoticeView) => ({
@@ -348,11 +350,17 @@ export function ChangesTab({
         / · $/,
         "",
       ),
-      date: `의견 마감 ${dotDate(n.endsOn)}`,
+      date: `${noticeStateText(noticeState(n, today))}${n.endsOn && n.status !== "취소" ? " · " + dotDate(n.endsOn) : ""}`,
     }));
     return (
       <div>
         {toolbar}
+        {attention && (attention.due > 0 || attention.unknown > 0) && (
+          <div className="flex flex-wrap gap-3 py-2 text-sub text-brand-navy">
+            {attention.due > 0 && <a className="underline" href={viewHref(view, { sel: String(attention.dueId) })}>오늘부터 7일 이내 마감 {attention.due}건 · 가장 가까운 예고 보기</a>}
+            {attention.unknown > 0 && <a className="underline" href={viewHref(view, { sel: String(attention.unknownId) })}>마감일 원문 확인 {attention.unknown}건</a>}
+          </div>
+        )}
         <MasterDetail
         size={view.size}
         page={page}

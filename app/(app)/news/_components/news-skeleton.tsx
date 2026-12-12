@@ -11,12 +11,14 @@ function Bar({ className }: { className: string }) {
 /** 기사 표 한 줄 모양 (제목·언론사 | 나라 | 구분 | 날짜, 실제 표 ROW_GRID 와 같은 칸) */
 function Row({ wide = false }: { wide?: boolean }) {
   return (
-    <span className="grid h-11 grid-cols-[minmax(0,1fr)_48px_104px_84px_88px] items-center gap-x-12 border-b border-line-soft px-4">
+    <span className="grid h-11 grid-cols-[minmax(0,1fr)_48px_104px_84px_88px] items-center gap-x-12 border-b border-line-soft px-4 max-[1280px]:gap-x-6 max-[900px]:flex max-[900px]:h-auto max-[900px]:min-h-11 max-[900px]:flex-wrap max-[900px]:gap-x-2 max-[900px]:py-2.5">
       <Bar className={`h-3.5 ${wide ? "w-11/12" : "w-3/4"}`} />
-      <Bar className="h-3 w-8" />
-      <Bar className="h-3 w-20" />
-      <Bar className="h-3 w-20" />
-      <span />
+      {/* 900px 미만: 실제 표처럼 제목 아래 작은 줄 하나 */}
+      <Bar className="h-3 w-48 min-[900px]:hidden" />
+      <Bar className="h-3 w-8 max-[900px]:hidden" />
+      <Bar className="h-3 w-20 max-[900px]:hidden" />
+      <Bar className="h-3 w-20 max-[900px]:hidden" />
+      <span className="max-[900px]:hidden" />
     </span>
   );
 }
@@ -29,7 +31,7 @@ function BriefList() {
         <span key={i} className="flex h-11 items-center gap-2 border-b border-line-soft last:border-b-0">
           <Bar className="h-3 w-8" />
           <Bar className={`h-3.5 flex-1 ${i % 2 === 0 ? "max-w-[60%]" : "max-w-[45%]"}`} />
-          <Bar className="ml-auto h-3 w-32" />
+          <Bar className="ml-auto h-3 w-32 max-[900px]:w-16" />
         </span>
       ))}
     </span>
@@ -40,7 +42,7 @@ function BriefList() {
 function Card() {
   return (
     <span className="block">
-      <span className="block h-10 rounded-t-card border-b border-line bg-[#f3f5f9]" />
+      <span className="block h-10 rounded-t-card border-b border-line bg-[#f3f5f9] max-[900px]:hidden" />
       {[0, 1, 2, 3, 4, 5].map((i) => (
         <Row key={i} wide={i % 2 === 0} />
       ))}

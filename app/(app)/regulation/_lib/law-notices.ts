@@ -24,6 +24,8 @@ export const NOTICES_TABLE = "regulation_law_notices";
 /** 매일: 종료된 예고는 최근 며칠 안에 수정(입법)·시작(행정)된 것까지 받는다. */
 export const NOTICE_RECENT_DAYS = 30;
 
+import { noticeEvent, trackedStatus } from "./notice-view";
+
 // ---- 맞추기 ----
 
 function norm(s: string): string {
@@ -40,13 +42,14 @@ const designationNotices: LawWatch[] = [
   ["제한물질·금지물질의 지정", "제한물질·금지물질의 지정"],
   ["사고대비물질의 지정", "사고대비물질의 지정"],
 ].map(([name, query]) => ({ kind: "admrul", name, query, applies: "확인 필요", appliesNote: null, why: "화학물질 지정 변경 예고" }));
-const RULE_NAMES = [...LAW_WATCH, ...designationNotices].filter((w) => w.kind === "admrul").map((w) => ({ w, ns: [...new Set([norm(w.name), norm(w.query)])] }));
+const supplyNotice: LawWatch = { kind: "admrul", name: "공급망 안정화 업무 위탁기관 지정고시", query: "공급망 안정화 업무 위탁기관 지정", applies: "확인 필요", appliesNote: null, why: "공급망 안정화 업무 위탁기관 변경 예고" };
+const RULE_NAMES = [...LAW_WATCH, ...designationNotices, supplyNotice].filter((w) => w.kind === "admrul").map((w) => ({ w, ns: [...new Set([norm(w.name), norm(w.query)])] }));
 /** 법령 이름 바로 뒤에 와야 하는 말(이름이 더 이어지는 다른 규정을 거르려고) */
 const AFTER_LAW_NAME = /^(일부|전부|제정|폐지|개정|안|령안|규칙안|및|등|\()/;
 
 /** 예고명 → 감시 법령. 안 걸리면 null. */
 export function matchNoticeLaw(n: Pick<LawNotice, "kind" | "title">): LawWatch | null {
-  const t = norm(n.title);
+  const t = norm(n.title.normalize("NFKC")).replace(/^(?:\((?:철회|취소|정정|재예고|기간연장)\)|(?:재입법예고|입법예고|정정공고)[:：-]?)+/, "");
   if (n.kind === "입법") {
     for (const { w, n: name } of LAW_NAMES) {
       if (!t.startsWith(name)) continue;
@@ -151,7 +154,15 @@ function dedupe(notices: LawNotice[]): LawNotice[] {
   for (const n of notices) {
     const k = `${n.kind}:${n.seq}`;
     const had = m.get(k);
-    if (!had || (n.open && !had.open)) m.set(k, n);
+    if (!had) {
+      m.set(k, n);
+      continue;
+    }
+    // 진행/종료 목록이 겹치는 날에는 취소가 우선이다. 이후 수정일, 진행 목록 순.
+    const canceled = (x: LawNotice) => Number(trackedStatus(x.title, x.status) === "취소");
+    const order = canceled(n) - canceled(had) || (n.modifiedOn ?? "").localeCompare(had.modifiedOn ?? "") || Number(n.open) - Number(had.open);
+    const [winner, other] = order > 0 ? [n, had] : [had, n];
+    m.set(k, { ...winner, endsOn: winner.endsOn ?? other.endsOn });
   }
   return [...m.values()];
 }
@@ -198,16 +209,24 @@ export async function planNotices(
   const gazetteRow = (n: LawNotice, law: LawWatch) =>
     [...gz.values()].find((r) => r.kind === n.kind && r.notice_no === n.noticeNo && (r.ministry.replace(/\s+/g, "") === n.ministry.replace(/\s+/g, "") || r.law_name === law.name)) ?? null;
 
-  const lines = hits.map(({ notice, law }): NoticePlanLine => {
+  const lines = hits.map(({ notice: raw, law }): NoticePlanLine => {
+    const notice = { ...raw };
     const had = existing.get(`${notice.kind}:${notice.seq}`);
+    const prior = had ?? gazetteRow(notice, law);
+    notice.status = trackedStatus(notice.title, notice.status, prior?.status);
+    if (prior) {
+      notice.noticedOn ??= prior.noticed_on;
+      notice.startsOn ??= prior.starts_on;
+      notice.endsOn ??= prior.ends_on;
+    }
     if (!had) {
-      const g = gazetteRow(notice, law);
-      if (g) return { notice, law, action: "고침", changed: ["관보로 받은 예고에 마감일·상태 채움"], needDetail: true, id: g.id, fillGazette: true };
+      const g = prior;
+      if (g) return { notice, law, action: "고침", changed: ["관보로 받은 예고에 마감일·상태 채움"], needDetail: true, id: g.id, fillGazette: true, correction: noticeCorrection(g, listValues(notice, law)) ?? (notice.endsOn && notice.status !== "취소" ? "마감일 확인(" + notice.endsOn + ")" : undefined) };
       return { notice, law, action: "새로", changed: [], needDetail: true, id: null };
     }
     const now = listValues(notice, law);
     const changed = LIST_FIELDS.filter((f) => (had[f] ?? null) !== (now[f] ?? null)).map((f) => FIELD_WORDS[f]);
-    const needDetail = had.content_at == null || (had.modified_on ?? null) !== (notice.modifiedOn ?? null);
+    const needDetail = had.content_at == null || had.title !== notice.title || had.ends_on !== notice.endsOn || (had.modified_on ?? null) !== (notice.modifiedOn ?? null);
     return { notice, law, action: changed.length ? "고침" : "그대로", changed, needDetail, id: had.id, correction: noticeCorrection(had, now) };
   });
   lines.sort((a, b) => (b.notice.noticedOn ?? "").localeCompare(a.notice.noticedOn ?? ""));
@@ -218,9 +237,11 @@ export async function planNotices(
  * 이미 알린 예고에서 사람이 알아야 할 정정만: 취소(철회), 의견 마감일 바뀜. 제목·수정일·상태 "수정"만 바뀐 것은 null(거짓 알림이 되지 않게).
  * 앞 마감일을 몰랐다가 채운 것은 정정이 아니다.
  */
-export function noticeCorrection(had: { ends_on: string | null; status: string | null }, now: { ends_on: string | null; status: string | null }): string | undefined {
+export function noticeCorrection(had: { title?: string; ends_on: string | null; status: string | null }, now: { title?: string; ends_on: string | null; status: string | null }): string | undefined {
   if (now.status === "취소") return had.status === "취소" ? undefined : "취소됨";
   if (had.ends_on && now.ends_on && had.ends_on !== now.ends_on) return `마감일 바뀜(${had.ends_on} → ${now.ends_on})`;
+  const event = noticeEvent(now.title ?? "");
+  if (event && event !== noticeEvent(had.title ?? "")) return event;
   return undefined;
 }
 
@@ -274,7 +295,7 @@ export async function saveNotices(db: SupabaseClient, adapter: LawmakingAdapter,
       const patch = {
         ...(line.action === "고침" ? listValues(n, line.law) : {}),
         ...(line.fillGazette ? { notice_seq: n.seq, url: noticePageUrl(n.kind, n.seq) } : {}),
-        ...detailCols,
+        ...(line.needDetail && !detail ? { content_at: null } : detailCols),
         last_seen_at: nowIso,
       };
       const { error } = await db.from(NOTICES_TABLE).update(patch).eq("id", line.id);

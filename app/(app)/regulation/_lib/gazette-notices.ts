@@ -7,9 +7,8 @@
 // - 저장: regulation_law_notices 에 notice_seq = "관보:<관보 번호>", announce_type "관보", url = 관보 화면, 마감일 빈칸(migration 없음).
 // - 같은 예고 한 줄: 부처 + 공고번호(제목의 "○○부공고 제YYYY-N호" ↔ 법제처 줄 ministry + notice_no)가 같은 줄이 이미 있으면 넣지 않는다.
 //   뒤에 법제처 API 가 같은 예고를 주면 이 줄을 법제처 값으로 채운다(law-notices.ts planNotices, 새 예고로 보지 않아 메일이 다시 나가지 않음).
-// - 정정 공고(제목에 "정정" 또는 관보 정정 표시): 제목에 원래 공고번호가 있으면 그 예고에, 없으면 같은 법령 30일 안 가장 최근 예고에 붙인다
-//   (새 줄을 만들지 않음). 붙일 예고가 없으면 한 줄로 넣는다(놓치지 않게).
-
+// 별도 번호의 정정은 독립 기록으로 남긴다. 대상 공고번호가 명시된 경우만 연결한다.
+import { trackedStatus } from "./notice-view";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GazetteItem } from "../_adapters/gazette";
 import type { AlertLawNotice } from "./alert";
@@ -18,7 +17,6 @@ import type { LawWatch } from "./law-watch";
 
 export const GAZETTE_NOTICE_PREFIX = "관보:";
 export const isGazetteNoticeSeq = (seq: string | null | undefined) => String(seq ?? "").startsWith(GAZETTE_NOTICE_PREFIX);
-const CORRECTION_DAYS = 30;
 
 /** 반각 꺾쇠 ｢｣ → 「」, 빈칸 정리 */
 export const fixBrackets = (s: string) => s.replace(/｢/g, "「").replace(/｣/g, "」").replace(/\s+/g, " ").trim();
@@ -54,7 +52,6 @@ type ExistingRow = { id: number; kind: string; notice_seq: string; ministry: str
 
 const noNorm = (s: string | null | undefined) => String(s ?? "").replace(/\s+/g, "").replace(/^.*?(\d{4}-\d+).*$/, "$1");
 const sameMinistry = (a: string, b: string) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
-const dayDiff = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
 
 /**
  * 관보 목록에서 감시 법령·고시(또는 덤핑방지관세 품목)에 걸린 예고를 고르고 표와 비교한다(읽기만).
@@ -94,25 +91,17 @@ export async function planGazetteNotices(db: SupabaseClient, items: readonly Gaz
   // 오래된 것부터(정정이 원래 예고 뒤에 오게)
   for (const p of [...picked].sort((a, b) => a.item.publishedOn.localeCompare(b.item.publishedOn))) {
     const label = `${p.t.ministry} 제${p.t.no}호 · ${p.t.inner}`;
-    if (seqs.has(`${GAZETTE_NOTICE_PREFIX}${p.item.seqNo}`) || findByNo(p.t.ministry, p.t.no, p.t.kind, p.law.name)) {
+    if (seqs.has(`${GAZETTE_NOTICE_PREFIX}${p.item.seqNo}`) || (p.t.no && findByNo(p.t.ministry, p.t.no, p.t.kind, p.law.name))) {
       lines.push({ ...p, action: "있음", attachedTo: null });
       continue;
     }
     if (p.t.correction) {
-      // 1) 제목의 원래 공고번호 2) 같은 법령 30일 안 가장 최근 예고
       const byNo = p.t.originalNo
         ? (findByNo(p.t.ministry, p.t.originalNo, p.t.kind, p.law.name) ?? fresh.find((f) => f.no === p.t.originalNo && sameMinistry(f.ministry, p.t.ministry)))
         : undefined;
-      const recent = byNo
-        ? null
-        : [...all.filter((r) => r.law_name === p.law.name && r.noticed_on && dayDiff(String(r.noticed_on).slice(0, 10), p.item.publishedOn) <= CORRECTION_DAYS && String(r.noticed_on).slice(0, 10) <= p.item.publishedOn)]
-            .sort((a, b) => String(b.noticed_on).localeCompare(String(a.noticed_on)))[0] ??
-          [...fresh.filter((f) => f.law === p.law.name && dayDiff(f.on, p.item.publishedOn) <= CORRECTION_DAYS)].at(-1) ??
-          null;
-      const target = byNo ?? recent;
-      if (target) {
-        const t = target as Partial<ExistingRow> & { label?: string };
-        lines.push({ ...p, action: "정정", attachedTo: t.label ?? `${t.ministry ?? ""} 제${noNorm(t.notice_no)}호 · ${t.title ?? ""}` });
+      if (byNo) {
+        const t = byNo as Partial<ExistingRow> & { label?: string };
+        lines.push({ ...p, action: "새로", attachedTo: t.label ?? `${t.ministry ?? ""} 제${noNorm(t.notice_no)}호 · ${t.title ?? ""}` });
         continue;
       }
     }
@@ -143,7 +132,7 @@ export async function applyGazetteNotices(db: SupabaseClient, plan: GazetteNotic
     starts_on: null,
     ends_on: null,
     modified_on: null,
-    status: "",
+    status: trackedStatus(l.t.inner, l.t.correction ? "수정" : ""),
     url: l.item.pdfUrl,
     content_text: null,
     content_at: null,
@@ -157,5 +146,5 @@ export async function applyGazetteNotices(db: SupabaseClient, plan: GazetteNotic
 
 /** 메일에 넣을 새 예고(마감일 모름 → 메일에 "(의견 마감 원문 확인)") */
 export function gazetteNoticeAlerts(plan: GazetteNoticePlan): AlertLawNotice[] {
-  return plan.lines.filter((l) => l.action === "새로").map((l) => ({ kind: l.t.kind, title: l.t.inner, endsOn: null, url: l.item.pdfUrl, lawName: l.law.name }));
+  return plan.lines.filter((l) => l.action === "새로").map((l) => ({ kind: l.t.kind, title: l.t.inner, endsOn: null, note: trackedStatus(l.t.inner, "") === "취소" ? "취소됨" : l.t.correction ? "정정" : undefined, url: l.item.pdfUrl, lawName: l.law.name }));
 }

@@ -8,7 +8,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AGENCY_FULL_NAME, AgencyStopError } from "../_adapters/agency-notices";
 import type { AgencyCode, AgencyNotice, AgencyNoticesAdapter } from "../_adapters/agency-notices";
-import { matchNoticeLaw, NOTICES_TABLE } from "./law-notices";
+import { trackedStatus } from "./notice-view";
+import { noticeCorrection, matchNoticeLaw, NOTICES_TABLE } from "./law-notices";
 import type { LawWatch } from "./law-watch";
 
 export const AGENCY_RUN_SOURCE = "regulation-agency-notices";
@@ -69,7 +70,7 @@ export async function fetchAgencyHistory(adapter: AgencyNoticesAdapter, since: s
   return { hits: matchAll(kept), received: kept.length, errors };
 }
 
-export type AgencyPlanLine = AgencyHit & { action: "새로" | "고침" | "그대로"; id: number | null };
+export type AgencyPlanLine = AgencyHit & { status?: string; correction?: string; action: "새로" | "고침" | "그대로"; id: number | null };
 
 /** 표와 비교. 새로 걸린 식약처 글(또는 게시일·마감을 아직 모르는 글)만 상세 1번으로 채운다(dry-run 에서도 받아 보여 준다).
  *  postedSince 를 주면(매일 확인) 상세로 알게 된 게시일이 그보다 이른 식약처 글도 뺀다(농진청·관세청은 목록에서 이미 거름) */
@@ -79,14 +80,15 @@ export async function planAgencyNotices(
   hits: AgencyHit[],
   postedSince?: string,
 ): Promise<{ lines: AgencyPlanLine[]; errors: string[] }> {
-  const { data, error } = await db.from(NOTICES_TABLE).select("id, notice_seq, title, ends_on, noticed_on").eq("kind", "기관");
+  const { data, error } = await db.from(NOTICES_TABLE).select("id, notice_seq, title, ends_on, noticed_on, department, status").eq("kind", "기관");
   if (error) throw new Error(`예고 표 읽기 실패: ${error.message}`);
   const existing = new Map((data ?? []).map((r) => [String(r.notice_seq), r]));
   const lines: AgencyPlanLine[] = [];
   const errors: string[] = [];
-  for (const h of hits) {
+  for (const hit of hits) {
+    const h = { ...hit, notice: { ...hit.notice } };
     const old = existing.get(h.key);
-    if (h.notice.agency === "식약처" && (!old || !old.noticed_on)) {
+    if (h.notice.agency === "식약처" && (!old?.noticed_on || old.title !== h.notice.title || (postedSince && (!old.ends_on || old.ends_on >= postedSince) && old.noticed_on >= postedSince))) {
       try {
         const d = await adapter.mfdsDetail(h.notice.seq);
         h.notice = { ...h.notice, postedOn: d.postedOn, endsOn: d.endsOn, department: h.notice.department ?? d.department };
@@ -94,10 +96,15 @@ export async function planAgencyNotices(
         errors.push(`식약처 상세 ${h.notice.seq}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
-    const posted = h.notice.postedOn ?? (old?.noticed_on ? String(old.noticed_on).slice(0, 10) : null); // 표에 있는 식약처 글은 상세를 다시 받지 않는다
-    if (postedSince && posted && posted < postedSince) continue;
-    const changed = old &&(old.title !== h.notice.title || (old.ends_on ?? null) !== (h.notice.endsOn ?? old.ends_on ?? null));
-    lines.push({ ...h, action: !old ? "새로" : changed ? "고침" : "그대로", id: old ? Number(old.id) : null });
+    const n = h.notice;
+    n.postedOn ??= old?.noticed_on ?? null;
+    n.endsOn ??= old?.ends_on ?? null;
+    n.department ??= old?.department ?? null;
+    if (postedSince && n.postedOn && n.postedOn < postedSince && (!old || old.title === n.title) && (!n.endsOn || n.endsOn < postedSince)) continue;
+    const status = trackedStatus(n.title, "", old?.status);
+    const changed = old && (old.title !== n.title || old.ends_on !== n.endsOn || old.noticed_on !== n.postedOn || old.department !== n.department || old.status !== status);
+    const correction = old ? noticeCorrection(old, { title: n.title, ends_on: n.endsOn, status }) : undefined;
+    lines.push({ ...h, status, correction, action: !old ? "새로" : changed ? "고침" : "그대로", id: old ? Number(old.id) : null });
   }
   return { lines, errors };
 }
@@ -110,6 +117,7 @@ export async function applyAgencyNotices(db: SupabaseClient, lines: AgencyPlanLi
   for (const l of lines) {
     const n = l.notice;
     const cols = {
+      status: l.status ?? "",
       title: n.title,
       law_name: l.law.name,
       law_class: "고시",
@@ -130,7 +138,6 @@ export async function applyAgencyNotices(db: SupabaseClient, lines: AgencyPlanLi
         mapping_id: "",
         announce_type: "",
         notice_no: "",
-        status: "",
         content_text: null,
         content_at: null,
         first_seen_at: n.postedOn ? new Date(`${n.postedOn}T09:00:00+09:00`).toISOString() : ts,

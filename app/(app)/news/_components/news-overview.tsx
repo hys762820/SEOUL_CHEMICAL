@@ -326,7 +326,7 @@ function BriefItem({
         {gov && <span className="mr-1 rounded bg-brand-navy px-1 py-px align-[1px] text-tag font-bold text-white">정부</span>}
         {title}
       </a>
-      <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted">{press}</span>
+      <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted max-[900px]:hidden">{press}</span>
       </span>
       <span className="flex-none text-sub whitespace-nowrap text-muted tabular-nums">{date}</span>
     </li>

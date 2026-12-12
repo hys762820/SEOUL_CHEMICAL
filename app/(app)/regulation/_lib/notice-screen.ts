@@ -19,6 +19,23 @@ import type { ListQuery, PeriodRange } from "./screen-data";
 
 export const NOTICE_RUN_SOURCE = "regulation-lawmaking";
 
+import { lawVersionUrls } from "../_adapters/law-go-kr";
+import { LAW_TABLE } from "./law-check";
+
+type Version = { kind: string; name: string; promulgated_on: string; promulgation_no: string; effective_on: string | null };
+
+export function nextPublication(n: NoticeView, versions: Version[], today: string) {
+  const end = n.endsOn;
+  if (!end || !n.noticedOn || end < n.noticedOn || noticeState(n, today).kind !== "closed") return;
+  const kind = n.kind === "입법" ? "law" : "admrul";
+  const v = versions.filter((v) => v.kind === kind && v.name === n.lawName && v.promulgation_no &&
+    v.promulgated_on > end && v.promulgated_on <= today)
+    .sort((a, b) => a.promulgated_on.localeCompare(b.promulgated_on))[0];
+  if (!v) return;
+  return { date: v.promulgated_on, no: v.promulgation_no, effective: v.effective_on,
+    url: lawVersionUrls(kind, n.lawName, v.promulgation_no, v.promulgated_on).page };
+}
+
 const COLUMNS = "id, kind, notice_seq, title, url, law_name, ministry, department, noticed_on, starts_on, ends_on, status, first_seen_at, content_at, agency";
 
 function day(v: unknown): string | null {
@@ -76,7 +93,7 @@ export async function loadNotices(db: SupabaseClient): Promise<NoticeView[]> {
 }
 
 /** outside = 검색(?q=)이 있을 때만: 검색에는 걸리지만 기간 밖이라 빠진 예고 수(61단계) */
-export type NoticesPage = { rows: NoticeView[]; total: number; page: number; pageCount: number; pageSize: number; outside?: number };
+export type NoticesPage = { rows: NoticeView[]; total: number; page: number; pageCount: number; pageSize: number; attention?: { due: number; unknown: number; dueId?: number; unknownId?: number }; outside?: number };
 
 /**
  * 예고 목록 정렬(2026-12-05: 정렬 기준 = 날짜 칸 "의견 마감"). new = 마감 가까운 순(기본), old = 마감 먼 순(예전 ?sort=old).
@@ -121,8 +138,23 @@ export async function loadNoticesPage(
   const pageCount = Math.max(1, Math.ceil(total / size));
   // 75단계: 고른 줄(?sel=)이 있으면 그 줄이 있는 쪽(메일 [자세히 보기])
   const page = pageForSel(rows.map((n) => String(n.id)), opts.sel, size) ?? Math.min(Math.max(1, opts.page), pageCount);
+  const visible = rows.slice((page - 1) * size, page * size);
+  const closed = visible.filter((n) => noticeState(n, today).kind === "closed");
+  if (closed.length) {
+    const { data, error } = await db.from(LAW_TABLE).select("kind,name,promulgated_on,promulgation_no,effective_on")
+      .in("name", [...new Set(closed.map((n) => n.lawName))])
+      .gt("promulgated_on", closed.map((n) => n.endsOn!).sort()[0]).lte("promulgated_on", today).order("promulgated_on");
+    if (error) console.warn("후속 공포·발령 조회 실패", error.code);
+    else for (const n of closed) n.followUp = nextPublication(n, data ?? [], today);
+  }
+  const due = rows.filter((n) => {
+    const state = noticeState(n, today);
+    return state.kind === "open" && state.dDay <= 7;
+  }).sort((a, b) => compareByDeadline(a, b, "new", today));
+  const unknown = rows.filter((n) => noticeState(n, today).kind === "check");
   return {
-    rows: rows.slice((page - 1) * size, page * size),
+    rows: visible,
+    attention: { due: due.length, unknown: unknown.length, dueId: due[0]?.id, unknownId: unknown[0]?.id },
     total,
     page,
     pageCount,

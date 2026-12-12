@@ -7,7 +7,7 @@
 import { useState, useTransition } from "react";
 import type { LawItems } from "../_lib/change-words";
 import { loadNoticeContent } from "../_lib/notice-actions";
-import { GAZETTE_DUE_TEXT, noticeState, noticeStateText } from "../_lib/notice-view";
+import { noticeEvent, GAZETTE_DUE_TEXT, noticeState, noticeStateText } from "../_lib/notice-view";
 import type { NoticeState, NoticeView } from "../_lib/notice-view";
 import { AppliesBadge } from "./applies-badge";
 import { APPLIES_MEANING } from "../_lib/applicability";
@@ -82,7 +82,7 @@ export function NoticeContent({ id, hasContent }: { id: number; hasContent: bool
 function NoticeMeta({ n }: { n: NoticeView }) {
   const parts = [
     // 83단계: 관보로만 받은 예고는 기간을 몰라 "원문 확인"
-    n.fromGazette && !n.endsOn ? `예고 기간 ${GAZETTE_DUE_TEXT}` : `예고 기간 ${dotDate(n.startsOn)} ~ ${dotDate(n.endsOn)}`,
+    n.status === "취소" ? "예고 취소" : !n.endsOn ? `예고 기간 ${GAZETTE_DUE_TEXT}` : `예고 기간 ${dotDate(n.startsOn)} ~ ${dotDate(n.endsOn)}`,
     [n.ministry, n.department].filter(Boolean).join(" "),
     `공고 ${dotDate(n.noticedOn)}`,
     n.status === "수정" ? "예고 내용 수정됨" : "",
@@ -150,6 +150,7 @@ export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; r
       <DetailTags kind="예고" detail={n.agency ? `행정예고 · ${n.agency}` : `${n.kind}예고`} badges={
           <>
             <NoticeStateBadge s={noticeState(n, today)} />
+            {n.status !== "취소" && (noticeEvent(n.title) || n.status) && <span className="text-tag font-semibold text-brand-navy">{noticeEvent(n.title) || n.status}</span>}
             {/* 70단계: 저장된 예고 내용에 우리 품목이 나오는지 */}
             {n.mentionNote && (
               <span className={`rounded px-1.5 py-px text-tag font-semibold whitespace-nowrap ${n.mentionNote === "품목 언급 없음" ? "border border-line text-muted" : "border border-brand-navy text-brand-navy"}`}>
@@ -162,9 +163,17 @@ export function NoticeDetailBody({ n, related, today, view }: { n: NoticeView; r
       <DateBoxes
         boxes={[
           { label: n.fromGazette ? "관보 발행" : "공고", value: dotDate(n.noticedOn) },
-          { label: "의견 마감", value: n.fromGazette && !n.endsOn ? GAZETTE_DUE_TEXT : dotDate(n.endsOn) },
+          { label: "의견 마감", value: n.status === "취소" ? "예고 취소" : !n.endsOn ? GAZETTE_DUE_TEXT : dotDate(n.endsOn) },
         ]}
       />
+      {n.followUp && (
+        <DetailSection title="후속 공포·발령 후보">
+          <a className="underline text-brand-navy" href={n.followUp.url} target="_blank" rel="noopener noreferrer">
+            {dotDate(n.followUp.date)} 제{n.followUp.no}호{n.followUp.effective && ` · 시행 ${dotDate(n.followUp.effective)}`} 원문 ↗
+          </a>
+          <p>마감 후 같은 이름으로 처음 공포·발령된 문서입니다. 이 예고가 확정됐는지는 두 원문을 대조하세요.</p>
+        </DetailSection>
+      )}
       <DetailSection title="적용 여부">
         <p>
           <AppliesBadge applies={n.applies} /> <span className="text-ink">{APPLIES_MEANING[n.applies]}</span>

@@ -310,7 +310,7 @@ export function buildRegulationAlert(opts: {
     const items = n.lawName ? itemsShort(opts.lawItems?.get(n.lawName)) : null;
     const d = n.endsOn ? daysBetween(date, n.endsOn) : null;
     // 83단계: 마감일을 모르는 예고(관보로만 받은 것 등)는 "(의견 마감 원문 확인)"
-    const due = n.endsOn ? `의견 마감 ${n.endsOn}${d != null && d > 0 ? ` (D-${d})` : d === 0 ? " (오늘)" : ""}` : "(의견 마감 원문 확인)";
+    const due = n.note === "취소됨" ? "" : n.endsOn ? `의견 마감 ${n.endsOn}${d != null && d > 0 ? ` (D-${d})` : d === 0 ? " (오늘)" : ""}` : "(의견 마감 원문 확인)";
     lines.push({
       section: 1,
       text: `${n.kind}예고${n.note ? ` ${n.note}` : ""}: ${n.title}.${items ? ` '${items}'에 관련된 예고입니다.` : ""}${due ? ` ${due}` : ""}`,

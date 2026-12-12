@@ -1505,8 +1505,8 @@ async function runAgencyNoticesStep(ctx: {
     log(out.note);
     for (const e of errors) log(`  실패: ${e}`);
     out.newNotices = plan.lines
-      .filter((l) => l.action === "새로")
-      .map((l) => ({ kind: "행정" as const, title: `${l.notice.title} (${l.notice.agency})`, endsOn: l.notice.endsOn, url: l.notice.url, lawName: l.law.name }));
+      .filter((l) => (l.action === "새로" && l.status !== "취소") || l.correction)
+      .map((l) => ({ kind: "행정" as const, title: `${l.notice.title} (${l.notice.agency})`, endsOn: l.notice.endsOn, url: l.notice.url, note: l.correction, lawName: l.law.name }));
     if (errors.length) {
       out.success = false;
       out.errorText = errors.join("\n").slice(0, 4000);

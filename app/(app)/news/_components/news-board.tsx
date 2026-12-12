@@ -328,9 +328,9 @@ export function NewsBoard({
           2026-12-12 뉴스 8: 규제 탭처럼 카드 밖(회색 바탕 위)에 둔다. 밑줄 선은 탭 바로 아래에서 줄 전체 너비(100cqw)만큼 이어진다
           (검색 묶음이 다음 줄로 내려가도 선은 탭 아래). z-[9]: 기간 설정 상자가 아래 표 머리줄 위에 보이게, 맨 위 메뉴 줄(z-10)보다는 아래(스크롤 때 겹치지 않게) */}
       <div className="@container relative z-[9] mb-4">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-[1280px]:max-[1340px]:gap-x-2">
         <div className="relative isolate max-w-full min-w-0 after:absolute after:bottom-0 after:left-0 after:-z-10 after:h-px after:w-[100cqw] after:bg-line">
-        <div role="tablist" aria-label="뉴스 종류" className={`min-w-0 ${TAB_LIST}`}>
+        <div role="tablist" aria-label="뉴스 종류" className={`min-w-0 ${TAB_LIST} ${TABS_NARROW}`}>
           {(Object.keys(SECTIONS) as SectionKey[]).map((key) => (
             <TabButton key={key} active={tab === key} onClick={() => setTab(key)} count={sectionCount(key)}>
               {SECTIONS[key].label}
@@ -357,7 +357,7 @@ export function NewsBoard({
         </div>
         {/* 검색칸·기간은 기사 목록 탭에서만 쓴다 */}
         {tab !== "chat" && (
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className={`ml-auto flex flex-wrap items-center gap-2 ${TOOLS_NARROW}`}>
             {/* 품목은 모든 기사 탭에. 나라 거르기는 표 머리줄 '나라 ▼' (2026-12-11 뉴스 3) */}
             {(isSection || tab === "kotra") && (
               <ProductPicker
@@ -367,7 +367,7 @@ export function NewsBoard({
                 chemical={tab === "kotra" ? { checked: chemicalOnly, onChange: setChemicalOnly } : undefined}
               />
             )}
-            <label className="relative w-[150px] max-w-full" title="제목에서 찾기 (예: 요소, 관세, HS 2815)">
+            <label className="relative w-[150px] max-w-full max-[1440px]:w-[130px]" title="제목에서 찾기 (예: 요소, 관세, HS 2815)">
               <span className="sr-only">기사 검색</span>
               <SearchIcon />
               <input
@@ -375,7 +375,7 @@ export function NewsBoard({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="제목·HS 검색"
-                className="h-8 w-full rounded-md border border-line bg-white pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky"
+                className="h-8 w-full rounded-md border border-line bg-white pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky max-[1440px]:pr-1 max-[1440px]:pl-8"
               />
             </label>
             {/* 스크랩은 기간과 상관없이 모아 두는 곳이라 기간 버튼을 두지 않는다 (제목 검색만) */}
@@ -908,7 +908,7 @@ function KotraCard({
             // 나라 칸: KOTRA 기사의 나라, 구분 칸: KOTRA 산업 분류(짧게, 전체는 마우스를 올리면)
             country={a.country ?? ""}
             kind={<KindText gov={false} cats={a.industry ? [shortIndustry(a.industry)] : []} />}
-            kindText={a.industry ?? ""}
+            kindText={(a.industry ?? "").split(",").map((x) => x.trim()).filter(Boolean).join(" · ")}
             badges={
               <>
                 {isBreaking(a) && <BreakingBadge small />}
@@ -1062,9 +1062,52 @@ function NewsCard(props: {
  * 기사 표의 칸: 제목(언론사) | 나라 | 구분 | 날짜 | 스크랩 (2026-12-11 UI 세부, 규제·입찰 표처럼; 뉴스 2 칸 순서, 뉴스 3 언론사를 제목 옆으로·날짜만).
  * 머리줄과 기사 줄이 같이 쓴다. 제목 칸이 남는 폭을 모두 쓴다.
  */
-const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_48px_104px_84px_88px] items-center gap-x-12 px-4"; // 2026-12-12: 칸 너비를 글자에 맞추고(나라 48·구분 104·날짜 84) 칸 사이 48px로, 나라·구분·날짜 사이 빈 칸이 비슷하게(약 70px)
+const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_48px_104px_84px_88px] items-center gap-x-12 px-4 max-[1280px]:gap-x-6"; // 2026-12-12: 칸 너비를 글자에 맞추고(나라 48·구분 104·날짜 84) 칸 사이 48px로, 나라·구분·날짜 사이 빈 칸이 비슷하게(약 70px)
 /** 구분이 없는 탭(물류)의 칸: 구분 칸을 빼고 나라를 날짜 바로 왼쪽으로. 날짜·스크랩 위치는 다른 탭과 같다 (2026-12-12 담당자 요청) */
-const ROW_GRID_NO_KIND = "grid grid-cols-[minmax(0,1fr)_48px_84px_88px] items-center gap-x-12 px-4";
+const ROW_GRID_NO_KIND = "grid grid-cols-[minmax(0,1fr)_48px_84px_88px] items-center gap-x-12 px-4 max-[1280px]:gap-x-6";
+
+/**
+ * 900px 미만(태블릿·휴대폰): 한 줄 = 두 단(2026-12-12 뉴스 11). 첫 단 제목(최대 2줄), 둘째 단 "언론사 · 나라 · 구분 · 날짜"(ItemMeta)와 스크랩.
+ * 머리줄과 나라·구분·날짜 칸은 숨긴다(CELL). 900px 이상은 위 칸 그대로
+ */
+const ROW_STACK = "max-[900px]:flex max-[900px]:flex-wrap max-[900px]:gap-x-2 max-[900px]:gap-y-0.5 max-[900px]:py-2.5";
+const CELL = "max-[900px]:hidden";
+const TITLE_STACK = "max-[900px]:line-clamp-2 max-[900px]:whitespace-normal";
+
+/** 900px 미만 둘째 단의 작은 회색 글씨. 빈 값은 건너뛰고, 길면 앞쪽(언론사·나라·구분)만 줄고 날짜는 늘 보인다 */
+function ItemMeta({ parts, when }: { parts: string[]; when: string }) {
+  const text = parts.filter(Boolean).join(" · ");
+  return (
+    <span className="flex min-w-0 flex-1 text-sub text-muted min-[900px]:hidden">
+      {text && <span className="min-w-0 truncate">{text}</span>}
+      {when && <span className="flex-none whitespace-pre tabular-nums">{text ? ` · ${when}` : when}</span>}
+    </span>
+  );
+}
+
+/** 구분 칸: 글자가 잘렸거나 줄여 적었을 때만("외 2") 마우스를 올리면 전체 구분이 보인다 (2026-12-12 뉴스 11) */
+function KindCell({ full, children }: { full: string; children: React.ReactNode }) {
+  return (
+    <span
+      onMouseEnter={(e) => {
+        const cell = e.currentTarget;
+        const text = cell.firstElementChild;
+        const cut = text != null && (text.scrollWidth > text.clientWidth || text.textContent !== full);
+        cell.title = cut ? full : "";
+      }}
+      className="flex min-w-0 items-center overflow-hidden whitespace-nowrap max-[900px]:hidden"
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * 탭 줄을 한 줄에 넣기(2026-12-12 뉴스 11): 1280~1439px 에서만 탭·기간 버튼의 좌우 여백을 줄인다. 글자 크기·1440px 이상 모양은 그대로.
+ * 공용 탭 모양(lib/shared/tab-style)은 고치지 않고 여기서만 덮는다
+ */
+const TABS_NARROW = "min-[1280px]:max-[1440px]:[&>button]:px-2 min-[1280px]:max-[1340px]:gap-0 min-[1280px]:max-[1340px]:[&>button]:gap-1 min-[1280px]:max-[1340px]:[&>button]:px-1.5";
+const TOOLS_NARROW = "min-[1280px]:max-[1340px]:gap-1.5 min-[1280px]:max-[1340px]:[&_[role=group]_button]:px-1.5";
 
 /** 표 머리줄 칸에 둘 메뉴 (없으면 칸 이름 글자만) */
 type TableHead = {
@@ -1081,18 +1124,18 @@ type TableHead = {
 const LEAD_COL = "mr-2 w-[104px] shrink-0";
 
 /**
- * 기사 표: 머리줄 + 목록. 표 자체가 흰 카드라 머리줄이 카드 테두리에 바로 붙는다(2026-12-12). 좁은 화면(768px 미만)에서는 표를 옆으로 밀어서 본다.
- * 넓은 화면에서는 머리줄 메뉴 상자가 잘리지 않게 옆으로 밀기(overflow)를 두지 않는다.
+ * 기사 표: 머리줄 + 목록. 표 자체가 흰 카드라 머리줄이 카드 테두리에 바로 붙는다(2026-12-12). 좁은 화면(900px 미만)에서는 머리줄을 숨기고 줄마다 두 단으로 보인다(ROW_STACK).
+ * 머리줄 메뉴 상자가 잘리지 않게 옆으로 밀기(overflow)를 두지 않는다.
  */
 /** 흰 카드 모양 (공용 rounded-card·shadow-card) */
 const CARD = "rounded-card shadow-card border border-line bg-white";
 
 function ArticleTable({ head = {}, children }: { head?: TableHead; children: React.ReactNode }) {
   return (
-    <div className={`${CARD} max-md:overflow-x-auto`}>
-      <div className="max-md:min-w-[900px]">
+    <div className={CARD}>
+      <div>
         {/* 언론사(제목 옆)·스크랩 칸은 머리줄 글자를 비운다(2026-12-11 뉴스 2·3) */}
-        <div className={`${head.noKind ? ROW_GRID_NO_KIND : ROW_GRID} h-10 rounded-t-card border-b border-line bg-[#f3f5f9] text-sub font-semibold text-muted`}>
+        <div className={`${head.noKind ? ROW_GRID_NO_KIND : ROW_GRID} ${CELL} h-10 rounded-t-card border-b border-line bg-[#f3f5f9] text-sub font-semibold text-muted`}>
           {/* 2026-12-12 담당자 요청: "제목" → "기사". 스크랩 탭은 앞에 "분야" 칸을 두고 "기사"를 제목 위에 맞춘다 */}
           {head.lead ? (
             <span className="flex min-w-0">
@@ -1154,14 +1197,14 @@ function ArticleItem({
   const full = original ? `${title}\n원문: ${original}` : title;
   // AI 가 "관련 적음"으로 본 기사는 제목을 옅게 (훑어볼 때 눈이 덜 가게, 2026-12-05)
   // 2026-12-11 뉴스 2: 제목 굵게(13px)
-  const titleClass = `min-w-0 truncate text-body font-bold ${article?.aiNote ? "text-muted" : "text-ink"}`;
+  const titleClass = `min-w-0 truncate ${TITLE_STACK} text-body font-bold ${article?.aiNote ? "text-muted" : "text-ink"}`;
   return (
     <li
-      className={`group ${noKind ? ROW_GRID_NO_KIND : ROW_GRID} min-h-11 border-b border-line-soft ${
+      className={`group ${noKind ? ROW_GRID_NO_KIND : ROW_GRID} ${ROW_STACK} min-h-11 border-b border-line-soft ${
         breaking ? "border-l-4 border-l-red-700 bg-red-50 hover:bg-red-100" : "hover:bg-canvas"
       }`}
     >
-      <span className="flex min-w-0 items-center gap-1.5">
+      <span className="flex min-w-0 items-center gap-1.5 max-[900px]:basis-full">
         {/* AI 가 "업무 관련 적음"으로 본 기사 (AI_FILTER_MODE = "mark" 인 동안만 보인다). 이유는 마우스를 올리면 보인다 */}
         {article?.aiNote && (
           <span title={`AI 판단: ${article.aiNote}`} className="shrink-0 cursor-help text-tag text-faint">
@@ -1186,16 +1229,15 @@ function ArticleItem({
         )}
         {/* 회사 품목 등 작은 표시는 제목 바로 뒤, 언론사 앞에(2026-12-12 담당자 요청: 제목 → 회사 품목 → 언론사) */}
         {badges && <span className="ml-2 flex shrink-0 items-center gap-1 self-center">{badges}</span>}
-        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted">{press}</span>
+        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted max-[900px]:hidden">{press}</span>
         </span>
       </span>
-      <span className="truncate text-body text-ink">{country}</span>
+      <ItemMeta parts={[press, country, noKind ? "" : kindText]} when={when} />
+      <span className={`${CELL} truncate text-body text-ink`}>{country}</span>
       {!noKind && (
-        <span title={kindText} className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
-          {kind}
-        </span>
+        <KindCell full={kindText}>{kind}</KindCell>
       )}
-      <span className="text-body whitespace-nowrap text-ink tabular-nums">{when}</span>
+      <span className={`${CELL} text-body whitespace-nowrap text-ink tabular-nums`}>{when}</span>
       {/* 스크랩 (2026-12-11 사용자 결정으로 "숨기기"는 뺐다) */}
       <span className="flex min-w-0 justify-end">{href && article && <ScrapButton article={article} />}</span>
     </li>
@@ -1403,10 +1445,10 @@ function ScrapItem({ scrap: s, tab, kinds }: { scrap: Scrap; tab: string; kinds:
   // 구분 칸: 원래 탭 안의 구분(뉴스 탭 목록과 같은 글자, 2026-12-12 담당자 요청). 원래 자리를 모르면 정부 발표 · 품목
   const country = SCRAP_COUNTRY[s.section] ?? "";
   return (
-    <li className={`group ${ROW_GRID} min-h-11 border-b border-line-soft hover:bg-canvas`}>
-      <span className="flex min-w-0 items-baseline">
+    <li className={`group ${ROW_GRID} ${ROW_STACK} min-h-11 border-b border-line-soft hover:bg-canvas`}>
+      <span className="flex min-w-0 items-baseline max-[900px]:basis-full">
         {/* 원래 탭 이름(관세·규제 등)을 제목 왼쪽에 작게, 폭을 맞춰 제목 시작 위치가 같게 (2026-12-12) */}
-        <span title={tab || undefined} className={`${LEAD_COL} truncate text-tag font-semibold text-muted`}>
+        <span title={tab || undefined} className={`${LEAD_COL} ${CELL} truncate text-tag font-semibold text-muted`}>
           {tab}
         </span>
         <a
@@ -1414,22 +1456,23 @@ function ScrapItem({ scrap: s, tab, kinds }: { scrap: Scrap; tab: string; kinds:
           target="_blank"
           rel="noopener noreferrer"
           title={full}
-          className="min-w-0 truncate text-body font-bold text-ink hover:text-brand-sky hover:underline"
+          className={`min-w-0 truncate ${TITLE_STACK} text-body font-bold text-ink hover:text-brand-sky hover:underline`}
         >
           {title}
         </a>
-        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted">{s.press}</span>
+        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-muted max-[900px]:hidden">{s.press}</span>
         {error && (
           <span title={error} className="min-w-0 shrink truncate text-sub text-red-700">
             {error}
           </span>
         )}
       </span>
-      <span className="truncate text-body text-ink">{country}</span>
-      <span title={kinds.join(" · ") || undefined} className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
+      <ItemMeta parts={[s.press, country, kinds.join(" · ")]} when={s.publishedAt ? formatDate(s.publishedAt) : ""} />
+      <span className={`${CELL} truncate text-body text-ink`}>{country}</span>
+      <KindCell full={kinds.join(" · ")}>
         <KindText gov={false} cats={kinds} />
-      </span>
-      <span title={`스크랩 ${formatDate(s.scrappedAt)}`} className="text-body whitespace-nowrap text-ink tabular-nums">
+      </KindCell>
+      <span title={`스크랩 ${formatDate(s.scrappedAt)}`} className={`${CELL} text-body whitespace-nowrap text-ink tabular-nums`}>
         {s.publishedAt ? formatDate(s.publishedAt) : "-"}
       </span>
       <span className="flex justify-end">

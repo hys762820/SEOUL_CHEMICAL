@@ -23,16 +23,32 @@ export type NoticeView = {
   /** 83단계: 전자관보로만 받은 예고(notice_seq "관보:…"). 의견 마감일을 몰라 "원문 확인", 원문 링크 = 관보 화면 */
   fromGazette?: boolean;
   firstSeenAt: string;
+  followUp?: { date: string; no: string; effective: string | null; url: string };
   hasContent: boolean; // 예고 내용 원문이 저장돼 있는지([자세히 보기]에서 그때 읽는다)
   /** 70단계: 저장된 예고 내용에 우리 품목이 나오는지("품목 언급: 가성소다" / "품목 언급 없음"). 내용이 없으면 null(표시 없음) */
   mentionNote?: string | null;
 };
 
-/** check = 관보로만 받아 의견 마감일을 모름(83단계, "마감 원문 확인") */
+/** check = 출처에 관계없이 의견 마감일을 모름(83단계, "마감 원문 확인") */
 export type NoticeState = { kind: "open"; dDay: number } | { kind: "closed" } | { kind: "canceled" } | { kind: "check" };
 
 /** 관보로만 받은 예고의 마감·기간 자리 글자 */
 export const GAZETTE_DUE_TEXT = "원문 확인";
+
+/** 철회 대상이 예고 자체인 경우만 취소로 본다. 지정 취소·폐지안은 별개다. */
+export function noticeEvent(title: string) {
+  const t = title.normalize("NFKC").replace(/\s/g, "");
+  if (/^[[(](철회|취소)[\])]|(?:입법|행정)예고(?:의)?(?:철회|취소)(?:공고|안내)?$|[[(](철회|취소)[\])]$/.test(t)) return "취소";
+  if (/재(?:입법|행정)?예고|(?:입법|행정)재예고/.test(t)) return "재예고";
+  if (/(?:예고|의견제출)(?:기간)?연장/.test(t)) return "기간 연장";
+  if (/^[[(]정정[\])]|예고(?:공고)?(?:의)?정정|[[(]정정[\])]$/.test(t)) return "정정";
+  return "";
+}
+
+export function trackedStatus(title: string, status: NoticeView["status"], prior?: string): NoticeView["status"] {
+  if (status === "취소" || prior === "취소" || noticeEvent(title) === "취소") return "취소";
+  return status || (noticeEvent(title) ? "수정" : "");
+}
 
 function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
@@ -41,7 +57,7 @@ function daysBetween(from: string, to: string): number {
 export function noticeState(n: Pick<NoticeView, "status" | "endsOn"> & { fromGazette?: boolean }, today: string): NoticeState {
   if (n.status === "취소") return { kind: "canceled" };
   if (n.endsOn && n.endsOn >= today) return { kind: "open", dDay: daysBetween(today, n.endsOn) };
-  if (!n.endsOn && n.fromGazette) return { kind: "check" };
+  if (!n.endsOn) return { kind: "check" };
   return { kind: "closed" };
 }
 
