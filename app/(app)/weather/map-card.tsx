@@ -133,45 +133,20 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
   };
   const [playing, setPlaying] = useState(false);
   const [timeline, setTimeline] = useState(false);
-  // g: 시·군·구 보기(2배 이상 확대)에서 마우스를 올린 시·군·구 묶음 키
-  const [tip, setTip] = useState<{ k: string; g?: string; x: number; y: number; w: number; h: number } | null>(null);
+  // 지도에 마우스를 올리면 뜨던 검은 말풍선은 뺐다 (2026-12-12 담당자 요청): 그 내용은 지역을 누르면 뜨는 지역 창에 보인다
   // 지역 알림창: 지도에서 지역을 누르면 지도를 흐리게 하고 가운데에 띄운다. ✕·바깥 클릭·Esc로 닫는다 (처음에는 닫힌 상태)
   const [detailOpen, setDetailOpen] = useState(false);
   // 시·군·구 보기에서 누른 시·군·구 묶음 키 (null = 시·도 알림창)
   const [selSig, setSelSig] = useState<string | null>(null);
-  // 마우스 정보(말풍선) 자리 (2026-12-06): 서쪽 지역(LEFT_SIDE)은 커서 오른쪽, 나머지는 커서 왼쪽 = 늘 지도 가운데 쪽.
-  // 알림창이 열려 있으면 (2026-12-07) 알림창 반대쪽: 왼쪽 알림창(서쪽 지역)이면 커서 오른쪽, 오른쪽 알림창이면 커서 왼쪽.
-  // 그쪽에 말풍선이 다 들어갈 자리가 없으면 커서를 덮지 않게 커서 아래(아래도 모자라면 위)로 비켜 띄우고 꼬리는 숨긴다
-  const tipToR = (k: string) => (detailOpen ? LEFT_SIDE.has(W.sel) : LEFT_SIDE.has(k));
-  const tipRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const el = tipRef.current;
-    if (!el || !tip) return;
-    const w = el.offsetWidth,
-      h = el.offsetHeight,
-      toR = detailOpen ? LEFT_SIDE.has(W.sel) : LEFT_SIDE.has(tip.k);
-    const want = toR ? tip.x + 22 : tip.x - w - 18;
-    const fits = want >= 8 && want <= tip.w - w - 8;
-    const left = Math.max(8, Math.min(tip.w - w - 8, want));
-    const top = fits
-      ? Math.max(8, Math.min(tip.h - h - 8, tip.y - h / 2))
-      : Math.max(8, tip.y + 26 + h <= tip.h - 8 ? tip.y + 26 : tip.y - h - 20);
-    el.style.left = `${left}px`;
-    el.style.top = `${top}px`;
-    el.style.setProperty("--ay", `${Math.max(10, Math.min(h - 24, tip.y - top - 7))}px`);
-    el.style.setProperty("--tail", fits ? "block" : "none");
-  }, [tip, detailOpen, W.sel]);
   const openRegion = (k: string) => {
     W.select(k);
     setSelSig(null);
-    setTip(null);
     setDetailOpen(true);
   };
   /** 시·군·구 보기에서 시·군·구를 누르면 그 시·군·구 알림창 (2026-12-09) */
   const openSig = (k: string, gk: string) => {
     W.select(k);
     setSelSig(gk);
-    setTip(null);
     setDetailOpen(true);
   };
   const closeDetail = () => setDetailOpen(false);
@@ -223,8 +198,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
       e.preventDefault();
       const rc = svg.getBoundingClientRect();
       setView((v) => zoomed(baseRef.current, v, e.deltaY < 0 ? 1.25 : 1 / 1.25, (e.clientX - rc.left) / rc.width, (e.clientY - rc.top) / rc.height));
-      setTip(null);
-    };
+      };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
@@ -353,12 +327,6 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
 
   // 선택 지역을 맨 위에 그려 테두리가 가려지지 않게 한다.
   const shapes = [...SHAPES].sort((a, b) => Number(CODE[a.c] === W.sel) - Number(CODE[b.c] === W.sel));
-  // 말풍선: 시·군·구 보기에서는 그 시·군·구 묶음 값, 아니면 시·도 값
-  const tipSig = tip?.g ? sigByKey.get(tip.g) : undefined;
-  const tipReg = tip ? (tipSig ? { k: tip.k, n: tipSig.label, cells: tipSig.cells, warn: tipSig.warn, info: tipSig.info } : byKey[tip.k]) : null;
-  const tipLv: Level = tipSig ? tipSig.lv : tip ? lvNow(tip.k) : 0;
-  const tipCell = tipSig ? (moved ? tipSig.cells[slot] : span.map((i) => tipSig.cells[i]).reduce((a, c) => (c.p > a.p ? c : a))) : tipReg ? cellNow(tipReg.k) : undefined;
-  const tipRemain = tipSig ? sumRemain(tipSig) : tip ? W.remainOf(tip.k) : 0;
 
   // ‹ 보는 시간 › (날짜를 누르면 달력). 강설 예보 알림 화면에서는 페이지 제목 줄 가운데에 그린다 (2026-12-09)
   const kmTime = (
@@ -501,7 +469,9 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                     return (
                       <button
                         key={h}
-                        className={`slot ${i === slot ? "on" : ""} ${i >= win ? "out" : ""}`}
+                        className={`slot ${i === slot ? "on" : ""} ${i >= win ? "out" : ""} ${c ? "" : "z"}`}
+                        // 발송 준비 시·도가 많을수록 칸 바탕을 조금 더 짙게 (2026-12-12 7일 보기 다시 디자인: 막대 대신 바탕 농도)
+                        style={{ "--r": c / mx } as React.CSSProperties}
                         title={`${slotTxtOf(i)} · 발송 준비 ${c}개 시·도`}
                         onClick={() => {
                           stop();
@@ -509,9 +479,8 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                           setSlot(i);
                         }}
                       >
-                        <span className="c">{c || ""}</span>
-                        <span className="fill" style={{ height: `${(c / mx) * 62}%` }} />
-                        <span className={`h ${c ? "" : "z"}`}>{h ? "오후" : "오전"}</span>
+                        <span className="c">{c}</span>
+                        <span className="h">{h ? "오후" : "오전"}</span>
                       </button>
                     );
                   })}
@@ -547,8 +516,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                 }
                 const rc = e.currentTarget.getBoundingClientRect();
                 setView((v) => ({ ...v, cx: d.cx - (dx * vb.w) / rc.width, cy: d.cy - (dy * vb.h) / rc.height }));
-                setTip(null);
-              }}
+                          }}
               onPointerUp={() => {
                 if (drag.current?.moved) dragged.current = true;
                 drag.current = null;
@@ -568,11 +536,6 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                   r="2.6"
                   fill={shadeOf("gyeongbuk").fill}
                   onClick={() => openRegion("gyeongbuk")}
-                  onMouseMove={(ev) => {
-                    const box = (ev.currentTarget.ownerSVGElement?.parentElement ?? ev.currentTarget).getBoundingClientRect();
-                    setTip({ k: "gyeongbuk", x: ev.clientX - box.left, y: ev.clientY - box.top, w: box.width, h: box.height });
-                  }}
-                  onMouseLeave={() => setTip(null)}
                 >
                   <title>독도 (경북 울릉군)</title>
                 </circle>
@@ -583,11 +546,6 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                   transform={`translate(${ULL_MOVE.dx} ${ULL_MOVE.dy})`}
                   fill={shadeOf("gyeongbuk").fill}
                   onClick={() => openRegion("gyeongbuk")}
-                  onMouseMove={(ev) => {
-                    const box = (ev.currentTarget.ownerSVGElement?.parentElement ?? ev.currentTarget).getBoundingClientRect();
-                    setTip({ k: "gyeongbuk", x: ev.clientX - box.left, y: ev.clientY - box.top, w: box.width, h: box.height });
-                  }}
-                  onMouseLeave={() => setTip(null)}
                 />
                 {shapes.map((f) => {
                   const k = CODE[f.c];
@@ -599,11 +557,6 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                       transform={f.c === "39" ? `translate(${JEJU_MOVE.dx} ${JEJU_MOVE.dy})` : undefined}
                       fill={shadeOf(k).fill}
                       onClick={() => openRegion(k)}
-                      onMouseMove={(ev) => {
-                        const box = (ev.currentTarget.ownerSVGElement?.parentElement ?? ev.currentTarget).getBoundingClientRect();
-                        setTip({ k, x: ev.clientX - box.left, y: ev.clientY - box.top, w: box.width, h: box.height });
-                      }}
-                      onMouseLeave={() => setTip(null)}
                     />
                   );
                 })}
@@ -625,11 +578,6 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                           transform={mv ? `translate(${mv.dx} ${mv.dy})` : undefined}
                           fill={shade(l).fill}
                           onClick={() => openSig(sh.k, gk)}
-                          onMouseMove={(ev) => {
-                            const box = (ev.currentTarget.ownerSVGElement?.parentElement ?? ev.currentTarget).getBoundingClientRect();
-                            setTip({ k: sh.k, g: gk, x: ev.clientX - box.left, y: ev.clientY - box.top, w: box.width, h: box.height });
-                          }}
-                          onMouseLeave={() => setTip(null)}
                         />
                       );
                     })}
@@ -735,54 +683,18 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                 ))}
               </div>
             )}
-            {/* '발송 준비 n개 시·도 · 대설 특보 n곳' 칩은 뺐다(팀 요청). 72시간 밖·권역 예보 구간 안내만 남김 */}
-            {(out || midSlot) && (
+            {/* '발송 준비 n개 시·도 · 대설 특보 n곳' 칩은 뺐다(팀 요청). '3일 뒤 예보 · 미리 보기'도 뺐다(2026-12-12 담당자 요청). 권역 예보 구간 안내만 남김 */}
+            {midSlot && !out && (
               <div className="km-slotbig" id="kmBig">
-                <em>{out ? "3일 뒤 예보 · 미리 보기" : "권역 예보(중기예보) 구간"}</em>
+                <em>권역 예보(중기예보) 구간</em>
               </div>
             )}
-            <div
-              ref={tipRef}
-              className={`km-tip ${tip && tipToR(tip.k) ? "to-r" : "to-l"}`}
-              id="kmTip"
-              // 자리(left·top)와 꼬리 높이(--ay)는 위 useLayoutEffect 가 말풍선 크기를 재서 정한다
-              style={{ opacity: tip ? 1 : 0 }}
-            >
-              {tipReg && tipCell && (
-                <>
-                  <b>{tipReg.n}</b>
-                  {/* 내부 알림(60%)·발송 준비(70%) 문구는 빼고 없음·대설 특보만 */}
-                  {!showsLv(tipLv) ? "" : ` · ${lvText(tipLv, rules)}`}
-                  <br />
-                  {moved ? slotTxt : slotTxtOf(Math.max(0, tipReg.cells.indexOf(tipCell)))}{" "}
-                  {tipCell.p ? `눈 강수확률 ${tipCell.p}%` : tipCell.pAll ? `강수확률 ${tipCell.pAll}% (눈 아님)` : "강수 없음"}
-                  {tipCell.sno ? ` · 신적설 ${tipCell.sno}` : ""}
-                  {tipCell.src === "mid" ? " · 권역 예보" : ""}
-                  {tipReg.info.ev && tipReg.info.ev.peak > 0 && (
-                    <>
-                      <br />
-                      강설 예보 {cal.halfShort(tipReg.info.ev.start)} → {cal.halfShort(tipReg.info.ev.end)} · 최대 {tipReg.info.ev.peak}% (
-                      {cal.halfShort(peakSlot(tipReg.cells, tipReg.info.ev))})
-                    </>
-                  )}
-                  {tipReg.warn && (
-                    <>
-                      <br />
-                      기상청 {tipReg.warn.status === "on" ? warnName(tipReg.warn) : "대설 특보 해제"} · {kmaTimeText(tipReg.warn.issuedAt)} 발표
-                    </>
-                  )}
-                  <br />
-                  {/* 실제로 보낼 곳 수(켜진 시·군·구 · 연락처 있음 · 수신거부 제외) = 지역 알림창의 '알림 대상'과 같은 값 */}
-                  알림 대상 {fmt(tipRemain)}곳
-                </>
-              )}
-            </div>
             {detailOpen && (
               <>
                 <RegionDetail
                   onClose={closeDetail}
                   p={selG ? selG.p : W.pNow(byKey[W.sel].cells)}
-                  when={moved ? slotTxt : `${win === 6 ? "3일" : "7일"} 중 가장 높은 값`}
+                  when={moved ? cal.halfShort(slot) : `${win === 6 ? "3일" : "7일"} 중 최고`}
                   sig={selG}
                   onBack={() => setSelSig(null)}
                 />
@@ -895,15 +807,37 @@ function RegionDetail({ onClose, p, when, sig = null, onBack }: { onClose: () =>
       ) : (
         // 왼쪽 항목은 모든 지역에서 이 네 줄로 고정 (값이 없으면 '—'). 승인 완료·권역 예보는 알림 대상·신적설에 마우스를 올리면 보인다
         <dl className="dl">
+          {/* 2026-12-12: 지도 위 검은 말풍선을 빼고 그 내용(보는 시점 · 최대 확률과 시각 · 특보 발표 시각)을 여기로 옮겼다 */}
           <dt>강설 기간</dt>
           <dd>{ev ? `${W.cal.halfShort(ev.start)} → ${W.cal.halfShort(ev.end)}` : "—"}</dd>
-          <dt>눈 강수확률</dt>
+          <dt>
+            눈 강수확률<small>{when}</small>
+          </dt>
           {/* 지도에 적힌 값과 같다. 60% 이상이면 '알림 대상'과 같은 파란색 */}
-          <dd style={p >= W.rules.pop1 ? { color: "var(--blue)" } : undefined} title={when}>
-            {p ? `${p}%` : "—"}
-          </dd>
+          <dd style={p >= W.rules.pop1 ? { color: "var(--blue)" } : undefined}>{p ? `${p}%` : "—"}</dd>
+          {ev && ev.peak > 0 && ev.peak !== p && (
+            <>
+              <dt>기간 중 최대</dt>
+              <dd>
+                {ev.peak}% <small>{W.cal.halfShort(peakSlot(sig ? sig.cells : r.cells, ev))}</small>
+              </dd>
+            </>
+          )}
           <dt>기상청 신적설</dt>
-          <dd title={ev?.mid ? "권역 예보(중기예보) 포함" : undefined}>{ev?.sno ?? "—"}</dd>
+          <dd title={ev?.mid ? "권역 예보(중기예보) 포함" : undefined}>
+            {ev?.sno ?? "—"}
+            {ev?.mid && <small>권역 예보</small>}
+          </dd>
+          {warn && (
+            <>
+              <dt>특보 발표</dt>
+              <dd>
+                <small>{warn.status === "on" ? "" : "해제 · "}</small>
+                {/* '2026-12-12 03:30' → '12.12 03:30' (좁은 창에 한 줄로) */}
+                {kmaTimeText(warn.issuedAt).slice(5).replace("-", ".")}
+              </dd>
+            </>
+          )}
           <dt>알림 대상</dt>
           {/* 보이는 눈 강수확률이 발송 준비 기준(기본 70%) 미만이면 '—' (60~69%는 내부 알림만 · 대설 특보 지역은 그대로 곳 수) — 2026-12-07 */}
           {p < W.rules.pop2 && warn?.status !== "on" ? (
