@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { AlertPanel } from "./_components/alert-panel";
 import { KindBadge, SampleNotice } from "./_components/badges";
-import { CollectPanel } from "./_components/collect-panel";
 import { ItemPicker } from "./_components/item-picker";
 import { NoticeSidePanel, SIDE_TABS, type SideTab } from "./_components/notice-side-panel";
 import { lastPageOf, PAGE_SIZE, Pager, parsePage } from "./_components/pager";
@@ -145,22 +144,21 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">입찰 공고</h1>
-        <CollectPanel
-          compact
-          lead={runs.lastSuccessAt ? formatCollectedAt(runs.lastSuccessAt) : "아직 수집한 적이 없습니다"}
-          hint={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`}
-        />
+        {/* '지금 수집' 단추는 2026-12-12 없앴다. 매시 정각 자동 수집이 매번 지난 7일 치를 다시 훑는다 */}
+        <p className="text-sub text-faint" title={`수집 품목: ${items.length ? items.map((item) => item.name).join(", ") : "없음"}`}>
+          {runs.lastSuccessAt ? formatCollectedAt(runs.lastSuccessAt) : "아직 수집한 적이 없습니다"} · 매시 정각 자동 수집
+        </p>
         {runs.last && !runs.last.success && <p className="w-full text-body font-semibold text-red-700">마지막 수집이 실패했습니다: {runs.last.error}</p>}
       </div>
       {currentSource() === "sample" && <SampleNotice />}
       <AlertPanel rows={alerts.rows} total={alerts.total} />
 
-      <div className="items-start gap-4 min-[1500px]:grid min-[1500px]:grid-cols-[minmax(0,1fr)_460px]">
+      <div className="items-start gap-4 min-[1500px]:grid min-[1500px]:grid-cols-[minmax(0,1fr)_400px] min-[1700px]:grid-cols-[minmax(0,1fr)_460px]">
         <section aria-label="공고 목록" className="mb-4 min-w-0 rounded-card shadow-card border border-line bg-white min-[1500px]:mb-0">
           <div className={`border-b border-line px-4 py-2.5 ${notices.length > 0 ? "min-[1500px]:hidden" : ""}`}>{filters}</div>
 
         {notices.length === 0 ? (
-          <p className="px-5 py-10 text-center text-muted">조건에 맞는 공고가 없습니다. &lsquo;지금 수집&rsquo;을 누르거나 조건을 바꿔 보세요.</p>
+          <p className="px-5 py-10 text-center text-muted">조건에 맞는 공고가 없습니다. 조건을 바꿔 보세요. 새 공고는 매시 정각에 들어옵니다.</p>
         ) : (
           <div className="overflow-x-auto rounded-b-xl px-3 pb-2 min-[1500px]:overflow-visible min-[1500px]:px-0">
             <table className="w-full min-w-[900px] border-collapse text-body min-[1500px]:min-w-0 min-[1500px]:[&_tr>*:first-child]:pl-4 min-[1500px]:[&_tr>*:last-child]:pr-4">
@@ -205,7 +203,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                         <div className={closing ? "font-bold text-red-700" : "font-semibold text-ink"}>{formatDday(days)}</div>
                         <div className="text-sub text-faint">{formatDate(notice.bid_close_at)}</div>
                       </td>
-                      <td className="px-2 py-2.5">
+                      <td className="px-2 py-2.5 [overflow-wrap:anywhere]">
                         {/* 표시(변경, 취소 등)는 제목과 같은 줄에 붙이고, 제목이 길면 표시 옆에서부터 줄이 넘어간다. */}
                         <div className="[&>span]:mr-1.5 [&>span]:align-[1px]">
                           <KindBadge kind={notice.notice_kind} />
@@ -230,7 +228,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                           )}
                         </div>
                       </td>
-                      <td className="px-2 py-2.5 text-muted">{notice.demand_inst_name ?? "-"}</td>
+                      <td className="px-2 py-2.5 text-muted [overflow-wrap:anywhere]">{notice.demand_inst_name ?? "-"}</td>
                       {/* 단위가 "1,000kg/포대(시방서 참조)"처럼 길면 단위만 줄을 바꿔, 이 칸이 다른 칸을 밀어내지 않게 한다. 짧은 단위는 숫자와 한 줄에 둔다. */}
                       <td className={`px-2 py-2.5 text-right text-ink ${(notice.unit ?? "").length <= 8 ? "whitespace-nowrap" : ""}`}>
                         <span className="whitespace-nowrap">{formatNumber(notice.quantity, 2)}</span> <span className="inline-block max-w-[120px] align-top break-words">{notice.unit ?? ""}</span>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
@@ -105,6 +106,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     const text = next.toString();
     return text ? `/bid/result?${text}` : "/bid/result";
   };
+  // 주소에 마지막 쪽보다 큰 번호를 적어 빈 쪽이 나오면 마지막 쪽(모르면 첫 쪽)으로 보낸다. 앞 쪽으로만 보내 되돌아오지 않는다.
+  if (page > 1 && rows.length === 0) {
+    const lastPage = knownTotal === null ? 1 : Math.max(1, Math.ceil(knownTotal / RESULT_LIST_LIMIT));
+    redirect(query(mineOnly, awardedOnly, Math.min(lastPage, page - 1)));
+  }
 
   return (
     <>
@@ -142,11 +148,11 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         </div>
         {rows.length === 0 ? (
           <p className="py-10 text-center text-muted">
-            {mineOnly && ownBids.size === 0 ? "우리 회사가 참여한 개찰이 없습니다." : filtered ? page > 1 ? "이 쪽에는 개찰 결과가 없습니다." : "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 입찰 공고 화면에서 ‘지금 수집’을 누르면 개찰이 끝난 공고의 결과를 함께 받습니다."}
+            {mineOnly && ownBids.size === 0 ? "우리 회사가 참여한 개찰이 없습니다." : filtered ? page > 1 ? "이 쪽에는 개찰 결과가 없습니다." : "조건에 맞는 개찰 결과가 없습니다." : "아직 개찰 결과가 없습니다. 매시 정각 자동 수집 때 개찰이 끝난 공고의 결과를 함께 받습니다."}
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className={`w-full ${own ? "min-w-[1100px]" : "min-w-[960px]"} border-collapse text-body`}>
+            <table className={`w-full ${own ? "min-w-[940px]" : "min-w-[820px]"} border-collapse text-body`}>
               <thead>
                 <tr className="border-b border-line text-left text-sub text-faint">
                   <th className="px-2 py-2 font-semibold">개찰일</th>
@@ -189,7 +195,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                             : `${notice?.quantity ? ` · ${formatNumber(notice.quantity, 2)} ${notice.unit ?? ""}` : ""}${notice && notice.item_count > 1 ? ` 외 ${notice.item_count - 1}개 품목` : ""}`}
                         </div>
                       </td>
-                      <td className="px-2 py-2.5 text-muted">{notice?.demand_inst_name ?? "-"}</td>
+                      <td className="px-2 py-2.5 text-muted [overflow-wrap:anywhere]">{notice?.demand_inst_name ?? "-"}</td>
                       {empty ? (
                         <td colSpan={5} className="px-2 py-2.5 text-faint">
                           개찰 결과 없음(유찰 등)
@@ -197,7 +203,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
                       ) : (
                         <>
                           <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">{formatNumber(result.bidder_count)}</td>
-                          <td className="px-2 py-2.5 text-ink">{result.winner_name ?? <span className="text-faint">미정</span>}</td>
+                          <td className="px-2 py-2.5 text-ink [overflow-wrap:anywhere]">{result.winner_name ?? <span className="text-faint">미정</span>}</td>
                           <td className="px-2 py-2.5 text-right whitespace-nowrap text-ink">
                             {formatWon(result.winner_amount)}
                             {unitBid && <UnitTag />}
@@ -253,7 +259,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           cap={more && page >= maxPage ? "더 예전 것은 품목을 하나만 고르거나 공고명·수요기관으로 찾아 주세요." : undefined}
         />
         {keywordCut && <p className="mt-2 text-sub text-faint">찾는 말에 맞는 공고가 많아 최근 공고부터 일부만 봤습니다. 더 구체적으로 적어 주세요.</p>}
-        {itemIds.length > 0 && <p className="mt-2 text-sub text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰이 안 보이면 업체 분석 화면에서 &lsquo;지금 집계&rsquo;를 눌러 주세요.</p>}
+        {itemIds.length > 0 && <p className="mt-2 text-sub text-faint">품목별 목록은 집계해 둔 값을 씁니다. 방금 받은 개찰은 다음 정각 자동 집계 뒤에 보입니다.</p>}
       </Panel>
     </>
   );

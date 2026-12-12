@@ -78,27 +78,42 @@ export function PdfPagePreview({
     if (running.current) return;
     running.current = true;
     try {
-      const pdf = await loadDoc();
       const { renderPageAsImage } = await import("unpdf");
+      // 그리는 도중에 받아 둔 PDF가 풀리면(다른 공고로 넘어감, 개발 서버에서 화면 조각을 떼었다 다시 붙임) 새 PDF로 이어서 그린다.
+      // 그때 실패한 쪽은 '못 그림'으로 적지 않고 다시 그린다. 예전에는 1쪽이 늘 '그리지 못했습니다'로 남았다(2026-12-12).
       while (alive.current) {
-        const order: [number, Size][] = [
-          ...(first.current !== null ? [[first.current, "big"] as [number, Size]] : []),
-          ...thumbPages.current.map((page): [number, Size] => [page, "small"]),
-          ...fullPages.current.map((page): [number, Size] => [page, "small"]),
-          ...near.current.map((page): [number, Size] => [page, "big"]),
-          ...thumbPages.current.map((page): [number, Size] => [page, "big"]),
-        ];
-        const next = order.find(([page, size]) => page >= 1 && page <= pdf.numPages && !drawn.current.has(keyOf(page, size)));
-        if (!next) break;
-        const [page, size] = next;
-        const key = keyOf(page, size);
-        drawn.current.add(key);
+        const pending = loadDoc();
+        let pdf: Doc;
         try {
-          const image = await renderPageAsImage(pdf, page, { width: size === "small" ? SMALL_WIDTH : BIG_WIDTH, format: "jpeg", quality: 0.85, toDataURL: true });
-          if (alive.current) setImages((old) => ({ ...old, [key]: image }));
-        } catch {
-          if (alive.current) setBroken((old) => ({ ...old, [key]: true }));
+          pdf = await pending;
+        } catch (caught) {
+          // 받는 도중에 풀린 PDF면 새로 받는다. 아니면 받지 못한 것이라 아래 catch 가 전체를 실패로 본다.
+          if (doc.current !== pending) continue;
+          throw caught;
         }
+        while (alive.current && doc.current === pending) {
+          const order: [number, Size][] = [
+            ...(first.current !== null ? [[first.current, "big"] as [number, Size]] : []),
+            ...thumbPages.current.map((page): [number, Size] => [page, "small"]),
+            ...fullPages.current.map((page): [number, Size] => [page, "small"]),
+            ...near.current.map((page): [number, Size] => [page, "big"]),
+            ...thumbPages.current.map((page): [number, Size] => [page, "big"]),
+          ];
+          const next = order.find(([page, size]) => page >= 1 && page <= pdf.numPages && !drawn.current.has(keyOf(page, size)));
+          if (!next) break;
+          const [page, size] = next;
+          const key = keyOf(page, size);
+          drawn.current.add(key);
+          try {
+            const image = await renderPageAsImage(pdf, page, { width: size === "small" ? SMALL_WIDTH : BIG_WIDTH, format: "jpeg", quality: 0.85, toDataURL: true });
+            if (alive.current && doc.current === pending) setImages((old) => ({ ...old, [key]: image }));
+            else drawn.current.delete(key);
+          } catch {
+            if (doc.current !== pending) drawn.current.delete(key);
+            else if (alive.current) setBroken((old) => ({ ...old, [key]: true }));
+          }
+        }
+        if (doc.current === pending) break;
       }
     } catch {
       if (alive.current) setFailed(true);
@@ -106,6 +121,16 @@ export function PdfPagePreview({
       running.current = false;
     }
   }, [loadDoc]);
+
+  // 다른 공고로 넘어가거나 화면을 닫으면 읽어 둔 PDF를 풀어 메모리를 돌려준다.
+  useEffect(
+    () => () => {
+      const loaded = doc.current;
+      doc.current = null;
+      void loaded?.then((pdf) => pdf.loadingTask.destroy()).catch(() => {});
+    },
+    [loadDoc],
+  );
 
   const pageKey = pages.join(",");
   useEffect(() => {

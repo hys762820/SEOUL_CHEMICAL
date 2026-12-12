@@ -245,7 +245,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
     const t = setTimeout(() => {
       if (slot >= 13) {
         setPlaying(false);
-        setMoved(false);
+        // 끝나면 지금 시간대로 돌아간다 (2026-12-12: 3일 최고값 보기는 없앰)
         setSlot(todaySlot);
       } else setSlot(slot + 1);
     }, 850);
@@ -316,7 +316,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
         const names = new Set(ss.map((x) => x.name));
         const remain = Object.fromEntries(KINDS.map((kd) => [kd, sendList(g.k, kd).filter((r) => sigMatch(r.sigungu, names)).length])) as Record<RecipientKind, number>;
         const mv = g.k === "jeju" ? JEJU_MOVE : g.name === "울릉군" ? ULL_MOVE : { dx: 0, dy: 0 };
-        return [{ gk: g.gk, k: g.k, label: g.dup ? `${byKey[g.k].n} ${g.name}` : g.name, cells, warn, info: regionInfo(cells, win, rules, warn), lv: lvOfCells(cells, warn), p: W.pNow(cells), remain, x: g.x + mv.dx, y: g.y + mv.dy, a: g.a }];
+        return [{ gk: g.gk, k: g.k, label: g.dup ? `${byKey[g.k].n} ${g.name}` : g.name, cells, warn, info: regionInfo(cells, win, rules, warn, W.fromSlot), lv: lvOfCells(cells, warn), p: W.pNow(cells), remain, x: g.x + mv.dx, y: g.y + mv.dy, a: g.a }];
       })
     : [];
   const sigByKey = new Map(sigViews.map((v) => [v.gk, v]));
@@ -738,7 +738,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
             {/* '발송 준비 n개 시·도 · 대설 특보 n곳' 칩은 뺐다(팀 요청). 72시간 밖·권역 예보 구간 안내만 남김 */}
             {(out || midSlot) && (
               <div className="km-slotbig" id="kmBig">
-                <em>{out ? "3일 범위 밖 · 7일 보기에서 알림 대상" : "권역 예보(중기예보) 구간"}</em>
+                <em>{out ? "3일 뒤 예보 · 미리 보기" : "권역 예보(중기예보) 구간"}</em>
               </div>
             )}
             <div

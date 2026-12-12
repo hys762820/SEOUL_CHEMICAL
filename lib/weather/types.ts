@@ -45,7 +45,7 @@ export type AlertRow = {
   ackedAt: string | null;
 };
 
-export type JobStatus = "scheduled" | "sent" | "canceled" | "failed";
+export type JobStatus = "scheduled" | "sent" | "canceled" | "failed" | "skipped"; // skipped: 승인 창 '이 채널은 안 보냄' (2026-12-12)
 export type JobRow = {
   id: number;
   regionKey: string;

@@ -1,6 +1,6 @@
 // 이 파일은 "품목·키워드" 화면(/news/settings) 역할을 한다.
 // 뉴스를 어떤 품목·검색어·제외어로 모으는지 보여 주고, 직원이 코드를 고치지 않고 바꿀 수 있게 한다.
-//   - 품목: 켜고 끄기, 해외·국내 검색어와 국내 제외어 더하기
+//   - 품목: 보기 전용. 켜고 끄기·검색어·제외어·품목 추가는 환경설정(왼쪽 아래 톱니) › 뉴스에서 한다 (2026-12-12 연결)
 //   - 공통 제외어: 국내 / 해외 모든 기사에 적용
 //   - 국내·해외 무역 이슈와 KOTRA 규칙은 보기 전용 (바꾸려면 개발 담당자가 keywords.ts 를 고친다)
 //   - AI 기사 판단 이번 달 사용량·비용 (수집 기록의 note 합계)과 지금 표시 방식 (2026-12-04)
@@ -10,7 +10,7 @@
 import { Suspense } from "react";
 import { requireAllowedUser } from "@/lib/auth/session";
 import { PageHead, Panel } from "@/app/(app)/page-frame";
-import { ExcludeWordsEditor, ProductsEditor } from "../_components/settings-editor";
+import { ExcludeWordsEditor } from "../_components/settings-editor";
 import {
   DOMESTIC_CATEGORIES,
   DOMESTIC_DAYS,
@@ -27,14 +27,14 @@ import {
   OVERSEAS_MERGED_TOPICS,
   OVERSEAS_TRADE_TOPICS,
 } from "../_lib/keywords";
-import type { ExtraExcludeWord, ProductOverride } from "../_lib/rules";
+import type { ExtraExcludeWord } from "../_lib/rules";
 import { FOREIGN_GOV_FEEDS } from "../_adapters/foreign-gov/real";
 import { GOV_FEEDS } from "../_adapters/gov-press/real";
 import { CHAT_DAILY_LIMIT, NEWS_CHAT_ENABLED } from "../_lib/chat";
 import { monthChatCost } from "../_lib/chat-store";
 import { monthAiUsage } from "../_lib/ai-usage";
 import { AI_FILTER_MODE } from "../_lib/keywords";
-import { loadExtraExcludes, loadOverrides, loadRules } from "../_lib/settings-store";
+import { loadExtraExcludes, loadRules } from "../_lib/settings-store";
 
 /** 비용을 원으로 어림할 때 쓰는 환율 (어림값이라 대략만 맞으면 된다) */
 const KRW_PER_USD = 1400;
@@ -68,14 +68,13 @@ async function safe<T>(load: () => Promise<T>, fallback: T): Promise<{ value: T;
 
 async function Screen() {
   await requireAllowedUser();
-  const [overrides, extras, rules, chatCost, aiUsage] = await Promise.all([
-    safe<ProductOverride[]>(loadOverrides, []),
+  const [extras, rules, chatCost, aiUsage] = await Promise.all([
     safe<ExtraExcludeWord[]>(loadExtraExcludes, []),
     loadRules(),
     NEWS_CHAT_ENABLED ? safe(() => monthChatCost(), null) : { value: null, failed: false },
     safe(() => monthAiUsage(), null),
   ]);
-  const settingsBroken = overrides.failed || extras.failed;
+  const settingsBroken = extras.failed;
 
   return (
     <>
@@ -90,7 +89,23 @@ async function Screen() {
           title="품목"
           note={`전체 ${rules.products.length}종 · 사용 ${rules.activeProducts.length}종`}
         />
-        <ProductsEditor overrides={overrides.value} />
+        {/* 2026-12-12: 품목 바꾸기는 환경설정 › 뉴스로 옮겼다 (두 곳에서 바꾸면 헷갈림). 여기서는 지금 수집에 쓰는 값만 보여 준다 */}
+        <p className="-mt-1 mb-3 text-sub text-muted">품목·키워드는 환경설정(왼쪽 아래 톱니) › 뉴스에서 해요</p>
+        <div className="flex flex-wrap gap-1.5">
+          {rules.products.map((p) => (
+            <span
+              key={p.ko}
+              title={p.enabled ? `해외 검색어: ${p.enTerms.join(", ") || "없음"} · 국내 검색어: ${p.koQueries.join(", ") || "없음"}` : "수집하지 않음"}
+              className={
+                p.enabled
+                  ? "rounded border border-line-soft bg-white px-2 py-0.5 text-body text-ink"
+                  : "rounded border border-dashed border-line-soft px-2 py-0.5 text-body text-faint line-through"
+              }
+            >
+              {p.ko}
+            </span>
+          ))}
+        </div>
       </Panel>
 
       <Panel>

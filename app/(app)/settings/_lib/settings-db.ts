@@ -1,10 +1,11 @@
 // 환경설정 서버 전용 코드. 호출하는 쪽(actions.ts)에서 먼저 로그인과 허용 목록을 확인한다.
-// 입찰·뉴스의 품목·키워드와 지금 켜짐 여부는 각 탭의 코드·표에서 읽기만 하고, 켜고 끈 값과 더한 품목·키워드는 settings_toggles 에만 저장한다(각 탭에는 아직 반영 안 됨).
+// 뉴스의 품목·키워드와 지금 켜짐 여부는 뉴스 탭의 코드·표에서 읽기만 하고, 켜고 끈 값과 더한 품목·키워드는 settings_toggles 에만 저장한다(뉴스 탭에는 아직 반영 안 됨).
+// 입찰은 2026-12-12(sanghyeop, 병합 담당 승인)부터 연동: 입찰 public.ts 의 listBidItems 로 읽고, 바꾸기는 actions.ts 가 입찰 public.ts 함수로 bid_items 에 쓴다(settings_toggles 는 쓰지 않음).
 // 규제는 2026-12-11(규제 110단계, minji 허락)부터 연동: 규제 public.ts 의 listRegulationItems 로 읽고, 바꾸기는 actions.ts 가 규제 public.ts 함수로 규제 표에 쓴다(settings_toggles 는 쓰지 않음).
 
 import { formatDateTime } from "../../../../lib/shared/date-format";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { searchItemCandidates } from "../../bid/_lib/items";
+import { listBidItems, searchBidItemsInNotices } from "../../bid/_lib/public";
 import { PRODUCTS } from "../../news/_lib/keywords";
 import { listRegulationItems } from "../../regulation/_lib/public";
 import type { BidCandidate, ItemRow, KeywordKind, KeywordRow, ToggleTarget, Topic, TopicData } from "./types";
@@ -84,22 +85,25 @@ function addedItems(topic: Topic, saved: Saved, have: Set<string>, sub: (r: Save
 const unique = (values: string[]) => [...new Set(values.map((v) => v.trim()).filter(Boolean))];
 const byName = (a: ItemRow, b: ItemRow) => a.name.localeCompare(b.name, "ko");
 
-/** 나라장터 입찰: bid_items + 환경설정에서 더한 품목 (키워드 없음) */
-async function bidItems(saved: Saved): Promise<ItemRow[]> {
-  const { data, error } = await createSupabaseAdminClient().from("bid_items").select("name, detail_item_no, is_active, updated_at, updated_by");
-  if (error) throw new Error("입찰 품목을 읽지 못했습니다.");
-  const tab = data.map((r) =>
-    withSaved("bid", saved, {
-      key: r.name as string,
-      name: r.name as string,
-      sub: (r.detail_item_no as string | null) ?? undefined,
-      tabEnabled: r.is_active as boolean,
+/**
+ * 나라장터 입찰: 입찰 품목(bid_items)을 입찰 public.ts 로 그대로 보인다(키워드 없음). key 는 세부품명번호.
+ * 환경설정 표(settings_toggles)의 입찰 줄은 읽지 않는다(2026-12-12 연동 전에 저장한 값은 쓰이지 않음).
+ */
+async function bidItems(): Promise<ItemRow[]> {
+  const rows = await listBidItems();
+  return rows
+    .map((r) => ({
+      key: r.no,
+      name: r.name,
+      sub: r.no,
+      tabEnabled: r.active,
+      enabled: r.active,
+      changedAt: seoulTime(r.updatedAt),
+      changedBy: r.updatedBy ?? undefined,
+      note: `공고 ${r.noticeCount.toLocaleString("ko-KR")}건`,
       keywords: [],
-      tabChange: { at: r.updated_at as string | null, by: r.updated_by as string | null },
-    }),
-  );
-  const added = addedItems("bid", saved, new Set(tab.map((i) => i.key)), (r) => r.sub || undefined);
-  return [...tab, ...added].sort(byName);
+    }))
+    .sort(byName);
 }
 
 type OverrideRow = {
@@ -165,7 +169,7 @@ async function regulationItems(): Promise<ItemRow[]> {
     .sort(byName);
 }
 
-const LOADERS: Record<Topic, (s: Saved) => Promise<ItemRow[]>> = { bid: bidItems, news: newsItems, regulation: () => regulationItems() };
+const LOADERS: Record<Topic, (s: Saved) => Promise<ItemRow[]>> = { bid: () => bidItems(), news: newsItems, regulation: () => regulationItems() };
 
 /** 팝업에 보일 세 주제. 한 주제를 못 읽어도 나머지는 보인다. */
 export async function loadSettings(): Promise<TopicData[]> {
@@ -247,7 +251,7 @@ export async function deleteAdded(target: ToggleTarget): Promise<void> {
   if (error) fail("삭제", error.message);
 }
 
-/** 입찰 품목 이름으로 찾기(입찰 탭과 같은 방법: 지금까지 받은 공고에 나온 품목) */
+/** 입찰 품목 이름으로 찾기(지금까지 받은 공고에 나온 품목, 입찰 public.ts) */
 export async function searchBidCandidates(word: string): Promise<BidCandidate[]> {
-  return searchItemCandidates(word);
+  return searchBidItemsInNotices(word);
 }

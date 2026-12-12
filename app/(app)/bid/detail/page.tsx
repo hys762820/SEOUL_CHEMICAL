@@ -85,7 +85,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         {!notice.is_latest && <span className="text-body font-semibold text-red-700">이 차수 뒤에 정정된 공고가 있습니다.</span>}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div>
           <Panel>
             <h2 className="mb-2 text-body font-bold text-ink">금액과 수량</h2>
@@ -122,7 +122,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             {noticeItems.length > 0 ? (
               <NoticeItemsTable items={noticeItems} base={toPriceInput(notice)} />
             ) : (
-              notice.item_count > 1 && <p className="mt-2 text-sub text-muted">품목별 수량을 아직 받지 않았습니다. 입찰 공고 화면에서 &lsquo;지금 수집&rsquo;을 누르면 받습니다.</p>
+              notice.item_count > 1 && <p className="mt-2 text-sub text-muted">품목별 수량을 아직 받지 않았습니다. 다음 정각 자동 수집 때 받습니다.</p>
             )}
           </Panel>
 

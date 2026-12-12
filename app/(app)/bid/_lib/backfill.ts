@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createCollectDb } from "./collect-db";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { getG2bClient, type G2bAward, type G2bContract } from "../_adapters/g2b";
 import { G2B_DAILY_LIMIT, recordUsage, usedToday } from "./usage";
@@ -61,7 +62,7 @@ async function loadDone(db: Db): Promise<DoneRow[]> {
 }
 
 export type BackfillState = {
-  /** 오늘(서울 날짜) 조달청 API를 부른 횟수. 지금 수집, 전체 순위 받기, 계약 찾기도 합친다. */
+  /** 오늘(서울 날짜) 조달청 API를 부른 횟수. 자동 수집, 전체 순위 받기, 계약 찾기도 합친다. */
   callsToday: number;
   /** 공고·낙찰: 받은 (품목×주) 수 / 전체 */
   mainDone: number;
@@ -247,7 +248,7 @@ export async function runBackfillChunk(options: {
     return { ok: false, stop: true, message: "샘플 자료 상태에서는 과거 자료를 받지 않습니다. 공공데이터포털 인증키가 필요합니다.", state: null };
   }
 
-  const db = createSupabaseAdminClient();
+  const db = createCollectDb();
   let calls = 0;
   let saved = 0;
   try {
