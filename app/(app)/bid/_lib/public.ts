@@ -1,11 +1,12 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { formatDate } from "./format";
 import { currentSource, getLastRuns, listItems } from "./queries";
+import { addItem, checkItemNo, listAllItems, searchCatalogCandidates, searchItemCandidates, setItemActive, type CatalogSearch, type ItemCandidate, type ItemChange, type ItemNoCheck } from "./items";
 
 /**
  * 입찰이 다른 분야와 홈에 내놓는 값. 밖에서는 이 파일만 불러 쓴다.
  * 값만 돌려주고 화면 조각은 돌려주지 않는다. 로그인 확인(requireAllowedUser)은 부르는 화면이 한다.
- * DB에 저장된 값만 읽고 조달청 API는 부르지 않는다.
+ * DB에 저장된 값만 읽고 조달청 API는 부르지 않는다. 다만 아래 '품목' 함수 중 searchBidCatalog, checkBidItemNo, addBidItem 은 조달청 API를 한 번 부른다(하루 한도에 센다).
  * 함수 이름이나 돌려주는 값을 바꿀 때는 쓰는 쪽 담당(홈: minji)에게 먼저 알린다.
  */
 
@@ -130,4 +131,75 @@ export async function getBidNewNotices(now: Date = new Date()): Promise<BidNewNo
     lastCollectedAt: runs.lastSuccessAt,
     isSample: source === "sample",
   };
+}
+
+// ---------------------------------------------------------------------------
+// 품목: 환경설정 › 나라장터 입찰 탭이 입찰 품목(bid_items)을 바로 보고 바꿀 때 쓴다(2026-12-12).
+// 켜고 끄거나 추가하면 다음 정각 수집부터 반영된다. 품목은 지우지 않고 끄기만 한다(이미 받은 공고와 업체 분석 집계를 지키려고).
+// 품목을 바꾼 뒤에는 업체 분석의 '전체 다시 집계'를 한 번 눌러야 횟수가 맞는다. 부르는 화면이 이 안내를 보여 준다.
+// by 에는 로그인한 사람의 메일을 넘긴다(마지막 변경에 남고, 조달청 API 사용량에 센다).
+
+/** 입찰 품목 하나 */
+export type BidItem = {
+  /** 세부품명번호(숫자 10자리). 품목을 가리키는 열쇠 */
+  no: string;
+  name: string;
+  /** 켜져 있으면 이 품목의 공고를 수집한다 */
+  active: boolean;
+  /** 지금까지 받은 공고 수(정정 전 차수는 빼고 셈) */
+  noticeCount: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+
+export type BidItemChange = ItemChange;
+export type BidItemCandidate = ItemCandidate;
+export type BidCatalogSearch = CatalogSearch;
+export type BidItemNoCheck = ItemNoCheck;
+
+/** 등록된 입찰 품목 전부(켜진 것과 끈 것). 번호가 없는 옛 품목은 빼고 준다. */
+export async function listBidItems(): Promise<BidItem[]> {
+  const db = createSupabaseAdminClient();
+  const source = currentSource();
+  const rows = (await listAllItems()).filter((row) => row.detail_item_no);
+  const counts = await Promise.all(
+    rows.map(async (row) => {
+      const { count, error } = await db.from("bid_notices").select("id", { count: "exact", head: true }).eq("source", source).eq("matched_item_id", row.id).eq("is_latest", true);
+      if (error) throw new Error(`품목별 공고 수 조회 실패: ${error.message}`);
+      return count ?? 0;
+    }),
+  );
+  return rows.map((row, index) => ({
+    no: row.detail_item_no as string,
+    name: row.name,
+    active: row.is_active,
+    noticeCount: counts[index],
+    updatedAt: row.updated_at,
+    updatedBy: row.updated_by,
+  }));
+}
+
+/** 품목을 켜거나 끈다. no 는 세부품명번호 */
+export function setBidItemActive(no: string, active: boolean, by: string): Promise<BidItemChange> {
+  return setItemActive({ no }, active, by);
+}
+
+/** 품목을 추가한다. 조달청 물품 목록에서 번호를 확인하고 이름을 채운다(API 1회). 없는 번호는 막는다. 꺼 둔 품목이면 다시 켠다. name 은 찾기 목록에서 고른 이름(조달청에 묻지 못했을 때만 쓴다) */
+export function addBidItem(no: string, name: string, by: string): Promise<BidItemChange> {
+  return addItem(no, name, by);
+}
+
+/** 지금까지 받은 공고에 나온 품목에서 이름으로 찾는다(두 글자 이상, API 안 부름). */
+export function searchBidItemsInNotices(word: string): Promise<BidItemCandidate[]> {
+  return searchItemCandidates(word);
+}
+
+/** 조달청 물품 목록에서 이름으로 찾는다(두 글자 이상, API 1회). 조달청에 묻지 못하면 받은 공고에서 찾은 것을 주고 problem 에 이유를 적는다. */
+export function searchBidCatalog(word: string, by: string): Promise<BidCatalogSearch> {
+  return searchCatalogCandidates(word, by);
+}
+
+/** 세부품명번호가 조달청 물품 목록에 있는지만 확인한다(API 1회, 저장 안 함). 추가 전에 이름을 미리 보여 줄 때 쓴다. */
+export function checkBidItemNo(no: string, by: string): Promise<BidItemNoCheck> {
+  return checkItemNo(no.replace(/[\s-]/g, ""), by);
 }
