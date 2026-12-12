@@ -6,7 +6,12 @@ import { aggregate, type RegionAgg } from "@/lib/weather/aggregate";
 import { regionInfo, type Cell, type RegionInfo, type SnowWarn } from "@/lib/weather/engine";
 import { calendar, fmt, fromInputs, hm, isoDate, REGION_META, STAGE_NAMES, whenTxt, type Cal, type RegionMeta } from "@/lib/weather/forecast";
 import { stages as stagesOf, type Stage } from "@/lib/weather/history";
+<<<<<<< Updated upstream
 import { mailHTML, message, type Message } from "@/lib/weather/message";
+=======
+import { formatDateTime } from "@/lib/shared/date-format";
+import { SMS_NAME_MARK, forRecipient, mailHTML, message, smsText, type Message } from "@/lib/weather/message";
+>>>>>>> Stashed changes
 import { applyRecipientPatch, bundleKey, bundleTargets, defaultChannels, includedRowNames, inBundle, sigOn, sigUnits, unitNameOf, type BundleKey, type Target } from "@/lib/weather/recipients";
 import type { Settings } from "@/lib/weather/settings";
 import { KIND_NAME, KINDS, type AlertRow, type Channel, type FilterRow, type JobRow, type Recipient, type RecipientKind, type RecipientType, type StageId, type WeatherData, type WeatherState } from "@/lib/weather/types";
@@ -413,9 +418,11 @@ function useWeatherState(data: WeatherData) {
     const msg = messageFor(it.k, it.kind, it.stage);
     const r = byKey[it.k];
     const mail = chs.includes("mail");
+    // sms: 실제 문자 글 = 알림 미리보기의 문자 (2026-12-11). 관공서는 받는 곳 이름 자리표를 서버가 이름으로 바꾼다
+    const sms = (x: Message) => (chs.includes("sms") ? smsText(x.kind === "gov" ? forRecipient(x, SMS_NAME_MARK) : x) : undefined);
     // 시·군·구(줄)마다 안내문 한 장. 서버는 수신처의 시·군·구로 골라 보낸다 (맞는 줄이 없으면 시·도 안내문)
     // sender: 관공서 문자 맨 끝 발신 서명용 (2026-12-10)
-    const pack = (x: Message) => ({ subject: x.subject, title: x.title, lines: [...x.lines, x.source], html: mail ? mailHTML(x, "") : undefined, sender: x.set.sender });
+    const pack = (x: Message) => ({ subject: x.subject, title: x.title, lines: [...x.lines, x.source], html: mail ? mailHTML(x, "") : undefined, sender: x.set.sender, sms: sms(x) });
     const bySig: Record<string, ReturnType<typeof pack>> = {};
     for (const row of unitRows(it.k, it.kind)) {
       if (!row.unit) continue;
@@ -434,7 +441,7 @@ function useWeatherState(data: WeatherData) {
       scheduledAt: when ? when.toISOString() : null,
       periodText: r.info.ev ? cal.periodText(r.info.ev) : null,
       // html: 실제 메일 본문 (알림 미리보기의 메일과 같은 모양 · 로고 그림은 메일에서 깨지지 않게 뺌)
-      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && mail ? mailHTML(msg, "") : undefined, sender: msg?.set.sender, bySig },
+      message: { subject: msg?.subject ?? "", title: msg?.title ?? "", lines: msg ? [...msg.lines, msg.source] : [], html: msg && mail ? mailHTML(msg, "") : undefined, sender: msg?.set.sender, sms: msg ? sms(msg) : undefined, bySig },
       alertId: alertFor(it.k)?.id ?? null,
       isSample: sample,
     });
@@ -494,6 +501,7 @@ function useWeatherState(data: WeatherData) {
     setModal({ ...m, busy: true });
     let ok = 0;
     const fails: string[] = [];
+    let note = ""; // 문자 테스트 번호 발송 결과 (서버가 '승인하고 발송 처리 · …' 뒤에 붙여 줌)
     const sentUnits = [...(m.sentUnits ?? [])];
     const list = unit ? flowItems(m).filter((it) => it.k === unit.k && it.kind === unit.kind) : flowItems(m);
     for (const it of list) {
@@ -505,10 +513,11 @@ function useWeatherState(data: WeatherData) {
       const res = await approveBundle(it, [ch], null, unit || done.size ? sigs : undefined);
       if (res.ok) {
         ok++;
+        note = res.msg.split(" · ").slice(1).join(" · ") || note;
         if (unit) sentUnits.push(unitKey(ch, it.k, it.kind, unit.name));
       } else fails.push(`${unit ? unit.name : `${KIND_NAME[it.kind]} · ${byKey[it.k].n}`}: ${res.msg}`);
     }
-    const mode = data.realSend && !sample ? "실제 발송" : "모의 발송";
+    const mode = note || (data.realSend && !sample ? "실제 발송" : "모의 발송");
     toast(
       fails.length
         ? `${CH_NAME[ch]} ${ok}건 발송 · 실패 ${fails.length}건 — ${fails[0]}`
