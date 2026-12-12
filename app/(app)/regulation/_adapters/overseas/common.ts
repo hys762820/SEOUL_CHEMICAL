@@ -120,6 +120,7 @@ export const SITE_BY_SOURCE: Readonly<Record<OverseasSource, SiteInfo>> = Object
 
 /** 사이트에서 찾은 문서 하나(원문 그대로, 요약·번역 없음). */
 export type OverseasDoc = {
+  officialAbstract?: string; // 검색어 대조용 원문 초록. 문서 본문으로 간주하지 않는다.
   docKey: string; // 사이트 안 문서 번호(없으면 원문 주소)
   title: string; // 원문 제목
   docType: string; // 사이트가 준 종류(없으면 빈 글자)

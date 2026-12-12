@@ -121,7 +121,9 @@ export type OverseasRow = {
 
 // 111단계: 참고 줄·"새 해외 문서" 판단은 overseas-new-doc.ts(시험할 수 있게 옮김). 이 파일을 부르던 곳을 위해 다시 내보낸다
 export { isNewOverseasDoc, isReferenceDoc, type NewDocContext, type NewDocRow } from "./overseas-new-doc";
-import { isNewOverseasDoc, isReferenceDoc, overseasDocClass, type NewDocContext } from "./overseas-new-doc";
+import { itemEvidence, matchEvidence } from "./match-evidence";
+import { searchSources } from "./chemical-match";
+import { isNewOverseasDoc, overseasDocClass, type NewDocContext } from "./overseas-new-doc";
 
 /** 06:30 해외 확인(SITES) 밖 출처의 화면 이름(11단계: 정기 수집 연결 전이라 SITES 에 넣지 않음) */
 const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string }>> = {
@@ -400,6 +402,7 @@ export async function loadOverseasPage(
     const site = SITE_BY_SOURCE[source];
     const seen = new Date(String(r.first_seen_at)).getTime();
     const kind = docKindInfo(source, String(r.doc_type ?? ""), String(r.title ?? ""));
+    const classification = overseasDocClass(r, { hiddenBis, vanbanNos });
     return {
       id: Number(r.id),
       source,
@@ -425,10 +428,10 @@ export async function loadOverseasPage(
       url: String(r.url),
       itemNos: Array.isArray(r.item_nos) ? (r.item_nos as number[]).map(Number) : [],
       firstSeenAt: String(r.first_seen_at),
-      isNew: seen >= newSince && !isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms as string[] | null),
+      isNew: seen >= newSince && classification === "new",
       summary: r.summary ? String(r.summary) : null,
       isKotra: isKotraSource(source),
-      isReference: isReferenceDoc(source, Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms as string[] | null),
+      isReference: classification === "reference",
       matchedTerms: Array.isArray(r.matched_terms) ? (r.matched_terms as unknown[]).map(String) : [],
       bisTwin: india.twinOfDcpc.get(Number(r.id)) ?? null,
       withdrawnOn: india.withdrawnOf.get(Number(r.id)) ?? india.twinOfDcpc.get(Number(r.id))?.withdrawnOn ?? null,
@@ -501,7 +504,7 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
   const since = periodStart(OVERSEAS_NEW_DAYS, today);
   const [runs, res, india, vanbanNos] = await Promise.all([
     loadOverseasRuns(db),
-    db.from(OVERSEAS_TABLE).select("id, country, source, doc_type, item_nos, matched_terms").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
+    db.from(OVERSEAS_TABLE).select("id, country, source, title, doc_type, item_nos, matched_terms").eq("is_active", true).gte("first_seen_at", since).not("matched_terms", "cs", BROAD_TERMS_CS).limit(10_000),
     loadIndiaView(db),
     loadVanbanNumbers(db),
   ]);
@@ -558,8 +561,14 @@ export async function loadOverseasAlertDocs(
   const rows = notRef.filter((r) => !offOnly(r));
   const docs = rows.slice(0, max).map((r) => ({
     country: SITE_BY_SOURCE[r.source as OverseasSource]?.countryKo ?? countryKoOf(String(r.country)),
-    items: ((r.item_nos ?? []) as number[]).map((no) => name.get(no) ?? `${no}번`),
-    title: String(r.title_ko || r.title || ""),
+    items: ((r.item_nos ?? []) as number[]).map(no => {
+      const label = name.get(no) ?? `${no}번`;
+      const evidence = itemEvidence({source:r.source, title:r.title, matchedTerms:r.matched_terms ?? [], itemNos:r.item_nos},no);
+      return evidence === "검색 후보" ? label + " (후보)" : label;
+    }),
+    title: (searchSources.has(String(r.source)) && r.item_nos?.length && !matchEvidence({
+      source: String(r.source), title: String(r.title), itemNos: r.item_nos, matchedTerms: r.matched_terms ?? [],
+    }).confirmed ? "[품목 연관성 미확인] " : "") + String(r.title_ko || r.title || ""),
     allChem: isAllChemRow({ source: String(r.source), itemNos: (r.item_nos ?? []) as number[], matchedTerms: (r.matched_terms ?? []) as string[], draft: String(r.source) === DRAFT_SOURCE }),
     // 11단계: 법령 초안의 마감일 변경은 종류 글자에 붙인다("의견수렴 초안 마감일 변경")
     kind:

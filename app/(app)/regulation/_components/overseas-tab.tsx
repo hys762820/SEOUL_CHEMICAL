@@ -59,6 +59,11 @@ export function OverseasTab({
 
   const itemText = (nos: number[], fallback: string) =>
     nos.length === 0 ? fallback : `${nameOf.get(nos[0]) ?? nos[0]}${nos.length > 1 ? ` 외 ${nos.length - 1}` : ""}`;
+  const evidenceLabel = (r: (typeof rows)[number]) => {
+    const evidence = matchEvidence(r);
+    if (evidence.where !== "body") return null;
+    return evidence.confirmed ? "원문 언급" : "검색 후보";
+  };
   const masterRows: MasterRow[] = rows.map((r) => ({
     key: String(r.id),
     href: viewHref(view, { sel: String(r.id) }),
@@ -78,7 +83,7 @@ export function OverseasTab({
         {[r.countryKo, kindShort(r)].filter(Boolean).join(" · ")} <WithdrawnBadge on={r.withdrawnOn} />
       </>
     ) : (
-      [r.countryKo, kindShort(r), matchEvidence(r).where === "body" ? "본문에만 언급" : null, r.isReference ? "참고" : null].filter(Boolean).join(" · ")
+      [r.countryKo, kindShort(r), evidenceLabel(r), r.isReference ? "참고" : null].filter(Boolean).join(" · ")
     ),
     date: (() => {
       // 날짜 칸 = 정렬 기준 날짜(공포일 정렬이면 공포일, 시행일 정렬이면 시행일). 앞에 작은 글자로 어떤 날짜인지

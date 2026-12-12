@@ -153,6 +153,7 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     enCheck: "같음: 한국환경공단 \"Potassium nitrate\"",
   },
   19: { // 글리세린
+    enAlt: ["glycerin", "glycerine"], enAltSource: "글리세린 영문 이명",
     en: "glycerol", zh: "甘油", ja: "グリセリン", vi: "glyxêrin", de: "Glycerin", sv: "propantriol",
     source: "Wikidata Q132501 (CAS 56-81-5, 2026-12-02), 중국어는 zh-cn 이름표",
     enCheck: "같음: 한국환경공단 \"Glycerol\"",
@@ -176,7 +177,7 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     en: "monobasic ammonium phosphate", zh: "磷酸二氢铵", ja: "リン酸二水素アンモニウム", vi: "", de: "Ammoniumdihydrogenphosphat", sv: "",
     source: "Wikidata Q419087 (CAS 7722-76-1, 2026-12-02)",
     enCheck: "다름: 한국환경공단 \"Ammonium dihydrogenorthophosphate\"",
-    enAlt: ["Ammonium dihydrogenorthophosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
+    enAlt: ["Ammonium dihydrogenorthophosphate", "monoammonium phosphate", "ammonium dihydrogen phosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
   },
   24: { // DAP
     en: "dibasic ammonium phosphate", zh: "磷酸氢二铵", ja: "リン酸二アンモニウム", vi: "diamoni photphat", de: "Diammoniumhydrogenphosphat", sv: "",
@@ -195,7 +196,7 @@ export const OVERSEAS_NAMES: Readonly<Record<number, OverseasNames>> = {
     en: "monobasic potassium phosphate", zh: "磷酸二氢钾", ja: "リン酸二水素カリウム", vi: "Kali đihiđrophotphat", de: "Kaliumdihydrogenphosphat", sv: "Kaliumdivätefosfat",
     source: "Wikidata Q415049 (CAS 7778-77-0, 2026-12-02)",
     enCheck: "다름: 한국환경공단 \"Phosphoric acid monopotassium salt; Potassium dihydrogen orthophosphate\"",
-    enAlt: ["Phosphoric acid monopotassium salt","Potassium dihydrogen orthophosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
+    enAlt: ["Phosphoric acid monopotassium salt","Potassium dihydrogen orthophosphate", "monopotassium phosphate", "potassium dihydrogen phosphate"], enAltSource: "한국환경공단 화학물질 정보 API 영문명(sbstnNmEng), 2026-12-02",
   },
   26: { // CMC
     // 영어만 2026-12-09(86단계) 담당자가 정한 이름(Wikidata 항목이 2개라 다른 언어는 비워 둔다)

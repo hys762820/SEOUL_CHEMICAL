@@ -1,5 +1,7 @@
 // 111단계(2026-12-11): "새 해외 문서"로 세는 줄인지(isNewOverseasDoc)와 참고 줄 판단(isReferenceDoc, 예전 overseas-screen.ts 에서 옮김).
 // 카드(loadOverseasSummary)·카드를 눌러 가는 목록(?new=1)·메일(loadOverseasAlertDocs)이 같은 함수를 쓴다. DB·공용 코드를 부르지 않아 바로 시험한다.
+import { reviewSignal, searchSources } from "./chemical-match";
+import { matchEvidence } from "./match-evidence";
 import { isKotraSource } from "../_adapters/overseas/kotra/types";
 import { normDocNo } from "../_adapters/overseas/vn-congbao/parse";
 import { FSANZ_SOURCE, fsanzIsReference } from "./au-fsanz-view";
@@ -19,7 +21,7 @@ import { DRAFT_SOURCE, draftAlertable } from "./vn-drafts";
 const congbaoNo = (docType: string): string => docType.split(" · ")[0]?.trim() ?? "";
 
 /** 111단계: "새 해외 문서" 판단에 쓰는 줄 모양(표 regulation_overseas_docs 의 칸 몇 개) */
-export type NewDocRow = { id: unknown; source: unknown; doc_type?: unknown; item_nos?: unknown; matched_terms?: unknown };
+export type NewDocRow = { id: unknown; source: unknown; title?: unknown; doc_type?: unknown; item_nos?: unknown; matched_terms?: unknown };
 /** 111단계: 같이 보는 값(인도 BIS 겹침 줄, vn-vanban 에 같은 번호가 있는 전자관보 번호) */
 export type NewDocContext = { hiddenBis: ReadonlySet<number>; vanbanNos: ReadonlySet<string> };
 
@@ -36,6 +38,10 @@ export function overseasDocClass(r: NewDocRow, ctx: NewDocContext): "new" | "ref
   if (isBroadTerms(terms)) return "hidden";
   if (ctx.hiddenBis.has(Number(r.id))) return "hidden";
   if (String(r.source) === "vn-congbao" && ctx.vanbanNos.has(normDocNo(congbaoNo(String(r.doc_type ?? ""))))) return "hidden";
+  if (searchSources.has(String(r.source)) && typeof r.title === "string" && r.title.trim() && Array.isArray(r.item_nos) && r.item_nos.length && terms?.length) {
+    const evidence = matchEvidence({source:String(r.source), title:r.title, itemNos:r.item_nos, matchedTerms:terms});
+    if (!evidence.confirmed && !reviewSignal(r.title)) return "reference";
+  }
   return isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0, terms) ? "reference" : "new";
 }
 

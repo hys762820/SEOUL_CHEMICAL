@@ -65,6 +65,7 @@ import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import type { ListItem } from "./item-list";
 import { docKindInfo, unnamedKinds } from "./overseas-doc-kinds";
 import { TRANSLATE_RUN_SOURCE, translateOverseasTitles } from "./overseas-translate";
+import { abstractPrefix, chemicalIn } from "./chemical-match";
 import { NAME_SEARCH_OFF, TITLE_NAME_OR_CAS, itemOverseasTerms, siteExtraTerms, type OverseasLang } from "./overseas-names";
 import { markNamesSearched, refreshPendingNames } from "./custom-item-names";
 import { applyBroadRematch, planBroadRematch } from "./broad-rematch";
@@ -113,6 +114,10 @@ export const DAILY_LOOKBACK_DAYS = 30;
  * 제목에 단어 단위로 있는 줄만 남긴다. 관련 품목은 비워 두고(화면 "확인 필요 (i)") matched_terms 에 단어를 적는다. ko 는 화면 (i)의 한국어 뜻.
  */
 export const TITLE_RULE_WORDS: Readonly<Partial<Record<OverseasSource, readonly { word: string; ko: string }[]>>> = {
+  "us-fr": [
+    { word: "potassium phosphate salts", ko: "인산칼륨염 품목군 · MKP와 DKP 구분 필요" },
+    { word: "phosphate fertilizers", ko: "인산비료 품목군 · 적용 품목 확인 필요" },
+  ],
   "vn-vanban": [
     { word: "tiền chất", ko: "전구물질" },
     { word: "hóa chất", ko: "화학물질" },
@@ -363,7 +368,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** 목록 제목에 품목 이름이 있는지. 중국어·일본어는 글자 포함, 그 밖에는 단어 단위(대소문자 무시). */
 export function titleHas(title: string, term: string, lang: string): boolean {
-  if (lang === "zh" || lang === "ja") return title.includes(term);
+  if (lang === "zh" || lang === "ja") return chemicalIn(title, term);
   return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(term)}(?![\\p{L}\\p{N}])`, "iu").test(title);
 }
 
@@ -372,6 +377,7 @@ export function titleHas(title: string, term: string, lang: string): boolean {
  * "mixtures of …" 구절 안에서 나오면 "mixture"(관련 품목 없이 확인 필요). 없으면 null.
  */
 export function euTitleMatch(title: string, term: string): "name" | "mixture" | null {
+  if (!chemicalIn(title, term) && !chemicalIn(title, term + "s")) return null;
   const re = new RegExp(`(?<![\\p{L}\\p{N})\\]\\-,])${escapeRe(term)}s?(?![\\p{L}\\p{N}\\-(])`, "iu");
   const m = re.exec(title);
   if (!m) return null;
@@ -431,7 +437,11 @@ function markHsOnly(doc: FoundDoc | undefined, itemTerms: readonly string[]): vo
 function addFound(map: Map<string, FoundDoc>, doc: OverseasDoc, itemNo: number, terms: string[]): void {
   const cur = map.get(doc.docKey) ?? { ...doc, itemNos: [], matchedTerms: [] };
   if (!cur.itemNos.includes(itemNo)) cur.itemNos.push(itemNo);
-  for (const t of terms) if (!cur.matchedTerms.includes(t)) cur.matchedTerms.push(t);
+  const abstract = doc.officialAbstract;
+  const confirmed = abstract
+    ? terms.filter(t => !isHsTerm(t) && chemicalIn(abstract, t)).map(t => abstractPrefix + t)
+    : [];
+  for (const t of [...terms, ...confirmed]) if (!cur.matchedTerms.includes(t)) cur.matchedTerms.push(t);
   map.set(doc.docKey, cur);
 }
 
@@ -782,7 +792,7 @@ async function collectSite(
         errors.push(`${q.no}: ${errText(e)}`);
       }
     }
-    // 제목 규제 단어(베트남): 품목 이름으로 이미 잡힌 문서는 그대로 두고, 나머지는 관련 품목 없이 남긴다
+    // 베트남 규제 단어·미국 인산염 품목군. 개별 물질로 확정하지 않는다.
     const ruleSince = since > TITLE_RULE_FROM ? since : TITLE_RULE_FROM;
     for (const { word } of TITLE_RULE_WORDS[site.source] ?? []) {
       if (client.stopped) break; // 위에서 이미 "멈춤" 한 줄을 남겼다
@@ -793,7 +803,7 @@ async function collectSite(
       }
       try {
         for (const d of await adapter.search(client, { terms: [word], cas: "", hs6: "" }, ruleSince)) {
-          if (!viTitleHas(d.title, word)) continue;
+          if (!(site.source === "us-fr" ? titleHas(d.title, word, "en") : viTitleHas(d.title, word))) continue;
           const cur = found.get(d.docKey);
           if (!cur) found.set(d.docKey, { ...d, itemNos: [], matchedTerms: [word] });
           else if (cur.itemNos.length === 0 && !cur.matchedTerms.includes(word)) cur.matchedTerms.push(word);

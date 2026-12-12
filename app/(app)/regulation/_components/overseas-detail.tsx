@@ -9,7 +9,7 @@ import { DetailLinks, DetailSection, DetailSource, DetailTags, DetailTitle, Summ
 import { OverseasLicense } from "./site-sources";
 import { dotDate } from "./view";
 import { isHs6Only } from "../_lib/match-labels";
-import { matchEvidence } from "../_lib/match-evidence";
+import { itemEvidence, matchEvidence } from "../_lib/match-evidence";
 import { NATURE_NOTE } from "../_lib/overseas-dates";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { isVisibleRuleOnly, ruleNotesOf } from "../_lib/india-rules";
@@ -322,6 +322,8 @@ export function OverseasDetail({
             {draftItemWord(0, r.matchedTerms) ?? "-"}
             <InfoTip label="법령 초안" text={draftItemNote(r.matchedTerms)} />
           </p>
+        ) : r.isReference && !evidence.confirmed && related ? (
+          <p>검색 후보 · {related.items.map(it => it.nameKo || it.no).join(", ")} (알림 제외)</p>
         ) : r.isReference ? (
           <p className="inline-flex items-center">
             없음(참고 동향)
@@ -354,6 +356,11 @@ export function OverseasDetail({
         )}
       </DetailSection>
       {/* 왜 이 품목에 걸렸는지(2026-12-12): 본문에만 나온 이름은 관련성이 낮을 수 있어 그대로 알린다 */}
+      {r.itemNos.length > 1 && itemEvidence(r, r.itemNos[0]) && (
+        <p className="mb-3 text-sub text-muted">
+          {r.itemNos.map(no => `${nameOf.get(no) ?? no} · ${itemEvidence(r, no)}`).join(" / ")}
+        </p>
+      )}
       {evidence.text && <p className="-mt-2 mb-3 text-sub text-muted">{evidence.text}</p>}
       <DetailLinks links={links} />
       {/* 나머지는 모두 접어 둔다(2026-12-12). 자료 글 → 첨부 → 문서 정보(발행 기관·효력 상태·나라별 표·같은 건) */}
