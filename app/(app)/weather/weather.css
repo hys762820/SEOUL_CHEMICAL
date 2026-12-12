@@ -1539,3 +1539,39 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dl dd small{font-size:11px;color:var(--muted);font-weight:500;margin-left:2px}
 .wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .empty{font-size:12.5px;padding:8px 0}
 .wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .drill{margin-top:8px;height:32px;font-size:12.5px;border-radius:9px}
+
+/* 2026-12-12 담당자 요청 2차 ───────────────────────────────────────────
+   ① 7일 띠를 낮게: 날짜마다 [오전|오후] 두 칸을 한 덩어리로(28px, 숫자만). 오전/오후 뜻은 띠 위 한 줄
+   ② 지역 창 더 작게(폭 168px)  ③ 3일 밖 시간대를 골라도 지도를 흐리게 하지 않음
+   ④ 수신처 보기 탭 숫자(기타 2 등)를 환경설정 스위치와 같은 연두(#5fb63f)로 */
+.wx .km-strip-cap{margin:0;padding:10px 20px 0;font-size:11px;color:var(--faint);text-align:right}
+.wx .km-collapse .km-strip{gap:6px;padding:6px 20px 4px}
+.wx .km-day{gap:4px}
+.wx .km-day .dl2{font-size:11.5px}
+.wx .km-day .pair{gap:2px;padding:2px;border-radius:9px;background:#F4F6F9}
+.wx .km-collapse .slot,.wx .slot{height:28px;border-radius:7px;flex-direction:row;gap:0;background:rgb(36 99 200 / calc(.06 + var(--r,0) * .16))}
+.wx .slot.z{background:transparent}
+.wx .slot .c{font-size:13px}
+.wx .slot .h{display:none}
+@media (max-width:760px){.wx .km-collapse .slot,.wx .slot{height:26px}.wx .slot .c{font-size:12px}}
+.wx .km-map.dim>svg{opacity:1}
+
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r){width:168px;padding:8px 10px 10px;border-radius:12px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .km-ov-x{top:5px;right:5px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .km-ov-x svg{width:13px;height:13px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dh{margin-bottom:2px;padding-right:18px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dh b{font-size:13.5px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .wbadge,.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dh .badge{font-size:10px;padding:0 6px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dl{column-gap:8px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dl :is(dt,dd){padding:3px 0}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dl dt{font-size:11px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dl dd{font-size:12px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .dl dd small{font-size:10px;margin:0 2px 0 0}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .drill{margin-top:6px;height:26px;font-size:11.5px;border-radius:8px}
+.wx #wx-map .km-map .detail.km-ov:is(.ov-l,.ov-r) .km-ov-back{height:22px;font-size:11px;margin-top:2px}
+
+.wx .dw-tab-n,.wx #drawer .dw-tab-n{background:#5fb63f}
+.wx .km-map .lbl .n .wdot{font-size:.9em}
+.wx .km-map .lbl .n .wdot.w{fill:#E0507A}
+.wx .km-map .lbl .n .wdot.a{fill:#F6C94A}
+.wx .km-collapse .slot.on{background:var(--navy);border-color:var(--navy);opacity:1}

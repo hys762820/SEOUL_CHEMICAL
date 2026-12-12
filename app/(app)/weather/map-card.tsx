@@ -255,7 +255,6 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
     return W.cal.halfShort(i);
   };
   const peakWhen = (k: string) => peakWhenC(byKey[k].cells);
-  const warnDay = (k: string) => warnDayW(byKey[k].warn);
   const warnDayW = (w: SnowWarn | null) => {
     const ymd = (w?.effectiveAt ?? w?.issuedAt ?? "").slice(0, 8);
     const d = W.cal.days.findIndex((x) => x[3] === ymd);
@@ -456,6 +455,8 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
 
       <div className={`km-collapse ${timeline ? "open" : ""}`} id="kmCollapse">
         <div className="km-collapse-in">
+          {/* 2026-12-12: 칸마다 오전/오후 글자를 빼고 날짜 하나에 [오전|오후] 두 칸을 붙여 낮게. 뜻은 여기 한 줄로 */}
+          <p className="km-strip-cap">날짜마다 왼쪽 칸 오전 · 오른쪽 칸 오후 · 숫자는 발송 준비 시·도 수</p>
           <div className="km-strip" id="kmStrip">
             {cal.days.map((d, di) => (
               <div className="km-day" key={di}>
@@ -480,7 +481,6 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                         }}
                       >
                         <span className="c">{c}</span>
-                        <span className="h">{h ? "오후" : "오전"}</span>
                       </button>
                     );
                   })}
@@ -620,15 +620,17 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                         </>
                       )}
                       <text className={`lbl ${shadeOf(k).dark && !outside ? "inv" : ""}`} x={lx} y={ly} textAnchor="middle">
+                        {/* 2026-12-12 담당자 요청: 대설주의보·대설경보 글자는 빼고, 단계 색 점만 지역 이름 옆에 (경보 분홍 · 주의보 노랑) */}
                         <tspan className="n" x={lx}>
                           {byKey[k].n}
+                          {l === 3 && byKey[k].warn && <tspan className={`wdot ${byKey[k].warn!.level === "warning" ? "w" : "a"}`}> ●</tspan>}
                         </tspan>
-                        <tspan className="p" x={lx} dy={14 / view.z}>
-                          {/* 경보·주의보 색 점 (2026-12-09): 막대형 목록과 같은 표시. 경보 분홍 · 주의보 노랑 */}
-                          {l === 3 && byKey[k].warn && <tspan className={`wdot ${byKey[k].warn!.level === "warning" ? "w" : "a"}`}>● </tspan>}
-                          {!moved && (l === 3 || c.p >= 60) && <tspan className="pw">{l === 3 ? warnDay(k) : peakWhen(k)} </tspan>}
-                          {l === 3 ? (byKey[k].warn ? warnName(byKey[k].warn) : "대설특보") : c.p >= 60 ? c.p + "%" : ""}
-                        </tspan>
+                        {l !== 3 && c.p >= 60 && (
+                          <tspan className="p" x={lx} dy={14 / view.z}>
+                            {!moved && <tspan className="pw">{peakWhen(k)} </tspan>}
+                            {c.p}%
+                          </tspan>
+                        )}
                       </text>
                     </g>
                   );
@@ -643,12 +645,14 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                         <text key={v.gk} className={`lbl ${v.lv === 3 ? "inv" : ""}`} x={v.x} y={v.y} textAnchor="middle">
                           <tspan className="n" x={v.x}>
                             {v.label}
+                            {v.lv === 3 && v.warn && <tspan className={`wdot ${v.warn.level === "warning" ? "w" : "a"}`}> ●</tspan>}
                           </tspan>
-                          <tspan className="p" x={v.x} dy={13 / view.z}>
-                            {v.lv === 3 && v.warn && <tspan className={`wdot ${v.warn.level === "warning" ? "w" : "a"}`}>● </tspan>}
-                            {l2.when && <tspan className="pw">{l2.when} </tspan>}
-                            {l2.text}
-                          </tspan>
+                          {v.lv !== 3 && l2.text && (
+                            <tspan className="p" x={v.x} dy={13 / view.z}>
+                              {l2.when && <tspan className="pw">{l2.when} </tspan>}
+                              {l2.text}
+                            </tspan>
+                          )}
                         </text>
                       );
                     })}
@@ -810,11 +814,12 @@ function RegionDetail({ onClose, p, when, sig = null, onBack }: { onClose: () =>
           {/* 2026-12-12: 지도 위 검은 말풍선을 빼고 그 내용(보는 시점 · 최대 확률과 시각 · 특보 발표 시각)을 여기로 옮겼다 */}
           <dt>강설 기간</dt>
           <dd>{ev ? `${W.cal.halfShort(ev.start)} → ${W.cal.halfShort(ev.end)}` : "—"}</dd>
-          <dt>
-            눈 강수확률<small>{when}</small>
-          </dt>
-          {/* 지도에 적힌 값과 같다. 60% 이상이면 '알림 대상'과 같은 파란색 */}
-          <dd style={p >= W.rules.pop1 ? { color: "var(--blue)" } : undefined}>{p ? `${p}%` : "—"}</dd>
+          <dt>눈 강수확률</dt>
+          {/* 지도에 적힌 값과 같다. 60% 이상이면 '알림 대상'과 같은 파란색. 앞의 작은 글자 = 보는 시점 */}
+          <dd style={p >= W.rules.pop1 ? { color: "var(--blue)" } : undefined}>
+            <small>{when}</small>
+            {p ? `${p}%` : "—"}
+          </dd>
           {ev && ev.peak > 0 && ev.peak !== p && (
             <>
               <dt>기간 중 최대</dt>
