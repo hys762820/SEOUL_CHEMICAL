@@ -133,7 +133,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       {result.source === "sample" && <SampleNotice />}
 
       <Panel>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="기초금액(부가세 포함)" value={formatWon(result.basis_amount)} />
           <Stat label="예정가격" value={formatWon(result.planned_price)} sub="투찰률과 낙찰률의 기준" />
           <Stat label="낙찰" value={formatWon(result.winner_amount)} sub={`${result.winner_name ?? "낙찰자 미정"} · ${formatRate(result.winner_rate)}`} />
@@ -200,7 +200,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
             {mineWon && <span className="rounded bg-brand-navy px-1.5 py-0.5 text-sub font-bold text-white whitespace-nowrap">우리 낙찰</span>}
             {mineInvalid && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-sub font-bold text-amber-900">{mine.remark}</span>}
           </h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat
               label="우리 순위"
               value={`${mine.rank ? `${formatNumber(mine.rank)}위` : "순위 없음"} / ${formatNumber(result.bidder_count)}곳`}
@@ -269,7 +269,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
         <h2 className="mb-2 text-body font-bold text-ink">실제 공급 업체</h2>
         {contract.amount ? (
           <>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Stat
                 label="계약 업체"
                 value={contract.suppliers.join(", ") || result.winner_name || "-"}

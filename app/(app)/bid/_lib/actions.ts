@@ -7,28 +7,11 @@ import { getG2bClient, getG2bMode } from "../_adapters/g2b";
 import { assertG2bRoom, recordUsage } from "./usage";
 import { fetchNoticeContracts } from "./backfill";
 import { fetchContractSuppliers, MAX_SUPPLIER_LOOKUPS } from "./contract-suppliers";
-import { collectBids, saveOpening } from "./collect";
+import { saveOpening } from "./collect";
 import { refreshAnalysis } from "./analysis";
 import { isReviewStatus } from "./format";
 
 export type ActionState = { ok: boolean; message: string } | null;
-
-/** '지금 수집' 버튼. 시작일을 주면 그날부터 7일 치를 받는다. */
-export async function collectNowAction(_previous: ActionState, formData: FormData): Promise<ActionState> {
-  await requireAllowedUser();
-
-  const raw = String(formData.get("from") ?? "").trim();
-  let from: Date | undefined;
-  if (raw) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return { ok: false, message: "시작일 형식이 맞지 않습니다." };
-    from = new Date(`${raw}T00:00:00+09:00`);
-    if (Number.isNaN(from.getTime())) return { ok: false, message: "시작일 형식이 맞지 않습니다." };
-  }
-
-  const summary = await collectBids({ from });
-  refresh();
-  return { ok: summary.ok, message: summary.mode === "sample" ? `[샘플] ${summary.message}` : summary.message };
-}
 
 /** 공고의 검토 상태와 메모를 바꾼다. */
 export async function setReviewAction(_previous: ActionState, formData: FormData): Promise<ActionState> {

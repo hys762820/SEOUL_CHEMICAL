@@ -76,7 +76,7 @@ function Stat({ label, value, sub, other }: { label: string; value: string; sub?
       </div>
       {other && (
         <div aria-hidden={!other.shown} className={`min-w-0 border-l border-dashed border-line pl-4 ${other.shown ? "" : "invisible"}`}>
-          <div className="truncate text-sub text-faint">
+          <div className="text-sub text-faint">
             <Dot color={CHART_US} />
             {other.name}
           </div>
@@ -219,7 +219,7 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
   if (rows.length === 0) return <p className="py-8 text-center text-muted">이 품목에 투찰한 내역이 없습니다.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className={`w-full border-collapse text-body ${full ? "min-w-[940px]" : "min-w-[500px]"}`}>
+      <table className={`w-full border-collapse text-body ${full ? "min-w-[940px]" : ""}`}>
         <thead>
           <tr className="border-b border-line text-left text-sub text-faint">
             <th className="px-2 py-2 font-semibold">개찰일</th>
@@ -227,7 +227,7 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
             {full && <th className="px-2 py-2 font-semibold">수요기관</th>}
             <th className="px-2 py-2 text-right font-semibold">순위 / 참여</th>
             {full && <th className="px-2 py-2 text-right font-semibold">투찰률</th>}
-            <th className="px-2 py-2 text-right font-semibold whitespace-nowrap">톤당 투찰 단가</th>
+            <th className={`px-2 py-2 text-right font-semibold ${full ? "whitespace-nowrap" : ""}`}>톤당 투찰 단가</th>
             {full && <th className="px-2 py-2 text-right font-semibold">낙찰 단가</th>}
             <th className="px-2 py-2 font-semibold">결과</th>
           </tr>
@@ -248,13 +248,13 @@ function BidTable({ rows, full, shared }: { rows: BidRow[]; full: boolean; share
                 )}
               </td>
               {full && <td className="px-2 py-2 text-muted">{bid.instName ?? "-"}</td>}
-              <td className="px-2 py-2 text-right whitespace-nowrap">
+              <td className={`px-2 py-2 text-right ${full ? "whitespace-nowrap" : ""}`}>
                 {bid.rank ?? "-"} / {formatNumber(bid.bidderCount)}
               </td>
               {full && <td className="px-2 py-2 text-right whitespace-nowrap">{formatRate(bid.bidRate)}</td>}
               <td className="px-2 py-2 text-right font-semibold whitespace-nowrap">{bid.tonPrice !== null ? formatWon(bid.tonPrice) : "-"}</td>
               {full && <td className="px-2 py-2 text-right whitespace-nowrap text-muted">{bid.winnerTonPrice !== null ? formatWon(bid.winnerTonPrice) : "-"}</td>}
-              <td className="px-2 py-2 whitespace-nowrap">
+              <td className={`px-2 py-2 ${full ? "whitespace-nowrap" : ""}`}>
                 {bid.won ? <span className="rounded bg-brand-navy px-1.5 py-0.5 text-sub font-bold text-white whitespace-nowrap">낙찰</span> : bid.rank === null ? (bid.remark ?? "무효") : "-"}
               </td>
             </tr>
@@ -405,7 +405,7 @@ export function CompanyDetailView({
         </h2>
         {withUs ? (
           <>
-            <div className="grid gap-y-5 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-y-5 lg:grid-cols-2">
               <div className="min-w-0 lg:pr-3.5">
                 <p className="mb-1 text-body font-bold text-ink">
                   <Dot color={CHART_BLUE} />

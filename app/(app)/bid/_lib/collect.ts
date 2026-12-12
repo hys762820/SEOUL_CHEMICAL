@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { createCollectDb } from "./collect-db";
 import { recordCollectionRun } from "@/lib/shared/collection-runs";
 import { getG2bClient, type G2bClient, type G2bNotice, type G2bOpening } from "../_adapters/g2b";
 import { assertG2bRoom, recordUsage } from "./usage";
@@ -462,7 +463,7 @@ export async function collectBids(options: { from?: Date; /** 예약 실행이�
   const source = client.mode === "real" ? "g2b" : "sample";
 
   try {
-    const db = createSupabaseAdminClient();
+    const db = createCollectDb();
     const now = new Date();
     const { from, to } = getWindow(now, options.from);
     if (from.getTime() >= to.getTime()) throw new Error("수집 시작일이 오늘보다 뒤입니다.");
