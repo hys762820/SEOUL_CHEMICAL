@@ -23,7 +23,7 @@ import { OVERSEAS_COUNTRIES, type OverseasCountry, type OverseasSort } from "../
 import { DOC_KIND_NONE_KEY, docKindInfo } from "./overseas-doc-kinds";
 import { OVERSEAS_RUN_PREFIX } from "./failure-streak";
 import { BODY_CHECKS_TABLE, MIXTURE_MARK, OVERSEAS_TABLE, TITLE_RULE_WORDS } from "./overseas-check";
-import { gazetteDateOf } from "../_adapters/overseas/in-dcpc/real";
+import { overseasDateInfo, type OverseasDateInfo } from "./overseas-dates";
 import { CN_RULE_KO } from "./cn-body";
 import { PAGE_SIZE, inPeriod, pageForSel, periodRange, periodStart } from "./screen-data";
 import type { OverseasSearchDoc } from "../_components/search-text";
@@ -73,7 +73,9 @@ export type OverseasRow = {
   docNumber: string | null; // doc_type 에 함께 든 문서 번호(오스트리아 관보 번호, 스웨덴 SFS 번호, 베트남 문서 번호)
   kindLabel: string; // 종류 화면 글자 "성령 (MinisterialOrdinance)"(overseas-doc-kinds.ts)
   issuer: string;
-  publishedOn: string | null; // 공포일
+  publishedOn: string | null; // 문서 날짜(출처마다 뜻이 다름: dateInfo)
+  /** 문서 날짜가 무슨 날인지와 법적 효력이 있는 문서인지(overseas-dates.ts, 2026-12-12) */
+  dateInfo: OverseasDateInfo;
   effectiveOn: string | null; // 시행일(사이트·본문·등록부에서 읽은 것만)
   effectiveMulti: boolean; // 시행일이 여러 개(화면 "외" + (i))
   effectiveSource: string | null; // 시행일을 읽은 원문 문장
@@ -82,12 +84,6 @@ export type OverseasRow = {
    * 중국 2곳 본문 검색 결과(regulation_overseas_body_checks). name = 본문(제목)에서 품목 이름을 찾음, rule = 규제 단어로만 걸림(관련 품목 "확인 필요").
    * 베트남은 제목 규제 단어(2026-12-04, TITLE_RULE_WORDS): 품목 없이 matched_terms 에 단어만 있으면 rule, 앞뒤 문장 대신 제목(titleOnly).
    */
-  /**
-   * 공포일 칸이 무엇인지와 (i) 설명. 인도: 제목의 관보 게재일 / 인도 화학부 게시일. EU(2026-12-04): 관보 게재일 / 문서일(date_basis 칸).
-   * 캐나다 법령 개정 줄: 마지막 개정일. 다른 나라는 null
-   */
-  dateBasis: string | null;
-  dateNote: string | null;
   bodyMatch: {
     kind: "name" | "rule";
     hits: { word: string; ko: string | null; snippet: string }[];
@@ -125,7 +121,7 @@ export type OverseasRow = {
 
 // 111단계: 참고 줄·"새 해외 문서" 판단은 overseas-new-doc.ts(시험할 수 있게 옮김). 이 파일을 부르던 곳을 위해 다시 내보낸다
 export { isNewOverseasDoc, isReferenceDoc, type NewDocContext, type NewDocRow } from "./overseas-new-doc";
-import { isNewOverseasDoc, isReferenceDoc, type NewDocContext } from "./overseas-new-doc";
+import { isNewOverseasDoc, isReferenceDoc, overseasDocClass, type NewDocContext } from "./overseas-new-doc";
 
 /** 06:30 해외 확인(SITES) 밖 출처의 화면 이름(11단계: 정기 수집 연결 전이라 SITES 에 넣지 않음) */
 const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string }>> = {
@@ -159,6 +155,8 @@ const EXTRA_SITE_KO: Readonly<Record<string, { countryKo: string; siteKo: string
 export type OverseasPage = {
   rows: OverseasRow[];
   total: number;
+  /** 목록 전체(total) 가운데 "새 해외 문서" 카드·메일에 세지 않는 참고 줄 수(isNewOverseasDoc 와 같은 판단) */
+  referenceCount: number;
   page: number;
   pageCount: number;
   pageSize: number;
@@ -252,6 +250,7 @@ export async function loadOverseasPage(
       country: String(r.country),
       kindInfo,
       items,
+      reference: !isNewOverseasDoc(r, { hiddenBis, vanbanNos }),
       firstSeenAt: String(r.first_seen_at),
       day: SEOUL_DAY.format(new Date(String(r.first_seen_at))),
       published: r.published_on ? String(r.published_on) : "",
@@ -419,7 +418,7 @@ export async function loadOverseasPage(
       effectiveMulti: Boolean(r.effective_on && r.effective_on_multi),
       effectiveSource: r.effective_source ? String(r.effective_source) : null,
       enactedOn: r.enacted_on ? String(r.enacted_on) : null,
-      ...dateBasisOf(source, String(r.title), r.date_basis == null ? null : String(r.date_basis)),
+      dateInfo: overseasDateInfo({ source, docType: String(r.doc_type ?? ""), title: String(r.title), dateBasis: r.date_basis == null ? null : String(r.date_basis) }),
       bodyMatch:
         bodyMatchOf(bodyByKey.get(`${source}|${r.doc_key}`)) ??
         titleRuleMatch(source, String(r.title), Array.isArray(r.item_nos) ? r.item_nos.length : 0, r.matched_terms),
@@ -442,6 +441,7 @@ export async function loadOverseasPage(
   return {
     rows,
     total,
+    referenceCount: listed.filter((k) => k.reference).length,
     page,
     pageCount,
     pageSize: size,
@@ -473,26 +473,6 @@ function bodyMatchOf(c: { name_hits: string[]; rule_hits: string[]; snippets: Re
   return null;
 }
 
-/** 공포일 칸이 무엇인지와 (i) 설명 */
-function dateBasisOf(source: OverseasSource, title: string, stored: string | null): { dateBasis: string | null; dateNote: string | null } {
-  // 11단계: 법령 초안은 게시일(상세 화면 "(dd-mm-yyyy)"). 의견수렴 기간은 따로 보인다
-  if (source === DRAFT_SOURCE) return { dateBasis: "게시일", dateNote: "포털 상세 화면에 적힌 게시일입니다. 확정 법령의 공포일이 아닙니다. 의견수렴 기간은 따로 보입니다." };
-  if (source === "in-dcpc") {
-    const g = gazetteDateOf(title) != null;
-    return { dateBasis: g ? "관보 게재일" : "인도 화학부 게시일", dateNote: g ? "공포일은 제목에 적힌 인도 관보 게재일입니다." : "공포일은 인도 화학부 누리집에 올라온 날(게시일)입니다." };
-  }
-  if (source === "in-bis") {
-    return { dateBasis: "관보 게재일", dateNote: "공포일은 인도 표준국 표에 적힌 관보(S.O.) 날짜입니다. 시행 예정 줄은 같은 IS 번호의 품질관리명령 날짜입니다." };
-  }
-  if (source === "eu-cellar" && stored) {
-    return { dateBasis: stored, dateNote: stored === "관보 게재일" ? "공포일은 EU 관보 게재일입니다." : "공포일은 문서일입니다(관보 게재일 정보가 없음)." };
-  }
-  if (source === "ca-justice") return { dateBasis: "개정일", dateNote: "공포일 칸은 캐나다 법령의 마지막 개정일입니다(법무부 법령 사이트 기준)." };
-  if (source === "tw-moj") return { dateBasis: "개정일", dateNote: "공포일 칸은 대만 법령 화면의 修正日期입니다(민국 연도를 서기로 바꿈)." };
-  if (isKotraSource(source)) return { dateBasis: "공개일", dateNote: "KOTRA가 글을 공개한 날입니다." };
-  return { dateBasis: null, dateNote: null };
-}
-
 /**
  * 제목 규제 단어(베트남·EU): 관련 품목이 없고 matched_terms 에 규제 단어가 있으면 rule. 앞뒤 문장 대신 원문 제목을 보여 준다.
  * EU 는 혼합물로만 나온 품목 이름("urea (혼합물)")도 rule 로 보여 준다(2026-12-04).
@@ -511,6 +491,8 @@ function titleRuleMatch(source: OverseasSource, title: string, itemCount: number
 /** 요약 카드 "새 해외 문서": 처음 본 날이 최근 7일(오늘 포함, 서울)인 켜진 문서 수, 나라별(건수 많은 순 → 나라 버튼 순). 목록 [최근 7일]과 같은 조건. */
 export type OverseasSummary = {
   count: number;
+  /** 같은 7일에 처음 본 참고 문서 수(카드 숫자·메일에는 넣지 않음, 2026-12-12) */
+  referenceCount: number;
   countries: { code: string; label: string; count: number }[];
   auAccessedOn: string | null; // 호주 자료를 마지막으로 받은 날(화면 맨 아래 출처의 호주 CC BY 표기, 모든 탭)
 };
@@ -527,15 +509,18 @@ export async function loadOverseasSummary(db: SupabaseClient, today: string): Pr
   // 111단계: 카드를 눌러 가는 목록(?new=1)·메일과 같은 함수(isNewOverseasDoc)로 센다
   const ctx: NewDocContext = { hiddenBis: india.hidden, vanbanNos };
   const by = new Map<string, number>();
+  let referenceCount = 0;
   for (const r of res.data ?? []) {
-    if (!isNewOverseasDoc(r, ctx)) continue;
+    const cls = overseasDocClass(r, ctx);
+    if (cls === "reference") referenceCount += 1;
+    if (cls !== "new") continue;
     by.set(String(r.country), (by.get(String(r.country)) ?? 0) + 1);
   }
   const order = Object.keys(OVERSEAS_COUNTRIES);
   const countries = [...by.entries()]
     .map(([code, count]) => ({ code, label: OVERSEAS_COUNTRIES[code as OverseasCountry] ?? code, count }))
     .sort((a, b) => b.count - a.count || order.indexOf(a.code) - order.indexOf(b.code));
-  return { count: countries.reduce((n, c) => n + c.count, 0), countries, auAccessedOn: runs.auAccessedOn };
+  return { count: countries.reduce((n, c) => n + c.count, 0), countries, referenceCount, auAccessedOn: runs.auAccessedOn };
 }
 
 /**

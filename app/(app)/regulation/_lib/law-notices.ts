@@ -130,6 +130,8 @@ export type NoticePlanLine = {
   id: number | null; // 있는 줄 id
   /** 83단계: 관보로 먼저 받은 줄(notice_seq "관보:…")을 이 예고 값으로 채운다(새 예고가 아니라 메일 없음) */
   fillGazette?: boolean;
+  /** 2026-12-12: 이미 있던 예고의 마감일이 바뀌었거나 취소됨. 메일·기록에 쓰는 말(없으면 알릴 정정이 아님) */
+  correction?: string;
 };
 
 export type NoticePlan = {
@@ -200,10 +202,20 @@ export async function planNotices(
     const now = listValues(notice, law);
     const changed = LIST_FIELDS.filter((f) => (had[f] ?? null) !== (now[f] ?? null)).map((f) => FIELD_WORDS[f]);
     const needDetail = had.content_at == null || (had.modified_on ?? null) !== (notice.modifiedOn ?? null);
-    return { notice, law, action: changed.length ? "고침" : "그대로", changed, needDetail, id: had.id };
+    return { notice, law, action: changed.length ? "고침" : "그대로", changed, needDetail, id: had.id, correction: noticeCorrection(had, now) };
   });
   lines.sort((a, b) => (b.notice.noticedOn ?? "").localeCompare(a.notice.noticedOn ?? ""));
   return { received: all.length, lines };
+}
+
+/**
+ * 이미 알린 예고에서 사람이 알아야 할 정정만: 취소(철회), 의견 마감일 바뀜. 제목·수정일·상태 "수정"만 바뀐 것은 null(거짓 알림이 되지 않게).
+ * 앞 마감일을 몰랐다가 채운 것은 정정이 아니다.
+ */
+export function noticeCorrection(had: { ends_on: string | null; status: string | null }, now: { ends_on: string | null; status: string | null }): string | undefined {
+  if (now.status === "취소") return had.status === "취소" ? undefined : "취소됨";
+  if (had.ends_on && now.ends_on && had.ends_on !== now.ends_on) return `마감일 바뀜(${had.ends_on} → ${now.ends_on})`;
+  return undefined;
 }
 
 // ---- 저장 ----

@@ -13,7 +13,8 @@ import type { LawKind } from "../_adapters/law-go-kr";
 import { SOURCE_INFO, parseLawVersionText } from "./change-words";
 import { HS_TABLE_RULE, HS_TABLE_RULE_NOTICE, LAW_WATCH } from "./law-watch";
 import { TARIFF_QUOTA_LAW, loadQuotaHits, quotaNotice } from "./tariff-quota";
-import { designationVersionOf, isDesignationField } from "./designation-view";
+import { loadDesignationAddendum } from "./designation-addendum";
+import { designationVersionOf, isDesignationBasisField, isDesignationField } from "./designation-view";
 import { loadItemList } from "./item-list";
 import { findRevisionCause, revisionCauseText } from "./law-check";
 import { BILL_PASSED_FIELD, BILLS_TABLE } from "./law-bills";
@@ -47,6 +48,8 @@ export type ChangeDetail = {
   lawBills?: { billName: string; changeId: number | null; url: string }[];
   /** 107단계: 국내 법령 판 줄의 "지금 시행 중: 공포 … 제…호 / 시행 …"(같은 법령 판 줄들 중 시행일이 오늘 이전인 가장 늦은 판). 못 고르면 null */
   inForce?: string | null;
+  /** 유해화학물질 지정 고시 줄: 그 판 부칙(시행일·경과조치) 원문. null = 원문에서 찾지 못함(화면이 원문 확인을 안내) */
+  addendum?: string[] | null;
 };
 
 const REASON_LINES = 5;
@@ -178,7 +181,16 @@ export async function loadChangeDetail(id: number): Promise<ChangeDetail> {
     out.links.push({ label: "이 판 고시 원문 (국가법령정보센터)", url: v ? lawVersionUrls("admrul", name, v.no, v.promulgatedOn).page : lawPageUrl("admrul", name) });
     out.hint = row.field.endsWith(DESIGNATION_BROAD_FIELD)
       ? "우리 품목이 아닌 물질이 이 판에서 새로 지정되거나 해제된 수입니다(화학 전반). 물질 목록은 원문 별표를 확인하세요."
-      : "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다. 함량 기준은 원문 별표를 확인하세요.";
+      : isDesignationBasisField(row.field)
+        ? "고시 별표(물질 목록)에서 이 품목 CAS 의 함량·제한 기준이 바뀐 것입니다."
+        : "고시 별표(물질 목록)에서 이 품목 CAS 가 새로 들어오거나 빠진 것입니다.";
+    // 부칙(경과조치): 지정·기준 변경 줄만. 실패하거나 못 찾으면 null(원문 확인 안내)
+    const adapter = getLawAdapter();
+    if (isDesignationField(row.field) && row.changeType !== "삭제" && v && adapter.source === "real")
+      out.addendum = await loadDesignationAddendum(adapter, name, v.no, v.promulgatedOn).catch((e) => {
+        console.error("[규제] 지정 고시 부칙 읽기 실패:", e instanceof Error ? e.message : e);
+        return null;
+      });
     return out;
   }
 

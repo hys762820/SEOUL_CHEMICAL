@@ -11,7 +11,7 @@
 import { isBroadChangeField } from "./chem-broad";
 import type { EmailMessage } from "../_adapters/email";
 import type { Applies } from "./applicability";
-import { SOURCE_INFO, parseLawVersionText } from "./change-words";
+import { LAW_EFFECTIVE_FIELD, LAW_ENDED_FIELD, SOURCE_INFO, parseLawVersionText } from "./change-words";
 import type { LawItems } from "./change-words";
 import { HS_TABLE_RULE } from "./law-watch";
 import { GAZETTE_AD_FIELD, GAZETTE_SUPPLY_FIELD, isGazetteField } from "./gazette-view";
@@ -38,7 +38,7 @@ const PAST_PREFIX = "[과거 이력] ";
 export const APPLIES_ORDER: readonly Applies[] = ["항상", "확인 필요", "공통 적용", "용도에 따라", "해당 없음(다른 물질)"];
 
 /** 새로 본 입법예고·행정예고(감시 법령에 걸린 것). id·day = 규제 화면 예고 줄 번호와 처음 본 날(있으면 [자세히 보기]가 그 줄로) */
-export type AlertLawNotice = { kind: "입법" | "행정"; title: string; endsOn: string | null; url: string; lawName?: string; id?: number; day?: string };
+export type AlertLawNotice = { kind: "입법" | "행정"; title: string; endsOn: string | null; url: string; lawName?: string; id?: number; day?: string; /** 2026-12-12: 이미 알린 예고의 마감일 정정·취소 한 줄 */ note?: string };
 
 /** 새 해외 문서. country = 나라 이름, items = "5. 가성소다" 같은 품목 글자, kind = 화면 문서 종류 한국어 이름, id·day = 해외 규제 줄 번호·처음 본 날 */
 export type AlertOverseasDoc = { country: string; items: string[]; title: string; kind: string; url: string; id?: number; day?: string; /** 111단계: 화학물질 전반 줄(all-chem-view.ts) */ allChem?: boolean };
@@ -123,6 +123,8 @@ function kindWord(c: Change): string {
   if (f === BILL_PASSED_FIELD) return "국회 본회의 가결";
   if (f === "덤핑방지관세 신설") return "새로 생김";
   if (isGazetteField(c.field)) return c.field === GAZETTE_AD_FIELD ? "무역위원회·덤핑 공고" : c.field === GAZETTE_SUPPLY_FIELD ? "매점매석·긴급수급조정 공고" : "정정 공고";
+  if (f === LAW_EFFECTIVE_FIELD) return "시행일 바뀜";
+  if (f === LAW_ENDED_FIELD) return "폐지 또는 이름 변경, 원문 확인";
   if (c.change_type === "추가") return "새로 생김";
   if (c.change_type === "삭제") return c.source === "law" ? "없어짐(현행 목록에서 빠짐)" : "없어짐";
   return "내용 바뀜";
@@ -311,9 +313,9 @@ export function buildRegulationAlert(opts: {
     const due = n.endsOn ? `의견 마감 ${n.endsOn}${d != null && d > 0 ? ` (D-${d})` : d === 0 ? " (오늘)" : ""}` : "(의견 마감 원문 확인)";
     lines.push({
       section: 1,
-      text: `${n.kind}예고: ${n.title}.${items ? ` '${items}'에 관련된 예고입니다.` : ""}${due ? ` ${due}` : ""}`,
+      text: `${n.kind}예고${n.note ? ` ${n.note}` : ""}: ${n.title}.${items ? ` '${items}'에 관련된 예고입니다.` : ""}${due ? ` ${due}` : ""}`,
       href: changeLink("changes", "notice", n),
-      short: `${n.kind}예고`,
+      short: `${n.kind}예고${n.note ? ` ${n.note}` : ""}`,
       rank: 5,
     });
   }

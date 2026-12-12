@@ -10,6 +10,7 @@
 //   예전 조건 줄은 상태 note 에 기억해 두고 바뀐 줄(빠짐·추가)을 상세에 보여 준다. 올해 이력은 기준 등록(지금 조건 기억)만.
 // - eu-cellar 연결(담당자 결정): 바뀐 조건의 근거 규정 번호 → CELEX 가 eu-cellar 저장 줄에 있으면 상세에 링크 + "같은 개정(EU 관보)" → 참고(메일 한 번).
 
+import { FOUND_DATE } from "./overseas-dates";
 import { timeLimitText } from "../_adapters/overseas/common";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { conditionLine, displayLine, eufaDetailScreen, regulationOfTitle } from "../_adapters/overseas/eu-food-additives/parse";
@@ -172,6 +173,7 @@ export type EufaDocRow = {
   doc_type: string;
   issuer: string;
   published_on: string;
+  date_basis?: string | null;
   effective_on: null;
   url: string;
   item_nos: number[];
@@ -257,6 +259,7 @@ export function planEufa(opts: {
       doc_type: EUFA_KIND.changed,
       issuer: "European Commission",
       published_on: today,
+      date_basis: FOUND_DATE,
       effective_on: null,
       url: eufaDetailScreen(t.code),
       item_nos: t.itemNos,

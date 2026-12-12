@@ -26,7 +26,7 @@ import { BROAD_TERMS_CS } from "./_lib/chem-broad";
 import { OVERSEAS_TABLE } from "./_lib/overseas-check";
 import { loadHiddenBisIds } from "./_lib/india-bis";
 import type { ListItem } from "./_lib/item-list";
-import { alertingStreaks, loadRecentRuns } from "./_lib/failure-streak";
+import { alertingStreaks, failureStreaks, loadRecentRuns } from "./_lib/failure-streak";
 import type { FailureStreak, RunRecord } from "./_lib/failure-streak";
 import { FailurePopup } from "./_components/failure-popup";
 import type { PopupFailure } from "./_components/failure-popup";
@@ -60,6 +60,9 @@ import type { SearchContext } from "./_components/search-text";
 // 조회 실패는 평소에 보이지 않고, 3일 연속 실패만 오른쪽 아래 팝업(failure-popup.tsx, failure-streak.ts).
 // searchParams와 로그인 확인은 요청마다 달라지므로 Suspense 안에서 읽는다(Cache Components).
 // 검색창(2026-12-08, 61단계, ?q=): 단어가 모두 든 줄만(_lib/list-search.ts). 줄 글자 모으기는 _components/search-text.ts, 거르기는 목록 읽기 함수 안(서버).
+
+/** 해외 출처 이름 앞글자(failure-streak.ts failureKeys 와 같음) */
+const OVERSEAS_LABEL = "해외 규제 · ";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -185,11 +188,16 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     unwatchedLaws,
   });
 
+  const failedNow = [...new Set(failureStreaks(withDemoFailures(runs, sp.demo === "failures", today)).map((f) => f.label))];
   const checks: CardChecks = {
     domestic: lastSuccess.domestic,
     overseas: lastSuccess.overseas,
     domesticCut: lastSuccess.domesticCut,
     noticesMissing: !noticeCheck.at || (lastSuccess.domestic != null && seoulDay(noticeCheck.at) < seoulDay(lastSuccess.domestic)),
+    failed: {
+      domestic: failedNow.filter((l) => !l.startsWith(OVERSEAS_LABEL)),
+      overseas: failedNow.filter((l) => l.startsWith(OVERSEAS_LABEL)).map((l) => l.slice(OVERSEAS_LABEL.length)),
+    },
     today,
   };
 
@@ -225,6 +233,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
       )}
       {view.tab === "items" && (
         <ItemsTab
+          failures={failureStreaks(withDemoFailures(runs, sp.demo === "failures", today))}
           details={await loadItemDetails(
             db,
             view.q,

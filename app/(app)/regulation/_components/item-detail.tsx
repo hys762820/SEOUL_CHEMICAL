@@ -2,6 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { isRealSendOn } from "../_adapters/email";
 import { NOT_APPLICABLE } from "../_lib/chem-baseline";
+import type { FailureKey } from "../_lib/failure-streak";
+import { REG_STATUS_MEANING, designationPhaseText, isNoData, msdsHazard, type Judged, type RegStatus } from "../_lib/reg-status";
+import { InfoTip } from "./info-tip";
 import { KTC_INVEST_LABEL, KTC_INVEST_URL } from "../_lib/antidumping-view";
 import { SOURCE_INFO } from "../_lib/change-words";
 import { foodSpecView, ghsView, imdgLine } from "../_lib/chem-extra-view";
@@ -14,17 +17,17 @@ import type { ItemDetail } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { ItemSettingsPanel } from "./item-settings-panel";
 import { OverseasNameLine } from "./overseas-name-line";
-import { prettyDates, seoulDateTime, viewHref } from "./view";
+import { prettyDates, seoulDateTime, shortDateTime, viewHref } from "./view";
 import type { ViewState } from "./view";
 import {
   byUseNames,
   byUseRows,
   firstAndMore,
   foodGroups,
-  ghsFirst,
   hazKinds,
   hazmatCell,
   imdgCell,
+  itemStatuses,
   mustRows,
   splitLawLines,
   whenText,
@@ -40,7 +43,8 @@ import {
 //  4. 수입할 때 필요한 것(세관장확인): 언제 | 법령 | 할 일(서류) | 기관 | 적용 시작. 항상 먼저, 용도에 따라 다음.
 //     "이번에 수입하는 ○○을 …로 쓰나요?"·"등록된 용도" 줄은 이 탭에서 뺐다(회사가 품목별 용도를 채울 수 없음).
 //  5. 위험·유해성 | 안전보건 규제(MSDS) 두 카드. 6. 식품첨가물로 쓸 때 기준(공전에 있는 품목만). 7. 해외(해외 법령·관보 줄 3줄 + 펼침, 해외 문서 N건, 있을 때만).
-// 색: 남색 = 해당, 채도 낮춘 하늘(#367fa1) = 용도에 따라, 회색 = 해당 없음. 빨간색 없음.
+// 색: 남색 = 해당, 채도 낮춘 하늘(#367fa1) = 조건부·용도에 따라, 점선 남색 = 확인 필요·수집 오류, 회색 = 비해당·정보 없음. 빨간색 없음.
+// 상태 6가지는 reg-status.ts(2026-12-12): 값이 없는 것을 "해당 없음"이라고 쓰지 않는다.
 
 export const ANCHOR = { customs: "item-customs", hazard: "item-hazard" } as const;
 
@@ -61,36 +65,67 @@ function Box({ id, title, right, children }: { id?: string; title: string; right
   );
 }
 
-type Tone = "must" | "byUse" | "none";
+type Tone = "must" | "byUse" | "none" | "check";
+/** 상태 → 색: 남색 = 해당, 하늘 = 조건부·용도에 따라, 굵은 남색 글씨 + 점선 = 확인 필요·수집 오류, 회색 = 비해당·정보 없음 */
+const TONE: Record<RegStatus, Tone> = { 해당: "must", "조건부 해당": "byUse", "확인 필요": "check", "수집 오류": "check", 비해당: "none", "정보 없음": "none" };
+/** 오늘 조회는 실패했고 지난 값을 보이는 칸: 마지막으로 정상 확인한 시각을 같이 */
+const staleNote = (j: Judged) => (j.stale ? `최근 수집 실패 · ${j.checkedAt ? `${shortDateTime(j.checkedAt)}에 확인한 값` : "지난 값"}` : "");
 
-/** 한눈에 칸 하나. 해당 = 남색 테두리·남색 큰 글자, 용도에 따라 = 하늘 테두리, 없으면 회색 "해당 없음"(작은 글자 비움) */
-function Glance({ label, tone, big, small, href }: { label: string; tone: Tone; big: ReactNode; small?: ReactNode; href: string }) {
-  const border = tone === "must" ? "border-brand-navy" : tone === "byUse" ? "border-[#367fa1]" : "border-line";
-  const color = tone === "must" ? "text-brand-navy" : tone === "byUse" ? "text-[#367fa1]" : "text-muted";
+/**
+ * 한눈에 칸 하나. 해당·조건부면 big(값), 그 밖은 상태 이름("비해당"·"정보 없음"·"확인 필요"·"수집 오류")을 크게 쓴다.
+ * 값이 없다고 "해당 없음"으로 쓰지 않는다(2026-12-12, reg-status.ts). 마우스를 올리면 까닭
+ */
+function Glance({ label, j, big, small, href }: { label: string; j: Judged; big: ReactNode; small?: ReactNode; href: string }) {
+  const tone = TONE[j.status];
+  const yes = j.status === "해당" || j.status === "조건부 해당";
+  const border = tone === "must" ? "border-brand-navy" : tone === "byUse" ? "border-[#367fa1]" : tone === "check" ? "border-dashed border-brand-navy" : "border-line";
+  const color = tone === "must" || tone === "check" ? "text-brand-navy" : tone === "byUse" ? "text-[#367fa1]" : "text-muted";
   return (
     <a
       href={href}
+      title={j.basis}
       className={`flex min-w-0 flex-col rounded-card border-2 bg-white px-3 py-2.5 hover:bg-canvas focus-visible:outline-2 focus-visible:outline-brand-sky ${border}`}
     >
       <span className="text-body font-semibold text-ink">{label}</span>
-      <span className={`mt-1 text-card leading-snug font-bold break-words ${color}`}>{tone === "none" ? "해당 없음" : big}</span>
-      <span className="mt-0.5 min-h-[1.25em] text-sub leading-snug break-words text-muted">{tone === "none" ? "" : small}</span>
+      <span className={`mt-1 text-card leading-snug font-bold break-words ${color}`}>{yes ? big : j.status}</span>
+      <span className="mt-0.5 min-h-[1.25em] text-sub leading-snug break-words text-muted">{[yes ? small : "", staleNote(j)].filter(Boolean).join(" · ")}</span>
     </a>
   );
 }
 
-/** "항목 — 값" 두 칸 줄(왼쪽 회색, 오른쪽 굵게 오른쪽 맞춤). 값이 없으면 옅은 "해당 없음" */
-function Row({ name, value, note }: { name: string; value: ReactNode | null; note?: string }) {
+/** "항목 — 값" 두 칸 줄(왼쪽 회색, 오른쪽 굵게 오른쪽 맞춤) */
+function Row({ name, value, note }: { name: string; value: ReactNode; note?: ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-3 border-b border-line-soft py-1.5 last:border-0">
-      <dt className="shrink-0 text-body text-muted">{name}</dt>
-      <dd className={`min-w-0 text-right text-body break-words ${value ? "font-semibold text-ink" : "text-muted/70"}`}>
-        {value ?? "해당 없음"}
+      {/* 긴 이름(MSDS 법적 규제 항목)은 자르지 않고 줄바꿈. 짧은 이름은 예전처럼 한 줄 */}
+      <dt className="max-w-[62%] min-w-0 shrink-0 text-body break-words text-muted">{name}</dt>
+      <dd className="min-w-0 flex-1 text-right text-body font-semibold break-words text-ink">
+        {value}
         {note && <span className="block text-sub font-normal text-muted">{note}</span>}
       </dd>
     </div>
   );
 }
+
+/** 상태가 있는 줄: 해당이면 값, 아니면 상태 이름 + 까닭 한 줄 */
+function StatusRow({ name, j, value, note }: { name: string; j: Judged; value?: ReactNode; note?: ReactNode }) {
+  const yes = (j.status === "해당" || j.status === "조건부 해당") && value;
+  return (
+    <Row
+      name={name}
+      value={yes ? value : <span className={TONE[j.status] === "check" ? "font-bold text-brand-navy" : "font-normal text-muted"}>{j.status}</span>}
+      note={[yes ? note : j.basis, staleNote(j)].filter(Boolean).map((t, i) => (
+        <span key={i} className="block">
+          {t}
+        </span>
+      ))}
+    />
+  );
+}
+
+/** 저장된 값 그대로의 줄. "해당 없음"은 자료에 그렇게 적힌 것(MSDS 원문 "해당없음"), 자료없음·빈칸은 정보 없음 */
+const plainValue = (v: string) =>
+  isNoData(v) ? <span className="font-normal text-muted">정보 없음</span> : v === NOT_APPLICABLE ? <span className="font-normal text-muted">비해당(자료에 &ldquo;해당없음&rdquo;)</span> : v;
 
 /** 펼침(지금 접힘 동작: details/summary) */
 function More({ label, children }: { label: string; children: ReactNode }) {
@@ -115,7 +150,9 @@ export function ItemDetailView({
   overseasCount,
   strategicLine = null,
   supplyLines = [],
+  failures = [],
 }: {
+  failures?: readonly FailureKey[]; // 지금 이어지는 조회 실패(failure-streak.ts failureStreaks): 값이 없으면 "수집 오류", 있으면 "예전 값"
   supplyLines?: { text: string; ended: boolean }[]; // 84단계: 매점매석 금지 고시(끝난 고시는 "적용 끝남", 지금 적용 중으로 보이지 않게)
   strategicLine?: { text: string; note: string | null } | null; // 82단계: 전략물자 별표(마지막 결과 또는 11/26 수동 값 + 원문 확인)
   d: ItemDetail;
@@ -142,6 +179,10 @@ export function ItemDetailView({
   const imdg = imdgCell(d);
   const hazmat = hazmatCell(d);
   const ghs = ghsView(d.chem);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+  const st = itemStatuses(d, today, failures);
+  const desig = st.designation;
+  const msdsClass = msdsHazard(d.chem);
   const imdgText = imdgLine(d.chem)?.replace(/^해상 운송\(IMDG\):\s*/, "") ?? null;
   const food = foodSpecView(d.chem);
   const msds = d.chem.filter((r) => r.source === "B");
@@ -153,7 +194,6 @@ export function ItemDetailView({
   const customs = [...must, ...byUse, ...d.customs.filter((r) => r.applies !== "항상" && r.applies !== "용도에 따라")];
   const showHs = codes.length > 1;
   // 71단계 보완: 띠 = 국내 덤핑방지관세·관보 공고 + 지정 고시 시행 예정 + 미국 무역위원회 진행 중 사건. 그 밖의 해외 줄은 아래 해외 칸
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
   const { band: bandLines, overseas: overseasLines } = splitLawLines(lawLines, today);
   const band = adLines.length > 0 || adGazette !== null || bandLines.length > 0;
 
@@ -266,21 +306,21 @@ export function ItemDetailView({
 
       {/* 3. 한눈에 칸 5개 */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+        <Glance label="수입할 때 꼭" j={st.must} big={`${must.length}건`} small={firstAndMore(must.map((r) => r.lawName))} href={`#${ANCHOR.customs}`} />
+        <Glance label="용도에 따라" j={st.byUse} big={`${byUse.length}건`} small={byUseNames(d)} href={`#${ANCHOR.customs}`} />
         <Glance
-          label="수입할 때 꼭"
-          tone={must.length ? "must" : "none"}
-          big={`${must.length}건`}
-          small={firstAndMore(must.map((r) => r.lawName))}
-          href={`#${ANCHOR.customs}`}
+          label="유해화학물질"
+          j={desig}
+          big={desig.upcomingOn ? "지정 예정" : desig.status}
+          small={[firstAndMore(kinds), desig.upcomingOn && `${desig.upcomingOn} 시행(아직 효력 없음)`, desig.status === "조건부 해당" && "함량 조건"].filter(Boolean).join(" · ")}
+          href={`#${ANCHOR.hazard}`}
         />
-        <Glance label="용도에 따라" tone={byUse.length ? "byUse" : "none"} big={`${byUse.length}건`} small={byUseNames(d)} href={`#${ANCHOR.customs}`} />
-        <Glance label="유해화학물질" tone={kinds.length ? "must" : "none"} big={firstAndMore(kinds)} small={ghsFirst(d) ?? ""} href={`#${ANCHOR.hazard}`} />
-        <Glance label="해상 운송" tone={imdg ? "must" : "none"} big={imdg?.un ? `UN ${imdg.un}` : "UN 번호 확인 전"} small={imdg ? `${imdg.cls}등급` : ""} href={`#${ANCHOR.hazard}`} />
+        <Glance label="해상 운송" j={st.sea} big={imdg?.un ? `UN ${imdg.un}` : "UN 번호 확인 전"} small={imdg ? `${imdg.cls}등급` : ""} href={`#${ANCHOR.hazard}`} />
         <Glance
           label="소방 위험물"
-          tone={hazmat ? "must" : "none"}
-          big={hazmat?.kind}
-          small={hazmat ? [hazmat.name, hazmat.qty && `지정수량 ${hazmat.qty}`].filter(Boolean).join(" · ") : ""}
+          j={st.fire}
+          big={hazmat?.kind ?? "해당"}
+          small={hazmat ? [hazmat.name, hazmat.qty && `지정수량 ${hazmat.qty}`].filter(Boolean).join(" · ") : st.fire.basis}
           href={`#${ANCHOR.hazard}`}
         />
       </div>
@@ -288,7 +328,7 @@ export function ItemDetailView({
       {/* 4. 수입할 때 필요한 것(세관장확인) */}
       <Box id={ANCHOR.customs} title="수입할 때 필요한 것" right={SOURCE_INFO.customs.label}>
         {customs.length === 0 ? (
-          <p className="text-ink">수입 요건 없음</p>
+          <p className="text-ink">{st.must.basis}</p>
         ) : (
           <>
             {/* 휴대폰 폭: 줄마다 세로로 */}
@@ -387,10 +427,40 @@ export function ItemDetailView({
 
       {/* 5. 위험·유해성 | 안전보건 규제 */}
       <div id={ANCHOR.hazard} className="grid scroll-mt-2 gap-4 lg:grid-cols-2">
-        <Box title="위험·유해성" right={`${SOURCE_INFO.A.short} · ${SOURCE_INFO.C.short} · ${SOURCE_INFO.E.short}`}>
+        <Box
+          title="위험·유해성"
+          right={
+            <span className="inline-flex items-center">
+              상태 뜻
+              <InfoTip label="상태" text={(Object.keys(REG_STATUS_MEANING) as RegStatus[]).map((k) => `${k}: ${REG_STATUS_MEANING[k]}`).join("\n")} />
+            </span>
+          }
+        >
+          <p className="mb-1 text-sub text-muted">제도마다 기준과 담당 기관이 달라 결과가 서로 다를 수 있어요.</p>
           <dl>
-            <Row name="유해화학물질 지정" value={kinds.length ? kinds.join(", ") : null} />
-            <Row name="GHS 분류" value={ghs ? ghs.headline : null} />
+            <StatusRow
+              name="유해화학물질 지정"
+              j={desig}
+              value={
+                <>
+                  {desig.upcomingOn ? `지정 예정(${desig.upcomingOn} 시행)` : desig.status}
+                </>
+              }
+              note={`${desig.upcomingOn ? `지금은 이 지정의 효력이 없습니다. 시행되면 ${desig.status === "해당" ? "해당합니다" : "함량 조건에 따라 달라집니다"}.` : desig.basis} 화학물질관리법 · ${SOURCE_INFO.A.label}`}
+            />
+            {/* 지정마다: 무엇으로·함량 조건·시행일·고시. 우리 제품 적용은 함량 정보가 없어 정하지 않는다(모든 품목 같은 규칙) */}
+            {desig.list.map((g) => (
+              <Row
+                key={g.category}
+                name={g.category}
+                value={g.content ?? "함량 조건 없음"}
+                note={[designationPhaseText(g.effectiveOn, today), g.exception && `예외 ${g.exception}`, g.notice].filter(Boolean).join(" · ")}
+              />
+            ))}
+            {desig.status === "조건부 해당" && (
+              <StatusRow name="우리 제품 적용" j={{ status: "확인 필요", basis: "제품 함량 정보가 없어 정하지 않았습니다. 제품 시험성적서·MSDS 의 함량을 위 조건과 비교해 주세요." }} />
+            )}
+            <StatusRow name="GHS 분류(환경부)" j={st.ghs} value={ghs?.headline} />
             {ghs && (
               <More label={`공식 분류 ${ghs.hazards.length}개`}>
                 <dl>
@@ -400,29 +470,35 @@ export function ItemDetailView({
                 </dl>
               </More>
             )}
-            <Row name="해상 운송(IMDG)" value={imdgText} note={imdg?.un ? `UN ${imdg.un}` : undefined} />
-            <Row name="소방 위험물" value={hazmat ? [hazmat.kind, hazmat.name].filter(Boolean).join(" ") : null} note={hazmat?.qty ? `지정수량 ${hazmat.qty}` : undefined} />
+            <Row name="유해성 분류(MSDS)" value={msdsClass ?? <span className="font-normal text-muted">정보 없음</span>} note={SOURCE_INFO.B.label} />
+            <StatusRow name="해상 운송(IMDG)" j={st.sea} value={imdgText} note={imdg?.un ? `UN ${imdg.un} · ${SOURCE_INFO.E.label}` : SOURCE_INFO.E.label} />
+            <StatusRow
+              name="소방 위험물"
+              j={st.fire}
+              value={hazmat ? [hazmat.kind, hazmat.name].filter(Boolean).join(" ") : "해당"}
+              note={[hazmat?.qty && `지정수량 ${hazmat.qty}`, hazmat ? `위험물안전관리법 · ${SOURCE_INFO.C.label}` : st.fire.basis].filter(Boolean).join(" · ")}
+            />
             {aRest.map((r, i) => (
-              <Row key={i} name={r.category || "-"} value={r.value && r.value !== NOT_APPLICABLE ? r.value : null} note={r.noticeInfo || undefined} />
+              <Row key={i} name={r.category || "-"} value={plainValue(r.value)} note={r.noticeInfo || undefined} />
             ))}
           </dl>
         </Box>
         <Box title="안전보건 규제" right={SOURCE_INFO.B.label}>
           {msds.length === 0 ? (
-            <p className="text-muted">저장된 값 없음</p>
+            <p className="text-muted">정보 없음(받은 값이 없습니다)</p>
           ) : (
             <>
               <dl>
                 {msdsShown.map((r, i) => (
-                  <Row key={i} name={r.category || "-"} value={r.value} note={r.noticeInfo || undefined} />
+                  <Row key={i} name={r.category || "-"} value={plainValue(r.value)} note={r.noticeInfo || undefined} />
                 ))}
               </dl>
-              {msdsShown.length === 0 && <p className="text-body text-muted">해당하는 규제 없음</p>}
+              {msdsShown.length === 0 && <p className="text-body text-muted">모든 항목이 자료에 &ldquo;해당없음&rdquo;으로 적혀 있습니다.</p>}
               {msdsHidden.length > 0 && (
-                <More label={`해당 없는 항목 ${msdsHidden.length}개 보기`}>
+                <More label={`자료에 "해당없음"으로 적힌 항목 ${msdsHidden.length}개 보기`}>
                   <dl>
                     {msdsHidden.map((r, i) => (
-                      <Row key={i} name={r.category || "-"} value={null} />
+                      <Row key={i} name={r.category || "-"} value={plainValue(r.value)} />
                     ))}
                   </dl>
                 </More>

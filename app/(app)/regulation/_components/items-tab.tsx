@@ -7,13 +7,14 @@ import type { ItemDetail } from "../_lib/screen-data";
 import { ItemSelect } from "./item-select";
 import { ItemsGrid } from "./items-grid";
 import { ItemDetailView } from "./item-detail";
-import { hasRisk, importLevel, splitLawLines } from "./item-glance";
+import { riskOf, importLevel, splitLawLines } from "./item-glance";
 import { viewHref } from "./view";
 import { strategicItemLine, type StrategicState } from "../_lib/strategic-view";
 import { supplyItemLines, type SupplyState } from "../_lib/supply-view";
 import type { ViewState } from "./view";
 import { SearchEmpty, SearchResult, SearchRow } from "./search-row";
 import { Marked } from "./marked";
+import type { FailureKey } from "../_lib/failure-streak";
 import { searchTerms } from "../_lib/list-search";
 
 // 현재 적용 규제 탭. 화면만 그린다(자료는 screen-data.ts loadItemDetails, 바꾸지 않음).
@@ -40,7 +41,9 @@ export function ItemsTab({
   overseasCounts = new Map(),
   strategic = null,
   supply = null,
+  failures = [],
 }: {
+  failures?: readonly FailureKey[]; // 지금 이어지는 조회 실패(page.tsx failureStreaks)
   supply?: SupplyState | null; // 매점매석 고시 감시 상태(84단계, supply-state.ts). 없으면 2026-12-09 확인 값
   strategic?: StrategicState | null; // 전략물자 별표 마지막 결과(82단계, strategic-state.ts). 없으면 11/26 수동 값
   overseasCounts?: Map<number, number>; // 품목별 해외 문서 수(최근 90일, 71단계, page.tsx loadOverseasItemCounts)
@@ -140,7 +143,7 @@ export function ItemsTab({
                 {pageItems.map((d) => {
                   const on = selected?.item.no === d.item.no;
                   const imp = importLevel(d);
-                  const risk = hasRisk(d);
+                  const risk = riskOf(d, today, failures);
                   // 상세 "지금 알아둘 것" 띠와 같은 기준(71단계 보완)
                   const ongoing =
                     (adLines.get(d.item.no)?.length ?? 0) > 0 || adGazette.has(d.item.no) || splitLawLines(lawLines.get(d.item.no) ?? [], today).band.length > 0;
@@ -176,7 +179,10 @@ export function ItemsTab({
                             tone={imp ?? "none"}
                             label={imp === "must" ? "수입요건: 수입할 때 꼭 필요한 요건 있음" : imp === "byUse" ? "수입요건: 용도에 따라 필요한 요건만 있음" : "수입요건: 없음"}
                           />
-                          <Dot tone={risk ? "must" : "none"} label={risk ? "위험: 유해화학물질·해상 운송·소방 위험물 중 해당 있음" : "위험: 해당 없음"} />
+                          <Dot
+                            tone={risk === "해당" ? "must" : risk === "비해당" ? "none" : "unknown"}
+                            label={risk === "해당" ? "위험: 유해화학물질(시행 예정 포함)·해상 운송·소방 위험물 중 해당 있음" : risk === "비해당" ? "위험: 모두 비해당" : "위험: 확인하지 못한 항목 있음(정보 없음 등)"}
+                          />
                           <Dot tone={ongoing ? "must" : "none"} label={ongoing ? "반덤핑 등 지금 알아둘 것: 있음" : "반덤핑 등 지금 알아둘 것: 없음"} />
                         </span>
                       </Link>
@@ -197,6 +203,9 @@ export function ItemsTab({
                 <span className="inline-flex items-center gap-1">
                   <Dot tone="none" label="없음" /> 없음
                 </span>
+                <span className="inline-flex items-center gap-1">
+                  <Dot tone="unknown" label="확인 안 됨" /> 확인 안 됨
+                </span>
               </p>
               {/* 쪽 링크는 고른 품목을 빼고(그 쪽 첫 품목이 골라짐) */}
               <Pager view={{ ...view, item: null, itemList: [] }} page={page} pageCount={pageCount} total={details.length} className="" />
@@ -208,6 +217,7 @@ export function ItemsTab({
               <ItemDetailView
                 d={selected}
                 view={view}
+                failures={failures}
                 recent={recentCounts.get(selected.item.no) ?? 0}
                 laws={lawCounts.get(selected.item.no) ?? 0}
                 adLines={adLines.get(selected.item.no) ?? []}
@@ -229,8 +239,8 @@ function SmallTag({ children, className }: { children: React.ReactNode; classNam
   return <span className={`rounded-full px-1.5 py-px text-tag font-semibold ${className}`}>{children}</span>;
 }
 
-/** 목록 줄 오른쪽 작은 점 하나(71단계): 남색 = 해당, 하늘(#367fa1) = 용도에 따라, 회색 = 없음. 마우스를 올리면 글자 안내 */
-function Dot({ tone, label }: { tone: "must" | "byUse" | "none"; label: string }) {
-  const color = tone === "must" ? "bg-brand-navy" : tone === "byUse" ? "bg-[#367fa1]" : "bg-muted/30";
+/** 목록 줄 오른쪽 작은 점 하나(71단계): 남색 = 해당, 하늘(#367fa1) = 용도에 따라, 회색 = 없음, 점선 = 확인하지 못함. 마우스를 올리면 글자 안내 */
+function Dot({ tone, label }: { tone: "must" | "byUse" | "none" | "unknown"; label: string }) {
+  const color = tone === "must" ? "bg-brand-navy" : tone === "byUse" ? "bg-[#367fa1]" : tone === "unknown" ? "border border-dashed border-muted bg-white" : "bg-muted/30";
   return <span title={label} aria-label={label} role="img" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${color}`} />;
 }

@@ -8,7 +8,9 @@ import { Fold } from "./fold";
 import { DetailLinks, DetailSection, DetailSource, DetailTags, DetailTitle, SummaryBoxes } from "./master-detail";
 import { OverseasLicense } from "./site-sources";
 import { dotDate } from "./view";
-import { bodyMentions, isHs6Only } from "../_lib/match-labels";
+import { isHs6Only } from "../_lib/match-labels";
+import { matchEvidence } from "../_lib/match-evidence";
+import { NATURE_NOTE } from "../_lib/overseas-dates";
 import { inAltNotesOf } from "../_lib/overseas-names";
 import { isVisibleRuleOnly, ruleNotesOf } from "../_lib/india-rules";
 import { DRAFT_LABEL, DRAFT_PHARMACOPOEIA_WORD, draftItemWord } from "../_lib/vn-drafts";
@@ -141,11 +143,11 @@ export function EffectiveBadge({ day, today }: { day: string; today: string }) {
 
 /**
  * 목록 날짜 칸(2026-12-05: 날짜 칸 = 정렬 기준 날짜). 앞에 작은 글자로 어떤 날짜인지.
- * 공포일 정렬(pub·pub_old): 공포일(KOTRA 는 "공개", 캐나다·대만 법령 개정 줄은 "개정"). 시행일 정렬(eff·eff_old): 시행일. 없으면 "-".
+ * 문서 날짜 정렬(pub·pub_old): 출처마다 무슨 날인지(overseas-dates.ts: 공포·게재·수정·게시·확인 …). 시행일 정렬(eff·eff_old): 시행일. 없으면 "-".
  */
 export function overseasDate(r: OverseasRow, sort: OverseasSort): { label: string; value: string } {
   if (sort === "eff" || sort === "eff_old") return { label: "시행", value: dotDate(r.effectiveOn) };
-  return { label: r.isKotra ? "공개" : r.dateBasis === "개정일" ? "개정" : r.dateBasis === "게시일" ? "게시" : "공포", value: dotDate(r.publishedOn) };
+  return { label: r.dateInfo.short, value: dotDate(r.publishedOn) };
 }
 
 export function OverseasDetail({
@@ -173,7 +175,7 @@ export function OverseasDetail({
           value: (
             <span className="inline-flex items-center">
               {dotDate(r.publishedOn)}
-              {r.dateNote && <InfoTip label="게시일" text={r.dateNote} />}
+              <InfoTip label={r.dateInfo.name} text={r.dateInfo.note} />
             </span>
           ),
         },
@@ -191,33 +193,39 @@ export function OverseasDetail({
     : null;
   const boxes = draftBoxes
     ? draftBoxes
-    : r.isKotra
-    ? [{ label: "공개", value: dotDate(r.publishedOn) }]
     : [
+        // 영국 정부 안내: 최초 게시일과 최종 수정일을 나눠 보인다. 최초 게시일은 매일 확인이 채운다(overseas-check.ts askFirstPublished)
+        ...(r.source === "uk-govuk" ? [{ label: "최초 게시", value: r.enactedOn ? dotDate(r.enactedOn) : <span className="font-normal text-muted">확인 전</span> }] : []),
         {
-          label: r.dateBasis === "개정일" ? "개정" : "공포",
+          label: r.dateInfo.name,
           value: (
             <span className="inline-flex items-center">
               {dotDate(r.publishedOn)}
-              {r.dateNote && <InfoTip label={r.dateBasis ?? "공포일"} text={r.dateNote} />}
+              <InfoTip label={r.dateInfo.name} text={r.dateInfo.note} />
             </span>
           ),
         },
-        {
-          label: "시행",
-          value: (
-            <span className="inline-flex items-center">
-              {dotDate(r.effectiveOn)}
-              {retro && <span className="ml-1">(소급)</span>}
-              {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
-            </span>
-          ),
-          badge: r.effectiveOn && !retro ? <EffectiveBadge day={r.effectiveOn} today={today} /> : undefined,
-        },
+        // 참고 자료는 시행일이 없다(안내문·동향·조사 진행). 시행일을 아는 줄만 보인다
+        ...(r.dateInfo.nature === "참고 자료" && !r.effectiveOn
+          ? []
+          : [
+              {
+                label: "시행",
+                value: (
+                  <span className="inline-flex items-center">
+                    {r.effectiveOn ? dotDate(r.effectiveOn) : <span className="font-normal text-muted">정보 없음</span>}
+                    {retro && <span className="ml-1">(소급)</span>}
+                    {r.effectiveOn && r.effectiveMulti && <EffectiveMultiInfo source={r.effectiveSource} lang={COUNTRY_LANG[r.country]} />}
+                  </span>
+                ),
+                badge: r.effectiveOn && !retro ? <EffectiveBadge day={r.effectiveOn} today={today} /> : undefined,
+              },
+            ]),
       ];
   const related = r.itemNos.length > 0 ? { all: false, reason: "", items: r.itemNos.map((no) => ({ no, nameKo: nameOf.get(no) ?? "", reason: "" })) } : null;
 
   const links = [{ label: r.isKotra ? "첨부 보고서" : r.source === "in-bis" ? "인도 표준국(BIS) 표 화면" : `${r.siteKo} 원문`, url: r.url }];
+  const evidence = matchEvidence(r);
   // 출처가 준 자료 글이 있는 줄(아래 "자료 내용" 접는 칸의 조건과 같은 출처들)
   const hasSummary = Boolean(r.summary) && (r.isKotra || SUMMARY_SOURCES.includes(r.source));
 
@@ -225,7 +233,13 @@ export function OverseasDetail({
     <article className="text-body text-ink">
       <DetailTags
         kind={r.countryKo}
-        detail={kind ? <span title={r.kindLabel}>{kind}</span> : undefined}
+        detail={
+          <span className="inline-flex items-center">
+            {kind && <span title={r.kindLabel}>{kind} ·&nbsp;</span>}
+            {r.dateInfo.nature}
+            <InfoTip label="문서 성격" text={NATURE_NOTE[r.dateInfo.nature]} />
+          </span>
+        }
         badges={
           r.isNew || r.withdrawnOn ? (
             <>
@@ -336,13 +350,11 @@ export function OverseasDetail({
               .map((n) => (
                 <InfoTip key={n.term} label={n.term} text={n.note} />
               ))}
-            {/* 70단계: 제목에는 없고 본문에서 찾은 품목 이름(EU) */}
-            {bodyMentions(r.matchedTerms).length > 0 && (
-              <p className="basis-full text-sub text-muted">제목에는 없고 본문에서 찾음: {bodyMentions(r.matchedTerms).join(", ")}</p>
-            )}
           </div>
         )}
       </DetailSection>
+      {/* 왜 이 품목에 걸렸는지(2026-12-12): 본문에만 나온 이름은 관련성이 낮을 수 있어 그대로 알린다 */}
+      {evidence.text && <p className="-mt-2 mb-3 text-sub text-muted">{evidence.text}</p>}
       <DetailLinks links={links} />
       {/* 나머지는 모두 접어 둔다(2026-12-12). 자료 글 → 첨부 → 문서 정보(발행 기관·효력 상태·나라별 표·같은 건) */}
       {hasSummary && (
@@ -429,7 +441,7 @@ export function OverseasDetail({
           <p>
             {r.issuer || (r.draft ? "부처 미확인" : r.siteKo)}
             {r.docNumber && <span className="ml-2 text-muted">{r.source === "in-egazette" ? `관보 번호 ${r.docNumber}` : r.docNumber}</span>}
-            {r.enactedOn && <span className="ml-2 text-muted">처음 제정 {dotDate(r.enactedOn)}</span>}
+            {r.enactedOn && r.source !== "uk-govuk" && <span className="ml-2 text-muted">처음 제정 {dotDate(r.enactedOn)}</span>}
           </p>
           {/* 인도 관보(48단계): 관보마다 고정 주소가 없어 원문 링크는 관보 첫 화면 */}
           {r.source === "in-egazette" && r.docNumber && (

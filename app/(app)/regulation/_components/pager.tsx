@@ -46,13 +46,15 @@ export function Pager({
   className?: string; // 왼쪽 표 상자 맨 아래에 붙일 때는 바깥 여백 없이("")
 }) {
   return (
+    // 2026-12-12: 화면 폭이 아니라 이 상자의 폭으로 나눈다. 좁은 목록 상자에서 "전체 N건"이 세로로 꺾이지 않게(좁으면 휴대폰처럼 두 줄)
+    <div className={`${className} @container`}>
     <nav
       aria-label="쪽 넘김"
-      className={`${className} flex flex-col items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-0`}
+      className="flex flex-col items-center gap-2 @md:grid @md:grid-cols-[1fr_auto_1fr] @md:items-center @md:gap-0"
     >
-      <span className="order-2 text-body text-ink tabular-nums sm:order-none sm:justify-self-start">전체 {total}건</span>
+      <span className="order-2 text-body whitespace-nowrap text-ink tabular-nums @md:order-none @md:justify-self-start">전체 {total}건</span>
       {pageCount > 1 ? (
-        <div className={`order-1 sm:order-none ${PAGER_ROW}`}>
+        <div className={`order-1 max-w-full flex-wrap justify-center @md:order-none ${PAGER_ROW}`}>
           <Arrow view={view} page={1} label="첫 쪽" text="«" disabled={page <= 1} />
           <Arrow view={view} page={page - 1} label="이전 쪽" text="‹" disabled={page <= 1} />
           {pageItems(page, pageCount).map((n, i) =>
@@ -74,9 +76,10 @@ export function Pager({
           <Arrow view={view} page={pageCount} label="끝 쪽" text="»" disabled={page >= pageCount} />
         </div>
       ) : (
-        <span className="hidden sm:block" />
+        <span className="hidden @md:block" />
       )}
-      <span className="hidden sm:block" />
+      <span className="hidden @md:block" />
     </nav>
+    </div>
   );
 }

@@ -131,6 +131,8 @@ export function ChangesTab({
       return { label: mfdsLinkLabel(c.field), url: c.key }; // 식약처 공지·공고(77단계)·수입식품정보마루(78단계): 열쇠에 주소
     if (c.source === "law" && isSupplyField(c.field))
       return { label: "고시 원문", url: lawPageUrl("admrul", c.nameKo ?? "") }; // 84단계 새 매점매석 고시·별표 비교
+    // 지정 고시는 행정규칙이라 법령 주소가 아니라 고시 주소로(2026-12-12: "법률 원문"으로 잘못 붙던 것을 고침)
+    if (c.source === "law" && isDesignationField(c.field)) return { label: "고시 원문", url: lawPageUrl("admrul", c.nameKo ?? "") };
     if (c.source === "law" && c.field === "국회 본회의 가결")
       return { label: "의안 원문", url: billPageUrl(c.key) }; // 국회 법률안(30단계)
     if (c.source === "law") {
@@ -167,6 +169,8 @@ export function ChangesTab({
   const itemText = (
     related: LawItems | null | undefined,
     one: number | null,
+    /** 지금 품목 목록에 없는 품목(뺀 추가 품목)의 줄에 저장된 이름 */
+    savedName: string | null = null,
   ): string => {
     if (related?.all) return "모든 품목";
     const nos = related
@@ -175,7 +179,7 @@ export function ChangesTab({
         ? [one]
         : [];
     if (nos.length === 0) return "-";
-    const first = itemByNo.get(nos[0])?.nameKo ?? String(nos[0]);
+    const first = itemByNo.get(nos[0])?.nameKo ?? savedName ?? String(nos[0]);
     return nos.length > 1 ? `${first} 외 ${nos.length - 1}` : first;
   };
   // 품목 칸 두 줄용 전체 이름(2026-12-08, master-detail.tsx MasterRow.itemNames). 모든 품목·하나뿐이면 undefined
@@ -388,7 +392,7 @@ export function ChangesTab({
     return {
       key: String(c.id),
       href: viewHref(view, { sel: String(c.id) }),
-      item: lawRelated ? itemText(relatedFor(c), null) : itemText(null, c.itemNo),
+      item: lawRelated ? itemText(relatedFor(c), null) : itemText(null, c.itemNo, info.isLaw ? null : c.nameKo),
       itemNames: lawRelated ? itemNamesOf(relatedFor(c)) : undefined,
       title: info.name,
       sub: `${info.kind} · ${info.role}`,
@@ -499,8 +503,10 @@ function LawDates({ effectiveOn, promulgatedOn, word, today }: { effectiveOn: st
         <span className="block leading-snug">
           시행 {dotDate(effectiveOn)}
           {dDay > 0 && dDay <= 30 && <b className="ml-1 text-brand-navy">(D-{dDay})</b>}
+          {dDay === 0 && <b className="ml-1 text-brand-navy">(오늘)</b>}
         </span>
       )}
+      {!effectiveOn && <span className="block leading-snug text-muted">시행일 미확인</span>}
       {promulgatedOn && (
         <span className="block text-sub leading-snug text-muted">
           {word} {dotDate(promulgatedOn)}

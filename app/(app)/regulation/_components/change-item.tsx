@@ -15,7 +15,7 @@ import { APPLIES_MEANING } from "../_lib/applicability";
 import { hazmatKind } from "../_lib/hazmat-view";
 import { designationBasisText, isDesignationBasisField, isDesignationField } from "../_lib/designation-view";
 import { StatusBadge } from "./law-group-row";
-import type { LawItems } from "../_lib/change-words";
+import { parseLawVersionText, type LawItems } from "../_lib/change-words";
 import type { ChangeDetail } from "../_lib/detail-actions";
 import { diffLines, isLong } from "../_lib/line-diff";
 import { billProgressParts } from "../_lib/bill-view";
@@ -23,6 +23,7 @@ import { versionPairLabels } from "../_lib/law-in-force";
 import type { ChangeRow } from "../_lib/screen-data";
 import { AppliesBadge } from "./applies-badge";
 import { changeInfo } from "./change-info";
+import { effectiveLabel, hasTransition, judgeDesignationChange, phaseOf } from "../_lib/reg-status";
 import { Fold } from "./fold";
 import { InfoTip } from "./info-tip";
 import { DetailLinks, DetailSection, DetailSource, DetailTags, DetailTitle, SummaryBoxes } from "./master-detail";
@@ -187,6 +188,8 @@ export function ChangeDetailBody({
   ]
     .filter(Boolean)
     .join("\n\n");
+  const phase = phaseOf(c.effectiveOn, today);
+  const effLabel = effectiveLabel(parseLawVersionText(c.afterValue)?.revisionType, c.effectiveOn, today);
   const dateBoxes = info.isBill
     ? [{ label: "의결", value: dotDate(c.revisedOn) }]
     : info.isGazette
@@ -194,12 +197,24 @@ export function ChangeDetailBody({
       : info.isLaw
         ? [
             { label: info.versionWord, value: dotDate(info.promulgatedOn) },
-            { label: "시행", value: dotDate(c.effectiveOn), badge: info.showStatus && info.status ? <StatusBadge s={info.status} /> : undefined },
+            { label: effLabel, value: c.effectiveOn ? dotDate(c.effectiveOn) : <span className="font-normal text-muted">시행일 미확인</span>, badge: phase.kind === "today" ? <TodayBadge /> : info.showStatus && info.status ? <StatusBadge s={info.status} /> : undefined },
           ]
         : [{ label: "적용", value: dotDate(c.revisedOn) }];
+  // 지정 고시 줄: "물질이 규제 물질인지"와 "우리 제품에 적용되는지"를 나눈다(reg-status.ts, 모든 품목 같은 규칙)
+  const judged = desig
+    ? judgeDesignationChange(designationBasisText(c.changeType === "삭제" ? c.beforeValue : c.afterValue), c.effectiveOn, today, c.changeType === "삭제" ? "해제" : c.changeType === "값 변경" ? "기준 변경" : "지정")
+    : null;
   const boxes = [
     ...dateBoxes,
-    {
+    judged ? {
+      label: "우리 제품 적용",
+      value: (
+        <span className="inline-flex items-center">
+          <AppliesBadge applies="확인 필요" />
+          <InfoTip label="우리 제품 적용" text={judged.product.text} />
+        </span>
+      ),
+    } : {
       label: "적용 여부",
       value: (
         <span className="inline-flex items-center">
@@ -244,13 +259,49 @@ export function ChangeDetailBody({
       {pending && <p className="mb-4 text-ink">원문을 불러오는 중…</p>}
       {failed && <p className="mb-4 text-ink">원문을 불러오지 못했습니다.</p>}
 
+      {judged && (
+        <DetailSection title="적용 판단">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-muted">규제 물질</dt>
+            <dd>
+              <b>{judged.substance.status}</b> — {judged.substance.text}
+            </dd>
+            {judged.condition && (
+              <>
+                <dt className="text-muted">조건</dt>
+                <dd>
+                  <b>{judged.condition}</b> <span className="text-muted">(고시 별표 원문. 이 함량 이상 든 혼합물이 해당하는지 등 자세한 조건은 원문 확인)</span>
+                </dd>
+              </>
+            )}
+            <dt className="text-muted">우리 제품</dt>
+            <dd>
+              <b>{judged.product.status}</b> — {judged.product.text}
+            </dd>
+            {detail?.ok && hasTransition(detail.addendum) && (
+              <>
+                <dt className="text-muted">경과조치</dt>
+                <dd>
+                  <b>있음</b> — 이미 다루던 곳은 항목마다 지켜야 할 날이 다릅니다. 아래 부칙 원문을 확인해 주세요.
+                </dd>
+              </>
+            )}
+          </dl>
+        </DetailSection>
+      )}
+      {detail?.ok && detail.addendum !== undefined && (
+        <DetailSection title="시행일·경과조치(고시 부칙 원문)">
+          {detail.addendum ? <p className="whitespace-pre-wrap">{detail.addendum.join("\n")}</p> : <p>부칙을 읽지 못했습니다. 경과조치가 있을 수 있으니 위 고시 원문에서 확인해 주세요.</p>}
+        </DetailSection>
+      )}
+
       {isDesignationBasisField(c.field) ? (
         // 73단계: 유해화학물질 기준(농도) 변경 — 앞 기준 / 새 기준 / 판(번호·발령일·시행일). 시행 전이면 위 날짜 칸에 "시행 예정"
         <DetailSection title="기준 변경">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt className="text-muted">앞 기준</dt>
+            <dt className="text-muted">{phase.kind === "before" ? "현재 적용 기준" : "앞 기준"}</dt>
             <dd>{designationBasisText(c.beforeValue)}</dd>
-            <dt className="text-muted">새 기준</dt>
+            <dt className="text-muted">{phase.kind === "before" ? `${dotDate(c.effectiveOn)}부터` : phase.kind === "unknown" ? "새 기준(시행일 미확인)" : "현재 적용 기준"}</dt>
             <dd className="font-semibold">{designationBasisText(c.afterValue)}</dd>
             <dt className="text-muted">판</dt>
             <dd>{prettyDates((c.afterValue ?? "").match(/· (제[\d-]+호, .*)$/)?.[1] ?? "-")}</dd>
@@ -279,6 +330,21 @@ export function ChangeDetailBody({
         </DetailSection>
       )}
 
+      {/* 시행 전인 개정: 지금 적용되는 판과 앞으로 바뀔 판을 접지 않고 같이 보인다(1.5단계) */}
+      {versions.length > 0 && phase.kind === "before" && detail?.ok && (
+        <DetailSection title="지금 기준과 앞으로 바뀔 기준">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="text-muted">현재 적용</dt>
+            <dd>{detail.inForce ? `${prettyDates(detail.inForce.replace(/^지금 시행 중:\s*/, ""))} (저장된 개정 이력 기준)` : "저장된 이력에서 지금 시행 중인 판을 찾지 못했습니다. 원문에서 확인해 주세요."}</dd>
+            <dt className="text-muted">{effLabel === "폐지 예정" ? effLabel : "바뀔 기준"}</dt>
+            <dd>
+              {info.versionWord} {dotDate(info.promulgatedOn)} · {dotDate(c.effectiveOn)} 시행(D-{phase.dDay}), 아직 효력 없음
+              {(c.effectiveDates?.length ?? 0) > 1 && ` · 일부 조항은 시행일이 다름(${c.effectiveDates.map((d) => dotDate(d)).join(", ")})`}
+            </dd>
+          </dl>
+        </DetailSection>
+      )}
+
       {detail?.ok && (detail.reason || detail.reasonFailed) && (
         <Fold label="제개정 이유">
           <RevisionReason detail={detail} />
@@ -302,6 +368,11 @@ export function ChangeDetailBody({
       {detail?.ok && <DetailSource>출처 {detail.sourceName}</DetailSource>}
     </article>
   );
+}
+
+/** 시행일 당일 배지 */
+function TodayBadge() {
+  return <span className="inline-block rounded-full bg-brand-navy px-2 py-0.5 text-body font-semibold whitespace-nowrap text-white">오늘 시행</span>;
 }
 
 /** 품목마다의 까닭 글((i) 안). 까닭이 하나도 없으면 null */

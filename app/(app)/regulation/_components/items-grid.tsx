@@ -5,6 +5,7 @@ import { LAW_WATCH } from "../_lib/law-watch";
 /** 모든 품목에 공통 적용되는 법(감시 목록의 "공통 적용", 시행령·시행규칙은 법률 이름 하나로) */
 const COMMON_LAWS = [...new Set(LAW_WATCH.filter((w) => w.applies === "공통 적용").map((w) => w.name.replace(/ 시행(령|규칙)$/, "")))];
 import type { ItemDetail } from "../_lib/screen-data";
+import { fireStatus } from "../_lib/reg-status";
 import { GridRow } from "./grid-row";
 import { prettyDates, viewHref } from "./view";
 import type { ViewState } from "./view";
@@ -15,7 +16,7 @@ import type { ViewState } from "./view";
 //   칸 이름은 짧게(아래 SHORT_NAME, 화면 이름표만). 맨 오른쪽 "위험물" 칸: 위험물(소방청) 품명이 '제N류'로 시작하면 "제N류".
 // 제목 "품목별 세관장확인 요건 비교"(2026-12-03). 범례는 표 위 한 줄.
 // 칸 안: 항상 = 채운 남색 동그라미, 확인 필요 = 두꺼운 남색 테두리, 용도에 따라 = 하늘색 테두리,
-//   그 법령 줄이 다른 물질 대상뿐이면 "해당 없음" 글자, 그 법령 줄이 아예 없으면 "–"(요건 없음). 빈칸이 여러 뜻을 갖지 않게(2026-12-03 팀원 피드백).
+//   그 법령 줄이 다른 물질 대상뿐이면 "다른 물질" 글자(2026-12-12, 예전 "해당 없음"), 그 법령 줄이 아예 없으면 "–"(요건 없음). 빈칸이 여러 뜻을 갖지 않게(2026-12-03 팀원 피드백).
 //   공통 적용 법(관세법 등 모든 수입에 적용, law-watch.ts)은 표에 넣지 않고 표 위 한 줄 "모든 품목에 공통 적용: …".
 //   한 품목에 같은 법령 줄이 여러 개면 가장 센 것(항상 > 확인 필요 > 용도에 따라). title "법령 · 서류 · 적용 여부".
 // 줄을 누르면 ?tab=items&item=번호(목록 보기로 그 품목 상세). 첫 칸은 가로 스크롤 때 고정.
@@ -80,7 +81,7 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
           <span className="font-bold">–</span> 요건 없음
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="text-body font-semibold">해당 없음</span> 같은 HS 코드의 다른 물질 대상
+          <span className="text-body font-semibold">다른 물질</span> 같은 HS 코드의 다른 물질 대상(비해당)
         </span>
       </p>
       <div className="overflow-x-auto rounded-card shadow-card border border-line">
@@ -105,6 +106,7 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
               const href = viewHref(view, { itemsView: "list", item: d.item.no });
               const stripe = i % 2 === 1 ? "bg-canvas/60" : "bg-white";
               const hz = d.chem.find((r) => r.source === "C" && r.category === "위험물안전관리법 품명")?.value.match(/^제\d+류/)?.[0];
+              const fire = fireStatus(d.chem);
               return (
                 <GridRow key={d.item.no} href={href} className={`border-t border-line-soft ${stripe} hover:bg-brand-sky-pale`}>
                   <th scope="row" className={`sticky left-0 z-10 px-3 py-2 text-left font-normal ${stripe}`}>
@@ -133,7 +135,7 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
                           </span>
                         ) : otherOnly ? (
                           <span className="text-body font-semibold whitespace-nowrap text-ink" title={`${l} · 같은 HS 코드의 다른 물질 대상`}>
-                            해당 없음
+                            다른 물질
                           </span>
                         ) : (
                           <span className="font-bold text-ink" title={`${l} · 요건 없음`}>
@@ -147,8 +149,9 @@ export function ItemsGrid({ details, view, recentCounts }: { details: ItemDetail
                     {hz ? (
                       <HazmatBox text={hz} />
                     ) : (
-                      <span className="font-bold text-ink" title="위험물 품명 없음">
-                        –<span className="sr-only">없음</span>
+                      <span className={fire.status === "비해당" ? "font-bold text-ink" : "text-body font-semibold whitespace-nowrap text-ink"} title={`${fire.status}: ${fire.basis}`}>
+                        {fire.status === "비해당" ? "–" : fire.status}
+                        <span className="sr-only">{fire.status}</span>
                       </span>
                     )}
                   </td>

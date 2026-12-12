@@ -13,6 +13,7 @@
 // - 첫 실행(상태 없음)은 57종 기억 + 상태만. 올해 이력(--baseline)은 oaout 법규 검색(毒性及關注化學物質管理, 1월부터) + 위 목록 → 기준 등록(알림 없음).
 // - 상태는 실행 기록 note "STATE:" 중 STATE 가 있는 최신 1개(tw-trade loadLatestStateNote). 실패한 날은 상태를 넘기지 않는다.
 
+import { FOUND_DATE } from "./overseas-dates";
 import { timeLimitText } from "../_adapters/overseas/common";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ChaNotice, FoodRiskRow, TwChaAdapter } from "../_adapters/overseas/tw-cha/types";
@@ -85,6 +86,7 @@ export type ChaDocRow = {
   doc_type: string;
   issuer: string;
   published_on: string | null;
+  date_basis?: string | null;
   effective_on: null;
   url: string;
   item_nos: number[];
@@ -201,6 +203,7 @@ export function planTwCha(opts: {
           doc_type: desig ? designationKind(r.title) : TW_CHA_KIND.notice,
           issuer: "環境部",
           published_on: r.date,
+          date_basis: "공고일",
           url: r.url,
           item_nos: m.itemNos,
           matched_terms: [...m.names, ...m.cas.map((c) => `CAS ${c}`), ...(desig && !m.itemNos.length ? [TW_CHA_LABEL.allChem] : [])],
@@ -229,6 +232,7 @@ export function planTwCha(opts: {
           doc_type: TW_CHA_KIND.draft,
           issuer: "環境部",
           published_on: r.date,
+          date_basis: "공고일",
           url: r.url,
           item_nos: m.itemNos,
           matched_terms: [...m.names, ...m.cas.map((c) => `CAS ${c}`), ...(desig && !m.itemNos.length ? [TW_CHA_LABEL.allChem] : [])],
@@ -261,6 +265,7 @@ export function planTwCha(opts: {
           doc_type: desig ? designationKind(r.title, r.kind) : TW_CHA_KIND.notice,
           issuer: "環境部化學物質管理署",
           published_on: r.publishedOn ?? today,
+          date_basis: r.publishedOn ? "발표일" : FOUND_DATE,
           url: r.url,
           item_nos: m.itemNos,
           matched_terms: [...m.names, ...m.cas.map((c) => `CAS ${c}`), ...(desig && !m.itemNos.length ? [TW_CHA_LABEL.allChem] : []), ...(same.length ? [TW_CHA_LABEL.sameCase] : [])],
@@ -319,6 +324,7 @@ export function planTwCha(opts: {
             doc_type: TW_CHA_KIND.foodRisk,
             issuer: "環境部化學物質管理署",
             published_on: today,
+            date_basis: FOUND_DATE,
             url: TW_CHA_FOOD_RISK_PAGE,
             item_nos: [no],
             matched_terms: [what, ...(r ? r.cas.map((c) => `CAS ${c}`) : [])],

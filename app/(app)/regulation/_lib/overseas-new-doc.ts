@@ -28,12 +28,15 @@ export type NewDocContext = { hiddenBis: ReadonlySet<number>; vanbanNos: Readonl
  * 빼는 줄: 화학 전반 줄(58단계) · 인도 BIS 겹침 줄(86단계) · vn-vanban 에 같은 번호가 있는 전자관보 줄(63단계) · 참고 줄(isReferenceDoc: 기준 등록, KOTRA 무관 글 등).
  * 처음 본 날(기간)은 부르는 쪽이 DB 에서 거른다.
  */
-export function isNewOverseasDoc(r: NewDocRow, ctx: NewDocContext): boolean {
+export const isNewOverseasDoc = (r: NewDocRow, ctx: NewDocContext): boolean => overseasDocClass(r, ctx) === "new";
+
+/** new = 알림 대상(카드·메일), reference = 목록에만 보이는 참고, hidden = 목록에도 없음(화학 전반·겹침 줄). 카드의 "참고 N건"도 이것으로 센다(2026-12-12) */
+export function overseasDocClass(r: NewDocRow, ctx: NewDocContext): "new" | "reference" | "hidden" {
   const terms = Array.isArray(r.matched_terms) ? (r.matched_terms as string[]) : null;
-  if (isBroadTerms(terms)) return false;
-  if (ctx.hiddenBis.has(Number(r.id))) return false;
-  if (String(r.source) === "vn-congbao" && ctx.vanbanNos.has(normDocNo(congbaoNo(String(r.doc_type ?? ""))))) return false;
-  return !isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0, terms);
+  if (isBroadTerms(terms)) return "hidden";
+  if (ctx.hiddenBis.has(Number(r.id))) return "hidden";
+  if (String(r.source) === "vn-congbao" && ctx.vanbanNos.has(normDocNo(congbaoNo(String(r.doc_type ?? ""))))) return "hidden";
+  return isReferenceDoc(String(r.source), Array.isArray(r.item_nos) ? r.item_nos.length : 0, terms) ? "reference" : "new";
 }
 
 /**

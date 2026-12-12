@@ -10,7 +10,7 @@ import { isFeedImportField } from "../_lib/feed-view";
 import { isStrategicField } from "../_lib/strategic-view";
 import { LAW_WATCH } from "../_lib/law-watch";
 import { versionStatus } from "../_lib/law-groups";
-import { HISTORY_PREFIX, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
+import { HISTORY_PREFIX, LAW_EFFECTIVE_FIELD, LAW_ENDED_FIELD, SOURCE_INFO, lawWhatText, parseLawVersionText, regulationWhatText } from "../_lib/change-words";
 import type { ChangeRow } from "../_lib/screen-data";
 import { dotDate, prettyDates } from "./view";
 import { hazmatTitle } from "../_lib/hazmat-view";
@@ -96,6 +96,10 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
       ? `${c.field === GAZETTE_AD_FIELD || gzBroad ? "무역위원회·덤핑 공고(관보)" : c.field === GAZETTE_SUPPLY_FIELD ? "매점매석·긴급수급조정 공고(관보)" : "정정 공고(관보)"} · ${c.afterValue ?? ""}`
       : desig
         ? (c.afterValue ?? c.beforeValue ?? "")
+      : c.field === LAW_ENDED_FIELD
+        ? "현행 목록에서 빠짐(폐지 또는 이름 변경, 원문 확인)"
+      : c.field === LAW_EFFECTIVE_FIELD
+        ? `시행일 바뀜(${parseLawVersionText(c.beforeValue)?.effectiveOn ?? "-"} → ${c.effectiveOn ?? "-"})`
       : isLaw && c.changeType === "삭제"
         ? "부과 종료(현행 목록에서 빠짐)"
         : isBill
@@ -106,6 +110,8 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
               ? (c.afterValue ?? "")
               : regulationWhatText(c.field, c.changeType),
   );
+  // 고시는 공포가 아니라 발령(지정 고시·사료·전략물자·매점매석·HS 고시 줄에는 판 글자가 없어 이름으로 정한다)
+  const versionWord = version?.word ?? (role === "고시" ? "발령" : "공포");
   const dateMain = isBill
     ? `의결 ${dotDate(c.revisedOn)}`
     : isGazette
@@ -124,10 +130,10 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     role,
     what,
     promulgatedOn,
-    versionWord: version?.word ?? "공포",
+    versionWord,
     status,
     showStatus: status != null && status.kind !== "inForce" && status.kind !== "unknown",
-    lawDates: isLaw && !isBill && !isGazette && !isMfds ? { effectiveOn: c.effectiveOn, promulgatedOn, word: version?.word ?? "공포" } : null,
+    lawDates: isLaw && !isBill && !isGazette && !isMfds ? { effectiveOn: c.effectiveOn, promulgatedOn, word: versionWord } : null,
     dateMain,
   };
 }

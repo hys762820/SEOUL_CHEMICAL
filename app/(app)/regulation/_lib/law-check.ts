@@ -10,7 +10,7 @@
 //   변경 내역·알림 없이 표의 기준만 고친다(예: 2026-12-01 시행 예정 판까지 보게 바꿨을 때 9~10월 공포 판 5건. 과거 이력에 이미 있음).
 // - 시행일이 여러 개인 판(2026-12-03): 같은 판(일련번호)이 시행일마다 한 줄씩 온다. 매일 목록(nw=2,3)에는 이미 지난 "연혁" 줄이 빠지므로
 //   고른 판의 공포일 하루로 연혁까지(nw=1,2,3) 한 번 더 물어 시행일을 모두 모은다(effective_dates). 여럿이면 원문 기본정보 시행일자를
-//   effective_on(법 전체 시행일)으로 쓴다. 원문을 못 받으면 effective_on 은 표의 지금 값 그대로. 시행일만 바뀌는 것은 변경 내역을 남기지 않는다.
+//   effective_on(법 전체 시행일)으로 쓴다. 원문을 못 받으면 effective_on 은 표의 지금 값 그대로. 시행일만 바뀌면 시행일이 하나뿐인 법률만 변경 내역을 남긴다(2026-12-12).
 // - 조회에 실패했거나 못 찾은 법령은 그 법령만 판단하지 않는다(삭제로 보지 않는다).
 // - 감시 목록에서 빠진 법령은 is_active = false 만 하고 변경 내역은 남기지 않는다.
 
@@ -21,12 +21,15 @@ import { uniqueVersions } from "./law-history";
 import { LAW_WATCH } from "./law-watch";
 import type { LawWatch } from "./law-watch";
 import type { Change } from "./regulation-check";
+import { LAW_EFFECTIVE_FIELD, LAW_ENDED_FIELD } from "./change-words";
 
 export const LAW_TABLE = "regulation_law_versions";
 
 export type LawFetchResult = {
   found: { watch: LawWatch; version: LawVersion }[];
   failures: { name: string; error: string }[]; // 조회 실패 또는 못 찾음
+  /** 2026-12-12: 현행·시행 예정 목록에 없고 연혁만 남은 감시 법령(폐지 또는 이름 변경). last = 마지막 판 */
+  ended?: { watch: LawWatch; last: LawVersion }[];
   queried: number; // 부른 검색 수
   /** 84단계: 검색어별 현행 검색 결과("admrul|매점매석" 등). 키워드 감시(supply-watch.ts)가 같은 검색을 다시 부르지 않게 */
   searched?: Map<string, LawVersion[]>;
@@ -102,6 +105,7 @@ export async function fetchLawVersions(
   }
   const found: LawFetchResult["found"] = [];
   const failures: LawFetchResult["failures"] = [];
+  const ended: NonNullable<LawFetchResult["ended"]> = [];
   const searched = new Map<string, LawVersion[]>();
   let reused = 0;
   let i = 0;
@@ -135,10 +139,29 @@ export async function fetchLawVersions(
       const kept = hit && kind === "law" && reuse ? reuseEffectiveDates(hit, reuse.known.get(`${hit.kind}|${hit.lawKey}`), reuse.fullCheck) : null;
       if (kept) reused += 1;
       if (hit) found.push({ watch: w, version: kind === "law" ? (kept ?? (await withEffectiveDates(adapter, query, hit, delayMs))) : hit });
-      else failures.push({ name: w.name, error: `검색 결과에 "${w.name}" 이(가) 없습니다 (검색어 "${query}", ${rows.length}건)` });
+      else {
+        const last = await endedVersion(adapter, w, today, delayMs);
+        if (last) ended.push({ watch: w, last });
+        else failures.push({ name: w.name, error: `검색 결과에 "${w.name}" 이(가) 없습니다 (검색어 "${query}", ${rows.length}건)` });
+      }
     }
   }
-  return { found, failures, queried: groups.size, searched, reused };
+  return { found, failures, ended, queried: groups.size, searched, reused };
+}
+
+/**
+ * 현행 검색은 성공했는데 감시 법령이 없을 때: 연혁 검색(요청 1번)에 같은 이름 판이 있고 모두 "연혁"이면 폐지(또는 이름 변경)로 본다.
+ * 2026-12-12 확인: 폐지된 법(외국환관리법·염관리법 등)은 현행 검색에서 빠지고 연혁에만 "연혁"으로 남는다.
+ * 현행·시행 예정 판이 하나라도 있거나 연혁도 못 찾으면 null(예전처럼 실패로 남긴다. 짐작하지 않음).
+ */
+async function endedVersion(adapter: LawAdapter, w: LawWatch, today: string, delayMs: number): Promise<LawVersion | null> {
+  try {
+    if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+    const hist = (await adapter.searchHistory(w.kind, w.query, { maxPages: 3 })).filter((r) => r.name === w.name && (!w.lawKey || r.lawKey === w.lawKey));
+    return hist.length > 0 && hist.every((r) => r.status === "연혁") ? latestVersion(hist, w.name, today) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -213,6 +236,10 @@ function versionChanged(old: DbLawRow, v: LawVersion): boolean {
   return old.versionKey !== v.versionKey || old.promulgatedOn !== v.promulgatedOn || old.promulgationNo !== v.promulgationNo;
 }
 
+/** 시행일이 하나뿐인 판인지(시행일 목록을 받았고 그 하나가 법 전체 시행일) */
+const onlyDate = (v: { effectiveOn: string | null; effectiveDates?: string[] | null }): boolean =>
+  v.effectiveOn != null && v.effectiveDates?.length === 1 && v.effectiveDates[0] === v.effectiveOn;
+
 /** 비교 계획. existing은 표의 모든 줄. */
 export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: string): LawPlan {
   const firstRun = existing.length === 0;
@@ -266,7 +293,42 @@ export function planLaws(existing: DbLawRow[], fetched: LawFetchResult, today: s
         revised_on: version.promulgatedOn, // 새 판의 공포(발령)일
         effective_on: version.effectiveOn, // 새 판의 시행일
       });
+    } else if (!firstRun && old.isActive && version.kind === "law" && onlyDate(old) && onlyDate(version) && old.effectiveOn !== version.effectiveOn) {
+      // 2026-12-12: 같은 판인데 시행일이 정정됨. 시행일이 하나뿐인 법령만(여러 개인 판은 날마다 고르는 날이 달라질 수 있어 거짓 알림이 된다)
+      plan.changes.push({
+        source: "law",
+        change_type: "값 변경",
+        item_no: null,
+        name_ko: version.name,
+        key: version.lawKey,
+        field: LAW_EFFECTIVE_FIELD,
+        before_value: versionText(old, today),
+        after_value: versionText(version, today),
+        applies: watch.applies,
+        revised_on: version.promulgatedOn,
+        effective_on: version.effectiveOn,
+      });
     }
+  }
+  // 폐지(또는 이름 변경)된 감시 법령: 켜져 있던 줄만 한 번 알리고 끈다(다음 날 다시 알리지 않음)
+  for (const { watch, last } of fetched.ended ?? []) {
+    const old = byKey.get(`${last.kind}|${last.lawKey}`);
+    if (!old?.isActive) continue;
+    seen.add(`${last.kind}|${last.lawKey}`);
+    plan.deactivate.push(old.id);
+    plan.changes.push({
+      source: "law",
+      change_type: "삭제",
+      item_no: null,
+      name_ko: last.name,
+      key: last.lawKey,
+      field: LAW_ENDED_FIELD,
+      before_value: versionText(old, today),
+      after_value: null,
+      applies: watch.applies,
+      revised_on: null, // 폐지한 날은 이 자료에 없다(원문 확인)
+      effective_on: null,
+    });
   }
   // 감시 목록에서 빠진 법령: 이름으로 목록에 없으면 끈다(조회 실패한 법령은 이름이 목록에 있으니 건드리지 않는다).
   const watchNames = new Set(LAW_WATCH.map((w) => `${w.kind}|${w.name}`));

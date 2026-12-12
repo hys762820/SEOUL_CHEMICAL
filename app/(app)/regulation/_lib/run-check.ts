@@ -34,6 +34,7 @@ import type { AlertOverseasDoc } from "./alert";
 import { getAlertRecipientEmails } from "./recipients";
 import type { AlertFailure } from "./alert";
 import { buildChemBaseline, CHEM_SOURCE_LIST } from "./chem-baseline";
+import { customsAllBlank, guardBlanks } from "./collect-guard";
 import type { ChemBaseline, ChemSource } from "./chem-baseline";
 import { buildCustomsBaseline } from "./customs-baseline";
 import type { CustomsBaseline } from "./customs-baseline";
@@ -607,11 +608,26 @@ async function runCheckBody(opts: RunOptions, rec: CheckRecorder): Promise<RunRe
   }
 
   // ---- 4. 비교 ----
+  // 2026-12-12: 조회는 성공했는데 어제까지 있던 값이 비어 온 것은 삭제·비해당으로 바꾸지 않는다(collect-guard.ts). 지난 값을 지키고 실패로 기록한다
+  const guard = guardBlanks(existingChem, chemFacts, chem.blanks);
+  chemFacts = guard.facts;
+  for (const f of guard.failures) {
+    log(`  비어 옴 ${f.source} ${f.no}. ${f.nameKo}: ${f.error}`);
+    chem.failures.push(f);
+    failedSources.add(f.source);
+  }
+  if (customs.failures.length === 0 && customsAllBlank(existingCustoms, customsFacts)) {
+    const error = "조회는 됐지만 모든 코드의 요건이 비어 있음(지난 값을 그대로 둠)";
+    log(`  비어 옴 세관장확인: ${error}`);
+    customs.failures.push(...[...new Set(existingCustoms.filter((f) => f.isActive).map((f) => f.keyValue))].map((hsCode) => ({ hsCode, items: [], error })));
+    failedSources.add("customs");
+    unseenSources.add("customs");
+  }
   const c1 = check.planTable("regulation_customs_requirements", existingCustoms, customsFacts, unseenSources);
   // 품목을 더한 뒤 처음 받은 식품첨가물 기준은 기준으로만(변경 내역·메일에 넣지 않음)
   const newFoodCas = newFoodItemCas(items, food.lastSuccess);
   const isNewFood = (f: Fact) => f.source === "F" && newFoodCas.has(f.keyValue);
-  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, unseenSources, isNewFood);
+  const c2 = check.planTable("regulation_chem_facts", existingChem, chemFacts, unseenSources, isNewFood, guard.held);
   // 위험물 지정·해제(49단계): 품목의 국내·해상 위험물 여부가 바뀌면 한 줄 더(hazmat-view.ts). 맨 앞에 둔다
   const failedCas = new Set(chem.failures.map((f) => `${f.cas}|${f.source}`));
   const hz = check.hazmatChanges(existingChem, chemFacts, c2.plan, failedCas);
@@ -1801,8 +1817,9 @@ async function runNoticeStep(ctx: {
       log(`  [${l.action}${l.changed.length ? `: ${l.changed.join(", ")}` : ""}] ${l.notice.kind}예고 | ${l.law.name} | ${l.notice.title} | 의견 마감 ${l.notice.endsOn ?? "-"}${l.notice.status ? ` | ${l.notice.status}` : ""}`);
     }
     out.newNotices = plan.lines
-      .filter((l) => l.action === "새로" && l.notice.status !== "취소")
-      .map((l) => ({ kind: l.notice.kind, title: l.notice.title, endsOn: l.notice.endsOn, url: noticePageUrl(l.notice.kind, l.notice.seq), lawName: l.law.name }));
+      .filter((l) => (l.action === "새로" && l.notice.status !== "취소") || l.correction)
+      // 2026-12-12: 이미 알린 예고의 취소·마감일 정정도 메일에(law-notices.ts noticeCorrection)
+      .map((l) => ({ kind: l.notice.kind, title: l.notice.title, endsOn: l.notice.endsOn, url: noticePageUrl(l.notice.kind, l.notice.seq), lawName: l.law.name, ...(l.correction ? { note: l.correction } : {}) }));
     out.note = `걸림 ${plan.lines.length}건 / 새로 ${n("새로")}건 / 고침 ${n("고침")}건`;
     if (canWrite) {
       out.record = true;

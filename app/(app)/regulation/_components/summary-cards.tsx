@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
+import { CARD_BASIS, CARD_BASIS_NOTE, cardHealth, overseasBasis } from "../_lib/card-health";
+import { InfoTip } from "./info-tip";
 import { OneLineTags } from "./one-line-tags";
 import { screenCardCount, type ScreenCardKey } from "../_lib/summary-card-counts";
 import { SCREEN_CARD_LINKS, seoulDay, shortDateTime, viewHref } from "./view";
@@ -51,6 +53,8 @@ export type CardChecks = {
   overseas: string | null; // 해외 마지막 성공 확인(ISO)
   /** 112단계: 마지막 성공 뒤 시작해 끝나지 않은 국내 확인의 시작 시각(ISO). 없으면 null */
   domesticCut?: string | null;
+  /** 가장 최근 실행이 실패한 출처 이름(국내·해외, 2026-12-12). 카드에 "수집 실패 N곳" */
+  failed?: { domestic: string[]; overseas: string[] };
   noticesMissing: boolean; // 입법·행정예고 단계만 실패했거나 기록이 없음 → 법령 변경 카드 아래 한 줄
   today: string; // 서울 YYYY-MM-DD
 };
@@ -153,12 +157,15 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
       {/* 같은 줄의 카드는 높이가 같다(grid 기본 stretch), 폭도 같은 칸 */}
       <div className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {cards.map((c) => {
+        const side = c.key === "overseas" ? "overseas" : "domestic";
+        const at = checks[side];
+        const health = cardHealth({ count: c.count, failed: checks.failed?.[side] ?? [], lastSuccessDay: at ? seoulDay(at) : null, today: checks.today });
         // UI 통일 2단계: 강조 띠는 카드 위쪽 테두리 4px(예전 안쪽 6px 막대). 고른 카드·마우스를 올려도 띠 색은 그대로
         const strip = c.count > 0 ? "border-t-brand-navy hover:border-t-brand-navy" : "border-t-brand-navy/15 hover:border-t-brand-navy/15";
         return (
           <div
             key={c.key}
-            className={`overflow-hidden rounded-card shadow-card border border-t-4 bg-white transition-colors hover:border-brand-navy ${
+            className={`rounded-card shadow-card border border-t-4 bg-white transition-colors hover:border-brand-navy ${
               c.active ? "border-brand-navy ring-2 ring-brand-sky-pale" : "border-line"
             } ${strip}`}
           >
@@ -173,10 +180,20 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
                   {c.title}
                 </span>
                 <span className="shrink-0 text-num leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">
-                  {c.count}
+                  {health.known ? c.count : "–"}
                   <span className="ml-0.5 text-card font-bold tracking-normal">건</span>
                 </span>
               </Link>
+              {/* 무엇을 센 숫자인지(2026-12-12). 수집이 실패했으면 0건이 "없음"이 아닐 수 있다고 알린다 */}
+              <p className="flex items-center text-sub leading-snug text-muted">
+                {c.key === "overseas" ? overseasBasis(c.count, overseas.referenceCount) : CARD_BASIS[c.key]}
+                <InfoTip label={c.title} text={CARD_BASIS_NOTE[c.key]} />
+              </p>
+              {health.warning && (
+                <p className="text-sub leading-snug font-semibold text-brand-navy" title={health.detail || undefined}>
+                  {health.warning}
+                </p>
+              )}
               {/* 입법·행정예고 단계만 실패했거나 기록이 없을 때만(국내 확인과 같은 작업이라 보통은 쓰지 않음) */}
               {c.key === "domestic" && checks.noticesMissing && <p className="text-sub text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
               {(c.tags.length > 0 || c.extra) && (

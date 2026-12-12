@@ -12,6 +12,7 @@ import type { ChemBaseline, ChemSource } from "./chem-baseline";
 import { NO_REQUIREMENT } from "./customs-baseline";
 import { HAZMAT_B_CATEGORY, HAZMAT_FIELD, hazmatStates } from "./hazmat-view";
 import type { CustomsBaseline } from "./customs-baseline";
+import { normText, sameText } from "./collect-guard";
 
 // regulation_changes.source 값. "law"(국가법령정보)는 law-check.ts가 쓴다.
 export type ChangeSource = "customs" | ChemSource | "law";
@@ -214,10 +215,15 @@ export function planTable(
   fresh: Fact[],
   failedSources: Set<ChangeSource>,
   isBaseline: (f: Fact) => boolean = () => false,
+  /** 응답이 비어 와 지난 값을 지키는 줄의 key(collect-guard.ts guardBlanks). 삭제로 보지 않고 확인 시각도 바꾸지 않는다 */
+  held: ReadonlySet<string> = new Set(),
 ): { plan: TablePlan; changes: Change[] } {
   const firstRun = existing.length === 0;
+  // 같은 줄 찾기: 글자가 같은 것 먼저, 없으면 공백·전각 차이만 있는 것(2026-12-12. 이름 표기만 바뀐 날 거짓 추가·삭제가 생기지 않게). 켜진 줄이 먼저
   const byKey = new Map(existing.map((f) => [f.key, f]));
-  const freshKeys = new Set(fresh.map((f) => f.key));
+  const byNorm = new Map([...existing].sort((a, b) => Number(a.isActive) - Number(b.isActive)).map((f) => [normText(f.key), f]));
+  const find = (f: Fact) => byKey.get(f.key) ?? byNorm.get(normText(f.key));
+  const freshKeys = new Set(fresh.map((f) => find(f)?.key ?? f.key));
   const plan: TablePlan = {
     table,
     firstRun,
@@ -249,7 +255,7 @@ export function planTable(
   });
 
   for (const f of fresh) {
-    const old = byKey.get(f.key);
+    const old = find(f);
     if (!old && !msdsSeen && isMsdsE(f)) {
       plan.insert.push(f);
     } else if (!old) {
@@ -259,7 +265,7 @@ export function planTable(
       plan.reactivate.push({ fact: f, dbId: old.dbId });
       if (!isBaseline(f)) changes.push({ ...base(f), change_type: "추가", field: f.label, before_value: null, after_value: summary(f) });
     } else {
-      const diffs = Object.keys(f.compare).filter((k) => (old.compare[k] ?? "") !== f.compare[k]);
+      const diffs = Object.keys(f.compare).filter((k) => !sameText(old.compare[k] ?? "", f.compare[k]));
       if (diffs.length === 0) {
         plan.touch.push(old.dbId);
       } else {
@@ -279,7 +285,7 @@ export function planTable(
 
   const skipped = new Set<ChangeSource>();
   for (const old of existing) {
-    if (!old.isActive || freshKeys.has(old.key)) continue;
+    if (!old.isActive || freshKeys.has(old.key) || held.has(old.key)) continue;
     if (failedSources.has(old.source)) {
       // 조회 실패로 확인하지 못한 줄: 삭제로 보지 않고 그대로 둔다(last_seen_at도 바꾸지 않는다).
       skipped.add(old.source);
@@ -336,7 +342,7 @@ export function hazmatChanges(existing: DbFact[], fresh: Fact[], plan: TablePlan
       // 지정·해제, 또는 53단계: 앞뒤 모두 위험물이고 같은 출처의 종류·등급 값(detail)이 바뀜(국내 품명 / 해상 등급·용기등급)
       const flipped = b[scope].hazmat !== a[scope].hazmat;
       const regraded =
-        b[scope].hazmat && a[scope].hazmat && b[scope].source === a[scope].source && b[scope].detail !== "" && a[scope].detail !== "" && b[scope].detail !== a[scope].detail;
+        b[scope].hazmat && a[scope].hazmat && b[scope].source === a[scope].source && b[scope].detail !== "" && a[scope].detail !== "" && !sameText(b[scope].detail, a[scope].detail);
       if (!flipped && !regraded) continue;
       out.push({
         source: src as ChangeSource,

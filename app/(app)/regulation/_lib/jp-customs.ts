@@ -9,6 +9,7 @@
 //     걸린 회답만 상세 1번(분류 이유·다른 법령). 키 = 등록번호 + 세번.
 // 처음(성공한 실행 기록이 없거나 이력 실행)은 "기준 등록"(알림 없음). e-Gov(jp-egov)에 같은 정령이 최근 7일 안에 새로 잡혔으면 "e-Gov 정령과 같음"(메일·카드 한 번만).
 
+import { FOUND_DATE } from "./overseas-dates";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import { onlyPartialMatch } from "../_adapters/overseas/jp-egov/real";
@@ -113,6 +114,7 @@ export type CustomsDocRow = {
   doc_type: string;
   issuer: string;
   published_on: string | null;
+  date_basis?: string | null;
   effective_on: null;
   url: string;
   item_nos: number[];
@@ -238,6 +240,7 @@ export function planCustoms(opts: {
         doc_type: `${dutyKo(m.measure_name)} ${what}`,
         issuer: "",
         published_on: today,
+        date_basis: FOUND_DATE,
         url: e?.url ?? (status === "조사 중" ? "https://www.customs.go.jp/tokusyu/chosakamotsu_index.htm" : "https://www.customs.go.jp/tokusyu/kazeikamotsu_index.htm"),
         item_nos: hits.map((h) => h.no),
         matched_terms: [...hits.flatMap((h) => h.terms), `${status}`],

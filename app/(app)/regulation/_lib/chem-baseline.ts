@@ -28,6 +28,8 @@ export const GHS_HAZARD_PREFIX = "GHS 분류 > ";
 
 export const NOT_APPLICABLE = "해당 없음"; // 찾았는데 그 분류에 해당하지 않음
 export const NOT_FOUND = "검색 결과 없음"; // 그 CAS가 API에 아예 없음
+/** 원본 칸이 비어 있음(MSDS 가 쓰는 말과 같음). 빈칸을 "해당 없음"으로 바꾸지 않는다(2026-12-12). 화면 판단은 reg-status.ts */
+export const NO_DATA = "자료없음";
 /** E 줄의 UN 번호를 MSDS 에서 가져왔다는 표시(49단계): notice_info "MSDS" 또는 "UN 2693 (MSDS)" */
 export const MSDS_UN_MARK = "MSDS";
 export const MSDS_UN_MARK_PAREN = "(MSDS)";
@@ -68,6 +70,8 @@ export type ChemBaseline = {
   failures: ChemBaselineFailure[];
   summaries: ChemItemSummary[];
   lookupCount: number; // 실제로 부른 API 조회 수(E 는 UN 번호가 있는 품목만)
+  /** 응답은 왔는데 원본 칸이 비어 있던 자리 "CAS|출처|분류"(2026-12-12). 지난 값을 지키는 데만 쓴다(collect-guard.ts) */
+  blanks: Set<string>;
 };
 
 export type ChemAdapters = {
@@ -94,6 +98,7 @@ export async function buildChemBaseline({
   const rows: ChemBaselineRow[] = [];
   const failures: ChemBaselineFailure[] = [];
   const summaries: ChemItemSummary[] = [];
+  const blanks = new Set<string>();
   const total = items.length * CHEM_SOURCE_LIST.length; // 진행 표시용(E 는 건너뛸 수 있다)
   let index = 0;
   let calls = 0;
@@ -121,6 +126,7 @@ export async function buildChemBaseline({
             unFromMsds = true;
           } else {
             rows.push({ ...base, category: "UN 번호", value: NOT_APPLICABLE, noticeInfo: MSDS_UN_MARK });
+            blanks.add(`${item.cas}|E|UN 번호`);
             summary.E = "UN 번호 없음(MSDS)";
             index++;
             continue;
@@ -142,7 +148,7 @@ export async function buildChemBaseline({
       onLookup?.(item, source, index, total);
       index++;
       try {
-        let result: { rows: Omit<ChemBaselineRow, keyof typeof base>[]; summary: string };
+        let result: { rows: Omit<ChemBaselineRow, keyof typeof base>[]; summary: string; blanks?: string[] };
         if (source === "A") {
           const keco = await adapters.A.lookupByCas(item.cas);
           summary.engNames = [...new Set(keco.substances.map((x) => x.nameEng).filter(Boolean))];
@@ -160,6 +166,7 @@ export async function buildChemBaseline({
         } else if (source === "D") result = fromGhs(await adapters.D.lookupByCas(item.cas));
         else result = fromImdg(await adapters.E.lookupByUn(unNo!), unNo!, unFromMsds);
         rows.push(...result.rows.map((r) => ({ ...base, ...r })));
+        for (const c of result.blanks ?? []) blanks.add(`${item.cas}|${source}|${c}`);
         summary[source] = result.summary;
       } catch (e) {
         failures.push({ ...base, error: e instanceof Error ? e.message : String(e) });
@@ -169,7 +176,7 @@ export async function buildChemBaseline({
     summaries.push(summary);
   }
 
-  return { rows, failures, summaries, lookupCount: calls };
+  return { rows, failures, summaries, lookupCount: calls, blanks };
 }
 
 type PartialRow = { category: string; value: string; noticeInfo: string };
@@ -203,9 +210,10 @@ function fromKeco(r: KecoLookup): { rows: PartialRow[]; summary: string } {
 // ---- B: MSDS 15번 법적 규제현황 + 2번 유해성·위험성 분류 ----
 const HAZARD_CLASS_CODE = "B02"; // 2번 중 "유해성·위험성 분류"
 
-function fromMsds(r: MsdsLookup): { rows: PartialRow[]; summary: string } {
+function fromMsds(r: MsdsLookup): { rows: PartialRow[]; summary: string; blanks?: string[] } {
   if (!r.found) return notFound();
   const rows: PartialRow[] = [];
+  const blanks: string[] = [];
   const regulatedLaws: string[] = [];
 
   for (const chem of r.chemicals) {
@@ -221,6 +229,7 @@ function fromMsds(r: MsdsLookup): { rows: PartialRow[]; summary: string } {
       regRows.push({ category: "법적 규제현황", value: NOT_APPLICABLE, noticeInfo: "" });
     }
     rows.push(...regRows);
+    blanks.push(...chem.regulations.filter((it) => it.detail === "").map((it) => categoryPath(it, byCode)));
     for (const it of chem.regulations) {
       if (it.level === 1 && it.detail !== "" && msdsValue(it.detail) !== NOT_APPLICABLE) {
         regulatedLaws.push(shortLaw(it.name));
@@ -230,12 +239,13 @@ function fromMsds(r: MsdsLookup): { rows: PartialRow[]; summary: string } {
     const hazard = chem.hazards.find((it) => it.code === HAZARD_CLASS_CODE);
     rows.push({
       category: "유해성·위험성 분류",
-      value: hazard && hazard.detail ? msdsValue(hazard.detail) : NOT_APPLICABLE,
+      value: hazard && hazard.detail ? msdsValue(hazard.detail) : NO_DATA,
       noticeInfo: "",
     });
+    if (!hazard?.detail) blanks.push("유해성·위험성 분류");
   }
   const laws = unique(regulatedLaws);
-  return { rows, summary: laws.length ? laws.join(", ") : `규제 ${NOT_APPLICABLE}` };
+  return { rows, summary: laws.length ? laws.join(", ") : `규제 ${NOT_APPLICABLE}`, blanks };
 }
 
 function categoryPath(it: MsdsItem, byCode: Map<string, MsdsItem>): string {
@@ -251,7 +261,8 @@ function categoryPath(it: MsdsItem, byCode: Map<string, MsdsItem>): string {
 function msdsValue(detail: string): string {
   const v = detail.split("|").map((x) => x.trim()).filter(Boolean).join(", ");
   // "해당없음", "해당없음(비위험물) (？)"처럼 "해당없음"으로 시작하면 해당 없음으로 본다.
-  return v === "" || v.replace(/\s/g, "").startsWith("해당없음") ? NOT_APPLICABLE : v;
+  if (v === "") return NO_DATA;
+  return v.replace(/\s/g, "").startsWith("해당없음") ? NOT_APPLICABLE : v;
 }
 
 function shortLaw(name: string): string {
@@ -259,18 +270,21 @@ function shortLaw(name: string): string {
 }
 
 // ---- C: 위험물안전관리법 품명, UN 번호 ----
-function fromHazmat(r: HazmatLookup): { rows: PartialRow[]; summary: string } {
+function fromHazmat(r: HazmatLookup): { rows: PartialRow[]; summary: string; blanks?: string[] } {
   if (!r.found || !r.material) return notFound();
   const m = r.material;
   // "비위험물 비위험물"처럼 오면 위험물이 아니다.
   const isHazmat = m.hazardClass !== "" && !m.hazardClass.startsWith("비위험물");
-  const hazardValue = isHazmat ? m.hazardClass : NOT_APPLICABLE;
+  // 품명 칸이 비었으면 위험물인지 모른다("비위험물"이라고 적힌 것과 다름, 2026-12-12)
+  const hazardValue = isHazmat ? m.hazardClass : m.hazardClass === "" ? NO_DATA : NOT_APPLICABLE;
+  // 빈칸인데 "해당 없음"으로 저장한다(예전 줄과 같게 두어야 가짜 변경이 생기지 않음). 화면은 정보 없음으로 본다(reg-status.ts seaStatus)
   const unValue = m.unNo || NOT_APPLICABLE;
   return {
     rows: [
       { category: "위험물안전관리법 품명", value: hazardValue, noticeInfo: "" },
       { category: "UN 번호", value: unValue, noticeInfo: "" },
     ],
+    blanks: [...(m.hazardClass === "" ? ["위험물안전관리법 품명"] : []), ...(m.unNo ? [] : ["UN 번호"])],
     summary: isHazmat ? `${m.hazardClass}${m.unNo ? ` (UN ${m.unNo})` : ""}` : `비위험물${m.unNo ? ` (UN ${m.unNo})` : ""}`,
   };
 }

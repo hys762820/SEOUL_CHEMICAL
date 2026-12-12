@@ -8,6 +8,7 @@
 //   → 해외 규제 목록·"새 해외 문서" 카드. 조회가 실패한 HS6 × 원산지의 줄은 끝남으로 보지 않는다.
 // - 원문 링크: 근거 규정 번호를 CELEX 로 바꾸고(regulationCelex), CELLAR 에 그 번호가 있다고 확인된 것(celex_ok)만 EUR-Lex 링크.
 
+import { FOUND_DATE } from "./overseas-dates";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SITE_BY_SOURCE, SiteStopError, type EuMeasure, type OverseasSiteAdapter, type PoliteClient } from "../_adapters/overseas";
 import { EU_A2M_ORIGINS, ORIGIN_KO, eurLexCelexUrl, measureKo, regulationCelex, shortRate } from "./eu-measures-view";
@@ -198,6 +199,7 @@ export async function compareEuMeasures(
       doc_type: MEASURE_DOC_KIND[kind],
       issuer: "European Commission",
       published_on: publishedOn,
+      date_basis: kind === "변경" || publishedOn === opts.today ? FOUND_DATE : kind === "신설" ? "조치 시작일" : "조치 종료일",
       effective_on: kind === "신설" ? m.startOn : null,
       url: m.celexOk ? eurLexCelexUrl(m.celex) : SITE_BY_SOURCE["eu-a2m"].home,
       item_nos: m.itemNos,

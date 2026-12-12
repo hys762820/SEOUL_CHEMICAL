@@ -7,6 +7,7 @@
 // 첫 실행: 상태만 남기고, 남길 줄 중 연결 화면(HTML)에서 날짜를 읽은 줄만 "기준 등록"(알림 없음). 날짜를 모르는 줄(PDF)은 상태만.
 // 같은 줄은 열쇠(링크 주소)로 한 번만. 지난 상태 = STATE 가 있는 가장 최근 성공 기록(jp-maff.ts latestState 와 같은 규칙).
 
+import { FOUND_DATE } from "./overseas-dates";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import { MhlwStopError } from "../_adapters/overseas/jp-mhlw/real";
@@ -84,6 +85,7 @@ export type MhlwDocRow = {
   doc_type: string;
   issuer: string;
   published_on: string | null;
+  date_basis?: string | null;
   effective_on: null;
   url: string;
   item_nos: number[];
@@ -146,6 +148,7 @@ export function planMhlw(opts: {
       doc_type: kind,
       issuer: "厚生労働省",
       published_on: baseline ? bodyDate : today,
+      date_basis: baseline ? null : FOUND_DATE,
       effective_on: null,
       url: r.url,
       item_nos: c.itemNos,

@@ -5,6 +5,7 @@
 // 첫 실행(상태 없음)은 기준만 저장하고 줄을 만들지 않는다. 비료 고시·통지는 품목 이름이 없어도 남긴다(화학 원료 규격).
 // 관련 품목 = 한국 「비료 공정규격 설정」 표(law-items.ts, 74단계) 품목 + 일본 비료 관련(JP_FERT_EXTRA, CAS 로 연결, 근거 "원문 확인 필요").
 
+import { FOUND_DATE } from "./overseas-dates";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { seoulDaysAgo, timeLimitText } from "../_adapters/overseas/common";
 import type { FertRow, MaffAdapter } from "../_adapters/overseas/jp-maff/types";
@@ -70,6 +71,7 @@ export type MaffDocRow = {
   doc_type: string;
   issuer: string;
   published_on: string | null;
+  date_basis?: string | null;
   effective_on: null;
   url: string;
   item_nos: number[];
@@ -119,6 +121,7 @@ export function planMaff(opts: {
       doc_type: kind,
       issuer: "農林水産省",
       published_on: change === "new" && r.date ? r.date : today,
+      date_basis: change === "new" && r.date ? null : FOUND_DATE,
       effective_on: null,
       url: r.url,
       item_nos: itemNos,

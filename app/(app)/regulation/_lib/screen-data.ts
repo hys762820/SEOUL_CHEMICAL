@@ -114,6 +114,8 @@ export type ItemDetail = {
   codesChanged: boolean; // items.ts 기본값과 다른지
   slots: SlotView[];
   log: SettingLogRow[];
+  /** 출처마다 마지막으로 정상 확인한 시각(그 품목 줄의 last_seen_at 중 가장 늦은 것, 2026-12-12). 조회에 실패한 날은 바뀌지 않는다 */
+  seenBySource: Partial<Record<ChemSource | "customs", string>>;
   lastSeenAt: string | null; // 이 품목 기준 줄(세관장확인·화학물질 출처)을 매일 확인에서 마지막으로 본 시각(last_seen_at 가장 늦은 것)
   customs: { hsCode: string; lawName: string; agencyName: string; documentName: string; startDate: string; applies: Applies }[];
   chem: { source: ChemSource; category: string; value: string; noticeInfo: string }[];
@@ -749,6 +751,12 @@ export async function loadItemDetails(
         ...(customsRes.data ?? []).filter((r) => itemCodes.has(String(r.hs_code))).map((r) => String(r.last_seen_at ?? "")),
         ...chemOfItem.map((r) => r.lastSeenAt),
       ].filter(Boolean);
+      const seenBySource: ItemDetail["seenBySource"] = {};
+      const later = (k: ChemSource | "customs", at: string) => {
+        if (at && (!seenBySource[k] || new Date(at) > new Date(seenBySource[k]!))) seenBySource[k] = at;
+      };
+      for (const r of chemOfItem) later(r.source, r.lastSeenAt);
+      for (const r of customsRes.data ?? []) if (itemCodes.has(String(r.hs_code))) later("customs", String(r.last_seen_at ?? ""));
       const lastSeenAt = seen.length ? seen.reduce((a, b) => (new Date(a) > new Date(b) ? a : b)) : null;
       return {
         item,
@@ -756,6 +764,7 @@ export async function loadItemDetails(
         codesChanged: Boolean(setting?.codeSlots),
         slots,
         log: logs.get(item.no) ?? [],
+        seenBySource,
         lastSeenAt,
         customs,
         chem,

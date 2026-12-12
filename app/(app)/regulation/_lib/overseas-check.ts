@@ -99,6 +99,7 @@ import { UK_HSE_RUN_SOURCE, runHseCheck, type HseRunResult } from "./uk-hse";
 import { createHseReal } from "../_adapters/overseas/uk-hse";
 import { FSANZ_RUN_SOURCE, runFsanzCheck, type FsanzRunResult } from "./au-fsanz";
 import { createFsanzReal } from "../_adapters/overseas/au-fsanz";
+import { FIRST_PUBLISHED_RUN_SOURCE, FIRST_PUBLISHED_SOURCE, fillFirstPublished, firstPublishedNote } from "./first-published";
 import { DRAFT_RUN_SOURCE, DRAFT_TIME_LIMIT_MS, runDraftCheck, type DraftRunResult } from "./vn-drafts";
 import { createDraftReal } from "../_adapters/overseas/vn-chinhphu";
 
@@ -254,6 +255,10 @@ export type OverseasRunOptions = {
 
 /** 106단계: 해외 확인 전체 270초 상한(예약 경로 maxDuration 300초 안에서 기록·응답할 여유 30초) */
 export const OVERSEAS_TIME_LIMIT_MS = 270_000;
+/** 비교·저장 단계에서 사이트 하나가 시행일·본문을 더 묻는 시간 상한(2026-12-12) */
+const SAVE_PHASE_LIMIT_MS = 30_000;
+/** 최초 게시일 채우기를 시작해도 되는 마지막 시각(실행 시작부터). 넘으면 오늘은 건너뛴다(번역·전체 상한에 자리를 남김) */
+const FIRST_PUBLISHED_START_LIMIT_MS = 220_000;
 /** 시간 부족으로 건너뛴 사이트·번역의 실행 기록 글자 */
 export const OVERSEAS_TIME_SKIP_NOTE = "시간 부족, 다음 날 이어서";
 
@@ -1791,7 +1796,11 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
         } else if (run.adapter.fetchMeasures) {
           // EU 수입 조치 조회가 통째로 실패(갱신 시각부터 실패·사이트가 막음): 비교하지 않는다(실패는 실행 기록에 남는다)
         } else if (run.laws) await compareLaws(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt });
-        else await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt, firstSearch, partialItems });
+        else {
+          // 2026-12-12: 사이트 수집 상한은 수집 시작부터 재므로, 다른 사이트를 기다린 뒤 여기서 묻는 시행일·본문이 늘 시간 초과가 될 수 있었다. 이 단계만의 시간을 새로 준다
+          if (timeLimit != null) run.client.startPhase(Math.min(SAVE_PHASE_LIMIT_MS, timeLimit - (Date.now() - t0)));
+          await compareAndSave(db, run, { dryRun: opts.dryRun, loadHistory, since, seenAt, firstSearch, partialItems });
+        }
       } catch (e) {
         run.errors.push(`DB: ${errText(e)}`);
       }
@@ -1899,6 +1908,28 @@ export async function runOverseasCheck(opts: OverseasRunOptions): Promise<Overse
     else log(`표 ${OVERSEAS_TABLE} 에 저장하고 collection_runs 에 ${runs.filter((r) => !r.skippedReason).length}줄 기록했습니다.`);
   } else {
     log("DB 없이 실행했습니다(비교·저장 없음).");
+  }
+  // 최초 게시일 채우기(2026-12-12, first-published.ts): 모든 사이트의 비교·저장 뒤. 실패해도 해외 확인 결과에는 영향이 없다
+  if (db && !opts.sample && !opts.itemNos?.length && !loadHistory && sites.some((x) => x.source === FIRST_PUBLISHED_SOURCE)) {
+    const ukRun = runs.find((x) => x.site.source === FIRST_PUBLISHED_SOURCE);
+    const fpStart = new Date();
+    if (ukRun?.client.stopped || Date.now() - t0 > FIRST_PUBLISHED_START_LIMIT_MS) {
+      log("최초 게시일 채우기: 오늘은 건너뜀(사이트가 막았거나 시간이 모자람)");
+    } else {
+      let fpError: string | undefined;
+      let fpNote = "";
+      let filled = 0;
+      try {
+        const r = await fillFirstPublished({ db, table: OVERSEAS_TABLE, adapter: getOverseasAdapter(FIRST_PUBLISHED_SOURCE, false), today, dryRun: opts.dryRun });
+        fpNote = firstPublishedNote(r);
+        filled = r.filled;
+        fpError = [...r.failed, ...(r.stopped ? [r.stopped] : [])].join("\n").slice(0, 2000) || undefined;
+      } catch (e) {
+        fpError = errText(e);
+      }
+      log(`최초 게시일 채우기: ${fpNote || "실패"}${fpError ? ` / ${fpError.split("\n")[0]}` : ""}`);
+      if (!opts.dryRun) await recordCollectionRun({ source: FIRST_PUBLISHED_RUN_SOURCE, startedAt: fpStart, success: !fpError, error: fpError, itemCount: filled, note: fpNote }).catch((e) => log(errText(e)));
+    }
   }
   // 끝으로 제목 번역: 번역이 빈 문서(새 문서, 지난번 실패)만, 하루 상한 안에서(overseas-translate.ts).
   // 시험 실행(--item 등으로 품목·사이트를 줄인 실행)·dry-run·올해 이력 불러오기에서는 하지 않는다(이력은 --translate-titles --limit 로 따로).

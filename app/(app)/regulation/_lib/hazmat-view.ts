@@ -82,14 +82,15 @@ function imdgKindName(v: string): string {
 
 const NA = "해당 없음";
 const NF = "검색 결과 없음";
+const ND = "자료없음"; // 원본 칸이 빔(chem-baseline.ts NO_DATA): 모름
 
 /** 한 CAS 의 줄들(source·category·value)로 국내·해상 위험물 판단 */
 export function hazmatStates(rows: readonly { source: string; category: string; value: string; notice_info?: string }[]): Record<HazmatScope, HazmatState> {
   const c = rows.filter((r) => r.source === "C");
   const e = rows.filter((r) => r.source === "E");
-  const cName = c.find((r) => r.category === "위험물안전관리법 품명");
+  const cName = c.find((r) => r.category === "위험물안전관리법 품명" && r.value !== ND);
   const cUn = c.find((r) => r.category === "UN 번호");
-  const bLaw = rows.find((r) => r.source === "B" && r.category === HAZMAT_B_CATEGORY);
+  const bLaw = rows.find((r) => r.source === "B" && r.category === HAZMAT_B_CATEGORY && r.value !== ND);
   const unknown = (source: string): HazmatState => ({ known: false, hazmat: false, text: "", source, detail: "" });
   const none = (source: string): HazmatState => ({ known: true, hazmat: false, text: HAZMAT_NONE, source, detail: "" });
 

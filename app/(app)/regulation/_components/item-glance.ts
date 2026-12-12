@@ -2,10 +2,11 @@
 // 값은 모두 이미 읽은 ItemDetail(세관장확인 customs, 화학물질 줄 chem)에서 꺼낸다. 새 값을 만들지 않는다.
 // - 출처: 화학물질 정보(한국환경공단, chem source A) · MSDS(B) · 위험물(소방청, C) · 유독물 GHS(D) · 해상 위험물(E) · 식품첨가물공전(F).
 
-import { ghsView } from "../_lib/chem-extra-view";
+import { CHEM_SOURCE_LIST, type ChemSource } from "../_lib/chem-baseline";
+import { SOURCE_INFO } from "../_lib/change-words";
+import type { FailureKey } from "../_lib/failure-streak";
+import { byUseStatus, designationStatus, designationsOf, fireStatus, ghsStatus, importStatus, riskOverall, seaStatus, type Judged } from "../_lib/reg-status";
 import type { ItemDetail } from "../_lib/screen-data";
-
-type Chem = ItemDetail["chem"][number];
 
 /** 채도를 낮춘 하늘색(용도에 따라). 공용 색 표(globals.css)에는 없어 값으로 쓴다 */
 export const USE_SKY = "#367fa1";
@@ -43,33 +44,19 @@ export function firstAndMore(list: readonly string[]): string {
   return u.length === 0 ? "" : u.length === 1 ? u[0] : `${u[0]} 외 ${u.length - 1}`;
 }
 
-const isYes = (v: string) => /^해당(?!\s*없음)/.test(v);
-const aRow = (d: ItemDetail, cat: string): Chem | undefined => d.chem.find((r) => r.source === "A" && r.category === cat);
-
-/** 유해화학물질 지정 줄로 쓰는 화학물질 정보(A) 항목 */
-const HAZ_CATEGORIES = ["유독물질", "사고대비물질", "인체등유해성물질", "제한물질", "금지물질", "허가물질"] as const;
-
 /**
  * 유해화학물질 지정 종류(화학물질 정보 A 의 "해당" 줄). 인체등유해성물질은 함량 글자("인체급성유해성 : 5%, 생태유해성 : 2.5%")의
  * 유해성 이름에 "물질"을 붙여 쓴다(인체급성유해성물질·생태유해성물질). 그 글자가 없으면 항목 이름 그대로.
  */
 export function hazKinds(d: ItemDetail): string[] {
   const out: string[] = [];
-  for (const cat of HAZ_CATEGORIES) {
-    const r = aRow(d, cat);
-    if (!r || !isYes(r.value)) continue;
-    if (cat === "인체등유해성물질") {
-      const kinds = [...(r.value.match(/함량\s+(.+?)(?:\s+·|$)/)?.[1] ?? "").matchAll(/([가-힣]+유해성)\s*:/g)].map((m) => `${m[1]}물질`);
-      out.push(...(kinds.length ? kinds : [cat]));
-    } else out.push(cat);
+  for (const g of designationsOf(d.chem)) {
+    if (g.category === "인체등유해성물질") {
+      const kinds = [...(g.content ?? "").matchAll(/([가-힣]+유해성)\s*:/g)].map((m) => `${m[1]}물질`);
+      out.push(...(kinds.length ? kinds : [g.category]));
+    } else out.push(g.category);
   }
   return [...new Set(out)];
-}
-
-/** GHS 분류 첫 줄 "피부 부식성/자극성 구분 1A (H314)". 분류가 없으면 null */
-export function ghsFirst(d: ItemDetail): string | null {
-  const g = ghsView(d.chem);
-  return g?.hazards[0] ? `${g.hazards[0][0]} ${g.hazards[0][1]}` : null;
 }
 
 /** 해상 운송: UN 번호와 IMDG 등급(해상 위험물 E). 등급이 없으면 null */
@@ -94,9 +81,50 @@ export function hazmatCell(d: ItemDetail): { kind: string; name: string; qty: st
   return { kind: m[1], name: m[2].trim(), qty };
 }
 
-/** 위험 점: 유해화학물질·해상 운송·소방 위험물 중 하나라도 */
-export function hasRisk(d: ItemDetail): boolean {
-  return hazKinds(d).length > 0 || imdgCell(d) !== null || hazmatCell(d) !== null;
+/** 품목 하나의 규제 상태(reg-status.ts 6가지). failures = 지금 이어지는 조회 실패(failure-streak.ts failureStreaks) */
+export function itemStatuses(d: ItemDetail, today: string, failures: readonly FailureKey[] = []) {
+  const failed = failedSourcesOf(d, failures);
+  const codes = d.slots.filter((s) => s.enabled).map((s) => s.code);
+  const customsFailed = failures.some((f) => f.label === SOURCE_INFO.customs.label && (f.key === "" || codes.includes(f.key)));
+  const collected = customsCollected(d);
+  /** 예전 값이면 마지막으로 정상 확인한 시각을 붙인다 */
+  const at = <T extends Judged>(j: T, s: ChemSource | "customs"): T => (j.stale ? { ...j, checkedAt: d.seenBySource[s] ?? null } : j);
+  return {
+    must: at(importStatus(d.customs, customsFailed, collected), "customs"),
+    byUse: at(byUseStatus(d.customs, customsFailed, collected), "customs"),
+    designation: at(designationStatus(d.chem, today, failed), "A"),
+    ghs: at(ghsStatus(d.chem, failed), "D"),
+    sea: at(seaStatus(d.chem, failed), "E"),
+    fire: at(fireStatus(d.chem, failed), "C"),
+  };
+}
+
+/**
+ * 지금 HS 코드로 세관장확인을 조회한 적이 있는지. 요건이 없는 코드는 표에 줄이 없어 줄 수로는 모른다:
+ * 화학물질 줄이 하나도 없으면(새 품목) 아직, HS 코드를 바꾼 시각이 이 품목의 마지막 정상 확인보다 뒤면 아직.
+ */
+export function customsCollected(d: Pick<ItemDetail, "chem" | "log" | "lastSeenAt">): boolean {
+  if (d.chem.length === 0 || !d.lastSeenAt) return false;
+  const changed = d.log.filter((l) => /^코드 (변경|켜기)$|^원래대로$/.test(l.action)).map((l) => Date.parse(l.changedAt));
+  return changed.every((t) => t <= Date.parse(d.lastSeenAt!));
+}
+
+/** 이 품목(CAS)의 조회가 지금 실패하고 있는 화학물질 출처. 열쇠가 빈 실패는 출처 전체 */
+function failedSourcesOf(d: ItemDetail, failures: readonly FailureKey[]): Set<ChemSource> {
+  const out = new Set<ChemSource>();
+  for (const f of failures) {
+    if (f.key !== "" && f.key !== d.item.cas) continue;
+    const one = CHEM_SOURCE_LIST.find((s) => SOURCE_INFO[s].label === f.label);
+    if (one) out.add(one);
+    else if (f.label.startsWith("화학물질 출처")) for (const s of CHEM_SOURCE_LIST) out.add(s);
+  }
+  return out;
+}
+
+/** 위험 점: 유해화학물질·해상 운송·소방 위험물. 하나라도 해당하면 해당, 모두 비해당일 때만 비해당 */
+export function riskOf(d: ItemDetail, today: string, failures: readonly FailureKey[] = []) {
+  const s = itemStatuses(d, today, failures);
+  return riskOverall([s.designation, s.sea, s.fire]);
 }
 
 /** 수입 요건 점: 항상 있으면 "must", 용도에 따라만 있으면 "byUse", 없으면 null */

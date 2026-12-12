@@ -8,6 +8,7 @@
 //   처음(표에 줄이 없을 때)은 기준 저장만(문서 줄 없음). 파일에서 사라지거나 품목이 빠진 줄은 끈다(문서 줄 없음).
 // - 담당자·참가자 칸은 어댑터가 읽을 때 버린다. 상무부 명령 날짜는 "부과 중" 판단에 쓰지 않는다(orders_summary 참고 글자만).
 
+import { FOUND_DATE } from "./overseas-dates";
 import { BROAD_LABEL, broadKeepItcChemical } from "./chem-broad";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { SiteStopError, type ItcCase, type OverseasSiteAdapter, type PoliteClient } from "../_adapters/overseas";
@@ -200,6 +201,7 @@ export async function compareItc(
       doc_type: ITC_DOC_KIND[kind],
       issuer: ITC_ISSUER,
       published_on: publishedOn,
+      date_basis: kind === "새조사" && publishedOn !== opts.today ? "조사 시작일" : FOUND_DATE,
       effective_on: null,
       url: itcCaseUrl(c.caseId, c.investigationId),
       item_nos: c.itemNos,
