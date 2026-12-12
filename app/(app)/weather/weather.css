@@ -936,15 +936,13 @@ section>.card.setm .set-body{min-height:0}
 /* 강설 예보 지도: 좌우 회색 여백 상자를 없애고 지도만 보이게 (흰 카드 위에 바로) */
 .wx-main .km-map{background:none;border-radius:0}
 /* 기상 알림 탭 공용 페이지 넘기기 (A안: 이전·다음 큰 버튼 + 가운데 2 / 6) */
-.wpager{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin:14px auto 0;max-width:640px}
-.wp-btn{height:40px;border:1px solid var(--line);border-radius:11px;background:#fff;font-weight:700;font-size:var(--text-body);color:var(--ink2);cursor:pointer;transition:background .12s}
-.wp-btn:hover:not(:disabled){background:var(--line2)}
-.wp-btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
-.wp-btn.pri:hover:not(:disabled){background:#22324A}
-.wp-btn:disabled{opacity:.4;cursor:default}
-.wp-mid{font-size:var(--text-body);color:var(--muted);font-weight:600;min-width:72px;text-align:center}
-.wp-mid b{color:var(--ink);font-size:var(--text-card)}
-.wpager.dw-pager{max-width:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+/* 쪽 넘김(UI 통일 7단계, 팀 합의): 모든 메뉴와 같은 « ‹ 1 2 3 … 8 › ». 정사각 32px, 지금 쪽만 남색, 못 누를 땐 옅게(lib/shared/pager 와 같은 값) */
+.wpg{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:14px}
+.wpg-b{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex:none;border-radius:6px;font-size:var(--text-body);font-weight:600;font-variant-numeric:tabular-nums;color:var(--color-ink)}
+button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
+.wpg-b.on{background:var(--color-brand-navy);color:#fff}
+.wpg-b:disabled{opacity:.3;cursor:default}
+.wpg.dw-pager{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 /* 팩스·문자·알림톡·메일 미리보기 글꼴 = 팀 공통 글꼴(app/globals.css --font-pretendard: Pretendard → 맑은 고딕) */
 :is(.fax,.phone,.talk,.mailwin),:is(.fax,.phone,.talk,.mailwin) *{font-family:var(--font-pretendard,Pretendard,"Malgun Gothic","맑은 고딕",system-ui,sans-serif)}
 /* 내부 알림 표: 확인 배지 위아래 여백을 줄여 줄 높이를 거래처 목록(48px)과 같게 */
@@ -965,7 +963,7 @@ section>.card.setm .set-body{min-height:0}
 .ce-wide{grid-column:1/-1}
 /* 수신처 보기: 한 페이지 5줄이 창 안에 딱 맞게 아래 여백·페이지 버튼 위 여백을 줄임 (경기 기준, 모든 지역 같음) */
 .dw-body{padding-bottom:10px}
-.wpager.dw-pager{margin-top:8px;padding-top:10px}
+.wpg.dw-pager{margin-top:8px;padding-top:10px}
 /* 지역별 강설 예보(7) · 묶음 발송(5) 카드: 위쪽 지도·미리보기 카드와 같은 열·같은 제목 높이 (card-h 여백 그대로) */
 .bd-card{display:flex;flex-direction:column}
 .bd-card>.bundle{border:0;border-radius:0;background:none;padding:0 20px 20px;flex:1;min-height:0}

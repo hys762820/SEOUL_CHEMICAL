@@ -23,6 +23,7 @@ import { matchLocks, type LinkLite } from "./send-progress";
 import {
   applyLeg,
   claimLeg,
+  sendNext,
   hasEffects,
   kstDate,
   newEffects,
@@ -34,6 +35,9 @@ import {
   type LinkRoute,
   type LinkStop,
   type MsgKind,
+  LATE_MSG_DEFAULT_MIN,
+  LATE_MSG_MAX_MIN,
+  LATE_MSG_MIN_MIN,
 } from "./driver-core";
 import { driverView, finishedRoute, last4, maskPhone, routeChanges, stopKeyOf, type HistoryRoute, type HistoryStop, type LoadPlace, type NewLinkInput, type OfficeAlert, type OfficeLinkView, type OfficeMessage, type OfficeState, type RouteSnapshot, officeView } from "./driver-view";
 
@@ -74,11 +78,12 @@ type StatusRow = {
   last_eta: string | null;
   late_alerted: boolean;
   unload_expected: number | null;
-  sent: Partial<Record<MsgKind, number>> | null;
+  /** 보낸 문자 종류 → 보낸 때. told = 고객에게 마지막으로 알려 준 도착 예정 (지연 안내 기준, 표를 안 바꾸려고 여기 같이 둠) */
+  sent: (Partial<Record<MsgKind, number>> & { told?: number }) | null;
   no_photo_reason?: string | null;
 };
 
-export type Loaded = { link: LinkRow; route: LinkRoute; samples: Record<string, number[]> };
+export type Loaded = { link: LinkRow; route: LinkRoute; samples: Record<string, number[]>; lateMsgMin: number };
 
 const ms = (v: string | null) => (v ? Date.parse(v) : null);
 const iso = (v: number | null) => (v == null ? null : new Date(v).toISOString());
@@ -91,16 +96,25 @@ function must<T>(res: { data: T | null; error: { message: string } | null }, wha
 /** 문자 머리 회사 이름·대표번호 (환경 변수, 없으면 기본값) */
 export const company = () => ({
   name: process.env.COMPANY_NAME?.trim() || "서울케미칼",
-  tel: process.env.COMPANY_TEL?.trim() || "(대표번호 미정)",
+  // 없으면 빈 글자: 고객 문자에서 '문의 ...'를 뺀다
+  tel: process.env.COMPANY_TEL?.trim() || "",
 });
 
-const makeCtx = (now: number, samples: Record<string, number[]>): Ctx => ({
+const makeCtx = (now: number, samples: Record<string, number[]>, lateMsgMin?: number): Ctx => ({
   now,
   samples,
+  lateMsgMin,
   companyName: company().name,
   companyTel: company().tel,
   fx: newEffects(),
 });
+
+/** 저장된 sent 에서 told 를 뺀 문자 종류만 */
+const sentOf = (v: StatusRow["sent"] | undefined): Partial<Record<MsgKind, number>> => {
+  const { told: _told, ...rest } = v ?? {};
+  void _told;
+  return rest;
+};
 
 function toRoute(link: LinkRow, rows: StatusRow[], photos?: Map<string, number>): LinkRoute {
   const bySeq = new Map(rows.map((r) => [r.seq, r]));
@@ -133,7 +147,8 @@ function toRoute(link: LinkRow, rows: StatusRow[], photos?: Map<string, number>)
       lastEta: ms(r?.last_eta ?? null),
       lateAlerted: r?.late_alerted ?? false,
       unloadExpected: r?.unload_expected ?? null,
-      sent: r?.sent ?? {},
+      sent: sentOf(r?.sent),
+      told: r?.sent?.told ?? null,
       noPhotoReason: r?.no_photo_reason ?? null,
       photos: photos?.get(`${link.token}|${s.seq}`) ?? 0,
     };
@@ -178,7 +193,7 @@ const statusRow = (token: string, s: LinkStop): StatusRow => ({
   last_eta: iso(s.lastEta),
   late_alerted: s.lateAlerted,
   unload_expected: s.unloadExpected,
-  sent: s.sent,
+  sent: s.told != null ? { ...s.sent, told: s.told } : s.sent,
   no_photo_reason: s.noPhotoReason ?? null,
 });
 
@@ -212,7 +227,8 @@ async function loadMany(db: Db, links: LinkRow[]): Promise<Loaded[]> {
   const rows = must<StatusRow[]>(await db.from("quote_delivery_stop_status").select("*").in("token", links.map((l) => l.token)), "진행 읽기");
   const samples = await loadSamples(db, links.flatMap((l) => l.route.stops));
   const photos = await photoCounts(links.map((l) => l.token)).catch(() => new Map<string, number>());
-  return links.map((link) => ({ link, route: toRoute(link, rows.filter((r) => r.token === link.token), photos), samples: structuredClone(samples) }));
+  const lateMsgMin = await readLateMsgMin(db).catch(() => LATE_MSG_DEFAULT_MIN);
+  return links.map((link) => ({ link, route: toRoute(link, rows.filter((r) => r.token === link.token), photos), samples: structuredClone(samples), lateMsgMin }));
 }
 
 export async function loadLink(token: string): Promise<Loaded | null> {
@@ -374,6 +390,26 @@ export async function setKeepMonths(months: number, by: string): Promise<void> {
   must(await db.from("quote_delivery_settings").upsert({ key: "history_keep_months", value: String(months), updated_at: new Date().toISOString(), updated_by: by }), "설정 저장");
 }
 
+// ── 지연 안내 기준 (분, 설정 late_msg_min) ──
+
+const LATE_KEY = "late_msg_min";
+
+async function readLateMsgMin(db: Db): Promise<number> {
+  const rows = must<{ value: string }[]>(await db.from("quote_delivery_settings").select("value").eq("key", LATE_KEY), "설정 읽기");
+  const n = Number(rows[0]?.value);
+  return Number.isInteger(n) && n >= LATE_MSG_MIN_MIN && n <= LATE_MSG_MAX_MIN ? n : LATE_MSG_DEFAULT_MIN;
+}
+
+/** 지연 안내 기준 읽기 (없으면 30분) */
+export const lateMsgSetting = () => readLateMsgMin(createSupabaseAdminClient());
+
+/** 지연 안내 기준 바꾸기 (분) */
+export async function setLateMsgMin(min: number, by: string): Promise<void> {
+  if (!(Number.isInteger(min) && min >= LATE_MSG_MIN_MIN && min <= LATE_MSG_MAX_MIN)) throw new Error(`지연 안내 기준은 ${LATE_MSG_MIN_MIN}~${LATE_MSG_MAX_MIN}분으로 넣어 주세요`);
+  const db = createSupabaseAdminClient();
+  must(await db.from("quote_delivery_settings").upsert({ key: LATE_KEY, value: String(min), updated_at: new Date().toISOString(), updated_by: by }), "설정 저장");
+}
+
 // ── 저장 ──
 
 /** 버전이 그대로일 때만 저장 (다른 요청과 겹치면 false) */
@@ -419,7 +455,7 @@ async function save(db: Db, l: Loaded, fx: Effects): Promise<boolean> {
       await insertMessage(db, { at: m.at, token: link.token, seq: m.seq, kind: m.kind, toLabel, text: m.text, sent: { channel: "mock", ok: false, result: "수신거부한 번호라 안 보냄" } });
       continue;
     }
-    const text = opt ? `${m.text}\n\n담당자가 아니시거나 그만 받으시려면:\n${optoutUrl(opt.code)}` : m.text;
+    const text = opt ? `${m.text}\n\n담당자가 아니거나 그만 받으려면:\n${optoutUrl(opt.code)}` : m.text;
     const sent = await deliver(m.to, `${company().name} 배송 안내`, text);
     await insertMessage(db, { at: m.at, token: link.token, seq: m.seq, kind: m.kind, toLabel, text, sent });
   }
@@ -469,7 +505,7 @@ export async function runOnLink<T>(
       if (!l) return { ok: false as const, error: "없는 링크입니다", status: 404 as const };
       const blocked = guard?.(l);
       if (blocked) return { ok: false as const, error: blocked, status: 410 as const };
-      const ctx = makeCtx(Date.now(), l.samples);
+      const ctx = makeCtx(Date.now(), l.samples, l.lateMsgMin);
       const before = stateKey(l.route);
       tick(l.route, ctx);
       const result = fn(l, ctx);
@@ -525,7 +561,8 @@ async function truckOf(db: Db, link: LinkRow) {
 /** claimLeg 로 찍어 둔 구간을 TMAP 화물차로 다시 받아 반영. 키가 없으면 배차 때 시간을 그대로 쓴다 */
 export async function refreshLeg(token: string, leg: { fromSeq: number | null; toSeq: number }): Promise<void> {
   const key = getTmapKey();
-  if (!key) return;
+  // 키가 없으면 다시 받지 않고 배차 때 시간으로 다음 차례 문자만
+  if (!key) return void (await runOnLink(token, (x, ctx) => sendNext(x.route, leg.toSeq, ctx)));
   const l = await loadLink(token);
   if (!l) return;
   const stopOf = (seq: number) => l.route.stops.find((s) => s.seq === seq);
@@ -786,9 +823,9 @@ export async function officeState(date: string, sample = false): Promise<OfficeS
   );
   const loaded = await loadMany(db, links);
   const now = Date.now();
-  // 30분 전 문자 · 늦음 경고 (원래는 1분 크론이 할 일. 크론이 생기기 전까지 이 화면이 열려 있을 때 확인)
+  // 다음 차례 · 지연 문자, 늦음 경고 (원래는 1분 크론이 할 일. 크론이 생기기 전까지 이 화면이 열려 있을 때 확인)
   for (const l of loaded) {
-    const ctx = makeCtx(now, l.samples);
+    const ctx = makeCtx(now, l.samples, l.lateMsgMin);
     const before = stateKey(l.route);
     tick(l.route, ctx);
     if (stateKey(l.route) !== before || hasEffects(ctx.fx)) await save(db, l, ctx.fx).catch(() => false);
@@ -805,7 +842,7 @@ export async function officeState(date: string, sample = false): Promise<OfficeS
   const [alerts, messages] = tokens.length
     ? await Promise.all([
         db.from("quote_delivery_alerts").select("id, at, token, text, level").in("token", tokens).order("id", { ascending: false }).limit(80),
-        db.from("quote_delivery_messages").select("id, at, token, seq, kind, to_label, text, channel, ok, result").in("token", tokens).order("id", { ascending: false }).limit(80),
+        db.from("quote_delivery_messages").select("id, at, token, seq, kind, to_label, text, channel, ok, result").in("token", tokens).order("id", { ascending: false }).limit(300),
       ])
     : [{ data: [], error: null }, { data: [], error: null }];
   type AlertRow = { id: number; at: string; token: string; text: string; level: "info" | "warn" };
@@ -863,7 +900,7 @@ export async function readLinkViews(date: string): Promise<OfficeLinkView[]> {
   );
 }
 
-export { claimLeg, nextPendingSeq };
+export { claimLeg, nextPendingSeq, sendNext };
 
 /**
  * 관리자 모드 날짜 버튼: 처리할 날짜 전부.

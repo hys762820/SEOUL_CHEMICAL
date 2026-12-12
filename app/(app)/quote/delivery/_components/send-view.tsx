@@ -451,8 +451,10 @@ ${how}`)) return;
                   )}
                 </span>
               </div>
-              {g.list.map((row) => {
+              {g.list.map((row, ri) => {
                 const { v, state, link } = row;
+                // 마지막 운행은 창고로 안 돌아오고 퇴근 (회사 답 2026-12-09)
+                const lastTrip = ri === g.list.length - 1;
                 const done = isDone(row);
                 return (
                 <div key={v.id} className={`border-t border-line-soft first:border-t-0 ${done ? "bg-canvas/40 text-muted" : ""}`}>
@@ -533,7 +535,7 @@ ${how}`)) return;
                         </li>
                       );
                     })}
-                    <li className="text-muted">창고 도착</li>
+                    <li className="text-muted">{lastTrip ? "배송 끝 · 퇴근" : "창고 도착"}</li>
                   </ol>
                 )}
                 </div>

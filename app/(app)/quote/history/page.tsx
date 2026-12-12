@@ -23,6 +23,7 @@ import {
   type ReceiptRecord,
 } from "../_lib/history";
 import { loadAllReceipts } from "../_lib/history-db";
+import { pageItems, PAGER_BOX, PAGER_CURRENT, PAGER_DISABLED, PAGER_IDLE, PAGER_ROW } from "@/lib/shared/pager";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -244,6 +245,7 @@ async function Screen({ searchParams }: { searchParams: Search }) {
 /**
  * 페이지 번호 줄. 번호는 가운데, 왼쪽에 총 건수와 쪽 이동 칸, 오른쪽에 한 페이지에 볼 건수.
  * 페이지가 많으면 처음·끝 번호와 지금 페이지 둘레만 보여 주고 사이는 '…'로 줄인다. 번호를 적어 바로 갈 수도 있다.
+ * 번호 모양·규칙은 공용(lib/shared/pager, 2026-12-11 UI 통일 7단계): « ‹ 1 2 3 … 8 › », 못 누를 땐 옅게.
  */
 function Pager({
   page,
@@ -259,15 +261,13 @@ function Pager({
   href: (extra: Record<string, string>) => string;
 }) {
   const to = (n: number) => href({ page: n > 1 ? String(n) : "" });
-  const numbers = pageNumbers(page, pages);
-  const step = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1.5 text-body font-bold tabular-nums min-[480px]:h-9 min-[480px]:min-w-9";
-  const arrow = (n: number, label: string, name: string) =>
-    n < 1 || n > pages ? (
-      <span className={`${step} text-line`} aria-hidden>
+  const arrow = (n: number, label: string, name: string, disabled: boolean) =>
+    disabled ? (
+      <span aria-disabled="true" aria-label={name} title={name} className={PAGER_DISABLED}>
         {label}
       </span>
     ) : (
-      <Link href={to(n)} aria-label={name} className={`${step} text-muted hover:bg-[#f1f3f7] hover:text-brand-navy`} scroll={false}>
+      <Link href={to(n)} aria-label={name} title={name} className={PAGER_IDLE} scroll={false}>
         {label}
       </Link>
     );
@@ -276,28 +276,29 @@ function Pager({
 
   return (
     <div className="mt-4 grid grid-cols-1 items-center justify-items-center gap-3 text-sub text-muted min-[820px]:grid-cols-[1fr_auto_1fr]">
-      <nav aria-label="페이지" className="flex items-center gap-0.5 min-[820px]:col-start-2 min-[820px]:row-start-1">
-        {arrow(page - 1, "‹", "이전 페이지")}
-        {numbers.map((n, i) =>
-          n === 0 ? (
-            // 글자 '…'는 아래쪽에 붙어 보여서, 가운데에 작은 점 세 개를 그린다.
-            <span key={`gap-${i}`} className={`${step} gap-[3px] text-faint`} aria-hidden>
-              <span className="size-[3px] rounded-full bg-current" />
-              <span className="size-[3px] rounded-full bg-current" />
-              <span className="size-[3px] rounded-full bg-current" />
-            </span>
-          ) : n === page ? (
-            <span key={n} aria-current="page" className={`${step} bg-brand-navy text-white`}>
-              {n}
-            </span>
-          ) : (
-            <Link key={n} href={to(n)} className={`${step} text-ink hover:bg-[#f1f3f7]`} scroll={false}>
-              {n}
-            </Link>
-          ),
-        )}
-        {arrow(page + 1, "›", "다음 페이지")}
-      </nav>
+      {pages > 1 && (
+        <nav aria-label="페이지" className={`${PAGER_ROW} min-[820px]:col-start-2 min-[820px]:row-start-1`}>
+          {arrow(1, "«", "첫 쪽", page <= 1)}
+          {arrow(page - 1, "‹", "이전 쪽", page <= 1)}
+          {pageItems(page, pages).map((n, i) =>
+            n === null ? (
+              <span key={`gap-${i}`} className={`${PAGER_BOX} text-ink`} aria-hidden>
+                …
+              </span>
+            ) : n === page ? (
+              <span key={n} aria-current="page" aria-label={`${n}쪽`} className={PAGER_CURRENT}>
+                {n}
+              </span>
+            ) : (
+              <Link key={n} href={to(n)} aria-label={`${n}쪽`} className={PAGER_IDLE} scroll={false}>
+                {n}
+              </Link>
+            ),
+          )}
+          {arrow(page + 1, "›", "다음 쪽", page >= pages)}
+          {arrow(pages, "»", "끝 쪽", page >= pages)}
+        </nav>
+      )}
       <form action="/quote/history" className="flex items-center gap-1.5 tabular-nums min-[820px]:col-start-1 min-[820px]:row-start-1 min-[820px]:justify-self-start">
         <span className="text-faint">총 {total.toLocaleString("ko-KR")}건</span>
         {pages > 1 && (
@@ -342,14 +343,6 @@ function Pager({
       </span>
     </div>
   );
-}
-
-/** 보여 줄 페이지 번호. 0 은 '…'. 늘 7칸 이하(1 … 4 5 6 … 40). */
-function pageNumbers(page: number, pages: number): number[] {
-  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
-  if (page <= 4) return [1, 2, 3, 4, 5, 0, pages];
-  if (page >= pages - 3) return [1, 0, pages - 4, pages - 3, pages - 2, pages - 1, pages];
-  return [1, 0, page - 1, page, page + 1, 0, pages];
 }
 
 /** 단가 칸. 임의단가는 같은 칸에서 숫자 앞에 표시해 숫자의 오른쪽 줄을 맞춘다. */

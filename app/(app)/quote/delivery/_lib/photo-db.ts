@@ -54,11 +54,11 @@ export async function photoCounts(tokens: string[]): Promise<Map<string, number>
 
 /** 배송지 하나의 사진 (찍은 순, 잠깐 쓰는 주소 1시간) */
 /** withWeigh: 사무실 사진 칸 · 첫 배송지(seq 1)면 관공서 계근표 사진(seq 0)도 앞에 같이 */
-export async function photosOf(token: string, seq: number, withWeigh = false): Promise<{ url: string; at: number; kind: string }[]> {
+export async function photosOf(token: string, seq: number, withWeigh = false): Promise<{ url: string; at: number; kind: string; seq: number; driver: string }[]> {
   const db = createSupabaseAdminClient();
-  const res = await db.from(TABLE).select("path, at, kind").eq("token", token).in("seq", withWeigh && seq === 1 ? [0, 1] : [seq]).order("at");
+  const res = await db.from(TABLE).select("path, at, kind, seq, driver_name").eq("token", token).in("seq", withWeigh && seq === 1 ? [0, 1] : [seq]).order("at");
   check(res, "사진 읽기");
-  const rows = (res.data ?? []) as { path: string; at: string; kind: string }[];
+  const rows = (res.data ?? []) as { path: string; at: string; kind: string; seq: number; driver_name: string }[];
   if (!rows.length) return [];
   const signed = await db.storage.from(BUCKET).createSignedUrls(
     rows.map((r) => r.path),
@@ -67,7 +67,7 @@ export async function photosOf(token: string, seq: number, withWeigh = false): P
   check(signed, "사진 주소 만들기");
   return rows.flatMap((r, i) => {
     const url = signed.data?.[i]?.signedUrl;
-    return url ? [{ url, at: Date.parse(r.at), kind: r.kind }] : [];
+    return url ? [{ url, at: Date.parse(r.at), kind: r.kind, seq: r.seq, driver: r.driver_name }] : [];
   });
 }
 

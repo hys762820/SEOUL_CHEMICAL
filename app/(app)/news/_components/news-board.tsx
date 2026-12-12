@@ -30,13 +30,11 @@ import type { CollectionStatus } from "../_lib/screen-data";
 import { Briefing, CollectionStatusBar, CollectionStatusInline } from "./news-overview";
 import type { ArticleListResult, DomesticResult, NewsArticle, Outcome, SourceMode } from "../_lib/collect";
 import {
-  DATE_ONLY_PRESS,
   KOTRA_COUNTRIES,
   KOTRA_ENABLED,
   KOTRA_TRADE_INFO_TYPES,
   NAVER_ENABLED,
   OTHER_INDUSTRY_WORDS,
-  MARKET_TOPIC_LABEL,
 } from "../_lib/keywords";
 
 // 출처·이용 조건은 화면 맨 아래 SourcesFooter 에 모은다.
@@ -83,11 +81,14 @@ function SourcesFooter() {
   );
 }
 import { hasProductWord, productsByHs, type ProductFilter } from "../_lib/product-filter";
-import { BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOverseas, type Placed, type Region, type SectionKey, REGION_LABEL, isAntiDumping } from "../_lib/board-sections";
+import { BTN_GOV, BTN_PRODUCT, SECTIONS, placeDomestic, placeKotra, placeOverseas, type Placed, type SectionKey, isAntiDumping } from "../_lib/board-sections";
 import { dedupeSimilar, formatSeoulDate, formatSeoulDateTime, moveAiLowLast, similarGroupIds } from "../_lib/text";
-import { formatDate, formatDateRange, formatDateTime } from "@/lib/shared/date-format";
-import { pageWindow } from "../_lib/paging";
+import { formatDate, formatDateTime } from "@/lib/shared/date-format";
 import { TAB_LIST, tabClass } from "@/lib/shared/tab-style";
+import { HeadMenu, type HeadOption } from "./head-menu";
+import { PeriodPicker } from "./period-picker";
+import { CollectDialog, CollectToast } from "./collect-dialog";
+import { pageItems, PAGER_BOX, PAGER_CURRENT, PAGER_DISABLED, PAGER_IDLE, PAGER_ROW } from "@/lib/shared/pager";
 
 type Props = {
   domestic: Outcome<DomesticResult>;
@@ -102,6 +103,8 @@ type Props = {
   now: number; // 서버가 화면을 만든 시각. 기간 계산에 쓴다 (서버·브라우저 화면이 같게)
   scraps: Scrap[]; // 스크랩한 기사 (최근 스크랩 순)
   scrapReady: boolean; // 스크랩 표가 준비됐는지 (마이그레이션 반영 전이면 false: 스크랩 버튼을 숨긴다)
+  /** 내가 스크랩한 기사만(뉴스 탭에서는 빠진 것). 스크랩 탭에서 원래 탭 이름을 보일 때 쓴다 (2026-12-12) */
+  scrapPool?: { domestic: Outcome<DomesticResult>; overseas: Outcome<ArticleListResult>; kotra: Outcome<ArticleListResult> };
 };
 
 /** 탭: 궁금한 것 기준 (2026-12-10). 관세·규제 / 시장·수급 / 물류는 국내·해외·중국 기사를 함께, 나라별 소식(KOTRA)·내 스크랩은 따로 */
@@ -119,26 +122,17 @@ type Filter = {
   until?: number | null; // 이 시각 이전 기사만 (직접 설정한 끝 날짜, 그날 끝까지)
 };
 
-/**
- * 기사 목록에 보이는 날짜. 정부 발표와 시각이 틀리게 오는 언론사(DATE_ONLY_PRESS)는 날짜만 보인다.
- * (2026-12-07: NewsData 가 SMM 기사의 오후 시각을 오전으로 줘서 "16:56" 기사가 "04:56"으로 보였다. 날짜는 맞다)
- */
-function articleWhen(a: NewsArticle): string {
-  return a.source === "gov" || DATE_ONLY_PRESS.includes(a.press) ? formatDate(a.publishedAt) : formatDateTime(a.publishedAt);
-}
-
-/** 기간 버튼: 전체 / 최근 7일 / 최근 3일 / 직접 설정 (2026-12-03 팀 의견: 기간을 직접 고르고, 언제부터 언제까지인지 보이게) */
+/** 기간 버튼 (2026-12-12 뉴스 6: 규제 탭과 같은 붙은 버튼 묶음. [기간 설정]은 period-picker.tsx) */
 const PERIODS = [
-  { key: "30", label: "최근 30일", days: 30 },
-  { key: "7", label: "최근 7일", days: 7 },
   { key: "3", label: "최근 3일", days: 3 },
-  { key: "custom", label: "직접 설정", days: null },
+  { key: "7", label: "최근 7일", days: 7 },
+  { key: "30", label: "최근 30일", days: 30 },
 ] as const;
 
 /** 기본으로 보여 주는 기간 (최근 30일) */
 const DEFAULT_DAYS = 30;
-/** "직접 설정"으로 고를 수 있는 가장 오래된 날 (DB 에 90일 보관) */
-const MAX_DAYS = 90;
+/** [기간 설정]으로 고를 수 있는 가장 오래된 날: 오늘 기준 30일 전 (2026-12-12 뉴스 6: 90 → 30). 내 스크랩 탭은 기간과 상관없다 */
+const MAX_DAYS = 30;
 
 /** 서울 날짜 "2026-12-03" → 그날 0시(서울)의 시각. 끝 날짜면 그날 23:59:59 */
 function seoulDayMs(ymd: string, end = false): number | null {
@@ -146,7 +140,9 @@ function seoulDayMs(ymd: string, end = false): number | null {
   const t = new Date(`${ymd}T${end ? "23:59:59" : "00:00:00"}+09:00`).getTime();
   return Number.isFinite(t) ? t : null;
 }
-type PeriodKey = (typeof PERIODS)[number]["key"];
+type PresetKey = (typeof PERIODS)[number]["key"];
+/** custom: [기간 설정]으로 직접 고른 기간 */
+type PeriodKey = PresetKey | "custom";
 
 /** 기사가 검색어(번역 제목 포함, 대소문자 무시)와 기간 조건에 맞는지 */
 function matchesSearch(a: NewsArticle, f: Filter): boolean {
@@ -163,22 +159,22 @@ function matchesSearch(a: NewsArticle, f: Filter): boolean {
 /** 품목 고르기 (무역 이슈 탭). 품목 이름 옆에 HS 코드를 보인다 */
 function ProductSelect({ filters, value, onChange }: { filters: ProductFilter[]; value: string; onChange: (v: string) => void }) {
   return (
-    <label className="inline-flex items-center gap-2 text-body font-semibold text-muted">
-      품목
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="cursor-pointer rounded-lg border border-line bg-white px-2.5 py-1.5 text-body font-semibold text-ink outline-none focus:border-brand-sky"
-      >
-        <option value={ALL}>전체 품목</option>
-        {filters.map((p) => (
-          <option key={p.name} value={p.name}>
-            {p.name}
-            {p.hs.length ? ` (HS ${p.hs.join("·")})` : ""}
-          </option>
-        ))}
-      </select>
-    </label>
+    // "품목" 글자는 2026-12-12 담당자 요청으로 뺌("전체 품목"으로 알 수 있음). 화면 읽기 프로그램에는 이름을 남긴다
+    <select
+      aria-label="품목"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      // 폭을 고정한다: 목록의 긴 이름(HS 코드 포함)에 맞춰 넓어지면 탭 줄에 안 들어간다 (2026-12-12 뉴스 6)
+      className="w-[116px] cursor-pointer rounded-md border border-line bg-white px-2 py-1 text-body font-semibold text-ink outline-none focus:border-brand-sky"
+    >
+      <option value={ALL}>전체 품목</option>
+      {filters.map((p) => (
+        <option key={p.name} value={p.name}>
+          {p.name}
+          {p.hs.length ? ` (HS ${p.hs.join("·")})` : ""}
+        </option>
+      ))}
+    </select>
   );
 }
 
@@ -192,8 +188,6 @@ const ScrapContext = createContext<Set<string> | null>(null);
 
 /** 서버가 화면을 만든 시각. NewsBoard 가 넣어 준다 (Date.now() 를 그때그때 쓰면 서버·브라우저 화면이 어긋날 수 있다) */
 const NowContext = createContext(0);
-/** 기사 칸이 두 줄로 놓이는 넓은 칸인지 (NewsCard 의 wide). 쪽 목록(MoreList)이 기사를 두 줄로 놓을 때 쓴다 */
-const WideContext = createContext(false);
 
 /** 칸 설명 줄 뒤에 붙는 "새 기사 저장" 시각 (새 기사가 없던 수집은 시각이 바뀌지 않는다) */
 function savedNote(result: Outcome<{ savedAt?: string }>): string {
@@ -251,6 +245,7 @@ export function NewsBoard({
   now,
   scraps,
   scrapReady,
+  scrapPool,
 }: Props) {
   const scrapLinks = useMemo(() => (scrapReady ? new Set(scraps.map((s) => s.link)) : null), [scraps, scrapReady]);
   // 데이터가 바뀔 때만 "거의 같은 기사" 묶음을 한 번 계산한다 (아래 목록·숫자 계산이 모두 이것을 쓴다)
@@ -268,8 +263,9 @@ export function NewsBoard({
   const productWordsOf = productFilters.find((p) => p.name === product)?.words;
   const byProduct = (a: NewsArticle) =>
     product === ALL || a.product === product || a.category === product || (!!productWordsOf && hasProductWord(a, productWordsOf));
-  // 지역 거르기: 전체 / 국내 / 해외 / 중국 원문 (관세·규제·시장·수급·물류 탭)
-  const [region, setRegion] = useState<string>(ALL);
+  // 나라 거르기(2026-12-11 뉴스 3: 검색 줄 단추 → 표 머리줄 '나라 ▼'): 전체 / 한국 / 해외 / 중국 / 미국 / EU … (관세·규제·시장·수급·물류 탭)
+  // 표 나라 칸에 보이는 값으로 거른다. 탭을 옮겨도 유지되고 탭 옆 숫자에도 반영된다
+  const [country, setCountry] = useState<string>(ALL);
   const [period, setPeriod] = useState<PeriodKey>("30");
   const days = PERIODS.find((p) => p.key === period)?.days ?? null;
   // 기간 기준 시각은 버튼을 누를 때마다 다시 잡는다. (화면을 오래 열어 둬도 크게 어긋나지 않음)
@@ -285,7 +281,7 @@ export function NewsBoard({
     ? { text: search.trim().toLowerCase(), since: seoulDayMs(customFrom), until: seoulDayMs(customTo, true) }
     : {
         text: search.trim().toLowerCase(),
-        // 2026-12-06: 버튼 옆에 보이는 시작 날짜의 0시부터 센다. (전에는 지금 시각에서 30일 전부터라,
+        // 2026-12-06: 시작 날짜의 0시부터 센다. (전에는 지금 시각에서 30일 전부터라,
         // 같은 "11.06 ~ 12.06"인데 직접 설정보다 기사 수가 적게 나왔다)
         since: days === null || periodStart === null ? null : seoulDayMs(formatSeoulDate(new Date(periodStart).toISOString())),
       };
@@ -296,15 +292,18 @@ export function NewsBoard({
     q.words = hsHits.flatMap((p) => p.words);
     q.products = hsHits.map((p) => p.name);
   }
-  // 지금 보이는 기간 (언제부터 언제까지인지 버튼 옆에 보인다)
-  const rangeFrom = custom ? customFrom : formatSeoulDate(new Date(periodStart ?? now - DEFAULT_DAYS * DAY_MS).toISOString());
-  const rangeTo = custom ? customTo : todayYmd;
+  const choosePreset = (key: PresetKey) => {
+    setPeriod(key);
+    setPeriodStart(Date.now() - PERIODS.find((p) => p.key === key)!.days * DAY_MS);
+  };
 
   // 탭 옆 숫자는 지금 검색어·기간·품목·지역으로 거른 건수 (거르면 숫자도 함께 줄어든다)
   const match = (a: NewsArticle) => matchesSearch(a, q);
   // 기사마다 놓일 탭·버튼·지역을 데이터가 바뀔 때 한 번 정한다 (board-sections.ts)
   const placed = useMemo(() => placeAll(domestic, overseas, kotra, productWords), [domestic, overseas, kotra, productWords]);
-  const visible = placed.entries.filter(({ a, p }) => match(a) && byProduct(a) && (region === ALL || p.region === region));
+  // 나라를 거르기 전 목록(표 머리줄 '나라 ▼' 메뉴의 항목·건수를 만들 때 쓴다)과 나라까지 거른 목록
+  const beforeCountry = placed.entries.filter(({ a }) => match(a) && byProduct(a));
+  const visible = beforeCountry.filter(({ a, p }) => country === ALL || countryOf(a, placed.placeOf.get(a) ?? p) === country);
   const sectionCount = (key: SectionKey) => uniqueByUrl(visible.filter((e) => e.p.section === key).map((e) => e.a)).length;
   // KOTRA 탭 숫자는 회사 관련 기사 수 (2026-12-08 사용자 결정: 30일 104건 중 업무에 도움 되는 기사는 5~8건뿐인데
   // 탭 숫자가 104로 가장 커서, 실제로 읽을 양보다 부풀어 보였다). 접힌 기사는 탭 안 "더 보기"로 그대로 본다.
@@ -316,18 +315,35 @@ export function NewsBoard({
   const kotraCount = q.text ? kotraAll.length : kotraRelated.length;
   const sampleMode = (domestic.ok && domestic.data.mode === "sample") || (overseas.ok && overseas.data.mode === "sample") ? "sample" : undefined;
   const isSection = tab === "rules" || tab === "market" || tab === "logistics";
+  // 스크랩한 기사가 원래 어느 탭 기사였는지 (2026-12-12 담당자 요청: 스크랩 탭 제목 왼쪽에 보이고 '구분 ▼'로 거른다).
+  // 뉴스 탭과 같은 자리 정하기(placeAll)를 스크랩한 기사에만 다시 쓴다. KOTRA 기사는 '나라별 소식(KOTRA)'
+  const scrapTabOf = useMemo(() => {
+    const m = new Map<string, string>();
+    if (!scrapPool) return m;
+    if (scrapPool.kotra.ok) for (const a of scrapPool.kotra.data.articles) m.set(a.url, KOTRA_TAB_LABEL);
+    const none: Outcome<ArticleListResult> = { ok: true, data: { mode: "db", articles: [] } };
+    for (const e of placeAll(scrapPool.domestic, scrapPool.overseas, none, productWords).entries) {
+      if (!m.has(e.a.url)) m.set(e.a.url, SECTIONS[e.p.section].label);
+    }
+    return m;
+  }, [scrapPool, productWords]);
 
   return (
     <NowContext value={now}>
     <ScrapContext value={scrapLinks}>
+    {/* 화면 제목 줄 오른쪽 끝에 마지막 수집 · 수집 버튼 (2026-12-11 UI 세부 뉴스 2: 입찰 공고 화면처럼). 제목 모양은 공용 PageHead 와 같은 값,
+        수집 시각을 읽은 뒤에 그려져서 page.tsx 가 아니라 여기서 그린다(불러오는 동안은 page.tsx 의 PageHead). 결과 안내 줄은 그 아래 전체 폭 */}
+    <div className="mb-4 flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+      <h1 className="mr-auto text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">뉴스</h1>
+      <CollectionStatusInline status={status} />
+      <CollectButton status={status} />
+    </div>
     <CollectionStatusBar status={status} now={now} />
     <Briefing domestic={domestic} overseas={overseas} productWords={productWords} ranking={homeRanking} since={now - BRIEF_DAYS * DAY_MS} />
     <section className="rounded-card shadow-card border border-line bg-white px-3 py-3 sm:px-5">
-      {/* 탭, 검색칸, 지금 수집 */}
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        {/* 탭은 첫 줄 전체, 검색·기간·지금 수집은 둘째 줄 (2026-12-03: 한 줄에 몰려 꺾이지 않게).
-            수집 상태는 탭 줄 오른쪽 끝에 작게 둔다 (2026-12-04: 따로 한 줄을 차지하지 않게, 한 화면에 뉴스가 다 보이도록) */}
-        <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+      {/* 탭, 검색칸 (수집 시각·수집 버튼은 2026-12-11 화면 제목 줄로 옮김) */}
+      {/* 한 줄: 왼쪽 탭, 오른쪽 끝에 검색·품목·기간 (2026-12-12 뉴스 6). 화면이 좁아 안 들어가면 검색 묶음이 다음 줄로 내려간다 */}
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <div role="tablist" aria-label="뉴스 종류" className={`min-w-0 ${TAB_LIST}`}>
           {(Object.keys(SECTIONS) as SectionKey[]).map((key) => (
             <TabButton key={key} active={tab === key} onClick={() => setTab(key)} count={sectionCount(key)}>
@@ -337,7 +353,7 @@ export function NewsBoard({
           {/* KOTRA 는 꺼 둘 수 있다 (_lib/keywords.ts 의 KOTRA_ENABLED) */}
           {KOTRA_ENABLED && (
             <TabButton active={tab === "kotra"} onClick={() => setTab("kotra")} count={kotraCount}>
-              나라별 소식(KOTRA)
+              {KOTRA_TAB_LABEL}
             </TabButton>
           )}
           {scrapReady && (
@@ -352,107 +368,48 @@ export function NewsBoard({
             </TabButton>
           )}
         </div>
-        {/* 수집 상태와 "지금 수집"은 탭 줄 오른쪽 끝에 (2026-12-11: 기사 목록 위 줄 수를 줄이려고 둘째 줄에서 올림) */}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-          {tab !== "chat" && tab !== "scrap" && <CollectionStatusInline status={status} />}
-          <CollectButton status={status} />
-        </div>
-        </div>
         {/* 검색칸·기간은 기사 목록 탭에서만 쓴다 */}
         {tab !== "chat" && (
-          <>
-        <label className="relative w-full max-w-[260px] min-w-[180px] flex-1">
-          <span className="sr-only">기사 검색</span>
-          <SearchIcon />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="제목 검색 (요소, 관세, HS 2815)"
-            className="w-full rounded-lg border border-line bg-canvas py-2 pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
-          />
-        </label>
-        {/* HS 코드로 찾을 때 어느 품목으로 거르는지 보인다 (2026-12-07 직원 입장 점검) */}
-        {hsHits.length > 0 && (
-          <span className="text-body font-semibold text-brand-sky">
-            HS {search.trim()} = {hsHits.map((p) => p.name).join(", ")} 기사
-          </span>
-        )}
-        {/* 품목·지역 거르기 (2026-12-10, 2026-12-11 검색 줄로 합침): 품목은 모든 기사 탭에, 지역은 관세·규제·시장·수급·물류 탭에 */}
-        {(isSection || tab === "kotra") && <ProductSelect filters={productFilters} value={product} onChange={setProduct} />}
-        {isSection && (
-          <div role="group" aria-label="언론" className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-body font-semibold text-muted">언론</span>
-            {[ALL, ...REGIONS].map((r) => (
-              <button
-                key={r}
-                type="button"
-                aria-pressed={region === r}
-                onClick={() => setRegion(r)}
-                className={`cursor-pointer rounded-full border px-2.5 py-1 text-body font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
-                  region === r ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
-                }`}
-              >
-                {r === ALL ? r : (REGION_LABEL[r] ?? r)}
-              </button>
-            ))}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {/* 품목은 모든 기사 탭에. 나라 거르기는 표 머리줄 '나라 ▼' (2026-12-11 뉴스 3) */}
+            {(isSection || tab === "kotra") && <ProductSelect filters={productFilters} value={product} onChange={setProduct} />}
+            <label className="relative w-[150px] max-w-full" title="제목에서 찾기 (예: 요소, 관세, HS 2815)">
+              <span className="sr-only">기사 검색</span>
+              <SearchIcon />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="제목·HS 검색"
+                className="w-full rounded-md border border-line bg-canvas py-1 pr-3 pl-9 text-body outline-none placeholder:text-faint focus:border-brand-sky focus:bg-white"
+              />
+            </label>
+            {/* 스크랩은 기간과 상관없이 모아 두는 곳이라 기간 버튼을 두지 않는다 (제목 검색만) */}
+            {tab !== "scrap" && (
+              <PeriodPicker
+                presets={PERIODS}
+                value={period === "custom" ? null : period}
+                range={custom ? { from: customFrom, to: customTo } : null}
+                min={minYmd}
+                max={todayYmd}
+                onPreset={choosePreset}
+                onRange={(from, to) => {
+                  setCustomFrom(from);
+                  setCustomTo(to);
+                  setPeriod("custom");
+                }}
+                onReset={() => choosePreset("30")}
+              />
+            )}
           </div>
         )}
-        {/* 스크랩은 기간과 상관없이 모아 두는 곳이라 기간 버튼을 두지 않는다 (제목 검색만) */}
-        {tab !== "scrap" && (
-        <div role="group" aria-label="기간" className="flex flex-wrap items-center gap-1.5">
-          {/* 2026-12-11: 기간 버튼 4개 → 고르기 하나 (기사 목록 위 줄 수를 줄이려고) */}
-          <label className="inline-flex items-center gap-2 text-body font-semibold text-muted">
-            기간
-            <select
-              value={period}
-              onChange={(e) => {
-                const key = e.target.value as PeriodKey;
-                const p = PERIODS.find((x) => x.key === key)!;
-                setPeriod(key);
-                setPeriodStart(p.days === null ? null : Date.now() - p.days * DAY_MS);
-              }}
-              className="cursor-pointer rounded-lg border border-line bg-white px-2.5 py-1.5 text-body font-semibold text-ink outline-none focus:border-brand-sky"
-            >
-              {PERIODS.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {custom ? (
-            <span className="flex items-center gap-1 text-body text-muted">
-              <input
-                type="date"
-                aria-label="시작 날짜"
-                value={customFrom}
-                min={minYmd}
-                max={customTo}
-                onChange={(e) => setCustomFrom(e.target.value || minYmd)}
-                className="rounded-lg border border-line bg-white px-2 py-1.5 text-body text-ink"
-              />
-              ~
-              <input
-                type="date"
-                aria-label="끝 날짜"
-                value={customTo}
-                min={customFrom}
-                max={todayYmd}
-                onChange={(e) => setCustomTo(e.target.value || todayYmd)}
-                className="rounded-lg border border-line bg-white px-2 py-1.5 text-body text-ink"
-              />
-            </span>
-          ) : (
-            <span className="ml-1 text-body whitespace-nowrap text-muted">
-              {formatDateRange(rangeFrom, rangeTo)}
-            </span>
-          )}
-        </div>
-        )}
-          </>
-        )}
       </div>
+      {/* HS 코드로 찾을 때 어느 품목으로 거르는지 보인다 (2026-12-07 직원 입장 점검) */}
+      {tab !== "chat" && hsHits.length > 0 && (
+        <p className="-mt-1 mb-3 text-body font-semibold text-brand-sky">
+          HS {search.trim()} = {hsHits.map((p) => p.name).join(", ")} 기사
+        </p>
+      )}
 
       {/* 품목을 고른 동안만 짧게 알린다 (2026-12-11: 늘 보이던 긴 안내 문구를 뺌) */}
       {(isSection || tab === "kotra") && product !== ALL && (
@@ -469,25 +426,27 @@ export function NewsBoard({
         <SectionView
           key={tab}
           section={tab}
-          entries={visible.filter((e) => e.p.section === tab)}
+          entries={beforeCountry.filter((e) => e.p.section === tab)}
           placeOf={placed.placeOf}
           mode={sampleMode}
           text={q.text}
           product={product}
-          region={region}
+          country={country}
+          onCountry={setCountry}
           productWords={productWords}
         />
       )}
       {KOTRA_ENABLED && tab === "kotra" && <KotraCard result={kotraForProduct} q={q} days={kotraDays} productWords={productWords} />}
-      {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} />}
+      {scrapReady && tab === "scrap" && <ScrapView scraps={scraps} text={q.text} tabOf={scrapTabOf} />}
       {/* 대화창은 다른 탭을 보고 와도 대화가 남도록 늘 그려 두고 감추기만 한다 */}
       {NEWS_CHAT_ENABLED && (
         <div hidden={tab !== "chat"}>
           <NewsChat />
         </div>
       )}
-      {tab !== "chat" && <SourcesFooter />}
     </section>
+    {/* 출처와 이용 조건은 규제 탭처럼 카드 밖 맨 아래에(2026-12-11 UI 세부) */}
+    {tab !== "chat" && <SourcesFooter />}
     </ScrapContext>
     </NowContext>
   );
@@ -505,63 +464,102 @@ function nextNewsDataAt(status: CollectionStatus[], now: number): number | null 
   return next > now ? next : null;
 }
 
+/** 수집 버튼이 띄우는 팝업: 6시간 제한이라 먼저 묻기(ask) 또는 결과 안내(notice) */
+type CollectPopup = { kind: "ask"; nextAt: number } | { kind: "notice"; result: CollectNowResult };
+
 function CollectButton({ status }: { status: CollectionStatus[] }) {
-  const now = useContext(NowContext);
-  // 2026-12-03 팀 의견: 지금 수집으로 무엇을 받을 수 있는지 보이게. NewsData(국내·해외·중국 기사)는 6시간마다만 받는다
-  const nextAt = nextNewsDataAt(status, now);
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [result, setResult] = useState<CollectNowResult | null>(null);
+  const [popup, setPopup] = useState<CollectPopup | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // 팝업을 닫으면 수집 버튼으로 포커스를 돌려준다. 수집 중에는 버튼이 잠겨 있어, 풀린 뒤에 돌려준다
+  // (그 사이 다른 곳을 눌렀으면 옮기지 않는다)
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (!returnFocus.current || pending || popup) return;
+    returnFocus.current = false;
+    if (document.activeElement === document.body) button.current?.focus({ preventScroll: true });
+  }, [pending, popup]);
 
+  // 2026-12-12 뉴스 7: 버튼 옆 글씨·결과 띠 대신 팝업. NewsData(국내·해외·중국 기사)를 아직 못 받는 때면 누르기 전에 묻는다.
+  // 화면을 오래 열어 둬도 맞게, 화면을 만든 시각이 아니라 누른 시각으로 본다
   function onClick() {
-    setResult(null);
+    setToast(null);
+    const nextAt = nextNewsDataAt(status, Date.now());
+    if (nextAt) setPopup({ kind: "ask", nextAt });
+    else collect();
+  }
+
+  function collect() {
+    returnFocus.current = true;
+    setPopup(null);
     startTransition(async () => {
       try {
         const r = await collectNewsNow();
-        setResult(r);
-        router.refresh();
+        if (r.kind === "done") setToast(r.message);
+        else setPopup({ kind: "notice", result: r });
       } catch {
         // 인터넷이 끊기거나 서버가 다시 시작되면 결과만 못 받고, 수집은 서버에서 끝났을 수 있다.
         // 그래서 "다시 누르라"(10분 안에는 막힘) 대신 새 화면과 수집 상태를 확인하게 안내하고, 화면을 한 번 새로 읽는다.
-        setResult({
-          ok: false,
-          message:
-            "수집 결과를 받지 못했습니다(인터넷 연결이 끊겼거나 서버가 응답하지 않음). 수집은 서버에서 끝났을 수 있으니, 1~2분 뒤 화면을 새로고침해 \"수집 상태\"를 확인해 주세요.",
+        setPopup({
+          kind: "notice",
+          result: {
+            ok: false,
+            kind: "failed",
+            message:
+              "수집 결과를 받지 못했습니다(인터넷 연결이 끊겼거나 서버가 응답하지 않음). 수집은 서버에서 끝났을 수 있으니, 1~2분 뒤 화면을 새로고침해 \"수집 상태\"를 확인해 주세요.",
+          },
         });
-        router.refresh();
       }
+      router.refresh();
     });
+  }
+
+  function closePopup() {
+    returnFocus.current = true;
+    setPopup(null);
   }
 
   return (
     <>
       <button
+        ref={button}
         type="button"
         onClick={onClick}
         disabled={pending}
-        className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-navy bg-white px-3.5 py-2 text-body font-bold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white disabled:hover:text-brand-navy"
+        // 2026-12-11 UI 세부(뉴스 1): 작게(높이 28px) · 글자 "수집", 돌아가는 화살표는 그대로. 뉴스 2: 남색 → 짙은 회색(마우스 올리면 옅은 회색 바탕)
+        className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-[#4b5263] bg-white px-2.5 text-sub font-semibold text-[#4b5263] hover:bg-[#f1f3f7] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky disabled:cursor-wait disabled:opacity-60 disabled:hover:bg-white"
       >
         <RefreshIcon spinning={pending} />
-        {pending ? "수집 중… (1~2분)" : "지금 수집"}
+        {pending ? "수집 중… (1~2분)" : "수집"}
       </button>
-      {nextAt && !pending && (
-        <span
-          className="text-sub whitespace-nowrap text-muted"
-          title="NewsData(국내·해외·중국 기사)는 무료 사용량 때문에 6시간마다 받습니다. 그 전에 누르면 정부 보도자료·KOTRA·경제지만 받습니다."
-        >
-          {formatSeoulDateTime(new Date(nextAt).toISOString()).slice(11)}부터 전체 기사 다시 받기 가능
-        </span>
+      {popup?.kind === "ask" && (
+        <CollectDialog
+          key="ask"
+          title="다시 받기"
+          body="사용량 제한으로 NewsData는 불러오지 못합니다. 그래도 다시 받기 하시겠습니까?"
+          small={[
+            `국내·해외·중국 기사(NewsData)는 ${formatSeoulDateTime(new Date(popup.nextAt).toISOString()).slice(11)} 이후에 받을 수 있습니다.`,
+            "정부 보도자료·KOTRA·경제지는 지금 받습니다.",
+          ]}
+          cancel="아니오"
+          confirm="예"
+          onConfirm={collect}
+          onClose={closePopup}
+        />
       )}
-      {result && (
-        <p
-          role="status"
-          className={`w-full rounded-md px-3 py-2 text-body ${
-            result.ok ? "bg-[#eaf5ee] text-[#1f7a43]" : "bg-[#fff7e0] text-[#7a5200]"
-          }`}
-        >
-          {result.message}
-        </p>
+      {popup?.kind === "notice" && (
+        <CollectDialog
+          key="notice"
+          title={popup.result.kind === "cooldown" ? "다시 받기" : "수집 결과"}
+          body={popup.result.message}
+          small={popup.result.kind === "cooldown" ? ["지금 보이는 기사는 마지막으로 수집한 것입니다."] : []}
+          confirm="확인"
+          onClose={closePopup}
+        />
       )}
+      {toast && <CollectToast key={toast} message={toast} onClose={() => setToast(null)} />}
     </>
   );
 }
@@ -587,7 +585,6 @@ function isKotraTradeRelevant(a: NewsArticle, productWords: string[]): boolean {
 }
 
 /** 화면 위 "지역" 거르기 */
-const REGIONS: Region[] = ["국내", "해외", "중국 원문"];
 
 type PlacedEntry = { a: NewsArticle; p: Placed };
 
@@ -615,7 +612,10 @@ function placeAll(
   return { entries, placeOf };
 }
 
-/** 한 탭(관세·규제 등)의 기사 칸: 탭 설명 한 줄, 분류 버튼, 국내·해외·중국 기사를 최신순으로 함께 */
+/**
+ * 한 탭(관세·규제 등)의 기사 표. 국내·해외·중국 기사를 함께, 머리줄에서 나라·구분 거르기와 날짜 정렬(2026-12-11 UI 세부 뉴스 3).
+ * 분류 단추 줄은 머리줄 '구분 ▼'로 옮겼다. 바꾸면 1쪽부터 다시 보인다(MoreList 를 새로 그림).
+ */
 function SectionView({
   section,
   entries,
@@ -623,35 +623,48 @@ function SectionView({
   mode,
   text,
   product,
-  region,
+  country,
+  onCountry,
   productWords,
 }: {
   section: SectionKey;
+  /** 이 탭의 기사(검색·기간·품목으로 거른 뒤, 나라는 거르기 전) */
   entries: PlacedEntry[];
   placeOf: WeakMap<NewsArticle, Placed>;
   mode?: SourceMode;
   text: string;
   product: string;
-  region: string;
-  /** 회사 품목 이름들 (회사 관련 기사를 먼저 보일 때 쓴다) */
+  country: string;
+  onCountry: (v: string) => void;
+  /** 회사 품목 이름들 (회사 관련 기사 표시에 쓴다) */
   productWords: string[];
 }) {
   const [button, setButton] = useState(ALL);
+  const [sort, setSort] = useState<DateSort>(SORT_NEW);
   const def = SECTIONS[section];
-  const of = (name: string) => uniqueByUrl(entries.filter((e) => e.p.button === name || !!e.p.also?.includes(name)).map((e) => e.a));
-  const all = uniqueByUrl(entries.map((e) => e.a));
-  const chips: [string, number][] = def.buttons.map((b) => [b.name, of(b.name).length]);
-  // 회사 품목·화학 관련 기사를 먼저, 같은 무리 안에서는 최신순 그대로 (2026-12-11: 관세·규제 1쪽이 일반 관세 뉴스로만 찼다.
-  // KOTRA 탭과 같은 기준 isRelated. 관련이 적은 기사도 지우지 않고 뒤로 보낸다)
+  const noKind = def.buttons.length === 0;
+  const countryOfA = (a: NewsArticle) => countryOf(a, placeOf.get(a));
+  const inButton = (e: PlacedEntry, name: string) => e.p.button === name || !!e.p.also?.includes(name);
+  const byCountry = country === ALL ? entries : entries.filter((e) => countryOfA(e.a) === country);
+  const byButton = button === ALL ? entries : entries.filter((e) => inButton(e, button));
+  // 머리줄 메뉴 건수: 구분 메뉴는 고른 나라 안에서, 나라 메뉴는 고른 구분 안에서 센다(같은 기사는 하나로)
+  const kindOptions: HeadOption[] = [
+    { value: ALL, label: ALL, count: uniqueByUrl(byCountry.map((e) => e.a)).length },
+    ...def.buttons
+      .map((b) => ({ value: b.name, label: b.name, count: uniqueByUrl(byCountry.filter((e) => inButton(e, b.name)).map((e) => e.a)).length }))
+      .filter((o) => o.count > 0 || o.value === button),
+  ];
+  const countryOptions = countryMenu(uniqueByUrl(byButton.map((e) => e.a)).map(countryOfA), country);
+  // 회사 품목 기사는 초록 '회사 품목' 표시로 눈으로 찾는다(2026-12-11: 순서는 날짜가 먼저).
+  // 날짜(시각까지)가 같으면 예전 순서: 관세·규제 탭의 반덤핑 판정 → 회사 품목 → 화학 관련 → 나머지
   const related = (a: NewsArticle) => isRelated(a, productWords);
-  // 관세·규제 탭은 반덤핑·상계관세 판정을 맨 앞에 (2026-12-11 직원 입장 점검: 진짜 반덤핑 기사가 일반 관세 정치 기사 뒤에 묻혔다)
-  // 그다음 제목에 회사 품목 이름이 있는 기사, 화학·원료 일반 말이 있는 기사, 나머지 순
   const isProduct = (a: NewsArticle) => hasProductWord(a, productWords);
   const rank = (a: NewsArticle) => (section === "rules" && isAntiDumping(a) ? 0 : isProduct(a) ? 1 : related(a) ? 2 : 3);
   const mark = (a: NewsArticle): Mark => (isProduct(a) ? "product" : related(a) ? "related" : undefined);
-  const shown = [...(button === ALL ? all : of(button))].sort((x, y) => rank(x) - rank(y));
-  const help = Object.fromEntries(def.buttons.map((b) => [b.name, b.help]));
-  const what = [product === ALL ? "" : product, region === ALL ? "" : region, button === ALL ? def.label : button].filter(Boolean).join(" ");
+  const shown = uniqueByUrl((button === ALL ? byCountry : byCountry.filter((e) => inButton(e, button))).map((e) => e.a)).sort(
+    (x, y) => byDate(sort, x.publishedAt, y.publishedAt) || rank(x) - rank(y),
+  );
+  const what = [product === ALL ? "" : product, country === ALL ? "" : country, button === ALL ? def.label : button].filter(Boolean).join(" ");
   return (
     <NewsCard
       tag=""
@@ -659,47 +672,81 @@ function SectionView({
       title={def.label}
       sub=""
       mode={mode}
-      count={shown.length}
-      chips={
-        <div className="grid gap-2">
-          <p className="text-body text-muted">
-            {def.about} · {section === "rules" ? "반덤핑 판정 → 초록 '회사 품목' → 화학 관련 → 나머지 순" : "초록 '회사 품목' → 화학 관련 → 나머지 순"}(무리 안에서는 최신순)
-          </p>
-          {def.buttons.length > 0 && <ChipRow chips={chips} total={all.length} value={button} onChange={setButton} help={help} />}
-        </div>
-      }
       footer={null}
-      wide
+      head={{
+        country: <HeadMenu label="나라" value={country} defaultValue={ALL} options={countryOptions} onChange={onCountry} />,
+        // 분류가 없는 탭(물류)은 구분 칸을 두지 않는다 (2026-12-12)
+        noKind,
+        kind: def.buttons.length > 0 ? <HeadMenu label="구분" value={button} defaultValue={ALL} options={kindOptions} onChange={setButton} /> : undefined,
+        date: <DateSortMenu value={sort} onChange={setSort} />,
+      }}
     >
       {shown.length === 0 ? (
-        <EmptyNote text={text} what={`${what} 기사가`} hint={product === ALL && region === ALL ? undefined : "위 '품목'·'언론'을 '전체'로 바꾸면 다른 소식도 볼 수 있습니다."} />
+        <EmptyNote
+          text={text}
+          what={`${what} 기사가`}
+          hint={product === ALL && country === ALL ? undefined : "'품목'이나 표 머리줄 '나라'를 '전체'로 바꾸면 다른 소식도 볼 수 있습니다."}
+        />
       ) : (
-        <MoreList items={shown} pageSize={WIDE_PAGE_SIZE} render={(a) => <PlacedItem key={a.url} a={a} p={placeOf.get(a)} showButton={button === ALL} mark={mark(a)} />} />
+        <MoreList
+          key={`${button}|${country}|${sort}`}
+          items={shown}
+          pageSize={WIDE_PAGE_SIZE}
+          render={(a) => <PlacedItem key={a.url} a={a} p={placeOf.get(a)} showButton={button === ALL} mark={mark(a)} noKind={noKind} />}
+        />
       )}
     </NewsCard>
   );
 }
 
-/** 지역 꼬리표 색: 국내(하늘) / 해외(주황) / 중국 원문(빨강) / KOTRA(초록) */
-const REGION_TAG: Record<string, string> = {
-  국내: "text-brand-sky",
-  해외: "text-[#b4530f]",
-  "중국 원문": "text-red-700",
-  KOTRA: "text-[#1f7a43]",
-};
-
-function RegionTag({ name }: { name: string }) {
-  return <span className={`text-body font-bold ${REGION_TAG[name] ?? ""}`}>{REGION_LABEL[name] ?? name}</span>;
+/** 날짜 정렬(2026-12-11 뉴스 3: 표 머리줄 '날짜 ▼'). 기본은 최신 순 */
+type DateSort = "new" | "old";
+const SORT_NEW: DateSort = "new";
+const DATE_SORT_OPTIONS: HeadOption[] = [
+  { value: "new", label: "최신 순" },
+  { value: "old", label: "오래된 순" },
+];
+const timeOf = (iso?: string | null) => (iso ? Date.parse(iso) || 0 : 0);
+/** 날짜 비교: 최신 순이면 늦은 날이 앞 */
+function byDate(sort: DateSort, x?: string | null, y?: string | null): number {
+  return sort === "new" ? timeOf(y) - timeOf(x) : timeOf(x) - timeOf(y);
+}
+function DateSortMenu({ value, onChange }: { value: DateSort; onChange: (v: DateSort) => void }) {
+  return <HeadMenu label="날짜" sort value={value} defaultValue={SORT_NEW} options={DATE_SORT_OPTIONS} onChange={(v) => onChange(v as DateSort)} />;
 }
 
-/** 회사 품목·화학 관련 기사 표시 (관세·규제·시장·수급·물류·KOTRA 탭 공통) */
+/** 나라 메뉴 항목: 전체 + 목록에 있는 나라(한국 → 해외 → 중국 → 미국 → EU → 나머지 가나다 순)와 건수. 고른 나라는 0건이어도 남긴다 */
+const COUNTRY_ORDER = ["한국", "해외", "중국", "미국", "EU"];
+function countryMenu(countries: string[], selected: string): HeadOption[] {
+  const counts = new Map<string, number>();
+  for (const c of countries) if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
+  if (selected !== ALL && !counts.has(selected)) counts.set(selected, 0);
+  const order = (c: string) => (COUNTRY_ORDER.includes(c) ? COUNTRY_ORDER.indexOf(c) : COUNTRY_ORDER.length);
+  const names = [...counts.keys()].sort((a, b) => order(a) - order(b) || a.localeCompare(b, "ko"));
+  return [{ value: ALL, label: ALL, count: countries.length }, ...names.map((c) => ({ value: c, label: c, count: counts.get(c) }))];
+}
+
+/**
+ * 화면에 보이는 나라 이름(2026-12-11 UI 세부 뉴스 2: "한국 언론" → "한국"처럼 "언론"을 뺌).
+ * 저장·거르기에 쓰는 값(국내·해외·중국 원문)과 _lib/board-sections.ts 의 REGION_LABEL 은 그대로 두고 화면 글자만 여기서 바꾼다.
+ */
+const COUNTRY_LABEL: Record<string, string> = { 국내: "한국", 해외: "해외", "중국 원문": "중국" };
+
+/** 표 나라 칸 값: 언론은 한국·해외·중국, 정부 발표는 한국·미국·EU, KOTRA 는 그 나라 (나라 거르기도 이 값으로) */
+function countryOf(a: NewsArticle, p?: Placed): string {
+  if (a.source === "gov") return a.country ?? (p?.region === "국내" ? "한국" : "");
+  if (a.source === "kotra") return a.country ?? "";
+  return COUNTRY_LABEL[p?.region ?? ""] ?? "";
+}
+
+/** 회사 품목 기사 표시 (모든 기사 탭 공통). 2026-12-12: 양옆이 둥근 긴 타원, 색은 홈 배차의 '배송중'과 같은 초록(연한 바탕 · 진한 글자) */
 function CompanyBadge({ label = "회사 품목" }: { label?: string }) {
-  return <span className="rounded bg-[#1f7a43] px-1.5 py-px text-body font-bold text-white">{label}</span>;
+  return <span className="shrink-0 rounded-full bg-[#eef8e4] px-2 py-px text-tag font-bold text-[#4c8a1c]">{label}</span>;
 }
 
-/** 화학·원료 일반 말이 있는 기사 표시 (회사 품목보다 한 단계 약함) */
-function OutlineBadge({ label }: { label: string }) {
-  return <span className="rounded border border-[#1f7a43] px-1.5 text-body font-bold text-[#1f7a43]">{label}</span>;
+/** 화학·원료 일반 말이 있는 기사 표시 (회사 품목보다 한 단계 약함). 색은 홈 배차의 '미전달'과 같은 노랑 (2026-12-12) */
+function ChemBadge({ label }: { label: string }) {
+  return <span className="shrink-0 rounded-full bg-[#fff4e2] px-2 py-px text-tag font-bold text-[#a86200]">{label}</span>;
 }
 
 /**
@@ -708,47 +755,42 @@ function OutlineBadge({ label }: { label: string }) {
  */
 type Mark = "product" | "related" | undefined;
 
-function PlacedItem({ a, p, showButton, mark }: { a: NewsArticle; p?: Placed; showButton: boolean; mark?: Mark }) {
-  const regionName = a.source === "kotra" ? "KOTRA" : (p?.region ?? "");
+function PlacedItem({ a, p, mark, noKind }: { a: NewsArticle; p?: Placed; showButton: boolean; mark?: Mark; noKind?: boolean }) {
   const domestic = p?.region === "국내";
   const productTag = p?.button === BTN_PRODUCT ? (domestic ? a.category : a.product) : undefined;
-  const tags = (
-    <>
-      {/* 목록 앞쪽에 모인 회사 관련 기사는 초록 표시로 구분한다 (2026-12-11: 날짜순이 아닌 이유가 화면에서 보이게) */}
-      {/* 2026-12-11 사용자 의견: 한 줄에 상자가 세 개라 보기 불편 → 상자는 '회사 품목'과 정부 발표만.
-          '화학 관련'은 표시 없이 순서로만, 언론은 배경 없는 색 글자, 정부 발표에는 언론 표시를 빼고 정부 이름만 */}
-      {mark === "product" && <CompanyBadge label="회사 품목" />}
-      {regionName && a.source !== "gov" && <RegionTag name={regionName} />}
-      {a.source === "gov" ? (
-        <GovBadge label={a.country ? `${a.country} 정부 발표` : "정부 발표"} />
-      ) : (
-        showButton && p?.button && <Tag>{p.button}</Tag>
-      )}
-      {productTag && <Tag>{productTag}</Tag>}
-    </>
-  );
-  if (domestic) {
-    return (
-      <ArticleItem
-        // 네이버 기사는 약관상 스크랩하지 않는다
-        article={a.source === "naver" ? undefined : a}
-        href={a.url}
-        title={a.title}
-        tags={tags}
-        meta={`${pressText(a)} · ${articleWhen(a)}`}
-      />
-    );
-  }
+  const gov = a.source === "gov";
+  const country = countryOf(a, p);
+  // 구분 칸: 분류 이름 하나(2026-12-11 뉴스 3: 정부 발표는 정부 발표에만). 품목 소식은 품목 이름을 옆에
+  const cats = [...new Set([p?.button, ...(p?.also ?? []), productTag].filter((x): x is string => !!x && x !== BTN_GOV))];
   return (
     <ArticleItem
-      article={a}
+      // 네이버 기사는 약관상 스크랩하지 않는다
+      article={domestic && a.source === "naver" ? undefined : a}
       href={a.url}
-      title={a.titleKo ?? a.title}
-      original={a.titleKo ? a.title : undefined}
-      keepOriginal={p?.region === "중국 원문"}
-      tags={tags}
-      meta={`${pressText(a)} · ${articleWhen(a)}`}
+      // 국내 기사는 제목 그대로, 해외·중국 기사는 한국어 번역 제목(원문은 마우스를 올리면)
+      title={domestic ? a.title : (a.titleKo ?? a.title)}
+      original={!domestic && a.titleKo ? a.title : undefined}
+      country={country}
+      kind={<KindText gov={gov} cats={cats} />}
+      kindText={[gov ? BTN_GOV : "", ...cats].filter(Boolean).join(" · ")}
+      noKind={noKind}
+      // 목록 앞쪽에 모인 회사 관련 기사는 초록 '회사 품목' 표시로 구분한다 (2026-12-11: 날짜순이 아닌 이유가 화면에서 보이게)
+      badges={mark === "product" ? <CompanyBadge label="회사 품목" /> : undefined}
+      press={pressText(a)}
+      // 날짜만(2026-12-11 뉴스 3: 시각은 뺌)
+      when={formatDate(a.publishedAt)}
     />
+  );
+}
+
+/** 구분 칸 글자: "정부 발표"는 남색 굵게, 나머지 분류는 작은 회색. 넘치면 …(전체는 칸에 마우스를 올리면) */
+function KindText({ gov, cats }: { gov: boolean; cats: string[] }) {
+  return (
+    <span className="min-w-0 truncate text-body text-ink">
+      {gov && <b className="font-bold text-brand-navy">{BTN_GOV}</b>}
+      {gov && cats.length > 0 && " · "}
+      {cats.join(" · ")}
+    </span>
   );
 }
 
@@ -774,6 +816,7 @@ function KotraCard({
   const [country, setCountry] = useState(ALL);
   const [chemicalOnly, setChemicalOnly] = useState(false);
   const [showUnrelated, setShowUnrelated] = useState(false);
+  const [sort, setSort] = useState<DateSort>(SORT_NEW);
 
   const searched = result.ok
     ? result.data.articles.filter((a) => matchesSearch(a, q) && (!chemicalOnly || (a.industry?.includes("화학") ?? false)))
@@ -799,7 +842,10 @@ function KotraCard({
   const selected = country === OTHER_COUNTRIES && otherCount === 0 ? ALL : country;
   // 순서: 초록 "회사 관련"(제목에 회사 품목) → 산업 분류만 화학 → 나머지 (2026-12-05: 회사 관련 기사가 화학 일반 기사 아래 묻히지 않게)
   const rank = (a: NewsArticle) => (isRelated(a, productWords) ? 0 : related(a) ? 1 : 2);
-  const shown = uniqueByUrl(selected === ALL ? searched : searched.filter(inCountry)).sort((a, b) => rank(a) - rank(b));
+  // 2026-12-11 뉴스 3: 날짜 순이 먼저, 같은 시각이면 회사 품목 → 화학 분야 → 나머지
+  const shown = uniqueByUrl(selected === ALL ? searched : searched.filter(inCountry)).sort(
+    (a, b) => byDate(sort, a.publishedAt, b.publishedAt) || rank(a) - rank(b),
+  );
   // 회사와 관련이 적은 기사(K-뷰티, 치약 표시 기준 등)는 접어 두고 버튼으로 펼친다.
   // 관련 기사가 하나도 없거나, 검색·화학 관련만으로 이미 좁혔으면 접지 않는다.
   const relatedCount = shown.filter(related).length;
@@ -817,17 +863,27 @@ function KotraCard({
       title="KOTRA 소식"
       sub={`최근 ${days}일 · ${KOTRA_COUNTRIES.join("·")} (다른 나라는 회사 품목 기사만) · 해외시장뉴스와 단신속보 · 위에는 '회사 품목'(제목에 회사 품목)과 '화학 분야'(KOTRA가 화학으로 분류) 기사, 나머지는 접어 둠${savedNote(result)}`}
       mode={result.ok ? result.data.mode : undefined}
-      // 칸 숫자도 탭 숫자처럼 지금 보이는 기사 수 (접혀 있으면 회사 관련 기사만, 펼치면 전체)
-      count={result.ok ? visible.length : undefined}
+      // 나라 단추 줄은 2026-12-11 뉴스 3 에서 표 머리줄 '나라 ▼'로 옮기고, '화학 관련만'만 표 위에 남김
+      head={{
+        country: (
+          <HeadMenu
+            label="나라"
+            value={selected}
+            defaultValue={ALL}
+            options={[{ value: ALL, label: ALL, count: uniqueByUrl(pool).length }, ...chips.map(([c, n]) => ({ value: c, label: c, count: n }))]}
+            onChange={setCountry}
+          />
+        ),
+        date: <DateSortMenu value={sort} onChange={setSort} />,
+      }}
       chips={
         <div className="flex flex-wrap items-center gap-1.5">
-          <ChipRow chips={chips} total={uniqueByUrl(pool).length} value={selected} onChange={setCountry} />
           <button
             type="button"
             aria-pressed={chemicalOnly}
             onClick={() => setChemicalOnly((v) => !v)}
             className={`cursor-pointer rounded-full border px-3 py-1 text-body font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
-              chemicalOnly ? "border-[#1f7a43] bg-[#1f7a43] text-white" : "border-dashed border-[#1f7a43] bg-white text-[#1f7a43]"
+              chemicalOnly ? "border-[#a86200] bg-[#fff4e2] text-[#a86200]" : "border-dashed border-[#a86200] bg-white text-[#a86200]"
             }`}
           >
             {chemicalOnly ? "✓ 화학 관련만" : "화학 관련만"}
@@ -835,7 +891,6 @@ function KotraCard({
         </div>
       }
       footer="출처: KOTRA 해외시장뉴스 · KOTRA 단신속보뉴스"
-      wide
     >
       {!result.ok ? (
         <ErrorNote message={result.error} />
@@ -864,31 +919,32 @@ function KotraCard({
           </li>
           </ul>
         ) : (
-        <MoreList items={visible} pageSize={WIDE_PAGE_SIZE} render={(a) => (
+        <MoreList key={`${selected}|${sort}|${chemicalOnly}|${showUnrelated}`} items={visible} pageSize={WIDE_PAGE_SIZE} render={(a) => (
           <ArticleItem
             key={a.url}
             article={a}
             href={a.url}
             title={a.title}
             breaking={isBreaking(a)}
-            tags={
+            // 나라 칸: KOTRA 기사의 나라, 구분 칸: KOTRA 산업 분류(짧게, 전체는 마우스를 올리면)
+            country={a.country ?? ""}
+            kind={<KindText gov={false} cats={a.industry ? [shortIndustry(a.industry)] : []} />}
+            kindText={a.industry ?? ""}
+            badges={
               <>
-                {isBreaking(a) && <BreakingBadge />}
-                {/* 초록 "회사 관련"은 제목에 회사 품목·관련 말이 있을 때만. KOTRA 산업 분류가 "화학"이기만 한 기사
-                    (바이오플라스틱, 스티렌 등)는 위로 올리기만 하고 표시는 붙이지 않는다 (2026-12-04 직원 입장 점검) */}
-                {/* 2026-12-11: 위쪽에 보이는 기사 두 종류를 모두 표시한다. 예전엔 '화학 분야' 기사에 표시가 없어 접힌 기사와 구분이 안 됐다 */}
+                {isBreaking(a) && <BreakingBadge small />}
+                {/* 초록 "회사 품목"은 제목에 회사 품목·관련 말이 있을 때만, KOTRA 가 화학으로 분류한 기사는 노랑 "화학 분야" (2026-12-04, 2026-12-11) */}
                 {isRelated(a, productWords) ? (
                   <CompanyBadge label="회사 품목" />
                 ) : related(a) ? (
-                  <OutlineBadge label="화학 분야" />
+                  <ChemBadge label="화학 분야" />
                 ) : (
-                  showUnrelated && <span className="rounded bg-canvas px-1.5 py-px text-sub font-semibold text-faint">관련 적음</span>
+                  showUnrelated && <span className="shrink-0 rounded bg-canvas px-1 py-px text-tag font-semibold text-faint">관련 적음</span>
                 )}
-                <Tag>{a.country}</Tag>
-                {a.industry && <Tag>{shortIndustry(a.industry)}</Tag>}
               </>
             }
-            meta={`${pressText(a)} · ${formatDate(a.publishedAt)}`}
+            press={pressText(a)}
+            when={formatDate(a.publishedAt)}
           />
         )}
           after={
@@ -922,10 +978,10 @@ function KotraCard({
  * 15건 → 4건으로 줄였다. 두 줄로 놓이는 넓은 칸은 6건(3줄 × 2, WIDE_PAGE_SIZE. 4건이면 2줄만 보여 휑했다).
  */
 const PAGE_SIZE = 4;
-const WIDE_PAGE_SIZE = 15; // 2026-12-11: 6건이면 시장·수급이 17쪽이라 15건으로
+const WIDE_PAGE_SIZE = 10; // 2026-12-11: 6건이면 시장·수급이 17쪽이라 15건으로 → 같은 날 표 모양(한 줄·1열)으로 바꾸며 10건
 
 /**
- * 기사 목록을 4건씩 쪽으로 나눠 보여 준다 (아래에 "‹ 1 2 3 ›" 쪽 번호).
+ * 기사 목록을 4건씩 쪽으로 나눠 보여 준다 (아래에 "« ‹ 1 2 3 › »" 쪽 번호, 모양은 공용 lib/shared/pager: UI 통일 7단계).
  * 2026-12-04 팀 의견(김민정): "더 보기"로 계속 늘리는 것보다 쪽 넘기기가 보기 편하다.
  * 목록이 바뀌면(품목·검색어·기간을 바꾸면) 1쪽부터 다시 보여 준다.
  */
@@ -941,7 +997,6 @@ function MoreList({
   /** 기사 목록 바로 아래, 쪽 번호 위에 둘 것 (예: KOTRA "관련이 적은 기사 더 보기") */
   after?: React.ReactNode;
 }) {
-  const wide = useContext(WideContext);
   // AI 가 "업무 관련 적음"으로 본 기사는 목록 맨 뒤로 보낸다 (2026-12-05: 1쪽에 꼭 볼 기사가 먼저 오게).
   // 나머지 기사끼리의 순서는 그대로 둔다 (네이버 기사는 AI 판단을 하지 않아 순서가 바뀌지 않는다)
   const items = moveAiLowLast(given);
@@ -958,58 +1013,47 @@ function MoreList({
   const pages = Math.max(1, Math.ceil(items.length / pageSize));
   const current = Math.min(page, pages - 1);
   const go = (next: number) => setPage(next);
-  const btn =
-    "min-w-8 cursor-pointer rounded-md border px-2 py-1 text-body font-semibold focus-visible:outline-2 focus-visible:outline-brand-sky disabled:cursor-default disabled:opacity-40";
+  // 화살표: 누를 수 없으면 자리는 두고 옅게(aria-disabled), 마우스를 올리면 안내
+  const arrow = (to: number, label: string, text: string, disabled: boolean) => (
+    <button type="button" aria-label={label} title={label} aria-disabled={disabled || undefined} disabled={disabled} onClick={() => go(to)} className={disabled ? PAGER_DISABLED : PAGER_IDLE}>
+      {text}
+    </button>
+  );
   return (
     <>
       {/* 기사들은 칸 위쪽에, 쪽 번호는 칸 아래 테두리 바로 위에 붙인다 (2026-12-04: 나란한 두 칸의 쪽 번호 높이를 맞추기) */}
       <li className="min-w-0">
-        <ul className={`grid gap-x-6 ${wide ? "md:grid-cols-2" : ""}`}>
+        <ul>
           {items.slice(current * pageSize, (current + 1) * pageSize).map(render)}
         </ul>
       </li>
       {after}
+      {pages === 1 && <TotalLine count={items.length} />}
       {pages > 1 && (
         <li className="mt-auto py-2">
-          <nav aria-label="쪽 넘기기" className="flex flex-wrap items-center justify-center gap-1">
-            <button
-              type="button"
-              aria-label="이전 쪽"
-              disabled={current === 0}
-              onClick={() => go(current - 1)}
-              className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
-            >
-              ‹
-            </button>
-            {pageWindow(current, pages).map((i, k) =>
-              i === "gap" ? (
-                <span key={`gap-${k}`} className="px-1 text-body text-faint" aria-hidden="true">
+          <nav aria-label="쪽 넘기기" className={`flex-wrap justify-center ${PAGER_ROW}`}>
+            {arrow(0, "첫 쪽", "«", current === 0)}
+            {arrow(current - 1, "이전 쪽", "‹", current === 0)}
+            {pageItems(current + 1, pages).map((n, k) =>
+              n === null ? (
+                <span key={`gap-${k}`} className={`${PAGER_BOX} text-ink`} aria-hidden="true">
                   …
                 </span>
               ) : (
-              <button
-                key={i}
-                type="button"
-                aria-current={i === current ? "page" : undefined}
-                aria-label={`${i + 1}쪽`}
-                onClick={() => go(i)}
-                className={`${btn} ${
-                  i === current ? "border-brand-navy bg-brand-navy text-white" : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
-                }`}
-              >
-                {i + 1}
-              </button>
+                <button
+                  key={n}
+                  type="button"
+                  aria-current={n - 1 === current ? "page" : undefined}
+                  aria-label={`${n}쪽`}
+                  onClick={() => go(n - 1)}
+                  className={n - 1 === current ? PAGER_CURRENT : PAGER_IDLE}
+                >
+                  {n}
+                </button>
               ),
             )}
-            <button
-              type="button"
-              aria-label="다음 쪽"
-              disabled={current === pages - 1}
-              onClick={() => go(current + 1)}
-              className={`${btn} border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy`}
-            >
-              ›
-            </button>
+            {arrow(current + 1, "다음 쪽", "›", current === pages - 1)}
+            {arrow(pages - 1, "끝 쪽", "»", current === pages - 1)}
             <span className="ml-2 text-sub text-faint">총 {items.length}건</span>
           </nav>
         </li>
@@ -1018,63 +1062,117 @@ function MoreList({
   );
 }
 
-/** 기사 칸 하나: 머리(출처 표시, 제목, 건수) · 버튼 줄 · 기사 목록(넓은 화면에서는 칸 안에서 스크롤) · 출처 문구 */
+/** 1쪽뿐이라 쪽 넘김이 없을 때 표 아래에 보이는 "총 N건" (쪽 넘김 옆과 같은 글자. 2026-12-12 뉴스 6: 건수는 여기 한 곳만) */
+function TotalLine({ count }: { count: number }) {
+  return <li className="py-3 text-center text-sub text-faint">총 {count}건</li>;
+}
+
+/** 기사 칸 하나: 머리(제목. 건수는 2026-12-12 뉴스 6 부터 표 아래 "총 N건" 한 곳만) · 버튼 줄 · 기사 목록(넓은 화면에서는 칸 안에서 스크롤) · 출처 문구 */
 function NewsCard(props: {
   tag: string;
   tagClass: string;
   title: string;
   sub: string;
   mode?: SourceMode;
-  count?: number;
   chips?: React.ReactNode;
   footer: React.ReactNode;
-  wide?: boolean;
-  /**
-   * 나란히 놓인 두 칸(국내·해외 등)은 언제나 높이가 같다 (2026-12-03 팀 의견 맹민지: 기사 수에 따라 칸 크기가 달라지지 않게 규격 통일).
-   * 높이는 기사가 더 많은 칸에 맞추고(바깥 grid 의 items-stretch), 최대 640px 에서 칸 안 스크롤.
-   * 그래서 두 칸 모두 기사가 적으면 둘 다 작고, 한쪽만 많으면 둘 다 640px 이다 (예전처럼 늘 640px 로 고정하지는 않는다).
-   */
-  even?: boolean;
-  /** 칸 맨 아래에 붙는 안내 (기사 목록 밖). 칸이 옆 칸에 맞춰 길어져도 빈 곳은 기사와 안내 사이로 간다 */
+  /** 칸 맨 아래에 붙는 안내 (기사 목록 밖) */
   bottomNote?: React.ReactNode;
+  /** 표 머리줄의 나라·구분·날짜 메뉴(없으면 글자만) */
+  head?: TableHead;
   children: React.ReactNode;
 }) {
-  // 2026-12-03 팀 의견: 칸 머리의 출처 꼬리표("국내 | 국내 뉴스"처럼 겹침)·설명 줄·칸 아래 출처 글씨는 보이지 않는다.
+  // 2026-12-03 팀 의견: 칸 머리의 출처 꼬리표·설명 줄·칸 아래 출처 글씨는 보이지 않는다.
   // 출처와 이용 조건은 화면 맨 아래 "출처와 이용 조건"에 모았다. (tag·sub·footer 값은 받기만 한다)
+  // 2026-12-11 UI 세부(뉴스 1): 카드 안 카드(둥근 테두리 상자)를 없애고, 바깥 카드 안에 바로 표(머리줄 + 한 줄짜리 기사)를 둔다. 오른쪽 상세 칸은 없다.
   return (
-    // 넓은 화면에서는 부모 칸의 줄을 그대로 쓴다(subgrid, 4줄: 머리 / 분류 버튼 / 목록 / 아래 안내). 나란한 두 칸의 줄 높이가 맞는다.
-    // 부모가 줄을 정하지 않은 곳(칸 하나만 있는 탭)에서는 그냥 위에서 아래로 쌓인다.
-    <div className="flex min-w-0 flex-col rounded-card border border-line-soft lg:row-span-4 lg:grid lg:grid-rows-subgrid">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 pt-2.5 pb-2">
+    <div className="flex min-w-0 flex-col">
+      <div className="flex flex-wrap items-center gap-2 pb-2">
         <h2 className="text-card font-bold tracking-[-0.02em] text-ink">{props.title}</h2>
         {props.mode === "sample" && (
           <span className="rounded-md border border-[#e0a100] bg-[#fff7e0] px-1.5 py-0.5 text-body font-semibold text-[#7a5200]">
             샘플 데이터 (저장된 기사 없음)
           </span>
         )}
-        {props.count !== undefined && <span className="ml-auto text-body font-semibold text-muted">{props.count}건</span>}
       </div>
-      {/* 분류 버튼이 없어도 자리(빈 줄)는 둔다: 줄 수가 같아야 옆 칸과 맞는다 */}
-      <div className={props.chips ? "min-w-0 px-4 pt-2" : "min-w-0"}>{props.chips}</div>
-      {/* 2026-12-04: 한 쪽 4건이라 칸 안 스크롤(최대 높이)을 없앴다. 세로로 쌓고, 쪽 번호(MoreList)는 맨 아래에 붙는다.
-          넓은 칸의 두 줄 배치는 MoreList 안쪽 목록이 한다 (WideContext) */}
-      <ul className="flex flex-1 flex-col px-3 py-0.5 sm:px-4">
-        <WideContext.Provider value={!!props.wide}>{props.children}</WideContext.Provider>
-      </ul>
-      <div>{props.bottomNote}</div>
+      {props.chips && <div className="min-w-0 pb-2">{props.chips}</div>}
+      <ArticleTable head={props.head}>
+        <ul className="flex flex-col">{props.children}</ul>
+      </ArticleTable>
+      {props.bottomNote && <div>{props.bottomNote}</div>}
     </div>
   );
 }
 
-/** 기사 한 건. 제목을 누르면 원문이 새 창으로 열린다. 중국어 원문(keepOriginal)은 제목 아래에, 영어 원문은 제목에 마우스를 올리면 보인다. */
+/**
+ * 기사 표의 칸: 제목(언론사) | 나라 | 구분 | 날짜 | 스크랩 (2026-12-11 UI 세부, 규제·입찰 표처럼; 뉴스 2 칸 순서, 뉴스 3 언론사를 제목 옆으로·날짜만).
+ * 머리줄과 기사 줄이 같이 쓴다. 제목 칸이 남는 폭을 모두 쓴다.
+ */
+const ROW_GRID = "grid grid-cols-[minmax(0,1fr)_72px_148px_100px_88px] items-center gap-x-6 px-2"; // 2026-12-12 뉴스 6: 칸 사이 24px(32px 은 나라·구분·날짜가 너무 왼쪽이라 조금 오른쪽으로)
+/** 구분이 없는 탭(물류)의 칸: 구분 칸을 빼고 나라를 날짜 바로 왼쪽으로. 날짜·스크랩 위치는 다른 탭과 같다 (2026-12-12 담당자 요청) */
+const ROW_GRID_NO_KIND = "grid grid-cols-[minmax(0,1fr)_72px_100px_88px] items-center gap-x-6 px-2";
+
+/** 표 머리줄 칸에 둘 메뉴 (없으면 칸 이름 글자만) */
+type TableHead = {
+  country?: React.ReactNode;
+  kind?: React.ReactNode;
+  date?: React.ReactNode;
+  /** 기사 칸 앞에 붙는 작은 칸의 머리줄 글자(스크랩 탭의 "분야"). 있으면 "기사"가 그 칸 오른쪽, 기사 제목 위에 온다 */
+  lead?: string;
+  /** 구분 칸을 두지 않는다(분류가 없는 물류 탭) */
+  noKind?: boolean;
+};
+
+/** 스크랩 탭 기사 칸 앞의 분야(원래 탭 이름) 칸 폭. 머리줄 "분야"와 줄의 탭 이름이 같이 쓴다 */
+const LEAD_COL = "mr-2 w-[104px] shrink-0";
+
+/**
+ * 기사 표: 머리줄 + 목록. 좁은 화면(768px 미만)에서는 표를 옆으로 밀어서 본다.
+ * 넓은 화면에서는 머리줄 메뉴 상자가 잘리지 않게 옆으로 밀기(overflow)를 두지 않는다.
+ */
+function ArticleTable({ head = {}, children }: { head?: TableHead; children: React.ReactNode }) {
+  return (
+    <div className="max-md:overflow-x-auto">
+      <div className="max-md:min-w-[900px]">
+        {/* 언론사(제목 옆)·스크랩 칸은 머리줄 글자를 비운다(2026-12-11 뉴스 2·3) */}
+        <div className={`${head.noKind ? ROW_GRID_NO_KIND : ROW_GRID} h-10 rounded-t-md border-b border-line bg-[#f3f5f9] text-sub font-semibold text-muted`}>
+          {/* 2026-12-12 담당자 요청: "제목" → "기사". 스크랩 탭은 앞에 "분야" 칸을 두고 "기사"를 제목 위에 맞춘다 */}
+          {head.lead ? (
+            <span className="flex min-w-0">
+              <span className={LEAD_COL}>{head.lead}</span>
+              <span>기사</span>
+            </span>
+          ) : (
+            <span>기사</span>
+          )}
+          <span className="min-w-0">{head.country ?? "나라"}</span>
+          {!head.noKind && <span className="min-w-0">{head.kind ?? "구분"}</span>}
+          <span className="min-w-0">{head.date ?? "날짜"}</span>
+          <span />
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 기사 한 건 = 표 한 줄(2026-12-11 UI 세부): 제목(굵게 한 줄, 넘치면 …) 언론사 | 나라 | 구분 | 날짜 | 스크랩.
+ * 언론사는 제목 바로 뒤에 작게, 제목이 길면 제목만 줄고 언론사는 늘 보인다(뉴스 3). 회사 품목 등 표시는 제목과 언론사 사이(2026-12-12).
+ * 제목을 누르면 원문이 새 창으로 열린다. 전체 제목과 영어·중국어 원문은 제목에 마우스를 올리면 보인다.
+ */
 function ArticleItem({
   href,
   title,
   original,
-  tags,
-  meta,
+  country,
+  kind,
+  kindText,
+  badges,
+  press,
+  when,
   breaking = false,
-  keepOriginal = false,
+  noKind = false,
   article,
 }: {
   /** 스크랩할 때 저장할 기사 (없으면 스크랩 버튼을 두지 않는다) */
@@ -1082,57 +1180,67 @@ function ArticleItem({
   href: string;
   title: string;
   original?: string;
-  /** 원문 제목을 줄이지 않고 다 보인다 (중국 원문 뉴스). 아니면 영어 원문은 옅게 한 줄로 */
-  keepOriginal?: boolean;
-  tags: React.ReactNode;
-  meta: string;
+  /** 나라 칸: 한국·해외·중국·미국·EU 등(없으면 빈칸) */
+  country: string;
+  /** 구분 칸: 분류(정부 발표 · 반덤핑·관세 등) */
+  kind: React.ReactNode;
+  /** 구분 칸 전체 글자(칸에 다 안 들어갈 때 마우스를 올리면 보임) */
+  kindText: string;
+  /** 구분 칸을 두지 않는다(물류 탭, 머리줄과 같게) */
+  noKind?: boolean;
+  /** 제목 뒤 · 언론사 앞 작은 표시(회사 품목 · 화학 분야 · 속보 등) */
+  badges?: React.ReactNode;
+  press: string;
+  when: string;
   breaking?: boolean; // KOTRA 단신속보: 빨간 왼쪽 띠와 옅은 빨간 바탕으로 눈에 띄게
 }) {
+  const full = original ? `${title}\n원문: ${original}` : title;
+  // AI 가 "관련 적음"으로 본 기사는 제목을 옅게 (훑어볼 때 눈이 덜 가게, 2026-12-05)
+  // 2026-12-11 뉴스 2: 제목 굵게(13px)
+  const titleClass = `min-w-0 truncate text-body font-bold ${article?.aiNote ? "text-muted" : "text-ink"}`;
   return (
-    // 2026-12-03: 기사마다 상자를 두지 않고 옅은 구분선만 둔다 (한 화면에 더 많이, 훑어보기 쉽게)
     <li
-      // min-w-0: 한 줄로 줄인 영어 원문이 칸 폭을 넓혀 제목이 칸 밖으로 나가지 않게
-      className={`group min-w-0 border-b border-line-soft py-2 ${
-        breaking ? "rounded border-l-4 border-l-red-700 bg-red-50 pl-2.5 hover:bg-red-100" : "px-1 hover:bg-canvas"
+      className={`group ${noKind ? ROW_GRID_NO_KIND : ROW_GRID} min-h-11 border-b border-line-soft ${
+        breaking ? "border-l-4 border-l-red-700 bg-red-50 hover:bg-red-100" : "hover:bg-canvas"
       }`}
     >
-      {href ? (
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          // 영어 원문은 제목에 마우스를 올리면 보인다 (2026-12-04: 한 화면에 뉴스가 다 보이게 원문 줄을 뺐다)
-          title={original && !keepOriginal ? `원문: ${original}` : undefined}
-          // AI 가 "관련 적음"으로 본 기사는 제목을 옅게 (훑어볼 때 눈이 덜 가게, 2026-12-05)
-          className={`block text-card leading-[1.45] font-semibold hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky ${
-            article?.aiNote ? "text-muted" : "text-ink"
-          }`}
-        >
-          {title}
-        </a>
-      ) : (
-        <span className="block text-card leading-[1.45] font-semibold text-ink">{title}</span>
-      )}
-      {/* 중국어 원문은 제목 아래에 그대로 둔다. 영어 원문은 제목에 마우스를 올리면 보인다 (제목 검색은 원문도 찾음) */}
-      {original && keepOriginal && <p className="mt-0.5 text-body leading-[1.4] text-muted">{original}</p>}
-      {/* 언론사·날짜 줄 끝에 "스크랩" (2026-12-11 사용자 결정으로 "숨기기"는 뺐다) */}
-      {/* 2026-12-04: 한 화면에 더 많이 보이게 분류 꼬리표·AI 표시를 제목 위 줄이 아니라 언론사·날짜 줄 앞에 둔다 */}
-      <div className="mt-1 flex items-center gap-2 text-body text-faint">
-        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 break-words">
-          {tags}
-          {/* AI 가 "업무 관련 적음"으로 본 기사 (AI_FILTER_MODE = "mark" 인 동안만 보인다). 이유는 마우스를 올리면 보인다 */}
-          {article?.aiNote && (
-            <span
-              title={`AI 판단: ${article.aiNote}`}
-              className="cursor-help text-sub text-faint"
-            >
-              관련 적음(AI) ·
-            </span>
-          )}
-          <span>{meta}</span>
+      <span className="flex min-w-0 items-center gap-1.5">
+        {/* AI 가 "업무 관련 적음"으로 본 기사 (AI_FILTER_MODE = "mark" 인 동안만 보인다). 이유는 마우스를 올리면 보인다 */}
+        {article?.aiNote && (
+          <span title={`AI 판단: ${article.aiNote}`} className="shrink-0 cursor-help text-tag text-faint">
+            관련 적음(AI)
+          </span>
+        )}
+        <span className="flex min-w-0 items-baseline">
+        {href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={full}
+            className={`${titleClass} hover:text-brand-sky hover:underline focus-visible:outline-2 focus-visible:outline-brand-sky`}
+          >
+            {title}
+          </a>
+        ) : (
+          <span title={full} className={titleClass}>
+            {title}
+          </span>
+        )}
+        {/* 회사 품목 등 작은 표시는 제목 바로 뒤, 언론사 앞에(2026-12-12 담당자 요청: 제목 → 회사 품목 → 언론사) */}
+        {badges && <span className="ml-2 flex shrink-0 items-center gap-1 self-center">{badges}</span>}
+        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-faint">{press}</span>
         </span>
-        {href && article && <ScrapButton article={article} />}
-      </div>
+      </span>
+      <span className="truncate text-body text-ink">{country}</span>
+      {!noKind && (
+        <span title={kindText} className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
+          {kind}
+        </span>
+      )}
+      <span className="text-body whitespace-nowrap text-ink tabular-nums">{when}</span>
+      {/* 스크랩 (2026-12-11 사용자 결정으로 "숨기기"는 뺐다) */}
+      <span className="flex min-w-0 justify-end">{href && article && <ScrapButton article={article} />}</span>
     </li>
   );
 }
@@ -1143,137 +1251,11 @@ function shortIndustry(industry: string): string {
   return parts.length <= 2 ? parts.join(" · ") : `${parts.slice(0, 2).join(" · ")} 외 ${parts.length - 2}`;
 }
 
-/**
- * "전체"와 항목별 건수 버튼 줄.
- * 0건인 항목은 숨긴다 (2026-12-04: 누를 필요가 없고, 버튼이 두 줄로 넘어가 나란한 두 칸의 기사 줄 높이가 어긋났다).
- * 다만 지금 골라 둔 항목은 0건이 돼도 남긴다 (기간을 좁혔을 때 보던 버튼이 사라져 헷갈리지 않게). "전체"는 늘 보인다.
- */
-/**
- * 분류 버튼에 보이는 짧은 이름 (2026-12-04: 버튼이 두 줄로 넘어가 옆 칸에 빈 줄이 생기지 않게).
- * 거르는 값과 기사 꼬리표는 원래 이름 그대로이고, 버튼에 마우스를 올리면 원래 이름이 보인다.
- */
-const CHIP_SHORT: Record<string, string> = {
-  "해외 정부 발표": "정부 발표",
-  // 국내 "화학 원료 시장"과 해외 "원료 시장"(시장 주제 4개를 묶은 버튼)은 같은 주제라 버튼 이름을 맞춘다 (2026-12-10)
-  "화학 원료 시장": MARKET_TOPIC_LABEL,
-};
-
-function ChipRow({
-  chips,
-  total,
-  value,
-  onChange,
-  oneLine = false,
-  help,
-}: {
-  chips: [string, number][];
-  total: number;
-  value: string;
-  onChange: (v: string) => void;
-  /** 버튼에 마우스를 올리면 보일 한 줄 설명 (분류 이름 → 설명) */
-  help?: Record<string, string>;
-  /**
-   * 버튼을 한 줄로만 놓고, 넘치면 옆으로 밀어서 본다 (나란한 두 칸용).
-   * 2026-12-05: 해외 무역 이슈 버튼이 두 줄로 넘어가면 옆 KOTRA 칸에 같은 높이의 빈 줄이 생겼다.
-   * 넘칠 때만 오른쪽 끝을 흐리게 해서 "옆에 더 있다"는 것을 보인다.
-   */
-  oneLine?: boolean;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [overflow, setOverflow] = useState(false);
-  const [atEnd, setAtEnd] = useState(false);
-  const [atStart, setAtStart] = useState(true);
-  useEffect(() => {
-    const el = ref.current;
-    if (!oneLine || !el) return;
-    const check = () => {
-      setOverflow(el.scrollWidth > el.clientWidth + 1);
-      setAtEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 4);
-      setAtStart(el.scrollLeft <= 4);
-    };
-    // 마우스 휠(위아래)로도 옆으로 밀리게: 넘칠 때만 가로로 바꾸고, 끝에 닿으면 화면이 원래대로 내려가게 둔다
-    const wheel = (e: WheelEvent) => {
-      if (el.scrollWidth <= el.clientWidth + 1 || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-      const max = el.scrollWidth - el.clientWidth;
-      if ((e.deltaY > 0 && el.scrollLeft >= max - 1) || (e.deltaY < 0 && el.scrollLeft <= 0)) return;
-      e.preventDefault();
-      el.scrollLeft += e.deltaY;
-    };
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    el.addEventListener("scroll", check, { passive: true });
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      ro.disconnect();
-      el.removeEventListener("scroll", check);
-      el.removeEventListener("wheel", wheel);
-    };
-  }, [oneLine, chips.length]);
-  // 2026-12-06: 오른쪽 끝이 흐리기만 하면 옆에 버튼이 더 있는 줄 모른다 → 넘칠 때 양 끝에 화살표 버튼을 둔다
-  const slide = (dir: 1 | -1) => {
-    if (ref.current) ref.current.scrollLeft += dir * 200; // 부드럽게 미는 방식(smooth)은 일부 브라우저에서 움직이지 않았다
-  };
-  const arrow = "absolute top-1/2 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-line bg-white text-body leading-none text-muted shadow-sm hover:border-brand-navy hover:text-brand-navy";
-  return (
-    <div className="relative">
-    {oneLine && overflow && !atStart && (
-      <button type="button" aria-label="앞의 분류 보기" onClick={() => slide(-1)} className={`${arrow} left-0 z-10`}>
-        ‹
-      </button>
-    )}
-    {oneLine && overflow && !atEnd && (
-      <button type="button" aria-label="뒤의 분류 더 보기" onClick={() => slide(1)} className={`${arrow} right-0 z-10`}>
-        ›
-      </button>
-    )}
-    <div
-      ref={ref}
-      className={
-        oneLine
-          ? `flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-              overflow && !atEnd && !atStart
-                ? "[mask-image:linear-gradient(to_right,transparent,black_8%,black_85%,transparent)]"
-                : overflow && !atEnd
-                  ? "[mask-image:linear-gradient(to_right,black_85%,transparent)]"
-                  : overflow && !atStart
-                    ? "[mask-image:linear-gradient(to_right,transparent,black_8%)]"
-                    : ""
-            }`
-          : "flex flex-wrap gap-1.5"
-      }
-    >
-      {[[ALL, total] as [string, number], ...chips.filter(([label, n]) => n > 0 || label === value)].map(([label, n]) => {
-        const active = value === label;
-        return (
-          <button
-            key={label}
-            type="button"
-            title={help?.[label] ?? (CHIP_SHORT[label] ? label : undefined)}
-            aria-pressed={active}
-            onClick={() => onChange(label)}
-            className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-body font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-sky ${
-              active
-                ? "border-brand-navy bg-brand-navy text-white"
-                : n === 0
-                  ? "border-line bg-white text-faint"
-                  : "border-line bg-white text-muted hover:border-brand-navy hover:text-brand-navy"
-            }`}
-          >
-            {CHIP_SHORT[label] ?? label} <span className={active ? "text-white/70" : "text-faint"}>{n}</span>
-          </button>
-        );
-      })}
-    </div>
-    </div>
-  );
-}
-
 // ───────── 스크랩 ─────────
 
 /**
  * 기사 줄의 "스크랩" 버튼. 누르면 기사가 스크랩 탭으로 옮겨지고 뉴스 목록에서는 빠진다 (2026-12-04 회사 의견).
- * 스크랩 탭에서 "스크랩 빼기"를 누르면 뉴스 목록으로 돌아온다.
+ * 스크랩 탭에서 "스크랩 제외"를 누르면 뉴스 목록으로 돌아온다. 스크랩된 기사는 검은 글씨 "★ 스크랩"(2026-12-12 담당자 요청).
  */
 function ScrapButton({ article }: { article: NewsArticle }) {
   const scrapped = useContext(ScrapContext);
@@ -1316,42 +1298,49 @@ function ScrapButton({ article }: { article: NewsArticle }) {
         onClick={toggle}
         disabled={pending}
         aria-pressed={on}
-        title={on ? "스크랩에서 빼기" : "내 스크랩 탭으로 옮기기 (내 뉴스 목록에서는 빠지고, 다른 직원에게는 그대로 보임)"}
+        title={on ? "스크랩 제외" : "내 스크랩 탭으로 옮기기 (내 뉴스 목록에서는 빠지고, 다른 직원에게는 그대로 보임)"}
         className={`shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-body font-semibold disabled:opacity-60 ${
           on
-            ? "bg-brand-sky-pale text-brand-sky"
+            ? "text-ink hover:bg-canvas"
             : "text-muted hover:bg-brand-sky-pale hover:text-brand-sky focus-visible:opacity-100 sm:opacity-40 sm:group-hover:opacity-100"
         }`}
       >
-        {pending ? "…" : on ? "★ 스크랩됨" : "☆ 스크랩"}
+        {pending ? "…" : on ? "★ 스크랩" : "☆ 스크랩"}
       </button>
     </>
   );
 }
 
 const SCRAP_SECTIONS: ScrapSection[] = ["국내", "해외", "중국", "KOTRA"];
+/** 스크랩 표 나라 칸 글자(스크랩에는 기사 나라가 없어 묶음으로). KOTRA 는 빈칸 */
+const SCRAP_COUNTRY: Record<string, string> = { 국내: "한국", 해외: "해외", 중국: "중국", KOTRA: "" };
+/** 나라별 소식 탭 이름 (탭 단추와 스크랩 탭의 원래 탭 이름이 같이 쓴다) */
+const KOTRA_TAB_LABEL = "나라별 소식(KOTRA)";
+/** 스크랩 탭 '구분 ▼'의 원래 탭 이름(탭 순서대로) */
+const SCRAP_TABS = [SECTIONS.rules.label, SECTIONS.market.label, SECTIONS.logistics.label, KOTRA_TAB_LABEL];
 
 /** 스크랩 탭: 내가 모아 둔 기사 (최근 스크랩 순). 기간과 상관없이 내가 뺄 때까지 남는다. 직원마다 따로 (2026-12-10) */
-function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
+function ScrapView({ scraps, text, tabOf }: { scraps: Scrap[]; text: string; tabOf: Map<string, string> }) {
   const [section, setSection] = useState(ALL);
+  // 원래 탭(관세·규제 / 시장·수급 / 물류 / 나라별 소식(KOTRA))으로 거르기 (2026-12-12). 지금 읽는 기간 밖의 스크랩은
+  // 원래 탭을 알 수 없어 KOTRA 묶음이면 나라별 소식(KOTRA), 아니면 빈칸('전체'에서만 보임)
+  const [kind, setKind] = useState(ALL);
+  const [sort, setSort] = useState<DateSort>(SORT_NEW);
+  const tabName = (s: Scrap) => tabOf.get(s.link) ?? (s.section === "KOTRA" ? KOTRA_TAB_LABEL : "");
   const searched = scraps.filter(
     (s) => !text || s.title.toLowerCase().includes(text) || (s.titleKo?.toLowerCase().includes(text) ?? false) || (s.product?.includes(text) ?? false),
   );
-  const shown = section === ALL ? searched : searched.filter((s) => s.section === section);
+  // 2026-12-11 뉴스 3: 표 머리줄 '날짜 ▼'로 기사 날짜 순(기사 날짜가 없으면 스크랩한 날)
+  const inSection = (s: Scrap) => section === ALL || s.section === section;
+  const inKind = (s: Scrap) => kind === ALL || tabName(s) === kind;
+  const shown = searched.filter((s) => inSection(s) && inKind(s)).sort((x, y) =>
+    byDate(sort, x.publishedAt ?? x.scrappedAt, y.publishedAt ?? y.scrappedAt),
+  );
   return (
     <div>
       {/* 2026-12-06: 긴 한 줄 설명을 짧게. 스크랩이 없을 때는 "전체 0" 버튼 대신 쓰는 법을 가운데에 보인다 */}
-      <p className="mb-2 text-body text-muted">
-        나만 보는 보관함입니다. 다른 직원에게는 보이지 않고, ‘스크랩 빼기’를 누를 때까지 지워지지 않습니다.
-      </p>
-      {scraps.length > 0 && (
-        <ChipRow
-          chips={SCRAP_SECTIONS.map((s): [string, number] => [s, searched.filter((x) => x.section === s).length])}
-          total={searched.length}
-          value={section}
-          onChange={setSection}
-        />
-      )}
+      {/* 보관함 안내 문구("나만 보는 보관함입니다…")는 2026-12-12 담당자 요청으로 뺐다 */}
+      {/* 묶음(국내·해외·중국·KOTRA) 단추 줄은 2026-12-11 뉴스 3 에서 표 머리줄 '나라 ▼'로 옮겼다 */}
       {scraps.length === 0 ? (
         <div className="py-12 text-center">
           <p className="text-body font-semibold text-ink">아직 스크랩한 기사가 없습니다</p>
@@ -1359,57 +1348,106 @@ function ScrapView({ scraps, text }: { scraps: Scrap[]; text: string }) {
             뉴스 목록에서 기사 줄 오른쪽의 <b className="font-semibold text-brand-sky">☆ 스크랩</b>을 누르면 여기로 옮겨집니다.
           </p>
         </div>
-      ) : shown.length === 0 ? (
-        <ul>
-          <EmptyNote message={text ? undefined : "이 분류에 스크랩한 기사가 없습니다."} />
-        </ul>
       ) : (
-        <ul className="mt-2">
-          {shown.map((s) => (
-            <ScrapItem key={s.link} scrap={s} />
-          ))}
-        </ul>
+        // 거른 결과가 0건이어도 머리줄(거르기 메뉴)은 남긴다(2026-12-12: 전에는 표가 통째로 사라져 '전체'로 되돌릴 수 없었다)
+        <div className="mt-2">
+          <ArticleTable
+            head={{
+              lead: "분야",
+              country: (
+                <HeadMenu
+                  label="나라"
+                  value={section}
+                  defaultValue={ALL}
+                  options={[
+                    { value: ALL, label: ALL, count: searched.filter(inKind).length },
+                    ...SCRAP_SECTIONS.map((x) => ({ value: x, label: SCRAP_COUNTRY[x] || x, count: searched.filter((s) => inKind(s) && s.section === x).length })),
+                  ]}
+                  onChange={setSection}
+                />
+              ),
+              kind: (
+                <HeadMenu
+                  label="구분"
+                  value={kind}
+                  defaultValue={ALL}
+                  options={[
+                    { value: ALL, label: ALL, count: searched.filter(inSection).length },
+                    ...SCRAP_TABS.map((t) => ({ value: t, label: t, count: searched.filter((s) => inSection(s) && tabName(s) === t).length })),
+                  ]}
+                  onChange={setKind}
+                />
+              ),
+              date: <DateSortMenu value={sort} onChange={setSort} />,
+            }}
+          >
+            <ul>
+              {shown.length === 0 ? (
+                <EmptyNote message={text ? undefined : "이 분류에 스크랩한 기사가 없습니다."} />
+              ) : (
+                <>
+                  {shown.map((s) => (
+                    <ScrapItem key={s.link} scrap={s} tab={tabName(s)} />
+                  ))}
+                  <TotalLine count={shown.length} />
+                </>
+              )}
+            </ul>
+          </ArticleTable>
+        </div>
       )}
     </div>
   );
 }
 
-function ScrapItem({ scrap: s }: { scrap: Scrap }) {
+function ScrapItem({ scrap: s, tab }: { scrap: Scrap; tab: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   // 내 스크랩만 보이므로 스크랩한 사람 이름은 보이지 않는다 (2026-12-10)
-  const meta = [s.press, s.publishedAt ? `기사 ${formatDate(s.publishedAt)}` : "", `스크랩 ${formatDate(s.scrappedAt)}`]
-    .filter(Boolean)
-    .join(" · ");
+  // 2026-12-11 표 모양: 날짜 칸은 기사 날짜, 스크랩한 날은 날짜에 마우스를 올리면
+  const title = s.titleKo ?? s.title;
+  const full = s.titleKo ? `${s.titleKo}\n원문: ${s.title}` : s.title;
+  // 나라 칸: 스크랩에는 기사 나라가 없어 묶음(국내·해외·중국)으로, KOTRA 는 빈칸. 구분 칸: 정부 발표 · KOTRA · 품목
+  const country = SCRAP_COUNTRY[s.section] ?? "";
+  const gov = s.source === "gov";
+  const cats = [s.section === "KOTRA" ? "KOTRA" : "", s.product ?? ""].filter(Boolean);
   return (
-    <li className="group min-w-0 border-b border-line-soft px-1 py-2.5 hover:bg-canvas">
-      <div className="mb-1 flex flex-wrap items-center gap-1">
-        <Tag>{s.section}</Tag>
-        {s.product && <Tag>{s.product}</Tag>}
-        {s.source === "gov" && <GovBadge label="정부 발표" />}
-      </div>
-      <a
-        href={s.link}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="block text-card leading-[1.45] font-semibold text-ink hover:text-brand-sky hover:underline"
-      >
-        {s.titleKo ?? s.title}
-      </a>
-      {s.titleKo && (
-        <p title={s.title} className="mt-0.5 truncate text-body leading-[1.4] text-faint">
-          {s.title}
-        </p>
-      )}
-      <div className="mt-1 flex items-end gap-2 text-body text-faint">
-        <span className="min-w-0 flex-1 break-words">{meta}</span>
-        {error && <span className="text-body text-red-700">{error}</span>}
+    <li className={`group ${ROW_GRID} min-h-11 border-b border-line-soft hover:bg-canvas`}>
+      <span className="flex min-w-0 items-baseline">
+        {/* 원래 탭 이름(관세·규제 등)을 제목 왼쪽에 작게, 폭을 맞춰 제목 시작 위치가 같게 (2026-12-12) */}
+        <span title={tab || undefined} className={`${LEAD_COL} truncate text-tag font-semibold text-muted`}>
+          {tab}
+        </span>
+        <a
+          href={s.link}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={full}
+          className="min-w-0 truncate text-body font-bold text-ink hover:text-brand-sky hover:underline"
+        >
+          {title}
+        </a>
+        <span className="ml-2 flex-none text-sub font-normal whitespace-nowrap text-faint">{s.press}</span>
+        {error && (
+          <span title={error} className="min-w-0 shrink truncate text-sub text-red-700">
+            {error}
+          </span>
+        )}
+      </span>
+      <span className="truncate text-body text-ink">{country}</span>
+      <span title={[gov ? BTN_GOV : "", ...cats].filter(Boolean).join(" · ")} className="flex min-w-0 items-center overflow-hidden whitespace-nowrap">
+        <KindText gov={gov} cats={cats} />
+      </span>
+      <span title={`스크랩 ${formatDate(s.scrappedAt)}`} className="text-body whitespace-nowrap text-ink tabular-nums">
+        {s.publishedAt ? formatDate(s.publishedAt) : "-"}
+      </span>
+      <span className="flex justify-end">
         <button
           type="button"
           disabled={pending}
           onClick={() => {
-            if (!window.confirm("이 기사를 내 스크랩에서 뺄까요? 다른 직원의 스크랩에는 영향이 없습니다. 수집된 지 90일이 안 된 기사는 내 뉴스 목록으로 돌아가고, 90일이 지난 기사는 내 스크랩에서 완전히 사라집니다.")) return;
+            if (!window.confirm("이 기사를 내 스크랩에서 제외할까요? 다른 직원의 스크랩에는 영향이 없습니다. 수집된 지 90일이 안 된 기사는 내 뉴스 목록으로 돌아가고, 90일이 지난 기사는 내 스크랩에서 완전히 사라집니다.")) return;
             setError(null);
             startTransition(async () => {
               try {
@@ -1421,11 +1459,11 @@ function ScrapItem({ scrap: s }: { scrap: Scrap }) {
               }
             });
           }}
-          className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-sub font-semibold text-muted hover:border-red-700 hover:text-red-700 disabled:opacity-60"
+          className="shrink-0 cursor-pointer rounded border border-line bg-white px-1.5 py-0.5 text-sub font-semibold whitespace-nowrap text-muted hover:border-red-700 hover:text-red-700 disabled:opacity-60"
         >
-          {pending ? "…" : "스크랩 빼기"}
+          {pending ? "…" : "스크랩 제외"}
         </button>
-      </div>
+      </span>
     </li>
   );
 }
@@ -1438,21 +1476,6 @@ function TabButton({ active, onClick, count, children }: { active: boolean; onCl
       {count !== undefined && <span className={`tabular-nums ${active ? "" : "opacity-80"}`}>{count}</span>}
     </button>
   );
-}
-
-/** 기사 꼬리표(나라·분류·품목). 2026-12-05 디자인 정리: 회색 상자 대신 진한 글자와 가운뎃점으로 언론사·날짜와 이어 쓴다 */
-function Tag({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="text-body font-semibold text-muted">
-      {children}
-      <span aria-hidden className="ml-1.5 font-normal text-faint">·</span>
-    </span>
-  );
-}
-
-/** 정부 발표(국내 부처·미국·EU) 표시: 언론 기사보다 눈에 띄게 남색 바탕에 흰 글씨 */
-function GovBadge({ label = "정부 발표" }: { label?: string }) {
-  return <span className="rounded bg-brand-navy px-1.5 py-px text-body font-bold text-white">{label}</span>;
 }
 
 

@@ -14,7 +14,10 @@ export type SectionKey = "rules" | "market" | "logistics";
 /** 기사가 어디 소식인지 (화면 위 "지역" 거르기와 기사 꼬리표) */
 export type Region = "국내" | "해외" | "중국 원문";
 
-/** also: 이 버튼에도 함께 보인다 (예: 정부의 반덤핑 판정은 '정부 발표'와 '반덤핑·관세' 둘 다) */
+/**
+ * also: 이 버튼에도 함께 보인다. 2026-12-11 김민정·뉴스 담당 합의로 정부 발표는 '정부 발표'에만 두어 지금은 쓰는 곳이 없다
+ * (예전: 정부의 반덤핑 판정은 '정부 발표'와 '반덤핑·관세' 둘 다). 칸은 남겨 둔다.
+ */
 export type Placed = { section: SectionKey; button: string | null; region: Region; also?: string[] };
 
 /**
@@ -64,7 +67,10 @@ export const SECTIONS: Record<SectionKey, { label: string; about: string; button
 const EXPORT_CONTROL_WORDS = ["수출 통제", "수출통제", "수출 규제", "수출 금지", "수출 제한", "수출 중단", "出口管制", "出口限制", "出口禁令", "出口许可", "出口配额", "出口法检"];
 /** 제목에 이 말이 있으면 반덤핑·관세 소식 (중국 원문 기사) */
 const TARIFF_WORDS = ["반덤핑", "덤핑", "관세", "反倾销", "关税"];
-/** 반덤핑·상계관세·세이프가드 판정 말 (정부 발표에도 '반덤핑·관세'에도 보이고, 목록 맨 앞에 둔다) */
+/**
+ * 반덤핑·상계관세·세이프가드 판정 말 (목록 맨 앞에 둔다).
+ * 2026-12-11 김민정·뉴스 담당 합의: 정부 발표는 정부 발표에만. 예전처럼 정부 발표를 '반덤핑·관세'에 함께 세지 않는다.
+ */
 const ANTI_DUMPING_WORDS = ["반덤핑", "덤핑", "상계관세", "세이프가드", "antidumping", "anti-dumping", "countervailing", "safeguard", "反倾销", "反补贴"];
 /** 공장 가동 중단·폐쇄·품귀 말 (해외·중국 시장 기사를 '공급 차질'로 옮긴다) */
 const SUPPLY_WORDS = [
@@ -88,9 +94,8 @@ export function isAntiDumping(a: NewsArticle): boolean {
 export function isSupplyDisruption(a: NewsArticle): boolean {
   return hasCI(titleOf(a), SUPPLY_WORDS);
 }
-/** 정부 발표 중 반덤핑 판정은 '반덤핑·관세'에도 함께 */
-const govPlace = (a: NewsArticle, region: Region): Placed =>
-  isAntiDumping(a) ? { section: "rules", button: BTN_GOV, region, also: [BTN_TARIFF] } : { section: "rules", button: BTN_GOV, region };
+// 2026-12-11 김민정·뉴스 담당 합의: 정부 발표는 정부 발표에만 (반덤핑 판정이어도 '반덤핑·관세'에 함께 세지 않는다)
+const govPlace = (_a: NewsArticle, region: Region): Placed => ({ section: "rules", button: BTN_GOV, region });
 /** 시장·품목 기사: 가동 중단·폐쇄·품귀면 '공급 차질', 아니면 받은 버튼 그대로 */
 const marketPlace = (a: NewsArticle, button: string, region: Region): Placed =>
   isSupplyDisruption(a) ? { section: "market", button: BTN_SUPPLY, region } : { section: "market", button, region };

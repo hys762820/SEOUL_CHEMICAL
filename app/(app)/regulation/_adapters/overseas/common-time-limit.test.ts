@@ -1,6 +1,8 @@
 // 111단계: 해외 사이트 하나의 수집 시간 상한(PoliteClient). 실제 사이트는 부르지 않는다(fetch 를 가짜로).
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PoliteClient, SITE_TIME_LIMIT_MS, SiteStopError, SiteTimeoutError, siteTimeLimitMs, timeLimitText, type SiteInfo } from "./common";
+import { PoliteClient, SITE_TIME_LIMIT_MS, SITES, SiteStopError, SiteTimeoutError, siteTimeLimitMs, timeLimitText, type SiteInfo } from "./common";
 
 const SITE: SiteInfo = { source: "au-frl", country: "AU", countryKo: "호주", siteKo: "시험 사이트", lang: "en", kind: "list", gapMs: 0, concurrency: 1, maxRequests: 10, home: "https://example.invalid/" };
 
@@ -64,5 +66,43 @@ describe("사이트 수집 시간 상한", () => {
     const c = new PoliteClient({ ...SITE, gapMs: 1 });
     expect(await (await c.fetch("https://example.invalid/a")).text()).toBe("ok");
     expect([c.calls, c.retries, c.timedOut]).toEqual([2, 1, null]);
+  });
+});
+
+// 2026-12-12: 12/12 06:30 해외 확인에서 EU 수입 조치(eu-a2m)가 "출처 상한 60초"로 멈췄다. 111단계에서 140초로 정했지만
+// 사이트 목록(SITES)의 eu-a2m 줄에 timeLimitMs 가 빠져 기본값 60초가 걸렸다. 정한 상한이 실제 사이트 이름에 들어가 있는지 지킨다.
+describe("111단계 사이트별 상한이 실제 사이트에 들어가 있다", () => {
+  const PLANNED: Record<string, number> = {
+    "vn-vanban": 220_000,
+    "uk-leg": 190_000,
+    "eu-a2m": 140_000,
+    "at-ris": 90_000,
+    "jp-egov": 90_000,
+    "ca-justice": 90_000,
+  };
+  for (const [source, ms] of Object.entries(PLANNED)) {
+    it(`${source}: ${ms / 1000}초`, () => {
+      const site = SITES.find((s) => s.source === source);
+      expect(site, `사이트 목록에 ${source} 가 없다(이름이 바뀌었나?)`).toBeDefined();
+      expect(siteTimeLimitMs(site!)).toBe(ms);
+    });
+  }
+  it("상한을 따로 정한 사이트는 위 표에 있는 것뿐이다(새로 정하면 이 표에도 적는다)", () => {
+    const set = SITES.filter((s) => s.timeLimitMs !== undefined).map((s) => s.source).sort();
+    expect(set).toEqual(Object.keys(PLANNED).sort());
+  });
+});
+
+describe("별도 작업 상한 표(JOB_TIME_LIMIT_MS)의 이름이 실제 부르는 이름과 같다", () => {
+  // overseas-check.ts 는 DB·주소 별칭(@/)을 불러 시험에서 바로 불러오지 않고, 글자로 읽어 확인한다
+  const src = readFileSync(fileURLToPath(new URL("../../_lib/overseas-check.ts", import.meta.url)), "utf8");
+  const table = src.match(/export const JOB_TIME_LIMIT_MS[^=]*=\s*\{([^}]*)\}/)?.[1] ?? "";
+  const keys = [...table.matchAll(/"([^"]+)"\s*:/g)].map((m) => m[1]);
+  const called = new Set([...src.matchAll(/jobTimeLimitMs\("([^"]+)"\)/g)].map((m) => m[1]));
+  it("표를 읽었다", () => {
+    expect(keys.length).toBeGreaterThan(0);
+  });
+  it("표의 이름마다 jobTimeLimitMs(\"이름\") 부르는 곳이 있다", () => {
+    for (const k of keys) expect(called.has(k), `${k}: 부르는 곳 없음(이름이 다르면 기본 60초가 걸린다)`).toBe(true);
   });
 });
