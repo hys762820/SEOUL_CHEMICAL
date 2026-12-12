@@ -45,19 +45,30 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
               <span className="wx-no">2</span>지역별 강설 예보
             </h2>
           </div>
+          {/* 범례: 경보·주의보 점 (지도 이름표·줄의 점과 같은 뜻). 목록 아래에서 제목 줄 오른쪽 끝으로 (2026-12-13) */}
+          <div className="km-legend tiles-legend">
+            <span title="대설경보 지역">
+              <b className="wdot w" />
+              대설경보
+            </span>
+            <span title="대설주의보 지역">
+              <b className="wdot a" />
+              대설주의보
+            </span>
+          </div>
           {summary && <div className="rc-sum">{summary}</div>}
         </div>
         <div className="card-b">
           {!shown.length && <div className="empty tiles-empty">지금 {rules.pop1}% 이상 눈 예보가 있는 지역이 없습니다.</div>}
-          {/* 확률 막대 순위표(2단): 지역마다 한 줄, 막대 길이 = 눈 강수확률(특보는 꽉 참). 많아지면 이 상자 안에서만 스크롤 */}
-          {/* 세로 순서 (2026-12-08): 왼쪽 열을 위→아래로 먼저 채우고 이어서 오른쪽 열 (1~6 / 7~12)
+          {/* 확률 막대 순위표(2단): 지역마다 한 줄, 17개 시·도까지 스크롤 없이 다 보인다 (2026-12-13) */}
+          {/* 세로 순서 (2026-12-08): 왼쪽 열을 위→아래로 먼저 채우고 이어서 오른쪽 열 (17개면 1~9 / 10~17)
               지역 이름 옆 빨간 (n) = 지역 창의 '알림 대상'과 같은 값(아직 승인 안 한 보낼 곳). 0곳이면 붙이지 않는다 (2026-12-09) */}
           <div
             className={`rk-list ${shown.some((r) => W.remainOf(r.k) > 0) ? "has-n" : ""}`}
             id="tiles"
             style={{
               gridAutoFlow: "column",
-              gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, auto)`,
+              gridTemplateRows: `repeat(${Math.max(1, Math.ceil(shown.length / 2))}, minmax(28px, 36px))`,
             }}
           >
             {shown.map((r, i) => {
@@ -119,19 +130,6 @@ export const RegionCard = forwardRef<HTMLDivElement, { pulse: number; summary?: 
                 </div>
               );
             })}
-          </div>
-          {/* 범례: 강설 예보 지도와 같은 모양·문구 (60~69% / 70% 이상 / 대설 특보) */}
-          <div className="km-legend tiles-legend">
-            {/* 2026-12-12: 막대를 뺐으므로 색 칸(60~69% · 70% 이상 · 대설 특보)은 빼고 특보 점만 */}
-            {/* 경보·주의보 점 (2026-12-09): 막대형 줄·타일·지도 이름표의 점과 같은 뜻 */}
-            <span title="대설경보 지역">
-              <b className="wdot w" />
-              대설경보
-            </span>
-            <span title="대설주의보 지역">
-              <b className="wdot a" />
-              대설주의보
-            </span>
           </div>
         </div>
       </div>

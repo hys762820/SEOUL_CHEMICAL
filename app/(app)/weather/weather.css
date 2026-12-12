@@ -398,7 +398,7 @@ table.heat{border-collapse:separate;border-spacing:3px;width:100%;min-width:820p
 .bd-quick .chip:disabled{opacity:.4;cursor:default}
 .chip.ghost{border-style:dashed;color:var(--muted)}
 .bd-body{display:flex;flex-direction:column;gap:12px}
-.bd-empty{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:26px 8px;font-size:var(--text-body)}
+.bd-empty{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:22px 8px;font-size:var(--text-body)}
 .bd-empty span{font-size:var(--text-sub);color:var(--muted);line-height:1.6}
 .bd-ill{display:grid;grid-template-columns:repeat(2,22px);gap:4px;margin-bottom:6px}
 .bd-ill i{width:22px;height:16px;border-radius:5px;background:var(--lv0);display:block}
@@ -875,7 +875,7 @@ section>.card.setm .set-body{min-height:0}
 /* 팩스 안내문 글꼴: 바탕체(명조) 대신 팀 공통 글꼴 Pretendard (globals.css 기본 글꼴과 같음) */
 .fax{font-family:Pretendard,"Malgun Gothic","맑은 고딕",sans-serif}
 /* 지역별 강설 예보 범례: 지도 범례(.km-legend)와 같은 모양으로, 타일 아래 왼쪽에 */
-.km-legend.tiles-legend{margin-left:0;margin-top:14px;display:flex}
+.km-legend.tiles-legend{margin-left:auto} /* 카드 제목 줄 오른쪽 끝 (2026-12-13) */
 .km-legend.tiles-legend span:first-child i{border:0}
 /* 연락처 안내 줄 높이 고정: 팩스 탭에서만 한 줄 더 높아져 지도가 커졌다 작아지던 문제 (2026-12-04). 길면 '…'로 줄임 */
 .wx-main #chnote{height:46px;overflow:hidden}
@@ -922,8 +922,8 @@ section>.card.setm .set-body{min-height:0}
 .tile.sel{box-shadow:none}
 .tile.sel:focus{outline:none}
 /* 지역별 강설 예보: 확률 막대 순위표(2단). 막대 색 = 지도 범례 색 */
-.rk-list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;row-gap:2px;align-content:start;min-height:232px;max-height:232px;overflow-y:auto;padding:2px;margin:0 -10px} /* 줄 안 여백(2+8px)만큼 밖으로 빼서 순위 숫자가 제목·범례와 같은 줄에서 시작 */
-.rk-row{display:grid;grid-template-columns:16px 38px minmax(60px,1fr) 50px 50px 20px;align-items:center;gap:6px;height:36px;padding:0 8px;border-radius:10px;cursor:pointer;transition:background .12s}
+.rk-list{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:22px;row-gap:2px;align-content:start;padding:2px;margin:0 -10px} /* 줄 안 여백(2+8px)만큼 밖으로 빼서 순위 숫자가 제목·범례와 같은 줄에서 시작 */
+.rk-row{display:grid;grid-template-columns:16px 38px minmax(60px,1fr) 50px 50px 20px;align-items:center;gap:6px;min-height:28px;padding:0 8px;border-radius:10px;cursor:pointer;transition:background .12s}
 .rk-row:hover{background:var(--line2)}
 .rk-row.sel{background:var(--blue-soft);box-shadow:inset 0 0 0 1.5px var(--navy)}
 .rk-row:focus{outline:none}.rk-row:focus-visible{box-shadow:inset 0 0 0 2px var(--lv2)}
@@ -1040,8 +1040,6 @@ button.wpg-b:hover:not(:disabled){background:var(--color-canvas)}
 .rc-view button:hover:not(.on){background:var(--line2);color:var(--ink2)}
 .rc-view button.on{background:var(--ink);color:#fff}
 /* B 타일형: 막대형과 같은 높이 안에서 (넘치면 이 상자 안에서만 스크롤) */
-.rc-card .rc-tiles{grid-auto-rows:minmax(70px,auto);max-height:232px;overflow-y:auto;padding:2px} /* 막대형 목록(.rk-list 232px)과 같은 높이: 전환해도 카드 크기가 같게 */
-.rc-card .rc-tiles .tile{padding-top:7px;padding-bottom:7px}
 /* 문자·알림톡 미리보기 크기를 경기 기준으로 고정. 특보 문장이 붙어 길어진 지역은 스크롤 없이 안쪽 글을 줄여 다 보이게 한다 (composer.tsx) */
 .wx-main #preview .phone{box-sizing:border-box;height:295px;display:flex;flex-direction:column}
 .wx-main #preview .talk{box-sizing:border-box;height:295px;display:flex;flex-direction:column}
@@ -1274,7 +1272,9 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx-main .rk-row.l3 .rb-v{font-size:var(--text-body)}
 .wx-main .rk-row .rb-v svg{flex:none}
 /* 지역별 강설 예보: 막대형(A)·타일형(B)을 바꿔도 상자 크기·범례 자리가 그대로이게 목록 칸 높이를 232px로 고정 (2026-12-08) */
-.wx-main .rc-card .rk-list,.wx-main .rc-card .rc-tiles{box-sizing:border-box;height:232px;min-height:232px;max-height:232px;align-content:start}
+/* 17개 시·도가 스크롤 없이 다 보이게 (2026-12-13): 9줄 자리(28×9 + 사이 2×8 + 여백 4 = 272px)를 늘 잡아 지역 수가 바뀌어도 카드·지도 높이가 그대로.
+   줄들이 이 높이를 나눠 채운다(한 줄 28~36px, region-card.tsx 의 gridTemplateRows) */
+.wx-main .rc-card .rk-list{box-sizing:border-box;height:272px;align-content:start}
 /* 승인 창 3단계 개별 발송 · 일괄 발송 (2026-12-08): 버튼마다 왼쪽에 인쇄 버튼을 붙인 한 덩어리 */
 .modal.af .af-split{display:inline-flex;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px #C9D3E0}
 .modal.af .af-split.primary{box-shadow:0 0 0 1px var(--color-brand-navy)}
@@ -1433,19 +1433,18 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .af-pv-sig button.on{background:var(--color-brand-navy);border-color:var(--color-brand-navy);color:#fff}
 
 /* 지역별 강설 예보 줄 박스 (2026-12-10): ○ 오른쪽에 16px 여백. 박스는 목록 상자 안에 맞춰 좌우 스크롤이 생기지 않게 */
-.wx .rk-list{overflow-x:hidden}
 .wx .rk-list .rk-row{padding-right:16px}
 /* 이름 칸 80px(지역 이름 옆 알림 대상 수 자리, 2026-12-09 삭제)을 52px로: 칸 합이 줄 폭을 넘어 ○가 박스 밖으로 밀리던 것 */
 .wx .rc-card .rk-list.has-n .rk-row,.wx .wx-main .rk-list.has-n .rk-row{grid-template-columns:16px 52px minmax(50px,1fr) 78px 50px 20px}
 
 /* 목록 상자 폭에 맞춘 줄 모양 (2026-12-10): 좌우 스크롤 없이.
-   상자 670px 이상 = 지금 모양 · 540~670px = 칸 간격·여백을 줄인 두 열 · 540px 미만 = 한 열(위→아래 순서) */
+   상자 670px 이상 = 지금 모양 · 540~670px = 칸 간격·여백을 줄인 두 열 · 460px 미만 = 한 열(위→아래 순서) */
 .wx .rc-card .card-b{container-type:inline-size}
 @container (max-width:670px){
   .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:14px 40px minmax(20px,1fr) auto auto 20px;gap:4px;padding:0 10px 0 6px}
   .wx .rc-card .rk-list{column-gap:14px}
 }
-@container (max-width:540px){
+@container (max-width:460px){
   .wx .rc-card .rk-list{grid-template-columns:minmax(0,1fr);grid-auto-flow:row!important;grid-template-rows:none!important}
   .wx .rc-card .rk-list.has-n .rk-row,.wx .rc-card .rk-list .rk-row{grid-template-columns:16px 52px minmax(40px,1fr) 78px 50px 20px;gap:6px;padding:0 16px 0 8px}
 }
@@ -1613,7 +1612,6 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .rk-row .rb-p{text-align:right;font-size:var(--text-body);font-weight:700;color:var(--color-faint);white-space:nowrap}
 .wx .rk-row .rb-p.mid{color:#4A86DC}
 .wx .rk-row .rb-p.hi{color:var(--blue)}
-@container (max-width:540px){.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:16px 52px minmax(0,1fr) 48px 20px}}
 
 .wx .bd-chips{gap:6px}
 .wx .bchip.rg{gap:6px;padding:3px 4px 3px 10px;background:#fff;border:1px solid var(--line);color:var(--ink)}
@@ -1682,6 +1680,12 @@ section .htools .hfilters{position:relative;display:flex;justify-content:flex-en
 .wx .rb-pk::after,.wx .rb-pk.on::after{width:7px;height:4px;border-width:2px}
 .wx .rb-pk:not(.on):not(.off){border-color:var(--color-faint)}
 .wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:16px 52px minmax(0,1fr) 44px 18px}
+/* 좁은 카드 (2026-12-13): 1280 화면(상자 약 525~541px)도 두 열 · 스크롤 없이. 460px 미만은 두 열이 안 들어가 한 열 + 안쪽 스크롤 */
+@container (max-width:560px){.wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{grid-template-columns:16px 34px minmax(0,1fr) 38px 18px;gap:5px;padding:0 8px}}
+@container (max-width:460px){
+  .wx .rc-card .rk-list{height:232px;min-height:232px;overflow:hidden auto}
+  .wx .rc-card .rk-list .rk-row,.wx .rc-card .rk-list.has-n .rk-row{height:36px;grid-template-columns:16px 52px minmax(0,1fr) 44px 18px;gap:6px;padding:0 16px 0 8px}
+}
 .wx #wx-map .km-map .detail.km-ov[data-w] .dl dt:nth-last-of-type(2)+dd{color:var(--ink)}
 .wx .km-ramp-w{display:inline-flex;align-items:center;gap:5px;font-size:var(--text-tag);color:var(--muted)}
 .wx .km-legend-row .km-ramp{position:relative;display:block;width:84px;height:8px;border-radius:4px}
