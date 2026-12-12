@@ -14,7 +14,11 @@ import { AI_SOURCE, HOME_RANK_SOURCE, OVERSEAS_SKIP_HOURS, runNewsCollection } f
 
 const COOLDOWN_MINUTES = 10;
 
-export type CollectNowResult = { ok: boolean; message: string };
+/**
+ * kind: 화면이 어떤 모양으로 보일지 (2026-12-12 뉴스 7)
+ *   cooldown = 10분 제한이라 수집하지 않음(waitMinutes 분 뒤에 가능), done = 모두 잘 끝남, failed = 일부·전체 실패 또는 수집 못 함
+ */
+export type CollectNowResult = { ok: boolean; message: string; kind?: "cooldown" | "done" | "failed"; waitMinutes?: number };
 
 const LABEL: Record<string, string> = {
   "news-naver": "국내",
@@ -52,12 +56,14 @@ export async function collectNewsNow(): Promise<CollectNowResult> {
 
   const wait = await minutesUntilAllowed();
   if (wait === null) {
-    return { ok: false, message: "수집 기록을 확인하지 못해 수집하지 않았습니다. 잠시 뒤 다시 눌러 주세요." };
+    return { ok: false, kind: "failed", message: "수집 기록을 확인하지 못해 수집하지 않았습니다. 잠시 뒤 다시 눌러 주세요." };
   }
   if (wait > 0) {
     return {
       ok: false,
-      message: `무료 사용량을 아끼려고 수집은 ${COOLDOWN_MINUTES}분에 한 번만 할 수 있습니다. 약 ${wait}분 뒤에 다시 눌러 주세요. (지금 보이는 기사는 마지막으로 수집한 것입니다)`,
+      kind: "cooldown",
+      waitMinutes: wait,
+      message: `수집은 ${COOLDOWN_MINUTES}분에 한 번만 할 수 있습니다. 약 ${wait}분 뒤에 다시 눌러 주세요.`,
     };
   }
 
@@ -72,10 +78,11 @@ export async function collectNewsNow(): Promise<CollectNowResult> {
   const failed = results.filter((r) => r.error || r.translateError);
   const detail = failed.map((r) => `${LABEL[r.source] ?? r.source}: ${friendlyError(r.error ?? r.translateError ?? "")}`).join(" / ");
   const head = saved > 0 ? `수집 완료 · 새 기사 ${saved}건${translated ? ` (제목 번역 ${translated}건)` : ""}` : "수집 완료 · 새로 나온 기사 없음";
+  // 모두 잘 끝나면 오른쪽 아래 알림에 짧게 (2026-12-12 뉴스 7). 실패가 있으면 아래처럼 이유까지 팝업에
+  if (failed.length === 0) {
+    return { ok: true, kind: "done", message: `${saved > 0 ? `수집 완료 · 새 기사 ${saved}건` : "수집 완료 · 새로 나온 기사 없음"}${skipped ? " (NewsData 제외)" : ""}` };
+  }
   const skipNote = skipped ? ` · NewsData는 ${OVERSEAS_SKIP_HOURS}시간마다 받아 이번엔 건너뜀` : "";
 
-  return {
-    ok: failed.length === 0,
-    message: `${head}${skipNote}${detail ? ` · 일부 실패 — ${detail}` : ""}`,
-  };
+  return { ok: false, kind: "failed", message: `${head}${skipNote} · 일부 실패 — ${detail}` };
 }

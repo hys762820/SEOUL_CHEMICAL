@@ -11,7 +11,7 @@ function Bar({ className }: { className: string }) {
 /** 기사 표 한 줄 모양 (제목·언론사 | 나라 | 구분 | 날짜, 실제 표 ROW_GRID 와 같은 칸) */
 function Row({ wide = false }: { wide?: boolean }) {
   return (
-    <span className="grid h-11 grid-cols-[minmax(0,1fr)_56px_144px_96px_80px] items-center gap-x-3 border-b border-line-soft px-2">
+    <span className="grid h-11 grid-cols-[minmax(0,1fr)_72px_148px_100px_88px] items-center gap-x-6 border-b border-line-soft px-2">
       <Bar className={`h-3.5 ${wide ? "w-11/12" : "w-3/4"}`} />
       <Bar className="h-3 w-8" />
       <Bar className="h-3 w-20" />
@@ -40,9 +40,8 @@ function BriefList() {
 function Card() {
   return (
     <span className="block">
-      <span className="flex items-center justify-between pb-2">
+      <span className="block pb-2">
         <Bar className="h-4 w-32" />
-        <Bar className="h-3 w-10" />
       </span>
       <span className="flex gap-1.5 pb-2">
         {["w-14", "w-16", "w-12", "w-16"].map((w, i) => (
@@ -74,17 +73,21 @@ export function NewsSkeleton() {
       </div>
       {/* 탭·검색·목록 */}
       <div aria-hidden="true" className="rounded-card shadow-card border border-line bg-white px-3 py-3 sm:px-5">
-        <span className="mb-3 flex flex-wrap gap-1.5">
-          {/* 고른 탭 하나만 진하게, 나머지는 글자 탭처럼 옅게 (실제 탭과 같은 모양) */}
-          {["w-28", "w-28", "w-24", "w-24", "w-28", "w-16"].map((w, i) => (
-            <Bar key={i} className={`h-9 rounded-lg ${w} ${i === 0 ? "" : "opacity-50"}`} />
-          ))}
+        {/* 한 줄: 왼쪽 탭, 오른쪽 검색·품목·기간 (실제 화면과 같게, 2026-12-12 뉴스 6) */}
+        <span className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="flex flex-wrap gap-1.5">
+            {/* 고른 탭 하나만 진하게, 나머지는 글자 탭처럼 옅게 (실제 탭과 같은 모양) */}
+            {["w-24", "w-24", "w-16", "w-36", "w-20"].map((w, i) => (
+              <Bar key={i} className={`h-9 rounded-lg ${w} ${i === 0 ? "" : "opacity-50"}`} />
+            ))}
+          </span>
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            <Bar className="h-8 w-28 rounded-md" />
+            <Bar className="h-8 w-36 rounded-md" />
+            <Bar className="h-8 w-72 rounded-md" />
+          </span>
         </span>
-        <span className="mb-3 flex flex-wrap items-center gap-2">
-          <Bar className="h-9 w-64 rounded-lg" />
-          <Bar className="h-9 w-48 rounded-lg" />
-          <span className="ml-auto text-body text-muted">기사를 불러오는 중입니다…</span>
-        </span>
+        <p className="mb-2 text-body text-muted">기사를 불러오는 중입니다…</p>
         <Card />
       </div>
     </div>
