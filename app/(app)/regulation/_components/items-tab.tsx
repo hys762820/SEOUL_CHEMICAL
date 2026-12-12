@@ -94,7 +94,6 @@ export function ItemsTab({
           <SearchRow view={view} />
         </div>
       </div>
-      <p className="-mt-2 mb-3 text-sub text-muted">품목 추가·알림 설정은 환경설정(왼쪽 아래 톱니) › 규제에서 해요</p>
 
       {/* HS 목록 파일(76-2b): 지금 판 한 줄, 관리자만 새 파일 올리기 */}
       <HsUploadPanel status={hsStatus} canUpload={hsGate.allowed} reason={hsGate.allowed ? null : hsGate.reason} />

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { OverseasSummary } from "../_lib/overseas-screen";
 import type { CardItemTag, Summary } from "../_lib/screen-data";
-import { MoreToggle } from "./more-toggle";
+import { OneLineTags } from "./one-line-tags";
 import { screenCardCount, type ScreenCardKey } from "../_lib/summary-card-counts";
 import { SCREEN_CARD_LINKS, seoulDay, shortDateTime, viewHref } from "./view";
 import type { ListKind, OverseasCountry, ViewState } from "./view";
@@ -12,18 +12,17 @@ import type { ListKind, OverseasCountry, ViewState } from "./view";
 // "시행 예정 N건"(누르면 지정 줄 전체 기간). 넓은 화면(1280px~) 한 줄 4개 같은 폭, 그보다 좁으면 2개씩, 휴대폰은 1개씩.
 // 109단계(2026-12-11): 홈 화면 값(public.ts)도 같은 카드 4개·같은 숫자 함수(summary-card-counts.ts screenCardCount)·같은 이름·주소(view.ts SCREEN_CARD_LINKS).
 // (아래는 예전 설명: 모두 최근 7일(오늘 포함, 서울), 목록의 기간 버튼과 상관없다.)
-// "최근 7일" 기준과 확인 시각은 카드 줄 바로 위 오른쪽 한 줄에 한 번만(2026-12-08 B안): "최근 7일 기준 · 국내 12/8 12:45 확인 · 해외 12/8 15:33 확인".
+// "최근 7일" 기준과 확인 시각은 "규제" 제목 오른쪽 한 줄에 한 번만(CheckLine, 2026-12-12 카드 줄 위에서 옮김): "최근 7일 기준 · 국내 12/8 12:45 확인 · 해외 12/8 15:33 확인".
 // 네 카드는 폭·높이가 같다(grid auto-rows-fr). 태그 이름표("해당 품목"·"발행국")는 태그와 같은 줄 왼쪽, 넘친 태그는 이름표 오른쪽 칸 안에서 줄바꿈.
 // - 규제 변경·법령 변경 = 날짜(detected_at)가 최근 7일인 줄 수(확인 여부·불러온 개정 이력 여부와 상관없이, 알림 꺼진 품목은 바뀐 규제에서 뺌, screen-data.ts loadSummary).
 // - 새 해외 문서 = regulation_overseas_docs 에서 처음 본 날(first_seen_at)이 최근 7일인 켜진 줄 수 = 해외 규제 목록 [최근 7일] 전체 건수(overseas-screen.ts loadOverseasSummary).
 // 카드 왼쪽(제목·설명·숫자)을 누르면: 규제 변경 → 변경 내역(구분 규제, 최근 7일), 법령 변경 → 변경 내역(구분 법령, 최근 7일), 새 해외 문서 → 해외 규제(최근 7일).
 // 지금 그 화면(그 구분이 걸린 변경 내역, 해외 규제 탭)이면 카드 테두리를 남색으로.
-// 오른쪽(좁은 화면은 아래)에 "해당 품목"·"나라" 태그: "19. 글리세린 · 2건", "미국 · 2건". 건수 많은 순, 6개까지 넘으면 "+N"(그 자리에서 펼치고 "접기", more-toggle.tsx).
+// 오른쪽(좁은 화면은 아래)에 "해당 품목"·"나라" 태그: "19. 글리세린 · 2건", "미국 · 2건". 건수 많은 순, 한 줄에 들어가는 만큼만 넘으면 "+N"(그 자리에서 펼치고 "접기", one-line-tags.tsx).
 //   품목 태그는 그 카드 구분 + 그 품목으로 거른 변경 내역(최근 7일), 나라 태그는 그 나라로 거른 해외 규제(최근 7일). "모든 품목" 태그는 누를 수 없다.
 // 0건이면 숫자 "0 건"만(설명 글은 2026-12-08 뺐다). 위쪽 띠는 모든 카드 남색 계열(건수가 있으면 진하게, 0건이면 옅게).
 // 빨간색·흐린 회색 글씨를 쓰지 않는다. 휴대폰 폭에서는 카드가 세로로 쌓인다.
 
-const MAX_TAGS = 6;
 const TAG = "inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body leading-snug font-semibold text-brand-navy";
 const TAG_LINK = `${TAG} hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky`;
 
@@ -70,6 +69,22 @@ function CheckStamp({ label, at, today }: { label: string; at: string | null; to
       {label} {time}
       {ago > 0 && <span className="ml-1 font-semibold text-brand-sky">({ago}일 전)</span>}
     </span>
+  );
+}
+
+/** 기준·마지막 수집 한 줄(2026-12-12: 카드 줄 위에서 "규제" 제목 오른쪽으로 옮김, page.tsx) */
+export function CheckLine({ checks }: { checks: CardChecks }) {
+  return (
+    <p className="flex flex-wrap justify-end gap-x-1 text-right text-sub text-muted">
+      <span className="whitespace-nowrap">최근 7일 기준 · 마지막 수집</span>
+      <CheckStamp label="국내" at={checks.domestic} today={checks.today} />
+      {checks.domesticCut && (
+        // 112단계: 예약 실행이 시간 상한에 잘린 날(실행 기록 "진행 중"·"중단됨"). 빨간색 없이 진한 남색
+        <span className="whitespace-nowrap font-semibold text-brand-navy">(국내 확인이 중간에 끊겼어요 · {shortDateTime(checks.domesticCut)} 시작)</span>
+      )}
+      <span aria-hidden="true">·</span>
+      <CheckStamp label="해외" at={checks.overseas} today={checks.today} />
+    </p>
   );
 }
 
@@ -134,25 +149,12 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
   ];
 
   return (
-    <div className="mb-4">
-      {/* 확인 시각(2026-12-08 B안): 카드마다 쓰지 않고 카드 줄 위 오른쪽에 한 번만 */}
-      <p className="mb-1.5 flex flex-wrap justify-end gap-x-1 text-right text-sub text-muted">
-        <span className="whitespace-nowrap">최근 7일 기준 · 마지막 수집</span>
-        <CheckStamp label="국내" at={checks.domestic} today={checks.today} />
-        {checks.domesticCut && (
-          // 112단계: 예약 실행이 시간 상한에 잘린 날(실행 기록 "진행 중"·"중단됨"). 빨간색 없이 진한 남색
-          <span className="whitespace-nowrap font-semibold text-brand-navy">(국내 확인이 중간에 끊겼어요 · {shortDateTime(checks.domesticCut)} 시작)</span>
-        )}
-        <span aria-hidden="true">·</span>
-        <CheckStamp label="해외" at={checks.overseas} today={checks.today} />
-      </p>
+    <div className="mb-3">
       {/* 같은 줄의 카드는 높이가 같다(grid 기본 stretch), 폭도 같은 칸 */}
       <div className="grid auto-rows-fr grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {cards.map((c) => {
         // UI 통일 2단계: 강조 띠는 카드 위쪽 테두리 4px(예전 안쪽 6px 막대). 고른 카드·마우스를 올려도 띠 색은 그대로
         const strip = c.count > 0 ? "border-t-brand-navy hover:border-t-brand-navy" : "border-t-brand-navy/15 hover:border-t-brand-navy/15";
-        const shown = c.tags.slice(0, MAX_TAGS);
-        const rest = c.tags.slice(MAX_TAGS);
         return (
           <div
             key={c.key}
@@ -160,34 +162,33 @@ export function SummaryCards({ summary, overseas, view, checks }: { summary: Sum
               c.active ? "border-brand-navy ring-2 ring-brand-sky-pale" : "border-line"
             } ${strip}`}
           >
-            <div className="flex flex-col gap-2.5 px-4 pt-[15px] pb-3">
+            <div className="flex flex-col gap-1 px-3 pt-2 pb-2">
+              {/* 제목과 숫자를 한 줄에(2026-12-12, 카드 높이 낮추기) */}
               <Link
                 href={c.href}
                 aria-current={c.active ? "true" : undefined}
-                className="block rounded focus-visible:outline-2 focus-visible:outline-brand-sky"
+                className="flex items-baseline justify-between gap-1 rounded focus-visible:outline-2 focus-visible:outline-brand-sky"
               >
-                <span className="block text-card leading-tight font-bold text-ink">{c.title}</span>
-                <p className="mt-1.5 text-num leading-tight font-bold tracking-[-0.03em] text-ink tabular-nums">
+                <span className="min-w-0 truncate text-card leading-tight font-bold tracking-[-0.04em] text-ink" title={c.title}>
+                  {c.title}
+                </span>
+                <span className="shrink-0 text-num leading-none font-bold tracking-[-0.03em] text-ink tabular-nums">
                   {c.count}
-                  <span className="ml-1 text-card font-bold tracking-normal">건</span>
-                </p>
+                  <span className="ml-0.5 text-card font-bold tracking-normal">건</span>
+                </span>
               </Link>
-              {/* 지정 카드의 "지정 N · HS N"·"시행 예정 N건"(링크 밖). "세는 기준 (i)"는 2026-12-08 뺐다 */}
-              {c.extra && <div className="-mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">{c.extra}</div>}
               {/* 입법·행정예고 단계만 실패했거나 기록이 없을 때만(국내 확인과 같은 작업이라 보통은 쓰지 않음) */}
               {c.key === "domestic" && checks.noticesMissing && <p className="text-sub text-muted">입법·행정예고는 아직 받지 못했습니다</p>}
-              {c.tags.length > 0 && (
-                // 이름표는 같은 줄 왼쪽, 태그가 넘치면 이름표 오른쪽 칸 안에서 다음 줄로(2026-12-08)
+              {(c.tags.length > 0 || c.extra) && (
+                // 한 줄: "시행 예정 N건"(지정 카드) · 이름표 · 태그(넘치면 "+N")
                 <div className="flex min-w-0 items-start gap-2">
-                  <p className="shrink-0 py-px text-body leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
-                  <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-                    {shown}
-                    {rest.length > 0 && (
-                      <MoreToggle count={rest.length} className={TAG} label={c.tagLabel}>
-                        {rest}
-                      </MoreToggle>
-                    )}
-                  </div>
+                  {c.extra && <div className="shrink-0 whitespace-nowrap">{c.extra}</div>}
+                  {c.tags.length > 0 && (
+                    <>
+                      <p className="shrink-0 py-px text-body leading-snug font-bold whitespace-nowrap text-ink">{c.tagLabel}</p>
+                      <OneLineTags tags={c.tags} className={TAG} label={c.tagLabel} />
+                    </>
+                  )}
                 </div>
               )}
             </div>

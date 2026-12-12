@@ -59,7 +59,7 @@ export function HeaderMenu({
   }, [open]);
 
   return (
-    <span ref={box} className="relative inline-block">
+    <span ref={box} className={`relative inline-block ${head ? "max-w-full align-top" : ""}`}>
       <button
         ref={button}
         type="button"
@@ -68,7 +68,7 @@ export function HeaderMenu({
         aria-controls={id}
         aria-label={sort ? `${label} (정렬 바꾸기)` : `${label} 거르기${current ? ` (지금: ${current})` : ""}`}
         onClick={() => setOpen((v) => !v)}
-        title={current ? `${label}: ${current}` : undefined}
+        title={current ? (current.startsWith(label) ? current : `${label}: ${current}`) : undefined}
         className={
           head
             ? `inline-flex max-w-full items-center gap-1 rounded whitespace-nowrap focus-visible:outline-2 focus-visible:outline-brand-sky ${current ? "text-[#1c6f99]" : "text-ink"}`

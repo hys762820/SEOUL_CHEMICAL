@@ -38,6 +38,7 @@ export type ChangeInfo = {
   versionWord: string; // 공포 / 발령
   status: ReturnType<typeof versionStatus>["status"] | null; // 법령 시행 상태
   showStatus: boolean; // 시행 중이 아닐 때만 배지
+  lawDates: { effectiveOn: string | null; promulgatedOn: string | null; word: string } | null; // 시행일·공포일 두 줄로 보일 법령 줄(국회 법률안·관보·식약처 글·규제 줄은 null → dateMain)
   dateMain: string; // 목록 날짜 칸 한 줄: 시행 YYYY.MM.DD / 의결 / 발행 / 적용
 };
 
@@ -126,6 +127,7 @@ export function changeInfo(c: ChangeRow, today: string): ChangeInfo {
     versionWord: version?.word ?? "공포",
     status,
     showStatus: status != null && status.kind !== "inForce" && status.kind !== "unknown",
+    lawDates: isLaw && !isBill && !isGazette && !isMfds ? { effectiveOn: c.effectiveOn, promulgatedOn, word: version?.word ?? "공포" } : null,
     dateMain,
   };
 }

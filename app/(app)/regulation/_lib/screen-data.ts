@@ -29,6 +29,7 @@ import { HAZMAT_FIELD, isHazmatField } from "./hazmat-view";
 import { DESIGNATION_FIELD, isDesignationField } from "./designation-view";
 import { HS_TABLE_RULE } from "./law-watch";
 import { HS_CODE_FIELD } from "./hs-check";
+import { VERSION_FIELDS, compareVersions, isLawVersionRow, versionsOfLaw } from "./law-in-force";
 import { BILL_PASSED_FIELD } from "./law-bills";
 import { CHEM_SOURCE_LIST } from "./chem-baseline";
 import type { ChemSource } from "./chem-baseline";
@@ -87,6 +88,10 @@ export type Summary = {
 export type ChangesPage = {
   rows: ChangeRow[]; // 이 페이지 줄만
   total: number; // 기간·거르기에 맞는 전체 줄 수
+  /** 상세 "판 비교": 고른 줄(없으면 이 쪽 첫 줄)과 같은 법령의 판(최근 판 먼저). inList = 지금 목록에 있는 판. 판 줄이 아니면 빈 목록 */
+  selVersions?: { row: ChangeRow; inList: boolean }[];
+  /** newerOfSel 일 때만: 고른 판보다 새 판이 있다(메일 링크로 지난 판을 연 것) */
+  selIsOld?: boolean;
   page: number; // 1부터
   pageCount: number;
   pageSize: number;
@@ -285,6 +290,8 @@ export async function loadChangesPage(
     match?: (r: ChangeRow) => boolean;
     /** 고른 줄(?sel=, 75단계): 있으면 그 줄이 있는 쪽을 연다 */
     sel?: string | null;
+    /** 메일 링크(하루만 보는 목록)로 왔을 때: 고른 판보다 새 판이 있는지도 읽는다 */
+    newerOfSel?: boolean;
   },
 ): Promise<ChangesPage> {
   const size = opts.pageSize ?? PAGE_SIZE;
@@ -305,18 +312,34 @@ export async function loadChangesPage(
     if (!data || data.length < BATCH) break;
   }
   const inRange = (r: ChangeRow) => inPeriod(r.detectedAt, opts.range);
-  let rows = await withLawVersionDates(db, all);
+  const dated = await withLawVersionDates(db, all);
+  let rows = dated;
   let outside: number | undefined;
   if (opts.match) {
-    const hit = rows.filter(opts.match);
+    const hit = dated.filter(opts.match);
     rows = noRange ? hit : hit.filter(inRange);
     outside = hit.length - rows.length;
   }
-  rows.sort((a, b) => compareByListDate(a, b, opts.query.sort));
+  rows = [...rows].sort((a, b) => compareByListDate(a, b, opts.query.sort));
   const total = rows.length;
   const pageCount = Math.max(1, Math.ceil(total / size));
   const page = pageForSel(rows.map((r) => String(r.id)), opts.sel, size) ?? Math.min(Math.max(1, opts.page), pageCount);
-  return { rows: rows.slice((page - 1) * size, page * size), total, page, pageCount, pageSize: size, ...(outside == null ? {} : { outside }) };
+  const shown = rows.slice((page - 1) * size, page * size);
+  // 상세 "판 비교": 고른 줄과 같은 법령의 기간 안 판. 메일 링크면 기간 밖 새 판도
+  const picked = shown.find((r) => String(r.id) === opts.sel);
+  const sel = picked ?? shown[0];
+  let versions = sel ? versionsOfLaw(sel, noRange || !searching ? dated : dated.filter(inRange)) : [];
+  let selIsOld = false;
+  if (opts.newerOfSel && picked && isLawVersionRow(picked)) {
+    const { data } = await db.from("regulation_changes").select(CHANGE_COLUMNS).eq("source", "law").in("field", VERSION_FIELDS).eq("key", picked.key);
+    const newer = (data ?? []).map(toChangeRow).filter((v) => compareVersions(v, picked) < 0); // 못 읽으면 새 판 없음으로
+    selIsOld = newer.length > 0;
+    const missing = newer.filter((v) => !versions.some((x) => x.id === v.id));
+    versions = versionsOfLaw(picked, [...versions, ...(await withLawVersionDates(db, missing))]);
+  }
+  const listed = new Set(rows.map((r) => r.id));
+  const selVersions = versions.map((row) => ({ row, inList: listed.has(row.id) }));
+  return { rows: shown, selVersions, selIsOld, total, page, pageCount, pageSize: size, ...(outside == null ? {} : { outside }) };
 }
 
 /**

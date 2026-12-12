@@ -1,7 +1,7 @@
 // 국내 법령 판 줄 화면 글자 시험(107단계). 약사법 2026 개정 이력 모양(공개 법령 정보)으로.
 import { describe, expect, it } from "vitest";
 import { groupLaws } from "./law-groups";
-import { inForceText, inForceVersion, versionPairLabels } from "./law-in-force";
+import { inForceText, inForceVersion, versionPairLabels, versionsOfLaw } from "./law-in-force";
 import { LAW_WATCH } from "./law-watch";
 import type { LawRowView } from "./screen-data";
 
@@ -56,5 +56,20 @@ describe("감시 중인 법령 묶음", () => {
   it("최근 공포 판이 시행 전이면 멤버에 '지금 시행 중' 한 줄, 시행 중이면 없음", () => {
     expect(groupLaws([row("2027-10-21")], TODAY)[0].members[0].inForce).toBe("지금 시행 중: 공포 2026-05-26 제21692호 / 시행 2026-11-27");
     expect(groupLaws([row("2026-12-01")], TODAY)[0].members[0].inForce).toBeNull();
+  });
+});
+
+describe("상세 판 비교에 보일 판", () => {
+  const row = (id: number, revisedOn: string, no: number, over = {}) => ({ id, source: "law", field: "개정", key: "L1", revisedOn, afterValue: `공포 ${revisedOn} 제${no}호 (일부개정)`, ...over });
+
+  it("법령 번호가 같은 판만, 최근 공포 판 먼저(같은 날이면 호수 큰 것 먼저)", () => {
+    const sel = row(1, "2026-09-15", 10);
+    const rows = [sel, row(2, "2026-10-20", 12, { field: "[과거 이력] 개정" }), row(3, "2026-10-20", 13), row(4, "2026-11-01", 14, { key: "L2" }), row(5, "2026-11-02", 15, { field: "국회 본회의 가결" })];
+    expect(versionsOfLaw(sel, rows).map((r) => r.id)).toEqual([3, 2, 1]);
+  });
+
+  it("판 줄이 아니면 빈 목록", () => {
+    const bill = row(1, "2026-09-15", 10, { field: "국회 본회의 가결" });
+    expect(versionsOfLaw(bill, [bill, row(2, "2026-10-20", 12)])).toEqual([]);
   });
 });

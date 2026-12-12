@@ -224,7 +224,6 @@ export function ItemDetailView({
               {`메일 알림 · ${d.alertsEnabled ? "받음" : "끔"}${d.alertsEnabled && !isRealSendOn() ? " · 현재 모의 발송" : ""}`}
             </span>
           </div>
-          <p className="text-right text-sub text-muted">품목 추가·알림 설정은 환경설정(왼쪽 아래 톱니) › 규제에서 해요</p>
         </div>
       </div>
 

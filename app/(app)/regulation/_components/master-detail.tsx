@@ -12,7 +12,7 @@ import { Marked, markNode } from "./marked";
 //   (2026-12-08) 오른쪽 상자는 relative: 안쪽 링크의 sr-only(absolute) 글자가 상자 밖 페이지 기준으로 놓여 바깥 페이지가 빈 공간만큼 더 스크롤되던 것을 막는다.
 // - 좁은 화면: 높이 고정 없이 10줄, 오른쪽 상자 없이 한 줄씩 쌓고, 고른 줄(주소에 ?sel= 이 있을 때) 바로 아래에 상세.
 // - 상자: 흰 바탕, 1px 테두리 #dfe4ee, 모서리 6px. 머리줄: 옅은 회색 #f3f5f9, 13px 굵게, 아래 1px 선.
-//   줄: 위아래 11px · 좌우 16px, 줄 사이 1px 옅은 선, 세로 가운데. 마우스를 올리면 아주 옅은 바탕. 고른 줄은 옅은 하늘색 #e8f4fb 만(왼쪽 띠 없음).
+//   줄: 위아래 6px(2026-12-12 11px에서 줄임, 노트북 화면에서 7줄) · 좌우 16px, 줄 사이 1px 옅은 선, 세로 가운데. 마우스를 올리면 아주 옅은 바탕. 고른 줄은 옅은 하늘색 #e8f4fb 만(왼쪽 띠 없음).
 
 export const MD_BORDER = "border-[#dfe4ee]";
 export const MD_HEAD_BG = "bg-[#f3f5f9]";
@@ -96,7 +96,7 @@ export function MasterDetail({
                       scroll={false}
                       data-row
                       aria-current={on ? "true" : undefined}
-                      className={`${noItem ? MD_COLS_2 : MD_COLS} px-4 py-[11px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
+                      className={`${noItem ? MD_COLS_2 : MD_COLS} px-4 py-1.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-sky ${
                         on ? MD_SELECTED_BG : "hover:bg-canvas"
                       }`}
                     >
@@ -135,6 +135,7 @@ export function MasterDetail({
       <section
         key={selectedKey ?? "none"}
         aria-label="자세히"
+        data-detail-box
         className={`relative hidden min-w-0 rounded-card shadow-card border ${MD_BORDER} bg-white px-6 py-5 md:block md:overflow-y-auto ${MD_FIT_HEIGHT}`}
       >
         {rows.length === 0 ? <p className="py-10 text-center text-body text-ink">고를 줄이 없습니다.</p> : detail}
@@ -209,6 +210,46 @@ export function DateBoxes({ boxes }: { boxes: { label: string; value: ReactNode;
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * 한눈에 보는 칸(2026-12-12): 공포일 · 시행일(D-N) · 적용 여부처럼 같은 폭의 작은 칸을 한 줄로(휴대폰 폭은 두 칸씩)
+ */
+export function SummaryBoxes({ boxes }: { boxes: { label: string; value: ReactNode; badge?: ReactNode }[] }) {
+  return (
+    <div className={`mb-3 grid grid-cols-2 gap-2 ${boxes.length >= 3 ? "sm:grid-cols-3" : ""}`}>
+      {boxes.map((b) => (
+        <div key={b.label} className="min-w-0 rounded-md bg-canvas px-3 py-2">
+          <p className="text-sub font-semibold text-muted">{b.label}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-body font-semibold text-ink tabular-nums">
+            {b.value}
+            {b.badge}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 원문 링크 한 줄(2026-12-12): 첫 링크는 굵게, 나머지는 그 옆 작은 글자. "(국가법령정보센터)"는 짧게 빼고 마우스를 올리면 보인다 */
+export function DetailLinks({ links }: { links: { label: string; url: string }[] }) {
+  if (links.length === 0) return null;
+  return (
+    <p className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      {links.map((l, i) => (
+        <a
+          key={l.url + l.label}
+          href={l.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={l.label}
+          className={`text-brand-sky hover:underline ${i === 0 ? "text-body font-bold" : "text-sub"}`}
+        >
+          {l.label.replace(/\s*\(국가법령정보센터\)$/, "")} ↗<span className="sr-only"> (새 창에서 열림)</span>
+        </a>
+      ))}
+    </p>
   );
 }
 

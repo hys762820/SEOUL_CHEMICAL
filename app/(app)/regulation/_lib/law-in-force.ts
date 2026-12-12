@@ -37,3 +37,21 @@ export function versionPairLabels(before: string | null, after: string | null): 
   const note = sameDay ? `같은 날 함께 ${w}${b!.effectiveOn !== a.effectiveOn ? "(시행일 다름)" : ""}` : null;
   return { before: `바로 앞 ${w} 판`, after: `이번 ${w} 판`, note };
 }
+
+/** 법령 공포 판 줄의 field(매일 비교 "개정", 올해 이력 "[과거 이력] 개정") */
+export const VERSION_FIELDS = ["개정", "[과거 이력] 개정"];
+type VersionRow = { id: number; source: string; field: string; key: string; revisedOn: string | null; afterValue: string | null };
+
+export const isLawVersionRow = (r: Pick<VersionRow, "source" | "field">) => r.source === "law" && VERSION_FIELDS.includes(r.field);
+
+/** 최근 공포 판 먼저(같은 날이면 호수 큰 것 먼저) */
+export function compareVersions(a: VersionRow, b: VersionRow): number {
+  const no = (r: VersionRow) => Number((parseLawVersionText(r.afterValue)?.no ?? "").replace(/\D/g, "")) || 0;
+  return (b.revisedOn ?? "").localeCompare(a.revisedOn ?? "") || no(b) - no(a) || b.id - a.id;
+}
+
+/** 상세 "판 비교"에 보일 판: rows 중 고른 줄(sel)과 법령 번호가 같은 판 전부, 최근 판 먼저. 판 줄이 아니면 빈 목록 */
+export function versionsOfLaw<R extends VersionRow>(sel: R, rows: readonly R[]): R[] {
+  if (!isLawVersionRow(sel)) return [];
+  return rows.filter((r) => isLawVersionRow(r) && r.key === sel.key).sort(compareVersions);
+}

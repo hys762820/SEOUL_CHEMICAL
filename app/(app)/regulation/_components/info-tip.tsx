@@ -1,6 +1,6 @@
 "use client";
 
-// 이름 옆 작은 (i). 마우스를 올리거나 누르면(키보드 Enter·Space 포함) 설명 한 줄 상자가 뜬다. Esc 또는 바깥을 누르면 닫힌다.
+// 이름 옆 작은 (i). 마우스를 올리거나 누르면(키보드 Enter·Space 포함) 설명 상자가 뜬다(줄바꿈은 그대로, 길면 상자 안 스크롤). Esc 또는 바깥을 누르면 닫힌다.
 // 모양·동작은 "적용 여부" (i)(applies-info.tsx)와 같다. 품목 상세 요약 카드 이름 옆에 쓴다(items-tab.tsx Tile).
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -67,7 +67,7 @@ export function InfoTip({ label, text }: { label: string; text: string }) {
         <span
           id={id}
           role="tooltip"
-          className={`absolute z-20 block w-[220px] ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-body font-normal text-ink shadow-md`}
+          className={`absolute z-20 block max-h-[280px] w-[220px] overflow-y-auto whitespace-pre-line ${popPosition(pop.side)} rounded-lg border border-line bg-white p-2.5 text-left text-body font-normal text-ink shadow-md`}
         >
           {text}
         </span>

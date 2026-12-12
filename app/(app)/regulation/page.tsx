@@ -39,7 +39,8 @@ import { loadOverseasLawLines, loadOverseasPage, loadOverseasSummary } from "./_
 import { SiteSources } from "./_components/site-sources";
 import { buildBanners, NoticeBanners } from "./_components/notice-banners";
 import { RecipientsTab } from "./_components/recipients-tab";
-import { SummaryCards } from "./_components/summary-cards";
+import { CheckLine, SummaryCards } from "./_components/summary-cards";
+import type { CardChecks } from "./_components/summary-cards";
 import { Tabs } from "./_components/tabs";
 import { APPLIES_CODES, parseView, seoulDay, shortDateTime } from "./_components/view";
 import { loadItemList } from "./_lib/item-list";
@@ -156,6 +157,7 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
           pageSize: view.size,
           match: searchCtx ? matcher(searchCtx, changeHaystack) : undefined,
           sel: view.sel, // 75단계: 고른 줄이 있는 쪽을 연다
+          newerOfSel: view.period === "range" && view.from != null && view.from === view.to, // 메일 [자세히 보기] 주소(하루)
         })
       : null,
     noticeList
@@ -185,26 +187,28 @@ async function Screen({ searchParams }: { searchParams: SearchParams }) {
     unwatchedLaws,
   });
 
+  const checks: CardChecks = {
+    domestic: lastSuccess.domestic,
+    overseas: lastSuccess.overseas,
+    domesticCut: lastSuccess.domesticCut,
+    noticesMissing: !noticeCheck.at || (lastSuccess.domestic != null && seoulDay(noticeCheck.at) < seoulDay(lastSuccess.domestic)),
+    today,
+  };
+
   return (
     <>
       {/* 제목 줄(공용 PageHead와 같은 모양) + 오른쪽 작은 글씨 마지막 확인 */}
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <h1 className="text-title leading-tight font-extrabold tracking-[-0.035em] text-ink">규제</h1>
-        {/* 확인 시각은 요약 카드마다 제목 줄 오른쪽에 있다(2026-12-05) */}
+        <CheckLine checks={checks} />
       </div>
       <NoticeBanners banners={banners} />
-      {/* 확인 시각은 카드마다 제목 줄 오른쪽(2026-12-05, 카드 위 한 줄은 없앰). 예고 단계만 못 받았으면 법령 변경 카드 아래 한 줄 */}
+      {/* 예고 단계만 못 받았으면 국내 변경 카드 안에 한 줄 */}
       <SummaryCards
         summary={summary}
         overseas={overseasSummary}
         view={view}
-        checks={{
-          domestic: lastSuccess.domestic,
-          overseas: lastSuccess.overseas,
-          domesticCut: lastSuccess.domesticCut,
-          noticesMissing: !noticeCheck.at || (lastSuccess.domestic != null && seoulDay(noticeCheck.at) < seoulDay(lastSuccess.domestic)),
-          today,
-        }}
+        checks={checks}
       />
       <Tabs view={view} />
       {view.tab === "changes" && (

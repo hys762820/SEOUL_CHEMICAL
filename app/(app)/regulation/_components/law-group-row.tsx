@@ -15,71 +15,87 @@ import { DateBoxes, DetailSection, DetailTags, DetailTitle } from "./master-deta
 import { LIST_ROW_PLAIN } from "./view";
 import { dotDate, dotDates } from "./view";
 
-/** showHistory: "2026년 개정 이력" 묶음을 보일지. 변경 내역 탭 상세에서는 뺀다(2026-12-08), 감시 중인 법령 보기는 그대로 */
-export function LawGroupDetail({ g, today, showHistory = true }: { g: LawGroup; today: string; showHistory?: boolean }) {
+/**
+ * compact: 변경 내역 상세의 "이 법령 묶음 보기" 안(2026-12-12). 위쪽 상세와 겹치는 제목·날짜·적용·품목과 "2026년 개정 이력"을 빼고
+ * 감시 까닭·예고 중 표시·품목 안내와 판·예고·법률안 목록만. 감시 중인 법령 보기는 전부
+ */
+export function LawGroupDetail({ g, today, compact = false }: { g: LawGroup; today: string; compact?: boolean }) {
   const srcLabel = g.latest ? `개정 ${g.latest.role} 원문` : `${g.members[0]?.role ?? "법률"} 원문`;
   return (
     <article className="space-y-3 text-body text-ink">
-      <div>
-        <DetailTags
-          kind="법령"
-          detail={g.latest ? `${g.latest.role} · ${g.latest.revisionType}` : "아직 확인 전"}
-          badges={
-            <>
-              <StatusBadge s={g.status} />
-              <NoticeOpenLine notices={g.notices} today={today} />
-            </>
-          }
-        />
-        <DetailTitle
-          title={g.name}
-          links={[{ label: srcLabel, url: g.latest?.url ?? g.url }]}
-          note={<p className="mt-1 text-sub text-muted">감시 까닭: {g.why}</p>}
-        />
-        <DateBoxes
-          boxes={[
-            ...(g.latest ? [{ label: "최근 공포", value: dotDate(g.latest.date) }] : []),
-            { label: "시행", value: dotDate(g.shownEffective) },
-          ]}
-        />
-      </div>
-      <DetailSection title="적용 여부">
-        <p>
-          <AppliesBadge applies={g.applies} />
-          {g.appliesNote && <span className="ml-1.5 text-ink">{g.appliesNote}</span>}
-        </p>
-      </DetailSection>
-      {/* 관련 품목 전부(잘리지 않게). 이름을 누르면 품목 상세 */}
-      <div>
-        <p className="font-semibold text-brand-navy">
-          관련 품목{g.related && !g.related.all && g.related.items.length > 0 ? ` ${g.related.items.length}` : ""}
-        </p>
-        {!g.related || (!g.related.all && g.related.items.length === 0) ? (
-          // 확인 필요 안내(note)가 있으면 "관련 품목 없음" 대신 안내만(아래 note 줄, 2026-12-04)
-          g.related?.note ? null : <p className="text-ink">관련 품목 없음</p>
-        ) : g.related.all ? (
-          <p className="text-ink">
-            모든 품목{g.related.reason && <span className="ml-2 text-body text-ink">{g.related.reason}</span>}
+      {compact ? (
+        <div>
+          <p className="flex flex-wrap items-center gap-2">
+            <b>{g.name}</b>
+            <NoticeOpenLine notices={g.notices} today={today} />
           </p>
-        ) : (
-          <ul className="mt-1 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
-            {g.related.items.map((i) => (
-              <li key={i.no} className="min-w-0">
-                <Link
-                  href={`/regulation?tab=items&item=${i.no}`}
-                  title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
-                  className="inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
-                >
-                  {i.no}. {i.nameKo}
-                </Link>
-                {i.reason && <span className="mt-0.5 block text-body break-words text-ink">{i.reason}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {/* 관련 품목을 확인하지 못한 부분 안내(감시 고시, 2026-12-04) */}
-        {g.related?.note && <p className="mt-1 text-body text-ink">{g.related.note}</p>}
-      </div>
+          <p className="mt-0.5 text-sub text-muted">감시 까닭: {g.why}</p>
+          {g.related?.note && <p className="mt-0.5">{g.related.note}</p>}
+        </div>
+      ) : (
+        <>
+          <div>
+            <DetailTags
+              kind="법령"
+              detail={g.latest ? `${g.latest.role} · ${g.latest.revisionType}` : "아직 확인 전"}
+              badges={
+                <>
+                  <StatusBadge s={g.status} />
+                  <NoticeOpenLine notices={g.notices} today={today} />
+                </>
+              }
+            />
+            <DetailTitle
+              title={g.name}
+              links={[{ label: srcLabel, url: g.latest?.url ?? g.url }]}
+              note={<p className="mt-1 text-sub text-muted">감시 까닭: {g.why}</p>}
+            />
+            <DateBoxes
+              boxes={[
+                ...(g.latest ? [{ label: "최근 공포", value: dotDate(g.latest.date) }] : []),
+                { label: "시행", value: dotDate(g.shownEffective) },
+              ]}
+            />
+          </div>
+          <DetailSection title="적용 여부">
+            <p>
+              <AppliesBadge applies={g.applies} />
+              {g.appliesNote && <span className="ml-1.5 text-ink">{g.appliesNote}</span>}
+            </p>
+          </DetailSection>
+          {/* 관련 품목 전부(잘리지 않게). 이름을 누르면 품목 상세 */}
+          <div>
+            <p className="font-semibold text-brand-navy">
+              관련 품목{g.related && !g.related.all && g.related.items.length > 0 ? ` ${g.related.items.length}` : ""}
+            </p>
+            {!g.related || (!g.related.all && g.related.items.length === 0) ? (
+              // 확인 필요 안내(note)가 있으면 "관련 품목 없음" 대신 안내만(아래 note 줄, 2026-12-04)
+              g.related?.note ? null : <p className="text-ink">관련 품목 없음</p>
+            ) : g.related.all ? (
+              <p className="text-ink">
+                모든 품목{g.related.reason && <span className="ml-2 text-body text-ink">{g.related.reason}</span>}
+              </p>
+            ) : (
+              <ul className="mt-1 grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
+                {g.related.items.map((i) => (
+                  <li key={i.no} className="min-w-0">
+                    <Link
+                      href={`/regulation?tab=items&item=${i.no}`}
+                      title={`${i.no}. ${i.nameKo} 품목 상세 보기`}
+                      className="inline-block rounded bg-brand-sky-pale px-1.5 py-px text-body font-semibold text-brand-navy hover:bg-brand-navy hover:text-white focus-visible:outline-2 focus-visible:outline-brand-sky"
+                    >
+                      {i.no}. {i.nameKo}
+                    </Link>
+                    {i.reason && <span className="mt-0.5 block text-body break-words text-ink">{i.reason}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* 관련 품목을 확인하지 못한 부분 안내(감시 고시, 2026-12-04) */}
+            {g.related?.note && <p className="mt-1 text-body text-ink">{g.related.note}</p>}
+          </div>
+        </>
+      )}
       {/* 법률·시행령·시행규칙: 같은 모양(왼쪽 어느 것 제N호 / 일부 조항 · 제개정 · 원문 ↗, 오른쪽 날짜 칸) */}
       <ul className="divide-y divide-line">
         {g.members.map((m) => (
@@ -115,7 +131,7 @@ export function LawGroupDetail({ g, today, showHistory = true }: { g: LawGroup; 
       <NoticeList notices={g.notices} today={today} />
       {/* 국회 법률안(2026-12-04, 30단계): 법률이 있는 묶음만(고시 묶음은 국회 의안이 아님) */}
       {g.members.some((m) => m.role === "법률") && <BillList bills={g.bills} />}
-      {showHistory && (
+      {!compact && (
         <div>
           <p className="font-semibold text-brand-navy">2026년 개정 이력</p>
           {g.history.length === 0 ? (
