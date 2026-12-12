@@ -114,6 +114,9 @@ export const bytes = (s: string) => [...s].reduce((a, ch) => a + (ch.charCodeAt(
 // 문자 초안 순서: 제목 · 본문 · 예보 기간/강수 확률/예상 신적설 · 자료 줄 · 문의·수신거부 (사용자 지정 양식, 2026-12-07)
 // 첫 줄 괄호는 알림 설정의 '발신 표기' (예: [(주)서울케미칼 영업팀]제목, 2026-12-08 A안)
 // 예보 항목 다음에 알림 설정의 '마무리 문구'를 넣는다 (팩스·메일과 같은 자리, 2026-12-08)
+/** 승인 때 관공서 문자 글에 받는 곳 이름 대신 넣는 자리표. 서버가 보낼 때 이름으로 바꾼다 (2026-12-11) */
+export const SMS_NAME_MARK = "{받는곳}";
+
 export const smsText = (m: Message) =>
   `[Web발신]\n${m.to ? `[${m.to}] ` : `[${m.set.sender}]`}${plain(m.title)}\n${m.lines.map(plain).join("\n")}\n\n예보 기간 : ${m.range ?? "—"}\n강수 확률 : ${peakText(m)}\n예상 신적설 : ${m.sno ?? "—"}\n\n${m.set.closing ? `${plain(m.set.closing)}\n\n` : ""}${m.source}\n\n재고·주문 문의 ${m.set.phone}\n무료수신거부 ${m.set.optout}${m.to ? `\n- ${m.set.sender}` : ""}`;
 
