@@ -318,7 +318,6 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
   // 누른 시·군·구(구가 있는 시는 구 전부)를 맨 위에 그려 굵은 테두리가 가려지지 않게 한다
   const sigShapes = sggMode ? [...SIGUNGU].sort((a, b) => Number(GROUP_OF.get(`${a.k}|${a.n}`) === selG?.gk) - Number(GROUP_OF.get(`${b.k}|${b.n}`) === selG?.gk)) : [];
   const counts = Array.from({ length: 14 }, (_, i) => regions.filter((r) => lvAt(r.k, i) >= 2).length);
-  const mx = Math.max(1, ...counts);
   const midSlot = regions.some((r) => r.cells[slot].src === "mid");
   // 화면 글자(UI 통일 3단계): '2026-12-11 (금) 오전'
   const slotTxtOf = (i: number) => slotText(cal.days[i >> 1][3], i % 2 === 1);
@@ -455,38 +454,53 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
 
       <div className={`km-collapse ${timeline ? "open" : ""}`} id="kmCollapse">
         <div className="km-collapse-in">
-          {/* 2026-12-12: 칸마다 오전/오후 글자를 빼고 날짜 하나에 [오전|오후] 두 칸을 붙여 낮게. 뜻은 여기 한 줄로 */}
-          <p className="km-strip-cap">날짜마다 왼쪽 칸 오전 · 오른쪽 칸 오후 · 숫자는 발송 준비 시·도 수</p>
-          <div className="km-strip" id="kmStrip">
-            {cal.days.map((d, di) => (
-              <div className="km-day" key={di}>
-                <div className={`dl2 ${di === 0 ? "today" : ""}`}>
-                  {d[0]} {d[1]}
-                </div>
-                <div className="pair">
-                  {[0, 1].map((h) => {
-                    const i = di * 2 + h,
-                      c = counts[i];
-                    return (
-                      <button
-                        key={h}
-                        className={`slot ${i === slot ? "on" : ""} ${i >= win ? "out" : ""} ${c ? "" : "z"}`}
-                        // 발송 준비 시·도가 많을수록 칸 바탕을 조금 더 짙게 (2026-12-12 7일 보기 다시 디자인: 막대 대신 바탕 농도)
-                        style={{ "--r": c / mx } as React.CSSProperties}
-                        title={`${slotTxtOf(i)} · 발송 준비 ${c}개 시·도`}
-                        onClick={() => {
-                          stop();
-                          setMoved(true);
-                          setSlot(i);
-                        }}
-                      >
-                        <span className="c">{c}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+          {/* 7일 보기 (2026-12-12 담당자 요청으로 전면 개편): 위 줄 = 날짜 7개(요일 · 날짜 · 발송 준비 시·도 수, 오전·오후 중 큰 값),
+              오른쪽 = 고른 날짜의 [오전 | 오후] 전환. 날짜를 누르면 오전·오후는 보던 그대로 */}
+          <div className="km-week" id="kmStrip">
+            <div className="km-days">
+              {cal.days.map((d, di) => {
+                const am = counts[di * 2],
+                  pm = counts[di * 2 + 1],
+                  c = Math.max(am, pm);
+                return (
+                  <button
+                    key={di}
+                    type="button"
+                    className={`km-dbtn ${slot >> 1 === di ? "on" : ""} ${di * 2 >= win ? "out" : ""} ${di === 0 ? "today" : ""}`}
+                    title={`${d[0]} (${d[1]}) · 발송 준비 시·도 오전 ${am} · 오후 ${pm}`}
+                    onClick={() => {
+                      stop();
+                      setMoved(true);
+                      setSlot(di * 2 + (slot % 2));
+                    }}
+                  >
+                    <span className="wd">{di === 0 ? "오늘" : d[1]}</span>
+                    <b>{d[0].split(".")[1] ?? d[0]}</b>
+                    <i className={c ? "" : "z"}>{c ? `${c}곳` : "—"}</i>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="km-half" role="group" aria-label="오전·오후">
+              {[0, 1].map((h) => {
+                const i = (slot >> 1) * 2 + h;
+                return (
+                  <button
+                    key={h}
+                    type="button"
+                    className={i === slot ? "on" : ""}
+                    onClick={() => {
+                      stop();
+                      setMoved(true);
+                      setSlot(i);
+                    }}
+                  >
+                    {h ? "오후" : "오전"}
+                    <em>{counts[i]}</em>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
@@ -623,7 +637,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                         {/* 2026-12-12 담당자 요청: 대설주의보·대설경보 글자는 빼고, 단계 색 점만 지역 이름 옆에 (경보 분홍 · 주의보 노랑) */}
                         <tspan className="n" x={lx}>
                           {byKey[k].n}
-                          {l === 3 && byKey[k].warn && <tspan className={`wdot ${byKey[k].warn!.level === "warning" ? "w" : "a"}`}> ●</tspan>}
+                          {l === 3 && byKey[k].warn && <tspan className={`wdot ${byKey[k].warn!.level === "warning" ? "w" : "a"}`}> •</tspan>}
                         </tspan>
                         {l !== 3 && c.p >= 60 && (
                           <tspan className="p" x={lx} dy={14 / view.z}>
@@ -645,7 +659,7 @@ export function MapCard({ summary, timeSlot, stamp }: { summary?: React.ReactNod
                         <text key={v.gk} className={`lbl ${v.lv === 3 ? "inv" : ""}`} x={v.x} y={v.y} textAnchor="middle">
                           <tspan className="n" x={v.x}>
                             {v.label}
-                            {v.lv === 3 && v.warn && <tspan className={`wdot ${v.warn.level === "warning" ? "w" : "a"}`}> ●</tspan>}
+                            {v.lv === 3 && v.warn && <tspan className={`wdot ${v.warn.level === "warning" ? "w" : "a"}`}> •</tspan>}
                           </tspan>
                           {v.lv !== 3 && l2.text && (
                             <tspan className="p" x={v.x} dy={13 / view.z}>
@@ -778,7 +792,15 @@ function RegionDetail({ onClose, p, when, sig = null, onBack }: { onClose: () =>
     return () => window.removeEventListener("resize", place);
   });
   return (
-    <div ref={boxRef} className={`detail km-ov ${LEFT_SIDE.has(r.k) ? "ov-l" : "ov-r"}`} id="detail" role="dialog" aria-label="지역 알림">
+    // data-w: 대설경보(warning) · 대설주의보(watch)에 따라 창 위 색 띠 · 배지 · 특보 발표 줄 색을 달리한다 (2026-12-12 담당자 요청)
+    <div
+      ref={boxRef}
+      className={`detail km-ov ${LEFT_SIDE.has(r.k) ? "ov-l" : "ov-r"}`}
+      id="detail"
+      role="dialog"
+      aria-label="지역 알림"
+      data-w={warn?.status === "on" ? warn.level : undefined}
+    >
       <svg ref={tailRef} className="km-ov-tail" width="12" height="22" aria-hidden="true">
         <path d="M-1 0 L11 11 L-1 22 Z" fill="#fff" />
         <path d="M-1 0 L11 11 L-1 22" fill="none" stroke="#DDE3EC" />
